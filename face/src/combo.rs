@@ -23,10 +23,10 @@ pub enum Kind {
 
 /// 大きさの一覧(pt)。**この17個が正**。calc のリボンの欄・+/− の1段送り・
 /// 試験がすべてここを見る(1箇所に集める — 綴りがずれる余地を作らない)。
-/// Excel の標準の並び。
+/// Euro-Office の大きさの一覧(8〜96)。
 pub const SIZES: &[f32] = &[
-    6.0, 8.0, 9.0, 10.0, 11.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0, 26.0, 28.0, 36.0, 48.0,
-    72.0,
+    8.0, 9.0, 10.0, 11.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0, 26.0, 28.0, 36.0, 48.0, 72.0,
+    96.0,
 ];
 
 /// **一覧に「この文書の標準の大きさ」を差し込む**(2026-08-20 発注者
@@ -308,15 +308,15 @@ mod tests {
     #[test]
     fn stops_at_either_end() {
         // 最大で大きくしても最大のまま
-        assert_eq!(step_size(72.0, true), 72.0);
+        assert_eq!(step_size(96.0, true), 96.0);
         // 最大より大きい半端でも止まる
         assert_eq!(step_size(100.0, true), 100.0);
-        assert_eq!(step_size(100.0, false), 72.0);
+        assert_eq!(step_size(100.0, false), 96.0);
         // 最小で小さくしても最小のまま
-        assert_eq!(step_size(6.0, false), 6.0);
+        assert_eq!(step_size(8.0, false), 8.0);
         // 最小より小さい半端でも止まる
         assert_eq!(step_size(5.0, false), 5.0);
-        assert_eq!(step_size(5.0, true), 6.0);
+        assert_eq!(step_size(5.0, true), 8.0);
     }
 
     #[test]
