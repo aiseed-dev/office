@@ -1416,15 +1416,7 @@ pub(super) fn kiru_moji(text: &str, ea: &Option<String>, latin: &Option<String>,
     if wabun_all || hitotsu {
         return vec![(text.to_string(), hint_ea || text.chars().any(wa_of))];
     }
-    let mut out: Vec<(String, bool)> = Vec::new();
-    for c in text.chars() {
-        let wa = wa_of(c);
-        match out.last_mut() {
-            Some((s, w)) if *w == wa || c == ' ' => s.push(c),
-            _ => out.push((c.to_string(), wa)),
-        }
-    }
-    out
+    kumihan::font::split_by_slot(text, hint_ea)
 }
 
 /// twip → mm(1twip = 1/20pt)

@@ -3496,6 +3496,29 @@ pub fn layout_hf_sheet(
     Some(out)
 }
 
+/// Cuts each run that has no face of its own and holds both East Asian and
+/// other characters into pieces that each take one face slot, because Word
+/// picks the face per character by its block (ECMA-376 17.3.2.26). Only the
+/// layout copy is cut; the document being saved keeps its runs whole.
+pub fn cut_mixed_runs(p: &mut Paragraph) {
+    let mut cut: Vec<Run> = Vec::with_capacity(p.runs.len());
+    for r in std::mem::take(&mut p.runs) {
+        if r.font.is_none() && r.fmt.footnote.is_none() && r.text.chars().count() > 1 {
+            let pieces = crate::font::split_by_slot(&r.text, false);
+            if pieces.len() > 1 {
+                for (t, _) in pieces {
+                    let mut q = r.clone();
+                    q.text = t;
+                    cut.push(q);
+                }
+                continue;
+            }
+        }
+        cut.push(r);
+    }
+    p.runs = cut;
+}
+
 /// **A run outside the East Asian blocks that names no face takes the
 /// document's Latin default** (`w:docDefaults` `w:ascii`, or the theme face
 /// it names), not the East Asian default `Document::font` holds
@@ -3505,6 +3528,7 @@ pub fn layout_hf_sheet(
 /// draws Microsoft Sans Serif, the minor theme face (2026-10-17)
 fn latin_default(p: &mut Paragraph, latin: Option<&str>) {
     let Some(latin) = latin else { return };
+    cut_mixed_runs(p);
     for r in p.runs.iter_mut() {
         if r.font.is_none() && !r.text.is_empty() && !crate::font::east_asian_text(&r.text, false) {
             r.font = Some(latin.to_string());

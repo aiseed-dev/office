@@ -188,6 +188,22 @@ pub fn east_asian_text(text: &str, hint: bool) -> bool {
     text.chars().any(|c| east_asian_slot(c, hint))
 }
 
+/// Cuts a text into pieces that each take one face slot, as (piece, true
+/// for the `w:eastAsia` face). A space sticks to the piece before it, so
+/// that a word keeps its trailing space (ECMA-376 17.3.2.26). The reader
+/// (`kiru_moji`) and the layout (`resolve_run_fonts`) share this rule.
+pub fn split_by_slot(text: &str, hint: bool) -> Vec<(String, bool)> {
+    let mut out: Vec<(String, bool)> = Vec::new();
+    for c in text.chars() {
+        let wa = east_asian_slot(c, hint);
+        match out.last_mut() {
+            Some((s, w)) if *w == wa || c == ' ' => s.push(c),
+            _ => out.push((c.to_string(), wa)),
+        }
+    }
+    out
+}
+
 /// 画面の言語の札から、書体を選ぶときのまとまりを決めます。
 /// 知らない札はラテン文字として扱います。
 pub fn script_of(lang: &str) -> Script {

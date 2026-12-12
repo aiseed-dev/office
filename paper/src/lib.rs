@@ -4065,30 +4065,25 @@ pub fn resolve_run_fonts(d: &mut kumihan::Document) -> Vec<(String, Vec<u8>)> {
     }
     let kitei_latin = d.font_latin.clone();
     let ateru = |p: &mut kumihan::Paragraph| {
-        if let Some((ea, latin)) = hyou.get(&p.style_id) {
-            for r in p.runs.iter_mut() {
-                if r.font.is_none() {
-                    // Only the East Asian blocks take the style's
-                    // `w:eastAsia` face; the rest take its `w:ascii` /
-                    // `w:hAnsi` one (ECMA-376 17.3.2.26). With none, the
-                    // document default applies
-                    let wabun = kumihan::font::east_asian_text(&r.text, false);
-                    let na = if wabun { ea.as_ref() } else { latin.as_ref() };
-                    if let Some(na) = na {
-                        r.font = Some(na.clone());
-                    }
-                }
-            }
-        }
-        // Runs outside the East Asian blocks and still without a face take
-        // the document's own Latin default (`docDefaults` `w:ascii` or its
-        // theme face), not the East Asian default that `doc.font` holds
+        // A run with no face of its own and both kinds of character is cut
+        // into East Asian and Latin pieces, as the reader cuts a run that
+        // names its faces (ECMA-376 17.3.2.26: the face follows the
+        // character's block). This is the layout copy, so the saved runs
+        // stay whole
+        kumihan::cut_mixed_runs(p);
+        let (ea, latin) = hyou.get(&p.style_id).cloned().unwrap_or((None, None));
         for r in p.runs.iter_mut() {
-            if r.font.is_none()
-                && !r.text.is_empty()
-                && !kumihan::font::east_asian_text(&r.text, false)
-            {
-                r.font = kitei_latin.clone();
+            if r.font.is_some() || r.text.is_empty() {
+                continue;
+            }
+            // Only the East Asian blocks take the style's `w:eastAsia`
+            // face; the rest take its `w:ascii` / `w:hAnsi` one, else the
+            // document's own Latin default (`docDefaults`), not the East
+            // Asian default that `doc.font` holds
+            if kumihan::font::east_asian_text(&r.text, false) {
+                r.font = ea.clone();
+            } else {
+                r.font = latin.clone().or_else(|| kitei_latin.clone());
             }
         }
     };
@@ -4442,6 +4437,30 @@ mod doc_pdf_tests {
         let mut c = make("swiss", "fixed", Some("ja-JP"), false);
         super::resolve_run_fonts(&mut c);
         assert_eq!(face_of(&c), usual);
+    }
+
+    /// **A run that mixes Japanese and Latin text, with no face of its own,
+    /// takes the East Asian default for the Japanese and the Latin default for
+    /// the rest** (ECMA-376 17.3.2.26). It all took the East Asian face, so
+    /// English words were drawn in the fixed-width Latin glyphs of a Japanese
+    /// face. Only the layout copy is cut; the document keeps one run.
+    #[test]
+    fn a_mixed_run_takes_the_latin_face_for_latin_words() {
+        let mut doc = kumihan::Document::plain("本文の段落です。This is a body paragraph. 日本語です。");
+        doc.font = Some("ＭＳ 明朝".into());
+        doc.font_latin = Some("Cambria".into());
+        let mut copy = doc.clone();
+        super::resolve_run_fonts(&mut copy);
+        let kumihan::Block::Para(p) = &copy.blocks[0] else { panic!("no paragraph") };
+        let texts: Vec<_> = p.runs.iter().map(|r| r.text.as_str()).collect();
+        assert_eq!(texts.concat(), "本文の段落です。This is a body paragraph. 日本語です。");
+        let latin = p.runs.iter().find(|r| r.text.starts_with("This")).expect("no Latin piece");
+        let jp = p.runs.iter().find(|r| r.text.starts_with('本')).expect("no Japanese piece");
+        assert_ne!(latin.font, jp.font, "Latin and Japanese share a face: {texts:?}");
+        assert!(latin.font.as_deref().is_some_and(|f| !f.contains("明朝")), "{:?}", latin.font);
+        // The document being saved keeps its single run
+        let kumihan::Block::Para(o) = &doc.blocks[0] else { panic!() };
+        assert_eq!(o.runs.len(), 1);
     }
 
     /// **A docx's page colour reaches every page** (`w:background`, ECMA-376
