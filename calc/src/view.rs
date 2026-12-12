@@ -5440,9 +5440,18 @@ impl Render for Calc {
                            return;
                        }
                        let (dx, dy) = match e.delta {
-                           gpui::ScrollDelta::Pixels(p) =>
-                               (-f32::from(p.x) / COL_W, -f32::from(p.y) / ROW_H),
-                           gpui::ScrollDelta::Lines(l) => (-l.x, -l.y * 3.0),
+                           // Smooth (touchpad) deltas are pixels: scroll by the size of a row
+                           // and a column. Wheel deltas are lines: GPUI on Linux and Windows
+                           // already sends 3 lines per notch, as Euro-Office scrolls 3 rows;
+                           // macOS sends 1 per notch there
+                           gpui::ScrollDelta::Pixels(p) => (
+                               -f32::from(p.x) / (this.col_px(this.view.col)).max(1.0),
+                               -f32::from(p.y) / this.row_px(this.view.row).max(1.0),
+                           ),
+                           gpui::ScrollDelta::Lines(l) => {
+                               let k = if cfg!(target_os = "macos") { 3.0 } else { 1.0 };
+                               (-l.x * k, -l.y * k)
+                           }
                        };
                        this.wheel.0 += dy;
                        this.wheel.1 += dx;
