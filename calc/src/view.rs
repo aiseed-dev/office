@@ -4549,16 +4549,22 @@ impl Render for Calc {
             // The check boxes: which 1 ignore blank, 2 apply to the other cells, 3 hide the arrow
             let check = |which: u8, on: bool, text: String, cx: &mut Context<Self>| {
                 // Euro-Office greys "Ignore blank" and "apply to all" for "Any value"
-                ui::ribbonw::check_box(SharedString::from(format!("dv-c{which}")), &text, on, kindi == 0 && which != 3, &chrome, us, cx,
-                    move |this: &mut Calc, v, _| {
-                        if let Some(d) = &mut this.dv_dlg {
-                            match which {
-                                1 => d.allow_blank = v,
-                                3 => d.hide_arrow = v,
-                                _ => d.apply_same = v,
-                            }
+                let toggle = move |this: &mut Calc, v: bool, _: &mut Context<Self>| {
+                    if let Some(d) = &mut this.dv_dlg {
+                        match which {
+                            1 => d.allow_blank = v,
+                            3 => d.hide_arrow = v,
+                            _ => d.apply_same = v,
                         }
-                    })
+                    }
+                };
+                let (id, off) = (SharedString::from(format!("dv-c{which}")), kindi == 0 && which != 3);
+                if which == 2 {
+                    // Euro-Office wraps the long label of "apply to all" inside its column
+                    ui::ribbonw::check_box_wrap(id, &text, on, off, 300.0, &chrome, us, cx, toggle).into_any_element()
+                } else {
+                    ui::ribbonw::check_box(id, &text, on, off, &chrome, us, cx, toggle).into_any_element()
+                }
             };
             // 許可の見出し(読めない種類は「このまま保持」と正直に言う)
             let kind_label: String = if kindi == 5 {
