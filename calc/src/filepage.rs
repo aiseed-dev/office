@@ -183,12 +183,16 @@ impl Calc {
                 .sum();
             // Euro-Office's sizes (filemenu.less, #panel-info): the header 16 px, a section title
             // 14 px bold, the text 11 px, the label column 164 px, the fields 200 px
-            let title = |t: &'static str| div().text_size(px(us * 14.0)).font_weight(gpui::FontWeight::BOLD).child(t);
-            pane = pane.text_size(px(us * 11.0))
-                .child(div().text_size(px(us * 16.0)).mb(px(us * 18.0)).child(ui::t!("workbook_info")))
+            // The labels and the values use the normal text colour at 12 px, a row is 16 px high,
+            // a section title 22 px, the property boxes 200 x 24 px with 10 px between them
+            // (the same as the document info page of the writer)
+            let info_fg = ch.text;
+            let title = |t: &'static str| div().h(px(us * 22.0)).line_height(px(us * 22.0)).text_size(px(us * 14.0)).font_weight(gpui::FontWeight::BOLD).text_color(info_fg).child(t);
+            pane = pane.text_size(px(us * 12.0)).text_color(info_fg)
+                .child(div().text_size(px(us * 16.0)).mb(px(us * 13.0)).child(ui::t!("workbook_info")))
                 .child(title(ui::t!("fm_general")));
             let general = |k: &'static str, v: SharedString| {
-                div().flex().flex_row().child(div().w(px(us * 164.0)).flex_none().text_color(dim).child(k)).child(v)
+                div().flex().flex_row().h(px(us * 16.0)).line_height(px(us * 16.0)).child(div().w(px(us * 164.0)).flex_none().child(k)).child(v)
             };
             if let Some(dir) = self.path.as_ref().and_then(|p| p.parent()) {
                 pane = pane.child(general(ui::t!("fm_location"), SharedString::from(dir.display().to_string())));
@@ -205,7 +209,7 @@ impl Calc {
             if let Some(t) = stamp(meta.as_ref().and_then(|m| m.created().ok())) {
                 pane = pane.child(general(ui::t!("fm_created"), t));
             }
-            pane = pane.child(div().h(px(us * 12.0))).child(title(ui::t!("statistics")));
+            pane = pane.child(title(ui::t!("statistics")).mt(px(us * 9.0)));
             // **印を付ける。** 見出し(「統計」)は t! に包んであるのに
             // 行の名前は裸だったので、ポルトガル語で開くと見出しだけが
             // 訳されて中身が日本語のまま並んでいた(2026-08-11、実機で
@@ -217,11 +221,12 @@ impl Calc {
                 (ui::t!("formula_cells"), formulas_n),
                 (ui::t!("shapes_images"), shapes_n),
             ] {
-                pane = pane.child(div().flex().flex_row()
-                    .child(div().w(px(us * 164.0)).flex_none().text_color(dim).child(k))
+                pane = pane.child(div().flex().flex_row().h(px(us * 16.0)).line_height(px(us * 16.0))
+                    .child(div().w(px(us * 164.0)).flex_none().child(k))
                     .child(SharedString::from(format!("{v}"))));
             }
-            pane = pane.child(div().h(px(us * 12.0))).child(title(ui::t!("properties")));
+            pane = pane.child(title(ui::t!("properties")).mt(px(us * 9.0)));
+            let mut props_col = div().flex().flex_col().gap(px(us * 10.0));
             // 著者は**何人でも**(dc:creator は `;` 区切り)。
             // 一人ずつ札にして、× で外し、「＋」で足す
             let mut authors = div().flex().flex_row().flex_wrap().gap_1();
@@ -255,8 +260,8 @@ impl Calc {
                     this.prompt = Some(("prop-author-add", Editor::new("")));
                     cx.notify()
                 })));
-            pane = pane.child(div().flex().flex_row().items_center()
-                .child(div().w(px(us * 164.0)).flex_none().text_color(dim).child(ui::t!("author")))
+            props_col = props_col.child(div().flex().flex_row().items_center().min_h(px(us * 24.0))
+                .child(div().w(px(us * 164.0)).flex_none().child(ui::t!("author")))
                 .child(authors));
             let pr = &self.book.props;
             for (k, v, kind) in [
@@ -267,16 +272,16 @@ impl Calc {
             ] {
                 let empty = v.is_empty();
                 let init = v.clone();
-                pane = pane.child(div().flex().flex_row().items_center()
-                    .child(div().w(px(us * 164.0)).flex_none().text_color(dim).child(k))
+                props_col = props_col.child(div().flex().flex_row().items_center().h(px(us * 24.0))
+                    .child(div().w(px(us * 164.0)).flex_none().child(k))
                     .child(div()
                         .id(SharedString::from(kind))
-                        .w(px(us * 200.0)).px_2().py_1().rounded_sm()
-                        .border_1().border_color(edge)
+                        .w(px(us * 200.0)).h(px(us * 24.0)).flex().items_center().px_1().rounded_sm()
+                        .border_1().border_color(if self.dark { edge } else { rgb(0xCFCFCF) })
                         .cursor_pointer()
                         .hover(move |s| s.bg(item_bg))
                         .whitespace_nowrap().overflow_hidden()
-                        .text_color(if empty { gray } else { fg })
+                        .text_color(if empty { gray } else { info_fg })
                         .child(SharedString::from(if empty {
                             ui::t!("add_text").to_string()
                         } else {
@@ -289,7 +294,8 @@ impl Calc {
             }
             // カスタムプロパティ(docProps/custom.xml)。決まった5項目では
             // 足りないものを、名前・型・値で自分で足す
-            pane = pane.child(div().h(px(us * 12.0))).child(title(ui::t!("custom_properties")));
+            pane = pane.child(props_col);
+            pane = pane.child(title(ui::t!("custom_properties")).mt(px(us * 9.0)));
             for (i, p) in self.book.props.custom.iter().enumerate() {
                 use book::CustomVal;
                 let (kind, val) = match &p.value {
