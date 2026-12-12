@@ -571,6 +571,12 @@ impl Writer {
         }))
     }
 
+    /// A group that Euro-Office does not have (the cell alignment buttons): it gives way to the
+    /// more panel before the styles gallery gets narrower
+    fn is_low_group(g: &Grp) -> bool {
+        g.iter().any(|c| matches!(c, Cell::Rows(r) if r.iter().flatten().any(|b| matches!(b, Sm::Btn("fillparag", _)))))
+    }
+
     /// The groups of the Home tab, in Euro-Office's order: clipboard, font, paragraph, the styles
     /// gallery, and Replace and Select all at the end. What this program adds follows the
     /// paragraph group.
@@ -601,14 +607,21 @@ impl Writer {
             // The gallery takes what the other groups leave, three to six samples wide
             let mut cols = 3;
             if groups.iter().any(|g| g.iter().any(|c| matches!(c, Cell::Gallery))) {
-                let others: f32 = groups
-                    .iter()
-                    .filter(|g| !g.iter().any(|c| matches!(c, Cell::Gallery)))
-                    .filter_map(|g| self.rb_group(g, dlg_open, 3, false, ch, cx))
-                    .map(|g| rw::Wide::wide(&g))
-                    .sum();
-                let room = available - others - us * (2.0 * rw::GROUP_PAD + 1.0) - rw::MORE_W * us;
-                cols = ((room / (us * 110.0)) as usize).clamp(2, 7);
+                // What the other groups need, with or without the groups Euro-Office does not
+                // have: those give way to the panel before the gallery gets narrower than two
+                // samples, and then the gallery goes on shrinking down to one sample
+                let mut width_of = |skip_low: bool| -> f32 {
+                    groups
+                        .iter()
+                        .filter(|g| !g.iter().any(|c| matches!(c, Cell::Gallery)))
+                        .filter(|g| !(skip_low && Self::is_low_group(g)))
+                        .filter_map(|g| self.rb_group(g, dlg_open, 3, false, ch, cx))
+                        .map(|g| rw::Wide::wide(&g))
+                        .sum()
+                };
+                let fit = |others: f32| (available - others - us * (2.0 * rw::GROUP_PAD + 1.0) - rw::MORE_W * us) / (us * 110.0);
+                let all = fit(width_of(false)) as usize;
+                cols = if all >= 2 { all.min(7) } else { (fit(width_of(true)) as usize).clamp(1, 7) };
                 // The pass counts the large buttons again from the first one
                 rw::compact_restart();
             }
@@ -633,7 +646,7 @@ impl Writer {
             out
         });
         // The groups Euro-Office does not have (cell alignment) give way before the gallery
-        let low: Vec<usize> = groups.iter().enumerate().filter(|(_, g)| g.iter().any(|c| matches!(c, Cell::Rows(r) if r.iter().flatten().any(|b| matches!(b, Sm::Btn("fillparag", _)))))).map(|(i, _)| i).collect();
+        let low: Vec<usize> = groups.iter().enumerate().filter(|(_, g)| Self::is_low_group(g)).map(|(i, _)| i).collect();
         rw::card_entries("rb-card", out, &low, available, self.more_open, ch, us, cx, |v: &mut Writer, open, _cx| v.more_open = open)
     }
 
