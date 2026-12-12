@@ -12,10 +12,14 @@ impl Calc {
     /// The row header column's width whether it is shown or not: it follows the digits of the
     /// last visible row, as in Euro-Office
     pub(crate) fn head_w_full(&self) -> f32 {
-        head_width(self.view.row + self.rows_fit() + 1)
+        head_width(self.view.row + self.rows_fit() + 1) * self.zoom
     }
     pub(crate) fn head_h(&self) -> f32 {
-        if self.show_headers { ROW_H } else { 0.0 }
+        if self.show_headers { self.head_row_h() } else { 0.0 }
+    }
+    /// The height of the column header row, which grows with the zoom as in Euro-Office
+    pub(crate) fn head_row_h(&self) -> f32 {
+        ROW_H * self.zoom
     }
 
     /// The width of a column on screen: its millimetres at 96 dpi, the same

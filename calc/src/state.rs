@@ -1615,20 +1615,20 @@ impl Calc {
         if !self.show_headers {
             return None; // 見出しが無ければ掴む縁も無い
         }
-        if y < ROW_H && x >= self.head_w_full() {
+        if y < self.head_row_h() && x >= self.head_w_full() {
             let cols: Vec<(u32, f32)> = self.visible_cols()
                 .into_iter()
                 .map(|c| (c, self.col_px(c)))
                 .collect();
             return grip_hit(&cols, self.head_w_full(), x).map(|c| (true, c));
         }
-        if x < self.head_w_full() && y >= ROW_H {
+        if x < self.head_w_full() && y >= self.head_row_h() {
             let rows: Vec<(u32, f32)> = self
                 .visible_rows()
                 .into_iter()
                 .map(|r| (r, self.row_px(r)))
                 .collect();
-            return grip_hit(&rows, ROW_H, y).map(|r| (false, r));
+            return grip_hit(&rows, self.head_row_h(), y).map(|r| (false, r));
         }
         None
     }
@@ -1859,7 +1859,7 @@ impl Calc {
         }
         // 見出しの左上の角 = **全部のセルを選ぶ**(Excel の作法。
         // 発注者 2026-08-14)。行の見出しでも列の見出しでもない唯一のセル
-        if x < self.head_w_full() && y < ROW_H && self.show_headers {
+        if x < self.head_w_full() && y < self.head_row_h() && self.show_headers {
             if !self.commit() {
                 return;
             }

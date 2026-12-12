@@ -1823,24 +1823,24 @@ impl Render for Calc {
             && sel_a == Pos::new(0, 0)
             && (sel_b.row, sel_b.col) == (crate::util::LAST_ROW, crate::util::LAST_COL);
         let mut head = div().flex().flex_row().flex_none()
-            .child(div().flex_none().w(px(self.head_w_full())).h(px(ROW_H))
+            .child(div().flex_none().w(px(self.head_w_full())).h(px(self.head_row_h()))
                    .bg(if all_on { (if dk { rgb(0x585858) } else { rgb(0xCFCFCF) }) } else { th_head })
                    .border_r_1().border_b_1().border_color(chrome.cell_title_border)
                    .cursor_pointer()
                    // 隅に小さな三角(本家と同じ印 — 押せると分かる)
                    .flex().items_end().justify_end().pb_0p5().pr_0p5()
-                   .text_size(px(us * 10.0))
+                   .text_size(px(us * 10.0 * self.zoom))
                    .text_color(if dk { chrome.cell_title_fg } else { rgb(0x999999).into() })
                    .child("◢"));
         for c in self.visible_cols() {
             // 選択に入っている列の見出しは色を変える(いまどこを選んでいるかの道標)
             let on = (hl_a.col..=hl_b.col).contains(&c) || c == self.cursor.col;
-            head = head.child(div().flex_none().w(px(self.col_px(c))).h(px(ROW_H))
+            head = head.child(div().flex_none().w(px(self.col_px(c))).h(px(self.head_row_h()))
                 .bg(if on { (if dk { rgb(0x585858) } else { rgb(0xCFCFCF) }) } else { th_head })
                 .border_r_1().border_b_1()
                 .border_color(chrome.cell_title_border)
                 .flex().items_center().justify_center()
-                .text_size(px(us * 11.5))
+                .text_size(px(us * 11.5 * self.zoom))
                 .text_color(if on && !dk { chrome.text } else if dk { chrome.cell_title_fg } else { chrome.cell_title_fg })
                 .child(SharedString::from(if self.book.r1c1 {
                     (c + 1).to_string()
@@ -1879,7 +1879,7 @@ impl Render for Calc {
                     .border_r_1().border_b_1()
                     .border_color(chrome.cell_title_border)
                     .flex().items_center().justify_center()
-                    .text_size(px(us * 11.5))
+                    .text_size(px(us * 11.5 * self.zoom))
                     .text_color(if row_on && !dk { chrome.text } else if filtered_blue { chrome.primary } else if dk { chrome.cell_title_fg } else { chrome.cell_title_fg })
                     .child(SharedString::from((r + 1).to_string()))
                     .relative()
@@ -3002,7 +3002,15 @@ impl Render for Calc {
                     self.zoom_open, false, &chrome, us, cx,
                     |this: &mut Calc, a, _cx| {
                         let cur = (this.zoom * 100.0).round() as u32;
-                        if let Some(p) = a.apply(cur) {
+                        // Euro-Office steps the plus and minus buttons by 10 % (Statusbar.js
+                        // zoomDocument), from 10 % to 500 %
+                        let stepped = match a {
+                            ui::zoom::ZoomAction::In if cur < 500 => Some((cur / 10 * 10 + 10).min(500)),
+                            ui::zoom::ZoomAction::Out if cur > 10 => Some(((cur + 9) / 10 * 10 - 10).max(10)),
+                            ui::zoom::ZoomAction::In | ui::zoom::ZoomAction::Out => None,
+                            other => other.apply(cur),
+                        };
+                        if let Some(p) = stepped {
                             this.zoom = p as f32 / 100.0;
                             this.status = ui::tf!("zoom", p).into();
                         }
