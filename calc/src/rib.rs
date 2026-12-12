@@ -86,7 +86,17 @@ impl Calc {
                 syms.push(sym.to_string());
             }
         }
-        let label = crate::numfmt::classify(Some(&code), &syms).cat.label().to_string();
+        // The box names the category as the rows of the list under it do (Euro-Office takes both
+        // from numFormatData); the dialog's own names differ for these three
+        use crate::numfmt::Cat;
+        let cat = crate::numfmt::classify(Some(&code), &syms).cat;
+        let label = match cat {
+            Cat::Number => ui::t!("nfl_number"),
+            Cat::Scientific => ui::t!("nfl_scientific"),
+            Cat::Time => ui::t!("nfl_time"),
+            other => other.label(),
+        }
+        .to_string();
         CACHE.with(|c| *c.borrow_mut() = Some((code, label.clone())));
         label
     }

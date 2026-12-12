@@ -10975,4 +10975,21 @@ mod move_copy_tests {
             }
         });
     }
+
+    /// The number format box names the category as the list under it does
+    #[gpui::test]
+    fn the_number_format_box_uses_the_names_of_the_list(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _cx| {
+            let rows = Calc::eo_numfmts();
+            let row = |key: &str| rows.iter().find(|r| r.0 == key).map(|r| r.1.clone()).unwrap();
+            for (code, key) in [("#,##0", "nl-number"), ("0.00E+00", "nl-scientific"), ("h:mm:ss", "nl-time"), ("0%", "nl-percent")] {
+                let mut cell = book::Cell::input("1");
+                cell.fmt.number_format = Some(code.to_string());
+                this.sheet_mut().set(Pos::new(0, 0), cell);
+                this.cursor = Pos::new(0, 0);
+                assert_eq!(this.numfmt_label(), row(key), "{code}");
+            }
+        });
+    }
 }
