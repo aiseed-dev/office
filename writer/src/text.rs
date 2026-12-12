@@ -1219,46 +1219,28 @@ impl Writer {
         }
         // 行 → ページ番号は**紙の折り方**で出します
         let page_of = self.page_label_of_byte();
-        // 目次の行。レベルぶん字下げし、点線(…)を実フォントの字幅で詰めて
-        // 番号を右端に着地させる(揃えの機構は使わず、文字で作る —
-        // 静的な本文なので、開いた Word でもそのままの見た目になる)
-        let m = Metrics::new(&self.font_bytes).expect("フォント");
-        let measure = self.pg.measure_mm();
-        let w_of = |s: &str| -> f32 { s.chars().map(|c| m.advance_mm(c, SIZE_PT)).sum() };
-        let (dot_w, sp_w) = (m.advance_mm('…', SIZE_PT), m.advance_mm('　', SIZE_PT));
-        let lines: Vec<(u8, String)> = heads
+        // Each entry is the heading, a tab and the page number. The indent of the level and a
+        // right tab stop with a dot leader at the text width do the layout, as in Word's TOC 1
+        // to TOC 9 (ECMA-376 17.3.1.37 `w:tab`, 17.3.1.38 `w:tabs`: the position counts from the
+        // text margin, not from the indent), so every number ends at the same x.
+        let stop_tw = (self.pg.measure_mm() * 72.0 * 20.0 / 25.4).round() as i32;
+        let toc_paras: Vec<kumihan::Paragraph> = heads
             .iter()
             .map(|(n, t, b)| {
-                let head = format!("{}{}", "　".repeat((*n - 1) as usize), t);
-                let num = page_of(*b).to_string();
-                // 前後に全角1つずつの空きを置き、残りを … で埋める。
-                // 1mm の安全代 — 端数で行長を超えると折り返して目次が崩れる
-                let avail = measure - w_of(&head) - w_of(&num) - 2.0 * sp_w - 1.0;
-                let dots = (avail / dot_w).floor().max(0.0) as usize;
-                (*n, ui::tf!("three_values", head, "…".repeat(dots), num))
+                let mut p = leader_para(kumihan::ParaStyle::Toc(*n), format!("{t}\t{}", page_of(*b)), stop_tw);
+                // Word's TOC 2 and below step in by 240 twips a level
+                p.left_twips = 240 * (*n as i32 - 1);
+                p.ind_itta = true;
+                p
             })
             .collect();
-
-        let toc_paras: Vec<kumihan::Paragraph> = lines
-            .iter()
-            .map(|(n, t)| kumihan::Paragraph {
-                style: kumihan::ParaStyle::Toc(*n),
-                line_spacing: 1.0,
-                runs: vec![kumihan::Run {
-                    text: t.clone(),
-                    size_pt: None,
-                    font: None,
-                    fmt: Default::default(),
-                }],
-                ..Default::default()
-            })
-            .collect();
+        let count = toc_paras.len();
         let replaced =
             self.splice_marked(|st| matches!(st, kumihan::ParaStyle::Toc(_)), toc_paras);
         self.status = if replaced {
-            ui::tf!("table_contents_updated_entries", lines.len()).into()
+            ui::tf!("table_contents_updated_entries", count).into()
         } else {
-            ui::tf!("table_contents_inserted_entries", lines.len())
+            ui::tf!("table_contents_inserted_entries", count)
                 .into()
         };
     }
@@ -1358,28 +1340,10 @@ impl Writer {
             return;
         }
         let page_of = self.page_label_of_byte();
-        let m = Metrics::new(&self.font_bytes).expect("フォント");
-        let measure = self.pg.measure_mm();
-        let w_of = |s: &str| -> f32 { s.chars().map(|c| m.advance_mm(c, SIZE_PT)).sum() };
-        let (dot_w, sp_w) = (m.advance_mm('…', SIZE_PT), m.advance_mm('　', SIZE_PT));
+        let stop_tw = (self.pg.measure_mm() * 72.0 * 20.0 / 25.4).round() as i32;
         let paras: Vec<kumihan::Paragraph> = items
             .iter()
-            .map(|(t, b)| {
-                let num = page_of(*b).to_string();
-                let avail = measure - w_of(t) - w_of(&num) - 2.0 * sp_w - 1.0;
-                let dots = (avail / dot_w).floor().max(0.0) as usize;
-                kumihan::Paragraph {
-                    style: kumihan::ParaStyle::Tof,
-                    line_spacing: 1.0,
-                    runs: vec![kumihan::Run {
-                        text: ui::tf!("three_values", t, "…".repeat(dots), num),
-                        size_pt: None,
-                        font: None,
-                        fmt: Default::default(),
-                    }],
-                    ..Default::default()
-                }
-            })
+            .map(|(t, b)| leader_para(kumihan::ParaStyle::Tof, format!("{t}\t{}", page_of(*b)), stop_tw))
             .collect();
         let n = paras.len();
         let replaced = self.splice_marked(|st| st == kumihan::ParaStyle::Tof, paras);
@@ -1607,5 +1571,22 @@ mod word_span_tests {
     #[test]
     fn the_end_of_the_text_selects_the_last_word() {
         assert_eq!(word_span("one two", 7), Some((4, 7)));
+    }
+}
+
+/// A table of contents or figures entry: `text` holds the entry, a tab and the page number, and
+/// a right tab stop with a dot leader at `stop_tw` twips puts the number at the right margin.
+fn leader_para(style: kumihan::ParaStyle, text: String, stop_tw: i32) -> kumihan::Paragraph {
+    kumihan::Paragraph {
+        style,
+        line_spacing: 1.0,
+        runs: vec![kumihan::Run { text, size_pt: None, font: None, fmt: Default::default() }],
+        tab_stops: vec![kumihan::TabStop {
+            twips: stop_tw,
+            kind: kumihan::TabKind::Right,
+            leader: Some('.'),
+        }],
+        tabs_itta: true,
+        ..Default::default()
     }
 }

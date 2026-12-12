@@ -3222,6 +3222,45 @@ mod marker_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The page numbers of an inserted table of contents end at one x whatever the level
+    /// (a right tab stop with a dot leader at the text width, ECMA-376 17.3.1.37 and
+    /// 17.3.1.38), and the dot leader is drawn.
+    #[gpui::test]
+    fn toc_page_numbers_share_one_right_edge(cx: &mut gpui::TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("writer-toc-edge-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let doc = dir.join("toc.adoc");
+        std::fs::write(&doc, "== One\n\ntext\n\n=== Two\n\ntext\n\n==== Three\n\ntext\n\n== Four\n\ntext\n").unwrap();
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, cx| {
+            this.open(doc.clone());
+            this.ed.move_to(0, false);
+            this.run_cmd("toc", cx);
+            let tocs: Vec<&kumihan::Paragraph> = this.doc.paragraphs()
+                .filter(|p| matches!(p.style, kumihan::ParaStyle::Toc(_))).collect();
+            assert!(tocs.len() >= 3, "no toc entries");
+            let mut at = 0usize;
+            let mut starts = Vec::new();
+            for p in this.doc.paragraphs() {
+                let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
+                if matches!(p.style, kumihan::ParaStyle::Toc(_)) {
+                    starts.push(at);
+                }
+                at += len + 1;
+            }
+            let mut edges = Vec::new();
+            for line in this.page.lines.iter().filter(|l| l.from_body && starts.contains(&l.byte0)) {
+                let last = line.cells.iter().rev().find(|c| c.w_mm > 0.0).unwrap();
+                edges.push(last.x_mm + last.w_mm);
+                assert!(line.cells.iter().any(|c| c.ch == '.'), "no dot leader");
+            }
+            assert_eq!(edges.len(), starts.len(), "a toc entry wrapped or is missing");
+            let (lo, hi) = edges.iter().fold((f32::MAX, f32::MIN), |(a, b), e| (a.min(*e), b.max(*e)));
+            assert!(hi - lo < 0.1, "the right edges differ: {edges:?}");
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// **ページの飾りはテンプレートが持てる**(2026-08-18)。
     /// ヘッダー・フッター・透かし・ページの色・縦書きを adoc の文書に付けられます。
     #[gpui::test]
