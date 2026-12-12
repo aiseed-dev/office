@@ -48,10 +48,12 @@ impl Writer {
                 for (k, l) in items.iter_mut() {
                     let m = if k == "last" { self.last_margins } else { presets.iter().find(|(p, _, _)| p == k).map(|(_, _, m)| *m) };
                     if let Some(m) = m {
+                        // Two columns as in Euro-Office's list: top and left, then bottom and right
+                        let name = if k == "moderate" { ui::t!("pg_margins_moderate") } else { l.as_str() };
                         *l = format!(
-                            "{}\n{}: {} {}   {}: {} {}\n{}: {} {}   {}: {} {}",
-                            l, ui::t!("rp_top"), cm(m[0]), cm_name, ui::t!("rp_left"), cm(m[1]), cm_name,
-                            ui::t!("rp_bottom"), cm(m[2]), cm_name, ui::t!("rp_right"), cm(m[3]), cm_name,
+                            "{}\n{}{} {}\t{}{} {}\n{}{} {}\t{}{} {}",
+                            name, ui::t!("pg_ml_top"), cm(m[0]), cm_name, ui::t!("pg_ml_bottom"), cm(m[2]), cm_name,
+                            ui::t!("pg_ml_left"), cm(m[1]), cm_name, ui::t!("pg_ml_right"), cm(m[3]), cm_name,
                         );
                         if near(&m, &now) && checked.is_empty() {
                             checked.push(k.clone());

@@ -426,10 +426,24 @@ fn panel_inner<V: gpui::Render>(
         // A label with a line break is two lines: the name, then the detail (size, margins) in the same size, as Euro-Office's
         let body = if label.contains('\n') {
             let mut lines = label.split('\n');
-            let mut col = div().flex().flex_col().py(px(s * 2.0)).child(
-                div().font_weight(gpui::FontWeight::BOLD).child(SharedString::from(lines.next().unwrap_or("").to_string())));
-            for l in lines {
-                col = col.child(div().text_color(look.fg).child(SharedString::from(l.to_string())));
+            let line = |t: &str| div().h(px(s * 16.0)).flex().items_center().child(SharedString::from(t.to_string()));
+            let mut col = div().flex().flex_col().py(px(s * 5.0)).child(
+                line(lines.next().unwrap_or("")).font_weight(gpui::FontWeight::BOLD));
+            // A detail line with a tab is two columns, as Euro-Office's margin entries are: the
+            // first column is as wide as its longest line plus 20 px
+            let details: Vec<&str> = lines.collect();
+            if details.iter().any(|l| l.contains('\t')) {
+                let (mut a, mut b) = (div().flex().flex_col().min_w(px(s * 80.0)).mr(px(s * 20.0)), div().flex().flex_col());
+                for l in details {
+                    let (x, y) = l.split_once('\t').unwrap_or((l, ""));
+                    a = a.child(line(x));
+                    b = b.child(line(y));
+                }
+                col = col.child(div().flex().flex_row().text_color(look.fg).child(a).child(b));
+            } else {
+                for l in details {
+                    col = col.child(line(l).text_color(look.fg));
+                }
             }
             col.into_any_element()
         } else {

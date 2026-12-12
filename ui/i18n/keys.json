@@ -11764,6 +11764,26 @@
   "kind": "msg"
  },
  {
+  "key": "pg_ml_top",
+  "kind": "msg"
+ },
+ {
+  "key": "pg_ml_bottom",
+  "kind": "msg"
+ },
+ {
+  "key": "pg_ml_left",
+  "kind": "msg"
+ },
+ {
+  "key": "pg_ml_right",
+  "kind": "msg"
+ },
+ {
+  "key": "pg_margins_moderate",
+  "kind": "msg"
+ },
+ {
   "key": "pp_range_invalid",
   "kind": "msg"
  },

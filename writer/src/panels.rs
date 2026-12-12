@@ -1682,6 +1682,7 @@ impl Writer {
             "fontname" => ui::picklist::Width::Range(200.0, ui::combo::POP_W),
             "fontsize" => ui::picklist::Width::Range(bw.max(48.0), 96.0),
             "inssymbol" => ui::picklist::Width::Fixed(SYM_W),
+            "pagemargins" => ui::picklist::Width::Range(bw.max(160.0), 400.0),
             _ => ui::picklist::Width::Range(bw.max(160.0), 240.0),
         };
         let filter = self.font_filter.as_ref().map(|ed| {
