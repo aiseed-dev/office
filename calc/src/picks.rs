@@ -3534,6 +3534,7 @@ impl Calc {
             err_style: 0,
             eds: std::array::from_fn(|_| Editor::new("")),
             focus: 0,
+            combo_focus: true,
             menu: 0,
             keep: None,
             was: v.clone(),

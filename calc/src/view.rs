@@ -4566,6 +4566,7 @@ impl Render for Calc {
                         cx.stop_propagation();
                         if let Some(d) = &mut this.dv_dlg {
                             d.focus = i;
+                            d.combo_focus = false;
                             d.menu = 0;
                         }
                         cx.notify();
@@ -4576,8 +4577,10 @@ impl Render for Calc {
                     .child(SharedString::from(t))
             };
             // ドロップダウンの頭(押すと下に選択肢が伸びる)
+            // The Allow box has the focus ring while the window has no field to type in
+            let ring = d.combo_focus && tab == 0 && matches!(kindi, 0 | 5);
             let drop = |mid: u8, text: String, cx: &mut Context<Self>| {
-                ui::controls::combo(SharedString::from(format!("dv-m{mid}")), SharedString::from(text), menu == mid, true, &chrome, us, cx,
+                ui::controls::combo(SharedString::from(format!("dv-m{mid}")), SharedString::from(text), menu == mid || (mid == 1 && ring), true, &chrome, us, cx,
                     move |this: &mut Calc, _| {
                         if let Some(d) = &mut this.dv_dlg {
                             d.menu = if d.menu == mid { 0 } else { mid };
@@ -4773,6 +4776,7 @@ impl Render for Calc {
                                 d.tab = i as u8;
                                 d.menu = 0;
                                 d.focus = [0, 2, 4][i]; // タブの最初の欄へ
+                                d.combo_focus = false;
                             }
                             cx.notify();
                         })),

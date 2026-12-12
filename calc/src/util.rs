@@ -589,6 +589,9 @@ pub(crate) struct DvDlg {
     pub(crate) eds: [Editor; 6],
     /// 打鍵の宛先(eds の添字)
     pub(crate) focus: usize,
+    /// The Allow box has the focus (the window opens so, as in Euro-Office); a click on a field
+    /// or on another tab takes it away
+    pub(crate) combo_focus: bool,
     /// 開いているドロップダウン: 0 なし / 1 許可 / 2 データ / 3 スタイル
     pub(crate) menu: u8,
     /// 種類が読めない既存の規則(日付・時刻・カスタム)。OK でもそのまま保つ
