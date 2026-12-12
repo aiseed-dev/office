@@ -29,6 +29,10 @@ impl Calc {
         let borrowed: Vec<(&str, &str)> =
             items.iter().map(|(k, l)| (k.as_str(), l.as_str())).collect();
         self.pick_sel = ui::combo::current_index(&borrowed, current);
+        // A font that is not installed marks no row, as in Euro-Office
+        if kind == "font" && !borrowed.iter().any(|(k, _)| *k == current) {
+            self.pick_sel = usize::MAX;
+        }
         self.pick_kind = kind;
         self.pick_filter = Some(Editor::new(""));
         self.pick = Some((items, at));
@@ -76,7 +80,9 @@ impl Calc {
         if first {
             return;
         }
-        self.pick_sel = if down {
+        self.pick_sel = if self.pick_sel == usize::MAX {
+            0
+        } else if down {
             (self.pick_sel + 1).min(n - 1)
         } else {
             self.pick_sel.saturating_sub(1)
