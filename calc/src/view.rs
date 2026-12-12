@@ -3110,12 +3110,10 @@ impl Render for Calc {
                     self.zoom_open, false, &chrome, us, cx,
                     |this: &mut Calc, a, _cx| {
                         let cur = (this.zoom * 100.0).round() as u32;
-                        // Euro-Office steps the plus and minus buttons by 10 % (Statusbar.js
-                        // zoomDocument), from 10 % to 500 %
+                        // The plus and minus buttons step by 10 % from 10 % to 500 %
                         let stepped = match a {
-                            ui::zoom::ZoomAction::In if cur < 500 => Some((cur / 10 * 10 + 10).min(500)),
-                            ui::zoom::ZoomAction::Out if cur > 10 => Some(((cur + 9) / 10 * 10 - 10).max(10)),
-                            ui::zoom::ZoomAction::In | ui::zoom::ZoomAction::Out => None,
+                            ui::zoom::ZoomAction::In => Some(ui::zoom::step_sheet(cur, true)),
+                            ui::zoom::ZoomAction::Out => Some(ui::zoom::step_sheet(cur, false)),
                             other => other.apply(cur),
                         };
                         if let Some(p) = stepped {

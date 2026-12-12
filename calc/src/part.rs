@@ -150,7 +150,7 @@ impl Calc {
         // The same switch as View > Headings in the application
         self.show_headers = o.show_headers;
         self.gridlines = o.show_grid;
-        self.zoom = o.zoom.clamp(0.1, 4.0);
+        self.zoom = o.zoom.clamp(0.1, 5.0);
         if watch_changed {
             self.part_rebase();
         }

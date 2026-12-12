@@ -5363,14 +5363,15 @@ mod tab_zoom_tests {
     fn zoom_stops_at_both_ends_and_resets_to_one_hundred(cx: &mut gpui::TestAppContext) {
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         c.update(cx, |this, cx| {
-            for _ in 0..30 {
+            // Euro-Office's spreadsheet zooms by 10 % between 10 % and 500 %
+            for _ in 0..60 {
                 this.run_cmd("zoom-in", cx);
             }
-            assert!(this.zoom <= 2.0 + 1e-6, "上に抜けた: {}", this.zoom);
-            for _ in 0..30 {
+            assert!((this.zoom - 5.0).abs() < 1e-6, "上で止まらない: {}", this.zoom);
+            for _ in 0..60 {
                 this.run_cmd("zoom-out", cx);
             }
-            assert!(this.zoom >= 0.5 - 1e-6, "下に抜けた: {}", this.zoom);
+            assert!((this.zoom - 0.1).abs() < 1e-6, "下で止まらない: {}", this.zoom);
             // 右下の倍率を押したときと同じ戻し方
             this.zoom = 1.0;
             assert_eq!(this.zoom, 1.0);
