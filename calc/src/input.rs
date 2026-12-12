@@ -1683,6 +1683,15 @@ impl Calc {
     /// (本家と同じ — 画面と Excel では各結合の左上しか見えなくなるから)
     pub(crate) fn merge_selection(&mut self, kind: &str) {
         let (a, b) = self.sel_rect();
+        if a == b && kind == "解除" {
+            if let Some((ma, mb)) = self.merge_of(a) {
+                self.checkpoint();
+                let n = self.book.sheets[self.active].unmerge(ma, mb);
+                self.status = ui::tf!("merges_removed", n).into();
+                self.dirty = true;
+                return;
+            }
+        }
         if a == b {
             self.status = ui::t!("select_range_merge_shift").into();
             return;

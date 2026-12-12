@@ -1404,9 +1404,8 @@ impl Calc {
             // 結合は本家の4択(結合して中央/横方向/結合だけ/解除)
             "merge" => {
                 self.commit();
-                if self.anchor.is_none() {
-                    self.status = ui::t!("select_range_merge_shift").into();
-                } else {
+                {
+                    // Euro-Office opens the list for a single cell too (Unmerge acts on a merged cell)
                     let at = self.pop_anchor();
                     self.pick_kind = "merge-pick";
                     self.pick = Some((
