@@ -10992,4 +10992,24 @@ mod move_copy_tests {
             }
         });
     }
+
+    /// Esc closes the Header/Footer window and the column list of the slicer
+    #[gpui::test]
+    fn esc_closes_the_header_footer_window_and_the_slicer_list(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            this.open_header_footer(None);
+            assert!(this.form.is_some(), "the window did not open");
+            this.form_esc();
+            assert!(this.form.is_none(), "Esc left the Header/Footer window open");
+            for (r, c) in [(0, 0), (1, 0), (2, 0)] {
+                this.sheet_mut().set(Pos::new(r, c), book::Cell::input(if r == 0 { "head" } else { "x" }));
+            }
+            this.cursor = Pos::new(1, 0);
+            this.run_cmd("insslicer", cx);
+            assert!(this.pick.is_some(), "the column list did not open");
+            this.cancel_now(cx);
+            assert!(this.pick.is_none(), "Esc left the slicer column list open");
+        });
+    }
 }
