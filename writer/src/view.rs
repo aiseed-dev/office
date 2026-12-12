@@ -1384,21 +1384,20 @@ impl Render for Writer {
                         .w(px(6.0f32.min(full - dx))).h(px(1.0)).bg(rgb(0xCBCBCB)));
                     dx += 9.0;
                 }
-                // The label is drawn as Euro-Office does (`CGraphics._DrawStringASCII`): a box with a
-                // grey fill and an outline, 2mm from the page's left edge, hanging from the line of
-                // a header and standing on the line of a footer. The text is 9px in a fixed-pitch
-                // face whatever the zoom is, with 10px of room on each side and 5px above and below.
-                // The box is always drawn in this one place, also when it is longer than the margin
-                // and so covers the first letters of the body, as Euro-Office does
-                let h = 17.0;
+                // The label is a box with a grey fill and an outline, 2mm from the page's left
+                // edge, hanging from the line of a header and standing on the line of a footer.
+                // Euro-Office's measures about 69 x 25 px with 12 px text in the interface face
+                // and 11 px of room on each side, whatever the zoom is. The box is always drawn
+                // in this one place, also when it is longer than the margin and so covers the
+                // first letters of the body, as Euro-Office does
+                let h = 25.0;
                 let label = self.hf_label(footer, k);
                 let left = page_left + 2.0 * pxmm;
                 let below = !footer;
                 paper = paper.child(div().absolute().left(px(left))
                     .top(px(if below { y } else { y - h }))
-                    .h(px(h)).px(px(10.0)).bg(rgb(0xE1E1E1)).border_1().border_color(rgb(0xCBCBCB))
-                    .font_family(crate::doc::MONO)
-                    .text_size(px(9.0)).text_color(rgb(0x000000)).whitespace_nowrap()
+                    .h(px(h)).px(px(11.0)).bg(rgb(0xE1E1E1)).border_1().border_color(rgb(0xCBCBCB))
+                    .text_size(px(11.0)).text_color(rgb(0x000000)).whitespace_nowrap()
                     .flex().items_center()
                     .child(SharedString::from(label)));
             }
