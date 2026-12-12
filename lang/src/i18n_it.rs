@@ -3064,4 +3064,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("rem_prec_arrows", "Elimina frecce precedenti"),
     ("rem_dep_arrows", "Elimina frecce dipendenti"),
     ("calc_auto", "Calcola automaticamente"),
+    ("pm_group_formulas", "Formule"),
+    ("pm_group_values", "Valori"),
+    ("pm_group_other", "Altro"),
 ];

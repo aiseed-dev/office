@@ -49,6 +49,9 @@ pub struct Item {
     /// The rows of the submenu, if there is one
     pub sub: Vec<Item>,
     pub divider: bool,
+    /// A group heading: bold text that is not pressed, not highlighted and not reachable by
+    /// the arrow keys (Euro-Office's `.menu-header`)
+    pub heading: bool,
     /// A gallery instead of a row: groups of samples that are pressed one by one (the data
     /// bars, colour scales and icon sets of a Conditional Formatting menu)
     pub gallery: Vec<GalleryGroup>,
@@ -102,6 +105,9 @@ impl Item {
     }
     pub fn gallery(id: impl Into<SharedString>, groups: Vec<GalleryGroup>) -> Item {
         Item { id: id.into(), enabled: true, gallery: groups, ..Default::default() }
+    }
+    pub fn heading(label: impl Into<SharedString>) -> Item {
+        Item { label: label.into(), heading: true, enabled: false, ..Default::default() }
     }
     pub fn separator() -> Item {
         Item { divider: true, enabled: false, ..Default::default() }
@@ -391,6 +397,26 @@ fn rows<V: 'static>(
                 block = block.child(wrap);
             }
             col = col.child(block);
+            continue;
+        }
+        if it.heading {
+            // Same 26 px row and 20 px side padding as an item, in bold, with no hover
+            col = col.child(
+                div()
+                    .h(px(s * size::ITEM_H))
+                    .w_full()
+                    .flex_none()
+                    .pl(px(s * if shift { size::ICON_COL } else { size::PAD_X }))
+                    .pr(px(s * size::PAD_X))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .text_size(px(s * size::TEXT))
+                    .text_color(c.text)
+                    .font_weight(gpui::FontWeight::BOLD)
+                    .whitespace_nowrap()
+                    .child(it.label.clone()),
+            );
             continue;
         }
         let (enabled, has_sub) = (it.enabled, !it.sub.is_empty() || it.palette.is_some());

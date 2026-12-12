@@ -3064,4 +3064,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("rem_prec_arrows", "参照元トレースの矢印を削除"),
     ("rem_dep_arrows", "参照先トレースの矢印を削除"),
     ("calc_auto", "自動で計算する"),
+    ("pm_group_formulas", "数式"),
+    ("pm_group_values", "値"),
+    ("pm_group_other", "その他"),
 ];

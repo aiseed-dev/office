@@ -3216,5 +3216,8 @@
  "calc_sheet": "Calculate current sheet",
  "rem_prec_arrows": "Remove Precedents Arrows",
  "rem_dep_arrows": "Remove Dependents Arrows",
- "calc_auto": "Calculate automatically"
+ "calc_auto": "Calculate automatically",
+ "pm_group_formulas": "Formulas",
+ "pm_group_values": "Values",
+ "pm_group_other": "Other"
 }

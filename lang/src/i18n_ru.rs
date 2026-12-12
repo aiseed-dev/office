@@ -3064,4 +3064,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("rem_prec_arrows", "Убрать стрелки к влияющим ячейкам"),
     ("rem_dep_arrows", "Убрать стрелки к зависимым ячейкам"),
     ("calc_auto", "Вычислять автоматически"),
+    ("pm_group_formulas", "Формулы"),
+    ("pm_group_values", "Значения"),
+    ("pm_group_other", "Другое"),
 ];

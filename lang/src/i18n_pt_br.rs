@@ -3064,4 +3064,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("rem_prec_arrows", "Remover Setas Precedentes"),
     ("rem_dep_arrows", "Remover setas dependentes"),
     ("calc_auto", "Calcular automaticamente"),
+    ("pm_group_formulas", "Fórmulas"),
+    ("pm_group_values", "Valores"),
+    ("pm_group_other", "Outro"),
 ];

@@ -3064,4 +3064,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("rem_prec_arrows", "删除引用单元格箭头"),
     ("rem_dep_arrows", "删除从属项箭头"),
     ("calc_auto", "自动计算"),
+    ("pm_group_formulas", "公式"),
+    ("pm_group_values", "值"),
+    ("pm_group_other", "其他"),
 ];

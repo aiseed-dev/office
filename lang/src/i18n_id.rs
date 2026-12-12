@@ -3064,4 +3064,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("rem_prec_arrows", "Hapus Panah Preseden"),
     ("rem_dep_arrows", "Hapus Panah Dependen"),
     ("calc_auto", "Hitung otomatis"),
+    ("pm_group_formulas", "Formulas"),
+    ("pm_group_values", "Nilai"),
+    ("pm_group_other", "Lainnya"),
 ];

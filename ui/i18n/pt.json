@@ -3216,5 +3216,8 @@
  "calc_sheet": "Calcular folha completa",
  "rem_prec_arrows": "Remove Precedents Arrows",
  "rem_dep_arrows": "Remover setas dependentes",
- "calc_auto": "Calcular automaticamente"
+ "calc_auto": "Calcular automaticamente",
+ "pm_group_formulas": "Fórmulas",
+ "pm_group_values": "Valores",
+ "pm_group_other": "Other"
 }

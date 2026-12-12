@@ -131,16 +131,19 @@ impl Calc {
                 ("paste", ui::t!("paste"), "Ctrl+V", true, false),
                 ("", "", "", false, false),
                 // Euro-Office's groups: formulas, values, the rest (Paste link and Picture are not made)
+                ("#f", ui::t!("pm_group_formulas"), "", false, false),
                 ("ps-w1", ui::t!("pm_formulas"), "", true, false),
                 ("ps-w9", ui::t!("ps_formulas_numfmt"), "", true, false),
                 ("ps-w7", ui::t!("ps_formulas_formats"), "", true, false),
                 ("ps-w6", ui::t!("ps_no_borders"), "", true, false),
                 ("ps-w8", ui::t!("ps_formulas_colwidths"), "", true, false),
                 ("", "", "", false, false),
+                ("#v", ui::t!("pm_group_values"), "", false, false),
                 ("ps-w2", ui::t!("pm_values"), "", true, false),
                 ("ps-w10", ui::t!("ps_values_numfmt"), "", true, false),
                 ("ps-w11", ui::t!("ps_values_formats"), "", true, false),
                 ("", "", "", false, false),
+                ("#o", ui::t!("pm_group_other"), "", false, false),
                 ("ps-w3", ui::t!("pm_format"), "", self.clip_cells.is_some(), false),
                 ("ps-transpose", ui::t!("pm_transpose"), "", true, false),
                 ("", "", "", false, false),
@@ -231,6 +234,11 @@ impl Calc {
         for (id, label, hint, ready, is_sub) in entries {
             if id.is_empty() && label.is_empty() {
                 items.push(ui::menu::Item::separator());
+                continue;
+            }
+            if id.starts_with('#') {
+                // A group heading (bold, not pressed)
+                items.push(ui::menu::Item::heading(*label));
                 continue;
             }
             let mut it = ui::menu::Item::new(*id, *label);

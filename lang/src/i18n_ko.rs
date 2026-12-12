@@ -3064,4 +3064,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("rem_prec_arrows", "선행 화살표 제거"),
     ("rem_dep_arrows", "종속 화살표 제거"),
     ("calc_auto", "자동으로 계산"),
+    ("pm_group_formulas", "수식"),
+    ("pm_group_values", "값"),
+    ("pm_group_other", "기타"),
 ];

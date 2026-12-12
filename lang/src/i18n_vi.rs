@@ -3064,4 +3064,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("rem_prec_arrows", "Remove Precedents Arrows"),
     ("rem_dep_arrows", "Remove Dependents Arrows"),
     ("calc_auto", "Tính toán tự động"),
+    ("pm_group_formulas", "Công thức"),
+    ("pm_group_values", "Giá trị"),
+    ("pm_group_other", "Khác"),
 ];

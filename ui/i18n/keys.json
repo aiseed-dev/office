@@ -12842,5 +12842,17 @@
  {
   "key": "calc_auto",
   "kind": "msg"
+ },
+ {
+  "key": "pm_group_formulas",
+  "kind": "msg"
+ },
+ {
+  "key": "pm_group_values",
+  "kind": "msg"
+ },
+ {
+  "key": "pm_group_other",
+  "kind": "msg"
  }
 ]
