@@ -1705,7 +1705,7 @@ impl Render for Writer {
                         });
                         let file_card = self.file_notice.clone().map(|m| {
                             div().flex().flex_row().justify_end().child(div()
-                                .flex_grow(1.0).flex_shrink(1.0).flex_basis(px(0.0)).min_w(px(0.0)).max_w(px(us * 300.0))
+                                .flex_shrink(1.0).min_w(px(0.0)).max_w(px(us * 420.0))
                                 .p(px(us * 14.0)).rounded(px(us * 6.0)).bg(chrome.toolbar)
                                 .border_1().border_color(chrome.border).shadow_md()
                                 .flex().flex_col().gap(px(us * 10.0))
