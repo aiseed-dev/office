@@ -37,6 +37,38 @@ impl Calc {
 
     /// The name of the number format of the active cell for the combo box: the category name
     /// (General, Number, Date ...) as Euro-Office shows it.
+    /// The rows of Euro-Office's number format list (Toolbar.js `numFormatData`): key, label
+    /// and the code the row applies (None is General). The currency and accounting rows use
+    /// the first currency of the list, which is the one the screen language names first
+    pub(crate) fn eo_numfmts() -> Vec<(&'static str, String, Option<String>)> {
+        use crate::numfmt::{code_for, types, Cat, Opts};
+        let cur = util::currencies();
+        let (sym, dec) = cur.first().map(|c| (c.2.to_string(), c.3)).unwrap_or_default();
+        let money = Opts { decimals: dec, separator: false, symbol: sym };
+        let plain = Opts { decimals: 2, separator: false, symbol: String::new() };
+        let date = types(Cat::Date);
+        vec![
+            ("nl-general", Cat::General.label().to_string(), None),
+            ("nl-number", ui::t!("nfl_number").to_string(), Some("0.00".to_string())),
+            ("nl-scientific", ui::t!("nfl_scientific").to_string(), Some("0.00E+00".to_string())),
+            ("nl-accounting", Cat::Accounting.label().to_string(), code_for(Cat::Accounting, &money)),
+            ("nl-currency", Cat::Currency.label().to_string(), code_for(Cat::Currency, &money)),
+            ("nl-date-short", ui::t!("nfl_date_short").to_string(), date.first().map(|t| t.1.clone())),
+            ("nl-date-long", ui::t!("nfl_date_long").to_string(), date.get(1).map(|t| t.1.clone())),
+            ("nl-time", ui::t!("nfl_time").to_string(), Some("h:mm:ss".to_string())),
+            ("nl-percent", Cat::Percent.label().to_string(), code_for(Cat::Percent, &plain)),
+            ("nl-fraction", Cat::Fraction.label().to_string(), Some("# ?/?".to_string())),
+            ("nl-text", Cat::Text.label().to_string(), Some("@".to_string())),
+        ]
+    }
+
+    /// The grey sample on the right of a row of that list: the active cell's value drawn with
+    /// the row's format (Euro-Office: `asc_getLocaleExample`)
+    pub(crate) fn numfmt_sample(&self, code: Option<&str>) -> String {
+        let Some(cell) = self.sheet().get(self.cursor) else { return String::new() };
+        book::format_value(&cell.value, code, self.book.date1904)
+    }
+
     pub(crate) fn numfmt_label(&self) -> String {
         let cur = self.sheet().get(self.cursor).and_then(|c| c.fmt.number_format.clone());
         let Some(code) = cur else {

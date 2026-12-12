@@ -1491,29 +1491,17 @@ impl Calc {
                 self.status = ui::tf!("date_style_set_code", label, code).into();
             }
             "numfmt-pick" => {
-                // 「日付…」も例を約束しない — 日付の形を選ぶ一覧へ渡す
-                if v == "date_2" {
-                    self.run_cmd("datefmt", cx);
-                    return;
-                }
-                // 「通貨…」は記号を約束しない — 通貨を選ぶ一覧へ渡す
-                if v == "currency_2" {
-                    self.run_cmd("currency", cx);
-                    return;
-                }
                 if v.starts_with("other") {
                     // More formats: the Number Format dialog
                     self.open_numfmt();
                     return;
                 }
-                if let Some((_, label, code)) = numfmts().iter().find(|(k, _, _)| *k == v) {
-                    let c = code.map(|s| s.to_string());
+                if let Some((_, label, code)) = Calc::eo_numfmts().into_iter().find(|(k, _, _)| *k == v) {
+                    let c = code.clone();
                     self.fmt(move |f| f.number_format = c.clone());
-                    // 鍵ではなく見出し(コードの方は書式コードそのもの — 訳さない)
-                    self.status = match code {
-                        Some(c) => {
-                            ui::tf!("number_format_set_code", label, c).into()
-                        }
+                    // The label, not the key (the code is the format code itself, untranslated)
+                    self.status = match &code {
+                        Some(c) => ui::tf!("number_format_set_code", label, c).into(),
                         None => ui::t!("number_format_reset_general").into(),
                     };
                 }

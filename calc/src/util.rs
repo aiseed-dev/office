@@ -1198,21 +1198,6 @@ pub(crate) fn date_formats() -> Vec<(&'static str, String, String)> {
         .collect()
 }
 
-pub(crate) fn numfmts() -> Vec<(&'static str, &'static str, Option<&'static str>)> {
-    vec![
-        row(ui::item!("general"), None),
-        row(ui::item!("number_1234_56"), Some("0.00")),
-        row(ui::item!("thousands_separator_1_234"), Some("#,##0")),
-        // **記号を見出しに書かない。** 「通貨 (¥1,234)」と出すと、
-        // 独語の人に ¥ を約束することになる。押すと通貨を選ぶ一覧が開く
-        row(ui::item!("currency_2"), None),
-        row(ui::item!("percentage_12_34"), Some("0.00%")),
-        row(ui::item!("scientific_1_23e_04"), Some("0.00E+00")),
-        row(ui::item!("date_2"), None),
-                row(ui::item!("text_2"), Some("@")),
-    ]
-}
-
 /// オートフィルタの控え。**隠す値**で持つ — 後から増えた値は隠れない
 /// (Excel の「新しい項目は表示」に寄せた割り切り)。値は表示文字列。
 /// 空セルは "" で持ち、画面では「(空白)」と見せる

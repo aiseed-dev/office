@@ -396,35 +396,26 @@ mod numfmt_tests {
             this.sync_input();
             this.input.insert("1234.5");
             assert!(this.commit());
-            // 一覧から: パーセント
+            // From the list: Percentage (Euro-Office's list; the key names the row)
             this.run_cmd("format", cx);
             assert_eq!(this.pick_kind, "numfmt-pick");
-            this.apply_pick("percentage_12_34", cx);
+            this.apply_pick("nl-percent", cx);
             assert_eq!(
                 this.sheet().get(a1).unwrap().fmt.number_format.as_deref(),
                 Some("0.00%")
             );
-            // Reopening marks the current format with a ✓ and shows it in the status bar
-            // too (this stands in for the way Excel's combo box follows the selection)
+            // Reopening says the current format in the status bar (the list has no check mark,
+            // as in Euro-Office)
             this.run_cmd("format", cx);
             {
                 let (items, _) = this.pick.as_ref().expect("一覧が開かない");
-                assert!(
-                    // 印は**見出し**に付く(鍵は素のまま — 照合が言語で壊れない)
-                    items.iter().any(|(_, l)| l == "✓ パーセント (12.34%)"),
-                    "今の書式に印が付かない: {items:?}"
-                );
+                assert!(items.iter().all(|(_, l)| !l.starts_with('✓')), "{items:?}");
+                assert_eq!(items.len(), 12, "11 formats and More formats");
                 assert!(this.status.contains("今の書式"), "{}", this.status);
             }
-            // ✓ 付きのまま選び直しても効く(印は値ではない)
-            this.apply_pick("✓ percentage_12_34", cx);
-            assert_eq!(
-                this.sheet().get(a1).unwrap().fmt.number_format.as_deref(),
-                Some("0.00%")
-            );
             // More formats opens the Number Format dialog on the code of the cell
             this.run_cmd("format", cx);
-            this.apply_pick("other_type_format_code", cx);
+            this.apply_pick("other_more", cx);
             {
                 let f = this.form.as_mut().expect("the Number Format dialog does not open");
                 let crate::form::FormData::NumFmt(d) = &mut f.data else { panic!() };
@@ -461,7 +452,7 @@ mod numfmt_tests {
             );
             // 一般に戻す
             this.run_cmd("format", cx);
-            this.apply_pick("general", cx);
+            this.apply_pick("nl-general", cx);
             assert_eq!(this.sheet().get(a1).unwrap().fmt.number_format, None);
         });
     }

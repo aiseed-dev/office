@@ -1715,25 +1715,17 @@ impl Calc {
                     .sheet()
                     .get(self.cursor)
                     .and_then(|c| c.fmt.number_format.clone());
-                let fmts = numfmts();
-                // 今のセルの書式に当たる行(鍵=照合用, 見出し=画面用)
+                // Euro-Office's list: names only (the sample on the right is drawn from the
+                // key, see `numfmt_pick_panel`)
+                let fmts = Calc::eo_numfmts();
                 let cur_row = fmts
                     .iter()
-                    .find(|(_, _, code)| code.map(|s| s.to_string()) == cur.as_ref().map(|s| s.to_string()))
-                    .map(|(k, l, _)| (*k, *l));
-                // **✓ は見出しにだけ付ける** — 鍵は素のまま(照合は鍵で走る)
-                let mut items: Vec<(String, String)> = fmts
-                    .iter()
-                    .map(|(k, l, _)| {
-                        if Some(*k) == cur_row.map(|(k, _)| k) {
-                            (k.to_string(), format!("✓ {l}"))
-                        } else {
-                            (k.to_string(), l.to_string())
-                        }
-                    })
-                    .collect();
-                items.extend(menu(&[ui::item!("other_type_format_code")]));
-                self.status = match (cur_row, &cur) {
+                    .find(|(_, _, code)| *code == cur)
+                    .map(|(k, l, _)| (*k, l.clone()));
+                let mut items: Vec<(String, String)> =
+                    fmts.iter().map(|(k, l, _)| (k.to_string(), l.clone())).collect();
+                items.push(("other_more".to_string(), ui::t!("nfl_more").to_string()));
+                self.status = match (&cur_row, &cur) {
                     (Some((_, l)), _) => ui::tf!("current_format", l).into(),
                     (None, Some(code)) => ui::tf!("current_format_custom_code", code).into(),
                     (None, None) => ui::t!("current_format_general").into(),

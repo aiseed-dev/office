@@ -5470,6 +5470,61 @@ impl Render for Calc {
                 t.insert(cur, '|');
                 (t, ed.text().is_empty())
             });
+            // Euro-Office's number format list: the name on the left and, grey on the right,
+            // the active cell's value drawn with that format (the list of ui::picklist has
+            // one text per row)
+            if self.pick_kind == "numfmt-pick" {
+                let codes = Calc::eo_numfmts();
+                let mut panel = div()
+                    .id("pick-list")
+                    .absolute().left(px(wx))
+                    .w(px(us * 212.0))
+                    .max_h(px(max_h.max(160.0)))
+                    .overflow_y_scroll()
+                    .py(px(us * ui::menu::size::PAD_Y))
+                    .rounded(px(us * ui::menu::size::RADIUS))
+                    .bg(chrome.toolbar)
+                    .border_1().border_color(chrome.border)
+                    .shadow_lg()
+                    .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .occlude();
+                panel = if up { panel.bottom(px(at)) } else { panel.top(px(at)) };
+                let on_row = if self.pick_kbd { self.pick_sel } else { usize::MAX };
+                for (i, (key, label)) in vals.iter().enumerate() {
+                    let sample = codes
+                        .iter()
+                        .find(|(k, _, _)| k == key)
+                        .map(|(_, _, code)| self.numfmt_sample(code.as_deref()))
+                        .unwrap_or_default();
+                    let more = key.starts_with("other");
+                    let (hover, k) = (chrome.hover, key.clone());
+                    let mut row = div()
+                        .id(SharedString::from(format!("nl{i}")))
+                        .h(px(us * ui::menu::size::ITEM_H)).flex_none()
+                        .px(px(us * 19.0))
+                        .flex().flex_row().items_center().justify_between().gap(px(us * 8.0))
+                        .text_size(px(us * ui::menu::size::TEXT))
+                        .text_color(chrome.text)
+                        .cursor_pointer()
+                        .hover(move |st| st.bg(hover))
+                        .when(i == on_row, |st| st.bg(hover))
+                        .whitespace_nowrap().overflow_hidden()
+                        .child(SharedString::from(label.clone()))
+                        .child(div().text_color(chrome.text3).overflow_hidden()
+                            .child(SharedString::from(sample)))
+                        .on_mouse_down(gpui::MouseButton::Left, cx.listener(move |this: &mut Calc, _, _, cx| {
+                            cx.stop_propagation();
+                            this.close_pick();
+                            this.apply_pick(&k, cx);
+                            cx.notify();
+                        }));
+                    if more {
+                        row = row.border_t_1().border_color(chrome.border).mt(px(us * ui::menu::size::DIVIDER_GAP));
+                    }
+                    panel = panel.child(row);
+                }
+                return panel.into_any_element();
+            }
             // **描くのは ui::picklist**(2026-08-20。SEKKEI の手順1)。
             // 文章の画面の4つも同じ物へ乗せ替えます
             let checked: Vec<&str> = self.pick_checked.iter().map(|s| s.as_str()).collect();
