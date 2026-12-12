@@ -103,6 +103,10 @@ impl Writer {
         }
         // A list that has just opened shows no chosen row until an arrow key
         if self.open_list != prev.list {
+            // The filter box belongs to the font name list only
+            if self.open_list != Some("fontname") {
+                self.font_filter = None;
+            }
             self.pick_kbd = false;
         }
         self.pop_prev = self.pop_state();

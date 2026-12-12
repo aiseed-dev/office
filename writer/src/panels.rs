@@ -1698,7 +1698,7 @@ impl Writer {
             "pagemargins" => ui::picklist::Width::Range(bw.max(160.0), 400.0),
             _ => ui::picklist::Width::Range(bw.max(160.0), 240.0),
         };
-        let filter = self.font_filter.as_ref().map(|ed| {
+        let filter = self.font_filter.as_ref().filter(|_| kind == "fontname").map(|ed| {
             let mut t = ed.text().to_string();
             let cur = ed.cursor().min(t.len());
             t.insert(cur, '|');
