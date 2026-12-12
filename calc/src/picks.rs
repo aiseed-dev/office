@@ -5612,6 +5612,19 @@ impl Calc {
         (x - px, top - py)
     }
 
+    /// Starts renaming a sheet in its tab (a box in the tab with the name selected; Enter keeps the
+    /// name, Esc leaves it)
+    pub(crate) fn begin_sheet_rename(&mut self, i: usize) {
+        self.sheet_menu_at = Some(i);
+        // The tab has to be on show for its box to be seen
+        if i < self.tab_first {
+            self.tab_first = i;
+        }
+        let mut ed = Editor::new(&self.book.sheets[i].name);
+        ed.select_all();
+        self.prompt = Some(("sheet-rename", ed));
+    }
+
     /// The menu of a sheet tab, in Euro-Office's order: Insert, Delete, Rename, Move or
     /// copy, Hide, Hidden (only when a sheet is hidden), Protect, Tab color. It opens above
     /// the tab, at the place that was clicked.
@@ -5892,8 +5905,7 @@ impl Calc {
                 };
             }
             "rename" => {
-                let cur = self.book.sheets[t].name.clone();
-                self.prompt = Some(("sheet-rename", Editor::new(&cur)));
+                self.begin_sheet_rename(t);
                 return; // sheet_menu_at はパネルの確定まで持ち越す
             }
             "move_copy" => {

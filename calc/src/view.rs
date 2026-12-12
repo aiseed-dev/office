@@ -321,6 +321,10 @@ impl gpui::Element for InputSink {
                 // The input method may have started after the first paint, so
                 // tell it where the cell is again once the user clicks in
                 c.ime_told.set(None);
+                // A press on the sheet keeps the name being typed in a sheet tab, as Enter does
+                if c.prompt.as_ref().is_some_and(|(k, _)| *k == "sheet-rename") {
+                    c.finish_prompt(cx);
+                }
                 c.mouse_down_at(
                     f32::from(rel.x),
                     f32::from(rel.y),
@@ -2868,6 +2872,37 @@ impl Render for Calc {
             let dark_bg = tabc
                 .map(|c| c.r * 0.299 + c.g * 0.587 + c.b * 0.114 < 0.55)
                 .unwrap_or(false);
+            // Euro-Office renames in the tab itself: a box with the name selected
+            if let Some(ed) = self.prompt.as_ref()
+                .filter(|(k, _)| *k == "sheet-rename")
+                .filter(|_| self.sheet_menu_at == Some(i))
+                .map(|(_, ed)| ed)
+            {
+                let raw = ed.text();
+                let sel = ed.selection();
+                let (a, b) = (sel.start.min(raw.len()), sel.end.min(raw.len()));
+                let cur = ed.cursor().min(raw.len());
+                let mut inner = div().flex().flex_row().items_center().h(px(us * 18.0));
+                if a < b {
+                    inner = inner.child(SharedString::from(raw[..a].to_string()))
+                        .child(div().bg(rgb(0x3A82F7)).text_color(rgb(0xFFFFFF)).child(SharedString::from(raw[a..b].to_string())))
+                        .child(SharedString::from(raw[b..].to_string()));
+                } else {
+                    inner = inner.child(SharedString::from(format!("{}|{}", &raw[..cur], &raw[cur..])));
+                }
+                tabs = tabs.child(div()
+                    .id(SharedString::from(format!("sheet{i}-edit")))
+                    .px(px(us * 10.0)).h_full().flex().items_center().flex_shrink_0()
+                    .bg(chrome.pane)
+                    .border_l_1().border_color(chrome.border)
+                    .border_t(px(4.0)).border_color(chrome.accent)
+                    .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .child(div().min_w(px(us * 20.0)).bg(chrome.pane)
+                        .font_weight(gpui::FontWeight::BOLD)
+                        .text_size(px(us * 12.0)).text_color(chrome.text)
+                        .child(inner)));
+                continue;
+            }
             tabs = tabs.child(div()
                 .id(SharedString::from(format!("sheet{i}")))
                 .px(px(us * 10.0)).h_full().flex().items_center().flex_shrink_0()
@@ -2907,9 +2942,7 @@ impl Render for Calc {
                     move |this, e: &gpui::MouseDownEvent, _, cx| {
                         if e.click_count >= 2 {
                             cx.stop_propagation();
-                            this.sheet_menu_at = Some(i);
-                            let cur = this.book.sheets[i].name.clone();
-                            this.prompt = Some(("sheet-rename", Editor::new(&cur)));
+                            this.begin_sheet_rename(i);
                             cx.notify();
                         }
                     }))
@@ -4243,7 +4276,7 @@ impl Render for Calc {
         let comment_popup = self.comment_popup(&chrome, us, cx);
 
         // ---- 入力のパネル(名前の定義など) ----
-        let prompt_panel = self.prompt.as_ref().filter(|(k, _)| !matches!(*k, "comment" | "comment-reply")).map(|(kind, ed)| {
+        let prompt_panel = self.prompt.as_ref().filter(|(k, _)| !matches!(*k, "comment" | "comment-reply" | "sheet-rename")).map(|(kind, ed)| {
             let (a, b) = self.sel_rect();
             let range = if self.anchor.is_some() {
                 format!("{}:{}", a.a1(), b.a1())
