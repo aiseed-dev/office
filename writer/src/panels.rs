@@ -52,6 +52,19 @@ pub(crate) struct Panels {
 }
 
 impl Writer {
+    /// Whether the font name or size list has a row for the value the ribbon box shows.
+    /// Euro-Office highlights no row when the current font is not installed.
+    pub(crate) fn current_row_exists(&self, kind: &str) -> bool {
+        let items = self.list_items(kind);
+        if kind == "fontname" {
+            let shown = self.font_now();
+            items.iter().any(|(k, _)| *k == shown)
+        } else {
+            let now = self.size_now();
+            items.iter().any(|(k, _)| k.parse::<f32>().is_ok_and(|v| (v - now).abs() < 0.01))
+        }
+    }
+
     /// パネルに焦点があり、木への打鍵を受けるか。編集の欄が開いている
     /// 間は受けない(矢印はそちらの物)
     pub(crate) fn fl_takes_keys(&self) -> bool {
@@ -1733,7 +1746,7 @@ impl Writer {
             &items,
             // A list opened with the mouse highlights no row until the pointer or the arrow
             // keys choose one (Euro-Office); the font lists open on the current row
-            if self.pick_kbd || matches!(kind, "fontname" | "fontsize") { self.pick_sel } else { usize::MAX },
+            if self.pick_kbd || (matches!(kind, "fontname" | "fontsize") && self.current_row_exists(kind)) { self.pick_sel } else { usize::MAX },
             move |key: &str| ui::picklist::Deco {
                 swatch: if kind == "sp-fontcolor" || kind == "sp-highlight" || kind == "sp-paracolor" {
                     Some(u32::from_str_radix(key, 16).ok().map(|_| key.to_string()))
@@ -1847,7 +1860,7 @@ impl Writer {
             Some(k) if k != "inssymbol" => k,
             _ => return false,
         };
-        if !self.pick_kbd && !matches!(kind, "fontname" | "fontsize") {
+        if !self.pick_kbd && !(matches!(kind, "fontname" | "fontsize") && self.current_row_exists(kind)) {
             // No row is highlighted, so Enter has nothing to choose; Euro-Office closes the list
             self.open_list = None;
             self.font_filter = None;

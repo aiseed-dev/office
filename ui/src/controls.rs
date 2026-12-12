@@ -63,11 +63,23 @@ pub fn combo<V: 'static>(
     let (c, s) = (*c, scale);
     let id: SharedString = id.into();
     let hover = c.hover;
+    // The font name and size boxes are edit boxes in Euro-Office: while the list is open the
+    // field has the focus border and its text is selected, and the arrow points up. The
+    // ribbon says which drop-down is open through `ribbonw::set_open_menu`
+    let editable = id.contains("fontname") || id.contains("fontsize");
+    let editing = editable && enabled && (focused || crate::ribbonw::is_open_menu(id.strip_suffix("-combo").unwrap_or(&id)));
+    let focused = focused || editing;
+    let text: SharedString = text.into();
+    let shown = if editing {
+        div().flex_none().max_w_full().overflow_hidden().whitespace_nowrap().bg(gpui::rgb(0x3494fb)).text_color(gpui::rgb(0xffffff)).child(text)
+    } else {
+        div().min_w(px(0.0)).child(text)
+    };
     frame(focused, enabled, &c, s)
         .id(ElementId::Name(id))
         .pl(px(s * 3.0))
         .when(enabled, |d| d.cursor_pointer())
-        .child(div().flex_1().min_w(px(0.0)).whitespace_nowrap().overflow_hidden().text_ellipsis().child(text.into()))
+        .child(div().flex_1().min_w(px(0.0)).whitespace_nowrap().overflow_hidden().text_ellipsis().child(shown))
         .child(
             div()
                 .w(px(s * 16.0))
@@ -77,7 +89,7 @@ pub fn combo<V: 'static>(
                 .items_center()
                 .justify_center()
                 .when(enabled, |d| d.hover(move |x| x.bg(hover)))
-                .child(glyph(Glyph::ChevronDown, s * 10.0, c.icon)),
+                .child(glyph(if editing { Glyph::ChevronUp } else { Glyph::ChevronDown }, s * 10.0, c.icon)),
         )
         .on_mouse_down(MouseButton::Left, cx.listener(move |v, _, _, cx| {
             if enabled {

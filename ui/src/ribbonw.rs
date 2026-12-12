@@ -199,6 +199,10 @@ pub fn set_open_menu(id: Option<String>) {
     *OPEN_MENU.lock().unwrap() = id;
 }
 
+pub fn is_open_menu(id: &str) -> bool {
+    menu_open(id)
+}
+
 fn menu_open(id: &str) -> bool {
     OPEN_MENU.lock().unwrap().as_deref() == Some(id)
 }

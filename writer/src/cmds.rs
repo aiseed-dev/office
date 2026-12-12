@@ -905,10 +905,9 @@ impl Writer {
                 // **開いたときは今の書体の位置に居る**(表の画面と同じ)。
                 // 一覧の頭に飛ぶと、今どれなのかが分からなくなります
                 self.pick_sel = if opens {
-                    // The name the box shows (the font that stands in for a missing one), else the document's
-                    let (shown, own) = (self.font_now().to_string(), self.font_name.to_string());
-                    let items = self.list_items("fontname");
-                    items.iter().position(|(k, _)| *k == shown).or_else(|| items.iter().position(|(k, _)| *k == own)).unwrap_or(0)
+                    // The name the box shows; a font that is not installed has no row, as in Euro-Office
+                    let shown = self.font_now().to_string();
+                    self.list_items("fontname").iter().position(|(k, _)| *k == shown).unwrap_or(0)
                 } else {
                     0
                 };
