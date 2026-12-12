@@ -5469,8 +5469,9 @@ impl Render for Calc {
             let (ext_r, ext_c) = self.sheet().extent();
             let fit_r = self.rows_snug();
             let fit_c = self.cols_fit().saturating_sub(1).max(1);
-            let content_r = (ext_r.max(self.view.row + fit_r) + 40) as f32;
-            let content_c = (ext_c.max(self.view.col + fit_c) + 10) as f32;
+            // Euro-Office's thumb is almost the whole track when the data fits the window
+            let content_r = (ext_r.max(self.view.row + fit_r) + 1) as f32;
+            let content_c = (ext_c.max(self.view.col + fit_c) + 1) as f32;
             let bw = us * ui::scrollbar::THICKNESS;
             let vm = ui::scrollbar::Metrics { content: content_r, view: fit_r as f32,
                 offset: self.view.row as f32, step: 1.0 };
@@ -5492,6 +5493,12 @@ impl Render for Calc {
                             this.view.col = off.round().max(0.0) as u32;
                             cx.notify();
                         })).into_any_element());
+            }
+            // The square where the two bars meet is empty (Euro-Office); without a fill the
+            // grid shows through it
+            if vm.scrolls() && hm.scrolls() {
+                v.push(div().absolute().right(px(0.0)).bottom(px(0.0)).w(px(bw)).h(px(bw))
+                    .bg(chrome.pane).into_any_element());
             }
             v
         };

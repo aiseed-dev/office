@@ -512,7 +512,6 @@ impl Calc {
                 self.close_pick();
                 if let Ok(p) = v.parse::<u32>() {
                     self.zoom = p as f32 / 100.0;
-                    self.status = ui::tf!("zoom", p).into();
                 }
             }
             "names-pick" => {
@@ -2542,7 +2541,6 @@ impl Calc {
             if let Ok(p) = t.trim_end_matches('%').trim().parse::<u32>() {
                 let p = p.clamp(10, 500);
                 self.zoom = p as f32 / 100.0;
-                self.status = ui::tf!("zoom", p).into();
             }
             return;
         }
