@@ -536,6 +536,8 @@ pub struct Writer {
     nav_wrap: bool,
     nav_menu: bool,
     find_scope_menu: bool,
+    /// The left strip with its panel is hidden (the View tab's Left panel box is off)
+    left_off: bool,
     nav_folded: Vec<usize>,
     /// 右パネルのいまの面(0=いる場所の設定 1=ページ)。柱のアイコンで切り替える
     rp_tab: u8,

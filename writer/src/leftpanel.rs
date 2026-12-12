@@ -12,6 +12,7 @@ impl Writer {
     /// the keyboard go to the find field while the search tab is open
     pub(crate) fn lp_select(&mut self, tab: u8) {
         self.rp_commit();
+        self.left_off = false;
         self.nav_open = true;
         self.nav_tab = tab;
         if tab == 2 {
@@ -55,6 +56,9 @@ impl Writer {
     /// title and the close button (flat, with an edge on the right, as Euro-Office's)
     pub(crate) fn lp_frame(&self, cx: &mut Context<Self>, look: &Look, panel: Option<(&str, gpui::AnyElement)>) -> gpui::Div {
         let (c, us) = (look.c, look.us);
+        if self.left_off {
+            return div();
+        }
         let rail = self.lp_rail(cx, look);
         let Some((title, body)) = panel else {
             return div().flex_none().h_full().flex().flex_row().bg(c.pane).child(rail).border_r_1().border_color(c.divider);

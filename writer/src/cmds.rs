@@ -1600,11 +1600,13 @@ impl Writer {
             "show-statusbar" => self.show_statusbar = !self.show_statusbar,
             // 端末のパネル(2026-09-08 発注者「ターミナルをつくって」)
             "terminal" => self.toggle_terminal(cx),
+            // The View tab's Left panel box shows or hides the whole left strip, as in Euro-Office
             "show-left" => {
-                self.nav_open = !self.nav_open;
-                if self.nav_open {
-                    // 欄が空なら前回の記録を控えとして戻す(表計算と同じ)
-                    self.agent_load_record();
+                self.left_off = !self.left_off;
+                if self.left_off {
+                    self.nav_open = false;
+                    self.find_open = false;
+                    self.nav_menu = false;
                 }
             }
             "show-right" => {

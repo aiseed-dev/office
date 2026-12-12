@@ -302,6 +302,7 @@ impl Writer {
             nav_wrap: false,
             nav_menu: false,
             find_scope_menu: false,
+            left_off: false,
             nav_folded: Vec::new(),
             rp_tab: 0,
             rp_open: true,
@@ -2697,7 +2698,8 @@ impl Writer {
     /// ボタンの側にも出す(押したのに何も変わらないように見えるのを防ぐ)
     pub(crate) fn toggled(&self, id: &str) -> bool {
         match id {
-            "nav" | "show-left" => self.nav_open,
+            "nav" => self.nav_open,
+            "show-left" => !self.left_off,
             "show-toolbar" => self.show_toolbar,
             "show-statusbar" => self.show_statusbar,
             "multipage" => self.multipage,

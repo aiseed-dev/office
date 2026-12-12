@@ -252,7 +252,9 @@ pub fn large_button<V: 'static>(
         .child(crate::icon(icon, s * 28.0, &c))
         .child(
             div()
-                .mt(px(s * 4.0))
+                // The caption sits 3 px closer to the icon than the 4 px gap and the arrow
+                // 3 px lower, as measured in Euro-Office's 28 px buttons
+                .mt(px(s * 1.0))
                 .w_full()
                 .px(px(s * 2.0))
                 .flex()
@@ -260,7 +262,7 @@ pub fn large_button<V: 'static>(
                 .items_center()
                 .text_center()
                 .when(!compact, |d| d.child(SharedString::from(label.to_string())))
-                .when(menu, |d| d.child(caret(open, s, c.icon))),
+                .when(menu, |d| d.child(div().mt(px(s * 3.0)).child(caret(open, s, c.icon)))),
         );
     let d = shade(d, st, &c);
     if st.disabled {
