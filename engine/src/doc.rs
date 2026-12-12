@@ -4282,12 +4282,13 @@ impl Document {
         self.run_at(range.start).map(|r| r.fmt.clone()).unwrap_or_default()
     }
 
-    /// その位置から**始まる字**を持つ run(`run_at` と違い、手前は見ません)。
+    /// The run that **starts with** the character at `pos` (unlike `run_at`, not the one before).
     fn run_from(&self, pos: usize) -> Option<&Run> {
         let mut at = 0usize;
         for p in self.paragraphs() {
             let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
-            if pos < at + len {
+            // A start before `at` is the break of the previous paragraph: no run starts there.
+            if pos >= at && pos < at + len {
                 let off = pos - at;
                 let mut racc = 0usize;
                 for r in &p.runs {

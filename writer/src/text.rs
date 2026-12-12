@@ -12,30 +12,13 @@ impl Writer {
         self.follow_caret();
     }
 
-    /// カーソルの下の語を選ぶ(二度クリック)。
+    /// Selects the word under the cursor (double click).
     pub(crate) fn select_word(&mut self) {
         let t = self.ed.text().to_string();
-        if t.is_empty() {
-            return;
+        if let Some((sb, eb)) = word_span(&t, self.ed.cursor()) {
+            self.ed.move_to(sb, false);
+            self.ed.move_to(eb, true);
         }
-        let pos = self.ed.cursor().min(t.len());
-        let chars: Vec<(usize, char)> = t.char_indices().collect();
-        // カーソルの字(末尾なら手前の字)から、同じ種類の連なりを広げる
-        let ci = chars.iter().position(|(i, _)| *i >= pos).unwrap_or(chars.len());
-        let k = ci.min(chars.len() - 1);
-        let cl = char_class(chars[k].1);
-        let mut s = k;
-        while s > 0 && char_class(chars[s - 1].1) == cl {
-            s -= 1;
-        }
-        let mut e = k + 1;
-        while e < chars.len() && char_class(chars[e].1) == cl {
-            e += 1;
-        }
-        let sb = chars[s].0;
-        let eb = chars.get(e).map(|(i, _)| *i).unwrap_or(t.len());
-        self.ed.move_to(sb, false);
-        self.ed.move_to(eb, true);
     }
 
     /// いまの(見た目の)行を選ぶ(三度クリック)。
@@ -1564,5 +1547,65 @@ mod cell_target_tests {
             // The Plugins tab has no buttons of its own: it shows only with a user button
             assert!(this.tab_hidden_now(at("Plugins")));
         });
+    }
+}
+
+/// The byte range of the word at `pos` in `t`. A paragraph break (`\n`) is never part of the
+/// range: a double click right of a line end selects the last word of that paragraph, and an
+/// empty paragraph selects nothing. Selecting the break made `Doc::run_from` see a start
+/// position one before the next paragraph.
+pub(crate) fn word_span(t: &str, pos: usize) -> Option<(usize, usize)> {
+    let chars: Vec<(usize, char)> = t.char_indices().collect();
+    if chars.is_empty() {
+        return None;
+    }
+    let pos = pos.min(t.len());
+    // The character at the cursor (the last one when the cursor is at the end).
+    let ci = chars.iter().position(|(i, _)| *i >= pos).unwrap_or(chars.len());
+    let mut k = ci.min(chars.len() - 1);
+    if chars[k].1 == '\n' {
+        if k == 0 || chars[k - 1].1 == '\n' {
+            return None;
+        }
+        k -= 1;
+    }
+    let cl = char_class(chars[k].1);
+    let same = |c: char| c != '\n' && char_class(c) == cl;
+    let mut s = k;
+    while s > 0 && same(chars[s - 1].1) {
+        s -= 1;
+    }
+    let mut e = k + 1;
+    while e < chars.len() && same(chars[e].1) {
+        e += 1;
+    }
+    Some((chars[s].0, chars.get(e).map(|(i, _)| *i).unwrap_or(t.len())))
+}
+
+#[cfg(test)]
+mod word_span_tests {
+    use super::word_span;
+
+    #[test]
+    fn a_click_right_of_a_line_end_selects_the_last_word_not_the_break() {
+        let t = "First bullet\nSecond bullet\nThird";
+        // The cursor sits on the break after "Second bullet".
+        let at = t.find("\nThird").unwrap();
+        assert_eq!(word_span(t, at), Some((t.find("bullet\nThird").unwrap(), at)));
+        // A paragraph that ends with a tab selects the tab, not the break.
+        let t = "a\t\nb";
+        assert_eq!(word_span(t, 2), Some((1, 2)));
+    }
+
+    #[test]
+    fn an_empty_paragraph_selects_nothing() {
+        assert_eq!(word_span("a\n\nb", 2), None);
+        assert_eq!(word_span("", 0), None);
+        assert_eq!(word_span("\nb", 0), None);
+    }
+
+    #[test]
+    fn the_end_of_the_text_selects_the_last_word() {
+        assert_eq!(word_span("one two", 7), Some((4, 7)));
     }
 }

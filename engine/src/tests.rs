@@ -203,6 +203,18 @@ mod format_tests {
     }
 
     #[test]
+    fn a_selection_starting_at_a_paragraph_end_does_not_underflow() {
+        // `run_from` used to compute `pos - at` for a start one before the next paragraph,
+        // which panics in a debug build and wraps in a release build.
+        let d = doc("First bullet\nSecond bullet\n\nTab\t\nLast");
+        for pos in 0..=60 {
+            let _ = d.char_format_at(pos..pos + 1);
+        }
+        let end_of_second = "First bullet\nSecond bullet".len();
+        let _ = d.char_format_at(end_of_second..end_of_second + 1);
+    }
+
+    #[test]
     fn reads_the_current_format() {
         // ボタンを押した状態に見せるために要る
         let mut d = doc("表題\n本文");
