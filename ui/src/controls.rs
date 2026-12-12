@@ -61,7 +61,7 @@ pub fn combo<V: 'static>(
         .id(ElementId::Name(id))
         .pl(px(s * 3.0))
         .when(enabled, |d| d.cursor_pointer())
-        .child(div().flex_1().min_w(px(0.0)).whitespace_nowrap().overflow_hidden().child(text.into()))
+        .child(div().flex_1().min_w(px(0.0)).whitespace_nowrap().overflow_hidden().text_ellipsis().child(text.into()))
         .child(
             div()
                 .w(px(s * 16.0))

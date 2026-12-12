@@ -576,9 +576,12 @@ pub fn options<V: gpui::Render>(
             OptCell::Text(t) if r.cells.iter().any(|y| id_of(y) == "set-ui-plus") => t.strip_suffix('%').and_then(|n| n.parse::<i32>().ok()),
             _ => None,
         });
-        let mut line = div().flex().flex_row().items_center().min_h(px(s * 30.0)).py(px(s * 3.0)).gap(px(s * 6.0)).text_size(px(s * 11.0));
+        // A row with a box or a button is 36 px apart from the next (24 px + 12 px), a row
+        // with a check box 30 px
+        let has_box = r.cells.iter().any(|x| matches!(x, OptCell::Button { .. }));
+        let mut line = div().flex().flex_row().items_center().min_h(px(s * if has_box { 36.0 } else { 30.0 })).gap(px(s * 6.0)).text_size(px(s * 12.0)).text_color(c.text);
         if own_label {
-            line = line.child(div().w(px(s * 159.0)).flex_none().pr(px(s * 8.0)).child(SharedString::from(r.label.clone())));
+            line = line.child(div().w(px(s * 158.0)).flex_none().pr(px(s * 8.0)).child(SharedString::from(r.label.clone())));
         }
         for cell in &r.cells {
             line = match cell {
@@ -663,16 +666,18 @@ pub fn options<V: gpui::Render>(
                     });
                     let text = &text;
                     if is_combo(&id_of(cell)) {
-                        let w = (crate::ribbonw::text_width(text, 11.0) + 30.0).clamp(160.0, 420.0);
+                        // Every box of the settings is 160 px wide, as Euro-Office's are
+                        let w = 160.0;
                         line.child(
                             div().id(SharedString::from(id_of(cell))).relative().w(px(s * w)).children(mark)
-                                .child(crate::controls::combo(SharedString::from(format!("{}-box", id_of(cell))), text.clone(), false, true, &c, s, cx, move |v: &mut V, cx| act_box(v, cx)))
+                                .child(crate::controls::combo(SharedString::from(format!("{}-box", id_of(cell))), text.clone(), false, true, &c, s, cx, move |v: &mut V, cx| act_box(v, cx))
+                                    .h(px(s * 24.0)).text_size(px(s * 12.0)))
                                 .cursor_pointer(),
                         )
                     } else {
                         line.child(
                             div().id(SharedString::from(id_of(cell))).relative().children(mark)
-                                .h(px(s * 22.0)).px(px(s * 12.0)).flex().items_center().rounded(px(s * 3.0))
+                                .h(px(s * 24.0)).px(px(s * 12.0)).flex().items_center().rounded(px(s * 3.0))
                                 .border_1().border_color(c.control_border).bg(c.toolbar).cursor_pointer()
                                 .hover(move |x| x.bg(c.hover))
                                 .child(SharedString::from(text.clone()))
