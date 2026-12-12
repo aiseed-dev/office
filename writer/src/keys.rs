@@ -2154,7 +2154,12 @@ impl Writer {
                 }
                 _ => {
                     if let Ok(v) = key.parse::<f32>() {
-                        self.para(move |p| p.line_spacing = v);
+                        self.para(move |p| {
+                            // Mark it as the paragraph's own value, else the tick keeps showing the style's
+                            p.line_spacing = v;
+                            p.line_itta = true;
+                            p.line_pt = None;
+                        });
                     }
                 }
             },

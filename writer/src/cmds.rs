@@ -1612,6 +1612,8 @@ impl Writer {
                 };
             }
             "linespace" => self.para(|p| {
+                p.line_itta = true;
+                p.line_pt = None;
                 p.line_spacing = match p.spacing() {
                     s if s < 1.25 => 1.5,
                     s if s < 1.75 => 2.0,
