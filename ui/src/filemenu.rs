@@ -272,22 +272,26 @@ pub fn sidebar<V: gpui::Render>(
     let (fg, gray, hover) = (look.fg, look.gray, look.hover);
     // Euro-Office's File menu: a 260 px column on the pane colour with a line at its right,
     // 15 px above and 24 px below the items
-    // The items keep their height; when the window is too short the list scrolls
+    // The items keep their height; when the window is too short the main list scrolls and the
+    // pinned items stay in view
     let mut sb = div()
         .id("file-side-list")
         .w_full()
         .min_h_full()
         .flex()
         .flex_col()
-        .pt(px(15.0))
-        .pb(px(24.0));
+        .pt(px(15.0));
     let bottom_head = items.iter().position(|x| x.tail);
+    // The items from the first `tail` one on stay pinned at the bottom (Euro-Office's
+    // `devider-last`); the others scroll when the window is too short
+    let mut tail_box = div().flex_none().flex().flex_col().pb(px(24.0));
     for (k, it) in items.iter().enumerate() {
-        if Some(k) == bottom_head {
-            sb = sb.child(div().flex_1());
-        } else if it.gap {
+        let in_tail = bottom_head.is_some_and(|b| k >= b);
+        let line = Some(k) == bottom_head || it.gap;
+        if line {
             // A divider line with 10 px above and 14 px below (`li.devider`)
-            sb = sb.child(div().mt(px(10.0)).mb(px(10.0)).h(px(1.0)).flex_none().bg(look.border));
+            let l = div().mt(px(10.0)).mb(px(10.0)).h(px(1.0)).flex_none().bg(look.border);
+            if in_tail { tail_box = tail_box.child(l) } else { sb = sb.child(l) }
         }
         let id = it.id;
         // An item is 28 px tall with 12 px at the left and 16 px at the right, 4 px apart
@@ -332,7 +336,7 @@ pub fn sidebar<V: gpui::Render>(
             _ => None,
         };
         let label = if id == "f-back" { it.label.trim_start_matches('\u{2039}').trim_start().to_string() } else { it.label.clone() };
-        let slot = div().flex_none().w(px(s * 24.0)).flex().items_center().child(match icon {
+        let slot = div().flex_none().w(px(s * 28.0)).flex().items_center().child(match icon {
             Some(name) => gpui::svg().path(SharedString::from(format!("icons/{name}.svg"))).size(px(s * 20.0))
                 .text_color(if it.ready { fg } else { gray }).into_any_element(),
             None => div().into_any_element(),
@@ -353,7 +357,8 @@ pub fn sidebar<V: gpui::Render>(
             on(v, id, cx);
             cx.notify()
         }));
-        sb = sb.child(if it.on { d.bg(hover) } else { d });
+        let d = if it.on { d.bg(hover) } else { d };
+        if in_tail { tail_box = tail_box.child(d) } else { sb = sb.child(d) }
     }
     div()
         .w(px(260.0))
@@ -364,6 +369,7 @@ pub fn sidebar<V: gpui::Render>(
         .flex()
         .flex_col()
         .child(div().id("file-side-scroll").flex_1().min_h(px(0.0)).overflow_y_scroll().child(sb))
+        .child(tail_box)
 }
 
 // ---- 右の面 ------------------------------------------------------------
