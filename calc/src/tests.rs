@@ -9774,7 +9774,7 @@ mod headings_tests {
             this.mouse_up();
             assert_eq!(this.anchor, None, "no whole-column selection without headings");
             assert_eq!(this.cursor.row, 0);
-            this.mouse_down_at(3.0, ROW_H + 1.0, false, false, 1);
+            this.mouse_down_at(3.0, this.row_px(0) + 1.0, false, false, 1);
             this.mouse_up();
             assert_eq!(this.anchor, None, "no whole-row selection without headings");
             assert_eq!(this.cursor, Pos::new(1, 0));

@@ -3298,7 +3298,7 @@ impl Render for Calc {
                 // down to the status bar
                 self.view_h_px - self.pane_box.get().1 - us * ui::theme::size::STATUS_H - 8.0
             } else {
-                self.head_h() + ROWS as f32 * ROW_H
+                self.head_h() + ROWS as f32 * EST_ROW_H
             };
             let mx = mx.min((grid_w - 250.0).max(0.0));
             let my = my.min((grid_h - h_est).max(0.0));

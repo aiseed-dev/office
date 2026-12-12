@@ -4,10 +4,16 @@ use crate::*;
 
 pub(crate) use ops::{font_data, image_px};
 
-/// The height of the column headings (A, B, C…), and the offset some panels
-/// keep from the top. The rows of a sheet take their own heights
-/// (`Calc::row_px`)
-pub(crate) const ROW_H: f32 = 24.0;
+/// The height of the column headings (A, B, C…) at 100% zoom, and the offset some panels
+/// keep from the top. The rows of a sheet take their own heights (`Calc::row_px`).
+/// Euro-Office makes the heading row as tall as the text of "A" in the default font
+/// (sdkjs `headersHeightByFont`, WorksheetView.js); for Calibri 11 that measures 19 px
+/// in Euro-Office 9.3.8
+pub(crate) const ROW_H: f32 = 19.0;
+
+/// A sheet row's height as some layouts estimate it (the room a part needs, where a panel
+/// first stands): not the height a row is drawn with (`Calc::row_px`)
+pub(crate) const EST_ROW_H: f32 = 24.0;
 
 /// 表の端(この番号まで。0 から数える)。**行 10000・列 256**。
 /// 列・行の丸ごと選択と、カーソルの動ける限界がこれを見る。

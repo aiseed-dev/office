@@ -1311,7 +1311,7 @@ impl Calc {
         for j in 0..i {
             right += self.slicers[j].w + 8.0;
         }
-        ((pane_w - right - sl.w).max(0.0), ROW_H + 16.0)
+        ((pane_w - right - sl.w).max(0.0), EST_ROW_H + 16.0)
     }
 
     /// 板の大きさを変える。**一定の比率**が入っていれば、片方を動かすと
@@ -1403,7 +1403,7 @@ impl Calc {
         // The application's ribbon, formula bar, tabs and status bar take about
         // 270; a part has the grid pane only (its header row and a row that may
         // be cut off are left out)
-        let chrome = if self.part.is_some() { self.head_h() + ROW_H } else { 270.0 };
+        let chrome = if self.part.is_some() { self.head_h() + EST_ROW_H } else { 270.0 };
         self.rows_fit_in(self.view_h_px - chrome)
     }
 
