@@ -559,6 +559,13 @@ pub fn options<V: gpui::Render>(
     let is_combo = |id: &str| matches!(id, "set-lang" | "set-theme" | "set-unit" | "set-username" | "set-iter" | "set-refstyle" | "set-python" | "set-ai");
     // The text size that the held steps reach: the row that has the two buttons
     let size_delta = held_n("set-ui");
+    // The label column fits the longest label of the page (Euro-Office lays the rows out as a
+    // table), at least 158 px, so that a long label never wraps into the next row
+    let label_w = rows.iter()
+        .filter(|r| !matches!(r.cells.first(), Some(OptCell::Head) | Some(OptCell::Check { .. })))
+        .map(|r| crate::ribbonw::text_width(&r.label, 12.0) + 12.0)
+        .fold(158.0_f32, f32::max)
+        .min(320.0);
     for r in rows {
         let own_label = !matches!(r.cells.first(), Some(OptCell::Head) | Some(OptCell::Check { .. }));
         if matches!(r.cells.first(), Some(OptCell::Head)) {
@@ -581,7 +588,7 @@ pub fn options<V: gpui::Render>(
         let has_box = r.cells.iter().any(|x| matches!(x, OptCell::Button { .. }));
         let mut line = div().flex().flex_row().items_center().min_h(px(s * if has_box { 36.0 } else { 30.0 })).gap(px(s * 6.0)).text_size(px(s * 12.0)).text_color(c.text);
         if own_label {
-            line = line.child(div().w(px(s * 158.0)).flex_none().pr(px(s * 8.0)).child(SharedString::from(r.label.clone())));
+            line = line.child(div().w(px(s * label_w)).flex_none().pr(px(s * 8.0)).whitespace_nowrap().child(SharedString::from(r.label.clone())));
         }
         for cell in &r.cells {
             line = match cell {
