@@ -449,11 +449,8 @@ impl Render for Writer {
             .child(div().flex_1().whitespace_nowrap().overflow_hidden()
                 .child(SharedString::from(match self.hover_hint {
                     Some(h) => h.to_string(),
-                    None => format!(
-                        "{}{}",
-                        if self.dirty { "● " } else { "" },
-                        self.status
-                    ),
+                    // (An unsaved change shows as * before the title, as in Euro-Office)
+                    None => self.status.to_string(),
                 })))
             .child(sb_icon("sb-spell", "sb-spell", false, ui::t!("spell")).on_click(cx.listener(|this, _, _, cx| {
                 this.run_cmd("spell", cx);

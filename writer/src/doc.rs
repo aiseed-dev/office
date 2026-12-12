@@ -688,12 +688,9 @@ impl Writer {
                 .unwrap_or_default(),
         };
         self.ed = Editor::new(&text);
-        self.status = match next {
-            Target::Body => ui::t!("body").into(),
-            Target::Cell { row, col, .. } => {
-                ui::tf!("editing_table_cell_row", row + 1, col + 1).into()
-            }
-        };
+        // Euro-Office says nothing in the status bar when the caret moves between the body and a
+        // table cell
+        self.status = Default::default();
     }
 
     /// The gap between two pages in mm at the zoom now: 20 screen px at every zoom, as in
