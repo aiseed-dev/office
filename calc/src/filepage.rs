@@ -458,9 +458,24 @@ impl Calc {
     fn option_rows(&self) -> Vec<ui::filemenu::OptRow> {
         use ui::filemenu::{OptCell, OptRow};
         let lang = ui::settings::get("language").unwrap_or_else(|| "ja".into());
+        // The sections of Euro-Office's advanced settings; what only this program has (the
+        // Python and the AI destination) is under a heading of its own at the end
         let mut rows = vec![
-            OptRow::one(ui::t!("language_ribbon_messages"), "set-lang",
-                        ui::language_label(&lang).to_string()),
+            OptRow::head(ui::t!("fm_sec_edit")),
+            // **反復計算はブックが持ちます**(xlsx の `calcPr`)。文章の画面は
+            // 置き場が無いのでアプリの設定です — そこだけ違います
+            OptRow::one(ui::t!("iterative_calculation_circular_references"), "set-iter",
+                        match self.book.calc_iter {
+                            Some((n, d)) => ui::tf!("max_passes_change", n, d),
+                            None => ui::t!("off_switch").to_string(),
+                        }),
+            OptRow::check(ui::t!("math_autocorrect"), "set-autocorrect", self.autocorrect),
+            OptRow::head(ui::t!("fm_sec_collab")),
+            OptRow::one(ui::t!("comment_signature"), "set-username",
+                        ui::settings::get("user_name")
+                            .filter(|s| !s.trim().is_empty())
+                            .unwrap_or_else(|| ui::t!("anonymous").into())),
+            OptRow::head(ui::t!("fm_sec_appearance")),
             OptRow::one(ui::t!("interface_theme_light_dark"), "set-theme",
                         if self.dark { ui::t!("dark") } else { ui::t!("light") }),
             OptRow {
@@ -472,20 +487,11 @@ impl Calc {
                 ],
                 gap: false,
             },
-            OptRow::one(ui::t!("comment_signature"), "set-username",
-                        ui::settings::get("user_name")
-                            .filter(|s| !s.trim().is_empty())
-                            .unwrap_or_else(|| ui::t!("anonymous").into())),
-            // **反復計算はブックが持ちます**(xlsx の `calcPr`)。文章の画面は
-            // 置き場が無いのでアプリの設定です — そこだけ違います
-            OptRow::one(ui::t!("iterative_calculation_circular_references"), "set-iter",
-                        match self.book.calc_iter {
-                            Some((n, d)) => ui::tf!("max_passes_change", n, d),
-                            None => ui::t!("off_switch").to_string(),
-                        }),
+            OptRow::head(ui::t!("fm_sec_workspace")),
+            OptRow::one(ui::t!("language_ribbon_messages"), "set-lang",
+                        ui::language_label(&lang).to_string()),
             // **参照形式は表だけ**(A1 / R1C1)
-            OptRow::one(ui::t!("reference_style"), "set-refstyle",
-                        if self.book.r1c1 { "R1C1" } else { "A1" }),
+            OptRow::check(ui::t!("fm_r1c1"), "set-refstyle", self.book.r1c1),
             // How xlsx files are read (decided 2026-09-23/24): the Excel that
             // made them (column widths), the date system, and the time zone.
             // They take effect from the next xlsx that is opened
@@ -503,8 +509,7 @@ impl Calc {
             OptRow::one(ui::t!("time_zone_when_opening"), "set-time-zone",
                         crate::io::xlsx_read_options().time_zone
                             .unwrap_or_else(|| ui::tf!("this_computer_zone", book::tz::machine_zone()).to_string())),
-            OptRow::one(ui::t!("math_autocorrect"), "set-autocorrect",
-                        if self.autocorrect { ui::t!("type_alpha_get") } else { ui::t!("off_switch") }),
+            OptRow::head(ui::t!("fm_sec_other")),
             // **使う Python は人が選べます**(2026-09-04 発注者「自由に環境が
             // 選択できるのがいい」)。同梱はやめたので、機械にある物か、
             // 開いているフォルダの `.venv` を使います。
@@ -517,7 +522,7 @@ impl Calc {
             // 「AI model を自由に設定」)。ここに出るのは `[[ai]]` に**書いた
             // 行だけ**です — 鍵の環境変数から見つけた提供元と、動いている
             // 手元のモデルは自動で並ぶので、消す物がありません
-            OptRow::one(ui::t!("ai_destination"), "set-ai", self.agent_dest_label()).gap(),
+            OptRow::one(ui::t!("ai_destination"), "set-ai", self.agent_dest_label()),
         ];
         rows.extend(ui::env_rows(&lock_identity()).into_iter().map(|(k, v)| OptRow::view(k, v)));
         // **書いた宛先を並べます**(押している間だけ)。消すのはここから、

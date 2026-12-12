@@ -3056,4 +3056,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("cl_rouble", "₽ Rublo"),
     ("cl_yen", "¥ Yen"),
     ("rouble", "Rublo (₽)"),
+    ("fm_sec_edit", "Editar e Guardar"),
+    ("fm_r1c1", "Estilo de referência R1C1"),
 ];

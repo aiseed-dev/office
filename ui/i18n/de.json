@@ -3208,5 +3208,7 @@
  "cl_pound": "£ Pfund",
  "cl_rouble": "₽ Rubel",
  "cl_yen": "¥ Yen",
- "rouble": "Rubel (₽)"
+ "rouble": "Rubel (₽)",
+ "fm_sec_edit": "Bearbeitung und Speicherung",
+ "fm_r1c1": "Z1S1-Bezugsart"
 }
