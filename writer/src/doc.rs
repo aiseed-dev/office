@@ -267,6 +267,7 @@ impl Writer {
             hf_page: 0,
             hf_slot: (None, kumihan::HfPart::Default),
             pick_sel: 0,
+            pick_kbd: false,
             find_replaced: None,
             list_scroll: Default::default(),
             table_size: (3, 3),

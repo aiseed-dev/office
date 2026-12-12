@@ -326,6 +326,8 @@ pub struct Writer {
     open_list: Option<&'static str>,
     /// **一覧の中で選んでいる位置**(↑↓ の相手)。表の画面と同じ持ち方です
     pick_sel: usize,
+    /// The arrow keys have chosen a row of the open list (else no row is highlighted)
+    pick_kbd: bool,
     /// The note of the search panel after Replace All: the term searched and the number replaced
     find_replaced: Option<(String, usize)>,
     /// Scroll state of the open drop-down list (arrow keys keep the selected row in view)

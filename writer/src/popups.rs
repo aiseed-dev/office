@@ -101,6 +101,10 @@ impl Writer {
         if cur.more && !prev.more && (cur.list.is_some() || cur.gallery || cur.combo.is_some()) && prev.any() {
             self.pop_set(PopState { more: true, ..Default::default() });
         }
+        // A list that has just opened shows no chosen row until an arrow key
+        if self.open_list != prev.list {
+            self.pick_kbd = false;
+        }
         self.pop_prev = self.pop_state();
     }
 }

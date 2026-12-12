@@ -1719,7 +1719,9 @@ impl Writer {
             },
             filter,
             &items,
-            self.pick_sel,
+            // A list opened with the mouse highlights no row until the pointer or the arrow
+            // keys choose one (Euro-Office); the font lists open on the current row
+            if self.pick_kbd || matches!(kind, "fontname" | "fontsize") { self.pick_sel } else { usize::MAX },
             move |key: &str| ui::picklist::Deco {
                 swatch: if kind == "sp-fontcolor" || kind == "sp-highlight" || kind == "sp-paracolor" {
                     Some(u32::from_str_radix(key, 16).ok().map(|_| key.to_string()))
@@ -1818,6 +1820,10 @@ impl Writer {
             Some(k) if k != "inssymbol" => k,
             _ => return false,
         };
+        if !self.pick_kbd && !matches!(kind, "fontname" | "fontsize") {
+            // No row is highlighted, so Enter has nothing to choose
+            return true;
+        }
         let items = self.list_items(kind);
         match items.get(self.pick_sel) {
             Some((key, _)) => {

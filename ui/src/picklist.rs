@@ -449,7 +449,8 @@ fn panel_inner<V: gpui::Render>(
     }
     if let Some(sc) = scroll {
         p = p.track_scroll(&sc.handle);
-        if grid.is_none() && sc.last_sel.get() != Some(sel) {
+        // `usize::MAX` means no row is selected (a list opened by the mouse): nothing to scroll to
+        if grid.is_none() && sel != usize::MAX && sc.last_sel.get() != Some(sel) {
             // A change of the selection (the arrow keys) scrolls the row into view
             sc.handle.scroll_to_item(head + sel);
             // `scroll_to_item` needs the rows laid out once and is dropped at the first frame of a

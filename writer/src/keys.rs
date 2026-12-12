@@ -1299,6 +1299,13 @@ impl Writer {
         if n == 0 {
             return true;
         }
+        // The first arrow key only shows the row when none was highlighted
+        let first = !self.pick_kbd && !matches!(kind, "fontname" | "fontsize");
+        self.pick_kbd = true;
+        if first {
+            self.pick_sel = 0;
+            return true;
+        }
         self.pick_sel = if downward {
             (self.pick_sel + 1).min(n - 1)
         } else {
