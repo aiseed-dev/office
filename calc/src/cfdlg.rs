@@ -900,6 +900,21 @@ impl Calc {
                     cx.notify();
                 }))
         };
+        // A box for a value or a formula: the range picker mark at its right, as in Euro-Office
+        let pick_icon = std::sync::Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Svg, RANGE_PICK_SVG.as_bytes().to_vec()));
+        let pfield = |id: &'static str, slot: usize, ed: usize, w: f32, cx: &mut Context<Self>| {
+            div().id(id).w(px(us * w)).flex_none()
+                .child(ui::controls::field(with_caret(&f.eds[ed], focus == slot), focus == slot, true, &ch, us)
+                    .child(gpui::img(pick_icon.clone()).w(px(us * 14.0)).h(px(us * 14.0)).flex_none()))
+                .on_mouse_down(gpui::MouseButton::Left, cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    if let Some((d, f, _)) = cfe(this) {
+                        *f = slot;
+                        d.menu = 0;
+                    }
+                    cx.notify();
+                }))
+        };
         // The palette under a colour button
         let pal = |which: u8, top: Option<(SharedString, Option<String>)>, cx: &mut Context<Self>| -> AnyElement {
             let spec = ui::palette::Spec {
@@ -1000,7 +1015,7 @@ impl Calc {
 
         let rules = cat.rules();
         let rule_items: Vec<(String, String)> = rules.iter().enumerate().map(|(i, r)| (i.to_string(), r.to_string())).collect();
-        let mut body = div().px(px(us * 10.0)).pt(px(us * 8.0)).pb(px(us * 14.0)).min_h(px(us * 250.0)).flex().flex_col()
+        let mut body = div().px(px(us * 10.0)).pt(px(us * 8.0)).pb(px(us * 14.0)).min_h(px(us * 283.0)).flex().flex_col()
             .child(header(&ch, us, ui::t!("cf_rule")))
             .child(div().mt(px(us * 4.0)).child(dd("cfe-cat", 1, cat.label().into(), E_CAT, 150.0,
                 CATS.iter().enumerate().map(|(i, c)| (i.to_string(), c.label().to_string())).collect(), d.cat, true, cx)));
@@ -1011,9 +1026,9 @@ impl Calc {
         }
         match cat {
             Cat::Value => {
-                cond = cond.child(field("cfe-r1", E_R1, 0, 150.0, true, cx));
+                cond = cond.child(pfield("cfe-r1", E_R1, 0, 150.0, cx));
                 if d.rule >= 6 {
-                    cond = cond.child(field("cfe-r2", E_R2, 1, 150.0, true, cx));
+                    cond = cond.child(pfield("cfe-r2", E_R2, 1, 150.0, cx));
                 }
             }
             Cat::TopBottom => {
@@ -1030,7 +1045,7 @@ impl Calc {
                         vec![("0".into(), ui::t!("fc_items").to_string()), ("1".into(), ui::t!("fc_percent").to_string())], d.percent as usize, true, cx));
             }
             Cat::Text => cond = cond.child(field("cfe-r1", E_R1, 0, 150.0, true, cx)),
-            Cat::Formula => cond = cond.child(field("cfe-r1", E_R1, 0, 310.0, true, cx)),
+            Cat::Formula => cond = cond.child(pfield("cfe-r1", E_R1, 0, 310.0, cx)),
             _ => {}
         }
         body = body.child(cond);
@@ -1252,7 +1267,7 @@ pub(crate) struct CfManager {
 }
 
 /// The range picker mark at the right of the "Apply to" box (a dashed square with a small cross)
-const RANGE_PICK_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14"><rect x="1.5" y="1.5" width="9" height="9" fill="none" stroke="#444" stroke-width="1" stroke-dasharray="2 1.5"/><path d="M10.5 8v5M8 10.5h5" stroke="#444" stroke-width="1.2"/></svg>"##;
+pub(crate) const RANGE_PICK_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14"><rect x="1.5" y="1.5" width="9" height="9" fill="none" stroke="#444" stroke-width="1" stroke-dasharray="2 1.5"/><path d="M10.5 8v5M8 10.5h5" stroke="#444" stroke-width="1.2"/></svg>"##;
 
 /// Rows that fit the list (Euro-Office's list is 201 px high: 25 px header, 32 px rows).
 const M_ROWS: usize = 5;
