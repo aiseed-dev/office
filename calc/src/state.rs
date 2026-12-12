@@ -1395,7 +1395,8 @@ impl Calc {
             return ROWS; // 描画前・試験は従来の既定
         }
         let (mut h, mut n, mut r) = (0.0f32, 0u32, self.view.row);
-        while h < budget && n < 300 {
+        // The cap only guards against rows of no height; 10 % zoom needs about 400 rows
+        while h < budget && n < 1500 {
             h += self.row_px(r);
             r += 1;
             n += 1;
@@ -1424,7 +1425,8 @@ impl Calc {
             return COLS;
         }
         let (mut w, mut n, mut c) = (0.0f32, 0u32, self.view.col);
-        while w < budget && n < 120 {
+        // The cap only guards against columns of no width; 10 % zoom needs about 200 columns
+        while w < budget && n < 600 {
             w += self.col_px(c);
             c += 1;
             n += 1;
