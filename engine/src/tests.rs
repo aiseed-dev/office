@@ -2201,6 +2201,39 @@ mod table_layout_tests {
         assert!(s.lines.iter().any(|l| !l.from_body), "表の行が無い");
     }
 
+    /// A paragraph's bottom rule stands under the last line's box, `w:space` and half its
+    /// width below it (ECMA-376 17.3.1.7 `bottom`, 17.3.4 `space`), and the top rule above
+    /// the first line, so the first line moves down by the space and the width of the top rule and the next paragraph by those of the bottom one.
+    #[test]
+    fn a_paragraph_rule_stands_clear_of_the_text() {
+        let data = test_font();
+        let m = Metrics::new(&data).unwrap();
+        let frame = Frame { measure_mm: 100.0, line_height_mm: 6.0, y0_mm: 20.0 };
+        let build = |top: bool, bottom: bool| {
+            let mut d = Document::plain("Title\nafter");
+            if let Block::Para(p) = &mut d.blocks[0] {
+                p.runs[0].size_pt = Some(26.0);
+                p.border = ParaBorder { top, bottom, space_pt: 4.0, w_pt: 0.5, ..Default::default() };
+            }
+            layout(&d, &m, &frame)
+        };
+        let plain = build(false, false);
+        let ruled = build(true, true);
+        let (title, after) = (&ruled.lines[0], &ruled.lines[1]);
+        let baseline = title.y_mm + title.dip_mm;
+        let size_mm = 26.0 * PT_TO_MM;
+        let rules: Vec<f32> = ruled.rules.iter().filter(|r| r.at[1] == r.at[3]).map(|r| r.at[1]).collect();
+        assert_eq!(rules.len(), 2, "{rules:?}");
+        let (up, down) = (rules[0].min(rules[1]), rules[0].max(rules[1]));
+        // Below the glyphs, not through them: at least a descent under the baseline, plus the space
+        assert!(down >= baseline + 0.15 * size_mm + 4.0 * PT_TO_MM, "bottom rule {down} baseline {baseline}");
+        assert!(up <= title.y_mm - 4.0 + 1.0, "top rule {up} first line {}", title.y_mm);
+        // The next paragraph moves down by the bottom rule (space + width)
+        let moved = (after.y_mm - ruled.lines[0].y_mm) - (plain.lines[1].y_mm - plain.lines[0].y_mm);
+        assert!((moved - 4.5 * PT_TO_MM).abs() < 0.01, "moved {moved}");
+        assert!((title.y_mm - plain.lines[0].y_mm - 4.5 * PT_TO_MM).abs() < 0.01, "title moved {}", title.y_mm - plain.lines[0].y_mm);
+    }
+
     #[test]
     fn borders_are_drawn() {
         let s = sheet();

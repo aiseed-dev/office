@@ -638,10 +638,18 @@ impl ParaBorder {
     /// rule with `w:space="8"`, Word leaves 8.5pt under the heading and we
     /// left 16.5pt (2026-09-22)
     pub fn takasa_pt(&self) -> f32 {
-        let hitotsu = self.space_pt + self.w_pt;
-        let ue = if self.top { hitotsu } else { 0.0 };
-        let sita = if self.bottom || self.between { hitotsu } else { 0.0 };
-        ue + sita
+        self.top_pt() + self.bottom_pt()
+    }
+
+    /// What the top rule adds above the first line: its width plus its `w:space`
+    /// (ECMA-376 17.3.1.7 `top`, 17.3.4 `space`)
+    pub fn top_pt(&self) -> f32 {
+        if self.top { self.space_pt + self.w_pt } else { 0.0 }
+    }
+
+    /// What the bottom rule (or the `between` rule) adds below the last line
+    pub fn bottom_pt(&self) -> f32 {
+        if self.bottom || self.between { self.space_pt + self.w_pt } else { 0.0 }
     }
 }
 

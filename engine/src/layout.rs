@@ -2121,6 +2121,13 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                 // **段落の背景色の始まり**を覚えます。終わりは行を積んだ
                 // 後に分かるので、そこで四角にします
                 let shade_top = y;
+                // The top rule stands above the text with its `w:space` between them
+                // (ECMA-376 17.3.1.7, 17.3.4): the first line starts below both
+                // (not for an empty paragraph that only carries a section break, which
+                // draws no rule)
+                if para.border.aru() && !(para.sect.is_some() && para.runs.iter().all(|r| r.text.trim().is_empty())) {
+                    y += para.border.top_pt() * PT_TO_MM;
+                }
                 let first_line_no = sheet.lines.len();
                 // インデント1段 = 全角2文字ぶん(日本の書類の慣習)
                 // **作業のリスト**(`* [ ] やること`)。
@@ -3034,20 +3041,30 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                     && para.runs.iter().all(|r| r.text.trim().is_empty());
                 if para.border.aru() && !sect_dake {
                     let (x0, x1) = (indent_mm, indent_mm + measure);
-                    let lh = lh_of(para, frame, base, pfont.as_deref(), pitch);
-                    // **線は段落を高くします**(2026-09-01)。線の上下に
-                    // `w:space` ずつ空き、線そのものの太さも足されます。
-                    // 内閣府の調査票の記入欄は、これで1行 15.7mm 相当が
-                    // 元と同じ 18pt 相当になります
-                    y += para.border.takasa_pt() * PT_TO_MM;
-                    // **線は段落の下端に引きます。**`y` はもう次の行の
-                    // ベースラインなので、そこまで下げると次の段落の字に
-                    // 掛かります。字の足のぶんだけ戻した所が下端です
-                    // (行の箱の中でベースラインが上から [`BASE_UP_MM`])
-                    let asi = lh * (LINE_MM - BASE_UP_MM) / LINE_MM;
+                    // **The rules make the paragraph taller** (2026-09-01): the top rule's
+                    // width and `w:space` were added above the first line when it was laid
+                    // (see `shade_top`), the bottom ones are added here.
+                    //
+                    // **The bottom rule stands under the last line's box.** `y` is the top
+                    // of the line that would follow, and a line's `y_mm` is its box top plus
+                    // [`BASE_UP_MM`], so the box ends at `y - BASE_UP_MM`. The rule's centre is
+                    // `w:space` and half its width below that, whatever the size of the
+                    // text. (Before, the descent was taken in proportion to the line height,
+                    // which drew the rule through the lower half of the glyphs of a 26pt
+                    // title.)
                     let aki = para.border.space_pt * PT_TO_MM;
-                    let sita = y - lh - para.border.takasa_pt() * PT_TO_MM + asi + aki;
-                    let ue = shade_top - lh * 0.8;
+                    let sita = y - BASE_UP_MM + aki + para.border.w_pt * PT_TO_MM / 2.0;
+                    y += para.border.bottom_pt() * PT_TO_MM;
+                    // The top rule's centre is half its width below the top of the first
+                    // line's box
+                    let ue = if para.border.top {
+                        shade_top - BASE_UP_MM + para.border.w_pt * PT_TO_MM / 2.0
+                    } else {
+                        // The rule between two paragraphs, drawn above the second one
+                        // inside the space the first one left below itself (measured
+                        // against LibreOffice, see below)
+                        shade_top - lh_of(para, frame, base, pfont.as_deref(), pitch) * 0.8
+                    };
                     // **`w:between` は「同じ指定の段落が続くときの間の線」です。**
                     //
                     // LibreOffice の読み手がこう扱います(`DomainMapper.cxx` の
