@@ -1582,11 +1582,22 @@ impl Writer {
             let mut row = div().flex().flex_row().gap(px(us * 2.0));
             for k in 0..10usize {
                 let lit = r < hr && k < hc;
+                // Euro-Office's DimensionPicker draws on a canvas: --canvas-high-contrast
+                // outlines (black, drawn half-covering a pixel so about #7f7f7f on screen),
+                // --background-normal fill; lit cells use --background-accent-button with
+                // --border-preview-hover.
+                let dark = ui::theme::is_dark();
+                let rgb = |v: u32| gpui::rgb(v);
+                let (edge, edge_lit, fill, fill_lit) = if dark {
+                    (rgb(0x999999), rgb(0x757575), rgb(0x333333), rgb(0x486f9e))
+                } else {
+                    (rgb(0x7f7f7f), rgb(0xcfcfcf), rgb(0xffffff), rgb(0x446995))
+                };
                 row = row.child(
                     div().id(SharedString::from(format!("tblcell-{r}-{k}")))
                         .w(px(cell)).h(px(cell)).flex_none()
-                        .border_1().border_color(if lit { c.primary } else { c.control_border })
-                        .bg(if lit { c.hover } else { c.toolbar })
+                        .border_1().border_color(if lit { edge_lit } else { edge })
+                        .bg(if lit { fill_lit } else { fill })
                         .on_mouse_move(cx.listener(move |t, _, _, cx| {
                             if t.tbl_hover != (r + 1, k + 1) {
                                 t.tbl_hover = (r + 1, k + 1);
