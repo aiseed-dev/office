@@ -746,6 +746,7 @@ impl Conv {
         self.inline(n, &tp, &mut col, &mut Vec::new());
         p.images = col.images.iter().map(|(_, i)| i.clone()).collect();
         p.anchors = col.anchors.clone();
+        p.anchor_offs = col.anchor_offs.clone();
         let events = col.events.clone();
         p.bookmarks = col.marks.iter().map(|(_, m)| m.clone()).collect();
         p.fields = std::mem::take(&mut col.fields);
@@ -1544,7 +1545,12 @@ impl Conv {
                 if let (Some(base), Some(shown)) = (fw_base, &look.text) {
                     note.kids.push(Kid::Node(Node { name: "shown".into(), attrs: vec![("xml".into(), shown.clone()), ("base".into(), base)], kids: Vec::new() }));
                 }
-                col.anchors.push(anchor::attach_shape(&xml, note));
+                let xml = anchor::attach_shape(&xml, note);
+                // A shape anchored to a character stands at the line that holds the character
+                if place.anchor_type == "char" && col.len() > 0 {
+                    col.anchor_offs.insert(xml.clone(), col.len());
+                }
+                col.anchors.push(xml);
                 // A shape in the line makes the line as high as the shape reaches (the group it
                 // is in gives the line, the shape the place in it)
                 if place.anchor_type == "as-char" {
@@ -2844,6 +2850,9 @@ struct Collector {
     images: Vec<(usize, InlineImage)>,
     /// DrawingML anchors of the boxes and shapes that are placed on a page
     anchors: Vec<String>,
+    /// Byte offset in the text of a shape in `anchors` that is anchored to a character (keyed by
+    /// its XML); only those after the first character are listed
+    anchor_offs: std::collections::HashMap<String, usize>,
     /// The markers of tracked changes with the byte of the text they stand at
     events: Vec<(usize, changes::Ev)>,
     /// The text is a piece of a paragraph (the text of a deletion): the

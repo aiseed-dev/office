@@ -63,6 +63,10 @@ pub struct Float {
     pub eff: [f32; 4],
     /// The top of the body of the page the float stands on (Ctx::margin_top)
     pub page: f32,
+    /// Lines whose box ends above this y are not moved by the float (f32::MIN: none). In an ODF
+    /// document a top-and-bottom drawing counted from its anchor's line leaves that line and the
+    /// ones above it where they are (LibreOffice 26.8.3.1, tdf146597)
+    pub clear_above: f32,
 }
 
 impl Float {
@@ -72,6 +76,9 @@ impl Float {
         f.ext[2] += dy;
         f.ext[3] += dy;
         f.page += dy;
+        if f.clear_above > f32::MIN {
+            f.clear_above += dy;
+        }
         if let FloatKind::Polygon(p) = &mut f.kind {
             for q in p.iter_mut() {
                 q.1 += dy;
@@ -95,7 +102,7 @@ impl Float {
     /// lower edge, `pic_tb_full`)
     pub fn hits(&self, top: f32, bot: f32) -> bool {
         let (a, b) = self.y_range();
-        top <= b + EDGE_MM && bot > a + EDGE_MM
+        top <= b + EDGE_MM && bot > a + EDGE_MM && bot > self.clear_above + EDGE_MM
     }
 
     /// The stretch of x the float takes from a line box `top..bot`, with the distances
@@ -399,7 +406,10 @@ fn parse_one(s: &str, c: &Ctx) -> Option<Float> {
     // drawing (it may stand in the bottom margin) does not reach: the text there is set as it is without it.
     // Text pushed under a top-and-bottom drawing goes on to that page too
     let y_end = if c.odf && matches!(vf.as_str(), "paragraph" | "line") { (y + h).min(c.margin_top + c.body_h - if kind_is_tb { 0.0 } else { c.line_h } - 0.05).max(y) } else { y + h };
-    Some(Float { kind, side, ext: [x, x + w, y, y_end], dist, eff, page: c.margin_top })
+    // ODF 1.3 20.393 style:wrap="none" with 20.387 style:vertical-rel="char" or "line": the text of the
+    // anchor's own line and of the lines above it is not set around the drawing
+    let clear_above = if c.odf && kind_is_tb && vf == "line" { c.line_top + c.line_h } else { f32::MIN };
+    Some(Float { kind, side, ext: [x, x + w, y, y_end], dist, eff, page: c.margin_top, clear_above })
 }
 
 #[derive(Clone, Debug)]

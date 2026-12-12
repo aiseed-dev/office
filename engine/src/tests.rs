@@ -6946,6 +6946,32 @@ mod wrap_layout_tests {
         assert!((lines - 4.0).abs() < 0.1, "{lines} {r:?}");
     }
 
+    /// ODF 1.3 20.393 `style:wrap="none"` with 20.387 `style:vertical-rel="char"` (LibreOffice 26.8.3.1,
+    /// tdf146597): a drawing that reaches up over the line that holds its anchor does not move that
+    /// line or the lines above it; the lines below it still move under it
+    #[test]
+    fn an_odf_drawing_with_no_wrap_counted_from_a_line_leaves_the_anchor_line_where_it_is() {
+        let kana: String = "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん".repeat(8);
+        let a = pic(0.0, 120.0, 80.0, "<wp:wrapTopAndBottom/>")
+            .replace("relativeFrom=\"paragraph\"><wp:posOffset>0<", "relativeFrom=\"line\"><wp:posOffset>-254000<");
+        let data = test_font();
+        let m = Metrics::new(&data).unwrap();
+        let frame = Frame { measure_mm: 451.3 * PT, line_height_mm: 13.625 * PT, y0_mm: 20.0 };
+        let mut d = Document::plain(&kana);
+        d.odf_source = true;
+        if let Some(Block::Para(p)) = d.blocks.first_mut() {
+            // the anchor stands in the third line
+            p.anchors.push(a.clone());
+            p.anchor_offs.insert(a, 300);
+        }
+        d.page = Some(PageSetup { w_mm: 210.0, h_mm: 297.0, left_mm: 25.4, right_mm: 25.4, top_mm: 25.4, bottom_mm: 25.4, ..Default::default() });
+        let r = rows(&layout(&d, &m, &frame));
+        let step = r[1].0 - r[0].0;
+        assert!((step - 13.625).abs() < 0.1, "{r:?}");
+        assert!((r[2].0 - r[0].0 - 2.0 * step).abs() < 0.1, "the anchor line stays: {r:?}");
+        assert!(r[3].0 - r[2].0 > 60.0, "the next line moves under the drawing: {r:?}");
+    }
+
     /// A 120 x `h` pt picture beside the text, counted from `from` and aligned by `al`
     fn aligned_pic(from: &str, al: &str, h: f32) -> String {
         pic(0.0, 120.0, h, "<wp:wrapSquare wrapText=\"bothSides\"/>")
