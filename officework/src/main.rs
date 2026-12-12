@@ -1024,6 +1024,7 @@ fn main() {
                     title: Some(face::profile::app_name().into()),
                     ..Default::default()
                 }),
+                app_id: Some(face::profile::app_id()),
                 ..Default::default()
             },
             move |window, cx| {

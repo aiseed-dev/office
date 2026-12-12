@@ -1553,6 +1553,7 @@ pub fn run(args: Args) {
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 titlebar: Some(gpui::TitlebarOptions { title: Some("Flet".into()), ..Default::default() }),
+                app_id: Some(face::profile::app_id()),
                 ..Default::default()
             },
             move |window, cx| {

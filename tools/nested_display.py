@@ -68,9 +68,12 @@ def start(display, size):
 def window_of(display):
     tree = subprocess.run(["xwininfo", "-display", display, "-root", "-tree"],
                           capture_output=True, text=True, check=True).stdout
+    # The window class is "officework" (face::profile::app_id); the title is
+    # the app name, "aiseed office" since 2026-12-13, or a profile's name
     for line in tree.splitlines():
         parts = line.split()
-        if len(parts) > 1 and parts[1] == '"officework":':
+        if len(parts) > 1 and ('("officework" "officework")' in line
+                               or parts[1] == '"officework":'):
             return parts[0]
     raise SystemExit(f"nested_display: no officework window on {display}")
 

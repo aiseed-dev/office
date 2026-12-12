@@ -106,13 +106,18 @@ CTRL
 #
 # 表か文章かは**名前で決まります**(`.sheet.adoc` は表)。窓は1つで、
 # ファイルはタブとして開きます — 2枚目を渡されても窓は増えません
+#
+# The window's app_id (Wayland) and WM_CLASS (X11) are "officework"
+# (face::profile::app_id), the name of this file; GNOME links the window to
+# this entry by it and otherwise shows an unknown program in the dock.
 cat > "$DEB/usr/share/applications/officework.desktop" <<DESK
 [Desktop Entry]
 Type=Application
-Name=officework
+Name=aiseed office
 Comment=表計算と文書
 Exec=/opt/officework/officework %f
 Icon=officework
+StartupWMClass=officework
 Terminal=false
 Categories=Office;Spreadsheet;WordProcessor;
 MimeType=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.openxmlformats-officedocument.wordprocessingml.document;text/x-asciidoc;

@@ -59,9 +59,23 @@ pub fn get() -> Option<&'static Profile> {
     PROFILE.get().and_then(|p| p.as_ref())
 }
 
-/// The app name: the profile's, or "officework"
+/// The app name shown in the window title and at the left of the tab bar:
+/// the profile's, or "aiseed office", the name of the desktop app
+/// (officework is the engine's name)
 pub fn app_name() -> &'static str {
-    get().and_then(|p| p.name.as_deref()).unwrap_or("officework")
+    get().and_then(|p| p.name.as_deref()).unwrap_or("aiseed office")
+}
+
+/// The id the desktop matches against the installed `.desktop` file: the
+/// Wayland app_id and the X11 WM_CLASS. GNOME shows a window without a
+/// matching id as an unknown program in the dock and the window switcher.
+/// The .deb installs `officework.desktop`; the Flatpak sets `FLATPAK_ID`
+/// to the id its `.desktop` file is named after.
+pub fn app_id() -> String {
+    std::env::var("FLATPAK_ID")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "officework".to_string())
 }
 
 fn list(v: &str) -> Vec<String> {
