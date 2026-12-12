@@ -421,6 +421,30 @@ impl Render for Writer {
                                 |_v: &mut Writer, _sub, _cx| {})),
                     ).with_priority(3))
                 }))
+            // Which format the open file is in. What can be done depends on
+            // it (an adoc file turns direct formatting into styles), and
+            // nothing else on screen said so (the owner asked for this label
+            // on 2026-08-17). Euro-Office has no such label; this is our own
+            // feature, so it stays. Format names are the same in every
+            // language and do not go through the translation table
+            .child(
+                div()
+                    .px_1p5()
+                    .rounded_sm()
+                    .bg(if self.native { rgb(0xE3F0F6) } else { th_cmd_bg })
+                    .text_color(if self.native { crate::dk::lc(0x165E83) } else { th_status })
+                    .child(if self.code.as_ref().is_some_and(|c| c.pages_only) {
+                        "xlsx"
+                    } else if self.path.as_ref().and_then(|q| q.extension()).is_some_and(|e| e.eq_ignore_ascii_case("md")) {
+                        "md"
+                    } else if self.native || self.code.is_some() {
+                        "adoc"
+                    } else if self.odt_source {
+                        "odt"
+                    } else {
+                        "docx"
+                    }),
+            )
             .child(div().flex_1().whitespace_nowrap().overflow_hidden()
                 .child(SharedString::from(match self.hover_hint {
                     Some(h) => h.to_string(),
