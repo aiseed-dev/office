@@ -10961,4 +10961,18 @@ mod move_copy_tests {
             }
         });
     }
+
+    /// Esc closes the lists the ribbon opens under a button (names, margins, orientation, size, print area)
+    #[gpui::test]
+    fn esc_closes_the_lists_under_ribbon_buttons(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            for id in ["names-menu", "margins-menu", "orient-menu", "size-menu", "area-menu"] {
+                this.run_cmd(id, cx);
+                assert!(this.pick.is_some(), "{id} did not open a list");
+                this.cancel_now(cx);
+                assert!(this.pick.is_none(), "Esc left the list of {id} open");
+            }
+        });
+    }
 }
