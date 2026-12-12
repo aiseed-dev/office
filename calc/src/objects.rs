@@ -27,8 +27,10 @@ impl Calc {
     pub(crate) fn image_at(&self, x: f32, y: f32) -> Option<(usize, (f32, f32), bool)> {
         for (i, im) in self.sheet().images_new.iter().enumerate().rev() {
             let Some((sx, sy)) = self.cell_origin_px(im.at) else { continue };
-            let (sx, sy) = (sx + im.dx_px, sy + im.dy_px);
-            let (w, h) = (im.width_px, im.height_px);
+            // Pictures scale with the zoom as the cells do
+            let z = self.zoom;
+            let (sx, sy) = (sx + im.dx_px * z, sy + im.dy_px * z);
+            let (w, h) = (im.width_px * z, im.height_px * z);
             if x >= sx && x <= sx + w && y >= sy && y <= sy + h {
                 let corner = x >= sx + w - 12.0 && y >= sy + h - 12.0;
                 return Some((i, (sx, sy), corner));
@@ -41,8 +43,9 @@ impl Calc {
     pub(crate) fn read_image_at(&self, x: f32, y: f32) -> bool {
         let on_image = self.sheet().images.iter().any(|im| {
             self.cell_origin_px(im.at).is_some_and(|(sx, sy)| {
-                let (sx, sy) = (sx + im.dx_px, sy + im.dy_px);
-                x >= sx && x <= sx + im.width_px && y >= sy && y <= sy + im.height_px
+                let z = self.zoom;
+                let (sx, sy) = (sx + im.dx_px * z, sy + im.dy_px * z);
+                x >= sx && x <= sx + im.width_px * z && y >= sy && y <= sy + im.height_px * z
             })
         });
         // Received shapes (a SmartArt's shapes, text art, any shape the file
@@ -64,11 +67,12 @@ impl Calc {
         if self.sheet().images_new.len() <= i {
             return;
         }
+        let z = self.zoom.max(0.01);
         if resize {
             // 比を保って大きさを変える(絵が歪まない)
             let im = &mut self.sheet_mut().images_new[i];
             let ratio = if im.width_px > 0.0 { im.height_px / im.width_px } else { 1.0 };
-            im.width_px = (x - ox).max(16.0);
+            im.width_px = ((x - ox) / z).max(16.0);
             im.height_px = (im.width_px * ratio).max(16.0);
             let (w, h) = (im.width_px, im.height_px);
             self.dirty = true;
@@ -87,7 +91,7 @@ impl Calc {
             if let (Some(c), Some(r)) = (self.col_at(nx.max(self.head_w())), self.row_at(ny.max(self.head_h()))) {
                 let at = Pos::new(r, c);
                 if let Some((cx0, cy0)) = self.cell_origin_px(at) {
-                    let (dx, dy) = ((nx - cx0).max(0.0), (ny - cy0).max(0.0));
+                    let (dx, dy) = ((nx - cx0).max(0.0) / z, (ny - cy0).max(0.0) / z);
                     let im = &mut self.sheet_mut().images_new[i];
                     if im.at != at || (im.dx_px - dx).abs() > 0.5 || (im.dy_px - dy).abs() > 0.5 {
                         im.at = at;

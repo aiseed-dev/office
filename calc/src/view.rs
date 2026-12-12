@@ -3382,14 +3382,16 @@ impl Render for Calc {
         let img_frame = self.img_sel.and_then(|i| {
             let im = self.sheet().images_new.get(i)?;
             let (x, y) = self.cell_origin_px(im.at)?;
-            let (x, y) = (x + im.dx_px, y + im.dy_px);
+            // Pictures scale with the zoom as the cells do
+            let z = self.zoom;
+            let (x, y) = (x + im.dx_px * z, y + im.dy_px * z);
             Some(
                 div()
                     .absolute()
                     .left(px(x - 2.0))
                     .top(px(y - 2.0))
-                    .w(px(im.width_px + 4.0))
-                    .h(px(im.height_px + 4.0))
+                    .w(px(im.width_px * z + 4.0))
+                    .h(px(im.height_px * z + 4.0))
                     .border_2()
                     .border_dashed()
                     .border_color(chrome.accent)
@@ -5859,7 +5861,9 @@ impl Render for Calc {
                        for (k, im) in self.sheet().images.iter().chain(self.sheet().images_new.iter()).enumerate() {
                            let stack = if k < n_read_img { (0, im.z, 1) } else { (1, 0, 1) };
                            let Some((x, y)) = self.cell_origin_px(im.at) else { continue };
-                           let (x, y) = (x + im.dx_px, y + im.dy_px);
+                           // Pictures scale with the zoom as the cells do
+                           let z = self.zoom;
+                           let (x, y) = (x + im.dx_px * z, y + im.dy_px * z);
                            let key = im.data.as_ptr() as usize;
                            let src = self
                                .img_cache
@@ -5889,8 +5893,8 @@ impl Render for Calc {
                                    .absolute()
                                    .left(px(x))
                                    .top(px(y))
-                                   .w(px(im.width_px))
-                                   .h(px(im.height_px))
+                                   .w(px(im.width_px * z))
+                                   .h(px(im.height_px * z))
                                    .into_any_element(),
                            ));
                        }

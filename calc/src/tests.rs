@@ -122,6 +122,36 @@ mod freeze_tests {
 }
 
 #[cfg(test)]
+mod picture_zoom_tests {
+    use crate::*;
+
+    #[gpui::test]
+    fn a_picture_is_hit_where_the_zoom_draws_it(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _cx| {
+            this.sheet_mut().images_new.push(book::SheetImage {
+                at: Pos::new(0, 0),
+                dx_px: 10.0,
+                dy_px: 10.0,
+                width_px: 100.0,
+                height_px: 50.0,
+                data: vec![],
+                z: 0,
+            });
+            let (ox, oy) = this.cell_origin_px(Pos::new(0, 0)).unwrap();
+            // At 100% the picture ends 100 px to the right of its left edge
+            assert!(this.image_at(ox + 10.0 + 90.0, oy + 20.0).is_some());
+            assert!(this.image_at(ox + 10.0 + 150.0, oy + 20.0).is_none());
+            // At 200% it is twice as wide and starts 20 px in
+            this.zoom = 2.0;
+            let (ox, oy) = this.cell_origin_px(Pos::new(0, 0)).unwrap();
+            assert!(this.image_at(ox + 20.0 + 190.0, oy + 30.0).is_some());
+            assert!(this.image_at(ox + 20.0 + 210.0, oy + 30.0).is_none());
+        });
+    }
+}
+
+#[cfg(test)]
 mod fn_complete_tests {
     use crate::*;
 
