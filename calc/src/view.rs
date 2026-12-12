@@ -1798,6 +1798,20 @@ impl Render for Calc {
         // 左上の角 = 全部のセルを選ぶ(押せるセル。当たり判定は
         // state.rs の mouse_down_at。ここは見た目と誘いだけ)。
         // 全部選んでいる間は見出しと同じ緑にして「いま全選択」を見せる
+        // The headers that light up: the selection, grown to take in the merged cells it
+        // touches (a merged A1:D1 lights A to D, as in Euro-Office)
+        let (hl_a, hl_b) = {
+            let (mut a, mut b) = (sel_a, sel_b);
+            for (ma, mb) in self.sheet().merges.iter().copied() {
+                if ma.row <= sel_b.row && mb.row >= sel_a.row && ma.col <= sel_b.col && mb.col >= sel_a.col {
+                    a = Pos::new(a.row.min(ma.row), a.col.min(ma.col));
+                    b = Pos::new(b.row.max(mb.row), b.col.max(mb.col));
+                }
+            }
+            (a, b)
+        };
+        // Euro-Office's 2 px green line on the side of a lit header that faces the grid
+        let head_accent: gpui::Rgba = rgb(0x48795C).into();
         let all_on = has_sel
             && sel_a == Pos::new(0, 0)
             && (sel_b.row, sel_b.col) == (crate::util::LAST_ROW, crate::util::LAST_COL);
@@ -1808,12 +1822,12 @@ impl Render for Calc {
                    .cursor_pointer()
                    // 隅に小さな三角(本家と同じ印 — 押せると分かる)
                    .flex().items_end().justify_end().pb_0p5().pr_0p5()
-                   .text_size(px(us * 8.0))
-                   .text_color(if all_on && !dk { chrome.text } else { chrome.cell_title_fg })
+                   .text_size(px(us * 10.0))
+                   .text_color(if dk { chrome.cell_title_fg } else { rgb(0x999999).into() })
                    .child("◢"));
         for c in self.visible_cols() {
             // 選択に入っている列の見出しは色を変える(いまどこを選んでいるかの道標)
-            let on = has_sel && (sel_a.col..=sel_b.col).contains(&c) || c == self.cursor.col;
+            let on = (hl_a.col..=hl_b.col).contains(&c) || c == self.cursor.col;
             head = head.child(div().flex_none().w(px(self.col_px(c))).h(px(ROW_H))
                 .bg(if on { (if dk { rgb(0x585858) } else { rgb(0xCFCFCF) }) } else { th_head })
                 .border_r_1().border_b_1()
@@ -1832,7 +1846,8 @@ impl Render for Calc {
                     div().absolute()
                         .top(px(0.0)).right(px(-GRIP)).w(px(GRIP * 2.0)).h_full()
                         .cursor_col_resize()
-                })));
+                }))
+                .children(on.then(|| div().absolute().left(px(0.0)).bottom(px(0.0)).w_full().h(px(2.0)).bg(head_accent))));
         }
         // With the headings hidden (View > Headings, or the Flet control's
         // `show_headers=False`) the corner box, the column letters and the row
@@ -1845,7 +1860,7 @@ impl Render for Calc {
         let visible: Vec<u32> = self.visible_rows();
         for r in visible {
             let rh = self.row_px(r);
-            let row_on = has_sel && (sel_a.row..=sel_b.row).contains(&r) || r == self.cursor.row;
+            let row_on = (hl_a.row..=hl_b.row).contains(&r) || r == self.cursor.row;
             // 絞り込みで残った行の番号は青(Excel の作法 — 絞り込み中と一目で分かる)
             let filtered_blue = self.filter_active()
                 && self.auto_filter.as_ref().is_some_and(|f| {
@@ -1860,8 +1875,10 @@ impl Render for Calc {
                     .text_size(px(us * 11.5))
                     .text_color(if row_on && !dk { chrome.text } else if filtered_blue { chrome.primary } else if dk { chrome.cell_title_fg } else { chrome.cell_title_fg })
                     .child(SharedString::from((r + 1).to_string()))
+                    .relative()
+                    .children(row_on.then(|| div().absolute().right(px(0.0)).top(px(0.0)).h_full().w(px(2.0)).bg(head_accent)))
                     // 下端の細い所は高さを変える取っ手(列見出しの右端と同じ仕掛け)
-                    .relative().children((std::env::var_os("JO_NO_STRIPS").is_none()).then(|| {
+                    .children((std::env::var_os("JO_NO_STRIPS").is_none()).then(|| {
                         div().absolute()
                             .left(px(0.0)).bottom(px(-GRIP)).w_full().h(px(GRIP * 2.0))
                             .cursor_row_resize()
