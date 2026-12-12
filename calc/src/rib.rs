@@ -35,18 +35,60 @@ impl Calc {
         }
     }
 
-    /// The name of the number format of the active cell for the combo box: a row of the
-    /// format list when the code matches one, otherwise the code itself.
+    /// The name of the number format of the active cell for the combo box: the category name
+    /// (General, Number, Date ...) as Euro-Office shows it.
     pub(crate) fn numfmt_label(&self) -> String {
         let cur = self.sheet().get(self.cursor).and_then(|c| c.fmt.number_format.clone());
         let Some(code) = cur else {
-            return ui::tr("general").to_string();
+            return crate::numfmt::Cat::General.label().to_string();
         };
-        util::numfmts()
-            .iter()
-            .find(|(_, _, c)| c.is_some_and(|c| c == code))
-            .map(|(_, l, _)| l.to_string())
-            .unwrap_or(code)
+        thread_local! {
+            static CACHE: std::cell::RefCell<Option<(String, String)>> = const { std::cell::RefCell::new(None) };
+        }
+        if let Some(l) = CACHE.with(|c| c.borrow().as_ref().filter(|(k, _)| *k == code).map(|(_, l)| l.clone())) {
+            return l;
+        }
+        let mut syms: Vec<String> = Vec::new();
+        for (_, _, sym, _) in util::currencies().iter() {
+            if !sym.is_empty() && !syms.iter().any(|s| s == sym) {
+                syms.push(sym.to_string());
+            }
+        }
+        let label = crate::numfmt::classify(Some(&code), &syms).cat.label().to_string();
+        CACHE.with(|c| *c.borrow_mut() = Some((code, label.clone())));
+        label
+    }
+
+    /// What the formula bar shows for the active cell when it holds a plain number with a date,
+    /// time or percentage format: the value as Excel writes it there (the stored value stays
+    /// the number). None for other cells.
+    pub(crate) fn bar_value_text(&self) -> Option<String> {
+        let cell = self.sheet().get(self.cursor)?;
+        if cell.formula.is_some() {
+            return None;
+        }
+        let book::Value::Number(n) = cell.value else { return None };
+        let code = cell.fmt.number_format.as_deref()?;
+        if let Some((has_date, _)) = book::date_time_parts(code) {
+            let names = book::datetime_names::names(ui::language());
+            // Excel writes the short date of the locale; Japanese has no zero padding there
+            let short = if names.short_date == "yyyy/mm/dd" { "yyyy/m/d" } else { names.short_date };
+            let shown = if !has_date {
+                "h:mm:ss".to_string()
+            } else if n.fract() == 0.0 {
+                short.to_string()
+            } else {
+                format!("{short} h:mm:ss")
+            };
+            return Some(book::format_value(&book::Value::Number(n), Some(&shown), self.book.date1904));
+        }
+        if code.contains('%') && !code.contains('@') {
+            let mut t = format!("{:.10}", n * 100.0);
+            while t.ends_with('0') { t.pop(); }
+            if t.ends_with('.') { t.pop(); }
+            return Some(format!("{t}%"));
+        }
+        None
     }
 
     /// The rows of the ribbon menu that is open (Format, Paste or AutoSum).

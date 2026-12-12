@@ -1450,6 +1450,12 @@ impl Render for Calc {
             ui::t!("formula_hidden").to_string()
         } else {
             let mut t = self.input.text().to_string();
+            // Not being edited: dates, times and percentages read as Excel shows them
+            if !in_edit {
+                if let Some(shown) = self.bar_value_text() {
+                    t = shown;
+                }
+            }
             if in_edit {
                 let cur = self.input.cursor().min(t.len());
                 t.insert(cur, '|');

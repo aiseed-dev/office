@@ -91,6 +91,29 @@ pub(super) fn take_brackets(code: &str) -> (String, String, Option<char>, Option
 /// `[$-407]`, which is how LibreOffice writes the language of a number format
 pub const NUMBER_LOCALE_TAG: &str = "LOC=";
 
+/// Whether a format code draws a date, a time, or both: `(has_date, has_time)`, or None when the
+/// code is not a date/time code (or the text code `@`). Used to show the value the way Excel's
+/// formula bar does.
+pub fn date_time_parts(code: &str) -> Option<(bool, bool)> {
+    let (stripped, _, elapsed, lcid, _) = take_brackets(code);
+    if stripped.trim() == "@" || format_date(1.0, &stripped, elapsed, lcid, 0).is_none() {
+        return None;
+    }
+    // Letters outside quotation marks decide
+    let mut letters = String::new();
+    let mut quoted = false;
+    for c in stripped.chars() {
+        match c {
+            '"' => quoted = !quoted,
+            c if !quoted => letters.push(c.to_ascii_lowercase()),
+            _ => {}
+        }
+    }
+    let has_time = letters.contains('h') || letters.contains('s');
+    let has_date = letters.contains(|c| matches!(c, 'y' | 'd' | 'e' | 'g')) || (letters.contains('m') && !has_time);
+    (has_date || has_time).then_some((has_date, has_time))
+}
+
 pub fn format_value(v: &Value, code: Option<&str>, date1904: bool) -> String {
     let shown = format_value_plain(v, code, date1904);
     let Value::Number(_) = v else { return shown };
