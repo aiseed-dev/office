@@ -895,6 +895,19 @@ impl Render for Calc {
         let rec_paused = self.rec_paused;
         // The Insert tab calls the comment button "Comment"; the Collaboration tab "Add comment"
         let on_insert_tab = ribbon::skeleton()[self.tab].name == "Insert";
+        // Euro-Office locks these buttons while a cell is being edited (Common.enumLock.editCell
+        // in the lock lists of spreadsheeteditor Toolbar.js)
+        let cell_editing = self.editing() || self.edit_armed;
+        const EDIT_LOCKED: &[&str] = &[
+            "copystyle", "fillparag", "borders", "top", "middle", "bottom", "wrap", "text-orient",
+            "align-left", "align-center", "align-right", "align-just", "merge", "direction",
+            "sort-desc", "sort-asc", "setfilter", "clear-filter", "format", "currency", "percents",
+            "comma", "digit-dec", "digit-inc", "cell-ins", "cell-del", "cell-format", "condformat",
+            "table-tpl", "cell-styles", "instable", "insimage", "insshape", "inscheckbox",
+            "insrecommend", "inschart", "inssparkline", "co-addcomment", "inshyperlink", "insslicer",
+            "instext", "insequation", "colorschemas", "pageorient", "pagemargins", "pagesize",
+            "printarea", "pagebreak", "scale", "printtitles", "rtl-sheet",
+        ];
         let mk_btn_ex = |cmd: &ribbon::Cmd, cap: bool, small: bool, cx: &mut Context<Self>| -> (gpui::AnyElement, f32) {
             // The record button becomes Stop while recording, and the pause
             // button becomes Resume while paused (Euro-Office: updateMacroState)
@@ -944,7 +957,7 @@ impl Render for Calc {
                 let el = div().id(gpui::ElementId::Name(key.clone()))
                     .relative().w(px(us * w)).flex_none()
                     .child(ui::controls::combo(
-                        SharedString::from(format!("{key}-combo")), val, false, !dlg_open, &chrome, us, cx,
+                        SharedString::from(format!("{key}-combo")), val, false, !dlg_open && !(cell_editing && cmd.id == "format"), &chrome, us, cx,
                         move |this: &mut Calc, cx| this.run_from_ribbon(cid, 0.0, cx),
                     ))
                     .child(mark(cid))
@@ -986,7 +999,8 @@ impl Render for Calc {
                 || !self.can_press(cmd.id)
                 // Pause is for a recording that is going on
                 || (cmd.id == "macros-pause" && !rec_on);
-            let usable = cmd.ready && Calc::HANDLED.contains(&cmd.id) && !dlg_open;
+            let usable = cmd.ready && Calc::HANDLED.contains(&cmd.id) && !dlg_open
+                && !(cell_editing && EDIT_LOCKED.contains(&cmd.id));
             // A toggle stays pressed while it is on; the record button too while recording
             let on_of = (cmd.kind == ribbon::Kind::Toggle && self.is_on(cmd.id))
                 || (cmd.id == "macros-record" && rec_on)
@@ -1483,14 +1497,19 @@ impl Render for Calc {
                 .whitespace_nowrap().overflow_hidden()
                 .child(SharedString::from(t))
         } else {
+            // While a cell is edited the name box and fx are dimmed and dead (Euro-Office)
             div().w(px(us * 100.0)).h(px(us * ui::theme::size::CONTROL_H))
                 .flex().flex_row().items_center().bg(chrome.toolbar)
                 .border_1().border_color(chrome.control_border).rounded(px(2.0))
                 .text_size(px(us * 12.0)).text_color(chrome.text)
+                .when(in_edit, |d| d.opacity(chrome.disabled_opacity))
                 .child(div().id("name-text").flex_1().h_full().px_1().flex().items_center()
                     .cursor_text()
                     .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, _, _, cx| {
                         cx.stop_propagation();
+                        if this.editing() || this.edit_armed {
+                            return;
+                        }
                         this.zoom_typing = false;
                         this.name_edit = Some(Editor::new(""));
                         this.status = ui::t!(
@@ -1510,6 +1529,9 @@ impl Render for Calc {
                     .on_mouse_down(gpui::MouseButton::Left, cx.listener(
                         |this, e: &gpui::MouseDownEvent, _, cx| {
                             cx.stop_propagation();
+                            if this.editing() || this.edit_armed {
+                                return;
+                            }
                             this.open_name_list(f32::from(e.position.x));
                             cx.notify();
                         }))
@@ -1526,9 +1548,13 @@ impl Render for Calc {
                    .flex().items_center().justify_center()
                    .text_size(px(us * 13.0)).italic().text_color(chrome.icon)
                    .cursor_pointer().hover(move |s| s.bg(chrome.hover))
+                   .when(in_edit, |d| d.opacity(chrome.disabled_opacity))
                    .tooltip(move |_, cx| cx.new(|_| Tip(ui::t!("fx_tip").into(), us)).into())
                    .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, _, _, cx| {
                        cx.stop_propagation();
+                       if this.editing() || this.edit_armed {
+                           return;
+                       }
                        this.fn_dlg = Some(FnDlg {
                            search: Editor::new(""),
                            group: FN_RECENT,
@@ -1542,7 +1568,7 @@ impl Render for Calc {
                    .min_h(px(us * ui::theme::size::CONTROL_H))
                    .when(self.fbar_expand, |d| d.h(px(us * 72.0)))
                    .bg(chrome.toolbar)
-                   .border_1().border_color(if in_edit { chrome.primary } else { chrome.control_border })
+                   .border_1().border_color(chrome.control_border)
                    .rounded(px(2.0))
                    .child(div().flex_1().px_2().py(px(us * 2.0))
                    .text_size(px(us * 12.0)).text_color(chrome.text)
