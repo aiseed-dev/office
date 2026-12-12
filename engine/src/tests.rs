@@ -1386,6 +1386,11 @@ mod list_tests {
                 p.style = ParaStyle::Heading(1);
                 p.page_break_before = true;
             }
+            // A bullet list of another `w:num` between the two parts
+            if let (Some(_), Block::Para(p)) = (id, &mut d.blocks[3]) {
+                p.list = ListKind::Bullet;
+                p.list_id = Some(6);
+            }
             layout(&d, &m, &frame)
         };
         let texts = |s: &Sheet| s.lines.iter().map(|l| l.text()).collect::<Vec<_>>();

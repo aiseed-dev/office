@@ -2007,6 +2007,8 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
     // (`list_id` なし)は今までどおり数え直します(2026-09-08、Word と
     // 並べて見つけた。1. 1. 1. と出ていた)
     let mut last_list_id: Option<u32> = None;
+    // The counters of the docx lists that are not running now, per `w:num`
+    let mut parked: std::collections::BTreeMap<u32, (Vec<usize>, Vec<ListKind>)> = Default::default();
     let mut list_interrupted = false;
     // 表の中の番号(numId ごとに文書全体で続く)
     let mut list_counts: std::collections::BTreeMap<u32, usize> = Default::default();
@@ -2255,9 +2257,21 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                     }
                     _ => {
                         let tsuzuku = para.list_id.is_some() && para.list_id == last_list_id;
-                        if (list_interrupted && !tsuzuku)
-                            || (para.list_id.is_some() && last_list_id.is_some() && !tsuzuku)
-                        {
+                        if para.list_id.is_some() && !tsuzuku {
+                            // Another `w:num`: park the counters of the one that was running
+                            // and take up the ones of this list (they are kept per `w:num`,
+                            // so a bullet list between two numbered items does not restart
+                            // them, ECMA-376 17.9.15)
+                            if let Some(old) = last_list_id {
+                                parked.insert(old, (std::mem::take(&mut counters), std::mem::take(&mut kinds)));
+                            }
+                            let (c, k) = parked.remove(&para.list_id.unwrap_or(0)).unwrap_or_default();
+                            counters = c;
+                            kinds = k;
+                        } else if list_interrupted && !tsuzuku {
+                            if let Some(old) = last_list_id {
+                                parked.insert(old, (std::mem::take(&mut counters), std::mem::take(&mut kinds)));
+                            }
                             counters.clear();
                             kinds.clear();
                         }
