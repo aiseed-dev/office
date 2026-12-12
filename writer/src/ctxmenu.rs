@@ -222,7 +222,7 @@ impl Writer {
                     Mi::new("cell-dir-270", ui::t!("rp_dir_rotate270")).check(dir == 2),
                 ]));
                 v.push(Mi::sep());
-                v.push(Mi::new("table-caption", ui::t!("rp_insert_caption")).icon("caption"));
+                v.push(Mi::new("table-caption", ui::t!("rp_insert_caption")));
                 v.push(Mi::sep());
                 v.push(Mi::new("table-adv", ui::t!("rp_table_advanced")).icon("instable"));
                 v.extend(self.menu_tail(false));
