@@ -2202,7 +2202,13 @@ impl Render for Calc {
                         }
                     }
                 } else if sel {
-                    d = d.border_2().border_color(chrome.accent);
+                    // The frame is an overlay: a real border would move the text (about
+                    // 3 px up) away from the baseline of the neighbouring cells
+                    let (rx, by) = (if grid_r { -1.0 } else { 0.0 }, if grid_b { -1.0 } else { 0.0 });
+                    d = d.relative().child(
+                        div().absolute().left(px(0.0)).top(px(0.0)).right(px(rx)).bottom(px(by))
+                            .border_2().border_color(chrome.accent),
+                    );
                 }
                 // 縦の揃え(既定は下 = xlsx の既定)
                 match f.valign {
