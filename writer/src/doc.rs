@@ -412,6 +412,8 @@ impl Writer {
             page_notes: vec![Vec::new()],
             page_tops: vec![0.0],
             fold_gap_mm: PAGE_GAP_PX / PX_PER_MM,
+            zoom_seen: 1.0,
+            zoom_old: 1.0,
             page_lefts: Vec::new(),
             para_deco: Vec::new(),
             page_papers: Vec::new(),
@@ -713,6 +715,45 @@ impl Writer {
                 first_top_mm: self.pg.first_top_mm, first_bottom_mm: self.pg.first_bottom_mm, even_top_mm: self.pg.even_top_mm, even_bottom_mm: self.pg.even_bottom_mm, page_fmt: self.pg.page_fmt, header_gap_mm: self.pg.header_gap_mm, footer_gap_mm: self.pg.footer_gap_mm,
             })
             .collect()
+    }
+
+    /// Half the height of the view in mm of the document at a zoom, counted from the top of the
+    /// first page (the pages start `TOP_GAP` px below the top of the view)
+    fn half_view_mm(&self, zoom: f32) -> f32 {
+        (self.view_h_px * 0.5 - crate::pagebox::TOP_GAP) / (PX_PER_MM * zoom.max(0.01))
+    }
+
+    /// When the zoom changed: the place at the centre of the view as (page, mm below the page's
+    /// top), taken before the gap between the pages follows the new zoom. `None` when the zoom
+    /// did not change.
+    pub(crate) fn zoom_anchor(&mut self) -> Option<(usize, f32)> {
+        let old = self.zoom_seen;
+        if (old - self.zoom).abs() < 1e-6 {
+            return None;
+        }
+        self.zoom_seen = self.zoom;
+        // The scroll is the top of the view in mm of the document
+        let half_old = self.half_view_mm(old);
+        let centre = self.scroll_mm + half_old;
+        let (page, inner) = self.page_of_roll(centre);
+        self.zoom_old = old;
+        Some((page, inner))
+    }
+
+    /// Scrolls so that the anchor from [`zoom_anchor`](Self::zoom_anchor) stays at the centre of
+    /// the view, as Euro-Office does.
+    pub(crate) fn zoom_restore(&mut self, anchor: (usize, f32)) {
+        let half_new = self.half_view_mm(self.zoom);
+        let (page, inner) = anchor;
+        let stacked = self.sheets() && self.page_tops.len() > 1 && self.page_tops.len() == self.page_offsets.len();
+        let centre = if stacked {
+            self.page_tops.get(page).copied().unwrap_or(0.0) + inner
+        } else {
+            // No stacked pages: the document's own mm do not change with the zoom
+            let half_old = self.half_view_mm(self.zoom_old);
+            self.scroll_mm + half_old
+        };
+        self.scroll_mm = (centre - half_new).max(0.0);
     }
 
     /// Keeps the gap between stacked pages at 20 screen px after the zoom changed: the pages

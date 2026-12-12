@@ -662,6 +662,10 @@ pub struct Writer {
     page_tops: Vec<f32>,
     /// The gap between the stacked pages that the fold used, in mm (it follows the zoom: 20 screen px)
     fold_gap_mm: f32,
+    /// The zoom the scroll position was last kept for (see `keep_centre_on_zoom`)
+    zoom_seen: f32,
+    /// The zoom before the last change
+    zoom_old: f32,
     /// The left edge of each page when two pages stand side by side (the spread); empty otherwise
     page_lefts: Vec<f32>,
     /// **合成後の段落の背景色と囲み**(本文のバイト範囲, 背景色, 囲み)。
