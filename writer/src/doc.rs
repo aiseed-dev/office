@@ -3204,11 +3204,26 @@ impl Writer {
     /// file has, also when this machine draws it in a stand-in), else the face the layout measures
     /// with
     pub(crate) fn font_now(&self) -> String {
-        self.doc
-            .font_at(self.ed.selection())
-            .map(|f| kumihan::font::plain_name(&f).to_string())
-            .filter(|f| !f.is_empty())
-            .unwrap_or_else(|| self.font_name.to_string())
+        let named = |f: String| Some(kumihan::font::plain_name(&f).to_string()).filter(|f| !f.is_empty());
+        let sel = self.ed.selection();
+        // A run that names its face wins
+        if let Some(f) = self.doc.font_at(sel.clone()).and_then(named) {
+            return f;
+        }
+        // Otherwise the face is the style's or the document's, and which of its two faces
+        // (Western or East Asian) depends on the character at the caret, as in Word: the one
+        // before the caret, or the one after it at the start of a paragraph
+        let text = self.ed.text();
+        let at = sel.start.min(text.len());
+        let c = text.get(..at).and_then(|t| t.chars().next_back()).filter(|c| *c != '\n')
+            .or_else(|| text.get(at..).and_then(|t| t.chars().next()));
+        let style = self.doc.para_at(sel).and_then(|p| p.style_id.clone());
+        let face = if c.is_some_and(|c| !kumihan::font::east_asian_slot(c, false)) {
+            self.doc.style_font_latin(style.as_deref()).or_else(|| self.doc.font_latin.clone())
+        } else {
+            self.doc.style_font(style.as_deref()).or_else(|| self.doc.font.clone())
+        };
+        face.and_then(named).unwrap_or_else(|| self.font_name.to_string())
     }
 
     pub(crate) fn size_now(&self) -> f32 {
