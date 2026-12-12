@@ -3223,8 +3223,8 @@ impl Render for Calc {
                             other => other.apply(cur),
                         };
                         if let Some(p) = stepped {
+                            // Euro-Office shows the zoom only in the zoom box, not in the status text
                             this.zoom = p as f32 / 100.0;
-                            this.status = ui::tf!("zoom", p).into();
                         }
                         this.zoom_open = false;
                     },
