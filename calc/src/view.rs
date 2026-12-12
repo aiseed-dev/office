@@ -938,6 +938,17 @@ impl Render for Calc {
                 "h-{}",
                 if cmd.id.is_empty() { cmd.label } else { cmd.id }
             ));
+            // The button whose list is open shows its caret turned up (the split button's
+            // arrow opens `am`, the colour buttons' main part applies the last colour)
+            let opens = |a: &str| self.open_btn == Some(a);
+            let open_here = self.list_open()
+                && (opens(cid)
+                    || match cmd.id {
+                        "paste" => opens("paste-menu"),
+                        "sum" => opens("sum-menu"),
+                        _ => false,
+                    });
+            ui::ribbonw::set_open_menu(open_here.then(|| key.to_string()));
             let hoverable = cx.listener(move |this: &mut Calc, on: &bool, _, cx| {
                 if *on {
                     this.hover_hint = Some(label);

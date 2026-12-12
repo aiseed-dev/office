@@ -225,6 +225,9 @@ pub struct Calc {
     /// **いま開こうとしている一覧を出す場所。** リボンのボタンを押した
     /// ときだけ入り、run_cmd を抜けたら消える。None ならセルの下に出す
     pub(crate) pop_at: Option<(f32, f32)>,
+    /// The id the ribbon button that opened the list now showing was pressed with, so that
+    /// the button turns its drop-down caret up while the list is open (Euro-Office)
+    pub(crate) open_btn: Option<&'static str>,
     /// The first sheet tab drawn in the tab bar; the arrows beside the tabs move it
     /// (Euro-Office's "scroll sheet list left/right").
     pub(crate) tab_first: usize,

@@ -368,6 +368,7 @@ impl Calc {
             pane_box: std::cell::Cell::new((0.0, 0.0, 0.0, 0.0)),
             ime_told: std::cell::Cell::new(None),
             pop_at: None,
+            open_btn: None,
             tab_first: 0,
             more_open: false,
             gallery_open: false,
@@ -2473,6 +2474,12 @@ impl Calc {
         });
         self.run_cmd(id, cx);
         self.pop_at = None;
+        self.open_btn = self.list_open().then_some(id);
+    }
+
+    /// A drop-down list, menu or palette that a ribbon button opens is showing
+    pub(crate) fn list_open(&self) -> bool {
+        self.pick.is_some() || self.menu_rib.is_some() || self.border_pal.is_some() || self.gallery_open
     }
 
     /// **このセルは保護で堰き止められるか。** 保護していないなら誰でも書ける。
