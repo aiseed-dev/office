@@ -201,7 +201,7 @@ impl Calc {
                 }
             }
             a => {
-                if a == 1 && (m.sel >= m.rows.len() || m.rows[m.sel].table) {
+                if a == 1 && m.sel >= m.rows.len() {
                     return;
                 }
                 let was = (a == 1).then(|| m.rows[m.sel].clone());
@@ -271,6 +271,42 @@ impl Calc {
         let Some((sheet, range)) = self.parse_ref(eds[1].text(), home) else {
             return bad(self, d, eds, ui::t!("nm_invalid_range").to_string(), 2);
         };
+        // A table row: the name is the table's name and the range is its data
+        if let Some(w) = d.was.as_ref().filter(|w| w.table) {
+            let sh = w.sheet;
+            let (nsheet, nrange) = (sheet, range.clone());
+            let clash = self.book.sheets.iter().flat_map(|s| s.tables.iter()).any(|t| t.name.eq_ignore_ascii_case(&name) && t.name != w.def.name);
+            if clash || self.all_names().iter().any(|r| r.def.name.eq_ignore_ascii_case(&name)) {
+                return bad(self, d, eds, ui::t!("nm_name_exists").to_string(), 0);
+            }
+            if nsheet != sh {
+                return bad(self, d, eds, ui::t!("nm_invalid_range").to_string(), 2);
+            }
+            let (a, b) = match nrange.split_once(':') {
+                Some((a, b)) => (book::Pos::parse(a), book::Pos::parse(b)),
+                None => (book::Pos::parse(&nrange), book::Pos::parse(&nrange)),
+            };
+            let (Some(a), Some(b)) = (a, b) else {
+                return bad(self, d, eds, ui::t!("nm_invalid_range").to_string(), 2);
+            };
+            self.checkpoint();
+            if let Some(t) = self.book.sheets[sh].tables.iter_mut().find(|t| t.name == w.def.name) {
+                t.name = name;
+                t.a = Pos::new(a.row.saturating_sub(u32::from(t.header)), a.col);
+                t.b = Pos::new(b.row + u32::from(t.totals), b.col);
+            }
+            recalc_book(&mut self.book, self.active);
+            self.dirty = true;
+            match d.parent.take() {
+                Some(p) => {
+                    let (mut m, meds) = *p;
+                    m.rows = self.manager_rows(m.filter);
+                    self.form = Some(Form { eds: meds, focus: 0, data: FormData::NameMgr(m) });
+                }
+                None => self.status = ui::t!("nm_saved").into(),
+            }
+            return;
+        }
         // The same name in the same scope is another name already
         let scoped = d.scope > 0;
         let holder = if scoped { d.scope - 1 } else { sheet };
@@ -364,10 +400,13 @@ impl Calc {
 
     pub(crate) fn name_manager_view(&self, m: &NameMgr, ch: &Chrome, us: f32, cx: &mut Context<Self>) -> AnyElement {
         let ch = *ch;
+        // Euro-Office: Edit works on a table too, Delete does not
+        let has_row = m.rows.get(m.sel).is_some();
         let on_row = m.rows.get(m.sel).is_some_and(|r| !r.table);
         // Euro-Office's buttons: 80 px, plain; Edit and Delete are off on a table
         let btn = |id: &'static str, label: &'static str, act: u8, enabled: bool, cx: &mut Context<Self>| {
-            let b = crate::dlg::plain(&ch, us, id, label).w(px(us * 80.0)).px(px(us * 6.0));
+            let b = crate::dlg::plain(&ch, us, id, label).w(px(us * 80.0)).px(px(us * 6.0))
+                .font_weight(gpui::FontWeight::NORMAL);
             if !enabled {
                 return b.opacity(ch.disabled_opacity);
             }
@@ -424,7 +463,9 @@ impl Calc {
                 div().id(SharedString::from(format!("nmm-r{i}"))).h(px(us * 31.0)).flex_none().flex().flex_row().items_center().px(px(us * 6.0))
                     .text_size(px(us * 11.0)).cursor_pointer().border_b_1().border_color(ch.divider)
                     .when(on, |d| d.bg(ch.pressed))
-                    .child(head_cell(Some(175.0), r.def.name.clone().into()))
+                    // Euro-Office indents the names by the room of an icon
+                    .child(div().w(px(us * 25.0)).flex_none())
+                    .child(head_cell(Some(150.0), r.def.name.clone().into()))
                     .child(head_cell(Some(120.0), scope.into()))
                     .child(head_cell(None, range.into()))
                     .on_mouse_down(gpui::MouseButton::Left, cx.listener(move |this, e: &gpui::MouseDownEvent, _, cx| {
@@ -445,7 +486,7 @@ impl Calc {
                 .child(div().flex().flex_col().child(header(&ch, us, ui::t!("nm_filter"))).child(combo))
                 .child(div().flex().flex_row().gap(px(us * 8.0))
                     .child(btn("nmm-new", ui::t!("nm_new"), 0, true, cx))
-                    .child(btn("nmm-edit", ui::t!("nm_edit"), 1, on_row, cx))
+                    .child(btn("nmm-edit", ui::t!("nm_edit"), 1, has_row, cx))
                     .child(btn("nmm-del", ui::t!("nm_delete"), 2, on_row, cx))))
             .child(list);
         let overlay: Option<AnyElement> = m.menu.then(|| {

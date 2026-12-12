@@ -113,8 +113,13 @@ impl Calc {
             FormData::Top10(d) => d.edited(&mut f.eds, i),
             FormData::Color(d) => d.edited(&mut f.eds, i),
             FormData::CfManager(m) => {
-                let t = f.eds[0].text().to_string();
-                m.range_edited(&t);
+                // Typing goes to the range only once its box has been pressed
+                if m.range_edit {
+                    let t = f.eds[0].text().to_string();
+                    m.range_edited(&t);
+                } else {
+                    m.sync_range(&mut f.eds);
+                }
             }
             _ => {}
         }

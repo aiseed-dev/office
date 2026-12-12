@@ -1246,7 +1246,13 @@ pub(crate) struct CfManager {
     pub(crate) selection_only: bool,
     pub(crate) selection: (Pos, Pos),
     pub(crate) menu: u8,
+    /// The "Apply to" box of the chosen rule has been pressed and takes the keys; until then it
+    /// is plain text with the range picker mark, as in Euro-Office
+    pub(crate) range_edit: bool,
 }
+
+/// The range picker mark at the right of the "Apply to" box (a dashed square with a small cross)
+const RANGE_PICK_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14"><rect x="1.5" y="1.5" width="9" height="9" fill="none" stroke="#444" stroke-width="1" stroke-dasharray="2 1.5"/><path d="M10.5 8v5M8 10.5h5" stroke="#444" stroke-width="1.2"/></svg>"##;
 
 /// Rows that fit the list (Euro-Office's list is 201 px high: 25 px header, 32 px rows).
 const M_ROWS: usize = 5;
@@ -1311,7 +1317,7 @@ impl Calc {
         self.commit();
         let sel = self.sel_rect();
         let rules = self.book.sheets[self.active].cond.clone();
-        let mut m = CfManager { rules, sel: 0, top: 0, selection_only: true, selection: sel, menu: 0 };
+        let mut m = CfManager { rules, sel: 0, top: 0, selection_only: true, selection: sel, menu: 0, range_edit: false };
         if let Some(f) = m.shown().first() {
             m.sel = *f;
         }
@@ -1424,8 +1430,24 @@ impl Calc {
                 }
             };
             // "Apply to" of the chosen rule is a field that takes the keys
-            let apply: AnyElement = if on {
+            let apply: AnyElement = if on && m.range_edit {
                 div().w(px(us * 180.0)).child(ui::controls::field(with_caret(&f.eds[0], true), true, true, &ch, us)).into_any_element()
+            } else if on {
+                let icon = std::sync::Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Svg, RANGE_PICK_SVG.as_bytes().to_vec()));
+                div().id(SharedString::from(format!("cfm-a{i}"))).w(px(us * 180.0)).cursor_text()
+                    .child(ui::controls::field(range_text(r.range), false, true, &ch, us)
+                        .child(gpui::img(icon).w(px(us * 14.0)).h(px(us * 14.0)).flex_none()))
+                    .on_mouse_down(gpui::MouseButton::Left, cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        if let Some(Form { data: FormData::CfManager(m), eds, .. }) = this.form.as_mut() {
+                            m.sel = i;
+                            m.menu = 0;
+                            m.range_edit = true;
+                            m.sync_range(eds);
+                        }
+                        cx.notify();
+                    }))
+                    .into_any_element()
             } else {
                 div().w(px(us * 180.0)).child(ui::controls::field(range_text(r.range), false, true, &ch, us)).into_any_element()
             };
@@ -1441,6 +1463,7 @@ impl Calc {
                         if let Some(Form { data: FormData::CfManager(m), eds, .. }) = this.form.as_mut() {
                             m.sel = i;
                             m.menu = 0;
+                            m.range_edit = false;
                             m.sync_range(eds);
                         }
                         if e.click_count >= 2 {
