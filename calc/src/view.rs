@@ -5398,6 +5398,67 @@ impl Render for Calc {
                 t.insert(cur, '|');
                 (t, ed.text().is_empty())
             });
+            // Euro-Office's function list while typing a formula: an fx icon and the name at
+            // 13 px, a thin scroll bar, and at the side a card with the description of the
+            // selected function
+            if self.pick_kind == "fn-complete" {
+                let on_row = if self.pick_kbd { self.pick_sel } else { 0 };
+                let row_h = us * 26.0;
+                let list_w = us * 158.0;
+                self.thin_ac.keep_in_view(on_row, vals.len() as u64);
+                let mut scroll = div().id("ac-scroll").size_full().overflow_y_scroll()
+                    .track_scroll(&self.thin_ac.handle).py(px(us * 4.0));
+                for (i, (key, _)) in vals.iter().enumerate() {
+                    let (hover, k) = (chrome.hover, key.clone());
+                    scroll = scroll.child(div()
+                        .id(SharedString::from(format!("ac{i}")))
+                        .h(px(row_h)).flex_none().w_full()
+                        .pl(px(us * 8.0)).pr(px(us * 12.0))
+                        .flex().flex_row().items_center().gap(px(us * 5.0))
+                        .text_size(px(us * 13.0)).text_color(chrome.text)
+                        .cursor_pointer()
+                        .hover(move |st| st.bg(hover))
+                        .when(i == on_row, |st| st.bg(hover))
+                        .child(gpui::svg().path("icons/ctx-function.svg").size(px(us * 20.0))
+                            .flex_none().text_color(chrome.text2))
+                        .child(div().flex_1().whitespace_nowrap().overflow_hidden()
+                            .child(SharedString::from(key.clone())))
+                        .on_mouse_down(gpui::MouseButton::Left, cx.listener(move |this: &mut Calc, _, _, cx| {
+                            cx.stop_propagation();
+                            this.close_pick();
+                            this.apply_pick(&k, cx);
+                            cx.notify();
+                        })));
+                }
+                let h = (vals.len() as f32 * row_h + us * 8.0 + 2.0).min(max_h.max(us * 120.0)).min(us * 10.0 * 26.0 + us * 8.0);
+                let mut panel = div().id("pick-list").absolute().left(px(wx))
+                    .w(px(list_w)).h(px(h))
+                    .rounded(px(us * ui::menu::size::RADIUS))
+                    .bg(chrome.toolbar)
+                    .border_1().border_color(chrome.border)
+                    .shadow_lg()
+                    .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .occlude()
+                    .child(scroll)
+                    .child(self.thin_ac.element("ac-bar", &chrome, us));
+                panel = if up { panel.bottom(px(at)) } else { panel.top(px(at)) };
+                let desc = vals.get(on_row)
+                    .and_then(|(k, _)| funcs::FUNCS.iter().find(|f| f.name == k.as_str()))
+                    .map(|f| f.desc())
+                    .unwrap_or("");
+                let mut card = div().id("ac-desc").absolute().left(px(wx + list_w + us * 4.0))
+                    .max_w(px(us * 300.0))
+                    .px(px(us * 12.0)).py(px(us * 8.0))
+                    .rounded(px(us * 6.0)).bg(chrome.toolbar)
+                    .border_1().border_color(chrome.border).shadow_lg()
+                    .text_size(px(us * 12.0)).text_color(chrome.text)
+                    .child(SharedString::from(desc.to_string()));
+                card = if up { card.bottom(px(at + us * 4.0)) } else { card.top(px(at + us * 4.0)) };
+                if desc.is_empty() {
+                    return panel.into_any_element();
+                }
+                return div().absolute().top_0().left_0().size_full().child(panel).child(card).into_any_element();
+            }
             // Euro-Office's number format list: the name on the left and, grey on the right,
             // the active cell's value drawn with that format (the list of ui::picklist has
             // one text per row)

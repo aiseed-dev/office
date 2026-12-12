@@ -248,6 +248,8 @@ pub struct Calc {
     /// The thin scroll bars of the value list of the filter window and of the Insert function list
     pub(crate) thin_filter: Rc<thinbar::ThinBar>,
     pub(crate) thin_fn: Rc<thinbar::ThinBar>,
+    /// The function list while typing a formula
+    pub(crate) thin_ac: Rc<thinbar::ThinBar>,
     pub(crate) hbar: Rc<ui::scrollbar::BarState>,
     /// The list of zooms of the status bar is open.
     pub(crate) zoom_open: bool,

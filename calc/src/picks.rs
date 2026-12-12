@@ -61,7 +61,8 @@ impl Calc {
     pub(crate) fn pick_move(&mut self, down: bool) {
         let n = self.pick_visible().len();
         // The first arrow key shows the selection where it is (the first row)
-        let first = !self.pick_kbd && self.pick_filter.is_none();
+        // The formula's function list shows its first row selected from the start
+        let first = !self.pick_kbd && self.pick_filter.is_none() && self.pick_kind != "fn-complete";
         self.pick_kbd = true;
         if n == 0 {
             self.pick_sel = 0;
