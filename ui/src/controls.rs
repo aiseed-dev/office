@@ -174,7 +174,8 @@ pub fn radio(checked: bool, enabled: bool, c: &Chrome, scale: f32) -> Div {
         .justify_center()
         .rounded(px(s * 7.0))
         .border_1()
-        .border_color(c.control_border)
+        // `--rb-border-normal`: dark grey in both themes, not the pale line of the other fields
+        .border_color(gpui::rgb(if c.dark { 0x969696 } else { 0x7f7f7f }))
         .bg(c.toolbar)
         .when(checked, |d| d.child(div().w(px(s * 6.0)).h(px(s * 6.0)).rounded(px(s * 3.0)).bg(c.icon)));
     if enabled { d } else { d.opacity(c.disabled_opacity) }

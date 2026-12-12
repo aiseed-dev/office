@@ -726,9 +726,10 @@ impl Writer {
         let mut tab_list = div().flex_none().w(px(us * 161.0)).h_full().flex().flex_col().gap(px(us * 2.0)).px(px(us * 6.0)).py(px(us * 4.0))
             .border_r_1().border_color(c.divider);
         // The page that is open has a light tint of the main colour behind it, as in Euro-Office
+        // `--highlight-category-button-pressed`: rgba(18, 132, 238, 0.12) in both themes
         let tint = {
-            let k = if c.dark { 0.25 } else { 0.12 };
-            gpui::Rgba { r: c.toolbar.r + (c.primary.r - c.toolbar.r) * k, g: c.toolbar.g + (c.primary.g - c.toolbar.g) * k, b: c.toolbar.b + (c.primary.b - c.toolbar.b) * k, a: 1.0 }
+            let (k, r, g, b) = (0.12, 18.0 / 255.0, 132.0 / 255.0, 238.0 / 255.0);
+            gpui::Rgba { r: c.toolbar.r + (r - c.toolbar.r) * k, g: c.toolbar.g + (g - c.toolbar.g) * k, b: c.toolbar.b + (b - c.toolbar.b) * k, a: 1.0 }
         };
         for (i, t) in tabs.iter().enumerate() {
             let on = i == tab;
@@ -754,7 +755,7 @@ impl Writer {
         let footer = div().flex_none().h(px(us * 54.0)).flex().flex_row().items_center().justify_center().gap(px(us * 8.0))
             .when(tabs.len() > 1, |d| d.border_t_1().border_color(c.divider))
             .child(self.dlg_ok_button(cx, look))
-            .child(div().id("dlg-cancel").w(px(us * 86.0)).h(px(us * 24.0)).flex().items_center().justify_center().rounded(px(us * 3.0))
+            .child(div().id("dlg-cancel").w(px(us * 86.0)).h(px(us * 24.0)).flex().items_center().justify_center().rounded(px(us * 4.0))
                 .border_1().border_color(c.control_border).text_color(c.text).text_size(px(us * 11.0)).font_weight(gpui::FontWeight::BOLD).cursor_pointer()
                 .hover(move |s| s.bg(c.hover))
                 .child(ui::t!("cancel"))
@@ -820,7 +821,7 @@ impl Writer {
     /// The OK button of a dialog; it is dimmed and does nothing while [`Self::dlg_can_ok`] is false
     fn dlg_ok_button(&self, cx: &mut Context<Self>, look: &Look) -> gpui::Stateful<gpui::Div> {
         let (c, us) = (look.c, look.us);
-        let d = div().id("dlg-ok").w(px(us * 86.0)).h(px(us * 24.0)).flex().items_center().justify_center().rounded(px(us * 3.0))
+        let d = div().id("dlg-ok").w(px(us * 86.0)).h(px(us * 24.0)).flex().items_center().justify_center().rounded(px(us * 4.0))
             .bg(c.primary).text_color(gpui::white()).text_size(px(us * 11.0)).font_weight(gpui::FontWeight::BOLD)
             .child(ui::t!("ok"));
         if self.dlg_can_ok() {
@@ -1007,7 +1008,7 @@ impl Writer {
                 let c = look.c;
                 let mut list = div().h(px(us * 116.0)).w_full().border_1().border_color(c.control_border).rounded(px(2.0)).flex().flex_col().overflow_hidden();
                 if dlg.tabs.is_empty() {
-                    list = list.child(div().p(px(us * 8.0)).text_size(px(us * 11.0)).text_color(c.text3).child(ui::t!("rp_no_tabs")));
+                    list = list.child(div().flex_1().flex().items_center().justify_center().text_size(px(us * 11.0)).text_color(c.text3).child(ui::t!("rp_no_tabs")));
                 }
                 for (i, (pos, al, lead)) in dlg.tabs.iter().enumerate() {
                     let on = dlg.tab_sel == Some(i);
@@ -1029,7 +1030,7 @@ impl Writer {
                 b = b.child(list);
                 let btn = |id: &'static str, label: &str, cx: &mut Context<Self>| {
                     div().id(SharedString::from(format!("dlg-{id}"))).flex_1().h(px(us * 22.0)).flex().items_center().justify_center()
-                        .border_1().border_color(c.control_border).rounded(px(2.0)).text_size(px(us * 11.0)).text_color(c.text).cursor_pointer()
+                        .border_1().border_color(c.control_border).rounded(px(us * 4.0)).text_size(px(us * 11.0)).text_color(c.text).cursor_pointer()
                         .hover(move |s| s.bg(c.hover)).child(SharedString::from(label.to_string()))
                         .on_click(cx.listener(move |t, _, _, cx| {
                             t.dlg_tab_action(id);

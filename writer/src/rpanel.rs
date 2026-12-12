@@ -118,7 +118,7 @@ impl Look {
     /// The frame of an input: 22 px high with a 1 px edge (`--form-control-size`)
     pub(crate) fn frame(&self, w: Option<f32>, focus: bool) -> gpui::Div {
         let d = div().h(px(self.us * ui::theme::size::CONTROL_H)).flex().flex_row().items_center()
-            .border_1().rounded(px(2.0)).bg(self.c.toolbar)
+            .border_1().rounded(px(4.0)).bg(self.c.toolbar)
             .border_color(if focus { self.c.input_focus } else { self.c.control_border })
             .when(focus, |d| d.shadow(vec![ui::controls::focus_ring(self.c.input_focus)]));
         match w {
@@ -1064,7 +1064,7 @@ impl Writer {
         let c = look.c;
         let us = look.us;
         let d = div().id(SharedString::from(format!("rpb-{id}"))).h(px(us * 22.0)).px(px(us * 10.0)).flex().items_center().justify_center()
-            .border_1().border_color(c.control_border).rounded(px(2.0)).text_size(px(us * 11.0)).text_color(c.text)
+            .border_1().border_color(c.control_border).rounded(px(4.0)).text_size(px(us * 11.0)).text_color(c.text)
             .cursor_pointer().hover(move |s| s.bg(c.hover)).child(SharedString::from(label.to_string()));
         let d = if full { d.w_full() } else { d };
         d.on_click(cx.listener(move |t, _, _, cx| {
