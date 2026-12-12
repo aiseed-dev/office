@@ -12376,6 +12376,30 @@
   "kind": "msg"
  },
  {
+  "key": "nfl_number",
+  "kind": "msg"
+ },
+ {
+  "key": "nfl_scientific",
+  "kind": "msg"
+ },
+ {
+  "key": "nfl_time",
+  "kind": "msg"
+ },
+ {
+  "key": "nfl_date_short",
+  "kind": "msg"
+ },
+ {
+  "key": "nfl_date_long",
+  "kind": "msg"
+ },
+ {
+  "key": "nfl_more",
+  "kind": "msg"
+ },
+ {
   "key": "fn_cat_last10",
   "kind": "msg"
  },
