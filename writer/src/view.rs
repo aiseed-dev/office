@@ -1354,6 +1354,28 @@ impl Render for Writer {
         // (no panel over the page): a dashed line under the header (over the footer) on every
         // page, a small label at its left end in the margin, and the caret in the text. The
         // body shows no caret then, because the typing goes to the header or the footer
+        // The header and the footer of a page are drawn faint while they are not edited, as in
+        // Euro-Office. A page picture cannot be drawn faint, so a white veil of 55% goes over
+        // each band that holds text
+        if pics && self.hf_edit.is_none() {
+            let pages = if self.sheets() || !self.page_lefts.is_empty() { self.page_tops.len() } else { 1 };
+            for k in 0..pages {
+                let (page_left_mm, top, q) = self.page_corner(k);
+                if self.sheets() && (top < mi_ue - 0.01 || top >= mi_sita) {
+                    continue;
+                }
+                let (band_top, band_bottom) = self.hf_band(k);
+                let veil = |y0: f32, y1: f32| div().absolute().left(px(page_left_mm * pxmm)).top(px(y0 * pxmm))
+                    .w(px(q.width_mm * pxmm)).h(px(((y1 - y0) * pxmm).max(0.0)))
+                    .bg(gpui::Rgba { r: 1.0, g: 1.0, b: 1.0, a: 0.55 });
+                if self.header_lines.get(k).is_some_and(|l| !l.is_empty()) {
+                    paper = paper.child(veil(top, top + band_top));
+                }
+                if self.footer_lines.get(k).is_some_and(|l| !l.is_empty()) {
+                    paper = paper.child(veil(top + band_bottom, top + q.height_mm));
+                }
+            }
+        }
         if let Some(footer) = self.hf_edit {
             let blue = crate::dk::lc(0x165E83);
             // (The spread is one long sheet, but its pages have corners of their own)

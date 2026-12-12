@@ -29,8 +29,8 @@ pub(crate) use ui::{handler, ribbon, HasEditor};
 /// 機械ごとに動かすと印刷と合わせられない。calc の util::cell_font_px と
 /// 同じ筋(pt→px は 96/72)。実寸で見たいときは拡大で合わせる
 const PX_PER_MM: f32 = 96.0 / 25.4;
-/// 見開きのページの間の空き(mm)
-const PAGE_GAP_MM: f32 = 8.0;
+/// The space between two pages in mm: 20 px, Euro-Office's `viewBetweenPagesVer` and `viewBetweenPagesHor`
+const PAGE_GAP_MM: f32 = 20.0 * 25.4 / 96.0;
 
 /// `|語《よみ》` の記法をほどき、(素の文, [(本文の範囲, 読み)]) を返す。
 /// 範囲は base からのバイト位置(差し込む先の頭)。
