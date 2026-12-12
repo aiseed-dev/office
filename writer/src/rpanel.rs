@@ -1331,13 +1331,13 @@ impl Writer {
                 },
                 |_, _: (), _, _| {},
             ).absolute().size_full())
-            .w(px(us * 28.0)).h(px(us * 28.0)).rounded(px(us * 4.0)).flex().items_center().justify_center()
+            .w(px(us * 28.0)).h(px(us * 24.0)).rounded(px(us * 4.0)).flex().items_center().justify_center()
             .bg(if on { c.pressed } else { gpui::transparent_black().into() })
             .when(enabled, |s| s.cursor_pointer().hover(move |s| s.bg(c.hover)))
             .tooltip(move |_, cx| cx.new(|_| crate::view::Tip(tip.clone().into(), us)).into())
             .tooltip_show_delay(std::time::Duration::from_millis(150))
-            .child(gpui::svg().path(SharedString::from(format!("icons/{icon}.svg"))).size(px(us * 20.0))
-                .text_color(if enabled { c.icon } else { c.text3 }).opacity(if enabled { 1.0 } else { c.disabled_opacity }))
+            .child(gpui::svg().path(SharedString::from(format!("icons/{icon}.svg"))).size(px(us * 24.0))
+                .text_color(c.icon).opacity(if enabled { 1.0 } else { c.disabled_opacity }))
     }
 
     /// The icon strip at the right edge. `shown` is the kind whose panel is drawn, or None when
@@ -1345,7 +1345,7 @@ impl Writer {
     pub(crate) fn rp_rail(&self, cx: &mut Context<Self>, look: &Look, shown: Option<RpKind>) -> gpui::Div {
         let c = look.c;
         let us = look.us;
-        let mut rail = div().flex_none().w(px(us * 34.0)).h_full().flex().flex_col().items_center().gap(px(us * 4.0)).py(px(us * 4.0));
+        let mut rail = div().flex_none().w(px(us * 34.0)).h_full().flex().flex_col().items_center().gap(px(us * 10.0)).py(px(us * 12.0));
         let btn = |id: &'static str, icon: &'static str, tip: String, on: bool, enabled: bool| self.rail_button(look, id, icon, tip, on, enabled);
         for k in RpKind::ALL {
             let enabled = self.rp_available(k);

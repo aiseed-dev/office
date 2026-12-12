@@ -39,7 +39,7 @@ impl Writer {
                 t.lp_select(which);
             }
         };
-        div().flex_none().w(px(us * 40.0)).h_full().flex().flex_col().items_center().gap(px(us * 4.0)).py(px(us * 6.0)).bg(c.toolbar)
+        div().flex_none().w(px(us * 40.0)).h_full().flex().flex_col().items_center().gap(px(us * 10.0)).py(px(us * 12.0)).bg(c.pane)
             .child(self.rail_button(look, "nf-find", "rail-search", ui::t!("lp_find").to_string(), open && tab == 2, true)
                 .on_click(cx.listener(move |t, _, _, cx| { toggle(t, 2); cx.notify() })))
             .child(self.rail_button(look, "nf-cmt", "rail-comments", ui::t!("lp_comments").to_string(), open && tab == 1, true)
