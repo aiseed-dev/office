@@ -1103,7 +1103,17 @@ impl Render for Calc {
                     eo_caption(cmd.id).unwrap_or(label)
                 };
                 // Euro-Office breaks a caption with a space in it (Watch Window) over two lines
-                let shown: SharedString = if cmd.id == "watch" { label.replace(' ', "\n").into() } else { label.into() };
+                // The Page Break Preview caption breaks at its last space (改ページ / プレビュー)
+                let shown: SharedString = if cmd.id == "watch" {
+                    label.replace(' ', "\n").into()
+                } else if cmd.id == "view-pagebreak" {
+                    match label.rsplit_once(' ') {
+                        Some((a, b)) => format!("{a}\n{b}").into(),
+                        None => label.into(),
+                    }
+                } else {
+                    label.into()
+                };
                 let widest = shown.split('\n').max_by_key(|l| l.chars().count()).unwrap_or("");
                 let w = ui::ribbonw::large_width(widest, us);
                 (ui::ribbonw::large_button(key, icon, &shown, menu, st, w, &chrome, us, cx, press), w)
@@ -1488,6 +1498,18 @@ impl Render for Calc {
                     width: w + line_w,
                 });
             }
+            // The buttons of this program that Euro-Office does not have go to the more panel
+            // first. When they do not fit, the more button takes room of its own, so the groups of
+            // Euro-Office (and their captions) are fitted to the row without it
+            let all_w: f32 = groups.iter().chain(extra.iter()).map(|g| g.width).sum();
+            if all_w > avail + 0.5 && !extra.is_empty() {
+                groups = ui::ribbonw::build_fitting(avail - us * ui::ribbonw::MORE_W, || {
+                    let mut g = run(main_toks, cx);
+                    g.splice(0..0, clip_group(cx));
+                    g
+                });
+            }
+            let n_main = groups.len();
             let low: Vec<usize> = (n_main..n_main + extra.len()).collect();
             groups.extend(extra);
             cmds = cmds.child(ui::ribbonw::card_with_low("ribbon", groups, &low, avail, self.more_open, &chrome, us, cx,

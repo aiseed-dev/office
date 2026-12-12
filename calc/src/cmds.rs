@@ -2501,7 +2501,9 @@ impl Calc {
                 ));
                 self.status = ui::t!("cell_styles_pick_one").into();
             }
-            // シートの表示(隠したシートを戻す/いまのシートを隠す)
+            // Sheet View: the list of the hidden sheets, to show one again. This program has no
+            // named sheet views (Euro-Office's list); hiding a sheet is in the sheet tab's menu
+            // and never happens from this button
             "sheet-view" => {
                 let hidden: Vec<(usize, String)> = self
                     .book
@@ -2512,24 +2514,7 @@ impl Calc {
                     .map(|(i, s)| (i, s.name.clone()))
                     .collect();
                 if hidden.is_empty() {
-                    // 隠すほう(最後の1枚は隠さない — 見えるシートがゼロになる)
-                    if self.book.sheets.iter().filter(|s| !s.hidden).count() <= 1 {
-                        self.status = ui::t!("last_sheet_cant_hidden").into();
-                    } else {
-                        let n = self.sheet().name.clone();
-                        self.checkpoint_book();
-                        self.sheet_mut().hidden = true;
-                        // 見えるシートへ移る
-                        if let Some(i) = self.book.sheets.iter().position(|s| !s.hidden) {
-                            self.switch_sheet(i);
-                        }
-                        self.dirty = true;
-                        self.status = ui::tf!(
-                            "hid_sheet_same_button",
-                            n
-                        )
-                        .into();
-                    }
+                    self.status = ui::t!("no_hidden_sheets").into();
                 } else {
                     self.pick_kind = "unhide";
                     self.pick_paths = hidden

@@ -11012,4 +11012,23 @@ mod move_copy_tests {
             assert!(this.pick.is_none(), "Esc left the slicer column list open");
         });
     }
+
+    /// Sheet View never hides the sheet that is open: with nothing hidden it only says so, and
+    /// with a hidden sheet it lists that sheet
+    #[gpui::test]
+    fn sheet_view_does_not_hide_the_active_sheet(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            this.book.sheets.push(book::Sheet::new("Second"));
+            assert!(!this.can_press("sheet-view"));
+            this.run_cmd("sheet-view", cx);
+            assert!(this.book.sheets.iter().all(|s| !s.hidden), "a sheet was hidden");
+            assert!(this.pick.is_none());
+            this.book.sheets[1].hidden = true;
+            assert!(this.can_press("sheet-view"));
+            this.run_cmd("sheet-view", cx);
+            assert!(this.pick.is_some(), "the hidden sheet is not listed");
+            assert!(!this.book.sheets[0].hidden);
+        });
+    }
 }

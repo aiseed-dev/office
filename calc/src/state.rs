@@ -51,6 +51,8 @@ impl Calc {
                 };
                 a.col == b.col
             }
+            // Sheet View lists the hidden sheets, so it waits until one is hidden
+            "sheet-view" => self.book.sheets.iter().any(|s| s.hidden),
             // トレースの矢印が出ているときだけ
             "remove-arrows" | "remove-arrows-now" => !self.trace.is_empty(),
             // Euro-Office dims the arrange buttons of the Layout tab until a picture or a
