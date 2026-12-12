@@ -666,9 +666,9 @@ pub const WRITER: &[Tab] = &[
         c("toc-update", "Update table of contents", "contents-update"),
         c("bookmarks", "Bookmark", "bookmarks"),
         c("caption", "Caption", "caption"),
-        c("crossref", "Cross-reference", "crossref"),
+        c("crossref", "Cross-reference", "btn-cross-reference"),
         c("footnote", "Footnote", "footnote"),
-        c("tof", "Table of figures", "tof"),
+        c("tof", "Table of figures", "contents"),
         c("tof-update", "Update table of figures", "tof-update"),
     ]},
     Tab { name: "Forms", cmds: &[
