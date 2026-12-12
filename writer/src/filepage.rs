@@ -364,13 +364,16 @@ impl Writer {
             // Euro-Office's sizes (filemenu.less, #panel-info): the header is 16 px, a section
             // title 14 px bold, the text 11 px; the label column is 140 px + 24 px, rows 12 px apart
             let label_w = px(us * 164.0);
+            // The labels and the values both use the normal text colour, and a row is 16 px
+            // high (td line-height) with 12 px below it
+            let info_fg = ui::theme::chrome(dk, ui::theme::App::Doc).text;
             let row = |k: SharedString, v: SharedString| {
-                div().flex().flex_row().text_size(px(us * 11.0))
-                    .child(div().w(label_w).flex_none().text_color(th_status).child(k))
+                div().flex().flex_row().h(px(us * 16.0)).line_height(px(us * 16.0)).text_size(px(us * 11.0)).text_color(info_fg)
+                    .child(div().w(label_w).flex_none().child(k))
                     .child(v)
             };
-            let title = |t: &'static str| div().text_size(px(us * 14.0)).font_weight(gpui::FontWeight::BOLD).child(t);
-            pane = pane.child(div().text_size(px(us * 16.0)).mb(px(us * 18.0)).child(ui::t!("document_info")));
+            let title = |t: &'static str| div().h(px(us * 20.0)).line_height(px(us * 20.0)).text_size(px(us * 14.0)).font_weight(gpui::FontWeight::BOLD).text_color(info_fg).child(t);
+            pane = pane.child(div().text_size(px(us * 16.0)).mb(px(us * 18.0)).text_color(info_fg).child(ui::t!("document_info")));
             // The General section: the place, the dates of the file (Euro-Office also has the
             // application, which this model does not keep)
             pane = pane.child(title(ui::t!("fm_general")));
@@ -389,7 +392,7 @@ impl Writer {
             if let Some(t) = stamp(meta.as_ref().and_then(|m| m.created().ok())) {
                 pane = pane.child(row(ui::t!("fm_created").into(), t));
             }
-            pane = pane.child(div().h(px(us * 12.0))).child(title(ui::t!("statistics")));
+            pane = pane.child(title(ui::t!("statistics")));
             for (k, v) in [
                 (ui::t!("page_2"), total_pages),
                 (ui::t!("paragraphs"), paras),
@@ -399,7 +402,7 @@ impl Writer {
             ] {
                 pane = pane.child(row(k.into(), SharedString::from(format!("{v}"))));
             }
-            pane = pane.child(div().h(px(us * 12.0))).child(title(ui::t!("properties")));
+            pane = pane.child(title(ui::t!("properties")));
             let pr = self.doc.props.clone();
             let vals: [(&'static str, String, &'static str); 5] = [
                 (ui::t!("author"), pr.creator, ui::t!("add_author")),
@@ -408,6 +411,8 @@ impl Writer {
                 (ui::t!("subject"), pr.subject, ui::t!("add_text")),
                 (ui::t!("comment"), pr.description, ui::t!("add_text")),
             ];
+            // The rows of the properties are 10 px apart (Euro-Office: tbody.properties-tab)
+            let mut props_col = div().flex().flex_col().gap(px(us * 10.0));
             for (i, (k, v, ph)) in vals.into_iter().enumerate() {
                 let editing = self.file_field == Some(i as u8);
                 let shown = if editing {
@@ -419,20 +424,23 @@ impl Writer {
                     v.clone()
                 };
                 let empty = !editing && v.is_empty();
-                pane = pane.child(div().flex().flex_row().items_center().text_size(px(us * 11.0))
-                    .child(div().w(label_w).flex_none().text_color(th_status).child(k))
+                props_col = props_col.child(div().flex().flex_row().items_center().h(px(us * 24.0)).text_size(px(us * 11.0)).text_color(info_fg)
+                    .child(div().w(label_w).flex_none().child(k))
                     .child(div()
                         .id(SharedString::from(format!("prop-{i}")))
-                        .w(px(us * 320.0)).px_2().py_1().rounded_sm()
+                        .w(px(us * 200.0)).h(px(us * 24.0)).flex().items_center().px_1().rounded_sm()
                         .border_1()
                         .border_color(if editing {
                             crate::dk::lc(0x1B6E3C)
-                        } else {
+                        } else if dk {
                             th_cmd_border
+                        } else {
+                            // Euro-Office's text input border (--border-regular-control)
+                            rgb(0xCFCFCF)
                         })
                         .cursor_pointer()
                         .whitespace_nowrap().overflow_hidden()
-                        .text_color(if empty { th_gray_fg } else { th_top_fg })
+                        .text_color(if empty { th_gray_fg } else { info_fg })
                         .child(SharedString::from(if empty {
                             ph.to_string()
                         } else {
@@ -451,6 +459,7 @@ impl Writer {
                             cx.notify()
                         }))));
             }
+            pane = pane.child(props_col);
             pane = pane.child(div().text_size(px(us * 11.5)).text_color(th_status)
                 .child(ui::t!("click_field_type_enter")));
             // What this version skipped when it opened the file (it was in the context menu)
