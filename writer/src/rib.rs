@@ -305,16 +305,20 @@ impl Writer {
                     if s.fract() == 0.0 { format!("{}", s as i32) } else { format!("{s}") }
                 };
                 let w = us * if font { rw::FONT_NAME_W } else { rw::FONT_SIZE_W };
-                let el = div().relative().w(px(w)).child(self.rb_mark(id).absolute().size_full()).child(ui::controls::combo(
-                    format!("rb-{id}"),
-                    text,
-                    self.open_list == Some(id),
-                    !dlg_open,
-                    ch,
-                    us,
-                    cx,
-                    move |v: &mut Writer, cx| v.run_from_ribbon(id, cx),
-                ));
+                // Typing while the font list is open goes into the box, which then shows what
+                // was typed (the list shows the names that contain it)
+                let typed = self.font_filter.as_ref().filter(|_| font && self.open_list == Some(id)).filter(|e| !e.text().is_empty()).map(|e| {
+                    let mut t = e.text().to_string();
+                    let cur = e.cursor().min(t.len());
+                    t.insert(cur, '|');
+                    t
+                });
+                let open_it = move |v: &mut Writer, cx: &mut gpui::Context<Writer>| v.run_from_ribbon(id, cx);
+                let el = div().relative().w(px(w)).child(self.rb_mark(id).absolute().size_full());
+                let el = match typed {
+                    Some(t) => el.child(ui::controls::combo_typing(format!("rb-{id}"), t, !dlg_open, ch, us, cx, open_it)),
+                    None => el.child(ui::controls::combo(format!("rb-{id}"), text, self.open_list == Some(id), !dlg_open, ch, us, cx, open_it)),
+                };
                 Some((el.into_any_element(), w))
             }
         }

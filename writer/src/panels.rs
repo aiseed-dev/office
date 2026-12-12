@@ -1698,12 +1698,8 @@ impl Writer {
             "pagemargins" => ui::picklist::Width::Range(bw.max(160.0), 400.0),
             _ => ui::picklist::Width::Range(bw.max(160.0), 240.0),
         };
-        let filter = self.font_filter.as_ref().filter(|_| kind == "fontname").map(|ed| {
-            let mut t = ed.text().to_string();
-            let cur = ed.cursor().min(t.len());
-            t.insert(cur, '|');
-            (t, ed.text().is_empty())
-        });
+        // The font name list has no filter box: what is typed shows in the ribbon box
+        let filter: Option<(String, bool)> = None;
         let draw_with_font = kind == "fontname";
         let (checked, separators): (Vec<&str>, Vec<&str>) = (checked.iter().map(|k| k.as_str()).collect(), separators.iter().map(|k| k.as_str()).collect());
         ui::picklist::panel_marks_scroll(
@@ -1735,7 +1731,6 @@ impl Writer {
             // 「選んだ所だけ」なのか「段落ぜんぶ」なのかは、押す前に
             // 分かっていないと困ります
             match kind {
-                "fontname" => Some(ui::t!("font_applies_selected_paragraph").into()),
                 "parastyle" => Some(ui::t!("paragraph_style_applies_selected").into()),
                 // 分類の一覧には題を、形の一覧には選んだ分類の名前を出します
                 "insshape" => Some(ui::t!("shape_category").into()),

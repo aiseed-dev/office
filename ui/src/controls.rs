@@ -60,6 +60,36 @@ pub fn combo<V: 'static>(
     cx: &mut Context<V>,
     on_open: impl Fn(&mut V, &mut Context<V>) + 'static,
 ) -> gpui::Stateful<Div> {
+    combo_inner(id, text, focused, enabled, false, c, scale, cx, on_open)
+}
+
+/// `combo` of a font name or size box while the user types into it: the text is plain (not
+/// selected), the field has the focus border, the arrow points up and `text` has its caret in it.
+#[allow(clippy::too_many_arguments)]
+pub fn combo_typing<V: 'static>(
+    id: impl Into<SharedString>,
+    text: impl Into<SharedString>,
+    enabled: bool,
+    c: &Chrome,
+    scale: f32,
+    cx: &mut Context<V>,
+    on_open: impl Fn(&mut V, &mut Context<V>) + 'static,
+) -> gpui::Stateful<Div> {
+    combo_inner(id, text, true, enabled, true, c, scale, cx, on_open)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn combo_inner<V: 'static>(
+    id: impl Into<SharedString>,
+    text: impl Into<SharedString>,
+    focused: bool,
+    enabled: bool,
+    typing: bool,
+    c: &Chrome,
+    scale: f32,
+    cx: &mut Context<V>,
+    on_open: impl Fn(&mut V, &mut Context<V>) + 'static,
+) -> gpui::Stateful<Div> {
     let (c, s) = (*c, scale);
     let id: SharedString = id.into();
     let hover = c.hover;
@@ -70,7 +100,9 @@ pub fn combo<V: 'static>(
     let editing = editable && enabled && (focused || crate::ribbonw::is_open_menu(id.strip_suffix("-combo").unwrap_or(&id)));
     let focused = focused || editing;
     let text: SharedString = text.into();
-    let shown = if editing {
+    let shown = if typing {
+        div().min_w(px(0.0)).child(text)
+    } else if editing {
         div().flex_none().max_w_full().overflow_hidden().whitespace_nowrap().bg(gpui::rgb(0x3494fb)).text_color(gpui::rgb(0xffffff)).child(text)
     } else {
         div().min_w(px(0.0)).child(text)
