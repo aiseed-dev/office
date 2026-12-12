@@ -75,6 +75,14 @@ pub(crate) fn footer(us: f32, ok: Stateful<Div>, cancel: Stateful<Div>) -> Div {
         .child(ok).child(cancel)
 }
 
+/// [`footer`] under a thin line, as the footer of Euro-Office's advanced settings windows:
+/// 15 px above and below the buttons.
+pub(crate) fn footer_separated(ch: &Chrome, us: f32, ok: Stateful<Div>, cancel: Stateful<Div>) -> Div {
+    div().py(px(us * 15.0)).px(px(us * 15.0)).flex().flex_row().justify_center().gap(px(us * 8.0))
+        .border_t_1().border_color(ch.divider)
+        .child(ok).child(cancel)
+}
+
 thread_local! {
     /// How far the centre of the dialog layer must move to be the centre of the window
     /// (set at the start of every render of the sheet, read by the free dialog functions).

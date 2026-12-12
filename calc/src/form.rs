@@ -381,6 +381,36 @@ pub(crate) fn dialog_labelled(
     overlay: Option<AnyElement>,
     ok_on: bool,
 ) -> AnyElement {
+    dialog_full(ch, us, width, title, ok_label, cx, body, overlay, ok_on, false)
+}
+
+/// [`dialog`] of an Euro-Office advanced settings window (the Format Cells dialog): a thin
+/// line stands between the content and the buttons, with 15 px above and below the buttons.
+pub(crate) fn dialog_separated(
+    ch: &Chrome,
+    us: f32,
+    width: f32,
+    title: &'static str,
+    cx: &mut Context<Calc>,
+    body: gpui::Div,
+    overlay: Option<AnyElement>,
+) -> AnyElement {
+    dialog_full(ch, us, width, title, ui::t!("ok"), cx, body, overlay, true, true)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn dialog_full(
+    ch: &Chrome,
+    us: f32,
+    width: f32,
+    title: &'static str,
+    ok_label: &'static str,
+    cx: &mut Context<Calc>,
+    body: gpui::Div,
+    overlay: Option<AnyElement>,
+    ok_on: bool,
+    separated: bool,
+) -> AnyElement {
     let ch = *ch;
     let close_x = div().id("frm-x").on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, _, _, cx| {
         cx.stop_propagation();
@@ -406,7 +436,11 @@ pub(crate) fn dialog_labelled(
     crate::dlg::overlay()
         .child(crate::dlg::frame(&ch, us, width, title, close_x).relative()
             .child(body)
-            .child(crate::dlg::footer(us, ok, cancel))
+            .child(if separated {
+                crate::dlg::footer_separated(&ch, us, ok, cancel)
+            } else {
+                crate::dlg::footer(us, ok, cancel)
+            })
             .children(overlay))
         .into_any_element()
 }

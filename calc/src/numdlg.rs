@@ -19,7 +19,7 @@ const SLOT_CODE: usize = 6;
 const SLOT_LIST: usize = 7;
 
 /// Rows that show in the type list and in the list of codes
-const TYPE_ROWS: usize = 5;
+const TYPE_ROWS: usize = 4;
 const CODE_ROWS: usize = 5;
 
 pub(crate) struct NumFmtDlg {
@@ -303,16 +303,17 @@ impl Calc {
         let cat = d.cat();
         let gap = 8.0;
         // The y of the bottom of the combo boxes, to put the open list under them
-        let mut y = crate::dlg::HEAD + 16.0;
+        let mut y = crate::dlg::HEAD + 5.0;
         let mut menu_at = [0.0f32; 4];
-        let mut body = div().p(px(us * 16.0)).min_h(px(us * 280.0)).flex().flex_col().gap(px(us * gap));
+        // Euro-Office's content panel: 5 px above, the sides 15 px, 265 px high in all
+        let mut body = div().px(px(us * 16.0)).pt(px(us * 5.0)).min_h(px(us * 263.0)).flex().flex_col().gap(px(us * gap));
 
         // Category
         let cat_label: SharedString = CATS[d.cat].label().into();
         y += 16.0 + 22.0;
         menu_at[1] = y;
         y += gap;
-        body = body.child(div().flex().flex_col()
+        body = body.child(div().flex().flex_col().gap(px(us * 1.0))
             .child(header(&ch, us, ui::t!("nf_category")))
             .child(ui::controls::combo("nf-cat", cat_label, focus == SLOT_CAT, true, &ch, us, cx, |this, cx| {
                 let _ = cx;
@@ -336,7 +337,8 @@ impl Calc {
             book::format_value(&v, d.code.as_deref(), d.date1904)
         };
         y += 18.0 + gap;
-        body = body.child(div().h(px(us * 18.0)).mb(px(us * 15.0)).flex().flex_row().items_center().gap(px(us * 4.0))
+        // Euro-Office's category row has 3 px under it, not the 8 px gap of the body
+        body = body.child(div().h(px(us * 18.0)).mt(px(-us * 5.0)).mb(px(us * 15.0)).flex().flex_row().items_center().gap(px(us * 4.0))
             .text_size(px(us * 12.0)).text_color(ch.text)
             .child(ui::t!("nf_sample"))
             .child(SharedString::from(shown)));
@@ -517,6 +519,6 @@ impl Calc {
             _ => None,
         };
 
-        crate::form::dialog(&ch, us, 298.0, ui::t!("nf_title"), cx, body, overlay)
+        crate::form::dialog_separated(&ch, us, 298.0, ui::t!("nf_title"), cx, body, overlay)
     }
 }

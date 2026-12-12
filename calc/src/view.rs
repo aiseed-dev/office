@@ -979,7 +979,7 @@ impl Render for Calc {
                 let el = div().id(gpui::ElementId::Name(key.clone()))
                     .relative().w(px(us * w)).flex_none()
                     .child(ui::controls::combo(
-                        SharedString::from(format!("{key}-combo")), val, false, !dlg_open && !(cell_editing && cmd.id == "format"), &chrome, us, cx,
+                        SharedString::from(format!("{key}-combo")), val, false, !(cell_editing && cmd.id == "format"), &chrome, us, cx,
                         move |this: &mut Calc, cx| this.run_from_ribbon(cid, 0.0, cx),
                     ))
                     .child(mark(cid))
@@ -995,7 +995,7 @@ impl Render for Calc {
                 | "show-left" | "show-right")
             {
                 let on = self.is_on(cmd.id);
-                let usable = cmd.ready && Calc::HANDLED.contains(&cmd.id) && !dlg_open;
+                let usable = cmd.ready && Calc::HANDLED.contains(&cmd.id);
                 let label = eo_caption(cmd.id).unwrap_or(label);
                 let el = ui::ribbonw::check_box(key, label, on, !usable, &chrome, us, cx,
                     move |this: &mut Calc, _on, cx| this.run_from_ribbon(cid, 0.0, cx))
@@ -1021,7 +1021,7 @@ impl Render for Calc {
                 || !self.can_press(cmd.id)
                 // Pause is for a recording that is going on
                 || (cmd.id == "macros-pause" && !rec_on);
-            let usable = cmd.ready && Calc::HANDLED.contains(&cmd.id) && !dlg_open
+            let usable = cmd.ready && Calc::HANDLED.contains(&cmd.id)
                 && !(cell_editing && EDIT_LOCKED.contains(&cmd.id));
             // A toggle stays pressed while it is on; the record button too while recording
             let on_of = (cmd.kind == ribbon::Kind::Toggle && self.is_on(cmd.id))
