@@ -2236,6 +2236,10 @@ impl gpui::Element for InputSink {
             }
             let rel = e.position - bounds.origin;
             view.update(cx, |w, cx| {
+                // A modal dialog blocks the document
+                if w.dlg.is_some() || w.dialog_open() {
+                    return;
+                }
                 if !w.ed.has_selection() {
                     w.click_at(f32::from(rel.x), f32::from(rel.y), false);
                 }

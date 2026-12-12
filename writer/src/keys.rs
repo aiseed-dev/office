@@ -867,12 +867,16 @@ impl Writer {
             cx.notify();
             return;
         }
-        if self.rp_field.take().is_some() || self.rp_combo.take().is_some() {
+        // A dialog closes on the first Esc even when a text field has focus; an open
+        // drop-down list inside it closes first.
+        if self.dlg.is_some() {
+            if self.rp_combo.take().is_none() {
+                self.dlg_close();
+            }
             cx.notify();
             return;
         }
-        if self.dlg.is_some() {
-            self.dlg_close();
+        if self.rp_field.take().is_some() || self.rp_combo.take().is_some() {
             cx.notify();
             return;
         }
