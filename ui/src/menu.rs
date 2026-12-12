@@ -147,7 +147,8 @@ pub mod size {
     pub const ICON: f32 = 16.0;
     pub const DIVIDER_GAP: f32 = 4.0;
     pub const RADIUS: f32 = 8.0;
-    pub const TEXT: f32 = 11.0;
+    /// Euro-Office draws drop-down entries at 12 px (measured on its font size list and menus)
+    pub const TEXT: f32 = 12.0;
 }
 
 fn shifted(items: &[Item]) -> bool {

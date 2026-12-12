@@ -1620,7 +1620,7 @@ impl Writer {
         div().absolute().left(px(us * bx)).top(px(us * (by + bh + 2.0)))
             .p(px(us * 8.0)).flex().flex_col().gap(px(us * 6.0))
             .rounded(px(us * 8.0)).bg(c.toolbar).border_1().border_color(c.border).shadow_md()
-            .text_size(px(us * 11.0)).text_color(c.text)
+            .text_size(px(us * 12.0)).text_color(c.text)
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(div().flex().justify_center().child(caption))
             .child(grid)
