@@ -368,12 +368,12 @@ impl Writer {
             // high (td line-height) with 12 px below it
             let info_fg = ui::theme::chrome(dk, ui::theme::App::Doc).text;
             let row = |k: SharedString, v: SharedString| {
-                div().flex().flex_row().h(px(us * 16.0)).line_height(px(us * 16.0)).text_size(px(us * 11.0)).text_color(info_fg)
+                div().flex().flex_row().h(px(us * 16.0)).line_height(px(us * 16.0)).text_size(px(us * 12.0)).text_color(info_fg)
                     .child(div().w(label_w).flex_none().child(k))
                     .child(v)
             };
-            let title = |t: &'static str| div().h(px(us * 20.0)).line_height(px(us * 20.0)).text_size(px(us * 14.0)).font_weight(gpui::FontWeight::BOLD).text_color(info_fg).child(t);
-            pane = pane.child(div().text_size(px(us * 16.0)).mb(px(us * 18.0)).text_color(info_fg).child(ui::t!("document_info")));
+            let title = |t: &'static str| div().h(px(us * 22.0)).line_height(px(us * 22.0)).text_size(px(us * 14.0)).font_weight(gpui::FontWeight::BOLD).text_color(info_fg).child(t);
+            pane = pane.child(div().text_size(px(us * 16.0)).mb(px(us * 13.0)).text_color(info_fg).child(ui::t!("document_info")));
             // The General section: the place, the dates of the file (Euro-Office also has the
             // application, which this model does not keep)
             pane = pane.child(title(ui::t!("fm_general")));
@@ -392,7 +392,7 @@ impl Writer {
             if let Some(t) = stamp(meta.as_ref().and_then(|m| m.created().ok())) {
                 pane = pane.child(row(ui::t!("fm_created").into(), t));
             }
-            pane = pane.child(title(ui::t!("statistics")));
+            pane = pane.child(title(ui::t!("statistics")).mt(px(us * 9.0)));
             for (k, v) in [
                 (ui::t!("page_2"), total_pages),
                 (ui::t!("paragraphs"), paras),
@@ -402,7 +402,7 @@ impl Writer {
             ] {
                 pane = pane.child(row(k.into(), SharedString::from(format!("{v}"))));
             }
-            pane = pane.child(title(ui::t!("properties")));
+            pane = pane.child(title(ui::t!("properties")).mt(px(us * 9.0)));
             let pr = self.doc.props.clone();
             let vals: [(&'static str, String, &'static str); 5] = [
                 (ui::t!("author"), pr.creator, ui::t!("add_author")),
@@ -424,7 +424,7 @@ impl Writer {
                     v.clone()
                 };
                 let empty = !editing && v.is_empty();
-                props_col = props_col.child(div().flex().flex_row().items_center().h(px(us * 24.0)).text_size(px(us * 11.0)).text_color(info_fg)
+                props_col = props_col.child(div().flex().flex_row().items_center().h(px(us * 24.0)).text_size(px(us * 12.0)).text_color(info_fg)
                     .child(div().w(label_w).flex_none().child(k))
                     .child(div()
                         .id(SharedString::from(format!("prop-{i}")))
