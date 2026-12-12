@@ -108,6 +108,7 @@ face / ui / ops → エンジン(engine / sheet / ooxml / lang)。
 |`python3 tools/api_taiou.py` |対応表と実物のずれ
 |`python3 tools/pyoffice_diff.py` / `pydoc_diff.py` |実物のファイルを genoffice と突き合わせ
 |`python3 tools/ribbon_sweep.py` / `writer_sweep.py` |実機で全ボタンを押す(下の隔離を守る)
+|`.venv/bin/python tools/gamen_kaiki.py` |writer と calc の決まった画面を撮り、前に認めた絵と比べて、変わった画面だけを出す(手引きは `.claude/skills/app-check/SKILL.md`)
 |===
 
 **実機の検査は DISPLAY=:0(発注者の生きている画面)で回さないこと。**

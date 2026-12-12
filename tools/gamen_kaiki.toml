@@ -1,0 +1,1014 @@
+# Screens of the screen regression check (tools/gamen_kaiki.py).
+#
+# One [[screen]] per screen: id, app, the steps that reach it, and optional keys:
+#   doc, size, theme ("light"/"dark"), settings (more lines of settings.toml), reset (steps after the
+#   screen, before Esc), mask (boxes painted gray: parts that change on every run), park (false = leave
+#   the pointer where the steps left it), startup, clean_ignore, home_tab, settle (seconds).
+# Steps (one key each): press = a ribbon button id by the socket; rpc = {cmd = ...} to the socket;
+#   click / rclick / dclick / move = [x, y]; drag = [x0, y0, x1, y1]; wheel = [x, y, n]; key = "Escape";
+#   type = "text"; wait = seconds; click_box = id or [id, "right"] (calc: a ribbon button by id);
+#   expect = {ui_state field = value}, which makes the screen "failed to reach" when it does not hold
+#   ("truthy" / "falsy" / a list that must be contained in a list field).
+# After each screen the runner presses Esc twice and clicks the first tab; when ui_state then shows
+# something open the next screen starts from a fresh app.
+#
+# Window 1300x900, light theme, fixed test documents of test/gamen/ unless a screen says otherwise.
+
+[defaults.writer]
+doc = "test/gamen/doc.docx"
+size = [1300, 900]
+home_tab = [114, 42]
+# the notice about the missing font of the document
+startup = [{ click = [744, 829] }]
+clean_ignore = ["nav"]
+
+[defaults.calc]
+doc = "test/gamen/book.xlsx"
+size = [1300, 900]
+home_tab = [114, 42]
+
+[[screen]]
+id = "w-home"
+app = "writer"
+steps = [
+]
+
+[[screen]]
+id = "w-tab-insert"
+app = "writer"
+steps = [
+  { click = [168, 42] },
+  { expect = { tab = 2 } },
+]
+
+[[screen]]
+id = "w-tab-draw"
+app = "writer"
+steps = [
+  { click = [216, 42] },
+  { expect = { tab = 3 } },
+]
+
+[[screen]]
+id = "w-tab-layout"
+app = "writer"
+steps = [
+  { click = [281, 42] },
+  { expect = { tab = 4 } },
+]
+
+[[screen]]
+id = "w-tab-references"
+app = "writer"
+steps = [
+  { click = [363, 42] },
+  { expect = { tab = 7 } },
+]
+
+[[screen]]
+id = "w-tab-forms"
+app = "writer"
+steps = [
+  { click = [431, 42] },
+  { expect = { tab = 8 } },
+]
+
+[[screen]]
+id = "w-tab-collab"
+app = "writer"
+steps = [
+  { click = [505, 42] },
+  { expect = { tab = 9 } },
+]
+
+[[screen]]
+id = "w-tab-protection"
+app = "writer"
+steps = [
+  { click = [564, 42] },
+  { expect = { tab = 10 } },
+]
+
+[[screen]]
+id = "w-tab-view"
+app = "writer"
+steps = [
+  { click = [611, 42] },
+  { expect = { tab = 11 } },
+]
+
+[[screen]]
+id = "w-file-info"
+app = "writer"
+mask = [[440, 220, 700, 250]]
+steps = [
+  { click = [47, 42] },
+  { expect = { tab = 0 } },
+]
+
+[[screen]]
+id = "w-file-print"
+app = "writer"
+steps = [
+  { click = [47, 42] },
+  { click = [60, 382] },
+  { expect = { tab = 0 } },
+]
+
+[[screen]]
+id = "w-file-advanced"
+app = "writer"
+steps = [
+  { click = [47, 42] },
+  { click = [60, 794] },
+  { expect = { tab = 0 } },
+]
+
+[[screen]]
+id = "w-file-recent"
+app = "writer"
+steps = [
+  { click = [47, 42] },
+  { click = [60, 232] },
+  { expect = { tab = 0 } },
+]
+
+[[screen]]
+id = "w-list-bullets"
+app = "writer"
+steps = [
+  { click = [424, 80] },
+  { expect = { list = "sp-markers" } },
+]
+
+[[screen]]
+id = "w-list-numbering"
+app = "writer"
+steps = [
+  { click = [473, 80] },
+  { expect = { list = "sp-numbering" } },
+]
+
+[[screen]]
+id = "w-list-multilevel"
+app = "writer"
+steps = [
+  { click = [512, 80] },
+  { expect = { list = "sp-multilevels" } },
+]
+
+[[screen]]
+id = "w-list-fontname"
+app = "writer"
+steps = [
+  { press = "fontname" },
+  { expect = { list = "fontname" } },
+]
+
+[[screen]]
+id = "w-list-parastyle"
+app = "writer"
+steps = [
+  { press = "parastyle" },
+  { expect = { list = "parastyle" } },
+]
+
+[[screen]]
+id = "w-list-linespace"
+app = "writer"
+steps = [
+  { click = [606, 80] },
+]
+
+[[screen]]
+id = "w-list-highlight"
+app = "writer"
+steps = [
+  { click = [291, 116] },
+]
+
+[[screen]]
+id = "w-list-fontcolor"
+app = "writer"
+steps = [
+  { click = [335, 116] },
+]
+
+[[screen]]
+id = "w-list-shading"
+app = "writer"
+steps = [
+  { click = [579, 116] },
+]
+
+[[screen]]
+id = "w-list-borders"
+app = "writer"
+steps = [
+  { click = [624, 116] },
+]
+
+[[screen]]
+id = "w-list-styles-gallery"
+app = "writer"
+steps = [
+  { click = [1164, 98] },
+]
+
+[[screen]]
+id = "w-list-pagemargins"
+app = "writer"
+steps = [
+  { click = [281, 42] },
+  { press = "pagemargins" },
+  { expect = { list = "pagemargins" } },
+]
+
+[[screen]]
+id = "w-list-pageorient"
+app = "writer"
+steps = [
+  { click = [281, 42] },
+  { press = "pageorient" },
+  { expect = { list = "pageorient" } },
+]
+
+[[screen]]
+id = "w-list-pagesize"
+app = "writer"
+steps = [
+  { click = [281, 42] },
+  { press = "pagesize" },
+  { expect = { list = "pagesize" } },
+]
+
+[[screen]]
+id = "w-list-columns"
+app = "writer"
+steps = [
+  { click = [281, 42] },
+  { press = "columns" },
+  { expect = { list = "columns" } },
+]
+
+[[screen]]
+id = "w-list-pagebreak"
+app = "writer"
+steps = [
+  { click = [281, 42] },
+  { press = "pagebreak" },
+  { expect = { list = "pagebreak" } },
+]
+
+[[screen]]
+id = "w-list-insshape"
+app = "writer"
+steps = [
+  { click = [168, 42] },
+  { press = "insshape" },
+  { expect = { list = "insshape" } },
+]
+
+[[screen]]
+id = "w-list-hf-menu"
+app = "writer"
+steps = [
+  { click = [168, 42] },
+  { press = "hf-menu" },
+  { expect = { list = "hf-menu" } },
+]
+
+[[screen]]
+id = "w-list-datetime"
+app = "writer"
+steps = [
+  { click = [168, 42] },
+  { press = "datetime" },
+  { expect = { list = "datetime" } },
+]
+
+[[screen]]
+id = "w-list-review-view"
+app = "writer"
+steps = [
+  { click = [505, 42] },
+  { press = "review-view" },
+  { expect = { list = "review-view" } },
+]
+
+[[screen]]
+id = "w-list-review-accept"
+app = "writer"
+steps = [
+  { click = [505, 42] },
+  { press = "review-accept" },
+  { expect = { list = "review-accept" } },
+]
+
+[[screen]]
+id = "w-list-prot-doc"
+app = "writer"
+steps = [
+  { click = [564, 42] },
+  { press = "prot-doc" },
+  { expect = { list = "prot-doc" } },
+]
+
+[[screen]]
+id = "w-panel-find"
+app = "writer"
+reset = [{ press = "nav" }]
+steps = [
+  { click = [21, 168] },
+  { expect = { open = ["find"] } },
+]
+
+[[screen]]
+id = "w-panel-comments"
+app = "writer"
+steps = [
+  { click = [21, 202] },
+]
+
+[[screen]]
+id = "w-panel-headings"
+app = "writer"
+reset = [{ press = "nav" }]
+steps = [
+  { click = [21, 236] },
+  { expect = { open = ["nav"] } },
+]
+
+[[screen]]
+id = "w-rpanel-folder"
+app = "writer"
+steps = [
+  { click = [1283, 361] },
+]
+
+[[screen]]
+id = "w-rpanel-hidden"
+app = "writer"
+reset = [{ press = "show-right" }]
+steps = [
+  { press = "show-right" },
+]
+
+[[screen]]
+id = "w-dialog-macros"
+app = "writer"
+steps = [
+  { click = [611, 42] },
+  { press = "macros" },
+  { expect = { open = ["macros"] } },
+]
+
+[[screen]]
+id = "w-esc-bullets"
+app = "writer"
+steps = [
+  { click = [424, 80] },
+  { expect = { list = "sp-markers" } },
+  { key = "Escape" },
+  { expect = { list = "falsy" } },
+]
+
+[[screen]]
+id = "w-esc-fontname"
+app = "writer"
+steps = [
+  { press = "fontname" },
+  { key = "Escape" },
+  { expect = { list = "falsy" } },
+]
+
+[[screen]]
+id = "w-esc-pagemargins"
+app = "writer"
+steps = [
+  { click = [281, 42] },
+  { press = "pagemargins" },
+  { key = "Escape" },
+  { expect = { list = "falsy" } },
+]
+
+[[screen]]
+id = "w-bullets-then-numbering"
+app = "writer"
+steps = [
+  { click = [424, 80] },
+  { click = [473, 80] },
+  { expect = { list = "sp-numbering" } },
+]
+
+[[screen]]
+id = "w-fontname-then-parastyle"
+app = "writer"
+steps = [
+  { press = "fontname" },
+  { press = "parastyle" },
+  { expect = { list = "parastyle" } },
+]
+
+[[screen]]
+id = "w-fontname-typed-then-esc-then-size"
+app = "writer"
+steps = [
+  { press = "fontname" },
+  { type = "Ca" },
+  { key = "Escape" },
+  { click = [258, 80] },
+]
+
+[[screen]]
+id = "w-fontname-typed"
+app = "writer"
+steps = [
+  { press = "fontname" },
+  { type = "Ca" },
+]
+
+[[screen]]
+id = "w-zoom-50"
+app = "writer"
+reset = [{ press = "zoom100" }]
+steps = [
+  { press = "zoom-out" },
+  { press = "zoom-out" },
+  { press = "zoom-out" },
+  { press = "zoom-out" },
+  { press = "zoom-out" },
+]
+
+[[screen]]
+id = "w-zoom-200"
+app = "writer"
+reset = [{ press = "zoom100" }]
+steps = [
+  { press = "zoom-in" },
+  { press = "zoom-in" },
+  { press = "zoom-in" },
+  { press = "zoom-in" },
+  { press = "zoom-in" },
+  { press = "zoom-in" },
+  { press = "zoom-in" },
+  { press = "zoom-in" },
+  { press = "zoom-in" },
+  { press = "zoom-in" },
+]
+
+[[screen]]
+id = "w-view-multipage"
+app = "writer"
+reset = [{ press = "multipage" }]
+steps = [
+  { press = "multipage" },
+]
+
+[[screen]]
+id = "w-narrow-800"
+app = "writer"
+size = [800, 900]
+startup = [{ click = [244, 829] }]
+steps = [
+]
+
+[[screen]]
+id = "w-narrow-800-layout"
+app = "writer"
+size = [800, 900]
+startup = [{ click = [244, 829] }]
+steps = [
+  { click = [250, 42] },
+]
+
+[[screen]]
+id = "w-dark-home"
+app = "writer"
+theme = "dark"
+steps = [
+]
+
+[[screen]]
+id = "w-dark-bullets"
+app = "writer"
+theme = "dark"
+steps = [
+  { click = [424, 80] },
+  { expect = { list = "sp-markers" } },
+]
+
+[[screen]]
+id = "w-dark-file-info"
+app = "writer"
+theme = "dark"
+mask = [[440, 220, 700, 250]]
+steps = [
+  { click = [47, 42] },
+]
+
+[[screen]]
+id = "c-home"
+app = "calc"
+steps = [
+]
+
+[[screen]]
+id = "c-tab-insert"
+app = "calc"
+steps = [
+  { click = [168, 42] },
+  { expect = { tab = 2 } },
+]
+
+[[screen]]
+id = "c-tab-draw"
+app = "calc"
+steps = [
+  { click = [216, 42] },
+  { expect = { tab = 3 } },
+]
+
+[[screen]]
+id = "c-tab-layout"
+app = "calc"
+steps = [
+  { click = [281, 42] },
+  { expect = { tab = 4 } },
+]
+
+[[screen]]
+id = "c-tab-formula"
+app = "calc"
+steps = [
+  { click = [347, 42] },
+  { expect = { tab = 5 } },
+]
+
+[[screen]]
+id = "c-tab-data"
+app = "calc"
+steps = [
+  { click = [401, 42] },
+  { expect = { tab = 6 } },
+]
+
+[[screen]]
+id = "c-tab-collab"
+app = "calc"
+steps = [
+  { click = [469, 42] },
+  { expect = { tab = 9 } },
+]
+
+[[screen]]
+id = "c-tab-protection"
+app = "calc"
+steps = [
+  { click = [541, 42] },
+  { expect = { tab = 10 } },
+]
+
+[[screen]]
+id = "c-tab-view"
+app = "calc"
+steps = [
+  { click = [575, 42] },
+  { expect = { tab = 11 } },
+]
+
+[[screen]]
+id = "c-file-info"
+app = "calc"
+mask = [[440, 220, 700, 250]]
+steps = [
+  { click = [47, 42] },
+  { expect = { tab = 0 } },
+]
+
+[[screen]]
+id = "c-file-print"
+app = "calc"
+steps = [
+  { click = [47, 42] },
+  { click = [60, 414] },
+  { expect = { tab = 0 } },
+]
+
+[[screen]]
+id = "c-file-advanced"
+app = "calc"
+steps = [
+  { rpc = { cmd = "option", id = "" } },
+]
+
+[[screen]]
+id = "c-file-protect"
+app = "calc"
+steps = [
+  { click = [47, 42] },
+  { click = [60, 542] },
+  { expect = { tab = 0 } },
+]
+
+[[screen]]
+id = "c-list-fontname"
+app = "calc"
+steps = [
+  { click_box = ["fontname", "r"] },
+  { expect = { pick = "truthy" } },
+]
+
+[[screen]]
+id = "c-list-fontsize"
+app = "calc"
+steps = [
+  { click_box = ["fontsize", "r"] },
+  { expect = { pick = "truthy" } },
+]
+
+[[screen]]
+id = "c-list-fontcolor"
+app = "calc"
+steps = [
+  { click_box = ["fontcolor", "r"] },
+  { expect = { pick = "truthy" } },
+]
+
+[[screen]]
+id = "c-list-fillparag"
+app = "calc"
+steps = [
+  { click_box = ["fillparag", "r"] },
+  { expect = { pick = "truthy" } },
+]
+
+[[screen]]
+id = "c-list-changecase"
+app = "calc"
+steps = [
+  { click_box = ["changecase", "r"] },
+  { expect = { pick = "truthy" } },
+]
+
+[[screen]]
+id = "c-list-merge"
+app = "calc"
+steps = [
+  { click_box = ["merge", "r"] },
+  { expect = { pick = "truthy" } },
+]
+
+[[screen]]
+id = "c-list-dir-menu"
+app = "calc"
+steps = [
+  { click_box = "dir-menu" },
+]
+
+[[screen]]
+id = "c-list-sum"
+app = "calc"
+steps = [
+  { click_box = ["sum", "r"] },
+  { expect = { pick = "truthy" } },
+]
+
+[[screen]]
+id = "c-list-fill-menu"
+app = "calc"
+steps = [
+  { click_box = "fill-menu" },
+]
+
+[[screen]]
+id = "c-list-names-menu"
+app = "calc"
+steps = [
+  { click_box = "names-menu" },
+  { expect = { pick = "truthy" } },
+]
+
+[[screen]]
+id = "c-list-currency"
+app = "calc"
+steps = [
+  { click_box = ["currency", "r"] },
+  { expect = { pick = "truthy" } },
+]
+
+[[screen]]
+id = "c-list-format"
+app = "calc"
+steps = [
+  { click_box = ["format", "r"] },
+  { expect = { pick = "truthy" } },
+]
+
+[[screen]]
+id = "c-list-cell-ins"
+app = "calc"
+steps = [
+  { click_box = ["cell-ins", "r"] },
+  { expect = { pick = "truthy" } },
+]
+
+[[screen]]
+id = "c-list-condformat"
+app = "calc"
+steps = [
+  { click_box = "condformat" },
+]
+
+[[screen]]
+id = "c-list-table-tpl"
+app = "calc"
+steps = [
+  { click_box = "table-tpl" },
+  { expect = { pick = "truthy" } },
+]
+
+[[screen]]
+id = "c-list-borders"
+app = "calc"
+steps = [
+  { press = "borders" },
+  { expect = { open = ["border_pal"] } },
+]
+
+[[screen]]
+id = "c-list-format-menu"
+app = "calc"
+steps = [
+  { click_box = "format-menu" },
+]
+
+[[screen]]
+id = "c-dialog-insert-function"
+app = "calc"
+steps = [
+  { press = "insert-function" },
+  { expect = { open = ["fn_dlg"] } },
+]
+
+[[screen]]
+id = "c-dialog-validation"
+app = "calc"
+steps = [
+  { click = [401, 42] },
+  { press = "data-validation" },
+  { expect = { open = ["dv_dlg"] } },
+]
+
+[[screen]]
+id = "c-dialog-sort"
+app = "calc"
+steps = [
+  { click = [401, 42] },
+  { press = "custom-sort" },
+  { expect = { open = ["sort_dlg"] } },
+]
+
+[[screen]]
+id = "c-dialog-goalseek"
+app = "calc"
+steps = [
+  { click = [401, 42] },
+  { press = "goal-seek" },
+  { expect = { open = ["prompt"] } },
+]
+
+[[screen]]
+id = "c-dialog-pagemargins"
+app = "calc"
+steps = [
+  { click = [281, 42] },
+  { press = "pagemargins" },
+  { expect = { open = ["form"] } },
+]
+
+[[screen]]
+id = "c-dialog-defname"
+app = "calc"
+steps = [
+  { click = [347, 42] },
+  { press = "defname" },
+  { expect = { open = ["form"] } },
+]
+
+[[screen]]
+id = "c-dialog-protect-sheet"
+app = "calc"
+steps = [
+  { click = [541, 42] },
+  { press = "prot-doc" },
+  { expect = { open = ["form"] } },
+]
+
+[[screen]]
+id = "c-dialog-macros"
+app = "calc"
+steps = [
+  { click = [575, 42] },
+  { press = "macros" },
+  { expect = { open = ["macros"] } },
+]
+
+[[screen]]
+id = "c-list-fn-financial"
+app = "calc"
+steps = [
+  { click = [347, 42] },
+  { click_box = "fn-financial" },
+  { expect = { pick = "truthy" } },
+]
+
+[[screen]]
+id = "c-list-fn-math"
+app = "calc"
+steps = [
+  { click = [347, 42] },
+  { click_box = "fn-math" },
+  { expect = { pick = "truthy" } },
+]
+
+[[screen]]
+id = "c-list-fn-lookup"
+app = "calc"
+steps = [
+  { click = [347, 42] },
+  { click_box = "fn-lookup" },
+  { expect = { pick = "truthy" } },
+]
+
+[[screen]]
+id = "c-list-pagesize"
+app = "calc"
+steps = [
+  { click = [281, 42] },
+  { click_box = "size-menu" },
+]
+
+[[screen]]
+id = "c-list-margins"
+app = "calc"
+steps = [
+  { click = [281, 42] },
+  { click_box = "margins-menu" },
+]
+
+[[screen]]
+id = "c-list-printarea"
+app = "calc"
+steps = [
+  { click = [281, 42] },
+  { click_box = "area-menu" },
+]
+
+[[screen]]
+id = "c-list-pageorient"
+app = "calc"
+steps = [
+  { click = [281, 42] },
+  { click_box = "orient-menu" },
+]
+
+[[screen]]
+id = "c-esc-fontname"
+app = "calc"
+steps = [
+  { click_box = ["fontname", "r"] },
+  { expect = { pick = "truthy" } },
+  { key = "Escape" },
+  { expect = { pick = "falsy" } },
+]
+
+[[screen]]
+id = "c-esc-fillcolor"
+app = "calc"
+steps = [
+  { click_box = ["fillparag", "r"] },
+  { key = "Escape" },
+  { expect = { pick = "falsy" } },
+]
+
+[[screen]]
+id = "c-fontname-then-fontsize"
+app = "calc"
+steps = [
+  { click_box = ["fontname", "r"] },
+  { click_box = ["fontsize", "r"] },
+  { expect = { pick = "truthy" } },
+]
+
+[[screen]]
+id = "c-fontname-typed-then-esc-then-size"
+app = "calc"
+steps = [
+  { click_box = ["fontname", "r"] },
+  { type = "Ca" },
+  { key = "Escape" },
+  { click_box = ["fontsize", "right"] },
+]
+
+[[screen]]
+id = "c-rpanel-1"
+app = "calc"
+steps = [
+  { click = [1283, 175] },
+]
+
+[[screen]]
+id = "c-rpanel-2"
+app = "calc"
+steps = [
+  { click = [1283, 209] },
+]
+
+[[screen]]
+id = "c-lpanel-find"
+app = "calc"
+steps = [
+  { click = [21, 175] },
+]
+
+[[screen]]
+id = "c-zoom-50"
+app = "calc"
+reset = [{ press = "zoom100" }]
+steps = [
+  { press = "zoom-out" },
+  { press = "zoom-out" },
+  { press = "zoom-out" },
+  { press = "zoom-out" },
+  { press = "zoom-out" },
+]
+
+[[screen]]
+id = "c-zoom-200"
+app = "calc"
+reset = [{ press = "zoom100" }]
+steps = [
+  { press = "zoom-in" },
+  { press = "zoom-in" },
+  { press = "zoom-in" },
+  { press = "zoom-in" },
+  { press = "zoom-in" },
+  { press = "zoom-in" },
+  { press = "zoom-in" },
+  { press = "zoom-in" },
+  { press = "zoom-in" },
+  { press = "zoom-in" },
+]
+
+[[screen]]
+id = "c-narrow-800"
+app = "calc"
+size = [800, 900]
+steps = [
+]
+
+[[screen]]
+id = "c-dark-home"
+app = "calc"
+theme = "dark"
+steps = [
+]
+
+[[screen]]
+id = "c-dark-fontname"
+app = "calc"
+theme = "dark"
+steps = [
+  { click_box = ["fontname", "r"] },
+  { expect = { pick = "truthy" } },
+]
+
+[[screen]]
+id = "c-dark-file-info"
+app = "calc"
+theme = "dark"
+mask = [[440, 220, 700, 250]]
+steps = [
+  { click = [47, 42] },
+]
+
+# Euro-Office images cut from old pair images (ours above, Euro-Office below a magenta bar): the ribbon of the tab
+[eo_seed]
+"w-home" = "~/odtw/ui-writer11/pairs/tab-ホーム.png"
+"w-tab-insert" = "~/odtw/ui-writer11/pairs/tab-挿入.png"
+"w-tab-draw" = "~/odtw/ui-writer11/pairs/tab-描画.png"
+"w-tab-layout" = "~/odtw/ui-writer11/pairs/tab-レイアウト.png"
+"w-tab-references" = "~/odtw/ui-writer11/pairs/tab-参考資料.png"
+"w-tab-collab" = "~/odtw/ui-writer11/pairs/tab-共同編集.png"
+"w-tab-protection" = "~/odtw/ui-writer11/pairs/tab-保護.png"
+"w-tab-view" = "~/odtw/ui-writer11/pairs/tab-表示.png"
+"c-home" = "~/odtw/ui-calc13/pairs/tab-home.png"
+"c-tab-insert" = "~/odtw/ui-calc13/pairs/tab-insert.png"
+"c-tab-draw" = "~/odtw/ui-calc13/pairs/tab-draw.png"
+"c-tab-layout" = "~/odtw/ui-calc13/pairs/tab-layout.png"
+"c-tab-formula" = "~/odtw/ui-calc13/pairs/tab-formula.png"
+"c-tab-data" = "~/odtw/ui-calc13/pairs/tab-data.png"
+"c-tab-collab" = "~/odtw/ui-calc13/pairs/tab-collab.png"
+"c-tab-protection" = "~/odtw/ui-calc13/pairs/tab-protect.png"
+"c-tab-view" = "~/odtw/ui-calc13/pairs/tab-view.png"
