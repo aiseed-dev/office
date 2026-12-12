@@ -210,10 +210,7 @@ impl Calc {
                 .filter(|(p, _)| {
                     range.is_none_or(|(a, b)| p.row >= a.row && p.row <= b.row && p.col >= a.col && p.col <= b.col)
                 })
-                .filter(|(_, c)| {
-                    let text = if self.sp.values { c.value.display() } else { c.editable() };
-                    matches(&text, &term, self.sp.case, self.sp.entire)
-                })
+                .filter(|(_, c)| matches(&self.sp_hay(c), &term, self.sp.case, self.sp.entire))
                 .map(|(p, _)| *p)
                 .collect();
             if self.sp.by_cols {
@@ -222,6 +219,17 @@ impl Calc {
             self.sp.hits.extend(found.into_iter().map(|pos| Hit { sheet: i, pos }));
         }
         self.sp_sync_cur();
+    }
+
+    /// The text a cell is searched in. A value is searched as it is shown (a date as `2025/8/31`,
+    /// a number as `16,000`), as Euro-Office and Excel do; "Formulas" searches the formula of a
+    /// formula cell, and what is shown for the others.
+    fn sp_hay(&self, c: &Cell) -> String {
+        if self.sp.values || c.formula.is_none() {
+            book::format_value(&c.value, c.fmt.number_format.as_deref(), self.book.date1904)
+        } else {
+            c.editable()
+        }
     }
 
     /// Marks the result that is under the cursor.
@@ -284,12 +292,8 @@ impl Calc {
         let Some(cell) = sh.get(h.pos) else { return false };
         // A value is searched in what is shown, a formula in what was typed; either way the
         // replacement goes into what was typed
-        let src = cell.editable();
-        let dst = if self.sp.values && !matches(&src, &term, self.sp.case, self.sp.entire) {
-            cell.value.display().replace(&term, &with)
-        } else {
-            replaced(&src, &term, &with, self.sp.case, self.sp.entire)
-        };
+        let src = self.sp_hay(cell);
+        let dst = replaced(&src, &term, &with, self.sp.case, self.sp.entire);
         if dst == src {
             return false;
         }

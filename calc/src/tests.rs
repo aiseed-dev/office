@@ -8569,6 +8569,29 @@ mod find_scope_tests {
         });
     }
 
+    /// A value is searched in the text it is shown as: part of a date, a number with separators.
+    #[gpui::test]
+    fn a_value_is_searched_in_what_is_shown(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _cx| {
+            let mut d = Cell::input("45900");
+            d.fmt.number_format = Some("yyyy/m/d".into());
+            this.book.sheets[0].set(Pos::new(0, 0), d);
+            let mut n = Cell::input("16000");
+            n.fmt.number_format = Some("#,##0".into());
+            this.book.sheets[0].set(Pos::new(1, 0), n);
+            for values in [false, true] {
+                this.sp.values = values;
+                this.sp.find = Editor::new("2025");
+                this.sp_search();
+                assert_eq!(this.sp.hits.len(), 1, "date, values={values}");
+                this.sp.find = Editor::new("16,000");
+                this.sp_search();
+                assert_eq!(this.sp.hits.len(), 1, "number, values={values}");
+            }
+        });
+    }
+
     /// Within a sheet the next result comes after the cursor and the search wraps round; the
     /// options (case, entire cell, columns first) change what is found and in which order.
     #[gpui::test]
