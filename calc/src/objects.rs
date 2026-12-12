@@ -7,13 +7,19 @@ type Polylines = Vec<Vec<(f32, f32)>>;
 
 impl Calc {
 
+    /// The box of a shape on the screen (left, top, width, height), scaled by the zoom
+    /// as the cells and pictures are. None when its anchor cell is not on the screen
+    pub(crate) fn shape_rect(&self, sp: &book::SheetShape) -> Option<(f32, f32, f32, f32)> {
+        let (sx, sy) = self.cell_origin_px(sp.at)?;
+        let z = self.zoom;
+        Some((sx + sp.dx_px * z, sy + sp.dy_px * z, sp.width_px * z, sp.height_px * z))
+    }
+
     /// この格子座標に**このアプリで挿した図形**があるか(上に描かれた順 = 後勝ち)。
     /// 返すのは (番号, 図形の左上px, 右下隅の掴みか)。
     pub(crate) fn shape_at(&self, x: f32, y: f32) -> Option<(usize, (f32, f32), bool)> {
         for (i, sp) in self.sheet().shapes_new.iter().enumerate().rev() {
-            let Some((sx, sy)) = self.cell_origin_px(sp.at) else { continue };
-            let (sx, sy) = (sx + sp.dx_px, sy + sp.dy_px);
-            let (w, h) = (sp.width_px, sp.height_px);
+            let Some((sx, sy, w, h)) = self.shape_rect(sp) else { continue };
             if x >= sx && x <= sx + w && y >= sy && y <= sy + h {
                 let corner = x >= sx + w - 12.0 && y >= sy + h - 12.0;
                 return Some((i, (sx, sy), corner));
@@ -54,9 +60,8 @@ impl Calc {
         // edit would be lost. The click says so, like for a received picture
         on_image
             || self.sheet().shapes.iter().any(|sp| {
-                self.cell_origin_px(sp.at).is_some_and(|(sx, sy)| {
-                    let (sx, sy) = (sx + sp.dx_px, sy + sp.dy_px);
-                    x >= sx && x <= sx + sp.width_px && y >= sy && y <= sy + sp.height_px
+                self.shape_rect(sp).is_some_and(|(sx, sy, w, h)| {
+                    x >= sx && x <= sx + w && y >= sy && y <= sy + h
                 })
             })
     }
@@ -124,7 +129,10 @@ impl Calc {
         let mut parts: Vec<(f32, f32, f32, f32, String)> = Vec::new();
         for &k in idx {
             let Some(sp) = self.sheet().shapes_new.get(k) else { continue };
+            // Unscaled px (the file's size), so the picture is the same at any zoom
             let Some((x, y)) = self.cell_origin_px(sp.at) else { continue };
+            let z = self.zoom.max(0.01);
+            let (x, y) = (x / z, y / z);
             parts.push((
                 x + sp.dx_px,
                 y + sp.dy_px,
@@ -382,11 +390,12 @@ impl Calc {
     pub(crate) fn place_shape_px(&mut self, i: usize, nx: f32, ny: f32) -> bool {
         if let (Some(c), Some(r)) = (self.col_at(nx.max(self.head_w())), self.row_at(ny.max(self.head_h()))) {
             let at = Pos::new(r, c);
+            let z = self.zoom.max(0.01);
             if let Some((cx0, cy0)) = self.cell_origin_px(at) {
                 let sp = &mut self.sheet_mut().shapes_new[i];
                 sp.at = at;
-                sp.dx_px = (nx - cx0).max(0.0);
-                sp.dy_px = (ny - cy0).max(0.0);
+                sp.dx_px = (nx - cx0).max(0.0) / z;
+                sp.dy_px = (ny - cy0).max(0.0) / z;
                 return true;
             }
         }
@@ -464,8 +473,8 @@ impl Calc {
         let mut items: Vec<(usize, f32, f32, f32, f32)> = Vec::new();
         for &i in &idx {
             let sp = &self.sheet().shapes_new[i];
-            if let Some((sx, sy)) = self.cell_origin_px(sp.at) {
-                items.push((i, sx + sp.dx_px, sy + sp.dy_px, sp.width_px, sp.height_px));
+            if let Some((sx, sy, w, h)) = self.shape_rect(sp) {
+                items.push((i, sx, sy, w, h));
             }
         }
         let need = if id.starts_with("sh-dist") { 3 } else { 2 };
@@ -549,19 +558,16 @@ impl Calc {
         ) {
             return None;
         }
-        let (sx, sy) = self.cell_origin_px(sp.at)?;
-        Some((sx + sp.dx_px + sp.width_px / 2.0, sy + sp.dy_px - 18.0))
+        let (sx, sy, w, _) = self.shape_rect(sp)?;
+        Some((sx + w / 2.0, sy - 18.0))
     }
 
     /// 回転ドラッグ。真上が0度、ポインタの向きへ時計回り。Shift で15度刻み
     pub(crate) fn shape_rotate_at(&mut self, x: f32, y: f32, snap: bool) {
         let Some(i) = self.shape_rot else { return };
         let Some(sp) = self.sheet().shapes_new.get(i) else { return };
-        let Some((sx, sy)) = self.cell_origin_px(sp.at) else { return };
-        let (ccx, ccy) = (
-            sx + sp.dx_px + sp.width_px / 2.0,
-            sy + sp.dy_px + sp.height_px / 2.0,
-        );
+        let Some((sx, sy, w, h)) = self.shape_rect(sp) else { return };
+        let (ccx, ccy) = (sx + w / 2.0, sy + h / 2.0);
         let mut deg = (x - ccx).atan2(-(y - ccy)).to_degrees();
         if snap {
             deg = (deg / 15.0).round() * 15.0;
@@ -586,13 +592,14 @@ impl Calc {
             return;
         }
         if resize {
+            let z = self.zoom.max(0.01);
             let sp = &mut self.sheet_mut().shapes_new[i];
             let ratio = if sp.width_px > 0.0 { sp.height_px / sp.width_px } else { 1.0 };
-            sp.width_px = (x - ox).max(16.0);
+            sp.width_px = ((x - ox) / z).max(16.0);
             sp.height_px = if shift {
                 (sp.width_px * ratio).max(16.0)
             } else {
-                (y - oy).max(16.0)
+                ((y - oy) / z).max(16.0)
             };
             let (w, h) = (sp.width_px, sp.height_px);
             self.dirty = true;
@@ -620,7 +627,8 @@ impl Calc {
                     let sp = &self.sheet().shapes_new[i];
                     let (sx, sy) = self.cell_origin_px(sp.at).unwrap_or((0.0, 0.0));
                     let (bx, by) = self.cell_origin_px(before.0).unwrap_or((0.0, 0.0));
-                    (sx + sp.dx_px - (bx + before.1), sy + sp.dy_px - (by + before.2))
+                    let z = self.zoom;
+                    (sx + sp.dx_px * z - (bx + before.1 * z), sy + sp.dy_px * z - (by + before.2 * z))
                 };
                 if ugoki.0.abs() > 0.01 || ugoki.1.abs() > 0.01 {
                     for k in self.shape_group_idx(i) {
@@ -629,8 +637,7 @@ impl Calc {
                         }
                         let moto = {
                             let sp = &self.sheet().shapes_new[k];
-                            self.cell_origin_px(sp.at)
-                                .map(|(cx, cy)| (cx + sp.dx_px, cy + sp.dy_px))
+                            self.shape_rect(sp).map(|(x, y, _, _)| (x, y))
                         };
                         if let Some((px, py)) = moto {
                             self.place_shape_px(k, px + ugoki.0, py + ugoki.1);
@@ -664,10 +671,11 @@ impl Calc {
         let sp = &self.sheet().shapes_new[i];
         let (at, ox, oy) = (sp.at, sp.dx_px, sp.dy_px);
         let Some((cx0, cy0)) = self.cell_origin_px(at) else { return false };
-        if self.place_shape_px(i, cx0 + ox + dx, cy0 + oy + dy) {
+        let z = self.zoom;
+        if self.place_shape_px(i, cx0 + ox * z + dx, cy0 + oy * z + dy) {
             let sp = &self.sheet().shapes_new[i];
             let (nat, ndx, ndy) = (sp.at, sp.dx_px, sp.dy_px);
-            if nat != at || (ndx - ox).abs() > 0.01 || (ndy - oy).abs() > 0.01 {
+            if nat != at || (ndx - ox).abs() * z > 0.01 || (ndy - oy).abs() * z > 0.01 {
                 self.dirty = true;
                 self.status = ui::tf!("shape_anchored", nat.a1()).into();
             }
@@ -815,9 +823,8 @@ impl Calc {
     /// 返りは (点の番号, 種類, x, y)。制御点は**その点が持っているときだけ**
     pub(crate) fn point_handles(&self, i: usize) -> Vec<(usize, PtHandle, f32, f32)> {
         let Some(sp) = self.sheet().shapes_new.get(i) else { return Vec::new() };
-        let Some((sx, sy)) = self.cell_origin_px(sp.at) else { return Vec::new() };
-        let (ox, oy) = (sx + sp.dx_px, sy + sp.dy_px);
-        let (w, h) = (sp.width_px.max(1.0), sp.height_px.max(1.0));
+        let Some((ox, oy, w, h)) = self.shape_rect(sp) else { return Vec::new() };
+        let (w, h) = (w.max(1.0), h.max(1.0));
         let ex = |p: (f32, f32)| (ox + p.0 * w, oy + p.1 * h);
         let mut out = Vec::new();
         for (k, pp) in sp.points.iter().enumerate() {
@@ -852,9 +859,8 @@ impl Calc {
         let Some(i) = self.point_edit else { return };
         let Some((k, kind)) = self.pt_drag else { return };
         let Some(sp) = self.sheet().shapes_new.get(i) else { return };
-        let Some((sx, sy)) = self.cell_origin_px(sp.at) else { return };
-        let (ox, oy) = (sx + sp.dx_px, sy + sp.dy_px);
-        let (w, h) = (sp.width_px.max(1.0), sp.height_px.max(1.0));
+        let Some((ox, oy, w, h)) = self.shape_rect(sp) else { return };
+        let (w, h) = (w.max(1.0), h.max(1.0));
         // **枠の外へは出さない。** 0..1 の外に出ると、xlsx の 10000 目盛りで
         // 負や桁あふれになり、Excel が形を描けなくなる
         let nx = ((x - ox) / w).clamp(0.0, 1.0);
@@ -900,9 +906,8 @@ impl Calc {
         }
         // 線の上: いちばん近い区間の真ん中へ足す
         let Some(sp) = self.sheet().shapes_new.get(i) else { return false };
-        let Some((sx, sy)) = self.cell_origin_px(sp.at) else { return false };
-        let (ox, oy) = (sx + sp.dx_px, sy + sp.dy_px);
-        let (w, h) = (sp.width_px.max(1.0), sp.height_px.max(1.0));
+        let Some((ox, oy, w, h)) = self.shape_rect(sp) else { return false };
+        let (w, h) = (w.max(1.0), h.max(1.0));
         let mut best: Option<(f32, usize)> = None;
         for k in 1..sp.points.len() {
             let a = sp.points[k - 1].at;
@@ -997,10 +1002,11 @@ impl Calc {
         ) else {
             return;
         };
-        let (ax, ay) = (ax + sa.dx_px, ay + sa.dy_px);
-        let (bx, by) = (bx + sb.dx_px, by + sb.dy_px);
-        let (aw, ah) = (sa.width_px.max(1.0), sa.height_px.max(1.0));
-        let (bw, bh) = (sb.width_px.max(1.0), sb.height_px.max(1.0));
+        let z = self.zoom;
+        let (ax, ay) = (ax + sa.dx_px * z, ay + sa.dy_px * z);
+        let (bx, by) = (bx + sb.dx_px * z, by + sb.dy_px * z);
+        let (aw, ah) = ((sa.width_px * z).max(1.0), (sa.height_px * z).max(1.0));
+        let (bw, bh) = ((sb.width_px * z).max(1.0), (sb.height_px * z).max(1.0));
         let ob: Vec<Vec<(f32, f32)>> = ob
             .iter()
             .map(|c| {

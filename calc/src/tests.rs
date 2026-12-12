@@ -177,6 +177,41 @@ mod sort_empty_tests {
 }
 
 #[cfg(test)]
+mod shape_zoom_tests {
+    use crate::*;
+
+    #[gpui::test]
+    fn a_shape_is_hit_and_moved_where_the_zoom_draws_it(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _cx| {
+            this.sheet_mut().shapes_new.push(book::SheetShape {
+                at: Pos::new(0, 0),
+                dx_px: 10.0,
+                dy_px: 10.0,
+                width_px: 100.0,
+                height_px: 50.0,
+                kind: "rect".into(),
+                ..Default::default()
+            });
+            for z in [0.5f32, 1.0, 2.0] {
+                this.zoom = z;
+                let (ox, oy) = this.cell_origin_px(Pos::new(0, 0)).unwrap();
+                let (x, y, w, h) = this.shape_rect(&this.sheet().shapes_new[0]).unwrap();
+                assert_eq!((x, y, w, h), (ox + 10.0 * z, oy + 10.0 * z, 100.0 * z, 50.0 * z));
+                assert!(this.shape_at(x + w - 2.0, y + 2.0).is_some());
+                assert!(this.shape_at(x + w + 4.0, y + 2.0).is_none());
+            }
+            // A move of 40 screen px at 200% is 20 px of the sheet
+            this.zoom = 2.0;
+            let (x, y, _, _) = this.shape_rect(&this.sheet().shapes_new[0]).unwrap();
+            assert!(this.place_shape_px(0, x + 40.0, y));
+            let sp = &this.sheet().shapes_new[0];
+            assert!((sp.dx_px - 30.0).abs() < 0.01 && sp.width_px == 100.0, "{}", sp.dx_px);
+        });
+    }
+}
+
+#[cfg(test)]
 mod fn_complete_tests {
     use crate::*;
 

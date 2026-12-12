@@ -2756,14 +2756,15 @@ impl Calc {
         let Some((kind, pts, name)) = self.shape_pending.take() else { return };
         let (x0, y0) = (a.0.min(b.0), a.1.min(b.1));
         let dragged = (a.0 - b.0).abs() + (a.1 - b.1).abs() >= 6.0;
-        let (w, h) = if dragged { ((a.0 - b.0).abs(), (a.1 - b.1).abs()) } else { (160.0, 100.0) };
+        let z = self.zoom.max(0.01);
+        let (w, h) = if dragged { ((a.0 - b.0).abs() / z, (a.1 - b.1).abs() / z) } else { (160.0, 100.0) };
         let at = self.cell_at(x0, y0).unwrap_or(self.view);
         let (ox, oy) = self.cell_origin_px(at).unwrap_or((self.head_w(), self.head_h()));
         self.checkpoint();
         self.sheet_mut().shapes_new.push(book::SheetShape {
             at,
-            dx_px: x0 - ox,
-            dy_px: y0 - oy,
+            dx_px: (x0 - ox) / z,
+            dy_px: (y0 - oy) / z,
             width_px: w,
             height_px: h,
             kind: kind.into(),
@@ -2789,6 +2790,7 @@ impl Calc {
             x1 = x1.max(*x);
             y1 = y1.max(*y);
         }
+        let z = self.zoom.max(0.01);
         let (w, h) = ((x1 - x0).max(4.0), (y1 - y0).max(4.0));
         // アンカーは左上の点があるセル。そこからのずらしで位置を覚える
         let at = self.cell_at(x0, y0).unwrap_or(self.view);
@@ -2797,10 +2799,10 @@ impl Calc {
         self.checkpoint();
         self.sheet_mut().shapes_new.push(book::SheetShape {
             at,
-            dx_px: x0 - ox,
-            dy_px: y0 - oy,
-            width_px: w,
-            height_px: h,
+            dx_px: (x0 - ox) / z,
+            dy_px: (y0 - oy) / z,
+            width_px: w / z,
+            height_px: h / z,
             kind: if marker { "marker".into() } else { "ink".into() },
             fill: None,
             line: Some(if marker { "FFD54A".into() } else { "1B1B1B".into() }),
@@ -2826,11 +2828,12 @@ impl Calc {
                 continue;
             }
             let Some((ox, oy)) = self.cell_origin_px(sp.at) else { continue };
-            let (x0, y0) = (ox + sp.dx_px, oy + sp.dy_px);
+            let z = self.zoom;
+            let (x0, y0) = (ox + sp.dx_px * z, oy + sp.dy_px * z);
             let near = if sp.kind == "marker" { 7.0 } else { 4.0 };
             let hit = sp.points.iter().any(|pp| {
                 let (px_, py_) = (&pp.at.0, &pp.at.1);
-                let (cx, cy) = (x0 + px_ * sp.width_px, y0 + py_ * sp.height_px);
+                let (cx, cy) = (x0 + px_ * sp.width_px * z, y0 + py_ * sp.height_px * z);
                 (cx - x).abs() <= near && (cy - y).abs() <= near
             });
             if hit {

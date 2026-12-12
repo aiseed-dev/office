@@ -3042,7 +3042,8 @@ impl Calc {
             self.cursor
         };
         self.checkpoint();
-        let (w, h) = (self.col_px(at.col) - 2.0, self.row_px(at.row) - 2.0);
+        let z = self.zoom.max(0.01);
+        let (w, h) = ((self.col_px(at.col) - 2.0) / z, (self.row_px(at.row) - 2.0) / z);
         self.sheet_mut().shapes_new.push(book::SheetShape {
             at,
             width_px: w,

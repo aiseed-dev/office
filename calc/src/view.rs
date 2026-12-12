@@ -3442,14 +3442,13 @@ impl Render for Calc {
         });
         let shape_frame = self.shape_sel.and_then(|i| {
             let sp = self.sheet().shapes_new.get(i)?;
-            let (x, y) = self.cell_origin_px(sp.at)?;
-            let (x, y) = (x + sp.dx_px, y + sp.dy_px);
+            let (x, y, sw, sh) = self.shape_rect(sp)?;
             let mut f = div()
                 .absolute()
                 .left(px(x - 2.0))
                 .top(px(y - 2.0))
-                .w(px(sp.width_px + 4.0))
-                .h(px(sp.height_px + 4.0))
+                .w(px(sw + 4.0))
+                .h(px(sh + 4.0))
                 .border_2()
                 .border_dashed()
                 .border_color(chrome.accent)
@@ -3465,7 +3464,7 @@ impl Render for Calc {
                 );
             // 回転の取っ手(枠の上の丸。当たり判定は mouse_down_at 側)
             if self.shape_rot_handle(i).is_some() {
-                let mid = (sp.width_px + 4.0) / 2.0;
+                let mid = (sw + 4.0) / 2.0;
                 f = f
                     .child(
                         div()
@@ -3554,15 +3553,14 @@ impl Render for Calc {
             .iter()
             .filter_map(|&i| {
                 let sp = self.sheet().shapes_new.get(i)?;
-                let (x, y) = self.cell_origin_px(sp.at)?;
-                let (x, y) = (x + sp.dx_px, y + sp.dy_px);
+                let (x, y, sw, sh) = self.shape_rect(sp)?;
                 Some(
                     div()
                         .absolute()
                         .left(px(x - 2.0))
                         .top(px(y - 2.0))
-                        .w(px(sp.width_px + 4.0))
-                        .h(px(sp.height_px + 4.0))
+                        .w(px(sw + 4.0))
+                        .h(px(sh + 4.0))
                         .border_1()
                         .border_dashed()
                         .border_color(chrome.primary),
@@ -5943,6 +5941,19 @@ impl Render for Calc {
                            .enumerate()
                        {
                            let Some((x, y)) = self.cell_origin_px(sp.at) else { continue };
+                           // Shapes scale with the zoom as the cells do: position, size,
+                           // outline width and the text inside
+                           let z = self.zoom;
+                           let scaled = {
+                               let mut c = sp.clone();
+                               c.dx_px *= z;
+                               c.dy_px *= z;
+                               c.width_px *= z;
+                               c.height_px *= z;
+                               c.line_w *= z;
+                               c
+                           };
+                           let sp = &scaled;
                            let (x, y) = (x + sp.dx_px, y + sp.dy_px);
                            let stack = if i < self.sheet().shapes.len() { (0, sp.z, 0) } else { (1, 0, 0) };
                            // 回転・影のはみ出しぶんキャンバスが四方に広い
@@ -5998,7 +6009,7 @@ impl Render for Calc {
                                // font size in points, and its font (a
                                // missing font is replaced within its family,
                                // as for cells)
-                               let mm_px = 96.0 / 25.4;
+                               let mm_px = 96.0 / 25.4 * z;
                                let (il, ir, it, ib) = tf.ins_mm;
                                let (il, ir, it, ib) = (il * mm_px, ir * mm_px, it * mm_px, ib * mm_px);
                                let family = tf
@@ -6013,7 +6024,7 @@ impl Render for Calc {
                                    .w(px((sp.width_px - il - ir).max(8.0)))
                                    .h(px((sp.height_px - it - ib).max(8.0)))
                                    .overflow_hidden()
-                                   .text_size(px(tf.size_pt.unwrap_or(11.0) * 96.0 / 72.0))
+                                   .text_size(px(tf.size_pt.unwrap_or(11.0) * 96.0 / 72.0 * z))
                                    .font_family(family)
                                    // The text colour the shape names (paper draws the same colour)
                                    .text_color(crate::util::shape_text_color(tf.color.as_deref(), chrome.text))
@@ -6037,7 +6048,7 @@ impl Render for Calc {
                                }
                                // 上付き・下付きは小さくして寄せる(セルと同じ手)
                                if tf.sup || tf.sub {
-                                   td = td.text_size(px(us * 8.5));
+                                   td = td.text_size(px(us * 8.5 * z));
                                    td = if tf.sup { td.pb_2() } else { td.pt_2() };
                                }
                                // 縦書きは1字ずつ縦に並べる(セルの縦積みと同じ)。
