@@ -392,6 +392,40 @@ impl Calc {
         "setfilter", "merge", "inshyperlink", "instable", "data-validation", "rem-duplicates",
     ];
 
+    /// With a single cell selected, selects the block of filled cells around it
+    /// (what Excel and Euro-Office take for the table's range). Nothing happens
+    /// when a range is already selected or the cell is empty.
+    pub(crate) fn select_current_region(&mut self) {
+        if self.anchor.is_some() {
+            return;
+        }
+        let filled = |sh: &book::Sheet, r: u32, c: u32| {
+            sh.get(Pos::new(r, c)).is_some_and(|x| !x.editable().trim().is_empty())
+        };
+        let at = self.cursor;
+        let sh = self.sheet();
+        if !filled(sh, at.row, at.col) {
+            return;
+        }
+        let (mut r0, mut r1, mut c0, mut c1) = (at.row, at.row, at.col, at.col);
+        loop {
+            let mut grew = false;
+            let (lo_r, hi_r, lo_c, hi_c) = (r0.saturating_sub(1), r1 + 1, c0.saturating_sub(1), c1 + 1);
+            if r0 > 0 && (lo_c..=hi_c).any(|c| filled(sh, r0 - 1, c)) { r0 -= 1; grew = true; }
+            if (lo_c..=hi_c).any(|c| filled(sh, hi_r, c)) { r1 += 1; grew = true; }
+            if c0 > 0 && (lo_r..=hi_r).any(|r| filled(sh, r, c0 - 1)) { c0 -= 1; grew = true; }
+            if (lo_r..=hi_r).any(|r| filled(sh, r, hi_c)) { c1 += 1; grew = true; }
+            if !grew || r1 > 1_048_575 || c1 > 16_383 {
+                break;
+            }
+        }
+        if (r0, c0) != (r1, c1) {
+            self.anchor = Some(Pos::new(r0, c0));
+            self.cursor = Pos::new(r1, c1);
+            self.sync_input();
+        }
+    }
+
     /// Turns the selected range into a table. **The look is applied as formatting**, so it
     /// stays even after the table is removed (the "the table itself" section of SEKKEI).
     /// `style` is the set of colors, and `label` is the name of the style shown in the status
@@ -3185,11 +3219,13 @@ impl Calc {
             // **色を選んでから**(2026-08-12、台帳「テンプレート選択ギャラリー」)
             "instable" => {
                 self.commit();
+                self.select_current_region();
                 let st = crate::util::table_styles()[0].2;
                 self.make_table(st, None);
             }
             "table-tpl" => {
                 self.commit();
+                self.select_current_region();
                 if self.anchor.is_none() {
                     self.status = ui::t!("select_range_turn_into").into();
                 } else {
