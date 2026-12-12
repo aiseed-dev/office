@@ -9583,6 +9583,27 @@ mod remaining_fixes_tests {
     }
 
     #[gpui::test]
+    fn the_filter_buttons_of_a_table_come_back_after_visiting_another_sheet(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _cx| {
+            for (a1, v) in [("A1", "品名"), ("B1", "数"), ("A2", "鉛筆"), ("B2", "3"), ("A3", "消しゴム"), ("B3", "1")] {
+                this.book.sheets[0].set(Pos::parse(a1).unwrap(), book::Cell::input(v));
+            }
+            this.anchor = Some(Pos::parse("A1").unwrap());
+            this.cursor = Pos::parse("B3").unwrap();
+            let st = crate::util::table_styles()[0].2;
+            this.make_table(st, None);
+            assert!(this.auto_filter.is_some());
+            this.add_sheet();
+            assert_eq!(this.active, 1);
+            assert!(this.auto_filter.is_none(), "the empty sheet has no filter buttons");
+            this.switch_sheet(0);
+            let f = this.auto_filter.as_ref().expect("the table's filter buttons are gone after switching back");
+            assert_eq!(f.range, (Pos::parse("A1").unwrap(), Pos::parse("B3").unwrap()));
+        });
+    }
+
+    #[gpui::test]
     fn the_change_list_can_start_a_new_recording(cx: &mut gpui::TestAppContext) {
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         c.update(cx, |this, cx| {

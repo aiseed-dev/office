@@ -5574,12 +5574,15 @@ impl Calc {
             return; // 入力規則で戻された。切り替えると打った文字が消える
         }
         self.remember_ui();
+        // The filter of the sheet that is left goes to the model, and the new sheet's own
+        // filter (and the filter buttons of its table) comes from it, as when a sheet is shown
+        // for an undo
+        self.sync_filter_hidden();
         self.active = i;
         self.restore_ui();
         self.anchor = None;
-        self.auto_filter = None;
         self.filter_panel = None;
-        self.sync_filter_hidden();
+        self.load_filter();
         self.sync_input();
         self.status = ui::tf!("sheet", self.sheet().name).into();
     }
