@@ -1853,7 +1853,17 @@ pub fn run() {
         let saved = ui::winstate::load("writer");
         let bounds = match saved {
             Some(st) => Bounds::new(gpui::point(px(st.x), px(st.y)), size(px(st.w), px(st.h))),
-            None => Bounds::centered(None, size(px(900.0), px(1000.0)), cx),
+            None => {
+                // Wide enough for the 794 px page plus the right panel, but
+                // never larger than the screen (leave room for panels).
+                let (mut w, mut h) = (1280.0_f32, 900.0_f32);
+                if let Some(d) = cx.primary_display() {
+                    let b = d.bounds().size;
+                    w = w.min(f32::from(b.width) - 40.0);
+                    h = h.min(f32::from(b.height) - 80.0);
+                }
+                Bounds::centered(None, size(px(w.max(640.0)), px(h.max(480.0))), cx)
+            }
         };
         let wb = if saved.is_some_and(|st| st.maximized) {
             WindowBounds::Maximized(bounds)
