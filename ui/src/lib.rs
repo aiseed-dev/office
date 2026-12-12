@@ -1242,3 +1242,11 @@ mod tests {
         assert_eq!(a.ed.selection(), 0.."サン".len(), "UTF-16→バイトの変換が違う");
     }
 }
+
+/// Call once at app start for every window-owning binary.
+/// Euro-Office, GNOME and macOS (since 10.14) draw grey anti-aliasing, while GPUI's Linux
+/// default uses sub-pixel (coloured) anti-aliasing when the GPU supports dual-source blending.
+/// Grey is used on every platform so text looks the same as Euro-Office.
+pub fn init_text_rendering(cx: &mut gpui::App) {
+    cx.set_text_rendering_mode(gpui::TextRenderingMode::Grayscale);
+}

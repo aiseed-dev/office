@@ -1538,6 +1538,7 @@ pub fn run(args: Args) {
     }
     let queue: Queue = Arc::new(Mutex::new(Vec::new()));
     application().with_assets(ui::Icons).run(move |cx: &mut App| {
+        ui::init_text_rendering(cx);
         cx.text_system()
             .add_fonts(vec![std::borrow::Cow::Borrowed(ops::font_data()), std::borrow::Cow::Borrowed(fletview::MATERIAL_ICONS_FONT)])
             .expect("フォント登録");

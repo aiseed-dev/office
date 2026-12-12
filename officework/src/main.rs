@@ -984,6 +984,7 @@ fn main() {
     // GPUI が動き出す前に済ませます(主の糸を塞ぐ相手がまだいません)
     let start = launch_shape(arg);
     application().with_assets(ui::Icons).run(move |cx: &mut App| {
+        ui::init_text_rendering(cx);
         cx.text_system()
             .add_fonts(vec![std::borrow::Cow::Borrowed(ops::font_data())])
             .expect("フォント登録");

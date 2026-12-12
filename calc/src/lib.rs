@@ -931,6 +931,7 @@ pub fn start_udf_watch(view: Entity<Calc>, cx: &mut gpui::App) {
 pub fn run() {
     let arg = std::env::args().nth(1).map(PathBuf::from);
     application().with_assets(ui::Icons).run(move |cx: &mut App| {
+        ui::init_text_rendering(cx);
         cx.text_system()
             .add_fonts(vec![std::borrow::Cow::Borrowed(font_data())])
             .expect("フォント登録");
