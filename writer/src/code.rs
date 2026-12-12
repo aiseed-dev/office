@@ -998,12 +998,19 @@ impl Writer {
         if !pv.notes.is_empty() {
             let ja = ui::settings::language() == "ja";
             let list: Vec<String> = pv.notes.iter().map(|n| note_for_screen(n, ja)).collect();
-            notes = notes.child(
-                div().p_2().bg(rgb(0xEEF3F7)).text_color(rgb(0x2B4150))
-                    .child(SharedString::from(
-                        ui::tf!("uses_markup_not_handle", name, list.join(if ja { "・" } else { ", " })).to_string(),
-                    )),
-            );
+            // The sentence is cut at its list, and each entry stays on one line (it breaks only
+            // between entries), so that a closing bracket never stands alone on a line
+            let sep = if ja { "・" } else { ", " };
+            let whole = ui::tf!("uses_markup_not_handle", name, "\u{1}").to_string();
+            let (head, tail) = whole.split_once('\u{1}').unwrap_or((whole.as_str(), ""));
+            let mut row = div().flex().flex_row().flex_wrap().child(div().mr(px(4.0)).child(SharedString::from(head.trim_end().to_string())));
+            let n = list.len();
+            for (i, entry) in list.into_iter().enumerate() {
+                let last = i + 1 == n;
+                let text = format!("{entry}{}", if last { tail } else { sep });
+                row = row.child(div().whitespace_nowrap().child(SharedString::from(text)));
+            }
+            notes = notes.child(div().p_2().bg(rgb(0xEEF3F7)).text_color(rgb(0x2B4150)).child(row));
         }
         pane.child(notes).into_any_element()
     }
