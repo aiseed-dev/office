@@ -7335,6 +7335,47 @@ mod list_gallery_tests {
         (n, d, back)
     }
 
+    /// The two styles of the Table of Contents gallery insert a table; the entry that removes it
+    /// takes out exactly the paragraphs of the table. The links of the second style point at
+    /// bookmarks of the headings and survive a docx round trip
+    #[gpui::test]
+    fn the_toc_gallery_inserts_two_styles_and_removes_only_the_table(cx: &mut gpui::TestAppContext) {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, cx| {
+            this.native = false;
+            this.view_only = false;
+            this.set_doc(kumihan::adoc::parse("= 題\n\n== 第1章\n\n本文1。\n\n== 第2章\n\n本文2。\n").expect("parse"));
+            let others = |t: &Writer| -> Vec<String> {
+                t.doc.paragraphs().filter(|p| !matches!(p.style, kumihan::ParaStyle::Toc(_)))
+                    .map(|p| p.runs.iter().map(|r| r.text.as_str()).collect::<String>()).collect()
+            };
+            let before = others(this);
+            // Style 1: heading, tab and page number
+            this.choose_list("toc", "1", cx);
+            let tocs: Vec<String> = this.doc.paragraphs().filter(|p| matches!(p.style, kumihan::ParaStyle::Toc(_)))
+                .map(|p| p.runs.iter().map(|r| r.text.as_str()).collect()).collect();
+            assert!(tocs.len() >= 2 && tocs.iter().all(|t| t.contains('\t')), "{tocs:?}");
+            // Style 2 replaces the table: links, no page number
+            this.choose_list("toc", "2", cx);
+            let n = this.doc.paragraphs().filter(|p| matches!(p.style, kumihan::ParaStyle::Toc(_))).count();
+            assert_eq!(n, tocs.len(), "the table was put twice");
+            for p in this.doc.paragraphs().filter(|p| matches!(p.style, kumihan::ParaStyle::Toc(_))) {
+                let r = &p.runs[0];
+                assert!(!r.text.contains('\t'));
+                let a = r.fmt.link_attrs.as_ref().and_then(|a| a.anchor.clone()).expect("anchor");
+                assert!(this.doc.has_bookmark(&a), "no bookmark {a}");
+            }
+            let (_, doc_xml, back) = saved(this);
+            assert!(doc_xml.contains("w:anchor=\"_Toc"), "the link is not written");
+            assert!(back.has_bookmark(&this.doc.paragraphs().find(|p| matches!(p.style, kumihan::ParaStyle::Toc(_))).unwrap().runs[0].fmt.link_attrs.as_ref().unwrap().anchor.clone().unwrap()));
+            // Removal takes the table and nothing else
+            this.choose_list("toc", "remove", cx);
+            assert_eq!(this.doc.paragraphs().filter(|p| matches!(p.style, kumihan::ParaStyle::Toc(_))).count(), 0);
+            assert_eq!(others(this), before);
+            assert_eq!(this.ed.text().split('\n').count(), this.doc.paragraphs().count(), "text and model differ");
+        });
+    }
+
     /// Each tile of the bullet gallery turns the selected paragraphs into a list with that mark;
     /// the first tile takes the list away again
     #[gpui::test]

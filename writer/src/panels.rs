@@ -1461,7 +1461,7 @@ impl Writer {
                 k.starts_with("sp-") || matches!(
                     *k,
                     "user-font" | "img-align" | "prot-doc" | "pagebreak" | "casemenu" | "hf-menu" | "pagemargins" | "pageorient" | "insimage" | "pagenum" | "add-text"
-                        | "pagesize" | "columns" | "hyphenation" | "insshape" | "insshape-2"
+                        | "pagesize" | "columns" | "hyphenation" | "insshape" | "insshape-2" | "toc"
                         | "review-accept" | "review-reject"
                         | "review-view"
                 )
@@ -1534,7 +1534,7 @@ impl Writer {
             "datetime" => crate::cmds::date_shape(),
             k if k.starts_with("sp-") => self.extra_list_items(k),
             "img-align" | "prot-doc" | "pagebreak" | "hf-menu" | "insimage" | "pagenum" | "add-text" | "pagemargins" | "pageorient" | "pagesize" | "columns"
-            | "hyphenation" | "insshape" | "insshape-2"
+            | "hyphenation" | "insshape" | "insshape-2" | "toc"
             | "review-accept" | "review-reject" | "review-view" | "casemenu" => self.extra_list_items(kind),
             // **この機械の標準の書体**(2026-08-26)。中身は書体の一覧と同じ
             "user-font" => self.list_items("fontname"),
@@ -1663,6 +1663,9 @@ impl Writer {
         }
         if matches!(kind, "sp-markers" | "sp-numbering" | "sp-multilevels") {
             return self.list_gallery_panel(kind, cx);
+        }
+        if kind == "toc" {
+            return self.toc_gallery_panel(cx);
         }
         if matches!(kind, "sp-fontcolor" | "sp-highlight" | "sp-paracolor") {
             return self.colour_palette(kind, cx);
@@ -1804,6 +1807,7 @@ impl Writer {
             // 「ユーザーとしての標準設定は、HOME/~.config/ ディレクトリにおく」)
             "user-font" => self.set_user_font(key),
             k if k.starts_with("sp-") => self.choose_split_list(k, key),
+            "toc" => self.choose_toc(key),
             "img-align" | "prot-doc" | "pagebreak" | "casemenu" | "hf-menu" | "insimage" | "pagenum" | "add-text" | "pagemargins" | "pageorient" | "pagesize" | "columns"
             | "hyphenation" | "review-accept" | "review-reject" | "review-view" => self.choose_extra_list(kind, key, cx),
             "insshape" | "insshape-2" => {

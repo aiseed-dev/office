@@ -1198,7 +1198,18 @@ impl Writer {
     /// ページ番号は紙(PDF)と同じ折り方(paper::paginate)から出すので、
     /// 印刷した紙とずれない。目次の行は ParaStyle::Toc の印を持ち、
     /// 「目次の更新」はその連続を丸ごと置き換える。
+    ///
+    /// Euro-Office's two styles: the entries with a dot leader and the page number, and the
+    /// entries as links to the headings with no page number. An update keeps the style the
+    /// table has.
     pub(crate) fn make_toc(&mut self) {
+        let links = self.doc.paragraphs().find(|p| matches!(p.style, kumihan::ParaStyle::Toc(_)))
+            .is_some_and(|p| p.runs.first().is_some_and(|r| r.fmt.link_attrs.as_ref().is_some_and(|a| a.anchor.is_some())));
+        self.make_toc_style(links);
+    }
+
+    /// The table of contents of the style `links` (false: with page numbers, true: as links)
+    pub(crate) fn make_toc_style(&mut self, links: bool) {
         self.checkpoint(false); // 目次
         self.switch_target(Target::Body);
         self.flush_target();
@@ -1224,10 +1235,29 @@ impl Writer {
         // to TOC 9 (ECMA-376 17.3.1.37 `w:tab`, 17.3.1.38 `w:tabs`: the position counts from the
         // text margin, not from the indent), so every number ends at the same x.
         let stop_tw = (self.pg.measure_mm() * 72.0 * 20.0 / 25.4).round() as i32;
+        // The entries as links jump to a bookmark of the heading (`w:hyperlink w:anchor`,
+        // 17.16.22): the `_Toc` bookmark the heading has, else a new one
+        let anchors: Vec<String> = if links { self.toc_anchors(&heads) } else { Vec::new() };
         let toc_paras: Vec<kumihan::Paragraph> = heads
             .iter()
-            .map(|(n, t, b)| {
-                let mut p = leader_para(kumihan::ParaStyle::Toc(*n), format!("{t}\t{}", page_of(*b)), stop_tw);
+            .enumerate()
+            .map(|(i, (n, t, b))| {
+                let mut p = if links {
+                    let fmt = kumihan::CharFormat {
+                        color: Some("0000FF".into()),
+                        underline: true,
+                        link_attrs: Some(Box::new(kumihan::LinkAttrs { anchor: anchors.get(i).cloned(), ..Default::default() })),
+                        ..Default::default()
+                    };
+                    kumihan::Paragraph {
+                        style: kumihan::ParaStyle::Toc(*n),
+                        line_spacing: 1.0,
+                        runs: vec![kumihan::Run { text: t.clone(), size_pt: None, font: None, fmt }],
+                        ..Default::default()
+                    }
+                } else {
+                    leader_para(kumihan::ParaStyle::Toc(*n), format!("{t}\t{}", page_of(*b)), stop_tw)
+                };
                 // Word's TOC 2 and below step in by 240 twips a level
                 p.left_twips = 240 * (*n as i32 - 1);
                 p.ind_itta = true;
@@ -1243,6 +1273,106 @@ impl Writer {
             ui::tf!("table_contents_inserted_entries", count)
                 .into()
         };
+    }
+
+    /// The names of the bookmarks the headings are reached by, one for each of `heads` (level,
+    /// text, byte position in the body): the `_Toc` bookmark a heading has already, else a new
+    /// one over its text
+    fn toc_anchors(&mut self, heads: &[(u8, String, usize)]) -> Vec<String> {
+        let existing: std::collections::HashMap<usize, String> = {
+            let mut at = 0usize;
+            let mut m = std::collections::HashMap::new();
+            for p in self.doc.paragraphs() {
+                let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
+                if let Some(b) = p.bookmarks.iter().find(|b| b.start && b.is_bookmark() && b.name.starts_with("_Toc")) {
+                    m.insert(at, b.name.clone());
+                }
+                at += len + 1;
+            }
+            m
+        };
+        let mut next = 100_000_000u32;
+        heads
+            .iter()
+            .map(|(_, t, at)| {
+                if let Some(n) = existing.get(at) {
+                    return n.clone();
+                }
+                let name = loop {
+                    next += 1;
+                    let n = format!("_Toc{next}");
+                    if !self.doc.has_bookmark(&n) {
+                        break n;
+                    }
+                };
+                self.doc.add_bookmark_range(&name, *at, *at + t.len());
+                name
+            })
+            .collect()
+    }
+
+    /// Take the table of contents out: the paragraphs of its entries, and with them the
+    /// field's result. Only those paragraphs go; the rest of the document stays as it is.
+    /// Returns how many paragraphs were removed
+    pub(crate) fn remove_toc(&mut self) -> usize {
+        self.checkpoint(false);
+        self.switch_target(Target::Body);
+        self.flush_target();
+        let is_toc = |p: &kumihan::Paragraph| p.toc || matches!(p.style, kumihan::ParaStyle::Toc(_));
+        let mut metas: Vec<(usize, usize, bool)> = Vec::new();
+        let mut at = 0usize;
+        for p in self.doc.paragraphs() {
+            let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
+            metas.push((at, len, is_toc(p)));
+            at += len + 1;
+        }
+        // The table the cursor is in, else the first one
+        let cur = self.ed.cursor();
+        let in_run = |k: usize| -> (usize, usize) {
+            let (mut s, mut e) = (k, k);
+            while s > 0 && metas[s - 1].2 {
+                s -= 1;
+            }
+            while e + 1 < metas.len() && metas[e + 1].2 {
+                e += 1;
+            }
+            (s, e)
+        };
+        let here = metas.iter().position(|(b, l, t)| *t && *b <= cur && cur <= b + l);
+        let Some(first) = here.or_else(|| metas.iter().position(|m| m.2)) else {
+            return 0;
+        };
+        let (st, en) = in_run(first);
+        let para_block_idx: Vec<usize> = self
+            .doc
+            .blocks
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| matches!(b, kumihan::Block::Para(_)))
+            .map(|(i, _)| i)
+            .collect();
+        let (b0, _, _) = metas[st];
+        let (b1, l1, _) = metas[en];
+        let n = en - st + 1;
+        if n == metas.len() {
+            // Nothing but the table: one empty paragraph is left
+            self.ed.move_to(b0, false);
+            self.ed.move_to(b1 + l1, true);
+            self.ed.insert("");
+            self.doc.splice_blocks(para_block_idx[st]..para_block_idx[en] + 1, vec![kumihan::Block::Para(Default::default())]);
+        } else {
+            // The line break that follows the entries goes with them (or the one before, when
+            // they are the last paragraphs)
+            let (from, to) = if en + 1 < metas.len() { (b0, b1 + l1 + 1) } else { (b0 - 1, b1 + l1) };
+            self.ed.move_to(from, false);
+            self.ed.move_to(to, true);
+            self.ed.insert("");
+            self.doc.splice_blocks(para_block_idx[st]..para_block_idx[en] + 1, Vec::new());
+        }
+        self.dirty = true;
+        self.relayout();
+        self.follow_caret();
+        n
     }
 
     /// 印の付いた段落の連続を、新しい段落の列で置き換える(無ければ

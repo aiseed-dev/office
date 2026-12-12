@@ -98,7 +98,7 @@ impl Writer {
     pub(crate) const MENU_IDS: &'static [&'static str] = &[
         "fontname", "fontsize", "parastyle", "inssymbol", "insshape", "pagebreak",
         "pagemargins", "pageorient", "pagesize", "columns", "hyphenation", "hf-menu",
-        "instable", "insimage", "pagenum", "add-text",
+        "instable", "insimage", "pagenum", "add-text", "toc",
         "review-accept", "review-reject", "review-view",
     ];
 
@@ -961,7 +961,13 @@ impl Writer {
             // 段落のスタイルの一覧(標準・見出し1〜3)
             "parastyle" => self.open_list = (self.open_list != Some("parastyle")).then_some("parastyle"),
             // 目次。挿す・挿し直すは同じ道(Toc の印の連続を置き換える)
-            "toc" | "toc-update" => self.make_toc(),
+            "toc-update" => self.make_toc(),
+            // The Table of Contents button opens Euro-Office's gallery of its two styles
+            "toc" => {
+                let opens = self.open_list != Some("toc");
+                self.open_list = opens.then_some("toc");
+                self.pick_sel = 0;
+            }
             // 図表目次も同じ作法(Tof の印)
             "tof" | "tof-update" => self.make_tof(),
             // Euro-Office's F9 and "Update field" of the context menu: the

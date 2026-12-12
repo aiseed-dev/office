@@ -2025,6 +2025,12 @@ impl Writer {
                 ("table".into(), ui::t!("tb_hidden_borders").to_string()),
             ],
             "sp-markers" | "sp-multilevels" | "sp-numbering" => Self::gallery_items(kind),
+            // The two styles of Euro-Office's gallery and the entry that takes the table away
+            "toc" => vec![
+                ("1".into(), String::new()),
+                ("2".into(), String::new()),
+                ("remove".into(), ui::t!("toc_remove").to_string()),
+            ],
             "sp-borders" => vec![
                 ("bottom".into(), ui::t!("bd_bottom").to_string()),
                 ("top".into(), ui::t!("bd_top").to_string()),

@@ -172,6 +172,77 @@ impl Writer {
         if up { panel.bottom(px(at)) } else { panel.top(px(at)) }
     }
 
+    /// The panel under the Table of Contents button: Euro-Office's two styles as tiles (the
+    /// entries with a dot leader and the page number; the entries as links) and the entry that
+    /// takes the table away
+    pub(crate) fn toc_gallery_panel(&self, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
+        let us = self.ui_scale;
+        let c = ui::theme::chrome(self.dark, ui::theme::App::Doc);
+        let (bx, by, _bw, bh) = self.btn_box.borrow().get("toc").copied().unwrap_or((16.0, 8.0, 0.0, 0.0));
+        let width = 272.0;
+        let (up, at, max_h) = ui::combo::pop_place(by, by + bh, 290.0 * us, self.view_h_px);
+        let x = ui::combo::pop_x_w(bx - 3.0, self.view_w_px, width * us);
+        let has = self.doc.paragraphs().any(|p| matches!(p.style, ParaStyle::Toc(_)));
+        let mut panel = div().id("toc-gallery").absolute().left(px(x)).w(px(us * width)).max_h(px(max_h)).overflow_y_scroll().occlude()
+            .p(px(us * 12.0)).flex().flex_col().gap(px(us * 6.0))
+            .rounded(px(us * 8.0)).bg(gpui::white()).border_1().border_color(c.border).shadow_md()
+            .text_size(px(us * 12.0)).text_color(crate::dk::lc(0x444444))
+            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation());
+        for style in ["1", "2"] {
+            let links = style == "2";
+            let base = ui::t!("heading_1").trim_end_matches('1').trim_end().to_string();
+            let h = |n: usize| format!("{base} {n}");
+            let line = |text: &str, level: usize, page: Option<&'static str>| {
+                let mut r = div().h(px(us * 16.0)).flex().flex_row().items_center().pl(px(us * 12.0 * level as f32)).text_size(px(us * 11.0))
+                    .child(div().flex_none().whitespace_nowrap().text_color(crate::dk::lc(if links { 0x0000FF } else { 0x000000 }))
+                        .when(links, |d| d.underline()).child(SharedString::from(text.to_string())));
+                if let Some(pg) = page {
+                    r = r.child(div().flex_1().min_w(px(8.0)).mx(px(us * 2.0)).border_b_1().border_dashed().border_color(crate::dk::lc(0x888888)))
+                        .child(div().flex_none().text_color(gpui::black()).child(pg));
+                }
+                r
+            };
+            let tile = div().id(SharedString::from(format!("toc-tile-{style}"))).h(px(us * 82.0)).w_full().flex_none().overflow_hidden()
+                .rounded(px(us * 3.0)).bg(gpui::white()).cursor_pointer().border_1().border_color(crate::dk::lc(TILE_BORDER))
+                .px(px(us * 10.0)).py(px(us * 10.0)).flex().flex_col().gap(px(us * 2.0))
+                .hover(|s| s.border_color(crate::dk::lc(TILE_ON)))
+                .child(line(&h(1), 0, (!links).then_some("1")))
+                .child(line(&h(2), 1, (!links).then_some("1")))
+                .child(line(&h(3), 2, (!links).then_some("2")))
+                .on_mouse_down(gpui::MouseButton::Left, cx.listener(move |t, _, _, cx| {
+                    cx.stop_propagation();
+                    t.choose_list("toc", style, cx);
+                    cx.notify();
+                }));
+            panel = panel.child(tile);
+        }
+        let hover = c.hover;
+        panel = panel.child(
+            div().id("toc-remove").h(px(us * 26.0)).flex().items_center().px(px(us * 6.0)).rounded(px(us * 3.0))
+                .when(has, |d| d.cursor_pointer().hover(move |s| s.bg(hover))
+                    .on_mouse_down(gpui::MouseButton::Left, cx.listener(|t, _, _, cx| {
+                        cx.stop_propagation();
+                        t.choose_list("toc", "remove", cx);
+                        cx.notify();
+                    })))
+                .when(!has, |d| d.opacity(0.45))
+                .child(ui::t!("toc_remove").to_string()),
+        );
+        if up { panel.bottom(px(at)) } else { panel.top(px(at)) }
+    }
+
+    /// An entry of the Table of Contents gallery: a style inserts the table (or puts it again in
+    /// that style), "remove" takes it away
+    pub(crate) fn choose_toc(&mut self, key: &str) {
+        match key {
+            "remove" => {
+                self.remove_toc();
+            }
+            "2" => self.make_toc_style(true),
+            _ => self.make_toc_style(false),
+        }
+    }
+
     /// A tile was picked in the gallery of `kind`: apply the preset to the paragraphs of the
     /// selection (`0` takes the list away)
     pub(crate) fn choose_gallery(&mut self, kind: &str, key: &str) {
