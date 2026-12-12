@@ -5,7 +5,7 @@
 //! as the hidden values are. The two dialogs (DigitalFilterDialog and Top10FilterDialog of
 //! AutoFilterDialog.js) are forms of form.rs.
 
-use crate::form::{header, list_box, with_caret, Form, FormData};
+use crate::form::{header, with_caret, Form, FormData};
 use crate::*;
 use gpui::{div, prelude::*, px, AnyElement, Context, SharedString};
 use ui::theme::Chrome;

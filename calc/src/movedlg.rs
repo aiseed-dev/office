@@ -1,7 +1,7 @@
 //! Euro-Office's Move or Copy window for a sheet (Statusbar.js CopyDialog): the list of sheets
 //! to move before, with "(Move to end)", and the "Create a copy" check box.
 
-use crate::form::{header, keep_in_view, list_box, Form, FormData};
+use crate::form::{keep_in_view, list_box, Form, FormData};
 use crate::*;
 use gpui::{div, prelude::*, px, AnyElement, Context, SharedString};
 use ui::theme::Chrome;
