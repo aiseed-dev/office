@@ -62,6 +62,7 @@ impl Writer {
             }
             "pageorient" => (vec![if self.pg.w_mm > self.pg.h_mm { "landscape" } else { "portrait" }.to_string()], Vec::new()),
             "columns" => (vec![self.page_at_caret_columns().to_string()], Vec::new()),
+            "hyphenation" => (vec![if self.doc.hyphenate { "auto" } else { "off" }.to_string()], Vec::new()),
             "sp-linespace" => {
                 let now = self.rp_para().and_then(|p| match self.rp_line_eff(&p) {
                     (None, m) => Some(m),
