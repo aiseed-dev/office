@@ -75,7 +75,8 @@ impl Calc {
         // Received shapes (a SmartArt's shapes, text art, any shape the file
         // had) are not selected, so they cannot be moved, resized, edited or
         // deleted: the save writes the original drawing as received, and an
-        // edit would be lost. The click says so, like for a received picture
+        // edit would be lost. The click says so. (A received picture can be
+        // moved and resized since 2026-12-13, but not deleted.)
         self.sheet().shapes.iter().any(|sp| {
             self.shape_rect(sp).is_some_and(|(sx, sy, w, h)| {
                 x >= sx && x <= sx + w && y >= sy && y <= sy + h
@@ -190,7 +191,7 @@ impl Calc {
         if i < n_read {
             // The save keeps the drawing of the file, so a picture of the file stays
             self.img_sel = Some(i);
-            self.status = ui::t!("images_loaded_file_cant").into();
+            self.status = ui::t!("image_loaded_cant_delete").into();
             return true;
         }
         if self.sheet().images_new.len() <= i - n_read {

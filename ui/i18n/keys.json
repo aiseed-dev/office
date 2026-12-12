@@ -36,10 +36,6 @@
   "kind": "msg"
  },
  {
-  "key": "editing_table_cell_row",
-  "kind": "msg"
- },
- {
   "key": "contains_table_version_cant",
   "kind": "msg"
  },
@@ -489,10 +485,6 @@
  },
  {
   "key": "no_headings_set_one",
-  "kind": "msg"
- },
- {
-  "key": "three_values",
   "kind": "msg"
  },
  {
@@ -1468,14 +1460,6 @@
   "kind": "msg"
  },
  {
-  "key": "show",
-  "kind": "msg"
- },
- {
-  "key": "hide",
-  "kind": "msg"
- },
- {
   "key": "there_no_such_sheet",
   "kind": "msg"
  },
@@ -1685,10 +1669,6 @@
  },
  {
   "key": "duplicate_rows_removed",
-  "kind": "msg"
- },
- {
-  "key": "available_functions",
   "kind": "msg"
  },
  {
@@ -2221,10 +2201,6 @@
  },
  {
   "key": "page_2",
-  "kind": "msg"
- },
- {
-  "key": "font_applies_selected_paragraph",
   "kind": "msg"
  },
  {
@@ -2860,10 +2836,6 @@
   "kind": "msg"
  },
  {
-  "key": "automatic_black",
-  "kind": "msg"
- },
- {
   "key": "line_style_goes_into",
   "kind": "msg"
  },
@@ -2909,10 +2881,6 @@
  },
  {
   "key": "filter_shown_hidden",
-  "kind": "msg"
- },
- {
-  "key": "text_orientation_xlsx_convention",
   "kind": "msg"
  },
  {
@@ -3049,6 +3017,10 @@
  },
  {
   "key": "images_loaded_file_cant",
+  "kind": "msg"
+ },
+ {
+  "key": "image_loaded_cant_delete",
   "kind": "msg"
  },
  {
@@ -3384,10 +3356,6 @@
   "kind": "msg"
  },
  {
-  "key": "reference_style",
-  "kind": "msg"
- },
- {
   "key": "select_range_numbers_sparkline",
   "kind": "msg"
  },
@@ -3457,18 +3425,6 @@
  },
  {
   "key": "destination_top_left_cell",
-  "kind": "msg"
- },
- {
-  "key": "borders_keep_clicking_esc",
-  "kind": "msg"
- },
- {
-  "key": "line_style",
-  "kind": "msg"
- },
- {
-  "key": "line_colour",
   "kind": "msg"
  },
  {
@@ -4312,10 +4268,6 @@
   "kind": "msg"
  },
  {
-  "key": "other_type_format_code",
-  "kind": "msg"
- },
- {
   "key": "no_rotation",
   "kind": "msg"
  },
@@ -4337,10 +4289,6 @@
  },
  {
   "key": "vertical_stack_one_character",
-  "kind": "msg"
- },
- {
-  "key": "other_type_angle",
   "kind": "msg"
  },
  {
@@ -4904,30 +4852,6 @@
   "kind": "msg"
  },
  {
-  "key": "general",
-  "kind": "msg"
- },
- {
-  "key": "number_1234_56",
-  "kind": "msg"
- },
- {
-  "key": "thousands_separator_1_234",
-  "kind": "msg"
- },
- {
-  "key": "percentage_12_34",
-  "kind": "msg"
- },
- {
-  "key": "scientific_1_23e_04",
-  "kind": "msg"
- },
- {
-  "key": "text_2",
-  "kind": "msg"
- },
- {
   "key": "sentence_case",
   "kind": "msg"
  },
@@ -5416,10 +5340,6 @@
   "kind": "msg"
  },
  {
-  "key": "currency_symbol_belongs_sheet",
-  "kind": "msg"
- },
- {
   "key": "currency_set_code",
   "kind": "msg"
  },
@@ -5452,10 +5372,6 @@
   "kind": "msg"
  },
  {
-  "key": "currency_2",
-  "kind": "msg"
- },
- {
   "key": "date_style_choosing_one",
   "kind": "msg"
  },
@@ -5477,10 +5393,6 @@
  },
  {
   "key": "weekday_only",
-  "kind": "msg"
- },
- {
-  "key": "date_2",
   "kind": "msg"
  },
  {
@@ -6256,10 +6168,6 @@
   "kind": "msg"
  },
  {
-  "key": "type_alpha_get",
-  "kind": "msg"
- },
- {
   "key": "math_autocorrect_symbol_appears",
   "kind": "msg"
  },
@@ -6797,10 +6705,6 @@
  },
  {
   "key": "placed_checkboxes_toggle_space",
-  "kind": "msg"
- },
- {
-  "key": "hid_sheet_same_button",
   "kind": "msg"
  },
  {
@@ -11249,10 +11153,6 @@
  },
  {
   "key": "eo_st_listpara",
-  "kind": "msg"
- },
- {
-  "key": "rp_border_width",
   "kind": "msg"
  },
  {
