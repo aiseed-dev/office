@@ -38,6 +38,14 @@ pub const ROW_GAP: f32 = 12.0;
 pub const GROUP_H: f32 = SMALL_H * 2.0 + ROW_GAP;
 /// Space left of a group and at each side of a group line (`.group`, `.separator`).
 pub const GROUP_PAD: f32 = 10.0;
+/// The same for a group of large buttons only (`.group` pads 6 px; `.group.small` pads 10 px)
+pub const GROUP_PAD_LARGE: f32 = 6.0;
+/// The line after the last group of a row, which Euro-Office does not draw (13 px: the line and
+/// 6 px at each side), so a row that is this much over the room still fits
+pub const TRAIL_W: f32 = 13.0;
+/// The gap between two large buttons of a row (Euro-Office's large buttons nearly touch; the
+/// centres of two 35 px buttons stand 36 px apart)
+pub const LARGE_GAP: f32 = 1.0;
 /// The gap between two buttons of a row. Euro-Office's buttons stand 28 px apart (24 px and a
 /// 4 px margin), measured on a live window; groups are 10 px from their divider.
 pub const BTN_GAP: f32 = 4.0;
@@ -156,16 +164,15 @@ pub fn build_fitting<G: Wide>(available: f32, mut build: impl FnMut() -> Vec<G>)
 }
 
 /// The width of a small button as [`small_button`] lays it out: a 24 px square for an icon
-/// alone, 4 px padding around icon and arrow when it only has a drop-down arrow, and 6 px
-/// padding around icon, caption and arrow (4 px apart) when it has a caption. The caption's
+/// alone, 4 px padding around icon and arrow when it only has a drop-down arrow, the icon cell,
+/// 3 px and the caption when it has both (2 px after the caption), and 6 px padding around a
+/// caption alone. The caption's
 /// width is [`text_width`]'s estimate; everything else is exact.
 pub fn small_width(icon: bool, label: Option<&str>, menu: bool, scale: f32) -> f32 {
     let arrow = if menu { 8.0 } else { 0.0 };
     let w = match label {
-        Some(l) => {
-            let parts = 1 + icon as u32 + menu as u32;
-            12.0 + if icon { ICON } else { 0.0 } + text_width(l, TEXT) + arrow + 4.0 * (parts - 1) as f32
-        }
+        Some(l) if icon => ICON + 3.0 + text_width(l, TEXT) + if menu { arrow + 4.0 + 4.0 } else { 2.0 },
+        Some(l) => 12.0 + text_width(l, TEXT) + if menu { arrow + 4.0 } else { 0.0 },
         // Euro-Office: the icon cell (24 px) and the arrow cell (16 px)
         None if menu && icon => SMALL_H + ARROW_W,
         None if menu => 8.0 + arrow,
@@ -310,7 +317,13 @@ pub fn small_button<V: 'static>(
         .text_size(px(s * TEXT))
         .text_color(c.text);
     let cells = menu && label.is_none() && icon.is_some();
-    d = if label.is_some() { d.px(px(s * 6.0)) } else if cells { d.w(px(s * (SMALL_H + ARROW_W))).gap(px(0.0)) } else if menu { d.px(px(s * 4.0)) } else { d.w(px(s * SMALL_H)) };
+    // An icon with a caption: the 24 px icon cell, 3 px, the caption and 2 px (a 96 px caption
+    // makes a 125 px button in Euro-Office); a caption alone pads 6 px at each side
+    d = if label.is_some() && icon.is_some() {
+        d.pl(px(0.0)).pr(px(s * if menu { 4.0 } else { 2.0 })).gap(px(s * 3.0))
+    } else if label.is_some() {
+        d.px(px(s * 6.0))
+    } else if cells { d.w(px(s * (SMALL_H + ARROW_W))).gap(px(0.0)) } else if menu { d.px(px(s * 4.0)) } else { d.w(px(s * SMALL_H)) };
     if let Some(i) = icon {
         d = d.child(if cells {
             div().w(px(s * SMALL_H)).flex().items_center().justify_center().child(crate::icon(i, s * ICON, &c))
@@ -489,7 +502,12 @@ pub fn check_box_wrap<V: 'static>(
 
 /// The thin line between two groups: 1 px, `GROUP_PAD` px at each side, as tall as a group.
 pub fn group_gap(c: &Chrome, scale: f32) -> Div {
-    div().w(px(1.0)).h(px(scale * GROUP_H)).mx(px(scale * GROUP_PAD)).flex_none().bg(c.divider)
+    group_gap_pad(c, scale, GROUP_PAD)
+}
+
+/// The line between two groups with `pad` px at each side ([`GROUP_PAD`] or [`GROUP_PAD_LARGE`]).
+pub fn group_gap_pad(c: &Chrome, scale: f32, pad: f32) -> Div {
+    div().w(px(1.0)).h(px(scale * GROUP_H)).mx(px(scale * pad)).flex_none().bg(c.divider)
 }
 
 /// One entry of the styles gallery. `bg`, `fg`, `size` and `bold` draw the sample of the style

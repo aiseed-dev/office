@@ -815,7 +815,7 @@ impl Render for Calc {
                 "‖", "defname",
                 "‖", "[", "+trace-prec", "+trace-dep", "]",
                 "[", "+remove-arrows", "+show-formulas", "]",
-                "‖", "watch", "‖", "calc-mode",
+                "watch", "‖", "calc-mode",
             ]),
             ("Data", &[
                 "data-from-text", "‖", "data-external-links", "‖",
@@ -932,7 +932,10 @@ impl Render for Calc {
             "instext", "insequation", "colorschemas", "pageorient", "pagemargins", "pagesize",
             "printarea", "pagebreak", "scale", "printtitles", "rtl-sheet",
         ];
+        // Whether the button that mk_btn_ex built last is a large one
+        let last_large = std::cell::Cell::new(false);
         let mk_btn_ex = |cmd: &ribbon::Cmd, cap: bool, small: bool, cx: &mut Context<Self>| -> (gpui::AnyElement, f32) {
+            last_large.set(false);
             // The record button becomes Stop while recording, and the pause
             // button becomes Resume while paused (Euro-Office: updateMacroState)
             let (label, icon) = match cmd.id {
@@ -1021,6 +1024,7 @@ impl Render for Calc {
             }
             let has_icon = ui::icons::find(icon).is_some();
             let large = !small && !cap && has_icon && LARGE.contains(&icon);
+            last_large.set(large);
             // A button the situation gives no meaning stays dimmed but presses (the command
             // explains why it refuses); one the screen cannot run is dead
             // Euro-Office dims Merge and Table while the selection is inside a table
@@ -1170,7 +1174,7 @@ impl Render for Calc {
             const NOT_ON_HOME: &[&str] = &["align-dist", "cell-styles"];
             // Large buttons lose their captions from the right before groups go to the more
             // panel (Euro-Office's narrow steps); the closure only builds, it changes nothing
-            let avail = self.view_w_px - us * 32.0;
+            let avail = self.view_w_px - us * 32.0 + us * ui::ribbonw::TRAIL_W;
             let groups = ui::ribbonw::build_fitting(avail, || {
             let mut used: std::collections::HashSet<&str> = NOT_ON_HOME.iter().copied().collect();
             let mut groups: Vec<ui::ribbonw::Group> = Vec::new();
@@ -1254,8 +1258,11 @@ impl Render for Calc {
                             used.insert(cmd.id);
                             let (el, w) = mk_btn_ex(cmd, false, false, cx);
                             let el = div().flex().flex_row().items_center().child(el)
-                                .child(ui::ribbonw::group_gap(&chrome, us));
-                            groups.push(ui::ribbonw::Group { el: el.into_any_element(), width: w + line_w });
+                                .child(ui::ribbonw::group_gap_pad(&chrome, us, ui::ribbonw::GROUP_PAD_LARGE));
+                            groups.push(ui::ribbonw::Group {
+                                el: el.into_any_element(),
+                                width: w + us * (1.0 + 2.0 * ui::ribbonw::GROUP_PAD_LARGE),
+                            });
                         }
                     }
                     HG::Styles => {
@@ -1299,7 +1306,7 @@ impl Render for Calc {
         {
             // Groups end at each separator; they go to the shared card, and those that do
             // not fit move into its "more" panel. A group's width is the sum of its buttons'
-            let avail = self.view_w_px - us * 32.0;
+            let avail = self.view_w_px - us * 32.0 + us * ui::ribbonw::TRAIL_W;
             // "§" in a table row ends the buttons Euro-Office has: the buttons after it are
             // this program's own and give way first (they go to the more panel before any
             // Euro-Office group loses its caption)
@@ -1315,19 +1322,60 @@ impl Render for Calc {
             let mut groups: Vec<ui::ribbonw::Group> = Vec::new();
             let mut cur: Vec<gpui::AnyElement> = Vec::new();
             let mut cur_w = 0.0f32;
+            // Whether the last button added was large, and whether the group has any other
+            let prev_large = std::cell::Cell::new(false);
+            let prev_stack = std::cell::Cell::new(false);
+            let cur_small = std::cell::Cell::new(false);
+            // Whether the group before was a small one (the Copy and Paste group is)
+            let prev_group_small = std::cell::Cell::new(true);
             let mut stack: Option<(Vec<gpui::AnyElement>, f32)> = None;
             let flush = |cur: &mut Vec<gpui::AnyElement>, w: &mut f32, groups: &mut Vec<ui::ribbonw::Group>| {
                 if !cur.is_empty() {
-                    let el = div().flex().flex_row().items_center().gap(px(btn_gap))
+                    // A group of large buttons only pads 6 px at each side of its line, a group
+                    // with small buttons 10 px (`.group`, `.group.small`)
+                    let pad = if cur_small.get() { ui::ribbonw::GROUP_PAD } else { ui::ribbonw::GROUP_PAD_LARGE };
+                    // Between a large and a small group the line has 6 px on the side of the
+                    // large one and 10 px on the other: this group's left margin moves by 4 px
+                    let shift = if cur_small.get() == prev_group_small.get() {
+                        0.0
+                    } else if cur_small.get() {
+                        us * 4.0
+                    } else {
+                        -us * 4.0
+                    };
+                    let el = div().flex().flex_row().items_center().ml(px(shift))
                         .children(std::mem::take(cur))
-                        .child(ui::ribbonw::group_gap(&chrome, us));
-                    groups.push(ui::ribbonw::Group { el: el.into_any_element(), width: *w + line_w });
+                        .child(ui::ribbonw::group_gap_pad(&chrome, us, pad));
+                    groups.push(ui::ribbonw::Group { el: el.into_any_element(), width: *w + us * (1.0 + 2.0 * pad) + shift });
+                    prev_group_small.set(cur_small.get());
                     *w = 0.0;
+                    prev_large.set(false);
+                    prev_stack.set(false);
+                    cur_small.set(false);
                 }
             };
-            let add = |cur: &mut Vec<gpui::AnyElement>, w: &mut f32, el: gpui::AnyElement, bw: f32| {
-                *w += bw + if cur.is_empty() { 0.0 } else { btn_gap };
-                cur.push(el);
+            let add = |cur: &mut Vec<gpui::AnyElement>, w: &mut f32, el: gpui::AnyElement, bw: f32, large: bool, stack: bool| {
+                // Two large buttons stand 1 px apart. A column of small buttons is a group of
+                // its own in Euro-Office: 10 px from the next column, 10 px before it and 6 px
+                // before a large button; other buttons 4 px
+                let gap = if cur.is_empty() {
+                    0.0
+                } else if large && prev_large.get() {
+                    us * ui::ribbonw::LARGE_GAP
+                } else if stack {
+                    us * 10.0
+                } else if prev_stack.get() && large {
+                    us * 6.0
+                } else {
+                    btn_gap
+                };
+                prev_stack.set(stack);
+                *w += bw + gap;
+                if !large {
+                    cur_small.set(true);
+                }
+                prev_large.set(large);
+                cur.push(div().ml(px(gap)).child(el).into_any_element());
             };
             for &tok in toks {
                 match tok {
@@ -1336,7 +1384,7 @@ impl Render for Calc {
                     "]" => {
                         if let Some((v, w)) = stack.take() {
                             let col = div().flex().flex_col().gap(px(us * ui::ribbonw::ROW_GAP)).children(v);
-                            add(&mut cur, &mut cur_w, col.into_any_element(), w);
+                            add(&mut cur, &mut cur_w, col.into_any_element(), w, false, true);
                         }
                     }
                     // Euro-Office's Zoom is a combo box with the caption "Zoom" under it; it
@@ -1372,7 +1420,7 @@ impl Render for Calc {
                                 )
                             })
                             .child(div().text_size(px(us * ui::ribbonw::TEXT)).child(cap));
-                        add(&mut cur, &mut cur_w, el.into_any_element(), w);
+                        add(&mut cur, &mut cur_w, el.into_any_element(), w, false, false);
                     }
                     _ => {
                         let (id, cap) = match tok.strip_prefix('+') {
@@ -1387,7 +1435,7 @@ impl Render for Calc {
                                     v.push(el);
                                     *sw = sw.max(w);
                                 }
-                                None => add(&mut cur, &mut cur_w, el, w),
+                                None => add(&mut cur, &mut cur_w, el, w, last_large.get(), false),
                             }
                         }
                     }
@@ -1434,7 +1482,7 @@ impl Render for Calc {
             // The other tabs (the context tabs and the user's Python buttons): one group
             // of buttons, in the shared card. The macro buttons stand last, whatever order the
             // merged table has them in (Euro-Office's View tab ends with them)
-            let avail = self.view_w_px - us * 32.0;
+            let avail = self.view_w_px - us * 32.0 + us * ui::ribbonw::TRAIL_W;
             let groups = ui::ribbonw::build_fitting(avail, || {
             let is_macro = |c: &&ribbon::Cmd| matches!(c.id, "macros" | "macros-record" | "macros-pause");
             let all: Vec<&ribbon::Cmd> = items.iter().copied().collect();
