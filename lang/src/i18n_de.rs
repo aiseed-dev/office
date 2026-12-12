@@ -3058,4 +3058,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("rouble", "Rubel (₽)"),
     ("fm_sec_edit", "Bearbeitung und Speicherung"),
     ("fm_r1c1", "Z1S1-Bezugsart"),
+    ("range_cannot_apply", "Der Vorgang kann für einen ausgewählten Zellbereich nicht ausgeführt werden.\nWählen Sie einen einheitlichen Datenbereich, der sich deutlich von dem bestehenden unterscheidet und versuchen Sie es erneut."),
 ];

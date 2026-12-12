@@ -3814,6 +3814,11 @@ impl Calc {
 
     /// Esc の中身。窓を要らないので、受け口の「押す」(`press` の id `escape`)からも呼べる
     pub fn cancel_now(&mut self, cx: &mut Context<Self>) {
+        // The warning window closes with Esc
+        if self.msg_box.take().is_some() {
+            cx.notify();
+            return;
+        }
         // Esc in the search panel: an open list closes first, then the keys go back to the sheet
         if self.sp_focus || self.sp.combo.is_some() {
             if self.sp.combo.take().is_none() {

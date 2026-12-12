@@ -1370,6 +1370,11 @@ impl Calc {
     }
 
     pub(crate) fn a_enter(&mut self, _: &ui::Enter, _: &mut Window, cx: &mut Context<Self>) {
+        // The warning window closes with Enter
+        if self.msg_box.take().is_some() {
+            cx.notify();
+            return;
+        }
         // Enter in the search box goes to the next result (Shift is not told apart here); in the
         // replace box it replaces
         if self.sp_focus {

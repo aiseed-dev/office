@@ -384,6 +384,7 @@ impl Calc {
             open_btn: None,
             tab_first: 0,
             more_open: false,
+            msg_box: None,
             pop_press: None,
             pop_prev: Default::default(),
             gallery_open: false,
@@ -2444,6 +2445,7 @@ impl Calc {
     /// (Esc・小窓の中のボタン)。
     pub(crate) fn dialog_open(&self) -> bool {
         self.prompt.is_some()
+            || self.msg_box.is_some()
             || self.fn_dlg.is_some()
             || self.fn_args.is_some()
             || self.fmt_panel.is_some()
@@ -2645,6 +2647,9 @@ impl Calc {
     /// メニューの項目を実行する。
     /// いまの列で並べ替え(右クリックとリボンの昇順/降順が同じ道)
     pub(crate) fn sort_active(&mut self, asc: bool) {
+        if self.sort_range_empty() {
+            return;
+        }
         // 範囲を選んでいなければ従来どおり: カーソル列で表全体
         if self.anchor.is_none() {
             self.sort_col(self.cursor.col, asc);

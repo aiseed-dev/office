@@ -3058,4 +3058,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("rouble", "Ruble (₽)"),
     ("fm_sec_edit", "Editing and saving"),
     ("fm_r1c1", "R1C1 reference style"),
+    ("range_cannot_apply", "Seçilen hücre aralığı için operasyon tamamlanamadı.\n Tablo içinde yada dışında tekdüze veri aralığı seçin ve tekrar deneyin."),
 ];

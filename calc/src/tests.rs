@@ -152,6 +152,31 @@ mod picture_zoom_tests {
 }
 
 #[cfg(test)]
+mod sort_empty_tests {
+    use crate::*;
+
+    #[gpui::test]
+    fn sorting_an_empty_range_warns_and_opens_nothing(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _cx| {
+            this.book.sheets[0].set(Pos::new(0, 0), Cell::input("a"));
+            this.book.sheets[0].set(Pos::new(1, 0), Cell::input("b"));
+            // Far from the data: the warning of Euro-Office, no Sort window
+            this.cursor = Pos::new(10, 7);
+            this.open_sort_dlg();
+            assert!(this.sort_dlg.is_none());
+            assert!(this.msg_box.is_some());
+            this.msg_box = None;
+            // Next to the data the range is the table
+            this.cursor = Pos::new(0, 1);
+            this.open_sort_dlg();
+            assert!(this.sort_dlg.is_some());
+            assert!(this.msg_box.is_none());
+        });
+    }
+}
+
+#[cfg(test)]
 mod fn_complete_tests {
     use crate::*;
 

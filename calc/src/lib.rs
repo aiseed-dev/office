@@ -41,6 +41,7 @@ pub(crate) use face::funcs_tables;
 mod util;
 mod thinbar;
 mod popups;
+mod msgbox;
 pub(crate) use util::*;
 mod py;
 pub(crate) use py::*;
@@ -235,6 +236,8 @@ pub struct Calc {
     pub(crate) tab_first: usize,
     /// The ribbon's "more" panel is open.
     pub(crate) more_open: bool,
+    /// The text of Euro-Office's warning window, when one is open (see `msgbox.rs`)
+    pub(crate) msg_box: Option<String>,
     /// The drop-downs open at the last press / last frame (see `popups.rs`)
     pop_press: Option<(popups::PopState, bool)>,
     pop_prev: popups::PopState,

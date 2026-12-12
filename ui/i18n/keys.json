@@ -12818,5 +12818,9 @@
  {
   "key": "fm_r1c1",
   "kind": "msg"
+ },
+ {
+  "key": "range_cannot_apply",
+  "kind": "msg"
  }
 ]

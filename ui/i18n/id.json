@@ -3210,5 +3210,6 @@
  "cl_yen": "¥ Yen",
  "rouble": "Rubel (₽)",
  "fm_sec_edit": "Penyuntingan dan penyimpanan",
- "fm_r1c1": "Referensi Style R1C1"
+ "fm_r1c1": "Referensi Style R1C1",
+ "range_cannot_apply": "Operasi tidak bisa dilakukan pada rentang sel yang dipilih.\nPilih rentang data seragam yang berbeda dari yang sudah ada dan coba lagi."
 }

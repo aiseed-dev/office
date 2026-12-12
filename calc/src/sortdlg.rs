@@ -135,9 +135,25 @@ impl Calc {
         }
     }
 
+    /// The selection and the cells around it hold nothing: Euro-Office says that the operation
+    /// cannot be applied to the range and does nothing else. Shows that warning and returns true.
+    pub(crate) fn sort_range_empty(&mut self) -> bool {
+        let (a, b) = self.sel_rect();
+        let filled = |p: Pos| self.sheet().get(p).is_some_and(|c| !c.editable().trim().is_empty());
+        let (r0, c0) = (a.row.saturating_sub(1), a.col.saturating_sub(1));
+        let any = (r0..=b.row + 1).any(|r| (c0..=b.col + 1).any(|c| filled(Pos::new(r, c))));
+        if !any {
+            self.warn(ui::t!("range_cannot_apply"));
+        }
+        !any
+    }
+
     /// Opens the Sort window on the table (the sheet's used range, its first row being the
     /// headings, as `sort_by_columns` takes it).
     pub(crate) fn open_sort_dlg(&mut self) {
+        if self.sort_range_empty() {
+            return;
+        }
         let (rows, cols) = self.sheet().extent();
         if rows < 2 {
             self.status = ui::t!("no_table_sort_needs").into();

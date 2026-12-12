@@ -3058,4 +3058,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("rouble", "Rúp (₽)"),
     ("fm_sec_edit", "Editing and saving"),
     ("fm_r1c1", "R1C1 reference style"),
+    ("range_cannot_apply", "Không thể thực hiện thao tác cho phạm vi ô đã chọn.\nChọn phạm vi dữ liệu thống nhất khác với phạm vi hiện tại và thử lại."),
 ];

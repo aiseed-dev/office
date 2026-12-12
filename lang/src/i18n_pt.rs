@@ -3058,4 +3058,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("rouble", "Rublo (₽)"),
     ("fm_sec_edit", "Editar e Guardar"),
     ("fm_r1c1", "Estilo de referência R1C1"),
+    ("range_cannot_apply", "Não foi possível concluir a operação para o intervalo de células selecionado.\nSelecione um intervalo de dados diferente e tente novamente."),
 ];

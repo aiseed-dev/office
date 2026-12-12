@@ -3058,4 +3058,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("rouble", "Rouble (₽)"),
     ("fm_sec_edit", "Édition et sauvegarde"),
     ("fm_r1c1", "Style de référence L1C1"),
+    ("range_cannot_apply", "Impossible de réaliser l'opération sur la plage de cellules spécifiée.\nSélectionnez une plage de données différente de la plage existante et essayez à nouveau."),
 ];

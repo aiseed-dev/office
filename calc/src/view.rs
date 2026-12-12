@@ -3830,6 +3830,7 @@ impl Render for Calc {
                 }),
             ))
         });
+        let msg_panel = self.msg_panel(&chrome, us, cx);
         let quit_panel = self.quit_ask.then(|| {
             let btn = |id: &'static str, label: String, primary: bool| {
                 div().id(id).px_3().py_1().rounded_sm().text_size(px(us * 12.5))
@@ -6097,6 +6098,7 @@ impl Render for Calc {
                    .children(fn_panel)
                    .children(fn_args_panel)
                    .children(quit_panel)
+                   .children(msg_panel)
                    .children(slicer_panels)
                    .children(slicer_cfg_panel)
                    .children(folder_notice)

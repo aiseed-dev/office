@@ -3058,4 +3058,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("rouble", "卢布 (₽)"),
     ("fm_sec_edit", "编辑并保存"),
     ("fm_r1c1", "R1C1 参考样式"),
+    ("range_cannot_apply", "所选单元格区域无法进行操作。\n选择与现有单元格不同的统一数据范围，然后重试。"),
 ];
