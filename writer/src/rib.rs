@@ -775,7 +775,7 @@ impl Writer {
                 // Close
                 let label = ui::t!("hf_close");
                 let w = rw::large_width(label, us);
-                let el = rw::large_button("rb-hf-close", "review-reject", label, false, rw::State { on: false, disabled: dlg_open }, w, ch, us, cx, |v: &mut Writer, _cx| v.hf_close());
+                let el = rw::large_button("rb-hf-close", "btn-close-tab", label, false, rw::State { on: false, disabled: dlg_open }, w, ch, us, cx, |v: &mut Writer, _cx| v.hf_close());
                 (el.into_any_element(), w)
             }
         }

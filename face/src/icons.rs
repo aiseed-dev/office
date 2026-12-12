@@ -18,6 +18,7 @@ pub static ICONS: &[(&str, &[u8])] = &[
     ("btn-arrow-down", include_bytes!("../icons/btn-arrow-down.svg")),
     ("btn-arrow-up", include_bytes!("../icons/btn-arrow-up.svg")),
     ("btn-close", include_bytes!("../icons/btn-close.svg")),
+    ("btn-close-tab", include_bytes!("../icons/btn-close-tab.svg")),
     ("calculate", include_bytes!("../icons/calculate.svg")),
     ("caption", include_bytes!("../icons/caption.svg")),
     ("cell-del", include_bytes!("../icons/cell-del.svg")),
