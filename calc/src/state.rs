@@ -472,7 +472,7 @@ impl Calc {
             show_formulas: false,
             view: Pos::new(0, 0),
             frozen: None,
-            freeze_shadow: false,
+            freeze_shadow: true,
             split: None,
             split_view: Pos::new(0, 0),
             auto_filter: None,

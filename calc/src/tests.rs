@@ -2476,7 +2476,10 @@ mod recalc_tests {
             this.run_cmd("freeze", cx);
             this.apply_pick("unfreeze", cx);
             assert_eq!(this.frozen, None, "固定が解けない");
-            // 影の入切(本家の「固定された枠に影を付ける」)。✓ 付きでも効く
+            // 影の入切(本家の「固定された枠に影を付ける」)。✓ 付きでも効く。
+            // 既定は入(Euro-Office の Main.js: sse-freeze-shadow の既定が true)
+            assert!(this.freeze_shadow, "既定で影が入っていない");
+            this.freeze_shadow = false;
             this.run_cmd("freeze", cx);
             this.apply_pick("shadow_frozen_edge", cx);
             assert!(this.freeze_shadow, "影が入らない");

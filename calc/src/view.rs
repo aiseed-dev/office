@@ -461,10 +461,10 @@ impl Calc {
     /// still does not fit becomes a row of `#`, as many as fit. The `#` is as
     /// wide as Excel's face makes it where that is known, as on paper
     /// (`kumihan::font::hash_em_face`). `col_px` is the column's width; the
-    /// box keeps 6 pixels clear on each side and a pixel for the grid line, so
+    /// box keeps 2 pixels clear on each side and a pixel for the grid line, so
     /// a number is shown only when it can be seen whole.
     pub(crate) fn fit_number(&self, window: &Window, f: &book::CellFormat, n: f64, shown: String, col_px: f32) -> String {
-        let avail = col_px - 13.0;
+        let avail = col_px - 5.0;
         let size = cell_font_px(f.size_c, self.zoom);
         let family = f.font.as_deref()
             .and_then(|name| self.screen_family(name))
@@ -1771,7 +1771,7 @@ impl Render for Calc {
                     let mut d = div().absolute()
                         .left(px(lx)).top(px(y))
                         .w(px(wd)).h(px(rh))
-                        .px_1p5().flex()
+                        .px(px(2.0 * self.zoom)).flex()
                         .text_size(px(size))
                         .font_family(self.font_name.clone())
                         .whitespace_nowrap().overflow_hidden();
@@ -2033,7 +2033,8 @@ impl Render for Calc {
                     .border_color(if self.gridlines { rgb(sheet_gridline(dk)) } else { rgb(0xFFFFFF) })
                     .bg(rgb(0xFFFFFF))
                     .flex().items_center()
-                    .px_1p5()
+                    // 2 px each side as on paper (paper::grid::MASU_PAD_MM) and in Excel
+                    .px(px(2.0 * self.zoom))
                     .text_size(px(cell_font_px(cell.and_then(|x| x.fmt.size_c), self.zoom)))
                     .font_family(self.font_name.clone())
                     .overflow_hidden().whitespace_nowrap()
@@ -2453,7 +2454,6 @@ impl Render for Calc {
             grid = grid.relative();
             let (a, b) = f.range;
             let hrh = self.row_px(a.row);
-            let light_chrome = ui::theme::chrome(false, ui::theme::App::Sheet);
             for c in a.col..=b.col {
                 let Some((x, y)) = self.cell_origin_px(Pos::new(a.row, c)) else { continue };
                 let w = self.col_px(c);
@@ -2466,17 +2466,19 @@ impl Render for Calc {
                 grid = grid.child(
                     div().id(SharedString::from(format!("flt{c}")))
                         .absolute()
-                        .left(px(x + w - 17.0))
-                        .top(px(y + (hrh - 14.0).max(0.0) / 2.0))
-                        .w(px(14.0)).h(px(14.0)).rounded_sm()
+                        .left(px(x + w - 16.0))
+                        .top(px(y + (hrh - 15.0).max(0.0) / 2.0))
+                        .w(px(15.0)).h(px(15.0))
+                        // Euro-Office: a square white button, a thin light-grey border and a
+                        // small grey triangle
                         .flex().items_center().justify_center()
-                        .text_size(px(us * 8.0))
+                        .text_size(px(us * 6.0))
                         .cursor_pointer()
                         // The buttons sit on white cells, so they keep the light colours
-                        .bg(if on { chrome.primary } else { light_chrome.toolbar })
+                        .bg(if on { chrome.primary } else { gpui::rgb(0xFFFFFF).into() })
                         .border_1()
-                        .border_color(if on { chrome.primary } else { light_chrome.control_border })
-                        .text_color(if on { gpui::rgb(0xFFFFFF) } else { light_chrome.icon })
+                        .border_color(if on { chrome.primary } else { gpui::rgb(0xC4C4C4).into() })
+                        .text_color(if on { gpui::rgb(0xFFFFFF) } else { gpui::rgb(0x666666).into() })
                         .child("▼")
                         .on_mouse_down(gpui::MouseButton::Left, cx.listener(
                             move |this, _, _, cx| {
@@ -3762,18 +3764,33 @@ impl Render for Calc {
             if let Some(f) = self.frozen {
                 let c0 = self.visible_cols().first().copied().unwrap_or(0);
                 let r0 = self.visible_rows().first().copied().unwrap_or(0);
-                let line = if self.freeze_shadow { rgb(0x37A16C) } else { rgb(0x9AA5AE) };
+                // Euro-Office: a 1 px grey line on the edge and, with the shadow on (its default,
+                // Main.js sse-freeze-shadow), a soft shadow of about 8 px fading away from it.
+                // The horizontal line stops at the vertical scroll bar.
+                let line = rgb(0x818181);
+                let shadow = |angle: f32| {
+                    let from: gpui::Hsla = gpui::rgba(0x00000021).into();
+                    let to: gpui::Hsla = gpui::rgba(0x00000000).into();
+                    gpui::linear_gradient(angle, gpui::linear_color_stop(from, 0.0), gpui::linear_color_stop(to, 1.0))
+                };
+                let (ext_r, _) = self.sheet().extent();
+                let fit_r = self.rows_snug();
+                let v_bar = ui::scrollbar::Metrics {
+                    content: (ext_r.max(self.view.row + fit_r) + 1) as f32,
+                    view: fit_r as f32, offset: self.view.row as f32, step: 1.0,
+                }.scrolls();
+                let bar_w = if v_bar && self.part.is_none() { us * ui::scrollbar::THICKNESS } else { 0.0 };
                 if f.row > 0 {
                     if let Some((_, _, _, y1)) =
                         self.range_px(Pos::new(f.row - 1, c0), Pos::new(f.row - 1, c0))
                     {
                         if self.freeze_shadow {
-                            bands.push(div().absolute().left(px(0.0)).top(px(y1))
-                                .w_full().h(px(3.0)).bg(gpui::rgba(0x00000030))
+                            bands.push(div().absolute().left(px(0.0)).right(px(bar_w)).top(px(y1))
+                                .h(px(8.0)).bg(shadow(180.0))
                                 .into_any_element());
                         }
-                        bands.push(div().absolute().left(px(0.0)).top(px(y1 - 1.0))
-                            .w_full().h(px(1.0)).bg(line)
+                        bands.push(div().absolute().left(px(0.0)).right(px(bar_w)).top(px(y1 - 1.0))
+                            .h(px(1.0)).bg(line)
                             .into_any_element());
                     }
                 }
@@ -3782,12 +3799,12 @@ impl Render for Calc {
                         self.range_px(Pos::new(r0, f.col - 1), Pos::new(r0, f.col - 1))
                     {
                         if self.freeze_shadow {
-                            bands.push(div().absolute().left(px(x1)).top(px(0.0))
-                                .w(px(3.0)).h_full().bg(gpui::rgba(0x00000030))
+                            bands.push(div().absolute().left(px(x1)).top(px(0.0)).bottom(px(0.0))
+                                .w(px(8.0)).bg(shadow(90.0))
                                 .into_any_element());
                         }
-                        bands.push(div().absolute().left(px(x1 - 1.0)).top(px(0.0))
-                            .w(px(1.0)).h_full().bg(line)
+                        bands.push(div().absolute().left(px(x1 - 1.0)).top(px(0.0)).bottom(px(0.0))
+                            .w(px(1.0)).bg(line)
                             .into_any_element());
                     }
                 }
@@ -3870,7 +3887,7 @@ impl Render for Calc {
                     .left(px(x0)).top(px(y0))
                     .w(px((x1 - x0).max(2.0))).h(px((y1 - y0).max(2.0)))
                     .bg(bgv)
-                    .px_1p5().flex().overflow_hidden()
+                    .px(px(2.0 * self.zoom)).flex().overflow_hidden()
                     .font_family(self.font_name.clone())
                     .text_size(px(cell_font_px(f.size_c, self.zoom)));
                 if let Some(pt) = pat {
