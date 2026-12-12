@@ -430,6 +430,12 @@ impl gpui::Element for InputSink {
 }
 
 impl Calc {
+    /// The font a cell is drawn in: its own, else the workbook's default
+    /// font (styles.xml font 0, ECMA-376 18.8.23), as Excel does.
+    pub(crate) fn eff_font(&self, f: &book::CellFormat) -> Option<String> {
+        f.font.clone().or_else(|| self.book.default_font.as_ref().map(|(n, _)| n.clone()).filter(|n| !n.is_empty()))
+    }
+
     /// **The family the screen draws the font `name` in** (a missing font is
     /// replaced within its family, as for the PDF), and a note that it has to
     /// be registered with GPUI; see [`Calc::fonts_want`].
@@ -546,6 +552,7 @@ impl Render for Calc {
             let names: std::collections::BTreeSet<String> = {
                 let sh = self.sheet();
                 sh.cells.values().filter_map(|c| c.fmt.font.clone())
+                    .chain(self.book.default_font.as_ref().map(|(n, _)| n.clone()))
                     .chain(sh.rich_runs.values().flatten().filter_map(|r| r.font.clone()))
                     .chain(sh.shapes.iter().chain(sh.shapes_new.iter())
                         .filter_map(|sp| sp.text_fmt.font.clone()))
@@ -847,7 +854,7 @@ impl Render for Calc {
         // 今のセルの書体と大きさ(ホームの欄に出す — 本家はコンボボックスで
         // **今の値が見える**。slot-field-fontname/fontsize)
         let cur_fmt = self.sheet().get(self.cursor).map(|c| c.fmt.clone()).unwrap_or_default();
-        let cur_font: SharedString = cur_fmt.font.clone()
+        let cur_font: SharedString = self.eff_font(&cur_fmt)
             .unwrap_or_else(|| "Noto Sans JP".into()).into();
         let cur_numfmt: SharedString = self.numfmt_label().into();
         let cur_size: SharedString = {
@@ -1774,8 +1781,8 @@ impl Render for Calc {
                     } else {
                         d.text_color(chrome.text)
                     };
-                    if let Some(name) = &f.font {
-                        if let Some(fam) = self.screen_family(name) {
+                    if let Some(name) = self.eff_font(&f) {
+                        if let Some(fam) = self.screen_family(&name) {
                             d = d.font_family(fam);
                         }
                     }
@@ -2123,8 +2130,8 @@ impl Render for Calc {
                     d = d.text_color(hex(c));
                 }
                 // セルの書体。無い書体は系統を保って代替(明朝→明朝)
-                if let Some(name) = &f.font {
-                    if let Some(fam) = self.screen_family(name) {
+                if let Some(name) = self.eff_font(&f) {
+                    if let Some(fam) = self.screen_family(&name) {
                         d = d.font_family(fam);
                     }
                 }
@@ -3862,8 +3869,8 @@ impl Render for Calc {
                 if f.underline { d = d.underline(); }
                 if f.strike { d = d.line_through(); }
                 d = d.text_color(f.color.as_deref().map(hex).unwrap_or(hex("1B1B1B")));
-                if let Some(name) = &f.font {
-                    if let Some(fam) = self.screen_family(name) {
+                if let Some(name) = self.eff_font(&f) {
+                    if let Some(fam) = self.screen_family(&name) {
                         d = d.font_family(fam);
                     }
                 }

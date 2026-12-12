@@ -2381,10 +2381,8 @@ impl Calc {
 
     /// いまのセルの書体名(指定が無ければ既定)。コンボを開くとき今の位置へ送るのに使う
     pub(crate) fn cur_font_name(&self) -> String {
-        self.sheet()
-            .get(self.cursor)
-            .and_then(|c| c.fmt.font.clone())
-            .unwrap_or_else(|| "Noto Sans JP".to_string())
+        let f = self.sheet().get(self.cursor).map(|c| c.fmt.clone()).unwrap_or_default();
+        self.eff_font(&f).unwrap_or_else(|| "Noto Sans JP".to_string())
     }
 
     /// いまのセルの文字の大きさ(pt)。指定が無ければ既定 11pt
