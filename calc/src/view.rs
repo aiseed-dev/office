@@ -5215,172 +5215,83 @@ impl Render for Calc {
                     .child(btn("numfmt-none", ui::t!("none"))))
         });
 
-        // ---- ドロップダウンリスト(同じ列の値の一覧) ----
-        // ---- 罫線のアイコンの格子パレット(発注者 2026-08-08) ----
-        // 型を絵で選ぶ。掛けても閉じない(連打で帳票の枠を組み立てる)。
-        // アイコンは div の重ね棒 — SVG 資産が要らず、ペンの色にも追従する
+        // ---- The borders list (Euro-Office: an icon and a label per row) ----
+        // A pick closes the list, as Euro-Office's does; the line style and colour rows open
+        // their own lists
         let border_palette = self.border_pal.map(|(vx, vy)| {
-            let pen = self.pen_color.map(rgb).unwrap_or(rgb(0x1B1B1B));
-            let faint = chrome.divider;
-            // ペンの見た目をそのまま絵に映す(太さと二重線。破線の刻みまでは
-            // 描かない — 絵は場所の案内、線種の正確な見本はスタイルの一覧)
-            let pw = self.pen_style.px().clamp(1.0, 4.0);
-            let double = self.pen_style == book::BStyle::Double;
-            // 1コマのアイコン(24×24)。濃い線 = ペン、薄い線 = セルの気配
-            let icon = move |kind: &'static str| -> gpui::AnyElement {
-                let base = div().relative().w(px(us * 24.0)).h(px(us * 24.0));
-                let bar = move |edge: u8, t: f32, on: bool, inset: f32| -> gpui::AnyElement {
-                    let c = if on { pen } else { faint };
-                    let b = div().absolute();
-                    let b = match edge {
-                        0 => b.left(px(inset)).right(px(inset)).top(px(inset)).h(px(t)),
-                        1 => b.left(px(inset)).right(px(inset)).bottom(px(inset)).h(px(t)),
-                        2 => b.top(px(inset)).bottom(px(inset)).left(px(inset)).w(px(t)),
-                        _ => b.top(px(inset)).bottom(px(inset)).right(px(inset)).w(px(t)),
-                    };
-                    b.bg(c).into_any_element()
-                };
-                // ペンの線で1辺(二重線は細い2本)
-                let pen_edge = move |edge: u8| -> Vec<gpui::AnyElement> {
-                    if double {
-                        vec![bar(edge, 1.0, true, 3.0), bar(edge, 1.0, true, 6.0)]
-                    } else {
-                        vec![bar(edge, pw, true, 3.0)]
-                    }
-                };
-                let mid_h = move || -> Vec<gpui::AnyElement> {
-                    let one = |off: f32, t: f32| div().absolute()
-                        .left(px(3.0)).right(px(3.0)).top(px(us * 12.0 - t / 2.0 + off)).h(px(t))
-                        .bg(pen).into_any_element();
-                    if double { vec![one(-1.5, 1.0), one(1.5, 1.0)] } else { vec![one(0.0, pw)] }
-                };
-                let mid_v = move || -> Vec<gpui::AnyElement> {
-                    let one = |off: f32, t: f32| div().absolute()
-                        .top(px(3.0)).bottom(px(3.0)).left(px(us * 12.0 - t / 2.0 + off)).w(px(t))
-                        .bg(pen).into_any_element();
-                    if double { vec![one(-1.5, 1.0), one(1.5, 1.0)] } else { vec![one(0.0, pw)] }
-                };
-                let mut kids: Vec<gpui::AnyElement> = Vec::new();
-                // セルの気配(薄い枠)はいつも敷く
-                for e in 0..4u8 {
-                    kids.push(bar(e, 1.0, false, 3.0));
-                }
-                match kind {
-                    "bottom_border" => kids.extend(pen_edge(1)),
-                    "top_border" => kids.extend(pen_edge(0)),
-                    "left_border" => kids.extend(pen_edge(2)),
-                    "right_border" => kids.extend(pen_edge(3)),
-                    "outline" => {
-                        for e in 0..4u8 {
-                            kids.extend(pen_edge(e));
-                        }
-                    }
-                    "all_borders_grid" => {
-                        for e in 0..4u8 {
-                            kids.extend(pen_edge(e));
-                        }
-                        kids.extend(mid_h());
-                        kids.extend(mid_v());
-                    }
-                    "inside_vertical_border" => kids.extend(mid_v()),
-                    "inside_horizontal_border" => kids.extend(mid_h()),
-                    _ => {} // 罫線を消す = 薄い枠だけ
-                }
-                base.children(kids).into_any_element()
-            };
-            // 場所だけを選ぶ9種。太さ・線種・色は**ペンだけ**が決める —
-            // 「太い下罫線」のような太さ焼き込みの型は持たない
-            // (発注者 2026-08-08「Microsoft 方式はやめて」)
-            // **(鍵, 見出し)** — 引き当ては鍵(日本語のまま)、絵と文字は見出し
-            let kinds = crate::util::border_kinds();
-            // 見せる名前なので**見出し**(.1)を取る。引き当ては線種そのもの
-            let style_name = crate::util::border_styles()
-                .iter()
-                .find(|(_, _, b)| *b == self.pen_style)
-                .map(|(_, l, _)| *l)
-                .unwrap_or(ui::t!("thin_solid_default"));
-            let color_name = match self.pen_color {
-                Some(v) => format!("#{v:06X}"),
-                None => ui::t!("automatic_black").to_string(),
-            };
-            // 一覧と同じく窓の根に置くので、面の原点を足して窓の座標に直す
-            // (2026-08-15。前は面の中で切られ、必ず面の上端に出ていた)
+            let items: Vec<(String, String)> = vec![
+                ("bottom_border".into(), ui::t!("cb_bottom").to_string()),
+                ("top_border".into(), ui::t!("cb_top").to_string()),
+                ("left_border".into(), ui::t!("cb_left").to_string()),
+                ("right_border".into(), ui::t!("cb_right").to_string()),
+                ("no_border".into(), ui::t!("cb_none").to_string()),
+                ("all_borders_grid".into(), ui::t!("cb_all").to_string()),
+                ("outline".into(), ui::t!("cb_outer").to_string()),
+                ("inside_borders".into(), ui::t!("cb_inside").to_string()),
+                ("inside_horizontal_border".into(), ui::t!("cb_inside_h").to_string()),
+                ("inside_vertical_border".into(), ui::t!("cb_inside_v").to_string()),
+                ("bp-style".into(), ui::t!("cb_style").to_string()),
+                ("bp-color".into(), ui::t!("cb_color").to_string()),
+            ];
+            // The panel is placed at the root, in the window's coordinates
             let (pane_x, pane_y, _, _) = self.pane_box.get();
-            let (bw, bh) = (us * 176.0, us * 300.0);
-            let bx = (vx + pane_x).max(0.0).min((self.view_w_px - bw - 8.0).max(0.0));
-            let (b_up, b_at, _) =
-                pop_place(self.pop_top.get() + pane_y, vy + pane_y, bh, self.view_h_px);
-            let mut pal = div().id("border-pal").absolute().left(px(bx));
-            pal = if b_up { pal.bottom(px(b_at)) } else { pal.top(px(b_at)) };
-            let mut pal = pal
-                .w(px(us * 176.0))
-                .p_1().rounded_md().bg(chrome.toolbar)
-                .border_1().border_color(chrome.divider).rounded(px(8.0)).shadow_lg()
-                .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .child(div().px_1().py_0p5().mb_0p5()
-                    .border_b_1().border_color(chrome.divider)
-                    .text_size(px(us * 10.5)).font_weight(gpui::FontWeight::BOLD)
-                    .text_color(chrome.accent)
-                    .whitespace_nowrap().overflow_hidden()
-                    .child(SharedString::from(ui::t!("borders_keep_clicking_esc").to_string())));
-            for row_kinds in kinds.chunks(4) {
-                let mut r = div().flex().flex_row().gap_0p5();
-                for (kind, label) in row_kinds {
-                    let k: &'static str = kind;
-                    let l: &'static str = label;
-                    r = r.child(div()
-                        .id(SharedString::from(format!("bp-{k}")))
-                        .p_0p5().rounded_sm().cursor_pointer()
-                        .hover(|s| s.bg(chrome.hover))
-                        .tooltip({
-                            // 出るのは**見出し**(訳される)
-                            let l2 = l;
-                            move |_, cx| cx.new(|_| Tip(l2.into(), us)).into()
-                        })
-                        .child(icon(k))
-                        .on_mouse_down(gpui::MouseButton::Left, cx.listener(
-                            move |this, _, _, cx| {
-                                cx.stop_propagation();
-                                this.apply_borders(k);
-                                cx.notify();
-                            })));
-                }
-                pal = pal.child(r);
-            }
-            // 下段: ペン(スタイル・色)。今の値を見せる
-            pal = pal.child(div().mt_0p5().pt_0p5()
-                .border_t_1().border_color(chrome.divider)
-                .child(div()
-                    .id("bp-style")
-                    .px_1().py_0p5().rounded_sm().cursor_pointer()
-                    .hover(|s| s.bg(chrome.hover))
-                    .text_size(px(us * 11.5)).text_color(chrome.text)
-                    .whitespace_nowrap().overflow_hidden()
-                    .child(SharedString::from(ui::tf!("line_style", style_name).to_string()))
-                    .on_mouse_down(gpui::MouseButton::Left, cx.listener(
-                        |this, _, _, cx| {
-                            cx.stop_propagation();
-                            this.border_pal = None;
-                            this.open_border_style_pick();
-                            cx.notify();
-                        })))
-                .child(div()
-                    .id("bp-color")
-                    .px_1().py_0p5().rounded_sm().cursor_pointer()
-                    .hover(|s| s.bg(chrome.hover))
-                    .flex().flex_row().items_center().gap_1()
-                    .text_size(px(us * 11.5)).text_color(chrome.text)
-                    .child(div().w(px(10.0)).h(px(10.0)).rounded_xs().bg(pen)
-                        .border_1().border_color(chrome.control_border))
-                    .child(SharedString::from(ui::tf!("line_colour", color_name).to_string()))
-                    .on_mouse_down(gpui::MouseButton::Left, cx.listener(
-                        |this, _, _, cx| {
-                            cx.stop_propagation();
-                            this.border_pal = None;
-                            this.open_border_color_pick();
-                            cx.notify();
-                        }))));
-            pal
+            let want_h = us * (items.len() as f32 * 26.0 + 24.0);
+            let wx = (vx + pane_x).max(0.0);
+            let room_w = (self.view_w_px - wx - 8.0).max(POP_MIN_W);
+            let (up, at, max_h) =
+                pop_place(self.pop_top.get() + pane_y, vy + pane_y, want_h, self.view_h_px);
+            ui::picklist::panel_marks(
+                &ui::picklist::Look {
+                    bg: chrome.toolbar,
+                    border: chrome.border,
+                    fg: chrome.text,
+                    dim: chrome.text2,
+                    ghost: chrome.text3,
+                    hover: chrome.hover,
+                    accent: chrome.accent,
+                    scale: us,
+                },
+                Some(&ui::picklist::Place {
+                    x: wx,
+                    at,
+                    up,
+                    max_h,
+                    width: ui::picklist::Width::Range((us * 158.0).min(room_w), (us * 300.0).min(room_w)),
+                    grid: None,
+                }),
+                None,
+                None,
+                &items,
+                usize::MAX,
+                |_: &str| ui::picklist::Deco { swatch: None, font: None },
+                &[],
+                |key: &str| match key {
+                    "bottom_border" => Some("border-bottom"),
+                    "top_border" => Some("border-top"),
+                    "left_border" => Some("border-left"),
+                    "right_border" => Some("border-right"),
+                    "no_border" => Some("border-no"),
+                    "all_borders_grid" => Some("border-all"),
+                    "outline" => Some("border-out"),
+                    "inside_borders" => Some("border-inside"),
+                    "inside_horizontal_border" => Some("border-insidehor"),
+                    "inside_vertical_border" => Some("border-insidevert"),
+                    _ => None,
+                },
+                &[],
+                &["no_border", "inside_horizontal_border", "bp-style"],
+                cx,
+                |this: &mut Calc, key, cx| {
+                    this.border_pal = None;
+                    match key {
+                        "bp-style" => this.open_border_style_pick(),
+                        "bp-color" => this.open_border_color_pick(),
+                        k => this.apply_borders(k),
+                    }
+                    cx.notify();
+                },
+            )
+            .into_any_element()
         });
 
         // 左右のパネル(2026-08-15)。格子の面に重ねる
@@ -5565,7 +5476,12 @@ impl Render for Calc {
                 },
                 // The Layout tab's lists: check mark on the current value, a line above Custom
                 &checked,
-                if matches!(kind, "lay-margins" | "lay-size") { &["custom"] } else { &[] },
+                match kind {
+                    "lay-margins" | "lay-size" => &["custom"],
+                    "orient-pick" => &["cell_align_format"],
+                    "currency" => &["currency_more"],
+                    _ => &[],
+                },
                 cx,
                 |this: &mut Calc, key, cx| {
                     this.close_pick();

@@ -1467,6 +1467,11 @@ impl Calc {
             }
             // 通貨を選んだ。**記号は選んだもの、並びは画面の言語**
             "currency" => {
+                // More formats: the Number Format dialog, as in Euro-Office
+                if v == "currency_more" {
+                    self.open_numfmt();
+                    return;
+                }
                 let Some((_, label, sym, dec)) =
                     currencies().iter().find(|(k, _, _, _)| *k == v).cloned()
                 else {
@@ -1545,6 +1550,13 @@ impl Calc {
                     "rotate_up_90" => (Some(90), ui::t!("rotate_up_90")),
                     "rotate_down_90" => (Some(180), ui::t!("rotate_down_90")),
                     "vertical_stack_one_character" => (Some(255), ui::t!("vertical_stack_one_character")),
+                    "cell_align_format" => {
+                        // Euro-Office opens its Format Cells dialog on the alignment tab; the
+                        // cell settings panel on the right has the angle and the text control
+                        self.right_open = true;
+                        self.right_face = 0;
+                        return;
+                    }
                     _ => (None, ""),
                 };
                 match deg {

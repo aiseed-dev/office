@@ -12710,5 +12710,81 @@
  {
   "key": "flet_diff_cant_apply",
   "kind": "msg"
+ },
+ {
+  "key": "cb_bottom",
+  "kind": "msg"
+ },
+ {
+  "key": "cb_top",
+  "kind": "msg"
+ },
+ {
+  "key": "cb_left",
+  "kind": "msg"
+ },
+ {
+  "key": "cb_right",
+  "kind": "msg"
+ },
+ {
+  "key": "cb_none",
+  "kind": "msg"
+ },
+ {
+  "key": "cb_all",
+  "kind": "msg"
+ },
+ {
+  "key": "cb_outer",
+  "kind": "msg"
+ },
+ {
+  "key": "cb_inside",
+  "kind": "msg"
+ },
+ {
+  "key": "cb_inside_h",
+  "kind": "msg"
+ },
+ {
+  "key": "cb_inside_v",
+  "kind": "msg"
+ },
+ {
+  "key": "cb_style",
+  "kind": "msg"
+ },
+ {
+  "key": "cb_color",
+  "kind": "msg"
+ },
+ {
+  "key": "cell_align_format",
+  "kind": "msg"
+ },
+ {
+  "key": "cl_dollar",
+  "kind": "msg"
+ },
+ {
+  "key": "cl_euro",
+  "kind": "msg"
+ },
+ {
+  "key": "cl_pound",
+  "kind": "msg"
+ },
+ {
+  "key": "cl_rouble",
+  "kind": "msg"
+ },
+ {
+  "key": "cl_yen",
+  "kind": "msg"
+ },
+ {
+  "key": "rouble",
+  "kind": "msg"
  }
 ]

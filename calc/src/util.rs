@@ -1134,6 +1134,7 @@ pub(crate) fn currencies() -> Vec<(&'static str, &'static str, &'static str, usi
         (ui::item!("dollar").0, ui::item!("dollar").1, "$", 2),
         (ui::item!("euro").0, ui::item!("euro").1, "€", 2),
         (ui::item!("pound").0, ui::item!("pound").1, "£", 2),
+        (ui::item!("rouble").0, ui::item!("rouble").1, "₽", 2),
         (ui::item!("won").0, ui::item!("won").1, "₩", 0),
         (ui::item!("yuan").0, ui::item!("yuan").1, "¥", 2),
         (ui::item!("no_symbol").0, ui::item!("no_symbol").1, "", 0),
@@ -1323,6 +1324,9 @@ pub(crate) fn border_kinds() -> Vec<(&'static str, &'static str)> {
 
 /// 罫線の場所の鍵から、画面に出す見出しを引く。表に無ければ鍵をそのまま返す
 pub(crate) fn border_kind_label(key: &str) -> String {
+    if key == "inside_borders" {
+        return ui::t!("cb_inside").to_string();
+    }
     border_kinds()
         .iter()
         .find(|(k, _)| *k == key)

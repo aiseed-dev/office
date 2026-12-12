@@ -2390,30 +2390,21 @@ impl Calc {
             // 文字の向き: 本家のプリセット+任意の角度(第2便3段)
             "text-orient" => {
                 let at = self.pop_anchor();
-                let cur = self
-                    .sheet()
-                    .get(self.cursor)
-                    .and_then(|c| c.fmt.rotation)
-                    .unwrap_or(0);
-                // ✓ は見出しにだけ。鍵は素のまま(picks.rs の角度の引き当てが鍵で走る)
+                // Euro-Office's list: no heading and no check marks, the last row opens the
+                // alignment settings (here the right panel, which has the angle)
                 let items: Vec<(String, String)> = [
-                    (ui::item!("no_rotation"), 0i32),
-                    (ui::item!("rotate_up_45"), 45),
-                    (ui::item!("rotate_down_45"), 135),
-                    (ui::item!("vertical_stack_one_character"), 255),
-                    (ui::item!("rotate_up_90"), 90),
-                    (ui::item!("rotate_down_90"), 180),
+                    ui::item!("no_rotation"),
+                    ui::item!("rotate_up_45"),
+                    ui::item!("rotate_down_45"),
+                    ui::item!("vertical_stack_one_character"),
+                    ui::item!("rotate_up_90"),
+                    ui::item!("rotate_down_90"),
                 ]
                 .iter()
-                .map(|((k, l), deg)| {
-                    (
-                        k.to_string(),
-                        if *deg == cur { format!("✓ {l}") } else { l.to_string() },
-                    )
-                })
-                .chain(menu(&[ui::item!("other_type_angle")]))
+                .map(|(k, l)| (k.to_string(), l.to_string()))
+                .chain([("cell_align_format".to_string(), ui::t!("cell_align_format").to_string())])
                 .collect();
-                self.pick_note = Some(ui::t!("text_orientation_xlsx_convention").into());
+                self.pick_note = None;
                 self.pick_kind = "orient-pick";
                 self.pick = Some((items, at));
             }
@@ -4114,12 +4105,25 @@ impl Calc {
             "currency" => {
                 let at = self.pop_anchor();
                 self.pick_kind = "currency";
-                self.pick_note =
-                    Some(ui::t!("currency_symbol_belongs_sheet").into());
-                let items: Vec<(String, String)> = currencies()
-                    .iter()
-                    .map(|(k, l, _, _)| (k.to_string(), l.to_string()))
-                    .collect();
+                self.pick_note = None;
+                // Euro-Office's list: the symbol and the name, the five currencies it has first,
+                // then ours, and More formats at the end
+                let eo = [
+                    ("dollar", ui::t!("cl_dollar")),
+                    ("euro", ui::t!("cl_euro")),
+                    ("pound", ui::t!("cl_pound")),
+                    ("rouble", ui::t!("cl_rouble")),
+                    ("yen", ui::t!("cl_yen")),
+                ];
+                let mut items: Vec<(String, String)> =
+                    eo.iter().map(|(k, l)| (k.to_string(), l.to_string())).collect();
+                items.extend(
+                    currencies()
+                        .iter()
+                        .filter(|(k, _, _, _)| !eo.iter().any(|(e, _)| e == k))
+                        .map(|(k, l, _, _)| (k.to_string(), l.to_string())),
+                );
+                items.push(("currency_more".to_string(), ui::t!("nfl_more").to_string()));
                 self.pick = Some((items, at));
             }
             // **日付も選ばせる。** 見出しはその書式で描いた見本そのものなので、
