@@ -1496,6 +1496,29 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             }
         }
     }
+    // The pictures read from the file that were moved or resized in the app: their anchors in
+    // the carried drawing are rewritten; everything else of the drawing stays as it was
+    for (i, sh) in book.sheets.iter().enumerate() {
+        if sh.images.is_empty() {
+            continue;
+        }
+        let dpath = orig_sheet_rels.get(i).cloned().flatten().and_then(|onr| {
+            parse_rels(&onr)
+                .into_iter()
+                .find(|(_, ty, _, _)| ty.ends_with("/drawing"))
+                .map(|(_, _, t, _)| resolve_target(&t))
+        });
+        let Some(dpath) = dpath else { continue };
+        let cells = Cells { sh, basis: &book.col_basis };
+        for (name, buf) in carried.iter_mut() {
+            if *name == dpath {
+                let xml = String::from_utf8_lossy(buf).to_string();
+                if let Some(moved) = move_read_pictures(&xml, &sh.images, &cells) {
+                    *buf = moved.into_bytes();
+                }
+            }
+        }
+    }
     for (i, sh) in book.sheets.iter().enumerate() {
         if sh.images_new.is_empty() && sh.shapes_new.is_empty() {
             continue;
@@ -3422,6 +3445,150 @@ pub(super) fn image_anchor_xml(im: &book::SheetImage, rid: &str, svg_rid: Option
         id = id,
         blip = blip
     )
+}
+
+/// **Writes the new place of the pictures read from the file.** `imgs` are the sheet's read
+/// pictures: one made before the last save has `z == u32::MAX` and is the next of the last
+/// picture anchors of the drawing (the anchors a save appends, in the order of the model);
+/// the others are the anchor `z` of the drawing, counted as the reader counts them. An anchor
+/// whose picture still has the place and size it was read with stays byte for byte as it was.
+/// None when no anchor changes.
+fn move_read_pictures(xml: &str, imgs: &[book::SheetImage], cells: &Cells) -> Option<String> {
+    let theme: Vec<String> = book::theme::OFFICE.iter().map(|s| s.to_string()).collect();
+    let (entries, spans) = super::read::parse_drawing_anchors_spans(xml, &theme);
+    let is_pic = |e: usize| matches!(entries[e].5, super::read::DrawKind::Image(_));
+    let pics: Vec<usize> = (0..entries.len()).filter(|&e| is_pic(e)).collect();
+    let later = imgs.iter().filter(|im| im.z == u32::MAX).count();
+    let mut tail = pics[pics.len().saturating_sub(later)..].iter();
+    let mut patches: Vec<(usize, usize, String)> = Vec::new();
+    for im in imgs {
+        let e = if im.z == u32::MAX {
+            match tail.next() {
+                Some(e) => *e,
+                None => continue,
+            }
+        } else if (im.z as usize) < entries.len() && is_pic(im.z as usize) {
+            im.z as usize
+        } else {
+            continue;
+        };
+        let (at, ox, oy, cx, cy, _) = &entries[e];
+        let (ox, oy) = (*ox as f32 / 9525.0, *oy as f32 / 9525.0);
+        let (ow, oh) = (*cx as f32 / 9525.0, *cy as f32 / 9525.0);
+        let moved = im.at != *at || (im.dx_px - ox).abs() > 0.5 || (im.dy_px - oy).abs() > 0.5;
+        let sized = (im.width_px - ow).abs() > 0.5 || (im.height_px - oh).abs() > 0.5;
+        if !moved && !sized {
+            continue;
+        }
+        let (a, b) = spans[e];
+        if b > xml.len() || a >= b || spans.iter().filter(|s| **s == (a, b)).count() != 1 {
+            continue; // a group of drawings shares one anchor: not rewritten
+        }
+        if let Some(t) = rewrite_picture_anchor(&xml[a..b], im, (*at, ox, oy), sized, cells) {
+            patches.push((a, b, t));
+        }
+    }
+    if patches.is_empty() {
+        return None;
+    }
+    patches.sort_by_key(|p| std::cmp::Reverse(p.0));
+    let mut out = xml.to_string();
+    for (a, b, t) in patches {
+        out.replace_range(a..b, &t);
+    }
+    Some(out)
+}
+
+/// The integer inside `<{p}{name}>` of `text`
+fn anchor_int(text: &str, p: &str, name: &str) -> Option<i64> {
+    let open = format!("<{p}{name}>");
+    let i = text.find(&open)? + open.len();
+    text[i..].split('<').next()?.trim().parse().ok()
+}
+
+/// `<{p}from>` or `<{p}to>`: the cell and the offsets (EMU), written for a place in pixels
+fn anchor_corner(p: &str, tag: &str, at: book::Pos, dx: f32, dy: f32) -> String {
+    format!(
+        "<{p}{tag}><{p}col>{}</{p}col><{p}colOff>{}</{p}colOff><{p}row>{}</{p}row><{p}rowOff>{}</{p}rowOff></{p}{tag}>",
+        at.col, (dx * 9525.0).round() as i64, at.row, (dy * 9525.0).round() as i64
+    )
+}
+
+/// One picture anchor with its new place (and size when `sized`). A two cell anchor keeps
+/// the size it had when the picture only moved
+fn rewrite_picture_anchor(
+    text: &str,
+    im: &book::SheetImage,
+    old: (book::Pos, f32, f32),
+    sized: bool,
+    cells: &Cells,
+) -> Option<String> {
+    let name_end = text.find(|c: char| c == ' ' || c == '>')?;
+    let name = &text[1..name_end];
+    let p = match name.rfind(':') {
+        Some(i) => &name[..=i],
+        None => "",
+    };
+    let two = name.ends_with("twoCellAnchor");
+    if !two && !name.ends_with("oneCellAnchor") {
+        return None;
+    }
+    let replace = |t: &mut String, tag: &str, new: String| -> Option<()> {
+        let (open, close) = (format!("<{p}{tag}>"), format!("</{p}{tag}>"));
+        let a = t.find(&open)?;
+        let b = t[a..].find(&close)? + a + close.len();
+        t.replace_range(a..b, &new);
+        Some(())
+    };
+    let mut t = text.to_string();
+    let (at, dx, dy) = cells.within(im.at, im.dx_px, im.dy_px);
+    // The old end corner, before the start corner is replaced
+    let old_to = if two {
+        let to = book::Pos::new(anchor_int(&t[t.find(&format!("<{p}to>"))?..], p, "row")? as u32,
+            anchor_int(&t[t.find(&format!("<{p}to>"))?..], p, "col")? as u32);
+        let seg = &t[t.find(&format!("<{p}to>"))?..];
+        let (tx, ty) = (
+            anchor_int(seg, p, "colOff")? as f32 / 9525.0,
+            anchor_int(seg, p, "rowOff")? as f32 / 9525.0,
+        );
+        Some((to, tx, ty))
+    } else {
+        None
+    };
+    replace(&mut t, "from", anchor_corner(p, "from", at, dx, dy))?;
+    if let Some((to, tx, ty)) = old_to {
+        let (to2, tx2, ty2) = if sized {
+            cells.within(im.at, im.dx_px + im.width_px, im.dy_px + im.height_px)
+        } else {
+            // Moved by the same distance as the start corner
+            let (x0, y0) = cells.abs(old.0, old.1, old.2);
+            let (x1, y1) = cells.abs(im.at, im.dx_px, im.dy_px);
+            let (ex, ey) = cells.abs(to, tx, ty);
+            cells.within(book::Pos::new(0, 0), (ex + x1 - x0).max(0.0), (ey + y1 - y0).max(0.0))
+        };
+        replace(&mut t, "to", anchor_corner(p, "to", to2, tx2, ty2))?;
+    }
+    if sized {
+        let (cx, cy) = ((im.width_px * 9525.0).round() as i64, (im.height_px * 9525.0).round() as i64);
+        let ext = format!("<a:ext cx=\"{cx}\" cy=\"{cy}\"/>");
+        if !two {
+            let tag = format!("<{p}ext ");
+            let a = t.find(&tag)?;
+            let b = t[a..].find("/>")? + a + 2;
+            t.replace_range(a..b, &format!("<{p}ext cx=\"{cx}\" cy=\"{cy}\"/>"));
+        }
+        // The picture's own transform repeats the size
+        if let Some(x) = t.find("<a:xfrm") {
+            if let Some(a) = t[x..].find("<a:ext ").map(|a| a + x) {
+                if let Some(b) = t[a..].find("/>").map(|b| b + a + 2) {
+                    if !t[a..b].contains("uri=") {
+                        t.replace_range(a..b, &ext);
+                    }
+                }
+            }
+        }
+    }
+    Some(t)
 }
 
 /// The parts a picture is written as: `(extension, bytes)`. A picture of a format the package

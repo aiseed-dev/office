@@ -1738,12 +1738,19 @@ impl Calc {
                 // twice. After saving an ods they stay new: a later save as
                 // xlsx has no xlsx original to carry them over from
                 for sh in self.book.sheets.iter_mut().filter(|_| !as_ods) {
-                    let moved = std::mem::take(&mut sh.images_new);
+                    // The pictures made here are the last anchors of the drawing now; a
+                    // later move finds them by z = MAX (see the xlsx writer)
+                    let mut moved = std::mem::take(&mut sh.images_new);
+                    for im in &mut moved {
+                        im.z = u32::MAX;
+                    }
                     sh.images.extend(moved);
                     let moved = std::mem::take(&mut sh.shapes_new);
                     sh.shapes.extend(moved);
                 }
                 self.shape_sel = None;
+                self.img_sel = None;
+                self.img_drag = None;
                 self.point_edit = None;
             }
             Err(e) => self.status = ui::tf!("cant_save", e).into(),

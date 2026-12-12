@@ -28,10 +28,35 @@ impl Calc {
         None
     }
 
-    /// 画像(グラフ)の当たり判定。このアプリで挿した分(images_new)だけ —
-    /// 読み込んだ画像は原文持ち越しが正なので動かせない(押すとそう言う)
+    /// The selected picture `i`: the numbers count the pictures read from the file first and the
+    /// ones made in the app after them
+    pub(crate) fn img_ref(&self, i: usize) -> Option<&book::SheetImage> {
+        let sh = self.sheet();
+        match i.checked_sub(sh.images.len()) {
+            None => sh.images.get(i),
+            Some(k) => sh.images_new.get(k),
+        }
+    }
+
+    pub(crate) fn img_mut(&mut self, i: usize) -> Option<&mut book::SheetImage> {
+        let sh = self.sheet_mut();
+        let n = sh.images.len();
+        match i.checked_sub(n) {
+            None => sh.images.get_mut(i),
+            Some(k) => sh.images_new.get_mut(k),
+        }
+    }
+
+    /// 画像(グラフ)の当たり判定。上に描かれた物が先(このアプリで挿した分、次に読み込んだ分)。
+    /// 返す番号は `img_ref` の番号。読み込んだ画像の保存は、原文の drawing の
+    /// アンカーだけを書き換える
     pub(crate) fn image_at(&self, x: f32, y: f32) -> Option<(usize, (f32, f32), bool)> {
-        for (i, im) in self.sheet().images_new.iter().enumerate().rev() {
+        let n_read = self.sheet().images.len();
+        let all = self.sheet().images.iter().chain(self.sheet().images_new.iter()).enumerate();
+        // The ones read keep the file's order, the ones made here come after (as they are drawn)
+        let mut order: Vec<(usize, &book::SheetImage)> = all.collect();
+        order.sort_by_key(|(k, im)| if *k < n_read { (0u8, im.z, *k) } else { (1, 0, *k) });
+        for (i, im) in order.into_iter().rev() {
             let Some((sx, sy)) = self.cell_origin_px(im.at) else { continue };
             // Pictures scale with the zoom as the cells do
             let z = self.zoom;
@@ -45,37 +70,29 @@ impl Calc {
         None
     }
 
-    /// 読み込んだ画像(動かせない方)の上か
+    /// On a shape that the file had (a picture of the file is selected by `image_at`)
     pub(crate) fn read_image_at(&self, x: f32, y: f32) -> bool {
-        let on_image = self.sheet().images.iter().any(|im| {
-            self.cell_origin_px(im.at).is_some_and(|(sx, sy)| {
-                let z = self.zoom;
-                let (sx, sy) = (sx + im.dx_px * z, sy + im.dy_px * z);
-                x >= sx && x <= sx + im.width_px * z && y >= sy && y <= sy + im.height_px * z
-            })
-        });
         // Received shapes (a SmartArt's shapes, text art, any shape the file
         // had) are not selected, so they cannot be moved, resized, edited or
         // deleted: the save writes the original drawing as received, and an
         // edit would be lost. The click says so, like for a received picture
-        on_image
-            || self.sheet().shapes.iter().any(|sp| {
-                self.shape_rect(sp).is_some_and(|(sx, sy, w, h)| {
-                    x >= sx && x <= sx + w && y >= sy && y <= sy + h
-                })
+        self.sheet().shapes.iter().any(|sp| {
+            self.shape_rect(sp).is_some_and(|(sx, sy, w, h)| {
+                x >= sx && x <= sx + w && y >= sy && y <= sy + h
             })
+        })
     }
 
     /// 画像のドラッグ(移動 or 右下の掴みで大きさ変更)。図形と同じ作法
     pub(crate) fn image_drag_at(&mut self, x: f32, y: f32, shift: bool) {
         let Some((i, (gx, gy), (ox, oy), resize)) = self.img_drag else { return };
-        if self.sheet().images_new.len() <= i {
+        if self.img_ref(i).is_none() {
             return;
         }
         let z = self.zoom.max(0.01);
         if resize {
             // 比を保って大きさを変える(絵が歪まない)
-            let im = &mut self.sheet_mut().images_new[i];
+            let Some(im) = self.img_mut(i) else { return };
             let ratio = if im.width_px > 0.0 { im.height_px / im.width_px } else { 1.0 };
             im.width_px = ((x - ox) / z).max(16.0);
             im.height_px = (im.width_px * ratio).max(16.0);
@@ -97,7 +114,7 @@ impl Calc {
                 let at = Pos::new(r, c);
                 if let Some((cx0, cy0)) = self.cell_origin_px(at) {
                     let (dx, dy) = ((nx - cx0).max(0.0) / z, (ny - cy0).max(0.0) / z);
-                    let im = &mut self.sheet_mut().images_new[i];
+                    let Some(im) = self.img_mut(i) else { return };
                     if im.at != at || (im.dx_px - dx).abs() > 0.5 || (im.dy_px - dy).abs() > 0.5 {
                         im.at = at;
                         im.dx_px = dx;
@@ -169,11 +186,18 @@ impl Calc {
     /// 選んだ画像を消す(Del の実体)
     pub(crate) fn delete_selected_image(&mut self) -> bool {
         let Some(i) = self.img_sel.take() else { return false };
-        if self.sheet().images_new.len() <= i {
+        let n_read = self.sheet().images.len();
+        if i < n_read {
+            // The save keeps the drawing of the file, so a picture of the file stays
+            self.img_sel = Some(i);
+            self.status = ui::t!("images_loaded_file_cant").into();
+            return true;
+        }
+        if self.sheet().images_new.len() <= i - n_read {
             return false;
         }
         self.checkpoint();
-        self.sheet_mut().images_new.remove(i);
+        self.sheet_mut().images_new.remove(i - n_read);
         self.dirty = true;
         self.status = ui::t!("image_deleted_ctrl_z").into();
         true
@@ -345,13 +369,13 @@ impl Calc {
     /// Puts the selected picture back to the size of its pixels (Euro-Office's "Actual Size").
     pub(crate) fn image_actual_size(&mut self) {
         let Some(i) = self.img_sel else { return };
-        let Some(im) = self.sheet().images_new.get(i) else { return };
+        let Some(im) = self.img_ref(i) else { return };
         let Some((w, h)) = ops::image_px(&im.data) else {
             self.status = ui::t!("cant_read_image_choose").into();
             return;
         };
         self.checkpoint();
-        let im = &mut self.sheet_mut().images_new[i];
+        let Some(im) = self.img_mut(i) else { return };
         im.width_px = w as f32;
         im.height_px = h as f32;
         self.dirty = true;
@@ -362,12 +386,12 @@ impl Calc {
     /// proportions (Euro-Office's picture panel keeps them while the chain is on). One undo step.
     pub(crate) fn image_resize(&mut self, width: bool, cm: f32) {
         let Some(i) = self.img_sel else { return };
-        let Some(im) = self.sheet().images_new.get(i) else { return };
+        let Some(im) = self.img_ref(i) else { return };
         let px_ = (cm * 96.0 / 2.54).clamp(8.0, 4000.0);
         let (w, h) = (im.width_px.max(1.0), im.height_px.max(1.0));
         let (nw, nh) = if width { (px_, h * px_ / w) } else { (w * px_ / h, px_) };
         self.checkpoint();
-        let im = &mut self.sheet_mut().images_new[i];
+        let Some(im) = self.img_mut(i) else { return };
         im.width_px = nw;
         im.height_px = nh;
         self.dirty = true;
@@ -1127,6 +1151,40 @@ mod tests {
             // a shape made in the app is still selected
             this.sheet_mut().shapes_new.push(shape(false));
             assert!(this.shape_at(ox + 10.0, oy + 10.0).is_some());
+        });
+    }
+
+    /// A picture of the opened file is selected by a click at any zoom, and a drag moves its
+    /// anchor in the model (the xlsx writer then rewrites the anchor of the file)
+    #[gpui::test]
+    fn a_picture_of_the_file_is_selected_and_moved_at_any_zoom(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _| {
+            let at = Pos::new(4, 3);
+            this.sheet_mut().images.push(book::SheetImage {
+                at, dx_px: 4.0, dy_px: 2.0, width_px: 120.0, height_px: 80.0, data: vec![1], z: 0,
+            });
+            for zoom in [0.5f32, 1.0, 2.0] {
+                this.zoom = zoom;
+                this.img_sel = None;
+                let (ox, oy) = this.cell_origin_px(at).expect("cell is visible");
+                // The middle of the picture
+                let (x, y) = (ox + (4.0 + 60.0) * zoom, oy + (2.0 + 40.0) * zoom);
+                assert!(this.image_at(x, y).is_some(), "the picture is not hit at {zoom}");
+                assert!(this.image_at(x + 100.0 * zoom, y + 100.0 * zoom).is_none());
+                this.mouse_down_at(x, y, false, false, 1);
+                assert_eq!(this.img_sel, Some(0), "the picture is not selected at {zoom}");
+            }
+            // A drag of 3 columns to the right moves the anchor
+            this.zoom = 1.0;
+            let (ox, oy) = this.cell_origin_px(at).expect("cell is visible");
+            let (x, y) = (ox + 64.0, oy + 42.0);
+            this.mouse_down_at(x, y, false, false, 1);
+            this.image_drag_at(x + 3.0 * 64.0, y, false);
+            let im = &this.sheet().images[0];
+            assert_eq!(im.at.row, 4);
+            assert!(im.at.col >= 5, "the picture did not move: {:?}", im.at);
+            assert!(this.dirty);
         });
     }
 }

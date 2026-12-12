@@ -3480,7 +3480,7 @@ impl Render for Calc {
         let trace_arrows = self.trace_arrow_layer();
         // ---- 選択中の図形の枠と右下の掴み ----
         let img_frame = self.img_sel.and_then(|i| {
-            let im = self.sheet().images_new.get(i)?;
+            let im = self.img_ref(i)?;
             let (x, y) = self.cell_origin_px(im.at)?;
             // Pictures scale with the zoom as the cells do
             let z = self.zoom;

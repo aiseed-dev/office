@@ -2589,6 +2589,102 @@ mod image_roundtrip_tests {
             "足した方のアンカーが無い"
         );
     }
+
+    /// Two pictures written, read back and then moved or resized in the model: a save with the
+    /// file as the original puts them at the new place and leaves the other picture alone
+    #[test]
+    fn a_read_picture_that_was_moved_or_resized_is_written_at_its_new_place() {
+        let pic = |at: Pos, w: f32, h: f32| SheetImage { at, dx_px: 0.0, dy_px: 0.0, width_px: w, height_px: h, data: png(), z: 0 };
+        let mut b = Book::new();
+        b.sheets[0].set(Pos::parse("A1").unwrap(), Cell::input("x"));
+        b.sheets[0].images_new.push(pic(Pos::new(0, 0), 100.0, 50.0));
+        b.sheets[0].images_new.push(pic(Pos::new(10, 5), 200.0, 100.0));
+        let mut buf1 = Cursor::new(Vec::new());
+        write(&b, &mut buf1).expect("write");
+        buf1.set_position(0);
+        let (mut b2, _) = read(buf1.clone()).expect("read");
+        assert_eq!(b2.sheets[0].images.len(), 2);
+        // The first is moved, the second is made smaller
+        b2.sheets[0].images[0].at = Pos::new(3, 2);
+        b2.sheets[0].images[0].dx_px = 7.0;
+        b2.sheets[0].images[1].width_px = 120.0;
+        b2.sheets[0].images[1].height_px = 60.0;
+        let mut buf2 = Cursor::new(Vec::new());
+        write_with(&b2, Some(buf1.clone()), &mut buf2).expect("write");
+        buf2.set_position(0);
+        let (b3, _) = read(buf2.clone()).expect("read");
+        let ims = &b3.sheets[0].images;
+        assert_eq!(ims.len(), 2, "a picture was lost or doubled");
+        assert_eq!(ims[0].at, Pos::new(3, 2));
+        assert!((ims[0].dx_px - 7.0).abs() < 0.6, "{}", ims[0].dx_px);
+        assert!((ims[0].width_px - 100.0).abs() < 0.6, "the moved picture changed its size");
+        assert_eq!(ims[1].at, Pos::new(10, 5), "the other picture moved");
+        assert!((ims[1].width_px - 120.0).abs() < 0.6 && (ims[1].height_px - 60.0).abs() < 0.6);
+        assert_eq!(ims[0].data, png());
+
+        // A picture that was saved from the app (z is the maximum) is the last anchor
+        let (mut b4, _) = read(buf1.clone()).expect("read");
+        b4.sheets[0].images[1].z = u32::MAX;
+        b4.sheets[0].images[1].at = Pos::new(20, 1);
+        let mut buf4 = Cursor::new(Vec::new());
+        write_with(&b4, Some(buf1), &mut buf4).expect("write");
+        buf4.set_position(0);
+        let (b5, _) = read(buf4).expect("read");
+        assert_eq!(b5.sheets[0].images[0].at, Pos::new(0, 0));
+        assert_eq!(b5.sheets[0].images[1].at, Pos::new(20, 1));
+    }
+
+    /// A two cell anchor (as Excel writes a picture) keeps its size when the picture moves
+    #[test]
+    fn a_moved_two_cell_picture_keeps_its_size() {
+        let anchors = |from: (u32, u32), to: (u32, u32)| format!(
+            "<xdr:twoCellAnchor editAs=\"oneCell\"><xdr:from><xdr:col>{}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>\
+<xdr:to><xdr:col>{}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>\
+<xdr:pic><xdr:nvPicPr><xdr:cNvPr id=\"2\" name=\"p\"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed=\"rIdC1\"/></xdr:blipFill>\
+<xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1905000\" cy=\"952500\"/></a:xfrm></xdr:spPr></xdr:pic><xdr:clientData/></xdr:twoCellAnchor>",
+            from.0, from.1, to.0, to.1);
+        let mut b = Book::new();
+        b.sheets[0].set(Pos::parse("A1").unwrap(), Cell::input("x"));
+        b.sheets[0].images_new.push(SheetImage { at: Pos::new(1, 1), dx_px: 0.0, dy_px: 0.0, width_px: 200.0, height_px: 100.0, data: png(), z: 0 });
+        let mut buf1 = Cursor::new(Vec::new());
+        write(&b, &mut buf1).expect("write");
+        // Replace the one cell anchor of the file with a two cell anchor
+        let mut zin = zip::ZipArchive::new(Cursor::new(buf1.into_inner())).unwrap();
+        let mut out = Cursor::new(Vec::new());
+        {
+            let mut zw = zip::ZipWriter::new(&mut out);
+            for i in 0..zin.len() {
+                let mut f = zin.by_index(i).unwrap();
+                let name = f.name().to_string();
+                let mut data = Vec::new();
+                std::io::Read::read_to_end(&mut f, &mut data).unwrap();
+                if name.starts_with("xl/drawings/drawing") && name.ends_with(".xml") {
+                    let x = String::from_utf8(data).unwrap();
+                    let a = x.find("<xdr:oneCellAnchor>").unwrap();
+                    let e = x.find("</xdr:oneCellAnchor>").unwrap() + "</xdr:oneCellAnchor>".len();
+                    data = format!("{}{}{}", &x[..a], anchors((1, 1), (4, 6)), &x[e..]).into_bytes();
+                }
+                zw.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+                std::io::Write::write_all(&mut zw, &data).unwrap();
+            }
+            zw.finish().unwrap();
+        }
+        out.set_position(0);
+        let (mut b2, _) = read(out.clone()).expect("read");
+        assert_eq!(b2.sheets[0].images.len(), 1);
+        b2.sheets[0].images[0].at = Pos::new(8, 3);
+        let mut buf2 = Cursor::new(Vec::new());
+        write_with(&b2, Some(out), &mut buf2).expect("write");
+        let bytes = buf2.into_inner();
+        let mut z = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+        let name = z.file_names().find(|n| n.starts_with("xl/drawings/drawing") && n.ends_with(".xml")).unwrap().to_string();
+        let mut x = String::new();
+        std::io::Read::read_to_string(&mut z.by_name(&name).unwrap(), &mut x).unwrap();
+        // The corners moved by 7 rows and 2 columns, as the size is unchanged
+        assert!(x.contains("<xdr:from><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>8</xdr:row>"), "{x}");
+        assert!(x.contains("<xdr:to><xdr:col>6</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>13</xdr:row>"), "{x}");
+        assert!(x.contains("cx=\"1905000\""), "{x}");
+    }
 }
 
 #[cfg(test)]

@@ -1247,6 +1247,18 @@ pub(super) fn parse_drawing_anchors_with(
     xml: &str,
     theme: &[String],
 ) -> Vec<(Pos, i64, i64, i64, i64, DrawKind)> {
+    parse_drawing_anchors_spans(xml, theme).0
+}
+
+/// [`parse_drawing_anchors_with`] and, for each item, the byte range of the anchor element
+/// of the drawing part that it came from (the items of a group share one range)
+#[allow(clippy::type_complexity)]
+pub(super) fn parse_drawing_anchors_spans(
+    xml: &str,
+    theme: &[String],
+) -> (Vec<(Pos, i64, i64, i64, i64, DrawKind)>, Vec<(usize, usize)>) {
+    let mut anchor_start = 0usize;
+    let mut spans: Vec<(usize, usize)> = Vec::new();
     let mut r = Reader::from_str(xml);
     let mut buf = Vec::new();
     let mut out = Vec::new();
@@ -1342,6 +1354,9 @@ pub(super) fn parse_drawing_anchors_with(
         let ev = r.read_event_into(&mut buf);
         let start_pos = last_pos;
         last_pos = r.buffer_position() as usize;
+        while spans.len() < out.len() {
+            spans.push((anchor_start, start_pos));
+        }
         match ev {
             Ok(Event::Eof) | Err(_) => break,
             Ok(Event::Start(e)) => match local(e.name().as_ref()) {
@@ -1368,6 +1383,7 @@ pub(super) fn parse_drawing_anchors_with(
                     fallback_wo_tobasu = false;
                 }
                 t @ (b"oneCellAnchor" | b"twoCellAnchor" | b"absoluteAnchor") => {
+                    anchor_start = start_pos;
                     (col, row, cx, cy, embed, prst, fill, line) =
                         (None, None, None, None, None, None, None, None);
                     (off_x, off_y) = (0, 0);
@@ -1958,7 +1974,10 @@ pub(super) fn parse_drawing_anchors_with(
         }
         buf.clear();
     }
-    out
+    while spans.len() < out.len() {
+        spans.push((anchor_start, last_pos.max(anchor_start)));
+    }
+    (out, spans)
 }
 
 /// `_xlnm.Print_Titles` を(シート番号, 行の部, 列の部)に解く。

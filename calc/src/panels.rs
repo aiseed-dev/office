@@ -974,7 +974,7 @@ impl Calc {
     /// of ours has: the size (width and height, kept in proportion). Turning, flipping, opacity,
     /// the actual size and replacing the picture are not in the model of a picture.
     pub(crate) fn image_settings(&self, cx: &mut Context<Self>, us: f32, chrome: ui::theme::Chrome) -> Option<gpui::Div> {
-        let im = self.sheet().images_new.get(self.img_sel?)?;
+        let im = self.img_ref(self.img_sel?)?;
         let cm = |px_: f32| px_ / 96.0 * 2.54;
         let show = |v: f32| {
             let t = format!("{:.2}", v);
@@ -985,7 +985,7 @@ impl Calc {
         let spin = |id: &'static str, value: String, width: bool, cx: &mut Context<Self>| {
             let typed = value.split(' ').next().unwrap_or("").to_string();
             ui::controls::spinner(id, value, false, &chrome, us, cx, move |this: &mut Calc, up, _| {
-                let now = this.img_sel.and_then(|i| this.sheet().images_new.get(i))
+                let now = this.img_sel.and_then(|i| this.img_ref(i))
                     .map(|im| if width { im.width_px } else { im.height_px }).unwrap_or(0.0);
                 this.image_resize(width, now / 96.0 * 2.54 + if up { 0.1 } else { -0.1 });
             })
