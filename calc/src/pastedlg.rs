@@ -298,10 +298,7 @@ impl Calc {
         let radio = |id: String, text: &'static str, on: bool, pick: fn(&mut PasteDlg, usize), k: usize, cx: &mut Context<Self>| {
             div().id(gpui::SharedString::from(id)).flex().flex_row().items_center().gap(px(us * 6.0)).h(px(us * 26.0)).cursor_pointer()
                 .text_size(px(us * 11.0)).text_color(ch.text)
-                .child(div().w(px(us * 14.0)).h(px(us * 14.0)).rounded_full().border_1()
-                    .border_color(if on { ch.text } else { ch.control_border }).bg(ch.toolbar)
-                    .flex().items_center().justify_center()
-                    .children(on.then(|| div().w(px(us * 6.0)).h(px(us * 6.0)).rounded_full().bg(ch.text))))
+                .child(ui::controls::radio(on, true, &ch, us))
                 .child(text)
                 .on_mouse_down(gpui::MouseButton::Left, cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
