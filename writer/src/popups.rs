@@ -106,5 +106,6 @@ impl Writer {
             self.pick_kbd = false;
         }
         self.pop_prev = self.pop_state();
+        ui::theme::set_tips_hidden(self.pop_prev.any());
     }
 }

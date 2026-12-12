@@ -264,9 +264,21 @@ pub fn is_dark() -> bool {
     DARK.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+static TIPS_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Hides (or shows again) the tooltips that are built from now on. A screen sets this while a
+/// drop-down is open, so that the tooltip of the button just pressed does not cover the menu.
+pub fn set_tips_hidden(hidden: bool) {
+    TIPS_HIDDEN.store(hidden, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// A tooltip as Euro-Office draws it: the popover colour, a 1 px line, 5 px above and
 /// below and 12 px at the sides, the normal text size, at most 300 px wide, a soft shadow.
 pub fn tooltip(text: gpui::SharedString, scale: f32) -> Div {
+    // While a drop-down is open no tooltip is drawn (see `set_tips_hidden`)
+    if TIPS_HIDDEN.load(std::sync::atomic::Ordering::Relaxed) {
+        return div();
+    }
     let c = chrome(is_dark(), App::Doc);
     div()
         .px(px(12.0))
