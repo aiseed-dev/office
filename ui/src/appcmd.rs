@@ -25,6 +25,11 @@
 pub trait Screen {
     /// 画面の倍率(1.0 が 100%)
     fn zoom_mut(&mut self) -> &mut f32;
+    /// The next zoom in percent for the plus and minus commands and Ctrl+wheel. The default is
+    /// the spreadsheet rule (10 % steps, 10 to 500 %); the document editor has its own list.
+    fn zoom_step(&self, percent: u32, up: bool) -> u32 {
+        crate::zoom::step_sheet(percent, up)
+    }
     /// 画面が暗い側か
     fn dark_mut(&mut self) -> &mut bool;
     /// 画面の文字の大きさ(1.0 が 100%)。**紙やセルの大きさとは別**
@@ -44,9 +49,11 @@ pub fn run(s: &mut impl Screen, id: &str) -> bool {
         // 前は writer が黙って変え、calc だけ「ズーム {}%」と言っていた。
         // 言う方に揃える — 今の倍率が見えないと、戻したい時に困る
         "zoom-in" | "zoom-out" => {
+            let now = (*s.zoom_mut() * 100.0).round().max(1.0) as u32;
+            let next = s.zoom_step(now, id == "zoom-in");
             let z = s.zoom_mut();
-            *z = if id == "zoom-in" { (*z + 0.1).min(2.0) } else { (*z - 0.1).max(0.5) };
-            let pct = (*z * 100.0).round() as i32;
+            *z = next as f32 / 100.0;
+            let pct = next as i32;
             let msg = crate::tf!("zoom", pct);
             s.say(msg.to_string());
             true
@@ -135,20 +142,25 @@ mod tests {
     }
 
     #[test]
-    fn zoom_in_stops_at_two_hundred_percent() {
-        let mut f = Fake { zoom: 1.9, ..Default::default() };
+    fn zoom_in_goes_by_ten_and_stops_at_five_hundred_percent() {
+        let mut f = Fake { zoom: 4.95, ..Default::default() };
         assert!(run(&mut f, "zoom-in"));
+        assert!((f.zoom - 5.0).abs() < 1e-6, "{}", f.zoom);
         assert!(run(&mut f, "zoom-in"));
-        assert!((f.zoom - 2.0).abs() < 1e-6, "2倍を超えた: {}", f.zoom);
-        assert!(f.said.last().unwrap().contains("200"), "{:?}", f.said);
+        assert!((f.zoom - 5.0).abs() < 1e-6, "5倍を超えた: {}", f.zoom);
+        assert!(f.said.last().unwrap().contains("500"), "{:?}", f.said);
+        let mut g = Fake { zoom: 1.0, ..Default::default() };
+        assert!(run(&mut g, "zoom-in"));
+        assert!((g.zoom - 1.1).abs() < 1e-6, "{}", g.zoom);
     }
 
     #[test]
-    fn zoom_out_stops_at_fifty_percent() {
-        let mut f = Fake { zoom: 0.6, ..Default::default() };
+    fn zoom_out_goes_by_ten_and_stops_at_ten_percent() {
+        let mut f = Fake { zoom: 0.2, ..Default::default() };
         assert!(run(&mut f, "zoom-out"));
+        assert!((f.zoom - 0.1).abs() < 1e-6, "{}", f.zoom);
         assert!(run(&mut f, "zoom-out"));
-        assert!((f.zoom - 0.5).abs() < 1e-6, "半分を下回った: {}", f.zoom);
+        assert!((f.zoom - 0.1).abs() < 1e-6, "1割を下回った: {}", f.zoom);
     }
 
     /// 画面の明暗は押すたびに入れ替わります。**2つのアプリで同じ腕**なので、

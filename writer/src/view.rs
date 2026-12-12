@@ -1668,6 +1668,17 @@ impl Render for Writer {
                 // around it (see `doc_area`)
                 let viewport = div().flex_1().min_w(px(us * 0.0)).min_h(px(0.0)).relative().overflow_hidden()
                     .on_scroll_wheel(cx.listener(|this, e: &gpui::ScrollWheelEvent, _, cx| {
+                        // Ctrl+wheel zooms by the same steps as the plus and minus buttons
+                        if e.modifiers.control {
+                            let up = match e.delta {
+                                gpui::ScrollDelta::Pixels(p) => f32::from(p.y) > 0.0,
+                                gpui::ScrollDelta::Lines(l) => l.y > 0.0,
+                            };
+                            this.run_cmd(if up { "zoom-in" } else { "zoom-out" }, cx);
+                            this.relayout_keep();
+                            cx.notify();
+                            return;
+                        }
                         let (dx, dy) = ui::scrollbar::wheel(e, 40.0);
                         this.scroll_px(dy);
                         this.scroll_x(dx);

@@ -20,12 +20,30 @@ use std::rc::Rc;
 /// The percentages of the menu, and the steps of the plus and minus buttons.
 pub const STEPS: [u32; 10] = [50, 75, 100, 125, 150, 175, 200, 300, 400, 500];
 
-/// The next percentage up or down from `percent` (it stays at the ends of the list).
+/// The values that the plus and minus buttons and Ctrl+wheel walk through in the document
+/// editor (`zoom_values` of the editor's page control): 50 to 500 %.
+pub const DOC_STEPS: [u32; 35] = [
+    50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 210, 220, 230, 240, 250, 260, 270,
+    280, 290, 300, 320, 340, 360, 380, 400, 425, 450, 475, 500,
+];
+
+/// The next percentage up or down from `percent` in the document editor (it stays at the ends
+/// of the list).
 pub fn step(percent: u32, up: bool) -> u32 {
     if up {
-        STEPS.iter().copied().find(|s| *s > percent).unwrap_or(STEPS[STEPS.len() - 1])
+        DOC_STEPS.iter().copied().find(|s| *s > percent).unwrap_or(DOC_STEPS[DOC_STEPS.len() - 1])
     } else {
-        STEPS.iter().rev().copied().find(|s| *s < percent).unwrap_or(STEPS[0])
+        DOC_STEPS.iter().rev().copied().find(|s| *s < percent).unwrap_or(DOC_STEPS[0])
+    }
+}
+
+/// The spreadsheet editor's rule (`zoomDocument` of its status bar): round to a multiple of
+/// 10 %, then move by 10 %, between 10 % and 500 %.
+pub fn step_sheet(percent: u32, up: bool) -> u32 {
+    if up {
+        (percent / 10 * 10 + 10).min(500)
+    } else {
+        ((percent + 9) / 10 * 10).saturating_sub(10).max(10)
     }
 }
 
@@ -177,18 +195,31 @@ mod tests {
 
     #[test]
     fn plus_and_minus_move_along_the_menu_values() {
-        assert_eq!(step(100, true), 125);
-        assert_eq!(step(100, false), 75);
-        assert_eq!(step(110, true), 125);
-        assert_eq!(step(110, false), 100);
+        assert_eq!(step(100, true), 110);
+        assert_eq!(step(100, false), 90);
+        assert_eq!(step(105, true), 110);
+        assert_eq!(step(105, false), 100);
+        assert_eq!(step(300, true), 320);
+        assert_eq!(step(400, true), 425);
         assert_eq!(step(500, true), 500);
         assert_eq!(step(50, false), 50);
     }
 
     #[test]
+    fn the_sheet_rule_goes_by_ten_between_ten_and_five_hundred() {
+        assert_eq!(step_sheet(100, true), 110);
+        assert_eq!(step_sheet(105, true), 110);
+        assert_eq!(step_sheet(105, false), 100);
+        assert_eq!(step_sheet(100, false), 90);
+        assert_eq!(step_sheet(10, false), 10);
+        assert_eq!(step_sheet(500, true), 500);
+        assert_eq!(step_sheet(495, true), 500);
+    }
+
+    #[test]
     fn actions_give_the_new_percentage_or_ask_the_view_to_measure() {
         assert_eq!(ZoomAction::Set(75).apply(100), Some(75));
-        assert_eq!(ZoomAction::In.apply(200), Some(300));
+        assert_eq!(ZoomAction::In.apply(200), Some(210));
         assert_eq!(ZoomAction::FitPage.apply(100), None);
     }
 }

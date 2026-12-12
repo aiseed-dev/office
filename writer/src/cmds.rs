@@ -71,6 +71,10 @@ impl ui::appcmd::Screen for Writer {
     fn zoom_mut(&mut self) -> &mut f32 {
         &mut self.zoom
     }
+    /// The document editor walks through its own list (50 to 500 %)
+    fn zoom_step(&self, percent: u32, up: bool) -> u32 {
+        ui::zoom::step(percent, up)
+    }
     fn dark_mut(&mut self) -> &mut bool {
         &mut self.dark
     }
