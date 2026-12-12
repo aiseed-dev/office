@@ -325,9 +325,10 @@ impl Calc {
             // Text control, Conditional formatting ──
             let hd = move |t: &str| {
                 div().text_size(px(us * 12.0)).font_weight(gpui::FontWeight::BOLD)
-                    .text_color(ch.text).mb(px(us * 4.0)).child(t.to_string())
+                    .text_color(ch.text).line_height(px(us * 15.0)).mb(px(us * 8.0)).child(t.to_string())
             };
-            let sep = move || div().h(px(1.0)).my(px(us * 4.0)).bg(ch.divider);
+            // Euro-Office's separator: 8 px of room above and below the line
+            let sep = move || div().h(px(1.0)).my(px(us * 8.0)).bg(ch.divider);
             // A field like Euro-Office's combo box: the text at the left, an arrow at the right
             let field = move |id: &'static str| {
                 div().id(id).w_full().h(px(us * 22.0)).px(px(us * 6.0))
@@ -359,7 +360,7 @@ impl Calc {
 
             // Fill. The field names the kind of fill; it opens the list of colours
             let filled = f.fill.is_some() || f.fill_pattern.is_some() || f.fill_grad.is_some();
-            d = d.child(hd(ui::t!("cs_fill")));
+            d = d.child(hd(ui::t!("cs_fill")).mb(px(us * 4.0)));
             d = d.child(field("cs-fill")
                 .child(if filled { ui::t!("cs_color_fill") } else { ui::t!("cs_no_fill") })
                 .child(arrow())
@@ -397,7 +398,7 @@ impl Calc {
                 _ => (1.0, false),
             };
             let pen_rgb = self.pen_color.unwrap_or(0x000000);
-            d = d.child(hd(ui::t!("cs_borders")));
+            d = d.child(hd(ui::t!("cs_borders")).mb(px(us * 8.0)));
             d = d.child(div().flex().flex_row().items_center().justify_between().gap(px(us * 6.0))
                 .child(field("cs-pen-style").flex_1()
                     .child(div().w(px(us * 60.0)).h(px(lw * us)).bg(ch.text)
@@ -422,7 +423,7 @@ impl Calc {
                         this.pop_at = None;
                         cx.notify()
                     }))));
-            d = d.child(div().mt(px(us * 6.0)).text_size(px(us * 12.0)).text_color(ch.text2)
+            d = d.child(div().mt(px(us * 1.0)).text_size(px(us * 12.0)).text_color(ch.text2)
                 .child(ui::t!("cs_select_borders")));
             // The twelve buttons, in Euro-Office's order. Diagonal borders are not in our
             // model (a cell has four edges), so those two stay grey.
@@ -468,7 +469,7 @@ impl Calc {
             d = d.child(sep());
 
             // Indent
-            d = d.child(hd(ui::t!("cs_indent")));
+            d = d.child(hd(ui::t!("cs_indent")).mb(px(0.0)));
             d = d.child(spin("cs-indent", f.indent.to_string())
                 .child(div().flex().flex_col()
                     .child(spin_btn("ind-inc", "▲").on_click(cx.listener(|this, _, _, cx| {
@@ -479,13 +480,12 @@ impl Calc {
                         this.bump_indent(-1);
                         cx.notify()
                     })))));
-            d = d.child(sep());
 
             // Text orientation: the angle, upwards positive as Euro-Office counts it.
             // The model counts as xlsx does (0 to 90 up, 91 to 180 down, 255 stacked).
             let cur_angle = f.rotation.unwrap_or(0);
             let shown = if cur_angle <= 90 { cur_angle } else if cur_angle <= 180 { 90 - cur_angle } else { 0 };
-            d = d.child(hd(ui::t!("cs_orientation")));
+            d = d.child(hd(ui::t!("cs_orientation")).mt(px(us * 16.0)));
             d = d.child(div().flex().flex_row().items_center().gap(px(us * 8.0))
                 .child(div().text_size(px(us * 12.0)).text_color(ch.text2).child(ui::t!("cs_angle")))
                 .child(spin("cs-angle", format!("{shown} °"))
@@ -500,11 +500,10 @@ impl Calc {
                             this.set_rotation(if a >= 0 { a } else { 90 - a }, &format!("{a} °"));
                             cx.notify()
                         }))))));
-            d = d.child(sep());
 
             // Text control
-            d = d.child(hd(ui::t!("cs_control")));
-            d = d.child(div().flex().flex_col().gap(px(us * 6.0))
+            d = d.child(hd(ui::t!("cs_control")).mt(px(us * 16.0)));
+            d = d.child(div().flex().flex_col().gap(px(us * 7.0))
                 .child(check("cs-wrap", f.wrap, ui::t!("cs_wrap"))
                     .on_click(cx.listener(|this, _, _, cx| { this.run_cmd("wrap", cx); cx.notify() })))
                 .child(check("cs-shrink", f.shrink, ui::t!("cs_shrink"))
