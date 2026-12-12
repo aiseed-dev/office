@@ -1208,35 +1208,60 @@ impl Writer {
         let (c, us) = (look.c, look.us);
         let g = px(us * 8.0);
         let spin = |this: &Self, cx: &mut Context<Self>, label: &str, id: &'static str| {
-            this.dlg_labeled(look, label, this.rp_spin(cx, look, id, None)).flex_1().min_w(px(0.0))
+            this.dlg_labeled(look, label, this.rp_spin(cx, look, id, None).h(px(us * 24.0))).flex_1().min_w(px(0.0))
         };
         let mut left = div().flex().flex_col().gap(g).w(px(us * 180.0));
         left = left.child(look.dheader(ui::t!("dlg_margins")));
-        left = left.child(div().flex().flex_row().gap(g).child(spin(self, cx, ui::t!("rp_top"), "d-gt")).child(spin(self, cx, ui::t!("rp_bottom"), "d-gb")));
+        left = left.child(div().flex().flex_row().gap(g).child(spin(self, cx, ui::t!("dlg_mg_top"), "d-gt")).child(spin(self, cx, ui::t!("rp_bottom"), "d-gb")));
         left = left.child(div().flex().flex_row().gap(g).child(spin(self, cx, ui::t!("rp_left"), "d-gl")).child(spin(self, cx, ui::t!("rp_right"), "d-gr")));
         left = left.child(look.dheader(ui::t!("dlg_print_orient")).mt(px(us * 6.0)));
-        left = left.child(self.rp_combo_box(cx, look, "d-gor", None));
+        left = left.child(self.rp_combo_box_h(cx, look, "d-gor", None, 24.0));
         if let Some(e) = self.margins_error() {
             left = left.child(div().text_size(px(us * 11.0)).text_color(gpui::rgb(0xCB2431)).child(e));
         }
-        // The preview: the page with the margins drawn as a frame (162 x 120 px as there)
+        // The preview as sdkjs draws it (SetDrawImagePreviewMargins): a 162 x 120 canvas inside a
+        // 1 px border, the page fitted into it with a 10 px offset, white with a black outline,
+        // and lines of text one pixel thick every two pixels in groups of four
         let (pw, ph) = (self.dn("d-gw").max(0.1), self.dn("d-gh").max(0.1));
-        let k = (150.0 / pw).min(108.0 / ph);
-        let (bw, bh) = (us * pw * k, us * ph * k);
-        let inner = div().absolute().left(px(us * self.dn("d-gl") * k)).top(px(us * self.dn("d-gt") * k))
-            .right(px(us * self.dn("d-gr") * k)).bottom(px(us * self.dn("d-gb") * k)).border_1().border_color(c.text2)
-            .flex().flex_col().gap(px(us * 2.0)).p(px(us * 2.0)).overflow_hidden();
-        // Lines of text in the text area, as Euro-Office's preview shows
-        let lines = (((ph - self.dn("d-gt") - self.dn("d-gb")) * k) / 3.0).floor().max(0.0) as usize;
-        let mut inner = inner;
-        for _ in 0..lines {
-            inner = inner.child(div().flex_none().h(px(us * 1.0)).bg(c.text2));
+        let (w_px, h_px, off) = (142.0f32, 100.0f32, 10.0f32);
+        let (pgw, pgh, pgx, pgy) = if pw / ph > w_px / h_px {
+            let h = (w_px / (pw / ph)).floor();
+            (w_px, h, off, off + ((h_px - h) / 2.0).floor())
+        } else {
+            let w = (h_px * (pw / ph)).floor();
+            (w, h_px, off + ((w_px - w) / 2.0).floor(), off)
+        };
+        let black = gpui::black();
+        let rect = |x: f32, y: f32, w: f32, h: f32| div().absolute().left(px(us * x)).top(px(us * y)).w(px(us * w)).h(px(us * h)).bg(black);
+        let mut canvas = div().relative().w(px(us * 162.0)).h(px(us * 120.0)).child(
+            div().absolute().left(px(us * pgx)).top(px(us * pgy)).w(px(us * (pgw + 1.0))).h(px(us * (pgh + 1.0)))
+                .bg(gpui::white()).border_1().border_color(black));
+        let l = pgx + (self.dn("d-gl").abs() * pgw / pw).floor();
+        let t = pgy + (self.dn("d-gt").abs() * pgh / ph).floor();
+        let r = pgx + pgw - (self.dn("d-gr").abs() * pgw / pw).floor();
+        let b = pgy + pgh - (self.dn("d-gb").abs() * pgh / ph).floor();
+        if l < r && t < b {
+            let lf = l + ((r - l) / 8.0).floor();
+            let rf = l + ((r - l) / 3.0).floor();
+            let mut cur = t;
+            'text: loop {
+                for (x0, x1) in [(lf, r), (l, r), (l, r), (l, rf)] {
+                    canvas = canvas.child(rect(x0, cur, x1 - x0, 1.0));
+                    cur += 2.0;
+                    if cur >= b {
+                        break 'text;
+                    }
+                }
+                cur += 4.0;
+                if cur >= b {
+                    break;
+                }
+            }
         }
-        let page = div().relative().w(px(bw)).h(px(bh)).bg(gpui::white()).border_1().border_color(c.control_border).child(inner);
         let right = div().flex().flex_col().gap(px(us * 2.0)).child(look.dheader(ui::t!("dlg_preview")))
-            .child(div().w(px(us * 162.0)).h(px(us * 120.0)).flex().items_center().justify_center().child(page));
+            .child(div().w(px(us * 164.0)).h(px(us * 122.0)).border_1().border_color(c.control_border).child(canvas));
         let body = div().flex().flex_row().gap(px(us * 16.0)).child(left).child(right);
-        self.dlg_window_scroll(cx, look, ui::t!("dlg_margins"), 400.0, 272.0, &[""], 0, body, false)
+        self.dlg_window_scroll(cx, look, ui::t!("dlg_margins"), 400.0, 300.0, &[""], 0, body, false)
     }
 }
 

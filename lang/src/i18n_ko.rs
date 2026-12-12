@@ -2892,6 +2892,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("cap_show_right", "오른쪽 패널"),
     ("dlg_page_size", "페이지 크기"),
     ("dlg_margins", "여백"),
+    ("dlg_mg_top", "위쪽"),
     ("dlg_preset", "미리 설정된"),
     ("dlg_preview", "미리보기"),
     ("pg_custom_size", "사용자 정의 페이지 크기"),

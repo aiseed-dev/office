@@ -2892,6 +2892,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("cap_show_right", "右侧面板"),
     ("dlg_page_size", "页面大小"),
     ("dlg_margins", "边距"),
+    ("dlg_mg_top", "上"),
     ("dlg_preset", "预设置"),
     ("dlg_preview", "预览"),
     ("pg_custom_size", "自定义页面大小"),

@@ -934,6 +934,11 @@ impl Writer {
 
     /// A drop-down: the item now, and the list below it while it is open
     pub(crate) fn rp_combo_box(&self, cx: &mut Context<Self>, look: &Look, id: &'static str, w: Option<f32>) -> gpui::Div {
+        self.rp_combo_box_h(cx, look, id, w, ui::theme::size::CONTROL_H)
+    }
+
+    /// [`Self::rp_combo_box`] with the box `h` px high (the margins dialog's are 24 px)
+    pub(crate) fn rp_combo_box_h(&self, cx: &mut Context<Self>, look: &Look, id: &'static str, w: Option<f32>, h: f32) -> gpui::Div {
         let items = Self::rp_items(id);
         let now = self.rp_current_item(id);
         let text = items.iter().find(|(k, _)| *k == now).map(|(_, l)| *l).unwrap_or("");
@@ -957,7 +962,7 @@ impl Writer {
                 t.rp_commit();
                 t.rp_combo = if t.rp_combo == Some(id) { None } else { Some(id) };
             },
-        ));
+        ).h(px(us * h)));
         if open {
             // The list floats over what is below the box and scrolls when it is long, as Euro-Office's
             let mut list = div().id(SharedString::from(format!("rpl-{id}"))).flex().flex_col().w_full().max_h(px(us * 208.0)).overflow_y_scroll().occlude().on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -975,7 +980,7 @@ impl Writer {
                         cx.notify()
                     })));
             }
-            col = col.child(gpui::deferred(div().absolute().left(px(0.0)).top(px(us * 24.0)).w_full().child(list)).with_priority(2));
+            col = col.child(gpui::deferred(div().absolute().left(px(0.0)).top(px(us * (h + 2.0))).w_full().child(list)).with_priority(2));
         }
         col
     }

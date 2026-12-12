@@ -2892,6 +2892,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("cap_show_right", "右パネル"),
     ("dlg_page_size", "ページのサイズ"),
     ("dlg_margins", "余白"),
+    ("dlg_mg_top", "トップ"),
     ("dlg_preset", "プリセット"),
     ("dlg_preview", "プレビュー"),
     ("pg_custom_size", "ユーザー設定のページ サイズ"),

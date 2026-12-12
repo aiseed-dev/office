@@ -2892,6 +2892,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("cap_show_right", "Right Panel"),
     ("dlg_page_size", "Sayfa Boyutu"),
     ("dlg_margins", "Margins"),
+    ("dlg_mg_top", "Top"),
     ("dlg_preset", "Ön ayar"),
     ("dlg_preview", "Önizleme"),
     ("pg_custom_size", "Özel sayfa boyutu"),

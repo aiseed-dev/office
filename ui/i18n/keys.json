@@ -12156,6 +12156,10 @@
   "kind": "msg"
  },
  {
+  "key": "dlg_mg_top",
+  "kind": "msg"
+ },
+ {
   "key": "dlg_preset",
   "kind": "msg"
  },
