@@ -892,7 +892,7 @@ impl Calc {
             d.sel = d.sel.saturating_sub(1);
         } else if self.dv_menu_move(false) {
             // 入力規則の小窓のドロップダウン(手順3)
-        } else if self.pick_filtering() {
+        } else if self.pick_filtering() || self.fn_complete_open() {
             self.pick_move(false);
         } else {
             self.move_cursor(-1, 0);
@@ -921,7 +921,7 @@ impl Calc {
             d.sel = (d.sel + 1).min(n.saturating_sub(1));
         } else if self.dv_menu_move(true) {
             // 入力規則の小窓のドロップダウン(手順3)
-        } else if self.pick_filtering() {
+        } else if self.pick_filtering() || self.fn_complete_open() {
             self.pick_move(true);
         } else {
             self.move_cursor(1, 0);
@@ -1092,6 +1092,12 @@ impl Calc {
         }
         if self.form.is_some() {
             self.form_tab(false);
+            cx.notify();
+            return;
+        }
+        // The function list of a formula being typed: Tab inserts the selected function
+        if self.fn_complete_open() {
+            self.pick_confirm(cx);
             cx.notify();
             return;
         }
@@ -1440,6 +1446,13 @@ impl Calc {
         // The cell format panel applies its changes at once: Enter closes it, as OK does
         if self.fmt_panel.is_some() {
             self.fmt_panel = None;
+            cx.notify();
+            return;
+        }
+        // The function list of a formula being typed: once an arrow key has chosen a row,
+        // Enter inserts that function (otherwise it ends the entry, as in Excel)
+        if self.fn_complete_open() && self.pick_kbd {
+            self.pick_confirm(cx);
             cx.notify();
             return;
         }

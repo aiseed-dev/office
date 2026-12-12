@@ -122,6 +122,35 @@ mod freeze_tests {
 }
 
 #[cfg(test)]
+mod fn_complete_tests {
+    use crate::*;
+
+    #[gpui::test]
+    fn the_function_list_takes_the_arrow_keys_and_inserts_the_chosen_function(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            this.input = Editor::new("=su");
+            this.input.move_to(3, false);
+            this.formula_assist();
+            assert!(this.fn_complete_open(), "the function list does not open");
+            let names: Vec<String> = this.pick.as_ref().unwrap().0.iter().map(|(k, _)| k.clone()).collect();
+            assert!(names.len() >= 3, "{names:?}");
+            // Down moves in the list (and does not leave the cell)
+            this.pick_move(true);
+            assert!(this.pick_kbd);
+            assert_eq!(this.pick_sel, 1);
+            this.pick_move(true);
+            this.pick_move(false);
+            assert_eq!(this.pick_sel, 1);
+            // The chosen function replaces the typed name
+            this.pick_confirm(cx);
+            assert_eq!(this.input.text(), format!("={}(", names[1]));
+            assert!(!this.fn_complete_open());
+        });
+    }
+}
+
+#[cfg(test)]
 mod size_grip_tests {
     use crate::*;
 

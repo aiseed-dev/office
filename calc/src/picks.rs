@@ -57,6 +57,11 @@ impl Calc {
         self.pick_sel = 0;
     }
 
+    /// The function list of a formula being typed is open (it takes the arrow keys, Tab and Enter)
+    pub(crate) fn fn_complete_open(&self) -> bool {
+        self.pick.is_some() && self.pick_kind == "fn-complete" && self.editing()
+    }
+
     /// 一覧の中の選択を1つ動かす(↑↓)。**絞り込み後の件数**で端を止める。
     pub(crate) fn pick_move(&mut self, down: bool) {
         let n = self.pick_visible().len();
@@ -2637,6 +2642,9 @@ impl Calc {
             if !cands.is_empty() {
                 if let Some((x, y)) = self.cell_origin_px(self.cursor) {
                     let h = self.row_px(self.cursor.row);
+                    // Each typed character starts the choice over
+                    self.pick_kbd = false;
+                    self.pick_sel = 0;
                     self.pick_kind = "fn-complete";
                     // 関数名は式に打ち込む字そのもの — **絶対に訳さない**
                     self.pick = Some((plain(cands), (x, y + h)));
