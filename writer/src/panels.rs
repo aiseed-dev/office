@@ -1744,7 +1744,22 @@ impl Writer {
                 font: draw_with_font.then(|| if font_draws_its_name(key) { key.to_string() } else { String::new() }),
             },
             &[],
-            |_| None,
+            move |key: &str| {
+                if kind != "sp-borders" {
+                    return None;
+                }
+                // Euro-Office's icon of each side or set of sides
+                Some(match key {
+                    "bottom" => "border-bottom",
+                    "top" => "border-top",
+                    "left" => "border-left",
+                    "right" => "border-right",
+                    "none" => "border-no",
+                    "all" => "border-all",
+                    "outer" => "border-out",
+                    _ => "border-insidehor",
+                })
+            },
             &checked,
             &separators,
             &self.list_scroll,

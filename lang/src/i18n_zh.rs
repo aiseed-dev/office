@@ -2946,6 +2946,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("bd_none", "无边框"),
     ("bd_all", "所有边框"),
     ("bd_inside_h", "内部横向边框"),
+    ("bd_outer", "外部边框"),
     ("fn_cat_last10", "最后10个使用"),
     ("case_sentence", "句首字母大写"),
     ("case_lower", "小写"),

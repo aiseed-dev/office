@@ -2946,6 +2946,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("bd_none", "테두리 없음"),
     ("bd_all", "모든 테두리"),
     ("bd_inside_h", "내부 가로 테두리"),
+    ("bd_outer", "바깥쪽 테두리"),
     ("fn_cat_last10", "지난 10가지 되살리기 목록"),
     ("case_sentence", "문장의 첫 글자를 대문자로"),
     ("case_lower", "소문자"),

@@ -2027,6 +2027,7 @@ impl Writer {
                 ("right".into(), ui::t!("bd_right").to_string()),
                 ("none".into(), ui::t!("bd_none").to_string()),
                 ("all".into(), ui::t!("bd_all").to_string()),
+                ("outer".into(), ui::t!("bd_outer").to_string()),
                 ("between".into(), ui::t!("bd_inside_h").to_string()),
             ],
             "sp-fontcolor" => {
@@ -2177,11 +2178,14 @@ impl Writer {
                         "left" => bd.left = !bd.left,
                         "right" => bd.right = !bd.right,
                         "between" => bd.between = !bd.between,
-                        "all" => {
+                        "all" | "outer" => {
                             bd.top = true;
                             bd.bottom = true;
                             bd.left = true;
                             bd.right = true;
+                            if key == "all" {
+                                bd.between = true;
+                            }
                         }
                         _ => bd = Default::default(),
                     }

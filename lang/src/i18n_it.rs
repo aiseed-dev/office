@@ -2946,6 +2946,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("bd_none", "Nessun bordo"),
     ("bd_all", "Tutti i bordi"),
     ("bd_inside_h", "Bordi orizzontali interni"),
+    ("bd_outer", "Bordi esterni"),
     ("fn_cat_last10", "Gli ultimi 10 utilizzati"),
     ("case_sentence", "Forma della frase."),
     ("case_lower", "minuscolo"),

@@ -3097,6 +3097,7 @@
  "bd_none": "無框線",
  "bd_all": "所有框線",
  "bd_inside_h": "內部水平邊框",
+ "bd_outer": "外框線",
  "fn_cat_last10": "最近使用過的函數",
  "case_sentence": "句首大寫",
  "case_lower": "小寫",

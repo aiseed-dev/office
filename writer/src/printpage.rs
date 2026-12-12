@@ -85,17 +85,8 @@ impl Writer {
                 (checked, Vec::new())
             }
             "sp-borders" => {
-                let b = self.rp_para().map(|p| p.border).unwrap_or_default();
-                let mut checked = Vec::new();
-                for (k, on) in [("bottom", b.bottom), ("top", b.top), ("left", b.left), ("right", b.right), ("between", b.between)] {
-                    if on {
-                        checked.push(k.to_string());
-                    }
-                }
-                if !(b.top || b.bottom || b.left || b.right || b.between) {
-                    checked.push("none".to_string());
-                }
-                (checked, vec!["none".to_string()])
+                // Euro-Office's list has an icon at each row and no check marks
+                (Vec::new(), vec!["none".to_string()])
             }
             _ => (Vec::new(), Vec::new()),
         }

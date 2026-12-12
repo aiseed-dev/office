@@ -2946,6 +2946,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("bd_none", "Keine Rahmen"),
     ("bd_all", "Alle Rahmenlinien"),
     ("bd_inside_h", "Innere horizontale Rahmenlinien"),
+    ("bd_outer", "Rahmenlinien außen"),
     ("fn_cat_last10", "10 zuletzt verwendete"),
     ("case_sentence", "Ersten Buchstaben im Satz großschreiben."),
     ("case_lower", "Kleinbuchstaben"),
