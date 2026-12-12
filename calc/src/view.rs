@@ -1891,7 +1891,7 @@ impl Render for Calc {
 
         // 当たり判定(cell_at)と同じ並びを使う — ずれるとクリックが別のセルに入る
         let visible: Vec<u32> = self.visible_rows();
-        for r in visible {
+        for r in visible.iter().copied() {
             let rh = self.row_px(r);
             let row_on = (hl_a.row..=hl_b.row).contains(&r) || r == self.cursor.row;
             // 絞り込みで残った行の番号は青(Excel の作法 — 絞り込み中と一目で分かる)
@@ -2030,7 +2030,10 @@ impl Render for Calc {
                     .w(px(self.col_px(c))).h(px(rh))
                     .when(grid_r, |d| d.border_r_1())
                     .when(grid_b, |d| d.border_b_1())
-                    .border_color(if self.gridlines { rgb(sheet_gridline(dk)) } else { rgb(0xFFFFFF) })
+                    // The grid lines are drawn as children below, not as the border colour:
+                    // GPUI clips the children of an element to its padding box when the
+                    // border has a colour, and the cell borders must reach the grid line
+                    .border_color(gpui::transparent_black())
                     .bg(rgb(0xFFFFFF))
                     .flex().items_center()
                     // 2 px each side as on paper (paper::grid::MASU_PAD_MM) and in Excel
@@ -2071,6 +2074,36 @@ impl Render for Calc {
                 // 単色で描いていると、掛けた柄が画面に出ない
                 let (bgv, pat) = cell_background(&f, base);
                 d = d.bg(bgv);
+                // A filled cell covers the grid lines on its edges (Excel hides them): the
+                // lines at its right and bottom edge take its fill, and a line at the edge
+                // of a filled neighbour takes the neighbour's fill
+                let own_filled = f.fill.is_some() || ck.fill.is_some();
+                let (bl_r, fill_r) = if grid_r && vis_cols.contains(&(c + 1)) {
+                    self.edge_look(Pos::new(r, c + 1))
+                } else {
+                    Default::default()
+                };
+                let (bl_b, fill_b) = if grid_b && visible.contains(&(r + 1)) {
+                    self.edge_look(Pos::new(r + 1, c))
+                } else {
+                    Default::default()
+                };
+                // A filled cell covers the grid line itself: its fill shows in the border area
+                if self.gridlines && !own_filled {
+                    d = d.relative();
+                    for (fill, horiz, on) in [(&fill_r, false, grid_r), (&fill_b, true, grid_b)] {
+                        if !on {
+                            continue;
+                        }
+                        let col = fill.as_deref().map(hex).unwrap_or_else(|| rgb(sheet_gridline(dk)).into());
+                        let b = div().absolute().bg(col);
+                        d = d.child(if horiz {
+                            b.left(px(0.0)).right(px(-1.0)).bottom(px(-1.0)).h(px(1.0))
+                        } else {
+                            b.top(px(0.0)).bottom(px(-1.0)).right(px(-1.0)).w(px(1.0))
+                        });
+                    }
+                }
                 // A gradient that follows the cell is a picture under the text: the linear
                 // background above stands for it where the picture cannot be made
                 if let Some(g) = f.fill_grad.as_ref().filter(|g| g.path.is_some() && g.stops.len() >= 2) {
@@ -2168,11 +2201,28 @@ impl Render for Calc {
                 // 黒くなり、外枠が格子に化ける(発注者報告)。
                 // 辺ごとに細い線を重ねて描く
                 let ink = rgb(0x1B1B1B);
-                if f.borders.any() && in_merge.is_none() {
+                // A border shared by two cells is one line on the cell edge, the pixel of
+                // the grid line: each cell draws its bottom and right edges there, taking
+                // the heavier of its own edge and the neighbour's facing edge, and draws
+                // its top and left edges only where no cell lies above or to the left
+                let mut eb = f.borders;
+                if in_merge.is_none() {
+                    eb.bottom = heavier_edge(eb.bottom, bl_b.top);
+                    eb.right = heavier_edge(eb.right, bl_r.left);
+                    if r > 0 && visible.contains(&(r - 1)) {
+                        eb.top = book::Edge::OFF;
+                    }
+                    if c > 0 && vis_cols.contains(&(c - 1)) {
+                        eb.left = book::Edge::OFF;
+                    }
+                }
+                // How far the bottom and right bars move out to cover the grid line
+                let (shift_r, shift_b) = (if grid_r { -1.0 } else { 0.0 }, if grid_b { -1.0 } else { 0.0 });
+                if eb.any() && in_merge.is_none() {
                     d = d.relative();
                     // 1辺を線種どおりに描く。破線系は gpui の破線、
                     // 二重線は1px2本(間1px)。太さは線種から(hair=細実線)
-                    let edge_bars = |e: book::Edge, horiz: bool, start: bool|
+                    let edge_bars = |e: book::Edge, horiz: bool, start: bool, shift: f32|
                         -> Vec<gpui::AnyElement> {
                         if !e.on {
                             return Vec::new();
@@ -2194,14 +2244,14 @@ impl Render for Calc {
                                 .bg(col).into_any_element()
                         };
                         if e.style == book::BStyle::Double {
-                            return vec![solid(0.0, 1.0), solid(2.0, 1.0)];
+                            return vec![solid(shift, 1.0), solid(shift + 2.0, 1.0)];
                         }
                         if e.style.dashed() {
                             // 破線: 1px の破線を太さぶん重ねる
                             return (0..w.round() as i32)
                                 .map(|i| {
                                     let b = div().absolute();
-                                    let b = place(b, i as f32);
+                                    let b = place(b, i as f32 + shift);
                                     let b = if horiz {
                                         b.h(px(1.0)).border_t_1()
                                     } else {
@@ -2211,13 +2261,13 @@ impl Render for Calc {
                                 })
                                 .collect();
                         }
-                        vec![solid(0.0, w)]
+                        vec![solid(shift, w)]
                     };
-                    for bar in edge_bars(f.borders.top, true, true)
+                    for bar in edge_bars(eb.top, true, true, 0.0)
                         .into_iter()
-                        .chain(edge_bars(f.borders.bottom, true, false))
-                        .chain(edge_bars(f.borders.left, false, true))
-                        .chain(edge_bars(f.borders.right, false, false))
+                        .chain(edge_bars(eb.bottom, true, false, shift_b))
+                        .chain(edge_bars(eb.left, false, true, 0.0))
+                        .chain(edge_bars(eb.right, false, false, shift_r))
                     {
                         d = d.child(bar);
                     }
@@ -6449,6 +6499,17 @@ fn avatar_colour(name: &str) -> gpui::Rgba {
 /// The colour of the gridlines of the sheet. The sheet keeps its white cells and its light grey
 /// lines in the dark theme, as Euro-Office does (measured in its theme-night: CACACA); only the
 /// chrome and the headings turn dark.
+/// The heavier of two edges that face each other across a cell boundary; `a` wins a tie
+fn heavier_edge(a: book::Edge, b: book::Edge) -> book::Edge {
+    if !a.on {
+        b
+    } else if b.on && b.style.px() > a.style.px() {
+        b
+    } else {
+        a
+    }
+}
+
 fn sheet_gridline(_dark: bool) -> u32 {
     0xCACACA
 }

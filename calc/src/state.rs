@@ -1463,6 +1463,29 @@ impl Calc {
         }
     }
 
+    /// The borders and the fill colour of a cell as drawn on the screen: its own format
+    /// over the table style it lies in. The neighbours of a cell use it to draw a shared
+    /// border once and to cover the grid line between filled cells
+    pub(crate) fn edge_look(&self, p: Pos) -> (book::Borders, Option<String>) {
+        let cell = self.sheet().get(p);
+        let mut b = cell.map(|c| c.fmt.borders).unwrap_or_default();
+        let mut fill = cell.and_then(|c| c.fmt.fill.clone());
+        if let Some(tl) = book::table_style::look_at(&self.sheet().tables, &self.book.theme, p) {
+            for (own, from) in [(&mut b.top, tl.top), (&mut b.bottom, tl.bottom),
+                                (&mut b.left, tl.left), (&mut b.right, tl.right)] {
+                if !own.on {
+                    if let Some(e) = from {
+                        *own = e;
+                    }
+                }
+            }
+            if fill.is_none() {
+                fill = tl.fill;
+            }
+        }
+        (b, fill)
+    }
+
     pub(crate) fn visible_rows(&self) -> Vec<u32> {
         let hidden = &self.sheet().row_hidden;
         let fit = self.rows_fit();
