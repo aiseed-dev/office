@@ -1175,14 +1175,14 @@ impl Writer {
                 self.open_list = opens.then_some("hyphenation");
                 self.pick_sel = 0;
             }
-            // コメントの印と一覧の表示(見え方だけ)
+            // Show Comments opens the comments panel of the left strip, or closes it when it is
+            // open (the button is pressed while the panel is open)
             "co-showcomment" => {
-                self.show_comments = !self.show_comments;
-                self.status = if self.show_comments {
-                    ui::t!("comments_shown").into()
+                if self.nav_open && self.nav_tab == 1 && !self.left_off {
+                    self.nav_open = false;
                 } else {
-                    ui::t!("comments_hidden_still_there").into()
-                };
+                    self.lp_select(1);
+                }
             }
             // カーソルの段落のコメントを外す
             "co-delcomment" => {

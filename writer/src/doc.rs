@@ -2792,7 +2792,7 @@ impl Writer {
             "line-numbers" => self.line_numbers,
             "direction" => self.doc.vertical,
             "track-changes" => self.track,
-            "co-showcomment" => self.show_comments,
+            "co-showcomment" => self.nav_open && self.nav_tab == 1 && !self.left_off,
             "prot-doc" => self.doc.protection.is_some(),
             // Pressed while that part is edited on the page; pressing it again closes the editing
             "edit-header" => self.hf_edit == Some(false),
