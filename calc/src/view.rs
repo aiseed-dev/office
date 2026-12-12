@@ -4541,7 +4541,8 @@ impl Render for Calc {
             };
             // The check boxes: which 1 ignore blank, 2 apply to the other cells, 3 hide the arrow
             let check = |which: u8, on: bool, text: String, cx: &mut Context<Self>| {
-                ui::ribbonw::check_box(SharedString::from(format!("dv-c{which}")), &text, on, false, &chrome, us, cx,
+                // Euro-Office greys "Ignore blank" and "apply to all" for "Any value"
+                ui::ribbonw::check_box(SharedString::from(format!("dv-c{which}")), &text, on, kindi == 0 && which != 3, &chrome, us, cx,
                     move |this: &mut Calc, v, _| {
                         if let Some(d) = &mut this.dv_dlg {
                             match which {
@@ -4655,14 +4656,15 @@ impl Render for Calc {
                 }
             }
             // 左のタブ(設定 / メッセージを入力 / エラー警告)
-            let mut tabs = div().w(px(us * 150.0)).flex().flex_col().p_1().gap_0p5();
+            // Euro-Office's list items are 36 px high, 3 px apart
+            let mut tabs = div().w(px(us * 150.0)).flex().flex_col().p_1().gap(px(us * 3.0));
             for (i, name) in [ui::t!("settings"), ui::t!("input_message"), ui::t!("error_alert")]
                 .into_iter().enumerate()
             {
                 let on = tab == i as u8;
                 tabs = tabs.child(
                     div().id(SharedString::from(format!("dv-t{i}")))
-                        .px_2().py_1p5().rounded_sm().cursor_pointer()
+                        .h(px(us * 36.0)).px_2().flex().items_center().rounded_sm().cursor_pointer()
                         .text_size(px(us * 12.0))
                         .font_weight(gpui::FontWeight::BOLD)
                         .when(on, |s| s.bg(gpui::rgba(0x3494fb22)))
@@ -4702,7 +4704,7 @@ impl Render for Calc {
                 .child(crate::dlg::frame(&chrome, us, 508.0, ui::t!("data_validation"), close_x)
                     // The body: the tabs at the left, the settings at the right
                     .child(div().flex().flex_row().items_stretch().p_2().gap_2()
-                        .min_h(px(us * 260.0))
+                        .min_h(px(us * 244.0))
                         .child(tabs)
                         .child(div().w(px(1.0)).bg(chrome.divider))
                         .child(pane))
