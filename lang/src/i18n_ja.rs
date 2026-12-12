@@ -3059,4 +3059,9 @@ pub const TABLE: &[(&str, &str)] = &[
     ("fm_sec_edit", "編集と保存"),
     ("fm_r1c1", "R1C1参照形式"),
     ("range_cannot_apply", "選んだ範囲にこの操作を適用できません。\n範囲内の1つのセルを選んでから、もう一度お試しください。"),
+    ("calc_workbook", "ワークブックを計算する"),
+    ("calc_sheet", "このシートを計算する"),
+    ("rem_prec_arrows", "参照元トレースの矢印を削除"),
+    ("rem_dep_arrows", "参照先トレースの矢印を削除"),
+    ("calc_auto", "自動で計算する"),
 ];

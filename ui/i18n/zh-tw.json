@@ -3211,5 +3211,10 @@
  "rouble": "盧布 (₽)",
  "fm_sec_edit": "編輯並儲存",
  "fm_r1c1": "R1C1參考樣式",
- "range_cannot_apply": "由於選定的單元格範圍無法執行操作。&lt;br&gt;選擇一個與現有範圍不同的統一數據範圍，然後重試。"
+ "range_cannot_apply": "由於選定的單元格範圍無法執行操作。&lt;br&gt;選擇一個與現有範圍不同的統一數據範圍，然後重試。",
+ "calc_workbook": "計算活頁簿",
+ "calc_sheet": "計算當前工作表",
+ "rem_prec_arrows": "移除前導參照箭號",
+ "rem_dep_arrows": "移除從屬參照箭號",
+ "calc_auto": "自動計算"
 }

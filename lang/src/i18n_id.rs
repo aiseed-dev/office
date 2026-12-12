@@ -3059,4 +3059,9 @@ pub const TABLE: &[(&str, &str)] = &[
     ("fm_sec_edit", "Penyuntingan dan penyimpanan"),
     ("fm_r1c1", "Referensi Style R1C1"),
     ("range_cannot_apply", "Operasi tidak bisa dilakukan pada rentang sel yang dipilih.\nPilih rentang data seragam yang berbeda dari yang sudah ada dan coba lagi."),
+    ("calc_workbook", "Kalkulasi workbook"),
+    ("calc_sheet", "Kalkulasi sheet saat ini"),
+    ("rem_prec_arrows", "Hapus Panah Preseden"),
+    ("rem_dep_arrows", "Hapus Panah Dependen"),
+    ("calc_auto", "Hitung otomatis"),
 ];

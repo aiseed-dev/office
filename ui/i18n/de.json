@@ -3211,5 +3211,10 @@
  "rouble": "Rubel (₽)",
  "fm_sec_edit": "Bearbeitung und Speicherung",
  "fm_r1c1": "Z1S1-Bezugsart",
- "range_cannot_apply": "Der Vorgang kann für einen ausgewählten Zellbereich nicht ausgeführt werden.\nWählen Sie einen einheitlichen Datenbereich, der sich deutlich von dem bestehenden unterscheidet und versuchen Sie es erneut."
+ "range_cannot_apply": "Der Vorgang kann für einen ausgewählten Zellbereich nicht ausgeführt werden.\nWählen Sie einen einheitlichen Datenbereich, der sich deutlich von dem bestehenden unterscheidet und versuchen Sie es erneut.",
+ "calc_workbook": "Arbeitsmappe berechnen",
+ "calc_sheet": "Das aktuelle Blatt berechnen",
+ "rem_prec_arrows": "Vorgängerpfeile entfernen",
+ "rem_dep_arrows": "Pfeile für Abhängige entfernen",
+ "calc_auto": "Automatisch berechnen"
 }

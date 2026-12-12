@@ -450,6 +450,7 @@ impl Calc {
             macro_dlg: None,
             rpc_batch: false,
             trace: Vec::new(),
+            trace_prec: true,
             my_lock: None,
             locked_by: None,
             shape_sel: None,

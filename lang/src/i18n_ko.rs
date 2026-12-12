@@ -3059,4 +3059,9 @@ pub const TABLE: &[(&str, &str)] = &[
     ("fm_sec_edit", "편집 및 저장"),
     ("fm_r1c1", "R1C1 참조 양식"),
     ("range_cannot_apply", "선택한 셀 범위에서 작업을 수행 할 수 없습니다. \n 기존 데이터 범위와 다른 데이터 범위를 선택하고 다시 시도하십시오."),
+    ("calc_workbook", "통합 문서 계산"),
+    ("calc_sheet", "현재 시트 계산"),
+    ("rem_prec_arrows", "선행 화살표 제거"),
+    ("rem_dep_arrows", "종속 화살표 제거"),
+    ("calc_auto", "자동으로 계산"),
 ];

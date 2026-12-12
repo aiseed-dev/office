@@ -3059,4 +3059,9 @@ pub const TABLE: &[(&str, &str)] = &[
     ("fm_sec_edit", "Editar y guardar"),
     ("fm_r1c1", "Estilo de referencia R1C1"),
     ("range_cannot_apply", "No se puede realizar la operación para el rango de celdas seleccionado.\nSeleccione un rango de datos uniforme diferente del existente y vuelva a intentarlo."),
+    ("calc_workbook", "Calcular libro de trabajo"),
+    ("calc_sheet", "Calcular la hoja actual"),
+    ("rem_prec_arrows", "Quitar flechas precendentes"),
+    ("rem_dep_arrows", "Quitar flechas dependientes"),
+    ("calc_auto", "Calcular automáticamente"),
 ];

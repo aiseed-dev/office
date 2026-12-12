@@ -3211,5 +3211,10 @@
  "rouble": "Rublo (₽)",
  "fm_sec_edit": "Modifica e salvataggio",
  "fm_r1c1": "Stile di riferimento R1C1",
- "range_cannot_apply": "Impossibile eseguire l'operazione sull'intervallo celle selezionato.\nSelezionare un intervallo di dati uniforme diverso da quello esistente e riprovare."
+ "range_cannot_apply": "Impossibile eseguire l'operazione sull'intervallo celle selezionato.\nSelezionare un intervallo di dati uniforme diverso da quello esistente e riprovare.",
+ "calc_workbook": "Calcola cartella di lavoro",
+ "calc_sheet": "Calcola il foglio corrente",
+ "rem_prec_arrows": "Elimina frecce precedenti",
+ "rem_dep_arrows": "Elimina frecce dipendenti",
+ "calc_auto": "Calcola automaticamente"
 }

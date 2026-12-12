@@ -816,8 +816,6 @@ impl Render for Calc {
                 "‖", "[", "+trace-prec", "+trace-dep", "]",
                 "[", "+remove-arrows", "+show-formulas", "]",
                 "‖", "watch", "‖", "calc-mode",
-                // Buttons of this program that Euro-Office does not have
-                "§", "[", "+paste-name", "]",
             ]),
             ("Data", &[
                 "data-from-text", "‖", "data-external-links", "‖",
@@ -1081,8 +1079,11 @@ impl Render for Calc {
                 } else {
                     eo_caption(cmd.id).unwrap_or(label)
                 };
-                let w = ui::ribbonw::large_width(label, us);
-                (ui::ribbonw::large_button(key, icon, label, menu, st, w, &chrome, us, cx, press), w)
+                // Euro-Office breaks a caption with a space in it (Watch Window) over two lines
+                let shown: SharedString = if cmd.id == "watch" { label.replace(' ', "\n").into() } else { label.into() };
+                let widest = shown.split('\n').max_by_key(|l| l.chars().count()).unwrap_or("");
+                let w = ui::ribbonw::large_width(widest, us);
+                (ui::ribbonw::large_button(key, icon, &shown, menu, st, w, &chrome, us, cx, press), w)
             } else {
                 // A caption goes beside the icon when asked for, and a button with no icon
                 // in the set is its caption
@@ -1402,6 +1403,9 @@ impl Render for Calc {
             let rest: Vec<&&ribbon::Cmd> = items
                 .iter()
                 .filter(|c| !used.borrow().contains(c.id))
+                // Paste name is in the Named ranges list (as Euro-Office has it), so it
+                // takes no room of its own in the Formula tab
+                .filter(|c| c.id != "paste-name")
                 .filter(|c| c.id.starts_with(ribbon::USER_PREFIX) || Calc::HANDLED.contains(&c.id))
                 .collect();
             if !rest.is_empty() {

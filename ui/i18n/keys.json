@@ -12822,5 +12822,25 @@
  {
   "key": "range_cannot_apply",
   "kind": "msg"
+ },
+ {
+  "key": "calc_workbook",
+  "kind": "msg"
+ },
+ {
+  "key": "calc_sheet",
+  "kind": "msg"
+ },
+ {
+  "key": "rem_prec_arrows",
+  "kind": "msg"
+ },
+ {
+  "key": "rem_dep_arrows",
+  "kind": "msg"
+ },
+ {
+  "key": "calc_auto",
+  "kind": "msg"
  }
 ]

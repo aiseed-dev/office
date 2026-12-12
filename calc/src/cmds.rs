@@ -170,7 +170,7 @@ impl Calc {
         "td-torange", "td-resize", "rtl-sheet", "direction",
         "colorschemas", "darkmode",
         "ai-where",
-        "insert-function", "cell-styles", "sheet-view", "watch", "edit-header",
+        "insert-function", "cell-styles", "sheet-view", "watch", "edit-header", "calc-mode-toggle",
         "cell-lock", "cell-hide-formula", "prot-allow", "recover", "recover-every", "csv-kind",
         "autofit-col", "autofit-row", "paste-name", "flash-fill",
         "read-only-rec",
@@ -353,6 +353,11 @@ impl Calc {
         "pagemargins", "pageorient", "pagesize", "printarea",
         // Insert tab: the Chart button lists the kinds
         "inschart",
+        // Formula tab: the Remove Arrows and Calculation lists
+        "remove-arrows", "calc-mode",
+        // Formula tab: each function category lists its functions
+        "fn-recent", "fn-financial", "fn-logical", "fn-text", "fn-datetime", "fn-lookup",
+        "fn-math", "fn-more",
     ];
 
     /// **小窓が開くボタン。** リボンは … を添える(メニュー項目末尾の
@@ -1823,6 +1828,7 @@ impl Calc {
                     // false(参照先)へ引く — view.rs の矢印がこの向きを読む
                     self.trace = deps.into_iter().map(|p| (p, true)).collect();
                     self.trace.push((self.cursor, false));
+                    self.trace_prec = true;
                 }
             }
             "trace-dep" => {
@@ -1851,6 +1857,7 @@ impl Calc {
                     .into();
                     self.trace = dependents.into_iter().map(|p| (p, false)).collect();
                     self.trace.push((me, true));
+                    self.trace_prec = false;
                 }
             }
             "remove-arrows" => {
@@ -1858,8 +1865,16 @@ impl Calc {
                     self.status = ui::t!("no_trace_arrows_showing").into();
                     return;
                 }
-                self.trace.clear();
-                self.status = ui::t!("trace_cleared").into();
+                // Euro-Office's list: all arrows, those of the precedents, those of the dependents
+                self.commit();
+                let at = self.pop_anchor();
+                self.pick_note = None;
+                self.pick_kind = "arrows-pick";
+                self.pick = Some((vec![
+                    ("all".into(), ui::t!("cap_remove_arrows").to_string()),
+                    ("prec".into(), ui::t!("rem_prec_arrows").to_string()),
+                    ("dep".into(), ui::t!("rem_dep_arrows").to_string()),
+                ], at));
             }
             // 推奨チャート = 範囲の形に合う種類を一覧に並べる(py.rs)
             "insrecommend" => {
@@ -2409,7 +2424,21 @@ impl Calc {
                 self.pick = Some((items, at));
             }
             // 計算方法(自動 ⇔ 手動)。手動のときは F9 で計算する
+            // Euro-Office's Calculation button lists "Calculate workbook" and "Calculate
+            // current sheet"; the switch between automatic and manual is this program's own
             "calc-mode" => {
+                self.commit();
+                let at = self.pop_anchor();
+                self.pick_note = None;
+                self.pick_kind = "calc-pick";
+                let mark = if self.auto_calc { "✓ " } else { "" };
+                self.pick = Some((vec![
+                    ("book".into(), ui::t!("calc_workbook").to_string()),
+                    ("sheet".into(), ui::t!("calc_sheet").to_string()),
+                    ("mode".into(), format!("{mark}{}", ui::t!("calc_auto"))),
+                ], at));
+            }
+            "calc-mode-toggle" => {
                 self.auto_calc = !self.auto_calc;
                 // ファイルにも残す(calcPr)。開き直して勝手に自動へ戻さない
                 self.book.calc_manual = !self.auto_calc;
@@ -4141,42 +4170,34 @@ impl Calc {
                 self.pick = Some((items, at));
             }
             "percents" => self.fmt(|f| f.number_format = Some("0%".into())),
-            // 関数の一覧。**使える名前だけを出す** — 無いものを並べない
+            // A function category button opens the list of its functions (Euro-Office); a
+            // pick opens the Function Arguments window for it. Only functions this program
+            // can calculate are listed
             f @ ("fn-math" | "fn-text" | "fn-logical" | "fn-recent" | "fn-datetime"
             | "fn-lookup" | "fn-financial" | "fn-more") => {
-                let names: &str = match f {
-                    "fn-math" => "SUM AVERAGE ROUND ROUNDUP ROUNDDOWN INT ABS MOD POWER SQRT \
-                                  PRODUCT SUMPRODUCT SUMSQ CEILING FLOOR MROUND EVEN ODD SIGN \
-                                  FACT COMBIN PERMUT GCD LCM PI SIN COS TAN ASIN ACOS ATAN ATAN2 \
-                                  SINH COSH TANH EXP LN LOG LOG10 DEGREES RADIANS RAND RANDBETWEEN \
-                                  SEQUENCE(隣へあふれる。=SEQUENCE(3)+1 のような式も可)",
-                    "fn-text" => "LEN LEFT RIGHT MID TRIM UPPER LOWER CONCATENATE CONCAT TEXT \
-                                  SUBSTITUTE FIND SEARCH VALUE TEXTJOIN REPT CHAR CODE \
-                                  UNICHAR UNICODE PROPER EXACT CLEAN FIXED YEN NUMBERVALUE \
-                                  LENB LEFTB RIGHTB MIDB ASC JIS DATESTRING(和暦) \
-                                  PHONETIC(ふりがな — 読んだ xlsx の rPh を引く)",
-                    "fn-logical" => "IF IFS SWITCH AND OR NOT TRUE FALSE ISBLANK ISERROR IFERROR \
-                                     IFNA ISNA ISERR ISLOGICAL ISNONTEXT ISNUMBER ISTEXT NA",
-                    "fn-datetime" => "TODAY NOW DATE DATEVALUE YEAR MONTH DAY WEEKDAY \
-                                      TIME HOUR MINUTE SECOND EDATE EOMONTH DATEDIF \
-                                      WORKDAY NETWORKDAYS DAYS DAYS360 YEARFRAC \
-                                      WEEKNUM ISOWEEKNUM(値は通し番号) \
-                                      ZONED TO_ZONE(タイムゾーン付きの日時)",
-                    "fn-lookup" => "VLOOKUP HLOOKUP XLOOKUP LOOKUP INDEX MATCH CHOOSE \
-                                    ROW COLUMN ROWS COLUMNS OFFSET INDIRECT ADDRESS HYPERLINK \
-                                    FILTER SORT UNIQUE TRANSPOSE(照合は完全一致。\
-                                    FILTER 等は隣へあふれ、四則と組み合わせても効く)",
-                    "fn-financial" => "PMT PV FV NPER NPV IRR RATE(IRR と RATE は挟み撃ちの反復解)",
-                    "fn-more" => "SUMIF SUMIFS COUNTIF COUNTIFS AVERAGEIF AVERAGEIFS \
-                                  MINIFS MAXIFS COUNTA COUNTBLANK TRUNC \
-                                  RANK RANK.EQ RANK.AVG LARGE SMALL \
-                                  MEDIAN MODE STDEV STDEVP VAR VARP PERCENTILE QUARTILE \
-                                  CORREL SLOPE INTERCEPT FORECAST AVERAGEA MAXA MINA \
-                                  SUBTOTAL QUOTIENT CEILING.MATH FLOOR.MATH \
-                                  ISEVEN ISODD T N TYPE — 一覧は各族のボタンで",
-                    _ => "SUM AVERAGE COUNT MAX MIN IF SUMIF COUNTIF VLOOKUP TODAY",
+                self.commit();
+                let at = self.pop_anchor();
+                let groups: &[&str] = match f {
+                    "fn-math" => &["math_trig"],
+                    "fn-text" => &["text_functions"],
+                    "fn-logical" => &["logical"],
+                    "fn-datetime" => &["date_time"],
+                    "fn-lookup" => &["lookup_reference"],
+                    "fn-financial" => &["financial"],
+                    "fn-more" => &["statistics", "engineering", "information", "database"],
+                    _ => &[],
                 };
-                self.status = ui::tf!("available_functions", names).into();
+                let items: Vec<(String, String)> = if f == "fn-recent" {
+                    util::fn_filtered("", util::FN_RECENT)
+                } else {
+                    funcs::FUNCS.iter().filter(|x| groups.contains(&x.group)).collect()
+                }
+                .into_iter()
+                .map(|x| (x.name.to_string(), x.name.to_string()))
+                .collect();
+                self.pick_note = None;
+                self.pick_kind = "fn-cat-pick";
+                self.pick = Some((items, at));
             }
             f @ ("sum" | "average" | "count" | "max" | "min") => {
                 let name = f.to_uppercase();

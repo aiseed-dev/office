@@ -3059,4 +3059,9 @@ pub const TABLE: &[(&str, &str)] = &[
     ("fm_sec_edit", "Editing and saving"),
     ("fm_r1c1", "R1C1 reference style"),
     ("range_cannot_apply", "The operation could not be done for the selected range of cells.\nSelect a uniform data range different from the existing one and try again."),
+    ("calc_workbook", "Calculate workbook"),
+    ("calc_sheet", "Calculate current sheet"),
+    ("rem_prec_arrows", "Remove Precedents Arrows"),
+    ("rem_dep_arrows", "Remove Dependents Arrows"),
+    ("calc_auto", "Calculate automatically"),
 ];

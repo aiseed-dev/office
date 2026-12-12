@@ -369,6 +369,9 @@ pub struct Calc {
     rpc_batch: bool,
     /// トレースの光り(参照元=青緑 / 参照先=橙)。見え方だけ、保存されない
     trace: Vec<(Pos, bool)>,
+    /// What the trace shows: true for precedents, false for dependents (the Remove Arrows
+    /// list removes either kind)
+    trace_prec: bool,
     /// 自分が置いた排他ロック(閉じるとき・別のファイルを開くときに外す)
     my_lock: Option<PathBuf>,
     /// 先客の名乗り(このファイルは誰かが開いている)。上書き保存を止める

@@ -520,6 +520,43 @@ impl Calc {
                     self.zoom = p as f32 / 100.0;
                 }
             }
+            "fn-cat-pick" => {
+                self.close_pick();
+                if let Some(f) = funcs::FUNCS.iter().find(|f| f.name == v) {
+                    self.open_fn_args(f);
+                }
+            }
+            "arrows-pick" => {
+                self.close_pick();
+                let removed = match v {
+                    "prec" => self.trace_prec,
+                    "dep" => !self.trace_prec,
+                    _ => true,
+                };
+                if removed {
+                    self.trace.clear();
+                    self.status = ui::t!("trace_cleared").into();
+                } else {
+                    self.status = ui::t!("no_trace_arrows_showing").into();
+                }
+            }
+            "calc-pick" => {
+                self.close_pick();
+                match v {
+                    "book" => {
+                        // The same as F9
+                        book::calc::recalc_all(&mut self.book);
+                        self.status = ui::t!("recalculated_whole_workbook").into();
+                    }
+                    "sheet" => {
+                        // The same as Shift+F9
+                        let i = self.active;
+                        recalc(&mut self.book.sheets[i]);
+                        self.status = ui::t!("recalculated_sheet_only").into();
+                    }
+                    _ => self.run_cmd("calc-mode-toggle", cx),
+                }
+            }
             "names-pick" => {
                 self.close_pick();
                 match v {
@@ -2710,6 +2747,11 @@ impl Calc {
             self.status = ui::t!("no_function_matches").into();
             return;
         };
+        self.open_fn_args(f);
+    }
+
+    /// Opens the Function Arguments window for a function
+    pub(crate) fn open_fn_args(&mut self, f: &'static funcs::FnInfo) {
         let names = parse_fn_args(f.args());
         let eds = (0..names.len()).map(|_| Editor::new("")).collect();
         self.fn_args = Some(FnArgs {
