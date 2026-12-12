@@ -209,8 +209,8 @@ impl Calc {
             if eye {
                 w = w.child(div().id("prot-eye").absolute().top(px(1.0)).right(px(2.0)).w(px(us * 20.0)).h(px(us * 20.0))
                     .flex().items_center().justify_center().cursor_pointer()
-                    .text_size(px(us * 12.0)).text_color(if d.show { ch.primary } else { ch.icon })
-                    .child("◉")
+                    // Euro-Office's eye, crossed out while the password is shown
+                    .child(ui::icon(if d.show { "btn-hide-password" } else { "btn-show-password" }, us * 20.0, &ch))
                     .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, _, _, cx| {
                         cx.stop_propagation();
                         if let Some(Form { data: FormData::Protect(d), .. }) = this.form.as_mut() {

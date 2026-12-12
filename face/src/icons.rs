@@ -19,6 +19,11 @@ pub static ICONS: &[(&str, &[u8])] = &[
     ("btn-arrow-up", include_bytes!("../icons/btn-arrow-up.svg")),
     ("btn-close", include_bytes!("../icons/btn-close.svg")),
     ("btn-close-tab", include_bytes!("../icons/btn-close-tab.svg")),
+    ("btn-finance", include_bytes!("../icons/btn-finance.svg")),
+    ("btn-hide-password", include_bytes!("../icons/btn-hide-password.svg")),
+    ("btn-logic", include_bytes!("../icons/btn-logic.svg")),
+    // The eye of Euro-Office's password fields (`btn-sheet-view` in the common sprite)
+    ("btn-show-password", include_bytes!("../icons/btn-show-password.svg")),
     ("calculate", include_bytes!("../icons/calculate.svg")),
     ("caption", include_bytes!("../icons/caption.svg")),
     ("cell-del", include_bytes!("../icons/cell-del.svg")),

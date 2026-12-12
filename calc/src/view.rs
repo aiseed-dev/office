@@ -774,7 +774,7 @@ impl Render for Calc {
             "img-movebkwd", "img-align",
             "img-group", "shapes-merge",
             "colorschemas", "additional-formula",
-            "recent", "financial", "logical",
+            "recent", "btn-finance", "btn-logic",
             "text", "datetime", "lookup",
             "math", "more",
             "named-range-huge", "watch-window",
@@ -4475,12 +4475,12 @@ impl Render for Calc {
                         // 伏せ字の入切。**押しても打鍵の行き先は小窓のまま**
                         let on = self.pw_show;
                         d.child(div().id("pw-eye")
-                            .px_2().py_1().rounded_sm().cursor_pointer()
+                            .w(px(us * 28.0)).h(px(us * 28.0)).flex().items_center().justify_center()
+                            .rounded_sm().cursor_pointer()
                             .border_1().border_color(chrome.control_border)
                             .bg(if on { chrome.hover } else { chrome.toolbar })
-                            .text_size(px(us * 11.0))
-                            .text_color(if on { chrome.accent } else { chrome.text2 })
-                            .child(if on { ui::t!("hide") } else { ui::t!("show") })
+                            // Euro-Office's eye, crossed out while the password is shown
+                            .child(ui::icon(if on { "btn-hide-password" } else { "btn-show-password" }, us * 20.0, &chrome))
                             .on_mouse_down(gpui::MouseButton::Left, cx.listener(
                                 |this, _, _, cx| {
                                     cx.stop_propagation();
