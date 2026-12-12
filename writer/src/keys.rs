@@ -807,6 +807,11 @@ impl Writer {
             cx.notify();
             return;
         }
+        // Esc closes the open drop-downs first
+        if self.popups_close_all() {
+            cx.notify();
+            return;
+        }
         // 会話の欄は Esc で焦点を返す(パネルは開いたまま — 本文へ戻るだけ)
         if self.ai_chat_focus {
             self.ai_chat_focus = false;

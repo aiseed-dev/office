@@ -179,6 +179,8 @@ impl Writer {
             hf_seen: false,
             painter: None,
             more_open: false,
+            pop_press: None,
+            pop_prev: Default::default(),
             bars_on: Default::default(),
             vbar_state: ui::scrollbar::BarState::new(),
             hbar_state: ui::scrollbar::BarState::new(),

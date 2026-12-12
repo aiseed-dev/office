@@ -276,6 +276,9 @@ pub struct Writer {
     /// The format painter's copy, while it waits for a selection
     painter: Option<painter::Painter>,
     more_open: bool,
+    /// The drop-downs open at the last press / last frame (see `popups.rs`)
+    pop_press: Option<popups::PopState>,
+    pop_prev: popups::PopState,
     /// Which scroll bars the last frame drew (vertical, horizontal)
     bars_on: std::cell::Cell<(bool, bool)>,
     vbar_state: std::rc::Rc<ui::scrollbar::BarState>,
@@ -1770,6 +1773,7 @@ impl Writer {
 
 mod cmds;
 mod shapegallery;
+mod popups;
 mod dk;
 mod pagebox;
 mod rulerdrag;

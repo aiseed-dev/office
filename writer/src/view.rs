@@ -23,6 +23,8 @@ const SEL_DROP_PIC: f32 = -0.10;
 
 impl Render for Writer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Only one drop-down stays open: the one opened last wins
+        self.popups_settle();
         // The macros dialog's code follows a caret that moved
         if let Some(d) = self.macro_dlg.as_mut() {
             d.settle();
@@ -1536,6 +1538,11 @@ impl Render for Writer {
             .relative()
             .key_context("jo_doc")
             .track_focus(&self.focus)
+            // A press that nothing handled closes the open drop-downs. The capture
+            // listener notes what is open; the bubble listener (reached only when no
+            // popup or button stopped the press) closes it if nothing changed
+            .capture_any_mouse_down(cx.listener(|this: &mut Writer, _, _, _| this.popups_note_press()))
+            .on_any_mouse_down(cx.listener(|this: &mut Writer, _, _, cx| this.popups_press_outside(cx)))
             // Keys on a selection across texts, the way Word takes them.
             // Delete, Backspace, Cut and Copy have their own actions. A letter
             // or Enter replaces the selection: it goes, and the key then puts
