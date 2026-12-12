@@ -29,6 +29,9 @@ pub enum Glyph {
     /// two sides turned by 45 degrees, about 7 px deep and 14 px high, in a 20 px box
     ChevronLeft,
     ChevronRight,
+    /// The close mark of a dialog (`.close` in window.less): two 1 px diagonal lines of about
+    /// 10 px in a 20 px box. Draw it at 70% opacity as Euro-Office does
+    CrossThin,
 }
 
 /// A glyph of `size` px (logical, already scaled) in the given colour.
@@ -102,6 +105,12 @@ fn paint(window: &mut Window, b: Bounds<Pixels>, g: Glyph, color: Rgba) {
                 [(m - hw, m - hh), (m + hw, m), (m - hw, m + hh)]
             };
             stroke(window, &b, u.max(1.0), &pts, false, color);
+        }
+        Glyph::CrossThin => {
+            let u = s / 20.0;
+            let (a, z) = (s * 0.23, s * 0.77);
+            stroke(window, &b, u.max(1.0), &[(a, a), (z, z)], false, color);
+            stroke(window, &b, u.max(1.0), &[(z, a), (a, z)], false, color);
         }
         Glyph::Cross => {
             let (a, z) = (s * 0.28, s * 0.72);

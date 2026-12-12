@@ -773,8 +773,8 @@ impl Writer {
             }))
             .child(div().text_size(px(us * 12.0)).font_weight(gpui::FontWeight::BOLD).text_color(c.text).child(SharedString::from(title.to_string())))
             .child(div().id("dlg-x").absolute().right(px(us * 8.0)).top(px(us * 6.0)).w(px(us * 22.0)).h(px(us * 22.0)).flex().items_center().justify_center()
-                .rounded(px(us * 3.0)).text_size(px(us * 13.0)).text_color(c.text2).cursor_pointer().hover(move |s| s.bg(c.hover))
-                .child("\u{2715}")
+                .rounded(px(us * 3.0)).cursor_pointer().hover(move |s| s.bg(c.hover))
+                .child(ui::glyph::glyph(ui::glyph::Glyph::CrossThin, us * 20.0, gpui::Rgba { r: c.icon.r * 0.7 + c.toolbar.r * 0.3, g: c.icon.g * 0.7 + c.toolbar.g * 0.3, b: c.icon.b * 0.7 + c.toolbar.b * 0.3, a: 1.0 }))
                 .on_click(cx.listener(|t, _, _, cx| {
                     t.dlg_close();
                     cx.notify()
