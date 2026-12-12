@@ -107,5 +107,7 @@ impl Writer {
         }
         self.pop_prev = self.pop_state();
         ui::theme::set_tips_hidden(self.pop_prev.any());
+        // The ribbon button whose list is open shows its caret turned up
+        ui::ribbonw::set_open_menu(self.open_list.map(|k| format!("rb-{}", k.strip_prefix("sp-").unwrap_or(k))));
     }
 }

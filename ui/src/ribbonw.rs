@@ -181,6 +181,28 @@ pub struct State {
     pub disabled: bool,
 }
 
+/// Euro-Office's drop-down caret (a thin chevron in an 8 px cell, buttons.less `.caret`):
+/// it points down, and up while the menu is open.
+fn caret(open: bool, s: f32, color: Rgba) -> Div {
+    div().w(px(s * 8.0)).h(px(s * 8.0)).flex_none().flex().items_center().justify_center().child(glyph(
+        if open { Glyph::ChevronUp } else { Glyph::ChevronDown },
+        s * 10.0,
+        color,
+    ))
+}
+
+static OPEN_MENU: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// Tells the ribbon which button's drop-down is open (the button's id), so that its caret
+/// points up as Euro-Office's does. A screen sets this each frame before it builds the ribbon.
+pub fn set_open_menu(id: Option<String>) {
+    *OPEN_MENU.lock().unwrap() = id;
+}
+
+fn menu_open(id: &str) -> bool {
+    OPEN_MENU.lock().unwrap().as_deref() == Some(id)
+}
+
 type OnPress<V> = Rc<dyn Fn(&mut V, &mut Context<V>)>;
 
 fn shade(d: Stateful<Div>, st: State, c: &Chrome) -> Stateful<Div> {
@@ -212,8 +234,10 @@ pub fn large_button<V: 'static>(
     let (c, s) = (*c, scale);
     let compact = compact_take();
     let on: OnPress<V> = Rc::new(on_press);
+    let id: SharedString = id.into();
+    let open = menu_open(&id);
     let d = div()
-        .id(ElementId::Name(id.into()))
+        .id(ElementId::Name(id))
         .w(px(width))
         .h(px(s * GROUP_H))
         .flex_none()
@@ -236,7 +260,7 @@ pub fn large_button<V: 'static>(
                 .items_center()
                 .text_center()
                 .when(!compact, |d| d.child(SharedString::from(label.to_string())))
-                .when(menu, |d| d.child(glyph(Glyph::Down, s * 8.0, c.icon))),
+                .when(menu, |d| d.child(caret(open, s, c.icon))),
         );
     let d = shade(d, st, &c);
     if st.disabled {
@@ -265,8 +289,10 @@ pub fn small_button<V: 'static>(
 ) -> Stateful<Div> {
     let (c, s) = (*c, scale);
     let on: OnPress<V> = Rc::new(on_press);
+    let id: SharedString = id.into();
+    let open = menu_open(&id);
     let mut d = div()
-        .id(ElementId::Name(id.into()))
+        .id(ElementId::Name(id))
         .h(px(s * SMALL_H))
         .flex_none()
         .flex()
@@ -291,9 +317,9 @@ pub fn small_button<V: 'static>(
     }
     if menu {
         d = d.child(if cells {
-            div().w(px(s * ARROW_W)).flex().items_center().justify_center().child(glyph(Glyph::Down, s * 8.0, c.icon))
+            div().w(px(s * ARROW_W)).flex().items_center().justify_center().child(caret(open, s, c.icon))
         } else {
-            div().child(glyph(Glyph::Down, s * 8.0, c.icon))
+            div().child(caret(open, s, c.icon))
         });
     }
     let d = shade(d, st, &c);
@@ -339,6 +365,7 @@ pub fn split_button_bar<V: 'static>(
 ) -> Stateful<Div> {
     let (c, s) = (*c, scale);
     let id: SharedString = id.into();
+    let open = menu_open(&id);
     let (main, arrow): (OnPress<V>, OnPress<V>) = (Rc::new(on_main), Rc::new(on_arrow));
     let part = |suffix: &str, w: f32| {
         div()
@@ -359,7 +386,7 @@ pub fn split_button_bar<V: 'static>(
         st,
         &c,
     );
-    let a = shade(part("arrow", ARROW_W).child(glyph(Glyph::Down, s * 8.0, c.icon)), State { on: false, ..st }, &c);
+    let a = shade(part("arrow", ARROW_W).child(caret(open, s, c.icon)), State { on: false, ..st }, &c);
     let (m, a) = if st.disabled {
         (m, a)
     } else {
@@ -589,7 +616,7 @@ pub fn gallery_looks<V: 'static>(
         .cursor_pointer()
         .hover(move |x| x.bg(c.hover))
         .active(move |x| x.bg(c.pressed))
-        .child(glyph(Glyph::Down, s * 10.0, c.icon))
+        .child(glyph(if expanded { Glyph::ChevronUp } else { Glyph::ChevronDown }, s * 10.0, c.icon))
         .on_mouse_down(MouseButton::Left, cx.listener(move |v, _, _, cx| {
             cx.stop_propagation();
             on_expand(v, !expanded, cx);
