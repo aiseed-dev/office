@@ -1847,7 +1847,10 @@ impl Writer {
             _ => return false,
         };
         if !self.pick_kbd && !matches!(kind, "fontname" | "fontsize") {
-            // No row is highlighted, so Enter has nothing to choose
+            // No row is highlighted, so Enter has nothing to choose; Euro-Office closes the list
+            self.open_list = None;
+            self.font_filter = None;
+            self.pick_sel = 0;
             return true;
         }
         let items = self.list_items(kind);
