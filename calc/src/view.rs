@@ -1073,7 +1073,17 @@ impl Render for Calc {
                 _ => cid,
             };
             let press = move |this: &mut Calc, cx: &mut Context<Calc>| this.run_from_ribbon(main_id, 0.0, cx);
-            let (b, w) = if let (Some(am), true) = (split_menu, has_icon && !large) {
+            let (b, w) = if cmd.id == "remove-arrows" && cap && has_icon {
+                // Euro-Office's captioned split button: the main part removes all arrows, the
+                // arrow part opens the list of the three kinds
+                let arrow = move |this: &mut Calc, cx: &mut Context<Calc>| this.run_from_ribbon("remove-arrows", 0.0, cx);
+                let lab = eo_caption(cmd.id).unwrap_or(label);
+                (
+                    ui::ribbonw::split_button_caption(key, icon, lab, st, &chrome, us, cx,
+                        move |this: &mut Calc, cx: &mut Context<Calc>| this.run_from_ribbon("remove-arrows-now", 0.0, cx), arrow),
+                    ui::ribbonw::split_caption_width(lab, us),
+                )
+            } else if let (Some(am), true) = (split_menu, has_icon && !large) {
                 let arrow = move |this: &mut Calc, cx: &mut Context<Calc>| this.run_from_ribbon(am, 0.0, cx);
                 (
                     ui::ribbonw::split_button_bar(key, icon, bar, st, &chrome, us, cx, press, arrow),

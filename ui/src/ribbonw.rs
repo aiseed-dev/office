@@ -368,6 +368,70 @@ pub fn split_button<V: 'static>(
     split_button_bar(id, icon, None, st, c, scale, cx, on_main, on_arrow)
 }
 
+/// The width of a [`split_button_caption`] for `label`: the main part (icon cell, 3 px, caption,
+/// 4 px) and the 16 px arrow part.
+pub fn split_caption_width(label: &str, scale: f32) -> f32 {
+    scale * (ICON + 3.0 + text_width(label, TEXT) + 4.0 + ARROW_W)
+}
+
+/// A split button with a caption, 24 px high: the main part is the icon and the caption (Euro-Office
+/// measures 91 px for a 60 px caption), the arrow (16 px wide) opens the drop-down. Each part is
+/// shaded on its own.
+#[allow(clippy::too_many_arguments)]
+pub fn split_button_caption<V: 'static>(
+    id: impl Into<SharedString>,
+    icon: &str,
+    label: &str,
+    st: State,
+    c: &Chrome,
+    scale: f32,
+    cx: &mut Context<V>,
+    on_main: impl Fn(&mut V, &mut Context<V>) + 'static,
+    on_arrow: impl Fn(&mut V, &mut Context<V>) + 'static,
+) -> Stateful<Div> {
+    let (c, s) = (*c, scale);
+    let id: SharedString = id.into();
+    let open = menu_open(&id);
+    let (main, arrow): (OnPress<V>, OnPress<V>) = (Rc::new(on_main), Rc::new(on_arrow));
+    let part = |suffix: &str| {
+        div()
+            .id(ElementId::Name(format!("{id}-{suffix}").into()))
+            .h(px(s * SMALL_H))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(3.0))
+            .text_size(px(s * TEXT))
+            .text_color(c.text)
+    };
+    let m = shade(
+        part("main")
+            .gap(px(s * 3.0))
+            .pr(px(s * 4.0))
+            .child(div().w(px(s * SMALL_H)).flex().items_center().justify_center().child(crate::icon(icon, s * ICON, &c)))
+            .child(div().whitespace_nowrap().child(SharedString::from(label.to_string()))),
+        st,
+        &c,
+    );
+    let a = shade(part("arrow").w(px(s * ARROW_W)).child(caret(open, s, c.icon)), State { on: false, ..st }, &c);
+    let (m, a) = if st.disabled {
+        (m, a)
+    } else {
+        (
+            m.on_mouse_down(MouseButton::Left, cx.listener(move |v, _, _, cx| {
+                main(v, cx);
+                cx.notify();
+            })),
+            a.on_mouse_down(MouseButton::Left, cx.listener(move |v, _, _, cx| {
+                arrow(v, cx);
+                cx.notify();
+            })),
+        )
+    };
+    div().id(ElementId::Name(id.clone())).flex().flex_row().flex_none().child(m).child(a)
+}
+
 /// A split button with a bar of the current colour under the icon (Euro-Office's font colour
 /// and fill colour buttons: a 20 x 3 px bar on the lower edge of the icon cell).
 #[allow(clippy::too_many_arguments)]

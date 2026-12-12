@@ -52,7 +52,7 @@ impl Calc {
                 a.col == b.col
             }
             // トレースの矢印が出ているときだけ
-            "remove-arrows" => !self.trace.is_empty(),
+            "remove-arrows" | "remove-arrows-now" => !self.trace.is_empty(),
             // Euro-Office dims the arrange buttons of the Layout tab until a picture or a
             // shape is selected (Toolbar.js: lockToolbar with selRange)
             "img-movefrwd" | "img-movebkwd" | "img-align" | "img-group" | "shapes-merge" => {

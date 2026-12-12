@@ -124,7 +124,7 @@ impl Calc {
         "open", "save", "undo", "redo", "selectall", "pdf",
         "copy", "cut", "paste",
         "bold", "italic", "underline", "borders", "fillparag", "fontcolor", "copystyle",
-        "fontcolor-now", "fillparag-now",
+        "fontcolor-now", "fillparag-now", "remove-arrows-now",
         "align-left", "align-center", "align-right",
         "comma", "currency", "percents", "digit-inc", "digit-dec", "clear",
         "strikeout", "top", "middle", "bottom", "wrap", "incfont", "decfont",
@@ -1858,6 +1858,15 @@ impl Calc {
                     self.trace = dependents.into_iter().map(|p| (p, false)).collect();
                     self.trace.push((me, true));
                     self.trace_prec = false;
+                }
+            }
+            // The main part of the split button: all arrows go at once
+            "remove-arrows-now" => {
+                if self.trace.is_empty() {
+                    self.status = ui::t!("no_trace_arrows_showing").into();
+                } else {
+                    self.trace.clear();
+                    self.status = ui::t!("trace_cleared").into();
                 }
             }
             "remove-arrows" => {
