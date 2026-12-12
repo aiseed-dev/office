@@ -748,6 +748,24 @@ impl Writer {
     /// The border buttons of the table panel set the edges of the cell the cursor is in
     pub(crate) fn rp_border(&mut self, which: &'static str) {
         self.rp_commit();
+        // The inner lines are the table's lines between its rows and columns
+        if matches!(which, "inner" | "innerv" | "innerh") {
+            let Some((t, _, _)) = self.rp_table() else { return };
+            let on = match which {
+                "innerh" => !t.borders.inside_h,
+                "innerv" => !t.borders.inside_v,
+                _ => !(t.borders.inside_h && t.borders.inside_v),
+            };
+            self.table_edit(move |t| {
+                if which != "innerv" {
+                    t.borders.inside_h = on;
+                }
+                if which != "innerh" {
+                    t.borders.inside_v = on;
+                }
+            });
+            return;
+        }
         let Some((t, row, col)) = self.rp_table() else { return };
         let (rows, cols) = (t.rows.len(), t.rows.iter().map(|r| r.len()).max().unwrap_or(0));
         let b = t.rows.get(row).and_then(|r| r.get(col)).map(|c| c.borders).unwrap_or_default();
@@ -865,7 +883,7 @@ impl Writer {
             "t-del-row" => self.table_del_row(),
             "t-del-col" => self.table_del_col(),
             "t-del-table" => self.table_delete(),
-            "t-b-all" | "t-b-none" | "t-b-outer" | "t-b-top" | "t-b-left" | "t-b-bottom" | "t-b-right" => {
+            "t-b-all" | "t-b-none" | "t-b-outer" | "t-b-top" | "t-b-left" | "t-b-bottom" | "t-b-right" | "t-b-inner" | "t-b-innerv" | "t-b-innerh" => {
                 self.rp_border(&id[4..]);
             }
             "i-fit" => {
@@ -1057,31 +1075,68 @@ impl Writer {
             }))
     }
 
+    /// An un-boxed 20 px icon button of Euro-Office's set (the border buttons of the table
+    /// panel): no frame at rest, a grey ground when hovered or on
+    pub(crate) fn rp_icon_tool(&self, cx: &mut Context<Self>, look: &Look, id: &'static str, icon: &'static str, _on: bool, tip: &str) -> gpui::Stateful<gpui::Div> {
+        let c = look.c;
+        let us = look.us;
+        let tip = tip.to_string();
+        let dark = c.toolbar.r + c.toolbar.g + c.toolbar.b < 1.5;
+        let pic = if ui::icon_has_colour(icon) {
+            gpui::img(SharedString::from(format!("icons/{}/{icon}.svg", if dark { "cd" } else { "cl" }))).size(px(us * 20.0)).flex_none().into_any_element()
+        } else {
+            gpui::svg().path(SharedString::from(format!("icons/{icon}.svg"))).size(px(us * 20.0)).flex_none().text_color(c.icon).into_any_element()
+        };
+        div().id(SharedString::from(format!("rpt-{id}"))).w(px(us * 24.0)).h(px(us * 24.0)).flex().items_center().justify_center()
+            .rounded(px(2.0)).cursor_pointer()
+            .hover(move |s| s.bg(c.hover))
+            .tooltip(move |_, cx| cx.new(|_| crate::view::Tip(tip.clone().into(), us)).into())
+            .tooltip_show_delay(std::time::Duration::from_millis(150))
+            .child(pic)
+            .on_click(cx.listener(move |t, _, _, cx| {
+                t.rp_press(id);
+                cx.notify()
+            }))
+    }
+
     /// A colour button with the palette under it while it is open
     pub(crate) fn rp_colour_button(&self, cx: &mut Context<Self>, look: &Look, id: &'static str, label: &str) -> gpui::Div {
+        self.rp_colour_button_at(cx, look, id, label, false, None)
+    }
+
+    /// `label_first` puts the label before the swatch (Euro-Office's "色" next to the line style
+    /// box); `lead` is a control that stands before them in the same row
+    pub(crate) fn rp_colour_button_at(&self, cx: &mut Context<Self>, look: &Look, id: &'static str, label: &str, label_first: bool, lead: Option<gpui::Div>) -> gpui::Div {
         let c = look.c;
         let us = look.us;
         let now = self.rp_colour_now(id);
         let open = self.rp_combo == Some(id);
+        let sw_w = if label_first { 26.0 } else { 16.0 };
         let swatch = match now.as_deref().and_then(|h| u32::from_str_radix(h, 16).ok()) {
-            Some(v) => div().w(px(us * 16.0)).h(px(us * 16.0)).bg(rgb(v)).border_1().border_color(c.control_border),
+            Some(v) => div().w(px(us * sw_w)).h(px(us * 16.0)).bg(rgb(v)).border_1().border_color(c.control_border),
+            // Automatic line colour is drawn black, as Euro-Office does
+            None if id == "t-bc" => div().w(px(us * sw_w)).h(px(us * 16.0)).bg(rgb(0x000000)).border_1().border_color(c.control_border),
             // No fill: white with a red diagonal, as Euro-Office draws it
-            None => div().w(px(us * 16.0)).h(px(us * 16.0)).bg(crate::dk::lc(0xFFFFFF)).border_1().border_color(c.control_border)
+            None => div().w(px(us * sw_w)).h(px(us * 16.0)).bg(crate::dk::lc(0xFFFFFF)).border_1().border_color(c.control_border)
                 .flex().items_center().justify_center().text_size(px(us * 14.0)).text_color(rgb(0xFF0000)).child("\u{2571}"),
         };
-        let mut col = div().flex().flex_col().gap(px(us * 4.0)).child(
-            div().flex().flex_row().items_center().gap(px(us * 6.0))
-                .child(div().id(SharedString::from(format!("rpcol-{id}"))).h(px(us * 22.0)).px(px(us * 4.0)).flex().items_center().gap(px(us * 4.0))
-                    .border_1().rounded(px(2.0)).cursor_pointer()
-                    .border_color(if open { c.primary } else { c.control_border }).bg(c.toolbar)
-                    .child(swatch)
-                    .child(div().text_size(px(us * 8.0)).text_color(c.text2).child("\u{25BE}"))
-                    .on_click(cx.listener(move |t, _, _, cx| {
-                        t.rp_commit();
-                        t.rp_combo = if t.rp_combo == Some(id) { None } else { Some(id) };
-                        cx.notify()
-                    })))
-                .child(look.label(label)));
+        let button = div().id(SharedString::from(format!("rpcol-{id}"))).h(px(us * 22.0)).px(px(us * 4.0)).flex().items_center().gap(px(us * 4.0))
+            .border_1().rounded(px(2.0)).cursor_pointer()
+            .border_color(if open { c.primary } else { c.control_border }).bg(c.toolbar)
+            .child(swatch)
+            .child(div().text_size(px(us * 8.0)).text_color(c.text2).child("\u{25BE}"))
+            .on_click(cx.listener(move |t, _, _, cx| {
+                t.rp_commit();
+                t.rp_combo = if t.rp_combo == Some(id) { None } else { Some(id) };
+                cx.notify()
+            }));
+        let mut row = div().flex().flex_row().items_center().gap(px(us * 6.0)).children(lead);
+        row = if label_first {
+            row.child(look.label(label)).child(button)
+        } else {
+            row.child(button).child(look.label(label))
+        };
+        let mut col = div().flex().flex_col().gap(px(us * 4.0)).child(row);
         if open {
             col = col.child(self.rp_palette(cx, look, id, now.clone()));
         }
@@ -1175,22 +1230,27 @@ impl Writer {
         let [top, left, bottom, right] = self.rp_cell_edges();
         d = d.child(look.header(ui::t!("rp_borders")));
         // The width and the colour of the table's lines (the model keeps them for the whole table)
-        d = d.child(div().flex().flex_row().items_center().gap(px(us * 6.0))
-            .child(div().flex_1().min_w(px(0.0)).child(look.label(ui::t!("rp_border_width"))))
-            .child(self.rp_spin(cx, look, "t-bw", Some(84.0))));
-        d = d.child(self.rp_colour_button(cx, look, "t-bc", ui::t!("rp_border_colour")));
+        // As Euro-Office: the line size box, then "色" and the swatch, in one row
+        let size_box = self.rp_spin(cx, look, "t-bw", Some(93.0));
+        d = d.child(self.rp_colour_button_at(cx, look, "t-bc", ui::t!("rp_border_colour"), true, Some(size_box)));
         d = d.child(look.label(ui::t!("rp_select_borders")));
         let all = top && left && bottom && right;
         let none = !(top || left || bottom || right);
+        // The ten buttons of Euro-Office, in its order: all, none, inner, outer; then left, inner
+        // vertical, right, top, inner horizontal, bottom
+        let (ih, iv) = self.rp_table().map(|(t, _, _)| (t.borders.inside_h, t.borders.inside_v)).unwrap_or_default();
         d = d.child(div().flex().flex_row().gap(px(us * 4.0))
-            .child(self.rp_tool(cx, look, "t-b-all", border_glyph(look, [true; 6]), all, ui::t!("rp_tip_all")))
-            .child(self.rp_tool(cx, look, "t-b-none", border_glyph(look, [false; 6]), none, ui::t!("rp_tip_none")))
-            .child(self.rp_tool(cx, look, "t-b-outer", border_glyph(look, [true, true, true, true, false, false]), all, ui::t!("rp_tip_outer"))));
-        d = d.child(div().flex().flex_row().gap(px(us * 4.0))
-            .child(self.rp_tool(cx, look, "t-b-left", border_glyph(look, [false, true, false, false, false, false]), left, ui::t!("rp_tip_left")))
-            .child(self.rp_tool(cx, look, "t-b-right", border_glyph(look, [false, false, false, true, false, false]), right, ui::t!("rp_tip_right")))
-            .child(self.rp_tool(cx, look, "t-b-top", border_glyph(look, [true, false, false, false, false, false]), top, ui::t!("rp_tip_top")))
-            .child(self.rp_tool(cx, look, "t-b-bottom", border_glyph(look, [false, false, true, false, false, false]), bottom, ui::t!("rp_tip_bottom"))));
+            .child(self.rp_icon_tool(cx, look, "t-b-all", "border-all", all, ui::t!("rp_tip_all")))
+            .child(self.rp_icon_tool(cx, look, "t-b-none", "border-no", none, ui::t!("rp_tip_none")))
+            .child(self.rp_icon_tool(cx, look, "t-b-inner", "border-inside", ih && iv, ui::t!("rp_tip_inner")))
+            .child(self.rp_icon_tool(cx, look, "t-b-outer", "border-out", all, ui::t!("rp_tip_outer"))));
+        d = d.child(div().flex().flex_row().gap(px(us * 4.0)).mt(px(us * 4.0))
+            .child(self.rp_icon_tool(cx, look, "t-b-left", "border-left", left, ui::t!("rp_tip_left")))
+            .child(self.rp_icon_tool(cx, look, "t-b-innerv", "border-insidevert", iv, ui::t!("rp_tip_inner_vert")))
+            .child(self.rp_icon_tool(cx, look, "t-b-right", "border-right", right, ui::t!("rp_tip_right")))
+            .child(self.rp_icon_tool(cx, look, "t-b-top", "border-top", top, ui::t!("rp_tip_top")))
+            .child(self.rp_icon_tool(cx, look, "t-b-innerh", "border-insidehor", ih, ui::t!("rp_tip_inner_hor")))
+            .child(self.rp_icon_tool(cx, look, "t-b-bottom", "border-bottom", bottom, ui::t!("rp_tip_bottom"))));
         d = d.child(self.rp_colour_button(cx, look, "t-bg", ui::t!("rp_back_colour")));
         d = d.child(look.sep());
         // Rows and columns of the cell
@@ -1274,7 +1334,12 @@ impl Writer {
 
     pub(crate) fn rp_image_panel(&self, cx: &mut Context<Self>, look: &Look) -> gpui::Div {
         let us = look.us;
-        let mut d = self.rp_drawing_size(cx, look);
+        // As Euro-Office: the size is one line of text (the advanced dialog edits it)
+        let mut d = div().flex().flex_col().gap(px(us * 6.0));
+        d = d.child(look.header(ui::t!("rp_size")));
+        d = d.child(div().flex().flex_row().justify_between().gap(px(us * 6.0))
+            .child(look.label(&format!("{}: {}", ui::t!("rp_width"), self.rp_value_text("i-w"))))
+            .child(look.label(&format!("{}: {}", ui::t!("rp_height"), self.rp_value_text("i-h")))));
         d = d.child(div().flex().flex_row().child(self.rp_button(cx, look, "i-fit", ui::t!("rp_fit_margins"), false)));
         d = d.child(look.sep());
         d = d.child(self.rp_advanced_link(cx, look, "adv-i"));

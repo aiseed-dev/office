@@ -9884,6 +9884,18 @@
   "kind": "msg"
  },
  {
+  "key": "rp_tip_inner",
+  "kind": "msg"
+ },
+ {
+  "key": "rp_tip_inner_vert",
+  "kind": "msg"
+ },
+ {
+  "key": "rp_tip_inner_hor",
+  "kind": "msg"
+ },
+ {
   "key": "rp_tip_left",
   "kind": "msg"
  },
