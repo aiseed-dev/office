@@ -1755,6 +1755,12 @@ impl Render for Calc {
         let vis_cols: Vec<u32> = self.visible_cols();
         // 条件付き書式の下ごしらえ(重複・上位N・平均は範囲の統計が要る —
         // セルごとに範囲を歩かない)
+        // The cells the open search panel found are filled yellow, as Euro-Office does
+        let found: std::collections::HashSet<(u32, u32)> = if self.sp.open {
+            self.sp.hits.iter().filter(|h| h.sheet == self.active).map(|h| (h.pos.row, h.pos.col)).collect()
+        } else {
+            Default::default()
+        };
         let cond_prep: Vec<(book::CondRule, book::CondAux)> = self
             .sheet()
             .cond
@@ -2190,6 +2196,9 @@ impl Render for Calc {
                 let ck = kumihan::look::resolve_cond(&cond_prep, p, &v);
                 if let Some(f) = &ck.fill {
                     base = hex(f);
+                }
+                if found.contains(&(r, c)) {
+                    base = rgb(0xFFEE80).into();
                 }
                 let cond_color: Option<gpui::Rgba> = ck.color.as_deref().map(hex);
                 let cond_bar: Option<(f32, gpui::Rgba)> =

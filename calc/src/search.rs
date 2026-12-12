@@ -611,7 +611,8 @@ impl Calc {
             for (i, h) in sp.hits.iter().take(SHOWN).enumerate() {
                 let sh = &self.book.sheets[h.sheet];
                 let cl = sh.get(h.pos);
-                let value = cl.map(|x| x.value.display()).unwrap_or_default();
+                // The text the cell shows (2025/8/31), as the search reads it, not the stored serial
+                let value = cl.map(|x| book::format_value(&x.value, x.fmt.number_format.as_deref(), self.book.date1904)).unwrap_or_default();
                 let formula = cl.and_then(|x| x.formula.clone()).map(|f| format!("={f}")).unwrap_or_default();
                 // Euro-Office's Name column: the defined name of exactly this cell
                 let a1 = h.pos.a1();
