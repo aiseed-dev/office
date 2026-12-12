@@ -2024,11 +2024,7 @@ impl Writer {
                 ("chars".into(), ui::t!("tb_hidden_chars").to_string()),
                 ("table".into(), ui::t!("tb_hidden_borders").to_string()),
             ],
-            "sp-markers" | "sp-multilevels" => vec![
-                ("none".into(), ui::t!("none").to_string()),
-                ("on".into(), ui::t!("bullets").to_string()),
-            ],
-            "sp-numbering" => vec![("none".into(), ui::t!("none").to_string()), ("on".into(), "1. 2. 3.".to_string())],
+            "sp-markers" | "sp-multilevels" | "sp-numbering" => Self::gallery_items(kind),
             "sp-borders" => vec![
                 ("bottom".into(), ui::t!("bd_bottom").to_string()),
                 ("top".into(), ui::t!("bd_top").to_string()),
@@ -2177,14 +2173,7 @@ impl Writer {
                     }
                 }
             },
-            "sp-markers" | "sp-multilevels" => {
-                let on = key == "on";
-                self.para(move |p| p.list = if on { ListKind::Bullet } else { ListKind::None });
-            }
-            "sp-numbering" => {
-                let on = key == "on";
-                self.para(move |p| p.list = if on { ListKind::Number } else { ListKind::None });
-            }
+            "sp-markers" | "sp-multilevels" | "sp-numbering" => self.choose_gallery(kind, &key),
             "sp-borders" => {
                 self.para(move |p| {
                     let mut bd = p.border;

@@ -3893,7 +3893,7 @@ impl Document {
     }
 
     /// 平文の中の位置(バイト)から、何番目の段落かを出す。
-    fn para_range(&self, range: std::ops::Range<usize>) -> std::ops::Range<usize> {
+    pub fn para_range(&self, range: std::ops::Range<usize>) -> std::ops::Range<usize> {
         let mut at = 0usize;
         let (mut first, mut last) = (usize::MAX, 0usize);
         for (i, p) in self.paragraphs().enumerate() {

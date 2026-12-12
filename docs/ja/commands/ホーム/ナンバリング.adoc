@@ -12,6 +12,10 @@
 
 (ダイアログは出ません)
 
+矢印を押すと、番号の一覧が開きます。なし、A.、a)、a.、1.、1)、I.、i. から選びます。いまの段落の形式には枠が付きます。選ぶと、選択中の段落すべてに付きます。「なし」を選ぶと、番号が外れます。
+
+docx に保存するときは、形式を numbering.xml の numFmt(upperLetter・lowerLetter・decimal・upperRoman・lowerRoman)と lvlText に書きます。
+
 == プログラムから
 
 [source,python]

@@ -542,7 +542,16 @@ impl Writer {
             // 使える範囲で回す形にしてある
             // 箇条書き・段落番号。押すたびに入切する
             "markers" => self.para(|p| {
-                p.list = if p.list == ListKind::Bullet { ListKind::None } else { ListKind::Bullet }
+                let on = p.list != ListKind::Bullet;
+                p.list = if on { ListKind::Bullet } else { ListKind::None };
+                if on {
+                    // The mark of the list it was in (a number, a bullet of the gallery) is not
+                    // this bullet's
+                    p.list_text = None;
+                    p.list_fmt = None;
+                    p.list_id = None;
+                    p.list_font = None;
+                }
             }),
             // 複数レベルのリスト。箇条書きにして1段深く(印はレベルで変わる)。
             // 深さは Tab / Shift+Tab でも動かせる
@@ -558,7 +567,14 @@ impl Writer {
                     ui::t!("leveled_list_tab_shift").into();
             }
             "numbering" => self.para(|p| {
-                p.list = if p.list == ListKind::Number { ListKind::None } else { ListKind::Number }
+                let on = p.list != ListKind::Number;
+                p.list = if on { ListKind::Number } else { ListKind::None };
+                if on {
+                    p.list_text = None;
+                    p.list_fmt = None;
+                    p.list_id = None;
+                    p.list_font = None;
+                }
             }),
             // インデント。0〜20段に留める
             "incoffset" => self.para(|p| p.indent = (p.indent + 1).min(20)),

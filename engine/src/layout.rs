@@ -969,7 +969,8 @@ pub(super) fn marker_cells(para: &Paragraph, m: &Metrics, marker: Option<&str>, 
     let font = para.list_font.clone().or_else(|| para.runs.first().and_then(|r| r.font.clone()));
     let w: f32 = mk.chars().map(|ch| m.advance_for(font.as_deref(), ch, size)).sum();
     let hang = (-first_line_mm(para, base)).max(if para.list_gap_pt > 0.0 { w + para.list_gap_pt * PT_TO_MM } else { 0.0 });
-    mk.chars().count() + usize::from(hang > 0.0 && w < hang && !para.list_no_tab)
+    // The tab after the mark: to the hanging indent, or to the next tab stop when the mark is wider
+    mk.chars().count() + usize::from(hang > 0.0 && !para.list_no_tab && (w < hang || para.list_gap_pt <= 0.0))
 }
 
 pub(super) fn break_para(para: &Paragraph, m: &Metrics, measure: f32, marker: Option<&str>,
@@ -1102,6 +1103,18 @@ pub(super) fn break_para_with(para: &Paragraph, m: &Metrics, measure: f32, marke
             cur.push(Cell { kern_mm: 0.0, ch: '\t', x_mm: 0.0, w_mm: hang - w_cur, size_pt: size,
                             fmt: fmt.clone(), font: font.clone(), off: 0 });
             w_cur = hang;
+        } else if hang > 0.0 && !para.list_no_tab && para.list_gap_pt <= 0.0 {
+            // A mark wider than the hanging indent (a level of "1.1.1." in a narrow hang): the tab
+            // after it goes on to the next default tab stop, as Word's does (17.9.28, 17.15.1.25)
+            let em = base * PT_TO_MM;
+            let start = left_mm(para, em) + first_mm;
+            let step = crate::TAB_TWIPS as f32 / 20.0 * PT_TO_MM;
+            let stop = ((start + w_cur) / step).floor() * step + step;
+            // (at least a thin space: a mark that ends just short of a stop must not touch the text)
+            let gap = (stop - start - w_cur).max(1.0);
+            cur.push(Cell { kern_mm: 0.0, ch: '\t', x_mm: 0.0, w_mm: gap, size_pt: size,
+                            fmt: fmt.clone(), font: font.clone(), off: 0 });
+            w_cur += gap;
         }
     }
     // **タブは決まった位置まで送ります**(2026-09-01)。
@@ -2152,6 +2165,14 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                 } else {
                     para
                 };
+                // A multilevel preset of the gallery gives the mark's face and the indent of the level
+                let para_eff_preset;
+                let para = if let Some(v) = para.list_preset_view() {
+                    para_eff_preset = v;
+                    &para_eff_preset
+                } else {
+                    para
+                };
                 // **コードの塊は等幅で組みます**(2026-08-25)。
                 // 本文と同じ字だと、コードなのか文章なのか分かりません。
                 // 等幅の書体がこの機械に無ければ、そのまま組みます
@@ -2296,7 +2317,10 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                             kinds[l] = para.list;
                         }
                         counters[l] += 1;
-                        para.marker(counters[l] - 1)
+                        match para.list_preset() {
+                            Some((preset, lv)) => preset.mark(&counters, lv),
+                            None => para.marker(counters[l] - 1),
+                        }
                     }
                 };
                 // ドロップキャップ: 頭の1字を大きな1行として先に置き、
@@ -4627,7 +4651,14 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                                     kazu - 1
                                 }
                             };
-                            para.marker(n)
+                            match para.list_preset() {
+                                Some((preset, lv)) => {
+                                    let mut c = vec![0; lv + 1];
+                                    c[lv] = n + 1;
+                                    preset.mark(&c, lv)
+                                }
+                                None => para.marker(n),
+                            }
                         }
                     };
                     // **セルの中でも段落の前後の空きを数えます**(2026-09-03)。

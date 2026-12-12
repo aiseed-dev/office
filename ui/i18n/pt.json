@@ -3236,5 +3236,17 @@
  "chart_tip_area_pstack": "Área 100% alinhada",
  "chart_tip_scatter": "Dispersão",
  "chart_tip_scatter_line_marker": "Dispersão com Linhas e Marcadores Retos",
- "chart_tip_scatter_line": "Dispersão com Linhas Retas"
+ "chart_tip_scatter_line": "Dispersão com Linhas Retas",
+ "list_bullet_library": "Bullet library",
+ "list_number_library": "Numbering library",
+ "list_multilevel_library": "List library",
+ "tip_markers_round": "Listas Redondas Preenchidas",
+ "tip_markers_hollow_round": "Marcas de lista redondas vazias",
+ "tip_markers_square": "Listas Quadradas Preenchidas",
+ "tip_markers_star": "Marcas em estrela",
+ "tip_markers_arrow": "Marcas em Seta",
+ "tip_markers_check": "Marcas de verificação",
+ "tip_markers_rhombus": "Listas Rômbicas Preenchidas",
+ "tip_markers_dash": "Marcadores de traços",
+ "toc_remove": "Remover índice remissivo"
 }

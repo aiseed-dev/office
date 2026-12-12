@@ -3236,5 +3236,17 @@
  "chart_tip_area_pstack": "Area bertumpuk 100%",
  "chart_tip_scatter": "Sebar",
  "chart_tip_scatter_line_marker": "Diagram sebar dengan garis lurus dan marker",
- "chart_tip_scatter_line": "Diagram sebar dengan garis lurus"
+ "chart_tip_scatter_line": "Diagram sebar dengan garis lurus",
+ "list_bullet_library": "Pustaka bulatan",
+ "list_number_library": "Pustaka penomoran",
+ "list_multilevel_library": "Pustaka daftar",
+ "tip_markers_round": "Butir lingkaran isi",
+ "tip_markers_hollow_round": "Butir bundar hollow",
+ "tip_markers_square": "Butir persegi isi",
+ "tip_markers_star": "Butir bintang",
+ "tip_markers_arrow": "Butir panah",
+ "tip_markers_check": "Butir tanda centang",
+ "tip_markers_rhombus": "Butir belah ketupat isi",
+ "tip_markers_dash": "Titik putus-putus",
+ "toc_remove": "Hilangkan daftar isi"
 }

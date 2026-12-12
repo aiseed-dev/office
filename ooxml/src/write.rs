@@ -1674,10 +1674,11 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
                 let mut id = BS::new("w:numId");
                 // The list the paragraph read, when the package keeps the
                 // numbering it was read from; else the two this writer makes
+                let orig = ORIG_NUM.with(|c| c.get());
                 let nid = match p.list_id {
-                    Some(n) if ORIG_NUM.with(|c| c.get()) => n.to_string(),
-                    _ => match ListSpec::of(p) {
-                        Some(spec) => (3 + list_spec_index(spec)).to_string(),
+                    Some(n) if orig && kumihan::preset_of_list_id(n).is_none() => n.to_string(),
+                    _ => match ListSpec::of(p, orig) {
+                        Some(spec) => spec_num_id(list_spec_index(spec), orig).to_string(),
                         None => (if p.list == ListKind::Number { "2" } else { "1" }).to_string(),
                     },
                 };
@@ -1895,7 +1896,15 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
                 }
                 w.write_event(Event::Empty(sp)).unwrap();
             }
-            if p.indent > 0 || p.left_twips != 0 || p.right_twips != 0 || p.first_line_twips != 0
+            // A list item written with a definition of this writer's own (the two default lists, a
+            // list with its own mark, a preset of the gallery) takes the indent of its level from
+            // the numbering (17.9.23): the level is the paragraph's `indent`, and writing it as
+            // `w:ind` as well would count it twice. A list of the original package keeps the
+            // indent step as it was written
+            let own_def = p.list != ListKind::None
+                && !(ORIG_NUM.with(|c| c.get()) && p.list_id.is_some_and(|n| kumihan::preset_of_list_id(n).is_none()));
+            let indent_step = if own_def { 0 } else { p.indent };
+            if indent_step > 0 || p.left_twips != 0 || p.right_twips != 0 || p.first_line_twips != 0
                 || p.first_line_chars.is_some() || p.ind_itta
             {
                 let mut ind = BS::new("w:ind");
@@ -1904,8 +1913,8 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
                 // becoming two)
                 if p.left_twips != 0 {
                     ind.push_attribute(("w:left", p.left_twips.to_string().as_str()));
-                } else if p.indent > 0 {
-                    ind.push_attribute(("w:left", (p.indent as u32 * 420).to_string().as_str()));
+                } else if indent_step > 0 {
+                    ind.push_attribute(("w:left", (indent_step as u32 * 420).to_string().as_str()));
                 }
                 // The right indent (`w:right`, 17.3.1.12)
                 if p.right_twips != 0 {
@@ -2725,6 +2734,33 @@ thread_local! {
     /// The lists with a mark of their own that the paragraphs written so far name (numId 3 and
     /// after, in this order), for the numbering part this writer makes
     static LIST_SPECS: std::cell::RefCell<Vec<ListSpec>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// The next free `w:numId` and `w:abstractNumId` of the original's numbering part, where
+    /// the lists this writer adds to it start
+    static ORIG_NEXT: std::cell::Cell<(u32, u32)> = const { std::cell::Cell::new((1, 1)) };
+}
+
+/// The `w:numId` of the list definition number `i` this writer makes: 3 and after in the
+/// numbering part it writes itself, after the ones of the original when it adds to those
+fn spec_num_id(i: usize, orig: bool) -> u32 {
+    if orig { ORIG_NEXT.with(|c| c.get().0) + i as u32 } else { 3 + i as u32 }
+}
+
+/// The largest `w:numId` and `w:abstractNumId` of a numbering part, plus one
+fn numbering_next_ids(xml: &str) -> (u32, u32) {
+    let max_of = |tag: &str, attr: &str| -> u32 {
+        let mut m = 0u32;
+        let mut rest = xml;
+        while let Some(i) = rest.find(tag) {
+            let seg = &rest[i..rest[i..].find('>').map_or(rest.len(), |e| i + e)];
+            if let Some(k) = seg.find(attr) {
+                let v: String = seg[k + attr.len()..].chars().take_while(char::is_ascii_digit).collect();
+                m = m.max(v.parse().unwrap_or(0));
+            }
+            rest = &rest[i + tag.len()..];
+        }
+        m
+    };
+    (max_of("<w:num ", "w:numId=\"") + 1, max_of("<w:abstractNum ", "w:abstractNumId=\"") + 1)
 }
 
 pub(super) fn write_document_full(doc: &Document) -> (String, Vec<std::sync::Arc<Vec<u8>>>, Vec<Comment>) {
@@ -2917,11 +2953,17 @@ pub(crate) struct ListSpec {
     size: Option<u32>,
     font: Option<String>,
     bold: bool,
+    /// The `list_id` of a multilevel preset of the gallery, which has a mark of its own on each
+    /// level (the other fields are not used then)
+    preset: Option<u32>,
 }
 
 impl ListSpec {
-    /// `None` when the default list of its kind shows the paragraph's mark as it is
-    pub(crate) fn of(p: &Paragraph) -> Option<ListSpec> {
+    /// `None` when the default list of its kind shows the paragraph's mark as it is. `always`
+    /// makes a definition of every paragraph (a numbering part that has other lists in it has no
+    /// default definition to name)
+    pub(crate) fn of(p: &Paragraph, always: bool) -> Option<ListSpec> {
+        let preset = p.list_id.filter(|n| kumihan::preset_of_list_id(*n).is_some());
         let spec = ListSpec {
             number: p.list == ListKind::Number,
             fmt: p.list_fmt.filter(|f| *f != kumihan::ListNumFmt::Decimal),
@@ -2930,10 +2972,11 @@ impl ListSpec {
             size: p.list_size_pt.map(|v| (v * 2.0).round() as u32),
             font: p.list_font.clone(),
             bold: p.list_bold,
+            preset,
         };
         let plain = spec.fmt.is_none() && spec.text.is_none() && spec.color.is_none()
-            && spec.size.is_none() && spec.font.is_none() && !spec.bold;
-        (!plain).then_some(spec)
+            && spec.size.is_none() && spec.font.is_none() && !spec.bold && preset.is_none();
+        (!plain || always).then_some(spec)
     }
 }
 
@@ -2962,6 +3005,142 @@ fn num_fmt_name(f: kumihan::ListNumFmt) -> &'static str {
     }
 }
 
+/// The private-use code and the face a bullet that the screen holds as the character it looks
+/// like has in a file (the reverse of `kigou_wo_naosu` of the reader): Symbol and Wingdings
+/// bullets are written as U+F000 plus the code of the face (ECMA-376 17.9.11 leaves the text of
+/// the mark to the face, and Word writes them so)
+fn symbol_bullet(text: &str, font: Option<&str>) -> (String, Option<String>) {
+    if font.is_none() {
+        let mut it = text.chars();
+        if let (Some(c), None) = (it.next(), it.next()) {
+            let hit = match c {
+                '\u{2022}' => Some(("Symbol", '\u{f0b7}')),
+                '\u{2666}' => Some(("Symbol", '\u{f0a8}')),
+                '\u{25aa}' => Some(("Wingdings", '\u{f0a7}')),
+                '\u{2756}' => Some(("Wingdings", '\u{f076}')),
+                '\u{25b6}' => Some(("Wingdings", '\u{f0d8}')),
+                '\u{2713}' | '\u{2714}' => Some(("Wingdings", '\u{f0fc}')),
+                _ => None,
+            };
+            if let Some((face, code)) = hit {
+                return (code.to_string(), Some(face.to_string()));
+            }
+        }
+    }
+    (text.to_string(), font.map(str::to_string))
+}
+
+/// The `w:abstractNum` of a multilevel preset of the gallery (ECMA-376 17.9.1): nine levels, each
+/// with the mark, the indent and the alignment the preset gives
+fn preset_abstract_xml(aid: u32, preset: &kumihan::ListPreset) -> String {
+    let mut s = format!(r#"<w:abstractNum w:abstractNumId="{aid}"><w:multiLevelType w:val="multilevel"/>"#);
+    for lv in 0..9usize {
+        let d = preset.level(lv);
+        let fmt = if d.none || d.file_text.is_empty() {
+            "none"
+        } else if !d.file_text.contains('%') {
+            "bullet"
+        } else {
+            num_fmt_name(d.fmt)
+        };
+        let suff = match d.suff {
+            kumihan::Suff::Tab => "",
+            kumihan::Suff::Space => r#"<w:suff w:val="space"/>"#,
+            kumihan::Suff::Nothing => r#"<w:suff w:val="nothing"/>"#,
+        };
+        let rpr = d.font.map_or(String::new(), |f| {
+            format!(r#"<w:rPr><w:rFonts w:ascii="{f}" w:hAnsi="{f}" w:eastAsia="{f}" w:cs="{f}" w:hint="default"/></w:rPr>"#)
+        });
+        s.push_str(&format!(
+            concat!(
+                r#"<w:lvl w:ilvl="{lv}"><w:start w:val="1"/><w:numFmt w:val="{fmt}"/>{suff}"#,
+                r#"<w:lvlText w:val="{txt}"/><w:lvlJc w:val="{jc}"/>"#,
+                r#"<w:pPr><w:ind w:left="{left}" w:hanging="{hang}"/></w:pPr>{rpr}</w:lvl>"#,
+            ),
+            lv = lv, fmt = fmt, suff = suff, txt = crate::read::esc(d.file_text),
+            jc = if d.right { "right" } else { "left" }, left = d.left, hang = d.hang, rpr = rpr,
+        ));
+    }
+    s.push_str("</w:abstractNum>");
+    s
+}
+
+/// The `w:abstractNum` of a list that states its own mark
+fn spec_abstract_xml(aid: u32, spec: &ListSpec) -> String {
+    if let Some((preset, _)) = spec.preset.and_then(kumihan::preset_of_list_id) {
+        return preset_abstract_xml(aid, preset);
+    }
+    let mut s = format!(r#"<w:abstractNum w:abstractNumId="{aid}">"#);
+    for lv in 0..9usize {
+        let fmt = if spec.number { num_fmt_name(spec.fmt.unwrap_or_default()) } else { "bullet" };
+        let txt = match &spec.text {
+            Some(t) => {
+                let mut out = String::new();
+                let mut it = t.chars().peekable();
+                while let Some(c) = it.next() {
+                    if c == '%' && it.peek().is_some_and(|d| d.is_ascii_digit()) {
+                        it.next();
+                        out.push_str(&format!("%{}", lv + 1));
+                    } else {
+                        out.push(c);
+                    }
+                }
+                out
+            }
+            None if spec.number => format!("%{}.", lv + 1),
+            None => ["●", "○", "■"][lv % 3].to_string(),
+        };
+        let (txt, face) = if spec.number { (txt, spec.font.clone()) } else { symbol_bullet(&txt, spec.font.as_deref()) };
+        let mut rpr = String::new();
+        if let Some(f) = &face {
+            let f = crate::read::esc(f);
+            rpr.push_str(&format!(r#"<w:rFonts w:ascii="{f}" w:hAnsi="{f}" w:eastAsia="{f}" w:hint="default"/>"#));
+        }
+        if spec.bold {
+            rpr.push_str("<w:b/>");
+        }
+        if let Some(c) = &spec.color {
+            rpr.push_str(&format!(r#"<w:color w:val="{}"/>"#, crate::read::esc(c.trim_start_matches('#'))));
+        }
+        if let Some(sz) = spec.size {
+            rpr.push_str(&format!(r#"<w:sz w:val="{sz}"/>"#));
+        }
+        let rpr = if rpr.is_empty() { String::new() } else { format!("<w:rPr>{rpr}</w:rPr>") };
+        s.push_str(&format!(
+            concat!(
+                r#"<w:lvl w:ilvl="{lv}"><w:start w:val="1"/><w:numFmt w:val="{fmt}"/>"#,
+                r#"<w:lvlText w:val="{txt}"/><w:lvlJc w:val="left"/>"#,
+                r#"<w:pPr><w:ind w:left="{left}" w:hanging="420"/></w:pPr>{rpr}</w:lvl>"#,
+            ),
+            lv = lv, fmt = fmt, txt = crate::read::esc(&txt), left = 420 * (lv + 1), rpr = rpr,
+        ));
+    }
+    s.push_str("</w:abstractNum>");
+    s
+}
+
+/// The definitions the lists that state their own mark need, added to the numbering part of the
+/// original: the `w:abstractNum` elements go before the first `w:num` (CT_Numbering lists the
+/// abstract definitions first, 17.9.17), the `w:num` elements at the end
+fn numbering_add_specs(orig: &str, specs: &[ListSpec], next: (u32, u32)) -> String {
+    if specs.is_empty() {
+        return orig.to_string();
+    }
+    let abs: String = specs.iter().enumerate().map(|(i, sp)| spec_abstract_xml(next.1 + i as u32, sp)).collect();
+    let nums: String = (0..specs.len())
+        .map(|i| format!(r#"<w:num w:numId="{}"><w:abstractNumId w:val="{}"/></w:num>"#, next.0 + i as u32, next.1 + i as u32))
+        .collect();
+    let mut s = orig.to_string();
+    let at_num = s.find("<w:num ").or_else(|| s.rfind("</w:numbering>"));
+    if let Some(at) = at_num {
+        s.insert_str(at, &abs);
+    }
+    if let Some(at) = s.rfind("</w:numbering>") {
+        s.insert_str(at, &nums);
+    }
+    s
+}
+
 pub(crate) fn numbering_xml_with(specs: &[ListSpec]) -> String {
     let mut s = String::from(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -2979,22 +3158,21 @@ pub(crate) fn numbering_xml_with(specs: &[ListSpec]) -> String {
             } else {
                 ("bullet", match lv % 3 { 0 => "●", 1 => "○", _ => "■" }.to_string())
             };
-            // **字下げは組版と同じにします**(2026-09-08、Word と並べて見つけた)。
-            // 組版は印を段の左端に置き、印と本文の間は空白1つです。1段は
-            // 全角2文字(420twip。読む側の「1段 = 420twip」と同じ)。前は
-            // Word の既定(1段 720twip、ぶら下げ 360)を書いていたので、Word で
-            // 開くと本文が 36pt 右へ寄り、こちらの画面や PDF と違っていました。
-            // `w:suff` を space にしないと、Word は印の後にタブを置いて
-            // 次のタブ位置(36pt)まで飛ばします
-            let left = 420 * lv;
+            // The indent is the layout's: the mark stands at the left edge of its level and the
+            // text one level further (an item of the layout has a hanging indent of two
+            // characters, 420 twips, as Word's Japanese default has; 17.9.23 `w:ind`), with the
+            // tab between them that `w:suff` leaves to say (17.9.28). An item written with
+            // `w:suff` set to `space` and no hanging indent read back with the text against
+            // the mark
+            let left = 420 * (lv + 1);
             s.push_str(&format!(
                 concat!(
                     // 子の並びはスキーマの順(start, numFmt, suff, lvlText, lvlJc, pPr)。
                     // 順が違うと Word は壊れたファイルと見ます
                     r#"<w:lvl w:ilvl="{lv}"><w:start w:val="1"/>"#,
-                    r#"<w:numFmt w:val="{fmt}"/><w:suff w:val="space"/><w:lvlText w:val="{txt}"/>"#,
+                    r#"<w:numFmt w:val="{fmt}"/><w:lvlText w:val="{txt}"/>"#,
                     r#"<w:lvlJc w:val="left"/><w:pPr>"#,
-                    r#"<w:ind w:left="{left}" w:hanging="0"/></w:pPr></w:lvl>"#,
+                    r#"<w:ind w:left="{left}" w:hanging="420"/></w:pPr></w:lvl>"#,
                 ),
                 lv = lv, fmt = fmt, txt = crate::read::esc(&txt), left = left,
             ));
@@ -3004,51 +3182,7 @@ pub(crate) fn numbering_xml_with(specs: &[ListSpec]) -> String {
     // One definition for each list that states its own mark; the number of a level in the text
     // of the mark (`%1`) is the number of the level the mark stands at
     for (i, spec) in specs.iter().enumerate() {
-        s.push_str(&format!(r#"<w:abstractNum w:abstractNumId="{}">"#, 3 + i));
-        for lv in 0..9usize {
-            let fmt = if spec.number { num_fmt_name(spec.fmt.unwrap_or_default()) } else { "bullet" };
-            let txt = match &spec.text {
-                Some(t) => {
-                    let mut out = String::new();
-                    let mut it = t.chars().peekable();
-                    while let Some(c) = it.next() {
-                        if c == '%' && it.peek().is_some_and(|d| d.is_ascii_digit()) {
-                            it.next();
-                            out.push_str(&format!("%{}", lv + 1));
-                        } else {
-                            out.push(c);
-                        }
-                    }
-                    out
-                }
-                None if spec.number => format!("%{}.", lv + 1),
-                None => ["●", "○", "■"][lv % 3].to_string(),
-            };
-            let mut rpr = String::new();
-            if let Some(f) = &spec.font {
-                let f = crate::read::esc(f);
-                rpr.push_str(&format!(r#"<w:rFonts w:ascii="{f}" w:hAnsi="{f}" w:eastAsia="{f}" w:hint="default"/>"#));
-            }
-            if spec.bold {
-                rpr.push_str("<w:b/>");
-            }
-            if let Some(c) = &spec.color {
-                rpr.push_str(&format!(r#"<w:color w:val="{}"/>"#, crate::read::esc(c.trim_start_matches('#'))));
-            }
-            if let Some(sz) = spec.size {
-                rpr.push_str(&format!(r#"<w:sz w:val="{sz}"/>"#));
-            }
-            let rpr = if rpr.is_empty() { String::new() } else { format!("<w:rPr>{rpr}</w:rPr>") };
-            s.push_str(&format!(
-                concat!(
-                    r#"<w:lvl w:ilvl="{lv}"><w:start w:val="1"/><w:numFmt w:val="{fmt}"/>"#,
-                    r#"<w:suff w:val="space"/><w:lvlText w:val="{txt}"/><w:lvlJc w:val="left"/>"#,
-                    r#"<w:pPr><w:ind w:left="{left}" w:hanging="0"/></w:pPr>{rpr}</w:lvl>"#,
-                ),
-                lv = lv, fmt = fmt, txt = crate::read::esc(&txt), left = 420 * lv, rpr = rpr,
-            ));
-        }
-        s.push_str("</w:abstractNum>");
+        s.push_str(&spec_abstract_xml(3 + i as u32, spec));
     }
     for (nid, aid) in [(1, 1), (2, 2)].into_iter().chain((0..specs.len()).map(|i| (3 + i, 3 + i))) {
         s.push_str(&format!(
@@ -3642,15 +3776,25 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
     SARA.with(|c| c.set(original.is_none()));
     // Whether the original package keeps its numbering: only then do the
     // paragraphs name the lists they read
+    let mut next_ids = (1, 1);
     let orig_num = original.as_mut().is_some_and(|r| {
         let has = r.seek(std::io::SeekFrom::Start(0)).is_ok()
-            && zip::ZipArchive::new(&mut *r).is_ok_and(|z| {
-                z.file_names().any(|n| n.starts_with("word/numbering") && n.ends_with(".xml"))
+            && zip::ZipArchive::new(&mut *r).is_ok_and(|mut z| {
+                let name = z.file_names().find(|n| n.starts_with("word/numbering") && n.ends_with(".xml")).map(str::to_string);
+                if let Some(mut f) = name.and_then(|n| z.by_name(&n).ok()) {
+                    let mut xml = String::new();
+                    let _ = f.read_to_string(&mut xml);
+                    next_ids = numbering_next_ids(&xml);
+                    true
+                } else {
+                    false
+                }
             });
         let _ = r.seek(std::io::SeekFrom::Start(0));
         has
     });
     ORIG_NUM.with(|c| c.set(orig_num));
+    ORIG_NEXT.with(|c| c.set(next_ids));
     // The header and footer parts that the model holds without a part of the package, and the
     // section properties of the sections that came from an odt
     let (used_names, used_ids) = original.as_mut().map_or_else(Default::default, |r| {
@@ -3858,6 +4002,18 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
                         }
                     }
                     if s != s0 {
+                        zip.start_file(name, opts).map_err(|e| e.to_string())?;
+                        zip.write_all(s.as_bytes()).map_err(|e| e.to_string())?;
+                        continue;
+                    }
+                }
+                // The lists this writer adds (a mark picked in the gallery) go into the numbering part
+                // of the original, after its own definitions
+                if name.starts_with("word/numbering") && name.ends_with(".xml") && orig_num {
+                    let specs = LIST_SPECS.with(|c| c.borrow().clone());
+                    if !specs.is_empty() {
+                        let s0 = String::from_utf8_lossy(&buf).to_string();
+                        let s = numbering_add_specs(&s0, &specs, ORIG_NEXT.with(|c| c.get()));
                         zip.start_file(name, opts).map_err(|e| e.to_string())?;
                         zip.write_all(s.as_bytes()).map_err(|e| e.to_string())?;
                         continue;

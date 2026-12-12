@@ -1792,6 +1792,7 @@ impl Writer {
 
 mod cmds;
 mod shapegallery;
+mod listgallery;
 mod popups;
 mod dk;
 mod pagebox;

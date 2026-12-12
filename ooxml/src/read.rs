@@ -6223,9 +6223,12 @@ fn kigou_wo_naosu(txt: &str, shotai: &str) -> String {
             match (s.as_str(), shita) {
                 ("symbol", 0xb7) => '\u{2022}',       // •
                 ("symbol", 0xa7) => '\u{25aa}',       // ▪
+                ("symbol", 0xa8) => '\u{2666}',       // ♦
                 ("wingdings", 0xa7) => '\u{25aa}',    // ▪
-                ("wingdings", 0xfc) => '\u{2714}',    // ✔
-                ("wingdings", 0x76) => '\u{2612}',    // ☒
+                ("wingdings", 0xfc) => '\u{2713}',    // ✓
+                ("wingdings", 0x76) => '\u{2756}',    // ❖
+                ("wingdings", 0xd8) => '\u{25b6}',    // ▶ (Wingdings draws an arrow head; the face of this program's PDF has no U+27A2)
+                ("wingdings", 0x78) => '\u{2612}',    // ☒
                 ("wingdings", 0x6f) => '\u{25a1}',    // □
                 _ if shita.is_ascii_graphic() => shita as char,
                 _ => '\u{2022}',

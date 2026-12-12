@@ -1661,6 +1661,9 @@ impl Writer {
         if matches!(kind, "insshape" | "insshape-2") {
             return self.shape_gallery_panel(cx);
         }
+        if matches!(kind, "sp-markers" | "sp-numbering" | "sp-multilevels") {
+            return self.list_gallery_panel(kind, cx);
+        }
         if matches!(kind, "sp-fontcolor" | "sp-highlight" | "sp-paracolor") {
             return self.colour_palette(kind, cx);
         }

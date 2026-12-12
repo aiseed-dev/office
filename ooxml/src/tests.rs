@@ -599,23 +599,20 @@ mod fmt_tests {
         assert_eq!(ps[1].left_twips, 0, "次の段落に字下げが残った");
     }
 
-    /// **箇条書きの定義は、組版と同じ字下げで、スキーマの順に書く。**
-    /// 印は段の左端、印と本文の間は空白(`w:suff`)。子の並びが違うと
-    /// Word は壊れたファイルと見ます(2026-09-08)
+    /// **The numbering definition has the layout's indent and the schema's order.** The mark stands
+    /// at the left edge of its level and the text two characters further (a hanging indent of 420
+    /// twips, 17.9.23); the children of `w:lvl` come in the schema's order, or Word takes the
+    /// file for a broken one
     #[test]
     fn the_numbering_definition_matches_the_layout_and_the_schema_order() {
         let x = crate::write::numbering_xml();
-        let lvl0 = x.split("<w:lvl w:ilvl=\"0\">").nth(1).expect("段 0 が無い");
-        assert!(lvl0.contains(r#"<w:ind w:left="0" w:hanging="0"/>"#), "段 0 の字下げが 0 でない");
-        let lvl1 = x.split("<w:lvl w:ilvl=\"1\">").nth(1).expect("段 1 が無い");
-        assert!(lvl1.contains(r#"<w:ind w:left="420" w:hanging="0"/>"#), "段 1 が全角2文字でない");
-        let (a, b, c, d) = (
-            lvl0.find("<w:numFmt").unwrap(),
-            lvl0.find("<w:suff").unwrap(),
-            lvl0.find("<w:lvlText").unwrap(),
-            lvl0.find("<w:lvlJc").unwrap(),
-        );
-        assert!(a < b && b < c && c < d, "w:lvl の子の並びがスキーマの順でない");
+        let lvl0 = x.split("<w:lvl w:ilvl=\"0\">").nth(1).expect("level 0");
+        assert!(lvl0.contains(r#"<w:ind w:left="420" w:hanging="420"/>"#), "level 0: mark at the edge, text two characters in");
+        let lvl1 = x.split("<w:lvl w:ilvl=\"1\">").nth(1).expect("level 1");
+        assert!(lvl1.contains(r#"<w:ind w:left="840" w:hanging="420"/>"#), "level 1 is two characters further");
+        let (a, b, c) = (lvl0.find("<w:numFmt").unwrap(), lvl0.find("<w:lvlText").unwrap(), lvl0.find("<w:lvlJc").unwrap());
+        assert!(a < b && b < c, "the children of w:lvl are not in the schema's order");
+        assert!(!lvl0.contains("<w:suff"), "the tab after the mark is the default");
     }
 
     /// **同じ箇条書きの番号(numId)は読み戻される。** 番号の続き具合は
@@ -5229,6 +5226,153 @@ mod even_odd_headers {
         assert_eq!(ps[0].list_color.as_deref(), Some("FF0000"));
         assert_eq!(ps[1].list_fmt, Some(kumihan::ListNumFmt::UpperRoman));
         assert_eq!(ps[1].marker(0).as_deref(), Some("(I)"));
+    }
+
+    /// The paragraph a preset of the gallery makes of an item: the one-level presets keep their
+    /// mark in the paragraph, the multilevel ones name the preset in `list_id`
+    fn preset_para(text: &str, preset: &kumihan::ListPreset, instance: u32) -> kumihan::Paragraph {
+        let mut p = plain_para(text);
+        let l0 = preset.level(0);
+        match preset.kind {
+            kumihan::PresetKind::Bullet => {
+                p.list = kumihan::ListKind::Bullet;
+                p.list_text = Some(l0.text.to_string());
+                p.list_font = l0.screen_font().map(str::to_string);
+            }
+            kumihan::PresetKind::Number => {
+                p.list = kumihan::ListKind::Number;
+                p.list_fmt = Some(l0.fmt);
+                p.list_text = Some(l0.text.to_string());
+            }
+            kumihan::PresetKind::Multi => {
+                p.list = kumihan::ListKind::Number;
+                p.list_id = Some(kumihan::preset_list_id(preset.id, instance));
+            }
+        }
+        p
+    }
+
+    /// Each bullet of the gallery is written as `w:numFmt bullet` with its `w:lvlText` and the face
+    /// of Euro-Office's library (ECMA-376 17.9.11, 17.3.2.26): a Symbol or Wingdings bullet is the
+    /// private-use code of the face. The mark is read back as the character it looks like
+    #[test]
+    fn every_bullet_of_the_gallery_is_written_with_its_text_and_face() {
+        for preset in kumihan::presets_of(kumihan::PresetKind::Bullet) {
+            let doc = kumihan::Document { blocks: vec![kumihan::Block::Para(preset_para("項目", preset, 0))], ..Default::default() };
+            let (_, parts, back) = written_parts(&doc);
+            let n = parts.get("word/numbering.xml").expect("numbering");
+            let l0 = preset.level(0);
+            let lvl0 = n.split(r#"<w:abstractNum w:abstractNumId="3">"#).nth(1).and_then(|x| x.split("</w:lvl>").next()).expect("level 0");
+            assert!(lvl0.contains(r#"<w:numFmt w:val="bullet"/>"#), "{lvl0}");
+            assert!(lvl0.contains(&format!(r#"<w:lvlText w:val="{}"/>"#, l0.file_text)), "{} {lvl0}", preset.id);
+            assert!(lvl0.contains(&format!(r#"w:ascii="{}""#, l0.font.unwrap())), "{} {lvl0}", preset.id);
+            let ps: Vec<_> = back.paragraphs().collect();
+            assert_eq!(ps[0].list, kumihan::ListKind::Bullet);
+            assert_eq!(ps[0].list_text.as_deref(), Some(l0.text), "preset {}", preset.id);
+            assert_eq!(ps[0].list_preset_id(), Some(preset.id), "the tile of the read list");
+        }
+    }
+
+    /// Each number of the gallery is written with the `w:numFmt` of ECMA-376 17.18.59 and the
+    /// `w:lvlText` of Euro-Office's library, and read back as the same list
+    #[test]
+    fn every_number_of_the_gallery_is_written_with_its_format_and_text() {
+        for preset in kumihan::presets_of(kumihan::PresetKind::Number) {
+            let doc = kumihan::Document {
+                blocks: vec![preset_para("一", preset, 0), preset_para("二", preset, 0)].into_iter().map(kumihan::Block::Para).collect(),
+                ..Default::default()
+            };
+            let (_, parts, back) = written_parts(&doc);
+            let n = parts.get("word/numbering.xml").expect("numbering");
+            let l0 = preset.level(0);
+            let lvl0 = n.split(r#"<w:abstractNum w:abstractNumId="3">"#).nth(1).and_then(|x| x.split("</w:lvl>").next()).expect("level 0");
+            let fmt = match l0.fmt {
+                kumihan::ListNumFmt::UpperLetter => "upperLetter",
+                kumihan::ListNumFmt::LowerLetter => "lowerLetter",
+                kumihan::ListNumFmt::UpperRoman => "upperRoman",
+                kumihan::ListNumFmt::LowerRoman => "lowerRoman",
+                _ => "decimal",
+            };
+            assert!(lvl0.contains(&format!(r#"<w:numFmt w:val="{fmt}"/>"#)), "{} {lvl0}", preset.id);
+            assert!(lvl0.contains(&format!(r#"<w:lvlText w:val="{}"/>"#, l0.text)), "{} {lvl0}", preset.id);
+            let ps: Vec<_> = back.paragraphs().collect();
+            assert_eq!(ps[0].list_id, ps[1].list_id, "one list");
+            assert_eq!(ps[0].list_fmt.unwrap_or_default(), l0.fmt);
+            assert_eq!(ps[1].marker(1), Some(format!("{}{}", l0.fmt.moji(2), &l0.text[2..]).replace("%1", "")), "preset {}", preset.id);
+            assert_eq!(ps[0].list_preset_id(), Some(preset.id), "the tile of the read list");
+        }
+    }
+
+    /// A multilevel preset is one `w:abstractNum` of nine levels with the mark, the indent and
+    /// the alignment of each (17.9.1, 17.9.3, 17.9.7, 17.9.23). Two applications are two lists
+    #[test]
+    fn a_multilevel_preset_is_written_as_a_nine_level_definition() {
+        for preset in kumihan::presets_of(kumihan::PresetKind::Multi) {
+            let mut b = preset_para("下", preset, 0);
+            b.indent = 1;
+            let doc = kumihan::Document {
+                blocks: vec![preset_para("上", preset, 0), b, preset_para("別", preset, 1)].into_iter().map(kumihan::Block::Para).collect(),
+                ..Default::default()
+            };
+            let (_, parts, _back) = written_parts(&doc);
+            let n = parts.get("word/numbering.xml").expect("numbering");
+            let abs = n.split(r#"<w:abstractNum w:abstractNumId="3">"#).nth(1).and_then(|x| x.split("</w:abstractNum>").next()).expect("definition");
+            assert!(abs.starts_with(r#"<w:multiLevelType w:val="multilevel"/>"#), "{abs}");
+            assert_eq!(abs.matches("<w:lvl ").count(), 9, "nine levels");
+            for lv in 0..9usize {
+                let d = preset.level(lv);
+                let one = abs.split(&format!(r#"<w:lvl w:ilvl="{lv}">"#)).nth(1).and_then(|x| x.split("</w:lvl>").next()).unwrap();
+                assert!(one.contains(&format!(r#"<w:lvlText w:val="{}"/>"#, d.file_text)), "{} level {lv}: {one}", preset.id);
+                assert!(one.contains(&format!(r#"<w:ind w:left="{}" w:hanging="{}"/>"#, d.left, d.hang)), "{} level {lv}: {one}", preset.id);
+                assert!(one.contains(if d.right { r#"<w:lvlJc w:val="right"/>"# } else { r#"<w:lvlJc w:val="left"/>"# }), "{} level {lv}", preset.id);
+            }
+            let d = parts.get("word/document.xml").unwrap();
+            assert!(d.contains(r#"<w:ilvl w:val="1"/><w:numId w:val="3"/>"#), "the level and the list: {d}");
+            assert!(d.contains(r#"<w:numId w:val="4"/>"#), "the second application is another list: {d}");
+            assert!(!d.contains(r#"w:left="420""#), "the level indent is the numbering's: {d}");
+            assert!(n.contains(r#"<w:num w:numId="3"><w:abstractNumId w:val="3"/></w:num>"#) && n.contains(r#"<w:num w:numId="4">"#), "{n}");
+        }
+    }
+
+    /// A package that has numbering of its own keeps it, and the lists the gallery adds are
+    /// appended after its definitions with numbers that are free (17.9.17: abstract definitions
+    /// come before the `w:num` elements)
+    #[test]
+    fn the_lists_of_the_gallery_are_added_to_the_numbering_the_package_has() {
+        let mut a = plain_para("元");
+        a.list = kumihan::ListKind::Bullet;
+        a.list_text = Some("○".into());
+        let doc = kumihan::Document { blocks: vec![kumihan::Block::Para(a)], ..Default::default() };
+        let mut buf = Cursor::new(Vec::new());
+        crate::write_with_report(&doc, None::<Cursor<Vec<u8>>>, None, &mut buf).expect("first");
+        let orig = buf.into_inner();
+        let (mut back, _) = crate::read(Cursor::new(orig.clone())).expect("read");
+        let old_id = back.paragraphs().next().unwrap().list_id;
+        let multi = kumihan::presets_of(kumihan::PresetKind::Multi).next().unwrap();
+        let bullet = kumihan::presets_of(kumihan::PresetKind::Bullet).nth(2).unwrap();
+        let mut blocks = back.blocks.clone();
+        blocks.push(kumihan::Block::Para(preset_para("新1", multi, 0)));
+        blocks.push(kumihan::Block::Para(preset_para("新2", bullet, 0)));
+        back.blocks = blocks;
+        let mut out = Cursor::new(Vec::new());
+        crate::write_with_report(&back, Some(Cursor::new(orig)), None, &mut out).expect("second");
+        let bytes = out.into_inner();
+        let mut zip = zip::ZipArchive::new(Cursor::new(bytes.clone())).unwrap();
+        let mut n = String::new();
+        std::io::Read::read_to_string(&mut zip.by_name("word/numbering.xml").unwrap(), &mut n).unwrap();
+        let mut d = String::new();
+        std::io::Read::read_to_string(&mut zip.by_name("word/document.xml").unwrap(), &mut d).unwrap();
+        // The original has numId 1 to 3 (two defaults and the list of "元")
+        assert!(n.contains(r#"<w:abstractNum w:abstractNumId="3">"#) && n.contains(r#"<w:abstractNum w:abstractNumId="4">"#) && n.contains(r#"<w:abstractNum w:abstractNumId="5">"#), "{n}");
+        assert_eq!(n.matches("<w:abstractNum ").count(), 5);
+        assert_eq!(n.matches("<w:num ").count(), 5);
+        let last_abs = n.rfind("</w:abstractNum>").unwrap();
+        assert!(n.find("<w:num ").unwrap() > last_abs, "abstract definitions before numbers: {n}");
+        assert!(d.contains(r#"<w:numId w:val="4"/>"#) && d.contains(r#"<w:numId w:val="5"/>"#), "{d}");
+        let (again, _) = crate::read(Cursor::new(bytes)).expect("read again");
+        let ps: Vec<_> = again.paragraphs().collect();
+        assert_eq!(ps[0].list_id, old_id);
+        assert_eq!(ps[2].list_text.as_deref(), Some("\u{25aa}"));
     }
 
     /// A drop cap of an odt keeps its lines, its letters, its distance and the face of its style

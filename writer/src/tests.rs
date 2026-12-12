@@ -485,7 +485,7 @@ mod menu_run_tests {
             this.run_cmd("parastyle", cx);
             assert_eq!(this.open_list, Some("parastyle"), "段落のスタイルの一覧が開かない");
             this.run_cmd("parastyle", cx);
-            this.run_cmd("toc", cx);
+            this.run_cmd("toc-update", cx);
             assert!(
                 this.doc
                     .paragraphs()
@@ -3235,7 +3235,7 @@ mod marker_tests {
         w.update(cx, |this, cx| {
             this.open(doc.clone());
             this.ed.move_to(0, false);
-            this.run_cmd("toc", cx);
+            this.run_cmd("toc-update", cx);
             let tocs: Vec<&kumihan::Paragraph> = this.doc.paragraphs()
                 .filter(|p| matches!(p.style, kumihan::ParaStyle::Toc(_))).collect();
             assert!(tocs.len() >= 3, "no toc entries");
@@ -3609,7 +3609,7 @@ mod file_menu_tests {
             assert!(!this.can_press("toc-update"), "目次が無いのに押せる");
             // 見出しを立ててから目次を入れると押せる
             this.set_doc(kumihan::adoc::parse("= 題\n\n== 第1章\n\n本文。\n").expect("読めない"));
-            this.run_cmd("toc", cx);
+            this.run_cmd("toc-update", cx);
             assert!(this.can_press("toc-update"), "目次を入れたのに押せない");
             // コメントの削除は、いまの段落にコメントが付いているときだけ
             assert!(!this.can_press("co-delcomment"), "コメントが無いのに押せる");
@@ -7294,6 +7294,155 @@ mod macros_dialog_tests {
             assert_eq!(anchors.iter().filter(|a| a.contains("flipV=\"1\"")).count(), 1, "{anchors:?}");
             assert_eq!(anchors.len(), 2);
             let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
+}
+
+/// **The galleries of the list buttons** (Euro-Office's bullet, numbering and multilevel
+/// libraries): a tile applies its preset to the paragraphs of the selection, and what is applied
+/// is written to `numbering.xml` as ECMA-376 17.9 says and read back as the same list
+#[cfg(test)]
+mod list_gallery_tests {
+    use crate::*;
+    use kumihan::{ListKind, PresetKind};
+
+    fn writer(cx: &mut gpui::TestAppContext, text: &str) -> gpui::Entity<Writer> {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _| {
+            this.native = false;
+            this.view_only = false;
+            this.set_doc(Document::plain(text));
+        });
+        w
+    }
+
+    /// `numbering.xml` and `document.xml` of the saved docx, and the document read back
+    fn saved(this: &Writer) -> (String, String, Document) {
+        use std::io::Read;
+        let mut buf = Vec::new();
+        ooxml::write(&this.doc, std::io::Cursor::new(&mut buf)).unwrap();
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(buf.clone())).unwrap();
+        let mut part = |n: &str| {
+            let mut s = String::new();
+            if let Ok(mut f) = zip.by_name(n) {
+                f.read_to_string(&mut s).unwrap();
+            }
+            s
+        };
+        let n = part("word/numbering.xml");
+        let d = part("word/document.xml");
+        let (back, _) = ooxml::read(std::io::Cursor::new(buf)).unwrap();
+        (n, d, back)
+    }
+
+    /// Each tile of the bullet gallery turns the selected paragraphs into a list with that mark;
+    /// the first tile takes the list away again
+    #[gpui::test]
+    fn each_bullet_tile_applies_its_mark_to_the_selected_paragraphs(cx: &mut gpui::TestAppContext) {
+        let w = writer(cx, "一\n二\n三");
+        w.update(cx, |this, cx| {
+            for preset in kumihan::presets_of(PresetKind::Bullet) {
+                this.ed.move_to(0, false);
+                this.ed.move_to(this.ed.text().len(), true);
+                this.run_cmd("sp-markers", cx);
+                assert_eq!(this.open_list, Some("sp-markers"));
+                this.choose_list("sp-markers", &preset.id.to_string(), cx);
+                assert_eq!(this.open_list, None, "the gallery closes");
+                for p in this.doc.paragraphs() {
+                    assert_eq!(p.list, ListKind::Bullet);
+                    assert_eq!(p.list_text.as_deref(), Some(preset.levels[0].text), "preset {}", preset.id);
+                    assert_eq!(p.list_preset_id(), Some(preset.id), "the tile of the list is outlined");
+                }
+                let (n, d, back) = saved(this);
+                assert!(n.contains(&format!(r#"<w:lvlText w:val="{}"/>"#, preset.levels[0].file_text)), "{n}");
+                assert_eq!(d.matches("<w:numPr>").count(), 3, "{d}");
+                assert!(back.paragraphs().all(|p| p.list_preset_id() == Some(preset.id)), "read back as the same list");
+            }
+            // The paragraph next to the selection is not touched
+            this.ed.move_to(0, false);
+            this.choose_list("sp-markers", "0", cx);
+            let lists: Vec<ListKind> = this.doc.paragraphs().map(|p| p.list).collect();
+            assert_eq!(lists, vec![ListKind::None, ListKind::Bullet, ListKind::Bullet], "none takes the list off the cursor's paragraph only");
+        });
+    }
+
+    /// Each tile of the numbering gallery sets the number format and the text of its preset
+    #[gpui::test]
+    fn each_number_tile_applies_its_format(cx: &mut gpui::TestAppContext) {
+        let w = writer(cx, "一\n二");
+        w.update(cx, |this, cx| {
+            for preset in kumihan::presets_of(PresetKind::Number) {
+                this.ed.move_to(0, false);
+                this.ed.move_to(this.ed.text().len(), true);
+                this.choose_list("sp-numbering", &preset.id.to_string(), cx);
+                let l0 = preset.levels[0];
+                let marks: Vec<String> = this.doc.paragraphs().map(|p| p.marker(1).unwrap_or_default()).collect();
+                assert_eq!(marks[0], format!("{}{}", l0.fmt.moji(2), &l0.text[2..]), "preset {}", preset.id);
+                assert!(this.doc.paragraphs().all(|p| p.list == ListKind::Number && p.list_fmt == Some(l0.fmt)));
+                let (n, _, back) = saved(this);
+                assert!(n.contains(&format!(r#"<w:lvlText w:val="{}"/>"#, l0.text)), "{n}");
+                assert!(back.paragraphs().all(|p| p.list_preset_id() == Some(preset.id)), "preset {} read back", preset.id);
+            }
+        });
+    }
+
+    /// A multilevel tile makes one list of nine levels: a paragraph that is moved a level deeper
+    /// takes the mark of that level, and two applications are two lists
+    #[gpui::test]
+    fn a_multilevel_tile_gives_each_level_its_own_mark(cx: &mut gpui::TestAppContext) {
+        let w = writer(cx, "章\n節\n章2\n間\n別の所");
+        w.update(cx, |this, cx| {
+            let article = kumihan::presets_of(PresetKind::Multi).find(|p| p.levels[0].text == "Article %1.").unwrap();
+            // The first three paragraphs
+            let text = this.ed.text().to_string();
+            this.ed.move_to(0, false);
+            this.ed.move_to(text.find("間").unwrap() - 1, true);
+            this.choose_list("sp-multilevels", &article.id.to_string(), cx);
+            // The second paragraph is one level deeper
+            this.ed.move_to(text.find("節").unwrap(), false);
+            this.run_cmd("incoffset", cx);
+            let ps: Vec<_> = this.doc.paragraphs().cloned().collect();
+            assert!(ps[..3].iter().all(|p| p.list_preset_id() == Some(article.id)), "{ps:?}");
+            assert_eq!(ps[1].indent, 1);
+            assert_eq!(ps[3].list, ListKind::None, "outside the selection");
+            assert_eq!(ps[4].list, ListKind::None, "outside the selection");
+            // Another application, further down, is another list
+            this.ed.move_to(text.find("別").unwrap(), false);
+            this.choose_list("sp-multilevels", &article.id.to_string(), cx);
+            let ids: Vec<Option<u32>> = this.doc.paragraphs().map(|p| p.list_id).collect();
+            assert_eq!(ids[0], ids[1]);
+            assert_eq!(ids[0], ids[2]);
+            assert_ne!(ids[0], ids[4], "a new list starts, so its numbers start again");
+            // A paragraph just under the list joins it (the numbers go on)
+            this.ed.move_to(text.find("間").unwrap(), false);
+            this.choose_list("sp-multilevels", &article.id.to_string(), cx);
+            let ids: Vec<Option<u32>> = this.doc.paragraphs().map(|p| p.list_id).collect();
+            assert_eq!(ids[3], ids[2], "the list above goes on");
+            let (n, d, back) = saved(this);
+            assert_eq!(n.matches("<w:abstractNum ").count(), 4, "two default definitions and one for each list: {n}");
+            assert!(n.contains(r#"<w:lvlText w:val="Section %1.%2"/>"#), "{n}");
+            assert!(d.contains(r#"<w:ilvl w:val="1"/>"#), "the level is written: {d}");
+            let b: Vec<_> = back.paragraphs().collect();
+            assert_eq!(b[1].list_level.map(|l| l.level), Some(1));
+            assert_eq!(b[0].list_id, b[1].list_id);
+            assert_ne!(b[0].list_id, b[4].list_id);
+        });
+    }
+
+    /// Only the tile of the gallery's own kind is outlined, and "none" while the cursor is in no list
+    #[gpui::test]
+    fn the_tile_of_the_current_list_is_the_one_outlined(cx: &mut gpui::TestAppContext) {
+        let w = writer(cx, "一");
+        w.update(cx, |this, cx| {
+            this.ed.move_to(0, false);
+            assert_eq!(this.gallery_current(PresetKind::Bullet), Some(0));
+            this.choose_list("sp-markers", "3", cx);
+            assert_eq!(this.gallery_current(PresetKind::Bullet), Some(3));
+            assert_eq!(this.gallery_current(PresetKind::Number), None, "a bullet is no tile of the numbering gallery");
+            // The keyboard walks the same tiles the gallery draws
+            assert_eq!(this.list_items("sp-markers").len(), 9, "none and eight bullets");
+            assert_eq!(this.list_items("sp-numbering").len(), 8, "none and seven numbers");
+            assert_eq!(this.list_items("sp-multilevels").len(), 8, "none and seven multilevel lists");
         });
     }
 }

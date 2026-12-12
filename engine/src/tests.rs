@@ -3,6 +3,7 @@
 use super::doc::*;
 use super::layout::*;
 use crate::font;
+use crate::list_preset::*;
 
 #[cfg(test)]
 /// The Japanese default face, chosen without the process-wide language (see
@@ -7143,4 +7144,25 @@ mod wrap_layout_tests {
         // and the anchor is handed on at the column's edge
         assert!(s.anchors_at[0].1.abs() < 0.01, "{:?}", s.anchors_at[0].1);
     }
+}
+
+/// The mark of a multilevel preset counts each level in the format of that level: Euro-Office's
+/// "Article I." and "Section I.01" (ECMA-376 17.9.11: `%1` is the number of level 1 in its own
+/// `w:numFmt`), and a level that was not used yet counts as its first
+#[test]
+fn a_multilevel_preset_marks_each_level_in_its_own_format() {
+    let article = presets_of(PresetKind::Multi).find(|p| p.levels[0].text == "Article %1.").expect("Article preset");
+    assert_eq!(article.mark(&[2], 0).as_deref(), Some("Article II."));
+    assert_eq!(article.mark(&[2, 3], 1).as_deref(), Some("Section II.03"));
+    assert_eq!(article.mark(&[0, 0], 1).as_deref(), Some("Section I.01"), "unused levels count as the first");
+    let chapter = presets_of(PresetKind::Multi).find(|p| p.levels[0].text == "Chapter %1").expect("Chapter preset");
+    assert_eq!(chapter.mark(&[4], 0).as_deref(), Some("Chapter 4"));
+    assert_eq!(chapter.mark(&[4, 1], 1), None, "a level with no format shows no mark");
+    // The multilevel decimal preset: 1. / 1.1. / 1.1.1.
+    let dec = presets_of(PresetKind::Multi).find(|p| p.levels[2].text == "%1.%2.%3.").expect("1.1.1. preset");
+    assert_eq!(dec.mark(&[3, 2, 5], 2).as_deref(), Some("3.2.5."));
+    // The list id of an application names the preset and the instance
+    let id = preset_list_id(article.id, 7);
+    assert_eq!(preset_of_list_id(id).map(|(p, i)| (p.id, i)), Some((article.id, 7)));
+    assert!(preset_of_list_id(5).is_none(), "an id of a file is not a preset");
 }
