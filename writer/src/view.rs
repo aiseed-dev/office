@@ -369,7 +369,7 @@ impl Render for Writer {
                 .rounded(px(us * 3.0)).cursor_pointer()
                 .when(on, |d| d.bg(chrome.pressed))
                 .hover(move |s| s.bg(th_qa_hover))
-                .child(ui::icon(icon, us * 16.0, &chrome))
+                .child(ui::icon(icon, us * 24.0, &chrome))
         };
         let track_on = self.toggled("track-changes");
         let statusbar = div().flex().flex_row().items_center().gap_3()
@@ -380,7 +380,7 @@ impl Render for Writer {
                 .child(SharedString::from(ui::tf!("page", cur_page, total_pages))))
             .child(div().id("sb-count").relative().flex().items_center().gap(px(us * 6.0)).cursor_pointer()
                 .on_click(cx.listener(|this, _, _, cx| { this.wc_open = !this.wc_open; cx.notify() }))
-                .child(ui::icon("sb-wordcount", us * 16.0, &chrome))
+                .child(ui::icon("sb-wordcount", us * 24.0, &chrome))
                 .child(SharedString::from(ui::t!("sb_wordcount")))
                 .when(self.wc_open, |d| {
                     // Euro-Office's menu: pages, paragraphs, words, symbols, symbols with spaces
@@ -421,29 +421,6 @@ impl Render for Writer {
                                 |_v: &mut Writer, _sub, _cx| {})),
                     ).with_priority(3))
                 }))
-            // **いまどちらの形式か。** 形式によって出来ることが違います
-            // (ネイティブでは直接書式を封じてスタイルへ誘導します)。
-            // それが画面のどこにも出ていませんでした(2026-08-17 発注者
-            // 「そもそも、docx か .adoc かわからない」)。
-            // 形式の名前はどの言語でも同じなので、翻訳の表は通しません
-            .child(
-                div()
-                    .px_1p5()
-                    .rounded_sm()
-                    .bg(if self.native { rgb(0xE3F0F6) } else { th_cmd_bg })
-                    .text_color(if self.native { crate::dk::lc(0x165E83) } else { th_status })
-                    .child(if self.code.as_ref().is_some_and(|c| c.pages_only) {
-                        "xlsx"
-                    } else if self.path.as_ref().and_then(|q| q.extension()).is_some_and(|e| e.eq_ignore_ascii_case("md")) {
-                        "md"
-                    } else if self.native || self.code.is_some() {
-                        "adoc"
-                    } else if self.odt_source {
-                        "odt"
-                    } else {
-                        "docx"
-                    }),
-            )
             .child(div().flex_1().whitespace_nowrap().overflow_hidden()
                 .child(SharedString::from(match self.hover_hint {
                     Some(h) => h.to_string(),
