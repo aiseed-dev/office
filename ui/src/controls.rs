@@ -18,6 +18,11 @@ use crate::glyph::{glyph, Glyph};
 use crate::theme::{size, Chrome};
 use gpui::{div, prelude::*, px, Context, Div, ElementId, MouseButton, SharedString};
 
+/// The 1 px ring outside a focused field.
+pub fn focus_ring(colour: gpui::Rgba) -> gpui::BoxShadow {
+    gpui::BoxShadow { color: colour.into(), offset: gpui::point(px(0.0), px(0.0)), blur_radius: px(0.0), spread_radius: px(1.0), inset: false }
+}
+
 /// The frame of a field: `focused` gives the blue line and ring.
 pub fn frame(focused: bool, enabled: bool, c: &Chrome, scale: f32) -> Div {
     let d = div()
@@ -32,8 +37,9 @@ pub fn frame(focused: bool, enabled: bool, c: &Chrome, scale: f32) -> Div {
         .text_size(px(scale * 11.0))
         .text_color(c.text)
         .overflow_hidden();
-    // The 1 px ring of a focused field is drawn as a second line just inside the first
-    let d = if focused { d.shadow_sm() } else { d };
+    // The ring of a focused field is a 1 px line outside the border, as Euro-Office's
+    // `--shadow-fill-input` (0 0 0 1px) makes it
+    let d = if focused { d.shadow(vec![focus_ring(c.input_focus)]) } else { d };
     if enabled { d } else { d.opacity(c.disabled_opacity) }
 }
 

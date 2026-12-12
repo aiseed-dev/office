@@ -747,11 +747,12 @@ impl Writer {
         }
         let main = div().flex().flex_row().flex_1().min_h(px(0.0)).child(if tabs.len() > 1 { tab_list } else { div() })
             .child({
-                let b = div().id("dlg-body").flex_1().min_w(px(0.0)).h_full().px(px(us * 20.0)).pt(px(us * 7.0)).pb(px(us * 12.0)).child(body);
+                let b = div().id("dlg-body").flex_1().min_w(px(0.0)).h_full().px(px(us * if tabs.len() > 1 { 20.0 } else { 16.0 })).pt(px(us * 7.0)).pb(px(us * 12.0)).child(body);
                 if scroll { b.overflow_y_scroll() } else { b }
             });
+        // Only the windows with pages (Euro-Office's advanced settings) have a line above the buttons
         let footer = div().flex_none().h(px(us * 54.0)).flex().flex_row().items_center().justify_center().gap(px(us * 8.0))
-            .border_t_1().border_color(c.divider)
+            .when(tabs.len() > 1, |d| d.border_t_1().border_color(c.divider))
             .child(self.dlg_ok_button(cx, look))
             .child(div().id("dlg-cancel").w(px(us * 86.0)).h(px(us * 24.0)).flex().items_center().justify_center().rounded(px(us * 3.0))
                 .border_1().border_color(c.control_border).text_color(c.text).text_size(px(us * 11.0)).font_weight(gpui::FontWeight::BOLD).cursor_pointer()
@@ -1079,7 +1080,8 @@ impl Writer {
         let c = look.c;
         let g = px(us * 8.0);
         let internal = self.dn("d-hlk") > 0.5;
-        let mut b = div().flex().flex_col().gap(g);
+        let mut b = div().flex().flex_col().gap(px(us * 7.0));
+        let _ = g;
         // The two kinds of link are a pair of joined buttons, as in Euro-Office
         let seg = |id: &'static str, label: &str, w: f32, on: bool, left: bool, cx: &mut Context<Self>| {
             let d = div().id(SharedString::from(format!("rpr-{id}"))).w(px(us * w)).h(px(us * 22.0)).flex().items_center().justify_center()
@@ -1116,10 +1118,21 @@ impl Writer {
             }
             b = b.child(self.dlg_labeled(look, ui::t!("bookmarks"), list));
         } else {
-            b = b.child(self.dlg_labeled(look, ui::t!("rp_link_to_url"), self.rp_text_field_ph(cx, look, "s-url", ui::t!("rp_link_url_ph"))));
+            // The address box has Euro-Office's desktop button at its right end: it picks a file
+            let pick = div().id("dlg-url-file").absolute().right(px(us * 1.0)).top(px(us * 1.0)).w(px(us * 22.0)).h(px(us * 22.0)).flex().items_center().justify_center()
+                .cursor_pointer().hover(move |s| s.bg(c.hover))
+                .child(gpui::svg().path("icons/open.svg").size(px(us * 16.0)).text_color(c.icon))
+                .on_click(cx.listener(|t, _, _, cx| {
+                    if let Some(p) = rfd::FileDialog::new().pick_file() {
+                        t.dlg_set_text("s-url", p.to_string_lossy().to_string());
+                    }
+                    cx.notify()
+                }));
+            let url = div().relative().child(self.rp_text_field_ph(cx, look, "s-url", ui::t!("rp_link_url_ph")).h(px(us * 24.0))).child(pick);
+            b = b.child(self.dlg_labeled(look, ui::t!("rp_link_to_url"), url));
         }
-        b = b.child(self.dlg_labeled(look, ui::t!("rp_display"), self.rp_text_field(cx, look, "s-disp")));
-        b = b.child(self.dlg_labeled(look, ui::t!("rp_screen_tip"), self.rp_text_field(cx, look, "s-tip")));
+        b = b.child(self.dlg_labeled(look, ui::t!("rp_display"), self.rp_text_field(cx, look, "s-disp").h(px(us * 24.0))));
+        b = b.child(self.dlg_labeled(look, ui::t!("rp_screen_tip"), self.rp_text_field(cx, look, "s-tip").h(px(us * 24.0))));
         self.dlg_window(cx, look, ui::t!("rp_link_settings"), 350.0, 432.0, &[""], 0, b)
     }
 

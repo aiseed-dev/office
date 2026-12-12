@@ -119,7 +119,8 @@ impl Look {
     pub(crate) fn frame(&self, w: Option<f32>, focus: bool) -> gpui::Div {
         let d = div().h(px(self.us * ui::theme::size::CONTROL_H)).flex().flex_row().items_center()
             .border_1().rounded(px(2.0)).bg(self.c.toolbar)
-            .border_color(if focus { self.c.primary } else { self.c.control_border });
+            .border_color(if focus { self.c.input_focus } else { self.c.control_border })
+            .when(focus, |d| d.shadow(vec![ui::controls::focus_ring(self.c.input_focus)]));
         match w {
             Some(w) => d.w(px(self.us * w)),
             None => d.flex_1().min_w(px(0.0)),
@@ -1033,20 +1034,29 @@ impl Writer {
     /// [`Self::rp_text_field`] that shows `placeholder` in grey while the field is empty and not typed in
     pub(crate) fn rp_text_field_ph(&self, cx: &mut Context<Self>, look: &Look, id: &'static str, placeholder: &str) -> gpui::Div {
         let editing = self.rp_field == Some(id);
-        let mut shown = if editing { self.rp_ed.text().to_string() } else { self.dlg_text_value(id) };
-        if editing {
+        let raw = if editing { self.rp_ed.text().to_string() } else { self.dlg_text_value(id) };
+        let empty = raw.is_empty();
+        let mut shown = raw;
+        if editing && !empty {
             let at = self.rp_ed.cursor().min(shown.len());
             shown.insert(at, '|');
         }
         let c = look.c;
         let us = look.us;
-        look.frame(None, editing).w_full().child(div().id(SharedString::from(format!("rpt-{id}"))).flex_1().min_w(px(0.0)).h_full().px(px(us * 4.0))
-            .flex().items_center().text_size(px(us * 11.0)).text_color(if shown.is_empty() { c.text3 } else { c.text }).cursor_text().overflow_hidden().whitespace_nowrap()
-            .child(SharedString::from(if shown.is_empty() { placeholder.to_string() } else { shown }))
+        let inner = div().id(SharedString::from(format!("rpt-{id}"))).flex_1().min_w(px(0.0)).h_full().px(px(us * 4.0))
+            .flex().flex_row().items_center().text_size(px(us * 11.0)).text_color(c.text).cursor_text().overflow_hidden().whitespace_nowrap()
             .on_click(cx.listener(move |t, _, _, cx| {
                 t.rp_begin(id);
                 cx.notify()
-            })))
+            }));
+        // An empty field shows the hint in grey, with the caret in front of it while it has the focus
+        let inner = if empty {
+            inner.children(editing.then(|| div().flex_none().w(px(1.0)).h(px(us * 14.0)).bg(c.text)))
+                .child(div().text_color(c.text3).child(SharedString::from(placeholder.to_string())))
+        } else {
+            inner.child(SharedString::from(shown))
+        };
+        look.frame(None, editing).w_full().child(inner)
     }
 
     /// A button with a text, as wide as its text (or the whole row)
