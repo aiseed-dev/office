@@ -384,6 +384,8 @@ impl Calc {
             open_btn: None,
             tab_first: 0,
             more_open: false,
+            pop_press: None,
+            pop_prev: Default::default(),
             gallery_open: false,
             sort_dlg: None,
             form: None,

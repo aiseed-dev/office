@@ -40,6 +40,7 @@ pub(crate) use face::funcs;
 pub(crate) use face::funcs_tables;
 mod util;
 mod thinbar;
+mod popups;
 pub(crate) use util::*;
 mod py;
 pub(crate) use py::*;
@@ -234,6 +235,9 @@ pub struct Calc {
     pub(crate) tab_first: usize,
     /// The ribbon's "more" panel is open.
     pub(crate) more_open: bool,
+    /// The drop-downs open at the last press / last frame (see `popups.rs`)
+    pop_press: Option<(popups::PopState, bool)>,
+    pop_prev: popups::PopState,
     /// The cell styles gallery's drop panel is open.
     pub(crate) gallery_open: bool,
     /// The Sort window (levels), when open.

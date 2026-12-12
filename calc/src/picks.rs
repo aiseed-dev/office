@@ -3820,6 +3820,11 @@ impl Calc {
             cx.notify();
             return;
         }
+        // Esc closes the open ribbon drop-downs first
+        if self.popups_close_all() {
+            cx.notify();
+            return;
+        }
         // パネルの焦点は Esc で表へ返す(パネルは開いたまま)
         if self.fl_focus {
             self.fl_focus = false;

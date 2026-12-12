@@ -533,6 +533,8 @@ impl Render for Calc {
             ui::filemenu::discard_held();
         }
         self.set_dialog_shift();
+        // Only one drop-down stays open: the one opened last wins
+        self.popups_settle();
         // The macros dialog's code follows a caret that moved
         if let Some(d) = self.macro_dlg.as_mut() {
             d.settle();
@@ -5712,6 +5714,11 @@ impl Render for Calc {
             .font_family(ui::uifont::ui_family().map(gpui::SharedString::from).unwrap_or_else(|| self.font_name.clone()))
             .key_context("jo_sheet")
             .track_focus(&self.focus)
+            // A press that nothing handled closes the open drop-downs: the capture listener
+            // notes what is open, the bubble listener (reached only when no popup or button
+            // stopped the press) closes it if nothing changed
+            .capture_any_mouse_down(cx.listener(|this: &mut Calc, _, _, _| this.popups_note_press()))
+            .on_any_mouse_down(cx.listener(|this: &mut Calc, _, _, cx| this.popups_press_outside(cx)))
             // **Alt を単独で押して離したらキーヒント**(本家と同じ作法)。
             // 押した時に旗を立て、離した時にまだ立っていれば出す — Alt+S の
             // ような組み合わせを使ったら、その受け口が旗を倒す。
