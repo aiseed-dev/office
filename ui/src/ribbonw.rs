@@ -447,6 +447,46 @@ pub fn check_box<V: 'static>(
     }
 }
 
+/// A check box for a dialog whose label wraps onto more lines when it is wider than `max_w`
+/// (Euro-Office wraps a long check box label inside the width of its column, and the row grows
+/// with the text). `max_w` is the width of the whole control, box and gap included.
+#[allow(clippy::too_many_arguments)]
+pub fn check_box_wrap<V: 'static>(
+    id: impl Into<SharedString>,
+    label: &str,
+    checked: bool,
+    disabled: bool,
+    max_w: f32,
+    c: &Chrome,
+    scale: f32,
+    cx: &mut Context<V>,
+    on_toggle: impl Fn(&mut V, bool, &mut Context<V>) + 'static,
+) -> Stateful<Div> {
+    let (c, s) = (*c, scale);
+    let bx = crate::controls::check_box(checked, true, &c, s);
+    let d = div()
+        .id(ElementId::Name(id.into()))
+        .min_h(px(s * SMALL_H))
+        .max_w(px(s * max_w))
+        .flex()
+        .flex_row()
+        .items_start()
+        .gap(px(s * 8.0))
+        .text_size(px(s * TEXT))
+        .text_color(c.text)
+        // The box lines up with the first line of the label
+        .child(div().h(px(s * SMALL_H)).flex_none().flex().items_center().child(bx))
+        .child(div().min_w(px(0.0)).flex_1().py(px(s * 4.0)).line_height(px(s * 16.0)).child(SharedString::from(label.to_string())));
+    if disabled {
+        d.opacity(c.disabled_opacity)
+    } else {
+        d.cursor_pointer().on_mouse_down(MouseButton::Left, cx.listener(move |v, _, _, cx| {
+            on_toggle(v, !checked, cx);
+            cx.notify();
+        }))
+    }
+}
+
 /// The thin line between two groups: 1 px, `GROUP_PAD` px at each side, as tall as a group.
 pub fn group_gap(c: &Chrome, scale: f32) -> Div {
     div().w(px(1.0)).h(px(scale * GROUP_H)).mx(px(scale * GROUP_PAD)).flex_none().bg(c.divider)
