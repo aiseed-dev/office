@@ -98,7 +98,8 @@ impl Writer {
     pub(crate) const MENU_IDS: &'static [&'static str] = &[
         "fontname", "fontsize", "parastyle", "inssymbol", "insshape", "pagebreak",
         "pagemargins", "pageorient", "pagesize", "columns", "hyphenation", "hf-menu",
-        "instable", "insimage", "pagenum",
+        "instable", "insimage", "pagenum", "add-text",
+        "review-accept", "review-reject", "review-view",
     ];
 
     /// **小窓が開くボタン。** リボンは … を添える(メニュー項目末尾の
@@ -149,7 +150,7 @@ impl Writer {
         // A ribbon command takes the keyboard from the search box (the panel stays open)
         self.find_focus = false;
         // Buttons with a menu in Euro-Office open it; the entries run the command itself
-        if matches!(id, "instable" | "insimage" | "pagenum") {
+        if matches!(id, "instable" | "insimage" | "pagenum" | "add-text") {
             let opens = self.open_list != Some(id);
             self.open_list = opens.then_some(id);
             self.pick_sel = 0;
@@ -895,6 +896,8 @@ impl Writer {
             }
             // 画面の倍率。50〜200%。紙は変わらない
             // 見え方だけの切り替え(文書は変わらない)
+            // The Link button opens the same window as the Link item of the context menu
+            "inshyperlink" => self.dlg_open_link(),
             "hidenchars" => self.show_marks = !self.show_marks,
             // 一覧パネル(フォント・大きさ)。選ぶのはパネルの中
             "fontname" => {

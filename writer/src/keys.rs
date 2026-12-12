@@ -486,6 +486,7 @@ impl Writer {
         "crossref", "co-addcomment", "co-delcomment", "co-showcomment",
         "prot-doc", "coauth-mode", "co-history", "co-chat",
         "prot-sign", "macros", "macros-record", "macros-pause",
+        "inshyperlink",
         "copy", "cut", "paste",
     ];
 
@@ -2102,6 +2103,11 @@ impl Writer {
                 ("remove-header".into(), ui::t!("hf_remove_header").to_string()),
                 ("remove-footer".into(), ui::t!("hf_remove_footer").to_string()),
             ],
+            // Add Text: the heading level of the paragraph, the paragraph is left out of the
+            // table of contents with the normal style (this program has levels 1 to 5)
+            "add-text" => std::iter::once(("0".to_string(), ui::t!("normal").to_string()))
+                .chain((1..=5).map(|n| (n.to_string(), format!("{} {n}", ui::t!("dlg_level")))))
+                .collect(),
             "insimage" => vec![("file".into(), ui::t!("tb_img_file").to_string())],
             "pagenum" => vec![
                 ("current".into(), ui::t!("tb_pagenum_current").to_string()),
@@ -2282,6 +2288,12 @@ impl Writer {
             "img-align" => self.shape_align_doc(key),
             "prot-doc" => self.set_protection(key),
             "pagebreak" => self.insert_break(key),
+            "add-text" => {
+                self.checkpoint(false); // the level of a heading in the table of contents
+                if let Ok(n) = key.parse::<u8>() {
+                    self.set_para_style(n);
+                }
+            }
             "insimage" => self.run_cmd("insimage", cx),
             "pagenum" => self.run_cmd(if key == "quantity" { "numpages" } else { "pagenum" }, cx),
             "instable" => self.run_cmd("instable", cx),
