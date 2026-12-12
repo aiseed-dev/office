@@ -598,9 +598,6 @@ pub fn gallery_looks<V: 'static>(
     let mut out = div().relative().flex().flex_row().gap(px(s * 2.0)).child(grid).child(arrow);
     if expanded {
         let mut panel = div()
-            .absolute()
-            .top(px(h + s * 4.0))
-            .left(px(0.0))
             .p(px(s * 6.0))
             .flex()
             .flex_col()
@@ -619,7 +616,13 @@ pub fn gallery_looks<V: 'static>(
             }
             panel = panel.child(row);
         }
-        out = out.child(gpui::deferred(panel).with_priority(2));
+        // Right-aligned to the arrow as Euro-Office does, and kept inside the window
+        let held = gpui::anchored()
+            .anchor(gpui::Anchor::TopRight)
+            .snap_to_window_with_margin(px(4.0))
+            .child(panel);
+        let at = div().absolute().right(px(0.0)).top(px(h + s * 4.0)).w(px(0.0)).h(px(0.0)).child(held);
+        out = out.child(gpui::deferred(at).with_priority(2));
     }
     out
 }
