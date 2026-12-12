@@ -1580,6 +1580,7 @@ impl Render for Calc {
                        if this.editing() || this.edit_armed {
                            return;
                        }
+                       this.thin_fn.reset();
                        this.fn_dlg = Some(FnDlg {
                            search: Editor::new(""),
                            group: FN_RECENT,
@@ -2536,8 +2537,8 @@ impl Render for Calc {
                     continue; // 細すぎる列には▼を出さない(文字に被る)
                 }
                 let active = f.hide.contains_key(&c);
-                let open = self.filter_panel.as_ref().is_some_and(|(pc, _)| *pc == c);
-                let on = active || open;
+                // The open button keeps its look (Euro-Office); only an applied filter colours it
+                let on = active;
                 grid = grid.child(
                     div().id(SharedString::from(format!("flt{c}")))
                         .absolute()
@@ -2590,7 +2591,7 @@ impl Render for Calc {
                     .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation());
                 // The check box of every Euro-Office window: a white box and a dark check mark
                 let checkbox = |on: bool| ui::controls::check_box(on, true, &chrome, us);
-                let mut left = div().flex_1().p(px(us * 15.0)).flex().flex_col().gap(px(us * 8.0));
+                let mut left = div().flex_1().p(px(us * 15.0)).flex().flex_col().gap(px(us * 12.0));
                 // The search field (what is typed goes here while the window is open)
                 left = left.child(crate::dlg::field(&chrome, us, true)
                     .child(if search.is_empty() {
@@ -2601,10 +2602,12 @@ impl Render for Calc {
                     }));
                 // The list: Select all, then the values; checks as in Euro-Office
                 let all_on = hide.is_none();
-                let mut list = div().flex().flex_col()
-                    .border_1().border_color(chrome.control_border).rounded(px(2.0));
-                list = list.child(
-                    div().id("flt-all").px(px(us * 6.0)).h(px(us * 24.0)).cursor_pointer()
+                // Select all and the values scroll together under a thin bar, as in Euro-Office
+                let row_h = us * 22.5;
+                let mut values = div().id("flt-list").size_full().overflow_y_scroll()
+                    .track_scroll(&self.thin_filter.handle);
+                values = values.child(
+                    div().id("flt-all").pl(px(us * 6.0)).pr(px(us * 14.0)).h(px(row_h)).flex_none().cursor_pointer()
                         .hover(move |s| s.bg(chrome.hover))
                         .flex().flex_row().items_center().gap(px(us * 8.0))
                         .child(checkbox(all_on))
@@ -2618,7 +2621,6 @@ impl Render for Calc {
                                 cx.notify();
                             })),
                 );
-                let mut values = div().id("flt-list").h(px(us * 168.0)).overflow_y_scroll();
                 let mut shown_any = false;
                 for (i, (v, n)) in vals.iter().enumerate() {
                     let label = if v.is_empty() { ui::t!("blank").to_string() } else { v.clone() };
@@ -2630,7 +2632,7 @@ impl Render for Calc {
                     let vv = v.clone();
                     values = values.child(
                         div().id(SharedString::from(format!("fv{i}")))
-                            .px(px(us * 6.0)).h(px(us * 24.0)).cursor_pointer()
+                            .pl(px(us * 6.0)).pr(px(us * 14.0)).h(px(row_h)).flex_none().cursor_pointer()
                             .hover(move |s| s.bg(chrome.hover))
                             .flex().flex_row().items_center().gap(px(us * 8.0))
                             .child(checkbox(on))
@@ -2651,7 +2653,10 @@ impl Render for Calc {
                         .text_color(chrome.text3)
                         .child(ui::t!("no_matches")));
                 }
-                list = list.child(values);
+                let list = div().relative().h(px(us * 173.0))
+                    .border_1().border_color(chrome.control_border).rounded(px(2.0))
+                    .child(values)
+                    .child(self.thin_filter.element("flt-bar", &chrome, us));
                 left = left.child(list);
                 if cut {
                     left = left.child(div().text_size(px(us * 11.0))
@@ -2670,7 +2675,7 @@ impl Render for Calc {
                         this.filter_cancel();
                         cx.notify();
                     }));
-                left = left.child(div().flex().flex_row().justify_center().gap(px(us * 8.0))
+                left = left.child(div().flex().flex_row().justify_center().gap(px(us * 8.0)).mt(px(us * 3.0))
                     .child(ok_btn).child(cancel_btn));
                 panel = panel.child(left);
                 // The menu at the right
@@ -3546,9 +3551,16 @@ impl Render for Calc {
                     }
                 },
             ).flex_1();
-            let start = sel.saturating_sub(3);
-            let mut lst = div().flex().flex_col().h(px(us * 168.0)).overflow_hidden()
-                .border_1().border_color(chrome.control_border).rounded_sm().bg(chrome.toolbar);
+            // The list scrolls (wheel, thin bar, arrow keys keep the selected row in view)
+            if !d.open {
+                // Back to the row when the selection, the group or the search text changes
+                use std::hash::{Hash, Hasher};
+                let mut h = std::collections::hash_map::DefaultHasher::new();
+                (d.group, d.search.text()).hash(&mut h);
+                self.thin_fn.keep_in_view(sel, h.finish());
+            }
+            let mut lst = div().id("fn-list").flex().flex_col().size_full().overflow_y_scroll()
+                .track_scroll(&self.thin_fn.handle);
             if d.open {
                 // "10 last used" stands first, as in Euro-Office
                 for (gi, g) in std::iter::once(&"\u{1}recent").chain(FN_GROUPS.iter()).enumerate() {
@@ -3564,6 +3576,7 @@ impl Render for Calc {
                         .on_mouse_down(gpui::MouseButton::Left, cx.listener(
                             move |this, _, _, cx| {
                                 cx.stop_propagation();
+                                this.thin_fn.reset();
                                 if let Some(d) = &mut this.fn_dlg {
                                     d.group = gi;
                                     d.sel = 0;
@@ -3578,8 +3591,7 @@ impl Render for Calc {
                     .text_color(chrome.text2)
                     .child(ui::t!("no_function_matches")));
             }
-            for (i, f) in list.iter().enumerate().skip(start).take(7)
-                .filter(|_| !d.open) {
+            for (i, f) in list.iter().enumerate().filter(|_| !d.open) {
                 let on = i == sel;
                 lst = lst.child(div()
                     .id(SharedString::from(format!("fnr{i}")))
@@ -3602,6 +3614,10 @@ impl Render for Calc {
                         }))
                     .child(SharedString::from(f.name)));
             }
+            let lst = div().relative().h(px(us * 168.0))
+                .border_1().border_color(chrome.control_border).rounded_sm().bg(chrome.toolbar)
+                .child(lst)
+                .child(self.thin_fn.element("fn-bar", &chrome, us));
             let (syntax, desc) = list
                 .get(sel)
                 .map(|f| (format!("{}{}", f.name, f.args()), f.desc().to_string()))
@@ -3727,6 +3743,7 @@ impl Render for Calc {
                 .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, _, _, cx| {
                     cx.stop_propagation();
                     this.fn_args = None;
+                    this.thin_fn.reset();
                     this.fn_dlg = Some(FnDlg {
                         search: Editor::new(""),
                         group: FN_RECENT,

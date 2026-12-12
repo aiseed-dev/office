@@ -3722,6 +3722,7 @@ impl Calc {
             _ => {
                 // Put away what is hidden now, so that Cancel can bring it back
                 self.filter_backup = self.auto_filter.as_ref().map(|f| f.hide.clone());
+                self.thin_filter.reset();
                 self.filter_panel = Some((col, Editor::new("")));
             }
         }

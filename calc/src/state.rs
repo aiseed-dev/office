@@ -389,6 +389,8 @@ impl Calc {
             form: None,
             filter_sub: 0,
             vbar: ui::scrollbar::BarState::new(),
+            thin_filter: crate::thinbar::ThinBar::new(),
+            thin_fn: crate::thinbar::ThinBar::new(),
             hbar: ui::scrollbar::BarState::new(),
             zoom_open: false,
             filter_backup: None,
