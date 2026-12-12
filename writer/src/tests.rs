@@ -828,7 +828,7 @@ mod page_setup_tests {
             // 2 枚目の上端は、1 枚目の紙の高さ(と隙間)だけ下
             let aida = this.page_tops[1] - this.page_tops[0];
             assert!(
-                (aida - (this.page_papers[0].height_mm + crate::PAGE_GAP_MM)).abs() < 0.5,
+                (aida - (this.page_papers[0].height_mm + this.fold_gap_mm)).abs() < 0.5,
                 "2 枚目の上端が 1 枚目の紙の高さで積まれていない: {aida}"
             );
         });

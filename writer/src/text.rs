@@ -1392,7 +1392,7 @@ impl Writer {
                 .fold(self.pg.w_mm, f32::max);
         }
         if self.multipage && !self.page.vertical {
-            self.pg.w_mm * 2.0 + PAGE_GAP_MM
+            self.pg.w_mm * 2.0 + self.fold_gap_mm
         } else {
             self.pg.w_mm
         }

@@ -411,6 +411,7 @@ impl Writer {
             page_starts: vec![f32::NEG_INFINITY],
             page_notes: vec![Vec::new()],
             page_tops: vec![0.0],
+            fold_gap_mm: PAGE_GAP_PX / PX_PER_MM,
             page_lefts: Vec::new(),
             para_deco: Vec::new(),
             page_papers: Vec::new(),
@@ -693,6 +694,58 @@ impl Writer {
                 ui::tf!("editing_table_cell_row", row + 1, col + 1).into()
             }
         };
+    }
+
+    /// The gap between two pages in mm at the zoom now: 20 screen px at every zoom, as in
+    /// Euro-Office (`viewBetweenPagesVer`).
+    pub(crate) fn page_gap_mm(&self) -> f32 {
+        PAGE_GAP_PX / (PX_PER_MM * self.zoom.max(0.01))
+    }
+
+    /// The paper of each page, for the fold that stacks the pages.
+    fn fold_papers(&self) -> Vec<kumihan::PageSetup> {
+        self.page_papers.iter()
+            .map(|q| kumihan::PageSetup {
+                w_mm: q.width_mm, h_mm: q.height_mm,
+                left_mm: q.margin_mm, right_mm: q.margin_mm,
+                top_mm: self.pg.top_mm, bottom_mm: self.pg.bottom_mm,
+                columns: self.pg.columns, line_pitch_pt: self.pg.line_pitch_pt,
+                header_mm: self.pg.header_mm, footer_mm: self.pg.footer_mm,
+                char_grid: self.pg.char_grid, char_space_pt: self.pg.char_space_pt,
+                top_fixed: self.pg.top_fixed, bottom_fixed: self.pg.bottom_fixed,
+                first_top_mm: self.pg.first_top_mm, first_bottom_mm: self.pg.first_bottom_mm, even_top_mm: self.pg.even_top_mm, even_bottom_mm: self.pg.even_bottom_mm, page_fmt: self.pg.page_fmt, header_gap_mm: self.pg.header_gap_mm, footer_gap_mm: self.pg.footer_gap_mm,
+            })
+            .collect()
+    }
+
+    /// Keeps the gap between stacked pages at 20 screen px after the zoom changed: the pages
+    /// that are already folded move to the tops that the new gap gives (the fold is run again
+    /// on the folded sheet, with the old tops as the pages' origins), and the scroll keeps the
+    /// page it was on.
+    pub(crate) fn sync_page_gap(&mut self) {
+        let want = self.page_gap_mm();
+        if (want - self.fold_gap_mm).abs() < 1e-4 {
+            return;
+        }
+        if self.multipage {
+            // The spread folds from the layout itself
+            self.relayout();
+            return;
+        }
+        if !self.sheets() || self.page_tops.len() <= 1 || self.page_tops.len() != self.page_offsets.len() {
+            self.fold_gap_mm = want;
+            return;
+        }
+        let old = self.page_tops.clone();
+        let mut starts = old.clone();
+        starts[0] = f32::NEG_INFINITY;
+        let papers = self.fold_papers();
+        let page_now = old.iter().rposition(|t| self.scroll_mm >= *t - 0.01).unwrap_or(0);
+        let inner = self.scroll_mm - old[page_now];
+        let new = kumihan::fold_print(&mut self.page, &papers, &old, &starts, want);
+        self.scroll_mm = new.get(page_now).copied().unwrap_or(0.0) + inner;
+        self.page_tops = new;
+        self.fold_gap_mm = want;
     }
 
     pub(crate) fn relayout(&mut self) {
@@ -1350,22 +1403,12 @@ impl Writer {
         // 「印刷レイアウト」の切り替えでした)。折らないと紙の絵と中身が
         // 重なる(頁の間隔は紙の高さより詰まっているため)。節で紙が変わる
         // 文書は、この形で紙の大きさの違いが出ます
+        self.fold_gap_mm = self.page_gap_mm();
         self.page_tops = if self.sheets() {
             let offs = self.page_offsets.clone();
             let sts = self.page_starts.clone();
-            let papers: Vec<kumihan::PageSetup> = self.page_papers.iter()
-                .map(|q| kumihan::PageSetup {
-                    w_mm: q.width_mm, h_mm: q.height_mm,
-                    left_mm: q.margin_mm, right_mm: q.margin_mm,
-                    top_mm: self.pg.top_mm, bottom_mm: self.pg.bottom_mm,
-                    columns: self.pg.columns, line_pitch_pt: self.pg.line_pitch_pt,
-                    header_mm: self.pg.header_mm, footer_mm: self.pg.footer_mm,
-                    char_grid: self.pg.char_grid, char_space_pt: self.pg.char_space_pt,
-                    top_fixed: self.pg.top_fixed, bottom_fixed: self.pg.bottom_fixed,
-                    first_top_mm: self.pg.first_top_mm, first_bottom_mm: self.pg.first_bottom_mm, even_top_mm: self.pg.even_top_mm, even_bottom_mm: self.pg.even_bottom_mm, page_fmt: self.pg.page_fmt, header_gap_mm: self.pg.header_gap_mm, footer_gap_mm: self.pg.footer_gap_mm,
-                })
-                .collect();
-            kumihan::fold_print(&mut self.page, &papers, &offs, &sts, PAGE_GAP_MM)
+            let papers = self.fold_papers();
+            kumihan::fold_print(&mut self.page, &papers, &offs, &sts, self.fold_gap_mm)
         } else {
             vec![0.0]
         };
@@ -1379,7 +1422,7 @@ impl Writer {
         if self.multipage && !self.page.vertical {
             let offs = self.page_offsets.clone();
             let sts = self.page_starts.clone();
-            let corners = kumihan::fold_pages(&mut self.page, &self.pg, &offs, &sts, 2, PAGE_GAP_MM);
+            let corners = kumihan::fold_pages(&mut self.page, &self.pg, &offs, &sts, 2, self.fold_gap_mm);
             self.page_tops = corners.iter().map(|c| c.1).collect();
             self.page_lefts = corners.iter().map(|c| c.0).collect();
         }

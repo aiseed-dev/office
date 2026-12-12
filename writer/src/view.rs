@@ -25,6 +25,7 @@ impl Render for Writer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Only one drop-down stays open: the one opened last wins
         self.popups_settle();
+        self.sync_page_gap();
         // The macros dialog's code follows a caret that moved
         if let Some(d) = self.macro_dlg.as_mut() {
             d.settle();
