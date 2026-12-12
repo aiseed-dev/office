@@ -995,7 +995,11 @@ impl Render for Calc {
                 let el = div().id(gpui::ElementId::Name(key.clone()))
                     .relative().w(px(us * w)).flex_none()
                     .child(ui::controls::combo(
-                        SharedString::from(format!("{key}-combo")), val, false, !(cell_editing && cmd.id == "format"), &chrome, us, cx,
+                        SharedString::from(format!("{key}-combo")), val,
+                        // The number format box has the focus border while its list is open
+                        // (Euro-Office); the font boxes get theirs from the combo itself
+                        open_here && cmd.id == "format",
+                        !(cell_editing && cmd.id == "format"), &chrome, us, cx,
                         move |this: &mut Calc, cx| this.run_from_ribbon(cid, 0.0, cx),
                     ))
                     .child(mark(cid))
