@@ -2219,13 +2219,14 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                 };
                 let marker = match para.list {
                     ListKind::None => {
-                        // 見出しで区切られたら、その後の箇条書きは数え直し。
-                        // 普通の段落なら、docx の同じ箇条書きが続くかもしれない
-                        // ので、消さずに「挟んだ」と覚えておく
-                        if matches!(para.style, ParaStyle::Heading(_)) {
+                        // A heading restarts the numbering of a list without a `list_id`
+                        // (AsciiDoc, Markdown). A docx list goes on across a heading and
+                        // any other paragraph: its counters belong to the `w:num` and only
+                        // an override or a restart rule resets them (ECMA-376 17.9.3,
+                        // 17.9.10), so it is only remembered as interrupted.
+                        if matches!(para.style, ParaStyle::Heading(_)) && last_list_id.is_none() {
                             counters.clear();
                             kinds.clear();
-                            last_list_id = None;
                         } else {
                             list_interrupted = true;
                         }

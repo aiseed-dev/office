@@ -1365,6 +1365,37 @@ mod list_tests {
         assert!(texts[4].starts_with("(1) "), "深い数えが振り出しに戻らない: {:?}", texts[4]);
     }
 
+    /// A docx list is one `w:num`: its counters go on across a heading, a page break and
+    /// other paragraphs (ECMA-376 17.9.3). A list without a `list_id` restarts after a heading.
+    #[test]
+    fn a_docx_list_keeps_counting_across_a_heading_and_a_page_break() {
+        let data = test_font();
+        let m = Metrics::new(&data).unwrap();
+        let frame = Frame { measure_mm: 100.0, line_height_mm: 6.0, y0_mm: 20.0 };
+        let build = |id: Option<u32>| {
+            let mut d = Document::plain("a\nb\nChapter\nbody\nc\nd");
+            for (i, num) in [(0usize, true), (1, true), (4, true), (5, true)] {
+                if let Block::Para(p) = &mut d.blocks[i] {
+                    if num {
+                        p.list = ListKind::Number;
+                        p.list_id = id;
+                    }
+                }
+            }
+            if let Block::Para(p) = &mut d.blocks[2] {
+                p.style = ParaStyle::Heading(1);
+                p.page_break_before = true;
+            }
+            layout(&d, &m, &frame)
+        };
+        let texts = |s: &Sheet| s.lines.iter().map(|l| l.text()).collect::<Vec<_>>();
+        let with_id = texts(&build(Some(5)));
+        assert!(with_id[4].starts_with("3."), "{:?}", with_id);
+        assert!(with_id[5].starts_with("4."), "{:?}", with_id);
+        let without = texts(&build(None));
+        assert!(without[4].starts_with("1."), "{:?}", without);
+    }
+
     #[test]
     fn the_mark_does_not_rewrite_the_text() {
         // 編集中の文字位置とずれると、カーソルが合わなくなる
