@@ -240,6 +240,24 @@ pub fn title_row<V: 'static>(
     on_quick: impl Fn(&mut V, &str, &mut Context<V>) + 'static,
     close_window: Option<Box<dyn Fn(&mut V, &mut Window, &mut Context<V>)>>,
 ) -> gpui::Stateful<Div> {
+    title_row_with(quick, &[], title, dirty, user, c, scale, cx, on_quick, close_window)
+}
+
+/// [`title_row`] with the quick buttons named in `dimmed` drawn dimmed and not pressable
+/// (undo and redo with an empty history).
+#[allow(clippy::too_many_arguments)]
+pub fn title_row_with<V: 'static>(
+    quick: &[(&'static str, &'static str)],
+    dimmed: &[&str],
+    title: &str,
+    dirty: bool,
+    user: &str,
+    c: &Chrome,
+    scale: f32,
+    cx: &mut Context<V>,
+    on_quick: impl Fn(&mut V, &str, &mut Context<V>) + 'static,
+    close_window: Option<Box<dyn Fn(&mut V, &mut Window, &mut Context<V>)>>,
+) -> gpui::Stateful<Div> {
     let (c, s) = (*c, scale);
     let on_quick: OnQuick<V> = Rc::new(on_quick);
     let mut row = div()
@@ -260,26 +278,30 @@ pub fn title_row<V: 'static>(
         }));
     for (id, icon) in quick {
         let (id, on) = (*id, on_quick.clone());
-        row = row.child(
-            div()
-                .id(id)
-                .w(px(s * size::BTN))
-                .h(px(s * size::BTN))
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(3.0))
-                .cursor_pointer()
+        let off = dimmed.contains(&id);
+        let mut b = div()
+            .id(id)
+            .w(px(s * size::BTN))
+            .h(px(s * size::BTN))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(3.0))
+            .child(gpui::svg().path(SharedString::from(format!("icons/{icon}.svg"))).size(px(s * 16.0)).text_color(c.header_fg));
+        b = if off {
+            b.opacity(c.disabled_opacity)
+        } else {
+            b.cursor_pointer()
                 .hover(move |x| x.bg(c.header_hover))
                 .active(move |x| x.bg(c.header_pressed))
-                .child(gpui::svg().path(SharedString::from(format!("icons/{icon}.svg"))).size(px(s * 16.0)).text_color(c.header_fg))
                 .on_mouse_down(MouseButton::Left, cx.listener(move |v, _, _, cx| {
                     cx.stop_propagation();
                     on(v, id, cx);
                     cx.notify();
-                })),
-        );
+                }))
+        };
+        row = row.child(b);
     }
     // The name stands in the middle of the row whatever the buttons take at the sides
     row = row.child(

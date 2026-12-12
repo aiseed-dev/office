@@ -119,8 +119,16 @@ impl Render for Writer {
             .and_then(|q| q.file_name().map(|n| n.to_string_lossy().to_string()))
             .unwrap_or_else(|| ui::t!("untitled_document").into());
         // The title row is the shared one (ui::winbar); the window buttons are the shell's
-        let top = ui::winbar::title_row(
+        let mut dimmed: Vec<&str> = Vec::new();
+        if !self.can_press("undo") {
+            dimmed.push("undo");
+        }
+        if !self.can_press("redo") {
+            dimmed.push("redo");
+        }
+        let top = ui::winbar::title_row_with(
             &[("save", "save"), ("print", "print"), ("undo", "undo"), ("redo", "redo")],
+            &dimmed,
             &title,
             self.dirty,
             "",

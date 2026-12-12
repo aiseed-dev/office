@@ -894,6 +894,13 @@ impl Writer {
             "img-movefrwd" | "img-movebkwd" | "img-align" | "img-group" | "shapes-merge" | "linespace"
             | "borders" | "dropcap" | "instable" | "pagebreak" | "blankpage" | "datetime" | "fn-datetime"
             | "insequation" | "inssymbol" | "columns" | "co-addcomment" => selection_allows(id, self.selection_kind()),
+            // Cut and Copy need something selected (text, a picture or shape, a cross-text selection)
+            "cut" | "copy" => {
+                !self.editor_ref().selection().is_empty() || self.hirosa.is_some() || self.shape_sel.is_some() || self.draw_sel.is_some()
+            }
+            // Undo and Redo need a step to go back to (the panel being typed in has its own)
+            "undo" => !self.undo_stack.is_empty() || self.in_panel() || self.macro_dlg.is_some(),
+            "redo" => !self.redo_stack.is_empty() || self.in_panel() || self.macro_dlg.is_some(),
             // コメントの削除は、いまの段落にコメントが付いているときだけ
             "co-delcomment" => self
                 .doc
