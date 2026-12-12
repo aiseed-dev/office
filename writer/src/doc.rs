@@ -3272,8 +3272,21 @@ impl Writer {
         face.and_then(named).unwrap_or_else(|| self.font_name.to_string())
     }
 
+    /// The size the ribbon shows: the size the run at the caret states, else the size of the
+    /// paragraph's style (through the styles it is based on), else the document's default
     pub(crate) fn size_now(&self) -> f32 {
-        self.doc.size_at_with(self.ed.selection(), self.base_pt())
+        let sel = self.ed.selection();
+        // A NaN base tells a run that states no size from one that does
+        let own = self.doc.size_at_with(sel.clone(), f32::NAN);
+        if !own.is_nan() {
+            return own;
+        }
+        let style = self.doc.para_at(sel).and_then(|p| p.style_id.clone());
+        let from_style = match style.as_deref() {
+            Some(id) => self.doc.style_pt(Some(id)).or_else(|| self.doc.style_chain(id).and_then(|(l, _)| l.size_pt)),
+            None => self.doc.style_pt(None),
+        };
+        from_style.unwrap_or_else(|| self.base_pt())
     }
 
     pub(crate) fn user_theme() -> kumihan::theme::Theme {
