@@ -821,16 +821,21 @@ impl Render for Calc {
                 "data-from-text", "‖", "data-external-links", "‖",
                 "[", "setfilter", "clear-filter", "]", "[", "sort-asc", "sort-desc", "]",
                 "‖", "custom-sort", "‖", "text-column", "rem-duplicates", "data-validation",
-                "dv-mark", "‖", "goal-seek", "‖", "group", "ungroup",
-                "[", "+show-details", "+hide-details", "]", "subtotal",
+                "‖", "goal-seek", "‖", "group", "ungroup",
+                // Buttons of this program that Euro-Office does not have
+                "§", "[", "+dv-mark", "]", "[", "+show-details", "+hide-details", "]", "subtotal",
             ]),
             ("Collaboration", &[
                 "coauth-mode", "‖", "co-addcomment", "[", "co-delcomment", "co-showcomment", "]",
-                "‖", "co-chat", "‖", "track-changes", "‖", "co-history",
+                "‖", "co-chat", "‖", "co-history",
+                // Buttons of this program that Euro-Office does not have
+                "§", "+track-changes",
             ]),
             ("Protection", &[
                 "prot-encrypt", "prot-sign", "‖", "prot-book", "prot-doc", "prot-range",
                 "‖", "[", "+cell-lock", "+cell-hide-formula", "]",
+                // Buttons of this program that Euro-Office does not have
+                "§", "[", "+prot-allow", "+read-only-rec", "]", "[", "+recover", "+recover-every", "]",
             ]),
             ("View", &[
                 "sheet-view", "‖", "view-normal", "view-pagebreak", "‖",
