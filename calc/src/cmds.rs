@@ -1769,15 +1769,13 @@ impl Calc {
                     .collect();
                 if !recent.is_empty() {
                     for n in &recent {
-                        let ascii = all.iter().find(|f| &f.name == n)
-                            .map(|f| f.ascii.clone()).unwrap_or_else(|| n.clone());
-                        vals.push((n.clone(), ascii));
+                        vals.push((n.clone(), n.clone()));
                     }
                 }
-                // **画面の言語の字が組める書体だけ**(2026-08-26)
-                let script = kumihan::font::script_of(ui::language());
-                for f in all.iter().filter(|f| f.covers(script)) {
-                    vals.push((f.name.clone(), f.ascii.clone()));
+                // Every font on the machine, as Euro-Office lists them (a Latin-only font
+                // such as Calibri's stand-in is there too, and the current font is found in it)
+                for f in all.iter() {
+                    vals.push((f.name.clone(), f.name.clone()));
                 }
                 if vals.is_empty() {
                     self.status = ui::t!("no_font_found_can").into();
@@ -1794,8 +1792,11 @@ impl Calc {
             "fontsize" => {
                 let at = self.pop_anchor();
                 let cur = ui::combo::size_label(self.cur_size_pt());
-                let vals: Vec<(String, String)> =
-                    plain(ui::combo::sizes_with(None).into_iter().map(ui::combo::size_label));
+                // Euro-Office's list (Toolbar.js cmbFontSize): 8 to 96
+                const EO_SIZES: [f32; 17] = [
+                    8.0, 9.0, 10.0, 11.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0, 26.0, 28.0, 36.0, 48.0, 72.0, 96.0,
+                ];
+                let vals: Vec<(String, String)> = plain(EO_SIZES.into_iter().map(ui::combo::size_label));
                 self.open_combo("size", vals, at, &cur);
             }
             // データタブ: Python 裏方と道具

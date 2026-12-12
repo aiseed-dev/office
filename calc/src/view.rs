@@ -857,6 +857,16 @@ impl Render for Calc {
         let cur_font: SharedString = self.eff_font(&cur_fmt)
             .unwrap_or_else(|| "Noto Sans JP".into()).into();
         let cur_numfmt: SharedString = self.numfmt_label().into();
+        // While the font or size list is open, the field shows what is typed into it
+        // (Euro-Office's list has no filter box: the field itself is the edit box)
+        let typed = |kind: &str| -> Option<SharedString> {
+            (self.pick.is_some() && self.pick_kind == kind)
+                .then(|| self.pick_filter.as_ref().map(|e| e.text().to_string()))
+                .flatten()
+                .filter(|t| !t.is_empty())
+                .map(Into::into)
+        };
+        let cur_font = typed("font").unwrap_or(cur_font);
         let cur_size: SharedString = {
             let pt = cur_fmt.size_c.map(|c| c as f32 / 100.0).unwrap_or(11.0);
             if (pt - pt.round()).abs() < 0.05 {
@@ -865,6 +875,7 @@ impl Render for Calc {
                 format!("{pt:.1}").into()
             }
         };
+        let cur_size = typed("size").unwrap_or(cur_size);
         // Builds one button (a large button with a label / icon only / a small text button).
         // Used both by the paired layout on Home and by the single row on the other tabs.
         // ボタンの印は3値: ▾=一覧が真下に開く / …=小窓が開く / 無印=すぐ効く。
@@ -889,7 +900,7 @@ impl Render for Calc {
                     f32::from(b.origin.x), f32::from(b.origin.y),
                     f32::from(b.size.width), f32::from(b.size.height),
                 ));
-            }, |_, _: (), _, _| {}).absolute().size_full()
+            }, |_, _: (), _, _| {}).absolute().top(px(0.0)).left(px(0.0)).size_full()
         };
         let rec_on = self.rec.is_some();
         let rec_paused = self.rec_paused;
@@ -5386,7 +5397,10 @@ impl Render for Calc {
                 return self.palette_panel(vx, vy, &chrome, us, cx);
             }
             // 絞り込みつきなら、いま出すのは**絞り込み後**の並び(打つほど減る)
-            let filtering = self.pick_filter.is_some();
+            // The font and size lists have no filter box (Euro-Office: the field is the edit
+            // box); typing still narrows the list
+            let boxed = !matches!(self.pick_kind, "font" | "size");
+            let filtering = self.pick_filter.is_some() && boxed;
             let vals = self.pick_visible();
             // 書体の一覧は各項を**その書体で描く**(font の kind のときだけ)。
             // 「最近使った書体」の見出しは書体ではないので素の字で出す
@@ -5431,10 +5445,17 @@ impl Render for Calc {
                 + 12.0;
             let (up, at, max_h) =
                 pop_place(self.pop_top.get() + pane_y, vy + pane_y, want_h, self.view_h_px);
+            let max_h = if matches!(self.pick_kind, "font" | "size") { max_h.min(us * 400.0) } else { max_h };
             // 幅は「窓に残っている幅」でも頭打ちにする — 真下に出したまま
             // 右端からはみ出さないため(前は左へ寄せて逃げていた)
             let room_w = (self.view_w_px - wx - 8.0).max(POP_MIN_W);
-            let width = if btn_w > 0.0 {
+            // Euro-Office's font list is 325 px wide at least (Toolbar.js menuStyle) and the
+            // size list 55 px; a list scrolls past 400 px (`.scrollable-menu`)
+            let width = if self.pick_kind == "font" {
+                ui::picklist::Width::Fixed((us * 325.0).min(room_w))
+            } else if self.pick_kind == "size" {
+                ui::picklist::Width::Fixed(us * 55.0)
+            } else if btn_w > 0.0 {
                 ui::picklist::Width::Range(
                     btn_w.max(note_w).min(room_w),
                     POP_W.max(note_w).min(room_w),
@@ -5443,7 +5464,7 @@ impl Render for Calc {
                 ui::picklist::Width::Fixed(self.col_px(self.cursor.col).max(note_w).min(room_w))
             };
             // 打った字を見せ、カーソルの位置に「|」を差す(fn_dlg と同じ描き方)
-            let filter = self.pick_filter.as_ref().map(|ed| {
+            let filter = self.pick_filter.as_ref().filter(|_| boxed).map(|ed| {
                 let mut t = ed.text().to_string();
                 let cur = ed.cursor().min(t.len());
                 t.insert(cur, '|');
