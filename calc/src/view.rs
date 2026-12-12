@@ -881,7 +881,11 @@ impl Render for Calc {
         // ボタンの印は3値: ▾=一覧が真下に開く / …=小窓が開く / 無印=すぐ効く。
         // id からの導出(リボンの表は触らない)— 開かない物に開く印を出さない
         let marker_of = |id: &'static str| -> Option<&'static str> {
-            if Calc::MENU_IDS.contains(&id) || id == "fill-num" || id == "direction" {
+            // The buttons that open an existing menu through `cid` below carry the arrow too
+            if Calc::MENU_IDS.contains(&id)
+                || matches!(id, "fill-num" | "direction" | "cell-format" | "defname"
+                    | "pagemargins" | "pageorient" | "pagesize" | "printarea" | "inschart")
+            {
                 Some("▾")
             } else if Calc::DIALOG_IDS.contains(&id) {
                 Some("…")
