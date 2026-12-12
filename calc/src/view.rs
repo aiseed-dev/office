@@ -1015,6 +1015,9 @@ impl Render for Calc {
             // A toggle stays pressed while it is on; the record button too while recording
             let on_of = (cmd.kind == ribbon::Kind::Toggle && self.is_on(cmd.id))
                 || (cmd.id == "macros-record" && rec_on)
+                // The View tab's Normal and Page Break Preview buttons: the one in effect is pressed
+                || (cmd.id == "view-normal" && !self.page_preview)
+                || (cmd.id == "view-pagebreak" && self.page_preview)
                 // Merge stays pressed while the cursor is in a merged range (Euro-Office)
                 || (cmd.id == "merge" && self.merge_of(self.cursor).is_some())
                 || Calc::fmt_is_on(cmd.id, &cur_fmt);

@@ -31,13 +31,26 @@ impl Calc {
     /// 「黒いのに断られる」「灰色なのに押せば動く」が起きます。
     pub(crate) fn can_press(&self, id: &str) -> bool {
         match id {
-            // **絞り込みが張ってあるときだけ。**
-            //
-            // *`filter_active()` ではありません*(2026-08-21 に間違えて、
-            // 試験に捕まりました)。あちらは「行が隠れているか」で、
-            // 右クリックの「再適用」の判定です。張った直後はまだ何も
-            // 隠れていないので、それでは解除できなくなります。
-            "clear-filter" => self.auto_filter.is_some(),
+            // Euro-Office enables Clear filter only while a filter is applied
+            // (Toolbar.js: ruleDelFilter, `asc_getIsApplyAutoFilter`): a filter that is
+            // set but has no condition yet does not count
+            "clear-filter" => self.filter_active(),
+            // Euro-Office disables Breaks while the active cell is A1 and the sheet has no
+            // page break (sdkjs `asc_GetPageBreaksDisableType`: `all`)
+            "pagebreak" => {
+                let sh = self.sheet();
+                !(self.cursor == Pos::new(0, 0) && sh.row_breaks.is_empty() && sh.col_breaks.is_empty())
+            }
+            // Text to columns takes one column (Euro-Office DataTab.js lock: multiselectCols)
+            "text-column" => {
+                let (a, b) = self.sel_rect();
+                // A merged cell on its own spans its columns (A1:D1 here)
+                let (a, b) = match self.merge_of(self.cursor).filter(|_| self.anchor.is_none()) {
+                    Some(m) => m,
+                    None => (a, b),
+                };
+                a.col == b.col
+            }
             // トレースの矢印が出ているときだけ
             "remove-arrows" => !self.trace.is_empty(),
             // Euro-Office dims the arrange buttons of the Layout tab until a picture or a

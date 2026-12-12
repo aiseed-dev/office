@@ -8599,11 +8599,14 @@ mod file_menu_tests {
                 "嘘の返事: {}",
                 this.status
             );
-            // 張れば押せる(**行が隠れていなくても**)
+            // A filter that is set but has no condition yet is not applied: Euro-Office
+            // keeps Clear filter dimmed until one is
             this.book.sheets[0].set(Pos::new(0, 0), book::Cell::input("見出し"));
             this.book.sheets[0].set(Pos::new(1, 0), book::Cell::input("1"));
             this.run_cmd("setfilter", cx);
-            assert!(this.can_press("clear-filter"), "張ったのに押せない");
+            assert!(!this.can_press("clear-filter"), "not applied yet but pressable");
+            this.auto_filter.as_mut().unwrap().hide.insert(0, ["1".to_string()].into_iter().collect());
+            assert!(this.can_press("clear-filter"), "applied but not pressable");
 
             // トレースの矢印も同じ形
             assert!(!this.can_press("remove-arrows"), "矢印が無いのに押せる");
