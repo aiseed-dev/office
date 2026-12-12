@@ -25,6 +25,10 @@ pub enum Glyph {
     /// a 1 px line on two sides, turned by 45 degrees (about 5.7 px across and 2.8 px deep)
     ChevronDown,
     ChevronUp,
+    /// The arrows of the print preview (`.btn-prev-page i.arrow`): a 10 px box with a 1 px line on
+    /// two sides turned by 45 degrees, about 7 px deep and 14 px high, in a 20 px box
+    ChevronLeft,
+    ChevronRight,
 }
 
 /// A glyph of `size` px (logical, already scaled) in the given colour.
@@ -86,6 +90,16 @@ fn paint(window: &mut Window, b: Bounds<Pixels>, g: Glyph, color: Rgba) {
                 [(m - hw, m - hh), (m, m + hh), (m + hw, m - hh)]
             } else {
                 [(m - hw, m + hh), (m, m - hh), (m + hw, m + hh)]
+            };
+            stroke(window, &b, u.max(1.0), &pts, false, color);
+        }
+        Glyph::ChevronLeft | Glyph::ChevronRight => {
+            let u = s / 20.0;
+            let (hw, hh) = (3.5 * u, 7.07 * u);
+            let pts = if g == Glyph::ChevronLeft {
+                [(m + hw, m - hh), (m - hw, m), (m + hw, m + hh)]
+            } else {
+                [(m - hw, m - hh), (m + hw, m), (m - hw, m + hh)]
             };
             stroke(window, &b, u.max(1.0), &pts, false, color);
         }

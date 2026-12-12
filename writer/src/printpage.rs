@@ -342,7 +342,7 @@ impl Writer {
         };
         let btn = |id: &'static str, text: &str, primary: bool, w: Option<f32>, cx: &mut Context<Self>| {
             let d = div().id(id).h(px(us * 22.0)).px(px(us * 12.0)).flex().items_center().justify_center().rounded(px(us * 3.0)).cursor_pointer()
-                .text_size(px(us * 11.0)).child(SharedString::from(text.to_string()));
+                .text_size(px(us * 11.0)).font_weight(gpui::FontWeight::SEMIBOLD).child(SharedString::from(text.to_string()));
             let d = if let Some(w) = w { d.w(px(us * w)) } else { d.min_w(px(us * 96.0)) };
             let d = if primary {
                 d.bg(c.primary).text_color(gpui::white()).hover(move |s| s.bg(c.primary_hover))
@@ -399,9 +399,9 @@ impl Writer {
             .child(div().flex().flex_row().gap(px(us * 8.0)).mt(px(us * 24.0))
                 .child(btn("pp-print", ui::t!("pp_print"), true, Some(96.0), cx))
                 .child(btn("pp-pdf", ui::t!("pp_pdf"), false, None, cx)));
-        let nav = |id: &'static str, chev: &'static str, enabled: bool, cx: &mut Context<Self>| {
+        let nav = |id: &'static str, chev: ui::glyph::Glyph, enabled: bool, cx: &mut Context<Self>| {
             let d = div().id(id).w(px(us * 20.0)).h(px(us * 20.0)).flex().items_center().justify_center().rounded(px(us * 3.0))
-                .opacity(if enabled { 1.0 } else { c.disabled_opacity }).text_size(px(us * 16.0)).text_color(c.icon).child(chev);
+                .opacity(if enabled { 1.0 } else { c.disabled_opacity }).child(ui::glyph::glyph(chev, us * 20.0, c.icon));
             if enabled {
                 d.cursor_pointer().hover(move |s| s.bg(c.hover)).on_click(cx.listener(move |t, _, _, cx| {
                     t.print_page = if id == "pp-prev" { t.print_page.saturating_sub(1) } else { t.print_page + 1 };
@@ -419,8 +419,8 @@ impl Writer {
         let preview = div().flex_1().min_w(px(0.0)).h_full().flex().flex_col().bg(c.toolbar)
             .child(div().flex_1().min_h(px(0.0)).flex().items_start().justify_center().pt(px(us * 20.0)).child(shown))
             .child(div().h(px(us * 50.0)).flex().flex_row().items_start().pl(px(us * 20.0)).pt(px(us * 10.0)).gap(px(us * 4.0))
-                .child(nav("pp-prev", "\u{2039}", page > 0, cx))
-                .child(nav("pp-next", "\u{203A}", page + 1 < pages, cx))
+                .child(nav("pp-prev", ui::glyph::Glyph::ChevronLeft, page > 0, cx))
+                .child(nav("pp-next", ui::glyph::Glyph::ChevronRight, page + 1 < pages, cx))
                 .child(div().h(px(us * 20.0)).flex().items_center().ml(px(us * 10.0)).text_size(px(us * 11.0)).font_weight(gpui::FontWeight::BOLD).text_color(c.text).child(ui::t!("pp_page")))
                 .child(div().w(px(us * 50.0)).ml(px(us * 4.0)).child(ui::controls::field(format!("{}", page + 1), false, true, &c, us)))
                 .child(div().h(px(us * 20.0)).flex().items_center().ml(px(us * 4.0)).text_size(px(us * 11.0)).font_weight(gpui::FontWeight::BOLD).text_color(c.text).child(SharedString::from(ui::tf!("pp_of", pages).to_string()))));
