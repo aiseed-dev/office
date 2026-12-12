@@ -300,7 +300,10 @@ pub fn icon(name: &str, size: f32, c: &theme::Chrome) -> gpui::AnyElement {
         let dir = if c.dark { "cd" } else { "cl" };
         gpui::img(SharedString::from(format!("icons/{dir}/{name}.svg"))).size(px(size)).flex_none().into_any_element()
     } else {
-        gpui::svg().path(SharedString::from(format!("icons/{name}.svg"))).size(px(size)).flex_none().text_color(c.icon).into_any_element()
+        // The sprite icons are filled with --icon-gray-primary (#383838), a little darker than
+        // --icon-normal (#444) that the carets and the plain text glyphs use
+        let ink = if c.dark { gpui::rgb(0xeaeaea) } else { gpui::rgb(0x383838) };
+        gpui::svg().path(SharedString::from(format!("icons/{name}.svg"))).size(px(size)).flex_none().text_color(ink).into_any_element()
     }
 }
 use kumihan::Editor;
