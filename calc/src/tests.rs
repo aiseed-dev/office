@@ -11032,3 +11032,40 @@ mod move_copy_tests {
         });
     }
 }
+
+mod chart_gallery_tests {
+    use crate::*;
+
+    #[gpui::test]
+    fn the_chart_button_lists_every_tile_and_a_pick_draws_that_kind(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            for (a, v) in [("A1", "x"), ("B1", "1"), ("A2", "y"), ("B2", "2")] {
+                this.cursor = Pos::parse(a).unwrap();
+                this.sync_input();
+                this.input.insert(v);
+                assert!(this.commit());
+            }
+            // Without a range selected nothing opens
+            this.anchor = None;
+            this.run_cmd("chart-menu", cx);
+            assert!(this.pick.is_none());
+            this.cursor = Pos::parse("B2").unwrap();
+            this.anchor = Some(Pos::parse("A1").unwrap());
+            this.run_cmd("chart-menu", cx);
+            assert_eq!(this.pick_kind, "chart-kind-pick");
+            let keys: Vec<String> =
+                this.pick.as_ref().unwrap().0.iter().map(|(k, _)| k.clone()).collect();
+            let all: Vec<String> = crate::chartgal::all_kinds().iter().map(|k| k.to_string()).collect();
+            assert_eq!(keys, all);
+            // A tile starts the drawing of its kind
+            this.close_pick();
+            this.pick_kind = "chart-kind-pick";
+            this.apply_pick("no-such-kind", cx);
+            assert_ne!(this.status.to_string(), ui::t!("drawing_chart").to_string());
+            this.pick_kind = "chart-kind-pick";
+            this.apply_pick("line-pstack-marker", cx);
+            assert_eq!(this.status.to_string(), ui::t!("drawing_chart").to_string());
+        });
+    }
+}

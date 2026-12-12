@@ -12854,5 +12854,73 @@
  {
   "key": "pm_group_other",
   "kind": "msg"
+ },
+ {
+  "key": "chart_tip_bar",
+  "kind": "msg"
+ },
+ {
+  "key": "chart_tip_bar_stack",
+  "kind": "msg"
+ },
+ {
+  "key": "chart_tip_bar_pstack",
+  "kind": "msg"
+ },
+ {
+  "key": "chart_tip_barh",
+  "kind": "msg"
+ },
+ {
+  "key": "chart_tip_barh_stack",
+  "kind": "msg"
+ },
+ {
+  "key": "chart_tip_barh_pstack",
+  "kind": "msg"
+ },
+ {
+  "key": "chart_tip_line_stack",
+  "kind": "msg"
+ },
+ {
+  "key": "chart_tip_line_pstack",
+  "kind": "msg"
+ },
+ {
+  "key": "chart_tip_line_marker",
+  "kind": "msg"
+ },
+ {
+  "key": "chart_tip_line_stack_marker",
+  "kind": "msg"
+ },
+ {
+  "key": "chart_tip_line_pstack_marker",
+  "kind": "msg"
+ },
+ {
+  "key": "chart_tip_doughnut",
+  "kind": "msg"
+ },
+ {
+  "key": "chart_tip_area_stack",
+  "kind": "msg"
+ },
+ {
+  "key": "chart_tip_area_pstack",
+  "kind": "msg"
+ },
+ {
+  "key": "chart_tip_scatter",
+  "kind": "msg"
+ },
+ {
+  "key": "chart_tip_scatter_line_marker",
+  "kind": "msg"
+ },
+ {
+  "key": "chart_tip_scatter_line",
+  "kind": "msg"
  }
 ]

@@ -1,0 +1,11 @@
+<svg width="40" height="40" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
+<path d="M8 7H7V34H34V33H8V7Z"/>
+<circle opacity="0.6" cx="11.5" cy="11.5" r="1.5"/>
+<circle opacity="0.6" cx="23.5" cy="26.5" r="1.5"/>
+<circle opacity="0.6" cx="17.5" cy="23.5" r="1.5"/>
+<circle opacity="0.6" cx="29.5" cy="15.5" r="1.5"/>
+<circle cx="19.5" cy="17.5" r="1.5"/>
+<circle cx="26.5" cy="21.5" r="1.5"/>
+<circle cx="32.5" cy="29.5" r="1.5"/>
+<circle cx="13.5" cy="29.5" r="1.5"/>
+</svg>

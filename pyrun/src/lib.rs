@@ -1157,13 +1157,21 @@ series = spec["series"] or [{"name": "", "values": [0] * len(labels)}]
 n = len(series)
 w = 0.8 / n
 fig, ax = plt.subplots(figsize=(6.4, 4.0))
-# 種類は指図から。無ければ棒(これまでどおり)。
-# 種類は6つ: bar(縦棒) / barh(横棒) / line(折れ線) / area(面) /
-# pie(円) / scatter(散布図)。推奨グラフの一覧と同じ並びです
+# kind from the spec; bar when missing. Base kinds: bar (column), barh (bar), line, area,
+# pie, doughnut, scatter. A base kind takes suffixes: "-stack" (stacked), "-pstack" (100%
+# stacked) for bar, barh, line and area; "-marker" for line; "-line" and "-line-marker"
+# for scatter (points joined by straight lines). These are the tiles of the Chart gallery.
 kind = spec.get("kind", "bar")
+parts = kind.split("-")
+base = parts[0]
+mode = "pstack" if "pstack" in parts else ("stack" if "stack" in parts else "")
+marker = "o" if "marker" in parts else ""
 
 def nums(vs):
     return [float("nan") if v is None else v for v in vs]
+
+def zeros(vs):
+    return [0 if v is None else v for v in vs]
 
 def as_float(t):
     try:
@@ -1171,44 +1179,89 @@ def as_float(t):
     except ValueError:
         return float("nan")
 
-if kind == "pie":
-    # 円は1系列だけ描く(2列目以降は使わない)。負や空は 0 にする
+def stacked_rows():
+    # one array per series; empty is 0; 100% stacked divides by the total of each point
+    rows = [np.array(zeros(s["values"]), dtype=float) for s in series]
+    if mode == "pstack":
+        tot = np.sum(np.abs(np.array(rows)), axis=0)
+        tot = np.where(tot == 0, 1, tot)
+        rows = [r / tot for r in rows]
+    return rows
+
+if base in ("pie", "doughnut"):
+    # one series only (the other columns are not used); negative or empty is 0
     vals = [0 if (v is None or v < 0) else v for v in series[0]["values"]]
     if sum(vals) > 0:
-        ax.pie(vals, labels=labels, autopct="%1.0f%%", startangle=90,
-               counterclock=False)
+        if base == "doughnut":
+            ax.pie(vals, labels=labels, autopct="%1.0f%%", startangle=90,
+                   counterclock=False, pctdistance=0.78,
+                   wedgeprops={"width": 0.45})
+        else:
+            ax.pie(vals, labels=labels, autopct="%1.0f%%", startangle=90,
+                   counterclock=False)
     ax.set_aspect("equal")
     if series[0]["name"]:
         ax.set_title(series[0]["name"])
-elif kind == "scatter":
-    # 散布図は1列目を X の数として読む(項目名ではない)
+elif base == "scatter":
+    # the first column is read as X numbers (not as item names)
     xs = [as_float(t) for t in labels]
+    joined = "line" in parts
     for s in series:
-        ax.scatter(xs, nums(s["values"]), label=s["name"], s=18)
-else:
-    for i, s in enumerate(series):
-        if kind == "line":
-            # **空の所は線を切る。**予測シートは実績と予測を別の列に置くので、
-            # 0 として繋ぐと谷ができる
-            ax.plot(x, nums(s["values"]), marker="", label=s["name"])
-        elif kind == "area":
-            ys = [0 if v is None else v for v in s["values"]]
-            ax.fill_between(x, ys, alpha=0.4, label=s["name"])
-            ax.plot(x, ys, linewidth=1)
-        elif kind == "barh":
-            vals = [0 if v is None else v for v in s["values"]]
-            ax.barh(x + (i - (n - 1) / 2) * w, vals, w, label=s["name"])
+        ys = nums(s["values"])
+        if joined:
+            ax.plot(xs, ys, marker=marker, markersize=4, label=s["name"])
         else:
-            vals = [0 if v is None else v for v in s["values"]]
-            ax.bar(x + (i - (n - 1) / 2) * w, vals, w, label=s["name"])
-    if kind == "barh":
+            ax.scatter(xs, ys, label=s["name"], s=18)
+else:
+    rows = stacked_rows() if mode else None
+    below = np.zeros(len(labels))
+    for i, s in enumerate(series):
+        if base == "line":
+            if mode:
+                top = below + rows[i]
+                ax.plot(x, top, marker=marker, markersize=4, label=s["name"])
+                below = top
+            else:
+                # **Empty cells cut the line.** The forecast sheet puts actuals and the
+                # forecast in separate columns, so joining them as 0 would make a valley
+                ax.plot(x, nums(s["values"]), marker=marker, markersize=4,
+                        label=s["name"])
+        elif base == "area":
+            if mode:
+                top = below + rows[i]
+                ax.fill_between(x, below, top, alpha=0.6, label=s["name"])
+                ax.plot(x, top, linewidth=1)
+                below = top
+            else:
+                ys = zeros(s["values"])
+                ax.fill_between(x, ys, alpha=0.4, label=s["name"])
+                ax.plot(x, ys, linewidth=1)
+        elif base == "barh":
+            if mode:
+                ax.barh(x, rows[i], 0.6, left=below, label=s["name"])
+                below = below + rows[i]
+            else:
+                ax.barh(x + (i - (n - 1) / 2) * w, zeros(s["values"]), w,
+                        label=s["name"])
+        else:
+            if mode:
+                ax.bar(x, rows[i], 0.6, bottom=below, label=s["name"])
+                below = below + rows[i]
+            else:
+                ax.bar(x + (i - (n - 1) / 2) * w, zeros(s["values"]), w,
+                       label=s["name"])
+    if mode == "pstack":
+        from matplotlib.ticker import PercentFormatter
+        (ax.xaxis if base == "barh" else ax.yaxis).set_major_formatter(
+            PercentFormatter(1.0))
+    if base == "barh":
         ax.set_yticks(x)
         ax.set_yticklabels(labels)
         ax.invert_yaxis()
     else:
         ax.set_xticks(x)
         ax.set_xticklabels(labels)
-        # 目盛りが多いときは間引いて傾ける。全部まっすぐ出すと重なって読めない
+        # thin out and tilt the ticks when there are many; straight labels overlap
         if len(labels) > 10:
             step = (len(labels) + 9) // 10
             for k, t in enumerate(ax.get_xticklabels()):
@@ -1216,7 +1269,7 @@ else:
             for t in ax.get_xticklabels():
                 t.set_rotation(45)
                 t.set_ha("right")
-if n > 1 and kind != "pie":
+if n > 1 and base not in ("pie", "doughnut"):
     ax.legend()
 fig.tight_layout()
 fig.savefig(spec["out"], dpi=100)

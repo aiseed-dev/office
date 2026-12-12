@@ -675,44 +675,18 @@ impl Calc {
         let at = self.pop_anchor();
         let items: Vec<(String, String)> = recommended_kinds(shape)
             .iter()
-            .map(|k| {
-                let (key, label) = chart_kind_item(k);
-                (key.to_string(), label.to_string())
-            })
+            .map(|k| (k.to_string(), crate::chartgal::kind_tip(k).to_string()))
             .collect();
         self.pick_note = Some(ui::t!("chart_types_fit_selection").into());
         self.pick_kind = "chart-kind-pick";
         self.pick = Some((items, at));
     }
 
-    /// The Chart button's list: every chart kind this program can draw, in Euro-Office's order
-    /// of kinds (column, line, pie, bar, area, scatter).
-    pub(crate) fn chart_menu(&mut self) {
-        if self.anchor.is_none() {
-            self.status = ui::t!("select_range_chart_first").into();
-            return;
-        }
-        let at = self.pop_anchor();
-        let items: Vec<(String, String)> = ["column", "line", "pie", "barh", "area", "scatter"]
-            .iter()
-            .map(|k| {
-                let (key, label) = chart_kind_item(k);
-                (key.to_string(), label.to_string())
-            })
-            .collect();
-        self.pick_note = None;
-        self.pick_kind = "chart-kind-pick";
-        self.pick = Some((items, at));
-    }
-
-    /// 推奨グラフの一覧で選んだ物を描く。`v` は一覧の鍵(chart_column など)。
-    /// Enter もクリックもキーを渡します(`pick_confirm`)
+    /// Draws the type picked in the chart gallery or the recommended chart list. `v` is the
+    /// kind id of the tile (`line-marker` and the like). Enter and a click both pass the key
+    /// (`pick_confirm`).
     pub(crate) fn insert_chart_picked(&mut self, v: &str, cx: &mut Context<Self>) {
-        let Some(kind) = CHART_KINDS
-            .iter()
-            .find(|(_, key)| *key == v)
-            .map(|(k, _)| *k)
-        else {
+        let Some(kind) = crate::chartgal::all_kinds().into_iter().find(|k| *k == v) else {
             return;
         };
         if self.anchor.is_none() {
@@ -2476,28 +2450,6 @@ pub(crate) struct RangeShape {
     pub(crate) has_negative: bool,
 }
 
-/// グラフの種類(chart.py の kind)と、一覧の鍵。並びは手引きの表と同じ
-pub(crate) const CHART_KINDS: &[(&str, &str)] = &[
-    ("bar", "chart_column"),
-    ("barh", "chart_bar"),
-    ("line", "chart_line"),
-    ("area", "chart_area"),
-    ("pie", "chart_pie"),
-    ("scatter", "chart_scatter"),
-];
-
-/// 一覧に出す(鍵, 見出し)。`ui::t!` は literal しか受けないので、ここで結ぶ
-fn chart_kind_item(kind: &str) -> (&'static str, SharedString) {
-    match kind {
-        "barh" => ("chart_bar", ui::t!("chart_bar").into()),
-        "line" => ("chart_line", ui::t!("chart_line").into()),
-        "area" => ("chart_area", ui::t!("chart_area").into()),
-        "pie" => ("chart_pie", ui::t!("chart_pie").into()),
-        "scatter" => ("chart_scatter", ui::t!("chart_scatter").into()),
-        _ => ("chart_column", ui::t!("chart_column").into()),
-    }
-}
-
 /// 「2024」「4月」「Q1」「2024/04」のような、時の流れに見える項目名か
 pub(crate) fn looks_like_time_label(t: &str) -> bool {
     let t = t.trim();
@@ -2601,15 +2553,6 @@ mod chart_tests {
     #[test]
     fn plain_table_recommends_column_first() {
         assert_eq!(recommended_kinds(shape(6, 3)), vec!["bar", "barh", "line", "area"]);
-    }
-
-    #[test]
-    fn every_recommended_kind_has_a_list_key() {
-        for sh in [shape(5, 1), shape(30, 2), shape(6, 3)] {
-            for k in recommended_kinds(sh) {
-                assert!(CHART_KINDS.iter().any(|(kind, _)| *kind == k), "{k} に鍵が無い");
-            }
-        }
     }
 
     #[test]

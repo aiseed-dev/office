@@ -48,6 +48,7 @@ pub(crate) use py::*;
 mod io;
 pub(crate) use io::*;
 mod picks;
+mod chartgal;
 // RPC は**ユニックスソケットが設計**(この機械の中だけ・ネイティブファースト)。
 // Windows ではソケットを開かない(`rpc::start` だけが `#[cfg(unix)]`)。
 // **モジュールごと外してはいけない** — `impl ops::Host for Calc` がここに

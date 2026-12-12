@@ -5476,6 +5476,10 @@ impl Render for Calc {
             if matches!(self.pick_kind, "font-color" | "fill-color" | "tab-color" | "border-color-pick" | "shape-fill-color" | "shape-line-color") {
                 return self.palette_panel(vx, vy, &chrome, us, cx);
             }
+            // Euro-Office's gallery of chart types (the Chart button and the recommended list)
+            if self.pick_kind == "chart-kind-pick" {
+                return self.chart_gallery_panel(vx, vy, &chrome, us, cx);
+            }
             // 絞り込みつきなら、いま出すのは**絞り込み後**の並び(打つほど減る)
             // The font and size lists have no filter box (Euro-Office: the field is the edit
             // box); typing still narrows the list
