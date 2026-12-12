@@ -301,6 +301,7 @@ impl Writer {
             nav_font: 1,
             nav_wrap: false,
             nav_menu: false,
+            find_scope_menu: false,
             nav_folded: Vec::new(),
             rp_tab: 0,
             rp_open: true,

@@ -535,6 +535,7 @@ pub struct Writer {
     nav_font: u8,
     nav_wrap: bool,
     nav_menu: bool,
+    find_scope_menu: bool,
     nav_folded: Vec<usize>,
     /// 右パネルのいまの面(0=いる場所の設定 1=ページ)。柱のアイコンで切り替える
     rp_tab: u8,

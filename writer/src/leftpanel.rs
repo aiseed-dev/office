@@ -89,11 +89,11 @@ impl Writer {
             })));
         let mut card = div().relative().flex_1().min_w(px(0.0)).h_full().flex().flex_col().bg(c.toolbar).border_l_1().border_color(c.divider)
             .child(head)
-            .child(div().id("lp-card").flex_1().min_h(px(0.0)).overflow_y_scroll().px(px(us * 12.0)).pb(px(us * 10.0)).child(body));
+            .child(div().id("lp-card").flex_1().min_h(px(0.0)).overflow_y_scroll().px(px(us * if nav || self.nav_tab == 2 { 0.0 } else { 12.0 })).pb(px(us * 10.0)).child(body));
         if nav && self.nav_menu {
             card = card.child(self.lp_nav_menu(cx, look));
         }
-        div().flex_none().w(px(us * 290.0)).h_full().flex().flex_row().bg(c.pane).border_r_1().border_color(c.divider)
+        div().flex_none().w(px(us * 300.0)).h_full().flex().flex_row().bg(c.pane).border_r_1().border_color(c.divider)
             .child(rail)
             .child(card)
     }
@@ -145,12 +145,12 @@ impl Writer {
         let fs = [10.0, 11.5, 13.5][self.nav_font.min(2) as usize];
         let caret = self.ed.cursor();
         let current = heads.iter().rposition(|(_, _, b)| *b <= caret);
-        let mut d = div().flex().flex_col().mx(px(-us * 12.0));
+        let mut d = div().flex().flex_col();
         let row = |id: SharedString| {
-            div().id(id).min_h(px(us * 28.0)).pr(px(us * 6.0)).flex().flex_row().items_center().gap(px(us * 2.0)).cursor_pointer()
+            div().id(id).min_h(px(us * 29.5)).pr(px(us * 6.0)).flex().flex_row().items_center().gap(px(us * 3.5)).cursor_pointer()
                 .text_size(px(us * fs)).text_color(c.text).hover(move |st| st.bg(c.hover))
         };
-        d = d.child(row(SharedString::from("nav-begin")).pl(px(us * 28.0)).italic()
+        d = d.child(row(SharedString::from("nav-begin")).pl(px(us * 24.0)).italic()
             .bg(if current.is_none() { c.pressed } else { gpui::transparent_black().into() })
             .child(ui::t!("nav_beginning"))
             .on_click(cx.listener(|t, _, _, cx| {
@@ -172,8 +172,8 @@ impl Writer {
             let folded = self.nav_folded.contains(byte);
             if has_kids && folded { skip = Some(*lv) }
             let b = *byte;
-            let arrow = div().id(SharedString::from(format!("nav-arrow-{i}"))).flex_none().w(px(us * 14.0)).h(px(us * 20.0)).flex().items_center().justify_center()
-                .text_size(px(us * 8.0)).text_color(c.text2)
+            let arrow = div().id(SharedString::from(format!("nav-arrow-{i}"))).flex_none().w(px(us * 16.0)).h(px(us * 20.0)).flex().items_center().justify_center()
+                .text_size(px(us * 11.0)).text_color(c.text2)
                 .child(if !has_kids { "" } else if folded { "\u{25B8}" } else { "\u{25BE}" })
                 .when(has_kids, |s| s.on_click(cx.listener(move |t, _, _, cx| {
                     cx.stop_propagation();
@@ -181,7 +181,7 @@ impl Writer {
                     cx.notify()
                 })));
             let mut r = row(SharedString::from(format!("nav-{i}")))
-                .pl(px(us * (14.0 + 16.0 * (*lv as f32 - 1.0).max(0.0))))
+                .pl(px(us * (5.5 + 16.0 * (*lv as f32 - 1.0).max(0.0))))
                 .bg(if current == Some(i) { c.pressed } else { gpui::transparent_black().into() })
                 .child(arrow)
                 .child(div().flex_1().min_w(px(0.0)).child(SharedString::from(text.clone())))
@@ -207,8 +207,9 @@ impl Writer {
             let at = ed.cursor().min(text.len());
             text.insert(at, '|');
         }
-        div().id(SharedString::from(format!("lp-field-{which}"))).w_full().h(px(us * 22.0)).px(px(us * 6.0)).flex().items_center()
-            .border_1().rounded(px(2.0)).bg(c.toolbar).border_color(if active { c.primary } else { c.control_border })
+        // 24 px high as Euro-Office's boxes in this panel; the focus line is 2 px
+        div().id(SharedString::from(format!("lp-field-{which}"))).w_full().h(px(us * 24.0)).px(px(us * 5.0)).flex().items_center()
+            .when(active, |d| d.border_2()).when(!active, |d| d.border_1()).rounded(px(2.0)).bg(c.toolbar).border_color(if active { c.primary } else { c.control_border })
             .text_size(px(us * 11.0)).text_color(if empty && !active { c.text3 } else { c.text }).overflow_hidden().whitespace_nowrap().cursor_text()
             .child(SharedString::from(if empty && !active { hint.to_string() } else { text }))
             .on_click(cx.listener(move |t, _, _, cx| {
@@ -226,9 +227,10 @@ impl Writer {
         let all = if term.is_empty() { Vec::new() } else { crate::search::find_all(&text, &term, self.find_case, self.find_whole) };
         let sel = self.ed.selection();
         let now = all.iter().position(|(s, e)| *s == sel.start && *e == sel.end);
-        let mut b = div().flex().flex_col().gap(px(us * 8.0));
-        b = b.child(self.lp_field(cx, look, 0, ui::t!("lp_find")));
-        b = b.child(self.lp_field(cx, look, 1, ui::t!("lp_replace_with")));
+        // Euro-Office's rows: the table cells are padded 8 px (small) or 14 px (large) below
+        let mut b = div().flex().flex_col().px(px(us * 15.0)).pt(px(us * 10.0));
+        b = b.child(div().pb(px(us * 8.0)).child(self.lp_field(cx, look, 0, ui::t!("lp_find"))));
+        b = b.child(div().pb(px(us * 14.0)).child(self.lp_field(cx, look, 1, ui::t!("lp_replace_with"))));
         let label = if all.is_empty() {
             // After Replace All the panel says how many items were replaced, as Euro-Office's
             match &self.find_replaced {
@@ -247,8 +249,8 @@ impl Writer {
                     cx.notify()
                 }))
         };
-        b = b.child(div().flex().flex_row().items_center().justify_between()
-            .child(div().flex_1().min_w(px(0.0)).text_size(px(us * 11.0)).text_color(c.text).child(SharedString::from(label)))
+        b = b.child(div().pb(px(us * 14.0)).flex().flex_row().items_center().justify_between()
+            .child(div().flex_1().min_w(px(0.0)).text_size(px(us * 11.0)).text_color(c.text2).child(SharedString::from(label)))
             .child(div().flex().flex_row().flex_none().child(nav("lp-prev", ui::glyph::Glyph::ChevronUp, ui::t!("lp_prev"), cx)).child(nav("lp-next", ui::glyph::Glyph::ChevronDown, ui::t!("lp_next"), cx))));
         // Both buttons are dimmed while there is nothing to replace, as in Euro-Office
         let can = !all.is_empty();
@@ -264,7 +266,7 @@ impl Writer {
                 b.text_color(c.text3).opacity(c.disabled_opacity)
             }
         };
-        b = b.child(div().flex().flex_row().gap(px(us * 6.0))
+        b = b.child(div().pb(px(us * 14.0)).flex().flex_row().gap(px(us * 4.0))
             .child(btn("lp-replace", ui::t!("rp_replace_one"), cx))
             .child(btn("lp-replace-all", ui::t!("lp_replace_all"), cx)));
         let check = |id: &'static str, label: &str, on: bool, cx: &mut Context<Self>| {
@@ -279,15 +281,17 @@ impl Writer {
                     cx.notify()
                 }))
         };
-        b = b.child(check("lp-case", ui::t!("lp_case"), self.find_case, cx));
-        b = b.child(check("lp-whole", ui::t!("lp_whole"), self.find_whole, cx));
-        // Ours: where to search (this document, this file, a folder)
-        let scope = |id: &'static str, label: &str, on: bool, cx: &mut Context<Self>| {
-            div().id(id).h(px(us * 20.0)).px(px(us * 8.0)).flex().items_center().rounded(px(us * 3.0)).border_1()
-                .border_color(if on { c.primary } else { c.control_border }).bg(if on { c.pressed } else { c.toolbar })
-                .text_size(px(us * 10.5)).text_color(c.text).cursor_pointer().hover(move |s| s.bg(c.hover))
+        b = b.child(div().pb(px(us * 8.0)).child(check("lp-case", ui::t!("lp_case"), self.find_case, cx)));
+        b = b.child(div().pb(px(us * 14.0)).child(check("lp-whole", ui::t!("lp_whole"), self.find_whole, cx)));
+        // Ours: where to search (this document, this file, a folder). One row, so that it
+        // fits the 216 px of the panel: the label and a drop-down list
+        let scope_now = if self.find_file { ui::t!("file_2") } else { ui::t!("document_5") };
+        let scope_item = |id: &'static str, label: &str, on: bool, cx: &mut Context<Self>| {
+            div().id(id).h(px(us * 22.0)).px(px(us * 6.0)).flex().items_center().text_size(px(us * 11.0)).text_color(c.text)
+                .bg(if on { c.pressed } else { c.toolbar }).cursor_pointer().hover(move |s| s.bg(c.hover))
                 .child(SharedString::from(label.to_string()))
-                .on_click(cx.listener(move |t, _, _, cx| {
+                .on_mouse_down(gpui::MouseButton::Left, cx.listener(move |t, _, _, cx| {
+                    cx.stop_propagation();
                     match id {
                         "lp-s-doc" => t.find_file = false,
                         "lp-s-file" => t.find_file = true,
@@ -297,17 +301,26 @@ impl Writer {
                             t.file_view = 2;
                         }
                     }
+                    t.find_scope_menu = false;
                     cx.notify()
                 }))
         };
-        b = b.child(div().flex().flex_row().items_center().gap(px(us * 4.0)).flex_wrap()
-            .child(div().text_size(px(us * 10.5)).text_color(c.text2).child(ui::t!("search")))
-            .child(scope("lp-s-doc", ui::t!("document_5"), !self.find_file, cx))
-            .child(scope("lp-s-file", ui::t!("file_2"), self.find_file, cx))
-            .child(scope("lp-s-dir", ui::t!("folder_3"), false, cx)));
+        let mut scope_box = div().relative().flex_1().min_w(px(0.0)).child(ui::controls::combo(
+            "lp-scope", scope_now.to_string(), self.find_scope_menu, true, &c, us, cx,
+            |t: &mut Writer, _| t.find_scope_menu = !t.find_scope_menu));
+        if self.find_scope_menu {
+            scope_box = scope_box.child(gpui::deferred(div().absolute().left(px(0.0)).top(px(us * 24.0)).w_full().bg(c.toolbar)
+                .border_1().border_color(c.control_border).rounded(px(2.0)).occlude()
+                .child(scope_item("lp-s-doc", ui::t!("document_5"), !self.find_file, cx))
+                .child(scope_item("lp-s-file", ui::t!("file_2"), self.find_file, cx))
+                .child(scope_item("lp-s-dir", ui::t!("folder_3"), false, cx))).with_priority(2));
+        }
+        b = b.child(div().pb(px(us * 14.0)).flex().flex_row().items_center().gap(px(us * 6.0))
+            .child(div().flex_none().text_size(px(us * 11.0)).text_color(c.text).child(ui::t!("search")))
+            .child(scope_box));
         // The places found, as lines of the text; a press goes there
         // A thin divider above the list; the rows run to the edges of the panel as in Euro-Office
-        let mut list = div().flex().flex_col().mt(px(us * 4.0)).mx(px(-us * 12.0)).border_t_1().border_color(c.divider);
+        let mut list = div().flex().flex_col().border_t_1().border_color(c.divider);
         for (i, (s, e)) in all.iter().take(60).enumerate() {
             let b0 = *s;
             let s0 = text[..b0].rfind('\n').map(|x| x + 1).unwrap_or(0);
@@ -329,7 +342,7 @@ impl Writer {
             } else {
                 Vec::new()
             };
-            list = list.child(div().id(SharedString::from(format!("navf-{i}"))).w_full().px(px(us * 12.0)).py(px(us * 6.0))
+            list = list.child(div().id(SharedString::from(format!("navf-{i}"))).w_full().px(px(us * 15.0)).py(px(us * 5.25))
                 .text_size(px(us * 11.0)).text_color(c.text).cursor_pointer()
                 .bg(if now == Some(i) { c.pressed } else { gpui::transparent_black().into() })
                 .hover(move |s| s.bg(c.hover))
@@ -341,6 +354,6 @@ impl Writer {
                     cx.notify()
                 })));
         }
-        b.child(list)
+        div().flex().flex_col().child(b).child(list)
     }
 }
