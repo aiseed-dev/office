@@ -28,9 +28,15 @@ pub(crate) fn frame(ch: &Chrome, us: f32, width: f32, title: impl Into<SharedStr
                 .child(title.into()))
             .child(close
                 .w(px(us * 20.0)).h(px(us * 20.0)).flex().items_center().justify_center()
-                .rounded(px(3.0)).cursor_pointer().text_size(px(us * 13.0)).text_color(ch.icon)
+                .rounded(px(3.0)).cursor_pointer()
                 .hover(move |s| s.bg(ch.hover))
-                .child("✕")))
+                // Euro-Office's thin cross, drawn in the icon colour blended with the window
+                .child(ui::glyph::glyph(ui::glyph::Glyph::CrossThin, us * 20.0, gpui::Rgba {
+                    r: ch.icon.r * 0.7 + ch.toolbar.r * 0.3,
+                    g: ch.icon.g * 0.7 + ch.toolbar.g * 0.3,
+                    b: ch.icon.b * 0.7 + ch.toolbar.b * 0.3,
+                    a: 1.0,
+                }))))
 }
 
 /// The body: 15 px of room on every side and a gap between the lines.
