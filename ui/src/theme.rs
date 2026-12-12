@@ -94,6 +94,8 @@ pub struct Chrome {
     /// Behind the document pages (`--canvas-background`), the page or cell paper.
     pub canvas: Rgba,
     pub paper: Rgba,
+    /// The 1 px line around a page (`--canvas-page-border`).
+    pub page_border: Rgba,
     /// Column and row headings of the sheet (`--canvas-cell-title-*`).
     pub cell_title_bg: Rgba,
     pub cell_title_fg: Rgba,
@@ -169,6 +171,7 @@ pub fn chrome(dark: bool, app: App) -> Chrome {
             select: rgb(0x3494fb),
             canvas: rgb(0x222222),
             paper: rgb(0xffffff),
+            page_border: rgb(0xcccccc),
             cell_title_bg: rgb(0x222222),
             cell_title_fg: rgb(0xb2b2b2),
             cell_title_border: rgb(0x686868),
@@ -223,6 +226,7 @@ pub fn chrome(dark: bool, app: App) -> Chrome {
             select: rgb(0x3494fb),
             canvas: rgb(0xf3f3f3),
             paper: rgb(0xffffff),
+            page_border: rgb(0xcccccc),
             cell_title_bg: rgb(0xf7f7f7),
             cell_title_fg: rgb(0x444444),
             cell_title_border: rgb(0xd8d8d8),

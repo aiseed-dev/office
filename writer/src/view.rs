@@ -552,10 +552,17 @@ impl Render for Writer {
                 paper = paper.child(div().absolute()
                     .left(px(0.0)).top(px(top * pxmm))
                     .w(px(q.width_mm * pxmm)).h(px(q.height_mm * pxmm))
-                    .bg(paper_bg).shadow_lg());
+                    .bg(paper_bg));
+                // Euro-Office draws a flat 1 px line just outside the page and no shadow
+                paper = paper.child(div().absolute()
+                    .left(px(-1.0)).top(px(top * pxmm - 1.0))
+                    .w(px(q.width_mm * pxmm + 2.0)).h(px(q.height_mm * pxmm + 2.0))
+                    .border_1().border_color(chrome.page_border));
             }
         } else {
-            paper = paper.bg(paper_bg).shadow_lg();
+            paper = paper.bg(paper_bg).child(div().absolute()
+                .left(px(-1.0)).top(px(-1.0)).right(px(-1.0)).bottom(px(-1.0))
+                .border_1().border_color(chrome.page_border));
         }
 
         // **The page pictures** (docs/sekkei/hyouji-e.ja.adoc). A docx is shown
