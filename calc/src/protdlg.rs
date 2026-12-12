@@ -246,7 +246,7 @@ impl Calc {
             let names = order();
             let items = d.allow.items();
             let on = |n: &str| items.iter().find(|(k, _)| *k == n).map(|(_, v)| *v).unwrap_or(false);
-            let mut list = div().id("prot-list").w_full().h(px(us * (ROW_H * ROWS as f32 + 2.0))).flex().flex_col().overflow_hidden()
+            let mut list = div().id("prot-list").relative().w_full().h(px(us * (ROW_H * ROWS as f32 + 2.0))).flex().flex_col().overflow_hidden()
                 .border_1().border_color(ch.control_border).rounded(px(2.0))
                 .on_scroll_wheel(cx.listener(|this, ev: &gpui::ScrollWheelEvent, _, cx| {
                     let (_, dy) = ui::scrollbar::wheel(ev, 1.0);
@@ -270,6 +270,14 @@ impl Calc {
                             }
                         })));
             }
+            // The position of the visible rows among all of them, as the thin bar of
+            // Euro-Office's list shows it
+            let total = names.len();
+            let track = us * (ROW_H * ROWS as f32);
+            let thumb = track * ROWS as f32 / total as f32;
+            let at = (track - thumb) * d.top as f32 / (total - ROWS) as f32;
+            list = list.child(div().absolute().right(px(us * 2.0)).top(px(us * 1.0 + at)).w(px(us * 4.0)).h(px(thumb))
+                .rounded(px(us * 2.0)).bg(ch.control_border));
             body = body.child(label(ui::t!("pw_allow").to_string())).child(list);
         }
         if let Some(e) = &d.error {
