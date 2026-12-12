@@ -3493,6 +3493,36 @@ pub fn doc_hf_sheets<'a>(
     })
 }
 
+/// **The faces a header or a footer is measured with**, besides the document's.
+///
+/// A header run carries the name the document gave it ("Cambria") and is
+/// drawn afterwards in the face that name resolves to ("Caladea"). The layout
+/// looks a name up in this list, and a name it does not hold is measured in
+/// the document's own face, so the text was measured in the fixed-width
+/// Japanese face and drawn letter-spaced. Each face is listed under the name
+/// the run carries; the plain face goes first because the layout does not
+/// tell bold from plain when it looks a name up.
+fn hf_measure_fonts(doc: &kumihan::Document) -> Vec<(String, Vec<u8>)> {
+    let mut wanted = kumihan::hf_faces(doc);
+    wanted.sort_by_key(|(_, b, i)| *b || *i);
+    let mut out: Vec<(String, Vec<u8>)> = Vec::new();
+    for (name, bold, italic) in wanted {
+        if out.iter().any(|(n, _)| *n == name) {
+            continue;
+        }
+        let Some((hon, resolved, _)) = face_pick(&name, bold, italic, doc.balance_sbcs) else { continue };
+        // A face measured at a fixed half-width pitch keeps the document's own face
+        // for measuring, as before
+        if kumihan::font::split_hankaku(&resolved).1.is_some() {
+            continue;
+        }
+        if let Ok(bytes) = kumihan::font::load(hon) {
+            out.push((name, bytes));
+        }
+    }
+    out
+}
+
 /// Pick the header and footer of each page (its section's, the first-page
 /// ones under `w:titlePg`) and hand them to `f` with the page's setup, its
 /// printed number, the page count, the metrics and the base size
@@ -3504,7 +3534,8 @@ fn doc_hf_with<'a, T>(
     page: kumihan::PageSetup,
     f: impl Fn(&kumihan::HeadFoot, &kumihan::HeadFoot, &kumihan::PageSetup, usize, usize, &kumihan::Metrics, f32) -> T + 'a,
 ) -> Result<impl Fn(usize) -> T + 'a, String> {
-    let m = kumihan::Metrics::new(font)?;
+    kumihan::Metrics::new(font)?;
+    let run_fonts = hf_measure_fonts(doc);
     let pn = paginate_full(sheet, Paper::from_page(&page));
     let total = pn.offsets.len().max(1);
     let base_pt = doc.style_pt(None).unwrap_or(doc.base_pt());
@@ -3547,6 +3578,9 @@ fn doc_hf_with<'a, T>(
         };
         let part = hf_part_of(title_pg, even_odd, atama, k);
         let (head, foot) = hf_of_part(doc, sect, part);
+        // (Parsing a face reads its table directory only, so this is made for
+        // each page rather than held beside the faces it borrows)
+        let m = kumihan::Metrics::with_fonts(font, &run_fonts).expect("the main face was parsed above");
         f(head, foot, &pg, k, total, &m, base_pt)
     })
 }
@@ -4461,6 +4495,67 @@ mod doc_pdf_tests {
         // The document being saved keeps its single run
         let kumihan::Block::Para(o) = &doc.blocks[0] else { panic!() };
         assert_eq!(o.runs.len(), 1);
+    }
+
+    /// **A heading that names a Latin face and an East Asian face takes each
+    /// for its own characters** (ECMA-376 17.3.2.26). Word's Heading 1 names
+    /// `majorHAnsi` (Calibri) and `majorEastAsia`; "Heading 1 見出し1" was drawn
+    /// whole in the East Asian face because the style put it on the whole run
+    /// while the document was composed.
+    #[test]
+    fn a_heading_draws_its_latin_words_in_the_styles_latin_face() {
+        let mut doc = kumihan::Document::plain("Heading 1 見出し1");
+        doc.font = Some("ＭＳ 明朝".into());
+        doc.font_latin = Some("Cambria".into());
+        let mut st = kumihan::StyleInfo::default();
+        st.id = "Heading1".into();
+        st.name = "heading 1".into();
+        st.kind = "paragraph".into();
+        st.look.font = Some("ＭＳ ゴシック".into());
+        st.look.font_latin = Some("Calibri".into());
+        doc.styles.push(st);
+        if let kumihan::Block::Para(p) = &mut doc.blocks[0] {
+            p.style_id = Some("Heading1".into());
+        }
+        let mut copy = super::compose_doc(&doc, None);
+        let fonts = super::resolve_run_fonts(&mut copy);
+        let kumihan::Block::Para(p) = &copy.blocks[0] else { panic!("no paragraph") };
+        let latin = p.runs.iter().find(|r| r.text.starts_with("Heading")).expect("no Latin piece");
+        let jp = p.runs.iter().find(|r| r.text.starts_with('見')).expect("no Japanese piece");
+        assert_ne!(latin.font, jp.font, "{:?}", p.runs.iter().map(|r| (&r.text, &r.font)).collect::<Vec<_>>());
+        let name = latin.font.clone().unwrap_or_default();
+        assert!(name.starts_with("Carlito") || name.starts_with("Calibri"), "Latin face is {name}");
+        assert!(fonts.iter().any(|(n, _)| *n == name), "{name} is not in the list of faces");
+    }
+
+    /// **A header run is measured in the face it is drawn in.** The run names
+    /// "Cambria", which this machine draws with Caladea; the layout looked the
+    /// name up in the list of faces, did not find it, and measured the text in
+    /// the document's fixed-width Japanese face, so "Header text" was drawn
+    /// letter-spaced. The advance of each letter must be Caladea's.
+    #[test]
+    fn a_header_run_is_measured_in_the_face_it_is_drawn_in() {
+        let mut doc = kumihan::Document::plain("Body");
+        doc.font = Some("ＭＳ 明朝".into());
+        doc.font_latin = Some("Cambria".into());
+        let mut p = kumihan::Paragraph::default();
+        p.runs.push(kumihan::Run { text: "Header text".into(), size_pt: Some(11.0), font: Some("Cambria".into()), fmt: Default::default() });
+        doc.header.paragraphs.push(p);
+        let (d, laid, fonts) = super::doc_laid(&doc, None).expect("not laid out");
+        let Some((_, caladea)) = fonts.iter().find(|(n, _)| n == "Caladea") else {
+            eprintln!("Caladea is not installed; nothing to compare");
+            return;
+        };
+        let m = kumihan::Metrics::new(caladea).expect("Caladea not parsed");
+        let lines = super::doc_hf_lines(&d, &laid.font, &laid.sheet, laid.page).expect("no header lines")(1);
+        let cells: Vec<_> = lines.iter().flat_map(|l| l.cells.iter()).filter(|c| c.ch != ' ' || true).collect();
+        let text: String = cells.iter().map(|c| c.ch).collect();
+        assert!(text.contains("Header text"), "{text}");
+        for w in cells.windows(2) {
+            let want = m.advance_mm(w[0].ch, 11.0);
+            let got = w[1].x_mm - w[0].x_mm;
+            assert!((got - want).abs() < 0.02, "advance of {:?} is {got} mm, Caladea's is {want} mm", w[0].ch);
+        }
     }
 
     /// **A docx's page colour reaches every page** (`w:background`, ECMA-376

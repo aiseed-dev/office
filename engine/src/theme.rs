@@ -2397,6 +2397,15 @@ fn jibun_wo_ateru(
             // the document's `w:ascii` default (Word's resume: Heading 1
             // is Source Sans Pro in Word, not the heading theme font)
             let wabun = crate::font::east_asian_text(&r.text, false);
+            // A run that holds both kinds of character and whose own character
+            // style names no face takes no face here. Giving the whole run
+            // the East Asian one drew the Latin words of "Heading 1 見出し1"
+            // in the Japanese face; the layout copy is cut into one piece per
+            // slot afterwards ([`crate::cut_mixed_runs`]) and each piece takes
+            // the paragraph style's face for its slot
+            // (ECMA-376 17.3.2.26)
+            let mixed = ck.is_none_or(|c| c.font.is_none() && c.font_latin.is_none())
+                && crate::font::split_by_slot(&r.text, false).len() > 1;
             let (ea, latin) = match ck {
                 Some(c) if c.font.is_some() || c.font_latin.is_some() => {
                     (c.font.clone().or_else(|| lk.font.clone()),
@@ -2404,7 +2413,9 @@ fn jibun_wo_ateru(
                 }
                 _ => (lk.font.clone(), lk.font_latin.clone()),
             };
-            r.font = if wabun { ea } else { latin };
+            if !mixed {
+                r.font = if wabun { ea } else { latin };
+            }
         }
         // **`w:b`, `w:i`, `w:caps` are toggle properties** (ECMA-376
         // 17.7.3): the paragraph style's value and the character style's
