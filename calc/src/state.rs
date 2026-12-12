@@ -463,6 +463,7 @@ impl Calc {
             pick_kind: "value",
             pick_filter: None,
             pick_sel: 0,
+            pick_kbd: false,
             sheet_menu_at: None,
             fmt_panel: None,
             prompt: None,

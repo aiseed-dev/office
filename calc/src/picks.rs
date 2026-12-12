@@ -11,6 +11,7 @@ impl Calc {
         self.pick_note = None;
         self.pick_filter = None;
         self.pick_sel = 0;
+        self.pick_kbd = false;
     }
 
     /// 絞り込みつきの一覧([`ui::combo::Kind::Filter`])を開く。
@@ -59,8 +60,14 @@ impl Calc {
     /// 一覧の中の選択を1つ動かす(↑↓)。**絞り込み後の件数**で端を止める。
     pub(crate) fn pick_move(&mut self, down: bool) {
         let n = self.pick_visible().len();
+        // The first arrow key shows the selection where it is (the first row)
+        let first = !self.pick_kbd && self.pick_filter.is_none();
+        self.pick_kbd = true;
         if n == 0 {
             self.pick_sel = 0;
+            return;
+        }
+        if first {
             return;
         }
         self.pick_sel = if down {

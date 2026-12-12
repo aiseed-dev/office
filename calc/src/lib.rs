@@ -434,6 +434,9 @@ pub struct Calc {
     /// 一覧の中で今どれを選んでいるか(↑↓で動く。**絞り込み後の並びの添字**)。
     /// 開くとき今の値の位置へ送る。Enter でここを確定する
     pick_sel: usize,
+    /// The arrow keys have moved the selection of the open list: until then no row is
+    /// highlighted (the mouse highlights the row under the pointer)
+    pick_kbd: bool,
     /// シートのタブのメニューが指しているシート(右クリックで開く)。
     /// 改名・色の2段目のパネルが閉じるまで持ち越す
     sheet_menu_at: Option<usize>,

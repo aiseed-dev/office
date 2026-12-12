@@ -5345,7 +5345,8 @@ impl Render for Calc {
                 self.pick_note.clone(),
                 filter,
                 &vals,
-                self.pick_sel,
+                // No row is selected in a list the mouse opened (only the hover shows)
+                if self.pick_kbd || self.pick_filter.is_some() { self.pick_sel } else { usize::MAX },
                 deco,
                 // Tab color opens the list of colours
                 if self.pick_kind == "sheet-menu" { &["tab_colour"] } else { &[] },
