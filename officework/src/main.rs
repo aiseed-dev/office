@@ -122,7 +122,7 @@ fn table_by_name(p: &std::path::Path, xlsx_edit: bool) -> bool {
     let xlsx = p
         .extension()
         .and_then(|e| e.to_str())
-        .is_some_and(|e| ["xlsx", "xlsm"].iter().any(|x| e.eq_ignore_ascii_case(x)));
+        .is_some_and(|e| ["xlsx", "xlsm", "xls"].iter().any(|x| e.eq_ignore_ascii_case(x)));
     // A template (.xltx) opens as a new workbook to be edited, never as pages to look at
     sheet && (!xlsx || xlsx_edit)
 }
@@ -558,11 +558,13 @@ impl Office {
             let mut d = rfd::FileDialog::new()
                 .add_filter(
                     ui::t!("files_can_open"),
-                    &["adoc", "docx", "dotx", "xlsx", "xltx", "ods", "ots", "odt", "ott"],
+                    &["adoc", "docx", "doc", "dotx", "xlsx", "xls", "xltx", "ods", "ots", "odt", "ott"],
                 )
                 .add_filter(ui::t!("officework_documents_spreadsheets"), &["adoc"])
                 .add_filter("Word (.docx)", &["docx"])
+                .add_filter("Word 97-2003 (.doc)", &["doc"])
                 .add_filter("Excel (.xlsx)", &["xlsx"])
+                .add_filter("Excel 97-2003 (.xls)", &["xls"])
                 .add_filter("DOTX / OTT", &["dotx", "ott"])
                 .add_filter("XLTX / OTS", &["xltx", "ots"]);
             if let Some(d0) = dir.filter(|p| p.is_dir()) {
@@ -1492,6 +1494,10 @@ mod tests {
         }
         assert!(!table_by_name(p("/tmp/台帳.xlsx"), false));
         assert!(table_by_name(p("/tmp/台帳.xlsx"), true));
+        // An xls follows the same setting as an xlsx; a doc goes to the document screen
+        assert!(!table_by_name(p("/tmp/台帳.xls"), false));
+        assert!(table_by_name(p("/tmp/台帳.xls"), true));
+        assert!(!table_by_name(p("/tmp/報告書.doc"), true));
         // An ods is edited on the spreadsheet screen (the document screen cannot read it)
         assert!(table_by_name(p("/tmp/台帳.ods"), false));
     }

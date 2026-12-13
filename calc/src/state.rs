@@ -443,6 +443,7 @@ impl Calc {
             pw_pending: None,
             pw_first: None,
             salvaged: false,
+            save_hint: None,
             chart_dest: None,
             repair_pend: None,
             goal: None,

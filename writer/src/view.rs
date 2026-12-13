@@ -439,13 +439,19 @@ impl Render for Writer {
                     .bg(if self.native { rgb(0xE3F0F6) } else { th_cmd_bg })
                     .text_color(if self.native { crate::dk::lc(0x165E83) } else { th_status })
                     .child(if self.code.as_ref().is_some_and(|c| c.pages_only) {
-                        "xlsx"
+                        if self.path.as_ref().and_then(|q| q.extension()).is_some_and(|e| e.eq_ignore_ascii_case("xls")) {
+                            "xls"
+                        } else {
+                            "xlsx"
+                        }
                     } else if self.path.as_ref().and_then(|q| q.extension()).is_some_and(|e| e.eq_ignore_ascii_case("md")) {
                         "md"
                     } else if self.native || self.code.is_some() {
                         "adoc"
                     } else if self.odt_source {
                         "odt"
+                    } else if self.path.is_none() && self.doc_hint.is_some() {
+                        "doc"
                     } else {
                         "docx"
                     }),

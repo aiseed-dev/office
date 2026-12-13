@@ -344,6 +344,15 @@ pub(crate) struct Fill {
     dir: std::path::PathBuf,
 }
 
+/// Read the bytes of a workbook for its pages: an .xls with the Excel 97-2003 reader,
+/// anything else as an xlsx
+fn read_book(path: &std::path::Path, bytes: Vec<u8>) -> Result<(book::Book, sheet::xlsx::Report), String> {
+    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("xls")) {
+        return sheet::xls::read(std::io::Cursor::new(bytes));
+    }
+    sheet::xlsx::read_with(std::io::Cursor::new(bytes), &xlsx_read_options())
+}
+
 /// Whether a file name is that of a workbook (else a Word document)
 fn is_book_name(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
@@ -634,7 +643,7 @@ impl Writer {
         if self.code.as_ref().is_some_and(|c| c.pages_only) {
             let src = self.path.clone().ok_or("no file")?;
             let bytes = std::fs::read(&src).map_err(|e| e.to_string())?;
-            let (mut b, _) = sheet::xlsx::read_with(std::io::Cursor::new(bytes), &xlsx_read_options())?;
+            let (mut b, _) = read_book(&src, bytes)?;
             book::calc::recalc_all(&mut b);
             ops::pdf::book(&b, p)?;
             return Ok(None);
@@ -692,7 +701,7 @@ impl Writer {
     /// sashikomi.ja.adoc, "画面"): an xlsx opens to be looked at, not edited.
     /// The pages are laid out as its PDF is, once, and shown as pictures
     pub(crate) fn open_book_pages(&mut self, p: &std::path::Path, bytes: Vec<u8>) {
-        let pages = sheet::xlsx::read_with(std::io::Cursor::new(bytes), &xlsx_read_options()).and_then(|(mut b, _)| {
+        let pages = read_book(p, bytes).and_then(|(mut b, _)| {
             book::calc::recalc_all(&mut b);
             ops::pdf::book_pages(&b)
         });

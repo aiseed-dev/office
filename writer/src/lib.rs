@@ -457,6 +457,10 @@ pub struct Writer {
     /// The document was read from an odt (or written as one): its paragraphs and runs hold
     /// what the odt said, so an odt is written from them as they are
     odt_source: bool,
+    /// The .doc file this document was read from. A .doc is never written, so the document
+    /// has no path; Save and Save As propose the same name with `.docx` in the same folder.
+    /// Cleared when another file is opened and by New
+    doc_hint: Option<std::path::PathBuf>,
     /// いま効いているテンプレート。ネイティブでは紙面を組む前に
     /// `theme::compose` で流し込む(画面は常に「本文×テンプレート」)。
     /// 互換の文書では使わない。**配色の `theme` とは別物** — あちらは

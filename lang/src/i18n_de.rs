@@ -3078,4 +3078,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("home_recent_files", "Neueste Dateien"),
     ("home_no_files", "Keine Dateien"),
     ("no_templates", "Keine Vorlagen vorhanden. Legen Sie Vorlagendateien in den Ordner des Bereichs oder in den Ordner „templates“ der Einstellungen."),
+    ("xls_opened_save_as", "{}: {} Blätter / {} Zellen. Eine xls wird nie geschrieben und daher nicht überschrieben. Mit „Speichern unter“ als xlsx sichern"),
+    ("doc_opened_save_as", "{}: geöffnet. Eine doc wird nie geschrieben und daher nicht überschrieben. Mit „Speichern unter“ als docx sichern"),
 ];

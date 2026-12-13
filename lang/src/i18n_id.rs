@@ -3078,4 +3078,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("home_recent_files", "File terbaru"),
     ("home_no_files", "Tidak ada file"),
     ("no_templates", "Tidak ada templat. Letakkan berkas templat di folder panel atau di folder \"templates\" pengaturan."),
+    ("xls_opened_save_as", "{}: {} lembar / {} sel. File xls tidak pernah ditulis, jadi tidak ditimpa. Gunakan Simpan Sebagai untuk menyimpan perubahan sebagai xlsx"),
+    ("doc_opened_save_as", "{}: dibuka. File doc tidak pernah ditulis, jadi tidak ditimpa. Gunakan Simpan Sebagai untuk menyimpan perubahan sebagai docx"),
 ];

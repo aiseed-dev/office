@@ -3078,4 +3078,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("home_recent_files", "Những tập tin gần đây"),
     ("home_no_files", "Không có tập tin"),
     ("no_templates", "Không có mẫu. Hãy đặt tệp mẫu vào thư mục của bảng hoặc thư mục templates của phần cài đặt."),
+    ("xls_opened_save_as", "{}: {} trang tính / {} ô. Tệp xls không bao giờ được ghi nên sẽ không bị ghi đè. Hãy dùng Lưu thành để giữ thay đổi dưới dạng xlsx"),
+    ("doc_opened_save_as", "{}: đã mở. Tệp doc không bao giờ được ghi nên sẽ không bị ghi đè. Hãy dùng Lưu thành để giữ thay đổi dưới dạng docx"),
 ];

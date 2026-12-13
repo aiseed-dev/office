@@ -3305,12 +3305,13 @@ impl Calc {
                 self.commit();
                 let ask = cx.background_executor().spawn(async {
                     let p = rfd::FileDialog::new()
-                        .add_filter("Excelブック", &["xlsx"])
+                        .add_filter("Excelブック", &["xlsx", "xls"])
                         .pick_file()?;
+                    let is_xls = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("xls"));
                     Some(
                         std::fs::File::open(&p)
                             .map_err(|e| e.to_string())
-                            .and_then(sheet::xlsx::read)
+                            .and_then(|f| if is_xls { sheet::xls::read(f) } else { sheet::xlsx::read(f) })
                             .map(|(b, _)| (p, b)),
                     )
                 });

@@ -3078,4 +3078,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("home_recent_files", "Son dosyalar"),
     ("home_no_files", "There are no files"),
     ("no_templates", "Şablon yok. Şablon dosyalarını panelin klasörüne veya ayarların templates klasörüne koyun."),
+    ("xls_opened_save_as", "{}: {} sayfa / {} hücre. Bir xls hiçbir zaman yazılmaz, bu yüzden üzerine yazılmaz. Değişiklikleri xlsx olarak korumak için Farklı Kaydet’i kullanın"),
+    ("doc_opened_save_as", "{}: açıldı. Bir doc hiçbir zaman yazılmaz, bu yüzden üzerine yazılmaz. Değişiklikleri docx olarak korumak için Farklı Kaydet’i kullanın"),
 ];

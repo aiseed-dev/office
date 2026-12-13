@@ -311,6 +311,16 @@ impl PyBook {
                 inner: Arc::new(Mutex::new(Inner { book, original: None, unsupported: rep.unsupported, made_from: None })),
             });
         }
+        // An .xls (Excel 97-2003) opens through the reader the app uses (sheet::xls). It keeps
+        // no original, so a save writes a new xlsx
+        if path.to_ascii_lowercase().ends_with(".xls") {
+            let (mut book, rep) = sheet::xls::read(std::io::Cursor::new(&bytes))
+                .map_err(|e| PyIOError::new_err(format!("{path}: xls として読めない: {e}")))?;
+            recalc_all(&mut book);
+            return Ok(PyBook {
+                inner: Arc::new(Mutex::new(Inner { book, original: None, unsupported: rep.unsupported, made_from: None })),
+            });
+        }
         let opts = xlsx::ReadOptions { platform, date1904: None, time_zone: time_zone.map(str::to_string) };
         let (mut book, rep) = xlsx::read_with(std::io::Cursor::new(&bytes), &opts)
             .map_err(|e| PyIOError::new_err(format!("{path}: xlsx として読めない: {e}")))?;
@@ -477,6 +487,11 @@ impl PyBook {
                 eprintln!("{path}: not written to ods: {what} x {n}");
             }
             return std::fs::write(path, bytes).map_err(|e| PyIOError::new_err(format!("{path}: 書けない: {e}")));
+        }
+        // An .xls (Excel 97-2003) is read but never written; xlsx content under an .xls name
+        // would not open in Excel
+        if std::path::Path::new(path).extension().is_some_and(|e| e.eq_ignore_ascii_case("xls")) {
+            return Err(PyIOError::new_err(format!("{path}: xls には書けません。.xlsx で保存してください")));
         }
         let mut buf = std::io::Cursor::new(Vec::new());
         // .xlsm and .xltm keep the VBA project of the file that was opened (never run)

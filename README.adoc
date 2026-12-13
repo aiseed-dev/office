@@ -36,7 +36,7 @@ This is how officework is becoming an Office that **sets data, templates, Python
 
 The four, in a little more detail:
 
-* *Data* — documents are AsciiDoc (`.adoc`), and spreadsheets can live in the same plain-text form (`.sheet.adoc`). xlsx / docx are read and written as delivery formats
+* *Data* — documents are AsciiDoc (`.adoc`), and spreadsheets can live in the same plain-text form (`.sheet.adoc`). xlsx / docx are read and written as delivery formats, and the older Excel 97-2003 (.xls) and Word 97-2003 (.doc) are read
 * *Templates* — the same text takes a different shape just by swapping the template
 * *Python* — drop a `.py` file and call it from a cell formula like `=double(A1)`, a ribbon button, or the macro list. Code is never stored in a workbook or a document
 * *AI* — no AI is tied in. Anything that speaks the OpenAI-compatible API can be connected, including a model on your own machine. You can consult the AI from inside the app, and by registering the MCP server you can ask an AI to operate the running app for you

@@ -486,6 +486,10 @@ pub struct Calc {
     /// 事故は、穴あきに気づかず元の壊れたファイルを上書きすることです。
     /// 名前を付けて保存はできます(そちらは新しいファイルなので)
     salvaged: bool,
+    /// The .xls file this workbook was read from. An .xls is never written, so the workbook
+    /// has no path; Save and Save As propose the same name with `.xlsx` in the same folder.
+    /// Cleared by `set_path`
+    save_hint: Option<std::path::PathBuf>,
     /// 次に描くグラフの置き場(ピボットグラフが指す)。1回で消えます
     chart_dest: Option<Pos>,
     /// 拾い直しを聞いている間の控え(ファイルの道, 中身)

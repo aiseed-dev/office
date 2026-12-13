@@ -61,6 +61,15 @@ impl Calc {
         self.book.path =
             p.as_ref().map(|x| x.display().to_string()).unwrap_or_default();
         self.path = p;
+        self.save_hint = None;
+    }
+
+    /// The name Save and Save As propose for a workbook read from an .xls: the same name
+    /// with `.xlsx`, in the folder of the .xls
+    pub(crate) fn save_proposal(&self) -> Option<(PathBuf, String)> {
+        let src = self.save_hint.as_ref().filter(|_| self.path.is_none())?;
+        let stem = src.file_stem()?.to_string_lossy().to_string();
+        Some((src.parent()?.to_path_buf(), format!("{stem}.xlsx")))
     }
 
     /// 自分のロックを外す(閉じる・別のファイルへ移るとき)。
@@ -111,6 +120,7 @@ impl Calc {
             let f = std::io::BufReader::new(f);
             let book = match e.as_str() {
                 "xlsx" => sheet::xlsx::read(f).ok()?.0,
+                "xls" => sheet::xls::read(f).ok()?.0,
                 "ods" => sheet::ods::read(f).ok()?.0,
                 _ => return None,
             };
@@ -197,6 +207,7 @@ impl Calc {
             .and_then(|x| x.to_str())
             .is_some_and(|e| {
                 e.eq_ignore_ascii_case("xlsx")
+                    || e.eq_ignore_ascii_case("xls")
                     || e.eq_ignore_ascii_case("ods")
                     || e.eq_ignore_ascii_case("adoc")
             });
@@ -308,6 +319,11 @@ impl Calc {
         // (`.ots`, its template type, is read the same way)
         if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("ods") || e.eq_ignore_ascii_case("ots")) {
             self.open_ods(p, bytes);
+            return;
+        }
+        // An .xls (Excel 97-2003) has its own reader and is never written back
+        if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("xls")) {
+            self.open_xls(p, bytes);
             return;
         }
         if ooxml::crypt::is_encrypted(&bytes) {
@@ -461,6 +477,32 @@ impl Calc {
                     self.set_path(None);
                     self.dirty = false;
                 }
+            }
+            Err(e) => self.status = ui::tf!("cant_open", e).into(),
+        }
+    }
+
+    /// Open an `.xls` workbook (Excel 97-2003) with `sheet::xls`.
+    ///
+    /// **The workbook gets no path**, as one opened from csv: the .xls is never written, so
+    /// Save asks for a name (proposing the same name with `.xlsx`) and Save As does the same.
+    /// What the reader did not read (charts, pictures, VBA…) is listed in the notes, as for
+    /// an xlsx. A file that cannot be read is only reported in the status bar; the repair
+    /// path salvages broken xlsx zips and does not apply.
+    pub(crate) fn open_xls(&mut self, p: PathBuf, bytes: Vec<u8>) {
+        self.encrypt_pw = None;
+        match sheet::xls::read(std::io::Cursor::new(bytes)) {
+            Ok((mut book, rep)) => {
+                book::calc::recalc_all(&mut book);
+                let notes = rep.unsupported.iter().map(|(n, c)| open_note(n, *c)).collect();
+                let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
+                let status = ui::tf!("xls_opened_save_as", name, rep.sheets, rep.cells);
+                self.adopt_book(p.clone(), book, notes, status.to_string());
+                self.release_lock();
+                self.locked_by = None;
+                self.set_path(None);
+                self.save_hint = Some(p);
+                self.dirty = false;
             }
             Err(e) => self.status = ui::tf!("cant_open", e).into(),
         }
@@ -893,8 +935,13 @@ impl Calc {
 
     /// 名前を付けて保存(いつでもダイアログ。別のスレッド — rfd は同期)
     pub(crate) fn save_as(&mut self, cx: &mut Context<Self>) {
-        let ask = cx.background_executor().spawn(async {
-            rfd::FileDialog::new()
+        let proposal = self.save_proposal();
+        let ask = cx.background_executor().spawn(async move {
+            let mut d = rfd::FileDialog::new();
+            if let Some((dir, name)) = proposal {
+                d = d.set_directory(dir).set_file_name(&name);
+            }
+            d
                 // **ブックの正本(AsciiDoc)を先頭に。** 窓が既定で選ぶのが
                 // ここなので、並びがそのまま既定の形になる
                 .add_filter("officework のブック", &["adoc"])
@@ -1225,8 +1272,9 @@ impl Calc {
     pub(crate) fn open_dialog(&mut self, cx: &mut Context<Self>) {
         let ask = cx.background_executor().spawn(async {
             rfd::FileDialog::new()
-                .add_filter("ブック", &["xlsx", "xltx", "ods", "ots", "adoc", "csv"])
+                .add_filter("ブック", &["xlsx", "xls", "xltx", "ods", "ots", "adoc", "csv"])
                 .add_filter("Excelブック", &["xlsx"])
+                .add_filter("Excel 97-2003 (.xls)", &["xls"])
                 .add_filter("XLTX", &["xltx"])
                 .add_filter("OpenDocument スプレッドシート", &["ods"])
                 .add_filter("OTS", &["ots"])
@@ -1599,9 +1647,13 @@ impl Calc {
                 return;
             }
         }
-        let ask = cx.background_executor().spawn(async {
-            rfd::FileDialog::new()
-                .add_filter("Excelブック", &["xlsx"])
+        let proposal = self.save_proposal();
+        let ask = cx.background_executor().spawn(async move {
+            let mut d = rfd::FileDialog::new();
+            if let Some((dir, name)) = proposal {
+                d = d.set_directory(dir).set_file_name(&name);
+            }
+            d.add_filter("Excelブック", &["xlsx"])
                 .add_filter("OpenDocument スプレッドシート", &["ods"])
                 .add_filter("XLTX", &["xltx"])
                 .add_filter("OTS", &["ots"])

@@ -4,8 +4,9 @@ _日本語版(secondary): link:../ja/calc-manual.adoc[calc-manual.ja.adoc]_
 
 The manual for officework's spreadsheet editor.
 It opens, edits, and saves workbooks (.sheet.adoc), xlsx and ods. It also calculates formulas.
+It opens Excel 97-2003 files (.xls) as well, but never writes them: Save asks for a name and proposes the same name with .xlsx.
 
-In officework, an xlsx opens to be looked at, as the pages it prints (the writer manual, "Word and Excel files are opened to be looked at"). To open xlsx files here for editing, write `xlsx_edit = "1"` in `~/.config/officework/settings.toml`.
+In officework, an xlsx or an xls opens to be looked at, as the pages it prints (the writer manual, "Word and Excel files are opened to be looked at"). To open xlsx files here for editing, write `xlsx_edit = "1"` in `~/.config/officework/settings.toml`.
 
 This manual describes *only what works today*.
 Commands shown grayed out on the ribbon are unimplemented and cannot be pressed (we never make something look usable when it isn't).

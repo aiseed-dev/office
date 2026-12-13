@@ -26,12 +26,16 @@ pub enum Kind {
     Form,
     /// 受け渡しの文書(`.docx`、テンプレートの `.dotx`)
     DocX,
+    /// A Word 97-2003 document (.doc): opened like a docx, never written
+    DocOld,
     /// A text document of ODF (`.odt`, and the template `.ott`)
     DocO,
     /// Markdown の文書(`.md`)
     Md,
     /// 受け渡しの表(`.xlsx`)
     SheetX,
+    /// An Excel 97-2003 workbook (.xls): opened like an xlsx, never written
+    SheetXls,
     /// A spreadsheet to exchange (`.ods`)
     SheetO,
     /// 大きい表のデータ(`.parquet`)
@@ -47,12 +51,12 @@ pub enum Kind {
 impl Kind {
     /// 表の画面で開く種類か。
     pub fn is_sheet(self) -> bool {
-        matches!(self, Kind::Sheet | Kind::SheetX | Kind::SheetO)
+        matches!(self, Kind::Sheet | Kind::SheetX | Kind::SheetXls | Kind::SheetO)
     }
 
     /// 文書の画面で開く種類か。見た目の元と様式も文書です。
     pub fn is_doc(self) -> bool {
-        matches!(self, Kind::Doc | Kind::Tmpl | Kind::Form | Kind::DocX | Kind::DocO | Kind::Md)
+        matches!(self, Kind::Doc | Kind::Tmpl | Kind::Form | Kind::DocX | Kind::DocOld | Kind::DocO | Kind::Md)
     }
 
     /// この種類を開けるか(開けない物は一覧で薄く出します)。
@@ -69,9 +73,11 @@ impl Kind {
             Kind::Tmpl => lang::i18n::tr("theme"),
             Kind::Form => lang::i18n::tr("form_2"),
             Kind::DocX => "docx",
+            Kind::DocOld => "doc",
             Kind::DocO => "odt",
             Kind::Md => "Markdown",
             Kind::SheetX => "xlsx",
+            Kind::SheetXls => "xls",
             Kind::SheetO => "ods",
             Kind::Data => "parquet",
             Kind::Image => lang::i18n::tr("images"),
@@ -112,9 +118,11 @@ pub fn kind_of(file_name: &str) -> Kind {
     }
     match lower.rsplit_once('.').map(|(_, e)| e) {
         Some("docx" | "dotx") => Kind::DocX,
+        Some("doc") => Kind::DocOld,
         Some("odt" | "ott") => Kind::DocO,
         Some("md") => Kind::Md,
         Some("xlsx" | "xltx") => Kind::SheetX,
+        Some("xls") => Kind::SheetXls,
         Some("ods" | "ots") => Kind::SheetO,
         Some("parquet") => Kind::Data,
         Some("png" | "jpg" | "jpeg" | "gif" | "bmp" | "svg" | "webp") => Kind::Image,
@@ -292,6 +300,10 @@ mod tests {
         assert_eq!(kind_of("README.md"), Kind::Md);
         assert_eq!(kind_of("在庫.xlsx"), Kind::SheetX);
         assert_eq!(kind_of("在庫.ods"), Kind::SheetO);
+        assert_eq!(kind_of("在庫.XLS"), Kind::SheetXls);
+        assert_eq!(kind_of("送付状.doc"), Kind::DocOld);
+        assert!(kind_of("送付状.doc").is_doc() && kind_of("送付状.doc").can_open());
+        assert!(kind_of("在庫.xls").is_sheet() && kind_of("在庫.xls").can_open());
         assert!(kind_of("在庫.ods").is_sheet() && kind_of("在庫.ods").can_open());
         assert_eq!(kind_of("売上.parquet"), Kind::Data);
         assert_eq!(kind_of("写真.png"), Kind::Image);

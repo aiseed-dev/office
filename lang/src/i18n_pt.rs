@@ -3078,4 +3078,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("home_recent_files", "Ficheiros recentes"),
     ("home_no_files", "Não há ficheiros"),
     ("no_templates", "Não há modelos. Coloque ficheiros de modelo na pasta do painel ou na pasta \"templates\" das definições."),
+    ("xls_opened_save_as", "{}: {} folhas / {} células. Um xls nunca é escrito, por isso não é substituído. Use Guardar como para manter as alterações como xlsx"),
+    ("doc_opened_save_as", "{}: aberto. Um doc nunca é escrito, por isso não é substituído. Use Guardar como para manter as alterações como docx"),
 ];

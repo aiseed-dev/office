@@ -428,6 +428,21 @@ impl PyDoc {
                 })),
             });
         }
+        // **A .doc (Word 97-2003) is read into the same model.** It keeps no original, so a
+        // save writes a new docx, and `save("x.doc")` is refused
+        if std::path::Path::new(path).extension().is_some_and(|e| e.eq_ignore_ascii_case("doc")) {
+            let (doc, rep) = ooxml::word97::read(std::io::Cursor::new(&bytes))
+                .map_err(|e| PyIOError::new_err(format!("{path}: doc として読めない: {e}")))?;
+            return Ok(PyDoc {
+                inner: Arc::new(Mutex::new(Inner {
+                    doc,
+                    original: None,
+                    unsupported: rep.unsupported,
+                    made_from: None,
+                    odt_source: false,
+                })),
+            });
+        }
         let (doc, rep) = ooxml::read(std::io::Cursor::new(&bytes))
             .map_err(|e| PyIOError::new_err(format!("{path}: docx として読めない: {e}")))?;
         Ok(PyDoc {
@@ -613,6 +628,11 @@ impl PyDoc {
             }
             g.odt_source = true;
             return Ok(());
+        }
+        // A .doc (Word 97-2003) is read but never written; docx content under a .doc name
+        // would not open in Word
+        if std::path::Path::new(path).extension().is_some_and(|e| e.eq_ignore_ascii_case("doc")) {
+            return Err(PyIOError::new_err(format!("{path}: doc には書けません。.docx で保存してください")));
         }
         // **図形はそのページの段落へ結び付けてから書きます。** docx は
         // 「何ページ目か」を持てないので、組み上がりを見ないと置き場が

@@ -3078,4 +3078,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("home_recent_files", "Fichiers récents"),
     ("home_no_files", "Il n'y a pas de fichiers"),
     ("no_templates", "Aucun modèle. Placez des fichiers de modèle dans le dossier du panneau ou dans le dossier « templates » des paramètres."),
+    ("xls_opened_save_as", "{} : {} feuilles / {} cellules. Un xls n’est jamais écrit, il n’est donc pas écrasé. Utilisez Enregistrer sous pour garder vos modifications en xlsx"),
+    ("doc_opened_save_as", "{} : ouvert. Un doc n’est jamais écrit, il n’est donc pas écrasé. Utilisez Enregistrer sous pour garder vos modifications en docx"),
 ];

@@ -17,7 +17,8 @@ writer opens these files, each edited in its own way:
 |*.md* |*You edit it on the pages.* Headings, lists, tables, code, quotes and rules are shown as what they are, not as marks |The Markdown, written again from the document
 |*.docx* |*You edit it on its pages.* The pages are shown as they print; tracked changes work |A docx (rewritten, with the parts of the original file kept)
 |*.dotx* and *.ott* |*It opens as a new document.* The content is the template's and the document has no file name yet. File > New from template opens them too |Save asks for a name; the template is never written over
-|*.xlsx* |*You look at it.* The pages it prints are shown |Nothing: the file is not changed
+|*.doc* |*It opens as a new document.* A Word 97-2003 file is read like a docx and the document has no file name yet |Save asks for a name and proposes the same name with .docx. The .doc is never written
+|*.xlsx* and *.xls* |*You look at it.* The pages it prints are shown |Nothing: the file is not changed
 |===
 
 *For an .adoc, the text is the document.* The look lives in the template, so the text holds only the content.

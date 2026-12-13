@@ -3078,4 +3078,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("home_recent_files", "File recenti"),
     ("home_no_files", "Non ci sono file"),
     ("no_templates", "Nessun modello. Metta i file modello nella cartella del pannello o nella cartella «templates» delle impostazioni."),
+    ("xls_opened_save_as", "{}: {} fogli / {} celle. Un xls non viene mai scritto, quindi non viene sovrascritto. Usa Salva con nome per conservare le modifiche come xlsx"),
+    ("doc_opened_save_as", "{}: aperto. Un doc non viene mai scritto, quindi non viene sovrascritto. Usa Salva con nome per conservare le modifiche come docx"),
 ];

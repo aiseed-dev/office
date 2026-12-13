@@ -3230,5 +3230,7 @@
  "home_new_sheet": "Planilha",
  "home_recent_files": "Arquivos recentes",
  "home_no_files": "Não há arquivos",
- "no_templates": "Não há modelos. Coloque arquivos de modelo na pasta do painel ou na pasta \"templates\" das configurações."
+ "no_templates": "Não há modelos. Coloque arquivos de modelo na pasta do painel ou na pasta \"templates\" das configurações.",
+ "xls_opened_save_as": "{}: {} planilhas / {} células. Um xls nunca é gravado, por isso não é substituído. Use Salvar como para manter as alterações como xlsx",
+ "doc_opened_save_as": "{}: aberto. Um doc nunca é gravado, por isso não é substituído. Use Salvar como para manter as alterações como docx"
 }

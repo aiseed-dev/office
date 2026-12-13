@@ -5,8 +5,9 @@ _元は英語版(link:../en/calc-manual.adoc[calc-manual.adoc])です。こち�
 officework の表の編集画面の手引き。
 ブック(.sheet.adoc)も xlsx も ods も、開いて、直して、保存できます。
 式も計算します。
+Excel 97-2003 のファイル(.xls)も開けますが、書きません。保存では名前を聞き、同じ名前に `.xlsx` を付けた名前を勧めます。
 
-officework では、xlsx は印刷するページの形で、見るだけで開きます(writer の手引きの「Word と Excel のファイルは見るだけで開きます」)。この画面で xlsx を直すときは、`~/.config/officework/settings.toml` に `xlsx_edit = "1"` と書きます。
+officework では、xlsx と xls は印刷するページの形で、見るだけで開きます(writer の手引きの「Word と Excel のファイルは見るだけで開きます」)。この画面で xlsx を直すときは、`~/.config/officework/settings.toml` に `xlsx_edit = "1"` と書きます。
 
 このマニュアルには**いま動くことだけ**を書く。
 リボンにグレー表示で並んでいるコマンドは未実装で、押せない(できないものを、できるように見せない)。

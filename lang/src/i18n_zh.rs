@@ -3078,4 +3078,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("home_recent_files", "最近文件"),
     ("home_no_files", "未找到文件"),
     ("no_templates", "没有模板。请把模板文件放到面板所在的文件夹,或设置中的 templates 文件夹。"),
+    ("xls_opened_save_as", "{}:{} 个工作表 / {} 个单元格。xls 不会被写入,因此不会覆盖。请用“另存为”将更改保存为 xlsx"),
+    ("doc_opened_save_as", "{}:已打开。doc 不会被写入,因此不会覆盖。请用“另存为”将更改保存为 docx"),
 ];

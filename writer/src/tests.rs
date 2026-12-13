@@ -6332,6 +6332,31 @@ mod shape_pick_tests {
         }
     }
 
+    /// An .xls is shown as the pages it prints, as an xlsx is, and the PDF is written from it
+    #[gpui::test]
+    fn an_xls_is_shown_as_its_pages(cx: &mut gpui::TestAppContext) {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _cx| {
+            let dir = std::env::temp_dir().join(format!("ow-xls-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let src = dir.join("t.xls");
+            std::fs::copy(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../sheet/tests/data/xls/sample_見積書.xls"), &src).unwrap();
+            let before = std::fs::read(&src).unwrap();
+            this.open(src.clone());
+            let c = this.code.as_ref().expect("no page view");
+            assert!(c.pages_only && this.view_only, "{}", this.status);
+            let pv = c.pages.clone().expect("no pages");
+            let words: String = pv.pages[0].0.pieces.iter().map(|p| p.text.as_str()).collect();
+            assert!(!words.is_empty(), "the first page has no text");
+            this.save_to(src.clone());
+            assert_eq!(std::fs::read(&src).unwrap(), before, "the xls was written");
+            let pdf = dir.join("t.pdf");
+            this.write_pdf(&pdf);
+            assert!(std::fs::read(&pdf).is_ok_and(|b| b.starts_with(b"%PDF")), "{}", this.status);
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
+
     /// **An xlsx is shown as the pages it prints** (docs/sekkei/
     /// sashikomi.ja.adoc, "画面"): laid out as its PDF, shown only, and the
     /// PDF button writes the engine's PDF of the file. Saving never writes
@@ -7068,6 +7093,47 @@ mod review_tests {
                 assert!(ct.contains("wordprocessingml.template.main+xml"), "{ct}");
             }
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A .doc opens in the writer through the path the app uses, shows the text of its docx
+    /// twin, and keeps no path: Save proposes the same name with .docx and never writes the .doc
+    #[gpui::test]
+    fn a_doc_opens_untitled_and_saving_proposes_a_docx(cx: &mut gpui::TestAppContext) {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../ooxml/testdata/word97");
+        let dir = std::env::temp_dir().join(format!("writer-doc97-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for stem in ["minutes", "monthly", "06-japanese-properties"] {
+            let p = dir.join(format!("{stem}.doc"));
+            std::fs::copy(data.join(format!("{stem}.doc")), &p).unwrap();
+            let before = std::fs::read(&p).unwrap();
+            let (twin, _) = ooxml::read(std::fs::File::open(data.join(format!("{stem}.docx"))).unwrap()).unwrap();
+            let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+            w.update(cx, |this, _| {
+                this.open(p.clone());
+                assert!(this.path.is_none(), "{stem}: a doc opens untitled: {}", this.status);
+                assert!(!this.dirty && this.my_lock.is_none());
+                let a: String = this.doc.paragraphs().map(para_text).collect::<Vec<_>>().join("\n");
+                let b: String = twin.paragraphs().map(para_text).collect::<Vec<_>>().join("\n");
+                assert!(!a.trim().is_empty(), "{stem}: nothing was read");
+                assert_eq!(a.chars().filter(|c| !c.is_whitespace()).collect::<String>(), b.chars().filter(|c| !c.is_whitespace()).collect::<String>(), "{stem}");
+                assert_eq!(this.save_proposal(), Some((dir.clone(), format!("{stem}.docx"))));
+                let (d, n) = this.save_proposal().unwrap();
+                this.save_to(d.join(n));
+                assert_eq!(this.path.as_deref(), Some(dir.join(format!("{stem}.docx")).as_path()), "{}", this.status);
+                assert!(this.save_proposal().is_none());
+            });
+            assert_eq!(std::fs::read(&p).unwrap(), before, "{stem}: the doc was written over");
+        }
+        // New proposes nothing
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _| {
+            this.open(dir.join("minutes.doc"));
+            assert!(this.save_proposal().is_some());
+            assert!(this.new_doc());
+            assert!(this.save_proposal().is_none());
+        });
         let _ = std::fs::remove_dir_all(&dir);
     }
 

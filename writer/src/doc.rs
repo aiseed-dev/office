@@ -254,6 +254,7 @@ impl Writer {
             fd_box: Default::default(),
             native: false,
             odt_source: false,
+            doc_hint: None,
             style_new: None,
             style_ed: Editor::new(""),
             tmpl: kumihan::theme::default_theme(),
@@ -1958,6 +1959,7 @@ impl Writer {
         self.locked_by = None;
         self.path = None;
         self.odt_source = false;
+        self.doc_hint = None;
         self.encrypt_pw = None;
         self.notes = Vec::new();
         self.target = Target::Body;
@@ -2017,9 +2019,13 @@ impl Writer {
 
     /// 名前を付けて保存(いつでもダイアログ。別のスレッド — rfd は同期)
     pub(crate) fn save_as(&mut self, cx: &mut Context<Self>) {
-        let ask = cx.background_executor().spawn(async {
-            rfd::FileDialog::new()
-                .add_filter(ui::t!("officework_document"), &["adoc"])
+        let proposal = self.save_proposal();
+        let ask = cx.background_executor().spawn(async move {
+            let mut d = rfd::FileDialog::new();
+            if let Some((dir, name)) = proposal {
+                d = d.set_directory(dir).set_file_name(&name);
+            }
+            d.add_filter(ui::t!("officework_document"), &["adoc"])
                 .add_filter(ui::t!("word_document"), &["docx"])
                 .add_filter(ui::t!("odt_document"), &["odt"])
                 // The template types, labelled as Euro-Office labels them in its Save as list
@@ -2334,6 +2340,7 @@ impl Writer {
         }
         self.fl_tree.reveal(&p);
         self.odt_source = false;
+        self.doc_hint = None;
         // HTML(JS なしの閲覧 — SEKKEI「writer の HTML」)
         if p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
             e.eq_ignore_ascii_case("html") || e.eq_ignore_ascii_case("htm")
@@ -2361,7 +2368,7 @@ impl Writer {
         }
         // A workbook is shown as the pages it prints (src/code.rs)
         if p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
-            ["xlsx", "xltx", "xlsm"].iter().any(|x| e.eq_ignore_ascii_case(x))
+            ["xlsx", "xltx", "xlsm", "xls"].iter().any(|x| e.eq_ignore_ascii_case(x))
         }) {
             self.open_book_pages(&p, bytes);
             return;
@@ -2370,6 +2377,12 @@ impl Writer {
         // asked for (the odt itself is never written over)
         if is_odt(&p) {
             self.open_odt(&p, bytes);
+            return;
+        }
+        // A .doc (Word 97-2003) is read by its own reader into the same model and is never
+        // written back
+        if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("doc")) {
+            self.open_doc97(p, bytes);
             return;
         }
         if ooxml::crypt::is_encrypted(&bytes) {
@@ -3524,11 +3537,15 @@ impl Writer {
         // **docx の本文を渡す。** 読めない物は None を返して face に任せる
         let extract = |p: &std::path::Path| -> Option<String> {
             let e = p.extension().and_then(|x| x.to_str())?.to_ascii_lowercase();
-            if e != "docx" {
+            if e != "docx" && e != "doc" {
                 return None;
             }
             let bytes = std::fs::read(p).ok()?;
-            let (doc, _) = ooxml::read(std::io::Cursor::new(bytes)).ok()?;
+            let (doc, _) = if e == "doc" {
+                ooxml::word97::read(std::io::Cursor::new(bytes)).ok()?
+            } else {
+                ooxml::read(std::io::Cursor::new(bytes)).ok()?
+            };
             Some(doc.body_text())
         };
         let q = ui::search::Query {
@@ -4715,6 +4732,32 @@ impl Writer {
     }
 
     pub(crate) fn open_plain(&mut self, p: PathBuf, bytes: Vec<u8>) {
+        self.open_read(p, ooxml::read(std::io::Cursor::new(bytes)), false);
+    }
+
+    /// Open a `.doc` (Word 97-2003). The text of a file that is not a compound file is read
+    /// as a docx (Word saves other formats under the name .doc too). **The document gets no
+    /// path**: Save asks for a name and proposes the same name with `.docx`
+    pub(crate) fn open_doc97(&mut self, p: PathBuf, bytes: Vec<u8>) {
+        let read = if ooxml::word97::is_cfb(&bytes) {
+            ooxml::word97::read(std::io::Cursor::new(bytes))
+        } else {
+            ooxml::read(std::io::Cursor::new(bytes))
+        };
+        self.open_read(p, read, true);
+    }
+
+    /// The name Save and Save As propose for a document read from a .doc: the same name with
+    /// `.docx`, in the folder of the .doc
+    pub(crate) fn save_proposal(&self) -> Option<(PathBuf, String)> {
+        let src = self.doc_hint.as_ref().filter(|_| self.path.is_none())?;
+        let stem = src.file_stem()?.to_string_lossy().to_string();
+        Some((src.parent()?.to_path_buf(), format!("{stem}.docx")))
+    }
+
+    /// The tail of opening a docx or a .doc: put the document read on screen. `legacy` is a
+    /// .doc, which keeps no path and no lock
+    fn open_read(&mut self, p: PathBuf, read: Result<(kumihan::Document, ooxml::Report), String>, legacy: bool) {
         self.target = Target::Body;
         // **docx を開いたら docx の扱いに戻します。** 新しい文書は adoc 形式で
         // 始まるので、ここで戻さないと docx を開いても adoc のままになり、
@@ -4728,7 +4771,7 @@ impl Writer {
         // 前の文書のパスワードを引きずらない(暗号化して開いた時だけ
         // pw_commit が後から入れ直す)
         self.encrypt_pw = None;
-        match ooxml::read(std::io::Cursor::new(bytes)) {
+        match read {
             Ok((doc, rep)) => {
                 self.notes = rep
                     .unsupported
@@ -4746,7 +4789,17 @@ impl Writer {
                 self.adopt_font();
                 self.relayout_keep();
                 // Lock the file (so a shared folder does not lose work to the last save; as calc does)
-                self.acquire_lock(&p);
+                if legacy {
+                    self.release_lock();
+                    self.locked_by = None;
+                    self.status = ui::tf!(
+                        "doc_opened_save_as",
+                        p.file_name().unwrap_or_default().to_string_lossy()
+                    )
+                    .into();
+                } else {
+                    self.acquire_lock(&p);
+                }
                 if let Some(who) = self.locked_by.clone() {
                     self.status = ui::tf!("open_overwrite_save_blocked", p.file_name().unwrap_or_default().to_string_lossy(), who)
                     .into();
@@ -4758,7 +4811,12 @@ impl Writer {
                     .into();
                 }
                 Self::note_recent(&p);
-                self.path = Some(p);
+                if legacy {
+                    self.path = None;
+                    self.doc_hint = Some(p);
+                } else {
+                    self.path = Some(p);
+                }
                 self.dirty = false;
             }
             Err(e) => self.status = ui::tf!("cant_open", e).into(),
@@ -4782,9 +4840,13 @@ impl Writer {
             self.status = ui::tf!("open_no_overwrite_saving", self.locked_by.as_deref().unwrap_or(ui::t!("someone")))
             .into();
         }
-        let ask = cx.background_executor().spawn(async {
-            rfd::FileDialog::new()
-                .add_filter(ui::t!("officework_document"), &["adoc"])
+        let proposal = self.save_proposal();
+        let ask = cx.background_executor().spawn(async move {
+            let mut d = rfd::FileDialog::new();
+            if let Some((dir, name)) = proposal {
+                d = d.set_directory(dir).set_file_name(&name);
+            }
+            d.add_filter(ui::t!("officework_document"), &["adoc"])
                 .add_filter(ui::t!("word_document"), &["docx"])
                 .add_filter(ui::t!("odt_document"), &["odt"])
                 // The template types, labelled as Euro-Office labels them in its Save as list

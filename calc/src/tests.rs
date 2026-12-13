@@ -8521,6 +8521,68 @@ mod adoc_open_and_save {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// An .xls opens through the path the app uses, shows the cells its xlsx twin shows, and
+    /// keeps no path: Save proposes the same name with .xlsx and never writes the .xls
+    #[gpui::test]
+    fn an_xls_opens_untitled_and_saving_proposes_an_xlsx(cx: &mut gpui::TestAppContext) {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../sheet/tests/data/xls");
+        let dir = std::env::temp_dir().join(format!("jo-xls-calc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for stem in ["sample_見積書", "sample_売上台帳", "features"] {
+            let p = dir.join(format!("{stem}.xls"));
+            std::fs::copy(data.join(format!("{stem}.xls")), &p).unwrap();
+            let before = std::fs::read(&p).unwrap();
+            let (twin, _) = sheet::xlsx::read(std::fs::File::open(data.join(format!("{stem}.xlsx"))).unwrap()).unwrap();
+            let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+            c.update(cx, |this, _| {
+                this.open(p.clone());
+                assert!(this.path.is_none(), "{stem}: an xls opens untitled");
+                assert!(!this.dirty && this.my_lock.is_none() && !this.salvaged);
+                assert!(!this.book.sheets.is_empty(), "{stem}: {}", this.status);
+                assert_eq!(this.book.sheets.len(), twin.sheets.len(), "{stem}");
+                // The cells of the first sheet read the same as the twin's
+                let (rows, cols) = twin.sheets[0].extent();
+                let mut same = 0;
+                for r in 0..rows.min(40) {
+                    for c in 0..cols.min(12) {
+                        let at = Pos::new(r, c);
+                        let a = this.book.sheets[0].value(at).display();
+                        let b = twin.sheets[0].value(at).display();
+                        if !b.is_empty() && a == b {
+                            same += 1;
+                        }
+                    }
+                }
+                assert!(same > 0, "{stem}: no cell of the xls matches its xlsx twin");
+                assert_eq!(this.save_proposal(), Some((dir.clone(), format!("{stem}.xlsx"))));
+                // A save under the proposed name writes an xlsx and leaves the xls as it was
+                let (d, n) = this.save_proposal().unwrap();
+                this.save_to(d.join(n));
+                assert_eq!(this.path.as_deref(), Some(dir.join(format!("{stem}.xlsx")).as_path()), "{}", this.status);
+                assert!(std::fs::read(dir.join(format!("{stem}.xlsx"))).unwrap().starts_with(b"PK"));
+                assert!(this.save_proposal().is_none(), "the proposal is only for a workbook with no path");
+            });
+            assert_eq!(std::fs::read(&p).unwrap(), before, "{stem}: the xls was written over");
+        }
+        // A new workbook proposes nothing
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _| {
+            this.open(dir.join("features.xls"));
+            assert!(this.save_proposal().is_some());
+            assert!(this.new_book());
+            assert!(this.save_proposal().is_none());
+        });
+        // A file that is not an xls says so and opens nothing
+        let bad = dir.join("偽.xls");
+        std::fs::write(&bad, b"PK\x03\x04").unwrap();
+        c.update(cx, |this, _| {
+            this.open(bad.clone());
+            assert!(this.path.is_none() && this.save_proposal().is_none());
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// 載らない物は**黙って落とさず**、帳簿に出す
     #[gpui::test]
     fn what_does_not_fit_is_logged(cx: &mut gpui::TestAppContext) {

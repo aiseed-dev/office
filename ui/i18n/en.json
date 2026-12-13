@@ -3230,5 +3230,7 @@
  "home_new_sheet": "Spreadsheet",
  "home_recent_files": "Recent files",
  "home_no_files": "There are no files",
- "no_templates": "There are no templates. Put template files in the folder of the panel or in the templates folder of the settings."
+ "no_templates": "There are no templates. Put template files in the folder of the panel or in the templates folder of the settings.",
+ "xls_opened_save_as": "{}: {} sheets / {} cells. An xls is never written, so it is not overwritten. Use Save As to keep your changes as an xlsx",
+ "doc_opened_save_as": "{}: opened. A doc is never written, so it is not overwritten. Use Save As to keep your changes as a docx"
 }

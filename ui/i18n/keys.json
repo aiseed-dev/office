@@ -12898,5 +12898,13 @@
  {
   "key": "no_templates",
   "kind": "msg"
+ },
+ {
+  "key": "xls_opened_save_as",
+  "kind": "msg"
+ },
+ {
+  "key": "doc_opened_save_as",
+  "kind": "msg"
  }
 ]
