@@ -32,6 +32,7 @@ MIRU = [
     "docs/ja/api-taiou.adoc",
     "docs/ja/df-manual.adoc",
     "docs/ja/docx-xlsx-tono-chigai.adoc",
+    "docs/ja/euro-office-tono-chigai.adoc",
     "docs/ja/writer-manual.adoc",
     "docs/ja/calc-manual.adoc",
     "docs/ja/python-manual.adoc",
