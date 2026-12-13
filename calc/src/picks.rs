@@ -3907,6 +3907,17 @@ impl Calc {
             cx.notify();
             return;
         }
+        // The File page: Esc leaves a focused field of the Print page first, then the page
+        // (the writer does the same)
+        if self.tab == 0 {
+            if self.print.as_ref().is_some_and(|p| p.focus.is_some()) {
+                self.print_focus(None);
+            } else {
+                self.tab = self.prev_tab.max(1);
+            }
+            cx.notify();
+            return;
+        }
         // 名前ボックス・関数の小窓は最優先で閉じる
         self.zoom_typing = false;
         if self.name_edit.take().is_some()
