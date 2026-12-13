@@ -4,6 +4,35 @@
 *設計と決定事項の正本は link:SEKKEI.adoc[SEKKEI.adoc]* — まずそちらを読むこと。
 ここには SEKKEI に書かない「進め方の作法」と「直近の状態」だけを書く。
 
+== 2026-12-13: アプリを 0.1.0-alpha.10 に上げました
+
+版上げのコミットは f6728e72 です。そのあとの直しも alpha.10 に入ります。エンジン(PyPI)は 0.10.0 のままです。
+push と `app-v0.1.0-alpha.10` のタグは発注者がします。出たら、Linux の版をこの PC で起動して確かめ、
+README の見直しをします。
+
+この版で変わったことは次のとおりです。
+
+* 起動すると、Euro-Office のスタート画面と同じ形のホーム画面が出ます(SEKKEI「起動したときのホーム画面とフォルダー」)。
+  覚えているフォルダーが無いときは、フォルダーを選ぶ画面も出ます。
+* アプリの名前を aiseed office にし、窓に識別名 `officework` を付けました。GNOME で「不明なプログラム」と出ていたためです。
+* 箇条書き・番号付け・アウトライン・目次・グラフの種類の一覧を作りました。
+* Euro-Office とボタンやメニューが違う所を、`docs/ja/euro-office-tono-chigai.adoc`(利用者向け)と
+  `docs/sekkei/euro-office-chigai.ja.adoc`(設計)にまとめました。ボタンを足したり外したりしたら、両方を直します。
+
+確かめるための仕組みを2つ足しました。
+
+* 全部のボタン・一覧の項目・右クリックのメニュー・ダイアログを押す試験です(`cargo test -p writer --lib zen_tests`、
+  `-p calc --lib zen_tests`)。どの試験も通っていないボタンがあると落ちます。
+* 画面の確認です(`tools/gamen_kaiki.py`)。writer と calc の 114 画面を撮り、前回と変わった画面だけを出します。
+  使い方は `.claude/skills/app-check/SKILL.md` にあります。
+
+出す前に、次のことを確かめました。
+
+* `cargo check --workspace --all-targets` が通ります。CI の範囲の crate と writer・calc・ui・officework の試験も通ります。
+  calc の 2 件は、`.venv` に matplotlib と scipy が無いために落ちます。
+* CI の Python の検査は、`tools/api_param_check.py` 以外が通ります。`api_param_check.py` は openpyxl・python-docx・mcp を
+  使います。この PC には入っていないので、走らせていません。CI は入れてから走らせます。
+
 == 2026-12-13: writer と calc の画面を Euro-Office と比べて直しました
 
 発注者の指示で、writer と calc の画面を Euro-Office 9.3.8 と並べて撮り、違いを直しました。
