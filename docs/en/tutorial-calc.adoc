@@ -66,8 +66,7 @@ the numbers.
 
 . *A cell is `ws.cell(row, col)`, and both values and formulas go in
   `.value`.* A formula starts with `=`, as in `"=B2*C2"`
-. *`wb.recalc()` does the calculating.* Call it again after you replace a
-  formula
+. *Formulas are calculated as you put them in.* `wb.recalc()` calculates the whole workbook again, for when you want to be sure
 . *Number formats are `.number_format`.* `"#,##0"` for thousands
   separators, `'"¥"#,##0'` for a currency mark. *Use `"@"` (text) for
   phone numbers and part numbers* so a leading zero survives
@@ -222,7 +221,3 @@ behaves the same in Excel and in this app.
   needed*. Without the inner quotes it is read as the name of a range
 * A rule applies to values entered from now on. Values already there are
   left alone, the same as Excel
-
-== Parts still to come
-
-. Part 4: a ledger of dates and times, building an attendance record

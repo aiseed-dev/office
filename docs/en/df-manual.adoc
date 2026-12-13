@@ -149,6 +149,8 @@ The messages are in Japanese. These are the forms they take:
 |No such column |`売上[原価] が見つかりません`
 |No room for the column |`売上[金額] を足す場所(D 列)が空いていません`
 |Uses a failed column |`売上[税額] は、エラーになった 売上[金額] を使っています`
+|Table has no header row |`表 売上 に見出しの行が無いので、列を名前で引けません`
+|A column written for a name |`名前 税率 の右辺には列を書けません(列の定義は 表[列] = 数式 と書きます)`
 |===
 
 == What a formula can hold
@@ -190,20 +192,17 @@ definitions, and the order they run in comes from the dependencies alone.
 That is the spreadsheet's own way of recalculating, widened from cells to
 columns and names.
 
-== Two things not settled yet
+== Two things not available yet
 
-Both will be settled against the ledger sample when it is built. Until
-then, writing them is refused with an error message.
+Neither can be used yet. Writing them is refused with an error message.
 
 *Running totals inside a formula.* A ledger has a balance column, which is
-the running total of the amounts above it. Which summaries can appear
-inside a `df` formula, and how they are written, is not decided. For now,
-a summary function such as `SUM` or `AVERAGE` on the right side is refused
+the running total of the amounts above it. A summary function such as `SUM` or `AVERAGE` on the right side is refused
 with `df の中の集計はまだ使えません(売上[累計] の SUM)`.
 
 *Looking a value up in another table.* Writing
 `Journal[AccountName] = Accounts[Name]` needs a rule for which key joins
-the two tables. That rule is not decided. For now, a column of a table
+the two tables. There is no way to write that rule yet. A column of a table
 other than the one on the left side is refused with
 `別の表の列はまだ引けません(科目表[名前])`.
 
