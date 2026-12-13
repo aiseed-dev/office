@@ -331,6 +331,8 @@ impl Calc {
             // 形ごとに、もとからある書き出しの道へ渡します
             "f-export" => match v {
                 "xlsx" => self.run_cmd("f-saveas", cx),
+                "xltx" => self.save_as_type("XLTX", "xltx", cx),
+                "ots" => self.save_as_type("OTS", "ots", cx),
                 "csv" => self.export_csv_dialog(cx),
                 "html" => self.export_html_dialog(cx),
                 _ => self.run_cmd("pdf", cx),

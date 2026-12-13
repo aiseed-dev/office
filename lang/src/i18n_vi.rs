@@ -3077,4 +3077,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("home_new_sheet", "Bảng tính"),
     ("home_recent_files", "Những tập tin gần đây"),
     ("home_no_files", "Không có tập tin"),
+    ("no_templates", "Không có mẫu. Hãy đặt tệp mẫu vào thư mục của bảng hoặc thư mục templates của phần cài đặt."),
 ];

@@ -826,6 +826,9 @@ pub struct Writer {
     review_cur: Option<(usize, kumihan::Place)>,
     /// 自分が置いた排他ロック(.~lock.名前#)。閉じるときに外す
     my_lock: Option<PathBuf>,
+    /// The template (.dotx) an untitled document was made from: its parts (styles, theme,
+    /// headers, pictures) are carried over into the first save, which asks for a name
+    template_src: Option<PathBuf>,
     /// 先客の名乗り(user@host)。居る間は上書き保存をしない
     locked_by: Option<String>,
     /// **紙面に出すヘッダー・フッターの行を、頁ごとに。**

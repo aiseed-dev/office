@@ -168,8 +168,9 @@ pub fn run(s: &mut impl FileScreen, id: &str) -> bool {
             s.say(msg);
             true
         }
-        // 押せない項目(テンプレート・ヘルプ・機能のリクエスト)は何もしない
-        "f-tpl" | "f-help" | "f-req" => true,
+        // 押せない項目(ヘルプ・機能のリクエスト)は何もしない。
+        // テンプレートから作成は、各画面が自分の一覧を出す
+        "f-help" | "f-req" => true,
         _ => false,
     }
 }
@@ -399,6 +400,12 @@ pub fn recent_empty(look: &PaneLook) -> gpui::Div {
     gpui::div()
         .text_color(look.dim)
         .child(crate::t!("none_yet_opening_saving"))
+}
+
+/// A pane that has nothing to list says so in one line (the templates list uses it).
+pub fn empty_note(look: &PaneLook, text: &str) -> gpui::Div {
+    use gpui::prelude::*;
+    gpui::div().text_color(look.dim).child(gpui::SharedString::from(text.to_string()))
 }
 
 /// 「最近開いた」の1行(名前と、その置き場)。

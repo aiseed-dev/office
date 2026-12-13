@@ -3077,4 +3077,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("home_new_sheet", "スプレッドシート"),
     ("home_recent_files", "最近のファイル"),
     ("home_no_files", "ファイルがありません"),
+    ("no_templates", "テンプレートがありません。パネルのフォルダー、または設定のフォルダーの templates に、テンプレートのファイルを置いてください。"),
 ];

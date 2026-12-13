@@ -3077,4 +3077,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("home_new_sheet", "스프레드시트"),
     ("home_recent_files", "최근 파일"),
     ("home_no_files", "파일이 없습니다"),
+    ("no_templates", "템플릿이 없습니다. 패널의 폴더 또는 설정의 templates 폴더에 템플릿 파일을 넣으세요."),
 ];

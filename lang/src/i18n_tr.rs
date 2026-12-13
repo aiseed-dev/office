@@ -3077,4 +3077,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("home_new_sheet", "Tablo"),
     ("home_recent_files", "Son dosyalar"),
     ("home_no_files", "There are no files"),
+    ("no_templates", "Şablon yok. Şablon dosyalarını panelin klasörüne veya ayarların templates klasörüne koyun."),
 ];

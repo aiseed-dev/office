@@ -4577,7 +4577,7 @@ impl Calc {
         vec![
             I::new("f-back", ui::t!("back")),
             I::new("f-new", ui::t!("new")).gap(),
-            I::new("f-tpl", ui::t!("new_template")).grey(),
+            I::new("f-tpl", ui::t!("new_template")).on(self.file_view == 8),
             I::new("f-open", ui::t!("open")),
             // **フォルダを開き直す**(2026-08-25 発注者)。文章の画面と同じ物
             I::new("f-folder", ui::t!("open_folder")),
@@ -4624,6 +4624,9 @@ impl Calc {
                 self.pick = Some((
                     vec![
                         ("xlsx".into(), ui::t!("excel_workbook_xlsx").to_string()),
+                        // Euro-Office's Download as lists the template types by their names
+                        ("xltx".into(), "XLTX".to_string()),
+                        ("ots".into(), "OTS".to_string()),
                         ("csv".into(), ui::t!("csv_csv").to_string()),
                         ("html".into(), ui::t!("web_page_html").to_string()),
                         ("pdf".into(), ui::t!("pdf_pdf").to_string()),
@@ -4632,6 +4635,7 @@ impl Calc {
                 ));
             }
             "f-html" => self.export_html_dialog(cx),
+            "f-tpl" => self.file_view = 8,
             _ => {}
         }
     }

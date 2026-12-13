@@ -12894,5 +12894,9 @@
  {
   "key": "home_no_files",
   "kind": "msg"
+ },
+ {
+  "key": "no_templates",
+  "kind": "msg"
  }
 ]

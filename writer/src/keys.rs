@@ -646,8 +646,8 @@ impl Writer {
             rfd::FileDialog::new()
                 // ネイティブ(.adoc)を先頭に — 既定で見えるのがこちら
                 .add_filter(ui::t!("officework_document"), &["adoc", "asciidoc"])
-                .add_filter(ui::t!("word_documents_html"), &["docx", "html", "htm"])
-                .add_filter(ui::t!("odt_document"), &["odt"])
+                .add_filter(ui::t!("word_documents_html"), &["docx", "dotx", "html", "htm"])
+                .add_filter(ui::t!("odt_document"), &["odt", "ott"])
                 .add_filter("Markdown", &["md"])
                 // マクロの .py もここから開く(素の文字のまま往復する)
                 .add_filter(ui::t!("macros_plain_text"), &["py", "txt", "toml", "json", "csv"])

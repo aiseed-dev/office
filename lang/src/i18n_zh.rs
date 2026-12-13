@@ -3077,4 +3077,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("home_new_sheet", "电子表格"),
     ("home_recent_files", "最近文件"),
     ("home_no_files", "未找到文件"),
+    ("no_templates", "没有模板。请把模板文件放到面板所在的文件夹,或设置中的 templates 文件夹。"),
 ];

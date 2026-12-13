@@ -8484,6 +8484,43 @@ mod adoc_open_and_save {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A template (.xltx, .ots) opens as a new untitled workbook with its content: it keeps no
+    /// path, so saving asks for a name, and a save under another name leaves the template as it was
+    #[gpui::test]
+    fn a_template_opens_as_a_new_untitled_workbook(cx: &mut gpui::TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("jo-tmpl-calc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        for name in ["見積書.xltx", "見積書.ots"] {
+            let p = dir.join(name);
+            c.update(cx, |this, _| {
+                this.book.sheets[0].set(Pos::parse("A1").unwrap(), book::Cell::input("見積書"));
+                this.save_to(p.clone());
+                assert!(p.exists(), "{}", this.status);
+                // A template written is the file being edited, as any save as
+                assert_eq!(this.path.as_deref(), Some(p.as_path()));
+            });
+            let d = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+            let before = std::fs::read(&p).unwrap();
+            d.update(cx, |this, _| {
+                this.open(p.clone());
+                assert_eq!(this.book.sheets[0].value(Pos::parse("A1").unwrap()).display(), "見積書", "{name}");
+                assert!(this.path.is_none(), "{name}: a template opens untitled");
+                assert!(!this.dirty);
+                assert!(this.my_lock.is_none(), "no lock on a template");
+                // Saved under a name of its own, the template stays as it was
+                let copy = dir.join(format!("控え-{name}.xlsx"));
+                this.save_to(copy.clone());
+                assert_eq!(this.path.as_deref(), Some(copy.as_path()), "{}", this.status);
+                // (the declared type is checked in the sheet crate)
+                assert!(std::fs::read(&copy).unwrap().starts_with(b"PK"));
+            });
+            assert_eq!(std::fs::read(&p).unwrap(), before, "{name}: the template was written over");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// 載らない物は**黙って落とさず**、帳簿に出す
     #[gpui::test]
     fn what_does_not_fit_is_logged(cx: &mut gpui::TestAppContext) {
@@ -8775,7 +8812,7 @@ mod file_menu_tests {
             ]);
             // 押せないのは3つ(まだ無い物)
             let grey: Vec<&str> = items.iter().filter(|i| !i.ready).map(|i| i.id).collect();
-            assert_eq!(grey, vec!["f-tpl", "f-help", "f-req"]);
+            assert_eq!(grey, vec!["f-help", "f-req"]);
             // 下へ寄せるのは3つ
             let below: Vec<&str> = items.iter().filter(|i| i.tail).map(|i| i.id).collect();
             assert_eq!(below, vec!["f-opts", "f-help", "f-req"]);
@@ -8842,7 +8879,6 @@ mod file_menu_tests {
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         c.update(cx, |this, cx| {
             let before = this.file_view;
-            this.file_menu_click("f-tpl", cx);
             this.file_menu_click("知らない", cx);
             assert_eq!(this.file_view, before);
         });
@@ -8895,7 +8931,7 @@ mod file_menu_tests {
     }
 
     #[gpui::test]
-    /// **表の画面のエクスポート**(手引きの表では xlsx・csv・html・pdf の4つ)
+    /// **表の画面のエクスポート**(手引きの表では xlsx・xltx・ots・csv・html・pdf の6つ)
     fn export_picks_shape(cx: &mut gpui::TestAppContext) {
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         c.update(cx, |this, cx| {
@@ -8905,7 +8941,7 @@ mod file_menu_tests {
             this.file_menu_click("f-export", cx);
             let shape: Vec<String> = this.pick.as_ref().expect("一覧が開いていません")
                 .0.iter().map(|(k, _)| k.clone()).collect();
-            assert_eq!(shape, vec!["xlsx", "csv", "html", "pdf"], "出せる形が表と違います");
+            assert_eq!(shape, vec!["xlsx", "xltx", "ots", "csv", "html", "pdf"], "出せる形が表と違います");
             assert!(!shape.iter().any(|k| k == "adoc"), "adoc が書き出しに出ています");
         });
     }

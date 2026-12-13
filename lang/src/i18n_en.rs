@@ -3077,4 +3077,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("home_new_sheet", "Spreadsheet"),
     ("home_recent_files", "Recent files"),
     ("home_no_files", "There are no files"),
+    ("no_templates", "There are no templates. Put template files in the folder of the panel or in the templates folder of the settings."),
 ];

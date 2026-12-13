@@ -135,7 +135,7 @@ pub mod pyedit;
 pub use face::{
     combo, folder, icons, ribbon, ribbon_de, ribbon_en, ribbon_es, ribbon_fr, ribbon_id, ribbon_it,
     ribbon_ko, ribbon_pt, ribbon_pt_br, ribbon_ru, ribbon_tables, ribbon_tr, ribbon_vi, ribbon_zh,
-    recent, ribbon_zh_tw, search, session, settings, tabs, tree, winstate,
+    recent, ribbon_zh_tw, search, session, settings, tabs, template, tree, winstate,
 };
 pub use face::keys::{
     compose_keys, default_keys, KeyWarn, KEYS_CALC, KEYS_COMMON, KEYS_WRITER,

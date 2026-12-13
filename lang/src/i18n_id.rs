@@ -3077,4 +3077,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("home_new_sheet", "Lembar bentang"),
     ("home_recent_files", "File terbaru"),
     ("home_no_files", "Tidak ada file"),
+    ("no_templates", "Tidak ada templat. Letakkan berkas templat di folder panel atau di folder \"templates\" pengaturan."),
 ];

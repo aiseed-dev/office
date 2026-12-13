@@ -3943,8 +3943,8 @@ mod docx_formula_tests {
             assert_eq!(this.file_view, 7, "the tiles of Download as are not open");
             let shape: Vec<String> =
                 this.list_items("f-export").into_iter().map(|(k, _)| k).collect();
-            // **文章の節から出せるのは5つ**(手引きの表)
-            assert_eq!(shape, vec!["docx", "html", "pdf", "md", "text"], "出せる形が表と違います");
+            // **文章の節から出せるのは7つ**(手引きの表。テンプレートの形は Euro-Office と同じ名前)
+            assert_eq!(shape, vec!["docx", "dotx", "ott", "html", "pdf", "md", "text"], "出せる形が表と違います");
             // **`.adoc` は出しません** — 保存の側だからです
             assert!(!shape.iter().any(|k| k == "adoc"), "adoc が書き出しに出ています");
         });
@@ -7024,6 +7024,53 @@ mod review_tests {
             assert!(this.doc.tracked_changes().is_empty());
         });
     }
+    /// A template (.dotx, .ott) opens as a new untitled document with its content: it keeps no
+    /// path, so saving asks for a name, and a save under another name leaves the template as it was
+    #[gpui::test]
+    fn a_template_opens_as_a_new_untitled_document(cx: &mut gpui::TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("writer-tmpl-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        for name in ["見積書.dotx", "見積書.ott"] {
+            let p = dir.join(name);
+            w.update(cx, |this, _| {
+                this.set_doc(kumihan::Document::plain("見積書"));
+                this.save_to(p.clone());
+                assert!(p.exists(), "{}", this.status);
+            });
+            let before = std::fs::read(&p).unwrap();
+            let d = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+            d.update(cx, |this, _| {
+                this.open(p.clone());
+                assert!(this.doc.paragraphs().map(para_text).any(|t| t.contains("見積書")), "{name}: the content is the template's");
+                assert!(this.path.is_none(), "{name}: a template opens untitled");
+                assert!(!this.dirty && this.my_lock.is_none());
+                // Saved as a document, the template stays as it was
+                let copy = dir.join(format!("控え-{name}.docx"));
+                this.save_to(copy.clone());
+                assert_eq!(this.path.as_deref(), Some(copy.as_path()), "{}", this.status);
+                let mut z = zip::ZipArchive::new(std::io::Cursor::new(std::fs::read(&copy).unwrap())).unwrap();
+                let mut ct = String::new();
+                std::io::Read::read_to_string(&mut z.by_name("[Content_Types].xml").unwrap(), &mut ct).unwrap();
+                assert!(ct.contains("wordprocessingml.document.main+xml") && !ct.contains("template.main"), "{ct}");
+            });
+            assert_eq!(std::fs::read(&p).unwrap(), before, "{name}: the template was written over");
+            // And the file type of each template written is the template type
+            let mut z = zip::ZipArchive::new(std::io::Cursor::new(before)).unwrap();
+            if name.ends_with("ott") {
+                let mut m = String::new();
+                std::io::Read::read_to_string(&mut z.by_name("mimetype").unwrap(), &mut m).unwrap();
+                assert_eq!(m, "application/vnd.oasis.opendocument.text-template");
+            } else {
+                let mut ct = String::new();
+                std::io::Read::read_to_string(&mut z.by_name("[Content_Types].xml").unwrap(), &mut ct).unwrap();
+                assert!(ct.contains("wordprocessingml.template.main+xml"), "{ct}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// An odt is saved as an odt, to the same file (Ctrl+S): what is typed in comes back
     /// when the file is read again, the recording of changes goes on, and what the odt cannot
     /// hold is on the notes and in the status line

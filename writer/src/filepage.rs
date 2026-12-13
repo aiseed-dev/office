@@ -162,6 +162,9 @@ impl Writer {
             for (id, ext, label) in [
                 ("dl-docx", "DOCX", ui::t!("word_document_docx")),
                 ("dl-pdf", "PDF", ui::t!("pdf_pdf")),
+                // Euro-Office lists the template types after the document types, by name
+                ("dl-dotx", "DOTX", ".dotx"),
+                ("dl-ott", "OTT", ".ott"),
                 ("dl-html", "HTML", ui::t!("web_page_html")),
                 ("dl-md", "MD", ui::t!("markdown_md")),
                 ("dl-text", "TXT", ui::t!("plain_text_txt")),
@@ -190,6 +193,24 @@ impl Writer {
                 cx,
                 |this: &mut Writer, id: String, cx| this.option_click(&id, cx),
             ));
+        } else if self.file_view == 8 {
+            // File > New from template: the templates of the folder being worked in and of the
+            // user's templates folder. A choice opens a new untitled document from it
+            let look = ui::filemenu::PaneLook {
+                fg: th_top_fg, dim: th_status, hover: item_bg, scale: us,
+            };
+            pane = pane.child(ui::filemenu::pane_title(&look, ui::t!("new_template")));
+            let list = self.template_list();
+            if list.is_empty() {
+                pane = pane.child(ui::filemenu::empty_note(&look, ui::t!("no_templates")));
+            }
+            for (i, q) in list.into_iter().enumerate() {
+                pane = pane.child(ui::filemenu::recent_row(&look, i, &q)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.new_from_template(q.clone());
+                        cx.notify()
+                    })));
+            }
         } else if self.file_view == 1 {
             // **最近開いたの面は ui::filemenu の1本**(段8 の3)。
             // 押したときの行き先だけがアプリの物

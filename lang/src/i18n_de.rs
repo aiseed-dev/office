@@ -3077,4 +3077,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("home_new_sheet", "Arbeitsmappe"),
     ("home_recent_files", "Neueste Dateien"),
     ("home_no_files", "Keine Dateien"),
+    ("no_templates", "Keine Vorlagen vorhanden. Legen Sie Vorlagendateien in den Ordner des Bereichs oder in den Ordner „templates“ der Einstellungen."),
 ];

@@ -143,6 +143,24 @@ impl Calc {
                 } else {
                     self.fd_peek.clone()
                 })));
+        } else if self.file_view == 8 {
+            // File > New from template: the templates of the folder being worked in and of the
+            // user's templates folder. A choice opens a new untitled workbook from it
+            let look = ui::filemenu::PaneLook {
+                fg, dim, hover: item_bg, scale: us,
+            };
+            pane = pane.child(ui::filemenu::pane_title(&look, ui::t!("new_template")));
+            let list = self.template_list();
+            if list.is_empty() {
+                pane = pane.child(ui::filemenu::empty_note(&look, ui::t!("no_templates")));
+            }
+            for (i, q) in list.into_iter().enumerate() {
+                pane = pane.child(ui::filemenu::recent_row(&look, i, &q)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.new_from_template(q.clone());
+                        cx.notify()
+                    })));
+            }
         } else if self.file_view == 1 {
             // **最近開いたの面は ui::filemenu の1本**(段8 の3)。
             // 押したときの行き先だけがアプリの物

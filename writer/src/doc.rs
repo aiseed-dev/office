@@ -64,9 +64,10 @@ pub(crate) fn is_native_ext(e: &str) -> bool {
     e.eq_ignore_ascii_case("adoc") || e.eq_ignore_ascii_case("asciidoc")
 }
 
-/// Whether the path names an odt (a text document of ODF)
+/// Whether the path names an odt (a text document of ODF) or an ott (its template type,
+/// which holds the same content)
 pub(crate) fn is_odt(p: &std::path::Path) -> bool {
-    p.extension().is_some_and(|e| e.eq_ignore_ascii_case("odt"))
+    p.extension().is_some_and(|e| e.eq_ignore_ascii_case("odt") || e.eq_ignore_ascii_case("ott"))
 }
 
 /// Whether the extension names a Markdown file. It is opened as a document and saved back
@@ -393,6 +394,7 @@ impl Writer {
             review_stash: None,
             review_cur: None,
             my_lock: None,
+            template_src: None,
             locked_by: None,
             ink_undo: Vec::new(),
             page_offsets: vec![0.0],
@@ -1755,7 +1757,7 @@ impl Writer {
         if self.path.as_ref().is_some_and(|p| is_odt(p)) {
             return None;
         }
-        let bytes = std::fs::read(self.path.as_ref()?).ok()?;
+        let bytes = std::fs::read(self.path.as_ref().or(self.template_src.as_ref())?).ok()?;
         if ooxml::crypt::is_encrypted(&bytes) {
             let pw = self.encrypt_pw.as_ref()?;
             ooxml::crypt::decrypt(&bytes, pw).ok()
@@ -1927,6 +1929,23 @@ impl Writer {
         ui::recent::list()
     }
 
+    /// The templates File > New from template lists: those of the folder shown in the panel,
+    /// then the user's templates folder
+    pub(crate) fn template_list(&self) -> Vec<PathBuf> {
+        ui::template::list(ui::template::TEXT, self.folder().as_deref())
+    }
+
+    /// A new untitled document made from a template (File > New from template). Unsaved
+    /// changes stop it, as for File > New.
+    pub(crate) fn new_from_template(&mut self, p: PathBuf) {
+        if self.dirty {
+            self.status = ui::t!("there_unsaved_changes_save").into();
+            return;
+        }
+        self.tab = self.prev_tab;
+        self.open(p);
+    }
+
     /// 新しい文書。未保存の変更があるときは作らない(黙って捨てない)。
     /// 返り値: 作ったか
     pub(crate) fn new_doc(&mut self) -> bool {
@@ -1959,6 +1978,8 @@ impl Writer {
     pub(crate) fn export_as(&mut self, cx: &mut Context<Self>, ext: &'static str) {
         let name = match ext {
             "docx" => ui::t!("word_document"),
+            "dotx" => "DOTX",
+            "ott" => "OTT",
             "md" => "Markdown",
             _ => ui::t!("plain_text_file"),
         };
@@ -2001,6 +2022,9 @@ impl Writer {
                 .add_filter(ui::t!("officework_document"), &["adoc"])
                 .add_filter(ui::t!("word_document"), &["docx"])
                 .add_filter(ui::t!("odt_document"), &["odt"])
+                // The template types, labelled as Euro-Office labels them in its Save as list
+                .add_filter("DOTX", &["dotx"])
+                .add_filter("OTT", &["ott"])
                 .add_filter("Markdown", &["md"])
                 .save_file()
         });
@@ -2261,7 +2285,20 @@ impl Writer {
         // file shown and must still be saved as text
         let was = self.code.take();
         let opened = self.opened;
-        self.open_file(p);
+        self.template_src = None;
+        let template = ui::template::is_template(&p);
+        self.open_file(p.clone());
+        // A template (.dotx, .ott) opens as a new untitled document with its content: saving
+        // asks for a name and never writes over the template
+        if template && self.opened != opened && self.path.as_deref() == Some(p.as_path()) {
+            self.release_lock();
+            self.locked_by = None;
+            self.path = None;
+            self.dirty = false;
+            if !is_odt(&p) {
+                self.template_src = Some(p);
+            }
+        }
         if self.opened != opened {
             // The steps to undo belong to the file before
             self.undo_stack.clear();
@@ -2331,7 +2368,7 @@ impl Writer {
         }
         // An odt is read into the document model; it is saved as a docx, under a name
         // asked for (the odt itself is never written over)
-        if p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("odt")) {
+        if is_odt(&p) {
             self.open_odt(&p, bytes);
             return;
         }
@@ -4750,6 +4787,9 @@ impl Writer {
                 .add_filter(ui::t!("officework_document"), &["adoc"])
                 .add_filter(ui::t!("word_document"), &["docx"])
                 .add_filter(ui::t!("odt_document"), &["odt"])
+                // The template types, labelled as Euro-Office labels them in its Save as list
+                .add_filter("DOTX", &["dotx"])
+                .add_filter("OTT", &["ott"])
                 .add_filter("Markdown", &["md"])
                 .save_file()
         });
@@ -4807,10 +4847,13 @@ impl Writer {
         }
         let opts = odt::WriteOptions { record_changes: self.track };
         let mut report = None;
+        // The target decides the type written: an `.ott` is the template type
+        let target = book::macros::TargetGuard::new(&p);
         let saved = kumihan::atomic::save(&p, |f| {
             report = Some(odt::write_with(&doc_out, std::io::BufWriter::new(f), &opts)?);
             Ok(())
         });
+        drop(target);
         match saved {
             Ok(()) => {
                 for n in report.map(|r| r.notes).unwrap_or_default() {

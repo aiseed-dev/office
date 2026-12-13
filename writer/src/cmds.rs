@@ -1705,7 +1705,7 @@ impl Writer {
             // as, print, protect; info; exit. What this program adds follows in a group of its own
             I::new("f-back", ui::t!("back")),
             I::new("f-new", ui::t!("new")).gap(),
-            I::new("f-tpl", ui::t!("new_template")).grey(),
+            I::new("f-tpl", ui::t!("new_template")).on(self.file_view == 8),
             I::new("f-open", ui::t!("open")),
             I::new("f-recent", ui::t!("recent")).on(self.file_view == 1),
             I::new("f-save", ui::t!("save")).gap(),
@@ -1773,10 +1773,11 @@ impl Writer {
                 self.file_view = 7;
                 self.open_list = None;
             }
-            "dl-docx" | "dl-html" | "dl-pdf" | "dl-md" | "dl-text" => {
+            "dl-docx" | "dl-dotx" | "dl-ott" | "dl-html" | "dl-pdf" | "dl-md" | "dl-text" => {
                 self.tab = self.prev_tab;
                 self.choose_list("f-export", &id[3..], cx);
             }
+            "f-tpl" => self.file_view = 8,
             "f-merge" => self.merge_csv(cx),
             "f-html" => self.save_html(cx),
             "f-distill" => {

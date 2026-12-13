@@ -682,7 +682,6 @@ const FILE_SKIP: &[(&str, &str)] = &[
     ("f-html", "writes a file through a native save dialog"),
     ("f-merge", "opens a native file dialog"),
     ("f-protect", "leaves the File page for the Protection tab (covered by the ribbon sweep)"),
-    ("f-tpl", "greyed out in the menu"),
     ("f-help", "greyed out in the menu"),
     ("f-req", "greyed out in the menu"),
 ];

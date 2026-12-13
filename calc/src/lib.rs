@@ -377,6 +377,9 @@ pub struct Calc {
     trace_prec: bool,
     /// 自分が置いた排他ロック(閉じるとき・別のファイルを開くときに外す)
     my_lock: Option<PathBuf>,
+    /// The template an untitled workbook was made from (`.xltx`): its parts (theme, styles,
+    /// pictures) are carried over into the first save, which asks for a name
+    template_src: Option<PathBuf>,
     /// 先客の名乗り(このファイルは誰かが開いている)。上書き保存を止める
     locked_by: Option<String>,
     /// 選択中の図形(shapes_new の番号)。Esc/他クリックで解除、Del で削除

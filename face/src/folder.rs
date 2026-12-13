@@ -24,8 +24,10 @@ pub enum Kind {
     Tmpl,
     /// 穴つきの枠(`名前.form.adoc`)
     Form,
-    /// 受け渡しの文書(`.docx`)
+    /// 受け渡しの文書(`.docx`、テンプレートの `.dotx`)
     DocX,
+    /// A text document of ODF (`.odt`, and the template `.ott`)
+    DocO,
     /// Markdown の文書(`.md`)
     Md,
     /// 受け渡しの表(`.xlsx`)
@@ -50,7 +52,7 @@ impl Kind {
 
     /// 文書の画面で開く種類か。見た目の元と様式も文書です。
     pub fn is_doc(self) -> bool {
-        matches!(self, Kind::Doc | Kind::Tmpl | Kind::Form | Kind::DocX | Kind::Md)
+        matches!(self, Kind::Doc | Kind::Tmpl | Kind::Form | Kind::DocX | Kind::DocO | Kind::Md)
     }
 
     /// この種類を開けるか(開けない物は一覧で薄く出します)。
@@ -67,6 +69,7 @@ impl Kind {
             Kind::Tmpl => lang::i18n::tr("theme"),
             Kind::Form => lang::i18n::tr("form_2"),
             Kind::DocX => "docx",
+            Kind::DocO => "odt",
             Kind::Md => "Markdown",
             Kind::SheetX => "xlsx",
             Kind::SheetO => "ods",
@@ -108,10 +111,11 @@ pub fn kind_of(file_name: &str) -> Kind {
         return Kind::Doc;
     }
     match lower.rsplit_once('.').map(|(_, e)| e) {
-        Some("docx") => Kind::DocX,
+        Some("docx" | "dotx") => Kind::DocX,
+        Some("odt" | "ott") => Kind::DocO,
         Some("md") => Kind::Md,
         Some("xlsx" | "xltx") => Kind::SheetX,
-        Some("ods") => Kind::SheetO,
+        Some("ods" | "ots") => Kind::SheetO,
         Some("parquet") => Kind::Data,
         Some("png" | "jpg" | "jpeg" | "gif" | "bmp" | "svg" | "webp") => Kind::Image,
         Some("py") => Kind::Script,

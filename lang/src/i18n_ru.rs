@@ -3077,4 +3077,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("home_new_sheet", "Таблица"),
     ("home_recent_files", "Последние файлы"),
     ("home_no_files", "Нет файлов для просмотра"),
+    ("no_templates", "Шаблонов нет. Поместите файлы шаблонов в папку панели или в папку templates настроек."),
 ];

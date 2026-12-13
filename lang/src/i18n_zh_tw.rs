@@ -3077,4 +3077,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("home_new_sheet", "試算表"),
     ("home_recent_files", "最近使用過的檔案"),
     ("home_no_files", "沒有檔案"),
+    ("no_templates", "沒有範本。請把範本檔放到面板所在的資料夾,或設定中的 templates 資料夾。"),
 ];

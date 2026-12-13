@@ -1524,6 +1524,8 @@ impl Writer {
             // `.adoc` はここに出しません — *保存の側*だからです
             "f-export" => vec![
                 ("docx".into(), ui::t!("word_document_docx").to_string()),
+                ("dotx".into(), "DOTX".to_string()),
+                ("ott".into(), "OTT".to_string()),
                 ("html".into(), ui::t!("web_page_html").to_string()),
                 ("pdf".into(), ui::t!("pdf_pdf").to_string()),
                 // Euro-Office's "Download as" has MD before RTF and TXT
@@ -1798,6 +1800,8 @@ impl Writer {
         match kind {
             "f-export" => match key {
                 "docx" => self.export_as(cx, "docx"),
+                "dotx" => self.export_as(cx, "dotx"),
+                "ott" => self.export_as(cx, "ott"),
                 "html" => self.save_html(cx),
                 "pdf" => self.save_pdf(cx),
                 "md" => self.export_as(cx, "md"),

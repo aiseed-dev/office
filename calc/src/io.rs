@@ -257,6 +257,23 @@ impl Calc {
     }
 
     pub(crate) fn open(&mut self, p: PathBuf) {
+        self.template_src = None;
+        let template = ui::template::is_template(&p);
+        self.open_file(p.clone());
+        // A template opens as a new untitled workbook with its content: saving asks for a
+        // name and never writes over the template
+        if template && self.path.as_deref() == Some(p.as_path()) {
+            self.release_lock();
+            self.locked_by = None;
+            self.set_path(None);
+            self.dirty = false;
+            if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("xltx")) {
+                self.template_src = Some(p);
+            }
+        }
+    }
+
+    fn open_file(&mut self, p: PathBuf) {
         let bytes = match std::fs::read(&p) {
             Ok(b) => b,
             Err(e) => {
@@ -288,7 +305,8 @@ impl Calc {
             return;
         }
         // `.ods` is a zip, but not an xlsx: it has its own reader and no repair path
-        if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("ods")) {
+        // (`.ots`, its template type, is read the same way)
+        if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("ods") || e.eq_ignore_ascii_case("ots")) {
             self.open_ods(p, bytes);
             return;
         }
@@ -681,7 +699,7 @@ impl Calc {
 
     /// 原本の中身(暗号化されていれば解いた平文)。部品の持ち越しに使う
     pub(crate) fn original_plain(&self) -> Option<Vec<u8>> {
-        let bytes = std::fs::read(self.path.as_ref()?).ok()?;
+        let bytes = std::fs::read(self.path.as_ref().or(self.template_src.as_ref())?).ok()?;
         if ooxml::crypt::is_encrypted(&bytes) {
             let pw = self.encrypt_pw.as_ref()?;
             ooxml::crypt::decrypt(&bytes, pw).ok()
@@ -801,6 +819,23 @@ impl Calc {
         ui::recent::list()
     }
 
+    /// The templates File > New from template lists: those of the folder being worked in
+    /// (the folder shown in the panel), then the user's templates folder
+    pub(crate) fn template_list(&self) -> Vec<PathBuf> {
+        ui::template::list(ui::template::SHEET, self.folder().as_deref())
+    }
+
+    /// A new untitled workbook made from a template (File > New from template). Unsaved
+    /// changes stop it, as for File > New.
+    pub(crate) fn new_from_template(&mut self, p: PathBuf) {
+        if self.dirty {
+            self.status = ui::t!("there_unsaved_changes_save").into();
+            return;
+        }
+        self.tab = self.prev_tab;
+        self.open(p);
+    }
+
     /// 新しいブック。未保存の変更があるときは作らない(黙って捨てない)。
     pub(crate) fn new_book(&mut self) -> bool {
         if self.dirty {
@@ -835,6 +870,27 @@ impl Calc {
         true
     }
 
+    /// Save As with one file type (the template types of the Download as list): the dialog
+    /// offers that type only, and a name typed without its extension gets it
+    pub(crate) fn save_as_type(&mut self, label: &'static str, ext: &'static str, cx: &mut Context<Self>) {
+        let ask = cx.background_executor().spawn(async move {
+            rfd::FileDialog::new().add_filter(label, &[ext]).save_file()
+        });
+        cx.spawn(async move |this, cx| {
+            let r = ask.await;
+            let _ = this.update(cx, |this, cx| {
+                if let Some(mut p) = r {
+                    if p.extension().is_none() {
+                        p.set_extension(ext);
+                    }
+                    this.save_to(p);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     /// 名前を付けて保存(いつでもダイアログ。別のスレッド — rfd は同期)
     pub(crate) fn save_as(&mut self, cx: &mut Context<Self>) {
         let ask = cx.background_executor().spawn(async {
@@ -844,8 +900,11 @@ impl Calc {
                 .add_filter("officework のブック", &["adoc"])
                 .add_filter("Excelブック", &["xlsx"])
                 .add_filter("OpenDocument スプレッドシート", &["ods"])
-                // 型紙(XLTX)。中身は xlsx と同じで、開くと「新規」になる
-                .add_filter("Excel の型紙", &["xltx"])
+                // The template types, labelled as Euro-Office labels them in its Save as
+                // list. Their content is the same as the xlsx and the ods; opening one makes
+                // a new workbook
+                .add_filter("XLTX", &["xltx"])
+                .add_filter("OTS", &["ots"])
                 .add_filter("CSV(いまのシートの値だけ)", &["csv"])
                 .save_file()
         });
@@ -1166,9 +1225,11 @@ impl Calc {
     pub(crate) fn open_dialog(&mut self, cx: &mut Context<Self>) {
         let ask = cx.background_executor().spawn(async {
             rfd::FileDialog::new()
-                .add_filter("ブック", &["xlsx", "ods", "adoc", "csv"])
+                .add_filter("ブック", &["xlsx", "xltx", "ods", "ots", "adoc", "csv"])
                 .add_filter("Excelブック", &["xlsx"])
+                .add_filter("XLTX", &["xltx"])
                 .add_filter("OpenDocument スプレッドシート", &["ods"])
+                .add_filter("OTS", &["ots"])
                 .add_filter("officework のブック", &["adoc"])
                 .add_filter("CSV", &["csv"])
                 .pick_file()
@@ -1542,6 +1603,8 @@ impl Calc {
             rfd::FileDialog::new()
                 .add_filter("Excelブック", &["xlsx"])
                 .add_filter("OpenDocument スプレッドシート", &["ods"])
+                .add_filter("XLTX", &["xltx"])
+                .add_filter("OTS", &["ots"])
                 .save_file()
         });
         cx.spawn(async move |this, cx| {
@@ -1572,7 +1635,7 @@ impl Calc {
             self.write_csv(&p);
             return;
         }
-        let as_ods = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("ods"));
+        let as_ods = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("ods") || e.eq_ignore_ascii_case("ots"));
         // An ods is not encrypted by this writer; saving it in the clear
         // would quietly drop the password
         if as_ods && self.encrypt_pw.is_some() {
@@ -1588,7 +1651,9 @@ impl Calc {
         // 部品を持っていないので、zip として読ませると保存が落ちます
         // An ods has no xlsx parts to carry over either
         let was_text = self.path.as_ref().is_some_and(|q| {
-            q.extension().is_some_and(|e| e.eq_ignore_ascii_case("adoc") || e.eq_ignore_ascii_case("ods"))
+            q.extension().is_some_and(|e| {
+                e.eq_ignore_ascii_case("adoc") || e.eq_ignore_ascii_case("ods") || e.eq_ignore_ascii_case("ots")
+            })
         });
         // **拾い集めたブックでは原本を渡しません。** 原本は壊れた zip なので、
         // そこから部品を持ち越そうとすると保存ごと落ちます(2026-08-22)
@@ -1647,18 +1712,6 @@ impl Calc {
                         f.write_all(&enc).map_err(|e| e.to_string())
                     })
                 })
-        } else if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("xltx")) {
-            // 型紙(XLTX)。中身は xlsx と同じで宣言だけ違う — 一度memory へ
-            // 書いてから仕立て直す。**仕立てに失敗したら xlsx のまま出さない**
-            let mut plain = Vec::new();
-            sheet::xlsx::write_with(&self.book, original, std::io::Cursor::new(&mut plain))
-                .and_then(|_| sheet::xlsx::to_template(&plain))
-                .and_then(|t| {
-                    kumihan::atomic::save(&p, |mut f| {
-                        use std::io::Write as _;
-                        f.write_all(&t).map_err(|e| e.to_string())
-                    })
-                })
         } else {
             kumihan::atomic::save(&p, |f| {
                 xlsx_left_out =
@@ -1678,7 +1731,7 @@ impl Calc {
                 // 文に差し込む添え書きも画面の文言 — 訳さないと日本語だけ残る
                 let enc_note = if self.encrypt_pw.is_some() {
                     ui::t!("encrypted")
-                } else if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("xltx")) {
+                } else if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("xltx") || e.eq_ignore_ascii_case("ots")) {
                     ui::t!("template_opening_makes_new")
                 } else if as_text {
                     ui::t!("formulas_kept_appearance_not")

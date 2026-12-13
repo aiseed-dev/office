@@ -3077,4 +3077,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("home_new_sheet", "Planilha"),
     ("home_recent_files", "Arquivos recentes"),
     ("home_no_files", "Não há arquivos"),
+    ("no_templates", "Não há modelos. Coloque arquivos de modelo na pasta do painel ou na pasta \"templates\" das configurações."),
 ];

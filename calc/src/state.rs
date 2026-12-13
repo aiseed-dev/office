@@ -454,6 +454,7 @@ impl Calc {
             trace: Vec::new(),
             trace_prec: true,
             my_lock: None,
+            template_src: None,
             locked_by: None,
             shape_sel: None,
             shape_drag: None,
