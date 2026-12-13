@@ -9225,6 +9225,8 @@ Claude が案を出し、発注者が「その案で進めて」と決めまし�
 * writer のコメントの返信と解決。writer のコメントは段落に1つです(2026-08-03 の決め)。docx に返信と解決を書く仕組み(`commentsExtended`)は ECMA-376 ではなく、Microsoft 独自の仕様です。calc には返信と解決がすでにあります。
 * グラフの右パネル。グラフは Python(matplotlib)で描いた絵で、細かい直しは Python のマクロで行います。
 
+いま Euro-Office と違うボタンとメニューの全部は、link:docs/sekkei/euro-office-chigai.ja.adoc[docs/sekkei/euro-office-chigai.ja.adoc] にあります。
+
 == 検討: デスクトップ版に Euro-Office を使う案(2026-10-05 発注者)
 
 発注者「デスクトップ版は、自分でつくるよりも Euro-Office を使うほうがいいかも」「その場合でも、Python とのインターフェースはつけたい」。
