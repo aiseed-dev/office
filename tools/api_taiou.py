@@ -161,8 +161,8 @@ MICHI = {
     "insrecommend": ('', '', ''),
     "csv-kind": ('', '', ''),
     "data-from-text": ('', '', ''),
-    "open": ('Doc.open(径路) / Book.open(径路)', 'docx.Document(径路)', 'load_workbook(径路)'),
-    "save": ('d.save(径路) / b.save(径路)', 'd.save(径路)', 'wb.save(径路)'),
+    "open": ('Doc.open(パス) / Book.open(パス)', 'docx.Document(パス)', 'load_workbook(パス)'),
+    "save": ('d.save(パス) / b.save(パス)', 'd.save(パス)', 'wb.save(パス)'),
     "pdf": ('', '', ''),
     "clear": ("r.clear() / s['A1'] = None", 'r.clear()', "ws['A1'] = None"),
     "bold": ('r.bold / c.font', 'r.bold', 'c.font = Font(bold=True)'),
@@ -193,7 +193,7 @@ MICHI = {
     "sum": ("s['A1'] = '=SUM(…)'", '', "ws['A1'] = '=SUM(…)'"),
     "defname": ('b.create_named_range(名前, …)', '', 'wb.defined_names'),
     "instable": ('d.add_table(行, 列) / s.add_table(…)', 'd.add_table(行, 列)', 'ws.add_table(…)'),
-    "insimage": ('d.add_picture(径路)', 'd.add_picture(径路)', 'ws.add_image(…)'),
+    "insimage": ('d.add_picture(パス)', 'd.add_picture(パス)', 'ws.add_image(…)'),
     "inschart": ('', '', 'ws.add_chart(…)'),
     "blankpage": ('d.add_page_break()', 'd.add_page_break()', ''),
     "pagebreak": ('d.add_page_break()', 'd.add_page_break()', 'ws.row_breaks'),
@@ -593,7 +593,7 @@ def tab_layout(tabs):
 # (段, 名前, officework, python-docx, openpyxl)
 HOKA = [
     # クイックアクセスは絵だけのボタンです。名前はその命令の名前を借ります
-    ("クイックアクセス", "save", "d.save(径路) / b.save(径路)", "d.save(径路)", "wb.save(径路)"),
+    ("クイックアクセス", "save", "d.save(パス) / b.save(パス)", "d.save(パス)", "wb.save(パス)"),
     ("クイックアクセス", "print", "", "", ""),
     # 元に戻す・やり直しは、画面のどこにも文言がありません(絵だけで、
     # 命令の側にも訳がありません)。よく知られた名前を手で書きます
@@ -700,7 +700,7 @@ HOKA_UGOKU = {
 
 HOKA_TSUKURANAI = {
     "形式を選択して貼り付け": "画面の貼り付けです。プログラムは入れる値を自分で選べます",
-    "ファイルの形式": "画面の表示です。径路の拡張子を見れば分かります",
+    "ファイルの形式": "画面の表示です。パスの拡張子を見れば分かります",
     "状態の文言": "画面の表示です。プログラムは返り値と unsupported を見ます",
     "スペル": "画面の表示の切り替えです",
     "ズーム": "画面の表示です。文書は変わりません",
@@ -721,20 +721,20 @@ FILE_SRC = ROOT / "writer/src/cmds.rs"
 FILE_MICHI = {
     "f-new": ('Doc() / Book()', 'docx.Document()', 'Workbook()'),
     "f-tpl": ('', 'docx.Document(雛形)', 'load_workbook(雛形)'),
-    "f-open": ('Doc.open(径路) / Book.open(径路)', 'docx.Document(径路)', 'load_workbook(径路)'),
+    "f-open": ('Doc.open(パス) / Book.open(パス)', 'docx.Document(パス)', 'load_workbook(パス)'),
     # Open another folder. The owner asked on 2026-08-25 why there was no command
     # for opening a folder. A project is a folder, so moving to different work means
     # switching folder. A program can write the path directly, so it needs no
     # dedicated call for this.
     "f-folder": ('', '', ''),
     # **形を選んで書き出す1つの入り口**。形ごとの呼び方は save に寄せます
-    "f-export": ('d.save(径路) / b.save(径路)', 'd.save(径路)', 'wb.save(径路)'),
+    "f-export": ('d.save(パス) / b.save(パス)', 'd.save(パス)', 'wb.save(パス)'),
     "f-url": ('', '', ''),
     "f-recent": ('', '', ''),
     "f-find": ('', '', ''),
     "f-recover": ('', '', ''),
-    "f-save": ('d.save(径路) / b.save(径路)', 'd.save(径路)', 'wb.save(径路)'),
-    "f-saveas": ('d.save(別の径路)', 'd.save(別の径路)', 'wb.save(別の径路)'),
+    "f-save": ('d.save(パス) / b.save(パス)', 'd.save(パス)', 'wb.save(パス)'),
+    "f-saveas": ('d.save(別のパス)', 'd.save(別のパス)', 'wb.save(別のパス)'),
     "f-print": ('', '', ''),
     "f-merge": ('mcp.doc_merge_fields() / mcp.doc_fill(1行分)', '', ''),
     "f-html": ('', '', ''),

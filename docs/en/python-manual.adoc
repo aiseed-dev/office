@@ -47,7 +47,7 @@ If there is none, install Python (on Windows, from link:https://www.python.org/[
 Everything that does not use Python works without it: editing documents and sheets, reading and writing docx and xlsx, and printing.
 Pivot tables are computed by the engine and need no Python either.
 
-Python is needed for charts (which also need matplotlib), forecast sheets (scipy) and macros.
+Python is needed for charts (which also need matplotlib), forecast sheets (numpy and scipy) and macros.
 
 === Writing in an editor
 

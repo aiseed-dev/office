@@ -79,11 +79,11 @@ package" in link:python-manual.adoc[the Python manual].
 |‹ Back |‹ 戻る | |— |— |—
 |New |新規作成 |✅ |Doc() / Book() |docx.Document() |Workbook()
 |New from template |テンプレートから作成 | |— |docx.Document(雛形) |load_workbook(雛形)
-|Open |開く |✅ |Doc.open(径路) / Book.open(径路) |docx.Document(径路) |load_workbook(径路)
+|Open |開く |✅ |Doc.open(パス) / Book.open(パス) |docx.Document(パス) |load_workbook(パス)
 |Recent |最近開いた | |— |— |—
-|Save |保存 |✅ |d.save(径路) / b.save(径路) |d.save(径路) |wb.save(径路)
-|Save As |名前を付けて保存 |✅ |d.save(別の径路) |d.save(別の径路) |wb.save(別の径路)
-|Download As |名前を付けてダウンロード |✅ |d.save(径路) / b.save(径路) |d.save(径路) |wb.save(径路)
+|Save |保存 |✅ |d.save(パス) / b.save(パス) |d.save(パス) |wb.save(パス)
+|Save As |名前を付けて保存 |✅ |d.save(別のパス) |d.save(別のパス) |wb.save(別のパス)
+|Download As |名前を付けてダウンロード |✅ |d.save(パス) / b.save(パス) |d.save(パス) |wb.save(パス)
 |Print |印刷 | |— |— |—
 |Protect |保護する | |— |— |wb.security
 |Info |詳細情報 |✅ |d.core_properties |d.core_properties |wb.properties
@@ -166,7 +166,7 @@ package" in link:python-manual.adoc[the Python manual].
 |image:../../face/icons/blankpage.svg[,16,16] Insert blank page |空白ページの挿入 |✅ |d.add_page_break() |d.add_page_break() |—
 |image:../../face/icons/pagebreak.svg[,16,16] Breaks |区切り |✅ |d.add_page_break() |d.add_page_break() |ws.row_breaks
 |image:../../face/icons/instable.svg[,16,16] Insert table |表の挿入 |✅ |d.add_table(行, 列) / s.add_table(…) |d.add_table(行, 列) |ws.add_table(…)
-|image:../../face/icons/insimage.svg[,16,16] Insert image |画像を挿入 |✅ |d.add_picture(径路) |d.add_picture(径路) |ws.add_image(…)
+|image:../../face/icons/insimage.svg[,16,16] Insert image |画像を挿入 |✅ |d.add_picture(パス) |d.add_picture(パス) |ws.add_image(…)
 |image:../../face/icons/insshape.svg[,16,16] Insert shape |図形を挿入 | |— |— |—
 |image:../../face/icons/inschart.svg[,16,16] Insert chart |グラフを挿入 | |— |— |ws.add_chart(…)
 |image:../../face/icons/instext.svg[,16,16] Insert text box |テキストボックスの挿入 | |— |— |—
@@ -430,7 +430,7 @@ package" in link:python-manual.adoc[the Python manual].
 |===
 |Name in English |Name in Japanese |Mark |officework |python-docx |openpyxl
 
-|Save |保存 |✅ |*Same as File* — d.save(径路) / b.save(径路) |d.save(径路) |wb.save(径路)
+|Save |保存 |✅ |*Same as File* — d.save(パス) / b.save(パス) |d.save(パス) |wb.save(パス)
 |Print |印刷 | |*Same as File* |— |—
 |Undo |元に戻す |❌ |画面の操作です。プログラムは保存する前の写しを持てます |— |—
 |Redo |やり直し |❌ |同じく画面の操作です |— |—
@@ -469,7 +469,7 @@ package" in link:python-manual.adoc[the Python manual].
 |Word count |文字数 |✅ |len(d.text) |len(d.text) |—
 |Spell |スペル |❌ |画面の表示の切り替えです |— |—
 |Zoom |ズーム |❌ |画面の表示です。文書は変わりません |— |—
-|— |ファイルの形式 |❌ |画面の表示です。径路の拡張子を見れば分かります |— |—
+|— |ファイルの形式 |❌ |画面の表示です。パスの拡張子を見れば分かります |— |—
 |— |状態の文言 |❌ |画面の表示です。プログラムは返り値と unsupported を見ます |— |—
 |— |選んだ範囲の合計・平均・個数 |✅ |sum(…) / len(…)(値を読んで数える) |— |—
 |===
