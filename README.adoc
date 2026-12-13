@@ -158,7 +158,7 @@ Building office software is no longer hard. The reasoning goes like this.
 The highlights only — the full list lives in the link:docs/en/writer-manual.adoc[writer manual] and the link:docs/en/calc-manual.adoc[calc manual], which describe only what works today.
 
 * *writer (documents)* — Japanese typesetting up to vertical writing, ruby (furigana) and distributed justification. Form fields (build a form, protect it, hand it out), TOC, track changes, comments, drawing, printing where the paper changes partway, PDF. A docx can be opened, edited and saved back
-* *calc (spreadsheets)* — about 400 functions (incl. dynamic arrays), recalculation with circular-reference detection, multiple sheets, pivot tables, conditional formatting, data validation, charts (11 types, drawn as shapes), protection and encryption, PDF. An xlsx can too
+* *calc (spreadsheets)* — about 400 functions (incl. dynamic arrays), recalculation with circular-reference detection, multiple sheets, pivot tables, conditional formatting, data validation, charts (20 types, drawn by matplotlib), protection and encryption, PDF. An xlsx can too
 
 The ribbon layout follows Euro-Office, so people who switch don't have to relearn where things are. *Commands that don't work yet are shown grayed out* — we never make something look usable when it isn't.
 
@@ -282,7 +282,7 @@ cargo run --release --bin office-spell -- --furigana draft.txt
 == Division of labor with Python
 
 *The app is for shaping things while you look at them; Python is for producing data and drawings.* There are buttons for charts, equations and pivots.
-Charts and pivots are done by the engine itself now — charts as shapes, pivots by Rust polars — so they work without Python installed.
+Pivot tables are done by the engine itself with Rust polars, so they work without Python. Charts are drawn by matplotlib, so they need a Python with matplotlib installed.
 Figures such as SmartArt or text art are drawn in Python and placed as pictures. For optimisation (a solver), solve it in Python and write the answers into cells.
 For heavier analysis, use polars or statsmodels directly.
 
@@ -397,7 +397,7 @@ Every phrase is translated in every language, and a language with missing phrase
 
 The exact number is deliberately not written here: it only grows, so writing it down means writing something that goes stale.
 The guarantee lives in `cargo test` instead (`lang/tests/i18n_soroi.rs`), which checks on every run that English has no untranslated phrase, that no dead translations remain, and that every table carries the same keys.
-It used to be a script someone had to remember to run, so nobody ran it and 173 phrases went missing — *a script you have to remember is not a check.*
+It used to be a script someone had to remember to run, so nobody ran it and 173 phrases went missing.
 
 There is also a settings page: File > Advanced settings shows the current language, font, proofreading endpoint, and Python path, and cycles through the languages (the screen switches the moment you pick one).
 
@@ -425,6 +425,6 @@ Origins of bundled and derived material are listed in `NOTICE.md`.
 Ribbon buttons: *nothing is grayed out* — every button on both ribbons does something when pressed.
 When an unfinished command ships, it appears grayed rather than pretending to work.
 
-Both figures are checked on every push against the ribbon tables themselves, so this line cannot quietly go stale — which is exactly what it had done: it said zero for months while calc showed nine.
+This claim is checked against the ribbon tables on every push (`tools/gray_claim_check.py`).
 
 Design decisions are recorded in `SEKKEI.adoc` (Japanese), history and open items in `HIKITSUGI.adoc` (Japanese), and there are ready-to-open samples in `sample/`.
