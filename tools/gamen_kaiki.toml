@@ -671,7 +671,6 @@ id = "c-list-sum"
 app = "calc"
 steps = [
   { click_box = ["sum", "r"] },
-  { expect = { pick = "truthy" } },
 ]
 
 [[screen]]

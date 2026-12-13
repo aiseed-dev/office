@@ -52,7 +52,8 @@ from PIL import Image, ImageChops, ImageDraw
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = ROOT / "tools"
 CONFIG = TOOLS / "gamen_kaiki.toml"
-INDEX = TOOLS / "gamen_kaiki_accepted.json"
+# GAMEN_KAIKI_INDEX and OFFICEWORK_DATA move the index and the images, for trying the tool without touching the baseline
+INDEX = Path(os.environ.get("GAMEN_KAIKI_INDEX", TOOLS / "gamen_kaiki_accepted.json"))
 
 sys.path.insert(0, str(TOOLS))
 import owdata  # noqa: E402
@@ -145,7 +146,7 @@ class App:
         env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS")}
         env.update(
             DISPLAY=self.display, MESA_VK_WSI_DEBUG="sw", XMODIFIERS="@im=none", LANG="ja_JP.UTF-8",
-            LC_ALL="ja_JP.UTF-8", XDG_RUNTIME_DIR=str(w / "xdg"), HOME=str(w / "home"),
+            LC_ALL="ja_JP.UTF-8", OFFICEWORK_NO_BLINK="1", XDG_RUNTIME_DIR=str(w / "xdg"), HOME=str(w / "home"),
             PYO3_PYTHON=str(ROOT / ".venv/bin/python"), LD_LIBRARY_PATH=str(ROOT / ".venv/lib"),
         )
         log = open(w / "app.log", "wb")
@@ -576,7 +577,9 @@ def accept(ids):
                                "date": datetime.date.today().isoformat(), "commit": commit_id()}
         print(f"accepted {i}")
     index["screens"] = dict(sorted(index["screens"].items()))
-    INDEX.write_text(json.dumps(index, indent=1, ensure_ascii=False) + "\n")
+    # One line per screen, so that a change of the baseline reads as a short diff
+    rows = [f" {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in index["screens"].items()]
+    INDEX.write_text('{"screens": {\n' + ",\n".join(rows) + "\n}}\n")
 
 
 # ---------------------------------------------------------------- Euro-Office images

@@ -124,13 +124,15 @@ kill $(cat $S/app.pid) $(cat $S/nd.pid)
 
 ```bash
 cd ~/dev/officework
-.venv/bin/python tools/gamen_kaiki.py                      # 全部(約 11 分。target/debug の writer と calc を使う)
+.venv/bin/python tools/gamen_kaiki.py                      # 全部(約 14 分。target/debug の writer と calc を使う)
 .venv/bin/python tools/gamen_kaiki.py --only 'w-list-*'    # 名前で絞る(* が使えます)
 .venv/bin/python tools/gamen_kaiki.py --app calc
 ```
 
 - 組み立てはしません。先に `cargo build -p writer -p calc` をします。ほかの人の組み立てが
   途中で動くのを避けるときは、`--bin-dir` に写しを置いたフォルダーを渡します。
+- writer のカーソルの点滅は、環境変数 `OFFICEWORK_NO_BLINK` で止めます(検査が自分で付けます)。
+  この変数が効く writer を組み立てた物(2026-12-13 のコミット以後)で撮ります。
 - 自分で `:60` の見えない画面を作り、作業用の HOME でアプリを起動して、終わると自分が
   起動した物だけを止めます。`:60` が使われていると止まります。
 - 結果は `/mnt/hdd2/officework/gamen-kaiki/runs/<日時>/` の `summary.txt`(1 画面 1 行:
