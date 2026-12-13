@@ -6600,10 +6600,6 @@
   "kind": "msg"
  },
  {
-  "key": "last_one_stays_open",
-  "kind": "msg"
- },
- {
   "key": "unsaved_changes_save_first",
   "kind": "msg"
  },
@@ -12869,6 +12865,34 @@
  },
  {
   "key": "toc_remove",
+  "kind": "msg"
+ },
+ {
+  "key": "home_home",
+  "kind": "msg"
+ },
+ {
+  "key": "home_open_local",
+  "kind": "msg"
+ },
+ {
+  "key": "home_create_new",
+  "kind": "msg"
+ },
+ {
+  "key": "home_new_doc",
+  "kind": "msg"
+ },
+ {
+  "key": "home_new_sheet",
+  "kind": "msg"
+ },
+ {
+  "key": "home_recent_files",
+  "kind": "msg"
+ },
+ {
+  "key": "home_no_files",
   "kind": "msg"
  }
 ]

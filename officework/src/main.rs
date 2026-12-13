@@ -66,8 +66,8 @@ enum Start {
     /// **前回の姿**(開いていたファイルの並びと、見ていたタブ)。
     /// 2つ目は開けなくなっていた数 — 黙って減らさないので画面で言います
     Before(face::session::Session, usize),
-    /// 覚えているフォルダが無い。**窓を出してから**選んでもらう
-    AskFolder,
+    /// Nothing to open and no remembered folder: the home page alone
+    Empty,
 }
 
 /// 起動の形を決める。**引数 → 前回の姿 → 選んでもらう**の順。
@@ -95,7 +95,7 @@ fn launch_shape(arg: Option<std::path::PathBuf>) -> Start {
     }
     match before.folder {
         Some(d) => Start::Folder(d),
-        None => Start::AskFolder,
+        None => Start::Empty,
     }
 }
 
@@ -253,8 +253,17 @@ impl Pane {
 struct Office {
     /// 開いている物(タブの並び)
     tabs: Vec<Pane>,
-    /// いま見ているのは何枚目か
+    /// The tab that was shown last (0 when there is no tab)
     at: usize,
+    /// The home page is the page shown. It is the item at the left of the tab bar and not a
+    /// tab: with no tab open it is always shown.
+    home: bool,
+    /// The folder the home page lists (the remembered folder)
+    folder: Option<std::path::PathBuf>,
+    /// What the home page lists: the recent files, the entries of the folder and how many of
+    /// them were cut off. Read again whenever the home page is opened.
+    recent: Vec<std::path::PathBuf>,
+    listing: (Vec<ui::folder::Entry>, usize),
     /// 次に描くときに焦点を移すか(受け口には `Window` が無いため)
     move_focus: bool,
     /// **編集画面が変わったら描き直すための見張り**(統合の段8。2026-09-04)。
@@ -267,43 +276,132 @@ struct Office {
 
 impl Office {
     fn new(start: Start, cx: &mut Context<Self>) -> Office {
-        // **前回の姿で始める**(段4)。開いていた並びをそのまま作り直します
-        if let Start::Before(before, dropped) = &start {
-            let mut tabs: Vec<Pane> = Vec::new();
-            for f in &before.files {
-                tabs.push(if is_table(f) {
-                    Pane::Sheet(table_to_make(Some(f.clone()), cx))
+        let mut o = Office {
+            tabs: Vec::new(),
+            at: 0,
+            home: true,
+            folder: None,
+            recent: Vec::new(),
+            listing: (Vec::new(), 0),
+            move_focus: false,
+            subs: Vec::new(),
+        };
+        match start {
+            // The tabs of the last run are opened again behind the home page, which is the
+            // page shown at launch
+            Start::Before(before, dropped) => {
+                for f in &before.files {
+                    let pane = if is_table(f) {
+                        Pane::Sheet(table_to_make(Some(f.clone()), cx))
+                    } else {
+                        Pane::Doc(doc_to_make(Some(f.clone()), cx))
+                    };
+                    o.tabs.push(pane);
+                }
+                o.at = before.at.min(o.tabs.len().saturating_sub(1));
+                o.folder = before.folder.clone();
+                // Do not drop files silently. The number of files that could not
+                // be opened is reported in the status bar of the shown tab.
+                if dropped > 0 {
+                    o.told(&ui::tf!("file_s_open_not", dropped.to_string()), cx);
+                    // Write the snapshot again as it is now. Otherwise the vanished files
+                    // stay in the record and the same count is reported at every start.
+                    o.save_snapshot(cx);
+                }
+                o.move_focus = true;
+            }
+            // A file named on the command line is the only thing opened, and is shown
+            Start::File(p) => {
+                let pane = if is_table(&p) {
+                    Pane::Sheet(table_to_make(Some(p), cx))
                 } else {
-                    Pane::Doc(doc_to_make(Some(f.clone()), cx))
-                });
+                    Pane::Doc(doc_to_make(Some(p), cx))
+                };
+                o.tabs.push(pane);
+                o.home = false;
+                o.folder = face::session::load().folder;
             }
-            let at = before.at.min(tabs.len().saturating_sub(1));
-            let o = Office { tabs, at, move_focus: true, subs: Vec::new() };
-            // Do not drop files silently. The number of files that could not
-            // be opened is reported in the status bar.
-            if *dropped > 0 {
-                o.told(&ui::tf!("file_s_open_not", dropped.to_string()), cx);
-                // **控えも今の姿に直します。** 直さないと、消えたファイルが
-                // 記録に残り続け、開くたびに同じ数を報せることになります
-                o.save_snapshot(cx);
-            }
-            return o;
+            Start::Folder(d) => o.choose_folder(d),
+            Start::Empty => {}
         }
-        let path = match &start {
-            Start::File(p) => Some(p.clone()),
-            Start::Folder(_) | Start::AskFolder | Start::Before(..) => None,
+        o.refresh_home();
+        o
+    }
+
+    /// Remembers the folder the home page lists and uses it as the work folder of Python.
+    fn choose_folder(&mut self, dir: std::path::PathBuf) {
+        ui::settings::set("folder", &dir.display().to_string());
+        // The .venv of the folder is the first candidate of the Python to run
+        pyrun::set_work_dir(Some(dir.clone()));
+        self.folder = Some(dir);
+        self.refresh_home();
+    }
+
+    /// Reads again what the home page lists.
+    fn refresh_home(&mut self) {
+        self.recent = ui::recent::list();
+        self.listing = match self.folder.as_deref() {
+            Some(d) => ui::filelist::entries_with_rest(d),
+            None => (Vec::new(), 0),
         };
-        let pane = if path.as_deref().is_some_and(is_table) {
-            Pane::Sheet(table_to_make(path, cx))
-        } else {
-            let w = doc_to_make(path, cx);
-            // フォルダで始めるときは、一覧を開いた姿にします
-            if let Start::Folder(d) = start {
-                w.update(cx, |w, _| w.show_folder(d));
+    }
+
+    /// The tab that was shown last, when there is one (also while the home page is shown).
+    fn current(&self) -> Option<&Pane> {
+        self.tabs.get(self.at)
+    }
+
+    /// The tab that is shown, or none while the home page is.
+    fn shown_tab(&self) -> Option<&Pane> {
+        if self.home { None } else { self.current() }
+    }
+
+    /// Shows the home page.
+    fn go_home(&mut self, cx: &mut Context<Self>) {
+        self.home = true;
+        self.refresh_home();
+        self.save_snapshot(cx);
+        cx.notify();
+    }
+
+    /// What a press on the home page asks for.
+    fn home_act(&mut self, act: ui::homepage::Act, cx: &mut Context<Self>) {
+        use ui::homepage::Act;
+        match act {
+            Act::NewDoc => {
+                let pane = Pane::Doc(doc_to_make(None, cx));
+                self.add_tab(pane, cx);
             }
-            Pane::Doc(w)
-        };
-        Office { tabs: vec![pane], at: 0, move_focus: false, subs: Vec::new() }
+            Act::NewSheet => {
+                let pane = Pane::Sheet(table_to_make(None, cx));
+                self.add_tab(pane, cx);
+            }
+            Act::OpenLocal => self.window_to_open(cx),
+            Act::OpenFolder => self.ask_folder(cx),
+            Act::Recent(i) => {
+                if let Some(p) = self.recent.get(i).cloned() {
+                    self.open_in_tab(p, cx);
+                }
+            }
+            Act::Entry(i) => {
+                if let Some(e) = self.listing.0.get(i) {
+                    let p = e.path.clone();
+                    if e.kind == ui::folder::Kind::Folder {
+                        self.choose_folder(p);
+                        self.save_snapshot(cx);
+                    } else {
+                        self.open_in_tab(p, cx);
+                    }
+                }
+            }
+            Act::FolderUp => {
+                if let Some(up) = self.folder.as_deref().and_then(|d| d.parent()).map(|d| d.to_path_buf()) {
+                    self.choose_folder(up);
+                    self.save_snapshot(cx);
+                }
+            }
+        }
+        cx.notify();
     }
 }
 
@@ -420,14 +518,15 @@ impl Office {
     /// タブの中に生きたまま残るので、**持ち替えの断りは要らなくなりました**。
     fn open_request(&mut self, cx: &mut Context<Self>) {
         // 「開く」の窓を出してほしい(Ctrl+O。統合の段3)
-        let show_window = match self.showing() {
+        let Some(shown) = self.current().cloned() else { return };
+        let show_window = match &shown {
             Pane::Doc(v) => v.update(cx, |w, _| std::mem::take(&mut w.open_dialog_request)),
             Pane::Sheet(v) => v.update(cx, |c, _| std::mem::take(&mut c.open_dialog_request)),
         };
         if show_window {
             self.window_to_open(cx);
         }
-        let request = match self.showing() {
+        let request = match &shown {
             Pane::Doc(v) => v.update(cx, |w, _| w.open_request.take()),
             Pane::Sheet(v) => v.update(cx, |c, _| c.open_request.take()),
         };
@@ -445,9 +544,10 @@ impl Office {
     fn window_to_open(&self, cx: &mut Context<Self>) {
         // 開き始める場所は**いま見ているタブの隣**(無ければ前回の姿のフォルダ)
         let dir = self
-            .showing()
-            .path(cx)
+            .shown_tab()
+            .and_then(|t| t.path(cx))
             .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+            .or_else(|| self.folder.clone())
             .or_else(|| face::session::load().folder);
         let ask = cx.background_executor().spawn(async move {
             let mut d = rfd::FileDialog::new()
@@ -496,9 +596,10 @@ impl Office {
                     rest
                 )
                 .to_string();
-                match &o.tabs[o.at] {
-                    Pane::Doc(v) => v.update(cx, |w, _| w.say(sentence)),
-                    Pane::Sheet(v) => v.update(cx, |c, _| c.say(sentence)),
+                match o.current().cloned() {
+                    Some(Pane::Doc(v)) => v.update(cx, |w, _| w.say(sentence)),
+                    Some(Pane::Sheet(v)) => v.update(cx, |c, _| c.say(sentence)),
+                    None => {}
                 }
             });
         }
@@ -552,16 +653,19 @@ impl Office {
     fn save_snapshot(&self, cx: &App) {
         let files: Vec<std::path::PathBuf> =
             self.tabs.iter().filter_map(|t| t.path(cx)).collect();
-        // フォルダは、いま見ているファイルの親(無ければ最初のタブの親)
-        let folder = self
-            .showing()
-            .path(cx)
+        // The folder is the parent of the shown file (or of the first tab). While the home page
+        // is shown, or when no tab is open, it is the folder the home page lists.
+        let derived = self
+            .shown_tab()
+            .and_then(|t| t.path(cx))
             .or_else(|| files.first().cloned())
             .and_then(|p| p.parent().map(|d| d.to_path_buf()));
+        let folder = if self.home { self.folder.clone().or(derived) } else { derived.or_else(|| self.folder.clone()) };
         face::session::save(&face::session::of(folder.as_deref(), &files, self.at));
     }
 
-    /// いま見ているタブ。
+    /// The tab that was shown last. Only for code that runs with at least one tab open; the
+    /// callers that may run with none use [`Office::current`].
     fn showing(&self) -> &Pane {
         &self.tabs[self.at.min(self.tabs.len() - 1)]
     }
@@ -571,22 +675,35 @@ impl Office {
     /// **焦点は描くときに移します。** ここは受け口からも呼ばれ、そちらには
     /// `Window` がありません。窓を持っている `render` に1回だけ任せます
     fn open_in_tab(&mut self, p: std::path::PathBuf, cx: &mut Context<Self>) {
-        // **いま見ている段を控えてから移ります**(段6)。移った先で同じ段を
-        // 開き直すので、ホームを見たまま文書と表を行き来できます
-        let tab = self.showing().tab_pos(cx);
         if let Some(i) = self.tabs.iter().position(|t| t.path(cx).as_deref() == Some(p.as_path())) {
+            let from = if self.home { None } else { self.current().and_then(|t| t.tab_pos(cx)) };
             self.at = i;
+            self.home = false;
+            if let Some(positions) = from {
+                self.showing().align_tabs(positions, cx);
+            }
+            self.move_focus = true;
+            self.save_snapshot(cx);
+            cx.notify();
         } else {
             let pane = if is_table(&p) {
                 Pane::Sheet(table_to_make(Some(p), cx))
             } else {
                 Pane::Doc(doc_to_make(Some(p), cx))
             };
-            self.watch(&pane, cx);
-            self.tabs.push(pane);
-            self.at = self.tabs.len() - 1;
+            self.add_tab(pane, cx);
         }
-        if let Some(positions) = tab {
+    }
+
+    /// Adds a tab after the others and shows it. The ribbon tab being looked at is carried
+    /// over to it (the shown tab's, or none when the home page is shown).
+    fn add_tab(&mut self, pane: Pane, cx: &mut Context<Self>) {
+        let carried = if self.home { None } else { self.current().and_then(|t| t.tab_pos(cx)) };
+        self.watch(&pane, cx);
+        self.tabs.push(pane);
+        self.at = self.tabs.len() - 1;
+        self.home = false;
+        if let Some(positions) = carried {
             self.showing().align_tabs(positions, cx);
         }
         self.move_focus = true;
@@ -658,9 +775,11 @@ impl Office {
         }
         // `ping` だけはここで答える(どちらを見ているかを言うため)
         if is_ping(line) {
-            let showing = match self.showing() {
-                Pane::Doc(_) => "doc",
-                Pane::Sheet(_) => "sheet",
+            // `home` while the home page is shown
+            let showing = match self.shown_tab() {
+                Some(Pane::Doc(_)) => "doc",
+                Some(Pane::Sheet(_)) => "sheet",
+                None => "home",
             };
             return format!(
                 "{{\"ok\":true,\"app\":\"officework\",\"showing\":\"{showing}\",\"version\":\"{}\"}}",
@@ -678,6 +797,7 @@ impl Office {
         // *見ているタブは動かしません* — 道具が裏で触っただけなのに画面が
         // 飛ぶと、人の作業を邪魔します。開いていなければ**開いてから**渡します
         let peer = match dest(line) {
+            None if self.tabs.is_empty() => return ops::err("no document is open"),
             None => self.at,
             Some(p) => {
                 let p = std::path::PathBuf::from(&p);
@@ -687,11 +807,12 @@ impl Office {
                         if !p.is_file() {
                             return ops::err("そのファイルは見つかりません");
                         }
-                        let from = self.at;
+                        let (from, was_home) = (self.at, self.home);
                         self.open_in_tab(p, cx);
                         let i = self.at;
-                        // 開くだけ。**見ているタブは戻します**
+                        // Only opens it: the shown tab (or the home page) comes back
                         self.at = from;
+                        self.home = was_home;
                         self.move_focus = false;
                         i
                     }
@@ -729,19 +850,27 @@ impl Office {
     }
 
     /// **タブを閉じる。** 書きかけがあるときは閉じません(黙って捨てない)。
-    /// 最後の1枚は閉じません — 何も出ていない窓は、使う人には壊れて見えます。
+    /// The last tab can be closed: the home page is shown then.
     fn close_tab(&mut self, i: usize, cx: &mut Context<Self>) {
-        if self.tabs.len() <= 1 || i >= self.tabs.len() {
-            self.told(ui::t!("last_one_stays_open"), cx);
+        if i >= self.tabs.len() {
             return;
         }
         if self.tabs[i].draft(cx) {
             let name = self.tabs[i].name(cx);
+            // The status bar of a tab cannot be seen behind the home page: show that tab
+            if self.home {
+                self.at = i;
+                self.home = false;
+            }
             self.told(&ui::tf!("unsaved_changes_save_first", name), cx);
             return;
         }
         self.tabs.remove(i);
-        if self.at >= self.tabs.len() {
+        if self.tabs.is_empty() {
+            self.at = 0;
+            self.home = true;
+            self.refresh_home();
+        } else if self.at >= self.tabs.len() {
             self.at = self.tabs.len() - 1;
         } else if self.at > i {
             self.at -= 1;
@@ -751,24 +880,24 @@ impl Office {
         cx.notify();
     }
 
-    /// **フォルダを選んでもらう**(覚えている物が無い初回)。
-    ///
-    /// 窓が出てから別の糸で聞きます。`rfd` は同期なので主の糸では呼べません
-    /// (呼ぶと、答えが返るまで画面が描かれません)。やめたときは何もしません —
-    /// *空の文書のまま*で、ファイルの「開く」からいつでも始められます。
+    /// Asks for the folder the home page lists. The dialog is synchronous, so it runs on
+    /// another thread (on the main thread nothing would be drawn until it returns). Nothing
+    /// changes when the person cancels.
     fn ask_folder(&self, cx: &mut Context<Self>) {
-        let ask = cx.background_executor().spawn(async {
-            rfd::FileDialog::new()
-                .set_title(ui::t!("officework_choose_folder_open"))
-                .pick_folder()
+        let start = self.folder.clone().filter(|d| d.is_dir());
+        let ask = cx.background_executor().spawn(async move {
+            let mut d = rfd::FileDialog::new().set_title(ui::t!("officework_choose_folder_open"));
+            if let Some(s) = start {
+                d = d.set_directory(s);
+            }
+            d.pick_folder()
         });
         cx.spawn(async move |this, cx| {
             let r = ask.await;
             let _ = this.update(cx, |this, cx| {
                 if let Some(d) = r {
-                    if let Pane::Doc(v) = this.showing() {
-                        v.update(cx, |w, _| w.show_folder(d));
-                    }
+                    this.choose_folder(d);
+                    this.save_snapshot(cx);
                 }
                 cx.notify();
             });
@@ -778,9 +907,10 @@ impl Office {
 
     /// Show the message in the status bar of the tab that is currently visible.
     fn told(&self, msg: &str, cx: &mut Context<Self>) {
-        match self.showing() {
-            Pane::Doc(v) => v.update(cx, |w, _| w.say(msg.to_string())),
-            Pane::Sheet(v) => v.update(cx, |c, _| c.say(msg.to_string())),
+        match self.current() {
+            Some(Pane::Doc(v)) => v.update(cx, |w, _| w.say(msg.to_string())),
+            Some(Pane::Sheet(v)) => v.update(cx, |c, _| c.say(msg.to_string())),
+            None => {}
         }
     }
 }
@@ -793,7 +923,9 @@ impl Render for Office {
         // タブを替えた回だけ焦点を移します(受け口から替わった分もここで拾う)
         if self.move_focus {
             self.move_focus = false;
-            window.focus(&self.showing().focus(cx), cx);
+            if let Some(t) = self.shown_tab() {
+                window.focus(&t.focus(cx), cx);
+            }
         }
         // ---- タブの行(段2)----
         //
@@ -803,22 +935,24 @@ impl Render for Office {
         //
         // 1枚しか開いていないときは出しません — 何も選べない行は邪魔です
         // (writer が前からそうしている作法に揃えます)。
-        let dk = self.showing().is_dark(cx);
+        // With no tab open the appearance of the setting applies
+        let dk = self.current().map_or_else(ui::dark_at_start, |t| t.is_dark(cx));
+        ui::theme::set_dark(dk);
         // Euro-Office's tab bar of the desktop editors: a grey row, the selected tab in the
         // header colour, and a line in the accent colour of the shown editor under the row
         let chrome = ui::theme::chrome(
             dk,
-            match self.showing() {
-                Pane::Doc(_) => ui::theme::App::Doc,
-                Pane::Sheet(_) => ui::theme::App::Sheet,
+            match self.current() {
+                Some(Pane::Sheet(_)) if !self.home => ui::theme::App::Sheet,
+                _ => ui::theme::App::Doc,
             },
         );
         // The tab bar is always shown (Euro-Office's desktop editors do the same): the home
-        // tab opens the File page of the shown editor, then the open documents, and the window
-        // buttons stand at the right end. The editors leave their own window buttons out.
+        // page's item, then the open documents, and the window buttons at the right end. The
+        // editors leave their own window buttons out.
         ui::winbar::set_shell_has_controls(true);
         let times = ui::ui_scale();
-        let home_shown = self.showing().on_file_page(cx);
+        let home_shown = self.home;
         let tab_list: Vec<ui::winbar::Tab> = (0..self.tabs.len())
             .map(|i| ui::winbar::Tab {
                 title: self.tabs[i].name(cx).into(),
@@ -839,15 +973,13 @@ impl Render for Office {
             times,
             maximized,
             cx,
-            |this: &mut Office, cx| {
-                // The home tab: the File page of the shown editor
-                this.showing().align_tabs(0, cx);
-                this.move_focus = true;
-                cx.notify()
-            },
+            |this: &mut Office, cx| this.go_home(cx),
             |this: &mut Office, i, cx| {
-                let tab = this.showing().tab_pos(cx);
+                // Carry the ribbon tab being looked at over to the tab picked (not from the
+                // home page: the tab behind it keeps its own)
+                let tab = if this.home { None } else { this.current().and_then(|t| t.tab_pos(cx)) };
                 this.at = i;
+                this.home = false;
                 if let Some(positions) = tab {
                     this.showing().align_tabs(positions, cx);
                 }
@@ -866,7 +998,16 @@ impl Render for Office {
             // **ファイルのページはページごと差し替えます**(段8。2026-09-04)。
             // 編集画面は埋め込みのとき自分では組まないので、ここで組まないと
             // 何も出ません
-            .child(if self.showing().on_file_page(cx) {
+            .child(if self.home {
+                let data = ui::homepage::Data {
+                    recent: &self.recent,
+                    folder: self.folder.as_deref(),
+                    entries: &self.listing.0,
+                    rest: self.listing.1,
+                };
+                ui::homepage::page(&chrome, times, &data, cx, |this: &mut Office, act, cx| this.home_act(act, cx))
+                    .into_any_element()
+            } else if self.showing().on_file_page(cx) {
                 self.file_page(cx)
             } else {
                 div().flex_1().min_h(px(0.0)).child(match self.showing() {
@@ -1040,16 +1181,18 @@ fn main() {
                 view.update(cx, |this, cx| this.watch_all(cx));
                 // 焦点は中の編集画面へ渡します
                 view.update(cx, |this, cx| {
-                    window.focus(&this.showing().focus(cx), cx)
+                    if let Some(t) = this.shown_tab() {
+                        window.focus(&t.focus(cx), cx)
+                    }
                 });
                 // Ctrl+= / Ctrl+-(画面の文字の大きさ)。文章の画面は窓の全体に
                 // 結ぶ作りなので(`writer::run()` と同じ)、ここでも結びます。
                 // 相手は**いま見ているタブ**です。表のタブは自分で受けます
                 {
                     let v = view.clone();
-                    writer::bind_ui_scale_keys_with(cx, move |cx| match v.read(cx).showing() {
-                        Pane::Doc(w) => Some(w.clone()),
-                        Pane::Sheet(_) => None,
+                    writer::bind_ui_scale_keys_with(cx, move |cx| match v.read(cx).shown_tab() {
+                        Some(Pane::Doc(w)) => Some(w.clone()),
+                        _ => None,
                     });
                 }
                 // **受け口を開く。** 名前は officework の1つ。
@@ -1087,6 +1230,13 @@ fn main() {
                         if rest.is_empty() {
                             return true;
                         }
+                        // Show a tab with changes, so that the message is seen
+                        if this.home {
+                            if let Some(i) = this.tabs.iter().position(|t| t.draft(cx)) {
+                                this.at = i;
+                                this.home = false;
+                            }
+                        }
                         this.told(
                             &ui::tf!("there_unsaved_changes_save_them",
                                      rest.join(" / ")),
@@ -1105,10 +1255,6 @@ fn main() {
                     }
                     close
                 });
-                // 覚えているフォルダが無ければ、**窓が出てから**選んでもらう
-                if matches!(start2, Start::AskFolder) {
-                    view.update(cx, |this, cx| this.ask_folder(cx));
-                }
                 view.update(cx, |_, cx| {
                     cx.observe_window_bounds(window, |_, window, _| {
                         let wb = window.window_bounds();
@@ -1181,6 +1327,53 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// The home page is the page shown when nothing is opened, the last tab can be closed and
+    /// brings the home page back, and a new document or spreadsheet opens as a tab.
+    #[gpui::test]
+    fn the_home_page_is_shown_at_launch_and_after_the_last_tab(cx: &mut gpui::TestAppContext) {
+        let office = cx.update(|cx| cx.new(|cx| Office::new(Start::Empty, cx)));
+        office.read_with(cx, |o, _| {
+            assert!(o.home && o.tabs.is_empty(), "launch without a file shows the home page");
+        });
+        // The socket still answers while there is no tab, and says so
+        let r = office.update(cx, |o, cx| o.handle_it("{\"cmd\":\"ping\"}", None, cx));
+        assert!(r.contains("\"showing\":\"home\""), "{r}");
+        let r = office.update(cx, |o, cx| o.handle_it("{\"cmd\":\"text\"}", None, cx));
+        assert!(r.contains("no document is open"), "{r}");
+        // New from the home page: a document tab, then a spreadsheet tab
+        office.update(cx, |o, cx| o.home_act(ui::homepage::Act::NewDoc, cx));
+        office.read_with(cx, |o, _| {
+            assert!(!o.home && o.tabs.len() == 1 && matches!(o.tabs[0], Pane::Doc(_)));
+        });
+        office.update(cx, |o, cx| o.home_act(ui::homepage::Act::NewSheet, cx));
+        office.read_with(cx, |o, _| {
+            assert!(!o.home && o.tabs.len() == 2 && o.at == 1 && matches!(o.tabs[1], Pane::Sheet(_)));
+        });
+        // The home page is an item of its own: it does not count as a tab, and a tab brings
+        // the document back
+        office.update(cx, |o, cx| o.go_home(cx));
+        office.read_with(cx, |o, _| assert!(o.home && o.tabs.len() == 2));
+        office.update(cx, |o, cx| o.home_act(ui::homepage::Act::NewDoc, cx));
+        office.read_with(cx, |o, _| assert!(!o.home && o.tabs.len() == 3 && o.at == 2));
+        // Closing every tab shows the home page again
+        for _ in 0..3 {
+            office.update(cx, |o, cx| o.close_tab(0, cx));
+        }
+        office.read_with(cx, |o, _| assert!(o.home && o.tabs.is_empty() && o.at == 0));
+    }
+
+    /// A file named on the command line opens as the shown tab, not the home page.
+    #[gpui::test]
+    fn a_file_argument_shows_its_tab(cx: &mut gpui::TestAppContext) {
+        let d = std::env::temp_dir().join(format!("jo-home-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("報告書.md");
+        std::fs::write(&f, "# 題\n").unwrap();
+        let office = cx.update(|cx| cx.new(|cx| Office::new(Start::File(f.clone()), cx)));
+        office.read_with(cx, |o, _| assert!(!o.home && o.tabs.len() == 1));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn an_open_commands_path_is_what_to_open() {
         let line = "{\"cmd\":\"open\",\"path\":\"/tmp/台帳.sheet.adoc\"}";
@@ -1219,6 +1412,10 @@ mod tests {
             cx.new(|cx| Office {
                 tabs: vec![Pane::Doc(doc_to_make(Some(a.clone()), cx)), Pane::Doc(doc_to_make(Some(b.clone()), cx))],
                 at: 0,
+                home: false,
+                folder: None,
+                recent: Vec::new(),
+                listing: (Vec::new(), 0),
                 move_focus: false,
                 subs: Vec::new(),
             })
@@ -1257,6 +1454,10 @@ mod tests {
             cx.new(|cx| Office {
                 tabs: vec![Pane::Doc(doc_to_make(Some(a.clone()), cx)), Pane::Doc(doc_to_make(Some(b.clone()), cx))],
                 at: 0,
+                home: false,
+                folder: None,
+                recent: Vec::new(),
+                listing: (Vec::new(), 0),
                 move_focus: false,
                 subs: Vec::new(),
             })

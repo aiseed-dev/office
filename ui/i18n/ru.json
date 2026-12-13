@@ -1632,7 +1632,6 @@
  "header_row": "Строка заголовка",
  "shading_2": "Заливка #{}",
  "there_unsaved_changes_save_them": "Есть несохранённые изменения (сначала сохраните их): {}",
- "last_one_stays_open": "Последняя остаётся открытой",
  "unsaved_changes_save_first": "В «{}» есть несохранённые изменения (сначала сохраните их)",
  "files_can_open": "Файлы, которые можно открыть",
  "officework_documents_spreadsheets": "Документы и таблицы officework",
@@ -3223,5 +3222,12 @@
  "tip_markers_check": "Маркеры-галочки",
  "tip_markers_rhombus": "Заполненные ромбовидные маркеры",
  "tip_markers_dash": "Маркеры-тире",
- "toc_remove": "Удалить оглавление"
+ "toc_remove": "Удалить оглавление",
+ "home_home": "Главная",
+ "home_open_local": "Открыть локальный файл",
+ "home_create_new": "Создать",
+ "home_new_doc": "Документ",
+ "home_new_sheet": "Таблица",
+ "home_recent_files": "Последние файлы",
+ "home_no_files": "Нет файлов для просмотра"
 }

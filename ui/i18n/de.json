@@ -1632,7 +1632,6 @@
  "header_row": "Kopfzeile",
  "shading_2": "Hintergrund #{}",
  "there_unsaved_changes_save_them": "Es gibt ungespeicherte Änderungen (bitte zuerst speichern): {}",
- "last_one_stays_open": "Das letzte bleibt geöffnet",
  "unsaved_changes_save_first": "{} hat ungespeicherte Änderungen (bitte zuerst speichern)",
  "files_can_open": "Öffenbare Dateien",
  "officework_documents_spreadsheets": "officework-Dokumente und -Tabellen",
@@ -3223,5 +3222,12 @@
  "tip_markers_check": "Häkchenaufzählungszeichen",
  "tip_markers_rhombus": "Ausgefüllte karoförmige Aufzählungszeichen",
  "tip_markers_dash": "Aufzählungszeichen",
- "toc_remove": "Inhaltsverzeichnis entfernen"
+ "toc_remove": "Inhaltsverzeichnis entfernen",
+ "home_home": "Startseite",
+ "home_open_local": "Lokale Datei öffnen",
+ "home_create_new": "Neu erstellen",
+ "home_new_doc": "Dokument",
+ "home_new_sheet": "Arbeitsmappe",
+ "home_recent_files": "Neueste Dateien",
+ "home_no_files": "Keine Dateien"
 }

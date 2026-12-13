@@ -1632,7 +1632,6 @@
  "header_row": "첫 행을 머리글 행으로",
  "shading_2": "배경색 #{}",
  "there_unsaved_changes_save_them": "저장하지 않은 변경이 있습니다(먼저 저장해 주세요): {}",
- "last_one_stays_open": "마지막 하나는 닫지 않습니다",
  "unsaved_changes_save_first": "{} 에 저장하지 않은 변경이 있습니다(먼저 저장해 주세요)",
  "files_can_open": "열 수 있는 파일",
  "officework_documents_spreadsheets": "officework 문서와 표",
@@ -3223,5 +3222,12 @@
  "tip_markers_check": "체크 표시 글머리 기호",
  "tip_markers_rhombus": "채워진 마름모 글머리 기호",
  "tip_markers_dash": "대시 글머리 기호",
- "toc_remove": "콘텐츠 테이블을 지우세요"
+ "toc_remove": "콘텐츠 테이블을 지우세요",
+ "home_home": "홈",
+ "home_open_local": "로컬 파일 열기",
+ "home_create_new": "신규 생성",
+ "home_new_doc": "문서",
+ "home_new_sheet": "스프레드시트",
+ "home_recent_files": "최근 파일",
+ "home_no_files": "파일이 없습니다"
 }

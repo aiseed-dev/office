@@ -1632,7 +1632,6 @@
  "header_row": "Baris header",
  "shading_2": "Latar #{}",
  "there_unsaved_changes_save_them": "Ada perubahan yang belum disimpan (simpan dulu): {}",
- "last_one_stays_open": "Yang terakhir tetap terbuka",
  "unsaved_changes_save_first": "{} punya perubahan yang belum disimpan (simpan dulu)",
  "files_can_open": "Berkas yang bisa dibuka",
  "officework_documents_spreadsheets": "Dokumen dan lembar officework",
@@ -3223,5 +3222,12 @@
  "tip_markers_check": "Butir tanda centang",
  "tip_markers_rhombus": "Butir belah ketupat isi",
  "tip_markers_dash": "Titik putus-putus",
- "toc_remove": "Hilangkan daftar isi"
+ "toc_remove": "Hilangkan daftar isi",
+ "home_home": "Halaman Depan",
+ "home_open_local": "Buka file lokal",
+ "home_create_new": "Buat baru",
+ "home_new_doc": "Dokumen",
+ "home_new_sheet": "Lembar bentang",
+ "home_recent_files": "File terbaru",
+ "home_no_files": "Tidak ada file"
 }

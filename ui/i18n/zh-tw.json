@@ -1632,7 +1632,6 @@
  "header_row": "第一列做成標題列",
  "shading_2": "底色 #{}",
  "there_unsaved_changes_save_them": "有未儲存的變更(請先儲存):{}",
- "last_one_stays_open": "最後一個不關閉",
  "unsaved_changes_save_first": "{} 有未儲存的變更(請先儲存)",
  "files_can_open": "可以開啟的檔案",
  "officework_documents_spreadsheets": "officework 的文件和表格",
@@ -3223,5 +3222,12 @@
  "tip_markers_check": "勾號符號清單",
  "tip_markers_rhombus": "填充菱形符號",
  "tip_markers_dash": "虛線符號",
- "toc_remove": "移除目錄"
+ "toc_remove": "移除目錄",
+ "home_home": "首頁",
+ "home_open_local": "開啟本機檔案",
+ "home_create_new": "新增",
+ "home_new_doc": "文件",
+ "home_new_sheet": "試算表",
+ "home_recent_files": "最近使用過的檔案",
+ "home_no_files": "沒有檔案"
 }

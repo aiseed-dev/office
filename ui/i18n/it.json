@@ -1632,7 +1632,6 @@
  "header_row": "Riga di intestazione",
  "shading_2": "Sfondo #{}",
  "there_unsaved_changes_save_them": "Ci sono modifiche non salvate (salvale prima): {}",
- "last_one_stays_open": "L'ultimo resta aperto",
  "unsaved_changes_save_first": "{} ha modifiche non salvate (salvale prima)",
  "files_can_open": "File apribili",
  "officework_documents_spreadsheets": "Documenti e fogli officework",
@@ -3223,5 +3222,12 @@
  "tip_markers_check": "Segno di spunta elenchi puntati",
  "tip_markers_rhombus": "Punti elenco a rombo pieno",
  "tip_markers_dash": "Punti elenco a trattino",
- "toc_remove": "Rimuovi sommario"
+ "toc_remove": "Rimuovi sommario",
+ "home_home": "Base",
+ "home_open_local": "Apri file locale",
+ "home_create_new": "Crea nuovo",
+ "home_new_doc": "Documento",
+ "home_new_sheet": "Foglio di calcolo",
+ "home_recent_files": "File recenti",
+ "home_no_files": "Non ci sono file"
 }

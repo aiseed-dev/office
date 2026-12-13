@@ -1,0 +1,367 @@
+//! The home page of the desktop app, as Euro-Office's start page draws it: a list at the left
+//! (Home, Open local file, plus our Open folder), and at the right the tiles that create a new
+//! document or spreadsheet, the recent files, and the files of the remembered folder.
+//!
+//! The page holds no state and does not know what a tab is. The shell passes what to show and
+//! gets back an [`Act`] for every press.
+//!
+//! ```text
+//! ui::homepage::page(&chrome, scale, &Data { recent, folder, entries, rest }, cx,
+//!     |v, act, cx| v.home_act(act, cx))
+//! ```
+
+use crate::folder;
+use crate::glyph::{tab_icon, TabIcon};
+use crate::theme::Chrome;
+use gpui::{div, prelude::*, px, Context, Div, SharedString, Stateful};
+use std::path::{Path, PathBuf};
+
+/// What a press on the page asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Act {
+    NewDoc,
+    NewSheet,
+    /// The file dialog
+    OpenLocal,
+    /// The folder dialog
+    OpenFolder,
+    /// The `i`-th recent file
+    Recent(usize),
+    /// The `i`-th entry of the folder list (a file opens, a folder is entered)
+    Entry(usize),
+    /// The parent of the shown folder
+    FolderUp,
+}
+
+/// What the page shows.
+pub struct Data<'a> {
+    /// The recent files, newest first
+    pub recent: &'a [PathBuf],
+    /// The remembered folder, when there is one
+    pub folder: Option<&'a Path>,
+    /// Its entries (already capped)
+    pub entries: &'a [folder::Entry],
+    /// How many entries were cut off by the cap
+    pub rest: usize,
+}
+
+/// Width of the left list and of one tile (px at 100%; the sizes of Euro-Office's start page).
+pub const SIDE_W: f32 = 288.0;
+pub const TILE: f32 = 172.0;
+
+const BADGE_DOC: u32 = 0x3d8ebf;
+const BADGE_SHEET: u32 = 0x52a527;
+
+/// The kind of tab icon for a file name.
+pub fn icon_of(p: &Path) -> TabIcon {
+    match p.file_name().map(|n| folder::kind_of(&n.to_string_lossy())) {
+        Some(k) if k.is_sheet() => TabIcon::Sheet,
+        _ => TabIcon::Doc,
+    }
+}
+
+fn pressed<V: 'static>(
+    d: Stateful<Div>,
+    act: Act,
+    cx: &mut Context<V>,
+    on: &std::rc::Rc<dyn Fn(&mut V, Act, &mut Context<V>)>,
+) -> Stateful<Div> {
+    let on = on.clone();
+    d.cursor_pointer().on_click(cx.listener(move |v, _, _, cx| {
+        on(v, act, cx);
+        cx.notify();
+    }))
+}
+
+/// A line of the left list: an icon in a 32 px square and the label.
+fn side_item(c: &Chrome, s: f32, id: &'static str, on: bool, icon: impl IntoElement, label: SharedString) -> Stateful<Div> {
+    let (hover, border, fg) = (c.hover, c.control_border, c.text);
+    div()
+        .id(id)
+        .h(px(s * 48.0))
+        .mx(px(s * 16.0))
+        .px(px(s * 8.0))
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(px(s * 8.0))
+        .rounded(px(s * 4.0))
+        .text_size(px(s * 14.0))
+        .text_color(fg)
+        .when(on, |d| d.bg(c.pressed))
+        .hover(move |x| x.bg(hover))
+        .child(
+            div()
+                .w(px(s * 32.0))
+                .h(px(s * 32.0))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(s * 4.0))
+                .border_1()
+                .border_color(border)
+                .child(icon),
+        )
+        .child(label)
+}
+
+fn svg_icon(name: &str, size: f32, color: gpui::Rgba) -> gpui::Svg {
+    gpui::svg().path(SharedString::from(format!("icons/{name}.svg"))).size(px(size)).text_color(color)
+}
+
+/// One tile that creates a document: the page picture with its badge, and the label.
+fn tile(c: &Chrome, s: f32, id: &'static str, sheet: bool, label: SharedString) -> Stateful<Div> {
+    let (hover, pane) = (c.pressed, c.hover);
+    let badge = gpui::rgb(if sheet { BADGE_SHEET } else { BADGE_DOC });
+    let line = gpui::rgb(if sheet { 0xc9e3bd } else { 0xb9d3e6 });
+    let picture = if sheet {
+        // A white sheet with a grid of green cells
+        let mut g = div().w(px(s * 108.0)).h(px(s * 80.0)).bg(gpui::rgb(0xffffff)).p(px(s * 4.0)).flex().flex_col().gap(px(s * 2.0));
+        for _ in 0..5 {
+            let mut r = div().flex().flex_row().gap(px(s * 2.0));
+            for _ in 0..6 {
+                r = r.child(div().w(px(s * 14.0)).h(px(s * 11.0)).bg(line));
+            }
+            g = g.child(r);
+        }
+        g
+    } else {
+        // A white page with blue lines
+        let mut p = div().w(px(s * 80.0)).h(px(s * 100.0)).bg(gpui::rgb(0xffffff)).p(px(s * 10.0)).flex().flex_col().gap(px(s * 4.0));
+        for k in 0..7 {
+            p = p.child(div().w(px(s * if k == 0 { 40.0 } else { 60.0 })).h(px(s * 8.0)).bg(line));
+        }
+        p
+    };
+    div()
+        .id(id)
+        .w(px(s * TILE))
+        .h(px(s * TILE))
+        .flex_none()
+        .relative()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_between()
+        .pt(px(s * 24.0))
+        .pb(px(s * 14.0))
+        .rounded(px(s * 4.0))
+        .bg(pane)
+        .hover(move |x| x.bg(hover))
+        .text_size(px(s * 14.0))
+        .text_color(c.text)
+        .child(div().h(px(s * 100.0)).flex().items_end().child(picture))
+        .child(
+            div()
+                .absolute()
+                .top(px(s * 14.0))
+                .left(px(s * 10.0))
+                .px(px(s * 6.0))
+                .h(px(s * 28.0))
+                .flex()
+                .items_center()
+                .rounded(px(s * 5.0))
+                .bg(badge)
+                .text_size(px(s * 15.0))
+                .font_weight(gpui::FontWeight::BOLD)
+                .text_color(gpui::rgb(0xffffff))
+                .child(if sheet { "XLSX" } else { "DOCX" }),
+        )
+        .child(label)
+}
+
+fn heading(c: &Chrome, s: f32, text: SharedString) -> Div {
+    div().mt(px(s * 28.0)).mb(px(s * 8.0)).text_size(px(s * 14.0)).font_weight(gpui::FontWeight::BOLD).text_color(c.text).child(text)
+}
+
+/// A line of a file list: the icon of its kind, the name and (dimmed) where it is.
+fn file_row(c: &Chrome, s: f32, id: SharedString, kind: TabIcon, name: String, place: Option<String>) -> Stateful<Div> {
+    let hover = c.hover;
+    let (fill, ink) = match kind {
+        TabIcon::Sheet => (gpui::rgb(0x3a8056), gpui::rgb(0xffffff)),
+        _ => (gpui::rgb(0x446995), gpui::rgb(0xffffff)),
+    };
+    div()
+        .id(id)
+        .h(px(s * 32.0))
+        .px(px(s * 8.0))
+        .flex_none()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(s * 10.0))
+        .rounded(px(s * 4.0))
+        .text_size(px(s * 12.0))
+        .text_color(c.text)
+        .hover(move |x| x.bg(hover))
+        .child(tab_icon(kind, s * 18.0, fill, ink))
+        .child(div().min_w(px(s * 200.0)).max_w(px(s * 320.0)).whitespace_nowrap().overflow_hidden().child(SharedString::from(name)))
+        .children(place.map(|p| {
+            div().flex_1().min_w(px(0.0)).whitespace_nowrap().overflow_hidden().text_color(c.text3).child(SharedString::from(p))
+        }))
+}
+
+/// The whole page (the left list and the scrolling right side).
+pub fn page<V: 'static>(
+    c: &Chrome,
+    s: f32,
+    data: &Data,
+    cx: &mut Context<V>,
+    on: impl Fn(&mut V, Act, &mut Context<V>) + 'static,
+) -> Stateful<Div> {
+    let on: std::rc::Rc<dyn Fn(&mut V, Act, &mut Context<V>)> = std::rc::Rc::new(on);
+    let side = div()
+        .w(px(s * SIDE_W))
+        .h_full()
+        .flex_none()
+        .flex()
+        .flex_col()
+        .pt(px(s * 8.0))
+        .bg(c.tab_bar)
+        .child(side_item(c, s, "home-side-home", true, tab_icon(TabIcon::Home, s * 18.0, c.text, c.text), crate::t!("home_home").into()))
+        .child(pressed(
+            side_item(c, s, "home-side-open", false, svg_icon("fm-open", s * 18.0, c.text), crate::t!("home_open_local").into()),
+            Act::OpenLocal,
+            cx,
+            &on,
+        ))
+        .child(pressed(
+            side_item(c, s, "home-side-folder", false, svg_icon("py-folder", s * 18.0, c.text), crate::t!("open_folder").into()),
+            Act::OpenFolder,
+            cx,
+            &on,
+        ));
+
+    let tiles = div()
+        .flex()
+        .flex_row()
+        .gap(px(s * 32.0))
+        .child(pressed(tile(c, s, "home-new-doc", false, crate::t!("home_new_doc").into()), Act::NewDoc, cx, &on))
+        .child(pressed(tile(c, s, "home-new-sheet", true, crate::t!("home_new_sheet").into()), Act::NewSheet, cx, &on));
+
+    let mut main = div()
+        .id("home-main")
+        .flex_1()
+        .min_w(px(0.0))
+        .h_full()
+        .overflow_y_scroll()
+        .bg(c.toolbar)
+        .px(px(s * 48.0))
+        .pt(px(s * 32.0))
+        .pb(px(s * 32.0))
+        .flex()
+        .flex_col()
+        .child(div().mb(px(s * 12.0)).text_size(px(s * 14.0)).font_weight(gpui::FontWeight::BOLD).text_color(c.text).child(crate::t!("home_create_new")))
+        .child(tiles)
+        .child(heading(c, s, crate::t!("home_recent_files").into()));
+
+    if data.recent.is_empty() {
+        main = main.child(div().text_size(px(s * 12.0)).text_color(c.text3).child(crate::t!("home_no_files")));
+    }
+    for (i, p) in data.recent.iter().enumerate() {
+        let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let place = p.parent().map(|d| d.display().to_string());
+        let row = file_row(c, s, SharedString::from(format!("home-recent-{i}")), icon_of(p), name, place);
+        main = main.child(pressed(row, Act::Recent(i), cx, &on));
+    }
+
+    // Our own part: the files of the remembered folder
+    match data.folder {
+        None => {
+            main = main
+                .child(div().h(px(s * 24.0)))
+                .child(pressed(
+                    div()
+                        .id("home-folder-btn")
+                        .w(px(s * 170.0))
+                        .h(px(s * 36.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(s * 2.0))
+                        .bg(c.primary)
+                        .hover({
+                            let h = c.primary_hover;
+                            move |x| x.bg(h)
+                        })
+                        .text_size(px(s * 12.0))
+                        .text_color(gpui::rgb(0xffffff))
+                        .child(crate::t!("open_folder")),
+                    Act::OpenFolder,
+                    cx,
+                    &on,
+                ));
+        }
+        Some(d) => {
+            let name = d.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| d.display().to_string());
+            main = main.child(heading(c, s, SharedString::from(name)));
+            if let Some(parent) = d.parent() {
+                let label = crate::tf!("up", parent.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| parent.display().to_string()));
+                let hover = c.hover;
+                let up = div()
+                    .id("home-fl-up")
+                    .h(px(s * 28.0))
+                    .px(px(s * 8.0))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .rounded(px(s * 4.0))
+                    .text_size(px(s * 12.0))
+                    .text_color(c.text)
+                    .hover(move |x| x.bg(hover))
+                    .child(SharedString::from(format!("‹  {label}")));
+                main = main.child(pressed(up, Act::FolderUp, cx, &on));
+            }
+            if data.entries.is_empty() {
+                main = main.child(div().text_size(px(s * 12.0)).text_color(c.text3).child(crate::t!("folder_empty")));
+            }
+            for (i, e) in data.entries.iter().enumerate() {
+                let is_dir = e.kind == folder::Kind::Folder;
+                let can = e.kind.can_open() || is_dir;
+                let kind = if e.kind.is_sheet() { TabIcon::Sheet } else { TabIcon::Doc };
+                let row = if is_dir {
+                    let hover = c.hover;
+                    div()
+                        .id(SharedString::from(format!("home-fl-{i}")))
+                        .h(px(s * 32.0))
+                        .px(px(s * 8.0))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(px(s * 10.0))
+                        .rounded(px(s * 4.0))
+                        .text_size(px(s * 12.0))
+                        .text_color(c.text)
+                        .hover(move |x| x.bg(hover))
+                        .child(svg_icon("py-folder", s * 18.0, c.text))
+                        .child(SharedString::from(e.name.clone()))
+                } else {
+                    file_row(c, s, SharedString::from(format!("home-fl-{i}")), kind, e.name.clone(), None)
+                };
+                // A file this app cannot open is shown dimmed and does not react
+                main = main.child(if can {
+                    pressed(row, Act::Entry(i), cx, &on)
+                } else {
+                    row.opacity(c.disabled_opacity)
+                });
+            }
+            if data.rest > 0 {
+                main = main.child(div().text_size(px(s * 11.0)).text_color(c.text3).child(crate::tf!("more_not_shown_2", data.rest)));
+            }
+        }
+    }
+
+    div().id("home-page").flex_1().min_h(px(0.0)).flex().flex_row().child(side).child(main)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sheet_name_gets_the_sheet_icon() {
+        assert_eq!(icon_of(Path::new("/a/台帳.sheet.adoc")), TabIcon::Sheet);
+        assert_eq!(icon_of(Path::new("/a/報告.adoc")), TabIcon::Doc);
+    }
+}

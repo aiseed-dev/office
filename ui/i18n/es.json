@@ -1632,7 +1632,6 @@
  "header_row": "Fila de encabezado",
  "shading_2": "Sombreado #{}",
  "there_unsaved_changes_save_them": "Hay cambios sin guardar (guárdelos primero): {}",
- "last_one_stays_open": "El último permanece abierto",
  "unsaved_changes_save_first": "{} tiene cambios sin guardar (guárdelos primero)",
  "files_can_open": "Archivos que puede abrir",
  "officework_documents_spreadsheets": "Documentos y hojas de officework",
@@ -3223,5 +3222,12 @@
  "tip_markers_check": "Viñetas de marca de verificación",
  "tip_markers_rhombus": "Rombos rellenos",
  "tip_markers_dash": "Viñetas guion",
- "toc_remove": "Eliminar la tabla de contenidos"
+ "toc_remove": "Eliminar la tabla de contenidos",
+ "home_home": "Inicio",
+ "home_open_local": "Abrir archivo local",
+ "home_create_new": "Nuevo",
+ "home_new_doc": "Documento",
+ "home_new_sheet": "Hoja de cálculo",
+ "home_recent_files": "Archivos recientes",
+ "home_no_files": "No hay archivos"
 }

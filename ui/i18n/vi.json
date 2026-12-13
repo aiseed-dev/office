@@ -1632,7 +1632,6 @@
  "header_row": "Hàng tiêu đề",
  "shading_2": "Nền #{}",
  "there_unsaved_changes_save_them": "Có thay đổi chưa lưu (hãy lưu trước): {}",
- "last_one_stays_open": "Cái cuối cùng vẫn mở",
  "unsaved_changes_save_first": "{} có thay đổi chưa lưu (hãy lưu trước)",
  "files_can_open": "Tệp có thể mở",
  "officework_documents_spreadsheets": "Tài liệu và bảng tính officework",
@@ -3223,5 +3222,12 @@
  "tip_markers_check": "Checkmark bullets",
  "tip_markers_rhombus": "Filled rhombus bullets",
  "tip_markers_dash": "Dash bullets",
- "toc_remove": "Remove table of contents"
+ "toc_remove": "Remove table of contents",
+ "home_home": "Trang chủ",
+ "home_open_local": "Mở tập tin cục bộ",
+ "home_create_new": "Tạo mới",
+ "home_new_doc": "Văn bản",
+ "home_new_sheet": "Bảng tính",
+ "home_recent_files": "Những tập tin gần đây",
+ "home_no_files": "Không có tập tin"
 }

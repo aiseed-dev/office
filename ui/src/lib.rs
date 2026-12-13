@@ -45,6 +45,7 @@ pub mod controls;
 pub mod slider;
 /// The tab bar of the open documents and the title row
 pub mod winbar;
+pub mod homepage;
 /// The colour palette of Euro-Office: theme colours with tints, standard colours, recent colours
 pub mod palette;
 /// The colour picker (square and hue bar) and the preview of Euro-Office's "More colors" window

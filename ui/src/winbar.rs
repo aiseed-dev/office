@@ -1,6 +1,6 @@
 //! The top of the window as the Euro-Office desktop editors draw it:
 //!
-//! 1. The tab bar (28 px): the home tab with the application's name and a page icon, the tabs of
+//! 1. The tab bar (28 px): the item of the home page with the application's name and a page icon, the tabs of
 //!    the open documents (a small blue document icon or a green sheet icon, the name, a close
 //!    button on the shown one), and at the right end the three round window buttons. A 6 px line
 //!    in the accent colour of the shown editor stands under it.
@@ -13,7 +13,7 @@
 //! ```text
 //! // officework, at the top of the window (always, also with one document)
 //! ui::winbar::tab_bar(&tabs, shown, home_shown, "aiseed office", &chrome, scale, cx,
-//!     |v, cx| v.show_start(cx),            // the home tab
+//!     |v, cx| v.go_home(cx),               // the home page's item
 //!     |v, i, cx| v.pick(i, cx),            // a tab
 //!     |v, i, cx| v.close(i, cx),           // its close button
 //!     |v, window, cx| v.request_quit(window, cx)) // the window's close button
