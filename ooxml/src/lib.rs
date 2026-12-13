@@ -22,6 +22,9 @@
 
 pub mod crypt;
 
+/// Word 97-2003 binary documents (.doc), read only
+pub mod word97;
+
 /// Filling a Word template in place, the other parts as they were
 pub mod patch;
 /// SmartArt drawn from the drawing part Word saved
