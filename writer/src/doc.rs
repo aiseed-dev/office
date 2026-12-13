@@ -454,24 +454,28 @@ impl Writer {
         if let Some(warn) = ui::key_warnings().first() {
             w.status = warn.clone().into();
         }
-        // カーソルの点滅。530 ミリ秒は Windows の既定と同じ間隔です
-        cx.spawn(async move |this, cx| {
-            loop {
-                cx.background_executor()
-                    .timer(std::time::Duration::from_millis(530))
-                    .await;
-                if this
-                    .update(cx, |this, cx| {
-                        this.caret_on = !this.caret_on;
-                        cx.notify();
-                    })
-                    .is_err()
-                {
-                    break; // 窓が閉じた
+        // カーソルの点滅。530 ミリ秒は Windows の既定と同じ間隔です。
+        // OFFICEWORK_NO_BLINK is set by tools/gamen_kaiki.py: the caret then stays shown, so that
+        // two shots of the same screen are equal
+        if std::env::var_os("OFFICEWORK_NO_BLINK").is_none() {
+            cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(530))
+                        .await;
+                    if this
+                        .update(cx, |this, cx| {
+                            this.caret_on = !this.caret_on;
+                            cx.notify();
+                        })
+                        .is_err()
+                    {
+                        break; // 窓が閉じた
+                    }
                 }
-            }
-        })
-        .detach();
+            })
+            .detach();
+        }
         w
     }
 
