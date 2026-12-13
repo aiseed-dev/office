@@ -54,7 +54,7 @@ d.add_table(行, 列) / s.add_table(…)
 
 [cols="1,2"]
 |===
-|道具 |書き方
+|ライブラリー |書き方
 
 |python-docx |`d.add_table(行, 列)`
 |openpyxl |`ws.add_table(…)`

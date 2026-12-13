@@ -29,7 +29,7 @@
 
 [cols="1,2"]
 |===
-|道具 |書き方
+|ライブラリー |書き方
 
 |openpyxl |`ws.page_setup.fitToWidth`
 |===

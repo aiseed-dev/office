@@ -23,7 +23,7 @@ b.create_named_range(名前, …)
 
 [cols="1,2"]
 |===
-|道具 |書き方
+|ライブラリー |書き方
 
 |openpyxl |`wb.defined_names`
 |===

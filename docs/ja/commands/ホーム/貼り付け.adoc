@@ -23,7 +23,7 @@ p.text = 値 / s['A1'] = 値 / c.text = 値
 
 [cols="1,2"]
 |===
-|道具 |書き方
+|ライブラリー |書き方
 
 |python-docx |`p.text = 値`
 |openpyxl |`ws['A1'] = 値`

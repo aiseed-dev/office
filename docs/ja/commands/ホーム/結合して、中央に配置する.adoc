@@ -24,7 +24,7 @@ s.merge_cells("A1:B2")   # 表計算
 
 [cols="1,2"]
 |===
-|道具 |書き方
+|ライブラリー |書き方
 
 |python-docx |`cell.merge(相手)`
 |openpyxl |`ws.merge_cells('A1:B2')`

@@ -34,7 +34,7 @@ xlsx に保存すると、表の定義に `<autoFilter>` が入ります。Excel
 
 [cols="1,2"]
 |===
-|道具 |書き方
+|ライブラリー |書き方
 
 |openpyxl |`ws.auto_filter`
 |===

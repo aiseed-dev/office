@@ -36,7 +36,7 @@ d.sections[0]
 
 [cols="1,2"]
 |===
-|道具 |書き方
+|ライブラリー |書き方
 
 |python-docx |`section.left_margin`
 |openpyxl |`ws.page_margins`

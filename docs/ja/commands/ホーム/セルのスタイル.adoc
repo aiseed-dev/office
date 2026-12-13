@@ -41,7 +41,7 @@ b.add_named_style(スタイル)
 
 [cols="1,2"]
 |===
-|道具 |書き方
+|ライブラリー |書き方
 
 |openpyxl |`wb.add_named_style(NamedStyle(…))`
 |===

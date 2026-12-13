@@ -30,7 +30,7 @@ s.row_groups
 
 [cols="1,2"]
 |===
-|道具 |書き方
+|ライブラリー |書き方
 
 |openpyxl |`ws.column_dimensions[…].outline_level`
 |===

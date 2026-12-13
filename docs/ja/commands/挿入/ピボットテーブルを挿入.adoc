@@ -36,7 +36,7 @@ s.add_pivot(src, at, rows, value, cols=None, agg="sum")
 
 [cols="1,2"]
 |===
-|道具 |書き方
+|ライブラリー |書き方
 
 |openpyxl |`ws.add_pivot(…)`
 |===

@@ -37,7 +37,7 @@ d.sections[0]
 
 [cols="1,2"]
 |===
-|道具 |書き方
+|ライブラリー |書き方
 
 |python-docx |`section.page_width`
 |openpyxl |`ws.page_setup.paperSize`

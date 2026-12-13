@@ -37,7 +37,7 @@ t.add_row() / s.insert_rows(行)
 
 [cols="1,2"]
 |===
-|道具 |書き方
+|ライブラリー |書き方
 
 |python-docx |`t.add_row()`
 |openpyxl |`ws.insert_rows(行)`

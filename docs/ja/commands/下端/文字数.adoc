@@ -25,7 +25,7 @@ len(d.text)
 
 [cols="1,2"]
 |===
-|道具 |書き方
+|ライブラリー |書き方
 
 |python-docx |`len(d.text)`
 |===

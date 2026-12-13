@@ -23,7 +23,7 @@ d.core_properties
 
 [cols="1,2"]
 |===
-|道具 |書き方
+|ライブラリー |書き方
 
 |python-docx |`d.core_properties`
 |openpyxl |`wb.properties`

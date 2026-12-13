@@ -45,7 +45,7 @@ d.add_section("continuous")   # そのまま続ける節
 
 [cols="1,2"]
 |===
-|道具 |書き方
+|ライブラリー |書き方
 
 |python-docx |`d.add_page_break()` / `d.add_section()`
 |openpyxl |`ws.row_breaks`

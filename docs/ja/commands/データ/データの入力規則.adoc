@@ -77,7 +77,7 @@ s.add_data_validation(…)
 
 [cols="1,2"]
 |===
-|道具 |書き方
+|ライブラリー |書き方
 
 |openpyxl |`ws.add_data_validation(…)`
 |===

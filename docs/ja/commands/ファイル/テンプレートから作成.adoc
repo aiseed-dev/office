@@ -25,7 +25,7 @@ link:開く.adoc[開く]で開いて、link:名前を付けて保存.adoc[名前
 
 [cols="1,2"]
 |===
-|道具 |書き方
+|ライブラリー |書き方
 
 |python-docx |`docx.Document(テンプレート)`
 |openpyxl |`load_workbook(テンプレート)`

@@ -23,7 +23,7 @@ d.add_picture(パス)
 
 [cols="1,2"]
 |===
-|道具 |書き方
+|ライブラリー |書き方
 
 |python-docx |`d.add_picture(パス)`
 |openpyxl |`ws.add_image(…)`

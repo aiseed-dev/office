@@ -28,7 +28,7 @@ c.alignment = Alignment(vertical="center")
 
 [cols="1,2"]
 |===
-|道具 |書き方
+|ライブラリー |書き方
 
 |openpyxl |`c.alignment = Alignment(vertical="center")`
 |===

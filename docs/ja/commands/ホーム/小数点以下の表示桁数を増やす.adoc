@@ -28,7 +28,7 @@ c.number_format = "0.00"
 
 [cols="1,2"]
 |===
-|道具 |書き方
+|ライブラリー |書き方
 
 |openpyxl |`c.number_format = "0.00"`
 |===

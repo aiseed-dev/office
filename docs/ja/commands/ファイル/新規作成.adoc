@@ -23,7 +23,7 @@ Doc() / Book()
 
 [cols="1,2"]
 |===
-|道具 |書き方
+|ライブラリー |書き方
 
 |python-docx |`docx.Document()`
 |openpyxl |`Workbook()`

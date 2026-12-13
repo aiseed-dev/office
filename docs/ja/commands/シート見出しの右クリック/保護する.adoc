@@ -44,7 +44,7 @@ s.protect()                                      # そのうえで保護する
 
 [cols="1,2"]
 |===
-|道具 |書き方
+|ライブラリー |書き方
 
 |openpyxl |`ws.protection.sheet = True`
 |===

@@ -37,7 +37,7 @@ c.alignment = Alignment(text_rotation=90)
 
 [cols="1,2"]
 |===
-|道具 |書き方
+|ライブラリー |書き方
 
 |openpyxl |`c.alignment = Alignment(text_rotation=90)`
 |===

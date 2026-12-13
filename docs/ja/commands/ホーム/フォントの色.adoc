@@ -23,7 +23,7 @@ r.color / c.font
 
 [cols="1,2"]
 |===
-|道具 |書き方
+|ライブラリー |書き方
 
 |python-docx |`r.font.color.rgb`
 |openpyxl |`c.font = Font(color=…)`
