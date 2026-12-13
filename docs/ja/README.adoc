@@ -42,7 +42,7 @@ _元は英語版(link:../en/README.adoc[README.adoc])です。こちらは日本
 |Excel でやっていたことを、ここでどうやるか |
 
 |link:tutorial-word.adoc[実例で覚える(Word 文書)](link:../en/tutorial-word.adoc[English])・link:tutorial-calc.adoc[実例で覚える(表計算)](link:../en/tutorial-calc.adoc[English])
-|コードを打ちながら覚える。頁のコードはそのまま動く |✅
+|コードを打ちながら覚える。ページのコードはそのまま動く |✅
 
 |link:docx-xlsx-tono-chigai.adoc[Word / Excel との違い](link:../en/docx-xlsx-tono-chigai.adoc[English])
 |Word / Excel と何が同じで何が違うか、1枚で |✅
