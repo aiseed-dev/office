@@ -3,8 +3,17 @@
 _日本語版(secondary): link:README.ja.adoc[README.ja.adoc]_
 
 officework is an Office that modernises data and drawing.
+The desktop app is called aiseed office. officework is its engine, which also installs on its own from PyPI.
 It was made by Claude distilling and combining published software — Euro-Office, LibreOffice, ONLYOFFICE, Zed, Polars, openpyxl, python-docx.
 It does not compete on the number of features: complex work is left to AI and Python.
+
+== What Microsoft Office does not have
+
+* *Python runs on your own computer.* Macros, cell functions such as `=double(A1)` and ribbon buttons run with the Python in the `.venv` of the folder you opened. No data is sent to a cloud to compute. Python in Excel runs in Microsoft's cloud.
+* *You can use git.* Documents and spreadsheets can be plain text files (`.adoc`, `.sheet.adoc`), so git shows the diff and the history of the file you edit. writer saves one sentence per line, so changing one sentence changes one line of the diff.
+* *You can search a whole folder.* File > Search a folder finds text in every file of the folder you opened. Replacing across a folder is planned.
+* *You can change the formatting of a whole folder.* The look of `.adoc` documents comes from the template in the folder (`テンプレート.toml`). When you change the template, every document in that folder takes the new formatting. The text does not change.
+* *Every feature works without an internet connection.* The app connects only when you choose to, for a cloud AI or a web page. It does not check for updates or send usage data.
 
 officework does what Microsoft Office (Word, Excel, PowerPoint and Outlook) does not do, though none of it is hard.
 
@@ -168,14 +177,14 @@ See the link:docs/en/calc-manual.adoc[calc manual].
 $ pip install officework      # everything except the GUI (a 30 MB download)
 ----
 
-**The current release is 0.5.0, and plenty in it is still broken.** The gaps
+**The current engine release is 0.10.0, and plenty in it is still broken.** The gaps
 we know about are listed in the link:RELEASE.adoc[release notes]. Please
 report what breaks at
 https://github.com/aiseed-dev/officework/issues[the issues].
 
 That is enough to read and write xlsx and docx. Driving a running app from Python, and the MCP server that lets an AI do the same, are in the same package.
 
-*The screen (aiseed office) will come in the shape your machine wants* — `.deb`, `.tar.gz`, `.dmg`, `setup.exe`, Flatpak. Install one and `officework` will start it; if the engine is already installed, the two connect as they are.
+*The desktop app (aiseed office) is on https://github.com/aiseed-dev/officework/releases[GitHub Releases].* Choose the file for your machine from the table below. If the engine is already installed, the two connect as they are.
 
 [NOTE]
 ====
@@ -186,13 +195,13 @@ libxcb-xkb1 libfontconfig1 fonts-noto-cjk`. If any are missing,
 macOS and Windows need nothing extra, and the engine alone needs nothing anywhere.
 ====
 
-*Installers* — *not published yet.* The packaging is written and produces the files below, each with Python 3.14 bundled, but no release is out:
+Each file bundles Python 3.14:
 
 [cols="1,1,1"]
 |===
-| |file |state
+| |file |notes
 
-|Linux |`.deb`, or `.tar.gz` to just unpack |built and checked here
+|Linux |`.deb`, or `.tar.gz` to just unpack |needs the system libraries in the note above
 |macOS |`.dmg` |signed and notarized (checked end to end with alpha.2)
 |Windows |`setup.exe` |installs without administrator rights. Unsigned, so SmartScreen will ask — _More info → Run anyway_. A Microsoft Store listing is meant to replace that
 |===
@@ -229,7 +238,7 @@ sudo apt install libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev \
 ----
 cargo build --release
 
-./target/release/officework                    # opens where you left off (asks for a folder the first time)
+./target/release/officework                    # opens the Home page (asks for a folder if none is remembered)
 ./target/release/officework sample/報告書.docx  # bundled sample (all contents fictitious)
 ./target/release/officework sample/見積書.xlsx  # spreadsheets open in the same app
 ----

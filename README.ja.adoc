@@ -3,8 +3,17 @@
 _原本は英語版(link:README.adoc[README.adoc])です。こちらは日本語訳です。_
 
 officework は、データと描画を現代化した Office です。
+デスクトップ版のアプリの名前は aiseed office です。officework はそのエンジンの名前で、エンジンだけを PyPI から入れることもできます。
 Euro-Office・LibreOffice・ONLYOFFICE・Zed・Polars・openpyxl・python-docx という公開されているソフトウェアを、Claude が蒸留して組み合わせて作りました。
 機能の数では勝負しません。複雑なことは AI と Python にやらせます。
+
+== Microsoft Office に無いこと
+
+* *Python が手元のパソコンで動きます。* マクロ、`=倍(A1)` のようなセルの関数、リボンのボタンは、開いたフォルダーの `.venv` の Python で動きます。計算のためにデータをクラウドへ送りません。Excel の Python は、Microsoft のクラウドで動きます。
+* *git が使えます。* 文書と表を文字のファイル(`.adoc`、`.sheet.adoc`)で持てるので、編集しているファイルの差分と履歴を git で見られます。writer は1つの文を1行にして保存するので、1文を直すと、差分も1行になります。
+* *フォルダー全体を検索できます。* ファイル > フォルダーから探す で、開いたフォルダーの全部のファイルから文字を探します。フォルダー全体の置き換えは、これから作ります。
+* *フォルダー単位で書式を変えられます。* `.adoc` の文書の見た目は、フォルダーのテンプレート(`テンプレート.toml`)が決めます。テンプレートを直すと、そのフォルダーの文書全部の書式が変わります。本文は変わりません。
+* *インターネットに繋がなくても、すべての機能が動きます。* ネットを使うのは、自分で選んだとき(クラウドの AI、Web のページ)だけです。更新の確認や利用状況の送信はしません。
 
 officework は、Microsoft Office(Word・Excel・PowerPoint・Outlook)が、難しくないのにやらないことをやります。
 
@@ -174,7 +183,7 @@ Office のソフトを作るのは、もう難しいことではありません�
 $ pip install officework      # 画面以外の一式が入ります(30MB)
 ----
 
-**いまの版は 0.5.0 です。まだ直っていない所が多くあります。**
+**エンジンのいまの版は 0.10.0 です。まだ直っていない所が多くあります。**
 分かっている穴は link:RELEASE.ja.adoc[リリースノート]に書いてあります。
 壊れている所は https://github.com/aiseed-dev/officework/issues[issue] へ
 書いてください。
@@ -182,8 +191,8 @@ $ pip install officework      # 画面以外の一式が入ります(30MB)
 xlsx / docx を読み書きする所までは、これだけで足ります。
 動いているアプリを Python から操る仕組みと、AI に操らせる MCP サーバも同じ荷物に入っています。
 
-*画面(aiseed office)は、その機械に合う形で配る予定です。*
-`.deb` / `.tar.gz` / `.dmg` / `setup.exe` / Flatpak のどれかを入れると、`officework` と打って立ち上がる形にします。
+*デスクトップ版のアプリ(aiseed office)は、https://github.com/aiseed-dev/officework/releases[GitHub の Releases] にあります。*
+下の表から、使うパソコンに合うファイルを選びます。
 エンジンを先に入れてあれば、そのまま繋がって動きます。
 
 [NOTE]
@@ -194,14 +203,13 @@ xlsx / docx を読み書きする所までは、これだけで足ります。
 mac と Windows は素で動きます。エンジンだけならどの機械でも要りません。
 ====
 
-*インストーラ — まだ公開していません。* 包む仕組みは出来ていて、出来上がるのはこの3つです(どれも Python 3.14 を同梱)。
-ただしまだリリースしていません。
+どのファイルにも Python 3.14 が入っています。
 
 [cols="1,1,1"]
 |===
-| |ファイル |いまの状態
+| |ファイル |注意
 
-|Linux |`.deb`、または展開するだけの `.tar.gz` |手元で作って中身を確認済み
+|Linux |`.deb`、または展開するだけの `.tar.gz` |上の注にある、システムのライブラリが要ります
 |macOS |`.dmg` |署名と公証つきで出しています(alpha.2 で通しを確かめました)
 |Windows |`setup.exe` |管理者権限なしで入ります。署名はまだなので SmartScreen が出ます(*詳細情報 → 実行*)。落ち着いたら Microsoft ストアから
 |===
@@ -239,7 +247,7 @@ sudo apt install libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev \
 ----
 cargo build --release
 
-./target/release/officework                    # 前回の姿で開く(初回はフォルダを選ぶ)
+./target/release/officework                    # ホームを出す(覚えているフォルダーが無いときは選ぶ画面も出す)
 ./target/release/officework sample/報告書.docx  # 同梱のサンプル(中身は架空)
 ./target/release/officework sample/見積書.xlsx  # 表も同じアプリで開く
 ----
