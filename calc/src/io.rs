@@ -1211,8 +1211,9 @@ impl Calc {
     }
 
     pub(crate) fn a_quit(&mut self, _: &ui::Quit, _: &mut Window, cx: &mut Context<Self>) {
-        // The window belongs to the program that owns the part
+        // The window belongs to the program that owns the part: pass the action on to it
         if self.part.is_some() {
+            cx.propagate();
             return;
         }
         self.request_quit(cx);

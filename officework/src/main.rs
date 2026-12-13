@@ -849,6 +849,25 @@ impl Office {
 
     /// **書きかけのあるタブの名前。** 閉じるときに、どれが残っているかを言います。
     /// 数だけ言われても、どれを保存すればよいのか分かりません。
+    /// True when the window may close: no tab has unsaved changes. Otherwise a tab with
+    /// changes is shown and the status bar says which documents are not saved.
+    fn may_close(&mut self, cx: &mut Context<Self>) -> bool {
+        let rest: Vec<String> = self.draft_name(cx);
+        if rest.is_empty() {
+            return true;
+        }
+        // Show a tab with changes, so that the message is seen
+        if self.home {
+            if let Some(i) = self.tabs.iter().position(|t| t.draft(cx)) {
+                self.at = i;
+                self.home = false;
+            }
+        }
+        self.told(&ui::tf!("there_unsaved_changes_save_them", rest.join(" / ")), cx);
+        cx.notify();
+        false
+    }
+
     fn draft_name(&self, cx: &App) -> Vec<String> {
         self.tabs.iter().filter(|t| t.draft(cx)).map(|t| t.name(cx)).collect()
     }
@@ -996,6 +1015,7 @@ impl Render for Office {
         ));
         div()
             .size_full()
+            .relative()
             .flex()
             .flex_col()
             .children(tabs)
@@ -1019,6 +1039,9 @@ impl Render for Office {
                     Pane::Sheet(v) => v.clone().into_any_element(),
                 }).into_any_element()
             })
+            // The window edges for resizing where the window has no frame of its own (GNOME
+            // on Wayland). Drawn last so that they get the mouse before the page
+            .children(ui::resize_edges(window))
     }
 }
 
@@ -1239,26 +1262,7 @@ fn main() {
                 // 窓は1つしか無いので、閉じる=終わる、で構いません
                 let v = view.clone();
                 window.on_window_should_close(cx, move |_, cx| {
-                    let close = v.update(cx, |this, cx| {
-                        let rest: Vec<String> = this.draft_name(cx);
-                        if rest.is_empty() {
-                            return true;
-                        }
-                        // Show a tab with changes, so that the message is seen
-                        if this.home {
-                            if let Some(i) = this.tabs.iter().position(|t| t.draft(cx)) {
-                                this.at = i;
-                                this.home = false;
-                            }
-                        }
-                        this.told(
-                            &ui::tf!("there_unsaved_changes_save_them",
-                                     rest.join(" / ")),
-                            cx,
-                        );
-                        cx.notify();
-                        false
-                    });
+                    let close = v.update(cx, |this, cx| this.may_close(cx));
                     if close {
                         // The X11 client is borrowed while this callback runs, and
                         // quitting needs it: quit from a task that runs afterwards
@@ -1269,6 +1273,21 @@ fn main() {
                     }
                     close
                 });
+                // Quit (the window button, Ctrl+Q, the Mac menu) from every page, the home
+                // page included. With nothing focused the action reaches no element, and the
+                // embedded editors pass it on: it ends here, at the application
+                {
+                    let v = view.clone();
+                    cx.on_action(move |_: &ui::Quit, cx: &mut App| {
+                        if v.update(cx, |this, cx| this.may_close(cx)) {
+                            // Quit after the event is handled, as on closing the window (X11)
+                            cx.spawn(async move |cx| {
+                                let _ = cx.update(|cx| cx.quit());
+                            })
+                            .detach();
+                        }
+                    });
+                }
                 // No remembered folder: ask for one once the window is up (rfd blocks, so
                 // `ask_folder` runs it on a background thread)
                 if matches!(start2, Start::AskFolder) {
