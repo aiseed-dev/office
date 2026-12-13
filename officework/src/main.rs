@@ -68,6 +68,10 @@ enum Start {
     Before(face::session::Session, usize),
     /// Nothing to open and no remembered folder: the home page alone
     Empty,
+    /// No remembered folder at an ordinary launch: the home page, and the folder dialog
+    /// once the window is up. Working on a folder is one of the app's main traits, so
+    /// the first launch asks for one (owner, 2026-12-13); cancelling leaves the home page
+    AskFolder,
 }
 
 /// 起動の形を決める。**引数 → 前回の姿 → 選んでもらう**の順。
@@ -95,7 +99,7 @@ fn launch_shape(arg: Option<std::path::PathBuf>) -> Start {
     }
     match before.folder {
         Some(d) => Start::Folder(d),
-        None => Start::Empty,
+        None => Start::AskFolder,
     }
 }
 
@@ -322,7 +326,7 @@ impl Office {
                 o.folder = face::session::load().folder;
             }
             Start::Folder(d) => o.choose_folder(d),
-            Start::Empty => {}
+            Start::Empty | Start::AskFolder => {}
         }
         o.refresh_home();
         o
@@ -1255,6 +1259,11 @@ fn main() {
                     }
                     close
                 });
+                // No remembered folder: ask for one once the window is up (rfd blocks, so
+                // `ask_folder` runs it on a background thread)
+                if matches!(start2, Start::AskFolder) {
+                    view.update(cx, |this, cx| this.ask_folder(cx));
+                }
                 view.update(cx, |_, cx| {
                     cx.observe_window_bounds(window, |_, window, _| {
                         let wb = window.window_bounds();
