@@ -22,10 +22,15 @@ docx で開いたものを docx で保存し直しても、元のファイルと
 |officework の文書 |`.adoc`
 |Word 文書 |`.docx`
 |OpenDocument テキスト |`.odt`
+|DOTX(Word のテンプレート) |`.dotx`
+|OTT(OpenDocument のテキストのテンプレート) |`.ott`
 |Markdown |`.md`
 |===
 
+表の画面では、Excel ブック(`.xlsx`)、OpenDocument スプレッドシート(`.ods`)、XLTX(Excel のテンプレート。`.xltx`)、OTS(OpenDocument のスプレッドシートのテンプレート。`.ots`)、CSV が並びます。
+
 *拡張子で形が決まります。* `.adoc` を選べば AsciiDoc、`.docx` を選べば Word 文書、`.odt` を選べば OpenDocument テキストになります。
+テンプレートの形(`.dotx` `.ott` `.xltx` `.ots`)の中身は、`.docx` `.odt` `.xlsx` `.ods` と同じです。違うのはファイルの種類の宣言だけで、開くと名前のない新しい文書になります(link:テンプレートから作成.adoc[テンプレートから作成])。
 odt で開いた文書は、拡張子を書かないと `.odt` で保存します。`.md` で開いた文書は、`.md` で保存します。
 
 docx・odt・adoc のどの文書も `.md` で保存できます。Markdown に書けない物(字の色・書体・大きさ、段落の配置、ヘッダーとフッターなど)は書かず、保存したあとに画面の下に「(Markdown に書けなかった物は下に並べました)」と出します。docx と odt を `.md` で保存したときは、その `.md` が以後の保存先になります。adoc を `.md` で保存したときは、直しているファイルは adoc のままです。

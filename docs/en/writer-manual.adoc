@@ -16,6 +16,7 @@ writer opens these files, each edited in its own way:
 |*.odt* |*You edit it on the pages.* The pages are shown as they print; tracked changes work |The odt, written again from the document
 |*.md* |*You edit it on the pages.* Headings, lists, tables, code, quotes and rules are shown as what they are, not as marks |The Markdown, written again from the document
 |*.docx* |*You edit it on its pages.* The pages are shown as they print; tracked changes work |A docx (rewritten, with the parts of the original file kept)
+|*.dotx* and *.ott* |*It opens as a new document.* The content is the template's and the document has no file name yet. File > New from template opens them too |Save asks for a name; the template is never written over
 |*.xlsx* |*You look at it.* The pages it prints are shown |Nothing: the file is not changed
 |===
 
@@ -476,7 +477,7 @@ A `:template:` that names no `.docx` or `.xlsx` is the template of the look, as 
 === An odt is opened to be edited and saved as an odt
 
 An `.odt` (OpenDocument text) opens with its pages shown as they print, and you edit it on those pages.
-Save (`Ctrl+S`) writes an odt back to the file you opened. Save As offers `.odt`, `.docx`, `.adoc` and `.md`.
+Save (`Ctrl+S`) writes an odt back to the file you opened. Save As offers `.odt`, `.docx`, the templates `.dotx` and `.ott`, `.adoc` and `.md`.
 
 The text is moved into the way this app holds a document when it opens. Saving writes the odt again from that, so the file does not come back exactly as it was.
 
