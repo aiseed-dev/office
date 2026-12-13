@@ -50,7 +50,8 @@ officework は Python を持っていません。
 Python を使わない機能は、Python が無くても全部動きます。
 文書と表の編集、docx と xlsx の読み書き、印刷です。
 
-Python が要るのは、グラフ・数式・ピボットテーブル・マクロです。
+Python が要るのは、グラフ(matplotlib も要ります)・予測シート(scipy)・マクロです。
+ピボットテーブルと数式の組版は、エンジンが計算するので Python は要りません。
 
 === エディタで書くとき
 
@@ -61,21 +62,20 @@ Python が要るのは、グラフ・数式・ピボットテーブル・マク�
 
 === 別の Python を使いたいとき
 
-`JO_PYTHON` という環境変数にパスを入れると、それが最優先になります。
-探す順番はこうです。
+探す順番はこうです。最初に見つかった物を使います。
 
-. `JO_PYTHON`(指定があれば)
-. *いま開いているフォルダの `.venv`*(そのフォルダーを信用しているとき。macro-manual.adoc の「フォルダーのマクロは、フォルダーを信用してから使われる」)
-. リポジトリの `.venv`(ソースから動かしているとき)
-. `~/.config/officework/.venv`(あなたが足したパッケージ)
+. 環境変数 `JO_PYTHON`(指定があるとき)
+. 設定の「Python の場所」で選んだ物
+. いま開いているフォルダーの `.venv`(そのフォルダーを信用しているとき。macro-manual.adoc の「フォルダーのマクロは、フォルダーを信用してから使われる」)
+. 実行ファイルから上へたどって見つけた `.venv`(ソースから動かしているとき)
+. `~/.config/officework/.venv`(あなたが足したパッケージ。壊れているときは飛ばします)
 . パソコンの `python3`
 
-*2番目が要点です。* エディタや JupyterLab と同じで、
-**開いているフォルダに `.venv` があれば、それを使います**。
-同じフォルダを3つの道具で開いていても、みな同じ Python を使うことになります。
+3番目が要点です。エディタや JupyterLab と同じで、開いているフォルダーに `.venv` があれば、それを使います。
+同じフォルダーを3つのソフトで開いていても、みな同じ Python を使います。
 
 ....
-仕事のフォルダ/
+仕事のフォルダー/
 ├── .venv/          ← officework も JupyterLab もエディタもこれを使う
 ├── 報告書.adoc
 └── 集計.ipynb
@@ -299,7 +299,7 @@ s.read_array("A1:E2")      # 混ざると object の配列([[1.5, 2, None, 0, '�
 === ブロック — 番号で文書を読み書きする
 
 文書は見出し・段落・表という**ブロック**の並びです。
-ブロックの口はそれを AsciiDoc の字で読み書きするので、長い文書でも全文を読む必要がありません。
+ブロックの API はそれを AsciiDoc の字で読み書きするので、長い文書でも全文を読む必要がありません。
 AI のパネルと `officework-mcp` が使うのと同じ操作で、名前も同じです。
 
 [source,python]
@@ -339,7 +339,7 @@ p.align                   # "left" | "center" | "right" | "justify" | "distribut
 p.in_table                # 表のセルの中の段落なら True
 ----
 
-*字を替える方法は2つあり、同じ道具ではありません。*
+字を替える方法は2つあり、働きが違います。
 
 `p.text = "…"` は段落を丸ごと置き替え、新しい字は**先頭 run の書式**を継ぎます。
 これは writer で表のセルを編集したときと同じ規則なので、Python とアプリの結果が食い違いません。
@@ -647,7 +647,7 @@ xw.run_macro("締め")                       # plugins のマクロを1つ動か
 ----
 
 *`table_style(…, False)` は塗りを剥がしません。*
-掛ける前の姿を覚えていないので、剥がすと元の色まで消えるためです。
+掛ける前の状態を覚えていないので、剥がすと元の色まで消えるためです。
 外れるのは表の性質だけで、色を消すなら `clear_formats()`。
 
 *大きな表はデータフレームで* — AI のパネルと `officework-mcp` が使うのと同じ3つの操作です。数万行の表をセルで読むことはしません:
@@ -669,7 +669,7 @@ t.frame(sql, limit=200)                   # 同じ答えを polars の DataFrame
 
 === python-docx の書き方(officework.doc)
 
-変更履歴のある docx は、読めて、保存もできます。読む本文(`paragraph.text`、`doc.text`)は、変更をすべて承諾した姿です。挿入された字は入り、削除された字は入りません。`save` は変更を、書いた人と日時もそのままで書き戻します。承諾と拒否は `doc.accept_all_changes()` と `doc.reject_all_changes()`、1つずつなら `doc.changes` の要素の `accept()` と `reject()` です。変更の一覧は `doc.changes` で、各要素は `kind`・`author`・`date`・`text` を持ちます。変更履歴を取り除く前の本文は `doc.original_text` です。表・行・セル・節の書式の変更のように、拒否できない変更は `doc.changes` に残ります。
+変更履歴のある docx は、読めて、保存もできます。読む本文(`paragraph.text`、`doc.text`)は、変更をすべて承諾した状態です。挿入された字は入り、削除された字は入りません。`save` は変更を、書いた人と日時もそのままで書き戻します。承諾と拒否は `doc.accept_all_changes()` と `doc.reject_all_changes()`、1つずつなら `doc.changes` の要素の `accept()` と `reject()` です。変更の一覧は `doc.changes` で、各要素は `kind`・`author`・`date`・`text` を持ちます。変更履歴を取り除く前の本文は `doc.original_text` です。表・行・セル・節の書式の変更のように、拒否できない変更は `doc.changes` に残ります。
 
 Markdown も文書です。`Doc.open("報告.md")` で読み(GitHub の書き方。見出し、箇条書き、チェックの付いた項目、表、コード、引用、区切りの線、リンク、画像、脚注)、`save("報告.md")` で Markdown を書きます。AI が書いた Markdown の報告書は、2 行で Word の文書や PDF になります。
 
@@ -1083,7 +1083,7 @@ png, w_mm, h_mm = tex.to_png(r"\sqrt{x^2+y^2}", size_pt=11)  # 文書に入れ�
 
 == セルの関数(UDF)と配列
 
-文書のフォルダーの `macros/道具.py` に普通に `def` を書き、`pyproject.toml` の `officework.funcs` に `"倍" = "macros.道具:倍"` と書けば、その名前でセルから呼べます(ダイアログの「カスタム関数を追加」が両方を作ります)。
+文書のフォルダーの `macros/計算.py` に普通に `def` を書き、`pyproject.toml` の `officework.funcs` に `"倍" = "macros.計算:倍"` と書けば、その名前でセルから呼べます(ダイアログの「カスタム関数を追加」が両方を作ります)。
 *デコレータは要りません。* `@xw.func` も ``@xw.ret(expand='table')`` も不要です。返り値の形が広がり方を決めます。
 
 ----
@@ -1095,7 +1095,7 @@ png, w_mm, h_mm = tex.to_png(r"\sqrt{x^2+y^2}", size_pt=11)  # 文書に入れ�
 * 返り値: スカラ → そのセルへ / *1次元リスト → 下へ展開* / *2次元リスト → 右下へスピル*。展開先に他人のデータがあれば``#SPILL!`` で止まる(潰さない)
 * *引数が変われば裏で計算し直す*(`@計算` を押さなくていい)。計算は別スレッドでまとめて回し、答えが揃ってから1手で書き戻す
 * 組み込みの関数名(SUM など)は譲りません。同じ名前の `def` は見送る
-* 同じ名前が2つの .py にあるときだけ `=道具.集計(…)` とモジュール名を付ける
+* 同じ名前が2つの .py にあるときだけ `=計算.集計(…)` とモジュール名を付ける
 * 古い書き方 `=PY("集計", …)` も動く
 
 [source,python]
@@ -1151,7 +1151,7 @@ s["B1"].value                 # 10。普通の数式と同じに計算し直す
 
 == writer のマクロ(officework.writer)
 
-*専用の手引き: link:macro-manual.adoc[macro-manual.ja.adoc]* —ブロックの書き方、名前つき記入欄(`fill` / `extract` / `fields`)、`{{差し込み口}}`(`render`)、表の選択に効くマクロ、サンドボックスの中身、AI に書かせる話まで。
+専用の手引きは link:macro-manual.adoc[macro-manual.ja.adoc] です。ブロックの書き方、名前つき記入欄(`fill` / `extract` / `fields`)、`{{差し込み位置}}`(`render`)、表の選択に効くマクロ、サンドボックスの中身、AI に書かせる話まで。
 
 [source,python]
 ----
@@ -1177,7 +1177,7 @@ qty = int(form.get("qty") or 0)
 form["total"] = qty * 150
 ----
 
-== 実行の枠
+== 実行の環境
 
 * マクロは、bubblewrap がある Linux ではサンドボックスの中で走ります(ネットは無し、書けるのはマクロの作業場と、押されて走るときの文書のフォルダーだけ)。macOS と Windows、bubblewrap が使えない機械では、サンドボックス無しで走ります。詳しくは macro-manual.adoc の「サンドボックス」です。`@名前 net` の区別は無くなった(打つと「要らなくなりました」と言う)
 * 時間制限つき(手続き60秒・セルの関数30秒)。超えたら止めてそう言う
@@ -1282,7 +1282,7 @@ AI が書く → 検分(J 列は空きか・net 不要)→ 実行 → 結果を�
 * link:../../sample/集計.py[sample/集計.py] — `values()` で36行を一気読み → 区分別集計
 * link:../../sample/差し替え.py[sample/差し替え.py] — docx の `replace()`(書式を保つ置換)
 * link:../../sample/表の吸い上げ.py[sample/表の吸い上げ.py] — 文書の表 → CSV
-* link:../../sample/点検.py[sample/点検.py] — フォルダ一括で `unsupported` を数える検品
+* link:../../sample/点検.py[sample/点検.py] — フォルダー一括で `unsupported` を数える検品
 
 *アプリと組む(plugins の手続き)。*
 

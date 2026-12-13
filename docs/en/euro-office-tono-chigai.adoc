@@ -65,7 +65,7 @@ Euro-Office also has a presentation editor, a PDF editor and a drawing editor. T
 |Solve the problem in Python (for example with `scipy.optimize.linprog`) and write the answer into the cells. Goal Seek and Scenario are available.
 
 |Chart right panel
-|A chart is a picture drawn by Python. Change it with a Python macro. The Chart button opens the gallery of the types that can be drawn: column, line, pie, bar, area and XY. 3-D, stock, radar, combo and smooth scatter charts are not in the gallery.
+|A chart is a picture drawn by Python with matplotlib, so it needs a Python that has matplotlib installed. Change it with a Python macro. The Chart button opens the gallery of the types that can be drawn: column, line, pie, bar, area and XY. 3-D, stock, radar, combo and smooth scatter charts are not in the gallery.
 
 |Comment reply and resolve (writer)
 |A paragraph has one comment. To answer, edit the comment or add the answer to its text. Comments in calc can be replied to and resolved.

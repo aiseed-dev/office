@@ -16,6 +16,66 @@ Cell functions and procedures live in `.py` files in the document's folder (`off
 * Macros are the macros of the document's folder; how the sandbox treats them is in the "Sandbox" part of macro-manual.adoc. The `@name net` distinction is gone
 * Decorators (`@xw.func`, `@xw.ret`) are unnecessary too — *write a plain `def`*
 
+== Adding packages — `~/.config/officework/.venv`
+
+matplotlib and polars are not installed to begin with.
+When you want one, you install it yourself.
+It goes into `~/.config/officework/.venv` (a `.venv` in the document's folder is used first, when you trust the folder).
+
+----
+~/.config/officework/
+└── .venv/      ← packages go here
+----
+
+*The app tells you how to install.*
+When a package is missing, a command you can copy as it is appears.
+
+----
+matplotlib is missing (No module named 'matplotlib'). Install it with:
+  /home/you/.config/officework/.venv/bin/pip install matplotlib
+----
+
+This `.venv` is created when that message would appear and it does not exist yet.
+It is not created on the computer of someone who does not use Python.
+
+=== Python is not inside the app
+
+officework carries no Python of its own.
+*It uses the Python of your computer.*
+
+If there is none, install Python (on Windows, from link:https://www.python.org/[python.org] or the Microsoft Store).
+Everything that does not use Python works without it: editing documents and sheets, reading and writing docx and xlsx, and printing.
+Pivot tables are computed by the engine and need no Python either.
+
+Python is needed for charts (which also need matplotlib), forecast sheets (scipy) and macros.
+
+=== Writing in an editor
+
+Open `~/.config/officework` in your editor as it is.
+*VS Code and PyCharm both find the `.venv` next to it by themselves*, so no setting is needed for completion.
+This is why the macros and the packages live in the same place.
+
+=== Using a different Python
+
+The app looks for a Python in this order, and the first one found is used.
+
+. The `JO_PYTHON` environment variable, when it is set
+. The path chosen in the settings, "Python location"
+. The `.venv` of the open folder (only when you trust the folder; see "The macros of a folder are used only after you trust the folder" in macro-manual.adoc)
+. The `.venv` found by walking up from the app's own executable (when it runs from a source checkout)
+. `~/.config/officework/.venv` (the packages you added), unless it is broken
+. The `python3` of the computer
+
+*The third is the main point.* As with editors and JupyterLab, *if the open folder has a `.venv`, that is the one used*.
+Open the same folder in three tools and all three use the same Python.
+
+....
+work-folder/
+├── .venv/          ← officework, JupyterLab and the editor all use this
+├── report.adoc
+└── totals.ipynb
+....
+
 == Where Python runs, and what is bound
 
 [cols="1,1,1"]
@@ -723,6 +783,109 @@ After `p.text = ...` or `replace` reshuffles the runs, re-fetch from `p.runs`.
 
 The writing side is complete too — `d.add_heading(text, level)` (1–3; we do not carry level 0 = Title, and say so), `d.add_paragraph(text, style=)`, `d.add_picture`, `d.add_section()`, `d.add_table(rows, cols)`, `d.styles.add_style`, `p.add_comment(text)` (paragraph-level), and `d.core_properties`.
 The full inventory with verdicts and reasons is in link:../pysheet-gokan.ja.adoc[pysheet-gokan.ja.adoc], a working record kept in Japanese.
+
+== Doing the same to the selected range (Excel's Selection)
+
+This is the shape written most often in Excel macros: select, then press a button.
+Only the way of writing it is Python.
+
+=== Receiving the selected range
+
+[source,python]
+----
+from officework import calc as xw
+
+for cell in xw.selection():
+    cell.offset(0, 1).value = "done"
+----
+
+`xw.selection()` is the range selected on the screen.
+Looping over it with `for` gives *one cell at a time* (left to right, top to bottom).
+`offset(rows, cols)` is a neighbouring cell; `offset(0, 1)` is one to the right.
+
+`xw.press("button-id")` does what clicking that ribbon button does (`bold`, `align-center`, `instable` and so on, the same names as in the list of all operations).
+When the front tab is a document, the document's buttons apply.
+`xw.press("escape")` is the same as Esc and closes an open list or dialog.
+`xw.ui_state()` returns what is open and the text of the status bar.
+A grayed-out button and an unknown name are refused.
+`xw.press` and `xw.ui_state` work in a script you run yourself (the Terminal pane, a terminal or a notebook) and are refused in a macro that the app runs.
+
+=== Three common ones
+
+.Mark the cell beside each selected cell
+[source,python]
+----
+from officework import calc as xw
+
+for cell in xw.selection():
+    cell.offset(0, 1).value = "done"
+----
+
+.Make the selection yellow and bold
+[source,python]
+----
+from officework import calc as xw
+
+r = xw.selection()
+r.color = (255, 255, 0)
+r.font.bold = True
+----
+
+The fill applies to the whole range at once, so no `for` is needed.
+
+.Write the selected numbers times 1.1 in the next column
+[source,python]
+----
+from officework import calc as xw
+
+for cell in xw.selection():
+    v = cell.value
+    if isinstance(v, (int, float)):
+        cell.offset(0, 1).value = round(v * 1.1, 1)
+----
+
+Cells that are not numbers are skipped, so a header row selected along with the rest is left out of the calculation.
+
+However many cells are written, *one Ctrl+Z* returns to the state before the run.
+
+=== Making it a ribbon button
+
+A `.py` listed under `[project.entry-points."officework.ribbon"]` in the folder's `pyproject.toml` *becomes a ribbon button*.
+Declare it at the top of the file.
+
+[source,python]
+----
+ribbon = {"label": "Mark the selection done", "tab": "Macros"}
+
+from officework import calc as xw
+
+for cell in xw.selection():
+    cell.offset(0, 1).value = "done"
+----
+
+* `label` is the text on the button
+* `tab` is the tab to put it on; when omitted, it goes on the plug-in tab
+
+The button is placed *at the end of that tab*. The existing buttons do not move.
+
+The names `ribbon`, `label`, `icon` and `tab` can also be written in Japanese (`リボン`, `ラベル`, `アイコン`, `タブ`).
+
+=== Take care — the file runs from top to bottom
+
+A `.py` that you put there *runs from top to bottom when it is loaded*.
+Wrapping the body in a `def` means it is never called: pressing the button does nothing and only "executed" appears.
+Write the statements directly, as above.
+To group them, call the function yourself after defining it.
+
+[source,python]
+----
+def mark():
+    for cell in xw.selection():
+        cell.offset(0, 1).value = "done"
+
+
+mark()      # this call is needed
+----
 
 == Typesetting equations (officework.tex)
 
