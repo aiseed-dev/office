@@ -1894,8 +1894,14 @@ fn zip_parts(
         // read from a fixed place (ODF 1.3 Part 2, 3.3)
         let stored = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
         let packed = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        // A save to `.ots` writes the template type (ODF 1.3 part 3, 3.1)
+        let mime = if book::macros::target_extension().is_some_and(|e| e == "ots") {
+            "application/vnd.oasis.opendocument.spreadsheet-template"
+        } else {
+            "application/vnd.oasis.opendocument.spreadsheet"
+        };
         z.start_file("mimetype", stored)?;
-        z.write_all(b"application/vnd.oasis.opendocument.spreadsheet")?;
+        z.write_all(mime.as_bytes())?;
         z.start_file("content.xml", packed)?;
         z.write_all(content.as_bytes())?;
         z.start_file("styles.xml", packed)?;
@@ -1919,8 +1925,8 @@ fn zip_parts(
             z.write_all(data)?;
         }
         z.start_file("META-INF/manifest.xml", packed)?;
-        let mut m = String::from(
-            r#"<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:version="1.3" manifest:media-type="application/vnd.oasis.opendocument.spreadsheet"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>"#,
+        let mut m = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:version="1.3" manifest:media-type="{mime}"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>"#,
         );
         if settings.is_some() {
             m.push_str(r#"<manifest:file-entry manifest:full-path="settings.xml" manifest:media-type="text/xml"/>"#);

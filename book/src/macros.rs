@@ -43,6 +43,13 @@ impl Drop for TargetGuard {
     }
 }
 
+/// The lower-case extension of the file the save in progress writes to (set by
+/// [`with_target`] or [`TargetGuard`]), `None` outside a save. The ODF writers read it to
+/// write the template types (`.ott`, `.ots`).
+pub fn target_extension() -> Option<String> {
+    TARGET_EXT.with(|c| c.borrow().clone())
+}
+
 /// True when the save in progress goes to a macro-enabled extension
 pub fn keep_vba() -> bool {
     TARGET_EXT.with(|c| c.borrow().as_deref().is_some_and(|e| matches!(e, "docm" | "dotm" | "xlsm" | "xltm")))
@@ -69,7 +76,23 @@ pub fn retarget_main_type(ct: &str) -> String {
         "dotm" => (&[(WORD_TMPL, WORD_TMPL_M), (WORD_DOC, WORD_TMPL_M), (WORD_DOC_M, WORD_TMPL_M)], None),
         "xlsm" => (&[(XL_BOOK, XL_BOOK_M), (XL_TMPL, XL_BOOK_M), (XL_TMPL_M, XL_BOOK_M)], None),
         "xltm" => (&[(XL_TMPL, XL_TMPL_M), (XL_BOOK, XL_TMPL_M), (XL_BOOK_M, XL_TMPL_M)], None),
-        _ => (&[(WORD_DOC_M, WORD_DOC), (WORD_TMPL_M, WORD_TMPL), (XL_BOOK_M, XL_BOOK), (XL_TMPL_M, XL_TMPL)], None),
+        // A template (ECMA-376 Part 1, 11.3 / 15.2.12 content types) is the same package with
+        // the template main type
+        "dotx" => (&[(WORD_DOC, WORD_TMPL), (WORD_DOC_M, WORD_TMPL), (WORD_TMPL_M, WORD_TMPL)], None),
+        "xltx" => (&[(XL_BOOK, XL_TMPL), (XL_BOOK_M, XL_TMPL), (XL_TMPL_M, XL_TMPL)], None),
+        // Any other target is a plain document: what was opened from a template or a
+        // macro-enabled file is written with the document type
+        _ => (
+            &[
+                (WORD_DOC_M, WORD_DOC),
+                (WORD_TMPL_M, WORD_DOC),
+                (WORD_TMPL, WORD_DOC),
+                (XL_BOOK_M, XL_BOOK),
+                (XL_TMPL_M, XL_BOOK),
+                (XL_TMPL, XL_BOOK),
+            ],
+            None,
+        ),
     };
     let _ = to;
     for (from, to) in pairs {
@@ -180,5 +203,29 @@ mod tests {
         assert_eq!(ooxml(&["xl/vbaProject.bin"], ""), vec!["vba"]);
         assert_eq!(ooxml(&["word/document.xml"], "application/vnd.ms-word.document.macroEnabled.main+xml"), vec!["vba"]);
         assert_eq!(describe(&["basic".into(), "event-listener".into()]), "Basic, event listeners");
+    }
+}
+
+#[cfg(test)]
+mod template_tests {
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn a_template_target_gets_the_template_type_and_any_other_target_the_document_type() {
+        let doc = format!("\"{WORD_DOC}\"");
+        let tmpl = format!("\"{WORD_TMPL}\"");
+        let sheet = format!("\"{XL_BOOK}\"");
+        let stmpl = format!("\"{XL_TMPL}\"");
+        with_target(Path::new("a.DOTX"), || {
+            assert!(!keep_vba());
+            assert_eq!(retarget_main_type(&doc), tmpl);
+        });
+        with_target(Path::new("a.xltx"), || assert_eq!(retarget_main_type(&sheet), stmpl));
+        // What was opened from a template and is saved under a document name is a document
+        with_target(Path::new("a.docx"), || assert_eq!(retarget_main_type(&tmpl), doc));
+        with_target(Path::new("a.xlsx"), || assert_eq!(retarget_main_type(&stmpl), sheet));
+        with_target(Path::new("a.ots"), || assert_eq!(target_extension().as_deref(), Some("ots")));
+        assert_eq!(target_extension(), None);
     }
 }

@@ -303,7 +303,7 @@ impl PyBook {
         let bytes = std::fs::read(path)
             .map_err(|e| PyIOError::new_err(format!("{path}: 読めない: {e}")))?;
         // An .ods opens through the reader the app uses (sheet::ods)
-        if path.to_ascii_lowercase().ends_with(".ods") {
+        if path.to_ascii_lowercase().ends_with(".ods") || path.to_ascii_lowercase().ends_with(".ots") {
             let (mut book, rep) = sheet::ods::read(std::io::Cursor::new(&bytes))
                 .map_err(|e| PyIOError::new_err(format!("{path}: ods として読めない: {e}")))?;
             recalc_all(&mut book);
@@ -469,7 +469,9 @@ impl PyBook {
         }
         // `.ods` is written by the writer the app uses (sheet::ods); what it
         // cannot write is named on stderr, never dropped in silence
-        if std::path::Path::new(path).extension().is_some_and(|e| e.eq_ignore_ascii_case("ods")) {
+        if std::path::Path::new(path).extension().is_some_and(|e| e.eq_ignore_ascii_case("ods") || e.eq_ignore_ascii_case("ots")) {
+            // An `.ots` is written as the template type
+            let _target = book::macros::TargetGuard::new(std::path::Path::new(path));
             let (bytes, rep) = sheet::ods::write(&g.book);
             for (what, n) in &rep.left_out {
                 eprintln!("{path}: not written to ods: {what} x {n}");

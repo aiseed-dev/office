@@ -545,7 +545,13 @@ pub fn write_with<D: Write + Seek>(doc: &Document, dst: D, opts: &Options) -> Re
         z.write_all(data).map_err(|e| e.to_string())
     };
     // The mimetype comes first and unpacked (ODF 1.3 part 2, 3.3)
-    put("mimetype", stored, b"application/vnd.oasis.opendocument.text")?;
+    // A save to `.ott` writes the template type (ODF 1.3 part 3, 3.1)
+    let mime = if book::macros::target_extension().is_some_and(|e| e == "ott") {
+        "application/vnd.oasis.opendocument.text-template"
+    } else {
+        "application/vnd.oasis.opendocument.text"
+    };
+    put("mimetype", stored, mime.as_bytes())?;
     put("content.xml", packed, content.as_bytes())?;
     put("styles.xml", packed, styles.as_bytes())?;
     put("meta.xml", packed, meta.as_bytes())?;
@@ -556,7 +562,9 @@ pub fn write_with<D: Write + Seek>(doc: &Document, dst: D, opts: &Options) -> Re
     let mut m = String::from(concat!(
         r#"<?xml version="1.0" encoding="UTF-8"?>"#,
         r#"<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3">"#,
-        r#"<manifest:file-entry manifest:full-path="/" manifest:version="1.3" manifest:media-type="application/vnd.oasis.opendocument.text"/>"#,
+    ));
+    let _ = write!(m, r#"<manifest:file-entry manifest:full-path="/" manifest:version="1.3" manifest:media-type="{mime}"/>"#);
+    m.push_str(concat!(
         r#"<manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/>"#,
         r#"<manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/>"#,
         r#"<manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>"#,

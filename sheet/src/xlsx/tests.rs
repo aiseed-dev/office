@@ -2866,6 +2866,35 @@ mod print_extras_roundtrip_tests {
     }
 
     #[test]
+    fn saving_to_an_xltx_writes_the_template_type_and_an_xlsx_after_it_the_workbook_type() {
+        let mut b = Book::new();
+        b.sheets[0].set(Pos::parse("A1").unwrap(), Cell::input("見積書"));
+        let ct_of = |bytes: Vec<u8>| {
+            let mut z = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+            let mut out = String::new();
+            std::io::Read::read_to_string(&mut z.by_name("[Content_Types].xml").unwrap(), &mut out).unwrap();
+            out
+        };
+        let mut tmpl = Cursor::new(Vec::new());
+        {
+            let _target = book::macros::TargetGuard::new(std::path::Path::new("見積書.xltx"));
+            write(&b, &mut tmpl).expect("writes");
+        }
+        let tmpl = tmpl.into_inner();
+        assert!(ct_of(tmpl.clone()).contains("spreadsheetml.template.main+xml"));
+        // The template is the original of a workbook saved under a workbook name
+        let (back, _) = read(Cursor::new(tmpl.clone())).expect("a template reads");
+        assert_eq!(back.sheets[0].get(Pos::parse("A1").unwrap()).unwrap().value.display(), "見積書");
+        let mut plain = Cursor::new(Vec::new());
+        {
+            let _target = book::macros::TargetGuard::new(std::path::Path::new("見積書.xlsx"));
+            write_with(&back, Some(Cursor::new(tmpl)), &mut plain).expect("writes");
+        }
+        let ct = ct_of(plain.into_inner());
+        assert!(ct.contains("spreadsheetml.sheet.main+xml") && !ct.contains("template.main"), "{ct}");
+    }
+
+    #[test]
     fn fit_to_paper_and_vertical_page_breaks_round_trip() {
         let mut b = Book::new();
         b.sheets[0].set(Pos::parse("A1").unwrap(), Cell::input("x"));

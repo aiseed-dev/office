@@ -32,7 +32,13 @@ pub fn read<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
     if let Ok(mut f) = zip.by_name("mimetype") {
         let _ = f.read_to_string(&mut mimetype);
     }
-    if !mimetype.is_empty() && mimetype.trim() != "application/vnd.oasis.opendocument.spreadsheet" {
+    // An `.ots` (the template type, ODF 1.3 part 3, 3.1) holds the same content and styles
+    if !mimetype.is_empty()
+        && !matches!(
+            mimetype.trim(),
+            "application/vnd.oasis.opendocument.spreadsheet" | "application/vnd.oasis.opendocument.spreadsheet-template"
+        )
+    {
         return Err(format!("表計算の文書ではありません({})", mimetype.trim()));
     }
     let mut content = String::new();

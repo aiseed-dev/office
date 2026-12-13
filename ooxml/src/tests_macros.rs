@@ -114,3 +114,23 @@ fn a_docx_saved_as_docm_gets_the_macro_enabled_type_and_no_project() {
     std::io::Read::read_to_string(&mut zip::ZipArchive::new(Cursor::new(out)).unwrap().by_name("[Content_Types].xml").unwrap(), &mut ct).unwrap();
     assert!(ct.contains("document.macroEnabled.main+xml"), "{ct}");
 }
+
+#[test]
+fn a_dotx_is_the_template_type_and_a_docx_saved_from_it_is_the_document_type() {
+    let (doc, _) = crate::read(Cursor::new(package(false))).unwrap();
+    let ct_of = |out: Vec<u8>| {
+        let mut ct = String::new();
+        std::io::Read::read_to_string(&mut zip::ZipArchive::new(Cursor::new(out)).unwrap().by_name("[Content_Types].xml").unwrap(), &mut ct).unwrap();
+        ct
+    };
+    let (tmpl, _) = save_as(&doc, None, "b.dotx");
+    let ct = ct_of(tmpl.clone());
+    assert!(ct.contains("wordprocessingml.template.main+xml") && !ct.contains("document.main"), "{ct}");
+    // A template reads like the document it holds
+    let (back, _) = crate::read(Cursor::new(tmpl.clone())).unwrap();
+    assert_eq!(back.paragraphs().count(), doc.paragraphs().count());
+    // Saved under a document name with the template as the original, it is a document
+    let (out, _) = save_as(&back, Some(tmpl), "c.docx");
+    let ct = ct_of(out);
+    assert!(ct.contains("wordprocessingml.document.main+xml") && !ct.contains("template.main"), "{ct}");
+}

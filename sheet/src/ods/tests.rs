@@ -739,3 +739,27 @@ fn elements_nested_100000_deep_are_read_without_recursion() {
         let _ = r;
     }
 }
+
+#[test]
+fn an_ots_is_the_spreadsheet_template_type_and_reads_back_as_the_same_workbook() {
+    use book::{Cell, Pos};
+    let mut b = book::Book::new();
+    b.sheets[0].set(Pos::new(0, 0), Cell::input("見積書"));
+    let as_text = |bytes: &[u8], name: &str| {
+        let mut z = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+        let mut s = String::new();
+        std::io::Read::read_to_string(&mut z.by_name(name).unwrap(), &mut s).unwrap();
+        s
+    };
+    let bytes = {
+        let _target = book::macros::TargetGuard::new(std::path::Path::new("見積書.ots"));
+        super::write(&b).0
+    };
+    assert_eq!(as_text(&bytes, "mimetype"), "application/vnd.oasis.opendocument.spreadsheet-template");
+    assert!(as_text(&bytes, "META-INF/manifest.xml")
+        .contains(r#"manifest:media-type="application/vnd.oasis.opendocument.spreadsheet-template""#));
+    let (back, _) = read(bytes);
+    assert_eq!(back.sheets[0].get(Pos::new(0, 0)).unwrap().value.display(), "見積書");
+    // An .ods written next is the spreadsheet type again
+    assert_eq!(as_text(&super::write(&b).0, "mimetype"), "application/vnd.oasis.opendocument.spreadsheet");
+}

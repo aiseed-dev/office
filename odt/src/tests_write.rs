@@ -2751,3 +2751,23 @@ fn the_rows_that_stay_whole_and_the_fixed_heights_come_back_the_same() {
     assert_eq!(c.matches("style:row-height=").count(), 2, "{c}");
     assert_eq!(c.matches("style:min-row-height=").count(), 1, "{c}");
 }
+
+#[test]
+fn an_ott_is_the_text_template_type_and_reads_back_as_the_same_document() {
+    let d = built("<text:p>見積書</text:p>", "", "");
+    let (plain, _) = again(&d);
+    let bytes = {
+        let _target = book::macros::TargetGuard::new(std::path::Path::new("見積書.ott"));
+        super::write_bytes(&d).expect("write").0
+    };
+    let mime = part(&bytes, "mimetype");
+    assert_eq!(mime, "application/vnd.oasis.opendocument.text-template");
+    assert!(part(&bytes, "META-INF/manifest.xml").contains(r#"manifest:media-type="application/vnd.oasis.opendocument.text-template""#));
+    // The first entry stays the unpacked mimetype
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(&bytes)).unwrap();
+    assert_eq!(z.by_index(0).unwrap().name(), "mimetype");
+    let (back, _) = super::read(std::io::Cursor::new(&bytes)).expect("an ott reads");
+    assert_same(&plain, &back);
+    // An .odt written next is the document type again
+    assert_eq!(part(&super::write_bytes(&d).unwrap().0, "mimetype"), "application/vnd.oasis.opendocument.text");
+}

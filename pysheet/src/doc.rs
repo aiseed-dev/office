@@ -599,6 +599,8 @@ impl PyDoc {
                 kumihan::theme::compose(&g.doc, &kumihan::theme::default_theme())
             };
             let mut buf = std::io::Cursor::new(Vec::new());
+            // An `.ott` is written as the template type
+            let _target = book::macros::TargetGuard::new(std::path::Path::new(path));
             let rep = odt::write_with(&doc, &mut buf, &odt::WriteOptions::default())
                 .map_err(|e| PyIOError::new_err(format!("{path}: 書けない: {e}")))?;
             std::fs::write(path, buf.into_inner())
@@ -3526,9 +3528,9 @@ fn align_of(v: &str) -> Option<kumihan::Align> {
 
 
 
-/// Whether the path ends in `.odt` (case does not matter)
+/// Whether the path ends in `.odt` or `.ott`, its template type (case does not matter)
 fn is_odt(path: &str) -> bool {
-    std::path::Path::new(path).extension().is_some_and(|e| e.eq_ignore_ascii_case("odt"))
+    std::path::Path::new(path).extension().is_some_and(|e| e.eq_ignore_ascii_case("odt") || e.eq_ignore_ascii_case("ott"))
 }
 
 /// Whether the path ends in `.md` (case does not matter)
