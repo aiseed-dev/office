@@ -419,6 +419,13 @@ pub struct Pap {
     pub left: Option<i16>,
     pub right: Option<i16>,
     pub first: Option<i16>,
+    /// The same indents in hundredths of a character (East Asian layout), and the spacing in
+    /// hundredths of a line
+    pub dxc_left: Option<i16>,
+    pub dxc_right: Option<i16>,
+    pub dxc_first: Option<i16>,
+    pub dyl_before: Option<i16>,
+    pub dyl_after: Option<i16>,
     pub before: Option<u16>,
     pub after: Option<u16>,
     pub line: Option<(i16, u16)>,
@@ -484,6 +491,11 @@ pub fn apply_pap(p: &mut Pap, g: &[u8]) {
             0x840E | 0x845D => p.right = Some(i16_at(d, 0)),
             0x840F | 0x845E => p.left = Some(i16_at(d, 0)),
             0x8411 | 0x8460 => p.first = Some(i16_at(d, 0)),
+            0x4455 => p.dxc_right = Some(i16_at(d, 0)),
+            0x4456 => p.dxc_left = Some(i16_at(d, 0)),
+            0x4457 => p.dxc_first = Some(i16_at(d, 0)),
+            0x4458 => p.dyl_before = Some(i16_at(d, 0)),
+            0x4459 => p.dyl_after = Some(i16_at(d, 0)),
             0xA413 => p.before = Some(u16_at(d, 0)),
             0xA414 => p.after = Some(u16_at(d, 0)),
             0x6412 => p.line = Some((i16_at(d, 0), u16_at(d, 2))),
@@ -601,16 +613,22 @@ impl Pap {
         tg("autoSpaceDN", self.auto_dn, &mut o);
         tg("bidi", self.bidi, &mut o);
         tg("suppressAutoHyphens", self.no_hyph, &mut o);
-        if self.before.is_some() || self.after.is_some() || self.line.is_some() || self.before_auto.is_some() || self.after_auto.is_some() {
+        if self.before.is_some() || self.after.is_some() || self.line.is_some() || self.before_auto.is_some() || self.after_auto.is_some() || self.dyl_before.is_some() || self.dyl_after.is_some() {
             o += "<w:spacing";
             if let Some(b) = self.before {
                 o += &format!(" w:before=\"{b}\"");
+            }
+            if let Some(b) = self.dyl_before {
+                o += &format!(" w:beforeLines=\"{b}\"");
             }
             if self.before_auto == Some(true) {
                 o += " w:beforeAutospacing=\"1\"";
             }
             if let Some(a) = self.after {
                 o += &format!(" w:after=\"{a}\"");
+            }
+            if let Some(b) = self.dyl_after {
+                o += &format!(" w:afterLines=\"{b}\"");
             }
             if self.after_auto == Some(true) {
                 o += " w:afterAutospacing=\"1\"";
@@ -627,13 +645,26 @@ impl Pap {
             }
             o += "/>";
         }
-        if self.left.is_some() || self.right.is_some() || self.first.is_some() {
+        if self.left.is_some() || self.right.is_some() || self.first.is_some() || self.dxc_left.is_some() || self.dxc_right.is_some() || self.dxc_first.is_some() {
             o += "<w:ind";
             if let Some(l) = self.left {
                 o += &format!(" w:left=\"{l}\"");
             }
+            if let Some(l) = self.dxc_left {
+                o += &format!(" w:leftChars=\"{l}\"");
+            }
             if let Some(r) = self.right {
                 o += &format!(" w:right=\"{r}\"");
+            }
+            if let Some(r) = self.dxc_right {
+                o += &format!(" w:rightChars=\"{r}\"");
+            }
+            if let Some(f) = self.dxc_first {
+                if f < 0 {
+                    o += &format!(" w:hangingChars=\"{}\"", -(f as i32));
+                } else {
+                    o += &format!(" w:firstLineChars=\"{f}\"");
+                }
             }
             if let Some(f) = self.first {
                 if f < 0 {

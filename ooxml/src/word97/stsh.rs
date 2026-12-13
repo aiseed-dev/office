@@ -80,7 +80,17 @@ pub fn style_id(s: &Style) -> String {
         85 => "Hyperlink".into(),
         105 => "TableNormal".into(),
         107 => "NoList".into(),
-        _ => format!("S{}", s.istd),
+        _ => {
+            // Word writes the style name without spaces as the id; names with other
+            // characters keep the numbered form
+            let n = s.name.split(',').next().unwrap_or("");
+            let id: String = n.chars().filter(|c| !c.is_whitespace()).collect();
+            if !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') && !id.starts_with(|c: char| c.is_ascii_digit()) {
+                id
+            } else {
+                format!("S{}", s.istd)
+            }
+        }
     }
 }
 

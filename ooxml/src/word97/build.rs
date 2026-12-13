@@ -710,9 +710,6 @@ impl<'a> Builder<'a> {
             let base = self.stsh.base_toggles(pstyle, cstyle);
             let mut chp = Chp::default();
             apply_chp(&mut chp, g, &base);
-            if std::env::var_os("WORD97_DEBUG").is_some() {
-                eprintln!("cp {cp}..{end}: {:?}", sprms(g).iter().map(|(s, d)| format!("{s:04X}:{d:02X?}")).collect::<Vec<_>>());
-            }
             let rpr_inner = chp.xml(&self.fonts, &sid);
             let rpr = if rpr_inner.is_empty() { String::new() } else { format!("<w:rPr>{rpr_inner}</w:rPr>") };
             let mut rb = RunBuf { rpr: &rpr, inner: String::new(), text: vec![], instr: false };
@@ -900,7 +897,8 @@ impl<'a> Builder<'a> {
                 _ => s.sti == 107,
             };
             o += &format!("<w:style w:type=\"{ty}\"{} w:styleId=\"{}\">", if default { " w:default=\"1\"" } else { "" }, style_id(s));
-            let name = if s.name.is_empty() { style_id(s) } else { s.name.clone() };
+            // "Normal,para": the names after a comma are aliases
+            let name = if s.name.is_empty() { style_id(s) } else { s.name.split(',').next().unwrap_or("").to_string() };
             o += &format!("<w:name w:val=\"{}\"/>", esc(&name));
             if s.base != 0x0FFF && s.base != s.istd && (s.base as usize) < self.stsh.styles.len() && self.stsh.styles[s.base as usize].is_some() {
                 o += &format!("<w:basedOn w:val=\"{}\"/>", sid(s.base));
@@ -1009,13 +1007,6 @@ impl<'a> Builder<'a> {
                 }
             }
             sec_xml.push((*end, format!("{refs}{}", sep.xml())));
-        }
-        if std::env::var_os("WORD97_DEBUG").is_some() {
-            eprintln!("hdd cps {hcps:?} start {hdd_start} ccp {:?}", self.ccp);
-            for w in hcps.windows(2) {
-                let (a, b) = (hdd_start + w[0], hdd_start + w[1]);
-                eprintln!("  story {a}..{b}: {:?}", String::from_utf16_lossy(&self.text[a.min(self.text.len() as u32) as usize..b.min(self.text.len() as u32) as usize]));
-            }
         }
         // main text
         let body = self.story(&mut st, Kind::Main, 0, self.ccp[0], &sec_xml);
