@@ -386,6 +386,16 @@ icon_swap = {
     "spreadsheeteditor": {
         "insimage": "insimage-c",     # 表の画像の絵(文章のとは別に描いてある)
         "prot-doc": "protect-sheet",  # シートを守る絵
+        # Euro-Office's Formula tab uses btn-finance and btn-logic
+        # (FormulaTab.js); the generic icon names are not those drawings.
+        "financial": "btn-finance",
+        "logical": "btn-logic",
+    },
+    "documenteditor": {
+        # Euro-Office's References tab (Links.js): Cross-reference uses
+        # btn-cross-reference and Table of figures uses btn-contents.
+        "crossref": "btn-cross-reference",
+        "tof": "contents",
     },
 }
 
