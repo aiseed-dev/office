@@ -69,7 +69,7 @@ What's here is only what has been verified.
 |Merge & Center |Same |The same four choices as Excel. *Values other than the top-left one are lost* (if the top-left is empty, the first content is moved there with its formatting first). No confirmation dialog — the status bar says what happened, and one Ctrl+Z takes it back; the design keeps a hidden value from feeding SUM and letting a report lie quietly
 |Insert shapes (AutoShapes) |Different |Six only (rectangle, rounded rectangle, ellipse, right arrow, diamond, line). You can put text inside them. There is no large gallery
 |Manipulating and formatting shapes |Same |Move, resize, rotate (Shift for 15°), Ctrl+click multi-select with align/distribute, z-order, and a fill/line/shadow panel. Round-trips with xlsx
-|Grouping shapes |Not yet |The button is gray, marking the place only. For now, multi-select and move them together
+|Grouping shapes |Same |Layout > Group. Ctrl+click to add shapes, then press it. Press it on a group to ungroup
 |Insert a picture |Different |PNG/JPEG/BMP/GIF. Move, resize, Del. Rotation and cropping are pending. *Pictures that were already in a workbook from elsewhere cannot be moved* (so the original isn't damaged — and we say so)
 |Text box |Different |A rectangle shape with text in it. No paragraph settings (bullets and the like)
 |Line break inside a cell (Alt+Enter) |Same |Wrap text is on Home as well
@@ -91,16 +91,16 @@ For details see the link:calc-manual.adoc[calc manual].
 |Excel's name |Mark |How it works here
 
 |Change the font and font size |Same |Pick from the Home lists (the button shows the current value). Only the Japanese-capable fonts present on this machine are listed; if there are none, we say "not found". Sizes are a list from 6 to 72, plus "Grow/Shrink" stepping 4–72pt one point at a time. There is no box for typing an arbitrary size
-|Bold, italic, underline, strikethrough |Same |Toggled from the Home buttons (the Ctrl+B/I/U/5 keys are not wired — see the shortcut table). Italic slants only when the font has an italic face, so Japanese fonts don't slant (we don't fake it). No double or accounting underline variants
+|Bold, italic, underline, strikethrough |Same |From the Home buttons, or Ctrl+B / I / U / 5. Italic slants only when the font has an italic face, so Japanese fonts don't slant. There are no double or accounting underline variants
 |Font color and fill color |Same |The Home buttons open a palette (font color: automatic + 10 colors; fill: no fill + 5 light + 5 dark). "Other (type RRGGBB)…" takes a code directly. There is no eyedropper and no grid of theme colors. No gradient or pattern fills (solid only)
 |Draw borders (outline, all borders, thick, double, colored) |Different |We don't carry stamps like "Thick Bottom Border". We carry exactly two orthogonal things — a place (nine of them: bottom, top, left, right, outline, all borders, inner vertical, inner horizontal, clear) chosen from a grid palette of icons, and a pen (twelve line styles, plus color) chosen separately. Want a thick outline? Set the pen to medium and choose outline. The palette doesn't close when you apply, so you can build a form's frame with repeated clicks. Round-trips with xlsx
-|Diagonal border in a cell |Not yet |A cell has four edges only; the diagonal isn't in the model. Diagonal borders in someone else's xlsx are not read and *are lost on save* (one of the few places where the original isn't carried over). If the diagonal means "void", strikethrough or a line shape stands in for now
+|Diagonal border in a cell |Different |There is no button for drawing a diagonal border. Diagonal borders in someone else's xlsx are read, shown, printed and kept on save
 |Text alignment (left/center/right, top/middle/bottom, justify) |Same |The Home buttons give three horizontal plus justify, and three vertical. The defaults match Excel — numbers right, text left, vertical at the bottom. Justify turns wrapping on with it (you need wrapping in order to justify). There is no distributed alignment
 |Wrap text |Same |Toggled from the Home button. Both the on-screen drawing and the xlsx (wrapText) round trip are in place. It works together with an in-cell line break (Alt+Enter)
-|Shrink to fit |Not yet |There is no toggle button yet. Cells that already carry it from xlsx are read correctly, drawn shrunk until they fit the width, and not lost on save — only the control is missing
+|Shrink to fit |Same |It is in the right panel's Cell settings. The text is shrunk until it fits the width
 |Vertical and angled text (text orientation) |Different |The "Text orientation" button on Home offers six presets (no angle, 45° up / 45° down, 90° up / 90° down, vertical = one character stacked on the next) plus "Other (type an angle)…" for −90 to 90 degrees. The current orientation gets a ✓, and the value round-trips. But *the screen does not rotate the glyphs* — anything other than 0° is shown as characters stacked one per line. That is exactly what Japanese forms want for vertical headings, but 45° text only slants once you open it in Excel
 |Superscript and subscript |Different |Subscript toggles from a Home button and round-trips. Superscript isn't in the model and is pending (no button on calc's Home)
-|Indent (inside a cell) |Not yet |calc has neither an indent button nor a field in the model (writer's paragraphs do have one). For now, type leading spaces or split the column
+|Indent (inside a cell) |Same |Use Home > Increase Indent and Decrease Indent, or the right panel's Cell settings
 |Cell styles (the built-in set: Heading, Good/Bad and so on) |Different |"Cell Styles" on Home offers ten (Normal, Heading, Title, Good/Bad/Neutral, Note, Calculation, Currency, Percent). Choosing one applies formatting to the selection, and a single Ctrl+Z takes it back. There is no big gallery, no registering your own style, and no "modify style" that updates everywhere — what gets applied is plain formatting, so you fix it by fixing the formatting
 |Workbook themes and theme colors |Different |There is no switch for a whole theme (colors + fonts + effects); Layout > "Change color scheme" swaps between four color sets (Office, warm, cool, ink). Theme-derived colors remember where they came from and round-trip, so changing the scheme moves those cells' colors with it, and saving doesn't flatten them to rgb. "Interface theme" on the View tab is the light/dark of the screen, not the workbook's theme (cells stay white). We don't carry theme font or effect sets
 |The Format Cells dialog (Ctrl+1) |Different |Not a six-tab dialog but the "Cell format" panel — borders, fill, font color, font effects, alignment, wrapping and number format laid out on one sheet as a toolbox. Its label on Home is "Format cells" (the panel's own title is "Cell format"). It isn't modal: leave it open and keep re-selecting ranges (close with ✕ or Esc), and every button is one Ctrl+Z per step. The Ctrl+1 key isn't wired
@@ -187,35 +187,36 @@ For number formats, see "Formatting" in the link:calc-manual.adoc[calc manual].
 
 == Find, replace, and Go To
 
-Find is a single panel that asks for the search text and then the replacement — leave the replacement empty and it's find only.
-The biggest difference from Excel is that *there is no Options expander*.
-Find is always fixed to "case sensitive, partial match, current sheet only", which is the opposite of Excel's default (insensitive), so it's easy to feel that nothing is being found.
+Find and replace is a panel that opens on the left of the screen.
+Ctrl+F opens it for find only. Ctrl+H and Home > Replace open it with replace.
+The search button in the left rail and the magnifier at the right end of the tab row open it too.
+As you type, it counts the matches and shows the count with previous and next arrows.
+A results list (sheet, cell, value, formula) is shown; click a row to go to that cell.
 For details see the link:calc-manual.adoc[calc manual].
 
 [cols="1,1,1"]
 |===
 |Excel's name |Mark |How it works here
 
-|Find (Ctrl+F to look for text, Find Next) |Different |The way in is the "Replace" button on Home, or the 🔍 at the right edge of the sheet tab strip. Two panels come in sequence (search text → replacement). Press Enter with the replacement empty and it's find only — it searches from the cell after the current one (rows, then columns) and wraps to the top at the end. The count and address appear in the status bar, and the words stay in the panel next time, so repeated empty Enters hop from hit to hit. Ctrl+F and Ctrl+H are assigned but have no receiver in calc; pressing them does nothing
-|Replace (Ctrl+H, Replace All) |Different |Fill in the replacement in the same panel and press Enter, and the whole current sheet is replaced at once (including text inside formulas). Formatting is preserved, we report how many places changed, and one Ctrl+Z takes it back. It acts on the entire sheet even with a range selected, and rows hidden by a filter are replaced too
-|Replacing one at a time (the "Replace" button, the "Find All" list window) |Not yet |Replace is bulk only; there is no one-at-a-time confirmation and no window listing the matches. Scout the hits with empty-Enter find, replace in bulk, and Ctrl+Z if you don't like it — that's the way for now
-|Find options (Match case, Match entire cell contents) |Not yet |There is no options expander at all. Find is always fixed to "case sensitive, partial match" (full-width vs half-width and hiragana vs katakana are distinguished too). There is no switch for picking up whole-cell matches only
-|Wildcard search (\* and ?, with the ~ escape) |Not yet |\* and ? are treated as ordinary characters. Since plain find is always a partial match, "contains" needs no \*, but the "starts with A and ends with B" pattern can't be expressed. The formula side is the same: SEARCH only ignores case, and text criteria in COUNTIF and SUMIF are exact matches, so to sift by pattern, combine FILTER and FIND, or for anything complex go to regular expressions under Data > Python
-|Find by format, replace formatting (finding only the yellow-filled cells) |Not yet |Find looks at text only; there is no way to key on formatting. Replace preserves the original formatting (and there is no path to swap formatting wholesale either). Sorting keyed on color, "put the selected cell's color on top", sometimes stands in for the neighboring job
-|Switching where to look (sheet / whole workbook) |Not yet |Both find and replace are always the current sheet. There is no switch for searching the whole workbook at once; change sheets and press 🔍 again
-|Switching what to look at (formulas / values / comments) |Different |There is no switch: we always search both the formula as typed and the displayed value (text inside =SUM matches, and so does the look of 3.14). Replacement acts on the formula side only. We don't look inside cell comments
-|Switching direction (by rows / by columns, search up) |Not yet |The order is fixed to rows-then-columns, and there is no backwards search. It wraps around to the top at the end, so one lap meets everything
-|Go To (F5/Ctrl+G, typing an address into the Name Box) |Different |Type B12, A1:C9 or a defined name into the Name Box and press Enter to jump there (a range becomes the selection). Typing an unknown name to name the current selection works too, just as in Excel's Name Box. But there is no F5/Ctrl+G window or key, and the Name Box only takes what's on the current sheet — the `Sheet2!A1` form isn't accepted, and names are held per sheet. To reach another sheet, step on its tab, or jump by hyperlink
-|Go To Special (bulk-select blanks, constants, formulas, conditionally formatted cells, validated cells) |Not yet |There is no tool for picking out cells by condition. Follow blanks or conditionally formatted cells by eye, use formulas such as FILTER and COUNTBLANK, or sift them out with Data > Python for now
-|Jump to precedents and dependents (Go To Special's precedents/dependents, tracing) |Different |The Formulas tab's tracing takes this job — it lights up the precedent/dependent cells rather than drawing arrows, and reports the count ("Remove Arrows" clears it). The selection does not jump to what lights up
-|Select visible cells only (Alt+; — copying only the rows a filter leaves showing) |Not yet |There is no visible-cells selection. Filtering is only an appearance and isn't even kept on save, so if you want just the visible rows, spill them elsewhere with FILTER, or extract them with =PY. For the sum, average and count "of what's showing", the status bar statistics are the proper path today
+|Find (Ctrl+F to look for text, Find Next) |Same |Type into the Find box and every match is counted. The arrows move through them, and clicking a row of the results list moves there too. "Look in" starts as Formulas
+|Replace (Ctrl+H, Replace All) |Same |"Replace" changes one match, "Replace All" changes all of them and says how many. Each is one Ctrl+Z step. It refuses while the sheet is protected. Cell formatting stays as it was
+|Replacing one at a time (the "Replace" button, the "Find All" list window) |Same |"Replace" changes the current match and moves to the next
+|Find options (Match case, Match entire cell contents) |Same |"Case sensitive" and "Entire cell contents" under the search options. The default is case-insensitive partial match
+|Switching where to look (sheet / whole workbook) |Same |"Within" offers Sheet, Workbook and Specific range
+|Switching what to look at (formulas / values / comments) |Different |"Look in" offers Formulas or Values. Values are searched as shown (a date as `2025/8/31`, a number as `16,000`). Comments are not searched
+|Switching direction (by rows / by columns, search up) |Same |"Search" offers By rows or By columns
+|Wildcard search (\* and ?, with the ~ escape) |Not yet |\* and ? are plain characters in the search, as in SEARCH and COUNTIF. To match a pattern, combine FILTER with FIND, or use a Python regular expression from Data > Python
+|Find by format, replace formatting (finding only the yellow-filled cells) |Not yet |Only text can be searched for, not formatting
+|Go To (F5/Ctrl+G, typing an address into the Name Box) |Different |Ctrl+G or F5 moves to the Name Box. Type B12, A1:C9 or a defined name and press Enter to go there (a range becomes the selection). There is no Go To window
+|Go To Special (bulk-select blanks, constants, formulas, conditionally formatted cells, validation cells) |Not yet |Cells cannot be selected by condition. Use formulas such as FILTER and COUNTBLANK, or Data > Python
+|Jump to precedents and dependents (Go To Special's precedents/dependents, tracing) |Different |The tracing buttons on the Formula tab draw arrows to precedents and dependents, and "Remove Arrows" clears them
+|Select visible cells only (Alt+; — copying only the rows a filter leaves showing) |Not yet |There is no command to select only visible cells. To get just the visible rows, spill them elsewhere with FILTER. The status bar shows the sum, average and count of what is visible
 |===
 
 == Bringing data in from other systems (Get & Transform / connectors)
 
 Excel's answer is Power Query and Copilot connectors — have your core business data indexed in the cloud, then pull it into the grid. *officework's answer is local*: the data never leaves your internal network.
 An import always brings in the values as of that moment, and no query definition is left behind in the workbook.
-Examples: link:../../templates/README.md[the inquiry ledger] and link:../../sample/README.md[the order ledger].
 
 [cols="1,1,1"]
 |===
@@ -227,15 +228,15 @@ Examples: link:../../templates/README.md[the inquiry ledger] and link:../../samp
 |From Web |Different |There is no built-in button. Put a procedure (.py) in the document's folder, list it under `officework.plugins` in `pyproject.toml`, and run it with `@name` — plugins code is your own, so the network is available as usual (the `net` suffix is no longer needed). *A procedure can never be started from a workbook*
 |From Database |Different |There is no GUI connector. A procedure in plugins queries the database with polars or the like. Drivers live in your own Python environment
 |From Another Workbook |Different |Data tab > "External link" imports a whole sheet from another xlsx *as values* (formulas become values; the source workbook's name goes into the sheet name)
-|Live external references (=[Book1.xlsx]…) and Edit Links |By design |So that no form ever goes out with broken or stale references (a deliberate trade-off recorded in link:../guide-tsukiawase-2.ja.adoc[the ledger]). If you want current numbers, import again
-|Shaping data in the Power Query Editor |Different |You write the shaping in polars (Python) — the code itself is the written procedure. There is no M language and no recorded list of steps (link:../sekkei/python.ja.adoc[design])
+|Live external references (=[Book1.xlsx]…) and Edit Links |By design |So that no form ever goes out with broken or stale references . If you want current numbers, import again
+|Shaping data in the Power Query Editor |Different |You write the shaping in polars (Python) — the code itself is the written procedure. There is no M language and no recorded list of steps
 |Refresh All |Different |Re-run the plugins procedure with `@name` (it keeps a record of what was already imported, so nothing is duplicated). *Open-means-run does not exist here* — refreshing is always an explicit human action
 |Text to Columns |Same |On the Data tab. A simplified version that splits on one delimiter (there is no three-step wizard and no fixed-width mode)
 |Combine from Folder |Different |Write it with polars in a plugins procedure (no sample is shipped — the assumption is that you or an AI writes it)
 |Importing tables from PDF |Different |"Text to data" on the Data tab accepts a .pdf too. If the table has ruling lines, it is cut along them; if not, the columns are inferred from the positions of the text. The panel shows which of the two was used, and when the columns were inferred it adds "Check that the columns line up". If there are several tables, you can choose one. A table pasted in as a picture can't be read. Reading needs pdfplumber (if it is missing, you are told how to install it)
 |Importing XML |Not yet |The wizard handles CSV and text only. If you need it now, use a plugins procedure
 |From Jupyter, or existing pandas/xlwings work |Same |Change one line: `from officework import calc as xw`. The only channel is a socket inside this machine (no TCP port is opened)
-|Copilot connectors |By design |AI and data ingestion are not bundled together — there is no cloud-indexing mechanism here at all (link:../sekkei/ayumi.ja.adoc[design]: native first)
+|Copilot connectors |By design |AI and data ingestion are not bundled together — there is no cloud-indexing mechanism here at all
 |===
 
 == Linked data types (Stocks, Geography)
@@ -269,14 +270,14 @@ See "Formulas and functions" in link:calc-manual.adoc[the calc manual].
 |===
 |Excel's name |Mark |How it works here
 
-|Entering a formula |Same |403 functions are implemented (see the table below)
+|Entering a formula |Same |459 functions are implemented (see the table below and the link:functions.adoc[function list])
 |Relative and absolute references ($) |Same |The same rules on copy, fill and paste
 |Name completion, argument hints, Insert Function |Same |Completion as you type, plus "Insert Function" on the Formulas tab (category, then function). Only the Shift+F3 key is unwired
 |Defining and managing names |Same |You can also type straight into the Name Box. There is no F3 "Paste Name" — completion offering the names stands in for it
 |References to another sheet (Sheet2!A1) |Same |`=Sheet2!A1` and `=Apr!B2` work written out directly. Ranges too: `=SUM(Apr!B1:B5)`; names containing spaces or symbols go in quotes, `='Apr Actuals'!B2`. An unknown sheet name gives #REF! — it is never quietly read as your own sheet. The value is *a copy of the value at that moment*, so fix the target and a recalculation catches up. `INDIRECT("Sheet2!A1")` still works as before
 |3-D references (=SUM(Sheet1:Sheet3!A1)) |Same |`=SUM(Apr:Jun!B2)` works. It gathers every sheet that lies between the two *in workbook tab order* (reorder the tabs and the gathered range changes — same as Excel). Writing the two in the other order gives the same result; an unknown sheet name gives #REF!
 |Spilling (dynamic arrays) |Same |If something is already in the way you get #SPILL! instead of losing it. Nesting and arithmetic on spills both work
-|Legacy array formulas (Ctrl+Shift+Enter) |Not yet |Dynamic arrays spill automatically on plain Enter. For sum-of-products, use SUMPRODUCT
+|Legacy array formulas (Ctrl+Shift+Enter) |Same |Select the range, type the formula and confirm with Ctrl+Shift+Enter. Dynamic arrays spill automatically on plain Enter
 |R1C1 reference style |Same |Advanced settings, "Reference style". The file is still saved as A1, so the round trip is safe
 |Error values and IFERROR |Same |Propagation behaves as in Excel. The one thing of our own is #CIRC! for circular references — shown in the cell rather than as a warning plus a 0
 |Circular references and iterative calculation |Same |Detected and shown as #CIRC!. For deliberate circularity, turn on "Iterative calculation" in advanced settings (100 iterations and 0.001 by default; round-trips through calcPr)
@@ -296,19 +297,19 @@ The same list, by category, is also in "Insert Function" on the Formulas tab (la
 |===
 |Excel function |Here? |Alternative / notes
 
-|VLOOKUP, HLOOKUP, XLOOKUP, LOOKUP, INDEX, MATCH |Yes |*Exact match only* (MATCH takes match type 0 and nothing else; there is no approximate match). LOOKUP covers the sorted "largest value less than or equal to" case
-|XMATCH, SORTBY |No |MATCH and SORT cover the ground that is needed
+|VLOOKUP, HLOOKUP, XLOOKUP, LOOKUP, INDEX, MATCH |Yes |Written the same way
+|XMATCH, SORTBY |Yes |Written the same way
 |SUMIF, COUNTIF, AVERAGEIF, SUMIFS, COUNTIFS, AVERAGEIFS, MAXIFS, MINIFS, SUMPRODUCT |Yes |Same syntax
 |IF, IFS, SWITCH, CHOOSE, AND, OR, NOT, IFERROR, IFNA |Yes |IF does not step on an error in the branch it did not take
 |TODAY, NOW, DATE, DATEDIF, EDATE, EOMONTH, WORKDAY, NETWORKDAYS, YEARFRAC, WEEKNUM |Yes |The holiday-list argument is accepted too
 |LEFT, RIGHT, MID, FIND, SEARCH, SUBSTITUTE, TRIM, TEXT, TEXTJOIN, CONCAT |Yes |TEXT's format codes work as well
-|REPLACE (replace by position) |No |Use SUBSTITUTE, or a combination of LEFT and MID (a candidate for the backlog)
+|REPLACE (replace by position) |Yes |Written the same way
 |FILTER, SORT, UNIQUE, SEQUENCE, TRANSPOSE |Yes |The five that spill
-|RANDARRAY, VSTACK/HSTACK, TAKE/DROP, TOCOL and the other extended spill functions |No |(a candidate for the backlog)
+|RANDARRAY, VSTACK/HSTACK, TAKE/DROP, TOCOL and the other extended spill functions |Yes |Written the same way
 |LET |Yes |`=LET(x, SUM(A1:A9), x/COUNT(A1:A9))` — give an intermediate result a name so it is not computed twice. Nesting works, and the names live only inside the LET
 |LAMBDA |No |Excel puts the expression into a defined name and calls it, but *our names can hold nothing but ranges*, so it is deferred. A Python function under =PY does the same job (link:python-manual.adoc[the Python manual])
 |TEXTSPLIT, TEXTBEFORE, TEXTAFTER |Yes |TEXTSPLIT spills across, and down as well if you pass a row delimiter. TEXTBEFORE/TEXTAFTER accept the instance number, a negative number to count from the end, and a value to use when nothing is found. An empty delimiter gives #VALUE! — it does not quietly hand back the whole string
-|DSUM, DAVERAGE, DGET (the D functions) |No |Use SUMIFS, AVERAGEIFS or FILTER — even Excel now points to the IFS family (a candidate for the backlog)
+|DSUM, DAVERAGE, DGET (the D functions) |Yes |Written the same way
 |PMT, PV, FV, NPER, NPV, IRR, RATE |Yes |IRR and RATE are solved iteratively, as in Excel
 |SUBTOTAL, AGGREGATE |Yes |*101–111 skip rows you hid by hand, including rows collapsed in an outline* (1–11 count everything, same as Excel). *Rows hidden by a filter, however, are still counted* — filtering is a screen-side state that the formula evaluator cannot see. For a total, average or count over only the visible rows, the statistics in the status bar do respect the filter
 |PHONETIC, ASC, JIS, DBCS, LENB/LEFTB/RIGHTB/MIDB, DATESTRING, YEN |Yes |The standard Japanese set (Japanese era dates, counting full-width characters as 2)
@@ -370,7 +371,7 @@ See "PivotTables" in link:calc-manual.adoc[the calc manual].
 The bones are Excel's — group, hide and show detail, subtotal.
 What differs is the screen: there is no outline margin down the left edge (no level bars, no numbered level buttons).
 Instead a +/− disc appears on the *row heading* immediately after the group.
-Depth and collapsed state round-trip through xlsx, so a ledger you collapsed reaches the next person still collapsed.
+Depth and collapsed state round-trip through xlsx, so a collapsed outline reaches the next person still collapsed.
 See "Data" in the link:calc-manual.adoc[calc manual].
 
 [cols="1,1,1"]
@@ -424,66 +425,69 @@ See the link:python-manual.adoc[Python manual].
 |Opening and saving a workbook that contains Power Pivot |Different |The model never appears on screen but is carried through verbatim — saving does not break it, and reopening in Excel gets it back intact. Excel's own pivots show up as values on the sheet, but officework cannot Refresh them (Refresh works only on our own joPivot)
 |Enabling the Analysis ToolPak (getting the Data Analysis button) |Different |There is no add-in installation step at all. Statistics and forecasting go through Data > Python (polars, scipy, statsmodels) from the start — that is the designated route
 |Histogram |Different |No dedicated dialog. Make a column of bins, count with =COUNTIFS, and draw it with Insert > Chart (column). To do it in one pass, compute the frequencies in Data > Python and write them back
-|FREQUENCY (a whole distribution in one array formula) |Not yet |The function is missing. COUNTIFS builds the same frequency table for now
+|FREQUENCY (a whole distribution in one array formula) |Yes |Written the same way
 |Moving average |Different |No dedicated tool. Write a window formula such as =AVERAGE(A1:A3) and copy it down with Fill on the Home tab. For long series, polars' rolling. There is no way to lay a trendline over a chart
 |Regression (slope, intercept, fitted values, correlation) |Different |There is no dialog that emits the full output, but simple regression is covered by functions — SLOPE, INTERCEPT, FORECAST(.LINEAR), CORREL. For R², square CORREL (RSQ and STEYX are absent). When you need p-values and residuals, that report is statsmodels' job
-|LINEST, TREND (multiple regression, array fitting) |Not yet |The functions are missing. Multiple regression is statsmodels in Data > Python, the designated route
+|LINEST, TREND (multiple regression, array fitting) |Yes |Written the same way
 |Random numbers (RAND, RANDBETWEEN) |Same |They work as written, and they are volatile on every recalculation just as in Excel. RANDBETWEEN with the bounds reversed gives #NUM!, same as Excel
 |Random numbers from a distribution (normal, binomial) |Different |Neither the Random Number Generation dialog nor distribution functions such as NORM.INV exist. Generate them with scipy or numpy in Data > Python and write the values into the cells (the script runs against a copy, and one Ctrl+Z undoes it). The distribution functions are not there yet
-|RANDARRAY (filling a range with random numbers at once) |Not yet |Absent. It is part of the extended-spill backlog. For now, select the column, enter =RAND and fill (downward only)
+|RANDARRAY (filling a range with random numbers at once) |Yes |Written the same way
 |Descriptive Statistics (one table of mean, median, stdev) |Different |No dialog produces the table, but the functions are all there — MEDIAN, MODE, STDEV(P)/VAR(P) (the .S/.P spellings too), PERCENTILE, QUARTILE, LARGE, SMALL. Kurtosis, skewness (KURT, SKEW) and GEOMEAN are absent. If you want it as a single table, build it in polars and write it back
 |Rank and percentile |Different |Functions rather than a tool — RANK(.EQ/.AVG), PERCENTILE, QUARTILE. Ties behave as in Excel (EQ gives the same rank, AVG averages the ranks)
 |Correlation (a matrix across many columns) |Different |For two columns, =CORREL. There is no dialog for the whole matrix — build it in Data > Python (polars) and write it back. Covariance (the COVAR family) is absent
 |t-test, F-test, ANOVA, chi-squared |Different |Neither the test functions (T.TEST and its relatives) nor the dialogs exist. Tests are scipy.stats and statsmodels in Data > Python, the designated route — usable as long as they are installed on the machine
-|Exponential smoothing, FORECAST.ETS, Forecast Sheet |Not yet |Forecast Sheet is not built yet. Only the straight-line forecast (FORECAST / FORECAST.LINEAR) is there. For smoothing and seasonal forecasts, statsmodels in Data > Python for now
+|Exponential smoothing, FORECAST.ETS, Forecast Sheet |Same |There are FORECAST.ETS functions and a Forecast Sheet on the Data tab (see What-If analysis). It needs a Python with numpy and scipy
 |===
 
 == Conditional formatting
 
-The rule types we support round-trip through xlsx; the ones we cannot read are *reported when the file opens, then dropped*. They are never dropped silently.
-The formatting we apply ourselves is fixed (pale green, pale red and the like); there is no format-picker dialog.
+Conditional formatting is applied from the Home menu, laid out as in Euro-Office.
+The Manage Rules window lists, adds, edits, deletes and reorders rules.
+Every kind round-trips with xlsx. A kind that cannot be read is reported when the file opens and dropped.
 
 [cols="1,1,1"]
 |===
 |Excel's name |Mark |How it works here
 
-|Highlight Cells Rules (greater than / less than / between / text contains) |Same |From the Home tab or the right-click menu. Type the threshold or the text and that is all
+|Highlight Cells Rules (greater than / less than / between / equal to / text contains / date / duplicate) |Same |Choose from Home > Conditional Formatting. Enter the threshold or text, then pick the format
 |Duplicate values, unique values |Same |Round-trips as duplicateValues / uniqueValues
-|Top/Bottom N items |Same |Round-trips as top10
-|Top/Bottom percent |Not yet |Excel's percent rules are reported as "will be lost on save" and dropped
-|Above/Below average |Same |The "n standard deviations" variants are absent
-|Data bars |Same |Colors set in Excel are read and kept. Ours are always blue
-|Color scales (2-color, 3-color) |Same |Percentile stops are approximated along a straight line between the minimum and the maximum
-|Icon sets |Same |The iconSet name is preserved across the round trip. There is no screen for setting the thresholds (cfvo)
-|Formula rules |Not yet |If banded rows were the point, a table's Banded Rows/Columns does that job
-|Date rules (timePeriod) |Not yet |Not built yet
-|Blank and error rules |Not yet |Not built yet
-|Manage Rules |Different |A list, plus Move and Delete. There is no editing, no priority ordering and no preview — *the way here is to delete a rule and apply it again*. Where rules overlap, the one applied later wins
-|Clear Rules |Same |It tells you how many it removed
-|Does it print |Different |Fills and font colors carry onto paper. *Bars, scales and icons are screen-only*
+|Top/Bottom N items, Top/Bottom N% |Same |"Top/Bottom" takes a count or a percentage
+|Above/Below average |Same |Above or below average, and one to three standard deviations above or below, are available
+|Data bars |Same |The minimum and maximum points (lowest value, highest value, number, percent, percentile, formula), solid or gradient fill, and hiding the value can be set. The Excel 2010 border and negative-value colour are read and kept
+|Color scales (2-color, 3-color) |Same |Set a point (lowest value, highest value, number, percent, percentile, formula) for each colour
+|Icon sets |Same |Choose from the 20 Excel sets. Per-icon thresholds, reversing the order and showing the icon only can be set
+|Use a formula to determine which cells to format |Same |Choose "Formula". Write the formula relative to the top-left cell of the range; it is evaluated per cell with relative references shifting. A `$` fixes that part
+|Date rules (yesterday, today, tomorrow, last 7 days, last week, this week, next week, last month, this month, next month) |Same |Choose "Date" (called "Time period" in the window)
+|Blank and error rules |Same |"Blanks/Errors" offers blank, not blank, error and not error
+|Text rules (begins with, ends with, contains, does not contain) |Same |Choose "Text"
+|Manage Rules |Same |Lists the rules of the selection or the sheet, with New, Edit, Delete and reordering
+|Clear Rules |Same |Clears from the selection or the whole sheet, and says how many rules were removed
+|Does it print |Same |Fills and font colours print, and so do data bars, colour scales and icons
 |===
 
 == Charts and sparklines
 
-Charts are drawn by matplotlib from the selected range and float on the sheet *as images* — they are not Excel chart objects.
-The picture holds the values as of the moment you inserted it; it does not follow the data.
+A chart is drawn by matplotlib from the selected range and floats on the sheet as a picture. It is not an Excel chart object.
+It is a picture of the values at the time of insertion, so it does not follow the data, and it has no right panel.
+Charts need a Python with matplotlib; the installers do not bundle it.
 
 [cols="1,1,1"]
 |===
 |Excel's name |Mark |How it works here
 
-|Insert a chart |Different |Insert > Chart, and a column chart appears as an image. Japanese fonts are registered from the machine's own set, so the text never comes out as tofu boxes
-|Recommended Charts |Different |The button is there, but what it recommends is always a column chart — there is no cleverness inside that looks at your data
-|Chart types (pie, line, …) |By design |Column charts only, a deliberate narrowing (see the policy section of the link:../guide-tsukiawase-2.ja.adoc[ledger])
-|Change the type afterwards, Select Data, automatic refresh |By design |It is an image, so none of this exists. Delete the old picture, reselect the data, and insert again
-|Editing chart elements (title, axes, legend) |By design |Only the legend appears, and it appears automatically once there are two or more series
-|Move, resize, delete a chart |Same |Anchored to a cell with a pixel offset, and round-trips through xlsx
-|Opening a workbook that has Excel charts |Different |We do not draw them on screen, but we *carry them through verbatim* — saving does not break them, and reopening in Excel gets them back intact
-|Insert a sparkline |Same |Select a range of numbers and use the Insert tab. It lands in the current cell
-|Types (line, column, win/loss) |Same |All three. They are written to xlsx as one shape per bar, so Excel shows the same picture (with round-trip tests)
-|Color, markers, axis settings |Not yet |A fixed single green
-|Deleting a sparkline |Different |Not Clear from the right-click menu — click it and press Del, the same as a shape
-|Following the source data automatically |By design |The shape holds the values as of insertion. Delete it and insert again
+|Insert a chart |Different |Insert > Chart offers the same 20 types as Euro-Office, in the same gallery order. The first column is the categories and the other columns are the series. A Japanese-capable font on the machine is registered, so characters do not turn into boxes. If Python or matplotlib is missing, the status bar says how to install it
+|Chart types (column, line, pie, bar, area, scatter) |Different |20 types of column, line, pie, bar, area and scatter. Column, line, bar and area come as clustered, stacked and 100% stacked; line also with or without markers; pie includes doughnut. 3-D, stock, radar, smooth scatter and combination charts are not offered, since there is nothing to draw them
+|Recommended charts |Different |The same tiles are ordered by how well they fit the range (rows, number of series, whether the first column is numbers or dates, negative values). The one you pick is drawn
+|Change type later, Select Data, automatic updates |By design |It is a picture, so these are not possible. Delete the old picture and insert again
+|Edit chart elements (title, axes, legend) |By design |A legend is added automatically when there are two or more series
+|Move, resize, delete a chart |Same |The cell anchor and pixel offsets are saved, so it round-trips with xlsx
+|Open a workbook that has Excel charts |Different |The charts are kept as they are. Saving doesn't damage them, and Excel shows them again as before
+|Insert sparklines |Same |Select a range with two or more numbers, press Sparklines on the Insert tab and pick line, column or win/loss. It is placed in the cell just right of the selection (in the cursor cell if the cursor is outside the range)
+|Sparkline types (line, column, win/loss) |Same |Three types. They are saved as ordinary shapes, so Excel shows the same drawing
+|Colour, markers, axis settings |Different |Selecting one opens the shape panel, where colour, line width and the high, low, first and last point marks can be set. Handling of empty cells and axis scaling are not available
+|Delete a sparkline |Different |As with a shape, click it and press Del
+|Following the source data automatically |By design |It is a drawing of the numbers at the time it was placed. Delete it and insert again
+|PivotChart |Same |PivotTable tab > PivotChart (see the PivotTables section)
 |===
 
 == Hyperlinks
@@ -566,7 +570,7 @@ See "Shared folders and exclusive locks" in the link:calc-manual.adoc[calc manua
 |Excel's name |Mark |How it works here
 
 |Share it by putting it on OneDrive |Different |Put the workbook in a shared folder
-|Real-time co-authoring |By design |We run no server (link:../sekkei/ayumi.ja.adoc[design], native-first). What we have instead is an exclusive lock — whoever opens the file first writes, everyone after reads
+|Real-time co-authoring |By design |We run no server . What we have instead is an exclusive lock — whoever opens the file first writes, everyone after reads
 |"So-and-so is editing" |Same |A .~lock file, the same as LibreOffice. It names the person, and later arrivals are stopped from overwriting. Once the first person has gone, take the edit right back with Co-authoring mode
 |Cell comments |Same |Round-trip as commentsN.xml, and Excel shows them
 |Replies, threads, Resolved |Not yet |A comment is one string on one cell
@@ -575,14 +579,13 @@ See "Shared folders and exclusive locks" in the link:calc-manual.adoc[calc manua
 |Version history |Different |Every overwrite-save keeps a copy in .jo-history, nine generations deep. Restoring is your own save — nothing is written back silently
 |Track Changes (the review record) |Different |Co-authoring > Track Changes turns recording on and off. Rather than picking up operations one at a time, it records *the difference from the moment recording started*, written down when you stop (the same shape as in writer). Who, when, which cell, from what to what. Press it again and the list appears; pick an entry and it jumps to that place. *It is not an undo feature* — for that, Ctrl+Z or the version history. The record goes into a part of the xlsx that is ours alone, and *Excel does not read it*
 |AutoSave |By design |It presupposes saving to the cloud. Ctrl+S is the basic move; unsaved changes show on the status bar, and you are asked on exit
-|Allow Edit Ranges, Protect Workbook |By design |The buttons are greyed out, holding the place only (see the protection section of the link:../sekkei/calc.ja.adoc[design]). Protection is done with sheet protection
 |Sheet View (a filtered view just for you) |Not yet |Since there is no simultaneous editing, the collision it solves rarely comes up in the first place
 |Handing it over read-only |Different |Make the sheet read-only from the Protect tab (round-trips as sheetProtection). We do not build view-only live sharing
 |===
 
 == Macros and automation (VBA → Python)
 
-* VBA is *deliberately absent* — we are not importing the thirty-year-old "open = execute" hole (link:../sekkei/python.ja.adoc[design]). Python takes the job: link:python-manual.adoc[Python manual]
+* VBA is *deliberately absent* — we are not importing the thirty-year-old "open = execute" hole. Python takes the job: link:python-manual.adoc[Python manual]
 * *The only thing a workbook may carry is a =PY function.* Procedures run only from .py files you placed in your own document folder and declared — a received file can never become the origin of execution
 
 [cols="1,1,1"]
@@ -591,7 +594,7 @@ See "Shared folders and exclusive locks" in the link:calc-manual.adoc[calc manua
 
 |Doing the same thing to each selected cell (For Each cell In Selection) |Same |Write `for cell in xw.selection():`. `offset(0, 1)` is the cell next to it, and fill and bold can be applied to the whole range at once (see the link:python-manual.adoc[Python manual])
 |Record Macro |Different |There is no record button. Ask the AI in plain language for the Python and try it in the sandbox (the manual carries a copy-paste briefing block). Once it satisfies you, move it into plugins and call it with `@name` from then on
-|VBA and the Visual Basic Editor |By design |See above (link:../sekkei/python.ja.adoc[design])
+|VBA and the Visual Basic Editor |By design |See above
 |The VBA you already have in .xlsm files |Different |Extract with olevba → hand it to the AI together with the briefing to get Python → check the answers against the same inputs. There is no way to open an .xlsm directly either
 |Macro security settings (the three choices, the yellow bar) |By design |Nothing runs by itself and every run is a person's explicit action, so the moment that would ask you to choose never arrives
 |Workbook\_Open / Auto\_Open |By design |Open = execute does not exist — the first safety principle of this software
@@ -607,25 +610,27 @@ See "Shared folders and exclusive locks" in the link:calc-manual.adoc[calc manua
 
 == AI (the Copilot equivalent)
 
-The AI writes code and prose. *Execution is always an explicit human action*, and nothing the AI produces lands without a snapshot first — every one of these steps back with a single Ctrl+Z. The default destination is a model on this machine, so nothing leaves your network.
+The AI is a conversation in the left panel.
+The selected range is what you are talking about.
+When you ask for a change to the sheet, the AI carries it out directly, and each line it carries out can be undone with one Ctrl+Z.
+For a more involved request the AI writes a macro (.py) and runs it in the sandbox.
+The only thing you press is Save.
+The default destination is a model on your own machine. Anything leaves the machine only when you choose it as the destination.
+For details see "AI — consult in the left panel" in the link:calc-manual.adoc[calc manual].
 
 [cols="1,1,1"]
 |===
 |Excel's name |Mark |How it works here
 
-|"Turn this into a table" |Same |Ask the left-panel conversation; read the script, then Apply
-|Asking for a formula |Different |Type the request into "Ask". The unit is one formula into one cell (not a calculated column added all at once)
-|Summarizing data |Different |Two to four sentences land as a comment on the cursor's cell (and stay in the xlsx on save)
-|Insights (recommended charts, suggested pivot tables) |By design |The AI doesn't step in ahead of you with suggestions. You build charts and pivots yourself (Recommended PivotTables lays out suggestions only when you press the button, and you choose)
-|Driving the app in natural language ("sort by amount") |By design |The AI answers only when asked and never operates the screen for you. Its replies come in three shapes only: a table, a formula or a comment
-|Asking for a macro |Different |The dialog of View > Macros has an AI button with "Create from description": the AI writes the macro, and you read it before you run it
-|AI-assisted VBA migration |Different |No one-press button yet. The pattern — olevba, then the briefing, then checking the answers in the sandbox — is written up in the manual
-|Copilot connectors |By design |We don't bundle AI together with data ingestion (see the section on bringing data in)
-|Licensing and sign-in |Different |Neither exists. The destination cycles local (default) → Claude Agent → Claude API. *API key only* (from environment variables); there is no sign-in. If one can't be used it says why and declines
-|Privacy |Different |Something leaves this machine only when you explicitly chose that destination. Keys never enter the workbook
-|Adjusting wording (rewrite, polite form, translate) |Same |Only text cells are replaced; numbers and formulas are left alone
-|Filling in the rest of the data |Same |"Continue". It tells you outright: this is the model guessing, so check it
-|A furigana (reading) column |Different |Select one column and the readings go into the column to its right. Unlike PHONETIC (which replays what was typed), the model supplies the reading
+|Natural-language commands ("sort by amount") |Same |Type into the conversation in the left panel. Writing cells, formatting and adjusting column widths go straight into the workbook. There is no confirmation first, and each line carried out is marked as one step
+|"Make it a table" |Same |Ask in the conversation, for example "make it a table with the columns date and amount"
+|Have it write a formula |Same |If you want to be told a formula, it answers. If you want it placed in the sheet, ask and it goes in
+|Have it write a macro |Same |For a more involved request, the AI writes a macro (.py) next to the workbook and runs it inside the sandbox. On a machine without a sandbox it does not write or run macros
+|Continuing a conversation |Same |"Now sort that ascending" works. Everything since "New conversation" is sent along with each request
+|Conversation history |Different |It is kept in `<name>.agent.txt` next to the workbook. A new workbook without a name keeps none
+|Insights (recommended charts, suggested PivotTables) |By design |The AI does not volunteer suggestions. Recommended Charts and Recommended PivotTables list candidates when you press them
+|Choosing the destination |Different |Press the destination under the box to choose from the list: destinations you wrote yourself, providers whose API key is in an environment variable, a local model that is running, and Claude Code. officework does not handle the sign-in when you choose Claude Code
+|Privacy |Different |Anything leaves the machine only when you choose it as the destination. An API key is never put in the workbook
 |===
 
 == Printing and page layout
@@ -639,7 +644,7 @@ See "Print and PDF" in the link:calc-manual.adoc[calc manual].
 |===
 |Excel's name |Mark |How it works here
 
-|Print (Ctrl+P) |Different |File > Print → a PDF. There is no Ctrl+P key
+|Print (Ctrl+P) |Same |Ctrl+P or File > Print opens the Print page. Change the settings while watching the preview, then write a PDF
 |Set and clear the print area |Same |Round-trips as Print\_Area
 |Several print areas |Not yet |Always exactly one. If the xlsx holds more, the first is used and it says plainly "the remaining n areas cannot be printed"
 |Inserting and removing (horizontal) page breaks |Same |Round-trips as rowBreaks. There is no "reset all" — one break at a time
@@ -697,13 +702,13 @@ See the link:calc-manual.adoc[calc manual].
 |Checking workbook statistics |Same |The File tab's "Workbook info" shows live counts of sheets, used cells, formula cells, and shapes and images (the order differs from Excel, but the place is the same info panel)
 |Saving a workbook as a template (.xltx) |Different |A template here is an ordinary xlsx: put it in a shared folder such as `templates/` and copy it. There is no ceremony of changing formats, and the save filter offers only xlsx and CSV. Saving in XLTX format itself is held back
 |Creating a new workbook from a template (personal templates) |Not yet |The File page has a grayed "Create from template" button holding the place. Pressing it does nothing. Today's path is to copy a template from a shared folder yourself and open it
-|Building formatting, formulas, and validation into a template and distributing it |Same |Because a template is a real workbook, borders, fills, column widths, formulas, data validation, print title rows, and bundled =PY functions all travel intact. The samples are the three ledgers in `templates/` (in the inquiry ledger, the status column is a three-choice validation list and H2 is a =PY that tallies the statuses)
-|The online template gallery |By design |We keep no stash of templates on someone else's server — no account, no server, and everything works with no network at all (link:../sekkei/ayumi.ja.adoc[design]). The gallery's role is filled by the bundled `templates/` (real workbooks, on your machine or in a shared folder)
+|Building formatting, formulas, and validation into a template and distributing it |Same |Because a template is a real workbook, borders, fills, column widths, formulas, data validation, print title rows, and bundled =PY functions all travel intact.
+|The online template gallery |By design |We keep no stash of templates on someone else's server — no account, no server, and everything works with no network at all. The gallery's role is filled by the bundled `templates/` (real workbooks, on your machine or in a shared folder)
 |Changing the defaults for new workbooks via a default template (XLSTART) |Not yet |New workbooks are always plain, and there is no way to swap in different default formatting or layout. `~/.config/officework` holds only settings, keys, recent files and the Python folders (funcs, ribbon, plugins, records). If you want different defaults, start from a copy of a template
 |Saving as CSV (comma separated) |Same |"Export to CSV" on the File page, or pick CSV in "Save As". UTF-8 (BOM) + CRLF, the shape Excel opens without garbling, values from the current sheet only. What can't go in (formulas, formatting, other sheets) is named in the status bar, and the file you're working on stays the xlsx — the same line Excel's own CSV save draws
 |Choosing the CSV encoding and delimiter / tab-separated (.txt) |Not yet |Export is a single path: UTF-8 (BOM) + comma + CRLF, with nothing to choose. Older systems that want Shift-JIS or tabs can't be served yet. The import side does have an encoding-and-delimiter wizard, so the open item is the export side only
-|Saving and opening ODS / OTS (OpenDocument) |Not yet |Reading and writing are both xlsx-first, and exchanges with LibreOffice users go through xlsx as well. Writing a second format family from scratch is a big piece, so it waits — xlsx, PDF, and CSV carry the real work, is the reasoning
-|Opening a template file someone sent you (.xltx / .xltm) |Not yet |The open filter is xlsx only; .xltx can't be selected, and there is neither an implementation nor a test for handling one. Re-save it as xlsx in Excel or LibreOffice first — the same escape route as for old .xls
+|Saving and opening ODS (OpenDocument) |Same |ods opens and is offered in Save As. OTS is not handled
+|Opening a template file someone sent you (.xltx / .xltm) |Different |.xltx can be saved from Save As. Re-save a received .xltx as xlsx in Excel or LibreOffice before opening it. .xltm is not handled
 |===
 
 == Protection and security
@@ -712,21 +717,22 @@ See the link:calc-manual.adoc[calc manual].
 |===
 |Excel's name |Mark |How it works here
 
-|Protect Sheet |Different |It makes the sheet read-only (the same button releases it; the tab gets a 🔒). *No password is set — and we don't pretend to set one.* sheetProtection round-trips, so Excel sees the sheet as protected too
-|Allowing edits to only some cells (unlocking cells) |Not yet |Protection covers a whole sheet at once, nothing finer
-|The checkboxes for permitted operations |Not yet |Not built yet
-|Allow Users to Edit Ranges |By design |We run on sheet protection plus an exclusive lock rather than fine-grained permissions (link:../sekkei/calc.ja.adoc[design]). The button is gray, holding the place
-|Protect Workbook (structure) |By design |Same as above
-|Encrypting a workbook with a password |Same |AES-256 (Agile). *Cross-verified against real Excel.* Clear the field and press Enter to remove it
-|Opening a password-protected file |Same |Both Standard (2007) and Agile (2013+) are readable. Forget the password and it stays closed — there is no back door
-|Changing or removing the password |Same |From the same button. It takes effect from the next save
-|Digital signatures |Different |Not a signature line but a signature file placed beside the workbook (`name.xlsx.sig`, Ed25519). What it actually provides is tamper detection and proof of the name
-|Enabling/disabling macros, trusted locations |By design |With no open = execute, the moment that would demand you enable something never comes
-|When you receive an .xlsm |Different |The VBA does not run. olevba → AI → check the answers in the sandbox (see the macros section)
-|Worrying about macro viruses |Different |No automatic execution, plus *workbooks carry no code*. A file you receive contains nothing that could run, so "someone else's code runs the moment you open it" cannot happen by construction
-|Recommend read-only, Mark as Final |Same |Both can be turned on and off from "Protect" on the File tab. Neither is a lock; each only tells the person who opens the file (we don't pretend otherwise). It is also said when the file opens. Read-only recommended round-trips through workbookProtection, and Mark as Final through docProps/custom.xml
-|The sheet-protection password is unknown |Different |We never look at passwords, so protection applied in Excel comes off with the same one-button press. Sheet protection was always about preventing slips — *if you need a safe, encrypt*
-|Protected View (the warning for files from the internet) |By design |There is nothing that opens and executes to begin with (link:../sekkei/python.ja.adoc[design]). Parts we can't read appear in the report shown when the file opens
+|Protect Sheet |Same |Protection tab > Protect sets an optional password and which of the 14 actions stay allowed while protected. The tab gets a lock mark. The password is kept as a hash in Excel's form and round-trips with xlsx sheetProtection, so Excel also shows the sheet as protected
+|Let only some cells be edited (unlock) |Same |Use "Lock Cell" to unlock the cells people should fill in, then protect the sheet
+|Checkboxes for allowed actions |Same |The 14 are: select locked cells, select unlocked cells, format cells, format columns and rows, insert columns and rows, insert hyperlinks, delete columns and rows, sort, use AutoFilter, use PivotTables, and edit objects. "Allow Actions" changes them later
+|Allow Edit Ranges |Same |"Protect Range" registers ranges that stay editable while protected (without a password). It round-trips with xlsx protectedRanges
+|Protect Workbook (structure) |Same |"Protect Workbook" blocks adding, deleting, copying, moving and renaming sheets. The password is optional
+|Hide formulas |Same |"Hide Formulas" marks cells whose formula is not shown in the formula bar while protected. The value is still visible
+|Encrypt the workbook (password) |Same |AES-256 (Agile). Checked against real Excel in both directions. Leave it empty and press Enter to cancel
+|Open a password-protected file |Same |Both Standard (2007) and Agile (2013+) open. If you forget the password, the file cannot be opened. There is no back door
+|Change or remove the password |Same |From the same button. It takes effect from the next save
+|Digital signature |Different |Not a signature line but a signature file placed beside the workbook (`name.xlsx.sig`, Ed25519). It detects tampering and proves who signed
+|Enable/disable macros, trusted locations |By design |Opening a file never runs code, so there is no moment to choose whether to enable it
+|When you receive an .xlsm |Different |VBA is not run. Extract it with olevba, convert it to Python with the AI, and check the result in the sandbox
+|Macro-virus worry |Different |A workbook does not carry code. A received file has no code, so someone else's code cannot run the moment it opens
+|Mark as Final, Always Open Read-Only |Same |Turn them on and off from File > Protect and from "Recommend Read-Only" on the Protection tab. Neither stops editing; they only tell whoever opens the file. Read-only recommended round-trips with workbookProtection and Final with docProps/custom.xml
+|The sheet-protection password is unknown |Different |A password set in Excel must be answered here too when asked. There is no back door for a forgotten one. Sheet protection prevents accidents; to guard the content, encrypt the workbook
+|Protected View (warning for files from the internet) |By design |Nothing runs on opening to begin with, so it is not needed. Parts that cannot be read are listed in the report shown on opening
 |===
 
 == Settings, customization, add-ins
@@ -747,7 +753,7 @@ See "Collaboration tab and plugins" and "@-commands" in the link:calc-manual.ado
 |The default font and size for new workbooks |Not yet |There is no setting that decides a new workbook's default typeface. Advanced settings' "font (OFFICE\_FONT)" is for the interface, which is a different thing from the cell default. For now, select a range and change it from Home's font and size controls (folding this into settings is planned)
 |Where the cursor moves after Enter |Not yet |Enter is always down, Tab right, Shift+Tab left, fixed. To move right, use Tab
 |AutoSave and the AutoRecover interval |By design |We don't build autosave at all (it's a feature that assumes cloud storage). Saving is Ctrl+S; unsaved changes show in the status bar and are asked about on quit. Nine generations of copies kept in `.jo-history` on every overwrite are the real safety net
-|Changing the default save format (.xls, ODS) |Not yet |"Save As" offers xlsx and CSV (current sheet's values only), and there is no setting to change the default (printing = PDF is a separate door). ODS, OTS, and XLTX are held back. Old .xls is neither read nor written
+|Changing the default save format (.xls, ODS) |Different |Save As offers .sheet.adoc, xlsx, ods, xltx and csv. There is no setting for the default. Old .xls is neither read nor written
 |Changing the user name (author name) |Not yet |The identity is taken automatically from the environment as USER@hostname and appears in locks, chat, and signatures. Advanced settings displays it but has no way to edit it yet (making it a real personal name is a request planned for the settings page)
 |Changing the display language |Same |Pick it under "Language (ribbon and wording)" in Advanced settings; it takes effect at the next launch (Excel needs a restart too). Only languages whose wording is complete appear — the honest line that keeps us from claiming "45 languages". OFFICE\_LANG wins if it's set
 |Office theme (white, dark gray, black) |Different |Light and dark, two choices, switchable from either the View tab or Advanced settings and persisted. What darkens is the frame (band, tabs, headings) only — cells stay white, so screen and paper agree. Excel's "dark document" mode doesn't exist
@@ -793,35 +799,45 @@ The ribbon and the panels (dialogs) cannot be reached from the keyboard alone.
 
 == Keyboard shortcut table
 
-We don't hide the keys that don't work.
-In many cases the feature itself is there and only the key is unwired.
+Keys that work are listed here, with the few that don't.
+Every binding is in "All keys" in the link:calc-manual.adoc[calc manual].
+You can also change the bindings in settings.toml.
 
 [cols="1,1,1,1"]
 |===
 |Key |What it does in Excel |Works? |Instead
 
 |Ctrl+C / X / V |Copy, cut, paste |Yes |—
-|Ctrl+Shift+V |Paste values only |Yes |(the same binding as recent Excel)
+|Ctrl+Shift+V |Paste values only |Yes |The same binding as recent Excel
 |Ctrl+Z / Ctrl+Y |Undo, redo |Yes |Ctrl+Shift+Z works too
 |Ctrl+S / Ctrl+O |Save, open |Yes |—
+|Ctrl+Shift+S / F12 |Save As |Yes |—
+|Ctrl+P |Print |Yes |Opens the Print page (it writes a PDF)
 |F2 |Edit the cell |Yes |—
-|Alt+Enter |Line break inside a cell |Yes |—
-|F9 / Shift+F9 |Recalculate (everything / this sheet) |Yes |—
-|Ctrl+K |Hyperlink |Yes |`#SheetName!B5` jumps inside the workbook too
-|Ctrl+Home / Ctrl+End |To the top / to the end |Yes |—
-|Ctrl+wheel |Zoom the view |Yes |—
-|Ctrl+F / Ctrl+H |Find, replace |No (unwired) |The 🔍 at the right edge of the sheet-tab strip (two panels; press Enter on an empty replacement to just search)
-|Ctrl+B / I / U / 5 |Bold, italic, underline, strikethrough |No (unwired) |The Home tab buttons
-|Ctrl+1, Ctrl+Shift+% / $ |Format Cells dialog, number formats |No (unwired) |The number format list, or the right-click menu
-|Ctrl+arrow / Ctrl+Shift+arrow |To the edge of the data / select to the edge |Yes |If the neighbor holds something, the end of that block; if it's empty, the next thing that isn't. In a direction with nothing in it, it *stops at the edge of the used range* (Excel flies to the far end of the sheet)
-|Ctrl+PageUp / PageDown |Switch sheets |No (unwired) |Click a sheet tab below
-|Ctrl+Shift+L |Toggle filters |No (unwired) |The Data tab's "Filter"
-|Ctrl+D / Ctrl+R |Fill down / fill right |No |The "Fill" button (down only; there is no right)
-|Ctrl+; / Ctrl+Shift+; |Today's date / the current time |No |=TODAY / =NOW (which change every time the file is opened)
-|Ctrl+E |Flash Fill |No |The AI's "Continue", or Python
-|Ctrl+T |Create a table |No |The Insert tab's "Insert table"
-|Ctrl+P |Print |No |File > Print (= PDF)
-|Shift+F3 |Insert Function |No |The button on the Formulas tab
+|Alt+Enter |Line break in a cell |Yes |—
+|F9 / Shift+F9 |Recalculate (workbook / sheet) |Yes |—
+|F4 |Toggle $ in a reference |Yes |—
+|Ctrl+K |Hyperlink |Yes |`#SheetName!B5` also jumps inside the workbook
+|Ctrl+F / Ctrl+H |Find, replace |Yes |A find and replace panel opens on the left
+|Ctrl+B / I / U / 5 |Bold, italic, underline, strikethrough |Yes |—
+|Ctrl+1 |Format Cells |Different |Opens the Number Format window. Borders, fill and so on are set in the right panel and the Home buttons
+|Ctrl+Shift+% |Percent format |Yes |—
+|Ctrl+Shift+$ |Currency format |No |Home > Currency Style
+|Ctrl+Home / Ctrl+End |To the start / end |Yes |—
+|Ctrl+Arrow / Ctrl+Shift+Arrow |Jump to the edge of data / select to it |Yes |If the next cell has content, it goes to the end of the block; if it is empty, to the next content. Where there is none it stops at the edge of the used range (Excel goes to the far edge of the sheet)
+|Ctrl+Space / Shift+Space |Select column / row |Yes |—
+|Ctrl+PageUp / PageDown |Switch sheets |Yes |Alt+PageUp / PageDown work too
+|Ctrl+Shift+L |Toggle the filter |Yes |—
+|Ctrl+D / Ctrl+R |Fill down / right |Yes |—
+|Ctrl+; / Ctrl+: |Enter today's date / the current time |Yes |—
+|Ctrl+E |Flash Fill |Yes |—
+|Ctrl+T |Create a table |Yes |—
+|Alt+= |AutoSum |Yes |—
+|Shift+F3 |Insert Function |Yes |—
+|Ctrl+G / F5 |Go To |Different |Moves to the Name Box
+|Ctrl+Shift+Enter |Array formula |Yes |—
+|Shift+F2 |Insert comment |Yes |—
+|Ctrl+Wheel |Zoom |Yes |—
 |===
 
 == When things go wrong (it won't open, it comes out garbled)

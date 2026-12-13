@@ -2,7 +2,7 @@
 
 _元は英語版(link:../en/tutorial-calc.adoc[tutorial-calc.adoc])です。こちらは日本語訳です。_
 
-コードを打てば、そのまま動きます。この頁のコードは、実際に動かして
+コードを打てば、そのまま動きます。このページのコードは、実際に動かして
 確かめてから載せています。
 
 officework の書き味は openpyxl と同じです。違いは import の1行だけ。
@@ -86,7 +86,7 @@ openpyxl 自身は計算できないので、値まで欲しいときにこの�
 == 第2回: 書式で整えて、様式の顔にする
 
 第1回の見積に、題と罫線と色を付けて「渡せる紙」にします。
-書式の道具(Font・Border・PatternFill・Alignment)は openpyxl と
+書式の機能(Font・Border・PatternFill・Alignment)は openpyxl と
 同じ名前・同じ形です。
 
 [source,python]
