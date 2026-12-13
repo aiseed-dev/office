@@ -178,7 +178,7 @@ impl Writer {
     }
 
     /// A press on a row of one of the lists of the Print page
-    fn print_pick(&mut self, id: &str) {
+    pub(crate) fn print_pick(&mut self, id: &str) {
         self.print_open = None;
         let Some((kind, key)) = id.split_once(':') else { return };
         match kind {

@@ -43,7 +43,7 @@ impl Mi {
     fn sep() -> Self {
         Mi { id: "", label: "", icon: None, enabled: false, checked: false, sub: Vec::new() }
     }
-    fn is_sep(&self) -> bool {
+    pub(crate) fn is_sep(&self) -> bool {
         self.id.is_empty()
     }
 }
@@ -97,7 +97,7 @@ impl Writer {
         }
     }
 
-    fn menu_kind(&self) -> MenuKind {
+    pub(crate) fn menu_kind(&self) -> MenuKind {
         if let Some((kind, index)) = self.draw_sel {
             return if self.drawing_is_picture(kind, index) { MenuKind::Picture } else { MenuKind::Shape };
         }

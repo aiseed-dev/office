@@ -96,7 +96,7 @@ mod find_tests {
 /// (ダイアログを開くものだけは、開いた窓が閉じられないので外す)。
 /// GUI は起こさない — gpui の試験用の場で Writer を作って叩く
 #[cfg(test)]
-mod menu_run_tests {
+pub(crate) mod menu_run_tests {
     use crate::*;
 
     /// ファイル選択の窓を開くボタン。**試験では押さない** —
@@ -113,7 +113,7 @@ mod menu_run_tests {
 
     /// AI の宛先は共有の設定(~/.config/officework/ai.txt)。触る試験が並走すると
     /// 保存と復元が交錯して稀に落ちるので、同時には走らせない
-    static AI_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    pub(crate) static AI_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     /// **4つの一覧が開いて畳める**(2026-08-22 に旗4つを鍵1つにした)。
     ///

@@ -20,7 +20,7 @@ impl Writer {
     /// The ten theme colours of the open document in Euro-Office's order (background 1, text 1,
     /// background 2, text 2, accent 1 to 6), from its theme part. Empty when the document has
     /// none, so that the palette shows the Office theme.
-    fn pal_theme(&self) -> Vec<String> {
+    pub(crate) fn pal_theme(&self) -> Vec<String> {
         let t = &self.doc.theme_colors;
         if t.len() < 10 {
             return Vec::new();
@@ -49,6 +49,17 @@ impl Writer {
         (spec, now.map(|c| c.trim_start_matches('#').to_uppercase()))
     }
 
+    /// A press on the palette of a ribbon colour list (also what the tests press)
+    pub(crate) fn palette_pick(&mut self, kind: &'static str, pick: ui::palette::Pick) {
+        self.open_list = None;
+        match pick {
+            ui::palette::Pick::Top => self.choose_split_list(kind, if kind == "sp-fontcolor" { "auto" } else { "none" }),
+            ui::palette::Pick::Color(h) => self.choose_split_list(kind, &h),
+            ui::palette::Pick::More => self.open_colour_dlg(kind, None),
+            ui::palette::Pick::Extra(_) => {}
+        }
+    }
+
     /// The palette that the ribbon's colour buttons open (font colour, highlight, shading)
     pub(crate) fn colour_palette(&self, kind: &'static str, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         let c = ui::theme::chrome(self.dark, ui::theme::App::Doc);
@@ -64,13 +75,7 @@ impl Writer {
         let x = bx.min((self.view_w_px - w - 8.0).max(0.0));
         let (up, at, _) = ui::combo::pop_place(by, by + bh, us * ui::palette::height(&spec), self.view_h_px);
         let pal = ui::palette::palette("pick-palette", &spec, &c, us, cx, move |this: &mut Writer, pick, cx| {
-            this.open_list = None;
-            match pick {
-                ui::palette::Pick::Top => this.choose_split_list(kind, if kind == "sp-fontcolor" { "auto" } else { "none" }),
-                ui::palette::Pick::Color(h) => this.choose_split_list(kind, &h),
-                ui::palette::Pick::More => this.open_colour_dlg(kind, None),
-                ui::palette::Pick::Extra(_) => {}
-            }
+            this.palette_pick(kind, pick);
             cx.notify();
         });
         let el = div().id("pick-palette-panel").absolute().left(px(x))
