@@ -43,6 +43,62 @@ mod basic {
     /// なりません。日野市の労務台帳(r6daicho_itaku.xlsx)は入力用の
     /// シートを指す式ばかりで、Excel の PDF には 0 が並ぶのに、こちらは
     /// 25 か所が空でした(2026-09-09)。
+    /// ROWS and COLUMNS count an array answer, not only a reference.
+    #[test]
+    fn rows_and_columns_take_an_array_argument() {
+        let sh = s(&[("A1", "a"), ("A2", "b"), ("A3", "a"), ("A4", "c"), ("A5", "b"),
+                     ("C1", "=ROWS(UNIQUE(A1:A5))"), ("C2", "=ROWS(A1:A5)"),
+                     ("C3", "=COUNTA(UNIQUE(A1:A5))"), ("C4", "=COLUMNS(TRANSPOSE(A1:A5))"),
+                     ("C5", "=ROWS({1;2;3})"), ("C6", "=ROWS(FILTER(A1:A5,A1:A5<>\"a\"))"),
+                     ("C7", "=COUNTA(UNIQUE(A1:A5))+ROWS(UNIQUE(A1:A5))"),
+                     ("C8", "=INDEX(UNIQUE(A1:A5),3)")]);
+        assert_eq!(v(&sh, "C1"), "3");
+        assert_eq!(v(&sh, "C2"), "5");
+        assert_eq!(v(&sh, "C3"), "3");
+        assert_eq!(v(&sh, "C4"), "5");
+        assert_eq!(v(&sh, "C5"), "3");
+        assert_eq!(v(&sh, "C6"), "3");
+        assert_eq!(v(&sh, "C7"), "6");
+        assert_eq!(v(&sh, "C8"), "c");
+    }
+
+    /// An array of criteria answers one count per criterion and spills;
+    /// the count-distinct formula depends on it.
+    #[test]
+    fn countif_with_an_array_of_criteria_spills() {
+        let sh = s(&[("A1", "a"), ("A2", "b"), ("A3", "a"), ("A4", "c"), ("A5", "b"),
+                     ("C1", "=COUNTIF(A1:A5,A1:A5)"),
+                     ("E1", "=SUMPRODUCT(1/COUNTIF(A1:A5,A1:A5))"),
+                     ("E2", "=COUNTIF(A1:A5,\"a\")"),
+                     ("E3", "=COUNTIF(A1:A5,A2)"),
+                     ("E4", "=SUM(COUNTIF(A1:A5,A1:A5))"),
+                     ("E5", "=SUMPRODUCT(1/COUNTIF(A1:A5,UNIQUE(A1:A5)))")]);
+        let col: Vec<String> = (1..=5).map(|r| v(&sh, &format!("C{r}"))).collect();
+        assert_eq!(col, ["2", "2", "2", "1", "2"]);
+        assert_eq!(v(&sh, "E1"), "3");
+        assert_eq!(v(&sh, "E2"), "2");
+        assert_eq!(v(&sh, "E3"), "2");
+        assert_eq!(v(&sh, "E4"), "9");
+        assert_eq!(v(&sh, "E5"), "2"); // 1/2 + 1/2 + 1/1
+    }
+
+    #[test]
+    fn sumif_averageif_and_the_ifs_family_take_an_array_of_criteria() {
+        let sh = s(&[("A1", "a"), ("A2", "b"), ("A3", "a"), ("A4", "c"),
+                     ("B1", "1"), ("B2", "2"), ("B3", "3"), ("B4", "4"),
+                     ("D1", "a"), ("D2", "c"),
+                     ("F1", "=SUMIF(A1:A4,D1:D2,B1:B4)"),
+                     ("G1", "=AVERAGEIF(A1:A4,D1:D2,B1:B4)"),
+                     ("H1", "=COUNTIFS(A1:A4,D1:D2,B1:B4,\">1\")"),
+                     ("I1", "=SUMIFS(B1:B4,A1:A4,D1:D2)"),
+                     ("J1", "=SUMPRODUCT(SUMIF(A1:A4,D1:D2,B1:B4))")]);
+        assert_eq!((v(&sh, "F1"), v(&sh, "F2")), ("4".into(), "4".into()));
+        assert_eq!((v(&sh, "G1"), v(&sh, "G2")), ("2".into(), "4".into()));
+        assert_eq!((v(&sh, "H1"), v(&sh, "H2")), ("1".into(), "1".into()));
+        assert_eq!((v(&sh, "I1"), v(&sh, "I2")), ("4".into(), "4".into()));
+        assert_eq!(v(&sh, "J1"), "8");
+    }
+
     #[test]
     fn a_formula_that_points_at_a_blank_cell_shows_zero() {
         let sh = s(&[("A1", "=B1"), ("A2", "=IF(B1=\"\",\"\",1)"), ("A3", "=B1+1")]);

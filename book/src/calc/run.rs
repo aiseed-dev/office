@@ -397,6 +397,7 @@ pub(super) fn recalc_impl(sheet: &mut Sheet, others: &[&dyn Grid], at: usize, bo
                     // 依存の順が読めないので、値が動かなくなるまで回す組に入れる
                     u.contains("OFFSET") || u.contains("INDIRECT") || u.contains('[')
                         || ARRAY_FNS.iter().any(|n| u.contains(n))
+                        || (u.contains("IF") && is_array_formula(&u))
                 })
                 .unwrap_or(false)
         });
@@ -756,9 +757,55 @@ pub(super) fn is_array_formula(f: &str) -> bool {
             toks.iter().any(|t| {
                 matches!(t, Tok::Name(n) if ARRAY_FNS.contains(&n.as_str()))
                     || matches!(t, Tok::LBrace)
-            })
+            }) || has_array_criteria(&toks)
         })
         .unwrap_or(false)
+}
+
+/// Whether a COUNTIF-family call has a range or an array as a criteria
+/// argument (`COUNTIF(A1:A5,A1:A5)`). Such a call answers one value per
+/// criterion and spills, so the formula is an array formula.
+fn has_array_criteria(toks: &[Tok]) -> bool {
+    for (i, t) in toks.iter().enumerate() {
+        let Tok::Name(n) = t else { continue };
+        if crit_arg_indices(n, usize::MAX).is_none() || toks.get(i + 1) != Some(&Tok::LParen) {
+            continue;
+        }
+        // Split the arguments at the commas of this call's own depth
+        let mut args: Vec<&[Tok]> = Vec::new();
+        let (mut depth, mut start) = (0i32, i + 2);
+        for (j, t) in toks.iter().enumerate().skip(i + 1) {
+            match t {
+                Tok::LParen | Tok::LBrace => depth += 1,
+                Tok::RParen | Tok::RBrace => {
+                    depth -= 1;
+                    if depth == 0 {
+                        args.push(&toks[start..j]);
+                        break;
+                    }
+                }
+                Tok::Comma if depth == 1 => {
+                    args.push(&toks[start..j]);
+                    start = j + 1;
+                }
+                _ => {}
+            }
+        }
+        let array_like = |a: &[Tok]| {
+            a.iter().any(|t| match t {
+                Tok::Range(..) | Tok::Sheet(..) | Tok::Sheet3(..) | Tok::LBrace => true,
+                Tok::Table(_, _, this_row) => !this_row,
+                Tok::Name(n) => ARRAY_FNS.contains(&n.as_str()),
+                _ => false,
+            })
+        };
+        if crit_arg_indices(n, args.len()).unwrap_or_default().iter().any(|&k| {
+            args.get(k).is_some_and(|a| array_like(a))
+        }) {
+            return true;
+        }
+    }
+    false
 }
 
 /// Whether the formula is one call of a spilling function as a whole, such as `UNIQUE(A1:A1)`.

@@ -898,6 +898,31 @@ impl<'a> P<'a> {
     /// 値ではなく**参照そのもの**が要るので、args() で崩す前に読む。
     /// 引数なしの ROW()/COLUMN() は、いま計算しているセルの位置
     pub(super) fn pos_fn(&mut self, name: &str) -> Result<Value, String> {
+        // ROWS/COLUMNS also take an array: the result of a spilling function,
+        // an array constant or a table column. Only a plain reference is read
+        // by position below; anything else is evaluated as an array and its
+        // shape is counted
+        if matches!(name, "ROWS" | "COLUMNS") {
+            let plain = match self.peek() {
+                Some(Tok::RParen) => true,
+                Some(Tok::Ref(_) | Tok::Range(..) | Tok::Sheet(..)) => {
+                    self.t.get(self.i + 1) == Some(&Tok::RParen)
+                }
+                _ => false,
+            };
+            if !plain {
+                let args = self.args()?;
+                return Ok(match args.as_slice() {
+                    [Arg::Rect(w, vals)] => {
+                        let w = (*w as usize).max(1);
+                        Value::Number(if name == "ROWS" { vals.len().div_ceil(w) } else { w } as f64)
+                    }
+                    [Arg::One(e @ Value::Error(_))] => e.clone(),
+                    [Arg::One(_)] => Value::Number(1.0),
+                    _ => Value::Error("#VALUE!".into()),
+                });
+            }
+        }
         let (a, z) = match self.peek().cloned() {
             Some(Tok::RParen) => (self.at, self.at),
             Some(Tok::Ref(p)) => {

@@ -262,6 +262,13 @@ impl AP<'_, '_> {
                         Ok(rows) => AVal::Arr(rows),
                         Err(e) => AVal::One(e),
                     })
+                } else if crit_arg_indices(&n, usize::MAX).is_some() {
+                    // COUNTIF-family call: an array of criteria answers one value
+                    // per criterion (Excel 365), so the call stays an array here
+                    self.p.next();
+                    self.p.next();
+                    let args = self.p.args()?;
+                    Ok(crit_broadcast(&n, args, self.p.date1904))
                 } else if matches!(n.as_str(), "OFFSET" | "INDIRECT") {
                     self.p.next();
                     self.p.next();
@@ -1465,6 +1472,52 @@ impl Arg {
     }
 }
 
+/// Positions of the criteria arguments of the COUNTIF family, for a call with
+/// `n` arguments (`usize::MAX` = unknown, only asks whether `name` is in the
+/// family). COUNTIF/SUMIF/AVERAGEIF take one, the *IFS functions every
+/// second argument (COUNTIFS from the second, the others from the third).
+pub(super) fn crit_arg_indices(name: &str, n: usize) -> Option<Vec<usize>> {
+    let first = match name {
+        "COUNTIF" | "SUMIF" | "AVERAGEIF" => return Some(vec![1]),
+        "COUNTIFS" => 1,
+        "SUMIFS" | "AVERAGEIFS" | "MINIFS" | "MAXIFS" => 2,
+        _ => return None,
+    };
+    let n = if n == usize::MAX { 0 } else { n };
+    Some((first..n).step_by(2).collect())
+}
+
+/// Calls a COUNTIF-family function. When a criteria argument is a range or an
+/// array (more than one value), the call is made once per element and the
+/// answers keep the shape of that argument, as Excel 365 does.
+fn crit_broadcast(name: &str, args: Vec<Arg>, date1904: bool) -> AVal {
+    let idx = crit_arg_indices(name, args.len()).unwrap_or_default();
+    let arrays: Vec<usize> = idx
+        .into_iter()
+        .filter(|&i| matches!(args.get(i), Some(Arg::Rect(..)) if args[i].values().len() > 1))
+        .collect();
+    let one = |v: Result<Value, String>| v.unwrap_or_else(|_| Value::Error("#VALUE!".into()));
+    let Some(&lead) = arrays.first() else {
+        return AVal::One(one(call(name, args, date1904)));
+    };
+    let Arg::Rect(w, vals) = &args[lead] else { unreachable!() };
+    let (w, n) = (*w as usize, vals.len());
+    // Arrays of different sizes are not broadcast against each other
+    if arrays.iter().any(|&i| args[i].values().len() != n) {
+        return AVal::One(Value::Error("#VALUE!".into()));
+    }
+    let answers: Vec<Value> = (0..n)
+        .map(|k| {
+            let mut a = args.clone();
+            for &i in &arrays {
+                a[i] = Arg::One(args[i].values()[k].clone());
+            }
+            one(call(name, a, date1904))
+        })
+        .collect();
+    AVal::Arr(answers.chunks(w.max(1)).map(|r| r.to_vec()).collect())
+}
+
 pub(super) fn call(name: &str, args: Vec<Arg>, date1904: bool) -> Result<Value, String> {
     // 起点(1899-12-30 か 1904-01-01)。日付の境目は全部これを通す
     let ep = excel_epoch(date1904);
@@ -2347,8 +2400,11 @@ pub(super) fn call(name: &str, args: Vec<Arg>, date1904: bool) -> Result<Value, 
             Value::Number(if v < 0.0 { (v * f).floor() / f } else { (v * f).ceil() / f })
         }
         "COUNTIF" => {
-            let cond = a.last().cloned().unwrap_or(Value::Empty);
-            let n = a[..a.len().saturating_sub(1)].iter().filter(|v| matches_cond(v, &cond)).count();
+            // The criterion is the second argument as such; flattening all
+            // arguments would take the last value of a criteria range
+            let cond = args.get(1).map(|g| g.first()).unwrap_or(Value::Empty);
+            let rng = args.first().map(|g| g.values()).unwrap_or(&[]);
+            let n = rng.iter().filter(|v| matches_cond(v, &cond)).count();
             Value::Number(n as f64)
         }
         "PRODUCT" => Value::Number(nums(&a).iter().product()),

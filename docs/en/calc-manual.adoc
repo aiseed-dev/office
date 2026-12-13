@@ -209,7 +209,7 @@ By category (the main ones):
 |Japanese |*LENB, LEFTB, RIGHTB, MIDB* (full-width = 2, matching Excel's Japanese locale), *ASC, JIS* (full/half-width conversion), *DATESTRING* (Japanese era dates), *PHONETIC* (furigana — reads the rPh data in the xlsx)
 |Logic & info |IF, IFS, SWITCH, *LET*, CHOOSE, AND, OR, NOT, IFERROR, IFNA, NA, IS… (BLANK/ERROR/ERR/NA/NUMBER/TEXT/NONTEXT/LOGICAL/EVEN/ODD), T, N, TYPE
 |Lookup |VLOOKUP, HLOOKUP, *XLOOKUP, XMATCH*, LOOKUP, INDEX, MATCH, ROW(S), COLUMN(S), ADDRESS, HYPERLINK, *OFFSET, INDIRECT* (including `'Sheet name'!A1` across sheets)
-|Dynamic arrays |*FILTER, SORT, SORTBY, UNIQUE, SEQUENCE, RANDARRAY, TRANSPOSE, VSTACK, HSTACK, TAKE, DROP, TOCOL, TOROW* — results spill into neighboring cells; blocked cells give `#SPILL!`. They also combine with operators (`=SEQUENCE(3)+1`) and nest into aggregates (`=SUM(FILTER(…))`)
+|Dynamic arrays |*FILTER, SORT, SORTBY, UNIQUE, SEQUENCE, RANDARRAY, TRANSPOSE, VSTACK, HSTACK, TAKE, DROP, TOCOL, TOROW* — results spill into neighboring cells; blocked cells give `#SPILL!`. They also combine with operators (`=SEQUENCE(3)+1`) and nest into aggregates (`=SUM(FILTER(…))`). ROWS, COLUMNS, COUNTA and the like also take their results (`=ROWS(UNIQUE(A2:A100))`). COUNTIF, SUMIF, AVERAGEIF and the …IFS functions give one answer per criterion when the criteria are a range or an array, and spill (`=COUNTIF(A2:A100,A2:A100)`, and `=SUMPRODUCT(1/COUNTIF(A2:A100,A2:A100))` for the number of distinct values)
 |Others |Engineering (BIN2DEC, CONVERT, the bit and complex-number functions), Database (DSUM, DCOUNT, …), and more Finance (XIRR, XNPV, IPMT, PPMT and the bond functions)
 |===
 

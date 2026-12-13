@@ -257,7 +257,7 @@ Euro-Office と違うメニューとボタンは、link:euro-office-tono-chigai.
 |日本語 |*LENB, LEFTB, RIGHTB, MIDB*(全角=2 — Excel 日本語ロケールの数え方), *ASC, JIS*(全半角の変換), *DATESTRING*(和暦), *PHONETIC*(ふりがな — xlsx の rPh を読む)
 |論理・情報 |IF, IFS, SWITCH, *LET*, CHOOSE, AND, OR, NOT, IFERROR, IFNA, NA, IS系(BLANK/ERROR/ERR/NA/NUMBER/TEXT/NONTEXT/LOGICAL/EVEN/ODD), T, N, TYPE
 |検索 |VLOOKUP, HLOOKUP, *XLOOKUP, XMATCH*, LOOKUP, INDEX, MATCH, ROW(S), COLUMN(S), ADDRESS, HYPERLINK, *OFFSET, INDIRECT*(`'別の表'!A1` の別シート参照も)
-|動的配列 |*FILTER, SORT, SORTBY, UNIQUE, SEQUENCE, RANDARRAY, TRANSPOSE, TEXTSPLIT, VSTACK, HSTACK, TAKE, DROP, TOCOL, TOROW*。答えが隣のセルへあふれます(スピル)。先客がいれば `#SPILL!` になります。演算子との組み合わせ(`=SEQUENCE(3)+1`)も、集計への入れ子(`=SUM(FILTER(…))`)もできます
+|動的配列 |*FILTER, SORT, SORTBY, UNIQUE, SEQUENCE, RANDARRAY, TRANSPOSE, TEXTSPLIT, VSTACK, HSTACK, TAKE, DROP, TOCOL, TOROW*。答えが隣のセルへあふれます(スピル)。先客がいれば `#SPILL!` になります。演算子との組み合わせ(`=SEQUENCE(3)+1`)も、集計への入れ子(`=SUM(FILTER(…))`)もできます。ROWS、COLUMNS、COUNTA などの引数にも、その答えを渡せます(`=ROWS(UNIQUE(A2:A100))`)。COUNTIF、SUMIF、AVERAGEIF、…IFS 関数は、検索条件に範囲や配列を渡すと、条件ごとに1つずつ答えを返し、あふれます(`=COUNTIF(A2:A100,A2:A100)`。異なる値の個数は `=SUMPRODUCT(1/COUNTIF(A2:A100,A2:A100))` で求められます)
 |その他 |技術計算(BIN2DEC, CONVERT, ビット演算と複素数の関数)、データベース(DSUM, DCOUNT など)、財務の続き(XIRR, XNPV, IPMT, PPMT と債券の関数)
 |===
 
