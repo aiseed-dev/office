@@ -1,4 +1,4 @@
-= officework 0.10.0 and aiseed office 0.1.0-alpha.9
+= officework 0.10.0 and aiseed office 0.1.0-alpha.10
 
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
 
@@ -7,6 +7,28 @@ office) is on https://github.com/aiseed-dev/officework/releases[GitHub Releases]
 
 This is the engine release after 0.9.0 and the app release after
 0.1.0-alpha.7.
+
+App 0.1.0-alpha.10 fixes the differences found by comparing the screens with
+Euro-Office side by side.
+
+* The app opens on a Home page. You can create a new document or spreadsheet
+  there, and it lists the recent files and the files of the last folder.
+  Closing the last tab brings the Home page back.
+* The app is named aiseed office. GNOME on Linux showed it as an unknown
+  program; that is fixed.
+* Lists and menus close on Esc and on a click elsewhere. Only one is open at
+  a time.
+* In documents, the Bullets, Numbering, Multilevel and Table of Contents
+  buttons open the same galleries as Euro-Office. Latin words in mixed
+  Japanese and Latin text use the Latin font. Paragraph borders and list
+  numbers that continue across headings follow Word.
+* In spreadsheets, the Chart button opens Euro-Office's gallery of chart
+  types. Shapes and pictures follow the zoom, and pictures of an xlsx can be
+  moved and resized. Table style borders are drawn once.
+* The manual page "Differences from Euro-Office" lists where buttons and
+  menus differ.
+
+The engine (PyPI) stays at 0.10.0.
 
 App 0.1.0-alpha.9 fixes the Linux build of 0.1.0-alpha.8. The alpha.8 Linux
 build needed a newer glibc (2.43) and did not start on Debian 13 or Ubuntu
@@ -174,7 +196,7 @@ Pictures and fills:
   language, other formats by the regional setting. Zero and empty sections and
   fractions are fixed
 
-== The app (aiseed office 0.1.0-alpha.9)
+== The app (aiseed office 0.1.0-alpha.10)
 
 **The screens look and work like Euro-Office 9.3.** The white and the night
 themes, the ribbon with its groups and icons, the tab bar, the File page, the
