@@ -90,7 +90,7 @@ package" in link:python-manual.adoc[the Python manual].
 |Quit |終了 | |— |— |—
 |Open Folder |フォルダーを開く | |— |— |—
 |Open URL |URLを開く | |— |— |—
-|Search a folder |フォルダから探す | |— |— |—
+|Search a folder |フォルダーから探す | |— |— |—
 |Recover |復旧 | |— |— |—
 |Merge data (CSV) |データを差し込む(CSV) |✅ |mcp.doc_merge_fields() / mcp.doc_fill(1行分) |— |—
 |Export for the web (HTML) |Web の形で書き出す(HTML) | |— |— |—
@@ -239,8 +239,8 @@ package" in link:python-manual.adoc[the Python manual].
 |image:../../face/icons/additional-formula.svg[,16,16] Insert function |関数の挿入 |✅ |s['A1'] = '=…' |— |ws['A1'] = '=…'
 |image:../../face/icons/autosum.svg[,16,16] AutoSum |オートSUM |✅ |*Same as Home* — s['A1'] = '=SUM(…)' |— |ws['A1'] = '=SUM(…)'
 |image:../../face/icons/recent.svg[,16,16] Recently used |最近使った関数 |❌ |関数の挿入の小窓を、この族で絞り込みます。文書は変わりません |— |—
-|image:../../face/icons/financial.svg[,16,16] Financial |財務 |❌ |関数の挿入の小窓を、この族で絞り込みます。文書は変わりません |— |—
-|image:../../face/icons/logical.svg[,16,16] Logical |論理 |❌ |関数の挿入の小窓を、この族で絞り込みます。文書は変わりません |— |—
+|image:../../face/icons/btn-finance.svg[,16,16] Financial |財務 |❌ |関数の挿入の小窓を、この族で絞り込みます。文書は変わりません |— |—
+|image:../../face/icons/btn-logic.svg[,16,16] Logical |論理 |❌ |関数の挿入の小窓を、この族で絞り込みます。文書は変わりません |— |—
 |image:../../face/icons/text.svg[,16,16] Text functions |文字列操作 |❌ |関数の挿入の小窓を、この族で絞り込みます。文書は変わりません |— |—
 |image:../../face/icons/datetime.svg[,16,16] Date & Time |日付/時刻 |❌ |*Same as Insert* — 関数の挿入の小窓を、この族で絞り込みます。文書は変わりません |— |—
 |image:../../face/icons/lookup.svg[,16,16] Lookup & Reference |検索/行列 |❌ |関数の挿入の小窓を、この族で絞り込みます。文書は変わりません |— |—
@@ -331,9 +331,9 @@ package" in link:python-manual.adoc[the Python manual].
 |image:../../face/icons/contents-update.svg[,16,16] Update table of contents |テーブルの更新 | |*Same as References* |— |—
 |image:../../face/icons/bookmarks.svg[,16,16] Bookmark |ブックマーク | |— |— |—
 |image:../../face/icons/caption.svg[,16,16] Caption |図表番号 | |— |— |—
-|image:../../face/icons/crossref.svg[,16,16] Cross-reference |相互参照 | |— |— |—
+|image:../../face/icons/btn-cross-reference.svg[,16,16] Cross-reference |相互参照 | |— |— |—
 |image:../../face/icons/footnote.svg[,16,16] Footnote |脚注 | |— |— |—
-|image:../../face/icons/tof.svg[,16,16] Table of figures |図表 | |— |— |—
+|image:../../face/icons/contents.svg[,16,16] Table of figures |図表 | |— |— |—
 |image:../../face/icons/tof-update.svg[,16,16] Update table of figures |テーブルの更新 | |*Same as References* |— |—
 |===
 

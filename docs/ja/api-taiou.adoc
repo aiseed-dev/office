@@ -83,7 +83,7 @@ def 大文字にする(段落):
 |Quit |link:commands/ファイル/終了.adoc[終了] | |— |— |—
 |Open Folder |link:commands/ファイル/フォルダーを開く.adoc[フォルダーを開く] | |— |— |—
 |Open URL |link:commands/ファイル/URLを開く.adoc[URLを開く] | |— |— |—
-|Search a folder |link:commands/ファイル/フォルダから探す.adoc[フォルダから探す] | |— |— |—
+|Search a folder |link:commands/ファイル/フォルダーから探す.adoc[フォルダーから探す] | |— |— |—
 |Recover |link:commands/ファイル/復旧.adoc[復旧]・link:commands/保護/復旧.adoc[保護] | |— |— |—
 |Merge data (CSV) |link:commands/ファイル/データを差し込む.adoc[データを差し込む(CSV)] |✅ |mcp.doc_merge_fields() / mcp.doc_fill(1行分) |— |—
 |Export for the web (HTML) |link:commands/ファイル/Web の形で書き出す.adoc[Web の形で書き出す(HTML)] | |— |— |—
@@ -232,8 +232,8 @@ def 大文字にする(段落):
 |image:../../face/icons/additional-formula.svg[,16,16] Insert function |link:commands/数式/関数の挿入.adoc[関数の挿入] |✅ |s['A1'] = '=…' |— |ws['A1'] = '=…'
 |image:../../face/icons/autosum.svg[,16,16] AutoSum |link:commands/ホーム/オートSUM.adoc[オートSUM]・link:commands/数式/オートSUM.adoc[数式] |✅ |*ホームと同じ* — s['A1'] = '=SUM(…)' |— |ws['A1'] = '=SUM(…)'
 |image:../../face/icons/recent.svg[,16,16] Recently used |最近使った関数 |❌ |関数の挿入の小窓を、この族で絞り込みます。文書は変わりません |— |—
-|image:../../face/icons/financial.svg[,16,16] Financial |財務 |❌ |関数の挿入の小窓を、この族で絞り込みます。文書は変わりません |— |—
-|image:../../face/icons/logical.svg[,16,16] Logical |論理 |❌ |関数の挿入の小窓を、この族で絞り込みます。文書は変わりません |— |—
+|image:../../face/icons/btn-finance.svg[,16,16] Financial |財務 |❌ |関数の挿入の小窓を、この族で絞り込みます。文書は変わりません |— |—
+|image:../../face/icons/btn-logic.svg[,16,16] Logical |論理 |❌ |関数の挿入の小窓を、この族で絞り込みます。文書は変わりません |— |—
 |image:../../face/icons/text.svg[,16,16] Text functions |文字列操作 |❌ |関数の挿入の小窓を、この族で絞り込みます。文書は変わりません |— |—
 |image:../../face/icons/datetime.svg[,16,16] Date & Time |link:commands/挿入/日付_時刻.adoc[日付/時刻] |❌ |*挿入と同じ* — 関数の挿入の小窓を、この族で絞り込みます。文書は変わりません |— |—
 |image:../../face/icons/lookup.svg[,16,16] Lookup & Reference |検索/行列 |❌ |関数の挿入の小窓を、この族で絞り込みます。文書は変わりません |— |—
@@ -324,9 +324,9 @@ def 大文字にする(段落):
 |image:../../face/icons/contents-update.svg[,16,16] Update table of contents |link:commands/参考資料/テーブルの更新.adoc[テーブルの更新] | |*参考資料と同じ* |— |—
 |image:../../face/icons/bookmarks.svg[,16,16] Bookmark |link:commands/参考資料/ブックマーク.adoc[ブックマーク] | |— |— |—
 |image:../../face/icons/caption.svg[,16,16] Caption |link:commands/参考資料/図表番号.adoc[図表番号] | |— |— |—
-|image:../../face/icons/crossref.svg[,16,16] Cross-reference |link:commands/参考資料/相互参照.adoc[相互参照] | |— |— |—
+|image:../../face/icons/btn-cross-reference.svg[,16,16] Cross-reference |link:commands/参考資料/相互参照.adoc[相互参照] | |— |— |—
 |image:../../face/icons/footnote.svg[,16,16] Footnote |link:commands/参考資料/脚注.adoc[脚注] | |— |— |—
-|image:../../face/icons/tof.svg[,16,16] Table of figures |link:commands/参考資料/図表.adoc[図表] | |— |— |—
+|image:../../face/icons/contents.svg[,16,16] Table of figures |link:commands/参考資料/図表.adoc[図表] | |— |— |—
 |image:../../face/icons/tof-update.svg[,16,16] Update table of figures |link:commands/参考資料/テーブルの更新.adoc[テーブルの更新] | |*参考資料と同じ* |— |—
 |===
 
