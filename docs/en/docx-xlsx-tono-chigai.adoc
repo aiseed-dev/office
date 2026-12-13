@@ -105,13 +105,13 @@ stopped building the kind of document that holds everything inside it.
 In Word one document could mix portrait and landscape pages, and where it
 switched was something you found out by opening it.
 
-Here *the unit is the section*. Section tabs sit across the top of the
-window, so which section is on which paper is visible at a glance. When
-you add a section you choose whether it continues or starts new paper.
+Here *the unit is the section*. When you add a section you choose whether
+it continues on the same paper or starts new paper.
 
-*The section tabs are not built yet.* Margins, Orientation and Page size
-on screen apply to *the whole document*, and sections can only be added
-from a program.
+Insert > Breaks offers "Section (next page)" and "Section (continuous)". The
+Margins, Orientation and Page size buttons on the Layout tab apply to the
+section the caret is in. In a document with one section they apply to the
+whole document. A program can add sections too.
 
 [source,python]
 ----
@@ -119,8 +119,7 @@ d.add_section("newPage")      # a section that starts on new paper
 d.add_section("continuous")   # a section that carries on
 ----
 
-The Breaks button on screen inserts a *page* break, not a section break.
-Word's Breaks menu holds both, which is where the difference lies.
+The Breaks menu holds both page breaks and section breaks, as Word's does.
 
 == A sheet is a separate file in the same folder
 
@@ -272,8 +271,10 @@ When you need finer control, write it from a program.
 
 == Equations are written in LaTeX
 
-We do not read docx equations (OMML). Enter an equation in LaTeX and it
-is typeset by TeX, or by matplotlib when TeX is not installed.
+Enter an equation in LaTeX and the typesetter built into the app (typst) sets
+it; neither Python nor TeX is needed. An equation written in Word (OMML) opens
+as a formula too: the OMML in the file is read into LaTeX, so it prints and can
+be edited.
 
 It is the notation papers and technical documents already use, so what
 you write travels elsewhere.
