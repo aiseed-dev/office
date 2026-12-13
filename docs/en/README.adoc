@@ -44,6 +44,9 @@ Pick a booklet by what you want to do.
 |link:tutorial-word.adoc[Learn by example: Word documents] and link:tutorial-calc.adoc[spreadsheets]
 |Learn by typing the code. Everything on the page runs as written |✅
 
+|link:euro-office-tono-chigai.adoc[How this differs from Euro-Office]
+|Where the menus and buttons differ from Euro-Office, and what to do instead |
+
 |link:api-taiou.adoc[The button-to-API table]
 |Look up the openpyxl or python-docx call behind a menu button |✅
 

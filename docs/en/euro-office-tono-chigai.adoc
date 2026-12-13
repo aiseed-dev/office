@@ -1,0 +1,136 @@
+= How this differs from Euro-Office
+
+_日本語版(secondary): link:../ja/euro-office-tono-chigai.adoc[euro-office-tono-chigai.adoc]_
+
+For people who know Euro-Office. aiseed office follows Euro-Office for the look of the screens and for how the buttons work.
+The tabs, the order of the buttons, the dialogs and the lists are laid out as in Euro-Office.
+This page lists where the menus and buttons differ, and what to do instead.
+
+The list is written for the document editor (writer) and the spreadsheet editor (calc) of the desktop app.
+Euro-Office also has a presentation editor, a PDF editor and a drawing editor. This app has none of them.
+
+== Buttons and menus that only this app has
+
+[cols="1,3"]
+|===
+|Where |What
+
+|View tab (both)
+|*Macros*, *Record macro* and *Pause recording*. Euro-Office runs JavaScript macros here. This app runs Python macros (see link:macro-manual.adoc[the macro manual]).
+
+|View tab (both)
+|*Terminal*. It shows a terminal panel at the bottom of the window.
+
+|View tab (both)
+|*Bigger UI text* and *Smaller UI text*. They change the size of the text on the screen, not of the document.
+
+|Left panel (both)
+|*AI*. A conversation that reads and rewrites the open document. See the writer and calc manuals.
+
+|Start page (both)
+|*Open folder* and the files of the remembered folder.
+
+|Status bar (writer)
+|A label that says which format the open file is in (docx, adoc, odt, md or xlsx).
+
+|Home tab (writer)
+|*Ruby* and *Furigana*.
+
+|Data tab (calc)
+|*Circle invalid data*, *Subtotals*, *Show details* and *Hide detail*.
+
+|Data tab (calc)
+|*Scenario*, *Forecast Sheet*, *Data table*, *Python*, *CSV format* and *Fill by example*.
+
+|Layout tab (calc)
+|*Fit to paper*, *Add to area* and *Page breaks*.
+
+|Collaboration tab (calc)
+|*Track changes*.
+
+|Protection tab (calc)
+|*Allowed actions*, *Suggest read-only*, *Recover* and *Backup interval*.
+|===
+
+== Buttons and menus that Euro-Office has and this app does not
+
+[cols="2,3"]
+|===
+|Euro-Office |What to do here
+
+|SmartArt, Text Art (insert)
+|Draw the figure in Python (for example with matplotlib) and insert it as a picture. Text Art is written as ordinary text. SmartArt and Text Art in a file you receive are still shown and printed.
+
+|Solver (Data tab)
+|Solve the problem in Python (for example with `scipy.optimize.linprog`) and write the answer into the cells. Goal Seek and Scenario are available.
+
+|Chart right panel
+|A chart is a picture drawn by Python. Change it with a Python macro. The Chart button opens the gallery of the types that can be drawn: column, line, pie, bar, area and XY. 3-D, stock, radar, combo and smooth scatter charts are not in the gallery.
+
+|Comment reply and resolve (writer)
+|A paragraph has one comment. To answer, edit the comment or add the answer to its text. Comments in calc can be replied to and resolved.
+
+|Table of contents settings, List settings
+|The Table of Contents button opens the two styles and *Remove table of contents*. The Bullets, Numbering and Multilevel buttons open their galleries without a settings window.
+
+|Symbol window with a table for each font
+|The Symbol button opens a list of 40 symbols.
+
+|Sheet views (View tab, calc)
+|*Sheet View* lists the hidden sheets so that you can show one again. Sheets are hidden from the sheet tab menu. There are no *New* and *Close* buttons.
+
+|*Allow Edit Ranges* in the Protect Sheet window, and the Lock Shapes and Lock Text check boxes
+|Lock the cells and protect the sheet, or protect with a password.
+
+|Gallery of table styles for Format as Table (calc)
+|The button applies one table format.
+
+|Right panel of a table or picture (writer): the template gallery, the line style box, *Add formula*, *Convert table to text*
+|Use the table menu and the *Advanced settings* window.
+
+|Table advanced settings with six pages (writer)
+|The window has three pages: Table, Table position and Alternative text.
+
+|Margins window: Gutter and Multiple pages
+|Not available.
+
+|*Encrypt* on the Protection tab (writer)
+|Not available. A docx opened with a password can be read.
+
+|*Compare*, *Combine* and *Resolve* on the Collaboration tab (writer)
+|Not available.
+
+|*Format as Style* in the context menu of a docx
+|Not available.
+
+|Start page: templates, cloud, settings, about, presentation and PDF entries and the drop area
+|The Home page has the Document and Spreadsheet buttons, the recent files and the remembered folder.
+
+|Presentation, PDF and drawing editors
+|Not available.
+|===
+
+== Words that differ on purpose
+
+Where Euro-Office's Japanese differs from the words of Excel and Word, the Japanese version of this app uses the words of Excel and Word, so that a search in the help finds them.
+
+[cols="2,2,2"]
+|===
+|This app (Japanese) |Euro-Office (Japanese) |Why
+
+|セルの書式設定 |セルをフォーマットする |Excel's word
+|折れ線グラフ |グラフ |Euro-Office names the line chart just "chart"
+|文字の向き |印刷の向き |Euro-Office gives the text orientation the same name as the page orientation
+|罫線 |表の枠線 |Excel's word for the lines drawn on cells
+|形式を選択して貼り付け |特殊貼付け |Excel's word
+|セルの値, 次の値の間, 上位 / 下位, 重複 / 一意 (conditional formatting) |値が, 間, トップ / 最後, コピー / 一意 |Excel's words
+|ピボットテーブルの使用 (Protect Sheet) |ピボット表 |Excel's word
+|===
+
+== Behaviour that differs
+
+* *Dark mode* is one button that switches between light and dark. Euro-Office has a list of themes. In calc the cells stay white in the dark mode, and in writer the paper stays white.
+* *Show Comments* of the Collaboration tab opens and closes the comments panel on the left.
+* The password reveal button shows a crossed-out eye after you press it. Euro-Office keeps the plain eye.
+* Find in calc opens a panel on the left. Euro-Office shows a small bar over the sheet.
+* A shape or SmartArt that came in a file cannot be selected in calc. Pressing it says why in the status bar. A picture can be selected, moved and resized.

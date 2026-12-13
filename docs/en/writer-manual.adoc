@@ -90,6 +90,8 @@ The window frame follows the desktop-app convention. *Row 1*: save, print, undo,
 * *Left panel* (View tab): headings / comments / search — click to jump
 * *Right panel* (View tab): settings board for character, paragraph, and page — the buttons are the same actions as the ribbon; active toggles are tinted
 
+Where the menus and buttons differ from Euro-Office is collected in link:euro-office-tono-chigai.adoc[How this differs from Euro-Office].
+
 Tab order: *File / Home / Insert / Draw / Layout / References / Forms / Header & Footer / Collaboration / Protection / View / Plugins* (Plugins appears only when there is a button of your own).
 
 == Basic keys
