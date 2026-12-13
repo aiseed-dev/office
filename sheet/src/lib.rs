@@ -8,12 +8,14 @@
 //!
 //! - [`xlsx`] reading and writing xlsx (`styles.xml` and `theme1.xml` included)
 //! - [`ods`] reading ods
+//! - [`xls`] reading the old Excel workbooks (xls, Excel 97 to 2003)
 //!
 //! Macros are not implemented, by design: a document never carries code with
 //! the right to run, so "opening is running" does not exist as a way in
 //! (the same idea as aiseed-migration-kit DESIGN.md §5).
 
 pub mod ods;
+pub mod xls;
 pub mod xlsx;
 mod zipguard;
 pub use zipguard::{zip_guard, zip_guard_with};

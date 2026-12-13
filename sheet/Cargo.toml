@@ -16,3 +16,7 @@ quick-xml = "0.36"
 # (docs/sekkei/calc.ja.adoc「置き場」2026-08-18 発注者)。輪にはならない
 # — kumihan は sheet を知らない
 kumihan = { path = "../engine" }
+# Reading old Excel workbooks (.xls, BIFF8): the compound file container
+# (the same crate ooxml uses) and the code pages of file names in hyperlinks
+cfb = "0.10"
+encoding_rs = "0.8"

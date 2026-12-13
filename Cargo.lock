@@ -8110,6 +8110,8 @@ name = "sheet"
 version = "0.0.1"
 dependencies = [
  "book",
+ "cfb",
+ "encoding_rs",
  "flate2",
  "kumihan",
  "quick-xml 0.36.2",
