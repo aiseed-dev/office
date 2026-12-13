@@ -664,13 +664,11 @@ impl Writer {
                 self.status =
                     ui::t!("drop_cap_toggled_becomes").into();
             }
-            // 画像の挿入。段落の下に付く(選択も**別のスレッド**)。
-            // 図形・グラフ・方程式も同じ道 —
-            // **絵は Python で描いて画像として貼る**(SEKKEI「writer の挿入系」)。
-            // 灰色で残すより、方針どおりに動くボタンにする(発注者判断)
-            // 数式。**LaTeX で受けて、組むのは Python**(自前で組版は書かない —
-            // calc がグラフを matplotlib に任せるのと同じ分業)。TeX が入って
-            // いればそちらで組み、無ければ matplotlib に落ちる。
+            // Image insert: the picture goes below the paragraph (the file
+            // dialog runs on a separate thread). Shapes and charts follow
+            // the same path: Python (matplotlib) draws them and they are
+            // pasted as images. Equations take LaTeX and are typeset by the
+            // engine (typst + mitex), not by Python.
             // 打った原文は絵と一緒に持ち越すので、開き直しても直せる
             // **図形の並べ替え・整列・束ね・結合**(2026-08-30)。
             // 文書の図形はページに貼り付くので、重なり順は `doc.shapes` の
