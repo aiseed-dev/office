@@ -103,10 +103,6 @@ ruby -I vendor/asciidoctor/lib vendor/asciidoctor/bin/asciidoctor -o /dev/null <
 
 ## 追随待ち(直したら消す)
 
-- python-manual(en): 日本語版の「帳票を作る」の導入(`{名前}` と `{群.項目}` のテンプレート、
-  `render` とその報告、polars への受け渡し)、jinja2 の節、対応表への案内がありません
-- calc-manual(en): 日本語版だけにある項目があります。図形の「頂点の編集」、書式はそのまま残ること、
-  どの操作も1回で元に戻せること、プロパティの作成者、シートをまたぐ合計です
 - 英語版がまだ無いのは commands/(263枚)。ダイアログの節の流し込みが
   済んでから作る
 - from-excel(ja/en): 「まだ無い」の行のうち、次はコードを探して見つからなかっただけで、

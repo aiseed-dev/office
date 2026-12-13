@@ -614,6 +614,11 @@ Read `unsupported` as the record of what could not be _read in full_, not of wha
 
 Existing equations do not appear in the body text (they are carried through verbatim). *To write a new equation, use `officework.tex`* (section below) — it takes LaTeX, typesets a picture, and stores the source alongside it.
 
+== The correspondence table (a separate sheet)
+
+A list that puts each screen button, `officework` and python-docx / openpyxl side by side is in the link:api-taiou.adoc[correspondence table].
+It is a table to look things up in, so it is kept apart.
+
 == Writing in vocabularies you already know — openpyxl, xlwings, python-docx
 
 You don't have to throw away your existing code or the vocabulary in your head.
@@ -887,6 +892,80 @@ def mark():
 mark()      # this call is needed
 ----
 
+== Making reports — pouring data into a template
+
+An invoice or a delivery note has a fixed head and foot, and only the number of detail rows depends on the data.
+Write marks in the template and the data is poured into them.
+
+The template (a docx or an .adoc, the same either way):
+
+----
+{宛名} 御中
+
+| 品名 | 数量 | 金額
+| {明細.品名} | {明細.数量} | {明細.金額}
+
+合計 {合計} 円
+----
+
+Pouring the data in:
+
+[source,python]
+----
+from officework import doc
+
+d = doc.Doc.open("invoice.docx")
+print(d.render(
+    {"宛名": "Sample Trading Co.", "合計": "3,000"},
+    {"明細": [{"品名": "Pencil", "数量": "10", "金額": "1,000"},
+              {"品名": "Eraser", "数量": "5", "金額": "500"}]}))
+d.save("out.docx")
+----
+
+`{名前}` is replaced as it stands.
+*A table row that holds `{群.項目}` grows to as many rows as the group has in the data.*
+No separate mark is needed to repeat a row.
+
+The marks are written as AsciiDoc attribute references are.
+The older `{{名前}}` form (two braces) still works as well.
+
+`render` returns one line as its report:
+
+----
+差し込みました(明細 2 行)
+----
+
+When a name in the template is missing from the data, the report is the following line instead, listing the names (several are joined with ` / `):
+
+----
+データに無い名前が 1 個あります: 合計
+----
+
+*A name the data lacks is not emptied.* It stays in the document as `{合計}` and is listed in the report, because emptying it would quietly produce an invoice with a blank amount.
+
+Give the values as text (a group's rows are a list of dictionaries of text).
+A polars table whose columns are text gives such rows with `to_dicts()`.
+
+[NOTE]
+====
+This is not `fill(name, value)`, which fills one named field.
+`render` takes the whole template.
+====
+
+The sections "Filling a form book", "Filling an Excel template in place", "Filling a Word template in place" and "Filling a document form" above are the way for forms with fixed layouts such as a resume.
+
+=== Fancier merging with jinja2
+
+`{名前}` and `{群.項目}` are not always enough: showing rows by a condition, adding thousands separators, or repeating inside a repeat.
+For these, *use jinja2 as it is*.
+jinja2 is not part of officework; install it into the package folder (see "Adding packages").
+Render the template text with jinja2 in your own program, write the result to an `.adoc` file, and open that file with officework.
+From there it can be exported as docx, HTML or PDF.
+Loops, conditions and filters are written in jinja2's own syntax, so there is nothing new to learn.
+
+The screen's Merge data (CSV) handles `{名前}` templates only.
+A jinja2 template looks like plain text on the screen, and the program does the merging.
+For a docx template, `docxtpl` can be used as it is.
 == Typesetting equations (officework.tex)
 
 Equations are *taken as LaTeX and typeset into a picture*.
