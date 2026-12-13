@@ -3,7 +3,7 @@
 _日本語版(secondary): link:../ja/calc-manual.adoc[calc-manual.ja.adoc]_
 
 The manual for officework's spreadsheet editor.
-It opens, edits, and saves workbooks (.sheet.adoc) and xlsx. It also calculates formulas.
+It opens, edits, and saves workbooks (.sheet.adoc), xlsx and ods. It also calculates formulas.
 
 In officework, an xlsx opens to be looked at, as the pages it prints (the writer manual, "Word and Excel files are opened to be looked at"). To open xlsx files here for editing, write `xlsx_edit = "1"` in `~/.config/officework/settings.toml`.
 
@@ -186,8 +186,9 @@ An unknown sheet name gives *#REF!*. It is never silently read as the current sh
 Cross-sheet values are *copied as of that moment*, so edit the source and recalculate (F9) to catch up.
 Renaming a sheet rewrites `oldname!` inside formulas (but *not inside strings* such as `INDIRECT("oldname!A1")` — quoted text is left alone).
 
-403 functions are implemented (both the old names and the new ones).
-By category:
+459 functions are implemented (both the old names and the new ones).
+The full list, with the arguments of each, is in link:functions.adoc[Functions].
+By category (the main ones):
 
 [cols="1,1"]
 |===
@@ -195,14 +196,15 @@ By category:
 
 |Aggregation |SUM, AVERAGE, COUNT, COUNTA, COUNTBLANK, MIN, MAX, SUMIF, *SUMIFS*, COUNTIF, *COUNTIFS*, AVERAGEIF(S), MINIFS, MAXIFS, *SUBTOTAL*, AGGREGATE, SUMPRODUCT, SUMSQ, AVERAGEA, MAXA, MINA
 |Math |ABS, MOD, QUOTIENT, POWER, SQRT, INT, ROUND(UP/DOWN), TRUNC, CEILING(.MATH), FLOOR(.MATH), MROUND, EVEN, ODD, SIGN, PRODUCT, FACT, COMBIN, PERMUT, GCD, LCM, PI, SIN…ATAN2, SINH…TANH, EXP, LN, LOG, LOG10, DEGREES, RADIANS, RAND, RANDBETWEEN
-|Statistics |MEDIAN, MODE, STDEV(P), VAR(P) (and .S/.P names), PERCENTILE, QUARTILE, LARGE, SMALL, RANK(.EQ/.AVG), CORREL, SLOPE, INTERCEPT, FORECAST
+|Statistics |MEDIAN, MODE, STDEV(P), VAR(P) (and .S/.P names), PERCENTILE, QUARTILE, LARGE, SMALL, RANK(.EQ/.AVG), CORREL, SLOPE, INTERCEPT, FORECAST, FORECAST.ETS, LINEST, TREND, FREQUENCY, RSQ, KURT, SKEW, and the distribution and test functions (NORM.DIST, T.TEST, …)
 |Finance |PMT, PV, FV, NPER, *NPV, IRR, RATE* (IRR and RATE are iterative)
 |Date & time |TODAY, NOW, DATE, DATEVALUE, YEAR, MONTH, DAY, WEEKDAY, TIME, HOUR, MINUTE, SECOND, EDATE, EOMONTH, DATEDIF, WORKDAY, NETWORKDAYS, DAYS, DAYS360, YEARFRAC, WEEKNUM, ISOWEEKNUM
-|Text |LEN, LEFT, RIGHT, MID, TRIM, UPPER, LOWER, PROPER, EXACT, CLEAN, CONCATENATE/CONCAT, *TEXT*, SUBSTITUTE, FIND, SEARCH, VALUE, NUMBERVALUE, TEXTJOIN, REPT, FIXED, YEN, CHAR/UNICHAR, CODE/UNICODE
+|Text |LEN, LEFT, RIGHT, MID, TRIM, UPPER, LOWER, PROPER, EXACT, CLEAN, CONCATENATE/CONCAT, *TEXT*, SUBSTITUTE, FIND, SEARCH, VALUE, NUMBERVALUE, TEXTJOIN, *TEXTBEFORE, TEXTAFTER, TEXTSPLIT*, REPLACE, REPT, FIXED, YEN, CHAR/UNICHAR, CODE/UNICODE
 |Japanese |*LENB, LEFTB, RIGHTB, MIDB* (full-width = 2, matching Excel's Japanese locale), *ASC, JIS* (full/half-width conversion), *DATESTRING* (Japanese era dates), *PHONETIC* (furigana — reads the rPh data in the xlsx)
-|Logic & info |IF, IFS, SWITCH, CHOOSE, AND, OR, NOT, IFERROR, IFNA, NA, IS… (BLANK/ERROR/ERR/NA/NUMBER/TEXT/NONTEXT/LOGICAL/EVEN/ODD), T, N, TYPE
-|Lookup |VLOOKUP, HLOOKUP, *XLOOKUP*, LOOKUP, INDEX, MATCH, ROW(S), COLUMN(S), ADDRESS, HYPERLINK, *OFFSET, INDIRECT* (including `'Sheet name'!A1` across sheets)
-|Dynamic arrays |*FILTER, SORT, UNIQUE, SEQUENCE, TRANSPOSE* — results spill into neighboring cells; blocked cells give `#SPILL!`. They also combine with operators (`=SEQUENCE(3)+1`) and nest into aggregates (`=SUM(FILTER(…))`)
+|Logic & info |IF, IFS, SWITCH, *LET*, CHOOSE, AND, OR, NOT, IFERROR, IFNA, NA, IS… (BLANK/ERROR/ERR/NA/NUMBER/TEXT/NONTEXT/LOGICAL/EVEN/ODD), T, N, TYPE
+|Lookup |VLOOKUP, HLOOKUP, *XLOOKUP, XMATCH*, LOOKUP, INDEX, MATCH, ROW(S), COLUMN(S), ADDRESS, HYPERLINK, *OFFSET, INDIRECT* (including `'Sheet name'!A1` across sheets)
+|Dynamic arrays |*FILTER, SORT, SORTBY, UNIQUE, SEQUENCE, RANDARRAY, TRANSPOSE, VSTACK, HSTACK, TAKE, DROP, TOCOL, TOROW* — results spill into neighboring cells; blocked cells give `#SPILL!`. They also combine with operators (`=SEQUENCE(3)+1`) and nest into aggregates (`=SUM(FILTER(…))`)
+|Others |Engineering (BIN2DEC, CONVERT, the bit and complex-number functions), Database (DSUM, DCOUNT, …), and more Finance (XIRR, XNPV, IPMT, PPMT and the bond functions)
 |===
 
 Errors (`#N/A` etc.) propagate from arguments to the formula.
@@ -215,6 +217,15 @@ Formula-tab tools: AutoSum, *Insert Function* (category → function), function 
 
 *Defined names*: select a range, then "Define Name" (Home or Formulas).
 Names are alphanumeric plus `_` (must not look like a cell reference) and can be used in formulas.
+
+*R1C1 reference style* (File > Advanced settings, "R1C1 reference style"): formulas are shown and typed relative to the current cell (`R[1]C[-1]`) and the column headings turn into numbers.
+The workbook keeps its formulas in the A1 form, so it saves and reopens the same with the setting on or off.
+
+*Iterative calculation* (File > Advanced settings, "Iterative calculation (circular references)"): while it is off, a circular reference shows `#CIRC!`.
+Press the row and type the largest number of passes and, after a space, the largest change, for example `100 0.001` (the change is 0.001 when you leave it out).
+The circle is then solved by repeating until the change falls below that number.
+An empty answer turns it off.
+The setting is saved in the workbook (the `calcPr` of xlsx).
 
 == Formatting
 
@@ -231,8 +242,13 @@ Names are alphanumeric plus `_` (must not look like a cell reference) and can be
 * *Clear* (Home): pick from the list — all / formats / formulas and values / comments. BackSpace and Delete do the same as "formulas and values"
 * *AutoSum* (Home): select a range and press; the =SUM formula goes below it (to the right for a single row). On a single cell it sums the numbers running above
 * *Fill* (Home): if the numbers at the top of the selection form a series, the series continues (a single number steps by 1). Text and formulas are copied. Ctrl+D always copies
-* *Conditional formatting*: greater/less/equal rules changing text color or fill (cellIs type; round-trips through xlsx)
-* *Data validation* (Data tab): list type. Choices are inline (`甲,乙,丙`) or a range reference (`=D2:D5` — edit the referenced cells and the choices follow). Invalid input doesn't enter the cell; Esc restores. Rules we can't resolve (references to another sheet, etc.) don't block input (we don't warn on what we can't check). Non-list rule types are reported as unreadable
+* *Conditional formatting* (Home, and the Conditional formatting row of the right panel): the menu is Euro-Office's. It holds the rules that highlight cells (cell value, top/bottom, average, text, date, blanks and errors, duplicate/unique), *Data Bars*, *Color Scales*, *Icon Sets*, Formula, New Rule, Clear Rules (from the selection or from the sheet) and Manage Rules. All of it round-trips through xlsx, and the fills, font colours, bars, scales and icons print too
+** *Manage Rules* lists the rules of the selection or of the sheet, with the cells each applies to and how it looks. New, Edit and Delete work there, and the arrows change the order. The rule editor holds the category (Cell value, Top/Bottom, Average, Text, Period, Blanks/Errors, Duplicate/Unique, 2-Color Scale, 3-Color Scale, Data Bar, Icon Set, Formula), the rule, the cells it applies to, the format and a preview
+** *Data bars*: the colour of the bar, and the lowest and the highest point, each of which is the minimum or maximum, a number, a percent, a percentile or a formula. The bar can fade (gradient) or be solid, and it can be shown without the value. The shortest and longest bar lengths are kept as the file has them, and so are the Excel 2010 extras (border, negative colours)
+** *Color scales*: two or three colours, each with its point (minimum, maximum, number, percent, percentile or formula)
+** *Icon sets*: the 20 sets of Excel (three, four or five icons: arrows, flags, traffic lights, signs, symbols, stars, triangles, rating, quarters, boxes), the threshold of each icon, reversed order and "show the icon only"
+** Rules the engine has no type of its own for (text that begins or ends with, blanks, errors, dates, standard deviations) are written as a formula rule that draws the same
+* *Data validation* (Data tab): list, whole number, decimal and text length (between, not between, equal, not equal, greater than, less than, and the two with "or equal"). The choices of a list are inline (`甲,乙,丙`) or a range reference (`=D2:D5` — edit the referenced cells and the choices follow). With the stop style, input that does not fit doesn't enter the cell (Esc restores); the warning and information styles let it in and say so in the status bar. A rule also holds the input message, the error message, "ignore blank" and the in-cell drop-down switch. Date, time and custom (formula) rules, and rules we can't resolve (references to another sheet, etc.), are kept and written back but not checked, so they never block input (we don't warn on what we can't check). *Circle invalid data* (Data) draws a red frame around the cells whose value fails the rules of the sheet; press it again to remove the frames (they are not saved)
 * *Table design* (Table Design tab): tools applied to the selection one step at a time — header-row band, banded rows/columns, first/last column bold, *total row* (adds a =SUM row below; it's a formula, so it follows edits; refuses if something is already below), filter buttons (toggle the table's ▼; saved into the xlsx). Tables are stored as named *table objects*, so "Convert to range" (removes the table; band formatting and formulas stay — like Excel) and "Resize table" (type a new range like A1:C9) also work. Saved as real xlsx tables, visible in Excel. To apply everything at once, use Insert > Table
 
 == Sheets and data
@@ -243,19 +259,44 @@ Names are alphanumeric plus `_` (must not look like a cell reference) and can be
 * *Filter*: filter by cell value (display only; data unchanged). One step to clear
 * *Sort*: by column, ascending/descending. The header row stays put
 * *Remove duplicates* (Data): choose the columns to compare and "first row is a header" (on by default) from the list, then press Delete. The count is shown after deleting
-* *Text to data* (Data): pours CSV/TSV in at the cursor. Encoding (including CP932) and delimiter are auto-detected. File > Open also accepts a .csv: it is read with the encoding and delimiter chosen under Data > CSV format, into a new values-only workbook
+* *Text to data* (Data): pours a CSV, TSV, text or PDF file in at the cursor. After you pick the file, a panel shows the choices, and you press an item to change it:
+** *Encoding*: Automatic, UTF-8, Shift_JIS (CP932), Latin-1
+** *Delimiter*: Automatic, comma, tab, semicolon, colon, space, other (one character you type)
+** *Destination*: the cell where the first value goes (the cursor by default)
+** *Preview*: the first three rows, and "Import (N rows)" to pour them in as values
+** With Automatic, the panel names the encoding and delimiter that it tried and used, so nothing garbles silently. If the file cannot be read as the chosen encoding, change it and read again
+** Each field goes through the same reading as typing, so `007` loses its zeros and `2E3` becomes a number; there is no per-column type
+** For a PDF, the panel lists the tables it found (by the ruling lines when there are any, otherwise by guessing from where the text sits; it says which, and after a guess it asks you to check the columns). Reading a PDF needs pdfplumber in the Python
+** Text files are read by the Python of the app (see the Python section)
+** File > Open also accepts a .csv: it is read with the encoding and delimiter chosen under Data > CSV format, into a new values-only workbook
+* *Text to columns* (Data): splits the selected cells at one delimiter you type. There is no fixed-width wizard
+* *Fill by example* (Data, Ctrl+E): fills the cells below from an example you typed. It takes only a rule that rebuilds every example exactly, and fills nothing if there is none. It never overwrites cells that have values
 * *External links* (Data): imports another workbook's values *as values*. No live links, so a form cannot break when a link dies
-* *Goal seek* (Data)
+* *Goal seek* (Data): asks two things in turn: the cell and the value it should reach ("cell = value"), then the cell to change. The search runs on a copy of the workbook. The result is written at once and reported in the status bar (one Ctrl+Z undoes it). If no answer is found, nothing half-way is written
+* *Scenario* (Data): select the cells you want to compare and give a name. The current values are kept under that name; picking a name from the list writes those values back (it touches no formulas or formats, and formula cells are not kept). Round-trips with xlsx scenarios
+* *Data table* (Data): a sensitivity table. Select a rectangle and it asks for the column input cell, then the row input cell (an empty answer means one variable). One variable: input values in the left column and the formula in the top row (the corner is empty). Two variables: the formula in the corner and the input values in the left column and the top row. The calculation runs on a copy of the workbook and fills in *the values at that moment*, so press it again after you change an input
+* *Forecast sheet* (Data): asks how many periods ahead and builds a new sheet with Period, Actual, Forecast, Lower and Upper and a line chart. The rightmost numeric column of the selection (at least 4 numbers) is the actuals and the column at its left is the labels. The method is additive exponential smoothing; the season length is chosen automatically (and not used if the seasonal swing is not twice the noise). The interval is 95% and is an estimate, not a promise: the sheet says so. It needs a Python with numpy and scipy, and the chart needs matplotlib
 * *Subtotals* (Data): select a table with headings and it asks for the grouping column (e.g. department) → columns to total (empty Enter = every numeric column) → the function (sum / average / count / max / min). Inserts "〜 小計" rows (the chosen function) per group and a grand total at the end, and groups *only the detail rows*. *Collapse to show just the subtotals and grand total.* They're formulas, so edits flow through. Sort first to bring groups together (as in Excel). All of it is one Ctrl+Z
 * *Grouping* (Data): drag across row headings, then "Group". **Hide detail **collapses, *Show detail* expands (with no selection, the group containing the cursor). Works on columns too. Grouping again deepens the nesting (up to 7). Depth and collapsed state round-trip through xlsx outlineLevel / hidden, so Excel shows a normal outline. Collapsed rows/columns don't print (PDF) either. Unlike filtering, this *persists in the file*. A collapsed ledger stays collapsed for the next person. The heading of the row just after a group shows a *+/− button*; click to collapse or expand (like Excel's outline margin)
 * *Pivot tables* (Pivot Table tab): select a table with headings and press Insert; it asks for row headings (multiple allowed) → column headings (optional) → value and aggregation (sum/average/count/max/min). polars does the aggregation and the result is placed *as values* in the empty space to the right of the source (further right if occupied — nothing is overwritten silently). The definition is stored in the workbook (custom part xl/joPivot.xml), so when the source changes, put the cursor on the pivot and press *Refresh* (Refresh All does the whole workbook). *Grand totals *(rows, and columns if you spread by column), *subtotals*, *blank rows *(with 2+ row headings), and *report layout* (tabular ⇔ compact) toggle and re-place on each press. *Select* selects the whole pivot. Every operation re-aggregates from the source data with polars, so even averages in the grand total are correct (not averages of averages). Each is one Ctrl+Z. If Excel re-saves the file the definition part disappears — the pivot then can't refresh and becomes a plain table of values (honest degradation)
-* *Comments*: one per cell. Empty + Enter deletes. Saved into the xlsx
+** *Filtering and grouping*: a ▼ button sits in each heading cell of the pivot's rows and columns. It opens the values of that field, ☑ shown and ☐ hidden (press one to switch it), and then these items:
+*** *Apply (filter)* and *Show everything again*
+*** *Filter by label…*: type the text to look for (items that contain it stay). To test the start or the end, type `で始まる` or `で終わる` (in Japanese, as here), a space, and the text
+*** *Filter by value…*: type an operator and a number, such as `> 1000` (operators: `>` `>=` `<` `<=` `=`). An empty answer clears it
+*** *Group…*: for dates, Months, Quarters or Years; for numbers, *By number range…* (it asks for the width); *Ungroup* removes it. A date that cannot be read is left as it is, never dropped
+*** *Sort…*: Do not sort, Labels A to Z, Labels Z to A, Largest value first, Smallest value first. It is refused while subtotals or blank rows are shown
+** The definition keeps all of this, so Refresh applies it again, and each step is one Ctrl+Z
+** *Show values as* (Pivot Table tab): as is, percent of the grand total, running total, difference from the previous. Running total and difference drop the subtotals and grand totals. *Data source* changes the source range (it refuses a range it cannot read, a sheet that does not exist, or one that lacks a heading in use). *Style* picks one of four colour sets. *PivotChart* draws a column chart under the pivot and redraws it each time the pivot is rebuilt (it needs matplotlib, like every chart). Pivot tables themselves are computed by the engine and need no Python
+* *Comments*: right-click a cell and pick "Add comment". Right-clicking a cell that has a comment also offers "Add reply" and "Mark as resolved" (greyed out on a cell with no comment). Replies and the resolved mark are saved into the xlsx, so Excel shows the thread. Who wrote it and when round-trips too
 
 == Insert
 
 * *Table*: creates a bordered table frame with a header row in one go
-* *Images*: PNG / JPEG. Shapes (rectangle, rounded, ellipse, arrow, diamond, line — text inside works too), symbols, text boxes, sparklines
-* *Chart / recommended chart*: matplotlib draws the selected range and floats it on the sheet as an image. Recommended chart lists column, bar, line, area, pie and scatter in the order that fits the shape of the range (rows, number of series, whether the first column is numbers or dates, negative values) and draws the one you pick (first column = labels, remaining columns = series; a heading row becomes series names). Japanese fonts are registered from the machine so no tofu. If Python is missing, the status bar explains what to install
+* *Images*: PNG / JPEG. *Shapes* are chosen from a two-level list by category (basic shapes, block arrows, equation shapes, flowchart, stars and ribbons, callouts, lines: 37 shapes in all; text inside works too), plus symbols and text boxes. A shape of an Excel workbook is drawn as it is when this app has a drawing for it. A shape it cannot draw is shown as a rectangle, and the report at opening says so (a save keeps the original shape)
+* *Sparklines*: select a range holding two or more numbers, then pick the kind: *line*, *column* or *win/loss* (only the sign counts: up for a positive number, down for a negative one). The sparkline goes into the cell just right of the selection, or into the cursor cell when the cursor is outside the selection, and takes the size of that cell. It is *a picture of the numbers at that moment* and does not follow the data: to redraw it, select it, press Del and insert it again. It is saved as an ordinary shape, so Excel shows it too. Select it to change its colour and line width and to switch the marks (high, low, first, last) in the shape settings panel. There is no setting for empty cells or the vertical axis
+* *Chart*: the Chart button opens Euro-Office's gallery of 20 chart types, grouped as column (clustered, stacked, 100% stacked), line (the same three, each with or without markers), pie (pie, doughnut), bar (three), area (three) and XY (scatter, with lines and markers, with lines). Matplotlib draws the selected range (first column = labels, remaining columns = series; a heading row becomes the series names) and the picture floats on the sheet. It is *a picture of the numbers at that moment*: it does not follow the data and has no right panel. To change it, delete the picture and insert a new one. The 3-D, stock, radar, smooth-line scatter and combination types of Euro-Office are not offered, because the drawing script has no such chart. Japanese fonts are registered from the machine so there is no tofu
+* *Recommended chart*: shows the same tiles in the order that fits the shape of the range (rows, number of series, whether the first column is numbers or dates, negative values), and draws the one you pick
+* Charts need a Python with matplotlib, and the installers do not bundle it (see the Python manual for the Python the app uses). If Python or matplotlib is missing, the status bar says what to install. Charts that an xlsx already holds are kept as they are when you save
 * Draw tab *pen / highlighter / eraser*: press to arm the tool, drag over the grid to draw (pen: thin black; highlighter: wide translucent yellow). The eraser removes *one stroke at a time*. Press the button again or Esc to return to cell operations. Strokes are saved as *ordinary polyline shapes*, so Excel shows them, Ctrl+Z steps back stroke by stroke, and they print (PDF)
 * *Checkbox*: placed on an empty cell it becomes ☑/☐ and *toggles with the space key* (the value is TRUE/FALSE — usable from formulas: `=E4`, `=COUNTIF(E:E,TRUE)`). Any TRUE/FALSE cell displays as ☑/☐. Occupied cells are refused. Excel shows the TRUE/FALSE values
 * *Slicer*: a panel listing the values of the cursor's column as buttons; press one to filter to those rows (≡ multi-select, ✕ clear, Esc close). Like filtering, *display only* — the saved data doesn't change
@@ -266,7 +307,7 @@ Names are alphanumeric plus `_` (must not look like a cell reference) and can be
 
 **Right = settings for what you have selected, left = who you are talking to. **Both *stay open*; the grid just gets narrower (they never cover it).
 
-*A rail of icons runs down the outer edge* of each panel; pressing one switches the face (left: Ask the AI / Comments, right: Cell settings / Shapes and pictures).
+*A rail of icons runs down the outer edge* of each panel; pressing one switches the face (left: Find, Comments, Ask the AI; right: Cell settings, Shapes and pictures, Table settings, the files of the folder).
 Hover an icon to see its name. *Choosing Comments collapses the left panel to the rail* — comments show as balloons on the cells, so no panel body is needed and the sheet gets the space back.
 
 === Right panel, "Cell settings"
@@ -274,14 +315,14 @@ Hover an icon to see its name. *Choosing Comments collapses the left panel to th
 Things that used to be scattered across dialogs and drop-downs, on one sheet.
 The point is that *it keeps working while open* — borders especially: pick a pen once and draw in place after place.
 
-* *Text*: bold / italic / underline
-* *Alignment*: left / centre / right / wrap
-* *Number format*: General / currency / thousands / percent / item code (0000) / date (the rest is still in the drop-down)
-* *Borders*: a *pen* (thin, medium, thick, dashed, double) and *where to draw* (grid, outline, top/bottom/left/right, erase) — *two axes*. We don't carry the stamped presets: choose a pen, then press a place
-* *Fill*: swatches you press directly (patterns and gradients stay in the drop-down)
-* *Indent*: − and + by one step. *This is the first way to apply it* — the xlsx round-trip has worked for a while, but nothing could set it
-* *Text orientation*: none / 45° / 90° / stacked vertical
-* *Conditional formatting*: only the rules that *need no value from you *(negative in red, duplicates, unique, above/below average, data bars, colour scale, icons, clear). Rules that need typing ("greater than …") stay in the drop-down
+The panel has Euro-Office's layout:
+
+* *Fill*: a field that opens the colour list (colours, patterns and gradients)
+* *Borders style*: the line style (12 styles, from hairline to double) and its colour, then twelve buttons for the place: all, none, inner, outer, left, right, top, bottom, inner vertical, inner horizontal. The two diagonal buttons are greyed out. *Two choices are kept apart* (what the line looks like, and where to draw it), and there are no stamped presets: choose a style once, then press place after place
+* *Indent*: a spin box that raises or lowers it by one step
+* *Text orientation*: the angle, from −90 to 90 degrees in steps of 15
+* *Text control*: Wrap text, Shrink to fit
+* *Conditional formatting*: opens the menu of the Home tab
 
 === Left panel, "Ask the AI"
 
@@ -697,8 +738,13 @@ Every one starts with a person choosing, typing, or pressing. *Workbooks never c
 
 == Protection tab
 
-* *Protect Range*: registers a range that stays editable while the sheet is protected (the same meaning as Excel's "Allow Edit Ranges"; round-trips xlsx protectedRanges). Outside the range, cell locks apply as usual. Press again on the same range to remove it. No password
-* *Protect*: makes the current sheet read-only (edits are blocked; same button to release). *No password, and no pretend-password.* Round-trips xlsx sheetProtection, so Excel shows the sheet as protected too
+* *Protect Range*: registers a range that stays editable while the sheet is protected (the same meaning as Excel's "Allow Edit Ranges"; round-trips xlsx protectedRanges). Outside the range, cell locks apply as usual. Press again on the same range to remove it. No password. Select the range first, or the status bar asks you to
+* *Protect sheet*: opens a window with an optional password (typed twice; the eye button shows it), and the list of what users may still do: select locked cells, select unlocked cells, format cells, format columns, format rows, insert columns, insert rows, insert hyperlinks, delete columns, delete rows, sort, use AutoFilter, use pivot table, edit objects. Press *Protect*. Edits are blocked except for what you allowed, and cells whose lock was switched off by *Cell lock* stay writable. The tab gets a 🔒. Press the button again to release it: a sheet with a password asks for it (a wrong one is refused), and a sheet without one is released at once. *Allowed actions* changes that list afterwards
+* The password is kept as the hash Excel writes (SHA-512, a random salt, 100,000 rounds; and the key that OpenDocument uses), never as the text. xlsx sheetProtection round-trips, so Excel shows the sheet as protected too, and a protection made in Excel with a password asks for it here
+* *Protect workbook*: protects the structure: adding, deleting, copying, moving and renaming sheets are refused (hiding and unhiding sheets and colouring tabs still work). It has an optional password, and releasing asks for it
+* *Cell lock*, *Hidden Formulas*: on the selected cells (a second press undoes it). Locked is the default, and the lock matters only while the sheet is protected. A hidden formula keeps its value visible but is not shown in the formula bar while the sheet is protected
+* *Suggest read-only*: marks the workbook so that the people who open it are asked to open it read-only. It cannot stop anyone from editing
+* *Backup interval* and *Recover*: see the File page. The interval is "never", 1, 5 or 10 minutes; the backup never overwrites the original
 * *Encrypt*: set a password and the next save is wrapped in *AES-256 (Agile, the Excel 2013+ default)*. Opens in Excel and LibreOffice. Clear the field and press Enter to stop encrypting. Opening prompts for the password (masked). *Reading accepts both Agile and the older AES-128 (2007 Standard)*
 * *Add digital signature*: a signature file next to the workbook (`name.xlsx.sig`, Ed25519). Press once: if a valid signature exists it reports; if missing or the content changed, it (re-)signs. Not the scheme that appears in Excel's signature line — tamper detection plus a name
 
@@ -714,6 +760,7 @@ Configure on the Layout tab, then File > Print writes a PDF.
 
 == Saving
 
+* Save As offers .adoc (the workbook's own form, listed first), xlsx, ods, xltx (an Excel template; it opens as a new workbook) and csv (the values of the current sheet only; what it cannot hold is reported). A .pdf is written by File > Print
 * Ctrl+S overwrites (blocked if someone else holds the lock). If unnamed, a dialog asks
 * Original parts (charts, shapes, themes, XML we don't understand) are *carried over as-is*
 * Unsaved changes show in the status bar, and quitting asks "save and quit?"
