@@ -1362,6 +1362,60 @@ mod tests {
         office.read_with(cx, |o, _| assert!(o.home && o.tabs.is_empty() && o.at == 0));
     }
 
+    /// Every press the home page can send, run on a fresh app. The two native dialogs
+    /// (`OpenLocal`, `OpenFolder`) are not pressed: they need a window of the system.
+    /// The match has no `_` arm, so a new `Act` stops this test from compiling until it is
+    /// handled here or listed as external.
+    #[gpui::test]
+    fn every_press_on_the_home_page_does_what_it_says(cx: &mut gpui::TestAppContext) {
+        use ui::homepage::Act;
+        let d = std::env::temp_dir().join(format!("jo-homeacts-{}", std::process::id()));
+        let sub = d.join("部");
+        std::fs::create_dir_all(&sub).unwrap();
+        let (doc, sheet) = (d.join("報告書.md"), d.join("台帳.sheet.adoc"));
+        std::fs::write(&doc, "# 題\n").unwrap();
+        std::fs::write(&sheet, "= 台帳\n").unwrap();
+        let fresh = |cx: &mut gpui::TestAppContext| {
+            let (doc, d) = (doc.clone(), d.clone());
+            cx.update(|cx| {
+                cx.new(|cx| {
+                    let mut o = Office::new(Start::Empty, cx);
+                    o.recent = vec![doc];
+                    o.folder = Some(d.clone());
+                    o.listing = ui::filelist::entries_with_rest(&d);
+                    o
+                })
+            })
+        };
+        let office = fresh(cx);
+        let entries = office.read_with(cx, |o, _| o.listing.0.len());
+        assert!(entries >= 3, "the folder listing has {entries} entries");
+        let mut acts = vec![Act::NewDoc, Act::NewSheet, Act::Recent(0), Act::FolderUp];
+        acts.extend((0..entries).map(Act::Entry));
+        for act in acts {
+            let office = fresh(cx);
+            let is_folder = |o: &Office| matches!(act, Act::Entry(i) if o.listing.0[i].kind == ui::folder::Kind::Folder);
+            let folder_entry = office.read_with(cx, |o, _| is_folder(o));
+            office.update(cx, |o, cx| o.home_act(act, cx));
+            office.read_with(cx, |o, _| {
+                let opened = match act {
+                    Act::NewDoc => o.tabs.len() == 1 && matches!(o.tabs[0], Pane::Doc(_)),
+                    Act::NewSheet => o.tabs.len() == 1 && matches!(o.tabs[0], Pane::Sheet(_)),
+                    Act::Recent(_) => o.tabs.len() == 1 && !o.home,
+                    Act::Entry(_) if folder_entry => {
+                        o.tabs.is_empty() && o.home && o.folder.as_deref() == Some(sub.as_path())
+                    }
+                    Act::Entry(_) => o.tabs.len() == 1 && !o.home,
+                    Act::FolderUp => o.tabs.is_empty() && o.home && o.folder.as_deref() == d.parent(),
+                    // Native dialogs: not pressed here
+                    Act::OpenLocal | Act::OpenFolder => true,
+                };
+                assert!(opened, "{act:?} did not do what it says (tabs {}, home {})", o.tabs.len(), o.home);
+            });
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     /// A file named on the command line opens as the shown tab, not the home page.
     #[gpui::test]
     fn a_file_argument_shows_its_tab(cx: &mut gpui::TestAppContext) {
