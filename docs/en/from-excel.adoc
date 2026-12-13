@@ -58,8 +58,8 @@ What's here is only what has been verified.
 |===
 |Excel's name |Mark |How it works here
 
-|Autofill (dragging the ■) |Different |There is no fill handle. Select the first row, extend with Shift+↓, and press "Fill" on Home — it copies the first row downward (downward only). Relative references shift, and formatting is copied too
-|Building a series (1, 2, 3…) |Different |Fill only copies; it never guesses. For a running number, spill `=SEQUENCE(10)`, or fill `=A1+1` down. There are no custom lists for weekdays or month names
+|Autofill (dragging the ■) |Same |Drag the ■ at the bottom right of the selection down or right. Double-click it to copy down to the length of the neighbouring column. Two or more numbers with a constant step continue the series, and a single number goes up by one. Hold Ctrl to copy instead of continuing. Text and formulas are repeated; relative references shift and formatting is copied. Home > Fill copies the first row downward
+|Building a series (1, 2, 3…) |Same |Numbers continue when you drag the ■ above. You can also spill `=SEQUENCE(10)`. There are no built-in lists for weekdays or month names
 |Flash Fill (Ctrl+E) |Same |Ctrl+E. It works out a rule from your examples and fills in the cells below. A rule is used only if it reproduces every example exactly; if none does, nothing is filled. Only the examples in the rows that continue from the cursor's row are read. Cells that already hold something are not overwritten
 |Paste values only |Same |Ctrl+Shift+V. Also from "Paste Special" on the right-click menu
 |Paste Special |Different |Four choices — values only / formulas as they are / formatting only / transpose (values). No operations, no skip blanks, no column widths
@@ -121,17 +121,17 @@ For details see the link:calc-manual.adoc[calc manual].
 |===
 |Excel's name |Mark |How it works here
 
-|Create a custom list (Options > "Edit Custom Lists") |Not yet |There is no settings screen for registering a list, and no mechanism in the app to hold one at all. For now, write the list down one column of a sheet and use it as a range (point data validation's dropdown at it as the source, or reference it as a rank table for MATCH)
+|Create a custom list (Options > "Edit Custom Lists") |Not yet |There is no setting for registering a list. Write the list in one column and point a data validation dropdown at it
 |Import a custom list from a cell range |Not yet |There is nowhere to import into, so a range stays a range — that is the way here. Put the list column on a sheet, define a name, and point formulas at it; then revising the list is just editing cells
-|Autofill your own series (drag through "Tokyo, Osaka…" and cycle) |Not yet |There is no fill handle, and Home's "Fill" only copies the first row downward without guessing. To cycle, copy the whole list column and append as many as you need, or put `=INDEX($A$1:$A$5, MOD(ROW-1,5)+1)` at the top and copy it down with "Fill". SEQUENCE inside INDEX won't overflow — spilling happens only for FILTER, SORT, UNIQUE, SEQUENCE and TRANSPOSE combined with arithmetic, comparison and &; inside an ordinary function they collapse to a single value
+|Autofill your own series (drag through "Tokyo, Osaka…" and cycle) |Not yet |Dragging the ■ repeats text and does not guess a series. To cycle, put `=INDEX($A$1:$A$5, MOD(ROW()-1,5)+1)` in the first cell and copy it down
 |Weekday and month series (drag from "Mon" for Tue, Wed, Thu…) |Different |There are no built-in weekday or month lists. Weekdays and month names come from dates, not from text — run dates down a column and turn them into 水 or 水曜日 with a number format or `=TEXT(A1,"aaa")` / `"aaaa"`, and into 8月 with `"m月"` (the Latin mmm does not give a month name; it comes out as a number like 08). The advantage is that sorting and arithmetic still work, because they are still dates
 |Date series by unit (fill by day, weekday, month, year) |Different |There is no right-drag unit menu. Write the unit in a formula — day `=A1+1`, weekday `=WORKDAY(A1,1)`, month `=EDATE(A1,1)`, year `=EDATE(A1,12)` — put it at the top and copy it down with "Fill". Fill shifts relative references as it copies, so each copy looks at the previous date and produces the next
 |The Series dialog (linear, growth, stop value, step value) |Different |There is no dialog. A linear column comes out of a single spill: `=SEQUENCE(count, 1, start, step)`. For growth, fill `=A1*ratio` down; for a stop value, convert it into a count and decide for yourself
 |Fill without formatting ("Fill Without Formatting" in the autofill options) |Not yet |"Fill" is designed to make a form's column uniform, formatting included; there is no values-only choice. If you'd rather not keep the formatting, select the range afterwards and clear formats (values survive) to tidy it up
-|Sort by a custom list (job titles, S/M/L) |Not yet |Custom sort takes several criteria — header names ordered strongest-first from the left — but the direction is only ascending or descending; you can't name your own order. For now, add a helper column with `=MATCH(value, list range, 0)` for the rank within the list, and sort ascending on that column
-|Sort into an arbitrary order with SORTBY |Not yet |SORTBY doesn't exist (it's stated in the function table). Add the rank helper column inside the range and get the same result with the spill `=SORT(range, rank column number, 1)`
-|Sort PivotTable row labels by a custom list |Not yet |Pivots can't be sorted at all yet, let alone by a list order. A pivot's result is just cells, so either put a rank table in the space to its right and rearrange by hand, or add a rank column to the source data and sort it beforehand
-|Do custom lists travel with the workbook? |Not yet |The app has no mechanism for holding lists, so there is no ground on which to ask the question yet. The way here is to hold the list as a range on a sheet and point at it by a defined name — hand over the workbook and the list goes with it, which is in fact easier to carry, since it doesn't depend on the environment
+|Sort by a custom list (job titles, S/M/L) |Not yet |The Sort window stacks levels (column, sort on, order). Sort on is values, cell colour or font colour, and the order is ascending or descending. A custom order cannot be given. Put the rank in a helper column with `=MATCH(value, list_range, 0)` and sort on that
+|Sort into an arbitrary order with SORTBY |Same |SORTBY works. Use a rank column as the key to get any order
+|Sort PivotTable row labels by a custom list |Not yet |A pivot can be sorted ascending or descending. A custom order cannot be given
+|Do custom lists travel with the workbook? |Not yet |There is no custom list feature, so nothing travels. A list kept in a range of cells moves with the workbook
 |Show the Developer tab and use form controls |Different |There is no Developer tab at all. The jobs are split: checkboxes belong to the Insert tab, and Python (the successor to macros) to View > Macros. No trip through Options to reveal a tab
 |Insert a checkbox into a cell |Same |Insert tab > "Checkbox". Placed in an empty cell it becomes ☑/☐ (the value is a TRUE/FALSE bool). Cells with content aren't crushed, and the status bar says so
 |Toggle a checkbox with the keyboard and use its value in formulas |Different |Space toggles it, the same as Excel. The value is an ordinary TRUE/FALSE, so `=E4` and `=IF(E4,…)` work as written. But a bare TRUE passed as a criterion, `=COUNTIF(E:E,TRUE)`, returns 0 — to count them, use one of `=COUNTIF(E:E,"TRUE")`, `=COUNTIF(E:E,1)`, `=SUMPRODUCT(--(E:E=TRUE))`. On a protected sheet the toggle is refused, with the reason given
@@ -148,7 +148,7 @@ For details see the link:calc-manual.adoc[calc manual].
 |Typing into a group (type on one sheet, it lands in the same cell on all) |Not yet |Entry always goes to the current sheet. To write the same thing to several sheets, name them explicitly with `b["sheet name"]` under Data > Python — touching several sheets still undoes with one Ctrl+Z
 |Formatting, or inserting and deleting rows and columns, across a group |Not yet |Formatting and row/column insertion and deletion act on the current sheet only. If you want several sheets to look alike, finish one and multiply it with the tab's "Duplicate"
 |Ungrouping, and forgetting to ungroup (wrecking every sheet) |Not yet |There is no grouped state, so there is neither an ungroup operation nor the accident of forgetting. For anyone burned by this in Excel, the absence is itself the answer
-|Print selected sheets, print the whole workbook |By design |Printing (= PDF) is always the current sheet — a UI for switching what gets printed is a simplification we deliberately don't carry. For several sheets, export a PDF per sheet
+|Print selected sheets, print the whole workbook |Same |"Print range" on the print page offers the current sheet, all sheets or the selection
 |Apply page setup to several sheets at once |Not yet |Layout tab settings apply to the current sheet. To match them, either set each sheet, or multiply a configured sheet with "Duplicate" and then fill in the contents
 |Fill across a group (Fill ▸ Across Worksheets) |Not yet |Fill goes downward within one sheet. To copy to the same place on several sheets, copy and paste on each, or put a script in plugins that writes to `b["sheet name"]` from Data > Python
 |Multiply a form across months or departments |Different |Finish one sheet, layout and all, and multiply it with "Duplicate" on the tab's right-click menu. Formatting and formulas come with it, and renaming makes the formula references follow. Instead of fixing everything at once through a group, the order is: settle the template first, then multiply
@@ -311,7 +311,7 @@ The same list, by category, is also in "Insert Function" on the Formulas tab (la
 |TEXTSPLIT, TEXTBEFORE, TEXTAFTER |Yes |TEXTSPLIT spills across, and down as well if you pass a row delimiter. TEXTBEFORE/TEXTAFTER accept the instance number, a negative number to count from the end, and a value to use when nothing is found. An empty delimiter gives #VALUE! — it does not quietly hand back the whole string
 |DSUM, DAVERAGE, DGET (the D functions) |Yes |Written the same way
 |PMT, PV, FV, NPER, NPV, IRR, RATE |Yes |IRR and RATE are solved iteratively, as in Excel
-|SUBTOTAL, AGGREGATE |Yes |*101–111 skip rows you hid by hand, including rows collapsed in an outline* (1–11 count everything, same as Excel). *Rows hidden by a filter, however, are still counted* — filtering is a screen-side state that the formula evaluator cannot see. For a total, average or count over only the visible rows, the statistics in the status bar do respect the filter
+|SUBTOTAL, AGGREGATE |Yes |101–111 skip rows you hid by hand, including rows collapsed in an outline; 1–11 count them, the same as Excel. Rows hidden by a filter are skipped by both. AGGREGATE follows its second argument
 |PHONETIC, ASC, JIS, DBCS, LENB/LEFTB/RIGHTB/MIDB, DATESTRING, YEN |Yes |The standard Japanese set (Japanese era dates, counting full-width characters as 2)
 |=PY (a cell function written in Python) |Yes (and here first) |Local and free. The body lives in plugins (the cell says `=fname(…)`; the old spelling `=PY` still works) — *workbooks carry no code*
 |===
@@ -338,7 +338,7 @@ See "PivotTables" in link:calc-manual.adoc[the calc manual].
 |Change Data Source |Same |"Data source" on the PivotTable tab. Put the cursor in the pivot and press it, and a field holding the current range appears. Edit it and press Enter to swap the source; the pivot is rebuilt straight away. It refuses a range it can't read, a sheet that doesn't exist, or a new range that lacks a heading the pivot uses now
 |PivotTable styles |Different |Four sets: blue, green, orange, grey. There is no large gallery
 |Report layout, grand totals, subtotals, blank rows |Same |Two layouts, tabular and compact (there is no outline form). Every one of them is a single Ctrl+Z away
-|Sorting inside a PivotTable |Not yet |Not built yet
+|Sorting inside a PivotTable |Same |PivotTable tab > Sort offers no sort, labels ascending, labels descending, largest value first and smallest value first. Values are sorted by the leftmost value column
 |PivotCharts |Same |"PivotChart" on the PivotTable tab. Put the cursor in the pivot and press it, and a chart appears below the pivot. It is redrawn every time the pivot is rebuilt. The same button removes it. The grand total is left out of the chart (its bar alone would tower over the rest and make them unreadable)
 |Round-tripping with Excel |Different |In Excel it looks like a table of values. The definition lives in a part of our own (joPivot.xml), so *saving the file again in Excel drops it and refresh stops working* — degradation we say out loud
 |===
@@ -349,16 +349,16 @@ See "PivotTables" in link:calc-manual.adoc[the calc manual].
 |===
 |Excel's name |Mark |How it works here
 
-|Creating a table (Ctrl+T) |Same |Insert tab > "Insert table". It round-trips as an xlsx table and looks like a table in Excel too. The Ctrl+T key is not bound
-|The table styles gallery |Not yet |One fixed colour. You can still turn banding, the header row and the first/last column on and off
+|Creating a table (Ctrl+T) |Same |Insert > "Insert table" or Ctrl+T. "Table template" offers seven colour sets. It round-trips as an xlsx table and looks like a table in Excel too
+|The table styles gallery |Different |You pick one of seven colour sets when you make the table. An xlsx table that uses an ECMA-376 built-in style is drawn in that style. Banding, the header row and the first/last column can be switched on and off
 |Total row |Different |"Total row" adds a row of =SUM. To change the aggregation, right-click and pick from the eight choices under "How to total" rather than a ▼ in the cell; the formula is rewritten as =SUBTOTAL (for how this meets filtering, see the note in the function table above)
 |Resize, Convert to Range |Same |On the Table Design tab. Formatting and formulas stay
 |Structured references (=Table1[Amount]) |Same |`Table[Column]` (the data body, without the header and totals rows), `Table[@Column]`, and `[@Column]`, which works only inside the table, can all be used in formulas
 |Sorting (ascending, descending) |Same |If your selection is part of a table, you get the same three choices as Excel — expand the selection, sort the selection only, or cancel
-|Custom sort on several columns |Different |Not a dialog where you add one level at a time: you type "Amount desc, Item". The result is the same multi-level stable sort
+|Custom sort on several columns |Same |Data > Sort opens the Sort window. Add, copy and delete levels, and set the column, what to sort on (values, cell colour, font colour) and the order for each. "My data has headers" is offered too
 |Sort by colour |Same |Right-click > Sort > "Put the selected cell's colour on top", and so on
-|AutoFilter |Same |The ▼ gives you value check boxes, a search box and a count. *But it is only a way of seeing, and it is not saved* — close the file and it is gone
-|Number/text/colour filters, Top 10 |Not yet |Not built yet
+|AutoFilter |Same |The ▼ gives you value check boxes, a search box and a count. The filter state round-trips as the xlsx autoFilter
+|Number/text/colour filters, Top 10 |Same |From the ▼ you can filter by number filters, text filters (custom takes two conditions), Top 10, above/below average, cell colour and font colour
 |Slicers |Different |Put the cursor in a column, press "Slicer", and the panel is there. ≡ for multiple selection, ✕ to clear. It affects only what is displayed
 |Slicer settings |Not yet |Fixed width, fixed style, always ascending
 |Remove Duplicates |Same |Turn the columns to compare on and off, say how to treat the header, and get a report of how many rows were removed. It always works on the whole table
@@ -573,7 +573,7 @@ See "Shared folders and exclusive locks" in the link:calc-manual.adoc[calc manua
 |Real-time co-authoring |By design |We run no server . What we have instead is an exclusive lock — whoever opens the file first writes, everyone after reads
 |"So-and-so is editing" |Same |A .~lock file, the same as LibreOffice. It names the person, and later arrivals are stopped from overwriting. Once the first person has gone, take the edit right back with Co-authoring mode
 |Cell comments |Same |Round-trip as commentsN.xml, and Excel shows them
-|Replies, threads, Resolved |Not yet |A comment is one string on one cell
+|Replies, threads, Resolved |Same |Right-click a cell that has a comment and choose "Add reply" or "Mark as resolved". They are saved in the xlsx and Excel shows them as well
 |@mentions |By design |Notifications presuppose a server. Say what you need to say in the chat (the handover log), signed with your name
 |Chat |Different |Not a live feed — a message left through a file, in the handover log that sits beside the workbook (name.xlsx.chat.txt)
 |Version history |Different |Every overwrite-save keeps a copy in .jo-history, nine generations deep. Restoring is your own save — nothing is written back silently
@@ -646,16 +646,16 @@ See "Print and PDF" in the link:calc-manual.adoc[calc manual].
 
 |Print (Ctrl+P) |Same |Ctrl+P or File > Print opens the Print page. Change the settings while watching the preview, then write a PDF
 |Set and clear the print area |Same |Round-trips as Print\_Area
-|Several print areas |Not yet |Always exactly one. If the xlsx holds more, the first is used and it says plainly "the remaining n areas cannot be printed"
-|Inserting and removing (horizontal) page breaks |Same |Round-trips as rowBreaks. There is no "reset all" — one break at a time
-|Vertical page breaks (column breaks) |Not yet |Not built yet
-|Page Break Preview and the dotted boundary lines |Not yet |The button is gray. Check the result by writing the PDF
-|Scaling the printout (%) |Different |A cycle of 100 → 90 → 80 → 70 → 50%. You can't type an arbitrary percentage, but the value round-trips through the xlsx
-|Fit to 1 page wide × N tall |Not yet |Drop the scale until it fits
+|Several print areas |Same |Set the first area with Layout > Print Area and add more with "Add Range". It round-trips as Print\_Area
+|Inserting and removing (horizontal) page breaks |Same |Layout > Breaks inserts or removes a break before the current row, or removes all of them. It round-trips as rowBreaks
+|Vertical page breaks (column breaks) |Same |Breaks can also insert or remove a break before the current column. It round-trips as colBreaks
+|Page Break Preview and the dotted boundary lines |Same |View > Page Break Preview shows where the pages break. Normal returns
+|Scaling the printout (%) |Same |Type a percentage in the Scale field of the print page settings. Layout > Scale cycles through 100 → 90 → 80 → 70 → 50%
+|Fit to 1 page wide × N tall |Same |Choose "Fit all columns on one page" under Scaling. "Fit all rows on one page" and "Fit sheet on one page" are offered too
 |Headers and footers (&P/&N) |Same |Six segments. Date, image, and odd/even variants are held back. &-codes we don't understand are dropped rather than printed as garbage
-|Repeating title rows |Same |Round-trips as Print\_Titles. Title columns (repeating on the left) don't exist
+|Repeating title rows |Same |Set the rows and columns to repeat in the print page settings. It round-trips as Print\_Titles
 |Printing gridlines and headings |Same |Round-trips as printOptions
-|Paper, orientation, margins |Different |A4/A3/B4/B5/A5 (B sizes are JIS). Margins cycle through three choices; arbitrary values can't be typed
+|Paper, orientation, margins |Same |Sixteen paper sizes such as A4, A3, B4 and B5 (JIS) and Hagaki. Portrait or landscape. The four margins are typed in cm (Custom margins)
 |Save as PDF |Different |"Print" is exactly that — one step
 |A wide table across several pages |Same |Columns are split into bundles by paper width and printed *down, then across* (Excel's default order). Each bundle repeats the column headings and the title rows. A single column wider than the paper can't be split, so it is cut — and the status bar says how many were
 |===
@@ -695,7 +695,7 @@ See the link:calc-manual.adoc[calc manual].
 |Checking or deleting properties that don't appear on screen, such as last modified by |Not yet |The info panel holds five fields. The original's other fields (last modified by, creation time, and so on) are carried over as-is on save, with no way to see them and no way to remove them. A last-modified-by that Excel attached travels on attached (there is no way yet to remove it here either)
 |Finding and unhiding hidden worksheets (including veryHidden) |Same |The View tab's "Sheet visibility" lists the hidden sheets; pick one to bring it back. veryHidden is read the same as hidden, so it appears in the list too — a veryHidden sheet Excel's own UI can't restore opens here in the same single step
 |Inspecting data lurking in hidden rows and columns |Not yet |There is no tool that sweeps a whole workbook for hidden rows and columns. To bring them back, right-click a heading and choose "Unhide" (select across the hidden span) or use the +/− of an outline group. What is hidden in the xlsx stays hidden when opened — nothing is lost, but there is no way to hunt for it
-|Deleting all comments (notes) at once |Not yet |Deletion is a button on the Collaboration tab, one cell at a time under the cursor. There is no way to strip them all in one go. Show/hide does exist, but even hidden the status bar says "there are comments attached" — handing a workbook out with comments still in it is prevented by saying so out loud
+|Deleting all comments (notes) at once |Same |Collaboration tab > Delete Comment lets you choose how far: this cell, your own comments, or the whole workbook
 |Inspecting hidden defined names |Not yet |The Formulas tab's "Name Manager" lists only simple names and tables, which it can navigate to, retype, or delete. A name carrying the hidden attribute counts as "not simple" and is carried over as-is — unbroken, but with no way to see it and no way to remove it
 |Checking headers and footers for personal information |Different |There is no button that enumerates them, but opening the header/footer editor shows all six segments as they are, and you can clear them by hand. The form is: open it and look before you distribute
 |Inspecting leftover external data connections and queries |Different |In a workbook officework created there is nothing to inspect — imports are always "the values at that moment", and query definitions and connection details never stay in the workbook. Procedures live outside it (in plugins) and aren't distributed with it. A connection Excel put there is carried over as-is on save, though — unbroken, but with no way to see or remove it, so strip it on the Excel side first
@@ -749,10 +749,10 @@ See "Collaboration tab and plugins" and "@-commands" in the link:calc-manual.ado
 |The Options dialog (File > Options) |Different |The File tab's "Advanced settings" page is the container, saved into settings.toml. The entries narrow to language, light/dark, interface text size, iterative calculation, reference style (R1C1) and the like, and environment variables (OFFICE\_FONT, OFFICE\_LANG, …) override them for the session. Most of Excel's thirty-plus categories simply aren't here
 |Customizing the ribbon (custom tabs, reordering buttons, exporting the setup) |By design |Tab names and order are fixed to match Excel — letting someone who switched keep the muscle memory outranks everything else, so we don't build a way for the layout to differ machine to machine. Frequently used operations are carried by the right-click menu and the right-hand panel
 |Customizing the Quick Access Toolbar |Not yet |Row 1 is a fixed four buttons — save, print, undo, redo — with no way to add or remove
-|Collapsing / minimizing the ribbon (Ctrl+F1) |Not yet |calc's View tab has no button to fold the band away. writer has an "always show toolbars" toggle; calc does not have one yet
+|Collapsing / minimizing the ribbon (Ctrl+F1) |Same |Toggle "Always show toolbar" on the View tab. When it is folded, press a tab to show it
 |The default font and size for new workbooks |Not yet |There is no setting that decides a new workbook's default typeface. Advanced settings' "font (OFFICE\_FONT)" is for the interface, which is a different thing from the cell default. For now, select a range and change it from Home's font and size controls (folding this into settings is planned)
 |Where the cursor moves after Enter |Not yet |Enter is always down, Tab right, Shift+Tab left, fixed. To move right, use Tab
-|AutoSave and the AutoRecover interval |By design |We don't build autosave at all (it's a feature that assumes cloud storage). Saving is Ctrl+S; unsaved changes show in the status bar and are asked about on quit. Nine generations of copies kept in `.jo-history` on every overwrite are the real safety net
+|AutoSave and the AutoRecover interval |Different |There is no AutoSave. The interval for the AutoRecover copies is set with "Backup interval" on the Protection tab: never, 1, 5 or 10 minutes. The original file is never overwritten
 |Changing the default save format (.xls, ODS) |Different |Save As offers .sheet.adoc, xlsx, ods, xltx and csv. There is no setting for the default. Old .xls is neither read nor written
 |Changing the user name (author name) |Not yet |The identity is taken automatically from the environment as USER@hostname and appears in locks, chat, and signatures. Advanced settings displays it but has no way to edit it yet (making it a real personal name is a request planned for the settings page)
 |Changing the display language |Same |Pick it under "Language (ribbon and wording)" in Advanced settings; it takes effect at the next launch (Excel needs a restart too). Only languages whose wording is complete appear — the honest line that keeps us from claiming "45 languages". OFFICE\_LANG wins if it's set
@@ -790,7 +790,7 @@ The ribbon and the panels (dialogs) cannot be reached from the keyboard alone.
 |Tabbing through a dialog to reach its buttons and fields |Not yet |There is no mechanism for moving focus with Tab; fields and buttons in a dialog are chosen by clicking. Only Enter = confirm and Esc = close work on nearly every dialog (on the quit confirmation, Enter = save and quit / Esc = cancel)
 |Screen readers (Narrator, NVDA, JAWS) |Not yet |*This is not something we can claim support for.* The GPUI foundation does carry AccessKit plumbing (macOS/Windows/Linux AT-SPI adapters), but officework has not wired up a single role or label, and the grid, the ribbon, and the status bar are invisible to assistive technology
 |Speak Cells |Not yet |Absent. There is no speech synthesis or read-aloud implementation anywhere
-|Accessibility Checker (the pre-distribution check) |Not yet |Absent. The checking feature does not exist at all. The whole pre-distribution inspection family (document inspection) is still parked under "sections still to fill" below
+|Accessibility Checker (the pre-distribution check) |Not yet |Absent. The checking feature does not exist at all. Document inspection does not exist either
 |Alt text for images and shapes |Not yet |Absent. The shape and image settings panel has no alt-text field, and only a name is written when going out to xlsx (what we read from the original is carried over unbroken, nothing more)
 |Dark mode and high contrast |Different |The View tab's "interface theme" switches light and dark and is remembered in settings, so the next launch opens the same. Cells (the paper surface) stay white, though — the look of a form is governed by paper. There is no following of the OS high-contrast setting
 |Jumping straight to a specific cell (F5 / Ctrl+G, Go To) |Different |Type an address (B12), a range (A1:C9), or a defined name into the Name Box (left end of the formula bar) and go there. But F5/Ctrl+G don't exist and reaching the Name Box means clicking, so *it is not reachable from the keyboard alone*
@@ -852,7 +852,7 @@ Anything that will be lost on save is announced before it is lost.
 |Excel's name |Mark |How it works here
 
 |Open and Repair |Different |Opening a file that can't be read shows a list of ways out. If there are saved copies (nine generations), they are offered first; next you can choose "Salvage what can be read and open it (read-only)". It picks up the parts from the start of the file without relying on the zip's directory, and opens with whatever could be read. The parts that couldn't be read are listed one by one at the bottom of the window. Overwrite-saving is not allowed (Save As only), because overwriting the original without noticing the holes would leave no way back
-|AutoRecover / Document Recovery |Not yet |Saving is manual, Ctrl+S only. Unsaved changes show in the status bar and are asked about on quit (autosave is by design absent — see the collaboration section)
+|AutoRecover / Document Recovery |Same |Protection tab > Recover opens a copy kept earlier. The interval is set with "Backup interval" (never, 1, 5 or 10 minutes). The original file is never overwritten
 |A garbled CSV |Same |Pick a different encoding in the import wizard. It reports which encoding it used
 |"Another user has it locked" |Different |It reads `.~lock` and names the person for you. The second arrival can read; overwrite-saving is blocked
 |"We repaired it" and a part went missing |Different |The report lists them as "name × count", and the original is carried over rather than trimmed. Anything that really will be lost is written into the report as such
