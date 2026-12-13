@@ -69,10 +69,15 @@ Python からも docx を直して返せます(`from officework import doc`)。
 
 [source,bash]
 ----
-./target/release/officework                      # 前回の姿で開く(初回はフォルダを選ぶ)
+./target/release/officework                      # ホームを出す(前回開いていたタブも並ぶ)
 ./target/release/officework sample/報告書.docx
 ./target/release/officework sample/writer/02_縦書きの手紙.docx
 ----
+
+起動すると、ホームが出ます。「ドキュメント」か「スプレッドシート」を押すと、新しいタブで開きます。
+最近のファイルと、覚えているフォルダのファイルからも開けます。「フォルダーを開く」でフォルダを選ぶと、
+次に起動したときもそのフォルダを出します。ファイルを指定して起動したときは、そのファイルのタブが出ます。
+最後のタブを閉じると、ホームに戻ります。ホームは、タブの行の左端の「aiseed office」で、いつでも開けます。
 
 日本語フォントが機械に無いと、理由を言って止まる(豆腐を見せない)。
 `fonts-noto-cjk` か `fonts-ipaexfont` を。
