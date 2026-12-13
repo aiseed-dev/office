@@ -461,7 +461,7 @@ impl Calc {
     ///
     /// 文章の画面の同じ関数と**並びを揃えます**。違うのは、表だけが持つ
     /// 「参照形式」(A1 / R1C1)の行です
-    fn option_rows(&self) -> Vec<ui::filemenu::OptRow> {
+    pub(crate) fn option_rows(&self) -> Vec<ui::filemenu::OptRow> {
         use ui::filemenu::{OptCell, OptRow};
         let lang = ui::settings::get("language").unwrap_or_else(|| "ja".into());
         // The sections of Euro-Office's advanced settings; what only this program has (the
@@ -642,7 +642,7 @@ impl Calc {
     }
 
     /// 詳細設定の行が押されたとき。
-    fn option_click(&mut self, id: &str, cx: &mut Context<Self>) {
+    pub(crate) fn option_click(&mut self, id: &str, cx: &mut Context<Self>) {
         match id {
             "set-lang" => self.status = ui::cycle_language().into(),
             "set-theme" => self.run_cmd("darkmode", cx),

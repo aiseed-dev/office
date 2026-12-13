@@ -4239,19 +4239,19 @@ mod recalc_tests {
 /// ここで実際に run_cmd を通す(ダイアログを開くものだけは外す)。
 /// GUI は起こさない — gpui の試験用の場で Calc を作って叩く
 #[cfg(test)]
-mod menu_run_tests {
+pub(crate) mod menu_run_tests {
     use crate::*;
 
     /// ファイル選択の窓を開くボタン。**試験では押さない** —
     /// rfd は実際に窓を出しに行くので、画面の無い試験では返ってこない
     /// (writer で踏んで確かめた轍。実機での確認に回す)
-    const DIALOG: &[&str] = &[
+    pub(crate) const DIALOG: &[&str] = &[
         "open", "save", "pdf", "plug-macros", "insimage", "data-from-text",
         "data-external-links",
     ];
 
     /// 空の表だと何も起きないボタンがあるので、見本の小さな表を入れて選ぶ
-    fn seed(this: &mut Calc) {
+    pub(crate) fn seed(this: &mut Calc) {
         if this.sheet().cells.is_empty() {
             for (a1, v) in [
                 ("A1", "品名"), ("B1", "数量"), ("C1", "単価"),

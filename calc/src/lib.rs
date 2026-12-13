@@ -89,6 +89,8 @@ mod part;
 pub use part::{PartEvents, PartOptions};
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod zen_tests;
 
 /// 重複の削除の下ごしらえ((列, 見出し, 使うか) の並び, 見出しの行があるか)。
 type DedupPrep = (Vec<(u32, String, bool)>, bool);

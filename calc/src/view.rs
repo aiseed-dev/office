@@ -3272,171 +3272,7 @@ impl Render for Calc {
         // InputSink より**後**に描く(bubble は後に登録した方が先に走るので、
         // 項目の stop_propagation が InputSink のセル選択より先に効く)
         let menu = self.menu_at.map(|(mx, my)| {
-            // 図形の上なら専用メニュー(本家の並び。未実装は灰色で場所だけ)
-            let sh_poly = self.menu_shape
-                && self.shape_sel.and_then(|i| self.sheet().shapes_new.get(i)).is_some_and(|s| {
-                    matches!(s.kind.as_str(), "spark" | "spark-col" | "spark-wl" | "ink" | "marker")
-                });
-            #[allow(clippy::type_complexity)]
-            let shape_entries: Vec<(&'static str, &'static str, &'static str, bool, bool)> = vec![
-                // Euro-Office's menu of a shape or picture: Cut, Copy, Paste; Arrange, Align,
-                // Merge shapes, Rotate, Assign macro; Save as picture; Link; Edit points; the
-                // advanced settings. Delete is ours (Euro-Office has the Del key only).
-                ("sh-cut", ui::t!("cut"), "", true, false),
-                ("sh-copy", ui::t!("copy"), "", true, false),
-                ("sh-paste", ui::t!("paste"), "", self.shape_clip.is_some(), false),
-                ("", "", "", false, false),
-                ("sh-order", ui::t!("ctx_arrange"), "", true, true),
-                // Aligning needs two or more shapes chosen
-                ("sh-align", ui::t!("ctx_align"), "", self.shape_sel.is_some() && !self.shape_multi.is_empty(), true),
-                // Merging needs two shapes chosen
-                ("sh-bool", ui::t!("ctx_merge"), "",
-                    self.shape_sel.is_some() && !self.shape_multi.is_empty(), true),
-                ("sh-rotate", ui::t!("ctx_rotate"), "", !sh_poly, true),
-                ("sh-macro", ui::t!("ctx_macro"), "", false, false),
-                ("", "", "", false, false),
-                ("sh-save", ui::t!("ctx_save_picture"), "", true, false),
-                ("", "", "", false, false),
-                ("sh-link", ui::t!("ctx_link"), "", false, false),
-                ("", "", "", false, false),
-                // Only for shapes made of points (a preset shape has no points to grab)
-                ("sh-points",
-                    if self.point_edit.is_some() { ui::t!("stop_edit_points") } else { ui::t!("ctx_edit_points") },
-                    "",
-                    self.shape_sel.is_some_and(|i| {
-                        self.sheet().shapes_new.get(i)
-                            .is_some_and(|sp| sp.points.len() >= 2)
-                    }),
-                    false),
-                ("sh-settings", ui::t!("ctx_shape_adv"), "", true, false),
-                ("", "", "", false, false),
-                ("sh-del", ui::t!("delete"), "", true, false),
-            ];
-            // The cell menu follows Euro-Office's (DocumentHolderExt.js): Cut, Copy, Paste;
-            // Insert, Delete, Clear; Sort, Filter, Reapply; Add comment; Format cells,
-            // Number format, Conditional formatting, Select from drop-down list, Define
-            // name; Insert function, Link; Freeze panes. What Euro-Office's menu does not
-            // have follows after a last separator, so that no function is lost.
-            let has_comment = self.sheet().comments.contains_key(&self.cursor);
-            let total_ok = self.sheet().get(self.cursor).and_then(|c| c.formula.as_deref()).is_some_and(
-                |f| {
-                    let f = f.trim_start_matches('=').trim_start().to_ascii_uppercase();
-                    f.starts_with("SUM(") || f.starts_with("SUBTOTAL(")
-                },
-            ) || self.total_row_table(self.cursor).is_some();
-            let head = self.menu_head;
-            #[allow(clippy::type_complexity)]
-            let mut entries: Vec<(&'static str, &'static str, &'static str, bool, bool)> = vec![
-                ("cut", ui::t!("cut"), "", true, false),
-                ("copy", ui::t!("copy"), "", true, false),
-                ("paste", ui::t!("paste"), "", true, false),
-                ("", "", "", false, false),
-            ];
-            match head {
-                // the row and column headings (Euro-Office: insert above or left, delete,
-                // clear; no sort and filter)
-                Some(true) => {
-                    entries.push(("inscol", ui::t!("ctx_insert_left"), "", true, false));
-                    entries.push(("delcol", ui::t!("delete"), "", true, false));
-                    entries.push(("clr", ui::t!("clear_menu"), "", true, true));
-                }
-                Some(false) => {
-                    entries.push(("insrow", ui::t!("ctx_insert_above"), "", true, false));
-                    entries.push(("delrow", ui::t!("delete"), "", true, false));
-                    entries.push(("clr", ui::t!("clear_menu"), "", true, true));
-                }
-                None => {
-                    // In a table the menu starts with Select (Euro-Office: row, entire column,
-                    // column data, table)
-                    if self.sheet().tables.iter().any(|t| t.contains(self.cursor)) {
-                        entries.push(("tsel", ui::t!("ctx_select"), "", true, true));
-                    }
-                    entries.push(("ins", ui::t!("insert"), "", true, true));
-                    entries.push(("del", ui::t!("delete"), "", true, true));
-                    entries.push(("clr", ui::t!("clear_menu"), "", true, true));
-                    entries.push(("", "", "", false, false));
-                    entries.push(("sort", ui::t!("sort_2"), "", true, true));
-                    entries.push(("filter", ui::t!("filter_menu"), "", true, true));
-                    entries.push(("reapply", ui::t!("reapply"), "", self.filter_active(), false));
-                    entries.push(("", "", "", false, false));
-                    entries.push(("co-addcomment", ui::t!("add_comment"), "", true, false));
-                }
-            }
-            entries.push(("", "", "", false, false));
-            entries.push(("fmtcells", ui::t!("ctx_format_cells"), "", true, false));
-            entries.push(("numfmt", ui::t!("number_format_menu"), "", true, true));
-            // Euro-Office opens the new rule window directly
-            entries.push(("cond-new", ui::t!("conditional_formatting"), "", true, false));
-            entries.push(("picklist", ui::t!("pick_from_list"), "", true, false));
-            if head.is_none() {
-                entries.push(("defname", ui::t!("define_name"), "", true, false));
-                entries.push(("", "", "", false, false));
-                entries.push(("insert-function", ui::t!("ctx_insert_function"), "", true, false));
-                entries.push(("hyperlink", ui::t!("hyperlink_menu"), "", true, false));
-            }
-            // Row height / column width and Hide / Show (Euro-Office, headings only)
-            match head {
-                Some(true) => {
-                    entries.push(("", "", "", false, false));
-                    entries.push(("colw-sub", ui::t!("ctx_col_width"), "", true, true));
-                    entries.push(("hide-cols", ui::t!("ctx_hide"), "", true, false));
-                    entries.push(("unhide-cols", ui::t!("ctx_show"), "", true, false));
-                }
-                Some(false) => {
-                    entries.push(("", "", "", false, false));
-                    entries.push(("rowh-sub", ui::t!("ctx_row_height"), "", true, true));
-                    entries.push(("hide-rows", ui::t!("ctx_hide"), "", true, false));
-                    entries.push(("unhide-rows", ui::t!("ctx_show"), "", true, false));
-                }
-                None => {}
-            }
-            entries.push(("", "", "", false, false));
-            entries.push(("freeze-ctx",
-                if self.frozen.is_some() { ui::t!("ctx_unfreeze") } else { ui::t!("freeze_panes") }, "", true, false));
-            // Ours only, and only where they apply (Euro-Office's menu has no such lines): the
-            // total of a SUM cell, the reply and the resolve mark of a comment, the hide
-            // formula mark of a formula cell. Paste special is in the Paste button's menu and
-            // the list of comments is on the left strip.
-            if head.is_none() && !self.menu_shape {
-                let mut ours: Vec<(&'static str, &'static str, &'static str, bool, bool)> = Vec::new();
-                if total_ok {
-                    ours.push(("subtotal", ui::t!("total_how"), "", true, true));
-                }
-                if has_comment {
-                    ours.push(("comment-reply", ui::t!("add_reply"), "", true, false));
-                    ours.push((
-                        "comment-done",
-                        if self.sheet().comments.get(&self.cursor).is_some_and(|t| t.done) {
-                            ui::t!("unmark_resolved")
-                        } else {
-                            ui::t!("mark_resolved")
-                        },
-                        "",
-                        true,
-                        false,
-                    ));
-                }
-                if self.sheet().get(self.cursor).is_some_and(|c| c.formula.is_some()) {
-                    ours.push((
-                        "cell-hide-formula",
-                        if self.sheet().get(self.cursor).is_some_and(|c| c.fmt.formula_hidden) {
-                            ui::t!("stop_hide_formula")
-                        } else {
-                            ui::t!("hide_formula_protected")
-                        },
-                        "",
-                        true,
-                        false,
-                    ));
-                }
-                if !ours.is_empty() {
-                    entries.push(("", "", "", false, false));
-                    entries.extend(ours);
-                }
-            }
-            if self.menu_shape {
-                entries = shape_entries;
-            }
+            let entries = self.ctx_menu_entries();
             // 画面の右・下で切れないように少し戻す
             // 文字の大きさに追従(子メニューの位置合わせにも使う)
             let item_h: f32 = us * 26.0;
@@ -5388,20 +5224,7 @@ impl Render for Calc {
         // A pick closes the list, as Euro-Office's does; the line style and colour rows open
         // their own lists
         let border_palette = self.border_pal.map(|(vx, vy)| {
-            let items: Vec<(String, String)> = vec![
-                ("bottom_border".into(), ui::t!("cb_bottom").to_string()),
-                ("top_border".into(), ui::t!("cb_top").to_string()),
-                ("left_border".into(), ui::t!("cb_left").to_string()),
-                ("right_border".into(), ui::t!("cb_right").to_string()),
-                ("no_border".into(), ui::t!("cb_none").to_string()),
-                ("all_borders_grid".into(), ui::t!("cb_all").to_string()),
-                ("outline".into(), ui::t!("cb_outer").to_string()),
-                ("inside_borders".into(), ui::t!("cb_inside").to_string()),
-                ("inside_horizontal_border".into(), ui::t!("cb_inside_h").to_string()),
-                ("inside_vertical_border".into(), ui::t!("cb_inside_v").to_string()),
-                ("bp-style".into(), ui::t!("cb_style").to_string()),
-                ("bp-color".into(), ui::t!("cb_color").to_string()),
-            ];
+            let items = Calc::border_palette_items();
             // The panel is placed at the root, in the window's coordinates
             let (pane_x, pane_y, _, _) = self.pane_box.get();
             let want_h = us * (items.len() as f32 * 26.0 + 24.0);
@@ -5451,12 +5274,7 @@ impl Render for Calc {
                 &["no_border", "inside_horizontal_border", "bp-style"],
                 cx,
                 |this: &mut Calc, key, cx| {
-                    this.border_pal = None;
-                    match key {
-                        "bp-style" => this.open_border_style_pick(),
-                        "bp-color" => this.open_border_color_pick(),
-                        k => this.apply_borders(k),
-                    }
+                    this.border_pal_pick(key);
                     cx.notify();
                 },
             )
@@ -6917,5 +6735,210 @@ impl Calc {
                     })));
         }
         Some(card.into_any_element())
+    }
+}
+
+
+impl Calc {
+    /// The rows of the cell, heading and shape context menus, in the order they are drawn
+    /// (the screen and the tests read this one list).
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn ctx_menu_entries(&self) -> Vec<(&'static str, &'static str, &'static str, bool, bool)> {
+        // 図形の上なら専用メニュー(本家の並び。未実装は灰色で場所だけ)
+        let sh_poly = self.menu_shape
+            && self.shape_sel.and_then(|i| self.sheet().shapes_new.get(i)).is_some_and(|s| {
+                matches!(s.kind.as_str(), "spark" | "spark-col" | "spark-wl" | "ink" | "marker")
+            });
+        #[allow(clippy::type_complexity)]
+        let shape_entries: Vec<(&'static str, &'static str, &'static str, bool, bool)> = vec![
+            // Euro-Office's menu of a shape or picture: Cut, Copy, Paste; Arrange, Align,
+            // Merge shapes, Rotate, Assign macro; Save as picture; Link; Edit points; the
+            // advanced settings. Delete is ours (Euro-Office has the Del key only).
+            ("sh-cut", ui::t!("cut"), "", true, false),
+            ("sh-copy", ui::t!("copy"), "", true, false),
+            ("sh-paste", ui::t!("paste"), "", self.shape_clip.is_some(), false),
+            ("", "", "", false, false),
+            ("sh-order", ui::t!("ctx_arrange"), "", true, true),
+            // Aligning needs two or more shapes chosen
+            ("sh-align", ui::t!("ctx_align"), "", self.shape_sel.is_some() && !self.shape_multi.is_empty(), true),
+            // Merging needs two shapes chosen
+            ("sh-bool", ui::t!("ctx_merge"), "",
+                self.shape_sel.is_some() && !self.shape_multi.is_empty(), true),
+            ("sh-rotate", ui::t!("ctx_rotate"), "", !sh_poly, true),
+            ("sh-macro", ui::t!("ctx_macro"), "", false, false),
+            ("", "", "", false, false),
+            ("sh-save", ui::t!("ctx_save_picture"), "", true, false),
+            ("", "", "", false, false),
+            ("sh-link", ui::t!("ctx_link"), "", false, false),
+            ("", "", "", false, false),
+            // Only for shapes made of points (a preset shape has no points to grab)
+            ("sh-points",
+                if self.point_edit.is_some() { ui::t!("stop_edit_points") } else { ui::t!("ctx_edit_points") },
+                "",
+                self.shape_sel.is_some_and(|i| {
+                    self.sheet().shapes_new.get(i)
+                        .is_some_and(|sp| sp.points.len() >= 2)
+                }),
+                false),
+            ("sh-settings", ui::t!("ctx_shape_adv"), "", true, false),
+            ("", "", "", false, false),
+            ("sh-del", ui::t!("delete"), "", true, false),
+        ];
+        // The cell menu follows Euro-Office's (DocumentHolderExt.js): Cut, Copy, Paste;
+        // Insert, Delete, Clear; Sort, Filter, Reapply; Add comment; Format cells,
+        // Number format, Conditional formatting, Select from drop-down list, Define
+        // name; Insert function, Link; Freeze panes. What Euro-Office's menu does not
+        // have follows after a last separator, so that no function is lost.
+        let has_comment = self.sheet().comments.contains_key(&self.cursor);
+        let total_ok = self.sheet().get(self.cursor).and_then(|c| c.formula.as_deref()).is_some_and(
+            |f| {
+                let f = f.trim_start_matches('=').trim_start().to_ascii_uppercase();
+                f.starts_with("SUM(") || f.starts_with("SUBTOTAL(")
+            },
+        ) || self.total_row_table(self.cursor).is_some();
+        let head = self.menu_head;
+        #[allow(clippy::type_complexity)]
+        let mut entries: Vec<(&'static str, &'static str, &'static str, bool, bool)> = vec![
+            ("cut", ui::t!("cut"), "", true, false),
+            ("copy", ui::t!("copy"), "", true, false),
+            ("paste", ui::t!("paste"), "", true, false),
+            ("", "", "", false, false),
+        ];
+        match head {
+            // the row and column headings (Euro-Office: insert above or left, delete,
+            // clear; no sort and filter)
+            Some(true) => {
+                entries.push(("inscol", ui::t!("ctx_insert_left"), "", true, false));
+                entries.push(("delcol", ui::t!("delete"), "", true, false));
+                entries.push(("clr", ui::t!("clear_menu"), "", true, true));
+            }
+            Some(false) => {
+                entries.push(("insrow", ui::t!("ctx_insert_above"), "", true, false));
+                entries.push(("delrow", ui::t!("delete"), "", true, false));
+                entries.push(("clr", ui::t!("clear_menu"), "", true, true));
+            }
+            None => {
+                // In a table the menu starts with Select (Euro-Office: row, entire column,
+                // column data, table)
+                if self.sheet().tables.iter().any(|t| t.contains(self.cursor)) {
+                    entries.push(("tsel", ui::t!("ctx_select"), "", true, true));
+                }
+                entries.push(("ins", ui::t!("insert"), "", true, true));
+                entries.push(("del", ui::t!("delete"), "", true, true));
+                entries.push(("clr", ui::t!("clear_menu"), "", true, true));
+                entries.push(("", "", "", false, false));
+                entries.push(("sort", ui::t!("sort_2"), "", true, true));
+                entries.push(("filter", ui::t!("filter_menu"), "", true, true));
+                entries.push(("reapply", ui::t!("reapply"), "", self.filter_active(), false));
+                entries.push(("", "", "", false, false));
+                entries.push(("co-addcomment", ui::t!("add_comment"), "", true, false));
+            }
+        }
+        entries.push(("", "", "", false, false));
+        entries.push(("fmtcells", ui::t!("ctx_format_cells"), "", true, false));
+        entries.push(("numfmt", ui::t!("number_format_menu"), "", true, true));
+        // Euro-Office opens the new rule window directly
+        entries.push(("cond-new", ui::t!("conditional_formatting"), "", true, false));
+        entries.push(("picklist", ui::t!("pick_from_list"), "", true, false));
+        if head.is_none() {
+            entries.push(("defname", ui::t!("define_name"), "", true, false));
+            entries.push(("", "", "", false, false));
+            entries.push(("insert-function", ui::t!("ctx_insert_function"), "", true, false));
+            entries.push(("hyperlink", ui::t!("hyperlink_menu"), "", true, false));
+        }
+        // Row height / column width and Hide / Show (Euro-Office, headings only)
+        match head {
+            Some(true) => {
+                entries.push(("", "", "", false, false));
+                entries.push(("colw-sub", ui::t!("ctx_col_width"), "", true, true));
+                entries.push(("hide-cols", ui::t!("ctx_hide"), "", true, false));
+                entries.push(("unhide-cols", ui::t!("ctx_show"), "", true, false));
+            }
+            Some(false) => {
+                entries.push(("", "", "", false, false));
+                entries.push(("rowh-sub", ui::t!("ctx_row_height"), "", true, true));
+                entries.push(("hide-rows", ui::t!("ctx_hide"), "", true, false));
+                entries.push(("unhide-rows", ui::t!("ctx_show"), "", true, false));
+            }
+            None => {}
+        }
+        entries.push(("", "", "", false, false));
+        entries.push(("freeze-ctx",
+            if self.frozen.is_some() { ui::t!("ctx_unfreeze") } else { ui::t!("freeze_panes") }, "", true, false));
+        // Ours only, and only where they apply (Euro-Office's menu has no such lines): the
+        // total of a SUM cell, the reply and the resolve mark of a comment, the hide
+        // formula mark of a formula cell. Paste special is in the Paste button's menu and
+        // the list of comments is on the left strip.
+        if head.is_none() && !self.menu_shape {
+            let mut ours: Vec<(&'static str, &'static str, &'static str, bool, bool)> = Vec::new();
+            if total_ok {
+                ours.push(("subtotal", ui::t!("total_how"), "", true, true));
+            }
+            if has_comment {
+                ours.push(("comment-reply", ui::t!("add_reply"), "", true, false));
+                ours.push((
+                    "comment-done",
+                    if self.sheet().comments.get(&self.cursor).is_some_and(|t| t.done) {
+                        ui::t!("unmark_resolved")
+                    } else {
+                        ui::t!("mark_resolved")
+                    },
+                    "",
+                    true,
+                    false,
+                ));
+            }
+            if self.sheet().get(self.cursor).is_some_and(|c| c.formula.is_some()) {
+                ours.push((
+                    "cell-hide-formula",
+                    if self.sheet().get(self.cursor).is_some_and(|c| c.fmt.formula_hidden) {
+                        ui::t!("stop_hide_formula")
+                    } else {
+                        ui::t!("hide_formula_protected")
+                    },
+                    "",
+                    true,
+                    false,
+                ));
+            }
+            if !ours.is_empty() {
+                entries.push(("", "", "", false, false));
+                entries.extend(ours);
+            }
+        }
+        if self.menu_shape {
+            entries = shape_entries;
+        }
+        entries
+    }
+}
+
+impl Calc {
+    /// The rows of the border palette (the Borders button's list): key and label
+    pub(crate) fn border_palette_items() -> Vec<(String, String)> {
+        vec![
+                ("bottom_border".into(), ui::t!("cb_bottom").to_string()),
+                ("top_border".into(), ui::t!("cb_top").to_string()),
+                ("left_border".into(), ui::t!("cb_left").to_string()),
+                ("right_border".into(), ui::t!("cb_right").to_string()),
+                ("no_border".into(), ui::t!("cb_none").to_string()),
+                ("all_borders_grid".into(), ui::t!("cb_all").to_string()),
+                ("outline".into(), ui::t!("cb_outer").to_string()),
+                ("inside_borders".into(), ui::t!("cb_inside").to_string()),
+                ("inside_horizontal_border".into(), ui::t!("cb_inside_h").to_string()),
+                ("inside_vertical_border".into(), ui::t!("cb_inside_v").to_string()),
+                ("bp-style".into(), ui::t!("cb_style").to_string()),
+                ("bp-color".into(), ui::t!("cb_color").to_string()),
+            ]
+    }
+
+    /// A press on a row of the border palette
+    pub(crate) fn border_pal_pick(&mut self, key: &str) {
+        self.border_pal = None;
+        match key {
+            "bp-style" => self.open_border_style_pick(),
+            "bp-color" => self.open_border_color_pick(),
+            k => self.apply_borders(k),
+        }
     }
 }
