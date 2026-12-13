@@ -33,7 +33,7 @@ For details see "The screen" and "Basics" in the link:calc-manual.adoc[calc manu
 |===
 |Excel's name |Mark |How it works here
 
-|New, Open, Save |Same |The File tab, plus Ctrl+O / Ctrl+S. xlsx is the canonical save format; there is a CSV export (UTF-8 with BOM, CRLF, values only). ODS and XLTX are pending
+|New, Open, Save |Same |The File tab, plus Ctrl+O / Ctrl+S. Open reads xlsx, xltx, ods, ots, .sheet.adoc and csv. Save As offers .sheet.adoc, xlsx, ods, xltx, ots and csv (CSV writes the values of the current sheet only, UTF-8 with BOM and CRLF)
 |Recent workbooks |Same |Twelve of them on the File tab
 |Add, delete, rename, move, copy a sheet |Same |Right-click the tab. Moving is not a drag but "Move left" / "Move right". Renaming makes `oldname!` inside formulas follow along, and the status bar reports how many were fixed (but *text inside a string does not follow* — as in `INDIRECT("oldname!A1")`; Excel behaves the same, since INDIRECT exists precisely to build a reference that doesn't move. *The number left behind is announced in the status bar at rename time*, so you can fix them by hand)
 |Hide/unhide sheets, tab color |Same |Right-click. Hidden sheets also come back from View > "Show sheet". The last remaining sheet cannot be hidden
@@ -669,7 +669,7 @@ Proofing doesn't exist in calc yet. In writer it is the "Spell" button along the
 There is no one-shot document inspector either.
 The places to look are split across the File tab's info panel, the View tab, and the comments on individual cells.
 
-Templates are not .xltx here. Keep an ordinary xlsx in a shared folder and copy it.
+A template is an .xltx or .ots file. Opening one starts a new unnamed workbook, so the template itself is never written over.
 *Saving never writes your name into the file to begin with.* What Excel makes you strip yourself is simply never there.
 
 See the link:calc-manual.adoc[calc manual].
@@ -700,15 +700,15 @@ See the link:calc-manual.adoc[calc manual].
 |Checking headers and footers for personal information |Different |There is no button that enumerates them, but opening the header/footer editor shows all six segments as they are, and you can clear them by hand. The form is: open it and look before you distribute
 |Inspecting leftover external data connections and queries |Different |In a workbook officework created there is nothing to inspect — imports are always "the values at that moment", and query definitions and connection details never stay in the workbook. Procedures live outside it (in plugins) and aren't distributed with it. A connection Excel put there is carried over as-is on save, though — unbroken, but with no way to see or remove it, so strip it on the Excel side first
 |Checking workbook statistics |Same |The File tab's "Workbook info" shows live counts of sheets, used cells, formula cells, and shapes and images (the order differs from Excel, but the place is the same info panel)
-|Saving a workbook as a template (.xltx) |Different |A template here is an ordinary xlsx: put it in a shared folder such as `templates/` and copy it. There is no ceremony of changing formats, and the save filter offers only xlsx and CSV. Saving in XLTX format itself is held back
+|Saving a workbook as a template (.xltx) |Same |In Save As, choose XLTX (or OTS for an OpenDocument template). Put the file in the `templates` folder inside the settings folder, or in the folder you work in, so that "New from template" lists it
 |Creating a new workbook from a template (personal templates) |Different |"New from template" on the File page lists the `.xltx` and `.ots` files of the folder being shown and of the `templates` folder inside the settings folder (`~/.config/officework/templates`). Choosing one opens a new unnamed workbook with its content; saving asks for a name, and the template is never written over. There is no separate "personal" heading: `templates` is the place for your own. Choosing a template in Open does the same
 |Building formatting, formulas, and validation into a template and distributing it |Same |Because a template is a real workbook, borders, fills, column widths, formulas, data validation, print title rows, and bundled =PY functions all travel intact.
 |The online template gallery |By design |We keep no stash of templates on someone else's server — no account, no server, and everything works with no network at all. The gallery's role is filled by the bundled `templates/` (real workbooks, on your machine or in a shared folder)
 |Changing the defaults for new workbooks via a default template (XLSTART) |Not yet |New workbooks are always plain, and there is no way to swap in different default formatting or layout. `~/.config/officework` holds only settings, keys, recent files and the Python folders (funcs, ribbon, plugins, records). If you want different defaults, put a template in `templates` and start from it with "New from template"
 |Saving as CSV (comma separated) |Same |"Export to CSV" on the File page, or pick CSV in "Save As". UTF-8 (BOM) + CRLF, the shape Excel opens without garbling, values from the current sheet only. What can't go in (formulas, formatting, other sheets) is named in the status bar, and the file you're working on stays the xlsx — the same line Excel's own CSV save draws
 |Choosing the CSV encoding and delimiter / tab-separated (.txt) |Not yet |Export is a single path: UTF-8 (BOM) + comma + CRLF, with nothing to choose. Older systems that want Shift-JIS or tabs can't be served yet. The import side does have an encoding-and-delimiter wizard, so the open item is the export side only
-|Saving and opening ODS (OpenDocument) |Same |ods opens and is offered in Save As. OTS is not handled
-|Opening a template file someone sent you (.xltx / .xltm) |Different |.xltx can be saved from Save As. Re-save a received .xltx as xlsx in Excel or LibreOffice before opening it. .xltm is not handled
+|Saving and opening ODS (OpenDocument) |Same |ods opens and is offered in Save As. OTS (the OpenDocument template) opens as a new unnamed workbook and is offered in Save As
+|Opening a template file someone sent you (.xltx / .xltm) |Different |Open the .xltx as it is: it opens as a new unnamed workbook with its content, and saving asks for a name. .xltm is not handled
 |===
 
 == Protection and security
@@ -753,7 +753,7 @@ See "Collaboration tab and plugins" and "@-commands" in the link:calc-manual.ado
 |The default font and size for new workbooks |Not yet |There is no setting that decides a new workbook's default typeface. Advanced settings' "font (OFFICE\_FONT)" is for the interface, which is a different thing from the cell default. For now, select a range and change it from Home's font and size controls (folding this into settings is planned)
 |Where the cursor moves after Enter |Not yet |Enter is always down, Tab right, Shift+Tab left, fixed. To move right, use Tab
 |AutoSave and the AutoRecover interval |Different |There is no AutoSave. The interval for the AutoRecover copies is set with "Backup interval" on the Protection tab: never, 1, 5 or 10 minutes. The original file is never overwritten
-|Changing the default save format (.xls, ODS) |Different |Save As offers .sheet.adoc, xlsx, ods, xltx and csv. There is no setting for the default. Old .xls is neither read nor written
+|Changing the default save format (.xls, ODS) |Different |Save As offers .sheet.adoc, xlsx, ods, xltx, ots and csv. There is no setting for the default. Old .xls is neither read nor written
 |Changing the user name (author name) |Different |File > Advanced settings > "Comment signature" (under Collaboration) opens a panel; type a name and press Enter. It is the name written on the comments you add, it is saved in the settings file, and leaving it empty adds comments with no name. The identity shown in locks, chat and signatures is a separate one, taken from the environment as USER@hostname; Advanced settings only displays it
 |Changing the display language |Same |Pick it under "Language (ribbon and wording)" in Advanced settings; it takes effect at the next launch (Excel needs a restart too). Only languages whose wording is complete appear — the honest line that keeps us from claiming "45 languages". OFFICE\_LANG wins if it's set
 |Office theme (white, dark gray, black) |Different |Light and dark, two choices, switchable from either the View tab or Advanced settings and persisted. What darkens is the frame (band, tabs, headings) only — cells stay white, so screen and paper agree. Excel's "dark document" mode doesn't exist

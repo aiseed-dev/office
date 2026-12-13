@@ -679,9 +679,10 @@ HOKA_UGOKU = {
     # 実装したのに手引きが「未実装」と出ていました
     "フォルダーを開く",
     "詳細設定",
-    # **ヘルプ・機能のリクエスト・テンプレートから作成は灰色**なので
-    # ここには入れません(`writer/src/cmds.rs` の `.grey()`)。
-    # 入れていたせいで、手引きが「いま使えます」と嘘を書いていました
+    # Help and Feature request are grey (`.grey()` in writer/src/cmds.rs) and are not listed.
+    # New from template works since 2026-12-13 (`f-tpl` in writer/src/cmds.rs and the
+    # file pages of writer and calc, `new_from_template`)
+    "テンプレートから作成",
     "Web の形で書き出す(HTML)", "adoc 形式にする(本文と書式を分ける)", "保護する",
     # 右クリックとシート見出し
     "返信を追加",                       # calc/src/view.rs の comment-reply
