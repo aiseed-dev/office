@@ -767,7 +767,7 @@ Configure on the Layout tab, then File > Print writes a PDF.
 
 == Saving
 
-* Save As offers .adoc (the workbook's own form, listed first), xlsx, ods, xltx (an Excel template; it opens as a new workbook) and csv (the values of the current sheet only; what it cannot hold is reported). A .pdf is written by File > Print
+* Save As offers .adoc (the workbook's own form, listed first), xlsx, ods, xltx and ots (both are templates; one opens as a new workbook with its content) and csv (the values of the current sheet only; what it cannot hold is reported). A .pdf is written by File > Print
 * Ctrl+S overwrites (blocked if someone else holds the lock). If unnamed, a dialog asks
 * Original parts (charts, shapes, themes, XML we don't understand) are *carried over as-is*
 * Unsaved changes show in the status bar, and quitting asks "save and quit?"
