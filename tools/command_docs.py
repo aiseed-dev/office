@@ -245,7 +245,7 @@ def main() -> int:
             src_of = [x for x in ((pd, "python-docx"), (op, "openpyxl"))
                     if x[0] and x[0] != "—"]
             if src_of:
-                vendor = "\n他のライブラリでは、こう書きます。\n\n[cols=\"1,2\"]\n|===\n|道具 |書き方\n\n"
+                vendor = "\n他のライブラリでは、こう書きます。\n\n[cols=\"1,2\"]\n|===\n|ライブラリー |書き方\n\n"
                 vendor += "\n".join(f"|{name} |`{writ}`" for writ, name in src_of) + "\n|===\n"
             st = state_name(label, mark)
             same = ("" if len(tabs_of) == 1 else
