@@ -990,7 +990,7 @@ Converted to adoc — 1 styles moved into the format, 15 paragraphs into the tex
 
 File > *Search a folder* walks a folder and searches many files at once.
 
-* *It reads inside .docx too* — no need to convert to txt first
+* *It reads inside .docx, .odt, .xlsx and .ods too* — no need to convert to txt first
 * Plain text (.txt / .md / .adoc / .py / .csv …) as well
 * Narrow by name with `*.txt` (`;` for several)
 * The folder defaults to the one holding the open document (or the last one you chose)
@@ -999,6 +999,25 @@ File > *Search a folder* walks a folder and searches many files at once.
 Hits are grouped per file with line numbers.
 Picking one *shows its surroundings below without opening anything*.
 It opens only when you press *Load* below — so you look first, and a misclick never swaps your document.
+
+=== Replacing in every file of the folder
+
+Under the search box there is a second box, *Replace with*, and the button *Replace all*.
+The button replaces the search text in every file that the search looks at: the folder and the name filter are the ones of the search.
+You cannot pick single files or single matches.
+Leave the box empty to delete the text.
+
+Before anything is written, a confirmation shows the number of files and of places, the files with the number of places in each, and the files that cannot be replaced.
+*Replace* writes the files. *Cancel* closes the confirmation and changes nothing.
+Files are written at once, and there is no backup and no undo. Keep the folder in git, or copy it first.
+
+* The text is matched as plain text, not as a regular expression, and without regard to case, as in the search.
+* *Text files* (.txt / .md / .adoc / .csv / .toml …) are rewritten as they are. The encoding, the byte order mark and the line endings stay. A file that is not UTF-8 is listed and left alone.
+* **.docx and .odt**: body, headers, footers, footnotes, endnotes, comments, text boxes and tables. A word that is split over runs with different formatting is found, as in Word's Replace. The replacement takes the formatting of the run where the match starts, and the rest of the match is removed from the following runs. The code of a field is not replaced, and neither is text deleted under Track Changes. The text a field shows is replaced.
+* **.xlsx and .ods**: the text of cells. Numbers, dates, formulas and the shown results of formulas are not replaced. A text that several cells share is replaced in all of them, because it is one text. Sheet names are not replaced.
+* *Everything else in a document stays as it was*: formatting, pictures, macros and parts the app does not read are copied unchanged.
+* The confirmation lists with the reason, and does not touch: files protected with a password, the old formats .doc and .xls, and files that cannot be read.
+* The files on disk are replaced. A document that is open in the app is not refreshed on screen. Close it without saving, or open it again.
 
 == Printing (PDF) and saving
 

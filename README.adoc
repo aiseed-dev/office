@@ -11,7 +11,7 @@ It does not compete on the number of features: complex work is left to AI and Py
 
 * *Python runs on your own computer.* Macros, cell functions such as `=double(A1)` and ribbon buttons run with the Python in the `.venv` of the folder you opened. No data is sent to a cloud to compute. Python in Excel runs in Microsoft's cloud.
 * *You can use git.* Documents and spreadsheets can be plain text files (`.adoc`, `.sheet.adoc`), so git shows the diff and the history of the file you edit. writer saves one sentence per line, so changing one sentence changes one line of the diff.
-* *You can search a whole folder.* File > Search a folder finds text in every file of the folder you opened. Replacing across a folder is planned.
+* *You can search a whole folder.* File > Search a folder finds text in every file of the folder you opened. File > Search a folder also replaces text in every file of the folder (txt, md, adoc, csv, docx, xlsx, odt and ods), after a confirmation.
 * *You can change the look folder by folder, with adoc and formats.* The look of an `.adoc` document comes from a format (a `.toml` in the folder's `書式` folder). A format has a name, and a document chooses it by writing `:書式: notice` at its head. When you change a format, the documents in that folder that use it take the new look. The text does not change, and documents in other folders do not change either.
 * *Every feature works without an internet connection.* The app connects only when you choose to, for a cloud AI or a web page. It does not check for updates or send usage data.
 

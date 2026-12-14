@@ -201,6 +201,7 @@ For details see the link:calc-manual.adoc[calc manual].
 |Find (Ctrl+F to look for text, Find Next) |Same |Type into the Find box and every match is counted. The arrows move through them, and clicking a row of the results list moves there too. "Look in" starts as Formulas
 |Replace (Ctrl+H, Replace All) |Same |"Replace" changes one match, "Replace All" changes all of them and says how many. Each is one Ctrl+Z step. It refuses while the sheet is protected. Cell formatting stays as it was
 |Replacing one at a time (the "Replace" button, the "Find All" list window) |Same |"Replace" changes the current match and moves to the next
+|Replacing in many workbooks at once (Excel has no such command) |Different |File > Search a folder has the box "Replace with" and the button "Replace all". After a confirmation it replaces the text in every file of the folder, in the text of cells of .xlsx and .ods files too. Numbers and formulas are not replaced. There is no undo, so keep the folder in git
 |Find options (Match case, Match entire cell contents) |Same |"Case sensitive" and "Entire cell contents" under the search options. The default is case-insensitive partial match
 |Switching where to look (sheet / whole workbook) |Same |"Within" offers Sheet, Workbook and Specific range
 |Switching what to look at (formulas / values / comments) |Different |"Look in" offers Formulas or Values. Values are searched as shown (a date as `2025/8/31`, a number as `16,000`). Comments are not searched
