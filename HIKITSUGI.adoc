@@ -4,15 +4,33 @@
 *設計と決定事項の正本は link:SEKKEI.adoc[SEKKEI.adoc]* — まずそちらを読むこと。
 ここには SEKKEI に書かない「進め方の作法」と「直近の状態」だけを書く。
 
-== 次の版でやること: アプリの名前を aiseed office にそろえます(2026-12-14 発注者)
+== 次の版(0.1.0-alpha.12)でやること(2026-12-15 の時点)
 
-発注者が「名前を aiseed office に変更する時期」と決めました。次の版で行います。
-窓のタイトルは、もう aiseed office です(`face::profile::app_name`)。
-officework のまま残っているのは、実行ファイル、app_id(`face::profile::app_id`)、配布物の名前(`packaging/`)、
-設定のフォルダー(`~/.config/officework`)、リポジトリの名前です。
-エンジン(PyPI の `officework`、`import officework`)も変えるかどうかは、まだ決めていません。
+済んだこと(コミット済み、まだ出していません):
 
-xlsx と xls を既定で編集できる形(calc)で開くことも、次の版に入れます(SEKKEI「決め: xlsx と xls も既定で編集できる」)。
+* xlsx と xls を、既定で calc で編集できる形で開きます(9882f47a)。見るだけにするのは `xlsx_view_only = "1"` です。
+* .xlsm を表のファイルとして扱い、calc で開きます(ba085c33)。
+* README とマニュアルの直し(82913338)。
+
+発注者が決めたこと(まだ作っていません):
+
+* アプリの名前を aiseed office にそろえます(2026-12-14 発注者)。窓のタイトルは、もう aiseed office です(`face::profile::app_name`)。
+  officework のまま残っているのは、実行ファイル、app_id(`face::profile::app_id`)、配布物の名前(`packaging/`)、
+  設定のフォルダー(`~/.config/officework`)、リポジトリの名前です。
+  エンジン(PyPI の `officework`、`import officework`)は、残すことを勧めています。まだ決まっていません。
+* 記号と特殊文字のダイアログ。
+* 文書のコメントに日付を出すこと。
+
+発注者の決めを待っていること:
+
+* .xlsm を開いたときの注記「保存しても書き込まれません」は誤りです。.xlsm のまま保存すると VBA は残ります
+  (SEKKEI「決め: マクロ付きの形式に保存するときは VBA を残す」)。文言の直しを提案しています(`calc/src/io.rs` の `open_note`)。
+* 同じ名前の書式の確認に、エージェントが足したキャンセルのボタン(`writer/src/formatask.rs`)。SEKKEI とマニュアルには
+  2 つの選択肢しか書いていません。残して、SEKKEI とマニュアルに足すことを提案しています。
+* genoffice と組み合わせるとき(`sidecar/src/lib.rs` の `convert_workbook`)に、`sheet::xls` で xls を読むこと。
+* Word と Excel が作った xls と doc で読み込みを確かめること。仮想マシンは止まっているので、役所が公開しているファイルを
+  ダウンロードして使う案です(ダウンロードは許可を得てから)。
+* 窓の縁での大きさ変更は、発注者がこの PC に入れた版で確かめます。
 
 == 2026-12-14: アプリを 0.1.0-alpha.11、エンジンを 0.11.0 に上げました
 
