@@ -105,6 +105,4 @@ ruby -I vendor/asciidoctor/lib vendor/asciidoctor/bin/asciidoctor -o /dev/null <
 
 - 英語版がまだ無いのは commands/(263枚)。ダイアログの節の流し込みが
   済んでから作る
-- from-excel(ja/en): 「まだ無い」の行は 2026-12-13 に実際に動かして確かめ、直しました(ステータスバーの設定・
-  ユーザー名・数学オートコレクトは「ある」でした)。確かめていないのは、スクリーンリーダー(AccessKit の
-  配線は支援技術が無いと見られません)です。.xls と .doc は 2026-12-13 に読めるようにし、手引きに書きました
+- from-excel(ja/en): 確かめていないのは、スクリーンリーダー(AccessKit の配線は支援技術が無いと見られません)です

@@ -126,6 +126,8 @@ b.to_pdf("out.pdf")                     # PDF に。省くと開いた名前の 
 b.unsupported                           # 読めなかった部品の一覧(空 = 全部読めた)
 ----
 
+`Book.open` は .xls(Excel 97-2003)と .ots も読みます。`save` は、名前が .xltx・.ots・.dotx・.ott で終わるとテンプレートのファイルを書きます。`save("x.xls")` はエラーになります。.xlsx で保存してください。
+
 ブックを字(adoc)で書き、見た目を書式のファイルに分けて書けます。様式を作るときに使います。
 
 [source,python]
@@ -685,6 +687,8 @@ Markdown に書けない物(字の色・書体・大きさ、段落の配置と�
 `.md` や `.adoc` が画像をパス(`![説明](img/x.png)`、`image::img/x.png[]`)で指しているときは、そのファイルのあるフォルダーから読み込みます。そこから docx に保存すると画像も入ります。読み込めない画像(ファイルが無い、`http://` や `https://` で始まるアドレス。ネットワークからは取りません)は `d.unsupported` に並びます。`.md` の先頭の front matter は文書の情報として読み(`title` が文書のタイトルです)、`save("….md")` で書き戻します。
 
 odt も `Doc.open("文書.odt")` で開けて、変更履歴は同じように読めます(LibreOffice の変更履歴です)。`save` は `.odt` の名前で odt も書きます(ほかに docx、PDF、PNG、adoc、md)。odt と docx に書けなかったものは `doc.unsupported` に足されます。odt の書式の変更は、変更前の書式がファイルに無いので、承諾はできますが拒否はできません。
+
+`Doc.open("古い.doc")` は Word 97-2003 のファイルを読みます。`save` は新しい docx を書き、`save("x.doc")` はエラーになります。
 
 [source,python]
 ----
