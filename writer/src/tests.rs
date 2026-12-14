@@ -2394,6 +2394,13 @@ mod marker_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The `書式` folder of a test folder (made when missing)
+    fn fdir(dir: &std::path::Path) -> std::path::PathBuf {
+        let d = dir.join("書式");
+        let _ = std::fs::create_dir_all(&d);
+        d
+    }
+
     /// **ネイティブでは見た目を直に変えさせない**(2026-08-16。C-2 の門番)。
     /// 押すと右のスタイルの面が開き、「新しく作る」で名前を決めると
     /// **テンプレートに入ります**(2026-09-02 の決め「書く処理を実装する」で、
@@ -2403,7 +2410,7 @@ mod marker_tests {
         let dir = std::env::temp_dir().join(format!("writer-c2-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let path = dir.join("見本.adoc");
-        std::fs::write(&path, ":template: 見本の型\n\n本文の字。\n").unwrap();
+        std::fs::write(&path, ":書式: 見本の型\n\n本文の字。\n").unwrap();
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         w.update(cx, |this, cx| {
             this.open(path.clone());
@@ -2426,7 +2433,7 @@ mod marker_tests {
             this.style_ed = kumihan::Editor::new("大見出し");
             this.style_commit();
             assert!(this.style_new.is_none());
-            let at = dir.join("見本の型.toml");
+            let at = dir.join("書式").join("見本の型.toml");
             assert!(at.exists(), "テンプレートが隣に書かれていない: {}", this.status);
             assert_eq!(
                 this.tmpl.style("大見出し").and_then(|d| d.size_pt),
@@ -2517,7 +2524,7 @@ mod marker_tests {
     fn larger_text_writes_the_size_into_the_template(cx: &mut gpui::TestAppContext) {
         let dir = std::env::temp_dir().join(format!("writer-c3-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
-        let at = dir.join("テンプレート.toml");
+        let at = fdir(&dir).join("標準.toml");
         std::fs::write(&at, "# 手で書いた注釈\n[スタイル.見出し1]\n大きさ = 16\n").unwrap();
         let path = dir.join("見本.adoc");
         std::fs::write(&path, "== ひとつめ\n\n本文。\n").unwrap();
@@ -2531,7 +2538,7 @@ mod marker_tests {
                        "画面のテンプレートが変わっていない: {}", this.status);
             let s = this.status.to_string();
             assert!(s.contains("見出し1"), "どのスタイルかを言っていない: {s}");
-            assert!(s.contains("テンプレート.toml"), "書いたファイルを言っていない: {s}");
+            assert!(s.contains("標準.toml"), "書いたファイルを言っていない: {s}");
             assert!(!s.contains("写し"), "隣の物をその場で直したのに写しと言った: {s}");
             // 合成にも効く
             let c = kumihan::theme::compose(&this.doc, &this.tmpl);
@@ -2877,7 +2884,7 @@ mod marker_tests {
         let dir = std::env::temp_dir().join(format!("writer-folder-tmpl-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         std::fs::write(
-            dir.join("テンプレート.toml"),
+            fdir(&dir).join("標準.toml"),
             "[スタイル.見出し1]\n大きさ = 30\n",
         )
         .unwrap();
@@ -2896,15 +2903,191 @@ mod marker_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    fn h1_size(this: &Writer) -> Option<f32> {
+        let c = kumihan::theme::compose(&this.doc, &this.tmpl);
+        let ps: Vec<_> = c.paragraphs().collect();
+        ps[0].runs[0].size_pt
+    }
+
+    /// **Two formats in one folder are used by two documents** (SEKKEI, "テンプレートと書式を
+    /// 分ける", 2026-12-14). The folder holds a notice and a report; each document names its own.
+    #[gpui::test]
+    fn two_formats_in_one_folder_serve_two_documents(cx: &mut gpui::TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("writer-two-formats-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::write(fdir(&dir).join("通知文.toml"), "[スタイル.見出し1]\n大きさ = 21\n").unwrap();
+        std::fs::write(fdir(&dir).join("報告書.toml"), "[スタイル.見出し1]\n大きさ = 33\n").unwrap();
+        std::fs::write(dir.join("通知.adoc"), ":書式: 通知文\n\n== 見出し\n\n本文。\n").unwrap();
+        std::fs::write(dir.join("報告.adoc"), ":書式: 報告書\n\n== 見出し\n\n本文。\n").unwrap();
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _cx| {
+            this.open(dir.join("通知.adoc"));
+            assert_eq!(h1_size(this), Some(21.0));
+            this.open(dir.join("報告.adoc"));
+            assert_eq!(h1_size(this), Some(33.0));
+            // Editing the look of one document changes that format only
+            this.ed.move_to(0, false);
+            this.tweak_style(1);
+            assert_eq!(h1_size(this), Some(34.0), "{}", this.status);
+        });
+        let notice = std::fs::read_to_string(fdir(&dir).join("通知文.toml")).unwrap();
+        assert!(notice.contains("大きさ = 21"), "the other format changed:\n{notice}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **A format of the same name in another folder does not touch this folder.**
+    #[gpui::test]
+    fn a_format_of_another_folder_does_not_reach_this_folder(cx: &mut gpui::TestAppContext) {
+        let base = std::env::temp_dir().join(format!("writer-two-folders-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (a, b) = (base.join("去年"), base.join("今年"));
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::create_dir_all(&b).unwrap();
+        std::fs::write(fdir(&a).join("通知文.toml"), "[スタイル.見出し1]\n大きさ = 21\n").unwrap();
+        std::fs::write(fdir(&b).join("通知文.toml"), "[スタイル.見出し1]\n大きさ = 30\n").unwrap();
+        std::fs::write(a.join("通知.adoc"), ":書式: 通知文\n\n== 見出し\n\n本文。\n").unwrap();
+        std::fs::write(b.join("通知.adoc"), ":書式: 通知文\n\n== 見出し\n\n本文。\n").unwrap();
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _cx| {
+            this.open(b.join("通知.adoc"));
+            this.ed.move_to(0, false);
+            this.tweak_style(2);
+            assert_eq!(h1_size(this), Some(32.0));
+            this.open(a.join("通知.adoc"));
+            assert_eq!(h1_size(this), Some(21.0), "the format of the other folder changed this one");
+        });
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// **A format that is only in the shared folder is copied into the folder on save**, written
+    /// complete, and the copy does not follow the shared file afterwards.
+    #[gpui::test]
+    fn a_shared_format_is_copied_into_the_folder_on_save(cx: &mut gpui::TestAppContext) {
+        let name = format!("共有書式{}", std::process::id());
+        let shared = ui::settings::dir().join("書式");
+        std::fs::create_dir_all(&shared).unwrap();
+        let shared_at = shared.join(format!("{name}.toml"));
+        std::fs::write(&shared_at, "[スタイル.見出し1]\n大きさ = 27\n").unwrap();
+        let dir = std::env::temp_dir().join(format!("writer-shared-copy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let doc = dir.join("配布.adoc");
+        std::fs::write(&doc, format!(":書式: {name}\n\n== 見出し\n\n本文。\n")).unwrap();
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _cx| {
+            this.open(doc.clone());
+            assert_eq!(h1_size(this), Some(27.0), "the shared format is not worn: {}", this.status);
+            assert_eq!(this.tmpl_path.as_deref(), Some(shared_at.as_path()));
+            // Opening writes nothing into the folder
+            assert!(!dir.join("書式").exists(), "opening made the folder");
+            this.save_to(doc.clone());
+            let copy = fdir(&dir).join(format!("{name}.toml"));
+            assert!(copy.is_file(), "no copy on save: {}", this.status);
+            assert_eq!(this.tmpl_path.as_deref(), Some(copy.as_path()), "the copy is not worn");
+            assert!(this.status.to_string().contains(&name), "{}", this.status);
+        });
+        let copy = std::fs::read_to_string(fdir(&dir).join(format!("{name}.toml"))).unwrap();
+        assert!(copy.contains("大きさ = 27"), "{copy}");
+        assert!(copy.contains("[スタイル.横の区切り線]"), "the copy is not complete:\n{copy}");
+        // The shared file changes; the folder keeps its look
+        std::fs::write(&shared_at, "[スタイル.見出し1]\n大きさ = 50\n").unwrap();
+        w.update(cx, |this, _cx| {
+            this.open(doc.clone());
+            assert_eq!(h1_size(this), Some(27.0), "the copy followed the shared file");
+        });
+        // The same document with no copy yet reads the new shared file
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_file(&shared_at);
+    }
+
+    /// **The old forms are still read**: `:template:` and `:テンプレート:` for the name, the
+    /// folder's `テンプレート.toml`, `名前.toml` beside the document, and the old shared place
+    /// `~/.config/officework/templates/名前.toml`.
+    #[gpui::test]
+    fn the_old_forms_are_still_read(cx: &mut gpui::TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("writer-old-forms-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("テンプレート.toml"), "[スタイル.見出し1]\n大きさ = 31\n").unwrap();
+        std::fs::write(dir.join("横.toml"), "[スタイル.見出し1]\n大きさ = 32\n").unwrap();
+        let old_shared = ui::settings::dir().join("templates");
+        std::fs::create_dir_all(&old_shared).unwrap();
+        let shared_name = format!("旧共有{}", std::process::id());
+        let shared_at = old_shared.join(format!("{shared_name}.toml"));
+        std::fs::write(&shared_at, "[スタイル.見出し1]\n大きさ = 34\n").unwrap();
+        let body = "== 見出し\n\n本文。\n";
+        std::fs::write(dir.join("標準.adoc"), body).unwrap();
+        std::fs::write(dir.join("a.adoc"), format!(":template: 横\n\n{body}")).unwrap();
+        std::fs::write(dir.join("b.adoc"), format!(":テンプレート: 横\n\n{body}")).unwrap();
+        std::fs::write(dir.join("c.adoc"), format!(":書式: 横\n\n{body}")).unwrap();
+        std::fs::write(dir.join("d.adoc"), format!(":template: {shared_name}\n\n{body}")).unwrap();
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _cx| {
+            this.open(dir.join("標準.adoc"));
+            assert_eq!(h1_size(this), Some(31.0), "the old folder file is not read");
+            for f in ["a.adoc", "b.adoc", "c.adoc"] {
+                this.open(dir.join(f));
+                assert_eq!(h1_size(this), Some(32.0), "{f}: the old file beside the document");
+            }
+            this.open(dir.join("d.adoc"));
+            assert_eq!(h1_size(this), Some(34.0), "the old shared place is not read");
+            // Saving copies it into the folder's 書式 (the old shared place is a shared format)
+            this.save_to(dir.join("d.adoc"));
+            assert!(fdir(&dir).join(format!("{shared_name}.toml")).is_file(), "{}", this.status);
+        });
+        // The keys the author wrote are kept on save
+        let d = std::fs::read_to_string(dir.join("d.adoc")).unwrap();
+        assert!(d.contains(&format!(":template: {shared_name}")), "{d}");
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_file(&shared_at);
+    }
+
+    /// **New from template with an .adoc template**: the content comes with the name of the
+    /// format, the document is untitled, and saving puts the format into the folder.
+    #[gpui::test]
+    fn new_from_an_adoc_template_carries_the_format_name(cx: &mut gpui::TestAppContext) {
+        let name = format!("案内書式{}", std::process::id());
+        let shared = ui::settings::dir().join("書式");
+        std::fs::create_dir_all(&shared).unwrap();
+        let shared_at = shared.join(format!("{name}.toml"));
+        std::fs::write(&shared_at, "[スタイル.見出し1]\n大きさ = 26\n").unwrap();
+        let dir = std::env::temp_dir().join(format!("writer-new-tmpl-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("テンプレート")).unwrap();
+        let tmpl = dir.join("テンプレート").join("案内.adoc");
+        std::fs::write(&tmpl, format!(":書式: {name}\n\n== お知らせ\n\n決まった文章です。\n")).unwrap();
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _cx| {
+            this.chosen_folder = Some(dir.clone());
+            assert!(this.template_list().contains(&tmpl), "the .adoc template is not listed");
+            this.new_from_template(tmpl.clone());
+            assert_eq!(this.path, None, "the new document is not untitled");
+            assert!(!this.dirty);
+            assert_eq!(this.doc.format_name(), Some(name.as_str()));
+            assert!(this.doc.body_text().contains("決まった文章です。"));
+            assert_eq!(h1_size(this), Some(26.0), "the format is not worn: {}", this.status);
+            let out = dir.join("新しい案内.adoc");
+            this.save_to(out.clone());
+            assert!(fdir(&dir).join(format!("{name}.toml")).is_file(), "{}", this.status);
+            let saved = std::fs::read_to_string(&out).unwrap();
+            assert!(saved.contains(&format!(":書式: {name}")), "{saved}");
+        });
+        // The template itself is not written over
+        let t = std::fs::read_to_string(&tmpl).unwrap();
+        assert!(t.contains("お知らせ"), "{t}");
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_file(&shared_at);
+    }
+
     /// **名指しがあれば、そちらが勝つ。** 書いてあることが決まりより強い。
     #[gpui::test]
     fn an_explicit_name_beats_the_folder_template(cx: &mut gpui::TestAppContext) {
         let dir = std::env::temp_dir().join(format!("writer-tmpl-win-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
-        std::fs::write(dir.join("テンプレート.toml"), "[スタイル.見出し1]\n大きさ = 30\n").unwrap();
-        std::fs::write(dir.join("特別.toml"), "[スタイル.見出し1]\n大きさ = 40\n").unwrap();
+        std::fs::write(fdir(&dir).join("標準.toml"), "[スタイル.見出し1]\n大きさ = 30\n").unwrap();
+        std::fs::write(fdir(&dir).join("特別.toml"), "[スタイル.見出し1]\n大きさ = 40\n").unwrap();
         let doc = dir.join("案内.adoc");
-        std::fs::write(&doc, ":template: 特別\n\n== 見出し\n\n本文。\n").unwrap();
+        std::fs::write(&doc, ":書式: 特別\n\n== 見出し\n\n本文。\n").unwrap();
 
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         w.update(cx, |this, _cx| {
@@ -2951,7 +3134,7 @@ mod marker_tests {
         std::fs::write(&far, original).unwrap();
         let doc = dir.join("報告.adoc");
         // 題は付けない(付けると 0 番の段落が「表題」になり、本文を直す試験にならない)
-        std::fs::write(&doc, ":template: 社内標準\n\n本文です。\n").unwrap();
+        std::fs::write(&doc, ":書式: 社内標準\n\n本文です。\n").unwrap();
 
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         w.update(cx, |this, _cx| {
@@ -2965,7 +3148,7 @@ mod marker_tests {
             assert!(s.contains("写し"), "写しを作ったことを言っていない: {s}");
             assert!(s.contains("配り元"), "配り元を言っていない: {s}");
             // 以後はこの文書だけ写しを見る
-            assert_eq!(this.tmpl_path.as_deref(), Some(dir.join("社内標準.toml").as_path()),
+            assert_eq!(this.tmpl_path.as_deref(), Some(dir.join("書式/社内標準.toml").as_path()),
                        "写しを着ていない");
             assert_eq!(this.tmpl.style("本文").and_then(|d| d.size_pt), Some(12.0));
             // 2回目は写しをその場で直す(写しの写しは作らない)
@@ -2976,8 +3159,8 @@ mod marker_tests {
         });
         // 配り元はそのまま、隣に写し
         assert_eq!(std::fs::read_to_string(&far).unwrap(), original, "配られた側が書き替わった");
-        let copy = std::fs::read_to_string(dir.join("社内標準.toml")).expect("隣に写しが無い");
-        assert!(copy.contains("# 配られた物"), "写しに元の注釈が無い:\n{copy}");
+        let copy = std::fs::read_to_string(dir.join("書式/社内標準.toml")).expect("隣に写しが無い");
+        assert!(copy.contains("[スタイル.見出し1]"), "写しがそれだけで決まる形になっていない:\n{copy}");
         assert!(copy.contains("大きさ = 13"), "写しに書かれていない:\n{copy}");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -2988,7 +3171,7 @@ mod marker_tests {
     fn renaming_a_style_changes_the_template_and_the_text(cx: &mut gpui::TestAppContext) {
         let dir = std::env::temp_dir().join(format!("writer-rename-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
-        let at = dir.join("テンプレート.toml");
+        let at = fdir(&dir).join("標準.toml");
         std::fs::write(&at, "[スタイル.見た目1]\n大きさ = 14\n\n[スタイル.註記]\n斜体 = true\n").unwrap();
         let path = dir.join("見本.adoc");
         std::fs::write(&path, "[.見た目1]\nひとつめの段落。\n\nふたつめは [.見た目1]#字# に付く。\n").unwrap();
@@ -3041,7 +3224,7 @@ mod marker_tests {
     fn wearing_a_named_style_with_a_selection_applies_to_the_text(cx: &mut gpui::TestAppContext) {
         let dir = std::env::temp_dir().join(format!("writer-charstyle-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
-        std::fs::write(dir.join("テンプレート.toml"), "[スタイル.強め]\n色 = \"C00000\"\n").unwrap();
+        std::fs::write(fdir(&dir).join("標準.toml"), "[スタイル.強め]\n色 = \"C00000\"\n").unwrap();
         let path = dir.join("見本.adoc");
         std::fs::write(&path, "本文の字です。\n").unwrap();
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
@@ -3090,7 +3273,7 @@ mod marker_tests {
         std::fs::copy(src, &docx).unwrap();
         let docx_bytes = std::fs::read(&docx).unwrap();
         let adoc = dir.join("報告書.adoc");
-        let toml = dir.join("報告書.toml");
+        let toml = dir.join("書式/報告書.toml");
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         w.update(cx, |this, _cx| {
             this.open(docx.clone());
@@ -3185,9 +3368,9 @@ mod marker_tests {
         let dir = std::env::temp_dir().join(format!("writer-toc-print-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         // 画面は A4、紙は小さい(B5 の半分ほど)ので、紙のほうが枚数が増える
-        std::fs::write(dir.join("テンプレート.toml"), "[ページ]\n用紙 = \"A4\"\n").unwrap();
+        std::fs::write(fdir(&dir).join("標準.toml"), "[ページ]\n用紙 = \"A4\"\n").unwrap();
         std::fs::write(
-            dir.join("テンプレート-印刷.toml"),
+            fdir(&dir).join("標準-印刷.toml"),
             "[ページ]\n用紙 = \"A4\"\n余白 = 90\n",
         )
         .unwrap();
@@ -3268,7 +3451,7 @@ mod marker_tests {
         let dir = std::env::temp_dir().join(format!("writer-kazari-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         std::fs::write(
-            dir.join("テンプレート.toml"),
+            fdir(&dir).join("標準.toml"),
             "[ページ]\nヘッダー = \"社内資料\"\nフッター = \"- {ページ} -\"\n\
              透かし = \"社外秘\"\nページの色 = \"FFFDF5\"\n",
         )
@@ -3300,9 +3483,9 @@ mod marker_tests {
         let dir = std::env::temp_dir().join(format!("writer-web-tmpl-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         // 画面は紙の幅、Web は横幅可変
-        std::fs::write(dir.join("テンプレート.toml"), "[スタイル.見出し1]\n大きさ = 18\n").unwrap();
+        std::fs::write(fdir(&dir).join("標準.toml"), "[スタイル.見出し1]\n大きさ = 18\n").unwrap();
         std::fs::write(
-            dir.join("テンプレート-web.toml"),
+            fdir(&dir).join("標準-web.toml"),
             "[組み方]\n横幅 = \"可変\"\n区切り = \"なし\"\n\n[スタイル.見出し1]\n大きさ = 30\n",
         )
         .unwrap();

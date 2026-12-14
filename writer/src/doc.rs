@@ -1934,7 +1934,7 @@ impl Writer {
     /// The templates File > New from template lists: those of the folder shown in the panel,
     /// then the user's templates folder
     pub(crate) fn template_list(&self) -> Vec<PathBuf> {
-        ui::template::list(ui::template::TEXT, self.folder().as_deref())
+        ui::template::list(ui::template::TEXT, ui::template::PLAIN_TEXT, self.folder().as_deref())
     }
 
     /// A new untitled document made from a template (File > New from template). Unsaved
@@ -1945,7 +1945,7 @@ impl Writer {
             return;
         }
         self.tab = self.prev_tab;
-        self.open(p);
+        self.open_as(p, true);
     }
 
     /// 新しい文書。未保存の変更があるときは作らない(黙って捨てない)。
@@ -2287,6 +2287,17 @@ impl Writer {
     }
 
     pub(crate) fn open(&mut self, p: PathBuf) {
+        let template = ui::template::is_template(&p);
+        self.open_as(p, template);
+    }
+
+    /// Opens a file. With `template` the file is a template: the document made from it has
+    /// its content, is not yet a file, and saving asks for a name and never writes over the
+    /// template. A template is a `.dotx` or `.ott`, or an `.adoc` chosen from a template
+    /// folder in File > New from template. An `.adoc` template holds the content only and names
+    /// its format with `:書式:`; the format is looked for from the folder being worked in, and
+    /// a copy is put into the folder the document is saved to.
+    fn open_as(&mut self, p: PathBuf, template: bool) {
         // The split view of an .adoc belongs to the file shown. It goes only
         // when another file is in its place: after a file that cannot be
         // opened, or that waits for its password, the text is still the
@@ -2294,17 +2305,20 @@ impl Writer {
         let was = self.code.take();
         let opened = self.opened;
         self.template_src = None;
-        let template = ui::template::is_template(&p);
         self.open_file(p.clone());
-        // A template (.dotx, .ott) opens as a new untitled document with its content: saving
-        // asks for a name and never writes over the template
+        // A template (.dotx, .ott, .adoc) opens as a new untitled document with its content:
+        // saving asks for a name and never writes over the template
         if template && self.opened != opened && self.path.as_deref() == Some(p.as_path()) {
             self.release_lock();
             self.locked_by = None;
             self.path = None;
             self.shown_src = Some(p.clone());
             self.dirty = false;
-            if !is_odt(&p) {
+            if ui::template::is_plain_text(&p) {
+                // The format was looked for beside the template; look again from the folder
+                // being worked in, where the new document will most likely be saved
+                self.reload_template();
+            } else if !is_odt(&p) {
                 self.template_src = Some(p);
             }
         }
@@ -3069,7 +3083,7 @@ impl Writer {
         // 書いた人は出来上がりを見るまで気づけません(2026-08-18)
         self.notes = ledger.iter().map(|n| SharedString::from(n.clone())).collect();
         self.native = true;
-        let (tmpl, tmpl_path, notes) = self.load_template(doc.template.as_deref(), p);
+        let (tmpl, tmpl_path, notes) = self.load_template(doc.format_name(), p);
         self.tmpl = tmpl;
         self.tmpl_path = tmpl_path;
         // 用紙はテンプレートが持つ(本文は持たない)
@@ -3206,119 +3220,90 @@ impl Writer {
         cannot_typeset
     }
 
-    /// **フォルダの書式のファイルの名前。**
-    ///
-    /// 発注者 2026-08-18「原則は、ディレクトリーの書式用のファイルをひとつ
-    /// おく。それがテンプレート」。名前を書かなくても、同じフォルダにこの
-    /// ファイルがあれば、そのフォルダの文書はこれを使います。
-    pub(crate) const FOLDER_TEMPLATE: &'static str = "テンプレート.toml";
+    /// The file that holds the standard format of a folder, as the messages write it
+    /// (`書式/標準.toml`). A document without `:書式:` uses it.
+    pub(crate) const FOLDER_FORMAT: &'static str = "書式/標準.toml";
 
-    /// **綴りのテンプレートが無いとき、下に敷く物**と、その呼び名。
+    /// **What lies under the format of the folder**, and its name.
     ///
-    /// この機械の標準(`~/.config/officework/テンプレート.toml`)があれば
-    /// それを、無ければ同梱の既定を返します。呼び名を一緒に返すのは、
-    /// 状態の行で「同梱の既定」と言い切ってしまうと、自分で決めた標準が
-    /// 効いているのに嘘になるからです。
+    /// The standard of this machine (`~/.config/officework/書式/標準.toml`) if there is one,
+    /// else the built-in default. The name is returned too: saying "the built-in default" in
+    /// the status line while a standard the person chose is in effect would be a lie.
     fn std_template() -> (kumihan::theme::Theme, String) {
-        let at = ui::settings::dir().join(kumihan::theme::user_template_name());
-        if at.exists() {
+        if kumihan::theme::find_standard(&ui::settings::dir()).is_some() {
             (Self::user_theme(), ui::t!("computers_defaults").to_string())
         } else {
             (kumihan::theme::default_theme(), ui::t!("built_default").to_string())
         }
     }
 
-    /// テンプレートを探して読む。返りは(テンプレート, 読んだ場所, 言い分)。
-    /// 場所が None なら、綴りのテンプレートは使っていません。
+    /// Finds and reads the format of a document. Returns (the format, where it was read from,
+    /// what to say). With no place, no format of a folder is in use.
     ///
-    /// 探す順:
+    /// **A document sees only the formats of its own folder** (SEKKEI, "テンプレートと書式を
+    /// 分ける", 2026-12-14). The order of the search:
     ///
-    /// 1. 本文の頭に `:template: 名前` があれば、その名前で **隣 → 置き場**
-    /// 2. 名前が無ければ、**同じフォルダの `テンプレート.toml`**
-    /// 3. どちらも無ければ、この機械の標準 → 同梱の既定
+    /// 1. The head of the text says `:書式: 名前`: `書式/名前.toml` of the folder (the old
+    ///    `名前.toml` beside the document too), then the shared folder
+    ///    `~/.config/officework/書式/` (the old `templates/` too). What is found in the shared
+    ///    folder is read from there; a copy is put into the folder when the document is saved
+    ///    (`adopt_folder_template`).
+    /// 2. No name: `書式/標準.toml` of the folder (the old `テンプレート.toml` too).
+    /// 3. Nothing: the standard of this machine, then the built-in default.
     ///
-    /// 1が2より先なのは、**書いてあることが決まりより強い**からです。
-    ///
-    /// 見つかったテンプレートには、**この機械の標準を下に敷きます**
-    /// (2026-08-26)。綴りのテンプレートが言っていないことは、自分が
-    /// いつも使う書式で埋まります。
+    /// 1 comes before 2 because what is written is stronger than the rule. The standard of this
+    /// machine is laid under what is found (2026-08-26): what the format does not say is filled
+    /// in by the format the person always uses.
     pub(crate) fn load_template(
         &self,
         name: Option<&str>,
         doc_path: &std::path::Path,
     ) -> (kumihan::theme::Theme, Option<PathBuf>, String) {
-        let Some(name) = name else {
-            // 名指しが無いときは、フォルダの書式のファイルを使います
-            if let Some(dir) = doc_path.parent() {
-                let at = dir.join(Self::FOLDER_TEMPLATE);
-                if let Ok(src) = std::fs::read_to_string(&at) {
-                    return match kumihan::theme::parse(&src) {
-                        Ok(th) => (
-                            kumihan::theme::merge(
-                                th.for_current_language(),
-                                Self::user_theme(),
-                            ),
-                            Some(at.clone()),
-                            at.display().to_string(),
-                        ),
-                        Err(e) => {
-                            let (th, name) = Self::std_template();
-                            (
-                                th,
-                                None,
-                                ui::tf!("not_read_used",
-                                        at.display().to_string(), name, e).to_string(),
-                            )
-                        }
-                    };
-                }
-                // **書式のファイルらしい物があるのに名前が違うときは言います。**
-                // 黙って既定で開くと、置いた人は「効かない」としか分かりません
-                if let Some(other_of) = other_pattern(dir) {
-                    let (th, name) = Self::std_template();
+        let config = ui::settings::dir();
+        let dir = doc_path.parent();
+        let found = dir
+            .and_then(|d| kumihan::theme::find_in_folder(d, name, None))
+            .or_else(|| name.and_then(|n| kumihan::theme::find_shared(&config, n, None)));
+        if let Some(at) = found {
+            if let Ok(src) = std::fs::read_to_string(&at) {
+                return match kumihan::theme::parse(&src) {
+                    Ok(th) => (
+                        kumihan::theme::merge(th.for_current_language(), Self::user_theme()),
+                        Some(at.clone()),
+                        at.display().to_string(),
+                    ),
+                    // **A broken format does not fall back to the default silently**: without
+                    // saying what is wrong there is no clue for fixing it
+                    Err(e) => {
+                        let (th, std_name) = Self::std_template();
+                        (
+                            th,
+                            None,
+                            ui::tf!("not_read_used", at.display().to_string(), std_name, e)
+                                .to_string(),
+                        )
+                    }
+                };
+            }
+        }
+        let (th, std_name) = Self::std_template();
+        match name {
+            Some(n) => (th, None, ui::tf!("template_not_found_used", n, std_name).to_string()),
+            None => {
+                // **Say it when there is a file that looks like a format under another name.**
+                // Opening with the default silently leaves the person who put it there
+                // knowing only that it does not work
+                if let Some(other_of) = dir.and_then(other_pattern) {
                     return (
                         th,
                         None,
-                        ui::tf!("use_folder_rename_write",
-                                name, other_of, Self::FOLDER_TEMPLATE).to_string(),
+                        ui::tf!("use_folder_rename_write", std_name, other_of, Self::FOLDER_FORMAT)
+                            .to_string(),
                     );
                 }
+                (th, None, std_name)
             }
-            let (th, name) = Self::std_template();
-            return (th, None, name);
-        };
-        let mut cands = Vec::new();
-        if let Some(dir) = doc_path.parent() {
-            cands.push(dir.join(format!("{name}.toml")));
         }
-        cands.push(ui::settings::path().with_file_name("templates").join(format!("{name}.toml")));
-        for c in cands {
-            let Ok(src) = std::fs::read_to_string(&c) else { continue };
-            return match kumihan::theme::parse(&src) {
-                Ok(th) => (
-                    kumihan::theme::merge(th.for_current_language(), Self::user_theme()),
-                    Some(c.clone()),
-                    c.display().to_string(),
-                ),
-                // **壊れたテンプレートは黙って既定に落ちない** — どこが
-                // 悪いか言わないと、直す手がかりが無い
-                Err(e) => {
-                    let (th, name) = Self::std_template();
-                    (
-                        th,
-                        None,
-                        ui::tf!("not_read_used", c.display().to_string(), name, e)
-                            .to_string(),
-                    )
-                }
-            };
-        }
-        let (th, name) = Self::std_template();
-        (
-            th,
-            None,
-            ui::tf!("template_not_found_used", name, name).to_string(),
-        )
     }
 
     /// **書き出し先ごとのテンプレート。** 無ければいま着ている物。
@@ -3389,26 +3374,26 @@ impl Writer {
         kumihan::theme::user_theme(&ui::settings::dir())
     }
 
-    /// **この機械の標準の書体を決める。**
+    /// **Sets the standard font of this machine.**
     ///
-    /// `~/.config/officework/テンプレート.toml` に書き替えます。綴りと文書が
-    /// 何も言っていないとき、ここが効きます。
+    /// It is written to `~/.config/officework/書式/標準.toml`. It takes effect when the folder's
+    /// format and the document say nothing about the font.
     ///
-    /// 書き先は `[文書]` ではなく **`[文書.<いまの言語>]`** です
-    /// (2026-08-26 発注者「PCやディレクトリーの標準テンプレートには、
-    /// フォントやサイズが言語によって違うことを考慮しないといけない」)。
-    /// 日本語で選んだ書体を、英語の画面に切り替えたときまで押しつけると、
-    /// ラテン文字が日本語の書体で出ます。
-    ///
-    /// 既にあるファイルは*その行だけ*直します。人が手で書いた他の設定や
-    /// 注釈を消さないためです。
+    /// The section written is **`[文書.<the current language>]`**, not `[文書]`: a font chosen
+    /// on a Japanese screen must not be forced on an English screen, where Latin text would
+    /// come out in a Japanese font (2026-08-26). Only the one line is changed in a file that
+    /// exists, so the other settings and the notes a person wrote are kept. A machine standard
+    /// that is still in the old place (`~/.config/officework/テンプレート.toml`) is read and
+    /// moved to the new place by this write.
     pub(crate) fn set_user_font(&mut self, font_of: &str) {
         let store_dir = ui::settings::dir();
-        let at = store_dir.join(kumihan::theme::user_template_name());
-        let from = std::fs::read_to_string(&at).unwrap_or_default();
+        let at = kumihan::theme::standard_file(&store_dir);
+        let from = kumihan::theme::find_standard(&store_dir)
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .unwrap_or_default();
         let section = format!("文書.{}", ui::language());
         let fresh = kumihan::theme::put(&from, &section, "書体", &format!("\"{font_of}\""));
-        if let Err(e) = std::fs::create_dir_all(&store_dir)
+        if let Err(e) = std::fs::create_dir_all(store_dir.join(kumihan::theme::FORMAT_DIR))
             .and_then(|_| std::fs::write(&at, fresh))
         {
             self.status = ui::tf!("cant_write", e).into();
@@ -3417,15 +3402,15 @@ impl Writer {
         // **その場で効かせます。** 開き直さないと変わらないのでは、
         // 選んだ結果が見えません。
         //
-        // まだ保存していない文書には道がないので、開いている綴りの中に
-        // ある物として探します(`load_template` は親のフォルダしか見ま
-        // せんから、名前は何でもかまいません)。
+        // A document not saved yet has no path, so it is looked for as if it were in the
+        // folder that is open (`load_template` only looks at the parent folder, so the name
+        // does not matter).
         let path = self
             .path
             .clone()
             .or_else(|| self.folder().map(|d| d.join("まだ保存していない.adoc")));
         if let Some(path) = path {
-            let (th, tp, _) = self.load_template(self.doc.template.as_deref(), &path);
+            let (th, tp, _) = self.load_template(self.doc.format_name(), &path);
             self.tmpl = th;
             self.tmpl_path = tp;
         } else {
@@ -3459,16 +3444,24 @@ impl Writer {
         else {
             return now();
         };
-        let at = dir.join(format!("テンプレート-{purpose_of}.toml"));
+        // The purpose variant of the format the document names (`書式/名前-印刷.toml`; for a
+        // document without a name `書式/標準-印刷.toml`, or the old `テンプレート-印刷.toml`),
+        // in the folder, then in the shared folder
+        let name = self.doc.format_name();
+        let Some(at) = kumihan::theme::find_in_folder(&dir, name, Some(purpose_of)).or_else(|| {
+            name.and_then(|n| kumihan::theme::find_shared(&ui::settings::dir(), n, Some(purpose_of)))
+        }) else {
+            return now();
+        };
         let Ok(src) = std::fs::read_to_string(&at) else { return now() };
         match kumihan::theme::parse(&src) {
-            // **利用者の段を下に敷きます。** 綴りが言っていないことは、
-            // この機械で自分がいつも使う書式で埋まります
+            // **The standard of this machine is laid under it.** What the format does not say
+            // is filled in by the format the person always uses
             Ok(th) => (
                 kumihan::theme::merge(th.for_current_language(), Self::user_theme()),
                 Some(at.display().to_string()),
             ),
-            // **壊れていたら黙って落ちない。** どれを使ったかは呼ぶ側が言う
+            // **A broken one does not fall back silently.** The caller says which was used
             Err(_) => now(),
         }
     }
@@ -3482,8 +3475,8 @@ impl Writer {
     ///
     /// 返りは(紙面, 用紙, 使ったファイル)。
     pub(crate) fn print_layout(&self) -> Option<(Page, kumihan::PageSetup, String)> {
-        // **用途はファイル名の一部**(テンプレート-印刷.toml)。文書の
-        // 形式の値なので日本語のままです
+        // The purpose is part of the file name (`標準-印刷.toml`). It is a value of the
+        // document's format, so it stays Japanese
         let (th, used) = self.template_for("印刷");
         let used = used?;
         let pg = th.page.unwrap_or(self.pg);
@@ -3500,24 +3493,46 @@ impl Writer {
         Some((snapshot.lay_once(&composed, &run_fonts).ok()?.sheet, pg, used))
     }
 
-    /// 保存した先のフォルダに書式のファイルがあれば着る。返りは着た場所。
+    /// Called after a save: puts the format of the document into the folder saved to, and
+    /// wears what the folder has. Returns the file worn when the look is now the folder's.
     ///
-    /// **名指し(`:template:`)がある文書は触りません。** 書いてあることが
-    /// 決まりより強い、という順番は読むときと同じです。
+    /// A document that names a format (`:書式: 名前`) and whose folder has none gets a copy in
+    /// the folder's `書式/`: from the shared folder `~/.config/officework/書式/`, or from the
+    /// folder it was in (Save As into another folder). The copy is written complete, and later
+    /// changes of the shared file do not change it. Without a name, the folder's `書式/標準.toml`
+    /// is worn if there is one, because the format of a folder works on the documents of that
+    /// folder.
     fn adopt_folder_template(&mut self, doc_path: &std::path::Path) -> Option<String> {
-        if self.doc.template.is_some() {
-            return None;
+        let dir = doc_path.parent()?;
+        let name = self.doc.format_name().map(str::to_string);
+        let mut copied = None;
+        if let Some(n) = &name {
+            // The folder the worn format came from (a file in `書式/` belongs to the folder
+            // above it)
+            let from = self.tmpl_path.as_deref().and_then(|p| p.parent()).map(|d| {
+                if d.file_name().is_some_and(|f| f == kumihan::theme::FORMAT_DIR) {
+                    d.parent().unwrap_or(d)
+                } else {
+                    d
+                }
+            });
+            match kumihan::theme::put_copy(dir, n, &ui::settings::dir(), from) {
+                Ok(made) => copied = made.into_iter().next(),
+                Err(e) => {
+                    self.notes.push(SharedString::from(ui::tf!("cant_write_template", e).to_string()));
+                }
+            }
         }
-        let at = doc_path.parent()?.join(Self::FOLDER_TEMPLATE);
+        let at = kumihan::theme::find_in_folder(dir, name.as_deref(), None)?;
         if self.tmpl_path.as_deref() == Some(at.as_path()) {
-            return None; // もう着ている
+            return None; // already worn
         }
         let th = kumihan::theme::read_theme(&at)?;
         self.tmpl = kumihan::theme::merge(th.for_current_language(), Self::user_theme());
         self.tmpl_path = Some(at.clone());
         self.pg = self.tmpl.page.unwrap_or(self.pg);
         self.relayout_keep();
-        Some(at.display().to_string())
+        Some(copied.unwrap_or(at).display().to_string())
     }
 
     /// **フォルダから探す**(2026-08-17 発注者。SFIND の写真)。
@@ -3947,16 +3962,17 @@ impl Writer {
         let _ = std::fs::write(path, body);
     }
 
-    /// **adoc 形式にする** — docx を本文(.adoc)と書式(.toml)に分けます。
+    /// **Convert to adoc**: splits a docx into the text (`.adoc`) and the format
+    /// (`書式/名前.toml` in the same folder; the text says `:書式: 名前`).
     ///
-    /// 書式は無くなりません。同じ見た目の所をまとめて名前を付け、書式の
-    /// ファイルへ移します。「意味だけにする」と呼んでいましたが、書式を
-    /// 捨てるように読めるので改めました(2026-08-17 発注者)。
-    /// (SEKKEI 段階D。2026-08-16)。
+    /// The look is not lost. Places that look the same are gathered under a name and moved to
+    /// the format file. It used to be called "keeping only the meaning", which reads as
+    /// throwing the look away, so it was renamed (2026-08-17). SEKKEI stage D (2026-08-16).
     ///
-    /// **非可逆なので明示の1手**。押すまでは docx のまま扱い、原本据え置きの
-    /// 資産(読めなかった部品・節・変更履歴)を守る。押した後は
-    /// ネイティブになり、保存先は .adoc になる。
+    /// **It cannot be undone, so it is an explicit step.** Until it is pressed the document
+    /// is handled as a docx, which keeps the parts that stay as they were in the original
+    /// (parts that could not be read, sections, tracked changes). After it the document is
+    /// native and is saved as an `.adoc`.
     pub(crate) fn distill_now(&mut self) {
         if self.code.is_some() {
             self.status = ui::t!("code_view_not_here").into();
@@ -3972,13 +3988,27 @@ impl Writer {
         let (doc, th, rep) = kumihan::distill::distill(&self.doc);
         self.tmpl = th;
         self.native = true;
-        // テンプレートの名前は文書の名前から(隣に .toml で置ける形)
-        let name = self
+        // The name of the format comes from the name of the document. A name the folder
+        // already has for another format gets a number, so no other document changes its look.
+        let base = self
             .path
             .as_ref()
             .and_then(|p| p.file_stem())
             .map(|s| s.to_string_lossy().to_string())
             .unwrap_or_else(|| ui::t!("documents_template").to_string());
+        let folder = self.path.as_ref().and_then(|p| p.parent().map(|d| d.to_path_buf()));
+        let name = match &folder {
+            Some(d) => {
+                let mut n = base.clone();
+                let mut i = 2;
+                while kumihan::theme::format_file(d, &n, None).exists() {
+                    n = format!("{base}-{i}");
+                    i += 1;
+                }
+                n
+            }
+            None => base,
+        };
         let mut doc = doc;
         doc.template = Some(name.clone());
         self.pg = self.tmpl.page.unwrap_or_default();
@@ -4001,21 +4031,33 @@ impl Writer {
             )
         }
         .to_string();
-        // **書式と本文を2つのファイルに書き、保存先を .adoc に移します**
-        // (2026-09-02)。前はどちらも書かず、保存先も docx のままだったので、
-        // Ctrl+S が元の docx を上書きし、.adoc を開き直すと「テンプレートが
-        // 見つからない」になっていました
+        // **The format and the text are written as two files, and the place to save moves to
+        // the .adoc** (2026-09-02). It used to write neither and kept the docx as the place,
+        // so Ctrl+S wrote over the original docx and reopening the .adoc said the format was
+        // not found. The format is written complete (the standard of this machine is laid
+        // under it), so it decides the look by itself.
         if let Some(docx_at) = self.path.clone() {
-            let toml_at = docx_at.with_file_name(format!("{name}.toml"));
+            let toml_at = kumihan::theme::format_file(
+                docx_at.parent().unwrap_or(std::path::Path::new(".")),
+                &name,
+                None,
+            );
             let adoc_at = docx_at.with_extension("adoc");
-            match std::fs::write(&toml_at, kumihan::theme::write(&self.tmpl)) {
+            let complete = kumihan::theme::complete(self.tmpl.clone(), &ui::settings::dir());
+            match std::fs::create_dir_all(toml_at.parent().unwrap_or(std::path::Path::new(".")))
+                .and_then(|_| std::fs::write(&toml_at, kumihan::theme::write(&complete)))
+            {
                 Ok(()) => {
                     self.tmpl_path = Some(toml_at.clone());
                     // 元の docx の側のロックを外し、.adoc の側を取ります
                     self.release_lock();
                     self.acquire_lock(&adoc_at);
                     self.path = Some(adoc_at.clone());
-                    let toml_name = toml_at.file_name().unwrap_or_default().to_string_lossy().to_string();
+                    let toml_name = format!(
+                        "{}/{}",
+                        kumihan::theme::FORMAT_DIR,
+                        toml_at.file_name().unwrap_or_default().to_string_lossy()
+                    );
                     let adoc_name = adoc_at.file_name().unwrap_or_default().to_string_lossy().to_string();
                     if adoc_at.exists() {
                         // 既にある .adoc を黙って潰しません。保存で上書きになることを言います
@@ -4115,7 +4157,7 @@ impl Writer {
             .clone()
             .or_else(|| self.template_dir().map(|d| d.join("まだ保存していない.adoc")));
         let Some(path) = path else { return };
-        let (th, tp, _) = self.load_template(self.doc.template.as_deref(), &path);
+        let (th, tp, _) = self.load_template(self.doc.format_name(), &path);
         self.tmpl = th;
         self.tmpl_path = tp;
         self.pg = self.tmpl.page.unwrap_or(self.pg);
@@ -4142,15 +4184,15 @@ impl Writer {
         let Some(dir) = self.template_dir() else {
             return Err(ui::t!("not_file_yet_save_first").to_string());
         };
-        let user_at = ui::settings::dir().join(kumihan::theme::user_template_name());
-        let user_at = user_at.exists().then_some(user_at);
+        let config = ui::settings::dir();
+        let user_at = kumihan::theme::find_standard(&config);
         let target = kumihan::theme::write_target(
             &dir,
-            self.doc.template.as_deref(),
+            self.doc.format_name(),
             self.tmpl_path.as_deref(),
             user_at.as_deref(),
         );
-        kumihan::theme::rewrite(&target, f)?;
+        kumihan::theme::rewrite(&target, &config, f)?;
         let copied = match &target.origin {
             kumihan::theme::Origin::InPlace => None,
             kumihan::theme::Origin::CopyOf(p) => Some(
@@ -4546,20 +4588,22 @@ impl Writer {
         .into();
     }
 
-    /// Returns the reason when the template for an export target
-    /// (`テンプレート-印刷.toml` and the like) is broken. Returns None when it is
+    /// Returns the reason when the format for an export target
+    /// (`書式/標準-印刷.toml` and the like) is broken. Returns None when it is
     /// missing or when it reads correctly.
     ///
     /// This is used to report it in the status bar when the file is opened. Falling
-    /// back to `テンプレート.toml` silently leaves the person who put the file there
-    /// knowing only that it does not work.
+    /// back to the format without a purpose silently leaves the person who put the file
+    /// there knowing only that it does not work.
     pub(crate) fn purpose_template_error(&self, purpose_of: &str) -> Option<String> {
         let dir = self.template_dir()?;
-        let at = dir.join(kumihan::theme::purpose_template_name(purpose_of));
+        let name = self.doc.format_name();
+        let at = kumihan::theme::find_in_folder(&dir, name, Some(purpose_of))?;
         let src = std::fs::read_to_string(&at).ok()?;
+        let fallback = format!("{}.toml", name.unwrap_or(kumihan::theme::STANDARD));
         kumihan::theme::parse(&src)
             .err()
-            .map(|e| ui::tf!("not_read_used", at.display(), Self::FOLDER_TEMPLATE, e).to_string())
+            .map(|e| ui::tf!("not_read_used", at.display(), fallback, e).to_string())
     }
 
     /// Saves as a native document (.adoc). **Only the meaning is written.**
@@ -5234,10 +5278,10 @@ impl Writer {
 
 }
 
-/// フォルダの中の、書式のファイルらしい物(.toml)を1つ返す。
+/// Returns the one `.toml` file lying beside the documents (a format-like file).
 ///
-/// 名前が `テンプレート.toml` でないものを見つけるためだけに使います。
-/// 2つ以上あればどれとも決められないので None を返します。
+/// Used only to find a format-like file that is not where the lookup reads it.
+/// With two or more it cannot tell which, so it returns None.
 fn other_pattern(dir: &std::path::Path) -> Option<String> {
     let mut hit = None;
     for e in std::fs::read_dir(dir).ok()?.flatten() {

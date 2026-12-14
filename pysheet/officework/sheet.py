@@ -2254,8 +2254,10 @@ class Book(NoStrayAttributes):
                      [(str(k), str(v)) for k, v in attributes] if attributes else None)
 
     def save_look(self, path):
-        """ブックの見た目(列の幅・行の高さ・書式・印刷の設定)を、テンプレート
-        (``名前.tmpl.adoc``)に書きます。"""
+        """ブックの見た目(列の幅・行の高さ・セルの書式・印刷の設定)を、書式の
+        ファイル(フォルダーの ``書式/名前.tmpl.adoc``)に書きます。``書式``
+        フォルダーが無ければ作ります。ブックの adoc は頭に ``:書式: 名前`` と
+        書いて、この書式を使います。"""
         self._b.save_look(_os.fspath(path))
 
     def to_pdf(self, path=None, include=None, exclude=None):

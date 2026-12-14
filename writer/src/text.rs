@@ -488,9 +488,9 @@ impl Writer {
 
     /// **Web の形で書き出します**(2026-08-17。Web・アプリ・帳票の土台)。
     ///
-    /// 本文は意味だけの HTML、見た目はテンプレート由来の CSS になります。
-    /// **合成しません** — 合成してしまうと、CSS を差し替えても何も変わらない
-    /// ものが出来上がります。
+    /// The text becomes HTML with only the meaning, and the look becomes CSS that comes
+    /// from the format. **It does not compose**: a composed result would not change when
+    /// the CSS is replaced.
     pub(crate) fn save_html(&mut self, cx: &mut Context<Self>) {
         self.flush_target();
         let ask = cx.background_executor().spawn(async {
@@ -521,8 +521,9 @@ impl Writer {
             }
             return;
         }
-        // **Web 用のテンプレートがあればそれで出します**(テンプレート-web.toml)。
-        // 無ければいま着ている物。互換の文書(docx)には型紙がないので既定です
+        // **A web format is used when there is one** (`書式/標準-web.toml`, or the one named
+        // for the document, `書式/名前-web.toml`). Without it, the format worn now. A
+        // compatible document (docx) has no format, so it gets the default
         let (th, used) = self.template_for("web");
         let page = kumihan::html_write::page(&self.doc, &th);
         if let Err(e) = std::fs::write(path, &page.html) {
@@ -549,7 +550,7 @@ impl Writer {
             ui::tf!("exported_image_files_not",
                     path.display(), cannot_write).into()
         } else if let Some(t) = used {
-            // どのテンプレートで出したかは必ず言う(黙って別の見た目にしない)
+            // Always say which format was used (never silently use another look)
             ui::tf!("exported_using_web_format",
                     path.display(), t).into()
         } else if page.assets.is_empty() {
@@ -596,7 +597,7 @@ impl Writer {
     /// **The PDF is written by the engine from the pages the screen shows**,
     /// so the screen and the paper do not differ. The text of an .adoc and
     /// an .adoc on its pages are laid out as the engine lays them out, with
-    /// the print template (template-print.toml) when the folder has one; a
+    /// the print format (`書式/標準-印刷.toml`) when the folder has one; a
     /// docx is written from its screen pages
     pub(crate) fn write_pdf(&mut self, p: &std::path::Path) {
         let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
@@ -1108,11 +1109,10 @@ impl Writer {
 
     /// 段落のスタイル。0 = 標準、1〜5 = 見出し。
     ///
-    /// **ネイティブ文書(.adoc)には見た目を焼き付けません**(2026-08-18)。
-    /// 見出しの大きさと太さはテンプレートが持っているので、本文に入れると
-    /// 保存した adoc が `===== *見出し*` のように太字の印つきになります。
-    /// docx を開いているときは今までどおり直接書式で付けます — そちらは
-    /// テンプレートを持たないためです
+    /// **The look is not baked into a native document (.adoc)** (2026-08-18).
+    /// The size and weight of a heading belong to the format, and putting them in the text
+    /// would make the saved adoc look like `===== *heading*`, marked bold. A docx that is
+    /// open gets direct formatting as before, because it has no format.
     pub(crate) fn set_para_style(&mut self, n: u8) {
         self.checkpoint(false); // 段落の様式
         let bake = !self.native;
@@ -1146,7 +1146,7 @@ impl Writer {
     /// **Byte of the body → sheet number**, counted the way the paper breaks the
     /// pages.
     ///
-    /// The screen and the paper are not always the same (a print template makes
+    /// The screen and the paper are not always the same (a print format makes
     /// them differ). The page numbers of the contents, the table of figures and
     /// cross-references are counted on paper, so that "page 3" is always on the
     /// third sheet (2026-08-18). The number printed on the sheet is
@@ -1528,8 +1528,8 @@ impl Writer {
         }
     }
 
-    /// **紙を1枚ずつ積んで見せるか。** 普通の文書は積みます。Web の形
-    /// (テンプレートの `区切り = "なし"`)と縦書きと見開きは、1枚の長い紙です
+    /// **Whether the sheets are shown stacked one by one.** An ordinary document is. The web
+    /// form (`区切り = "なし"` in the format), vertical writing and facing pages are one long sheet.
     pub(crate) fn sheets(&self) -> bool {
         let endless = self.setting().endless();
         // A part shown as one continuous page (the Flet control's `pages=False`)

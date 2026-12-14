@@ -291,7 +291,8 @@ impl PyBook {
             }
         };
         // A workbook written as AsciiDoc (.sheet.adoc / .form.adoc) opens with
-        // its look (the template it names, or the only one in its folder)
+        // its look (the format it names with `:書式:`, the standard of its folder, or the
+        // old lone `.tmpl.adoc` of its folder)
         if path.to_ascii_lowercase().ends_with(".adoc") {
             let (mut book, report) = kumihan::book_adoc::open(std::path::Path::new(path))
                 .map_err(|e| PyIOError::new_err(format!("{path}: adoc として読めない: {e}")))?;
@@ -528,10 +529,13 @@ impl PyBook {
     }
 
     // The look of the book (column widths, row heights, formats, page
-    // setup) as a template file, `name.tmpl.adoc`
+    // setup) as a format file, `書式/name.tmpl.adoc` (the folder is made when missing)
     fn save_look(&self, path: &str) -> PyResult<()> {
         let g = lock(&self.inner)?;
         let src = kumihan::booktmpl::write(&kumihan::booktmpl::from_book(&g.book));
+        if let Some(d) = std::path::Path::new(path).parent().filter(|d| !d.as_os_str().is_empty()) {
+            std::fs::create_dir_all(d).map_err(|e| PyIOError::new_err(format!("{path}: 書けない: {e}")))?;
+        }
         std::fs::write(path, src).map_err(|e| PyIOError::new_err(format!("{path}: 書けない: {e}")))
     }
 

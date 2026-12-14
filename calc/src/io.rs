@@ -409,13 +409,14 @@ impl Calc {
                 // `.adoc` のブックは意味だけを持ちます — 列の幅・行の高さ・
                 // 用紙の設定はここで当てます。
                 //
-                // *同じフォルダに `.tmpl.adoc` が1枚のときだけ*当てます。
-                // 何枚もあるときは選ぶのが人の仕事なので、`find_for` が
-                // None を返します(黙って1枚目を選ばない)。
+                // The look file is the format the text names (`:書式: 名前`), else
+                // the folder's `書式/標準.tmpl.adoc`, else (old form) the only
+                // `.tmpl.adoc` of the folder. With several, `find_for` returns
+                // None: choosing is for the person (never silently the first).
                 //
                 // **当てたことは言います。** 開いただけで列の幅が変わるので、
                 // 黙っていると「なぜこの幅なのか」が分かりません
-                if let Some(tp) = kumihan::booktmpl::find_for(&p) {
+                if let Some(tp) = kumihan::book_adoc::look_file(&src, &p) {
                     match std::fs::read_to_string(&tp)
                         .map_err(|e| e.to_string())
                         .and_then(|t| kumihan::booktmpl::parse(&t))
@@ -573,7 +574,8 @@ impl Calc {
         if theme.is_empty() {
             return None;
         }
-        if let Some(tp) = kumihan::booktmpl::find_for(book) {
+        let src = std::fs::read_to_string(book).unwrap_or_default();
+        if let Some(tp) = kumihan::book_adoc::look_file(&src, book).filter(|t| t.is_file()) {
             return Some(
                 ui::tf!(
                     "column_widths_page_setup",
@@ -582,7 +584,15 @@ impl Calc {
                 .to_string(),
             );
         }
-        let tp = kumihan::booktmpl::default_path(book);
+        // A text that names a format gets that format's file; else the standard of the folder
+        let dir = book.parent().unwrap_or(std::path::Path::new("."));
+        let tp = match kumihan::book_adoc::format_of(&src) {
+            Some(n) => dir.join(kumihan::theme::FORMAT_DIR).join(format!("{n}.tmpl.adoc")),
+            None => kumihan::booktmpl::default_path(book),
+        };
+        if let Some(d) = tp.parent() {
+            let _ = std::fs::create_dir_all(d);
+        }
         let src = kumihan::booktmpl::write(&theme);
         match kumihan::atomic::save(&tp, |mut f| {
             use std::io::Write as _;
@@ -867,7 +877,7 @@ impl Calc {
     /// The templates File > New from template lists: those of the folder being worked in
     /// (the folder shown in the panel), then the user's templates folder
     pub(crate) fn template_list(&self) -> Vec<PathBuf> {
-        ui::template::list(ui::template::SHEET, self.folder().as_deref())
+        ui::template::list(ui::template::SHEET, &[], self.folder().as_deref())
     }
 
     /// A new untitled workbook made from a template (File > New from template). Unsaved

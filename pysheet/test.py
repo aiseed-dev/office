@@ -375,6 +375,12 @@ with tempfile.TemporaryDirectory() as d:
     check(back[0]["A1"].value == "{氏名}", "adoc から読み戻せない")
     check(back[0]._s.fmt("A1").get("size") == 12.0, f"見た目がテンプレートから戻らない: {back[0]._s.fmt('A1')}")
     check(back[0]._s.shapes[0]["field"] == "写真", "図形の欄が戻らない")
+    # The new form: `:書式: y` and `書式/y.tmpl.adoc` in the folder of the book
+    form2 = os.path.join(d, "y.form.adoc")
+    b.save(form2, attributes=[("書式", "y")])
+    b.save_look(os.path.join(d, "書式", "y.tmpl.adoc"))
+    back2 = office_sheet.Book.open(form2)
+    check(back2[0]._s.fmt("A1").get("size") == 12.0, f"見た目が書式から戻らない: {back2[0]._s.fmt('A1')}")
 
 # A shape of a received xlsx is carried by the original drawing part, so the save
 # would drop an edit of it: it is refused. A shape made in the app, and a shape of

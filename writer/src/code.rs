@@ -550,7 +550,7 @@ impl Writer {
         let (theme, _, _) = if fill.is_some() {
             (kumihan::theme::default_theme(), None, String::new())
         } else {
-            self.load_template(docs.first().and_then(|d| d.template.as_deref()), &path)
+            self.load_template(docs.first().and_then(|d| d.format_name()), &path)
         };
         Ok(Job { docs, theme, iter: ui::calc_iter_setting(), notes, fill })
     }
@@ -611,7 +611,7 @@ impl Writer {
         let text = self.doc.body_text();
         let (docs, _) = kumihan::adoc::parse_many_full(&text).map_err(|e| e.to_string())?;
         let path = self.path.clone().unwrap_or_default();
-        let (theme, tmpl_path, _) = self.load_template(docs.first().and_then(|d| d.template.as_deref()), &path);
+        let (theme, tmpl_path, _) = self.load_template(docs.first().and_then(|d| d.format_name()), &path);
         let first = docs.first().cloned().unwrap_or_default();
         let target = self.target;
         let keep = self.take_open();

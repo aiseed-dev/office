@@ -234,8 +234,8 @@ impl Writer {
             // **書式の標準は3段**(2026-08-26 発注者)。
             //
             // . *文書* — その文章が自分で持つ
-            // . *綴り* — フォルダの `テンプレート.toml`
-            // . *利用者* — `~/.config/officework/テンプレート.toml`
+            // . *folder* — `書式/標準.toml` of the folder (or the format the document names)
+            // . *machine* — `~/.config/officework/書式/標準.toml`
             //
             // 下の段は、上が言っていないことだけを埋めます。
             // **どこが効いているかが見えるのが要**です。ＭＳ 明朝の docx を
@@ -244,13 +244,16 @@ impl Writer {
             // **重ねる前の姿を読みます。** 重ねた後を見せると、下の段の
             // 言い分が上の段の言い分に見えて、どこを直せばよいのかが
             // かえって分からなくなります(この画面で一度そうなりました)。
-            let user_place =
-                ui::settings::dir().join(kumihan::theme::user_template_name());
+            let user_place = kumihan::theme::find_standard(&ui::settings::dir())
+                .unwrap_or_else(|| kumihan::theme::standard_file(&ui::settings::dir()));
             let user = kumihan::theme::read_theme(&user_place);
             let folder_place = self
                 .tmpl_path
                 .clone()
-                .or_else(|| self.folder().map(|d| d.join(Self::FOLDER_TEMPLATE)));
+                .or_else(|| {
+                    self.folder()
+                        .map(|d| kumihan::theme::format_file(&d, kumihan::theme::STANDARD, None))
+                });
             let folder = folder_place.as_deref().and_then(kumihan::theme::read_theme);
             // **書体と大きさは言語で変わります**(2026-08-26 発注者)。
             // その段が `[文書.en]` のような言語ごとの分を持っているときは、
