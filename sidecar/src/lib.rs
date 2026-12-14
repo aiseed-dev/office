@@ -25,9 +25,6 @@
 //! 埋めていない欄は `docs/sekkei/pyoffice.ja.md` に書く。
 
 use std::collections::BTreeMap;
-// stdin/stdout は入り口(main.rs)の持ち物。ここは Plumbing(子プロセスの
-// 読み書き)が trait だけ使う
-use std::io::{BufRead, Write};
 
 use serde_json::{Map, Value, json};
 use book::Pos;
@@ -81,72 +78,6 @@ fn stamp_of(path: &str) -> (u64, u64) {
     }
 }
 
-/// **ZIP の配管は向こうへ丸ごと転送する。**
-///
-/// genoffice の TypeScript は 12 コマンドを**1つの実行ファイル**に流す
-/// (`apps/sheets/gateway/xlsx-package-io.ts` の保存も同じ client)。だから
-/// `XLSX_SIDECAR_PATH` でこちらに差し替えると、**`save_archive` もこちらに来る**。
-/// 設計の「ZIP の配管は触らない・向こうの実装を使う」は、実行ファイルを
-/// 分けない限り自動では成らない — **差し替えた途端に保存が死ぬ。**
-///
-/// 解が転送。向こうのバイナリを子として持ち、**要求の行をそのまま渡して
-/// 答えの行をそのまま返す**。CRC32 とマニフェスト照合つきの堅い実装が
-/// そのまま効き、こちらは1文字も解釈しない。
-struct Plumbing {
-    path: Option<String>,
-    child: Option<(std::process::Child, std::io::BufReader<std::process::ChildStdout>)>,
-}
-
-impl Plumbing {
-    /// **指されていなければ、探しに行かない。**
-    ///
-    /// 前は `~/dev/genoffice/…` を既定として当て推量していた。ZIP の配管を
-    /// 5つとも転送していた頃はそれで助かったが、いま転送するのは
-    /// `convert_workbook`(`.xls`)だけで、しかも**独自路線**と決めた
-    /// (2026-08-10)。他人の木を黙って探して黙って使うのは、その決めと
-    /// 噛み合わない。**指されたときだけ使う。**
-    fn new() -> Plumbing {
-        Plumbing { path: std::env::var("GENOFFICE_SIDECAR").ok(), child: None }
-    }
-
-    /// 行を渡して行を受け取る。**中身は見ない。**
-    fn forward(&mut self, line: &str) -> Result<String, String> {
-        let Some(path) = self.path.clone() else {
-            return Err("GENOFFICE_SIDECAR が指されていません".into());
-        };
-        if self.child.is_none() {
-            let mut c = std::process::Command::new(&path)
-                .stdin(std::process::Stdio::piped())
-                .stdout(std::process::Stdio::piped())
-                .stderr(std::process::Stdio::inherit())
-                .spawn()
-                .map_err(|e| {
-                    format!("向こうのサイドカーを起こせません({path}): {e}")
-                })?;
-            let so = c.stdout.take().ok_or("向こうの stdout が取れません")?;
-            self.child = Some((c, std::io::BufReader::new(so)));
-        }
-        let (c, rd) = self.child.as_mut().unwrap();
-        let si = c.stdin.as_mut().ok_or("向こうの stdin が取れません")?;
-        writeln!(si, "{line}").map_err(|e| format!("向こうへ書けません: {e}"))?;
-        si.flush().map_err(|e| format!("向こうへ流せません: {e}"))?;
-        let mut ans = String::new();
-        match rd.read_line(&mut ans) {
-            Ok(0) => {
-                // **落ちたら黙って握りつぶさない。** 次の要求で起こし直す
-                self.child = None;
-                Err("向こうのサイドカーが答えずに終わりました".into())
-            }
-            Ok(_) => Ok(ans.trim_end().to_string()),
-            Err(e) => {
-                self.child = None;
-                Err(format!("向こうから読めません: {e}"))
-            }
-        }
-    }
-}
-
-
 fn ok(request_id: &str, result: Value) -> Value {
     json!({"version": PROTOCOL_VERSION, "requestId": request_id, "ok": true, "result": result})
 }
@@ -163,7 +94,6 @@ fn fail(request_id: &str, code: &str, message: &str) -> Value {
 /// 焼き込んで関数で呼ぶ)、そして試験。どれも同じ [`Bridge::handle`] を通る。
 pub struct Bridge {
     sessions: BTreeMap<String, Session>,
-    plumbing: Plumbing,
     resident: BTreeMap<String, Resident>,
     seq: u64,
 }
@@ -172,7 +102,6 @@ impl Bridge {
     pub fn new() -> Bridge {
         Bridge {
             sessions: BTreeMap::new(),
-            plumbing: Plumbing::new(),
             resident: BTreeMap::new(),
             seq: 0,
         }
@@ -184,7 +113,7 @@ impl Bridge {
     /// 答えを組み直すことになる — 通信の言葉はこちらに直す権利がないので、
     /// 配管の答えは**文字どおり素通し**にする。
     pub fn handle(&mut self, line: &str) -> String {
-        dispatch(line, &mut self.sessions, &mut self.plumbing, &mut self.resident, &mut self.seq)
+        dispatch(line, &mut self.sessions, &mut self.resident, &mut self.seq)
     }
 }
 
@@ -202,7 +131,6 @@ pub fn io_error_line(message: &str) -> String {
 fn dispatch(
     line: &str,
     sessions: &mut BTreeMap<String, Session>,
-    plumbing: &mut Plumbing,
     resident: &mut BTreeMap<String, Resident>,
     seq: &mut u64,
 ) -> String {
@@ -336,20 +264,20 @@ fn dispatch(
             Ok(v) => ok(&rid, v),
             Err(e) => fail(&rid, "io_error", &e),
         },
-        // **`.xls` はまだ読めない。** BIFF8 は xlsx とは別の形式で、
-        // `sheet` は持っていない。控えがあるうちは向こうへ転送し、
-        // 無ければ**そう言って止める** — 黙って空の帳面を開かない
-        "convert_workbook" => match plumbing.forward(line) {
-            Ok(answer) => return answer,
-            Err(e) => fail(
-                &rid,
-                "unsupported_command",
-                &format!(
-                    ".xls はまだ読めません(古い binary の形式で、officework は xlsx と \
-                     docx を読みます)。xlsx に変換してから開いてください。{e}"
-                ),
-            ),
-        },
+        // Convert a legacy .xls (BIFF8) to xlsx with our own reader. The
+        // caller picks `targetPath`; the source is never touched. The answer
+        // has exactly `sheets` and `cells`, as genoffice's contract has.
+        "convert_workbook" => {
+            let (path, target) = (s("path"), s("targetPath"));
+            if path.is_empty() || target.is_empty() {
+                return fail(&rid, "invalid_request", "path and targetPath are required.")
+                    .to_string();
+            }
+            match convert_xls(&path, &target) {
+                Ok((sheets, cells)) => ok(&rid, json!({ "sheets": sheets, "cells": cells })),
+                Err((code, e)) => fail(&rid, code, &e),
+            }
+        }
         "read_formula_cells" => {
             let sid = s("sessionId");
             let Some(sess) = sessions.get(&sid) else {
@@ -398,6 +326,30 @@ fn dispatch(
     .to_string()
 }
 
+
+/// Read an .xls with `sheet::xls` and write it as xlsx to `target`.
+/// Returns the number of sheets and cells, or an error code and message.
+fn convert_xls(path: &str, target: &str) -> Result<(usize, usize), (&'static str, String)> {
+    let bytes = std::fs::read(path).map_err(|e| ("io_error", format!("{path}: {e}")))?;
+    if !sheet::xls::looks_like_xls(&bytes) {
+        return Err((
+            "workbook_error",
+            format!("This file is not a workbook container: {path}"),
+        ));
+    }
+    let (book, _report) = sheet::xls::read(std::io::Cursor::new(&bytes))
+        .map_err(|e| ("workbook_error", format!("Unable to read the workbook: {e}")))?;
+    if book.sheets.is_empty() {
+        return Err(("workbook_error", "The workbook has no sheets.".into()));
+    }
+    let mut out = std::io::Cursor::new(Vec::new());
+    sheet::xlsx::write(&book, &mut out)
+        .map_err(|e| ("workbook_error", format!("Unable to write the workbook: {e}")))?;
+    std::fs::write(target, out.into_inner())
+        .map_err(|e| ("io_error", format!("{target}: {e}")))?;
+    let cells = book.sheets.iter().map(|s| s.cells.len()).sum();
+    Ok((book.sheets.len(), cells))
+}
 
 /// xlsx を読んで、**開いた時点で計算し直す**(pysheet の `Book.open` と同じ作法)。
 /// 原本にキャッシュ値の無い式でも答えを返せる — 向こうは空を返す所(設計参照)。
@@ -667,6 +619,8 @@ mod ffi_tests {
     use std::ffi::{CStr, CString};
 
     use super::ffi::*;
+    use crate::{Book, Bridge};
+    use serde_json::Value;
 
     /// C の呼び方そのままで一往復する(作る → 聞く → 返す → 畳む)
     fn ask(b: *mut crate::Bridge, req: &str) -> serde_json::Value {
@@ -708,5 +662,34 @@ mod ffi_tests {
         assert!(s.contains("null"), "{s}");
         unsafe { officework_string_free(std::ptr::null_mut()) }; // null は何もしない
         unsafe { officework_bridge_free(b) };
+    }
+
+    #[test]
+    fn convert_workbook_turns_xls_into_xlsx() {
+        let src = concat!(env!("CARGO_MANIFEST_DIR"), "/../sheet/tests/data/xls/sample_見積書.xls");
+        let dir = std::env::temp_dir().join(format!("sidecar-xls-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("out.xlsx");
+        let mut b = Bridge::new();
+        let req = serde_json::json!({"version":1,"requestId":"c1","command":"convert_workbook",
+            "path": src, "targetPath": target.display().to_string()});
+        let v: Value = serde_json::from_str(&b.handle(&req.to_string())).unwrap();
+        assert_eq!(v["ok"], serde_json::json!(true), "{v}");
+        let n = v["result"]["cells"].as_u64().unwrap();
+        assert!(n > 0 && v["result"]["sheets"].as_u64().unwrap() >= 1);
+        let (book, _) = sheet::xlsx::read(std::fs::File::open(&target).unwrap()).unwrap();
+        let (xls, _) = sheet::xls::read(std::fs::File::open(src).unwrap()).unwrap();
+        let names = |b: &Book| b.sheets.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&book), names(&xls));
+        let first = xls.sheets[0].cells.iter().find(|(_, c)| !format!("{c:?}").is_empty()).unwrap().0;
+        assert!(book.sheets[0].cells.contains_key(first));
+        // A text file named .xls is refused with workbook_error.
+        let fake = dir.join("fake.xls");
+        std::fs::write(&fake, "<html></html>").unwrap();
+        let req = serde_json::json!({"version":1,"requestId":"c2","command":"convert_workbook",
+            "path": fake.display().to_string(), "targetPath": dir.join("x.xlsx").display().to_string()});
+        let v: Value = serde_json::from_str(&b.handle(&req.to_string())).unwrap();
+        assert_eq!(v["error"]["code"], serde_json::json!("workbook_error"), "{v}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

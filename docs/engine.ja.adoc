@@ -57,11 +57,10 @@ XLSX_SIDECAR_PATH=/path/to/officework/target/release/xlsx-sidecar \
 |`open` `read_range` `read_formula_cells` `read_media` `recalc_cells` |*officework* — セル・式・書式・罫線・結合・条件付き書式・入力規則・名前の定義・固定枠・表・コメント・*画像と図形*、そして計算
 |`close` `cancel` |officework(セッションの世話)
 |`archive_manifest` `read_entries` `scan_entries` `save_archive` |*officework* — 部品の出し入れだけ。xlsx の意味はここでは解釈しない
-|`convert_workbook` |*未実装。* `.xls`(BIFF8)は別の形式
+|`convert_workbook` |*officework* — `.xls`(BIFF8)を自前で読み、`targetPath` に xlsx を書きます。答えはシートの数とセルの数
 |===
 
-*だから genoffice の助手の控えは要りません。* `GENOFFICE_SIDECAR` を指すのは、`.xls` の取り込みを向こうの変換器で続けたいときだけ。
-指さなければ、その1つが「`.xls` は読めません」と言って止まります — *黙って空の帳面を開きません。*
+*だから genoffice の助手の控えは要りません。* ブックではない `.xls` の名前のファイルは、`workbook_error` で断ります。*黙って空の帳面を開きません。*
 
 genoffice に残っているのは**保存の段取り**です。
 どの XML をどう変えるかは向こうの TypeScript が決め、エンジンはそれを部品に当てる — 触らない部品は**圧縮済みのまま丸ごと写す**ので、CRC32 も圧縮後の大きさも変わりません(向こうは保存のたびに両方を確かめていて、詰め直すとそこで止まります)。

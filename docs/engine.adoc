@@ -66,10 +66,10 @@ It is that genoffice put a seam where a seam belonged, and the seam holds: a sec
 |`open` `read_range` `read_formula_cells` `read_media` `recalc_cells` |*officework* — cells, formulas, formats, borders, merges, conditional formats, validation, defined names, freeze panes, tables, comments, pictures and shapes, and the arithmetic
 |`close` `cancel` |officework (session bookkeeping)
 |`archive_manifest` `read_entries` `scan_entries` `save_archive` |*officework* — package-level only; nothing about xlsx is interpreted here
-|`convert_workbook` |*not implemented.* Converts `.xls`, which is BIFF8, a different format
+|`convert_workbook` |*officework* — reads `.xls` (BIFF8) with its own reader and writes an xlsx to `targetPath`; answers the number of sheets and cells
 |===
 
-*So no copy of genoffice's helper is needed.* Set `GENOFFICE_SIDECAR` only if you want `.xls` import to keep working through their converter; without it, that one command says `.xls` is not readable and stops, rather than opening an empty workbook.
+*So no copy of genoffice's helper is needed.* A file named `.xls` that is not a workbook is refused with `workbook_error`, rather than opening an empty workbook.
 
 What still belongs to genoffice is the _planning_ of a save.
 Its TypeScript decides which XML changes to make; the engine applies them to the package, copying every untouched entry through still compressed so its CRC32 and its compressed size both survive — genoffice checks both after every save, and re-deflating an entry fails that check.
