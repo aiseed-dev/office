@@ -12,6 +12,8 @@ officework のまま残っているのは、実行ファイル、app_id(`face::p
 設定のフォルダー(`~/.config/officework`)、リポジトリの名前です。
 エンジン(PyPI の `officework`、`import officework`)も変えるかどうかは、まだ決めていません。
 
+xlsx と xls を既定で編集できる形(calc)で開くことも、次の版に入れます(SEKKEI「決め: xlsx と xls も既定で編集できる」)。
+
 == 2026-12-14: アプリを 0.1.0-alpha.11、エンジンを 0.11.0 に上げました
 
 版上げのコミットは、この節を書いたコミットです(`git log -1 --format=%h -- HIKITSUGI.adoc`)。
