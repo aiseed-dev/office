@@ -2483,6 +2483,14 @@ mod marker_tests {
             eprintln!("見本の docx が無いので飛ばす");
             return;
         };
+        // Work on a copy: converting writes the .adoc and its format beside the docx, and
+        // must not write into sample/
+        let dir = std::env::temp_dir().join(format!("writer-separate-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let copy = dir.join(src.file_name().unwrap());
+        std::fs::copy(src, &copy).unwrap();
+        let src = copy;
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         w.update(cx, |this, _cx| {
             this.open(src.to_path_buf());
@@ -2514,6 +2522,7 @@ mod marker_tests {
             this.distill_now();
             assert!(this.status.contains("もう adoc"), "二度目を断らない: {}", this.status);
         });
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// **字を大きくすると、隣のテンプレートに書かれる。** 直るのは
