@@ -2061,6 +2061,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("macro_view_resume", "Tiếp tục ghi"),
     ("macro_view_stop", "Dừng ghi"),
     ("macros_not_run", "Macro (Basic, Python hoặc VBA): không được chạy và không được ghi khi lưu"),
+    ("macros_not_run_xlsm", "Macro (VBA) không được chạy. Lưu thành .xlsm sẽ giữ nguyên chúng, lưu thành .xlsx sẽ không ghi chúng"),
     ("sb_average", "TRUNG BÌNH"),
     ("sb_count", "COUNT"),
     ("sb_min", "Min"),

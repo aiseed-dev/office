@@ -2061,6 +2061,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("macro_view_resume", "Continuar la grabación"),
     ("macro_view_stop", "Detener la grabación"),
     ("macros_not_run", "Macros (Basic, Python o VBA): no se ejecutan y no se escriben al guardar"),
+    ("macros_not_run_xlsm", "Macros (VBA): no se ejecutan. Al guardar como .xlsm se conservan tal cual; al guardar como .xlsx no se escriben"),
     ("sb_average", "Promedio"),
     ("sb_count", "Contar"),
     ("sb_min", "Mín."),

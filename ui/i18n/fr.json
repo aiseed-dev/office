@@ -2212,6 +2212,7 @@
  "macro_view_resume": "Reprendre l'enregistrement",
  "macro_view_stop": "Arrêter l'enregistrement",
  "macros_not_run": "Macros (Basic, Python ou VBA) : elles ne sont pas exécutées et ne sont pas écrites à l'enregistrement",
+ "macros_not_run_xlsm": "Macros (VBA) : elles ne sont pas exécutées. L'enregistrement en .xlsm les conserve telles quelles ; l'enregistrement en .xlsx ne les écrit pas",
  "sb_average": "Moyenne",
  "sb_count": "Total",
  "sb_min": "MIN",

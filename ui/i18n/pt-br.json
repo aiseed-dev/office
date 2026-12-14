@@ -2212,6 +2212,7 @@
  "macro_view_resume": "Retomar a gravação",
  "macro_view_stop": "Interrompa a gravação",
  "macros_not_run": "Macros (Basic, Python ou VBA): não são executadas e não são gravadas ao salvar",
+ "macros_not_run_xlsm": "Macros (VBA): não são executadas. Salvar como .xlsm as mantém como estavam; salvar como .xlsx não as grava",
  "sb_average": "Média",
  "sb_count": "Contar",
  "sb_min": "Min",

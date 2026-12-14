@@ -8832,6 +8832,10 @@
   "kind": "msg"
  },
  {
+  "key": "macros_not_run_xlsm",
+  "kind": "msg"
+ },
+ {
   "key": "sb_average",
   "kind": "msg"
  },

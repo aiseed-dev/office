@@ -2212,6 +2212,7 @@
  "macro_view_resume": "Resume recording",
  "macro_view_stop": "Stop recording",
  "macros_not_run": "Macros (Basic, Python or VBA): officework does not run them, and saving does not write them",
+ "macros_not_run_xlsm": "Macros (VBA): officework does not run them. Saving as .xlsm keeps them as they were, and saving as .xlsx does not write them",
  "sb_average": "Average",
  "sb_count": "Count",
  "sb_min": "Min",

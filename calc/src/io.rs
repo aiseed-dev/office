@@ -399,7 +399,7 @@ impl Calc {
         match sheet::xlsx::read_with(std::io::Cursor::new(bytes), &xlsx_read_options()) {
             Ok((mut book, rep)) => {
                 book::calc::recalc_all(&mut book);
-                let notes = rep.unsupported.iter().map(|(n, c)| open_note(n, *c)).collect();
+                let notes = rep.unsupported.iter().map(|(n, c)| open_note(n, *c, true)).collect();
                 let status = ui::tf!(
                     "sheets_cells",
                     rep.sheets,
@@ -514,7 +514,7 @@ impl Calc {
             Ok((mut book, rep)) => {
                 book::calc::recalc_all(&mut book);
                 let complete = rep.unsupported.is_empty();
-                let notes = rep.unsupported.iter().map(|(n, c)| open_note(n, *c)).collect();
+                let notes = rep.unsupported.iter().map(|(n, c)| open_note(n, *c, false)).collect();
                 let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
                 let status = if complete {
                     ui::tf!("sheets_cells", rep.sheets, rep.cells, name)
@@ -546,7 +546,7 @@ impl Calc {
         match sheet::xls::read(std::io::Cursor::new(bytes)) {
             Ok((mut book, rep)) => {
                 book::calc::recalc_all(&mut book);
-                let notes = rep.unsupported.iter().map(|(n, c)| open_note(n, *c)).collect();
+                let notes = rep.unsupported.iter().map(|(n, c)| open_note(n, *c, false)).collect();
                 let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
                 let status = ui::tf!("xls_opened_save_as", name, rep.sheets, rep.cells);
                 self.adopt_book(p.clone(), book, notes, status.to_string());
@@ -1927,10 +1927,12 @@ impl Calc {
 }
 
 /// A line of the notes of an opened workbook: what the reader did not understand and how often.
-/// The macros of the file are said in a sentence (they are never run, and a save does not write them)
-fn open_note(name: &str, count: usize) -> SharedString {
+/// The macros of the file are said in a sentence: they are never run. `xlsx` is true for a
+/// workbook read by the xlsx reader, whose VBA project is kept by a save as .xlsm or .xltm
+/// (SEKKEI 2026-11-25); the VBA of an .xls and the macros of an .ods are never written
+fn open_note(name: &str, count: usize, xlsx: bool) -> SharedString {
     if name == "macros" {
-        return SharedString::from(ui::t!("macros_not_run"));
+        return SharedString::from(if xlsx { ui::t!("macros_not_run_xlsm") } else { ui::t!("macros_not_run") });
     }
     SharedString::from(format!("{name} × {count}"))
 }

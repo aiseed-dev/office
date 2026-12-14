@@ -2061,6 +2061,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("macro_view_resume", "Lanjutkan perekaman"),
     ("macro_view_stop", "Hentikan perekaman"),
     ("macros_not_run", "Makro (Basic, Python, atau VBA): tidak dijalankan dan tidak ditulis saat disimpan"),
+    ("macros_not_run_xlsm", "Makro (VBA) tidak dijalankan. Menyimpan sebagai .xlsm mempertahankannya apa adanya, dan menyimpan sebagai .xlsx tidak menuliskannya"),
     ("sb_average", "Rata-rata"),
     ("sb_count", "Dihitung"),
     ("sb_min", "Min"),

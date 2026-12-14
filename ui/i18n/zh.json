@@ -2212,6 +2212,7 @@
  "macro_view_resume": "恢复录制",
  "macro_view_stop": "停止录制",
  "macros_not_run": "宏(Basic、Python 或 VBA):不会运行,保存时也不会写入",
+ "macros_not_run_xlsm": "宏(VBA)不会运行。保存为 .xlsm 时按原样保留,保存为 .xlsx 时不会写入",
  "sb_average": "平均值",
  "sb_count": "计数",
  "sb_min": "最小",

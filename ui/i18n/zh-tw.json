@@ -2212,6 +2212,7 @@
  "macro_view_resume": "繼續錄製",
  "macro_view_stop": "停止錄製",
  "macros_not_run": "巨集(Basic、Python 或 VBA):不會執行,儲存時也不會寫入",
+ "macros_not_run_xlsm": "巨集(VBA)不會執行。儲存為 .xlsm 時按原樣保留,儲存為 .xlsx 時不會寫入",
  "sb_average": "平均值",
  "sb_count": "計數",
  "sb_min": "最小值",

@@ -2212,6 +2212,7 @@
  "macro_view_resume": "Kayda devam et",
  "macro_view_stop": "Kaydı durdur",
  "macros_not_run": "Makrolar (Basic, Python veya VBA): çalıştırılmaz ve kaydederken yazılmaz",
+ "macros_not_run_xlsm": "Makrolar (VBA) çalıştırılmaz. .xlsm olarak kaydetmek onları olduğu gibi korur, .xlsx olarak kaydetmek onları yazmaz",
  "sb_average": "Ortalama",
  "sb_count": "Miktar",
  "sb_min": "Min",

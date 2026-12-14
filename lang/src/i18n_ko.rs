@@ -2061,6 +2061,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("macro_view_resume", "녹음 재개"),
     ("macro_view_stop", "녹음 중지"),
     ("macros_not_run", "매크로(Basic, Python, VBA): 실행하지 않으며 저장할 때 기록되지 않습니다"),
+    ("macros_not_run_xlsm", "매크로(VBA)는 실행하지 않습니다. .xlsm으로 저장하면 그대로 남고, .xlsx로 저장하면 기록되지 않습니다"),
     ("sb_average", "평균"),
     ("sb_count", "계산"),
     ("sb_min", "최소"),
