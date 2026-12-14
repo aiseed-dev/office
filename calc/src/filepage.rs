@@ -90,11 +90,28 @@ impl Calc {
                         cx.listener(|t: &mut Calc, _, _, cx| { t.find_dir_dialog(cx); cx.notify() })))
                     .child(push_btn("fd-go", ui::t!("search_enter").into()).on_click(
                         cx.listener(|t: &mut Calc, _, _, cx| { t.find_in_folder(); cx.notify() }))))
+                .child(div().flex().flex_row().items_center().gap_2()
+                    .child(field(self, 2, &self.fd_repl, 280.0, ui::t!("replace_with_ph")))
+                    .child(push_btn("fd-repl", ui::t!("replace_all_files").into()).on_click(
+                        cx.listener(|t: &mut Calc, _, _, cx| { t.replace_plan(); cx.notify() }))))
                 .child(div().text_size(px(us * 11.5)).text_color(dim)
                     .child(SharedString::from(match self.find_dir() {
                         Some(d) => ui::tf!("folder_2", d.display()).to_string(),
                         None => ui::t!("no_folder_chosen_yet").to_string(),
                     })));
+            if let Some(plan) = self.fd_plan.clone() {
+                // Replace all: the confirmation comes first, and nothing is written before it
+                pane = pane.child(ui::filemenu::replace_confirm(
+                    &ui::filemenu::ConfirmLook {
+                        fg, dim, accent: rgb(0x1B6E3C), hover: rgb(0xEAF5EE),
+                        edge, bg: page_bg, scale: us,
+                    },
+                    &plan,
+                    cx,
+                    |t: &mut Calc, _cx| t.replace_apply(),
+                    |t: &mut Calc, _cx| t.fd_plan = None,
+                ));
+            } else {
             let mut list = div().id("fd-list")
                 .flex_none().h(px(us * 300.0)).overflow_y_scroll()
                 .p_2().rounded_sm().bg(page_bg)
@@ -143,6 +160,7 @@ impl Calc {
                 } else {
                     self.fd_peek.clone()
                 })));
+            }
         } else if self.file_view == 8 {
             // File > New from template: the templates of the folder being worked in and of the
             // user's templates folder. A choice opens a new untitled workbook from it

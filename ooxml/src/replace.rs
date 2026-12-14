@@ -121,11 +121,11 @@ fn close_chunk(ctxs: &mut [Ctx]) {
     }
 }
 
-/// Patches one XML part. Returns the number of places replaced (not counting repeated
-/// content) and the new bytes, or `None` when the part does not change.
-pub fn patch_xml(xml: &[u8], rules: &dyn Rules, term: &str, repl: &str, case: bool) -> (usize, Option<Vec<u8>>) {
+/// Finds the text nodes of one XML part and groups them into the runs of text that a match can
+/// span. `None` when the part holds no text to look at or is not well formed.
+fn scan(xml: &[u8], rules: &dyn Rules) -> Option<(Vec<Node>, Vec<Chunk>)> {
     if !rules.worth(xml) {
-        return (0, None);
+        return None;
     }
     let mut reader = Reader::from_reader(xml);
     let mut nodes: Vec<Node> = Vec::new();
@@ -139,7 +139,7 @@ pub fn patch_xml(xml: &[u8], rules: &dyn Rules, term: &str, repl: &str, case: bo
     loop {
         let ev = match reader.read_event() {
             Ok(ev) => ev,
-            Err(_) => return (0, None), // not well formed: leave the part alone
+            Err(_) => return None, // not well formed: leave the part alone
         };
         let (from, to) = (pos, reader.buffer_position() as usize);
         pos = to;
@@ -261,6 +261,28 @@ pub fn patch_xml(xml: &[u8], rules: &dyn Rules, term: &str, repl: &str, case: bo
             _ => {}
         }
     }
+    Some((nodes, chunks))
+}
+
+/// The text of one XML part, a line for each run of text (a paragraph, or part of one between
+/// tabs and line breaks). The folder search reads the formats this module replaces in through
+/// this, so that what the search finds is what the replace changes.
+pub fn text_xml(xml: &[u8], rules: &dyn Rules) -> String {
+    let Some((nodes, chunks)) = scan(xml, rules) else { return String::new() };
+    let mut out = String::new();
+    for c in chunks.iter().filter(|c| !c.dup) {
+        for &i in &c.nodes {
+            out.push_str(&nodes[i].text);
+        }
+        out.push('\n');
+    }
+    out
+}
+
+/// Patches one XML part. Returns the number of places replaced (not counting repeated
+/// content) and the new bytes, or `None` when the part does not change.
+pub fn patch_xml(xml: &[u8], rules: &dyn Rules, term: &str, repl: &str, case: bool) -> (usize, Option<Vec<u8>>) {
+    let Some((nodes, chunks)) = scan(xml, rules) else { return (0, None) };
     // Replace, paragraph by paragraph
     let mut total = 0usize;
     let mut splices: Vec<(usize, usize, String)> = Vec::new();
@@ -302,6 +324,21 @@ pub fn patch_xml(xml: &[u8], rules: &dyn Rules, term: &str, repl: &str, case: bo
     }
     out.extend_from_slice(&xml[at..]);
     (total, Some(out))
+}
+
+/// The text of the parts of a zip file that `pick` gives rules for, one after another.
+pub fn text_zip(bytes: &[u8], pick: &dyn Fn(&str) -> Option<&'static dyn Rules>) -> Option<String> {
+    let mut zin = zip::ZipArchive::new(Cursor::new(bytes)).ok()?;
+    crate::zipguard::zip_guard(&mut zin).ok()?;
+    let names: Vec<String> = zin.file_names().map(str::to_string).collect();
+    let mut out = String::new();
+    for name in &names {
+        let Some(rules) = pick(name) else { continue };
+        let mut xml = Vec::new();
+        zin.by_name(name).ok()?.read_to_end(&mut xml).ok()?;
+        out.push_str(&text_xml(&xml, rules));
+    }
+    Some(out)
 }
 
 /// Patches the parts of a zip file that `pick` gives rules for, and writes the zip again with
@@ -451,6 +488,22 @@ pub fn patch_docx(bytes: &[u8], term: &str, repl: &str, case: bool) -> Result<Pa
 pub fn patch_xlsx(bytes: &[u8], term: &str, repl: &str, case: bool) -> Result<Patched, Skip> {
     guard(bytes)?;
     patch_zip(bytes, &xlsx_pick, term, repl, case)
+}
+
+/// The text of a docx or an xlsx, as the replace sees it. `None` for other files, for a file
+/// with a password and for a file that cannot be read.
+pub fn text_of(path: &std::path::Path) -> Option<String> {
+    let e = path.extension()?.to_str()?.to_ascii_lowercase();
+    let pick: &dyn Fn(&str) -> Option<&'static dyn Rules> = match e.as_str() {
+        "docx" => &docx_pick,
+        "xlsx" => &xlsx_pick,
+        _ => return None,
+    };
+    let bytes = std::fs::read(path).ok()?;
+    if crate::crypt::is_encrypted(&bytes) {
+        return None;
+    }
+    text_zip(&bytes, pick)
 }
 
 /// Replaces in the file at `path` if it is a docx or an xlsx. `None` for other files.

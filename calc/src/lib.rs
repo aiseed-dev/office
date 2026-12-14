@@ -578,6 +578,9 @@ pub struct Calc {
     fd_tally: ui::search::Tally,
     fd_at: Option<(usize, usize)>,
     fd_peek: String,
+    /// The replacement text of the folder search, and the plan that waits for the confirmation
+    fd_repl: Editor,
+    fd_plan: Option<ui::replace::Plan>,
     /// 表示の倍率(表示タブのズーム。0.5〜2.0)
     zoom: f32,
     /// 数式バーを見せるか(表示タブ)
@@ -738,7 +741,7 @@ impl HasEditor for Calc {
         }
         // ファイルの面の「フォルダから探す」の欄(2026-08-17)
         if self.tab == 0 && self.file_view == 3 {
-            return if self.fd_field == 0 { &mut self.fd_term } else { &mut self.fd_glob };
+            return match self.fd_field { 0 => &mut self.fd_term, 2 => &mut self.fd_repl, _ => &mut self.fd_glob };
         }
         // The macros dialog takes every key while it is open
         if let Some(d) = &mut self.macro_dlg {

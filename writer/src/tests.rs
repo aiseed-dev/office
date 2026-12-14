@@ -2712,6 +2712,34 @@ mod marker_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// Replace all in the folder: the plan first (nothing written), then the write
+    #[gpui::test]
+    fn replaces_in_a_folder_after_the_plan(cx: &mut gpui::TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("writer-replace-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("下")).unwrap();
+        std::fs::write(dir.join("一.txt"), "foo\r\nbar foo\r\n").unwrap();
+        std::fs::write(dir.join("下/二.adoc"), "= Foo\n\nfoo\n").unwrap();
+        std::fs::write(dir.join("下/空.txt"), "nothing\n").unwrap();
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _cx| {
+            this.fd_dir = Some(dir.clone());
+            this.fd_term = kumihan::Editor::new("foo");
+            this.fd_repl = kumihan::Editor::new("baz");
+            this.replace_plan();
+            let plan = this.fd_plan.as_ref().expect("no plan");
+            assert_eq!((plan.files(), plan.places()), (2, 4));
+            // Nothing is written by the plan
+            assert_eq!(std::fs::read_to_string(dir.join("一.txt")).unwrap(), "foo\r\nbar foo\r\n");
+            this.replace_apply();
+            assert!(this.fd_plan.is_none());
+            assert_eq!(std::fs::read_to_string(dir.join("一.txt")).unwrap(), "baz\r\nbar baz\r\n");
+            assert_eq!(std::fs::read_to_string(dir.join("下/二.adoc")).unwrap(), "= baz\n\nbaz\n");
+            assert!(this.status.contains('2') && this.status.contains('4'), "{}", this.status);
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// **場所は開いている文書の隣が既定**(2026-08-17)。毎回「場所を選ぶ」を
     /// 押させない
     #[gpui::test]

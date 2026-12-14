@@ -79,11 +79,28 @@ impl Writer {
                         cx.listener(|t, _, _, cx| { t.find_dir_dialog(cx); cx.notify() })))
                     .child(push_btn("fd-go", ui::t!("search_enter").into()).on_click(
                         cx.listener(|t, _, _, cx| { t.find_in_folder(); cx.notify() }))))
+                .child(div().flex().flex_row().items_center().gap_2()
+                    .child(field(self, 2, &self.fd_repl, 280.0, ui::t!("replace_with_ph")))
+                    .child(push_btn("fd-repl", ui::t!("replace_all_files").into()).on_click(
+                        cx.listener(|t, _, _, cx| { t.replace_plan(); cx.notify() }))))
                 .child(div().text_size(px(us * 11.5)).text_color(th_status)
                     .child(SharedString::from(match self.find_dir() {
                         Some(d) => ui::tf!("folder_2", d.display()).to_string(),
                         None => ui::t!("no_folder_chosen_yet").to_string(),
                     })));
+            if let Some(plan) = self.fd_plan.clone() {
+                // Replace all: the confirmation comes first, and nothing is written before it
+                pane = pane.child(ui::filemenu::replace_confirm(
+                    &ui::filemenu::ConfirmLook {
+                        fg: th_top_fg, dim: th_status, accent: th_btn, hover: th_btn_hover,
+                        edge: th_cmd_border, bg: crate::dk::lc(0xFFFFFF), scale: us,
+                    },
+                    &plan,
+                    cx,
+                    |t: &mut Writer, _cx| t.replace_apply(),
+                    |t: &mut Writer, _cx| t.fd_plan = None,
+                ));
+            } else {
             // 当たりの一覧(ファイルごとに見出し + 行番号つきの行)
             let mut list = div().id("fd-list")
                 .flex_none().h(px(us * 320.0)).overflow_y_scroll()
@@ -154,6 +171,7 @@ impl Writer {
                 } else {
                     self.fd_peek.clone()
                 })));
+            }
         } else if self.file_view == 7 {
             // "Download as": one tile for each format the document can be written in, as
             // Euro-Office's page of tiles (the same five as the manual's table)

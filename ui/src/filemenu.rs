@@ -896,3 +896,131 @@ mod tests {
         assert!(cycle_labels("set-python", "x").is_none(), "a list of places is not a cycle");
     }
 }
+
+/// Colours of the confirmation of a folder-wide replace. The File page of each app passes
+/// its own, the way it does for its buttons.
+pub struct ConfirmLook {
+    pub fg: gpui::Rgba,
+    pub dim: gpui::Rgba,
+    /// The colour of the buttons
+    pub accent: gpui::Rgba,
+    pub hover: gpui::Rgba,
+    pub edge: gpui::Rgba,
+    pub bg: gpui::Rgba,
+    pub scale: f32,
+}
+
+/// **The confirmation before a folder-wide replace.** It shows the number of files and of places,
+/// the files with the places in each, and the files that cannot be replaced with the reason.
+/// Nothing is written until `go` is called (the "Replace" button).
+pub fn replace_confirm<V: gpui::Render>(
+    look: &ConfirmLook,
+    plan: &crate::replace::Plan,
+    cx: &mut gpui::Context<V>,
+    go: impl Fn(&mut V, &mut gpui::Context<V>) + Clone + 'static,
+    cancel: impl Fn(&mut V, &mut gpui::Context<V>) + Clone + 'static,
+) -> gpui::Div {
+    use gpui::prelude::*;
+    use gpui::{div, px, SharedString};
+    let s = look.scale;
+    let file_line = |p: &std::path::Path| {
+        format!(
+            "{}   {}",
+            p.file_name().unwrap_or_default().to_string_lossy(),
+            p.parent().map(|d| d.display().to_string()).unwrap_or_default()
+        )
+    };
+    let mut list = div()
+        .id("rp-list")
+        .flex_1()
+        .min_h(px(s * 120.0))
+        .overflow_y_scroll()
+        .p_2()
+        .rounded_sm()
+        .bg(look.bg)
+        .border_1()
+        .border_color(look.edge)
+        .flex()
+        .flex_col()
+        .gap_0p5()
+        .text_size(px(s * 12.0));
+    for i in plan.items.iter().filter(|i| i.skip.is_none() && i.count > 0) {
+        list = list.child(
+            div()
+                .flex()
+                .flex_row()
+                .gap_3()
+                .child(div().w(px(s * 90.0)).flex_none().text_color(look.accent).child(SharedString::from(
+                    crate::tf!("replace_file_line", "", i.count).trim_start().to_string(),
+                )))
+                .child(div().whitespace_nowrap().overflow_hidden().child(SharedString::from(file_line(&i.path)))),
+        );
+    }
+    if plan.skipped() > 0 {
+        list = list.child(
+            div().mt_2().font_weight(gpui::FontWeight::BOLD).child(SharedString::from(
+                crate::t!("replace_skipped_head").to_string(),
+            )),
+        );
+        for i in plan.items.iter().filter(|i| i.skip.is_some()) {
+            let why = i.skip.map(|k| k.label()).unwrap_or("");
+            list = list.child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .gap_3()
+                    .child(div().whitespace_nowrap().overflow_hidden().child(SharedString::from(file_line(&i.path))))
+                    .child(div().flex_none().text_color(look.dim).child(SharedString::from(why.to_string()))),
+            );
+        }
+    }
+    let button = |id: &'static str, label: &str| {
+        div()
+            .id(id)
+            .px_3()
+            .py_1()
+            .rounded_sm()
+            .cursor_pointer()
+            .border_1()
+            .border_color(look.accent)
+            .text_color(look.accent)
+            .text_size(px(s * 12.0))
+            .hover({
+                let h = look.hover;
+                move |x| x.bg(h)
+            })
+            .child(SharedString::from(label.to_string()))
+    };
+    let (go, cancel) = (go.clone(), cancel.clone());
+    div()
+        .flex_1()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(div().text_size(px(s * 14.0)).font_weight(gpui::FontWeight::BOLD).child(SharedString::from(
+            crate::t!("replace_confirm_title").to_string(),
+        )))
+        .child(div().child(SharedString::from(
+            crate::tf!("replace_count_line", plan.files(), plan.places()).to_string(),
+        )))
+        .child(div().child(SharedString::from(
+            crate::tf!("replace_what_line", plan.term, plan.repl).to_string(),
+        )))
+        .child(div().text_color(look.dim).child(SharedString::from(crate::t!("replace_no_undo").to_string())))
+        .child(list)
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .gap_2()
+                .child(button("rp-go", crate::t!("replace_go")).on_click(cx.listener(move |t, _, _, cx| {
+                    go(t, cx);
+                    cx.notify()
+                })))
+                .child(button("rp-cancel", crate::t!("cancel")).on_click(cx.listener(move |t, _, _, cx| {
+                    cancel(t, cx);
+                    cx.notify()
+                }))),
+        )
+}

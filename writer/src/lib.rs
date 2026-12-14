@@ -438,7 +438,7 @@ pub struct Writer {
     fd_term: Editor,
     fd_glob: Editor,
     fd_dir: Option<PathBuf>,
-    /// 欄のどれを打っているか(0=字 1=絞り)
+    /// 欄のどれを打っているか(0=字 1=絞り 2=置き換える字)
     fd_field: usize,
     fd_hits: Vec<ui::search::FileHits>,
     fd_tally: ui::search::Tally,
@@ -446,6 +446,9 @@ pub struct Writer {
     fd_at: Option<(usize, usize)>,
     /// 下に見せる中身(当たりの前後)
     fd_peek: String,
+    /// The replacement text of the folder search, and the plan that waits for the confirmation
+    fd_repl: Editor,
+    fd_plan: Option<ui::replace::Plan>,
     fd_busy: bool,
     /// **一覧の当たりの場所**(点検用。id は "fd-h-<ファイル>-<当たり>")。
     /// 箱の鍵は `&'static str` なので、控える数を上から数本に絞る
@@ -1285,7 +1288,7 @@ impl HasEditor for Writer {
         } else if self.wm_edit {
             &mut self.wm_ed
         } else if self.file_view == 3 && self.tab == 0 {
-            if self.fd_field == 0 { &mut self.fd_term } else { &mut self.fd_glob }
+            match self.fd_field { 0 => &mut self.fd_term, 2 => &mut self.fd_repl, _ => &mut self.fd_glob }
         } else if self.style_new.is_some() {
             &mut self.style_ed
         } else if self.bm_open {
@@ -1368,7 +1371,7 @@ impl HasEditor for Writer {
         } else if self.wm_edit {
             &self.wm_ed
         } else if self.file_view == 3 && self.tab == 0 {
-            if self.fd_field == 0 { &self.fd_term } else { &self.fd_glob }
+            match self.fd_field { 0 => &self.fd_term, 2 => &self.fd_repl, _ => &self.fd_glob }
         } else if self.style_new.is_some() {
             &self.style_ed
         } else if self.bm_open {

@@ -538,6 +538,8 @@ impl Calc {
             fd_tally: Default::default(),
             fd_at: None,
             fd_peek: String::new(),
+            fd_repl: Editor::new(""),
+            fd_plan: None,
             zoom: 1.0,
             show_formula_bar: true,
             show_toolbar: true,

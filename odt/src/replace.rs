@@ -117,6 +117,58 @@ pub fn patch_ods(bytes: &[u8], term: &str, repl: &str, case: bool) -> Result<Pat
     patch_zip(bytes, &pick_sheet, term, repl, case)
 }
 
+/// **The text of a file as the folder search reads it** for the formats that the replace
+/// patches (docx, xlsx, odt, ods): the same paragraphs and cells, so that every file the replace
+/// would change is found by the search. `None` for other files and for files that cannot be
+/// read (a password, damage).
+pub fn text_of(path: &std::path::Path) -> Option<String> {
+    let e = path.extension()?.to_str()?.to_ascii_lowercase();
+    match e.as_str() {
+        "docx" | "xlsx" => ooxml::replace::text_of(path),
+        "odt" | "ods" => {
+            let bytes = std::fs::read(path).ok()?;
+            if is_encrypted(&bytes) {
+                return None;
+            }
+            let pick: &dyn Fn(&str) -> Option<&'static dyn Rules> =
+                if e == "odt" { &pick_text } else { &pick_sheet };
+            ooxml::replace::text_zip(&bytes, pick)
+        }
+        _ => None,
+    }
+}
+
+/// The text of the formats that are only read (.doc, .xls), for the confirmation to list the
+/// files that hold the text and cannot be written. `None` for other files.
+pub fn old_format_text(path: &std::path::Path) -> Option<String> {
+    let e = path.extension()?.to_str()?.to_ascii_lowercase();
+    match e.as_str() {
+        "doc" => {
+            let bytes = std::fs::read(path).ok()?;
+            let (doc, _) = ooxml::word97::read(Cursor::new(bytes)).ok()?;
+            Some(doc.body_text())
+        }
+        "xls" => {
+            let f = std::io::BufReader::new(std::fs::File::open(path).ok()?);
+            let book = sheet::xls::read(f).ok()?.0;
+            let mut out = String::new();
+            for sh in &book.sheets {
+                let (rows, cols) = sh.extent();
+                for r in 0..rows {
+                    for c in 0..cols {
+                        if let Some(x) = sh.get(book::Pos::new(r, c)) {
+                            out.push_str(&x.value.display());
+                            out.push('\n');
+                        }
+                    }
+                }
+            }
+            Some(out)
+        }
+        _ => None,
+    }
+}
+
 /// **The replace of every format that is a zip of XML**: docx and xlsx (`ooxml::replace`),
 /// odt and ods. `None` for any other file. The writer and the calc share this one function.
 pub fn patch_file(
@@ -141,6 +193,33 @@ pub fn patch_file(
         }
         _ => None,
     }
+}
+
+/// **What a folder-wide replace would do** (nothing is written). The one call of the writer and
+/// the calc; `extract` gives the text of the formats that are only read, so that a match in
+/// one of them is listed as a file that cannot be replaced.
+pub fn plan_folder(
+    dir: &std::path::Path,
+    term: &str,
+    glob: &str,
+    case: bool,
+    repl: &str,
+    extract: &dyn Fn(&std::path::Path) -> Option<String>,
+) -> face::replace::Plan {
+    let q = face::search::Query {
+        term: term.to_string(),
+        glob: glob.to_string(),
+        case,
+        max_files: 4000,
+        max_hits: 3000,
+        extract,
+    };
+    face::replace::plan(dir, &q, repl, &patch_file)
+}
+
+/// Writes a plan made by [`plan_folder`].
+pub fn apply_plan(plan: &face::replace::Plan) -> face::replace::Applied {
+    face::replace::apply(plan, &patch_file)
 }
 
 #[cfg(test)]
@@ -302,5 +381,63 @@ mod tests {
         let text = doc.body_text();
         assert!(text.contains("Dear Bye & World"), "{text}");
         assert!(text.contains("Heading Bye"), "{text}");
+    }
+
+    fn dir(name: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("owodtrepl-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn the_plan_lists_a_protected_file_and_the_write_leaves_it_alone() {
+        let d = dir("plan");
+        let docx = make_zip(
+            "x",
+            &[("word/document.xml", br#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>hello</w:t></w:r></w:p></w:body></w:document>"#)],
+        );
+        let locked = ooxml::crypt::encrypt(&docx, "pw").unwrap();
+        std::fs::write(d.join("locked.docx"), &locked).unwrap();
+        std::fs::write(d.join("open.docx"), &docx).unwrap();
+        std::fs::write(d.join("a.odt"), odt()).unwrap();
+        std::fs::write(d.join("b.ods"), ods()).unwrap();
+        std::fs::write(d.join("broken.xlsx"), b"not a zip at all").unwrap();
+        std::fs::write(d.join("old.doc"), b"\xD0\xCF\x11\xE0 not really a doc").unwrap();
+        let plan = plan_folder(&d, "hello", "", false, "bye", &old_format_text);
+        let names = |skip: bool| -> Vec<String> {
+            plan.items
+                .iter()
+                .filter(|i| i.skip.is_some() == skip)
+                .map(|i| i.path.file_name().unwrap().to_string_lossy().to_string())
+                .collect()
+        };
+        assert_eq!(names(false), vec!["a.odt", "open.docx"]);
+        assert_eq!(names(true), vec!["broken.xlsx", "locked.docx"]);
+        let why = |n: &str| plan.items.iter().find(|i| i.path.ends_with(n)).unwrap().skip;
+        assert_eq!(why("locked.docx"), Some(Skip::Encrypted));
+        assert_eq!(why("broken.xlsx"), Some(Skip::Unreadable));
+        let r = apply_plan(&plan);
+        assert_eq!(r.done.len(), 2, "{r:?}");
+        assert_eq!(std::fs::read(d.join("locked.docx")).unwrap(), locked);
+        assert_eq!(std::fs::read(d.join("broken.xlsx")).unwrap(), b"not a zip at all");
+        let out = std::fs::read(d.join("open.docx")).unwrap();
+        assert!(String::from_utf8_lossy(&ooxml::replace::text_of(&d.join("open.docx")).unwrap().into_bytes()).contains("bye"), "{}", out.len());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_search_text_is_what_the_replace_changes() {
+        let d = dir("text");
+        std::fs::write(d.join("a.odt"), odt()).unwrap();
+        std::fs::write(d.join("b.ods"), ods()).unwrap();
+        let t = text_of(&d.join("a.odt")).unwrap();
+        assert!(t.contains("Dear Hello & World\n"), "{t}");
+        assert!(t.contains("cell hello\n"));
+        // the number cell and the formula cell are not text for the search either
+        assert!(!t.contains("hello 5"));
+        let t = text_of(&d.join("b.ods")).unwrap();
+        assert!(t.contains("apple pie") && !t.contains("12"), "{t}");
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

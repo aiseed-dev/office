@@ -250,6 +250,8 @@ impl Writer {
             fd_tally: Default::default(),
             fd_at: None,
             fd_peek: String::new(),
+            fd_repl: Editor::new(""),
+            fd_plan: None,
             fd_busy: false,
             fd_box: Default::default(),
             native: false,
@@ -3556,8 +3558,10 @@ impl Writer {
         // **docx の本文を渡す。** 読めない物は None を返して face に任せる
         let extract = |p: &std::path::Path| -> Option<String> {
             let e = p.extension().and_then(|x| x.to_str())?.to_ascii_lowercase();
+            // The formats that only the replace knew (odt, xlsx, ods) are read the way the
+            // replace reads them, so that the search finds every file the replace changes
             if e != "docx" && e != "doc" {
-                return None;
+                return odt::replace::text_of(p);
             }
             let bytes = std::fs::read(p).ok()?;
             let (doc, _) = if e == "doc" {
@@ -3581,6 +3585,53 @@ impl Writer {
         self.fd_busy = false;
         // 報せは ui::search の1本(writer と calc で同じ文)
         self.status = ui::search::tally_message(&tally).into();
+    }
+
+    /// **Replace all in the folder, step 1: the plan.** Looks at every file the folder search would
+    /// look at, with the replacement text, and keeps what would change. Nothing is written; the
+    /// confirmation on the page shows the plan.
+    pub(crate) fn replace_plan(&mut self) {
+        let Some(dir) = self.find_dir() else {
+            self.status = ui::t!("choose_folder_search").into();
+            return;
+        };
+        let term = self.fd_term.text().to_string();
+        if term.trim().is_empty() {
+            self.status = ui::t!("search_text_empty").into();
+            return;
+        }
+        // The old formats (.doc, .xls) are only read: they are listed when they hold the text
+        let plan = odt::replace::plan_folder(
+            &dir,
+            &term,
+            self.fd_glob.text(),
+            false,
+            self.fd_repl.text(),
+            &odt::replace::old_format_text,
+        );
+        if plan.items.is_empty() {
+            self.fd_plan = None;
+            self.status = ui::t!("replace_nothing").into();
+            return;
+        }
+        self.fd_plan = Some(plan);
+    }
+
+    /// **Replace all in the folder, step 2: the write**, after the confirm button.
+    pub(crate) fn replace_apply(&mut self) {
+        let Some(plan) = self.fd_plan.take() else { return };
+        let r = odt::replace::apply_plan(&plan);
+        let places: usize = r.done.iter().map(|d| d.1).sum();
+        let mut msg = ui::tf!("replace_done", r.done.len(), places).to_string();
+        if !r.failed.is_empty() {
+            msg.push_str(". ");
+            msg.push_str(&ui::tf!("replace_failed", r.failed.len()));
+        }
+        // The list on the page showed the old text
+        self.fd_hits.clear();
+        self.fd_at = None;
+        self.fd_peek.clear();
+        self.status = msg.into();
     }
 
     /// **探す場所。** 選んでいなければ(1)前に選んだ場所(settings.toml)

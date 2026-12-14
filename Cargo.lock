@@ -5321,6 +5321,7 @@ name = "odt"
 version = "0.0.1"
 dependencies = [
  "book",
+ "face",
  "kumihan",
  "ooxml",
  "quick-xml 0.36.2",

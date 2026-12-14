@@ -8382,6 +8382,28 @@ mod web_export_tests {
             assert_eq!(f.rotation, None, "向きが戻らない");
         });
     }
+
+    /// Replace all in the folder: the plan first (nothing written), then the write
+    #[gpui::test]
+    fn replaces_in_a_folder_after_the_plan(cx: &mut gpui::TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("calc-replace-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.csv"), "単価,100\n単価,200\n").unwrap();
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _cx| {
+            this.fd_dir = Some(dir.clone());
+            this.fd_term = Editor::new("単価");
+            this.fd_repl = Editor::new("価格");
+            this.replace_plan();
+            assert_eq!(this.fd_plan.as_ref().map(|p| (p.files(), p.places())), Some((1, 2)));
+            assert_eq!(std::fs::read_to_string(dir.join("a.csv")).unwrap(), "単価,100\n単価,200\n");
+            this.replace_apply();
+            assert_eq!(std::fs::read_to_string(dir.join("a.csv")).unwrap(), "価格,100\n価格,200\n");
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// **フォルダから探す**(2026-08-17 発注者。SFIND の写真)。
     /// xlsx の中身も串刺しで探せ、選んでも開かない
     #[gpui::test]

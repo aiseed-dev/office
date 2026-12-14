@@ -123,7 +123,9 @@ impl Calc {
                 "xlsx" => sheet::xlsx::read(f).ok()?.0,
                 "xls" => sheet::xls::read(f).ok()?.0,
                 "ods" => sheet::ods::read(f).ok()?.0,
-                _ => return None,
+                // docx and odt: read the way the replace reads them, so that the search finds
+                // every file the replace changes
+                _ => return odt::replace::text_of(p),
             };
             let mut out = String::new();
             for sh in &book.sheets {
@@ -160,6 +162,53 @@ impl Calc {
         self.fd_tally = tally;
         // 報せは ui::search の1本(writer と calc で同じ文)
         self.status = ui::search::tally_message(&tally).into();
+    }
+
+    /// **Replace all in the folder, step 1: the plan.** Looks at every file the folder search would
+    /// look at, with the replacement text, and keeps what would change. Nothing is written; the
+    /// confirmation on the page shows the plan.
+    pub(crate) fn replace_plan(&mut self) {
+        let Some(dir) = self.find_dir() else {
+            self.status = ui::t!("choose_folder_search").into();
+            return;
+        };
+        let term = self.fd_term.text().to_string();
+        if term.trim().is_empty() {
+            self.status = ui::t!("search_text_empty").into();
+            return;
+        }
+        // The old formats (.doc, .xls) are only read: they are listed when they hold the text
+        let plan = odt::replace::plan_folder(
+            &dir,
+            &term,
+            self.fd_glob.text(),
+            false,
+            self.fd_repl.text(),
+            &odt::replace::old_format_text,
+        );
+        if plan.items.is_empty() {
+            self.fd_plan = None;
+            self.status = ui::t!("replace_nothing").into();
+            return;
+        }
+        self.fd_plan = Some(plan);
+    }
+
+    /// **Replace all in the folder, step 2: the write**, after the confirm button.
+    pub(crate) fn replace_apply(&mut self) {
+        let Some(plan) = self.fd_plan.take() else { return };
+        let r = odt::replace::apply_plan(&plan);
+        let places: usize = r.done.iter().map(|d| d.1).sum();
+        let mut msg = ui::tf!("replace_done", r.done.len(), places).to_string();
+        if !r.failed.is_empty() {
+            msg.push_str(". ");
+            msg.push_str(&ui::tf!("replace_failed", r.failed.len()));
+        }
+        // The list on the page showed the old text
+        self.fd_hits.clear();
+        self.fd_at = None;
+        self.fd_peek.clear();
+        self.status = msg.into();
     }
 
     /// 当たりを1つ選ぶ。**開かない** — 下に前後を見せるだけ
