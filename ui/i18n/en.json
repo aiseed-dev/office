@@ -3247,5 +3247,11 @@
  "replace_file_line": "{}   {} places",
  "replace_done": "{} files, {} places were replaced",
  "replace_failed": "{} files could not be written",
- "replace_nothing": "There is nothing to replace"
+ "replace_nothing": "There is nothing to replace",
+ "format_ask_title": "A format with the same name is already in this folder",
+ "format_ask_body": "The format \"{}\" of this folder looks different from the one this document uses. Choose which look the document takes.",
+ "format_ask_use_folder": "Use this folder's format",
+ "format_ask_copy_other": "Copy under another name",
+ "format_ask_cancelled": "Not saved. The format was not decided",
+ "saved_format_copied": "Saved to {}. The format was copied as \"{}\""
 }

@@ -3247,5 +3247,11 @@
  "replace_file_line": "{}   {}곳",
  "replace_done": "파일 {}개의 {}곳을 바꿨습니다",
  "replace_failed": "파일 {}개를 쓸 수 없었습니다",
- "replace_nothing": "바꿀 곳이 없습니다"
+ "replace_nothing": "바꿀 곳이 없습니다",
+ "format_ask_title": "이 폴더에 같은 이름의 서식이 이미 있습니다",
+ "format_ask_body": "이 폴더의 서식 \"{}\"은(는) 이 문서가 쓰는 서식과 모양이 다릅니다. 문서에 적용할 모양을 선택하세요.",
+ "format_ask_use_folder": "이 폴더의 서식 사용",
+ "format_ask_copy_other": "다른 이름으로 복사",
+ "format_ask_cancelled": "저장하지 않았습니다. 서식을 정하지 않았습니다",
+ "saved_format_copied": "{}에 저장했습니다. 서식을 \"{}\" 이름으로 복사했습니다"
 }

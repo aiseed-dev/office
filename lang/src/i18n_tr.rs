@@ -3095,4 +3095,10 @@ pub const TABLE: &[(&str, &str)] = &[
     ("replace_done", "{} dosya, {} yer değiştirildi"),
     ("replace_failed", "{} dosya yazılamadı"),
     ("replace_nothing", "Değiştirilecek bir şey yok"),
+    ("format_ask_title", "Bu klasörde aynı adlı bir biçim zaten var"),
+    ("format_ask_body", "Bu klasördeki \"{}\" biçimi, bu belgenin kullandığı biçimden farklı görünüyor. Belgenin hangi görünümü alacağını seçin."),
+    ("format_ask_use_folder", "Bu klasörün biçimini kullan"),
+    ("format_ask_copy_other", "Başka bir adla kopyala"),
+    ("format_ask_cancelled", "Kaydedilmedi. Biçim seçilmedi"),
+    ("saved_format_copied", "{} konumuna kaydedildi. Biçim \"{}\" adıyla kopyalandı"),
 ];

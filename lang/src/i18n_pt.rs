@@ -3095,4 +3095,10 @@ pub const TABLE: &[(&str, &str)] = &[
     ("replace_done", "{} ficheiros: substituídos {} locais"),
     ("replace_failed", "Não foi possível escrever {} ficheiros"),
     ("replace_nothing", "Não há nada para substituir"),
+    ("format_ask_title", "A pasta já tem um formato com o mesmo nome"),
+    ("format_ask_body", "O formato \"{}\" desta pasta tem um aspeto diferente do formato que este documento usa. Escolha o aspeto que o documento terá."),
+    ("format_ask_use_folder", "Usar o formato desta pasta"),
+    ("format_ask_copy_other", "Copiar com outro nome"),
+    ("format_ask_cancelled", "Não guardado. O formato não foi decidido"),
+    ("saved_format_copied", "Guardado em {}. O formato foi copiado como \"{}\""),
 ];

@@ -3247,5 +3247,11 @@
  "replace_file_line": "{}   {} occorrenze",
  "replace_done": "{} file: sostituite {} occorrenze",
  "replace_failed": "Impossibile scrivere {} file",
- "replace_nothing": "Niente da sostituire"
+ "replace_nothing": "Niente da sostituire",
+ "format_ask_title": "Nella cartella esiste già un formato con lo stesso nome",
+ "format_ask_body": "Il formato \"{}\" di questa cartella ha un aspetto diverso da quello usato da questo documento. Scegliere quale aspetto deve avere il documento.",
+ "format_ask_use_folder": "Usa il formato di questa cartella",
+ "format_ask_copy_other": "Copia con un altro nome",
+ "format_ask_cancelled": "Non salvato. Il formato non è stato scelto",
+ "saved_format_copied": "Salvato in {}. Il formato è stato copiato come \"{}\""
 }

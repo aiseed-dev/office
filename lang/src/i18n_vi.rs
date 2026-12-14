@@ -3095,4 +3095,10 @@ pub const TABLE: &[(&str, &str)] = &[
     ("replace_done", "{} tệp, đã thay thế {} chỗ"),
     ("replace_failed", "Không ghi được {} tệp"),
     ("replace_nothing", "Không có gì để thay thế"),
+    ("format_ask_title", "Thư mục này đã có định dạng cùng tên"),
+    ("format_ask_body", "Định dạng \"{}\" của thư mục này có giao diện khác với định dạng mà tài liệu này đang dùng. Hãy chọn giao diện cho tài liệu."),
+    ("format_ask_use_folder", "Dùng định dạng của thư mục này"),
+    ("format_ask_copy_other", "Sao chép với tên khác"),
+    ("format_ask_cancelled", "Chưa lưu. Chưa chọn định dạng"),
+    ("saved_format_copied", "Đã lưu vào {}. Định dạng đã được sao chép với tên \"{}\""),
 ];

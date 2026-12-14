@@ -3247,5 +3247,11 @@
  "replace_file_line": "{}   {} tempat",
  "replace_done": "{} berkas, {} tempat telah diganti",
  "replace_failed": "{} berkas tidak dapat ditulis",
- "replace_nothing": "Tidak ada yang diganti"
+ "replace_nothing": "Tidak ada yang diganti",
+ "format_ask_title": "Folder ini sudah memiliki format dengan nama yang sama",
+ "format_ask_body": "Format \"{}\" di folder ini tampilannya berbeda dari format yang dipakai dokumen ini. Pilih tampilan yang dipakai dokumen.",
+ "format_ask_use_folder": "Pakai format folder ini",
+ "format_ask_copy_other": "Salin dengan nama lain",
+ "format_ask_cancelled": "Tidak disimpan. Format belum ditentukan",
+ "saved_format_copied": "Disimpan ke {}. Format disalin dengan nama \"{}\""
 }

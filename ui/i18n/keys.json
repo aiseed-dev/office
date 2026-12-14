@@ -12966,5 +12966,29 @@
  {
   "key": "replace_nothing",
   "kind": "msg"
+ },
+ {
+  "key": "format_ask_title",
+  "kind": "msg"
+ },
+ {
+  "key": "format_ask_body",
+  "kind": "msg"
+ },
+ {
+  "key": "format_ask_use_folder",
+  "kind": "msg"
+ },
+ {
+  "key": "format_ask_copy_other",
+  "kind": "msg"
+ },
+ {
+  "key": "format_ask_cancelled",
+  "kind": "msg"
+ },
+ {
+  "key": "saved_format_copied",
+  "kind": "msg"
  }
 ]

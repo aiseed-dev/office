@@ -3095,4 +3095,10 @@ pub const TABLE: &[(&str, &str)] = &[
     ("replace_done", "已替换 {} 个文件中的 {} 处"),
     ("replace_failed", "有 {} 个文件无法写入"),
     ("replace_nothing", "没有可替换的内容"),
+    ("format_ask_title", "此文件夹中已有同名的格式"),
+    ("format_ask_body", "此文件夹的格式“{}”与这份文档使用的格式外观不同。请选择文档采用哪一种外观。"),
+    ("format_ask_use_folder", "使用此文件夹的格式"),
+    ("format_ask_copy_other", "以其他名称复制"),
+    ("format_ask_cancelled", "未保存。尚未决定格式"),
+    ("saved_format_copied", "已保存到 {}。格式已以“{}”的名称复制"),
 ];

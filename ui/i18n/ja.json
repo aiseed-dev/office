@@ -3247,5 +3247,11 @@
  "replace_file_line": "{}   {} か所",
  "replace_done": "{} 個のファイルの {} か所を置き換えました",
  "replace_failed": "{} 個のファイルは書き込めませんでした",
- "replace_nothing": "置き換える所がありません"
+ "replace_nothing": "置き換える所がありません",
+ "format_ask_title": "同じ名前の書式がこのフォルダーにあります",
+ "format_ask_body": "このフォルダーの書式「{}」は、この文書が使っている書式と見た目が違います。文書をどちらの見た目にするか選んでください。",
+ "format_ask_use_folder": "このフォルダーの書式を使う",
+ "format_ask_copy_other": "別の名前で写す",
+ "format_ask_cancelled": "保存しませんでした。書式を決めていません",
+ "saved_format_copied": "{} に保存しました。書式を「{}」の名前で写しました"
 }

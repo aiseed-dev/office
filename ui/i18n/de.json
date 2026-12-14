@@ -3247,5 +3247,11 @@
  "replace_file_line": "{}   {} Stellen",
  "replace_done": "In {} Dateien wurden {} Stellen ersetzt",
  "replace_failed": "{} Dateien konnten nicht geschrieben werden",
- "replace_nothing": "Es gibt nichts zu ersetzen"
+ "replace_nothing": "Es gibt nichts zu ersetzen",
+ "format_ask_title": "Im Ordner gibt es bereits ein Format mit demselben Namen",
+ "format_ask_body": "Das Format \"{}\" dieses Ordners sieht anders aus als das Format, das dieses Dokument verwendet. Wählen Sie, welches Aussehen das Dokument erhält.",
+ "format_ask_use_folder": "Format dieses Ordners verwenden",
+ "format_ask_copy_other": "Unter anderem Namen kopieren",
+ "format_ask_cancelled": "Nicht gespeichert. Das Format wurde nicht festgelegt",
+ "saved_format_copied": "Gespeichert unter {}. Das Format wurde als \"{}\" kopiert"
 }
