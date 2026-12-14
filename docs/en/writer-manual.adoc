@@ -672,6 +672,26 @@ When the shared format is updated later, the copy does not change by itself.
 
 Saving a document into another folder with Save As puts a copy of the format it uses into the `書式` folder of that folder, too.
 
+==== When the folder already has a format of the same name
+
+When Save As puts a document into a folder whose `書式` folder already has a format of the same name, the two are compared by their look.
+Comments, the order of the lines and the parts a file leaves unsaid do not count: both files are read and completed before they are compared.
+
+* When the look is the same, nothing happens.
+* When the look is different, the save waits and asks which look the document takes.
++
+[cols="1,2"]
+|===
+|Choice |What happens
+
+|Use this folder's format (the default) |No copy is made. The document is saved and takes the look of the folder's format
+|Copy under another name |The format the document uses is copied as `name-2.toml` (`name-3.toml` when that name is taken, and so on), and the `:書式:` line of the document is changed to that name before it is saved
+|Cancel |Nothing is saved
+|===
+
+There is no choice that overwrites the folder's format, because that would change the look of every other document in the folder.
+The same question is asked when you save a document made with New from template.
+
 === The template (a pattern for the content of a new document)
 
 A template is a pattern for the content of a new document.
@@ -694,7 +714,10 @@ Templates are kept in the `テンプレート` folder inside the folder you are 
 
 Choosing one in File > New from template makes a new untitled document with its content.
 It inherits the name of the format.
-When the folder you save into has no such format, a copy is put there.
+Until it is saved, the document takes the look from the folder it will be saved into, which is the folder you are working in.
+When that folder has no such format, the format is looked for beside the template, and then in `~/.config/officework/書式/`.
+Saving puts a copy of the format into the `書式` folder of the folder you save into.
+When that folder already has a format of the same name with a different look, you are asked which one to use (see "When the folder already has a format of the same name").
 
 Word, Excel and ODF templates (`.dotx`, `.xltx`, `.ott`, `.ots`) hold the content and the look in one file.
 Opening one makes a new document.
