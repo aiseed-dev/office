@@ -939,6 +939,61 @@ pub fn put_copy(
     Ok(made)
 }
 
+/// Whether two format files give the same look.
+///
+/// Compared **after both are read and written complete** (see [`complete`]), not byte by byte.
+/// A copy that was put into a folder is written complete, so it never equals the partial file it
+/// came from byte for byte, and comments, order and spacing do not change the look. A file that
+/// cannot be read counts as different.
+pub fn same_look(a: &std::path::Path, b: &std::path::Path, config_dir: &std::path::Path) -> bool {
+    let text = |p: &std::path::Path| std::fs::read_to_string(p).ok().and_then(|t| complete_text(&t, config_dir).ok());
+    match (text(a), text(b)) {
+        (Some(x), Some(y)) => x == y,
+        _ => false,
+    }
+}
+
+/// The first name of the form `<name>-2`, `<name>-3`, ... that has no format in `dir`
+pub fn free_name(dir: &std::path::Path, name: &str) -> String {
+    (2..)
+        .map(|n| format!("{name}-{n}"))
+        .find(|c| find_in_folder(dir, Some(c), None).is_none())
+        .expect("an unbounded range has a free name")
+}
+
+/// Copies the format file `source` to `<dir>/書式/<new_name>.toml`, with the purpose variants
+/// (`-印刷`, `-web`) that lie beside it. The copy is written complete (see [`complete`]).
+/// Returns the files written. Nothing is overwritten: a target that exists is an error.
+pub fn put_copy_as(
+    dir: &std::path::Path,
+    new_name: &str,
+    source: &std::path::Path,
+    config_dir: &std::path::Path,
+) -> Result<Vec<std::path::PathBuf>, String> {
+    let stem = source.file_stem().and_then(|s| s.to_str()).ok_or("the format has no name")?;
+    let side = source.parent().ok_or("the format has no folder")?;
+    let mut made = Vec::new();
+    for purpose in [None, Some("印刷"), Some("web")] {
+        let from = match purpose {
+            None => source.to_path_buf(),
+            Some(_) => side.join(format_file_name(stem, purpose)),
+        };
+        if !from.is_file() {
+            continue;
+        }
+        let at = format_file(dir, new_name, purpose);
+        if at.exists() {
+            return Err(format!("{} exists already", at.display()));
+        }
+        let text = std::fs::read_to_string(&from).map_err(|e| format!("{}: {e}", from.display()))?;
+        let fresh = complete_text(&text, config_dir).map_err(|e| format!("{}: {e}", from.display()))?;
+        std::fs::create_dir_all(dir.join(FORMAT_DIR)).map_err(|e| e.to_string())?;
+        std::fs::write(&at, fresh).map_err(|e| e.to_string())?;
+        made.push(at);
+    }
+    Ok(made)
+}
+
 /// The standard format of this machine; the built-in default when there is none.
 ///
 /// **It does not stop when the file is broken.** The file is written by hand, and an app that
@@ -3399,6 +3454,45 @@ mod tests {
         std::fs::create_dir_all(&other).unwrap();
         assert_eq!(find_in_folder(&other, Some("通知文"), None), None);
         assert_eq!(find_in_folder(&other, None, None), None);
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    /// Same look means the same thing once both are read and written complete: a copy made by
+    /// `put_copy` equals its partial source, a changed size does not
+    #[test]
+    fn same_look_compares_what_the_formats_say_and_a_copy_can_be_renamed() {
+        let tmp = scratch("samelook");
+        let c = tmp.join("設定");
+        std::fs::create_dir_all(&c).unwrap();
+        let a = tmp.join("a");
+        let b = tmp.join("b");
+        std::fs::create_dir_all(a.join("書式")).unwrap();
+        std::fs::create_dir_all(b.join("書式")).unwrap();
+        std::fs::write(a.join("書式/通知文.toml"), "[スタイル.見出し1]\n大きさ = 26\n").unwrap();
+        // The copy put into b is written complete: not byte-equal, but the same look
+        put_copy(&b, "通知文", &c, Some(&a)).unwrap();
+        let (fa, fb) = (a.join("書式/通知文.toml"), b.join("書式/通知文.toml"));
+        assert_ne!(std::fs::read_to_string(&fa).unwrap(), std::fs::read_to_string(&fb).unwrap());
+        assert!(same_look(&fa, &fb, &c));
+        // A comment and the order do not matter either
+        std::fs::write(&fb, format!("# a note\n{}", std::fs::read_to_string(&fb).unwrap())).unwrap();
+        assert!(same_look(&fa, &fb, &c));
+        // A different size does
+        std::fs::write(&fb, "[スタイル.見出し1]\n大きさ = 30\n").unwrap();
+        assert!(!same_look(&fa, &fb, &c));
+        // A broken file is different
+        std::fs::write(&fb, "[ない節]\n").unwrap();
+        assert!(!same_look(&fa, &fb, &c));
+        // The copy under another name takes the first free `-2`, `-3`
+        assert_eq!(free_name(&b, "通知文"), "通知文-2");
+        let made = put_copy_as(&b, &free_name(&b, "通知文"), &fa, &c).unwrap();
+        assert_eq!(made, vec![b.join("書式/通知文-2.toml")]);
+        assert_eq!(free_name(&b, "通知文"), "通知文-3");
+        assert!(same_look(&fa, &b.join("書式/通知文-2.toml"), &c));
+        // What lies under the old name is untouched
+        assert!(std::fs::read_to_string(&fb).unwrap().contains("[ない節]"));
+        // Nothing is overwritten
+        assert!(put_copy_as(&b, "通知文-2", &fa, &c).is_err());
         std::fs::remove_dir_all(&tmp).ok();
     }
 
