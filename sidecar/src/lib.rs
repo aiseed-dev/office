@@ -107,11 +107,7 @@ impl Bridge {
         }
     }
 
-    /// 1行を捌いて、返す1行を作る。
-    ///
-    /// **戻りが文字列なのは転送のため。** `Value` に一度入れ直すと、向こうの
-    /// 答えを組み直すことになる — 通信の言葉はこちらに直す権利がないので、
-    /// 配管の答えは**文字どおり素通し**にする。
+    /// Handles one request line and makes the one line to send back.
     pub fn handle(&mut self, line: &str) -> String {
         dispatch(line, &mut self.sessions, &mut self.resident, &mut self.seq)
     }
@@ -241,9 +237,8 @@ fn dispatch(
         // **居座りを止めるだけ。** こちらは全部読んでから答えるので、
         // 途中で止める物が無い(設計「段階索引」の決め)
         "cancel" => ok(&rid, json!({})),
-        // **ZIP の配管も自前で持つ**(2026-08-10 発注者確定「独自路線」)。
-        // 前は5つとも向こうへ転送していたが、**連絡を取らないと決めた相手の
-        // ビルド生成物に実行時に依るのは独立ではない**。4つを自分でやる
+        // The ZIP commands are handled here, not forwarded to another program
+        // (2026-08-10 owner: work independently). convert_workbook is handled here too
         "archive_manifest" => match archive_manifest(&s("path")) {
             Ok(entries) => ok(&rid, json!({ "entries": entries })),
             Err(e) => fail(&rid, "io_error", &e),
