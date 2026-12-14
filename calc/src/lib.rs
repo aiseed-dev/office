@@ -490,6 +490,9 @@ pub struct Calc {
     /// has no path; Save and Save As propose the same name with `.xlsx` in the same folder.
     /// Cleared by `set_path`
     save_hint: Option<std::path::PathBuf>,
+    /// The file an untitled workbook was opened from (an .xls or a template). The title and
+    /// the tab show its name while `path` is empty; it is never a place to save to.
+    shown_src: Option<std::path::PathBuf>,
     /// 次に描くグラフの置き場(ピボットグラフが指す)。1回で消えます
     chart_dest: Option<Pos>,
     /// 拾い直しを聞いている間の控え(ファイルの道, 中身)

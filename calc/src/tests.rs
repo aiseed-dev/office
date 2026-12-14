@@ -8509,10 +8509,12 @@ mod adoc_open_and_save {
                 assert!(this.path.is_none(), "{name}: a template opens untitled");
                 assert!(!this.dirty);
                 assert!(this.my_lock.is_none(), "no lock on a template");
+                assert_eq!(this.shown_path(), Some(p.as_path()), "{name}: the title shows the template's name");
                 // Saved under a name of its own, the template stays as it was
                 let copy = dir.join(format!("控え-{name}.xlsx"));
                 this.save_to(copy.clone());
                 assert_eq!(this.path.as_deref(), Some(copy.as_path()), "{}", this.status);
+                assert_eq!(this.shown_path(), Some(copy.as_path()), "{name}: after saving the new name shows");
                 // (the declared type is checked in the sheet crate)
                 assert!(std::fs::read(&copy).unwrap().starts_with(b"PK"));
             });
@@ -8556,11 +8558,13 @@ mod adoc_open_and_save {
                 }
                 assert!(same > 0, "{stem}: no cell of the xls matches its xlsx twin");
                 assert_eq!(this.save_proposal(), Some((dir.clone(), format!("{stem}.xlsx"))));
+                assert_eq!(this.shown_path(), Some(p.as_path()), "{stem}: the title shows the xls name");
                 // A save under the proposed name writes an xlsx and leaves the xls as it was
                 let (d, n) = this.save_proposal().unwrap();
                 this.save_to(d.join(n));
                 assert_eq!(this.path.as_deref(), Some(dir.join(format!("{stem}.xlsx")).as_path()), "{}", this.status);
                 assert!(std::fs::read(dir.join(format!("{stem}.xlsx"))).unwrap().starts_with(b"PK"));
+                assert_eq!(this.shown_path(), Some(dir.join(format!("{stem}.xlsx")).as_path()));
                 assert!(this.save_proposal().is_none(), "the proposal is only for a workbook with no path");
             });
             assert_eq!(std::fs::read(&p).unwrap(), before, "{stem}: the xls was written over");

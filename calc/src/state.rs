@@ -173,6 +173,12 @@ impl Calc {
         self.path.as_deref()
     }
 
+    /// The file whose name the title and the tab show: the saved path, else the old-format
+    /// file or the template the workbook was opened from.
+    pub fn shown_path(&self) -> Option<&std::path::Path> {
+        self.path.as_deref().or(self.shown_src.as_deref())
+    }
+
     /// **このブックを開く**(`officework` が頼む口。統合の段1)。
     pub fn open_path(&mut self, p: PathBuf) {
         self.open(p);
@@ -444,6 +450,7 @@ impl Calc {
             pw_first: None,
             salvaged: false,
             save_hint: None,
+            shown_src: None,
             chart_dest: None,
             repair_pend: None,
             goal: None,

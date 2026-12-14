@@ -62,6 +62,7 @@ impl Calc {
             p.as_ref().map(|x| x.display().to_string()).unwrap_or_default();
         self.path = p;
         self.save_hint = None;
+        self.shown_src = None;
     }
 
     /// The name Save and Save As propose for a workbook read from an .xls: the same name
@@ -277,6 +278,7 @@ impl Calc {
             self.release_lock();
             self.locked_by = None;
             self.set_path(None);
+            self.shown_src = Some(p.clone());
             self.dirty = false;
             if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("xltx")) {
                 self.template_src = Some(p);
@@ -501,6 +503,7 @@ impl Calc {
                 self.release_lock();
                 self.locked_by = None;
                 self.set_path(None);
+                self.shown_src = Some(p.clone());
                 self.save_hint = Some(p);
                 self.dirty = false;
             }

@@ -255,6 +255,7 @@ impl Writer {
             native: false,
             odt_source: false,
             doc_hint: None,
+            shown_src: None,
             style_new: None,
             style_ed: Editor::new(""),
             tmpl: kumihan::theme::default_theme(),
@@ -1960,6 +1961,7 @@ impl Writer {
         self.path = None;
         self.odt_source = false;
         self.doc_hint = None;
+        self.shown_src = None;
         self.encrypt_pw = None;
         self.notes = Vec::new();
         self.target = Target::Body;
@@ -2300,6 +2302,7 @@ impl Writer {
             self.release_lock();
             self.locked_by = None;
             self.path = None;
+            self.shown_src = Some(p.clone());
             self.dirty = false;
             if !is_odt(&p) {
                 self.template_src = Some(p);
@@ -2341,6 +2344,7 @@ impl Writer {
         self.fl_tree.reveal(&p);
         self.odt_source = false;
         self.doc_hint = None;
+        self.shown_src = None;
         // HTML(JS なしの閲覧 — SEKKEI「writer の HTML」)
         if p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
             e.eq_ignore_ascii_case("html") || e.eq_ignore_ascii_case("htm")
@@ -4813,6 +4817,7 @@ impl Writer {
                 Self::note_recent(&p);
                 if legacy {
                     self.path = None;
+                    self.shown_src = Some(p.clone());
                     self.doc_hint = Some(p);
                 } else {
                     self.path = Some(p);

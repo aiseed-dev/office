@@ -461,6 +461,9 @@ pub struct Writer {
     /// has no path; Save and Save As propose the same name with `.docx` in the same folder.
     /// Cleared when another file is opened and by New
     doc_hint: Option<std::path::PathBuf>,
+    /// The file an untitled document was opened from (a .doc or a template). The title and the
+    /// tab show its name while `path` is empty; it is never a place to save to.
+    shown_src: Option<std::path::PathBuf>,
     /// いま効いているテンプレート。ネイティブでは紙面を組む前に
     /// `theme::compose` で流し込む(画面は常に「本文×テンプレート」)。
     /// 互換の文書では使わない。**配色の `theme` とは別物** — あちらは
@@ -1069,6 +1072,12 @@ impl Writer {
     /// まだ名前が無ければ `None` です。
     pub fn opened_path(&self) -> Option<&std::path::Path> {
         self.path.as_deref()
+    }
+
+    /// The file whose name the title and the tab show: the saved path, else the old-format
+    /// file or the template the document was opened from.
+    pub fn shown_path(&self) -> Option<&std::path::Path> {
+        self.path.as_deref().or(self.shown_src.as_deref())
     }
 
     /// **この文書を開く**(`officework` が頼む口。統合の段1)。

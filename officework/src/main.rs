@@ -198,7 +198,12 @@ impl Pane {
 
     /// タブに出す名前。**二重の拡張子は落とします**(一覧と同じ見せ方)。
     fn name(&self, cx: &App) -> String {
-        match self.path(cx) {
+        // An .xls, .doc or template has no path; its source file's name shows until it is saved
+        let shown = match self {
+            Pane::Doc(v) => v.read(cx).shown_path().map(|p| p.to_path_buf()),
+            Pane::Sheet(v) => v.read(cx).shown_path().map(|p| p.to_path_buf()),
+        };
+        match shown {
             Some(p) => {
                 let n = p.file_name().unwrap_or_default().to_string_lossy().to_string();
                 ui::folder::display_name(&n, ui::folder::kind_of(&n))

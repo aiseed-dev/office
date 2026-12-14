@@ -625,8 +625,7 @@ impl Render for Calc {
         let th_line = chrome.divider;
         let th_head = chrome.cell_title_bg;
         let title = self
-            .path
-            .as_ref()
+            .shown_path()
             .and_then(|q| q.file_name().map(|n| n.to_string_lossy().to_string()))
             .unwrap_or_else(|| ui::t!("untitled_workbook").into());
         // The title row is the shared one (ui::winbar); the shell draws the window buttons.

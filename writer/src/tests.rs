@@ -7071,10 +7071,12 @@ mod review_tests {
                 assert!(this.doc.paragraphs().map(para_text).any(|t| t.contains("見積書")), "{name}: the content is the template's");
                 assert!(this.path.is_none(), "{name}: a template opens untitled");
                 assert!(!this.dirty && this.my_lock.is_none());
+                assert_eq!(this.shown_path(), Some(p.as_path()), "{name}: the title shows the template's name");
                 // Saved as a document, the template stays as it was
                 let copy = dir.join(format!("控え-{name}.docx"));
                 this.save_to(copy.clone());
                 assert_eq!(this.path.as_deref(), Some(copy.as_path()), "{}", this.status);
+                assert_eq!(this.shown_path(), Some(copy.as_path()), "{name}: after saving the new name shows");
                 let mut z = zip::ZipArchive::new(std::io::Cursor::new(std::fs::read(&copy).unwrap())).unwrap();
                 let mut ct = String::new();
                 std::io::Read::read_to_string(&mut z.by_name("[Content_Types].xml").unwrap(), &mut ct).unwrap();
@@ -7119,10 +7121,12 @@ mod review_tests {
                 assert!(!a.trim().is_empty(), "{stem}: nothing was read");
                 assert_eq!(a.chars().filter(|c| !c.is_whitespace()).collect::<String>(), b.chars().filter(|c| !c.is_whitespace()).collect::<String>(), "{stem}");
                 assert_eq!(this.save_proposal(), Some((dir.clone(), format!("{stem}.docx"))));
+                assert_eq!(this.shown_path(), Some(p.as_path()), "{stem}: the title shows the doc name");
                 let (d, n) = this.save_proposal().unwrap();
                 this.save_to(d.join(n));
                 assert_eq!(this.path.as_deref(), Some(dir.join(format!("{stem}.docx")).as_path()), "{}", this.status);
                 assert!(this.save_proposal().is_none());
+                assert_eq!(this.shown_path(), Some(dir.join(format!("{stem}.docx")).as_path()));
             });
             assert_eq!(std::fs::read(&p).unwrap(), before, "{stem}: the doc was written over");
         }
