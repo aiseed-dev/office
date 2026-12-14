@@ -14,7 +14,7 @@ folder.
 
 * The window closes from its close button on every page, the Home page
   included. It can be resized at its edges.
-* Excel 97-2003 (.xls) and Word 97-2003 (.doc) files open, to be read only.
+* Excel 97-2003 (.xls) and Word 97-2003 (.doc) files open.
   Save proposes the same name with .xlsx or .docx and never overwrites the old
   file. What is not read is listed in the notes: charts, pictures, VBA,
   drawings, OLE and macros. A file with a password, and an Excel 95 or Word 95
@@ -31,7 +31,7 @@ folder.
   name that looks different, the app asks whether to use the folder's format
   or to copy yours under another name. It never overwrites.
 * File > Search a folder can replace the text in every file of the folder:
-  text files, docx, xlsx, odt and ods. It shows what will change and asks
+  text files, docx, xlsx, odt and ods. It shows the files and the number of places and asks
   before it writes. Numbers, formulas and field codes are not replaced.
 * Typing in the fields of the File page works in the integrated app. In the
   spreadsheet, typing in these fields no longer starts a cell edit.
