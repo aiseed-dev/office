@@ -1973,7 +1973,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("code_note_many", "{} × {}(第 {} 行等)"),
     ("docx_view_only", "由于 settings.toml 中有 docx_view_only = \"1\",此 docx 仅以查看方式打开。若要编辑,请删除该行"),
     ("docx_opened_view_only", "{} — 已以查看方式打开"),
-    ("xlsx_opened_view_only", "{} 以打印页面的形式仅供查看。若要编辑 xlsx,请在 settings.toml 中写入 xlsx_edit = \"1\""),
+    ("xlsx_opened_view_only", "由于 settings.toml 中有 xlsx_view_only = \"1\",{} 以打印页面的形式仅供查看。若要编辑,请删除该行"),
     ("fill_missing_names", "数据中没有的名称:{}"),
     ("fill_notes", "未能放入模板的项目:{}"),
     ("fill_written", "已写入 {}:填入数据的模板"),

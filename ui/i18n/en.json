@@ -2119,7 +2119,7 @@
  "code_note_many": "{} × {} (line {} and others)",
  "docx_view_only": "This docx is opened to be looked at because settings.toml has docx_view_only = \"1\". To edit it, remove that line",
  "docx_opened_view_only": "{} — opened to be looked at",
- "xlsx_opened_view_only": "{} is shown as the pages it prints, to be looked at. To edit xlsx files, put xlsx_edit = \"1\" in settings.toml",
+ "xlsx_opened_view_only": "{} is shown as the pages it prints, to be looked at, because settings.toml has xlsx_view_only = \"1\". To edit it, remove that line",
  "fill_missing_names": "Names the data lacks: {}",
  "fill_notes": "Not put into the template: {}",
  "fill_written": "Wrote {}: the template with the data filled in",

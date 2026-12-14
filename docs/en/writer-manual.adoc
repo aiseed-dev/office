@@ -18,7 +18,7 @@ writer opens these files, each edited in its own way:
 |*.docx* |*You edit it on its pages.* The pages are shown as they print; tracked changes work |A docx (rewritten, with the parts of the original file kept)
 |*.dotx* and *.ott* |*It opens as a new document.* The content is the template's. The document has no path yet, and the title and the tab show the template's name until it is saved. File > New from template opens them too |Save asks for a name; the template is never written over
 |*.doc* |*It opens as a new document.* A Word 97-2003 file is read like a docx. The document has no path yet, and the title and the tab show the .doc's name until it is saved |Save asks for a name and proposes the same name with .docx. The .doc is never written
-|*.xlsx* and *.xls* |*You look at it.* The pages it prints are shown |Nothing: the file is not changed
+|*.xlsx* and *.xls* |*Opens on the spreadsheet screen.* You edit the cells there (see the calc manual) |See the calc manual
 |===
 
 *For an .adoc, the text is the document.* The look lives in the format, so the text holds only the content.
@@ -529,8 +529,8 @@ To open docx files to be looked at only, write `docx_view_only = "1"` in `~/.con
 
 A `.docm` or `.dotm` opens the same way. The VBA project is never run. When you save, it is kept as it was only if the extension is `.docm`, `.dotm`, `.xlsm` or `.xltm`. A save as `.docx` or `.xlsx` does not write it, and the status line says so. Ctrl+S keeps the extension you opened, so the VBA stays. The Basic and Python of an odt or ods are still not written.
 
-A `.xlsx` opens to be looked at, as the pages it prints, across the whole window. The PDF button writes the same pages.
-To edit xlsx files on the spreadsheet screen as before, write `xlsx_edit = "1"` in `~/.config/officework/settings.toml`.
+An `.xlsx`, `.xlsm` or `.xls` opens on the spreadsheet screen, and you can edit it right away (the calc manual).
+To open them to be looked at only, as the pages they print across the whole window, write `xlsx_view_only = "1"` in `~/.config/officework/settings.toml`. The old `xlsx_edit = "0"` means the same. The PDF button writes the same pages.
 
 The values of a Word or Excel file come from data: write the data in an `.adoc` that names the file as its template (above).
 

@@ -106,25 +106,39 @@ fn launch_shape(arg: Option<std::path::PathBuf>) -> Start {
 /// **その名前は表か。** 中身は見ません(SEKKEI「画面を1つにする」)。
 /// 起動・受け口・一覧のクリックの**3つとも同じ判定を通す**ための1箇所です。
 fn is_table(p: &std::path::Path) -> bool {
-    table_by_name(p, ui::settings::get("xlsx_edit").is_some_and(|v| v.trim() == "1"))
+    table_by_name(
+        p,
+        xlsx_view_only_for(
+            ui::settings::get("xlsx_view_only").as_deref(),
+            ui::settings::get("xlsx_edit").as_deref(),
+        ),
+    )
 }
 
-/// [`is_table`] with the setting given: `xlsx_edit` sends an xlsx to the
-/// spreadsheet screen
-fn table_by_name(p: &std::path::Path, xlsx_edit: bool) -> bool {
+/// Whether a workbook (xlsx, xlsm, xls) is opened to be looked at: `xlsx_view_only = "1"`
+/// in settings.toml. The old key `xlsx_edit = "0"` still means the same, and is read only
+/// when `xlsx_view_only` is not written. By default a workbook is edited, as a docx is.
+fn xlsx_view_only_for(view_only: Option<&str>, xlsx_edit: Option<&str>) -> bool {
+    let on = |v: Option<&str>, want: &str| v.is_some_and(|v| v.trim() == want);
+    on(view_only, "1") || (view_only.is_none() && on(xlsx_edit, "0"))
+}
+
+/// [`is_table`] with the setting given: `xlsx_view_only` sends an xlsx to the
+/// document screen, to be looked at as the pages it prints
+fn table_by_name(p: &std::path::Path, xlsx_view_only: bool) -> bool {
     let sheet = p
         .file_name()
         .map(|n| ui::folder::kind_of(&n.to_string_lossy()))
         .is_some_and(|k| k.is_sheet());
-    // An xlsx opens to be looked at, as the pages it prints, on the document
-    // screen (docs/sekkei/sashikomi.ja.adoc, "画面"). `xlsx_edit = "1"` in
-    // settings.toml opens it on the spreadsheet screen for editing
+    // By default an xlsx opens on the spreadsheet screen for editing
+    // (docs/sekkei/sashikomi.ja.adoc, "画面"). `xlsx_view_only = "1"` in
+    // settings.toml opens it on the document screen, as the pages it prints
     let xlsx = p
         .extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| ["xlsx", "xlsm", "xls"].iter().any(|x| e.eq_ignore_ascii_case(x)));
     // A template (.xltx) opens as a new workbook to be edited, never as pages to look at
-    sheet && (!xlsx || xlsx_edit)
+    sheet && (!xlsx || !xlsx_view_only)
 }
 
 /// 開いているファイル1枚ぶん。**タブ1つ = ファイル1つ = 編集画面1つ**
@@ -1487,24 +1501,38 @@ mod tests {
     }
 
     /// **The name decides the screen** (the contents are not looked at). An
-    /// xlsx goes to the document screen to be looked at as its pages, and to
-    /// the spreadsheet screen when `xlsx_edit` is set
+    /// xlsx goes to the spreadsheet screen to be edited, and to the document
+    /// screen to be looked at as its pages when `xlsx_view_only` is set
     #[test]
     fn the_name_decides_sheet_or_document() {
         let p = std::path::Path::new;
-        for edit in [false, true] {
-            assert!(table_by_name(p("/tmp/台帳.sheet.adoc"), edit));
-            assert!(!table_by_name(p("/tmp/報告書.adoc"), edit));
-            assert!(!table_by_name(p("/tmp/報告書.docx"), edit));
+        for view in [false, true] {
+            assert!(table_by_name(p("/tmp/台帳.sheet.adoc"), view));
+            assert!(!table_by_name(p("/tmp/報告書.adoc"), view));
+            assert!(!table_by_name(p("/tmp/報告書.docx"), view));
+            assert!(!table_by_name(p("/tmp/報告書.doc"), view));
+            // An ods is edited on the spreadsheet screen (the document screen cannot read it)
+            assert!(table_by_name(p("/tmp/台帳.ods"), view));
         }
-        assert!(!table_by_name(p("/tmp/台帳.xlsx"), false));
-        assert!(table_by_name(p("/tmp/台帳.xlsx"), true));
-        // An xls follows the same setting as an xlsx; a doc goes to the document screen
-        assert!(!table_by_name(p("/tmp/台帳.xls"), false));
-        assert!(table_by_name(p("/tmp/台帳.xls"), true));
-        assert!(!table_by_name(p("/tmp/報告書.doc"), true));
-        // An ods is edited on the spreadsheet screen (the document screen cannot read it)
-        assert!(table_by_name(p("/tmp/台帳.ods"), false));
+        for name in ["台帳.xlsx", "台帳.xls", "台帳.XLSX"] {
+            let path = format!("/tmp/{name}");
+            assert!(table_by_name(p(&path), false), "{name} is edited by default");
+            assert!(!table_by_name(p(&path), true), "{name} is only looked at with xlsx_view_only");
+        }
+        // A template is always a new workbook to edit
+        assert!(table_by_name(p("/tmp/台帳.xltx"), true));
+    }
+
+    /// The settings: `xlsx_view_only = "1"` looks only; the old `xlsx_edit = "0"` means the same
+    #[test]
+    fn xlsx_is_edited_unless_the_setting_says_view_only() {
+        assert!(!xlsx_view_only_for(None, None), "edited by default");
+        assert!(xlsx_view_only_for(Some("1"), None));
+        assert!(xlsx_view_only_for(Some(" 1 "), None));
+        assert!(!xlsx_view_only_for(Some("0"), None));
+        assert!(xlsx_view_only_for(None, Some("0")), "the old key xlsx_edit = 0 looks only");
+        assert!(!xlsx_view_only_for(None, Some("1")), "the old key xlsx_edit = 1 edits");
+        assert!(!xlsx_view_only_for(Some("0"), Some("0")), "the new key wins");
     }
 
     /// **Two documents in two tabs; a macro started from tab 2 edits tab 2 only.** The macro

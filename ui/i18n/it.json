@@ -2119,7 +2119,7 @@
  "code_note_many": "{} × {} (riga {} e altre)",
  "docx_view_only": "Questo docx si apre solo in visione perché settings.toml contiene docx_view_only = \"1\". Per modificarlo, elimina quella riga",
  "docx_opened_view_only": "{} — aperto solo in visione",
- "xlsx_opened_view_only": "{} è mostrato come le pagine che stampa, solo in visione. Per modificare gli xlsx, scrivi xlsx_edit = \"1\" in settings.toml",
+ "xlsx_opened_view_only": "{} è mostrato come le pagine che stampa, solo in visione, perché settings.toml contiene xlsx_view_only = \"1\". Per modificarlo, elimina quella riga",
  "fill_missing_names": "Nomi assenti nei dati: {}",
  "fill_notes": "Non inserito nel modello: {}",
  "fill_written": "Scritto {}: il modello con i dati inseriti",

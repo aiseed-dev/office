@@ -7,7 +7,7 @@ officework の表の編集画面の手引き。
 式も計算します。
 Excel 97-2003 のファイル(.xls)も開けますが、書きません。保存では名前を聞き、同じ名前に `.xlsx` を付けた名前を勧めます。それまでは、タイトルとタブに .xls の名前が出ます(テンプレートも、同じようにテンプレートの名前が出ます)。
 
-officework では、xlsx と xls は印刷するページの形で、見るだけで開きます(writer の手引きの「Word と Excel のファイルは見るだけで開きます」)。この画面で xlsx を直すときは、`~/.config/officework/settings.toml` に `xlsx_edit = "1"` と書きます。
+officework では、xlsx・xlsm・xls は、この画面で開いて直せます。見るだけで、印刷するページの形で開きたいときは、`~/.config/officework/settings.toml` に `xlsx_view_only = "1"` と書きます(writer の手引きの「Word と Excel のファイルの開き方」)。
 
 このマニュアルには**いま動くことだけ**を書く。
 リボンにグレー表示で並んでいるコマンドは未実装で、押せない(できないものを、できるように見せない)。

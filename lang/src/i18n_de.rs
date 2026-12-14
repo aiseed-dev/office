@@ -1973,7 +1973,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("code_note_many", "{} × {} (Zeile {} und weitere)"),
     ("docx_view_only", "Dieses docx wird nur zum Ansehen geöffnet, weil settings.toml docx_view_only = \"1\" enthält. Zum Bearbeiten löschen Sie diese Zeile"),
     ("docx_opened_view_only", "{} — zum Ansehen geöffnet"),
-    ("xlsx_opened_view_only", "{} wird als Druckseiten zum Ansehen gezeigt. Zum Bearbeiten schreiben Sie xlsx_edit = \"1\" in settings.toml"),
+    ("xlsx_opened_view_only", "{} wird als Druckseiten nur zum Ansehen gezeigt, weil settings.toml xlsx_view_only = \"1\" enthält. Zum Bearbeiten löschen Sie diese Zeile"),
     ("fill_missing_names", "Namen, die in den Daten fehlen: {}"),
     ("fill_notes", "Nicht in die Vorlage eingefügt: {}"),
     ("fill_written", "{} geschrieben: die Vorlage mit den eingefügten Daten"),

@@ -2119,7 +2119,7 @@
  "code_note_many": "{} × {} (satır {} ve diğerleri)",
  "docx_view_only": "settings.toml içinde docx_view_only = \"1\" olduğu için bu docx yalnızca görüntülemek için açılır. Düzenlemek için o satırı silin",
  "docx_opened_view_only": "{} — yalnızca görüntülemek için açıldı",
- "xlsx_opened_view_only": "{} yazdırdığı sayfalar olarak yalnızca görüntülemek için gösteriliyor. Düzenlemek için settings.toml içine xlsx_edit = \"1\" yazın",
+ "xlsx_opened_view_only": "settings.toml içinde xlsx_view_only = \"1\" olduğu için {} yazdırdığı sayfalar olarak yalnızca görüntülemek için gösteriliyor. Düzenlemek için o satırı silin",
  "fill_missing_names": "Verilerde olmayan adlar: {}",
  "fill_notes": "Şablona konamayanlar: {}",
  "fill_written": "{} yazıldı: veriler eklenmiş şablon",

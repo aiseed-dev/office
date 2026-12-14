@@ -1973,7 +1973,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("code_note_many", "{} × {} (baris {} dan lainnya)"),
     ("docx_view_only", "docx ini dibuka hanya untuk dilihat karena settings.toml berisi docx_view_only = \"1\". Untuk menyuntingnya, hapus baris itu"),
     ("docx_opened_view_only", "{} — dibuka hanya untuk dilihat"),
-    ("xlsx_opened_view_only", "{} ditampilkan sebagai halaman cetaknya, hanya untuk dilihat. Untuk menyunting xlsx, tulis xlsx_edit = \"1\" di settings.toml"),
+    ("xlsx_opened_view_only", "{} ditampilkan sebagai halaman cetaknya, hanya untuk dilihat, karena settings.toml berisi xlsx_view_only = \"1\". Untuk menyuntingnya, hapus baris itu"),
     ("fill_missing_names", "Nama yang tidak ada di data: {}"),
     ("fill_notes", "Tidak dimasukkan ke templat: {}"),
     ("fill_written", "{} ditulis: templat berisi data"),

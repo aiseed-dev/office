@@ -2119,7 +2119,7 @@
  "code_note_many": "{} × {}(第 {} 行等)",
  "docx_view_only": "由於 settings.toml 中有 docx_view_only = \"1\",此 docx 僅以檢視方式開啟。若要編輯,請刪除該行",
  "docx_opened_view_only": "{} — 已以檢視方式開啟",
- "xlsx_opened_view_only": "{} 以列印頁面的形式僅供檢視。若要編輯 xlsx,請在 settings.toml 中寫入 xlsx_edit = \"1\"",
+ "xlsx_opened_view_only": "由於 settings.toml 中有 xlsx_view_only = \"1\",{} 以列印頁面的形式僅供檢視。若要編輯,請刪除該行",
  "fill_missing_names": "資料中沒有的名稱:{}",
  "fill_notes": "未能放入範本的項目:{}",
  "fill_written": "已寫入 {}:填入資料的範本",
