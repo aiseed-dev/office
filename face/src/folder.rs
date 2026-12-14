@@ -121,7 +121,7 @@ pub fn kind_of(file_name: &str) -> Kind {
         Some("doc") => Kind::DocOld,
         Some("odt" | "ott") => Kind::DocO,
         Some("md") => Kind::Md,
-        Some("xlsx" | "xltx") => Kind::SheetX,
+        Some("xlsx" | "xlsm" | "xltx") => Kind::SheetX,
         Some("xls") => Kind::SheetXls,
         Some("ods" | "ots") => Kind::SheetO,
         Some("parquet") => Kind::Data,
@@ -299,6 +299,8 @@ mod tests {
         assert_eq!(kind_of("送付状.docx"), Kind::DocX);
         assert_eq!(kind_of("README.md"), Kind::Md);
         assert_eq!(kind_of("在庫.xlsx"), Kind::SheetX);
+        // A macro-enabled workbook opens like an xlsx (its VBA is kept, never run)
+        assert_eq!(kind_of("在庫.xlsm"), Kind::SheetX);
         assert_eq!(kind_of("在庫.ods"), Kind::SheetO);
         assert_eq!(kind_of("在庫.XLS"), Kind::SheetXls);
         assert_eq!(kind_of("送付状.doc"), Kind::DocOld);

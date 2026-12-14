@@ -1334,7 +1334,7 @@ impl Calc {
     pub(crate) fn open_dialog(&mut self, cx: &mut Context<Self>) {
         let ask = cx.background_executor().spawn(async {
             rfd::FileDialog::new()
-                .add_filter("ブック", &["xlsx", "xls", "xltx", "ods", "ots", "adoc", "csv"])
+                .add_filter("ブック", &["xlsx", "xlsm", "xls", "xltx", "ods", "ots", "adoc", "csv"])
                 .add_filter("Excelブック", &["xlsx"])
                 .add_filter("Excel 97-2003 (.xls)", &["xls"])
                 .add_filter("XLTX", &["xltx"])

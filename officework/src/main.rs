@@ -577,12 +577,13 @@ impl Office {
             let mut d = rfd::FileDialog::new()
                 .add_filter(
                     ui::t!("files_can_open"),
-                    &["adoc", "docx", "doc", "dotx", "xlsx", "xls", "xltx", "ods", "ots", "odt", "ott"],
+                    &["adoc", "docx", "doc", "dotx", "xlsx", "xlsm", "xls", "xltx", "ods", "ots", "odt", "ott"],
                 )
                 .add_filter(ui::t!("officework_documents_spreadsheets"), &["adoc"])
                 .add_filter("Word (.docx)", &["docx"])
                 .add_filter("Word 97-2003 (.doc)", &["doc"])
                 .add_filter("Excel (.xlsx)", &["xlsx"])
+                .add_filter("Excel (.xlsm)", &["xlsm"])
                 .add_filter("Excel 97-2003 (.xls)", &["xls"])
                 .add_filter("DOTX / OTT", &["dotx", "ott"])
                 .add_filter("XLTX / OTS", &["xltx", "ots"]);
@@ -1514,7 +1515,7 @@ mod tests {
             // An ods is edited on the spreadsheet screen (the document screen cannot read it)
             assert!(table_by_name(p("/tmp/台帳.ods"), view));
         }
-        for name in ["台帳.xlsx", "台帳.xls", "台帳.XLSX"] {
+        for name in ["台帳.xlsx", "台帳.xlsm", "台帳.xls", "台帳.XLSX"] {
             let path = format!("/tmp/{name}");
             assert!(table_by_name(p(&path), false), "{name} is edited by default");
             assert!(!table_by_name(p(&path), true), "{name} is only looked at with xlsx_view_only");
