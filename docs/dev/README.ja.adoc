@@ -85,6 +85,15 @@ face / ui / ops → エンジン(engine / sheet / ooxml / lang)。
   深さの上限を付ける(数式は `MAX_FORMULA_DEPTH`、odt の XML は `odt::xml::MAX_DEPTH`、
   Markdown は `kumihan::md::MAX_DEPTH`)。ファイルに書いてある回数だけ繰り返す所にも、
   上限を付ける(`docs/sekkei/anzen.ja.adoc` の「決めが要らない直し」の 8)
+* **書式とテンプレートは別の物。** 書式は見た目で、名前を持ち、文書のフォルダーの `書式/名前.toml`
+  (表のブックは `書式/名前.tmpl.adoc`)に置く。文書は頭の `:書式: 名前` で選び、無ければ `書式/標準.toml`、
+  それも無ければ同梱の既定を使う。探し方と写しの作り方は `kumihan::theme`
+  (`find_in_folder`・`find_shared`・`put_copy`・`write_target`)の1か所にあり、writer と calc はそれを呼ぶ。
+  文書が見るのは自分のフォルダーの書式だけで、共通の書式(`~/.config/officework/書式/`)は
+  保存のときに写しをフォルダーへ置く(それだけで見た目が決まる形に書く)。
+  テンプレートは中身のひな形で(`テンプレート` フォルダーの adoc、dotx、ott、xltx、ots)、
+  使う書式の名前だけを持つ(`face::template`)。前の書き方(`:template:`・`テンプレート.toml`・文書の隣の `名前.toml`・
+  `~/.config/officework/templates/`)も読む
 * **原本の持ち越し。** docx / xlsx は読めなかった部品を捨てずに持ち越し、
   `unsupported` で自己申告する(ooxml / sheet)
 * **計算の道は1本。** 再計算は `book::calc` の1本道を通る

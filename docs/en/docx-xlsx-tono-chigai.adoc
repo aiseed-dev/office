@@ -13,15 +13,15 @@ surprises is collected here.
 
 A docx puts the text and its appearance in one file.
 The `.adoc` this app saves holds *the text only*. The appearance lives in
-a template.
+a format.
 
 [cols="1,2,2"]
 |===
 | |docx |our `.adoc`
 
 |Text |in the same file |in this file
-|Styles |in the same file |in the template
-|Paper and margins |in the same file |in the template
+|Styles |in the same file |in the format
+|Paper and margins |in the same file |in the format
 |Direct formatting |in the same file |*cannot be held*
 |===
 
@@ -30,7 +30,7 @@ making one place bold, indenting one line. There is nowhere for it in an
 `.adoc`, so it goes away on save.
 
 What you get in exchange is that *the same manuscript can be issued in a
-different form by swapping the template*. When the house style for a
+different form by swapping the format*. When the house style for a
 report changes, you do not rewrite the manuscript.
 
 == It is plain text, and it is still a document

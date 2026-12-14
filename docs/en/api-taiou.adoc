@@ -455,7 +455,7 @@ package" in link:python-manual.adoc[the Python manual].
 |Name in English |Name in Japanese |Mark |officework |python-docx |openpyxl
 
 |Settings. Applies where the cursor is |設定。カーソルのある場所に掛かります | |— |— |—
-|Styles. Edits the template |スタイル。テンプレートを直します |✅ |p.style |p.style |—
+|Styles. Edits the format |スタイル。書式を直します |✅ |p.style |p.style |—
 |Project panel |プロジェクトパネル | |— |— |—
 |===
 

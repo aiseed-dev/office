@@ -15,7 +15,7 @@ Everything written here is what `officework` does today; the examples were run a
 
 |The form
 |The page to fill: its cells or paragraphs hold marks such as `{屋号}` where the values go
-|A sheet form: `name.form.adoc` (with its look in `name.tmpl.adoc`) or an `.xlsx` with marks typed in its cells. A document form: a `.docx` with marks typed in its text
+|A sheet form: `name.form.adoc` (with its look in `書式/name.tmpl.adoc`) or an `.xlsx` with marks typed in its cells. A document form: a `.docx` with marks typed in its text
 
 |The data
 |The values: two-column tables (name, value) and tables with a header row

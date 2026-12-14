@@ -25,16 +25,18 @@ manuscript, so there is nothing to rebuild per recipient.
 |File |What it holds
 
 |`report.adoc` |*The content* — headings, body, tables, lists
-|`default.tmpl.adoc` |*The look* — typeface, font size, paper, margins, styles
+|`書式/標準.toml` |*The look* (the format) — typeface, font size, paper, margins, styles
 |===
 
 Keeping content and look apart means *changing the look never touches the
 body text*. The same manuscript can go out in the office layout and in the
 submission layout.
 
-The look file lives in the folder. If a folder has exactly one
-`.tmpl.adoc`, it applies to every manuscript in that folder. To vary by
-output, name them — `web.tmpl.adoc`, `print.tmpl.adoc`.
+Format files live in the `書式` folder inside the manuscript's folder. A
+manuscript that starts with `:書式: report` uses `書式/report.toml`; one that
+names nothing uses `書式/標準.toml`. To vary by output, name them —
+`書式/標準-web.toml`, `書式/標準-印刷.toml`. A manuscript sees only the formats
+of its own folder.
 
 == Writing
 
@@ -117,7 +119,7 @@ Everything goes out from the File tab.
 |PDF |Print |one PDF file
 |===
 
-In every shape, the look comes from the folder's template.
+In every shape, the look comes from the folder's format.
 
 === Turning a received Word document into a manuscript
 
@@ -125,7 +127,7 @@ A document received as docx opens and reads as is. To make it an AsciiDoc
 manuscript, press "Convert to adoc (split content from formatting)" on the
 File tab.
 
-The body becomes `.adoc`; typefaces and margins become `.tmpl.adoc`.
+The body becomes `.adoc`; typefaces and margins become `書式/name.toml`.
 *This operation cannot be undone.* Nothing happens until you press it, so
 take a copy first and try on that.
 
@@ -165,10 +167,10 @@ See the link:python-manual.adoc[Python manual] for the rest.
 |===
 |Symptom |What to do
 
-|The typeface changed on save |The folder's template is in effect. Fix the template
+|The typeface changed on save |The folder's format is in effect. Fix the format
 |Formatting vanished when saved as `.adoc` |Per-character formatting cannot live in `.adoc`. Use styles instead
-|The layout differs in Word |That machine may lack the typeface. Name one in the template
-|Table column widths do not survive |Column widths are looks, so they belong to the template
+|The layout differs in Word |That machine may lack the typeface. Name one in the format
+|Table column widths do not survive |Column widths are looks, so they belong to the format
 |===
 
 If anything is dropped on save, the bottom of the screen says what was

@@ -21,7 +21,7 @@ writer opens these files, each edited in its own way:
 |*.xlsx* and *.xls* |*You look at it.* The pages it prints are shown |Nothing: the file is not changed
 |===
 
-*For an .adoc, the text is the document.* The look lives in the template, so the text holds only the content.
+*For an .adoc, the text is the document.* The look lives in the format, so the text holds only the content.
 A few markings are enough for forms and reports: `==` for a heading, `*` for a list, `|===` for a table, `**…**` for bold.
 Open `sample/writer/07_早見表.adoc` to see them beside the pages they make.
 What you edit is what is saved: nothing is hidden in it, and a diff shows only the lines you changed.
@@ -315,7 +315,7 @@ Tools that work on a document in a shared folder:
 == View tab
 
 The screen shows the paper one sheet at a time. Where sections use different paper, each sheet comes out at its own size, folded the same way as printing (PDF).
-Only a document whose template says `区切り = "なし"` (the Web form) is shown as one continuous flow without sheets.
+Only a document whose format says `区切り = "なし"` (the Web form) is shown as one continuous flow without sheets.
 
 Navigation (left panel), fit page / fit width / 100% / zoom in / out, *multiple pages (spread — screen only; printing stays one page per sheet)*, dark mode (surroundings darken, paper stays white), ruler (mm), toolbar / status bar / side panel toggles, *Terminal* (a shell pane at the bottom; the shell starts in the open document's folder, so Python and AI tools can be run there; press again to close).
 
@@ -398,7 +398,7 @@ writer handles two kinds. *Which one you have open changes what you can do.*
 | |Native (.adoc) |Compatible (.docx)
 
 |Content |*meaning only* (headings, emphasis, quotes, tables…) |the look is in the text
-|Look |a *template* (a .toml next to it) |the text itself
+|Look |a *format* (a .toml in the folder's `書式` folder) |the text itself
 |Direct formatting |*blocked* → name it and it becomes a style |works as before
 |Saving |.adoc (meaning only) |.docx (original parts kept)
 |===
@@ -417,7 +417,7 @@ It is plain text:
 [source,asciidoc]
 ----
 = Monthly report
-:template: house-style
+:書式: house-style
 
 == Summary
 
@@ -427,8 +427,8 @@ Sales *rose* against last month.footnote:[Tokyo and Osaka combined]
 * Osaka
 ----
 
-* `= Title` and `:template: name` at the top
-* *Not one bit of look goes in.* Size, colour and typeface live in the template
+* `= Title` and `:書式: name` at the top
+* *Not one bit of look goes in.* Size, colour and typeface live in the format
 
 The full list of markings is in the next section.
 
@@ -438,7 +438,7 @@ An `.adoc` opens with its text on the left and its pages on the right.
 The text is the document, so you edit the text itself.
 
 * *Left:* the characters of the file, in a fixed-width typeface, wrapped to the width of the pane. Type, delete, copy and undo work as in the rest of writer
-* *Right:* the pages the text makes, laid out as the PDF lays them out (template, forms, table formulas). They are made again about a third of a second after you stop typing
+* *Right:* the pages the text makes, laid out as the PDF lays them out (format, forms, table formulas). They are made again about a third of a second after you stop typing
 * *Press a place on a page* and the caret goes to the text it comes from
 * *The pages follow the caret.* The line of a page the caret's text is on has a yellow band, and the pages scroll to it when it is out of sight
 * If the text cannot be made into pages, the reason is shown above the pages with the line of the file, and the last pages stay
@@ -473,7 +473,7 @@ An `.adoc` can be the data for a template made in Word or Excel. Name the templa
 * *Save As* with a `.docx` or `.xlsx` name writes the filled template: only the values change, and every other part of the file is as it was. The file you are editing stays the `.adoc`
 * Saving the `.adoc` writes its text, as for any `.adoc`
 
-A `:template:` that names no `.docx` or `.xlsx` is the template of the look, as before.
+A `:template:` that names no `.docx` or `.xlsx` is read as the name of a format (it is the old way to write `:書式:`).
 
 === An odt is opened to be edited and saved as an odt
 
@@ -605,7 +605,7 @@ One thing per row, shown three ways: how you type it in the text, which ribbon b
 |Table column spec |`[cols="1,3"]` |(written in the text) |`<colgroup>`
 |===
 
-*What you do not write in the text.* Font colour, highlight colour, font, font size, line spacing, alignment and borders — and the *page dressing* (header, footer, watermark, page colour, vertical writing) — go in the template, not in the text.
+*What you do not write in the text.* Font colour, highlight colour, font, font size, line spacing, alignment and borders — and the *page dressing* (header, footer, watermark, page colour, vertical writing) — go in the format, not in the text.
 Underline and strikethrough are written in the text, like bold and italic. They carry a meaning (attention, deletion), and their marks are the roles built into AsciiDoc.
 In a header or footer, `{ページ}` and `{ページ数}` become the page number and the page count.
 Pressing those ribbon buttons opens the Styles face on the right.
@@ -613,7 +613,7 @@ On the web they become CSS.
 
 *The title is the first line of the text.* `= Title` is drawn on screen and on paper, and you edit it in place.
 The same text also goes into the document title (File > Info), so Word shows it in the document properties of a saved docx.
-Its look comes from the template style named 表題.
+Its look comes from the format style named 表題.
 
 *Equations are typeset when the document is opened.* The text only carries the source (LaTeX).
 Typesetting is done by the part built into writer (typst); neither Python nor TeX is needed.
@@ -630,27 +630,92 @@ A form field is a one-line text box unless you say otherwise.
 The other kinds are``複数行`` (multi-line), `チェック` (checkbox), `日付` (date), `メール` (e-mail),`電話` (phone), `画像` (picture), `署名` (signature), `選ぶ:A|B` (pick one) and``打てる選ぶ:A|B`` (pick or type).
 Fields added with a button all get the same name per kind, so if you add more than one, rename them with *Forms > Name* — that name is what the receiving side sees.
 
-=== The template (where the look lives)
+=== The format (where the look lives)
 
-Put *one format file per folder*.
-Documents in that folder use it without naming it.
+A format is the look of a document.
+It holds typeface, sizes, the styles of headings, paper and so on, and no content.
+
+A format has a name ("notice", "report"). A folder can hold any number of them.
+They live in the `書式` folder inside the document's folder (`書式/notice.toml`).
+A document names the format it uses in one line at its head.
+
+[source,asciidoc]
+----
+= Monthly report
+:書式: notice
+----
 
 [cols="1,1,1"]
 |===
 |How |What you write |What is used
 
-|One per folder (usual) |nothing |`テンプレート.toml` in the same folder
-|Per document |`:template: house-style` at the top |`house-style.toml`, looked for *next to the document → `~/.config/officework/templates/`*
+|Per document |`:書式: notice` at the top |`書式/notice.toml` in the same folder
+|One per folder (usual) |nothing |`書式/標準.toml` in the same folder
 |===
 
-*What is written wins*, so a `:template:` line takes precedence.
+What is written wins, so a `:書式:` line takes precedence.
 With neither, the built-in default is used.
+
+A document sees only the formats of its own folder.
+When you change a format, only the documents of that folder change.
+Last year's folder, and a document you already handed in, keep their look.
+
+==== Handed-out formats and shared formats
+
+A format that was handed out, or one you want in every folder, goes in `~/.config/officework/書式/`.
+When a document names a format that its folder lacks, and the shared folder has it, a copy is put into the folder's `書式` folder.
+The copy is put there when the document is saved.
+
+The copy is written so that it decides the look by itself.
+It does not depend on the shared format or on this machine's standard.
+When the shared format is updated later, the copy does not change by itself.
+
+Saving a document into another folder with Save As puts a copy of the format it uses into the `書式` folder of that folder, too.
+
+=== The template (a pattern for the content of a new document)
+
+A template is a pattern for the content of a new document.
+It holds fixed text and fill-in places, and no look.
+It only names the format to use.
+
+A template for an adoc is an ordinary adoc file.
+Write `:書式: name` at its head.
+
+[source,asciidoc]
+----
+:書式: notice
+
+== Announcement
+
+We announce the following.
+----
+
+Templates are kept in the `テンプレート` folder inside the folder you are working in, and in `~/.config/officework/テンプレート/`.
+
+Choosing one in File > New from template makes a new untitled document with its content.
+It inherits the name of the format.
+When the folder you save into has no such format, a copy is put there.
+
+Word, Excel and ODF templates (`.dotx`, `.xltx`, `.ott`, `.ots`) hold the content and the look in one file.
+Opening one makes a new document.
+To separate text and format, use File > Convert to adoc (split text and formatting).
+
+=== The old ways of writing
+
+The old ways are still read.
+
+* `:template: name` and `:テンプレート: name` are read the same as `:書式: name`
+* The folder's `テンプレート.toml` is read as `書式/標準.toml`, and `name.toml` next to the document as `書式/name.toml`
+* `~/.config/officework/テンプレート.toml` and `~/.config/officework/templates/name.toml` are read as shared formats
+
+When you change a format, it is written to the new place (`書式/name.toml`).
+The file in the old place stays as it is.
 
 === Turning the screen into a writing view
 
 An adoc document is *something you write*, not a picture of paper.
 You can look at it as paper, or write in a plain flowing view.
-Put this in the folder's``テンプレート.toml``:
+Put this in the folder's `書式/標準.toml`:
 
 [source,toml]
 ----
@@ -664,7 +729,7 @@ Widen the window and the lines get longer; no page breaks appear. *Not one chara
 === Building a form grid
 
 Japanese office forms (applications, approval sheets) are grids of labelled boxes.
-Do not write them as a table in the text. *The content is a description list; the grid lives in the template.*
+Do not write them as a table in the text. *The content is a description list; the grid lives in the format.*
 
 Name the form at the top of the text.
 
@@ -678,7 +743,7 @@ Name the form at the top of the text.
 氏名:: 山田太郎
 ----
 
-Template:
+Format:
 
 [source,toml]
 ----
@@ -702,23 +767,26 @@ Leave it out and the frames in that row are split evenly.
 
 The same text can look different on screen, on the web, and on paper.
 Just put one format file per destination.
+The format for a destination has the name of the format followed by `-web` or `-印刷`.
 
 [cols="1,1"]
 |===
 |Destination |File used
 
-|Screen and saving |`テンプレート.toml`
-|Export for the web (HTML) |`テンプレート-web.toml`
-|Print (PDF) |`テンプレート-印刷.toml`
+|Screen and saving |`書式/標準.toml` (`書式/name.toml` for a document that names a format)
+|Export for the web (HTML) |`書式/標準-web.toml` (`書式/name-web.toml`)
+|Print (PDF) |`書式/標準-印刷.toml` (`書式/name-印刷.toml`)
+|Export as Word (docx) |`書式/標準-docx.toml` (`書式/name-docx.toml`)
 |===
 
-*They never mix.* Exactly one is in effect at a time, falling back to``テンプレート.toml`` when the file for that destination is absent.
+They never mix. Exactly one is in effect at a time, falling back to the format without a destination when the file for that destination is absent.
 The status bar says which one was used.
-If `テンプレート-web.toml` or `テンプレート-印刷.toml` cannot be read, the status bar says so when the document is opened, and `テンプレート.toml` is used instead.
+If `書式/標準-web.toml` or `書式/標準-印刷.toml` cannot be read, the status bar says so when the document is opened, and the format without a destination is used instead.
 
-*An app is the same road as the web*: put `[送り先]` in ``テンプレート-web.toml ``and the fields become a form that submits.
+An app is the same road as the web: put `[送り先]` in `書式/標準-web.toml` and the fields become a form that submits.
 
-Adding `テンプレート-印刷.toml` **makes paper look different from the screen. **Without it they stay identical — whoever adds the file decides.
+Adding `書式/標準-印刷.toml` makes paper look different from the screen.
+Without it they stay identical — whoever adds the file decides.
 
 [source,toml]
 ----
@@ -762,38 +830,39 @@ Keys are accepted in Japanese or English (`size`, `bold`, `color`, `[style.…]`
 *The easiest way to get one is to ask the AI* ("make it look like a government form", "like an internal report").
 It is text, so the AI can write it and you can read the diff.
 
-A broken template *says what is wrong* and falls back to the built-in default — falling back silently would leave you no way to fix it.
+A broken format *says what is wrong* and falls back to the built-in default — falling back silently would leave you no way to fix it.
 
-==== A template you were given is never overwritten
+==== A format you were given is never overwritten
 
-A template is made and handed out by *the person who decides the look* — a government form, a house style, a journal's layout all belong to that person, not to whoever writes the text.
+A format is made and handed out by *the person who decides the look* — a government form, a house style, a journal's layout all belong to that person, not to whoever writes the text.
 
-When you change a format from the Styles face in the right panel, it is always written *next to the document you have open*.
-Whether a template was handed out is decided by where the template in effect lives.
+When you change a format from the Styles face in the right panel, it is always written to `書式/name.toml` in *the folder of the document you have open* (`書式/標準.toml` for a document that names no format).
+Whether a format was handed out is decided by where the format in effect lives.
 
 [cols="1,1"]
 |===
-|Template in effect |Where the change is written
+|Format in effect |Where the change is written
 
-|`テンプレート.toml` next to the document, or the `name.toml` next to the document named by `:template: name` |That file is edited in place
-|`name.toml` inside `~/.config/officework/templates/` |A copy named `name.toml` is made next to the document, and the copy is edited
-|This computer's defaults (`~/.config/officework/テンプレート.toml`) |A copy named `テンプレート.toml` is made next to the document, and the copy is edited
-|The built-in default |A `テンプレート.toml` holding the built-in default is made next to the document, and the copy is edited
+|`書式/name.toml` in the document's folder |That file is edited in place
+|`name.toml` inside `~/.config/officework/書式/` |A copy named `name.toml` is made in the folder's `書式` folder, and the copy is edited
+|A file in an old place (`テンプレート.toml`, `name.toml` next to the document, `~/.config/officework/templates/name.toml`) |A copy is made at `書式/name.toml` (or `書式/標準.toml`), and the copy is edited
+|This computer's defaults (`~/.config/officework/書式/標準.toml`) |A copy is made at `書式/標準.toml` in the document's folder, and the copy is edited
+|The built-in default |A `書式/標準.toml` holding the built-in default is made in the document's folder, and the copy is edited
 |===
 
 When a copy is made, the status bar says:
 
 [NOTE]
 ====
-Made a copy for this document only at /…/house-style.toml.
-/home/…/templates/house-style.toml is unchanged
+Made a copy for this document only at /…/書式/house-style.toml.
+/home/…/書式/house-style.toml is unchanged
 ====
 
-*From then on, this document follows the copy.* Updates to the original will not reach it, so if the look itself needs fixing, ask the person who maintains the original.
+*From then on, this folder follows the copy.* Updates to the original will not reach it, so if the look itself needs fixing, ask the person who maintains the original.
 
-The copy is the original file's text as it is, so comments and ordering in the original survive.
-A document that has not been saved yet has no "next to", so save it first.
-If a template next to the document exists but cannot be read, no copy is made — overwriting it silently would destroy the clue needed to fix it. The status bar says "already exists but could not be read".
+The copy is written so that it decides the look by itself, so comments in the original do not carry over.
+A document that has not been saved yet has no folder to write to, so save it first.
+If a format in the document's folder exists but cannot be read, no copy is made — overwriting it silently would destroy the clue needed to fix it. The status bar says "already exists but could not be read".
 
 === When you want to change the look
 
@@ -802,10 +871,10 @@ Instead *the Styles face on the right opens*, where you
 
 * *pick* one from the list (wear a style that already exists)
 * press *None* (take off the style it wears now)
-* press *New style* (give it a name and put it into the template)
+* press *New style* (give it a name and put it into the format)
 
 Pressing *New style* opens a name field.
-When you confirm the name, a definition copied from the style currently worn goes into the template, and the selection wears that name.
+When you confirm the name, a definition copied from the style currently worn goes into the format, and the selection wears that name.
 You then adjust its contents with the buttons on the Styles face.
 If you type a name that already exists, that definition is worn as it is (the definition is not changed).
 
@@ -824,14 +893,14 @@ Body, Title, Heading 1–5 and Quote are paragraph roles, so they apply to the p
 Any other name applies to the selected text, or to the paragraph when nothing is selected.
 
 The face has these buttons.
-Pressing one rewrites the template, so every place with that style changes at once.
+Pressing one rewrites the format, so every place with that style changes at once. The documents of the same folder that use the same format are the ones that change.
 
 [cols="1,2"]
 |===
 |Button |What it does
 
 |New style |Opens the name field. See "When you want to change the look" above
-|Rename |Renames the current style. The section in the template and every paragraph and character run in the text that names it get the new name. Body, Title, Heading 1–5 and Quote are role names and cannot be renamed. An existing name cannot be reused
+|Rename |Renames the current style. The section in the format and every paragraph and character run in the text that names it get the new name. Body, Title, Heading 1–5 and Quote are role names and cannot be renamed. An existing name cannot be reused
 |Larger text / Smaller text |Moves the size by 1pt (4–200pt). A style with no size of its own starts from the size in effect
 |Bold / Italic / Underline |Switches each on or off
 |Left / Center / Right / Justify |Sets the alignment
@@ -840,13 +909,13 @@ Pressing one rewrites the template, so every place with that style changes at on
 |===
 
 Only the lines for that style are written.
-Hand-written comments and ordering in the template survive.
-The status bar says "Wrote style "Body" to /…/テンプレート.toml", followed by the copy note when a copy was made.
+Hand-written comments and ordering in the format survive.
+The status bar says "Wrote style "Body" to /…/書式/標準.toml", followed by the copy note when a copy was made.
 
 === Laying out for the web, or as slides
 
-One extra section in the template lays *the same body* out differently.
-You edit only the template; the body (.adoc) does not change by a single character.
+One extra section in the format lays *the same body* out differently.
+You edit only the format; the body (.adoc) does not change by a single character.
 
 The web (one continuous flow):
 
@@ -868,7 +937,7 @@ Slides (one section per sheet):
 
 * Every section starts a fresh sheet, so the level-1 heading becomes the title of that sheet
 * `跨ぎ = false` moves a paragraph that straddles a sheet boundary onto the next sheet whole. A paragraph too tall for one sheet is left where it is
-* *You do not need PowerPoint* — slides are just another template
+* *You do not need PowerPoint* — slides are just another format
 
 === GitHub renders it as it is
 
@@ -876,26 +945,28 @@ GitHub renders `.adoc`, `.asciidoc` and `.asc` files directly (it runs asciidoct
 Put a document written in writer into a repository and it is readable without exporting anything.
 The same goes for naming your readme `README.adoc`.
 
-*Your template has no effect.* The look is GitHub's. If you need your own colours and fonts, export HTML and put that on GitHub Pages or similar.
+*Your format has no effect.* The look is GitHub's. If you need your own colours and fonts, export HTML and put that on GitHub Pages or similar.
 
 Everything that is real AsciiDoc — headings, tables, lists, footnotes, cross references, `image::`, `stem:` — comes out as you would expect.
 Our own syntax, ruby annotation `ruby:` and form fields `field:`, shows up as literal text, but you are unlikely to be showing that kind of document on GitHub.
 
-== Reducing a docx to meaning (distilling)
+== Turning a received docx into adoc
 
-File > *Reduce to meaning (distil)*.
-It pulls the direct formatting out of a docx, groups similar looks into styles and moves them into a template.
+File > *Convert to adoc (split text and formatting)*.
+It pulls the direct formatting out of a docx, groups similar looks into styles and moves them into a format.
 
 [cols="1,1,1"]
 |===
 | |Content |File
 
 |Text |What it says: headings, paragraphs, lists, tables |`document.adoc`
-|Format |How it looks: typeface, size, colour, margins |`document.toml`
+|Format |How it looks: typeface, size, colour, margins |`書式/document.toml`
 |===
 
-Both files are written next to the original docx, named after it (`report.docx` gives `report.adoc` and `report.toml`).
-The text starts with `:template: report`, so it uses the `report.toml` next to it.
+The text is written next to the original docx, and the format in the `書式` folder of the same folder, named after the docx (`report.docx` gives `report.adoc` and `書式/report.toml`).
+When the folder already has a format of that name, a number is added (`report-2`).
+The text starts with `:書式: report`, so it uses `書式/report.toml`.
+The format is written so that it decides the look by itself.
 The original docx is left as it is.
 
 How the names are chosen:
@@ -906,7 +977,7 @@ How the names are chosen:
 
 [NOTE]
 ====
-Converted to adoc — 1 formats moved into the template, 15 paragraphs into the text. Wrote the formatting to report.toml and the text to report.adoc. Ctrl+S now saves the adoc
+Converted to adoc — 1 styles moved into the format, 15 paragraphs into the text. Wrote the formatting to 書式/report.toml and the text to report.adoc. Ctrl+S now saves the adoc
 ====
 
 * *It is lossy, so it is an explicit step.* Until you press it, the docx stays a docx (original parts included)
@@ -934,10 +1005,10 @@ It opens only when you press *Load* below — so you look first, and a misclick 
 * *Fonts of Word documents.* On a Mac with Microsoft Office installed nothing needs to be added: the MS Mincho, MS Gothic, Yu Mincho, Yu Gothic and Meiryo fonts bundled with Office are used as they are. When you open a docx set in MS Mincho or MS Gothic on a machine without the Windows fonts, install the free Ume fonts (Ume Mincho, Ume Gothic, Ume P Mincho, Ume P Gothic), which have the same advance widths (`~/Library/Fonts` on a Mac, `~/.fonts` on Linux). Half-width spaces and digits then measure as in Word, so line breaks and table rows match. Without them, text is drawn in a system font such as Hiragino while half-width characters are advanced as MS Mincho does
 
 * File > Print writes a PDF. Real header/footer numbers, watermark, page color, ink, and vertical writing all carry over
-* *Screen and paper can be the same, or different.* Add``テンプレート-印刷.toml`` and paper gets its own look; without it, what you see is what is printed. The paragraph formats, paper size and layout of `テンプレート-印刷.toml` reach the paper, and so do its header, footer, watermark and page colour. Where the print template has none of those, the screen's are printed
+* *Screen and paper can be the same, or different.* Add `書式/標準-印刷.toml` and paper gets its own look; without it, what you see is what is printed. The paragraph formats, paper size and layout of `書式/標準-印刷.toml` reach the paper, and so do its header, footer, watermark and page colour. Where the print format has none of those, the screen's are printed
 * *Anything counted is counted on paper.* Page numbers in the table of contents, the table of figures and cross-references, and the page count in headers, all follow the _printed_ pages, however many pages the screen shows. A "page 3" in the contents is always page 3 on paper
-* *Ctrl+S saves adoc* (blocked if someone else holds the lock). Only the text is written; the formatting stays in the template
-* *docx is produced by "export".* The template's formatting is written as docx style definitions, so Word shows it, and editing a style in Word still changes every place that uses it. Nothing is baked into the text itself. If the folder holds a `テンプレート-docx.toml`, docx exports use that format instead
+* *Ctrl+S saves adoc* (blocked if someone else holds the lock). Only the text is written; the formatting stays in the format file
+* *docx is produced by "export".* The format is written as docx style definitions, so Word shows it, and editing a style in Word still changes every place that uses it. Nothing is baked into the text itself. If the folder holds a `書式/標準-docx.toml` (`書式/name-docx.toml` for a document that names a format), docx exports use that format instead
 * Exporting *does not move where your source is saved.* Ctrl+S afterwards still saves the adoc, not the docx
 * A docx you opened is *saved back to that docx* with Ctrl+S. Body, tables, images and headers are written back; parts we could not read are carried over from the original file. To keep the text as adoc instead, press "turn into adoc" first, then export to docx
 

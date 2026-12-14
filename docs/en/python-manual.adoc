@@ -120,12 +120,12 @@ b.to_pdf("out.pdf")                     # to PDF; omit the name to reuse the fil
 b.unsupported                           # list of parts we couldn't read (empty = everything read)
 ----
 
-A book can be written as text (adoc) with its look in a template apart, as forms are made.
+A book can be written as text (adoc) with its look in a format file apart, as forms are made.
 
 [source,python]
 ----
-b.save("quote.form.adoc", attributes=[("template", "quote")])  # cells, formulas, merges, marks; :template: quote under the title
-b.save_look("quote.tmpl.adoc")          # column widths, row heights, formats, page setup
+b.save("quote.form.adoc", attributes=[("書式", "quote")])  # cells, formulas, merges, marks; :書式: quote under the title
+b.save_look("書式/quote.tmpl.adoc")     # column widths, row heights, cell formats, page setup; makes the 書式 folder
 b.fonts_used()                          # font names used: cells, shapes, styles, the default font
 b.replace_fonts({"ＭＳ 明朝": "BIZ UD明朝"})   # replaced everywhere; returns how many
 b.set_default_font("BIZ UD明朝", 11.0)  # the default font (also the unit of column widths)
@@ -139,7 +139,7 @@ s._s.set_shape(0, field="写真", text="…", font="BIZ UD明朝")   # change a 
 
 Saving a book with pictures as adoc writes the pictures as files in `images/` next to it.
 
-The template holds one format per cell, so parts of a cell's text in other sizes (an xlsx cell's runs) cannot keep their own sizes. `save_look` writes such a cell at the size of its part with the most characters.
+A format file holds one look per cell, so parts of a cell's text in other sizes (an xlsx cell's runs) cannot keep their own sizes. `save_look` writes such a cell at the size of its part with the most characters.
 
 === Reading and writing cells
 
@@ -542,12 +542,12 @@ Save the same document as docx and open it in LibreOffice: page 1 is A4 and page
 
 One limit, as of this version:
 
-* `save("x.pdf")` always lays out with the built-in default template (the body size follows the document language). A `テンプレート.toml` next to the file has no effect on this path
+* `save("x.pdf")` always lays out with the built-in default format (the body size follows the document language). The folder's `書式/標準.toml` has no effect on this path
 
 === Language and default formatting
 
 A new document's defaults are decided by its language.
-The built-in default template carries a body size per language, and the base fonts follow the script.
+The built-in default format carries a body size per language, and the base fonts follow the script.
 Pass the language as `lang`. You can pass it when opening a file too.
 
 [source,python]
@@ -586,7 +586,7 @@ Which face you actually get depends on what the machine (OS) has installed.
 If the font named in the file is present, it is used; otherwise the machine's standard font stands in (Windows ships the BIZ UD family; other machines fall back to their standard mincho and gothic).
 Paper starts as A4 with 20 mm margins in every language; change it per section if you need to.
 
-The file that changes the defaults themselves is `~/.config/officework/テンプレート.toml` (this machine's standard).
+The file that changes the defaults themselves is `~/.config/officework/書式/標準.toml` (this machine's standard; the old `~/.config/officework/テンプレート.toml` is read too).
 The app reads it; Python's `save("x.pdf")` path *does not read it yet*. This is the same limit as the second item below.
 When a named font is not installed on the machine, the engine substitutes the machine's standard font rather than raising an error, judging only the family — mincho-like names go to the standard mincho, gothic to gothic, monospace to monospace.
 

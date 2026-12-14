@@ -770,6 +770,7 @@ Configure on the Layout tab, then File > Print writes a PDF.
 
 * Save As offers .adoc (the workbook's own form, listed first), xlsx, ods, xltx and ots (both are templates; one opens as a new workbook with its content) and csv (the values of the current sheet only; what it cannot hold is reported). A .pdf is written by File > Print
 * Ctrl+S overwrites (blocked if someone else holds the lock). If unnamed, a dialog asks
+* A .sheet.adoc holds the cell contents and formulas. Column widths, row heights, cell formats and page setup go in a format file (`書式/name.tmpl.adoc` in the same folder). A workbook that starts with `:書式: name` uses that format, and one that names nothing uses `書式/標準.tmpl.adoc`. A workbook sees only the formats of its own folder. The old forms are still read: `:template: name`, `name.tmpl.adoc` beside the workbook, and the only `.tmpl.adoc` of a folder
 * Original parts (charts, shapes, themes, XML we don't understand) are *carried over as-is*
 * Unsaved changes show in the status bar, and quitting asks "save and quit?"
 

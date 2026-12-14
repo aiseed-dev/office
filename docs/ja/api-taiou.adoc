@@ -448,7 +448,7 @@ def 大文字にする(段落):
 |英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
 
 |Settings. Applies where the cursor is |link:commands/右パネル/設定.adoc[設定。カーソルのある場所に掛かります] | |— |— |—
-|Styles. Edits the template |link:commands/ピボットテーブル/スタイル.adoc[スタイル。テンプレートを直します]・link:commands/右パネル/スタイル.adoc[右パネル] |✅ |p.style |p.style |—
+|Styles. Edits the format |link:commands/ピボットテーブル/スタイル.adoc[スタイル。書式を直します]・link:commands/右パネル/スタイル.adoc[右パネル] |✅ |p.style |p.style |—
 |Project panel |link:commands/右パネル/プロジェクトパネル.adoc[プロジェクトパネル] | |— |— |—
 |===
 
