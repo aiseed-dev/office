@@ -1436,10 +1436,26 @@ pub fn find_for(book: &std::path::Path) -> Option<std::path::PathBuf> {
     (cands.len() == 1).then(|| cands.remove(0))
 }
 
-/// The path of a template to be **newly placed** in this workbook's folder.
-/// The default name is `既定.tmpl.adoc`.
+/// The look file of a workbook folder by name, as the text formats of a folder are found
+/// ([`crate::theme::find_in_folder`]): `書式/<name>.tmpl.adoc`, then the old `<name>.tmpl.adoc`
+/// beside the book. Without a name: `書式/標準.tmpl.adoc`. `None` when the folder has none.
+pub fn find_named(dir: &std::path::Path, name: Option<&str>) -> Option<std::path::PathBuf> {
+    let n = name.unwrap_or(crate::theme::STANDARD);
+    let file = format!("{n}.tmpl.adoc");
+    let mut c = vec![dir.join(crate::theme::FORMAT_DIR).join(&file)];
+    if name.is_some() {
+        c.push(dir.join(&file));
+    }
+    c.into_iter().find(|p| p.is_file())
+}
+
+/// The path of a look file to be **newly placed** for this workbook: `書式/標準.tmpl.adoc` in
+/// the workbook's folder. The folder `書式` is made by the one who writes.
 pub fn default_path(book: &std::path::Path) -> std::path::PathBuf {
-    book.parent().unwrap_or(std::path::Path::new(".")).join("既定.tmpl.adoc")
+    book.parent()
+        .unwrap_or(std::path::Path::new("."))
+        .join(crate::theme::FORMAT_DIR)
+        .join(format!("{}.tmpl.adoc", crate::theme::STANDARD))
 }
 
 /// 見た目を落とさずに済むよう、`Sheet` から見た目だけを消す。

@@ -2447,6 +2447,17 @@ pub enum HfPart {
 }
 
 impl Document {
+    /// The name of the format this document uses (`:書式: 名前`), if it names one.
+    ///
+    /// A value that names a Word or Excel file (`:template: 送付状.docx`) is the file the text
+    /// fills with data, not a format, so it gives `None` here.
+    pub fn format_name(&self) -> Option<&str> {
+        let n = self.template.as_deref()?;
+        let l = n.to_ascii_lowercase();
+        let file = [".docx", ".dotx", ".xlsx", ".xltx", ".xlsm"].iter().any(|e| l.ends_with(e));
+        (!file).then_some(n)
+    }
+
     /// The header or footer of `part` in the section whose key in [`Document::sect_hf`] is `key`
     /// (`None`: the part the document itself holds), made when the section has none yet
     pub fn hf_part_mut(&mut self, key: Option<usize>, part: HfPart, footer: bool) -> &mut HeadFoot {
@@ -2863,17 +2874,20 @@ pub struct Document {
     pub protection: Option<String>,
     /// 文書の情報(docx の docProps/core.xml)。作成者・タイトルなど
     pub props: CoreProps,
-    /// **テンプレートの名前**(ネイティブ文書の頭の `:template: 名前`)。
-    /// 実体は文書の隣 → ~/.config/officework/templates/ → 同梱の既定、の順に
-    /// 探す(探すのはアプリの側 — 模型は名前を運ぶだけ)。docx には出ない
+    /// **The name in the head of a native document**: `:書式: 名前` (the old keys
+    /// `:template:` and `:テンプレート:` are read the same). Where the format is looked for is
+    /// the app's business (the folder's `書式/`, then the shared folder, then the built-in
+    /// default); the model only carries the name. It does not go into a docx. A value that
+    /// names a Word or Excel file is the file the text fills with data, not a format: use
+    /// [`Document::format_name`] to get the format.
     pub template: Option<String>,
     /// **文書の頭の属性**(AsciiDoc の `:名前: 値`)。読んだ順に持ちます。
     ///
     /// AsciiDoc の文書は頭に属性を並べます(`:author:` `:revdate:` など)。
     /// **知らない名前も捨てません** — 捨てると、普通の AsciiDoc を開いて
     /// 保存しただけで持ち主の書いたことが消えます(anchors や sect_raw と
-    /// 同じ「理解はしないが捨てない」)。`template` はここにも入り、
-    /// [`Document::template`] からも引けます
+    /// 同じ「理解はしないが捨てない」)。The format name is here too, and can also be
+    /// read from [`Document::template`]
     pub attrs: Vec<(String, String)>,
     /// スタイル定義の**名乗りの一覧**(styles.xml から読んだ id・名前・種類)。
     /// 定義の本体は原文の styles.xml が持ち、保存で丸ごと持ち越される —

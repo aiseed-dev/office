@@ -39,6 +39,16 @@ use crate::doc::{
 
 // ---- 書き ------------------------------------------------------------------
 
+/// Whether a head attribute names the format of the document. `:書式:` is the name; `:template:`
+/// and `:テンプレート:` are the old keys and are read the same (SEKKEI, "テンプレートと書式を
+/// 分ける", 2026-12-14).
+///
+/// A value that names a Word or Excel file (`:template: 送付状.docx`) is not a format: it is the
+/// file the text fills with data (see [`crate::Document::format_name`]).
+pub fn is_format_key(k: &str) -> bool {
+    k == "書式" || k == "template" || k == "テンプレート"
+}
+
 /// 模型 → AsciiDoc(正規形)。**意味だけを書く** — 見た目の欄
 /// (size_pt・font・色…)は見ない。ネイティブ文書では常に空のはずで、
 /// docx をそのまま通すと、本文に直に付いた書式は落ちる(書式を別ファイルへ
@@ -58,11 +68,11 @@ pub fn write(doc: &Document) -> String {
     } else if !doc.props.title.is_empty() {
         head.push_str(&format!("= {}\n", doc.props.title));
     }
-    let name = |k: &str| k == "template" || k == "テンプレート";
+    let name = is_format_key;
     if let Some(t) = &doc.template {
         if !doc.attrs.iter().any(|(k, _)| name(k)) {
-            // このアプリが後から名前を付けた(読んだ字には無かった)
-            head.push_str(&format!(":template: {t}\n"));
+            // The app named the format after the text was read (the text did not have it)
+            head.push_str(&format!(":書式: {t}\n"));
         }
     }
     // 節のある文書は、最初の節の用紙を頭に書きます(`:page-size:` など)。
@@ -89,7 +99,7 @@ pub fn write(doc: &Document) -> String {
             push_page_head(&mut head);
             continue;
         }
-        // テンプレートの名前は後から変わりうるので、いまの値で書きます
+        // The name of the format can change later, so the current value is written
         let v = if name(k) { doc.template.clone().unwrap_or_else(|| v.clone()) } else { v.clone() };
         // 値の無い属性は `:名前:` と書く(後ろに空白を足さない)
         if v.is_empty() {
@@ -2090,7 +2100,7 @@ fn parse_with_ledger(src: &str) -> Result<(Document, Ledger), String> {
                     // 属性を並べます(`:author:` `:revdate:` など)。捨てると、
                     // 普通の AsciiDoc を開いて保存しただけで消えます
                     // (2026-08-18。それまでは知らない名前で読むのをやめていました)
-                    if k == "template" || k == "テンプレート" {
+                    if is_format_key(&k) {
                         doc.template = Some(v.clone());
                     }
                     doc.attrs.push((k, v));
@@ -3863,6 +3873,25 @@ mod tests {
         assert_eq!(d.template.as_deref(), Some("社内標準"));
         assert_eq!(d.attrs.len(), 3, "属性を落とした: {:?}", d.attrs);
         assert_eq!(write(&d), src, "往復していない");
+    }
+
+    /// `:書式:` names the format; the old keys `:template:` and `:テンプレート:` read the same,
+    /// and a docx or xlsx named there is a file to fill, not a format
+    #[test]
+    fn the_format_key_and_the_old_keys_name_the_format() {
+        for key in ["書式", "template", "テンプレート"] {
+            let src = format!("= 通知\n:{key}: 通知文\n\n本文です。\n");
+            let d = parse(&src).unwrap();
+            assert_eq!(d.format_name(), Some("通知文"), "{key}");
+            assert_eq!(write(&d), src, "{key} does not round trip");
+        }
+        let d = parse("= 送付状\n:template: 送付状.docx\n\n本文です。\n").unwrap();
+        assert_eq!(d.template.as_deref(), Some("送付状.docx"));
+        assert_eq!(d.format_name(), None);
+        // A name given by the app is written with the new key
+        let mut d = parse("= 通知\n\n本文です。\n").unwrap();
+        d.template = Some("報告書".into());
+        assert!(write(&d).contains(":書式: 報告書\n"), "{}", write(&d));
     }
 }
 

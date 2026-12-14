@@ -58,19 +58,15 @@ pub fn write_report(book: &Book) -> Vec<String> {
 
 /// **Opens a `.sheet.adoc` or `.form.adoc` with its look** (2026-09-24).
 ///
-/// The look comes from the template the file names with `:template: 名前`
-/// (`名前.tmpl.adoc` in the same folder), or else from the only
-/// `.tmpl.adoc` in the folder, as the spreadsheet app does
-/// ([`crate::booktmpl::find_for`]). What could not be read is reported.
+/// The look comes from the format the file names with `:書式: 名前`
+/// (`書式/名前.tmpl.adoc` in the same folder). Without a name it is `書式/標準.tmpl.adoc`.
+/// The old forms are still read: `:template: 名前` and `:テンプレート: 名前` for the name,
+/// `名前.tmpl.adoc` beside the file, and the only `.tmpl.adoc` in the folder, as the
+/// spreadsheet app does ([`crate::booktmpl::find_for`]). What could not be read is reported.
 pub fn open(path: &std::path::Path) -> Result<(Book, Vec<String>), String> {
     let src = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let (mut book, mut report) = parse(&src)?;
-    let dir = path.parent().unwrap_or(std::path::Path::new("."));
-    let named = attr_of(&src, "template");
-    let tp = match &named {
-        Some(n) => Some(dir.join(format!("{n}.tmpl.adoc"))),
-        None => crate::booktmpl::find_for(path),
-    };
+    let tp = look_file(&src, path);
     if let Some(tp) = tp {
         match std::fs::read_to_string(&tp).map_err(|e| e.to_string()).and_then(|t| crate::booktmpl::parse(&t)) {
             Ok(theme) => crate::booktmpl::apply(&theme, &mut book),
@@ -79,6 +75,25 @@ pub fn open(path: &std::path::Path) -> Result<(Book, Vec<String>), String> {
     }
     recalc_all(&mut book);
     Ok((book, report))
+}
+
+/// The name of the format a workbook text gives (`:書式: 名前`, or the old `:template:` and
+/// `:テンプレート:`).
+pub fn format_of(src: &str) -> Option<String> {
+    ["書式", "template", "テンプレート"].iter().find_map(|k| attr_of(src, k))
+}
+
+/// The look file of a workbook text at `path`: the file of the format it names, or without a
+/// name the folder's standard (`書式/標準.tmpl.adoc`), or the old lone `.tmpl.adoc` of the
+/// folder. A named file is returned even when it does not exist (reading it then says so).
+pub fn look_file(src: &str, path: &std::path::Path) -> Option<std::path::PathBuf> {
+    let dir = path.parent().unwrap_or(std::path::Path::new("."));
+    match format_of(src) {
+        Some(n) => Some(
+            crate::booktmpl::find_named(dir, Some(&n)).unwrap_or_else(|| dir.join(format!("{n}.tmpl.adoc"))),
+        ),
+        None => crate::booktmpl::find_named(dir, None).or_else(|| crate::booktmpl::find_for(path)),
+    }
 }
 
 /// The value of a document attribute (`:名前: 値`) of an adoc text.
@@ -401,6 +416,38 @@ fn merges_of(t: &Table) -> Vec<(Pos, Pos)> {
 #[cfg(test)]
 #[allow(non_snake_case)]
 mod tests {
+    /// The look file of a workbook text: the named format, the folder's standard, and the old
+    /// forms (`名前.tmpl.adoc` beside the file, the lone `.tmpl.adoc`)
+    #[test]
+    fn the_look_file_follows_the_format_lookup() {
+        let d = std::env::temp_dir().join(format!("book-look-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("書式")).unwrap();
+        let book = d.join("台帳.sheet.adoc");
+        let named = |k: &str| format!("= 台帳\n:{k}: 帳票\n\n|===\n|a\n|===\n");
+        // Nothing there: no look file; a name gives the path to read (and fail on)
+        assert_eq!(look_file("= 台帳\n", &book), None);
+        assert_eq!(look_file(&named("書式"), &book), Some(d.join("帳票.tmpl.adoc")));
+        std::fs::write(d.join("帳票.tmpl.adoc"), "").unwrap();
+        // The old form beside the file, by `:template:` or `:テンプレート:` or `:書式:`
+        for k in ["template", "テンプレート", "書式"] {
+            assert_eq!(look_file(&named(k), &book), Some(d.join("帳票.tmpl.adoc")), "{k}");
+        }
+        // The new place wins
+        std::fs::write(d.join("書式/帳票.tmpl.adoc"), "").unwrap();
+        assert_eq!(look_file(&named("書式"), &book), Some(d.join("書式/帳票.tmpl.adoc")));
+        // Without a name: the standard of the folder, else the lone old file
+        assert_eq!(look_file("= 台帳\n", &book), Some(d.join("帳票.tmpl.adoc")));
+        std::fs::write(d.join("書式/標準.tmpl.adoc"), "").unwrap();
+        assert_eq!(look_file("= 台帳\n", &book), Some(d.join("書式/標準.tmpl.adoc")));
+        // Another folder does not see these
+        let e = std::env::temp_dir().join(format!("book-look-other-{}", std::process::id()));
+        std::fs::create_dir_all(&e).unwrap();
+        assert_eq!(look_file("= 台帳\n", &e.join("x.sheet.adoc")), None);
+        let _ = std::fs::remove_dir_all(&d);
+        let _ = std::fs::remove_dir_all(&e);
+    }
+
     use super::*;
 
     fn book_of() -> Book {

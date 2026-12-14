@@ -492,18 +492,101 @@ pub fn default_theme() -> Theme {
         .for_current_language()
 }
 
-/// 利用者の標準テンプレートの置き場(`~/.config/officework/テンプレート.toml`)。
+/// The folder, inside a document's folder and inside the settings folder, that holds the
+/// formats (`書式/通知文.toml`).
 ///
-/// **書式の標準は3段です**(2026-08-26 発注者)。
+/// A **format** (書式) is the look of a document: it has a name and lives in the folder of the
+/// documents that use it (SEKKEI, "テンプレートと書式を分ける", 2026-12-14). A document only sees
+/// the formats of its own folder. The formats that are handed out or shared live in
+/// `~/.config/officework/書式/`, and a copy is put into the folder of a document that names one.
+pub const FORMAT_DIR: &str = "書式";
+
+/// The name a document without `:書式:` uses: `書式/標準.toml` of its folder.
+pub const STANDARD: &str = "標準";
+
+/// The file the folder and the machine used before formats had names (`テンプレート.toml`).
+/// It is still read, as `書式/標準.toml`.
+const OLD_STANDARD_FILE: &str = "テンプレート.toml";
+
+/// The file name of a format, with the purpose it is for (`通知文-印刷.toml`)
+fn format_file_name(name: &str, purpose: Option<&str>) -> String {
+    match purpose {
+        Some(p) => format!("{name}-{p}.toml"),
+        None => format!("{name}.toml"),
+    }
+}
+
+/// Where a format of a folder is written: `<dir>/書式/<name>.toml`
+/// (`<dir>/書式/<name>-<purpose>.toml` for a purpose such as `印刷` or `web`).
+pub fn format_file(dir: &std::path::Path, name: &str, purpose: Option<&str>) -> std::path::PathBuf {
+    dir.join(FORMAT_DIR).join(format_file_name(name, purpose))
+}
+
+/// The files that can hold a format in a folder, best first.
 ///
-/// . *文書* — その文章が自分で持つ(`Document::font` など)
-/// . *綴り* — フォルダの `テンプレート.toml`
-/// . *利用者* — ここ。**この機械で自分がいつも使う書式**
+/// For a name: `書式/<name>.toml`, then the old `<name>.toml` beside the document (which has no
+/// purpose variants). Without a name: `書式/標準.toml`, then the old `テンプレート.toml`
+/// (`テンプレート-印刷.toml` for a purpose).
+pub fn folder_candidates(
+    dir: &std::path::Path,
+    name: Option<&str>,
+    purpose: Option<&str>,
+) -> Vec<std::path::PathBuf> {
+    match name {
+        Some(n) => {
+            let mut v = vec![format_file(dir, n, purpose)];
+            if purpose.is_none() {
+                v.push(dir.join(format_file_name(n, None)));
+            }
+            v
+        }
+        None => {
+            let old = match purpose {
+                Some(p) => format!("テンプレート-{p}.toml"),
+                None => OLD_STANDARD_FILE.to_string(),
+            };
+            vec![format_file(dir, STANDARD, purpose), dir.join(old)]
+        }
+    }
+}
+
+/// The format file of a folder that exists (the first of [`folder_candidates`])
+pub fn find_in_folder(
+    dir: &std::path::Path,
+    name: Option<&str>,
+    purpose: Option<&str>,
+) -> Option<std::path::PathBuf> {
+    folder_candidates(dir, name, purpose).into_iter().find(|p| p.is_file())
+}
+
+/// The shared format of a name: `<config>/書式/<name>.toml`, then the old
+/// `<config>/templates/<name>.toml`. `config_dir` is `~/.config/officework`.
+pub fn find_shared(
+    config_dir: &std::path::Path,
+    name: &str,
+    purpose: Option<&str>,
+) -> Option<std::path::PathBuf> {
+    let file = format_file_name(name, purpose);
+    [config_dir.join(FORMAT_DIR).join(&file), config_dir.join("templates").join(&file)]
+        .into_iter()
+        .find(|p| p.is_file())
+}
+
+/// Where the standard of this machine is written (`<config>/書式/標準.toml`)
+pub fn standard_file(config_dir: &std::path::Path) -> std::path::PathBuf {
+    format_file(config_dir, STANDARD, None)
+}
+
+/// The standard of this machine that exists: `<config>/書式/標準.toml`, then the old
+/// `<config>/テンプレート.toml`.
 ///
-/// 下の段は、上の段が言っていないことだけを埋めます。どれも言っていな
-/// ければ同梱の既定です。
-pub fn user_template_name() -> &'static str {
-    "テンプレート.toml"
+/// **The standard is three levels** (2026-08-26): the document says it itself, the folder's
+/// format says it, or the machine's standard says it (here). A lower level fills in what the
+/// upper one does not say; when nothing says it, the built-in default does.
+pub fn find_standard(config_dir: &std::path::Path) -> Option<std::path::PathBuf> {
+    [standard_file(config_dir), config_dir.join(OLD_STANDARD_FILE)]
+        .into_iter()
+        .find(|p| p.is_file())
 }
 
 /// テンプレートを1つ、重ねずにそのまま読む。無い・壊れているなら `None`。
@@ -741,25 +824,21 @@ impl Target {
     }
 }
 
-/// 書き先を決める。
+/// Decides where a format is written.
 ///
-/// - `template_name` は本文の頭の `:template: 名前`。あればファイル名は
-///   `名前.toml`、無ければ [`user_template_name`](`テンプレート.toml`)
-/// - `tmpl_path` はいま着ているテンプレートを読んだ場所。`None` は
-///   この機械の標準か同梱の既定
-/// - `user_template` はこの機械の標準のファイル(あるときだけ渡す)。
-///   同梱の既定より先に写しの元になります
+/// - `format_name` is the name in the head of the text (`:書式: 名前`). The file is
+///   `書式/名前.toml` in the document's folder; without a name it is `書式/標準.toml`.
+/// - `tmpl_path` is where the format that is worn now was read from. `None` means the standard
+///   of this machine or the built-in default.
+/// - `user_template` is the standard file of this machine (only when it exists). It comes
+///   before the built-in default as the source of a copy.
 pub fn write_target(
     doc_dir: &std::path::Path,
-    template_name: Option<&str>,
+    format_name: Option<&str>,
     tmpl_path: Option<&std::path::Path>,
     user_template: Option<&std::path::Path>,
 ) -> Target {
-    let file = match template_name {
-        Some(n) => format!("{n}.toml"),
-        None => user_template_name().to_string(),
-    };
-    let at = doc_dir.join(file);
+    let at = format_file(doc_dir, format_name.unwrap_or(STANDARD), None);
     let origin = match tmpl_path {
         Some(p) if p == at => Origin::InPlace,
         Some(p) => Origin::CopyOf(p.to_path_buf()),
@@ -771,19 +850,40 @@ pub fn write_target(
     Target { at, origin }
 }
 
-/// 書き先の元の字を読み、`f` で直した字を書き先に書く。
+/// A theme with every level below it filled in: the standard of this machine, then the built-in
+/// default. Languages are not folded, so a copy keeps what it says for each language.
 ///
-/// 写しを作るとき、書き先に既にファイルがあれば書きません。そこにある
-/// 物は読めなかったテンプレートのはずで、黙って潰すと直す手がかりが
-/// 消えるためです。返りは、書いた後の字です。
-pub fn rewrite(t: &Target, f: impl FnOnce(&str) -> String) -> Result<String, String> {
+/// A copy of a format is written from this. It then decides the look by itself and does not
+/// depend on the shared file it came from or on the standard of this machine.
+pub fn complete(top: Theme, config_dir: &std::path::Path) -> Theme {
+    let machine = find_standard(config_dir).and_then(|p| read_theme(&p)).unwrap_or_default();
+    let builtin = parse(DEFAULT_TOML).expect("the built-in default format does not read");
+    merge(merge(top, machine), builtin)
+}
+
+/// Reads the text of the source of a copy and writes it complete (see [`complete`]).
+fn complete_text(src: &str, config_dir: &std::path::Path) -> Result<String, String> {
+    Ok(write(&complete(parse(src)?, config_dir)))
+}
+
+/// Reads the text of the origin, writes the text `f` makes of it to the target, and returns
+/// the written text.
+///
+/// A copy is written complete (see [`complete`]). When a copy is made and the target already
+/// exists, nothing is written: what is there is a format that could not be read, and covering
+/// it silently would lose the clue for fixing it. The folder `書式` is created when needed.
+pub fn rewrite(
+    t: &Target,
+    config_dir: &std::path::Path,
+    f: impl FnOnce(&str) -> String,
+) -> Result<String, String> {
     let base = match &t.origin {
         Origin::InPlace => std::fs::read_to_string(&t.at).map_err(|e| e.to_string())?,
         Origin::CopyOf(p) => {
             if t.at.exists() {
                 return Err(format!("{} は既にあるのに読めていません", t.at.display()));
             }
-            std::fs::read_to_string(p).map_err(|e| e.to_string())?
+            complete_text(&std::fs::read_to_string(p).map_err(|e| e.to_string())?, config_dir)?
         }
         Origin::CopyOfBuiltIn => {
             if t.at.exists() {
@@ -793,27 +893,61 @@ pub fn rewrite(t: &Target, f: impl FnOnce(&str) -> String) -> Result<String, Str
         }
     };
     let fresh = f(&base);
-    // 書く前に読めることを確かめます。読めない字を書くと、次に開いたとき
-    // 「テンプレートが読めない」になります
+    // Check that it reads before writing: a text that does not read would say the format
+    // cannot be read the next time the document is opened
     parse(&fresh)?;
+    if let Some(d) = t.at.parent() {
+        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+    }
     std::fs::write(&t.at, &fresh).map_err(|e| e.to_string())?;
     Ok(fresh)
 }
 
-/// 書き出し先ごとのテンプレートのファイル名(`テンプレート-印刷.toml`)。
-pub fn purpose_template_name(purpose: &str) -> String {
-    format!("テンプレート-{purpose}.toml")
+/// Puts a copy of the format `name` into `<dir>/書式/` when the folder has none, and returns the
+/// files written (none when the folder already has the format or nothing has it to copy).
+///
+/// The source is the shared format (`<config>/書式/`, then the old `<config>/templates/`), or
+/// else the format of the folder the document came from (`from_dir`, for Save As into another
+/// folder). The purpose variants (`-印刷`, `-web`) are copied with it. A copy is written
+/// complete (see [`complete`]) and is not changed when the shared file changes later.
+pub fn put_copy(
+    dir: &std::path::Path,
+    name: &str,
+    config_dir: &std::path::Path,
+    from_dir: Option<&std::path::Path>,
+) -> Result<Vec<std::path::PathBuf>, String> {
+    let mut made = Vec::new();
+    if find_in_folder(dir, Some(name), None).is_some() {
+        return Ok(made);
+    }
+    for purpose in [None, Some("印刷"), Some("web")] {
+        let source = find_shared(config_dir, name, purpose).or_else(|| {
+            let d = from_dir.filter(|d| *d != dir)?;
+            find_in_folder(d, Some(name), purpose)
+        });
+        let Some(source) = source else { continue };
+        let at = format_file(dir, name, purpose);
+        if at.exists() {
+            continue;
+        }
+        let text = std::fs::read_to_string(&source).map_err(|e| format!("{}: {e}", source.display()))?;
+        let fresh = complete_text(&text, config_dir).map_err(|e| format!("{}: {e}", source.display()))?;
+        std::fs::create_dir_all(dir.join(FORMAT_DIR)).map_err(|e| e.to_string())?;
+        std::fs::write(&at, fresh).map_err(|e| e.to_string())?;
+        made.push(at);
+    }
+    Ok(made)
 }
 
-/// 利用者の標準テンプレート。無ければ同梱の既定。
+/// The standard format of this machine; the built-in default when there is none.
 ///
-/// **壊れていても落ちません。** 手で書く物なので、書き方を間違えたときに
-/// アプリが開かなくなるのは困ります。そのときは既定に落ちます。
+/// **It does not stop when the file is broken.** The file is written by hand, and an app that
+/// does not open because of a typo would be a trouble. It falls back to the default then.
 pub fn user_theme(config_dir: &std::path::Path) -> Theme {
-    // **段ごとに畳んでから重ねます。** 自分のテンプレートが `[文書.en]`
-    // でしか大きさを言っていなくても、英語の画面ならそれが効きます
+    // Each level is folded to the current language before they are stacked, so a standard that
+    // only says the size under `[文書.en]` works on an English screen
     let default_of = default_theme().for_current_language();
-    match read_theme(&config_dir.join(user_template_name())) {
+    match find_standard(config_dir).and_then(|p| read_theme(&p)) {
         Some(th) => merge(th.for_current_language(), default_of),
         None => default_of,
     }
@@ -3153,22 +3287,28 @@ mod tests {
         assert_eq!(rename_section(from, "スタイル.無い", "スタイル.何か"), from);
     }
 
-    /// 書き先の決め。**配られた物は書き替えず、文書の隣に写しを作る**
+    /// Where a format is written: always `書式/<name>.toml` of the document's folder, and a
+    /// handed-out format is copied there instead of being changed
     #[test]
     fn write_target_follows_the_handout_rule() {
         let dir = std::path::Path::new("/綴り");
-        let here = dir.join("テンプレート.toml");
-        // 隣の物を着ている — その場で書く
+        let here = dir.join("書式").join("標準.toml");
+        // The format of the folder is worn: it is written in place
         let t = write_target(dir, None, Some(&here), None);
         assert_eq!(t, Target { at: here.clone(), origin: Origin::InPlace });
         assert!(!t.copies());
-        // 名指しで置き場の物を着ている — 隣に同じ名前の写し
-        let far = std::path::Path::new("/home/x/.config/officework/templates/社内標準.toml");
+        // The shared format is worn: a copy of the same name in the folder
+        let far = std::path::Path::new("/home/x/.config/officework/書式/社内標準.toml");
         let t = write_target(dir, Some("社内標準"), Some(far), None);
-        assert_eq!(t.at, dir.join("社内標準.toml"));
+        assert_eq!(t.at, dir.join("書式").join("社内標準.toml"));
         assert_eq!(t.origin, Origin::CopyOf(far.to_path_buf()));
-        // 何も着ていない — この機械の標準があればそれ、無ければ同梱の既定
-        let user = std::path::Path::new("/home/x/.config/officework/テンプレート.toml");
+        // The old file of the folder is worn: it is copied to the new place
+        let old = dir.join("テンプレート.toml");
+        let t = write_target(dir, None, Some(&old), None);
+        assert_eq!(t.at, here);
+        assert_eq!(t.origin, Origin::CopyOf(old));
+        // Nothing is worn: the standard of this machine if there is one, else the built-in default
+        let user = std::path::Path::new("/home/x/.config/officework/書式/標準.toml");
         let t = write_target(dir, None, None, Some(user));
         assert_eq!(t.origin, Origin::CopyOf(user.to_path_buf()));
         let t = write_target(dir, None, None, None);
@@ -3176,43 +3316,146 @@ mod tests {
         assert_eq!(t.at, here);
     }
 
-    /// 写しを作って直す。**元は変わらず、写しは読める字になっている**
+    fn scratch(tag: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("theme-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// Make a copy and edit it. The original does not change, and the copy is complete
     #[test]
     fn rewrite_copies_then_edits_and_leaves_the_original() {
-        let tmp = std::env::temp_dir().join(format!("theme-rewrite-{}", std::process::id()));
-        let handout_dir = tmp.join("配布");
+        let tmp = scratch("rewrite");
+        let config = tmp.join("設定");
+        let handout_dir = config.join("書式");
         let doc_dir = tmp.join("綴り");
         std::fs::create_dir_all(&handout_dir).unwrap();
         std::fs::create_dir_all(&doc_dir).unwrap();
         let handout = handout_dir.join("社内標準.toml");
-        let original = "# 配られた物\n[スタイル.本文]\n大きさ = 10.5\n";
+        let original = "# handed out\n[スタイル.本文]\n大きさ = 10.5\n";
         std::fs::write(&handout, original).unwrap();
         let t = write_target(&doc_dir, Some("社内標準"), Some(&handout), None);
         let def = StyleDef { name: "本文".into(), size_pt: Some(12.0), ..Default::default() };
-        let fresh = rewrite(&t, |src| put_style(src, &def)).unwrap();
-        assert!(fresh.contains("# 配られた物"), "写しに元の注釈が無い");
-        assert_eq!(std::fs::read_to_string(&handout).unwrap(), original, "配られた物が変わった");
-        let th = read_theme(&t.at).expect("写しが読めない");
+        rewrite(&t, &config, |src| put_style(src, &def)).unwrap();
+        assert_eq!(std::fs::read_to_string(&handout).unwrap(), original, "the handed-out file changed");
+        assert_eq!(t.at, doc_dir.join("書式").join("社内標準.toml"));
+        let th = read_theme(&t.at).expect("the copy does not read");
         assert_eq!(th.style("本文").unwrap().size_pt, Some(12.0));
-        // 2回目は写しをその場で書く
+        assert!(th.style("見出し1").is_some(), "the copy lacks the built-in styles: it is not complete");
+        // The second time the copy is written in place
         let t2 = write_target(&doc_dir, Some("社内標準"), Some(&t.at), None);
         assert_eq!(t2.origin, Origin::InPlace);
         let def2 = StyleDef { name: "本文".into(), size_pt: Some(13.0), ..Default::default() };
-        rewrite(&t2, |src| put_style(src, &def2)).unwrap();
+        rewrite(&t2, &config, |src| put_style(src, &def2)).unwrap();
         assert_eq!(read_theme(&t.at).unwrap().style("本文").unwrap().size_pt, Some(13.0));
-        // 同梱の既定からの写しも読める
+        // A copy of the built-in default reads too
         let t3 = write_target(&doc_dir, None, None, None);
-        rewrite(&t3, |src| put_style(src, &def)).unwrap();
-        let th3 = read_theme(&t3.at).expect("既定の写しが読めない");
+        rewrite(&t3, &config, |src| put_style(src, &def)).unwrap();
+        let th3 = read_theme(&t3.at).expect("the copy of the default does not read");
         assert_eq!(th3.style("本文").unwrap().size_pt, Some(12.0));
-        assert!(th3.style("見出し1").is_some(), "既定のスタイルが写っていない");
-        // 写し先に読めないファイルがあれば書かない
+        assert!(th3.style("見出し1").is_some(), "the default styles are not in the copy");
+        // Nothing is written over a file that exists and could not be read
         let broken_dir = tmp.join("壊れ");
-        std::fs::create_dir_all(&broken_dir).unwrap();
-        std::fs::write(broken_dir.join("テンプレート.toml"), "[知らない節]\n").unwrap();
+        std::fs::create_dir_all(broken_dir.join("書式")).unwrap();
+        std::fs::write(broken_dir.join("書式/標準.toml"), "[知らない節]\n").unwrap();
         let t4 = write_target(&broken_dir, None, None, None);
-        assert!(rewrite(&t4, |s| s.to_string()).is_err());
-        assert_eq!(std::fs::read_to_string(broken_dir.join("テンプレート.toml")).unwrap(), "[知らない節]\n");
+        assert!(rewrite(&t4, &config, |s| s.to_string()).is_err());
+        assert_eq!(std::fs::read_to_string(broken_dir.join("書式/標準.toml")).unwrap(), "[知らない節]\n");
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    /// The lookup of a folder: a named format, the standard, and every old form
+    #[test]
+    fn a_folder_finds_its_formats_by_name_and_the_old_forms() {
+        let tmp = scratch("find");
+        let d = tmp.join("a");
+        std::fs::create_dir_all(d.join("書式")).unwrap();
+        let touch = |p: std::path::PathBuf| std::fs::write(p, "[文書]\n大きさ = 11\n").unwrap();
+        // Two formats in one folder, each found by its own name
+        touch(d.join("書式/通知文.toml"));
+        touch(d.join("書式/報告書.toml"));
+        assert_eq!(find_in_folder(&d, Some("通知文"), None), Some(d.join("書式/通知文.toml")));
+        assert_eq!(find_in_folder(&d, Some("報告書"), None), Some(d.join("書式/報告書.toml")));
+        assert_eq!(find_in_folder(&d, Some("無い"), None), None);
+        // Without a name: 書式/標準.toml, else the old テンプレート.toml
+        assert_eq!(find_in_folder(&d, None, None), None);
+        touch(d.join("テンプレート.toml"));
+        assert_eq!(find_in_folder(&d, None, None), Some(d.join("テンプレート.toml")));
+        touch(d.join("書式/標準.toml"));
+        assert_eq!(find_in_folder(&d, None, None), Some(d.join("書式/標準.toml")));
+        // The old form beside the document, by name; the new place wins
+        touch(d.join("旧.toml"));
+        assert_eq!(find_in_folder(&d, Some("旧"), None), Some(d.join("旧.toml")));
+        touch(d.join("書式/旧.toml"));
+        assert_eq!(find_in_folder(&d, Some("旧"), None), Some(d.join("書式/旧.toml")));
+        // Purpose variants
+        touch(d.join("テンプレート-印刷.toml"));
+        assert_eq!(find_in_folder(&d, None, Some("印刷")), Some(d.join("テンプレート-印刷.toml")));
+        touch(d.join("書式/通知文-web.toml"));
+        assert_eq!(find_in_folder(&d, Some("通知文"), Some("web")), Some(d.join("書式/通知文-web.toml")));
+        // Another folder does not see this folder's formats
+        let other = tmp.join("b");
+        std::fs::create_dir_all(&other).unwrap();
+        assert_eq!(find_in_folder(&other, Some("通知文"), None), None);
+        assert_eq!(find_in_folder(&other, None, None), None);
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    /// The shared formats and the standard of the machine, new and old places
+    #[test]
+    fn the_config_folder_has_shared_formats_and_the_standard() {
+        let tmp = scratch("shared");
+        let c = tmp.join("設定");
+        std::fs::create_dir_all(c.join("書式")).unwrap();
+        std::fs::create_dir_all(c.join("templates")).unwrap();
+        assert_eq!(find_shared(&c, "配布", None), None);
+        std::fs::write(c.join("templates/配布.toml"), "[文書]\n大きさ = 12\n").unwrap();
+        assert_eq!(find_shared(&c, "配布", None), Some(c.join("templates/配布.toml")), "the old place is not read");
+        std::fs::write(c.join("書式/配布.toml"), "[文書]\n大きさ = 13\n").unwrap();
+        assert_eq!(find_shared(&c, "配布", None), Some(c.join("書式/配布.toml")));
+        assert_eq!(find_standard(&c), None);
+        std::fs::write(c.join("テンプレート.toml"), "[文書]\n大きさ = 14\n").unwrap();
+        assert_eq!(find_standard(&c), Some(c.join("テンプレート.toml")));
+        assert_eq!(user_theme(&c).size_pt, Some(14.0));
+        std::fs::write(c.join("書式/標準.toml"), "[文書]\n大きさ = 15\n").unwrap();
+        assert_eq!(find_standard(&c), Some(c.join("書式/標準.toml")));
+        assert_eq!(user_theme(&c).size_pt, Some(15.0));
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    /// A copy from the shared folder is complete and does not follow the shared file afterwards
+    #[test]
+    fn put_copy_writes_a_complete_independent_copy() {
+        let tmp = scratch("copy");
+        let c = tmp.join("設定");
+        let d = tmp.join("綴り");
+        std::fs::create_dir_all(c.join("書式")).unwrap();
+        std::fs::create_dir_all(&d).unwrap();
+        // The shared format says only the size of the body; the machine standard says the paper
+        std::fs::write(c.join("書式/通知文.toml"), "[スタイル.本文]\n大きさ = 12\n").unwrap();
+        std::fs::write(c.join("書式/通知文-印刷.toml"), "[スタイル.本文]\n大きさ = 9\n").unwrap();
+        std::fs::write(c.join("書式/標準.toml"), "[ページ]\n用紙 = \"B5\"\n余白 = 15\n").unwrap();
+        let made = put_copy(&d, "通知文", &c, None).unwrap();
+        assert_eq!(made, vec![d.join("書式/通知文.toml"), d.join("書式/通知文-印刷.toml")]);
+        let th = read_theme(&d.join("書式/通知文.toml")).unwrap();
+        assert_eq!(th.style("本文").unwrap().size_pt, Some(12.0));
+        assert!(th.page.is_some(), "the machine standard is not in the copy: it is not complete");
+        assert!(th.style("見出し1").is_some(), "the built-in styles are not in the copy");
+        // Change the shared file and the machine standard: the copy does not follow
+        std::fs::write(c.join("書式/通知文.toml"), "[スタイル.本文]\n大きさ = 20\n").unwrap();
+        std::fs::write(c.join("書式/標準.toml"), "[ページ]\n用紙 = \"A3\"\n").unwrap();
+        let again = read_theme(&d.join("書式/通知文.toml")).unwrap();
+        assert_eq!(again, th);
+        // Putting it again writes nothing (the folder has the format)
+        assert!(put_copy(&d, "通知文", &c, None).unwrap().is_empty());
+        // A name nobody has: nothing is made
+        assert!(put_copy(&d, "無い", &c, None).unwrap().is_empty());
+        // Save As into another folder takes the format of the folder the document came from
+        let e = tmp.join("別");
+        std::fs::create_dir_all(&e).unwrap();
+        let made = put_copy(&e, "通知文", &tmp.join("空"), Some(&d)).unwrap();
+        assert_eq!(made.len(), 2);
         std::fs::remove_dir_all(&tmp).ok();
     }
 
@@ -3233,13 +3476,14 @@ mod tests {
         meaning.template = Some("報告書".into());
         let tmp = std::env::temp_dir().join(format!("theme-distill-{}", std::process::id()));
         std::fs::create_dir_all(&tmp).unwrap();
-        std::fs::write(tmp.join("報告書.toml"), write(&th)).unwrap();
+        std::fs::create_dir_all(tmp.join("書式")).unwrap();
+        std::fs::write(tmp.join("書式/報告書.toml"), write(&th)).unwrap();
         std::fs::write(tmp.join("報告書.adoc"), crate::adoc::write(&meaning)).unwrap();
         // 開き直す
         let text = std::fs::read_to_string(tmp.join("報告書.adoc")).unwrap();
         let (again, _) = crate::adoc::parse_full(&text).expect("本文が読めない");
         assert_eq!(again.template.as_deref(), Some("報告書"));
-        let th2 = read_theme(&tmp.join("報告書.toml")).expect("テンプレートが読めない");
+        let th2 = read_theme(&tmp.join("書式/報告書.toml")).expect("テンプレートが読めない");
         let shown = compose(&again, &th2);
         let sizes: Vec<Option<f32>> =
             shown.paragraphs().map(|p| p.runs.first().and_then(|r| r.size_pt)).collect();
