@@ -3107,6 +3107,168 @@ mod marker_tests {
         let _ = std::fs::remove_file(&shared_at);
     }
 
+    /// **New from an .adoc template whose format is only in the working folder** (`書式/` of the
+    /// folder, nothing shared): the untitled document takes its look from the working folder, the
+    /// folder it will be saved into.
+    #[gpui::test]
+    fn new_from_a_template_wears_the_format_of_the_working_folder(cx: &mut gpui::TestAppContext) {
+        let name = format!("通知文{}", std::process::id());
+        let dir = std::env::temp_dir().join(format!("writer-new-tmpl-wf-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("テンプレート")).unwrap();
+        std::fs::write(fdir(&dir).join(format!("{name}.toml")), "[スタイル.見出し1]\n大きさ = 31\n").unwrap();
+        let tmpl = dir.join("テンプレート").join("通知.adoc");
+        std::fs::write(&tmpl, format!(":書式: {name}\n\n== お知らせ\n\n本文です。\n")).unwrap();
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _cx| {
+            this.chosen_folder = Some(dir.clone());
+            this.new_from_template(tmpl.clone());
+            assert_eq!(this.path, None);
+            assert_eq!(h1_size(this), Some(31.0), "the folder's format is not worn: {}", this.status);
+            assert_eq!(this.tmpl_path.as_deref(), Some(fdir(&dir).join(format!("{name}.toml")).as_path()));
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The fixture of the Save As tests: folder `a` holds the document and its format `名前` (size 26
+    /// for a heading), folder `b` holds a format of the same name with the size `b_size` (None: none)
+    fn format_fixture(this: &mut Writer, tag: &str, code: bool, b_size: Option<f32>) -> (PathBuf, PathBuf, String) {
+        let name = format!("通知文{tag}{}", std::process::id());
+        let root = std::env::temp_dir().join(format!("writer-fmt-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (a, b) = (root.join("a"), root.join("b"));
+        std::fs::write(fdir(&a).join(format!("{name}.toml")), "[スタイル.見出し1]\n大きさ = 26\n").unwrap();
+        std::fs::create_dir_all(&b).unwrap();
+        if let Some(sz) = b_size {
+            std::fs::write(fdir(&b).join(format!("{name}.toml")), format!("[スタイル.見出し1]\n大きさ = {sz}\n")).unwrap();
+        }
+        std::fs::write(a.join("文書.adoc"), format!(":書式: {name}\n\n== 見出し\n\n本文。\n")).unwrap();
+        this.code_open = code;
+        this.open(a.join("文書.adoc"));
+        assert_eq!(this.code.is_some(), code);
+        assert_eq!(this.format_name_now().as_deref(), Some(name.as_str()));
+        (a, b, name)
+    }
+
+    /// **Save As into a folder with a format of the same name** (SEKKEI, "別のフォルダーへ保存した
+    /// ときの書式"). The same look: nothing is asked. Another look: the save waits; "use the
+    /// folder's format" copies nothing; "copy under another name" copies `名前-2` and the saved
+    /// document names it; cancelling saves nothing. Checked for the text view and the page view.
+    #[gpui::test]
+    fn save_as_into_a_folder_with_the_same_format_name(cx: &mut gpui::TestAppContext) {
+        for code in [false, true] {
+            let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+            w.update(cx, |this, _cx| {
+                let size_of = |f: &std::path::Path| {
+                    kumihan::theme::read_theme(f).unwrap().styles.iter().find(|s| s.name == "見出し1").unwrap().size_pt
+                };
+                // The same look (a copy written complete is not byte-equal): nothing is asked
+                let (a, b, name) = format_fixture(this, "same", code, None);
+                kumihan::theme::put_copy(&b, &name, &ui::settings::dir(), Some(&a)).unwrap();
+                this.save_to(b.join("x.adoc"));
+                assert!(this.fmt_ask.is_none(), "asked about a format with the same look");
+                assert!(b.join("x.adoc").is_file(), "{}", this.status);
+
+                // Another look: the save waits and nothing is written
+                let (a, b, name) = format_fixture(this, "diff", code, Some(40.0));
+                let theirs = fdir(&b).join(format!("{name}.toml"));
+                let before = std::fs::read_to_string(&theirs).unwrap();
+                this.save_to(b.join("x.adoc"));
+                assert!(this.fmt_ask.is_some(), "not asked: {}", this.status);
+                assert!(!b.join("x.adoc").exists(), "saved before the answer");
+                // Cancel: nothing is saved
+                this.format_answer(None);
+                assert!(this.fmt_ask.is_none() && !b.join("x.adoc").exists());
+                // Use the folder's format: no copy, and the folder's file stays
+                this.save_to(b.join("x.adoc"));
+                this.format_answer(Some(false));
+                assert!(std::fs::read_to_string(b.join("x.adoc")).unwrap().contains(&format!(":書式: {name}")));
+                assert_eq!(std::fs::read_to_string(&theirs).unwrap(), before, "the folder's format was changed");
+                assert!(!fdir(&b).join(format!("{name}-2.toml")).exists(), "a copy was made");
+                assert_eq!(this.path.as_deref(), Some(b.join("x.adoc").as_path()));
+
+                // Copy under another name: `-2` is written, the document names it
+                let (a, b, name) = format_fixture(this, "copy", code, Some(40.0));
+                let theirs = fdir(&b).join(format!("{name}.toml"));
+                let before = std::fs::read_to_string(&theirs).unwrap();
+                this.save_to(b.join("y.adoc"));
+                assert!(this.fmt_ask.is_some());
+                this.format_answer(Some(true));
+                let copy = fdir(&b).join(format!("{name}-2.toml"));
+                assert!(copy.is_file(), "no copy: {}", this.status);
+                assert_eq!(size_of(&copy), Some(26.0), "the copy has another look");
+                assert_eq!(std::fs::read_to_string(&theirs).unwrap(), before, "the folder's format was changed");
+                let saved = std::fs::read_to_string(b.join("y.adoc")).unwrap();
+                assert!(saved.contains(&format!(":書式: {name}-2")), "{saved}");
+                assert!(!saved.contains(&format!(":書式: {name}\n")), "{saved}");
+                assert_eq!(this.format_name_now().as_deref(), Some(format!("{name}-2").as_str()));
+                assert!(!this.dirty, "the document is still marked as changed");
+                // A second copy takes `-3`
+                let _ = std::fs::remove_dir_all(a.parent().unwrap());
+            });
+        }
+    }
+
+    /// **The format found for display is copied into the folder saved to.** An untitled document
+    /// made from a template looks in the folder it will be saved into, then beside the template,
+    /// then in the shared folder; on save the copy goes to the save folder. Checked for the text
+    /// view (the .adoc opens beside its pages) and the page view.
+    #[gpui::test]
+    fn a_new_document_from_a_template_finds_its_format_and_copies_it_on_save(cx: &mut gpui::TestAppContext) {
+        for code in [false, true] {
+            let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+            w.update(cx, |this, _cx| {
+                let pid = std::process::id();
+                let size_of_h1 = |this: &Writer| {
+                    if this.code.is_some() {
+                        let th = this.job_now().unwrap().theme;
+                        th.styles.iter().find(|s| s.name == "見出し1").and_then(|s| s.size_pt)
+                    } else {
+                        h1_size(this)
+                    }
+                };
+                for (tag, place, size) in [("wf", 0, 31.0), ("tf", 1, 33.0), ("sh", 2, 35.0)] {
+                    let name = format!("通知文{tag}{code}{pid}");
+                    let root = std::env::temp_dir().join(format!("writer-newfmt-{tag}-{code}-{pid}"));
+                    let _ = std::fs::remove_dir_all(&root);
+                    let (work, tdir) = (root.join("work"), root.join("work").join("テンプレート"));
+                    std::fs::create_dir_all(&tdir).unwrap();
+                    let toml = format!("[スタイル.見出し1]\n大きさ = {size}\n");
+                    let shared_at = ui::settings::dir().join("書式").join(format!("{name}.toml"));
+                    match place {
+                        0 => std::fs::write(fdir(&work).join(format!("{name}.toml")), &toml).unwrap(),
+                        1 => std::fs::write(fdir(&tdir).join(format!("{name}.toml")), &toml).unwrap(),
+                        _ => {
+                            std::fs::create_dir_all(shared_at.parent().unwrap()).unwrap();
+                            std::fs::write(&shared_at, &toml).unwrap();
+                        }
+                    }
+                    let tmpl = tdir.join("通知.adoc");
+                    std::fs::write(&tmpl, format!(":書式: {name}\n\n== お知らせ\n\n本文です。\n")).unwrap();
+                    this.code_open = code;
+                    this.chosen_folder = Some(work.clone());
+                    this.path = None;
+                    this.dirty = false;
+                    this.new_from_template(tmpl.clone());
+                    assert_eq!(this.path, None, "{tag}: not untitled");
+                    assert_eq!(this.code.is_some(), code);
+                    assert_eq!(size_of_h1(this), Some(size), "{tag} (code {code}): the format is not worn: {}", this.status);
+                    // Saved into the working folder: the format is there afterwards
+                    let out = work.join("通知.adoc");
+                    this.save_to(out.clone());
+                    assert!(this.fmt_ask.is_none());
+                    let copy = fdir(&work).join(format!("{name}.toml"));
+                    assert!(copy.is_file(), "{tag} (code {code}): no copy in the folder: {}", this.status);
+                    assert!(std::fs::read_to_string(&out).unwrap().contains(&format!(":書式: {name}")));
+                    // The template itself is not written over
+                    assert!(std::fs::read_to_string(&tmpl).unwrap().contains("お知らせ"));
+                    let _ = std::fs::remove_dir_all(&root);
+                    let _ = std::fs::remove_file(&shared_at);
+                }
+            });
+        }
+    }
+
     /// **名指しがあれば、そちらが勝つ。** 書いてあることが決まりより強い。
     #[gpui::test]
     fn an_explicit_name_beats_the_folder_template(cx: &mut gpui::TestAppContext) {
@@ -4124,6 +4286,9 @@ mod docx_formula_tests {
     /// 2026-08-25 発注者「どうしてフォルダーを開くがないのだ」。
     /// 前は起動のときにしか選べず、動かしている間は替えられませんでした。
     fn open_folder_shows_list(cx: &mut gpui::TestAppContext) {
+        // The open folder of Python is one global shared by the tests that run side by side:
+        // hold the same lock as the macros dialog tests, and put it back
+        let _g = crate::macro_tests::SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         w.update(cx, |this, _cx| {
             // ファイルのページに口があること
@@ -4136,6 +4301,7 @@ mod docx_formula_tests {
             // **綴りの .venv を Python の第一候補にします**
             assert_eq!(pyrun::work_dir(), Some(d), "綴りが Python に伝わっていません");
         });
+        pyrun::set_work_dir(None);
     }
 
     #[gpui::test]

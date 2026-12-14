@@ -710,6 +710,8 @@ pub struct Writer {
     /// AI のパネルが「頼む」でなく「マクロ台本」を聞いている
     /// 終了確認のパネル(未保存の変更があるときに出る。窓の中の中央)
     quit_ask: bool,
+    /// A save waiting for the answer about a format of the same name in the folder
+    fmt_ask: Option<formatask::FormatAsk>,
     /// The folder whose "macros are stopped" notice was closed in this window,
     /// with the count of refused macros at that time (`pyrun::refusals`); a
     /// different folder or a new refusal shows the notice again
@@ -1275,6 +1277,10 @@ impl HasEditor for Writer {
             &mut self.rp_ed
         } else if self.pw_open {
             &mut self.pw_ed
+        } else if self.file_view == 3 && self.tab == 0 {
+            // Checked before `file_field`: a field of the Info page left open must not take
+            // what is typed in the folder search
+            match self.fd_field { 0 => &mut self.fd_term, 2 => &mut self.fd_repl, _ => &mut self.fd_glob }
         } else if self.file_field.is_some() {
             &mut self.prop_ed
         } else if self.find_open && self.find_focus {
@@ -1287,8 +1293,6 @@ impl HasEditor for Writer {
             &mut self.cmt_ed
         } else if self.wm_edit {
             &mut self.wm_ed
-        } else if self.file_view == 3 && self.tab == 0 {
-            match self.fd_field { 0 => &mut self.fd_term, 2 => &mut self.fd_repl, _ => &mut self.fd_glob }
         } else if self.style_new.is_some() {
             &mut self.style_ed
         } else if self.bm_open {
@@ -1358,6 +1362,8 @@ impl HasEditor for Writer {
             &self.rp_ed
         } else if self.pw_open {
             &self.pw_ed
+        } else if self.file_view == 3 && self.tab == 0 {
+            match self.fd_field { 0 => &self.fd_term, 2 => &self.fd_repl, _ => &self.fd_glob }
         } else if self.file_field.is_some() {
             &self.prop_ed
         } else if self.find_typing() {
@@ -1370,8 +1376,6 @@ impl HasEditor for Writer {
             &self.cmt_ed
         } else if self.wm_edit {
             &self.wm_ed
-        } else if self.file_view == 3 && self.tab == 0 {
-            match self.fd_field { 0 => &self.fd_term, 2 => &self.fd_repl, _ => &self.fd_glob }
         } else if self.style_new.is_some() {
             &self.style_ed
         } else if self.bm_open {
@@ -1413,6 +1417,7 @@ impl HasEditor for Writer {
             return;
         }
         if self.chat_open || self.file_field.is_some() || self.fl_job.is_some()
+            || (self.tab == 0 && self.file_view == 3)
             || self.tbl_open || self.rb_open || self.eq_open
             || self.url_open || self.fm_field.is_some() || self.sd_open
             || self.ai_open {
@@ -1827,6 +1832,7 @@ pub(crate) use py::*;
 mod util;
 pub(crate) use util::*;
 mod filepage;
+mod formatask;
 /// エージェント(agent.ja.adoc の段10)。表計算と同じ形で、道具は文書の物
 mod agentloop;
 mod view;

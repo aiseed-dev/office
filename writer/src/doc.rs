@@ -371,6 +371,7 @@ impl Writer {
             sd_kind: kumihan::SdtKind::Text,
             sd_naming: false,
             quit_ask: false,
+            fmt_ask: None,
             folder_notice_closed: None,
             rb_open: false,
             rb_ed: Editor::new(""),
@@ -3239,6 +3240,24 @@ impl Writer {
         }
     }
 
+    /// The file of the format `name` (the standard of the folder without a name) that a document
+    /// at `doc_path` sees: its own folder first, then (for an untitled document made from a
+    /// template) the folder of the template, then the shared folder.
+    pub(crate) fn find_format(&self, name: Option<&str>, doc_path: &std::path::Path) -> Option<PathBuf> {
+        let config = ui::settings::dir();
+        let dir = doc_path.parent();
+        // An untitled document made from a template may find its format beside that template
+        // too: the folder the template is in (`書式/` of it), after the working folder
+        let beside_template = || {
+            let d = self.shown_src.as_deref().filter(|_| self.path.is_none())?.parent()?;
+            kumihan::theme::find_in_folder(d, name, None)
+        };
+        dir
+            .and_then(|d| kumihan::theme::find_in_folder(d, name, None))
+            .or_else(beside_template)
+            .or_else(|| name.and_then(|n| kumihan::theme::find_shared(&config, n, None)))
+    }
+
     /// Finds and reads the format of a document. Returns (the format, where it was read from,
     /// what to say). With no place, no format of a folder is in use.
     ///
@@ -3261,11 +3280,8 @@ impl Writer {
         name: Option<&str>,
         doc_path: &std::path::Path,
     ) -> (kumihan::theme::Theme, Option<PathBuf>, String) {
-        let config = ui::settings::dir();
         let dir = doc_path.parent();
-        let found = dir
-            .and_then(|d| kumihan::theme::find_in_folder(d, name, None))
-            .or_else(|| name.and_then(|n| kumihan::theme::find_shared(&config, n, None)));
+        let found = self.find_format(name, doc_path);
         if let Some(at) = found {
             if let Ok(src) = std::fs::read_to_string(&at) {
                 return match kumihan::theme::parse(&src) {
@@ -4188,6 +4204,19 @@ impl Writer {
         true
     }
 
+    /// The file name the format of the document is looked up from. A saved document looks from its
+    /// own folder. **An untitled one has no folder of its own**, so it looks from the folder it
+    /// will be saved into (the working folder, SEKKEI "別のフォルダーへ保存したときの書式"); only
+    /// the folder of the name counts, the file need not exist. None when there is no folder at all.
+    pub(crate) fn format_lookup_path_opt(&self) -> Option<PathBuf> {
+        self.path.clone().or_else(|| self.template_dir().map(|d| d.join("まだ保存していない.adoc")))
+    }
+
+    /// [`Self::format_lookup_path_opt`], or an empty path (the shared formats only) without a folder
+    pub(crate) fn format_lookup_path(&self) -> PathBuf {
+        self.format_lookup_path_opt().unwrap_or_default()
+    }
+
     /// テンプレートを書く先のフォルダ。開いている文書の隣です。
     ///
     /// まだ保存していない文書には隣が無いので、開いている綴りを使います。
@@ -4203,11 +4232,7 @@ impl Writer {
     /// テンプレートを書いた後に呼びます。書いた字がそのまま画面に効く
     /// ことを、読み直しで確かめる形です。
     fn reload_template(&mut self) {
-        let path = self
-            .path
-            .clone()
-            .or_else(|| self.template_dir().map(|d| d.join("まだ保存していない.adoc")));
-        let Some(path) = path else { return };
+        let Some(path) = self.format_lookup_path_opt() else { return };
         let (th, tp, _) = self.load_template(self.doc.format_name(), &path);
         self.tmpl = th;
         self.tmpl_path = tp;
@@ -5104,7 +5129,7 @@ impl Writer {
         }
     }
 
-    pub(crate) fn save_to(&mut self, p: PathBuf) {
+    pub(crate) fn save_to_now(&mut self, p: PathBuf) {
         // A docx or workbook shown only is not written back (Ctrl+S and the
         // socket come here without the ribbon's check)
         if self.view_only {
@@ -5132,8 +5157,11 @@ impl Writer {
         }
         // The text of an .adoc goes back as it is (src/code.rs)
         if self.code.is_some() && p.extension().and_then(|e| e.to_str()).is_some_and(is_native_ext) {
+            // The format the text sees now, read before the path changes
+            let fmt_source = self.format_source_now();
             match self.save_text_to(&p) {
                 Ok(()) => {
+                    self.copy_format_after_text_save(&p, fmt_source);
                     self.path = Some(p.clone());
                     self.dirty = false;
                     self.drop_recover();

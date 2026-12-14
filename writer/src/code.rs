@@ -325,7 +325,7 @@ pub(crate) fn code_on_open() -> bool {
 /// Everything the other thread needs to make the pages
 pub(crate) struct Job {
     docs: Vec<kumihan::Document>,
-    theme: kumihan::theme::Theme,
+    pub(crate) theme: kumihan::theme::Theme,
     iter: Option<(u32, f64)>,
     notes: Vec<String>,
     /// A template to fill with the text as data, in place of laying the
@@ -545,7 +545,7 @@ impl Writer {
     pub(crate) fn job_now(&self) -> Result<Job, String> {
         let text = self.doc.body_text();
         let (docs, notes) = kumihan::adoc::parse_many_full(&text).map_err(|e| e.to_string())?;
-        let path = self.path.clone().unwrap_or_default();
+        let path = self.format_lookup_path();
         let fill = fill_of(&docs, &text, &path);
         let (theme, _, _) = if fill.is_some() {
             (kumihan::theme::default_theme(), None, String::new())
@@ -610,7 +610,7 @@ impl Writer {
         self.flush_target();
         let text = self.doc.body_text();
         let (docs, _) = kumihan::adoc::parse_many_full(&text).map_err(|e| e.to_string())?;
-        let path = self.path.clone().unwrap_or_default();
+        let path = self.format_lookup_path();
         let (theme, tmpl_path, _) = self.load_template(docs.first().and_then(|d| d.format_name()), &path);
         let first = docs.first().cloned().unwrap_or_default();
         let target = self.target;

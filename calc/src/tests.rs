@@ -11193,3 +11193,62 @@ mod chart_gallery_tests {
         });
     }
 }
+
+#[cfg(test)]
+mod file_page_keys_tests {
+    use crate::*;
+    use gpui::EntityInputHandler;
+
+    struct Blank;
+    impl gpui::Render for Blank {
+        fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+            gpui::div()
+        }
+    }
+
+    /// **Keys typed in a field of the File page belong to that field alone** (2026-12-14). They
+    /// used to start a cell edit as well: the title got `*` and A1 was emptied.
+    #[gpui::test]
+    fn typing_in_a_file_page_field_does_not_touch_the_sheet(cx: &mut gpui::TestAppContext) {
+        let calc = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        let win = cx.add_window(|_, _| Blank);
+        let a1 = Pos::parse("A1").unwrap();
+        calc.update(cx, |this, _| {
+            this.book.sheets[0].set(a1, book::Cell::input("5"));
+            this.cursor = a1;
+            this.sync_input();
+            this.dirty = false;
+            this.tab = 0;
+            this.file_view = 3;
+            this.fd_field = 0;
+        });
+        win.update(cx, |_, window, cx| {
+            calc.update(cx, |this, cx| {
+                this.replace_text_in_range(None, "foo", window, cx);
+                this.replace_text_in_range(None, " ", window, cx);
+                this.replace_text_in_range(None, "bar", window, cx);
+                this.a_left(&ui::Left, window, cx);
+                this.a_backspace(&ui::Backspace, window, cx);
+                this.a_delete(&ui::Delete, window, cx);
+            });
+        })
+        .unwrap();
+        calc.update(cx, |this, _| {
+            assert_eq!(this.fd_term.text(), "foo b", "the text did not go to the search field");
+            assert_eq!(this.sheet().get(a1).map(|c| c.editable()).unwrap_or_default(), "5", "A1 changed");
+            assert_eq!(this.input.text(), "5", "a cell edit was started");
+            assert!(!this.dirty, "the book was marked as changed");
+            // The replacement field is the next one
+            this.fd_field = 2;
+        });
+        win.update(cx, |_, window, cx| {
+            calc.update(cx, |this, cx| this.replace_text_in_range(None, "baz", window, cx));
+        })
+        .unwrap();
+        calc.update(cx, |this, _| {
+            assert_eq!(this.fd_repl.text(), "baz");
+            assert_eq!(this.fd_term.text(), "foo b");
+            assert!(!this.dirty);
+        });
+    }
+}

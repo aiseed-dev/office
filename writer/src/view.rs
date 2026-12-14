@@ -1574,7 +1574,7 @@ impl Render for Writer {
         // family has none here); `ui::uifont` picks it for the UI language and the OS
         let ui_font: SharedString = ui::uifont::ui_family().map(SharedString::from)
             .unwrap_or_else(|| self.font_name.clone());
-        div().size_full().flex().flex_col().bg(th_desk)
+        let root = div().size_full().flex().flex_col().bg(th_desk)
             .font_family(ui_font)
             // **一覧は窓の根に置きます**(2026-08-20。手順2)。編集の面の
             // 中に置くとリボンの高さぶん下から始まるので、押したボタンの
@@ -1587,102 +1587,10 @@ impl Render for Writer {
             // popup or button stopped the press) closes it if nothing changed
             .capture_any_mouse_down(cx.listener(|this: &mut Writer, _, _, _| this.popups_note_press()))
             .on_any_mouse_down(cx.listener(|this: &mut Writer, _, _, cx| this.popups_press_outside(cx)))
-            // Keys on a selection across texts, the way Word takes them.
-            // Delete, Backspace, Cut and Copy have their own actions. A letter
-            // or Enter replaces the selection: it goes, and the key then puts
-            // its text where it began. Any other key (the arrows and the
-            // like) ends the selection
-            .capture_key_down(cx.listener(|this: &mut Writer, e: &gpui::KeyDownEvent, _, cx| {
-                if this.hirosa.is_none() {
-                    return;
-                }
-                let k = &e.keystroke;
-                let mods = k.modifiers.platform || k.modifiers.control;
-                let own_action = matches!(k.key.as_str(), "backspace" | "delete")
-                    || (mods && matches!(k.key.as_str(), "c" | "x"));
-                let shushoku = matches!(k.key.as_str(), "shift" | "control" | "alt" | "platform" | "function" | "cmd" | "ctrl");
-                if own_action || shushoku {
-                    return;
-                }
-                let utsu = !mods && (k.key_char.as_deref().is_some_and(|c| !c.is_empty()) || k.key == "enter");
-                if utsu {
-                    this.hirosa_kesu();
-                } else {
-                    this.hirosa = None;
-                }
-                cx.notify();
-            }))
-            // The format painter takes a selection made with the keyboard when the key that
-            // extended it (or Shift) is let go
-            .on_key_up(cx.listener(|this: &mut Writer, e: &gpui::KeyUpEvent, _, cx| {
-                if this.painter.is_some() && this.ed.has_selection() && !this.drag_select {
-                    let k = e.keystroke.key.as_str();
-                    if matches!(k, "shift" | "left" | "right" | "up" | "down" | "home" | "end" | "pageup" | "pagedown") {
-                        this.painter_apply();
-                        cx.notify();
-                    }
-                }
-            }))
-            .on_action(cx.listener(Writer::backspace))
-            .on_action(cx.listener(Writer::delete))
-            .on_action(cx.listener(Writer::left))
-            .on_action(cx.listener(Writer::right))
-            .on_action(cx.listener(Writer::select_left))
-            .on_action(cx.listener(Writer::select_right))
-            .on_action(cx.listener(Writer::select_all))
-            .on_action(cx.listener(Writer::up))
-            .on_action(cx.listener(Writer::down))
-            .on_action(cx.listener(Writer::select_up))
-            .on_action(cx.listener(Writer::select_down))
-            .on_action(cx.listener(Writer::word_left))
-            .on_action(cx.listener(Writer::word_right))
-            .on_action(cx.listener(Writer::select_word_left))
-            .on_action(cx.listener(Writer::select_word_right))
-            .on_action(cx.listener(Writer::a_tab))
-            .on_action(cx.listener(Writer::a_shift_tab))
-            .on_action(cx.listener(Writer::page_up))
-            .on_action(cx.listener(Writer::page_down))
-            .on_action(cx.listener(Writer::select_page_up))
-            .on_action(cx.listener(Writer::select_page_down))
-            .on_action(cx.listener(Writer::select_home))
-            .on_action(cx.listener(Writer::select_end))
-            .on_action(cx.listener(Writer::do_find))
-            .on_action(cx.listener(Writer::do_print))
-            .on_action(cx.listener(Writer::do_fullscreen))
-            .on_action(cx.listener(Writer::do_save_as_key))
-            .on_action(cx.listener(Writer::do_zoom_reset))
-            .on_action(cx.listener(Writer::do_help))
-            .on_action(cx.listener(Writer::do_ins_date))
-            .on_action(cx.listener(Writer::do_ins_time))
-            .on_action(cx.listener(Writer::do_update_fields))
-            .on_action(cx.listener(Writer::do_bold))
-            .on_action(cx.listener(Writer::do_italic))
-            .on_action(cx.listener(Writer::do_underline))
-            .on_action(cx.listener(Writer::do_strikeout))
-            .on_action(cx.listener(Writer::do_ins_link))
-            .on_action(cx.listener(Writer::a_context_menu))
-            .on_action(cx.listener(Writer::a_cancel))
-            .on_action(cx.listener(Writer::doc_home))
-            .on_action(cx.listener(Writer::doc_end))
-            .on_action(cx.listener(Writer::home))
-            .on_action(cx.listener(Writer::end))
-            .on_action(cx.listener(Writer::enter))
-            .on_action(cx.listener(Writer::copy))
-            .on_action(cx.listener(Writer::cut))
-            .on_action(cx.listener(Writer::paste))
-            .on_action(cx.listener(Writer::undo))
-            .on_action(cx.listener(Writer::redo))
-            .on_action(cx.listener(Writer::do_save))
-            .on_action(cx.listener(Writer::do_open))
-            .on_action(cx.listener(Writer::do_quit))
-            // 定番の増強(2026-08-14)
-            .on_action(cx.listener(Writer::do_align_left))
-            .on_action(cx.listener(Writer::do_align_center))
-            .on_action(cx.listener(Writer::do_align_right))
-            .on_action(cx.listener(Writer::do_align_justify))
-            .on_action(cx.listener(Writer::do_page_break))
-            .on_action(cx.listener(Writer::do_font_bigger))
-            .on_action(cx.listener(Writer::do_font_smaller))
+            ;
+        let root = Writer::key_handlers(root, cx);
+        root
+            // (the key handlers are added by `Writer::key_handlers`)
             .children((!part).then_some(bar))
             // **ファイルのタブはリボンのすぐ下**(Zed と同じ位置)
             .children(files_bar.filter(|_| !part))
@@ -1871,6 +1779,8 @@ impl Render for Writer {
             .children(symbol_panel)
             .children(tbl_panel)
             .children(dlg_panel)
+            // The question before saving into a folder with a format of the same name
+            .children(self.format_ask_panel(cx))
             .children(fl_panel)
             .children(user_font_panel)
             .children(date_panel)
@@ -2000,8 +1910,8 @@ impl gpui::Render for Tip {
 
 /// 入力ハンドラは **paint のときに窓へ差す**(GPUI の作法)。
 /// 何も描かない要素だが、これが無いと IME もキー入力も届かない。
-struct InputSink {
-    view: Entity<Writer>,
+pub(crate) struct InputSink {
+    pub(crate) view: Entity<Writer>,
 }
 
 impl IntoElement for InputSink {
@@ -2318,4 +2228,109 @@ pub(crate) fn tsuranari_no_owari(cells: &[kumihan::Cell], i: usize) -> usize {
         j += 1;
     }
     j
+}
+
+
+impl Writer {
+    /// The key and action handlers of the editor. Both the editor's own root and the File page
+    /// (drawn by officework when embedded) take them, so keys reach the focused field alike.
+    pub(crate) fn key_handlers(root: gpui::Div, cx: &mut Context<Self>) -> gpui::Div {
+        root
+            // Keys on a selection across texts, the way Word takes them.
+            // Delete, Backspace, Cut and Copy have their own actions. A letter
+            // or Enter replaces the selection: it goes, and the key then puts
+            // its text where it began. Any other key (the arrows and the
+            // like) ends the selection
+            .capture_key_down(cx.listener(|this: &mut Writer, e: &gpui::KeyDownEvent, _, cx| {
+                if this.hirosa.is_none() {
+                    return;
+                }
+                let k = &e.keystroke;
+                let mods = k.modifiers.platform || k.modifiers.control;
+                let own_action = matches!(k.key.as_str(), "backspace" | "delete")
+                    || (mods && matches!(k.key.as_str(), "c" | "x"));
+                let shushoku = matches!(k.key.as_str(), "shift" | "control" | "alt" | "platform" | "function" | "cmd" | "ctrl");
+                if own_action || shushoku {
+                    return;
+                }
+                let utsu = !mods && (k.key_char.as_deref().is_some_and(|c| !c.is_empty()) || k.key == "enter");
+                if utsu {
+                    this.hirosa_kesu();
+                } else {
+                    this.hirosa = None;
+                }
+                cx.notify();
+            }))
+            // The format painter takes a selection made with the keyboard when the key that
+            // extended it (or Shift) is let go
+            .on_key_up(cx.listener(|this: &mut Writer, e: &gpui::KeyUpEvent, _, cx| {
+                if this.painter.is_some() && this.ed.has_selection() && !this.drag_select {
+                    let k = e.keystroke.key.as_str();
+                    if matches!(k, "shift" | "left" | "right" | "up" | "down" | "home" | "end" | "pageup" | "pagedown") {
+                        this.painter_apply();
+                        cx.notify();
+                    }
+                }
+            }))
+            .on_action(cx.listener(Writer::backspace))
+            .on_action(cx.listener(Writer::delete))
+            .on_action(cx.listener(Writer::left))
+            .on_action(cx.listener(Writer::right))
+            .on_action(cx.listener(Writer::select_left))
+            .on_action(cx.listener(Writer::select_right))
+            .on_action(cx.listener(Writer::select_all))
+            .on_action(cx.listener(Writer::up))
+            .on_action(cx.listener(Writer::down))
+            .on_action(cx.listener(Writer::select_up))
+            .on_action(cx.listener(Writer::select_down))
+            .on_action(cx.listener(Writer::word_left))
+            .on_action(cx.listener(Writer::word_right))
+            .on_action(cx.listener(Writer::select_word_left))
+            .on_action(cx.listener(Writer::select_word_right))
+            .on_action(cx.listener(Writer::a_tab))
+            .on_action(cx.listener(Writer::a_shift_tab))
+            .on_action(cx.listener(Writer::page_up))
+            .on_action(cx.listener(Writer::page_down))
+            .on_action(cx.listener(Writer::select_page_up))
+            .on_action(cx.listener(Writer::select_page_down))
+            .on_action(cx.listener(Writer::select_home))
+            .on_action(cx.listener(Writer::select_end))
+            .on_action(cx.listener(Writer::do_find))
+            .on_action(cx.listener(Writer::do_print))
+            .on_action(cx.listener(Writer::do_fullscreen))
+            .on_action(cx.listener(Writer::do_save_as_key))
+            .on_action(cx.listener(Writer::do_zoom_reset))
+            .on_action(cx.listener(Writer::do_help))
+            .on_action(cx.listener(Writer::do_ins_date))
+            .on_action(cx.listener(Writer::do_ins_time))
+            .on_action(cx.listener(Writer::do_update_fields))
+            .on_action(cx.listener(Writer::do_bold))
+            .on_action(cx.listener(Writer::do_italic))
+            .on_action(cx.listener(Writer::do_underline))
+            .on_action(cx.listener(Writer::do_strikeout))
+            .on_action(cx.listener(Writer::do_ins_link))
+            .on_action(cx.listener(Writer::a_context_menu))
+            .on_action(cx.listener(Writer::a_cancel))
+            .on_action(cx.listener(Writer::doc_home))
+            .on_action(cx.listener(Writer::doc_end))
+            .on_action(cx.listener(Writer::home))
+            .on_action(cx.listener(Writer::end))
+            .on_action(cx.listener(Writer::enter))
+            .on_action(cx.listener(Writer::copy))
+            .on_action(cx.listener(Writer::cut))
+            .on_action(cx.listener(Writer::paste))
+            .on_action(cx.listener(Writer::undo))
+            .on_action(cx.listener(Writer::redo))
+            .on_action(cx.listener(Writer::do_save))
+            .on_action(cx.listener(Writer::do_open))
+            .on_action(cx.listener(Writer::do_quit))
+            // 定番の増強(2026-08-14)
+            .on_action(cx.listener(Writer::do_align_left))
+            .on_action(cx.listener(Writer::do_align_center))
+            .on_action(cx.listener(Writer::do_align_right))
+            .on_action(cx.listener(Writer::do_align_justify))
+            .on_action(cx.listener(Writer::do_page_break))
+            .on_action(cx.listener(Writer::do_font_bigger))
+            .on_action(cx.listener(Writer::do_font_smaller))
+    }
 }

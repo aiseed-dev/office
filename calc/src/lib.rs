@@ -728,6 +728,14 @@ pub struct Calc {
     shape_rubber: Option<((f32, f32), (f32, f32))>,
 }
 
+impl Calc {
+    /// True while a text field of the File page (folder search, Print settings) takes the keys.
+    /// Typing then belongs to that field alone: it must not start a cell edit or dirty the book.
+    pub(crate) fn file_page_field(&self) -> bool {
+        self.tab == 0 && (self.file_view == 3 || (self.file_view == 6 && self.print.is_some()))
+    }
+}
+
 impl HasEditor for Calc {
     // 小さな入力のパネル(名前の定義など)が開いている間は、
     // 打鍵(IME含む)はそこへ
@@ -791,6 +799,14 @@ impl HasEditor for Calc {
         }
     }
     fn editor_ref(&self) -> &Editor {
+        // The folder-search and Print fields of the File page (the same order as `editor`)
+        if self.tab == 0 && self.file_view == 6 && self.print.is_some() {
+            let p = self.print.as_ref().unwrap();
+            return &p.eds[p.focus.unwrap_or(5)];
+        }
+        if self.tab == 0 && self.file_view == 3 {
+            return match self.fd_field { 0 => &self.fd_term, 2 => &self.fd_repl, _ => &self.fd_glob };
+        }
         if let Some(d) = &self.macro_dlg {
             return d.editor_ref();
         }
@@ -866,7 +882,7 @@ impl HasEditor for Calc {
             self.sp_edited();
         }
         // パネル・小窓・名前ボックス・コンボの検索欄への打鍵は文書を変えない
-        if !self.sp_focus && self.prompt.is_none() && self.name_edit.is_none()
+        if !self.file_page_field() && !self.sp_focus && self.prompt.is_none() && self.name_edit.is_none()
             && self.fn_dlg.is_none() && self.fn_args.is_none()
             && self.filter_panel.is_none() && self.dv_dlg.is_none() && self.form.is_none()
             && self.pick_filter.is_none()

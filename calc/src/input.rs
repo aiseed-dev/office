@@ -192,7 +192,8 @@ impl Calc {
             // コンボの検索欄の1文字削除(選択は先頭へ)
             self.editor().backspace();
             self.pick_filter_edited();
-        } else if self.chat_focus
+        } else if self.file_page_field()
+            || self.chat_focus
             || self.sp_focus
             || self.macro_dlg.is_some()
             || self.name_edit.is_some()
@@ -262,7 +263,8 @@ impl Calc {
             return;
         }
         // パネル・小窓の欄が開いていれば、その欄の1文字削除(セルに流さない)
-        if self.chat_focus
+        if self.file_page_field()
+            || self.chat_focus
             || self.sp_focus
             || self.macro_dlg.is_some()
             || self.name_edit.is_some()
@@ -606,7 +608,7 @@ impl Calc {
             cx.notify();
             return;
         }
-        if self.macro_dlg.is_some() {
+        if self.macro_dlg.is_some() || self.file_page_field() {
             self.editor().move_char(false, false);
             cx.notify();
             return;
@@ -637,7 +639,7 @@ impl Calc {
             cx.notify();
             return;
         }
-        if self.macro_dlg.is_some() {
+        if self.macro_dlg.is_some() || self.file_page_field() {
             self.editor().move_char(true, false);
             cx.notify();
             return;

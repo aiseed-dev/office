@@ -12,6 +12,8 @@ impl ui::filemenu::FileScreen for Writer {
         self.tab = self.prev_tab;
     }
     fn set_file_view(&mut self, v: u8) {
+        // A field of the page left (the Info page) stops taking the keys
+        self.file_field = None;
         self.file_view = v;
     }
     fn opened(&self) -> Option<std::path::PathBuf> {

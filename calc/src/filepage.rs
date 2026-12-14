@@ -16,7 +16,24 @@ impl Calc {
     /// 埋め込まれているときは officework が呼びます。
     /// **返す型は [`gpui::AnyElement`] です**(2026-09-04。統合の段8)。
     /// 文章の画面と同じ形で officework に置けるようにするためです
+    /// The right side of the File page. Embedded in officework, the editor's own render is not
+    /// drawn on this page, so the page gets the keyboard focus, the key handlers and the input
+    /// sink here; otherwise no key would reach a text field of the page.
     pub fn file_pane(&mut self, cx: &mut Context<Self>) -> gpui::AnyElement {
+        let inner = self.file_pane_inner(cx);
+        if !self.embedded {
+            return inner;
+        }
+        let root = Calc::key_handlers(
+            div().flex_1().relative().overflow_hidden().key_context("jo_sheet").track_focus(&self.focus),
+            cx,
+        );
+        root.child(div().absolute().inset_0().flex().flex_row().child(inner))
+            .child(crate::view::InputSink { view: cx.entity() })
+            .into_any_element()
+    }
+
+    fn file_pane_inner(&mut self, cx: &mut Context<Self>) -> gpui::AnyElement {
         let us = self.ui_scale;
         // The Print page has its own layout: settings and preview, no padding, no scrolling
         if self.file_view == 6 {

@@ -133,7 +133,7 @@ impl EntityInputHandler for Calc {
                              _w: &mut Window, cx: &mut Context<Self>) {
         // 空白キーはチェックボックス(Bool のセル)の切替。打ちかけ・パネル・
         // 小窓が無いときだけ(文字としての空白を奪わない)
-        if text == " " && self.prompt.is_none() && !self.editing()
+        if text == " " && !self.file_page_field() && self.prompt.is_none() && !self.editing()
             && !self.chat_focus
         {
             if let Some(Value::Bool(b)) =
@@ -171,7 +171,7 @@ impl EntityInputHandler for Calc {
         // セルを選んで**打ち始めたら置き換え**(Excel の作法)。追記になるのは
         // 同じセルで編集を続けている間(edit_armed)だけ — F2・ダブルクリック・
         // 2打目以降。IME の変換途中(marked)は消さない
-        if self.prompt.is_none()
+        if !self.file_page_field() && self.prompt.is_none()
             && self.name_edit.is_none() && self.fn_dlg.is_none()
             && self.fn_args.is_none() && self.pick_filter.is_none()
             && self.form.is_none() && self.dv_dlg.is_none()
@@ -202,7 +202,7 @@ impl EntityInputHandler for Calc {
             return;
         }
         // IME の1打目も同じ(変換中の下線ごと、空にしてから始める)
-        if self.prompt.is_none()
+        if !self.file_page_field() && self.prompt.is_none()
             && self.name_edit.is_none() && self.fn_dlg.is_none()
             && self.fn_args.is_none() && self.pick_filter.is_none()
             && self.form.is_none() && self.dv_dlg.is_none()
@@ -254,7 +254,7 @@ impl Calc {
 }
 
 /// 入力ハンドラは paint のときに窓へ差す(GPUI の作法)。
-struct InputSink { view: Entity<Calc> }
+pub(crate) struct InputSink { pub(crate) view: Entity<Calc> }
 impl IntoElement for InputSink { type Element = Self; fn into_element(self) -> Self { self } }
 /// マウスを載せたときの名札(本家のツールチップの形 — 黒地に白)
 pub(crate) struct Tip(pub(crate) SharedString, pub(crate) f32);
@@ -5679,7 +5679,7 @@ impl Render for Calc {
         let pane_base = div().flex_1().min_w(px(0.0)).overflow_hidden().relative().on_scroll_wheel(wheel);
         // The window's base font is named, so bold text (panel headings, dialog titles)
         // finds its bold face; the default system font has no bold here
-        div().size_full().flex().flex_col().bg(chrome.toolbar).relative()
+        let root = div().size_full().flex().flex_col().bg(chrome.toolbar).relative()
             .font_family(ui::uifont::ui_family().map(gpui::SharedString::from).unwrap_or_else(|| self.font_name.clone()))
             .key_context("jo_sheet")
             .track_focus(&self.focus)
@@ -5688,110 +5688,9 @@ impl Render for Calc {
             // stopped the press) closes it if nothing changed
             .capture_any_mouse_down(cx.listener(|this: &mut Calc, _, _, _| this.popups_note_press()))
             .on_any_mouse_down(cx.listener(|this: &mut Calc, _, _, cx| this.popups_press_outside(cx)))
-            // **Alt を単独で押して離したらキーヒント**(本家と同じ作法)。
-            // 押した時に旗を立て、離した時にまだ立っていれば出す — Alt+S の
-            // ような組み合わせを使ったら、その受け口が旗を倒す。
-            // **焦点を持つこの div に付ける** — 修飾の変化は焦点から根へ
-            // 配られるので、格子の受け皿(子)に付けても届かない
-            .on_modifiers_changed(cx.listener(
-                |this, e: &gpui::ModifiersChangedEvent, _, cx| {
-                    if e.modifiers.alt {
-                        // 他の修飾と一緒なら数えない(Ctrl+Alt などは別の鍵)
-                        this.alt_armed = this.part.is_none()
-                            && !e.modifiers.control
-                            && !e.modifiers.shift
-                            && !e.modifiers.platform;
-                    } else if std::mem::take(&mut this.alt_armed) {
-                        this.toggle_key_hints();
-                        cx.notify();
-                    }
-                },
-            ))
-            .on_action(cx.listener(Calc::a_backspace))
-            .on_action(cx.listener(Calc::a_delete))
-            .on_action(cx.listener(Calc::a_copy))
-            .on_action(cx.listener(Calc::a_cut))
-            .on_action(cx.listener(Calc::a_paste))
-            .on_action(cx.listener(Calc::a_paste_values))
-            .on_action(cx.listener(Calc::a_left))
-            .on_action(cx.listener(Calc::a_right))
-            .on_action(cx.listener(Calc::a_up))
-            .on_action(cx.listener(Calc::a_down))
-            .on_action(cx.listener(Calc::a_page_up))
-            .on_action(cx.listener(Calc::a_page_down))
-            .on_action(cx.listener(Calc::a_home))
-            .on_action(cx.listener(Calc::a_end))
-            .on_action(cx.listener(Calc::a_select_home))
-            .on_action(cx.listener(Calc::a_select_end))
-            .on_action(cx.listener(Calc::a_select_page_up))
-            .on_action(cx.listener(Calc::a_select_page_down))
-            .on_action(cx.listener(Calc::a_doc_home))
-            .on_action(cx.listener(Calc::a_doc_end))
-            // Ctrl+矢印(データの端へ)と Ctrl+Shift+矢印(端まで選ぶ)。
-            // 左右は WordLeft/WordRight の割り当てを表の意味で受ける
-            .on_action(cx.listener(Calc::a_word_left))
-            .on_action(cx.listener(Calc::a_word_right))
-            .on_action(cx.listener(Calc::a_sel_word_left))
-            .on_action(cx.listener(Calc::a_sel_word_right))
-            .on_action(cx.listener(Calc::a_edge_up))
-            .on_action(cx.listener(Calc::a_edge_down))
-            .on_action(cx.listener(Calc::a_sel_edge_up))
-            .on_action(cx.listener(Calc::a_sel_edge_down))
-            .on_action(cx.listener(Calc::a_tab))
-            .on_action(cx.listener(Calc::a_shift_tab))
-            .on_action(cx.listener(Calc::a_enter))
-            .on_action(cx.listener(Calc::a_select_all))
-            .on_action(cx.listener(Calc::a_redo))
-            .on_action(cx.listener(Calc::a_select_left))
-            .on_action(cx.listener(Calc::a_select_right))
-            .on_action(cx.listener(Calc::a_select_up))
-            .on_action(cx.listener(Calc::a_select_down))
-            .on_action(cx.listener(Calc::a_undo))
-            .on_action(cx.listener(Calc::a_save))
-            .on_action(cx.listener(Calc::a_open))
-            .on_action(cx.listener(Calc::a_quit))
-            .on_action(cx.listener(Calc::a_context_menu))
-            .on_action(cx.listener(Calc::a_cancel))
-            .on_action(cx.listener(Calc::a_edit_cell))
-            .on_action(cx.listener(Calc::a_array_enter))
-            .on_action(cx.listener(Calc::a_flash_fill))
-            .on_action(cx.listener(Calc::a_zoom_reset))
-            .on_action(cx.listener(Calc::a_help))
-            .on_action(cx.listener(Calc::a_ins_date))
-            .on_action(cx.listener(Calc::a_ins_time))
-            .on_action(cx.listener(Calc::a_prev_sheet))
-            .on_action(cx.listener(Calc::a_next_sheet))
-            .on_action(cx.listener(Calc::a_cycle_ref))
-            .on_action(cx.listener(Calc::a_slicer_multi))
-            .on_action(cx.listener(Calc::a_slicer_clear))
-            .on_action(cx.listener(Calc::a_insert_fn))
-            .on_action(cx.listener(Calc::a_percent))
-            .on_action(cx.listener(Calc::a_print))
-            .on_action(cx.listener(Calc::a_fullscreen))
-            .on_action(cx.listener(Calc::a_save_as))
-            .on_action(cx.listener(Calc::a_find))
-            .on_action(cx.listener(Calc::a_find_replace))
-            .on_action(cx.listener(Calc::a_bold))
-            .on_action(cx.listener(Calc::a_italic))
-            .on_action(cx.listener(Calc::a_underline))
-            .on_action(cx.listener(Calc::a_strikeout))
-            .on_action(cx.listener(Calc::a_recalc))
-            .on_action(cx.listener(Calc::a_recalc_sheet))
-            .on_action(cx.listener(Calc::a_newline))
-            .on_action(cx.listener(Calc::a_ui_bigger))
-            .on_action(cx.listener(Calc::a_ui_smaller))
-            .on_action(cx.listener(Calc::a_ins_link))
-            // 定番の増強(2026-08-14)
-            .on_action(cx.listener(Calc::a_cell_format))
-            .on_action(cx.listener(Calc::a_auto_sum))
-            .on_action(cx.listener(Calc::a_fill_down))
-            .on_action(cx.listener(Calc::a_fill_right))
-            .on_action(cx.listener(Calc::a_make_table))
-            .on_action(cx.listener(Calc::a_add_comment))
-            .on_action(cx.listener(Calc::a_toggle_filter))
-            .on_action(cx.listener(Calc::a_jump))
-            .on_action(cx.listener(Calc::a_select_col))
-            .on_action(cx.listener(Calc::a_select_row))
+            ;
+        let root = Calc::key_handlers(root, cx);
+        root
             .children((!part).then_some(bar))
             // 左右のパネルは**場所を取る**(重ねない)。格子が細くなるだけで
             // 行番号も A 列も隠れない(2026-08-15 実機 — 重ねたら A・B 列が
@@ -6939,5 +6838,118 @@ impl Calc {
             "bp-color" => self.open_border_color_pick(),
             k => self.apply_borders(k),
         }
+    }
+}
+
+
+impl Calc {
+    /// The key and action handlers of the sheet. The editor's own root and the File page (drawn by
+    /// officework when embedded) both take them, so keys reach the focused field alike.
+    pub(crate) fn key_handlers(root: gpui::Div, cx: &mut Context<Self>) -> gpui::Div {
+        root
+            // **Alt を単独で押して離したらキーヒント**(本家と同じ作法)。
+            // 押した時に旗を立て、離した時にまだ立っていれば出す — Alt+S の
+            // ような組み合わせを使ったら、その受け口が旗を倒す。
+            // **焦点を持つこの div に付ける** — 修飾の変化は焦点から根へ
+            // 配られるので、格子の受け皿(子)に付けても届かない
+            .on_modifiers_changed(cx.listener(
+                |this, e: &gpui::ModifiersChangedEvent, _, cx| {
+                    if e.modifiers.alt {
+                        // 他の修飾と一緒なら数えない(Ctrl+Alt などは別の鍵)
+                        this.alt_armed = this.part.is_none()
+                            && !e.modifiers.control
+                            && !e.modifiers.shift
+                            && !e.modifiers.platform;
+                    } else if std::mem::take(&mut this.alt_armed) {
+                        this.toggle_key_hints();
+                        cx.notify();
+                    }
+                },
+            ))
+            .on_action(cx.listener(Calc::a_backspace))
+            .on_action(cx.listener(Calc::a_delete))
+            .on_action(cx.listener(Calc::a_copy))
+            .on_action(cx.listener(Calc::a_cut))
+            .on_action(cx.listener(Calc::a_paste))
+            .on_action(cx.listener(Calc::a_paste_values))
+            .on_action(cx.listener(Calc::a_left))
+            .on_action(cx.listener(Calc::a_right))
+            .on_action(cx.listener(Calc::a_up))
+            .on_action(cx.listener(Calc::a_down))
+            .on_action(cx.listener(Calc::a_page_up))
+            .on_action(cx.listener(Calc::a_page_down))
+            .on_action(cx.listener(Calc::a_home))
+            .on_action(cx.listener(Calc::a_end))
+            .on_action(cx.listener(Calc::a_select_home))
+            .on_action(cx.listener(Calc::a_select_end))
+            .on_action(cx.listener(Calc::a_select_page_up))
+            .on_action(cx.listener(Calc::a_select_page_down))
+            .on_action(cx.listener(Calc::a_doc_home))
+            .on_action(cx.listener(Calc::a_doc_end))
+            // Ctrl+矢印(データの端へ)と Ctrl+Shift+矢印(端まで選ぶ)。
+            // 左右は WordLeft/WordRight の割り当てを表の意味で受ける
+            .on_action(cx.listener(Calc::a_word_left))
+            .on_action(cx.listener(Calc::a_word_right))
+            .on_action(cx.listener(Calc::a_sel_word_left))
+            .on_action(cx.listener(Calc::a_sel_word_right))
+            .on_action(cx.listener(Calc::a_edge_up))
+            .on_action(cx.listener(Calc::a_edge_down))
+            .on_action(cx.listener(Calc::a_sel_edge_up))
+            .on_action(cx.listener(Calc::a_sel_edge_down))
+            .on_action(cx.listener(Calc::a_tab))
+            .on_action(cx.listener(Calc::a_shift_tab))
+            .on_action(cx.listener(Calc::a_enter))
+            .on_action(cx.listener(Calc::a_select_all))
+            .on_action(cx.listener(Calc::a_redo))
+            .on_action(cx.listener(Calc::a_select_left))
+            .on_action(cx.listener(Calc::a_select_right))
+            .on_action(cx.listener(Calc::a_select_up))
+            .on_action(cx.listener(Calc::a_select_down))
+            .on_action(cx.listener(Calc::a_undo))
+            .on_action(cx.listener(Calc::a_save))
+            .on_action(cx.listener(Calc::a_open))
+            .on_action(cx.listener(Calc::a_quit))
+            .on_action(cx.listener(Calc::a_context_menu))
+            .on_action(cx.listener(Calc::a_cancel))
+            .on_action(cx.listener(Calc::a_edit_cell))
+            .on_action(cx.listener(Calc::a_array_enter))
+            .on_action(cx.listener(Calc::a_flash_fill))
+            .on_action(cx.listener(Calc::a_zoom_reset))
+            .on_action(cx.listener(Calc::a_help))
+            .on_action(cx.listener(Calc::a_ins_date))
+            .on_action(cx.listener(Calc::a_ins_time))
+            .on_action(cx.listener(Calc::a_prev_sheet))
+            .on_action(cx.listener(Calc::a_next_sheet))
+            .on_action(cx.listener(Calc::a_cycle_ref))
+            .on_action(cx.listener(Calc::a_slicer_multi))
+            .on_action(cx.listener(Calc::a_slicer_clear))
+            .on_action(cx.listener(Calc::a_insert_fn))
+            .on_action(cx.listener(Calc::a_percent))
+            .on_action(cx.listener(Calc::a_print))
+            .on_action(cx.listener(Calc::a_fullscreen))
+            .on_action(cx.listener(Calc::a_save_as))
+            .on_action(cx.listener(Calc::a_find))
+            .on_action(cx.listener(Calc::a_find_replace))
+            .on_action(cx.listener(Calc::a_bold))
+            .on_action(cx.listener(Calc::a_italic))
+            .on_action(cx.listener(Calc::a_underline))
+            .on_action(cx.listener(Calc::a_strikeout))
+            .on_action(cx.listener(Calc::a_recalc))
+            .on_action(cx.listener(Calc::a_recalc_sheet))
+            .on_action(cx.listener(Calc::a_newline))
+            .on_action(cx.listener(Calc::a_ui_bigger))
+            .on_action(cx.listener(Calc::a_ui_smaller))
+            .on_action(cx.listener(Calc::a_ins_link))
+            // 定番の増強(2026-08-14)
+            .on_action(cx.listener(Calc::a_cell_format))
+            .on_action(cx.listener(Calc::a_auto_sum))
+            .on_action(cx.listener(Calc::a_fill_down))
+            .on_action(cx.listener(Calc::a_fill_right))
+            .on_action(cx.listener(Calc::a_make_table))
+            .on_action(cx.listener(Calc::a_add_comment))
+            .on_action(cx.listener(Calc::a_toggle_filter))
+            .on_action(cx.listener(Calc::a_jump))
+            .on_action(cx.listener(Calc::a_select_col))
+            .on_action(cx.listener(Calc::a_select_row))
     }
 }
