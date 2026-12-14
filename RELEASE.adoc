@@ -1,12 +1,55 @@
-= officework 0.10.0 and aiseed office 0.1.0-alpha.10
+= officework 0.11.0 and aiseed office 0.1.0-alpha.11
 
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
 
 To try it: the engine installs with `pip install officework`. The app (aiseed
 office) is on https://github.com/aiseed-dev/officework/releases[GitHub Releases].
 
-This is the engine release after 0.9.0 and the app release after
-0.1.0-alpha.7.
+This is the engine release after 0.10.0 and the app release after
+0.1.0-alpha.10.
+
+App 0.1.0-alpha.11 reads old Excel and Word files, opens templates as new
+documents, keeps formats apart from templates, and replaces text in a whole
+folder.
+
+* The window closes from its close button on every page, the Home page
+  included. It can be resized at its edges.
+* Excel 97-2003 (.xls) and Word 97-2003 (.doc) files open, to be read only.
+  Save proposes the same name with .xlsx or .docx and never overwrites the old
+  file. What is not read is listed in the notes: charts, pictures, VBA,
+  drawings, OLE and macros. A file with a password, and an Excel 95 or Word 95
+  file, is refused with a message. The window title and the tab show the name
+  of the old file. Python's `Book.open` reads them too.
+* .xltx, .dotx, .ott and .ots files open as a new untitled document that shows
+  the name of the template. Save As and Download as offer these types, and
+  File > New from template lists them.
+* A format and a template are separate things. A format (書式) has a name and
+  lives in the folder as `書式/<name>.toml`. A document chooses it with
+  `:書式: <name>` at its head. A template is an .adoc that holds content only.
+  The old `テンプレート.toml` and `:template:` are still read. Save As into
+  another folder copies the format. If that folder has a format of the same
+  name that looks different, the app asks whether to use the folder's format
+  or to copy yours under another name. It never overwrites.
+* File > Search a folder can replace the text in every file of the folder:
+  text files, docx, xlsx, odt and ods. It shows what will change and asks
+  before it writes. Numbers, formulas and field codes are not replaced.
+* Typing in the fields of the File page works in the integrated app. In the
+  spreadsheet, typing in these fields no longer starts a cell edit.
+* The manuals are filled in where the English one had gaps. Rows that said a
+  feature was missing were checked by running the app.
+
+Engine 0.11.0 has these changes for Python:
+
+* `Book.open` reads .xls and .ots files.
+* `save` writes .xltx, .dotx, .ott and .ots as template files. `save("x.xls")`
+  raises an error. Save as .xlsx instead.
+* `save_look` makes the `書式` folder when it is missing.
+* `COUNTIF` and the functions of its family take an array of criteria and
+  return an array. `=SUMPRODUCT(1/COUNTIF(r,r))` counts the distinct values.
+  `ROWS` and `COLUMNS` take an array, such as the result of `UNIQUE`.
+
+The notes below also cover engine 0.10.0 (the release after 0.9.0) and the
+app releases from 0.1.0-alpha.8 to 0.1.0-alpha.10.
 
 App 0.1.0-alpha.10 fixes the differences found by comparing the screens with
 Euro-Office side by side.
@@ -277,6 +320,10 @@ text art are still shown.
   lose
 * number formats follow the locale's separators (see above), so a number may
   show with other separators than in 0.9.0
+* `save("x.xls")` raises an error. An .xls is read and never written. (0.11.0)
+* a document sees only the formats in its own folder, in `書式/`. Saving into
+  another folder copies the format there. The old `テンプレート.toml` and
+  `:template:` are still read. (0.11.0)
 
 == What is still broken
 

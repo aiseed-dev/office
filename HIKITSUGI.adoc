@@ -4,6 +4,36 @@
 *設計と決定事項の正本は link:SEKKEI.adoc[SEKKEI.adoc]* — まずそちらを読むこと。
 ここには SEKKEI に書かない「進め方の作法」と「直近の状態」だけを書く。
 
+== 2026-12-14: アプリを 0.1.0-alpha.11、エンジンを 0.11.0 に上げました
+
+版上げのコミットは、この節を書いたコミットです(`git log -1 --format=%h -- HIKITSUGI.adoc`)。
+push と、タグ `app-v0.1.0-alpha.11` と `v0.11.0` は発注者がします。エンジンのタグは `v0.10.0` と同じ形です。
+版は、`pysheet/Cargo.toml` を 0.11.0 に、`officework`・`writer`・`calc` の `Cargo.toml` を
+0.1.0-alpha.11 にしました。`Cargo.lock`、README、writer の手引き、`web/main.py`、リリースの本文
+(`.github/workflows/release.yml`)、`RELEASE.adoc`、`RELEASE.ja.adoc` も直しました。
+
+alpha.10 の後で変わったことは次のとおりです(`RELEASE.ja.adoc` の冒頭にもあります)。
+
+* 閉じるボタンの終了(ホーム画面も)と、窓の端での大きさ変更。
+* .xls と .doc の読み込み(読み取り専用。保存は .xlsx と .docx を提案)。
+* .xltx、.dotx、.ott、.ots を新しい文書として開く。名前を付けて保存、ダウンロード形式、テンプレートから新規作成。
+* 書式(`書式/<名前>.toml`、`:書式: 名前`)とテンプレート(内容だけの .adoc)を分けた。別のフォルダーへ保存すると書式を写し、
+  同じ名前で違う書式があるときは尋ねる。
+* フォルダー全体の置き換え(テキストファイル、docx、xlsx、odt、ods)。
+* ファイルのページの入力、COUNTIF の仲間と ROWS・COLUMNS の配列、.xls・.doc・テンプレートの窓のタイトル。
+* エンジンの Python では、`Book.open` が .xls と .ots を読み、`save("x.xls")` がエラーを出します。
+
+確かめたことは次のとおりです。
+
+* `cargo check --workspace --all-targets` が通ります。手引きの検査(`tools/manual_uchiwa_check.py`、`command_docs.py`、
+  `api_taiou.py`、`sunset_check.py`、`adoc_syntax_check.py`、`gray_claim_check.py`、`manual_table_check.py`)を走らせました。
+
+確かめていないことは次のとおりです。
+
+* .xls と .doc の読み込みは、LibreOffice が作ったファイルだけで確かめました。Word と Excel が作ったファイルでは確かめていません。
+* 名前を付けて保存で同じ名前の書式を尋ねるパネルは、アプリのソケットから動かして確かめました。本物のファイルダイアログからは操作していません。
+* 窓の端での大きさ変更は、本物のデスクトップで確かめていません。
+
 == 2026-12-13: アプリを 0.1.0-alpha.10 に上げました
 
 版上げのコミットは f6728e72 です。そのあとの直しも alpha.10 に入ります。エンジン(PyPI)は 0.10.0 のままです。
