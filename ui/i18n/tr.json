@@ -3232,5 +3232,20 @@
  "home_no_files": "There are no files",
  "no_templates": "Şablon yok. Panelin klasöründe veya ayarlar klasöründe \"テンプレート\" adında bir klasör oluşturup şablon dosyalarını içine koyun.",
  "xls_opened_save_as": "{}: {} sayfa / {} hücre. Bir xls hiçbir zaman yazılmaz, bu yüzden üzerine yazılmaz. Değişiklikleri xlsx olarak korumak için Farklı Kaydet’i kullanın",
- "doc_opened_save_as": "{}: açıldı. Bir doc hiçbir zaman yazılmaz, bu yüzden üzerine yazılmaz. Değişiklikleri docx olarak korumak için Farklı Kaydet’i kullanın"
+ "doc_opened_save_as": "{}: açıldı. Bir doc hiçbir zaman yazılmaz, bu yüzden üzerine yazılmaz. Değişiklikleri docx olarak korumak için Farklı Kaydet’i kullanın",
+ "replace_with_ph": "Şununla değiştir",
+ "replace_all_files": "Tümünü değiştir",
+ "replace_confirm_title": "Değiştirmeyi onayla",
+ "replace_count_line": "{} dosya, {} yer değiştirilecek.",
+ "replace_what_line": "\"{}\", \"{}\" ile değiştirilecek.",
+ "replace_no_undo": "Dosyalar hemen yazılır. Geri alınamaz.",
+ "replace_go": "Değiştir",
+ "replace_skipped_head": "Değiştirilemeyen dosyalar (olduğu gibi bırakılır)",
+ "replace_skip_encrypted": "Parola ile korunuyor",
+ "replace_skip_old_format": "Eski biçim (.doc, .xls) yazılamaz",
+ "replace_skip_unreadable": "Okunamıyor (bozuk veya UTF-8 metin değil)",
+ "replace_file_line": "{}   {} yer",
+ "replace_done": "{} dosya, {} yer değiştirildi",
+ "replace_failed": "{} dosya yazılamadı",
+ "replace_nothing": "Değiştirilecek bir şey yok"
 }

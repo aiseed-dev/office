@@ -27,6 +27,8 @@ pub mod word97;
 
 /// Filling a Word template in place, the other parts as they were
 pub mod patch;
+/// Replacing text in a docx or an xlsx, the other parts as they were
+pub mod replace;
 /// SmartArt drawn from the drawing part Word saved
 mod vml_text;
 mod diagram;

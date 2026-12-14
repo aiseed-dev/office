@@ -12906,5 +12906,65 @@
  {
   "key": "doc_opened_save_as",
   "kind": "msg"
+ },
+ {
+  "key": "replace_with_ph",
+  "kind": "msg"
+ },
+ {
+  "key": "replace_all_files",
+  "kind": "msg"
+ },
+ {
+  "key": "replace_confirm_title",
+  "kind": "msg"
+ },
+ {
+  "key": "replace_count_line",
+  "kind": "msg"
+ },
+ {
+  "key": "replace_what_line",
+  "kind": "msg"
+ },
+ {
+  "key": "replace_no_undo",
+  "kind": "msg"
+ },
+ {
+  "key": "replace_go",
+  "kind": "msg"
+ },
+ {
+  "key": "replace_skipped_head",
+  "kind": "msg"
+ },
+ {
+  "key": "replace_skip_encrypted",
+  "kind": "msg"
+ },
+ {
+  "key": "replace_skip_old_format",
+  "kind": "msg"
+ },
+ {
+  "key": "replace_skip_unreadable",
+  "kind": "msg"
+ },
+ {
+  "key": "replace_file_line",
+  "kind": "msg"
+ },
+ {
+  "key": "replace_done",
+  "kind": "msg"
+ },
+ {
+  "key": "replace_failed",
+  "kind": "msg"
+ },
+ {
+  "key": "replace_nothing",
+  "kind": "msg"
  }
 ]

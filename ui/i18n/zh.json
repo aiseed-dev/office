@@ -3232,5 +3232,20 @@
  "home_no_files": "未找到文件",
  "no_templates": "没有模板。请在面板所在的文件夹或设置文件夹中新建“テンプレート”文件夹,并把模板文件放进去。",
  "xls_opened_save_as": "{}:{} 个工作表 / {} 个单元格。xls 不会被写入,因此不会覆盖。请用“另存为”将更改保存为 xlsx",
- "doc_opened_save_as": "{}:已打开。doc 不会被写入,因此不会覆盖。请用“另存为”将更改保存为 docx"
+ "doc_opened_save_as": "{}:已打开。doc 不会被写入,因此不会覆盖。请用“另存为”将更改保存为 docx",
+ "replace_with_ph": "替换为",
+ "replace_all_files": "全部替换",
+ "replace_confirm_title": "确认替换",
+ "replace_count_line": "将替换 {} 个文件中的 {} 处。",
+ "replace_what_line": "将“{}”替换为“{}”。",
+ "replace_no_undo": "文件会立即写入,无法撤销。",
+ "replace_go": "替换",
+ "replace_skipped_head": "无法替换的文件(保持原样)",
+ "replace_skip_encrypted": "受密码保护",
+ "replace_skip_old_format": "无法写入旧格式(.doc、.xls)",
+ "replace_skip_unreadable": "无法读取(已损坏,或不是 UTF-8 文本)",
+ "replace_file_line": "{}   {} 处",
+ "replace_done": "已替换 {} 个文件中的 {} 处",
+ "replace_failed": "有 {} 个文件无法写入",
+ "replace_nothing": "没有可替换的内容"
 }

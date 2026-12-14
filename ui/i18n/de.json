@@ -3232,5 +3232,20 @@
  "home_no_files": "Keine Dateien",
  "no_templates": "Keine Vorlagen vorhanden. Legen Sie im Ordner des Bereichs oder im Einstellungsordner einen Ordner „テンプレート“ an und legen Sie Vorlagendateien hinein.",
  "xls_opened_save_as": "{}: {} Blätter / {} Zellen. Eine xls wird nie geschrieben und daher nicht überschrieben. Mit „Speichern unter“ als xlsx sichern",
- "doc_opened_save_as": "{}: geöffnet. Eine doc wird nie geschrieben und daher nicht überschrieben. Mit „Speichern unter“ als docx sichern"
+ "doc_opened_save_as": "{}: geöffnet. Eine doc wird nie geschrieben und daher nicht überschrieben. Mit „Speichern unter“ als docx sichern",
+ "replace_with_ph": "Ersetzen durch",
+ "replace_all_files": "Alle ersetzen",
+ "replace_confirm_title": "Ersetzen bestätigen",
+ "replace_count_line": "In {} Dateien werden {} Stellen ersetzt.",
+ "replace_what_line": "„{}“ wird durch „{}“ ersetzt.",
+ "replace_no_undo": "Die Dateien werden sofort geschrieben. Das lässt sich nicht rückgängig machen.",
+ "replace_go": "Ersetzen",
+ "replace_skipped_head": "Dateien, die nicht ersetzt werden können (bleiben unverändert)",
+ "replace_skip_encrypted": "Mit Kennwort geschützt",
+ "replace_skip_old_format": "Das alte Format (.doc, .xls) kann nicht geschrieben werden",
+ "replace_skip_unreadable": "Nicht lesbar (beschädigt oder kein UTF-8-Text)",
+ "replace_file_line": "{}   {} Stellen",
+ "replace_done": "In {} Dateien wurden {} Stellen ersetzt",
+ "replace_failed": "{} Dateien konnten nicht geschrieben werden",
+ "replace_nothing": "Es gibt nichts zu ersetzen"
 }

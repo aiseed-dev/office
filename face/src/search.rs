@@ -132,7 +132,7 @@ fn one_glob(name: &str, pat: &str) -> bool {
 
 /// **この形式は素の字として読めるか。** 実行ファイルや画像を読み込んで
 /// 化けた字を並べない(SFIND も名前で絞っていた)
-fn plain_ext(p: &Path) -> bool {
+pub(crate) fn plain_ext(p: &Path) -> bool {
     const OK: &[&str] = &[
         "txt", "md", "adoc", "asciidoc", "py", "toml", "json", "csv", "tsv", "log", "rs",
         "html", "htm", "xml", "yml", "yaml", "ini", "cfg", "sql", "js", "ts", "c", "h",
@@ -169,16 +169,16 @@ pub fn tally_message(t: &Tally) -> String {
     s
 }
 
-pub fn walk(root: &Path, q: &Query) -> (Vec<FileHits>, Tally) {
-    let mut out: Vec<FileHits> = Vec::new();
-    let mut t = Tally::default();
-    if q.term.is_empty() {
-        return (out, t);
-    }
+/// Every file under `root`, in the order the search visits them (names in order, hidden
+/// folders and symbolic links left out). The second value counts the folders and entries that
+/// could not be read. The replace plan walks the folder the same way.
+pub(crate) fn files_in(root: &Path) -> (Vec<PathBuf>, usize) {
+    let mut out: Vec<PathBuf> = Vec::new();
+    let mut unread = 0usize;
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
         let Ok(rd) = std::fs::read_dir(&dir) else {
-            t.unread += 1;
+            unread += 1;
             continue;
         };
         let mut files: Vec<PathBuf> = Vec::new();
@@ -187,7 +187,7 @@ pub fn walk(root: &Path, q: &Query) -> (Vec<FileHits>, Tally) {
             let p = e.path();
             // 記号の連結は追わない(輪になって戻れなくなる)
             let Ok(md) = std::fs::symlink_metadata(&p) else {
-                t.unread += 1;
+                unread += 1;
                 continue;
             };
             if md.file_type().is_symlink() {
@@ -206,41 +206,53 @@ pub fn walk(root: &Path, q: &Query) -> (Vec<FileHits>, Tally) {
         dirs.sort();
         dirs.reverse(); // pop で名前の順に出る
         stack.extend(dirs);
-        for p in files {
-            if t.looked >= q.max_files || t.hits >= q.max_hits {
-                t.cut = true;
-                return (out, t);
-            }
-            let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-            if !matches_glob(&name, &q.glob) {
-                continue;
-            }
-            // **文書の中身が先。** 呼ぶ側が知らなければ素の字として読む
-            let body = match (q.extract)(&p) {
-                Some(s) => Some(s),
-                None if plain_ext(&p) => std::fs::read_to_string(&p).ok(),
-                None => continue, // 形式を知らない(画像・実行ファイル…)
-            };
-            let Some(body) = body else {
-                t.unread += 1;
-                continue;
-            };
-            let md = std::fs::metadata(&p).ok();
-            t.looked += 1;
-            t.bytes += md.as_ref().map(|m| m.len()).unwrap_or(0);
-            let hits = find_in(&body, &q.term, q.case, q.max_hits - t.hits);
-            if hits.is_empty() {
-                continue;
-            }
-            t.matched += 1;
-            t.hits += hits.len();
-            out.push(FileHits {
-                path: p,
-                size: md.as_ref().map(|m| m.len()).unwrap_or(0),
-                mtime: md.and_then(|m| m.modified().ok()),
-                hits,
-            });
+        out.extend(files);
+    }
+    (out, unread)
+}
+
+pub fn walk(root: &Path, q: &Query) -> (Vec<FileHits>, Tally) {
+    let mut out: Vec<FileHits> = Vec::new();
+    let mut t = Tally::default();
+    if q.term.is_empty() {
+        return (out, t);
+    }
+    let (files, unread) = files_in(root);
+    t.unread += unread;
+    for p in files {
+        if t.looked >= q.max_files || t.hits >= q.max_hits {
+            t.cut = true;
+            return (out, t);
         }
+        let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        if !matches_glob(&name, &q.glob) {
+            continue;
+        }
+        // **文書の中身が先。** 呼ぶ側が知らなければ素の字として読む
+        let body = match (q.extract)(&p) {
+            Some(s) => Some(s),
+            None if plain_ext(&p) => std::fs::read_to_string(&p).ok(),
+            None => continue, // 形式を知らない(画像・実行ファイル…)
+        };
+        let Some(body) = body else {
+            t.unread += 1;
+            continue;
+        };
+        let md = std::fs::metadata(&p).ok();
+        t.looked += 1;
+        t.bytes += md.as_ref().map(|m| m.len()).unwrap_or(0);
+        let hits = find_in(&body, &q.term, q.case, q.max_hits - t.hits);
+        if hits.is_empty() {
+            continue;
+        }
+        t.matched += 1;
+        t.hits += hits.len();
+        out.push(FileHits {
+            path: p,
+            size: md.as_ref().map(|m| m.len()).unwrap_or(0),
+            mtime: md.and_then(|m| m.modified().ok()),
+            hits,
+        });
     }
     (out, t)
 }

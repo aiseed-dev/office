@@ -30,6 +30,7 @@ encoding_rs = "0.8"
 paper = { path = "../paper", features = ["e"] }
 # 暗号化(ECMA-376 Standard)は writer と同じ ooxml::crypt を使う
 ooxml = { path = "../ooxml" }
+odt = { path = "../odt" }  # the folder-wide replace patches ods files
 ed25519-dalek = { version = "2", default-features = false, features = ["std", "fast"] }
 kumihan = { path = "../engine" }
 ui = { path = "../ui" }

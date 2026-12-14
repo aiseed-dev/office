@@ -3232,5 +3232,20 @@
  "home_no_files": "Non ci sono file",
  "no_templates": "Nessun modello. Crei una cartella «テンプレート» nella cartella del pannello o in quella delle impostazioni e vi metta i file modello.",
  "xls_opened_save_as": "{}: {} fogli / {} celle. Un xls non viene mai scritto, quindi non viene sovrascritto. Usa Salva con nome per conservare le modifiche come xlsx",
- "doc_opened_save_as": "{}: aperto. Un doc non viene mai scritto, quindi non viene sovrascritto. Usa Salva con nome per conservare le modifiche come docx"
+ "doc_opened_save_as": "{}: aperto. Un doc non viene mai scritto, quindi non viene sovrascritto. Usa Salva con nome per conservare le modifiche come docx",
+ "replace_with_ph": "Sostituisci con",
+ "replace_all_files": "Sostituisci tutto",
+ "replace_confirm_title": "Conferma la sostituzione",
+ "replace_count_line": "{} file: verranno sostituite {} occorrenze.",
+ "replace_what_line": "«{}» verrà sostituito con «{}».",
+ "replace_no_undo": "I file vengono scritti subito. Non si può annullare.",
+ "replace_go": "Sostituisci",
+ "replace_skipped_head": "File che non si possono sostituire (restano invariati)",
+ "replace_skip_encrypted": "Protetto da password",
+ "replace_skip_old_format": "Il vecchio formato (.doc, .xls) non può essere scritto",
+ "replace_skip_unreadable": "Non leggibile (danneggiato o non testo UTF-8)",
+ "replace_file_line": "{}   {} occorrenze",
+ "replace_done": "{} file: sostituite {} occorrenze",
+ "replace_failed": "Impossibile scrivere {} file",
+ "replace_nothing": "Niente da sostituire"
 }

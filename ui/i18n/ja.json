@@ -3232,5 +3232,20 @@
  "home_no_files": "ファイルがありません",
  "no_templates": "テンプレートがありません。パネルのフォルダーか設定のフォルダーに「テンプレート」フォルダーを作り、テンプレートのファイルを置いてください。",
  "xls_opened_save_as": "{} を開きました({} シート / {} セル)。xls には保存しないので、上書きはしません。残すときは「名前を付けて保存」で xlsx にしてください",
- "doc_opened_save_as": "{} を開きました。doc には保存しないので、上書きはしません。残すときは「名前を付けて保存」で docx にしてください"
+ "doc_opened_save_as": "{} を開きました。doc には保存しないので、上書きはしません。残すときは「名前を付けて保存」で docx にしてください",
+ "replace_with_ph": "置き換える字",
+ "replace_all_files": "すべて置き換え",
+ "replace_confirm_title": "置き換えの確認",
+ "replace_count_line": "{} 個のファイルの {} か所を置き換えます。",
+ "replace_what_line": "「{}」を「{}」に置き換えます。",
+ "replace_no_undo": "ファイルにすぐ書き込みます。元に戻せません。",
+ "replace_go": "置き換える",
+ "replace_skipped_head": "置き換えられないファイル(そのまま残します)",
+ "replace_skip_encrypted": "パスワードで保護されています",
+ "replace_skip_old_format": "古い形式(.doc、.xls)は書き込めません",
+ "replace_skip_unreadable": "読み込めません(壊れている、または UTF-8 以外の文字コードです)",
+ "replace_file_line": "{}   {} か所",
+ "replace_done": "{} 個のファイルの {} か所を置き換えました",
+ "replace_failed": "{} 個のファイルは書き込めませんでした",
+ "replace_nothing": "置き換える所がありません"
 }

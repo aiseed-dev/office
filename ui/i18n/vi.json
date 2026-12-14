@@ -3232,5 +3232,20 @@
  "home_no_files": "Không có tập tin",
  "no_templates": "Không có mẫu. Hãy tạo thư mục \"テンプレート\" trong thư mục của bảng hoặc thư mục cài đặt, rồi đặt tệp mẫu vào đó.",
  "xls_opened_save_as": "{}: {} trang tính / {} ô. Tệp xls không bao giờ được ghi nên sẽ không bị ghi đè. Hãy dùng Lưu thành để giữ thay đổi dưới dạng xlsx",
- "doc_opened_save_as": "{}: đã mở. Tệp doc không bao giờ được ghi nên sẽ không bị ghi đè. Hãy dùng Lưu thành để giữ thay đổi dưới dạng docx"
+ "doc_opened_save_as": "{}: đã mở. Tệp doc không bao giờ được ghi nên sẽ không bị ghi đè. Hãy dùng Lưu thành để giữ thay đổi dưới dạng docx",
+ "replace_with_ph": "Thay bằng",
+ "replace_all_files": "Thay thế tất cả",
+ "replace_confirm_title": "Xác nhận thay thế",
+ "replace_count_line": "{} tệp, sẽ thay thế {} chỗ.",
+ "replace_what_line": "\"{}\" sẽ được thay bằng \"{}\".",
+ "replace_no_undo": "Các tệp được ghi ngay. Không thể hoàn tác.",
+ "replace_go": "Thay thế",
+ "replace_skipped_head": "Các tệp không thể thay thế (giữ nguyên)",
+ "replace_skip_encrypted": "Được bảo vệ bằng mật khẩu",
+ "replace_skip_old_format": "Không thể ghi định dạng cũ (.doc, .xls)",
+ "replace_skip_unreadable": "Không đọc được (bị hỏng hoặc không phải văn bản UTF-8)",
+ "replace_file_line": "{}   {} chỗ",
+ "replace_done": "{} tệp, đã thay thế {} chỗ",
+ "replace_failed": "Không ghi được {} tệp",
+ "replace_nothing": "Không có gì để thay thế"
 }

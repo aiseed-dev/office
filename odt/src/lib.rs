@@ -21,6 +21,7 @@ mod cond;
 mod datefmt;
 mod layers;
 mod pool;
+pub mod replace;
 mod styles;
 mod tblcalc;
 mod write;

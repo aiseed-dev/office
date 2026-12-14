@@ -3232,5 +3232,20 @@
  "home_no_files": "Tidak ada file",
  "no_templates": "Tidak ada templat. Buat folder \"テンプレート\" di folder panel atau folder pengaturan, lalu letakkan berkas templat di dalamnya.",
  "xls_opened_save_as": "{}: {} lembar / {} sel. File xls tidak pernah ditulis, jadi tidak ditimpa. Gunakan Simpan Sebagai untuk menyimpan perubahan sebagai xlsx",
- "doc_opened_save_as": "{}: dibuka. File doc tidak pernah ditulis, jadi tidak ditimpa. Gunakan Simpan Sebagai untuk menyimpan perubahan sebagai docx"
+ "doc_opened_save_as": "{}: dibuka. File doc tidak pernah ditulis, jadi tidak ditimpa. Gunakan Simpan Sebagai untuk menyimpan perubahan sebagai docx",
+ "replace_with_ph": "Ganti dengan",
+ "replace_all_files": "Ganti semua",
+ "replace_confirm_title": "Konfirmasi penggantian",
+ "replace_count_line": "{} berkas, {} tempat akan diganti.",
+ "replace_what_line": "\"{}\" akan diganti dengan \"{}\".",
+ "replace_no_undo": "Berkas langsung ditulis. Ini tidak dapat dibatalkan.",
+ "replace_go": "Ganti",
+ "replace_skipped_head": "Berkas yang tidak dapat diganti (dibiarkan apa adanya)",
+ "replace_skip_encrypted": "Dilindungi kata sandi",
+ "replace_skip_old_format": "Format lama (.doc, .xls) tidak dapat ditulis",
+ "replace_skip_unreadable": "Tidak dapat dibaca (rusak, atau bukan teks UTF-8)",
+ "replace_file_line": "{}   {} tempat",
+ "replace_done": "{} berkas, {} tempat telah diganti",
+ "replace_failed": "{} berkas tidak dapat ditulis",
+ "replace_nothing": "Tidak ada yang diganti"
 }

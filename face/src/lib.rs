@@ -65,6 +65,7 @@ pub mod profile;
 /// 文章と表のリボンの段を突き合わせる(生成物ではない手書きの場所)
 pub mod tabs;
 pub mod search;
+pub mod replace;
 
 // gen_lang:begin(この間は ui/gen_lang.py が生成する — 手で書かない)
 pub mod ribbon_de;
