@@ -1012,6 +1012,10 @@ pub struct Sheet {
     /// **書いてはいたが読んでいなかった**(2026-08-10、向こうの試験で判明)。
     /// 無い行はこの高さで描くので、落とすと行間が変わる
     pub default_row_height: Option<f32>,
+    /// Write `sheetFormatPr` without `customHeight`, as openpyxl does: the
+    /// default row height is then only a hint and Excel sizes the rows from the
+    /// standard font. Set by a workbook made through `officework.openpyxl`.
+    pub default_row_auto: bool,
     /// 畳んである行・列(xlsx の `collapsed`)。アウトラインの「−」を押した状態。
     /// **`hidden` とは別** — 畳んだ親の行そのものは見えている
     pub row_collapsed: std::collections::BTreeSet<u32>,
@@ -1642,6 +1646,14 @@ pub struct SheetShape {
     /// xlsx へは `xdr:grpSp`(本物の group)で書くので、Excel でも束として
     /// 開けます(2026-08-29 発注者「グループ化」)。
     pub group: u32,
+    /// Non-zero for a shape drawn as part of a chart made through the
+    /// engine's Python (`Sheet.add_chart`): the app and the PDF draw it, and an
+    /// xlsx save writes none of these shapes but one real chart in place of the
+    /// shape that carries `chart`.
+    pub chart_part: u32,
+    /// The chart this shape stands for in an xlsx save. Set on the frame of
+    /// the drawn chart only (the first of the shapes sharing `chart_part`).
+    pub chart: Option<Box<ChartSpec>>,
     /// 影(右下への落ち影)。xlsx の a:outerShdw と往復。
     /// **紙にも出ます**(2026-08-29 発注者「紙にも影を出すようにして」)。
     /// それまでは「紙は輪郭だけ」の方針で画面と xlsx だけでした
@@ -1737,6 +1749,8 @@ impl Default for SheetShape {
             line_alpha: None,
             shadow: false,
             group: 0,
+            chart_part: 0,
+            chart: None,
             to: None,
             adj: Vec::new(),
             field: None,
@@ -2553,6 +2567,58 @@ fn arc_pts(
         let t = t1 + dt * k as f32 / 24.0;
         cur.push((ccx + rx * t.cos(), ccy + ry * t.sin()));
     }
+}
+
+/// The cells of a chart series (`c:numRef` / `c:strRef`): the reference as the
+/// formula `'Sheet'!$B$2:$B$7` and the values it had when the chart was made
+/// (`c:numCache` / `c:strCache`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ChartData {
+    pub f: String,
+    /// true: numbers (`c:numRef`); false: text (`c:strRef`)
+    pub numeric: bool,
+    /// One entry per cell; `None` is a blank cell
+    pub cache: Vec<Option<String>>,
+    /// `c:formatCode` of a numeric cache (General when `None`)
+    pub fmt: Option<String>,
+}
+
+/// One series of a chart (ECMA-376 21.2.2.168 `ser`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ChartSeries {
+    /// The cell holding the name of the series
+    pub title: Option<ChartData>,
+    /// The name as a literal when it is not in a cell
+    pub title_text: Option<String>,
+    /// Categories (bar, line, area, pie, radar, stock, surface)
+    pub cat: Option<ChartData>,
+    /// Values (all but scatter and bubble: the y values)
+    pub val: Option<ChartData>,
+    /// x values (scatter and bubble)
+    pub x: Option<ChartData>,
+    /// Bubble sizes
+    pub size: Option<ChartData>,
+}
+
+/// A chart as the xlsx writer saves it (`xl/charts/chartN.xml`, ECMA-376 21.2).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ChartSpec {
+    /// bar, line, area, pie, doughnut, scatter, bubble, radar, stock, surface
+    pub kind: String,
+    /// `col` or `bar` (21.2.3.3 `barDir`)
+    pub bar_dir: String,
+    /// clustered, stacked, percentStacked or standard (21.2.3.17 `grouping`)
+    pub grouping: String,
+    pub title: Option<String>,
+    pub x_title: Option<String>,
+    pub y_title: Option<String>,
+    /// `legendPos`: r, l, t, b or tr. `None` writes no legend
+    pub legend: Option<String>,
+    /// `c:style` 1..48
+    pub style: Option<u32>,
+    /// Hole of a doughnut, in percent
+    pub hole_size: u32,
+    pub series: Vec<ChartSeries>,
 }
 
 /// シートに浮かぶ画像。左上をセルに留める(xlsx の oneCellAnchor)。

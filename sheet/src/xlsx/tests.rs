@@ -2389,6 +2389,111 @@ mod print_setup_roundtrip_tests {
         assert_eq!(sp.text_fmt.ins_mm, (0.0, 0.0, 0.0, 0.0));
     }
 
+    /// `default_row_auto` (a workbook made through `officework.openpyxl`) saves
+    /// the default row height as a hint, without `customHeight`, as openpyxl does
+    #[test]
+    fn the_default_row_height_is_a_hint_when_it_is_automatic() {
+        let sheet_format = |auto: bool| -> String {
+            let mut b = Book::new();
+            b.sheets[0].default_row_height = Some(15.0);
+            b.sheets[0].default_row_auto = auto;
+            let mut buf = Cursor::new(Vec::new());
+            write(&b, &mut buf).expect("cannot write");
+            let mut z = zip::ZipArchive::new(Cursor::new(buf.into_inner())).unwrap();
+            let mut x = String::new();
+            std::io::Read::read_to_string(&mut z.by_name("xl/worksheets/sheet1.xml").unwrap(), &mut x).unwrap();
+            let i = x.find("<sheetFormatPr").unwrap();
+            x[i..i + x[i..].find("/>").unwrap()].to_string()
+        };
+        assert!(sheet_format(false).contains(r#"customHeight="1""#));
+        let auto = sheet_format(true);
+        assert!(auto.contains(r#"defaultRowHeight="15""#) && !auto.contains("customHeight"), "{auto}");
+    }
+
+    /// A chart made through the engine's Python is saved as one chart part
+    /// (ECMA-376 21.2), with series that point at the cells, and the shapes
+    /// drawn for the screen are not written
+    #[test]
+    fn a_chart_is_written_as_a_chart_part() {
+        let mut b = Book::new();
+        let sh = &mut b.sheets[0];
+        sh.set(Pos::parse("A1").unwrap(), Cell::input("Month"));
+        sh.set(Pos::parse("B1").unwrap(), Cell::input("Sales"));
+        for (i, v) in [120, 135, 160].iter().enumerate() {
+            sh.set(Pos::new(i as u32 + 1, 0), Cell::input(&format!("M{}", i + 1)));
+            sh.set(Pos::new(i as u32 + 1, 1), Cell::input(&v.to_string()));
+        }
+        let data = |f: &str, numeric: bool, cache: &[&str]| book::ChartData {
+            f: f.into(),
+            numeric,
+            cache: cache.iter().map(|c| Some(c.to_string())).collect(),
+            fmt: None,
+        };
+        let spec = book::ChartSpec {
+            kind: "bar".into(),
+            bar_dir: "col".into(),
+            grouping: "clustered".into(),
+            title: Some("Sales & costs".into()),
+            x_title: Some("Month".into()),
+            y_title: Some("Sales".into()),
+            legend: Some("r".into()),
+            series: vec![book::ChartSeries {
+                title: Some(data("'Sheet1'!$B$1", false, &["Sales"])),
+                cat: Some(data("'Sheet1'!$A$2:$A$4", false, &["M1", "M2", "M3"])),
+                val: Some(data("'Sheet1'!$B$2:$B$4", true, &["120", "135", "160"])),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let frame = book::SheetShape {
+            at: Pos::parse("D2").unwrap(), width_px: 480.0, height_px: 288.0,
+            kind: "rect".into(), chart_part: 1, chart: Some(Box::new(spec)), ..Default::default()
+        };
+        let piece = book::SheetShape {
+            at: Pos::parse("D2").unwrap(), width_px: 40.0, height_px: 14.0,
+            kind: "rect".into(), text: Some("drawn piece".into()), chart_part: 1, ..Default::default()
+        };
+        b.sheets[0].shapes_new.push(frame);
+        b.sheets[0].shapes_new.push(piece);
+        let mut buf = Cursor::new(Vec::new());
+        write(&b, &mut buf).expect("cannot write");
+        let bytes = buf.into_inner();
+        let mut z = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+        let mut get = |name: &str| -> String {
+            let mut x = String::new();
+            std::io::Read::read_to_string(&mut z.by_name(name).unwrap_or_else(|_| panic!("no part {name}")), &mut x).unwrap();
+            x
+        };
+        let chart = get("xl/charts/chartC1.xml");
+        assert!(chart.contains("<c:barChart><c:barDir val=\"col\"/><c:grouping val=\"clustered\"/>"), "{chart}");
+        assert!(chart.contains("<c:f>'Sheet1'!$B$2:$B$4</c:f>"), "{chart}");
+        assert!(chart.contains("<c:strRef><c:f>'Sheet1'!$A$2:$A$4</c:f>"), "{chart}");
+        assert!(chart.contains("<c:pt idx=\"2\"><c:v>160</c:v></c:pt>"), "{chart}");
+        assert!(chart.contains("Sales &amp; costs"), "{chart}");
+        assert!(chart.contains("<c:legendPos val=\"r\"/>"), "{chart}");
+        // Elements in the order of the schema: title, plot area, legend
+        assert!(chart.find("<c:title>").unwrap() < chart.find("<c:plotArea>").unwrap());
+        assert!(chart.find("</c:plotArea>").unwrap() < chart.find("<c:legend>").unwrap());
+        // Well formed
+        let mut rd = quick_xml::Reader::from_str(&chart);
+        loop {
+            match rd.read_event() {
+                Ok(quick_xml::events::Event::Eof) => break,
+                Err(e) => panic!("chart part is not XML: {e}"),
+                _ => {}
+            }
+        }
+        let drawing = get("xl/drawings/drawingC1.xml");
+        assert!(drawing.contains("<xdr:graphicFrame"), "{drawing}");
+        assert!(drawing.contains("r:id=\"rIdCH1\""), "{drawing}");
+        assert!(drawing.contains(r#"<xdr:ext cx="4572000" cy="2743200"/>"#), "{drawing}");
+        assert!(!drawing.contains("drawn piece"), "the drawn shapes of the chart are written: {drawing}");
+        assert!(get("xl/drawings/_rels/drawingC1.xml.rels").contains("../charts/chartC1.xml"));
+        assert!(get("[Content_Types].xml").contains(
+            r#"<Override PartName="/xl/charts/chartC1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>"#
+        ));
+    }
+
     /// A drawing's offset is written within its cell (ECMA-376 20.5.2.11 and
     /// 20.5.2.27): a shape kept as cell A1 and an offset past it is written at
     /// the cell that holds that point. Excel kept such an offset inside A1 and

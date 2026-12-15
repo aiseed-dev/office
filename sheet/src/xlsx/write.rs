@@ -1501,6 +1501,16 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             }
         }
     }
+    // Charts: `xl/charts/chartC{n}.xml`, numbered after the ones an earlier save of this
+    // library left in the carried parts
+    let mut chart_n = 0usize;
+    for (name, _) in &carried {
+        if let Some(rest) = name.strip_prefix("xl/charts/chartC") {
+            if let Some(num) = rest.split('.').next().and_then(|v| v.parse::<usize>().ok()) {
+                chart_n = chart_n.max(num);
+            }
+        }
+    }
     // The pictures read from the file that were moved or resized in the app: their anchors in
     // the carried drawing are rewritten; everything else of the drawing stays as it was
     for (i, sh) in book.sheets.iter().enumerate() {
@@ -1548,6 +1558,23 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 continue;
             }
             let base = (i as u32) * 100 + k as u32 + 50;
+            // A chart made through `Sheet.add_chart`: the shapes drawn for the app and the
+            // PDF are not written; the frame is written as one real chart part
+            if spn.chart_part != 0 {
+                if let Some(spec) = &spn.chart {
+                    chart_n += 1;
+                    let rid = format!("rIdCH{chart_n}");
+                    fresh_parts.push((
+                        format!("xl/charts/chartC{chart_n}.xml"),
+                        super::chart::chart_space_xml(spec),
+                    ));
+                    rels_add.push_str(&format!(
+                        r#"<Relationship Id="{rid}" Type="{RNS}/chart" Target="../charts/chartC{chart_n}.xml"/>"#
+                    ));
+                    anchors.push_str(&super::chart::chart_anchor_xml(&shape_within(spn), &rid, base));
+                }
+                continue;
+            }
             if spn.group == 0 {
                 anchors.push_str(&shape_anchor_xml(&shape_within(spn), base));
                 continue;
@@ -1822,6 +1849,11 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             if name.starts_with("xl/drawings/drawingC") && name.ends_with(".xml") {
                 add.push_str(&format!(
                     r#"<Override PartName="/{name}" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>"#
+                ));
+            }
+            if name.starts_with("xl/charts/chartC") && name.ends_with(".xml") {
+                add.push_str(&format!(
+                    r#"<Override PartName="/{name}" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>"#
                 ));
             }
         }
@@ -2162,7 +2194,9 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 fp.push_attribute(("baseColWidth", bw.to_string().as_str()));
             }
             fp.push_attribute(("defaultRowHeight", dh.to_string().as_str()));
-            fp.push_attribute(("customHeight", "1"));
+            if !sh.default_row_auto {
+                fp.push_attribute(("customHeight", "1"));
+            }
             if let Some(m) = sh.row_outline.values().max() {
                 fp.push_attribute(("outlineLevelRow", m.to_string().as_str()));
             }

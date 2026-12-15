@@ -1357,6 +1357,56 @@ impl PySheet {
         self.with(|s| Ok(s.default_row_height))
     }
 
+    #[setter]
+    fn set_default_row_height(&self, v: Option<f32>) -> PyResult<()> {
+        self.with(|s| {
+            s.default_row_height = v;
+            Ok(())
+        })
+    }
+
+    /// true: `sheetFormatPr` is saved without `customHeight` (as openpyxl does)
+    #[setter]
+    fn set_default_row_auto(&self, v: bool) -> PyResult<()> {
+        self.with(|s| {
+            s.default_row_auto = v;
+            Ok(())
+        })
+    }
+
+    #[getter]
+    fn default_row_auto(&self) -> PyResult<bool> {
+        self.with(|s| Ok(s.default_row_auto))
+    }
+
+    /// How many shapes this sheet has made in the app (the index the next
+    /// `add_shape` returns)
+    #[getter]
+    fn shapes_new_count(&self) -> PyResult<usize> {
+        self.with(|s| Ok(s.shapes_new.len()))
+    }
+
+    /// Makes the shapes from `first` (an index of `add_shape`) to the last one
+    /// the drawing of one chart. The app and the PDF draw them; an xlsx save
+    /// writes a real chart for them, described by `spec` (a dict: kind, bar_dir,
+    /// grouping, title, x_title, y_title, legend, style, hole_size and `series`,
+    /// each with title, title_text, cat, val, x, size; the cell lists are dicts
+    /// of f, numeric, cache, fmt). The first shape must be the frame.
+    fn mark_chart(&self, first: usize, spec: &Bound<'_, PyDict>) -> PyResult<()> {
+        let spec = chart_spec_from(spec)?;
+        self.with(|s| {
+            if first >= s.shapes_new.len() {
+                return Err(PyIndexError::new_err("mark_chart: no shape at that index"));
+            }
+            let id = 1 + s.shapes_new.iter().map(|x| x.chart_part).max().unwrap_or(0);
+            for sp in s.shapes_new[first..].iter_mut() {
+                sp.chart_part = id;
+            }
+            s.shapes_new[first].chart = Some(Box::new(spec));
+            Ok(())
+        })
+    }
+
     /// 置いた図形を全部取り除きます(図を描き直すとき)
     fn clear_shapes(&self) -> PyResult<()> {
         self.with(|s| {
@@ -3188,4 +3238,67 @@ fn cond_vos(v: &[(String, String)]) -> PyResult<Vec<book::CondVo>> {
             Ok(book::CondVo::new(kind, val))
         })
         .collect()
+}
+
+
+fn opt_str(d: &Bound<'_, PyDict>, key: &str) -> PyResult<Option<String>> {
+    match d.get_item(key)? {
+        Some(v) if !v.is_none() => Ok(Some(v.extract()?)),
+        _ => Ok(None),
+    }
+}
+
+fn chart_data_from(d: &Bound<'_, PyDict>, key: &str) -> PyResult<Option<book::ChartData>> {
+    let Some(v) = d.get_item(key)? else { return Ok(None) };
+    if v.is_none() {
+        return Ok(None);
+    }
+    let v = v.cast::<PyDict>()?;
+    Ok(Some(book::ChartData {
+        f: opt_str(v, "f")?.unwrap_or_default(),
+        numeric: v.get_item("numeric")?.map(|x| x.extract()).transpose()?.unwrap_or(false),
+        cache: v
+            .get_item("cache")?
+            .map(|x| x.extract::<Vec<Option<String>>>())
+            .transpose()?
+            .unwrap_or_default(),
+        fmt: opt_str(v, "fmt")?,
+    }))
+}
+
+/// The dict `Sheet.mark_chart` takes, as the model's chart
+fn chart_spec_from(d: &Bound<'_, PyDict>) -> PyResult<book::ChartSpec> {
+    let mut spec = book::ChartSpec {
+        kind: opt_str(d, "kind")?.unwrap_or_default(),
+        bar_dir: opt_str(d, "bar_dir")?.unwrap_or_default(),
+        grouping: opt_str(d, "grouping")?.unwrap_or_default(),
+        title: opt_str(d, "title")?,
+        x_title: opt_str(d, "x_title")?,
+        y_title: opt_str(d, "y_title")?,
+        legend: opt_str(d, "legend")?,
+        style: d.get_item("style")?.filter(|v| !v.is_none()).map(|v| v.extract()).transpose()?,
+        hole_size: d.get_item("hole_size")?.filter(|v| !v.is_none()).map(|v| v.extract()).transpose()?.unwrap_or(0),
+        series: Vec::new(),
+    };
+    const KINDS: &[&str] = &[
+        "bar", "line", "area", "pie", "doughnut", "scatter", "bubble", "radar", "stock", "surface",
+    ];
+    if !KINDS.contains(&spec.kind.as_str()) {
+        return Err(PyValueError::new_err(format!("chart kind {:?} is not one of {}", spec.kind, KINDS.join(", "))));
+    }
+    if let Some(list) = d.get_item("series")? {
+        for item in list.try_iter()? {
+            let item = item?;
+            let sd = item.cast::<PyDict>()?;
+            spec.series.push(book::ChartSeries {
+                title: chart_data_from(sd, "title")?,
+                title_text: opt_str(sd, "title_text")?,
+                cat: chart_data_from(sd, "cat")?,
+                val: chart_data_from(sd, "val")?,
+                x: chart_data_from(sd, "x")?,
+                size: chart_data_from(sd, "size")?,
+            });
+        }
+    }
+    Ok(spec)
 }
