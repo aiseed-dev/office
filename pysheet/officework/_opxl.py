@@ -34,6 +34,15 @@ def apply_openpyxl_margins(raw_sheet):
         raw_sheet.hf_margins_mm = (header * _MM, footer * _MM)
 
 
+def apply_openpyxl_row_height(raw_sheet):
+    """Give an engine sheet openpyxl's default row height (15 pt, sheetFormatPr
+    defaultRowHeight, written as a hint without customHeight) when it has none of its own."""
+    if raw_sheet.default_row_height is None:
+        raw_sheet.default_row_height = 15.0
+        # openpyxl writes no customHeight, so Excel sizes the rows from the font
+        raw_sheet.default_row_auto = True
+
+
 class PageSetup:
     """`ws.page_setup`: orientation, paperSize, scale, fitToWidth, fitToHeight.
 

@@ -690,6 +690,10 @@ class _OpenpyxlChart:
         self.style = None
         self.x_axis = _Jiku()
         self.y_axis = _Jiku()
+        self.legend = _Legend()  # None: no legend, as in openpyxl
+        self.grouping = None     # clustered / stacked / percentStacked (bar), standard (line, area)
+        self.overlap = None
+        self.holeSize = None     # doughnut, percent
         self.width = 15.0    # cm(本家と同じ単位)
         self.height = 7.5
         self._data = None
@@ -725,6 +729,35 @@ class _OpenpyxlChart:
             "width": self.width / 2.54 * 96.0,
             "height": self.height / 2.54 * 96.0,
         }
+
+    def _spec_input(self):
+        """What `chart_spec` needs to write the chart as a real xlsx chart."""
+        grouping = self.grouping
+        if self.kind == "bar" and self.grouping is None:
+            grouping = "clustered"
+        legend = getattr(self.legend, "position", None) if self.legend is not None else None
+        return {
+            "kind": self.kind,
+            "data": self._data,
+            "categories": self._cats,
+            "title": self.title,
+            "x_title": getattr(self.x_axis, "title", None),
+            "y_title": getattr(self.y_axis, "title", None),
+            "legend": legend,
+            "style": self.style,
+            "grouping": grouping,
+            "bar_dir": "bar" if getattr(self, "type", "col") == "bar" else "col",
+            "hole_size": self.holeSize or 0,
+        }
+
+
+class _Legend:
+    """`chart.legend`: where the legend goes (`position`: r, l, t, b, tr)."""
+
+    __slots__ = ("position",)
+
+    def __init__(self, position="r"):
+        self.position = position
 
 
 class _Jiku:
@@ -770,3 +803,148 @@ class ScatterChart(_OpenpyxlChart):
 class RadarChart(_OpenpyxlChart):
     """レーダー。"""
     kind = "radar"
+
+
+class BubbleChart(_OpenpyxlChart):
+    """Bubble."""
+    kind = "bubble"
+
+
+class StockChart(_OpenpyxlChart):
+    """High-low-close (3 columns) or open-high-low-close (4 columns)."""
+    kind = "stock"
+
+
+class SurfaceChart(_OpenpyxlChart):
+    """Surface."""
+    kind = "surface"
+
+
+# -- the chart as a real xlsx chart ----------------------------------------------
+#
+# `Sheet.add_chart` draws shapes for the app and the PDF. It also hands the engine
+# this description, so that an xlsx save writes one chart part (`xl/charts/chartN.xml`)
+# whose series point at the cells, and not the shapes.
+
+import re as _re
+
+_RANGE = _re.compile(r"^\$?([A-Za-z]+)\$?(\d+)(?::\$?([A-Za-z]+)\$?(\d+))?$")
+
+
+def _col_no(letters):
+    n = 0
+    for ch in letters.upper():
+        n = n * 26 + ord(ch) - 64
+    return n
+
+
+def _a1(col, row):
+    from .sheet import get_column_letter
+    return "${}${}".format(get_column_letter(col), row)
+
+
+def _quote(title):
+    return "'" + title.replace("'", "''") + "'"
+
+
+def _num(v):
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        return "%.15g" % v
+    return None
+
+
+def _cells(ws, c1, r1, c2, r2):
+    """The values of the cells, one list per column (the series run down the columns)."""
+    return [[ws.cell(row=r, column=c).value for r in range(r1, r2 + 1)]
+            for c in range(c1, c2 + 1)]
+
+
+def _ref(ws, col, r1, r2, values, as_text=None):
+    """A `ChartData` dict for a column of cells. Text when any value is text."""
+    sheet = _quote(ws.title)
+    f = "{}!{}".format(sheet, _a1(col, r1))
+    if r2 != r1:
+        f += ":" + _a1(col, r2)
+    numeric = (not as_text) and all(v is None or _num(v) is not None for v in values)
+    if numeric:
+        cache = [_num(v) for v in values]
+    else:
+        cache = [None if v is None else str(v) for v in values]
+    return {"f": f, "numeric": numeric, "cache": cache}
+
+
+def _parse(ref):
+    m = _RANGE.match(str(ref).replace(" ", ""))
+    if not m:
+        raise ValueError("chart data must be a range of cells such as B1:C7: {!r}".format(ref))
+    c1, r1 = _col_no(m.group(1)), int(m.group(2))
+    c2, r2 = (_col_no(m.group(3)), int(m.group(4))) if m.group(3) else (c1, r1)
+    return c1, r1, c2, r2
+
+
+def chart_spec(data_sheet, data, cat_sheet, categories, *, kind, title=None, x_title=None,
+               y_title=None, legend="r", style=None, grouping=None, bar_dir="col", hole_size=0):
+    """The description of a chart for `Sheet.mark_chart`: series are the columns of
+    `data` (their first cell is the name when it is text), the categories come from
+    `categories`. None when the chart has no cell range to point at."""
+    if not isinstance(data, str) and data is not None and hasattr(data, "hani"):
+        data = data.hani()
+    if not isinstance(data, str):
+        return None
+    c1, r1, c2, r2 = _parse(data)
+    cols = _cells(data_sheet, c1, r1, c2, r2)
+    has_head = r2 > r1 and all(isinstance(col[0], str) for col in cols)
+    first = r1 + 1 if has_head else r1
+
+    def series_of(i):
+        col = c1 + i
+        out = {"val": _ref(data_sheet, col, first, r2, cols[i][1 if has_head else 0:])}
+        if has_head:
+            t = _ref(data_sheet, col, r1, r1, [cols[i][0]], as_text=True)
+            out["title"] = t
+        return out
+
+    cat = None
+    if categories is not None and kind not in ("scatter", "bubble"):
+        if hasattr(categories, "hani"):
+            categories = categories.hani()
+        cc1, cr1, cc2, cr2 = _parse(categories)
+        cvals = _cells(cat_sheet, cc1, cr1, cc2, cr2)[0]
+        cat = _ref(cat_sheet, cc1, cr1, cr2, cvals)
+    series = []
+    if kind in ("scatter", "bubble"):
+        if len(cols) >= 2:
+            x = _ref(data_sheet, c1, first, r2, cols[0][1 if has_head else 0:])
+            for i in range(1, len(cols)):
+                s = series_of(i)
+                s["x"] = x
+                if kind == "bubble":
+                    s["size"] = (_ref(data_sheet, c1 + 2, first, r2, cols[2][1 if has_head else 0:])
+                                 if len(cols) >= 3 else s["val"])
+                series.append(s)
+                if kind == "bubble" and len(cols) >= 3:
+                    break
+        else:
+            s = series_of(0)
+            if kind == "bubble":
+                s["size"] = s["val"]
+            series.append(s)
+    else:
+        order = range(len(cols))
+        if kind == "stock" and len(cols) == 4:
+            order = (3, 0, 1, 2)  # open, high, low, close
+        for i in order:
+            s = series_of(i)
+            if cat is not None:
+                s["cat"] = cat
+            series.append(s)
+    return {
+        "kind": kind, "bar_dir": bar_dir, "grouping": grouping, "title": title,
+        "x_title": x_title, "y_title": y_title, "legend": legend, "style": style,
+        "hole_size": hole_size, "series": series,
+    }
+

@@ -1418,7 +1418,38 @@ if openpyxl is not None:
                     db and ([(o.type, o.val) for o in db.cfvo], _color(db.color), db.showValue),
                     ic and (ic.iconSet, [(o.type, o.val) for o in ic.cfvo], ic.showValue, ic.reverse),
                 ))
+        def _text(t):
+            if t is None:
+                return None
+            try:
+                return "".join(r.t for p in t.tx.rich.p for r in (p.r or []))
+            except AttributeError:
+                return None
+
+        def _f(x):
+            if x is None:
+                return None
+            ref = x.numRef or x.strRef
+            return ref.f.replace("$", "") if ref is not None else None
+
+        def _chart(c):
+            sers = []
+            for sr in c.series:
+                tx = sr.tx
+                name = (tx.strRef.f.replace("$", "") if tx is not None and tx.strRef else
+                        tx.v if tx is not None else None)
+                sers.append((name, _f(sr.cat), _f(sr.val), _f(sr.xVal), _f(sr.yVal),
+                             _f(sr.zVal) if hasattr(sr, "zVal") else None))
+            ax = lambda a: _text(a.title) if a is not None else None  # noqa: E731
+            return (type(c).__name__, getattr(c, "type", None), getattr(c, "grouping", None),
+                    _text(c.title), ax(getattr(c, "x_axis", None)), ax(getattr(c, "y_axis", None)),
+                    c.legend.position if c.legend is not None else None,
+                    (c.anchor._from.col, c.anchor._from.row),
+                    (round(c.anchor.ext.width, -3), round(c.anchor.ext.height, -3)), sers)
+
         return {
+            "rowheight": (ws.sheet_format.defaultRowHeight, bool(ws.sheet_format.customHeight)),
+            "charts": [_chart(c) for c in ws._charts],
             "setup": (ps.orientation, ps.paperSize, ps.fitToWidth, ps.fitToHeight, ps.scale,
                       spp.fitToPage if spp else None),
             "margins": tuple(round(getattr(pm, k), 3)
@@ -1493,6 +1524,35 @@ if openpyxl is not None:
         ws["C1"].alignment = m.styles.Alignment(shrinkToFit=True, indent=2, horizontal="left")
         wb.save(out)
 
+    def _steps_charts(m, out):
+        wb = m.Workbook()
+        ws = wb.active
+        ws.title = "売上"
+        ws.append(["月", "東", "西"])
+        for i, (a, b2) in enumerate([(120, 80), (135, 95), (160, 70), (150, 110)], start=1):
+            ws.append([f"{i}月", a, b2])
+        data = m.chart.Reference(ws, min_col=2, max_col=3, min_row=1, max_row=5)
+        cats = m.chart.Reference(ws, min_col=1, min_row=2, max_row=5)
+        spots = ["F1", "F20", "F40", "P1", "P20", "P40"]
+        for cls, at in zip(("BarChart", "LineChart", "AreaChart", "PieChart", "DoughnutChart",
+                            "RadarChart"), spots):
+            ch = getattr(m.chart, cls)()
+            ch.title = cls
+            ch.add_data(data, titles_from_data=True)
+            ch.set_categories(cats)
+            if cls == "BarChart":
+                ch.type = "bar"
+                ch.grouping = "stacked"
+                ch.overlap = 100
+                ch.x_axis.title = "月"
+                ch.y_axis.title = "売上"
+                ch.legend.position = "b"
+                ch.style = 10
+            if cls == "LineChart":
+                ch.legend = None
+            ws.add_chart(ch, at)
+        wb.save(out)
+
     def _steps_cf(m, out):
         from importlib import import_module
         rule = import_module(m.__name__ + ".formatting.rule")
@@ -1527,7 +1587,8 @@ if openpyxl is not None:
     with tempfile.TemporaryDirectory() as t:
         for name, fn in (("setup", _steps_setup), ("default", _steps_default),
                          ("scale", _steps_scale), ("names", _steps_names),
-                         ("align", _steps_align), ("cf", _steps_cf)):
+                         ("align", _steps_align), ("cf", _steps_cf),
+                         ("charts", _steps_charts)):
             a, b = os.path.join(t, name + "_real.xlsx"), os.path.join(t, name + "_ow.xlsx")
             fn(openpyxl, a)
             fn(opx, b)
@@ -1536,7 +1597,7 @@ if openpyxl is not None:
                 check(da[k] == db_[k], f"openpyxl steps '{name}': {k} differs\n  openpyxl  {da[k]}\n  officework {db_[k]}")
 
         # chart.width and height (cm, openpyxl's unit) set the size of the drawn chart.
-        # (The chart is drawn as shapes, not saved as a chart part; see the manual.)
+        # Saved, a chart is a chart part and the real openpyxl reads it back (above).
         from officework import sheet as _ow
         bk = _ow.Book()
         sh = bk[0]
@@ -1548,5 +1609,54 @@ if openpyxl is not None:
         info = ch._hiku()
         check(abs(info["width"] - 15 / 2.54 * 96) < 1e-6 and abs(info["height"] - 7.5 / 2.54 * 96) < 1e-6,
               f"default chart size 15 x 7.5 cm is not in px at 96 dpi: {info['width']} x {info['height']}")
+
+    # Kinds only officework.openpyxl's facade offers beyond the compared steps: the saved
+    # file must still be a chart the real openpyxl reads, of the right type, with refs.
+    with tempfile.TemporaryDirectory() as t:
+        wb = opx.Workbook()
+        ws = wb.active
+        ws.title = "D"
+        ws.append(["x", "y", "z"])
+        for i in range(1, 6):
+            ws.append([i, i * i, i + 10])
+        ref = opx.chart.Reference(ws, min_col=1, max_col=3, min_row=1, max_row=6)
+        for cls, want in (("ScatterChart", "ScatterChart"), ("BubbleChart", "BubbleChart"),
+                          ("StockChart", "StockChart"), ("SurfaceChart", "SurfaceChart")):
+            ch = getattr(opx.chart, cls)()
+            ch.add_data(ref, titles_from_data=True)
+            ws.add_chart(ch, "H" + str(1 + 20 * ("ScatterChart", "BubbleChart", "StockChart", "SurfaceChart").index(cls)))
+        path = os.path.join(t, "kinds.xlsx")
+        wb.save(path)
+        got = openpyxl.load_workbook(path).worksheets[0]._charts
+        names = [type(c).__name__ for c in got]
+        check(names == ["ScatterChart", "BubbleChart", "StockChart", "SurfaceChart"],
+              f"chart kinds read back by openpyxl: {names}")
+        sc = got[0].series[0]
+        check(sc.xVal.numRef.f == "'D'!$A$2:$A$6" and sc.yVal.numRef.f == "'D'!$B$2:$B$6",
+              f"scatter refs: {sc.xVal.numRef.f} {sc.yVal.numRef.f}")
+
+    # A chart saved by officework is kept when the file is opened and saved again, and a chart
+    # added then does not take the place of the first one.
+    with tempfile.TemporaryDirectory() as t:
+        wb = opx.Workbook()
+        ws = wb.active
+        ws.title = "R"
+        ws.append(["k", "v"])
+        for i in range(1, 4):
+            ws.append([f"k{i}", i])
+        ch = opx.chart.BarChart()
+        ch.title = "first"
+        ch.add_data(opx.chart.Reference(ws, min_col=2, min_row=1, max_row=4), titles_from_data=True)
+        ch.set_categories(opx.chart.Reference(ws, min_col=1, min_row=2, max_row=4))
+        ws.add_chart(ch, "D1")
+        p1, p2 = os.path.join(t, "one.xlsx"), os.path.join(t, "two.xlsx")
+        wb.save(p1)
+        again = office_sheet.Book.open(p1)
+        again[0].add_chart("line", data="B1:B4", categories="A2:A4", at="D20", title="second")
+        again.save(p2)
+        got = openpyxl.load_workbook(p2).worksheets[0]._charts
+        check([type(c).__name__ for c in got] == ["BarChart", "LineChart"],
+              f"charts after open, add and save: {[type(c).__name__ for c in got]}")
+        check(got[0].series[0].val.numRef.f == "'R'!$B$2:$B$4", "first chart's series after the round trip")
 
 print("OK")

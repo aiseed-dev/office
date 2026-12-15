@@ -1517,6 +1517,39 @@ class Sheet(NoStrayAttributes):
 
     def add_chart(self, kind, *args, data=None, categories=None, at="A1",
                   title=None, width=320.0, height=200.0, color=None, **kw):
+        """Places a chart (see `_add_chart_drawn`) and tells the engine what chart it
+        is, so that an xlsx save writes a real chart (`xl/charts/chartN.xml`) whose
+        series refer to the cells, instead of the shapes drawn for the screen and
+        the PDF. A chart of numbers (not of a cell range) is saved as shapes."""
+        from . import chart as _chart
+
+        first = self._s.shapes_new_count
+        spec_in = None
+        if isinstance(kind, _chart._OpenpyxlChart):
+            spec_in = kind._spec_input()
+            dsheet = getattr(spec_in["data"], "worksheet", None)
+            csheet = getattr(spec_in["categories"], "worksheet", None)
+            dsheet = self if dsheet is None else dsheet
+            csheet = self if csheet is None else csheet
+        elif isinstance(data, str) and kind != "projected_pie":
+            spec_in = {"kind": kind, "data": data, "categories": categories, "title": title,
+                       "legend": "r"}
+            dsheet = csheet = self
+        result = self._add_chart_drawn(kind, *args, data=data, categories=categories, at=at,
+                                       title=title, width=width, height=height, color=color, **kw)
+        if spec_in is not None and self._s.shapes_new_count > first:
+            spec = _chart.chart_spec(
+                dsheet, spec_in.pop("data"), csheet, spec_in.pop("categories"),
+                **{k: v for k, v in spec_in.items()
+                   if k in ("kind", "title", "x_title", "y_title", "legend", "style",
+                            "grouping", "bar_dir", "hole_size")
+                   and (v is not None or k == "legend")})
+            if spec is not None:
+                self._s.mark_chart(first, spec)
+        return result
+
+    def _add_chart_drawn(self, kind, *args, data=None, categories=None, at="A1",
+                         title=None, width=320.0, height=200.0, color=None, **kw):
         """**図を置く。** データはセルの範囲("B3:C7")か、数の列で渡します。
 
         図は図形の集まりとして**こちらで描きます**(2026-08-27 発注者

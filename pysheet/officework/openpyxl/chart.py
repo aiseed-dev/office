@@ -3,7 +3,7 @@
 from .. import chart as _chart
 
 __all__ = []
-for _name in ("BarChart", "LineChart", "PieChart", "DoughnutChart", "AreaChart",
+for _name in ("BarChart", "LineChart", "PieChart", "DoughnutChart", "AreaChart", "BubbleChart",
               "ScatterChart", "RadarChart", "StockChart", "SurfaceChart",
               "Reference", "Series"):
     if hasattr(_chart, _name):
