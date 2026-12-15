@@ -2836,10 +2836,6 @@
   "kind": "msg"
  },
  {
-  "key": "line_style_goes_into",
-  "kind": "msg"
- },
- {
   "key": "line_colour_goes_into",
   "kind": "msg"
  },
@@ -12681,6 +12677,18 @@
  },
  {
   "key": "cb_color",
+  "kind": "msg"
+ },
+ {
+  "key": "cb_diag_down",
+  "kind": "msg"
+ },
+ {
+  "key": "cb_diag_up",
+  "kind": "msg"
+ },
+ {
+  "key": "cb_more",
   "kind": "msg"
  },
  {
