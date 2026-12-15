@@ -2335,6 +2335,19 @@ class Book(NoStrayAttributes):
         self._b.save(path, None)
         return path
 
+    def print_out(self, printer=None, copies=1):
+        """ブック全体を OS のプリンターに送ります(Linux と macOS。CUPS の ``lp`` を使います)。
+
+        ページは ``to_pdf`` と同じです。PDF を一時フォルダーに書いて ``lp`` に渡し、
+        終わったら消します。``printer`` は OS が知っている名前で、``None`` は OS の
+        既定のプリンターです。``copies`` は 1 以上です。返り値は OS の答え
+        (例: ``request id is HL-12 (1 file(s))``)です。断られたときは、OS の
+        メッセージで RuntimeError を出します。Windows では ``lp`` が無いので
+        RuntimeError を出します。``to_pdf`` で書いたファイルを印刷してください。
+        """
+        from . import _spool
+        return _spool.print_with(lambda p: self._b.save(p, None), printer, copies)
+
     def recalc(self):
         self._b.recalc()
 
