@@ -2,18 +2,6 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "aiseed-office-web",
-      "runtimeExecutable": ".venv/bin/flet",
-      "runtimeArgs": [
-        "run",
-        "--web",
-        "--port",
-        "8550",
-        "web/main.py"
-      ],
-      "port": 8550
-    },
-    {
       "name": "flet-insatsu",
       "runtimeExecutable": ".venv/bin/flet",
       "runtimeArgs": [
@@ -24,18 +12,6 @@
         "sample/flet_insatsu/main.py"
       ],
       "port": 8551
-    },
-    {
-      "name": "aiseed-office-web-8560",
-      "runtimeExecutable": ".venv/bin/flet",
-      "runtimeArgs": [
-        "run",
-        "--web",
-        "--port",
-        "8560",
-        "web/main.py"
-      ],
-      "port": 8560
     }
   ]
 }

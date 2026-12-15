@@ -8209,6 +8209,12 @@ Word と Excel に合わせるのは、ファイルの読み書きと印刷(docx
 
 *まだ決めていない物:* 募集の文面、報酬の分け方(写真の報告と、ファイルを送って再現できた物)、テストする人向けの 1 枚の手引き。
 
+== 決め: 紹介の Web(office.aiseed.dev)をやめる(2026-12-15 発注者)
+
+発注者「https://office.aiseed.dev/ は、廃止したほうがいいとおもいます。管理しきれない」。
+
+*決め:* 紹介の Web をやめる。web/ をリポジトリから消し、.claude/launch.json の起動の設定も消した。紹介と配布の案内は、GitHub の README と Releases、aiseed.dev のブログに寄せる。サーバーの systemd の service、nginx の設定、TLS の証明書、DNS の記録は、発注者がサーバーで外す。下の 2026-09-19 の決めは、経緯として残す。
+
 == 決め: 紹介の Web は自前のサーバーで Flet(2026-09-19 発注者)
 
 発注者「こちらのサーバーで動かします。flet の宣伝を兼ねるので flet で作って」「ドメインは office.aiseed.dev でいいでしょう」「名前は aiseed office でいいのでは」。

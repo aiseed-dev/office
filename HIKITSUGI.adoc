@@ -513,10 +513,8 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
 
 == 進め方の作法(発注者と確立済み)
 
-* **紹介の Web(office.aiseed.dev、名前は aiseed office)は web/ に Flet で作った**(2026-09-19 発注者。
-  SEKKEI「決め: 紹介の Web は自前のサーバーで Flet」)。手元で見るのは `flet run --web --port 8550 web/main.py`。
-  サーバーへの置き方は web/README.ja.adoc。版を上げたら `VERSION` と比較の絵(web/assets)を直す。
-  メールの窓口と有料サポートの値段は未定
+* **紹介の Web(office.aiseed.dev)はやめた**(2026-12-15 発注者「管理しきれない」)。web/ は消した。
+  版を上げるときに `web/main.py` の `VERSION` を直す手順は要らない。紹介は README・Releases・aiseed.dev のブログで
 * **第一の目標は ODF(odt と ods)の対応で、第二の目標が docx と xlsx です**(2026-10-02 発注者。
   AGENTS.md「目標と判断の基準」と SEKKEI「決め: ODF を先にする」)。docx と xlsx の表示と印刷を
   Word・Excel と同じにする作業も続けます(2026-09-19 発注者)。
