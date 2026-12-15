@@ -10,6 +10,8 @@ pub mod drawlist;
 pub mod grid;
 /// 低い層で PDF を書く(使った字だけ埋める)。**まだ並べて動かす段**
 pub mod pdfw;
+/// Sending a PDF to the printers of the operating system (CUPS: lpstat and lp)
+pub mod spool;
 /// WMF(Windows メタファイル)の図を、紙の道に直す係
 pub mod svg;
 pub mod wmf;
