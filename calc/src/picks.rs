@@ -2678,12 +2678,18 @@ impl Calc {
         let mut showed = false;
         if token.len() >= 2 && token.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) {
             let up = token.to_uppercase();
-            let cands: Vec<String> = funcs::FUNCS
+            // The function whose whole name was typed comes first (=sum shows SUM),
+            // then the longer names that start with it
+            let mut cands: Vec<String> = funcs::FUNCS
                 .iter()
                 .filter(|f| f.name.starts_with(&up) && f.name != up)
                 .map(|f| f.name.to_string())
                 .take(12)
                 .collect();
+            if funcs::FUNCS.iter().any(|f| f.name == up) {
+                cands.insert(0, up.clone());
+                cands.truncate(12);
+            }
             if !cands.is_empty() {
                 if let Some((x, y)) = self.cell_origin_px(self.cursor) {
                     let h = self.row_px(self.cursor.row);

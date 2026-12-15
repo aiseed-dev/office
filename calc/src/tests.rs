@@ -238,6 +238,20 @@ mod fn_complete_tests {
             assert!(!this.fn_complete_open());
         });
     }
+
+    #[gpui::test]
+    fn a_whole_function_name_is_listed_first(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _| {
+            this.input = Editor::new("=sum");
+            this.input.move_to(4, false);
+            this.formula_assist();
+            assert!(this.fn_complete_open(), "the function list does not open");
+            let names: Vec<String> = this.pick.as_ref().unwrap().0.iter().map(|(k, _)| k.clone()).collect();
+            assert_eq!(names.first().map(String::as_str), Some("SUM"), "{names:?}");
+            assert!(names.iter().any(|n| n == "SUMIF"), "{names:?}");
+        });
+    }
 }
 
 #[cfg(test)]
