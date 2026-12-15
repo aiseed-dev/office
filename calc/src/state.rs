@@ -360,6 +360,7 @@ impl Calc {
         let mut c = Calc {
             tab_id: ops::next_tab_id(),
             press: None,
+            keys: None,
             focus: cx.focus_handle(),
             book: Book::new(),
             active: 0,

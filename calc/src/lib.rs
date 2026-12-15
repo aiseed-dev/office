@@ -556,6 +556,9 @@ pub struct Calc {
     /// 受け口の「押す」(press)で頼まれたリボンのボタンの id。受け口の処理の後で
     /// 画面の文脈を持つ所が `run_cmd` する(2026-09-09、リボンの点検用)
     pub press: Option<String>,
+    /// Keystrokes asked for by the socket verbs `keys` and `type`: the loop in `rpc::start`
+    /// sends them through the window's key dispatch, as real key presses
+    pub keys: Option<Vec<gpui::Keystroke>>,
     notes: Vec<SharedString>,
     dirty: bool,
     /// 選んでいるリボンのタブ
@@ -1034,7 +1037,7 @@ pub fn run() {
                 // Python(officework)の受け口。この機械の中だけのユニックス
                 // ソケット(Windows には無い — mod rpc の注記)
                 #[cfg(unix)]
-                crate::rpc::start(view.clone(), cx);
+                crate::rpc::start(view.clone(), window.window_handle(), cx);
                 // plugins の関数を呼んでいるセルを裏で計算し続ける見張り
                 crate::py::start_udf_watch(view.clone(), cx);
                 window.focus(&view.focus_handle(cx), cx);

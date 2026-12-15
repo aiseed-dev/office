@@ -1679,6 +1679,21 @@ def press(button):
     return _call("press", id=str(button))
 
 
+def keys(keystrokes):
+    """**Send keystrokes to the sheet as the keyboard does**, for example
+    `xw.keys("f2 end shift-enter")`. The names are separated by spaces: letters
+    and digits ("a"), "enter", "tab", "escape", "backspace", "f2", the arrow
+    keys ("left", "ctrl-left"), with the prefixes "ctrl-", "shift-" and "alt-".
+    A space is "space"."""
+    return _call("keys", keys=str(keystrokes))
+
+
+def type_text(text):
+    """**Type text into the sheet as the keyboard does**, one key per character.
+    A newline is Enter and a tab is Tab."""
+    return _call("type", text=str(text))
+
+
 def ui_state():
     """**What is open on screen right now.** The text of the status bar, and the
     names of the open menus, dialogs and panels. It is meant for checking what

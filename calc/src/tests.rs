@@ -11266,3 +11266,45 @@ mod file_page_keys_tests {
         });
     }
 }
+
+/// Keystrokes go through the window's key dispatch: the same path as the socket verbs `keys`
+/// and `type` use, so what is checked is what the user gets.
+#[cfg(test)]
+mod keystroke_tests {
+    use crate::*;
+
+    /// Drawing the whole sheet in a debug build needs more than the default 2 MiB test stack;
+    /// without `RUST_MIN_STACK=268435456` these tests are skipped
+    fn big_stack() -> bool {
+        let ok = std::env::var("RUST_MIN_STACK").is_ok();
+        if !ok {
+            eprintln!("skipped: set RUST_MIN_STACK=268435456");
+        }
+        ok
+    }
+
+    fn open(cx: &mut gpui::TestAppContext) -> (gpui::Entity<Calc>, &mut gpui::VisualTestContext) {
+        cx.update(|cx| cx.bind_keys(ui::bindings_for("calc", "jo_sheet")));
+        let (calc, vcx) = cx.add_window_view(|_, cx| Calc::new(None, cx));
+        vcx.update(|window, cx| window.focus(&calc.focus_handle(cx), cx));
+        (calc, vcx)
+    }
+
+    #[gpui::test]
+    fn typed_keys_edit_the_cell_and_enter_moves_down(cx: &mut gpui::TestAppContext) {
+        if !big_stack() {
+            return;
+        }
+        let (calc, vcx) = open(cx);
+        vcx.simulate_keystrokes("a b c");
+        calc.read_with(vcx, |c, _| {
+            assert_eq!(c.input.text(), "abc");
+            assert!(c.edit_armed, "typing over a cell arms the editor");
+        });
+        vcx.simulate_keystrokes("enter");
+        calc.read_with(vcx, |c, _| {
+            assert_eq!(c.cursor.a1(), "A2");
+            assert_eq!(c.sheet().get(Pos::parse("A1").unwrap()).map(|x| x.editable()), Some("abc".into()));
+        });
+    }
+}

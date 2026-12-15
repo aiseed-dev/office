@@ -170,6 +170,10 @@ print(xw.ui_state()["status"])
 
 灰色のボタンと知らない名前は断られます。
 
+`xw.keys("f2 end shift-enter")` は、キーボードと同じようにキーを表に送ります。セルの編集を確かめるのに使います。キーの名前は空白で区切ります。文字と数字(`a`)・`enter`・`tab`・`escape`・`backspace`・`space`・`f2`・`left` と、それに `ctrl-`・`shift-`・`alt-` を付けた物(`ctrl-left`・`shift-enter`・`alt-enter`)です。知らない名前は断られます。`xw.type_text("OOOO")` は、文字を1文字ずつ打ちます。改行は Enter、タブは Tab になります。どちらも自分で動かすスクリプトで使えて、アプリが動かすマクロでは断られます。
+
+`xw.ui_state()["edit"]` で、打った結果が分かります。`armed` は、最初の文字を打つか F2 を押した後に true になります。`changed` は、文字がセルの内容と違うときに true です。`text` と `caret`(バイト位置)は入力中の文字と挿入位置です。`pick_kind`・`pick_items`・`pick_sel`・`pick_kbd` は開いている一覧を表します(数式を打っている間の関数の一覧など。`pick_kbd` は、矢印キーで行を選んだ後に true になります)。`xw.ui_state()["cur"]` はアクティブセルです。
+
 === 図を描いて画像として貼る
 
 SmartArt や飾り文字を作るボタンはありません。

@@ -158,6 +158,10 @@ print(xw.ui_state()["status"])
 
 Greyed-out buttons and unknown names are refused.
 
+`xw.keys("f2 end shift-enter")` sends keystrokes to the sheet as the keyboard does, so a script can check cell editing. The names are separated by spaces: a letter or digit (`a`), `enter`, `tab`, `escape`, `backspace`, `space`, `f2`, `left`, and the same with the prefixes `ctrl-`, `shift-` and `alt-` (`ctrl-left`, `shift-enter`, `alt-enter`). An unknown name is refused. `xw.type_text("OOOO")` types the text one character at a time; a newline in it is Enter and a tab is Tab. Both work in a script you run yourself and are refused in a macro that the app runs.
+
+`xw.ui_state()["edit"]` tells what the typing did: `armed` is true after the first typed character or F2, `changed` is true when the text differs from the cell, `text` and `caret` (a byte position) are the editor's text and caret, and `pick_kind`, `pick_items`, `pick_sel` and `pick_kbd` describe the open list (for example the function list while a formula is typed; `pick_kbd` is true once an arrow key chose a row). `xw.ui_state()["cur"]` is the active cell.
+
 === Drawing a figure and placing it as a picture
 
 There are no buttons that make SmartArt or text art. Draw such a figure with matplotlib and place it on the sheet as a picture. `pictures.add` accepts a matplotlib figure, the path of an image file, or the bytes of a PNG. matplotlib has to be installed in the `.venv` of the folder. A font that has the letters is needed to draw Japanese text.
