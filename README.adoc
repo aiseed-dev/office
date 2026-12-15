@@ -157,8 +157,8 @@ Building office software is no longer hard. The reasoning goes like this.
 
 The highlights only — the full list lives in the link:docs/en/writer-manual.adoc[writer manual] and the link:docs/en/calc-manual.adoc[calc manual], which describe only what works today.
 
-* *writer (documents)* — Japanese typesetting up to vertical writing, ruby (furigana) and distributed justification. Form fields (build a form, protect it, hand it out), TOC, track changes, comments, drawing, printing where the paper changes partway, PDF. A docx can be opened, edited and saved back
-* *calc (spreadsheets)* — about 400 functions (incl. dynamic arrays), recalculation with circular-reference detection, multiple sheets, pivot tables, conditional formatting, data validation, charts (20 types, drawn by matplotlib), protection and encryption, PDF. An xlsx can too
+* *writer (documents)* — Japanese typesetting up to vertical writing, ruby (furigana) and distributed justification. Form fields (build a form, protect it, hand it out), TOC, track changes, comments, drawing, printing where the paper changes partway, PDF. A docx can be opened, edited and saved back. A .doc opens too and is saved as .docx
+* *calc (spreadsheets)* — about 400 functions (incl. dynamic arrays), recalculation with circular-reference detection, multiple sheets, pivot tables, conditional formatting, data validation, charts (20 types, drawn by matplotlib), protection and encryption, PDF. An xlsx or xlsm can too. An .xls opens too and is saved as .xlsx
 
 The ribbon layout follows Euro-Office, so people who switch don't have to relearn where things are. *Commands that don't work yet are shown grayed out* — we never make something look usable when it isn't.
 
@@ -219,12 +219,13 @@ It is the same path on every platform (`%USERPROFILE%\.config\officework` on Win
 └── settings.toml  language, key bindings
 ----
 
-Open that folder in VS Code and the editor finds `.venv` on its own — that is why the macros and the packages share one place.
+Packages are looked for in the `.venv` of the open folder first, then in this `.venv`.
+Open this folder in VS Code and the editor finds its `.venv` on its own.
 When a package is missing the app prints the exact command to install it, path and all.
 
 == Building from source
 
-Requirements: Rust (1.80+), Japanese fonts, and on Linux either Wayland or X11.
+Requirements: Rust (1.95+), Japanese fonts, and on Linux either Wayland or X11.
 
 On Debian/Ubuntu the build also needs these packages (same list as CI):
 
