@@ -5,8 +5,10 @@
 //!
 //! * `offsetFrom="page"`: `space` is the distance in points from the page edge to the outer
 //!   edge of the line. `offsetFrom="text"`: from the text margin out to the inner edge.
-//! * Art borders (`w:val` is a picture name such as `apples`) are drawn as a plain single
-//!   line of `w:sz` points in the given colour for now.
+//! * Art borders (`w:val` is a picture name such as `apples`, `w:sz` the band's width in
+//!   points) are drawn, until the patterns are, as two thin lines (0.75pt) at the inner and
+//!   the outer edge of the band in the given colour; the band itself is not filled, as
+//!   Word's frames are light.
 //! * `frame` and `shadow` are read but not drawn.
 
 use crate::pdfw::{Leaf, Rule};
@@ -77,7 +79,15 @@ pub fn rules(pg: &PageSetup, w_mm: f32, h_mm: f32, first_of_section: bool) -> Ve
         let rgb = s.rgb.map_or((0.0, 0.0, 0.0), |(r, g, b)| (r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0));
         let w = s.width_pt * MM;
         // Two lines of a width each with a gap of one width between them
-        let offs: Vec<f32> = if s.kind == BorderKind::Double && !s.art { vec![-w, w] } else { vec![0.0] };
+        let (w, offs): (f32, Vec<f32>) = if s.art {
+            // Two hairlines on the edges of the band; a band under two hairlines is one line
+            let hair = 0.75 * MM;
+            if w > 2.0 * hair { (hair, vec![-(w - hair) / 2.0, (w - hair) / 2.0]) } else { (w, vec![0.0]) }
+        } else if s.kind == BorderKind::Double {
+            (w, vec![-w, w])
+        } else {
+            (w, vec![0.0])
+        };
         for o in offs {
             let (x1_mm, y1_mm, x2_mm, y2_mm) = if horizontal {
                 (a, c + o, z, c + o)
@@ -156,6 +166,19 @@ mod tests {
         let left = r.iter().find(|r| r.x1_mm == r.x2_mm && r.x1_mm < 100.0).unwrap();
         // the inner edge is 4pt outside the 20mm margin, so the centre is 4.5pt
         assert!((left.x1_mm - (20.0 - 4.5 * MM)).abs() < 1e-3, "{}", left.x1_mm);
+    }
+
+    #[test]
+    fn an_art_border_is_two_hairlines_on_the_edges_of_its_band() {
+        let a = Some(PageBorder { kind: BorderKind::Solid, art: true, width_pt: 24.0, space_pt: 24.0, rgb: Some((176, 138, 46)), shadow: false, frame: false });
+        let pg = page(PageBorders { sides: [None, a, None, None], ..Default::default() });
+        let r = rules(&pg, 210.0, 297.0, true);
+        assert_eq!(r.len(), 2);
+        assert!(r.iter().all(|l| (l.w_mm - 0.75 * MM).abs() < 1e-4 && l.rgb.0 > 0.6));
+        let mut xs: Vec<f32> = r.iter().map(|l| l.x1_mm).collect();
+        xs.sort_by(f32::total_cmp);
+        // the band runs from 24pt to 48pt from the page edge; the hairlines lie inside its edges
+        assert!((xs[0] - (24.0 + 0.375) * MM).abs() < 1e-3 && (xs[1] - (48.0 - 0.375) * MM).abs() < 1e-3, "{xs:?}");
     }
 
     #[test]

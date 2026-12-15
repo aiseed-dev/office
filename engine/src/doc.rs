@@ -2363,7 +2363,7 @@ pub enum BorderKind {
 pub struct PageBorder {
     pub kind: BorderKind,
     /// An art border (`w:val` is a picture name such as `apples`, `decoArch`). `w:sz` is then
-    /// in points, and it is drawn as a plain single line of that width for now
+    /// in points, and it is drawn as two thin lines on the edges of the band for now
     pub art: bool,
     /// The line width in points (`w:sz` is in eighths of a point; points for an art border)
     pub width_pt: f32,
