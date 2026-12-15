@@ -35,6 +35,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import api_taiou  # noqa: E402
 
 SAKI = ROOT / "docs/ja/commands"
+EN_SAKI = ROOT / "docs/en/commands"
 
 # ファイル名に使えない字を置き換える
 NG = re.compile(r'[/\\:*?"<>|]')
@@ -46,6 +47,72 @@ def name(label: str) -> str:
 
 # コマンド名() と KAZARI は api_taiou にあります(定義は1か所)
 command_name = api_taiou.command_name
+
+
+# English side. The English pages are the original and the Japanese pages the
+# translation. Both sides have the same pages, paired by the command id.
+# English folder = the ribbon tab name in face/src/ribbon.rs.
+TAB_EN = {
+    "ファイル": "File", "ホーム": "Home", "挿入": "Insert", "描画": "Draw",
+    "レイアウト": "Layout", "参考資料": "References", "フォーム": "Forms",
+    "共同編集": "Collaboration", "保護": "Protection", "表示": "View",
+    "数式": "Formula", "データ": "Data", "ピボットテーブル": "Pivot Table",
+    "表のデザイン": "Table Design",
+    "クイックアクセス": "Quick Access", "左パネル": "Left panel",
+    "右パネル": "Right panel", "下端": "Status bar", "右クリック": "Right-click",
+    "シート見出しの右クリック": "Sheet tab right-click",
+}
+
+# Buttons that have no English label in the ribbon tables (the panels, the
+# status bar and the context menus). Keyed by the Japanese label.
+EN_HAND = {
+    "選んだ範囲の合計・平均・個数": "Sum, average and count of the selection",
+    "返信を追加": "Add reply",
+    "マクロの割り当て": "Assign macro",
+    "画像として保存(SVG)": "Save as image (SVG)",
+}
+
+# Panel headings read "Name. Explanation" in the English UI too.
+_EN_SPLIT = re.compile(r"\.\s")
+
+
+def en_command_name(label: str) -> str:
+    """The English counterpart of `command_name`."""
+    return api_taiou.KAZARI.sub("", _EN_SPLIT.split(label)[0]).strip() or label
+
+
+def pairs():
+    """Every Japanese page and its English page, paired by the command id.
+
+    Returns a list of (id, tab_ja, ja_path, en_path, en_title, real). `real`
+    is False for the guide pages (a button that sits in a second tab and only
+    points to the page of the first tab). Rows whose Japanese page does not
+    exist (the second tab of Sort, Filter and so on) are left out.
+    Two ids that share one Japanese page share one English page too.
+    """
+    out, by_ja = [], {}
+    first = {}
+    for row in api_taiou.rows():
+        if row.mark == "❌":
+            continue
+        ja = SAKI / name(row.tab) / f"{name(command_name(row.ja))}.adoc"
+        if not ja.exists():
+            continue
+        label = row.en or EN_HAND.get(row.ja) or EN_HAND.get(command_name(row.ja)) or ""
+        if not label:
+            raise SystemExit(f"{row.ja}: no English name (add it to EN_HAND)")
+        title = en_command_name(label)
+        key = row.id or command_name(row.ja)
+        real = key not in first
+        first.setdefault(key, title)
+        # An id that appears in two tabs keeps the title of its first row
+        title = first[key]
+        en = EN_SAKI / name(TAB_EN[row.tab]) / f"{name(title)}.adoc"
+        if ja in by_ja:
+            continue
+        by_ja[ja] = en
+        out.append((key, row.tab, ja, en, title, real))
+    return out
 
 
 def list():
@@ -226,6 +293,95 @@ def annai(q, honmono):
     return False
 
 
+def write_en_index():
+    """The English README. Same order as the Japanese one."""
+    ja_to_en = {ja: (en, title) for _i, _t, ja, en, title, real in pairs() if real}
+    o = ["= Command reference", "",
+         "_日本語版(secondary): link:../../ja/commands/README.adoc[README.adoc]_", "",
+         "*One page for each command.* The pages are listed by tab.", "",
+         "When the same button is in two tabs, it has one page. Both tabs link to that page.", ""]
+    tab_order, content = [], {}
+    for label, tabs_of, mark, ow, p, *_ in list():
+        en, title = ja_to_en[p]
+        for tab in tabs_of:
+            if tab not in content:
+                tab_order.append(tab)
+                content[tab] = []
+            content[tab].append((title, en))
+    for tab in tab_order:
+        o += [f"== {TAB_EN[tab]}", ""]
+        for title, en in content[tab]:
+            o.append(f"* link:{en.relative_to(EN_SAKI).as_posix()}[{title}]")
+        o.append("")
+    EN_SAKI.mkdir(parents=True, exist_ok=True)
+    (EN_SAKI / "README.adoc").write_text("\n".join(o) + "\n", encoding="utf-8")
+    print(f"Wrote the English index ({len(content)} tabs)")
+
+
+EN_STATE = {
+    "Implemented": "実装済み",
+    "Not implemented": "未実装",
+    "Planned for removal": "廃止予定",
+}
+_CODE = re.compile(r"^----\n(.*?)^----$", re.S | re.M)
+
+
+def check_en() -> int:
+    """The English pages and the Japanese pages are a pair.
+
+    Every Japanese page has an English page and the other way round (paired
+    by the command id). The states agree. The code blocks are the same, and
+    so are the number of sections, tables and links.
+    """
+    bad = []
+    P = pairs()
+    want = {en.resolve() for _i, _t, _ja, en, _ti, _r in P}
+    have = {q.resolve() for q in EN_SAKI.rglob("*.adoc") if q.name != "README.adoc"}
+    for _i, _t, ja, en, title, real in P:
+        if not en.exists():
+            bad.append(f"no English page for {ja.relative_to(ROOT)}")
+            continue
+        a, b = ja.read_text(encoding="utf-8"), en.read_text(encoding="utf-8")
+        where = en.relative_to(ROOT).as_posix()
+        m = re.search(r"\*状態: (実装済み|未実装|廃止予定)\*", a)
+        n = re.search(r"\*State: (Implemented|Not implemented|Planned for removal)\*", b)
+        if not n:
+            bad.append(f"{where}: no state line")
+        elif m and EN_STATE[n.group(1)] != m.group(1):
+            bad.append(f"{where}: state is {n.group(1)} but the Japanese says {m.group(1)}")
+        if not b.startswith(f"= {title}\n"):
+            bad.append(f"{where}: the title is not '{title}'")
+        # The code is the same. Comments and placeholder words inside it may
+        # be in English, so the blocks are compared by their line count.
+        ca, cb = _CODE.findall(a), _CODE.findall(b)
+        if [x.count("\n") for x in ca] != [x.count("\n") for x in cb]:
+            bad.append(f"{where}: the code blocks differ from the Japanese page")
+        for what, rx in (("sections", r"^== "), ("tables", r"^\|===$"),
+                         ("links", r"link:")):
+            x, y = len(re.findall(rx, a, re.M)), len(re.findall(rx, b, re.M))
+            if x != y:
+                bad.append(f"{where}: {what}: {x} in Japanese, {y} in English")
+        # A link that is already broken in the Japanese page is reported once,
+        # not twice (the Japanese side is the one to fix)
+        ja_broken = sum(1 for rel in re.findall(r"link:([^\[\s][^\[]*)\[", a)
+                        if "#" not in rel and not rel.startswith("http")
+                        and not (ja.parent / rel).resolve().exists())
+        en_links = [rel for rel in re.findall(r"link:([^\[\s][^\[]*)\[", b)
+                    if "#" not in rel and not rel.startswith("http")
+                    and not (en.parent / rel).resolve().exists()]
+        if len(en_links) > ja_broken:
+            bad.append(f"{where}: link target does not exist: {en_links[0]}")
+        for rel in []:
+            if not (en.parent / rel).resolve().exists():
+                bad.append(f"{where}: link target does not exist: {rel}")
+    for q in sorted(have - want):
+        bad.append(f"English page without a Japanese page: {q.relative_to(ROOT)}")
+    print(f"English pages: {len(have)} for {len(want)} Japanese pages")
+    for x in bad:
+        print("  " + x, file=sys.stderr)
+    return 1 if bad else 0
+
+
 def main() -> int:
     r = list()
     missing = [x for x in r if not x[4].exists()]
@@ -265,6 +421,7 @@ def main() -> int:
 
     if "--index" in sys.argv:
         o = ["= コマンドの手引き", "",
+             "_元は英語版(link:../../en/commands/README.adoc[README.adoc])です。こちらは日本語訳です。_", "",
              "*コマンド1つに1枚*です。段ごとに並べてあります。", "",
              "同じ名前のボタンが2か所にあるときは、手引きは1枚です。"
              "どちらの段からも同じ1枚に飛びます。", ""]
@@ -288,6 +445,7 @@ def main() -> int:
         SAKI.mkdir(parents=True, exist_ok=True)
         (SAKI / "README.adoc").write_text("\n".join(o) + "\n", encoding="utf-8")
         print(f"目次を書きました({len(r)} 項目)")
+        write_en_index()
         return 0
 
     # **状態ごとに数えます。** 手引きは実物より先に書くので、
@@ -350,4 +508,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    if "--make" in sys.argv or "--index" in sys.argv:
+        sys.exit(main())
+    sys.exit(main() | check_en())

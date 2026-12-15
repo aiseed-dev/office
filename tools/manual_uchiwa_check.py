@@ -48,6 +48,12 @@ MIRU += sorted(
     for p in (ROOT / "docs/ja/commands").rglob("*.adoc")
 ) if (ROOT / "docs/ja/commands").exists() else []
 
+# The English command pages too
+MIRU += sorted(
+    str(p.relative_to(ROOT))
+    for p in (ROOT / "docs/en/commands").rglob("*.adoc")
+) if (ROOT / "docs/en/commands").exists() else []
+
 # 内輪の印。**書き方ではなく中身**で見る
 NG = [
     (r"発注者", "決めた人の呼び名。使う人には関係がありません"),
@@ -58,6 +64,8 @@ NG = [
     (r"手で直さないでください", "作る側への注意"),
     (r"が起こします", "生成の仕組み。使う人には関係がありません"),
     (r"仕事の一覧", "作る側の話"),
+    (r"\b20\d\d-\d\d-\d\d\s*(confirmed|decided|agreed)", "an internal dated note"),
+    (r"\b(the client|the orderer) (decided|confirmed)", "who decided; users do not need it"),
 ]
 
 # 中身の日付(見本のデータなど)は内輪ではない
