@@ -1,0 +1,67 @@
+= Save As
+
+It is on the File page. The key is `Ctrl+Shift+S` or `F12`.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It saves with a name and a location that you choose. *The place you saved to becomes the place for later saves.*
+
+What stays and what is lost when you write back is the same as in link:Save.adoc[Save].
+Even if you save a file opened as docx again as docx, it does not return to the same file as the original.
+
+== When the destination has a format with the same name
+
+When an adoc document uses a format (it has `:書式: name` at the top) and the `書式` folder of the destination folder already has a format with that name, the app compares the two looks.
+It does not compare comments or the order of lines. It reads both, fills in the parts that are not written, and then compares.
+
+* If the looks are the same, it does nothing.
+* If the looks are different, it waits to save and asks the following.
+
+[cols="1,2"]
+|===
+|Button |What it does
+
+|Use this folder's format (default) |It places no copy. It saves the document, and the document takes the look of the format at the destination
+|Copy under another name |It copies the format as `name-2.toml` (`name-3.toml` if that exists), rewrites `:書式:` at the top of the document to that name, and saves
+|Cancel |It saves nothing. The bottom of the screen says "Not saved. The format was not decided"
+|===
+
+There is no choice that overwrites the format at the destination. That would change the look of the other documents in that folder too.
+If the destination has no format with that name, a copy of the format is placed in the `書式` folder of the destination.
+
+== Dialog
+
+A screen for choosing the destination opens. You can choose the following types.
+
+[cols="1,2"]
+|===
+|Type |Extension
+
+|officework document |`.adoc`
+|Word document |`.docx`
+|OpenDocument Text |`.odt`
+|DOTX (Word template) |`.dotx`
+|OTT (OpenDocument text template) |`.ott`
+|Markdown |`.md`
+|===
+
+In the spreadsheet screen, the list has Excel Workbook (`.xlsx`), OpenDocument Spreadsheet (`.ods`), XLTX (Excel template, `.xltx`), OTS (OpenDocument spreadsheet template, `.ots`) and CSV.
+
+Word 97-2003 `.doc` and Excel 97-2003 `.xls` are read only, and they do not appear as formats to save in. When you save after opening one, the same name with `.docx` or `.xlsx` is filled in first.
+
+*The extension decides the format.* If you choose `.adoc`, you get AsciiDoc. If you choose `.docx`, you get a Word document. If you choose `.odt`, you get OpenDocument Text.
+The contents of the template formats (`.dotx` `.ott` `.xltx` `.ots`) are the same as `.docx` `.odt` `.xlsx` `.ods`. Only the declared file type differs, and when you open one, it becomes a new unnamed document (link:New from template.adoc[New from template]).
+A document opened as odt is saved as `.odt` if you do not write an extension. A document opened as `.md` is saved as `.md`.
+
+Any document, docx, odt or adoc, can be saved as `.md`. Things Markdown cannot hold (the colour, font and size of characters, paragraph alignment, headers and footers and so on) are not written, and after saving, the bottom of the screen says "(what Markdown could not hold is listed below)". When you save a docx or odt as `.md`, that `.md` becomes the place for later saves. When you save an adoc as `.md`, the file you are editing stays adoc.
+
+== From a program
+
+[source,python]
+----
+d.save("別の名前.docx")
+d.save("別の名前.odt")
+d.save("別の名前.md")
+----

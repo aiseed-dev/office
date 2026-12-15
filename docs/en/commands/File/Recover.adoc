@@ -1,0 +1,30 @@
+= Recover
+
+It is in the File tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It opens the backup from a session that ended without being saved. If there is no backup, the app says so.
+
+== Dialog
+
+A list of backups appears. When you select one, that backup opens.
+The opened file is not tied to the location of the original file.
+Check the contents, and then use "Save As".
+
+Under the list, there is "Open a damaged file as it is (read-only)".
+When you click it, a window for choosing a file opens.
+From the file you chose, the app picks up only the text it can read and opens it.
+For a docx, it picks up the text of the paragraphs in the body part (`word/document.xml`). It does not pick up formats, table borders or images.
+For any other file, it picks up the lines that can be read as characters.
+If there is no readable text at all, the app says so and does nothing.
+
+A document opened this way is read-only. To edit it, choose "No protection" in "Protect" on the Protection tab.
+**If you save what you opened this way, the original file is not overwritten.** Saving becomes "Save As".
+The status bar shows how many paragraphs were picked up.
+
+== From a program
+
+(Not available yet.)

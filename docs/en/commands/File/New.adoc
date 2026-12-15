@@ -1,0 +1,30 @@
+= New
+
+It is in the File tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It creates an empty document or sheet. It opens as a new tab.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+Doc() / Book()
+----
+
+With other libraries, you write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|python-docx |`docx.Document()`
+|openpyxl |`Workbook()`
+|===

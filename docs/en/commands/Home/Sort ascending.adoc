@@ -1,0 +1,19 @@
+= Sort ascending
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It sorts the selected range.
+
+== Dialog
+
+(No dialog opens.)
+It sorts the current selection from smallest to largest.
+If you want to set the criteria in detail, use "Sort" on the Data tab.
+
+== From a program
+
+(Not available yet.)

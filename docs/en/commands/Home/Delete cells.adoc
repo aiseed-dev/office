@@ -1,0 +1,43 @@
+= Delete cells
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It removes the selected cells. The surrounding cells close up the gap by the size of the selected range.
+
+References in formulas that pointed to the removed cells become `#REF!`. References that pointed to cells that moved up or left move with them.
+
+== Dialog
+
+A list opens. You choose from four options.
+
+[cols="1,2"]
+|===
+|Option |What happens
+
+|Shift cells left |It deletes the selected range and moves the cells to its right in the same rows to the left, by the width of the range.
+|Shift cells up |It deletes the selected range and moves the cells below it in the same columns up, by the height of the range.
+|Entire row |It deletes as many rows as the selected range has rows.
+|Entire column |It deletes as many columns as the selected range has columns.
+|===
+
+"Shift cells left" and "Shift cells up" refuse if a merged cell spans the cells that would move.
+
+== From a program
+
+[source,python]
+----
+s.delete_rows(行)
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`ws.delete_rows(行)`
+|===

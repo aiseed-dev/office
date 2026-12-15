@@ -1,0 +1,34 @@
+= Paragraph line spacing
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It widens the space between lines. Each press cycles through 1.0 → 1.5 → 2.0.
+
+**This works differently from Word and other office suites.** There you choose "At least", "Exactly" or "Multiple" and type a number, but here there are only *three multiples* to choose from.
+You cannot change the space before and after a paragraph with this button either.
+
+If you want finer control, write it from a program.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+p.paragraph_format.line_spacing
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|python-docx |`p.paragraph_format.line_spacing`
+|===

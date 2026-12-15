@@ -1,0 +1,44 @@
+= Justified
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+In a document, it changes how paragraphs are aligned. It applies to the selected paragraphs.
+
+In a spreadsheet, it sets the horizontal alignment of the selected cells to justified.
+
+== Display in spreadsheet cells
+
+*State: Not implemented* — The display of spreadsheet cells does not change yet.
+
+The display and printing of spreadsheet cells will match Excel.
+
+* Text wraps at the cell width even if "Wrap text" is not turned on.
+* Each line except the last is aligned to both edges, by spreading the leftover width on the right of the line between the characters.
+* In a Japanese line, the space goes between characters. In an English line, it goes between words.
+* The last line is not spread. It stays at the left.
+* Text that fits on one line stays at the left.
+* Lines break at the same places as in Align left.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+p.align = 'justify'
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|python-docx |`p.alignment`
+|===

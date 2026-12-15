@@ -1,0 +1,29 @@
+= Fill colour
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It changes how the selection looks.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+c.fill
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`c.fill = PatternFill(…)`
+|===

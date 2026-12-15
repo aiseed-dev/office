@@ -1,0 +1,18 @@
+= Export for the web
+
+It is in the File tab.
+The button on screen reads "Export for the web (HTML)".
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It makes a single HTML file. The styling is included inside, so you can put it online as it is.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

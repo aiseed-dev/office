@@ -1,0 +1,20 @@
+= Replace
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It finds text and replaces it with other text. *It finds the text even across breaks in formatting.*
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+d.replace(前, 後)
+----

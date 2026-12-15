@@ -1,0 +1,38 @@
+= Change case
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It changes the selected English letters to upper case, lower case or capitalised words.
+
+== Dialog
+
+**What you can choose depends on where you press it.**
+
+[cols="1,2"]
+|===
+|Where you press it |What happens
+
+|A spreadsheet cell |You choose from five options.
+|The body of a document |*There is nothing to choose.* Upper case and lower case are swapped.
+|===
+
+In a cell, you can choose from these five:
+
+* Sentence case
+* lowercase
+* UPPERCASE
+* Capitalise Each Word
+* tOGGLE cASE
+
+== From a program
+
+There is no dedicated call. You can do the same thing like this.
+
+[source,python]
+----
+r.text = r.text.upper()
+----

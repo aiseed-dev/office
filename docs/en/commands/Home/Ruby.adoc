@@ -1,0 +1,21 @@
+= Ruby
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It puts the reading above kanji (ruby, also called furigana). Select the text, press the button and type the reading. If you leave the reading empty, the ruby is removed.
+
+== Dialog
+
+One field opens for the reading. It starts with the ruby that is already on the text.
+
+**If you empty the field and close the dialog, the ruby is removed.**
+
+**There are no options for position or size.** In Word, "Phonetic Guide" also lets you choose the alignment and the font size, but here you can set only the reading.
+
+== From a program
+
+(Not available yet.)

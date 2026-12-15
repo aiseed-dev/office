@@ -1,0 +1,29 @@
+= Paragraph style
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It sets the role of a paragraph, such as a heading or body text. *The template decides how it looks.*
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+p.style
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|python-docx |`p.style`
+|===

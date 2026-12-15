@@ -1,0 +1,20 @@
+= Quit
+
+It is in the File tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It closes officework.
+
+**If there is unsaved work, it asks you to confirm.** You can choose to save, to close without saving,
+or to cancel. If it is a new document with nothing written in it, it closes without asking.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

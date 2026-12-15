@@ -1,0 +1,34 @@
+= Highlight colour
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It puts a highlighter colour behind the selected text.
+
+Each press cycles through yellow → green → none.
+Press it three times to remove the highlight.
+
+It is saved to docx and looks the same colour in Word.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+r.highlight = "yellow"
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|python-docx |`r.font.highlight_color`
+|===

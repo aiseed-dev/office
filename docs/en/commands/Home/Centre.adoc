@@ -1,0 +1,30 @@
+= Centre
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It changes how paragraphs are aligned. It applies to the selected paragraphs.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+p.align / c.alignment
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|python-docx |`p.alignment`
+|openpyxl |`c.alignment = Alignment(…)`
+|===

@@ -1,0 +1,30 @@
+= Fill
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It reads the cell at the top of the selected range and fills the rest below.
+
+* If the numbers that continue from the top (not formulas) form a series, it fills in the rest of the series. With only one number, it adds 1 each time. With two or more, it adds the same step (1, 2 gives 3, 4, 5. 5, 10 gives 15, 20).
+* For text and formulas, it copies the top cell downwards. Relative references in formulas shift one row at a time, and references with `$` stay as they are. The formats are copied too.
+* If the top cell is empty, it spreads the empty cell. The content is cleared, and the formats stay.
+
+For a range that is one row high (one cell or a single row), it copies the row above. In row 1, there is no row above, so it refuses.
+
+Ctrl+D (fill down) always copies, even if the numbers form a series. The check used when you drag the fill handle is the same as for this button.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+There is no dedicated call. You can do the same thing like this.
+
+[source,python]
+----
+for i in range(10): s[f'A{i+2}'] = i + 1
+----

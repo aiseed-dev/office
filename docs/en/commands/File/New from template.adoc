@@ -1,0 +1,75 @@
+= New from template
+
+It is on the File page.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It creates a new unnamed document (a new workbook in the spreadsheet screen) that contains the contents of the template.
+*The template itself is not changed.* When you save, the app asks for a name, so you give it a different one.
+
+In the document screen, `.dotx`, `.ott` and `.adoc` templates are listed. In the spreadsheet screen, `.xltx` and `.ots` are listed.
+Document and sheet files (`.docx` and `.xlsx`) are not listed.
+
+An `.adoc` template is an ordinary adoc file that holds only the content.
+You write `:書式: name` at the top to choose the format to use.
+The new document inherits the format name as well.
+Until you save, the document looks as the format in the `書式` folder of the folder you save to (the folder you are working in) says.
+If it is not there, the app looks in the `書式` folder next to the template, and then in the `書式` folder of the settings folder (`~/.config/officework/書式` on Linux and Mac).
+If the folder you saved to does not have that format, a copy is placed in its `書式` folder.
+If the folder you saved to has a format with the same name but a different look, the app asks whether to "Use this folder's format" or "Copy under another name" (link:Save As.adoc[Save As]).
+
+The template list shows the files in the following places. Files in the upper places come first, and they are sorted by name.
+
+. The `.dotx`, `.ott`, `.xltx` and `.ots` files in the folder you are viewing (the folder shown in the left panel)
+. The `テンプレート` folder inside the folder you are viewing (`.adoc` files are listed too)
+. The `テンプレート` folder inside the settings folder (`~/.config/officework/テンプレート` on Linux and Mac; `.adoc` files are listed too)
+
+If there is none, the message "There are no templates." appears. You make the `テンプレート` folder yourself.
+
+If there are unsaved changes, a message at the bottom of the screen asks you to save first, and the template does not open.
+
+== Dialog
+
+No dialog opens. The list of templates appears on the right side of the File page.
+
+[cols="1,2"]
+|===
+|Item |What it does
+
+|Name and location |One template per row. When you select it, a new document (a new workbook) with the contents opens
+|(When the list is empty) |"There are no templates." appears
+|===
+
+== Opening and making templates
+
+* If you choose a template in link:Open.adoc[Open], it also becomes a new unnamed document.
+* To make a template for a document, put an adoc file in the `テンプレート` folder. To make it in a Word or ODF format, choose `DOTX` or `OTT` in link:Save As.adoc[Save As]. For a sheet, choose `XLTX` or `OTS`. The contents are the same as `.docx`, `.odt`, `.xlsx` and `.ods`. Only the declared file type differs.
+* The same formats are listed under "Download As" on the File page.
+
+== From a program
+
+You open and save a template with the same calls as a document or sheet.
+
+[source,python]
+----
+from officework import doc, sheet
+
+d = doc.Doc.open("見積書.dotx")       # .ott works the same way
+d.save("見積書-1.docx")               # the template does not change
+d.save("新しい見積書.dotx")           # write it as a template
+
+b = sheet.Book.open("集計.xltx")      # .ots works the same way
+b.save("集計-1.xlsx")
+----
+
+With other libraries, you write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|python-docx |`docx.Document(template)`
+|openpyxl |`load_workbook(template)`
+|===

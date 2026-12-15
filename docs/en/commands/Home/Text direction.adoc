@@ -1,0 +1,24 @@
+= Text direction
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It turns the whole document to vertical writing. Press it again to return to horizontal writing.
+
+It round-trips with the vertical writing setting of `sectPr` in docx. The document is also vertical when you open it in Word.
+
+*Tables do not turn vertical.* If you press it in a document that has a table, the status bar tells you that it cannot.
+ASCII characters are stacked one by one.
+
+Text columns do not turn vertical either.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

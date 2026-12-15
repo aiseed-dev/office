@@ -1,0 +1,37 @@
+= AutoSum
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It puts a sum formula below or to the right of the selected range.
+
+* When you select cells vertically, it puts `=SUM(range)` in the cell one below the range, for each column. If you select two or more columns, it puts one for each column.
+* When you select a single row, it puts the formula in the cell one to the right of the range.
+* When you select only one cell, it enters `=SUM(…)` in that cell, using the numbers that continue above it. If there are no numbers above, it enters `=SUM()`, so type the range yourself.
+
+If the target cell has content, it is overwritten. You can undo it with Ctrl+Z. After the formula is placed, the cursor moves to the first cell it placed.
+
+The Average, Count, Max and Min buttons in the Formulas tab work in the same way. Only the function changes.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+s['A1'] = '=SUM(…)'
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`ws['A1'] = '=SUM(…)'`
+|===

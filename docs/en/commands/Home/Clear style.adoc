@@ -1,0 +1,37 @@
+= Clear style
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It removes the formatting applied to the selection and returns it to the original state.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+There is no dedicated call. If you set each format to None, the values return to those of the style.
+
+[source,python]
+----
+for r in p.runs:
+    r.bold = None
+    r.italic = None
+    r.underline = None
+    r.color = None
+----
+
+`r.clear()` removes the text. The formatting stays.
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|python-docx |`r.font.bold = None`
+|===

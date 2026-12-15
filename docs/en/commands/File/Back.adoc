@@ -1,0 +1,20 @@
+= Back
+
+It is in the File tab.
+The button on screen reads "‹ Back".
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It closes the File page and returns to the *tab you were on before*.
+
+Pressing `Esc` does the same.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

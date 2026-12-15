@@ -1,0 +1,35 @@
+= Distributed
+
+It is in the Home tab. In a spreadsheet, it is just to the right of Justified.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+In a document, it changes how paragraphs are aligned. It applies to the selected paragraphs.
+
+In a spreadsheet, it sets the horizontal alignment of the selected cells to distributed.
+
+== Display in spreadsheet cells
+
+*State: Not implemented* — There is no button in the Home tab of the spreadsheet yet.
+
+The display and printing of spreadsheet cells will match Excel.
+
+* Text wraps at the cell width even if "Wrap text" is not turned on.
+* Each line before the last is aligned to both edges in the same way as Justified, by spreading the leftover width between the characters.
+* The last line is also aligned to both edges, by widening the space between the characters.
+* Short text that fits on one line (such as "氏名", a name label) is also spread from the left edge to the right edge of the cell.
+* In an English line, the space between words is widened. A last line with only one word is placed in the centre.
+* Lines break at the same places as in Align left.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+p.align = 'distribute'
+----

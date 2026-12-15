@@ -1,0 +1,23 @@
+= Select all
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It selects the whole document or table.
+
+== Dialog
+
+(No dialog opens.)
+It selects the whole body.
+
+== From a program
+
+There is no dedicated call. You can do the same thing like this.
+
+[source,python]
+----
+d.paragraphs(全部を順に回る)
+----

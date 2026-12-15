@@ -1,0 +1,42 @@
+= Open Folder
+
+It is on the Home page and the File page.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It reopens the folder for your work.
+
+The documents, sheets and format templates inside become one piece of work for the whole folder.
+When you open it, Home shows the contents of the folder.
+
+**The `.venv` in that folder becomes the first candidate for Python.**
+If you also have the same folder open in JupyterLab or an editor, all three use the same
+Python. Anything you install in that `.venv` works for macros and cell functions.
+
+**The app remembers the folder you chose.** Even if you open no files, the next time you start the app,
+Home shows the contents of this folder. When no folder is remembered (for example, the first time you start the app),
+a screen for choosing a folder appears at startup. To change it later, choose it with "Open Folder" on Home.
+
+== Dialog
+
+A screen for choosing a folder opens. You do not choose a file.
+
+After you open it, whatever you select in the list on Home appears in a new tab.
+For types this app cannot open (such as `.ipynb` and `.py`), the software
+associated with that type on the computer opens it. For `.ipynb`, that is JupyterLab, for example.
+The app uses the computer's own settings as they are. If there is no software that can open it, the app says so.
+
+== From a program
+
+(There is no dedicated call.)
+
+A program does not need to open a folder. It can write the path directly.
+
+[source,python]
+----
+from pathlib import Path
+for p in Path("仕事のフォルダー").glob("*.adoc"):
+    ...
+----

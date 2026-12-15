@@ -1,0 +1,28 @@
+= Open URL
+
+It is on the File page.
+
+*State: Planned for removal* — *It will be removed.* It will be merged into Open.
+
+== What it does
+
+You type an address that starts with `http://` or `https://`, and the app reads the HTML at that address.
+The page it read is laid out as paper, and if it has entry fields, you can fill them in and send them.
+
+== Dialog
+
+A box for typing the address appears.
+
+== Why it will be removed
+
+There is no reason to keep it apart from Open.
+*You can tell a path from an address by looking at the text you typed.*
+With one entry point, there are fewer places to look.
+
+*It will be removed only after Open can accept an address.*
+At present, Open shows only a window for choosing a file.
+Even when the button on this page is gone, the feature of opening a page from an address stays.
+
+== From a program
+
+(Not available yet.)

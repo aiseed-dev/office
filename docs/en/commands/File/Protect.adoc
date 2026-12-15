@@ -1,0 +1,60 @@
+= Protect
+
+It is in the File tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It makes a document or workbook accept only the operations you decide.
+
+== In the document screen
+
+It is the same as link:../Protection/Protection.adoc[Protection] in the Protection tab.
+You choose the type of protection from a list.
+
+* No protection
+* Read-only
+* Comments only
+* Editing with tracked changes only
+* Filling in form fields only
+
+What you can do with each is described on the page for link:../Protection/Protection.adoc[Protection].
+
+== In the spreadsheet screen
+
+It makes the sheet read-only. You can also distribute it so that only the entry cells can be written.
+
+=== Dialog
+
+A list of 14 checks appears. You click each one to turn it on or off.
+
+* Select locked cells
+* Select unlocked cells
+* Format cells
+* Format columns
+* Format rows
+* Insert columns
+* Insert rows
+* Insert link
+* Delete columns
+* Delete rows
+* Sort
+* Use AutoFilter
+* Use PivotTable and PivotChart
+* Edit objects
+
+**It has no effect while protection is off.** Turn protection on first.
+
+== From a program
+
+(Not available yet.)
+
+With other libraries, you write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`wb.security`
+|===

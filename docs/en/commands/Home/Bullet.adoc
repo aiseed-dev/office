@@ -1,0 +1,32 @@
+= Bullet
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It puts a mark at the start of a paragraph. Tab moves it one level deeper, and Shift+Tab moves it one level up.
+
+== Dialog
+
+(No dialog opens.)
+Press the arrow to open the list of bullets. You can choose None, Round, Hollow round, Square, Diamond (4 kinds), Arrowhead, Check or Dash. The mark of the current paragraph has a frame. When you choose one, it applies to all the selected paragraphs. If you choose "None", the bullets are removed.
+
+When it is saved to docx, the marks and their fonts (Symbol, Wingdings, Courier New, Arial) are written to numbering.xml.
+
+== From a program
+
+[source,python]
+----
+p.style = '箇条書き'
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|python-docx |`p.style = 'List Bullet'`
+|===

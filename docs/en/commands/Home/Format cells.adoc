@@ -1,0 +1,32 @@
+= Format cells
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It sets the font, alignment, borders and fill together in one panel.
+
+It corresponds to the six-tab dialog in Excel, but it is a *panel that you can leave open*.
+You can see the sheet while you apply formats. It appears near the cell with the cursor.
+
+== Dialog
+
+The panel opens. Press the button again or press Esc to close it.
+
+== From a program
+
+[source,python]
+----
+c.font / c.alignment / c.border / c.fill
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`c.font / c.alignment / c.border / c.fill`
+|===

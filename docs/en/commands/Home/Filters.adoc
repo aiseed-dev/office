@@ -1,0 +1,28 @@
+= Filters
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It puts ▼ on the headings so that you can narrow the rows by value.
+
+== Dialog
+
+A ▼ appears on each heading cell. When you press it, the values of that column are listed.
+
+The rows of the values you uncheck are hidden.
+
+== From a program
+
+(Not available yet.)
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`ws.auto_filter.ref`
+|===

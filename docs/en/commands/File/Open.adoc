@@ -1,0 +1,61 @@
+= Open
+
+It is on the File page. The key is `Ctrl+O`.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It lets you choose a file and shows it in the editing screen.
+Opened files line up as tabs, so *files you opened before stay open*.
+If you open the same file again, the app switches to its tab.
+
+**When you open a docx, the body is converted to this app's own representation.**
+The original file is left as it is, but if you write back to it, it does not return to the same thing.
+What could not be read is listed in the right-click item
+link:../Right-click/Skipped by this version.adoc[Skipped by this version].
+What happens when you write back is described in link:Save.adoc[Save].
+
+== Dialog
+
+A screen for choosing a file opens. You can choose the following types.
+
+[cols="1,2"]
+|===
+|Type |Extension
+
+|officework document |`.adoc` `.asciidoc`
+|Word document and HTML |`.docx` `.doc` `.dotx` `.html` `.htm`
+|OpenDocument Text |`.odt` `.ott`
+|Markdown |`.md`
+|Macro and plain-text files |`.py` `.txt` `.toml` `.json` `.csv`
+|===
+
+**Markdown opens as a document too.** The app reads headings, paragraphs, bulleted lists, tables, code, quotes, horizontal rules, links, images and footnotes, and makes an officework document. It looks the same as a new document. HTML tags appear as plain text.
+
+**HTML opens as a document too.** The app reads headings, paragraphs, tables, bulleted lists and images
+and makes an officework document. JavaScript does not run.
+
+If anything could not be read, it appears in the right-click item
+link:../Right-click/Skipped by this version.adoc[Skipped by this version].
+This version does not read nested tables (their text is merged into the text of the outer table's cell)
+and images without `src`.
+
+*If you choose a template, it becomes a new unnamed document.* `.dotx`, `.ott`, `.xltx` and `.ots` open with their contents, and the app asks for a name when you save. Until you save, the title and the tab show the template's file name. The template itself is not changed. An `.adoc` template placed in the `テンプレート` folder is opened with link:New from template.adoc[New from template].
+
+*`.doc` (Word 97-2003) and `.xls` (Excel 97-2003) are read and opened, but never written.* They become a new document or a new workbook, and until you save, the title and the tab show the original file name. When you save, the app asks for a name. It suggests the same name with `.docx` or `.xlsx`. The original file is not changed. Anything that could not be read appears in the right-click item link:../Right-click/Skipped by this version.adoc[Skipped by this version]. Encrypted files and Word 6.0/95 and Excel 5.0/95 files do not open, and the app gives the reason.
+
+When you choose a sheet (`.sheet.adoc` `.xlsx` `.xls` `.xltx` `.ods` `.ots`), the spreadsheet editing screen opens.
+*The name decides which screen opens.*
+
+== From a program
+
+[source,python]
+----
+from officework import doc, sheet
+
+d = doc.Doc.open("報告書.docx")     # a document (`.md` and `.doc` open the same way)
+b = sheet.Book.open("売上.xlsx")    # a sheet (`.xls` also opens)
+----
+
+Parts that could not be read appear in `d.unsupported`. If it is empty, everything was read.

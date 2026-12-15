@@ -1,0 +1,29 @@
+= Format as table template
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It turns the selected range into a table and gives it a look.
+
+== Dialog
+
+You choose from a list of styles (Blue, Green, Grey and so on).
+
+**When you choose one, the range becomes a table at once.** It is one step, not
+the two steps of converting to a table and then choosing a style. If you choose the wrong one, undo it with `Ctrl+Z`.
+
+== From a program
+
+You make a table with `ws.add_table(Table(…))` (`officework.sheet`).
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`ws.add_table(…)`
+|===

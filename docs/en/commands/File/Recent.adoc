@@ -1,0 +1,19 @@
+= Recent
+
+It is in the File tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It shows the list of files you opened before on the right side of the File page.
+
+When you select one, the file opens.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

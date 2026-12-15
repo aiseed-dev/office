@@ -1,0 +1,29 @@
+= Name manager
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It gives a name to a range. You can use the name in a formula in place of a cell address.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+b.create_named_range(名前, …)
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`wb.defined_names`
+|===

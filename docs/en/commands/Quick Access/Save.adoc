@@ -1,0 +1,10 @@
+= Save
+
+It is in the Quick Access toolbar.
+
+*State: Implemented* — You can use it now.
+
+**It does the same as the same button in the File tab.**
+The description is on one page.
+
+link:../File/Save.adoc[See "Save" in the File tab]

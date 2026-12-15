@@ -1,0 +1,30 @@
+= Increment font size
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It changes the size of the selected text one step at a time.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+r.size_pt / c.font
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|python-docx |`r.font.size`
+|openpyxl |`c.font = Font(size=…)`
+|===

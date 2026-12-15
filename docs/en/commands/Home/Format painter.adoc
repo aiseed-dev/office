@@ -1,0 +1,25 @@
+= Format painter
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It picks up the format of the cell with the cursor and paints it onto the next cell you click.
+
+When you press it, the status bar shows that the format has been picked up.
+Then click a cell or a range, and it paints the format there.
+Esc cancels.
+
+*Only the format is carried.* Values and formulas do not move.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)
+
+To copy formats one by one, use the items in link:Format cells.adoc[Format cells].

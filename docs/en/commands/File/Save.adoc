@@ -1,0 +1,85 @@
+= Save
+
+It is on the File page and in the top row of the window. The key is `Ctrl+S`.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It writes back to the file you opened.
+*The file format does not change.* A file opened as docx is saved as docx.
+
+**It does not return to exactly the same file as the original.** When you open a docx, the body is converted to
+this app's own representation. When you save, the app rebuilds the docx from that representation. Parts such as style definitions
+and images are carried over from the original file, but *anything in the body that could not be read does not come back*.
+
+In this version, the following do not come back.
+
+[cols="1,2"]
+|===
+|Item |What happens
+
+|Tracked changes |Insertions, deletions, moves and format changes are written back with the author and the date and time unchanged. This applies to the body, tables, headers, footers and footnotes. Those inside the text of a comment are lost
+|Footnote and endnote marks |Those outside a paragraph and those without an id are lost
+|Images and shapes |Most are kept. Those whose internal names cannot be resolved and images of unknown format are lost. After saving, the status bar tells you what could not be written, and the import report lists it
+|Equations |Likewise, only those whose names cannot be resolved are lost
+|===
+
+Fields (table of contents, page number, date, cross-reference, EQ and so on) have a code, switches and the text of the result,
+and saving writes them back as they are. Saving does not recalculate the results. To recalculate them, use
+link:../Right-click/Update field.adoc[Update field] (`F9`). When you open the file in Word, you can update the table of contents and the like.
+
+You can see what could not be read in the open document with the right-click item
+link:../Right-click/Skipped by this version.adoc[Skipped by this version].
+When you save a document that has something listed there, the bottom of the screen also says
+"(elements that could not be read are not written back)".
+
+When you open a `.doc` or `.xls`, it opens as an unnamed document, so saving asks for a name. It suggests the same name with `.docx` or `.xlsx`. The app does not write doc or xls.
+
+When you open an odt, it is saved as odt. As with docx, the body is converted to this app's own representation when it opens,
+so saving does not return to exactly the same file as the original. Paragraph and character formats are rewritten paragraph by paragraph and character by character.
+Style names (such as Heading 1) stay, but style definitions are not written.
+
+What is written to an odt and what cannot be written are as follows.
+
+[cols="1,2"]
+|===
+|Item |What happens
+
+|Paragraphs, characters, tables, bulleted and numbered lists, images, headers and footers, footnotes and endnotes |Written
+|Bookmarks, links, comments, ruby |Written
+|Tracked changes |Insertions, deletions and format changes are written with the author and the date and time unchanged. A format change cannot carry the format before the change, so you can accept it but not reject it
+|Frames and shapes |Position, size, fill, line and the text inside are written. Shapes drawn with a path and the like are lost
+|Date, time and input fields |Written as fields. A date or time that is not fixed shows the current date and time when the file is opened
+|Other fields (variables, references and so on) |Only the current text stays
+|Page style changes (where the paper, header or footer changes) |Written. A change that only alters the columns continues from the previous one
+|Sections hidden by a condition or a setting |Kept without being shown on screen, and written back
+|Table of contents and indexes |Only the current text stays
+|Form controls and embedded objects (charts, equations) |Lost
+|Line grid and character grid |Lost
+|===
+
+When something could not be written, the bottom of the screen says "(what the odt could not hold is listed below)".
+You can see the list in the right-click item link:../Right-click/Skipped by this version.adoc[Skipped by this version].
+
+When you open a `.md`, it is saved as Markdown. Headings are written with `#`, bulleted lists with `-`, numbered lists with `1.`, horizontal rules as `---` with blank lines before and after, and tables with `|`. The text is not identical character for character, but the meaning is the same. Things Markdown cannot hold are not written, and the bottom of the screen says "(what Markdown could not hold is listed below)". These include the font, size and colour of characters, paragraph alignment and spacing, headers and footers, shapes, comments, tracked changes and merged cells. You can see the list in the right-click item link:../Right-click/Skipped by this version.adoc[Skipped by this version].
+
+**Make a copy of an important docx or odt before you open it.**
+
+== Dialog
+
+No dialog opens. When you want to decide the name, use "Save As".
+
+If it cannot save, the reason appears at the bottom of the screen.
+If someone else has the same file open, the app stops without overwriting.
+
+== From a program
+
+[source,python]
+----
+d.save("報告書.docx")
+b.save("売上.xlsx")
+d.save("報告.md")      # Markdown. What could not be written is added to d.unsupported
+----
+
+If you call `d.save("….docx")` on a docx with tracked changes, it writes them with the tracked changes kept.

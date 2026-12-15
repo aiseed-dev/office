@@ -1,0 +1,24 @@
+= Multilevel list
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It numbers each level of depth in a different way.
+
+== Dialog
+
+(No dialog opens.)
+Press the arrow to open the list of multilevel lists. You can choose 1) a) i), 1. 1.1. 1.1.1., Bullets, I. A. 1., two kinds that follow the headings, the article style (Article I.) or the chapter style (Chapter 1). The list of the current paragraph has a frame. When you choose one, it applies to all the selected paragraphs. If you choose "None", the list is removed.
+
+If the previous paragraph has a list of the same kind, the numbers continue. If not, numbering starts again from 1. You can move between levels with `Tab` and `Shift+Tab`. The mark and the indent of each level are set by the kind of list.
+
+The kinds that follow the headings also apply to all the headings in the document.
+
+When it is saved to docx, a nine-level definition (multiLevelType is multilevel) is written to numbering.xml.
+
+== From a program
+
+(Not available yet.)

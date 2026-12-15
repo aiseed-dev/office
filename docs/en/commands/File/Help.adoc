@@ -1,0 +1,20 @@
+= Help
+
+It is in the File tab.
+
+*State: Not implemented* — *You cannot use it yet.* It is planned.
+
+== What it does
+
+It opens this manual.
+
+**At present, nothing happens when you click it.**
+The manual is in `docs/en/commands/`, so open it there directly.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

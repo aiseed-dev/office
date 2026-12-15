@@ -1,0 +1,42 @@
+= Clear
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It clears what you choose from the selection. The default, "Formulas and values", clears only the content and keeps the formats.
+
+== Dialog
+
+A list opens. You choose from four options.
+
+[cols="1,2"]
+|===
+|Option |What happens
+
+|All |It clears the content, the formats and the comments. The cell is as if it had never existed.
+|Formats |It clears only the formats. Values and formulas stay.
+|Formulas and values |It clears only values and formulas. The formats stay (the same as BackSpace or Delete).
+|Comments |It clears only the comments. If the range has no comments, it says so and does nothing.
+|===
+
+If the sheet is protected, it refuses when the range contains locked cells.
+
+== From a program
+
+[source,python]
+----
+r.clear() / s['A1'] = None
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|python-docx |`r.clear()`
+|openpyxl |`ws['A1'] = None`
+|===

@@ -1,0 +1,43 @@
+= Text orientation
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It turns the text in the selected cells diagonally or vertically.
+
+Use it when you put a long heading in a narrow column.
+
+== Dialog
+
+You choose from six options. The current orientation has a ✓.
+
+[cols="1,2"]
+|===
+|Option |What happens
+
+|No angle |The text stays horizontal.
+|Angle counterclockwise 45° |The text slopes up to the upper left.
+|Angle clockwise 45° |The text slopes down to the lower right.
+|Rotate text up 90° |The text runs vertically from bottom to top.
+|Rotate text down 90° |The text runs vertically from top to bottom.
+|Vertical text (stacked) |The characters are stacked one by one.
+|===
+
+== From a program
+
+[source,python]
+----
+c.alignment = Alignment(text_rotation=90)
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`c.alignment = Alignment(text_rotation=90)`
+|===

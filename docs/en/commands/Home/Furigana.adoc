@@ -1,0 +1,26 @@
+= Furigana
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It adds furigana (ruby) to the selected kanji.
+
+It first looks the words up in a built-in dictionary. If the dictionary cannot decide, it asks the AI.
+If a word has more than one reading, it chooses one from the text around it.
+
+What is inserted is not ordinary text but *ruby formatting*.
+In the body text it appears as `ruby:漢字[かんじ]`, and in docx it stays as Word ruby.
+
+You choose the destination under File > Advanced settings, in "AI destination".
+If it cannot connect, it tells you the reason on the spot.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

@@ -1,0 +1,10 @@
+= Print
+
+It is in the Quick Access toolbar (the top row of the window).
+
+*State: Implemented* — You can use it now.
+
+*It does the same as the same button on the File page.*
+The description is on one page.
+
+link:../File/Print.adoc[See "Print" in the File tab]

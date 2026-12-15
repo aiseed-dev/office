@@ -1,0 +1,22 @@
+= Shading
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It fills the background of the paragraph that has the cursor with a colour.
+
+Each press cycles through light yellow → light blue → none.
+Press it three times to remove the colour.
+
+It applies to the whole paragraph. Even if you have selected text, it applies to that paragraph.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

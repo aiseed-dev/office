@@ -1,0 +1,43 @@
+= Borders
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+**What it applies to depends on where you press it.**
+
+[cols="1,2"]
+|===
+|Where you press it |What happens
+
+|The body of a document |It puts a *frame around the selected paragraph*. Press it again to remove it.
+|A spreadsheet cell |It *draws lines on the selected cells*.
+|===
+
+In a spreadsheet, you decide *where to draw* (top, bottom, left, right, inside) and
+*what kind of line* (weight, type, colour) separately.
+It is not a design where you choose a ready-made combination.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+c.border
+----
+
+This is the line of a *spreadsheet cell*. **There is no call yet for putting a frame around a paragraph.**
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`c.border = Border(…)`
+|===

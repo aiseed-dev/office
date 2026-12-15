@@ -1,0 +1,65 @@
+= Merge data
+
+It is on the File page.
+The button on screen reads "Merge data (CSV)".
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It pours the contents of a CSV into a template.
+You use it for documents such as invoices and delivery notes, where *the head and foot are fixed and only the number of detail rows changes*.
+
+You write the template like this.
+
+....
+{宛名} 御中
+
+|===
+| 品名 | 数量 | 金額
+| {明細.品名} | {明細.数量} | {明細.金額}
+|===
+
+合計 {合計} 円
+....
+
+`{name}` is replaced as it is, and *a table row that contains `{group.item}` is repeated as many times as there are data rows*.
+
+== Dialog
+
+A screen for choosing a CSV file appears.
+
+Before you choose, the app counts the places in the template to merge into.
+If there is none, it says so and stops.
+If there are two or more, it also stops. *It cannot decide which one to pour into.*
+
+After the merge, the bottom of the screen shows how many rows were added.
+If the data does not have a name, that name is shown too. *The place is not left empty.*
+
+**You can undo it.** `Ctrl+Z` returns to the state before the merge.
+
+== From a program
+
+First, look up which names the template has.
+
+[source,python]
+----
+from officework import mcp
+
+mcp.doc_merge_fields()      # ['宛名', '合計', '明細.品名', …]
+----
+
+If you pass pairs of names and values, they go into the open document.
+
+[source,python]
+----
+mcp.doc_fill({"宛名": "サンプル商事株式会社", "合計": "1,440"})
+----
+
+If you want to make one document per row, write the repetition in your program.
+
+[source,python]
+----
+for 行 in 明細:
+    mcp.doc_fill(行, path="テンプレート.docx")
+----

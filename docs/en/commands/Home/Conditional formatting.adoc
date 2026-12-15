@@ -1,0 +1,54 @@
+= Conditional formatting
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It changes the colour or the text of cells according to their values.
+
+== Dialog
+
+A menu opens. It has these items:
+
+* Value is
+* Top/Bottom
+* Average
+* Text
+* Date
+* Blanks/Errors
+* Duplicate/Unique
+* Data Bars
+* Colour scales
+* Icon sets
+* Formula
+* New rule
+* Clear rules
+* Manage rules
+
+From "Value is" to "Duplicate/Unique", choosing an item shows a list of rules of that kind.
+When you choose a rule from the list, the "New formatting rule" screen opens for that kind.
+The "Top/Bottom" list has Top 10 Items, Top 10%, Bottom 10 Items and Bottom 10%.
+
+"Data Bars", "Colour scales" and "Icon sets" show samples. When you choose a sample, it applies to the selected range immediately.
+
+"Formula" and "New rule" open the "New formatting rule" screen.
+There you can build the type, the condition and the format of the rule yourself.
+
+"Clear rules" has "From current selection" and "From this sheet".
+
+"Manage rules" opens the screen that lists the rules. In the list, you can add, edit and delete rules.
+
+== From a program
+
+You add them with `ws.conditional_formatting_cellis(range, operator, value)`, `ws.conditional_formatting_formula(range, formula)` and `ws.conditional_formatting_duplicates(range)` (`officework.sheet`).
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`ws.conditional_formatting.add(…)`
+|===

@@ -1,0 +1,19 @@
+= Feature request
+
+It is in the File tab.
+
+*State: Not implemented* — *You cannot use it yet.* It is planned.
+
+== What it does
+
+It opens the place where you tell us about a feature you want.
+
+**At present, nothing happens when you click it.**
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

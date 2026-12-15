@@ -1,0 +1,32 @@
+= Numbering
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It numbers paragraphs. The numbers are renumbered automatically.
+
+== Dialog
+
+(No dialog opens.)
+Press the arrow to open the list of numbering formats. You can choose None, A., a), a., 1., 1), I. or i. The format of the current paragraph has a frame. When you choose one, it applies to all the selected paragraphs. If you choose "None", the numbers are removed.
+
+When it is saved to docx, the format is written to numFmt (upperLetter, lowerLetter, decimal, upperRoman, lowerRoman) and lvlText in numbering.xml.
+
+== From a program
+
+[source,python]
+----
+p.style = '番号付き'
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|python-docx |`p.style = 'List Number'`
+|===

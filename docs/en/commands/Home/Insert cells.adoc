@@ -1,0 +1,44 @@
+= Insert cells
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It inserts empty cells at the selected place. The surrounding cells move by the size of the selected range.
+
+References in formulas that pointed to the moved cells move with them.
+
+== Dialog
+
+A list opens. You choose from four options.
+
+[cols="1,2"]
+|===
+|Option |What happens
+
+|Shift cells right |It moves the cells in the same rows as the selected range to the right, by the width of the range.
+|Shift cells down |It moves the cells in the same columns as the selected range down, by the height of the range.
+|Entire row |It inserts as many rows as the selected range has rows.
+|Entire column |It inserts as many columns as the selected range has columns.
+|===
+
+"Shift cells right" and "Shift cells down" refuse if a merged cell spans the cells that would move.
+
+== From a program
+
+[source,python]
+----
+t.add_row() / s.insert_rows(行)
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|python-docx |`t.add_row()`
+|openpyxl |`ws.insert_rows(行)`
+|===

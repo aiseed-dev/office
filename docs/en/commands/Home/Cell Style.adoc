@@ -1,0 +1,47 @@
+= Cell Style
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It combines font weight, size, colour, fill and borders, and applies them to the selected cells.
+
+One Ctrl+Z undoes it.
+
+== Dialog
+
+You choose from 13.
+
+[cols="1,2"]
+|===
+|Option |When to use it
+
+|Normal |It removes the formats and returns the cell to the original.
+|Heading 1, Heading 2, Heading 3, Heading 4 |They tell chapters and sections apart. The lower the level, the smaller the text and the thinner the line.
+|Title |The title of the whole table.
+|Good, Bad, Neutral |They colour the result of a judgement.
+|Note |A line of supplementary text.
+|Calculation |A cell that has a formula.
+|Currency |A column of amounts of money.
+|Percent |A column of ratios.
+|===
+
+The colours are not a copy of Excel. They match the green of the headings on this screen.
+
+== From a program
+
+[source,python]
+----
+b.add_named_style(スタイル)
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`wb.add_named_style(NamedStyle(…))`
+|===

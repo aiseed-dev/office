@@ -1,0 +1,29 @@
+= Percent style
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It changes how the cell is shown. *The value inside does not change.*
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+c.number_format
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`c.number_format`
+|===

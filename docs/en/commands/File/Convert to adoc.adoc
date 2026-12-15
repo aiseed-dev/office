@@ -1,0 +1,32 @@
+= Convert to adoc
+
+It is in the File tab.
+The button on screen reads "Convert to adoc (split text and formatting)".
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It splits a docx into the text (`文書.adoc`) and the format (`書式/文書.toml`). *You cannot undo it.*
+
+The text is written next to the original docx, and the format is written in the `書式` folder in the same folder. The names come from the name of the docx.
+If the folder already has a format with the same name, a number is added, as in `文書-2`.
+`:書式: 文書` is put at the top of the text, and it uses `書式/文書.toml`.
+The format is written so that it decides the look by itself.
+After you click it, the place to save becomes `文書.adoc`, and Ctrl+S does not overwrite the original docx.
+The original docx stays as it is.
+
+If `文書.adoc` already exists, the app does not write it. The status bar says "It already exists, so saving
+will overwrite it". For a docx that has not been saved yet, the files cannot be written.
+The status bar says "Save first".
+
+What does not fit a per-paragraph format (for example, only one word in a different colour) is dropped.
+The status bar tells you how many.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

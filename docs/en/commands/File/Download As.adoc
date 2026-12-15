@@ -1,0 +1,50 @@
+= Download As
+
+It is on the File page. In the spreadsheet (calc) screen, the same button reads "Export".
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It writes out the current contents in another format.
+*It is a different operation from Save.* The place you save to does not change.
+
+== Dialog
+
+In the document (writer) screen, the formats are arranged as tiles. In the spreadsheet (calc) screen, a list of formats opens.
+You choose a format. **What you can choose depends on the type of section you are viewing.**
+
+[cols="1,2,2"]
+|===
+|Format |Document section |Spreadsheet section
+
+|`docx` |*Shown* — to hand to Word |—
+|`dotx` `ott` |*Shown* — to hand over as a template |—
+|`xlsx` |— |*Shown* — to hand to Excel
+|`xltx` `ots` |— |*Shown* — to hand over as a template
+|`html` |*Shown* — to put on the web |*Shown*
+|`pdf` |*Shown* — to print or to hand over with the layout fixed |*Shown*
+|`md` |*Shown* — to hand over as Markdown |—
+|`text` |*Shown* — when you need only the text |—
+|`csv` |— |*Shown* — to pass the sheet to other software
+|===
+
+At present, a document section shows 7 formats: `docx` `dotx` `ott` `html` `pdf` `md` `text`.
+A spreadsheet section shows 6: `xlsx` `xltx` `ots` `csv` `html` `pdf`.
+The template formats are listed with the same names as Euro-Office (`DOTX` `OTT` `XLTX` `OTS`).
+
+A document section does not need xlsx, and a spreadsheet section does not need docx.
+
+When you choose a format, the app next asks where to save.
+
+`.adoc` does not appear here. It belongs to *Save* (it is this app's original format).
+
+== From a program
+
+You call it separately for each format.
+
+[source,python]
+----
+d.save("報告書.docx")     # docx
+b.save("売上.xlsx")       # xlsx
+----

@@ -1,0 +1,34 @@
+= Align middle
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It puts the content of the selected cells in the middle of the cell, between top and bottom.
+
+The vertical position is one of three: Align top, Align middle or Align bottom.
+Only one of them is selected. A cell with nothing specified is bottom-aligned.
+
+It is saved to xlsx and has the same position when you open it in Excel.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+c.alignment = Alignment(vertical="center")
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`c.alignment = Alignment(vertical="center")`
+|===

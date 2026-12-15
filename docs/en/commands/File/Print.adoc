@@ -1,0 +1,18 @@
+= Print
+
+It is in the File tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+Instead of printing on paper, it writes out a PDF file.
+There is no screen for choosing a printer. Print the PDF you wrote from the PDF software on your computer.
+
+== Dialog
+
+A screen for choosing where to save the PDF opens.
+
+== From a program
+
+(Not available yet.)

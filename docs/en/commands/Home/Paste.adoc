@@ -1,0 +1,30 @@
+= Paste
+
+It is in the Home tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It copies, moves or inserts the selection. It works the same way for text, cells and images.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+p.text = 値 / s['A1'] = 値 / c.text = 値
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|python-docx |`p.text = 値`
+|openpyxl |`ws['A1'] = 値`
+|===

@@ -1,0 +1,26 @@
+= Advanced settings
+
+It is in the File tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It shows the settings screen on the right side of the File page.
+
+You set the language, the size of the text on screen, the author of comments and so on.
+
+In the spreadsheet screen, the "AI destination" row shows the name of the destination in use.
+Destinations are the ones listed in `\[[ai]]` in `~/.config/officework/settings.toml`.
+They are the same as the destination shown under the conversation box in the left panel.
+When you click it, it switches to the next destination.
+If there is only one destination, the status bar says there is nothing to switch to.
+If the list is empty, a guide to writing `\[[ai]]` appears.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)
