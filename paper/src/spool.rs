@@ -108,6 +108,31 @@ pub fn print_pdf(_file: &Path, _printer: Option<&str>, _copies: u32, _title: Opt
     Err("printing to a printer is not available on this system; save the PDF instead".into())
 }
 
+/// Makes a PDF in `dir` with `make`, sends it to `printer` with `lp`, and removes the file
+/// again (CUPS keeps its own copy). `make` gets the path to write; when it fails or writes
+/// nothing, its message is the error and nothing is sent.
+pub fn print_with(
+    dir: &Path,
+    make: impl FnOnce(&Path) -> Result<(), String>,
+    printer: Option<&str>,
+    copies: u32,
+    title: Option<&str>,
+) -> Result<String, String> {
+    // Refuse a printer name that `lp` would read as an option before any PDF is made
+    lp_args(printer, copies, title, Path::new("x.pdf"))?;
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let file = dir.join(format!("officework-print-{}.pdf", std::process::id()));
+    let _ = std::fs::remove_file(&file);
+    let made = make(&file);
+    let sent = match made {
+        Ok(()) if file.exists() => print_pdf(&file, printer, copies, title),
+        Ok(()) => Err("the PDF was not written".to_string()),
+        Err(e) => Err(e),
+    };
+    let _ = std::fs::remove_file(&file);
+    sent
+}
+
 /// The printer the Print page starts with: the one saved in settings.toml when the machine
 /// still has it, otherwise the machine's default, and `None` ("Save as PDF") when there is
 /// neither. `saved` is the value of the `printer` key: absent for no choice
@@ -154,6 +179,17 @@ mod tests {
     fn a_printer_name_that_looks_like_an_option_is_refused() {
         assert!(lp_args(Some("-o"), 1, None, Path::new("x.pdf")).is_err());
         assert!(lp_args(Some(""), 1, None, Path::new("x.pdf")).is_err());
+    }
+
+    #[test]
+    fn a_failed_pdf_sends_nothing_and_leaves_no_file() {
+        let d = std::env::temp_dir().join(format!("spool-test-{}", std::process::id()));
+        let r = print_with(&d, |_| Err("no font".into()), Some("X"), 1, None);
+        assert_eq!(r, Err("no font".to_string()));
+        assert!(!d.join(format!("officework-print-{}.pdf", std::process::id())).exists());
+        let r = print_with(&d, |_| Ok(()), Some("-bad"), 1, None);
+        assert!(r.is_err());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

@@ -724,6 +724,34 @@ pub fn handle(h: &mut impl Host, line: &str) -> String {
                 Err(e) => err(&e),
             }
         }
+        // Print to a printer of the operating system: the same PDF as to_pdf (one sheet, or
+        // whole=true for the book), sent with lp. printer is left out for the system
+        // default; copies is 1 or more. A failure carries the spooler's message
+        "print" => {
+            let printer = o.str("printer").filter(|s| !s.is_empty());
+            let copies = o.num("copies").map(|n| n.max(1.0) as u32).unwrap_or(1);
+            let whole = o.bool("whole").unwrap_or(false);
+            let si = if whole {
+                0
+            } else {
+                match sheet_index(h, &o) {
+                    Ok(i) => i,
+                    Err(e) => return e,
+                }
+            };
+            h.settle();
+            let sent = paper::spool::print_with(
+                &pyrun::private_tmp(),
+                |p| if whole { h.book_to_pdf(p) } else { h.to_pdf(si, p) }.map(|_| ()),
+                printer.as_deref(),
+                copies,
+                None,
+            );
+            match sent {
+                Ok(note) => format!("{{\"ok\":true,\"note\":{}}}", J::S(note).to_json()),
+                Err(e) => err(&e),
+            }
+        }
         // シートの複製(写しは元の右隣・そこへ移る。名前は省略で「名前 (2)」)
         "copy_sheet" => {
             let si = match sheet_index(h, &o) {
@@ -2304,7 +2332,7 @@ pub fn next_tab_id() -> u64 {
 pub const MACRO_VERBS: &[&str] = &[
     // book
     "ping", "book_info", "save", "get", "get_formula", "set", "expand", "calculate",
-    "selection", "select", "activate_sheet", "status", "to_pdf", "copy_sheet",
+    "selection", "select", "activate_sheet", "status", "to_pdf", "print", "copy_sheet",
     "delete_sheet", "freeze", "sheet_visible", "table_schema", "table_head",
     "table_query", "sheet_tables", "table_style", "table_total", "table_to_range",
     "read_only_rec", "page_setup", "set_page_setup", "note", "hyperlink", "group",
