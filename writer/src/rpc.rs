@@ -19,6 +19,7 @@
 //! {"cmd":"fill_field","name":"氏名","value":"山田"} → 名前の付いた記入欄に入れる
 //! {"cmd":"open","path":"…"} / {"cmd":"save","path":"…"}
 //! {"cmd":"to_pdf","path":"…"}
+//! {"cmd":"print","printer":"…","copies":1}
 //! {"cmd":"set_style","id":"Text_20_body","space_after":20,"align":"center","size":14,"bold":true,"color":"112233","tab":300,"tab_kind":"right","border":true,"kinsoku":true} → change what a named style of the document states (the keys that are not given stay)
 //! {"cmd":"drawings"}       → the pictures, text boxes and shapes that stand on paragraphs (index, kind, place and size in mm, text)
 //! {"cmd":"edit_drawing","index":0,"x_mm":50,"y_mm":70,"w_mm":60,"h_mm":15,"text":"…"} → move, resize or change the text of one (the keys that are not given stay)
@@ -433,6 +434,21 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
             let Some(p) = o.str("path") else { return ops::err("path がありません") };
             w.write_pdf(std::path::Path::new(&p));
             ok("")
+        }
+        // Print the document on a printer of the operating system: the PDF of the app, sent
+        // with lp. `printer` is left out for the system default; `copies` is 1 or more.
+        // A failure carries the spooler's message
+        "print" => {
+            let printer = o.str("printer").filter(|s| !s.is_empty());
+            let copies = o.num("copies").map(|n| n.max(1.0) as u32).unwrap_or(1);
+            let sent = paper::spool::print_with(&pyrun::private_tmp(), |tmp| {
+                w.write_pdf(tmp);
+                if tmp.exists() { Ok(()) } else { Err(w.status.to_string()) }
+            }, printer.as_deref(), copies, None);
+            match sent {
+                Ok(note) => ok(&format!("\"note\":{}", q(&note))),
+                Err(e) => ops::err(&e),
+            }
         }
         // ── ブロックの語彙(2026-09-04。docs/sekkei/agent.ja.adoc「writer にも同じパネル」)──
         // 本文の丸ごとではなく、ブロックの番号で AsciiDoc の字を読み書きする。

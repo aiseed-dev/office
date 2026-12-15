@@ -1770,6 +1770,9 @@ impl Writer {
             "f-print" => {
                 self.file_view = 6;
                 self.print_page = 0;
+                self.print_printers = if cfg!(test) { Default::default() } else { paper::spool::printers() };
+                let saved = if cfg!(test) { None } else { ui::settings::get("printer") };
+                self.print_printer = paper::spool::initial_choice(&self.print_printers, saved.as_deref());
             }
             // The formats as tiles on the page (Euro-Office's "Download as")
             "f-export" => {

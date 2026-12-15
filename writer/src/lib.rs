@@ -574,6 +574,11 @@ pub struct Writer {
     print_range: u8,
     print_pages: String,
     print_open: Option<&'static str>,
+    /// The printers of the operating system, the one chosen (`None` is "Save as PDF") and the
+    /// copies typed
+    print_printers: paper::spool::Printers,
+    print_printer: Option<String>,
+    print_copies: String,
     /// The margins (top, left, bottom, right in mm) the last "Custom margins" dialog applied
     last_margins: Option<[f32; 4]>,
     /// The pages (0 based) the PDF writer keeps while a print is being written; `None` is all

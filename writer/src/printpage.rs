@@ -1,8 +1,9 @@
 //! File > Print as Euro-Office draws it (PrintWithPreview.js): the column of settings, and the
 //! preview of the page with the buttons to go to the next and the previous one. Our printing is the
-//! PDF: the printer is "Print to PDF", the range is all pages, and the paper, the orientation and
-//! the margins are those of the document (shown, not changed here). "Print using the system dialog"
-//! writes the PDF to a temporary file and opens it with the machine's viewer, which has the dialog.
+//! PDF: the printer list holds "Save as PDF" and the printers of the operating system (CUPS), and
+//! the Print button writes the PDF to a temporary file and hands it to the chosen printer with `lp`
+//! (`paper::spool`). With "Save as PDF" chosen, and in "Print using the system dialog", the PDF is
+//! opened with the machine's viewer, which has the dialog.
 //! The preview shows the page picture that the document view and the PDF are made from.
 
 use crate::rpanel::Look;
@@ -177,6 +178,25 @@ impl Writer {
         };
     }
 
+    /// Writes the PDF of the chosen pages to a temporary file and hands it to `printer`
+    pub(crate) fn print_send(&mut self, printer: &str) {
+        let Ok(pages) = self.print_pages_chosen() else { return };
+        if self.file_field == Some(11) {
+            self.commit_prop();
+        }
+        let copies = self.print_copies.trim().parse::<u32>().unwrap_or(1).clamp(1, 32767);
+        self.pdf_pages = pages;
+        let sent = paper::spool::print_with(&pyrun::private_tmp(), |tmp| {
+            self.write_pdf(tmp);
+            if tmp.exists() { Ok(()) } else { Err(self.status.to_string()) }
+        }, Some(printer), copies, None);
+        self.pdf_pages = None;
+        self.status = match sent {
+            Ok(note) => ui::tf!("pp_sent", printer, note).into(),
+            Err(e) => ui::tf!("cant_print", e).into(),
+        };
+    }
+
     /// A press on a row of one of the lists of the Print page
     pub(crate) fn print_pick(&mut self, id: &str) {
         self.print_open = None;
@@ -193,6 +213,12 @@ impl Writer {
                     self.prop_ed = Editor::new(&self.print_pages);
                     self.file_field = Some(10);
                 }
+            }
+            "printer" => {
+                // 0 is "Save as PDF", n is the n-th printer of the list
+                self.print_printer = key.parse::<usize>().ok().and_then(|n| n.checked_sub(1))
+                    .and_then(|i| self.print_printers.list.get(i).cloned());
+                ui::settings::set("printer", self.print_printer.as_deref().unwrap_or(""));
             }
             "size" => self.choose_layout("pagesize", key),
             "margins" => self.choose_layout("pagemargins", key),
@@ -300,6 +326,11 @@ impl Writer {
         let landscape = self.pg.w_mm > self.pg.h_mm;
         let items = |id: &str| -> Vec<ui::menu::Item> {
             match id {
+                "pp-printer" => std::iter::once(ui::menu::Item::new("printer:0", ui::t!("pp_save_as_pdf")).checked(self.print_printer.is_none()))
+                    .chain(self.print_printers.list.iter().enumerate().map(|(i, n)| {
+                        ui::menu::Item::new(format!("printer:{}", i + 1), n.clone()).checked(self.print_printer.as_ref() == Some(n))
+                    }))
+                    .collect(),
                 "pp-range" => vec![
                     ui::menu::Item::new("range:all", ui::t!("pp_all")).checked(self.print_range == 0),
                     ui::menu::Item::new("range:current", ui::t!("pp_current")).checked(self.print_range == 1),
@@ -356,6 +387,8 @@ impl Writer {
                     if let Ok(pages) = t.print_pages_chosen() {
                         t.save_pdf_pages(pages, cx);
                     }
+                } else if let Some(p) = t.print_printer.clone() {
+                    t.print_send(&p);
                 } else {
                     t.print_system();
                 }
@@ -366,7 +399,7 @@ impl Writer {
         let mut settings = div().id("pp-settings").flex_none().w(px(us * 280.0)).h_full().flex().flex_col().px(px(us * 16.0)).py(px(us * 12.0)).border_r_1().border_color(c.divider)
             .child(div().text_size(px(us * 16.0)).text_color(c.text).mt(px(us * 6.0)).mb(px(us * 20.0)).child(ui::t!("pp_title")))
             .child(label(ui::t!("pp_printer")))
-            .child(div().w(px(us * 248.0)).mb(px(us * 16.0)).child(ui::controls::combo("pp-printer", ui::t!("pp_pdf").to_string(), false, false, &c, us, cx, |_: &mut Writer, _| {})));
+            .child(boxed(self, "pp-printer", self.print_printer.clone().unwrap_or_else(|| ui::t!("pp_save_as_pdf").to_string()), 248.0, cx));
         if ranged {
             settings = settings.child(label(ui::t!("pp_range"))).child(boxed(self, "pp-range", range_text.to_string(), 248.0, cx));
             if self.print_range == 2 {
@@ -386,7 +419,25 @@ impl Writer {
                 );
             }
         }
+        let copies_editing = self.file_field == Some(11);
+        let mut copies_text = if copies_editing { self.prop_ed.text().to_string() } else { self.print_copies.clone() };
+        if copies_editing {
+            let at = self.prop_ed.cursor().min(copies_text.len());
+            copies_text.insert(at, '|');
+        }
         let settings = settings
+            .child(div().flex().flex_row().items_center().gap(px(us * 8.0)).mb(px(us * 16.0))
+                .child(div().text_size(px(us * 11.0)).font_weight(gpui::FontWeight::BOLD).text_color(c.text).child(SharedString::from(format!("{}:", ui::t!("pp_copies")))))
+                .child(div().id("pp-copies").w(px(us * 64.0)).cursor_text()
+                    .child(ui::controls::field(copies_text, copies_editing, true, &c, us))
+                    .on_click(cx.listener(|t, _, _, cx| {
+                        if t.file_field == Some(10) {
+                            t.commit_prop();
+                        }
+                        t.prop_ed = Editor::new(&t.print_copies);
+                        t.file_field = Some(11);
+                        cx.notify()
+                    }))))
             .child(label(ui::t!("pp_size")))
             .child(boxed(self, "pp-size", size, 248.0, cx))
             .child(label(ui::t!("pp_orient")))

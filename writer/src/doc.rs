@@ -323,6 +323,9 @@ impl Writer {
             print_range: 0,
             print_pages: String::new(),
             print_open: None,
+            print_printers: paper::spool::Printers::default(),
+            print_printer: None,
+            print_copies: "1".into(),
             last_margins: if cfg!(test) { None } else { ui::settings::get("last_margins").and_then(|t| parse_margins(&t)) },
             pdf_pages: None,
             zoom_menu_open: false,
@@ -2081,6 +2084,12 @@ impl Writer {
             // The typed pages of File > Print
             10 => {
                 self.print_pages = text;
+                return;
+            }
+            // The copies of File > Print: a whole number from 1 to 32767
+            11 => {
+                let n = text.trim().parse::<u32>().unwrap_or(1).clamp(1, 32767);
+                self.print_copies = n.to_string();
                 return;
             }
             0 => pr.creator = text,
