@@ -1,0 +1,45 @@
+= Record macro
+
+It is in the View tab. It is in both the spreadsheet and the document.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+When you press it, recording starts. While recording, the same button changes to "Stop recording".
+Press it again to stop.
+
+The operations you do during recording become Python code.
+When you stop, that code becomes a new macro, the Macros dialog opens, and that macro is selected.
+
+* The macro name gets a number that is not in use, such as "Macro 1" and "Macro 2".
+* The code is written to `macros/` in the folder of the document, and one line is added to `officework.plugins` in `pyproject.toml`.
+* The recorded operations go inside `main()`. In a spreadsheet, add which sheet of which workbook it applies to, if you need to, before you use it. In a document, it runs as it is (it works on the open document).
+
+While recording, the status bar shows a recording mark. You can also stop by pressing the mark.
+Before you start recording, the "Pause recording" button cannot be pressed.
+
+When the document is not saved yet, there is no folder. When you stop, the status bar asks you to save the document first.
+
+=== Operations recorded in a document
+
+In a document, the operations you do on the document become operations on the blocks of `officework.writer`.
+For each step of the operation (each step of Ctrl+Z), it records which block of the document changed.
+
+* Typed text, edited paragraphs, headings and list items: `d.replace_blocks(…)`. Text typed in a row is put together in one line
+* Inserted paragraphs and tables: `d.insert_blocks(…)`
+* Deleted paragraphs and tables: `d.delete_blocks(…)`
+* When you write in a named fill-in field: `d.fill("name", "value")`
+
+Changes that cannot be expressed as blocks (pages, headers, footers, shapes, notes and styles) become a line of comment that says so.
+Changes to the look of text that AsciiDoc cannot express do not appear in the recording.
+Macros that you run during recording are not put into the recording.
+If you run the recorded macro on a copy of the document as it was when you started, you get the same document.
+
+== Dialog
+
+(When you stop, the Macros dialog opens. See link:Macros.adoc[Macros].)
+
+== From a program
+
+(Not available yet.)

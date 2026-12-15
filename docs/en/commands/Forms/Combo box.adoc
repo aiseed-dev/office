@@ -1,0 +1,24 @@
+= Combo box
+
+It is in the Forms tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It places a field that you can pick from or type into.
+
+You set the choices separated by commas (for example `red,blue,yellow`).
+After you place it, press this button again to *cycle through the choices*.
+It does not open a list. Each press changes the field to the next choice.
+
+== Dialog
+
+A box opens where you type the choices separated by commas. Example: `red,blue,yellow`
+
+== From a program
+
+[source,python]
+----
+mcp.doc_fill({name: value})
+----

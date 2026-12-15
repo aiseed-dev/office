@@ -1,0 +1,41 @@
+= Skipped by this version
+
+It is in the right-click menu.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It lists, in the status bar at the bottom of the window, the parts of the opened docx that this app could not read,
+separated by " / ". This means the original file holds things that are not shown on the screen.
+If nothing could not be read, "Nothing was skipped" appears.
+
+For most parts, the parentheses after the name tell you what happens when you save.
+
+[cols="1,2"]
+|===
+|In parentheses |Meaning
+
+|kept on save |Not shown on the screen, but carried over from the original file when the file is written back
+|lost on save |Gone after the file is written back. *Make a copy of the original file first*
+|===
+
+Examples: "Pictures and shapes (kept on save)", "Bookmarks (outside a paragraph; lost on save)".
+
+Parts inside headers and footers, and XML read errors, have no note about saving.
+
+Fields (table of contents, page numbers, dates, cross-references, EQ and so on) do not appear here. They hold
+their instruction and result, and they are written back as they are on save.
+
+Read link:../File/Save.adoc[Save] as well.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+d.unsupported
+----

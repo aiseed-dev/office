@@ -1,0 +1,19 @@
+= Picture
+
+It is in the Forms tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It places a field for a picture. The place shows `[画像]`.
+
+*You cannot put a picture in or take one out from a program yet.* Even if you give the field a name, there is no way to insert a picture with `doc_fill`.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

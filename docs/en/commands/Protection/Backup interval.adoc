@@ -1,0 +1,30 @@
+= Backup interval
+
+It is in the Protection tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It sets how often a backup is made automatically.
+
+*It does not overwrite the original file.* The backup is kept separately.
+After a crash, you can open it from link:../File/Recover.adoc[Recover].
+
+== Dialog
+
+You choose from four options.
+
+[cols="1,2"]
+|===
+|Option |Meaning
+
+|Off |No automatic backups are made
+|Every minute |A backup is made every minute
+|Every 5 minutes |A backup is made every 5 minutes
+|Every 10 minutes |A backup is made every 10 minutes
+|===
+
+== From a program
+
+(Not available yet.)

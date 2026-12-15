@@ -1,0 +1,30 @@
+= Show comments
+
+It is in the Collaboration tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It shows the comments as a list. When you click one, you jump to its place.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+d.comments / c.comment
+----
+
+In other libraries, you write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|python-docx |`d.comments`
+|openpyxl |`c.comment`
+|===

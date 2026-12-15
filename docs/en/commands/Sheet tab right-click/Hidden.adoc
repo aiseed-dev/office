@@ -1,0 +1,28 @@
+= Hidden
+
+It is in the sheet tab right-click menu.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It makes a hidden sheet visible again.
+
+== Dialog
+
+This button appears in the right-click menu only when there is a hidden sheet.
+When you press it, a list of the hidden sheets appears, and the one you choose becomes visible again.
+If there is no hidden sheet, it shows "No hidden sheets".
+
+== From a program
+
+(Not available yet.)
+
+In other libraries, you write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`ws.sheet_state`
+|===

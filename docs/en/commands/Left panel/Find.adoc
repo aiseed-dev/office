@@ -1,0 +1,20 @@
+= Find
+
+It is in the left panel.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It searches the document for text. The matches are listed.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+d.find(text)
+----

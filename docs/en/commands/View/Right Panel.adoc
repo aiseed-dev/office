@@ -1,0 +1,45 @@
+= Right Panel
+
+It is in the View tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It opens a panel on the right of the screen. Press it again to close it.
+
+There is a column of buttons at the right edge of the panel. Press an icon to switch the contents.
+
+In a document (writer), there are four.
+
+[cols="1,2"]
+|===
+|Contents |What it does
+
+|link:../Right panel/Settings.adoc[Settings] |Changes the formatting where the cursor is
+|link:../Right panel/Page settings.adoc[Page settings] |Changes the paper settings of the whole document
+|link:../Right panel/Styles.adoc[Styles] |Chooses the style of the current paragraph (only for adoc)
+|link:../Right panel/Project panel.adoc[Project panel] |Works with the files in the folder
+|===
+
+In a spreadsheet (calc), there are three.
+
+[cols="1,2"]
+|===
+|Contents |What it does
+
+|Cell settings |Changes the formatting of the cell at the cursor
+|Shapes and images |Changes the size and position of the selected shape or image
+|link:../Right panel/Project panel.adoc[Project panel] |Works with the files in the folder
+|===
+
+A spreadsheet has no screens for page settings and styles. Change the paper settings from Layout in the ribbon.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+There is no call that opens the panel, because it only changes what is shown on the screen.
+For the contents that change the document, each page has its own description of how to write it.

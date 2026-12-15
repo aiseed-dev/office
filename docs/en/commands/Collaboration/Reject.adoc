@@ -1,0 +1,54 @@
+= Reject
+
+It is in the Collaboration tab. It is available in the document screen.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It rejects a change. A rejected change is no longer a tracked change, and the text goes back to the state before the change.
+One operation is one step for Undo.
+
+What happens when you reject depends on the kind of change.
+
+[cols="2,3"]
+|===
+|Change |What happens when you reject it
+
+|Inserted text, text moved in |The text is removed
+|Deleted text, text moved out |The text returns to its original place
+|Change of character format |The format goes back to what it was before the change
+|Change of paragraph format |The format goes back to what it was before the change
+|Inserted paragraph break |The break is removed. The paragraph joins the next paragraph, and the joined paragraph has the format of the next paragraph
+|Deleted paragraph break |The break stays
+|Inserted table row or cell |The row or cell is removed
+|Deleted table row or cell |The row or cell stays
+|Merged cells |The merge goes back to what it was before the change
+|===
+
+For a move, the part before the move and the part after it are rejected together.
+
+The following changes cannot be restored to their old format, so they are not rejected and stay as they are. The status bar shows how many were left.
+
+* Changes of table, row, cell or section format
+* Changes of the format of a numbered paragraph
+* Deletions that contain a picture, a footnote mark or a field
+
+== Dialog
+
+Choose one from the list.
+
+* *Reject current change* — It decides the change to reject in the same order as "Accept". After rejecting, it selects the next change
+* *Reject all changes* — It rejects all the changes in the document
+
+You may not be able to reject for the same reasons as when you cannot accept.
+
+== From a program
+
+[source,python]
+----
+d.reject_all_changes()      # rejects all; returns the number rejected
+d.changes[0].reject()       # rejects one only
+----
+
+Other libraries have nothing that matches this.

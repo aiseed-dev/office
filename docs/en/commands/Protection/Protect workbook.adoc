@@ -1,0 +1,35 @@
+= Protect workbook
+
+It is in the Protection tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It protects the structure of the workbook. You cannot add, delete, copy, reorder or rename sheets.
+If you try, the status bar shows "The workbook structure is protected" and nothing happens.
+You can still hide and unhide sheets and change the colour of sheet tabs.
+
+Press it again to remove the protection. If there is no password, it is removed at once.
+
+The password is optional. If you set a password, it asks for the password when you remove the protection. If you forget it, you cannot remove the protection.
+
+*It does not protect the contents of cells.* To protect cells, use link:Protection.adoc[Protection] (sheet protection).
+
+== Dialog
+
+Type the password (optional) and type it again, and then press "Protect". If the two passwords do not match, the workbook is not protected.
+To remove the protection, it asks for the password only for a workbook that has one.
+
+== From a program
+
+(Not available yet.)
+
+In other libraries, you write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`wb.security`
+|===

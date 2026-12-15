@@ -1,0 +1,20 @@
+= Signature
+
+It is in the Forms tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It places a field for a signature. In a docx, it is kept with a `jo:signature` mark.
+
+*It is not an electronic signature.* It is a field to write a name in.
+To sign a file, use "Digital signature" in the File tab.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

@@ -1,0 +1,74 @@
+= Styles
+
+It is in the right panel. Press the third button from the top in the column of buttons of the right panel to show it.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It chooses the style of the current paragraph.
+
+At the top it shows "Styles. Edits the format", and below it
+the style that applies now, such as "This paragraph: body".
+
+You can choose from the following.
+
+None (なし), Body (本文), Title (表題), Heading 1 to Heading 5 (見出し1〜見出し5),
+Quote (引用), Note (註記), Tip (ヒント), Important (重要), Warning (警告), Caution (注意),
+Block separator (塊の区切り), Block inside (塊の中), Monospace (等幅), Block title (塊の題),
+Description list (説明のリスト), Include (取り込み), Check (チェック), Attribute line (指定の行),
+Horizontal rule (横の区切り線), Memo (覚え書き)
+
+Press a name to apply it. Body, Title, Heading 1 to 5 and Quote are roles of a paragraph,
+so they apply to the paragraph even if characters are selected. The other names apply to the characters if characters are selected,
+and to the paragraph if not. If characters are selected, a line "Selected text: name" is also
+shown.
+
+Below that, the content of the current style and the buttons to edit it are lined up.
+
+[cols="1,2"]
+|===
+|Button |What it does
+
+|New style |A box for the name opens. When you decide the name, a definition that copies the content of the current style is added to the format, and the selected place uses that name. If the name already exists, it uses that definition as it is
+|Rename |It changes the name of the current style. The format section and the paragraphs and characters in the body that point to that name get the new name. The names of the roles (Body, Title, Heading 1 to 5, Quote) cannot be changed. You cannot use a name that already exists
+|Larger text / Smaller text |It moves the size by 1pt (4 to 200pt)
+|Bold / Italic / Underline |It sets or removes them
+|Left / Centre / Right / Justify |It sets the alignment
+|Line spacing + / Line spacing − |It moves the line spacing by 0.25. It does not go below 1.0
+|Space after + / Space after − |It moves the space after the paragraph by 2pt. It does not go below 0
+|===
+
+*When you edit, the format is rewritten, and every place with the same style changes at once.*
+It is written to `書式/名前.toml` in the folder of the open document (`書式/標準.toml` for a document with no name). If the document
+uses a distributed format (one in `~/.config/officework/書式/`, the standard of this computer or the bundled default),
+it makes a copy in the `書式` folder of the document and edits the copy. The status bar says
+"Made a copy for this document only at …".
+It cannot write for a document that is not saved yet. The status bar says "save first".
+To change only one place, use "Settings" in the right panel.
+
+== When this does not appear
+
+It appears only for a document made with this app (adoc). When a docx or xlsx is
+open, the styles button is not in the column of buttons. A compatible document has no
+format, so there is nothing to show when you press it.
+
+== Dialog
+
+(No dialog opens. It applies at once when you press it.)
+
+== From a program
+
+[source,python]
+----
+p.style = "見出し1"
+----
+
+In other libraries, you write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|python-docx |`p.style`
+|===

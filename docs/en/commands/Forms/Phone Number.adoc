@@ -1,0 +1,23 @@
+= Phone Number
+
+It is in the Forms tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It places a field for a phone number.
+
+It is made the same way as link:Email Address.adoc[Email Address], and the mark is `jo:phone`.
+The text you type is not checked for correctness.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+mcp.doc_fill({name: value})
+----

@@ -1,0 +1,21 @@
+= Delete comment
+
+It is in the Collaboration tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It deletes all the comments attached to the paragraph that has the cursor.
+
+The status bar shows how many were deleted.
+
+You can undo it with one Ctrl+Z.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

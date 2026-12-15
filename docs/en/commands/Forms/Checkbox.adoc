@@ -1,0 +1,30 @@
+= Checkbox
+
+It is in the Forms tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It places a field that switches between `☐` and `☑`.
+
+If the cursor is already inside a checkbox, the button *switches it in place*.
+The Space key also switches it (no space character is entered).
+To place a new one, move the cursor outside the field first and then press the button.
+
+In a docx, it is saved as a Word checkbox (`w14:checkbox`).
+It stays a checkbox whether you open it in Word or open it again here.
+Whether it is checked is decided by the character in the field (`☑`).
+
+If you choose "Filling in form fields only" in Protection in the Protection tab, the body text cannot be changed, and you can only use this switch.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+mcp.doc_fill({name: value})
+----

@@ -1,0 +1,37 @@
+= Cell lock
+
+It is in the Protection tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It puts a lock mark on the selected cells.
+
+If all the selected cells are already locked, it removes the lock. Otherwise, it sets the lock.
+
+*This button alone does nothing.* A lock takes effect only when you protect the sheet with
+link:Protection.adoc[Protection].
+
+A typical use is to remove the lock only from the cells to be filled in, and then protect the sheet.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+c.protection = Protection(locked=False)   # make only this cell writable
+s.protect()                               # then protect the sheet
+----
+
+In other libraries, you write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`c.protection = Protection(locked=False)`
+|===

@@ -1,0 +1,41 @@
+= Freeze panes
+
+It is in the View tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It keeps the heading rows or columns in view when you scroll the screen.
+
+== Dialog
+
+Choose from a list.
+
+[cols="1,2"]
+|===
+|Item |What it does
+
+|Freeze at the cursor (rows above and columns left stay put) |Fixes the rows above the cursor and the columns to its left
+|Freeze the top row |Fixes only the first row
+|Freeze the first column |Fixes only column A
+|Shadow the frozen edge |Shows a shadow at the border of the frozen part. It switches on and off each time you press it
+|===
+
+While panes are frozen, "Unfreeze" appears at the top of the list.
+
+== From a program
+
+[source,python]
+----
+s.freeze_panes
+----
+
+For other libraries, write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`ws.freeze_panes`
+|===

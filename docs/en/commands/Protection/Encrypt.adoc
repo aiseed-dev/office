@@ -1,0 +1,27 @@
+= Encrypt
+
+It is in the Protection tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It saves the file with a password. It asks for the password when you open the file.
+
+== Dialog
+
+A box opens to type the password. Then you type the same password again. If you press Enter with the box empty, encryption is turned off (from the next save, it is a plain xlsx).
+*If you forget the password, you cannot open the file.* The encryption is AES-256, and the file can also be opened in Excel.
+
+== From a program
+
+(Not available yet.)
+
+In other libraries, you write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`wb.security`
+|===

@@ -1,0 +1,26 @@
+= Tab colour
+
+It is in the sheet tab right-click menu.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It gives a colour to the sheet tab.
+
+== Dialog
+
+A colour palette opens. The colour you choose becomes the colour of the tab of that sheet. If you choose "No fill", the colour is removed.
+
+== From a program
+
+(Not available yet.)
+
+In other libraries, you write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`ws.sheet_properties.tabColor`
+|===

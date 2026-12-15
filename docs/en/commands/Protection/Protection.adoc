@@ -1,0 +1,52 @@
+= Protection
+
+It is in the Protection tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It limits a document or a workbook to the operations you decide.
+
+== In the document screen
+
+You choose the kind of protection from a list.
+It round-trips with `w:edit` of `w:documentProtection` in a docx, so Word shows the same protection.
+It does not set a password, and it does not pretend to.
+To remove the protection, choose "No protection" in the same list.
+
+Combined with form fields, it makes a form for distribution.
+You distribute it with "Filling in form fields only", and the person who receives it fills in only the fields.
+
+=== Dialog
+
+Choose one from the list.
+
+* *No protection* — It removes the protection
+* *Read only* — It stops typing and the buttons that change the document. Viewing, printing, searching and copying still work (`readOnly` in a docx)
+* *Comments only* — The body cannot be changed. You can add, delete and edit comments (`comments`)
+* *Editing with tracked changes only* — You can type. Recording of changes starts, and it cannot be stopped until you remove the protection (`trackedChanges`)
+* *Filling in form fields only* — You can type only inside form fields. You can also switch checkboxes and choose again in combo boxes and dropdowns. Outside the fields, nothing can be changed. You cannot place new fields (`forms`)
+
+When something is stopped, the status bar says which protection is on.
+
+== In the spreadsheet screen
+
+It makes the sheet read-only.
+You choose a password (optional) and the operations to allow while the sheet is protected.
+The operations you can allow are the same list of 14 as in link:Allowed actions.adoc[Allowed actions].
+For a sheet with a password, it asks for the password when you remove the protection. If you forget it, you cannot remove the protection.
+It round-trips with `sheetProtection` in an xlsx, so Excel also shows a protected sheet.
+
+== From a program
+
+(Not available yet.)
+
+In other libraries, you write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`ws.protection`
+|===

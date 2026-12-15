@@ -1,0 +1,26 @@
+= Dropdown
+
+It is in the Forms tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It places a field that you can only pick from. You cannot type your own text.
+If you type in the field, the text is not entered, and the status bar says so.
+
+That is the only difference from link:Combo box.adoc[Combo box].
+The way you set the choices and the way each press moves to the next choice are the same.
+
+If you choose "Filling in form fields only" in Protection in the Protection tab, the body text cannot be changed, and you can only cycle through the choices.
+
+== Dialog
+
+A box opens where you type the choices separated by commas. Example: `red,blue,yellow`
+
+== From a program
+
+[source,python]
+----
+mcp.doc_fill({name: value})
+----

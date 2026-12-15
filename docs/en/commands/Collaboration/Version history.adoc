@@ -1,0 +1,20 @@
+= Version history
+
+It is in the Collaboration tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It shows what you saved before.
+
+== Dialog
+
+A list of backups opens. Up to 9 generations are kept.
+
+*When you choose one, it opens as a copy.* It does not write back in place,
+so what you are working on now does not change.
+
+== From a program
+
+(Not available yet.)

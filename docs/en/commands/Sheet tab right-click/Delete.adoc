@@ -1,0 +1,29 @@
+= Delete
+
+It is in the sheet tab right-click menu.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It removes the sheet.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+b.remove(name)
+----
+
+In other libraries, you write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`del wb[name]`
+|===

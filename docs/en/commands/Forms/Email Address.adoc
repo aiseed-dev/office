@@ -1,0 +1,25 @@
+= Email Address
+
+It is in the Forms tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It places a field for an email address.
+
+The content is the same as a text field, but the field gets a *mark that says what to write in it*.
+In a docx, the mark is kept as `jo:email`, so the kind stays when you open it again.
+
+*The text you type is not checked for correctness.* The mark is only for sorting.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+mcp.doc_fill({name: value})
+----

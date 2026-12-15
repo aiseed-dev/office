@@ -1,0 +1,52 @@
+= Accept
+
+It is in the Collaboration tab. It is available in the document screen.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It accepts a change. An accepted change is no longer a tracked change, and the resulting state becomes the body text.
+One operation is one step for Undo.
+
+What happens when you accept depends on the kind of change.
+
+[cols="2,3"]
+|===
+|Change |What happens when you accept it
+
+|Inserted text, text moved in |The text stays
+|Deleted text, text moved out |The text is removed
+|Change of character or paragraph format |The current format stays
+|Inserted paragraph break |The break stays
+|Deleted paragraph break |The paragraph joins the next paragraph. The joined paragraph has the format of the next paragraph
+|Inserted table row or cell |The row or cell stays
+|Deleted table row or cell |The row or cell is removed
+|Merged cells, change of table, row, cell or section format |The current state stays
+|===
+
+For a move, the part before the move and the part after it are accepted together.
+
+== Dialog
+
+Choose one from the list.
+
+* *Accept current change* — It decides the change to accept in this order. After accepting, it selects the next change
+** The change you selected with Previous or Next, if the selection is unchanged
+** The changes in the range, if you have selected a range
+** The change at the cursor, if there is only a cursor. If changes overlap, the order of priority is move, text insertion or deletion, character format, paragraph format, paragraph break, row or cell, table
+* *Accept all changes* — It accepts all the changes in the document
+
+Changes inside headers, footers and footnotes are not accepted.
+
+You cannot accept when the display mode is Final or Original, when the document is open read-only, or when the "Editing with tracked changes only" protection is on. The status bar shows the reason.
+
+== From a program
+
+[source,python]
+----
+d.accept_all_changes()      # accepts all; returns the number accepted
+d.changes[0].accept()       # accepts one only
+----
+
+Other libraries have nothing that matches this.

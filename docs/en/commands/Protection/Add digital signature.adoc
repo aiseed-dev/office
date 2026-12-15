@@ -1,0 +1,27 @@
+= Add digital signature
+
+It is in the Protection tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It places a signature file next to the file. Its name is `document.docx.sig`. The method is Ed25519.
+
+When you press it, it reports that the signature is valid if it is.
+If there is no signature, or if the content has changed, it signs again.
+
+The signing key is created automatically in `~/.config/officework/sign.key`.
+
+*What it really provides is detection of tampering and proof of the name.* It is not the method that appears in Word's signature line.
+
+You cannot press it before the file is saved. Save it as a file first.
+If you have changed the file and not saved, it also asks you to save first.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

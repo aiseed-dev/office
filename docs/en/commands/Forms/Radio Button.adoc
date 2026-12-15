@@ -1,0 +1,33 @@
+= Radio Button
+
+It is in the Forms tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It places a field where you choose only one of several choices.
+
+It looks and switches the same way as link:Checkbox.adoc[Checkbox].
+The same button or the Space key switches between `☐` and `☑`.
+
+The rule "only one can be chosen in a group" does not work yet.
+To allow only one choice in a group, write a macro.
+
+Word has no radio button control.
+In a docx, it is saved as a Word checkbox (`w14:checkbox`), and the kind is kept in a `jo:radio` mark (`w:tag`).
+In Word it looks like a checkbox.
+When you open it again here, it becomes a radio button again.
+
+If you choose "Filling in form fields only" in Protection in the Protection tab, the body text cannot be changed, and you can only use this switch.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+mcp.doc_fill({name: value})
+----

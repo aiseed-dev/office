@@ -1,0 +1,17 @@
+= Add reply
+
+It is in the right-click menu.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It adds a reply to an existing comment.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

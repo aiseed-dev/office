@@ -1,0 +1,31 @@
+= Word count
+
+It is in the status bar.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+Click it to show the counts for the document in a list. The list has Pages, Paragraphs, Words, Symbols and Symbols with spaces, each with a number on the right.
+"Symbols" is the number of characters without spaces, and "Symbols with spaces" is the number of characters with spaces (line breaks are not counted).
+Each Japanese character is counted as one word.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+len(d.text)
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|python-docx |`len(d.text)`
+|===

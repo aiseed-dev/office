@@ -1,0 +1,25 @@
+= Complex Field
+
+It is in the Forms tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It places a field for an item that is made of several parts, such as an address.
+
+In this version, it is a field to type text in, the same as link:Text Field.adoc[Text Field].
+There is no way yet to fill in each part separately.
+In a docx, it is saved as a text field with a `jo:complex` mark (`w:tag`).
+When you open it again here, it becomes a complex field again.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+mcp.doc_fill({name: value})
+----

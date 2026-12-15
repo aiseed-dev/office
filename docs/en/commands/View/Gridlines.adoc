@@ -1,0 +1,29 @@
+= Gridlines
+
+It is in the View tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It sets whether the lines between cells are shown on the screen.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+s.show_gridlines
+----
+
+For other libraries, write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`ws.sheet_view.showGridLines`
+|===

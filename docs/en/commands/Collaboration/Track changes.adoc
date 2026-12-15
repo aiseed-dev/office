@@ -1,0 +1,46 @@
+= Track changes
+
+It is in the Collaboration tab. It is available for both documents and spreadsheets.
+
+*State: Implemented* — You can use it now.
+
+== What it does (document)
+
+Press it to start recording. Press it again to stop.
+
+While recording, an orange bar appears to the left of each paragraph that changed.
+It records the difference from the moment you pressed the button. You can see what you edited, added and deleted.
+
+When you save as a docx, the changes become real Word tracked changes. They record who changed what, and when.
+
+When you open a docx that has tracked changes, the changes are shown. Inserted text is underlined, deleted text is struck through, and each author has a colour. A vertical bar appears to the left of each body line that has a change (not inside tables). When you save, the tracked changes are written back as they were. To accept or reject changes, use link:Accept.adoc[Accept] and link:Reject.adoc[Reject].
+
+An odt with tracked changes made in LibreOffice is also shown and opened the same way. If recording is on in the odt, this button opens in the on state. An odt is saved as an odt, so the changes are written back as odt tracked changes. A format change cannot be written with the format it had before, so only the record of the change is kept. If you choose docx in "Save as", the changes become docx tracked changes.
+
+When you save in the adoc format, you can see the changes in a git diff. The body is text, so you can read what changed as it is.
+
+*When you stop recording, the differences recorded so far are discarded.* The status bar says so too.
+
+== What it does (spreadsheet)
+
+Press it to start recording. Press it again to stop.
+
+When you start recording, it keeps the content of the cells at that moment (formulas stay as formulas).
+When you stop, it adds the differences from that copy to the record, cell by cell.
+The record contains who changed which cell on which sheet, when, and from what to what.
+
+If there is no difference when you stop, the record does not grow. The status bar says so.
+In a workbook that has a record, this button opens the list of the record, newest first (up to 200 entries).
+When you choose an item in the list, you move to that cell.
+At the top of the list there is "Start recording". When you choose it, a new recording starts.
+When you stop the new recording, its differences are added after the existing record.
+
+When you save as xlsx, the record stays in the workbook. It also appears in the list when you open the workbook again.
+
+== Dialog
+
+(No dialog opens. In a spreadsheet, a list opens when a record exists.)
+
+== From a program
+
+(Not available yet.)

@@ -1,0 +1,29 @@
+= Rename
+
+It is in the sheet tab right-click menu.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It changes the name of the sheet. *The sheet name in formulas follows the change*.
+
+== Dialog
+
+A box to type the new name opens. Press Enter to confirm or Esc to cancel.
+
+== From a program
+
+[source,python]
+----
+s.title = name
+----
+
+In other libraries, you write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`ws.title = name`
+|===

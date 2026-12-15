@@ -1,0 +1,35 @@
+= Display Mode
+
+It is in the Collaboration tab. It is available in the document screen.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+You choose how tracked changes are shown from a list. It does not change the document. The saved file is the same in every mode.
+
+== Dialog
+
+Choose one from the list. The list opens at the position of the mode that is selected now.
+
+* *Markup and balloons* — It shows all the tracked changes. Inserted text is underlined, deleted text is struck through, and each author has a colour. You can edit
+* *Only markup* — It shows all the tracked changes. You can edit. In Euro-Office, the only difference from Markup and balloons is that balloons are not shown. This app does not show balloons, so the two look the same
+* *Final* — It shows the document as if all changes were accepted. You cannot edit
+* *Original* — It shows the document as if all changes were rejected. You cannot edit
+
+In Final and Original, the screen, printing and PDF all look like the selected mode.
+If you try to edit, the status bar says that editing is not possible. When you choose another mode, you can edit again.
+
+When you save as docx, the original document with its tracked changes is saved in every mode.
+
+It cannot be used in the spreadsheet screen.
+
+== From a program
+
+[source,python]
+----
+d.text            # the body with all changes accepted (Final)
+d.original_text   # the body with all changes rejected (Original)
+----
+
+Other libraries have nothing that matches this.

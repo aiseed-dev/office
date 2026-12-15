@@ -1,0 +1,100 @@
+= Macros
+
+It is in the View tab. It is in both the spreadsheet and the document.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It opens the Macros dialog.
+In this dialog you write, run and fix macros.
+
+A macro is a Python file in the folder of the document.
+If the document is not saved, there is no folder.
+You can open the dialog in the meantime, but when you press "Add macros", the status bar asks you to save the document first.
+
+The dialog also opens for a docx opened for viewing only, and for an `.adoc` shown as code.
+In a document opened for viewing only, you can run macros.
+When a macro tries to change the document, it is refused for the same reason as other edits.
+
+== Dialog
+
+The size is 810×512. You can enlarge it by dragging a corner (the minimum is 750×350).
+The layout is as follows.
+
+[cols="1,3"]
+|===
+| Place | Contents
+
+| Top left
+| The list of "Macros". To the right of the heading there are an "AI" button and an "Add macros" button.
+
+| Bottom left
+| The list of "Custom functions". To the right of the heading there is an "Add custom function" button.
+  It is only in the spreadsheet. When the width is narrow, the heading becomes "Functions".
+
+| Top right
+| From the left, there are the Undo, Redo, Run, Debug, Copy, Rename and Delete buttons.
+  When the dialog is narrow, the text disappears and only the icons remain, starting from the Run button.
+
+| Right
+| The code of the selected macro.
+
+| Bottom right
+| The output of the run. It appears only when you press Debug, or when a run ends with an error.
+
+| Bottom
+| "Save" and "Cancel".
+|===
+
+* The list of macros shows the macros written under `officework.plugins` and `officework.ribbon` in `pyproject.toml`. It also shows the macros of packages installed in the folder's `.venv` and similar places. You can run the macros of packages, but you cannot edit them.
+* The list of custom functions shows the functions written under `officework.funcs`. You call them from a cell as `=functionname(…)`.
+* When you click a macro in the list, its code appears on the right.
+
+=== Adding
+
+When you press "Add macros", a new macro is made and selected.
+Its name gets a number that is not in use, such as "Macro 1" and "Macro 2".
+The name of a custom function cannot contain spaces, so it is like "Custom_function_1".
+The code contains a template you can start writing from.
+
+Adding alone does not write a file. The file is written when you press "Save".
+
+=== Rename, copy and delete
+
+* Rename: A small window opens for entering the name. An empty name is not accepted. If the same name is already in the list, it says so and does not change the name.
+* Copy: It makes a macro with the same code as the selected macro, with `_copy` added to the name.
+* Delete: It removes the selected macro from the list. It does not ask for confirmation. The file is deleted when you press "Save".
+
+=== Run and debug
+
+Both save the selected macro first and then run it. This is because it runs from the file.
+When a custom function is selected, the Run and Debug buttons do not appear.
+
+* Run: It runs on the open document or workbook. You can undo the result with one Ctrl+Z. The output area appears below the code only when an error occurs.
+* Debug: It runs in the same way as Run, and shows the output of `print` and the errors in the area below the code. You can find the line of an error by the line number of the code and the colour of the line.
+
+A run can take up to 60 seconds (in both the spreadsheet and the document).
+If a sandbox is available, the macro runs inside it.
+
+=== AI
+
+When you press the "AI" button, one item appears: "Create from description".
+When you press it, a window for writing the description opens. When you press "Create", it asks the AI destination to write the macro.
+The macro it makes is added to the list as a new macro. Read the contents before you save and run it.
+
+When the AI destination is not set, the "AI" button cannot be pressed. You set the destination in "Advanced settings" of File.
+
+=== Save and cancel
+
+* Save: It writes all the changed macros to files, updates `pyproject.toml`, and closes the dialog. Ctrl+S does the same.
+* Cancel: It discards the changes that are not saved and closes the dialog. Esc does the same.
+
+When `pyproject.toml` cannot be read as TOML, the dialog shows the file name and the reason.
+Until you fix it, you cannot rewrite the macros.
+
+== From a program
+
+How to write macros is in the link:../../macro-manual.adoc[macro manual].
+To run a macro from Python in a spreadsheet, use `xw.run_macro("name")`.
+A document macro does `from officework import writer`, connects to the open document with `writer.Doc.attach()`, and reads and writes it in units of blocks (the names are the same as in `officework.doc`).

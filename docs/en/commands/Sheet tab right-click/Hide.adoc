@@ -1,0 +1,27 @@
+= Hide
+
+It is in the sheet tab right-click menu.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It hides the selected sheet.
+A hidden sheet stays in the xlsx too. It is not deleted.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)
+
+In other libraries, you write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`ws.sheet_state`
+|===

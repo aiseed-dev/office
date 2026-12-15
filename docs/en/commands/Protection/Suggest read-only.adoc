@@ -1,0 +1,34 @@
+= Suggest read-only
+
+It is in the Protection tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It sets a mark that suggests to the person who opens this workbook that they open it only to read.
+
+Press it again to remove the mark.
+
+*It cannot stop editing.* It only suggests, and the person who opens the file can edit.
+To stop editing, use link:Protection.adoc[Protection].
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+b.read_only_recommended = True
+----
+
+In other libraries, you write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`wb.security`
+|===

@@ -1,0 +1,43 @@
+= Allowed actions
+
+It is in the Protection tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It decides which operations are allowed while the sheet stays protected.
+
+== Dialog
+
+A list of 14 checks that you switch on and off appears.
+
+* Select locked cells
+* Select unlocked cells
+* Format cells
+* Format columns
+* Format rows
+* Insert columns
+* Insert rows
+* Insert link
+* Delete columns
+* Delete rows
+* Sort
+* Use AutoFilter
+* Use PivotTable and PivotChart
+* Edit objects
+
+*It has no effect while the sheet is not protected.* Protect the sheet first.
+
+== From a program
+
+(Not available yet.)
+
+In other libraries, you write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`ws.protection`
+|===

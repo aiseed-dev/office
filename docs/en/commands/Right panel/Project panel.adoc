@@ -1,0 +1,59 @@
+= Project panel
+
+It is in the right panel. Press the bottom button in the column of buttons of the right panel (the folder icon) to show it.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It lists the files in the folder that is open now.
+
+A folder is one project. Here you can do the same things as in the file manager
+of other software.
+
+[cols="1,2"]
+|===
+|What you can do |How
+
+|See what is inside |When you open the folder, the files in it are listed
+|Open |Press the file
+|Go into a folder |Press the folder
+|Go back up |Press `‹ Up` at the very top
+|Create new |`+ Folder` `+ Document` (`+ Sheet` in the spreadsheet)
+|Rename |`Name` at the right of the row
+|Delete |`Erase` at the right of the row
+|===
+
+A file of a kind this app cannot open is opened by the software that is associated with it on that computer.
+A `.ipynb` file opens in JupyterLab, for example. The setting of the computer is used as it is.
+
+== Dialog
+
+When you create or rename, a box to type the name opens.
+
+*When you delete, it asks you to confirm.* Press Enter to delete or Esc to cancel.
+*It does not go to the recycle bin.* You cannot undo it.
+
+It refuses in these cases.
+The name is empty, the name contains `/` or `\`, or the name starts with `.`.
+A file with the same name already exists (it *does not overwrite*).
+The folder is not empty (empty it first).
+You try to delete the file that is open now.
+
+The list shows up to 200 items. If there are more,
+"N more (not shown)" appears at the bottom.
+
+== From a program
+
+(There is no call for it.)
+
+If you only need to work with files, you can write it directly in Python.
+
+[source,python]
+----
+from pathlib import Path
+
+(Path("仕事") / "資料").mkdir()              # create a folder
+(Path("仕事") / "あ.adoc").rename("仕事/い.adoc")   # rename
+(Path("仕事") / "い.adoc").unlink()          # delete
+----

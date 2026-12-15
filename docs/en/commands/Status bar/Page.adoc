@@ -1,0 +1,20 @@
+= Page
+
+It is in the status bar.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It shows which page you are on and how many pages there are in all.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+(lay it out on paper and count)
+----

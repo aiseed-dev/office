@@ -1,0 +1,21 @@
+= Save as image
+
+It appears when you right-click a shape.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It writes the selected shape to an SVG file.
+
+*If you selected several shapes, they are written together as one image.*
+A figure can be a group of several shapes, so writing out only one would keep only part of the figure.
+
+== Dialog
+
+A window to choose where to save opens. The default file name is `figure.svg`.
+If you cancel, the status bar says so.
+
+== From a program
+
+(Not available yet.)

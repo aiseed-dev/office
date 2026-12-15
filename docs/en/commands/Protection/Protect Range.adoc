@@ -1,0 +1,38 @@
+= Protect Range
+
+It is in the Protection tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It registers the selected range as a range that can be edited even while the sheet is protected. At the same time, it protects the sheet.
+It means the same as "Allow Edit Ranges" in Excel.
+
+* Cells inside the registered range can be typed in and cleared even while the sheet is protected
+* Cells outside the range are stopped according to their Cell lock setting (link:Protection.adoc[Protection], link:Cell lock.adoc[Cell lock])
+
+The registered range stays in the xlsx, so you can edit the same range when you open it in Excel.
+
+If you select the same range and press it again, the registration is removed. Even if you remove all of them, the sheet protection stays. To remove it, press link:Protection.adoc[Protection] again.
+
+*Select a range first.* If nothing is selected, the status bar shows "Select the range to allow first" and nothing happens.
+
+This range has no password. If you set a password for the sheet protection, it asks for the password when you remove the protection.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)
+
+In other libraries, you write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`ws.protection`
+|===

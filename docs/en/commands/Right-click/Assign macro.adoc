@@ -1,0 +1,22 @@
+= Assign macro
+
+It appears when you right-click a shape.
+
+*State: Not implemented* — *You cannot use it yet.* It is planned.
+
+== What it does
+
+It is meant to link a macro to a shape so that the macro runs when you click it.
+
+*It is grey now and cannot be pressed.* The mechanism for linking a macro to a shape or a button does not exist yet.
+
+To run a macro now, choose it in the link:../View/Macros.adoc[Macros] dialog in the View tab.
+To show it as a button in the ribbon, see "Choosing the tabs and buttons: the ribbon settings file" in the link:../../macro-manual.adoc[macro manual].
+
+== Dialog
+
+(Not available yet.)
+
+== From a program
+
+(Not available yet.)

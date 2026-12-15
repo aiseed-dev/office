@@ -1,0 +1,42 @@
+= Settings
+
+It is in the right panel. Press the top button in the column of buttons of the right panel to show it.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It changes the format where the cursor is. It applies to the place you are in, not to the whole document.
+
+At the top it shows "Settings. Applies where the cursor is".
+
+=== Character
+
+Bold, italic, underline and strikethrough are lined up.
+Below them, the current size and font are shown ("size 10.5pt / typeface Noto Sans CJK JP").
+You can change the place with smaller, larger and colour. Clear formatting puts it back.
+
+=== Paragraph
+
+Left, centre, right, justify and distributed are lined up.
+Below them, the current line spacing and indent are shown ("line spacing 1 / indent 0").
+Next come the buttons for decreasing and increasing line spacing and indent, bullets, numbering, background and borders.
+
+== Dialog
+
+The buttons work the same as the buttons with the same name in the ribbon.
+A button that has choices, such as colour or line spacing, shows the same list as when you press it in the ribbon.
+
+== From a program
+
+There is no call that opens the panel itself. The places the buttons in it change
+can be changed with the code for each of them.
+
+[source,python]
+----
+r.bold = True                  # make the characters bold
+p.align = "center"             # centre the paragraph
+p.paragraph_format.line_spacing = 1.5
+----
+
+In "Home" of link:../../api-taiou.adoc[The button-to-API table], there are rows for the buttons with the same names.

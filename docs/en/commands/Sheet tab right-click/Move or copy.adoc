@@ -1,0 +1,42 @@
+= Move or copy
+
+It is in the sheet tab right-click menu.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It moves the selected sheet to before another sheet. If you check "Create a copy", it copies the sheet instead of moving it.
+The range of a 3-D reference is also decided by this order.
+
+It refuses when the workbook structure is protected.
+
+== Dialog
+
+The "Move or copy" screen opens.
+
+[cols="1,2"]
+|===
+|Item |What it does
+
+|Spreadsheet |It shows the file name of the workbook that is open now. You cannot choose here
+|Move before sheet |The sheet names are listed. The sheet goes in before the one you choose. If you choose "(Move to end)" at the bottom, it goes to the very end
+|Create a copy |If you check it, it copies. The copy is made right after the original sheet and then moved to the place you chose
+|===
+
+== From a program
+
+[source,python]
+----
+b.move_sheet(name, new_position)   # new_position is a number counted from 0
+b.copy_worksheet(name)             # copy a sheet
+----
+
+In other libraries, you write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`wb.move_sheet(ws, offset=offset)` / `wb.copy_worksheet(ws)`
+|===

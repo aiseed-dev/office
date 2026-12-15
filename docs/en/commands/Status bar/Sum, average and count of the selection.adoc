@@ -1,0 +1,20 @@
+= Sum, average and count of the selection
+
+It is in the status bar.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+When you select a range in a spreadsheet, it shows these three at the bottom.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+sum(…) / len(…)  # read the values and count them
+----

@@ -1,0 +1,44 @@
+= Left Panel
+
+It is in the View tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It opens a panel on the left of the screen. Press it again to close it.
+
+There is a column of buttons at the left edge of the panel. Press an icon to switch the contents.
+
+In a document (writer), there are four.
+
+[cols="1,2"]
+|===
+|Contents |What it does
+
+|link:../Left panel/Headings.adoc[Headings] |Lists the headings of the document. Press one to jump there
+|link:../Left panel/Comment.adoc[Comment] |Lists the comments in the document
+|link:../Left panel/Find.adoc[Find] |Searches for text and replaces it
+|link:../Left panel/Agent panel.adoc[Agent panel] |Lets you ask an AI about the selected part
+|===
+
+In a spreadsheet (calc), there are two.
+
+[cols="1,2"]
+|===
+|Contents |What it does
+
+|link:../Left panel/Agent panel.adoc[Agent panel] |Lets you ask an AI about the workbook
+|link:../Left panel/Comment.adoc[Comment] |Lists the comments on cells. When you press it, the comments on the cells also become visible
+|===
+
+A spreadsheet has no screens for headings and search. To search, use "Replace" in the Home tab.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+There is no call that opens the panel, because it only changes what is shown on the screen.
+For the contents that read the document, each page has its own description of how to write it.

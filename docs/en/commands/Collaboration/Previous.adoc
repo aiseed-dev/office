@@ -1,0 +1,29 @@
+= Previous
+
+It is in the Collaboration tab. It is available in the document screen.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It selects the previous change. If the change is in a table cell, it moves to that cell and selects the change.
+If you press it at the first change, nothing happens (it does not start again from the last).
+
+The selected change becomes the "current change" for Accept and Reject.
+The status bar shows the author and the date of the selected change.
+
+While "Track changes" is recording, it first puts the recorded edits into the document as tracked changes and then searches.
+
+If there are no changes, the status bar says so.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+for c in d.changes:     # in document order
+    print(c.kind, c.author, c.date, c.text)
+----

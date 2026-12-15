@@ -1,0 +1,22 @@
+= Pause recording
+
+It is in the View tab. It is in both the spreadsheet and the document.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It stops macro recording for a while.
+Operations you do while it is paused are not recorded.
+While paused, the same button changes to "Resume recording". Press it again to continue recording.
+
+Before you start recording, this button cannot be pressed.
+To end recording, press the button of link:Record macro.adoc[Record macro] (it is "Stop recording" while recording).
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

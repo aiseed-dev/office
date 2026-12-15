@@ -1,0 +1,10 @@
+= Comment
+
+It is in the left panel.
+
+*State: Implemented* — You can use it now.
+
+**It does the same as the same button in the Insert tab.**
+The description is on one page.
+
+link:../Insert/Add Comment.adoc[See "Add Comment" in the Insert tab]

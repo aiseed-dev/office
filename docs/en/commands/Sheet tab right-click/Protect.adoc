@@ -1,0 +1,50 @@
+= Protect
+
+It is in the sheet tab right-click menu.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It protects that sheet. When the sheet is protected, you cannot change the contents of locked cells.
+
+*Cells are locked by default.* A lock takes effect only after you protect the sheet.
+To make a form where only the fields to fill in are open, remove the lock from those cells first.
+
+If the sheet is already protected, the button changes to "Unprotect the sheet".
+The label changes with the current state, so you can tell which one it is before you press it.
+
+== Dialog
+
+If you press it on a sheet that is not protected, the "Protect sheet" screen opens.
+You type a password (optional) and type it again, choose the operations to allow all users of this sheet, and press "Protect".
+If the two passwords do not match, the sheet is not protected.
+
+The operations you can allow are these 14: Select locked cells, Select unlocked cells, Format cells, Format columns, Format rows,
+Insert columns, Insert rows, Insert link, Delete columns, Delete rows, Sort, Use AutoFilter,
+Use PivotTable and PivotChart, and Edit objects.
+
+When you press "Unprotect the sheet", a sheet that has a password asks for the password.
+A sheet with no password is unprotected at once.
+
+== From a program
+
+[source,python]
+----
+s["B2"].protection = Protection(locked=False)   # make only this cell writable
+s.protect()                                      # then protect the sheet
+----
+
+Writing `s.protection.sheet = True` does the same (the same way as in openpyxl).
+To choose the allowed operations, pass them like `s.protect(allow=["sort", "autofilter"])`.
+
+When you save, it is written to `sheetProtection` in the xlsx and stays after you open the file again.
+
+In other libraries, you write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`ws.protection.sheet = True`
+|===

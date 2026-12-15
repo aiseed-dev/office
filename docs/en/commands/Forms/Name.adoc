@@ -1,0 +1,20 @@
+= Name
+
+It is in the Forms tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It gives a name to a form field. A program uses this name to read and write the value.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+mcp.doc_fields()
+----
