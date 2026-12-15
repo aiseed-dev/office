@@ -1,0 +1,22 @@
+= Edit watermark
+
+It is in the Layout tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It puts faint text behind the page.
+
+== Dialog
+
+A box opens in which you type the text.
+
+*If you close it empty, the watermark is removed.*
+
+*There are no decoration options.* In Word you can choose the text, font, size, colour and direction.
+Here you can set only the text.
+
+== From a program
+
+(Not available yet.)

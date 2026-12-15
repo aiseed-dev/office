@@ -1,0 +1,19 @@
+= Change page colour
+
+It is in the Layout tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It changes the colour of the paper. Each time you press it, the colour goes round light yellow → light blue → light green → none.
+
+The status bar shows the number of the current colour.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

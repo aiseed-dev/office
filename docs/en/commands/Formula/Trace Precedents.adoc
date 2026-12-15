@@ -1,0 +1,36 @@
+= Trace Precedents
+
+It is in the Formula tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It shows with arrows which cells the formula in the current cell refers to.
+Each arrow runs from the centre of a referenced cell to the centre of the current cell.
+A small square is at the start of the arrow, and an arrowhead is at the end.
+The background of each referenced cell turns a light teal.
+
+For a range reference (such as A1:A5), an arrow is drawn from each cell in the range.
+
+If the current cell has no formula, or the formula refers to no cells, the status bar says so. No arrow appears.
+
+The "Trace Dependents" button next to it works in the opposite direction.
+It draws arrows from the centre of the current cell to the cells whose formulas refer to the current cell.
+The background of those cells turns a light orange.
+
+"Remove arrows" removes the trace arrows.
+Arrows to cells outside the screen are not drawn. When you scroll and the cell comes into view, the arrow is drawn.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+There is no dedicated call. You can do the same thing like this.
+
+[source,python]
+----
+Read the references with s.formula('A1')
+----

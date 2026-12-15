@@ -1,0 +1,24 @@
+= Caption
+
+It is in the References tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It adds a number such as "Figure 1" or "Table 1" below a figure or a table.
+
+* When the cursor is in a table, it inserts "Table n" below that table
+* Otherwise, it inserts "Figure n" below the paragraph at the cursor. An image is attached to a paragraph, so the caption goes below the image
+
+Figures and tables are numbered separately. The new number is the largest existing number plus 1.
+The inserted paragraph is centred.
+One Ctrl+Z undoes it.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

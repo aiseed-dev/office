@@ -1,0 +1,83 @@
+= Data Validation
+
+It is in the Data tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It sets which values a cell accepts. A value that does not fit is rejected.
+
+== Dialog
+
+There are three tabs: **Settings / Input Message / Error Alert**.
+
+=== Settings
+
+Under *Allow*, choose one of five.
+
+* Any value
+* Whole number
+* Decimal
+* List
+* Text length
+
+If you choose anything other than "Any value", choose how to compare under *Data*. There are eight ways.
+
+* between
+* not between
+* equal to
+* not equal to
+* greater than
+* less than
+* greater than or equal to
+* less than or equal to
+
+There is an *Ignore blank* check box. It is on by default.
+
+If you choose "List", write the choices directly in *Source* (`甲,乙,丙`)
+or refer to a range (`=D2:D5`). You can also choose the check box that hides the ▾ in the cell.
+
+=== Input Message
+
+Type the *Title* and the *Input message* that appear when the cell is selected.
+
+=== Error Alert
+
+Choose the *Style* used when a value that does not fit is entered, from three, and
+type the *Title* and the *Error message*.
+
+* Stop
+* Warning
+* Information
+
+**If you choose nothing, the style is "Stop".** This is the same as in Excel. A value that does not fit is not accepted.
+
+**It stops only when you type.** Formulas are allowed. If a recalculation moves the value of a formula
+out of the range, nothing happens. The value of a formula changes when its references change, so
+stopping every time would make it impossible to build a sheet.
+
+**You can find values that do not fit with "Circle invalid data"** (Data tab).
+Results of formulas are marked too. Press it again to remove the marks.
+
+**Date, Time and Custom cannot be chosen in this dialog.** If an xlsx contains them,
+they are kept as they are, but you cannot create them here.
+
+**"Information" is called "Important" in the Japanese version of Excel.** They are the same thing.
+When you search the Excel help, use the Excel name.
+
+== From a program
+
+[source,python]
+----
+s.add_data_validation(…)
+----
+
+Other libraries use this:
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`ws.add_data_validation(…)`
+|===

@@ -1,0 +1,42 @@
+= Page orientation
+
+It is in the Layout tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It sets whether the paper is portrait or landscape.
+
+*In a document, it applies to the section where the cursor is.* In a document with one section, that is the whole document.
+To change it from a point onwards, split the document into sections with a break, then press the button in that section
+(see link:../Insert/Breaks.adoc[Breaks]). In a spreadsheet, it applies to the whole sheet.
+
+== Dialog
+
+A list opens when you press it. Choose one of these.
+
+[cols="1,3"]
+|===
+|Item |Value
+
+|Portrait |The short side is horizontal
+|Landscape |The long side is horizontal
+|===
+
+== From a program
+
+[source,python]
+----
+d.sections[0]
+----
+
+For other libraries, write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|python-docx |`section.orientation`
+|openpyxl |`ws.page_setup.orientation`
+|===

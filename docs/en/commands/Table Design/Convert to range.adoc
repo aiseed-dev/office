@@ -1,0 +1,26 @@
+= Convert to range
+
+It is in the Table Design tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It stops treating the table as a table and turns it back into an ordinary range of cells.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)
+
+Other libraries use this:
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`del ws.tables[…]`
+|===

@@ -1,0 +1,30 @@
+= Add Comment
+
+It is in the Insert tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It attaches a note to the selected place.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+p.add_comment(text) / c.comment
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|python-docx |`p.add_comment(text)`
+|openpyxl |`c.comment = Comment(…)`
+|===

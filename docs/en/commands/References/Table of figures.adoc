@@ -1,0 +1,21 @@
+= Table of figures
+
+It is in the References tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It collects the captions and makes a list of figures and tables.
+
+It picks up the numbers added with link:Caption.adoc[Caption].
+
+To rebuild it, press link:Update table of contents.adoc[Update table of contents].
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

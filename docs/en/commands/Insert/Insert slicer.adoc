@@ -1,0 +1,17 @@
+= Insert slicer
+
+It is in the Insert tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It places a set of buttons that filter a table by value.
+
+== Dialog
+
+A list of columns with checkboxes opens. The columns that are open have a ☑.
+
+== From a program
+
+(Not available yet.)

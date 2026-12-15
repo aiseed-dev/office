@@ -1,0 +1,21 @@
+= External links
+
+It is in the Data tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It imports the values of another workbook.
+
+*It imports values only. It does not create references.*
+If you move or delete the source workbook, this sheet is not affected.
+In return, it does not follow changes in the source. Import again to update.
+
+== Dialog
+
+A window to choose an xlsx file opens.
+
+== From a program
+
+(Not available yet.)

@@ -1,0 +1,53 @@
+= CSV format
+
+It is in the Data tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It sets the delimiter and the encoding used when CSV is read and written.
+
+For writing, it is used in "File > Export > CSV".
+For reading, it is used when you choose a `.csv` file in "File > Open".
+
+A CSV that is read becomes a new workbook with values only. The sheet name is the file name.
+Text that looks like a number is entered as a number.
+The opened workbook has no file path. Ctrl+S does not overwrite the CSV. To keep it, use "Save as" and choose xlsx or adoc.
+
+If the file cannot be read with the chosen encoding, the status bar shows "Could not read the CSV as (format)".
+Choose another format and open the file again. The encoding is not detected automatically.
+
+== Dialog
+
+You choose the format from six.
+
+[cols="1,2"]
+|===
+|Value you can choose |Delimiter
+
+|UTF-8 (with BOM) |Comma (*default*)
+|Shift_JIS (CP932) |Comma
+|UTF-8 (no BOM) |Comma
+|UTF-8 (with BOM) |Tab
+|Shift_JIS (CP932) |Tab
+|UTF-8 (with BOM) |Semicolon
+|===
+
+Reading and writing use the same six pairs.
+When reading, "UTF-8 (with BOM)" and "UTF-8 (no BOM)" are read the same way. A BOM at the start is removed.
+**You cannot set the type of each column.** When Excel reads a file, you can choose the format of each column
+in step 3 of the Text Import Wizard, but there is no such screen here. To import while you check the encoding and delimiter, use "Text to data" in the Data tab.
+
+**The default is different from Excel.** The default here starts with UTF-8 (with BOM).
+In the Japanese version of Excel, "CSV (Comma delimited)" uses Shift_JIS.
+To get UTF-8 from Excel, choose the "CSV UTF-8" format.
+
+== From a program
+
+There is no dedicated call. You can do the same thing like this.
+
+[source,python]
+----
+read with the csv module
+----

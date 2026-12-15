@@ -1,0 +1,23 @@
+= Send Backward
+
+It is in the Layout tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It moves the selected shape one step towards the back. This changes which of two overlapping shapes is seen on top.
+
+When the shape is at the very back, it does not move any further.
+
+If no shape is selected, the message "Select 1 or more shapes first (Ctrl+click adds to the selection)" appears.
+
+The opposite is link:Bring forward.adoc[Bring forward].
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

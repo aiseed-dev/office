@@ -1,0 +1,22 @@
+= Insert text box
+
+It is in the Insert tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It places a box for text. You can write paragraphs inside it.
+
+When you select it, a "Text inside" section appears in the shape settings panel.
+There you can set the horizontal alignment, the vertical position, bullets, vertical text, strikethrough, and superscript and subscript.
+
+It round-trips with xlsx, so it also shows as it is in Excel.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

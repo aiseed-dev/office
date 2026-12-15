@@ -1,0 +1,21 @@
+= Blank Rows
+
+It is in the Pivot Table tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It inserts an empty row between blocks. Press it again to remove it.
+
+*It works only on a pivot table with two or more row headings.*
+If there is only one, the message "Works on pivots with 2+ row headings (pick several at insert)" appears.
+It never does nothing silently.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

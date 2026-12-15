@@ -1,0 +1,10 @@
+= Remove Duplicates
+
+It is in the Table Design tab.
+
+*State: Implemented* — You can use it now.
+
+*It does the same as the same button in the Data tab.*
+The description is on one page.
+
+link:../Data/Remove Duplicates.adoc[See "Remove Duplicates" in the Data tab]

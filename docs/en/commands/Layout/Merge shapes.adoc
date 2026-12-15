@@ -1,0 +1,33 @@
+= Merge shapes
+
+It is in the Layout tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It combines the selected shapes to make a new shape.
+
+Each time you press it, it goes round *Union → Intersect → Subtract*.
+The status bar shows which one was applied, by the name "Union / Intersect / Subtract".
+
+* *Union* makes one shape that covers both
+* *Intersect* keeps only the part where they overlap
+* *Subtract* removes the later shape from the one selected first
+
+If you cut out the inside with Subtract, the shape has a hole.
+
+*The result is a freeform shape.* It does not go back to the original shape or its rotation.
+
+In both the spreadsheet screen and the document screen, it combines the shapes you selected with Ctrl+click.
+In the document screen, when three or more shapes are selected, it combines the first two that were selected.
+
+In the document screen, when only one shape is selected, it combines that shape with the next shape on the same page.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

@@ -1,0 +1,24 @@
+= Data source
+
+It is in the Pivot Table tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It replaces the range of the source table of the pivot table.
+
+When you press it, the field opens with the current range in it. Type the new range and press Enter.
+
+You can also point to a table on another sheet. Start with the sheet name.
+
+== Dialog
+
+A field to type the range opens.
+The guide reads "Type the source range and press Enter (e.g. Sheet1!A1:C20; include the header row)".
+
+*Include the header row.*
+
+== From a program
+
+(Not available yet.)

@@ -1,0 +1,30 @@
+= Switch the sheet direction so that the first column is on the right side
+
+It is in the Layout tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It arranges the columns of the sheet from right to left. The columns go A, B, C from the right.
+
+Press it again to go back to left to right.
+
+It is a switch for right-to-left languages.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)
+
+For other libraries, write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`ws.sheet_view.rightToLeft`
+|===

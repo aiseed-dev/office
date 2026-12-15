@@ -1,0 +1,35 @@
+= Subtotals
+
+It is in the Data tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It inserts a summary row after each block of identical values. It adds a grand total row at the end.
+
+Select the range including the heading row, then press it. If you sort first, the blocks are grouped together.
+
+== Dialog
+
+It asks three things in order.
+
+* *Column to group by* — Type the name of a heading. The status bar shows the list of headings
+* *Columns to total* — Type the names of headings, separated by commas. If you press Enter with nothing typed, every column that holds numbers is totaled
+* *Function for the subtotals* — Choose from the list. There are five: Sum, Average, Count, Max, Min
+
+The summary rows hold a formula for the function you chose (`=SUM(range)` for Sum, `=AVERAGE(range)` for Average). The grand total row is, for Sum, a formula that adds the subtotal rows. For the other functions, it is a formula that applies the same function to all the detail ranges.
+
+Only the detail rows are grouped. When you collapse them with "Hide detail", only the summary rows and the grand total row remain. Ctrl+Z undoes all of it in one step.
+
+**There is only one level of grouping.** You cannot make subtotals inside subtotals,
+as you can in Excel.
+
+== From a program
+
+There is no dedicated call. You can do the same thing like this.
+
+[source,python]
+----
+s['A9'] = '=SUBTOTAL(9,A2:A8)'
+----

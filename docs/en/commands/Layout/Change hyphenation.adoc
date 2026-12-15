@@ -1,0 +1,28 @@
+= Change hyphenation
+
+It is in the Layout tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It sets whether long Western words are broken at syllables and given a hyphen at the end of a line. The setting applies to the whole document (sections do not have their own).
+The status bar shows "Hyphenation: on (English words break at syllables with a hyphen)" or "Hyphenation: off".
+
+*It has no effect on Japanese.* Japanese breaks lines by line-breaking rules (kinsoku), so the result is the same on or off.
+
+== Dialog
+
+A list opens when you press it. Choose one of these.
+
+[cols="1,3"]
+|===
+|Item |Value
+
+|None |Words are not broken with a hyphen
+|Automatic |English words are broken at syllables and given a hyphen
+|===
+
+== From a program
+
+(Not available yet.)

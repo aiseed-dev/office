@@ -1,0 +1,22 @@
+= Forecast Sheet
+
+It is in the Data tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It forecasts future values from a series of numbers.
+The forecast uses exponential smoothing (Holt-Winters). If there is a cycle, it is found and used automatically.
+The result goes into a new sheet, with a line chart of the original values and the forecast values.
+
+Python needs numpy and scipy. If they are missing, the status bar says so.
+
+== Dialog
+
+It asks how many periods ahead to forecast.
+Type a number and press Enter. If you press Enter with nothing typed, it is 6 periods.
+
+== From a program
+
+(Not available yet.)

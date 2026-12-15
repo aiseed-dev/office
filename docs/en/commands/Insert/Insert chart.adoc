@@ -1,0 +1,71 @@
+= Insert chart
+
+It is in the Insert tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It draws a chart from the selected range and floats it over the sheet as an image.
+Python's matplotlib draws it.
+
+The button opens a list of chart types.
+The list is divided into groups, and a picture of each type is shown.
+Point at a picture to see the name of the type.
+Click a picture to put that type of chart to the right of the range.
+If no range is selected, the list does not open and the status bar shows "Select a range first".
+
+[cols="2,5"]
+|===
+|Group |Types
+
+|Column |Clustered column, Stacked column, 100% Stacked column
+|Line |Line, Stacked line, 100% Stacked line, Line with markers, Stacked line with markers, 100% Stacked line with markers
+|Pie |Pie, Doughnut
+|Bar |Clustered bar, Stacked bar, 100% Stacked bar
+|Area |Area, Stacked area, 100% Stacked area
+|XY (Scatter) |Scatter, Scatter with straight lines and markers, Scatter with straight lines
+|===
+
+The group names and type names appear in the language of the screen.
+Pie and doughnut draw only the first series.
+The three scatter types read the first column as the X numbers.
+Stacked types pile up the values of the series.
+100% stacked types pile them up after scaling the total of each item to 100%.
+
+3-D types, stock charts, scatter with smooth lines, radar charts and combo charts cannot be drawn yet, so they are not in the list.
+
+The range is read as follows.
+
+* The first column holds the item names.
+* The second column and the columns after it are the series.
+* If the first row is a header, it gives the series names.
+
+Japanese fonts are registered from the machine and used for drawing, so characters do not turn into boxes.
+
+*The chart is a picture of the values at the time you insert it.* If you change the source data, the chart does not follow.
+To redraw it, click the button again.
+
+If Python cannot be found, the status bar explains how to install it.
+
+The "Insert recommended chart" button next to it works the same way.
+
+== In the document
+
+Put the cursor in a table, then click the button.
+It draws a column chart from that table and inserts it as an image in a paragraph outside the table, below the table.
+The table is read in the same way as above (the first column holds the item names, the second column and after are the series, and a text first row gives the series names).
+If the table has no numbers, it says so and does nothing.
+
+If the cursor is outside a table, a window opens to choose an image file.
+
+*The chart is a picture of the values at the time you insert it.* If you change the table, it does not follow. To redraw it, click the button again.
+Ctrl+Z undoes it in one step.
+
+== Dialog
+
+(No dialog opens. Only in the document, when the cursor is outside a table, a window opens to choose an image file.)
+
+== From a program
+
+(Not available yet.)

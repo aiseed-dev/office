@@ -1,0 +1,23 @@
+= Update
+
+It is in the Pivot Table tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It rebuilds the pivot table under the cursor from its source table.
+
+A pivot table holds the values of the moment it was built, so it does not change by itself when you change the source table.
+Press this after you change the source.
+
+Put the cursor on the pivot table, then press it.
+If the cursor is not on one, the message "Put the cursor on the pivot to refresh" appears.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

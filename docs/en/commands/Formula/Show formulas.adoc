@@ -1,0 +1,22 @@
+= Show formulas
+
+It is in the Formula tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It shows the formulas themselves on the screen instead of the calculated results.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+There is no dedicated call. You can do the same thing like this.
+
+[source,python]
+----
+s.formula(place)
+----

@@ -1,0 +1,26 @@
+= Update table of contents
+
+It is in the References tab. There is one in the table of contents group and one in the table of figures group.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It rebuilds the table of contents or the table of figures that is already in the document.
+The button on the table of contents side rebuilds link:Table of contents.adoc[Table of contents]. The button on the table of figures side rebuilds link:Table of figures.adoc[Table of figures].
+
+It rebuilds all the entries and page numbers. Press it after you add or change headings or captions.
+
+When the document has nothing to rebuild, you cannot press it (it is grey).
+Insert one first with link:Table of contents.adoc[Table of contents] or link:Table of figures.adoc[Table of figures].
+
+To recalculate only the page numbers of the table of contents, put the cursor in a row of the table of contents and use
+link:../Right-click/Update field.adoc[Update field] (`F9`).
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

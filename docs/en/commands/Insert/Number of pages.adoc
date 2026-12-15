@@ -1,0 +1,24 @@
+= Number of pages
+
+It is in the Insert tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It inserts the total number of pages.
+
+== Dialog
+
+There is nothing to choose. A total page count mark is inserted where you click.
+
+It works like link:Page number.adoc[Page number]. You decide the position with the cursor.
+
+== From a program
+
+There is no dedicated call. You can do the same thing like this.
+
+[source,python]
+----
+(`##` in the header)
+----

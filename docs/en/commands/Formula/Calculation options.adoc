@@ -1,0 +1,29 @@
+= Calculation options
+
+It is in the Formula tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It sets when formulas are recalculated (automatic or manual).
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+b.recalc()
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`wb.calculation`
+|===

@@ -1,0 +1,29 @@
+= Insert function
+
+It is in the Formula tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It lets you choose a function from a category and enter its arguments.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+s['A1'] = '=…'
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`ws['A1'] = '=…'`
+|===

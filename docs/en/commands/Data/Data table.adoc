@@ -1,0 +1,36 @@
+= Data table
+
+It is in the Data tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It calculates the result of a formula while substituting input values, and fills in a table. It is a table for seeing how sensitive a result is.
+
+Select a rectangular range, then press it.
+
+The layout of the table is the same as in Excel.
+
+[cols="1,2"]
+|===
+|Number of variables |Layout
+
+|1 variable |Input values in the left column, formulas in the top row, the corner empty
+|2 variables |Formula in the corner, input values in the left column and the top row
+|===
+
+The calculation runs on a copy of the workbook, so the real input cells are not disturbed.
+
+*The table is filled with the values of that moment.* If you change an input, press it again.
+
+== Dialog
+
+It asks two things in order.
+
+. Column input cell
+. Row input cell. If you press Enter with nothing typed, it is a one-variable table
+
+== From a program
+
+(Not available yet.)

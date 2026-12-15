@@ -1,0 +1,10 @@
+= Breaks
+
+It is in the Layout tab.
+
+*State: Implemented* — You can use it now.
+
+*It does the same as the same button in the Insert tab.*
+The description is on one page.
+
+link:../Insert/Breaks.adoc[See "Breaks" in the Insert tab]

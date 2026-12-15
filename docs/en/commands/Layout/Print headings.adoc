@@ -1,0 +1,32 @@
+= Print headings
+
+It is in the Layout tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It prints the row numbers and column letters on paper too. Press it again to stop printing them.
+
+The status bar shows which of the two it is now.
+
+*It is separate from showing the headings on the screen.* The screen setting is switched in the View tab.
+
+To repeat the same rows at the top of every page, use link:Print titles.adoc[Print titles].
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)
+
+For other libraries, write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`ws.print_options.headings`
+|===

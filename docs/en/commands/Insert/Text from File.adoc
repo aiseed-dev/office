@@ -1,0 +1,24 @@
+= Text from File
+
+It is in the Insert tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It inserts the contents of another file at the current place.
+
+== Dialog
+
+A screen opens where you choose the file to read.
+
+The contents of the file you choose are inserted at the cursor.
+
+== From a program
+
+There is no dedicated call. You can do the same thing like this.
+
+[source,python]
+----
+d.add_paragraph(open('memo.txt').read())
+----

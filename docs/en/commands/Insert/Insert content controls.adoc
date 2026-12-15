@@ -1,0 +1,20 @@
+= Insert content controls
+
+It is in the Insert tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It places a fill-in field. If you give it a name, a program can read and write its value.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+mcp.doc_fields()
+----

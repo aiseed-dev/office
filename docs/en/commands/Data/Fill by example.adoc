@@ -1,0 +1,22 @@
+= Fill by example
+
+It is in the Data tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It reads the rule from the example you wrote in the next column and fills in the rest.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+There is no dedicated call. You can do the same thing like this.
+
+[source,python]
+----
+s['B2'] = s['A2'].split()[0](write the rule)
+----

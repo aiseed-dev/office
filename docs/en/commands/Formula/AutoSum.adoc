@@ -1,0 +1,10 @@
+= AutoSum
+
+It is in the Formula tab.
+
+*State: Implemented* — You can use it now.
+
+**It does the same as the same button in the Home tab.**
+The description is on one page.
+
+link:../Home/AutoSum.adoc[See "AutoSum" in the Home tab]

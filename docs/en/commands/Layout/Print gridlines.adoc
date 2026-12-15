@@ -1,0 +1,29 @@
+= Print gridlines
+
+It is in the Layout tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It prints the grid shown on the screen on paper too.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+s.print_gridlines
+----
+
+For other libraries, write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`ws.print_options.gridLines`
+|===

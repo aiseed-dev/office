@@ -1,0 +1,29 @@
+= Ungroup
+
+It is in the Data tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It removes the grouping.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+s.row_groups
+----
+
+Other libraries use this:
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`ws.column_dimensions[…].outline_level`
+|===

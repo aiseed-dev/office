@@ -1,0 +1,33 @@
+= Alignment
+
+It is in the Layout tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It lines up the positions of shapes.
+
+In both the spreadsheet screen and the document screen, select several shapes with Ctrl+click, then press it.
+Only the selected shapes are lined up.
+
+In the document screen, when only one shape is selected, all the shapes on the same page as that shape are lined up.
+If a page has only one shape, it says so and does nothing.
+
+== Dialog
+
+Choose the kind of alignment from a list.
+
+* Left
+* Centre
+* Right
+* Top
+* Middle
+* Bottom
+
+Left, Centre and Right line up the horizontal position. Top, Middle and Bottom line up the vertical position.
+Centre and Middle move the shapes to the middle of the group of shapes.
+
+== From a program
+
+(Not available yet.)

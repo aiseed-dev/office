@@ -1,0 +1,30 @@
+= Subtotals
+
+It is in the Pivot Table tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It shows a subtotal for each block. Press it again to remove it.
+
+When you press it, the pivot table is rebuilt, and the status bar shows "Subtotals: on" or "Subtotals: off".
+
+*It works only on a pivot table with two or more row headings.*
+If there is only one, the message "Works on pivots with 2+ row headings (pick several at insert)" appears.
+
+The grand total at the edge of the table is link:Grand Total.adoc[Grand Total].
+
+This is not the same as link:../Data/Subtotals.adoc[Subtotals] in the Data tab.
+That one inserts rows with =SUM into an ordinary table.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+s.add_pivot(…, subtotals=True)
+----

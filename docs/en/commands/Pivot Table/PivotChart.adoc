@@ -1,0 +1,22 @@
+= PivotChart
+
+It is in the Pivot Table tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It draws a chart from the summary result of the pivot table under the cursor.
+
+It is drawn and saved in the same way as link:../Insert/Insert chart.adoc[Insert chart].
+matplotlib draws it, and it floats on the sheet as a picture.
+
+When you update the pivot table, the chart is drawn again.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

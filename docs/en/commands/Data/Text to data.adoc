@@ -1,0 +1,32 @@
+= Text to data
+
+It is in the Data tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It reads a text or CSV file and puts it in the current sheet.
+
+== Dialog
+
+A window to choose the file opens first. After you choose a file, a panel for the read options opens.
+The file is read again each time you change an option, so you can decide while you look at the result.
+
+[cols="1,2"]
+|===
+|Field |What you can choose
+
+|Encoding |Auto, UTF-8, Shift_JIS (CP932), Latin-1
+|Delimiter |Auto, comma, tab, semicolon, colon, space, other (you type one character)
+|Destination |The top-left cell where the table that was read is placed
+|===
+
+== From a program
+
+There is no dedicated call. You can do the same thing like this.
+
+[source,python]
+----
+read with the csv module and put the result in s['A1']
+----

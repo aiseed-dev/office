@@ -1,0 +1,27 @@
+= Goal Seek
+
+It is in the Data tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It works backwards to find the value of an input cell so that the result of a formula reaches the target value.
+
+== Dialog
+
+It asks in two steps.
+
+[cols="1,2"]
+|===
+|Field |What to enter
+
+|Target cell=target value |The cell that holds the formula and the value you want it to have, typed in one field like `D6=765600`
+|Variable cell |The cell whose value may change (type it like `B3`)
+|===
+
+When an answer is found, the value is put in the variable cell. When none is found, the status bar says so.
+
+== From a program
+
+(Not available yet.)

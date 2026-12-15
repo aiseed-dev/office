@@ -1,0 +1,30 @@
+= Show values as
+
+It is in the Pivot Table tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It changes how the summarised values are shown.
+
+== Dialog
+
+You choose from four. The current type has a ✓.
+
+[cols="1,2"]
+|===
+|Choice |What it shows
+
+|No calculation |The summarised value itself
+|% of total |The ratio to the grand total
+|Running total |The value added up from the top
+|Difference |The difference from the previous one
+|===
+
+== From a program
+
+[source,python]
+----
+s.add_pivot(…, agg="sum")
+----

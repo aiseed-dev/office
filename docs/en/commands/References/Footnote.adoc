@@ -1,0 +1,29 @@
+= Footnote
+
+It is in the References tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It adds a note at the bottom of the page.
+
+When no text is selected, it puts a footnote mark at the cursor and opens a box for typing the note text.
+Press Enter to put in the note text.
+If you close it with Esc, the mark stays and the note stays empty.
+One Ctrl+Z removes the mark together with the note.
+
+When text is selected, it moves the selected text into the note and puts the mark in its place.
+If the selection runs over more than one paragraph, it says so and does nothing.
+
+Notes are numbered automatically in the order they appear in the body text.
+
+== Dialog
+
+A box for typing the note text opens (only when no text is selected).
+Press Enter, and the text you typed becomes the note.
+Press Esc to close it. The mark stays.
+
+== From a program
+
+(Not available yet.)

@@ -1,0 +1,36 @@
+= Hide detail
+
+It is in the Data tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It collapses rows or columns that were grouped with link:Group.adoc[Group] and hides the details.
+
+Select a row heading and press it to act on rows. Select a column heading and press it to act on columns.
+
+The collapsed state is kept in the xlsx. A collapsed ledger stays collapsed when you pass it to the next person.
+Collapsed rows and columns are not printed (PDF) either.
+
+You can do the same by pressing the +/− circle that appears on the heading right after the group.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+s.row_groups
+----
+
+Other libraries use this:
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`ws.column_dimensions[…].outline_level`
+|===

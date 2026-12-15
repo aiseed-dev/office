@@ -1,0 +1,30 @@
+= Scale To Fit
+
+It is in the Layout tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It changes the scale used for printing. Each time you press it, the scale goes round 100% → 90% → 80% → 70% → 50% → 100%.
+
+*How the screen looks does not change.* Only the printed page changes.
+
+To fit a number of pages, use link:Fit to paper.adoc[Fit to paper].
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)
+
+For other libraries, write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`ws.page_setup.scale`
+|===

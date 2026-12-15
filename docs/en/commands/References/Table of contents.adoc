@@ -1,0 +1,26 @@
+= Table of contents
+
+It is in the References tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It collects the headings and makes a table of contents. Page numbers are counted in the same way as the paper is broken into pages.
+
+== Dialog
+
+(No dialog opens.)
+
+When you press the button, a list opens with two formats and "Remove table of contents".
+
+* The first is a row of heading text, dotted leader and page number.
+* The second is a link to the heading. It is blue underlined text and has no page number.
+
+When you choose a format, the table of contents is inserted at the cursor. If a table of contents already exists, it is replaced with the chosen format. "Remove table of contents" removes only the paragraphs of the table of contents. It cannot be pressed when there is no table of contents.
+
+For the link format, a bookmark (a name that starts with `_Toc`) is added to each heading, and in docx it is written in `w:anchor` of `w:hyperlink`.
+
+== From a program
+
+(Not available yet.)

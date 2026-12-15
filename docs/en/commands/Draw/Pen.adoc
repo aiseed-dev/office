@@ -1,0 +1,38 @@
+= Pen
+
+It is in the Draw tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+When you click it, it becomes a pen, and you can draw a line where you drag.
+The line is thin and black.
+
+Click the same button again, or press Esc, to go back to the normal operation.
+The status bar shows "Pen: drag over the grid to draw (press again or Esc to put it away)".
+In the document, it shows "Pen: drag on the page to draw (press again or Esc to put it away)".
+
+[cols="1,2"]
+|===
+|Screen |What happens to the line you draw
+
+|calc |It is saved as an ordinary shape (a polyline). It also shows as a line in Excel.
+|writer |It is saved as an image (SVG) in the `images` folder next to the body text. The body text points to it with `image::`.
+|===
+
+One stroke is one step. Ctrl+Z undoes the strokes one at a time.
+
+In the document, the line is fixed to its position on the paper. It does not move when you edit the body text.
+When you save, however, the line becomes a picture in the flow of the body text.
+It goes after the paragraph just above the height where you drew it, and the left and right position on the paper is not kept.
+
+It also appears in the printout (PDF).
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

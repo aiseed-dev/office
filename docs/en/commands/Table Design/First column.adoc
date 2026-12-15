@@ -1,0 +1,26 @@
+= First column
+
+It is in the Table Design tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It emphasises the first column.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)
+
+Other libraries use this:
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`ws.tables[…].tableStyleInfo`
+|===

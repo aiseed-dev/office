@@ -1,0 +1,20 @@
+= Insert drop cap
+
+It is in the Insert tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It enlarges the first character of the paragraph at the cursor so that it spans several lines.
+Click it again to undo it.
+
+In docx, it becomes a Word drop cap.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

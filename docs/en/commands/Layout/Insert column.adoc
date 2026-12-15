@@ -1,0 +1,32 @@
+= Insert column
+
+It is in the Layout tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It sets the body text in columns.
+
+*In a document, it applies to the section where the cursor is.* In a document with one section, that is the whole document.
+To change it from a point onwards, split the document into sections with a break, then press the button in that section
+(see link:../Insert/Breaks.adoc[Breaks]). In a spreadsheet, it applies to the whole sheet.
+
+*Columns have no effect in vertical writing.*
+
+== Dialog
+
+A list opens when you press it. Choose one of these.
+
+[cols="1,3"]
+|===
+|Item |Value
+
+|One column |Ordinary single column
+|Two columns |Text in two columns
+|Three columns |Text in three columns
+|===
+
+== From a program
+
+(Not available yet.)

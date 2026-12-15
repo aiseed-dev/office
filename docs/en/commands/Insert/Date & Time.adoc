@@ -1,0 +1,36 @@
+= Date & Time
+
+It is in the Insert tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It inserts today's date in the format you choose.
+
+== Dialog
+
+A list of formats opens. You can choose from both Western and Japanese-era (wareki) dates.
+
+....
+2026年8月25日
+2026/08/25
+2026-08-25
+令和8年8月25日
+R8.8.25
+....
+
+**It does not update automatically.** The text you choose is inserted as *fixed text*.
+If the date in the document changed on the day you print, it would no longer match your file copy.
+
+If you need a date that changes every day, insert it with
+link:../File/Merge data.adoc[Merge data].
+
+== From a program
+
+There is no dedicated call. You can do the same thing like this.
+
+[source,python]
+----
+p.text = date.today().strftime('%Y年%m月%d日')
+----

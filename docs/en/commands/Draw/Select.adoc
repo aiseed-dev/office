@@ -1,0 +1,23 @@
+= Select
+
+It is in the Draw tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It puts away the pen, the highlighter and the eraser, and goes back to the normal operation.
+The status bar shows "Back to cell operations".
+
+Esc does the same.
+If no drawing button is active, clicking it does nothing.
+
+This button is in the Draw tab of calc. It is not in writer.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

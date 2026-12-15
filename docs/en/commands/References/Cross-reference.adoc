@@ -1,0 +1,17 @@
+= Cross-reference
+
+It is in the References tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It inserts the text of a bookmark, or its page number, into the body text.
+
+== Dialog
+
+A list of targets opens. When you choose one, a reference to that place is inserted.
+
+== From a program
+
+(Not available yet.)

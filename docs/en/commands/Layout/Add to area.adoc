@@ -1,0 +1,35 @@
+= Add to area
+
+It is in the Layout tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It adds the range you have selected to the print range.
+
+link:Print Area.adoc[Print Area] replaces the range, but this button adds to it.
+Use it when you want to print separate places one after another.
+
+Select a range first. If nothing is selected, it asks you to select one and does nothing.
+It does not add a range that is already added.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+s.print_area
+----
+
+For other libraries, write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`ws.print_area`
+|===

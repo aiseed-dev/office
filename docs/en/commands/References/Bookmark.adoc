@@ -1,0 +1,23 @@
+= Bookmark
+
+It is in the References tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It gives a name to a place. A cross-reference can point to it.
+
+If you select text before adding it, the bookmark covers the selected range. If nothing is selected, it covers the whole paragraph at the cursor. Text that you type inside the range becomes part of the range. Text that you type at the start or end of the range does not. If you delete all the text in the range, the bookmark is deleted too.
+
+When you open a docx, a range that runs from the middle of one paragraph into another, and a range that covers table rows or columns, are saved at the same positions as they were.
+
+== Dialog
+
+A box for typing the name opens, with a list of the bookmarks you have added.
+
+From the list, you can select a bookmark to jump to it, and you can delete it.
+
+== From a program
+
+(Not available yet.)

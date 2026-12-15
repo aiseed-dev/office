@@ -1,0 +1,28 @@
+= Insert symbol
+
+It is in the Insert tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It lets you choose a symbol that you cannot type with the keys and inserts it.
+
+== Dialog
+
+You choose a category, then choose a character cell.
+
+* *Category*: recently used characters, and lists by group
+* *Type Unicode*: you can type the code number directly (for example, typing `3012` gives `〒`)
+
+**There is no choice of font.** In Word you can choose a font for each character,
+but here the character is inserted in the font of the document.
+
+== From a program
+
+There is no dedicated call. You can do the same thing like this.
+
+[source,python]
+----
+r.text += '※'  # type the character as it is
+----

@@ -1,0 +1,25 @@
+= Eraser
+
+It is in the Draw tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+When you click it, it becomes an eraser, and you can erase a line by tracing it.
+
+*It erases one stroke at a time.* Even if you trace only the middle of a line, the whole line is erased.
+The status bar shows "Eraser: trace a line to remove it stroke by stroke".
+
+Click the same button again, or press Esc, to go back to the normal operation.
+
+Only the lines drawn with link:Pen.adoc[Pen] and link:Highlighter.adoc[Highlighter] are erased.
+The contents of cells and the text of the body are not erased.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

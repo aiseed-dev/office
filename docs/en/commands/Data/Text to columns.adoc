@@ -1,0 +1,34 @@
+= Text to columns
+
+It is in the Data tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It splits the text of one cell at a delimiter and spreads the parts into the columns to its right.
+
+== Dialog
+
+One field opens where you type the delimiter. You can enter more than one character.
+
+*This is the only field.* Excel has a three-step wizard where you can choose the following.
+
+. Original data type: Delimited or *Fixed width*
+. Delimiters: Tab, Semicolon, Comma, Space, Other
+. Column data format: General, Text, Date and so on, for each column
+
+*Splitting at a fixed width and setting a format for each column are not available.*
+
+A format for each column is not needed because *the split parts are placed as text*.
+If you split `090-1234-5678` at `-`, the first part stays `090` and the leading 0 is not lost.
+Postal codes work the same way.
+
+== From a program
+
+There is no dedicated call. You can do the same thing like this.
+
+[source,python]
+----
+s['B2'], s['C2'] = s['A2'].split(',')
+----

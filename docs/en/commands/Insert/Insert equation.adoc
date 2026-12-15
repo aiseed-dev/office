@@ -1,0 +1,25 @@
+= Insert equation
+
+It is in the Insert tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It inserts an equation. You type it in LaTeX notation.
+
+== Dialog
+
+A single box for writing LaTeX opens.
+
+....
+\frac{a+b}{2}
+....
+
+**It accepts LaTeX.** It skips Word equations (OMML),
+so when you open a docx they are listed in
+link:../Right-click/Skipped by this version.adoc[Skipped by this version].
+
+== From a program
+
+(Not available yet.)

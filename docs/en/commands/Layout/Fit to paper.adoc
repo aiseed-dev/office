@@ -1,0 +1,35 @@
+= Fit to paper
+
+It is in the Layout tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It sets how many pages the printout fits on.
+
+== Dialog
+
+Choose one of five.
+
+* No scaling
+* Fit all columns on one page
+* Fit all rows on one page
+* Fit the sheet on one page
+* 2 pages wide × 1 page tall
+
+*There is no free scale.* In Excel you can type a scale in per cent.
+Here you choose from the commonly used patterns.
+
+== From a program
+
+(Not available yet.)
+
+For other libraries, write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`ws.page_setup.fitToWidth`
+|===

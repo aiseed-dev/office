@@ -1,0 +1,26 @@
+= Paste name
+
+It is in the Formula tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It puts a name you have defined into a formula.
+
+== Dialog
+
+A list of defined names and tables opens. When you choose one, that name is inserted.
+
+== From a program
+
+(Not available yet.)
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`wb.defined_names`
+|===

@@ -1,0 +1,23 @@
+= Checkbox
+
+It is in the Insert tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It turns the empty cells in the selected range into checkboxes.
+
+The value of the cell is TRUE or FALSE. The space bar toggles it.
+You can use it in formulas as usual, such as `=E4` or `=COUNTIF(E:E,TRUE)`.
+
+*It does not overwrite cells that have content.* It only goes into empty cells.
+A cell that already holds TRUE or FALSE shows as a checkbox as it is.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

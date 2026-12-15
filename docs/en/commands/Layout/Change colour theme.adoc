@@ -1,0 +1,25 @@
+= Change colour theme
+
+It is in the Layout tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It changes the heading text colour and the paper colour together, as a pair. Each time you press it, it goes through 6 schemes in order.
+
+The six are Normal, Indigo, Green, Crimson, Indigo (unbleached paper) and Ink (grey paper).
+
+*It paints with the colours of that moment.* It does not use theme parts, so the colours look the same when you open the file in Word.
+
+One Ctrl+Z undoes it.
+
+In calc, it swaps the set of theme colours of the sheet. Cells that use theme colours follow the new colours as they are.
+
+== Dialog
+
+(No dialog opens. Each time you press it, the next colour scheme is applied.)
+
+== From a program
+
+(Not available yet.)

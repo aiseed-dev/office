@@ -1,0 +1,21 @@
+= Insert sparkline
+
+It is in the Insert tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It puts a small chart that fits inside a cell.
+
+== Dialog
+
+You choose from three types.
+
+* Line (*default*)
+* Column
+* Win/loss
+
+== From a program
+
+(Not available yet.)

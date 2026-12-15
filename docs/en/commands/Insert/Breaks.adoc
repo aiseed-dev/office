@@ -1,0 +1,52 @@
+= Breaks
+
+It is in the Insert tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It opens a list with three items.
+
+[cols="1,3"]
+|===
+|Item |What happens
+
+|Page |The paper changes before the paragraph you clicked (page break). Select it again to remove the break.
+|Section (next page) |A new section starts at the paragraph you clicked, and the paper changes. The new section starts with the same paper size, orientation and margins as the previous one. To change them, put the cursor in that section and select Layout > Page size, Page orientation or Margins.
+|Section (continuous) |A new section starts at the paragraph you clicked, but the paper does not change. Use it to change only the columns from a point in the page.
+|===
+
+The section break is attached to the paragraph before the one you clicked. If the paragraph you clicked is the first one in the document, an empty paragraph is added before it and the break is attached to that.
+
+When you save to .adoc, it is written like this.
+
+----
+[page-size=A4, page-layout=landscape, page-margin=20mm]
+<<<
+----
+
+A block without a `<<<` line is a "Section (continuous)". The `:page-size:`, `:page-layout:` and `:page-margin:` attributes at the top are the paper of the first section.
+
+== Dialog
+
+(No dialog opens. You choose from the list.)
+
+== From a program
+
+[source,python]
+----
+d.add_page_break()
+d.add_section("newPage")      # a section that starts on a new page
+d.add_section("continuous")   # a section that continues on the same page
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|python-docx |`d.add_page_break()` / `d.add_section()`
+|openpyxl |`ws.row_breaks`
+|===

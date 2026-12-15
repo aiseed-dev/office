@@ -1,0 +1,17 @@
+= Scenario
+
+It is in the Data tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It remembers several sets of values and lets you switch between them to try them.
+
+== Dialog
+
+The list of saved scenarios and "New scenario…" appear.
+
+== From a program
+
+(Not available yet.)

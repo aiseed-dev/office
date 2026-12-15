@@ -1,0 +1,42 @@
+= Insert Pivot Table
+
+It is in both the Insert tab and the Pivot Table tab. They do the same thing.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It makes a summary table from a table that has headers.
+
+You can click it without selecting a range.
+If you put the cursor inside a table and click, it finds the whole table automatically.
+Select a range only when you want to narrow it down.
+
+If there is not even one data row under the header, it says so in the status bar and refuses.
+
+polars does the summing. The result is placed as the values at that moment in the free space to the right of the source table.
+If that space is occupied, it goes further to the right. It never overwrites silently.
+
+== Dialog
+
+It asks for three things in order.
+
+. The headings to arrange in rows (you can choose several)
+. The heading to spread across columns (optional)
+. The value and the summary. You choose one of five: Sum, Average, Count, Maximum, Minimum
+
+== From a program
+
+[source,python]
+----
+s.add_pivot(src, at, rows, value, cols=None, agg="sum")
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|openpyxl |`ws.add_pivot(…)`
+|===

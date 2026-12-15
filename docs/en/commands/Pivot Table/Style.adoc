@@ -1,0 +1,17 @@
+= Style
+
+It is in the Pivot Table tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It changes the colours of the headings and the banded rows of the pivot table.
+
+== Dialog
+
+You choose from four: Blue (default), Green, Orange and Gray.
+
+== From a program
+
+(Not available yet.)

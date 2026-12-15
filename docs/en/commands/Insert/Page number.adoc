@@ -1,0 +1,28 @@
+= Page number
+
+It is in the Insert tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It inserts the current page number. When printed, it becomes the actual number.
+
+== Dialog
+
+There is nothing to choose. A page number mark is inserted where you click.
+
+If no header or footer is open, the footer opens automatically.
+
+**There is no choice of position or format.** In Word you choose where to insert it,
+and "Format Page Numbers" changes the shape of the number.
+Here the plain number is inserted *at the cursor*.
+
+== From a program
+
+There is no dedicated call. You can do the same thing like this.
+
+[source,python]
+----
+(`#` in the header)
+----

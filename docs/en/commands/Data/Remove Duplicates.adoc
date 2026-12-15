@@ -1,0 +1,41 @@
+= Remove Duplicates
+
+It is in the Data tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It keeps only one of each set of identical rows.
+
+== Dialog
+
+You set two options.
+
+* *Columns to compare* — Choose with check marks. All columns are selected by default
+* *First row is a header* — A check box. It is on by default
+
+The dialog works like Remove Duplicates in Excel.
+After the rows are removed, the status bar shows how many rows were removed. There is no confirmation before removing. Ctrl+Z undoes it.
+
+== From a program
+
+There is no dedicated call. You can do the same thing like this.
+The two options on the screen, *columns to compare* and *first row is a header*, are written as they are.
+
+[source,python]
+----
+見出しあり = True
+比べる列 = [0, 2]              # all columns if you give nothing
+
+見た = set()
+残す = []
+for i, 行 in enumerate(s.rows()):
+    if 見出しあり and i == 0:
+        残す.append(行)
+        continue
+    組 = tuple(行[c] for c in 比べる列)
+    if 組 not in 見た:
+        見た.add(組)
+        残す.append(行)
+----

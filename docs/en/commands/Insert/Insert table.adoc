@@ -1,0 +1,61 @@
+= Insert table
+
+It is in the Insert tab. It is in both the document and the spreadsheet.
+
+*State: Implemented* — You can use it now.
+
+== What it does (document)
+
+It puts a table of the size you choose at the end of the body text.
+Click a cell to write in it.
+
+In a cell, Tab moves to the next cell and Shift+Tab moves to the previous one.
+The text in the cell you move to is selected, so typing replaces it.
+Tab at the right end of a row moves to the left end of the next row.
+Tab in the last cell adds a row and moves into it (the same as Word).
+Shift+Tab in the first cell does not move.
+
+== What it does (spreadsheet)
+
+It turns the selected range into a table. A table is a named range.
+The first row becomes the header row, with bold text and a colour.
+Every second row gets a banded colour, and a thin border is drawn around the outside.
+The header row shows filter buttons (▼).
+You can hide or show the ▼ with the "Filter button" in the Table Design tab.
+
+The table name is "Table1", "Table2" and so on, according to the number of tables in the workbook.
+If no range is selected, the status bar shows "Select the range to turn into a table" and nothing happens.
+To pick a colour set first, use "Format as table template".
+
+== Dialog
+
+In a document, a box opens where you type the number of rows and columns. In a spreadsheet, no dialog opens.
+
+....
+3,4
+....
+
+Typing `3x4` or `3 4` works the same way.
+If the numbers cannot be read, it says so and keeps the box open.
+
+**The table is as wide as the text area.** The width is divided equally among the columns,
+so adding columns does not push the table past the paper.
+
+You can type up to 200 rows and 50 columns.
+
+== From a program
+
+[source,python]
+----
+d.add_table(rows, cols) / s.add_table(…)
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|python-docx |`d.add_table(rows, cols)`
+|openpyxl |`ws.add_table(…)`
+|===

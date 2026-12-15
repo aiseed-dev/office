@@ -1,0 +1,34 @@
+= Add Text
+
+It is in the References tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It makes the paragraph at the cursor a heading that goes into the table of contents.
+
+Each time you press it, the paragraph goes round Heading 1 → Heading 2 → Heading 3 → body text.
+If it is body text now, it becomes Heading 1.
+
+After that, press link:Update table of contents.adoc[Update table of contents], and the heading appears in the table of contents.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+p.style
+----
+
+For other libraries, write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|python-docx |`p.style`
+|===

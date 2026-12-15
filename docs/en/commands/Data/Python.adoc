@@ -1,0 +1,31 @@
+= Python
+
+It is in the Data tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+You type one line of Python and it runs on the spot.
+
+It runs inside the sandbox. The result is entered as one step, and Ctrl+Z undoes it.
+
+== Dialog
+
+A field to type in opens.
+
+[cols="1,2"]
+|===
+|What you type |What happens
+
+|One line of Python |It runs on the spot
+|Enter with nothing typed |The link:../View/Macros.adoc[Macros dialog] opens
+|`@計算` |The workbook is recalculated
+|===
+
+*Only the .py files in the macro folder can run.* You cannot choose a file here and run it.
+Put anything you receive from outside in the macro folder first, then choose it from the list.
+
+== From a program
+
+See the link:../../python-manual.adoc[Python manual].

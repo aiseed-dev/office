@@ -1,0 +1,30 @@
+= Edit header
+
+It is in the Insert tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It sets the text that appears at the top of every page.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+d.header / s.oddHeader
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|python-docx |`section.header`
+|openpyxl |`ws.oddHeader`
+|===

@@ -1,0 +1,56 @@
+= Insert recommended chart
+
+It is in the Insert tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It looks at the shape of the selected range and lists the chart types that are likely to fit.
+When you choose one, that type of chart is put to the right of the range.
+
+The range is read in the same way as "Insert chart".
+The first column holds the item names, and the second column and after are the series.
+If the first row has text, that row is used as the header (the series names).
+
+If no range is selected, the status bar shows "Select a range first".
+
+== Dialog
+
+A list opens under the button. The types appear with the same pictures as the list of Insert chart.
+Point at a picture to see the name of the type.
+The first one is the best fit.
+The types and their order depend on the shape of the range.
+
+[cols="2,3"]
+|===
+|Shape of the range |Types listed (in this order)
+
+|The first column is all numbers (X values, not item names) |Scatter is added at the start, followed by one of the lists below
+|The first column looks like dates, years or months, or there are 13 rows or more |Line, Area, Column, Bar
+|There is one series, with 2 to 8 rows and no negative numbers |Pie, Column, Bar, Line, Area
+|Anything else |Column, Bar, Line, Area
+|===
+
+Bar is listed only when there are 20 rows or fewer.
+The data is treated as a time series when the first column is text such as "2024", "April", "Q1" or "2024/04", or when it has a date display format.
+
+There are six types.
+
+* Clustered column
+* Clustered bar
+* Line
+* Area
+* Pie (*it draws only the first series*)
+* Scatter (*it reads the first column as the X numbers*)
+
+Python's matplotlib draws the chart. If it is not installed, the status bar shows how to install it.
+
+== From a program
+
+There is no dedicated call. You can do the same thing like this.
+
+[source,python]
+----
+Pass s.values() to polars and pick from it
+----

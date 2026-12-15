@@ -1,0 +1,30 @@
+= Insert image
+
+It is in the Insert tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It lets you choose an image file and places it in the body text.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+d.add_picture(path)
+----
+
+Other libraries write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|python-docx |`d.add_picture(path)`
+|openpyxl |`ws.add_image(…)`
+|===

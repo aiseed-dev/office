@@ -1,0 +1,22 @@
+= Grand Total
+
+It is in the Pivot Table tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It shows a grand total at the edge of the pivot table. Press it again to remove it.
+
+When you press it, the pivot table is rebuilt, and the status bar shows "Grand total: on" or "Grand total: off".
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+[source,python]
+----
+s.add_pivot(…, totals=True)
+----

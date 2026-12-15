@@ -1,0 +1,42 @@
+= Insert shape
+
+It is in the Insert tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It places a shape.
+
+*Python draws it.* matplotlib or a similar library draws the shape and pastes it as an image.
+It is SVG, so it stays sharp when you enlarge it.
+
+In the spreadsheet, you can select a placed shape and move it. You can also write text inside it.
+
+== In the document
+
+The list of categories is the same as in the spreadsheet.
+When you choose a category, the list of shapes appears in the same place.
+When you choose a shape, Python (matplotlib) draws it and inserts it as an image below the paragraph at the cursor.
+The image is placed at a width of 60 mm.
+
+What is inserted is an image. You cannot select it as a shape.
+You resize or delete it the same way as an image.
+
+If Python or matplotlib is missing, the status bar shows how to install it (a pip command).
+
+== Dialog
+
+You choose a category, then a shape. There are seven categories.
+
+* Basic shapes
+* Block arrows
+* Equation shapes
+* Flowchart
+* Stars and ribbons
+* Callouts
+* Lines
+
+== From a program
+
+(Not available yet.)

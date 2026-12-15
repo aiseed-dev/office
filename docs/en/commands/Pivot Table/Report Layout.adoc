@@ -1,0 +1,23 @@
+= Report Layout
+
+It is in the Pivot Table tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It switches how the row headings are arranged between compact form and tabular form.
+
+Compact form puts several headings in one column, indented by level.
+Tabular form puts each heading in its own column.
+
+*It works only on a pivot table with two or more row headings.*
+With only one, the look does not change, so it says so and does nothing.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

@@ -1,0 +1,22 @@
+= Update all
+
+It is in the Pivot Table tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It rebuilds all the pivot tables in the workbook from their source tables.
+
+The position of the cursor does not matter.
+If there is no pivot table, the message "This workbook has no pivots" appears.
+
+To rebuild only one, use link:Update.adoc[Update].
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

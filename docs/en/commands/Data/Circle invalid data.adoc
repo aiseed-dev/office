@@ -1,0 +1,23 @@
+= Circle invalid data
+
+It is in the Data tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It marks cells that hold a value that does not fit their link:Data Validation.adoc[Data Validation] rule.
+
+Press it again to remove the marks. The status bar shows "Marks cleared".
+
+*The marks are on screen only.* They are not kept in the xlsx when you save.
+
+Use it to find the cells that do not fit, for example when you add a rule later or paste into a cell that has a rule.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)

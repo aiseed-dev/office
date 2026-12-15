@@ -1,0 +1,31 @@
+= Group
+
+It is in the Layout tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It joins several shapes into one. After that, you can move them or resize them in one step.
+
+In both the spreadsheet screen and the document screen, add shapes with Ctrl+click, then press it.
+Only the selected shapes are grouped.
+
+In the document screen, when only one shape is selected, all the shapes on the same page as that shape are grouped.
+If you select a grouped shape and press it, the group is released.
+The other shapes of the same group are released together, even if they are not selected.
+
+In the document screen, a green frame appears on the selected shapes.
+Only the frame of the shape you pressed last is thick.
+If you press outside the shapes, the whole selection is cleared.
+
+This button is for shapes.
+To group rows or columns, use link:../Data/Group.adoc[Group] in the Data tab.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available yet.)
