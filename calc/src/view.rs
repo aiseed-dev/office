@@ -4,6 +4,10 @@ use crate::*;
 
 /// Euro-Office's caption of a ribbon button, where it differs from the tooltip text the
 /// ribbon table holds (the table has the tooltip's wording).
+/// Text colour of cell content whose font colour is automatic: black on the white sheet,
+/// whatever the UI theme is (the sheet stays white in the dark theme, as in Euro-Office).
+pub(crate) const AUTO_CELL_TEXT: gpui::Rgba = gpui::Rgba { r: 0.0, g: 0.0, b: 0.0, a: 1.0 };
+
 fn eo_caption(id: &str) -> Option<&'static str> {
     Some(match id {
         "pivot-insert" => ui::t!("cap_pivot_insert"),
@@ -1939,7 +1943,7 @@ impl Render for Calc {
                     d = if let Some(cv) = &f.color {
                         d.text_color(hex(cv))
                     } else {
-                        d.text_color(chrome.text)
+                        d.text_color(AUTO_CELL_TEXT)
                     };
                     if let Some(name) = self.eff_font(&f) {
                         if let Some(fam) = self.screen_family(&name) {
@@ -2508,7 +2512,7 @@ impl Render for Calc {
                 } else if let Some(c) = cond_color {
                     d = d.text_color(c);
                 } else if f.color.is_none() {
-                    d = d.text_color(chrome.text);
+                    d = d.text_color(AUTO_CELL_TEXT);
                 }
                 // コメントのあるセルは右上に赤い角印(表示を消していれば出さない)
                 if self.show_comments && self.sheet().comments.contains_key(&p) {
@@ -5859,7 +5863,7 @@ impl Render for Calc {
                                    .text_size(px(tf.size_pt.unwrap_or(11.0) * 96.0 / 72.0 * z))
                                    .font_family(family)
                                    // The text colour the shape names (paper draws the same colour)
-                                   .text_color(crate::util::shape_text_color(tf.color.as_deref(), chrome.text))
+                                   .text_color(crate::util::shape_text_color(tf.color.as_deref(), AUTO_CELL_TEXT))
                                    .when(tf.bold, |d| d.font_weight(gpui::FontWeight::BOLD))
                                    .whitespace_normal()
                                    // 縦の揃えは flex の縦並びで取る
