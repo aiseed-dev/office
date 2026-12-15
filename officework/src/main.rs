@@ -288,6 +288,8 @@ struct Office {
     /// them were cut off. Read again whenever the home page is opened.
     recent: Vec<std::path::PathBuf>,
     listing: (Vec<ui::folder::Entry>, usize),
+    /// Whether the files panel of the home page is open
+    files_open: bool,
     /// 次に描くときに焦点を移すか(受け口には `Window` が無いため)
     move_focus: bool,
     /// **編集画面が変わったら描き直すための見張り**(統合の段8。2026-09-04)。
@@ -305,6 +307,7 @@ impl Office {
             at: 0,
             home: true,
             folder: None,
+            files_open: false,
             recent: Vec::new(),
             listing: (Vec::new(), 0),
             move_focus: false,
@@ -418,6 +421,7 @@ impl Office {
                     }
                 }
             }
+            Act::ToggleFiles => self.files_open = !self.files_open,
             Act::FolderUp => {
                 if let Some(up) = self.folder.as_deref().and_then(|d| d.parent()).map(|d| d.to_path_buf()) {
                     self.choose_folder(up);
@@ -818,6 +822,16 @@ impl Office {
                 env!("CARGO_PKG_VERSION")
             );
         }
+        // While the home page is shown, `press` with the id of the files button of the right
+        // strip toggles the files panel (there is no document to take the press otherwise)
+        if self.home {
+            if let Some(o) = ops::Jobj::parse(line) {
+                if o.str("cmd").as_deref() == Some("press") && o.str("id").as_deref() == Some("rs-files") {
+                    self.home_act(ui::homepage::Act::ToggleFiles, cx);
+                    return "{\"ok\":true}".into();
+                }
+            }
+        }
         // **`open` はタブとして開きます**(段2)。名前で行き先の画面が
         // 決まり、すでに開いていればそのタブへ移ります。**断りません** —
         // 画面を作り直さないので、書きかけは消えません
@@ -948,6 +962,8 @@ impl Office {
             let _ = this.update(cx, |this, cx| {
                 if let Some(d) = r {
                     this.choose_folder(d);
+                    // Show the chosen folder's files at once
+                    this.files_open = true;
                     this.save_snapshot(cx);
                 }
                 cx.notify();
@@ -1056,6 +1072,7 @@ impl Render for Office {
                     folder: self.folder.as_deref(),
                     entries: &self.listing.0,
                     rest: self.listing.1,
+                    files_open: self.files_open,
                 };
                 ui::homepage::page(&chrome, times, &data, cx, |this: &mut Office, act, cx| this.home_act(act, cx))
                     .into_any_element()
@@ -1475,6 +1492,7 @@ mod tests {
                     Act::FolderUp => o.tabs.is_empty() && o.home && o.folder.as_deref() == d.parent(),
                     // Native dialogs: not pressed here
                     Act::OpenLocal | Act::OpenFolder => true,
+                    Act::ToggleFiles => o.files_open,
                 };
                 assert!(opened, "{act:?} did not do what it says (tabs {}, home {})", o.tabs.len(), o.home);
             });
@@ -1552,6 +1570,7 @@ mod tests {
                 at: 0,
                 home: false,
                 folder: None,
+                files_open: false,
                 recent: Vec::new(),
                 listing: (Vec::new(), 0),
                 move_focus: false,
@@ -1594,6 +1613,7 @@ mod tests {
                 at: 0,
                 home: false,
                 folder: None,
+                files_open: false,
                 recent: Vec::new(),
                 listing: (Vec::new(), 0),
                 move_focus: false,

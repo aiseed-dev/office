@@ -31,6 +31,8 @@ pub enum Act {
     Entry(usize),
     /// The parent of the shown folder
     FolderUp,
+    /// The folder files button of the right strip: opens or closes the files panel
+    ToggleFiles,
 }
 
 /// What the page shows.
@@ -43,6 +45,8 @@ pub struct Data<'a> {
     pub entries: &'a [folder::Entry],
     /// How many entries were cut off by the cap
     pub rest: usize,
+    /// Whether the files panel at the right is open
+    pub files_open: bool,
 }
 
 /// Width of the left list and of one tile (px at 100%; the sizes of Euro-Office's start page).
@@ -352,7 +356,83 @@ pub fn page<V: 'static>(
         }
     }
 
-    div().id("home-page").flex_1().min_h(px(0.0)).flex().flex_row().child(side).child(main)
+    // The strips of icons at both edges, as the editors draw them (shown only with a folder). Only the folder files button
+    // works without a document; the others are drawn dimmed.
+    let strip_l = crate::sidestrip::strip(false, c, s)
+        .child(crate::sidestrip::button("ls-find", "rail-search", &crate::t!("side_find"), false, false, c, s))
+        .child(crate::sidestrip::button("ls-comments", "rail-comments", &crate::t!("lp_comments"), false, false, c, s))
+        .child(div().flex_none().w(px(s * 20.0)).h(px(1.0)).bg(c.divider))
+        .child(crate::sidestrip::button("ls-ai", "ai-ask", &crate::t!("ask_ai"), false, false, c, s));
+    let strip_r = crate::sidestrip::strip(true, c, s)
+        .child(crate::sidestrip::button("rs-cell", "side-cell", &crate::t!("side_cell"), false, false, c, s))
+        .child(crate::sidestrip::button("rs-shape", "side-shape", &crate::t!("rp_shape_settings"), false, false, c, s))
+        .child(crate::sidestrip::button("rs-image", "side-image", &crate::t!("rp_image_settings"), false, false, c, s))
+        .child(div().flex_none().w(px(s * 20.0)).h(px(1.0)).bg(c.divider))
+        .child(crate::sidestrip::button("rs-table", "instable", &crate::t!("table_settings"), false, false, c, s))
+        .child(pressed(
+            crate::sidestrip::button("rs-files", "py-folder", &crate::t!("files_what_folder"), data.files_open, true, c, s),
+            Act::ToggleFiles,
+            cx,
+            &on,
+        ));
+
+    // The files panel: the same list as the editors' folder panel (ui::filelist), in a card
+    // 220 px wide on the pane colour, as the editors draw their right panel.
+    let panel = (data.files_open && data.folder.is_some()).then(|| {
+        let look = crate::filelist::Look { fg: c.text, dim: c.text2, hover: c.hover, scale: s };
+        let mut d = div()
+            .id("home-files-panel")
+            .flex_1()
+            .min_w(px(0.0))
+            .h_full()
+            .overflow_y_scroll()
+            .p(px(s * 8.0))
+            .flex()
+            .flex_col()
+            .gap(px(s * 2.0))
+            .child(div().text_size(px(s * 12.5)).font_weight(gpui::FontWeight::BOLD).text_color(c.text).child(crate::t!("files_what_folder")))
+            .child(crate::filelist::header(&look, data.folder));
+        if let Some(dir) = data.folder {
+            if let Some(top) = crate::filelist::up_row(&look, dir) {
+                d = d.child(pressed(top, Act::FolderUp, cx, &on));
+            }
+            if data.entries.is_empty() {
+                d = d.child(crate::filelist::empty(&look));
+            }
+            for (i, e) in data.entries.iter().enumerate() {
+                let row = crate::filelist::row(&look, i, e, false);
+                let can = e.kind.can_open() || e.kind == folder::Kind::Folder;
+                d = d.child(if can { pressed(row, Act::Entry(i), cx, &on) } else { row });
+            }
+            if let Some(note) = crate::filelist::rest_note(&look, data.rest) {
+                d = d.child(note);
+            }
+        }
+        div()
+            .flex_none()
+            .w(px(s * (220.0 + 6.0)))
+            .h_full()
+            .bg(c.pane)
+            .pl(px(s * 4.0))
+            .pr(px(s * 2.0))
+            .pt(px(s * 4.0))
+            .pb(px(s * 8.0))
+            .child(div().w_full().h_full().rounded(px(crate::theme::size::RADIUS_TOOLBAR)).bg(c.toolbar).flex().flex_row().child(d))
+    });
+
+    // The strips appear once a folder is chosen: the project folder is then decided.
+    let with_strips = data.folder.is_some();
+    div()
+        .id("home-page")
+        .flex_1()
+        .min_h(px(0.0))
+        .flex()
+        .flex_row()
+        .children(with_strips.then_some(strip_l))
+        .child(side)
+        .child(main)
+        .children(panel)
+        .children(with_strips.then_some(strip_r))
 }
 
 #[cfg(test)]
