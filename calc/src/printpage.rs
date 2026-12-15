@@ -29,18 +29,23 @@ pub(crate) struct PrintView {
     pub(crate) paper: paper::Paper,
     pub(crate) font: Vec<u8>,
     pub(crate) image: Option<std::sync::Arc<gpui::Image>>,
-    /// The list that is open: 1 range, 2 page size, 3 orientation, 4 margins, 5 scaling
+    /// The list that is open: 1 range, 2 page size, 3 orientation, 4 margins, 5 scaling,
+    /// 6 printer
     pub(crate) open: u8,
     /// What is wrong, when there is nothing to show
     pub(crate) note: Option<String>,
     /// "Ignore print area": the pages are made as if the sheet had no print area
     pub(crate) ignore_area: bool,
     /// The text fields: 0 the page box, 1 and 2 the pages from and to, 3 the rows to repeat at
-    /// the top, 4 the columns to repeat at the left, 5 takes the keys while no field has the focus
+    /// the top, 4 the columns to repeat at the left, 5 takes the keys while no field has the
+    /// focus, 6 the number of copies
     pub(crate) eds: Vec<Editor>,
     pub(crate) focus: Option<usize>,
     /// The "Print titles" section is open
     pub(crate) titles_open: bool,
+    /// The printers of the operating system and the one chosen; `None` is "Save as PDF"
+    pub(crate) printers: paper::spool::Printers,
+    pub(crate) printer: Option<String>,
 }
 
 /// What the PDF writer is told by the Print page: the pages to keep (first and last, 0 based) and
@@ -119,6 +124,9 @@ impl Calc {
     pub(crate) fn print_open(&mut self) {
         self.commit();
         self.file_view = 6;
+        let printers = paper::spool::printers();
+        let saved = face::settings::get("printer");
+        let printer = paper::spool::initial_choice(&printers, saved.as_deref());
         self.print = Some(PrintView {
             range: Range::ActiveSheet,
             page: 0,
@@ -136,9 +144,12 @@ impl Calc {
                 Editor::new(&title_rows_text(self.sheet().print_title_rows)),
                 Editor::new(&title_cols_text(self.sheet().print_title_cols)),
                 Editor::new(""),
+                Editor::new("1"),
             ],
             focus: None,
             titles_open: true,
+            printers,
+            printer,
         });
         self.print_rebuild();
     }
@@ -215,7 +226,9 @@ impl Calc {
         Ok(Some((a - 1, (b - 1).min(total - 1))))
     }
 
-    pub(crate) fn print_go(&mut self, cx: &mut Context<Self>) {
+    /// The Print button (`spool`) sends the pages to the chosen printer, or saves a PDF when
+    /// "Save as PDF" is chosen; the "Print to PDF" button always saves a PDF.
+    pub(crate) fn print_go(&mut self, cx: &mut Context<Self>, spool: bool) {
         self.print_commit_field();
         let Some((range, ignore)) = self.print.as_ref().map(|p| (p.range, p.ignore_area)) else { return };
         let Ok(pages) = self.print_pages() else {
@@ -223,6 +236,10 @@ impl Calc {
             return;
         };
         let opts = PdfOpts { pages, ignore_area: ignore && range != Range::Selection };
+        if let Some(printer) = self.print.as_ref().and_then(|p| p.printer.clone()).filter(|_| spool) {
+            self.print_send(&printer, range, opts);
+            return;
+        }
         match range {
             Range::AllSheets => {
                 let ask = cx.background_executor().spawn(async {
@@ -254,6 +271,38 @@ impl Calc {
                 self.save_pdf(cx)
             }
         }
+    }
+
+    /// Writes the pages to a temporary PDF (the one the Save as PDF path writes) and hands it
+    /// to the operating system's spooler for `printer`; the status says what happened.
+    fn print_send(&mut self, printer: &str, range: Range, opts: PdfOpts) {
+        let copies = self.print.as_ref()
+            .and_then(|p| p.eds[6].text().trim().parse::<u32>().ok())
+            .unwrap_or(1)
+            .clamp(1, 32767);
+        let sent = paper::spool::print_with(&pyrun::private_tmp(), |tmp| {
+            self.pdf_opts = Some(opts);
+            match range {
+                Range::AllSheets => {
+                    self.write_book_pdf(tmp).map(|_| ())?;
+                }
+                Range::Selection if self.anchor.is_some() => {
+                    // The selection is printed as the print area, which is put back afterwards
+                    let old = self.book.sheets[self.active].print_areas.clone();
+                    let (a, b) = self.sel_rect();
+                    self.book.sheets[self.active].print_areas = vec![(a, b)];
+                    self.write_pdf(tmp);
+                    self.book.sheets[self.active].print_areas = old;
+                }
+                _ => self.write_pdf(tmp),
+            }
+            self.pdf_opts = None;
+            if tmp.exists() { Ok(()) } else { Err(self.status.to_string()) }
+        }, Some(printer), copies, None);
+        self.status = match sent {
+            Ok(note) => ui::tf!("pp_sent", printer, note).into(),
+            Err(e) => ui::tf!("cant_print", e).into(),
+        };
     }
 
     /// Save of the Print page: the settings are in the sheet's page setup already (every list
@@ -325,6 +374,13 @@ impl Calc {
                     }
                 }
             }
+            6 => {
+                // Copies: a whole number from 1 to 32767, as Euro-Office's spinner
+                let n = text.trim().parse::<u32>().unwrap_or(1).clamp(1, 32767);
+                if let Some(p) = self.print.as_mut() {
+                    p.eds[6] = Editor::new(&n.to_string());
+                }
+            }
             _ => {}
         }
     }
@@ -337,6 +393,12 @@ impl Calc {
     /// The arrows of a page box (pages from, to): one up or down, within the pages there are
     pub(crate) fn print_step_field(&mut self, i: usize, up: bool) {
         let Some(p) = self.print.as_mut() else { return };
+        if i == 6 {
+            let now = p.eds[6].text().trim().parse::<u32>().unwrap_or(1).clamp(1, 32767);
+            let next = if up { (now + 1).min(32767) } else { now.saturating_sub(1).max(1) };
+            p.eds[6] = Editor::new(&next.to_string());
+            return;
+        }
         let total = p.leaves.len().max(1);
         let now = p.eds[i].text().trim().parse::<usize>().unwrap_or(if i == 1 { 1 } else { total });
         let next = if up { (now + 1).min(total) } else { now.saturating_sub(1).max(1) };
@@ -376,6 +438,15 @@ impl Calc {
         let Ok(n) = val.parse::<u32>() else { return };
         if let Some(p) = self.print.as_mut() {
             p.open = 0;
+        }
+        if kind == "p" {
+            // 0 is "Save as PDF", n is the n-th printer of the list
+            let chosen = n.checked_sub(1).and_then(|i| self.print.as_ref().and_then(|p| p.printers.list.get(i as usize).cloned()));
+            if let Some(p) = self.print.as_mut() {
+                p.printer = chosen.clone();
+            }
+            face::settings::set("printer", chosen.as_deref().unwrap_or(""));
+            return;
         }
         if kind == "r" {
             self.print_set_range(match n {
@@ -445,6 +516,8 @@ impl Calc {
         let (ignore, titles_open) = (p.ignore_area, p.titles_open);
         let sh = self.sheet();
         let sheet_name = sh.name.clone();
+        let (printer_now, printer_names) = self.print.as_ref().map(|p| (p.printer.clone(), p.printers.list.clone())).unwrap_or_default();
+        let printer_name = printer_now.clone().unwrap_or_else(|| ui::t!("pp_save_as_pdf").to_string());
         let range_name = match range {
             Range::ActiveSheet => ui::t!("pp_active_sheet"),
             Range::AllSheets => ui::t!("pp_all_sheets"),
@@ -482,6 +555,8 @@ impl Calc {
                 3 => vec![("o:0".into(), ui::t!("cp_portrait").into()), ("o:1".into(), ui::t!("cp_landscape").into())],
                 4 => (0..3).map(|i| (format!("m:{i}"), margin_names[i].to_string()))
                     .chain(std::iter::once(("m:9".to_string(), ui::t!("pg_custom_margins").to_string()))).collect(),
+                6 => std::iter::once(("p:0".to_string(), ui::t!("pp_save_as_pdf").to_string()))
+                    .chain(printer_names.iter().enumerate().map(|(i, n)| (format!("p:{}", i + 1), n.clone()))).collect(),
                 _ => (0..4).map(|i| (format!("c:{i}"), scaling_names[i].to_string())).collect(),
             }
         };
@@ -493,11 +568,13 @@ impl Calc {
             div().mt(px(us * 12.0)).mb(px(us * 4.0)).font_weight(gpui::FontWeight::BOLD).text_size(px(us * 12.0)).child(t)
         };
         let mut dropdowns: Vec<(u8, gpui::AnyElement)> = Vec::new();
-        for which in 1..=5u8 {
+        for which in 1..=6u8 {
             if open == which {
                 let items = items_of(which);
                 let sel = if which == 2 {
                     crate::util::paper_rows().iter().position(|(c, _)| *c == paper_code).unwrap_or(usize::MAX)
+                } else if which == 6 {
+                    printer_now.as_ref().and_then(|n| printer_names.iter().position(|x| x == n)).map(|i| i + 1).unwrap_or(0)
                 } else {
                     usize::MAX
                 };
@@ -543,6 +620,12 @@ impl Calc {
                 this.print_focus(Some(2));
                 cx.notify();
             })).child(ui::controls::spinner("pp-to", self.print_field_text(2), self.print_focused(2), &ch, us, cx, step(2))));
+        let copies_row = div().flex().flex_row().items_center().gap(px(us * 8.0)).mt(px(us * 10.0))
+            .child(div().text_size(px(us * 12.0)).child(ui::t!("pp_copies")))
+            .child(div().w(px(us * 64.0)).on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, _, _, cx| {
+                this.print_focus(Some(6));
+                cx.notify();
+            })).child(ui::controls::spinner("pp-copies", self.print_field_text(6), self.print_focused(6), &ch, us, cx, step(6))));
         let caret = if titles_open { ui::glyph::glyph(ui::glyph::Glyph::ChevronDown, us * 10.0, ch.icon) } else { ui::glyph::glyph(ui::glyph::Glyph::Right, us * 10.0, ch.icon) };
         let mut titles = div().flex().flex_col().mt(px(us * 12.0))
             .child(div().id("pp-titles").flex().flex_row().items_center().gap(px(us * 6.0)).cursor_pointer()
@@ -566,6 +649,8 @@ impl Calc {
             .px(px(us * 17.0)).pt(px(us * 16.0)).pb(px(us * 12.0)).w_full()
             .child(div().w(px(us * field_w)).flex().flex_col()
                 .child(div().text_size(px(us * 18.0)).mb(px(us * 4.0)).child(ui::t!("print")))
+                .child(label(ui::t!("pp_printer")))
+                .child(combo(6, "pp-printer", printer_name, cx))
                 .child(label(ui::t!("pp_print_range")))
                 .child(combo(1, "pp-range", range_name.to_string(), cx))
                 .child(div().mt(px(us * 8.0)).child(ui::ribbonw::check_box("pp-ignore", ui::t!("cp_ignore_area"), ignore, false, &ch, us, cx, |this, on, _| {
@@ -577,6 +662,7 @@ impl Calc {
                     this.print_rebuild();
                 })))
                 .child(page_row)
+                .child(copies_row)
                 .child(label(ui::t!("cp_page_size")))
                 .child(combo(2, "pp-size", size_name, cx))
                 .child(label(ui::t!("cp_orientation")))
@@ -610,8 +696,12 @@ impl Calc {
                     }))));
         let foot = div().flex().flex_row().items_center().gap(px(us * 5.0)).h(px(us * 60.0)).flex_none()
             .px(px(us * 17.0)).border_t_1().border_color(ch.border)
-            .child(btn("pp-print", ui::t!("pp_pdf").into(), true).on_click(cx.listener(|this, _, _, cx| {
-                this.print_go(cx);
+            .child(btn("pp-print", ui::t!("print").into(), true).on_click(cx.listener(|this, _, _, cx| {
+                this.print_go(cx, true);
+                cx.notify();
+            })))
+            .child(btn("pp-pdf", ui::t!("pp_pdf").into(), false).on_click(cx.listener(|this, _, _, cx| {
+                this.print_go(cx, false);
                 cx.notify();
             })))
             .child(btn("pp-save", ui::t!("cp_save").into(), false).on_click(cx.listener(|this, _, _, cx| {
