@@ -123,6 +123,12 @@ impl Calc {
 
     pub(crate) fn print_open(&mut self) {
         self.commit();
+        // From the sheet (Ctrl+P, the quick-access icon) the File page opens over it;
+        // leaving it returns to the tab that was open
+        if self.tab != 0 {
+            self.prev_tab = self.tab.max(1);
+            self.tab = 0;
+        }
         self.file_view = 6;
         let printers = paper::spool::printers();
         let saved = face::settings::get("printer");

@@ -697,7 +697,12 @@ impl Render for Calc {
             &[("save", "save"), ("pdf", "print"), ("undo", "undo"), ("redo", "redo")],
             &title, self.dirty, "", &chrome, us, cx,
             |this: &mut Calc, id, cx| {
-                this.run_cmd(id, cx);
+                // The print icon opens the File > Print page, as in Euro-Office
+                if id == "pdf" {
+                    this.print_open();
+                } else {
+                    this.run_cmd(id, cx);
+                }
                 cx.notify()
             },
             (!ui::winbar::shell_has_controls()).then(|| {

@@ -984,8 +984,18 @@ impl Writer {
         if self.part.is_some() {
             return;
         }
-        self.run_cmd("pdf", cx);
+        self.print_page_open(cx);
         cx.notify();
+    }
+
+    /// Opens File > Print (settings and preview) over the document, as Euro-Office does for
+    /// Ctrl+P and the quick-access Print icon; leaving it returns to the open tab.
+    pub(crate) fn print_page_open(&mut self, cx: &mut Context<Self>) {
+        if self.tab != 0 {
+            self.prev_tab = self.tab.max(1);
+            self.tab = 0;
+        }
+        self.file_menu_click("f-print", cx);
     }
     pub(crate) fn do_fullscreen(&mut self, _: &ui::FullScreen, window: &mut Window, cx: &mut Context<Self>) {
         if self.part.is_some() {

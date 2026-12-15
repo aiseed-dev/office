@@ -1178,7 +1178,7 @@ impl Calc {
         if self.part.is_some() {
             return;
         }
-        self.run_cmd("pdf", cx);
+        self.print_open();
         cx.notify();
     }
     /// F11 = 全画面(帳票を広く見る)

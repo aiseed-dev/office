@@ -140,7 +140,11 @@ impl Render for Writer {
             us,
             cx,
             |v: &mut Writer, id, cx| {
-                v.run_cmd(if id == "print" { "pdf" } else { id }, cx);
+                if id == "print" {
+                    v.print_page_open(cx);
+                } else {
+                    v.run_cmd(id, cx);
+                }
                 cx.notify()
             },
             (!ui::winbar::shell_has_controls()).then(|| Box::new(|v: &mut Writer, _w: &mut Window, cx: &mut Context<Writer>| v.request_quit(cx)) as _),
