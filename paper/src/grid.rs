@@ -193,6 +193,19 @@ pub struct PrintSetup {
     pub as_libreoffice: bool,
 }
 
+/// **Manual page breaks under "Fit to".** Excel ignores the manual breaks
+/// of a direction whose "fit to N pages" is on (the 2026-12-15 Excel PDF of
+/// MHLW 001823803: fitToPage with a rowBreak and a colBreak prints one
+/// page). ECMA-376 18.3.1.65 and 18.3.1.74 do not say. A direction left
+/// automatic (fitToHeight="0") keeps its breaks.
+fn row_break(grid: &Grid, r: u32) -> bool {
+    grid.fit_to_h.is_none() && grid.row_breaks.contains(&r)
+}
+
+fn col_break(grid: &Grid, c: u32) -> bool {
+    grid.fit_to_w.is_none() && grid.col_breaks.contains(&c)
+}
+
 /// **紙 N 枚に収めるための縮尺。** `fit_to_w`/`fit_to_h` のどちらかが
 /// 立っているときだけ Some。
 ///
@@ -285,7 +298,7 @@ pub fn page_starts(grid: &Grid, paper: Paper, setup: &PrintSetup) -> (Vec<u32>, 
             continue;
         }
         let cw = setup.col_basis.print_col_mm(grid.col_haba_mm(c, &setup.col_basis)) * scale;
-        if w > 0.0 && (grid.col_breaks.contains(&c) || w + cw > usable_w + 0.1) {
+        if w > 0.0 && (col_break(grid, c) || w + cw > usable_w + 0.1) {
             cols.push(c);
             w = 0.0;
         }
@@ -300,7 +313,7 @@ pub fn page_starts(grid: &Grid, paper: Paper, setup: &PrintSetup) -> (Vec<u32>, 
             continue;
         }
         let rh = gyou_mm(grid, r, &setup.col_basis) * scale;
-        if h > 0.0 && (grid.row_breaks.contains(&r) || h + rh > usable_h) {
+        if h > 0.0 && (row_break(grid, r) || h + rh > usable_h) {
             rows.push(r);
             h = 0.0;
         }
@@ -1649,7 +1662,22 @@ fn book_board(
     // 版組を先に全部済ませる — **総頁が決まってからでないと &N が書けない**
     let mut laid: Vec<(usize, std::ops::Range<usize>, Margins)> = Vec::new();
     let mut carry = true;
+    // Excel prints nothing for a sheet with no cells, shapes or pictures (the
+    // 2026-12-15 Excel PDF of MHLW 001823803 has no page for its empty
+    // sheet). A book of only such sheets still gets its one blank page.
+    let blank = |g: &Grid| {
+        g.print_extent() == (0, 0)
+            && g.shapes.is_empty()
+            && g.shapes_new.is_empty()
+            && g.images.is_empty()
+            && g.images_new.is_empty()
+    };
+    let all_blank = sheets.iter().all(|(g, _, _)| blank(g));
     for (i, (grid, paper, setup)) in sheets.iter().enumerate() {
+        if !all_blank && blank(grid) {
+            laid.push((i, 0..0, Margins::default()));
+            continue;
+        }
         if let Some(w) = wanted.get(i) {
             board.want_cells = w.cells.clone();
             board.want_shapes = w.shapes.clone();
@@ -1876,7 +1904,7 @@ fn draw_sheet(
             // 繰り返すタイトル列のぶんだけ、本体に使える幅は狭い
             let avail = usable_w - repeat_w(start);
             // 縦の改ページ(colBreaks: この列から新しい紙)でも束を割る
-            if w > 0.0 && (grid.col_breaks.contains(&c) || w + cw > avail + 0.1) {
+            if w > 0.0 && (col_break(grid, c) || w + cw > avail + 0.1) {
                 bands.push((ar0, ar1, start, c - start));
                 start = c;
                 w = 0.0;
@@ -2831,7 +2859,7 @@ fn draw_sheet(
                 continue;
             }
             let rh = row_mm(r);
-            if (h > 0.0 && grid.row_breaks.contains(&r)) || (h + rh > usable && h > 0.0) {
+            if (h > 0.0 && row_break(grid, r)) || (h + rh > usable && h > 0.0) {
                 out.push(h);
                 h = if title_rows.contains(&r) {
                     0.0
@@ -2863,7 +2891,7 @@ fn draw_sheet(
         }
         let rh = row_mm(r);
         // 改ページ(rowBreaks: この行から新しい紙)か、紙が尽きたら次のページ
-        let break_here = y_used > 0.0 && grid.row_breaks.contains(&r);
+        let break_here = y_used > 0.0 && row_break(grid, r);
         if break_here || (y_used + rh > usable && y_used > 0.0) {
             y_used = 0.0;
             pi += 1;
@@ -4385,6 +4413,45 @@ mod print_extras_tests {
         let mut broken = Vec::new();
         sheet_to_pdf(&s, &data, Paper::default(), &PrintSetup::default(), &mut broken).unwrap();
         assert_eq!(pages(&broken), 3, "改ページが効いていない");
+    }
+
+    /// Excel ignores the manual breaks of a direction that is fitted to N
+    /// pages (MHLW 001823803, Excel 2026-12-15: one page)
+    #[test]
+    fn fit_to_pages_ignores_manual_breaks() {
+        let (fam, _) = kumihan::font::for_document(None).unwrap();
+        let data = kumihan::font::load(fam).unwrap();
+        let mut s = long_sheet();
+        s.row_breaks = vec![10, 20];
+        s.fit_to_w = Some(1);
+        s.fit_to_h = Some(1);
+        let mut fitted = Vec::new();
+        sheet_to_pdf(&s, &data, Paper::default(), &PrintSetup::default(), &mut fitted).unwrap();
+        assert_eq!(pages(&fitted), 1, "a fitted sheet was cut at its manual break");
+        // the height is left automatic: its row breaks still count
+        s.fit_to_h = None;
+        let mut auto = Vec::new();
+        sheet_to_pdf(&s, &data, Paper::default(), &PrintSetup::default(), &mut auto).unwrap();
+        assert_eq!(pages(&auto), 3);
+    }
+
+    /// A sheet with nothing on it has no page when another sheet has
+    #[test]
+    fn an_empty_sheet_has_no_page_in_a_book() {
+        let (fam, _) = kumihan::font::for_document(None).unwrap();
+        let data = kumihan::font::load(fam).unwrap();
+        let full = long_sheet();
+        let empty = Grid { name: "empty".into(), ..Default::default() };
+        let p = Paper::default();
+        let st = PrintSetup::default();
+        let mut one = Vec::new();
+        book_to_pdf(&[(&full, p, st.clone())], &data, &mut one).unwrap();
+        let mut two = Vec::new();
+        book_to_pdf(&[(&full, p, st.clone()), (&empty, p, st.clone())], &data, &mut two).unwrap();
+        assert_eq!(pages(&two), pages(&one));
+        let mut blank = Vec::new();
+        book_to_pdf(&[(&empty, p, st)], &data, &mut blank).unwrap();
+        assert_eq!(pages(&blank), 1, "a book of empty sheets keeps one page");
     }
 
     #[test]
