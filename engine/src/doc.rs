@@ -4893,6 +4893,13 @@ pub struct Sheet {
     /// Cell.x_mm は「上からの距離」の意味になる。描く側は1字ずつ置く
     pub vertical: bool,
     pub vert_x: Vec<f32>,
+    /// On a vertical page: the width (mm) of the column of each line, which is the line height of
+    /// its paragraph (a 54 pt title takes a wider column than the body). A glyph is centred in it.
+    /// 0 for a ruby line, whose glyphs stand at `vert_x` as they are
+    pub vert_w: Vec<f32>,
+    /// On a vertical page, before folding: `(y_mm, line height)` of the lines the layout pushed,
+    /// which `fold_vertical` turns into column widths
+    pub vert_lh: Vec<(f32, f32)>,
     /// ここで新しいページを始める、という y(巻物の座標)。
     /// 紙に写す側([`paper`]相当)がこれを見て強制的に頁を割る
     pub breaks: Vec<f32>,

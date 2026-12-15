@@ -1760,6 +1760,30 @@ mod tests {
         assert!(u.len() > 1, "字が全部同じ列にある(横に組まれている): {u:?}");
     }
 
+    /// A vertical glyph stands at the column's own x (`vert_x` is absolute on the page, so the
+    /// left margin is not added again), centred in the column, and has no baseline drop
+    #[test]
+    fn a_vertical_glyph_is_centred_in_its_column_without_the_margin_added_again() {
+        let doc = kumihan::adoc::parse("= 題\n\n本文です。\n").expect("parse");
+        let (mut sheet, page, _) = crate::doc_to_sheet(&doc, None).expect("layout");
+        sheet.vertical = true;
+        for l in &mut sheet.lines {
+            l.dip_mm = 5.0;
+        }
+        sheet.vert_x = sheet.lines.iter().map(|_| 100.0).collect();
+        sheet.vert_w = sheet.lines.iter().map(|_| 10.0).collect();
+        let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
+        let (leaves, _) = sheet_leaves_with(&sheet, pp, &crate::PageDress::default(), |_| Vec::new());
+        let first = &sheet.lines[0];
+        let c = &first.cells[0];
+        let em = c.size_pt * 0.3528;
+        let piece = leaves[0].pieces.iter().find(|p| p.text == c.ch.to_string()).expect("glyph");
+        assert!((piece.x_mm - (100.0 + (10.0 - em) / 2.0)).abs() < 0.01, "x: {}", piece.x_mm);
+        // the glyph hangs from the line's top: no `dip_mm` in its y
+        let want = page.h_mm - (first.y_mm + c.x_mm + em * 0.85);
+        assert!((piece.y_mm - want).abs() < 0.01, "y: {} want {want}", piece.y_mm);
+    }
+
     /// **節ごとに紙が変わる。** 1冊に A4 縦と横が混ざってよい(2026-08-27)。
     ///
     /// 前は全部の頁が同じ紙になっていました。頁ごとに `MediaBox` を書きます。
@@ -2627,21 +2651,26 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<kumihan::Line>>(
         let (mx, ph) = (pp.margin_mm, pp.height_mm);
         // **字は行の箱の中の置き場(`dip_mm`)だけ下げて描く**(2026-09-08)。
         // 頁割りやカーソルは `y_mm` のまま(箱の物差し)
-        let y_roll = line.y_mm + line.dip_mm - off;
+        // A vertical page has no baseline drop: its columns run down from the top
+        let y_roll = line.y_mm + if sheet.vertical { 0.0 } else { line.dip_mm } - off;
         let y = ph - y_roll;
         let Some(p) = pages.get_mut(k) else { continue };
         if sheet.vertical {
             // **縦書きは1字ずつ**。列の x(絶対 mm)に正立で置き、
             // 字の腰は「上からの距離 + だいたいの上がり」で合わせます
             // (いまの道と同じ決め)
+            // (`vert_x` is the column's left edge, absolute on the page; the glyph is centred in
+            // the column, whose width is `vert_w`)
             let colx = sheet.vert_x.get(i).copied().unwrap_or(0.0);
+            let colw = sheet.vert_w.get(i).copied().unwrap_or(0.0);
             for c in &line.cells {
                 if c.ch == '\n' {
                     continue;
                 }
                 let em = c.size_pt * 0.3528;
+                let gx = if colw > 0.0 { colx + (colw - em) / 2.0 } else { colx };
                 p.pieces.push(Piece { z: 0,
-                    x_mm: mx + colx,
+                    x_mm: gx,
                     y_mm: ph - (y_roll + c.x_mm + em * 0.85),
                     size_pt: c.size_pt,
                     text: c.ch.to_string(),

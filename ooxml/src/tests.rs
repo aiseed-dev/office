@@ -231,6 +231,20 @@ mod round {
         assert_eq!(f(""), kumihan::NoteNumFmt::Decimal);
     }
 
+    /// `snapToChars` is a character grid (ECMA-376 17.18.14), and in a vertical section its
+    /// `w:linePitch` is the column pitch (Word's PDF of a Tochigi form); a horizontal one keeps
+    /// its line pitch off
+    #[test]
+    fn snap_to_chars_is_a_character_grid_and_a_vertical_column_pitch() {
+        let sect = |dir: &str| format!(r#"<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="1440" w:right="1700" w:bottom="1440" w:left="1700" w:header="0" w:footer="0" w:gutter="0"/>{dir}<w:docGrid w:type="snapToChars" w:linePitch="671" w:charSpace="49418"/></w:sectPr>"#);
+        let v = crate::read::parse_sect(&sect(r#"<w:textDirection w:val="tbRl"/>"#));
+        assert!(v.char_grid && (v.char_space_pt - 49418.0 / 4096.0).abs() < 0.001);
+        assert!((v.line_pitch_pt - 33.55).abs() < 0.01, "pitch: {}", v.line_pitch_pt);
+        let h = crate::read::parse_sect(&sect(""));
+        assert!(h.char_grid);
+        assert_eq!(h.line_pitch_pt, 0.0);
+    }
+
     /// **行グリッドの行送りは sectPr の `w:docGrid` から読む**(2026-09-09)。
     /// `w:type` が `lines` / `linesAndChars` のときだけ効き、`default` は無し。
     /// 段落の `w:snapToGrid w:val="0"` は「合わせない」の印

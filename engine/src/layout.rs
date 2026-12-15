@@ -2999,6 +2999,10 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                                             // (an odt with `AddParaTableSpacingAtStart` false keeps no space at the top of a page)
                                             before_mm: (if line_no == 0 && doc.space_at_page_start() { space_before_mm(para, base) } else { 0.0 }) + if line_no == 0 { page_push } else { 0.0 },
                                             head: if line_no == 0 { marker_len } else { 0 } });
+                    if doc.vertical {
+                        // the height of this line becomes the width of its column
+                        sheet.vert_lh.push((y, lh_of(para, frame, base, pfont.as_deref(), pitch)));
+                    }
                     y += match pic_text {
                         Some((l, shift)) => l - (e_h - agari) - shift,
                         None => lh_of(para, frame, base, pfont.as_deref(), pitch) + down_extra,
@@ -3900,36 +3904,79 @@ pub fn hf_push_mm(
     yohaku.max(kyori + takasa + gap)
 }
 
-/// 段組み。**細い行長(column_measure_mm)で組んだ巻物**を、
-/// ページごとに n 段へ折る。
+/// Vertical writing (K4): folds the lines laid out horizontally into columns that run from the
+/// right to the left.
 ///
-/// 出てくる座標は「ページを縦に積み上げた物理座標」— y はページの並び、
-/// x は段の位置へずらし済み。だから画面もクリックもキャレットも PDF も、
-/// 座標を使う側は**何も変えずに**そのまま写せる。
-/// ページの頭には breaks を置くので、紙に写す側はそこで頁を割る。
-/// 縦書き(K4)。横に組んだ巻物を、右から左への列に写す。
-/// 行 k → 右から k 本目の列。vert_x[i] が列の左肩の x(絶対 mm)、
-/// Line.y_mm はその物理ページの本文の上端、Cell.x_mm は上からの距離。
-/// ルビの行(基底より 0.45 行ぶん上)は基底の列の右肩に寄る。
-/// 約物は縦用の字形へ置き換える(フォントの vert の近似)。
-/// 初版の約束: 表・段組みとの併用はしない(呼ぶ側が避ける)。
-/// 明示の改ページは列送りに畳まれる(頁の頭には来ない)
+/// A line is a column. `vert_x[i]` is the left edge of its column (absolute mm) and `vert_w[i]`
+/// its width, the line height of its paragraph; a glyph is centred in it. `Line.y_mm` is the top
+/// of the body on its physical page and `Cell.x_mm` the distance from the top. A ruby line (a
+/// quarter of a line above its base) stands at the right shoulder of its base column.
+/// Punctuation takes its vertical form (an approximation of the font's `vert` feature). Tables
+/// and columns are not combined with it (the caller avoids them), and an explicit page break is
+/// folded into a column break.
 pub fn fold_vertical(sheet: &mut Sheet, pg: &PageSetup, y0_mm: f32, line_mm: f32) {
     sheet.vertical = true;
     let usable_w = (pg.w_mm - pg.left_mm - pg.right_mm).max(line_mm);
-    let cpp = (usable_w / line_mm).floor().max(1.0) as usize; // 1頁の列数
     let right = pg.w_mm - pg.right_mm;
     sheet.breaks.clear();
     sheet.vert_x = Vec::with_capacity(sheet.lines.len());
+    sheet.vert_w = Vec::with_capacity(sheet.lines.len());
+    // A column is as wide as the line height of its paragraph (a 54 pt title is wider than the
+    // body), and the glyphs are centred in it. The layout laid the lines out one under the other
+    // at their own heights, so a line's `y` from the first one is how far its column's right edge
+    // is from the right margin. A column that would cross the left margin starts a new page.
+    let lh_of: std::collections::HashMap<u32, f32> =
+        sheet.vert_lh.iter().map(|&(y, h)| (y.to_bits(), h)).collect();
+    let height = |y: f32| lh_of.get(&y.to_bits()).copied().unwrap_or(line_mm);
+    // (page, right edge of the column's box from the right margin, width) for the lines of the body
+    let mut place: Vec<Option<(usize, f32, f32)>> = vec![None; sheet.lines.len()];
+    let (mut page, mut base_y) = (0usize, y0_mm);
     let mut max_page = 0usize;
-    for line in &mut sheet.lines {
-        let col_f = (line.y_mm - y0_mm) / line_mm;
-        let col = col_f.round().max(0.0) as usize;
-        let frac = col as f32 - col_f; // ルビなら正(基底の右へ)
-        let (page, cip) = (col / cpp, col % cpp);
+    for (i, line) in sheet.lines.iter().enumerate() {
+        if !line.from_body {
+            continue;
+        }
+        let w = height(line.y_mm).min(usable_w);
+        if line.y_mm - base_y + w > usable_w + 0.01 {
+            page += 1;
+            base_y = line.y_mm;
+        }
         max_page = max_page.max(page);
-        sheet.vert_x.push(right - (cip as f32 + 1.0) * line_mm + frac * line_mm);
-        line.y_mm = page as f32 * pg.h_mm + pg.top_mm;
+        place[i] = Some((page, line.y_mm - base_y, w));
+    }
+    // The body line a ruby line belongs to: the first one at or under it
+    let body_ys: Vec<(f32, usize)> =
+        sheet.lines.iter().enumerate().filter(|(_, l)| l.from_body).map(|(i, l)| (l.y_mm, i)).collect();
+    let base_of = |y: f32| -> Option<usize> {
+        body_ys.iter().find(|(by, _)| *by >= y - 0.01).map(|&(_, i)| i).or(body_ys.last().map(|&(_, i)| i))
+    };
+    for i in 0..sheet.lines.len() {
+        let (pg_no, left, width) = match place[i] {
+            Some((p, off, w)) => (p, right - off - w, w),
+            None => {
+                // a ruby line: stands at the right shoulder of its base glyphs, which are centred
+                // in the base's column
+                let Some(b) = base_of(sheet.lines[i].y_mm) else {
+                    sheet.vert_x.push(right - line_mm);
+                    sheet.vert_w.push(0.0);
+                    continue;
+                };
+                let (p, off, w) = place[b].unwrap_or((0, 0.0, line_mm));
+                let em = sheet.lines[b].cells.iter().map(|c| c.size_pt).fold(0.0f32, f32::max) * PT_TO_MM;
+                max_page = max_page.max(p);
+                sheet.vert_x.push(right - off - w + (w + em) / 2.0);
+                sheet.vert_w.push(0.0);
+                sheet.lines[i].y_mm = p as f32 * pg.h_mm + pg.top_mm;
+                for c in &mut sheet.lines[i].cells {
+                    c.ch = vertical_form(c.ch);
+                }
+                continue;
+            }
+        };
+        sheet.vert_x.push(left);
+        sheet.vert_w.push(width);
+        let line = &mut sheet.lines[i];
+        line.y_mm = pg_no as f32 * pg.h_mm + pg.top_mm;
         for c in &mut line.cells {
             c.ch = vertical_form(c.ch);
         }
@@ -3937,11 +3984,16 @@ pub fn fold_vertical(sheet: &mut Sheet, pg: &PageSetup, y0_mm: f32, line_mm: f32
     // A drawing anchored in a line moves with it: its anchor goes to the top of the page the
     // line's column is on, and its x is the right edge of that column (a `column` or
     // `character` offset counts from there on a vertical page)
+    let near = |y: f32| -> Option<usize> {
+        body_ys.iter().min_by(|a, b| (a.0 - y).abs().total_cmp(&(b.0 - y).abs())).map(|&(_, i)| i)
+    };
     for (_, x, y) in &mut sheet.anchors_at {
-        let col = ((*y - y0_mm) / line_mm).round().max(0.0) as usize;
-        let (page, cip) = (col / cpp, col % cpp);
+        let (page, off) = match near(*y).and_then(|i| place[i]) {
+            Some((p, off, _)) => (p, off),
+            None => (0, (*y - y0_mm).max(0.0)),
+        };
         max_page = max_page.max(page);
-        *x = right - cip as f32 * line_mm - pg.left_mm;
+        *x = right - off - pg.left_mm;
         *y = page as f32 * pg.h_mm + pg.top_mm + BASE_UP_MM;
     }
     // ページの頭(物理座標)。紙に写す側がこの目印で頁を割る

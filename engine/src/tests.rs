@@ -1459,32 +1459,77 @@ mod vertical_tests {
     fn folding_a_vertical_page_moves_the_anchors_with_their_lines() {
         let data = test_font();
         let m = Metrics::new(&data).unwrap();
-        let d = Document::plain("一行目の文。\n二行目。");
+        let mut d = Document::plain("一行目の文。\n二行目。");
+        d.vertical = true;
         let pg = PageSetup::default();
         let y0 = pg.top_mm + 4.0;
-        let measure = pg.h_mm - pg.top_mm - pg.bottom_mm - 8.0;
+        let measure = pg.h_mm - pg.top_mm - pg.bottom_mm;
         let mut sheet = layout(&d, &m,
             &Frame { measure_mm: measure, line_height_mm: 6.0, y0_mm: y0});
         // one anchor in the first column, one in the second
         sheet.anchors_at.push(("a".into(), 0.0, y0));
-        sheet.anchors_at.push(("b".into(), 0.0, y0 + 6.0));
+        let second = sheet.lines[1].y_mm;
+        sheet.anchors_at.push(("b".into(), 0.0, second));
         fold_vertical(&mut sheet, &pg, y0, 6.0);
         let right = pg.w_mm - pg.right_mm;
         // x is the right edge of the column, counted from the left margin
         assert!((sheet.anchors_at[0].1 - (right - pg.left_mm)).abs() < 0.01);
-        assert!((sheet.anchors_at[1].1 - (right - 6.0 - pg.left_mm)).abs() < 0.01);
+        assert!((sheet.anchors_at[1].1 - (right - sheet.vert_w[0] - pg.left_mm)).abs() < 0.01);
         // y is the top of the page's text area plus the line's base offset
         assert!((sheet.anchors_at[0].2 - (pg.top_mm + BASE_UP_MM)).abs() < 0.01);
+    }
+
+    /// A body line of the horizontal layout: `y` from the top of the body, `lh` its height.
+    fn body_line(y: f32) -> Line {
+        Line {
+            cells: Vec::new(), y_mm: y, from_body: true, x0_mm: 0.0, para0: 0,
+            keep_next: false, keep_lines: false, widow: true, byte0: 0, cell: None,
+            dip_mm: 0.0, before_mm: 0.0, head: 0,
+        }
+    }
+
+    #[test]
+    fn a_column_is_as_wide_as_its_line_height_and_breaks_the_page_by_widths() {
+        let pg = PageSetup::default();
+        let y0 = pg.top_mm + BASE_UP_MM;
+        let usable = pg.w_mm - pg.left_mm - pg.right_mm;
+        // a tall title, then lines of 10 mm, until the page is full
+        let mut sheet = Sheet::default();
+        let mut y = y0;
+        let mut heights = vec![30.0f32];
+        let n = ((usable - 30.0) / 10.0).floor() as usize + 2;
+        heights.extend(std::iter::repeat(10.0).take(n));
+        for h in &heights {
+            sheet.lines.push(body_line(y));
+            sheet.vert_lh.push((y, *h));
+            y += *h;
+        }
+        fold_vertical(&mut sheet, &pg, y0, 6.4);
+        let right = pg.w_mm - pg.right_mm;
+        // the title column is 30 mm wide at the right margin; the next one is 10 mm wide next to it
+        assert!((sheet.vert_w[0] - 30.0).abs() < 0.01);
+        assert!((sheet.vert_x[0] - (right - 30.0)).abs() < 0.01);
+        assert!((sheet.vert_w[1] - 10.0).abs() < 0.01);
+        assert!((sheet.vert_x[1] - (right - 40.0)).abs() < 0.01);
+        // the page holds the columns whose widths add up to the usable width, no more
+        let fit = 1 + ((usable - 30.0) / 10.0).floor() as usize;
+        let page_of = |i: usize| (sheet.lines[i].y_mm / pg.h_mm).floor() as usize;
+        assert_eq!(page_of(fit - 1), 0);
+        assert_eq!(page_of(fit), 1);
+        // and the first column of the next page is at the right margin again
+        assert!((sheet.vert_x[fit] - (right - 10.0)).abs() < 0.01);
+        assert!(sheet.vert_x[fit - 1] >= pg.left_mm - 0.01);
     }
 
     #[test]
     fn vertical_writing_runs_right_to_left_and_top_to_bottom() {
         let data = test_font();
         let m = Metrics::new(&data).unwrap();
-        let d = Document::plain("一行目の文。\n二行目。");
+        let mut d = Document::plain("一行目の文。\n二行目。");
+        d.vertical = true;
         let pg = PageSetup::default();
         let y0 = pg.top_mm + 4.0;
-        let measure = pg.h_mm - pg.top_mm - pg.bottom_mm - 8.0;
+        let measure = pg.h_mm - pg.top_mm - pg.bottom_mm;
         let mut sheet = layout(&d, &m,
             &Frame { measure_mm: measure, line_height_mm: 6.0, y0_mm: y0});
         fold_vertical(&mut sheet, &pg, y0, 6.0);
@@ -1492,7 +1537,7 @@ mod vertical_tests {
         assert_eq!(sheet.vert_x.len(), sheet.lines.len());
         // 1列目は右端の近く、2列目はその左
         let right = pg.w_mm - pg.right_mm;
-        assert!((sheet.vert_x[0] - (right - 6.0)).abs() < 0.5,
+        assert!((sheet.vert_x[0] - (right - sheet.vert_w[0])).abs() < 0.5,
             "1列目が右端に無い: {}", sheet.vert_x[0]);
         assert!(sheet.vert_x[1] < sheet.vert_x[0], "2列目が左に来ていない");
         // 字は上から下(Cell.x_mm が増える)

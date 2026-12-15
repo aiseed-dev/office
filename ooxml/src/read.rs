@@ -2001,7 +2001,8 @@ pub(super) fn parse_sect(raw: &str) -> kumihan::PageSetup {
         line_pitch_pt: grid_pitch_pt(raw),
         header_mm: g("<w:pgMar", "w:header").unwrap_or(d.header_mm),
         footer_mm: g("<w:pgMar", "w:footer").unwrap_or(d.footer_mm),
-        char_grid: grid_type(raw) == "linesAndChars",
+        // `snapToChars` snaps the characters to the grid as well (ECMA-376 17.18.14)
+        char_grid: matches!(grid_type(raw).as_str(), "linesAndChars" | "snapToChars"),
         char_space_pt: grid_char_space_pt(raw),
         top_fixed: top < 0.0,
         bottom_fixed: bottom < 0.0,
@@ -2044,9 +2045,12 @@ fn grid_char_space_pt(raw: &str) -> f32 {
     attr_str(head, "w:charSpace").parse::<f32>().map(|v| v / 4096.0).unwrap_or(0.0)
 }
 
-/// sectPr の `w:docGrid` から行グリッドの行送り(pt)を引く。`w:type` が
-/// `lines` か `linesAndChars` のときだけ効く(`default` は線を引かない)。
-/// `w:linePitch` は twip
+/// The line pitch (pt) of the section's `w:docGrid`. It applies for `w:type` `lines` and
+/// `linesAndChars` (`default` draws no grid). `snapToChars` snaps the characters, and in a
+/// vertical (`tbRl`) section its `w:linePitch` is the column pitch too: Word's PDF of a
+/// Tochigi prefecture form sets its columns 33.55 pt apart, the `w:linePitch` of 671 twips.
+/// A horizontal `snapToChars` section is not measured, so it keeps ignoring the line grid.
+/// `w:linePitch` is in twips
 fn grid_pitch_pt(raw: &str) -> f32 {
     let Some(i) = raw.find("<w:docGrid") else { return 0.0 };
     let head = &raw[i..(i + 200).min(raw.len())];
@@ -2057,7 +2061,8 @@ fn grid_pitch_pt(raw: &str) -> f32 {
         Some(&head[s..e])
     };
     match at("w:type") {
-        Some("lines") | Some("linesAndChars") => {
+        Some("snapToChars") if !(raw.contains("textDirection") && raw.contains("tbRl")) => 0.0,
+        Some("lines") | Some("linesAndChars") | Some("snapToChars") => {
             at("w:linePitch").and_then(|v| v.parse::<f32>().ok()).map(|v| v / 20.0).unwrap_or(0.0)
         }
         _ => 0.0,

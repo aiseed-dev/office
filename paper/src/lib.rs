@@ -239,10 +239,12 @@ pub fn to_pdf_with<W: Write, F: Fn(usize) -> Vec<kumihan::Line>>(
             // 縦書き: 1字ずつ、列の x(絶対 mm)に正立で置く。
             // 字の腰は「上からの距離 + だいたいの上がり」で合わせる
             let colx = sheet.vert_x.get(i).copied().unwrap_or(0.0);
+            let colw = sheet.vert_w.get(i).copied().unwrap_or(0.0);
             for c in &line.cells {
                 let em = c.size_pt * 0.3528;
                 let cy = pp.height_mm - (y_roll + c.x_mm + em * 0.85);
                 let txt = c.ch.to_string();
+                let colx = if colw > 0.0 { colx + (colw - em) / 2.0 } else { colx };
                 l.use_text(&txt, c.size_pt, Mm(colx), Mm(cy), &font);
                 if c.fmt.bold {
                     l.use_text(&txt, c.size_pt, Mm(colx + 0.12), Mm(cy), &font);
@@ -4355,8 +4357,8 @@ pub fn layout_doc(d: &kumihan::Document, opts: &DocOpts, run_fonts: &[(String, V
     let kumu = |doc: &kumihan::Document| -> kumihan::Sheet {
         let mut sheet;
         if doc.vertical {
-            // 縦書き: 行長 = 紙の縦の使い幅で組み、右からの列へ写す
-            let measure = (page.h_mm - page.top_mm - page.bottom_mm - 8.0).max(20.0);
+            // Vertical: lay out at the usable height of the paper, then fold into columns
+            let measure = (page.h_mm - page.top_mm - page.bottom_mm).max(20.0);
             sheet = kumihan::layout(doc, &m, &kumihan::Frame { measure_mm: measure, line_height_mm: line_mm, y0_mm: y0});
             if !opts.endless {
                 kumihan::fold_vertical(&mut sheet, &page, y0, line_mm);
