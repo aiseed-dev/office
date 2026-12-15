@@ -41,16 +41,21 @@ any example differs.
 ## Result (2026-12-15)
 
 Font name and size left unset, and the alpha byte of colors, are not counted as
-differences. Excel (Windows) opened all 21 outputs without a repair message.
+differences. Excel (Windows) opened all outputs without a repair message, and example 10 prints 2 pages as the real openpyxl's does.
 
 | Example | Result |
 |---|---|
 | 01, 02, 03, 04, 05, 08, 09, 10, 12 | same |
 | 06 | same except margins: the template has no `pageMargins`, so officework reads Excel's 0.7/0.75 and openpyxl its own 0.75/1.0; the template's own custom function shows `#NAME?` when calculated outside the app |
 | 07 | validation rules kept; officework turns on the error and input messages (openpyxl leaves them off) |
-| 11 | the chart is drawn as shapes, not saved as a chart part (Excel and openpyxl see no chart); `ch.width`/`ch.height` (cm) are honored |
+| 11 | same: the chart is saved as a chart part (`xl/charts/chartN.xml`) that Excel and openpyxl read as a bar chart with the same series refs and titles; the app and PDF still draw it; `ch.width`/`ch.height` (cm) are honored |
 
 A workbook made by `officework.openpyxl.Workbook()` gets openpyxl's page margins
-(0.75/0.75/1/1, header and footer 0.5 in) unless the program sets its own. The
-remaining differences are the chart part (a new chart writer is needed) and the
-validation messages, which are on purpose.
+(0.75/0.75/1/1, header and footer 0.5 in), its default row height (15 pt, saved
+as a hint without `customHeight`) and its standard font (Calibri 11) unless the
+program sets its own. The remaining difference is the validation messages, which
+are on purpose.
+
+Charts made with `ws.add_chart` are saved as bar, column (clustered, stacked,
+percent stacked), line, area, pie, doughnut, scatter, bubble, radar, stock and
+surface chart parts. Data labels, a secondary axis and trendlines are not saved.

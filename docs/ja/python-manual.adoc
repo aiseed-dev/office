@@ -209,7 +209,7 @@ wb = openpyxl.Workbook()
 ----
 
 ページ設定(`ws.page_setup`、`ws.page_margins`、`ws.print_options`、`ws.sheet_properties.pageSetUpPr.fitToPage`)、シート単位の名前(`ws.defined_names`)、条件付き書式(`ws.conditional_formatting.add(範囲, CellIsRule(...))`。`FormulaRule`、`ColorScaleRule`、`DataBarRule`、`IconSetRule`、`Rule` も使えます)は openpyxl と同じ書き方です。
-`officework.openpyxl.Workbook()` で作ったブックは、プログラムが余白を指定しないかぎり、openpyxl の余白(左右 0.75 インチ、上下 1 インチ、ヘッダーとフッター 0.5 インチ)になります。openpyxl が保存するファイルと同じ余白で保存されます。`ws.conditional_formatting` は規則を足せますが、読み戻せません。グラフ(`ws.add_chart`)は図形として描かれ、Excel のグラフとしては保存されません。グラフの `width` と `height` は openpyxl と同じセンチメートルです。
+`officework.openpyxl.Workbook()` で作ったブックは、プログラムが余白を指定しないかぎり、openpyxl の余白(左右 0.75 インチ、上下 1 インチ、ヘッダーとフッター 0.5 インチ)になります。openpyxl が保存するファイルと同じ余白で保存されます。`ws.conditional_formatting` は規則を足せますが、読み戻せません。行の既定の高さ(15 ポイント)と標準のフォント(Calibri 11)も openpyxl と同じです。グラフ(`ws.add_chart`)は、画面と PDF には図形で描き、保存すると本物のグラフの部品になります。Excel と openpyxl でもグラフとして開けます。系列はセルの範囲を指し、タイトル、軸のタイトル、凡例の位置、スタイル、openpyxl と同じ棒の向きと積み上げを指定できます。縦棒、横棒(集合、積み上げ、100% 積み上げ)、折れ線、面、円、ドーナツ、散布図、バブル、レーダー、株価、等高線を保存できます。データラベル、第 2 軸、近似曲線は保存しません。グラフの `width` と `height` は openpyxl と同じセンチメートルです。保存したファイルをもう一度開いたとき、グラフは残って同じ内容で書き戻されますが、画面には描かれません。
 
 officework に無い名前はここにもありません。その行で、いつもの `ImportError` か
 `AttributeError` で止まります。openpyxl 3.0 の書き方の `defined_names.definedName` と

@@ -108,7 +108,7 @@
 |active\_cell / selected\_cell / sheet\_view |要らない |画面の状態。ファイルの帳簿ではない
 |encoding / mime\_type / path |要らない |内部事情
 |set\_printer\_settings |要らない |内部部品(PrinterSettings)を直に差し込む API。印刷設定は print\_area 系で足りる
-|add\_chart |作らない |グラフは matplotlib を画像で貼る(分業)。開いた帳票のグラフは持ち越しで壊さない — 作る機能だけ持たない
+|✔ add\_chart |足す |`officework.openpyxl` の `BarChart` などと `ws.add_chart` で置けます。画面と PDF には図形で描き、xlsx には本物のグラフの部品(xl/charts/chartN.xml)として保存します。系列はセルの範囲を指し、Excel と openpyxl でもグラフとして開けます。縦棒・横棒・積み上げ・折れ線・面・円・ドーナツ・散布・バブル・レーダー・株価・等高線の 10 種類に対応しています。開いた帳票のグラフは持ち越しで壊しません
 |add\_pivot |作らない |集計は polars の group\_by / pivot(分業の境界線そのもの)
 |===
 
@@ -205,7 +205,7 @@ App クラスは作らない(下記)。
 |✔ tables / names / page\_setup |足す |openpyxl 側の同じ一件(テーブル・名前付き範囲・印刷設定)(済 2026-08-13: rpc sheet\_tables / page\_setup と、names の絞り込み。page\_setup は**読むだけ** — 紙と余白は見ながら決める物なのでアプリのレイアウトタブが正)
 |✔ clear\_formats |足す(書式) |書式を消すのも書式の書き込み(済 2026-08-12 夜: rpc clear\_formats — 値は残る)
 |render\_template |作らない |PRO 機能
-|charts |作らない |グラフは matplotlib 画像(pictures で入る)
+|charts |足さない |`add_chart` で置いたグラフは、保存すると xlsx のグラフになります。読み込んだグラフの一覧は持ちません(持ち越すだけです)
 |shapes |作らない |図形は見ながら作る領分(アプリの SVG 図形)。Python からは画像で貼る
 |to\_html |作らない |HTML 書き出しは範囲の外 — values を polars/pandas に渡せば to\_html がある
 |api |要らない |
