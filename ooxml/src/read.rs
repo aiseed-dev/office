@@ -6105,9 +6105,9 @@ fn tblind_wo_naosu(doc: &mut Document, sxml: &str) {
     const KITEI: f32 = 108.0 * 25.4 / 1440.0;
     for b in &mut doc.blocks {
         let kumihan::Block::Table(t) = b else { continue };
-        if t.indent_mm == 0.0 {
-            continue;
-        }
+        // A table without `w:tblInd` hangs out of the margin by its left cell margin as well
+        // (Word's PDF of hyoshojo_tate_a4, mode 14, 2026-12-15: the cell text of a table of
+        // 13776 twips in a 14000 twip text area starts at the margin less the cell margin)
         let hidari = t
             .rows
             .first()

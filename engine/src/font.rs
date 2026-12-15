@@ -867,6 +867,33 @@ const OKURI_EM: &[(&str, f32)] = &[
     ("ヒラギノ角ゴシック W3", 1.3),
 ];
 
+/// **The height of a single line of a vertical section (em)**, for the faces whose
+/// vertical line was measured. Word's PDFs of three certificate templates
+/// (motenashio hyoushoujou, kanshajou and shoujou, 2026-12-15) put the columns of Yu Mincho
+/// 41.1pt apart at 24pt, 48.0pt at 28pt and 35.9pt on average at 20 and 22pt, with
+/// the space after counted off: 1.714 em, against the 1.5 em of a horizontal line. ECMA-376
+/// leaves the height of a single line to the application (17.3.1.33). `None`: not measured,
+/// so the horizontal height is used.
+pub fn vertical_okuri_em(name: Option<&str>) -> Option<f32> {
+    let key = norm(plain_name(split_hankaku(name?).0));
+    ["游明朝", "yumincho", "游明朝Light", "游明朝Demibold"]
+        .iter()
+        .any(|n| norm(n) == key)
+        .then_some(1.714)
+}
+
+/// [`vertical_okuri_em`] for a run: `run` is the face the run names, which the paper has
+/// already replaced by the stand-in of the paragraph's face (`para`) when it could not draw
+/// it, so a run that carries the stand-in of `para` counts as `para`'s own face
+pub fn vertical_okuri_em_of_run(run: Option<&str>, para: Option<&str>) -> Option<f32> {
+    if let Some(em) = vertical_okuri_em(run) {
+        return Some(em);
+    }
+    let (r, p) = (plain_name(run?), para?);
+    let stand_in = for_document(Some(p)).ok()?.0;
+    (norm(r) == norm(&stand_in.name) || norm(r) == norm(&stand_in.ascii)).then(|| vertical_okuri_em(Some(p))).flatten()
+}
+
 /// **1行の高さ(em)。** 書体の名前から引きます。
 ///
 /// [`OKURI_EM`] に測った値があればそれを返します。無ければ、この機械に

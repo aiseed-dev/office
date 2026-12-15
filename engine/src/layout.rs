@@ -1849,6 +1849,32 @@ pub(super) fn lh_of(para: &Paragraph, frame: &Frame, base: f32, font: Option<&st
     }
 }
 
+/// The height of a line of the body, which is the width of its column in a vertical document.
+/// A single line of a face measured in vertical Word documents
+/// ([`crate::font::vertical_okuri_em`]) has its own height there; everything else keeps the
+/// height of a horizontal line.
+fn lh_body(doc: &Document, para: &Paragraph, frame: &Frame, base: f32, font: Option<&str>, pitch: f32) -> f32 {
+    // A column on the line grid keeps the pitch of the grid
+    let on_grid = pitch > 0.0 && para.snaps_to_grid();
+    if doc.vertical && para.line_pt.is_none() && !on_grid && !para.runs.is_empty() {
+        let scale = para_scale(para);
+        let mut tall: Option<f32> = None;
+        for r in &para.runs {
+            match crate::font::vertical_okuri_em_of_run(r.font.as_deref().or(font), font) {
+                Some(em) => {
+                    let mm = r.pt(base * scale) * em * PT_TO_MM;
+                    tall = Some(tall.map_or(mm, |t: f32| t.max(mm)));
+                }
+                None => return lh_of(para, frame, base, font, pitch),
+            }
+        }
+        if let Some(mm) = tall {
+            return mm * para.spacing();
+        }
+    }
+    lh_of(para, frame, base, font, pitch)
+}
+
 /// **書体と字の大きさから出した1行の高さ(mm)。**
 ///
 /// その行に乗る一番大きい字が決めます。書体を1つも名乗っていない段落は
@@ -3001,18 +3027,18 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                                             head: if line_no == 0 { marker_len } else { 0 } });
                     if doc.vertical {
                         // the height of this line becomes the width of its column
-                        sheet.vert_lh.push((y, lh_of(para, frame, base, pfont.as_deref(), pitch)));
+                        sheet.vert_lh.push((y, lh_body(doc, para, frame, base, pfont.as_deref(), pitch)));
                     }
                     y += match pic_text {
                         Some((l, shift)) => l - (e_h - agari) - shift,
-                        None => lh_of(para, frame, base, pfont.as_deref(), pitch) + down_extra,
+                        None => lh_body(doc, para, frame, base, pfont.as_deref(), pitch) + down_extra,
                     };
                 }
                 // A paragraph with fewer lines than its drop cap covers is as high as the cap:
                 // the capital hangs down the lines the text does not fill (LibreOffice pads the
                 // paragraph, so the paragraph after it starts below the capital)
                 if cap_lines > gyou_kazu {
-                    y += (cap_lines - gyou_kazu) as f32 * lh_of(para, frame, base, pfont.as_deref(), pitch);
+                    y += (cap_lines - gyou_kazu) as f32 * lh_body(doc, para, frame, base, pfont.as_deref(), pitch);
                 }
                 // **The change bar** of tracked changes ([`crate::revision`]): a
                 // vertical line in the left margin along the lines that hold a
@@ -5230,7 +5256,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                 let mut right = x0 + uti - shift;
                 let top = row_top + l.pad[0] + top_rule;
                 let col_len = (h - l.pad[0] - l.pad[2] - top_rule).max(0.0);
-                for (mut cells, b0, plh, (yose, migi), _pt, sagari, (_, _, mae, ato), _head, dan, tsugi) in std::mem::take(&mut l.lines) {
+                for (mut cells, b0, plh, (yose, migi), _pt, sagari, (soko, _, mae, ato), _head, dan, tsugi) in std::mem::take(&mut l.lines) {
                     let left = right - plh;
                     let (box_r, box_l) = (right - mae, left + ato);
                     right = left;
@@ -5252,7 +5278,19 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                     tsumeru(&mut cells, col_len - sagari - migi, tsume);
                     narabe(&mut cells, top + zure + sagari, gap);
                     let off0 = cells.iter().map(|c| c.off).min().unwrap_or(0);
-                    let mid = (box_r + box_l) / 2.0;
+                    // **Where a glyph stands across its column.** Centred in the column of a
+                    // line of its own height. In a column of an exact height Word keeps the
+                    // glyph's place as if the column were `tall` high and puts the excess
+                    // mostly on the side of the line's start: the centre of the glyph is
+                    // `0.773 * height - 0.325 * size` from the right edge (Word's PDF of the
+                    // certificate template hyoshojo_tate_a4, 2026-12-15: five sizes from 17 to
+                    // 54pt, all within 0.3pt)
+                    let size_mm = cells.first().map_or(0.0, |c| c.size_pt * PT_TO_MM);
+                    let mid = if soko == Some(true) {
+                        box_r - (0.773 * (box_r - box_l) - 0.325 * size_mm)
+                    } else {
+                        (box_r + box_l) / 2.0
+                    };
                     for mut c in cells {
                         c.ch = vertical_form(c.ch);
                         let em = c.size_pt * PT_TO_MM;
