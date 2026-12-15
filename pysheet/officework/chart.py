@@ -721,8 +721,9 @@ class _OpenpyxlChart:
             "data": str(d),
             "categories": str(self._cats) if self._cats is not None else None,
             "title": self.title,
-            "width": self.width * 10.0,   # cm → だいたいの px
-            "height": self.height * 10.0,
+            # cm (openpyxl's unit) to px at 96 dpi; the default 15 x 7.5 cm is 567 x 283 px
+            "width": self.width / 2.54 * 96.0,
+            "height": self.height / 2.54 * 96.0,
         }
 
 

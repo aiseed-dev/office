@@ -45,14 +45,12 @@ differences. Excel (Windows) opened all 21 outputs without a repair message.
 
 | Example | Result |
 |---|---|
-| 01, 02, 04, 05, 09 | same except the default page margins (officework writes 0.79 in on all sides, openpyxl 0.75/1.0) |
-| 03 | also `textRotation=255` (vertical text) is not kept |
-| 06 | same except margins; the template's own custom function shows `#NAME?` when calculated outside the app |
+| 01, 02, 03, 04, 05, 08, 09, 10, 12 | same |
+| 06 | same except margins: the template has no `pageMargins`, so officework reads Excel's 0.7/0.75 and openpyxl its own 0.75/1.0; the template's own custom function shows `#NAME?` when calculated outside the app |
 | 07 | validation rules kept; officework turns on the error and input messages (openpyxl leaves them off) |
-| 08 | stops: `openpyxl.formatting` does not exist |
-| 10 | stops: `ws.page_setup`, `page_margins`, `print_options`, `sheet_properties` do not exist |
-| 11 | the chart is drawn as shapes, not saved as a chart part; `ch.width`/`ch.height` are not honored |
-| 12 | stops: `ws.defined_names` (sheet-level names) does not exist |
+| 11 | the chart is drawn as shapes, not saved as a chart part (Excel and openpyxl see no chart); `ch.width`/`ch.height` (cm) are honored |
 
-The margins and validation-message differences are on purpose or harmless; the
-rest are gaps in `officework.openpyxl`.
+A workbook made by `officework.openpyxl.Workbook()` gets openpyxl's page margins
+(0.75/0.75/1/1, header and footer 0.5 in) unless the program sets its own. The
+remaining differences are the chart part (a new chart writer is needed) and the
+validation messages, which are on purpose.

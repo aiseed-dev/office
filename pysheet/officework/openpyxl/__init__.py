@@ -18,15 +18,16 @@ officework に無い名前はここにもありません。そこで止まった
 """
 import sys as _sys
 
-from ..sheet import Workbook, load_workbook  # noqa: F401
-from . import chart, comments, drawing, styles, utils, workbook, worksheet  # noqa: F401
+from ..sheet import load_workbook  # noqa: F401
+from . import chart, comments, drawing, formatting, styles, utils, workbook, worksheet  # noqa: F401
+from .workbook import Workbook  # noqa: F401
 
 # openpyxl.open は load_workbook の別名
 open = load_workbook  # noqa: A001
 
 __all__ = [
     "Workbook", "load_workbook", "open", "install", "uninstall",
-    "chart", "comments", "drawing", "styles", "utils", "workbook", "worksheet",
+    "chart", "comments", "drawing", "formatting", "styles", "utils", "workbook", "worksheet",
 ]
 
 

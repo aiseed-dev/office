@@ -171,10 +171,12 @@ class Font:
 class PatternFill:
     """塗りつぶし。効くのは solid だけ(模様はエンジンに無い — 正直に断る)。"""
 
-    def __init__(self, patternType=None, fgColor=None, start_color=None,
-                 end_color=None, fill_type=None, **_rest):
+    def __init__(self, patternType=None, fgColor=None, bgColor=None,
+                 fill_type=None, start_color=None, end_color=None, **_rest):
         self.patternType = patternType if patternType is not None else fill_type
         self.fgColor = fgColor if fgColor is not None else start_color
+        # In a conditional format the colour of a solid fill is bgColor
+        self.bgColor = bgColor if bgColor is not None else end_color
 
 
 class GradientFill:
@@ -198,14 +200,27 @@ class GradientFill:
 
 
 class Alignment:
-    def __init__(self, horizontal=None, vertical=None, wrap_text=None,
-                 shrink_to_fit=None, text_rotation=0, indent=0, **_rest):
+    """Cell alignment. Takes openpyxl's names in both spellings
+    (`wrap_text` / `wrapText`, `text_rotation` / `textRotation`, ...)."""
+
+    def __init__(self, horizontal=None, vertical=None, textRotation=0, wrapText=None,
+                 shrinkToFit=None, indent=0, relativeIndent=0, justifyLastLine=None,
+                 readingOrder=0, text_rotation=None, wrap_text=None,
+                 shrink_to_fit=None, mergeCell=None, **_rest):
         self.horizontal = horizontal
         self.vertical = vertical
-        self.wrap_text = wrap_text
-        self.shrink_to_fit = shrink_to_fit
-        self.text_rotation = text_rotation
+        self.text_rotation = text_rotation if text_rotation is not None else textRotation
+        self.wrap_text = wrap_text if wrap_text is not None else wrapText
+        self.shrink_to_fit = shrink_to_fit if shrink_to_fit is not None else shrinkToFit
         self.indent = indent
+        self.readingOrder = readingOrder
+
+    textRotation = property(lambda self: self.text_rotation,  # noqa: N815
+                            lambda self, v: setattr(self, "text_rotation", v))
+    wrapText = property(lambda self: self.wrap_text,  # noqa: N815
+                        lambda self, v: setattr(self, "wrap_text", v))
+    shrinkToFit = property(lambda self: self.shrink_to_fit,  # noqa: N815
+                           lambda self, v: setattr(self, "shrink_to_fit", v))
 
 
 class _HFPart:
@@ -589,9 +604,9 @@ class _DefinedNames:
     def _all(self):
         out = {}
         for ws in self._b.worksheets:
-            for name, ref in ws.names:
-                out[name] = DefinedName(
-                    name, attr_text="{}!{}".format(ws.title, ref))
+            for name, ref, scoped in ws._s.names_scoped:
+                if not scoped:  # the sheet-level ones are `ws.defined_names`
+                    out[name] = DefinedName(name, attr_text="{}!{}".format(ws.title, ref))
         return out
 
     def __getitem__(self, name):
@@ -1951,6 +1966,39 @@ class Sheet(NoStrayAttributes):
     @print_gridlines.setter
     def print_gridlines(self, v):
         self._s.print_gridlines = bool(v)
+
+    # -- openpyxl's page setup and sheet-level objects (views in _opxl.py) ------
+
+    @property
+    def page_setup(self):
+        from ._opxl import PageSetup
+        return PageSetup(self)
+
+    @property
+    def page_margins(self):
+        from ._opxl import PageMargins
+        return PageMargins(self)
+
+    @property
+    def print_options(self):
+        from ._opxl import PrintOptions
+        return PrintOptions(self)
+
+    @property
+    def sheet_properties(self):
+        from ._opxl import SheetProperties
+        return SheetProperties(self)
+
+    @property
+    def defined_names(self):
+        """The names only this sheet can use (openpyxl 3.1 `ws.defined_names`)."""
+        from ._opxl import SheetDefinedNames
+        return SheetDefinedNames(self)
+
+    @property
+    def conditional_formatting(self):
+        from .openpyxl.formatting.formatting import ConditionalFormattingList
+        return ConditionalFormattingList(self)
 
     @property
     def oddHeader(self):

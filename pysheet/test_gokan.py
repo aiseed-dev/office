@@ -1381,4 +1381,172 @@ if pd is not None:
     df3 = xw._grid_to_frame(grid, pd.DataFrame)
     check(list(df3.index) == ["ザボガードF"], "pandas の index(従来どおり)")
 
+
+# --- openpyxl's page setup, sheet names, conditional formats, alignment and charts ---
+# The same steps run with the real openpyxl and with officework.openpyxl; both
+# files are read by the real openpyxl and what it sees must be the same.
+if openpyxl is not None:
+    import importlib
+
+    from openpyxl.worksheet.worksheet import Worksheet as _Ws  # noqa: F401
+    opx = importlib.import_module("officework.openpyxl")
+
+    def _color(c):
+        if c is None:
+            return None
+        if c.type == "rgb":
+            return str(c.rgb)[-6:]
+        return (c.type, getattr(c, c.type, None))
+
+    def _dump(path):
+        wb = openpyxl.load_workbook(path)
+        ws = wb.worksheets[0]
+        ps, pm, po = ws.page_setup, ws.page_margins, ws.print_options
+        spp = ws.sheet_properties.pageSetUpPr
+        cf = []
+        for rng, rules in ws.conditional_formatting._cf_rules.items():
+            for r in rules:
+                cs = r.colorScale
+                db = r.dataBar
+                ic = r.iconSet
+                cf.append((
+                    str(rng.sqref), r.type, r.operator, tuple(r.formula or ()), r.rank, r.bottom,
+                    r.percent, r.text, r.aboveAverage,
+                    bool(r.dxf and r.dxf.fill) and _color(r.dxf.fill.bgColor),
+                    bool(r.dxf and r.dxf.font) and _color(r.dxf.font.color),
+                    cs and ([(o.type, o.val) for o in cs.cfvo], [_color(c) for c in cs.color]),
+                    db and ([(o.type, o.val) for o in db.cfvo], _color(db.color), db.showValue),
+                    ic and (ic.iconSet, [(o.type, o.val) for o in ic.cfvo], ic.showValue, ic.reverse),
+                ))
+        return {
+            "setup": (ps.orientation, ps.paperSize, ps.fitToWidth, ps.fitToHeight, ps.scale,
+                      spp.fitToPage if spp else None),
+            "margins": tuple(round(getattr(pm, k), 3)
+                             for k in ("left", "right", "top", "bottom", "header", "footer")),
+            "print": (po.horizontalCentered, po.verticalCentered, bool(po.gridLines),
+                      bool(po.headings)),
+            "tab": _color(ws.sheet_properties.tabColor),
+            "names": sorted((k, v.attr_text) for k, v in wb.defined_names.items()),
+            "sheetnames": [(w.title, sorted((k, v.attr_text) for k, v in w.defined_names.items()))
+                           for w in wb.worksheets],
+            "cf": sorted(cf, key=repr),
+            "align": [(c.coordinate, c.alignment.textRotation, c.alignment.horizontal,
+                       bool(c.alignment.wrap_text), bool(c.alignment.shrink_to_fit),
+                       c.alignment.indent)
+                      for row in ws.iter_rows() for c in row if c.alignment.textRotation
+                      or c.alignment.indent or c.alignment.wrap_text or c.alignment.shrink_to_fit],
+        }
+
+    def _steps_setup(m, out):
+        from openpyxl.styles import Font as _F  # the module under test is `m`
+        wb = m.Workbook()
+        ws = wb.active
+        ws.title = "S"
+        ws.append(["a", "b"])
+        ws.page_setup.orientation = "landscape"
+        ws.page_setup.paperSize = ws.PAPERSIZE_A4
+        ws.page_setup.fitToWidth = 1
+        ws.page_setup.fitToHeight = 0
+        ws.sheet_properties.pageSetUpPr.fitToPage = True
+        ws.print_options.horizontalCentered = True
+        ws.print_options.verticalCentered = True
+        ws.print_options.gridLines = True
+        ws.print_options.headings = True
+        ws.page_margins.left = ws.page_margins.right = 0.5
+        ws.page_margins.header = 0.2
+        ws.sheet_properties.tabColor = "1072BA"
+        wb.save(out)
+
+    def _steps_default(m, out):
+        wb = m.Workbook()
+        wb.active.append([1])
+        wb.create_sheet("B")
+        wb.save(out)
+
+    def _steps_scale(m, out):
+        wb = m.Workbook()
+        ws = wb.active
+        ws.append([1])
+        ws.page_setup.scale = 80
+        ws.page_setup.orientation = "portrait"
+        wb.save(out)
+
+    def _steps_names(m, out):
+        from openpyxl.workbook.defined_name import DefinedName as _DN
+        wb = m.Workbook()
+        ws = wb.active
+        ws.title = "4月"
+        ws.append([1, 2])
+        wb.create_sheet("5月")
+        wb.defined_names["全体"] = _DN("全体", attr_text="'4月'!$A$1")
+        ws.defined_names["局所"] = _DN("局所", attr_text="'4月'!$B$1")
+        wb.save(out)
+
+    def _steps_align(m, out):
+        wb = m.Workbook()
+        ws = wb.active
+        ws["A1"] = "縦"
+        ws["A1"].alignment = m.styles.Alignment(textRotation=255, horizontal="center")
+        ws["B1"] = "回"
+        ws["B1"].alignment = m.styles.Alignment(text_rotation=45, wrapText=True)
+        ws["C1"] = "縮"
+        ws["C1"].alignment = m.styles.Alignment(shrinkToFit=True, indent=2, horizontal="left")
+        wb.save(out)
+
+    def _steps_cf(m, out):
+        from importlib import import_module
+        rule = import_module(m.__name__ + ".formatting.rule")
+        styles = import_module(m.__name__ + ".styles")
+        wb = m.Workbook()
+        ws = wb.active
+        for i in range(1, 7):
+            ws.append([i * 10, i % 3, f"t{i}"])
+        red = styles.PatternFill("solid", bgColor="FFC7CE", fgColor="FFC7CE")
+        ws.conditional_formatting.add("A1:A6", rule.CellIsRule(
+            operator="lessThan", formula=["30"], fill=red, font=styles.Font(color="9C0006")))
+        ws.conditional_formatting.add("A1:A6", rule.CellIsRule(
+            operator="between", formula=["20", "40"], font=styles.Font(bold=True)))
+        ws.conditional_formatting.add("B1:B6", rule.FormulaRule(
+            formula=["B1>A1/20"], font=styles.Font(bold=True, color="006100")))
+        ws.conditional_formatting.add("A1:A6", rule.ColorScaleRule(
+            start_type="min", start_color="FFFFFF", end_type="max", end_color="63BE7B"))
+        ws.conditional_formatting.add("B1:B6", rule.ColorScaleRule(
+            start_type="num", start_value=0, start_color="F8696B",
+            mid_type="percentile", mid_value=50, mid_color="FFEB84",
+            end_type="num", end_value=2, end_color="63BE7B"))
+        ws.conditional_formatting.add("A1:A6", rule.DataBarRule(
+            start_type="min", end_type="max", color="638EC6", showValue=False))
+        ws.conditional_formatting.add("B1:B6", rule.IconSetRule(
+            "3Arrows", "percent", [0, 33, 67], reverse=True))
+        ws.conditional_formatting.add("A1:A6", rule.Rule(type="top10", rank=2, bottom=True))
+        ws.conditional_formatting.add("B1:B6", rule.Rule(type="duplicateValues"))
+        ws.conditional_formatting.add("C1:C6", rule.Rule(type="containsText", operator="containsText",
+                                                         text="t2"))
+        wb.save(out)
+
+    with tempfile.TemporaryDirectory() as t:
+        for name, fn in (("setup", _steps_setup), ("default", _steps_default),
+                         ("scale", _steps_scale), ("names", _steps_names),
+                         ("align", _steps_align), ("cf", _steps_cf)):
+            a, b = os.path.join(t, name + "_real.xlsx"), os.path.join(t, name + "_ow.xlsx")
+            fn(openpyxl, a)
+            fn(opx, b)
+            da, db_ = _dump(a), _dump(b)
+            for k in da:
+                check(da[k] == db_[k], f"openpyxl steps '{name}': {k} differs\n  openpyxl  {da[k]}\n  officework {db_[k]}")
+
+        # chart.width and height (cm, openpyxl's unit) set the size of the drawn chart.
+        # (The chart is drawn as shapes, not saved as a chart part; see the manual.)
+        from officework import sheet as _ow
+        bk = _ow.Book()
+        sh = bk[0]
+        sh.append(["m", "v"])
+        for i in range(3):
+            sh.append([f"{i}", i + 1])
+        ch = opx.chart.BarChart()
+        ch.add_data(opx.chart.Reference(sh, min_col=2, min_row=1, max_row=4), titles_from_data=True)
+        info = ch._hiku()
+        check(abs(info["width"] - 15 / 2.54 * 96) < 1e-6 and abs(info["height"] - 7.5 / 2.54 * 96) < 1e-6,
+              f"default chart size 15 x 7.5 cm is not in px at 96 dpi: {info['width']} x {info['height']}")
+
 print("OK")
