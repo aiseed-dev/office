@@ -3826,6 +3826,10 @@ pub struct TableDef {
     /// puts it back, so that what the file had (ECMA-376 18.5.1.3 `totalsRowFunction`,
     /// `totalsRowLabel`) is not replaced by the defaults. Empty = nothing was kept.
     pub total_keep: Vec<Option<String>>,
+    /// The names of the columns of a table that has no header row (`header` is false), as the
+    /// file gave them. Formulas refer to a column by this name (`Table[[#Totals],[Name]]`), and
+    /// there are no header cells to take it from. Empty = none were given.
+    pub col_names: Vec<String>,
 }
 
 impl Default for TableDef {
@@ -3843,6 +3847,7 @@ impl Default for TableDef {
             last_col: false,
             filter: true,
             total_keep: Vec::new(),
+            col_names: Vec::new(),
         }
     }
 }

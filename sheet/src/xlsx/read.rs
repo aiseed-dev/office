@@ -862,8 +862,24 @@ pub(super) fn parse_table(xml: &str) -> Option<book::TableDef> {
         last_col: on("showLastColumn"),
         filter: xml.contains("<autoFilter"),
         total_keep: Vec::new(),
+        col_names: Vec::new(),
     })
     .map(|mut t| {
+        // With no header row the names are only in the table part
+        if !t.header {
+            let mut rest = xml;
+            while let Some(i) = rest.find("<tableColumn ") {
+                let r = &rest[i..];
+                let Some(e) = r.find('>') else { break };
+                let tag = &r[..e];
+                let nm = tag.find(" name=\"").and_then(|a| {
+                    let a = a + " name=\"".len();
+                    tag[a..].find('"').map(|b| unesc(&tag[a..a + b]))
+                });
+                t.col_names.push(nm.unwrap_or_default());
+                rest = &r[e..];
+            }
+        }
         // Excel keeps the function and the label of a column while the total row is off
         // (18.5.1.3 `totalsRowFunction`, `totalsRowLabel`, `totalsRowFormula`): they are held
         // so that showing the row again puts them back
@@ -2304,6 +2320,12 @@ pub(super) fn parse_sheet(xml: &str, shared: &[String], rubies: &[Option<String>
     let mut fit_to_page = false;
     let (mut in_v, mut in_f, mut in_is) = (false, false, false);
     let (mut v, mut f) = (String::new(), String::new());
+    // Shared formulas (18.3.1.40): the master (`<f t="shared" ref=".." si="N">text</f>`) keeps the
+    // text, the cells that share it have `<f t="shared" si="N"/>` and get the text moved by
+    // the distance from the master
+    let mut shared_masters: std::collections::HashMap<String, (Pos, String)> = Default::default();
+    let mut f_si: Option<String> = None;
+    let mut f_child_si: Option<String> = None;
     // 印刷のヘッダー/フッター。いまどの区分の中か
     // ("oddHeader" などの元素の名前をそのまま持つ)
     let mut hf_side: Option<Vec<u8>> = None;
@@ -2335,10 +2357,15 @@ pub(super) fn parse_sheet(xml: &str, shared: &[String], rubies: &[Option<String>
                     // s は styles.xml の cellXfs の索引。書式はそちらにある
                     style = attr(&e, "s").and_then(|s| s.parse::<usize>().ok());
                     v.clear(); f.clear();
+                    f_si = None;
+                    f_child_si = None;
                 }
                 b"v" => in_v = true,
                 b"f" => {
                     in_f = true;
+                    f_si = (attr(&e, "t").as_deref() == Some("shared"))
+                        .then(|| attr(&e, "si"))
+                        .flatten();
                     // 昔ながらの配列数式(CSE)。**覆う範囲は式でなく人が
                     // 決める**ので、その範囲をここで覚える
                     if attr(&e, "t").as_deref() == Some("array") {
@@ -2381,6 +2408,11 @@ pub(super) fn parse_sheet(xml: &str, shared: &[String], rubies: &[Option<String>
                 _ => {}
             },
             Ok(Event::Empty(e)) => match local(e.name().as_ref()) {
+                b"f" => {
+                    if attr(&e, "t").as_deref() == Some("shared") {
+                        f_child_si = attr(&e, "si");
+                    }
+                }
                 b"col" => col_width(&e, &mut sh),
                 // **全行の既定の高さと全列の既定幅。** 原本は
                 // `<sheetFormatPr defaultRowHeight="15" customHeight="1"/>` と
@@ -2571,10 +2603,26 @@ pub(super) fn parse_sheet(xml: &str, shared: &[String], rubies: &[Option<String>
                 | b"firstHeader" | b"firstFooter" => hf_side = None,
                 b"customSheetView" => in_custom_view = false,
                 b"v" => in_v = false,
-                b"f" => in_f = false,
+                b"f" => {
+                    in_f = false;
+                    if let (Some(si), Some(p)) = (f_si.take(), pos) {
+                        if !f.is_empty() {
+                            shared_masters.insert(si, (p, f.clone()));
+                        }
+                    }
+                }
                 b"is" => in_is = false,
                 b"c" => {
                     if let Some(p) = pos.take() {
+                        if f.is_empty() {
+                            if let Some((m, text)) = f_child_si.take().and_then(|si| shared_masters.get(&si)) {
+                                f = book::offset_refs(
+                                    text,
+                                    i64::from(p.row) - i64::from(m.row),
+                                    i64::from(p.col) - i64::from(m.col),
+                                );
+                            }
+                        }
                         let value = match ty.as_str() {
                             "s" => {
                                 let i = v.trim().parse::<usize>().ok();

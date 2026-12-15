@@ -1807,6 +1807,7 @@ impl PySheet {
                     last_col: false,
                     filter: true,
                     total_keep: Vec::new(),
+                    col_names: Vec::new(),
                 });
             }
             Ok(())
@@ -2318,6 +2319,7 @@ impl PySheet {
                 last_col: false,
                 filter,
                 total_keep: Vec::new(),
+                col_names: Vec::new(),
             });
             Ok(())
         })

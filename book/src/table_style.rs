@@ -221,6 +221,7 @@ mod tests {
             last_col: false,
             filter: true,
             total_keep: Vec::new(),
+            col_names: Vec::new(),
         }
     }
 

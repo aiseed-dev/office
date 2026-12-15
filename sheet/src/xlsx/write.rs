@@ -571,10 +571,13 @@ pub(super) fn patch_defined_names(workbook: &str, block: &str) -> String {
     if block.is_empty() {
         return s;
     }
-    // 位置は sheets の直後(スキーマの並び)
-    match s.find("</sheets>") {
-        Some(i) => {
-            let at = i + "</sheets>".len();
+    // After sheets, functionGroups and externalReferences (ECMA-376 18.2.27 order); Excel
+    // refuses a workbook whose definedNames come before externalReferences
+    let at = ["</externalReferences>", "</functionGroups>", "</sheets>"]
+        .iter()
+        .find_map(|t| s.find(t).map(|i| i + t.len()));
+    match at {
+        Some(at) => {
             s.insert_str(at, block);
             s
         }
@@ -2901,7 +2904,12 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                             .filter(|v| !v.is_empty())
                             .unwrap_or_else(|| format!("列{}", ci + 1))
                     } else {
-                        format!("列{}", ci + 1)
+                        // No header cells: the names the file gave, which formulas refer to
+                        t.col_names
+                            .get(ci)
+                            .filter(|v| !v.is_empty())
+                            .cloned()
+                            .unwrap_or_else(|| format!("列{}", ci + 1))
                     };
                     // What the total row holds for the column: its cell while the row is on,
                     // what was kept while it is off (18.5.1.3)

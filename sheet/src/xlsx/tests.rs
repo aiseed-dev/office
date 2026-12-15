@@ -3628,6 +3628,72 @@ mod script_roundtrip_tests {
         assert!(cu.contains("<vt:vector size=\"1\" baseType=\"lpwstr\"><vt:lpwstr>1.0</vt:lpwstr></vt:vector>"), "{cu}");
     }
 
+    /// The column names of a table without a header row survive a save: formulas refer to a
+    /// column by name (`Table[[#Totals],[Name]]`), and a renamed column made Excel refuse the
+    /// file.
+    #[test]
+    fn column_names_of_a_table_without_a_header_row_survive() {
+        let mut b = Book::new();
+        b.sheets[0].set(Pos::new(0, 0), Cell::input("1"));
+        b.sheets[0].set(Pos::new(0, 1), Cell::input("2"));
+        b.sheets[0].tables.push(book::TableDef {
+            name: "T".into(),
+            a: Pos::new(0, 0),
+            b: Pos::new(0, 1),
+            header: false,
+            col_names: vec!["項目".into(), "期間 0".into()],
+            ..Default::default()
+        });
+        let mut buf = Vec::new();
+        crate::xlsx::write(&b, Cursor::new(&mut buf)).unwrap();
+        let back = crate::xlsx::read(Cursor::new(&buf)).unwrap().0;
+        let t = &back.sheets[0].tables[0];
+        assert_eq!(t.col_names, vec!["項目".to_string(), "期間 0".to_string()]);
+    }
+
+    /// The cells that share a formula (`<f t="shared" si="N"/>`) get the master's formula moved
+    /// by their distance from it; they were read as plain values, which lost the formula and
+    /// broke the total row of a table.
+    #[test]
+    fn shared_formulas_are_expanded() {
+        let mut b = Book::new();
+        b.sheets[0].set(Pos::new(0, 0), Cell::input("1"));
+        let mut base = Vec::new();
+        crate::xlsx::write(&b, Cursor::new(&mut base)).unwrap();
+        let mut z = zip::ZipArchive::new(Cursor::new(&base)).unwrap();
+        let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let o: zip::write::FileOptions<'_, ()> = Default::default();
+        for i in 0..z.len() {
+            let mut f = z.by_index(i).unwrap();
+            let name = f.name().to_string();
+            let mut text = String::new();
+            f.read_to_string(&mut text).unwrap();
+            if name == "xl/worksheets/sheet1.xml" {
+                let a = text.find("<sheetData").unwrap();
+                let e = text.find("</sheetData>").unwrap() + "</sheetData>".len();
+                text.replace_range(a..e, r#"<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>2</v></c></row><row r="2"><c r="A2"><f t="shared" ref="A2:B3" si="0">SUM(A1,B$1)</f><v>0</v></c><c r="B2"><f t="shared" si="0"/><v>0</v></c></row><row r="3"><c r="A3"><f t="shared" si="0"/><v>0</v></c></row></sheetData>"#);
+            }
+            out.start_file(name, o).unwrap();
+            out.write_all(text.as_bytes()).unwrap();
+        }
+        let bytes = out.finish().unwrap().into_inner();
+        let (book, _) = crate::xlsx::read(Cursor::new(&bytes)).unwrap();
+        let f = |a: &str| book.sheets[0].get(Pos::parse(a).unwrap()).and_then(|c| c.formula.clone());
+        assert_eq!(f("A2").as_deref(), Some("SUM(A1,B$1)"));
+        assert_eq!(f("B2").as_deref(), Some("SUM(B1,C$1)"));
+        assert_eq!(f("A3").as_deref(), Some("SUM(A2,B$1)"));
+    }
+
+    /// `definedNames` goes after `externalReferences` (ECMA-376 18.2.27); Excel refuses a
+    /// workbook where it comes before.
+    #[test]
+    fn defined_names_follow_external_references() {
+        let wb = r#"<workbook><sheets><sheet name="A" sheetId="1"/></sheets><externalReferences><externalReference r:id="rId3"/></externalReferences><calcPr/></workbook>"#;
+        let out = super::patch_defined_names(wb, "<definedNames><definedName name=\"X\">A!$A$1</definedName></definedNames>");
+        assert!(out.find("</externalReferences>").unwrap() < out.find("<definedNames>").unwrap(), "{out}");
+        assert!(out.find("</definedNames>").unwrap() < out.find("<calcPr").unwrap(), "{out}");
+    }
+
     /// A save keeps the `dxf`s the original styles.xml has, because custom table styles point at
     /// them (`tableStyleElement/@dxfId`, ECMA-376 18.8.40). The `dxf`s of the conditional formats
     /// follow them, and every `dxfId` of the written file points at an existing `dxf`. Replacing
