@@ -3536,6 +3536,166 @@ mod script_roundtrip_tests {
         assert!(back.sheets[0].get(p).unwrap().fmt.rtl_text, "右横書きが往復しない");
     }
 
+    /// A table header with a line break is written as `_x000a_` in `tableColumn/@name`; a raw
+    /// line break becomes a space when the file is read and no longer matches the header cell,
+    /// so Excel refuses the file.
+    #[test]
+    fn a_line_break_in_a_table_header_is_escaped_in_the_column_name() {
+        let mut b = Book::new();
+        b.sheets[0].set(Pos::new(0, 0), Cell::input("期末\n残高"));
+        b.sheets[0].set(Pos::new(1, 0), Cell::input("1"));
+        b.sheets[0].tables.push(book::TableDef {
+            name: "T".into(),
+            a: Pos::new(0, 0),
+            b: Pos::new(1, 0),
+            ..Default::default()
+        });
+        let mut buf = Vec::new();
+        crate::xlsx::write(&b, Cursor::new(&mut buf)).unwrap();
+        let mut z = zip::ZipArchive::new(Cursor::new(&buf)).unwrap();
+        let mut t = String::new();
+        z.by_name("xl/tables/table1.xml").unwrap().read_to_string(&mut t).unwrap();
+        assert!(t.contains(r#"name="期末_x000a_残高""#), "{t}");
+    }
+
+    /// Three things that made Excel refuse a saved file (2026-12-16): an `Override` whose
+    /// `ContentType` comes first was not found, so a part was declared twice; the text of a
+    /// defined name was cut 3 bytes early when workbook.xml starts with a BOM; and a
+    /// `vt:vector` custom property was written as `</vt:vector size=".." …>`.
+    #[test]
+    fn content_types_names_with_a_bom_and_vector_properties_stay_well_formed() {
+        let mut b = Book::new();
+        b.sheets[0].set(Pos::new(0, 0), Cell::input("a"));
+        let mut base = Vec::new();
+        crate::xlsx::write(&b, Cursor::new(&mut base)).unwrap();
+        let orig = {
+            let mut z = zip::ZipArchive::new(Cursor::new(&base)).unwrap();
+            let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+            let o: zip::write::FileOptions<'_, ()> = Default::default();
+            for i in 0..z.len() {
+                let mut f = z.by_index(i).unwrap();
+                let name = f.name().to_string();
+                let mut text = String::new();
+                f.read_to_string(&mut text).unwrap();
+                if name == "[Content_Types].xml" {
+                    text = text.replace(
+                        r#"<Override PartName="/xl/worksheets/sheet1.xml" ContentType="#,
+                        r#"<Override ContentType="#,
+                    );
+                    // ContentType first: PartName comes after the value
+                    text = text.replacen(
+                        r#"<Override ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>"#,
+                        r#"<Override ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml" PartName="/xl/worksheets/sheet1.xml"/>"#,
+                        1,
+                    );
+                }
+                if name == "xl/workbook.xml" {
+                    text = format!(
+                        "\u{feff}{}",
+                        text.replace(
+                            "</sheets>",
+                            r#"</sheets><definedNames><definedName name="Hid" hidden="1">Sheet1!$A$1</definedName></definedNames>"#
+                        )
+                    );
+                }
+                out.start_file(name, o).unwrap();
+                out.write_all(text.as_bytes()).unwrap();
+            }
+            out.start_file("docProps/custom.xml", o).unwrap();
+            out.write_all(
+                br#"<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="V"><vt:vector size="1" baseType="lpwstr"><vt:lpwstr>1.0</vt:lpwstr></vt:vector></property></Properties>"#,
+            )
+            .unwrap();
+            out.finish().unwrap().into_inner()
+        };
+        let (book, _) = crate::xlsx::read(Cursor::new(&orig)).unwrap();
+        let mut out = Vec::new();
+        crate::xlsx::write_with(&book, Some(Cursor::new(&orig)), Cursor::new(&mut out)).unwrap();
+        let mut z = zip::ZipArchive::new(Cursor::new(&out)).unwrap();
+        let mut part = |n: &str| {
+            let mut s = String::new();
+            z.by_name(n).unwrap().read_to_string(&mut s).unwrap();
+            s
+        };
+        let ct = part("[Content_Types].xml");
+        assert_eq!(ct.matches("/xl/worksheets/sheet1.xml").count(), 1, "declared twice: {ct}");
+        let wb = part("xl/workbook.xml");
+        assert!(
+            wb.contains(r#"<definedName name="Hid" hidden="1">Sheet1!$A$1</definedName>"#),
+            "{wb}"
+        );
+        let cu = part("docProps/custom.xml");
+        assert!(cu.contains("<vt:vector size=\"1\" baseType=\"lpwstr\"><vt:lpwstr>1.0</vt:lpwstr></vt:vector>"), "{cu}");
+    }
+
+    /// A save keeps the `dxf`s the original styles.xml has, because custom table styles point at
+    /// them (`tableStyleElement/@dxfId`, ECMA-376 18.8.40). The `dxf`s of the conditional formats
+    /// follow them, and every `dxfId` of the written file points at an existing `dxf`. Replacing
+    /// the whole `dxfs` left the table styles with ids out of range and Excel refused the file.
+    #[test]
+    fn original_dxfs_are_kept_and_ours_follow_them() {
+        let mut b = Book::new();
+        for (i, v) in ["10", "20"].iter().enumerate() {
+            b.sheets[0].set(Pos::new(i as u32, 0), Cell::input(v));
+        }
+        b.sheets[0].cond.push(book::CondRule {
+            range: (Pos::new(0, 0), Pos::new(1, 0)),
+            kind: book::CondKind::Dup(false),
+            look: book::CondLook { bold: Some(true), ..Default::default() },
+        });
+        let mut base = Vec::new();
+        crate::xlsx::write(&b, Cursor::new(&mut base)).unwrap();
+        let rewrite = |src: &[u8], f: &dyn Fn(&str, String) -> String| -> Vec<u8> {
+            let mut z = zip::ZipArchive::new(Cursor::new(src)).unwrap();
+            let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+            let o: zip::write::FileOptions<'_, ()> = Default::default();
+            for i in 0..z.len() {
+                let mut file = z.by_index(i).unwrap();
+                let name = file.name().to_string();
+                let mut buf = Vec::new();
+                file.read_to_end(&mut buf).unwrap();
+                let text = f(&name, String::from_utf8_lossy(&buf).into_owned());
+                out.start_file(name, o).unwrap();
+                out.write_all(text.as_bytes()).unwrap();
+            }
+            out.finish().unwrap().into_inner()
+        };
+        let part = |src: &[u8], name: &str| -> String {
+            let mut z = zip::ZipArchive::new(Cursor::new(src)).unwrap();
+            let mut s = String::new();
+            z.by_name(name).unwrap().read_to_string(&mut s).unwrap();
+            s
+        };
+        // Give the original three dxfs and a custom table style that uses the last two
+        let orig = rewrite(&base, &|name, text| {
+            if name != "xl/styles.xml" {
+                return text;
+            }
+            let i = text.find("<dxfs").unwrap();
+            let j = text.find("</dxfs>").unwrap() + "</dxfs>".len();
+            let mut t = text[..i].to_string();
+            t.push_str(r#"<dxfs count="3"><dxf><font><b/></font></dxf><dxf><font><i/></font></dxf><dxf><font><b/><i/></font></dxf></dxfs>"#);
+            t.push_str(r#"<tableStyles count="1" defaultTableStyle="Mine" defaultPivotStyle="PivotStyleLight16"><tableStyle name="Mine" pivot="0" count="2"><tableStyleElement type="wholeTable" dxfId="1"/><tableStyleElement type="headerRow" dxfId="2"/></tableStyle></tableStyles>"#);
+            t.push_str(&text[j..]);
+            t
+        });
+        let (book, _) = crate::xlsx::read(Cursor::new(&orig)).unwrap();
+        let mut out = Vec::new();
+        crate::xlsx::write_with(&book, Some(Cursor::new(&orig)), Cursor::new(&mut out)).unwrap();
+        let styles = part(&out, "xl/styles.xml");
+        assert!(styles.contains(r#"<dxfs count="4">"#), "the original dxfs are lost: {styles}");
+        assert!(styles.contains(r#"tableStyleElement type="headerRow" dxfId="2""#), "{styles}");
+        // The dxf of the rule is the fourth one (id 3), after the three of the original
+        let sheet = part(&out, "xl/worksheets/sheet1.xml");
+        assert!(sheet.contains(r#"dxfId="3""#), "the rule does not use the dxf after the original ones: {sheet}");
+        // Saving again does not add the dxf of the rule a second time
+        let (book2, _) = crate::xlsx::read(Cursor::new(&out)).unwrap();
+        let mut out2 = Vec::new();
+        crate::xlsx::write_with(&book2, Some(Cursor::new(&out)), Cursor::new(&mut out2)).unwrap();
+        let again = part(&out2, "xl/worksheets/sheet1.xml");
+        assert!(again.contains(r#"dxfId="4""#), "{again}");
+    }
+
     /// **表の様式の名前を決め打ちにしていた。** `<tableStyleInfo name>` を
     /// 読まず、書くときは必ず `TableStyleMedium2`。淡い緑の表を開いて
     /// 保存すると、**黙って青くなっていた**。

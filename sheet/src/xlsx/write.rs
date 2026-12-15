@@ -79,9 +79,53 @@ fn sort_state_xml(st: &book::SortState) -> String {
     x
 }
 
+/// `[Content_Types].xml` without the `Override`s whose `PartName` `drop` accepts. The
+/// attributes may come in any order and use either quote.
+fn remove_overrides(ct: &str, drop: impl Fn(&str) -> bool) -> String {
+    let mut out = String::with_capacity(ct.len());
+    let mut rest = ct;
+    while let Some(i) = rest.find("<Override") {
+        out.push_str(&rest[..i]);
+        let tail = &rest[i..];
+        let Some(j) = tail.find('>') else {
+            out.push_str(tail);
+            return out;
+        };
+        let el = &tail[..=j];
+        let part = el.find("PartName=").and_then(|k| {
+            let v = &el[k + "PartName=".len()..];
+            let q = v.chars().next()?;
+            let v = &v[1..];
+            v.find(q).map(|e| v[..e].to_string())
+        });
+        if !part.as_deref().is_some_and(&drop) {
+            out.push_str(el);
+        }
+        rest = &tail[j + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The inner XML of the top-level `dxfs` of a styles.xml and the number of `dxf` in it
+/// (ECMA-376 18.8.15). `x14:dxfs` of an `extLst` is not matched.
+fn original_dxfs(styles: &str) -> (String, usize) {
+    let Some(i) = styles.find("<dxfs") else { return (String::new(), 0) };
+    let Some(open_end) = styles[i..].find('>').map(|j| i + j) else { return (String::new(), 0) };
+    if styles[..=open_end].ends_with("/>") {
+        return (String::new(), 0);
+    }
+    let Some(close) = styles[open_end..].find("</dxfs>").map(|j| open_end + j) else {
+        return (String::new(), 0);
+    };
+    let inner = &styles[open_end + 1..close];
+    let n = inner.matches("<dxf>").count() + inner.matches("<dxf ").count() + inner.matches("<dxf/>").count();
+    (inner.to_string(), n)
+}
+
 /// `<autoFilter>` with the filter of every column (ECMA-376 18.3.2.1). `with_sort` puts the
 /// sort inside it, as a table does.
-fn auto_filter_xml(f: &book::SheetFilter, dxfs: &[book::CondLook], with_sort: bool) -> String {
+fn auto_filter_xml(f: &book::SheetFilter, dxfs: &[book::CondLook], dxf_off: usize, with_sort: bool) -> String {
     use book::{FilterCrit, FilterOp as O};
     let mut x = format!(r#"<autoFilter ref="{}:{}""#, f.a.a1(), f.b.a1());
     let sort = if with_sort { f.sort.as_ref() } else { None };
@@ -138,7 +182,7 @@ fn auto_filter_xml(f: &book::SheetFilter, dxfs: &[book::CondLook], with_sort: bo
                 ));
             }
             FilterCrit::Color { font, .. } => {
-                let id = color_filter_look(&c.crit).and_then(|l| dxfs.iter().position(|p| *p == l));
+                let id = color_filter_look(&c.crit).and_then(|l| dxfs.iter().position(|p| *p == l).map(|i| i + dxf_off));
                 x.push_str(&format!(
                     r#"<colorFilter{}{}/>"#,
                     id.map(|i| format!(r#" dxfId="{i}""#)).unwrap_or_default(),
@@ -950,6 +994,21 @@ pub(super) fn custom_props_xml(props: &[book::CustomProp]) -> String {
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/custom-properties\" xmlns:vt=\"http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes\">",
     );
     for (i, p) in props.iter().enumerate() {
+        // A vector or an array kept as the file wrote it
+        if let book::CustomVal::Other(t, v) = &p.value {
+            if t == "xml" {
+                let link = match &p.link {
+                    Some(t) => format!(r#" linkTarget="{}""#, esc(t)),
+                    None => String::new(),
+                };
+                s.push_str(&format!(
+                    r#"<property fmtid="{{D5CDD505-2E9C-101B-9397-08002B2CF9AE}}" pid="{}" name="{}"{link}>{v}</property>"#,
+                    i + 2,
+                    esc(&p.name)
+                ));
+                continue;
+            }
+        }
         let (tag, val) = match &p.value {
             CustomVal::Text(t) => ("lpwstr".to_string(), esc(t)),
             // 数は**丸めずそのまま**。整数は小数点を付けない綴りで出す
@@ -1428,10 +1487,14 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         }
         v
     };
+    // The `dxf`s the original styles.xml already has stay as they are: table styles
+    // (`tableStyleElement/@dxfId`), tables and pivot tables point at them. The ones made here
+    // come after them, so their ids start at `dxf_off`.
+    let (orig_dxfs_inner, dxf_off) = original_dxfs(&styles_xml);
     let styles_xml = if dxf_list.is_empty() {
         styles_xml
     } else {
-        let mut dx = format!("<dxfs count=\"{}\">", dxf_list.len());
+        let mut dx = format!("<dxfs count=\"{}\">{orig_dxfs_inner}", dxf_off + dxf_list.len());
         for look in &dxf_list {
             dx.push_str("<dxf>");
             // font の中身は**順番が決まっている**(b, i, strike, u, color)。
@@ -1761,51 +1824,25 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         // The main type follows the extension being saved to: macro-enabled for .xlsm and .xltm,
         // an ordinary workbook otherwise (the project is not written there)
         ct = book::macros::retarget_main_type(&ct);
-        // 表オブジェクトの宣言は作り直す(減ったときに空の宣言を残さない)
-        while let Some(i) = ct.find(r#"<Override PartName="/xl/tables/"#) {
-            if let Some(j) = ct[i..].find("/>") {
-                ct.replace_range(i..i + j + 2, "");
-            } else {
-                break;
-            }
-        }
-        // シート本体の宣言も作り直す。**原本の部品の番号は飛んでいることが
-        // ある**(消した跡)が、こちらは並び順に sheet1..N と書き出すので、
-        // 原本の宣言をそのまま持ち越すと有る部品が漏れ、無い部品を宣言する
+        // The declarations of the tables are made again (no empty one is left when there are
+        // fewer). The sheets' too: the part numbers of the original may have gaps (removed
+        // parts) while this writes sheet1..N in order, so carrying the original declarations
+        // would miss parts that exist and declare ones that do not. The attribute order of an
+        // `Override` is free (many writers put `ContentType` first), so they are found by
+        // `PartName`, not by the text; a part declared twice makes Excel refuse the file.
+        ct = remove_overrides(&ct, |part| {
+            part.starts_with("/xl/tables/")
+                || part == "/xl/metadata.xml"
+                || (orig_ct.is_some()
+                    && (part.starts_with("/xl/worksheets/")
+                        || part.starts_with("/xl/chartsheets/")
+                        // The original theme's declaration goes with its part (above)
+                        || (part.starts_with("/xl/theme/") && is_book_theme(part.trim_start_matches('/')))))
+        });
         if orig_ct.is_some() {
-            // The original theme's declaration goes with its part (above)
-            let mut from = 0;
-            while let Some(k) = ct[from..].find(r#"<Override PartName="/xl/theme/"#) {
-                let i = from + k;
-                let Some(j) = ct[i..].find("/>") else { break };
-                let decl = &ct[i..i + j + 2];
-                let part = decl.split('"').nth(1).unwrap_or("").trim_start_matches('/').to_string();
-                if is_book_theme(&part) {
-                    ct.replace_range(i..i + j + 2, "");
-                } else {
-                    from = i + j + 2;
-                }
-            }
-            for pat in [
-                r#"<Override PartName="/xl/worksheets/"#,
-                r#"<Override PartName="/xl/chartsheets/"#,
-            ] {
-                while let Some(i) = ct.find(pat) {
-                    match ct[i..].find("/>") {
-                        Some(j) => ct.replace_range(i..i + j + 2, ""),
-                        None => break,
-                    }
-                }
-            }
             // 宣言の並び順は問われないので最後へ足す
             if let Some(p) = ct.rfind("</Types>") {
                 ct.insert_str(p, &overrides);
-            }
-        }
-        while let Some(i) = ct.find(r#"<Override PartName="/xl/metadata.xml""#) {
-            match ct[i..].find("/>") {
-                Some(j) => ct.replace_range(i..i + j + 2, ""),
-                None => break,
             }
         }
         let n_tables: usize = book.sheets.iter().map(|s| s.tables.len()).sum();
@@ -2444,7 +2481,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         // The sheet's AutoFilter, after the scenarios and before mergeCells (ECMA-376 18.3.1.99)
         if let Some(f) = &sh.filter {
             use std::io::Write;
-            let xml = auto_filter_xml(f, &dxf_list, false);
+            let xml = auto_filter_xml(f, &dxf_list, dxf_off, false);
             w.get_mut().write_all(xml.as_bytes()).unwrap();
             if let Some(st) = &f.sort {
                 w.get_mut().write_all(sort_state_xml(st).as_bytes()).unwrap();
@@ -2475,7 +2512,8 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 let dxf = dxf_list
                     .iter()
                     .position(|p| *p == r.look.dxf_part())
-                    .unwrap_or(0);
+                    .unwrap_or(0)
+                    + dxf_off;
                 let (a, b) = r.range;
                 let sq = if a == b {
                     a.a1()
@@ -2876,6 +2914,10 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                         t.total_keep.get(ci).cloned().flatten()
                     };
                     let (tattr, tbody) = total_column_xml(total_text.as_deref());
+                    // A line break, tab or carriage return in a header is written as Excel does
+                    // (`_x000a_`); a raw one in an attribute is read as a space and no longer
+                    // matches the header cell, and Excel refuses the file
+                    let nm = nm.replace('\r', "_x000d_").replace('\n', "_x000a_").replace('\t', "_x0009_");
                     if tbody.is_empty() {
                         cols.push_str(&format!(r#"<tableColumn id="{}" name="{}"{tattr}/>"#, ci + 1, esc(&nm)));
                     } else {
@@ -2901,7 +2943,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                     tot = if t.totals { 1 } else { 0 },
                     af = if t.filter {
                         match sh.table_filters.get(&t.name) {
-                            Some(f) => auto_filter_xml(f, &dxf_list, true),
+                            Some(f) => auto_filter_xml(f, &dxf_list, dxf_off, true),
                             None => format!(r#"<autoFilter ref="{r}"/>"#),
                         }
                     } else {

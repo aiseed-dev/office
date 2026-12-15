@@ -2693,8 +2693,26 @@ pub(super) fn parse_custom_props(xml: &str) -> Vec<book::CustomProp> {
         // 接頭辞は捨てて**局所名で見る**
         let Some(a) = body.find('<') else { continue };
         let Some(b) = body[a..].find('>').map(|k| a + k) else { continue };
-        let tag_full = &body[a + 1..b];
+        // The element name without attributes (`vt:vector size="1" …` is the vector)
+        let tag_full = body[a + 1..b].split(|c: char| c.is_whitespace() || c == '/').next().unwrap_or("");
         let tag = tag_full.split(':').next_back().unwrap_or(tag_full);
+        // A vector or an array holds elements, not text: it is kept as the file wrote it
+        // (`Other("xml", …)`, written back as it is). Only the `vt:` prefix is kept, since the
+        // part that is written declares that one
+        if matches!(tag, "vector" | "array") && tag_full.starts_with("vt:") {
+            let el = body[a..].trim().to_string();
+            let el = if el.contains("</vt:") { el } else { String::new() };
+            if !el.is_empty() {
+                let v = CustomVal::Other("xml".to_string(), el);
+                if let Some(k) = out.iter().position(|p: &CustomProp| p.name == name) {
+                    out[k].value = v;
+                    out[k].link = link;
+                } else {
+                    out.push(CustomProp { name, value: v, link });
+                }
+            }
+            continue;
+        }
         let inner = body[b + 1..]
             .find('<')
             .map(|k| &body[b + 1..b + 1 + k])
@@ -2894,6 +2912,11 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
     if let Ok(mut f) = zip.by_name("xl/workbook.xml") {
         let mut s = String::new();
         let _ = f.read_to_string(&mut s);
+        // The reader's byte positions do not count a BOM, and `s[at..last]` below takes the
+        // original text of a name by them: cut the BOM off first or every slice is 3 bytes early
+        if s.starts_with('\u{feff}') {
+            s.remove(0);
+        }
         let mut r = Reader::from_str(&s);
         let mut buf = Vec::new();
         let mut in_defined: Option<(String, bool, usize, Option<usize>)> = None; // (name, 属性が単純か, 原文の頭)
