@@ -5223,65 +5223,30 @@ impl Render for Calc {
                     .child(btn("numfmt-none", ui::t!("none"))))
         });
 
-        // ---- The borders list (Euro-Office: an icon and a label per row) ----
-        // A pick closes the list, as Euro-Office's does; the line style and colour rows open
-        // their own lists
+        // ---- The Borders menu (Euro-Office: icons, and the Line Style and Line Color submenus) ----
+        // A place closes the menu; the line style submenu holds drawn samples only
         let border_palette = self.border_pal.map(|(vx, vy)| {
-            let items = Calc::border_palette_items();
-            // The panel is placed at the root, in the window's coordinates
+            let items = self.border_menu_items();
+            // The menu is placed at the root, in the window's coordinates
             let (pane_x, pane_y, _, _) = self.pane_box.get();
-            let want_h = us * (items.len() as f32 * 26.0 + 24.0);
-            let wx = (vx + pane_x).max(0.0);
-            let room_w = (self.view_w_px - wx - 8.0).max(POP_MIN_W);
-            let (up, at, max_h) =
+            let want_h = ui::menu::height(&items, us);
+            let wx = (vx + pane_x).min((self.view_w_px - ui::menu::width(&items, us) - 8.0).max(0.0)).max(0.0);
+            let (up, at, _) =
                 pop_place(self.pop_top.get() + pane_y, vy + pane_y, want_h, self.view_h_px);
-            ui::picklist::panel_marks(
-                &ui::picklist::Look {
-                    bg: chrome.toolbar,
-                    border: chrome.border,
-                    fg: chrome.text,
-                    dim: chrome.text2,
-                    ghost: chrome.text3,
-                    hover: chrome.hover,
-                    accent: chrome.accent,
-                    scale: us,
-                },
-                Some(&ui::picklist::Place {
-                    x: wx,
-                    at,
-                    up,
-                    max_h,
-                    width: ui::picklist::Width::Range((us * 158.0).min(room_w), (us * 300.0).min(room_w)),
-                    grid: None,
-                }),
-                None,
-                None,
-                &items,
-                usize::MAX,
-                |_: &str| ui::picklist::Deco { swatch: None, font: None },
-                &[],
-                |key: &str| match key {
-                    "bottom_border" => Some("border-bottom"),
-                    "top_border" => Some("border-top"),
-                    "left_border" => Some("border-left"),
-                    "right_border" => Some("border-right"),
-                    "no_border" => Some("border-no"),
-                    "all_borders_grid" => Some("border-all"),
-                    "outline" => Some("border-out"),
-                    "inside_borders" => Some("border-inside"),
-                    "inside_horizontal_border" => Some("border-insidehor"),
-                    "inside_vertical_border" => Some("border-insidevert"),
-                    _ => None,
-                },
-                &[],
-                &["no_border", "inside_horizontal_border", "bp-style"],
-                cx,
-                |this: &mut Calc, key, cx| {
-                    this.border_pal_pick(key);
+            let el = ui::menu::menu_in("bordermenu", &items, self.border_sub, &chrome, us, cx,
+                |this: &mut Calc, id, _, cx| {
+                    this.border_pal_pick(id, cx);
                     cx.notify();
                 },
-            )
-            .into_any_element()
+                |this: &mut Calc, sub, cx| {
+                    let next = sub.and_then(|s| ["bp-style", "bp-color"].into_iter().find(|k| *k == s.as_ref()));
+                    if this.border_sub != next {
+                        this.border_sub = next;
+                        cx.notify();
+                    }
+                }, wx, self.view_w_px);
+            let at_y = if up { div().absolute().left(px(wx)).bottom(px(at)) } else { div().absolute().left(px(wx)).top(px(at)) };
+            at_y.child(el).into_any_element()
         });
 
         // 左右のパネル(2026-08-15)。格子の面に重ねる
@@ -6816,32 +6781,88 @@ impl Calc {
 }
 
 impl Calc {
-    /// The rows of the border palette (the Borders button's list): key and label
-    pub(crate) fn border_palette_items() -> Vec<(String, String)> {
+    /// The rows of the Borders menu (Euro-Office's drop-down): the places with their icons, then
+    /// the Line Style submenu of drawn samples (a check mark on the pen's style) and the Line Color
+    /// submenu with the colour grid.
+    pub(crate) fn border_menu_items(&self) -> Vec<ui::menu::Item> {
+        use ui::menu::Item;
+        let place = |key: &str, label: &str, icon: &str| Item::new(key.to_string(), label.to_string()).icon(icon.to_string());
+        let styles = border_styles()
+            .iter()
+            .map(|(k, _, b)| Item::line(format!("bs:{k}"), border_sample(*b)).checked(*b == self.pen_style))
+            .collect();
+        let pen = self.pen_color.map(|v| format!("{v:06X}"));
         vec![
-                ("bottom_border".into(), ui::t!("cb_bottom").to_string()),
-                ("top_border".into(), ui::t!("cb_top").to_string()),
-                ("left_border".into(), ui::t!("cb_left").to_string()),
-                ("right_border".into(), ui::t!("cb_right").to_string()),
-                ("no_border".into(), ui::t!("cb_none").to_string()),
-                ("all_borders_grid".into(), ui::t!("cb_all").to_string()),
-                ("outline".into(), ui::t!("cb_outer").to_string()),
-                ("inside_borders".into(), ui::t!("cb_inside").to_string()),
-                ("inside_horizontal_border".into(), ui::t!("cb_inside_h").to_string()),
-                ("inside_vertical_border".into(), ui::t!("cb_inside_v").to_string()),
-                ("bp-style".into(), ui::t!("cb_style").to_string()),
-                ("bp-color".into(), ui::t!("cb_color").to_string()),
-            ]
+            place("bottom_border", &ui::t!("cb_bottom"), "border-bottom"),
+            place("top_border", &ui::t!("cb_top"), "border-top"),
+            place("left_border", &ui::t!("cb_left"), "border-left"),
+            place("right_border", &ui::t!("cb_right"), "border-right"),
+            Item::separator(),
+            place("no_border", &ui::t!("cb_none"), "border-no"),
+            place("all_borders_grid", &ui::t!("cb_all"), "border-all"),
+            place("outline", &ui::t!("cb_outer"), "border-out"),
+            place("inside_borders", &ui::t!("cb_inside"), "border-inside"),
+            Item::separator(),
+            place("inside_horizontal_border", &ui::t!("cb_inside_h"), "border-insidehor"),
+            place("inside_vertical_border", &ui::t!("cb_inside_v"), "border-insidevert"),
+            Item::separator(),
+            Item::new("bp-style", ui::t!("cb_style").to_string()).submenu(styles).sub_from_top(),
+            Item::new("bp-color", ui::t!("cb_color").to_string()).palette(ui::menu::PaletteSub {
+                top: Some((ui::t!("automatic").into(), Some("000000".to_string()))),
+                theme: self.book.theme.clone(),
+                recent: self.recent_colors.clone(),
+                selected: pen,
+                extra: Vec::new(),
+                labels: ui::palette::Labels {
+                    theme: ui::t!("pal_theme_colours").into(),
+                    standard: ui::t!("pal_standard_colours").into(),
+                    recent: ui::t!("pal_recent_colours").into(),
+                    more: ui::t!("pal_more_colours").into(),
+                },
+            }),
+        ]
     }
 
-    /// A press on a row of the border palette
-    pub(crate) fn border_pal_pick(&mut self, key: &str) {
-        self.border_pal = None;
-        match key {
-            "bp-style" => self.open_border_style_pick(),
-            "bp-color" => self.open_border_color_pick(),
-            k => self.apply_borders(k),
+    /// The pressable rows of the Borders menu as `(key, label)`, the submenu rows flattened (the
+    /// colour grid by its first row). The sweep of the lists in the tests walks these.
+    pub(crate) fn border_palette_items(&self) -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        for it in self.border_menu_items() {
+            if it.divider {
+                continue;
+            }
+            if it.palette.is_some() {
+                out.push((format!("{}:top", it.id), it.label.to_string()));
+            } else if !it.sub.is_empty() {
+                out.extend(it.sub.iter().map(|s| (s.id.to_string(), format!("{} > {}", it.label, s.id))));
+            } else {
+                out.push((it.id.to_string(), it.label.to_string()));
+            }
         }
+        out
+    }
+
+    /// A press on a row of the Borders menu. A place closes the menu after it is applied; a line
+    /// style goes into the pen and leaves the menu open (Euro-Office's items stop the click).
+    pub(crate) fn border_pal_pick(&mut self, key: &str, _cx: &mut Context<Self>) {
+        if let Some(style) = key.strip_prefix("bs:") {
+            self.set_pen_style(style);
+            return;
+        }
+        if let Some(c) = key.strip_prefix("bp-color:") {
+            self.border_pal = None;
+            match c {
+                "top" => self.set_pen_color(font_colors()[0].0),
+                "more" => self.set_pen_color(ui::item!("other_type_rrggbb").0),
+                hex => {
+                    self.add_recent_color(hex);
+                    self.set_pen_color(&format!("#{hex}"));
+                }
+            }
+            return;
+        }
+        self.border_pal = None;
+        self.apply_borders(key);
     }
 }
 

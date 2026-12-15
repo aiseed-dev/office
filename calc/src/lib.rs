@@ -197,6 +197,8 @@ pub struct Calc {
     pub(crate) fonts_key: Option<(usize, u64, usize, usize, String)>,
     /// 罫線のアイコンの格子パレット(開いている位置)。掛けても閉じない
     pub(crate) border_pal: Option<(f32, f32)>,
+    /// The submenu open in the Borders menu: `bp-style` or `bp-color`
+    pub(crate) border_sub: Option<&'static str>,
     /// **操作の記録**(発注者 2026-08-15)。始めると、手でやった操作が
     /// Python の行として溜まる。止めると .py になり、編集の道具で開く。
     /// 主従が逆転した今、これが「何を書けばいいか」を教える唯一の道具。

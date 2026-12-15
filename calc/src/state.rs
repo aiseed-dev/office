@@ -380,6 +380,7 @@ impl Calc {
             cond_pend: None,
             import_pend: None,
             border_pal: None,
+            border_sub: None,
             rec: None,
             rec_fmt_partial: false,
             rec_sel: None,

@@ -341,6 +341,13 @@ impl Host for Calc {
                 self.press = Some(format!("opt:{id}"));
                 Some("{\"ok\":true}".into())
             }
+            // Opens the submenu `bp-style` or `bp-color` of the open Borders menu (hovering
+            // cannot be sent from outside); anything else closes the submenu
+            "border_sub" => {
+                let id = _o.str("id").unwrap_or_default();
+                self.border_sub = ["bp-style", "bp-color"].into_iter().find(|k| *k == id);
+                Some("{\"ok\":true}".into())
+            }
             // いまのリボンの段と、押せるボタンの窓の中での場所。
             // **画素を見比べずに位置を検算する**ためにここから読む
             "ribbon" => {

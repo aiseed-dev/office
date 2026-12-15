@@ -234,7 +234,7 @@ enum Step {
     Pick(String),
     /// An entry of a menu (`menu_action`)
     Menu(String),
-    /// A row of the border palette
+    /// A row of the Borders menu
     Border(String),
     /// A cell style of the gallery
     Style(String),
@@ -261,7 +261,7 @@ fn shown(this: &Calc) -> Shown {
         return Shown::Rib(k, e);
     }
     if this.border_pal.is_some() {
-        return Shown::Border(Calc::border_palette_items());
+        return Shown::Border(this.border_palette_items());
     }
     if this.gallery_open {
         return Shown::Gallery(this.style_entries().into_iter().map(|e| (e.key, e.label)).collect());
@@ -279,7 +279,7 @@ fn apply_step(this: &mut Calc, window: &mut gpui::Window, cx: &mut gpui::Context
             this.apply_pick(k, cx);
         }
         Step::Menu(id) => this.menu_action(id, window, cx),
-        Step::Border(k) => this.border_pal_pick(k),
+        Step::Border(k) => this.border_pal_pick(k, cx),
         Step::Style(k) => {
             this.gallery_open = false;
             this.apply_style(k);
@@ -784,6 +784,8 @@ const PICK_KIND_UNREACHED: &[(&str, &str)] = &[
     ("sort-expand", "asked when sorting a selection with data next to it"),
     ("subtotal-agg-pick", "asked inside the subtotal form"),
     ("unhide", "needs a hidden sheet"),
+    ("border-style-pick", "opened from the line style field of the Cell settings panel"),
+    ("border-color-pick", "opened from the line colour field of the Cell settings panel"),
     ("f-export", "File > Download as: every entry writes a file through a native save dialog"),
 ];
 

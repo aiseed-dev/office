@@ -58,6 +58,12 @@ pub struct Item {
     /// A colour grid as the submenu of the row (`ui::palette`). A press gives the view the id
     /// `<row id>:top` (the first row), `<row id>:RRGGBB`, `<row id>:more` or `<row id>:x:<key>`.
     pub palette: Option<PaletteSub>,
+    /// A row that shows a drawn line instead of a label (the line style submenu of the Borders
+    /// menu): the name of the picture, see [`line_picture`]
+    pub line: Option<&'static str>,
+    /// The submenu opens level with the top of the menu instead of its row (a tall submenu of
+    /// a row near the bottom of the window)
+    pub sub_from_top: bool,
 }
 
 /// What the colour grid of a row shows (the owned form of `palette::Spec`).
@@ -106,6 +112,10 @@ impl Item {
     pub fn gallery(id: impl Into<SharedString>, groups: Vec<GalleryGroup>) -> Item {
         Item { id: id.into(), enabled: true, gallery: groups, ..Default::default() }
     }
+    /// A row that shows the line picture `name` (see [`line_picture`]) and no text
+    pub fn line(id: impl Into<SharedString>, name: &'static str) -> Item {
+        Item { id: id.into(), enabled: true, line: Some(name), ..Default::default() }
+    }
     pub fn heading(label: impl Into<SharedString>) -> Item {
         Item { label: label.into(), heading: true, enabled: false, ..Default::default() }
     }
@@ -136,6 +146,10 @@ impl Item {
         self.palette = Some(p);
         self
     }
+    pub fn sub_from_top(mut self) -> Item {
+        self.sub_from_top = true;
+        self
+    }
     pub fn submenu(mut self, items: Vec<Item>) -> Item {
         self.sub = items;
         self
@@ -158,7 +172,51 @@ pub mod size {
 }
 
 fn shifted(items: &[Item]) -> bool {
-    items.iter().any(|i| i.icon.is_some() || i.checked)
+    items.iter().any(|i| i.icon.is_some() || i.checked || i.line.is_some())
+}
+
+/// Euro-Office's pictures of the border line styles (`BorderSize.svg`): name, width of the
+/// picture, height in px, and the runs `[from, to)` that are drawn. They are shown 60 px wide
+/// in a 3 px tall box, centred; a picture is never scaled. `double` is the one picture the
+/// file does not have (Euro-Office offers no double line): two 1 px lines with 1 px between.
+const LINE_PICTURES: &[(&str, u32, u32, &[(u32, u32)])] = &[
+    ("solid-s", 60, 1, &[(0, 60)]),
+    ("dots-s", 59, 1, &[(0, 1), (2, 3), (4, 5), (6, 7), (8, 9), (10, 11), (12, 13), (14, 15), (16, 17), (18, 19), (20, 21), (22, 23), (24, 25), (26, 27), (28, 29), (30, 31), (32, 33), (34, 35), (36, 37), (38, 39), (40, 41), (42, 43), (44, 45), (46, 47), (48, 49), (50, 51), (52, 53), (54, 55), (56, 57), (58, 59)]),
+    ("dashes-s", 58, 1, &[(0, 2), (4, 6), (8, 10), (12, 14), (16, 18), (20, 22), (24, 26), (28, 30), (32, 34), (36, 38), (40, 42), (44, 46), (48, 50), (52, 54), (56, 58)]),
+    ("dashes-m", 59, 1, &[(0, 3), (4, 7), (8, 11), (12, 15), (16, 19), (20, 23), (24, 27), (28, 31), (32, 35), (36, 39), (40, 43), (44, 47), (48, 51), (52, 55), (56, 59)]),
+    ("dash-dot-s", 60, 1, &[(0, 9), (12, 15), (18, 27), (30, 33), (36, 45), (48, 51), (54, 60)]),
+    ("dash-dot-dot-s", 57, 1, &[(0, 9), (12, 15), (18, 21), (24, 33), (36, 39), (42, 45), (48, 57)]),
+    ("solid-m", 60, 2, &[(0, 60)]),
+    ("dashes-l", 57, 2, &[(0, 9), (12, 21), (24, 33), (36, 45), (48, 57)]),
+    ("dash-dot-m", 60, 2, &[(0, 9), (12, 15), (18, 27), (30, 33), (36, 45), (48, 51), (54, 60)]),
+    ("dash-dot-dot-m", 57, 2, &[(0, 9), (12, 15), (18, 21), (24, 33), (36, 39), (42, 45), (48, 57)]),
+    ("solid-l", 60, 3, &[(0, 60)]),
+];
+
+/// The width of a line picture row's drawing box, px at 100%
+const LINE_BOX_W: f32 = 60.0;
+/// The height of the box the picture is centred in, px at 100%
+const LINE_BOX_H: f32 = 3.0;
+
+/// The rectangles `(x, y, w, h)` in px at 100% of the line picture `name`, relative to the
+/// top left of the 60 x 3 px box. Empty for a name without a picture.
+pub fn line_picture(name: &str) -> Vec<(f32, f32, f32, f32)> {
+    if name == "double" {
+        return vec![(0.0, 0.0, LINE_BOX_W, 1.0), (0.0, 2.0, LINE_BOX_W, 1.0)];
+    }
+    let Some((_, w, h, runs)) = LINE_PICTURES.iter().find(|p| p.0 == name) else { return Vec::new() };
+    // The picture is centred in the box, as `xMidYMid meet` places it
+    let (dx, dy) = (((LINE_BOX_W - *w as f32) / 2.0).floor(), ((LINE_BOX_H - *h as f32) / 2.0).floor());
+    runs.iter().map(|(a, b)| (dx + *a as f32, dy, (*b - *a) as f32, *h as f32)).collect()
+}
+
+/// The drawn line of a line picture row.
+fn line_view(name: &str, c: &Chrome, s: f32) -> Div {
+    let mut d = div().relative().flex_none().w(px(s * LINE_BOX_W)).h(px(s * LINE_BOX_H));
+    for (x, y, w, h) in line_picture(name) {
+        d = d.child(div().absolute().left(px(s * x)).top(px(s * y)).w(px(s * w)).h(px(s * h)).bg(c.text));
+    }
+    d
 }
 
 /// The height of a menu with these items, px.
@@ -190,12 +248,17 @@ pub fn width(items: &[Item], scale: f32) -> f32 {
             if !i.gallery.is_empty() {
                 return gallery_width(&i.gallery);
             }
+            if i.line.is_some() {
+                return left + LINE_BOX_W + size::PAD_X;
+            }
             let sc = i.shortcut.as_ref().map_or(0.0, |s| em(s) + 24.0);
             let sub = if i.sub.is_empty() { 0.0 } else { 20.0 };
             left + em(&i.label) + sc + sub + size::PAD_X
         })
         .fold(0.0, f32::max);
-    scale * w.max(size::MIN_W) + 2.0
+    // A menu of line pictures is as narrow as Euro-Office's (min-width 100 px)
+    let min = if items.iter().filter(|i| !i.divider).all(|i| i.line.is_some()) { 100.0 } else { size::MIN_W };
+    scale * w.max(min) + 2.0
 }
 
 /// Space around a gallery's cells, px at 100%
@@ -453,7 +516,11 @@ fn rows<V: 'static>(
             }
             row = row.child(cell);
         }
-        row = row.child(div().flex_1().min_w(px(0.0)).whitespace_nowrap().overflow_hidden().child(it.label.clone()));
+        if let Some(name) = it.line {
+            row = row.child(div().flex_1().min_w(px(0.0)).child(line_view(name, &c, s)));
+        } else {
+            row = row.child(div().flex_1().min_w(px(0.0)).whitespace_nowrap().overflow_hidden().child(it.label.clone()));
+        }
         if let Some(sc) = &it.shortcut {
             row = row.child(div().ml(px(s * 24.0)).text_color(c.text3).whitespace_nowrap().child(sc.clone()));
         }
@@ -521,7 +588,9 @@ fn rows<V: 'static>(
             let keep: OnSub<V> = Rc::new(|_, _, _| {});
             let inner = rows(&SharedString::from(format!("{id}-{n}s")), &it.sub, None, &c, s, cx, on_pick.clone(), keep, sub_x.zip(at.map(|a| a.1)));
             let off = if left { -sw + 1.0 } else { w - 1.0 };
-            row = row.child(gpui::deferred(div().absolute().left(px(off)).top(px(-s * (size::PAD_Y + 1.0))).child(inner)).with_priority(2));
+            // Level with the top of the menu: the height of the rows before this one is taken back
+            let above: f32 = if it.sub_from_top { height(&items[..n], 1.0) - 2.0 - 2.0 * size::PAD_Y } else { 0.0 };
+            row = row.child(gpui::deferred(div().absolute().left(px(off)).top(px(-s * (size::PAD_Y + 1.0 + above))).child(inner)).with_priority(2));
         }
         col = col.child(row);
     }
@@ -553,6 +622,20 @@ mod tests {
         assert!(!shifted(&[Item::new("a", "A")]));
         assert!(shifted(&[Item::new("a", "A").icon("cut")]));
         assert!(shifted(&[Item::new("a", "A"), Item::new("b", "B").checked(true)]));
+    }
+
+    #[test]
+    fn line_pictures_follow_euro_office() {
+        // Thin: one 60 x 1 run, centred in the 3 px box
+        assert_eq!(line_picture("solid-s"), vec![(0.0, 1.0, 60.0, 1.0)]);
+        // Thick fills the box
+        assert_eq!(line_picture("solid-l"), vec![(0.0, 0.0, 60.0, 3.0)]);
+        // Hair: 30 dots of 1 px, the picture is 59 wide so it moves 0 px
+        assert_eq!(line_picture("dots-s").len(), 30);
+        assert_eq!(line_picture("double").len(), 2);
+        assert!(line_picture("nothing").is_empty());
+        let rows = vec![Item::line("a", "solid-s"), Item::line("b", "solid-m").checked(true)];
+        assert_eq!(width(&rows, 1.0), 32.0 + 60.0 + 20.0 + 2.0);
     }
 
     #[test]

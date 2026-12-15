@@ -1307,6 +1307,26 @@ pub(crate) fn border_styles() -> Vec<(&'static str, &'static str, book::BStyle)>
     ]
 }
 
+/// The picture of a line style in the Borders menu (Euro-Office's `BorderSize.svg`; the double
+/// line, which Euro-Office does not offer, is drawn as two thin lines). See `ui::menu::line_picture`.
+pub(crate) fn border_sample(b: book::BStyle) -> &'static str {
+    use book::BStyle;
+    match b {
+        BStyle::Hair => "dots-s",
+        BStyle::Dotted => "dashes-s",
+        BStyle::Dashed => "dashes-m",
+        BStyle::DashDot => "dash-dot-s",
+        BStyle::DashDotDot => "dash-dot-dot-s",
+        BStyle::Medium => "solid-m",
+        BStyle::MediumDashed => "dashes-l",
+        BStyle::MediumDashDot => "dash-dot-m",
+        BStyle::MediumDashDotDot => "dash-dot-dot-m",
+        BStyle::Thick => "solid-l",
+        BStyle::Double => "double",
+        _ => "solid-s",
+    }
+}
+
 /// 罫線を掛ける**場所**の9種(罫線パレットの見出し・ツールチップ)。
 /// 太さ・線種・色はペンだけが決める — ここは場所しか言わない。
 /// **鍵は日本語のまま** — [`Calc::apply_borders`] の照合はこの鍵で行う

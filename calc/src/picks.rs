@@ -760,48 +760,6 @@ impl Calc {
                     return; // パネルの確定まで
                 }
             }
-            "border-pick" => {
-                match v {
-                    "→ 線のスタイル…" => {
-                        let at = self.pop_anchor();
-                        // 「✓ 」は今のペンの印 — 見出しにだけ付ける(鍵は素のまま)
-                        let items: Vec<(String, String)> = border_styles()
-                            .iter()
-                            .map(|(k, l, b)| {
-                                let label = if *b == self.pen_style {
-                                    format!("✓ {l}")
-                                } else {
-                                    l.to_string()
-                                };
-                                (k.to_string(), label)
-                            })
-                            .collect();
-                        self.pick_note = Some(ui::t!("line_style_goes_into").into());
-                        self.pick_kind = "border-style-pick";
-                        self.pick = Some((items, at));
-                        return;
-                    }
-                    "→ 線の色…" => {
-                        let at = self.pop_anchor();
-                        let mut items: Vec<(String, String)> = font_colors()
-                            .iter()
-                            .map(|(k, l, _)| (k.to_string(), l.to_string()))
-                            .collect();
-                        items.extend(menu(&[ui::item!("other_type_rrggbb")]));
-                        self.pick_note = Some(ui::t!("line_colour_goes_into").into());
-                        self.pick_kind = "border-color-pick";
-                        self.pick = Some((items, at));
-                        return;
-                    }
-                    _ => {
-                        self.apply_borders(v);
-                        // パネルは開いたまま — 外枠→内側…と連打で組み立てる
-                        // (閉じるのは Esc かパネルの外。発注者報告 2026-08-08)
-                        self.run_cmd("borders", cx);
-                        return;
-                    }
-                }
-            }
             // The lists and colour grids of the shape settings in the right panel
             "shape-fill-type" => {
                 let keep = self.shape_sel.and_then(|i| self.sheet().shapes_new.get(i)).and_then(|sp| sp.fill.clone());
@@ -861,33 +819,8 @@ impl Calc {
                 self.shape_edit(move |sp| sp.shadow = on);
                 self.status = if on { ui::t!("added_shadow").into() } else { ui::t!("removed_shadow").into() };
             }
-            "border-style-pick" => {
-                if let Some((_, label, b)) = border_styles().iter().find(|(k, _, _)| *k == v) {
-                    self.pen_style = *b;
-                    // 鍵ではなく見出し(訳した文に日本語を混ぜない)
-                    self.status =
-                        ui::tf!("line_style_applies_when", label).into();
-                }
-            }
-            "border-color-pick" => {
-                if v.starts_with("other") {
-                    let cur = self.pen_color.map(|v| format!("{v:06X}"));
-                    self.open_color_dlg("border-color-rgb", cur);
-                    return; // pick_kind stays until the window is closed
-                }
-                if let Some(hx) = v.strip_prefix('#') {
-                    self.pen_color = u32::from_str_radix(hx, 16).ok();
-                    self.status = ui::tf!("line_colour_applies_when", format!("#{hx}")).into();
-                    return;
-                }
-                if let Some((_, label, hx)) = font_colors().iter().find(|(k, _, _)| *k == v) {
-                    self.pen_color =
-                        hx.and_then(|h| u32::from_str_radix(h, 16).ok());
-                    // 鍵ではなく見出し(訳した文に日本語を混ぜない)
-                    self.status =
-                        ui::tf!("line_colour_applies_when", label).into();
-                }
-            }
+            "border-style-pick" => self.set_pen_style(v),
+            "border-color-pick" => self.set_pen_color(v),
             // 変更履歴の一覧。選んだらその場所へ跳ぶ(戻す機能ではない)。
             // 先頭の「記録を始める」だけは新しい記録を始める
             "changes-pick" => {
@@ -3383,6 +3316,34 @@ impl Calc {
     }
 
     /// 罫線を選択に掛ける(ペンの線種・色で)。which は一覧の項目名
+    /// Puts the line style with the key `v` (a key of `border_styles`) into the pen.
+    pub(crate) fn set_pen_style(&mut self, v: &str) {
+        if let Some((_, label, b)) = border_styles().iter().find(|(k, _, _)| *k == v) {
+            self.pen_style = *b;
+            // The label, not the key (a translated sentence must not carry Japanese)
+            self.status = ui::tf!("line_style_applies_when", label).into();
+        }
+    }
+
+    /// Puts a line colour into the pen: a key of `font_colors`, `#RRGGBB`, or the "More colors"
+    /// row (which opens the colour window; `pick_kind` stays until the window is closed).
+    pub(crate) fn set_pen_color(&mut self, v: &str) {
+        if v.starts_with("other") {
+            let cur = self.pen_color.map(|v| format!("{v:06X}"));
+            self.open_color_dlg("border-color-rgb", cur);
+            return;
+        }
+        if let Some(hx) = v.strip_prefix('#') {
+            self.pen_color = u32::from_str_radix(hx, 16).ok();
+            self.status = ui::tf!("line_colour_applies_when", format!("#{hx}")).into();
+            return;
+        }
+        if let Some((_, label, hx)) = font_colors().iter().find(|(k, _, _)| *k == v) {
+            self.pen_color = hx.and_then(|h| u32::from_str_radix(h, 16).ok());
+            self.status = ui::tf!("line_colour_applies_when", label).into();
+        }
+    }
+
     /// 線のスタイルのパネル(ペンに入る)。罫線パレットからも来る
     pub(crate) fn open_border_style_pick(&mut self) {
         let at = self.pop_anchor();
