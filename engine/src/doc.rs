@@ -3497,6 +3497,11 @@ pub struct HeadFoot {
     /// (2026-09-01 発注者「document_4 でも囲みが表示できていない」)。
     /// **すべての紙に出します** — ヘッダーとはそういうものです
     pub anchors: Vec<String>,
+    /// For each of `anchors`, the index (among the part's paragraphs) of the
+    /// paragraph that holds it. A shape placed relative to its paragraph
+    /// starts below the paragraphs before it. May be shorter than `anchors`
+    /// (a missing entry means the first paragraph).
+    pub anchor_para: Vec<usize>,
     /// **表を持つヘッダー・フッターの中身**(2026-09-20)。`paragraphs` は
     /// 段落を平らに並べた物で、表の枠と欄の位置を持てません。表のある部品
     /// (Word のテンプレートの多くが日付・題・頁番号を 1 行の表に入れます)は

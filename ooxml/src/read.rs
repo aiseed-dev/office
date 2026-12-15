@@ -623,11 +623,7 @@ pub fn read<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
             hf.part = Some(part);
             // **この部品の図形も運びます**(2026-09-01)。紙の飾り枠は
             // ヘッダーに置かれます。段落の控えから集めます
-            hf.anchors = hdoc
-                .paragraphs()
-                .flat_map(|p| p.anchors.iter().cloned())
-                .filter(|a| a.contains("<w:drawing") || a.contains("<w:pict"))
-                .collect();
+            (hf.anchors, hf.anchor_para) = hf_anchors_of(&hdoc);
             if hdoc.tables().next().is_some() {
                 rep.note(&format!("{which}の表(編集できないが保存では残る)"));
                 // It is printed all the same, laid out from its blocks as the
@@ -659,11 +655,7 @@ pub fn read<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
             let hmedia = part_media(&mut zip, &part, &media);
             let (hdoc, hrep) = parse_document_with(&hxml, &hmedia);
             let mut hf = kumihan::HeadFoot { part: Some(part), ..Default::default() };
-            hf.anchors = hdoc
-                .paragraphs()
-                .flat_map(|p| p.anchors.iter().cloned())
-                .filter(|a| a.contains("<w:drawing") || a.contains("<w:pict"))
-                .collect();
+            (hf.anchors, hf.anchor_para) = hf_anchors_of(&hdoc);
             hf.paragraphs = hdoc.paragraphs().cloned().collect();
             if hf.paragraphs.is_empty() {
                 hf.paragraphs.push(Paragraph::default());
@@ -1584,6 +1576,18 @@ pub(super) fn wrap_with_ns(raw: &str, decls: &std::collections::BTreeMap<String,
     // よって skip_self は立てない(内と外で同じ接頭辞を宣言しても壊れない)
     let attrs = ns_attrs(raw, decls, false)?;
     Some(format!("<w:r{attrs}>{raw}</w:r>"))
+}
+
+/// The drawings of a header or footer part with the index of the paragraph that holds each.
+fn hf_anchors_of(hdoc: &kumihan::Document) -> (Vec<String>, Vec<usize>) {
+    let (mut anchors, mut paras) = (Vec::new(), Vec::new());
+    for (k, p) in hdoc.paragraphs().enumerate() {
+        for a in p.anchors.iter().filter(|a| a.contains("<w:drawing") || a.contains("<w:pict")) {
+            anchors.push(a.clone());
+            paras.push(k);
+        }
+    }
+    (anchors, paras)
 }
 
 /// 数式(OMML)の原文を、段落の控え(anchors)に置ける形にする。
@@ -6804,7 +6808,24 @@ fn shape_look(a: &str, palette: &[String], lines: &[f32]) -> Option<book::SheetS
         } else {
             None
         };
-        let from_line = if sp.fill.is_none() && !ln_nashi { ln_at.and_then(|i| a[i..].find("<a:alpha val=\"").map(|j| i + j)) } else { None };
+        // The outline's own opacity: only inside `<a:ln>`, and not in its `a:extLst`
+        // (`a14:hiddenLine` is a fallback for consumers that lack the property).
+        let ln_end = ln_at.map(|i| {
+            let e = a[i..].find("</a:ln>").map(|e| i + e).unwrap_or(a.len());
+            a[i..e].find("<a:extLst").map(|x| i + x).unwrap_or(e)
+        });
+        let from_ln = ln_at.zip(ln_end).and_then(|(i, e)| a[i..e].find("<a:alpha val=\"").map(|j| i + j));
+        sp.line_alpha = Some(if ln_nashi {
+            1.0
+        } else {
+            from_ln
+                .and_then(|i| {
+                    let s2 = i + 14;
+                    a[s2..].find('"').and_then(|e| a[s2..s2 + e].parse::<f32>().ok())
+                })
+                .map_or(1.0, |v| (v / 100_000.0).clamp(0.0, 1.0))
+        });
+        let from_line = if sp.fill.is_none() && !ln_nashi { from_ln } else { None };
         if let Some(i) = from_fill.or(from_line) {
             let s2 = i + 14;
             if let Some(e) = a[s2..].find('"') {

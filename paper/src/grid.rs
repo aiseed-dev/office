@@ -3466,7 +3466,7 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
                 for i in 0..ends {
                     let (x1, y1) = p.pts[i];
                     let (x2, y2) = p.pts[(i + 1) % p.pts.len()];
-                    l1.line_dash(x1, y1, x2, y2, pen_w, pen, usu, kizami.clone());
+                    l1.line_dash(x1, y1, x2, y2, pen_w, pen, sp.line_alpha.unwrap_or(usu).clamp(0.0, 1.0), kizami.clone());
                 }
             }
         }

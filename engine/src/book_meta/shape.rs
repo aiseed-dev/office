@@ -33,6 +33,8 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("dash", "line-dash"),
     ("line_w", "line-width"),
     ("alpha", "alpha"),
+    // The outline's own opacity, when it differs from the fill's (docx)
+    ("line_alpha", "line-alpha"),
     ("shadow", "shadow"),
     // 束(グループ)の番号。0 は束ねていない(2026-08-29)
     ("group", "group"),
@@ -105,6 +107,9 @@ pub fn to_rows(s: &SheetShape) -> Vec<(&'static str, String)> {
             put(k, x.clone());
         }
     }
+    if let Some(a) = s.line_alpha {
+        put("line_alpha", num(a));
+    }
     if s.z != d.z {
         put("z", s.z.to_string());
     }
@@ -154,6 +159,7 @@ pub fn from_rows(rows: &[(String, String)]) -> SheetShape {
             "dy_px" => s.dy_px = v.parse().unwrap_or(s.dy_px),
             "line_w" => s.line_w = v.parse().unwrap_or(s.line_w),
             "alpha" => s.alpha = v.parse().unwrap_or(s.alpha),
+            "line_alpha" => s.line_alpha = v.parse().ok(),
             "rot" => s.rot = v.parse().unwrap_or(s.rot),
             "base" => s.base = v.parse().unwrap_or(s.base),
             "shadow" => s.shadow = yes,

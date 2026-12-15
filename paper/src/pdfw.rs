@@ -600,7 +600,14 @@ pub fn write_pages_fonts<W: std::io::Write>(
             order.extend(page.polys.iter().enumerate().filter(|(_, g)| inz(g.z)).map(|(k, g)| (g.z, 1u8, k)));
             order.extend(page.paths.iter().enumerate().filter(|(_, m)| inz(m.z)).map(|(k, m)| (m.z, 2u8, k)));
             order.extend(img_ids[i].iter().enumerate().filter(|(_, (_, im))| inz(im.z)).map(|(k, (_, im))| (im.z, 3u8, k)));
+            // Rules join the same z order (after the fills and pictures of their z), so
+            // a shape's outline is drawn right after its own fill and a later shape's
+            // fill covers it (Word's manuscript-paper grid hides row lines with white strips)
+            order.extend(page.rules.iter().enumerate().filter(|(_, r)| inz(r.z)).map(|(k, r)| (r.z, 4u8, k)));
             order.sort_unstable();
+            let mut pen: Option<((f32, f32, f32), f32)> = None;
+            // Dash pattern of the previous rule; reset for solid rules
+            let mut kizami: Option<Vec<f32>> = None;
             for (_, kind, k) in order {
                 match kind {
                     // 四角の塗り
@@ -664,6 +671,26 @@ pub fn write_pages_fonts<W: std::io::Write>(
                         michi_kaku(&mut c, &page.paths[k], pt);
                         fill_now = None;
                     }
+                    // A rule (cell border, outline of a shape, underline)
+                    4 => {
+                        let r = &page.rules[k];
+                        usu(&mut c, &mut usu_now, r.a);
+                        if pen != Some((r.rgb, r.w_mm)) {
+                            c.set_stroke_rgb(r.rgb.0, r.rgb.1, r.rgb.2);
+                            c.set_line_width(pt(r.w_mm));
+                            pen = Some((r.rgb, r.w_mm));
+                        }
+                        if kizami != r.dash {
+                            match &r.dash {
+                                Some(d) => { c.set_dash_pattern(d.iter().map(|v| pt(*v)), 0.0); }
+                                None => { c.set_dash_pattern([], 0.0); }
+                            }
+                            kizami = r.dash.clone();
+                        }
+                        c.move_to(pt(r.x1_mm), pt(r.y1_mm));
+                        c.line_to(pt(r.x2_mm), pt(r.y2_mm));
+                        c.stroke();
+                    }
                     // 置いた絵
                     _ => {
                         let im = img_ids[i][k].1;
@@ -687,36 +714,14 @@ pub fn write_pages_fonts<W: std::io::Write>(
                     }
                 }
             }
+            if kizami.is_some() {
+                c.set_dash_pattern([], 0.0);
+            }
             // A path is drawn inside `q`/`Q`, which puts back the colours it set.
             // Its alpha is set outside (just before `michi_kaku`), so `Q` keeps
             // it and the tracked alpha stays right: forgetting it here made the
             // writer skip putting the page back to opaque, and every rule and
             // letter after a see-through shape came out see-through (2026-09-29)
-            // **罫線を先に引きます**(字の下)
-            let mut pen: Option<((f32, f32, f32), f32)> = None;
-            // 破線の刻み。前の線の分が残らないよう、実線のときは戻します
-            let mut kizami: Option<Vec<f32>> = None;
-            for r in page.rules.iter().filter(|r| inz(r.z)) {
-                usu(&mut c, &mut usu_now, r.a);
-                if pen != Some((r.rgb, r.w_mm)) {
-                    c.set_stroke_rgb(r.rgb.0, r.rgb.1, r.rgb.2);
-                    c.set_line_width(pt(r.w_mm));
-                    pen = Some((r.rgb, r.w_mm));
-                }
-                if kizami != r.dash {
-                    match &r.dash {
-                        Some(d) => { c.set_dash_pattern(d.iter().map(|v| pt(*v)), 0.0); }
-                        None => { c.set_dash_pattern([], 0.0); }
-                    }
-                    kizami = r.dash.clone();
-                }
-                c.move_to(pt(r.x1_mm), pt(r.y1_mm));
-                c.line_to(pt(r.x2_mm), pt(r.y2_mm));
-                c.stroke();
-            }
-            if kizami.is_some() {
-                c.set_dash_pattern([], 0.0);
-            }
             // Text highlights go under the letters, opaque (Word draws them so)
             usu(&mut c, &mut usu_now, 1.0);
             for p in page.pieces.iter().filter(|p| inz(p.z)) {
@@ -1249,6 +1254,24 @@ mod tests {
         assert!(b.find(red).expect("behind") < b.find("BT").expect("text"), "{b}");
         let b = body(vec![poly((1.0, 0.0, 0.0), FRONT + 256), poly((0.0, 0.0, 1.0), FRONT + 128)]);
         assert!(b.find(blue).expect("blue") < b.find(red).expect("red"), "{b}");
+    }
+
+    /// **A shape's outline is drawn right after its own fill and under the next
+    /// shape's fill** (the rules join the z order of the fills). Word's
+    /// manuscript-paper grid covers its row lines with white strips drawn later.
+    #[test]
+    fn a_later_fill_covers_an_earlier_rule() {
+        let leaf = Leaf {
+            fills: vec![Fill { z: 2, x_mm: 10.0, y_mm: 10.0, w_mm: 20.0, h_mm: 20.0, rgb: (1.0, 1.0, 1.0), a: 1.0 }],
+            rules: vec![Rule { z: 1, x1_mm: 5.0, y1_mm: 20.0, x2_mm: 50.0, y2_mm: 20.0, w_mm: 0.3, rgb: (1.0, 0.0, 0.0), ..Default::default() }],
+            ..Default::default()
+        };
+        let mut out = Vec::new();
+        write_pages(&[leaf], 210.0, 297.0, &font(), &mut out).expect("PDF が出ない");
+        let body = unpack(&out);
+        let rule = body.find("1 0 0 RG").expect("the rule");
+        let fill = body.find("1 1 1 rg").expect("the fill");
+        assert!(rule < fill, "{body}");
     }
 
     /// A gradient piece is painted with an axial shading inside its outline,

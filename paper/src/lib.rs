@@ -2190,6 +2190,25 @@ mod tests {
         assert_eq!(lines(2).iter().map(|l| l.text()).collect::<Vec<_>>().join("|"), "奇");
     }
 
+    /// **A header shape anchored to its paragraph starts below the paragraphs before it**
+    /// (`relativeFrom="paragraph"`, ECMA-376 20.4.2.11): the height of the first `n` header
+    /// paragraphs is what the shape is pushed down by.
+    #[test]
+    fn paragraphs_above_a_header_anchor_push_it_down() {
+        use kumihan::{HeadFoot, Paragraph, Run};
+        let para = Paragraph {
+            runs: vec![Run { text: "見出し".into(), size_pt: None, font: None, fmt: Default::default() }],
+            line_spacing: 1.0,
+            ..Default::default()
+        };
+        let hf = HeadFoot { paragraphs: vec![para.clone(), para.clone(), para.clone(), para], ..Default::default() };
+        let d = Document::plain("x");
+        let h = |n| hf_paras_above_mm(&d, &hf, n);
+        assert_eq!(h(0), 0.0);
+        assert!(h(1) > 3.0, "{}", h(1));
+        assert!((h(3) - 3.0 * h(1)).abs() < 0.01, "{} {}", h(3), h(1));
+    }
+
     /// A taller header on the even pages pushes the body of the even pages only, and the odd
     /// pages go on with the height of their own header (ECMA-376 17.6.11); the page's number
     /// decides which is which, also where a section restarts the numbering
@@ -2757,6 +2776,7 @@ mod hf_tests {
             paragraphs: Document::plain(t).paragraphs().cloned().collect(),
             part: None,
             anchors: Vec::new(),
+            anchor_para: Vec::new(),
             blocks: Vec::new(),
         };
         d.header = hf("頭の字");
@@ -2784,6 +2804,7 @@ mod hf_tests {
                 .paragraphs().cloned().collect(),
             part: None,
             anchors: Vec::new(),
+            anchor_para: Vec::new(),
             blocks: Vec::new(),
         };
         let mut buf = Vec::new();
@@ -4287,24 +4308,7 @@ pub fn layout_doc(d: &kumihan::Document, opts: &DocOpts, run_fonts: &[(String, V
     // and its spacing and line spacing with `w:basedOn` followed and the
     // document defaults (`w:docDefaults/w:pPrDefault`) under them. A
     // paragraph that names no style takes the default paragraph style
-    let kitei_id = d
-        .styles
-        .iter()
-        .chain(d.styles_new.iter())
-        .find(|s| s.default && s.kind == "paragraph")
-        .map(|s| s.id.clone());
-    let sty = |id: Option<&str>| {
-        let mut para = id
-            .or(kitei_id.as_deref())
-            .and_then(|i| d.style_matome(i))
-            .map(|(_, pl)| pl)
-            .unwrap_or_default();
-        para.space_after_pt = para.space_after_pt.or(d.space_after_pt);
-        if para.line_spacing.is_none() && para.line_pt.is_none() {
-            para.line_spacing = d.line_spacing;
-        }
-        kumihan::HfStyle { size_pt: d.style_pt(id), para, odf: d.odf_source }
-    };
+    let sty = hf_style_fn(d);
     let raw = page;
     // An odt's header or footer is measured with the styles under its paragraphs
     let push = |hf: &kumihan::HeadFoot, pg: &kumihan::PageSetup, footer: bool| -> f32 {
@@ -5643,6 +5647,64 @@ fn diagram_copies(doc: &kumihan::Document) -> Vec<&str> {
         .collect()
 }
 
+/// What a header or footer paragraph's style gives it: its size, and its spacing and
+/// line spacing with `w:basedOn` followed and the document defaults
+/// (`w:docDefaults/w:pPrDefault`) under them. A paragraph that names no style takes the
+/// default paragraph style.
+fn hf_style_fn(d: &kumihan::Document) -> impl Fn(Option<&str>) -> kumihan::HfStyle + '_ {
+    let kitei_id = d
+        .styles
+        .iter()
+        .chain(d.styles_new.iter())
+        .find(|s| s.default && s.kind == "paragraph")
+        .map(|s| s.id.clone());
+    move |id: Option<&str>| {
+        let mut para = id
+            .or(kitei_id.as_deref())
+            .and_then(|i| d.style_matome(i))
+            .map(|(_, pl)| pl)
+            .unwrap_or_default();
+        para.space_after_pt = para.space_after_pt.or(d.space_after_pt);
+        if para.line_spacing.is_none() && para.line_pt.is_none() {
+            para.line_spacing = d.line_spacing;
+        }
+        kumihan::HfStyle { size_pt: d.style_pt(id), para, odf: d.odf_source }
+    }
+}
+
+/// The height (mm) of the first `n` paragraphs of a header part: where its `n`-th paragraph
+/// starts below the first one. A shape anchored `relativeFrom="paragraph"` counts from its own
+/// paragraph (ECMA-376 20.4.2.11 `wp:positionV`), so the paragraphs above it push it down.
+fn hf_paras_above_mm(doc: &kumihan::Document, hf: &kumihan::HeadFoot, n: usize) -> f32 {
+    if n == 0 {
+        return 0.0;
+    }
+    let mut cut = hf.clone();
+    if cut.blocks.is_empty() {
+        cut.paragraphs.truncate(n);
+    } else {
+        let mut seen = 0;
+        let mut keep = 0;
+        for (i, b) in cut.blocks.iter().enumerate() {
+            if matches!(b, kumihan::Block::Para(_)) {
+                if seen == n {
+                    break;
+                }
+                seen += 1;
+            }
+            keep = i + 1;
+        }
+        cut.blocks.truncate(keep);
+    }
+    if cut.paragraphs.is_empty() && cut.blocks.is_empty() {
+        return 0.0;
+    }
+    // Measure with no margin, no header distance and no gap: what is left is the height
+    let pg = kumihan::PageSetup { top_mm: 0.0, header_mm: 0.0, header_gap_mm: 0.0, top_fixed: false, ..Default::default() };
+    let base_pt = doc.style_pt(None).unwrap_or(doc.base_pt());
+    kumihan::hf_push_mm(&cut, &pg, doc.font.as_deref(), doc.font_latin.as_deref(), base_pt, false, &hf_style_fn(doc))
+}
+
 pub fn foreign_shapes(
     doc: &kumihan::Document,
     sheet: &kumihan::Sheet,
@@ -5695,7 +5757,9 @@ pub fn foreign_shapes(
         (doc.even_header.as_ref(), false, HfPart::Even), (doc.even_footer.as_ref(), true, HfPart::Even),
     ] {
         if let Some(hf) = hf {
-            hf_anchors.extend(hf.anchors.iter().map(|a| (a, if footer { foot_y } else { head_y }, None, part)));
+            hf_anchors.extend(hf.anchors.iter().enumerate().map(|(k, a)| {
+                (a, if footer { foot_y } else { head_y + hf_paras_above_mm(doc, hf, hf.anchor_para.get(k).copied().unwrap_or(0)) }, None, part)
+            }));
         }
     }
     for (key, h) in &doc.sect_hf {
@@ -5705,13 +5769,17 @@ pub fn foreign_shapes(
             (h.even_header.as_ref(), false, HfPart::Even), (h.even_footer.as_ref(), true, HfPart::Even),
         ] {
             if let Some(hf) = hf {
-                hf_anchors.extend(hf.anchors.iter().map(|a| (a, if footer { foot_y } else { head_y }, Some(*key), part)));
+                hf_anchors.extend(hf.anchors.iter().enumerate().map(|(k, a)| {
+                    (a, if footer { foot_y } else { head_y + hf_paras_above_mm(doc, hf, hf.anchor_para.get(k).copied().unwrap_or(0)) }, Some(*key), part)
+                }));
             }
         }
     }
-    for (a, y_para, key, part_kind) in hf_anchors
+    // Each drawing of a header keeps the z of its place in the file (a group's children
+    // are drawn in order, so a later fill covers an earlier outline)
+    for (a, z_hf, y_para, key, part_kind) in hf_anchors
         .into_iter()
-        .flat_map(|(a, y0, key, part)| split_anchors(a, &page).into_iter().map(move |s| (s, y0, key, part)))
+        .flat_map(|(a, y0, key, part)| split_anchors_z(a, &page).into_iter().map(move |(s, z)| (s, z, y0, key, part)))
     {
         for mut f in ooxml::foreign_shapes_in(&a, &doc.theme_colors, &doc.theme_line_pt) {
             shape_text_style(doc, &a, f.font_ref.as_deref(), &mut f.look);
@@ -5734,7 +5802,7 @@ pub fn foreign_shapes(
                     w_mm,
                     h_mm,
                     look: f.look.clone(),
-                    z: 0,
+                    z: z_hf,
                 });
             }
         }

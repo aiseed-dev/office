@@ -639,6 +639,9 @@ impl Document {
         }
         let hf = if footer { &mut self.footer } else { &mut self.header };
         let old = hf.anchors.remove(at);
+        if at < hf.anchor_para.len() {
+            hf.anchor_para.remove(at);
+        }
         for p in &mut hf.paragraphs {
             p.anchors.retain(|a| *a != old);
             p.images.retain(|im| !im.shape.as_ref().is_some_and(|s| old.contains(s.as_str())));

@@ -3094,6 +3094,7 @@ mod hf_layout_tests {
             paragraphs: Document::plain(text).paragraphs().cloned().collect(),
             part: None,
             anchors: Vec::new(),
+            anchor_para: Vec::new(),
             blocks: Vec::new(),
         }
     }

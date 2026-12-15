@@ -284,6 +284,7 @@ fn houkoku_sample() -> Document {
         paragraphs: vec![Paragraph { align: Align::Right, ..p("月次報告(見本)") }],
         part: None,
         anchors: Vec::new(),
+        anchor_para: Vec::new(),
         blocks: Vec::new(),
     };
     d.footer = HeadFoot {
@@ -293,6 +294,7 @@ fn houkoku_sample() -> Document {
         }],
         part: None,
         anchors: Vec::new(),
+        anchor_para: Vec::new(),
         blocks: Vec::new(),
     };
 

@@ -1632,6 +1632,10 @@ pub struct SheetShape {
     /// 不透明度(0〜1、1=不透明)。塗りと線の色に掛かる。
     /// xlsx へは srgbClr の子 a:alpha として書く
     pub alpha: f32,
+    /// Opacity of the outline alone (0..1). `None` means the outline takes `alpha`
+    /// (xlsx, ods). The docx reader sets it from `a:ln`, because a shape may have a
+    /// transparent fill and an opaque outline (ECMA-376 20.1.2.2.24).
+    pub line_alpha: Option<f32>,
     /// **同じ束に入っている図形は同じ番号。** 0 は「束ねていない」。
     ///
     /// 束ねた図形は、1つ選ぶと全部が選ばれ、動かすと一緒に動きます。
@@ -1730,6 +1734,7 @@ impl Default for SheetShape {
             flip_v: false,
             line_w: 1.5,
             alpha: 1.0,
+            line_alpha: None,
             shadow: false,
             group: 0,
             to: None,

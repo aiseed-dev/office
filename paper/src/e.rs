@@ -194,6 +194,9 @@ fn egaku_inner(
         order.extend(leaf.polys.iter().enumerate().filter(|(_, g)| inz(g.z)).map(|(k, g)| (g.z, 1u8, k)));
         order.extend(leaf.paths.iter().enumerate().filter(|(_, m)| inz(m.z)).map(|(k, m)| (m.z, 2u8, k)));
         order.extend(leaf.images.iter().enumerate().filter(|(_, im)| inz(im.z)).map(|(k, im)| (im.z, 3u8, k)));
+        // Rules join the z order, so a shape's outline is drawn after its own fill and
+        // under a later shape's fill (as in the PDF writer)
+        order.extend(leaf.rules.iter().enumerate().filter(|(_, r)| inz(r.z)).map(|(k, r)| (r.z, 4u8, k)));
         order.sort_unstable();
         for (_, kind, k) in order {
             match kind {
@@ -251,30 +254,31 @@ fn egaku_inner(
                     cx.reset_paint_transform();
                 }
                 2 => michi(&mut cx, &leaf.paths[k], h_mm, mm),
+                4 => {
+                    let r = &leaf.rules[k];
+                    let mut path = BezPath::new();
+                    path.move_to(Point::new(r.x1_mm as f64 * mm, (h_mm - r.y1_mm) as f64 * mm));
+                    path.line_to(Point::new(r.x2_mm as f64 * mm, (h_mm - r.y2_mm) as f64 * mm));
+                    let mut stroke = Stroke {
+                        width: (r.w_mm.max(0.05) as f64 * mm).max(0.5),
+                        join: Join::Miter,
+                        start_cap: Cap::Butt,
+                        end_cap: Cap::Butt,
+                        ..Default::default()
+                    };
+                    // The dash pattern (mm), as the PDF draws it; the screen's shapes are
+                    // drawn through here, so a dashed frame was solid on screen
+                    if let Some(d) = &r.dash {
+                        stroke = stroke.with_dashes(0.0, d.iter().map(|v| *v as f64 * mm));
+                    }
+                    cx.set_stroke(stroke);
+                    cx.set_paint(iro(r.rgb, r.a));
+                    cx.stroke_path(&path);
+                }
                 _ => e_hameru(&mut cx, &leaf.images[k], h_mm, mm),
             }
         }
 
-        for r in leaf.rules.iter().filter(|r| inz(r.z)) {
-            let mut path = BezPath::new();
-            path.move_to(Point::new(r.x1_mm as f64 * mm, (h_mm - r.y1_mm) as f64 * mm));
-            path.line_to(Point::new(r.x2_mm as f64 * mm, (h_mm - r.y2_mm) as f64 * mm));
-            let mut stroke = Stroke {
-                width: (r.w_mm.max(0.05) as f64 * mm).max(0.5),
-                join: Join::Miter,
-                start_cap: Cap::Butt,
-                end_cap: Cap::Butt,
-                ..Default::default()
-            };
-            // The dash pattern (mm), as the PDF draws it; the screen's shapes are
-            // drawn through here, so a dashed frame was solid on screen
-            if let Some(d) = &r.dash {
-                stroke = stroke.with_dashes(0.0, d.iter().map(|v| *v as f64 * mm));
-            }
-            cx.set_stroke(stroke);
-            cx.set_paint(iro(r.rgb, r.a));
-            cx.stroke_path(&path);
-        }
 
         // Highlighted text: the box the PDF fills, under the letters
         for p in leaf.pieces.iter().filter(|p| inz(p.z)) {
