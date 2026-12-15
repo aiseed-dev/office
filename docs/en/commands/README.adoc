@@ -1,0 +1,331 @@
+= Command reference
+
+_日本語版(secondary): link:../../ja/commands/README.adoc[README.adoc]_
+
+*One page for each command.* The pages are listed by tab.
+
+When the same button is in two tabs, it has one page. Both tabs link to that page.
+
+== File
+
+* link:File/Back.adoc[Back]
+* link:File/New.adoc[New]
+* link:File/New from template.adoc[New from template]
+* link:File/Open.adoc[Open]
+* link:File/Recent.adoc[Recent]
+* link:File/Save.adoc[Save]
+* link:File/Save As.adoc[Save As]
+* link:File/Download As.adoc[Download As]
+* link:File/Print.adoc[Print]
+* link:File/Protect.adoc[Protect]
+* link:File/Info.adoc[Info]
+* link:File/Quit.adoc[Quit]
+* link:File/Open Folder.adoc[Open Folder]
+* link:File/Open URL.adoc[Open URL]
+* link:File/Search a folder.adoc[Search a folder]
+* link:File/Recover.adoc[Recover]
+* link:File/Merge data.adoc[Merge data]
+* link:File/Export for the web.adoc[Export for the web]
+* link:File/Convert to adoc.adoc[Convert to adoc]
+* link:File/Formatting defaults.adoc[Formatting defaults]
+* link:File/Open file location.adoc[Open file location]
+* link:File/Advanced settings.adoc[Advanced settings]
+* link:File/Help.adoc[Help]
+* link:File/Feature request.adoc[Feature request]
+
+== Home
+
+* link:Home/Copy.adoc[Copy]
+* link:Home/Cut.adoc[Cut]
+* link:Home/Paste.adoc[Paste]
+* link:Home/Font.adoc[Font]
+* link:Home/Font size.adoc[Font size]
+* link:Home/Increment font size.adoc[Increment font size]
+* link:Home/Decrement font size.adoc[Decrement font size]
+* link:Home/Change case.adoc[Change case]
+* link:Home/Ruby.adoc[Ruby]
+* link:Home/Furigana.adoc[Furigana]
+* link:Home/Bold.adoc[Bold]
+* link:Home/Italic.adoc[Italic]
+* link:Home/Underline.adoc[Underline]
+* link:Home/Strikethrough.adoc[Strikethrough]
+* link:Home/Superscript.adoc[Superscript]
+* link:Home/Subscript.adoc[Subscript]
+* link:Home/Highlight colour.adoc[Highlight colour]
+* link:Home/Font colour.adoc[Font colour]
+* link:Home/Clear style.adoc[Clear style]
+* link:Home/Bullet.adoc[Bullet]
+* link:Home/Numbering.adoc[Numbering]
+* link:Home/Multilevel list.adoc[Multilevel list]
+* link:Home/Decrease indent.adoc[Decrease indent]
+* link:Home/Increase indent.adoc[Increase indent]
+* link:Home/Paragraph line spacing.adoc[Paragraph line spacing]
+* link:Home/Text direction.adoc[Text direction]
+* link:Home/Align left.adoc[Align left]
+* link:Home/Centre.adoc[Centre]
+* link:Home/Align right.adoc[Align right]
+* link:Home/Justified.adoc[Justified]
+* link:Home/Distributed.adoc[Distributed]
+* link:Home/Shading.adoc[Shading]
+* link:Home/Borders.adoc[Borders]
+* link:Home/Paragraph style.adoc[Paragraph style]
+* link:Home/Replace.adoc[Replace]
+* link:Home/Select all.adoc[Select all]
+* link:Home/Format painter.adoc[Format painter]
+* link:Home/Fill colour.adoc[Fill colour]
+* link:Home/Align top.adoc[Align top]
+* link:Home/Align middle.adoc[Align middle]
+* link:Home/Align bottom.adoc[Align bottom]
+* link:Home/Wrap text.adoc[Wrap text]
+* link:Home/Text orientation.adoc[Text orientation]
+* link:Home/Merge and centre.adoc[Merge and centre]
+* link:Home/AutoSum.adoc[AutoSum]
+* link:Home/Fill.adoc[Fill]
+* link:Home/Name manager.adoc[Name manager]
+* link:Home/Clear.adoc[Clear]
+* link:Home/Sort descending.adoc[Sort descending]
+* link:Home/Sort ascending.adoc[Sort ascending]
+* link:Home/Filters.adoc[Filters]
+* link:Home/Clear filter.adoc[Clear filter]
+* link:Home/Number format.adoc[Number format]
+* link:Home/Currency style.adoc[Currency style]
+* link:Home/Percent style.adoc[Percent style]
+* link:Home/Comma style.adoc[Comma style]
+* link:Home/Decrease decimal.adoc[Decrease decimal]
+* link:Home/Increase decimal.adoc[Increase decimal]
+* link:Home/Insert cells.adoc[Insert cells]
+* link:Home/Delete cells.adoc[Delete cells]
+* link:Home/Format cells.adoc[Format cells]
+* link:Home/Conditional formatting.adoc[Conditional formatting]
+* link:Home/Format as table template.adoc[Format as table template]
+* link:Home/Cell Style.adoc[Cell Style]
+
+== Formula
+
+* link:Home/AutoSum.adoc[AutoSum]
+* link:Home/Name manager.adoc[Name manager]
+* link:Formula/Insert function.adoc[Insert function]
+* link:Formula/Paste name.adoc[Paste name]
+* link:Formula/Trace Precedents.adoc[Trace Precedents]
+* link:Formula/Show formulas.adoc[Show formulas]
+* link:Formula/Calculation options.adoc[Calculation options]
+
+== Data
+
+* link:Home/Sort descending.adoc[Sort descending]
+* link:Home/Sort ascending.adoc[Sort ascending]
+* link:Home/Filters.adoc[Filters]
+* link:Home/Clear filter.adoc[Clear filter]
+* link:Data/Text to data.adoc[Text to data]
+* link:Data/External links.adoc[External links]
+* link:Data/Sort.adoc[Sort]
+* link:Data/Text to columns.adoc[Text to columns]
+* link:Data/Remove Duplicates.adoc[Remove Duplicates]
+* link:Data/Data Validation.adoc[Data Validation]
+* link:Data/Circle invalid data.adoc[Circle invalid data]
+* link:Data/Goal Seek.adoc[Goal Seek]
+* link:Data/Scenario.adoc[Scenario]
+* link:Data/Forecast Sheet.adoc[Forecast Sheet]
+* link:Data/Group.adoc[Group]
+* link:Data/Ungroup.adoc[Ungroup]
+* link:Data/Show details.adoc[Show details]
+* link:Data/Hide detail.adoc[Hide detail]
+* link:Data/Subtotals.adoc[Subtotals]
+* link:Data/Data table.adoc[Data table]
+* link:Data/Python.adoc[Python]
+* link:Data/CSV format.adoc[CSV format]
+* link:Data/Fill by example.adoc[Fill by example]
+
+== Insert
+
+* link:Insert/Insert blank page.adoc[Insert blank page]
+* link:Insert/Breaks.adoc[Breaks]
+* link:Insert/Insert table.adoc[Insert table]
+* link:Insert/Insert image.adoc[Insert image]
+* link:Insert/Insert shape.adoc[Insert shape]
+* link:Insert/Insert chart.adoc[Insert chart]
+* link:Insert/Insert text box.adoc[Insert text box]
+* link:Insert/Insert drop cap.adoc[Insert drop cap]
+* link:Insert/Text from File.adoc[Text from File]
+* link:Insert/Edit header.adoc[Edit header]
+* link:Insert/Edit footer.adoc[Edit footer]
+* link:Insert/Page number.adoc[Page number]
+* link:Insert/Date & Time.adoc[Date & Time]
+* link:Insert/Number of pages.adoc[Number of pages]
+* link:Insert/Insert equation.adoc[Insert equation]
+* link:Insert/Insert symbol.adoc[Insert symbol]
+* link:Insert/Insert content controls.adoc[Insert content controls]
+* link:Insert/Insert Pivot Table.adoc[Insert Pivot Table]
+* link:Insert/Checkbox.adoc[Checkbox]
+* link:Insert/Insert recommended chart.adoc[Insert recommended chart]
+* link:Insert/Insert sparkline.adoc[Insert sparkline]
+* link:Insert/Add Comment.adoc[Add Comment]
+* link:Insert/Add link.adoc[Add link]
+* link:Insert/Insert slicer.adoc[Insert slicer]
+
+== Layout
+
+* link:Insert/Breaks.adoc[Breaks]
+* link:Insert/Edit header.adoc[Edit header]
+* link:Layout/Margins.adoc[Margins]
+* link:Layout/Page orientation.adoc[Page orientation]
+* link:Layout/Page size.adoc[Page size]
+* link:Layout/Insert column.adoc[Insert column]
+* link:Layout/Change hyphenation.adoc[Change hyphenation]
+* link:Layout/Bring forward.adoc[Bring forward]
+* link:Layout/Send Backward.adoc[Send Backward]
+* link:Layout/Alignment.adoc[Alignment]
+* link:Layout/Group.adoc[Group]
+* link:Layout/Merge shapes.adoc[Merge shapes]
+* link:Layout/Edit watermark.adoc[Edit watermark]
+* link:Layout/Change page colour.adoc[Change page colour]
+* link:Layout/Change colour theme.adoc[Change colour theme]
+* link:Layout/Print Area.adoc[Print Area]
+* link:Layout/Scale To Fit.adoc[Scale To Fit]
+* link:Layout/Fit to paper.adoc[Fit to paper]
+* link:Layout/Add to area.adoc[Add to area]
+* link:Layout/Print titles.adoc[Print titles]
+* link:Layout/Switch the sheet direction so that the first column is on the right side.adoc[Switch the sheet direction so that the first column is on the right side]
+* link:Layout/Print gridlines.adoc[Print gridlines]
+* link:Layout/Print headings.adoc[Print headings]
+
+== Pivot Table
+
+* link:Insert/Insert Pivot Table.adoc[Insert Pivot Table]
+* link:Pivot Table/Update.adoc[Update]
+* link:Pivot Table/Update all.adoc[Update all]
+* link:Pivot Table/Data source.adoc[Data source]
+* link:Pivot Table/PivotChart.adoc[PivotChart]
+* link:Pivot Table/Grand Total.adoc[Grand Total]
+* link:Pivot Table/Subtotals.adoc[Subtotals]
+* link:Pivot Table/Blank Rows.adoc[Blank Rows]
+* link:Pivot Table/Show values as.adoc[Show values as]
+* link:Pivot Table/Report Layout.adoc[Report Layout]
+* link:Pivot Table/Style.adoc[Style]
+
+== Collaboration
+
+* link:Insert/Add Comment.adoc[Add Comment]
+* link:Collaboration/Delete comment.adoc[Delete comment]
+* link:Collaboration/Show comments.adoc[Show comments]
+* link:Collaboration/Track changes.adoc[Track changes]
+* link:Collaboration/Display Mode.adoc[Display Mode]
+* link:Collaboration/Previous.adoc[Previous]
+* link:Collaboration/Next.adoc[Next]
+* link:Collaboration/Accept.adoc[Accept]
+* link:Collaboration/Reject.adoc[Reject]
+* link:Collaboration/Version history.adoc[Version history]
+
+== Draw
+
+* link:Draw/Pen.adoc[Pen]
+* link:Draw/Highlighter.adoc[Highlighter]
+* link:Draw/Eraser.adoc[Eraser]
+* link:Draw/Select.adoc[Select]
+
+== Table Design
+
+* link:Data/Remove Duplicates.adoc[Remove Duplicates]
+* link:Table Design/Header row.adoc[Header row]
+* link:Table Design/Total row.adoc[Total row]
+* link:Table Design/Banded Rows.adoc[Banded Rows]
+* link:Table Design/First column.adoc[First column]
+* link:Table Design/Last column.adoc[Last column]
+* link:Table Design/Banded columns.adoc[Banded columns]
+* link:Table Design/Filter button.adoc[Filter button]
+* link:Table Design/Convert to range.adoc[Convert to range]
+* link:Table Design/Resize table.adoc[Resize table]
+
+== References
+
+* link:References/Table of contents.adoc[Table of contents]
+* link:References/Add Text.adoc[Add Text]
+* link:References/Update table of contents.adoc[Update table of contents]
+* link:References/Bookmark.adoc[Bookmark]
+* link:References/Caption.adoc[Caption]
+* link:References/Cross-reference.adoc[Cross-reference]
+* link:References/Footnote.adoc[Footnote]
+* link:References/Table of figures.adoc[Table of figures]
+* link:References/Update table of contents.adoc[Update table of contents]
+
+== Forms
+
+* link:Forms/Text Field.adoc[Text Field]
+* link:Forms/Combo box.adoc[Combo box]
+* link:Forms/Dropdown.adoc[Dropdown]
+* link:Forms/Checkbox.adoc[Checkbox]
+* link:Forms/Radio Button.adoc[Radio Button]
+* link:Forms/Picture.adoc[Picture]
+* link:Forms/Email Address.adoc[Email Address]
+* link:Forms/Phone Number.adoc[Phone Number]
+* link:Forms/Complex Field.adoc[Complex Field]
+* link:Forms/Signature.adoc[Signature]
+* link:Forms/Name.adoc[Name]
+
+== Protection
+
+* link:Protection/Add digital signature.adoc[Add digital signature]
+* link:Protection/Protection.adoc[Protection]
+* link:Protection/Encrypt.adoc[Encrypt]
+* link:Protection/Protect workbook.adoc[Protect workbook]
+* link:Protection/Protect Range.adoc[Protect Range]
+* link:Protection/Cell lock.adoc[Cell lock]
+* link:Protection/Allowed actions.adoc[Allowed actions]
+* link:Protection/Recover.adoc[Recover]
+* link:Protection/Backup interval.adoc[Backup interval]
+* link:Protection/Suggest read-only.adoc[Suggest read-only]
+
+== View
+
+* link:View/Terminal.adoc[Terminal]
+* link:View/Left Panel.adoc[Left Panel]
+* link:View/Right Panel.adoc[Right Panel]
+* link:View/Macros.adoc[Macros]
+* link:View/Record macro.adoc[Record macro]
+* link:View/Pause recording.adoc[Pause recording]
+* link:View/Freeze panes.adoc[Freeze panes]
+* link:View/Gridlines.adoc[Gridlines]
+
+== Quick Access
+
+* link:Quick Access/Save.adoc[Save]
+* link:Quick Access/Print.adoc[Print]
+
+== Left panel
+
+* link:Left panel/Headings.adoc[Headings]
+* link:Left panel/Comment.adoc[Comment]
+* link:Left panel/Find.adoc[Find]
+* link:Left panel/Agent panel.adoc[Agent panel]
+
+== Right panel
+
+* link:Right panel/Settings.adoc[Settings]
+* link:Right panel/Styles.adoc[Styles]
+* link:Right panel/Project panel.adoc[Project panel]
+
+== Status bar
+
+* link:Status bar/Page.adoc[Page]
+* link:Status bar/Word count.adoc[Word count]
+* link:Status bar/Sum, average and count of the selection.adoc[Sum, average and count of the selection]
+
+== Right-click
+
+* link:Right-click/Update field.adoc[Update field]
+* link:Right-click/Skipped by this version.adoc[Skipped by this version]
+* link:Right-click/Add reply.adoc[Add reply]
+* link:Right-click/Assign macro.adoc[Assign macro]
+* link:Right-click/Save as image.adoc[Save as image]
+
+== Sheet tab right-click
+
+* link:Sheet tab right-click/Insert.adoc[Insert]
+* link:Sheet tab right-click/Delete.adoc[Delete]
+* link:Sheet tab right-click/Rename.adoc[Rename]
+* link:Sheet tab right-click/Move or copy.adoc[Move or copy]
+* link:Sheet tab right-click/Hide.adoc[Hide]
+* link:Sheet tab right-click/Hidden.adoc[Hidden]
+* link:Sheet tab right-click/Protect.adoc[Protect]
+* link:Sheet tab right-click/Tab colour.adoc[Tab colour]
+

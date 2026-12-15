@@ -103,6 +103,4 @@ ruby -I vendor/asciidoctor/lib vendor/asciidoctor/bin/asciidoctor -o /dev/null <
 
 ## 追随待ち(直したら消す)
 
-- 英語版がまだ無いのは commands/(263枚)。ダイアログの節の流し込みが
-  済んでから作る
 - from-excel(ja/en): 確かめていないのは、スクリーンリーダー(AccessKit の配線は支援技術が無いと見られません)です

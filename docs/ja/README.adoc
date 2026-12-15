@@ -23,7 +23,7 @@ _元は英語版(link:../en/README.adoc[README.adoc])です。こちらは日本
 |link:writer-manual.adoc[writer の手引き](link:../en/writer-manual.adoc[English])
 |文書の画面の使い方ぜんぶ |
 
-|link:commands/README.adoc[コマンドの手引き]
+|link:commands/README.adoc[コマンドの手引き](link:../en/commands/README.adoc[English])
 |ボタン1つを詳しく知りたい。ダイアログで何を選べるかもここ |
 
 |link:python-manual.adoc[Python の手引き](link:../en/python-manual.adoc[English])

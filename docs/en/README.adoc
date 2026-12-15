@@ -23,6 +23,9 @@ Pick a booklet by what you want to do.
 |link:writer-manual.adoc[writer manual]
 |Everything the document window can do |
 
+|link:commands/README.adoc[Command reference]
+|Look up one button in detail, including what you can choose in its dialog |
+
 |link:python-manual.adoc[Python manual]
 |Read and write from a program |✅
 
