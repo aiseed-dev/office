@@ -1117,9 +1117,10 @@ pub struct Paragraph {
     pub before_itta: bool,
     pub after_itta: bool,
     /// **縦書きのセルの中**(docx の `w:tcPr/w:textDirection` が `tbRl` / `tbRlV`)。
-    /// 字は上から下へ並ぶ。組む所は 1 字ずつ字の幅の送りで積む(横書きの
-    /// 行送りだと 1 字ごとに 1 行分の高さになり、「※受付欄」の 4 字が 91pt に
-    /// なった。Word は 42pt。2026-09-09)。描くときの回転はまだしない
+    /// The text runs down in columns from the right: a paragraph breaks at the
+    /// row height less the cell margins, each line is a column as wide as its
+    /// line height, and the layout draws the characters upright (see
+    /// `layout_table`)
     pub tate: bool,
     /// **セルの中の表**(docx の入れ子の表。2026-09-09)。
     ///
@@ -1448,10 +1449,13 @@ impl TextDir {
         }
     }
 
-    /// Whether the characters are stacked top to bottom the way the layout
-    /// does it for a vertical cell ([`Paragraph::tate`])
+    /// Whether the characters run top to bottom in columns from the right,
+    /// the way the layout does it for a vertical cell ([`Paragraph::tate`]).
+    /// Word draws East Asian text upright for both `tbRl` and `tbRlV`
+    /// (ECMA-376 17.18.93 differs only for Latin text, which is upright here
+    /// too). `btLr` (bottom to top, columns from the left) is not laid out yet
     pub fn is_tate(self) -> bool {
-        matches!(self, TextDir::TbRl | TextDir::TbRlV | TextDir::BtLr)
+        matches!(self, TextDir::TbRl | TextDir::TbRlV)
     }
 }
 

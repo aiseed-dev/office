@@ -2249,6 +2249,48 @@ mod table_layout_tests {
         assert_eq!(height(Some(TextDir::LrTb)), 1);
         assert_eq!(height(None), 1);
         assert_eq!(height(Some(TextDir::TbRl)), 3, "three characters in a column");
+        // btLr is not laid out yet: it stays horizontal
+        assert_eq!(height(Some(TextDir::BtLr)), 1);
+    }
+
+    /// A vertical cell breaks its text at the row height and puts the columns from
+    /// the right edge to the left; each character is centred across its column and
+    /// the paragraph's left indent is the offset from the top
+    #[test]
+    fn vertical_cell_columns_run_right_to_left_and_wrap_at_the_row_height() {
+        let data = test_font();
+        let m = Metrics::new(&data).unwrap();
+        let frame = Frame { measure_mm: 100.0, line_height_mm: 6.0, y0_mm: 20.0 };
+        let mut d = Document::plain("前");
+        d.blocks.push(Block::Table(Table {
+            col_mm: vec![60.0],
+            row_mm: vec![30.0],
+            row_exact: vec![true],
+            rows: vec![vec![Cellbox {
+                paragraphs: vec![Paragraph {
+                    runs: vec![Run { text: "あいうえおかきくけこ".into(), size_pt: Some(14.0), font: None, fmt: Default::default() }],
+                    left_twips: 567,
+                    ..Default::default()
+                }],
+                text_dir: Some(TextDir::TbRlV),
+                ..Default::default()
+            }]],
+            ..Default::default()
+        }));
+        let s = layout(&d, &m, &frame);
+        let g = |ch: char| s.lines.iter().filter(|l| !l.from_body).flat_map(|l| l.cells.iter().map(move |c| (c, l.y_mm)))
+            .find(|(c, _)| c.ch == ch).map(|(c, y)| (c.x_mm, y)).unwrap();
+        let (x_a, y_a) = g('あ');
+        let (x_o, y_o) = g('え');
+        let (x_k, y_k) = g('お');
+        assert!((x_a - x_o).abs() < 0.01, "same column: {x_a} {x_o}");
+        assert!(y_o > y_a + 10.0, "characters run down: {y_a} {y_o}");
+        assert!(x_k < x_a - 3.0, "the next column is to the left: {x_a} {x_k}");
+        // the 1cm left indent is the offset from the top, the same for both columns
+        assert!((y_k - y_a).abs() < 0.01, "columns start at the same height: {y_a} {y_k}");
+        // the row does not grow: it is exact
+        let top = s.lines.iter().find(|l| l.from_body).map(|l| l.y_mm).unwrap();
+        assert!(y_o < top + 60.0);
     }
 
     #[test]

@@ -4579,6 +4579,10 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
         line_shade: Vec<Option<String>>,
         /// セルの中の縦の揃え(docx の `w:tcPr/w:vAlign`)
         valign: book::VAlign,
+        /// The cell's text runs top to bottom in columns (`w:textDirection`
+        /// tbRl / tbRlV): each entry of `lines` is a column whose height
+        /// field is the column's width
+        tate: bool,
         /// **このセルの余白**([上, 右, 下, 左] mm)。セル自身の `w:tcMar`、
         /// 無ければ表の `w:tblCellMar`、それも無ければ既定です
         pad: [f32; 4],
@@ -4641,6 +4645,37 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                 Some(m) => [0, 1, 2, 3].map(|i| if m[i].is_nan() { moto[i] } else { m[i] }),
                 None => moto,
             };
+            // A cell whose text runs in vertical columns (ECMA-376 17.18.93
+            // `tbRl` / `tbRlV`). Its measure is the column length, the row
+            // height less the cell margins, and a line of the break is a column
+            let cell_tate = cell.text_dir.is_some_and(|d| d.is_tate())
+                || cell.paragraphs.iter().any(|p| p.tate);
+            // The head of a vertical merge is as long as the rows it covers:
+            // the stated heights of the rows below that continue it are added
+            let mut span_len = iu_row;
+            if cell.v_merge == VMerge::Start {
+                for (rj, r) in table.rows.iter().enumerate().skip(ri_now + 1) {
+                    let mut g = 0usize;
+                    let below = r.iter().find(|c| {
+                        let at = g;
+                        g += c.span();
+                        at == gc
+                    });
+                    if !below.is_some_and(|c| c.v_merge == VMerge::Continue) {
+                        break;
+                    }
+                    span_len += table.row_mm.get(rj).copied().unwrap_or(0.0);
+                }
+            }
+            // Only an `exact` row bounds the columns. An `atLeast` row grows to
+            // its longest column (Word's PDF of the Nagoya emergency contact
+            // form, 2026-12-15: a five-character label in a row with a small
+            // trHeight stays one column)
+            let col_len = if span_len > 0.0 && table.row_exact.get(ri_now).copied().unwrap_or(false) {
+                (span_len - pad[0] - pad[2]).max(2.0)
+            } else {
+                400.0
+            };
             // 縦結合の続きは上のセルに呑まれている。中身は組まない
             if cell.v_merge != VMerge::Continue {
                 let (pad_l, pad_r) = (pad[3], pad[1]);
@@ -4693,13 +4728,14 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                     // space round it
                     let hide_mark = cell.hide_mark && !paragraph_prints(para);
                     // **縦書きのセル**は 1 字ずつ字の幅で積む(行送りではなく)
-                    let tate = para.tate || cell.text_dir.is_some_and(|d| d.is_tate());
+                    let tate = cell_tate;
+                    // The section's line grid belongs to its own text direction: a
+                    // column of a vertical cell is not snapped to it (Word's PDF of
+                    // the Yokohama pile report, 2026-12-15: 3.2mm columns for 9pt)
                     let plh = if hide_mark {
                         0.0
-                    } else if tate {
-                        pbase * PT_TO_MM
                     } else {
-                        lh_of(para, frame, pbase, pfont.as_deref(), pitch)
+                        lh_of(para, frame, pbase, pfont.as_deref(), if tate { 0.0 } else { pitch })
                     };
                     // **docx の番号(`numId`)は表の中でも文書全体で続きます**(2026-09-09、
                     // Word と並べて見つけた)。前はセルごとに 1 から数え直していたので、
@@ -4749,8 +4785,9 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                     let hidari = left_mm(para, pbase * PT_TO_MM);
                     let sagari = first_line_mm(para, pbase);
                     let migi = (para.right_twips as f32) * 25.4 / 1440.0;
-                    // 縦書きのセルは 1 字ずつ折る(行長を 1 字にする)
-                    let inner = if tate { (pbase * PT_TO_MM).max(2.0) } else { (inner - hidari - migi).max(2.0) };
+                    // A vertical cell breaks at the column length; the left indent
+                    // is the offset from the top and the right one from the bottom
+                    let inner = if tate { (col_len - hidari - migi).max(2.0) } else { (inner - hidari - migi).max(2.0) };
                     let mk_len = marker_cells(para, m, mk.as_deref(), pbase);
                     let saisho = ls.len();
                     // LibreOffice 25.2.3.2 hangs no punctuation past the end of a line in a
@@ -4888,8 +4925,15 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                 }
                 // **上下の余白もそのセルの高さ**です。セルごとに `w:tcMar` が
                 // 違えば、行の高さはいちばん高いセルで決まります
-                let naka: f32 = ls.iter().map(|(_, _, h, _, _, _, _, _, _, _)| *h).sum::<f32>()
-                    + hyou_no.iter().map(|(_, _, h)| *h).sum::<f32>();
+                // A vertical cell is as tall as its longest column and its indents
+                let naka: f32 = if cell_tate {
+                    ls.iter()
+                        .map(|(cs, _, _, (_, migi), _, sagari, ..)| cs.iter().map(|c| c.w_mm).sum::<f32>() + sagari + migi)
+                        .fold(0.0f32, f32::max)
+                } else {
+                    ls.iter().map(|(_, _, h, _, _, _, _, _, _, _)| *h).sum::<f32>()
+                        + hyou_no.iter().map(|(_, _, h)| *h).sum::<f32>()
+                };
                 // **縦に結合したセルの中身は、結合した行の全体に配ります**(2026-09-09、
                 // Opus Mac が厚労省の研究費様式で切り分けた)。前は先頭の行に全部
                 // 載せていたので、36 段落のセルが先頭の行を 1 頁ぶん高くしていた。
@@ -4911,7 +4955,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
             // (2026-09-21)
             let shade = cell.shade.clone();
             laid.push(Laid { ci, gc, span, v: cell.v_merge, lines: ls, line_shade, x, w, shade,
-                             valign: cell.valign, pad,
+                             valign: cell.valign, tate: cell_tate, pad,
                              diag: (cell.borders.diag_down, cell.borders.diag_up),
                              naka_hyou: hyou_no, images: gazou, anchors: ikari });
             gc += span;
@@ -5110,7 +5154,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
     // 第2走: 中身と当たり判定(from_body=false。本文の位置合わせに入れない)
     for (ri, laid) in rows_laid.into_iter().enumerate() {
         let row_top = tops[ri];
-        for l in laid {
+        for mut l in laid {
             if l.v == VMerge::Continue {
                 continue;
             }
@@ -5123,7 +5167,9 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
             let naka: f32 = l.lines.iter().map(|(_, _, h, _, _, _, _, _, _, _)| *h).sum::<f32>()
                 + l.naka_hyou.iter().map(|(_, _, h)| *h).sum::<f32>();
             let aki = (h - l.pad[0] - l.pad[2] - naka).max(0.0);
+            // In a vertical cell the vertical alignment acts across the columns
             let ue = match l.valign {
+                _ if l.tate => 0.0,
                 book::VAlign::Middle => aki / 2.0,
                 book::VAlign::Bottom => aki,
                 _ => 0.0,
@@ -5166,6 +5212,60 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
             // laid down as one rectangle
             let line_shade = l.line_shade;
             let mut obi: Option<(String, f32, f32)> = None;
+            // **Vertical text** (`w:textDirection` tbRl / tbRlV): each line is a
+            // column, the columns run from the right edge to the left, and each
+            // character stands in a line of its own, centred across its column,
+            // at its place along the column (measured in Word's PDFs of the
+            // certificate templates, 2026-12-15: the paragraph's `w:ind w:left`
+            // is the offset from the top, `w:spacing` before and after the gaps
+            // at the right and the left, `w:vAlign` moves the whole block across)
+            if l.tate {
+                let sum_w: f32 = l.lines.iter().map(|t| t.2).sum();
+                let free = (uti - sum_w).max(0.0);
+                let shift = match l.valign {
+                    book::VAlign::Middle => free / 2.0,
+                    book::VAlign::Bottom => free,
+                    _ => 0.0,
+                };
+                let mut right = x0 + uti - shift;
+                let top = row_top + l.pad[0] + top_rule;
+                let col_len = (h - l.pad[0] - l.pad[2] - top_rule).max(0.0);
+                for (mut cells, b0, plh, (yose, migi), _pt, sagari, (_, _, mae, ato), _head, dan, tsugi) in std::mem::take(&mut l.lines) {
+                    let left = right - plh;
+                    let (box_r, box_l) = (right - mae, left + ato);
+                    right = left;
+                    if cells.is_empty() || box_l < l.x - 0.01 {
+                        continue; // beyond the left edge of the cell: cut
+                    }
+                    let haba: f32 = cells.iter().map(|c| c.w_mm).sum();
+                    let aki = col_len - sagari - migi - haba;
+                    let zure = match yose {
+                        Align::Center => (aki / 2.0).max(0.0),
+                        Align::Right => aki.max(0.0),
+                        _ => 0.0,
+                    };
+                    let gap = if yose == Align::Distribute && cells.len() >= 2 {
+                        aki.max(0.0) / (cells.len() - 1) as f32
+                    } else {
+                        0.0
+                    };
+                    tsumeru(&mut cells, col_len - sagari - migi, tsume);
+                    narabe(&mut cells, top + zure + sagari, gap);
+                    let off0 = cells.iter().map(|c| c.off).min().unwrap_or(0);
+                    let mid = (box_r + box_l) / 2.0;
+                    for mut c in cells {
+                        c.ch = vertical_form(c.ch);
+                        let em = c.size_pt * PT_TO_MM;
+                        let along = c.x_mm;
+                        c.x_mm = mid - em / 2.0;
+                        let byte0 = b0 + c.off - off0;
+                        sheet.lines.push(Line { cells: vec![c], y_mm: along + em * 0.85, from_body: false,
+                                                x0_mm: mid - em / 2.0, byte0, cell: id,
+                                                para0: dan, keep_next: tsugi, keep_lines: false, widow: true,
+                                                dip_mm: 0.0, before_mm: 0.0, head: 0 });
+                    }
+                }
+            }
             for (j, (cells, b0, plh, (yose, migi), pt, sagari, (soko, sage, mae, ato), head, dan, tsugi)) in l.lines.into_iter().enumerate() {
                 while hyou_no.peek().is_some_and(|(at, _, _)| *at <= j) {
                     let (_, tmp, th) = hyou_no.next().unwrap();
