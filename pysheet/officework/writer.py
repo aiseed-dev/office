@@ -92,6 +92,16 @@ class Doc:
         its unsaved changes do not move. A document that is only shown can be exported."""
         _call("export", out=os.path.abspath(os.fspath(path)))
 
+    def print_out(self, printer=None, copies=1):
+        """Print the document on a printer of the operating system (Linux and macOS:
+        CUPS), with the pages of the PDF the app writes. ``printer=None`` is the system
+        default printer; ``copies`` is 1 or more. It returns what the spooler answers, and
+        raises with the spooler's message when the job is refused."""
+        kw = {"copies": int(copies)}
+        if printer is not None:
+            kw["printer"] = printer
+        return _call("print", **kw).get("note", "")
+
     # ---- the blocks (the names of officework.doc) ----
 
     def adoc(self):

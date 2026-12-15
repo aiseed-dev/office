@@ -29,6 +29,14 @@ def _call(cmd, **kw):
     # 動いていればそちらへ繋ぎます — 手元で試している人の邪魔をしない
     return _shared_call(_相手(), cmd, **kw)
 
+def _print_call(printer=None, copies=1, **kw):
+    # The app writes the PDF and hands it to lp; a refusal comes back as the app's error
+    if printer is not None:
+        kw["printer"] = printer
+    kw["copies"] = int(copies)
+    return _call("print", **kw).get("note", "")
+
+
 def _col_name(n):
     # 0 → A, 25 → Z, 26 → AA
     s = ""
@@ -1330,6 +1338,12 @@ class Sheet:
         _call("to_pdf", path=os.path.abspath(path), sheet=self.name)
         return os.path.abspath(path)
 
+    def print_out(self, printer=None, copies=1):
+        """Print this sheet on a printer of the operating system (Linux and macOS: CUPS),
+        with the pages of ``to_pdf``. ``printer=None`` is the system default printer.
+        It returns what the spooler answers."""
+        return _print_call(sheet=self.name, printer=printer, copies=copies)
+
     def load(self, convert=None, index=True, header=True):
         """使っている範囲を DataFrame に。**polars を第一に**
         (polars が無ければ pandas)。convert で選べる。"""
@@ -1497,6 +1511,13 @@ class Book:
             path = (os.path.splitext(p)[0] if p else "ブック1") + ".pdf"
         _call("to_pdf", path=os.path.abspath(path), whole=True)
         return os.path.abspath(path)
+
+    def print_out(self, printer=None, copies=1):
+        """Print the whole book on a printer of the operating system (Linux and macOS:
+        CUPS). The pages are those of ``to_pdf``. ``printer`` is a name the system knows
+        (``None`` is the system default printer); ``copies`` is 1 or more. It returns what
+        the spooler answers, and raises with the spooler's message when the job is refused."""
+        return _print_call(whole=True, printer=printer, copies=copies)
 
     def __repr__(self):
         return "<officework.calc Book {}>".format(self.name)
