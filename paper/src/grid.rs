@@ -3476,6 +3476,72 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
             // 11pt です。前は 9pt の決め打ちで、内閣府の調査票の担当欄が
             // 元より2段階小さく出ていました(2026-09-01 発注者)
             let pt = sp.text_fmt.size_pt.unwrap_or(11.0) * scale;
+            // `vert="eaVert"` (ECMA-376 20.1.10.83): East Asian characters stay upright and
+            // run down in columns from right to left; other characters are turned 90 degrees.
+            if sp.text_fmt.upright {
+                let em_mm = pt * 25.4 / 72.0;
+                // the advance of one character: its size plus the character spacing
+                let adv = em_mm + sp.text_fmt.char_pt * scale * 25.4 / 72.0;
+                let (il, ir, it, ib) = sp.text_fmt.ins_mm;
+                let len = (h - it - ib).max(adv);
+                let per_col = ((len / adv + 1e-3).floor() as usize).max(1);
+                let em = kumihan::font::okuri_em(sp.text_fmt.font.as_deref()).unwrap_or(1.25);
+                let pitch = match sp.text_fmt.line_pt {
+                    Some(v) => v * scale * 25.4 / 72.0,
+                    None => em_mm * em,
+                };
+                let iro = sp.text_fmt.color.as_deref().and_then(hex_rgb).unwrap_or((0.0, 0.0, 0.0));
+                let fno = sp.text_fmt.font.as_deref()
+                    .and_then(|n| fonts.iter().position(|x| x == n))
+                    .map(|k| k as u8)
+                    .unwrap_or(0);
+                let agari = kumihan::font::agari_em(sp.text_fmt.font.as_deref())
+                    .filter(|e| *e > 0.0 && *e <= em)
+                    .unwrap_or(0.9);
+                let mut col = 0usize;
+                for danraku in t.split('\n') {
+                    let cs: Vec<char> = danraku.chars().collect();
+                    let chunks: Vec<&[char]> =
+                        if cs.is_empty() { vec![&cs[..]] } else { cs.chunks(per_col).collect() };
+                    for chunk in chunks {
+                        let cx = x + w - ir - pitch * (col as f32 + 0.5);
+                        col += 1;
+                        let n = chunk.len() as f32;
+                        let (start, step) = match sp.text_fmt.align {
+                            book::HAlign::Center => ((len - n * adv) / 2.0, adv),
+                            book::HAlign::Right => (len - n * adv, adv),
+                            book::HAlign::Distribute if chunk.len() > 1 => {
+                                (0.0, ((len - adv) / (n - 1.0)).max(adv))
+                            }
+                            _ => (0.0, adv),
+                        };
+                        let mut i = 0;
+                        while i < chunk.len() {
+                            // A run of ASCII letters and digits is turned as one piece
+                            let j = chunk[i..].iter().position(|c| !(c.is_ascii() && *c != ' '))
+                                .map_or(chunk.len(), |k| i + k);
+                            if j > i {
+                                let run: String = chunk[i..j].iter().collect();
+                                let haba: f32 = run.chars().map(|_| 0.55 * em_mm).sum();
+                                let ty = y_top - it - start - step * i as f32;
+                                l1.text_kazari(&run, pt, cx + em_mm * 0.3, ty, iro,
+                                               sp.text_fmt.bold, fno, haba, false, false, -90.0, false);
+                                i = j;
+                                continue;
+                            }
+                            let c = kumihan::vertical_form(chunk[i]);
+                            if c != ' ' && c != '\u{3000}' {
+                                let ty = y_top - it - start - step * i as f32 - em_mm * agari;
+                                l1.text_font(&c.to_string(), pt, cx - em_mm / 2.0, ty, iro,
+                                             sp.text_fmt.bold, fno);
+                            }
+                            i += 1;
+                        }
+                    }
+                }
+                let _ = il;
+                return;
+            }
             // **縦組みの箱**(`<a:bodyPr vert="…">`。2026-08-31 発注者)。
             // 箱が細いので、横に組むと1字ずつ折り返されて「F o r」のように
             // 落ちます。国税庁の消費税の表の「For the current year」が

@@ -792,7 +792,7 @@ mod carry_tests {
             text_fmt: TextFmt {
                 align: HAlign::Center,
                 anchor: TextAnchor::Middle,
-                vertical: true,
+                vertical: true, upright: false, char_pt: 0.0,
                 ins_mm: TextFmt::default().ins_mm, line_pt: None, font: None,
                 bold: false, color: None,
                 bullet: Some(true),

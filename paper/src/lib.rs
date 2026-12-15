@@ -5171,6 +5171,33 @@ fn anchor_y(
     }
 }
 
+/// The horizontal place of a drawing. On a vertical page (`w:textDirection` `tbRl`) a `column`
+/// or `character` offset counts from the right edge of the anchor paragraph's column, which is
+/// `kono_x`, and the drawing's left edge is that edge plus the offset (often negative).
+/// ECMA-376 20.4.3.4 has no rule for `tbRl`; this follows Word as measured in its PDFs
+/// (a box at offset 12.55 pt stood at the right text edge plus 12.55 pt; a box anchored in the
+/// second paragraph, one line pitch left of the right edge, at that edge plus its 43.15 pt).
+/// Everything else is [`anchor_place_at`].
+#[allow(clippy::too_many_arguments)]
+fn anchor_place_x(
+    vertical_page: bool,
+    from: &str,
+    zure: f32,
+    yose: Option<&str>,
+    ookisa: f32,
+    page: &kumihan::PageSetup,
+    kono: f32,
+    migi_page: bool,
+    kono_x: f32,
+) -> f32 {
+    if vertical_page && yose.is_none() && matches!(from, "column" | "character") {
+        return kono_x + zure;
+    }
+    // `margin` and the rest count from the left margin; `kono_x` is the column's right edge here
+    let kono_x = if vertical_page { page.left_mm } else { kono_x };
+    anchor_place_at(from, zure, yose, ookisa, page, false, kono, migi_page, kono_x)
+}
+
 /// `kono_x` is where the paragraph's text starts (page mm): the left
 /// margin in the body, the cell's text edge inside a table. `column` and
 /// `character` count from there (2026-09-19)
@@ -5376,7 +5403,7 @@ pub fn anchored_pictures(doc: &kumihan::Document, sheet: &mut kumihan::Sheet, pa
             let migi = kinds.get(kami0).copied().unwrap_or_default().left_hand();
             let w_mm = anchor_size(f.w_pct.as_ref(), f.w_mm, &page, false);
             let h_mm = anchor_size(f.h_pct.as_ref(), f.h_mm, &page, true);
-            let x = anchor_place_at(&f.h_from, anchor_offset(&f.h_from, f.x_mm, f.x_pct, &page, false), f.h_align.as_deref(), w_mm, &page, false, y_para, migi, x_moto);
+            let x = anchor_place_x(sheet.vertical, &f.h_from, anchor_offset(&f.h_from, f.x_mm, f.x_pct, &page, false), f.h_align.as_deref(), w_mm, &page, y_para, migi, x_moto);
             let y = anchor_y(sheet, a, &f.v_from, anchor_offset(&f.v_from, f.y_mm, f.y_pct, &page, true), f.v_align.as_deref(), h_mm, &page, y_para, migi);
             // sheet coordinates: x from the left margin, y continuous over pages
             let (at, clip) = fill_rect(&part, [x - page.left_mm, y + soko, w_mm, h_mm]);
@@ -5748,13 +5775,16 @@ pub fn foreign_shapes(
                     let sizen = pt * em * 25.4 / 72.0;
                     let masu = kumihan::grid_up(sizen, page.line_pitch_pt);
                     f.look.text_fmt.line_pt = Some(masu * 72.0 / 25.4);
-                    f.look.text_fmt.ins_mm.2 += (masu - sizen) / 2.0;
+                    // (upright text runs its lines down the box: the extra pitch is across, not a top inset)
+                    if !f.look.text_fmt.upright {
+                        f.look.text_fmt.ins_mm.2 += (masu - sizen) / 2.0;
+                    }
                 }
                 let migi = kinds.get(kami0).copied().unwrap_or_default().left_hand();
                 let w_mm = anchor_size(f.w_pct.as_ref(), f.w_mm, &page, false);
                 let h_mm = anchor_size(f.h_pct.as_ref(), f.h_mm, &page, true);
-                let x = anchor_place_at(&f.h_from, anchor_offset(&f.h_from, f.x_mm, f.x_pct, &page, false), f.h_align.as_deref(),
-                                        w_mm, &page, false, y_para, migi, x_moto) + f.dx_mm;
+                let x = anchor_place_x(sheet.vertical, &f.h_from, anchor_offset(&f.h_from, f.x_mm, f.x_pct, &page, false), f.h_align.as_deref(),
+                                       w_mm, &page, y_para, migi, x_moto) + f.dx_mm;
                 let mut y = anchor_y(sheet, a, &f.v_from, anchor_offset(&f.v_from, f.y_mm, f.y_pct, &page, true), f.v_align.as_deref(),
                                      h_mm, &page, y_para, migi) + f.dy_mm;
                 let mut kami = kami0;
@@ -5926,9 +5956,9 @@ pub fn drawing_boxes(doc: &kumihan::Document, sheet: &kumihan::Sheet, page: kumi
         let h_mm = anchor_size(f.h_pct.as_ref(), f.h_mm, &page, true);
         let x_off = anchor_offset(&f.h_from, f.x_mm, f.x_pct, &page, false);
         let y_off = anchor_offset(&f.v_from, f.y_mm, f.y_pct, &page, true);
-        let x = anchor_place_at(&f.h_from, x_off, f.h_align.as_deref(), w_mm, &page, false, y_para, migi, x_moto);
+        let x = anchor_place_x(sheet.vertical, &f.h_from, x_off, f.h_align.as_deref(), w_mm, &page, y_para, migi, x_moto);
         let mut y = anchor_y(sheet, a, &f.v_from, y_off, f.v_align.as_deref(), h_mm, &page, y_para, migi);
-        let ox = anchor_place_at(&f.h_from, 0.0, None, w_mm, &page, false, y_para, migi, x_moto);
+        let ox = anchor_place_x(sheet.vertical, &f.h_from, 0.0, None, w_mm, &page, y_para, migi, x_moto);
         let mut oy = anchor_place(&f.v_from, 0.0, None, h_mm, &page, true, y_para, migi);
         // The same carrying over to the next page as the shapes get ([`foreign_shapes`])
         let mut kami = kami0;
@@ -6062,6 +6092,27 @@ pub fn doc_with_shapes(doc: &kumihan::Document) -> kumihan::Document {
     // 控えへ移した分は模型から外します(二重に書かないため)
     out.shapes = nokori;
     out
+}
+
+#[cfg(test)]
+mod tbrl_anchor_tests {
+    use super::*;
+
+    /// On a vertical page, `column` and `character` count from the right edge of the anchor
+    /// paragraph's column (`kono_x`), not from the left margin; `margin` still counts from the
+    /// left margin
+    #[test]
+    fn a_column_offset_on_a_vertical_page_counts_from_the_right_edge() {
+        let page = kumihan::PageSetup::default();
+        let right_edge = 200.0;
+        let from = |v, f: &str, z| anchor_place_x(v, f, z, None, 30.0, &page, 0.0, false, right_edge);
+        assert!((from(true, "column", -4.0) - 196.0).abs() < 1e-3);
+        assert!((from(true, "character", 4.0) - 204.0).abs() < 1e-3);
+        // a horizontal page keeps counting from the paragraph's text start
+        assert!((from(false, "column", 4.0) - 204.0).abs() < 1e-3);
+        // `margin` is unchanged on a vertical page
+        assert!((from(true, "margin", 4.0) - (page.left_mm + 4.0)).abs() < 1e-3);
+    }
 }
 
 #[cfg(test)]

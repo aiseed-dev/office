@@ -1494,6 +1494,12 @@ pub struct TextFmt {
     pub anchor: TextAnchor,
     /// 縦書き(`a:bodyPr@vert="eaVert"`)。日本語の縦組み
     pub vertical: bool,
+    /// Vertical text with East Asian characters kept upright and written in columns from right
+    /// to left (`a:bodyPr@vert="eaVert"`, ECMA-376 20.1.10.83). Distinct from `vertical`,
+    /// which turns the whole text sideways.
+    pub upright: bool,
+    /// Character spacing in pt (`w:spacing w:val`, ECMA-376 17.3.2.35); read for upright text
+    pub char_pt: f32,
     /// 箇条書き。`None`=無し / `Some(false)`=行頭文字 / `Some(true)`=番号
     pub bullet: Option<bool>,
     /// 取り消し線(`a:rPr@strike="sngStrike"`)
@@ -1543,6 +1549,8 @@ impl Default for TextFmt {
             align: HAlign::default(),
             anchor: TextAnchor::default(),
             vertical: false,
+            upright: false,
+            char_pt: 0.0,
             bullet: None,
             strike: false,
             sup: false,

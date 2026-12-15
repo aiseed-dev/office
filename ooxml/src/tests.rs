@@ -926,6 +926,36 @@ mod para_tests {
         assert_eq!(anchor(r#"<wps:bodyPr anchor="b" anchorCtr="1"/>"#), book::TextAnchor::Bottom);
     }
 
+    /// A preset colour name (`a:prstClr`, ECMA-376 20.1.2.3.22) is a colour of a line
+    #[test]
+    fn a_preset_colour_is_read() {
+        let c = crate::theme::dml_iro(r#"<a:solidFill><a:prstClr val="black"/></a:solidFill>"#, &[]);
+        assert_eq!(c.as_deref().map(str::to_uppercase).as_deref(), Some("000000"));
+    }
+
+    /// bodyPr/@vert="eaVert" (ECMA-376 20.1.10.83) sets the upright flag, not the turned one
+    #[test]
+    fn a_text_box_reads_vert_ea_vert_as_upright() {
+        let box_ = |body: &str| {
+            format!(
+                concat!(
+                    r#"<w:drawing><wp:anchor><wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH>"#,
+                    r#"<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>"#,
+                    r#"<wp:extent cx="2088000" cy="1044000"/><wp:docPr id="7" name="x"/>"#,
+                    r#"<wps:wsp><wps:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr>"#,
+                    r#"<wps:txbx><w:txbxContent><w:p><w:r><w:t>A</w:t></w:r></w:p></w:txbxContent></wps:txbx>{}"#,
+                    r#"</wps:wsp></wp:anchor></w:drawing>"#
+                ),
+                body
+            )
+        };
+        let fmt = |body: &str| crate::foreign_shape(&box_(body)).unwrap().look.text_fmt;
+        assert!(fmt(r#"<wps:bodyPr vert="eaVert"/>"#).upright);
+        assert!(!fmt(r#"<wps:bodyPr vert="eaVert"/>"#).vertical);
+        assert!(!fmt(r#"<wps:bodyPr/>"#).upright);
+        assert!(!fmt(r#"<wps:bodyPr vert="horz"/>"#).upright);
+    }
+
     /// **段落の罫線は、引く辺ごとに読む。**
     ///
     /// 記入欄の下線はこれです。前は「囲みが付いている」という札1つで、

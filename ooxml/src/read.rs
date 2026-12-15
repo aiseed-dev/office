@@ -6902,9 +6902,23 @@ fn shape_look(a: &str, palette: &[String], lines: &[f32]) -> Option<book::SheetS
                 "b" => book::TextAnchor::Bottom,
                 _ => book::TextAnchor::Top,
             };
+            // Text direction (ECMA-376 20.1.10.83 ST_TextVerticalType): `eaVert` keeps East
+            // Asian characters upright in columns from right to left. Other vertical values are
+            // not read here (the DrawingML reader handles `vert` on its own).
+            if attr_str(tag, "vert") == "eaVert" {
+                sp.text_fmt.upright = true;
+            }
         }
         // 行の高さは最初の `w:spacing`。`exact` と `atLeast` は twip の
         // 高さそのものです(`auto` は倍率なので、ここでは見ません)
+        // Character spacing is the first `w:spacing` that has a `w:val` (run properties)
+        for (j, _) in naka.match_indices("<w:spacing ") {
+            let e = naka[j..].find('>').map(|e| j + e).unwrap_or(naka.len());
+            if let Ok(v) = attr_str(&naka[j..e], "w:val").parse::<f32>() {
+                sp.text_fmt.char_pt = v / 20.0;
+                break;
+            }
+        }
         if let Some(j) = naka.find("<w:spacing ") {
             let e = naka[j..].find('>').map(|e| j + e).unwrap_or(naka.len());
             let tag = &naka[j..e];

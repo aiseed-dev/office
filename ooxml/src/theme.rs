@@ -144,6 +144,23 @@ pub fn dml_iro(seg: &str, palette: &[String]) -> Option<String> {
         let k = t.find("lastClr=\"")? + 9;
         let ee = t[k..].find('"')? + k;
         u32::from_str_radix(&t[k..ee], 16).ok()?
+    } else if let Some(i) = seg.find("<a:prstClr val=\"") {
+        // A preset colour name (ECMA-376 20.1.2.3.22, ST_PresetColorVal 20.1.10.47); the common
+        // ones only
+        let j = i + 16;
+        let e = seg[j..].find('"')? + j;
+        match &seg[j..e] {
+            "black" => 0x000000,
+            "white" => 0xFFFFFF,
+            "red" => 0xFF0000,
+            "green" => 0x008000,
+            "blue" => 0x0000FF,
+            "yellow" => 0xFFFF00,
+            "gray" | "grey" => 0x808080,
+            "dkGray" | "dkGrey" => 0xA9A9A9,
+            "ltGray" | "ltGrey" => 0xD3D3D3,
+            _ => return None,
+        }
     } else {
         let i = seg.find("<a:schemeClr val=\"")? + 18;
         let e = seg[i..].find('"')? + i;

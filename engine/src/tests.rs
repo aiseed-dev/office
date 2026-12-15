@@ -1456,6 +1456,28 @@ mod vertical_tests {
     use super::*;
 
     #[test]
+    fn folding_a_vertical_page_moves_the_anchors_with_their_lines() {
+        let data = test_font();
+        let m = Metrics::new(&data).unwrap();
+        let d = Document::plain("一行目の文。\n二行目。");
+        let pg = PageSetup::default();
+        let y0 = pg.top_mm + 4.0;
+        let measure = pg.h_mm - pg.top_mm - pg.bottom_mm - 8.0;
+        let mut sheet = layout(&d, &m,
+            &Frame { measure_mm: measure, line_height_mm: 6.0, y0_mm: y0});
+        // one anchor in the first column, one in the second
+        sheet.anchors_at.push(("a".into(), 0.0, y0));
+        sheet.anchors_at.push(("b".into(), 0.0, y0 + 6.0));
+        fold_vertical(&mut sheet, &pg, y0, 6.0);
+        let right = pg.w_mm - pg.right_mm;
+        // x is the right edge of the column, counted from the left margin
+        assert!((sheet.anchors_at[0].1 - (right - pg.left_mm)).abs() < 0.01);
+        assert!((sheet.anchors_at[1].1 - (right - 6.0 - pg.left_mm)).abs() < 0.01);
+        // y is the top of the page's text area plus the line's base offset
+        assert!((sheet.anchors_at[0].2 - (pg.top_mm + BASE_UP_MM)).abs() < 0.01);
+    }
+
+    #[test]
     fn vertical_writing_runs_right_to_left_and_top_to_bottom() {
         let data = test_font();
         let m = Metrics::new(&data).unwrap();

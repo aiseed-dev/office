@@ -3931,23 +3931,40 @@ pub fn fold_vertical(sheet: &mut Sheet, pg: &PageSetup, y0_mm: f32, line_mm: f32
         sheet.vert_x.push(right - (cip as f32 + 1.0) * line_mm + frac * line_mm);
         line.y_mm = page as f32 * pg.h_mm + pg.top_mm;
         for c in &mut line.cells {
-            c.ch = match c.ch {
-                '、' => '︑',
-                '。' => '︒',
-                'ー' => '丨',
-                '「' => '﹁',
-                '」' => '﹂',
-                '『' => '﹃',
-                '』' => '﹄',
-                '(' => '︵',
-                ')' => '︶',
-                '…' => '︙',
-                other => other,
-            };
+            c.ch = vertical_form(c.ch);
         }
+    }
+    // A drawing anchored in a line moves with it: its anchor goes to the top of the page the
+    // line's column is on, and its x is the right edge of that column (a `column` or
+    // `character` offset counts from there on a vertical page)
+    for (_, x, y) in &mut sheet.anchors_at {
+        let col = ((*y - y0_mm) / line_mm).round().max(0.0) as usize;
+        let (page, cip) = (col / cpp, col % cpp);
+        max_page = max_page.max(page);
+        *x = right - cip as f32 * line_mm - pg.left_mm;
+        *y = page as f32 * pg.h_mm + pg.top_mm + BASE_UP_MM;
     }
     // ページの頭(物理座標)。紙に写す側がこの目印で頁を割る
     sheet.breaks = (1..=max_page).map(|k| k as f32 * pg.h_mm).collect();
+}
+
+/// The form a punctuation mark takes in vertical text (an approximation of the font's `vert`
+/// feature). Other characters come back unchanged. Shared by the vertical page layout and the
+/// drawing of an upright text box.
+pub fn vertical_form(c: char) -> char {
+    match c {
+        '、' => '︑',
+        '。' => '︒',
+        'ー' => '丨',
+        '「' => '﹁',
+        '」' => '﹂',
+        '『' => '﹃',
+        '』' => '﹄',
+        '(' => '︵',
+        ')' => '︶',
+        '…' => '︙',
+        other => other,
+    }
 }
 
 /// 複数ページ(見開き)。巻物のページを横 n 枚ずつ並べる(画面だけの
