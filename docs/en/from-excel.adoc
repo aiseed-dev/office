@@ -637,7 +637,7 @@ For details see "AI — consult in the left panel" in the link:calc-manual.adoc[
 == Printing and page layout
 
 *Printing means PDF* (screen = paper).
-File > Print turns the page exactly as laid out into a PDF; to reach a printer, send that PDF through the OS print dialog.
+File > Print sends the page exactly as laid out to a printer of the operating system (Linux and macOS), or turns it into a PDF (Save as PDF in the Printer list; the only choice on Windows).
 Whatever settings took effect are reported in the status bar.
 See "Print and PDF" in the link:calc-manual.adoc[calc manual].
 
@@ -645,7 +645,7 @@ See "Print and PDF" in the link:calc-manual.adoc[calc manual].
 |===
 |Excel's name |Mark |How it works here
 
-|Print (Ctrl+P) |Same |Ctrl+P or File > Print opens the Print page. Change the settings while watching the preview, then write a PDF
+|Print (Ctrl+P) |Same |Ctrl+P or File > Print opens the Print page. Change the settings while watching the preview, then send it to a printer or write a PDF
 |Set and clear the print area |Same |Round-trips as Print\_Area
 |Several print areas |Same |Set the first area with Layout > Print Area and add more with "Add Range". It round-trips as Print\_Area
 |Inserting and removing (horizontal) page breaks |Same |Layout > Breaks inserts or removes a break before the current row, or removes all of them. It round-trips as rowBreaks
@@ -813,7 +813,7 @@ You can also change the bindings in settings.toml.
 |Ctrl+Z / Ctrl+Y |Undo, redo |Yes |Ctrl+Shift+Z works too
 |Ctrl+S / Ctrl+O |Save, open |Yes |—
 |Ctrl+Shift+S / F12 |Save As |Yes |—
-|Ctrl+P |Print |Yes |Opens the Print page (it writes a PDF)
+|Ctrl+P |Print |Yes |Opens the Print page (it prints, or writes a PDF)
 |F2 |Edit the cell |Yes |—
 |Alt+Enter |Line break in a cell |Yes |—
 |F9 / Shift+F9 |Recalculate (workbook / sheet) |Yes |—

@@ -778,7 +778,7 @@ Every one starts with a person choosing, typing, or pressing. *Workbooks never c
 
 == Print and PDF
 
-Configure on the Layout tab, then File > Print writes a PDF.
+Configure on the Layout tab, then File > Print sends the pages to a printer of the operating system (Linux and macOS) or writes a PDF; the Printer list on the Print page chooses. On Windows only the PDF is offered.
 
 * Paper: A4 / A3 / B4 / B5 / A5. *B sizes are JIS* (matching Japanese office forms)
 * Orientation, margins (default 20mm / narrow 10mm / wide 30mm), scale (100→90→80→70→50%)

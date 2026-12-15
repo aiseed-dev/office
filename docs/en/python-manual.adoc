@@ -117,6 +117,7 @@ ws["A4"], ws["B4"] = "合計", "=SUM(B2:B3)"
 wb.save("売上.xlsx")
 ws["B4"].value                       # 2230000 (openpyxl gives '=SUM(B2:B3)')
 wb.to_pdf("売上.pdf")                 # laid out for printing, as Excel does
+wb.print_out()                       # the same pages to the default printer (Linux, macOS)
 ----
 
 [source,python]
@@ -129,7 +130,7 @@ d.save("報告書.docx")
 d.save("報告書.pdf")                  # the extension decides: a PDF laid out as Word does
 ----
 
-The PDF is a file; there is no call that sends it to a printer from Python.
+`print_out` sends the same pages to a printer of the operating system (Linux and macOS, through CUPS): `wb.print_out()` for a workbook and `d.print_out()` for a document. `printer=None` is the system default printer; `print_out(printer="name", copies=2)` picks a printer and the number of copies. It raises with the message of the system when the job is refused. On Windows it raises; use `to_pdf` and print the file.
 The sections below show what works with sheets (and how to run an existing openpyxl program without changing it), and then what works with documents.
 
 === The openpyxl vocabulary (officework.sheet)
@@ -175,7 +176,7 @@ Data validation, defined names, outline groups, pictures (`add_image`), headers/
 
 `officework.openpyxl` lays out openpyxl's names in openpyxl's places: `Workbook`,
 `load_workbook`, `open`, and the modules `styles`, `utils` (with `utils.cell`),
-`chart`, `workbook` (with `workbook.defined_name`), `worksheet.table`,
+`chart`, `formatting` (with `formatting.rule`), `workbook` (with `workbook.defined_name`), `worksheet.table`,
 `worksheet.datavalidation`, `worksheet.worksheet`, `comments` and `drawing.image`.
 A program written for openpyxl runs when its import lines name this module:
 
@@ -198,6 +199,9 @@ import openpyxl                      # this is officework now
 from openpyxl.styles import Font
 wb = openpyxl.Workbook()
 ----
+
+Page setup (`ws.page_setup`, `ws.page_margins`, `ws.print_options`, `ws.sheet_properties.pageSetUpPr.fitToPage`), sheet-level names (`ws.defined_names`) and conditional formats (`ws.conditional_formatting.add(range, CellIsRule(...))`, also `FormulaRule`, `ColorScaleRule`, `DataBarRule`, `IconSetRule` and `Rule`) are the openpyxl ones.
+A workbook made by `officework.openpyxl.Workbook()` gets openpyxl's page margins (0.75 in left and right, 1 in top and bottom, 0.5 in header and footer) unless the program sets its own, so the saved file has the margins openpyxl would write. `ws.conditional_formatting` takes rules but cannot be read back, and a chart (`ws.add_chart`) is drawn as shapes; it is not saved as an Excel chart part. A chart's `width` and `height` are in centimetres, as in openpyxl.
 
 A name officework does not have is not there either; the program stops at that
 line with the usual `ImportError` or `AttributeError`. `defined_names.definedName`
@@ -247,6 +251,7 @@ b.recalc()                              # recalculate before reading values
 b.save("out.xlsx")                      # original parts preserved
 b = sheet.Book.open("form.ods")        # an ods opens and saves too (b.save("out.ods")). Macros are never run. Basic and Python are not written; VBA is kept as it was only when saving to .xlsm or .xltm. b.unsupported says so on open
 b.to_pdf("out.pdf")                     # to PDF; omit the name to reuse the file's own
+b.print_out(printer=None, copies=1)     # to a printer of the system (None: the default); returns the system's answer
 b.unsupported                           # list of parts we couldn't read (empty = everything read)
 ----
 
@@ -532,6 +537,7 @@ d.tables               # tables, in document order
 d.add_paragraph("...") # append to the body
 d.save("out.docx")
 d.to_pdf("out.pdf")    # to PDF; omit the name to reuse the file's own
+d.print_out()          # to the default printer; print_out(printer="name", copies=2) picks one
 ----
 
 *Read `d.unsupported` before you trust anything else.* An empty list means everything was read.

@@ -1,18 +1,66 @@
 = Print
 
-It is in the File tab.
+It is in the File tab. The key is `Ctrl+P`.
 
-*State: Implemented* — You can use it now.
+*State: Implemented* — You can use it now (sending to a printer: Linux and macOS; on Windows only Save as PDF).
 
 == What it does
 
-Instead of printing on paper, it writes out a PDF file.
-There is no screen for choosing a printer. Print the PDF you wrote from the PDF software on your computer.
+It opens the Print page: the settings on the left and a preview of the pages on the right.
+The Print button sends the pages to the printer you chose. The Print to PDF button always writes a PDF file.
+
+== The Printer list
+
+The list on the Print page has these choices.
+
+[cols="1,2"]
+|===
+|Choice |What it does
+
+|Save as PDF |Print asks where to save a PDF file. It writes what the preview shows
+|The name of a printer |Print sends the pages to that printer. The names are the printers of the operating system
+|===
+
+* The list starts with the printer you chose last time. If there is none, or the printer is gone, it starts with the system default printer. If the system has no default printer, it starts with Save as PDF.
+* The choice is kept in `settings.toml` (`printer`; an empty value means Save as PDF).
+* The Copies box takes a whole number from 1 to 32767 (default 1). It applies to a printer. Save as PDF writes one file.
+* The pages, the range, the paper size, the orientation, the margins and the scale are the same as for Save as PDF. The printer receives the same PDF that is written to a file.
+
+== What happens on each system
+
+[cols="1,3"]
+|===
+|System |What happens
+
+|Linux and macOS |The printers come from CUPS (`lpstat -e`; the default printer from `lpstat -d`). The pages are written as a PDF into a private temporary folder and sent with `lp -d <printer> -n <copies>`. The temporary file is removed afterwards. The status bar says `Sent to the printer <name> — request id is ...`, or `Can't print: <the message of the system>` when the job is refused
+|Windows |There is no list of printers; only Save as PDF is offered. Print the PDF from the PDF software on your computer
+|===
+
+Printing goes only to printers that the operating system already knows. Nothing is sent over the internet by the app.
 
 == Dialog
 
-A screen for choosing where to save the PDF opens.
+Save as PDF opens a screen for choosing where to save the PDF.
 
 == From a program
 
-(Not available yet.)
+In the app, a macro prints the book or the document with `print_out`; outside the app, the same call on a file works without the app.
+
+[source,python]
+----
+from officework import calc as xw          # the running spreadsheet screen
+xw.books.active.print_out()                # the whole book, system default printer
+xw.books.active.print_out("HL-L3240CDW", copies=2)
+
+from officework import writer              # the running document screen
+writer.Doc.attach().print_out()
+
+from officework import doc                 # a file; the app is not needed
+d = doc.Doc.open("報告書.docx")
+d.print_out(printer="HL-L3240CDW")         # printer=None is the system default printer
+----
+
+* `print_out(printer=None, copies=1)`: `printer` is a name the system knows (`None` is the system default); `copies` is 1 or more.
+* The pages are those of `to_pdf`. It returns what the system answers (for example `request id is HL-L3240CDW-12 (1 file(s))`).
+* It raises with the message of the system when the job is refused (for example when there is no default printer). On Windows it raises and tells you to use `to_pdf`.
+* In the app the same call exists on a sheet (`Sheet.print_out`, one sheet) and on the document of the writer screen.

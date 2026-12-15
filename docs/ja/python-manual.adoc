@@ -123,6 +123,7 @@ ws["A4"], ws["B4"] = "合計", "=SUM(B2:B3)"
 wb.save("売上.xlsx")
 ws["B4"].value                       # 2230000(openpyxl では '=SUM(B2:B3)')
 wb.to_pdf("売上.pdf")                 # Excel と同じレイアウトで、印刷用に保存
+wb.print_out()                       # 同じページを既定のプリンターへ(Linux と macOS)
 ----
 
 [source,python]
@@ -135,7 +136,7 @@ d.save("報告書.docx")
 d.save("報告書.pdf")                  # 拡張子で決まります。Word と同じレイアウトの PDF
 ----
 
-PDF はファイルです。Python からプリンターへ送る呼び出しはありません。
+`print_out` は、同じページを OS のプリンターに送ります(Linux と macOS。CUPS を使います)。ブックは `wb.print_out()`、文書は `d.print_out()` です。`printer=None` は OS の既定のプリンターです。`print_out(printer="名前", copies=2)` でプリンターと部数を選びます。断られたときは、OS のメッセージで例外を出します。Windows では例外を出すので、`to_pdf` で書いたファイルを印刷してください。
 次の項からは、表で動く書き方(いまある openpyxl のプログラムを変えずに動かす方法を含みます)と、文書で動く書き方を示します。
 
 === openpyxl の書き方(officework.sheet)
@@ -183,7 +184,7 @@ wb.add_named_style(...)                       # セルのスタイル(名前付�
 
 `officework.openpyxl` は、openpyxl の名前を openpyxl と同じ場所に並べた
 モジュールです。`Workbook`、`load_workbook`、`open` と、`styles`、`utils`(`utils.cell` も)、
-`chart`、`workbook`(`workbook.defined_name` も)、`worksheet.table`、
+`chart`、`formatting`(`formatting.rule` も)、`workbook`(`workbook.defined_name` も)、`worksheet.table`、
 `worksheet.datavalidation`、`worksheet.worksheet`、`comments`、`drawing.image` があります。
 openpyxl 向けに書いたプログラムは、import の行をこのモジュールにすれば動きます。
 
@@ -206,6 +207,9 @@ import openpyxl                      # これは officework です
 from openpyxl.styles import Font
 wb = openpyxl.Workbook()
 ----
+
+ページ設定(`ws.page_setup`、`ws.page_margins`、`ws.print_options`、`ws.sheet_properties.pageSetUpPr.fitToPage`)、シート単位の名前(`ws.defined_names`)、条件付き書式(`ws.conditional_formatting.add(範囲, CellIsRule(...))`。`FormulaRule`、`ColorScaleRule`、`DataBarRule`、`IconSetRule`、`Rule` も使えます)は openpyxl と同じ書き方です。
+`officework.openpyxl.Workbook()` で作ったブックは、プログラムが余白を指定しないかぎり、openpyxl の余白(左右 0.75 インチ、上下 1 インチ、ヘッダーとフッター 0.5 インチ)になります。openpyxl が保存するファイルと同じ余白で保存されます。`ws.conditional_formatting` は規則を足せますが、読み戻せません。グラフ(`ws.add_chart`)は図形として描かれ、Excel のグラフとしては保存されません。グラフの `width` と `height` は openpyxl と同じセンチメートルです。
 
 officework に無い名前はここにもありません。その行で、いつもの `ImportError` か
 `AttributeError` で止まります。openpyxl 3.0 の書き方の `defined_names.definedName` と
@@ -277,6 +281,7 @@ b.recalc()                              # 数式を計算し直す(値を読む�
 b.save("out.xlsx")                      # 原本の部品は据え置き
 b = sheet.Book.open("帳票.ods")       # ods も開いて保存できる(b.save("out.ods"))。マクロは走らせない。Basic と Python は保存でも書かない。VBA は .xlsm と .xltm に保存したときだけ元のまま残す。開いたときに b.unsupported で分かる
 b.to_pdf("out.pdf")                     # PDF に。省くと開いた名前の .pdf
+b.print_out(printer=None, copies=1)     # OS のプリンターへ(None は既定)。OS の答えを返す
 b.unsupported                           # 読めなかった部品の一覧(空 = 全部読めた)
 ----
 
