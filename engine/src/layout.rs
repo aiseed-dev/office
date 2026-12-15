@@ -5279,12 +5279,13 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                     narabe(&mut cells, top + zure + sagari, gap);
                     let off0 = cells.iter().map(|c| c.off).min().unwrap_or(0);
                     // **Where a glyph stands across its column.** Centred in the column of a
-                    // line of its own height. In a column of an exact height Word keeps the
-                    // glyph's place as if the column were `tall` high and puts the excess
-                    // mostly on the side of the line's start: the centre of the glyph is
-                    // `0.773 * height - 0.325 * size` from the right edge (Word's PDF of the
-                    // certificate template hyoshojo_tate_a4, 2026-12-15: five sizes from 17 to
-                    // 54pt, all within 0.3pt)
+                    // line of its own height. In a column of an exact height the centre of the
+                    // glyph is `0.773 * height - 0.325 * size` from the right edge. This is
+                    // MEASURED, not derived: fitted on Word for Microsoft 365's PDF of
+                    // template-free.jp hyoshojo_tate_a4.docx (2026-12-15; Yu Mincho 17, 22, 28
+                    // and 54pt in exact lines of 37.4, 44, 46.2, 64.4 and 99.9pt; all within
+                    // 0.3pt). No rule from the font's ascent and descent or from the line box
+                    // of `lh_of` was found that fits all five (see docs/sekkei/writer.ja.adoc)
                     let size_mm = cells.first().map_or(0.0, |c| c.size_pt * PT_TO_MM);
                     let mid = if soko == Some(true) {
                         box_r - (0.773 * (box_r - box_l) - 0.325 * size_mm)

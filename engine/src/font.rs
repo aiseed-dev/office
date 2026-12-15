@@ -868,12 +868,15 @@ const OKURI_EM: &[(&str, f32)] = &[
 ];
 
 /// **The height of a single line of a vertical section (em)**, for the faces whose
-/// vertical line was measured. Word's PDFs of three certificate templates
-/// (motenashio hyoushoujou, kanshajou and shoujou, 2026-12-15) put the columns of Yu Mincho
-/// 41.1pt apart at 24pt, 48.0pt at 28pt and 35.9pt on average at 20 and 22pt, with
-/// the space after counted off: 1.714 em, against the 1.5 em of a horizontal line. ECMA-376
-/// leaves the height of a single line to the application (17.3.1.33). `None`: not measured,
-/// so the horizontal height is used.
+/// vertical line was measured. MEASURED on Word for Microsoft 365's PDFs of three certificate
+/// templates (www.motenashio.com hyoushoujou, kanshajou and shoujou, 2026-12-15): the columns
+/// of Yu Mincho are 41.1pt apart at 24pt and 48.0pt at 28pt, 35.9pt at 20 and 22pt, with the
+/// space after counted off: 1.714 em, against the 1.5 em of a horizontal line. It is not
+/// the face's line height by a standard formula: Yu Mincho has hhea 1.602, OS/2 typographic
+/// 1.5 and Windows 1.287 em (read from the subset in Word's PDF); only the Windows ascent
+/// plus the hhea descender plus the line gap (3517/2048 = 1.717) comes near, and nothing says
+/// Word does that. ECMA-376 leaves the height of a single line to the application
+/// (17.3.1.33). `None`: not measured, so the horizontal height is used.
 pub fn vertical_okuri_em(name: Option<&str>) -> Option<f32> {
     let key = norm(plain_name(split_hankaku(name?).0));
     ["游明朝", "yumincho", "游明朝Light", "游明朝Demibold"]
