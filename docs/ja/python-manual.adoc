@@ -102,6 +102,160 @@ Python が要るのは、グラフ(matplotlib も要ります)・予測シート
 データ > Python の一行は、いまも複製の上で走ります(失敗しても表は無傷、成功したら結果が1手として入ります)。
 writer のマクロも、動いている文書をそのまま操ります。1回の実行は Ctrl+Z の1回で戻ります。
 
+== openpyxl・python-docx を知っているなら — 同じ書き方で書く
+
+openpyxl で表を、python-docx で文書を書いたことがあれば、ここでも同じ書き方で書けます。名前も引数も、いつもの書き方のままです。
+
+openpyxl と python-docx が行うのは、ファイルを書くところまでです。officework は同じプログラムのまま、紙になるところまで進みます。
+
+. *数式を計算します。* openpyxl にはできません。`ws["B4"].value` は数式の文字ではなく、計算した結果です。
+. *Excel や Word と同じにレイアウトして、印刷用の PDF に保存します。* ブックは `wb.to_pdf("x.pdf")`、文書は `d.save("x.pdf")` です。
+
+[source,python]
+----
+from officework.openpyxl import Workbook
+wb = Workbook()
+ws = wb.active
+ws.append(["支店", "売上(円)"])
+ws.append(["東京支店", 1250000])
+ws.append(["大阪支店", 980000])
+ws["A4"], ws["B4"] = "合計", "=SUM(B2:B3)"
+wb.save("売上.xlsx")
+ws["B4"].value                       # 2230000(openpyxl では '=SUM(B2:B3)')
+wb.to_pdf("売上.pdf")                 # Excel と同じレイアウトで、印刷用に保存
+----
+
+[source,python]
+----
+from officework import doc
+d = doc.Document()                   # python-docx の Document() と同じ呼び方
+d.add_heading("報告書", 1)
+d.add_paragraph("サンプル商事株式会社の 4 月の報告です。")
+d.save("報告書.docx")
+d.save("報告書.pdf")                  # 拡張子で決まります。Word と同じレイアウトの PDF
+----
+
+PDF はファイルです。Python からプリンターへ送る呼び出しはありません。
+次の項からは、表で動く書き方(いまある openpyxl のプログラムを変えずに動かす方法を含みます)と、文書で動く書き方を示します。
+
+=== openpyxl の書き方(officework.sheet)
+
+[source,python]
+----
+from officework import sheet
+wb = sheet.Book.open("売上台帳.xlsx")
+ws = wb.active                        # 先頭のシート
+ws.title, ws.max_row, ws.max_column   # ('売上台帳', 37, 6)
+ws.dimensions                         # 'A1:F37'
+ws.cell(2, 3).value                   # 'ボールペン(黒)'(行・列は1始まり)
+ws.append(["8月", "筆記具", "万年筆", 1, 5000, 5000])   # 末尾に1行
+for row in ws.iter_rows(min_row=2, max_row=3, values_only=True):
+    print(row)                        # ('4月', '筆記具', 'ボールペン(黒)', 12.0, …)
+ws2 = wb.create_sheet()               # 名前は自動(Sheet, Sheet1, …)
+wb.copy_worksheet(ws)                 # 複製 — 中身・書式・結合・列幅ごと
+wb.remove(ws2)                        # 最後の1枚は抜けない(正直に断る)
+wb.save("out.xlsx")
+----
+
+* まだ何も無い所でも `ws.cell(50, 1)` は参照だけの Cell を返します。value は None です。書けばその場に入ります。openpyxl と同じ感触です
+* `insert_rows` / `delete_rows` / `insert_cols` / `delete_cols` は``amount=`` つき。`merged_cell_ranges`・`freeze_panes` も通る
+* `ws["A1"]` は openpyxl と同じく Cell を返します。値は `.value` で読みます
+* openpyxl が読めるかは、向こうの試験でも確かめてあります。こちらが書いた xlsx を openpyxl がそのまま読みます。*こちらが計算した値も読めます。* openpyxl 自身は式を計算できません
+
+書式と印刷も openpyxl の形で通る:
+
+[source,python]
+----
+from officework.sheet import Font, Border, Side, PatternFill, Alignment
+ws.cell(1, 1).font = Font(bold=True, size=14) # openpyxl の実物を渡してもよい
+                                              # (ws["A1"] は値を返す流儀なので cell() で)
+ws.column_dimensions["A"].width = 20          # 列幅(字数)・行高・hidden
+ws.print_title_rows = "1:1"                   # 印刷タイトルのタイトル行(タイトル列は "A:A")
+ws.freeze_panes = "B2"
+ws.add_table(...)                             # テーブル — 構造化参照 =SUM(明細[金額]) が計算まで効く
+wb.add_named_style(...)                       # セルのスタイル(名前付きスタイル)も運ぶ
+----
+
+データの入力規則・名前付き範囲・グループ化・画像(`add_image`)・ヘッダー/フッター(奇数・偶数・先頭ページの別まで)・1904 日付システム・`move_range`(数式の参照が付いて動く)も同じ流儀で。
+*何がどこまであるかは対応表を見てください。* 全件の判定と理由は link:../pysheet-gokan.ja.adoc[pysheet-gokan.ja.adoc] にあります(作る側の記録で、日本語だけです)。
+
+=== openpyxl のプログラムをそのまま動かす — `officework.openpyxl`
+
+`officework.openpyxl` は、openpyxl の名前を openpyxl と同じ場所に並べた
+モジュールです。`Workbook`、`load_workbook`、`open` と、`styles`、`utils`(`utils.cell` も)、
+`chart`、`workbook`(`workbook.defined_name` も)、`worksheet.table`、
+`worksheet.datavalidation`、`worksheet.worksheet`、`comments`、`drawing.image` があります。
+openpyxl 向けに書いたプログラムは、import の行をこのモジュールにすれば動きます。
+
+[source,python]
+----
+from officework.openpyxl import Workbook, load_workbook
+from officework.openpyxl.styles import Font
+----
+
+1 行も変えずに動かすときは、そのプログラムを import する前に `install()` を呼びます。
+`sys.modules` に `openpyxl` の名前でこのモジュールを入れるので、その後の
+`import openpyxl` は officework を読みます。本物の openpyxl が入っていても同じです。
+`uninstall()` で元に戻します。
+
+[source,python]
+----
+import officework.openpyxl
+officework.openpyxl.install()
+import openpyxl                      # これは officework です
+from openpyxl.styles import Font
+wb = openpyxl.Workbook()
+----
+
+officework に無い名前はここにもありません。その行で、いつもの `ImportError` か
+`AttributeError` で止まります。openpyxl 3.0 の書き方の `defined_names.definedName` と
+`defined_names.append` も受けます。
+
+1つの作業ごとに短い openpyxl のプログラム(値と数式、表示形式、スタイル、セルの結合、データの入力規則、条件付き書式、テーブル、印刷設定、グラフ、名前の定義)を link:../../examples/openpyxl/[examples/openpyxl/] に置いてあります。同じプログラムを本物の openpyxl と `officework.openpyxl` で動かし、2つの出力を比べるスクリプトも入っています。
+
+=== python-docx の書き方(officework.doc)
+
+変更履歴のある docx は、読めて、保存もできます。読む本文(`paragraph.text`、`doc.text`)は、変更をすべて承諾した状態です。挿入された字は入り、削除された字は入りません。`save` は変更を、書いた人と日時もそのままで書き戻します。承諾と拒否は `doc.accept_all_changes()` と `doc.reject_all_changes()`、1つずつなら `doc.changes` の要素の `accept()` と `reject()` です。変更の一覧は `doc.changes` で、各要素は `kind`・`author`・`date`・`text` を持ちます。変更履歴を取り除く前の本文は `doc.original_text` です。表・行・セル・節の書式の変更のように、拒否できない変更は `doc.changes` に残ります。
+
+Markdown も文書です。`Doc.open("報告.md")` で読み(GitHub の書き方。見出し、箇条書き、チェックの付いた項目、表、コード、引用、区切りの線、リンク、画像、脚注)、`save("報告.md")` で Markdown を書きます。AI が書いた Markdown の報告書は、2 行で Word の文書や PDF になります。
+
+[source,python]
+----
+d = doc.Doc.open("報告.md")
+d.save("報告.docx")        # 見出しは見出し、表は表のまま
+d.save("もう一度.md")      # Markdown に戻す。書けなかった物は d.unsupported に出る
+----
+
+Markdown に書けない物(字の色・書体・大きさ、段落の配置と間隔、ヘッダーとフッター、図形、コメント、変更履歴、結合したセル)は書かず、種類ごとに `d.unsupported` へ足します。一覧に載せずに落とすことはしません。画像のファイルが無い物は、Markdown のファイルの横の `images/` に書きます。
+
+`.md` や `.adoc` が画像をパス(`![説明](img/x.png)`、`image::img/x.png[]`)で指しているときは、そのファイルのあるフォルダーから読み込みます。そこから docx に保存すると画像も入ります。読み込めない画像(ファイルが無い、`http://` や `https://` で始まるアドレス。ネットワークからは取りません)は `d.unsupported` に並びます。`.md` の先頭の front matter は文書の情報として読み(`title` が文書のタイトルです)、`save("….md")` で書き戻します。
+
+odt も `Doc.open("文書.odt")` で開けて、変更履歴は同じように読めます(LibreOffice の変更履歴です)。`save` は `.odt` の名前で odt も書きます(ほかに docx、PDF、PNG、adoc、md)。odt と docx に書けなかったものは `doc.unsupported` に足されます。odt の書式の変更は、変更前の書式がファイルに無いので、承諾はできますが拒否はできません。
+
+`Doc.open("古い.doc")` は Word 97-2003 のファイルを読みます。`save` は新しい docx を書き、`save("x.doc")` はエラーになります。
+
+[source,python]
+----
+from officework import doc
+d = doc.Doc.open("報告書.docx")
+t = d.tables[0]
+t.cell(0, 1).text                    # '件名'
+[c.text for c in t.row_cells(1)]     # ['7月3日', '外壁塗装工事', '株式会社みほん商事', '640,200円']
+len(t.columns)                       # 4
+p = d[3]
+p.runs[0].font == "MS明朝"           # font は文字列としても比べられ、
+p.runs[0].font.name                  # .name でも引ける(書体が run に明示されていなければ None)
+----
+
+段落には `clear` / `iter_inner_content` も。
+*Run は位置で引き直します。* python-docx と同じ使い方で、`r.bold = True` も `r.add_text("続き")` も効きます。
+段落の `text` 代入や `replace` でrun の並びが変わった後は、`p.runs` から引き直すこと。
+
+書く方も一通りそろっています。
+`d.add_heading(字, level)`(1〜3。
+0=Title は持たないので正直に断る)、`d.add_paragraph(字, style=)`、`d.add_picture`、`d.add_section()`、`d.add_table(rows, cols)`、`d.styles.add_style`、`p.add_comment(字)`(段落単位)、`d.core_properties`。
+在庫の全量と判定の理由は link:../pysheet-gokan.ja.adoc[pysheet-gokan.ja.adoc] にあります(作る側の記録で、日本語だけです)。
+
 == `officework.sheet` の API
 
 エンジンは PyPI に *`officework`* の名で出ています。
@@ -512,7 +666,7 @@ d.save("報告.docx")        # 計算し直した値が入る
 画面のボタン・`officework`・python-docx / openpyxl を1行に並べた一覧は、
 link:api-taiou.adoc[対応表] にあります。引くための表なので分けてあります。
 
-== 他のライブラリの書き方でも動く — openpyxl・xlwings・python-docx
+== xlwings の書き方でも動く
 
 いま持っているコードも、覚えている書き方も、そのまま使えます。
 *API と試験は写し、実装は写しません。*
@@ -521,79 +675,6 @@ link:api-taiou.adoc[対応表] にあります。引くための表なので分�
 ここに書くのは**いま動くものだけ**で、全部この機械で動かして確かめています。
 
 書式をそのまま保つことと、式を計算し直すことは、どの書き方をしても効きます。
-
-=== openpyxl の書き方(officework.sheet)
-
-[source,python]
-----
-from officework import sheet
-wb = sheet.Book.open("売上台帳.xlsx")
-ws = wb.active                        # 先頭のシート
-ws.title, ws.max_row, ws.max_column   # ('売上台帳', 37, 6)
-ws.dimensions                         # 'A1:F37'
-ws.cell(2, 3).value                   # 'ボールペン(黒)'(行・列は1始まり)
-ws.append(["8月", "筆記具", "万年筆", 1, 5000, 5000])   # 末尾に1行
-for row in ws.iter_rows(min_row=2, max_row=3, values_only=True):
-    print(row)                        # ('4月', '筆記具', 'ボールペン(黒)', 12.0, …)
-ws2 = wb.create_sheet()               # 名前は自動(Sheet, Sheet1, …)
-wb.copy_worksheet(ws)                 # 複製 — 中身・書式・結合・列幅ごと
-wb.remove(ws2)                        # 最後の1枚は抜けない(正直に断る)
-wb.save("out.xlsx")
-----
-
-* まだ何も無い所でも `ws.cell(50, 1)` は参照だけの Cell を返します。value は None です。書けばその場に入ります。openpyxl と同じ感触です
-* `insert_rows` / `delete_rows` / `insert_cols` / `delete_cols` は``amount=`` つき。`merged_cell_ranges`・`freeze_panes` も通る
-* `ws["A1"]` は openpyxl と同じく Cell を返します。値は `.value` で読みます
-* openpyxl が読めるかは、向こうの試験でも確かめてあります。こちらが書いた xlsx を openpyxl がそのまま読みます。*こちらが計算した値も読めます。* openpyxl 自身は式を計算できません
-
-書式と印刷も openpyxl の形で通る:
-
-[source,python]
-----
-from officework.sheet import Font, Border, Side, PatternFill, Alignment
-ws.cell(1, 1).font = Font(bold=True, size=14) # openpyxl の実物を渡してもよい
-                                              # (ws["A1"] は値を返す流儀なので cell() で)
-ws.column_dimensions["A"].width = 20          # 列幅(字数)・行高・hidden
-ws.print_title_rows = "1:1"                   # 印刷タイトルのタイトル行(タイトル列は "A:A")
-ws.freeze_panes = "B2"
-ws.add_table(...)                             # テーブル — 構造化参照 =SUM(明細[金額]) が計算まで効く
-wb.add_named_style(...)                       # セルのスタイル(名前付きスタイル)も運ぶ
-----
-
-データの入力規則・名前付き範囲・グループ化・画像(`add_image`)・ヘッダー/フッター(奇数・偶数・先頭ページの別まで)・1904 日付システム・`move_range`(数式の参照が付いて動く)も同じ流儀で。
-*何がどこまであるかは対応表を見てください。* 全件の判定と理由は link:../pysheet-gokan.ja.adoc[pysheet-gokan.ja.adoc] にあります(作る側の記録で、日本語だけです)。
-
-=== openpyxl のプログラムをそのまま動かす — `officework.openpyxl`
-
-`officework.openpyxl` は、openpyxl の名前を openpyxl と同じ場所に並べた
-モジュールです。`Workbook`、`load_workbook`、`open` と、`styles`、`utils`(`utils.cell` も)、
-`chart`、`workbook`(`workbook.defined_name` も)、`worksheet.table`、
-`worksheet.datavalidation`、`worksheet.worksheet`、`comments`、`drawing.image` があります。
-openpyxl 向けに書いたプログラムは、import の行をこのモジュールにすれば動きます。
-
-[source,python]
-----
-from officework.openpyxl import Workbook, load_workbook
-from officework.openpyxl.styles import Font
-----
-
-1 行も変えずに動かすときは、そのプログラムを import する前に `install()` を呼びます。
-`sys.modules` に `openpyxl` の名前でこのモジュールを入れるので、その後の
-`import openpyxl` は officework を読みます。本物の openpyxl が入っていても同じです。
-`uninstall()` で元に戻します。
-
-[source,python]
-----
-import officework.openpyxl
-officework.openpyxl.install()
-import openpyxl                      # これは officework です
-from openpyxl.styles import Font
-wb = openpyxl.Workbook()
-----
-
-officework に無い名前はここにもありません。その行で、いつもの `ImportError` か
-`AttributeError` で止まります。openpyxl 3.0 の書き方の `defined_names.definedName` と
-`defined_names.append` も受けます。
 
 === xlwings の書き方(officework.calc — 動いている calc を操る)
 
@@ -668,49 +749,6 @@ t.frame(sql, limit=200)                   # 同じ答えを polars の DataFrame
 問い合わせの言葉は SQL(polars の SQL)で、`FROM` には表の名前を書きます。
 `values` は見出し行つきの小さな表で `limit` 行まで(既定 200)、`total` は絞った後の全行数です。
 数は余分な小数を付けない字("79780")で、空のセルは "" です。
-
-=== python-docx の書き方(officework.doc)
-
-変更履歴のある docx は、読めて、保存もできます。読む本文(`paragraph.text`、`doc.text`)は、変更をすべて承諾した状態です。挿入された字は入り、削除された字は入りません。`save` は変更を、書いた人と日時もそのままで書き戻します。承諾と拒否は `doc.accept_all_changes()` と `doc.reject_all_changes()`、1つずつなら `doc.changes` の要素の `accept()` と `reject()` です。変更の一覧は `doc.changes` で、各要素は `kind`・`author`・`date`・`text` を持ちます。変更履歴を取り除く前の本文は `doc.original_text` です。表・行・セル・節の書式の変更のように、拒否できない変更は `doc.changes` に残ります。
-
-Markdown も文書です。`Doc.open("報告.md")` で読み(GitHub の書き方。見出し、箇条書き、チェックの付いた項目、表、コード、引用、区切りの線、リンク、画像、脚注)、`save("報告.md")` で Markdown を書きます。AI が書いた Markdown の報告書は、2 行で Word の文書や PDF になります。
-
-[source,python]
-----
-d = doc.Doc.open("報告.md")
-d.save("報告.docx")        # 見出しは見出し、表は表のまま
-d.save("もう一度.md")      # Markdown に戻す。書けなかった物は d.unsupported に出る
-----
-
-Markdown に書けない物(字の色・書体・大きさ、段落の配置と間隔、ヘッダーとフッター、図形、コメント、変更履歴、結合したセル)は書かず、種類ごとに `d.unsupported` へ足します。一覧に載せずに落とすことはしません。画像のファイルが無い物は、Markdown のファイルの横の `images/` に書きます。
-
-`.md` や `.adoc` が画像をパス(`![説明](img/x.png)`、`image::img/x.png[]`)で指しているときは、そのファイルのあるフォルダーから読み込みます。そこから docx に保存すると画像も入ります。読み込めない画像(ファイルが無い、`http://` や `https://` で始まるアドレス。ネットワークからは取りません)は `d.unsupported` に並びます。`.md` の先頭の front matter は文書の情報として読み(`title` が文書のタイトルです)、`save("….md")` で書き戻します。
-
-odt も `Doc.open("文書.odt")` で開けて、変更履歴は同じように読めます(LibreOffice の変更履歴です)。`save` は `.odt` の名前で odt も書きます(ほかに docx、PDF、PNG、adoc、md)。odt と docx に書けなかったものは `doc.unsupported` に足されます。odt の書式の変更は、変更前の書式がファイルに無いので、承諾はできますが拒否はできません。
-
-`Doc.open("古い.doc")` は Word 97-2003 のファイルを読みます。`save` は新しい docx を書き、`save("x.doc")` はエラーになります。
-
-[source,python]
-----
-from officework import doc
-d = doc.Doc.open("報告書.docx")
-t = d.tables[0]
-t.cell(0, 1).text                    # '件名'
-[c.text for c in t.row_cells(1)]     # ['7月3日', '外壁塗装工事', '株式会社みほん商事', '640,200円']
-len(t.columns)                       # 4
-p = d[3]
-p.runs[0].font == "MS明朝"           # font は文字列としても比べられ、
-p.runs[0].font.name                  # .name でも引ける(書体が run に明示されていなければ None)
-----
-
-段落には `clear` / `iter_inner_content` も。
-*Run は位置で引き直します。* python-docx と同じ使い方で、`r.bold = True` も `r.add_text("続き")` も効きます。
-段落の `text` 代入や `replace` でrun の並びが変わった後は、`p.runs` から引き直すこと。
-
-書く方も一通りそろっています。
-`d.add_heading(字, level)`(1〜3。
-0=Title は持たないので正直に断る)、`d.add_paragraph(字, style=)`、`d.add_picture`、`d.add_section()`、`d.add_table(rows, cols)`、`d.styles.add_style`、`p.add_comment(字)`(段落単位)、`d.core_properties`。
-在庫の全量と判定の理由は link:../pysheet-gokan.ja.adoc[pysheet-gokan.ja.adoc] にあります(作る側の記録で、日本語だけです)。
 
 == 選んだ範囲に同じ処理をする(Excel の Selection)
 

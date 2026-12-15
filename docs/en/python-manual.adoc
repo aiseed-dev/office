@@ -96,6 +96,136 @@ However many cells a procedure writes, *one Ctrl+Z* returns you to the state bef
 The Data > Python one-liner still runs on a copy (a failure leaves the sheet unharmed; a success lands as one undo step).
 A writer macro also drives the open document directly, and one run is one Ctrl+Z.
 
+== If you know openpyxl or python-docx — write as you do with them
+
+If you already write spreadsheets with openpyxl or documents with python-docx, write them the same way here: the names, the arguments and the habits are the ones you know.
+
+openpyxl and python-docx only write the file. With officework the same code goes on to the paper:
+
+. It *calculates the formulas*. openpyxl cannot; `ws["B4"].value` is the result, not the text of the formula.
+. It *lays the result out as Excel and Word do and saves it as a PDF for printing*: `wb.to_pdf("x.pdf")` for a workbook, `d.save("x.pdf")` for a document.
+
+[source,python]
+----
+from officework.openpyxl import Workbook
+wb = Workbook()
+ws = wb.active
+ws.append(["支店", "売上(円)"])
+ws.append(["東京支店", 1250000])
+ws.append(["大阪支店", 980000])
+ws["A4"], ws["B4"] = "合計", "=SUM(B2:B3)"
+wb.save("売上.xlsx")
+ws["B4"].value                       # 2230000 (openpyxl gives '=SUM(B2:B3)')
+wb.to_pdf("売上.pdf")                 # laid out for printing, as Excel does
+----
+
+[source,python]
+----
+from officework import doc
+d = doc.Document()                   # the same call as python-docx's Document()
+d.add_heading("報告書", 1)
+d.add_paragraph("サンプル商事株式会社の 4 月の報告です。")
+d.save("報告書.docx")
+d.save("報告書.pdf")                  # the extension decides: a PDF laid out as Word does
+----
+
+The PDF is a file; there is no call that sends it to a printer from Python.
+The sections below show what works with sheets (and how to run an existing openpyxl program without changing it), and then what works with documents.
+
+=== The openpyxl vocabulary (officework.sheet)
+
+[source,python]
+----
+from officework import sheet
+wb = sheet.Book.open("売上台帳.xlsx")
+ws = wb.active                        # first sheet
+ws.title, ws.max_row, ws.max_column   # ('売上台帳', 37, 6)
+ws.dimensions                         # 'A1:F37'
+ws.cell(2, 3).value                   # 'ボールペン(黒)' (row/column are 1-based)
+ws.append(["8月", "筆記具", "万年筆", 1, 5000, 5000])   # one row at the end
+for row in ws.iter_rows(min_row=2, max_row=3, values_only=True):
+    print(row)                        # ('4月', '筆記具', 'ボールペン(黒)', 12.0, …)
+ws2 = wb.create_sheet()               # names itself (Sheet, Sheet1, …)
+wb.copy_worksheet(ws)                 # duplicate — contents, formats, merges, widths
+wb.remove(ws2)                        # the last sheet can't be removed (it says so)
+wb.save("out.xlsx")
+----
+
+* `ws.cell(50, 1)` returns a *reference-only Cell* even where nothing exists yet (value is None; assign and it lands there — the openpyxl feel)
+* `insert_rows` / `delete_rows` / `insert_cols` / `delete_cols` take `amount=`; `merged_cell_ranges` and `freeze_panes` work too
+* `ws["A1"]` returns a Cell, as in openpyxl. Read the value with `.value`
+* interop is proven with the original's own eyes: openpyxl reads what we write — *including the computed values* it cannot produce itself
+
+Formatting and print setup also speak openpyxl:
+
+[source,python]
+----
+from officework.sheet import Font, Border, Side, PatternFill, Alignment
+ws.cell(1, 1).font = Font(bold=True, size=14) # openpyxl's own objects work too
+ws.column_dimensions["A"].width = 20          # width (chars), height, hidden
+ws.print_title_rows = "1:1"                   # repeat headings on every page ("A:A" for columns)
+ws.freeze_panes = "B2"
+ws.add_table(...)                             # tables — =SUM(Items[Amount]) computes
+wb.add_named_style(...)                       # named cell styles are carried too
+----
+
+Data validation, defined names, outline groups, pictures (`add_image`), headers/footers (down to odd/even/first pages), the 1904 date system, and `move_range` (references follow the move) all work the same way. *The canonical list of what exists* is link:../pysheet-gokan.ja.adoc[pysheet-gokan.ja.adoc], a working record kept in Japanese (every item with a verdict and a reason).
+
+=== Running an openpyxl program as it is — `officework.openpyxl`
+
+`officework.openpyxl` lays out openpyxl's names in openpyxl's places: `Workbook`,
+`load_workbook`, `open`, and the modules `styles`, `utils` (with `utils.cell`),
+`chart`, `workbook` (with `workbook.defined_name`), `worksheet.table`,
+`worksheet.datavalidation`, `worksheet.worksheet`, `comments` and `drawing.image`.
+A program written for openpyxl runs when its import lines name this module:
+
+[source,python]
+----
+from officework.openpyxl import Workbook, load_workbook
+from officework.openpyxl.styles import Font
+----
+
+To run a program without changing a line, call `install()` before it is imported.
+It puts the module into `sys.modules` under the name `openpyxl`, so every
+`import openpyxl` after that gets officework, even when the real openpyxl is
+installed. `uninstall()` takes it out again.
+
+[source,python]
+----
+import officework.openpyxl
+officework.openpyxl.install()
+import openpyxl                      # this is officework now
+from openpyxl.styles import Font
+wb = openpyxl.Workbook()
+----
+
+A name officework does not have is not there either; the program stops at that
+line with the usual `ImportError` or `AttributeError`. `defined_names.definedName`
+and `defined_names.append`, the openpyxl 3.0 way, are accepted as well.
+
+Short, runnable openpyxl programs, one task each (values and formulas, number formats, styles, merged cells, validation, conditional formatting, tables, print setup, charts, defined names), are in link:../../examples/openpyxl/[examples/openpyxl/]. The same programs run on the real openpyxl and on `officework.openpyxl`, and a script there compares the two outputs.
+
+=== The python-docx vocabulary (officework.doc)
+
+[source,python]
+----
+from officework import doc
+d = doc.Doc.open("報告書.docx")
+t = d.tables[0]
+t.cell(0, 1).text                    # '件名'
+[c.text for c in t.row_cells(1)]     # ['7月3日', '外壁塗装工事', '株式会社みほん商事', '640,200円']
+len(t.columns)                       # 4
+p = d[3]
+p.runs[0].font == "MS明朝"           # font compares as a string, and
+p.runs[0].font.name                  # answers .name too (None when the run names no font)
+----
+
+Paragraphs also carry `clear` / `iter_inner_content`. *A Run is a live handle resolved by position* (same usage as python-docx — ``r.bold = True ``and `r.add_text("more")` both work).
+After `p.text = ...` or `replace` reshuffles the runs, re-fetch from `p.runs`.
+
+The writing side is complete too — `d.add_heading(text, level)` (1–3; we do not carry level 0 = Title, and say so), `d.add_paragraph(text, style=)`, `d.add_picture`, `d.add_section()`, `d.add_table(rows, cols)`, `d.styles.add_style`, `p.add_comment(text)` (paragraph-level), and `d.core_properties`.
+The full inventory with verdicts and reasons is in link:../pysheet-gokan.ja.adoc[pysheet-gokan.ja.adoc], a working record kept in Japanese.
+
 == The `officework.sheet` API
 
 The engine ships on PyPI as *`officework`*; the xlsx engine is the ``sheet ``submodule.
@@ -623,84 +753,13 @@ Existing equations do not appear in the body text (they are carried through verb
 A list that puts each screen button, `officework` and python-docx / openpyxl side by side is in the link:api-taiou.adoc[correspondence table].
 It is a table to look things up in, so it is kept apart.
 
-== Writing in vocabularies you already know — openpyxl, xlwings, python-docx
+== Writing in the xlwings vocabulary
 
 You don't have to throw away your existing code or the vocabulary in your head.
 The policy is *copy the API and the tests, never the implementation* (docs/sekkei/python.ja.adoc); the inventory is link:../pysheet-gokan.ja.adoc[docs/pysheet-gokan.ja.adoc], a working record kept in Japanese, holding the core members of the three libraries, judged one by one (what works, what we will build, what we won't and why).
 Everything below works today and was measured on this machine.
 
 And the two things the originals can't give you — untouched formatting and recalculation — come along whichever vocabulary you write in.
-
-=== The openpyxl vocabulary (officework.sheet)
-
-[source,python]
-----
-from officework import sheet
-wb = sheet.Book.open("売上台帳.xlsx")
-ws = wb.active                        # first sheet
-ws.title, ws.max_row, ws.max_column   # ('売上台帳', 37, 6)
-ws.dimensions                         # 'A1:F37'
-ws.cell(2, 3).value                   # 'ボールペン(黒)' (row/column are 1-based)
-ws.append(["8月", "筆記具", "万年筆", 1, 5000, 5000])   # one row at the end
-for row in ws.iter_rows(min_row=2, max_row=3, values_only=True):
-    print(row)                        # ('4月', '筆記具', 'ボールペン(黒)', 12.0, …)
-ws2 = wb.create_sheet()               # names itself (Sheet, Sheet1, …)
-wb.copy_worksheet(ws)                 # duplicate — contents, formats, merges, widths
-wb.remove(ws2)                        # the last sheet can't be removed (it says so)
-wb.save("out.xlsx")
-----
-
-* `ws.cell(50, 1)` returns a *reference-only Cell* even where nothing exists yet (value is None; assign and it lands there — the openpyxl feel)
-* `insert_rows` / `delete_rows` / `insert_cols` / `delete_cols` take `amount=`; `merged_cell_ranges` and `freeze_panes` work too
-* `ws["A1"]` returns a Cell, as in openpyxl. Read the value with `.value`
-* interop is proven with the original's own eyes: openpyxl reads what we write — *including the computed values* it cannot produce itself
-
-Formatting and print setup also speak openpyxl:
-
-[source,python]
-----
-from officework.sheet import Font, Border, Side, PatternFill, Alignment
-ws.cell(1, 1).font = Font(bold=True, size=14) # openpyxl's own objects work too
-ws.column_dimensions["A"].width = 20          # width (chars), height, hidden
-ws.print_title_rows = "1:1"                   # repeat headings on every page ("A:A" for columns)
-ws.freeze_panes = "B2"
-ws.add_table(...)                             # tables — =SUM(Items[Amount]) computes
-wb.add_named_style(...)                       # named cell styles are carried too
-----
-
-Data validation, defined names, outline groups, pictures (`add_image`), headers/footers (down to odd/even/first pages), the 1904 date system, and `move_range` (references follow the move) all work the same way. *The canonical list of what exists* is link:../pysheet-gokan.ja.adoc[pysheet-gokan.ja.adoc], a working record kept in Japanese (every item with a verdict and a reason).
-
-=== Running an openpyxl program as it is — `officework.openpyxl`
-
-`officework.openpyxl` lays out openpyxl's names in openpyxl's places: `Workbook`,
-`load_workbook`, `open`, and the modules `styles`, `utils` (with `utils.cell`),
-`chart`, `workbook` (with `workbook.defined_name`), `worksheet.table`,
-`worksheet.datavalidation`, `worksheet.worksheet`, `comments` and `drawing.image`.
-A program written for openpyxl runs when its import lines name this module:
-
-[source,python]
-----
-from officework.openpyxl import Workbook, load_workbook
-from officework.openpyxl.styles import Font
-----
-
-To run a program without changing a line, call `install()` before it is imported.
-It puts the module into `sys.modules` under the name `openpyxl`, so every
-`import openpyxl` after that gets officework, even when the real openpyxl is
-installed. `uninstall()` takes it out again.
-
-[source,python]
-----
-import officework.openpyxl
-officework.openpyxl.install()
-import openpyxl                      # this is officework now
-from openpyxl.styles import Font
-wb = openpyxl.Workbook()
-----
-
-A name officework does not have is not there either; the program stops at that
-line with the usual `ImportError` or `AttributeError`. `defined_names.definedName`
-and `defined_names.append`, the openpyxl 3.0 way, are accepted as well.
 
 === The xlwings vocabulary (officework.calc — a running calc)
 
@@ -771,27 +830,6 @@ t.frame(sql, limit=200)                   # the same answer as a polars DataFram
 ----
 
 The query language is SQL (polars' SQL); write the table's name after `FROM`. `values` is a small table with a header row, at most `limit` rows (default 200), and `total` is the row count after filtering. Numbers come back as text without spurious decimals ("79780"); empty cells are "".
-
-=== The python-docx vocabulary (officework.doc)
-
-[source,python]
-----
-from officework import doc
-d = doc.Doc.open("報告書.docx")
-t = d.tables[0]
-t.cell(0, 1).text                    # '件名'
-[c.text for c in t.row_cells(1)]     # ['7月3日', '外壁塗装工事', '株式会社みほん商事', '640,200円']
-len(t.columns)                       # 4
-p = d[3]
-p.runs[0].font == "MS明朝"           # font compares as a string, and
-p.runs[0].font.name                  # answers .name too (None when the run names no font)
-----
-
-Paragraphs also carry `clear` / `iter_inner_content`. *A Run is a live handle resolved by position* (same usage as python-docx — ``r.bold = True ``and `r.add_text("more")` both work).
-After `p.text = ...` or `replace` reshuffles the runs, re-fetch from `p.runs`.
-
-The writing side is complete too — `d.add_heading(text, level)` (1–3; we do not carry level 0 = Title, and say so), `d.add_paragraph(text, style=)`, `d.add_picture`, `d.add_section()`, `d.add_table(rows, cols)`, `d.styles.add_style`, `p.add_comment(text)` (paragraph-level), and `d.core_properties`.
-The full inventory with verdicts and reasons is in link:../pysheet-gokan.ja.adoc[pysheet-gokan.ja.adoc], a working record kept in Japanese.
 
 == Doing the same to the selected range (Excel's Selection)
 
