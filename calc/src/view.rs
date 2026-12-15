@@ -471,8 +471,9 @@ impl Calc {
     /// (`kumihan::font::hash_em_face`). `col_px` is the column's width; the
     /// box keeps 2 pixels clear on each side and a pixel for the grid line, so
     /// a number is shown only when it can be seen whole.
-    pub(crate) fn fit_number(&self, window: &Window, f: &book::CellFormat, n: f64, shown: String, col_px: f32) -> String {
-        let avail = col_px - 5.0;
+    /// The width in pixels of `t` in the font and size of the cell format `f`, measured with
+    /// GPUI's text system (the font the cell is drawn in), not estimated per character
+    pub(crate) fn text_width(&self, window: &Window, f: &book::CellFormat, t: &str) -> f32 {
         let size = cell_font_px(f.size_c, self.zoom);
         let family = f.font.as_deref()
             .and_then(|name| self.screen_family(name))
@@ -484,17 +485,21 @@ impl Calc {
             weight: if f.bold { gpui::FontWeight::BOLD } else { gpui::FontWeight::NORMAL },
             style: if f.italic { gpui::FontStyle::Italic } else { gpui::FontStyle::Normal },
         };
-        let width = |t: &str| -> f32 {
-            let run = gpui::TextRun {
-                len: t.len(),
-                font: font.clone(),
-                color: gpui::black(),
-                background_color: None,
-                underline: None,
-                strikethrough: None,
-            };
-            f32::from(window.text_system().shape_line(SharedString::from(t.to_string()), px(size), &[run], None).width)
+        let run = gpui::TextRun {
+            len: t.len(),
+            font,
+            color: gpui::black(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
         };
+        f32::from(window.text_system().shape_line(SharedString::from(t.to_string()), px(size), &[run], None).width)
+    }
+
+    pub(crate) fn fit_number(&self, window: &Window, f: &book::CellFormat, n: f64, shown: String, col_px: f32) -> String {
+        let avail = col_px - 5.0;
+        let size = cell_font_px(f.size_c, self.zoom);
+        let width = |t: &str| -> f32 { self.text_width(window, f, t) };
         if width(&shown) <= avail {
             return shown;
         }
@@ -1772,6 +1777,9 @@ impl Render for Calc {
             .collect();
         let mut spill_from: std::collections::HashSet<Pos> = Default::default();
         let mut spill_texts: Vec<gpui::Div> = Vec::new();
+        // The cursor cell keeps its overflow until editing starts; then the editor shows
+        // the text itself
+        let editing_now = self.edit_armed || self.editing();
         if !self.show_formulas {
             let mut y = self.head_h();
             for r in self.visible_rows() {
@@ -1782,8 +1790,8 @@ impl Render for Calc {
                     let p = Pos::new(r, c);
                     let x0 = x;
                     x += w;
-                    if p == self.cursor {
-                        continue; // 編集中の見た目は従来どおり
+                    if p == self.cursor && editing_now {
+                        continue;
                     }
                     let Some(cl) = self.sheet().get(p) else { continue };
                     let Value::Text(t) = &cl.value else { continue };
@@ -1815,15 +1823,14 @@ impl Render for Calc {
                     // マークダウンとして描くセルは、印を外した後の長さで幅を測る
                     // (`**太字**` の 4 文字ぶん広く見積もらない)。カーソルの
                     // セルは打ち直せるように生の文字のまま
-                    let md = (p != self.cursor)
-                        .then(|| kumihan::cellmark::parse(&t1))
-                        .flatten();
+                    let md = kumihan::cellmark::parse(&t1);
                     let measured = match &md {
                         Some(l) => kumihan::cellmark::plain(l),
                         None => t1.clone(),
                     };
                     let size = cell_font_px(f.size_c, self.zoom);
-                    let need = text_px(&measured, size);
+                    // Real font metrics; 6 px for the padding of the overlay
+                    let need = self.text_width(window, f, &measured) + 6.0;
                     if need <= w {
                         continue; // 収まっている
                     }
@@ -1836,7 +1843,7 @@ impl Render for Calc {
                             .get(np)
                             .is_some_and(|q| !q.value.is_empty() || q.formula.is_some())
                             || self.sheet().covered_by_merge(np)
-                            || np == self.cursor)
+                            || (np == self.cursor && editing_now))
                     };
                     let (mut avail, mut left_ext) = (w, 0.0f32);
                     let (mut lk, mut rk) = (ci, ci); // 伸ばした端(添字)
@@ -2466,13 +2473,9 @@ impl Render for Calc {
                 // 文字を小さくする。見積りは全角=1em・半角=0.5em
                 if f.shrink && !f.wrap {
                     let size = cell_font_px(f.size_c, self.zoom);
-                    let units: f32 = shown
-                        .chars()
-                        .map(|ch| if (ch as u32) < 0x2E80 { 1.0 } else { 2.0 })
-                        .sum();
-                    let need = units * size * 0.52 + 14.0;
+                    let need = self.text_width(window, &f, &shown) + 14.0;
                     let cw = self.col_px(c);
-                    if need > cw && units > 0.0 {
+                    if need > cw && !shown.is_empty() {
                         d = d.text_size(px((size * cw / need).max(6.0)));
                     }
                 }
@@ -6924,6 +6927,7 @@ impl Calc {
             .on_action(cx.listener(Calc::a_tab))
             .on_action(cx.listener(Calc::a_shift_tab))
             .on_action(cx.listener(Calc::a_enter))
+            .on_action(cx.listener(Calc::a_shift_enter))
             .on_action(cx.listener(Calc::a_select_all))
             .on_action(cx.listener(Calc::a_redo))
             .on_action(cx.listener(Calc::a_select_left))
