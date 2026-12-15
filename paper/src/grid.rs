@@ -1714,7 +1714,7 @@ fn overflow_cols(
     let mut end = cols;
     for (p, cell) in &grid.cells {
         let Value::Text(t) = &cell.value else { continue };
-        if p.row >= rows || p.col >= cols || cell.fmt.wrap || t.is_empty() || t.contains('\n') {
+        if p.row >= rows || p.col >= cols || cell.fmt.wrap || matches!(cell.fmt.align, HAlign::Justify | HAlign::Distribute) || t.is_empty() || t.contains('\n') {
             continue;
         }
         if grid.row_hidden.contains(&p.row) || grid.col_hidden.contains(&p.col) || filled(p.row, p.col + 1) {
@@ -2329,7 +2329,10 @@ fn draw_sheet(
             // 縮め方の刻みは規定にありません。ここは入る大きさまで
             // そのまま縮めます(下限 1pt)
             let mut pt = pt;
-            let nangyou = cell.fmt.wrap || shown.contains('\n');
+            // Excel wraps a justified or distributed cell even without wrapText
+            // (checked 2026-12-15, Microsoft 365)
+            let wrap_on = cell.fmt.wrap || matches!(cell.fmt.align, HAlign::Justify | HAlign::Distribute);
+            let nangyou = wrap_on || shown.contains('\n');
             if cell.fmt.shrink && !nangyou {
                 let iru = haba_cell(&shown, pt);
                 if iru > naka && iru > 0.0 {
@@ -2389,7 +2392,47 @@ fn draw_sheet(
             //
             // 1字ずつ改行を入れて、いまの複数行の仕組みに乗せます
             if cell.fmt.rotation == Some(255) {
-                shown = shown.chars().map(|c| c.to_string()).collect::<Vec<_>>().join("\n");
+                // The shared layout (`kumihan::cellalign::tate_layout`) gives each
+                // character's place; the screen draws from the same routine
+                use kumihan::cellalign::{Side, tate_layout};
+                let k = 25.4 / 72.0; // mm per point
+                let h_side = match cell.fmt.align {
+                    HAlign::Left => Side::Start,
+                    HAlign::Right => Side::End,
+                    _ => Side::Center,
+                };
+                let v_side = match cell.fmt.valign {
+                    book::VAlign::Top => Side::Start,
+                    book::VAlign::Middle => Side::Center,
+                    book::VAlign::Bottom => Side::End,
+                    book::VAlign::Distribute => Side::Spread,
+                };
+                let glyphs = tate_layout(&shown, pt, ma_w / k, ma_h / k, h_side, v_side, cell.fmt.wrap);
+                let c = colour.as_deref().and_then(hex_rgb).unwrap_or((0.0, 0.0, 0.0));
+                let em_mm = pt * k;
+                let agari = kumihan::cellalign::EM_ASCENT;
+                let c0 = ink.clip.unwrap_or(page_clip);
+                ink.clip = Some([c0[0], y_top - ma_h, c0[2], ma_h]);
+                for g in glyphs {
+                    if g.turn {
+                        // A bracket is turned 90 degrees clockwise: the text then runs
+                        // down from the origin and the glyph's top is on the right
+                        let cx = x + g.x * k + em_mm / 2.0;
+                        // Centre the glyph's advance in its slot; a full-width face has
+                        // the ink of an opening bracket in the half that runs on
+                        // (after turning, the lower one), so that is moved up a quarter em
+                        let wb = haba.ji_mm(fno_cell as usize, g.raw, pt);
+                        let open = "（［〔｛【〈《(".contains(g.raw);
+                        let shift = if wb > 0.75 * em_mm { (if open { 0.25 } else { -0.25 }) * em_mm } else { 0.0 };
+                        let oy = y_top - g.y * k - em_mm / 2.0 + wb / 2.0 + shift;
+                        ink.text_kazari(&g.raw.to_string(), pt, cx - (agari - 0.5) * em_mm, oy, c, bold,
+                                        fno_cell, em_mm, false, false, -90.0, cell.fmt.italic);
+                        continue;
+                    }
+                    ink.text_kazari(&g.ch.to_string(), pt, x + g.x * k, y_top - g.y * k - em_mm * agari, c, bold,
+                                    fno_cell, em_mm, cell.fmt.underline, cell.fmt.strike, 0.0, cell.fmt.italic);
+                }
+                continue;
             }
             // 傾き。ISO/IEC 29500 の `textRotation`:
             // 「For 0-90, the value represents degrees above horizon.
@@ -2457,12 +2500,12 @@ fn draw_sheet(
                         // 表の注記は、段落の末尾がちょうど幅を超えたところに
                         // 空白があり、途中に空白の行が出ていました。
                         // 折り返す所を探すときは、字だけを見ます
-                        if ch == ' ' && cell.fmt.wrap && yoko + w > naka {
+                        if ch == ' ' && wrap_on && yoko + w > naka {
                             ima.push(ch);
                             yoko += w;
                             continue;
                         }
-                        if cell.fmt.wrap && !ima.is_empty() && yoko + w > naka {
+                        if wrap_on && !ima.is_empty() && yoko + w > naka {
                             // **A Latin word is not split** when a break
                             // before it is possible: the part of the line
                             // after the last space, hyphen or Japanese letter
@@ -2496,9 +2539,14 @@ fn draw_sheet(
             // 見出しで、真ん中の空行2つが消えて「国税局・都道府県」が
             // 上に詰まっていました。改行で作った行は字が無くても残します
             let mut k = 0usize;
+            // whether each kept line starts a paragraph (the line before it is a last line)
+            let mut starts: Vec<bool> = Vec::new();
             gyou.retain(|g| {
                 let nokosu = mamoru.get(k).copied().unwrap_or(true)
                     || g.iter().any(|(t, _, _, _, _)| !t.trim().is_empty());
+                if nokosu {
+                    starts.push(mamoru.get(k).copied().unwrap_or(true));
+                }
                 k += 1;
                 nokosu
             });
@@ -2507,6 +2555,7 @@ fn draw_sheet(
                 g.iter().all(|(t, _, _, _, _)| t.trim().is_empty())
             }) {
                 gyou.pop();
+                starts.pop();
             }
             if gyou.is_empty() {
                 continue;
@@ -2650,7 +2699,7 @@ fn draw_sheet(
                 let c0 = ink.clip.unwrap_or(page_clip);
                 ink.clip = Some([c0[0], soko, c0[2], ma_h]);
             }
-            for g in &gyou {
+            for (gi_line, g) in gyou.iter().enumerate() {
                 let w = gyou_haba(g);
                 let mut gx = match cell.fmt.align {
                     // **中央揃え**(2026-08-31)。前は左に出ていました。
@@ -2672,25 +2721,33 @@ fn draw_sheet(
                 // **均等割付は字をセルの幅いっぱいに配ります**(2026-08-31。
                 // Fable の指摘5)。役所の表は「清 酒」「合成清酒」のように
                 // 区分の列を割り付けます。前は左に詰めていました
-                let waru = matches!(cell.fmt.align, HAlign::Distribute)
-                    && g.iter().map(|(t, _, _, _, _)| t.chars().count()).sum::<usize>() > 1;
-                if waru {
-                    let kazu: usize = g.iter().map(|(t, _, _, _, _)| t.chars().count()).sum();
-                    // 字と字の間に配る余り。両端はセルの縁に着けます
-                    let aki = ((ma_w - 2.0 * MASU_PAD_MM - w) / (kazu - 1) as f32).max(0.0);
-                    let mut wx = x + MASU_PAD_MM;
+                let last = gi_line + 1 >= gyou.len() || starts.get(gi_line + 1).copied().unwrap_or(true);
+                let how = kumihan::cellalign::spread_for(
+                    matches!(cell.fmt.align, HAlign::Distribute),
+                    matches!(cell.fmt.align, HAlign::Justify),
+                    last,
+                );
+                if how != kumihan::cellalign::Spread::None {
+                    // Justified and distributed lines: the shared routine gives each
+                    // character's place (the same one the screen uses)
+                    let mut flat: Vec<(char, u8, f32, f32, RunLook)> = Vec::new();
                     for (t, rp, rf, rz, lk) in g {
                         let fno = fno_of(rf);
                         for ch in t.chars() {
-                            let one = ch.to_string();
-                            let w1 = haba.ji_mm(fno as usize, ch, *rp);
-                            hakaru(wx, w1, ty + *rz, *rp, ci);
-                            ci += 1;
-                            ink.text_kazari(&one, *rp, wx, ty + *rz, lk.0.unwrap_or(c), lk.1.unwrap_or(bold), fno, w1,
-                                            lk.3.unwrap_or(cell.fmt.underline), lk.4.unwrap_or(cell.fmt.strike), katamuki,
-                                            lk.2.unwrap_or(cell.fmt.italic));
-                            wx += haba.ji_mm(fno as usize, ch, *rp) + aki;
+                            flat.push((ch, ji_fno(fno, ch), *rp, *rz, *lk));
                         }
+                    }
+                    let chars: Vec<char> = flat.iter().map(|f| f.0).collect();
+                    let widths: Vec<f32> =
+                        flat.iter().map(|f| haba.ji_mm(f.1 as usize, f.0, f.2)).collect();
+                    let xs = kumihan::cellalign::spread_line(&chars, &widths, naka, how);
+                    for (i, (ch, f1, rp, rz, lk)) in flat.iter().enumerate() {
+                        let wx = tx + xs[i];
+                        hakaru(wx, widths[i], ty + *rz, *rp, ci);
+                        ci += 1;
+                        ink.text_kazari(&ch.to_string(), *rp, wx, ty + *rz, lk.0.unwrap_or(c), lk.1.unwrap_or(bold), *f1, widths[i],
+                                        lk.3.unwrap_or(cell.fmt.underline), lk.4.unwrap_or(cell.fmt.strike), katamuki,
+                                        lk.2.unwrap_or(cell.fmt.italic));
                     }
                 } else {
                     for (t, rp, rf, rz, lk) in g {

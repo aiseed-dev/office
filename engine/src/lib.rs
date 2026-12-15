@@ -30,6 +30,7 @@
 //! - [`grid`] 式が表に求める面5つ
 
 pub mod adoc;
+pub mod cellalign;
 pub mod anchor_edit;
 pub use anchor_edit::{InlineDest, odf_group_id, drawing_info, edited_anchor, group_children, edited_child, ChildEdit, ChildInfo, DrawingEdit, DrawingInfo, InlineInfo};
 /// 文書をブロックの番号で読み書きする(エージェント・Python・MCP の共通の語彙)

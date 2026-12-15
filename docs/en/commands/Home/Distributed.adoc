@@ -12,7 +12,7 @@ In a spreadsheet, it sets the horizontal alignment of the selected cells to dist
 
 == Display in spreadsheet cells
 
-*State: Not implemented* — There is no button in the Home tab of the spreadsheet yet.
+*State: Implemented* — You can use it now.
 
 The display and printing of spreadsheet cells will match Excel.
 

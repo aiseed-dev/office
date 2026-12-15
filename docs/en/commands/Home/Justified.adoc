@@ -12,7 +12,7 @@ In a spreadsheet, it sets the horizontal alignment of the selected cells to just
 
 == Display in spreadsheet cells
 
-*State: Not implemented* — The display of spreadsheet cells does not change yet.
+*State: Implemented* — You can use it now.
 
 The display and printing of spreadsheet cells will match Excel.
 

@@ -496,6 +496,61 @@ impl Calc {
         f32::from(window.text_system().shape_line(SharedString::from(t.to_string()), px(size), &[run], None).width)
     }
 
+    /// A justified or distributed text: each line is spread over `avail_px` by the routine
+    /// the paper uses (`kumihan::cellalign`); the lines break where left-aligned text breaks.
+    pub(crate) fn spread_block(&self, window: &Window, f: &book::CellFormat, text: &str, avail_px: f32) -> gpui::AnyElement {
+        use kumihan::cellalign::{break_lines, spread_for, spread_line};
+        let size = cell_font_px(f.size_c, self.zoom);
+        let width = |c: char| self.text_width(window, f, &c.to_string());
+        let lines = break_lines(text, avail_px, width);
+        let distribute = f.align == HAlign::Distribute;
+        let mut col = div().flex().flex_col().w(px(avail_px));
+        for ln in lines {
+            let chars: Vec<char> = ln.text.chars().collect();
+            let widths: Vec<f32> = chars.iter().map(|c| self.text_width(window, f, &c.to_string())).collect();
+            let how = spread_for(distribute, f.align == HAlign::Justify, ln.last);
+            let xs = spread_line(&chars, &widths, avail_px, how);
+            let mut line = div().relative().w(px(avail_px)).h(px(size * 1.25));
+            for (i, ch) in chars.iter().enumerate() {
+                if *ch == ' ' {
+                    continue;
+                }
+                line = line.child(div().absolute().left(px(xs[i])).top(px(0.0)).child(SharedString::from(ch.to_string())));
+            }
+            col = col.child(line);
+        }
+        col.into_any_element()
+    }
+
+    /// Stacked vertical text (`textRotation=255`): each character at the place
+    /// `kumihan::cellalign::tate_layout` gives, the same as on the paper.
+    pub(crate) fn tate_block(&self, f: &book::CellFormat, text: &str, w_px: f32, h_px: f32) -> Vec<gpui::AnyElement> {
+        use kumihan::cellalign::{Side, tate_layout};
+        let k = self.zoom * 96.0 / 72.0; // px per point
+        let size_pt = f.size_c.map_or(11.0, |c| c as f32 / 100.0);
+        let h_side = match f.align {
+            HAlign::Left => Side::Start,
+            HAlign::Right => Side::End,
+            _ => Side::Center,
+        };
+        let v_side = match f.valign {
+            book::VAlign::Top => Side::Start,
+            book::VAlign::Middle => Side::Center,
+            book::VAlign::Bottom => Side::End,
+            book::VAlign::Distribute => Side::Spread,
+        };
+        let sz = size_pt * k;
+        tate_layout(text, size_pt, w_px / k, h_px / k, h_side, v_side, f.wrap)
+            .into_iter()
+            .map(|g| {
+                div().absolute().left(px(g.x * k)).top(px(g.y * k)).w(px(sz)).h(px(sz))
+                    .flex().items_center().justify_center().text_size(px(sz))
+                    .child(SharedString::from(g.ch.to_string()))
+                    .into_any_element()
+            })
+            .collect()
+    }
+
     pub(crate) fn fit_number(&self, window: &Window, f: &book::CellFormat, n: f64, shown: String, col_px: f32) -> String {
         let avail = col_px - 5.0;
         let size = cell_font_px(f.size_c, self.zoom);
@@ -1190,8 +1245,8 @@ impl Render for Calc {
                 ),
                 HG::Pair(
                     &["top", "middle", "bottom", "wrap", "text-orient"],
-                    &["align-left", "align-center", "align-right", "align-just", "merge",
-                      "direction"],
+                    &["align-left", "align-center", "align-right", "align-just", "align-dist",
+                      "merge", "direction"],
                 ),
                 HG::Pair(&["sum", "fill-num"], &["defname", "clear"]),
                 HG::Pair(&["sort-desc", "sort-asc"], &["setfilter", "clear-filter"]),
@@ -1203,7 +1258,7 @@ impl Render for Calc {
                 HG::Pair(&["replace"], &["selectall"]),
             ];
             // Buttons the Home table has and Euro-Office's Home tab does not
-            const NOT_ON_HOME: &[&str] = &["align-dist", "cell-styles"];
+            const NOT_ON_HOME: &[&str] = &["cell-styles"];
             // Large buttons lose their captions from the right before groups go to the more
             // panel (Euro-Office's narrow steps); the closure only builds, it changes nothing
             let avail = self.view_w_px - us * 32.0 + us * ui::ribbonw::TRAIL_W;
@@ -1243,7 +1298,7 @@ impl Render for Calc {
                         let slot_w = |id: &str, w: f32| -> f32 {
                             us * match id {
                                 "top" | "middle" | "bottom" | "wrap" | "align-left" | "align-center"
-                                | "align-right" | "align-just" | "percents" | "comma" | "digit-dec" => 30.0,
+                                | "align-right" | "align-just" | "align-dist" | "percents" | "comma" | "digit-dec" => 30.0,
                                 "currency" => 41.0,
                                 _ => return w,
                             }
@@ -2331,7 +2386,7 @@ impl Render for Calc {
                 }
                 // 縦積み(255)は1字ずつ縦に並べる — 日本の帳票の縦の見出し。
                 // 90/180 度は GPUI に字の回転が無いので、いまは縦積みで見せる
-                if f.rotation.is_some_and(|r| r != 0) {
+                if f.rotation.is_some_and(|r| r != 0 && r != 255) {
                     d = d.flex().flex_col().items_center();
                 }
                 if let Some(c) = &f.color {
@@ -2581,7 +2636,10 @@ impl Render for Calc {
                 } else {
                     shown
                 };
-                if f.rotation.is_some_and(|r| r != 0) {
+                if f.rotation == Some(255) {
+                    let kids = self.tate_block(&f, &shown, self.col_px(c) - 4.0 * self.zoom, rh);
+                    row = row.child(d.relative().children(kids));
+                } else if f.rotation.is_some_and(|r| r != 0) {
                     let mut stack = d;
                     for ch in shown.chars() {
                         stack = stack.child(SharedString::from(ch.to_string()));
@@ -2604,20 +2662,10 @@ impl Render for Calc {
                         d = d.pl(px(isz + 6.0 + 2.0));
                     }
                     row = row.child(d.child(SharedString::from(shown)));
-                } else if f.align == HAlign::Distribute {
-                    // 均等割付: 1字ずつ子にすると、上で入れた justify_between が
-                    // 字の間を等しく開けてくれる(回転のセルと同じ組み方)
-                    if shown.chars().count() > 1 {
-                        let mut spread = d;
-                        for ch in shown.chars() {
-                            spread = spread.child(SharedString::from(ch.to_string()));
-                        }
-                        row = row.child(spread);
-                    } else {
-                        // 1字だと justify_between は左端に寄せてしまう。
-                        // 本家は真ん中に置くので、こちらもそうする
-                        row = row.child(d.justify_center().child(SharedString::from(shown)));
-                    }
+                } else if matches!(f.align, HAlign::Distribute | HAlign::Justify) && !shown.is_empty() {
+                    // Justified and distributed text: each line spread over the cell's width
+                    let blk = self.spread_block(window, &f, &shown, self.col_px(c) - 4.0 * self.zoom);
+                    row = row.child(d.justify_start().child(blk));
                 } else if let Some(md) = (!sel && !is_num && !is_err)
                     .then(|| kumihan::cellmark::parse(&shown))
                     .flatten()
@@ -4031,16 +4079,13 @@ impl Render for Calc {
                     if bs.right.on { kids.push(bar(false, false, bs.right).into_any_element()); }
                     d = d.children(kids);
                 }
-                // 均等割付は1字ずつ子にして端から端へ散らす(セル側と同じ)
-                if f.align == HAlign::Distribute && shown.chars().count() > 1 {
-                    for ch in shown.chars() {
-                        d = d.child(SharedString::from(ch.to_string()));
-                    }
-                    out.push(d.into_any_element());
+                if f.rotation == Some(255) {
+                    let kids = self.tate_block(&f, &shown, x1 - x0, y1 - y0);
+                    out.push(d.children(kids).into_any_element());
+                } else if matches!(f.align, HAlign::Distribute | HAlign::Justify) && !shown.is_empty() {
+                    let blk = self.spread_block(window, &f, &shown, x1 - x0 - 4.0 * self.zoom);
+                    out.push(d.justify_start().child(blk).into_any_element());
                 } else {
-                    if f.align == HAlign::Distribute {
-                        d = d.justify_center(); // 1字は左端に寄せない
-                    }
                     out.push(d.child(SharedString::from(shown)).into_any_element());
                 }
             }
