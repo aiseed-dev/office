@@ -1,4 +1,4 @@
-= officework 0.11.0 and aiseed office 0.1.0-alpha.11
+= officework 0.11.0 and aiseed office 0.1.0-alpha.12
 
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
 
@@ -6,7 +6,22 @@ To try it: the engine installs with `pip install officework`. The app (aiseed
 office) is on https://github.com/aiseed-dev/officework/releases[GitHub Releases].
 
 This is the engine release after 0.10.0 and the app release after
-0.1.0-alpha.10.
+0.1.0-alpha.11.
+
+App 0.1.0-alpha.12 opens Excel workbooks for editing.
+
+* .xlsx and .xls files open in the spreadsheet screen, where they can be
+  edited. Before, they opened on view-only pages. To keep the view-only pages,
+  set `xlsx_view_only = "1"` in the settings. The old `xlsx_edit = "0"` means
+  the same.
+* .xlsm files open in the spreadsheet screen too. The folder list, the Open
+  dialog and a path given at startup all treat them as workbooks. The VBA is
+  not run. Saving as .xlsm keeps it, and saving as .xlsx does not write it.
+  The note shown on opening says so.
+* When the app is used with genoffice, it reads .xls files itself and turns
+  them into .xlsx.
+
+The engine (PyPI) stays at 0.11.0.
 
 App 0.1.0-alpha.11 reads old Excel and Word files, opens templates as new
 documents, keeps formats apart from templates, and replaces text in a whole

@@ -4,17 +4,7 @@
 *設計と決定事項の正本は link:SEKKEI.adoc[SEKKEI.adoc]* — まずそちらを読むこと。
 ここには SEKKEI に書かない「進め方の作法」と「直近の状態」だけを書く。
 
-== 次の版(0.1.0-alpha.12)でやること(2026-12-15 の時点)
-
-済んだこと(コミット済み、まだ出していません):
-
-* xlsx と xls を、既定で calc で編集できる形で開きます(9882f47a)。見るだけにするのは `xlsx_view_only = "1"` です。
-* .xlsm を表のファイルとして扱い、calc で開きます(ba085c33)。
-* README とマニュアルの直し(82913338)。
-* .xlsm を開いたときの注記を、.xlsm で保存すると VBA が残ると言う文に直しました(6e5771bd)。
-* 同じ名前の書式の確認のキャンセルのボタンを残し、SEKKEI に書きました(e0286577)。
-* genoffice と組み合わせるときの `convert_workbook` が、`sheet::xls` で xls を読みます(e7b69a0e)。genoffice の
-  sidecar への転送はなくしました。
+== 次の版(0.1.0-alpha.13)でやること(2026-12-15 の時点)
 
 発注者が決めたこと(まだ作っていません):
 
@@ -30,6 +20,35 @@
 * Word と Excel が作った xls と doc で読み込みを確かめること。仮想マシンは止まっているので、役所が公開しているファイルを
   ダウンロードして使う案です(ダウンロードは許可を得てから)。
 * 窓の縁での大きさ変更は、発注者がこの PC に入れた版で確かめます。
+
+== 2026-12-15: アプリを 0.1.0-alpha.12 に上げました
+
+版上げのコミットは、この節を書いたコミットです(`git log -1 --format=%h -- HIKITSUGI.adoc`)。
+エンジン(PyPI)は 0.11.0 のままです。push とタグ `app-v0.1.0-alpha.12` は発注者がします。
+上の 3 つ(名前、記号のダイアログ、コメントの日付)は、この版に入れず、次の版に回しました。
+版は、`officework`・`writer`・`calc` の `Cargo.toml` を 0.1.0-alpha.12 にしました。`Cargo.lock`、README、
+writer の手引き、`web/main.py`、リリースの本文(`.github/workflows/release.yml`)、`RELEASE.adoc`、
+`RELEASE.ja.adoc` も直しました。
+
+alpha.11 の後で変わったことは次のとおりです。
+
+* xlsx と xls を、既定で calc で編集できる形で開きます(9882f47a)。見るだけにするのは `xlsx_view_only = "1"` です。
+* .xlsm を表のファイルとして扱い、calc で開きます(ba085c33)。開いたときの注記は、.xlsm で保存すると VBA が
+  残ると言います(6e5771bd)。
+* genoffice と組み合わせるときの `convert_workbook` が、`sheet::xls` で xls を読みます(e7b69a0e)。genoffice の
+  sidecar への転送はなくしました。
+* README とマニュアルの直し(82913338)。同じ名前の書式の確認のキャンセルを SEKKEI に書きました(e0286577)。
+
+確かめたことは次のとおりです。
+
+* `cargo check --workspace --all-targets` が通ります。手引きの検査(`manual_uchiwa_check.py`、`command_docs.py`、
+  `api_taiou.py`、`sunset_check.py`、`adoc_syntax_check.py`)を走らせました。
+* .xlsx と .xlsm を開く動きと注記は、アプリを起動して画面で見ました。
+
+確かめていないことは次のとおりです。
+
+* `convert_workbook` は、テストだけで確かめました。genoffice の本体とつないで試していません。
+* Word と Excel が作った xls では、まだ確かめていません。
 
 == 2026-12-14: アプリを 0.1.0-alpha.11、エンジンを 0.11.0 に上げました
 

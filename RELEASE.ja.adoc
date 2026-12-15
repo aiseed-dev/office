@@ -1,11 +1,23 @@
-= officework 0.11.0 と aiseed office 0.1.0-alpha.11
+= officework 0.11.0 と aiseed office 0.1.0-alpha.12
 
 English: link:RELEASE.adoc[RELEASE.adoc]
 
 試すには: エンジンは `pip install officework` で入ります。アプリ(aiseed office)は
 https://github.com/aiseed-dev/officework/releases[GitHub Releases] にあります。
 
-エンジンは 0.10.0 の次、アプリは 0.1.0-alpha.10 の次の版です。
+エンジンは 0.10.0 の次、アプリは 0.1.0-alpha.11 の次の版です。
+
+アプリの 0.1.0-alpha.12 は、Excel のブックを編集できる形で開く版です。
+
+* .xlsx と .xls のファイルは、表計算の画面で開き、そのまま編集できます。前は、見るだけのページで
+  開いていました。見るだけのページで開きたいときは、設定に `xlsx_view_only = "1"` と書きます。
+  前の `xlsx_edit = "0"` も同じ意味で読みます。
+* .xlsm のファイルも、表計算の画面で開きます。フォルダーの一覧、開くダイアログ、起動のときに
+  渡したパスのどれからでも、ブックとして扱います。VBA は実行しません。.xlsm で保存すると
+  VBA は元のまま残り、.xlsx で保存すると書き込まれません。開いたときの通知にも、そう出ます。
+* genoffice と組み合わせて使うとき、.xls のファイルはこのアプリが自分で読み、.xlsx に変えます。
+
+エンジン(PyPI)は 0.11.0 のままです。
 
 アプリの 0.1.0-alpha.11 は、古い Excel と Word のファイルを読み、テンプレートを新しい文書として開き、
 書式とテンプレートを分け、フォルダー全体の文字を置き換えられるようにした版です。
