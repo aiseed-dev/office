@@ -3054,6 +3054,18 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<kumihan::Line>>(
     for (k, p) in pages.iter_mut().enumerate() {
         p.bg = dress.bg;
         p.watermark = dress.watermark.clone();
+        // The page border of the page's section (`w:pgBorders`)
+        {
+            let sect_of = |y: f32| sheet.sect_pages.iter().take_while(|(at, _)| y >= *at - 0.01).count();
+            let y = starts.get(k).copied().unwrap_or(0.0);
+            let first = k == 0 || starts.get(k - 1).map_or(true, |py| sect_of(*py) != sect_of(y));
+            if let Some(pg) = starts.get(k).and_then(|y| sheet.setup_at(*y)).or(setup) {
+                if pg.borders.is_some() {
+                    let pp = paper_of(k);
+                    crate::pgborder::put(p, &pg, pp.width_mm, pp.height_mm, first);
+                }
+            }
+        }
         if p.watermark.is_some() {
             // The page's own setup: its section's, the document's, or one
             // made from the paper with the right margin as the left

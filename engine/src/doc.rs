@@ -2338,6 +2338,62 @@ pub struct PageSetup {
     pub header_gap_mm: f32,
     /// The same for the footer (`fo:margin-top`)
     pub footer_gap_mm: f32,
+    /// **The page borders** of the section (docx `w:pgBorders`, ECMA-376 17.6.10)
+    pub borders: Option<PageBorders>,
+}
+
+/// How a page border line is drawn (the plain kinds of `ST_Border`, ECMA-376 17.18.2)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BorderKind {
+    /// `single`, `thick` and every kind drawn as one plain line
+    #[default]
+    Solid,
+    /// `double` and the kinds with two or three lines (`triple`, `thinThickSmallGap`, ...)
+    Double,
+    Dotted,
+    Dashed,
+    /// `dashSmallGap`
+    DashSmall,
+    DotDash,
+    DotDotDash,
+}
+
+/// One side of the page border (`w:top`, `w:left`, `w:bottom`, `w:right` of `w:pgBorders`)
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PageBorder {
+    pub kind: BorderKind,
+    /// An art border (`w:val` is a picture name such as `apples`, `decoArch`). `w:sz` is then
+    /// in points, and it is drawn as a plain single line of that width for now
+    pub art: bool,
+    /// The line width in points (`w:sz` is in eighths of a point; points for an art border)
+    pub width_pt: f32,
+    /// `w:space`: the distance in points from the page edge, or from the text margin
+    pub space_pt: f32,
+    /// `w:color`; `None` is `auto` (black)
+    pub rgb: Option<(u8, u8, u8)>,
+    /// `w:shadow` and `w:frame` are kept but not drawn
+    pub shadow: bool,
+    pub frame: bool,
+}
+
+/// Which pages of the section show the border (`w:display`, ECMA-376 17.18.62)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BorderDisplay {
+    #[default]
+    AllPages,
+    FirstPage,
+    NotFirstPage,
+}
+
+/// `w:pgBorders`. The sides are top, left, bottom, right
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct PageBorders {
+    pub sides: [Option<PageBorder>; 4],
+    /// `w:offsetFrom="text"`: `space` counts from the text margin (else from the page edge)
+    pub from_text: bool,
+    /// `w:zOrder="back"`: behind the text (the default is in front)
+    pub back: bool,
+    pub display: BorderDisplay,
 }
 
 impl Default for PageSetup {
@@ -2347,7 +2403,7 @@ impl Default for PageSetup {
                     top_mm: 20.0, bottom_mm: 20.0, columns: 1, line_pitch_pt: 0.0,
                     header_mm: HEADER_MM, footer_mm: FOOTER_MM,
                     char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false,
-                    first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: NoteNumFmt::Decimal, header_gap_mm: 0.0, footer_gap_mm: 0.0 }
+                    first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: NoteNumFmt::Decimal, header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None }
     }
 }
 

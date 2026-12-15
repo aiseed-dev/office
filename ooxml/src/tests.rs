@@ -231,6 +231,26 @@ mod round {
         assert_eq!(f(""), kumihan::NoteNumFmt::Decimal);
     }
 
+    /// The page borders of a section (`w:pgBorders`, ECMA-376 17.6.10)
+    #[test]
+    fn the_page_borders_of_a_section_are_read() {
+        let sect = |b: &str| format!(r#"<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>{b}</w:sectPr>"#);
+        assert!(crate::read::parse_sect(&sect("")).borders.is_none());
+        let b = crate::read::parse_sect(&sect(
+            r#"<w:pgBorders w:offsetFrom="text" w:display="firstPage" w:zOrder="back"><w:top w:val="double" w:sz="6" w:space="4" w:color="FF0000"/><w:left w:val="decoArch" w:sz="24" w:space="24" w:color="B08A2E"/><w:bottom w:val="nil"/></w:pgBorders>"#,
+        ))
+        .borders
+        .unwrap();
+        assert!(b.from_text && b.back);
+        assert_eq!(b.display, kumihan::BorderDisplay::FirstPage);
+        let t = b.sides[0].unwrap();
+        assert_eq!((t.kind, t.art, t.width_pt, t.space_pt, t.rgb), (kumihan::BorderKind::Double, false, 0.75, 4.0, Some((255, 0, 0))));
+        // an art border: `w:sz` is in points
+        let l = b.sides[1].unwrap();
+        assert!(l.art && l.width_pt == 24.0 && l.rgb == Some((0xB0, 0x8A, 0x2E)));
+        assert!(b.sides[2].is_none() && b.sides[3].is_none());
+    }
+
     /// `snapToChars` is a character grid (ECMA-376 17.18.14), and in a vertical section its
     /// `w:linePitch` is the column pitch (Word's PDF of a Tochigi form); a horizontal one keeps
     /// its line pitch off

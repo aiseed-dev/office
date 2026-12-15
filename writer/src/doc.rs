@@ -727,8 +727,7 @@ impl Writer {
                 header_mm: self.pg.header_mm, footer_mm: self.pg.footer_mm,
                 char_grid: self.pg.char_grid, char_space_pt: self.pg.char_space_pt,
                 top_fixed: self.pg.top_fixed, bottom_fixed: self.pg.bottom_fixed,
-                first_top_mm: self.pg.first_top_mm, first_bottom_mm: self.pg.first_bottom_mm, even_top_mm: self.pg.even_top_mm, even_bottom_mm: self.pg.even_bottom_mm, page_fmt: self.pg.page_fmt, header_gap_mm: self.pg.header_gap_mm, footer_gap_mm: self.pg.footer_gap_mm,
-            })
+                first_top_mm: self.pg.first_top_mm, first_bottom_mm: self.pg.first_bottom_mm, even_top_mm: self.pg.even_top_mm, even_bottom_mm: self.pg.even_bottom_mm, page_fmt: self.pg.page_fmt, header_gap_mm: self.pg.header_gap_mm, footer_gap_mm: self.pg.footer_gap_mm, borders: self.pg.borders })
             .collect()
     }
 
@@ -3034,8 +3033,7 @@ impl Writer {
         self.pg = kumihan::PageSetup {
             w_mm: 297.0, h_mm: 210.0,
             left_mm: 12.0, right_mm: 12.0, top_mm: 12.0, bottom_mm: 12.0,
-            columns: 1, line_pitch_pt: 0.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0,
-        };
+            columns: 1, line_pitch_pt: 0.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None };
         self.code = None;
         self.opened += 1;
         self.view_only = false;

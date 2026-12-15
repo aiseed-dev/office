@@ -2015,6 +2015,78 @@ pub(super) fn parse_sect(raw: &str) -> kumihan::PageSetup {
         page_fmt: page_fmt_of(raw),
         header_gap_mm: 0.0,
         footer_gap_mm: 0.0,
+        borders: page_borders_of(raw),
+    }
+}
+
+/// **The page borders** (`w:pgBorders`, ECMA-376 17.6.10): the four sides with `w:val`,
+/// `w:sz` (eighths of a point; points for an art border), `w:space` (points), `w:color`,
+/// `w:shadow` and `w:frame`, and `w:offsetFrom`, `w:zOrder` and `w:display` of the element
+fn page_borders_of(sect: &str) -> Option<kumihan::PageBorders> {
+    let i = sect.find("<w:pgBorders")?;
+    let end = sect[i..].find("</w:pgBorders>").map_or(sect.len(), |e| i + e);
+    let body = &sect[i..end];
+    let attr = |tag: &str, name: &str| -> Option<String> {
+        let k = format!(" {name}=\"");
+        let s = tag.find(&k)? + k.len();
+        let e = tag[s..].find('"')? + s;
+        Some(tag[s..e].to_string())
+    };
+    let head = &body[..body.find('>').unwrap_or(body.len())];
+    let mut out = kumihan::PageBorders {
+        from_text: attr(head, "w:offsetFrom").as_deref() == Some("text"),
+        back: attr(head, "w:zOrder").as_deref() == Some("back"),
+        display: match attr(head, "w:display").as_deref() {
+            Some("firstPage") => kumihan::BorderDisplay::FirstPage,
+            Some("notFirstPage") => kumihan::BorderDisplay::NotFirstPage,
+            _ => kumihan::BorderDisplay::AllPages,
+        },
+        ..Default::default()
+    };
+    for (n, name) in ["top", "left", "bottom", "right"].iter().enumerate() {
+        let open = format!("<w:{name} ");
+        let Some(k) = body.find(&open) else { continue };
+        let tag = &body[k..k + body[k..].find('>').unwrap_or(body.len() - k)];
+        let val = attr(tag, "w:val").unwrap_or_default();
+        if val.is_empty() || val == "nil" || val == "none" {
+            continue;
+        }
+        let (kind, art) = border_kind(&val);
+        let sz = attr(tag, "w:sz").and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0);
+        out.sides[n] = Some(kumihan::PageBorder {
+            kind,
+            art,
+            width_pt: if art { sz } else { sz / 8.0 }.max(0.25),
+            space_pt: attr(tag, "w:space").and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0),
+            rgb: attr(tag, "w:color").and_then(|c| {
+                (c.len() == 6).then(|| {
+                    let h = |i: usize| u8::from_str_radix(&c[i..i + 2], 16).ok();
+                    Some((h(0)?, h(2)?, h(4)?))
+                })?
+            }),
+            shadow: matches!(attr(tag, "w:shadow").as_deref(), Some("1" | "true" | "on")),
+            frame: matches!(attr(tag, "w:frame").as_deref(), Some("1" | "true" | "on")),
+        });
+    }
+    out.sides.iter().any(|s| s.is_some()).then_some(out)
+}
+
+/// The line kind of a border's `w:val` (ECMA-376 17.18.2) and whether it is an art border
+/// (a picture name). The kinds that are not one plain line are drawn as the nearest plain one
+fn border_kind(val: &str) -> (kumihan::BorderKind, bool) {
+    use kumihan::BorderKind as K;
+    match val {
+        "single" | "thick" | "wave" | "doubleWave" | "inset" | "outset" | "threeDEmboss"
+        | "threeDEngrave" => (K::Solid, false),
+        "double" | "triple" | "thinThickSmallGap" | "thickThinSmallGap" | "thinThickThinSmallGap"
+        | "thinThickMediumGap" | "thickThinMediumGap" | "thinThickThinMediumGap"
+        | "thinThickLargeGap" | "thickThinLargeGap" | "thinThickThinLargeGap" => (K::Double, false),
+        "dotted" => (K::Dotted, false),
+        "dashed" => (K::Dashed, false),
+        "dashSmallGap" => (K::DashSmall, false),
+        "dotDash" => (K::DotDash, false),
+        "dotDotDash" => (K::DotDotDash, false),
+        _ => (K::Solid, true),
     }
 }
 

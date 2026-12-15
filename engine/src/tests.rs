@@ -1546,6 +1546,31 @@ mod vertical_tests {
         // 約物が縦用に置き換わる
         assert!(cs.iter().any(|c| c.ch == '︒'), "句点が縦用でない");
     }
+
+    /// A vertical column of Yu Mincho is 1.714 em wide, not the 1.5 em of a horizontal line
+    /// (Word's PDFs of the motenashio certificates); another face keeps its horizontal height
+    #[test]
+    fn a_vertical_column_of_yu_mincho_is_as_wide_as_word_makes_it() {
+        let data = test_font();
+        let m = Metrics::new(&data).unwrap();
+        let width = |font: &str| {
+            let mut d = Document::plain("");
+            d.blocks.clear();
+            d.blocks.push(Block::Para(Paragraph {
+                runs: vec![Run { text: "あいうえお".into(), size_pt: Some(24.0), font: Some(font.into()), fmt: Default::default() }],
+                ..Default::default()
+            }));
+            d.vertical = true;
+            let pg = PageSetup::default();
+            let y0 = pg.top_mm;
+            let mut sheet = layout(&d, &m, &Frame { measure_mm: pg.h_mm - pg.top_mm - pg.bottom_mm, line_height_mm: 6.0, y0_mm: y0 });
+            fold_vertical(&mut sheet, &pg, y0, 6.0);
+            sheet.vert_w[0]
+        };
+        let yu = width("游明朝");
+        assert!((yu - 24.0 * 1.714 * PT_TO_MM).abs() < 0.01, "{yu}");
+        assert!((width("ＭＳ 明朝") - 24.0 * 1.292 * PT_TO_MM).abs() < 0.01);
+    }
 }
 
 #[cfg(test)]
@@ -2434,6 +2459,39 @@ mod merge_layout_tests {
         // 2行目には x=50 の縦線がある
         let b1 = s.cell_boxes.iter().find(|b| b.row == 1 && b.col == 1).unwrap();
         assert!((b1.x_mm - 50.0).abs() < 0.01, "2行目の右セルの位置が違う: {}", b1.x_mm);
+    }
+
+    /// In a column of an exact height the glyph is not centred: its centre is
+    /// `0.773 * height - 0.325 * size` from the right edge (Word's PDF of hyoshojo_tate_a4)
+    #[test]
+    fn a_glyph_in_an_exact_vertical_column_stands_by_word_s_rule() {
+        let data = test_font();
+        let m = Metrics::new(&data).unwrap();
+        let frame = Frame { measure_mm: 100.0, line_height_mm: 6.0, y0_mm: 20.0 };
+        let centre = |line_pt: Option<(f32, bool)>| {
+            let mut d = Document::plain("前");
+            d.blocks.push(Block::Table(Table {
+                col_mm: vec![60.0],
+                row_mm: vec![30.0],
+                row_exact: vec![true],
+                rows: vec![vec![Cellbox {
+                    paragraphs: vec![Paragraph {
+                        runs: vec![Run { text: "あ".into(), size_pt: Some(14.0), font: None, fmt: Default::default() }],
+                        line_pt,
+                        ..Default::default()
+                    }],
+                    text_dir: Some(TextDir::TbRl),
+                    ..Default::default()
+                }]],
+                ..Default::default()
+            }));
+            let s = layout(&d, &m, &frame);
+            let c = s.lines.iter().filter(|l| !l.from_body).flat_map(|l| l.cells.iter()).find(|c| c.ch == 'あ').unwrap();
+            c.x_mm + 14.0 * PT_TO_MM / 2.0
+        };
+        // The same right edge: only the exact height changes where the glyph stands
+        let (a, b) = (centre(Some((20.0, true))), centre(Some((30.0, true))));
+        assert!(((a - b) - 0.773 * 10.0 * PT_TO_MM).abs() < 0.01, "{a} {b}");
     }
 
     #[test]
@@ -3338,7 +3396,7 @@ mod section_layout_tests {
 
     fn paper(w: f32, h: f32) -> PageSetup {
         PageSetup { w_mm: w, h_mm: h, left_mm: 20.0, right_mm: 20.0,
-                    top_mm: 20.0, bottom_mm: 20.0, columns: 1, line_pitch_pt: 0.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0 }
+                    top_mm: 20.0, bottom_mm: 20.0, columns: 1, line_pitch_pt: 0.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None }
     }
 
     fn tab(text: &str, sect: Option<PageSetup>) -> Block {
@@ -3931,7 +3989,7 @@ mod fold_print_tests {
 
     fn paper(w: f32, h: f32) -> PageSetup {
         PageSetup { w_mm: w, h_mm: h, left_mm: 20.0, right_mm: 20.0,
-                    top_mm: 20.0, bottom_mm: 20.0, columns: 1, line_pitch_pt: 0.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0 }
+                    top_mm: 20.0, bottom_mm: 20.0, columns: 1, line_pitch_pt: 0.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None }
     }
     fn line(y: f32) -> Line {
         Line { cells: vec![Cell { kern_mm: 0.0, ch: 'あ', x_mm: 0.0, w_mm: 4.0, size_pt: 10.5,
@@ -6925,7 +6983,7 @@ mod grid_picture_tests {
         let page = PageSetup { w_mm: 210.0, h_mm: 297.0, left_mm: 20.0, right_mm: 20.0, top_mm: 20.0, bottom_mm: 20.0,
             columns: 1, line_pitch_pt: 18.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0,
             top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None,
-            even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0 };
+            even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None };
         for (h, t, b, l_pt, off_pt) in [(100.0f32, 0.0f32, 4.5f32, 108.0f32, 1.75f32), (180.0, 0.0, 4.5, 198.0, 6.75),
                                         (100.0, 4.5, 0.0, 108.0, 6.25), (100.0, 1.5, 4.5, 108.0, 2.5)] {
             let mut d = Document::default();
@@ -6957,7 +7015,7 @@ mod grid_picture_tests {
         let page = PageSetup { w_mm: 210.0, h_mm: 297.0, left_mm: 20.0, right_mm: 20.0, top_mm: 20.0, bottom_mm: 20.0,
             columns: 1, line_pitch_pt: 18.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0,
             top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None,
-            even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0 };
+            even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None };
         for (h_pt, l_pt, off_pt) in [(100.0f32, 108.0f32, 4.0f32), (240.0, 252.0, 6.0), (14.0, 18.0, 2.0)] {
             let mut d = Document::default();
             d.page = Some(page);
