@@ -149,6 +149,7 @@ You can rebind in settings.toml: `key.bold = "alt-b"` replaces the default keys 
 |Ctrl+E |Flash fill
 |Ctrl+Shift+V |Paste values only
 |Ctrl+Shift+Enter |Legacy array formula (CSE)
+|Shift+Enter |Enter the entry and move up
 |F9 |Recalculate the whole book
 |Shift+F9 |Recalculate this sheet
 |Alt+Enter |New line inside the cell

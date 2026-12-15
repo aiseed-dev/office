@@ -194,6 +194,7 @@ Euro-Office と違うメニューとボタンは、link:euro-office-tono-chigai.
 |Ctrl+E |フラッシュフィル
 |Ctrl+Shift+V |値だけ貼り付け
 |Ctrl+Shift+Enter |昔ながらの配列数式(CSE)
+|Shift+Enter |入力して上へ
 |F9 |再計算(ブック全体)
 |Shift+F9 |再計算(このシート)
 |Alt+Enter |セルの中の改行

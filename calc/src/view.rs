@@ -3939,7 +3939,8 @@ impl Render for Calc {
                 let v = cell.map(|x| x.value.clone()).unwrap_or(Value::Empty);
                 let mut shown = book::format_value(&v, f.number_format.as_deref(), self.book.date1904);
                 // 結合の上で編集中は、打ちかけを結合の枠の中に見せる(セルと同じ)
-                if self.cursor == a {
+                // (not while it is only selected: it shows its value until editing starts)
+                if self.cursor == a && (self.editing() || self.edit_armed) {
                     shown = self.input.text().to_string();
                 }
                 // 下地: 塗り > 白。選択に入っていれば緑を混ぜる(セルと同じ)

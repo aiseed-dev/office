@@ -559,6 +559,11 @@ pub struct Calc {
     /// Keystrokes asked for by the socket verbs `keys` and `type`: the loop in `rpc::start`
     /// sends them through the window's key dispatch, as real key presses
     pub keys: Option<Vec<gpui::Keystroke>>,
+    /// Tab remembers the column it started in (Euro-Office `lastTab`): the start column and the
+    /// cell the last Tab moved to. Enter on that cell returns to the start column of the next row
+    last_tab: Option<(u32, Pos)>,
+    /// Set while Shift+Enter runs `a_enter`: the last step moves up instead of down
+    enter_up: bool,
     notes: Vec<SharedString>,
     dirty: bool,
     /// 選んでいるリボンのタブ

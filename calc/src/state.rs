@@ -361,6 +361,8 @@ impl Calc {
             tab_id: ops::next_tab_id(),
             press: None,
             keys: None,
+            last_tab: None,
+            enter_up: false,
             focus: cx.focus_handle(),
             book: Book::new(),
             active: 0,
@@ -791,7 +793,7 @@ impl Calc {
 
     pub(crate) fn sync_input(&mut self) {
         let at = self.active_cell();
-        let mut s = self.sheet().get(at).map(|c| c.editable()).unwrap_or_default();
+        let mut s = self.edit_text(at);
         // R1C1: 見せるときだけ変換(中身は A1 のまま)
         if self.book.r1c1 {
             if let Some(body) = s.strip_prefix('=') {
@@ -3672,7 +3674,7 @@ impl Calc {
             text = text[1..text.len() - 1].to_string();
         }
         // 変わっていなければ何もしない(移動のたびに履歴が積まれるのを防ぐ)
-        let now = self.sheet().get(cur).map(|c| c.editable()).unwrap_or_default();
+        let now = self.edit_text(cur);
         if now == text {
             return true;
         }
@@ -3755,7 +3757,16 @@ impl Calc {
         self.checkpoint_cells(cur, cur);
         // **書式は据え置く。** 打ち直しただけで罫線や塗りが消えるのは帳票の事故
         let fmt = self.sheet().get(cur).map(|c| c.fmt.clone()).unwrap_or_default();
+        let old = self.sheet().get(cur).cloned();
+        // Euro-Office writes function names and references in upper case
+        let text = if text.starts_with('=') { upcase_formula(&text) } else { text };
         let mut cell = Cell::input(&text);
+        // A date or a percentage edited in the form `edit_text` showed stays a number
+        if let (Some(old), Value::Text(_)) = (&old, &cell.value) {
+            if let Some(n) = reparse_edit_text(&text, old, self.book.date1904) {
+                cell.value = Value::Number(n);
+            }
+        }
         cell.fmt = fmt;
         // Alt+Enter の改行が入っていたら折り返しも立てる(Excel と同じ)
         if text.contains('\n') {

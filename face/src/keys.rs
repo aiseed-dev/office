@@ -93,6 +93,8 @@ pub const KEYS_CALC: &[(&str, &str)] = &[
     ("ctrl-e", "FlashFill"),
     ("ctrl-shift-v", "PasteValues"),
     ("ctrl-shift-enter", "ArrayEnter"),
+    // Euro-Office: Shift+Enter commits and moves up
+    ("shift-enter", "ShiftEnter"),
     ("f9", "Recalc"),
     ("shift-f9", "RecalcSheet"),
     ("alt-enter", "NewLine"),

@@ -593,7 +593,7 @@ impl Calc {
     }
 
     pub(crate) fn editing(&self) -> bool {
-        let saved = self.sheet().get(self.cursor).map(|c| c.editable()).unwrap_or_default();
+        let saved = self.edit_text(self.cursor);
         self.input.text() != saved
     }
 
@@ -1118,7 +1118,12 @@ impl Calc {
                 a.focus = (a.focus + 1) % a.eds.len();
             }
         } else {
+            let start = self
+                .last_tab
+                .filter(|(_, at)| *at == self.cursor)
+                .map_or(self.cursor.col, |(c, _)| c);
             self.move_cursor(0, 1);
+            self.last_tab = Some((start, self.cursor));
         }
         cx.notify();
     }
@@ -1456,9 +1461,9 @@ impl Calc {
             cx.notify();
             return;
         }
-        // The function list of a formula being typed: once an arrow key has chosen a row,
-        // Enter inserts that function (otherwise it ends the entry, as in Excel)
-        if self.fn_complete_open() && self.pick_kbd {
+        // The function list of a formula being typed: Enter inserts the highlighted function
+        // (the first row until an arrow key moves the choice), as Euro-Office does
+        if self.fn_complete_open() {
             self.pick_confirm(cx);
             cx.notify();
             return;
@@ -1491,10 +1496,25 @@ impl Calc {
                 .and_then(|sp| sp.text.clone())
                 .unwrap_or_default();
             self.prompt = Some(("shape-text", Editor::new(&cur)));
+        } else if self.enter_up {
+            self.last_tab = None;
+            self.move_cursor(-1, 0);
         } else {
-            self.move_cursor(1, 0);
+            // After Tab, Tab, Enter the cursor goes back to the column the Tabs started in
+            let back = self
+                .last_tab
+                .filter(|(_, at)| *at == self.cursor)
+                .map_or(0, |(c, _)| c as i32 - self.cursor.col as i32);
+            self.last_tab = None;
+            self.move_cursor(1, back);
         }
         cx.notify();
+    }
+    /// Shift+Enter: the same as Enter, but the cursor moves up (Euro-Office)
+    pub(crate) fn a_shift_enter(&mut self, _: &ui::ShiftEnter, w: &mut Window, cx: &mut Context<Self>) {
+        self.enter_up = true;
+        self.a_enter(&ui::Enter, w, cx);
+        self.enter_up = false;
     }
     pub(crate) fn a_select_left(&mut self, _: &ui::SelectLeft, _: &mut Window, cx: &mut Context<Self>) {
         if self.macro_dlg.is_some() {

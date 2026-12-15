@@ -78,6 +78,7 @@ DESC = {
     "Italic": ("斜体", "Italic"),
     "Underline": ("下線", "Underline"),
     "Strikeout": ("取り消し線", "Strikethrough"),
+    "ShiftEnter": ("入力して上へ", "Enter the entry and move up"),
     "ArrayEnter": ("昔ながらの配列数式(CSE)", "Legacy array formula (CSE)"),
     "InsertFn": ("関数の挿入", "Insert function"),
     "PercentFmt": ("パーセント書式", "Percent format"),

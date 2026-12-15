@@ -105,7 +105,19 @@ impl Calc {
     /// time or percentage format: the value as Excel writes it there (the stored value stays
     /// the number). None for other cells.
     pub(crate) fn bar_value_text(&self) -> Option<String> {
-        let cell = self.sheet().get(self.cursor)?;
+        self.value_text_at(self.cursor)
+    }
+
+    /// The text the editor shows for the cell at `p`: the formula, or the value as it is typed
+    /// (a date as a date, 10% as 10%), as Euro-Office's `getValueForEdit2` does
+    pub(crate) fn edit_text(&self, p: Pos) -> String {
+        self.value_text_at(p)
+            .or_else(|| self.sheet().get(p).map(|c| c.editable()))
+            .unwrap_or_default()
+    }
+
+    fn value_text_at(&self, p: Pos) -> Option<String> {
+        let cell = self.sheet().get(p)?;
         if cell.formula.is_some() {
             return None;
         }

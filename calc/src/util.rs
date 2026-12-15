@@ -2343,3 +2343,146 @@ pub(crate) fn cell_background(
         }
     }
 }
+
+/// The number behind text typed into a cell that already shows a date, a time or a percentage
+/// (`edit_text` gave the text in that form): `10%` is 0.1, `2026/12/15` is the date serial.
+/// None when the text is not in such a form, or the old cell was not a number with that kind
+/// of format, so that the text is entered as it is typed.
+pub(crate) fn reparse_edit_text(text: &str, old: &book::Cell, date1904: bool) -> Option<f64> {
+    if old.formula.is_some() || !matches!(old.value, book::Value::Number(_)) {
+        return None;
+    }
+    let code = old.fmt.number_format.as_deref()?;
+    let t = text.trim();
+    if book::date_time_parts(code).is_some() {
+        let (date, time) = match t.split_once(' ') {
+            Some((d, tm)) => (Some(d), Some(tm)),
+            None if t.contains(':') => (None, Some(t)),
+            None => (Some(t), None),
+        };
+        let mut serial = 0.0;
+        if let Some(d) = date {
+            let parts: Vec<i64> = d
+                .split(|c| c == '/' || c == '-')
+                .map(|p| p.parse::<i64>().ok())
+                .collect::<Option<_>>()?;
+            let [y, m, dd] = parts[..] else { return None };
+            if !(1..=12).contains(&m) || !(1..=31).contains(&dd) || y < 1 {
+                return None;
+            }
+            serial = book::calc::date_serial_at(y, m, dd, book::calc::excel_epoch(date1904)) as f64;
+        }
+        if let Some(tm) = time {
+            let parts: Vec<f64> =
+                tm.split(':').map(|p| p.parse::<f64>().ok()).collect::<Option<_>>()?;
+            if !(2..=3).contains(&parts.len()) {
+                return None;
+            }
+            serial += (parts[0] * 3600.0 + parts[1] * 60.0 + parts.get(2).copied().unwrap_or(0.0))
+                / 86400.0;
+        }
+        return Some(serial);
+    }
+    if code.contains('%') && !code.contains('@') {
+        let n = t.strip_suffix('%')?.trim().parse::<f64>().ok()?;
+        return Some(n / 100.0);
+    }
+    None
+}
+
+/// Upper-cases function names and cell references in a formula the way Euro-Office does when
+/// the formula is parsed and assembled again (`=sum(a1:a2)` becomes `=SUM(A1:A2)`). Text in
+/// quotes, sheet names, defined names and functions that are not built in (macros) stay as
+/// typed.
+pub(crate) fn upcase_formula(f: &str) -> String {
+    let ch: Vec<char> = f.chars().collect();
+    let mut out = String::with_capacity(f.len());
+    let mut i = 0;
+    while i < ch.len() {
+        let c = ch[i];
+        if c == '"' || c == '\'' {
+            // A string or a quoted sheet name; a doubled quote stays inside
+            out.push(c);
+            i += 1;
+            while i < ch.len() {
+                out.push(ch[i]);
+                if ch[i] == c {
+                    if ch.get(i + 1) == Some(&c) {
+                        out.push(c);
+                        i += 2;
+                        continue;
+                    }
+                    i += 1;
+                    break;
+                }
+                i += 1;
+            }
+            continue;
+        }
+        if c.is_ascii_alphanumeric() || c == '$' || c == '_' || c == '.' {
+            let start = i;
+            while i < ch.len()
+                && (ch[i].is_ascii_alphanumeric() || ch[i] == '$' || ch[i] == '_' || ch[i] == '.')
+            {
+                i += 1;
+            }
+            let word: String = ch[start..i].iter().collect();
+            let next = ch.get(i).copied();
+            let mut k = i;
+            while ch.get(k) == Some(&' ') {
+                k += 1;
+            }
+            let is_call = ch.get(k) == Some(&'(');
+            let up = word.to_uppercase();
+            let plain: String = word.chars().filter(|c| *c != '$').collect();
+            let upper_it = if is_call {
+                crate::funcs::FUNCS.iter().any(|x| x.name == up)
+            } else if next == Some('!') || word.starts_with(|c: char| c.is_ascii_digit()) {
+                false
+            } else {
+                // A cell reference: letters then digits (a name such as tax_rate has neither)
+                let letters = plain.chars().take_while(|c| c.is_ascii_alphabetic()).count();
+                letters >= 1
+                    && plain[letters..].chars().all(|c| c.is_ascii_digit())
+                    && letters < plain.len()
+                    && Pos::parse(&plain).is_some()
+            };
+            out.push_str(if upper_it { &up } else { &word });
+            continue;
+        }
+        out.push(c);
+        i += 1;
+    }
+    out
+}
+
+#[cfg(test)]
+mod edit_text_tests {
+    use super::*;
+
+    #[test]
+    fn formulas_are_upper_cased_like_euro_office() {
+        assert_eq!(upcase_formula("=sum(a1:a2)"), "=SUM(A1:A2)");
+        assert_eq!(upcase_formula("=if(b2>0,\"abc\",c$3)+$d5"), "=IF(B2>0,\"abc\",C$3)+$D5");
+        // Strings, sheet names, names and unknown functions are left alone
+        assert_eq!(upcase_formula("=\"sum(a1)\"&'my sheet'!a1"), "=\"sum(a1)\"&'my sheet'!A1");
+        assert_eq!(upcase_formula("=tax_rate*mine(a1)"), "=tax_rate*mine(A1)");
+        assert_eq!(upcase_formula("=sheet2!a1"), "=sheet2!A1");
+        assert_eq!(upcase_formula("=sum (a1)"), "=SUM (A1)");
+    }
+
+    #[test]
+    fn typed_dates_and_percents_become_numbers_again() {
+        let mut c = book::Cell::default();
+        c.value = book::Value::Number(46371.0);
+        c.fmt.number_format = Some("yyyy/m/d".into());
+        assert_eq!(reparse_edit_text("2026/12/15", &c, false), Some(46371.0));
+        assert_eq!(reparse_edit_text("2026-12-16", &c, false), Some(46372.0));
+        assert_eq!(reparse_edit_text("hello", &c, false), None);
+        let mut p = book::Cell::default();
+        p.value = book::Value::Number(0.1);
+        p.fmt.number_format = Some("0%".into());
+        assert_eq!(reparse_edit_text("25%", &p, false), Some(0.25));
+        assert_eq!(reparse_edit_text("abc", &p, false), None);
+    }
+}

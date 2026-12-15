@@ -11307,4 +11307,79 @@ mod keystroke_tests {
             assert_eq!(c.sheet().get(Pos::parse("A1").unwrap()).map(|x| x.editable()), Some("abc".into()));
         });
     }
+
+    #[gpui::test]
+    fn tab_tab_enter_returns_to_the_start_column(cx: &mut gpui::TestAppContext) {
+        if !big_stack() {
+            return;
+        }
+        let (calc, vcx) = open(cx);
+        calc.update(vcx, |c, _| {
+            c.cursor = Pos::parse("B2").unwrap();
+            c.sync_input();
+        });
+        vcx.simulate_keystrokes("x tab y tab z enter");
+        calc.read_with(vcx, |c, _| assert_eq!(c.cursor.a1(), "B3"));
+        // Shift+Enter moves up, and Enter after a plain move goes straight down
+        vcx.simulate_keystrokes("shift-enter");
+        calc.read_with(vcx, |c, _| assert_eq!(c.cursor.a1(), "B2"));
+        vcx.simulate_keystrokes("enter");
+        calc.read_with(vcx, |c, _| assert_eq!(c.cursor.a1(), "B3"));
+    }
+
+    #[gpui::test]
+    fn enter_takes_the_first_function_of_the_list_and_names_are_upper_case(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        if !big_stack() {
+            return;
+        }
+        let (calc, vcx) = open(cx);
+        vcx.simulate_keystrokes("= s u m");
+        calc.read_with(vcx, |c, _| {
+            assert_eq!(c.pick_kind, "fn-complete");
+            assert_eq!(c.pick.as_ref().map(|(v, _)| v[0].0.clone()), Some("SUM".to_string()));
+        });
+        vcx.simulate_keystrokes("enter");
+        calc.read_with(vcx, |c, _| {
+            assert_eq!(c.input.text(), "=SUM(", "Enter took the highlighted function");
+            assert_eq!(c.cursor.a1(), "A1", "and did not leave the cell");
+        });
+        vcx.simulate_keystrokes("a 1 : a 2 ) enter");
+        calc.read_with(vcx, |c, _| {
+            let f = c.sheet().get(Pos::parse("A1").unwrap()).and_then(|x| x.formula.clone());
+            assert_eq!(f.as_deref(), Some("SUM(A1:A2)"));
+        });
+    }
+
+    #[gpui::test]
+    fn f2_on_a_date_or_percent_cell_shows_it_as_typed(cx: &mut gpui::TestAppContext) {
+        if !big_stack() {
+            return;
+        }
+        let (calc, vcx) = open(cx);
+        calc.update(vcx, |c, _| {
+            let mut d = book::Cell::input("46371");
+            d.fmt.number_format = Some("yyyy/m/d".into());
+            c.book.sheets[0].set(Pos::parse("A1").unwrap(), d);
+            let mut p = book::Cell::input("0.1");
+            p.fmt.number_format = Some("0%".into());
+            c.book.sheets[0].set(Pos::parse("A2").unwrap(), p);
+            c.cursor = Pos::parse("A1").unwrap();
+            c.sync_input();
+        });
+        vcx.simulate_keystrokes("f2");
+        calc.read_with(vcx, |c, _| {
+            assert_eq!(c.input.text(), "2026/12/15");
+            assert!(!c.editing(), "showing the date is not a change");
+        });
+        // Editing the date keeps a number
+        vcx.simulate_keystrokes("backspace 6 enter");
+        calc.read_with(vcx, |c, _| {
+            let a1 = c.sheet().get(Pos::parse("A1").unwrap()).unwrap();
+            assert_eq!(a1.value, Value::Number(46372.0));
+            assert_eq!(c.cursor.a1(), "A2");
+            assert_eq!(c.input.text(), "10%");
+        });
+    }
 }
