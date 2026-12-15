@@ -21,11 +21,7 @@ use ops::{Host, J, Jobj};
 /// 口を開く。聞き取りのスレッドを立て、メインスレッドに 30ms の汲み取りを付ける。
 /// ソケットは unix だけ(Windows には無い)。印は関数のすぐ上に置く
 #[cfg(unix)]
-pub(crate) fn start(
-    view: gpui::Entity<Calc>,
-    win: gpui::AnyWindowHandle,
-    cx: &mut gpui::App,
-) {
+pub(crate) fn start(view: gpui::Entity<Calc>, cx: &mut gpui::App) {
     // **ソケットの世話は ops に1本**(2026-08-19)。writer も同じ物を使います
     let queue = ops::queue();
     // A failed listen (another app runs) still leaves the macro sockets to answer
@@ -40,9 +36,6 @@ pub(crate) fn start(
             if reqs.is_empty() {
                 continue;
             }
-            // Replies of `keys` / `type`: sent after the keystrokes went through the window
-            let mut typed: Vec<(std::sync::mpsc::Sender<String>, String, Vec<gpui::Keystroke>)> =
-                Vec::new();
             view.update(cx, |calc, cx| {
                 for req in reqs {
                     let resp = match req.scope.as_deref() {
@@ -61,24 +54,11 @@ pub(crate) fn start(
                     if let Some(id) = calc.press.take() {
                         calc.run_pressed(&id, cx);
                     }
-                    if let Some(ks) = calc.keys.take() {
-                        typed.push((req.reply, resp, ks));
-                        continue;
-                    }
                     let _ = req.reply.send(resp);
                 }
                 cx.notify();
             });
-            for (reply, resp, ks) in typed {
-                // The same path as a real key press: key bindings first, then the text input
-                // handler for the typed character
-                let _ = cx.update_window(win, |_, window, app| {
-                    for k in ks {
-                        window.dispatch_keystroke(k, app);
-                    }
-                });
-                let _ = reply.send(resp);
-            }
+
         }
     })
     .detach();
@@ -357,8 +337,9 @@ impl Host for Calc {
             // **Keystrokes as the keyboard sends them** (XTEST keys do not reach the app in a
             // nested display). `keys` takes GPUI keystroke syntax separated by spaces ("a",
             // "enter", "shift-enter", "ctrl-left", "f2"); `type` takes plain text, one
-            // keystroke per character. The loop in `start` dispatches them through the
-            // window, so key bindings and the text input handler see what a user would send
+            // keystroke per character. `start_udf_watch` pumps them within 30 ms through the
+            // window's key dispatch, so key bindings and the text input handler see what a
+            // user would send; `ui_state` says `keys_pending` until they are done
             "keys" => {
                 let list = _o.str("keys")?;
                 let mut ks = Vec::new();
@@ -369,6 +350,7 @@ impl Host for Calc {
                     }
                 }
                 self.keys = Some(ks);
+                self.keys_busy = true;
                 Some("{\"ok\":true}".into())
             }
             "type" => {
@@ -391,6 +373,7 @@ impl Host for Calc {
                     }
                 }
                 self.keys = Some(ks);
+                self.keys_busy = true;
                 Some("{\"ok\":true}".into())
             }
             // **Press a row of the advanced settings by its id** (2026-09-24),
@@ -489,7 +472,8 @@ impl Host for Calc {
                     .to_json()
                 );
                 Some(format!(
-                    "{{\"ok\":true,\"edit\":{edit},\"tab\":{},\"right_open\":{},\"right_face\":{},\"left_open\":{},\"cur\":{},\"pick\":{},\"open\":{},\"toggles\":{toggles},\"status\":{},\"dirty\":{},\"edits\":{},\"macro\":{}}}",
+                    "{{\"ok\":true,\"keys_pending\":{},\"edit\":{edit},\"tab\":{},\"right_open\":{},\"right_face\":{},\"left_open\":{},\"cur\":{},\"pick\":{},\"open\":{},\"toggles\":{toggles},\"status\":{},\"dirty\":{},\"edits\":{},\"macro\":{}}}",
+                    self.keys_busy,
                     self.tab,
                     // **パネルの姿も出す**(2026-08-19)。無いと、点検の道具は
                     // 右パネルが開いたかどうかを絵から当てるしかなく、

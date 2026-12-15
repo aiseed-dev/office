@@ -1679,19 +1679,33 @@ def press(button):
     return _call("press", id=str(button))
 
 
+def _wait_keys():
+    """Waits until the app has sent the queued keystrokes (it does so within 30 ms)."""
+    import time
+
+    for _ in range(100):
+        if not _call("ui_state").get("keys_pending"):
+            return
+        time.sleep(0.03)
+
+
 def keys(keystrokes):
     """**Send keystrokes to the sheet as the keyboard does**, for example
     `xw.keys("f2 end shift-enter")`. The names are separated by spaces: letters
     and digits ("a"), "enter", "tab", "escape", "backspace", "f2", the arrow
     keys ("left", "ctrl-left"), with the prefixes "ctrl-", "shift-" and "alt-".
     A space is "space"."""
-    return _call("keys", keys=str(keystrokes))
+    r = _call("keys", keys=str(keystrokes))
+    _wait_keys()
+    return r
 
 
 def type_text(text):
     """**Type text into the sheet as the keyboard does**, one key per character.
     A newline is Enter and a tab is Tab."""
-    return _call("type", text=str(text))
+    r = _call("type", text=str(text))
+    _wait_keys()
+    return r
 
 
 def ui_state():

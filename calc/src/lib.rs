@@ -562,6 +562,8 @@ pub struct Calc {
     /// Keystrokes asked for by the socket verbs `keys` and `type`: the loop in `rpc::start`
     /// sends them through the window's key dispatch, as real key presses
     pub keys: Option<Vec<gpui::Keystroke>>,
+    /// True from the verb until the pump has dispatched the keystrokes
+    pub keys_busy: bool,
     /// Tab remembers the column it started in (Euro-Office `lastTab`): the start column and the
     /// cell the last Tab moved to. Enter on that cell returns to the start column of the next row
     last_tab: Option<(u32, Pos)>,
@@ -989,7 +991,30 @@ pub fn refresh_udfs_if_changed() -> bool {
 /// **`funcs/*.py` の見張りを始める。** 置き場が変われば計算し直します。
 /// 表の画面を1つ作るたびに呼びます
 pub fn start_udf_watch(view: Entity<Calc>, cx: &mut gpui::App) {
+    start_key_pump(view.downgrade(), cx);
     crate::py::start_udf_watch(view, cx);
+}
+
+/// Sends the keystrokes asked for by the socket verbs `keys` and `type` through the window's key
+/// dispatch, as real key presses (every 30 ms; it ends with the sheet). It runs for the app's own
+/// window and for the sheets inside the combined app alike.
+fn start_key_pump(view: gpui::WeakEntity<Calc>, cx: &mut gpui::App) {
+    cx.spawn(async move |cx| loop {
+        cx.background_executor().timer(std::time::Duration::from_millis(30)).await;
+        let Ok(keys) = view.update(cx, |c, _| c.keys.take()) else { break };
+        let Some(keys) = keys else { continue };
+        let _ = cx.update(|app| {
+            if let Some(win) = app.windows().into_iter().next() {
+                let _ = win.update(app, |_, window, app| {
+                    for k in keys {
+                        window.dispatch_keystroke(k, app);
+                    }
+                });
+            }
+        });
+        let _ = view.update(cx, |c, _| c.keys_busy = false);
+    })
+    .detach();
 }
 
 pub fn run() {
@@ -1045,7 +1070,7 @@ pub fn run() {
                 // Python(officework)の受け口。この機械の中だけのユニックス
                 // ソケット(Windows には無い — mod rpc の注記)
                 #[cfg(unix)]
-                crate::rpc::start(view.clone(), window.window_handle(), cx);
+                crate::rpc::start(view.clone(), cx);
                 // plugins の関数を呼んでいるセルを裏で計算し続ける見張り
                 crate::py::start_udf_watch(view.clone(), cx);
                 window.focus(&view.focus_handle(cx), cx);

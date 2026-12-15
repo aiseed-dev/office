@@ -361,6 +361,7 @@ impl Calc {
             tab_id: ops::next_tab_id(),
             press: None,
             keys: None,
+            keys_busy: false,
             last_tab: None,
             enter_up: false,
             focus: cx.focus_handle(),
