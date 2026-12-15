@@ -1067,6 +1067,7 @@ impl Calc {
                 // アイコンの格子パレット(発注者 2026-08-08)。掛けても閉じない
                 self.border_pal = Some(at);
                 self.border_sub = None;
+                self.border_style_only = false;
             }
             // 書式のコピー(刷毛)。いまのセルの書式を持ち、次に押した先へ塗る
             "copystyle" => {

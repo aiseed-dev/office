@@ -199,6 +199,9 @@ pub struct Calc {
     pub(crate) border_pal: Option<(f32, f32)>,
     /// The submenu open in the Borders menu: `bp-style` or `bp-color`
     pub(crate) border_sub: Option<&'static str>,
+    /// The Borders menu shows only the line style samples: it was opened from the Cell settings
+    /// panel on the right (a pick closes it)
+    pub(crate) border_style_only: bool,
     /// **操作の記録**(発注者 2026-08-15)。始めると、手でやった操作が
     /// Python の行として溜まる。止めると .py になり、編集の道具で開く。
     /// 主従が逆転した今、これが「何を書けばいいか」を教える唯一の道具。

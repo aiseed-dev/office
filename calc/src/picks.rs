@@ -819,7 +819,6 @@ impl Calc {
                 self.shape_edit(move |sp| sp.shadow = on);
                 self.status = if on { ui::t!("added_shadow").into() } else { ui::t!("removed_shadow").into() };
             }
-            "border-style-pick" => self.set_pen_style(v),
             "border-color-pick" => self.set_pen_color(v),
             // 変更履歴の一覧。選んだらその場所へ跳ぶ(戻す機能ではない)。
             // 先頭の「記録を始める」だけは新しい記録を始める
@@ -3344,21 +3343,13 @@ impl Calc {
         }
     }
 
-    /// 線のスタイルのパネル(ペンに入る)。罫線パレットからも来る
+    /// The line style list of the Cell settings panel: the drawn samples of the Borders menu's
+    /// Line Style submenu, at the place `panel_anchor` set
     pub(crate) fn open_border_style_pick(&mut self) {
         let at = self.pop_anchor();
-        // 「✓ 」は今のペンの印 — 見出しにだけ付ける(鍵は素のまま)
-        let items: Vec<(String, String)> = border_styles()
-            .iter()
-            .map(|(k, l, b)| {
-                let label =
-                    if *b == self.pen_style { format!("✓ {l}") } else { l.to_string() };
-                (k.to_string(), label)
-            })
-            .collect();
-        self.pick_note = Some(ui::t!("line_style_goes_into").into());
-        self.pick_kind = "border-style-pick";
-        self.pick = Some((items, at));
+        self.border_sub = None;
+        self.border_style_only = true;
+        self.border_pal = Some(at);
     }
 
     /// Opens one of the lists of the shape settings in the right panel (the kind says which):
@@ -3478,6 +3469,15 @@ impl Calc {
                         if c < b.col { bd.right = e }
                         if r > a.row { bd.top = e }
                         if r < b.row { bd.bottom = e }
+                    }
+                    // Euro-Office's diagonal items: a line from corner to corner in every cell
+                    "diag_down" => {
+                        bd.diag = e;
+                        bd.diag_down = true;
+                    }
+                    "diag_up" => {
+                        bd.diag = e;
+                        bd.diag_up = true;
                     }
                     _ => *bd = book::Borders::NONE, // 罫線を消す
                 }

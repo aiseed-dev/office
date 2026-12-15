@@ -1347,8 +1347,11 @@ pub(crate) fn border_kinds() -> Vec<(&'static str, &'static str)> {
 
 /// 罫線の場所の鍵から、画面に出す見出しを引く。表に無ければ鍵をそのまま返す
 pub(crate) fn border_kind_label(key: &str) -> String {
-    if key == "inside_borders" {
-        return ui::t!("cb_inside").to_string();
+    match key {
+        "inside_borders" => return ui::t!("cb_inside").to_string(),
+        "diag_down" => return ui::t!("cb_diag_down").to_string(),
+        "diag_up" => return ui::t!("cb_diag_up").to_string(),
+        _ => {}
     }
     border_kinds()
         .iter()

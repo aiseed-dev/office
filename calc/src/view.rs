@@ -6796,6 +6796,9 @@ impl Calc {
             .map(|(k, _, b)| Item::line(format!("bs:{k}"), border_sample(*b)).checked(*b == self.pen_style))
             .collect();
         let pen = self.pen_color.map(|v| format!("{v:06X}"));
+        if self.border_style_only {
+            return styles;
+        }
         vec![
             place("bottom_border", &ui::t!("cb_bottom"), "border-bottom"),
             place("top_border", &ui::t!("cb_top"), "border-top"),
@@ -6809,6 +6812,8 @@ impl Calc {
             Item::separator(),
             place("inside_horizontal_border", &ui::t!("cb_inside_h"), "border-insidehor"),
             place("inside_vertical_border", &ui::t!("cb_inside_v"), "border-insidevert"),
+            place("diag_down", &ui::t!("cb_diag_down"), "border-diagdown"),
+            place("diag_up", &ui::t!("cb_diag_up"), "border-diagup"),
             Item::separator(),
             Item::new("bp-style", ui::t!("cb_style").to_string()).submenu(styles).sub_from_top(),
             Item::new("bp-color", ui::t!("cb_color").to_string()).palette(ui::menu::PaletteSub {
@@ -6824,6 +6829,8 @@ impl Calc {
                     more: ui::t!("pal_more_colours").into(),
                 },
             }),
+            Item::separator(),
+            Item::new("bp-more", ui::t!("cb_more").to_string()),
         ]
     }
 
@@ -6851,6 +6858,19 @@ impl Calc {
     pub(crate) fn border_pal_pick(&mut self, key: &str, _cx: &mut Context<Self>) {
         if let Some(style) = key.strip_prefix("bs:") {
             self.set_pen_style(style);
+            // The list of the Cell settings panel closes after a pick; the Borders menu stays
+            if self.border_style_only {
+                self.border_pal = None;
+                self.border_style_only = false;
+            }
+            return;
+        }
+        if key == "bp-more" {
+            // Euro-Office opens its Format Cells dialog on the Border tab; our borders
+            // (style, colour and the places) are in the Cell settings panel on the right
+            self.border_pal = None;
+            self.right_open = true;
+            self.right_face = 0;
             return;
         }
         if let Some(c) = key.strip_prefix("bp-color:") {

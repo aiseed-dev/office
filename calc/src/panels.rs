@@ -425,8 +425,7 @@ impl Calc {
                     }))));
             d = d.child(div().mt(px(us * 1.0)).text_size(px(us * 12.0)).text_color(ch.text2)
                 .child(ui::t!("cs_select_borders")));
-            // The twelve buttons, in Euro-Office's order. Diagonal borders are not in our
-            // model (a cell has four edges), so those two stay grey.
+            // The twelve buttons, in Euro-Office's order
             let glyph = move |kind: &'static str, ok: bool| {
                 let name = match kind {
                     "all" => "border-all", "none" => "border-no", "inner" => "border-inside",
@@ -441,8 +440,8 @@ impl Calc {
                  ("none", "none", ui::t!("cs_tip_none"), true),
                  ("inner", "inside_borders", ui::t!("cs_tip_inner"), true),
                  ("outer", "outline", ui::t!("cs_tip_outer"), true),
-                 ("diag_u", "", ui::t!("cs_tip_diag_u"), false),
-                 ("diag_d", "", ui::t!("cs_tip_diag_d"), false)],
+                 ("diag_u", "diag_up", ui::t!("cs_tip_diag_u"), true),
+                 ("diag_d", "diag_down", ui::t!("cs_tip_diag_d"), true)],
                 [("left", "left_border", ui::t!("cs_tip_left"), true),
                  ("inner_v", "inside_vertical_border", ui::t!("cs_tip_inner_v"), true),
                  ("right", "right_border", ui::t!("cs_tip_right"), true),

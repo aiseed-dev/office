@@ -784,7 +784,6 @@ const PICK_KIND_UNREACHED: &[(&str, &str)] = &[
     ("sort-expand", "asked when sorting a selection with data next to it"),
     ("subtotal-agg-pick", "asked inside the subtotal form"),
     ("unhide", "needs a hidden sheet"),
-    ("border-style-pick", "opened from the line style field of the Cell settings panel"),
     ("border-color-pick", "opened from the line colour field of the Cell settings panel"),
     ("f-export", "File > Download as: every entry writes a file through a native save dialog"),
 ];

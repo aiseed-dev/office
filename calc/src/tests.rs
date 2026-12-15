@@ -3105,9 +3105,7 @@ mod recalc_tests {
             this.sync_input();
             this.run_cmd("borders", cx);
             assert!(this.border_pal.is_some(), "罫線のパレットが開かない");
-            this.open_border_style_pick();
-            assert_eq!(this.pick_kind, "border-style-pick");
-            this.apply_pick("medium_solid", cx);
+            this.set_pen_style("medium_solid");
             assert_eq!(this.pen_style, BStyle::Medium);
             this.open_border_color_pick();
             this.apply_pick("other_type_rrggbb", cx);
@@ -11380,6 +11378,34 @@ mod keystroke_tests {
             assert_eq!(a1.value, Value::Number(46372.0));
             assert_eq!(c.cursor.a1(), "A2");
             assert_eq!(c.input.text(), "10%");
+        });
+    }
+
+    #[gpui::test]
+    fn the_panels_line_style_list_is_the_menus_samples_and_diagonals_apply(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            this.open_border_style_pick();
+            assert!(this.border_pal.is_some() && this.border_style_only);
+            let items = this.border_menu_items();
+            assert!(items.iter().all(|i| i.id.starts_with("bs:")), "only the line samples");
+            this.border_pal_pick("bs:medium_solid", cx);
+            assert_eq!(this.pen_style, book::BStyle::Medium);
+            assert!(this.border_pal.is_none() && !this.border_style_only, "a pick closes the list");
+            // The full menu has the diagonals and More borders
+            this.run_cmd("borders", cx);
+            let ids: Vec<String> = this.border_menu_items().iter().map(|i| i.id.to_string()).collect();
+            for k in ["diag_down", "diag_up", "bp-more"] {
+                assert!(ids.contains(&k.to_string()), "{k}");
+            }
+            this.cursor = Pos::parse("B2").unwrap();
+            this.sync_input();
+            this.apply_borders("diag_down");
+            this.apply_borders("diag_up");
+            let b = this.sheet().get(Pos::parse("B2").unwrap()).unwrap().fmt.borders;
+            assert!(b.diag_down && b.diag_up && b.diag.on && b.diag.style == book::BStyle::Medium);
+            this.border_pal_pick("bp-more", cx);
+            assert!(this.right_open && this.border_pal.is_none());
         });
     }
 }
