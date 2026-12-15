@@ -677,7 +677,12 @@ pub(super) fn print_extra_xml(orig: &str, sh: &Sheet) -> String {
         let el = take("<printOptions").unwrap_or_else(|| "<printOptions/>".to_string());
         let el = set_attr(&el, "gridLines", if sh.print_gridlines { "1" } else { "0" });
         let el = set_attr(&el, "headings", if sh.print_headings { "1" } else { "0" });
-        if !sh.print_gridlines && !sh.print_headings && !orig.contains("<printOptions") {
+        // ECMA-376 18.3.1.70: horizontalCentered and verticalCentered
+        let el = set_attr(&el, "horizontalCentered", if sh.h_centered { "1" } else { "0" });
+        let el = set_attr(&el, "verticalCentered", if sh.v_centered { "1" } else { "0" });
+        if !sh.print_gridlines && !sh.print_headings && !sh.h_centered && !sh.v_centered
+            && !orig.contains("<printOptions")
+        {
             None
         } else {
             Some(el)

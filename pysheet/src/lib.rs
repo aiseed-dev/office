@@ -1461,23 +1461,150 @@ impl PySheet {
         )
     }
 
+    /// Conditional formatting: an icon set. `vos` are the (type, value) points of every icon,
+    /// as `cfvo` gives them ("percent", "33"). None divides the range evenly.
+    #[pyo3(signature = (range, name="3TrafficLights1", *, vos=None, show_value=true, reverse=false))]
+    fn conditional_formatting_iconset(
+        &self,
+        range: &str,
+        name: &str,
+        vos: Option<Vec<(String, String)>>,
+        show_value: bool,
+        reverse: bool,
+    ) -> PyResult<()> {
+        let kind = book::CondKind::Icons(name.to_string());
+        let kind = match vos {
+            Some(v) => kind.with_vos(cond_vos(&v)?),
+            None => kind,
+        };
+        let (a, b) = parse_range(range)?;
+        let look = book::CondLook {
+            opts: book::CondOpts { hide_value: !show_value, reverse, ..Default::default() },
+            ..Default::default()
+        };
+        self.with(|s| {
+            s.cond.push(book::CondRule { range: (a, b), kind, look });
+            Ok(())
+        })
+    }
+
+    /// Conditional formatting: the top (or bottom) `rank` values, or percent of them
+    #[pyo3(signature = (range, rank=10, *, bottom=false, percent=false, color=None, fill=None,
+                        bold=None, italic=None, underline=None, strike=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn conditional_formatting_top(
+        &self,
+        range: &str,
+        rank: u32,
+        bottom: bool,
+        percent: bool,
+        color: Option<String>,
+        fill: Option<String>,
+        bold: Option<bool>,
+        italic: Option<bool>,
+        underline: Option<bool>,
+        strike: Option<bool>,
+    ) -> PyResult<()> {
+        let kind = if percent {
+            book::CondKind::More(book::CondMore::TopPercent(rank, bottom))
+        } else {
+            book::CondKind::Top(rank, bottom)
+        };
+        self.add_cond(range, kind, color, fill, bold, italic, underline, strike)
+    }
+
+    /// Conditional formatting: the values above (or `below`) the average
+    #[pyo3(signature = (range, *, below=false, equal=false, std_dev=0, color=None, fill=None,
+                        bold=None, italic=None, underline=None, strike=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn conditional_formatting_average(
+        &self,
+        range: &str,
+        below: bool,
+        equal: bool,
+        std_dev: u8,
+        color: Option<String>,
+        fill: Option<String>,
+        bold: Option<bool>,
+        italic: Option<bool>,
+        underline: Option<bool>,
+        strike: Option<bool>,
+    ) -> PyResult<()> {
+        let kind = if !equal && std_dev == 0 {
+            book::CondKind::Avg(below)
+        } else {
+            book::CondKind::More(book::CondMore::AvgEx { below, equal, std: std_dev })
+        };
+        self.add_cond(range, kind, color, fill, bold, italic, underline, strike)
+    }
+
+    /// Conditional formatting: cells that contain `text`
+    #[pyo3(signature = (range, text, *, color=None, fill=None,
+                        bold=None, italic=None, underline=None, strike=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn conditional_formatting_text(
+        &self,
+        range: &str,
+        text: &str,
+        color: Option<String>,
+        fill: Option<String>,
+        bold: Option<bool>,
+        italic: Option<bool>,
+        underline: Option<bool>,
+        strike: Option<bool>,
+    ) -> PyResult<()> {
+        self.add_cond(
+            range,
+            book::CondKind::Text(text.to_string()),
+            color, fill, bold, italic, underline, strike,
+        )
+    }
+
     /// **条件付き書式 — データバー。** 最小〜最大を棒の長さにします。
     /// 棒は書式ではなく塗りなので、色以外の指定は取りません。
-    #[pyo3(signature = (range, *, color="638EC6"))]
-    fn conditional_formatting_databar(&self, range: &str, color: &str) -> PyResult<()> {
+    #[pyo3(signature = (range, *, color="638EC6", vos=None, show_value=true,
+                        min_length=None, max_length=None))]
+    fn conditional_formatting_databar(
+        &self,
+        range: &str,
+        color: &str,
+        vos: Option<Vec<(String, String)>>,
+        show_value: bool,
+        min_length: Option<u32>,
+        max_length: Option<u32>,
+    ) -> PyResult<()> {
         let c = color.trim_start_matches('#').to_string();
-        self.add_cond(range, book::CondKind::Bar(c), None, None, None, None, None, None)
+        let kind = book::CondKind::Bar(c);
+        let kind = match vos {
+            Some(v) => kind.with_vos(cond_vos(&v)?),
+            None => kind,
+        };
+        let (a, b) = parse_range(range)?;
+        let look = book::CondLook {
+            opts: book::CondOpts {
+                hide_value: !show_value,
+                min_len: min_length,
+                max_len: max_length,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        self.with(|s| {
+            s.cond.push(book::CondRule { range: (a, b), kind, look });
+            Ok(())
+        })
     }
 
     /// **条件付き書式 — カラースケール。** 小さい値から大きい値へ色を渡します。
     /// `mid` を渡さなければ2色です(Excel の既定は3色)。
-    #[pyo3(signature = (range, *, start="F8696B", mid=Some("FFEB84".to_string()), end="63BE7B"))]
+    #[pyo3(signature = (range, *, start="F8696B", mid=Some("FFEB84".to_string()), end="63BE7B", vos=None))]
     fn conditional_formatting_colorscale(
         &self,
         range: &str,
         start: &str,
         mid: Option<String>,
         end: &str,
+        vos: Option<Vec<(String, String)>>,
     ) -> PyResult<()> {
         let h = |v: &str| v.trim_start_matches('#').to_string();
         let kind = book::CondKind::Scale(
@@ -1485,6 +1612,10 @@ impl PySheet {
             mid.as_deref().map(h),
             h(end),
         );
+        let kind = match vos {
+            Some(v) => kind.with_vos(cond_vos(&v)?),
+            None => kind,
+        };
         self.add_cond(range, kind, None, None, None, None, None, None)
     }
 
@@ -2177,6 +2308,79 @@ impl PySheet {
     fn set_print_gridlines(&self, value: bool) -> PyResult<()> {
         self.with(|s| {
             s.print_gridlines = value;
+            Ok(())
+        })
+    }
+
+    /// Print the row numbers and column letters (xlsx `printOptions@headings`)
+    #[getter]
+    fn print_headings(&self) -> PyResult<bool> {
+        self.with(|s| Ok(s.print_headings))
+    }
+
+    #[setter]
+    fn set_print_headings(&self, value: bool) -> PyResult<()> {
+        self.with(|s| {
+            s.print_headings = value;
+            Ok(())
+        })
+    }
+
+    /// Center the print on the paper, left to right (`printOptions@horizontalCentered`)
+    #[getter]
+    fn print_h_centered(&self) -> PyResult<bool> {
+        self.with(|s| Ok(s.h_centered))
+    }
+
+    #[setter]
+    fn set_print_h_centered(&self, value: bool) -> PyResult<()> {
+        self.with(|s| {
+            s.h_centered = value;
+            Ok(())
+        })
+    }
+
+    /// Center the print on the paper, top to bottom (`printOptions@verticalCentered`)
+    #[getter]
+    fn print_v_centered(&self) -> PyResult<bool> {
+        self.with(|s| Ok(s.v_centered))
+    }
+
+    #[setter]
+    fn set_print_v_centered(&self, value: bool) -> PyResult<()> {
+        self.with(|s| {
+            s.v_centered = value;
+            Ok(())
+        })
+    }
+
+    /// The distance of the header and the footer from the paper's edge in mm
+    /// (`pageMargins@header` and `@footer`), or None when the sheet names none
+    #[getter]
+    fn hf_margins_mm(&self) -> PyResult<Option<(f32, f32)>> {
+        self.with(|s| Ok(s.hf_margins_mm))
+    }
+
+    #[setter]
+    fn set_hf_margins_mm(&self, v: Option<(f32, f32)>) -> PyResult<()> {
+        self.with(|s| {
+            s.hf_margins_mm = v;
+            Ok(())
+        })
+    }
+
+    /// `pageSetup@fitToWidth` and `@fitToHeight` as a pair; None for a side that is not set
+    /// (0 means "as many as needed")
+    #[getter]
+    fn fit_to(&self) -> PyResult<(Option<u32>, Option<u32>)> {
+        self.with(|s| Ok((s.fit_to_w, s.fit_to_h)))
+    }
+
+    #[setter]
+    fn set_fit_to(&self, v: (Option<u32>, Option<u32>)) -> PyResult<()> {
+        self.with(|s| {
+            s.fit_to_w = v.0;
+            s.fit_to_h = v.1;
             Ok(())
         })
     }
@@ -2970,4 +3174,18 @@ impl PySheet {
             Ok(())
         })
     }
+}
+
+/// The (type, value) pairs of `cfvo` points as the engine's `CondVo`s
+fn cond_vos(v: &[(String, String)]) -> PyResult<Vec<book::CondVo>> {
+    v.iter()
+        .map(|(k, val)| {
+            let kind = book::CondVoKind::from_xlsx(k).ok_or_else(|| {
+                PyValueError::new_err(format!(
+                    "the type {k:?} is not one of min, max, num, percent, formula, percentile"
+                ))
+            })?;
+            Ok(book::CondVo::new(kind, val))
+        })
+        .collect()
 }
