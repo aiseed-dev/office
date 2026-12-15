@@ -599,7 +599,7 @@ def eo_shot(sid, display, version):
 def eo_seed(version):
     """Cut the Euro-Office part out of old pair images listed in [eo_seed] of the config.
 
-    The pair images made by the survey scripts (~/odtw/*/pair.py) put ours on top and Euro-Office
+    The pair images made by the survey scripts (~/ops/officework/odtw/*/pair.py) put ours on top and Euro-Office
     below it, with a magenta bar (255, 0, 255) between them. A pair whose bar is not found is
     skipped. The pairs of the ribbon tabs are strips of the ribbon only, so the Euro-Office image
     of those screens shows the ribbon and not the whole window."""
@@ -634,7 +634,7 @@ def main():
     ap.add_argument("--app", choices=["writer", "calc"])
     ap.add_argument("--display", default=":60", help="the nested display this run starts (default :60)")
     ap.add_argument("--bin-dir", help="folder with the writer and calc binaries (default target/debug)")
-    ap.add_argument("--work", default="~/odtw/gamen-kaiki/scratch", help="scratch folder: HOME, sockets, logs of the app")
+    ap.add_argument("--work", default=str(owdata.BASE / "odtw" / "gamen-kaiki" / "scratch"), help="scratch folder: HOME, sockets, logs of the app")
     ap.add_argument("--accept", nargs="+", metavar="ID", help="accept the shots of the last run for these ids (or all, all-new)")
     ap.add_argument("--list", action="store_true", help="list the screens")
     ap.add_argument("--eo-shot", metavar="ID", help="store the root of --eo-display as the Euro-Office image of ID")

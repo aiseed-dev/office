@@ -127,10 +127,10 @@ README の見直しでは、MS Office に無い次の特徴を先頭に置きま
 
 * 入れ子の X(`tools/nested_display.py`)で、こちらのアプリと Euro-Office を別々に起動しました。
   Euro-Office は別の HOME で起動し、発注者の設定には触れていません。
-* 作業ごとの記録と比べた絵は `~/odtw/ui-writer18` 〜 `ui-writer24`、`~/odtw/ui-calc23` 〜 `ui-calc29`、
-  `~/odtw/ui-r7` にあります。
+* 作業ごとの記録と比べた絵は `~/ops/officework/odtw/ui-writer18` 〜 `ui-writer24`、`~/ops/officework/odtw/ui-calc23` 〜 `ui-calc29`、
+  `~/ops/officework/odtw/ui-r7` にあります。
 * 最後に writer と calc をもう一度調べ、今夜の直しで壊れた所を探しました
-  (`~/odtw/ui-survey3w/DIFF.md`、`~/odtw/ui-survey3c/DIFF.md`)。見つかった所は直しました。
+  (`~/ops/officework/odtw/ui-survey3w/DIFF.md`、`~/ops/officework/odtw/ui-survey3c/DIFF.md`)。見つかった所は直しました。
 
 主な直しは次のとおりです。
 
@@ -219,7 +219,7 @@ runner は GitHub が 2027 年 4 月に止めるので選びませんでした�
 * 文書の担当と表計算の担当を同時に動かします。共通のファイルは、受け持ちを決めます。`ui/src/ribbonw.rs`(共通のリボン)と
   「ファイル」のページの共通の部分は文書の担当、`calc/` は表計算の担当です。相手に頼むことは、相手の作業フォルダーの
   `NOTES.md` に書かせます。
-* 作業フォルダーは `~/odtw/ui-writer5`〜`ui-writer16`、`~/odtw/ui-calc5`〜`ui-calc20`、`~/odtw/ui-r21` です。各フォルダーの `NOTES.md` に
+* 作業フォルダーは `~/ops/officework/odtw/ui-writer5`〜`ui-writer16`、`~/ops/officework/odtw/ui-calc5`〜`ui-calc20`、`~/ops/officework/odtw/ui-r21` です。各フォルダーの `NOTES.md` に
   途中の状態、`pairs/` に並べた画像があります。起動のスクリプトは `ui-writer5` と `ui-calc5` にあります。
 * 担当は、作る作業と読み比べを同じ回に渡すと、作る作業で力を使い切って、読み比べをしないまま戻ります(表計算で3回続きました)。
   読み比べだけの小さい回(4項目ほど)に分けると、全部終わります。「作ったが押していない物を実際に押す」回も別に作ります。
@@ -323,19 +323,19 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
 
 === 残っていること
 
-* 文書の見た目と動きを Euro-Office に合わせる作業は、16 回目で一区切りです。残っている違いは `~/odtw/ui-writer15/DIFF.md` の (b) にあります。
-* 表計算は 20 回目まで、共通の 21 回目(`~/odtw/ui-r21`)まで終わりました。21 回目で、ダイアログのボタンの高さ(24 px)と
+* 文書の見た目と動きを Euro-Office に合わせる作業は、16 回目で一区切りです。残っている違いは `~/ops/officework/odtw/ui-writer15/DIFF.md` の (b) にあります。
+* 表計算は 20 回目まで、共通の 21 回目(`~/ops/officework/odtw/ui-r21`)まで終わりました。21 回目で、ダイアログのボタンの高さ(24 px)と
   タイトルの行の高さを Euro-Office に合わせ(a6e873f5)、表の集計行を最後の列だけの SUBTOTAL にし(3e8770b3。先頭の列のラベルは
   Excel の日本語と同じ「集計」)、暗いテーマのルールのウィンドウと印刷のページを直しました(921af830)。
-  残っている違いは `~/odtw/ui-calc16/DIFF.md` の「Still differs」と「Round 21」にあります。
+  残っている違いは `~/ops/officework/odtw/ui-calc16/DIFF.md` の「Still differs」と「Round 21」にあります。
   文書のダイアログは、段落とハイパーリンクの 2 つだけ測り直しました。ほかのダイアログの外形は測り直していません。
-* Euro-Office にあってこちらに無い機能の一覧は、`~/odtw/ui-writer15/DIFF.md` の (c)(文書)と `~/odtw/ui-calc16/AUDIT_c.md`(表計算)に
+* Euro-Office にあってこちらに無い機能の一覧は、`~/ops/officework/odtw/ui-writer15/DIFF.md` の (c)(文書)と `~/ops/officework/odtw/ui-calc16/AUDIT_c.md`(表計算)に
   あります。大きさ(small・medium・large)の目安が付いています。表計算の一覧には誤りが残っています(「常にツールバーを表示」は
   f1c59994 で動くようになっています。「表のデザイン」タブもあります)。作る前にコードで確かめます。
 * 2026-12-08 に、発注者に一覧の要点を見せました。どれを作るかの決めは、まだもらっていません。設計の決めが要るのは次の 6 つです。
 ** ファイルに入っていた図形と画像の編集。文書は Word の図形を元の XML のまま持っていて、選べません。表計算は xlsx の画像を選べません
-   (設計は `~/odtw/ui-calc15/NOTES.md`、約 250 行)。
-** 文書の図形を段落に付けて、文字列の折り返しを選べるようにすること(設計は `~/odtw/ui-writer12/NOTES.md`)。
+   (設計は `~/ops/officework/odtw/ui-calc15/NOTES.md`、約 250 行)。
+** 文書の図形を段落に付けて、文字列の折り返しを選べるようにすること(設計は `~/ops/officework/odtw/ui-writer12/NOTES.md`)。
 ** 表計算のグラフをオブジェクトにすること(今は matplotlib の画像)。
 ** 文書の箇条書きと段落番号の種類(今は記号と番号の 2 種類)。
 ** コメントの日付・返信・解決(文書のコメントは作成者と本文だけです。表計算は 20 回目で返信と解決が入りました)。
@@ -364,7 +364,7 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
 比べる相手は Euro-Office 9.3.8 の実物です。`~/dev/ja-office/work/euro-office/desktop/opt` にあります。
 
 * 起動には `LD_LIBRARY_PATH` をそのフォルダーにする必要があります。
-* 1 つの HOME で 1 つしか動きません。別々に動かすには、`/home/dev/odtw/ui-writer/eo.sh` のように、
+* 1 つの HOME で 1 つしか動きません。別々に動かすには、`~/ops/officework/odtw/ui-writer/eo.sh` のように、
   自分用の名前空間・HOME・`XDG_RUNTIME_DIR` で起動します。インストール済みの Flatpak は使いません(発注者の設定に触れるため)。
 * `DesktopEditors` を名前で終了させません。自分が起動した番号だけを終了させます。
 * 入れ子の画面の `:5` は、別の処理が使っています。
@@ -372,7 +372,7 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
 済んだこと(コミット済み):
 
 * 共通の部品と配色(`ui/src/theme.rs` が色と寸法の元)。タブの列、タイトルの行、スクロールバー、ルーラー、メニュー、
-  ズーム、リボンの部品(`ui/src/ribbonw.rs`)。部品の呼び方は `/home/dev/odtw/ui-chrome2/RECIPES.md` にあります。
+  ズーム、リボンの部品(`ui/src/ribbonw.rs`)。部品の呼び方は `~/ops/officework/odtw/ui-chrome2/RECIPES.md` にあります。
 * リボン: 両方のアプリの全部のタブが、Euro-Office のグループ・並び・大きさです。アイコンは Euro-Office の絵を 24px で描きます。
 * 文書: ページの中央寄せと位置の一本化(`writer/src/pagebox.rs`)、ルーラーのドラッグ、右のパネル(`rpanel.rs`)、
   右クリックのメニュー、段落・表・図の詳細設定、検索のパネル、印刷のページ、ヘッダーとフッターのタブ、スタイルの一覧、書式のコピー。
@@ -383,12 +383,12 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
 途中の作業(2026-11-25 の夕方に Sonnet が 2 つ動いていました。使用量の上限で止まることがあります):
 
 . 文書の 4 回目。同じ文書・明るい表示・同じ窓の大きさで、officework と Euro-Office の全部の画面を撮り直し、
-  違いの一覧(`~/odtw/ui-writer4/DIFF.md`、画像は `~/odtw/ui-writer4/pairs/`)を作って直します。
+  違いの一覧(`~/ops/officework/odtw/ui-writer4/DIFF.md`、画像は `~/ops/officework/odtw/ui-writer4/pairs/`)を作って直します。
   含めた項目: ボタンの横の矢印(分割ボタン)、「表示」のズームを一覧付きにする、新しい文書の既定のスタイル
   (行間詰め・表題・引用など)、「ファイル」の詳細設定のページ、暗い表示での全部のパネルの確かめ。
 . 表計算の 4 回目。フィルターの条件をデータとして持って xlsx と ods に読み書きする(今は画面の上だけで、保存で失われます)、
   条件付き書式の足りない種類、並べ替えのオプション、「ファイル」の印刷のページと本物のプレビュー、
-  形式を選択して貼り付けるダイアログ、全部の画面の撮り直し(`~/odtw/ui-calc4/`)。
+  形式を選択して貼り付けるダイアログ、全部の画面の撮り直し(`~/ops/officework/odtw/ui-calc4/`)。
 
 2026-11-26 の午前の状態(交代の前に書き足しました):
 
@@ -396,16 +396,16 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
   並べ替えのオプション(6823b513)、条件付き書式の本物の種類(1f8ca3f1)、ハイパーリンクのヒント(70601ba0)、
   形式を選択して貼り付けるウィンドウ(edb8ac53)、「ファイル」の印刷のページと本物のプレビュー(0963a80a)、
   表示形式の「標準」の言葉(6ec12dc2)、並べ替えのウィンドウのボタンの並び(36e892ea)。
-  残り: 全部の画面を Euro-Office と撮り比べる作業(`~/odtw/ui-calc4/pairs/` と `DIFF.md`)と、ソルバーのウィンドウの色。
-  途中の覚えは `~/odtw/ui-calc4/NOTES.md` に書かせています(無ければ、まだ書かれていません)。
-* 文書の 4 回目は、一部だけ済みました(86859f32、c8061b13、1035284a)。同じ文書を並べた画像 25 枚が `~/odtw/ui-writer4/pairs/`、
-  違いの一覧が `~/odtw/ui-writer4/DIFF.md` にあります。そこに写っている Euro-Office の青い帯は、既定のテーマではありません。
+  残り: 全部の画面を Euro-Office と撮り比べる作業(`~/ops/officework/odtw/ui-calc4/pairs/` と `DIFF.md`)と、ソルバーのウィンドウの色。
+  途中の覚えは `~/ops/officework/odtw/ui-calc4/NOTES.md` に書かせています(無ければ、まだ書かれていません)。
+* 文書の 4 回目は、一部だけ済みました(86859f32、c8061b13、1035284a)。同じ文書を並べた画像 25 枚が `~/ops/officework/odtw/ui-writer4/pairs/`、
+  違いの一覧が `~/ops/officework/odtw/ui-writer4/DIFF.md` にあります。そこに写っている Euro-Office の青い帯は、既定のテーマではありません。
   既定は灰色(theme-white。`vendor/web-apps/apps/common/main/lib/util/themeinit.js` の 42 行目)で、こちらの配色はそれに合わせてあります。
 * 文書の 5 回目を始めました。DIFF.md の違いを 1 つずつ直す作業で、項目は 12 個です: 左端のアイコンの列と左のパネル、
   スタイルの一覧(日本語の名前・並び・見本の見た目)、右のパネルの実際の値、表・図・図形のパネル、右クリックのメニュー、
   段落の詳細設定、「ファイル」の画面と詳細設定のフォーム、ヘッダーの編集、ステータスバー、暗い表示、足りない比較、全部の撮り直し。
   1 つ目(左端のアイコンの列)の途中です。コミットしていない変更が `writer/src/{doc,leftpanel,lib,panels}.rs`、`face/src/icons.rs`、
-  `face/icons/rail-*.svg`・`nav-*.svg` にあります。途中の覚えは `~/odtw/ui-writer5/NOTES.md` に書かせています。
+  `face/icons/rail-*.svg`・`nav-*.svg` にあります。途中の覚えは `~/ops/officework/odtw/ui-writer5/NOTES.md` に書かせています。
 * コミットしていない `calc/src/view.rs` と、`ui/i18n`・`lang/` の表は、表計算の作業の物です。
 * 2026-11-25 の夜のコミット(xlsx の動的配列の読み書き、1900 年の日付、FORECAST.ETS、GridCraft から取った関数。862397eb まで)は、
   別のセッションの作業です。この引き継ぎの作業とは別です。
@@ -435,7 +435,7 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
 * 黙って失うことをしません。保存で書けない物は、保存の後の一覧に出します。
 * 押しても動かないボタンを置きません。
 * Sonnet の報告はそのまま信じず、画面を見て確かめます。途中でやめた作業は、やり直させます。
-* 作業用のフォルダー `/tmp` はメモリーの上にあります。大きな結果は `~/odtw` か `/mnt/hdd2/officework` に置きます。
+* 作業用のフォルダー `/tmp` はメモリーの上にあります。大きな結果は `/mnt/hdd2/officework` に置きます。残しておく記録は `~/ops/officework` に置きます。
 * 発注者の画面に窓を出しません。アプリは、入れ子の画面と作業用の HOME で動かします。
 
 == 2026-11-25 の状態: Python のマクロ
@@ -490,7 +490,7 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
   段落の間の空きの足し方、入っていない和文の書体の置き換え、自動の色、絵だけの行と行の最小の高さ、
   セルの中でぶら下げないこと、空の段落の印の書体です。実験と残りの原因(ヘッダーの高さ、
   `AddParaTableSpacingAtStart`、入れ子の表を持つ行の頁割り)は docs/sekkei/odf-bunseki.ja.adoc の
-  最後の節にあります。実験用の小さい odt を作るスクリプトは `~/odtw/x/mk.py` にあります(git の外)。
+  最後の節にあります。実験用の小さい odt を作るスクリプトは `~/ops/officework/odtw/x/mk.py` にあります(git の外)。
 * 2026-11-21: odt の表の行を、頁の境で行の間で割るようにしました(`fo:keep-together` が `always` の行は
   割らない)。168 個で 3861 件から 3559 件になりました(違いのある文書は 95 個のまま)。増えた文書は
   `tdf103025`(28 から 42)の 1 個で、理由は docs/sekkei/odf-bunseki.ja.adoc の 2026-11-21 の節にあります。
@@ -700,6 +700,8 @@ Fable が触るので、Opus はそこを触らない。** それ以外の write
   集めた文書は `docx-corpus`・`xlsx-corpus`・`odt-corpus`・`ods-corpus`・`docx-math`、比較の出力は `cmp`
   (前の `~/Documents/officework-cmp`)、作業用のフォルダーは `odtw` です。ホームの直下には新しいフォルダーを
   作りません。ツールは `tools/owdata.py` で場所を決めます。そのフォルダーが無い機械(Mac)では、前の場所を使います。
+* **残しておく作業の記録は `~/ops/officework` に置きます**(2026-12-15 発注者)。Euro-Office と画面を比べた
+  メモと絵は `~/ops/officework/odtw` にあります。前の `~/odtw` の中身から、メモ・絵・スクリプトだけを写しました。
 * **この Mac(2026-09-08 から)**: Rust は `curl https://sh.rustup.rs | sh -s -- -y --profile minimal`
   でユーザー領域に入れた(sudo 不要)。GPUI の macOS の組み立てには Metal の
   ツールが要る — `xcodebuild -downloadComponent MetalToolchain`(無いと
