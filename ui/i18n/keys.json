@@ -9924,6 +9924,22 @@
   "kind": "msg"
  },
  {
+  "key": "pp_save_as_pdf",
+  "kind": "msg"
+ },
+ {
+  "key": "pp_copies",
+  "kind": "msg"
+ },
+ {
+  "key": "pp_sent",
+  "kind": "msg"
+ },
+ {
+  "key": "cant_print",
+  "kind": "msg"
+ },
+ {
   "key": "pp_range",
   "kind": "msg"
  },
