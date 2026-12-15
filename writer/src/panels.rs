@@ -9,6 +9,8 @@ use crate::*;
 const RAIL: f32 = 34.0;
 /// The width of the right panel when it is open (px)
 pub(crate) const RP_PANEL_W: f32 = 208.0 + RAIL;
+/// The width of the right panel when only its strip of icons shows (px)
+pub(crate) const RP_FOLDED_W: f32 = RAIL + 4.0;
 
 /// render に返すパネルの束。欄の名前は view.rs にあった let の名前そのもの
 pub(crate) struct Panels {

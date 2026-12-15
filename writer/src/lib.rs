@@ -554,6 +554,9 @@ pub struct Writer {
     rp_tab: u8,
     /// 右パネル(いる場所の設定を直す盤)
     rp_open: bool,
+    /// The card of the right panel is collapsed and only the strip of icons shows (Euro-Office
+    /// collapses the panel when the icon of the shown panel is pressed again)
+    rp_folded: bool,
     /// The panel kind the person chose with the strip of icons (it holds while it applies), the
     /// kind the selection asked for the last time it was drawn, the number field open for typing,
     /// its text, and the drop-down or palette that is open
@@ -1108,6 +1111,7 @@ impl Writer {
         // 同じ Python を使うようにするためです
         pyrun::set_work_dir(Some(dir.clone()));
         self.rp_open = true;
+        self.rp_folded = false;
         self.rp_tab = 3; // フォルダの中身
         self.status = ui::tf!("opened_pick_file_list",
                               dir.display().to_string())

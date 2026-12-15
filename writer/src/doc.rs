@@ -311,6 +311,7 @@ impl Writer {
             nav_folded: Vec::new(),
             rp_tab: 0,
             rp_open: true,
+            rp_folded: false,
             rp_user_kind: None,
             rp_auto_last: crate::rpanel::RpKind::Paragraph,
             rp_field: None,
@@ -4195,6 +4196,7 @@ impl Writer {
         // その場で決められるようにします。太字と斜体は意味(強調)なので、
         // ここには来ません(そのまま効きます)。
         self.rp_open = true;
+        self.rp_folded = false;
         self.rp_tab = 2;
         self.status = ui::t!(
             "adoc_form_format_given"

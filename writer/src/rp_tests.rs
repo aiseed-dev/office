@@ -310,3 +310,32 @@ fn the_search_panel_options_and_buttons(cx: &mut gpui::TestAppContext) {
         assert!(!this.find_open);
     });
 }
+
+#[gpui::test]
+fn a_strip_icon_opens_its_panel_the_same_icon_collapses_it_and_another_icon_switches(cx: &mut gpui::TestAppContext) {
+    use crate::rpanel::RpKind;
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        this.run_cmd("instable-go", cx);
+        this.switch_target(Target::Cell { table: 0, row: 1, col: 1 });
+        assert!(this.rp_open && !this.rp_folded);
+        // The icon of the panel that is shown collapses it, and the strip stays
+        assert!(this.rp_press_icon(RpKind::Paragraph));
+        assert!(this.rp_folded && this.rp_open);
+        assert!(this.rp_width() < crate::panels::RP_PANEL_W);
+        // The same icon again opens it
+        this.rp_press_icon(RpKind::Paragraph);
+        assert!(!this.rp_folded);
+        assert_eq!(this.rp_kind_shown(), RpKind::Paragraph);
+        // Another icon switches without collapsing
+        this.rp_press_icon(RpKind::Table);
+        assert!(!this.rp_folded);
+        assert_eq!(this.rp_kind_shown(), RpKind::Table);
+        // Pressing it again collapses; another icon opens that panel from the collapsed state
+        this.rp_press_icon(RpKind::Table);
+        assert!(this.rp_folded);
+        this.rp_press_icon(RpKind::Paragraph);
+        assert!(!this.rp_folded);
+        assert_eq!(this.rp_kind_shown(), RpKind::Paragraph);
+    });
+}

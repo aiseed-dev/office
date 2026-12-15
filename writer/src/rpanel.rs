@@ -183,6 +183,28 @@ impl Writer {
         self.doc.tables().nth(ti).map(|t| (t, row, col))
     }
 
+    /// A press on the strip icon of `k`: the icon of the panel that is shown collapses it, any
+    /// other icon opens its panel. Returns whether the panel is collapsed afterwards
+    pub(crate) fn rp_press_icon(&mut self, k: RpKind) -> bool {
+        self.rp_commit();
+        let same = !self.rp_folded && self.rp_tab == 0 && self.rp_kind_shown() == k;
+        self.rp_folded = same;
+        self.rp_tab = 0;
+        self.rp_user_kind = Some(k);
+        same
+    }
+
+    /// The width the right panel takes (px): none when hidden, the strip alone when collapsed
+    pub(crate) fn rp_width(&self) -> f32 {
+        if !self.rp_open {
+            0.0
+        } else if self.rp_folded {
+            crate::panels::RP_FOLDED_W
+        } else {
+            crate::panels::RP_PANEL_W
+        }
+    }
+
     /// The kind of panel the selection asks for
     pub(crate) fn rp_kind_auto(&self) -> RpKind {
         if let Some((kind, index)) = self.draw_sel {
@@ -1439,9 +1461,7 @@ impl Writer {
             let b = btn(k.id(), k.icon(), tip.to_string(), shown == Some(k), enabled);
             rail = rail.child(if enabled {
                 b.on_click(cx.listener(move |t, _, _, cx| {
-                    t.rp_commit();
-                    t.rp_tab = 0;
-                    t.rp_user_kind = Some(k);
+                    t.rp_press_icon(k);
                     cx.notify()
                 }))
             } else {
@@ -1452,10 +1472,10 @@ impl Writer {
         rail = rail.child(div().w(px(us * 20.0)).h(px(1.0)).bg(c.divider).my(px(us * 4.0)));
         if self.native {
             rail = rail.child(btn("rf-style", "styles", ui::t!("styles_edit_template").to_string(), self.rp_tab == 2, true)
-                .on_click(cx.listener(|t, _, _, cx| { t.rp_commit(); t.rp_tab = 2; cx.notify() })));
+                .on_click(cx.listener(|t, _, _, cx| { t.rp_commit(); t.rp_folded = !t.rp_folded && t.rp_tab == 2; t.rp_tab = 2; cx.notify() })));
         }
         rail = rail.child(btn("rf-files", "py-folder", ui::t!("files_what_folder").to_string(), self.rp_tab == 3, true)
-            .on_click(cx.listener(|t, _, _, cx| { t.rp_commit(); t.rp_tab = 3; cx.notify() })));
+            .on_click(cx.listener(|t, _, _, cx| { t.rp_commit(); t.rp_folded = !t.rp_folded && t.rp_tab == 3; t.rp_tab = 3; cx.notify() })));
         rail
     }
 
@@ -1485,6 +1505,10 @@ impl Writer {
     /// colour of the focus (the file list takes the arrow keys)
     pub(crate) fn rp_frame(&self, look: &Look, body: gpui::AnyElement, rail: gpui::Div, focus: bool) -> gpui::Div {
         let (c, us) = (look.c, look.us);
+        if self.rp_folded {
+            return div().flex_none().w(px(self.rp_width())).h_full().flex().flex_row().bg(c.pane).py(px(us * 4.0)).pr(px(us * 2.0))
+                .child(rail);
+        }
         div().flex_none().w(px(crate::panels::RP_PANEL_W)).h_full().flex().flex_row().bg(c.pane).py(px(us * 4.0)).pr(px(us * 2.0))
             .child(div().id("rp-card").flex_1().min_w(px(0.0)).h_full().overflow_y_scroll().rounded(px(us * ui::theme::size::RADIUS_TOOLBAR))
                 .bg(c.toolbar).p(px(us * 12.0)).border_1().border_color(if focus { c.primary } else { c.toolbar }).child(body))

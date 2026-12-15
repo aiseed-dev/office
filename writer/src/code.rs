@@ -691,7 +691,7 @@ impl Writer {
     /// (less the right panel) when there is no text beside the pages
     pub(crate) fn code_preview_w(&self) -> f32 {
         if self.code.as_ref().is_some_and(|c| c.pages_only) {
-            let panel = if self.rp_open { crate::panels::RP_PANEL_W } else { 0.0 };
+            let panel = self.rp_width();
             return (self.view_w_px - panel).max(200.0).round();
         }
         (self.view_w_px * 0.5).round()
@@ -726,7 +726,7 @@ impl Writer {
 
     /// The width the left side lays its lines to (px on the screen)
     pub(crate) fn code_text_w(&self) -> f32 {
-        let panel = if self.rp_open { crate::panels::RP_PANEL_W } else { 0.0 };
+        let panel = self.rp_width();
         (self.view_w_px - self.code_preview_w() - panel - 60.0).max(200.0)
     }
 

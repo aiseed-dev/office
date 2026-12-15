@@ -1635,6 +1635,7 @@ impl Writer {
             }
             "show-right" => {
                 self.rp_open = !self.rp_open;
+                self.rp_folded = false;
                 self.status = if self.rp_open {
                     ui::t!("right_panel_adjust_settings").into()
                 } else {
