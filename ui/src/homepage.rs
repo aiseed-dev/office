@@ -1,6 +1,7 @@
 //! The home page of the desktop app, as Euro-Office's start page draws it: a list at the left
 //! (Home, Open local file, plus our Open folder), and at the right the tiles that create a new
-//! document or spreadsheet, the recent files, and the files of the remembered folder.
+//! document or spreadsheet and the recent files. Once a folder is chosen the side strips appear and
+//! the files of the folder are listed in the files panel at the right.
 //!
 //! The page holds no state and does not know what a tab is. The shell passes what to show and
 //! gets back an [`Act`] for every press.
@@ -270,7 +271,7 @@ pub fn page<V: 'static>(
         main = main.child(pressed(row, Act::Recent(i), cx, &on));
     }
 
-    // Our own part: the files of the remembered folder
+    // Our own part: the button that chooses a folder, until one is chosen
     match data.folder {
         None => {
             main = main
@@ -297,63 +298,8 @@ pub fn page<V: 'static>(
                     &on,
                 ));
         }
-        Some(d) => {
-            let name = d.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| d.display().to_string());
-            main = main.child(heading(c, s, SharedString::from(name)));
-            if let Some(parent) = d.parent() {
-                let label = crate::tf!("up", parent.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| parent.display().to_string()));
-                let hover = c.hover;
-                let up = div()
-                    .id("home-fl-up")
-                    .h(px(s * 28.0))
-                    .px(px(s * 8.0))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .rounded(px(s * 4.0))
-                    .text_size(px(s * 12.0))
-                    .text_color(c.text)
-                    .hover(move |x| x.bg(hover))
-                    .child(SharedString::from(format!("‹  {label}")));
-                main = main.child(pressed(up, Act::FolderUp, cx, &on));
-            }
-            if data.entries.is_empty() {
-                main = main.child(div().text_size(px(s * 12.0)).text_color(c.text3).child(crate::t!("folder_empty")));
-            }
-            for (i, e) in data.entries.iter().enumerate() {
-                let is_dir = e.kind == folder::Kind::Folder;
-                let can = e.kind.can_open() || is_dir;
-                let kind = if e.kind.is_sheet() { TabIcon::Sheet } else { TabIcon::Doc };
-                let row = if is_dir {
-                    let hover = c.hover;
-                    div()
-                        .id(SharedString::from(format!("home-fl-{i}")))
-                        .h(px(s * 32.0))
-                        .px(px(s * 8.0))
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .gap(px(s * 10.0))
-                        .rounded(px(s * 4.0))
-                        .text_size(px(s * 12.0))
-                        .text_color(c.text)
-                        .hover(move |x| x.bg(hover))
-                        .child(svg_icon("py-folder", s * 18.0, c.text))
-                        .child(SharedString::from(e.name.clone()))
-                } else {
-                    file_row(c, s, SharedString::from(format!("home-fl-{i}")), kind, e.name.clone(), None)
-                };
-                // A file this app cannot open is shown dimmed and does not react
-                main = main.child(if can {
-                    pressed(row, Act::Entry(i), cx, &on)
-                } else {
-                    row.opacity(c.disabled_opacity)
-                });
-            }
-            if data.rest > 0 {
-                main = main.child(div().text_size(px(s * 11.0)).text_color(c.text3).child(crate::tf!("more_not_shown_2", data.rest)));
-            }
-        }
+        // The files of the folder are listed in the files panel at the right
+        Some(_) => {}
     }
 
     // The strips of icons at both edges, as the editors draw them (shown only with a folder). Only the folder files button
