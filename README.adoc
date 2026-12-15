@@ -42,6 +42,7 @@ The four, in a little more detail:
 * *AI* — no AI is tied in. Anything that speaks the OpenAI-compatible API can be connected, including a model on your own machine. You can consult the AI from inside the app, and by registering the MCP server you can ask an AI to operate the running app for you
 
 The engine also installs on its own (`pip install officework`): it reads and writes xlsx and docx in the idiom of openpyxl, python-docx and xlwings.
+Unlike openpyxl and python-docx, the same code also calculates the formulas and saves the result as a PDF laid out as Word and Excel do, ready to print.
 You watch the result, finish it by hand, and drive a live workbook from Python.
 
 The app is under development.

@@ -42,6 +42,7 @@ Linux・Mac・Windows で動きます。ただし、Windows では、アプリ�
 * *AI* — 特定の AI に縛りません。OpenAI 互換の API を話す相手なら、手元のモデルでも何でも繋げます。アプリの中から AI に相談できますし、MCP を登録すれば、AI に頼んで動いているアプリを操作させることもできます
 
 エンジンは `pip install officework` で単体でも入ります: xlsx / docx を読み書きし、openpyxl・python-docx・xlwings と同じ書き方で使えます。
+openpyxl や python-docx と違い、同じコードで数式を計算し、Word・Excel と同じレイアウトの PDF にして印刷できます。
 自動化の結果を目で確かめ、手で仕上げ、起動中のブックを Python から直に操れます。
 
 アプリは開発中です。
