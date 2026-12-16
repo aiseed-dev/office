@@ -1,9 +1,9 @@
-= officework
+= aiseed office
 
 _日本語版(secondary): link:README.ja.adoc[README.ja.adoc]_
 
-officework is an Office that modernises data and drawing.
-The desktop app is called aiseed office. officework is its engine, which also installs on its own from PyPI.
+aiseed office is an Office that modernises data and drawing.
+Its engine is called officework, and the engine also installs on its own from PyPI.
 It was made by Claude distilling and combining published software — Euro-Office, LibreOffice, ONLYOFFICE, Zed, Polars, openpyxl, python-docx.
 It does not compete on the number of features: complex work is left to AI and Python.
 
@@ -15,13 +15,13 @@ It does not compete on the number of features: complex work is left to AI and Py
 * *You can change the look folder by folder, with adoc and formats.* The look of an `.adoc` document comes from a format (a `.toml` in the folder's `書式` folder). A format has a name, and a document chooses it by writing `:書式: notice` at its head. When you change a format, the documents in that folder that use it take the new look. The text does not change, and documents in other folders do not change either.
 * *Every feature works without an internet connection.* The app connects only when you choose to, for a cloud AI or a web page. It does not check for updates or send usage data.
 
-officework does what Microsoft Office (Word, Excel, PowerPoint and Outlook) does not do, though none of it is hard.
+aiseed office does what Microsoft Office (Word, Excel, PowerPoint and Outlook) does not do, though none of it is hard.
 
 A Word or Excel file cannot be looked into without Microsoft Office.
 Taking just the data out for another tool, or changing just the look while the text stays, is not easy either.
 A VBA macro runs the moment the file is opened, so opening an invoice .xlsm that arrived by mail and finding a virus running is an accident that still happens today.
 
-officework is an application that makes possible what Microsoft Office cannot do.
+aiseed office is an application that makes possible what Microsoft Office cannot do.
 Its first value is Python macros: documents and spreadsheets can be read, written and automated from Python.
 Display and print are built to match Word and Excel, and odt and ods to match LibreOffice. The ODF formats come first; docx and xlsx come next.
 The look of the screens and the way editing works follow Euro-Office. Japanese is supported.
@@ -32,7 +32,7 @@ Data lives in AsciiDoc text files. They can be read without Microsoft Office, an
 The look is separated into a format. It can be swapped without touching the text.
 Macros live in .py files. Opening a document never runs them.
 Everything can be driven from Python, and once that is true, asking an AI to automate it is easy.
-This is how officework is becoming an Office that **sets data, formats, Python and AI free, each on its own**.
+This is how aiseed office is becoming an Office that **sets data, formats, Python and AI free, each on its own**.
 
 The four, in a little more detail:
 
@@ -72,7 +72,7 @@ Reaching any other model leaves two routes.
 
 Neither is switching models on a whim.
 
-officework lets you choose where the AI is.
+aiseed office lets you choose where the AI is.
 Anything that speaks the OpenAI-compatible API (`/v1/chat/completions`) will do.
 Point it at a model running on your own machine and the data never leaves it.
 The destination is a setting.
@@ -93,7 +93,7 @@ So an AI that cross-searches the whole company on the strength of permissions wi
 Microsoft's countermeasures are permission audits, sensitivity labels and monitoring — but those restate the same premise: that the judgment can be captured in settings.
 Internal documents cannot be handled with confidence in this shape.
 
-officework is designed the other way around.
+aiseed office is designed the other way around.
 *You choose, each time, what the AI gets to see.*
 
 * The AI sees only the folder and files you have open. No company-wide index is built
@@ -110,7 +110,7 @@ Adding a new road while keeping the old mechanism does not make things safe.
 Safety needs both: code outside the document, and limits on what it may do when it runs.
 VBA can call anything in Windows, so as long as the existing macros must keep running, what they may do cannot be limited.
 
-officework carries no VBA compatibility, so it could settle both at once.
+aiseed office carries no VBA compatibility, so it could settle both at once.
 
 * Workbooks and documents never carry code. Nothing equivalent to VBA exists, so the "open = execute" accident cannot happen by construction
 * Python runs on your machine. Code lives outside the workbook as `.py` files, and the macros of a folder are used only after you have trusted that folder. On Linux the code runs in a sandbox (no network, and your home folder is hidden). macOS and Windows have no sandbox: there a macro you placed runs as ordinary Python, and code an AI wrote does not run by itself. Called from cell formulas like `=double(A1)` or from buttons — and the data never leaves the machine
@@ -122,10 +122,10 @@ Who changed what, and when — all of it recorded, any old version restorable.
 With Office files it barely works: they are compressed blobs whose differences cannot be read.
 So offices around the world still manage versions by filename — "final", "fixed", "(2)" — to this day.
 
-officework's documents and workbooks are plain text, so git just works.
+aiseed office's documents and workbooks are plain text, so git just works.
 This is *not a conversion* like "save as CSV" — the very file you edit is what goes into history. There is no exported copy to go stale, and no formulas flattened into values.
 There is no encoding trap either.
-Windows CSV is still code page 932 with CRLF line endings — mojibake and noisy diffs the moment it meets the git world (UTF-8 and LF) — while officework files are *always UTF-8 with LF* (and files with stray CRLF still open).
+Windows CSV is still code page 932 with CRLF line endings — mojibake and noisy diffs the moment it meets the git world (UTF-8 and LF) — while aiseed office files are *always UTF-8 with LF* (and files with stray CRLF still open).
 writer even saves one sentence per line, so *a diff shows exactly the sentence you changed*.
 And if you never install git, you lose nothing — plain-text files can join a history at any time, past versions and all.
 
@@ -192,7 +192,7 @@ That is enough to read and write xlsx and docx. Driving a running app from Pytho
 *On Linux, the screen needs a few system libraries* — pip cannot install
 those: `sudo apt install libxkbcommon0 libxkbcommon-x11-0 libxcb1
 libxcb-xkb1 libfontconfig1 fonts-noto-cjk`. If any are missing,
-`officework` names them instead of failing silently.
+`aiseed-office` names them instead of failing silently.
 macOS and Windows need nothing extra, and the engine alone needs nothing anywhere.
 ====
 
@@ -245,7 +245,7 @@ cargo build --release
 ./target/release/aiseed-office sample/見積書.xlsx  # spreadsheets open in the same app
 ----
 
-Standalone `writer` and `calc` binaries are still built for development, but only officework is distributed.
+Standalone `writer` and `calc` binaries are still built for development, but only aiseed office is distributed.
 
 The first build takes a while because it fetches GPUI (from zed).
 
