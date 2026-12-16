@@ -5403,7 +5403,8 @@ pub(crate) fn apply_recorded(doc: &mut Document, base: &[String]) {
     let (marks, deleted) = track_diff(base, &cur);
     // The author is the name set in the app (never the computer's user name), and the date is
     // the local wall clock followed by a Z, as Word writes w:date
-    let author = ui::comment_author();
+    // w:author is required on a tracked change, so an unset name is written as "(anonymous)"
+    let author = Some(ui::comment_author()).filter(|a| !a.is_empty()).unwrap_or_else(|| ui::t!("anonymous").to_string());
     let date = Some(format!("{}Z", book::tz::local_now().1));
     let no = doc.rev_author_no(&author);
     let rev = |kind| Revision::new(kind, &author, date.clone(), no);
