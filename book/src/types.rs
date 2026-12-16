@@ -1129,6 +1129,15 @@ pub struct Sheet {
     pub comments: BTreeMap<Pos, CommentThread>,
     /// 条件付き書式(cellIs だけ)。xlsx の conditionalFormatting と往復する
     pub cond: Vec<CondRule>,
+    /// The `conditionalFormatting` elements of the sheet that hold a rule the model does not
+    /// understand, as the file wrote them (each one rule). Written back with the rules above
+    pub cond_raw: Vec<String>,
+    /// The `x14:conditionalFormatting` elements of the sheet's extension list that the model
+    /// does not hold: (the `id` of the rule when a rule of `cond` names it, the element). One
+    /// with an id is written only while a rule with that `x14_id` is there
+    pub cond_x14_raw: Vec<(Option<String>, String)>,
+    /// The `ignoredErrors` element of the sheet, as the file wrote it
+    pub ignored_errors: Option<String>,
     /// データの入力規則(list だけ)。xlsx の dataValidations と往復する
     pub validations: Vec<Validation>,
     /// シナリオ(入力セルの組に名前を付けて、切り替えて比べる)。
@@ -2868,7 +2877,7 @@ impl Validation {
 /// (触らない)・`<b/>`(太字にする)・`<b val="0"/>`(太字を外す)。
 /// `bool` に潰すと「触らない」と「外す」の区別が消えて、
 /// 元から太字のセルが規則に当たった途端に細くなる
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default)]
 pub struct CondLook {
     /// 文字色 RRGGBB
     pub color: Option<String>,
@@ -2881,6 +2890,22 @@ pub struct CondLook {
     /// What a data bar or an icon set holds besides its points. A rule of another kind has the
     /// default; the dxf of a file never holds it.
     pub opts: CondOpts,
+    /// The number of the `dxf` of the file this look was read from. Not part of the
+    /// comparison. A save points the rule at that `dxf` again when the look is as it was read,
+    /// so what the model does not hold (borders, number formats, alignment) stays
+    pub src_dxf: Option<usize>,
+}
+
+impl PartialEq for CondLook {
+    fn eq(&self, o: &Self) -> bool {
+        self.color == o.color
+            && self.fill == o.fill
+            && self.bold == o.bold
+            && self.italic == o.italic
+            && self.underline == o.underline
+            && self.strike == o.strike
+            && self.opts == o.opts
+    }
 }
 
 impl CondLook {
@@ -2891,7 +2916,7 @@ impl CondLook {
 
     /// The look without the options of a bar or an icon set: what a dxf of a file can hold.
     pub fn dxf_part(&self) -> CondLook {
-        CondLook { opts: CondOpts::default(), ..self.clone() }
+        CondLook { opts: CondOpts::default(), src_dxf: None, ..self.clone() }
     }
 }
 
@@ -2914,6 +2939,11 @@ pub struct CondOpts {
     pub max_len: Option<u32>,
     /// The `x14:dataBar` of an Excel 2010 data bar
     pub bar: Option<Box<BarExt>>,
+    /// `stopIfTrue="1"` (18.3.1.10): no rule of lower priority is applied to a cell this one hits
+    pub stop: bool,
+    /// The GUID (`x14:id`) that names the Excel 2010 extension of the rule, when that extension
+    /// is kept as it was read (`Sheet::cond_x14_raw`) and not as a `bar`
+    pub x14_id: Option<String>,
 }
 
 impl CondOpts {

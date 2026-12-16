@@ -874,6 +874,10 @@ pub(super) fn print_extra_xml(orig: &str, sh: &Sheet) -> String {
         }
         out.push_str("</colBreaks>");
     }
+    // ignoredErrors (18.3.1.51) follows the breaks and comes before the drawing
+    if let Some(e) = &sh.ignored_errors {
+        out.push_str(e);
+    }
     if let Some(d) = take("<drawing") {
         out.push_str(&d);
     }
@@ -1474,12 +1478,20 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         None => crate::xlsx::styles::build(&used, &book.named_styles_new, Some(&default_font_of(book))),
     };
     // 条件付き書式の見た目(dxfs)。全シートの規則から集めて番号を振る
+    // The `dxf`s of the original file. A rule whose look is still the one it was read with
+    // points at its own `dxf` again, so that what the model does not hold (borders, number
+    // formats) stays
+    let orig_dxf_looks: Vec<book::CondLook> =
+        orig_styles.as_deref().map(crate::xlsx::read::parse_dxfs).unwrap_or_default();
+    let reuse_dxf = |l: &book::CondLook| -> Option<usize> {
+        l.src_dxf.filter(|&i| orig_dxf_looks.get(i).is_some_and(|d| *d == l.dxf_part()))
+    };
     let dxf_list: Vec<book::CondLook> = {
         let mut v: Vec<book::CondLook> = Vec::new();
         for sh in &book.sheets {
             for r in &sh.cond {
                 // The options of a bar or an icon set are not part of a dxf
-                if !v.contains(&r.look.dxf_part()) {
+                if reuse_dxf(&r.look).is_none() && !v.contains(&r.look.dxf_part()) {
                     v.push(r.look.dxf_part());
                 }
             }
@@ -2516,16 +2528,14 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         // The `ext` elements of the sheet's `extLst`
         let mut x14_ext = String::new();
         // 条件付き書式(schema では mergeCells の後・hyperlinks の前)
-        if !sh.cond.is_empty() {
+        if !sh.cond.is_empty() || !sh.cond_raw.is_empty() || !sh.cond_x14_raw.is_empty() {
             let mut cf = String::new();
             // The `x14:cfRule`s of the data bars that have the Excel 2010 extension
             let mut x14_cf = String::new();
             for (n, r) in sh.cond.iter().enumerate() {
-                let dxf = dxf_list
-                    .iter()
-                    .position(|p| *p == r.look.dxf_part())
-                    .unwrap_or(0)
-                    + dxf_off;
+                let dxf = reuse_dxf(&r.look).unwrap_or_else(|| {
+                    dxf_list.iter().position(|p| *p == r.look.dxf_part()).unwrap_or(0) + dxf_off
+                });
                 let (a, b) = r.range;
                 let sq = if a == b {
                     a.a1()
@@ -2694,16 +2704,53 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                         book::xlfn::add(f).replace('&', "&amp;").replace('<', "&lt;")
                     ),
                 };
+                // `stopIfTrue` is an attribute of the rule (18.3.1.10). The Excel 2010 extension
+                // that is kept as it was read is named by its GUID, inside the rule
+                let mut inner = inner;
+                if r.look.opts.stop {
+                    inner = inner.replacen("<cfRule ", r#"<cfRule stopIfTrue="1" "#, 1);
+                }
+                if let (Some(id), false) = (&r.look.opts.x14_id, inner.contains("<extLst>")) {
+                    let ext = format!(r#"<extLst><ext uri="{{B025F937-C7B1-47D3-B67F-A62EFF666E3E}}" xmlns:x14="{X14_NS}"><x14:id>{id}</x14:id></ext></extLst>"#);
+                    inner = match inner.strip_suffix("</cfRule>") {
+                        Some(h) => format!("{h}{ext}</cfRule>"),
+                        None => match inner.strip_suffix("/>") {
+                            Some(h) => format!("{h}>{ext}</cfRule>"),
+                            None => inner,
+                        },
+                    };
+                }
                 cf.push_str(&format!(
                     r#"<conditionalFormatting sqref="{sq}">{inner}</conditionalFormatting>"#
                 ));
+            }
+            // The rules the model does not hold, as the file wrote them. Their priorities
+            // follow the ones above (a number is not used twice)
+            for (k, raw) in sh.cond_raw.iter().enumerate() {
+                let mut t = raw.clone();
+                if let Some(a) = t.find(" priority=\"") {
+                    if let Some(z) = t[a + 11..].find('"') {
+                        t.replace_range(a + 11..a + 11 + z, &(sh.cond.len() + k + 1).to_string());
+                    }
+                }
+                cf.push_str(&t);
+            }
+            // The extensions kept as written: one named by a rule goes while that rule is there
+            for (link, raw) in &sh.cond_x14_raw {
+                let on = match link {
+                    Some(id) => sh.cond.iter().any(|c| c.look.opts.x14_id.as_deref() == Some(id.as_str())),
+                    None => true,
+                };
+                if on {
+                    x14_cf.push_str(raw);
+                }
             }
             if let Some(pos) = body.rfind("</worksheet>") {
                 body.insert_str(pos, &cf);
             }
             if !x14_cf.is_empty() {
                 x14_ext = format!(
-                    r#"<ext uri="{{78C0D931-6437-407d-A8EE-F0AAD7539E65}}" xmlns:x14="{X14_NS}"><x14:conditionalFormattings>{x14_cf}</x14:conditionalFormattings></ext>"#
+                    r#"<ext uri="{{78C0D931-6437-407d-A8EE-F0AAD7539E65}}" xmlns:x14="{X14_NS}" xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><x14:conditionalFormattings>{x14_cf}</x14:conditionalFormattings></ext>"#
                 );
             }
         }

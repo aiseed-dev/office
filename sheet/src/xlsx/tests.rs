@@ -1388,8 +1388,8 @@ mod link_comment_tests {
     }
 
     #[test]
-    fn a_rule_that_only_the_extension_has_is_named_in_the_notes() {
-        // A rule of the Excel 2010 extension that no rule of the sheet names: it is not kept
+    fn a_rule_that_only_the_extension_has_is_kept_as_written() {
+        // A rule of the Excel 2010 extension that no rule of the sheet names: it is kept as written
         let mut b = Book::new();
         b.sheets[0].set(Pos::new(0, 0), Cell::input("1"));
         let mut buf = Vec::new();
@@ -1416,8 +1416,10 @@ mod link_comment_tests {
             }
             w.finish().unwrap();
         }
-        let (_, rep) = crate::xlsx::read(std::io::Cursor::new(&out)).unwrap();
-        assert!(rep.unsupported.iter().any(|(n, _)| n.contains("拡張部分の規則")), "{:?}", rep.unsupported);
+        let (b, rep) = crate::xlsx::read(std::io::Cursor::new(&out)).unwrap();
+        assert!(!rep.unsupported.iter().any(|(n, _)| n.contains("拡張部分の規則")), "{:?}", rep.unsupported);
+        assert_eq!(b.sheets[0].cond_x14_raw.len(), 1);
+        assert_eq!(b.sheets[0].cond_x14_raw[0].0, None);
     }
 
     #[test]
@@ -3745,7 +3747,9 @@ mod script_roundtrip_tests {
             t.push_str(&text[j..]);
             t
         });
-        let (book, _) = crate::xlsx::read(Cursor::new(&orig)).unwrap();
+        let (mut book, _) = crate::xlsx::read(Cursor::new(&orig)).unwrap();
+        // A rule whose look is as it was read keeps pointing at its dxf; this one is changed
+        book.sheets[0].cond[0].look.color = Some("FF0000".into());
         let mut out = Vec::new();
         crate::xlsx::write_with(&book, Some(Cursor::new(&orig)), Cursor::new(&mut out)).unwrap();
         let styles = part(&out, "xl/styles.xml");
@@ -3754,12 +3758,14 @@ mod script_roundtrip_tests {
         // The dxf of the rule is the fourth one (id 3), after the three of the original
         let sheet = part(&out, "xl/worksheets/sheet1.xml");
         assert!(sheet.contains(r#"dxfId="3""#), "the rule does not use the dxf after the original ones: {sheet}");
-        // Saving again does not add the dxf of the rule a second time
+        // Saving again does not add the dxf of the rule a second time: the rule points at
+        // the dxf it was read with
         let (book2, _) = crate::xlsx::read(Cursor::new(&out)).unwrap();
         let mut out2 = Vec::new();
         crate::xlsx::write_with(&book2, Some(Cursor::new(&out)), Cursor::new(&mut out2)).unwrap();
         let again = part(&out2, "xl/worksheets/sheet1.xml");
-        assert!(again.contains(r#"dxfId="4""#), "{again}");
+        assert!(again.contains(r#"dxfId="3""#), "{again}");
+        assert!(part(&out2, "xl/styles.xml").contains(r#"<dxfs count="4">"#));
     }
 
     /// **表の様式の名前を決め打ちにしていた。** `<tableStyleInfo name>` を
@@ -5881,5 +5887,84 @@ mod kept_on_save {
         assert_eq!(again.sheets.len(), 2);
         assert!(again.sheets[1].chartsheet);
         assert_eq!(again.sheets[1].name, "Graph");
+    }
+
+    /// A workbook of one worksheet (`sheet`), with the given `styles.xml` and extra parts
+    pub(super) fn one_sheet(sheet: &str, styles: &str, extra: &[(&str, String)]) -> Vec<u8> {
+        let mut parts = vec![
+            ("[Content_Types].xml", format!(r#"{HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>"#)),
+            ("_rels/.rels", format!(r#"{HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>"#)),
+            ("xl/workbook.xml", format!(r#"{HEAD}<workbook xmlns="{MAIN}" xmlns:r="{REL}"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>"#)),
+            ("xl/_rels/workbook.xml.rels", format!(r#"{HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{REL}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{REL}/styles" Target="styles.xml"/></Relationships>"#)),
+            ("xl/worksheets/sheet1.xml", format!(r#"{HEAD}<worksheet xmlns="{MAIN}" xmlns:r="{REL}">{sheet}</worksheet>"#)),
+            ("xl/styles.xml", format!(r#"{HEAD}<styleSheet xmlns="{MAIN}">{styles}</styleSheet>"#)),
+        ];
+        parts.extend(extra.iter().cloned());
+        pack(&parts)
+    }
+
+    const DATA: &str = r#"<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>2</v></c><c r="C1"><v>3</v></c></row></sheetData>"#;
+    const FONTS: &str = r#"<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>"#;
+
+    #[test]
+    fn a_rule_over_several_ranges_stops_if_true_and_keeps_its_dxf() {
+        let styles = format!(r#"{FONTS}<dxfs count="2"><dxf><font><b/></font></dxf><dxf><font><color rgb="FFFF0000"/></font><border><left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right><top style="thin"><color auto="1"/></top><bottom style="thin"><color auto="1"/></bottom></border></dxf></dxfs>"#);
+        let sheet = format!(r#"{DATA}<conditionalFormatting sqref="A1 C1:D2"><cfRule type="cellIs" dxfId="1" priority="1" stopIfTrue="1" operator="greaterThan"><formula>1</formula></cfRule></conditionalFormatting>"#);
+        let src = one_sheet(&sheet, &styles, &[]);
+        let (b, out) = save(&src);
+        assert_eq!(b.sheets[0].cond.len(), 2, "one rule for each range");
+        assert!(b.sheets[0].cond.iter().all(|c| c.look.opts.stop));
+        let sh = text_of(&out, "xl/worksheets/sheet1.xml").unwrap();
+        assert_eq!(sh.matches(r#"stopIfTrue="1""#).count(), 2, "{sh}");
+        assert_eq!(sh.matches(r#"dxfId="1""#).count(), 2, "{sh}");
+        let st = text_of(&out, "xl/styles.xml").unwrap();
+        assert!(st.contains(r#"<left style="thin">"#) && st.contains(r#"<dxfs count="2">"#), "{st}");
+        // a changed look is a new dxf; the old one stays for others
+        let mut b2 = b.clone();
+        b2.sheets[0].cond[0].look.fill = Some("00FF00".into());
+        let mut out2 = Vec::new();
+        crate::xlsx::write_with(&b2, Some(Cursor::new(src.clone())), Cursor::new(&mut out2)).unwrap();
+        let sh2 = text_of(&out2, "xl/worksheets/sheet1.xml").unwrap();
+        assert!(sh2.contains(r#"dxfId="2""#) && sh2.contains(r#"dxfId="1""#), "{sh2}");
+    }
+
+    #[test]
+    fn a_rule_that_cannot_be_held_and_the_extension_of_an_icon_set_are_kept() {
+        let x14 = r#"xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main""#;
+        let sheet = format!(r#"{DATA}<conditionalFormatting sqref="A1:A3"><cfRule type="cellIs" priority="1" operator="equal"><formula>$B$1</formula></cfRule></conditionalFormatting><conditionalFormatting sqref="B1:B3"><cfRule type="iconSet" priority="2"><iconSet iconSet="3Arrows"><cfvo type="percent" val="0"/><cfvo type="percent" val="33"/><cfvo type="percent" val="67"/></iconSet><extLst><ext uri="{{B025F937-C7B1-47D3-B67F-A62EFF666E3E}}" {x14}><x14:id>{{AAAAAAAA-0000-4000-8000-000000000001}}</x14:id></ext></extLst></cfRule></conditionalFormatting><extLst><ext uri="{{78C0D931-6437-407d-A8EE-F0AAD7539E65}}" {x14}><x14:conditionalFormattings><x14:conditionalFormatting xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><x14:cfRule type="iconSet" priority="3" id="{{AAAAAAAA-0000-4000-8000-000000000001}}"><x14:iconSet iconSet="3Arrows" custom="1"><x14:cfvo type="percent"><xm:f>0</xm:f></x14:cfvo><x14:cfvo type="percent"><xm:f>33</xm:f></x14:cfvo><x14:cfvo type="percent"><xm:f>67</xm:f></x14:cfvo><x14:cfIcon iconSet="3Flags" iconId="0"/><x14:cfIcon iconSet="3Arrows" iconId="1"/><x14:cfIcon iconSet="3Arrows" iconId="2"/></x14:iconSet></x14:cfRule><xm:sqref>B1:B3</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>"#);
+        let src = one_sheet(&sheet, FONTS, &[]);
+        let (b, out) = save(&src);
+        assert_eq!(b.sheets[0].cond.len(), 1, "the icon set is a rule of the model");
+        assert_eq!(b.sheets[0].cond_raw.len(), 1, "the rule of a cell reference is kept as written");
+        assert_eq!(b.sheets[0].cond_x14_raw.len(), 1);
+        let sh = text_of(&out, "xl/worksheets/sheet1.xml").unwrap();
+        assert!(sh.contains("<formula>$B$1</formula>"), "{sh}");
+        assert!(sh.contains(r#"<x14:cfIcon iconSet="3Flags" iconId="0"/>"#), "{sh}");
+        assert!(sh.contains("<x14:id>{AAAAAAAA-0000-4000-8000-000000000001}</x14:id>"), "{sh}");
+        // the priorities are not used twice
+        let pri: Vec<&str> = sh.match_indices(" priority=\"").map(|(i, _)| &sh[i + 11..i + 12]).collect();
+        let mut u = pri.clone();
+        u.sort();
+        u.dedup();
+        assert_eq!(pri.len(), u.len(), "{pri:?}");
+        // deleting the rule takes its extension with it
+        let mut b2 = b.clone();
+        b2.sheets[0].cond.clear();
+        let mut out2 = Vec::new();
+        crate::xlsx::write_with(&b2, Some(Cursor::new(src)), Cursor::new(&mut out2)).unwrap();
+        let sh2 = text_of(&out2, "xl/worksheets/sheet1.xml").unwrap();
+        assert!(!sh2.contains("x14:cfIcon") && sh2.contains("<formula>$B$1</formula>"), "{sh2}");
+    }
+
+    #[test]
+    fn ignored_errors_and_a_theme_tab_colour_are_kept() {
+        let sheet = format!(r#"<sheetPr><tabColor theme="4"/></sheetPr>{DATA}<ignoredErrors><ignoredError sqref="A1:B1" numberStoredAsText="1"/></ignoredErrors>"#);
+        let src = one_sheet(&sheet, FONTS, &[]);
+        let (b, out) = save(&src);
+        // accent1 of the default theme (theme index 4)
+        assert_eq!(b.sheets[0].tab_color.as_deref(), Some("FF156082"));
+        let sh = text_of(&out, "xl/worksheets/sheet1.xml").unwrap();
+        assert!(sh.contains(r#"<ignoredErrors><ignoredError sqref="A1:B1" numberStoredAsText="1"/></ignoredErrors>"#), "{sh}");
+        assert!(sh.contains("<tabColor rgb=\"FF"), "{sh}");
     }
 }

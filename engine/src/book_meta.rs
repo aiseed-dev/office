@@ -498,7 +498,7 @@ fn cond_look(l: &CondLook) -> String {
 /// The options of a bar or an icon set as one word: names and `name:value` joined by commas
 fn cond_opts(o: &book::CondOpts) -> String {
     let mut w: Vec<String> = Vec::new();
-    for (on, name) in [(o.hide_value, "hide"), (o.reverse, "rev"), (o.not_percent, "nopct")] {
+    for (on, name) in [(o.hide_value, "hide"), (o.reverse, "rev"), (o.not_percent, "nopct"), (o.stop, "stop")] {
         if on {
             w.push(name.into());
         }
@@ -537,6 +537,7 @@ fn read_cond_opts(s: &str) -> book::CondOpts {
             "hide" => o.hide_value = true,
             "rev" => o.reverse = true,
             "nopct" => o.not_percent = true,
+            "stop" => o.stop = true,
             "min" => o.min_len = v.and_then(|v| v.parse().ok()),
             "max" => o.max_len = v.and_then(|v| v.parse().ok()),
             "bar" => b = Some(book::BarExt::default()),
@@ -654,6 +655,8 @@ mod icon_point_tests {
             hide_value: true,
             reverse: true,
             not_percent: true,
+            stop: true,
+            x14_id: None,
             min_len: Some(0),
             max_len: Some(100),
             bar: Some(Box::new(book::BarExt {

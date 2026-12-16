@@ -2070,6 +2070,42 @@ pub(super) fn resolve_book_target(t: &str) -> String {
     dirs.join("/")
 }
 
+/// A theme colour that the sheet's reader could not resolve (`theme:INDEX:TINT`, from a tab
+/// colour or a colour of a conditional format) becomes an RGB colour of the book's theme
+fn resolve_theme_colours(sh: &mut Sheet, theme: &[String]) {
+    let rgb = |t: &str| -> Option<String> {
+        let rest = t.strip_prefix("theme:")?;
+        let (i, tint) = rest.split_once(':')?;
+        Some(book::theme::resolve(theme, i.parse().ok()?, tint.parse().unwrap_or(0.0)))
+    };
+    if let Some(c) = &sh.tab_color {
+        if c.starts_with("theme:") {
+            sh.tab_color = rgb(c).map(|c| format!("FF{c}"));
+        }
+    }
+    fn fix(k: &mut book::CondKind, rgb: &dyn Fn(&str) -> Option<String>) {
+        match k {
+            book::CondKind::Bar(c) => {
+                if let Some(x) = rgb(c) {
+                    *c = x;
+                }
+            }
+            book::CondKind::Scale(a, m, b) => {
+                for c in [Some(a), m.as_mut(), Some(b)].into_iter().flatten() {
+                    if let Some(x) = rgb(c) {
+                        *c = x;
+                    }
+                }
+            }
+            book::CondKind::Graded(b, _) => fix(b, rgb),
+            _ => {}
+        }
+    }
+    for r in &mut sh.cond {
+        fix(&mut r.kind, &rgb);
+    }
+}
+
 /// `xl/worksheets/sheet23.xml` → 23。**数として**並べ替えるための鍵。
 /// 文字列のままだと `sheet10.xml` が `sheet2.xml` より前に来る。
 /// 番号の読めない部品は最後へ回す
@@ -2505,7 +2541,10 @@ pub(super) fn parse_sheet(xml: &str, shared: &[String], rubies: &[Option<String>
                 b"pane" if !in_custom_view => pane(&e, &mut sh),
                 // シート見出し(タブ)の色。rgb 指定だけ拾う(theme 指定は色に解けない)
                 b"tabColor" => {
-                    sh.tab_color = attr(&e, "rgb");
+                    sh.tab_color = attr(&e, "rgb").or_else(|| {
+                        // A theme colour is resolved when the theme is known (`resolve_theme_colours`)
+                        attr(&e, "theme").map(|t| format!("theme:{t}:{}", attr(&e, "tint").unwrap_or_default()))
+                    });
                 }
                 // **範囲ごとの保護**(2026-08-30)。鍵は読みません — 持たない
                 // 物を持っている顔をしないためです
@@ -3196,6 +3235,13 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
         let mut sh = parse_sheet(&s, &shared, &rubies, &shared_run_list, &styles, &name, &mut rep);
         sh.hidden = hiddens.get(i).copied().unwrap_or(false);
         sh.chartsheet = path.starts_with("xl/chartsheets/");
+        resolve_theme_colours(&mut sh, &theme_colors);
+        // The `ignoredErrors` element is kept as written
+        if let Some(a) = s.find("<ignoredErrors") {
+            if let Some(z) = s[a..].find("</ignoredErrors>") {
+                sh.ignored_errors = Some(s[a..a + z + "</ignoredErrors>".len()].to_string());
+            }
+        }
         // The sheet's AutoFilter: its criteria and the last sort. The rows it hides move from
         // `row_hidden` to `filter_hidden`, which the screen works out again from the criteria
         if s.contains("<autoFilter") {
@@ -3277,21 +3323,16 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                     "notContainsErrors" => Some(("more:errors:0".into(), dxf)),
                     "timePeriod" => match attr(e, "timePeriod").and_then(|v| book::CondPeriod::from_xlsx(&v)) {
                         Some(p) => Some((format!("more:period:{}", p.as_xlsx()), dxf)),
-                        None => {
-                            rep.note("条件付き書式(読めない期間。保存で失われる)");
-                            None
-                        }
+                        None => None,
                     },
                     "dataBar" => Some(("bar".into(), dxf)),
                     "colorScale" => Some(("scale".into(), dxf)),
                     "iconSet" => Some(("icons".into(), dxf)),
                     // 数式で指定。中身は <formula> の子にある(finish_cf で取る)
                     "expression" => Some(("expr".into(), dxf)),
-                    _ => {
-                        rep.note("条件付き書式(読めない種類。保存で失われる)");
-                        None
-                    }
+                    _ => None,
                 };
+                let _ = rep;
                 formula.clear();
             }
 
@@ -3316,17 +3357,26 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
             #[allow(clippy::too_many_arguments)]
             fn finish_cf(
                 sh: &mut Sheet,
-                sqref: Option<(Pos, Pos)>,
+                sqref: &[(Pos, Pos)],
                 taken: Option<(String, Option<usize>)>,
                 formula: &str,
                 dxfs: &[book::CondLook],
                 cf_colors: &[String],
                 icon_name: Option<&str>,
                 cf_vos: &[(String, String, bool)],
-                rep: &mut Report,
+                raw: Option<(&str, &str)>,
             ) {
-
-                if let (Some(range), Some((tag, dxf))) = (sqref, taken) {
+                // A rule that cannot be held is kept as the file wrote it (`raw`: the `sqref`
+                // text and the `cfRule` element), unless it is a rule of the extension
+                let keep_raw = |sh: &mut Sheet| {
+                    if let (Some((sq, rule)), false) = (raw, sqref.is_empty()) {
+                        sh.cond_raw.push(format!("<conditionalFormatting sqref=\"{sq}\">{rule}</conditionalFormatting>"));
+                    }
+                };
+                if taken.is_none() {
+                    keep_raw(sh);
+                }
+                if let (false, Some((tag, dxf))) = (sqref.is_empty(), taken) {
                     use book::CondKind;
                     // formula は 1〜2 本(between は改行区切りで貯まる)
                     let nums: Vec<f64> = formula
@@ -3369,10 +3419,6 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                     } else if let Some(rest) = tag.strip_prefix("avg:") {
                         Some(CondKind::Avg(rest == "1"))
                     } else if tag == "bar" {
-                        if cf_colors.is_empty() {
-                            // A theme or indexed colour is not resolved here
-                            rep.note("条件付き書式(データバーの色が読めず、既定の色にする。保存で色が変わる)");
-                        }
                         let k = CondKind::Bar(
                             cf_colors.first().cloned().unwrap_or_else(|| "638EC6".into()),
                         );
@@ -3384,10 +3430,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                                 CondKind::Scale(lo.clone(), Some(m.clone()), hi.clone()),
                                 cf_vos,
                             )),
-                            _ => {
-                                rep.note("条件付き書式(カラースケールの色が読めない。保存で失われる)");
-                                None
-                            }
+                            _ => None,
                         }
                     } else if tag == "icons" {
                         // The points of the file are kept, so that a save does not change them
@@ -3397,10 +3440,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                         // 式は範囲の左上を錨にした原文のまま貯める
                         match formula.split('\u{1f}').next().map(str::trim) {
                             Some(f) if !f.is_empty() => Some(CondKind::Formula(f.to_string())),
-                            _ => {
-                                rep.note("条件付き書式(数式で指定だが式が空。保存で失われる)");
-                                None
-                            }
+                            _ => None,
                         }
                     } else {
                         match (book::CondOp::from_xlsx(&tag), nums.as_slice()) {
@@ -3416,14 +3456,16 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                     };
                     match kind {
                         Some(kind) => {
-                            let look = dxf
+                            let mut look = dxf
                                 .and_then(|i| dxfs.get(i).cloned())
                                 .unwrap_or_default();
-                            sh.cond.push(book::CondRule { range, kind, look });
+                            look.src_dxf = dxf.filter(|&i| i < dxfs.len());
+                            // One rule for each range of the `sqref`
+                            for &range in sqref {
+                                sh.cond.push(book::CondRule { range, kind: kind.clone(), look: look.clone() });
+                            }
                         }
-                        None => rep.note(
-                            "条件付き書式(読めない条件。保存で失われる)",
-                        ),
+                        None => keep_raw(sh),
                     }
                 }
                         
@@ -3432,7 +3474,15 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
         {
             let mut r = Reader::from_str(&s);
             let mut buf = Vec::new();
-            let mut sqref: Option<(Pos, Pos)> = None;
+            let mut sqref: Vec<(Pos, Pos)> = Vec::new();
+            // The `sqref` text, the start of the `cfRule` element being read and the
+            // `x14:conditionalFormatting` being read (to keep what the model does not hold)
+            let mut sq_raw = String::new();
+            let mut rule_at: usize = 0;
+            let mut x14_cf_at: Option<usize> = None;
+            // The rule ids of that element, and whether all its rules went into the model
+            let mut x14_cf_ids: Vec<String> = Vec::new();
+            let mut x14_cf_used = true;
             let mut rule: Option<(String, Option<usize>)> = None; // (operator, dxfId)
             let mut in_formula = false;
             let mut formula = String::new();
@@ -3464,21 +3514,32 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                 Some(if v.len() == 8 { v[2..].to_string() } else { v })
             };
             loop {
+                let at = r.buffer_position() as usize;
                 match r.read_event_into(&mut buf) {
                     Ok(Event::Eof) | Err(_) => break,
                     Ok(Event::Start(e)) | Ok(Event::Empty(e))
+                        if e.name().as_ref() == b"x14:conditionalFormatting" =>
+                    {
+                        x14_cf_at = Some(at);
+                        x14_cf_ids.clear();
+                        x14_cf_used = true;
+                        sqref.clear();
+                    }
+                    Ok(Event::Start(e)) | Ok(Event::Empty(e))
                         if local(e.name().as_ref()) == b"conditionalFormatting" =>
                     {
-                        sqref = attr(&e, "sqref").and_then(|v| {
-                            let v = v.split_whitespace().next()?.to_string();
-                            match v.split_once(':') {
+                        sq_raw = attr(&e, "sqref").unwrap_or_default();
+                        // Every range of the `sqref` (ECMA-376 18.3.1.18: a list of ranges)
+                        sqref = sq_raw
+                            .split_whitespace()
+                            .filter_map(|v| match v.split_once(':') {
                                 Some((a, b)) => Some((Pos::parse(a)?, Pos::parse(b)?)),
                                 None => {
-                                    let p = Pos::parse(&v)?;
+                                    let p = Pos::parse(v)?;
                                     Some((p, p))
                                 }
-                            }
-                        });
+                            })
+                            .collect();
                     }
                     Ok(Event::Empty(e)) if local(e.name().as_ref()) == b"cfRule" => {
                         parse_cf_start(&e, &mut rule, &mut formula, &mut rep);
@@ -3486,17 +3547,25 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                         cf_vos.clear();
                         icon_name = None;
                         cf_opts = book::CondOpts::default();
+                        cf_opts.stop = flag(&e, "stopIfTrue", false);
                         cf_x14id.clear();
                         // 自己閉じは End が来ない — その場で確定
-                        finish_cf(&mut sh, sqref, rule.take(), &formula, &dxfs,
-                            &cf_colors, icon_name.as_deref(), &cf_vos, &mut rep);
+                        let before = sh.cond.len();
+                        let text = &s[at..r.buffer_position() as usize];
+                        finish_cf(&mut sh, &sqref, rule.take(), &formula, &dxfs,
+                            &cf_colors, icon_name.as_deref(), &cf_vos, Some((&sq_raw, text)));
+                        for rl in &mut sh.cond[before..] {
+                            rl.look.opts = cf_opts.clone();
+                        }
                     }
                     Ok(Event::Start(e)) if local(e.name().as_ref()) == b"cfRule" => {
                         parse_cf_start(&e, &mut rule, &mut formula, &mut rep);
+                        rule_at = at;
                         cf_colors.clear();
                         cf_vos.clear();
                         icon_name = None;
                         cf_opts = book::CondOpts::default();
+                        cf_opts.stop = flag(&e, "stopIfTrue", false);
                         cf_x14id.clear();
                         if is_x14(&e) {
                             x14_rule = Some((attr(&e, "id").unwrap_or_default(), attr(&e, "type").unwrap_or_default()));
@@ -3541,7 +3610,6 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                             b"x14:negativeBorderColor" => x14_bar.neg_border_color = rgb_of(&e),
                             b"x14:axisColor" => x14_bar.axis_color = rgb_of(&e),
                             // Icons of one's own choice for an icon set: not kept
-                            b"x14:cfIcon" => rep.note("条件付き書式(アイコンの個別指定。保存で失われる)"),
                             _ => {}
                         }
                     }
@@ -3559,6 +3627,9 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                             // 繰り返し剥がすので FFFFEB84(黄)が EB84 に化ける
                             let c = if rgb.len() == 8 { rgb[2..].to_string() } else { rgb };
                             cf_colors.push(c);
+                        } else if let Some(t) = attr(&e, "theme") {
+                            // A theme colour is resolved when the theme is known (`resolve_theme_colours`)
+                            cf_colors.push(format!("theme:{t}:{}", attr(&e, "tint").unwrap_or_default()));
                         }
                     }
                     Ok(Event::Start(e)) | Ok(Event::Empty(e))
@@ -3585,9 +3656,13 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                         b"id" if in_x14id => in_x14id = false,
                         b"cfRule" => {
                             let before = sh.cond.len();
-                            finish_cf(&mut sh, sqref, rule.take(), &formula, &dxfs,
-                                &cf_colors, icon_name.as_deref(), &cf_vos, &mut rep);
+                            let text = &s[rule_at..r.buffer_position() as usize];
+                            let is_ext = x14_rule.is_some();
+                            finish_cf(&mut sh, &sqref, rule.take(), &formula, &dxfs,
+                                &cf_colors, icon_name.as_deref(), &cf_vos,
+                                if is_ext { None } else { Some((&sq_raw, text)) });
                             if let Some((id, ty)) = x14_rule.take() {
+                                x14_cf_ids.push(id.clone());
                                 // The extension of a bar: its fields go to the rules it was named by
                                 match x14_ids.get(&id).copied() {
                                     Some((a, z)) if ty == "dataBar" => {
@@ -3597,8 +3672,15 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                                             rl.look.opts.bar = Some(Box::new(x14_bar.clone()));
                                         }
                                     }
-                                    Some(_) => {}
-                                    None => rep.note("条件付き書式(拡張部分の規則。保存で失われる)"),
+                                    // Any other extension (an icon set of one's own icons, a
+                                    // rule of formulas) is kept as written, named by the rule
+                                    Some((a, z)) => {
+                                        for rl in &mut sh.cond[a..z] {
+                                            rl.look.opts.x14_id = Some(id.clone());
+                                        }
+                                        x14_cf_used = false;
+                                    }
+                                    None => x14_cf_used = false,
                                 }
                             } else {
                                 for rl in &mut sh.cond[before..] {
@@ -3609,7 +3691,20 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                                 }
                             }
                         }
-                        b"conditionalFormatting" => sqref = None,
+                        b"conditionalFormatting" if x14_cf_at.is_some() => {
+                            // The end of an `x14:conditionalFormatting` (it has no `sqref`
+                            // attribute). What the model holds is written again from the model
+                            let from = x14_cf_at.take().unwrap_or(0);
+                            if !x14_cf_used {
+                                let text = s[from..r.buffer_position() as usize].to_string();
+                                // Named by a rule of the model, or on its own
+                                let link = x14_cf_ids.iter().find(|i| {
+                                    sh.cond.iter().any(|c| c.look.opts.x14_id.as_deref() == Some(i.as_str()))
+                                });
+                                sh.cond_x14_raw.push((link.cloned(), text));
+                            }
+                        }
+                        b"conditionalFormatting" => sqref.clear(),
                         _ => {}
                     },
                     _ => {}
