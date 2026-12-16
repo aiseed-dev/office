@@ -43,8 +43,6 @@ def _exe(app=APP):
     ありません。見に行くと「あるはずの所に無い」という遠回りな失敗の仕方に
     なります。
     """
-    import shutil
-
     name = app + (".exe" if sys.platform == "win32" else "")
     here = os.path.dirname(os.path.abspath(__file__))
     # (1) 名指し(別の場所に入れた場合・開発中)
@@ -58,7 +56,7 @@ def _exe(app=APP):
         if os.path.exists(p):
             return p
     # (3) PATH(deb / Flatpak / setup.exe で入れた物はここに出ます)
-    found = shutil.which(name)
+    found = _on_path(name)
     if found:
         return found
     # (4) macOS: PATH に出ない .dmg の中身(packaging/make-macos.sh の
@@ -69,6 +67,79 @@ def _exe(app=APP):
             if os.path.exists(p):
                 return p
     return None
+
+
+# pip's launcher of this package has the app's name (`[project.scripts]`
+# aiseed-office = "officework.app:main"), and with a venv activated its folder
+# is first on PATH. Taking it for the app made the launcher start itself
+# without end (0.12.0 and 0.13.0). So the lookup skips it, and a launcher that
+# was started as the app says so and stops.
+_MARK = b"officework.app"
+# What the launcher tells the process it starts: the path it took for the app
+_STARTED = "OFFICEWORK_STARTED_AS_APP"
+
+
+def _is_launcher(path):
+    """True for pip's launcher of this package, of any environment.
+
+    A launcher is a script that imports `officework.app`: a text file on
+    Linux and macOS, and on Windows an .exe with a zip at its end that holds
+    the script as `__main__.py`. The app itself is neither. A script that
+    wraps the app (the tar.gz has one) does not name `officework.app` and is
+    not taken for a launcher.
+    """
+    import zipfile
+
+    try:
+        with open(path, "rb") as f:
+            head = f.read(2048)
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - 4096))
+            tail = f.read()
+        if _MARK in head or _MARK in tail:
+            return True
+        if zipfile.is_zipfile(path):
+            with zipfile.ZipFile(path) as z:
+                if "__main__.py" in z.namelist():
+                    return _MARK in z.read("__main__.py")
+    except (OSError, zipfile.BadZipFile):
+        pass
+    return False
+
+
+def _on_path(name):
+    """The first `name` on PATH that can be run and is not pip's launcher"""
+    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        if not folder:
+            continue
+        p = os.path.join(folder, name)
+        if os.path.isfile(p) and os.access(p, os.X_OK) and not _is_launcher(p):
+            return p
+    return None
+
+
+def _child_env(exe):
+    """The environment for the process started as the app: it says which
+    file was started, so that a launcher started by mistake can tell"""
+    env = dict(os.environ)
+    env[_STARTED] = os.path.realpath(exe)
+    return env
+
+
+def _started_as_app():
+    """True when this process is a launcher that another launcher (or
+    `officework.flet.run`) started in place of the app"""
+    mark = os.environ.get(_STARTED)
+    if not mark:
+        return False
+    me = sys.argv[0]
+    for mine in (me, me + ".exe"):  # pip's script drops ".exe" from argv[0]
+        try:
+            if os.path.samefile(mine, mark):
+                return True
+        except OSError:
+            pass
+    return False
 
 
 # **入れ方**。無いものを「無い」とだけ言って終わらせません
@@ -126,6 +197,9 @@ def _libs_message(exe):
 
 
 def _run(argv):
+    # Started in place of the app: starting anything again would not end
+    if _started_as_app():
+        sys.exit(_HOWTO)
     exe = _exe()
     if not exe:
         sys.exit(_HOWTO)
@@ -134,9 +208,9 @@ def _run(argv):
         sys.exit(msg)
     # **待たない。** アプリは窓を開けて動き続けるので、端末は返す
     if sys.platform == "win32":
-        subprocess.Popen([exe] + argv)
+        subprocess.Popen([exe] + argv, env=_child_env(exe))
     else:
-        subprocess.Popen([exe] + argv, start_new_session=True)
+        subprocess.Popen([exe] + argv, env=_child_env(exe), start_new_session=True)
     return 0
 
 

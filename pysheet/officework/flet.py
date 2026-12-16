@@ -533,7 +533,9 @@ async def _serve(main, exe, page_url, port, pid_file, kw) -> None:
                 )
             await asyncio.sleep(0.05)
             waited += 0.05
-        proc = await asyncio.create_subprocess_exec(exe, page_url, pid_file)
+        from .app import _child_env
+
+        proc = await asyncio.create_subprocess_exec(exe, page_url, pid_file, env=_child_env(exe))
         window = asyncio.ensure_future(proc.wait())
         await asyncio.wait({server, window}, return_when=asyncio.FIRST_COMPLETED)
         if not server.done():

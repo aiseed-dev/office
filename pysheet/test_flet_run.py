@@ -69,6 +69,85 @@ with tempfile.TemporaryDirectory() as d:
     else:
         os.environ["OFFICEWORK_AISEED_OFFICE"] = old
 
+# ── the lookup on PATH: pip's launcher of the same name is not the app ────
+# With a venv activated the launcher (`aiseed-office = "officework.app:main"`)
+# is first on PATH. Taking it for the app made it start itself without end.
+import io
+import zipfile
+
+NAME = "aiseed-office" + (".exe" if sys.platform == "win32" else "")
+SCRIPT = (
+    "#!/usr/bin/python3\n# -*- coding: utf-8 -*-\nimport re\nimport sys\n"
+    "from officework.app import main\nif __name__ == '__main__':\n    sys.exit(main())\n"
+)
+
+
+def executable(path, data):
+    with open(path, "wb") as f:
+        f.write(data)
+    os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
+
+
+with tempfile.TemporaryDirectory() as d:
+    venv, venv2, wrap, real = (os.path.join(d, n) for n in ("venv", "venv2", "wrap", "real"))
+    for folder in (venv, venv2, wrap, real):
+        os.mkdir(folder)
+    # pip's launcher as a text script (Linux, macOS)
+    executable(os.path.join(venv, NAME), SCRIPT.encode())
+    # pip's launcher as Windows has it: a program with a zip at its end,
+    # the script compressed in it
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("__main__.py", SCRIPT * 20)
+    executable(os.path.join(venv2, NAME), b"MZ" + bytes(5000) + b"#!python.exe\r\n" + packed.getvalue())
+    # a script that wraps the app (the tar.gz has one), and the app
+    executable(os.path.join(wrap, NAME), b'#!/usr/bin/env bash\nexec "$here/bin/aiseed-office" "$@"\n')
+    executable(os.path.join(real, NAME), b"\x7fELF" + bytes(9000))
+    check(app._is_launcher(os.path.join(venv, NAME)), "the text launcher is not recognised")
+    check(app._is_launcher(os.path.join(venv2, NAME)), "the zip launcher is not recognised")
+    check(not app._is_launcher(os.path.join(wrap, NAME)), "a wrapper script is taken for the launcher")
+    check(not app._is_launcher(os.path.join(real, NAME)), "the app is taken for the launcher")
+    old_path = os.environ.get("PATH", "")
+    try:
+        os.environ["PATH"] = os.pathsep.join([venv, venv2, real, wrap])
+        check(app._on_path(NAME) == os.path.join(real, NAME), f"the launcher was found first: {app._on_path(NAME)}")
+        os.environ["PATH"] = os.pathsep.join([venv, wrap, real])
+        check(app._on_path(NAME) == os.path.join(wrap, NAME), "the wrapper script was skipped")
+        os.environ["PATH"] = os.pathsep.join([venv, venv2])
+        check(app._on_path(NAME) is None, "only launchers on PATH, and one was taken for the app")
+    finally:
+        os.environ["PATH"] = old_path
+
+    # A launcher that was started in place of the app starts nothing again:
+    # it says how to install the app and ends
+    me = os.path.join(venv, NAME)
+    started = []
+    saved = (sys.argv, app.subprocess.Popen, app._exe, os.environ.get(app._STARTED), app._libs_message)
+    app.subprocess.Popen = lambda *a, **k: started.append(a)
+    app._exe = lambda *a, **k: me
+    app._libs_message = lambda exe: None  # it runs ldd, through the Popen replaced above
+    try:
+        sys.argv = [me[:-4] if me.endswith(".exe") else me]  # pip's script drops ".exe"
+        os.environ[app._STARTED] = app._child_env(me)[app._STARTED]
+        try:
+            app.main()
+            check(False, "a launcher started as the app went on")
+        except SystemExit as e:
+            check(e.code == app._HOWTO, "a launcher started as the app does not say how to install it")
+        check(not started, "a launcher started as the app started something")
+        # started by something else (the app ran a program that calls the launcher): it goes on
+        os.environ[app._STARTED] = os.path.join(real, NAME)
+        app._exe = lambda *a, **k: os.path.join(real, NAME)
+        check(app.main() == 0 and len(started) == 1, "the launcher did not start the app")
+        check(started[0][0] == [os.path.join(real, NAME)], f"started {started[0]}")
+    finally:
+        sys.argv, app.subprocess.Popen, app._exe = saved[:3]
+        app._libs_message = saved[4]
+        if saved[3] is None:
+            os.environ.pop(app._STARTED, None)
+        else:
+            os.environ[app._STARTED] = saved[3]
+
 # ── the address ───────────────────────────────────────────────────────────
 real = ow._is_windows
 try:
