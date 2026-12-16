@@ -562,7 +562,8 @@ impl Calc {
                 .unwrap_or(300),
             recover_at: std::time::Instant::now(),
             csv_kind: "utf_8_bom_comma",
-            recent_symbols: Vec::new(),
+            sym_quick: Vec::new(),
+            sym_menu: None,
             recent_fonts: Vec::new(),
             dark: ui::dark_at_start(),
             auto_calc: true,
@@ -2486,6 +2487,7 @@ impl Calc {
         self.menu_rib = None;
         self.menu_direct = false;
         self.border_pal = None;
+        self.sym_menu = None;
     }
 
     /// リボンのボタンから命令を出す。**押したボタンの場所を控えてから**
@@ -2521,7 +2523,7 @@ impl Calc {
 
     /// A drop-down list, menu or palette that a ribbon button opens is showing
     pub(crate) fn list_open(&self) -> bool {
-        self.pick.is_some() || self.menu_rib.is_some() || self.border_pal.is_some() || self.gallery_open
+        self.pick.is_some() || self.menu_rib.is_some() || self.border_pal.is_some() || self.gallery_open || self.sym_menu.is_some()
     }
 
     /// **このセルは保護で堰き止められるか。** 保護していないなら誰でも書ける。

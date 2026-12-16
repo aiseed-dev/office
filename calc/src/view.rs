@@ -5992,6 +5992,7 @@ impl Render for Calc {
             .children(border_palette)
             .children(pick_panel)
             .children(rib_menu)
+            .children(self.symbol_menu_view(&chrome, us, cx))
             .child({
                 let origin = self.root_origin.clone();
                 gpui::canvas(move |b: gpui::Bounds<gpui::Pixels>, _, _| {

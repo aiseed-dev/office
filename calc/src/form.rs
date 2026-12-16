@@ -26,6 +26,7 @@ pub(crate) enum FormData {
     PasteSpecial(crate::pastedlg::PasteDlg),
     Color(crate::colordlg::ColorDlg),
     Protect(crate::protdlg::ProtDlg),
+    Symbol(crate::symboldlg::SymCalc),
 }
 
 /// An open dialog.
@@ -54,6 +55,7 @@ impl Form {
             FormData::HeaderFooter(d) => d.editor_of(self.focus).min(self.eds.len() - 1),
             FormData::Color(d) => d.editor_of(self.focus).min(self.eds.len() - 1),
             FormData::Protect(d) => d.editor_of(self.focus).min(self.eds.len() - 1),
+            FormData::Symbol(d) => d.editor_of(self.focus).min(self.eds.len() - 1),
             FormData::Dedup(_) | FormData::MoveCopy(_) | FormData::CfManager(_) | FormData::NameMgr(_) | FormData::NamePaste(_) | FormData::PasteSpecial(_) => 0,
         }
     }
@@ -69,6 +71,7 @@ impl Form {
             FormData::NameEdit(d) => Some(&mut d.menu),
             FormData::Link(d) => Some(&mut d.menu),
             FormData::PageSetup(d) => Some(&mut d.menu),
+            FormData::Symbol(d) => Some(&mut d.dlg.menu),
             FormData::HeaderFooter(_) | FormData::Color(_) | FormData::Margins(_) | FormData::Protect(_) => None,
             FormData::NameMgr(_) | FormData::NamePaste(_) | FormData::Dedup(_) | FormData::MoveCopy(_) | FormData::PasteSpecial(_) => None,
         }
@@ -106,6 +109,10 @@ impl Calc {
 
     /// The text of a field changed.
     pub(crate) fn form_edited(&mut self) {
+        if matches!(self.form, Some(Form { data: FormData::Symbol(_), .. })) {
+            self.symbol_edited();
+            return;
+        }
         let Some(f) = self.form.as_mut() else { return };
         let i = f.focused_ed();
         match &mut f.data {
@@ -127,6 +134,10 @@ impl Calc {
 
     /// Enter: closes the list that is open, else OK.
     pub(crate) fn form_enter(&mut self, cx: &mut Context<Self>) {
+        // The Symbol window stays open after an insert
+        if self.symbol_enter(cx) {
+            return;
+        }
         if let Some(f) = self.form.as_mut() {
             if let Some(m) = f.menu_mut().filter(|m| **m != 0) {
                 *m = 0;
@@ -199,12 +210,16 @@ impl Calc {
             FormData::Margins(d) => f.focus = d.next_slot(f.focus, back),
             FormData::Color(d) => f.focus = d.next_slot(f.focus, back),
             FormData::Protect(d) => f.focus = d.next_slot(f.focus, back),
+            FormData::Symbol(d) => f.focus = d.next_slot(f.focus, back),
             FormData::CfManager(_) | FormData::NameMgr(_) | FormData::NamePaste(_) | FormData::Dedup(_) | FormData::MoveCopy(_) | FormData::PasteSpecial(_) => {}
         }
     }
 
     /// Up and Down.
     pub(crate) fn form_updown(&mut self, down: bool) {
+        if self.symbol_key(if down { face::symbols::Move::Down } else { face::symbols::Move::Up }) {
+            return;
+        }
         let sheets = self.book.sheets.len();
         let Some(f) = self.form.as_mut() else { return };
         match &mut f.data {
@@ -221,7 +236,7 @@ impl Calc {
             FormData::HeaderFooter(_) => {}
             FormData::Margins(d) => d.step(f.focus, down, &mut f.eds),
             FormData::PasteSpecial(d) => d.step(down),
-            FormData::Protect(_) => {}
+            FormData::Protect(_) | FormData::Symbol(_) => {}
             FormData::Color(d) => d.step(f.focus, down, &mut f.eds),
             FormData::Link(d) => d.step(f.focus, down, sheets),
             FormData::NameEdit(d) => d.step(f.focus, down, sheets),
@@ -254,6 +269,8 @@ impl Calc {
             FormData::PasteSpecial(d) => self.paste_special_ok(d, cx),
             FormData::Color(d) => self.color_dlg_ok(d, f.eds, cx),
             FormData::Protect(d) => self.protect_ok(d, f.eds),
+            // OK does not close it: Enter inserts (see `symbol_enter`)
+            FormData::Symbol(_) => {}
         }
         // The Print page shows the page setup that was just set
         if self.file_view == 6 && self.print.is_some() && self.tab == 0 {
@@ -281,6 +298,7 @@ impl Calc {
             FormData::PasteSpecial(d) => Some(self.paste_special_view(d, ch, us, cx)),
             FormData::Color(d) => Some(self.color_dlg_view(d, f, ch, us, cx)),
             FormData::Protect(d) => Some(self.protect_view(d, f, ch, us, cx)),
+            FormData::Symbol(d) => Some(self.symbol_view(d, f, ch, us, cx)),
         }
     }
 }

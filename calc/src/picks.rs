@@ -140,16 +140,6 @@ impl Calc {
                         ui::tf!("font_size_set_pt", ui::combo::size_label(pt)).into();
                 }
             }
-            "symbol" => {
-                // 打ちかけの続きに差し込む(セルを置き換えない)
-                self.input.insert(v);
-                self.dirty = true;
-                // **次に同じ物を探させない。** 新しい順に最大12
-                self.recent_symbols.retain(|x| x != v);
-                self.recent_symbols.insert(0, v.to_string());
-                self.recent_symbols.truncate(12);
-                self.status = ui::tf!("inserted_enter_commits", v).into();
-            }
             // 名前の適用範囲(2段目)。**ここで初めて名前を入れる** —
             // 途中でやめたら何も残らない
             "name-scope" => {
@@ -284,34 +274,6 @@ impl Calc {
             }
             // 名前を式へ差し込む。**打っている所に入れる**(末尾ではない)。
             // まだ式を始めていなければ「=」から始めてあげる
-            // 記号: 組を選ぶ → その組の字を一字ずつ並べ直す
-            "symbol-group" => {
-                if v.starts_with("type_unicode") {
-                    self.prompt = Some(("symbol-hex", Editor::new("")));
-                    return;
-                }
-                // 鍵は `symbols:recent` か `symbols:組の名`。字の並びは組から引き直す
-                let chars: String = if v == "symbols:recent" {
-                    self.recent_symbols.join(" ")
-                } else {
-                    let k = v.strip_prefix("symbols:").unwrap_or(v);
-                    symbol_groups()
-                        .iter()
-                        .find(|(key, _, _)| *key == k)
-                        .map(|(_, _, c)| (*c).to_string())
-                        .unwrap_or_default()
-                };
-                let at = self.pick.as_ref().map(|(_, a)| *a).unwrap_or_else(|| self.pop_anchor());
-                self.pick_kind = "symbol";
-                self.pick_note = Some(ui::t!("pick_character_put_formula").into());
-                self.pick = Some((
-                    // 字そのものの一覧 — 訳す物ではない
-                    plain(chars.split_whitespace().collect::<String>().chars()
-                        .map(|c| c.to_string())),
-                    at,
-                ));
-                return; // 2段目へ(閉じない)
-            }
             "paste-name" => {
                 // 鍵は `name:名前` か `table:名前` — 名前は鍵から取り出す
                 let name = v
@@ -4251,28 +4213,6 @@ impl Calc {
                 };
             }
             // 文字の色・塗りの直指定(RRGGBB)。空 Enter = 自動/塗りなし
-            // Unicode の 16 進で記号を入れる(本家の「文字コード」欄)
-            "symbol-hex" => {
-                let t = text.trim().trim_start_matches("U+").trim_start_matches("u+");
-                match u32::from_str_radix(t, 16).ok().and_then(char::from_u32) {
-                    Some(ch) => {
-                        let s = ch.to_string();
-                        self.input.insert(&s);
-                        self.dirty = true;
-                        self.recent_symbols.retain(|x| *x != s);
-                        self.recent_symbols.insert(0, s.clone());
-                        self.recent_symbols.truncate(12);
-                        self.status =
-                            ui::tf!("inserted_u", s, t.to_uppercase()).into();
-                    }
-                    None => {
-                        // **黙って何も入れない、をしない**
-                        self.status =
-                            ui::t!("cant_read_unicode_hexadecimal").into();
-                        self.prompt = Some(("symbol-hex", Editor::new(t)));
-                    }
-                }
-            }
             "font-color-rgb" | "fill-color-rgb" => {
                 let is_font = kind == "font-color-rgb";
                 let t = text.trim().trim_start_matches('#').to_uppercase();

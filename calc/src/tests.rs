@@ -5594,49 +5594,64 @@ mod flash_fill_tests {
 #[cfg(test)]
 mod symbol_watch_tests {
     use crate::*;
+    use crate::form::{Form, FormData};
 
+    /// The ribbon button opens Euro-Office's menu of 25 quick symbols and "More symbols", which
+    /// opens the modal window. A double-click inserts and keeps the window open, and the symbol
+    /// goes to the recent list that a new Calc reads back from settings.toml.
     #[gpui::test]
-    fn symbols_are_chosen_by_set_then_character_with_recents_first(cx: &mut gpui::TestAppContext) {
+    fn the_symbol_menu_has_25_quick_symbols_and_more_symbols_opens_the_window(cx: &mut gpui::TestAppContext) {
+        use face::symbols::Ev;
+        use ui::symboldlg::Host;
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         c.update(cx, |this, cx| {
             this.run_cmd("inssymbol", cx);
-            let (items, _) = this.pick.clone().expect("組の一覧が出ない");
-            // 鍵は `symbols:組の名`、見出しは「組の名: 字たち」
-            assert!(items.iter().any(|(k, _)| k == "symbols:common_business_forms"), "組が出ていない");
-            assert!(items.iter().any(|(k, _)| k.starts_with("type_unicode")), "16進の口が無い");
-            assert!(!items.iter().any(|(k, _)| k == "symbols:recent"), "まだ何も使っていない");
-
-            // 組を選ぶと字が一つずつ並ぶ
-            this.apply_pick("symbols:marks", cx);
-            let (chars, _) = this.pick.clone().expect("字の一覧が出ない");
-            assert_eq!(chars[0].0, "○", "一字ずつになっていない: {chars:?}");
-
-            // 選ぶと式に入り、最近使った分に積まれる
-            this.apply_pick("★", cx);
-            assert!(this.input.text().contains('★'), "差し込まれていない");
-            assert_eq!(this.recent_symbols.first().map(|s| s.as_str()), Some("★"));
-
-            this.run_cmd("inssymbol", cx);
-            let (items, _) = this.pick.clone().unwrap();
-            assert_eq!(items[0].0, "symbols:recent", "最近使った分が先に出ない");
+            assert!(this.sym_menu.is_some(), "the menu did not open");
+            assert_eq!(this.sym_quick.len(), 25);
+            this.sym_event(Ev::More, cx);
+            assert!(this.sym_menu.is_none());
+            let Some(Form { data: FormData::Symbol(d), .. }) = this.form.as_ref() else { panic!("no window") };
+            assert!(!d.dlg.shortcuts, "calc has no shortcut column");
+            assert_eq!(d.dlg.cols(), 13);
+            assert_eq!(d.dlg.rows(), 4);
         });
     }
 
-    // 家の作法の日本語の試験名。ラテン大文字で始まるので non_snake_case が
-    // 鳴る — **その場で許す**(まとめて消すと製品の命名まで見なくなる)
-    #[allow(non_snake_case)]
     #[gpui::test]
-    fn a_unicode_hex_code_inserts_a_symbol_and_bad_input_is_refused(cx: &mut gpui::TestAppContext) {
+    fn a_symbol_opens_the_editor_at_the_end_and_a_new_calc_keeps_the_recent_list(cx: &mut gpui::TestAppContext) {
+        use face::symbols::{Area, Ev};
+        use ui::symboldlg::Host;
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         c.update(cx, |this, cx| {
-            this.prompt = Some(("symbol-hex", Editor::new("3012")));
-            this.finish_prompt(cx);
-            assert!(this.input.text().contains('〒'), "U+3012 が入っていない");
-
-            this.prompt = Some(("symbol-hex", Editor::new("ゆうびん")));
-            this.finish_prompt(cx);
-            assert!(this.status.contains("Unicode が読めません"), "黙って流した: {}", this.status);
-            assert!(this.prompt.is_some(), "打ち直させていない");
+            this.sheet_mut().set(Pos::parse("A1").unwrap(), Cell::input("abc"));
+            this.cursor = Pos::parse("A1").unwrap();
+            this.sync_input();
+            assert!(!this.editing(), "the cell is not being edited");
+            this.open_symbol_dialog();
+            // Find 〒 in the grid of the first font that has it and double-click it
+            let Some(Form { data: FormData::Symbol(d), .. }) = this.form.as_mut() else { panic!("no window") };
+            let fonts = crate::symboldlg::font_names();
+            let Some(font) = fonts.iter().find(|n| crate::symboldlg::codes_of(n).binary_search(&0x3012).is_ok()).cloned() else { return };
+            d.dlg.apply(Ev::PickFont(font.clone()), &crate::symboldlg::codes_of);
+            let i = d.dlg.glyphs.index_of(0x3012).expect("the font has it");
+            this.sym_event(Ev::Cell(Area::Grid, i, 1000), cx);
+            this.sym_event(Ev::Cell(Area::Grid, i, 1100), cx);
+            assert_eq!(this.input.text(), "abc〒", "appended at the end of the old content");
+            assert!(this.dirty);
+            assert!(matches!(this.form, Some(Form { data: FormData::Symbol(_), .. })), "the window stays open");
+            // The special tab inserts without a font and is not remembered
+            this.sym_event(Ev::Tab(true), cx);
+            this.sym_event(Ev::Special(6, 2000), cx);
+            this.sym_event(Ev::Special(6, 2100), cx);
+            assert!(this.input.text().ends_with('\u{A0}'));
+        });
+        // A new Calc reads the list back
+        let c2 = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c2.update(cx, |this, _| {
+            this.open_symbol_dialog();
+            let Some(Form { data: FormData::Symbol(d), .. }) = this.form.as_ref() else { panic!("no window") };
+            assert_eq!(d.dlg.recents.first().map(|r| r.code), Some(0x3012));
+            assert!(!d.dlg.recents.iter().any(|r| r.code == 0xA0), "special characters are not remembered");
         });
     }
 

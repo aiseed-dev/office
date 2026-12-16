@@ -12,11 +12,12 @@ pub(crate) struct PopState {
     pal: bool,
     gallery: bool,
     zoom: bool,
+    sym: bool,
 }
 
 impl PopState {
     fn count(&self) -> u8 {
-        self.rib as u8 + self.pick as u8 + self.pal as u8 + self.gallery as u8 + self.zoom as u8
+        self.rib as u8 + self.pick as u8 + self.pal as u8 + self.gallery as u8 + self.zoom as u8 + self.sym as u8
     }
 }
 
@@ -28,6 +29,7 @@ impl Calc {
             pal: self.border_pal.is_some(),
             gallery: self.gallery_open,
             zoom: self.zoom_open,
+            sym: self.sym_menu.is_some(),
         }
     }
 
@@ -44,6 +46,9 @@ impl Calc {
         }
         self.gallery_open = st.gallery;
         self.zoom_open = st.zoom;
+        if !st.sym {
+            self.sym_menu = None;
+        }
     }
 
     /// Esc: closes every drop-down; true when one was open.
@@ -84,6 +89,7 @@ impl Calc {
                 pal: cur.pal && !prev.pal,
                 gallery: cur.gallery && !prev.gallery,
                 zoom: cur.zoom && !prev.zoom,
+                sym: cur.sym && !prev.sym,
             };
             if fresh.count() > 0 {
                 self.pop_set(fresh);

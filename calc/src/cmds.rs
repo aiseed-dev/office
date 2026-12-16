@@ -3250,25 +3250,9 @@ impl Calc {
                     self.status = ui::t!("table_style_pick_one").into();
                 }
             }
-            // 記号を挿入: 一覧から選んで**数式バーへ**差し込む(セルは置き換えない)
-            // 記号。**分類で選んでから字を選ぶ**(平らに並べると探せない)。
-            // 最近使った分は先頭に出す。無い字は 16 進で打てる
-            "inssymbol" => {
-                let at = self.pop_anchor();
-                // **鍵はどの組かだけ** — 字の並びは picks.rs が組から引き直す
-                let mut items: Vec<(String, String)> = Vec::new();
-                if !self.recent_symbols.is_empty() {
-                    let chars = self.recent_symbols.join(" ");
-                    items.push(("symbols:recent".into(), ui::tf!("recently_used", chars)));
-                }
-                for (key, label, chars) in symbol_groups() {
-                    items.push((format!("symbols:{key}"), format!("{label}: {chars}")));
-                }
-                items.extend(menu(&[ui::item!("type_unicode_e_g")]));
-                self.pick_kind = "symbol-group";
-                self.pick_note = Some(ui::t!("symbols_pick_group_see").into());
-                self.pick = Some((items, at));
-            }
+            // Insert symbol: Euro-Office's menu of the 25 quick symbols and "More symbols"
+            // (the window), which insert into the cell editor. See symboldlg.rs
+            "inssymbol" => self.open_symbol_menu(),
             // 文章と同じ id。表は挿入タブと共同編集タブの両方から呼びます
             "co-addcomment" | "addcomment" => {
                 self.commit();

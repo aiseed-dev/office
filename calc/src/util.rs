@@ -158,22 +158,6 @@ pub(crate) fn text_px(text: &str, size_px: f32) -> f32 {
     units * size_px * 0.52 + 14.0
 }
 
-/// 記号の組(分類名, 文字たち)。**帳票で本当に打つものを先に**。
-/// 本家は Unicode の「範囲」で切るが、それは字典の切り方で、
-/// 帳票を書く人の探し方ではない(通貨より先に 〒 や ㈱ が要る)
-pub(crate) fn symbol_groups() -> Vec<(&'static str, &'static str, &'static str)> {
-    vec![
-        row(ui::item!("common_business_forms"), "〒℡№㈱㈲〆※‰°′″"),
-        row(ui::item!("marks"), "○●◎△▲▽▼□■◇◆☆★×✓☑☐"),
-        row(ui::item!("arrows"), "→←↑↓⇒⇐⇔↔↗↘↙↖"),
-        row(ui::item!("circled_numbers"), "①②③④⑤⑥⑦⑧⑨⑩⑪⑫"),
-        row(ui::item!("currency"), "¥＄€£¢₩₹"),
-        row(ui::item!("maths"), "±×÷≠≒≦≧∞√∑∫"),
-        row(ui::item!("brackets_separators"), "「」『』【】〔〕・…‥※〜"),
-        row(ui::item!("greek"), "αβγδεζηθλμπστφω"),
-    ]
-}
-
 // **一覧の位置決めは face::combo に移しました**(2026-08-20。SEKKEI
 // 「リボンのドロップダウンを1つの仕組みにする」の手順1)。writer にも
 // 同じ形で効かせるためで、gpui を持たない層に置いてあります

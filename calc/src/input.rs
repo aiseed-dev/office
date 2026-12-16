@@ -603,6 +603,10 @@ impl Calc {
             cx.notify();
             return;
         }
+        if self.symbol_key(face::symbols::Move::Left) {
+            cx.notify();
+            return;
+        }
         if self.form.is_some() {
             if let Some(e) = self.form_editor() { e.move_char(false, false); }
             cx.notify();
@@ -631,6 +635,10 @@ impl Calc {
     pub(crate) fn a_right(&mut self, _: &ui::Right, _: &mut Window, cx: &mut Context<Self>) {
         if self.sp_focus {
             self.sp_editor().move_char(true, false);
+            cx.notify();
+            return;
+        }
+        if self.symbol_key(face::symbols::Move::Right) {
             cx.notify();
             return;
         }
@@ -939,6 +947,10 @@ impl Calc {
             cx.notify();
             return;
         }
+        if self.symbol_key(face::symbols::Move::Home) {
+            cx.notify();
+            return;
+        }
         if self.macro_dlg.is_some() {
             if let Some(p) = self.macro_dlg.as_mut().and_then(|d| d.code_mut()) {
                 p.home(false);
@@ -964,6 +976,10 @@ impl Calc {
         if self.sp_focus {
             let n = self.sp_editor_ref().text().len();
             self.sp_editor().move_to(n, false);
+            cx.notify();
+            return;
+        }
+        if self.symbol_key(face::symbols::Move::End) {
             cx.notify();
             return;
         }

@@ -48,6 +48,7 @@ pub(crate) use py::*;
 mod io;
 pub(crate) use io::*;
 mod picks;
+mod symboldlg;
 mod chartgal;
 // RPC は**ユニックスソケットが設計**(この機械の中だけ・ネイティブファースト)。
 // Windows ではソケットを開かない(`rpc::start` だけが `#[cfg(unix)]`)。
@@ -619,10 +620,11 @@ pub struct Calc {
     /// CSV に書き出すときの文字コードと区切り。**日本の会計ソフトは
     /// まだ CP932 のものがある** — UTF-8 固定だと渡せない
     pub(crate) csv_kind: &'static str,
-    /// 最近使った記号(新しい順・最大12)。**次に同じ物を探させない**
-    pub(crate) recent_symbols: Vec<String>,
-    /// 最近使った書体(新しい順・最大12)。書体の一覧の頭に出す。
-    /// recent_symbols と同じ器・同じ運び
+    /// The quick symbols of the ribbon menu (25, newest first, kept in settings.toml) and where
+    /// the menu stands while it is open
+    pub(crate) sym_quick: Vec<face::symbols::Recent>,
+    pub(crate) sym_menu: Option<(f32, f32)>,
+    /// 最近使った書体(新しい順・最大12)。書体の一覧の頭に出す
     pub(crate) recent_fonts: Vec<String>,
     /// 最後に控えを取った時刻
     pub(crate) recover_at: std::time::Instant,

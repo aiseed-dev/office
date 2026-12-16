@@ -238,6 +238,8 @@ enum Step {
     Border(String),
     /// A cell style of the gallery
     Style(String),
+    /// A cell of the quick symbol menu (its number) or "more" (opens the Symbol window)
+    Sym(String),
 }
 
 /// What is open after an opener and some steps.
@@ -247,6 +249,8 @@ enum Shown {
     Rib(&'static str, Vec<(String, String, bool, bool)>),
     Border(Vec<(String, String)>),
     Gallery(Vec<(String, String)>),
+    /// The quick symbol menu of the Insert symbol button
+    Sym(Vec<(String, String)>),
     Nothing,
 }
 
@@ -266,6 +270,11 @@ fn shown(this: &Calc) -> Shown {
     if this.gallery_open {
         return Shown::Gallery(this.style_entries().into_iter().map(|e| (e.key, e.label)).collect());
     }
+    if this.sym_menu.is_some() {
+        let mut v: Vec<(String, String)> = (0..this.sym_quick.len()).map(|i| (i.to_string(), format!("quick symbol {i}"))).collect();
+        v.push(("more".into(), "More symbols".into()));
+        return Shown::Sym(v);
+    }
     if this.pick.is_some() {
         return Shown::Pick(this.pick_kind, this.pick_visible());
     }
@@ -280,6 +289,10 @@ fn apply_step(this: &mut Calc, window: &mut gpui::Window, cx: &mut gpui::Context
         }
         Step::Menu(id) => this.menu_action(id, window, cx),
         Step::Border(k) => this.border_pal_pick(k, cx),
+        Step::Sym(k) => {
+            use ui::symboldlg::Host;
+            this.sym_event(if k == "more" { face::symbols::Ev::More } else { face::symbols::Ev::Quick(k.parse().unwrap_or(0)) }, cx);
+        }
         Step::Style(k) => {
             this.gallery_open = false;
             this.apply_style(k);
@@ -349,6 +362,7 @@ fn run_list_sweep_once(cx: &mut gpui::TestAppContext) -> ListSeen {
             Shown::Rib(k, v) => (format!("menu:{k}"), v),
             Shown::Border(v) => ("border".into(), v.into_iter().map(|(a, b)| (a, b, true, false)).collect()),
             Shown::Gallery(v) => ("styles".into(), v.into_iter().map(|(a, b)| (a, b, true, false)).collect()),
+            Shown::Sym(v) => ("sym".into(), v.into_iter().map(|(a, b)| (a, b, true, false)).collect()),
         };
         seen.opened_by.entry(opener).or_insert_with(|| name.clone());
         let kind_only = name.split_once(':').map(|(_, k)| k.to_string()).unwrap_or_else(|| name.clone());
@@ -362,6 +376,8 @@ fn run_list_sweep_once(cx: &mut gpui::TestAppContext) -> ListSeen {
                     Step::Menu(sid.to_string())
                 } else if name == "border" {
                     Step::Border(sid.to_string())
+                } else if name == "sym" {
+                    Step::Sym(sid.to_string())
                 } else {
                     Step::Style(sid.to_string())
                 }
@@ -395,7 +411,7 @@ fn run_list_sweep_once(cx: &mut gpui::TestAppContext) -> ListSeen {
             let c = fresh(cx);
             let (follow, opened) = with(&win, &c, cx, |this, window, cx| {
                 act(this, window, cx);
-                let again = this.pick.is_some() || this.menu_rib.is_some() || this.border_pal.is_some() || this.gallery_open;
+                let again = this.pick.is_some() || this.menu_rib.is_some() || this.border_pal.is_some() || this.gallery_open || this.sym_menu.is_some();
                 (again, opened_something(this))
             });
             if follow && path.len() < 3 {
