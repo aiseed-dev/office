@@ -18,6 +18,8 @@ pub const MAX_RECENT: usize = 36;
 pub const MAX_QUICK: usize = 25;
 /// Two clicks on one cell within this time are a double-click
 pub const DOUBLE_MS: u64 = 300;
+/// Rows of the special list that show at the default size (301 px of 22 px rows)
+pub const SPECIAL_ROWS: usize = 13;
 /// Height of the grid box at the default size of the window (4 rows)
 pub const GRID_H: f32 = 134.0;
 
@@ -281,6 +283,8 @@ pub struct SymbolDlg {
     pub recent_sel: Option<usize>,
     pub recents: Vec<Recent>,
     pub special_sel: usize,
+    /// First row of the special list that shows
+    pub special_top: usize,
     /// The writer window has the shortcut column
     pub shortcuts: bool,
     /// The size of the window (px)
@@ -290,6 +294,12 @@ pub struct SymbolDlg {
     pub menu: u8,
     /// The filter typed in the open drop-down
     pub menu_filter: String,
+    /// First row of the open drop-down that shows
+    pub menu_top: usize,
+    /// Where the window stands, as the move from the middle of the editor (px), and the
+    /// pointer and window position when a drag of the title started
+    pub pos: (f32, f32),
+    drag: Option<(f32, f32, f32, f32)>,
     /// (area, index, time in ms) of the last click, for the double-click
     last_click: Option<(u8, usize, u64)>,
 }
@@ -306,11 +316,15 @@ impl SymbolDlg {
             recent_sel: None,
             recents,
             special_sel: 0,
+            special_top: 0,
             shortcuts,
             w: WIDTH,
             h: HEIGHT + SPECIAL_EXTRA,
             menu: 0,
             menu_filter: String::new(),
+            menu_top: 0,
+            pos: (0.0, 0.0),
+            drag: None,
             last_click: None,
         }
     }
@@ -481,12 +495,179 @@ impl SymbolDlg {
             Move::Home => 0,
             Move::End => n - 1,
         };
+        if self.special_sel < self.special_top {
+            self.special_top = self.special_sel;
+        } else if self.special_sel >= self.special_top + SPECIAL_ROWS {
+            self.special_top = self.special_sel + 1 - SPECIAL_ROWS;
+        }
+    }
+
+    /// Columns of the grid at the size of the window
+    pub fn cols(&self) -> usize {
+        cols(self.w - 32.0)
+    }
+
+    /// Rows of the grid at the size of the window
+    pub fn rows(&self) -> usize {
+        rows(grid_height(self.h, true))
     }
 
     /// The size of the window with the default kept as the least
     pub fn set_size(&mut self, w: f32, h: f32) {
         self.w = w.max(WIDTH);
         self.h = h.max(HEIGHT + SPECIAL_EXTRA);
+    }
+}
+
+/// What the drawing tells the window to do (`ui::symboldlg`)
+#[derive(Clone, Debug, PartialEq)]
+pub enum Ev {
+    /// The special characters tab (true) or the symbols tab
+    Tab(bool),
+    /// A press on a cell of the grid or the recent row, with the time in ms
+    Cell(Area, usize, u64),
+    /// A press on a row of the special list
+    Special(usize, u64),
+    /// Opens (1 font, 2 range) or closes (0) a drop-down
+    OpenMenu(u8),
+    PickFont(String),
+    PickRange(usize),
+    FocusCode,
+    Insert,
+    Close,
+    /// The grid scroll bar moved to this first row
+    ScrollTo(usize),
+    /// The wheel over the grid, in rows
+    ScrollRows(isize),
+    /// The wheel over an open drop-down, in rows
+    MenuScroll(isize),
+    DragStart(f32, f32),
+    DragTo(f32, f32),
+    DragEnd,
+    /// A cell of the ribbon's quick menu, and its last item "More symbols". These come from
+    /// the menu, not from the window, so [`SymbolDlg::apply`] ignores them.
+    Quick(usize),
+    More,
+}
+
+/// What the host does after an event
+#[derive(Clone, Debug, PartialEq)]
+pub enum Out {
+    Nothing,
+    /// Insert this symbol. `font` is the font of the grid or the recent cell and is `None`
+    /// for a special character (the text keeps its font). `remember` puts it in the recent
+    /// and quick lists, which special characters do not.
+    Insert { code: u32, font: Option<String>, remember: bool },
+    Close,
+    /// The keys go to the code field
+    FocusCode,
+    /// The font or the selection changed: the code field shows `code_field_text`
+    Changed,
+}
+
+impl SymbolDlg {
+    /// Applies an event of the drawing. `codes_of` gives the cmap codes of a font by name.
+    pub fn apply(&mut self, ev: Ev, codes_of: &dyn Fn(&str) -> Vec<u32>) -> Out {
+        let (cols, rows) = (self.cols(), self.rows());
+        match ev {
+            Ev::Tab(sp) => {
+                self.special_tab = sp;
+                self.menu = 0;
+                Out::Nothing
+            }
+            Ev::Cell(area, i, now) => {
+                self.menu = 0;
+                self.pick(area, i);
+                let dbl = self.click(if area == Area::Grid { 0 } else { 1 }, i, now);
+                if dbl {
+                    return self.insert_chosen();
+                }
+                Out::Changed
+            }
+            Ev::Special(i, now) => {
+                self.special_sel = i.min(SPECIAL.len() - 1);
+                if self.click(2, i, now) {
+                    return self.insert_chosen();
+                }
+                Out::Nothing
+            }
+            Ev::OpenMenu(m) => {
+                self.menu = if self.menu == m { 0 } else { m };
+                self.menu_filter.clear();
+                self.menu_top = 0;
+                if self.menu == 0 { Out::Nothing } else { Out::FocusCode }
+            }
+            Ev::PickFont(name) => {
+                self.menu = 0;
+                let keep = self.selected_code();
+                let codes = codes_of(&name);
+                self.set_font(&name, &codes, keep);
+                self.in_recent = false;
+                self.keep_in_view(cols, rows);
+                Out::Changed
+            }
+            Ev::PickRange(slot) => {
+                self.menu = 0;
+                self.goto_range(slot, cols);
+                self.clamp_top(cols, rows);
+                Out::Changed
+            }
+            Ev::FocusCode => {
+                self.menu = 0;
+                Out::FocusCode
+            }
+            Ev::Insert => self.insert_chosen(),
+            Ev::Close => Out::Close,
+            Ev::ScrollTo(r) => {
+                self.top = r;
+                self.clamp_top(cols, rows);
+                Out::Nothing
+            }
+            Ev::ScrollRows(d) => {
+                self.scroll(d, cols, rows);
+                Out::Nothing
+            }
+            Ev::MenuScroll(d) => {
+                if self.special_tab && self.menu == 0 {
+                    let max = SPECIAL.len() - SPECIAL_ROWS;
+                    self.special_top = ((self.special_top as isize + d).max(0) as usize).min(max);
+                } else {
+                    self.menu_top = (self.menu_top as isize + d).max(0) as usize;
+                }
+                Out::Nothing
+            }
+            Ev::DragStart(x, y) => {
+                self.drag = Some((x, y, self.pos.0, self.pos.1));
+                Out::Nothing
+            }
+            Ev::DragTo(x, y) => {
+                if let Some((x0, y0, px, py)) = self.drag {
+                    self.pos = (px + x - x0, py + y - y0);
+                }
+                Out::Nothing
+            }
+            Ev::DragEnd => {
+                self.drag = None;
+                Out::Nothing
+            }
+            Ev::Quick(_) | Ev::More => Out::Nothing,
+        }
+    }
+
+    pub fn dragging(&self) -> bool {
+        self.drag.is_some()
+    }
+
+    /// The Insert button, Enter and a double-click
+    pub fn insert_chosen(&self) -> Out {
+        if self.special_tab {
+            let sp = &SPECIAL[self.special_sel.min(SPECIAL.len() - 1)];
+            return Out::Insert { code: sp.code, font: None, remember: false };
+        }
+        match self.chosen() {
+            Some((code, font)) => Out::Insert { code, font: Some(font).filter(|f| !f.is_empty()), remember: true },
+            None => Out::Nothing,
+        }
     }
 }
 
@@ -617,6 +798,32 @@ mod tests {
         assert!(!d.click(0, 6, 2000));
         assert!(!d.click(0, 6, 2400));
         assert!(!d.click(0, 7, 2500));
+    }
+
+    #[test]
+    fn events_choose_insert_and_keep_the_window_open() {
+        let font_codes = |_: &str| -> Vec<u32> { (0x20..=0x7E).chain([0x3012]).collect() };
+        let mut d = dlg();
+        // A double-click on the 〒 cell inserts it with the font of the grid
+        assert_eq!(d.apply(Ev::Cell(Area::Grid, 95, 100), &font_codes), Out::Changed);
+        assert_eq!(d.apply(Ev::Cell(Area::Grid, 95, 200), &font_codes), Out::Insert { code: 0x3012, font: Some("Test".into()), remember: true });
+        // A special character has no font and is not remembered
+        d.apply(Ev::Tab(true), &font_codes);
+        d.apply(Ev::Special(6, 1000), &font_codes);
+        assert_eq!(d.insert_chosen(), Out::Insert { code: 0xA0, font: None, remember: false });
+        // Choosing a font lists the codes of that font and keeps the selection when it has it
+        d.apply(Ev::Tab(false), &font_codes);
+        d.apply(Ev::OpenMenu(1), &font_codes);
+        assert_eq!(d.menu, 1);
+        d.apply(Ev::PickFont("Other".into()), &font_codes);
+        assert_eq!((d.menu, d.font.as_str(), d.glyphs.len()), (0, "Other", 96));
+        assert_eq!(d.selected_code(), Some(0x3012));
+        // The title drag moves the window
+        d.apply(Ev::DragStart(10.0, 10.0), &font_codes);
+        d.apply(Ev::DragTo(30.0, 5.0), &font_codes);
+        d.apply(Ev::DragEnd, &font_codes);
+        d.apply(Ev::DragTo(99.0, 99.0), &font_codes);
+        assert_eq!(d.pos, (20.0, -5.0));
     }
 
     #[test]
