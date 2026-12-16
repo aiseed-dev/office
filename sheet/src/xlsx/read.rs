@@ -375,7 +375,7 @@ pub(super) fn sheet_view(e: &quick_xml::events::BytesStart, sh: &mut Sheet) {
     sh.view_extra = [
         "showZeros", "showRowColHeaders", "showOutlineSymbols", "view", "zoomScaleNormal",
         "zoomScaleSheetLayoutView", "zoomScalePageLayoutView", "defaultGridColor", "colorId",
-        "showRuler", "showWhiteSpace", "windowProtection",
+        "showRuler", "showWhiteSpace", "windowProtection", "tabSelected", "topLeftCell",
     ]
     .iter()
     .filter_map(|k| attr(e, k).map(|v| (k.to_string(), v)))
@@ -2240,32 +2240,40 @@ fn resolve_theme_colours(sh: &mut Sheet, theme: &[String]) {
         let (i, tint) = rest.split_once(':')?;
         Some(book::theme::resolve(theme, i.parse().ok()?, tint.parse().unwrap_or(0.0)))
     };
+    let mut seen: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
     if let Some(c) = &sh.tab_color {
         if c.starts_with("theme:") {
-            sh.tab_color = rgb(c).map(|c| format!("FF{c}"));
+            let old = c.clone();
+            sh.tab_color = rgb(&old).map(|c| format!("FF{c}"));
+            if let Some(n) = &sh.tab_color {
+                seen.entry(n.clone()).or_insert(old);
+            }
         }
     }
-    fn fix(k: &mut book::CondKind, rgb: &dyn Fn(&str) -> Option<String>) {
+    fn fix(k: &mut book::CondKind, rgb: &dyn Fn(&str) -> Option<String>, seen: &mut std::collections::BTreeMap<String, String>) {
         match k {
             book::CondKind::Bar(c) => {
                 if let Some(x) = rgb(c) {
+                    seen.entry(x.clone()).or_insert(c.clone());
                     *c = x;
                 }
             }
             book::CondKind::Scale(a, m, b) => {
                 for c in [Some(a), m.as_mut(), Some(b)].into_iter().flatten() {
                     if let Some(x) = rgb(c) {
+                        seen.entry(x.clone()).or_insert(c.clone());
                         *c = x;
                     }
                 }
             }
-            book::CondKind::Graded(b, _) => fix(b, rgb),
+            book::CondKind::Graded(b, _) => fix(b, rgb, seen),
             _ => {}
         }
     }
     for r in &mut sh.cond {
-        fix(&mut r.kind, &rgb);
+        fix(&mut r.kind, &rgb, &mut seen);
     }
+    sh.theme_colors.extend(seen);
 }
 
 /// `xl/worksheets/sheet23.xml` → 23。**数として**並べ替えるための鍵。
@@ -3422,6 +3430,51 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                 }
             }
         }
+        // `sheetPr` (what the model does not hold), the data consolidation and the
+        // selection of the sheet view
+        if let Some(a) = s.find("<sheetPr") {
+            let end = element_end(&s, a, "sheetPr");
+            let el = &s[a..end];
+            sh.sheet_pr = tag_attrs(el.split('>').next().unwrap_or("").trim_end_matches('/'))
+                .into_iter().filter(|(k, _)| k != "xmlns").collect();
+            for (tag, out) in [("<outlinePr", &mut sh.outline_pr), ("<pageSetUpPr", &mut sh.page_setup_pr)] {
+                if let Some(i) = el.find(tag) {
+                    let t = &el[i..];
+                    let t = &t[..t.find('>').unwrap_or(t.len())];
+                    *out = tag_attrs(t.trim_end_matches('/'));
+                }
+            }
+            sh.page_setup_pr.retain(|(k, _)| k != "fitToPage");
+        }
+        if let Some(a) = s.find("<dataConsolidate") {
+            let z = element_end(&s, a, "dataConsolidate");
+            sh.data_consolidate = Some(strip_rev_attrs(&s[a..z]));
+        }
+        if let Some(a) = s.find("<sheetView ") {
+            let z = element_end(&s, a, "sheetView");
+            let el = &s[a..z];
+            if let Some(gt) = el.find('>') {
+                if !el[..gt].ends_with('/') {
+                    let mut kept: Vec<String> = Vec::new();
+                    let inner = &el[gt + 1..];
+                    for tag in ["pane", "selection"] {
+                        let open = format!("<{tag}");
+                        let mut from = 0;
+                        while let Some(i) = inner[from..].find(&open) {
+                            let i = from + i;
+                            let e = element_end(inner, i, tag);
+                            let t = &inner[i..e];
+                            // A frozen pane is rebuilt from the model
+                            if !(tag == "pane" && (t.contains(r#"state="frozen""#) || t.contains(r#"state="frozenSplit""#))) {
+                                kept.push(strip_rev_attrs(t));
+                            }
+                            from = e;
+                        }
+                    }
+                    sh.view_children = (sh.freeze, kept);
+                }
+            }
+        }
         // The `ignoredErrors` element is kept as written
         if let Some(a) = s.find("<ignoredErrors") {
             if let Some(z) = s[a..].find("</ignoredErrors>") {
@@ -3910,8 +3963,9 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
             // The formulas are children, so the rule is gathered until its end
             let mut dv: Option<book::Validation> = None;
             let mut dv_sq = String::new();
+            let mut dv_x: Vec<(String, String)> = Vec::new();
             let mut in_f: u8 = 0; // 1 = formula1, 2 = formula2, 3 = sqref
-            let read_attrs = |e: &quick_xml::events::BytesStart| -> (book::Validation, String) {
+            let read_attrs = |e: &quick_xml::events::BytesStart| -> (book::Validation, String, Vec<(String, String)>) {
                 let a = |k: &str| attr(e, k).unwrap_or_default();
                 let input = {
                     let (t, b) = (a("promptTitle"), a("prompt"));
@@ -3935,9 +3989,13 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                         hide_arrow: attr(e, "showDropDown").as_deref() == Some("1"),
                     },
                     a("sqref"),
+                    ["imeMode", "showInputMessage", "showErrorMessage"]
+                        .iter()
+                        .filter_map(|k| attr(e, k).map(|v| (k.to_string(), v)))
+                        .collect(),
                 )
             };
-            let push = |sh: &mut book::Sheet, v: book::Validation, sq: &str| {
+            let push = |sh: &mut book::Sheet, v: book::Validation, sq: &str, extra: &[(String, String)]| {
                 // sqref can hold several ranges, separated by spaces
                 for part in sq.split_whitespace() {
                     let range = match part.split_once(':') {
@@ -3947,6 +4005,9 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                     if let Some(range) = range {
                         let mut v = v.clone();
                         v.range = range;
+                        if !extra.is_empty() {
+                            sh.dv_extra.insert(range, extra.to_vec());
+                        }
                         sh.validations.push(v);
                     }
                 }
@@ -3954,16 +4015,23 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
             loop {
                 match r.read_event_into(&mut buf) {
                     Ok(Event::Eof) | Err(_) => break,
+                    Ok(Event::Start(e)) if local(e.name().as_ref()) == b"dataValidations" => {
+                        sh.dv_window = ["xWindow", "yWindow"]
+                            .iter()
+                            .filter_map(|k| attr(&e, k).map(|v| (k.to_string(), v)))
+                            .collect();
+                    }
                     Ok(Event::Start(e)) if local(e.name().as_ref()) == b"dataValidation" => {
-                        let (v, sq) = read_attrs(&e);
+                        let (v, sq, x) = read_attrs(&e);
                         dv = Some(v);
                         dv_sq = sq;
+                        dv_x = x;
                     }
                     // An empty element is a rule without formulas (only
                     // messages, say); it is kept too
                     Ok(Event::Empty(e)) if local(e.name().as_ref()) == b"dataValidation" => {
-                        let (v, sq) = read_attrs(&e);
-                        push(&mut sh, v, &sq);
+                        let (v, sq, x) = read_attrs(&e);
+                        push(&mut sh, v, &sq, &x);
                     }
                     Ok(Event::Start(e)) if local(e.name().as_ref()) == b"formula1" => in_f = 1,
                     Ok(Event::Start(e)) if local(e.name().as_ref()) == b"formula2" => in_f = 2,
@@ -3984,7 +4052,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                             if let Some(mut v) = dv.take() {
                                 v.formula = v.formula.trim().to_string();
                                 v.formula2 = v.formula2.trim().to_string();
-                                push(&mut sh, v, &dv_sq);
+                                push(&mut sh, v, &dv_sq, &dv_x);
                             }
                         }
                         _ => {}
@@ -4041,27 +4109,45 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                     Ok(Event::Start(e)) | Ok(Event::Empty(e))
                         if local(e.name().as_ref()) == b"hyperlink" =>
                     {
-                        let p = attr(&e, "ref").and_then(|v| Pos::parse(&v));
+                        // `ref` can be a range; the link is on each cell of it (up to 2000)
+                        let cells: Vec<Pos> = match attr(&e, "ref") {
+                            Some(v) => match v.split_once(':') {
+                                Some((a, b)) => match (Pos::parse(a), Pos::parse(b)) {
+                                    (Some(a), Some(b)) if (b.row.saturating_sub(a.row) + 1) as u64 * (b.col.saturating_sub(a.col) + 1) as u64 <= 2000 => (a.row..=b.row)
+                                        .flat_map(|r| (a.col..=b.col).map(move |c| Pos::new(r, c)))
+                                        .collect(),
+                                    (Some(a), _) => vec![a],
+                                    _ => Vec::new(),
+                                },
+                                None => Pos::parse(&v).into_iter().collect(),
+                            },
+                            None => Vec::new(),
+                        };
                         let rid = attr(&e, "id");
-                        if let (Some(p), Some(t)) = (p, attr_un(&e, "tooltip")) {
-                            if !t.is_empty() {
-                                sh.link_tips.insert(p, t);
+                        let disp = attr_un(&e, "display").filter(|t| !t.is_empty());
+                        let tip = attr_un(&e, "tooltip").filter(|t| !t.is_empty());
+                        for p in &cells {
+                            if let Some(t) = &disp {
+                                sh.link_display.insert(*p, t.clone());
+                            }
+                            if let Some(t) = &tip {
+                                sh.link_tips.insert(*p, t.clone());
                             }
                         }
-                        match (p, rid) {
-                            (Some(p), Some(rid)) => {
-                                if let Some((_, _, target, _)) = rels
-                                    .iter()
-                                    .find(|(id, ty, _, ext)| {
-                                        *id == rid && ty.ends_with("/hyperlink") && *ext
-                                    })
-                                {
-                                    sh.links.insert(p, target.clone());
-                                }
-                            }
+                        let target = match (&rid, attr(&e, "location")) {
+                            (Some(rid), _) => rels
+                                .iter()
+                                .find(|(id, ty, _, ext)| id == rid && ty.ends_with("/hyperlink") && *ext)
+                                .map(|(_, _, t, _)| t.clone()),
                             // id が無く location だけ=帳面の中の場所。# 付きで持つ
-                            (Some(p), None) if attr(&e, "location").is_some() => {
-                                sh.links.insert(p, format!("#{}", attr(&e, "location").unwrap()));
+                            (None, Some(l)) => Some(format!("#{l}")),
+                            _ => None,
+                        };
+                        match (cells.is_empty(), target) {
+                            (false, Some(t)) => {
+                                for p in cells {
+                                    sh.links.insert(p, t.clone());
+                                }
                             }
                             _ => rep.note("ハイパーリンク(読めない形)"),
                         }
@@ -4263,6 +4349,8 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                 }
             }
         }
+        // The conditional formats are read after the first pass above
+        resolve_theme_colours(&mut sh, &theme_colors);
         book.sheets.push(sh);
         rep.sheets += 1;
     }

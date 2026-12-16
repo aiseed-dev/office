@@ -1153,6 +1153,29 @@ pub struct Sheet {
     /// The `ext` elements of the sheet's `extLst` that the model does not read (Excel 2010
     /// sparklines, slicers), as the file wrote them
     pub ext_raw: Vec<String>,
+    /// The visible text of a hyperlink (`hyperlink@display`)
+    pub link_display: BTreeMap<Pos, String>,
+    /// The colours of the sheet (tab, data bars, colour scales) that were theme colours in the
+    /// file: the colour as the model holds it, to `theme:INDEX:TINT`. A colour that is still
+    /// the same is written as the theme colour again
+    pub theme_colors: BTreeMap<String, String>,
+    /// `xWindow` and `yWindow` of `dataValidations`
+    pub dv_window: Vec<(String, String)>,
+    /// Attributes of a data validation that the model does not hold (`xWindow`, `yWindow`,
+    /// `imeMode`, `showInputMessage`, `showErrorMessage`), by the range of the rule
+    pub dv_extra: BTreeMap<(Pos, Pos), Vec<(String, String)>>,
+    /// Attributes of `sheetPr` the model does not hold (`codeName`, `filterMode`, ...)
+    pub sheet_pr: Vec<(String, String)>,
+    /// Attributes of `sheetPr/outlinePr` (`summaryBelow`, `summaryRight`, ...)
+    pub outline_pr: Vec<(String, String)>,
+    /// Attributes of `sheetPr/pageSetUpPr` other than `fitToPage` (`autoPageBreaks`)
+    pub page_setup_pr: Vec<(String, String)>,
+    /// The `dataConsolidate` element, as written
+    pub data_consolidate: Option<String>,
+    /// The `pane` (when not frozen) and `selection` elements of the sheet view as written,
+    /// with the frozen pane they were read with: they are written back only while the
+    /// frozen pane is as it was
+    pub view_children: (Option<FreezePane>, Vec<String>),
     /// What the tables hold that the model does not read, by table name (as `table_filters`)
     pub table_keep: BTreeMap<String, TableKeep>,
     /// データの入力規則(list だけ)。xlsx の dataValidations と往復する

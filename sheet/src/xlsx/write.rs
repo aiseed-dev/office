@@ -2203,16 +2203,42 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         // (2026-08-31)。前は pageSetup の属性しか書いていなかったので、
         // こちらで紙に収める設定をしても Excel では効いていませんでした
         let osameru = sh.fit_to_w.is_some() || sh.fit_to_h.is_some();
-        if sh.tab_color.is_some() || osameru {
-            w.write_event(Event::Start(BytesStart::new("sheetPr"))).unwrap();
+        if sh.tab_color.is_some() || osameru || !sh.sheet_pr.is_empty() || !sh.outline_pr.is_empty()
+            || !sh.page_setup_pr.is_empty()
+        {
+            let mut sp = BytesStart::new("sheetPr");
+            for (k, v) in &sh.sheet_pr {
+                sp.push_attribute((k.as_str(), v.as_str()));
+            }
+            w.write_event(Event::Start(sp)).unwrap();
             if let Some(c) = &sh.tab_color {
                 let mut tc = BytesStart::new("tabColor");
-                tc.push_attribute(("rgb", c.as_str()));
+                match sh.theme_colors.get(c).and_then(|t| t.strip_prefix("theme:")).and_then(|t| t.split_once(':')) {
+                    Some((i, tint)) => {
+                        tc.push_attribute(("theme", i));
+                        if !tint.is_empty() {
+                            tc.push_attribute(("tint", tint));
+                        }
+                    }
+                    None => tc.push_attribute(("rgb", c.as_str())),
+                }
                 w.write_event(Event::Empty(tc)).unwrap();
             }
-            if osameru {
+            if !sh.outline_pr.is_empty() {
+                let mut op = BytesStart::new("outlinePr");
+                for (k, v) in &sh.outline_pr {
+                    op.push_attribute((k.as_str(), v.as_str()));
+                }
+                w.write_event(Event::Empty(op)).unwrap();
+            }
+            if osameru || !sh.page_setup_pr.is_empty() {
                 let mut pp = BytesStart::new("pageSetUpPr");
-                pp.push_attribute(("fitToPage", "1"));
+                if osameru {
+                    pp.push_attribute(("fitToPage", "1"));
+                }
+                for (k, v) in &sh.page_setup_pr {
+                    pp.push_attribute((k.as_str(), v.as_str()));
+                }
                 w.write_event(Event::Empty(pp)).unwrap();
             }
             w.write_event(Event::End(BytesEnd::new("sheetPr"))).unwrap();
@@ -2242,8 +2268,17 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 sv.push_attribute((k.as_str(), v.as_str()));
             }
             sv.push_attribute(("workbookViewId", "0"));
+            // The panes and selections of the file stay while the frozen pane is as it was
+            let kept_view: &[String] = if sh.view_children.0 == sh.freeze { &sh.view_children.1 } else { &[] };
             match sh.freeze {
-                None => w.write_event(Event::Empty(sv)).unwrap(),
+                None if kept_view.is_empty() => w.write_event(Event::Empty(sv)).unwrap(),
+                None => {
+                    w.write_event(Event::Start(sv)).unwrap();
+                    for k in kept_view {
+                        w.get_mut().write_all(k.as_bytes()).unwrap();
+                    }
+                    w.write_event(Event::End(BytesEnd::new("sheetView"))).unwrap();
+                }
                 Some(f) => {
                     w.write_event(Event::Start(sv)).unwrap();
                     let mut p = BytesStart::new("pane");
@@ -2269,6 +2304,9 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                     ));
                     p.push_attribute(("state", "frozen"));
                     w.write_event(Event::Empty(p)).unwrap();
+                    for k in kept_view {
+                        w.get_mut().write_all(k.as_bytes()).unwrap();
+                    }
                     w.write_event(Event::End(BytesEnd::new("sheetView"))).unwrap();
                 }
             }
@@ -2589,6 +2627,10 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 w.get_mut().write_all(sort_state_xml(st).as_bytes()).unwrap();
             }
         }
+        // dataConsolidate (18.3.1.29) follows the filter and the sort state
+        if let Some(d) = &sh.data_consolidate {
+            w.get_mut().write_all(d.as_bytes()).unwrap();
+        }
         // 結合を返す。読めたのに書かないと、開いて保存しただけで帳票が壊れる
         if !sh.merges.is_empty() {
             let mut mc = BytesStart::new("mergeCells");
@@ -2726,11 +2768,19 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                                 ),
                             })
                             .collect();
+                        // A colour that was a theme colour in the file is one again
+                        let col = |c: &str| -> String {
+                            match sh.theme_colors.get(c).and_then(|t| t.strip_prefix("theme:")).and_then(|t| t.split_once(':')) {
+                                Some((i, tint)) if tint.is_empty() => format!(r#"<color theme="{i}"/>"#),
+                                Some((i, tint)) => format!(r#"<color theme="{i}" tint="{tint}"/>"#),
+                                None => format!(r#"<color rgb="FF{c}"/>"#),
+                            }
+                        };
                         match base {
                             CondKind::Scale(lo, mid, hi) => {
                                 let cols = match mid {
-                                    Some(m) => format!(r#"<color rgb="FF{lo}"/><color rgb="FF{m}"/><color rgb="FF{hi}"/>"#),
-                                    None => format!(r#"<color rgb="FF{lo}"/><color rgb="FF{hi}"/>"#),
+                                    Some(m) => format!("{}{}{}", col(&lo), col(&m), col(&hi)),
+                                    None => format!("{}{}", col(&lo), col(&hi)),
                                 };
                                 format!(r#"<cfRule type="colorScale" priority="{}"><colorScale>{vo}{cols}</colorScale></cfRule>"#, n + 1)
                             }
@@ -2756,8 +2806,9 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                                     None => String::new(),
                                 };
                                 format!(
-                                    r#"<cfRule type="dataBar" priority="{}"><dataBar{at}>{vo}<color rgb="FF{color}"/></dataBar>{ext}</cfRule>"#,
-                                    n + 1
+                                    r#"<cfRule type="dataBar" priority="{}"><dataBar{at}>{vo}{}</dataBar>{ext}</cfRule>"#,
+                                    n + 1,
+                                    col(&color)
                                 )
                             }
                             CondKind::Icons(name) => {
@@ -2843,7 +2894,11 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             // 属性は " も守る(文言が入るため)。本文は & と < だけ
             let ea = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('"', "&quot;");
             let et = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;");
-            let mut dv = format!(r#"<dataValidations count="{}">"#, sh.validations.len());
+            let mut dv = format!(r#"<dataValidations count="{}""#, sh.validations.len());
+            for (k, v) in &sh.dv_window {
+                dv.push_str(&format!(r#" {k}="{v}""#));
+            }
+            dv.push('>');
             for v in &sh.validations {
                 let (a, b) = v.range;
                 let sq = if a == b { a.a1() } else { format!("{}:{}", a.a1(), b.a1()) };
@@ -2869,6 +2924,19 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 if v.hide_arrow {
                     attrs.push_str(r#" showDropDown="1""#);
                 }
+                let extra = sh.dv_extra.get(&v.range);
+                let ex = |k: &str| extra.and_then(|x| x.iter().find(|(a, _)| a == k)).map(|(_, b)| b.as_str());
+                for k in ["imeMode"] {
+                    if let Some(x) = ex(k) {
+                        attrs.push_str(&format!(r#" {k}="{x}""#));
+                    }
+                }
+                // Rules made here show both messages; a rule read keeps what the file said
+                let (show_in, show_err) = if extra.is_some() {
+                    (ex("showInputMessage").unwrap_or("0"), ex("showErrorMessage").unwrap_or("0"))
+                } else {
+                    ("1", "1")
+                };
                 let mut fs = String::new();
                 if !v.formula.is_empty() {
                     fs.push_str(&format!("<formula1>{}</formula1>", et(&book::xlfn::add(&v.formula))));
@@ -2877,7 +2945,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                     fs.push_str(&format!("<formula2>{}</formula2>", et(&book::xlfn::add(&v.formula2))));
                 }
                 dv.push_str(&format!(
-                    r#"<dataValidation{attrs} allowBlank="{}" showInputMessage="1" showErrorMessage="1" sqref="{sq}">{fs}</dataValidation>"#,
+                    r#"<dataValidation{attrs} allowBlank="{}" showInputMessage="{show_in}" showErrorMessage="{show_err}" sqref="{sq}">{fs}</dataValidation>"#,
                     if v.allow_blank { "1" } else { "0" },
                 ));
             }
@@ -2891,8 +2959,11 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             let mut hl = String::from("<hyperlinks>");
             for (n, (p, url)) in sh.links.iter().enumerate() {
                 // The attributes keep their order: ref, r:id, location, tooltip, display
-                let tip = sh.link_tips.get(p).filter(|t| !t.is_empty())
+                let mut tip = sh.link_tips.get(p).filter(|t| !t.is_empty())
                     .map(|t| format!(r#" tooltip="{}""#, esc(t))).unwrap_or_default();
+                if let Some(d) = sh.link_display.get(p).filter(|d| !d.is_empty()) {
+                    tip.push_str(&format!(r#" display="{}""#, esc(d)));
+                }
                 if let Some(loc) = url.strip_prefix('#') {
                     hl.push_str(&format!(
                         r#"<hyperlink ref="{}" location="{}"{tip}/>"#, p.a1(), esc(loc)));

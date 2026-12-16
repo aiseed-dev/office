@@ -5965,7 +5965,13 @@ mod kept_on_save {
         assert_eq!(b.sheets[0].tab_color.as_deref(), Some("FF156082"));
         let sh = text_of(&out, "xl/worksheets/sheet1.xml").unwrap();
         assert!(sh.contains(r#"<ignoredErrors><ignoredError sqref="A1:B1" numberStoredAsText="1"/></ignoredErrors>"#), "{sh}");
-        assert!(sh.contains("<tabColor rgb=\"FF"), "{sh}");
+        assert!(sh.contains(r#"<tabColor theme="4"/>"#), "{sh}");
+        // A colour that was changed is written as the colour it is
+        let mut b2 = b.clone();
+        b2.sheets[0].tab_color = Some("FF112233".into());
+        let mut out2 = Vec::new();
+        crate::xlsx::write_with(&b2, Some(Cursor::new(src)), Cursor::new(&mut out2)).unwrap();
+        assert!(text_of(&out2, "xl/worksheets/sheet1.xml").unwrap().contains(r#"<tabColor rgb="FF112233"/>"#));
     }
 
     #[test]
@@ -6052,5 +6058,54 @@ mod kept_on_save {
         crate::xlsx::write_with(&b2, Some(Cursor::new(src)), Cursor::new(&mut out2)).unwrap();
         let s2 = text_of(&out2, "xl/sharedStrings.xml").unwrap();
         assert!(s2.contains(r#"<rPh sb="0" eb="4"><t>ザイム</t></rPh>"#), "{s2}");
+    }
+
+    /// Hyperlink text, the position of a validation message, the sheet's code name and
+    /// outline settings, the selected cell and the consolidation are kept
+    #[test]
+    fn link_text_validation_windows_sheet_settings_selection_and_consolidation_are_kept() {
+        let sheet = r#"<sheetPr codeName="Sheet1" filterMode="1"><tabColor theme="5" tint="0.39997558519241921"/><outlinePr summaryBelow="0" summaryRight="0"/><pageSetUpPr autoPageBreaks="0"/></sheetPr><dimension ref="A1"/><sheetViews><sheetView tabSelected="1" topLeftCell="B3" workbookViewId="0"><selection activeCell="C5" sqref="C5:D6"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData><dataConsolidate function="sum" link="1"><dataRefs count="1"><dataRef ref="A1:B2" sheet="Other"/></dataRefs></dataConsolidate><dataValidations count="1" xWindow="100" yWindow="200"><dataValidation type="whole" imeMode="hiragana" allowBlank="1" showErrorMessage="1" sqref="A1"><formula1>1</formula1></dataValidation></dataValidations>"#;
+        let sheet = format!(r#"{sheet}<hyperlinks><hyperlink ref="A1:B2" location="Other!A1" display="Go &amp; see"/></hyperlinks>"#);
+        let src = one_sheet(&sheet, FONTS, &[]);
+        let (_, out) = save(&src);
+        let sh = text_of(&out, "xl/worksheets/sheet1.xml").unwrap();
+        assert!(sh.contains(r#"codeName="Sheet1""#) && sh.contains(r#"filterMode="1""#), "{sh}");
+        assert!(sh.contains(r#"<outlinePr summaryBelow="0" summaryRight="0"/>"#), "{sh}");
+        assert!(sh.contains(r#"autoPageBreaks="0""#), "{sh}");
+        assert!(sh.contains(r#"tabSelected="1""#) && sh.contains(r#"topLeftCell="B3""#), "{sh}");
+        assert!(sh.contains(r#"<selection activeCell="C5" sqref="C5:D6"/>"#), "{sh}");
+        assert!(sh.contains(r#"<dataConsolidate function="sum" link="1"><dataRefs count="1"><dataRef ref="A1:B2" sheet="Other"/></dataRefs></dataConsolidate>"#), "{sh}");
+        assert!(sh.find("<dataConsolidate").unwrap() < sh.find("<dataValidations").unwrap());
+        assert!(sh.contains(r#"xWindow="100""#) && sh.contains(r#"yWindow="200""#) && sh.contains(r#"imeMode="hiragana""#), "{sh}");
+        assert!(sh.contains(r#"showErrorMessage="1""#) && sh.contains(r#"showInputMessage="0""#), "{sh}");
+        assert!(sh.contains(r#"display="Go &amp; see""#), "{sh}");
+        assert_eq!(sh.matches("<hyperlink ").count(), 4, "{sh}");
+        assert!(sh.contains(r#"<tabColor theme="5" tint="0.39997558519241921"/>"#), "{sh}");
+        // The order of sheetPr children and of the sheet itself is the schema's
+        assert!(sh.find("<sheetPr").unwrap() < sh.find("<sheetViews").unwrap());
+    }
+
+    /// A selection read with a frozen pane is dropped when the pane is changed
+    #[test]
+    fn a_selection_is_not_written_for_another_frozen_pane() {
+        let sheet = r#"<sheetViews><sheetView workbookViewId="0"><pane xSplit="1" topLeftCell="B1" activePane="topRight" state="frozen"/><selection pane="topRight" activeCell="B1" sqref="B1"/></sheetView></sheetViews><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>"#;
+        let src = one_sheet(sheet, FONTS, &[]);
+        let (b, out) = save(&src);
+        assert!(text_of(&out, "xl/worksheets/sheet1.xml").unwrap().contains(r#"<selection pane="topRight""#));
+        let mut b2 = b.clone();
+        b2.sheets[0].freeze = Some(book::FreezePane { frozen_rows: 1, frozen_columns: 0 });
+        let mut out2 = Vec::new();
+        crate::xlsx::write_with(&b2, Some(Cursor::new(src)), Cursor::new(&mut out2)).unwrap();
+        assert!(!text_of(&out2, "xl/worksheets/sheet1.xml").unwrap().contains("<selection"));
+    }
+
+    /// The theme colours of a data bar and a colour scale come back as theme colours
+    #[test]
+    fn the_theme_colours_of_a_data_bar_and_a_colour_scale_stay_theme_colours() {
+        let sheet = r#"<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>2</v></c></row></sheetData><conditionalFormatting sqref="A1"><cfRule type="dataBar" priority="1"><dataBar><cfvo type="min"/><cfvo type="max"/><color theme="4" tint="-0.25"/></dataBar></cfRule></conditionalFormatting><conditionalFormatting sqref="B1"><cfRule type="colorScale" priority="2"><colorScale><cfvo type="min"/><cfvo type="max"/><color theme="5"/><color rgb="FF00FF00"/></colorScale></cfRule></conditionalFormatting>"#;
+        let (_, out) = save(&one_sheet(sheet, FONTS, &[]));
+        let sh = text_of(&out, "xl/worksheets/sheet1.xml").unwrap();
+        assert!(sh.contains(r#"<color theme="4" tint="-0.25"/></dataBar>"#), "{sh}");
+        assert!(sh.contains(r#"<color theme="5"/><color rgb="FF00FF00"/></colorScale>"#), "{sh}");
     }
 }
