@@ -5527,6 +5527,7 @@ dependencies = [
  "subsetter",
  "ttf-parser 0.25.1",
  "vello_cpu 0.2.0",
+ "windows-sys 0.61.2",
  "wmf-core",
 ]
 

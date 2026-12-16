@@ -46,6 +46,11 @@ resvg = { version = "=0.47.0", default-features = false, features = ["text"] }
 # The draw list handed to other drawers (Flet) as JSON (drawlist.rs)
 serde_json = "1"
 
+# Printing on Windows (src/winprint.rs): the print spooler and the printer's device context.
+# The crate gpui already brings (Cargo.lock has it); only the three groups of calls are asked for
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_Storage_Xps"] }
+
 [features]
 default = []
 # 紙面を絵にする(画面の下絵・回帰検査・PNG 書き出し)

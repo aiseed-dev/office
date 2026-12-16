@@ -248,6 +248,50 @@ pub fn write(
     Ok(out)
 }
 
+/// What the PDF writer was asked to write: the pages, the default page size and the faces.
+pub struct PageRun<'a> {
+    pub pages: &'a [Leaf],
+    pub w_mm: f32,
+    pub h_mm: f32,
+    pub fonts: &'a [&'a [u8]],
+}
+
+type PageSink = Box<dyn FnMut(&PageRun)>;
+
+thread_local! {
+    static PAGE_SINK: std::cell::RefCell<Option<PageSink>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Disarms the page sink of this thread when dropped
+pub struct PageSinkGuard;
+
+impl Drop for PageSinkGuard {
+    fn drop(&mut self) {
+        PAGE_SINK.with(|s| *s.borrow_mut() = None);
+    }
+}
+
+/// Arms a sink that sees every set of pages `write_pages_fonts` is asked to write on this
+/// thread, before the PDF is written (the PDF is still written). Printing on Windows uses it to
+/// draw the same pages as bitmaps on a printer, whatever made the PDF (see `winprint`).
+pub fn set_page_sink(sink: impl FnMut(&PageRun) + 'static) -> PageSinkGuard {
+    PAGE_SINK.with(|s| *s.borrow_mut() = Some(Box::new(sink)));
+    PageSinkGuard
+}
+
+fn tap_pages(run: &PageRun) {
+    // Taken out while it runs, so a sink that writes a PDF itself does not call itself
+    if let Some(mut f) = PAGE_SINK.with(|s| s.borrow_mut().take()) {
+        f(run);
+        PAGE_SINK.with(|s| {
+            let mut s = s.borrow_mut();
+            if s.is_none() {
+                *s = Some(f);
+            }
+        });
+    }
+}
+
 /// **紙の並びを PDF にして書き出す。** 字も罫線も置きます。
 pub fn write_pages<W: std::io::Write>(
     pages: &[Leaf],
@@ -325,6 +369,7 @@ pub fn write_pages_fonts<W: std::io::Write>(
     mut out: W,
 ) -> Result<(), String> {
     let fonts: Vec<&[u8]> = if fonts.is_empty() { vec![b""] } else { fonts.to_vec() };
+    tap_pages(&PageRun { pages, w_mm: page_w_mm, h_mm: page_h_mm, fonts: &fonts });
     let faces: Vec<ttf_parser::Face> = fonts
         .iter()
         .map(|d| ttf_parser::Face::parse(d, 0).map_err(|e| e.to_string()))

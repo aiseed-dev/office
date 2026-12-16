@@ -1,12 +1,18 @@
 //! Sending a PDF to a printer the operating system knows.
 //!
 //! Linux and macOS go through CUPS: the printers come from `lpstat -e`, the default printer from
-//! `lpstat -d`, and a PDF is sent with `lp`. Windows has no such command, so there the list is
-//! empty and only "Save as PDF" is offered. Nothing here talks to the network by itself; a
-//! printer that CUPS lists is the OS's own business.
+//! `lpstat -d`, and a PDF is sent with `lp`. Windows has no such command: there the printers come
+//! from the Win32 print spooler and the pages are drawn on the printer as bitmaps (`winprint`),
+//! without another program. Nothing here talks to the network by itself; a printer that the OS
+//! lists is the OS's own business.
 
 use std::ffi::OsString;
 use std::path::Path;
+
+/// Printing on Windows (and the sizes it works out, which are tested everywhere). It sits in this
+/// folder's `winprint.rs`, next to this file.
+#[path = "winprint.rs"]
+pub mod winprint;
 
 /// The printers of the machine and its default one.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -39,7 +45,7 @@ pub fn parse_default(out: &str) -> Option<String> {
 
 /// Whether this build can send a PDF to a printer at all.
 pub fn available() -> bool {
-    cfg!(unix)
+    cfg!(unix) || cfg!(all(windows, feature = "e"))
 }
 
 /// The arguments of `lp` for one PDF. `printer` is `None` for the system default.
@@ -63,7 +69,8 @@ pub fn lp_args(printer: Option<&str>, copies: u32, title: Option<&str>, file: &P
     Ok(a)
 }
 
-/// The printers, from the OS. Empty when there is no CUPS (or no `lpstat`).
+/// The printers, from the OS. Empty when there is no CUPS (or no `lpstat`); on Windows the
+/// printers of the print spooler.
 #[cfg(unix)]
 pub fn printers() -> Printers {
     let run = |arg: &str| {
@@ -80,7 +87,12 @@ pub fn printers() -> Printers {
     Printers { list, default }
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+pub fn printers() -> Printers {
+    winprint::printers()
+}
+
+#[cfg(not(any(unix, windows)))]
 pub fn printers() -> Printers {
     Printers::default()
 }
@@ -111,7 +123,24 @@ pub fn print_pdf(_file: &Path, _printer: Option<&str>, _copies: u32, _title: Opt
 /// Makes a PDF in `dir` with `make`, sends it to `printer` with `lp`, and removes the file
 /// again (CUPS keeps its own copy). `make` gets the path to write; when it fails or writes
 /// nothing, its message is the error and nothing is sent.
+///
+/// On Windows the PDF is not what is sent: `make` writes it the same way, and the pages it
+/// writes are drawn on the printer (`winprint`), `copies` times.
 pub fn print_with(
+    dir: &Path,
+    make: impl FnOnce(&Path) -> Result<(), String>,
+    printer: Option<&str>,
+    copies: u32,
+    title: Option<&str>,
+) -> Result<String, String> {
+    #[cfg(windows)]
+    return winprint::print_with(dir, make, printer, copies, title);
+    #[cfg(not(windows))]
+    print_with_lp(dir, make, printer, copies, title)
+}
+
+#[cfg(not(windows))]
+fn print_with_lp(
     dir: &Path,
     make: impl FnOnce(&Path) -> Result<(), String>,
     printer: Option<&str>,
