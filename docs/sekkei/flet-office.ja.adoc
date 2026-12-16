@@ -314,3 +314,16 @@ aiseed office(2026-12-16 に組んだ `target/release/aiseed-office`)の窓を�
 
 確かめていない物: TextField への入力、`Sheet` と `Doc` の中での編集と `on_change`、
 Flet 1.1.4、Windows と Mac。
+
+== 最初の公開(2026-12-16、0.1.0a1)
+
+タグ `flet-office-v0.1.0a1`(c754d28f)で、PyPI に 0.1.0a1 を出しました。出す前に、次を確かめました。
+
+* `publish-flet-office.yml` を `dry_run` で手回しして、wheel と sdist が組めること、組んだ wheel で
+  窓を開かない試験が通ること
+* `tests.yml` の `flet-office` が、Linux・macOS・Windows で通ること(c754d28f の回)
+
+出した後に、Windows 11 の仮想マシンの venv に `pip install flet-office==0.1.0a1` で入れました
+(wheel は 28 kB)。入ったファイル 5 つはタグの中身と同じで、入れた物で窓を開かない試験が通りました
+(Flet 1.1.4、officework 0.12.0)。入れた物で窓を開く確かめは、していません(その時、Windows に
+サインインしている利用者がいませんでした)。窓の確かめは、同じ中身のファイルで、出す前に済ませています。
