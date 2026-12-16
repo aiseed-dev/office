@@ -56,7 +56,7 @@ Word 本体の1枚が入れば、また別の癖が出る見込み。
 
 == 通し方
 
-    cd ~/dev/officework export PATH="$HOME/.local/node/bin:$PATH"          # node 24 export GENOFFICE=~/dev/genoffice                   # 向こうの木(tsx が要る) OFFICEWORK\_PYTHON=<.so を置いた木の python> \\ python3 tools/pydoc\_diff.py --roundtrip --corpus /mnt/hdd2/officework/docx-corpus
+    cd <リポジトリのフォルダー> export PATH="$HOME/.local/node/bin:$PATH"          # node 24 export GENOFFICE=~/dev/genoffice                   # 向こうの木(tsx が要る) OFFICEWORK\_PYTHON=<.so を置いた木の python> \\ python3 tools/pydoc\_diff.py --roundtrip --corpus /mnt/hdd2/officework/docx-corpus
 
 == 第2便(2026-08-10。4枚。節と脚注)
 
@@ -176,7 +176,7 @@ officework の頁数が合わない物」を候補として挙げました(下)�
 
 === 目録の作り方(取り直す)
 
-    cd ~/dev/officework
+    cd <リポジトリのフォルダー>
     python3 tools/corpus_fetch.py <一覧のページの URL> …
 
 一覧のページを渡すと、ページの中の `.docx` へのリンクを全部落とし、

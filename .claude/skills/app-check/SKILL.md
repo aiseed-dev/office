@@ -11,7 +11,7 @@ description: 画面やアプリの動きを直した後に、この Mac で offi
 ## 1. 組み立てる
 
 ```bash
-cd ~/dev/officework
+cd <リポジトリのフォルダー>
 PYO3_PYTHON=$PWD/.venv/bin/python cargo build -q --release --bin officework
 ```
 
@@ -123,7 +123,7 @@ kill $(cat $S/app.pid) $(cat $S/nd.pid)
 変わった画面だけを出します。
 
 ```bash
-cd ~/dev/officework
+cd <リポジトリのフォルダー>
 .venv/bin/python tools/gamen_kaiki.py                      # 全部(約 14 分。target/debug の writer と calc を使う)
 .venv/bin/python tools/gamen_kaiki.py --only 'w-list-*'    # 名前で絞る(* が使えます)
 .venv/bin/python tools/gamen_kaiki.py --app calc

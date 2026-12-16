@@ -9,7 +9,7 @@
 . *免許* — 他人の xlsx を Apache/AGPL のツリーに入れると配れなくなる。政府の統計は「出典を書けば使ってよい」形が多いが、**再配布と利用は別の話**で、目録から取り直せるなら現物を持ち歩く理由がない
 . *個人情報* — 実物の台帳には人名・口座・単価が入る。*repo に入れたら消せない*
 
-    # 取り直すcd /mnt/hdd2/officework/xlsx-corpus && curl -sSLO <目録の URL> # 通すcd ~/dev/officework OFFICEWORK\_PYTHON=<wheel を入れた仮想環境の python> \\ python3 tools/pyoffice\_diff.py ~/xlsx-corpus/\*.xlsx
+    # 取り直すcd /mnt/hdd2/officework/xlsx-corpus && curl -sSLO <目録の URL> # 通すcd <リポジトリのフォルダー> OFFICEWORK\_PYTHON=<wheel を入れた仮想環境の python> \\ python3 tools/pyoffice\_diff.py ~/xlsx-corpus/\*.xlsx
 
 == 何を狙って集めるか
 
