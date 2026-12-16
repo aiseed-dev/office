@@ -255,7 +255,7 @@ fn rich_runs(xml: &str, tag: &str) -> std::collections::HashMap<String, String> 
         rest = &after[b + toji.len()..];
         // 飾りが無い(`<r>` を持たない)物は、いまの書き方で足ります。ふりがな
         // (`<rPh>`)のある物は、読みを区切る範囲(sb, eb)と phoneticPr を原文のまま返す
-        if !naka.contains("<r>") && !naka.contains("<r ") && !naka.contains("<rPh") {
+        if !naka.contains("<r>") && !naka.contains("<r ") && !naka.contains("<rPh") && !naka.contains("<phoneticPr") {
             continue;
         }
         // 飾りを外した字。**ふりがな(`<rPh>`)の中の `<t>` は混ぜません** —
@@ -2360,6 +2360,52 @@ pub(super) fn defined_name_plain(e: &BytesStart) -> bool {
 ///
 /// **著者も拾う。** 前は `<authors>` と `authorId` を捨てていたので、
 /// 誰が書いたコメントか分からなくなっていた。
+/// The `<text>` of each `<comment>` as written (inner XML), by cell
+pub(super) fn parse_comment_texts(xml: &str) -> Vec<(Pos, String)> {
+    let mut out = Vec::new();
+    let mut rest = xml;
+    while let Some(a) = rest.find("<comment ") {
+        let after = &rest[a..];
+        let end = element_end(after, 0, "comment");
+        let el = &after[..end];
+        rest = &after[end..];
+        let Some(p) = el.find("ref=\"").and_then(|i| {
+            let t = &el[i + 5..];
+            Pos::parse(&t[..t.find('"')?])
+        }) else { continue };
+        if let (Some(i), Some(j)) = (el.find("<text>"), el.rfind("</text>")) {
+            if i + 6 <= j {
+                out.push((p, strip_rev_attrs(&el[i + 6..j])));
+            }
+        }
+    }
+    out
+}
+
+/// The `v:shape` of each note in a legacy drawing (VML), by cell
+pub(super) fn parse_comment_shapes(vml: &str) -> Vec<(Pos, String)> {
+    let mut out = Vec::new();
+    let mut rest = vml;
+    while let Some(a) = rest.find("<v:shape ") {
+        let after = &rest[a..];
+        let Some(z) = after.find("</v:shape>") else { break };
+        let el = &after[..z + "</v:shape>".len()];
+        rest = &after[z + "</v:shape>".len()..];
+        if !el.contains("ObjectType=\"Note\"") {
+            continue;
+        }
+        let num = |tag: &str| -> Option<u32> {
+            let open = format!("<x:{tag}>");
+            let i = el.find(&open)? + open.len();
+            el[i..el[i..].find('<')? + i].trim().parse().ok()
+        };
+        if let (Some(r), Some(c)) = (num("Row"), num("Column")) {
+            out.push((Pos::new(r, c), el.to_string()));
+        }
+    }
+    out
+}
+
 pub(super) fn parse_comments(xml: &str) -> Vec<(Pos, book::CommentThread)> {
     use book::{CommentEntry, CommentThread};
     let mut r = Reader::from_str(xml);
@@ -4157,6 +4203,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                 buf.clear();
             }
         }
+        let mut comment_raw: Vec<(Pos, String)> = Vec::new();
         // コメント(commentsN.xml)。rels の type で結ばれている
         if let Some((_, _, target, _)) =
             rels.iter().find(|(_, ty, _, _)| ty.ends_with("/comments"))
@@ -4167,6 +4214,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                 for (p, t) in parse_comments(&cs) {
                     sh.comments.insert(p, t);
                 }
+                comment_raw = parse_comment_texts(&cs);
             }
         }
         // **スレッドのコメントが本体。** 古い commentsN.xml はその写しなので、
@@ -4180,6 +4228,21 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                 let _ = f.read_to_string(&mut ts);
                 for (p, t) in parse_threaded_comments(&ts, &persons) {
                     sh.comments.insert(p, t);
+                }
+            }
+        }
+        // The rich text and the box of each comment, kept while the comment is not edited
+        for (p, text) in comment_raw {
+            if let Some(th) = sh.comments.get(&p) {
+                sh.comment_keep.insert(p, (text, th.flatten()));
+            }
+        }
+        if let Some((_, _, target, _)) = rels.iter().find(|(_, ty, _, _)| ty.ends_with("/vmlDrawing")) {
+            if let Ok(mut f) = zip.by_name(&resolve_target(target)) {
+                let mut vs = String::new();
+                let _ = f.read_to_string(&mut vs);
+                for (p, shape) in parse_comment_shapes(&vs) {
+                    sh.comment_vml.insert(p, shape);
                 }
             }
         }

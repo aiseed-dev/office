@@ -112,6 +112,8 @@ pub const WATCHED: &[(&str, Watch)] = &[
     ("cse", Watch::Skip("昔ながらの配列数式の跡。式から作り直る")),
     ("theme_colors", Watch::Skip("xlsx のテーマの色の指定。xlsx の保存だけが使う")),
     ("dv_window", Watch::Skip("xlsx のデータの入力規則の入力メッセージの位置。xlsx の保存だけが使う")),
+    ("comment_keep", Watch::Skip("xlsx のコメントの文字ごとの書体の原文。xlsx の保存だけが使う")),
+    ("comment_vml", Watch::Skip("xlsx のコメントの吹き出しの位置と大きさの原文。xlsx の保存だけが使う")),
     ("link_display", Watch::Skip("xlsx のハイパーリンクの表示文字。xlsx の保存だけが使う")),
     ("dv_extra", Watch::Skip("xlsx のデータの入力規則の、モデルが持たない属性。xlsx の保存だけが使う")),
     ("sheet_pr", Watch::Skip("xlsx の sheetPr の、モデルが持たない属性(codeName など)。xlsx の保存だけが使う")),

@@ -3246,11 +3246,19 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                     .unwrap_or(0);
                 // **写しには筋を一続きにして書く。** 頭だけ書くと、古い
                 // 読み手には返信が無かったことになる
-                cl.push_str(&format!(
-                    r#"<comment ref="{}" authorId="{aid}"><text><r><t xml:space="preserve">{}</t></r></text></comment>"#,
-                    p.a1(),
-                    esc(&th.flatten())
-                ));
+                let flat = th.flatten();
+                match sh.comment_keep.get(p).filter(|(_, was)| *was == flat) {
+                    // The text as the file wrote it, with the fonts of its runs
+                    Some((text, _)) => cl.push_str(&format!(
+                        r#"<comment ref="{}" authorId="{aid}"><text>{text}</text></comment>"#,
+                        p.a1()
+                    )),
+                    None => cl.push_str(&format!(
+                        r#"<comment ref="{}" authorId="{aid}"><text><r><t xml:space="preserve">{}</t></r></text></comment>"#,
+                        p.a1(),
+                        esc(&flat)
+                    )),
+                }
             }
             let al: String =
                 authors.iter().map(|a| format!("<author>{}</author>", esc(a))).collect();
@@ -3258,7 +3266,24 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <comments xmlns="{NS}"><authors>{al}</authors><commentList>{cl}</commentList></comments>"#))?;
             let mut shapes = String::new();
-            for (n, (p, _)) in sh.comments.iter().enumerate() {
+            // Ids of the boxes kept from the file stay; new ones count on from the highest
+            let mut next_id = 1025u32;
+            for sp in sh.comment_vml.values() {
+                if let Some(i) = sp.find("id=\"_x0000_s") {
+                    let t = &sp[i + 12..];
+                    if let Some(n) = t[..t.find('"').unwrap_or(0)].parse::<u32>().ok() {
+                        next_id = next_id.max(n + 1);
+                    }
+                }
+            }
+            for (n, (p, th)) in sh.comments.iter().enumerate() {
+                if let (Some(sp), Some((_, was))) = (sh.comment_vml.get(p), sh.comment_keep.get(p)) {
+                    if *was == th.flatten() {
+                        shapes.push_str(sp);
+                        continue;
+                    }
+                }
+                let n = n + (next_id - 1025) as usize;
                 shapes.push_str(&format!(
                     r##"<v:shape id="_x0000_s{}" type="#_x0000_t202" style="position:absolute;margin-left:80pt;margin-top:2pt;width:120pt;height:60pt;z-index:{};visibility:hidden" fillcolor="#ffffe1" o:insetmode="auto"><v:fill color2="#ffffe1"/><x:ClientData ObjectType="Note"><x:MoveWithCells/><x:SizeWithCells/><x:AutoFill>False</x:AutoFill><x:Row>{}</x:Row><x:Column>{}</x:Column></x:ClientData></v:shape>"##,
                     1025 + n, n + 1, p.row, p.col
@@ -3950,7 +3975,7 @@ pub(super) fn picture_parts(data: &[u8]) -> Vec<(&'static str, Vec<u8>)> {
 /// the model has. A string without `<rPh>` is always the same (its runs are carried)
 fn ruby_unchanged(naka: &str, ruby: Option<&str>) -> bool {
     if !naka.contains("<rPh") {
-        return true;
+        return ruby.is_none();
     }
     let mut joined = String::new();
     let mut rest = naka;

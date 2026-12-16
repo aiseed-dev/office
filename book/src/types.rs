@@ -1155,6 +1155,13 @@ pub struct Sheet {
     pub ext_raw: Vec<String>,
     /// The visible text of a hyperlink (`hyperlink@display`)
     pub link_display: BTreeMap<Pos, String>,
+    /// The text of a comment as the file wrote it (`comment/text` inner XML: runs with their
+    /// fonts), with the plain text the thread had when it was read. Written again while the
+    /// thread's text is still that
+    pub comment_keep: BTreeMap<Pos, (String, String)>,
+    /// The `v:shape` of a comment as the file wrote it (the box: position, size, colour),
+    /// written again for a comment that is kept
+    pub comment_vml: BTreeMap<Pos, String>,
     /// The colours of the sheet (tab, data bars, colour scales) that were theme colours in the
     /// file: the colour as the model holds it, to `theme:INDEX:TINT`. A colour that is still
     /// the same is written as the theme colour again

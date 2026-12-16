@@ -6108,4 +6108,39 @@ mod kept_on_save {
         assert!(sh.contains(r#"<color theme="4" tint="-0.25"/></dataBar>"#), "{sh}");
         assert!(sh.contains(r#"<color theme="5"/><color rgb="FF00FF00"/></colorScale>"#), "{sh}");
     }
+
+    /// The runs of a comment and the box of its note stay while the comment is not edited
+    #[test]
+    fn a_comment_keeps_its_runs_and_its_box_until_it_is_edited() {
+        let comments = format!(r#"{HEAD}<comments xmlns="{MAIN}"><authors><author>Kato</author></authors><commentList><comment ref="B2" authorId="0" shapeId="0"><text><r><rPr><b/><sz val="9"/><rFont val="Tahoma"/></rPr><t>Kato:</t></r><r><rPr><sz val="9"/><rFont val="Tahoma"/></rPr><t xml:space="preserve">
+check this</t></r></text></comment></commentList></comments>"#);
+        let vml = r##"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="1"/></o:shapelayout><v:shapetype id="_x0000_t202" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe"><v:path gradientshapeok="t" o:connecttype="rect"/></v:shapetype><v:shape id="_x0000_s1030" type="#_x0000_t202" style="position:absolute;margin-left:200pt;margin-top:10pt;width:300pt;height:90pt;z-index:1;visibility:hidden" fillcolor="#ffffe1"><x:ClientData ObjectType="Note"><x:Anchor>3, 15, 1, 10, 6, 15, 6, 4</x:Anchor><x:Row>1</x:Row><x:Column>1</x:Column></x:ClientData></v:shape></xml>"##.to_string();
+        let rels = format!(r#"{HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{REL}/comments" Target="../comments1.xml"/><Relationship Id="rId2" Type="{REL}/vmlDrawing" Target="../drawings/vmlDrawing1.vml"/></Relationships>"#);
+        let sheet = format!(r#"{DATA}<legacyDrawing r:id="rId2"/>"#);
+        let src = one_sheet(&sheet, FONTS, &[("xl/comments1.xml", comments), ("xl/drawings/vmlDrawing1.vml", vml), ("xl/worksheets/_rels/sheet1.xml.rels", rels)]);
+        let (b, out) = save(&src);
+        assert_eq!(b.sheets[0].comments.len(), 1);
+        let cm = text_of(&out, "xl/comments1.xml").unwrap();
+        assert!(cm.contains(r#"<rPr><b/><sz val="9"/><rFont val="Tahoma"/></rPr><t>Kato:</t>"#), "{cm}");
+        let v = text_of(&out, "xl/drawings/vmlDrawing1.vml").unwrap();
+        assert!(v.contains("<x:Anchor>3, 15, 1, 10, 6, 15, 6, 4</x:Anchor>") && v.contains(r#"id="_x0000_s1030""#), "{v}");
+        // Edited: the text is written plain and the box is made again
+        let mut b2 = b.clone();
+        b2.sheets[0].comments.get_mut(&Pos::new(1, 1)).unwrap().entries[0].text = "changed".into();
+        let mut out2 = Vec::new();
+        crate::xlsx::write_with(&b2, Some(Cursor::new(src)), Cursor::new(&mut out2)).unwrap();
+        let cm2 = text_of(&out2, "xl/comments1.xml").unwrap();
+        assert!(cm2.contains("changed") && !cm2.contains("Tahoma"), "{cm2}");
+        assert!(!text_of(&out2, "xl/drawings/vmlDrawing1.vml").unwrap().contains("<x:Anchor>"));
+    }
+
+    /// A string with only a `phoneticPr` keeps it
+    #[test]
+    fn a_string_with_only_a_phonetic_setting_keeps_it() {
+        let sst = format!(r#"{HEAD}<sst xmlns="{MAIN}" count="1" uniqueCount="1"><si><t>合計</t><phoneticPr fontId="0" type="noConversion"/></si></sst>"#);
+        let sheet = r#"<sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row></sheetData>"#;
+        let (_, out) = save(&one_sheet(sheet, FONTS, &[("xl/sharedStrings.xml", sst)]));
+        let s = text_of(&out, "xl/sharedStrings.xml").unwrap();
+        assert!(s.contains(r#"<phoneticPr fontId="0" type="noConversion"/>"#) && !s.contains("<rPh"), "{s}");
+    }
 }
