@@ -8,7 +8,10 @@ office) is on https://github.com/aiseed-dev/office/releases[GitHub Releases].
 This is the engine release after 0.12.0 and the app release after
 0.1.0-alpha.13.
 
-App 0.1.0-alpha.14 keeps more of an xlsx when you open it and save it again.
+App 0.1.0-alpha.14 keeps what it read when it saves an xlsx, prints closer to
+Excel and Word, and edits cells as Euro-Office does.
+
+Saving an xlsx you received keeps more of it:
 
 * A chart sheet stays a chart sheet, and its chart is carried as it was.
   Before, it became an empty worksheet.
@@ -33,6 +36,43 @@ App 0.1.0-alpha.14 keeps more of an xlsx when you open it and save it again.
   name of a table is kept.
 * The theme keeps its format scheme, and a furigana keeps its parts (which
   characters each reading belongs to) while the reading is not changed.
+
+Display and print:
+
+* xlsx print like Windows Excel: columns print in whole 600 dpi dots, so the page
+  count of two more forms matches Excel (all 27 vertical-text workbooks checked).
+* Rotated cell text (for example 45 degrees) keeps its runs on one slanted line,
+  on paper and on the screen, where it is a picture drawn as the print draws it.
+* In the spreadsheet screen, a wrapped cell breaks and steps its lines as it
+  prints.
+* Vertical Word documents print closer to Word: a header or footer no longer
+  pushes the body of a vertical section down, bold Yu Mincho advances 0.982 em a
+  character in a column (certificate titles with letter spacing), and text in
+  vertical text boxes stands where Word puts it.
+* A form template's 標準 (Normal) row font is the book's default font, so cells
+  with no format and formats without a font are laid out in it.
+
+Editing:
+
+* Editing a cell follows Euro-Office: the editor grows to the right and then
+  wraps downward, the caret, the selection and the converted-text underline of
+  the input method show in the cell and in the formula bar, and the candidate
+  window opens under the caret. Typing over a cell lets the arrow keys end the
+  entry; F2 or a click makes them move the caret.
+* While you type a formula, the arrow keys pick references (Shift makes a
+  range), and each reference gets its own colour from Euro-Office's list, in the
+  cell, in the formula bar and as a box on the sheet.
+* Dragging and double-clicking select text in the cell and in the formula bar,
+  the caret blinks, and the text keeps the alignment of the cell while you edit.
+* What you type becomes a number, date or time as in Excel: `2026/9/5`, `9/5`,
+  `令和8年9月5日`, `R8.9.5`, `10時30分`, `¥1,000`, `50%`, full-width digits;
+  `inf` and `nan` stay text; a leading apostrophe keeps text.
+
+Printing:
+
+* Printing works on Windows: File > Print and `print_out` list the printers of
+  Windows and draw each page on the printer itself, with no other program.
+  Linux and macOS still use CUPS.
 
 Engine 0.13.0 has these changes for Python:
 
@@ -509,35 +549,3 @@ The gaps listed for 0.9.0 were not checked again one by one for this release.
 * new tools compare our pages with Word's, Excel's and LibreOffice's PDFs letter
   by letter and as pictures, and make text-wrap samples in Word and LibreOffice
 * the Markdown reader is now part of the engine
-
-== Next: engine 0.13.0 and aiseed office 0.1.0-alpha.14 (in progress)
-
-* A form template's 標準 (Normal) row font is now the book's default font, so cells with no format and formats without a font are laid out in it.
-* xlsx print like Windows Excel: columns print in whole 600 dpi dots, so the page
-  count of two more forms matches Excel (all 27 vertical-text workbooks checked).
-* Rotated cell text (for example 45 degrees) keeps its runs on one slanted line
-  instead of overlapping.
-* Editing a cell in the spreadsheet follows Euro-Office: the editor grows to the right
-  and then wraps downward, the caret, the selection and the converted-text underline of
-  the input method show in the cell and in the formula bar, and the candidate window
-  opens under the caret. Typing over a cell lets the arrow keys end the entry; F2 or a
-  click makes them move the caret.
-* While you type a formula in the spreadsheet, the arrow keys pick references (Shift
-  makes a range), as in Euro-Office and Excel; dragging and double-clicking select text
-  in the cell and in the formula bar; the caret blinks; the text keeps the alignment of
-  the cell while you edit it; and rotated cell text is drawn in the cell's own font.
-* While you edit a formula in the spreadsheet, each reference gets its own colour from
-  Euro-Office's list, in the cell, in the formula bar and as a box with corner squares on
-  the sheet.
-* What you type becomes a number, date or time as in Excel: `2026/9/5`, `9/5`,
-  `令和8年9月5日`, `R8.9.5`, `10時30分`, `¥1,000`, `50%`, full-width digits; `inf` and
-  `nan` stay text; a leading apostrophe keeps text.
-* Rotated cell text on the screen is a picture drawn as the print draws it.
-* In the spreadsheet screen, a wrapped cell breaks and steps its lines as it
-  prints, and rotated text is laid along its slant.
-* Printing works on Windows: File > Print and `print_out` list the printers of Windows
-  and draw each page on the printer itself, with no other program. Linux and macOS
-  still use CUPS.
-* Vertical Word documents print closer to Word: a header or footer no longer pushes
-  the body of a vertical section down, and bold Yu Mincho advances 0.982 em a
-  character in a column (certificate titles with letter spacing).
