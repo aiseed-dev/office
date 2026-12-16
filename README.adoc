@@ -178,7 +178,7 @@ See the link:docs/en/calc-manual.adoc[calc manual].
 $ pip install officework      # everything except the GUI (a 30 MB download)
 ----
 
-**The current engine release is 0.11.0, and plenty in it is still broken.** The gaps
+**The current engine release is 0.12.0, and plenty in it is still broken.** The gaps
 we know about are listed in the link:RELEASE.adoc[release notes]. Please
 report what breaks at
 https://github.com/aiseed-dev/office/issues[the issues].
