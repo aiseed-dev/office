@@ -462,7 +462,7 @@ fn a_picture_in_the_line_comes_back_with_its_data_and_size() {
 
 #[test]
 fn bookmarks_comments_and_ruby_come_back() {
-    let content = r##"<office:document-content><office:body><office:text><text:p>A<text:bookmark text:name="point"/>B<text:bookmark-start text:name="range"/>C</text:p><text:p>D<text:bookmark-end text:name="range"/>E<office:annotation><dc:creator>Aki</dc:creator><text:p>First line</text:p><text:p>Second line</text:p></office:annotation><text:ruby><text:ruby-base>漢字</text:ruby-base><text:ruby-text>かんじ</text:ruby-text></text:ruby></text:p></office:text></office:body></office:document-content>"##;
+    let content = r##"<office:document-content><office:body><office:text><text:p>A<text:bookmark text:name="point"/>B<text:bookmark-start text:name="range"/>C</text:p><text:p>D<text:bookmark-end text:name="range"/>E<office:annotation><dc:creator>Aki</dc:creator><dc:date>2014-02-18T17:40:26</dc:date><meta:creator-initials>AK</meta:creator-initials><text:p>First line</text:p><text:p>Second line</text:p></office:annotation><text:ruby><text:ruby-base>漢字</text:ruby-base><text:ruby-text>かんじ</text:ruby-text></text:ruby></text:p></office:text></office:body></office:document-content>"##;
     let meta = r##"<office:document-meta><office:meta><dc:title>Title</dc:title><dc:subject>Subj</dc:subject><dc:description>Desc</dc:description><meta:initial-creator>Maker</meta:initial-creator><meta:keyword>one</meta:keyword><meta:keyword>two</meta:keyword></office:meta></office:document-meta>"##;
     let (d, rep) = super::parse(content, "<x/>", meta);
     assert!(rep.notes.is_empty(), "{:?}", rep.notes);
@@ -473,11 +473,26 @@ fn bookmarks_comments_and_ruby_come_back() {
     let kumihan::Block::Para(q) = &b.blocks[1] else { panic!() };
     assert_eq!(q.comments.len(), 1);
     assert_eq!(q.comments[0].text, "First line\nSecond line");
+    assert_eq!(q.comments[0].date.as_deref(), Some("2014-02-18T17:40:26"));
+    assert_eq!(q.comments[0].initials.as_deref(), Some("AK"));
     assert!(q.runs.iter().any(|r| r.fmt.ruby.as_deref() == Some("かんじ") && r.text == "漢字"));
     assert_eq!((b.props.title.as_str(), b.props.creator.as_str(), b.props.keywords.as_str()), ("Title", "Maker", "one, two"));
     assert_eq!((b.props.subject.as_str(), b.props.description.as_str()), ("Subj", "Desc"));
     let c = part(&bytes, "content.xml");
     assert!(c.contains(r#"<text:bookmark text:name="point"/>"#) && c.contains(r#"<text:bookmark-start text:name="range"/>"#) && c.contains(r#"<text:bookmark-end text:name="range"/>"#));
+    assert!(c.contains("<dc:creator>Aki</dc:creator><dc:date>2014-02-18T17:40:26</dc:date><meta:creator-initials>AK</meta:creator-initials><text:p>"), "{c}");
+}
+
+#[test]
+fn a_comment_date_with_z_is_written_without_it() {
+    let mut d = built("<text:p>x</text:p>", "", "");
+    if let kumihan::Block::Para(p) = &mut d.blocks[0] {
+        p.comments.push(kumihan::Comment { author: "A".into(), text: "t".into(), date: Some("2024-12-17T10:45:00Z".into()), initials: None });
+    }
+    let (b, bytes) = again(&d);
+    assert!(part(&bytes, "content.xml").contains("<dc:date>2024-12-17T10:45:00</dc:date>"));
+    let kumihan::Block::Para(p) = &b.blocks[0] else { panic!() };
+    assert_eq!(p.comments[0].date.as_deref(), Some("2024-12-17T10:45:00"));
 }
 
 #[test]

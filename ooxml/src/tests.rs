@@ -2434,6 +2434,8 @@ mod comment_tests {
             p.comments.push(Comment {
                 author: "検査".into(),
                 text: "ここは要確認。\n二行目の注記".into(),
+                date: Some("2026-12-05T09:05:00Z".into()),
+                initials: Some("検".into()),
             });
         }
         let mut buf = Cursor::new(Vec::new());
@@ -2446,13 +2448,108 @@ mod comment_tests {
         let c = &back.paragraphs().nth(1).unwrap().comments[0];
         assert_eq!(c.author, "検査", "書いた人が消えた");
         assert_eq!(c.text, "ここは要確認。\n二行目の注記", "本文が変わった");
+        assert_eq!(c.date.as_deref(), Some("2026-12-05T09:05:00Z"), "日付が消えた");
+        assert_eq!(c.initials.as_deref(), Some("検"));
+    }
+
+    #[test]
+    fn a_non_breaking_hyphen_is_kept() {
+        let d = Document::plain("a\u{2011}b");
+        let xml = write_document_xml(&d);
+        assert!(xml.contains("<w:noBreakHyphen/>"), "{xml}");
+        let (back, _) = parse_document_xml(&xml);
+        assert_eq!(back.body_text(), "a\u{2011}b");
+        let word = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>x</w:t><w:noBreakHyphen/><w:t>y</w:t></w:r></w:p></w:body></w:document>"#;
+        let (back, _) = parse_document_xml(word);
+        assert_eq!(back.body_text(), "x\u{2011}y");
+    }
+
+    /// A docx with a comment and Word's comment extension part, as Word writes them
+    fn docx_with_extension_part() -> Vec<u8> {
+        use std::io::Write as _;
+        let mut d = Document::plain("本文");
+        if let Block::Para(p) = &mut d.blocks[0] {
+            p.comments.push(Comment { author: "A".into(), text: "t".into(), date: Some("2024-12-17T10:45:00Z".into()), initials: None });
+        }
+        let mut first = Vec::new();
+        write(&d, Cursor::new(&mut first)).unwrap();
+        let mut zin = zip::ZipArchive::new(Cursor::new(first)).unwrap();
+        let mut out = Vec::new();
+        {
+            let mut zw = zip::ZipWriter::new(Cursor::new(&mut out));
+            let opts = zip::write::SimpleFileOptions::default();
+            for i in 0..zin.len() {
+                let mut f = zin.by_index(i).unwrap();
+                let name = f.name().to_string();
+                let mut buf = Vec::new();
+                f.read_to_end(&mut buf).unwrap();
+                let mut t = String::from_utf8_lossy(&buf).to_string();
+                if name == "[Content_Types].xml" {
+                    t = t.replace("</Types>", r#"<Override PartName="/word/commentsExtended.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml"/></Types>"#);
+                }
+                if name == "word/_rels/document.xml.rels" {
+                    t = t.replace("</Relationships>", r#"<Relationship Id="rIdEx" Type="http://schemas.microsoft.com/office/2011/relationships/commentsExtended" Target="commentsExtended.xml"/></Relationships>"#);
+                }
+                zw.start_file(name, opts).unwrap();
+                zw.write_all(t.as_bytes()).unwrap();
+            }
+            zw.start_file("word/commentsExtended.xml", opts).unwrap();
+            zw.write_all(b"<w15:commentsEx xmlns:w15=\"http://schemas.microsoft.com/office/word/2012/wordml\"/>").unwrap();
+            zw.finish().unwrap();
+        }
+        out
+    }
+
+    #[test]
+    fn the_comment_extension_parts_are_dropped_only_when_the_comments_changed() {
+        let orig = docx_with_extension_part();
+        let (d, _) = read(Cursor::new(orig.clone())).unwrap();
+        // Comments untouched: the part is kept
+        let mut same = Vec::new();
+        write_with(&d, Some(Cursor::new(orig.clone())), Cursor::new(&mut same)).unwrap();
+        let z = zip::ZipArchive::new(Cursor::new(same)).unwrap();
+        assert!(z.file_names().any(|n| n == "word/commentsExtended.xml"), "kept when untouched");
+        // A comment added: the part, its relationship and its content type go
+        let mut d2 = d.clone();
+        if let Block::Para(p) = &mut d2.blocks[0] {
+            p.comments.push(Comment { author: "B".into(), text: "u".into(), ..Default::default() });
+        }
+        let mut changed = Vec::new();
+        write_with(&d2, Some(Cursor::new(orig)), Cursor::new(&mut changed)).unwrap();
+        let mut z = zip::ZipArchive::new(Cursor::new(changed)).unwrap();
+        assert!(!z.file_names().any(|n| n == "word/commentsExtended.xml"), "dropped when changed");
+        let mut rels = String::new();
+        z.by_name("word/_rels/document.xml.rels").unwrap().read_to_string(&mut rels).unwrap();
+        assert!(!rels.contains("commentsExtended"), "{rels}");
+        let mut ct = String::new();
+        z.by_name("[Content_Types].xml").unwrap().read_to_string(&mut ct).unwrap();
+        assert!(!ct.contains("commentsExtended"), "{ct}");
+    }
+
+    #[test]
+    fn a_word_comment_date_is_written_as_it_was_read() {
+        let xml = r#"<w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:comment w:id="0" w:author="相馬" w:date="2024-12-17T10:45:00Z" w:initials="相馬"><w:p><w:r><w:t>x</w:t></w:r></w:p></w:comment></w:comments>"#;
+        let m = parse_comments(xml);
+        let c = m.values().next().unwrap();
+        assert_eq!(c.date.as_deref(), Some("2024-12-17T10:45:00Z"));
+        let out = comments_xml(&[c.clone()]);
+        assert!(out.contains(r#"w:author="相馬" w:date="2024-12-17T10:45:00Z" w:initials="相馬""#), "{out}");
+    }
+
+    #[test]
+    fn a_comment_date_with_no_zone_is_written_with_z() {
+        let mk = |d: &str| Comment { author: "a".into(), text: "t".into(), date: Some(d.into()), initials: None };
+        assert!(comments_xml(&[mk("2014-02-18T17:40:26")]).contains(r#"w:date="2014-02-18T17:40:26Z""#));
+        assert!(comments_xml(&[mk("2015-08-18T01:04:36.833326485")]).contains(r#"w:date="2015-08-18T01:04:36Z""#));
+        assert!(comments_xml(&[mk("2024-12-17T10:45:00+09:00")]).contains(r#"w:date="2024-12-17T10:45:00+09:00""#));
+        assert!(!comments_xml(&[Comment::default()]).contains("w:date"));
     }
 
     #[test]
     fn saving_twice_does_not_duplicate_comments() {
         let mut d = Document::plain("本文");
         if let Block::Para(p) = &mut d.blocks[0] {
-            p.comments.push(Comment { author: "私".into(), text: "注記".into() });
+            p.comments.push(Comment { author: "私".into(), text: "注記".into(), ..Default::default() });
         }
         let mut first = Vec::new();
         write(&d, Cursor::new(&mut first)).unwrap();

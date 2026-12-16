@@ -2414,7 +2414,9 @@ pub(super) fn parse_comments(xml: &str) -> std::collections::BTreeMap<String, Co
                 b"comment" => {
                     let id = attr(&e, "id").unwrap_or_default();
                     let author = attr(&e, "author").unwrap_or_default();
-                    cur = Some((id, Comment { author, text: String::new() }));
+                    let date = attr(&e, "date").filter(|d| !d.is_empty());
+                    let initials = attr(&e, "initials").filter(|d| !d.is_empty());
+                    cur = Some((id, Comment { author, text: String::new(), date, initials }));
                 }
                 b"p" => {
                     if let Some((_, c)) = cur.as_mut() {
@@ -2462,13 +2464,35 @@ pub(super) fn esc(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
+/// A comment date as Word writes it: a value with no zone gets a `Z`
+/// (Word's `Z` value is the local wall clock). A value that has a zone is kept.
+fn comment_date_out(d: &str) -> String {
+    let has_zone = d.ends_with('Z') || d.get(16..).is_some_and(|t| t.contains('+') || t.contains('-'));
+    if has_zone {
+        return d.to_string();
+    }
+    // Drop the fraction (ODF writes nanoseconds): xsd:dateTime allows it, Word does not
+    let base = match d.find('.') {
+        Some(i) => &d[..i],
+        None => d,
+    };
+    format!("{base}Z")
+}
+
 /// comments.xml を作る。id は 1 から(document.xml 側の参照と同じ振り方)。
 pub(super) fn comments_xml(cmts: &[Comment]) -> String {
     let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n");
     out.push_str(&format!("<w:comments xmlns:w=\"{W_NS}\">"));
     for (i, c) in cmts.iter().enumerate() {
         out.push_str(&format!(
-            r#"<w:comment w:id="{}" w:author="{}">"#, i + 1, esc(&c.author)));
+            r#"<w:comment w:id="{}" w:author="{}""#, i + 1, esc(&c.author)));
+        if let Some(d) = c.date.as_deref().filter(|d| !d.is_empty()) {
+            out.push_str(&format!(r#" w:date="{}""#, esc(&comment_date_out(d))));
+        }
+        if let Some(n) = c.initials.as_deref().filter(|d| !d.is_empty()) {
+            out.push_str(&format!(r#" w:initials="{}""#, esc(n)));
+        }
+        out.push('>');
         for line in c.text.split('\n') {
             out.push_str("<w:p><w:r><w:t xml:space=\"preserve\">");
             out.push_str(&esc(line));
@@ -3874,6 +3898,9 @@ pub(super) fn parse_document_rels_num(
                             place_mark(m, &para, &mut para_marks, &mut pending_marks, &mut stack);
                         }
                     }
+                    // A non-breaking hyphen is an element (ECMA-376 17.3.3.18), read as U+2011
+                    b"noBreakHyphen" if !in_ppr && !in_rpr => if let Some(p) = para.as_mut() {
+                        p.push(Run { text: "\u{2011}".into(), size_pt, font: font.clone(), fmt: fmt.clone() }) },
                     b"sz" if in_rpr => {
                         if let Some(v) = attr(&e, "val") {
                             if let Ok(h) = v.parse::<f32>() {
@@ -4855,6 +4882,8 @@ pub(super) fn parse_document_rels_num(
                             }
                         }
                     }
+                    b"noBreakHyphen" if !in_ppr && !in_rpr => if let Some(p) = para.as_mut() {
+                        p.push(Run { text: "\u{2011}".into(), size_pt, font: font.clone(), fmt: fmt.clone() }) },
                     b"tab" if !in_ppr => if let Some(p) = para.as_mut() {
                         p.push(Run { text: "\t".into(), size_pt, font: font.clone(), fmt: fmt.clone() }) },
                     b"sz" if in_rpr => {

@@ -40,6 +40,26 @@ pub fn offset_secs(zone: &str, unix_secs: i64) -> i64 {
     }
 }
 
+/// The current moment as `(unix seconds, local wall clock)`. The clock is
+/// `YYYY-MM-DDThh:mm:00` in this computer's zone with no zone suffix,
+/// rounded down to the minute as Word writes it.
+pub fn local_now() -> (i64, String) {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    (secs, local_at(secs, &machine_zone()))
+}
+
+/// The wall clock of the moment `unix` in `zone`, as `YYYY-MM-DDThh:mm:00`.
+pub fn local_at(unix: i64, zone: &str) -> String {
+    let local = unix + offset_secs(zone, unix);
+    match chrono::DateTime::from_timestamp(local, 0) {
+        Some(t) => t.naive_utc().format("%Y-%m-%dT%H:%M:00").to_string(),
+        None => String::new(),
+    }
+}
+
 /// A moment shown as the clock time in `zone` and the zone's name:
 /// `2026-10-01 10:00 Asia/Tokyo` (seconds are added when there are any).
 pub fn show(unix: f64, zone: &str) -> String {
@@ -132,5 +152,15 @@ mod tests {
             assert_eq!(calc_zone(), "Europe/London");
         }
         assert_eq!(calc_zone(), machine_zone());
+    }
+
+    #[test]
+    fn local_at_gives_the_wall_clock_rounded_to_the_minute() {
+        // 2024-12-17T01:45:30Z
+        assert_eq!(local_at(1_734_399_930, "Asia/Tokyo"), "2024-12-17T10:45:00");
+        // Daylight saving time: 2026-07-15T12:00Z is 05:00 in Los Angeles
+        assert_eq!(local_at(1_784_116_800, "America/Los_Angeles"), "2026-07-15T05:00:00");
+        assert_eq!(local_at(1_768_478_400, "America/Los_Angeles"), "2026-01-15T04:00:00");
+        assert_eq!(local_now().1.len(), 19);
     }
 }

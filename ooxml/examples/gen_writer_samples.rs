@@ -136,6 +136,7 @@ fn kumihan_sample() -> Document {
         comments: vec![Comment {
             author: "校閲".into(),
             text: "この段落は段組み(2段)の見本です".into(),
+            ..Default::default()
         }],
         ..p("レイアウト > 列の挿入 で段組みにすると、この文書は2段で組み直され\
              ます。段組みは行を細い行長で組んでから、ページの物理座標へ折る\
@@ -333,6 +334,7 @@ fn houkoku_sample() -> Document {
         comments: vec![Comment {
             author: "課長".into(),
             text: "来月は人の手配も書くこと".into(),
+            ..Default::default()
         }],
         shade: Some("EAF2F7".into()),
         ..p("引き合いが続いており、8月は資材と人の手配が要ります。\
@@ -402,6 +404,7 @@ fn dougu_sample() -> Document {
         comments: vec![Comment {
             author: "確認".into(),
             text: "コメントの表示・削除を試す的".into(),
+            ..Default::default()
         }],
         ..p("この段落にはコメントが付いています(コメントの表示で出し入れ)。             変更履歴を入れてから字を直し、保存すると w:ins / w:del になります。")
     }));

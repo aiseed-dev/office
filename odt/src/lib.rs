@@ -1247,7 +1247,13 @@ impl Conv {
                     "office:annotation" => {
                         let author = c.child("dc:creator").map(plain_text).unwrap_or_default();
                         let text = c.nodes().filter(|n| matches!(n.name.as_str(), "text:p" | "text:h")).map(plain_text).collect::<Vec<_>>().join("\n");
-                        col.comments.push(kumihan::Comment { author, text });
+                        let date = c.child("dc:date").map(plain_text).map(|d| d.trim().to_string()).filter(|d| !d.is_empty());
+                        let initials = ["meta:creator-initials", "meta:sender-initials"]
+                            .iter()
+                            .find_map(|n| c.child(n).map(plain_text))
+                            .map(|d| d.trim().to_string())
+                            .filter(|d| !d.is_empty());
+                        col.comments.push(kumihan::Comment { author, text, date, initials });
                     }
                     "text:soft-page-break" | "text:ruby-text" | "office:annotation-end" => {}
                     "text:reference-mark" | "text:reference-mark-start" | "text:reference-mark-end" => {

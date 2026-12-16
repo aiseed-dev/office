@@ -2395,12 +2395,16 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
                 // タブは要素(w:tab)。w:t の中に生のタブを書くと Word が潰す
                 for (j, part) in seg.split('\t').enumerate() {
                     if j > 0 { w.write_event(Event::Empty(BS::new("w:tab"))).unwrap(); }
-                    if part.is_empty() { continue }
-                    let mut t = BS::new(ttag);
-                    t.push_attribute(("xml:space", "preserve"));
-                    w.write_event(Event::Start(t)).unwrap();
-                    w.write_event(Event::Text(BytesText::new(part))).unwrap();
-                    w.write_event(Event::End(BytesEnd::new(ttag))).unwrap();
+                    // U+2011 is the non-breaking hyphen: an element, as Word writes it
+                    for (k, piece) in part.split('\u{2011}').enumerate() {
+                        if k > 0 { w.write_event(Event::Empty(BS::new("w:noBreakHyphen"))).unwrap(); }
+                        if piece.is_empty() { continue }
+                        let mut t = BS::new(ttag);
+                        t.push_attribute(("xml:space", "preserve"));
+                        w.write_event(Event::Start(t)).unwrap();
+                        w.write_event(Event::Text(BytesText::new(piece))).unwrap();
+                        w.write_event(Event::End(BytesEnd::new(ttag))).unwrap();
+                    }
                 }
             }
             w.write_event(Event::End(BytesEnd::new("w:r"))).unwrap();
@@ -3939,8 +3943,23 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
     let mut replaced: Vec<String> = Vec::new();
     let has_props = doc.props != Default::default();
     let mut dropped_vba = false;
+    // Word's extension parts of the comments (replies, done state, durable ids, UTC dates)
+    // point at paragraph ids of the original comments.xml. When the comments were changed,
+    // comments.xml is written again and they would point nowhere, so they are dropped
+    let mut drop_cmt_ext = false;
     if let Some(src) = original {
         if let Ok(mut z) = zip::ZipArchive::new(src) {
+            if let Ok(mut f) = z.by_name("word/comments.xml") {
+                let mut t = String::new();
+                if f.read_to_string(&mut t).is_ok() {
+                    let key = |c: &Comment| (c.author.clone(), c.text.clone(), c.date.clone(), c.initials.clone());
+                    let mut was: Vec<_> = super::read::parse_comments(&t).values().map(key).collect();
+                    let mut now: Vec<_> = cmts_out.iter().map(key).collect();
+                    was.sort();
+                    now.sort();
+                    drop_cmt_ext = was != now;
+                }
+            }
             for i in 0..z.len() {
                 let mut f = match z.by_index(i) {
                     Ok(f) => f,
@@ -4041,6 +4060,11 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
                     orig_root_rels = Some(String::from_utf8_lossy(&buf).to_string());
                     continue;
                 }
+                if drop_cmt_ext
+                    && matches!(name.as_str(), "word/commentsExtended.xml" | "word/commentsIds.xml" | "word/commentsExtensible.xml")
+                {
+                    continue;
+                }
                 // コメントを持っているなら comments.xml はこちらが作り直す
                 if name == "word/comments.xml" && !cmts_out.is_empty() {
                     continue;
@@ -4069,6 +4093,17 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
                 }
                 zip.start_file(name, opts).map_err(|e| e.to_string())?;
                 zip.write_all(&buf).map_err(|e| e.to_string())?;
+            }
+        }
+    }
+
+    if drop_cmt_ext {
+        if let Some(r) = orig_rels.as_mut() {
+            *r = drop_relationships(r, &["/commentsExtended\"", "/commentsIds\"", "/commentsExtensible\""]);
+        }
+        if let Some(ct) = orig_ct.as_mut() {
+            for n in ["commentsExtended", "commentsIds", "commentsExtensible"] {
+                *ct = drop_override(ct, &format!("/word/{n}.xml"));
             }
         }
     }

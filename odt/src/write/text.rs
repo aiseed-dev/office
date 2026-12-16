@@ -1247,6 +1247,14 @@ impl W<'_> {
             if !c.author.is_empty() {
                 let _ = write!(x, "<dc:creator>{}</dc:creator>", esc(&c.author));
             }
+            if let Some(d) = c.date.as_deref().filter(|d| !d.is_empty()) {
+                // The stored value is a local wall clock; LibreOffice reads a
+                // value with no zone as local time, so a trailing Z is dropped
+                let _ = write!(x, "<dc:date>{}</dc:date>", esc(d.strip_suffix('Z').unwrap_or(d)));
+            }
+            if let Some(n) = c.initials.as_deref().filter(|n| !n.is_empty()) {
+                let _ = write!(x, "<meta:creator-initials>{}</meta:creator-initials>", esc(n));
+            }
             for line in c.text.split('\n') {
                 let _ = write!(x, "<text:p>{}</text:p>", esc(line));
             }

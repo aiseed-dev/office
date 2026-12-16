@@ -859,6 +859,104 @@ pub enum ParaStyle {
 pub struct Comment {
     pub author: String,
     pub text: String,
+    /// The date as the file wrote it (ST_DateTime), or as this app made it:
+    /// a local wall clock `YYYY-MM-DDThh:mm:00` with no zone. Word writes
+    /// the local wall clock followed by `Z`, so a trailing `Z` is not a zone.
+    pub date: Option<String>,
+    pub initials: Option<String>,
+}
+
+impl Comment {
+    /// The date as a wall clock `(year, month, day, hour, minute)` on this
+    /// computer. `YYYY-MM-DDThh:mm[:ss[.frac]]` is read as it is, and a `Z`
+    /// is ignored (Word's `Z` value is local time). An explicit `+hh:mm` or
+    /// `-hh:mm` offset is converted to this computer's zone.
+    pub fn wall_clock(&self) -> Option<(i32, u32, u32, u32, u32)> {
+        Self::parse_date(self.date.as_deref()?)
+    }
+
+    /// `wall_clock` for a date string
+    pub fn parse_date(date: &str) -> Option<(i32, u32, u32, u32, u32)> {
+        wall_clock_of(date, &book::tz::machine_zone())
+    }
+}
+
+fn wall_clock_of(s: &str, zone: &str) -> Option<(i32, u32, u32, u32, u32)> {
+    let s = s.trim();
+    let b = s.as_bytes();
+    if b.len() < 16 || b[4] != b'-' || b[7] != b'-' || !(b[10] == b'T' || b[10] == b' ') || b[13] != b':' {
+        return None;
+    }
+    let num = |a: usize, z: usize| s.get(a..z)?.parse::<u32>().ok();
+    let (y, mo, d, h, mi) = (num(0, 4)? as i32, num(5, 7)?, num(8, 10)?, num(11, 13)?, num(14, 16)?);
+    if !(1..=12).contains(&mo) || !(1..=31).contains(&d) || h > 23 || mi > 59 {
+        return None;
+    }
+    // After the minutes: optional `:ss[.frac]`, then optional `Z` or `+hh:mm`
+    let mut rest = &s[16..];
+    if let Some(r) = rest.strip_prefix(':') {
+        rest = r.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.');
+    }
+    let sign = match rest.chars().next() {
+        Some('+') => 1i64,
+        Some('-') => -1,
+        _ => return Some((y, mo, d, h, mi)),
+    };
+    let off = &rest[1..];
+    let oh: i64 = off.get(0..2)?.parse().ok()?;
+    let om: i64 = off.get(3..5).or_else(|| off.get(2..4))?.parse().ok()?;
+    let unix = days_from_civil(y as i64, mo, d) * 86_400 + (h * 3600 + mi * 60) as i64 - sign * (oh * 3600 + om * 60);
+    let local = unix + book::tz::offset_secs(zone, unix);
+    let (days, rem) = (local.div_euclid(86_400), local.rem_euclid(86_400));
+    let (ly, lm, ld) = civil_from_days(days);
+    Some((ly as i32, lm, ld, (rem / 3600) as u32, ((rem % 3600) / 60) as u32))
+}
+
+/// Days from 1970-01-01 to a civil date (Howard Hinnant's algorithm)
+fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (m as i64 + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d as i64 - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+fn civil_from_days(z: i64) -> (i64, u32, u32) {
+    let z = z + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (yoe + era * 400 + (m <= 2) as i64, m, d)
+}
+
+#[cfg(test)]
+mod comment_date_tests {
+    use super::*;
+
+    fn at(date: &str, zone: &str) -> Option<(i32, u32, u32, u32, u32)> {
+        wall_clock_of(date, zone)
+    }
+
+    #[test]
+    fn a_comment_date_is_read_as_a_wall_clock() {
+        assert_eq!(at("2024-12-17T10:45:00Z", "UTC"), Some((2024, 12, 17, 10, 45)));
+        assert_eq!(at("2014-02-18T17:40:26", "UTC"), Some((2014, 2, 18, 17, 40)));
+        assert_eq!(at("2015-08-18T01:04:36.833326485", "UTC"), Some((2015, 8, 18, 1, 4)));
+        assert_eq!(at("2024-12-17T10:45:00+09:00", "UTC"), Some((2024, 12, 17, 1, 45)));
+        assert_eq!(at("2024-12-17T10:45:00-05:00", "Asia/Tokyo"), Some((2024, 12, 18, 0, 45)));
+        assert_eq!(at("", "UTC"), None);
+        assert_eq!(at("yesterday", "UTC"), None);
+        assert_eq!(at("2024-13-17T10:45:00", "UTC"), None);
+        let c = Comment { date: Some("2024-12-17T10:45:00Z".into()), ..Default::default() };
+        assert_eq!(c.wall_clock(), Some((2024, 12, 17, 10, 45)));
+        assert_eq!(Comment::default().wall_clock(), None);
+    }
 }
 
 #[derive(Debug, Clone, Default)]
