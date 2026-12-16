@@ -298,7 +298,7 @@ with tempfile.TemporaryDirectory() as d:
     form = office_sheet.Book.open(os.path.join(d, "f.form.adoc"))
     data = office_sheet.Book.open(os.path.join(d, "d.sheet.adoc"))
     dl = office_sheet.Book.fill(form, data).draw_list()
-    check(dl["version"] == "0.1", f"描画一覧の版が違う: {dl['version']}")
+    check(dl["version"] == "0.2", f"描画一覧の版が違う: {dl['version']}")
     page = dl["pages"][0]
     fields = {f["name"]: f for f in page["fields"]}
     check(sorted(fields) == ["日付", "本人希望", "氏名"], f"欄の名前が違う: {sorted(fields)}")

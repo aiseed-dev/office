@@ -12,7 +12,7 @@ pub use serde_json;
 use serde_json::{json, Value};
 
 /// The shape of the draw list. It is 0.x and may change.
-pub const VERSION: &str = "0.1";
+pub const VERSION: &str = "0.2";
 
 /// A font handed to the draw list: the name cells use, where its file is,
 /// and its bytes (to measure it and to pick the face a text falls back to).
@@ -211,6 +211,13 @@ pub fn pages(pages: &[Leaf], size_mm: (f32, f32), fonts: &[FontFile]) -> Value {
             if p.tz > 0.0 && (p.tz - 100.0).abs() > 0.001 {
                 o.insert("scale_x".into(), json!(r2(p.tz / 100.0)));
             }
+            // Where each character starts, in points from `x` along the
+            // baseline: letter spacing and horizontal scale are in it
+            if usable {
+                let offs = crate::advance::offsets(&faces[fi], &p.text, p.size_pt, p.tc_pt, p.tz);
+                let o = t.as_object_mut().expect("an object");
+                o.insert("xs".into(), json!(offs.starts.iter().map(|v| r2(*v as f32)).collect::<Vec<_>>()));
+            }
             items.push(t);
             // Underline and strike-through as lines, placed as the PDF does
             let (ul_at, ul_w) = crate::pdfw::underline_em(faces.get(fi));
@@ -272,6 +279,31 @@ mod tests {
         assert_eq!(w["alpha"].as_f64(), Some(0.5));
         assert_eq!(w["color"], "#D8D8D8");
         assert!(w["scale_x"].as_f64().is_some());
+    }
+
+    /// Each text item gives where its characters start
+    #[test]
+    fn a_text_gives_the_start_of_each_character() {
+        let (fam, _) = kumihan::font::for_text(None, "見本".chars()).expect("face");
+        let data = kumihan::font::load(fam).expect("not loaded");
+        let fonts = [FontFile { name: "f".into(), file: String::new(), index: 0, data }];
+        let at = |tc: f32| {
+            let page = Leaf {
+                size_mm: Some((210.0, 297.0)),
+                pieces: vec![Piece { x_mm: 10.0, y_mm: 100.0, size_pt: 10.0, text: "見本字".into(),
+                                     tc_pt: tc, ..Default::default() }],
+                ..Default::default()
+            };
+            let v = pages(&[page], (210.0, 297.0), &fonts);
+            let xs = v["pages"][0]["items"][0]["xs"].as_array().unwrap().clone();
+            xs.iter().map(|n| n.as_f64().unwrap()).collect::<Vec<_>>()
+        };
+        let (a, b) = (at(0.0), at(3.0));
+        assert_eq!(a.len(), 3);
+        assert_eq!(a[0], 0.0);
+        assert!(a[1] > a[0] && a[2] > a[1]);
+        assert!((b[1] - a[1] - 3.0).abs() < 0.02);
+        assert!((b[2] - a[2] - 6.0).abs() < 0.03);
     }
 
     /// Points from the top left, in the PDF's order, with the spots

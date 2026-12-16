@@ -362,19 +362,18 @@ fn moji(
             cx.push_clip_layer(&vello_cpu::kurbo::Shape::to_path(&r, 0.1));
         }
         let fd = fd_of(fi);
-        let em = face.units_per_em() as f64;
         let size = p.size_pt as f64 * pt_px;
         let th = if p.tz > 0.0 { p.tz as f64 / 100.0 } else { 1.0 };
-        let tc = p.tc_pt as f64 * pt_px;
-        let mut okuri = 0.0f64;
-        let mut gs: Vec<Glyph> = Vec::with_capacity(p.text.chars().count());
-        for ch in p.text.chars() {
-            let Some(gid) = face.glyph_index(ch) else { continue };
-            gs.push(Glyph { id: gid.0 as u32, x: okuri as f32, y: 0.0 });
-            let adv = face.glyph_hor_advance(gid).unwrap_or(0) as f64;
-            // PDF: tx = (w0 * Tfs + Tc) * Th
-            okuri += (adv / em * size + tc) * th;
-        }
+        // The same offsets the draw list gives (PDF: tx = (w0 * Tfs + Tc) * Th)
+        let offs = crate::advance::offsets(face, &p.text, p.size_pt, p.tc_pt, p.tz);
+        let gs: Vec<Glyph> = offs
+            .glyphs
+            .iter()
+            .zip(&offs.starts)
+            .filter_map(|(gid, at)| {
+                gid.map(|g| Glyph { id: g.0 as u32, x: (at * pt_px) as f32, y: 0.0 })
+            })
+            .collect();
         let (r, g, b) = p.color.as_deref().map(crate::pdfw::rgb).unwrap_or((0.0, 0.0, 0.0));
         if !gs.is_empty() {
             // `y_mm` is the baseline, from the bottom of the paper; the
