@@ -359,6 +359,7 @@ class Form(_Pages):
         self._editing = None  # (page index, field)
         self._box = None  # the TextField over the field that is edited (None for a choice list)
         self._note = None  # the example of a date under the box, shown after a refusal
+        self._frame = None  # the white box, as large as the field, that holds the TextField
         self._shift = False  # Shift is held (the key event has no modifier fields)
         self._engine()
 
@@ -516,17 +517,18 @@ class Form(_Pages):
         x, y, w, h = f["rect"]
         multi = f["kind"] == "multiline"
         hint = {"date": "2026-09-24", "image": "photo.jpg"}.get(f["kind"])
-        box = ft.TextField(value=f["value"], width=w * z,
-                           height=None if multi else max(h * z, 32),
-                           multiline=multi, min_lines=max(1, round(h / 16)) if multi else None,
+        # The box has no border or size of its own: a TextField draws its
+        # outline around its one line of text, lower than a tall field, and
+        # the text of the page showed under it. The frame below is as large
+        # as the field, covers it in white and carries the border
+        box = ft.TextField(value=f["value"], multiline=multi, fit_parent_size=multi or None,
                            text_size=10.5 * z, dense=True, autofocus=True, hint_text=hint,
-                           content_padding=4,
+                           content_padding=ft.Padding.symmetric(horizontal=4, vertical=1),
+                           border=ft.InputBorder.NONE,
                            # The page is white paper whatever the app's theme is,
                            # so the editor does not take its colours from the theme
-                           bgcolor=ft.Colors.WHITE, color=ft.Colors.BLACK,
-                           cursor_color=ft.Colors.BLACK,
-                           hint_style=ft.TextStyle(color=ft.Colors.GREY_500),
-                           border_color=ft.Colors.BLUE_700, focused_border_color=ft.Colors.BLUE_700)
+                           color=ft.Colors.BLACK, cursor_color=ft.Colors.BLACK,
+                           hint_style=ft.TextStyle(color=ft.Colors.GREY_500))
 
         def done(e):
             self._set(box, f["name"])
@@ -541,7 +543,14 @@ class Form(_Pages):
             content=ft.Text("2026-09-24", color=ft.Colors.RED_700, size=10.5 * z, no_wrap=True),
             bgcolor=ft.Colors.WHITE, border=ft.Border.all(1, ft.Colors.RED_700),
             padding=ft.Padding.symmetric(horizontal=6, vertical=2), visible=False)
-        listener = ft.KeyboardListener(content=box, on_key_down=self._key_down, on_key_up=self._key_up)
+        # One line sits in the middle of the field; several lines fill it
+        # from the top and scroll inside it
+        self._frame = ft.Container(
+            content=box, width=w * z, height=max(h * z, 18 * z),
+            alignment=None if multi else ft.Alignment.CENTER_LEFT,
+            bgcolor=ft.Colors.WHITE, border=ft.Border.all(1, ft.Colors.BLUE_700))
+        listener = ft.KeyboardListener(content=self._frame, on_key_down=self._key_down,
+                                       on_key_up=self._key_up)
         # The listener has no position of its own, so a Container places it
         return ft.Container(content=ft.Column([listener, self._note], spacing=0, tight=True),
                             left=x * z, top=y * z)
@@ -628,7 +637,7 @@ class Form(_Pages):
     def _refuse(self, box):
         """Keeps the box open and shows what a date looks like. The example is
         the same as the hint, not a text in one language."""
-        box.border_color = box.focused_border_color = ft.Colors.RED_700
+        self._frame.border = ft.Border.all(1, ft.Colors.RED_700)
         self._note.visible = True
         self.update()
         self._focus(box)

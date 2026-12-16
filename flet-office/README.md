@@ -4,7 +4,7 @@ Documents and spreadsheets as parts of a Flet app. The pages are drawn exactly a
 
 The package is written in Python only. It uses Flet's own Canvas, Stack, Container and TextField, so `flet build` needs nothing extra.
 
-It has been checked on Linux only, in Flet's desktop window.
+It has been checked on Linux and on Windows 11, in Flet's desktop window.
 
 ## Install
 
@@ -44,7 +44,7 @@ What changed in each version: [CHANGELOG.md](https://github.com/aiseed-dev/offic
 - Clips of shapes and the even-odd fill rule of paths.
 - The shape of characters with a horizontal scale. Their positions are right.
 - Drawing only the visible pages when the page does the scrolling. A control that scrolls by itself (`scroll=`) already draws only the pages near the visible part.
-- Windows, macOS, browsers and phones.
+- macOS, browsers and phones.
 - Editing a table as a grid. Use the aiseed office window for that.
 
 ## Licence

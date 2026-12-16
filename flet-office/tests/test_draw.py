@@ -511,8 +511,8 @@ def test_open_editor_keeps_its_page_when_the_view_goes_far():
         far = form._tops(form._draw_list())[n - 1]
         form._scrolled(types.SimpleNamespace(pixels=far, viewport_dimension=500))
         assert n - 1 in _drawn(form) and 0 in _drawn(form), "page 0 stays for the editor"
-        # the editor: Container > Column > [KeyboardListener > TextField, the date example]
-        assert form._box in [c.content.controls[0].content for c in form.controls[0].controls
+        # the editor: Container > Column > [KeyboardListener > frame > TextField, the date example]
+        assert form._box in [c.content.controls[0].content.content for c in form.controls[0].controls
                              if isinstance(c, ft.Container) and isinstance(c.content, ft.Column)
                              and isinstance(c.content.controls[0], ft.KeyboardListener)]
         # The edit ends: the page is emptied at the next scroll event
@@ -762,7 +762,11 @@ def test_form_editor_is_a_placed_keyboard_listener():
         z = form.zoom
         assert (over[0].left, over[0].top) == (f["rect"][0] * z, f["rect"][1] * z)
         listener, note = over[0].content.controls
-        assert isinstance(listener, ft.KeyboardListener) and listener.content is form._box
+        # the frame is as large as the field, white, and holds the box
+        frame = listener.content
+        assert isinstance(listener, ft.KeyboardListener) and frame is form._frame and frame.content is form._box
+        assert (frame.width, frame.height) == (f["rect"][2] * z, max(f["rect"][3] * z, 18 * z))
+        assert frame.bgcolor == ft.Colors.WHITE and frame.border == ft.Border.all(1, ft.Colors.BLUE_700)
         assert note is form._note and not note.visible
 
 
@@ -842,7 +846,7 @@ def test_form_refused_date_keeps_the_editor():
         assert log == [] and _value(form, "届出日") == "2026-09-24"
         assert form._editing[1]["name"] == "届出日" and form._box is box
         assert form._note.visible and form._note.content.value == "2026-09-24" and asked == [box]
-        assert box.border_color == ft.Colors.RED_700
+        assert form._frame.border == ft.Border.all(1, ft.Colors.RED_700)
         editing = form._editing
         form._key_down(_key("Tab"))
         assert form._editing is editing and form._box is box and log == []

@@ -241,7 +241,7 @@ ft.run(main)
 
 What the user does:
 
-. A click on a field puts an input box over the field. The box holds the field's value.
+. A click on a field puts an input box over the field. The box is as large as the field and holds the field's value.
 . Enter writes the value. So does a click anywhere outside the box. When that click is on another field, the box of that field opens.
 . In a field of several lines Enter starts a new line. Such a field is left with Tab or with a click outside the box.
 . Tab writes the value and opens the next field. Shift+Tab opens the field before. The order runs from the top of a page to its bottom and from left to right, then to the next page; after the last field comes the first. A field that is a choice is passed over. The page scrolls so that the field is in view.
@@ -342,7 +342,9 @@ Every page is drawn at once unless the control scrolls by itself (see "A long do
 
 == Where it has been checked
 
-The controls were checked on Linux, in the desktop window of Flet 1.1.0: the pages against the engine's own picture of the same pages, and the form with clicks and keys.
+The controls were checked on Linux, in the desktop window of Flet 1.1.0, and on Windows 11, in the desktop window of Flet 1.1.4: the pages against the engine's own picture of the same pages, and the form with clicks and keys.
 With Flet 1.0.4 only the tests that need no window were run.
-Windows, macOS, a browser and a phone have not been checked.
+macOS, a browser and a phone have not been checked.
+
+On Windows, a font that holds bitmaps for small sizes, such as ＭＳ 明朝 and ＭＳ Ｐゴシック, is drawn with those bitmaps at a zoom of 1. The characters are at the same positions, and at a zoom of 2 they have the same shapes as in the engine's picture.
 In a browser the fonts cannot be loaded this way, because the browser cannot read the font files of the machine that runs the program.

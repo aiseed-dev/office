@@ -8,7 +8,7 @@ The first version. It needs officework 0.12 or later and Flet 1.0 or later.
 
 - `Doc` shows the pages of a document (docx, odt, adoc). `Sheet` shows the printed pages of a workbook (xlsx, ods, csv). Both draw the layout of the officework engine on Flet's own Canvas, so the screen and the PDF have the same line breaks and positions.
 - `Form` shows a form filled from data, and the user writes into its fields.
-  - A click on a field opens an input box. Enter or a click outside writes the value; the form is filled again and drawn again.
+  - A click on a field opens an input box as large as the field. Enter or a click outside writes the value; the form is filled again and drawn again.
   - Tab writes the value and opens the next field, Shift+Tab the field before, Esc closes the box and writes nothing.
   - A date may be typed as `2026-09-05`, `2026/9/5`, `2026年9月5日`, `令和8年9月5日` or `R8.9.5`; it is written as `2026-09-05`. A text that is not a date is not written, and the box stays open with a red border.
   - A field that is a choice opens a list of its options; a click on an option writes it, and the last row clears the choice.
@@ -16,4 +16,5 @@ The first version. It needs officework 0.12 or later and Flet 1.0 or later.
   - A value that did not change is not written, and `on_change` is not called.
 - The fonts the engine chose for the layout are loaded by Flet from their files; the program registers nothing. A font that is a later one in a font collection (.ttc) is written once as a file of its own in the user's cache folder, because Flet loads only the first font of a collection.
 - A control that scrolls by itself (`scroll=...`, `expand=True`) draws only the pages near the visible part. A document of 38 pages then took 0.07 seconds to draw, against 1.4 seconds for all pages.
-- Checked on Linux in the window of Flet 1.1.0. With Flet 1.0.4 only the tests that need no window were run. Windows and macOS have not been checked.
+- Two examples run as they are, `examples/form.py` and `examples/view.py`, with a sample form, its data and a sample document next to them.
+- Checked on Linux in the window of Flet 1.1.0 and on Windows 11 in the window of Flet 1.1.4: the pages against the engine's own picture, the form with clicks and keys. With Flet 1.0.4 only the tests that need no window were run. macOS has not been checked.
