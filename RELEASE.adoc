@@ -66,7 +66,8 @@ Engine 0.12.0 has these changes for Python:
   They still unpack as `(author, text)`. `add_comment` takes a date, and
   `Doc.comments` lists every comment of the document.
 * The draw list (`draw_list()`) is version 0.2. Each text item gives where its
-  characters start (`xs`).
+  characters start (`xs`). A text carries a clip only when the clip cuts its
+  characters, and a character wholly outside its clip is left out.
 
 App 0.1.0-alpha.12 opens Excel workbooks for editing.
 

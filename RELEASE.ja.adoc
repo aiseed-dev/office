@@ -52,6 +52,7 @@ https://github.com/aiseed-dev/office/releases[GitHub Releases] にあります�
   これまでどおり `(author, text)` にも分けられます。`add_comment` に日付を渡せます。
   `Doc.comments` で、文書のすべてのコメントを一覧にできます。
 * 描画の一覧(`draw_list()`)を 0.2 にしました。文字の項目に、それぞれの字の始まる位置(`xs`)が入ります。
+  文字の切り抜き(clip)は、字が切れるときだけ付きます。線がすべて切り抜きの外にある字は、一覧に入りません。
 
 アプリの 0.1.0-alpha.12 は、Excel のブックを編集できる形で開く版です。
 
