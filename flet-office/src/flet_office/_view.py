@@ -24,6 +24,7 @@ import os
 import flet as ft
 import flet.canvas as cv
 
+from ._dates import read_date
 from ._draw import field_at, layers
 from ._fonts import register
 
@@ -340,6 +341,11 @@ class Form(_Pages):
     text editor. In the editor, Tab writes the value and opens the next field
     that is typed (a choice field is passed over), Shift+Tab the previous one,
     and Escape closes the editor without writing.
+
+    A date field takes a date typed as `2026-09-05`, `2026/9/5`,
+    `2026年9月5日`, `令和8年9月5日` or `R8.9.5` and writes it as `2026-09-05`.
+    A text that is not a date is not written: the box stays open and shows
+    the example.
     """
 
     def __init__(self, form, data, on_change=None, show_fields=True, zoom=1.0, spacing=16, **kwargs):
@@ -352,6 +358,7 @@ class Form(_Pages):
         self._data_obj = None
         self._editing = None  # (page index, field)
         self._box = None  # the TextField over the field that is edited (None for a choice list)
+        self._note = None  # the example of a date under the box, shown after a refusal
         self._shift = False  # Shift is held (the key event has no modifier fields)
         self._engine()
 
@@ -475,7 +482,8 @@ class Form(_Pages):
             return
         name = self._editing[1]["name"]
         # Without drawing: the form may be filled again, and it is drawn once below
-        self._set(self._box, name, draw=False)
+        if not self._set(self._box, name, draw=False):
+            return  # refused: the box stays open
         order = self._typed_fields()
         at = next((n for n, (_, f) in enumerate(order) if f["name"] == name), None)
         if at is None:
@@ -494,7 +502,10 @@ class Form(_Pages):
         # only closes the list and opens the field under the click
         self._shift = False
         if self._editing and self._box is not None:
-            self._set(self._box, self._editing[1]["name"], draw=False)
+            # False can only mean refused here (the box is the current one):
+            # the editor stays and the clicked field is not opened
+            if not self._set(self._box, self._editing[1]["name"], draw=False):
+                return
         f = field_at(self._draw_list()["pages"][i], pos.x / self.zoom, pos.y / self.zoom)
         self._editing = (i, f) if f else None
         self._box = None
@@ -523,9 +534,16 @@ class Form(_Pages):
         box.on_submit = done
         box.on_blur = done
         self._box = box
+        # The example of a date, shown under the box after a text that is no
+        # date was refused. Flet's own `error` is not used: it takes its
+        # colour from the theme and squeezes a box of a fixed height
+        self._note = ft.Container(
+            content=ft.Text("2026-09-24", color=ft.Colors.RED_700, size=10.5 * z, no_wrap=True),
+            bgcolor=ft.Colors.WHITE, border=ft.Border.all(1, ft.Colors.RED_700),
+            padding=ft.Padding.symmetric(horizontal=6, vertical=2), visible=False)
+        listener = ft.KeyboardListener(content=box, on_key_down=self._key_down, on_key_up=self._key_up)
         # The listener has no position of its own, so a Container places it
-        return ft.Container(content=ft.KeyboardListener(content=box, on_key_down=self._key_down,
-                                                        on_key_up=self._key_up),
+        return ft.Container(content=ft.Column([listener, self._note], spacing=0, tight=True),
                             left=x * z, top=y * z)
 
     def _choices(self, f, p):
@@ -589,8 +607,39 @@ class Form(_Pages):
         """Writes the TextField's value (see `_write`).
 
         Only the current editor counts: Enter, blur and a click elsewhere
-        can each report the same edit.
+        can each report the same edit. A typed date is read and written as
+        `YYYY-MM-DD`; an untouched value is never checked or rewritten. Returns
+        True when the edit ended (written or unchanged), False when the box is
+        not the current one or the value was refused.
         """
         if box is not self._box:
+            return False
+        value = box.value or ""
+        f = self._editing[1]
+        if f["kind"] == "date" and value != f["value"]:
+            d = read_date(value)
+            if d is None:
+                self._refuse(box)
+                return False
+            value = d
+        self._write(name, value, draw)
+        return True
+
+    def _refuse(self, box):
+        """Keeps the box open and shows what a date looks like. The example is
+        the same as the hint, not a text in one language."""
+        box.border_color = box.focused_border_color = ft.Colors.RED_700
+        self._note.visible = True
+        self.update()
+        self._focus(box)
+
+    def _focus(self, box):
+        """Asks the client to put the keyboard focus back into the box: a click
+        elsewhere or Tab took it away. `TextField.focus` is a coroutine."""
+        page = self._mounted_page()
+        if page is None:
             return
-        self._write(name, box.value or "", draw)
+        if inspect.iscoroutinefunction(box.focus):
+            page.run_task(box.focus)
+        else:
+            box.focus()

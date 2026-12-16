@@ -10,6 +10,7 @@ The first version. It needs officework 0.12 or later and Flet 1.0 or later.
 - `Form` shows a form filled from data, and the user writes into its fields.
   - A click on a field opens an input box. Enter or a click outside writes the value; the form is filled again and drawn again.
   - Tab writes the value and opens the next field, Shift+Tab the field before, Esc closes the box and writes nothing.
+  - A date may be typed as `2026-09-05`, `2026/9/5`, `2026年9月5日`, `令和8年9月5日` or `R8.9.5`; it is written as `2026-09-05`. A text that is not a date is not written, and the box stays open with a red border.
   - A field that is a choice opens a list of its options; a click on an option writes it, and the last row clears the choice.
   - Every field has a pale blue mark on the screen (`show_fields=False` turns the marks off). The marks are not in the saved file.
   - A value that did not change is not written, and `on_change` is not called.

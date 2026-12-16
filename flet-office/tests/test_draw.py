@@ -511,8 +511,10 @@ def test_open_editor_keeps_its_page_when_the_view_goes_far():
         far = form._tops(form._draw_list())[n - 1]
         form._scrolled(types.SimpleNamespace(pixels=far, viewport_dimension=500))
         assert n - 1 in _drawn(form) and 0 in _drawn(form), "page 0 stays for the editor"
-        assert form._box in [c.content.content for c in form.controls[0].controls if isinstance(c, ft.Container)
-                             and isinstance(c.content, ft.KeyboardListener)]
+        # the editor: Container > Column > [KeyboardListener > TextField, the date example]
+        assert form._box in [c.content.controls[0].content for c in form.controls[0].controls
+                             if isinstance(c, ft.Container) and isinstance(c.content, ft.Column)
+                             and isinstance(c.content.controls[0], ft.KeyboardListener)]
         # The edit ends: the page is emptied at the next scroll event
         form._box.value = "Sato"
         form._box.on_submit(None)
@@ -759,8 +761,9 @@ def test_form_editor_is_a_placed_keyboard_listener():
         assert len(over) == 1 and isinstance(over[0], ft.Container)
         z = form.zoom
         assert (over[0].left, over[0].top) == (f["rect"][0] * z, f["rect"][1] * z)
-        assert isinstance(over[0].content, ft.KeyboardListener)
-        assert over[0].content.content is form._box
+        listener, note = over[0].content.controls
+        assert isinstance(listener, ft.KeyboardListener) and listener.content is form._box
+        assert note is form._note and not note.visible
 
 
 def test_form_keys_without_an_editor_do_nothing():
@@ -779,6 +782,135 @@ def test_form_keys_without_an_editor_do_nothing():
         form._tap(0, _tap_event(form, "青色申告"))
         form._key_down(_key("Tab"))
         assert form._editing[1]["name"] == "青色申告" and log == []
+
+
+def test_read_date():
+    from flet_office._dates import read_date
+    table = {
+        "2026-9-5": "2026-09-05", "2026/9/5": "2026-09-05", "2026.9.5": "2026-09-05",
+        "2026-09/05": "2026-09-05", "2026年9月5日": "2026-09-05", "2026年9月5": "2026-09-05",
+        "令和8年9月5日": "2026-09-05", "令和8年9月5": "2026-09-05", "令和元年5月1日": "2019-05-01",
+        "平成31年4月30日": "2019-04-30", "昭和64年1月7日": "1989-01-07",
+        "大正15年12月25日": "1926-12-25", "明治45年7月30日": "1912-07-30",
+        "R8.9.5": "2026-09-05", "R8/9/5": "2026-09-05", "R8-9-5": "2026-09-05",
+        "r8.9.5": "2026-09-05", "H31.4.30": "2019-04-30", "s64.1.7": "1989-01-07",
+        "T15.12.25": "1926-12-25", "M45.7.30": "1912-07-30",
+        "２０２６／９／５": "2026-09-05", "2026年 9月 5日": "2026-09-05", " 2026 - 9 - 5 ": "2026-09-05",
+        "": "", "  ": "",
+        "abc": None, "2026-13-01": None, "2026-02-30": None, "9/5": None,
+        "令和8年": None, "20260905": None,
+    }
+    for text, want in table.items():
+        assert read_date(text) == want, (text, read_date(text), want)
+
+
+def _date_form(d, log):
+    form = _fields_form(d, log)
+    asked = []
+    form._focus = asked.append
+    return form, asked
+
+
+def test_form_date_is_read_and_written():
+    ow, why = _engine()
+    if ow is None:
+        print("skip test_form_date_is_read_and_written:", why)
+        return
+    with tempfile.TemporaryDirectory() as d:
+        log = []
+        form, asked = _date_form(d, log)
+        form._tap(0, _tap_event(form, "届出日"))
+        box = form._box
+        box.value = "令和8年9月5日"
+        box.on_submit(None)
+        assert _value(form, "届出日") == "2026-09-05" and log == [("届出日", "2026-09-05")]
+        assert form._editing is None and form._box is None and asked == []
+
+
+def test_form_refused_date_keeps_the_editor():
+    ow, why = _engine()
+    if ow is None:
+        print("skip test_form_refused_date_keeps_the_editor:", why)
+        return
+    with tempfile.TemporaryDirectory() as d:
+        log = []
+        form, asked = _date_form(d, log)
+        form._tap(0, _tap_event(form, "届出日"))
+        box = form._box
+        box.value = "abc"
+        box.on_submit(None)
+        assert log == [] and _value(form, "届出日") == "2026-09-24"
+        assert form._editing[1]["name"] == "届出日" and form._box is box
+        assert form._note.visible and form._note.content.value == "2026-09-24" and asked == [box]
+        assert box.border_color == ft.Colors.RED_700
+        editing = form._editing
+        form._key_down(_key("Tab"))
+        assert form._editing is editing and form._box is box and log == []
+        form._tap(0, _tap_event(form, "屋号"))
+        assert form._editing is editing and form._box is box and log == []
+        box.value = "2026/10/1"
+        form._key_down(_key("Tab"))
+        assert log == [("届出日", "2026-10-01")] and _value(form, "届出日") == "2026-10-01"
+        assert form._editing[1]["name"] == "備考"
+
+
+def test_form_escape_after_a_refused_date():
+    ow, why = _engine()
+    if ow is None:
+        print("skip test_form_escape_after_a_refused_date:", why)
+        return
+    with tempfile.TemporaryDirectory() as d:
+        log = []
+        form, asked = _date_form(d, log)
+        form._tap(0, _tap_event(form, "届出日"))
+        form._box.value = "abc"
+        form._box.on_submit(None)
+        form._key_down(_key("Escape"))
+        assert form._editing is None and form._box is None and log == []
+        assert _value(form, "届出日") == "2026-09-24"
+
+
+def test_form_untouched_date_is_not_rewritten():
+    ow, why = _engine()
+    if ow is None:
+        print("skip test_form_untouched_date_is_not_rewritten:", why)
+        return
+    with tempfile.TemporaryDirectory() as d:
+        log = []
+        form, asked = _date_form(d, log)
+        form.data_book.set_field("届出日", "2026/9/5")
+        form.reload()
+        form._tap(0, _tap_event(form, "届出日"))
+        form._box.on_submit(None)
+        assert log == [] and _value(form, "届出日") == "2026/9/5" and form._editing is None
+
+
+def test_form_cleared_date_writes_empty():
+    ow, why = _engine()
+    if ow is None:
+        print("skip test_form_cleared_date_writes_empty:", why)
+        return
+    with tempfile.TemporaryDirectory() as d:
+        log = []
+        form, asked = _date_form(d, log)
+        form._tap(0, _tap_event(form, "届出日"))
+        form._box.value = ""
+        form._box.on_submit(None)
+        assert log == [("届出日", "")] and form._editing is None
+
+
+def test_form_text_field_takes_any_text():
+    ow, why = _engine()
+    if ow is None:
+        print("skip test_form_text_field_takes_any_text:", why)
+        return
+    with tempfile.TemporaryDirectory() as d:
+        log = []
+        form, asked = _date_form(d, log)
+        form._tap(0, _tap_event(form, "屋号"))
+        form._box.value = "abc"
+        form._box.on_submit(None)
+        assert log == [("屋号", "abc")] and asked == []
 
 
 if __name__ == "__main__":

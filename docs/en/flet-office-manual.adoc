@@ -256,8 +256,22 @@ A click outside the list closes it and writes nothing.
 
 When the value did not change, nothing is written and `on_change` is not called.
 
-A typed value is written as it was typed.
-The control does not check it against the kind of the field.
+A typed value is written as it was typed, except a date.
+A date may be typed in any of these ways, and it is written to the data as `2026-09-05`:
+
+* `2026-09-05`, `2026/9/5`, `2026.9.5`
+* `2026年9月5日`
+* `令和8年9月5日` (also 平成, 昭和, 大正, 明治; the first year may be written 元)
+* `R8.9.5` (also H, S, T, M)
+
+Full-width digits and spaces in the date are accepted.
+A text that is not a date, or a date that does not exist (`2026-02-30`), is not written.
+The box stays open with a red border, and the example `2026-09-24` appears under it.
+Type the date again, or press Esc to leave the field as it was.
+An empty box clears the date.
+A date that is opened and left unchanged is not rewritten.
+
+For the other kinds the control does not check the value.
 The kinds, and what the form does with a value, are these:
 
 [cols="1,3"]
@@ -271,7 +285,7 @@ The kinds, and what the form does with a value, are these:
 |Any text; each line goes to the next line of the field
 
 |date
-|A date such as `2026-09-24`. The box shows this as a hint while it is empty
+|A date, in one of the ways listed above. The box shows `2026-09-24` as a hint while it is empty
 
 |choice
 |Nothing is typed: the option is picked from the list
