@@ -1,3 +1,19 @@
+= officework 0.13.2
+
+English: link:RELEASE.adoc[RELEASE.adoc]
+
+試すには `pip install -U officework` です。
+
+0.13.1 の後の、エンジンだけの直しの版です。アプリは 0.1.0-alpha.14 のまま、
+flet-office は 0.2.0a1 のままです。
+
+* Windows で、pip で入れた `aiseed-office` コマンドと `officework.flet.run` が、
+  setup.exe で入れたアプリを見つけるようになりました。前は、setup.exe が
+  アプリを `PATH` に入れないため、`OFFICEWORK_AISEED_OFFICE` で場所を
+  指さない限り「入っていません」と言って止まっていました。今は、setup.exe が
+  入れたときに記録したフォルダーを探し、次に setup.exe が勧める 2 つの
+  フォルダーを探します。
+
 = officework 0.13.1
 
 English: link:RELEASE.adoc[RELEASE.adoc]

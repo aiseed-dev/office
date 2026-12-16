@@ -1,3 +1,19 @@
+= officework 0.13.2
+
+日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
+
+To try it: `pip install -U officework`.
+
+This is a fix release of the engine after 0.13.1. The app stays at
+0.1.0-alpha.14, and flet-office stays at 0.2.0a1.
+
+* On Windows, the command `aiseed-office` installed by pip and
+  `officework.flet.run` find the app that setup.exe installed. Before, they
+  said the app was not installed, because setup.exe does not put the app on
+  `PATH`, unless `OFFICEWORK_AISEED_OFFICE` named it. Now the app is looked
+  for in the folder that setup.exe recorded when it installed the app, and
+  then in the two folders setup.exe offers.
+
 = officework 0.13.1
 
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]

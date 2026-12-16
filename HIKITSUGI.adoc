@@ -4,6 +4,15 @@
 *設計と決定事項の正本は link:SEKKEI.adoc[SEKKEI.adoc]* — まずそちらを読むこと。
 ここには SEKKEI に書かない「進め方の作法」と「直近の状態」だけを書く。
 
+== 2026-12-17: エンジンを 0.13.2 に上げました
+
+0.13.1 に続く、エンジンだけの直しの版です。アプリ(0.1.0-alpha.14)と flet-office(0.2.0a1)はそのままです。
+直したのは、Windows で setup.exe が入れたアプリを pip の `aiseed-office` と `officework.flet.run` が
+見つけられない不具合です(85abb366。Flet-Office担当が Windows の仮想マシンで見つけて直しました)。
+`pysheet/officework/app.py` の `_INNO_KEY` は、`packaging/windows/aiseed-office.iss` の `AppId` と揃えておく必要があります。
+版は `pysheet/Cargo.toml` を 0.13.2 にし、`Cargo.lock`、README、`RELEASE.adoc`、`RELEASE.ja.adoc` を直しました。
+タグは `v0.13.2` だけです。発注者が打ちます。
+
 == 2026-12-17: エンジンを 0.13.1 に上げました
 
 エンジンだけの直しの版です。アプリ(0.1.0-alpha.14)と flet-office(0.2.0a1)はそのままです。
