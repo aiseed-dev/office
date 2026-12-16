@@ -2481,6 +2481,7 @@ fn draw_sheet(
                 Some(v) if (91..=180).contains(&v) => 90.0 - v as f32,
                 _ => 0.0,
             };
+            let (sa, ca) = katamuki.to_radians().sin_cos();
             // **セルの中で飾りが変わる所は、run ごとに描きます**
             // (2026-08-31 発注者。`Sheet::rich_runs`)。国税庁の酒税の表は
             // 8pt のセルの中で英文だけ 6pt・Century です。セル1つに大きさ
@@ -2784,11 +2785,14 @@ fn draw_sheet(
                         let wx = tx + xs[i];
                         hakaru(wx, widths[i], ty + *rz, *rp, ci);
                         ci += 1;
-                        ink.text_kazari(&ch.to_string(), *rp, wx, ty + *rz, lk.0.unwrap_or(c), lk.1.unwrap_or(bold), *f1, widths[i],
+                        // A rotated line runs along its slant: the offset is taken along it
+                        let (wx, wy) = (tx + (wx - tx) * ca, ty + (wx - tx) * sa);
+                        ink.text_kazari(&ch.to_string(), *rp, wx, wy + *rz, lk.0.unwrap_or(c), lk.1.unwrap_or(bold), *f1, widths[i],
                                         lk.3.unwrap_or(cell.fmt.underline), lk.4.unwrap_or(cell.fmt.strike), katamuki,
                                         lk.2.unwrap_or(cell.fmt.italic));
                     }
                 } else {
+                    let gx0 = gx;
                     for (t, rp, rf, rz, lk) in g {
                         let fno = fno_of(rf);
                         // **半角と全角で書体が変わるなら、そこで切ります**
@@ -2802,7 +2806,10 @@ fn draw_sheet(
                                 cx += wc;
                                 ci += 1;
                             }
-                            ink.text_kazari(&kata, *rp, gx, ty + *rz, lk.0.unwrap_or(c), lk.1.unwrap_or(bold), f1, w1,
+                            // Runs of a rotated line continue along the slant (the
+                            // offset from the line's start is turned by the angle)
+                            let (px, py) = (gx0 + (gx - gx0) * ca, ty + (gx - gx0) * sa);
+                            ink.text_kazari(&kata, *rp, px, py + *rz, lk.0.unwrap_or(c), lk.1.unwrap_or(bold), f1, w1,
                                             lk.3.unwrap_or(cell.fmt.underline), lk.4.unwrap_or(cell.fmt.strike), katamuki,
                                             lk.2.unwrap_or(cell.fmt.italic));
                             gx += w1;
