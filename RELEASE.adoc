@@ -1,12 +1,72 @@
-= officework 0.11.0 and aiseed office 0.1.0-alpha.12
+= officework 0.12.0 and aiseed office 0.1.0-alpha.13
 
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
 
 To try it: the engine installs with `pip install officework`. The app (aiseed
 office) is on https://github.com/aiseed-dev/office/releases[GitHub Releases].
 
-This is the engine release after 0.10.0 and the app release after
-0.1.0-alpha.11.
+This is the engine release after 0.11.0 and the app release after
+0.1.0-alpha.12.
+
+App 0.1.0-alpha.13 is the first release under the name aiseed office. It adds
+the Symbol window, dates on comments and printing to a printer.
+
+* The app is now named aiseed office everywhere. The command is
+  `aiseed-office`, the Mac app is `aiseed office.app`, the Linux package is
+  `aiseed-office`, and the app ID is `dev.aiseed.office`. Settings, recent
+  files and the macro environment live in `~/.config/aiseed-office`. Settings
+  of earlier versions in `~/.config/officework` are not read; copy
+  `settings.toml` over if you want to keep them. Earlier versions install as a
+  separate app, so uninstall them yourself. Macros address the running app as
+  `aiseed-office` (`officework.call("aiseed-office", …)`).
+* Insert > Symbol opens a short menu of frequently used symbols, and More
+  Symbols opens the Symbol window, in both the document and the spreadsheet.
+  The window shows only the characters the chosen font really has, the
+  recently used symbols, a Unicode code field and a list of special characters.
+  In the document the symbol goes in with the chosen font, and the window stays
+  open. In the spreadsheet it goes into the cell being edited. The document
+  also has Euro-Office's eight shortcuts for special characters, such as the em
+  dash and the non-breaking hyphen.
+* Comments show the date and time under the author's name, on the comment
+  card and in the left panel. A new comment takes the time Add was pressed.
+  Dates and initials are read and saved in docx and odt.
+* File > Print has a printer list and the number of copies, and Print sends
+  the pages to the chosen printer on Linux and macOS. On Windows the page
+  offers Save as PDF only. Ctrl+P and the Print icon open this page.
+* In the spreadsheet, cells aligned Justify or Distributed are drawn as Excel
+  draws them, on the screen and on paper. The Distributed button is back on
+  the Home tab. Vertical text in a cell steps by the font size plus 1.2 pt, as
+  in Excel.
+* The spreadsheet's Borders menu has line styles drawn as samples, the
+  diagonal borders and More borders. Editing follows Euro-Office more closely:
+  F2 shows dates and percentages as typed, Enter takes the highlighted
+  function, and typing `=sum` lists SUM first.
+* Excel workbooks print closer to Windows Excel. Rows in the MS fonts have
+  Excel's printed height, and wrapped lines in a cell step by the font size
+  plus 1.2 pt. Fitting to N pages ignores the manual page breaks in that
+  direction, and a sheet with nothing on it prints no page.
+* Saving an xlsx keeps more of the original file: table styles, shared
+  formulas and the names of table columns.
+* Vertical Word documents print closer to Word: page borders, vertical table
+  cells, shapes and text boxes.
+* The Home page no longer lists the folder's files in the centre. The files
+  panel on the right shows them.
+* The command reference is available in English as well as Japanese.
+
+Engine 0.12.0 has these changes for Python:
+
+* `print_out(printer=None, copies=1)` sends a book or a document to a printer
+  (Linux and macOS).
+* `officework.openpyxl` covers more of openpyxl: conditional formatting, page
+  setup, margins, print options, sheet-level names and chart size. A new
+  `Workbook()` uses openpyxl's default row height and font. Charts made through
+  it are saved as real Excel charts. Example programs are in
+  `examples/openpyxl/`.
+* Comments are `Comment` objects with `author`, `text`, `date` and `initials`.
+  They still unpack as `(author, text)`. `add_comment` takes a date, and
+  `Doc.comments` lists every comment of the document.
+* The draw list (`draw_list()`) is version 0.2. Each text item gives where its
+  characters start (`xs`).
 
 App 0.1.0-alpha.12 opens Excel workbooks for editing.
 

@@ -23,6 +23,30 @@
   ダウンロードして使う案です(ダウンロードは許可を得てから)。
 * 窓の縁での大きさ変更は、発注者がこの PC に入れた版で確かめます。
 
+== 2026-12-16: アプリを 0.1.0-alpha.13、エンジンを 0.12.0 に上げました
+
+版上げのコミットは、この節を書いたコミットです(`git log -1 --format=%h -- HIKITSUGI.adoc`)。
+push とタグ(アプリは `app-v0.1.0-alpha.13`、エンジンは `v0.12.0`)は発注者がします。
+版は、`officework`・`writer`・`calc` の `Cargo.toml` を 0.1.0-alpha.13 に、`pysheet/Cargo.toml` を 0.12.0 にしました。
+`Cargo.lock`、README、writer の手引き、リリースの本文(`.github/workflows/release.yml`)、`RELEASE.adoc`、
+`RELEASE.ja.adoc` も直しました。
+
+この日に、リポジトリを `aiseed-dev/office` に、手元のフォルダーを `~/dev/office` に改名しました。
+`~/dev/officework` は `~/dev/office` へのリンクとして残しています。アプリの名前は aiseed office
+(コマンド `aiseed-office`、ID `dev.aiseed.office`、設定は `~/.config/aiseed-office`)です。
+エンジンの名前は officework のままです。決めは SEKKEI の「決め: リポジトリは office、アプリは aiseed office、
+エンジンは officework」にあります。
+
+alpha.12 の後で変わったことは、`RELEASE.adoc` の alpha.13 の項にあります。
+
+確かめたことは次のとおりです。
+
+* 記号のダイアログとコメントの日付は、入れ子の画面でアプリを動かして見ました。
+* コメントの日付を付けた docx は、Windows の Word で開け、PDF にできました(修復の警告なし)。
+* Excel の行の高さと折り返した行の間隔は、前に Windows の Excel で作った 27 の PDF と比べました。
+  新しく Excel で PDF を作っての確かめはしていません。
+* 改名した配布物(Mac・Windows・Flatpak・.deb)は、GitHub の CI ではまだ組んでいません。
+
 == 2026-12-15: アプリを 0.1.0-alpha.12 に上げました
 
 版上げのコミットは、この節を書いたコミットです(`git log -1 --format=%h -- HIKITSUGI.adoc`)。
