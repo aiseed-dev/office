@@ -38,6 +38,7 @@ pub(crate) use face::funcs;
 // 引っ越すべき**(表がそちらへ移ったので)— 別便で
 #[cfg(test)]
 pub(crate) use face::funcs_tables;
+mod celledit;
 mod util;
 mod thinbar;
 mod popups;
@@ -426,6 +427,20 @@ pub struct Calc {
     /// 立っていない間の最初の打鍵は、既存の中身を消して置き換える
     /// (Excel の作法)。セルを移ると降りる(sync_input)
     edit_armed: bool,
+    /// The cell was typed over (Euro-Office's editor without focus): the arrow keys end the
+    /// entry and move to the next cell. F2, a double click, a click in the editor or in the
+    /// formula bar give the editor the focus: the arrow keys then move the caret
+    edit_enter: bool,
+    /// Pictures of rotated cell text, by cell text and format
+    rot_cache: std::cell::RefCell<HashMap<String, std::sync::Arc<gpui::Image>>>,
+    /// The caret is in the formula bar (the candidate window of the input method goes there)
+    bar_edit: bool,
+    /// Where the cell editor box and its lines stood in the last frame
+    edit_hit: std::cell::RefCell<Option<celledit::EditHit>>,
+    /// The formula bar's text box in the last frame
+    bar_hit: std::cell::RefCell<Option<celledit::BarHit>>,
+    /// The formula bar's text area (window coordinates: x, y, width, height)
+    bar_box: Rc<std::cell::Cell<(f32, f32, f32, f32)>>,
     /// 名前ボックスの打ちかけ(数式バーの左端)。番地・範囲・名前で飛び、
     /// 知らない名前なら**いまの選択に付ける**(Excel の名前ボックスと同じ)
     name_edit: Option<Editor>,

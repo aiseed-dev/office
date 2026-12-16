@@ -2756,8 +2756,13 @@ impl Calc {
         if self.prompt.is_some() {
             return;
         }
+        // F2 gives the editor the focus: typed-over entry becomes edit mode (arrows move the caret)
+        self.edit_enter = false;
+        self.bar_edit = false;
+        if !self.edit_armed {
+            self.input.move_to(self.input.text().len(), false);
+        }
         self.edit_armed = true;
-        self.input.move_to(self.input.text().len(), false);
         self.status = ui::t!("editing_typing_appends_cell").into();
         cx.notify();
     }

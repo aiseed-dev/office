@@ -186,6 +186,10 @@ impl EntityInputHandler for Calc {
         {
             self.input = Editor::new("");
             self.edit_armed = true;
+            // Typed over: the arrow keys end the entry until F2 or a click gives the
+            // editor the focus (Euro-Office)
+            self.edit_enter = true;
+            self.bar_edit = false;
             // 字の入り先は選択の起点(Excel のアクティブセル)
             self.edit_at_origin();
         }
@@ -217,6 +221,8 @@ impl EntityInputHandler for Calc {
         {
             self.input = Editor::new("");
             self.edit_armed = true;
+            self.edit_enter = true;
+            self.bar_edit = false;
             self.edit_at_origin();
         }
         handler::replace_and_mark(self, r, text, sel);
@@ -242,6 +248,19 @@ impl Calc {
     /// the rectangle's bottom right corner, and macOS under it. `bounds` is the
     /// input area (the grid) in the window.
     fn ime_rect(&self, bounds: Bounds<gpui::Pixels>) -> Bounds<gpui::Pixels> {
+        // While a cell is edited the window goes under the caret of the editor (or of the
+        // formula bar); the editor box tells where it stood in the last frame
+        if self.edit_armed || self.editing() {
+            if let Some((x, y, h)) = self.caret_rect() {
+                // The cell editor's place is in the grid; the formula bar's is in the window
+                let (ox, oy) = if self.bar_edit {
+                    (0.0, 0.0)
+                } else {
+                    (f32::from(bounds.origin.x), f32::from(bounds.origin.y))
+                };
+                return Bounds::new(gpui::point(px(ox + x), px(oy + y)), size(px(1.0), px(h)));
+            }
+        }
         Bounds::new(
             gpui::point(
                 bounds.origin.x
@@ -475,8 +494,8 @@ impl Calc {
     /// GPUI's text system (the font the cell is drawn in), not estimated per character
     pub(crate) fn text_width(&self, window: &Window, f: &book::CellFormat, t: &str) -> f32 {
         let size = cell_font_px(f.size_c, self.zoom);
-        let family = f.font.as_deref()
-            .and_then(|name| self.screen_family(name))
+        let family = self.eff_font(f)
+            .and_then(|name| self.screen_family(&name))
             .unwrap_or_else(|| self.font_name.clone());
         let font = gpui::Font {
             family,
@@ -549,15 +568,13 @@ impl Calc {
     /// the size plus 1.2pt), so a wrapped cell looks as it prints.
     pub(crate) fn wrap_block(&self, window: &Window, f: &book::CellFormat, text: &str, avail_px: f32, is_num: bool) -> gpui::AnyElement {
         use kumihan::cellalign::break_lines;
-        let pt = f.size_c.map_or(11.0, |c| c as f32 / 100.0);
-        // The font's own line height is taken as 1.2 em (the paper's default for a font it cannot read)
-        let windows = self.book.col_basis.dpi == 96.0;
-        let pitch_mm = paper::grid::masu_hiraki_mm(1.2 * pt * 25.4 / 72.0, pt, windows, 1.0);
-        let pitch_px = pitch_mm * 96.0 / 25.4 * self.zoom;
+        // The font's own line height (as the paper takes it) with the paper's line step rule
+        let pitch_px = self.cell_line_px(f);
         let width = |c: char| self.text_width(window, f, &c.to_string());
         let lines = break_lines(text, avail_px, width);
         let right = f.align == HAlign::Right || (f.align == HAlign::General && is_num);
-        let mut col = div().flex().flex_col().w(px(avail_px)).flex_none();
+        // A little room above the first line: the glyphs of a line box this low touch the cell's top edge
+        let mut col = div().flex().flex_col().w(px(avail_px)).flex_none().pt(px(1.0 * self.zoom));
         for ln in lines {
             let mut line = div().w(px(avail_px)).h(px(pitch_px)).flex_none().whitespace_nowrap().line_height(px(pitch_px));
             line = match f.align {
@@ -1819,38 +1836,48 @@ impl Render for Calc {
                    .text_size(px(us * 12.0)).text_color(chrome.text)
                    .font_family(self.font_name.clone())
                    .cursor_text()
+                   .relative()
+                   .child({
+                       // Records where the text area stands (the click and the candidate
+                       // window of the input method need it)
+                       let rec = self.bar_box.clone();
+                       gpui::canvas(move |b: gpui::Bounds<gpui::Pixels>, _, _| {
+                           rec.set((
+                               f32::from(b.origin.x), f32::from(b.origin.y),
+                               f32::from(b.size.width), f32::from(b.size.height),
+                           ));
+                       }, |_, _: (), _, _| {}).absolute().top(px(0.0)).left(px(0.0)).size_full()
+                   })
                    .on_mouse_down(gpui::MouseButton::Left, cx.listener(
-                       |this, e: &gpui::MouseDownEvent, _, cx| {
+                       |this, e: &gpui::MouseDownEvent, window, cx| {
                            cx.stop_propagation();
-                           // 押した位置へ文字カーソル(幅は 全角=1em・半角=0.5em の見積り)。
-                           // The origin: left margin 16 + name box 100 + gap 8 + fx 28 + gap 8 + inner margin 8
-                           // plus the left strip and the left panel when it is open
-                           let side = this.ui_scale * ui::sidestrip::W
-                               + if this.left_open { this.ui_scale * (crate::panels::LEFT_CARD_W + 7.0) } else { 0.0 };
-                           let x = f32::from(e.position.x) - side
-                               - (100.0 + 8.0 + 28.0 + 8.0 + 8.0);
-                           let text = this.input.text().to_string();
-                           let mut acc = 0.0;
-                           let mut at = text.len();
-                           // 文字幅は「画面の文字の大きさ」に追従(13px × ui_scale)。
-                           // 倍率を掛け忘れるとクリックとカーソルがずれる(発注者 2026-08-07)
-                           let uscale = this.ui_scale;
-                           for (i, ch) in text.char_indices() {
-                               let w = uscale
-                                   * if (ch as u32) < 0x2E80 { 6.8 } else { 13.0 };
-                               if acc + w / 2.0 > x {
-                                   at = i;
-                                   break;
-                               }
-                               acc += w;
+                           // The caret goes where the click is: the formula bar uses the same
+                           // lines as the editor box, so the place is read from them
+                           if !(this.editing() || this.edit_armed) {
+                               this.edit_armed = true;
                            }
-                           this.input.move_to(at, false);
-                           this.edit_armed = true;
+                           this.bar_edit = true;
+                           this.edit_enter = false;
+                           let (ox, oy, _, _) = this.bar_box.get();
+                           let (lay, pad, line_h, scroll) = match this.bar_hit.borrow().as_ref() {
+                               Some(h) => (h.layout.clone(), h.pad, h.line_h, h.scroll),
+                               None => {
+                                   let (l, pad, lh, _) = this.bar_layout(window);
+                                   (l, pad, lh, 0.0)
+                               }
+                           };
+                           let line = ((f32::from(e.position.y) - oy - this.ui_scale * 2.0) / line_h).floor().max(0.0) as usize;
+                           let at = lay.nearest(line, f32::from(e.position.x) - ox - pad + scroll);
+                           this.input.move_to(at, e.modifiers.shift);
                            this.status =
                                ui::t!("editing_formula_bar_enter").into();
                            cx.notify();
                        }))
-                   .child(SharedString::from(bar_text)))
+                   .child(if in_edit && !formula_hidden {
+                       self.bar_editor(window, chrome.text)
+                   } else {
+                       div().child(SharedString::from(bar_text)).into_any_element()
+                   }))
                    // Euro-Office's arrow at the right end: it grows the bar to several
                    // lines and back
                    .child(div().id("fbar-expand").w(px(us * 18.0)).h(px(us * ui::theme::size::CONTROL_H))
@@ -2696,7 +2723,11 @@ impl Render for Calc {
                     .map(|r| if (91..=180).contains(&r) { 90.0 - r as f32 } else { r as f32 })
                     .filter(|a| *a != 0.0 && a.abs() != 90.0 && a.abs() < 90.0)
                 {
-                    let kids = self.rot_block(window, &f, &shown, rh, deg);
+                    let cw = self.col_px(c);
+                    let kids = match (!shown.is_empty()).then(|| self.rot_image(window, &f, &shown, cw, rh, deg)).flatten() {
+                        Some(img) => vec![img],
+                        None => self.rot_block(window, &f, &shown, rh, deg),
+                    };
                     row = row.child(d.relative().children(kids));
                 } else if f.rotation.is_some_and(|r| r != 0) {
                     let mut stack = d;
@@ -2749,6 +2780,10 @@ impl Render for Calc {
             for sp in spill_texts {
                 grid = grid.child(sp);
             }
+        }
+        // The editor box of the cell being edited: grows to the right, then wraps and grows down
+        if let Some(ov) = self.cell_editor_overlay(window) {
+            grid = grid.relative().child(ov);
         }
 
         // ---- オートフィルタの▼とパネル(格子の上に重ねる) ----
@@ -4052,7 +4087,7 @@ impl Render for Calc {
                 // 結合の上で編集中は、打ちかけを結合の枠の中に見せる(セルと同じ)
                 // (not while it is only selected: it shows its value until editing starts)
                 if self.cursor == a && (self.editing() || self.edit_armed) {
-                    shown = self.input.text().to_string();
+                    shown = String::new(); // the editor box draws it
                 }
                 // 下地: 塗り > 白。選択に入っていれば緑を混ぜる(セルと同じ)
                 let mut base = f.fill.as_deref().map(hex).unwrap_or(gpui::Rgba {
@@ -6318,7 +6353,8 @@ mod trace_tests {
     #[test]
     fn selected_cell_shows_formatted_value_until_edited() {
         assert_eq!(super::cell_text_for_selected(false, "53000", "53,000".into()), "53,000");
-        assert_eq!(super::cell_text_for_selected(true, "53000", "53,000".into()), "53000");
+        // While edited, the editor box draws the text, not the cell
+        assert_eq!(super::cell_text_for_selected(true, "53000", "53,000".into()), "");
     }
 
     #[test]
@@ -6368,8 +6404,9 @@ pub(crate) fn menu_icon(id: &str, heading: bool) -> Option<&'static str> {
 
 /// Text drawn in the selected cell: the raw input only while it is being
 /// edited, otherwise the formatted value (the formula bar shows the raw input).
-fn cell_text_for_selected(editing: bool, raw: &str, formatted: String) -> String {
-    if editing { raw.to_string() } else { formatted }
+fn cell_text_for_selected(editing: bool, _raw: &str, formatted: String) -> String {
+    // The editor box (`Calc::cell_editor_overlay`) draws the text being edited over the cell
+    if editing { String::new() } else { formatted }
 }
 
 impl Calc {

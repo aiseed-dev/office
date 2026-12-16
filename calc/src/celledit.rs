@@ -1,0 +1,492 @@
+//! The text editor box of a cell and of the formula bar.
+//!
+//! Both draw the text being edited with the same routine: the lines come from
+//! `kumihan::cellalign::break_lines` (the rule the paper breaks a cell's text by), the line
+//! step is the font's own (`paper::grid`'s `masu_hiraki_mm`), and the caret, the selection and
+//! the marked (not yet converted) text of an input method are drawn from one [`Layout`].
+//! The layout is kept from the last frame so that a click, the Up and Down keys and the
+//! candidate window of the input method find the same places the user sees.
+//!
+//! Euro-Office's cell editor grows to the right as text is typed past the cell, and when it
+//! reaches the edge of the sheet it wraps and grows downward; a wrapped cell (or text with a
+//! line break) keeps the cell's width and grows downward from the start.
+
+use crate::view::AUTO_CELL_TEXT;
+use crate::*;
+
+/// The line breaks of a text and where each character stands in its line
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Layout {
+    /// Byte range of each line, without the line break
+    pub lines: Vec<Range<usize>>,
+    /// For each line, the byte offset of every character boundary (the last is the line's end)
+    pub bounds: Vec<Vec<usize>>,
+    /// For each line, the x of every character boundary (starts at 0)
+    pub xs: Vec<Vec<f32>>,
+}
+
+impl Layout {
+    /// `avail` is the width the lines may fill; None keeps a line until a line break
+    pub(crate) fn new(text: &str, avail: Option<f32>, width: &dyn Fn(char) -> f32) -> Layout {
+        let mut lines = Vec::new();
+        match avail {
+            None => {
+                let mut at = 0;
+                for p in text.split('\n') {
+                    lines.push(at..at + p.len());
+                    at += p.len() + 1;
+                }
+            }
+            Some(a) => {
+                let mut at = 0;
+                for ln in kumihan::cellalign::break_lines(text, a, |c| width(c)) {
+                    lines.push(at..at + ln.text.len());
+                    at += ln.text.len();
+                    if ln.last {
+                        at += 1; // the line break
+                    }
+                }
+            }
+        }
+        let mut bounds = Vec::with_capacity(lines.len());
+        let mut xs = Vec::with_capacity(lines.len());
+        for r in &lines {
+            let mut b = vec![r.start];
+            let mut x = vec![0.0f32];
+            let mut acc = 0.0;
+            for (i, c) in text[r.clone()].char_indices() {
+                acc += width(c);
+                b.push(r.start + i + c.len_utf8());
+                x.push(acc);
+            }
+            bounds.push(b);
+            xs.push(x);
+        }
+        Layout { lines, bounds, xs }
+    }
+
+    /// The line a byte position is on and the index of its boundary in that line. A position
+    /// where a line was broken for width belongs to the start of the next line.
+    pub(crate) fn locate(&self, byte: usize) -> (usize, usize) {
+        for (i, r) in self.lines.iter().enumerate() {
+            let next_starts_here = self.lines.get(i + 1).is_some_and(|n| n.start == byte);
+            if byte < r.end || (byte == r.end && !next_starts_here) {
+                let idx = self.bounds[i].iter().position(|b| *b >= byte).unwrap_or(0);
+                return (i, idx);
+            }
+        }
+        let i = self.lines.len().saturating_sub(1);
+        (i, self.bounds.get(i).map_or(0, |b| b.len().saturating_sub(1)))
+    }
+
+    /// The line and the x of a byte position
+    pub(crate) fn caret(&self, byte: usize) -> (usize, f32) {
+        let (i, idx) = self.locate(byte);
+        (i, self.xs.get(i).and_then(|x| x.get(idx)).copied().unwrap_or(0.0))
+    }
+
+    /// The widest line
+    pub(crate) fn width(&self) -> f32 {
+        self.xs.iter().filter_map(|x| x.last()).copied().fold(0.0, f32::max)
+    }
+
+    /// The byte position on `line` whose x is the nearest to `x`
+    pub(crate) fn nearest(&self, line: usize, x: f32) -> usize {
+        let line = line.min(self.lines.len().saturating_sub(1));
+        let (Some(xs), Some(bs)) = (self.xs.get(line), self.bounds.get(line)) else { return 0 };
+        let mut best = 0;
+        for (k, v) in xs.iter().enumerate() {
+            if (v - x).abs() < (xs[best] - x).abs() {
+                best = k;
+            }
+        }
+        // The end of a line broken for width is the start of the next line: a click there
+        // puts the caret before the last character instead, so that it stays on this line
+        let soft = self.lines.get(line + 1).is_some_and(|n| n.start == self.lines[line].end);
+        if soft && best + 1 == xs.len() && best > 0 {
+            best -= 1;
+        }
+        bs[best]
+    }
+
+    /// The position one line up or down at about the same x (None on the first or last line)
+    pub(crate) fn vertical(&self, byte: usize, up: bool) -> Option<usize> {
+        let (i, x) = self.caret(byte);
+        let to = if up { i.checked_sub(1)? } else { i + 1 };
+        if to >= self.lines.len() {
+            return None;
+        }
+        Some(self.nearest(to, x))
+    }
+}
+
+/// Where the editor box of the cell stands (in the grid's coordinates) and its layout,
+/// kept from the last frame
+#[derive(Debug, Clone)]
+pub(crate) struct EditHit {
+    pub x0: f32,
+    pub y0: f32,
+    pub w: f32,
+    pub h: f32,
+    /// Space between the box and its text, left and top of the first line
+    pub pad: f32,
+    pub top: f32,
+    pub line_h: f32,
+    pub layout: Layout,
+}
+
+/// The formula bar's text box, in window coordinates, kept from the last frame
+#[derive(Debug, Clone)]
+pub(crate) struct BarHit {
+    pub x0: f32,
+    pub y0: f32,
+    pub w: f32,
+    pub pad: f32,
+    pub line_h: f32,
+    pub scroll: f32,
+    pub layout: Layout,
+}
+
+const SELECTION: gpui::Rgba = gpui::Rgba { r: 0.70, g: 0.83, b: 0.98, a: 1.0 };
+
+/// Draws the lines of a layout: selection behind, then the text, the underline of the marked
+/// text and the caret. `style` sets the font on the returned box.
+fn draw_lines(
+    text: &str,
+    ed: &Editor,
+    lay: &Layout,
+    line_h: f32,
+    ink: gpui::Rgba,
+    active: bool,
+) -> gpui::Div {
+    let show_caret = active;
+    let sel = if active { ed.selection() } else { 0..0 };
+    let marked = if active { ed.marked_range() } else { None };
+    let mut boxx = div().relative().w(px(lay.width() + 2.0)).h(px(line_h * lay.lines.len() as f32));
+    let span = |r: &Range<usize>, from: usize, to: usize, i: usize| -> Option<(f32, f32)> {
+        let (a, b) = (from.max(r.start), to.min(r.end));
+        if a >= b {
+            return None;
+        }
+        let xa = lay.xs[i][lay.bounds[i].iter().position(|x| *x >= a)?];
+        let xb = lay.xs[i][lay.bounds[i].iter().position(|x| *x >= b)?];
+        Some((xa, xb))
+    };
+    for (i, r) in lay.lines.iter().enumerate() {
+        let y = i as f32 * line_h;
+        if sel.start < sel.end {
+            if let Some((xa, xb)) = span(r, sel.start, sel.end, i) {
+                boxx = boxx.child(div().absolute().left(px(xa)).top(px(y)).w(px(xb - xa)).h(px(line_h)).bg(SELECTION));
+            }
+        }
+        boxx = boxx.child(
+            div().absolute().left(px(0.0)).top(px(y)).h(px(line_h)).line_height(px(line_h))
+                .whitespace_nowrap()
+                .child(SharedString::from(text[r.clone()].to_string())),
+        );
+        if let Some(m) = &marked {
+            if let Some((xa, xb)) = span(r, m.start, m.end, i) {
+                boxx = boxx.child(div().absolute().left(px(xa)).top(px(y + line_h - 2.0)).w(px(xb - xa)).h(px(1.0)).bg(ink));
+            }
+        }
+    }
+    if show_caret && sel.start >= sel.end {
+        let (i, x) = lay.caret(ed.cursor());
+        boxx = boxx.child(div().absolute().left(px(x)).top(px(i as f32 * line_h + 1.0)).w(px(1.0)).h(px(line_h - 2.0)).bg(ink));
+    }
+    boxx
+}
+
+impl Calc {
+    /// Rotated cell text as a picture, drawn by the routine the paper uses for pictures
+    /// (`paper::svg`, resvg): each character stands where `paper::grid` puts it (the offset
+    /// along the slant turned by the angle) and is turned with the line, so that the screen
+    /// looks like the print. Cached per cell text, format and size. None when it cannot be
+    /// drawn (the caller falls back to upright characters on the slant).
+    pub(crate) fn rot_image(&self, window: &Window, f: &book::CellFormat, text: &str, w_px: f32, h_px: f32, deg: f32)
+        -> Option<gpui::AnyElement>
+    {
+        let size = cell_font_px(f.size_c, self.zoom);
+        let pad = 2.0 * self.zoom;
+        let color = f.color.clone().unwrap_or_else(|| "000000".to_string());
+        let key = format!("{text}\u{1}{}\u{1}{size:.1}\u{1}{deg}\u{1}{w_px:.0}x{h_px:.0}\u{1}{color}\u{1}{}{}{}",
+            self.eff_font(f).unwrap_or_default(), f.bold, f.italic, f.underline);
+        let cached = self.rot_cache.borrow().get(&key).cloned();
+        let img = match cached {
+            Some(i) => i,
+            None => {
+                let (sin, cos) = deg.to_radians().sin_cos();
+                // Up-slanting text starts at the cell's lower left, down-slanting at its upper left
+                let base_y = if deg > 0.0 { h_px - pad - size * 0.2 } else { pad + size * 0.85 };
+                let mut d = 0.0f32;
+                let mut body = String::new();
+                for ch in text.chars().filter(|c| *c != '\n') {
+                    let w = self.text_width(window, f, &ch.to_string());
+                    if ch != ' ' {
+                        let esc = match ch { '<' => "&lt;".to_string(), '>' => "&gt;".to_string(), '&' => "&amp;".to_string(), c => c.to_string() };
+                        body.push_str(&format!(
+                            "<text transform=\"translate({:.2} {:.2}) rotate({:.2})\" font-size=\"{size:.2}\" fill=\"#{color}\"{}{}{}>{esc}</text>",
+                            pad + d * cos, base_y - d * sin, -deg,
+                            if f.bold { " font-weight=\"bold\"" } else { "" },
+                            if f.italic { " font-style=\"italic\"" } else { "" },
+                            if f.underline { " text-decoration=\"underline\"" } else { "" },
+                        ));
+                    }
+                    d += w;
+                }
+                let svg = format!(
+                    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w_px:.2}\" height=\"{h_px:.2}\" viewBox=\"0 0 {w_px:.2} {h_px:.2}\">{body}</svg>");
+                let png = paper::svg::png_of(svg.as_bytes(), w_px * 25.4 / 96.0, h_px * 25.4 / 96.0)?;
+                let img = std::sync::Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, png));
+                self.rot_cache.borrow_mut().insert(key, img.clone());
+                img
+            }
+        };
+        Some(gpui::img(img).absolute().left(px(0.0)).top(px(0.0)).w(px(w_px)).h(px(h_px)).into_any_element())
+    }
+
+    /// A character's width in the font of the cell format `f`, measured once per frame
+    fn char_width_fn<'a>(&'a self, window: &'a Window, f: &'a book::CellFormat) -> impl Fn(char) -> f32 + 'a {
+        let cache: std::cell::RefCell<HashMap<char, f32>> = Default::default();
+        move |c: char| -> f32 {
+            if let Some(w) = cache.borrow().get(&c) {
+                return *w;
+            }
+            let w = if c == '\n' { 0.0 } else { self.text_width(window, f, &c.to_string()) };
+            cache.borrow_mut().insert(c, w);
+            w
+        }
+    }
+
+    /// The step from one line of a cell to the next: the font's own line height, with the
+    /// rule the paper uses (`paper::grid::masu_hiraki_mm`)
+    pub(crate) fn cell_line_px(&self, f: &book::CellFormat) -> f32 {
+        let pt = f.size_c.map_or(11.0, |c| c as f32 / 100.0);
+        let em = paper::grid::font_okuri_em(self.eff_font(f).as_deref());
+        let windows = self.book.col_basis.dpi == 96.0;
+        let mm = paper::grid::masu_hiraki_mm(em * pt * 25.4 / 72.0, pt, windows, 1.0);
+        mm * 96.0 / 25.4 * self.zoom
+    }
+
+    /// The editor box of the cell being edited, drawn over the grid. None while no cell is
+    /// being edited or the cell is not in view.
+    pub(crate) fn cell_editor_overlay(&self, window: &Window) -> Option<gpui::AnyElement> {
+        if !(self.edit_armed || self.editing()) {
+            *self.edit_hit.borrow_mut() = None;
+            return None;
+        }
+        let p = self.cursor;
+        let (a, b) = self.merge_of(p).unwrap_or((p, p));
+        let Some((x0, y0, x1, y1)) = self.range_px(a, b) else {
+            *self.edit_hit.borrow_mut() = None;
+            return None;
+        };
+        let f = self.sheet().get(a).map(|c| c.fmt.clone()).unwrap_or_default();
+        let chrome = ui::theme::chrome(self.dark, ui::theme::App::Sheet);
+        let text = self.input.text().to_string();
+        let size = cell_font_px(f.size_c, self.zoom);
+        let line_h = self.cell_line_px(&f);
+        let pad = 2.0 * self.zoom;
+        let (cw, ch) = (x1 - x0, y1 - y0);
+        let pane_w = self.pane_box.get().2;
+        let right = if pane_w > 0.0 { pane_w } else { self.view_w_px } - 2.0;
+        let width = self.char_width_fn(window, &f);
+        // Wrapped cells and text with line breaks keep the cell's width
+        let fixed = f.wrap || text.contains('\n');
+        let mut avail = fixed.then(|| (cw - 2.0 * pad).max(size));
+        let mut lay = Layout::new(&text, avail, &width);
+        let mut w = cw;
+        if !fixed {
+            let need = lay.width() + 2.0 * pad + 2.0;
+            if x0 + need.max(cw) <= right {
+                w = need.max(cw);
+            } else {
+                // The edge of the sheet: wrap, and grow downward
+                w = (right - x0).max(cw);
+                avail = Some((w - 2.0 * pad).max(size));
+                lay = Layout::new(&text, avail, &width);
+            }
+        }
+        let content_h = lay.lines.len() as f32 * line_h;
+        let h = ch.max(content_h + 2.0 * pad);
+        let top = match f.valign {
+            book::VAlign::Top | book::VAlign::Distribute => pad,
+            book::VAlign::Middle => ((h - content_h) / 2.0).max(pad),
+            book::VAlign::Bottom => (h - content_h - pad).max(pad),
+        };
+        let fill = f.fill.as_deref().map(hex).unwrap_or(gpui::Rgba { r: 1.0, g: 1.0, b: 1.0, a: 1.0 });
+        let ink = f.color.as_deref().map(hex).unwrap_or(AUTO_CELL_TEXT);
+        let family = self
+            .eff_font(&f)
+            .and_then(|n| self.screen_family(&n))
+            .unwrap_or_else(|| self.font_name.clone());
+        let mut box_ = div().absolute().left(px(x0)).top(px(y0)).w(px(w)).h(px(h)).bg(fill)
+            .overflow_hidden()
+            .text_size(px(size)).font_family(family).text_color(ink);
+        if f.bold {
+            box_ = box_.font_weight(gpui::FontWeight::BOLD);
+        }
+        if f.italic {
+            box_ = box_.italic();
+        }
+        let lines = draw_lines(&text, &self.input, &lay, line_h, ink, !self.bar_edit);
+        box_ = box_
+            .child(div().absolute().left(px(pad)).top(px(top)).child(lines))
+            .child(div().absolute().left(px(0.0)).top(px(0.0)).size_full().border_2().border_color(chrome.accent));
+        *self.edit_hit.borrow_mut() = Some(EditHit { x0, y0, w, h, pad, top, line_h, layout: lay });
+        Some(box_.into_any_element())
+    }
+
+    /// The formula bar's text layout at its own font size: (layout, padding, line step, size)
+    pub(crate) fn bar_layout(&self, window: &Window) -> (Layout, f32, f32, f32) {
+        let us = self.ui_scale;
+        let (size, pad) = (us * 12.0, 8.0); // the bar's text area has 8px padding (px_2)
+        let inner_w = if self.bar_box.get().2 > 0.0 { self.bar_box.get().2 } else { us * 400.0 };
+        // The width of a character is measured as a cell format of the same pixel size
+        let f = book::CellFormat {
+            size_c: Some((size / (96.0 / 72.0) / self.zoom.max(0.01) * 100.0).round() as u32),
+            ..Default::default()
+        };
+        let width = |c: char| -> f32 {
+            if c == '\n' { 0.0 } else { self.text_width(window, &f, &c.to_string()) }
+        };
+        let line_h = size * 1.3;
+        let avail = self.fbar_expand.then(|| (inner_w - 2.0 * pad).max(size));
+        (Layout::new(self.input.text(), avail, &width), pad, line_h, size)
+    }
+
+    /// The text of the formula bar while a cell is being edited: the same lines as the editor
+    /// box, with the caret and the selection.
+    pub(crate) fn bar_editor(&self, window: &Window, ink: gpui::Rgba) -> gpui::AnyElement {
+        let (lay, pad, line_h, _) = self.bar_layout(window);
+        let inner_w = if self.bar_box.get().2 > 0.0 { self.bar_box.get().2 } else { self.ui_scale * 400.0 };
+        let text = self.input.text().to_string();
+        let (_, cx) = lay.caret(self.input.cursor());
+        // One line: keep the caret in view by sliding the text left
+        let room = (inner_w - 2.0 * pad - 4.0).max(0.0);
+        let scroll = if !self.fbar_expand && cx > room { cx - room } else { 0.0 };
+        let lines = draw_lines(&text, &self.input, &lay, line_h, ink, self.bar_edit);
+        let el = div().relative().w_full().h(px(line_h * lay.lines.len() as f32))
+            .overflow_hidden()
+            .child(div().absolute().left(px(-scroll)).top(px(0.0)).child(lines));
+        let (ox, oy, _, _) = self.bar_box.get();
+        *self.bar_hit.borrow_mut() = Some(BarHit { x0: ox, y0: oy + self.ui_scale * 2.0, w: inner_w, pad, line_h, scroll, layout: lay });
+        el.into_any_element()
+    }
+
+    /// The candidate window of the input method goes under the caret of the cell editor or of
+    /// the formula bar. The rectangle is one pixel wide at the caret and as high as a line:
+    /// X11 puts the window at its bottom right corner, macOS under it.
+    pub(crate) fn caret_rect(&self) -> Option<(f32, f32, f32)> {
+        if self.bar_edit {
+            let h = self.bar_hit.borrow();
+            let h = h.as_ref()?;
+            let (i, x) = h.layout.caret(self.input.cursor());
+            return Some((h.x0 + h.pad + x - h.scroll, h.y0 + i as f32 * h.line_h, h.line_h));
+        }
+        let h = self.edit_hit.borrow();
+        let h = h.as_ref()?;
+        let (i, x) = h.layout.caret(self.input.cursor());
+        Some((h.x0 + h.pad + x, h.y0 + h.top + i as f32 * h.line_h, h.line_h))
+    }
+
+    /// A click on the editor box of the cell puts the caret there (a click with Shift
+    /// extends the selection). `x` and `y` are in the grid's coordinates. True when the click
+    /// was inside the box.
+    pub(crate) fn edit_click(&mut self, x: f32, y: f32, shift: bool) -> bool {
+        if !(self.edit_armed || self.editing()) {
+            return false;
+        }
+        let at = {
+            let h = self.edit_hit.borrow();
+            let Some(h) = h.as_ref() else { return false };
+            if x < h.x0 || x > h.x0 + h.w || y < h.y0 || y > h.y0 + h.h {
+                return false;
+            }
+            let line = ((y - h.y0 - h.top) / h.line_h).floor().max(0.0) as usize;
+            h.layout.nearest(line, x - h.x0 - h.pad)
+        };
+        self.input.move_to(at, shift);
+        self.edit_enter = false;
+        true
+    }
+
+    /// Up and Down in the editor move the caret between its lines, as Euro-Office's editor
+    /// does. True when the key was taken (the caret moved, or stays on a one-line text).
+    pub(crate) fn edit_vertical(&mut self, up: bool, extend: bool) -> bool {
+        let lay = if self.bar_edit {
+            self.bar_hit.borrow().as_ref().map(|h| h.layout.clone())
+        } else {
+            self.edit_hit.borrow().as_ref().map(|h| h.layout.clone())
+        };
+        let Some(lay) = lay else { return false };
+        if let Some(to) = lay.vertical(self.input.cursor(), up) {
+            self.input.move_to(to, extend);
+        } else {
+            // On the first or last line, the caret goes to the start or the end of the text
+            let end = if up { 0 } else { self.input.text().len() };
+            self.input.move_to(end, extend);
+        }
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn w(c: char) -> f32 {
+        if (c as u32) < 0x2E80 { 5.0 } else { 10.0 }
+    }
+
+    #[test]
+    fn one_line_until_a_line_break() {
+        let l = Layout::new("ab\ncd", None, &w);
+        assert_eq!(l.lines, vec![0..2, 3..5]);
+        assert_eq!(l.caret(0), (0, 0.0));
+        assert_eq!(l.caret(2), (0, 10.0));
+        assert_eq!(l.caret(3), (1, 0.0));
+        assert_eq!(l.width(), 10.0);
+    }
+
+    #[test]
+    fn japanese_text_wraps_by_width_and_the_caret_follows() {
+        // Each kana is 10 wide; 25 allows two per line
+        let t = "あいうえお";
+        let l = Layout::new(t, Some(25.0), &w);
+        assert_eq!(l.lines.len(), 3);
+        assert_eq!(l.lines[0], 0..6);
+        // A position at a soft break is the start of the next line
+        assert_eq!(l.caret(6), (1, 0.0));
+        assert_eq!(l.caret(t.len()), (2, 10.0));
+        assert_eq!(l.caret(3), (0, 10.0));
+    }
+
+    #[test]
+    fn up_and_down_keep_the_column() {
+        let l = Layout::new("あいうえお", Some(25.0), &w);
+        // From the end of the third line (x = 10) up to the second line at x = 10
+        let up = l.vertical(15, true).unwrap();
+        assert_eq!(up, 9);
+        assert_eq!(l.vertical(0, true), None);
+        assert_eq!(l.vertical(15, false), None);
+        assert_eq!(l.vertical(0, false), Some(6));
+    }
+
+    #[test]
+    fn a_click_picks_the_nearest_boundary() {
+        let l = Layout::new("abc", None, &w);
+        assert_eq!(l.nearest(0, 6.0), 1);
+        assert_eq!(l.nearest(0, 99.0), 3);
+        assert_eq!(l.nearest(0, -4.0), 0);
+        // A line below the last takes the last
+        assert_eq!(l.nearest(5, 0.0), 0);
+    }
+
+    #[test]
+    fn an_empty_text_has_one_line() {
+        let l = Layout::new("", None, &w);
+        assert_eq!(l.lines, vec![0..0]);
+        assert_eq!(l.caret(0), (0, 0.0));
+    }
+}

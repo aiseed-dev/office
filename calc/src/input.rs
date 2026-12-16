@@ -592,6 +592,14 @@ impl Calc {
         }
     }
 
+    /// A cell typed over (Euro-Office's editor without focus): an arrow key ends the entry and
+    /// moves. Not for a formula, where the caret keeps the arrow keys, and not while an input
+    /// method holds marked text.
+    pub(crate) fn enter_commits(&self) -> bool {
+        self.edit_armed && self.edit_enter && !self.input.text().starts_with('=')
+            && self.input.marked_range().is_none()
+    }
+
     pub(crate) fn editing(&self) -> bool {
         let saved = self.edit_text(self.cursor);
         self.input.text() != saved
@@ -628,6 +636,7 @@ impl Calc {
         else if let Some(d) = &mut self.fn_dlg { d.search.move_char(false, false) }
         else if let Some(ed) = &mut self.pick_filter { ed.move_char(false, false) }
         else if let Some((_, ed)) = &mut self.prompt { ed.move_char(false, false) }
+        else if self.enter_commits() { self.move_cursor(0, -1) }
         else if self.editing() || self.edit_armed { self.input.move_char(false, false) }
         else { self.move_cursor(0, -1) }
         cx.notify();
@@ -662,6 +671,7 @@ impl Calc {
         else if let Some(d) = &mut self.fn_dlg { d.search.move_char(true, false) }
         else if let Some(ed) = &mut self.pick_filter { ed.move_char(true, false) }
         else if let Some((_, ed)) = &mut self.prompt { ed.move_char(true, false) }
+        else if self.enter_commits() { self.move_cursor(0, 1) }
         else if self.editing() || self.edit_armed { self.input.move_char(true, false) }
         else { self.move_cursor(0, 1) }
         cx.notify();
@@ -904,6 +914,8 @@ impl Calc {
             // 入力規則の小窓のドロップダウン(手順3)
         } else if self.pick_filtering() || self.fn_complete_open() {
             self.pick_move(false);
+        } else if self.edit_armed && !self.enter_commits() && self.edit_vertical(true, false) {
+            // Edit mode: Up moves the caret between lines
         } else {
             self.move_cursor(-1, 0);
         }
@@ -933,6 +945,8 @@ impl Calc {
             // 入力規則の小窓のドロップダウン(手順3)
         } else if self.pick_filtering() || self.fn_complete_open() {
             self.pick_move(true);
+        } else if self.edit_armed && !self.enter_commits() && self.edit_vertical(false, false) {
+            // Edit mode: Down moves the caret between lines
         } else {
             self.move_cursor(1, 0);
         }

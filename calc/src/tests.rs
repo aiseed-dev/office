@@ -11322,6 +11322,60 @@ mod keystroke_tests {
     }
 
     #[gpui::test]
+    fn arrows_end_a_typed_over_entry_but_move_the_caret_after_f2(cx: &mut gpui::TestAppContext) {
+        if !big_stack() {
+            return;
+        }
+        let (calc, vcx) = open(cx);
+        // Typed over: Right commits and moves
+        vcx.simulate_keystrokes("a b right");
+        calc.read_with(vcx, |c, _| {
+            assert_eq!(c.cursor.a1(), "B1");
+            assert_eq!(c.sheet().get(Pos::parse("A1").unwrap()).map(|x| x.editable()), Some("ab".into()));
+        });
+        // F2: the arrow keys move the caret and the cell stays
+        vcx.simulate_keystrokes("c d f2 left left");
+        calc.read_with(vcx, |c, _| {
+            assert_eq!(c.cursor.a1(), "B1");
+            assert_eq!(c.input.text(), "cd");
+            assert_eq!(c.input.cursor(), 0);
+        });
+        vcx.simulate_keystrokes("x enter");
+        calc.read_with(vcx, |c, _| {
+            assert_eq!(c.sheet().get(Pos::parse("B1").unwrap()).map(|x| x.editable()), Some("xcd".into()));
+        });
+    }
+
+    #[gpui::test]
+    fn typed_dates_numbers_and_text_become_values(cx: &mut gpui::TestAppContext) {
+        if !big_stack() {
+            return;
+        }
+        let (calc, vcx) = open(cx);
+        calc.update(vcx, |c, _| {
+            for (i, t) in ["2026/9/5", "令和8年9月5日", "50%", "¥1,000", "007", "'007", "inf"].iter().enumerate() {
+                c.cursor = Pos::new(i as u32, 0);
+                c.sync_input();
+                c.input = Editor::new(t);
+                assert!(c.commit());
+            }
+        });
+        calc.read_with(vcx, |c, _| {
+            let v = |r: u32| c.sheet().get(Pos::new(r, 0)).unwrap().clone();
+            assert_eq!(v(0).value, Value::Number(46270.0));
+            assert_eq!(v(0).fmt.number_format.as_deref(), Some("yyyy/m/d"));
+            assert_eq!(v(1).value, Value::Number(46270.0));
+            assert_eq!(v(2).value, Value::Number(0.5));
+            assert_eq!(v(3).value, Value::Number(1000.0));
+            assert_eq!(v(4).value, Value::Number(7.0));
+            assert_eq!(v(5).value, Value::Text("007".into()));
+            assert_eq!(v(6).value, Value::Text("inf".into()));
+            // The text cell shows its apostrophe again in the editor
+            assert_eq!(c.edit_text(Pos::new(5, 0)), "'007");
+        });
+    }
+
+    #[gpui::test]
     fn tab_tab_enter_returns_to_the_start_column(cx: &mut gpui::TestAppContext) {
         if !big_stack() {
             return;

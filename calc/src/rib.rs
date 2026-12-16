@@ -111,9 +111,21 @@ impl Calc {
     /// The text the editor shows for the cell at `p`: the formula, or the value as it is typed
     /// (a date as a date, 10% as 10%), as Euro-Office's `getValueForEdit2` does
     pub(crate) fn edit_text(&self, p: Pos) -> String {
-        self.value_text_at(p)
-            .or_else(|| self.sheet().get(p).map(|c| c.editable()))
-            .unwrap_or_default()
+        if let Some(t) = self.value_text_at(p) {
+            return t;
+        }
+        let Some(c) = self.sheet().get(p) else { return String::new() };
+        // Text that would be read as a number or a date when typed shows with the apostrophe
+        // that makes it text (Excel keeps this as the cell's quote prefix)
+        if let (None, book::Value::Text(t)) = (&c.formula, &c.value) {
+            let text_fmt = c.fmt.number_format.as_deref() == Some("@");
+            if !text_fmt
+                && (t.starts_with('\'') || book::calc::typed::interpret(t, self.book.date1904).is_some())
+            {
+                return format!("'{t}");
+            }
+        }
+        c.editable()
     }
 
     fn value_text_at(&self, p: Pos) -> Option<String> {

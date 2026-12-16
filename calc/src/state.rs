@@ -487,6 +487,12 @@ impl Calc {
             view_w_px: 0.0,
             view_h_px: 0.0,
             edit_armed: false,
+            edit_enter: false,
+            rot_cache: Default::default(),
+            bar_edit: false,
+            edit_hit: Default::default(),
+            bar_hit: Default::default(),
+            bar_box: Rc::new(std::cell::Cell::new((0.0, 0.0, 0.0, 0.0))),
             name_edit: None,
             zoom_typing: false,
             pick_checked: Vec::new(),
@@ -810,6 +816,9 @@ impl Calc {
         }
         self.input = Editor::new(&s);
         self.edit_armed = false; // セルを移った=編集は仕切り直し
+        self.edit_enter = false;
+        self.bar_edit = false;
+        *self.bar_hit.borrow_mut() = None;
         if self.pick_kind == "fn-complete" {
             self.close_pick(); // 補完の一覧も畳む
         }
@@ -1736,6 +1745,11 @@ impl Calc {
     /// マウスの左を押した(格子領域の座標)。押したセルが選択の始まり。
     /// メニューが出ていたら閉じる(項目の上の押下は stop_propagation でここに来ない)。
     pub(crate) fn mouse_down_at(&mut self, x: f32, y: f32, shift: bool, ctrl: bool, clicks: usize) {
+        // A click on the editor box of the cell being edited puts the caret there
+        if self.edit_click(x, y, shift) {
+            self.bar_edit = false;
+            return;
+        }
         // 表を押したらパネルから焦点が離れる(打鍵は表へ戻る)
         self.fl_focus = false;
         self.menu_at = None;
@@ -2110,6 +2124,8 @@ impl Calc {
         self.sync_input();
         // ダブルクリックはその場で編集(次の打鍵が追記になる — Excel の作法)
         if clicks >= 2 {
+            self.edit_enter = false;
+            self.bar_edit = false;
             self.edit_armed = true;
             self.input.move_to(self.input.text().len(), false);
             self.status = ui::t!("editing_typing_appends_cell").into();
@@ -3765,6 +3781,29 @@ impl Calc {
         // Euro-Office writes function names and references in upper case
         let text = if text.starts_with('=') { upcase_formula(&text) } else { text };
         let mut cell = Cell::input(&text);
+        // A number the way a person typing it means it (dates, times, percents, yen, era
+        // dates, full-width digits); `book::calc::typed` has the rules
+        let general = fmt.number_format.as_deref().map_or(true, |f| f == "General" || f.is_empty());
+        let text_cell = fmt.number_format.as_deref() == Some("@");
+        let mut auto_fmt: Option<String> = None;
+        if let Value::Number(n) = cell.value {
+            // `inf` and `nan` are words, not numbers
+            if !n.is_finite() {
+                cell.value = Value::Text(text.clone());
+            }
+        }
+        if cell.formula.is_none() && (text_cell || text.starts_with('\'')) {
+            // A text cell keeps what is typed; a leading apostrophe forces text and is not kept
+            let keep = if text.starts_with('\'') && !text_cell { text[1..].to_string() } else { text.clone() };
+            cell.value = Value::Text(keep);
+        } else if cell.formula.is_none() && !matches!(cell.value, Value::Bool(_)) {
+            if let Some(t) = book::calc::typed::interpret(&text, self.book.date1904) {
+                cell.value = Value::Number(t.value);
+                if general {
+                    auto_fmt = t.format;
+                }
+            }
+        }
         // A date or a percentage edited in the form `edit_text` showed stays a number
         if let (Some(old), Value::Text(_)) = (&old, &cell.value) {
             if let Some(n) = reparse_edit_text(&text, old, self.book.date1904) {
@@ -3772,6 +3811,9 @@ impl Calc {
             }
         }
         cell.fmt = fmt;
+        if auto_fmt.is_some() {
+            cell.fmt.number_format = auto_fmt;
+        }
         // Alt+Enter の改行が入っていたら折り返しも立てる(Excel と同じ)
         if text.contains('\n') {
             cell.fmt.wrap = true;
