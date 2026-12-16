@@ -337,6 +337,20 @@ impl Writer {
         }
     }
 
+    /// Closes the comment card keeping the comment (the Add button). A comment that did not exist
+    /// when the card opened gets the time of Add as its date; editing a comment keeps its date
+    pub(crate) fn cmt_add(&mut self) {
+        if self.cmt_orig.is_empty() {
+            let pi = self.cmt_para;
+            if let Some(c) = self.doc.paragraphs_mut().nth(pi).and_then(|p| p.comments.first_mut()) {
+                c.date = Some(book::tz::local_now().1);
+            }
+        }
+        self.cmt_edit = false;
+        self.cmt_orig.clear();
+        self.status = "".into();
+    }
+
     /// Closes the comment card and discards what was typed: the comments of the paragraph are
     /// put back as they were when the card opened
     pub(crate) fn cmt_cancel(&mut self) {

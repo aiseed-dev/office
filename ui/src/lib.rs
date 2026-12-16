@@ -677,6 +677,73 @@ pub fn comment_author() -> String {
     settings::get("user_name").map(|s| s.trim().to_string()).unwrap_or_default()
 }
 
+/// A stored comment date (`2026-12-05T09:05:00Z`, a local wall clock) as the
+/// short date and time of the UI language, as Euro-Office shows it
+/// (`2026/12/05 9:05` in Japanese, `12/5/26, 9:05 AM` in English). An empty
+/// string when the value cannot be read.
+pub fn comment_date(stored: &str) -> String {
+    match kumihan::Comment::parse_date(stored) {
+        Some(w) => format_comment_date(tr("cmt_date_fmt"), tr("cmt_ampm"), w),
+        None => String::new(),
+    }
+}
+
+/// Fills a pattern of `y M d H h m a` letters (`yyyy/MM/dd H:mm`). `a` is
+/// the AM/PM label: `ampm` is `AM|PM`, or `before noon|afternoon|evening`.
+fn format_comment_date(pat: &str, ampm: &str, (y, mo, d, h, mi): (i32, u32, u32, u32, u32)) -> String {
+    let labels: Vec<&str> = ampm.split('|').collect();
+    let label = if h < 12 {
+        labels.first()
+    } else if h >= 18 && labels.len() > 2 {
+        labels.get(2)
+    } else {
+        labels.get(1)
+    };
+    let h12 = if h % 12 == 0 { 12 } else { h % 12 };
+    let chars: Vec<char> = pat.chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        let mut n = 1;
+        while i + n < chars.len() && chars[i + n] == c {
+            n += 1;
+        }
+        let num = |v: u32| if n >= 2 { format!("{v:02}") } else { v.to_string() };
+        match c {
+            'y' if n >= 4 => out.push_str(&format!("{y:04}")),
+            'y' => out.push_str(&format!("{:02}", y.rem_euclid(100))),
+            'M' => out.push_str(&num(mo)),
+            'd' => out.push_str(&num(d)),
+            'H' => out.push_str(&num(h)),
+            'h' => out.push_str(&num(h12)),
+            'm' => out.push_str(&format!("{mi:02}")),
+            'a' => out.push_str(label.copied().unwrap_or("")),
+            _ => out.extend(std::iter::repeat(c).take(n)),
+        }
+        i += n;
+    }
+    out
+}
+
+#[cfg(test)]
+mod comment_date_tests {
+    use super::format_comment_date as f;
+
+    #[test]
+    fn the_date_of_a_comment_follows_the_short_format_of_the_language() {
+        let (a, b) = ((2026, 12, 5, 9, 5), (2026, 12, 25, 21, 45));
+        assert_eq!(f("yyyy/MM/dd H:mm", "AM|PM", a), "2026/12/05 9:05");
+        assert_eq!(f("yyyy/MM/dd H:mm", "AM|PM", b), "2026/12/25 21:45");
+        assert_eq!(f("M/d/yy, h:mm a", "AM|PM", a), "12/5/26, 9:05 AM");
+        assert_eq!(f("M/d/yy, h:mm a", "AM|PM", b), "12/25/26, 9:45 PM");
+        assert_eq!(f("yy. M. d. a h:mm", "오전|오후", a), "26. 12. 5. 오전 9:05");
+        assert_eq!(f("yyyy/M/d ah:mm", "上午|下午|晚上", b), "2026/12/25 晚上9:45");
+        assert_eq!(f("HH:mm d/M/yy", "AM|PM", a), "09:05 5/12/26");
+        assert_eq!(super::comment_date("not a date"), "");
+    }
+}
+
 pub fn now_stamp() -> String {
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

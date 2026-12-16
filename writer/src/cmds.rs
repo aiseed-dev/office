@@ -1249,6 +1249,7 @@ impl Writer {
                     .unwrap_or_default();
                 self.cmt_ed = Editor::new(&text);
                 self.cmt_orig = self.doc.paragraphs().nth(pi).map(|p| p.comments.clone()).unwrap_or_default();
+                self.cmt_opened = book::tz::local_now().1;
                 self.find_open = false;
                 self.hf_edit = None;
                 self.cmt_edit = true;

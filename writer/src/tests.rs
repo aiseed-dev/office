@@ -5397,8 +5397,10 @@ mod tebiki_ni_awaseta_tests {
             assert!(xml.contains(r#"w:author="Aki""#) && xml.contains(r#"w:author="Bo""#), "{xml}");
             assert!(xml.contains("XY"), "{xml}");
             // The new ones are by the user: the change of "second", and a new paragraph
-            let user = std::env::var("USER").unwrap_or_else(|_| "writer".into());
+            let user = ui::comment_author();
             assert!(xml.matches(&format!(r#"w:author="{user}""#)).count() >= 3, "{xml}");
+            // The date is a local wall clock with a Z: it ends in `:00Z`
+            assert!(xml.contains(r#":00Z""#), "{xml}");
             assert!(xml.contains("<w:rPr><w:ins "), "the new paragraph's mark: {xml}");
             // Every number is used once
             let mut ids: Vec<&str> = xml.match_indices(" w:id=\"").map(|(i, _)| &xml[i + 7..i + 7 + xml[i + 7..].find('"').unwrap()]).collect();
@@ -5589,12 +5591,50 @@ mod tebiki_ni_awaseta_tests {
         let w = open(cx, "本文");
         w.update(cx, |this, cx| {
             if let Some(kumihan::Block::Para(p)) = this.doc.blocks.first_mut() {
-                p.comments.push(kumihan::Comment { author: "検査".into(), text: "直す".into() });
+                p.comments.push(kumihan::Comment { author: "検査".into(), text: "直す".into(), ..Default::default() });
             }
             this.run_cmd("co-delcomment", cx);
             assert!(this.doc.paragraphs().next().unwrap().comments.is_empty(), "消えていない");
             this.undo_step();
             assert_eq!(this.doc.paragraphs().next().unwrap().comments.len(), 1, "Ctrl+Z で戻らない");
+        });
+    }
+
+    /// A new comment gets the time of Add as its date; editing keeps the date; Cancel of a new
+    /// comment leaves none
+    #[gpui::test]
+    fn a_comment_has_the_date_of_adding_and_editing_keeps_it(cx: &mut gpui::TestAppContext) {
+        let w = open(cx, "本文");
+        w.update(cx, |this, cx| {
+            let first = |this: &Writer| this.doc.paragraphs().next().unwrap().comments.first().cloned();
+            // Cancel of a new comment: nothing remains
+            this.run_cmd("co-addcomment", cx);
+            this.cmt_ed.insert("消す");
+            this.on_edited();
+            assert!(first(this).is_some());
+            this.cmt_cancel();
+            assert!(first(this).is_none(), "the cancelled comment remains");
+            // Add: the date is now (within a minute)
+            this.run_cmd("co-addcomment", cx);
+            this.cmt_ed.insert("残す");
+            this.on_edited();
+            this.cmt_add();
+            let c = first(this).expect("no comment");
+            let (now_secs, now_clock) = book::tz::local_now();
+            let want = kumihan::Comment::parse_date(&now_clock).unwrap();
+            let got = c.wall_clock().expect("the comment has no date");
+            assert!(got == want || { let (y, mo, d, h, mi) = got; (y, mo, d, h, mi) == kumihan::Comment::parse_date(&book::tz::local_at(now_secs - 60, &book::tz::machine_zone())).unwrap() }, "{got:?} vs {want:?}");
+            // Edit: the text changes, the date stays
+            if let Some(kumihan::Block::Para(p)) = this.doc.blocks.first_mut() {
+                p.comments[0].date = Some("2020-01-02T03:04:00".into());
+            }
+            this.run_cmd("co-addcomment", cx);
+            this.cmt_ed = Editor::new("直した");
+            this.on_edited();
+            this.cmt_add();
+            let c = first(this).unwrap();
+            assert_eq!(c.text, "直した");
+            assert_eq!(c.date.as_deref(), Some("2020-01-02T03:04:00"), "editing changed the date");
         });
     }
 

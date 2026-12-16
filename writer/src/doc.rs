@@ -290,6 +290,7 @@ impl Writer {
             cmt_ed: Editor::new(""),
             cmt_para: 0,
             cmt_orig: Vec::new(),
+            cmt_opened: String::new(),
             wm_edit: false,
             wm_ed: Editor::new(""),
             bm_open: false,
@@ -5398,8 +5399,10 @@ pub(crate) fn apply_recorded(doc: &mut Document, base: &[String]) {
     use kumihan::{RevKind, Revision};
     let cur: Vec<String> = doc.paragraphs().map(para_text).collect();
     let (marks, deleted) = track_diff(base, &cur);
-    let author = std::env::var("USER").unwrap_or_else(|_| "writer".into());
-    let date = Some(ooxml::iso_now());
+    // The author is the name set in the app (never the computer's user name), and the date is
+    // the local wall clock followed by a Z, as Word writes w:date
+    let author = ui::comment_author();
+    let date = Some(format!("{}Z", book::tz::local_now().1));
     let no = doc.rev_author_no(&author);
     let rev = |kind| Revision::new(kind, &author, date.clone(), no);
     let mut pi = 0usize;

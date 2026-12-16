@@ -507,6 +507,9 @@ pub struct Writer {
     cmt_para: usize,
     /// The comments of that paragraph as they were when the card opened (Cancel puts them back)
     cmt_orig: Vec<kumihan::Comment>,
+    /// The time the comment card was opened (a local wall clock); the card shows it under the
+    /// name while a new comment has no date yet
+    cmt_opened: String,
     /// 透かしのパネル
     wm_edit: bool,
     wm_ed: Editor,
@@ -1545,7 +1548,12 @@ impl HasEditor for Writer {
                         } else if let Some(c) = p.comments.first_mut() {
                             c.text = text.clone();
                         } else {
-                            p.comments.push(kumihan::Comment { author, text: text.clone() });
+                            p.comments.push(kumihan::Comment {
+                                author,
+                                text: text.clone(),
+                                date: Some(book::tz::local_now().1),
+                                initials: None,
+                            });
                         }
                         break;
                     }

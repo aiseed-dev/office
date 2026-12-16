@@ -207,13 +207,13 @@ impl Writer {
             // パネルが閉じていても、カーソルの段落にコメントがあれば見せる
             let cur = self.ed.cursor();
             let mut at = 0usize;
-            let mut found: Option<Vec<(String, String)>> = None;
+            let mut found: Option<Vec<(String, String, String)>> = None;
             if self.show_comments && self.target == Target::Body {
                 for p in self.doc.paragraphs() {
                     let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
                     if at <= cur && cur <= at + len && !p.comments.is_empty() {
                         found = Some(p.comments.iter()
-                            .map(|c| (c.author.clone(), c.text.clone()))
+                            .map(|c| (c.author.clone(), c.text.clone(), ui::comment_date(c.date.as_deref().unwrap_or(""))))
                             .collect());
                         break;
                     }
@@ -229,9 +229,16 @@ impl Writer {
                     .child(div().text_size(px(us * 11.5)).font_weight(gpui::FontWeight::BOLD)
                         .text_color(c.text)
                         .child(ui::t!("comments_paragraph_edit_via")));
-                for (author, text) in cs {
+                for (author, text, date) in cs {
+                    // The name and the date, or only the date when there is no name
+                    let who = match (author.is_empty(), date.is_empty()) {
+                        (false, false) => format!("{author} \u{b7} {date}: "),
+                        (false, true) => format!("{author}: "),
+                        (true, false) => format!("{date}: "),
+                        (true, true) => String::new(),
+                    };
                     d = d.child(div().mt_1p5().text_size(px(us * 11.5)).text_color(c.text2)
-                        .child(SharedString::from(format!("{author}: {text}"))));
+                        .child(SharedString::from(format!("{who}{text}"))));
                 }
                 d
             })
@@ -256,9 +263,15 @@ impl Writer {
                         .child(SharedString::from(ln.to_string())));
                 }
             }
-            // The comment model keeps no date, so the head row has the initial and the name only
-            // (Euro-Office adds the date and time under the name). An unset name is shown as
-            // "Anonymous", as the File page shows it; the comment is stored with no author then
+            // The head row has the initial, the name and, under the name, the date and time
+            // (Euro-Office's card). A new comment shows the time the card was opened. An unset
+            // name is shown as "Anonymous", as the File page shows it; the comment is stored
+            // with no author then
+            let date = self.doc.paragraphs().nth(self.cmt_para)
+                .and_then(|p| p.comments.first())
+                .and_then(|c| c.date.clone())
+                .unwrap_or_else(|| self.cmt_opened.clone());
+            let date = ui::comment_date(&date);
             let author = ui::comment_author();
             let initial: String = author.chars().next().map(|ch| ch.to_uppercase().collect()).unwrap_or_else(|| "?".into());
             let shown = if author.is_empty() { ui::t!("anonymous").to_string() } else { author };
@@ -287,8 +300,7 @@ impl Writer {
                     // Add is dimmed while the box is empty, as Euro-Office's
                     if add_on {
                         b.cursor_pointer().hover(move |s| s.bg(c.primary_hover)).on_click(cx.listener(|this, _, _, cx| {
-                            this.cmt_edit = false;
-                            this.cmt_orig.clear();
+                            this.cmt_add();
                             this.status = "".into();
                             cx.notify()
                         }))
@@ -312,8 +324,11 @@ impl Writer {
                 .child(div().w(px(us * 24.0)).h(px(us * 24.0)).rounded_full().bg(c.primary)
                     .flex().items_center().justify_center().text_size(px(us * 11.0)).text_color(gpui::white())
                     .child(SharedString::from(initial)))
-                .child(div().text_size(px(us * 12.0)).font_weight(gpui::FontWeight::BOLD).text_color(c.text)
-                    .child(SharedString::from(shown))));
+                .child(div().flex().flex_col()
+                    .child(div().text_size(px(us * 12.0)).font_weight(gpui::FontWeight::BOLD).text_color(c.text)
+                        .child(SharedString::from(shown)))
+                    .children((!date.is_empty()).then(|| div().text_size(px(us * 10.0)).text_color(c.text3)
+                        .child(SharedString::from(date))))));
             Some(card.child(field).child(btns))
         };
 
@@ -696,14 +711,15 @@ impl Writer {
                 }
                 // コメント(押すとその段落へ飛ぶ)
                 1 => {
-                    let mut items: Vec<(usize, String, String, usize, String)> = Vec::new();
+                    let mut items: Vec<(usize, String, String, usize, String, String)> = Vec::new();
                     let mut at = 0usize;
                     for (pi, p) in self.doc.paragraphs().enumerate() {
                         let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
                         // The commented text, as Euro-Office quotes it: here the start of the paragraph
                         let quote: String = p.runs.iter().flat_map(|r| r.text.chars()).take(24).collect();
                         for c in &p.comments {
-                            items.push((pi, c.author.clone(), c.text.clone(), at, quote.clone()));
+                            items.push((pi, c.author.clone(), c.text.clone(), at, quote.clone(),
+                                ui::comment_date(c.date.as_deref().unwrap_or(""))));
                         }
                         at += len + 1;
                     }
@@ -720,7 +736,7 @@ impl Writer {
                         d = d.child(div().mt(px(us * 6.0)).text_size(px(us * 11.0)).text_color(c.text2)
                             .child(ui::t!("lp_no_comments")));
                     }
-                    for (i, (_, who, text, byte, quote)) in items.into_iter().take(30).enumerate() {
+                    for (i, (_, who, text, byte, quote, date)) in items.into_iter().take(30).enumerate() {
                         let b = byte;
                         // A comment is a card as Euro-Office draws it: the round initial and the
                         // author, the quoted text with a bar, then the comment
@@ -731,8 +747,14 @@ impl Writer {
                                 .child(div().w(px(us * 28.0)).h(px(us * 28.0)).flex_none().rounded_full().bg(rgb(0xA07FE3))
                                     .flex().items_center().justify_center().text_size(px(us * 13.0)).font_weight(gpui::FontWeight::BOLD)
                                     .text_color(gpui::white()).child(SharedString::from(initial)))
-                                .child(div().text_size(px(us * 12.0)).font_weight(gpui::FontWeight::BOLD).text_color(c.text)
-                                    .child(SharedString::from(who)));
+                                .child(div().flex().flex_col()
+                                    .child(div().text_size(px(us * 12.0)).font_weight(gpui::FontWeight::BOLD).text_color(c.text)
+                                        .child(SharedString::from(who)))
+                                    .children((!date.is_empty()).then(|| div().text_size(px(us * 10.0)).text_color(c.text3)
+                                        .child(SharedString::from(date.clone())))));
+                        } else if !date.is_empty() {
+                            head = head.child(div().text_size(px(us * 10.0)).text_color(c.text3)
+                                .child(SharedString::from(date)));
                         }
                         d = d.child(div()
                             .id(SharedString::from(format!("navc-{i}")))
