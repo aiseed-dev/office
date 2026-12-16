@@ -1832,6 +1832,37 @@ pub fn fallback() -> Option<&'static Family> {
     default_family(&default_language())
 }
 
+/// The sorted Unicode code points that the face really has a glyph for (the cmap, not the
+/// OS/2 range bits, which list blocks a font does not fill). It is cached per face and
+/// computed on first use, because a CJK font has about 20 000 codes.
+pub fn codepoints(f: &Family) -> &'static [u32] {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static CACHE: OnceLock<Mutex<HashMap<(std::path::PathBuf, u32), &'static [u32]>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let key = (f.path.clone(), f.index);
+    if let Some(v) = cache.lock().ok().and_then(|c| c.get(&key).copied()) {
+        return v;
+    }
+    let mut codes: Vec<u32> = Vec::new();
+    if let Ok(data) = load(f) {
+        if let Ok(face) = ttf_parser::Face::parse(&data, 0) {
+            if let Some(cmap) = face.tables().cmap {
+                for st in cmap.subtables.into_iter().filter(|s| s.is_unicode()) {
+                    st.codepoints(|c| codes.push(c));
+                }
+            }
+        }
+    }
+    codes.sort_unstable();
+    codes.dedup();
+    let leaked: &'static [u32] = Box::leak(codes.into_boxed_slice());
+    if let Ok(mut c) = cache.lock() {
+        c.insert(key, leaked);
+    }
+    leaked
+}
+
 /// A face opened to size lines by its vertical metrics and to tell which of
 /// several fonts draws a character (what a toolkit that falls back from font
 /// to font needs). The ascent and descent are the `hhea` values, in em, as
@@ -2129,6 +2160,17 @@ pub fn monospace() -> Option<&'static Family> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The cmap gives the exact codes of a face: 〒 is in a Japanese face and a private use code is not
+    #[test]
+    fn codepoints_lists_what_the_cmap_has() {
+        let Some(f) = list().iter().find(|f| f.regular && f.japanese) else { return };
+        let codes = codepoints(f);
+        assert!(codes.windows(2).all(|w| w[0] < w[1]), "sorted and unique");
+        assert!(codes.binary_search(&0x3012).is_ok(), "{} has 〒", f.name);
+        assert!(codes.binary_search(&0xE000).is_err());
+        assert!(std::ptr::eq(codes, codepoints(f)), "cached");
+    }
 
     /// The stand-in for a Western face an odt names and the machine lacks follows the declared
     /// family type, the pitch and the language, not the name (LibreOffice 25.2.3.2)
