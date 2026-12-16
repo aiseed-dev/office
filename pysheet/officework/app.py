@@ -37,7 +37,8 @@ MIMES = (
 
 
 def _exe(app=APP):
-    """機械に入っているアプリを探す。環境変数 → 手元の木 → PATH。
+    """機械に入っているアプリを探す。環境変数 → 手元の木 → PATH →
+    macOS と Windows の、入れた先のフォルダー。
 
     **wheel の中は見ません**(2026-08-21)。同梱をやめたので、そこには
     ありません。見に行くと「あるはずの所に無い」という遠回りな失敗の仕方に
@@ -55,7 +56,7 @@ def _exe(app=APP):
         p = os.path.join(root, "target", "release", name)
         if os.path.exists(p):
             return p
-    # (3) PATH(deb / Flatpak / setup.exe で入れた物はここに出ます)
+    # (3) PATH(deb / Flatpak で入れた物はここに出ます。setup.exe の物は出ません)
     found = _on_path(name)
     if found:
         return found
@@ -66,7 +67,42 @@ def _exe(app=APP):
             p = os.path.join(base, "aiseed office.app", "Contents", "MacOS", app)
             if os.path.exists(p):
                 return p
+    # (5) Windows: setup.exe does not put the app on PATH
+    if sys.platform == "win32" and app == APP:
+        for p in _windows_places(name):
+            if os.path.exists(p):
+                return p
     return None
+
+
+# The uninstall entry Inno Setup writes for the app: `AppId` of
+# packaging/windows/aiseed-office.iss with "_is1" after it
+_INNO_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{8F3A6C21-7B4E-4E2A-9C1D-0A5E2B7D3F60}_is1"
+
+
+def _windows_places(name):
+    """Where setup.exe may have put the app, most certain first: the folder
+    its uninstall entry names (installed for the user, then for the machine),
+    then the folders it proposes (`{autopf}\\aiseed office`: under the user's
+    Programs without administrator rights, under Program Files with them)."""
+    out = []
+    try:
+        import winreg
+
+        for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+            try:
+                with winreg.OpenKey(root, _INNO_KEY) as k:
+                    out.append(os.path.join(winreg.QueryValueEx(k, "InstallLocation")[0], name))
+            except OSError:
+                pass
+    except ImportError:
+        pass
+    local, machine = os.environ.get("LOCALAPPDATA"), os.environ.get("ProgramFiles")
+    if local:
+        out.append(os.path.join(local, "Programs", "aiseed office", name))
+    if machine:
+        out.append(os.path.join(machine, "aiseed office", name))
+    return out
 
 
 # pip's launcher of this package has the app's name (`[project.scripts]`

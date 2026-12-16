@@ -31,6 +31,7 @@ The window must be installed on the machine: aiseed office, from the releases pa
 . the `target/release` folder of the source tree, when you use officework from the source
 . the `PATH`. The command `aiseed-office` that pip installs with officework has the same name as the app. It only starts the app, so `run` passes over it and goes on to the next folder.
 . on macOS, the app in the usual places for a .dmg
+. on Windows, the folder where setup.exe installed the app. setup.exe does not put the app on the `PATH`.
 
 When it finds none, `run` prints how to install the app and ends before Flet starts.
 On Linux it also says which shared libraries are missing, when there are any.
@@ -344,5 +345,16 @@ Everything not listed here was compared with Flet's own window and looks the sam
 == Which systems were checked
 
 Everything in this booklet was run on Linux (X11).
-The window was not run on macOS or Windows.
-The way `run` finds the app and connects on those two systems follows the same code, but has not been tried.
+
+On Windows 11 these were run, with the app installed by setup.exe:
+
+* starting a program with `run`, and the window closing when the program ends
+* typing into a TextField, a Sheet and a Doc (a docx), with `on_change` and `on_select`
+* Delete and Ctrl+Z in a Sheet
+* `get`, `set`, `read_df`, `get_adoc` and `save` (an xlsx and a docx, read back afterwards)
+
+The rest of this booklet was not run on Windows.
+Typing Japanese through an input method was not tried there.
+
+The window was not run on macOS.
+The way `run` finds the app and connects there follows the same code, but has not been tried.

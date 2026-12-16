@@ -2856,9 +2856,43 @@ tar.gz の配り物は、アプリを呼ぶシェルスクリプトを PATH に�
 * `python pysheet/test_flet_run.py` が、Flet 1.1.0 と 1.0.4 で通りました。5 回で止まる仕掛けを
   付けたコマンドの代わりは、直す前は 5 回、直した後は 1 回で、入れ方を表示して止まりました
 
+=== Windows で確かめた結果(同じ日、Windows 11、Flet 1.1.4)
+
+発注者の許可を得て、仮想マシンに aiseed office 0.1.0-alpha.14 の setup.exe(36.4 MB。GitHub の
+リリースの sha256 と一致)と、officework 0.13.0 の wheel を入れました。venv の `app.py` と
+`flet.py` は、直した物に置き替えました。アプリは alpha.14 のままなので、上の「直した物」の 1 と 2 は
+入っていません。操作は SendInput で送りました。
+
+. *setup.exe で入れたアプリを、`_exe` が見つけられませんでした。* setup.exe は PATH を変えません
+  (`packaging/windows/aiseed-office.iss` に PATH の行はありません)。`app.py` の注記は「setup.exe で
+  入れた物は PATH に出ます」でしたが、違いました。利用者は、環境変数 `OFFICEWORK_AISEED_OFFICE` を
+  決めないと、`aiseed-office` コマンドも `run` も「入っていません」で終わっていました。
+  直し: `_exe` の最後に Windows の段を足しました。Inno Setup がアンインストールの登録に書く
+  `InstallLocation`(利用者ごと、次に機械ごと)と、setup.exe が勧めるフォルダー
+  (`%LOCALAPPDATA%\Programs\aiseed office`、`%ProgramFiles%\aiseed office`)を見ます。
+  登録の名前は、`aiseed-office.iss` の `AppId` に `_is1` を付けた物です。`AppId` を変えるときは、
+  `app.py` の `_INNO_KEY` も変えます。
+. *本物の pip のコマンド(`venv\Scripts\aiseed-office.exe`、108 kB)を見分けました。*
+  `_is_launcher` は真、入れたアプリ(157 MB)は偽でした。`Scripts` を PATH の先頭に置くと、
+  `shutil.which` はコマンドを返し(直す前はこれを起動していました)、`_on_path` は None、`_exe` は
+  入れたアプリを返しました。コマンドを 1 回起動すると、アプリのプロセスが 1 つだけ出ました。
+  環境変数 `OFFICEWORK_STARTED_AS_APP` に自分の場所を入れて起動すると、入れ方を表示して、
+  終了コード 1 で終わりました。
+. *`run(main)` で aiseed office の窓が開き、編集できました。* 窓の題は `page.title` になります。
+  TextField に打つと `change` が 3 回と `submit`、Sheet の A1 と B1 に打つと `on_change` が 2 回、
+  Delete と Ctrl+Z で 1 回ずつ届き、`get` の値も合いました。docx の本文に打つと、約 1 秒後に
+  `on_change` が 1 回届きました。`save` で書いた xlsx と docx は、エンジンで読み戻して、打った値と
+  字が入っていました。`read_df` は、1 行 3 列の表を返しました(TCP のデータの通り道)。
+  プログラムが終わると、窓のプロセスも残りませんでした。
+. 見本の申込書の ☐ と ☑ は、Windows の窓では出ました。Linux の入れ子の画面で空白だったのは、
+  その画面で使われた書体に、この 2 字が無いためと考えられます(書体は調べていません)。
+
+確かめ方の注意: コマンドを `subprocess.run(..., capture_output=True)` で起動すると、起動された
+アプリがパイプを持ち続けるので、アプリが終わるまで戻りません。出力は捨てて起動します。
+
 === 確かめていない物
 
-* Windows と Mac。Windows の仮想マシンには aiseed office が入っていません
-* Windows の pip のコマンド(.exe)の見分け。試験は、作ったファイルで行いました
-* 見本 `sample/writer/03_申込書.docx` の本文の ☐ と ☑ が、窓では空白でした(描画一覧には字が
-  あります)。作業用の HOME の書体のせいかは、調べていません。管理者に知らせました
+* Mac
+* Windows での日本語入力(IME)、ブロックのメソッド、`write_df`(仮想マシンに polars が
+  ありません)、Ctrl+S
+* 直した物の 1 と 2 を入れたアプリの、Windows の窓(次のアプリの版で入ります)

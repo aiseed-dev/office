@@ -148,6 +148,22 @@ with tempfile.TemporaryDirectory() as d:
         else:
             os.environ[app._STARTED] = saved[3]
 
+# ── Windows: setup.exe does not put the app on PATH ───────────────────────
+# The folders it proposes are looked at (and, on Windows, the folder its
+# uninstall entry names, which this test cannot make up)
+saved_env = {k: os.environ.get(k) for k in ("LOCALAPPDATA", "ProgramFiles")}
+try:
+    os.environ["LOCALAPPDATA"], os.environ["ProgramFiles"] = os.path.join("L", "local"), os.path.join("P", "files")
+    places = app._windows_places("aiseed-office.exe")
+    check(os.path.join("L", "local", "Programs", "aiseed office", "aiseed-office.exe") in places, f"the user's folder: {places}")
+    check(os.path.join("P", "files", "aiseed office", "aiseed-office.exe") in places, f"the machine's folder: {places}")
+finally:
+    for k, v in saved_env.items():
+        if v is None:
+            os.environ.pop(k, None)
+        else:
+            os.environ[k] = v
+
 # ── the address ───────────────────────────────────────────────────────────
 real = ow._is_windows
 try:
