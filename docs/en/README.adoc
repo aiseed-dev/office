@@ -32,6 +32,9 @@ Pick a booklet by what you want to do.
 |link:flet-manual.adoc[Running Flet programs in aiseed office]
 |Make aiseed office the window of a program written with Flet, and put a spreadsheet and a document in it |
 
+|link:flet-office-manual.adoc[Documents and workbooks in a Flet app (flet-office)]
+|Show a document, a workbook or a form in Flet's own window as it prints, and let the user write into the form's fields |
+
 |link:forms-manual.adoc[Forms]
 |Make a resume, application or notification form and fill it from data, with 別紙 and circled choices |✅
 

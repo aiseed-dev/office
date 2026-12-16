@@ -1,0 +1,217 @@
+"""Headless tests of flet_office. They run under pytest and as a script."""
+
+import math
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import types
+
+import flet as ft
+import flet.canvas as cv
+
+from flet_office._draw import field_at, layers
+from flet_office._fonts import family_name, register
+
+FAMILY = {0: "ow-test"}
+
+
+def _text(**kw):
+    it = {"type": "text", "x": 10.0, "baseline": 30.0, "top": 20.0, "text": "ab", "font": 0,
+          "size": 10, "color": "#000000", "xs": [0, 6.0]}
+    it.update(kw)
+    return it
+
+
+def _page(items):
+    return {"size": [100, 100], "items": items, "fields": []}
+
+
+def _texts(shapes):
+    return [s for s in shapes if isinstance(s, cv.Text)]
+
+
+def test_layers_order_and_counts():
+    items = [
+        {"type": "fill", "rect": [0, 0, 50, 50], "color": "#FFFFFF"},
+        _text(text="abc", xs=[0, 6, 12]),
+        {"type": "line", "from": [0, 1], "to": [5, 1], "width": 1, "color": "#000000"},
+        _text(text="de", xs=[0, 6], clip=[5, 15, 40, 20]),
+        {"type": "line", "from": [0, 90], "to": [50, 90], "width": 1, "color": "#000000"},
+    ]
+    bottom, clipped, top = layers(_page(items), FAMILY)
+    # fill, 3 characters, the line before the last text; the last text is the clipped one
+    assert [type(s).__name__ for s in bottom] == ["Rect", "Text", "Text", "Text", "Line"], bottom
+    assert len(clipped) == 1
+    assert len(top) == 1 and isinstance(top[0], cv.Line)
+
+
+def test_clip_container_and_shift():
+    z = 2.0
+    bottom, clipped, top = layers(_page([_text(clip=[5, 15, 40, 20])]), FAMILY, z)
+    assert bottom == [] and top == []
+    c = clipped[0]
+    assert isinstance(c, ft.Container)
+    assert (c.left, c.top, c.width, c.height) == (10.0, 30.0, 80.0, 40.0)
+    assert c.clip_behavior == ft.ClipBehavior.HARD_EDGE
+    ts = _texts(c.content.shapes)
+    assert len(ts) == 2
+    # The first character: x = 10 - clip x 5, top = 20 - clip y 15, then scaled
+    assert abs(ts[0].x - 5 * z) < 1e-9 and abs(ts[0].y - 5 * z) < 1e-9
+
+
+def test_space_keeps_following_characters():
+    it = _text(text="a b", xs=[0, 6, 9])
+    bottom, _, _ = layers(_page([it]), FAMILY)
+    ts = _texts(bottom)
+    assert [t.value for t in ts] == ["a", "b"]
+    assert abs(ts[1].x - 19.0) < 1e-9
+
+
+def test_rotation_90_places_second_above_first():
+    it = _text(text="ab", xs=[0, 10.0], rotation=90)
+    bottom, _, _ = layers(_page([it]), FAMILY)
+    a, b = _texts(bottom)
+    assert b.y < a.y
+    assert abs(a.x - b.x) < 1e-6
+
+
+def test_no_xs_is_one_text():
+    it = _text()
+    del it["xs"]
+    bottom, _, _ = layers(_page([it]), FAMILY)
+    assert len(_texts(bottom)) == 1 and _texts(bottom)[0].value == "ab"
+
+
+def test_missing_family_is_default_font():
+    bottom, _, _ = layers(_page([_text()]), {0: None})
+    assert _texts(bottom)[0].style.font_family is None
+
+
+def test_field_at():
+    p = {"fields": [{"name": "a", "rect": [10, 10, 20, 10]}]}
+    assert field_at(p, 15, 15)["name"] == "a"
+    assert field_at(p, 5, 5) is None
+    assert field_at({}, 5, 5) is None
+
+
+def test_family_name():
+    a = family_name({"file": "/x/a.ttc", "index": 0})
+    assert a == family_name({"file": "/x/a.ttc", "index": 0})
+    assert a != family_name({"file": "/x/a.ttc", "index": 1})
+    assert a != family_name({"file": "/x/b.ttc", "index": 0})
+    assert a.startswith("ow-") and len(a) == 15
+
+
+def _a_font_file():
+    if not shutil.which("fc-list"):
+        return None
+    out = subprocess.run(["fc-list", ":", "file"], capture_output=True, text=True).stdout
+    for line in out.splitlines():
+        path = line.strip().rstrip(":").strip()
+        if path and os.path.isfile(path):
+            return path
+    return None
+
+
+def test_register():
+    path = _a_font_file()
+    if path is None:
+        print("skip test_register (no font file found)")
+        return
+    dl = {"fonts": [{"id": 3, "file": path, "index": 0}, {"id": 4, "file": "/no/such.ttf", "index": 0},
+                    {"id": 5, "file": "", "index": 0}]}
+    page = types.SimpleNamespace(fonts={"keep": "/k.ttf"})
+    fam = register(page, dl)
+    assert fam[4] is None and fam[5] is None
+    assert page.fonts[fam[3]] == path and page.fonts["keep"] == "/k.ttf"
+    # Nothing new: page.fonts is not assigned again
+    same = page.fonts
+    register(page, dl)
+    assert page.fonts is same
+    # None at first
+    page = types.SimpleNamespace(fonts=None)
+    register(page, dl)
+    assert len(page.fonts) == 1
+
+
+def _engine():
+    try:
+        import officework
+        from officework import doc, sheet  # noqa: F401
+    except Exception as e:  # a load error of the extension, or not installed
+        return None, f"cannot import officework: {e}"
+    print("officework:", officework.__file__)
+    return officework, None
+
+
+def _make_files(d):
+    from officework import doc
+    from officework.openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws["A1"] = "Hello world"
+    ws["B2"] = 42
+    x = os.path.join(d, "a.xlsx")
+    wb.save(x)
+    dx = os.path.join(d, "a.docx")
+    D = doc.Doc()
+    D.add_paragraph("Hello document")
+    D.save(dx)
+    return x, dx
+
+
+def test_engine_sheet_to_shapes():
+    ow, why = _engine()
+    if ow is None:
+        print("skip test_engine_sheet_to_shapes:", why)
+        return
+    from flet_office import Sheet
+    with tempfile.TemporaryDirectory() as d:
+        x, _ = _make_files(d)
+        sh = Sheet(x)
+        dl = sh._draw_list()
+        texts = [it for p in dl["pages"] for it in p["items"] if it["type"] == "text"]
+        if not texts or "xs" not in texts[0]:
+            print("skip test_engine_sheet_to_shapes: this officework has no xs in its draw list")
+            return
+        family = {f["id"]: None for f in dl["fonts"]}
+        n_shapes = 0
+        for p in dl["pages"]:
+            b, c, t = layers(p, family)
+            n_shapes += len(_texts(b)) + sum(len(_texts(k.content.shapes)) for k in c) + len(_texts(t))
+        want = sum(1 for it in texts for ch in it["text"] if not ch.isspace())
+        assert n_shapes >= want > 0, (n_shapes, want)
+        assert sh.page_count == len(dl["pages"])
+
+
+def test_construct_headless():
+    ow, why = _engine()
+    if ow is None:
+        print("skip test_construct_headless:", why)
+        return
+    from officework import doc, sheet
+    from flet_office import Doc, Form, Sheet
+    with tempfile.TemporaryDirectory() as d:
+        x, dx = _make_files(d)
+        assert Doc(dx).zoom == 1.0 and Doc(dx, zoom=1.5).zoom == 1.5
+        assert Doc(dx).spacing == 16
+        Sheet(x)
+        Sheet(sheet.Book.open(x), zoom=0.8)
+        f = Form(x, x, on_change=lambda n, v: None)
+        assert f.data_book is not None
+        Form(doc.Doc.open(dx), sheet.Book.open(x))
+        # Pages are built at mount, so nothing is drawn yet
+        assert Doc(dx).controls == []
+        # Without a page, reload does not raise either
+        s = Sheet(x)
+        s.reload()
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            fn()
+            print("ran", name)
+    print("ok")

@@ -6,8 +6,7 @@ officework のエンジンが組んだページを、描画一覧(`Book.draw_lis
 | ファイル | 内容 |
 |---|---|
 | `pil_draw.py` | 描画一覧を Pillow で PNG に描きます。位置や大きさを計算せず、一覧のとおりに描きます |
-| `flet_form.py` | 描画一覧を Flet の Canvas に描き、欄をクリックして直せる部品です(下書き) |
-| `main.py` | 様式とデータを `flet_form.py` で表示する見本のアプリです |
+| `main.py` | 様式とデータを、普通の Flet のウィンドウに表示する見本のアプリです。描くのは `flet-office`(このリポジトリの `flet-office/`)です |
 
 ## Pillow で描く
 
@@ -19,9 +18,10 @@ python pil_draw.py drawlist.json out.png 96
 丸めるので、長い字の並びでは後ろの字ほどずれます。PDF と比べるときは、4 倍の
 解像度で描いてから縮めてください。
 
-## Flet の部品
+## Flet のウィンドウに表示する
 
 ```
+pip install flet-office
 python main.py 履歴書-厚労省.form.adoc 履歴書.sheet.adoc
 ```
 
@@ -31,13 +31,5 @@ python main.py 履歴書-厚労省.form.adoc 履歴書.sheet.adoc
 値がデータに入り、ページを描き直します。「PDF に書き出す」は同じページを PDF に
 します。
 
-文字は、描画一覧の `xs`(字ごとの始まりの位置)に、1 字ずつ置きます。Flet に字の並びを
-まとめて渡すと、Flet が字を詰めて描き、行の終わりがエンジンの PDF とずれるためです。
-
-書体は `assets/fonts` に写して登録します。Flet の Canvas は塗りの偶奇の決まりと
-切り抜きを持たないので、描画一覧の `even_odd` と `clip` は使いません。
-
-Flet 1.0.1(`flet` と `flet-desktop`)で、履歴書の表示と写真を画面で確かめました。
-Flet 1.1.0 で、履歴書と、Word と Excel の日本語のテンプレートの表示を、エンジンの PNG と
-重ねて確かめました(2026-12-16)。
-欄をクリックして直す流れは、画面を開かずに部品を組んで確かめました。
+描画一覧を Flet の Canvas に描くコードは、`flet-office/src/flet_office/_draw.py` にあります。
+使い方は `docs/ja/flet-office-manual.adoc` に、作りは `docs/sekkei/flet-office.ja.adoc` にあります。

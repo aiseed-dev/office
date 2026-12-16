@@ -1,0 +1,75 @@
+# flet-office(Flet の部品)を PyPI へ出す。
+#
+# Python だけのパッケージなので、wheel は 1 つで、どの OS でも同じ物を使う。
+# エンジン(officework)とは別の時に出せる。
+#
+# **PyPI の Trusted Publisher(OIDC)で出す** — API トークンを持たない。
+# PyPI 側に登録する値(まだ無いプロジェクトなので「pending publisher」で登録する):
+#   PyPI Project Name : flet-office
+#   Owner             : aiseed-dev
+#   Repository name   : office
+#   Workflow name     : publish-flet-office.yml
+#   Environment name  : pypi
+#
+# 出し方: `flet-office-v0.1.0a1` のようなタグを押す。タグの版は
+# flet-office/pyproject.toml の version と同じにする(違うと止まる)。
+# 手で回すこともできる(dry_run を付けると PyPI へは上げず、wheel と sdist だけ作る)。
+# 手で回して上げるときは「Use workflow from」でタグを選ぶ。
+name: publish-flet-office
+
+on:
+  push:
+    tags: ["flet-office-v*"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "PyPI へ上げずに wheel と sdist を作るだけ"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: タグの版と pyproject.toml の版が同じかを確かめる
+        if: startsWith(github.ref, 'refs/tags/flet-office-v')
+        run: |
+          tag="${GITHUB_REF_NAME#flet-office-v}"
+          ver="$(sed -n 's/^version = "\(.*\)"$/\1/p' flet-office/pyproject.toml)"
+          if [ "$tag" != "$ver" ]; then
+            echo "::error::タグの版 ($tag) が flet-office/pyproject.toml の version ($ver) と違います"
+            exit 1
+          fi
+      - name: wheel と sdist を作る
+        run: pipx run build flet-office --outdir dist
+      - name: 画面を使わない試験を、作った wheel で動かす
+        run: |
+          python3 -m venv /tmp/fo
+          /tmp/fo/bin/pip install dist/*.whl
+          /tmp/fo/bin/python flet-office/tests/test_draw.py
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: flet-office-dist
+          path: dist
+
+  publish:
+    needs: [build]
+    # タグを押したときだけ。手回しのときは、タグを選んで dry_run を外したときだけ
+    if: startsWith(github.ref, 'refs/tags/flet-office-v') && !inputs.dry_run
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write # Trusted Publisher(OIDC)に要る
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: flet-office-dist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          packages-dir: dist
+          skip-existing: true

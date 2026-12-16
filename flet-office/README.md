@@ -1,0 +1,47 @@
+# flet-office
+
+Documents and spreadsheets as parts of a Flet app. The pages are drawn exactly as they print, by the [officework](https://github.com/aiseed-dev/office) engine.
+
+The package is written in Python only. It uses Flet's own Canvas, Stack, Container and TextField, so `flet build` needs nothing extra.
+
+It has been checked on Linux only, in Flet's desktop window.
+
+## Install
+
+    pip install flet-office
+
+Pillow is optional. It is used only to cut a stretched picture to its clip: `pip install "flet-office[pillow]"`.
+
+## The three controls
+
+`Doc` shows the pages of a document (docx, odt, adoc). `Sheet` shows the printed pages of a workbook (xlsx, ods, csv). `Form` fills a form with data and lets the user write into its fields.
+
+```python
+import flet as ft
+from flet_office import Doc, Sheet, Form
+
+def main(page: ft.Page):
+    page.scroll = ft.ScrollMode.AUTO
+    page.add(Doc("notice.docx", zoom=1.2))
+    page.add(Sheet("report.xlsx"))
+    page.add(Form("resume.xlsx", "data.xlsx", on_change=lambda name, value: print(name, value)))
+
+ft.run(main)
+```
+
+Every control has `src`, `zoom` (1 draws one point as one pixel), `spacing`, `reload()`, `page_count` and `save(path)`. `src` is a path or an object opened by officework. `Form` also has `missing` and `data_book`.
+
+The manual is in the repository: [docs/en/flet-office-manual.adoc](https://github.com/aiseed-dev/office/blob/main/docs/en/flet-office-manual.adoc) (日本語: [docs/ja/flet-office-manual.adoc](https://github.com/aiseed-dev/office/blob/main/docs/ja/flet-office-manual.adoc)).
+
+## Not done yet
+
+- Clips of shapes and the even-odd fill rule of paths.
+- The shape of characters with a horizontal scale. Their positions are right.
+- Fonts after the second one in a font collection (.ttc). Flet reads only the first.
+- Drawing only the pages that are visible. All pages are drawn at once.
+- Windows, macOS, browsers and phones.
+- Editing a table as a grid. Use the aiseed office window for that.
+
+## Licence
+
+AGPL-3.0-or-later.

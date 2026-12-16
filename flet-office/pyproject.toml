@@ -1,0 +1,33 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "flet-office"
+version = "0.1.0a1"
+description = "Documents and spreadsheets as Flet controls, drawn exactly as they print by the officework engine"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "Yasuhiro Niji" }]
+keywords = ["flet", "docx", "xlsx", "ods", "office", "pdf", "spreadsheet", "form"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Topic :: Office/Business",
+    "Natural Language :: Japanese",
+]
+dependencies = ["officework>=0.12", "flet>=1.0,<2"]
+
+[project.optional-dependencies]
+# Used only to cut a stretched picture to its clip
+pillow = ["pillow"]
+
+[project.urls]
+Homepage = "https://github.com/aiseed-dev/office"
+Source = "https://github.com/aiseed-dev/office"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/flet_office"]

@@ -1,0 +1,256 @@
+= Documents and workbooks in a Flet app (flet-office)
+
+_日本語版(secondary): link:../ja/flet-office-manual.adoc[flet-office-manual.adoc]_
+
+This booklet is for people who write programs with Flet (the Python package).
+It shows how to put a document, a workbook or a form on a page of a Flet app with the package `flet-office`.
+
+== What it is
+
+`flet-office` adds three controls to a Flet program.
+
+* `Doc` shows the pages of a document (docx, odt, adoc).
+* `Sheet` shows the printed pages of a workbook (xlsx, ods, csv).
+* `Form` shows a form filled from data, and the user can write into its fields.
+
+The pages look as they print.
+The officework engine lays them out, and the control draws that layout with Flet's own Canvas.
+The same engine writes the PDF, so the page on the screen and the page in the PDF have the same line breaks and the same positions.
+
+The controls run in Flet's own window.
+aiseed office does not have to be installed.
+
+`Doc` and `Sheet` only show the pages.
+To let the user edit a workbook as a grid or a document as text, use aiseed office as the window (link:flet-manual.adoc[Running Flet programs in aiseed office]).
+
+== Installing
+
+----
+pip install flet-office
+----
+
+This also installs `officework` (0.12 or later) and `flet` (1.0 or later, below 2).
+
+Pillow is optional.
+It is used for one thing: a picture that is stretched over a shape is cut to the shape's box.
+Without Pillow such a picture is drawn whole.
+
+----
+pip install "flet-office[pillow]"
+----
+
+== Showing a document
+
+[source,python]
+----
+import flet as ft
+from flet_office import Doc
+
+def main(page: ft.Page):
+    page.scroll = ft.ScrollMode.AUTO
+    page.add(Doc("minutes.docx"))
+
+ft.run(main)
+----
+
+The pages are stacked from top to bottom, with a gap between them.
+The control is a Flet `Column`.
+It does not scroll by itself: set `page.scroll`, or put it in a control that scrolls.
+
+== Showing a workbook
+
+[source,python]
+----
+from flet_office import Sheet
+
+page.add(Sheet("customers.xlsx", zoom=1.2))
+----
+
+`Sheet` shows the pages that printing the workbook gives: every sheet, split into pages by the paper size, the margins and the print settings of the file.
+It does not show a grid with row and column headings.
+
+== What `Doc` and `Sheet` take
+
+[cols="1,1,3"]
+|===
+|Argument |Default |Meaning
+
+|`src`
+|(required)
+|A file path (`str` or `os.PathLike`), or an object that officework has opened: an `officework.doc.Doc` for `Doc`, an `officework.sheet.Book` for `Sheet`
+
+|`zoom`
+|`1.0`
+|The size on the screen. At 1, one point of the page is one logical pixel, so an A4 page is 595 × 842. At 1.5 it is 893 × 1263
+
+|`spacing`
+|`16`
+|The gap between pages, in logical pixels
+|===
+
+Other keyword arguments go to Flet's `Column` (`visible`, `expand`, `key` and so on).
+
+A path is opened when the control is made.
+A file that cannot be read raises `OSError` there, before anything is on the page.
+
+The paper is white whatever the theme of the app is.
+
+[cols="1,3"]
+|===
+|Member |What it does
+
+|`page_count`
+|The number of pages
+
+|`reload()`
+|Lays the pages out again and draws them again. When `src` is a path the file is read again. When `src` is an opened object, call this after you changed the object in Python
+
+|`save(path)`
+|Saves with the engine. The extension chooses the format: `.pdf`, `.png` (one file per page: `name.png`, `name-2.png`, …), or a document or workbook format
+
+|`src`, `zoom`
+|Can be set after the control is made. Call `reload()` to draw with the new value
+|===
+
+[source,python]
+----
+from officework import sheet
+from flet_office import Sheet
+
+book = sheet.Book.open("customers.xlsx")
+view = Sheet(book)
+page.add(view)
+
+book.active["B2"] = "Sample Trading Co."
+view.reload()
+----
+
+== A form the user fills
+
+A form is a file whose cells or paragraphs carry marks such as `{氏名}`.
+The data is a workbook that gives a value for each name.
+The marks and the data are described in link:forms-manual.adoc[Forms: filling a form from data].
+
+[source,python]
+----
+import flet as ft
+from flet_office import Form
+
+def main(page: ft.Page):
+    page.scroll = ft.ScrollMode.AUTO
+    status = ft.Text("")
+
+    def changed(name, value):
+        status.value = f"{name}: {value}"
+        page.update()
+
+    form = Form("resume.form.adoc", "resume.sheet.adoc", on_change=changed)
+
+    def to_pdf(e):
+        form.save("resume.pdf")
+
+    page.add(ft.Row([ft.Button("PDF", on_click=to_pdf), status]), form)
+
+ft.run(main)
+----
+
+[cols="1,1,3"]
+|===
+|Argument |Default |Meaning
+
+|`form`
+|(required)
+|The form: a file path or an opened object. A path that ends in `.docx`, or an `officework.doc.Doc`, is a document form. Anything else is a workbook form
+
+|`data`
+|(required)
+|The data: a file path or an opened `officework.sheet.Book`
+
+|`on_change`
+|`None`
+|A function `on_change(name, value)`. It is called after a value went into the data and the pages were drawn again
+
+|`zoom`, `spacing`
+|`1.0`, `16`
+|As for `Doc` and `Sheet`
+|===
+
+What the user does:
+
+. A click on a field puts an input box over the field. The box holds the field's value.
+. Enter writes the value. So does a click anywhere outside the box. When that click is on another field, the box of that field opens.
+. In a field of several lines Enter starts a new line. Such a field is left with a click outside the box.
+. The value goes into the data book as text. The form is filled again and every page is drawn again, so a value that moves other text (a long address that wraps) is shown as it will print.
+
+A click outside every field closes the box and opens none.
+
+The value is written as it was typed.
+The control does not check it against the kind of the field.
+The kinds, and what the form does with a value, are these:
+
+[cols="1,3"]
+|===
+|Kind |What to type
+
+|text
+|Any text
+
+|several lines
+|Any text; each line goes to the next line of the field
+
+|date
+|A date such as `2026-09-24`. The box shows this as a hint while it is empty
+
+|choice
+|One of the options, as the form writes them. The box shows the options as a hint while it is empty
+
+|picture
+|The file name of a picture. The file is looked for in the folder of the data file
+|===
+
+[cols="1,3"]
+|===
+|Member |What it does
+
+|`data_book`
+|The data as an `officework.sheet.Book`. Read the values from it, or save it: `form.data_book.save("data.xlsx")`. It is not called `data`, because every Flet control has a member `data` of its own
+
+|`missing`
+|The names in the form that the data did not have, as a list
+
+|`save(path)`
+|Saves the filled form. `form.save("resume.pdf")` writes the pages that are on the screen
+
+|`reload()`
+|Fills the form again and draws it again. Call it after you changed the data book in Python (`form.data_book.set_field("氏名", "見本 太郎")`)
+
+|`page_count`
+|The number of pages of the filled form
+|===
+
+== Fonts
+
+The engine chooses the font files when it lays the pages out: the font the file names when the machine has it, and another font when it does not.
+The control tells Flet to load the same files, so the screen uses the fonts the PDF uses.
+The program does not have to register anything, and no `assets_dir` is needed.
+
+Flet loads a font a moment after the control goes on the page.
+The paper appears at once and the content about 0.3 seconds later.
+This happens again only when a later drawing needs a font that was not used before.
+
+== What is not drawn
+
+* The clip of a shape, and a shape filled by the even-odd rule. In 147 Japanese Word and Excel templates neither appeared.
+* The stretched shape of characters that have a horizontal scale. They stand at the right positions with their normal shape.
+* A font that is not the first one in a font collection file (.ttc). Flet loads only the first font of such a file, so text set in a later one is drawn with the first.
+* Bold and italic that the font file does not have are made by Flet, and their strokes can differ a little from the PDF.
+
+All pages are drawn when the control goes on the page.
+A workbook of hundreds of pages takes time and memory accordingly.
+
+== Where it has been checked
+
+The controls were checked on Linux, in the desktop window of Flet 1.1.0: the pages against the engine's own picture of the same pages, and the form with clicks and keys.
+With Flet 1.0.4 only the tests that need no window were run.
+Windows, macOS, a browser and a phone have not been checked.
+In a browser the fonts cannot be loaded this way, because the browser cannot read the font files of the machine that runs the program.
