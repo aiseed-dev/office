@@ -253,18 +253,27 @@ fn rich_runs(xml: &str, tag: &str) -> std::collections::HashMap<String, String> 
         let Some(b) = after.find(&toji) else { break };
         let naka = &after[..b];
         rest = &after[b + toji.len()..];
-        // 飾りが無い(`<r>` を持たない)物は、いまの書き方で足ります
-        if !naka.contains("<r>") && !naka.contains("<r ") {
+        // 飾りが無い(`<r>` を持たない)物は、いまの書き方で足ります。ふりがな
+        // (`<rPh>`)のある物は、読みを区切る範囲(sb, eb)と phoneticPr を原文のまま返す
+        if !naka.contains("<r>") && !naka.contains("<r ") && !naka.contains("<rPh") {
             continue;
         }
         // 飾りを外した字。**ふりがな(`<rPh>`)の中の `<t>` は混ぜません** —
         // 混ぜると「提案見積書テイアンミツモリショ」になります
         let mut moji = String::new();
         let mut r2 = naka;
+        let mut rph = false;
         while let Some(i) = r2.find("<t") {
-            // rPh の中に入ってしまう `<t>` を飛ばす
+            // rPh の中に入ってしまう `<t>` を飛ばす。**読みが2つ以上続くとき**
+            // (`</rPh><rPh>`)は、この前の `<t>` からの間だけ見ると取り違えるので、
+            // 開きと閉じのどちらが後かで決め、書かれていなければ前のまま
             let mae = &r2[..i];
-            let rph = mae.matches("<rPh").count() > mae.matches("</rPh>").count();
+            rph = match (mae.rfind("<rPh"), mae.rfind("</rPh>")) {
+                (Some(o), Some(c)) => o > c,
+                (Some(_), None) => true,
+                (None, Some(_)) => false,
+                (None, None) => rph,
+            };
             let after_t = &r2[i..];
             let Some(j) = after_t.find('>') else { break };
             if after_t[..j].ends_with('/') {
@@ -295,7 +304,7 @@ fn rich_runs(xml: &str, tag: &str) -> std::collections::HashMap<String, String> 
 /// xlsx はセルの中の改行を `\r\n` で持つことがあります(国税庁の様式)。
 /// `\r` を模型に入れると、adoc に書き出したときに行末へ出て、
 /// AsciiDoc の改行(` +`)と並んで読めない字になります。
-fn unesc(s: &str) -> String {
+pub(super) fn unesc(s: &str) -> String {
     if s.contains('\r') {
         return unesc(&s.replace("\r\n", "\n").replace('\r', "\n"));
     }

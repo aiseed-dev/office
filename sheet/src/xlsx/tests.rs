@@ -6032,4 +6032,25 @@ mod kept_on_save {
     }
 
     const FONTS_2: &str = r#"<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="center"/></xf></cellXfs>"#;
+
+    /// The segments of a reading (`rPh` with `sb` and `eb`) and `phoneticPr` stay while the
+    /// reading is as it was; a reading that was edited is written whole
+    #[test]
+    fn the_segments_of_a_furigana_stay_unless_the_reading_is_changed() {
+        let sst = format!(r#"{HEAD}<sst xmlns="{MAIN}" count="1" uniqueCount="1"><si><t>債務証券</t><rPh sb="0" eb="2"><t>サイム</t></rPh><rPh sb="2" eb="4"><t>ショウケン</t></rPh><phoneticPr fontId="8" type="noConversion"/></si></sst>"#);
+        let sheet = r#"<sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row></sheetData>"#;
+        let mut src_parts = vec![("xl/sharedStrings.xml", sst)];
+        let src = one_sheet(sheet, FONTS, &src_parts.drain(..).collect::<Vec<_>>());
+        let (b, out) = save(&src);
+        assert_eq!(b.sheets[0].phonetics.get(&Pos::new(0, 0)).map(|s| s.as_str()), Some("サイムショウケン"));
+        let s = text_of(&out, "xl/sharedStrings.xml").unwrap();
+        assert!(s.contains(r#"<rPh sb="0" eb="2"><t>サイム</t></rPh><rPh sb="2" eb="4"><t>ショウケン</t></rPh>"#), "{s}");
+        assert!(s.contains(r#"type="noConversion""#), "{s}");
+        let mut b2 = b.clone();
+        b2.sheets[0].phonetics.insert(Pos::new(0, 0), "ザイム".into());
+        let mut out2 = Vec::new();
+        crate::xlsx::write_with(&b2, Some(Cursor::new(src)), Cursor::new(&mut out2)).unwrap();
+        let s2 = text_of(&out2, "xl/sharedStrings.xml").unwrap();
+        assert!(s2.contains(r#"<rPh sb="0" eb="4"><t>ザイム</t></rPh>"#), "{s2}");
+    }
 }

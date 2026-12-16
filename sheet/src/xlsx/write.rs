@@ -1221,6 +1221,9 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
     let mut orig_ct: Option<String> = None;
     let mut orig_sheet_rels: Vec<Option<String>> = Vec::new();
     let mut orig_styles: Option<String> = None;
+    // The workbook's own theme part: its format scheme (fills, lines, effects) and object
+    // defaults are kept, while the colours are the model's
+    let mut orig_theme: Option<String> = None;
     // 原本の共有文字列。**セルの中の飾り(richtext)をそのまま返す**ために持つ
     let mut orig_shared: Option<String> = None;
     // シートの中に直に書かれた飾り(openpyxl はこちらに書く)。
@@ -1350,6 +1353,9 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 // written as `theme1.xml` below, so the original is not
                 // carried. A chart's `themeOverrideN.xml` is kept
                 if is_book_theme(&name) {
+                    if orig_theme.is_none() {
+                        orig_theme = Some(String::from_utf8_lossy(&buf).to_string());
+                    }
                     continue;
                 }
                 if name == "xl/sharedStrings.xml" {
@@ -2100,7 +2106,25 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
     // the colours a cell or a table style takes from the theme are the ones
     // officework draws, whatever an Excel would take for a book without a
     // theme (Excel 16.0.20430 takes its 2023 theme, older ones the 2013 one)
-    put("xl/theme/theme1.xml", &super::theme::to_xml(&book.theme))?;
+    let theme_xml = match orig_theme.as_deref() {
+        // Same colours as the model: the original, as it was
+        Some(o) if super::theme::parse(o) == book.theme => o.to_string(),
+        // Other colours: the original with its colour scheme replaced
+        Some(o) => {
+            let new = super::theme::to_xml(&book.theme);
+            let span = |t: &str| -> Option<(usize, usize)> {
+                let a = t.find("<a:clrScheme")?;
+                let z = t[a..].find("</a:clrScheme>")? + a + "</a:clrScheme>".len();
+                Some((a, z))
+            };
+            match (span(o), span(&new)) {
+                (Some((a, z)), Some((na, nz))) => format!("{}{}{}", &o[..a], &new[na..nz], &o[z..]),
+                _ => new,
+            }
+        }
+        None => super::theme::to_xml(&book.theme),
+    };
+    put("xl/theme/theme1.xml", &theme_xml)?;
     if dyn_any {
         put("xl/metadata.xml", DYNAMIC_METADATA)?;
     }
@@ -2121,9 +2145,10 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         .iter()
         .zip(&shared_ruby)
         .map(|(s, ruby)| match kazari.get(s) {
-            // 飾りのある字。**ふりがなも原文に入っている**ので、そのまま
-            Some(naka) => format!("<si>{naka}</si>"),
-            None => plain_si(s, ruby.as_deref()),
+            // 飾りのある字。**ふりがなも原文に入っている**ので、そのまま。
+            // ただし読みを書き替えてあるときは、原文の区切りが合わない
+            Some(naka) if ruby_unchanged(naka, ruby.as_deref()) => format!("<si>{naka}</si>"),
+            _ => plain_si(s, ruby.as_deref()),
         })
         .collect();
     put("xl/sharedStrings.xml", &format!(
@@ -3850,6 +3875,29 @@ pub(super) fn picture_parts(data: &[u8]) -> Vec<(&'static str, Vec<u8>)> {
 ///
 /// **ふりがなは日本語の xlsx の宝**です。落とすと PHONETIC 関数も
 /// 振り仮名の表示も消えます。
+/// Whether the phonetic text of an original `<si>` (its `<rPh>` parts joined) is the reading
+/// the model has. A string without `<rPh>` is always the same (its runs are carried)
+fn ruby_unchanged(naka: &str, ruby: Option<&str>) -> bool {
+    if !naka.contains("<rPh") {
+        return true;
+    }
+    let mut joined = String::new();
+    let mut rest = naka;
+    while let Some(a) = rest.find("<rPh") {
+        let after = &rest[a..];
+        let Some(z) = after.find("</rPh>") else { break };
+        let part = &after[..z];
+        if let Some(t) = part.find("<t") {
+            if let Some(g) = part[t..].find('>') {
+                let body = &part[t + g + 1..];
+                joined.push_str(&crate::xlsx::read::unesc(body.split("</t>").next().unwrap_or("")));
+            }
+        }
+        rest = &after[z + 6..];
+    }
+    Some(joined.as_str()) == ruby
+}
+
 fn plain_si(s: &str, ruby: Option<&str>) -> String {
     match ruby {
         Some(r) => format!(
