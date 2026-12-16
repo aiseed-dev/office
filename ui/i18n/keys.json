@@ -3452,10 +3452,6 @@
   "kind": "msg"
  },
  {
-  "key": "symbols_pick_group_see",
-  "kind": "msg"
- },
- {
   "key": "page_break_where_paper",
   "kind": "msg"
  },
@@ -3788,10 +3784,6 @@
   "kind": "msg"
  },
  {
-  "key": "pick_character_put_formula",
-  "kind": "msg"
- },
- {
   "key": "put_formula",
   "kind": "msg"
  },
@@ -3845,14 +3837,6 @@
  },
  {
   "key": "jumped_2",
-  "kind": "msg"
- },
- {
-  "key": "inserted_u",
-  "kind": "msg"
- },
- {
-  "key": "cant_read_unicode_hexadecimal",
   "kind": "msg"
  },
  {
@@ -4384,14 +4368,6 @@
   "kind": "msg"
  },
  {
-  "key": "recently_used",
-  "kind": "msg"
- },
- {
-  "key": "type_unicode_e_g",
-  "kind": "msg"
- },
- {
   "key": "remove_page_break_row",
   "kind": "msg"
  },
@@ -4708,35 +4684,7 @@
   "kind": "msg"
  },
  {
-  "key": "common_business_forms",
-  "kind": "msg"
- },
- {
-  "key": "marks",
-  "kind": "msg"
- },
- {
-  "key": "arrows",
-  "kind": "msg"
- },
- {
-  "key": "circled_numbers",
-  "kind": "msg"
- },
- {
   "key": "currency",
-  "kind": "msg"
- },
- {
-  "key": "maths",
-  "kind": "msg"
- },
- {
-  "key": "brackets_separators",
-  "kind": "msg"
- },
- {
-  "key": "greek",
   "kind": "msg"
  },
  {
