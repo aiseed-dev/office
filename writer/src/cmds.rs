@@ -864,6 +864,9 @@ impl Writer {
             "inssymbol" => {
                 self.open_list = (self.open_list != Some("inssymbol")).then_some("inssymbol");
                 self.pick_sel = 0;
+                if self.open_list.is_some() {
+                    self.open_symbol_menu();
+                }
             }
             // ファイルからのテキスト。カーソルの位置に差し込む(undo の1手)
             "text-from-file" => {

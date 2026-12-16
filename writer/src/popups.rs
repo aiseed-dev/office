@@ -57,6 +57,10 @@ impl Writer {
 
     /// Capture phase of a press: remember what is open.
     pub(crate) fn popups_note_press(&mut self) {
+        // A press anywhere takes the keys from the Symbol window unless the window answers it
+        if let Some(w) = self.sym.as_mut() {
+            w.pending_blur = true;
+        }
         let st = self.pop_state();
         self.pop_press = st.any().then_some(st);
     }

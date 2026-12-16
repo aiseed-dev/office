@@ -47,33 +47,7 @@ impl SymCalc {
     }
 }
 
-/// The families the font combo lists: one entry per name, a regular face, sorted without case
-pub(crate) fn font_names() -> Vec<String> {
-    let mut v: Vec<String> = kumihan::font::list().iter().filter(|f| f.regular).map(|f| f.name.clone()).collect();
-    v.sort_by_key(|n| n.to_lowercase());
-    v.dedup();
-    v
-}
-
-/// The cmap codes of a font by its name
-pub(crate) fn codes_of(name: &str) -> Vec<u32> {
-    kumihan::font::resolve(name).map(|f| kumihan::font::codepoints(f).to_vec()).unwrap_or_default()
-}
-
-/// The font the window starts with: the latest symbol's font, else Cambria Math, Asana-Math,
-/// a font of the UI language (a Japanese machine rarely has Cambria Math), the first font
-pub(crate) fn initial_font(recents: &[symbols::Recent], fonts: &[String]) -> String {
-    if let Some(r) = recents.iter().find(|r| fonts.contains(&r.font)) {
-        return r.font.clone();
-    }
-    let has = |n: &str| fonts.iter().any(|f| f == n);
-    if ui::language() == "ja" {
-        if let Some(f) = kumihan::font::default_family("ja") {
-            return f.name.clone();
-        }
-    }
-    ["Cambria Math", "Asana-Math"].iter().find(|n| has(n)).map(|n| n.to_string()).or_else(|| fonts.first().cloned()).unwrap_or_default()
-}
+use ui::symboldlg::{codes_of, font_names, initial_font};
 
 impl Calc {
     /// The window of the symbols. Not while the cell is locked by the sheet's protection.

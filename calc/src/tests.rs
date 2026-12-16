@@ -5630,9 +5630,9 @@ mod symbol_watch_tests {
             this.open_symbol_dialog();
             // Find 〒 in the grid of the first font that has it and double-click it
             let Some(Form { data: FormData::Symbol(d), .. }) = this.form.as_mut() else { panic!("no window") };
-            let fonts = crate::symboldlg::font_names();
-            let Some(font) = fonts.iter().find(|n| crate::symboldlg::codes_of(n).binary_search(&0x3012).is_ok()).cloned() else { return };
-            d.dlg.apply(Ev::PickFont(font.clone()), &crate::symboldlg::codes_of);
+            let fonts = ui::symboldlg::font_names();
+            let Some(font) = fonts.iter().find(|n| ui::symboldlg::codes_of(n).binary_search(&0x3012).is_ok()).cloned() else { return };
+            d.dlg.apply(Ev::PickFont(font.clone()), &ui::symboldlg::codes_of);
             let i = d.dlg.glyphs.index_of(0x3012).expect("the font has it");
             this.sym_event(Ev::Cell(Area::Grid, i, 1000), cx);
             this.sym_event(Ev::Cell(Area::Grid, i, 1100), cx);

@@ -203,6 +203,8 @@ impl Writer {
             line_numbers: false,
             show_comments: true,
             open_list: None,
+            sym: None,
+            sym_quick: Vec::new(),
             // 次の起動も同じ明暗で(表と同じ器)
             dark: ui::dark_at_start(),
             ui_scale: ui::ui_scale(),

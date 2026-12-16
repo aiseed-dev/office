@@ -1563,7 +1563,7 @@ impl Render for Writer {
             find_panel, cmt_panel, wm_panel, bm_panel, style_new_panel, hist_panel,
             chat_panel, pw_panel, url_panel, fm_panel, nav_panel, rp_panel,
             lk_panel, ai_panel, sd_panel, rb_panel, eq_panel, xr_panel,
-            font_panel, size_panel, style_panel, symbol_panel, proof_panel,
+            font_panel, size_panel, style_panel, symbol_panel, sym_win, proof_panel,
             tbl_panel, date_panel, export_panel, fl_panel, user_font_panel,
         } = self.panels(dk, th_btn, th_btn_hover, th_cmd_border, th_status, th_top_fg, cx);
         let dlg_panel = self.dlg_overlay(dk, cx);
@@ -1781,6 +1781,7 @@ impl Render for Writer {
             .children(size_panel)
             .children(style_panel)
             .children(symbol_panel)
+            .children(sym_win)
             .children(tbl_panel)
             .children(dlg_panel)
             // The question before saving into a folder with a format of the same name

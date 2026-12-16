@@ -8030,3 +8030,72 @@ mod list_gallery_tests {
         });
     }
 }
+
+#[cfg(test)]
+mod symbol_window_tests {
+    use crate::*;
+    use face::symbols::{Area, Ev};
+    use ui::symboldlg::Host;
+
+    fn writer(cx: &mut gpui::TestAppContext, text: &str) -> gpui::Entity<Writer> {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _| {
+            this.native = false;
+            this.view_only = false;
+            this.set_doc(Document::plain(text));
+        });
+        w
+    }
+
+    /// The ribbon button lists 25 quick cells and "More symbols"; the item opens the window,
+    /// which is not modal and cannot be opened twice.
+    #[gpui::test]
+    fn the_symbol_button_opens_the_quick_menu_and_more_symbols_opens_the_window(cx: &mut gpui::TestAppContext) {
+        let w = writer(cx, "abc");
+        w.update(cx, |this, cx| {
+            this.run_cmd("inssymbol", cx);
+            assert_eq!(this.open_list, Some("inssymbol"));
+            assert_eq!(this.sym_quick.len(), 25);
+            assert_eq!(this.list_items("inssymbol").len(), 26, "25 cells and the item More symbols");
+            this.sym_event(Ev::More, cx);
+            assert!(this.open_list.is_none(), "the menu closes");
+            let first = this.sym.as_ref().map(|s| (s.dlg.shortcuts, s.dlg.cols(), s.dlg.rows())).expect("the window is open");
+            assert_eq!(first, (true, 13, 4), "writer has the shortcut column");
+            assert!(!this.dialog_open(), "the window is not modal");
+            this.open_symbol_window();
+            assert!(this.sym.is_some());
+        });
+    }
+
+    /// A double-click inserts 〒 with the chosen font, the window stays open and Undo takes the
+    /// symbol back in one step. A special character takes the font of the text.
+    #[gpui::test]
+    fn a_double_click_inserts_with_the_chosen_font_and_special_characters_take_none(cx: &mut gpui::TestAppContext) {
+        let w = writer(cx, "abc");
+        w.update(cx, |this, cx| {
+            let fonts = ui::symboldlg::font_names();
+            let Some(font) = fonts.iter().find(|n| ui::symboldlg::codes_of(n).binary_search(&0x3012).is_ok()).cloned() else { return };
+            this.ed.move_to(3, false);
+            this.open_symbol_window();
+            this.sym_event(Ev::PickFont(font.clone()), cx);
+            let i = this.sym.as_ref().unwrap().dlg.glyphs.index_of(0x3012).expect("the font has it");
+            this.sym_event(Ev::Cell(Area::Grid, i, 1000), cx);
+            this.sym_event(Ev::Cell(Area::Grid, i, 1100), cx);
+            assert_eq!(this.ed.text(), "abc〒");
+            assert_eq!(this.doc.font_at(5..6).as_deref(), Some(font.as_str()), "the run has the chosen font");
+            assert!(this.sym.is_some(), "the window stays open");
+            // The special tab: no-break space at the start of the text, where no run has the font;
+            // the character takes the font the caret has, none of its own
+            this.ed.move_to(0, false);
+            this.sym_event(Ev::Tab(true), cx);
+            this.sym_event(Ev::Special(6, 2000), cx);
+            this.sym_event(Ev::Special(6, 2100), cx);
+            assert_eq!(this.ed.text(), "\u{A0}abc〒");
+            assert_eq!(this.doc.font_at(1..2), None, "a special character has no font of its own");
+            // Undo removes the last insert in one step
+            this.sym.as_mut().unwrap().focus = crate::symbols::F_DOC;
+            this.undo_step();
+            assert_eq!(this.ed.text(), "abc〒", "the last insert is taken back in one step");
+        });
+    }
+}

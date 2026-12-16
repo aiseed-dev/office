@@ -325,6 +325,9 @@ pub struct Writer {
     /// 残り3つを倒す行が要り、53 か所に散っていました。1つにすると
     /// 「倒し忘れ」がそもそも書けません。
     open_list: Option<&'static str>,
+    /// The Symbol window (non-modal) and the quick symbols of the ribbon menu
+    pub(crate) sym: Option<crate::symbols::SymWin>,
+    pub(crate) sym_quick: Vec<face::symbols::Recent>,
     /// **一覧の中で選んでいる位置**(↑↓ の相手)。表の画面と同じ持ち方です
     pick_sel: usize,
     /// The arrow keys have chosen a row of the open list (else no row is highlighted)
@@ -1285,6 +1288,8 @@ impl HasEditor for Writer {
             d.editor_mut()
         } else if let Some(f) = self.font_filter.as_mut() {
             f
+        } else if let Some(s) = self.sym.as_mut().filter(|s| s.typing()) {
+            s.editor_mut()
         } else if self.rp_field.is_some() || self.dlg.is_some() {
             &mut self.rp_ed
         } else if self.pw_open {
@@ -1370,6 +1375,8 @@ impl HasEditor for Writer {
             d.editor_ref()
         } else if let Some(f) = self.font_filter.as_ref() {
             f
+        } else if let Some(s) = self.sym.as_ref().filter(|s| s.typing()) {
+            s.editor_ref()
         } else if self.rp_field.is_some() || self.dlg.is_some() {
             &self.rp_ed
         } else if self.pw_open {
@@ -1419,6 +1426,11 @@ impl HasEditor for Writer {
     fn on_edited(&mut self) {
         if self.macro_dlg.is_some() {
             return; // keys in the macros dialog never change the document
+        }
+        if self.sym_typing() {
+            // What is typed in the Symbol window never changes the document
+            self.symbol_edited();
+            return;
         }
         self.hirosa = None;
         if self.find_typing() && self.find_field == 0 {
@@ -1647,6 +1659,7 @@ impl Writer {
     /// `Editor` 自身の取り消しに任せる
     pub(crate) fn in_panel(&self) -> bool {
         self.rp_field.is_some()
+            || self.sym_typing()
             || self.dlg.is_some()
             || self.pw_open
             || self.file_field.is_some()
@@ -1862,6 +1875,7 @@ mod shapedefaults;
 mod leftpanel;
 mod ctxmenu;
 mod colours;
+mod symbols;
 pub(crate) use panels::Panels;
 mod doc;
 mod keys;

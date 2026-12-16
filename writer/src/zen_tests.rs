@@ -323,11 +323,9 @@ fn run_list_sweep_once(cx: &mut gpui::TestAppContext) -> ListSeen {
             };
             let (follow, opened) = with(&win, &w, cx, |this, window, cx| {
                 act(this, window, cx);
-                // The symbols list stays open on purpose (several symbols in a row); the
-                // shape categories open the shapes of the category. Every other list closes.
+                // The shape categories open the shapes of the category. Every other list closes.
                 let next = this.open_list;
                 match (kind, next) {
-                    ("inssymbol", Some("inssymbol")) => {}
                     ("insshape", Some("insshape-2")) => {}
                     (_, None) => {}
                     (_, Some(n)) => panic!("{what}: the list {n} is open after the pick"),

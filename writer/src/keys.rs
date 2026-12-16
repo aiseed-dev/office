@@ -680,6 +680,12 @@ impl Writer {
     }
 
     pub(crate) fn backspace(&mut self, _: &ui::Backspace, _: &mut Window, cx: &mut Context<Self>) {
+        if self.sym_typing() {
+            self.editor().backspace();
+            self.on_edited();
+            cx.notify();
+            return;
+        }
         if self.macro_dlg.is_some() {
             self.editor().backspace();
             self.on_edited();
@@ -707,6 +713,12 @@ impl Writer {
         cx.notify();
     }
     pub(crate) fn delete(&mut self, _: &ui::Delete, _: &mut Window, cx: &mut Context<Self>) {
+        if self.sym_typing() {
+            self.editor().delete();
+            self.on_edited();
+            cx.notify();
+            return;
+        }
         if self.macro_dlg.is_some() {
             self.editor().delete();
             self.on_edited();
@@ -729,6 +741,10 @@ impl Writer {
         cx.notify();
     }
     pub(crate) fn left(&mut self, _: &ui::Left, _: &mut Window, cx: &mut Context<Self>) {
+        if self.symbol_key(face::symbols::Move::Left) {
+            cx.notify();
+            return;
+        }
         if self.fl_takes_keys() {
             self.fl_tree.select_side(false);
             cx.notify();
@@ -738,6 +754,10 @@ impl Writer {
         cx.notify();
     }
     pub(crate) fn right(&mut self, _: &ui::Right, _: &mut Window, cx: &mut Context<Self>) {
+        if self.symbol_key(face::symbols::Move::Right) {
+            cx.notify();
+            return;
+        }
         if self.fl_takes_keys() {
             self.fl_tree.select_side(true);
             cx.notify();
@@ -824,6 +844,16 @@ impl Writer {
         }
         // Esc closes the open drop-downs first
         if self.popups_close_all() {
+            cx.notify();
+            return;
+        }
+        // The Symbol window: Esc closes its drop-down, then the window (when it has the keys)
+        if let Some(w) = self.sym.as_mut().filter(|w| w.typing()) {
+            if w.dlg.menu != 0 {
+                w.dlg.menu = 0;
+            } else {
+                self.sym = None;
+            }
             cx.notify();
             return;
         }
@@ -1211,6 +1241,9 @@ impl Writer {
     }
 
     pub(crate) fn page_up(&mut self, _: &ui::PageUp, _: &mut Window, cx: &mut Context<Self>) {
+        if self.sym_typing() {
+            return;
+        }
         if self.macro_dlg.is_some() {
             if let Some(p) = self.macro_dlg.as_mut().and_then(|d| d.code_mut()) {
                 p.page(false, false);
@@ -1222,6 +1255,9 @@ impl Writer {
         cx.notify();
     }
     pub(crate) fn page_down(&mut self, _: &ui::PageDown, _: &mut Window, cx: &mut Context<Self>) {
+        if self.sym_typing() {
+            return;
+        }
         if self.macro_dlg.is_some() {
             if let Some(p) = self.macro_dlg.as_mut().and_then(|d| d.code_mut()) {
                 p.page(true, false);
@@ -1278,6 +1314,10 @@ impl Writer {
         self.editor().move_to(n, true);
     }
     pub(crate) fn up(&mut self, _: &ui::Up, _: &mut Window, cx: &mut Context<Self>) {
+        if self.symbol_key(face::symbols::Move::Up) {
+            cx.notify();
+            return;
+        }
         if self.macro_dlg.is_some() {
             if let Some(p) = self.macro_dlg.as_mut().and_then(|d| d.code_mut()) {
                 p.move_line(false, false);
@@ -1298,6 +1338,10 @@ impl Writer {
         cx.notify();
     }
     pub(crate) fn down(&mut self, _: &ui::Down, _: &mut Window, cx: &mut Context<Self>) {
+        if self.symbol_key(face::symbols::Move::Down) {
+            cx.notify();
+            return;
+        }
         if self.macro_dlg.is_some() {
             if let Some(p) = self.macro_dlg.as_mut().and_then(|d| d.code_mut()) {
                 p.move_line(true, false);
@@ -1347,6 +1391,9 @@ impl Writer {
         true
     }
     pub(crate) fn select_up(&mut self, _: &ui::SelectUp, _: &mut Window, cx: &mut Context<Self>) {
+        if self.sym_typing() {
+            return;
+        }
         if self.macro_dlg.is_some() {
             if let Some(p) = self.macro_dlg.as_mut().and_then(|d| d.code_mut()) {
                 p.move_line(false, true);
@@ -1358,6 +1405,9 @@ impl Writer {
         cx.notify();
     }
     pub(crate) fn select_down(&mut self, _: &ui::SelectDown, _: &mut Window, cx: &mut Context<Self>) {
+        if self.sym_typing() {
+            return;
+        }
         if self.macro_dlg.is_some() {
             if let Some(p) = self.macro_dlg.as_mut().and_then(|d| d.code_mut()) {
                 p.move_line(true, true);
@@ -1371,6 +1421,10 @@ impl Writer {
     /// Home / End。本文では見た目の行の頭(末尾)へ。もう一度押すと
     /// 段落の頭(末尾)へ。パネルの欄では欄の頭(末尾)へ
     pub(crate) fn home(&mut self, _: &ui::Home, _: &mut Window, cx: &mut Context<Self>) {
+        if self.symbol_key(face::symbols::Move::Home) {
+            cx.notify();
+            return;
+        }
         if self.macro_dlg.is_some() {
             if let Some(p) = self.macro_dlg.as_mut().and_then(|d| d.code_mut()) {
                 p.home(false);
@@ -1388,6 +1442,10 @@ impl Writer {
         cx.notify();
     }
     pub(crate) fn end(&mut self, _: &ui::End, _: &mut Window, cx: &mut Context<Self>) {
+        if self.symbol_key(face::symbols::Move::End) {
+            cx.notify();
+            return;
+        }
         if self.macro_dlg.is_some() {
             if let Some(p) = self.macro_dlg.as_mut().and_then(|d| d.code_mut()) {
                 p.end(false);
@@ -1411,6 +1469,10 @@ impl Writer {
         std::ptr::eq(self.editor_ref(), &self.ed)
     }
     pub(crate) fn enter(&mut self, _: &ui::Enter, _: &mut Window, cx: &mut Context<Self>) {
+        if self.symbol_enter(cx) {
+            cx.notify();
+            return;
+        }
         if self.macro_dlg.is_some() {
             let fx = self.macro_dlg.as_mut().map(|d| d.enter()).unwrap_or_default();
             self.macro_effects(fx, cx);

@@ -39,7 +39,9 @@ pub(crate) struct Panels {
     pub font_panel: Option<gpui::Stateful<gpui::Div>>,
     pub size_panel: Option<gpui::Stateful<gpui::Div>>,
     pub style_panel: Option<gpui::Stateful<gpui::Div>>,
-    pub symbol_panel: Option<gpui::Stateful<gpui::Div>>,
+    pub symbol_panel: Option<gpui::Div>,
+    /// The Symbol window (floating, not modal)
+    pub sym_win: Option<gpui::Div>,
     /// 表の大きさを打つ欄(2026-08-25)
     pub tbl_panel: Option<gpui::Div>,
     /// 一覧の仕事の欄(2026-08-26)
@@ -1408,8 +1410,7 @@ impl Writer {
 
         // 記号の一覧。**3つの一覧と同じ仕組み**(ui::picklist)で、マス目の並びで
         // 出します(2026-08-21。前は右上に固定の自前の格子でした)
-        let symbol_panel = (self.open_list == Some("inssymbol"))
-            .then(|| self.draw_list("inssymbol", cx));
+        let (sym_win, symbol_panel) = self.symbol_panels(dk, cx);
         // **足したら、ここにも足す。** 開くだけ足して描く側を忘れると、
         // 一覧は開いているのに画面に何も出ません(2026-08-25 に実機で
         // 見つけました — 押してもマス目が出ませんでした)
@@ -1524,7 +1525,7 @@ impl Writer {
             find_panel, cmt_panel, wm_panel, bm_panel, style_new_panel, hist_panel,
             chat_panel, pw_panel, url_panel, fm_panel, nav_panel, rp_panel,
             lk_panel, ai_panel, sd_panel, rb_panel, eq_panel, xr_panel,
-            font_panel, size_panel, style_panel, symbol_panel, proof_panel,
+            font_panel, size_panel, style_panel, symbol_panel, sym_win, proof_panel,
             tbl_panel, date_panel, export_panel, fl_panel, user_font_panel,
         }
     }
@@ -1532,17 +1533,15 @@ impl Writer {
     /// **一覧の中身**(鍵, 見出し)。鍵で引き当て、見出しを画面に出します。
     pub(crate) fn list_items(&self, kind: &str) -> Vec<(String, String)> {
         match kind {
-            // 記号。事務の書類で使うものだけ(飾りの絵文字は入れない)。
-            // 鍵=字そのもの — 訳す物ではありません
-            "inssymbol" => [
-                "〒", "※", "→", "←", "↑", "↓", "℃", "±", "×", "÷",
-                "①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩",
-                "㈱", "㈲", "№", "〆", "〜", "…", "・", "「", "」", "『",
-                "』", "【", "】", "○", "●", "◎", "△", "▲", "□", "■",
-            ]
-            .iter()
-            .map(|s| (s.to_string(), s.to_string()))
-            .collect(),
+            // The quick symbols of the Insert symbol menu: the key is the number of the cell,
+            // and "more" opens the Symbol window
+            "inssymbol" => self
+                .sym_quick
+                .iter()
+                .enumerate()
+                .map(|(i, r)| (i.to_string(), char::from_u32(r.code).map(String::from).unwrap_or_default()))
+                .chain(std::iter::once(("more".to_string(), ui::t!("more_symbols").to_string())))
+                .collect(),
             // **書き出す形。** 文章の節から出せるのは5つです
             // (手引き `docs/ja/commands/ファイル/名前を付けてダウンロード.adoc` の表)。
             // `.adoc` はここに出しません — *保存の側*だからです
@@ -1707,26 +1706,13 @@ impl Writer {
         let btn = if kind == "casemenu" { "changecase" } else { kind.trim_end_matches("-2") };
         let btn = btn.strip_prefix("sp-").unwrap_or(btn);
         let (bx, by, bw, bh) = self.btn_box.borrow().get(btn).copied().unwrap_or((16.0, 8.0, 0.0, 0.0));
-        // 記号はマス目の並び(1行10個)なので、高さは行の数で見積もります
-        let want_h = if kind == "inssymbol" {
-            (items.len() as f32 / 10.0).ceil() * 32.0 + 16.0
-        } else {
-            items.iter().map(|(_, l)| if kind == "fontname" { 28.0 } else { 26.0 } + 14.0 * l.matches('\n').count() as f32).sum::<f32>()
-                + if kind == "fontname" { 40.0 } else { 0.0 } + 12.0
-        };
-        // 10個 × 28 + マス目の間(9×4)+ 内側の余白ぶん
-        const SYM_W: f32 = 334.0;
+        let want_h = items.iter().map(|(_, l)| if kind == "fontname" { 28.0 } else { 26.0 } + 14.0 * l.matches('\n').count() as f32).sum::<f32>()
+            + if kind == "fontname" { 40.0 } else { 0.0 } + 12.0;
         let (up, at, max_h) = ui::combo::pop_place(by, by + bh, want_h, self.view_h_px);
-        // 記号は幅が分かっているので、右端で切れないよう幅ごと寄せます
-        let x = if kind == "inssymbol" {
-            ui::combo::pop_x_w(bx, self.view_w_px, SYM_W)
-        } else {
-            ui::combo::pop_x(bx, self.view_w_px)
-        };
+        let x = ui::combo::pop_x(bx, self.view_w_px);
         let widths = match kind {
             "fontname" => ui::picklist::Width::Range(200.0, ui::combo::POP_W),
             "fontsize" => ui::picklist::Width::Range(bw.max(48.0), 96.0),
-            "inssymbol" => ui::picklist::Width::Fixed(SYM_W),
             "pagemargins" => ui::picklist::Width::Range(bw.max(160.0), 400.0),
             _ => ui::picklist::Width::Range(bw.max(160.0), 240.0),
         };
@@ -1753,11 +1739,7 @@ impl Writer {
                 up,
                 max_h,
                 width: widths,
-                // マス目で並べる物。記号は 28px、表の大きさは 26px の角
-                grid: match kind {
-                    "inssymbol" => Some(28.0),
-                    _ => None,
-                },
+                grid: None,
             }),
             // **何に掛かるかを頭に出します。** 前の版が出していた案内で、
             // 「選んだ所だけ」なのか「段落ぜんぶ」なのかは、押す前に
@@ -1811,17 +1793,17 @@ impl Writer {
 
     /// 一覧の項を選んだ。**閉じるのもここ**です。
     pub(crate) fn choose_list(&mut self, kind: &str, key: &str, cx: &mut gpui::Context<Self>) {
-        // 記号は**閉じません** — 続けて何個も入れる使い方(前からの形)を
-        // 保ちます。閉じるのは Esc か、他のボタンを押したとき(close_menus)
-        if kind == "inssymbol" {
-            self.ed.insert(key);
-            self.on_edited();
-            return;
-        }
         self.open_list = None;
         self.font_filter = None;
         self.pick_sel = 0;
         match kind {
+            "inssymbol" => {
+                if key == "more" {
+                    self.open_symbol_window();
+                } else if let Some(r) = key.parse::<usize>().ok().and_then(|i| self.sym_quick.get(i)).cloned() {
+                    self.symbol_insert(r.code, &r.font, true);
+                }
+            }
             "f-export" => match key {
                 "docx" => self.export_as(cx, "docx"),
                 "dotx" => self.export_as(cx, "dotx"),
