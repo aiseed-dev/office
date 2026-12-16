@@ -2168,10 +2168,11 @@ class Doc(NoStrayAttributes):
         return path
 
     def print_out(self, printer=None, copies=1):
-        """Print the document on a printer of the operating system (Linux and macOS: CUPS).
+        """Print the document on a printer of the operating system .
 
         It writes the same PDF as ``to_pdf`` into a temporary folder and sends it with
-        ``lp``; the file is removed afterwards. ``printer`` is a name that the system
+        ``lp`` (Linux and macOS: CUPS); the file is removed afterwards. On Windows the pages
+        are drawn on the printer by the engine itself, so nothing else has to be installed. ``printer`` is a name that the system
         knows (``None`` is the system default printer) and ``copies`` is 1 or more.
         It returns what the spooler answers, for example ``request id is HL-12 (1 file(s))``,
         and raises RuntimeError with the spooler's message when the job is refused."""

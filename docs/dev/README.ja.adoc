@@ -25,7 +25,7 @@
 |`odt` |0.6万 |**odt の交換だけ**(2026-11-04 から読み書きの両方)。読み込みはスタイルを解いて段落と文字に持たせ、書き出しはそれを段落ごと、文字ごとの自動スタイルにして書く(`odt/src/write/`)。書けなかったものは `WriteReport` で返す
 |`lang` |3.5万 |言語1つぶんの差し込み(14言語の表・ふりがな・校正)。gpui を知らない
 |`ops` |0.3万 |ブックの操作の言葉。**誰が呼んでも同じ意味**(画面も Python も同じ API)
-|`paper` |0.2万 |紙面を紙へ — 印刷と PDF。`paper::spool` は OS のプリンターの一覧(`lpstat`)と送信(`lp`)を受け持ち、Windows では空の一覧になる
+|`paper` |0.2万 |紙面を紙へ — 印刷と PDF。`paper::spool` は OS のプリンターの一覧と送信を受け持つ。Linux と macOS は `lpstat` と `lp`(CUPS)、Windows は `paper::spool::winprint`(下の「印刷(Windows)」)
 |`pyrun` |0.2万 |Python 実行の機構(calc と writer が共に使う)。サンドボックスもここ
 |`face` |1.2万 |**持ち運べる層** — リボンの定義・アイコン・コンボの計算。絵を描かない
 |`ui` |0.3万 |kumihan の編集モデルと GPUI の入力系の結線。一覧(picklist)もここ
@@ -107,6 +107,38 @@ face / ui / ops → エンジン(engine / sheet / ooxml / lang)。
 * **記号のウィンドウは1つ。** 状態と動きは `face::symbols`(gpui を持たない)、画面は
   `ui::symboldlg`、writer と calc は `Host` を実装して受け口だけを持つ
   (`writer/src/symbols.rs`、`calc/src/symboldlg.rs`)
+
+== 印刷(Windows)
+
+Windows には `lp` が無く、PDF を渡せるプログラムも入っているとは限りません。
+そのため、ほかのプログラムを使わずに、アプリが自分でページをプリンターに描きます。
+Linux と macOS の道(CUPS)は変えていません。
+
+* 入り口は `paper::spool::print_with(dir, make, printer, copies, title)` で、どの OS でも同じです。
+  呼び出し側(calc の印刷ページ、writer の印刷ページ、ops の `print`、writer の `print`、Python の
+  `print_out`)は、これまでどおり PDF を書く `make` を渡します。
+* PDF を書く所は `paper::pdfw::write_pages_fonts` の1つだけです。ここが書く前に、渡されたページ
+  (`Leaf` の並び、既定の紙の大きさ、書体)を、そのスレッドに置かれた受け手(`pdfw::set_page_sink`)に見せます。
+  受け手が無ければ何もしません。PDF はそのまま書かれます。
+* Windows の `print_with` は、受け手を置いてから `make` を呼びます。受け手は、画面と PNG の書き出しが使う
+  `paper::e::egaku_faces` でページを画像にし(最大 600dpi)、プリンターの `HDC` に
+  `StartDoc`、`StartPage`、`StretchDIBits`、`EndPage`、`EndDoc` で送ります。書いた PDF は捨てます。
+* プリンターの一覧は `EnumPrintersW`(レベル 4、ローカルと接続)、既定は `GetDefaultPrinterW` です。
+* 用紙の大きさと向きは、各ページの大きさ(`Leaf::size_mm`、無ければ既定)から決めます。標準の用紙
+  (A3、A4、A5、B4、B5、Letter、Legal、Tabloid)は `dmPaperSize`、それ以外は `dmPaperLength` と `dmPaperWidth`
+  に入れ、横長は `dmOrientation` を横にします。ページの途中で変わるときは `ResetDCW` を使います。
+* 画像はプリンターの `LOGPIXELSX/Y` と `PHYSICALOFFSETX/Y` から位置を決め、256 行ずつ `StretchDIBits` に
+  渡します。印刷できる範囲の外にある紙の端も、用紙の左上を基準に置きます。
+* 部数は `dmCopies` に頼らず、文書全体を続けて(丸ごと順に)出します。ドライバーが部数を無視しても
+  部数が合うためです。
+* 計算の部分(大きさ、バンド、部数の順、用紙の番号、色の並べ替え)は `paper/src/winprint.rs` の
+  前半にあり、どの OS でも試験します。Win32 の呼び出しは `winprint::imp` にあり、`cfg(windows)` と
+  `e` の機能のときだけ組みます。依存は `windows-sys`(Cargo.lock に既にある 0.61)だけです。
+* Python の `print_out` は、Windows では `_sheet.print_pages(make, printer, copies)`(pysheet)から同じ
+  `print_with` を呼びます。アプリの `print` も同じです。
+* この Linux の PC では Windows 用の確かめができません。`x86_64-pc-windows-msvc` の `cargo check` は
+  C コンパイラ(`stacker` の build.rs)で止まるため、`winprint.rs` だけを小さな仮の crate に入れて型を確かめています。
+  実際の印刷は Windows の PC と CI で確かめます。
 
 == 検査 — 何を回すか
 

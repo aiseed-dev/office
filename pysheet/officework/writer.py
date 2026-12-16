@@ -93,8 +93,8 @@ class Doc:
         _call("export", out=os.path.abspath(os.fspath(path)))
 
     def print_out(self, printer=None, copies=1):
-        """Print the document on a printer of the operating system (Linux and macOS:
-        CUPS), with the pages of the PDF the app writes. ``printer=None`` is the system
+        """Print the document on a printer of the operating system (CUPS on Linux and macOS,
+        the print spooler on Windows), with the pages of the PDF the app writes. ``printer=None`` is the system
         default printer; ``copies`` is 1 or more. It returns what the spooler answers, and
         raises with the spooler's message when the job is refused."""
         kw = {"copies": int(copies)}

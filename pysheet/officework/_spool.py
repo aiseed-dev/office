@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
-"""Send a PDF to a printer of the operating system (CUPS: the ``lp`` command).
+"""Send a document to a printer of the operating system.
 
-This is the engine side of ``print_out``: it works without the app. Windows has no ``lp``,
-so there ``print_out`` raises and ``to_pdf`` is the way out.
+This is the engine side of ``print_out``: it works without the app. Linux and macOS send the PDF
+with CUPS (the ``lp`` command). Windows has no ``lp``: the engine draws the pages it would write
+to the PDF on the printer itself (the print spooler of Windows), so nothing else has to be
+installed.
 """
 
 import os as _os
@@ -43,7 +45,14 @@ def print_pdf(path, printer=None, copies=1):
 
 def print_with(make_pdf, printer=None, copies=1):
     """Make a PDF in a private temporary folder with ``make_pdf(path)``, send it, and
-    remove it again."""
+    remove it again. On Windows the pages that ``make_pdf`` writes are drawn on the printer."""
+    if _os.name == "nt":
+        from . import _sheet
+        if printer is not None and not printer:
+            raise ValueError("invalid printer name: {!r}".format(printer))
+        if int(copies) < 1:
+            raise ValueError("copies must be 1 or more")
+        return _sheet.print_pages(make_pdf, printer, int(copies))
     lp_args(printer, copies, "x.pdf")  # refuse a bad printer or count before any work
     d = _tempfile.mkdtemp(prefix="officework-print-")
     try:

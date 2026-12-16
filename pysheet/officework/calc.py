@@ -1339,8 +1339,8 @@ class Sheet:
         return os.path.abspath(path)
 
     def print_out(self, printer=None, copies=1):
-        """Print this sheet on a printer of the operating system (Linux and macOS: CUPS),
-        with the pages of ``to_pdf``. ``printer=None`` is the system default printer.
+        """Print this sheet on a printer of the operating system (CUPS on Linux and macOS,
+        the print spooler on Windows), with the pages of ``to_pdf``. ``printer=None`` is the system default printer.
         It returns what the spooler answers."""
         return _print_call(sheet=self.name, printer=printer, copies=copies)
 
@@ -1513,8 +1513,8 @@ class Book:
         return os.path.abspath(path)
 
     def print_out(self, printer=None, copies=1):
-        """Print the whole book on a printer of the operating system (Linux and macOS:
-        CUPS). The pages are those of ``to_pdf``. ``printer`` is a name the system knows
+        """Print the whole book on a printer of the operating system (CUPS on Linux
+        and macOS, the print spooler on Windows). The pages are those of ``to_pdf``. ``printer`` is a name the system knows
         (``None`` is the system default printer); ``copies`` is 1 or more. It returns what
         the spooler answers, and raises with the spooler's message when the job is refused."""
         return _print_call(whole=True, printer=printer, copies=copies)

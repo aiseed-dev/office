@@ -444,7 +444,7 @@ mod imp {
             return Err(e);
         }
         let n = job.end();
-        Ok(format!("{n} page(s) sent to {printer}"))
+        Ok(format!("{n} page(s)"))
     }
 }
 

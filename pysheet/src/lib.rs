@@ -3023,6 +3023,25 @@ fn col0(s: &str) -> PyResult<u32> {
     Ok(p.col)
 }
 
+/// Prints on a printer of the operating system (`print_out`). `make(path)` writes the PDF the way
+/// `to_pdf` does. On Windows the pages it writes are drawn on the printer (`paper::spool`),
+/// `copies` times; elsewhere the PDF is sent with `lp`. It returns what the spooler answers and
+/// raises RuntimeError with its message when the job is refused.
+#[pyfunction]
+#[pyo3(signature = (make, printer = None, copies = 1))]
+fn print_pages(make: Bound<'_, PyAny>, printer: Option<String>, copies: u32) -> PyResult<String> {
+    let dir = std::env::temp_dir().join("officework-print");
+    let printer = printer.filter(|p| !p.is_empty());
+    paper::spool::print_with(
+        &dir,
+        |p| make.call1((p.display().to_string(),)).map(|_| ()).map_err(|e| e.to_string()),
+        printer.as_deref(),
+        copies.max(1),
+        Some("officework"),
+    )
+    .map_err(pyo3::exceptions::PyRuntimeError::new_err)
+}
+
 /// **数式を組む(PNG)。** `officework.tex.to_png` の中身。返りは
 /// (PNG, 幅 mm, 高さ mm)。組めなければ ValueError(理由つき)。
 /// `font` は日本語の字に使う書体の名前(None なら機械の既定)
@@ -3131,6 +3150,8 @@ fn _sheet(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(unregister, m)?)?;
     m.add_function(wrap_pyfunction!(functions, m)?)?;
     // 数式(typst + mitex)。tex.py が呼ぶ
+    // print_out on Windows (officework/_spool.py)
+    m.add_function(wrap_pyfunction!(print_pages, m)?)?;
     m.add_function(wrap_pyfunction!(suushiki_png, m)?)?;
     m.add_function(wrap_pyfunction!(suushiki_svg, m)?)?;
     // docx の束縛。**同じ .so に同居させる** — maturin が組む拡張は1つなので、

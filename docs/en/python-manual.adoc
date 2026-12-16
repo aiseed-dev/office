@@ -117,7 +117,7 @@ ws["A4"], ws["B4"] = "合計", "=SUM(B2:B3)"
 wb.save("売上.xlsx")
 ws["B4"].value                       # 2230000 (openpyxl gives '=SUM(B2:B3)')
 wb.to_pdf("売上.pdf")                 # laid out for printing, as Excel does
-wb.print_out()                       # the same pages to the default printer (Linux, macOS)
+wb.print_out()                       # the same pages to the default printer
 ----
 
 [source,python]
@@ -130,7 +130,7 @@ d.save("報告書.docx")
 d.save("報告書.pdf")                  # the extension decides: a PDF laid out as Word does
 ----
 
-`print_out` sends the same pages to a printer of the operating system (Linux and macOS, through CUPS): `wb.print_out()` for a workbook and `d.print_out()` for a document. `printer=None` is the system default printer; `print_out(printer="name", copies=2)` picks a printer and the number of copies. It raises with the message of the system when the job is refused. On Windows it raises; use `to_pdf` and print the file.
+`print_out` sends the same pages to a printer of the operating system (CUPS on Linux and macOS, the print spooler on Windows; no other program is needed): `wb.print_out()` for a workbook and `d.print_out()` for a document. `printer=None` is the system default printer; `print_out(printer="name", copies=2)` picks a printer and the number of copies. It raises with the message of the system when the job is refused.
 The sections below show what works with sheets (and how to run an existing openpyxl program without changing it), and then what works with documents.
 
 === The openpyxl vocabulary (officework.sheet)

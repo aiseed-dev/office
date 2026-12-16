@@ -123,7 +123,7 @@ ws["A4"], ws["B4"] = "合計", "=SUM(B2:B3)"
 wb.save("売上.xlsx")
 ws["B4"].value                       # 2230000(openpyxl では '=SUM(B2:B3)')
 wb.to_pdf("売上.pdf")                 # Excel と同じレイアウトで、印刷用に保存
-wb.print_out()                       # 同じページを既定のプリンターへ(Linux と macOS)
+wb.print_out()                       # 同じページを既定のプリンターへ
 ----
 
 [source,python]
@@ -136,7 +136,7 @@ d.save("報告書.docx")
 d.save("報告書.pdf")                  # 拡張子で決まります。Word と同じレイアウトの PDF
 ----
 
-`print_out` は、同じページを OS のプリンターに送ります(Linux と macOS。CUPS を使います)。ブックは `wb.print_out()`、文書は `d.print_out()` です。`printer=None` は OS の既定のプリンターです。`print_out(printer="名前", copies=2)` でプリンターと部数を選びます。断られたときは、OS のメッセージで例外を出します。Windows では例外を出すので、`to_pdf` で書いたファイルを印刷してください。
+`print_out` は、同じページを OS のプリンターに送ります(Linux と macOS は CUPS、Windows は Windows の印刷機能を使います。ほかのプログラムは要りません)。ブックは `wb.print_out()`、文書は `d.print_out()` です。`printer=None` は OS の既定のプリンターです。`print_out(printer="名前", copies=2)` でプリンターと部数を選びます。断られたときは、OS のメッセージで例外を出します。
 次の項からは、表で動く書き方(いまある openpyxl のプログラムを変えずに動かす方法を含みます)と、文書で動く書き方を示します。
 
 === openpyxl の書き方(officework.sheet)

@@ -2,7 +2,7 @@
 
 It is in the File tab. The key is `Ctrl+P`.
 
-*State: Implemented* — You can use it now (sending to a printer: Linux and macOS; on Windows only Save as PDF).
+*State: Implemented* — You can use it now (sending to a printer: Linux, macOS and Windows).
 
 == What it does
 
@@ -24,7 +24,7 @@ The list on the Print page has these choices.
 * The list starts with the printer you chose last time. If there is none, or the printer is gone, it starts with the system default printer. If the system has no default printer, it starts with Save as PDF.
 * The choice is kept in `settings.toml` (`printer`; an empty value means Save as PDF).
 * The Copies box takes a whole number from 1 to 32767 (default 1). It applies to a printer. Save as PDF writes one file.
-* The pages, the range, the paper size, the orientation, the margins and the scale are the same as for Save as PDF. The printer receives the same PDF that is written to a file.
+* The pages, the range, the paper size, the orientation, the margins and the scale are the same as for Save as PDF. The printer receives the same pages that are written to a PDF file.
 
 == What happens on each system
 
@@ -33,7 +33,7 @@ The list on the Print page has these choices.
 |System |What happens
 
 |Linux and macOS |The printers come from CUPS (`lpstat -e`; the default printer from `lpstat -d`). The pages are written as a PDF into a private temporary folder and sent with `lp -d <printer> -n <copies>`. The temporary file is removed afterwards. The status bar says `Sent to the printer <name> — request id is ...`, or `Can't print: <the message of the system>` when the job is refused
-|Windows |There is no list of printers; only Save as PDF is offered. Print the PDF from the PDF software on your computer
+|Windows |The printers come from the print spooler of Windows: the printers of the computer and the shared printers it is connected to; the default printer is the one set in Windows. No other program is needed. Each page is drawn as a picture at up to 600 dots per inch and sent to the printer, so a page is sent as an image, not as text. The paper size and the orientation of the page setup are given to the printer; a page with a different size (a section with its own paper) is sent with its own paper. The copies are whole documents one after the other (1, 2, 3, 1, 2, 3). The status bar says `Sent to the printer <name> — 3 page(s)`, or `Can't print: <the reason>` when a printer cannot be used
 |===
 
 Printing goes only to printers that the operating system already knows. Nothing is sent over the internet by the app.
@@ -62,5 +62,5 @@ d.print_out(printer="HL-L3240CDW")         # printer=None is the system default 
 
 * `print_out(printer=None, copies=1)`: `printer` is a name the system knows (`None` is the system default); `copies` is 1 or more.
 * The pages are those of `to_pdf`. It returns what the system answers (for example `request id is HL-L3240CDW-12 (1 file(s))`).
-* It raises with the message of the system when the job is refused (for example when there is no default printer). On Windows it raises and tells you to use `to_pdf`.
+* It raises with the message of the system when the job is refused (for example when there is no default printer). On Windows it draws the pages on the printer itself, as the Print button does.
 * In the app the same call exists on a sheet (`Sheet.print_out`, one sheet) and on the document of the writer screen.
