@@ -6158,4 +6158,14 @@ check this</t></r></text></comment></commentList></comments>"#);
         assert_eq!(again.sheets[0].phonetics.get(&Pos::new(0, 1)).map(|s| s.as_str()), Some("ニッポン"));
         assert_eq!(again.sheets[0].phonetics.get(&Pos::new(0, 0)).map(|s| s.as_str()), Some("ニホン"));
     }
+
+    /// A hidden `_FilterDatabase` that points somewhere is kept; one that points at nothing is not
+    #[test]
+    fn a_hidden_filter_name_that_points_somewhere_is_kept() {
+        let mut b = Book::new();
+        b.names_raw.push(r#"<definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Sheet1!$H$19:$K$22</definedName>"#.into());
+        b.names_raw.push(r#"<definedName name="_xlnm._FilterDatabase" localSheetId="1" hidden="1">Sheet1!#REF!</definedName>"#.into());
+        let x = crate::xlsx::write::defined_names_xml(&b);
+        assert!(x.contains(r#"hidden="1">Sheet1!$H$19:$K$22"#) && !x.contains("#REF!"), "{x}");
+    }
 }

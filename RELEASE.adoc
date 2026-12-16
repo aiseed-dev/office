@@ -28,6 +28,9 @@ App 0.1.0-alpha.14 keeps more of an xlsx when you open it and save it again.
   a data bar with a theme colour was saved with a colour Excel cannot read.
 * A comment keeps the fonts in its text and the size and place of its box until
   you edit it.
+* Two cells with the same text and different furigana keep their own
+  readings, so PHONETIC() and the furigana display stay right. A hidden filter
+  name of a table is kept.
 * The theme keeps its format scheme, and a furigana keeps its parts (which
   characters each reading belongs to) while the reading is not changed.
 

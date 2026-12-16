@@ -599,7 +599,16 @@ pub(super) fn defined_names_xml(book: &Book) -> String {
     let mut inner = String::new();
     // The hidden `_xlnm._FilterDatabase` of a file is written again below from the sheet's
     // filter (LibreOffice finds the AutoFilter by this name)
-    for raw in book.names_raw.iter().filter(|r| !r.contains("_xlnm._FilterDatabase")) {
+    // One that points at nothing (`#REF!`) is dropped, and so is one of a sheet that has a filter.
+    // The others (a table's, say) are kept with their `hidden` flag
+    let rewritten = |r: &str| {
+        let sheet = r.find("localSheetId=\"").and_then(|i| {
+            let t = &r[i + 14..];
+            t[..t.find('"')?].parse::<usize>().ok()
+        });
+        r.contains("#REF!") || sheet.and_then(|i| book.sheets.get(i)).is_some_and(|s| s.filter.is_some())
+    };
+    for raw in book.names_raw.iter().filter(|r| !r.contains("_xlnm._FilterDatabase") || !rewritten(r)) {
         inner.push_str(raw);
     }
     for (i, sh) in book.sheets.iter().enumerate() {
