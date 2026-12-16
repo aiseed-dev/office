@@ -274,12 +274,18 @@ class _Pages(ft.Column):
         parts = [cv.Canvas(shapes=bottom, width=w * z, height=h * z), *clipped]
         if top:
             parts.append(cv.Canvas(shapes=top, width=w * z, height=h * z))
+        # Marks go last in the layer: still under the fixed controls, so clicks reach them
+        parts += self._marks(i, p)
         self._layers[i].controls = parts
         stack = self.controls[i]
         stack.controls = stack.controls[:stack._fixed_count] + self._over(i, p)
 
     def _fixed(self, i, p):
         """Controls over page `i` that stay while the page is drawn again (none here)."""
+        return []
+
+    def _marks(self, i, p):
+        """Controls drawn on page `i` after its canvases, under the fixed controls (none here)."""
         return []
 
     def _over(self, i, p):
@@ -324,18 +330,26 @@ class Form(_Pages):
     `officework.doc.Doc` is a document form, anything else a workbook form.
     `data` is a path or an opened `officework.sheet.Book`. A value that is
     confirmed goes into the data book; then the form is filled again and
-    drawn again, and `on_change(name, value)` is called.
+    drawn again, and `on_change(name, value)` is called. A value that did not
+    change is not written and does not call `on_change`.
+
+    With `show_fields` (the default) every field gets a pale mark on the
+    screen, so the user sees where a click does something; saving is not
+    affected. A click on a choice field opens a list of its options under
+    the field, and a click on a row writes that option. Other fields open a
+    text editor.
     """
 
-    def __init__(self, form, data, on_change=None, zoom=1.0, spacing=16, **kwargs):
+    def __init__(self, form, data, on_change=None, show_fields=True, zoom=1.0, spacing=16, **kwargs):
         super().__init__(form, zoom=zoom, spacing=spacing, _open_now=False, **kwargs)
         self.form = form
         self._data_src = data
         self.on_change = on_change
+        self.show_fields = show_fields
         self._form_obj = None
         self._data_obj = None
         self._editing = None  # (page index, field)
-        self._box = None  # the TextField over the field that is edited
+        self._box = None  # the TextField over the field that is edited (None for a choice list)
         self._engine()
 
     # --- engine side ---
@@ -394,16 +408,34 @@ class Form(_Pages):
         return [ft.GestureDetector(content=ft.Container(width=w * z, height=h * z),
                                    on_tap_down=lambda e, i=i: self._tap(i, e))]
 
+    def _marks(self, i, p):
+        fields = p.get("fields")
+        if not self.show_fields or not fields:
+            return []
+        z = self.zoom
+        w, h = p["size"]
+        paint = ft.Paint(color=ft.Colors.with_opacity(0.10, ft.Colors.BLUE_700))
+        # One pixel in on every side, so the marks of fields that touch
+        # (cells of one column) can be told apart
+        shapes = [cv.Rect(x * z + 1, y * z + 1, max(fw * z - 2, 1), max(fh * z - 2, 1), paint=paint)
+                  for x, y, fw, fh in (f["rect"] for f in fields)]
+        return [cv.Canvas(shapes=shapes, width=w * z, height=h * z)]
+
     def _over(self, i, p):
         if self._editing and self._editing[0] == i:
-            return [self._editor(self._editing[1])]
+            f = self._editing[1]
+            if f["kind"] == "choice" and f.get("options"):
+                return [self._choices(f, p)]
+            return [self._editor(f)]
         return []
 
     def _tap(self, i, e):
         pos = e.local_position
         # A click outside the editor ends the edit. The editor's blur event
         # may come before or after this click, so the value is taken here
-        # and `_set` ignores the box that is no longer the current one
+        # and `_set` ignores the box that is no longer the current one.
+        # A choice list has no box: a click elsewhere writes nothing, it
+        # only closes the list and opens the field under the click
         if self._editing and self._box is not None:
             self._set(self._box, self._editing[1]["name"], draw=False)
         f = field_at(self._draw_list()["pages"][i], pos.x / self.zoom, pos.y / self.zoom)
@@ -416,9 +448,6 @@ class Form(_Pages):
         x, y, w, h = f["rect"]
         multi = f["kind"] == "multiline"
         hint = {"date": "2026-09-24", "image": "photo.jpg"}.get(f["kind"])
-        if f["kind"] == "choice":
-            # One of the options, as the form writes them
-            hint = " / ".join(f.get("options", []))
         box = ft.TextField(value=f["value"], left=x * z, top=y * z, width=w * z,
                            height=None if multi else max(h * z, 32),
                            multiline=multi, min_lines=max(1, round(h / 16)) if multi else None,
@@ -439,21 +468,69 @@ class Form(_Pages):
         self._box = box
         return box
 
+    def _choices(self, f, p):
+        """The list of a choice field's options, just under the field.
+
+        The last row, "—", clears the choice. The list goes above the field
+        when it would pass the bottom of the page. Colours are fixed: the page
+        is white paper whatever the app's theme is.
+        """
+        z = self.zoom
+        x, y, w, h = f["rect"]
+        size = 10.5 * z
+        rows = [(o, o) for o in f["options"]] + [("\u2014", "")]
+        items = [ft.Container(
+            content=ft.Text(label, color=ft.Colors.BLACK, size=size, no_wrap=True),
+            padding=ft.Padding.symmetric(horizontal=8, vertical=5),
+            bgcolor=ft.Colors.BLUE_50 if v == f["value"] else ft.Colors.WHITE,
+            on_click=lambda e, v=v: self._pick(f, v)) for label, v in rows]
+        height = len(rows) * (size * 1.5 + 10) + 2
+        top = (y + h) * z
+        if top + height > p["size"][1] * z:
+            top = max(0, y * z - height)
+        # The rows are as wide as the list, so the whole row takes the click
+        # and shows the selection; the clip keeps them inside the round corners
+        column = ft.Column(items, spacing=0, tight=True,
+                           horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
+        return ft.Container(content=column, clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
+                            left=x * z, top=top, width=max(w * z, 96),
+                            bgcolor=ft.Colors.WHITE, border=ft.Border.all(1, ft.Colors.BLUE_700),
+                            border_radius=4,
+                            shadow=ft.BoxShadow(blur_radius=6, color=ft.Colors.with_opacity(0.25, ft.Colors.BLACK)))
+
+    def _pick(self, f, value):
+        """A row of the options list was clicked: writes it and draws again.
+
+        A late click on a list that is gone does nothing.
+        """
+        if not self._editing or self._editing[1]["name"] != f["name"]:
+            return
+        self._write(f["name"], value)
+
+    def _write(self, name, value, draw=True):
+        """Ends the edit; writes the value into the data only if it changed.
+
+        When it changed, the form is filled again and `on_change` is called.
+        """
+        old = self._editing[1]["value"] if self._editing else None
+        self._editing = None
+        self._box = None
+        changed = value != old
+        if changed:
+            self.data_book.set_field(name, value)
+            self._list = None
+            self._obj = None
+        if draw:
+            self._refresh()
+        if changed and self.on_change:
+            self.on_change(name, value)
+
     def _set(self, box, name, draw=True):
-        """Puts the editor's value into the data and fills the form again.
+        """Writes the TextField's value (see `_write`).
 
         Only the current editor counts: Enter, blur and a click elsewhere
         can each report the same edit.
         """
         if box is not self._box:
             return
-        value = box.value or ""
-        self._editing = None
-        self._box = None
-        self.data_book.set_field(name, value)
-        self._list = None
-        self._obj = None
-        if draw:
-            self._refresh()
-        if self.on_change:
-            self.on_change(name, value)
+        self._write(name, box.value or "", draw)

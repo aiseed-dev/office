@@ -230,6 +230,10 @@ ft.run(main)
 |`None`
 |A function `on_change(name, value)`. It is called after a value went into the data and the pages were drawn again
 
+|`show_fields`
+|`True`
+|Puts a pale blue mark over every field on the screen, so the user sees where a click does something. The marks are not in the saved file
+
 |`zoom`, `spacing`
 |`1.0`, `16`
 |As for `Doc` and `Sheet`
@@ -244,7 +248,13 @@ What the user does:
 
 A click outside every field closes the box and opens none.
 
-The value is written as it was typed.
+A field that is a choice opens a list of its options under the field, not a box.
+A click on an option writes it at once. The last row, "—", clears the choice.
+A click outside the list closes it and writes nothing.
+
+When the value did not change, nothing is written and `on_change` is not called.
+
+A typed value is written as it was typed.
 The control does not check it against the kind of the field.
 The kinds, and what the form does with a value, are these:
 
@@ -262,7 +272,7 @@ The kinds, and what the form does with a value, are these:
 |A date such as `2026-09-24`. The box shows this as a hint while it is empty
 
 |choice
-|One of the options, as the form writes them. The box shows the options as a hint while it is empty
+|Nothing is typed: the option is picked from the list
 
 |picture
 |The file name of a picture. The file is looked for in the folder of the data file

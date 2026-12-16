@@ -301,16 +301,16 @@ class _Page:
         asyncio.run(handler(*args))
 
 
-def _mounted_form(d, log):
+def _mounted_form(d, log, form_text=None, data_text=None, **kwargs):
     """A Form that believes it is on a page, with the font waits set to zero."""
     from flet_office import Form, _view
     _view._FONT_WAITS = (0, 0)
     fp, dp = os.path.join(d, "f.form.adoc"), os.path.join(d, "d.sheet.adoc")
     with open(fp, "w", encoding="utf-8") as f:
-        f.write(FORM_ADOC)
+        f.write(form_text or FORM_ADOC)
     with open(dp, "w", encoding="utf-8") as f:
-        f.write(DATA_ADOC)
-    form = Form(fp, dp, on_change=lambda n, v: log.append((n, v)))
+        f.write(data_text or DATA_ADOC)
+    form = Form(fp, dp, on_change=lambda n, v: log.append((n, v)), **kwargs)
     page = _Page()
     form._mounted_page = lambda: page
     form.update = lambda: None
@@ -517,6 +517,162 @@ def test_open_editor_keeps_its_page_when_the_view_goes_far():
         form._box.on_submit(None)
         form._scrolled(types.SimpleNamespace(pixels=far, viewport_dimension=500))
         assert 0 not in _drawn(form)
+
+
+FIELDS_FORM = """= form
+
+.Sheet1
+|===
+|屋号 |{屋号} |
+|青色申告 |{青色申告:する・しない} |
+|区分 |{区分=開業}開業 |{区分=廃業}廃業
+|届出日 |{届出日.年}年{届出日.月}月{届出日.日}日 |
+|備考 |{備考} |
+|===
+"""
+
+FIELDS_DATA = """= data
+
+.basic
+[cols="1,3"]
+|===
+|屋号 |みほん商店
+|青色申告 |する
+|区分 |開業
+|届出日 |2026-09-24
+|備考 |
+|===
+"""
+
+
+def _fields_form(d, log, **kwargs):
+    return _mounted_form(d, log, FIELDS_FORM, FIELDS_DATA, **kwargs)[0]
+
+
+def _marks_canvases(form, i=0):
+    return [c for c in form._layers[i].controls
+            if isinstance(c, cv.Canvas) and c.shapes and all(isinstance(r, cv.Rect) for r in c.shapes)
+            and all(r.paint.color == ft.Colors.with_opacity(0.10, ft.Colors.BLUE_700) for r in c.shapes)]
+
+
+def test_form_marks_over_the_fields():
+    ow, why = _engine()
+    if ow is None:
+        print("skip test_form_marks_over_the_fields:", why)
+        return
+    with tempfile.TemporaryDirectory() as d:
+        form = _fields_form(d, [])
+        fields = form._draw_list()["pages"][0]["fields"]
+        assert len(fields) == 5
+        last = form._layers[0].controls[-1]
+        # The mount ran `_paint_again` once (zero font waits): one empty rect follows the marks
+        assert isinstance(last, cv.Canvas) and len(last.shapes) == len(fields) + 1
+        z = form.zoom
+        assert (last.shapes[-1].width, last.shapes[-1].height) == (0, 0)
+        for r, f in zip(last.shapes, fields):
+            x, y, w, h = f["rect"]
+            assert isinstance(r, cv.Rect)
+            # one pixel in on every side
+            assert (r.x, r.y, r.width, r.height) == (x * z + 1, y * z + 1, w * z - 2, h * z - 2)
+        n = len(form._layers[0].controls)
+        # A paint-again appends one empty rect to the marks canvas like any other
+        form._paint_again()
+        assert len(last.shapes) == len(fields) + 2
+    with tempfile.TemporaryDirectory() as d:
+        off = _fields_form(d, [], show_fields=False)
+        assert len(off._layers[0].controls) == n - 1
+        assert not _marks_canvases(off)
+
+
+def test_form_choice_list_writes_the_option():
+    ow, why = _engine()
+    if ow is None:
+        print("skip test_form_choice_list_writes_the_option:", why)
+        return
+    with tempfile.TemporaryDirectory() as d:
+        log = []
+        form = _fields_form(d, log)
+        form._tap(0, _tap_event(form, "青色申告"))
+        over = form.controls[0].controls[form.controls[0]._fixed_count:]
+        assert len(over) == 1 and isinstance(over[0], ft.Container) and not isinstance(over[0], ft.TextField)
+        assert form._box is None and form._editing[1]["name"] == "青色申告"
+        rows = over[0].content.controls
+        assert len(rows) == 3
+        assert [r.bgcolor for r in rows] == [ft.Colors.BLUE_50, ft.Colors.WHITE, ft.Colors.WHITE]
+        assert rows[-1].content.value == "\u2014"
+        rows[1].on_click(None)
+        assert _value(form, "青色申告") == "しない"
+        assert log == [("青色申告", "しない")] and form._editing is None
+        # Open again and clear the choice
+        form._tap(0, _tap_event(form, "青色申告"))
+        over = form.controls[0].controls[form.controls[0]._fixed_count:]
+        stale = over[0].content.controls
+        assert stale[1].bgcolor == ft.Colors.BLUE_50
+        stale[-1].on_click(None)
+        assert _value(form, "青色申告") == "" and log[-1] == ("青色申告", "")
+        n = len(log)
+        # A late click on a list that is gone changes nothing
+        stale[0].on_click(None)
+        assert len(log) == n and _value(form, "青色申告") == "" and form._editing is None
+        # The same option again is not written
+        form._tap(0, _tap_event(form, "青色申告"))
+        form.controls[0].controls[form.controls[0]._fixed_count].content.controls[-1].on_click(None)
+        assert len(log) == n
+
+
+def test_form_click_elsewhere_closes_the_choice_list():
+    ow, why = _engine()
+    if ow is None:
+        print("skip test_form_click_elsewhere_closes_the_choice_list:", why)
+        return
+    with tempfile.TemporaryDirectory() as d:
+        log = []
+        form = _fields_form(d, log)
+        form._tap(0, _tap_event(form, "青色申告"))
+        form._tap(0, _tap_event(form, "屋号"))
+        assert log == [] and _value(form, "青色申告") == "する"
+        assert form._editing[1]["name"] == "屋号" and isinstance(form._box, ft.TextField)
+
+
+def test_form_choice_list_near_the_bottom_opens_above():
+    ow, why = _engine()
+    if ow is None:
+        print("skip test_form_choice_list_near_the_bottom_opens_above:", why)
+        return
+    with tempfile.TemporaryDirectory() as d:
+        form = _fields_form(d, [])
+        p = form._draw_list()["pages"][0]
+        z = form.zoom
+        f = {"kind": "choice", "name": "x", "options": ["a", "b"], "value": "",
+             "rect": [50.0, p["size"][1] - 30, 54.0, 19.84]}
+        c = form._choices(f, p)
+        assert c.top < f["rect"][1] * z
+        f["rect"] = [50.0, 100.0, 54.0, 19.84]
+        assert form._choices(f, p).top == (100.0 + 19.84) * z
+
+
+def test_form_unchanged_text_is_not_written():
+    ow, why = _engine()
+    if ow is None:
+        print("skip test_form_unchanged_text_is_not_written:", why)
+        return
+    with tempfile.TemporaryDirectory() as d:
+        log = []
+        form = _fields_form(d, log)
+        calls = []
+        real = form.data_book.set_field
+        try:
+            form.data_book.set_field = lambda *a: (calls.append(a), real(*a))[1]
+            counted = True
+        except AttributeError:
+            counted = False
+        form._tap(0, _tap_event(form, "屋号"))
+        form._box.on_submit(None)
+        assert log == [] and form._editing is None and form._box is None
+        if counted:
+            assert calls == []
+        else:
+            print("note: set_field cannot be wrapped; checked through the log only")
 
 
 if __name__ == "__main__":
