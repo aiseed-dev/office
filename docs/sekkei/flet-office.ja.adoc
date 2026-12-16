@@ -174,3 +174,26 @@ Enter を押さずに別の欄を押すと、前の値が入り、次の入力�
 Enter が改行になり、余白を押すと値が入る。
 
 Flet 1.0.4 では、窓を開かない試験(`flet-office/tests/test_draw.py`)だけを動かしました。
+
+== aiseed office の窓を、今の Flet の版で確かめた(2026-12-16)
+
+方針の順の最後にある確かめです。aiseed office を窓にする形(`officework.flet` の `run`、
+`Sheet`、`Doc`)は、Flet 1.0.4 の時に作りました。Flet 1.1.0 で動くかを確かめました。
+
+確かめ方: Flet 1.1.0 の Python で `officework.flet.run(main)` を呼び、入れ子の画面に
+aiseed office(2026-12-16 に組んだ `target/release/aiseed-office`)の窓を出しました。
+ページには、Text、Button、TextField、`Sheet`(xlsx)、`Doc`(docx)を置きました。
+
+結果:
+
+* 窓が出て、5 つとも描かれました。`Sheet` はセルの並びで、`Doc` はページで出ました
+* Button を実際のクリック(XTEST)で押すと、Python の `on_click` が呼ばれ、
+  書き替えた Text が画面に出ました
+* `await sheet.read_df("A1:C3")` が、2 行 3 列の表を返しました
+* プログラムが終わると、窓も閉じました
+
+通信の試験(`cargo test -p fletview --test real_flet`)は、同じ日に Flet 1.0.4 と 1.1.2 で
+通っています。
+
+確かめていない物: TextField への入力、`Sheet` と `Doc` の中での編集と `on_change`、
+Flet 1.1.4、Windows と Mac。
