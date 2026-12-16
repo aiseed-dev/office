@@ -110,9 +110,16 @@ fn ink_cut(face: &ttf_parser::Face, offs: &crate::advance::Offsets, size: f64, t
 /// that does not carry its own. Only the fonts some text is set in are
 /// listed; a text's `font` is the index in `fonts`.
 pub fn pages(pages: &[Leaf], size_mm: (f32, f32), fonts: &[FontFile]) -> Value {
+    // `index` names the face in the file. The bytes are often that one face
+    // already: `kumihan::font::load` cuts it out of a collection. Read that
+    // way first, since a collection's face 0 is another font; the index is
+    // for bytes that are still the whole collection
     let faces: Vec<ttf_parser::Face> = fonts
         .iter()
-        .filter_map(|f| ttf_parser::Face::parse(&f.data, f.index).ok())
+        .filter_map(|f| {
+            let whole = ttf_parser::fonts_in_collection(&f.data).is_some();
+            ttf_parser::Face::parse(&f.data, if whole { f.index } else { 0 }).ok()
+        })
         .collect();
     let usable = faces.len() == fonts.len() && !faces.is_empty();
     let face_of = |text: &str, want: u8| if usable { face_for(text, want, &faces) } else { 0 };
@@ -364,6 +371,27 @@ mod tests {
         assert!(a[1] > a[0] && a[2] > a[1]);
         assert!((b[1] - a[1] - 3.0).abs() < 0.02);
         assert!((b[2] - a[2] - 6.0).abs() < 0.03);
+    }
+
+    /// A font of a collection comes as the bytes of its one face, with the
+    /// index it has in the file (MS PGothic is face 2 of msgothic.ttc). The
+    /// list reads those bytes as face 0 and still gives `xs`
+    #[test]
+    fn a_face_cut_out_of_a_collection_is_read() {
+        let (fam, _) = kumihan::font::for_text(None, "見本".chars()).expect("face");
+        let mut data = kumihan::font::load(fam).expect("not loaded");
+        if ttf_parser::fonts_in_collection(&data).is_some() {
+            data = kumihan::font::face_bytes(&data, fam.index).expect("one face");
+        }
+        let fonts = [FontFile { name: "f".into(), file: "c.ttc".into(), index: 2, data }];
+        let page = Leaf {
+            size_mm: Some((210.0, 297.0)),
+            pieces: vec![Piece { x_mm: 50.0, y_mm: 100.0, size_pt: 20.0, text: "見本".into(), ..Default::default() }],
+            ..Default::default()
+        };
+        let list = pages(&[page], (210.0, 297.0), &fonts);
+        assert_eq!(list["pages"][0]["items"][0]["xs"].as_array().map(|a| a.len()), Some(2));
+        assert_eq!(list["fonts"][0]["index"], 2);
     }
 
     /// A one-piece page with a clip box, for the clip tests
