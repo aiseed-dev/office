@@ -7,7 +7,7 @@ and turn it into a PDF. No office suite, no headless browser, no print driver.
 Written in Rust (about 88,000 lines across the crates in this wheel, 1,158 tests), exposed to Python through PyO3.
 
 日本語の説明は GitHub にあります (Japanese documentation on GitHub):
-[Python の手引き](https://github.com/aiseed-dev/officework/blob/main/docs/ja/python-manual.adoc)
+[Python の手引き](https://github.com/aiseed-dev/office/blob/main/docs/ja/python-manual.adoc)
 
 ## Install
 
@@ -16,9 +16,9 @@ $ pip install officework
 ```
 
 **0.5.0 is out, and plenty in it is still broken.** The
-[release notes](https://github.com/aiseed-dev/officework/blob/main/RELEASE.adoc)
+[release notes](https://github.com/aiseed-dev/office/blob/main/RELEASE.adoc)
 list the gaps we know about. Please report what breaks at
-[the issues](https://github.com/aiseed-dev/officework/issues).
+[the issues](https://github.com/aiseed-dev/office/issues).
 
 Wheels are abi3 (CPython 3.10+), so one wheel per platform covers every
 version; Linux, macOS and Windows are published. The wheel is **just the
@@ -163,10 +163,10 @@ d[3].runs[0].font.name                  #   runs, clear …
 
 What is the same as Word and Excel, and what is deliberately not, is set
 out in
-[How this differs from docx and xlsx](https://github.com/aiseed-dev/officework/blob/main/docs/en/docx-xlsx-tono-chigai.adoc).
+[How this differs from docx and xlsx](https://github.com/aiseed-dev/office/blob/main/docs/en/docx-xlsx-tono-chigai.adoc).
 Interop is proven with the originals' own eyes: openpyxl reads what this
 engine writes, **including the computed values** it cannot produce itself.
-See the [Python manual](https://github.com/aiseed-dev/officework/blob/main/docs/en/python-manual.adoc)
+See the [Python manual](https://github.com/aiseed-dev/office/blob/main/docs/en/python-manual.adoc)
 for the details and the deliberate differences.
 
 ## Why the engines exist

@@ -221,7 +221,7 @@ packaging/macos/setup-ci-secrets.sh ~/Downloads/AuthKey_XXXX.p8 <Issuer ID>
 
 入った物は**名前だけ**ここで見られる(中身は二度と見られない):
 
-<https://github.com/aiseed-dev/officework/settings/secrets/actions>
+<https://github.com/aiseed-dev/office/settings/secrets/actions>
 
 === 入る秘密(名前だけ)
 
@@ -267,13 +267,13 @@ GitHub の macOS の機械が、手元と**同じスクリプト**(link:../packa
 
 === 1. 秘密が入っているか(名前だけ)
 
-<https://github.com/aiseed-dev/officework/settings/secrets/actions>
+<https://github.com/aiseed-dev/office/settings/secrets/actions>
 
 `MAC_CERT_P12` `MAC_CERT_PASSWORD` `MAC_API_KEY_P8` ``MAC_API_KEY_ID ```MAC_API_ISSUER_ID` の5つが並んでいれば足りている(中身は見えない)。
 
 === 2. 手で回す
 
-<https://github.com/aiseed-dev/officework/actions/workflows/release.yml>
+<https://github.com/aiseed-dev/office/actions/workflows/release.yml>
 
 右の *Run workflow* を押す。
 押す前に:
@@ -353,12 +353,12 @@ xattr -p com.apple.quarantine ~/Downloads/aiseed-office-*.dmg
 **間違って公開した / 名前が変な Release になったとき**も、消せば済む。
 **Release とタグは別物**なので、2つとも消す。
 
-. *Release を消す* — <https://github.com/aiseed-dev/officework/releases> でその Release を開き、右上の *ゴミ箱*(Delete)
+. *Release を消す* — <https://github.com/aiseed-dev/office/releases> でその Release を開き、右上の *ゴミ箱*(Delete)
 . *タグを消す* — Release を消してもタグは残る。普通の git でよい:
 
    sh git push origin :refs/tags/<名前>
 
-   画面からなら <https://github.com/aiseed-dev/officework/tags> のその行の *…* → *Delete tag*
+   画面からなら <https://github.com/aiseed-dev/office/tags> のその行の *…* → *Delete tag*
 
 [NOTE]
 ====
@@ -543,7 +543,7 @@ openssl pkcs12 -in Certificates.p12 -info -nokeys -noout -passin stdin
 
 *入れる場所はここ*(直に開ける):
 
-<https://github.com/aiseed-dev/officework/settings/secrets/actions>
+<https://github.com/aiseed-dev/office/settings/secrets/actions>
 
 画面から辿るなら:
 

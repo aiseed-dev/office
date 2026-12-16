@@ -252,9 +252,9 @@ def circular():
 
     p = d.add_paragraph("詳しい資料: ")
     if hasattr(p, "add_external_hyperlink"):
-        p.add_external_hyperlink("https://github.com/aiseed-dev/officework", "officework の置き場")
+        p.add_external_hyperlink("https://github.com/aiseed-dev/office", "officework の置き場")
     else:
-        r = p.add_run("https://github.com/aiseed-dev/officework")
+        r = p.add_run("https://github.com/aiseed-dev/office")
         r.font.color.rgb = RGBColor(0x05, 0x63, 0xC1)
         r.underline = True
         SKIPPED.append("リンクの挿入(この版の python-docx に口が無いので、字と色で代用)")

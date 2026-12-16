@@ -19,6 +19,6 @@
     </p>
   </description>
   <launchable type="desktop-id">dev.aiseed.office.desktop</launchable>
-  <url type="homepage">https://github.com/aiseed-dev/officework</url>
+  <url type="homepage">https://github.com/aiseed-dev/office</url>
   <content_rating type="oars-1.1"/>
 </component>

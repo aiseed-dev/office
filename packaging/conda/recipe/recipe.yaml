@@ -48,9 +48,9 @@ tests:
       - python -c "from officework import sheet, doc, calc, tex"
 
 about:
-  homepage: https://github.com/aiseed-dev/officework
-  repository: https://github.com/aiseed-dev/officework
-  documentation: https://github.com/aiseed-dev/officework/blob/main/docs/python-manual.md
+  homepage: https://github.com/aiseed-dev/office
+  repository: https://github.com/aiseed-dev/office
+  documentation: https://github.com/aiseed-dev/office/blob/main/docs/python-manual.md
   license: AGPL-3.0-or-later
   license_file:
     - LICENSE

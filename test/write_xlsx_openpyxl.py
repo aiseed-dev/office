@@ -84,7 +84,7 @@ def quote():
     ws["A5"].font = Font(size=12, bold=True, underline="single")
 
     ws["E5"] = "aiseed"
-    ws["E5"].hyperlink = "https://github.com/aiseed-dev/officework"
+    ws["E5"].hyperlink = "https://github.com/aiseed-dev/office"
     ws["E5"].font = Font(color="0563C1", underline="single")
     ws["E6"] = "担当: 営業部"
 

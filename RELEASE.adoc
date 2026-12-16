@@ -3,7 +3,7 @@
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
 
 To try it: the engine installs with `pip install officework`. The app (aiseed
-office) is on https://github.com/aiseed-dev/officework/releases[GitHub Releases].
+office) is on https://github.com/aiseed-dev/office/releases[GitHub Releases].
 
 This is the engine release after 0.10.0 and the app release after
 0.1.0-alpha.11.
@@ -111,7 +111,7 @@ Some changes break what worked in 0.9.0. They are listed under
 
 **Plenty is still broken.** There is a list of what we know about below.
 Please report what breaks at
-https://github.com/aiseed-dev/officework/issues[the GitHub issues].
+https://github.com/aiseed-dev/office/issues[the GitHub issues].
 
 == Python macros
 

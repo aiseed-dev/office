@@ -46,7 +46,7 @@ Unlike openpyxl and python-docx, the same code also calculates the formulas and 
 You watch the result, finish it by hand, and drive a live workbook from Python.
 
 The app is under development.
-It is in test release. Builds for Mac, Windows and Linux are on https://github.com/aiseed-dev/officework/releases[GitHub Releases] (0.1.0-alpha.12 today). Please report what is broken in https://github.com/aiseed-dev/officework/issues[Issues]. The engine installs with `pip install officework`. Building from source is described below.
+It is in test release. Builds for Mac, Windows and Linux are on https://github.com/aiseed-dev/office/releases[GitHub Releases] (0.1.0-alpha.12 today). Please report what is broken in https://github.com/aiseed-dev/office/issues[Issues]. The engine installs with `pip install officework`. Building from source is described below.
 
 There are two editors: *writer* for documents and *calc* for spreadsheets. You open a folder and edit both in tabs of the same window (link:docs/en/writer-manual.adoc[writer manual], link:docs/en/calc-manual.adoc[calc manual]).
 
@@ -181,11 +181,11 @@ $ pip install officework      # everything except the GUI (a 30 MB download)
 **The current engine release is 0.11.0, and plenty in it is still broken.** The gaps
 we know about are listed in the link:RELEASE.adoc[release notes]. Please
 report what breaks at
-https://github.com/aiseed-dev/officework/issues[the issues].
+https://github.com/aiseed-dev/office/issues[the issues].
 
 That is enough to read and write xlsx and docx. Driving a running app from Python, and the MCP server that lets an AI do the same, are in the same package.
 
-*The desktop app (aiseed office) is on https://github.com/aiseed-dev/officework/releases[GitHub Releases].* Choose the file for your machine from the table below. If the engine is already installed, the two connect as they are.
+*The desktop app (aiseed office) is on https://github.com/aiseed-dev/office/releases[GitHub Releases].* Choose the file for your machine from the table below. If the engine is already installed, the two connect as they are.
 
 [NOTE]
 ====

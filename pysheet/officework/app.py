@@ -76,7 +76,7 @@ _HOWTO = (
     "画面(aiseed office)がこの機械に入っていません。\n"
     "この pip の荷物は docx / xlsx のファイル操作エンジンで、\n"
     "画面は別に配っています:\n"
-    "  https://github.com/aiseed-dev/officework/releases\n"
+    "  https://github.com/aiseed-dev/office/releases\n"
     "  (Linux は .deb / Flatpak、mac は .dmg、Windows は setup.exe)\n\n"
     "別の場所に入れてあるなら、OFFICEWORK_AISEED_OFFICE に径路を入れてください。\n\n"
     "ファイルを触るだけなら画面は要りません:\n"

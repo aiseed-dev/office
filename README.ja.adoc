@@ -46,7 +46,7 @@ openpyxl や python-docx と違い、同じコードで数式を計算し、Word
 自動化の結果を目で確かめ、手で仕上げ、起動中のブックを Python から直に操れます。
 
 アプリは開発中です。
-試験公開の段階です。Mac・Windows・Linux の版を https://github.com/aiseed-dev/officework/releases[GitHub の Releases] に置いています(いまは 0.1.0-alpha.12)。壊れている所は https://github.com/aiseed-dev/officework/issues[Issues] に書いてください。エンジンは `pip install officework` で入ります。ソースから組む手順は下の「組む」にあります。
+試験公開の段階です。Mac・Windows・Linux の版を https://github.com/aiseed-dev/office/releases[GitHub の Releases] に置いています(いまは 0.1.0-alpha.12)。壊れている所は https://github.com/aiseed-dev/office/issues[Issues] に書いてください。エンジンは `pip install officework` で入ります。ソースから組む手順は下の「組む」にあります。
 
 編集画面は2つあります。文書編集の *writer* と表計算の *calc* で、フォルダーを開いて、どちらも同じウィンドウのタブで編集します(link:docs/ja/writer-manual.adoc[writer の手引き]・link:docs/ja/calc-manual.adoc[calc の手引き])。
 
@@ -186,13 +186,13 @@ $ pip install officework      # 画面以外の一式が入ります(30MB)
 
 **エンジンのいまの版は 0.11.0 です。まだ直っていない所が多くあります。**
 分かっている穴は link:RELEASE.ja.adoc[リリースノート]に書いてあります。
-壊れている所は https://github.com/aiseed-dev/officework/issues[issue] へ
+壊れている所は https://github.com/aiseed-dev/office/issues[issue] へ
 書いてください。
 
 xlsx / docx を読み書きする所までは、これだけで足ります。
 動いているアプリを Python から操る仕組みと、AI に操作させる MCP サーバーも同じパッケージに入っています。
 
-*デスクトップ版のアプリ(aiseed office)は、https://github.com/aiseed-dev/officework/releases[GitHub の Releases] にあります。*
+*デスクトップ版のアプリ(aiseed office)は、https://github.com/aiseed-dev/office/releases[GitHub の Releases] にあります。*
 下の表から、使うパソコンに合うファイルを選びます。
 エンジンを先に入れてあれば、そのまま繋がって動きます。
 

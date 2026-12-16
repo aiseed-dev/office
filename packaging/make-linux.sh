@@ -92,7 +92,7 @@ Priority: optional
 Architecture: amd64
 Depends: libxkbcommon0, libxkbcommon-x11-0, libxcb1, libxcb-xkb1, libfontconfig1, bubblewrap
 Recommends: fonts-noto-cjk, python3
-Maintainer: aiseed-dev <https://github.com/aiseed-dev/officework>
+Maintainer: aiseed-dev <https://github.com/aiseed-dev/office>
 Description: aiseed office — 表計算と文書(Python でマクロが書ける)
  xlsx と docx を読み書きする、ネイティブの表計算とワープロ。
  .py を ~/.config/aiseed-office/funcs に置くと、セルから日本語の関数として

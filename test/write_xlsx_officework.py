@@ -64,7 +64,7 @@ def quote():
 
     c = ws.cell(5, 5)
     c.value = "aiseed"
-    c.hyperlink = "https://github.com/aiseed-dev/officework"
+    c.hyperlink = "https://github.com/aiseed-dev/office"
     c.font = Font(color="0563C1", underline="single")
     ws.cell(6, 5).value = "担当: 営業部"
 

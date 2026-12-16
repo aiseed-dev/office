@@ -108,7 +108,7 @@ aiseed office opens the Word and Excel files you receive and shows and prints th
 
 Open the same file in both and compare. Anyone can check it.
 
-Source (AGPL): github.com/aiseed-dev/officework
+Source (AGPL): github.com/aiseed-dev/office
 ----
 
 日本語:
@@ -119,7 +119,7 @@ aiseed office は、受け取った Word と Excel のファイルを、Word や
 同じファイルを両方で開いて並べれば、誰でも確かめられます。
 
 コードは全部公開しています(AGPL)。
-github.com/aiseed-dev/officework
+github.com/aiseed-dev/office
 ----
 
 === 比較の写真(1 回目は名古屋市立大学の物品借用願)
@@ -155,7 +155,7 @@ Progress, {date}: {n} of 288 public Japanese government forms (docx) now match W
 
 This week's fix: {one kind of mismatch, in one line}.
 
-The list of forms and how we compare: github.com/aiseed-dev/officework
+The list of forms and how we compare: github.com/aiseed-dev/office
 ----
 
 日本語:
@@ -205,7 +205,7 @@ aiseed office {version} is out.
 - {fix 2}
 - {fix 3}
 
-Mac, Windows, Linux: github.com/aiseed-dev/officework/releases
+Mac, Windows, Linux: github.com/aiseed-dev/office/releases
 Python: pip install officework
 ----
 
@@ -218,7 +218,7 @@ aiseed office {version} を出しました。
 - {直した物 2}
 - {直した物 3}
 
-Mac・Windows・Linux: github.com/aiseed-dev/officework/releases
+Mac・Windows・Linux: github.com/aiseed-dev/office/releases
 Python から: pip install officework
 ----
 
@@ -269,7 +269,7 @@ Flet の質問、作った物の紹介、日本語で困った話(書体の出�
 Python のファイル 1 枚(200 行ほど)です。サーバーでは flet run --web を systemd で動かし、nginx から 127.0.0.1:8550 へ渡しています(WebSocket を通すために Upgrade と Connection のヘッダーを付けています)。
 
 コードと動かし方はここにあります。
-github.com/aiseed-dev/officework/tree/main/web
+github.com/aiseed-dev/office/tree/main/web
 ----
 
 2 つ目(日本語の書体の手当て。同じことで困る人がいるので、先に出してもよい):
@@ -280,7 +280,7 @@ Flet の Web で、「、」「。」が字の中央に寄って出る件です�
 Flutter は日本語の書体を持たず、字ごとに Google の Noto から補います。どの Noto(日本語・簡体字・繁体字・韓国語)で補うかはブラウザの言語設定で決まり、アプリからは指定できません。日本語以外の設定のブラウザで開くと、繁体字用の字形になります。
 
 手当てとして、assets/index.html(Flet の index.html の写し)で、Flutter が動き出す前に navigator.language を ja にしています。足したのは 1 か所です。
-github.com/aiseed-dev/officework/blob/main/web/assets/index.html
+github.com/aiseed-dev/office/blob/main/web/assets/index.html
 
 Flet の版を上げたら index.html を写し直す必要があるので、Flet 側に言語を指定する設定があれば、この手当ては要らなくなります。
 ----
@@ -368,12 +368,12 @@ Step one: put Debian on the development and planning teams' machines.
 
 ----
 ありがとうございます。そのファイル(または空にした物)を GitHub の Issues に付けていただけると、原因を調べて直します。直したら、ここに書きます。
-github.com/aiseed-dev/officework/issues
+github.com/aiseed-dev/office/issues
 ----
 
 ----
 Thank you. If you can attach the file (or a blank copy) to a GitHub issue, we will find the cause and fix it, and reply here when it is done.
-github.com/aiseed-dev/officework/issues
+github.com/aiseed-dev/office/issues
 ----
 
 「LibreOffice と何が違うのか」に:
@@ -400,7 +400,7 @@ It is built from published software, LibreOffice among them. The difference is t
 = 手元の様式で確かめる手順
 
 1. aiseed office を入れます(Mac・Windows・Linux)。
-   github.com/aiseed-dev/officework/releases
+   github.com/aiseed-dev/office/releases
 
 2. お使いの様式(docx)を、Word と aiseed office の両方で開きます。
 

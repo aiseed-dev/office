@@ -401,7 +401,7 @@ jobs:
             **浮かせた図の周りの文字列の折り返しを、Word と同じにしました。** 「テキストの前面」の
             図は文字の上に描きます。
 
-            変わった物の一覧は [RELEASE.ja.adoc](https://github.com/aiseed-dev/officework/blob/main/RELEASE.ja.adoc) にあります。
+            変わった物の一覧は [RELEASE.ja.adoc](https://github.com/aiseed-dev/office/blob/main/RELEASE.ja.adoc) にあります。
 
             ### 0.1.0-alpha.7 で変わった物
 
@@ -423,7 +423,7 @@ jobs:
             印刷するページの形で出します。前のように直すときは、settings.toml に
             `docx_edit = "1"` や `xlsx_edit = "1"` と書きます。
 
-            変わった物の一覧は [RELEASE.ja.adoc](https://github.com/aiseed-dev/officework/blob/main/RELEASE.ja.adoc) にあります。
+            変わった物の一覧は [RELEASE.ja.adoc](https://github.com/aiseed-dev/office/blob/main/RELEASE.ja.adoc) にあります。
 
             ### 0.1.0-alpha.6 で変わった物
 
@@ -441,7 +441,7 @@ jobs:
             埋めた履歴書の写真が枠に隠れていたのと、Word のパンフレットの写真の
             大きさと、本文の後ろの図形が写真を隠していたのを直しました。
 
-            変わった物の一覧は [RELEASE.ja.adoc](https://github.com/aiseed-dev/officework/blob/main/RELEASE.ja.adoc) にあります。
+            変わった物の一覧は [RELEASE.ja.adoc](https://github.com/aiseed-dev/office/blob/main/RELEASE.ja.adoc) にあります。
 
             ### 0.1.0-alpha.5 で変わった物
 
@@ -460,7 +460,7 @@ jobs:
             過ぎた時間を計算します。旅行の日程表のように、場所ごとの時刻が混ざる表に
             使えます。
 
-            変わった物の一覧は [RELEASE.ja.adoc](https://github.com/aiseed-dev/officework/blob/main/RELEASE.ja.adoc) にあります。
+            変わった物の一覧は [RELEASE.ja.adoc](https://github.com/aiseed-dev/office/blob/main/RELEASE.ja.adoc) にあります。
 
             ### 0.1.0-alpha.4 で変わった物
 
@@ -543,12 +543,12 @@ jobs:
 
             ただし **Windows で窓が開くところは人の目で見ていません**。
             開かない・おかしいときは
-            [Issues](https://github.com/aiseed-dev/officework/issues) に
+            [Issues](https://github.com/aiseed-dev/office/issues) に
             書いてもらえると助かります。
 
             ### アルファです
 
             見つかった不具合は
-            [Issues](https://github.com/aiseed-dev/officework/issues) へ。
+            [Issues](https://github.com/aiseed-dev/office/issues) へ。
             エンジン(Python から使う `officework` パッケージ)は別に
             [PyPI](https://pypi.org/project/officework/) で配っています。

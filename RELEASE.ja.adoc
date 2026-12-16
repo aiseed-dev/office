@@ -3,7 +3,7 @@
 English: link:RELEASE.adoc[RELEASE.adoc]
 
 試すには: エンジンは `pip install officework` で入ります。アプリ(aiseed office)は
-https://github.com/aiseed-dev/officework/releases[GitHub Releases] にあります。
+https://github.com/aiseed-dev/office/releases[GitHub Releases] にあります。
 
 エンジンは 0.10.0 の次、アプリは 0.1.0-alpha.11 の次の版です。
 
@@ -92,7 +92,7 @@ Linux では、マクロはサンドボックスの中で動きます。
 並べました。
 
 **まだ直っていない所はたくさんあります。** 分かっている物を下に並べました。
-壊れている所は https://github.com/aiseed-dev/officework/issues[GitHub の Issues] に
+壊れている所は https://github.com/aiseed-dev/office/issues[GitHub の Issues] に
 知らせてください。
 
 == Python のマクロ

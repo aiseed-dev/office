@@ -69,8 +69,8 @@ aiseed-office = "officework.app:main"
 officework-mcp = "officework.mcp:main"
 
 [project.urls]
-Homepage = "https://github.com/aiseed-dev/officework"
-Source = "https://github.com/aiseed-dev/officework"
+Homepage = "https://github.com/aiseed-dev/office"
+Source = "https://github.com/aiseed-dev/office"
 
 [tool.maturin]
 # エンジン(Rust)は officework._sheet、橋(純 Python)は officework/ をそのまま同梱
