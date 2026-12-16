@@ -4310,6 +4310,9 @@ pub fn layout_doc(d: &kumihan::Document, opts: &DocOpts, run_fonts: &[(String, V
     let raw = page;
     // An odt's header or footer is measured with the styles under its paragraphs
     let push = |hf: &kumihan::HeadFoot, pg: &kumihan::PageSetup, footer: bool| -> f32 {
+        if d.vertical {
+            return if footer { pg.bottom_mm } else { pg.top_mm };
+        }
         if d.odf_source && !hf.blocks.is_empty() {
             kumihan::hf_push_mm(&kumihan::hf_composed(hf, base_pt, d), pg, d.font.as_deref(), d.font_latin.as_deref(), base_pt, footer, &sty)
         } else {

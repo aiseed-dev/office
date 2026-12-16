@@ -885,6 +885,17 @@ pub fn vertical_okuri_em(name: Option<&str>) -> Option<f32> {
         .then_some(1.714)
 }
 
+/// **How much narrower bold Yu Mincho runs in a vertical section (em).** MEASURED on Word for
+/// Microsoft 365's PDFs (Windows 11, 2026-12-16): a bold run of Yu Mincho, which Word draws
+/// from the regular face with a synthetic bold, advances 0.982 em a character in a column
+/// (28 pt with 4 pt spacing: 31.5 pt apart; 54 pt with 10 and 14 pt spacing: 63.0 and 67.0 pt;
+/// 34 pt with none: 33.3 pt; 60 pt: two characters 137.8 pt), while a regular run advances
+/// 1.000 em. ECMA-376 17.3.2.35 gives the spacing added after a character and says nothing of
+/// the advance of a bold one. Horizontal text was not measured.
+pub fn vertical_bold_shrink_em() -> f32 {
+    0.018
+}
+
 /// [`vertical_okuri_em`] for a run: `run` is the face the run names, which the paper has
 /// already replaced by the stand-in of the paragraph's face (`para`) when it could not draw
 /// it, so a run that carries the stand-in of `para` counts as `para`'s own face

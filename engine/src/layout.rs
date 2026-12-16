@@ -1849,6 +1849,25 @@ pub(super) fn lh_of(para: &Paragraph, frame: &Frame, base: f32, font: Option<&st
     }
 }
 
+/// `para` with the narrower advance of its bold Yu Mincho runs in a column
+/// ([`crate::font::vertical_bold_shrink_em`]), or `None` when no run is one
+fn vertical_bold(para: &Paragraph, pfont: Option<&str>, base: f32) -> Option<Paragraph> {
+    let hit = |r: &Run| {
+        r.fmt.bold && crate::font::vertical_okuri_em_of_run(r.font.as_deref().or(pfont), pfont).is_some()
+    };
+    if !para.runs.iter().any(hit) {
+        return None;
+    }
+    let mut q = para.clone();
+    let scale = para_scale(&q);
+    for r in &mut q.runs {
+        if hit(r) {
+            r.fmt.spacing_pt -= crate::font::vertical_bold_shrink_em() * r.pt(base * scale);
+        }
+    }
+    Some(q)
+}
+
 /// The height of a line of the body, which is the width of its column in a vertical document.
 /// A single line of a face measured in vertical Word documents
 /// ([`crate::font::vertical_okuri_em`]) has its own height there; everything else keeps the
@@ -2273,6 +2292,9 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                 } else {
                     para
                 };
+                // Bold Yu Mincho in a vertical section (see `font::vertical_bold_shrink_em`)
+                let para_eff_vbold = doc.vertical.then(|| vertical_bold(para, pfont.as_deref(), base)).flatten();
+                let para = para_eff_vbold.as_ref().unwrap_or(para);
                 let marker = match para.list {
                     ListKind::None => {
                         // A heading restarts the numbering of a list without a `list_id`
@@ -4827,6 +4849,8 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                     } else {
                         para
                     };
+                    let vbold = tate.then(|| vertical_bold(para_br, pfont.as_deref(), pbase)).flatten();
+                    let para_br = vbold.as_ref().unwrap_or(para_br);
                     let mut kore = break_para(para_br, m, inner, mk.as_deref(), hyphenate, notes, pbase, tsume, moji,
                                               doc.wrap_trail_spaces, &doc.kinsoku_rules);
                     // The pictures that stand in the lines of the text
