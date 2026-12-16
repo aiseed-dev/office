@@ -29,7 +29,7 @@ The window must be installed on the machine: aiseed office, from the releases pa
 
 . the file that the environment variable `OFFICEWORK_AISEED_OFFICE` names (use this for an app in another folder, or for a build you made yourself)
 . the `target/release` folder of the source tree, when you use officework from the source
-. the `PATH`
+. the `PATH`. The command `aiseed-office` that pip installs with officework has the same name as the app. It only starts the app, so `run` passes over it and goes on to the next folder.
 . on macOS, the app in the usual places for a .dmg
 
 When it finds none, `run` prints how to install the app and ends before Flet starts.
@@ -115,7 +115,7 @@ Give it `expand=True` or a `height` to choose its size.
 |===
 |Event |When |`e.data`
 
-|`on_change` |A value in `watch` is confirmed. A paste is one event. Changes made with `set` and `write_df` are not sent. |The changed range as text: `"C5"`, or `"B2:D9"` after a paste
+|`on_change` |A value in `watch` is confirmed. A paste is one event. Changes made with `set`, `write_df` and `write_array` are not sent. |The changed range as text: `"C5"`, or `"B2:D9"` after a paste
 |`on_select` |The selection changes. It is sent only when a handler is set. |The selected range as text
 |`on_warning` |A workbook with more than one sheet is saved as csv. |A list of strings (`list[str]`) with one sentence
 |===
@@ -148,8 +148,14 @@ Call them with `await` in an `async def` handler.
 |`await set(range, values)` |Writes `values` from the first cell of `range`. A value is one cell, a list of values is one row, and a list of lists is the rows. Text that starts with `=` is a formula. Formats stay. One call is one undo step. Returns the number of cells written.
 |`await read_df(range=None, header=True)` |Returns the range (the used range when `None`) as a DataFrame. With `header`, the first row names the columns. The result is a `polars.DataFrame` when polars is installed.
 |`await write_df(df, at="A1", header=True)` |Writes a DataFrame (polars, pyarrow or pandas) from `at`, with the column names first when `header` is true. Formats stay. Returns `(rows, columns)` written, the header row counted. A protected sheet refuses it.
+|`await write_array(arr, at="A1")` |Writes a numpy array from `at`. A two-dimensional array is written as its rows, and a one-dimensional array as one column. Formats stay. One call is one undo step. Returns `(rows, columns)` written.
+|`await read_array(range)` |Returns the calculated values of `range` as a numpy array. The type is `int64` when every cell holds a whole number, `float64` when every cell holds a number, `bool` when every cell holds a logical value, and `object` otherwise. An empty cell is `None`, and it makes the type `object`. When numpy is not installed, the list of rows is returned.
 |`await save(path=None)` |Saves to `path`, or to the file that was opened. Returns the path. When the extension of `path` is `.csv`, it writes only the values of the sheet on view and returns `path`. When the workbook has more than one sheet, `on_warning` is sent.
 |===
+
+After `save(path)` the workbook is tied to `path`.
+The next `save()` and Ctrl+S write that file.
+A csv is the exception: the workbook stays tied to the file it was tied to before.
 
 [source,python]
 ----
@@ -205,7 +211,10 @@ It is not enlarged beyond 100 %.
 
 `on_change` is sent about one second after typing stops.
 It carries no data.
-Changes made with `set_adoc` are not sent.
+Typing into a fill-in field of the document is a change too.
+
+Changes that the program makes itself are not sent.
+These are the changes made with `set_adoc`, `fill`, `replace_blocks`, `insert_blocks` and `delete_blocks`.
 
 `on_warning` is sent when a save writes a text format.
 `e.data` is a list of strings (`list[str]`).
@@ -237,6 +246,48 @@ A failure such as a missing file or a write error still raises an exception as b
 |`await get_warnings()` |Returns the notes the reader made when the file was opened as a list of strings. The list is empty when there are none. They include a font that was replaced. The strings stay in the language the engine writes them in. `on_warning` does not send them.
 |`await save(path=None)` |Saves to `path`, or to the file that was opened. Returns the path. When a text format is saved, `on_warning` is sent.
 |===
+
+After `save(path)` the document is tied to `path`.
+The next `save()` and Ctrl+S write that file.
+
+=== Blocks and fields
+
+A document is a sequence of blocks, such as a heading, a paragraph or a table.
+The block methods read and write a part of the document as AsciiDoc, so a long document does not have to be read whole.
+They are the methods of the same names of `officework.doc.Doc` (link:python-manual.adoc[the Python manual], "Blocks").
+Here they are coroutines, and `block_count` is a method.
+
+[cols="2,3"]
+|===
+|Method |What it does
+
+|`await block_count()` |Returns the number of blocks. The blocks are numbered from 0.
+|`await outline()` |Returns the headings as `[(number, level, text), ...]`. The title of the document is level 0.
+|`await blocks(start, end=None)` |Returns blocks `start` to `end`, both included, as `[(number, stamp, AsciiDoc), ...]`. Without `end` it returns the one block `start`.
+|`await find_blocks(text)` |Returns the blocks that contain `text` as `[(number, the text around it), ...]`.
+|`await replace_blocks(start, end, adoc, stamps=None)` |Replaces blocks `start` to `end` with `adoc`, which may hold any number of blocks. One call is one undo step. Returns the number of blocks put in.
+|`await insert_blocks(at, adoc)` |Inserts `adoc` before block `at`. When `at` is the number of blocks, it is added at the end. Returns the number of blocks put in.
+|`await delete_blocks(start, end=None, stamps=None)` |Deletes blocks `start` to `end`. Without `end` it deletes the one block `start`. Returns the number of blocks deleted.
+|`await fields()` |Returns the named fill-in fields as `[(name, text), ...]`, in the order of the document. A field that has no name is not listed.
+|`await fill(name, value)` |Writes `value` into every field named `name`. Returns the number of fields written. A name that no field has raises `KeyError`.
+|===
+
+`blocks` returns a stamp with every block.
+Pass the stamps to `replace_blocks` or `delete_blocks` as a list, and the call raises `RuntimeError` when one of those blocks was changed after it was read.
+Without `stamps` the blocks are written whatever happened to them.
+A block number that the document does not have raises `RuntimeError` too.
+
+[source,python]
+----
+async def update(e):
+    n = await doc.block_count()
+    number, stamp, text = (await doc.blocks(n - 1))[0]
+    await doc.replace_blocks(number, number, "Next meeting: 24 September.\n", stamps=[stamp])
+    await doc.insert_blocks(n, "Sent by the office.\n")
+    for name, text in await doc.fields():
+        print(name, text)
+    await doc.fill("customer", "Sample Trading K.K.")
+----
 
 === Saving a docx
 

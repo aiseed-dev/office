@@ -30,7 +30,7 @@ aiseed office を、プロジェクトのリリースのページから入れま
 
 . 環境変数 `OFFICEWORK_AISEED_OFFICE` が指すファイル(別の場所に入れたアプリや、自分で組んだ版に使います)
 . ソースの木の `target/release` フォルダー(ソースから officework を使っているとき)
-. `PATH`
+. `PATH`。pip が officework と一緒に入れるコマンド `aiseed-office` は、アプリと同じ名前です。これはアプリを起動するだけのコマンドなので、`run` はこれを飛ばして、次のフォルダーを探します。
 . macOS では、.dmg を入れる普通の場所のアプリ
 
 どれにも無いときは、入れ方を表示して、Flet を起動する前に終わります。
@@ -117,7 +117,7 @@ Column の中やページに直接置いた `Sheet` は、`expand` も `height` 
 |===
 |イベント |いつ |`e.data`
 
-|`on_change` |`watch` の範囲の値が確定したとき。貼り付けは 1 回のイベントです。`set` と `write_df` の変更は送りません。 |変わった範囲の文字。`"C5"`、貼り付けなら `"B2:D9"`
+|`on_change` |`watch` の範囲の値が確定したとき。貼り付けは 1 回のイベントです。`set`、`write_df`、`write_array` の変更は送りません。 |変わった範囲の文字。`"C5"`、貼り付けなら `"B2:D9"`
 |`on_select` |選択が変わったとき。ハンドラーを付けたときだけ送ります。 |選んだ範囲の文字
 |`on_warning` |複数のシートがあるブックを csv で保存したとき。 |文字列のリスト(`list[str]`)。1 つの文が入ります。
 |===
@@ -151,8 +151,14 @@ csv に保存しても、ブックは開いたファイルのままで、次の 
 |`await set(range, values)` |`range` の最初のセルから `values` を書きます。値 1 つは 1 セル、値のリストは 1 行、リストのリストは複数の行です。`=` で始まる文字列は数式です。書式は変わりません。1 回の呼び出しが元に戻す操作の 1 回分です。書いたセルの数を返します。
 |`await read_df(range=None, header=True)` |範囲(`None` なら使っている範囲)を DataFrame で返します。`header` が真なら、最初の行を列の名前にします。polars が入っていれば `polars.DataFrame` で返します。
 |`await write_df(df, at="A1", header=True)` |DataFrame(polars、pyarrow、pandas)を `at` から書きます。`header` が真なら、列の名前を先に書きます。書式は変わりません。書いた `(行数, 列数)` を、見出しの行も数えて返します。保護したシートには書けません。
+|`await write_array(arr, at="A1")` |numpy の配列を `at` から書きます。2 次元の配列は行の並びとして書き、1 次元の配列は 1 列に書きます。書式は変わりません。1 回の呼び出しが元に戻す操作の 1 回分です。書いた `(行数, 列数)` を返します。
+|`await read_array(range)` |`range` の計算した値を、numpy の配列で返します。型は、どのセルも整数なら `int64`、どのセルも数値なら `float64`、どのセルも論理値なら `bool`、それ以外は `object` です。空のセルは `None` で、型は `object` になります。numpy が入っていないときは、行のリストを返します。
 |`await save(path=None)` |`path` に保存します。省略すると、開いたファイルに保存します。保存したパスを返します。`path` の拡張子が `.csv` のときは、いま表示しているシートの値だけを書き、`path` を返します。複数のシートがあるときは、`on_warning` を送ります。
 |===
+
+`save(path)` の後、ブックは `path` のファイルに結び付きます。
+次の `save()` と Ctrl+S は、そのファイルに書きます。
+csv だけは別で、ブックは前に結び付いていたファイルのままです。
 
 [source,python]
 ----
@@ -209,7 +215,10 @@ run(main)
 
 `on_change` は、入力が止まってから約 1 秒後に送ります。
 データは付きません。
-`set_adoc` による変更は送りません。
+文書の記入欄への入力も、変更です。
+
+プログラムが自分で行った変更は送りません。
+`set_adoc`、`fill`、`replace_blocks`、`insert_blocks`、`delete_blocks` による変更です。
 
 `on_warning` は、テキスト形式で保存したときに送ります。
 `e.data` は、文字列のリスト(`list[str]`)です。
@@ -243,6 +252,48 @@ docx・odt・adoc に保存したときは送りません。
 |`await get_warnings()` |ファイルを開いたときにリーダーが書き留めた注記を、文字列のリストで返します。注記が無ければ空のリストです。書体の置き換えなども入ります。文字列は、エンジンが作る言語のままです。`on_warning` では送りません。
 |`await save(path=None)` |`path` に保存します。省略すると、開いたファイルに保存します。保存したパスを返します。テキスト形式で保存したときは、`on_warning` を送ります。
 |===
+
+`save(path)` の後、文書は `path` のファイルに結び付きます。
+次の `save()` と Ctrl+S は、そのファイルに書きます。
+
+=== ブロックと記入欄
+
+文書は、見出し、段落、表などのブロックの並びです。
+ブロックのメソッドは、文書の一部を AsciiDoc で読み書きします。長い文書を全部読む必要がありません。
+`officework.doc.Doc` の同じ名前のメソッドと同じ働きです(link:python-manual.adoc[Python の手引き]の「ブロック」)。
+ここではコルーチンで、`block_count` もメソッドです。
+
+[cols="2,3"]
+|===
+|メソッド |働き
+
+|`await block_count()` |ブロックの数を返します。ブロックの番号は 0 から始まります。
+|`await outline()` |見出しを `[(番号, レベル, 文字列), ...]` で返します。文書の題はレベル 0 です。
+|`await blocks(start, end=None)` |`start` から `end` まで(両端を含みます)のブロックを、`[(番号, 照合の字, AsciiDoc), ...]` で返します。`end` を省略すると、`start` の 1 つだけを返します。
+|`await find_blocks(text)` |`text` を含むブロックを、`[(番号, 前後の文字列), ...]` で返します。
+|`await replace_blocks(start, end, adoc, stamps=None)` |`start` から `end` までのブロックを、`adoc` に置き換えます。`adoc` のブロックは、いくつでもかまいません。1 回の呼び出しが元に戻す操作の 1 回分です。入れたブロックの数を返します。
+|`await insert_blocks(at, adoc)` |`adoc` を、ブロック `at` の前に入れます。`at` がブロックの数のときは、最後に足します。入れたブロックの数を返します。
+|`await delete_blocks(start, end=None, stamps=None)` |`start` から `end` までのブロックを削除します。`end` を省略すると、`start` の 1 つだけを削除します。削除したブロックの数を返します。
+|`await fields()` |名前の付いた記入欄を、文書の順に `[(名前, 文字列), ...]` で返します。名前の無い記入欄は入りません。
+|`await fill(name, value)` |`name` という名前の記入欄のすべてに、`value` を書きます。書いた記入欄の数を返します。その名前の記入欄が無いときは `KeyError` になります。
+|===
+
+`blocks` は、ブロックごとに照合の字を返します。
+照合の字をリストにして `replace_blocks` か `delete_blocks` に渡すと、読んだ後にそのブロックが変わっていたとき、`RuntimeError` になります。
+`stamps` を渡さないときは、ブロックがどう変わっていても書きます。
+文書に無い番号を渡したときも `RuntimeError` になります。
+
+[source,python]
+----
+async def update(e):
+    n = await doc.block_count()
+    number, stamp, text = (await doc.blocks(n - 1))[0]
+    await doc.replace_blocks(number, number, "次の会議は 9 月 24 日です。\n", stamps=[stamp])
+    await doc.insert_blocks(n, "事務局から送りました。\n")
+    for name, text in await doc.fields():
+        print(name, text)
+    await doc.fill("客先", "サンプル商事株式会社")
+----
 
 === docx の保存
 

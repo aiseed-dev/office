@@ -185,9 +185,44 @@ impl Writer {
         Ok(p)
     }
 
+    /// What a change is measured by: the AsciiDoc of the document and the text
+    /// in its fill-in fields. The AsciiDoc holds a field (its name and kind)
+    /// but not what was typed into it, so the text of every run of a field is
+    /// added, in the body and in the table cells
+    fn part_hash(&self) -> u64 {
+        let mut text = kumihan::adoc::write(&self.doc);
+        let tables = self.doc.tables().flat_map(|t| t.all_paragraphs());
+        for p in self.doc.paragraphs().chain(tables) {
+            for r in p.runs.iter().filter(|r| r.fmt.sdt.is_some()) {
+                text.push('\u{0}');
+                text.push_str(&r.text);
+            }
+        }
+        for (name, value) in self.doc.odf_fields() {
+            text.push('\u{0}');
+            text.push_str(&name);
+            text.push('\u{1}');
+            text.push_str(&value);
+        }
+        hash_of(&text)
+    }
+
+    /// One line of the block API (`rpc::handle`), for the program. A command
+    /// that changed the document is the program's own change: like `set_adoc`
+    /// it is not reported back as a change
+    pub fn part_rpc(&mut self, line: &str) -> String {
+        let answer = crate::rpc::handle(self, line);
+        const WRITES: [&str; 5] = ["replace_blocks", "insert_blocks", "delete_blocks", "format_blocks", "fill_fields"];
+        let cmd = ops::Jobj::parse(line).and_then(|o| o.str("cmd")).unwrap_or_default();
+        if WRITES.contains(&cmd.as_str()) && answer.starts_with("{\"ok\":true") {
+            self.part_rebase();
+        }
+        answer
+    }
+
     /// Takes the document as it is now as the state the program knows
     pub fn part_rebase(&mut self) {
-        let hash = hash_of(&kumihan::adoc::write(&self.doc));
+        let hash = self.part_hash();
         let gen = self.layout_gen;
         if let Some(p) = self.part.as_mut() {
             p.hash = hash;
@@ -214,7 +249,7 @@ impl Writer {
         p.changed_at = None;
         // Typing may be inside a table cell: bring it into the document first
         self.flush_target();
-        let hash = hash_of(&kumihan::adoc::write(&self.doc));
+        let hash = self.part_hash();
         let p = self.part.as_mut().expect("a part");
         if hash == p.hash {
             return false;
@@ -299,6 +334,75 @@ mod tests {
             this.relayout();
             std::thread::sleep(std::time::Duration::from_millis(1100));
             assert!(!this.part_poll(), "an unchanged document was reported");
+        });
+    }
+
+    /// A document with a fill-in field named 氏名 that holds 未記入
+    fn form() -> Document {
+        let mut doc = Document::plain("氏名: 未記入\n末尾の段落。");
+        doc.apply_char_format(8..17, |f| {
+            f.sdt = Some(Box::new(kumihan::Sdt {
+                kind: kumihan::SdtKind::Text,
+                alias: "氏名".into(),
+                tag: "氏名".into(),
+                items: Vec::new(),
+            }))
+        });
+        doc
+    }
+
+    /// Typing into a fill-in field is a change, although the AsciiDoc of the
+    /// document (which holds the field, not its text) stays the same
+    #[gpui::test]
+    fn typing_into_a_field_is_reported(cx: &mut gpui::TestAppContext) {
+        let w = part(cx);
+        w.update(cx, |this, _| {
+            this.set_doc(form());
+            this.part_rebase();
+            let adoc = this.part_get_adoc();
+            // The person types into the field
+            assert_eq!(this.doc.set_sdt_text("氏名", "山田"), 1);
+            this.ed = Editor::new(&this.doc.body_text());
+            this.relayout();
+            assert_eq!(this.part_get_adoc(), adoc, "the AsciiDoc holds the text of a field: the test checks nothing");
+            assert!(!this.part_poll(), "reported at once");
+            std::thread::sleep(std::time::Duration::from_millis(1100));
+            assert!(this.part_poll(), "typing into a field was not reported");
+            assert!(!this.part_poll(), "reported twice");
+        });
+    }
+
+    /// What the program writes through the block API is its own change: it is
+    /// not reported back, as `set_adoc` is not. What it only reads changes nothing
+    #[gpui::test]
+    fn the_programs_own_block_edits_are_not_reported(cx: &mut gpui::TestAppContext) {
+        let w = part(cx);
+        w.update(cx, |this, _| {
+            this.set_doc(form());
+            this.part_rebase();
+            for line in [
+                r#"{"cmd":"fill_fields","values":[["氏名","山田"]]}"#,
+                r#"{"cmd":"insert_blocks","at":0,"adoc":"足した段落。\n"}"#,
+                r#"{"cmd":"replace_blocks","from":0,"to":0,"adoc":"替えた段落。\n"}"#,
+                r#"{"cmd":"delete_blocks","from":0,"to":0}"#,
+            ] {
+                let answer = this.part_rpc(line);
+                assert!(answer.starts_with("{\"ok\":true"), "{line}: {answer}");
+                assert!(!this.part_pending(), "{line}: waits to be reported");
+                std::thread::sleep(std::time::Duration::from_millis(1100));
+                assert!(!this.part_poll(), "{line}: the program's own change was reported");
+            }
+            assert!(this.part_rpc(r#"{"cmd":"fields"}"#).contains("山田"));
+            // A command that failed changed nothing and hides nothing: what the
+            // person typed before it is still reported
+            assert_eq!(this.doc.set_sdt_text("氏名", "佐藤"), 1);
+            this.ed = Editor::new(&this.doc.body_text());
+            this.relayout();
+            assert!(!this.part_poll());
+            let answer = this.part_rpc(r#"{"cmd":"delete_blocks","from":99,"to":99}"#);
+            assert!(answer.contains("\"err\""), "{answer}");
+            std::thread::sleep(std::time::Duration::from_millis(1100));
+            assert!(this.part_poll(), "a failed command hid the person's change");
         });
     }
 

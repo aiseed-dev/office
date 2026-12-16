@@ -55,8 +55,8 @@ URL を渡します(Opus の指摘)。最初は `FLET_VIEW_PATH` で officework 
 `run` は次の順で動きます(`pysheet/officework/flet.py`)。
 
 . aiseed office の実行ファイルを `officework.app` の `_exe` で探します。探す順は、
-  環境変数 `OFFICEWORK_AISEED_OFFICE`、ソースの木の `target/release`、PATH、mac の
-  `/Applications/aiseed office.app` です。見つからなければ、`aiseed-office` コマンドと同じ
+  環境変数 `OFFICEWORK_AISEED_OFFICE`、ソースの木の `target/release`、PATH(pip のコマンドは
+  飛ばします。2026-12-17)、mac の `/Applications/aiseed office.app` です。見つからなければ、`aiseed-office` コマンドと同じ
   入れ方の説明を出して終わります。このとき Flet は起動しません。
 . Flet のソケットサーバーを、画面なし(`view=None`)で起動します。`flet/app.py` の
   `run_async` は、画面なしのときは `flet-desktop` を使わず、終了の合図を待ちます。
@@ -800,7 +800,10 @@ DataFrame は msgpack に入れず、Arrow の IPC(stream の形)のバイト列
   書いた後で覚え直すので、送り返しません。`watch` の外の変更も送りません。
 * `Sheet.on_select`: ハンドラーがあるときだけ、選択の範囲が前に送ったものと違うときに送ります。
 * `Doc.on_change`: 組み直した回数が変わってから 1 秒、続けて変わらず、そのときの AsciiDoc の
-  字が前に送った時と違えば 1 回送ります(データは付きません)。`set_adoc` は送りません。
+  字と記入欄の中の字が、前に送った時と違えば 1 回送ります(データは付きません)。プログラム自身の
+  変更(`set_adoc`、`fill`、`replace_blocks`、`insert_blocks`、`delete_blocks`)は送りません。
+  記入欄の字を足した理由と、ブロックのメソッドを揃えた理由は、最後の「2026-12-17 の確かめと直し」に
+  あります。
 * `data_channel_open`: 部品の木に `Sheet` が入ったとき、通り道の番号(1 から、接続の中で
   重複しない)を決めて送ります。Python が `on_data_channel_open` を持っているときだけです。
 
@@ -2784,3 +2787,78 @@ ListView だけでなく、`scroll` を持つ Column と Row と View も、同�
 . スクロールバーの、つまみの無い部分を押して 1 ページ動かす操作と、`orientation`(左や上へ置く指定)。
 . `overscroll` のイベント。
 . Page の `on_scroll` と、ポインターがつまみの上にある間の見た目は、確かめていません。
+
+== 2026-12-17 の確かめと直し(Fable)
+
+発注者の決めで、次の版は「`officework.flet` の編集が動くかを確かめ、動かない所を直して、手引きに
+書く」にしました。flet-office(Flet 自身の窓に描く部品)には、機能を足しません。編集は
+aiseed office の窓の役です(flet-office.ja.adoc の「目的」)。
+
+=== 確かめ方
+
+入れ子の画面(`tools/nested_display.py start :8`)に、作業用の HOME で aiseed office の窓を出し、
+XTEST で実際のクリックとキーを送りました。Flet は 1.1.0、アプリは `target/release/aiseed-office`
+です。環境変数は `MESA_VK_WSI_DEBUG=sw`、`XMODIFIERS=@im=none`、`DISPLAY=:8` です。
+窓は 800×600 で、画面の (252, 200) に出ます。撮る前に `xrefresh` を呼びます。
+
+=== 動いた物
+
+* `TextField`: 打つたびの `change`、Enter の `submit`、`focus` と `blur`
+* `Sheet`: セルに値と数式を打つ、Tab と Enter で移る、Delete、Ctrl+Z。`on_change` は確定のたびに
+  1 回、`on_select` は選択が動くたびに届きました。`get`、`set`(届かない)、`save`、
+  `write_array`、`read_array` も動きました
+* `Doc`: adoc と docx の本文に打つ、約 1 秒後の `on_change`、`get_adoc`、`set_adoc`、`save`、
+  Ctrl+S、ブロックのメソッド、`fields`、`fill`
+* 保存した xlsx・adoc・docx は、エンジンで読み戻して、打った値と字が入っていることを見ました
+* `save(path)` の後は、表も文書もそのファイルに結び付き、次の `save()` と Ctrl+S はそこに書きます。
+  csv だけは結び付きません。手引きに書いていなかったので、足しました
+
+=== 直した物
+
+. *記入欄に打っても `on_change` が届きませんでした。* 変更は AsciiDoc の字で比べていました。
+  AsciiDoc は記入欄の名前と種類を持ちますが、中に打った字は持ちません。そこで、比べる物に、
+  記入欄のすべての run の字(本文と表のセル)と、ODF の記入欄の名前と値を足しました
+  (`writer/src/part.rs` の `part_hash`)。名前の無い記入欄も入ります。
+. *プログラム自身の `replace_blocks`・`insert_blocks`・`delete_blocks` が、`on_change` として
+  返ってきていました。* `set_adoc` と、表の `set`・`write_df` は返りません。`on_change` の
+  ハンドラーが文書を書き替えると、また `on_change` が来て、止まらなくなります。そこで、
+  ブロックの API で文書を変える命令(`replace_blocks`、`insert_blocks`、`delete_blocks`、
+  `format_blocks`、`fill_fields`)が成功した後は、今の文書を「プログラムが知っている状態」に
+  します(`Writer::part_rpc`)。失敗した命令では、そうしません。人が打った変更を隠さないためです。
+  覚え直すとき、打っている途中のセルの字は文書に移しません。移すと、人が打った分まで
+  「知っている状態」に入って、届かなくなります。
+. *pip のコマンド `aiseed-office` が、自分自身を起動し続けました*(officework 0.12.0 と 0.13.0)。
+  実行ファイルの名前を `aiseed-office` にしたとき、pip のコマンド(`[project.scripts]` の
+  `aiseed-office = "officework.app:main"`)と同じ名前になりました。venv を有効にすると、venv の
+  `bin` が PATH の先頭に来るので、`_exe` の `shutil.which` はこのコマンド自身を返します。
+  コマンドは見つけた物を起動して終わり、起動された側が同じことをします。`run(main)` も、この
+  コマンドを窓として起動していました。
++
+直しは 2 つです。1 つ目に、PATH を自分でたどり、このパッケージのコマンドを飛ばします。
+見分けるのは中身です。`officework.app` という字を含むスクリプト(Linux と mac)か、末尾の zip の
+`__main__.py` がその字を含むプログラム(Windows)です。Python のスクリプトのフォルダーごと
+飛ばす方法は取りませんでした。システムの Python では、そのフォルダーが `/usr/bin` で、.deb が
+アプリを置く場所と同じだからです。「`#!` で始まるファイルを飛ばす」方法も取りませんでした。
+tar.gz の配り物は、アプリを呼ぶシェルスクリプトを PATH に置きます。2 つ目に、アプリとして
+起動するプロセスに、起動したファイルの場所を環境変数 `OFFICEWORK_STARTED_AS_APP` で渡します。
+起動されたコマンドは、そこに自分の場所があれば、何も起動せず、入れ方を表示して終わります。
+アプリが走らせた Python がコマンドを呼ぶときは、環境変数の値がアプリの場所なので、止まりません。
+
+=== 確かめた結果
+
+* `cargo test -p writer --lib part::` が通りました(11 件。記入欄と、ブロックの命令の 2 件を
+  足しました)
+* 組み直したアプリの窓で、docx の本文と記入欄に続けて打ち、`on_change` が 2 回届くことを見ました
+  (直す前は 1 回)。`fill`、`insert_blocks`、`replace_blocks`、`delete_blocks`、`set_adoc` の後は、
+  2.5 秒待っても届きませんでした
+* 読んだ後に変わったブロックの照合の字を渡すと「ブロック 5 は読んだ後に変わっています」、
+  文書に無い番号では「範囲の外です」で、どちらも `RuntimeError` になりました
+* `python pysheet/test_flet_run.py` が、Flet 1.1.0 と 1.0.4 で通りました。5 回で止まる仕掛けを
+  付けたコマンドの代わりは、直す前は 5 回、直した後は 1 回で、入れ方を表示して止まりました
+
+=== 確かめていない物
+
+* Windows と Mac。Windows の仮想マシンには aiseed office が入っていません
+* Windows の pip のコマンド(.exe)の見分け。試験は、作ったファイルで行いました
+* 見本 `sample/writer/03_申込書.docx` の本文の ☐ と ☑ が、窓では空白でした(描画一覧には字が
+  あります)。作業用の HOME の書体のせいかは、調べていません。管理者に知らせました

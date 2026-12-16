@@ -530,8 +530,9 @@ fn doc_method(writer: &Entity<Writer>, req: &InvokeRequest, cx: &mut Context<Fle
             if !ALLOWED.contains(&cmd.as_str()) {
                 return Err(format!("{cmd} は文書の部品から呼べません"));
             }
+            // What the program wrote itself is not reported back to it
             let answer = writer.update(cx, |w, cx| {
-                let a = writer::rpc::handle(w, &line);
+                let a = w.part_rpc(&line);
                 cx.notify();
                 a
             });
