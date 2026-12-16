@@ -2932,10 +2932,8 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 }
                 let extra = sh.dv_extra.get(&v.range);
                 let ex = |k: &str| extra.and_then(|x| x.iter().find(|(a, _)| a == k)).map(|(_, b)| b.as_str());
-                for k in ["imeMode"] {
-                    if let Some(x) = ex(k) {
-                        attrs.push_str(&format!(r#" {k}="{x}""#));
-                    }
+                if let Some(x) = ex("imeMode") {
+                    attrs.push_str(&format!(r#" imeMode="{x}""#));
                 }
                 // Rules made here show both messages; a rule read keeps what the file said
                 let (show_in, show_err) = if extra.is_some() {
