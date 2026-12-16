@@ -483,3 +483,5 @@ The gaps listed for 0.9.0 were not checked again one by one for this release.
 * Vertical Word documents print closer to Word: a header or footer no longer pushes
   the body of a vertical section down, and bold Yu Mincho advances 0.982 em a
   character in a column (certificate titles with letter spacing).
+* Upright text in the text boxes of a vertical page stands on the right baseline and
+  in a column as wide as Word's (3 grid pitches for a 24 pt line).

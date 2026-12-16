@@ -5842,7 +5842,15 @@ pub fn foreign_shapes(
                     && !part.contains("<w:snapToGrid w:val=\"false\"")
                 {
                     let pt = f.look.text_fmt.size_pt.unwrap_or(doc.base_pt());
-                    let em = kumihan::font::okuri_em(f.look.text_fmt.font.as_deref()).unwrap_or(1.292);
+                    // A column of upright text in a vertical section is as wide as Yu Mincho's vertical
+                    // line (1.714 em, whatever the face asked for: Word's fallback for a face it lacks),
+                    // rounded up to whole grid pitches (wpst0000, Word 365 2026-12-16: 18, 24, 26, 32
+                    // and 54 pt columns of 2, 3, 3, 3 and 6 pitches of 18.35 pt)
+                    let em = if f.look.text_fmt.upright && sheet.vertical {
+                        1.714
+                    } else {
+                        kumihan::font::okuri_em(f.look.text_fmt.font.as_deref()).unwrap_or(1.292)
+                    };
                     let sizen = pt * em * 25.4 / 72.0;
                     let masu = kumihan::grid_up(sizen, page.line_pitch_pt);
                     f.look.text_fmt.line_pt = Some(masu * 72.0 / 25.4);

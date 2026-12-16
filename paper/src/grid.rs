@@ -3641,9 +3641,11 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
                     .and_then(|n| fonts.iter().position(|x| x == n))
                     .map(|k| k as u8)
                     .unwrap_or(0);
-                let agari = kumihan::font::agari_em(sp.text_fmt.font.as_deref())
-                    .filter(|e| *e > 0.0 && *e <= em)
-                    .unwrap_or(0.9);
+                // An upright character stands in a square cell of one em, not in a line box: its
+                // baseline is 0.12 em above the cell's lower edge. The line box's `agari_em`
+                // (1.17 em for MS Mincho) put the column 0.27 em low (Word 365, 2026-12-16,
+                // wpst0000: 8.5 pt at 32 pt)
+                let agari = 1.0 - SAGARI_KITEI;
                 let mut col = 0usize;
                 for danraku in t.split('\n') {
                     let cs: Vec<char> = danraku.chars().collect();
