@@ -10,9 +10,10 @@ This is a fix release of the engine after 0.13.0. The app stays at
 * The command `aiseed-office` installed by pip no longer starts itself again
   and again. In 0.12.0 and 0.13.0, with a virtual environment active, it found
   its own launcher on `PATH` before the app and started that instead.
-  `officework.flet.run` had the same fault. Now Python's script folders are
-  skipped when the app is looked for on `PATH`. If the app is not installed,
-  the command prints how to install it and stops.
+  `officework.flet.run` had the same fault. Now the lookup on `PATH` skips
+  pip's launcher of this package and takes the next `aiseed-office`, so the
+  command starts the installed app. If the app is not installed, the command
+  prints how to install it and stops.
 
 = officework 0.13.0 and aiseed office 0.1.0-alpha.14
 
