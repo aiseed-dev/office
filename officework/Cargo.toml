@@ -1,12 +1,12 @@
 [package]
-name = "officework"   # 1つになったアプリ(2026-08-19 発注者「バイナリは officework にする」)
+name = "aiseed-office"   # the desktop app (2026-12-16 decision: the binary is named after the app)
 version = "0.1.0-alpha.12"
 edition.workspace = true
 license.workspace = true
-description = "officework — フォルダを開いて、文章も表も同じウィンドウで編集する"
+description = "aiseed office — フォルダを開いて、文章も表も同じウィンドウで編集する"
 
 [[bin]]
-name = "officework"
+name = "aiseed-office"
 path = "src/main.rs"
 
 [dependencies]
@@ -19,7 +19,7 @@ pyrun = { path = "../pyrun" }
 ops = { path = "../ops" }
 # 絵を描かない層。前回の姿(session)とファイルの種類(folder)がここ
 face = { path = "../face" }
-# The client side of Flet's protocol (officework as a Flet program's window)
+# The client side of Flet's protocol (aiseed office as a Flet program's window)
 fletview = { path = "../fletview" }
 # The editing core (cursor, selection, undo, IME) for a Flet TextField
 kumihan = { path = "../engine" }

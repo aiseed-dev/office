@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """**設定の置き場の名前**が、実物と食い違っていないか見張る。
 
-正は `pyrun::config_dir()` の `~/.config/officework` と、その下の4つ:
+正は `pyrun::config_dir()` の `~/.config/aiseed-office` と、その下の4つ:
 
     funcs/    セルから呼ぶ関数(UDF)
     ribbon/   リボンのボタンになるマクロ
@@ -33,10 +33,10 @@ GLOBS = ["docs/*.md", "*.md", "packaging/**/*.sh", "packaging/**/*.md",
          ".github/workflows/*.yml", "ui/*.py", "tools/*.py"]
 
 # 組み立ての残骸は見ない(flatpak-builder が原本を写した物 — 正本ではない)
-SKIP = (".flatpak-builder/",)
+SKIP = (".flatpak-builder/", "packaging/out/")
 
-# 古い名前。`officework` が続くものは正なので外す
-STALE = re.compile(r"[.]config[/\\]office(?![\w])")
+# 古い名前(office と officework)。2026-12-16 にアプリの名前へ揃えて aiseed-office にした
+STALE = re.compile(r"[.]config[/\\]office(?![\w-])|[.]config[/\\]officework")
 
 # この註そのものが経緯を語る所は見逃す(名指しで)
 ALLOW = {"tools/config_dir_check.py"}
@@ -54,11 +54,11 @@ def main():
                     seen.append((rel, n, line.strip()))
     if seen:
         print(f"**古い置き場の名前が {len(seen)} 箇所あります。**")
-        print("正は ~/.config/officework(pyrun::config_dir)。UDF は funcs/ です。\n")
+        print("正は ~/.config/aiseed-office(pyrun::config_dir)。UDF は funcs/ です。\n")
         for rel, n, line in seen:
             print(f"  {rel}:{n}  {line[:90]}")
         return 1
-    print("設定の置き場の名前は、どこも ~/.config/officework で揃っています")
+    print("設定の置き場の名前は、どこも ~/.config/aiseed-office で揃っています")
     return 0
 
 

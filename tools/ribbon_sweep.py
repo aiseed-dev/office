@@ -132,13 +132,13 @@ class App:
         env = dict(os.environ)
         env.pop("WAYLAND_DISPLAY", None)  # 消すと gpui は X11 を選ぶ
         env["XDG_RUNTIME_DIR"] = self.run_dir
-        # **HOME も分ける。** 設定は `$HOME/.config/officework/settings.toml` に
+        # **HOME も分ける。** 設定は `$HOME/.config/aiseed-office/settings.toml` に
         # あり、writer と calc と**発注者の窓**で1つを共有している。
         # 点検で押したボタン(暗い画面・文字の大きさ)がそこへ書き込まれ、
         # 2026-08-10 に発注者の ui_scale を 1.5 に変えてしまった。
         # 直近ファイル・復旧の控え・鍵もここに集まるので、まとめて外へ出す
         self.home = os.path.join(self.run_dir, "home")
-        os.makedirs(os.path.join(self.home, ".config", "office"), exist_ok=True)
+        os.makedirs(os.path.join(self.home, ".config", "aiseed-office"), exist_ok=True)
         env["HOME"] = self.home
         # **点検用の画面を必ず使う**(2026-08-20)。`setdefault` だと、
         # デスクトップから走らせたときに既にある `DISPLAY=:0` が勝ち、
@@ -158,9 +158,9 @@ class App:
         with open(PIDFILE, "a") as f:
             f.write(f"{self.proc.pid}\n")
         # **必ず自分の実行時ディレクトリの socket を使う。** 共有の
-        # /tmp/officework-<uid>/ に落とすと、発注者が動かしている calc に
+        # /tmp/aiseed-office-<uid>/ に落とすと、発注者が動かしている calc に
         # 話しかけてしまう(一度やった)。まだ無い間は待つ
-        self.sock_path = os.path.join(self.run_dir, "officework", "calc.sock")
+        self.sock_path = os.path.join(self.run_dir, "aiseed-office", "calc.sock")
         self.d = display.Display(env["DISPLAY"])
         self.pid_atom = self.d.intern_atom("_NET_WM_PID")
         self._wait_ready()

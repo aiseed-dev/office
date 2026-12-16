@@ -1,4 +1,4 @@
-//! The API for driving calc remotely from Python (officework).
+//! The API for driving calc remotely from Python (aiseed-office).
 //!
 //! It points the xlwings style of working in Jupyter (Book / Range / .value / DataFrame) at a
 //! **running calc**. The owner asked for this on 2026-08-08, as a separate piece of work that

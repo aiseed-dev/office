@@ -1,7 +1,7 @@
 //! **ファイルのページの右側**(統合の段8 の本体。2026-08-20)。
 //!
 //! 前は `view.rs` の `render` の中で組んでいました。組んだ物を外へ渡せないと、
-//! officework がページを描くときに右側だけ頼むことができません。
+//! aiseed-office がページを描くときに右側だけ頼むことができません。
 //!
 //! *左の列は `ui::filemenu::sidebar` が描きます。* ここは右側 —
 //! いま見ているファイルの詳細と操作 — だけです。編集の中身なので
@@ -15,12 +15,12 @@ use kumihan::Editor;
 impl Writer {
     /// ファイルのページの右側を組む。
     ///
-    /// 単体で動くときは `render` が左の列と並べます。officework に
-    /// 埋め込まれているときは officework が呼びます。
+    /// 単体で動くときは `render` が左の列と並べます。aiseed-office に
+    /// 埋め込まれているときは aiseed-office が呼びます。
     /// **返す型は [`gpui::AnyElement`] です**(2026-09-04。統合の段8)。
-    /// officework は文章の画面と表の画面を同じ形で置くので、
+    /// aiseed-office は文章の画面と表の画面を同じ形で置くので、
     /// 片方が `Div`・もう片方が `Stateful<Div>` だと受けられません
-    /// The right side of the File page. Embedded in officework, the editor's own render is not
+    /// The right side of the File page. Embedded in aiseed-office, the editor's own render is not
     /// drawn on this page, so the page gets the keyboard focus, the key handlers and the input
     /// sink here; otherwise no key would reach a text field of the page.
     pub fn file_pane(&mut self, cx: &mut Context<Self>) -> gpui::AnyElement {
@@ -53,7 +53,7 @@ impl Writer {
         let th_top_fg = if dk { nc.text } else { rgb(0x444B52) };
         let item_bg = if dk { rgb(0x2C333A) } else { rgb(0xE2E6EA) };
         // 統計。**render から持ち込まずここで数えます** — 呼ぶ側が
-        // officework になっても同じ数が出るように
+        // aiseed-office になっても同じ数が出るように
         if self.file_view == 6 {
             return self.print_pane(cx);
         }
@@ -217,7 +217,7 @@ impl Writer {
             // 描くのは [`ui::filemenu::options`] の1本で、表の画面と共通です。
             // 前は同じ 220 行が両方に写してあり、8行のうち7行が同じ物でした。
             //
-            // 器は `~/.config/officework/settings.toml`
+            // 器は `~/.config/aiseed-office/settings.toml`
             // (SEKKEI「設定 — 器と言語」。環境変数が一時上書きで優先)
             let rows = self.option_rows();
             pane = pane.child(ui::filemenu::options(
@@ -271,7 +271,7 @@ impl Writer {
             //
             // . *文書* — その文章が自分で持つ
             // . *folder* — `書式/標準.toml` of the folder (or the format the document names)
-            // . *machine* — `~/.config/officework/書式/標準.toml`
+            // . *machine* — `~/.config/aiseed-office/書式/標準.toml`
             //
             // 下の段は、上が言っていないことだけを埋めます。
             // **どこが効いているかが見えるのが要**です。ＭＳ 明朝の docx を

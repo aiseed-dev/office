@@ -1319,7 +1319,7 @@ impl Calc {
         self.save(false, cx); cx.notify();
     }
     pub(crate) fn a_open(&mut self, _: &ui::Open, _: &mut Window, cx: &mut Context<Self>) {
-        // **埋め込みなら officework に出してもらいます**(統合の段3)。
+        // **埋め込みなら aiseed-office に出してもらいます**(統合の段3)。
         // 開く物の種類で画面が決まるので、選ぶ窓は持ち主が出すのが筋です
         if self.embedded {
             self.open_dialog_request = true;

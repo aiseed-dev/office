@@ -984,7 +984,7 @@ pub(crate) use ui::agentpanel::{AgentState, Chat as ChatRow};
 /// `=集計(A1)` が UDF だと分からず `#NAME?` になります。
 ///
 /// *統合アプリが呼びます* — 前はここの `run()` の中でだけ呼んでいて、
-/// **配っている officework では UDF が1つも効きませんでした**
+/// **配っている aiseed-office では UDF が1つも効きませんでした**
 /// (2026-08-21 に実機で確かめた)。
 pub fn refresh_udfs_if_changed() -> bool {
     crate::py::refresh_udfs_if_changed()
@@ -1069,7 +1069,7 @@ pub fn run() {
                 // 揃っていないと `=集計(A1)` が UDF だと分からない
                 crate::py::refresh_udfs_if_changed();
                 let view = cx.new(|cx| Calc::new(arg2.clone(), cx));
-                // Python(officework)の受け口。この機械の中だけのユニックス
+                // Python(aiseed-office)の受け口。この機械の中だけのユニックス
                 // ソケット(Windows には無い — mod rpc の注記)
                 #[cfg(unix)]
                 crate::rpc::start(view.clone(), cx);

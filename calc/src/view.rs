@@ -920,7 +920,7 @@ impl Render for Calc {
         let th_cmd_border = th_line;
         let mut cmds = div().flex().flex_col().gap_0p5()
             .px_3().py_1().bg(th_band);
-        // 静的な表のボタン + **利用者が置いたマクロ**(~/.config/officework/ribbon)。
+        // 静的な表のボタン + **利用者が置いたマクロ**(~/.config/aiseed-office/ribbon)。
         // 段は ja の名前で照合する(表の内部の照合が ja なのと同じ)
         let items: Vec<&ribbon::Cmd> = ribbon::calc_tabs()[self.tab]
             .cmds
@@ -4720,7 +4720,7 @@ impl Render for Calc {
         let form_panel = self.form_view(&chrome, us, cx);
 
         // ---- ファイルの全面ページ(本家の File メニュー。タブ0で全面) ----
-        // **埋め込みのときは officework が描きます**(統合の段8。2026-09-04)。
+        // **埋め込みのときは aiseed-office が描きます**(統合の段8。2026-09-04)。
         // 文章の画面と同じ扱いです
         let filepage = (self.tab == 0 && !self.embedded).then(|| {
             let item_bg = chrome.hover;
@@ -6944,7 +6944,7 @@ impl Calc {
 
 impl Calc {
     /// The key and action handlers of the sheet. The editor's own root and the File page (drawn by
-    /// officework when embedded) both take them, so keys reach the focused field alike.
+    /// aiseed-office when embedded) both take them, so keys reach the focused field alike.
     pub(crate) fn key_handlers(root: gpui::Div, cx: &mut Context<Self>) -> gpui::Div {
         root
             // **Alt を単独で押して離したらキーヒント**(本家と同じ作法)。

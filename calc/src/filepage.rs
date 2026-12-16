@@ -12,11 +12,11 @@ use kumihan::Editor;
 impl Calc {
     /// ファイルのページの右側を組む。
     ///
-    /// 単体で動くときは `render` が左の列と並べます。officework に
-    /// 埋め込まれているときは officework が呼びます。
+    /// 単体で動くときは `render` が左の列と並べます。aiseed-office に
+    /// 埋め込まれているときは aiseed-office が呼びます。
     /// **返す型は [`gpui::AnyElement`] です**(2026-09-04。統合の段8)。
-    /// 文章の画面と同じ形で officework に置けるようにするためです
-    /// The right side of the File page. Embedded in officework, the editor's own render is not
+    /// 文章の画面と同じ形で aiseed-office に置けるようにするためです
+    /// The right side of the File page. Embedded in aiseed-office, the editor's own render is not
     /// drawn on this page, so the page gets the keyboard focus, the key handlers and the input
     /// sink here; otherwise no key would reach a text field of the page.
     pub fn file_pane(&mut self, cx: &mut Context<Self>) -> gpui::AnyElement {
@@ -57,7 +57,7 @@ impl Calc {
             // **詳細設定は行の表で持ちます**(統合の段8。2026-09-04)。
             // 描くのは [`ui::filemenu::options`] の1本で、文章の画面と共通です。
             //
-            // 器は `~/.config/officework/settings.toml`
+            // 器は `~/.config/aiseed-office/settings.toml`
             // (SEKKEI「設定 — 器と言語」。環境変数が一時上書きで優先)
             let rows = self.option_rows();
             pane = pane.child(ui::filemenu::options(
@@ -731,7 +731,7 @@ impl Calc {
             }
             "set-time-zone" => {
                 // Go back to the sheet first: in the combined app the file page
-                // is drawn by officework and hides the calc view, where the
+                // is drawn by aiseed-office and hides the calc view, where the
                 // input panel is drawn
                 self.tab = self.prev_tab.max(1);
                 let cur = ui::settings::get("time_zone").unwrap_or_default();

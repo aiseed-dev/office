@@ -1,4 +1,4 @@
-"""Screen regression check for the writer and calc of officework.
+"""Screen regression check for the writer and calc of aiseed office.
 
     .venv/bin/python tools/gamen_kaiki.py                    # shoot every screen, compare, report
     .venv/bin/python tools/gamen_kaiki.py --only 'w-home*,c-file-*'
@@ -21,7 +21,7 @@ of the same screen when one is stored.
 It builds nothing. It runs the debug binaries target/debug/writer and
 target/debug/calc (--bin-dir DIR takes others, for example a copy kept so that a
 build in the middle of a run cannot change the program). The release build has only
-the combined `officework` binary, which this check does not use.
+the combined `aiseed-office` binary, which this check does not use.
 
 Rules kept: only :60 (--display) is used, only the processes started here are stopped
 (their pids are kept in the work folder), the user's settings are never read (HOME is
@@ -127,7 +127,7 @@ class App:
         self.procs, self.work, self.display = procs, work, display
         self.bin_dir, self.app, self.doc, self.size = bin_dir, app, doc, size
         self.theme, self.extra = theme, extra
-        self.sock = work / "xdg" / "officework" / f"{app}.sock"
+        self.sock = work / "xdg" / "aiseed-office" / f"{app}.sock"
 
     def start(self):
         w = self.work
@@ -135,7 +135,7 @@ class App:
             shutil.rmtree(w / d, ignore_errors=True)
         (w / "xdg").mkdir(parents=True)
         os.chmod(w / "xdg", 0o700)
-        cfg = w / "home" / ".config" / "officework"
+        cfg = w / "home" / ".config" / "aiseed-office"
         cfg.mkdir(parents=True)
         (cfg / "settings.toml").write_text(f'theme = "{self.theme}"\n{self.extra}\n')
         (cfg / f"window-{self.app}.txt").write_text(f"0 0 {self.size[0]} {self.size[1]}\n")

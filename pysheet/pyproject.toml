@@ -56,15 +56,15 @@ pandas = ["pandas"]
 # 背負わせない
 mcp = ["mcp"]
 
-# **アプリを起こす口**。`officework` と打つと、機械に入っている
+# **アプリを起こす口**。`aiseed-office` と打つと、機械に入っている
 # aiseed office を探して起こします。**実行ファイルはこの wheel には
 # 入っていません**(2026-08-21。SEKKEI「wheel からアプリを外す」) —
 # 入っていなければ、入れ方を言って終わります
 [project.scripts]
-# **入り口は officework の1つ**(2026-08-19 発注者確定。SEKKEI 段11)。
+# **入り口は aiseed-office の1つ**(アプリの名前。2026-12-16 の決め)。
 # 表も文章も同じ窓のタブで開くので、コマンドを2つに分ける理由が
-# なくなりました。officework-calc / officework-writer は外しました
-officework = "officework.app:main"
+# ありません
+aiseed-office = "officework.app:main"
 # MCP の受け口(標準入出力で話す)。`pip install "officework[mcp]"` が要る
 officework-mcp = "officework.mcp:main"
 
@@ -97,4 +97,4 @@ exclude = ["**/__pycache__/**"]
 # 一致します。同梱をやめたので 36MB から数 MB に戻ります。
 #
 # 画面は **aiseed office** の名で別に配ります(deb / tar.gz / dmg /
-# setup.exe / Flatpak)。`officework` の口はそちらを探して起こすだけです
+# setup.exe / Flatpak)。`aiseed-office` コマンドはそちらを探して起こすだけです

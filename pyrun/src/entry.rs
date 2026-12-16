@@ -12,7 +12,7 @@
 //! 1. the binder's `pyproject.toml`, table `[project.entry-points."officework.*"]`
 //!    (the same result as `pip install -e .`, without needing pip)
 //! 2. `*.dist-info/entry_points.txt` of the Python environment in use
-//!    (the binder's `.venv`, then the user's `~/.config/officework/.venv`)
+//!    (the binder's `.venv`, then the user's `~/.config/aiseed-office/.venv`)
 //!
 //! The binder wins over an installed entry of the same group and name. When a
 //! macro runs, the binder is put on `sys.path` (see [`run_script`]), so

@@ -3,7 +3,7 @@
 
     from officework import sheet      # engine: xlsx. No app needed
     from officework import doc        # engine: docx. No app needed
-    from officework import calc as xw # connection: drives a running officework
+    from officework import calc as xw # connection: drives a running aiseed office
     from officework import writer     # connection: edits the open document by blocks
 
 The **engine** is Rust (pyo3). It keeps the original as the source of truth and
@@ -16,7 +16,7 @@ dropped silently). A pptx engine is planned in the same namespace
 
 The **connection** is pure Python. It sends JSON one line at a time to a socket
 (the path in the environment variable OFFICEWORK_SOCK when a macro of the app set
-it, otherwise $XDG_RUNTIME_DIR/officework/officework.sock, or officework-UID/ in
+it, otherwise $XDG_RUNTIME_DIR/aiseed-office/aiseed-office.sock, or aiseed-office-UID/ in
 the system's temporary folder when the path would go over the 108-character limit
 of AF_UNIX). A macro of the app gets its own socket, which reaches only its own
 book or document. The connection stays **inside this machine** and never goes
@@ -93,7 +93,7 @@ def sock_path(app):
         return own
     base = os.environ.get("XDG_RUNTIME_DIR")
     if base:
-        p = os.path.join(base, "officework", app + ".sock")
+        p = os.path.join(base, "aiseed-office", app + ".sock")
         if len(p.encode()) <= 90:
             return p
     # The same rule as ops::sock_path in Rust: the system's temporary folder
@@ -103,7 +103,7 @@ def sock_path(app):
     import tempfile
 
     uid = os.stat("/proc/self").st_uid if os.path.exists("/proc/self") else 0
-    folder = os.path.join(tempfile.gettempdir(), "officework-{}".format(uid))
+    folder = os.path.join(tempfile.gettempdir(), "aiseed-office-{}".format(uid))
     # The folder has a predictable name, so use it only when it is ours and
     # private (a real folder, owned by this user, closed to group and others).
     # The same rule as sock_dir_is_private in ops: a folder of ours that others
@@ -134,21 +134,21 @@ def sock_path(app):
 def app_name(単体="calc"):
     """**橋の話し相手の名前。**
 
-    配るのは `officework` の1本です(SEKKEI 段11)。ただし calc と writer の
+    配るのは `aiseed-office` の1本です。ただし calc と writer の
     単体は開発と試験の道具として残るので、**そちらが動いていればそちらへ
     繋ぎます** — 手元で単体を起こして試している人の邪魔をしないためです。
 
-    どちらも動いていなければ `officework` を返します(起こす相手)。
+    どちらも動いていなければ `aiseed-office` を返します(起こす相手)。
     """
     if os.name == "nt" or os.environ.get("OFFICEWORK_SOCK"):
-        return "officework"
-    for 名 in ("officework", 単体):
+        return "aiseed-office"
+    for 名 in ("aiseed-office", 単体):
         try:
             if _alive(sock_path(名)):
                 return 名
         except OfficeworkError:
             break
-    return "officework"
+    return "aiseed-office"
 
 
 def _alive(path):

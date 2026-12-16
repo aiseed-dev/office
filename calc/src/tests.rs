@@ -14,7 +14,7 @@
 //! en にしました。CI も同じ環境変数を渡しています。
 
 /// The tests run with a HOME of their own: the app keeps its settings, the list of recent
-/// files and the recovery copies under `$HOME/.config/officework`, and a test that changes the
+/// files and the recovery copies under `$HOME/.config/aiseed-office`, and a test that changes the
 /// theme or the folder must not change the user's real ones. `Calc::new` calls this first.
 pub(crate) fn scratch_home() {
     static ONCE: std::sync::Once = std::sync::Once::new();
@@ -8332,7 +8332,7 @@ mod web_export_tests {
     #[gpui::test]
     fn the_exported_page_shows_the_same_text_as_the_screen(cx: &mut gpui::TestAppContext) {
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
-        let dir = std::env::temp_dir().join("officework-web-test");
+        let dir = std::env::temp_dir().join("aiseed-office-web-test");
         let _ = std::fs::create_dir_all(&dir);
         let p = dir.join("t.html");
         c.update(cx, |this, _cx| {
@@ -9939,7 +9939,7 @@ mod time_zone_option_tests {
 
 mod custom_function_list_tests {
     // The Insert Function dialog lists the Rust custom functions that come
-    // with officework, with their descriptions (2026-09-24)
+    // with aiseed-office, with their descriptions (2026-09-24)
     #[test]
     fn zoned_and_to_zone_are_in_the_insert_function_list() {
         let names: Vec<&str> = crate::util::fn_filtered("ZONE", 0).iter().map(|f| f.name).collect();
@@ -9948,7 +9948,7 @@ mod custom_function_list_tests {
             assert_eq!(f.group, "date_time");
             assert!(!f.desc().is_empty() && !f.arg_desc().is_empty(), "{} has no description", f.name);
         }
-        // every Rust custom function that comes with officework is listed
+        // every Rust custom function that comes with aiseed-office is listed
         for (name, _) in book::calc::custom::BUILT_IN {
             assert!(crate::funcs::FUNCS.iter().any(|f| f.name == *name), "{name} is not listed");
         }

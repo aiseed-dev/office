@@ -1,4 +1,4 @@
-//! 設定の器 — `~/.config/officework/settings.toml`(recent・sign.key の隣)。
+//! 設定の器 — `~/.config/aiseed-office/settings.toml`(recent・sign.key の隣)。
 //!
 //! 優先順は **環境変数 > settings.toml > 既定**(現場の検証で一時的に
 //! 差し替えたいときのため。SEKKEI「設定 — 器と言語」)。

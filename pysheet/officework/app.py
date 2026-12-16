@@ -1,34 +1,30 @@
 # -*- coding: utf-8 -*-
-"""アプリ(officework)を起こす口。
+"""アプリ(aiseed office)を起こす口。
 
-    officework                   窓を開く
-    officework 台帳.xlsx         そのファイルを開く
-    officework 報告.docx         同じ窓の別のタブで開く
-    officework --install-desktop アプリの一覧に出す(Linux)
-    officework --help            何ができるかを見る
+    aiseed-office                   窓を開く
+    aiseed-office 台帳.xlsx         そのファイルを開く
+    aiseed-office 報告.docx         同じ窓の別のタブで開く
+    aiseed-office --install-desktop アプリの一覧に出す(Linux)
+    aiseed-office --help            何ができるかを見る
 
-**配るのは officework 1本**(2026-08-19 発注者確定。SEKKEI 段11)。
-表も文書も同じ窓のタブで開くので、コマンドを2つに分ける理由が
-なくなりました。calc と writer の単体は開発と試験の道具として残ります。
+表も文書も同じ窓のタブで開くので、コマンドは 1 本です。
+calc と writer の単体は開発と試験の道具として残ります。
 
-**実行ファイルはこの wheel に入っていません**(2026-08-21 発注者。SEKKEI
-「officework の wheel からアプリを外す」)。2026-08-15 の同梱の決めを
-覆したものです。発注者「officework に画面をいれたのは間違い。ファイルだけに
-戻したい」。
-
-pip の `officework` は、**機械に入っている aiseed office を探して起こす**
-だけの口です。入っていなければ、入れ方を言って終わります。
+**実行ファイルはこの wheel に入っていません。** この口は、機械に入っている
+aiseed office を探して起こすだけです。入っていなければ、入れ方を言って
+終わります。
 
 画面(aiseed office)は deb / tar.gz / dmg / setup.exe / Flatpak で配ります。
-実行ファイルの名前は `officework` のままです — 見せる名前と技術の名前を
-分ける決め(SEKKEI「名前の三角形」)。
+実行ファイルの名前は `aiseed-office` です(2026-12-16 の決め。SEKKEI
+「決め: リポジトリは office、アプリは aiseed office、エンジンは officework」)。
+pip の名前(`officework`)はエンジンの名前で、変えません。
 """
 
 import os
 import subprocess
 import sys
 
-APP = "officework"
+APP = "aiseed-office"
 
 # 開ける物の MIME 型。**受け渡しの2つ(xlsx / docx)と、うちの形**。
 # `.adoc` と `.sheet.adoc` には決まった MIME 型が無いので、
@@ -52,7 +48,7 @@ def _exe(app=APP):
     name = app + (".exe" if sys.platform == "win32" else "")
     here = os.path.dirname(os.path.abspath(__file__))
     # (1) 名指し(別の場所に入れた場合・開発中)
-    env = os.environ.get("OFFICEWORK_" + app.upper())
+    env = os.environ.get("OFFICEWORK_" + app.upper().replace("-", "_"))
     if env and os.path.exists(env):
         return env
     # (2) 手元の木(officework をソースから触っているとき)
@@ -66,10 +62,10 @@ def _exe(app=APP):
     if found:
         return found
     # (4) macOS: PATH に出ない .dmg の中身(packaging/make-macos.sh の
-    # `officework.app/Contents/MacOS/officework`)
+    # `aiseed office.app/Contents/MacOS/aiseed-office`)
     if sys.platform == "darwin" and app == APP:
         for base in ("/Applications", os.path.expanduser("~/Applications")):
-            p = os.path.join(base, app + ".app", "Contents", "MacOS", app)
+            p = os.path.join(base, "aiseed office.app", "Contents", "MacOS", app)
             if os.path.exists(p):
                 return p
     return None
@@ -82,7 +78,7 @@ _HOWTO = (
     "画面は別に配っています:\n"
     "  https://github.com/aiseed-dev/officework/releases\n"
     "  (Linux は .deb / Flatpak、mac は .dmg、Windows は setup.exe)\n\n"
-    "別の場所に入れてあるなら、OFFICEWORK_OFFICEWORK に径路を入れてください。\n\n"
+    "別の場所に入れてあるなら、OFFICEWORK_AISEED_OFFICE に径路を入れてください。\n\n"
     "ファイルを触るだけなら画面は要りません:\n"
     "    from officework import sheet, doc"
 )
@@ -158,12 +154,12 @@ def install_desktop():
         sys.exit(_HOWTO)
     share = os.path.expanduser("~/.local/share/applications")
     os.makedirs(share, exist_ok=True)
-    path = os.path.join(share, "officework.desktop")
+    path = os.path.join(share, "dev.aiseed.office.desktop")
     with open(path, "w", encoding="utf-8") as f:
         f.write(
             "[Desktop Entry]\n"
             "Type=Application\n"
-            "Name=officework\n"
+            "Name=aiseed office\n"
             "Comment=表計算と文書\n"
             "Exec={} %f\n"
             "Terminal=false\n"
@@ -179,8 +175,7 @@ def install_desktop():
 def uninstall_desktop():
     share = os.path.expanduser("~/.local/share/applications")
     n = 0
-    # 前の版が置いた2枚も片づける(officework-calc / officework-writer)
-    for 名 in ("officework.desktop", "officework-calc.desktop", "officework-writer.desktop"):
+    for 名 in ("dev.aiseed.office.desktop",):
         p = os.path.join(share, 名)
         if os.path.exists(p):
             os.remove(p)
@@ -190,7 +185,7 @@ def uninstall_desktop():
 
 
 def main():
-    """`officework` を打ったとき。**引数があればそのまま窓へ渡す**"""
+    """`aiseed-office` を打ったとき。**引数があればそのまま窓へ渡す**"""
     args = sys.argv[1:]
     if args and args[0] == "--install-desktop":
         return install_desktop()
@@ -202,19 +197,19 @@ def main():
 
 
 def _help():
-    print("officework — 表計算と文書。Python でマクロが書けます。\n")
-    print("  officework [ファイル]           窓を開く")
-    print("  officework --install-desktop    アプリの一覧に出す(Linux)")
+    print("aiseed office — 表計算と文書。Python でマクロが書けます。\n")
+    print("  aiseed-office [ファイル]           窓を開く")
+    print("  aiseed-office --install-desktop    アプリの一覧に出す(Linux)")
     print()
     print("Python から使う(こちらが主):")
     print("    from officework import calc as xw")
-    print("    wb = xw.Book()          # officework が起ち上がる")
+    print("    wb = xw.Book()          # aiseed office が起ち上がる")
     print('    wb.sheets[0]["A1"].value = "こんにちは"')
     print()
     print("ファイルだけ触る(アプリは要りません):")
     print("    from officework import sheet, doc")
     print()
-    print("  officework: {}".format(_exe() or "見つかりません"))
+    print("  aiseed-office: {}".format(_exe() or "見つかりません"))
     return 0
 
 

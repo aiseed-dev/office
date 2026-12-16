@@ -1,7 +1,7 @@
 //! The destination "Claude Code": the unmodified `claude` runs as a child
 //! process (docs/sekkei/agent.ja.adoc; 2026-09-04).
 //!
-//! It uses the flat-rate plan (Pro / Max) within the terms. officework does not
+//! It uses the flat-rate plan (Pro / Max) within the terms. aiseed-office does not
 //! modify `claude`, the login is done by Claude Code itself, and nothing here
 //! touches credentials.
 //!
@@ -754,7 +754,7 @@ mod tests {
     #[cfg(unix)]
     fn supports_restricted_reads_the_help_of_the_program() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("officework-help-claude-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("aiseed-office-help-claude-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         for (name, help, want) in [("new", "Options:\n  --restricted  x\n", true), ("old", "Options:\n  --bare\n", false)] {
             let bin = dir.join(name);
@@ -770,7 +770,7 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn a_fake_claude_round_trips_through_stdin_and_stdout() {
-        let dir = std::env::temp_dir().join(format!("officework-fake-claude-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("aiseed-office-fake-claude-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let bin = dir.join("claude");
         std::fs::write(

@@ -18,7 +18,7 @@ pub mod trust;
 
 // ---- 設定の置き場 ----------------------------------------------------------
 
-/// The directory for settings and backups. **`~/.config/officework`**.
+/// The directory for settings and backups. **`~/.config/aiseed-office`**.
 ///
 /// # Why it lives here
 ///
@@ -70,7 +70,7 @@ pub fn config_dir() -> PathBuf {
 /// だから**同梱の Python は読むだけの物**にして、足した物は利用者の側に置く。
 /// マクロ(funcs / plugins)と同じ置き場なのは、**エディタの設定を要らなく
 /// するため**(発注者 2026-08-17「仮想環境と同じ場所にしないと editor の
-/// 設定が面倒」)— `~/.config/officework` を開けば、VS Code も PyCharm も
+/// 設定が面倒」)— `~/.config/aiseed-office` を開けば、VS Code も PyCharm も
 /// 隣の `.venv` を自分で見つける。綴りを `.venv` にしてあるのはそのため。
 pub fn venv_dir() -> PathBuf {
     config_dir().join(".venv")
@@ -344,7 +344,7 @@ pub fn private_tmp() -> PathBuf {
                 break;
             }
             let name: String = b.iter().map(|x| format!("{x:02x}")).collect();
-            let p = base.join(format!("officework-{name}"));
+            let p = base.join(format!("aiseed-office-{name}"));
             if create_private_dir(&p).is_ok() {
                 return p;
             }
@@ -1112,7 +1112,7 @@ pub fn find_python() -> std::path::PathBuf {
             }
         }
     }
-    // The packages the user added live here (~/.config/officework/.venv). A
+    // The packages the user added live here (~/.config/aiseed-office/.venv). A
     // broken venv is skipped; ensure_venv repairs it.
     if let Some(p) = venv_python() {
         if !venv_broken() {
@@ -2046,7 +2046,7 @@ mod cage_tests {
             py,
             &d,
             &[],
-            &[PathBuf::from("/nonexistent/officework-sock")],
+            &[PathBuf::from("/nonexistent/aiseed-office-sock")],
             false,
         )
         .unwrap();
@@ -2132,7 +2132,7 @@ mod cage_tests {
         }
         let out = run_caged("/bin/ls", &["-A", "/run"], &[], &[]).unwrap();
         assert_eq!(out.trim(), "", "/run is not empty: {out}");
-        let sub = private_tmp().join(format!("officework-cage-test-{}", std::process::id()));
+        let sub = private_tmp().join(format!("aiseed-office-cage-test-{}", std::process::id()));
         std::fs::create_dir_all(&sub).unwrap();
         std::fs::write(sub.join("a.txt"), "hi").unwrap();
         let s = sub.to_string_lossy().to_string();
@@ -2298,7 +2298,7 @@ mod cage_tests {
     #[test]
     fn the_folder_venv_wins() {
         // The `.venv` of the open folder comes first among the venvs, as in an
-        // editor, so JupyterLab, the editor and officework use the same Python.
+        // editor, so JupyterLab, the editor and aiseed-office use the same Python.
         // Only a trusted folder counts (docs/sekkei/anzen.ja.adoc, decision 2).
         let _g = super::WORKDIR_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let d = std::env::temp_dir().join(format!("owtest-workdir-{}", std::process::id()));

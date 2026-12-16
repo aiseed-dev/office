@@ -1,4 +1,4 @@
-//! **officework — 1つのアプリ**(SEKKEI「画面を1つにする」4段目、
+//! **aiseed-office — 1つのアプリ**(SEKKEI「画面を1つにする」4段目、
 //! 2026-08-19 発注者「バイナリは officework にする」)。
 //!
 //! フォルダを開いて、文章も表も同じウィンドウで編集します。
@@ -87,7 +87,7 @@ fn launch_shape(arg: Option<std::path::PathBuf>) -> Start {
     if let Some(p) = arg {
         // **フォルダを渡されたら、フォルダとして開きます**(2026-08-24)。
         // 前はファイルとして開こうとして、読めずに白紙が出ていました。
-        // 綴りはフォルダなので、`officework 仕事のフォルダ` は
+        // 綴りはフォルダなので、`aiseed-office 仕事のフォルダ` は
         // 「その綴りを開く」の意味です(エディタと同じ作法)
         return if p.is_dir() { Start::Folder(p) } else { Start::File(p) };
     }
@@ -142,7 +142,7 @@ fn table_by_name(p: &std::path::Path, xlsx_view_only: bool) -> bool {
 }
 
 /// 開いているファイル1枚ぶん。**タブ1つ = ファイル1つ = 編集画面1つ**
-/// (SEKKEI「writer と calc を officework に統合する」段2)。
+/// (SEKKEI「writer と calc を aiseed-office に統合する」段2)。
 #[derive(Clone)]
 enum Pane {
     /// 文章(`.adoc` `.docx` …)
@@ -479,9 +479,9 @@ impl Office {
     ///
     /// このページは全面で、ほかの部品と隣り合いません。だから割り込みでは
     /// なく**ページごと差し替え**ます。編集画面は埋め込みのとき自分では
-    /// 組まず、officework がここで組みます(SEKKEI「ページごと差し替え」)。
+    /// 組まず、aiseed-office がここで組みます(SEKKEI「ページごと差し替え」)。
     ///
-    /// * 左の列(戻る・新規・開く・最近…)は **officework の持ち物**です。
+    /// * 左の列(戻る・新規・開く・最近…)は **aiseed-office の持ち物**です。
     ///   並びは編集画面に聞き([`Pane::file_items`])、押しはその画面へ返します
     /// * 右側(いま見ているファイルの詳細と操作)は**編集画面が組みます**。
     ///   編集の中身なので、層の線を越えないためです
@@ -521,7 +521,7 @@ impl Office {
             Pane::Sheet(v) => v.update(cx, |c, cx| c.file_pane(cx)),
         };
         // **控えを書き出します**(点検の道具のため)。ページを描くのが
-        // officework になったので、編集画面の `render` は通りません —
+        // aiseed-office になったので、編集画面の `render` は通りません —
         // ここで頼まないと、実機の点検が左の列を押せなくなります
         if let Pane::Doc(v) = self.showing() {
             v.read(cx).dump_ui();
@@ -749,7 +749,7 @@ impl Office {
 }
 
 impl Office {
-    /// **受け口を開く**(2026-08-19)。名前は `officework` の1つです。
+    /// **受け口を開く**(2026-08-19)。名前は `aiseed-office` の1つです。
     ///
     /// 来た要求は*いま見せている画面*へ渡します。表を見ているなら表の動詞、
     /// 文章を見ているなら文章の動詞が効きます。どちらを見ているかは
@@ -761,7 +761,7 @@ impl Office {
         let queue = ops::queue();
         // Even when the app socket cannot be opened (another app runs), the
         // sockets of macros still need their answers
-        let _ = ops::listen("officework", queue.clone());
+        let _ = ops::listen("aiseed-office", queue.clone());
         cx.spawn(async move |cx| {
             loop {
                 cx.background_executor()
@@ -803,7 +803,7 @@ impl Office {
                     Pane::Sheet(_) => "sheet",
                 };
                 return format!(
-                    "{{\"ok\":true,\"app\":\"officework\",\"showing\":\"{showing}\",\"version\":\"{}\"}}",
+                    "{{\"ok\":true,\"app\":\"aiseed-office\",\"showing\":\"{showing}\",\"version\":\"{}\"}}",
                     env!("CARGO_PKG_VERSION")
                 );
             }
@@ -818,7 +818,7 @@ impl Office {
                 None => "home",
             };
             return format!(
-                "{{\"ok\":true,\"app\":\"officework\",\"showing\":\"{showing}\",\"version\":\"{}\"}}",
+                "{{\"ok\":true,\"app\":\"aiseed-office\",\"showing\":\"{showing}\",\"version\":\"{}\"}}",
                 env!("CARGO_PKG_VERSION")
             );
         }
@@ -997,7 +997,7 @@ impl Render for Office {
         // ---- タブの行(段2)----
         //
         // **文書も表も同じ並びに出ます。** 前は writer の中にタブがあり、
-        // 文書しか並びませんでした。持ち主が officework になったので、
+        // 文書しか並びませんでした。持ち主が aiseed-office になったので、
         // 種類を問わず1本に並びます。
         //
         // 1枚しか開いていないときは出しません — 何も選べない行は邪魔です
@@ -1107,7 +1107,7 @@ fn hand_to_running(arg: Option<&std::path::Path>) -> bool {
     let Ok(p) = p.canonicalize() else { return false };
     let request =
         format!("{{\"cmd\":\"open\",\"path\":\"{}\"}}", ops::jesc(&p.to_string_lossy()));
-    ops::ask("officework", &request).is_some_and(|reply| reply.contains("\"ok\":true"))
+    ops::ask("aiseed-office", &request).is_some_and(|reply| reply.contains("\"ok\":true"))
 }
 
 #[cfg(not(unix))]
@@ -1117,7 +1117,7 @@ fn hand_to_running(_arg: Option<&std::path::Path>) -> bool {
 
 /// **Mac のメニューバー**(2026-09-10)。
 ///
-/// Mac では ⌘Q も「officework を終了」も、アプリのメニューから来ます。
+/// Mac では ⌘Q も「aiseed-office を終了」も、アプリのメニューから来ます。
 /// メニューを出していなかったので、alpha.2 は ⌘Q で終わらず、Dock の
 /// 「終了」も効きませんでした(発注者「officework 終了ができない」)。
 /// Ctrl+Q は効いていましたが、Mac の人はそれを知りません。
@@ -1179,7 +1179,7 @@ mod flet;
 fn main() {
     // Numbers show in the separators of the regional setting (the formats name none)
     book::locale_fmt::set_system_locale_from_env();
-    // Started by a Flet program as its client (`officework <url> <pid file>`):
+    // Started by a Flet program as its client (`aiseed-office <url> <pid file>`):
     // the window is the page's, not a folder's (docs/sekkei/flet-client.ja.adoc)
     let argv: Vec<String> = std::env::args().collect();
     if let Some(a) = flet::parse(&argv) {
@@ -1219,7 +1219,7 @@ fn main() {
         cx.bind_keys(ui::bindings_for("writer", "jo_doc"));
         cx.bind_keys(ui::bindings_for("calc", "jo_sheet"));
         mac_menus(cx);
-        let saved = ui::winstate::load("officework");
+        let saved = ui::winstate::load("aiseed-office");
         let bounds = match saved {
             Some(st) => Bounds::new(gpui::point(px(st.x), px(st.y)), size(px(st.w), px(st.h))),
             None => {
@@ -1277,7 +1277,7 @@ fn main() {
                         _ => None,
                     });
                 }
-                // **受け口を開く。** 名前は officework の1つ。
+                // **受け口を開く。** 名前は aiseed-office の1つ。
                 // Windows ではソケットを作らない(決め — SEKKEI「受け口は
                 // writer にも」の節)
                 #[cfg(unix)]
@@ -1286,7 +1286,7 @@ fn main() {
                 //
                 // *この仕組みは配っているアプリで死んでいました。* 見張りは
                 // `calc::run()` と `writer::run()` の中にあり、単体を起こした
-                // ときしか動きません。統合してから officework が主になった
+                // ときしか動きません。統合してから aiseed-office が主になった
                 // のに、こちらへは移していませんでした — 実機で確かめたら
                 // 表も文章も控えが1つも取れていませんでした。
                 //
@@ -1295,7 +1295,7 @@ fn main() {
                 // **閉じるときは全部のタブに聞きます。**
                 //
                 // ここは今まで**誰も見ていませんでした** — 終了確認は writer と
-                // calc がそれぞれの `main` で結んでいて、officework の窓には
+                // calc がそれぞれの `main` で結んでいて、aiseed-office の窓には
                 // 付いていなかったのです。タブを持てるようになった以上、
                 // 黙って閉じると**裏のタブの書きかけまで一度に消えます**。
                 //
@@ -1346,7 +1346,7 @@ fn main() {
                         }
                         let b = wb.get_bounds();
                         ui::winstate::save(
-                            "officework",
+                            "aiseed-office",
                             ui::winstate::WinState {
                                 x: f32::from(b.origin.x),
                                 y: f32::from(b.origin.y),

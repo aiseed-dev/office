@@ -1,7 +1,7 @@
-"""A display nobody sees, for looking at officework without touching the desktop.
+"""A display nobody sees, for looking at aiseed office without touching the desktop.
 
     python3 -I tools/nested_display.py start :5 [1100x1000]   # runs until stopped
-    python3 -I tools/nested_display.py shot :5 out.png         # the officework window as PNG
+    python3 -I tools/nested_display.py shot :5 out.png         # the aiseed office window as PNG
 
 `start` makes a window on the desktop's X display ($DISPLAY) that is never
 mapped, and runs Xephyr inside it. The nested display shows nothing on the
@@ -13,7 +13,7 @@ Run the app on the nested display with
 
     env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS DISPLAY=:5 \\
       MESA_VK_WSI_DEBUG=sw HOME=<work home> XDG_RUNTIME_DIR=<work dir> \\
-      ./target/release/officework <copy of a file>
+      ./target/release/aiseed-office <copy of a file>
 
 Xephyr has no DRI3, so Vulkan presents through Mesa's software path
 (MESA_VK_WSI_DEBUG=sw); without it the window stays black. A GPUI window
@@ -68,14 +68,14 @@ def start(display, size):
 def window_of(display):
     tree = subprocess.run(["xwininfo", "-display", display, "-root", "-tree"],
                           capture_output=True, text=True, check=True).stdout
-    # The window class is "officework" (face::profile::app_id); the title is
+    # The window class is "dev.aiseed.office" (face::profile::app_id); the title is
     # the app name, "aiseed office" since 2026-12-13, or a profile's name
     for line in tree.splitlines():
         parts = line.split()
-        if len(parts) > 1 and ('("officework" "officework")' in line
-                               or parts[1] == '"officework":'):
+        if len(parts) > 1 and ('("dev.aiseed.office" "dev.aiseed.office")' in line
+                               or parts[1] == '"aiseed office":'):
             return parts[0]
-    raise SystemExit(f"nested_display: no officework window on {display}")
+    raise SystemExit(f"nested_display: no aiseed office window on {display}")
 
 
 def xwd_to_png(data, out):

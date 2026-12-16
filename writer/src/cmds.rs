@@ -1704,7 +1704,7 @@ impl Writer {
     ///
     /// 17 個は calc と同じ id・同じ意味で、`URLを開く`・`データを差し込む`・
     /// `adoc 形式にする` が文章の画面だけの物です。
-    /// **次の段で officework がこの表を読んでページを描きます。**
+    /// **次の段で aiseed-office がこの表を読んでページを描きます。**
     pub fn file_menu(&self) -> Vec<ui::filemenu::Item> {
         use ui::filemenu::Item as I;
         vec![
@@ -1753,7 +1753,7 @@ impl Writer {
     /// **ファイルのページの項目を捌く**(統合の段8 の1)。
     ///
     /// 前は画面の中のその場の閉包でした。1つの `match` に集めたので、
-    /// **officework から id を渡して呼べます**(次の段)。
+    /// **aiseed-office から id を渡して呼べます**(次の段)。
     pub fn file_menu_click(&mut self, id: &str, cx: &mut Context<Self>) {
         // **共通の腕は ui::filemenu が先に取ります**(段8 の3)。
         // 同じ id の腕をここに残すと向こうが先に取るので、残した腕は死にます

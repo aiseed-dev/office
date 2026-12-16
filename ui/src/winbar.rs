@@ -7,11 +7,11 @@
 //! 2. The title row (28 px): the quick buttons at the left, the document name in the middle and
 //!    the user's initial at the right.
 //!
-//! The shell (officework) draws the tab bar with the window buttons in it. When it does, the
+//! The shell (aiseed-office) draws the tab bar with the window buttons in it. When it does, the
 //! editors' own title rows must not draw window buttons: they ask [`shell_has_controls`].
 //!
 //! ```text
-//! // officework, at the top of the window (always, also with one document)
+//! // aiseed-office, at the top of the window (always, also with one document)
 //! ui::winbar::tab_bar(&tabs, shown, home_shown, "aiseed office", &chrome, scale, cx,
 //!     |v, cx| v.go_home(cx),               // the home page's item
 //!     |v, i, cx| v.pick(i, cx),            // a tab

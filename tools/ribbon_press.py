@@ -9,7 +9,7 @@ unix socket) and uses `ui_state` and `ping` to see that the app has not crashed 
 something happened. It is the Mac counterpart of tools/ribbon_sweep.py, which really
 clicks through X11.
 
-    python3 tools/ribbon_press.py                # connect to a running officework
+    python3 tools/ribbon_press.py                # connect to a running aiseed office
     python3 tools/ribbon_press.py --app calc     # connect to calc.sock
     python3 tools/ribbon_press.py --only bold italic
 
@@ -39,13 +39,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def sock_path(app):
     base = os.environ.get("XDG_RUNTIME_DIR")
     if base:
-        p = os.path.join(base, "officework", f"{app}.sock")
+        p = os.path.join(base, "aiseed-office", f"{app}.sock")
         if len(p) <= 90:
             return p
     # Rust 側は /proc/self が無い Mac では uid を 0 と見る
     uid = 0 if not os.path.exists("/proc/self") else os.getuid()
     tmp = os.environ.get("TMPDIR", "/tmp")
-    return os.path.join(tmp, f"officework-{uid}", f"{app}.sock")
+    return os.path.join(tmp, f"aiseed-office-{uid}", f"{app}.sock")
 
 
 def rpc(path, obj, timeout=20.0):
@@ -112,7 +112,7 @@ SKIP = {
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--app", default="officework")
+    ap.add_argument("--app", default="aiseed-office")
     ap.add_argument("--only", nargs="*")
     ap.add_argument("--skip", nargs="*", default=[])
     a = ap.parse_args()

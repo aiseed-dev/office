@@ -52,10 +52,10 @@ class W:
         env.pop("WAYLAND_DISPLAY", None)
         env["XDG_RUNTIME_DIR"] = self.run_dir
         # **HOME を分ける** — 発注者の settings.toml を書き換えない。
-        # 置き場の名前は officework(2026-08-16 に office から移した。
+        # 置き場の名前は aiseed-office(2026-12-16 にアプリの名前へ揃えた。
         # ここだけ古い名前のままで、置き場の物は1つも読まれていなかった)
         self.home = os.path.join(self.run_dir, "home")
-        os.makedirs(os.path.join(self.home, ".config", "officework"), exist_ok=True)
+        os.makedirs(os.path.join(self.home, ".config", "aiseed-office"), exist_ok=True)
         for rel, body in (home_files or {}).items():
             to = os.path.join(self.home, rel)
             os.makedirs(os.path.dirname(to), exist_ok=True)

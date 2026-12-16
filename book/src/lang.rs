@@ -6,7 +6,7 @@
 //!
 //! . 呼ぶ側が明に渡した言語(`Doc(lang=)` など)
 //! . 環境変数 `OFFICE_LANG`
-//! . 設定ファイル `~/.config/officework/settings.toml` の `language`
+//! . 設定ファイル `~/.config/aiseed-office/settings.toml` の `language`
 //! . OS の言語設定(`LC_ALL` → `LC_MESSAGES` → `LANG`)
 //! . どれも無ければ `en-us`
 //!
@@ -18,13 +18,13 @@
 //!
 //! `book` は依存を1つも持たないので、画面もエンジンもここを呼べます。
 
-/// 設定ファイルの置き場(`~/.config/officework/settings.toml`)。
+/// 設定ファイルの置き場(`~/.config/aiseed-office/settings.toml`)。
 ///
 /// **`XDG_CONFIG_HOME` は見ません。** マクロの置き場(`pyrun::config_dir`)が
 /// `HOME` だけを見ているので、ここだけ XDG を見ると、設定と
 /// マクロが別の場所に分かれます(2026-08-30)。
 pub fn settings_path() -> std::path::PathBuf {
-    home().join(".config/officework/settings.toml")
+    home().join(".config/aiseed-office/settings.toml")
 }
 
 /// The home folder that every settings path hangs off.

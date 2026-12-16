@@ -2,7 +2,7 @@
 //!
 //! Excel lets a workbook define cell functions in VBA. officework does not
 //! put code in files; custom functions are written in Rust (here) or in
-//! Python (`~/.config/officework/funcs/*.py`, see calc's `py.rs`). A cell
+//! Python (`~/.config/aiseed-office/funcs/*.py`, see calc's `py.rs`). A cell
 //! calls either kind like any function, `=ZONED("2026-10-01 10:00",
 //! "Asia/Tokyo")`, and the formula is what is saved, in xlsx and in adoc.
 //!

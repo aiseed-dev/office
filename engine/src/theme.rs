@@ -279,7 +279,7 @@ impl Theme {
 /// そのまま写した物 — 既定テーマでの合成は、直接書式の時代と同じ紙面に
 /// なる(段階Aの門番)。TOML の字で持つのは、**形式そのものを毎回
 /// 通す**ため — 同梱だけ Rust の直書きだと、読み手の穴に気づけない
-pub const DEFAULT_TOML: &str = r#"# officework の既定のテンプレート
+pub const DEFAULT_TOML: &str = r#"# aiseed office の既定のテンプレート
 
 # **本文の大きさは言語で違います**(2026-08-26 発注者)。同じ 11pt でも、
 # 日本語は大きく見え、ベトナム語は記号が潰れます。それぞれの国で
@@ -498,7 +498,7 @@ pub fn default_theme() -> Theme {
 /// A **format** (書式) is the look of a document: it has a name and lives in the folder of the
 /// documents that use it (SEKKEI, "テンプレートと書式を分ける", 2026-12-14). A document only sees
 /// the formats of its own folder. The formats that are handed out or shared live in
-/// `~/.config/officework/書式/`, and a copy is put into the folder of a document that names one.
+/// `~/.config/aiseed-office/書式/`, and a copy is put into the folder of a document that names one.
 pub const FORMAT_DIR: &str = "書式";
 
 /// The name a document without `:書式:` uses: `書式/標準.toml` of its folder.
@@ -560,7 +560,7 @@ pub fn find_in_folder(
 }
 
 /// The shared format of a name: `<config>/書式/<name>.toml`, then the old
-/// `<config>/templates/<name>.toml`. `config_dir` is `~/.config/officework`.
+/// `<config>/templates/<name>.toml`. `config_dir` is `~/.config/aiseed-office`.
 pub fn find_shared(
     config_dir: &std::path::Path,
     name: &str,
@@ -3353,7 +3353,7 @@ mod tests {
         assert_eq!(t, Target { at: here.clone(), origin: Origin::InPlace });
         assert!(!t.copies());
         // The shared format is worn: a copy of the same name in the folder
-        let far = std::path::Path::new("/home/x/.config/officework/書式/社内標準.toml");
+        let far = std::path::Path::new("/home/x/.config/aiseed-office/書式/社内標準.toml");
         let t = write_target(dir, Some("社内標準"), Some(far), None);
         assert_eq!(t.at, dir.join("書式").join("社内標準.toml"));
         assert_eq!(t.origin, Origin::CopyOf(far.to_path_buf()));
@@ -3363,7 +3363,7 @@ mod tests {
         assert_eq!(t.at, here);
         assert_eq!(t.origin, Origin::CopyOf(old));
         // Nothing is worn: the standard of this machine if there is one, else the built-in default
-        let user = std::path::Path::new("/home/x/.config/officework/書式/標準.toml");
+        let user = std::path::Path::new("/home/x/.config/aiseed-office/書式/標準.toml");
         let t = write_target(dir, None, None, Some(user));
         assert_eq!(t.origin, Origin::CopyOf(user.to_path_buf()));
         let t = write_target(dir, None, None, None);

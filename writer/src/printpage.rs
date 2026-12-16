@@ -167,7 +167,7 @@ impl Writer {
     /// Writes the PDF to a temporary file and opens it with the machine's viewer
     pub(crate) fn print_system(&mut self) {
         let Ok(pages) = self.print_pages_chosen() else { return };
-        let path = pyrun::private_tmp().join("officework-print.pdf");
+        let path = pyrun::private_tmp().join("aiseed-office-print.pdf");
         self.pdf_pages = pages;
         self.write_pdf(&path);
         self.pdf_pages = None;
@@ -245,7 +245,7 @@ impl Writer {
             }
             kumihan::Block::Table(_) => false,
         });
-        let path = pyrun::private_tmp().join("officework-print-selection.pdf");
+        let path = pyrun::private_tmp().join("aiseed-office-print-selection.pdf");
         let made = paper::doc_pages(&copy, None).and_then(|mut pages| {
             paper::pdfw::put_ink(&mut pages.leaves, &copy.ink, pages.paper.height_mm);
             let fonts: Vec<&[u8]> = pages.fonts.iter().map(|(_, b)| b.as_slice()).collect();
@@ -655,7 +655,7 @@ mod tests {
             this.relayout_keep();
             assert!(this.page_src.is_some(), "the layout keeps its page source");
             let pages = |t: &mut Writer, keep: Option<Vec<usize>>| -> usize {
-                let p = pyrun::private_tmp().join(format!("officework-range-{}.pdf", keep.as_ref().map_or(99, |k| k.len())));
+                let p = pyrun::private_tmp().join(format!("aiseed-office-range-{}.pdf", keep.as_ref().map_or(99, |k| k.len())));
                 t.pdf_pages = keep;
                 t.write_pdf_pages(&p).expect("this path applies").expect("written");
                 t.pdf_pages = None;

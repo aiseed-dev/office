@@ -201,12 +201,12 @@ pub struct Writer {
     ///
     /// **`embedded` が立っているときは種類を問わず全部ここに入ります。**
     /// 前は「表だけ渡し、文書は自分で開く」と半分ずつ持っていましたが、
-    /// 開く物の持ち主が officework になったので、頼み方を1本にしました。
+    /// 開く物の持ち主が aiseed-office になったので、頼み方を1本にしました。
     pub open_request: Option<PathBuf>,
     /// **「開く」の窓を出してほしい**(統合の段3)。
     ///
     /// 埋め込みのときは Ctrl+O を自分で捌かず、ここに立てます。
-    /// どの編集画面で開くかは名前で決まるので、**選ぶ窓は officework が出す**の
+    /// どの編集画面で開くかは名前で決まるので、**選ぶ窓は aiseed-office が出す**の
     /// が筋です — 文章の画面から表を選べないと、使う人には理由が分かりません。
     pub open_dialog_request: bool,
     /// **`officework` の中に埋め込まれているか**(2026-08-19。統合の段1)。
@@ -954,7 +954,7 @@ impl Writer {
     /// 見て回るので、判定はここに出します。
     ///
     /// *前は見張りが `run()` の中にありました* — 単体を起こしたときしか
-    /// 動かず、**配っている officework では控えが1つも取れていません
+    /// 動かず、**配っている aiseed-office では控えが1つも取れていません
     /// でした**(実機で確かめた)。
     pub fn recover_due(&self) -> bool {
         self.recover_secs > 0
@@ -995,15 +995,15 @@ impl Writer {
 
     /// **いまファイルのページを出しているか**(統合の段8)。
     ///
-    /// 埋め込みのときは、このページを描くのは officework です。
-    /// 左の列は officework が持ち、右側だけ [`Self::file_pane`] で返します
+    /// 埋め込みのときは、このページを描くのは aiseed-office です。
+    /// 左の列は aiseed-office が持ち、右側だけ [`Self::file_pane`] で返します
     pub fn on_file_page(&self) -> bool {
         self.tab == 0
     }
 
     /// **ボタンの場所の控え**(点検の道具が座標を当てずに押せるように)。
     ///
-    /// officework がファイルのページを描くとき、左の列の位置を控えるのは
+    /// aiseed-office がファイルのページを描くとき、左の列の位置を控えるのは
     /// この箱です。渡さないと、実機の点検が座標を当てるしかなくなります
     /// (2026-09-04。統合の段8)
     pub fn btn_boxes(&self) -> ui::filemenu::Boxes {
@@ -1101,7 +1101,7 @@ impl Writer {
 
     /// **この文書を開く**(`officework` が頼む口。統合の段1)。
     ///
-    /// いまは writer の中のタブで開きます。段2 でタブの持ち主が officework に
+    /// いまは writer の中のタブで開きます。段2 でタブの持ち主が aiseed-office に
     /// 移ったら、ここは「いま見ている物を差し替える」だけになります。
     pub fn open_path(&mut self, p: PathBuf) {
         self.open_in_tab(p);

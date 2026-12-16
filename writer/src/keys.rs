@@ -1693,7 +1693,7 @@ impl Writer {
                     gpui::ImageFormat::Bmp => "bmp",
                     _ => "png",
                 };
-                let path = pyrun::private_tmp().join(format!("officework-paste.{ext}"));
+                let path = pyrun::private_tmp().join(format!("aiseed-office-paste.{ext}"));
                 // A picture copied in this program keeps its own size
                 let own = copied_size(&im.bytes);
                 match std::fs::write(&path, &im.bytes) {
@@ -1818,7 +1818,7 @@ impl Writer {
     }
 
     pub(crate) fn do_open(&mut self, _: &ui::Open, _: &mut Window, cx: &mut Context<Self>) {
-        // **埋め込みなら officework に出してもらいます**(統合の段3)
+        // **埋め込みなら aiseed-office に出してもらいます**(統合の段3)
         if self.embedded {
             self.open_dialog_request = true;
         } else {
@@ -1903,7 +1903,7 @@ pub(crate) fn bind_ui_scale_keys(view: &Entity<Writer>, cx: &mut App) {
 
 /// 同じ結びを、**相手の編集画面をそのつど選ぶ形**で作ります。
 ///
-/// officework は文章のタブを何枚も持つので、1つの画面に結んでおけません。
+/// aiseed-office は文章のタブを何枚も持つので、1つの画面に結んでおけません。
 /// 押されたときに「いま見ているタブ」を返す関数を渡してもらいます。
 /// 文章のタブでなければ `None` を返してもらい、何もしません。
 pub fn bind_ui_scale_keys_with(

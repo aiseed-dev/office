@@ -111,7 +111,7 @@ pub(crate) mod menu_run_tests {
         "macros-record",
     ];
 
-    /// AI の宛先は共有の設定(~/.config/officework/ai.txt)。触る試験が並走すると
+    /// AI の宛先は共有の設定(~/.config/aiseed-office/ai.txt)。触る試験が並走すると
     /// 保存と復元が交錯して稀に落ちるので、同時には走らせない
     pub(crate) static AI_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -1634,7 +1634,7 @@ mod paged_view_tests {
             0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
             0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
         ];
-        let dir = std::env::temp_dir().join("officework-image-test");
+        let dir = std::env::temp_dir().join("aiseed-office-image-test");
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("ten.png");
         std::fs::write(&p, PNG).unwrap();
@@ -3039,7 +3039,7 @@ mod marker_tests {
 
     /// **The old forms are still read**: `:template:` and `:テンプレート:` for the name, the
     /// folder's `テンプレート.toml`, `名前.toml` beside the document, and the old shared place
-    /// `~/.config/officework/templates/名前.toml`.
+    /// `~/.config/aiseed-office/templates/名前.toml`.
     #[gpui::test]
     fn the_old_forms_are_still_read(cx: &mut gpui::TestAppContext) {
         let dir = std::env::temp_dir().join(format!("writer-old-forms-{}", std::process::id()));
@@ -4018,7 +4018,7 @@ mod file_menu_tests {
         });
     }
 
-    /// **17 個は表の画面と同じ id。** ここがずれると officework が
+    /// **17 個は表の画面と同じ id。** ここがずれると aiseed-office が
     /// 1枚のページを描けない(段8 の2)
     #[gpui::test]
     fn shared_items_use_the_same_ids_as_the_sheet_app(cx: &mut gpui::TestAppContext) {
@@ -7753,7 +7753,7 @@ mod macros_dialog_tests {
         w.update(cx, |this, _cx| {
             this.ed = Editor::new("abcdef");
             this.relayout();
-            let path = std::env::temp_dir().join("officework-test-paste.png");
+            let path = std::env::temp_dir().join("aiseed-office-test-paste.png");
             image::RgbaImage::new(10, 10).save(&path).expect("a picture");
             this.ed.move_to(3, false);
             this.insert_image_sized(&path, None, Some((40.0, 20.0)), true);
@@ -7781,7 +7781,7 @@ mod macros_dialog_tests {
             this.shape_image("star5", "Star", cx);
             assert_eq!(this.doc.shapes.len(), 2);
             assert_eq!(this.doc.shapes[1].look.kind, "star5");
-            let dir = std::env::temp_dir().join(format!("officework-shape-{}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!("aiseed-office-shape-{}", std::process::id()));
             std::fs::create_dir_all(&dir).unwrap();
             let docx = dir.join("shape.docx");
             let odt = dir.join("shape.odt");
@@ -7824,7 +7824,7 @@ mod macros_dialog_tests {
             this.shape_draw_rect = Some((0, 30.0, 120.0, 80.0, 150.0, 0.0));
             this.shape_draw_release();
             assert!(!this.doc.shapes[1].look.flip_v);
-            let dir = std::env::temp_dir().join(format!("officework-flip-{}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!("aiseed-office-flip-{}", std::process::id()));
             std::fs::create_dir_all(&dir).unwrap();
             let (docx, odt) = (dir.join("l.docx"), dir.join("l.odt"));
             this.save_to(docx.clone());

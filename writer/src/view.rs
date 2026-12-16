@@ -222,7 +222,7 @@ impl Render for Writer {
                 }
                 this.tab = i;
                 this.hf_ribbon = false;
-                // **置き場を見直す**(~/.config/officework/ribbon)。
+                // **置き場を見直す**(~/.config/aiseed-office/ribbon)。
                 // .py を足したのに次に起こすまでボタンが出ない、では手が
                 // 止まります。表は定期的に見ていますが、文章は打鍵ごとに
                 // 置き場を stat したくないので、タブを替えた時に見ます
@@ -507,8 +507,8 @@ impl Render for Writer {
             ));
 
         // ---- ファイルのページ(本家の File メニュー。タブ0で全面に出す) ----
-        // **埋め込みのときは officework が描きます**(統合の段8。2026-09-04)。
-        // 左の列は officework の持ち物で、右側だけ [`Writer::file_pane`] を
+        // **埋め込みのときは aiseed-office が描きます**(統合の段8。2026-09-04)。
+        // 左の列は aiseed-office の持ち物で、右側だけ [`Writer::file_pane`] を
         // 呼ばれます。ここで組むと、同じページが2つの持ち主から出ます
         let filepage: Option<gpui::Div> = if self.tab != 0 || self.embedded {
             None
@@ -2238,7 +2238,7 @@ pub(crate) fn tsuranari_no_owari(cells: &[kumihan::Cell], i: usize) -> usize {
 
 impl Writer {
     /// The key and action handlers of the editor. Both the editor's own root and the File page
-    /// (drawn by officework when embedded) take them, so keys reach the focused field alike.
+    /// (drawn by aiseed-office when embedded) take them, so keys reach the focused field alike.
     pub(crate) fn key_handlers(root: gpui::Div, cx: &mut Context<Self>) -> gpui::Div {
         root
             // Keys on a selection across texts, the way Word takes them.

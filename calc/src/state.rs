@@ -68,7 +68,7 @@ impl Calc {
     /// 見て回るので、判定はここに出します。
     ///
     /// *前は見張りが `run()` の中にありました* — 単体を起こしたときしか
-    /// 動かず、**配っている officework では控えが1つも取れていません
+    /// 動かず、**配っている aiseed-office では控えが1つも取れていません
     /// でした**(実機で確かめた)。
     pub fn recover_due(&self) -> bool {
         self.recover_secs > 0
@@ -106,15 +106,15 @@ impl Calc {
 
     /// **いまファイルのページを出しているか**(統合の段8)。
     ///
-    /// 埋め込みのときは、このページを描くのは officework です。
-    /// 左の列は officework が持ち、右側だけ [`Self::file_pane`] で返します
+    /// 埋め込みのときは、このページを描くのは aiseed-office です。
+    /// 左の列は aiseed-office が持ち、右側だけ [`Self::file_pane`] で返します
     pub fn on_file_page(&self) -> bool {
         self.tab == 0
     }
 
     /// **ボタンの場所の控え**(点検の道具が座標を当てずに押せるように)。
     ///
-    /// officework がファイルのページを描くとき、左の列の位置を控えるのは
+    /// aiseed-office がファイルのページを描くとき、左の列の位置を控えるのは
     /// この箱です。渡さないと、実機の点検が座標を当てるしかなくなります
     /// (2026-09-04。統合の段8)
     pub fn btn_boxes(&self) -> ui::filemenu::Boxes {
@@ -337,7 +337,7 @@ impl Calc {
     /// フォルダを覚える(次に起動したときここを開きます)。
     pub(crate) fn remember_folder(&self) {
         // **埋め込みのときは書きません**(統合の段4)。開いていた場所を
-        // 覚えるのは officework の `session.txt` の仕事になりました。
+        // 覚えるのは aiseed-office の `session.txt` の仕事になりました。
         // 両方が書くと、食い違ったときにどちらが正しいか誰にも言えません
         if self.embedded {
             return;

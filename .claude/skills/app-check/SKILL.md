@@ -1,6 +1,6 @@
 ---
 name: app-check
-description: 画面やアプリの動きを直した後に、この Mac で officework を実際に起動して確かめる手順。発注者の設定と窓に触れずに、アプリの API で操作し、窓を撮って見る。画面の文言・リボン・ダイアログ・詳細設定・セルの表示を直したとき、報告の前に使う。
+description: 画面やアプリの動きを直した後に、この Mac で aiseed office を実際に起動して確かめる手順。発注者の設定と窓に触れずに、アプリの API で操作し、窓を撮って見る。画面の文言・リボン・ダイアログ・詳細設定・セルの表示を直したとき、報告の前に使う。
 ---
 
 # アプリを動かして確かめる
@@ -12,7 +12,7 @@ description: 画面やアプリの動きを直した後に、この Mac で offi
 
 ```bash
 cd <リポジトリのフォルダー>
-PYO3_PYTHON=$PWD/.venv/bin/python cargo build -q --release --bin officework
+PYO3_PYTHON=$PWD/.venv/bin/python cargo build -q --release --bin aiseed-office
 ```
 
 10〜25 分かかります。バックグラウンドで走らせて、終わりの知らせを待ちます。
@@ -20,19 +20,19 @@ PYO3_PYTHON=$PWD/.venv/bin/python cargo build -q --release --bin officework
 
 ## 2. 作業用の HOME で起動する
 
-発注者の `~/.config/officework/settings.toml` を書き換えないように、HOME を
+発注者の `~/.config/aiseed-office/settings.toml` を書き換えないように、HOME を
 作業用のフォルダーに向けます。試す文書も、原本ではなく写しを使います。
 
 ```bash
 S=<作業用のフォルダー>
-mkdir -p $S/home/.config/officework
+mkdir -p $S/home/.config/aiseed-office
 cp 原本.xlsx $S/test.xlsx
-HOME=$S/home ./target/release/officework $S/test.xlsx > $S/app.log 2>&1 &
+HOME=$S/home ./target/release/aiseed-office $S/test.xlsx > $S/app.log 2>&1 &
 echo $! > $S/app.pid
 sleep 8
 ```
 
-- 設定を変えて試すときは、`$S/home/.config/officework/settings.toml` に書きます
+- 設定を変えて試すときは、`$S/home/.config/aiseed-office/settings.toml` に書きます
   (例:`time_zone = "America/Los_Angeles"`)。
 - 文書を指定せずに起動すると表の画面が無く、表の API は答えません。
 
@@ -41,17 +41,17 @@ sleep 8
 Mac では、外からクリックやキーを送れません(補助アクセスの許可が要るため)。
 アプリの API(ソケット)で操作し、答えで中身を確かめます。
 
-ソケットは `$XDG_RUNTIME_DIR/officework/officework.sock` です。
-`XDG_RUNTIME_DIR` が無い Mac では `$TMPDIR/officework-0/officework.sock` です。
+ソケットは `$XDG_RUNTIME_DIR/aiseed-office/aiseed-office.sock` です。
+`XDG_RUNTIME_DIR` が無い Mac では `$TMPDIR/aiseed-office-0/aiseed-office.sock` です。
 Python の `officework.call` は同じ決め方で探します。
 
 ```bash
 PYTHONPATH=pysheet .venv/bin/python - <<'PY'
 from officework import call
-print(call("officework", "ping"))
-print(call("officework", "set", a1="A1", values=[["=NOW()"]]))
-print(call("officework", "get", a1="A1"))
-print(call("officework", "ui_state"))            # 開いている物・ステータスバー
+print(call("aiseed-office", "ping"))
+print(call("aiseed-office", "set", a1="A1", values=[["=NOW()"]]))
+print(call("aiseed-office", "get", a1="A1"))
+print(call("aiseed-office", "ui_state"))            # 開いている物・ステータスバー
 PY
 ```
 
@@ -74,7 +74,7 @@ PY
 W=$(.venv/bin/python -c "
 import Quartz
 for w in Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, Quartz.kCGNullWindowID):
-    if (w.get('kCGWindowOwnerName') or '').lower().startswith('officework'): print(w['kCGWindowNumber'])")
+    if (w.get('kCGWindowOwnerName') or '').lower().startswith('aiseed'): print(w['kCGWindowNumber'])")
 screencapture -x -o -l $W $S/shot.png
 ```
 
@@ -89,7 +89,7 @@ screencapture -x -o -l $W $S/shot.png
 kill $(cat $S/app.pid)
 ```
 
-`pkill -f release/officework` のように名前で終わらせると、発注者が開いている
+`pkill -f release/aiseed-office` のように名前で終わらせると、発注者が開いている
 窓まで終わります。
 
 ## Debian(Linux)では、見えない画面で開く
@@ -102,7 +102,7 @@ kill $(cat $S/app.pid)
 python3 -I tools/nested_display.py start :5 1100x1000 &   # 止めるまで動く
 echo $! > $S/nd.pid
 env -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS DISPLAY=:5 MESA_VK_WSI_DEBUG=sw \
-  XDG_RUNTIME_DIR=$S/xdg HOME=$S/home ./target/release/officework $S/test.xlsx > $S/app.log 2>&1 &
+  XDG_RUNTIME_DIR=$S/xdg HOME=$S/home ./target/release/aiseed-office $S/test.xlsx > $S/app.log 2>&1 &
 echo $! > $S/app.pid
 sleep 10
 python3 -I tools/nested_display.py shot :5 $S/shot.png   # 描き直させてから撮る

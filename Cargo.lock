@@ -175,6 +175,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "aiseed-office"
+version = "0.1.0-alpha.12"
+dependencies = [
+ "book",
+ "calc",
+ "chrono",
+ "face",
+ "fletview",
+ "gpui",
+ "gpui_platform",
+ "kumihan",
+ "ops",
+ "pivot",
+ "pyrun",
+ "regex",
+ "rfd",
+ "ui",
+ "writer",
+]
+
+[[package]]
 name = "alacritty_terminal"
 version = "0.25.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5327,27 +5348,6 @@ dependencies = [
  "quick-xml 0.36.2",
  "sheet",
  "zip",
-]
-
-[[package]]
-name = "officework"
-version = "0.1.0-alpha.12"
-dependencies = [
- "book",
- "calc",
- "chrono",
- "face",
- "fletview",
- "gpui",
- "gpui_platform",
- "kumihan",
- "ops",
- "pivot",
- "pyrun",
- "regex",
- "rfd",
- "ui",
- "writer",
 ]
 
 [[package]]

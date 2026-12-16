@@ -3240,7 +3240,7 @@ impl Writer {
 
     /// **What lies under the format of the folder**, and its name.
     ///
-    /// The standard of this machine (`~/.config/officework/書式/標準.toml`) if there is one,
+    /// The standard of this machine (`~/.config/aiseed-office/書式/標準.toml`) if there is one,
     /// else the built-in default. The name is returned too: saying "the built-in default" in
     /// the status line while a standard the person chose is in effect would be a lie.
     fn std_template() -> (kumihan::theme::Theme, String) {
@@ -3277,7 +3277,7 @@ impl Writer {
     ///
     /// 1. The head of the text says `:書式: 名前`: `書式/名前.toml` of the folder (the old
     ///    `名前.toml` beside the document too), then the shared folder
-    ///    `~/.config/officework/書式/` (the old `templates/` too). What is found in the shared
+    ///    `~/.config/aiseed-office/書式/` (the old `templates/` too). What is found in the shared
     ///    folder is read from there; a copy is put into the folder when the document is saved
     ///    (`adopt_folder_template`).
     /// 2. No name: `書式/標準.toml` of the folder (the old `テンプレート.toml` too).
@@ -3405,14 +3405,14 @@ impl Writer {
 
     /// **Sets the standard font of this machine.**
     ///
-    /// It is written to `~/.config/officework/書式/標準.toml`. It takes effect when the folder's
+    /// It is written to `~/.config/aiseed-office/書式/標準.toml`. It takes effect when the folder's
     /// format and the document say nothing about the font.
     ///
     /// The section written is **`[文書.<the current language>]`**, not `[文書]`: a font chosen
     /// on a Japanese screen must not be forced on an English screen, where Latin text would
     /// come out in a Japanese font (2026-08-26). Only the one line is changed in a file that
     /// exists, so the other settings and the notes a person wrote are kept. A machine standard
-    /// that is still in the old place (`~/.config/officework/テンプレート.toml`) is read and
+    /// that is still in the old place (`~/.config/aiseed-office/テンプレート.toml`) is read and
     /// moved to the new place by this write.
     pub(crate) fn set_user_font(&mut self, font_of: &str) {
         let store_dir = ui::settings::dir();
@@ -3526,7 +3526,7 @@ impl Writer {
     /// wears what the folder has. Returns the file worn when the look is now the folder's.
     ///
     /// A document that names a format (`:書式: 名前`) and whose folder has none gets a copy in
-    /// the folder's `書式/`: from the shared folder `~/.config/officework/書式/`, or from the
+    /// the folder's `書式/`: from the shared folder `~/.config/aiseed-office/書式/`, or from the
     /// folder it was in (Save As into another folder). The copy is written complete, and later
     /// changes of the shared file do not change it. Without a name, the folder's `書式/標準.toml`
     /// is worn if there is one, because the format of a folder works on the documents of that
@@ -3882,7 +3882,7 @@ impl Writer {
     /// フォルダを覚える(次に起動したときここを開きます)。
     pub(crate) fn remember_folder(&self) {
         // **埋め込みのときは書きません**(統合の段4)。開いていた場所を
-        // 覚えるのは officework の `session.txt` の仕事になりました。
+        // 覚えるのは aiseed-office の `session.txt` の仕事になりました。
         // 両方が書くと、食い違ったときにどちらが正しいか誰にも言えません
         if self.embedded {
             return;

@@ -2,7 +2,7 @@
 //!
 //! **どこへ送るかは人が決める。** 文書やブックの中身を外へ出すかは
 //! 現場の判断なので、既定は手元(ローカル)のまま、選んだ宛先を
-//! `~/.config/officework/ai.txt` に覚える。**鍵が文書に入ることは決してない。**
+//! `~/.config/aiseed-office/ai.txt` に覚える。**鍵が文書に入ることは決してない。**
 //!
 //! 宛先は3つ:
 //!
@@ -201,7 +201,7 @@ pub fn codex_cli() -> Option<std::path::PathBuf> {
 /// 先に手で確かめること
 fn codex_ask(system: &str, user: &str) -> Result<String, String> {
     let exe = codex_cli().ok_or("codex が見つかりません")?;
-    let dir = pyrun::private_tmp().join("officework-ai").join("codex");
+    let dir = pyrun::private_tmp().join("aiseed-office-ai").join("codex");
     std::fs::create_dir_all(&dir).map_err(|e| format!("置き場を作れません: {e}"))?;
     // git のリポジトリでないと断られる。無ければ作る(空のままでよい)
     if !dir.join(".git").exists() {
@@ -306,7 +306,7 @@ pub fn ask(b: Backend, system: &str, user: &str) -> Result<String, String> {
 /// line. It is written to a temporary JSON file, only the path is passed on,
 /// and the file is deleted when the work is done.
 fn agent_sdk_ask(system: &str, user: &str) -> Result<String, String> {
-    let dir = pyrun::private_tmp().join("officework-ai");
+    let dir = pyrun::private_tmp().join("aiseed-office-ai");
     std::fs::create_dir_all(&dir).map_err(|e| format!("置き場を作れません: {e}"))?;
     // 同じ名前で重ならないように、頼みの指紋を混ぜる
     let mut h = std::collections::hash_map::DefaultHasher::new();

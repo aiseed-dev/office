@@ -107,8 +107,8 @@ impl Terminal {
         let mut env = std::collections::HashMap::new();
         env.insert("TERM".to_string(), "xterm-256color".to_string());
         env.insert("COLORTERM".to_string(), "truecolor".to_string());
-        // 子の中で officework を使う人のために、動いている本体の受け口が
-        // 分かるよう印を置く(officework の Python はこれを見ない — 参考)
+        // 子の中で aiseed-office を使う人のために、動いている本体の受け口が
+        // 分かるよう印を置く(aiseed-office の Python はこれを見ない — 参考)
         env.insert("OFFICEWORK_TERMINAL".to_string(), "1".to_string());
         let options = tty::Options {
             shell: shell.map(|(p, a)| tty::Shell::new(p, a)),

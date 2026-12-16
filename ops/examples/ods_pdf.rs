@@ -1,4 +1,4 @@
-//! Print an ods (or an xlsx) to PDF the way officework does, to compare
+//! Print an ods (or an xlsx) to PDF the way aiseed-office does, to compare
 //! with LibreOffice's or Excel's PDF.
 //!
 //!     cargo run -q -p ops --example ods_pdf -- book.ods out.pdf

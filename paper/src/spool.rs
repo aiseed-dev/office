@@ -121,7 +121,7 @@ pub fn print_with(
     // Refuse a printer name that `lp` would read as an option before any PDF is made
     lp_args(printer, copies, title, Path::new("x.pdf"))?;
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let file = dir.join(format!("officework-print-{}.pdf", std::process::id()));
+    let file = dir.join(format!("aiseed-office-print-{}.pdf", std::process::id()));
     let _ = std::fs::remove_file(&file);
     let made = make(&file);
     let sent = match made {
@@ -186,7 +186,7 @@ mod tests {
         let d = std::env::temp_dir().join(format!("spool-test-{}", std::process::id()));
         let r = print_with(&d, |_| Err("no font".into()), Some("X"), 1, None);
         assert_eq!(r, Err("no font".to_string()));
-        assert!(!d.join(format!("officework-print-{}.pdf", std::process::id())).exists());
+        assert!(!d.join(format!("aiseed-office-print-{}.pdf", std::process::id())).exists());
         let r = print_with(&d, |_| Ok(()), Some("-bad"), 1, None);
         assert!(r.is_err());
         let _ = std::fs::remove_dir_all(&d);

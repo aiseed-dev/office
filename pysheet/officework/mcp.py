@@ -29,7 +29,7 @@ MCP の客)が officework を道具として使う。
 
     officework-mcp
 
-**officework が動いている必要がある。** 動いていなければ、そう言って
+**aiseed office が動いている必要がある。** 動いていなければ、そう言って
 断ります(黙って空を返しません)。文書の道具を呼んだのに表が前に出て
 いるときも、そう言います。
 
@@ -38,7 +38,7 @@ MCP の客)が officework を道具として使う。
 - **任意のコードを走らせる道具は置かない。** 「Python を実行」を1つ
   置けば何でもできてしまい、利用者が許した範囲を越える
 - 触るのは**いま開いている物**だけ。ファイルを開く道具は置いていません
-  — 何を開くかは人が officework の側で決めます
+  — 何を開くかは人が aiseed office の側で決めます
 - 保存は人が頼んだときだけ(`save`)。勝手に上書きしません
 """
 
@@ -229,7 +229,7 @@ def _doc_call(cmd: str, 宛先: str | None = None, **kw):
                 "path で文書のファイルを指してください"
             ) from e
         raise RuntimeError(
-            f"officework に繋がりません({言})。officework を起動してから使ってください"
+            f"aiseed-office に繋がりません({言})。aiseed office を起動してから使ってください"
         ) from e
 
 
@@ -266,7 +266,7 @@ def doc_set_text(text: str, path: str | None = None) -> str:
 
     **消える物があります。** 入れ替えるのは本文で、書式やヘッダーは
     テンプレートの側に残ります。書き直す前に `doc_text` で今の中身を
-    読んでください。書いた跡は officework の Ctrl+Z で戻せます。
+    読んでください。書いた跡は aiseed office の Ctrl+Z で戻せます。
     """
     _doc_call("set_text", path, text=text)
     return f"本文を入れ替えました({len(text)} 字)"
@@ -417,7 +417,7 @@ def doc_replace_blocks(
     """ブロック `start`〜`end`(両端を含む)を AsciiDoc の断片 `adoc` で**書き替える**。
 
     断片は何ブロックでもよい(空行で区切る)。`stamps` に読んだ時の照合の字を
-    並べると、その間に文書が変わっていたら断ります。書いた跡は officework の
+    並べると、その間に文書が変わっていたら断ります。書いた跡は aiseed office の
     Ctrl+Z で戻せます。頭の属性(`:名前: 値`)は断片に書けません。
     """
     kw = {"from": start, "to": end, "adoc": adoc}

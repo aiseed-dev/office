@@ -1161,7 +1161,7 @@ impl Writer {
                                 cx.notify();
                                 return;
                             }
-                            // **埋め込みなら種類を問わず officework に頼む**(段1)
+                            // **埋め込みなら種類を問わず aiseed-office に頼む**(段1)
                             if t.embedded || is_a_table {
                                 t.open_request = Some(path.clone());
                             } else {

@@ -1,4 +1,4 @@
-# officework で作業する AI への決まり
+# このリポジトリで作業する AI への決まり
 
 この文書は、Claude・Codex などの AI がこのリポジトリで作業するときの共通の決まりです。
 Claude は CLAUDE.md からこの文書を読み込みます。
@@ -177,8 +177,8 @@ PYO3_PYTHON=$PWD/.venv/bin/python cargo test -q -p book -p sheet
 PATH=$PWD/.venv/bin:$PATH DYLD_FALLBACK_LIBRARY_PATH=$PWD/.venv/lib \
   PYO3_PYTHON=$PWD/.venv/bin/python cargo test -q -p pysheet
 
-# アプリ(target/release/officework)。LTO のため 10〜25 分かかります
-PYO3_PYTHON=$PWD/.venv/bin/python cargo build -q --release --bin officework
+# アプリ(target/release/aiseed-office)。LTO のため 10〜25 分かかります
+PYO3_PYTHON=$PWD/.venv/bin/python cargo build -q --release --bin aiseed-office
 ```
 
 - `.venv` の `officework` は、手元のコードから入れます(PyPI の版ではありません)。

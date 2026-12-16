@@ -25,7 +25,7 @@ JocalcError = OfficeworkError
 
 
 def _call(cmd, **kw):
-    # **話し相手は officework**(段11 で配りが1本になった)。単体の calc が
+    # **話し相手は aiseed-office**(配りが1本になった)。単体の calc が
     # 動いていればそちらへ繋ぎます — 手元で試している人の邪魔をしない
     return _shared_call(_相手(), cmd, **kw)
 

@@ -69,13 +69,13 @@ pub fn app_name() -> &'static str {
 /// The id the desktop matches against the installed `.desktop` file: the
 /// Wayland app_id and the X11 WM_CLASS. GNOME shows a window without a
 /// matching id as an unknown program in the dock and the window switcher.
-/// The .deb installs `officework.desktop`; the Flatpak sets `FLATPAK_ID`
+/// The .deb installs `dev.aiseed.office.desktop`; the Flatpak sets `FLATPAK_ID`
 /// to the id its `.desktop` file is named after.
 pub fn app_id() -> String {
     std::env::var("FLATPAK_ID")
         .ok()
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "officework".to_string())
+        .unwrap_or_else(|| "dev.aiseed.office".to_string())
 }
 
 fn list(v: &str) -> Vec<String> {

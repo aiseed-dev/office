@@ -897,7 +897,7 @@ mod tests {
     /// 会話の記録: 名前のある文書なら隣の .agent.txt に残り、開き直すと戻る
     #[gpui::test]
     fn the_conversation_is_recorded_next_to_the_document(cx: &mut gpui::TestAppContext) {
-        let dir = std::env::temp_dir().join(format!("officework-wrec-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("aiseed-office-wrec-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("報告.adoc");
         std::fs::write(&p, "本文。\n").unwrap();

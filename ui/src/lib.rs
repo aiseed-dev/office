@@ -371,7 +371,7 @@ fn open_gate(
 /// order is:
 ///
 /// 1. `editor` in settings.toml (the tool the user chose, zed or anything else)
-/// 2. the officework writer next to it (it opens the file as plain text)
+/// 2. the aiseed-office writer next to it (it opens the file as plain text)
 /// 3. the machine default (xdg-open; whatever is associated with .py is the
 ///    answer)
 ///
@@ -655,7 +655,7 @@ pub fn toggle_calc_iter(cur: Option<(u32, f64)>, persist: bool) -> (Option<(u32,
 ///
 /// 既定は 1.0。0.8〜1.5 の外は丸めます。設定していなければ 1.0 です。
 ///
-/// *どこに効くか* — 表(calc)の画面と、officework が自分で描く物
+/// *どこに効くか* — 表(calc)の画面と、aiseed-office が自分で描く物
 /// (ファイルのタブの行)です。**文章(writer)の本文には効きません。**
 /// 本文の大きさは文書のスタイルが決めることで、画面の設定で動かすと
 /// 印刷した紙と画面が食い違うためです(2026-08-20 発注者)。

@@ -1106,7 +1106,7 @@ pub struct Tab {
 // 利用者の札は利用者自身の言葉なので、そもそも訳さない — 対訳の表にも
 // 入れない(2026-08-16 発注者「システム定義とユーザー定義に分ける」)。
 
-/// 利用者のボタンの id の頭。押されたら `~/.config/officework/ribbon/<名前>.py`
+/// 利用者のボタンの id の頭。押されたら `~/.config/aiseed-office/ribbon/<名前>.py`
 /// を走らせる、という約束
 pub const USER_PREFIX: &str = "py:";
 
@@ -1123,7 +1123,7 @@ type Shape = Vec<(String, u64, std::time::SystemTime)>;
 static USER: std::sync::RwLock<Option<(Shape, &'static [UserBtn])>> =
     std::sync::RwLock::new(None);
 
-/// 利用者が `~/.config/officework/ribbon` に置いたマクロのボタン。
+/// 利用者が `~/.config/aiseed-office/ribbon` に置いたマクロのボタン。
 ///
 /// **描くたびに置き場を読まない。** 画面は1秒に何十回も組み直されるので、
 /// 走査は [`refresh_user_cmds`] が姿の変わったときだけ行う(UDF の見張りと

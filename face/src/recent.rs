@@ -6,7 +6,7 @@
 //! *ファイルはファイル*です。「昨日さわった売上台帳」を探すときに、
 //! 表の一覧と文書の一覧のどちらを見るかを考えさせる理由がありません。
 //!
-//! 置き場は `~/.config/officework/recent.txt`。新しい順に 12 件まで。
+//! 置き場は `~/.config/aiseed-office/recent.txt`。新しい順に 12 件まで。
 
 use std::path::{Path, PathBuf};
 

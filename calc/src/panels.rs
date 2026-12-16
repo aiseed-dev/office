@@ -91,7 +91,7 @@ impl Calc {
                 // ── フォルダの中身 ───────────────────────────────
                 //
                 // **文章の画面と同じ物**(2026-08-19)。表を押せばここで開き、
-                // 文書を押せば officework が受け取って文章の画面にします。
+                // 文書を押せば aiseed-office が受け取って文章の画面にします。
                 // これで表と文章を行き来できます
                 d = d.child(div().text_size(px(us * 12.5)).font_weight(gpui::FontWeight::BOLD)
                     .text_color(fg).child(ui::t!("files_what_folder").to_string()));
@@ -202,7 +202,7 @@ impl Calc {
                                 cx.notify();
                                 return;
                             }
-                            // **埋め込みなら種類を問わず officework に頼む**(段1)
+                            // **埋め込みなら種類を問わず aiseed-office に頼む**(段1)
                             if this.embedded || is_a_doc {
                                 this.open_request = Some(path.clone());
                             } else {

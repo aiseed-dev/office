@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""**A tool that starts the combined app (officework) for real, presses buttons and
+"""**A tool that starts the combined app (aiseed office) for real, presses buttons and
 takes screenshots.**
 
 `ribbon_sweep.py` drives calc on its own and `writer_shot.py` drives writer on its own.
-What we ship is the single combined `officework` (SEKKEI step 11), and there was no tool
+What we ship is the single combined `aiseed-office`, and there was no tool
 for it. Until 2026-08-22 the same machinery was rewritten in a throwaway place every
 time the screen was changed. It lives here now.
 
@@ -36,9 +36,9 @@ Run on its own, it starts the app, takes one screenshot and stops.
 * **The list coordinates (`pick` in `ui_state`) are coordinates inside the grid pane.**
   To turn them into window coordinates, add the top left of `pane` from `ribbon`
 * **Esc closes the slicer as well.** To close only the list, click an empty cell
-* If an `officework` from an earlier run is still on `:2`, the wrong window is picked
+* If an `aiseed-office` from an earlier run is still on `:2`, the wrong window is picked
   up. `Office` only looks at windows belonging to its own PID, so it does not pick the
-  wrong one, but running `pkill -f target/release/officework` before taking screenshots
+  wrong one, but running `pkill -f target/release/aiseed-office` before taking screenshots
   makes it certain
 """
 
@@ -56,7 +56,7 @@ import ribbon_sweep as rs  # noqa: E402
 from Xlib import X, display  # noqa: E402
 from Xlib.ext import xtest  # noqa: E402
 
-OFFICE = os.path.join(rs.ROOT, "target", "release", "officework")
+OFFICE = os.path.join(rs.ROOT, "target", "release", "aiseed-office")
 
 
 class Office:
@@ -72,7 +72,7 @@ class Office:
         env["XDG_RUNTIME_DIR"] = self.run_dir
         # **HOME を分ける** — 発注者の settings.toml も控えも書き換えない
         self.home = os.path.join(self.run_dir, "home")
-        os.makedirs(os.path.join(self.home, ".config", "officework"), exist_ok=True)
+        os.makedirs(os.path.join(self.home, ".config", "aiseed-office"), exist_ok=True)
         for rel, body in (home_files or {}).items():
             to = os.path.join(self.home, rel)
             os.makedirs(os.path.dirname(to), exist_ok=True)
@@ -87,7 +87,7 @@ class Office:
         if lang:
             env["OFFICE_LANG"] = lang
         self.env = env
-        self.sock = os.path.join(self.run_dir, "officework", "officework.sock")
+        self.sock = os.path.join(self.run_dir, "aiseed-office", "aiseed-office.sock")
         self.log = open(os.path.join(self.run_dir, "office.log"), "w+")
         self.proc = subprocess.Popen(
             [OFFICE] + ([path] if path else []), env=env, stdout=self.log, stderr=self.log
@@ -110,7 +110,7 @@ class Office:
                     pass
             if self.proc.poll() is not None:
                 self.log.seek(0)
-                raise SystemExit("officework が落ちました:\n" + self.log.read()[-2000:])
+                raise SystemExit("aiseed-office が落ちました:\n" + self.log.read()[-2000:])
             time.sleep(0.4)
         raise SystemExit(f"{secs} 秒たっても ping に答えません({self.sock})")
 

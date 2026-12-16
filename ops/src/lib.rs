@@ -32,9 +32,9 @@ pub mod pdf;
 /// 紙面を PNG にする。pdf と同じ紙面から、片方は紙、片方は絵になります
 pub mod png;
 
-/// Where the socket lives: `$XDG_RUNTIME_DIR/officework/<app>.sock`.
+/// Where the socket lives: `$XDG_RUNTIME_DIR/aiseed-office/<app>.sock`.
 /// An AF_UNIX path may be at most 108 characters, so when it would be too long
-/// we fall back to `/tmp/officework-UID/<app>.sock` (the Python side uses the
+/// we fall back to `/tmp/aiseed-office-UID/<app>.sock` (the Python side uses the
 /// same rule). Unix only: the connection is designed as a unix socket on this
 /// machine, and the Windows wheel, which ships only the engine, does not use
 /// it. We noticed this when the 0.2.0 tag could no longer build the Windows
@@ -48,7 +48,7 @@ pub mod png;
 #[cfg(unix)]
 pub fn sock_path(app: &str) -> PathBuf {
     if let Some(base) = std::env::var_os("XDG_RUNTIME_DIR") {
-        let p = PathBuf::from(&base).join("officework").join(format!("{app}.sock"));
+        let p = PathBuf::from(&base).join("aiseed-office").join(format!("{app}.sock"));
         if p.as_os_str().len() <= 90 {
             return p;
         }
@@ -56,16 +56,16 @@ pub fn sock_path(app: &str) -> PathBuf {
     let uid = std::fs::metadata("/proc/self")
         .map(|m| std::os::unix::fs::MetadataExt::uid(&m))
         .unwrap_or(0);
-    std::env::temp_dir().join(format!("officework-{uid}")).join(format!("{app}.sock"))
+    std::env::temp_dir().join(format!("aiseed-office-{uid}")).join(format!("{app}.sock"))
 }
 
-/// True when the socket is in the fallback folder `<temp>/officework-<uid>`
-/// (the folder under `XDG_RUNTIME_DIR` is named just `officework`).
+/// True when the socket is in the fallback folder `<temp>/aiseed-office-<uid>`
+/// (the folder under `XDG_RUNTIME_DIR` is named just `aiseed-office`).
 #[cfg(unix)]
 fn is_fallback_sock(path: &std::path::Path) -> bool {
     path.parent()
         .and_then(|d| d.file_name())
-        .is_some_and(|n| n.to_string_lossy().starts_with("officework-"))
+        .is_some_and(|n| n.to_string_lossy().starts_with("aiseed-office-"))
 }
 
 /// Checks that the folder of a fallback socket is ours and private: a real
@@ -1941,7 +1941,7 @@ pub fn foreign_lock(p: &std::path::Path, fallback: &str) -> Option<String> {
     (who != lock_identity()).then_some(who)
 }
 
-/// 署名の鍵の置き場。calc と writer で共通の ~/.config/officework/sign.key
+/// 署名の鍵の置き場。calc と writer で共通の ~/.config/aiseed-office/sign.key
 /// (秘密鍵の種 32 バイト)
 pub fn sign_key_path() -> PathBuf {
     pyrun::config_dir().join("sign.key")
@@ -1957,7 +1957,7 @@ pub fn sig_path_for(p: &std::path::Path) -> PathBuf {
 /// 鍵が用意できなかった理由。**文言はここでは作らない**(RunErr と同じ型)
 #[derive(Debug)]
 pub enum KeyErr {
-    /// 鍵ファイルが壊れている(~/.config/officework/sign.key)
+    /// 鍵ファイルが壊れている(~/.config/aiseed-office/sign.key)
     Corrupt,
     /// OS の乱数が取れない
     NoRandom(String),
@@ -2003,7 +2003,7 @@ pub fn load_or_make_key() -> Result<ed25519_dalek::SigningKey, KeyErr> {
     Ok(ed25519_dalek::SigningKey::from_bytes(&seed))
 }
 
-/// **自動復旧の控えの置き場。** `~/.config/officework/recover/`。
+/// **自動復旧の控えの置き場。** `~/.config/aiseed-office/recover/`。
 ///
 /// 本家(ローカルの Excel / Word)と同じ考え方で、**開いているファイルを
 /// 勝手に上書きしない**。落ちたとき・電源が切れたときに失う分を減らす
@@ -2455,7 +2455,7 @@ pub fn ask(app: &str, line: &str) -> Option<String> {
 /// **受け口を開く。** 開けたら真。
 ///
 /// 開けなくてもアプリは動きます(黙らず標準エラーにだけ言います)。
-/// `app` は名乗りで、`$XDG_RUNTIME_DIR/officework/<app>.sock` になります。
+/// `app` は名乗りで、`$XDG_RUNTIME_DIR/aiseed-office/<app>.sock` になります。
 ///
 /// **Windows では作りません(2026-08-20 発注者)。** `#[cfg(unix)]` は
 /// 移植待ちではなく決めです — 聞き続ける物を、使い道を決めないまま
@@ -2470,7 +2470,7 @@ pub fn listen(app: &'static str, queue: Queue) -> bool {
             use std::os::unix::fs::DirBuilderExt as _;
             let _ = std::fs::DirBuilder::new().mode(0o700).create(dir);
             if let Err(e) = sock_dir_is_private(dir) {
-                eprintln!("officework の受け口が開けません({app}): フォルダー {} は使えません({e})", dir.display());
+                eprintln!("aiseed-office の受け口が開けません({app}): フォルダー {} は使えません({e})", dir.display());
                 return false;
             }
         } else {
@@ -2483,7 +2483,7 @@ pub fn listen(app: &'static str, queue: Queue) -> bool {
     // *話しかけてみて、返事があれば生きている*ので、そのままにします
     if path.exists() {
         if ask(app, "{\"cmd\":\"ping\"}").is_some() {
-            eprintln!("officework はすでに動いています({app})。受け口はそのままにします");
+            eprintln!("aiseed-office はすでに動いています({app})。受け口はそのままにします");
             return false;
         }
         let _ = std::fs::remove_file(&path); // 返事が無い = 前回の残骸
@@ -2491,7 +2491,7 @@ pub fn listen(app: &'static str, queue: Queue) -> bool {
     let listener = match std::os::unix::net::UnixListener::bind(&path) {
         Ok(l) => l,
         Err(e) => {
-            eprintln!("officework の受け口が開けません({app}): {e}");
+            eprintln!("aiseed-office の受け口が開けません({app}): {e}");
             return false;
         }
     };
@@ -2590,7 +2590,7 @@ impl MacroSock {
                 match listener.accept() {
                     Ok((conn, _)) => {
                         let _ = conn.set_nonblocking(false);
-                        serve_connection(conn, queue(), "officework", Some(scope.clone()), Some(flag.clone()));
+                        serve_connection(conn, queue(), "aiseed-office", Some(scope.clone()), Some(flag.clone()));
                     }
                     Err(_) => std::thread::sleep(std::time::Duration::from_millis(20)),
                 }
@@ -2715,7 +2715,7 @@ mod sock_tests {
         let base = pyrun::private_tmp().join(format!("ops-sockdir-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&base).unwrap();
-        let d = base.join("officework-1");
+        let d = base.join("aiseed-office-1");
         std::fs::create_dir(&d).unwrap();
         std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700)).unwrap();
         assert!(sock_dir_is_private(&d).is_ok());
@@ -2734,7 +2734,7 @@ mod sock_tests {
         std::os::unix::fs::symlink(&good, &link).unwrap();
         assert!(sock_dir_is_private(&link).is_err());
         assert!(is_fallback_sock(&d.join("writer.sock")));
-        assert!(!is_fallback_sock(&base.join("officework").join("writer.sock")));
+        assert!(!is_fallback_sock(&base.join("aiseed-office").join("writer.sock")));
         let _ = std::fs::remove_dir_all(&base);
     }
 }
