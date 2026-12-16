@@ -890,6 +890,106 @@ pub(super) fn parse_table(xml: &str) -> Option<book::TableDef> {
     })
 }
 
+/// The attributes of a start tag (`<name a="1" b="2">`), unprefixed ones only, as written
+fn tag_attrs(tag: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut rest = tag.trim_start_matches('<');
+    rest = rest.trim_start_matches(|c: char| !c.is_whitespace()).trim_start();
+    while let Some(eq) = rest.find("=\"") {
+        let key = rest[..eq].trim().trim_start_matches('/');
+        let after = &rest[eq + 2..];
+        let Some(end) = after.find('"') else { break };
+        if !key.contains(':') && key != "xmlns" && !key.is_empty() && !key.contains(char::is_whitespace) {
+            out.push((key.to_string(), after[..end].to_string()));
+        }
+        rest = after[end + 1..].trim_start();
+    }
+    out
+}
+
+/// The end of the element `name` that starts at `at` (a self-closed one, or up to its end tag)
+fn element_end(xml: &str, at: usize, name: &str) -> usize {
+    let Some(gt) = xml[at..].find('>').map(|g| at + g) else { return xml.len() };
+    if xml[..gt].ends_with('/') {
+        return gt + 1;
+    }
+    let close = format!("</{name}>");
+    xml[gt..].find(&close).map(|c| gt + c + close.len()).unwrap_or(xml.len())
+}
+
+/// What the table part holds that the model does not read (see [`book::TableKeep`])
+pub(super) fn parse_table_keep(xml: &str) -> book::TableKeep {
+    // Attributes the writer makes itself
+    const OWN_TABLE: [&str; 6] = ["id", "name", "displayName", "ref", "headerRowCount", "totalsRowCount"];
+    const OWN_COL: [&str; 4] = ["id", "name", "totalsRowFunction", "totalsRowLabel"];
+    let mut k = book::TableKeep::default();
+    let tag = |from: usize| -> &str {
+        let e = xml[from..].find('>').map(|e| from + e + 1).unwrap_or(xml.len());
+        &xml[from..e]
+    };
+    if let Some(i) = xml.find("<table ") {
+        k.attrs = tag_attrs(tag(i)).into_iter().filter(|(a, _)| !OWN_TABLE.contains(&a.as_str())).collect();
+    }
+    let mut rest = xml;
+    while let Some(i) = rest.find("<tableColumn ") {
+        let r = &rest[i..];
+        let Some(e) = r.find('>') else { break };
+        let head = &r[..=e];
+        let attrs = tag_attrs(head);
+        let name = attrs.iter().find(|(a, _)| a == "name").map(|(_, v)| unesc(v)).unwrap_or_default();
+        let (body, next) = if head.ends_with("/>") {
+            ("", e + 1)
+        } else {
+            let z = r.find("</tableColumn>").unwrap_or(r.len());
+            (&r[e + 1..z], z)
+        };
+        let mut kids = String::new();
+        for el in ["calculatedColumnFormula", "xmlColumnPr"] {
+            if let Some(a) = body.find(&format!("<{el}")) {
+                let b = element_end(body, a, el);
+                kids.push_str(&body[a..b]);
+            }
+        }
+        let extra: Vec<(String, String)> = attrs.into_iter().filter(|(a, _)| !OWN_COL.contains(&a.as_str())).collect();
+        k.cols.push((name, extra, kids));
+        rest = &r[next..];
+    }
+    // `sortState` as a child of `table` (it follows `autoFilter`; one inside `autoFilter` is
+    // read with the filter)
+    let inside_filter = |at: usize| -> bool {
+        match (xml.find("<autoFilter"), xml.find("</autoFilter>")) {
+            (Some(a), Some(z)) => a < at && at < z,
+            _ => false,
+        }
+    };
+    let mut from = 0;
+    while let Some(a) = xml[from..].find("<sortState") {
+        let a = from + a;
+        if !inside_filter(a) {
+            k.sort_state = xml[a..element_end(xml, a, "sortState")].to_string();
+            break;
+        }
+        from = a + 1;
+    }
+    // Buttons: a `filterColumn` with no criteria inside (it is self-closed)
+    let mut rest = xml;
+    while let Some(i) = rest.find("<filterColumn ") {
+        let r = &rest[i..];
+        let Some(e) = r.find('>') else { break };
+        if r[..=e].ends_with("/>") {
+            k.filter_buttons.push_str(&r[..=e]);
+        }
+        rest = &r[e..];
+    }
+    // The extension list of the table: the one that closes right before `</table>`
+    if xml.trim_end().ends_with("</extLst></table>") {
+        if let Some(a) = xml.rfind("<extLst") {
+            k.ext = xml[a..xml.rfind("</table>").unwrap_or(xml.len())].to_string();
+        }
+    }
+    k
+}
+
 /// SUBTOTAL function number of a `totalsRowFunction` (ST_TotalsRowFunction)
 pub(super) fn total_fn_code(name: &str) -> Option<u32> {
     Some(match name {
@@ -3925,6 +4025,10 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                         take_filter_rows(&mut sh, &f);
                         sh.table_filters.insert(t.name.clone(), f);
                     }
+                }
+                let keep = parse_table_keep(&tx);
+                if keep != book::TableKeep::default() {
+                    sh.table_keep.insert(t.name.clone(), keep);
                 }
                 sh.tables.push(t);
             } else {

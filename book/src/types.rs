@@ -1138,6 +1138,8 @@ pub struct Sheet {
     pub cond_x14_raw: Vec<(Option<String>, String)>,
     /// The `ignoredErrors` element of the sheet, as the file wrote it
     pub ignored_errors: Option<String>,
+    /// What the tables hold that the model does not read, by table name (as `table_filters`)
+    pub table_keep: BTreeMap<String, TableKeep>,
     /// データの入力規則(list だけ)。xlsx の dataValidations と往復する
     pub validations: Vec<Validation>,
     /// シナリオ(入力セルの組に名前を付けて、切り替えて比べる)。
@@ -3897,6 +3899,27 @@ impl Default for TableDef {
             col_names: Vec::new(),
         }
     }
+}
+
+/// What a table of an xlsx holds that the model does not read, as the file wrote it: the
+/// attributes of `table` (styles of the header, data and total rows, `totalsRowShown`), of each
+/// `tableColumn` (`dataDxfId`, `dataCellStyle`) and its `calculatedColumnFormula`, the
+/// `sortState` of the table, the buttons a filter hides, and the extension list. Values are
+/// the text of the file (already escaped for XML). It is written back with the table.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TableKeep {
+    /// Attributes of the `table` element that the writer does not make itself
+    pub attrs: Vec<(String, String)>,
+    /// For each column: its name (to find it again), its extra attributes and the XML of its
+    /// children other than the total row's formula (`calculatedColumnFormula`, `xmlColumnPr`)
+    pub cols: Vec<(String, Vec<(String, String)>, String)>,
+    /// The `sortState` that is a child of `table`
+    pub sort_state: String,
+    /// `filterColumn` elements of the table's `autoFilter` that only set the button
+    /// (`hiddenButton`, `showButton`)
+    pub filter_buttons: String,
+    /// The `extLst` of the table
+    pub ext: String,
 }
 
 /// What a custom filter condition compares the cell with (xlsx `customFilter@operator`,

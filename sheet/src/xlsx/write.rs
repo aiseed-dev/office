@@ -2953,6 +2953,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 };
                 // 列の名前は見出し行から。空なら「列N」(Excel は空名を嫌う)
                 let mut cols = String::new();
+                let keep = sh.table_keep.get(&t.name);
                 for (ci, c) in (t.a.col..=t.b.col).enumerate() {
                     let nm = if t.header {
                         sh.get(Pos::new(t.a.row, c))
@@ -2977,7 +2978,17 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                     } else {
                         t.total_keep.get(ci).cloned().flatten()
                     };
-                    let (tattr, tbody) = total_column_xml(total_text.as_deref());
+                    let (mut tattr, mut tbody) = total_column_xml(total_text.as_deref());
+                    // What the file said of the column and the model does not read: found by
+                    // name, so that a column that was renamed or moved does not take another's
+                    let written = nm.replace('\r', "_x000d_").replace('\n', "_x000a_").replace('\t', "_x0009_");
+                    if let Some((_, extra, kids)) = keep.and_then(|k| k.cols.iter().find(|c| c.0 == nm || c.0 == written)) {
+                        for (a, v) in extra {
+                            tattr.push_str(&format!(" {a}=\"{v}\""));
+                        }
+                        // The children of a column are in order: formula, total formula, xml mapping
+                        tbody = format!("{kids}{tbody}");
+                    }
                     // A line break, tab or carriage return in a header is written as Excel does
                     // (`_x000a_`); a raw one in an attribute is read as a space and no longer
                     // matches the header cell, and Excel refuses the file
@@ -2989,15 +3000,24 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                     }
                 }
                 let b01 = |v: bool| if v { "1" } else { "0" };
+                // The table's own attributes and parts that the model does not read
+                let (tab_attrs, sort_state, ext) = match keep {
+                    Some(k) => (
+                        k.attrs.iter().map(|(a, v)| format!(" {a}=\"{v}\"")).collect::<String>(),
+                        k.sort_state.clone(),
+                        k.ext.clone(),
+                    ),
+                    None => Default::default(),
+                };
                 let xml = format!(
                     concat!(
                         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#,
                         r#"<table xmlns="{ns}" id="{n}" name="{nm}" displayName="{nm}" ref="{r}""#,
-                        r#" headerRowCount="{hdr}" totalsRowCount="{tot}">"#,
-                        r#"{af}<tableColumns count="{cnt}">{cols}</tableColumns>"#,
+                        r#" headerRowCount="{hdr}" totalsRowCount="{tot}"{tab_attrs}>"#,
+                        r#"{af}{sort_state}<tableColumns count="{cnt}">{cols}</tableColumns>"#,
                         r#"<tableStyleInfo{sty} showFirstColumn="{fc}""#,
                         r#" showLastColumn="{lc}" showRowStripes="{rs}" showColumnStripes="{cs}"/>"#,
-                        r#"</table>"#
+                        r#"{ext}</table>"#
                     ),
                     ns = NS,
                     n = n,
@@ -3006,15 +3026,29 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                     hdr = if t.header { 1 } else { 0 },
                     tot = if t.totals { 1 } else { 0 },
                     af = if t.filter {
-                        match sh.table_filters.get(&t.name) {
-                            Some(f) => auto_filter_xml(f, &dxf_list, dxf_off, true),
+                        let af = match sh.table_filters.get(&t.name) {
+                            Some(f) => auto_filter_xml(f, &dxf_list, dxf_off, keep.is_none_or(|k| k.sort_state.is_empty())),
                             None => format!(r#"<autoFilter ref="{r}"/>"#),
+                        };
+                        // The buttons a column hides come right after the opening tag
+                        match keep.map(|k| k.filter_buttons.as_str()).filter(|b| !b.is_empty()) {
+                            Some(b) => match af.strip_suffix("/>") {
+                                Some(h) => format!("{h}>{b}</autoFilter>"),
+                                None => match af.find('>') {
+                                    Some(i) => format!("{}{b}{}", &af[..=i], &af[i + 1..]),
+                                    None => af,
+                                },
+                            },
+                            None => af,
                         }
                     } else {
                         String::new()
                     },
                     cnt = (t.b.col - t.a.col + 1),
                     cols = cols,
+                    tab_attrs = tab_attrs,
+                    sort_state = sort_state,
+                    ext = ext,
                     // **原本の様式を据え置く。** ここを決め打ちにしていたので、
                     // `TableStyleLight9` の帳票を開いて保存すると青くなっていた
                     // No name for a table the file gave none (an empty name)

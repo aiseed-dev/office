@@ -5967,4 +5967,32 @@ mod kept_on_save {
         assert!(sh.contains(r#"<ignoredErrors><ignoredError sqref="A1:B1" numberStoredAsText="1"/></ignoredErrors>"#), "{sh}");
         assert!(sh.contains("<tabColor rgb=\"FF"), "{sh}");
     }
+
+    #[test]
+    fn a_table_keeps_its_dxfs_calculated_columns_sort_state_buttons_and_extension() {
+        let sheet = format!(r#"<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Item</t></is></c><c r="B1" t="inlineStr"><is><t>Cost</t></is></c></row><row r="2"><c r="A2"><v>1</v></c><c r="B2"><f>A2*2</f><v>2</v></c></row></sheetData><tableParts count="1"><tablePart r:id="rId1"/></tableParts>"#);
+        let table = format!(r#"{HEAD}<table xmlns="{MAIN}" id="1" name="Items" displayName="Items" ref="A1:B2" totalsRowShown="0" headerRowDxfId="1" dataDxfId="0" tableBorderDxfId="0"><autoFilter ref="A1:B2"><filterColumn colId="1" hiddenButton="1"/></autoFilter><sortState ref="A2:B2"><sortCondition ref="A2:A2"/></sortState><tableColumns count="2"><tableColumn id="1" name="Item" dataDxfId="0" dataCellStyle="Normal"/><tableColumn id="2" name="Cost" dataDxfId="1"><calculatedColumnFormula>Items[[#This Row],[Item]]*2</calculatedColumnFormula></tableColumn></tableColumns><tableStyleInfo name="TableStyleMedium2" showFirstColumn="0" showLastColumn="0" showRowStripes="1" showColumnStripes="0"/><extLst><ext uri="{{504A1905-F514-4f6f-8877-14C23A59335A}}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><x14:table altTextSummary="Items by cost"/></ext></extLst></table>"#);
+        let styles = format!(r#"{FONTS}<dxfs count="2"><dxf><font><b/></font></dxf><dxf><font><i/></font></dxf></dxfs>"#);
+        let src = one_sheet(&sheet, &styles, &[
+            ("xl/worksheets/_rels/sheet1.xml.rels", format!(r#"{HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{REL}/table" Target="../tables/table1.xml"/></Relationships>"#)),
+            ("xl/tables/table1.xml", table),
+        ]);
+        let (b, out) = save(&src);
+        assert_eq!(b.sheets[0].tables.len(), 1);
+        let t = text_of(&out, "xl/tables/table1.xml").unwrap();
+        for want in [
+            r#"headerRowDxfId="1""#, r#"dataDxfId="0""#, r#"tableBorderDxfId="0""#, r#"totalsRowShown="0""#,
+            r#"<filterColumn colId="1" hiddenButton="1"/>"#, r#"<sortCondition ref="A2:A2"/>"#,
+            r#"dataCellStyle="Normal""#,
+            "<calculatedColumnFormula>Items[[#This Row],[Item]]*2</calculatedColumnFormula>",
+            r#"<x14:table altTextSummary="Items by cost"/>"#,
+        ] {
+            assert!(t.contains(want), "missing {want}: {t}");
+        }
+        assert_eq!(t.matches("<sortState").count(), 1, "{t}");
+        assert_eq!(t.matches("xmlns=").count(), 1, "{t}");
+        // and the part is still a table that reads back
+        let (again, _) = crate::xlsx::read(Cursor::new(out)).unwrap();
+        assert_eq!(again.sheets[0].tables[0].name, "Items");
+    }
 }
