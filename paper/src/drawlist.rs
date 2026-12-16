@@ -64,14 +64,24 @@ fn mime(data: &[u8]) -> &'static str {
     if data.starts_with(&[0xFF, 0xD8]) { "image/jpeg" } else { "image/png" }
 }
 
-/// Whether the ink of a run lies inside `clip` ([x, y, w, h] in points from
-/// the top left of the page, y down), so that cutting the run to it changes
-/// nothing. `x` and `base` are the run's start and baseline in the same
-/// points. The ink box is the union of the glyph bounding boxes, grown by
-/// `grow` on every side (synthesized bold strokes outside the outline). A run
-/// without any ink is inside every clip.
-fn ink_inside(face: &ttf_parser::Face, offs: &crate::advance::Offsets, size: f64, tz: f32,
-              grow: f64, x: f64, base: f64, clip: [f64; 4]) -> bool {
+/// What a clip does to the ink of a run
+#[derive(PartialEq, Debug)]
+enum Cut {
+    /// The ink lies inside the clip: cutting changes nothing
+    Nothing,
+    /// The clip cuts through the ink
+    Part,
+    /// The ink lies outside the clip: nothing of the run shows
+    All,
+}
+
+/// What `clip` ([x, y, w, h] in points from the top left of the page, y
+/// down) does to the ink of a run. `x` and `base` are the run's start and
+/// baseline in the same points. The ink box is the union of the glyph
+/// bounding boxes, grown by `grow` on every side (synthesized bold strokes
+/// outside the outline). A run without any ink is cut by no clip.
+fn ink_cut(face: &ttf_parser::Face, offs: &crate::advance::Offsets, size: f64, tz: f32,
+           grow: f64, x: f64, base: f64, clip: [f64; 4]) -> Cut {
     const TOL: f64 = 0.01;
     let em = face.units_per_em() as f64;
     let th = if tz > 0.0 { tz as f64 / 100.0 } else { 1.0 };
@@ -84,10 +94,16 @@ fn ink_inside(face: &ttf_parser::Face, offs: &crate::advance::Offsets, size: f64
         y1 = y1.max(base - bb.y_min as f64 / em * size + grow);
     }
     if x0 > x1 {
-        return true;
+        return Cut::Nothing;
     }
     let [cx, cy, cw, ch] = clip;
-    x0 >= cx - TOL && x1 <= cx + cw + TOL && y0 >= cy - TOL && y1 <= cy + ch + TOL
+    if x0 >= cx - TOL && x1 <= cx + cw + TOL && y0 >= cy - TOL && y1 <= cy + ch + TOL {
+        Cut::Nothing
+    } else if x1 <= cx || x0 >= cx + cw || y1 <= cy || y0 >= cy + ch {
+        Cut::All
+    } else {
+        Cut::Part
+    }
 }
 
 /// **The pages as a draw list.** `size_mm` is the page size for a page
@@ -239,16 +255,21 @@ pub fn pages(pages: &[Leaf], size_mm: (f32, f32), fonts: &[FontFile]) -> Value {
             // The part of the page the text is cut to, [x, y, w, h] like a
             // fill. It is left out when the ink of an upright run lies inside
             // it, since the cut would change nothing; when unsure it stays.
+            // A run whose ink lies outside it is not listed: nothing of it
+            // shows (a long wrapped text in a low row gives hundreds of them).
             if let Some([cx0, cy0, cw, ch]) = p.clip {
                 let plain = p.rotation.abs() <= 0.001 && !(p.italic && usable && !faces[fi].is_italic());
                 let grow = if usable && p.bold && !faces[fi].is_bold() { p.size_pt as f64 / 60.0 } else { 0.0 };
                 let clip = [pt(cx0) as f64, (h - pt(cy0 + ch)) as f64, pt(cw) as f64, pt(ch) as f64];
-                let inside = match &offs {
-                    Some(offs) if plain => ink_inside(&faces[fi], offs, p.size_pt as f64, p.tz, grow,
-                                                      pt(p.x_mm) as f64, base as f64, clip),
-                    _ => false,
+                let cut = match &offs {
+                    Some(offs) if plain => ink_cut(&faces[fi], offs, p.size_pt as f64, p.tz, grow,
+                                                   pt(p.x_mm) as f64, base as f64, clip),
+                    _ => Cut::Part,
                 };
-                if !inside {
+                if cut == Cut::All {
+                    continue;
+                }
+                if cut == Cut::Part {
                     let o = t.as_object_mut().expect("an object");
                     o.insert("clip".into(), rect(cx0, cy0, cw, ch));
                 }
@@ -373,7 +394,24 @@ mod tests {
 
     #[test]
     fn a_clip_lower_than_the_ink_stays() {
-        assert!(clipped(0.0, [40.0, 90.0, 60.0, 5.0]).get("clip").is_some());
+        assert!(clipped(0.0, [40.0, 98.0, 60.0, 5.0]).get("clip").is_some());
+    }
+
+    #[test]
+    fn a_text_outside_its_clip_is_not_listed() {
+        let (fam, _) = kumihan::font::for_text(None, "見本".chars()).expect("face");
+        let data = kumihan::font::load(fam).expect("not loaded");
+        let fonts = [FontFile { name: "f".into(), file: String::new(), index: 0, data }];
+        let piece = |y_mm: f32| Piece { x_mm: 50.0, y_mm, w_mm: 21.0, size_pt: 20.0, text: "見本字".into(), underline: true,
+                                        clip: Some([40.0, 90.0, 60.0, 30.0]), ..Default::default() };
+        let page = Leaf { size_mm: Some((210.0, 297.0)), pieces: vec![piece(200.0), piece(100.0)],
+                          ..Default::default() };
+        let list = pages(&[page], (210.0, 297.0), &fonts);
+        let items = list["pages"][0]["items"].as_array().expect("items");
+        // The run at y = 200 mm lies above the clip (90 to 120 mm): neither
+        // it nor its underline is listed. The run at y = 100 mm is.
+        assert_eq!(items.iter().filter(|i| i["type"] == "text").count(), 1);
+        assert_eq!(items.iter().filter(|i| i["type"] == "line").count(), 1);
     }
 
     #[test]
