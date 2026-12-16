@@ -14,6 +14,9 @@ The fonts named in the draw list are copied under `assets_dir/fonts` and
 registered in `page.fonts`, so pass the same folder to `ft.run(...,
 assets_dir=...)`.
 
+A text item that has `xs` is drawn one character at a time at the offsets
+of the list, so the canvas does not shape the run with its own kerning.
+
 What Flet's canvas cannot draw: a path's even-odd fill and its clip
 (`even_odd`, `clip`) are drawn as a plain fill without the clip.
 """
@@ -105,11 +108,26 @@ def shapes(page_list, fonts, z=1.0):
                                  color=it["color"],
                                  weight=ft.FontWeight.BOLD if it.get("bold") else None,
                                  italic=bool(it.get("italic")),
-                                 letter_spacing=it["letter_spacing"] * z if "letter_spacing" in it else None)
+                                 letter_spacing=(it["letter_spacing"] * z
+                                                 if "letter_spacing" in it and "xs" not in it else None))
             # The canvas places text by its top; the list gives that top.
             # The list turns left in degrees; the canvas turns right in radians
-            out.append(cv.Text(it["x"] * z, it["top"] * z, it["text"], style=style,
-                               rotate=-math.radians(it.get("rotation", 0))))
+            xs = it.get("xs")
+            if xs is None:
+                out.append(cv.Text(it["x"] * z, it["top"] * z, it["text"], style=style,
+                                   rotate=-math.radians(it.get("rotation", 0))))
+                continue
+            # One text per character at its offset along the baseline, which
+            # already holds letter spacing and horizontal scale
+            th = math.radians(it.get("rotation", 0))
+            sin, cos = math.sin(th), math.cos(th)
+            asc = it["baseline"] - it["top"]
+            for ch, o in zip(it["text"], xs):
+                if ch.isspace():
+                    continue
+                bx, by = it["x"] + o * cos, it["baseline"] - o * sin
+                out.append(cv.Text((bx - asc * sin) * z, (by - asc * cos) * z, ch, style=style,
+                                   rotate=-th))
     return out
 
 
