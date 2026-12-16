@@ -810,6 +810,9 @@ pub struct ColBasis {
     /// **How Windows Excel prints a row** (1 for anything else): the row's
     /// height times this, on 600 dpi dots ([`Self::print_row_pt`])
     pub row_print: f32,
+    /// Whether [`Self::print_row_pt`] cuts the dots down (MS fonts) or rounds
+    /// them (Yu Gothic)
+    pub row_floor: bool,
     /// **How Windows Excel prints a column** (1 for anything else): the
     /// column's screen width times this ([`Self::print_col_mm`])
     pub col_print: f32,
@@ -837,7 +840,7 @@ impl ColBasis {
             Platform::Mac => 72.0,
         };
         let digit_pt = if digit_pt > 0.0 { digit_pt } else { DEFAULT_CELL_PT * 0.5 };
-        ColBasis { dpi, mdw: (digit_pt * dpi / 72.0).round().max(1.0), row_print: 1.0, col_print: 1.0, pad: 5.0 }
+        ColBasis { dpi, mdw: (digit_pt * dpi / 72.0).round().max(1.0), row_print: 1.0, row_floor: false, col_print: 1.0, pad: 5.0 }
     }
 
     /// An xlsx width (digits) as millimetres
@@ -903,8 +906,9 @@ impl ColBasis {
     ///   true digit over the screen's digit.
     /// * A row prints its height times a factor of the default font, on
     ///   600 dpi dots: 0.98376 for Yu Gothic (and a font without a name,
-    ///   which Excel sets in Yu Gothic), 0.90549 for MS PGothic; 18.75pt
-    ///   prints 18.48pt and 16.92pt. A font not measured keeps its height
+    ///   which Excel sets in Yu Gothic, rounded to a dot), 102/112.5 for the
+    ///   ＭＳ fonts (cut down to a dot); 18.75pt prints 18.48pt and 16.92pt.
+    ///   A font not measured keeps its height
     pub fn excel_print(self, font: &str, digit_pt: f32) -> ColBasis {
         if self.dpi != 96.0 {
             return self;
@@ -913,14 +917,20 @@ impl ColBasis {
             .flat_map(|c| c.to_lowercase())
             .map(|c| match c { 'ｍ' => 'm', 'ｓ' => 's', 'ｐ' => 'p', _ => c })
             .collect();
-        let row = match key.as_str() {
-            "" if unnamed_digit_em() > 0.55 => 0.98376,
-            "游ゴシック" | "yugothic" => 0.98376,
-            "msｐゴシック" | "mspゴシック" | "mspgothic" => 0.90549,
-            _ => 1.0,
+        // The ＭＳ fonts (11pt, default row 13.5pt = 112.5 dots) print a row of
+        // 102 dots, 102 / 112.5 of its height, and cut it down to a whole dot
+        // (Windows Excel, Microsoft 365, Windows 11 VM, 2026-12-16; measured
+        // on 002668151, 000785764, 001032697 of the corpus)
+        const MS: f32 = 102.0 / 112.5;
+        let (row, row_floor) = match key.as_str() {
+            "" if unnamed_digit_em() > 0.55 => (0.98376, false),
+            "游ゴシック" | "yugothic" => (0.98376, false),
+            "msｐゴシック" | "mspゴシック" | "mspgothic" | "ｍｓゴシック" | "msゴシック"
+            | "msgothic" | "msｐ明朝" | "msp明朝" | "mspmincho" | "ms明朝" | "msmincho" => (MS, true),
+            _ => (1.0, false),
         };
         let col = if digit_pt > 0.0 { digit_pt * self.dpi / 72.0 / self.mdw } else { 1.0 };
-        ColBasis { row_print: row, col_print: col, ..self }
+        ColBasis { row_print: row, row_floor, col_print: col, ..self }
     }
 
     /// A row height (points) as printed ([`Self::row_print`])
@@ -928,7 +938,10 @@ impl ColBasis {
         if self.row_print == 1.0 {
             return pt;
         }
-        (pt * self.row_print * 600.0 / 72.0).round() * 72.0 / 600.0
+        let dots = pt * self.row_print * 600.0 / 72.0;
+        // 1e-3: 13.5pt must give exactly 102 dots
+        let dots = if self.row_floor { (dots + 1e-3).floor() } else { dots.round() };
+        dots * 72.0 / 600.0
     }
 
     /// A column's screen width (mm) as printed ([`Self::col_print`])
@@ -4091,6 +4104,13 @@ mod col_basis_tests {
         assert!((w14 - 85.68).abs() < 0.1, "{w14}");
         let ms = ColBasis::new(Platform::Windows, 5.5).excel_print("ＭＳ Ｐゴシック", 5.5);
         assert!((ms.print_row_pt(18.75) - 16.92).abs() < 0.001, "{}", ms.print_row_pt(18.75));
+        // Cut down to a dot: Excel prints 5.25pt as 39 dots and 12pt as 90,
+        // 13.5pt as 102 (002668151 and 000785764), where rounding gave 40, 91
+        let dots = |pt: f32| (ms.print_row_pt(pt) * 600.0 / 72.0).round() as i32;
+        assert_eq!((dots(5.25), dots(9.75), dots(12.0), dots(13.5), dots(16.5), dots(17.25)), (39, 73, 90, 102, 124, 130));
+        // MS Mincho prints the same (001032697: 30pt rows)
+        let mm = ColBasis::new(Platform::Windows, 5.0).excel_print("ＭＳ 明朝", 5.0);
+        assert_eq!(mm.row_print, ms.row_print);
         let mac = ColBasis::new(Platform::Mac, 5.5).excel_print("ＭＳ Ｐゴシック", 5.5);
         assert_eq!((mac.row_print, mac.col_print), (1.0, 1.0));
     }

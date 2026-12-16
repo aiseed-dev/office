@@ -74,7 +74,17 @@ const MASU_OKURI_SITAJI_PT: f32 = 4.0;
 
 /// **セルの中の、行と行の間隔(mm)。** 書体の行の高さ(`okuri_mm`)と
 /// 「字の大きさ + [`MASU_OKURI_SITAJI_PT`]」の、広い方です。
-fn masu_hiraki_mm(okuri_mm: f32, pt: f32) -> f32 {
+///
+/// **Windows Excel** steps the lines of the ＭＳ fonts (box height 1.292 em or
+/// less) by the size plus 10 dots of 600 dpi (1.2pt), whatever the font's own
+/// height is: 6pt gives 7.2pt, 9pt 10.2pt, 10pt 11.16pt, 11pt 12.24pt
+/// (Windows Excel, Microsoft 365, Windows 11 VM, 2026-12-16, measured on the
+/// MHLW and Hino PDFs of the corpus). A taller font keeps its own height.
+fn masu_hiraki_mm(okuri_mm: f32, pt: f32, windows: bool, scale: f32) -> f32 {
+    if windows && okuri_mm <= 1.3 * pt * 25.4 / 72.0 {
+        // The step is made at 100% and then scaled (9pt at 79%: 10.2 * 0.79)
+        return (((pt / scale) * 600.0 / 72.0).round() + 10.0) * 25.4 / 600.0 * scale;
+    }
     okuri_mm.max((pt + MASU_OKURI_SITAJI_PT) * 25.4 / 72.0)
 }
 
@@ -2650,14 +2660,15 @@ fn draw_sheet(
             // ([`MASU_OKURI_SITAJI_PT`])。行が1つだけのセルには効きません —
             // 測ったのは Excel の行と行の間隔で、行の箱そのものの高さでは
             // ないためです
+            let windows = col_basis.dpi == 96.0;
             let hiraki_of = |g: &[Kata]| -> f32 {
                 if g.is_empty() {
-                    return masu_hiraki_mm(okuri_of(g), pt);
+                    return masu_hiraki_mm(okuri_of(g), pt, windows, scale);
                 }
                 g.iter()
                     .map(|(_, rp, rf, _, _)| {
                         let o = haba.okuri_mm(ji_fno(fno_of(rf), 'あ') as usize, *rp);
-                        masu_hiraki_mm(o, *rp)
+                        masu_hiraki_mm(o, *rp, windows, scale)
                     })
                     .fold(0.0f32, f32::max)
             };
@@ -5380,12 +5391,27 @@ mod zukei_tests {
     fn lines_in_a_cell_stand_at_least_four_points_apart() {
         let mm = |pt: f32| pt * 25.4 / 72.0;
         // ＭＳ Ｐ明朝 10pt。書体の高さは 12.92 点だが、Excel は 14 点あける
-        assert!((masu_hiraki_mm(mm(12.92), 10.0) - mm(14.0)).abs() < 1e-4,
+        assert!((masu_hiraki_mm(mm(12.92), 10.0, false, 1.0) - mm(14.0)).abs() < 1e-4,
                 "10pt の間隔が {}mm(14 点 = {}mm のはず)",
-                masu_hiraki_mm(mm(12.92), 10.0), mm(14.0));
+                masu_hiraki_mm(mm(12.92), 10.0, false, 1.0), mm(14.0));
         // メイリオ 12pt。書体の高さ 18 点の方が広いので、そちらを使う
-        assert!((masu_hiraki_mm(mm(18.0), 12.0) - mm(18.0)).abs() < 1e-4,
-                "12pt の間隔が {}mm(18 点のはず)", masu_hiraki_mm(mm(18.0), 12.0));
+        assert!((masu_hiraki_mm(mm(18.0), 12.0, false, 1.0) - mm(18.0)).abs() < 1e-4,
+                "12pt の間隔が {}mm(18 点のはず)", masu_hiraki_mm(mm(18.0), 12.0, false, 1.0));
+    }
+
+    /// **Windows Excel steps the lines of a cell by the size + 1.2pt** for the
+    /// ＭＳ fonts (2026-12-16, Windows Excel PDFs of the corpus).
+    #[test]
+    fn windows_excel_steps_cell_lines_by_size_plus_1_2pt() {
+        let mm = |pt: f32| pt * 25.4 / 72.0;
+        for (size, step) in [(6.0, 7.2), (9.0, 10.2), (10.0, 11.16), (11.0, 12.24)] {
+            let h = masu_hiraki_mm(mm(size * 1.292), size, true, 1.0);
+            let h79 = masu_hiraki_mm(mm(size * 0.79 * 1.292), size * 0.79, true, 0.79);
+            assert!((h79 - mm(step * 0.79)).abs() < 1e-3, "{size}pt at 79%");
+            assert!((h - mm(step)).abs() < 1e-3, "{size}pt: {} pt, want {step}", h * 72.0 / 25.4);
+        }
+        // A tall font (Meiryo, 1.5 em) keeps its own height
+        assert!((masu_hiraki_mm(mm(18.0), 12.0, true, 1.0) - mm(18.0)).abs() < 1e-4);
     }
 
     /// **紙に収める倍率は、1% きざみの整数。**
