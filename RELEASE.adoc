@@ -68,6 +68,11 @@ Engine 0.12.0 has these changes for Python:
 * The draw list (`draw_list()`) is version 0.2. Each text item gives where its
   characters start (`xs`). A text carries a clip only when the clip cuts its
   characters, and a character wholly outside its clip is left out.
+* A format file (`.tmpl.adoc`) says in its header how many pixels one digit
+  took when its column widths were counted (`:digit-width-px: 7`). A file
+  without it is read as 7 pixels on every computer, so a form lays out the
+  same on a Japanese computer and elsewhere. Before, Japanese computers read
+  such widths in 8 pixels, and a resume form printed 4 pages instead of 2.
 
 App 0.1.0-alpha.12 opens Excel workbooks for editing.
 

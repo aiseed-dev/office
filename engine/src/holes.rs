@@ -169,7 +169,7 @@ pub const WATCHED_BOOK: &[(&str, Watch)] = &[
     ("lock_key", Watch::Skip("password hash of the workbook protection; xlsx and ods keep it, the adoc does not write it")),
     ("date1904", Watch::Body),
     ("platform", Watch::Skip("読み込みの設定(Windows か Mac か)。ファイルの中身ではない")),
-    ("col_basis", Watch::Skip("列の幅を mm に直す換算。読み込みの設定と既定の書体から作り直る")),
+    ("col_basis", Watch::Skip("列の幅を mm に直す換算。読み込みの設定と既定の書体から作り直る。\n    // adoc では、桁の幅(px)をテンプレートの頭の `:digit-width-px:` が持つ(2026-12-16)")),
     ("time_zone", Watch::Skip("読み込みの設定(タイムゾーン)。まだ xlsx には書かない")),
     ("changes", Watch::Body),
     ("path", Watch::Skip("開いた場所。ファイルの中身ではない")),

@@ -126,7 +126,20 @@ pub struct BookTheme {
     pub theme: Vec<String>,
     /// 式を R1C1 で見せるか
     pub r1c1: Option<bool>,
+    /// **The column-width basis**: the pixels one digit character took when
+    /// the widths of this look were counted (the header attribute
+    /// `:digit-width-px:`). `None` = the file did not say: read as
+    /// [`DEFAULT_DIGIT_PX`]. Not a look by itself ([`BookTheme::is_empty`]
+    /// ignores it)
+    pub digit_px: Option<f32>,
 }
+
+/// The pixels per digit character a look without `:digit-width-px:` is read
+/// in, on every machine and in every language (decided 2026-12-16)
+pub const DEFAULT_DIGIT_PX: f32 = 7.0;
+
+/// The header attribute that carries [`BookTheme::digit_px`]
+pub const DIGIT_PX_ATTR: &str = "digit-width-px";
 
 impl BookTheme {
     /// 持っている物が何も無いか(何も無ければテンプレートを書く意味がない)
@@ -245,6 +258,8 @@ pub fn from_book(b: &Book) -> BookTheme {
     collect_styles(b, &mut t);
     t.theme = b.theme.clone();
     t.r1c1 = b.r1c1.then_some(true);
+    // Always written: the widths above were turned to digits with this basis
+    t.digit_px = Some(b.col_basis.mdw);
     t
 }
 
@@ -357,6 +372,11 @@ fn sized_by_runs(fmt: &CellFormat, runs: Option<&Vec<book::RichRun>>) -> CellFor
 /// 見た目をブックに当てる。**そのシートが無ければ黙って飛ばします**
 /// (テンプレートは別のブックにも使えるので、名前が合わないのは普通のこと)。
 pub fn apply(t: &BookTheme, b: &mut Book) {
+    // **The widths are counted in the pixels the file says**, else 7: not in
+    // what this machine's language gives an unnamed font, or the same file
+    // would be 14% wider in Japanese than elsewhere (2026-12-16). The book
+    // takes the basis too, so a column without a width agrees with the rest
+    b.col_basis.mdw = t.digit_px.unwrap_or(DEFAULT_DIGIT_PX);
     let basis = b.col_basis;
     for look in &t.sheets {
         let Some(s) = b.sheets.iter_mut().find(|s| s.name == look.name) else { continue };
@@ -570,6 +590,9 @@ pub fn write(t: &BookTheme) -> String {
     }
     if let Some(tb) = book_table(t) {
         d.blocks.push(Block::Table(tb));
+    }
+    if let Some(px) = t.digit_px {
+        d.attrs.push((DIGIT_PX_ATTR.to_string(), numbers(px)));
     }
     crate::adoc::write(&d)
 }
@@ -1296,6 +1319,13 @@ fn paper_no(s: &str) -> Option<u32> {
 pub fn parse(src: &str) -> Result<BookTheme, String> {
     let doc = crate::adoc::parse(src)?;
     let mut t = BookTheme::default();
+    // Out of range or not a number: as if absent (read as the default)
+    t.digit_px = doc
+        .attrs
+        .iter()
+        .find(|(k, _)| k == DIGIT_PX_ATTR)
+        .and_then(|(_, v)| v.trim().parse::<f32>().ok())
+        .filter(|px| (1.0..=64.0).contains(px));
     for b in &doc.blocks {
         let Block::Table(tb) = b else { continue };
         let Some(title) = tb.title.as_deref() else { continue };
@@ -1596,6 +1626,61 @@ mod tests {
         assert_eq!(b.sheets[0].paper_size, Some(9));
         assert!(b.sheets[0].landscape);
         assert_eq!(b.sheets[0].margins_mm, Some((20.0, 20.0, 15.0, 15.0)));
+    }
+
+    /// **The same file gives the same widths in every language** (2026-12-16).
+    /// A look that does not say its basis is read in 7 pixels to a digit, not
+    /// in what the language gives an unnamed font (8 for Japanese); a look
+    /// that says it is read in that
+    #[test]
+    fn the_column_width_basis_does_not_depend_on_the_language() {
+        let _lang = crate::font::lang_lock();
+        let src = ".列幅\n|===\n|シート |列 |幅\n\n|売上台帳 |A |20\n|===\n";
+        let src_8 = format!(":{DIGIT_PX_ATTR}: 8\n\n{src}");
+        let widths = |lang: &str, text: &str| {
+            crate::font::set_default_language(lang);
+            let t = super::parse(text).expect("not readable");
+            let mut b = Book::new();
+            b.sheets[0].name = "売上台帳".into();
+            apply(&t, &mut b);
+            (b.sheets[0].col_mm[&0], b.col_basis.mdw)
+        };
+        let (ja, ja_mdw) = widths("ja", src);
+        let (en, en_mdw) = widths("en", src);
+        assert_eq!(ja, en, "a look without a basis changed with the language");
+        assert_eq!((ja_mdw, en_mdw), (7.0, 7.0));
+        // 20 digits of 7 pixels, with the padding Excel adds
+        assert_eq!(ja, book::ColBasis::new(book::Platform::Windows, 5.25).chars_to_mm(20.0));
+        // An explicit basis is honoured, in any language
+        let (ja8, m) = widths("ja", &src_8);
+        let (en8, _) = widths("en", &src_8);
+        assert_eq!((ja8, m), (en8, 8.0));
+        assert!(ja8 > ja * 1.1, "8 pixels must be wider than 7: {ja8} {ja}");
+    }
+
+    /// The basis a look is written with is the one its widths were turned
+    /// with, and it comes back through the text
+    #[test]
+    fn the_column_width_basis_round_trips() {
+        let _lang = crate::font::lang_lock();
+        for em in [0.5_f32, 0.5562] {
+            crate::font::set_default_language("en");
+            let mut b = ledger();
+            b.col_basis = book::ColBasis::new(book::Platform::Windows, 11.0 * em);
+            let bs = b.col_basis;
+            b.sheets[0].set_col_xlsx(0, 20.0, &bs);
+            let src = write(&from_book(&b));
+            assert!(src.contains(&format!(":{DIGIT_PX_ATTR}: {}", bs.mdw)), "{src}");
+            let t = super::parse(&src).expect("not readable");
+            assert_eq!(t.digit_px, Some(bs.mdw));
+            // Read on a machine of the other language: the same millimetres
+            crate::font::set_default_language("ja");
+            let mut back = Book::new();
+            back.sheets[0].name = "売上台帳".into();
+            apply(&t, &mut back);
+            assert_eq!(back.col_basis.mdw, bs.mdw);
+            assert_eq!(back.sheets[0].col_mm.get(&0), b.sheets[0].col_mm.get(&0));
+        }
     }
 
     /// 名前の合わないシートは**黙って飛ばす**(テンプレートは使い回せる)

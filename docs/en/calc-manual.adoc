@@ -791,6 +791,7 @@ Configure on the Layout tab, then File > Print sends the pages to a printer of t
 * Save As offers .adoc (the workbook's own form, listed first), xlsx, ods, xltx and ots (both are templates; one opens as a new workbook with its content) and csv (the values of the current sheet only; what it cannot hold is reported). A .pdf is written by File > Print
 * Ctrl+S overwrites (blocked if someone else holds the lock). If unnamed, a dialog asks
 * A .sheet.adoc holds the cell contents and formulas. Column widths, row heights, cell formats and page setup go in a format file (`書式/name.tmpl.adoc` in the same folder). A workbook that starts with `:書式: name` uses that format, and one that names nothing uses `書式/標準.tmpl.adoc`. A workbook sees only the formats of its own folder. The old forms are still read: `:template: name`, `name.tmpl.adoc` beside the workbook, and the only `.tmpl.adoc` of a folder
+* A format file counts its column widths in digits of the standard font, and says how wide one digit was in its header: `:digit-width-px: 7` (pixels per digit; a whole number from 1 to 64). The app always writes it. A format file without it is read as 7 pixels, on every computer and in every language, so the same file gives the same column widths everywhere. An xlsx file does not use it: it takes the digit width from its own standard font
 * Original parts (charts, shapes, themes, XML we don't understand) are *carried over as-is*
 * Unsaved changes show in the status bar, and quitting asks "save and quit?"
 
