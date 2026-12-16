@@ -29,6 +29,8 @@ def main(page: ft.Page):
 ft.run(main)
 ```
 
+For a long document, let the control scroll by itself: `Doc("manual.docx", scroll=ft.ScrollMode.AUTO, expand=True)`. It then draws only the pages near the visible part.
+
 Every control has `src`, `zoom` (1 draws one point as one pixel), `spacing`, `reload()`, `page_count` and `save(path)`. `src` is a path or an object opened by officework. `Form` also has `missing` and `data_book`.
 
 The manual is in the repository: [docs/en/flet-office-manual.adoc](https://github.com/aiseed-dev/office/blob/main/docs/en/flet-office-manual.adoc) (日本語: [docs/ja/flet-office-manual.adoc](https://github.com/aiseed-dev/office/blob/main/docs/ja/flet-office-manual.adoc)).

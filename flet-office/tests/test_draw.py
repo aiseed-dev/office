@@ -378,6 +378,147 @@ def test_form_click_on_another_field_keeps_the_value():
         assert form.data_book is not None and _value(form, "town") == "Osaka"
 
 
+def _long_doc(paragraphs=300, first="Hello document"):
+    from officework import doc
+    D = doc.Doc()
+    D.add_paragraph(first)
+    for i in range(paragraphs):
+        D.add_paragraph(f"Paragraph {i}")
+    return D
+
+
+def _mount(control, height=None):
+    """Makes a control believe it is on a stand-in page (of this height)."""
+    from flet_office import _view
+    _view._FONT_WAITS = (0, 0)
+    page = _Page()
+    if height is not None:
+        page.height = height
+    control._mounted_page = lambda: page
+    control.update = lambda: None
+    control.did_mount()
+    return page
+
+
+def _drawn(part):
+    return {i for i, layer in enumerate(part._layers) if layer.controls}
+
+
+def _canvases(layer):
+    return [c.content if isinstance(c, ft.Container) else c for c in layer.controls]
+
+
+def test_pages_without_scroll_are_all_drawn():
+    ow, why = _engine()
+    if ow is None:
+        print("skip test_pages_without_scroll_are_all_drawn:", why)
+        return
+    from flet_office import Doc
+    part = Doc(_long_doc())
+    _mount(part)
+    assert part.page_count >= 4
+    assert _drawn(part) == set(range(part.page_count)) == part._done
+
+
+def test_scrolling_control_draws_the_pages_near_the_view():
+    ow, why = _engine()
+    if ow is None:
+        print("skip test_scrolling_control_draws_the_pages_near_the_view:", why)
+        return
+    from flet_office import Doc
+    seen = []
+    part = Doc(_long_doc(), scroll=ft.ScrollMode.AUTO, on_scroll=seen.append)
+    _mount(part, height=500)
+    n = part.page_count
+    assert n >= 4
+    dl = part._draw_list()
+    tops = part._tops(dl)
+    assert tops[1] == dl["pages"][0]["size"][1] + 16
+    near = {i for i, t in enumerate(tops) if t <= 1000}
+    assert 0 in near and n - 1 not in near
+    assert _drawn(part) == near == part._done
+    assert len(part.controls) == n, "white paper for every page"
+    # Scroll to the last page
+    last = n - 1
+    e = types.SimpleNamespace(pixels=tops[last], viewport_dimension=500)
+    part._scrolled(e)
+    assert seen == [e], "the caller's handler gets the event"
+    assert last in _drawn(part) and 0 not in _drawn(part)
+    assert _drawn(part) == part._done == part._wanted(dl)
+    assert part.controls[0].controls[1].controls == [], "the empty page is white paper still"
+    # An event without numbers leaves the view as it is
+    part._scrolled(types.SimpleNamespace(pixels=None, viewport_dimension=None))
+    assert part._view == (tops[last], tops[last] + 500)
+    # A draw again keeps to the view
+    part._draw()
+    assert last in _drawn(part) and 0 not in _drawn(part)
+
+
+def test_scroll_handler_that_is_a_coroutine_is_scheduled():
+    ow, why = _engine()
+    if ow is None:
+        print("skip test_scroll_handler_that_is_a_coroutine_is_scheduled:", why)
+        return
+    from flet_office import Doc
+    seen = []
+
+    async def handler(e):
+        seen.append(e)
+
+    part = Doc(_long_doc(), scroll=ft.ScrollMode.AUTO, on_scroll=handler)
+    _mount(part, height=500)
+    e = types.SimpleNamespace(pixels=0, viewport_dimension=500)
+    part._scrolled(e)
+    assert seen == [e]
+
+
+def test_paint_again_adds_one_shape_to_each_canvas():
+    ow, why = _engine()
+    if ow is None:
+        print("skip test_paint_again_adds_one_shape_to_each_canvas:", why)
+        return
+    from flet_office import Doc
+    part = Doc(_long_doc(), scroll=ft.ScrollMode.AUTO)
+    _mount(part, height=500)
+    before = {i: [len(c.shapes) for c in _canvases(part._layers[i])] for i in _drawn(part)}
+    assert before and all(before.values())
+    part._paint_again()
+    assert {i: [len(c.shapes) - 1 for c in _canvases(part._layers[i])] for i in _drawn(part)} == before
+    for i in _drawn(part):
+        for c in _canvases(part._layers[i]):
+            assert isinstance(c.shapes[-1], cv.Rect)
+    assert _drawn(part) == part._done
+
+
+def test_open_editor_keeps_its_page_when_the_view_goes_far():
+    ow, why = _engine()
+    if ow is None:
+        print("skip test_open_editor_keeps_its_page_when_the_view_goes_far:", why)
+        return
+    from flet_office import Form
+    with tempfile.TemporaryDirectory() as d:
+        dp = os.path.join(d, "d.sheet.adoc")
+        with open(dp, "w", encoding="utf-8") as f:
+            f.write(DATA_ADOC)
+        form = Form(_long_doc(first="Name: {name}"), dp, scroll=ft.ScrollMode.AUTO)
+        _mount(form, height=500)
+        n = form.page_count
+        if n < 4 or not form._draw_list()["pages"][0]["fields"]:
+            print("skip test_open_editor_keeps_its_page_when_the_view_goes_far: no multi-page form")
+            return
+        form._tap(0, _tap_event(form, "name"))
+        assert form._editing[0] == 0 and form._keep() == {0}
+        far = form._tops(form._draw_list())[n - 1]
+        form._scrolled(types.SimpleNamespace(pixels=far, viewport_dimension=500))
+        assert n - 1 in _drawn(form) and 0 in _drawn(form), "page 0 stays for the editor"
+        assert form._box in form.controls[0].controls
+        # The edit ends: the page is emptied at the next scroll event
+        form._box.value = "Sato"
+        form._box.on_submit(None)
+        form._scrolled(types.SimpleNamespace(pixels=far, viewport_dimension=500))
+        assert 0 not in _drawn(form)
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

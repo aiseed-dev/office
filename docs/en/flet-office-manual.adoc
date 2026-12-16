@@ -55,7 +55,36 @@ ft.run(main)
 
 The pages are stacked from top to bottom, with a gap between them.
 The control is a Flet `Column`.
-It does not scroll by itself: set `page.scroll`, or put it in a control that scrolls.
+Put it on a page that scrolls (`page.scroll`, as above), or let the control scroll by itself.
+
+=== A long document
+
+[source,python]
+----
+page.add(Doc("manual.docx", scroll=ft.ScrollMode.AUTO, expand=True))
+----
+
+A control that scrolls by itself draws only the pages near the visible part: the pages in the visible height, and in the same height above it and below it.
+The other pages are white paper.
+A page is drawn when scrolling brings it near, and its drawing is taken away when it goes far.
+An `on_scroll` handler given to the control is called as usual.
+
+When the page or another control does the scrolling, every page is drawn when the control goes on the page.
+
+Measured with a document of 38 pages and 40,000 characters, on Linux:
+
+[cols="2,1,1"]
+|===
+|How it scrolls |Time to draw |Memory the Flet window gains
+
+|The page scrolls (every page is drawn)
+|1.4 seconds
+|about 480 MB
+
+|The control scrolls by itself
+|0.07 seconds
+|about 240 MB
+|===
 
 == Showing a workbook
 
@@ -252,8 +281,7 @@ This happens again only when a later drawing needs a font that was not used befo
 * The stretched shape of characters that have a horizontal scale. They stand at the right positions with their normal shape.
 * Bold and italic that the font file does not have are made by Flet, and their strokes can differ a little from the PDF.
 
-All pages are drawn when the control goes on the page.
-A workbook of hundreds of pages takes time and memory accordingly.
+Every page is drawn at once unless the control scrolls by itself (see "A long document").
 
 == Where it has been checked
 

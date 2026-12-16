@@ -10,9 +10,15 @@ client only after the page is updated. So the page needs to exist, and
 `build()` runs while the page's own patch is still being computed. `did_mount()`
 runs after the patch, when `self.page` works and `page.fonts` can be changed
 and sent.
+
+When the control scrolls by itself (its `scroll` is set), only the pages
+near the visible part are drawn and the others stay white paper. Pages are
+drawn as they come near and emptied when they go far, so the memory of the
+client keeps in step with what is visible.
 """
 
 import asyncio
+import inspect
 import os
 
 import flet as ft
@@ -23,7 +29,8 @@ from ._fonts import register
 
 
 # Seconds to wait for the client to load newly registered fonts: the
-# drawing goes out after the first, and once more after the second
+# drawing goes out after the first, and the canvases are painted again after
+# the second (for a slow font)
 _FONT_WAITS = (0.3, 1.5)
 
 
@@ -36,10 +43,17 @@ class _Pages(ft.Column):
 
     `src` is a path or an opened engine object. `zoom` 1 draws one point as
     one logical pixel.
+
+    If the control scrolls by itself (`scroll` is set), only the pages within
+    one viewport above and below the visible part are drawn; the others are
+    white paper. Pages are drawn as they come near and emptied when they go
+    far, which keeps the client's memory in step with what is visible. The
+    caller's `on_scroll` is still called. Without `scroll` every page is drawn.
     """
 
     def __init__(self, src, zoom=1.0, spacing=16, _open_now=True, **kwargs):
-        super().__init__(spacing=spacing, **kwargs)
+        self._user_on_scroll = kwargs.pop("on_scroll", None)
+        super().__init__(spacing=spacing, on_scroll=self._scrolled, **kwargs)
         self.src = src
         self.zoom = zoom
         self._obj = None
@@ -47,6 +61,8 @@ class _Pages(ft.Column):
         self._family_of = {}
         self._drawn = None  # (zoom, page sizes) the page stacks were made for
         self._layers = []   # per page, the Stack that holds the drawing
+        self._view = None   # (top, bottom) of the visible part; None before the first scroll event
+        self._done = set()  # pages whose drawing is in the client for the current draw list
         # A file that cannot be read fails here, where the program can
         # catch it, and not later when the control goes on the page
         if _open_now:
@@ -112,14 +128,98 @@ class _Pages(ft.Column):
         if key != self._drawn:
             self._drawn = key
             self._layers = []
+            self._done = set()
             self.controls = [self._page_stack(i, p) for i, p in enumerate(dl["pages"])]
 
+    def _tops(self, dl):
+        """The top offset of each page in this control, in logical pixels."""
+        tops, y = [], 0.0
+        for p in dl["pages"]:
+            tops.append(y)
+            y += p["size"][1] * self.zoom + (self.spacing or 0)
+        return tops
+
+    def _keep(self):
+        """Pages that must stay drawn whatever the scroll position (none here)."""
+        return set()
+
+    def _wanted(self, dl):
+        """Indexes of the pages to draw: all, or those near the visible part
+        when the control scrolls by itself."""
+        n = len(dl["pages"])
+        if not self.scroll:
+            return set(range(n))
+        if self._view is not None:
+            top, bottom = self._view
+        else:
+            page = self._mounted_page()
+            top, bottom = 0, getattr(page, "height", None) or 1200
+        margin = bottom - top
+        lo, hi = top - margin, bottom + margin
+        tops = self._tops(dl)
+        near = {i for i, (t, p) in enumerate(zip(tops, dl["pages"]))
+                if t <= hi and t + p["size"][1] * self.zoom >= lo}
+        if not near and n:
+            near = {min(range(n), key=lambda i: abs(tops[i] - top))}
+        return near | (self._keep() & set(range(n)))
+
+    def _empty_page(self, i):
+        """Takes the drawing off page `i`; the paper and the fixed controls stay."""
+        self._layers[i].controls = []
+        stack = self.controls[i]
+        stack.controls = stack.controls[:stack._fixed_count]
+
     def _draw(self):
-        """Draws every page again and sends it."""
+        """Draws the wanted pages again, empties the others and sends it."""
         dl = self._draw_list()
         self._stacks(dl)
+        wanted = self._wanted(dl)
         for i, p in enumerate(dl["pages"]):
-            self._draw_page(i, p)
+            if i in wanted:
+                self._draw_page(i, p)
+            else:
+                self._empty_page(i)
+        self._done = wanted
+        self.update()
+
+    def _scrolled(self, e):
+        """Scroll event: draws the pages that came near, empties those that
+        went far, then calls the caller's handler."""
+        pixels = getattr(e, "pixels", None)
+        height = getattr(e, "viewport_dimension", None)
+        if pixels is not None and height is not None:
+            self._view = (pixels, pixels + height)
+            if self.scroll and self._layers and self._mounted_page() is not None:
+                dl = self._draw_list()
+                wanted = self._wanted(dl)
+                if wanted != self._done:
+                    for i in sorted(wanted - self._done):
+                        self._draw_page(i, dl["pages"][i])
+                    for i in self._done - wanted:
+                        self._empty_page(i)
+                    self._done = wanted
+                    self.update()
+        handler = self._user_on_scroll
+        if handler is not None:
+            if inspect.iscoroutinefunction(handler):
+                page = self._mounted_page()
+                if page is not None:
+                    page.run_task(handler, e)
+            else:
+                handler(e)
+
+    def _paint_again(self):
+        """Makes the client paint the drawn canvases again.
+
+        The client paints a canvas again when its shapes change, and uses the
+        fonts that have loaded by then. A shape that draws nothing is added
+        to each canvas; nothing is replaced, so an editor stays.
+        """
+        for layer in self._layers:
+            for c in layer.controls:
+                canvas = c.content if isinstance(c, ft.Container) else c
+                if isinstance(canvas, cv.Canvas):
+                    canvas.shapes.append(cv.Rect(0, 0, 0, 0, paint=ft.Paint(color="#00000000")))
         self.update()
 
     def _refresh(self):
@@ -137,23 +237,23 @@ class _Pages(ft.Column):
         # updated. The client loads a font some time after it gets the
         # table and does not say when it is done, and a canvas that was
         # painted before that keeps the fallback font. So the paper goes
-        # out now and the drawing follows after a wait
+        # out now, the drawing follows after a wait, and the canvases are
+        # painted again after a second wait
         self._stacks(dl)
         page.update()
         page.run_task(self._draw_after_fonts)
 
     async def _draw_after_fonts(self):
-        for wait in _FONT_WAITS:
+        for n, wait in enumerate(_FONT_WAITS):
             await asyncio.sleep(wait)
-            # The second drawing is only for a slow font; it does not
-            # take an editor away from the user
-            if self._mounted_page() is None or (wait is not _FONT_WAITS[0] and self._busy()):
+            if self._mounted_page() is None:
                 return
-            self._draw()
-
-    def _busy(self):
-        """Whether drawing again now would disturb the user (never here)."""
-        return False
+            if n == 0:
+                self._draw()
+            else:
+                # Only for a slow font: the canvases are painted again and
+                # nothing is replaced, so an editor stays
+                self._paint_again()
 
     def _page_stack(self, i, p):
         """The Stack of page `i`: white paper, the drawing, then the fixed
@@ -284,8 +384,9 @@ class Form(_Pages):
 
     # --- editing ---
 
-    def _busy(self):
-        return self._editing is not None
+    def _keep(self):
+        # The page of an open editor stays drawn: emptying it would take the editor away
+        return {self._editing[0]} if self._editing else set()
 
     def _fixed(self, i, p):
         z = self.zoom
