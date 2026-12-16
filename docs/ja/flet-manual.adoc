@@ -25,7 +25,7 @@ aiseed office を、プロジェクトのリリースのページから入れま
 
 `run` は、次の順にアプリを探します。
 
-. 環境変数 `OFFICEWORK_OFFICEWORK` が指すファイル(別の場所に入れたアプリや、自分で組んだ版に使います)
+. 環境変数 `OFFICEWORK_AISEED_OFFICE` が指すファイル(別の場所に入れたアプリや、自分で組んだ版に使います)
 . ソースの木の `target/release` フォルダー(ソースから officework を使っているとき)
 . `PATH`
 . macOS では、.dmg を入れる普通の場所のアプリ

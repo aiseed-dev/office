@@ -61,13 +61,13 @@ for k in ("view", "host", "port"):
 with tempfile.TemporaryDirectory() as d:
     fake = os.path.join(d, "officework")
     open(fake, "w").close()
-    old = os.environ.get("OFFICEWORK_OFFICEWORK")
-    os.environ["OFFICEWORK_OFFICEWORK"] = fake
-    check(app._exe() == fake, "OFFICEWORK_OFFICEWORK is not used")
+    old = os.environ.get("OFFICEWORK_AISEED_OFFICE")
+    os.environ["OFFICEWORK_AISEED_OFFICE"] = fake
+    check(app._exe() == fake, "OFFICEWORK_AISEED_OFFICE is not used")
     if old is None:
-        del os.environ["OFFICEWORK_OFFICEWORK"]
+        del os.environ["OFFICEWORK_AISEED_OFFICE"]
     else:
-        os.environ["OFFICEWORK_OFFICEWORK"] = old
+        os.environ["OFFICEWORK_AISEED_OFFICE"] = old
 
 # ── the address ───────────────────────────────────────────────────────────
 real = ow._is_windows

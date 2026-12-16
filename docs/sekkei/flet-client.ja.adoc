@@ -55,8 +55,8 @@ URL を渡します(Opus の指摘)。最初は `FLET_VIEW_PATH` で officework 
 `run` は次の順で動きます(`pysheet/officework/flet.py`)。
 
 . aiseed office の実行ファイルを `officework.app` の `_exe` で探します。探す順は、
-  環境変数 `OFFICEWORK_OFFICEWORK`、ソースの木の `target/release`、PATH、mac の
-  `/Applications/officework.app` です。見つからなければ、`officework` コマンドと同じ
+  環境変数 `OFFICEWORK_AISEED_OFFICE`、ソースの木の `target/release`、PATH、mac の
+  `/Applications/aiseed office.app` です。見つからなければ、`aiseed-office` コマンドと同じ
   入れ方の説明を出して終わります。このとき Flet は起動しません。
 . Flet のソケットサーバーを、画面なし(`view=None`)で起動します。`flet/app.py` の
   `run_async` は、画面なしのときは `flet-desktop` を使わず、終了の合図を待ちます。
@@ -2086,7 +2086,7 @@ odt から保存した docx 6 件を含みます)。パスワード付きの doc
 === 実際に動かして確かめたこと
 
 Linux の XWayland で、天気の venv の Flet 1.0.4 から、`FLET_VIEW_PATH` なしで起動しました。
-`OFFICEWORK_OFFICEWORK` にデバッグの組みの officework を指定し、Python は
+`OFFICEWORK_AISEED_OFFICE` にデバッグの組みの aiseed-office を指定し、Python は
 ソースの木の `pysheet`(`PYTHONPATH`)から読みました。
 
 * `Text`・`Button`・`Sheet` の窓が開きました。ボタンを押すと Python に届き、文字が替わりました。

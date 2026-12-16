@@ -24,7 +24,7 @@ The window must be installed on the machine: aiseed office, from the releases pa
 
 `run` looks for the app in this order:
 
-. the file that the environment variable `OFFICEWORK_OFFICEWORK` names (use this for an app in another folder, or for a build you made yourself)
+. the file that the environment variable `OFFICEWORK_AISEED_OFFICE` names (use this for an app in another folder, or for a build you made yourself)
 . the `target/release` folder of the source tree, when you use officework from the source
 . the `PATH`
 . on macOS, the app in the usual places for a .dmg
