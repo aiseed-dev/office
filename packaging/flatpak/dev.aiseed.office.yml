@@ -1,22 +1,22 @@
-# officework の Flatpak(試作 — 2026-08-08。まだ実機で組んでいない。
+# aiseed office の Flatpak(試作 — 2026-08-08。まだ実機で組んでいない。
 # 手順と実証項目は同じ場所の README.ja.md)
 #
 # 決め:
 # - runtime は GNOME(python3 が最初から居る — 同梱 Python の器)。
 #   freedesktop 素のままだと Python を1から積むことになる
 # - サンドボックス: アプリの中からは bwrap の入れ子が動かないので、
-#   officework は /.flatpak-info を見て flatpak-spawn --sandbox に
+#   aiseed-office は /.flatpak-info を見て flatpak-spawn --sandbox に
 #   切り替えます(py.rs の cage_kind)。そのために
 #   --talk-name=org.freedesktop.Flatpak が要ります
 # - 外側(この finish-args)は道具が働ける広さ、内側(flatpak-spawn の
 #   サンドボックス)が他所から来たコードを縛ります — 二層で役割が違います
-app-id: io.github.aiseed_dev.officework
+app-id: dev.aiseed.office
 runtime: org.gnome.Platform
 runtime-version: '47'
 sdk: org.gnome.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
-command: officework
+command: aiseed-office
 finish-args:
   - --socket=wayland
   - --socket=fallback-x11
@@ -33,30 +33,30 @@ finish-args:
 build-options:
   append-path: /usr/lib/sdk/rust-stable/bin
   env:
-    CARGO_HOME: /run/build/officework/cargo
+    CARGO_HOME: /run/build/aiseed-office/cargo
 modules:
   # polars ほか Python の荷物。flatpak-pip-generator で
   # python3-modules.json を作って差す(ビルド中は網が無いので、
   # wheel を sources として持ち込む形にする)— README の手順 3
   # - python3-modules.json
 
-  - name: officework
+  - name: aiseed-office
     buildsystem: simple
     build-commands:
       # ビルド中は網が無い: cargo-sources.json(flatpak-cargo-generator で
       # 生成)が vendor を差し込む前提。--offline で組む
-      # **配るのは officework 1本**(SEKKEI 段11)
-      - cargo --offline build --release -p officework
+      # **配るのは aiseed-office 1本**(SEKKEI 段11)
+      - cargo --offline build --release -p aiseed-office
       - cargo --offline build --release -p pysheet --features extension-module
-      - install -Dm755 target/release/officework /app/bin/officework
+      - install -Dm755 target/release/aiseed-office /app/bin/aiseed-office
       # office_sheet.so は実行ファイルの隣(calc/src/py.rs の so_dir)
       - install -Dm644 target/release/liboffice_sheet.so /app/bin/office_sheet.so
-      - install -Dm644 packaging/flatpak/io.github.aiseed_dev.officework.desktop
-        /app/share/applications/io.github.aiseed_dev.officework.desktop
-      - install -Dm644 packaging/flatpak/io.github.aiseed_dev.officework.metainfo.xml
-        /app/share/metainfo/io.github.aiseed_dev.officework.metainfo.xml
-      - install -Dm644 packaging/icons/officework.svg
-        /app/share/icons/hicolor/scalable/apps/io.github.aiseed_dev.officework.svg
+      - install -Dm644 packaging/flatpak/dev.aiseed.office.desktop
+        /app/share/applications/dev.aiseed.office.desktop
+      - install -Dm644 packaging/flatpak/dev.aiseed.office.metainfo.xml
+        /app/share/metainfo/dev.aiseed.office.metainfo.xml
+      - install -Dm644 packaging/icons/dev.aiseed.office.svg
+        /app/share/icons/hicolor/scalable/apps/dev.aiseed.office.svg
     sources:
       - type: dir
         path: ../..

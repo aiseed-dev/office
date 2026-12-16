@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  officework の macOS の権利(Hardened Runtime のゆるめ方)。
+  aiseed office の macOS の権利(Hardened Runtime のゆるめ方)。
 
   公証には Hardened Runtime が要る。ただし素の Hardened Runtime は
   **同梱 Python にとって厳しすぎる**ので、要る2つだけ開ける。
@@ -21,7 +21,7 @@
     get-task-allow(これは公証が拒む) / サンドボックス関係一式
 
   App Sandbox は**入れない**。直配布(Developer ID)であって Mac App Store
-  ではないので要らず、入れると `~/.config/officework/` が読めなくなる
+  ではないので要らず、入れると `~/.config/aiseed-office/` が読めなくなる
   (docs/sekkei/ayumi.ja.md 2026-08-14 の調べ)。
 -->
 <plist version="1.0">

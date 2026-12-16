@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# officework を Linux 向けに包む。**Python は同梱しません**(発注者 2026-08-24
+# aiseed office を Linux 向けに包む。**Python は同梱しません**(発注者 2026-08-24
 # 「Python を同梱する必要もなくて、zed と同じように作業ディレクトリー内の
 # 仮想環境を優先でいいでしょう」)。
 #
@@ -24,29 +24,29 @@ cd "$(dirname "$0")/.."
 VER=$(grep -m1 '^version' officework/Cargo.toml | cut -d'"' -f2)
 ARCH="x86_64"
 OUT="packaging/out"
-NAME="officework-${VER}-linux-${ARCH}"
+NAME="aiseed-office-${VER}-linux-${ARCH}"
 
-echo "== officework ${VER} を包みます"
+echo "== aiseed office ${VER} を包みます"
 
 # ---- 1. 組む ----------------------------------------------------------------
 echo "-- cargo build --release"
-cargo build --release -p officework
+cargo build --release -p aiseed-office
 
 # ---- 2. 中身を並べる --------------------------------------------------------
 rm -rf "$OUT/$NAME"
-mkdir -p "$OUT/$NAME"/{bin,share/officework}
-# **配るのは officework 1本**(2026-08-19 発注者確定。SEKKEI 段11)。
+mkdir -p "$OUT/$NAME"/{bin,share/aiseed-office}
+# **配るのは aiseed-office 1本**(2026-08-19 発注者確定。SEKKEI 段11)。
 # calc と writer の単体は開発と試験の道具として残しますが、包みません
-cp target/release/officework "$OUT/$NAME/bin/"
-cp -r sample/plugins "$OUT/$NAME/share/officework/"
+cp target/release/aiseed-office "$OUT/$NAME/bin/"
+cp -r sample/plugins "$OUT/$NAME/share/aiseed-office/"
 # **組んだ跡は配りません。** `__pycache__` は走らせた機械の物で、
 # 配る意味がないうえ、別の版の Python では読めません
-find "$OUT/$NAME/share/officework/plugins" -name __pycache__ -type d -exec rm -rf {} + 2>/dev/null || true
+find "$OUT/$NAME/share/aiseed-office/plugins" -name __pycache__ -type d -exec rm -rf {} + 2>/dev/null || true
 # **手引きは docs/ja の adoc です**(2026-09-04 に直しました)。
 # 前は `docs/calc-manual.ja.md` という**もう無い径路**を見ていて、
 # `|| true` が付いていたので**黙って手引き無しの包み**が出来ていました
 for m in calc-manual writer-manual python-manual genkou-manual; do
-  cp "docs/ja/$m.adoc" "$OUT/$NAME/share/officework/"
+  cp "docs/ja/$m.adoc" "$OUT/$NAME/share/aiseed-office/"
 done
 cp LICENSE "$OUT/$NAME/"
 cp packaging/README.ja.md "$OUT/$NAME/はじめに.md"
@@ -57,13 +57,13 @@ cp packaging/README.ja.md "$OUT/$NAME/はじめに.md"
 # 利用者は結局自分の環境を用意します。使う Python は設定で選べます
 
 # ---- 4. 起動の台本(どこに置いても動く)-------------------------------------
-cat > "$OUT/$NAME/officework" <<'SH'
+cat > "$OUT/$NAME/aiseed-office" <<'SH'
 #!/usr/bin/env bash
 # どこに置いても動くように、自分の居場所から実行ファイルを引く
 here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
-exec "$here/bin/officework" "$@"
+exec "$here/bin/aiseed-office" "$@"
 SH
-chmod +x "$OUT/$NAME/officework"
+chmod +x "$OUT/$NAME/aiseed-office"
 
 # ---- 5. tar.gz --------------------------------------------------------------
 echo "-- tar.gz を作ります"
@@ -73,9 +73,9 @@ tar czf "$OUT/${NAME}.tar.gz" -C "$OUT" "$NAME"
 echo "-- .deb を作ります"
 DEB="$OUT/deb"
 rm -rf "$DEB"
-mkdir -p "$DEB/DEBIAN" "$DEB/opt/officework" "$DEB/usr/bin" "$DEB/usr/share/applications"
-cp -r "$OUT/$NAME/." "$DEB/opt/officework/"
-ln -sf "/opt/officework/officework" "$DEB/usr/bin/officework"
+mkdir -p "$DEB/DEBIAN" "$DEB/opt/aiseed-office" "$DEB/usr/bin" "$DEB/usr/share/applications"
+cp -r "$OUT/$NAME/." "$DEB/opt/aiseed-office/"
+ln -sf "/opt/aiseed-office/aiseed-office" "$DEB/usr/bin/aiseed-office"
 # **bubblewrap は Recommends ではなく Depends です**(2026-08-24 発注者)。
 # マクロのサンドボックスがこれを使います。入っていない機械では、他所から
 # 来たコードは実行を断る作りなので、機能が1つ丸ごと使えません。
@@ -85,7 +85,7 @@ ln -sf "/opt/officework/officework" "$DEB/usr/bin/officework"
 # Python 無しでも動きます — 要るのはマクロと重い集計のときだけです。
 # 入っていれば、設定の「Python の場所」の一覧にも出ます
 cat > "$DEB/DEBIAN/control" <<CTRL
-Package: officework
+Package: aiseed-office
 Version: ${VER}
 Section: office
 Priority: optional
@@ -93,9 +93,9 @@ Architecture: amd64
 Depends: libxkbcommon0, libxkbcommon-x11-0, libxcb1, libxcb-xkb1, libfontconfig1, bubblewrap
 Recommends: fonts-noto-cjk, python3
 Maintainer: aiseed-dev <https://github.com/aiseed-dev/officework>
-Description: officework — 表計算と文書(Python でマクロが書ける)
+Description: aiseed office — 表計算と文書(Python でマクロが書ける)
  xlsx と docx を読み書きする、ネイティブの表計算とワープロ。
- .py を ~/.config/officework/funcs に置くと、セルから日本語の関数として
+ .py を ~/.config/aiseed-office/funcs に置くと、セルから日本語の関数として
  呼べます。ブックはコードを運ばないので「開く=実行」がありません。
 CTRL
 # ---- .desktop は1枚 ---------------------------------------------------------
@@ -107,26 +107,26 @@ CTRL
 # 表か文章かは**名前で決まります**(`.sheet.adoc` は表)。窓は1つで、
 # ファイルはタブとして開きます — 2枚目を渡されても窓は増えません
 #
-# The window's app_id (Wayland) and WM_CLASS (X11) are "officework"
+# The window's app_id (Wayland) and WM_CLASS (X11) are "dev.aiseed.office"
 # (face::profile::app_id), the name of this file; GNOME links the window to
 # this entry by it and otherwise shows an unknown program in the dock.
-cat > "$DEB/usr/share/applications/officework.desktop" <<DESK
+cat > "$DEB/usr/share/applications/dev.aiseed.office.desktop" <<DESK
 [Desktop Entry]
 Type=Application
 Name=aiseed office
 Comment=表計算と文書
-Exec=/opt/officework/officework %f
-Icon=officework
-StartupWMClass=officework
+Exec=/opt/aiseed-office/aiseed-office %f
+Icon=dev.aiseed.office
+StartupWMClass=dev.aiseed.office
 Terminal=false
 Categories=Office;Spreadsheet;WordProcessor;
 MimeType=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.openxmlformats-officedocument.wordprocessingml.document;text/x-asciidoc;
 DESK
 
 # **うちの形の MIME 型を機械に教えます。** `text/x-asciidoc` を知らない
-# 機械では `.adoc` を渡しても officework が候補に出ません
+# 機械では `.adoc` を渡しても aiseed-office が候補に出ません
 mkdir -p "$DEB/usr/share/mime/packages"
-cat > "$DEB/usr/share/mime/packages/officework.xml" <<MIME
+cat > "$DEB/usr/share/mime/packages/aiseed-office.xml" <<MIME
 <?xml version="1.0" encoding="UTF-8"?>
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
   <mime-type type="text/x-asciidoc">
@@ -149,19 +149,19 @@ MIME
 # サンドボックス(bubblewrap)はそこで loopback を上げられず、
 # `bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted` で止まります。
 #
-# 端末やランチャーから起こした officework は、まさにその「プロファイルの無い
+# 端末やランチャーから起こした aiseed-office は、まさにその「プロファイルの無い
 # プロセス」です。Chrome や Electron のアプリが置いているのと同じ形の
 # プロファイルを置いて、名前空間だけを許します(**中身は制限しません** —
 # `flags=(unconfined)` なので、守りはサンドボックスの側が持ちます)。
 mkdir -p "$DEB/etc/apparmor.d"
-cat > "$DEB/etc/apparmor.d/officework" <<'AA'
+cat > "$DEB/etc/apparmor.d/aiseed-office" <<'AA'
 abi <abi/4.0>,
 include <tunables/global>
 
-profile officework /opt/officework/bin/officework flags=(unconfined) {
+profile aiseed-office /opt/aiseed-office/bin/aiseed-office flags=(unconfined) {
   userns,
 
-  include if exists <local/officework>
+  include if exists <local/aiseed-office>
 }
 AA
 
@@ -172,10 +172,10 @@ AA
 for s in 16 22 24 32 48 64 128 256 512; do
   d="$DEB/usr/share/icons/hicolor/${s}x${s}/apps"
   mkdir -p "$d"
-  cp "packaging/icons/hicolor/${s}x${s}/officework.png" "$d/"
+  cp "packaging/icons/hicolor/${s}x${s}/dev.aiseed.office.png" "$d/"
 done
 mkdir -p "$DEB/usr/share/icons/hicolor/scalable/apps"
-cp packaging/icons/officework.svg "$DEB/usr/share/icons/hicolor/scalable/apps/"
+cp packaging/icons/dev.aiseed.office.svg "$DEB/usr/share/icons/hicolor/scalable/apps/"
 
 # **入れた後に機械へ知らせます。** これが無いと、絵も関連付けも
 # 次のログインまで効きません
@@ -188,12 +188,12 @@ update-desktop-database /usr/share/applications >/dev/null 2>&1 || true
 gtk-update-icon-cache -f -t /usr/share/icons/hicolor >/dev/null 2>&1 || true
 # **プロファイルを読ませます**(入れた回に効かせるため)。
 # AppArmor の無い機械では黙って何もしません
-apparmor_parser -r -T -W /etc/apparmor.d/officework >/dev/null 2>&1 || true
+apparmor_parser -r -T -W /etc/apparmor.d/aiseed-office >/dev/null 2>&1 || true
 POST
 chmod 755 "$DEB/DEBIAN/postinst"
 cp "$DEB/DEBIAN/postinst" "$DEB/DEBIAN/postrm"
 
-dpkg-deb --build --root-owner-group "$DEB" "$OUT/officework_${VER}_amd64.deb" > /dev/null
+dpkg-deb --build --root-owner-group "$DEB" "$OUT/aiseed-office_${VER}_amd64.deb" > /dev/null
 
 # ---- 7. 報せ ----------------------------------------------------------------
 echo
@@ -201,5 +201,5 @@ echo "== できました"
 ls -lh "$OUT"/*.tar.gz "$OUT"/*.deb | awk '{print "  ", $9, $5}'
 echo
 echo "試し方(どちらでも):"
-echo "  tar xzf $OUT/${NAME}.tar.gz && ./${NAME}/officework"
-echo "  sudo dpkg -i $OUT/officework_${VER}_amd64.deb && officework"
+echo "  tar xzf $OUT/${NAME}.tar.gz && ./${NAME}/aiseed-office"
+echo "  sudo dpkg -i $OUT/aiseed-office_${VER}_amd64.deb && aiseed-office"

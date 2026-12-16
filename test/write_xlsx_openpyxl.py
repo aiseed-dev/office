@@ -162,7 +162,7 @@ def monthly_report():
     ws["A1"] = "月次売上報告(2026年8月)"
     ws["A1"].font = Font(size=14, bold=True)
 
-    logo = Path(__file__).resolve().parent.parent / "packaging/icons/hicolor/128x128/officework.png"
+    logo = Path(__file__).resolve().parent.parent / "packaging/icons/hicolor/128x128/dev.aiseed.office.png"
     if logo.exists():
         from openpyxl.drawing.image import Image
         ws.add_image(Image(str(logo)), "E2")

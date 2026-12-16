@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """アプリの絵を SVG 1枚から、配る形へ**全部起こす**。
 
-正本は `packaging/icons/officework{,-calc,-writer}.svg` の3枚だけ。ここから
+正本は `packaging/icons/dev.aiseed.office.svg`(アプリ)と `officework-{calc,writer}.svg` の3枚だけ。ここから
 
-    packaging/icons/hicolor/<寸法>/officework-<app>.png   Linux(.deb / .tar.gz)
-    packaging/icons/officework-<app>.ico                  Windows
-    packaging/icons/officework-<app>.icns                 macOS(.app)
+    packaging/icons/hicolor/<寸法>/<名前>.png   Linux(.deb / .tar.gz)
+    packaging/icons/<名前>.ico                  Windows
+    packaging/icons/<名前>.icns                 macOS(.app)
 
 を起こす。**起こした物もコミットする** — 配る仕事(make-linux.sh と
 release.yml)に絵を描く道具(inkscape)を要求しないため。CI の runner に
@@ -28,9 +28,9 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ICONS = ROOT / "packaging/icons"
-# **配る絵は officework の1枚**(SEKKEI 段11)。calc と writer の絵は、
+# **配る絵はアプリの1枚**(名前はアプリの ID。2026-12-16 の決め)。calc と writer の絵は、
 # 単体のバイナリが開発と試験の道具として残るので、そのまま置いておきます
-APPS = ["officework", "officework-calc", "officework-writer"]
+APPS = ["dev.aiseed.office", "officework-calc", "officework-writer"]
 
 # Linux の hicolor に置く寸法。48 と 256 は要(ランチャーと設定画面)
 PNG_SIZES = [16, 22, 24, 32, 48, 64, 128, 256, 512]
@@ -82,10 +82,10 @@ def check():
                 missing.append(p.relative_to(ROOT).as_posix())
 
     # `.desktop` が名指しする絵が実在するか(**ここが本題**)。
-    # 配るのは officework の1枚だけなので、見張るのもそれだけです
+    # 配るのはアプリの1枚だけなので、見張るのもそれだけです
     sh = (ROOT / "packaging/make-linux.sh").read_text(encoding="utf-8")
-    if "Icon=officework" not in sh:
-        missing.append("make-linux.sh が officework の絵を指していない")
+    if "Icon=dev.aiseed.office" not in sh:
+        missing.append("make-linux.sh がアプリの絵を指していない")
 
     if missing:
         print(f"**アプリの絵が {len(missing)} 件足りません。**")

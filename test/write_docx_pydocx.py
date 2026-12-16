@@ -168,7 +168,7 @@ def manual():
             p.add_run(" を選んで押します。")
         p.paragraph_format.left_indent = Mm(10)
 
-    logo = Path(__file__).resolve().parent.parent / "packaging/icons/hicolor/128x128/officework.png"
+    logo = Path(__file__).resolve().parent.parent / "packaging/icons/hicolor/128x128/dev.aiseed.office.png"
     if logo.exists():
         p = d.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER

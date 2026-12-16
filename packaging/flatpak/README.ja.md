@@ -1,9 +1,9 @@
-# officework の Flatpak(試作 — **いまは出せない**)
+# aiseed office の Flatpak(試作 — **いまは出せない**)
 
 > **2026-08-14: Flathub には当面出せない。** 免許ではなく
 > **AI の方針**が理由 — Flathub は「AI が書いた・AI が手伝ったコードを
 > 含むアプリは受け付けない」と明文化しており(requirements の
-> Generative AI policy)、officework は全コミットに Co-Authored-By が
+> Generative AI policy)、aiseed-office は全コミットに Co-Authored-By が
 > 入っている。しかも **flatpak-spawn の例外は「LLM 使用の兆候があれば
 > 付与しない」**と名指しされている(うちの内側のサンドボックスに要る)。
 >
@@ -51,8 +51,8 @@
    `python3-modules.json` にして modules に足す
 3. **cargo-sources.json の gpui の取り違えを直す**(踏んだ穴。下の「踏み跡」)
 4. `flatpak run org.flatpak.Builder --user --force-clean --disable-rofiles-fuse
-   build-dir io.github.aiseed_dev.officework.yml`
-4. `flatpak run io.github.aiseed_dev.officework`
+   build-dir dev.aiseed.office.yml`
+4. `flatpak run dev.aiseed.office`
 
 ## 実証項目(この順で。**通るまで「対応」と言わない**)
 

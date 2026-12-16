@@ -1,9 +1,9 @@
 [Desktop Entry]
-Name=officework
+Name=aiseed office
 Comment=Native spreadsheet and word processor with honest xlsx/docx round-trip
 Comment[ja]=xlsx と docx を壊さないネイティブの表計算とワープロ
-Exec=officework %f
-Icon=io.github.aiseed_dev.officework
+Exec=aiseed-office %f
+Icon=dev.aiseed.office
 Terminal=false
 Type=Application
 Categories=Office;Spreadsheet;WordProcessor;

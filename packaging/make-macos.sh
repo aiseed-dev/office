@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# officework を macOS 向けに包む。**署名と公証まで1回で**。
+# aiseed office を macOS 向けに包む。**署名と公証まで1回で**。
 #
 #   packaging/make-macos.sh              組んで・包んで・署名して・公証する
 #   packaging/make-macos.sh --no-sign    包むだけ(署名の下ごしらえの前に試す用)
@@ -39,9 +39,9 @@ esac
 # **署名しない物は名前で分かるようにする。** 出来上がりを取り違えて
 # 「署名つき」と言って配ることが起きないように
 SUFFIX=""; [ $SIGN = 0 ] && SUFFIX="-unsigned"
-DMG="$OUT/officework-${VER}-macos-${ARCH}${SUFFIX}.dmg"
+DMG="$OUT/aiseed-office-${VER}-macos-${ARCH}${SUFFIX}.dmg"
 
-echo "== officework ${VER}(${ARCH})を包みます(署名: $([ $SIGN = 1 ] && echo あり || echo なし))"
+echo "== aiseed office ${VER}(${ARCH})を包みます(署名: $([ $SIGN = 1 ] && echo あり || echo なし))"
 
 # ---- 0. 署名できるか先に見る ------------------------------------------------
 # **組む前に確かめる。** 2026-08-17、7分15秒かけて組んだ後に
@@ -52,18 +52,18 @@ if [ $SIGN = 1 ]; then
 fi
 
 # ---- 1. 組む ----------------------------------------------------------------
-cargo build --release -p officework
+cargo build --release -p aiseed-office
 
 # ---- 2. .app を作る ---------------------------------------------------------
 rm -rf "$DIST"
 mkdir -p "$DIST"
-# **配るのは officework 1本**(2026-08-19 発注者確定。SEKKEI 段11)
-APP="$DIST/officework.app"
+# **配るのは aiseed-office 1本**(2026-08-19 発注者確定。SEKKEI 段11)
+APP="$DIST/aiseed office.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp target/release/officework "$APP/Contents/MacOS/"
-cp packaging/icons/officework.icns "$APP/Contents/Resources/"
+cp target/release/aiseed-office "$APP/Contents/MacOS/"
+cp packaging/icons/dev.aiseed.office.icns "$APP/Contents/Resources/"
 # **開ける物を名乗る**(CFBundleDocumentTypes)。前は1つも名乗っていなかったので、
-# Finder の「このアプリケーションで開く」に officework が出ませんでした。
+# Finder の「このアプリケーションで開く」に aiseed office が出ませんでした。
 #
 # `LSHandlerRank` は `Alternate` にします。**xlsx と docx の既定を横取りしない** —
 # 入れただけで Excel と Word の関連付けが変わると、使う人が驚きます。
@@ -72,12 +72,12 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>CFBundleName</key><string>officework</string>
-  <key>CFBundleExecutable</key><string>officework</string>
-  <key>CFBundleIdentifier</key><string>io.github.aiseed-dev.officework</string>
+  <key>CFBundleName</key><string>aiseed office</string>
+  <key>CFBundleExecutable</key><string>aiseed-office</string>
+  <key>CFBundleIdentifier</key><string>dev.aiseed.office</string>
   <key>CFBundleShortVersionString</key><string>$VER</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleIconFile</key><string>officework.icns</string>
+  <key>CFBundleIconFile</key><string>dev.aiseed.office.icns</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>CFBundleDocumentTypes</key>
   <array>
@@ -148,7 +148,7 @@ fi
 # で探す手間が要りました(発注者「ドラッグしても見えない」)。
 # 署名の後に足します。ただの近道なので署名には入りません
 ln -sfn /Applications "$DIST/Applications"
-hdiutil create -volname "officework $VER" -srcfolder "$DIST" -ov -format UDZO "$DMG"
+hdiutil create -volname "aiseed office $VER" -srcfolder "$DIST" -ov -format UDZO "$DMG"
 if [ $SIGN = 1 ]; then
   packaging/macos/sign.sh dmg "$DMG"
   packaging/macos/sign.sh notarize "$DMG"

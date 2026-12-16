@@ -1,4 +1,4 @@
-# アプリ(officework)を包んで Releases に置く。
+# アプリ(aiseed office)を包んで Releases に置く。
 #
 # 出し方: `app-v0.1.0-alpha.1` のようなタグを押す。手で回すこともできる
 # (Actions の画面から。draft を外さなければ下書きのまま置かれる)。
@@ -71,7 +71,7 @@ jobs:
         # Ubuntu 24.04 again.
         run: |
           tar xzf packaging/out/*.tar.gz -C "$RUNNER_TEMP"
-          bin=$(ls "$RUNNER_TEMP"/officework-*/bin/officework)
+          bin=$(ls "$RUNNER_TEMP"/aiseed-office-*/bin/aiseed-office)
           need=$(objdump -T "$bin" | grep -oE 'GLIBC_2\.[0-9]+' | sort -uV | tail -1)
           echo "the binary needs $need"
           if [ "$(printf '%s\n' "$need" GLIBC_2.39 | sort -V | tail -1)" != GLIBC_2.39 ]; then
@@ -85,22 +85,22 @@ jobs:
         # bubblewrap に Depends で、素の runner にはそれが無い。dpkg は
         # 依存を入れないので、そこで止まる(2026-09-06 app-v0.1.0-alpha.1 で)
         run: |
-          sudo apt-get install -y ./packaging/out/officework_*_amd64.deb
-          for f in /opt/officework/officework /opt/officework/bin/officework \
-                   /usr/bin/officework \
-                   /usr/share/applications/officework.desktop \
-                   /usr/share/mime/packages/officework.xml \
-                   /usr/share/icons/hicolor/48x48/apps/officework.png; do
+          sudo apt-get install -y ./packaging/out/aiseed-office_*_amd64.deb
+          for f in /opt/aiseed-office/aiseed-office /opt/aiseed-office/bin/aiseed-office \
+                   /usr/bin/aiseed-office \
+                   /usr/share/applications/dev.aiseed.office.desktop \
+                   /usr/share/mime/packages/aiseed-office.xml \
+                   /usr/share/icons/hicolor/48x48/apps/dev.aiseed.office.png; do
             [ -e "$f" ] || { echo "入っていません: $f"; exit 1; }
             echo "  入った: $f"
           done
           # デスクトップの項目が壊れていないか(desktop-file-validate があれば)
           if command -v desktop-file-validate > /dev/null; then
-            desktop-file-validate /usr/share/applications/officework.desktop
+            desktop-file-validate /usr/share/applications/dev.aiseed.office.desktop
             echo "  デスクトップの項目は正しい形です"
           fi
-          sudo dpkg -r officework
-          [ -e /opt/officework/officework ] && { echo "消えていません"; exit 1; }
+          sudo dpkg -r aiseed-office
+          [ -e /opt/aiseed-office/aiseed-office ] && { echo "消えていません"; exit 1; }
           echo "  消えました"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -174,7 +174,7 @@ jobs:
         # ここはもう初見ではない(それまでは「タグを押して初めて試される」
         # 状態だった — アルファの棚卸しで見つけて的に足した)。
         # .exe への絵の焼き込みは build.rs(winresource)がやる
-        run: cargo build --release -p officework
+        run: cargo build --release -p aiseed-office
       - name: 中身をそろえる
         shell: bash
         run: |
@@ -182,7 +182,7 @@ jobs:
           echo "VER=$VER" >> "$GITHUB_ENV"
           D="packaging/out/windows"
           mkdir -p "$D"
-          cp target/release/officework.exe "$D/"
+          cp target/release/aiseed-office.exe "$D/"
           # **Python は同梱しません**(2026-09-04 発注者)。実行の側は
           # 前から同梱を見ておらず(2026-08-24)、同梱の Python には
           # matplotlib も polars も入っていないので、利用者は結局自分の
@@ -201,7 +201,7 @@ jobs:
           if (-not (Test-Path $iscc)) {
             choco install innosetup --no-progress -y
           }
-          & $iscc "/DVersion=$env:VER" "/DSrc=..\out\windows" packaging\windows\officework.iss
+          & $iscc "/DVersion=$env:VER" "/DSrc=..\out\windows" packaging\windows\aiseed-office.iss
       - name: 入れて確かめる(黙って入れ、消す)
         # **「組めた」で終わらせない。** 手元に Windows が無く、試せる人も
         # いないので(2026-08-17 発注者)、機械にできることは機械にやらせる。
@@ -218,22 +218,22 @@ jobs:
           Start-Process -FilePath $setup.FullName `
             -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
 
-          $app = "$env:LOCALAPPDATA\Programs\officework"
+          $app = "$env:LOCALAPPDATA\Programs\aiseed office"
           # Python は同梱しない(2026-09-04)ので、見るのは本体だけ
-          foreach ($f in @("officework.exe")) {
+          foreach ($f in @("aiseed-office.exe")) {
             if (-not (Test-Path "$app\$f")) { throw "入っていません: $f" }
             $mb = [math]::Round((Get-Item "$app\$f").Length / 1MB, 1)
             Write-Host "  入った: $f ($mb MB)"
           }
-          $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\officework"
-          if (-not (Test-Path "$menu\officework.lnk")) {
+          $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\aiseed office"
+          if (-not (Test-Path "$menu\aiseed office.lnk")) {
             throw "スタートメニューに出ていません"
           }
           Write-Host "  スタートメニューに出ました"
 
           # 窓が開くかは当てにならないので、結果を書き出すだけ
           try {
-            $p = Start-Process "$app\officework.exe" -PassThru
+            $p = Start-Process "$app\aiseed-office.exe" -PassThru
             Start-Sleep -Seconds 8
             if ($p.HasExited) {
               Write-Host "起動: すぐ終了しました(終了コード $($p.ExitCode))"
@@ -250,7 +250,7 @@ jobs:
           Start-Process -FilePath $un.FullName `
             -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
           Start-Sleep -Seconds 3
-          if (Test-Path "$app\officework.exe") { throw "消えていません" }
+          if (Test-Path "$app\aiseed-office.exe") { throw "消えていません" }
           Write-Host "  消えました"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -299,7 +299,7 @@ jobs:
           draft: ${{ inputs.draft != false || steps.meta.outputs.unsigned == '1' }}
           generate_release_notes: true
           body: |
-            ## officework — アルファ版
+            ## aiseed office — アルファ版
 
             **表計算と文書。Python でマクロが書けます。**
 
@@ -389,7 +389,7 @@ jobs:
 
             **マクロは、フォルダーの `pyproject.toml` で宣言する Python のパッケージになりました。**
             表示 > マクロでマクロのダイアログが開き、追加、実行、デバッグ、記録ができます。
-            Linux では、マクロはサンドボックスの中で動きます。前の `~/.config/officework/funcs/`
+            Linux では、マクロはサンドボックスの中で動きます。前の `~/.config/aiseed-office/funcs/`
             などのフォルダーは読みません。
 
             **画面を Euro-Office と同じ見た目と動きにしました。** リボン、ファイルのページ、
@@ -433,7 +433,7 @@ jobs:
             続けます。様式もデータも AsciiDoc の文字なので、人も AI も読み書きできます。
 
             **リボンの設定ファイルで、アプリを 1 つの仕事のための版にできます。**
-            `~/.config/officework/ribbon.toml` で、アプリの名前、出すタブとその順番、
+            `~/.config/aiseed-office/ribbon.toml` で、アプリの名前、出すタブとその順番、
             タブのボタンを決めます。書かなかったタブとボタンは隠れるだけで、
             ファイルを消すと元のリボンに戻ります。
 

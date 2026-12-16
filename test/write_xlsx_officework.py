@@ -153,7 +153,7 @@ def monthly_report():
     c.value = "月次売上報告(2026年8月)"
     c.font = Font(size=14, bold=True)
 
-    logo = Path(__file__).resolve().parent.parent / "packaging/icons/hicolor/128x128/officework.png"
+    logo = Path(__file__).resolve().parent.parent / "packaging/icons/hicolor/128x128/dev.aiseed.office.png"
     if logo.exists():
         ws.add_image(str(logo), "E2")
 
