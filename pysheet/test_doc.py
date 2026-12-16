@@ -743,3 +743,38 @@ with tempfile.TemporaryDirectory() as td:
         check("word/vbaProject.bin" not in z.namelist(), "docm saved as docx carried the project")
         check("macroEnabled" not in z.read("[Content_Types].xml").decode(), "docx got the macro-enabled type")
 print("vba kept for docm: ok")
+
+# --- Dates on comments ---
+import datetime as _dt
+
+with tempfile.TemporaryDirectory() as td:
+    nd = doc.Doc()
+    nd.insert_blocks(0, "本文\n\n二つ目\n")
+    p0 = nd.paragraphs[0]
+    p0.add_comment("x", "甲")
+    p0.add_comment("y", "乙", date=_dt.datetime(2026, 12, 5, 9, 5))
+    p0.add_comment("z", "丙", date="2024-12-17T10:45:00Z")
+    nd.paragraphs[1].add_comment("w", "丁", date=_dt.datetime(2026, 12, 5, 9, 5, tzinfo=_dt.timezone.utc))
+    check(len(nd.comments) == 4, f"document-level comments: {nd.comments}")
+    for ext in ("docx", "odt"):
+        out = os.path.join(td, "c." + ext)
+        nd.save(out)
+        back = doc.Doc.open(out)
+        cs = back.paragraphs[0].comments
+        check(len(cs) == 3, f"{ext}: comments after reopening: {cs}")
+        a, t = cs[0]
+        check((a, t) == ("甲", "x"), f"{ext}: a comment still unpacks as (author, text)")
+        check(isinstance(cs[0].date, _dt.datetime) and abs((_dt.datetime.now() - cs[0].date).total_seconds()) < 180,
+              f"{ext}: no date or a wrong one: {cs[0].date}")
+        check(cs[1].date == _dt.datetime(2026, 12, 5, 9, 5), f"{ext}: {cs[1].date}")
+        check(cs[2].date == _dt.datetime(2024, 12, 17, 10, 45), f"{ext}: {cs[2].date}")
+        check(len(back.comments) == 4 and back.comments[3].author == "丁", f"{ext}: d.comments: {back.comments}")
+        if ext == "docx":
+            with zipfile.ZipFile(out) as z:
+                x = z.read("word/comments.xml").decode("utf-8")
+            check('w:date="2026-12-05T09:05:00Z"' in x and 'w:date="2024-12-17T10:45:00Z"' in x, x)
+        else:
+            with zipfile.ZipFile(out) as z:
+                x = z.read("content.xml").decode("utf-8")
+            check("<dc:date>2026-12-05T09:05:00</dc:date>" in x and "<dc:date>2024-12-17T10:45:00</dc:date>" in x, x)
+print("comment dates: ok")

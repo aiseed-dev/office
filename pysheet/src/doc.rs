@@ -848,6 +848,14 @@ impl PyDoc {
             .collect())
     }
 
+    /// All the comments of the document, in the order of the paragraphs they belong to
+    /// (read only). Each is a `Comment` (`.author`, `.text`, `.date`, `.initials`).
+    #[getter]
+    fn comments(&self) -> PyResult<Vec<PyComment>> {
+        let g = lock(&self.inner)?;
+        Ok(g.doc.paragraphs().flat_map(|p| p.comments.iter().cloned()).map(|c| PyComment { c }).collect())
+    }
+
     /// 表の一覧。
     #[getter]
     fn tables(&self) -> PyResult<Vec<PyTable>> {
@@ -2046,6 +2054,73 @@ impl PyCoreProps {
     }
 }
 
+// ───────────────────────────────────────── コメント
+
+/// A comment of a paragraph. It unpacks as `(author, text)` as the comments of a paragraph
+/// did before they had a date.
+#[pyclass(name = "Comment", module = "officework.doc")]
+#[derive(Clone)]
+struct PyComment {
+    c: kumihan::Comment,
+}
+
+#[pymethods]
+impl PyComment {
+    #[getter]
+    fn author(&self) -> String {
+        self.c.author.clone()
+    }
+
+    #[getter]
+    fn text(&self) -> String {
+        self.c.text.clone()
+    }
+
+    #[getter]
+    fn initials(&self) -> Option<String> {
+        self.c.initials.clone()
+    }
+
+    /// The date and time as a `datetime.datetime` with no time zone (the local wall clock,
+    /// to the minute), or `None` when the comment has no date.
+    #[getter]
+    fn date<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyAny>>> {
+        let Some((y, mo, d, h, mi)) = self.c.wall_clock() else { return Ok(None) };
+        let dt = py.import("datetime")?.getattr("datetime")?;
+        Ok(Some(dt.call1((y, mo, d, h, mi))?))
+    }
+
+    fn __len__(&self) -> usize {
+        2
+    }
+
+    fn __getitem__(&self, i: isize) -> PyResult<String> {
+        match i {
+            0 | -2 => Ok(self.c.author.clone()),
+            1 | -1 => Ok(self.c.text.clone()),
+            _ => Err(PyIndexError::new_err("A comment has 2 items: (author, text)")),
+        }
+    }
+
+    fn __iter__(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        let t = pyo3::types::PyTuple::new(py, [self.c.author.clone(), self.c.text.clone()])?;
+        Ok(t.as_any().call_method0("__iter__")?.unbind())
+    }
+
+    fn __eq__(&self, other: &Bound<'_, PyAny>) -> bool {
+        match other.extract::<PyRef<'_, PyComment>>() {
+            Ok(o) => o.c == self.c,
+            Err(_) => other
+                .extract::<(String, String)>()
+                .is_ok_and(|(a, t)| a == self.c.author && t == self.c.text),
+        }
+    }
+
+    fn __repr__(&self) -> String {
+        format!("<officework.doc.Comment {:?} {:?} {:?}>", self.c.author, self.c.date, self.c.text)
+    }
+}
+
 // ───────────────────────────────────────── 段落
 
 /// 1つの段落。本文にも表のセルの中にもある。
@@ -2596,20 +2671,49 @@ impl PyParagraph {
         })
     }
 
-    /// この段落に付いたコメント [(書いた人, 中身)]。
-    /// **段落単位**で持つ(文中の範囲は持たない — 模型の粒度)。
+    /// The comments of this paragraph, as `Comment` objects (`.author`, `.text`, `.date`,
+    /// `.initials`). A comment unpacks as `(author, text)`. A comment belongs to the whole
+    /// paragraph (the model keeps no range inside the text).
     #[getter]
-    fn comments(&self) -> PyResult<Vec<(String, String)>> {
-        self.with(|p| p.comments.iter().map(|c| (c.author.clone(), c.text.clone())).collect())
+    fn comments(&self) -> PyResult<Vec<PyComment>> {
+        self.with(|p| p.comments.iter().cloned().map(|c| PyComment { c }).collect())
     }
 
-    /// この段落にコメントを付ける。保存で comments.xml に入る。
-    #[pyo3(signature = (text, author=""))]
-    fn add_comment(&self, text: &str, author: &str) -> PyResult<()> {
+    /// Adds a comment to this paragraph. `date` is the time of the comment: `None` is now
+    /// (local time), or give a `datetime` (a timezone-aware one is turned into local time) or
+    /// an ISO 8601 string. It is saved in `w:date` (docx) or `dc:date` (odt).
+    #[pyo3(signature = (text, author="", date=None))]
+    fn add_comment(&self, text: &str, author: &str, date: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
+        let date = match date {
+            None => book::tz::local_now().1,
+            Some(d) if d.is_none() => book::tz::local_now().1,
+            Some(d) => {
+                let s = if let Ok(s) = d.extract::<String>() {
+                    s
+                } else {
+                    let mut d = d.clone();
+                    if !d.getattr("tzinfo")?.is_none() {
+                        d = d.call_method0("astimezone")?;
+                        d = d.call_method("replace", (), Some(&{
+                            let kw = PyDict::new(d.py());
+                            kw.set_item("tzinfo", d.py().None())?;
+                            kw
+                        }))?;
+                    }
+                    d.call_method1("strftime", ("%Y-%m-%dT%H:%M:%S",))?.extract::<String>()?
+                };
+                if kumihan::Comment::parse_date(&s).is_none() {
+                    return Err(PyValueError::new_err(format!("The date of a comment is a datetime or an ISO 8601 string: {s:?}")));
+                }
+                s
+            }
+        };
         self.with_mut(|p| {
             p.comments.push(kumihan::Comment {
                 author: author.to_string(),
                 text: text.to_string(),
+                date: Some(date),
+                initials: None,
             })
         })
     }
@@ -3483,6 +3587,7 @@ pub fn register(parent: &Bound<'_, PyModule>) -> PyResult<()> {
     let m = PyModule::new(parent.py(), "doc")?;
     m.add_class::<PyDoc>()?;
     m.add_class::<PyParagraph>()?;
+    m.add_class::<PyComment>()?;
     m.add_class::<PyRun>()?;
     m.add_class::<PyTable>()?;
     m.add_class::<PyRow>()?;

@@ -1232,14 +1232,28 @@ class _Styles:
 
 
 class Comment:
-    """段落に付いたコメント(本家の Comment の役)。段落単位の粒度。"""
+    """A comment of a paragraph (the role of the original's Comment). The range is a
+    paragraph. `date` is a `datetime.datetime` in local time with no time zone, or None
+    when the comment has no date."""
 
-    __slots__ = ("author", "text", "paragraph")
+    __slots__ = ("author", "text", "paragraph", "date", "initials")
 
-    def __init__(self, author, text, paragraph):
+    def __init__(self, author, text, paragraph, date=None, initials=None):
         self.author = author
         self.text = text
         self.paragraph = paragraph
+        self.date = date
+        self.initials = initials
+
+    def __iter__(self):
+        # (author, text), as the comments of a paragraph were before they had a date
+        return iter((self.author, self.text))
+
+    def __getitem__(self, i):
+        return (self.author, self.text)[i]
+
+    def __len__(self):
+        return 2
 
     def __repr__(self):
         return "<officework.doc Comment {!r} by {!r}>".format(self.text, self.author)
@@ -1422,7 +1436,7 @@ class Paragraph:
 
     @property
     def comments(self):
-        return [Comment(a, t, self) for a, t in self._p.comments]
+        return [Comment(c.author, c.text, self, c.date, c.initials) for c in self._p.comments]
 
     @property
     def contains_page_break(self):
@@ -1440,9 +1454,10 @@ class Paragraph:
         ここは指定した改ページだけを返します(本家も指定の分は返します)"""
         return [self] if self._p.page_break_before else []
 
-    def add_comment(self, text, author=""):
-        """この段落にコメントを付ける(段落単位 — 文中の範囲は持たない)。"""
-        self._p.add_comment(text, author)
+    def add_comment(self, text, author="", date=None):
+        """Add a comment to this paragraph (the range is the paragraph). `date` is a
+        `datetime`, an ISO 8601 string, or None for now (local time)."""
+        self._p.add_comment(text, author, date)
 
     @property
     def in_table(self):
@@ -2185,14 +2200,15 @@ class Doc(NoStrayAttributes):
     def text(self):
         return self._d.text
 
-    def add_comment(self, text, author="", paragraph=None):
+    def add_comment(self, text, author="", paragraph=None, date=None):
         """**コメントを付ける**(python-docx と同じ口)。
 
         付ける先は段落です(模型の粒度)。`paragraph` を渡さなければ
-        いちばん後ろの段落に付きます。
+        いちばん後ろの段落に付きます。`date` は `datetime`・ISO 8601 の字・
+        None(いま。地方時)。
         """
         p = paragraph if paragraph is not None else self[len(self) - 1]
-        p.add_comment(text, author)
+        p.add_comment(text, author, date)
         return p
 
     @property
