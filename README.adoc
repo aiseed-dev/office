@@ -310,6 +310,16 @@ Since 2026-08-10 the engine can stand in for the xlsx helper inside https://gith
 All twelve commands are officework's, including saving and `.xls` import; genoffice still decides what a save should change.
 See link:docs/engine.adoc[the engine page] for the recipe and for exactly what is and is not replaced.
 
+*It also becomes parts of a https://flet.dev[Flet] app.* A separate package, `flet-office`, has three controls: `Doc` shows the pages of a document, `Sheet` the printed pages of a workbook, and `Form` a form filled from data, whose fields the user writes into.
+They are drawn in Flet's own window at the positions the engine laid out for printing, so the screen and the PDF agree. The package is Python only and needs no app.
+
+[source,console]
+----
+$ pip install flet-office      # installs officework and Flet with it
+----
+
+See the link:docs/en/flet-office-manual.adoc[flet-office manual] and the two examples in link:flet-office/examples[flet-office/examples]. It is an alpha (0.1.0a1), checked on Linux and Windows 11.
+
 When you open a received xlsx or docx and write it back, the engine's policy is to rewrite only what you changed. Parts it recognises as unreadable are listed in `unsupported`, as far as it can tell.
 
 The aim is a single one: *what Word or Excel shows is what comes out — in the app, on paper (PDF), and on the Web.* A goal rather than a promise; the way there is measurement — real government forms rendered by officework, compared against the office's own PDF published next to them, one discrepancy at a time.
@@ -378,6 +388,7 @@ writer/     the document editor
 calc/       the spreadsheet editor
 officework/ the app itself (tabs, and the housing for the two editors)
 pysheet/    Python bindings (pip install officework -> officework.sheet, officework.doc)
+flet-office/ controls for Flet apps, Python only (pip install flet-office -> flet_office.Doc, Sheet, Form)
 sidecar/    the separate process that rides inside genoffice
 ----
 

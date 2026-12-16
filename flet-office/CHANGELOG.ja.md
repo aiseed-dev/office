@@ -2,7 +2,7 @@
 
 元は英語版([CHANGELOG.md](https://github.com/aiseed-dev/office/blob/main/flet-office/CHANGELOG.md))です。こちらは日本語訳です。
 
-## 0.1.0a1(まだ公開していません)
+## 0.1.0a1
 
 最初の版です。officework 0.12 以上と Flet 1.0 以上が要ります。
 

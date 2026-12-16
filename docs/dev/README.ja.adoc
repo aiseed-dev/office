@@ -47,6 +47,58 @@ face / ui / ops → エンジン(engine / sheet / ooxml / lang)。
 ありません** — 3つとも `book` に依存し、開く・保存の境でこの模型と
 行き来します。`sheet` を呼ぶ所は全部 `sheet::xlsx` です。
 
+== flet-office — Flet のアプリに置く部品
+
+`flet-office/` は、crate ではなく、Python だけのパッケージです(PyPI の `flet-office`、
+読み込む名前は `flet_office`)。Flet 自身の窓に、文書・ブック・様式を、エンジンが組んだ
+位置で描きます。エンジン(`officework`)とは別の版で、別の時に出します。
+`fletview`(aiseed office が Flet の窓になる側)とは別の物です。
+
+[cols="1,3"]
+|===
+|ファイル |受け持ち
+
+|`src/flet_office/_draw.py` |描画一覧(`draw_list()`)の 1 ページを、Flet の Canvas の図形と、切り抜きの Container にする。画面を持たない関数だけ
+|`src/flet_office/_fonts.py` |描画一覧の書体を `page.fonts` に登録する。.ttc の 2 番目以降の書体は、1 つのファイルに切り出して、利用者のキャッシュのフォルダーに置く
+|`src/flet_office/_dates.py` |日付の欄に打たれた文字列を `2026-09-05` の形に読む(西暦、和暦、元号の頭文字)
+|`src/flet_office/_view.py` |`Doc`・`Sheet`・`Form`。どれも Flet の `Column`
+|`tests/test_draw.py` |窓を開かない試験。pytest でも、そのまま実行しても動く
+|`examples/` |そのまま動く見本(`form.py`、`view.py`)と、見本の様式・データ・文書
+|`CHANGELOG.md` `CHANGELOG.ja.md` |版ごとの変更(英語が原本)。flet-office の変更は RELEASE.adoc には書かない
+|===
+
+* 入口は、エンジンの `Book.draw_list()` と `Doc.draw_list()` です。形は
+  link:../sekkei/drawlist.ja.adoc[drawlist.ja.adoc] にあります。部品は、組みを自分では行いません。
+* 文字は、1 字を 1 つの `cv.Text` として、描画一覧の `xs`(字ごとの位置)に置きます。
+* ページは 3 つの層で描きます。下の Canvas(塗り、図形、画像、罫線、切り抜きの無い文字)、
+  切り抜きのある文字、上の Canvas(文字の後に引く罫線)です。
+* ページごとの Stack は、ページの大きさと倍率が変わらない間、作り直しません。`Form` の
+  クリックを受ける GestureDetector がここにあるためです。
+* 部品が自分でスクロールするとき(`scroll=` を渡したとき)だけ、見えている所に近いページを描きます。
+* 使い方の仕様は、利用者マニュアル(`docs/en/flet-office-manual.adoc` が原本、
+  `docs/ja/flet-office-manual.adoc` が訳)にあります。決めた理由と確かめた結果は
+  link:../sekkei/flet-office.ja.adoc[flet-office.ja.adoc] にあります。
+
+確かめ方:
+
+* 窓を開かない試験は、Flet と officework の入った Python で
+  `PYTHONPATH=flet-office/src python flet-office/tests/test_draw.py` を回します。`ok` で終わります。
+  GitHub の `tests.yml` の `flet-office` が、Linux・macOS・Windows で同じ物を回します。
+* 画面は、Linux では入れ子の画面(`tools/nested_display.py`)で Flet の窓を開き、部品を
+  `ft.Screenshot` で撮って、エンジンが同じ解像度で書いた PNG と重ねます。操作は、XTEST で
+  本物のクリックとキーを送ります。
+* Windows では、仮想マシン(`win11`)に `tools/winvm_pdf.py` の部品でファイルを入れ、
+  サインインしている利用者のタスクとして動かします。操作は `SendInput` で送ります。
+  この仮想マシンでは Flet の窓が遅いので、1 回の待ち時間を 15 分にします。
+
+出し方:
+
+* 版は `flet-office/pyproject.toml` の `version` と `src/flet_office/__init__.py` の
+  `__version__` の 2 か所です。同じ値にします。
+* `flet-office-v0.1.0a1` の形のタグを押すと、`.github/workflows/publish-flet-office.yml` が
+  wheel と sdist を作り、作った wheel で窓を開かない試験を回してから、PyPI に上げます。
+  タグの版が `pyproject.toml` と違うと止まります。手で回すと(`dry_run`)、上げずに作るだけです。
+
 == 決めの型(コードを書くときに従う物)
 
 利用者マニュアルに出る仕様のほかに、内部には型があります。
@@ -147,6 +199,7 @@ Linux と macOS の道(CUPS)は変えていません。
 |回す物 |何を見るか
 
 |`cargo test --workspace` |単体と結合の全部(エンジンの共有の型を触ったら `cargo check --workspace --all-targets` も)
+|`python flet-office/tests/test_draw.py` |flet-office の窓を開かない試験(`PYTHONPATH=flet-office/src`。Flet と officework の入った Python で)
 |`python3 tools/kotoba_list.py` |言葉づかい(普通の日本語に無い言葉の一覧。合否は出ない)
 |`python3 tools/manual_uchiwa_check.py` |利用者文書に内輪の注記が無いか
 |`python3 tools/command_docs.py` |コマンドの手引きの枚数と状態の印
@@ -186,6 +239,7 @@ DISPLAY=:7 VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json \
 |`docs/sekkei/` |検討と経緯(dialog-parameters の台帳・ayumi など)
 |`tools/` |検査と生成の道具(それぞれの頭に使い方)
 |`packaging/` |配布(deb / dmg / setup.exe / Flatpak / アイコン)
+|`flet-office/` |Flet のアプリに置く部品(Python だけのパッケージ。上の「flet-office」)
 |`templates/` `sample/` |同梱のテンプレートと実例
 |`vendor/` |突き合わせの教師(手を入れない)
 |`AGENTS.md` `CLAUDE.md` |AI が作業するときの決まり(CLAUDE.md は AGENTS.md を読み込む)

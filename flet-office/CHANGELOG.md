@@ -2,7 +2,7 @@
 
 日本語: [CHANGELOG.ja.md](https://github.com/aiseed-dev/office/blob/main/flet-office/CHANGELOG.ja.md)
 
-## 0.1.0a1 (not released yet)
+## 0.1.0a1
 
 The first version. It needs officework 0.12 or later and Flet 1.0 or later.
 

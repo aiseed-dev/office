@@ -138,10 +138,10 @@ ft.run(main)
 * `page_count`: ページの数
 * `save(path)`: エンジンの `save` をそのまま呼びます(`.pdf`、`.png`、`.xlsx`、`.docx`)
 
-`Form(form, data, on_change=None)`:
+`Form(form, data, on_change=None, show_fields=True)`:
 
 * `form` は様式、`data` はデータです。どちらも、ファイルの場所か、開いてあるブックです。
-  様式が文書(docx)のときは `officework.doc.Doc` を渡します
+  様式が文書のときは、`.docx` で終わる場所か、開いてある `officework.doc.Doc` を渡します
 * 欄を押すと、その場所に入力欄が出ます。Enter を押すか、ほかの所を押すと、値がデータに入り、
   ページを描き直します
 * `on_change(名前, 値)` が、値が入った後に呼ばれます
@@ -171,7 +171,8 @@ Flet の `Column` は、自分がスクロールするときだけ `on_scroll` �
 |===
 |`flet_office/_draw.py` |描画一覧の 1 ページを、Canvas の図形と、切り抜きの Container にする。
 画面を持たない関数だけ
-|`flet_office/_fonts.py` |描画一覧の書体を `page.fonts` に登録する
+|`flet_office/_fonts.py` |描画一覧の書体を `page.fonts` に登録する。.ttc の 2 番目以降の書体を切り出す
+|`flet_office/_dates.py` |日付の欄に打たれた文字列を読む
 |`flet_office/_view.py` |`Doc`・`Sheet`・`Form`
 |===
 
@@ -198,7 +199,7 @@ Flet の `Column` は、自分がスクロールするときだけ `on_scroll` �
 * 横の倍率のある字の形(位置は合います)
 * 置く側がスクロールするときに、見えている所だけ描くこと(スクロールの位置が部品に
   届きません。部品が自分でスクロールするときは、見えている所だけ描きます)
-* Windows と Mac での確かめ。ブラウザーとスマートフォン
+* Mac での確かめ。ブラウザーとスマートフォン(Windows は 2026-12-16 に確かめました)
 * 表を格子のまま見せて編集すること。これは aiseed office の窓(`officework.flet`)の役です
 
 == 確かめ方

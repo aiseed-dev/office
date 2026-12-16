@@ -323,6 +323,16 @@ AI に渡すのは表と文書を扱う決まった命令だけで、任意の�
 12 あるコマンドのすべてを officework が処理します(保存と `.xls` の取り込みも含みます)。
 手順と「何を差し替えて、何を差し替えていないか」はlink:docs/engine.ja.adoc[エンジンの説明]へ。
 
+*https://flet.dev[Flet] のアプリの部品にもなります。* 別のパッケージ `flet-office` に、コントロールが 3 つあります。`Doc` は文書のページを、`Sheet` はブックを印刷したときのページを、`Form` はデータで埋めた様式を表示します。様式の欄には、利用者が書き込めます。
+Flet 自身のウィンドウに、エンジンが印刷用に組んだ位置で描くので、画面と PDF が同じになります。パッケージは Python だけで書いてあり、アプリは要りません。
+
+[source,console]
+----
+$ pip install flet-office      # officework と Flet も一緒に入ります
+----
+
+使い方はlink:docs/ja/flet-office-manual.adoc[flet-office の手引き]に、そのまま動く見本はlink:flet-office/examples[flet-office/examples]にあります。いまはアルファ版(0.1.0a1)で、Linux と Windows 11 で確かめました。
+
 受け取った xlsx / docx を開いて書き戻すときは、変えた所だけを書き替える方針です。読めなかった部品は、分かる範囲で `unsupported` の一覧に出します。
 
 狙いは1つです。**Word や Excel で見えているものと同じものが、アプリでも紙(PDF)でも Web でも出ること。** これは保証ではなく目標です。近づき方は、実際に動かして確かめることです — 官公庁が配っている実物の様式を officework で PDF にし、同じ場所に置いてある役所自身の PDF と見比べて、ずれを1つずつ潰しています。
@@ -392,6 +402,7 @@ writer/     文書の編集画面
 calc/       表の編集画面
 officework/ アプリの本体(タブと、2つの編集画面をまとめる部分)
 pysheet/    Python から使う部分(pip install officework → officework.sheet / officework.doc)
+flet-office/ Flet のアプリに置くコントロール。Python だけ(pip install flet-office → flet_office.Doc / Sheet / Form)
 sidecar/    genoffice に載せるときの別プロセス
 ----
 

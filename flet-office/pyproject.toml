@@ -16,6 +16,7 @@ classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
     "Topic :: Office/Business",
     "Natural Language :: Japanese",
 ]
@@ -27,7 +28,10 @@ pillow = ["pillow"]
 
 [project.urls]
 Homepage = "https://github.com/aiseed-dev/office"
-Source = "https://github.com/aiseed-dev/office"
+Source = "https://github.com/aiseed-dev/office/tree/main/flet-office"
+Documentation = "https://github.com/aiseed-dev/office/blob/main/docs/en/flet-office-manual.adoc"
+Changelog = "https://github.com/aiseed-dev/office/blob/main/flet-office/CHANGELOG.md"
+Issues = "https://github.com/aiseed-dev/office/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/flet_office"]

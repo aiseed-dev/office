@@ -243,7 +243,7 @@ What the user does:
 
 . A click on a field puts an input box over the field. The box is as large as the field and holds the field's value.
 . Enter writes the value. So does a click anywhere outside the box. When that click is on another field, the box of that field opens.
-. In a field of several lines Enter starts a new line. Such a field is left with Tab or with a click outside the box.
+. In a field of several lines Enter starts a new line. Such a field is left with Tab or with a click outside the box. When there are more lines than the box is high, the text scrolls inside the box.
 . Tab writes the value and opens the next field. Shift+Tab opens the field before. The order runs from the top of a page to its bottom and from left to right, then to the next page; after the last field comes the first. A field that is a choice is passed over. The page scrolls so that the field is in view.
 . Esc closes the box and writes nothing.
 . The value goes into the data book as text. The form is filled again and every page is drawn again, so a value that moves other text (a long address that wraps) is shown as it will print.
@@ -282,7 +282,7 @@ The kinds, and what the form does with a value, are these:
 |Any text
 
 |several lines
-|Any text; each line goes to the next line of the field
+|Any text; each line goes to the next line of the field. Lines beyond the lines the form has stay in the data and are not on the page
 
 |date
 |A date, in one of the ways listed above. The box shows `2026-09-24` as a hint while it is empty
@@ -313,6 +313,24 @@ The kinds, and what the form does with a value, are these:
 |`page_count`
 |The number of pages of the filled form
 |===
+
+== The examples
+
+The repository has two programs that run as they are, in `flet-office/examples`.
+A sample form, its data and a sample document are next to them.
+
+----
+python form.py
+python view.py
+----
+
+`form.py` shows the form `kaigyou.form.adoc` filled from `kaigyou.sheet.adoc`, with a button that saves the filled form as `form.pdf` next to the program.
+The form has a text field, a date, two tick boxes of one choice, a choice with a list, a field of two lines, and a name the data does not have.
+`kaigyou.tmpl.adoc` holds the look of the form: the paper, the column widths, the borders and the font.
+`python form.py <form> <data>` shows other files.
+
+`view.py` shows `notice.adoc`.
+`python view.py <file> [zoom]` shows another document or workbook.
 
 == Fonts
 
