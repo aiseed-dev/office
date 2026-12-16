@@ -27,13 +27,52 @@ fn fonts() -> Option<(Arc<usvg::fontdb::Database>, String)> {
     .clone()
 }
 
+/// The face of a named font (as the print resolves it, with its bold and italic face) plus the
+/// default face for the characters it lacks, with the name the text of a picture goes by.
+/// Kept per font, since loading a face takes a while.
+fn fonts_of(name: Option<&str>, bold: bool, italic: bool) -> Option<(Arc<usvg::fontdb::Database>, String)> {
+    type Cache = std::collections::HashMap<(String, bool, bool), Option<(Arc<usvg::fontdb::Database>, String)>>;
+    static DBS: std::sync::Mutex<Option<Cache>> = std::sync::Mutex::new(None);
+    let key = (name.unwrap_or_default().to_string(), bold, italic);
+    if let Some(hit) = DBS.lock().ok()?.get_or_insert_with(Default::default).get(&key) {
+        return hit.clone();
+    }
+    let built = (|| {
+        let (fam, _) = kumihan::font::for_document(name).ok()?;
+        let fam = kumihan::font::face_for_weight(&fam.name, bold, italic).unwrap_or(fam);
+        let mut db = usvg::fontdb::Database::new();
+        db.load_font_data(kumihan::font::load(fam).ok()?);
+        let chosen = db.faces().find(|f| f.index == fam.index).or_else(|| db.faces().next())?;
+        let family = chosen.families.first()?.0.clone();
+        // The default face stands in for what the chosen one has no glyph for
+        if let Some(def) = kumihan::font::default_family("ja").filter(|d| d.path != fam.path) {
+            if let Ok(bytes) = kumihan::font::load(def) {
+                db.load_font_data(bytes);
+            }
+        }
+        Some((Arc::new(db), family))
+    })();
+    DBS.lock().ok()?.get_or_insert_with(Default::default).insert(key, built.clone());
+    built
+}
+
 /// A png of an SVG document, drawn to fill a box of `w_mm` by `h_mm` (a box with no size is
 /// drawn at the size the SVG gives, at 192 dpi). `None` when the SVG cannot be read
 pub fn png_of(data: &[u8], w_mm: f32, h_mm: f32) -> Option<Vec<u8>> {
+    png_of_font(data, w_mm, h_mm, None)
+}
+
+/// Like [`png_of`], with the text of the picture in `font` (name, bold, italic) where the SVG
+/// names no font of its own
+pub fn png_of_font(data: &[u8], w_mm: f32, h_mm: f32, font: Option<(&str, bool, bool)>) -> Option<Vec<u8>> {
     let mut opt = usvg::Options::default();
     // (Fonts are looked for only when the picture has text: loading them takes a while)
     if data.windows(5).any(|w| w == b"<text") {
-        if let Some((db, name)) = fonts() {
+        let chosen = match font {
+            Some((n, b, i)) => fonts_of(Some(n).filter(|n| !n.is_empty()), b, i),
+            None => None,
+        };
+        if let Some((db, name)) = chosen.or_else(fonts) {
             opt.fontdb = db;
             opt.font_family = name;
         }

@@ -1649,31 +1649,7 @@ mod cell_target_tests {
 /// empty paragraph selects nothing. Selecting the break made `Doc::run_from` see a start
 /// position one before the next paragraph.
 pub(crate) fn word_span(t: &str, pos: usize) -> Option<(usize, usize)> {
-    let chars: Vec<(usize, char)> = t.char_indices().collect();
-    if chars.is_empty() {
-        return None;
-    }
-    let pos = pos.min(t.len());
-    // The character at the cursor (the last one when the cursor is at the end).
-    let ci = chars.iter().position(|(i, _)| *i >= pos).unwrap_or(chars.len());
-    let mut k = ci.min(chars.len() - 1);
-    if chars[k].1 == '\n' {
-        if k == 0 || chars[k - 1].1 == '\n' {
-            return None;
-        }
-        k -= 1;
-    }
-    let cl = char_class(chars[k].1);
-    let same = |c: char| c != '\n' && char_class(c) == cl;
-    let mut s = k;
-    while s > 0 && same(chars[s - 1].1) {
-        s -= 1;
-    }
-    let mut e = k + 1;
-    while e < chars.len() && same(chars[e].1) {
-        e += 1;
-    }
-    Some((chars[s].0, chars.get(e).map(|(i, _)| *i).unwrap_or(t.len())))
+    kumihan::edit::word_span(t, pos)
 }
 
 #[cfg(test)]

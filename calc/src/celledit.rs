@@ -14,6 +14,15 @@
 use crate::view::AUTO_CELL_TEXT;
 use crate::*;
 
+/// How the text of the editor box stands in it
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Al {
+    #[default]
+    Left,
+    Center,
+    Right,
+}
+
 /// The line breaks of a text and where each character stands in its line
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Layout {
@@ -85,6 +94,22 @@ impl Layout {
         (i, self.xs.get(i).and_then(|x| x.get(idx)).copied().unwrap_or(0.0))
     }
 
+    /// The width of one line
+    pub(crate) fn line_width(&self, line: usize) -> f32 {
+        self.xs.get(line).and_then(|x| x.last()).copied().unwrap_or(0.0)
+    }
+
+    /// How far a line is moved right inside `inner_w` for the alignment (Euro-Office keeps the
+    /// alignment of the cell while it is edited, line by line)
+    pub(crate) fn line_dx(&self, line: usize, inner_w: f32, al: Al) -> f32 {
+        let lw = self.line_width(line);
+        match al {
+            Al::Left => 0.0,
+            Al::Center => ((inner_w - lw) / 2.0).max(0.0),
+            Al::Right => (inner_w - lw - 1.0).max(0.0),
+        }
+    }
+
     /// The widest line
     pub(crate) fn width(&self) -> f32 {
         self.xs.iter().filter_map(|x| x.last()).copied().fold(0.0, f32::max)
@@ -133,6 +158,7 @@ pub(crate) struct EditHit {
     pub top: f32,
     pub line_h: f32,
     pub layout: Layout,
+    pub align: Al,
 }
 
 /// The formula bar's text box, in window coordinates, kept from the last frame
@@ -158,11 +184,15 @@ fn draw_lines(
     line_h: f32,
     ink: gpui::Rgba,
     active: bool,
+    caret_on: bool,
+    align: Al,
+    inner_w: Option<f32>,
 ) -> gpui::Div {
-    let show_caret = active;
+    let show_caret = active && caret_on;
     let sel = if active { ed.selection() } else { 0..0 };
     let marked = if active { ed.marked_range() } else { None };
-    let mut boxx = div().relative().w(px(lay.width() + 2.0)).h(px(line_h * lay.lines.len() as f32));
+    let mut boxx = div().relative().w(px(inner_w.unwrap_or(lay.width() + 2.0))).h(px(line_h * lay.lines.len() as f32));
+    let dx_of = |i: usize| inner_w.map_or(0.0, |w| lay.line_dx(i, w, align));
     let span = |r: &Range<usize>, from: usize, to: usize, i: usize| -> Option<(f32, f32)> {
         let (a, b) = (from.max(r.start), to.min(r.end));
         if a >= b {
@@ -174,25 +204,26 @@ fn draw_lines(
     };
     for (i, r) in lay.lines.iter().enumerate() {
         let y = i as f32 * line_h;
+        let dx = dx_of(i);
         if sel.start < sel.end {
             if let Some((xa, xb)) = span(r, sel.start, sel.end, i) {
-                boxx = boxx.child(div().absolute().left(px(xa)).top(px(y)).w(px(xb - xa)).h(px(line_h)).bg(SELECTION));
+                boxx = boxx.child(div().absolute().left(px(xa + dx)).top(px(y)).w(px(xb - xa)).h(px(line_h)).bg(SELECTION));
             }
         }
         boxx = boxx.child(
-            div().absolute().left(px(0.0)).top(px(y)).h(px(line_h)).line_height(px(line_h))
+            div().absolute().left(px(dx)).top(px(y)).h(px(line_h)).line_height(px(line_h))
                 .whitespace_nowrap()
                 .child(SharedString::from(text[r.clone()].to_string())),
         );
         if let Some(m) = &marked {
             if let Some((xa, xb)) = span(r, m.start, m.end, i) {
-                boxx = boxx.child(div().absolute().left(px(xa)).top(px(y + line_h - 2.0)).w(px(xb - xa)).h(px(1.0)).bg(ink));
+                boxx = boxx.child(div().absolute().left(px(xa + dx)).top(px(y + line_h - 2.0)).w(px(xb - xa)).h(px(1.0)).bg(ink));
             }
         }
     }
     if show_caret && sel.start >= sel.end {
         let (i, x) = lay.caret(ed.cursor());
-        boxx = boxx.child(div().absolute().left(px(x)).top(px(i as f32 * line_h + 1.0)).w(px(1.0)).h(px(line_h - 2.0)).bg(ink));
+        boxx = boxx.child(div().absolute().left(px(x + dx_of(i))).top(px(i as f32 * line_h + 1.0)).w(px(1.0)).h(px(line_h - 2.0)).bg(ink));
     }
     boxx
 }
@@ -201,7 +232,8 @@ impl Calc {
     /// Rotated cell text as a picture, drawn by the routine the paper uses for pictures
     /// (`paper::svg`, resvg): each character stands where `paper::grid` puts it (the offset
     /// along the slant turned by the angle) and is turned with the line, so that the screen
-    /// looks like the print. Cached per cell text, format and size. None when it cannot be
+    /// looks like the print, in the cell's own font (resolved as the paper does, with its bold and
+/// italic face). Cached per cell text, format and size. None when it cannot be
     /// drawn (the caller falls back to upright characters on the slant).
     pub(crate) fn rot_image(&self, window: &Window, f: &book::CellFormat, text: &str, w_px: f32, h_px: f32, deg: f32)
         -> Option<gpui::AnyElement>
@@ -236,7 +268,9 @@ impl Calc {
                 }
                 let svg = format!(
                     "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w_px:.2}\" height=\"{h_px:.2}\" viewBox=\"0 0 {w_px:.2} {h_px:.2}\">{body}</svg>");
-                let png = paper::svg::png_of(svg.as_bytes(), w_px * 25.4 / 96.0, h_px * 25.4 / 96.0)?;
+                let png = paper::svg::png_of_font(
+                    svg.as_bytes(), w_px * 25.4 / 96.0, h_px * 25.4 / 96.0,
+                    Some((self.eff_font(f).unwrap_or_default().as_str(), f.bold, f.italic)))?;
                 let img = std::sync::Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, png));
                 self.rot_cache.borrow_mut().insert(key, img.clone());
                 img
@@ -287,26 +321,45 @@ impl Calc {
         let size = cell_font_px(f.size_c, self.zoom);
         let line_h = self.cell_line_px(&f);
         let pad = 2.0 * self.zoom;
+        let (mut x0, x1) = (x0, x1);
         let (cw, ch) = (x1 - x0, y1 - y0);
         let pane_w = self.pane_box.get().2;
         let right = if pane_w > 0.0 { pane_w } else { self.view_w_px } - 2.0;
+        let left_edge = self.head_w();
         let width = self.char_width_fn(window, &f);
+        let al = self.edit_align(&f, a, &text);
         // Wrapped cells and text with line breaks keep the cell's width
         let fixed = f.wrap || text.contains('\n');
         let mut avail = fixed.then(|| (cw - 2.0 * pad).max(size));
         let mut lay = Layout::new(&text, avail, &width);
         let mut w = cw;
         if !fixed {
-            let need = lay.width() + 2.0 * pad + 2.0;
-            if x0 + need.max(cw) <= right {
-                w = need.max(cw);
+            let need = (lay.width() + 2.0 * pad + 2.0).max(cw);
+            // The box grows the way the text is aligned (Euro-Office's _expandWidth): left
+            // aligned to the right, right aligned to the left, centred to both sides
+            let (room_l, room_r) = ((x0 - left_edge).max(0.0), (right - x1).max(0.0));
+            let (grow_l, grow_r) = match al {
+                Al::Left => (0.0, need - cw),
+                Al::Right => (need - cw, 0.0),
+                Al::Center => ((need - cw) / 2.0, (need - cw) / 2.0),
+            };
+            if grow_l <= room_l && grow_r <= room_r {
+                x0 -= grow_l;
+                w = cw + grow_l + grow_r;
             } else {
                 // The edge of the sheet: wrap, and grow downward
-                w = (right - x0).max(cw);
+                let (gl, gr) = match al {
+                    Al::Left => (0.0, room_r),
+                    Al::Right => (room_l, 0.0),
+                    Al::Center => (room_l.min(room_r), room_l.min(room_r)),
+                };
+                x0 -= gl;
+                w = cw + gl + gr;
                 avail = Some((w - 2.0 * pad).max(size));
                 lay = Layout::new(&text, avail, &width);
             }
         }
+        let inner_w = (w - 2.0 * pad).max(0.0);
         let content_h = lay.lines.len() as f32 * line_h;
         let h = ch.max(content_h + 2.0 * pad);
         let top = match f.valign {
@@ -329,11 +382,11 @@ impl Calc {
         if f.italic {
             box_ = box_.italic();
         }
-        let lines = draw_lines(&text, &self.input, &lay, line_h, ink, !self.bar_edit);
+        let lines = draw_lines(&text, &self.input, &lay, line_h, ink, !self.bar_edit, self.caret_on, al, Some(inner_w));
         box_ = box_
             .child(div().absolute().left(px(pad)).top(px(top)).child(lines))
             .child(div().absolute().left(px(0.0)).top(px(0.0)).size_full().border_2().border_color(chrome.accent));
-        *self.edit_hit.borrow_mut() = Some(EditHit { x0, y0, w, h, pad, top, line_h, layout: lay });
+        *self.edit_hit.borrow_mut() = Some(EditHit { x0, y0, w, h, pad, top, line_h, layout: lay, align: al });
         Some(box_.into_any_element())
     }
 
@@ -365,7 +418,7 @@ impl Calc {
         // One line: keep the caret in view by sliding the text left
         let room = (inner_w - 2.0 * pad - 4.0).max(0.0);
         let scroll = if !self.fbar_expand && cx > room { cx - room } else { 0.0 };
-        let lines = draw_lines(&text, &self.input, &lay, line_h, ink, self.bar_edit);
+        let lines = draw_lines(&text, &self.input, &lay, line_h, ink, self.bar_edit, self.caret_on, Al::Left, None);
         let el = div().relative().w_full().h(px(line_h * lay.lines.len() as f32))
             .overflow_hidden()
             .child(div().absolute().left(px(-scroll)).top(px(0.0)).child(lines));
@@ -387,28 +440,244 @@ impl Calc {
         let h = self.edit_hit.borrow();
         let h = h.as_ref()?;
         let (i, x) = h.layout.caret(self.input.cursor());
-        Some((h.x0 + h.pad + x, h.y0 + h.top + i as f32 * h.line_h, h.line_h))
+        let dx = h.layout.line_dx(i, h.w - 2.0 * h.pad, h.align);
+        Some((h.x0 + h.pad + x + dx, h.y0 + h.top + i as f32 * h.line_h, h.line_h))
+    }
+
+    /// The byte position in the editor box of the cell nearest to a point (grid coordinates).
+    /// `inside` asks for the point to be in the box; a drag goes on outside it.
+    fn edit_pos_at(&self, x: f32, y: f32, inside: bool) -> Option<usize> {
+        let h = self.edit_hit.borrow();
+        let h = h.as_ref()?;
+        if inside && (x < h.x0 || x > h.x0 + h.w || y < h.y0 || y > h.y0 + h.h) {
+            return None;
+        }
+        let line = ((y - h.y0 - h.top) / h.line_h).floor().max(0.0) as usize;
+        let line = line.min(h.layout.lines.len().saturating_sub(1));
+        let dx = h.layout.line_dx(line, h.w - 2.0 * h.pad, h.align);
+        Some(h.layout.nearest(line, x - h.x0 - h.pad - dx))
     }
 
     /// A click on the editor box of the cell puts the caret there (a click with Shift
-    /// extends the selection). `x` and `y` are in the grid's coordinates. True when the click
-    /// was inside the box.
-    pub(crate) fn edit_click(&mut self, x: f32, y: f32, shift: bool) -> bool {
+    /// extends the selection, a double click selects the word, a triple click all the text).
+    /// `x` and `y` are in the grid's coordinates. True when the click was inside the box.
+    pub(crate) fn edit_click(&mut self, x: f32, y: f32, shift: bool, clicks: usize) -> bool {
         if !(self.edit_armed || self.editing()) {
             return false;
         }
-        let at = {
-            let h = self.edit_hit.borrow();
-            let Some(h) = h.as_ref() else { return false };
-            if x < h.x0 || x > h.x0 + h.w || y < h.y0 || y > h.y0 + h.h {
-                return false;
-            }
-            let line = ((y - h.y0 - h.top) / h.line_h).floor().max(0.0) as usize;
-            h.layout.nearest(line, x - h.x0 - h.pad)
-        };
-        self.input.move_to(at, shift);
-        self.edit_enter = false;
+        let Some(at) = self.edit_pos_at(x, y, true) else { return false };
+        self.edit_press(at, shift, clicks);
+        self.edit_drag = 1;
         true
+    }
+
+    /// The part of a press in the editor (box or formula bar) that is the same for both
+    pub(crate) fn edit_press(&mut self, at: usize, shift: bool, clicks: usize) {
+        self.input.move_to(at, shift);
+        match clicks {
+            2 => {
+                self.input.select_word();
+            }
+            n if n >= 3 => self.input.select_all(),
+            _ => {}
+        }
+        self.edit_enter = false;
+        self.caret_on = true;
+        self.ref_kb = None;
+    }
+
+    /// The mouse moved with the button down after a press in the editor: the selection
+    /// follows. `x` and `y` are in the grid's coordinates for the box, in the window's for the
+    /// formula bar.
+    pub(crate) fn edit_drag_to(&mut self, x: f32, y: f32) {
+        let at = if self.edit_drag == 2 {
+            let h = self.bar_hit.borrow();
+            h.as_ref().map(|h| {
+                let line = ((y - h.y0) / h.line_h).floor().max(0.0) as usize;
+                h.layout.nearest(line.min(h.layout.lines.len().saturating_sub(1)), x - h.x0 - h.pad + h.scroll)
+            })
+        } else {
+            self.edit_pos_at(x, y, false)
+        };
+        if let Some(at) = at {
+            if at != self.input.cursor() {
+                self.input.move_to(at, true);
+                self.caret_on = true;
+            }
+        }
+    }
+
+    /// A press in the formula bar's text: the caret goes there as in the editor box
+    pub(crate) fn bar_press(&mut self, window: &Window, x: f32, y: f32, shift: bool, clicks: usize) {
+        if !(self.editing() || self.edit_armed) {
+            self.edit_armed = true;
+        }
+        self.bar_edit = true;
+        let (ox, oy, _, _) = self.bar_box.get();
+        let (lay, pad, line_h, scroll) = match self.bar_hit.borrow().as_ref() {
+            Some(h) => (h.layout.clone(), h.pad, h.line_h, h.scroll),
+            None => {
+                let (l, pad, lh, _) = self.bar_layout(window);
+                (l, pad, lh, 0.0)
+            }
+        };
+        let line = ((y - oy - self.ui_scale * 2.0) / line_h).floor().max(0.0) as usize;
+        let at = lay.nearest(line, x - ox - pad + scroll);
+        self.edit_press(at, shift, clicks);
+        self.edit_drag = 2;
+    }
+
+    /// How the text of the cell being edited is aligned in the editor: the cell's own
+    /// alignment (General: text left, numbers right, logical values and errors centred, as
+    /// Euro-Office takes it from the stored value); a formula and justified text go left.
+    pub(crate) fn edit_align(&self, f: &book::CellFormat, a: Pos, text: &str) -> Al {
+        if text.starts_with('=') {
+            return Al::Left;
+        }
+        match f.align {
+            HAlign::Center | HAlign::CenterContinuous => Al::Center,
+            HAlign::Right => Al::Right,
+            HAlign::General => match self.sheet().get(a).map(|c| &c.value) {
+                Some(Value::Number(_)) | Some(Value::Zoned { .. }) => Al::Right,
+                Some(Value::Bool(_)) | Some(Value::Error(_)) => Al::Center,
+                _ => Al::Left,
+            },
+            _ => Al::Left,
+        }
+    }
+
+    /// Blinks the caret of the editor every 530 ms (writer's interval). While the text, the
+    /// caret or the selection changes the caret stays shown, so that it does not blink while
+    /// typing. `OFFICEWORK_NO_BLINK` keeps it shown (for pictures that must be equal).
+    pub(crate) fn start_caret_blink(&self, cx: &mut Context<Self>) {
+        if cfg!(test) || std::env::var_os("OFFICEWORK_NO_BLINK").is_some() {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(std::time::Duration::from_millis(530)).await;
+                if this.update(cx, |this, cx| this.caret_tick(cx)).is_err() {
+                    break; // the window was closed
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// One step of the blink
+    pub(crate) fn caret_tick(&mut self, cx: &mut Context<Self>) {
+        if !(self.edit_armed || self.editing()) {
+            self.caret_on = true;
+            return;
+        }
+        let sig = (self.input.text().to_string(), self.input.cursor(), self.input.selection());
+        let moved = sig != self.caret_sig;
+        self.caret_sig = sig;
+        self.caret_on = if moved { true } else { !self.caret_on };
+        cx.notify();
+    }
+
+    /// Whether a reference may be put at the caret of a formula being typed: right after `=`,
+    /// an operator, a comma or an open parenthesis
+    pub(crate) fn ref_expected(&self) -> bool {
+        let t = self.input.text();
+        let cur = self.input.cursor().min(t.len());
+        t.starts_with('=')
+            && matches!(
+                t[..cur].trim_end().chars().last(),
+                Some('=' | '(' | ',' | '+' | '-' | '*' | '/' | ':' | '^' | '&' | '<' | '>' | '%' | ';')
+            )
+    }
+
+    /// The reference text for a pick from `a` to `b`
+    fn ref_text(&self, a: Pos, b: Pos) -> String {
+        if a == b {
+            return self.ref_disp(a);
+        }
+        let (r0, r1) = (a.row.min(b.row), a.row.max(b.row));
+        let (c0, c1) = (a.col.min(b.col), a.col.max(b.col));
+        format!("{}:{}", self.ref_disp(Pos::new(r0, c0)), self.ref_disp(Pos::new(r1, c1)))
+    }
+
+    /// The reference the arrow keys are moving, when the text still holds it at the caret
+    fn ref_kb_live(&self) -> Option<(Pos, Pos, Range<usize>)> {
+        let (a, b, r) = self.ref_kb.clone()?;
+        let t = self.input.text();
+        (r.end == self.input.cursor() && t.get(r.clone()) == Some(self.ref_text(a, b).as_str()))
+            .then_some((a, b, r))
+    }
+
+    /// The text range of the reference being picked, if there is one
+    pub(crate) fn ref_kb_live_range(&self) -> Option<Range<usize>> {
+        self.ref_kb_live().map(|(_, _, r)| r)
+    }
+
+    /// An arrow key while a formula is typed in enter mode (Euro-Office: the editor has not
+    /// the focus): where a reference can go, the key moves a reference cursor over the sheet
+    /// and puts (or updates) the reference in the formula; with Shift it grows a range from
+    /// the first cell. True when the key was taken. Elsewhere (edit mode, or after a
+    /// complete reference) the arrow keys move the caret as before.
+    pub(crate) fn pick_by_key(&mut self, dr: i32, dc: i32, extend: bool) -> bool {
+        if !(self.edit_armed || self.editing())
+            || !self.edit_enter
+            || self.bar_edit
+            || !self.input.text().starts_with('=')
+            || self.input.marked_range().is_some()
+            || self.input.has_selection()
+        {
+            return false;
+        }
+        let live = self.ref_kb_live();
+        if live.is_none() && !self.ref_expected() {
+            return false;
+        }
+        let (from, to, range) = match live {
+            Some((a, b, r)) => (a, b, r),
+            None => {
+                let (a, _) = self.merge_of(self.cursor).unwrap_or((self.cursor, self.cursor));
+                let c = self.input.cursor();
+                (a, a, c..c)
+            }
+        };
+        let step = |p: Pos| {
+            Pos::new(
+                (p.row as i32 + dr).clamp(0, LAST_ROW as i32) as u32,
+                (p.col as i32 + dc).clamp(0, LAST_COL as i32) as u32,
+            )
+        };
+        let to = step(to);
+        let from = if extend { from } else { to };
+        let text = self.ref_text(from, to);
+        let mut t = self.input.text().to_string();
+        t.replace_range(range.clone(), &text);
+        self.input = Editor::new(&t);
+        let end = range.start + text.len();
+        self.input.move_to(end, false);
+        self.ref_kb = Some((from, to, range.start..end));
+        self.caret_on = true;
+        // The sheet scrolls to the reference cursor
+        let keep = self.cursor;
+        self.cursor = to;
+        self.follow();
+        self.cursor = keep;
+        true
+    }
+
+    /// The box around the cells the reference being picked stands for, drawn over the grid
+    pub(crate) fn ref_pick_overlay(&self) -> Option<gpui::AnyElement> {
+        if !(self.edit_armed || self.editing()) {
+            return None;
+        }
+        let (a, b, _) = self.ref_kb_live()?;
+        let (r0, r1) = (a.row.min(b.row), a.row.max(b.row));
+        let (c0, c1) = (a.col.min(b.col), a.col.max(b.col));
+        let (x0, y0, x1, y1) = self.range_px(Pos::new(r0, c0), Pos::new(r1, c1))?;
+        let chrome = ui::theme::chrome(self.dark, ui::theme::App::Sheet);
+        Some(
+            div().absolute().left(px(x0)).top(px(y0)).w(px((x1 - x0).max(2.0))).h(px((y1 - y0).max(2.0)))
+                .border_2().border_dashed().border_color(chrome.accent)
+                .into_any_element(),
+        )
     }
 
     /// Up and Down in the editor move the caret between its lines, as Euro-Office's editor

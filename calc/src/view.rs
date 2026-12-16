@@ -387,7 +387,15 @@ impl gpui::Element for InputSink {
             }
             let rel = e.position - bounds.origin;
             view.update(cx, |c, cx| {
-                if c.pt_drag.is_some() {
+                if c.edit_drag != 0 {
+                    // A selection being dragged in the cell editor or the formula bar
+                    if c.edit_drag == 2 {
+                        c.edit_drag_to(f32::from(e.position.x), f32::from(e.position.y));
+                    } else {
+                        c.edit_drag_to(f32::from(rel.x), f32::from(rel.y));
+                    }
+                    cx.notify();
+                } else if c.pt_drag.is_some() {
                     // ポイント編集のドラッグは**いちばん先**(点は図形の上)
                     c.point_drag_at(f32::from(rel.x), f32::from(rel.y));
                     cx.notify();
@@ -1853,22 +1861,8 @@ impl Render for Calc {
                            cx.stop_propagation();
                            // The caret goes where the click is: the formula bar uses the same
                            // lines as the editor box, so the place is read from them
-                           if !(this.editing() || this.edit_armed) {
-                               this.edit_armed = true;
-                           }
-                           this.bar_edit = true;
-                           this.edit_enter = false;
-                           let (ox, oy, _, _) = this.bar_box.get();
-                           let (lay, pad, line_h, scroll) = match this.bar_hit.borrow().as_ref() {
-                               Some(h) => (h.layout.clone(), h.pad, h.line_h, h.scroll),
-                               None => {
-                                   let (l, pad, lh, _) = this.bar_layout(window);
-                                   (l, pad, lh, 0.0)
-                               }
-                           };
-                           let line = ((f32::from(e.position.y) - oy - this.ui_scale * 2.0) / line_h).floor().max(0.0) as usize;
-                           let at = lay.nearest(line, f32::from(e.position.x) - ox - pad + scroll);
-                           this.input.move_to(at, e.modifiers.shift);
+                           this.bar_press(window, f32::from(e.position.x), f32::from(e.position.y),
+                               e.modifiers.shift, e.click_count);
                            this.status =
                                ui::t!("editing_formula_bar_enter").into();
                            cx.notify();
@@ -2782,6 +2776,9 @@ impl Render for Calc {
             }
         }
         // The editor box of the cell being edited: grows to the right, then wraps and grows down
+        if let Some(ov) = self.ref_pick_overlay() {
+            grid = grid.relative().child(ov);
+        }
         if let Some(ov) = self.cell_editor_overlay(window) {
             grid = grid.relative().child(ov);
         }

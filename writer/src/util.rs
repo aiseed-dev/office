@@ -123,19 +123,7 @@ pub(crate) fn para_text(p: &kumihan::Paragraph) -> String {
 /// 英数の連なり・ひらがな・カタカナ・漢字・記号の境を語の境とみなす。IME や
 /// エディタの通り相場)。
 pub(crate) fn char_class(c: char) -> u8 {
-    if c.is_whitespace() {
-        0
-    } else if c.is_ascii_alphanumeric() || c == '_' {
-        1
-    } else if ('ぁ'..='ゖ').contains(&c) {
-        2
-    } else if ('ァ'..='ヶ').contains(&c) || c == 'ー' {
-        3
-    } else if c.is_alphabetic() {
-        4 // 漢字ほか
-    } else {
-        5 // 記号
-    }
+    kumihan::edit::char_class(c)
 }
 
 /// 語の境へ(forward なら次の語の頭、そうでなければ前の語の頭)。バイト位置。

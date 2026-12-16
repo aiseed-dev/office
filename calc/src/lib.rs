@@ -431,6 +431,17 @@ pub struct Calc {
     /// entry and move to the next cell. F2, a double click, a click in the editor or in the
     /// formula bar give the editor the focus: the arrow keys then move the caret
     edit_enter: bool,
+    /// The reference put in by the arrow keys while a formula is typed: the cell the pick
+    /// started at, the cell it stands at now and the text range of the reference. It is valid
+    /// only while the caret sits at the end of that range and the text there is the reference
+    ref_kb: Option<(Pos, Pos, std::ops::Range<usize>)>,
+    /// A mouse press in the editor is selecting text: 1 the cell editor box, 2 the formula bar
+    edit_drag: u8,
+    /// The caret is in the shown half of its blink
+    caret_on: bool,
+    /// What the editor looked like at the last blink (text, caret, selection): a change keeps
+    /// the caret shown for a moment, so that it does not blink while typing
+    caret_sig: (String, usize, std::ops::Range<usize>),
     /// Pictures of rotated cell text, by cell text and format
     rot_cache: std::cell::RefCell<HashMap<String, std::sync::Arc<gpui::Image>>>,
     /// The caret is in the formula bar (the candidate window of the input method goes there)

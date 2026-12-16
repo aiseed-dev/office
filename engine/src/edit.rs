@@ -119,6 +119,54 @@ fn word_before(text: &str, at: usize) -> Option<(usize, &str)> {
     Some((start, w))
 }
 
+/// The class of a character for word boundaries. Japanese has no spaces between words, so a
+/// word ends where the kind of character changes: letters and digits, hiragana, katakana,
+/// kanji and other letters, symbols. White space is class 0.
+pub fn char_class(c: char) -> u8 {
+    if c.is_whitespace() {
+        0
+    } else if c.is_ascii_alphanumeric() || c == '_' {
+        1
+    } else if ('ぁ'..='ゖ').contains(&c) {
+        2
+    } else if ('ァ'..='ヶ').contains(&c) || c == 'ー' {
+        3
+    } else if c.is_alphabetic() {
+        4
+    } else {
+        5
+    }
+}
+
+/// The byte range of the word at `pos` in `t`. A line break is never part of the range: a
+/// position right of a line end gives the last word of that line, and an empty line gives None.
+pub fn word_span(t: &str, pos: usize) -> Option<(usize, usize)> {
+    let chars: Vec<(usize, char)> = t.char_indices().collect();
+    if chars.is_empty() {
+        return None;
+    }
+    let pos = pos.min(t.len());
+    let ci = chars.iter().position(|(i, _)| *i >= pos).unwrap_or(chars.len());
+    let mut k = ci.min(chars.len() - 1);
+    if chars[k].1 == '\n' {
+        if k == 0 || chars[k - 1].1 == '\n' {
+            return None;
+        }
+        k -= 1;
+    }
+    let cl = char_class(chars[k].1);
+    let same = |c: char| c != '\n' && char_class(c) == cl;
+    let mut s = k;
+    while s > 0 && same(chars[s - 1].1) {
+        s -= 1;
+    }
+    let mut e = k + 1;
+    while e < chars.len() && same(chars[e].1) {
+        e += 1;
+    }
+    Some((chars[s].0, chars.get(e).map(|(i, _)| *i).unwrap_or(t.len())))
+}
+
 impl Default for Editor {
     fn default() -> Self {
         Editor::new("")
@@ -197,6 +245,19 @@ impl Editor {
     pub fn select_all(&mut self) {
         self.anchor = 0;
         self.cursor = self.text.len();
+    }
+
+    /// Selects the word at the caret (a double click). False when there is none.
+    pub fn select_word(&mut self) -> bool {
+        match word_span(&self.text, self.cursor) {
+            Some((a, b)) => {
+                self.anchor = a;
+                self.cursor = b;
+                self.marked = None;
+                true
+            }
+            None => false,
+        }
     }
 
     // ---------- 入力 ----------
@@ -455,6 +516,21 @@ fn prev_boundary(s: &str, i: usize) -> usize {
 
 #[cfg(test)]
 mod tests {
+    use super::{char_class, word_span};
+
+    #[test]
+    fn a_word_ends_where_the_kind_of_character_changes() {
+        let t = "abc def あいう カタカナ 漢字";
+        assert_eq!(word_span(t, 1), Some((0, 3)));
+        assert_eq!(word_span(t, 5), Some((4, 7)));
+        assert_eq!(&t[word_span(t, 9).unwrap().0..word_span(t, 9).unwrap().1], "あいう");
+        assert_eq!(char_class(' '), 0);
+        let mut e = super::Editor::new("foo\nbar");
+        e.move_to(3, false);
+        assert!(e.select_word());
+        assert_eq!(&e.text()[e.selection()], "foo");
+        assert_eq!(word_span("a\n\nb", 2), None);
+    }
     use super::*;
 
     #[test]

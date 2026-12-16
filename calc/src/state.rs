@@ -488,6 +488,10 @@ impl Calc {
             view_h_px: 0.0,
             edit_armed: false,
             edit_enter: false,
+            ref_kb: None,
+            edit_drag: 0,
+            caret_on: true,
+            caret_sig: Default::default(),
             rot_cache: Default::default(),
             bar_edit: false,
             edit_hit: Default::default(),
@@ -646,6 +650,7 @@ impl Calc {
         if let Some(w) = ui::key_warnings().first() {
             c.status = w.clone().into();
         }
+        c.start_caret_blink(cx);
         c
     }
 
@@ -1746,7 +1751,7 @@ impl Calc {
     /// メニューが出ていたら閉じる(項目の上の押下は stop_propagation でここに来ない)。
     pub(crate) fn mouse_down_at(&mut self, x: f32, y: f32, shift: bool, ctrl: bool, clicks: usize) {
         // A click on the editor box of the cell being edited puts the caret there
-        if self.edit_click(x, y, shift) {
+        if self.edit_click(x, y, shift, clicks) {
             self.bar_edit = false;
             return;
         }
@@ -2022,17 +2027,21 @@ impl Calc {
         // 作法)。入るのは参照を待つ場所(= ( , 演算子の直後)のときだけ —
         // それ以外の場所でのクリックは、従来どおり確定して移動
         if (self.editing() || self.edit_armed) && self.input.text().starts_with('=') {
-            let t = self.input.text().to_string();
-            let cur = self.input.cursor().min(t.len());
-            let prev = t[..cur].trim_end().chars().last();
-            if matches!(
-                prev,
-                Some('=' | '(' | ',' | '+' | '-' | '*' | '/' | ':' | '^' | '&' | '<' | '>' | '%')
-            ) {
+            // A reference put in by the keys or by a click is replaced by the next click
+            let live = self.ref_kb_live_range();
+            if live.is_some() || self.ref_expected() {
                 let a1 = self.ref_disp(p);
-                self.input.insert(&a1);
+                if let Some(r) = live {
+                    let mut t = self.input.text().to_string();
+                    t.replace_range(r.clone(), &a1);
+                    self.input = Editor::new(&t);
+                    self.input.move_to(r.start + a1.len(), false);
+                } else {
+                    self.input.insert(&a1);
+                }
                 let end = self.input.cursor();
                 self.ref_pick = Some((p, end - a1.len()..end));
+                self.ref_kb = Some((p, p, end - a1.len()..end));
                 return;
             }
         }
@@ -2158,6 +2167,7 @@ impl Calc {
                 self.input = Editor::new(&t);
                 self.input.move_to(range.start + text.len(), false);
                 self.ref_pick = Some((from, range.start..range.start + text.len()));
+                self.ref_kb = Some((from, p, range.start..range.start + text.len()));
             }
             return;
         }
@@ -2257,6 +2267,7 @@ impl Calc {
             a.pick_from = None;
         }
         self.ref_pick = None;
+        self.edit_drag = 0;
         if let Some(((x0, y0), (x1, y1))) = self.shape_rubber.take() {
             self.finish_shape_draw((x0, y0), (x1, y1));
             return;

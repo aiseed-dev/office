@@ -11347,6 +11347,131 @@ mod keystroke_tests {
     }
 
     #[gpui::test]
+    fn arrow_keys_pick_references_in_a_formula_typed_in_enter_mode(cx: &mut gpui::TestAppContext) {
+        if !big_stack() {
+            return;
+        }
+        let (calc, vcx) = open(cx);
+        // After "=" the arrow keys move a reference cursor from the edited cell
+        vcx.simulate_keystrokes("= right");
+        calc.read_with(vcx, |c, _| {
+            assert_eq!(c.input.text(), "=B1");
+            assert_eq!(c.cursor.a1(), "A1", "the edited cell does not move");
+        });
+        vcx.simulate_keystrokes("right shift-down shift-down");
+        calc.read_with(vcx, |c, _| assert_eq!(c.input.text(), "=C1:C3"));
+        // Without Shift the reference cursor moves on as one cell
+        vcx.simulate_keystrokes("down");
+        calc.read_with(vcx, |c, _| assert_eq!(c.input.text(), "=C4"));
+        // After an operator a new reference starts at the edited cell again
+        vcx.simulate_keystrokes("+ down");
+        calc.read_with(vcx, |c, _| assert_eq!(c.input.text(), "=C4+A2"));
+        // After a typed reference the arrow keys are not for picking: they move the caret
+        vcx.simulate_keystrokes("+ b left");
+        calc.read_with(vcx, |c, _| {
+            assert_eq!(c.input.text(), "=C4+A2+b");
+            assert_eq!(c.input.cursor(), 7);
+            assert_eq!(c.cursor.a1(), "A1");
+        });
+        vcx.simulate_keystrokes("enter");
+        calc.read_with(vcx, |c, _| {
+            assert!(c.sheet().get(Pos::parse("A1").unwrap()).is_some_and(|x| x.editable().starts_with("=C4+A2")));
+        });
+    }
+
+    #[gpui::test]
+    fn arrow_keys_move_the_caret_of_a_formula_in_edit_mode(cx: &mut gpui::TestAppContext) {
+        if !big_stack() {
+            return;
+        }
+        let (calc, vcx) = open(cx);
+        vcx.simulate_keystrokes("= f2 left");
+        calc.read_with(vcx, |c, _| {
+            assert_eq!(c.input.text(), "=");
+            assert_eq!(c.input.cursor(), 0);
+        });
+        // A picked reference is replaced by a click on another cell
+        vcx.simulate_keystrokes("escape = down");
+        calc.read_with(vcx, |c, _| assert_eq!(c.input.text(), "=A2"));
+        calc.update(vcx, |c, _| {
+            c.mouse_down_at(c.head_w() + c.col_px(2) * 0.5 + c.col_px(0) + c.col_px(1), c.head_h() + c.row_px(0) * 0.5, false, false, 1);
+        });
+        calc.read_with(vcx, |c, _| assert_eq!(c.input.text(), "=C1"));
+    }
+
+    #[gpui::test]
+    fn dragging_and_double_clicking_in_the_editor_select_text(cx: &mut gpui::TestAppContext) {
+        if !big_stack() {
+            return;
+        }
+        let (calc, vcx) = open(cx);
+        calc.update(vcx, |c, _| {
+            c.input = Editor::new("abc def あいう");
+            c.edit_armed = true;
+            let w = |ch: char| if (ch as u32) < 0x2E80 { 5.0 } else { 10.0 };
+            let layout = crate::celledit::Layout::new("abc def あいう", None, &w);
+            *c.edit_hit.borrow_mut() = Some(crate::celledit::EditHit {
+                x0: 100.0, y0: 50.0, w: 200.0, h: 20.0, pad: 2.0, top: 2.0, line_h: 16.0,
+                layout, align: crate::celledit::Al::Left,
+            });
+            // A press at x = 104 (2 characters in) and a drag to x = 122 (4 characters in)
+            assert!(c.edit_click(112.0, 55.0, false, 1));
+            assert_eq!(c.input.cursor(), 2);
+            c.edit_drag_to(122.0, 400.0);
+            assert_eq!(c.input.selection(), 2..4);
+            c.mouse_up();
+            // A double click on "def" selects the word
+            assert!(c.edit_click(126.0, 55.0, false, 2));
+            assert_eq!(&c.input.text()[c.input.selection()], "def");
+            // On the kana, the run of hiragana
+            assert!(c.edit_click(100.0 + 2.0 + 40.0 + 15.0, 55.0, false, 2));
+            assert_eq!(&c.input.text()[c.input.selection()], "あいう");
+            // Right aligned, the text stands at the right of the box
+            c.edit_hit.borrow_mut().as_mut().unwrap().align = crate::celledit::Al::Right;
+            assert!(c.edit_click(296.0, 55.0, false, 1));
+            assert_eq!(c.input.cursor(), c.input.text().len());
+        });
+    }
+
+    #[gpui::test]
+    fn the_editor_keeps_the_alignment_of_the_cell_and_the_caret_blinks(cx: &mut gpui::TestAppContext) {
+        if !big_stack() {
+            return;
+        }
+        let (calc, vcx) = open(cx);
+        calc.update(vcx, |c, cx| {
+            use crate::celledit::Al;
+            let a = Pos::new(0, 0);
+            let f = book::CellFormat::default();
+            assert_eq!(c.edit_align(&f, a, "x"), Al::Left);
+            let mut cell = Cell::default();
+            cell.value = Value::Number(3.0);
+            c.sheet_mut().set(a, cell);
+            assert_eq!(c.edit_align(&f, a, "3"), Al::Right, "General: numbers stand right");
+            assert_eq!(c.edit_align(&f, a, "=1+1"), Al::Left, "a formula stands left");
+            let g = book::CellFormat { align: HAlign::Center, ..Default::default() };
+            assert_eq!(c.edit_align(&g, a, "3"), Al::Center);
+            let j = book::CellFormat { align: HAlign::Justify, ..Default::default() };
+            assert_eq!(c.edit_align(&j, a, "3"), Al::Left);
+            // The caret blinks while nothing changes, and stays shown while the text changes
+            c.input = Editor::new("a");
+            c.edit_armed = true;
+            c.caret_tick(cx);
+            assert!(c.caret_on, "a change keeps the caret shown");
+            c.caret_tick(cx);
+            assert!(!c.caret_on);
+            c.caret_tick(cx);
+            assert!(c.caret_on);
+            c.input.insert("b");
+            c.caret_tick(cx);
+            c.caret_tick(cx);
+            c.input.insert("c");
+            c.caret_tick(cx);
+            assert!(c.caret_on);
+        });
+    }
+
+    #[gpui::test]
     fn typed_dates_numbers_and_text_become_values(cx: &mut gpui::TestAppContext) {
         if !big_stack() {
             return;
