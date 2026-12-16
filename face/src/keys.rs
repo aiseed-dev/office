@@ -135,6 +135,15 @@ pub const KEYS_WRITER: &[(&str, &str)] = &[
     ("ctrl-enter", "PageBreak"),
     ("ctrl-]", "FontBigger"),
     ("ctrl-[", "FontSmaller"),
+    // Euro-Office's shortcuts of the special characters (Symbol window, Special characters)
+    ("ctrl-alt-subtract", "InsEmDash"),
+    ("ctrl-subtract", "InsEnDash"),
+    ("ctrl-shift-_", "InsNbHyphen"),
+    ("ctrl-shift-space", "InsNbSpace"),
+    ("ctrl-alt-g", "InsCopyright"),
+    ("ctrl-alt-r", "InsRegistered"),
+    ("ctrl-alt-t", "InsTrademark"),
+    ("ctrl-alt-.", "InsEllipsis"),
 ];
 
 /// アプリの既定の表(共通+アプリ固有)。マニュアル生成の道具も

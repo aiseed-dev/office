@@ -1859,6 +1859,38 @@ impl Writer {
         self.run_cmd("decfont", cx);
         cx.notify();
     }
+    pub(crate) fn do_ins_em_dash(&mut self, _: &ui::InsEmDash, _: &mut Window, cx: &mut Context<Self>) {
+        self.symbol_insert(0x2014, "", false);
+        cx.notify();
+    }
+    pub(crate) fn do_ins_en_dash(&mut self, _: &ui::InsEnDash, _: &mut Window, cx: &mut Context<Self>) {
+        self.symbol_insert(0x2013, "", false);
+        cx.notify();
+    }
+    pub(crate) fn do_ins_nb_hyphen(&mut self, _: &ui::InsNbHyphen, _: &mut Window, cx: &mut Context<Self>) {
+        self.symbol_insert(0x2011, "", false);
+        cx.notify();
+    }
+    pub(crate) fn do_ins_nb_space(&mut self, _: &ui::InsNbSpace, _: &mut Window, cx: &mut Context<Self>) {
+        self.symbol_insert(0x00A0, "", false);
+        cx.notify();
+    }
+    pub(crate) fn do_ins_copyright(&mut self, _: &ui::InsCopyright, _: &mut Window, cx: &mut Context<Self>) {
+        self.symbol_insert(0x00A9, "", false);
+        cx.notify();
+    }
+    pub(crate) fn do_ins_registered(&mut self, _: &ui::InsRegistered, _: &mut Window, cx: &mut Context<Self>) {
+        self.symbol_insert(0x00AE, "", false);
+        cx.notify();
+    }
+    pub(crate) fn do_ins_trademark(&mut self, _: &ui::InsTrademark, _: &mut Window, cx: &mut Context<Self>) {
+        self.symbol_insert(0x2122, "", false);
+        cx.notify();
+    }
+    pub(crate) fn do_ins_ellipsis(&mut self, _: &ui::InsEllipsis, _: &mut Window, cx: &mut Context<Self>) {
+        self.symbol_insert(0x2026, "", false);
+        cx.notify();
+    }
 }
 
 /// Ctrl+= / Ctrl+-(画面の文字の大きさ)の受け口。calc と同じ `ui-bigger` /

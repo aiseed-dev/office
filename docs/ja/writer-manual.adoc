@@ -197,6 +197,14 @@ IME の未確定は下線つきで本文に見え、確定した時点で undo �
 |Ctrl+Enter |改ページ
 |Ctrl+] |文字を大きく
 |Ctrl+[ |文字を小さく
+|Ctrl+Alt+Num - |全角ダッシュを入れる
+|Ctrl+Num - |半角ダッシュを入れる
+|Ctrl+Shift+_ |改行しないハイフンを入れる
+|Ctrl+Shift+Space |改行しないスペースを入れる
+|Ctrl+Alt+G |著作権マークを入れる
+|Ctrl+Alt+R |登録商標マークを入れる
+|Ctrl+Alt+T |商標マークを入れる
+|Ctrl+Alt+. |省略記号を入れる
 |===
 
 // keys:gen:end

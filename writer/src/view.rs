@@ -2337,5 +2337,13 @@ impl Writer {
             .on_action(cx.listener(Writer::do_page_break))
             .on_action(cx.listener(Writer::do_font_bigger))
             .on_action(cx.listener(Writer::do_font_smaller))
+            .on_action(cx.listener(Writer::do_ins_em_dash))
+            .on_action(cx.listener(Writer::do_ins_en_dash))
+            .on_action(cx.listener(Writer::do_ins_nb_hyphen))
+            .on_action(cx.listener(Writer::do_ins_nb_space))
+            .on_action(cx.listener(Writer::do_ins_copyright))
+            .on_action(cx.listener(Writer::do_ins_registered))
+            .on_action(cx.listener(Writer::do_ins_trademark))
+            .on_action(cx.listener(Writer::do_ins_ellipsis))
     }
 }

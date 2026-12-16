@@ -112,6 +112,14 @@ DESC = {
     "PageBreak": ("改ページ", "Page break"),
     "FontBigger": ("文字を大きく", "Bigger font"),
     "FontSmaller": ("文字を小さく", "Smaller font"),
+    "InsEmDash": ("全角ダッシュを入れる", "Insert em dash"),
+    "InsEnDash": ("半角ダッシュを入れる", "Insert en dash"),
+    "InsNbHyphen": ("改行しないハイフンを入れる", "Insert non-breaking hyphen"),
+    "InsNbSpace": ("改行しないスペースを入れる", "Insert non-breaking space"),
+    "InsCopyright": ("著作権マークを入れる", "Insert copyright sign"),
+    "InsRegistered": ("登録商標マークを入れる", "Insert registered sign"),
+    "InsTrademark": ("商標マークを入れる", "Insert trademark sign"),
+    "InsEllipsis": ("省略記号を入れる", "Insert ellipsis"),
 }
 
 # 見せる鍵の書き方(GPUI の綴りのまま出さない)
@@ -131,6 +139,7 @@ def pretty(key: str) -> str:
         "menu": "Menu", "enter": "Enter", "space": "Space", "tab": "Tab",
         "backspace": "Backspace", "delete": "Delete", "home": "Home",
         "end": "End", "left": "←", "right": "→", "up": "↑", "down": "↓",
+        "subtract": "Num -",
     }
     def show(p: str) -> str:
         if p in name:

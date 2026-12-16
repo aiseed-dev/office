@@ -191,6 +191,14 @@ You can rebind in settings.toml: `key.bold = "alt-b"` replaces the default keys 
 |Ctrl+Enter |Page break
 |Ctrl+] |Bigger font
 |Ctrl+[ |Smaller font
+|Ctrl+Alt+Num - |Insert em dash
+|Ctrl+Num - |Insert en dash
+|Ctrl+Shift+_ |Insert non-breaking hyphen
+|Ctrl+Shift+Space |Insert non-breaking space
+|Ctrl+Alt+G |Insert copyright sign
+|Ctrl+Alt+R |Insert registered sign
+|Ctrl+Alt+T |Insert trademark sign
+|Ctrl+Alt+. |Insert ellipsis
 |===
 
 // keys:gen:end

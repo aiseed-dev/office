@@ -829,6 +829,9 @@ actions!(
         /// 同じ増強の **writer だけ**の側(揃え・改ページ・文字の大小)
         AlignLeft, AlignCenter, AlignRight, AlignJustify, PageBreak,
         FontBigger, FontSmaller,
+        /// Euro-Office's shortcuts of the special characters. **Only writer has a receiver**
+        InsEmDash, InsEnDash, InsNbHyphen, InsNbSpace, InsCopyright, InsRegistered,
+        InsTrademark, InsEllipsis,
     ]
 );
 
@@ -913,7 +916,8 @@ fn make_binding(key: &str, name: &str, context: &'static str) -> Option<KeyBindi
         SlicerClear, CellFormat, SelectCol, SelectRow, AutoSum, FillDown,
         FillRight, Jump, ToggleFilter, MakeTable, AddComment, AlignLeft,
         AlignCenter, AlignRight, AlignJustify, PageBreak, FontBigger,
-        FontSmaller,
+        FontSmaller, InsEmDash, InsEnDash, InsNbHyphen, InsNbSpace, InsCopyright,
+        InsRegistered, InsTrademark, InsEllipsis,
     );
     None
 }
