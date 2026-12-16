@@ -13026,5 +13026,117 @@
  {
   "key": "saved_format_copied",
   "kind": "msg"
+ },
+ {
+  "key": "sym_title",
+  "kind": "msg"
+ },
+ {
+  "key": "sym_symbols",
+  "kind": "msg"
+ },
+ {
+  "key": "sym_special",
+  "kind": "msg"
+ },
+ {
+  "key": "sym_font",
+  "kind": "msg"
+ },
+ {
+  "key": "sym_range",
+  "kind": "msg"
+ },
+ {
+  "key": "sym_recent",
+  "kind": "msg"
+ },
+ {
+  "key": "sym_code",
+  "kind": "msg"
+ },
+ {
+  "key": "sym_char",
+  "kind": "msg"
+ },
+ {
+  "key": "sym_shortcut",
+  "kind": "msg"
+ },
+ {
+  "key": "sym_sp_emdash",
+  "kind": "msg"
+ },
+ {
+  "key": "sym_sp_endash",
+  "kind": "msg"
+ },
+ {
+  "key": "sym_sp_nbhyphen",
+  "kind": "msg"
+ },
+ {
+  "key": "sym_sp_emspace",
+  "kind": "msg"
+ },
+ {
+  "key": "sym_sp_enspace",
+  "kind": "msg"
+ },
+ {
+  "key": "sym_sp_qemspace",
+  "kind": "msg"
+ },
+ {
+  "key": "sym_sp_nbspace",
+  "kind": "msg"
+ },
+ {
+  "key": "sym_sp_copyright",
+  "kind": "msg"
+ },
+ {
+  "key": "sym_sp_registered",
+  "kind": "msg"
+ },
+ {
+  "key": "sym_sp_trademark",
+  "kind": "msg"
+ },
+ {
+  "key": "sym_sp_section",
+  "kind": "msg"
+ },
+ {
+  "key": "sym_sp_pilcrow",
+  "kind": "msg"
+ },
+ {
+  "key": "sym_sp_ellipsis",
+  "kind": "msg"
+ },
+ {
+  "key": "sym_sp_soquote",
+  "kind": "msg"
+ },
+ {
+  "key": "sym_sp_scquote",
+  "kind": "msg"
+ },
+ {
+  "key": "sym_sp_doquote",
+  "kind": "msg"
+ },
+ {
+  "key": "sym_sp_dcquote",
+  "kind": "msg"
+ },
+ {
+  "key": "more_symbols",
+  "kind": "msg"
+ },
+ {
+  "key": "sym_tip",
+  "kind": "msg"
  }
 ]
