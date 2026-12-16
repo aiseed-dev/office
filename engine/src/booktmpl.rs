@@ -503,6 +503,7 @@ pub fn apply(t: &BookTheme, b: &mut Book) {
             s.default_row_height = Some(v);
         }
     }
+    apply_normal_font(t, b);
     apply_styles(t, b);
     if !t.theme.is_empty() {
         b.theme = t.theme.clone();
@@ -510,6 +511,30 @@ pub fn apply(t: &BookTheme, b: &mut Book) {
     if let Some(v) = t.r1c1 {
         b.r1c1 = v;
     }
+}
+
+/// The names of the Normal style (xlsx `builtinId` 0) in the languages of the
+/// look words; a template names it in the language it was written in.
+const NORMAL_NAMES: &[&str] = &[
+    "標準", "Normal", "Standard", "Estándar", "Standar", "Normale", "표준", "Обычный", "Bình thường", "常规",
+];
+
+/// **The font of the Normal style is the book's default font**, the way xlsx
+/// reads `<fonts>[0]` (`Book::default_font`). Cells with no format and formats
+/// that name no font are laid out in it. Only the name is taken: the size and
+/// the column basis stay as the book has them.
+fn apply_normal_font(t: &BookTheme, b: &mut Book) {
+    let Some(name) = t
+        .styles
+        .iter()
+        .find(|(n, _)| NORMAL_NAMES.contains(&n.as_str()))
+        .and_then(|(_, f)| f.font.clone())
+        .filter(|n| !n.is_empty())
+    else {
+        return;
+    };
+    let pt = b.default_font.as_ref().map(|(_, p)| *p).filter(|p| *p > 0.0).unwrap_or(book::DEFAULT_CELL_PT);
+    b.default_font = Some((name, pt));
 }
 
 /// **書式をセルへ当てる。**
@@ -1775,6 +1800,33 @@ mod allow_names_watch {
                 assert_ne!(a, b, "同じ名前が2つある: 「{a}」");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod normal_font_tests {
+    use super::*;
+
+    #[test]
+    fn the_normal_row_font_is_the_default_font_of_the_book() {
+        let _lang = crate::font::lang_lock();
+        crate::font::set_default_language("ja");
+        let mut b = Book::default();
+        b.default_font = Some(("Calibri".to_string(), 11.0));
+        b.named_styles_new.push((
+            "標準".to_string(),
+            CellFormat { font: Some("Noto Serif CJK JP".to_string()), ..Default::default() },
+        ));
+        let src = write(&from_book(&b));
+        assert!(src.contains("|標準 |書体 |Noto Serif CJK JP"), "{src}");
+        let mut c = Book::default();
+        apply(&parse(&src).unwrap(), &mut c);
+        assert_eq!(c.default_font, Some(("Noto Serif CJK JP".to_string(), book::DEFAULT_CELL_PT)));
+        // A book that says a size keeps it
+        let mut d = Book::default();
+        d.default_font = Some(("Calibri".to_string(), 10.5));
+        apply(&parse(&src).unwrap(), &mut d);
+        assert_eq!(d.default_font, Some(("Noto Serif CJK JP".to_string(), 10.5)));
     }
 }
 
