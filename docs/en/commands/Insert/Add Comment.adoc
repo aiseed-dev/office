@@ -2,7 +2,7 @@
 
 It is in the Insert tab.
 
-*State: Not implemented* — You cannot use it yet.
+*State: Implemented* — You can use it now.
 
 == What it does
 
