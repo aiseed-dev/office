@@ -1138,6 +1138,21 @@ pub struct Sheet {
     pub cond_x14_raw: Vec<(Option<String>, String)>,
     /// The `ignoredErrors` element of the sheet, as the file wrote it
     pub ignored_errors: Option<String>,
+    /// The cell style (`xf` number of the file's styles.xml) of a column (`col@style`) by column
+    /// (0-based), of a row (`row@s` with `customFormat`) by row, and of the columns after the
+    /// last one that is given. They are the format of the cells that hold nothing. Kept as the
+    /// numbers of the original file, and written only into a file saved over that original
+    pub col_xf: BTreeMap<u32, u32>,
+    pub default_col_xf: Option<u32>,
+    pub row_xf: BTreeMap<u32, u32>,
+    /// The attributes of `sheetView` that the model does not hold (`showZeros`, `view`,
+    /// `zoomScaleNormal`, `showRowColHeaders`, ...), as the file wrote them
+    pub view_extra: Vec<(String, String)>,
+    /// `phoneticPr` (furigana settings of the sheet), as the file wrote it
+    pub phonetic_pr: Option<String>,
+    /// The `ext` elements of the sheet's `extLst` that the model does not read (Excel 2010
+    /// sparklines, slicers), as the file wrote them
+    pub ext_raw: Vec<String>,
     /// What the tables hold that the model does not read, by table name (as `table_filters`)
     pub table_keep: BTreeMap<String, TableKeep>,
     /// データの入力規則(list だけ)。xlsx の dataValidations と往復する

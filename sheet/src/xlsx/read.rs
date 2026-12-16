@@ -362,6 +362,15 @@ pub(super) fn sheet_view(e: &quick_xml::events::BytesStart, sh: &mut Sheet) {
     sh.show_gridlines = on("showGridLines");
     sh.show_formulas = on("showFormulas");
     sh.zoom_scale = attr(e, "zoomScale").and_then(|v| v.parse().ok()).filter(|z| *z > 0);
+    // What the model does not hold is kept as written
+    sh.view_extra = [
+        "showZeros", "showRowColHeaders", "showOutlineSymbols", "view", "zoomScaleNormal",
+        "zoomScaleSheetLayoutView", "zoomScalePageLayoutView", "defaultGridColor", "colorId",
+        "showRuler", "showWhiteSpace", "windowProtection",
+    ]
+    .iter()
+    .filter_map(|k| attr(e, k).map(|v| (k.to_string(), v)))
+    .collect();
 }
 
 /// `<pane xSplit="1" ySplit="1" topLeftCell="B2" activePane="bottomRight" state="frozen"/>` —
@@ -423,6 +432,12 @@ pub(super) fn row_height(e: &quick_xml::events::BytesStart, sh: &mut Sheet) {
     if matches!(attr(e, "hidden").as_deref(), Some("1") | Some("true")) {
         sh.row_hidden.insert(r0);
     }
+    // The style of the whole row (18.3.1.73: `s` is used when `customFormat` is set)
+    if matches!(attr(e, "customFormat").as_deref(), Some("1") | Some("true")) {
+        if let Some(x) = attr(e, "s").and_then(|v| v.parse::<u32>().ok()).filter(|x| *x > 0) {
+            sh.row_xf.insert(r0, x);
+        }
+    }
     // **畳んである(アウトラインの「−」)。** hidden とは別で、
     // 畳んだ親の行そのものは見えている
     if matches!(attr(e, "collapsed").as_deref(), Some("1") | Some("true")) {
@@ -437,6 +452,18 @@ pub(super) fn row_height(e: &quick_xml::events::BytesStart, sh: &mut Sheet) {
 pub(super) fn col_width(e: &quick_xml::events::BytesStart, sh: &mut Sheet) {
     let g = |k: &str| attr(e, k).and_then(|v| v.parse::<f32>().ok());
     let (Some(min), Some(max)) = (g("min"), g("max")) else { return };
+    // The style of the column (18.3.1.13). Style 0 is the default one
+    if let Some(x) = attr(e, "style").and_then(|v| v.parse::<u32>().ok()).filter(|x| *x > 0) {
+        if max - min > 1000.0 {
+            sh.default_col_xf = Some(x);
+        } else {
+            for c in (min as u32)..=(max as u32) {
+                if c >= 1 {
+                    sh.col_xf.insert(c - 1, x);
+                }
+            }
+        }
+    }
     if let Some(w) = g("width") {
         // The width as written (digits of the default font); it becomes
         // millimetres once the whole workbook and its default font are read
@@ -907,6 +934,32 @@ fn tag_attrs(tag: &str) -> Vec<(String, String)> {
     out
 }
 
+/// A piece of a part carried as text loses the attributes of the revision namespaces
+/// (`xr:uid`, `xr2:uid`, `x14ac:dyDescent`): the root of the part declares them, and the piece
+/// is written into a part that does not
+pub(super) fn strip_rev_attrs(t: &str) -> String {
+    let mut out = String::with_capacity(t.len());
+    let mut rest = t;
+    'outer: while let Some(i) = rest.find(" x") {
+        let after = &rest[i + 1..];
+        for p in ["xr:", "xr2:", "xr3:", "xr6:", "xr10:", "x14ac:"] {
+            if after.starts_with(p) {
+                if let Some(eq) = after.find("=\"") {
+                    if let Some(q) = after[eq + 2..].find('"') {
+                        out.push_str(&rest[..i]);
+                        rest = &after[eq + 2 + q + 1..];
+                        continue 'outer;
+                    }
+                }
+            }
+        }
+        out.push_str(&rest[..i + 2]);
+        rest = &rest[i + 2..];
+    }
+    out.push_str(rest);
+    out
+}
+
 /// The end of the element `name` that starts at `at` (a self-closed one, or up to its end tag)
 fn element_end(xml: &str, at: usize, name: &str) -> usize {
     let Some(gt) = xml[at..].find('>').map(|g| at + g) else { return xml.len() };
@@ -947,7 +1000,7 @@ pub(super) fn parse_table_keep(xml: &str) -> book::TableKeep {
         for el in ["calculatedColumnFormula", "xmlColumnPr"] {
             if let Some(a) = body.find(&format!("<{el}")) {
                 let b = element_end(body, a, el);
-                kids.push_str(&body[a..b]);
+                kids.push_str(&strip_rev_attrs(&body[a..b]));
             }
         }
         let extra: Vec<(String, String)> = attrs.into_iter().filter(|(a, _)| !OWN_COL.contains(&a.as_str())).collect();
@@ -966,7 +1019,7 @@ pub(super) fn parse_table_keep(xml: &str) -> book::TableKeep {
     while let Some(a) = xml[from..].find("<sortState") {
         let a = from + a;
         if !inside_filter(a) {
-            k.sort_state = xml[a..element_end(xml, a, "sortState")].to_string();
+            k.sort_state = strip_rev_attrs(&xml[a..element_end(xml, a, "sortState")]);
             break;
         }
         from = a + 1;
@@ -977,14 +1030,14 @@ pub(super) fn parse_table_keep(xml: &str) -> book::TableKeep {
         let r = &rest[i..];
         let Some(e) = r.find('>') else { break };
         if r[..=e].ends_with("/>") {
-            k.filter_buttons.push_str(&r[..=e]);
+            k.filter_buttons.push_str(&strip_rev_attrs(&r[..=e]));
         }
         rest = &r[e..];
     }
     // The extension list of the table: the one that closes right before `</table>`
     if xml.trim_end().ends_with("</extLst></table>") {
         if let Some(a) = xml.rfind("<extLst") {
-            k.ext = xml[a..xml.rfind("</table>").unwrap_or(xml.len())].to_string();
+            k.ext = strip_rev_attrs(&xml[a..xml.rfind("</table>").unwrap_or(xml.len())]);
         }
     }
     k
@@ -3336,10 +3389,34 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
         sh.hidden = hiddens.get(i).copied().unwrap_or(false);
         sh.chartsheet = path.starts_with("xl/chartsheets/");
         resolve_theme_colours(&mut sh, &theme_colors);
+        // `phoneticPr` is kept as written (it follows `sheetData` in the schema; the one
+        // in a `sheetFormatPr`-less sheet is the first in the body)
+        if let Some(a) = s.find("<phoneticPr") {
+            let z = element_end(&s, a, "phoneticPr");
+            sh.phonetic_pr = Some(strip_rev_attrs(&s[a..z]));
+        }
+        // The extensions of the sheet that nothing here reads (sparklines, slicers). The
+        // conditional formats and the data validations of the extension are read above
+        if s.trim_end().ends_with("</extLst></worksheet>") {
+            if let Some(a) = s.rfind("<extLst>") {
+                let mut rest = &s[a + "<extLst>".len()..];
+                while let Some(i) = rest.find("<ext ") {
+                    let z = element_end(rest, i, "ext");
+                    let el = &rest[i..z];
+                    if !["{78C0D931-6437-407d-A8EE-F0AAD7539E65}", "{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}"]
+                        .iter()
+                        .any(|u| el.contains(u))
+                    {
+                        sh.ext_raw.push(strip_rev_attrs(el));
+                    }
+                    rest = &rest[z..];
+                }
+            }
+        }
         // The `ignoredErrors` element is kept as written
         if let Some(a) = s.find("<ignoredErrors") {
             if let Some(z) = s[a..].find("</ignoredErrors>") {
-                sh.ignored_errors = Some(s[a..a + z + "</ignoredErrors>".len()].to_string());
+                sh.ignored_errors = Some(strip_rev_attrs(&s[a..a + z + "</ignoredErrors>".len()]));
             }
         }
         // The sheet's AutoFilter: its criteria and the last sort. The rows it hides move from
@@ -3470,7 +3547,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                 // text and the `cfRule` element), unless it is a rule of the extension
                 let keep_raw = |sh: &mut Sheet| {
                     if let (Some((sq, rule)), false) = (raw, sqref.is_empty()) {
-                        sh.cond_raw.push(format!("<conditionalFormatting sqref=\"{sq}\">{rule}</conditionalFormatting>"));
+                        sh.cond_raw.push(strip_rev_attrs(&format!("<conditionalFormatting sqref=\"{sq}\">{rule}</conditionalFormatting>")));
                     }
                 };
                 if taken.is_none() {
@@ -3796,7 +3873,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                             // attribute). What the model holds is written again from the model
                             let from = x14_cf_at.take().unwrap_or(0);
                             if !x14_cf_used {
-                                let text = s[from..r.buffer_position() as usize].to_string();
+                                let text = strip_rev_attrs(&s[from..r.buffer_position() as usize]);
                                 // Named by a rule of the model, or on its own
                                 let link = x14_cf_ids.iter().find(|i| {
                                     sh.cond.iter().any(|c| c.look.opts.x14_id.as_deref() == Some(i.as_str()))

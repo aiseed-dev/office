@@ -5995,4 +5995,41 @@ mod kept_on_save {
         let (again, _) = crate::xlsx::read(Cursor::new(out)).unwrap();
         assert_eq!(again.sheets[0].tables[0].name, "Items");
     }
+
+    #[test]
+    fn column_and_row_styles_view_options_phonetic_settings_and_sparklines_are_kept() {
+        let x14 = r#"xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main""#;
+        let styles = format!(r#"{FONTS_2}"#);
+        let sheet = format!(r#"<sheetViews><sheetView showZeros="0" view="pageBreakPreview" zoomScaleNormal="80" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols><col min="1" max="1" width="12" customWidth="1" style="1"/><col min="3" max="3" width="20" customWidth="1"/><col min="5" max="16384" width="9.5" style="1"/></cols><sheetData><row r="1" s="1" customFormat="1"><c r="A1"><v>1</v></c></row><row r="3" s="1" customFormat="1"/></sheetData><phoneticPr fontId="0" type="Hiragana"/><extLst><ext uri="{{05C60535-1F16-4fd2-B633-F4F36F0B64E0}}" {x14}><x14:sparklineGroups xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><x14:sparklineGroup lineWeight="1" xr2:uid="{{00000000-0003-0000-0000-000000000000}}"><x14:colorSeries theme="3"/><x14:sparklines><x14:sparkline><xm:f>S!A1:C1</xm:f><xm:sqref>D1</xm:sqref></x14:sparkline></x14:sparklines></x14:sparklineGroup></x14:sparklineGroups></ext></extLst>"#);
+        let src = one_sheet(&sheet, &styles, &[]);
+        let (_, out) = save(&src);
+        let sh = text_of(&out, "xl/worksheets/sheet1.xml").unwrap();
+        assert!(sh.contains(r#"showZeros="0""#) && sh.contains(r#"view="pageBreakPreview""#) && sh.contains(r#"zoomScaleNormal="80""#), "{sh}");
+        assert!(sh.contains(r#"<phoneticPr fontId="0" type="Hiragana"/>"#), "{sh}");
+        assert!(sh.contains("<x14:sparkline><xm:f>S!A1:C1</xm:f>") && !sh.contains("xr2:uid"), "{sh}");
+        assert!(sh.contains(r#"<row r="1" s="1" customFormat="1">"#) && sh.contains(r#"<row r="3" s="1" customFormat="1">"#), "{sh}");
+        // ranges of `col` do not overlap: 1, gap 2 (default), 3, gap 4, 5..16384
+        let cols: Vec<(u32, u32)> = sh
+            .match_indices("<col ")
+            .map(|(i, _)| {
+                let t = &sh[i..sh[i..].find("/>").unwrap() + i];
+                let g = |k: &str| -> u32 {
+                    let a = t.find(&format!("{k}=\"")).unwrap() + k.len() + 2;
+                    t[a..t[a..].find('"').unwrap() + a].parse().unwrap()
+                };
+                (g("min"), g("max"))
+            })
+            .collect();
+        for w in cols.windows(2) {
+            assert!(w[0].1 < w[1].0, "overlapping columns {cols:?}");
+        }
+        assert_eq!(cols.first().map(|c| c.0), Some(1));
+        assert!(sh.contains(r#"min="1" max="1""#) && sh.contains(r#"style="1""#), "{sh}");
+        let (again, _) = crate::xlsx::read(Cursor::new(out)).unwrap();
+        assert_eq!(again.sheets[0].col_xf.get(&0), Some(&1));
+        assert_eq!(again.sheets[0].default_col_xf, Some(1));
+        assert_eq!(again.sheets[0].row_xf.get(&2), Some(&1));
+    }
+
+    const FONTS_2: &str = r#"<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="center"/></xf></cellXfs>"#;
 }

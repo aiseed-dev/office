@@ -1469,13 +1469,19 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         }
         v
     };
+    // Whether the styles of the original file stay as they are (new ones are added after
+    // them): the style numbers of the original are still right then
+    let mut styles_kept = true;
     let (styles_xml, style_idx) = match orig_styles
         .as_ref()
         .and_then(|xml| crate::xlsx::styles::append_to(xml, &used, &book.named_styles_new))
     {
         Some(r) => r,
         // 原本が無い(新規)か、節の見つからない styles.xml なら作り直し
-        None => crate::xlsx::styles::build(&used, &book.named_styles_new, Some(&default_font_of(book))),
+        None => {
+            styles_kept = false;
+            crate::xlsx::styles::build(&used, &book.named_styles_new, Some(&default_font_of(book)))
+        }
     };
     // 条件付き書式の見た目(dxfs)。全シートの規則から集めて番号を振る
     // The `dxf`s of the original file. A rule whose look is still the one it was read with
@@ -2207,6 +2213,9 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             if let Some(z) = sh.zoom_scale {
                 sv.push_attribute(("zoomScale", z.to_string().as_str()));
             }
+            for (k, v) in &sh.view_extra {
+                sv.push_attribute((k.as_str(), v.as_str()));
+            }
             sv.push_attribute(("workbookViewId", "0"));
             match sh.freeze {
                 None => w.write_event(Event::Empty(sv)).unwrap(),
@@ -2273,42 +2282,83 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         // with the workbook's conversion; a column that kept its width writes
         // the number it was read with (`col_xlsx_to_write`)
         let basis = book.col_basis;
+        // The style of a column is the number of the original file's `xf`
+        let col_xf = |c: u32| -> Option<u32> {
+            if styles_kept { sh.col_xf.get(&c).copied() } else { None }
+        };
+        let default_xf = if styles_kept { sh.default_col_xf } else { None };
         if !sh.col_mm.is_empty()
             || sh.default_col_mm.is_some()
             || !sh.col_outline.is_empty()
             || !sh.col_hidden.is_empty()
+            || !sh.col_xf.is_empty() && styles_kept
+            || default_xf.is_some()
         {
             w.write_event(Event::Start(BytesStart::new("cols"))).unwrap();
-            if let Some(dw) = sh.default_col_xlsx_to_write(&basis) {
-                let mut e = BytesStart::new("col");
-                e.push_attribute(("min", "1"));
-                e.push_attribute(("max", "16384"));
-                e.push_attribute(("width", dw.to_string().as_str()));
-                w.write_event(Event::Empty(e)).unwrap();
-            }
-            // 列ごとの指定(幅・深さ・畳み)をひとつの走査にまとめる
+            let default_width = sh.default_col_xlsx_to_write(&basis);
+            // 列ごとの指定(幅・深さ・畳み・書式)をひとつの走査にまとめる
             let mut marks: std::collections::BTreeSet<u32> =
                 sh.col_mm.keys().copied().collect();
             marks.extend(sh.col_outline.keys().copied());
             marks.extend(sh.col_hidden.iter().copied());
-            let spec = |c: u32| {
+            if styles_kept {
+                marks.extend(sh.col_xf.keys().copied());
+            }
+            type Spec = (Option<f32>, Option<u8>, bool, Option<u32>);
+            let spec = |c: u32| -> Spec {
                 (
                     sh.col_xlsx_to_write(c, &basis),
                     sh.col_outline.get(&c).copied(),
                     sh.col_hidden.contains(&c),
+                    col_xf(c),
                 )
             };
-            let same = |a: &(Option<f32>, Option<u8>, bool), b: &(Option<f32>, Option<u8>, bool)| {
+            let same = |a: &Spec, b: &Spec| {
                 a.1 == b.1
                     && a.2 == b.2
+                    && a.3 == b.3
                     && match (a.0, b.0) {
                         (Some(x), Some(y)) => (x - y).abs() < 1e-6,
                         (None, None) => true,
                         _ => false,
                     }
             };
+            // The columns that nothing is said of get the default width and style. Ranges of
+            // `col` must not overlap (18.3.1.13), so the default fills the gaps
+            let has_default = default_width.is_some() || default_xf.is_some();
+            let mut put_col = |c0: u32, c1: u32, sp: &Spec, default: bool| {
+                let mut e = BytesStart::new("col");
+                e.push_attribute(("min", (c0 + 1).to_string().as_str()));
+                e.push_attribute(("max", (c1 + 1).to_string().as_str()));
+                if default {
+                    if let Some(dw) = default_width {
+                        e.push_attribute(("width", dw.to_string().as_str()));
+                    }
+                    if let Some(x) = default_xf {
+                        e.push_attribute(("style", x.to_string().as_str()));
+                    }
+                } else {
+                    if let Some(wd) = sp.0 {
+                        e.push_attribute(("width", wd.to_string().as_str()));
+                    }
+                    if let Some(x) = sp.3 {
+                        e.push_attribute(("style", x.to_string().as_str()));
+                    }
+                    if sp.0.is_some() {
+                        e.push_attribute(("customWidth", "1"));
+                    }
+                    if let Some(l) = sp.1 {
+                        e.push_attribute(("outlineLevel", l.to_string().as_str()));
+                    }
+                    if sp.2 {
+                        e.push_attribute(("hidden", "1"));
+                    }
+                }
+                w.write_event(Event::Empty(e)).unwrap();
+            };
             let cols: Vec<u32> = marks.into_iter().collect();
             let mut i = 0;
+            let mut next = 0u32;
             while i < cols.len() {
                 let c0 = cols[i];
                 let sp = spec(c0);
@@ -2318,21 +2368,15 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                     c1 = cols[i + 1];
                     i += 1;
                 }
-                let mut e = BytesStart::new("col");
-                e.push_attribute(("min", (c0 + 1).to_string().as_str()));
-                e.push_attribute(("max", (c1 + 1).to_string().as_str()));
-                if let Some(wd) = sp.0 {
-                    e.push_attribute(("width", wd.to_string().as_str()));
-                    e.push_attribute(("customWidth", "1"));
+                if has_default && c0 > next {
+                    put_col(next, c0 - 1, &sp, true);
                 }
-                if let Some(l) = sp.1 {
-                    e.push_attribute(("outlineLevel", l.to_string().as_str()));
-                }
-                if sp.2 {
-                    e.push_attribute(("hidden", "1"));
-                }
-                w.write_event(Event::Empty(e)).unwrap();
+                put_col(c0, c1, &sp, false);
+                next = c1 + 1;
                 i += 1;
+            }
+            if has_default && next <= 16383 {
+                put_col(next, 16383, &(None, None, false, None), true);
             }
             w.write_event(Event::End(BytesEnd::new("cols"))).unwrap();
         }
@@ -2344,6 +2388,11 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         // or have their own height (a form's empty spacer rows)
         for r in sh.row_outline.keys().chain(sh.row_hidden.iter()).chain(sh.filter_hidden.iter()).chain(sh.row_height.keys()) {
             rows.entry(*r).or_default();
+        }
+        if styles_kept {
+            for r in sh.row_xf.keys() {
+                rows.entry(*r).or_default();
+            }
         }
         for (r, cells) in rows {
             let mut row = BytesStart::new("row");
@@ -2361,6 +2410,10 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             }
             if sh.row_hidden.contains(&r) || sh.filter_hidden.contains(&r) {
                 row.push_attribute(("hidden", "1"));
+            }
+            if let Some(x) = sh.row_xf.get(&r).filter(|_| styles_kept) {
+                row.push_attribute(("s", x.to_string().as_str()));
+                row.push_attribute(("customFormat", "1"));
             }
             w.write_event(Event::Start(row)).unwrap();
             for (p, c) in cells {
@@ -2527,6 +2580,12 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         let mut body = String::from_utf8(w.into_inner().into_inner()).unwrap();
         // The `ext` elements of the sheet's `extLst`
         let mut x14_ext = String::new();
+        // phoneticPr (18.3.1.64) comes after mergeCells and before the conditional formats
+        if let Some(p) = &sh.phonetic_pr {
+            if let Some(pos) = body.rfind("</worksheet>") {
+                body.insert_str(pos, p);
+            }
+        }
         // 条件付き書式(schema では mergeCells の後・hyperlinks の前)
         if !sh.cond.is_empty() || !sh.cond_raw.is_empty() || !sh.cond_x14_raw.is_empty() {
             let mut cf = String::new();
@@ -2861,6 +2920,9 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             }
         }
         // The extension list is the last element of a worksheet
+        for e in &sh.ext_raw {
+            x14_ext.push_str(e);
+        }
         if !x14_ext.is_empty() {
             if let Some(pos) = body.rfind("</worksheet>") {
                 body.insert_str(pos, &format!("<extLst>{x14_ext}</extLst>"));

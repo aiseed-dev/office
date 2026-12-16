@@ -83,6 +83,14 @@ def main():
                 raise RuntimeError("not saved")
         except Exception as e:
             print(f"FAIL {os.path.basename(f)}: {str(e)[:120]}"); bad += 1; continue
+        # The saved file must be well-formed XML in every part
+        with zipfile.ZipFile(dst) as zz:
+            for n in zz.namelist():
+                if n.endswith((".xml", ".rels")):
+                    try:
+                        ET.fromstring(zz.read(n))
+                    except ET.ParseError as e:
+                        print(f"BAD XML {os.path.basename(f)} {n}: {e}"); bad += 1
         b, c = scan(f), scan(dst)
         lines = []
         for k, cnt in b.items():
