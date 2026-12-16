@@ -1502,7 +1502,7 @@ mod vertical_tests {
         let mut y = y0;
         let mut heights = vec![30.0f32];
         let n = ((usable - 30.0) / 10.0).floor() as usize + 2;
-        heights.extend(std::iter::repeat(10.0).take(n));
+        heights.extend(std::iter::repeat_n(10.0, n));
         for h in &heights {
             sheet.lines.push(body_line(y));
             sheet.vert_lh.push((y, *h));

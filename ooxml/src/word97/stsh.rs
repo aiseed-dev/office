@@ -127,7 +127,7 @@ impl Stsh {
                 continue;
             }
             let s = slice(d, o, cb);
-            o += cb + (cb & 1) * 0; // see below: the padding is part of cb
+            o += cb; // see below: the padding is part of cb
             st.styles.push(parse_std(istd as u16, s, cb_base));
         }
         st.resolve();

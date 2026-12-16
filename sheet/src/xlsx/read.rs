@@ -3611,10 +3611,9 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                     "notContainsBlanks" => Some(("more:blanks:0".into(), dxf)),
                     "containsErrors" => Some(("more:errors:1".into(), dxf)),
                     "notContainsErrors" => Some(("more:errors:0".into(), dxf)),
-                    "timePeriod" => match attr(e, "timePeriod").and_then(|v| book::CondPeriod::from_xlsx(&v)) {
-                        Some(p) => Some((format!("more:period:{}", p.as_xlsx()), dxf)),
-                        None => None,
-                    },
+                    "timePeriod" => attr(e, "timePeriod")
+                        .and_then(|v| book::CondPeriod::from_xlsx(&v))
+                        .map(|p| (format!("more:period:{}", p.as_xlsx()), dxf)),
                     "dataBar" => Some(("bar".into(), dxf)),
                     "colorScale" => Some(("scale".into(), dxf)),
                     "iconSet" => Some(("icons".into(), dxf)),

@@ -110,7 +110,7 @@ pub fn date_time_parts(code: &str) -> Option<(bool, bool)> {
         }
     }
     let has_time = letters.contains('h') || letters.contains('s');
-    let has_date = letters.contains(|c| matches!(c, 'y' | 'd' | 'e' | 'g')) || (letters.contains('m') && !has_time);
+    let has_date = letters.contains(['y', 'd', 'e', 'g']) || (letters.contains('m') && !has_time);
     (has_date || has_time).then_some((has_date, has_time))
 }
 

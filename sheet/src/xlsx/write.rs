@@ -1442,8 +1442,8 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             if let Value::Text(t) = &c.value {
                 let ruby = sh.phonetics.get(p).filter(|r| !r.is_empty());
                 let key = (t.clone(), ruby.cloned());
-                if !idx.contains_key(&key) {
-                    idx.insert(key, shared.len());
+                if let std::collections::hash_map::Entry::Vacant(slot) = idx.entry(key) {
+                    slot.insert(shared.len());
                     shared.push(t.clone());
                     shared_ruby.push(ruby.cloned());
                 }
@@ -2777,7 +2777,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                         // A colour that was a theme colour in the file is one again
                         let col = |c: &str| -> String {
                             match sh.theme_colors.get(c).and_then(|t| t.strip_prefix("theme:")).and_then(|t| t.split_once(':')) {
-                                Some((i, tint)) if tint.is_empty() => format!(r#"<color theme="{i}"/>"#),
+                                Some((i, "")) => format!(r#"<color theme="{i}"/>"#),
                                 Some((i, tint)) => format!(r#"<color theme="{i}" tint="{tint}"/>"#),
                                 None => format!(r#"<color rgb="FF{c}"/>"#),
                             }
@@ -3277,7 +3277,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             for sp in sh.comment_vml.values() {
                 if let Some(i) = sp.find("id=\"_x0000_s") {
                     let t = &sp[i + 12..];
-                    if let Some(n) = t[..t.find('"').unwrap_or(0)].parse::<u32>().ok() {
+                    if let Ok(n) = t[..t.find('"').unwrap_or(0)].parse::<u32>() {
                         next_id = next_id.max(n + 1);
                     }
                 }
@@ -3891,7 +3891,7 @@ fn rewrite_picture_anchor(
     sized: bool,
     cells: &Cells,
 ) -> Option<String> {
-    let name_end = text.find(|c: char| c == ' ' || c == '>')?;
+    let name_end = text.find([' ', '>'])?;
     let name = &text[1..name_end];
     let p = match name.rfind(':') {
         Some(i) => &name[..=i],

@@ -50,7 +50,7 @@ pub fn rules(pg: &PageSetup, w_mm: f32, h_mm: f32, first_of_section: bool) -> Ve
     let edge = |s: &PageBorder, margin_mm: f32| -> f32 {
         // distance of the line's outer edge from the page edge
         if b.from_text {
-            (margin_mm - (s.space_pt + total_w(&s)) * MM).max(0.0)
+            (margin_mm - (s.space_pt + total_w(s)) * MM).max(0.0)
         } else {
             s.space_pt * MM
         }

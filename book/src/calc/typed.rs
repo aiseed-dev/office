@@ -174,7 +174,7 @@ fn tokens(t: &str) -> Option<Vec<Tok>> {
 }
 
 fn ymd_serial(sys: DateSystem, y: i64, m: i64, d: i64) -> Option<f64> {
-    if !(1..=12).contains(&m) || d < 1 || y < 1900 || y > 9999 {
+    if !(1..=12).contains(&m) || d < 1 || !(1900..=9999).contains(&y) {
         return None;
     }
     if d > days_in_month_in(sys, y as i32, m as u32) as i64 {
@@ -256,7 +256,7 @@ fn ja_date(t: &str, sys: DateSystem, this_year: i64) -> Option<(f64, String)> {
             ymd_serial(sys, this_year, *m, *d).map(|n| (n, FMT_MD.to_string()))
         }
         // 2026/9 is the first of September 2026
-        [Num(y, 4), Sep(s), Num(m, _)] if matches!(s, '/' | '-' | '.') => {
+        [Num(y, 4), Sep('/' | '-' | '.'), Num(m, _)] => {
             ymd_serial(sys, *y, *m, 1).map(|n| (n, FMT_YM.to_string()))
         }
         // y/m/d with a four-digit year, any of / - .

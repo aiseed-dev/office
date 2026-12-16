@@ -2532,7 +2532,7 @@ mod comment_tests {
         let m = parse_comments(xml);
         let c = m.values().next().unwrap();
         assert_eq!(c.date.as_deref(), Some("2024-12-17T10:45:00Z"));
-        let out = comments_xml(&[c.clone()]);
+        let out = comments_xml(std::slice::from_ref(c));
         assert!(out.contains(r#"w:author="相馬" w:date="2024-12-17T10:45:00Z" w:initials="相馬""#), "{out}");
     }
 

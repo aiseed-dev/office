@@ -207,7 +207,7 @@ pub fn decompile(c: &Ctx, rgce: &[u8], extra: &[u8]) -> Result<(String, bool), S
         let base = if ptg >= 0x20 { (ptg & 0x1F) | 0x20 } else { ptg };
         match base {
             0x01 | 0x02 => return Err("shared formula or data table token inside a formula".into()),
-            0x03..=0x0E | 0x0F | 0x10 | 0x11 => {
+            0x03..=0x11 => {
                 let op = match base {
                     0x03 => "+",
                     0x04 => "-",
@@ -351,7 +351,7 @@ pub fn decompile(c: &Ctx, rgce: &[u8], extra: &[u8]) -> Result<(String, bool), S
                     c2w & 0x4000 == 0,
                 ));
             }
-            0x26 | 0x27 | 0x28 => {
+            0x26..=0x28 => {
                 // PtgMemArea, PtgMemErr, PtgMemNoMem: 4 unused bytes and the length of the
                 // sub-expression that follows in the same token list
                 r.skip(6);

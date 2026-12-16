@@ -2058,7 +2058,7 @@ impl PyCoreProps {
 
 /// A comment of a paragraph. It unpacks as `(author, text)` as the comments of a paragraph
 /// did before they had a date.
-#[pyclass(name = "Comment", module = "officework.doc")]
+#[pyclass(name = "Comment", module = "officework.doc", skip_from_py_object)]
 #[derive(Clone)]
 struct PyComment {
     c: kumihan::Comment,

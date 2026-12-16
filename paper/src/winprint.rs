@@ -118,7 +118,7 @@ pub fn dest_rows(first: u32, n: u32, src_rows: u32, dest_rows: i32) -> (i32, i32
 pub fn rgba_to_bgrx(src: &[u8], dst: &mut Vec<u8>) {
     dst.clear();
     dst.reserve(src.len());
-    for px in src.chunks_exact(4) {
+    for px in src.as_chunks::<4>().0 {
         dst.extend_from_slice(&[px[2], px[1], px[0], 0]);
     }
 }

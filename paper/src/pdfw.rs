@@ -3103,7 +3103,7 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<kumihan::Line>>(
         {
             let sect_of = |y: f32| sheet.sect_pages.iter().take_while(|(at, _)| y >= *at - 0.01).count();
             let y = starts.get(k).copied().unwrap_or(0.0);
-            let first = k == 0 || starts.get(k - 1).map_or(true, |py| sect_of(*py) != sect_of(y));
+            let first = k == 0 || starts.get(k - 1).is_none_or(|py| sect_of(*py) != sect_of(y));
             if let Some(pg) = starts.get(k).and_then(|y| sheet.setup_at(*y)).or(setup) {
                 if pg.borders.is_some() {
                     let pp = paper_of(k);

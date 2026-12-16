@@ -893,7 +893,7 @@ fn hl_string(r: &mut R) -> String {
 }
 
 fn utf16_nul(b: &[u8]) -> String {
-    let u: Vec<u16> = b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|c| *c != 0).collect();
+    let u: Vec<u16> = b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).take_while(|c| *c != 0).collect();
     String::from_utf16_lossy(&u)
 }
 
@@ -998,7 +998,6 @@ fn autofilter_rec(r: &mut R) -> Option<AutoFilterRec> {
     }
     // AFDOper (2.5.5): vt, comparison, 8 bytes of value
     let mut ops = Vec::new();
-    let mut lens = Vec::new();
     let mut raw = Vec::new();
     for _ in 0..2 {
         let vt = r.u8();
@@ -1006,10 +1005,6 @@ fn autofilter_rec(r: &mut R) -> Option<AutoFilterRec> {
         let v = r.bytes(8).to_vec();
         raw.push((vt, cmp, v));
     }
-    for (vt, ..) in &raw {
-        lens.push(if *vt == 0x06 { 0 } else { 0 });
-    }
-    let _ = lens;
     for (vt, cmp, v) in raw {
         let op = match cmp {
             1 => FilterOp::Lt,

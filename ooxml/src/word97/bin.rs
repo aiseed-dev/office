@@ -31,7 +31,7 @@ pub fn slice(d: &[u8], o: usize, n: usize) -> &[u8] {
 /// A UTF-16LE string of `n` code units at `o`.
 pub fn utf16_at(d: &[u8], o: usize, n: usize) -> String {
     let b = slice(d, o, n * 2);
-    let u: Vec<u16> = b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+    let u: Vec<u16> = b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
     String::from_utf16_lossy(&u)
 }
 
@@ -53,7 +53,7 @@ pub fn esc(s: &str) -> String {
 
 /// A Plcf ([MS-DOC] 2.2.2): `n + 1` CPs followed by `n` data items of `cb` bytes.
 /// Returns the CPs and the data slice. `lcb` is the structure's byte size.
-pub fn plcf<'a>(t: &'a [u8], fc: u32, lcb: u32, cb: usize) -> (Vec<u32>, &'a [u8]) {
+pub fn plcf(t: &[u8], fc: u32, lcb: u32, cb: usize) -> (Vec<u32>, &[u8]) {
     let d = slice(t, fc as usize, lcb as usize);
     if d.len() < 4 {
         return (vec![], &[]);

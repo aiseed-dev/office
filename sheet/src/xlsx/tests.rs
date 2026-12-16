@@ -5976,7 +5976,7 @@ mod kept_on_save {
 
     #[test]
     fn a_table_keeps_its_dxfs_calculated_columns_sort_state_buttons_and_extension() {
-        let sheet = format!(r#"<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Item</t></is></c><c r="B1" t="inlineStr"><is><t>Cost</t></is></c></row><row r="2"><c r="A2"><v>1</v></c><c r="B2"><f>A2*2</f><v>2</v></c></row></sheetData><tableParts count="1"><tablePart r:id="rId1"/></tableParts>"#);
+        let sheet = r#"<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Item</t></is></c><c r="B1" t="inlineStr"><is><t>Cost</t></is></c></row><row r="2"><c r="A2"><v>1</v></c><c r="B2"><f>A2*2</f><v>2</v></c></row></sheetData><tableParts count="1"><tablePart r:id="rId1"/></tableParts>"#.to_string();
         let table = format!(r#"{HEAD}<table xmlns="{MAIN}" id="1" name="Items" displayName="Items" ref="A1:B2" totalsRowShown="0" headerRowDxfId="1" dataDxfId="0" tableBorderDxfId="0"><autoFilter ref="A1:B2"><filterColumn colId="1" hiddenButton="1"/></autoFilter><sortState ref="A2:B2"><sortCondition ref="A2:A2"/></sortState><tableColumns count="2"><tableColumn id="1" name="Item" dataDxfId="0" dataCellStyle="Normal"/><tableColumn id="2" name="Cost" dataDxfId="1"><calculatedColumnFormula>Items[[#This Row],[Item]]*2</calculatedColumnFormula></tableColumn></tableColumns><tableStyleInfo name="TableStyleMedium2" showFirstColumn="0" showLastColumn="0" showRowStripes="1" showColumnStripes="0"/><extLst><ext uri="{{504A1905-F514-4f6f-8877-14C23A59335A}}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><x14:table altTextSummary="Items by cost"/></ext></extLst></table>"#);
         let styles = format!(r#"{FONTS}<dxfs count="2"><dxf><font><b/></font></dxf><dxf><font><i/></font></dxf></dxfs>"#);
         let src = one_sheet(&sheet, &styles, &[
@@ -6005,7 +6005,7 @@ mod kept_on_save {
     #[test]
     fn column_and_row_styles_view_options_phonetic_settings_and_sparklines_are_kept() {
         let x14 = r#"xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main""#;
-        let styles = format!(r#"{FONTS_2}"#);
+        let styles = FONTS_2.to_string();
         let sheet = format!(r#"<sheetViews><sheetView showZeros="0" view="pageBreakPreview" zoomScaleNormal="80" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols><col min="1" max="1" width="12" customWidth="1" style="1"/><col min="3" max="3" width="20" customWidth="1"/><col min="5" max="16384" width="9.5" style="1"/></cols><sheetData><row r="1" s="1" customFormat="1"><c r="A1"><v>1</v></c></row><row r="3" s="1" customFormat="1"/></sheetData><phoneticPr fontId="0" type="Hiragana"/><extLst><ext uri="{{05C60535-1F16-4fd2-B633-F4F36F0B64E0}}" {x14}><x14:sparklineGroups xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><x14:sparklineGroup lineWeight="1" xr2:uid="{{00000000-0003-0000-0000-000000000000}}"><x14:colorSeries theme="3"/><x14:sparklines><x14:sparkline><xm:f>S!A1:C1</xm:f><xm:sqref>D1</xm:sqref></x14:sparkline></x14:sparklines></x14:sparklineGroup></x14:sparklineGroups></ext></extLst>"#);
         let src = one_sheet(&sheet, &styles, &[]);
         let (_, out) = save(&src);
@@ -6046,7 +6046,7 @@ mod kept_on_save {
         let sst = format!(r#"{HEAD}<sst xmlns="{MAIN}" count="1" uniqueCount="1"><si><t>債務証券</t><rPh sb="0" eb="2"><t>サイム</t></rPh><rPh sb="2" eb="4"><t>ショウケン</t></rPh><phoneticPr fontId="8" type="noConversion"/></si></sst>"#);
         let sheet = r#"<sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row></sheetData>"#;
         let mut src_parts = vec![("xl/sharedStrings.xml", sst)];
-        let src = one_sheet(sheet, FONTS, &src_parts.drain(..).collect::<Vec<_>>());
+        let src = one_sheet(sheet, FONTS, &std::mem::take(&mut src_parts));
         let (b, out) = save(&src);
         assert_eq!(b.sheets[0].phonetics.get(&Pos::new(0, 0)).map(|s| s.as_str()), Some("サイムショウケン"));
         let s = text_of(&out, "xl/sharedStrings.xml").unwrap();

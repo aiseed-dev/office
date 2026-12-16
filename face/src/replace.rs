@@ -127,7 +127,7 @@ pub fn find_all(hay: &str, term: &str, case: bool) -> Vec<(usize, usize)> {
     while i + t.len() <= folded.len() {
         let hit = folded[i].3
             && t.iter().enumerate().all(|(k, c)| folded[i + k].0 == *c)
-            && folded.get(i + t.len()).map_or(true, |n| n.3);
+            && folded.get(i + t.len()).is_none_or(|n| n.3);
         if hit {
             out.push((folded[i].1, folded[i + t.len() - 1].2));
             i += t.len();

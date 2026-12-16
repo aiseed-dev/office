@@ -71,7 +71,7 @@ fn blip(d: &[u8], body: usize, ty: u16, inst: u16, len: usize) -> Result<(&'stat
             Ok(("tiff", slice(d, p, body + len - p).to_vec()))
         }
         0xF01F => Err("bitmap (DIB) picture".into()),
-        0xF01A | 0xF01B | 0xF01C => Err("metafile picture".into()),
+        0xF01A..=0xF01C => Err("metafile picture".into()),
         _ => Err("picture".into()),
     }
 }

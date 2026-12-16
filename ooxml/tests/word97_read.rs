@@ -66,7 +66,7 @@ fn text_and_paragraph_styles_match() {
             assert_eq!(text(x), text(y), "{n}: text of paragraph {i}");
             // the headings of these files carry no style in the file itself (LibreOffice itself
             // reads it back without the heading style)
-            if ["form", "tools", "monthly", "vertical-letter"].contains(&n) && x.style_id.as_deref().map_or(false, |s| s.starts_with("Heading")) {
+            if ["form", "tools", "monthly", "vertical-letter"].contains(&n) && x.style_id.as_deref().is_some_and(|s| s.starts_with("Heading")) {
                 continue;
             }
             let id = |p: &Paragraph| p.style_id.clone().filter(|s| s != "Normal");
@@ -126,7 +126,7 @@ fn tables_match() {
                 assert_eq!(rx.len(), ry.len(), "{n}: cells");
                 for (cx, cy) in rx.iter().zip(ry) {
                     assert_eq!(cx.col_span, cy.col_span, "{n}: span");
-                    let t = |c: &Cellbox| c.paragraphs.iter().map(|p| text(p)).collect::<Vec<_>>();
+                    let t = |c: &Cellbox| c.paragraphs.iter().map(text).collect::<Vec<_>>();
                     assert_eq!(t(cx), t(cy), "{n}: cell text");
                 }
             }

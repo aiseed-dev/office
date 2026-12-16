@@ -110,7 +110,7 @@ pub(super) fn compare(a: &Book, b: &Book) -> Vec<String> {
             }
         }
         for (p, cb) in &sb.cells {
-            if sa.cells.get(p).is_none() && (!cb.value.is_empty() || cb.formula.is_some()) {
+            if !sa.cells.contains_key(p) && (!cb.value.is_empty() || cb.formula.is_some()) {
                 d.push(format!("{n}!{}: extra {:?}", p.a1(), cb.value));
             }
         }

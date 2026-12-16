@@ -526,7 +526,7 @@ impl<'a> Builder<'a> {
         // merge edges closer than 3 twips (rounding differences between rows)
         let mut g2: Vec<i32> = Vec::new();
         for e in grid {
-            if g2.last().map_or(true, |&l| e - l > 2) {
+            if g2.last().is_none_or(|&l| e - l > 2) {
                 g2.push(e);
             }
         }
@@ -592,7 +592,6 @@ impl<'a> Builder<'a> {
                 let skip = idx(c0 as i32);
                 if skip > 0 {
                     // leading grid columns not used by this row
-                    o = o.replace("<w:trPr>", "<w:trPr>").to_string();
                     let gb = format!("<w:gridBefore w:val=\"{skip}\"/>");
                     // gridBefore belongs in trPr: insert before its closing tag
                     let at = o.rfind("</w:trPr>").unwrap();
@@ -785,9 +784,8 @@ impl<'a> Builder<'a> {
                     0x1F => rb.elem("<w:softHyphen/>"),
                     0x01 if chp.spec && !chp.data => {
                         if let Some(l) = chp.pic_loc {
-                            match self.picture(st, l) {
-                                Some(x) => rb.elem(&x),
-                                None => {}
+                            if let Some(x) = self.picture(st, l) {
+                                rb.elem(&x)
                             }
                         }
                     }
@@ -817,7 +815,7 @@ impl<'a> Builder<'a> {
                     }
                     c if c < 0x20 => {}
                     c => {
-                        let ins = st.fields.last().map_or(false, |f| f.instr);
+                        let ins = st.fields.last().is_some_and(|f| f.instr);
                         rb.set_instr(ins);
                         rb.text.push(c);
                         if ins {
@@ -1218,10 +1216,8 @@ fn hyperlink(code: &str) -> Option<(String, String)> {
                     url = v;
                 }
             }
-            '\\' => {
-                if it.peek() == Some(&'l') {
-                    next_is_anchor = true;
-                }
+            '\\' if it.peek() == Some(&'l') => {
+                next_is_anchor = true;
             }
             _ => {}
         }
