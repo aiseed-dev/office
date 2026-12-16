@@ -4,7 +4,7 @@
 # PyPI 側に登録する値:
 #   PyPI Project Name : officework
 #   Owner             : aiseed-dev
-#   Repository name   : officework
+#   Repository name   : office
 #   Workflow name     : publish-pypi.yml
 #   Environment name  : pypi
 #
