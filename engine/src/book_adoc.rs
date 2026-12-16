@@ -416,6 +416,32 @@ fn merges_of(t: &Table) -> Vec<(Pos, Pos)> {
 #[cfg(test)]
 #[allow(non_snake_case)]
 mod tests {
+    /// A chart made through Python (shapes with a chart part and one that holds the chart)
+    /// is still a chart after the workbook text is read again, so that saving it as xlsx
+    /// writes a chart part and not plain shapes
+    #[test]
+    fn a_chart_survives_the_workbook_text() {
+        let mut b = book::Book::new();
+        b.sheets[0].set(book::Pos::new(0, 0), book::Cell::input("1"));
+        let spec = book::ChartSpec {
+            kind: "line".into(),
+            title: Some("A | B \"x\"".into()),
+            series: vec![book::ChartSeries {
+                val: Some(book::ChartData { f: "Sheet1!$A$1:$A$3".into(), numeric: true, cache: vec![Some("1".into()), None, Some("3".into())], fmt: None }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        b.sheets[0].shapes_new.push(book::SheetShape { kind: "rect".into(), at: book::Pos::new(2, 2), chart_part: 1, chart: Some(Box::new(spec.clone())), ..Default::default() });
+        b.sheets[0].shapes_new.push(book::SheetShape { kind: "line".into(), at: book::Pos::new(3, 3), chart_part: 1, ..Default::default() });
+        let text = super::write(&b);
+        let (back, _) = super::parse(&text).unwrap();
+        let sh = &back.sheets[0].shapes;
+        assert_eq!(sh.len(), 2, "{text}");
+        assert!(sh.iter().all(|s| s.chart_part == 1));
+        assert_eq!(sh.iter().filter_map(|s| s.chart.as_deref()).collect::<Vec<_>>(), vec![&spec]);
+    }
+
     /// The look file of a workbook text: the named format, the folder's standard, and the old
     /// forms (`名前.tmpl.adoc` beside the file, the lone `.tmpl.adoc`)
     #[test]

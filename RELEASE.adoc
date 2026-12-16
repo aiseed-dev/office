@@ -1,3 +1,32 @@
+= officework 0.13.0 and aiseed office 0.1.0-alpha.14
+
+日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
+
+To try it: the engine installs with `pip install officework`. The app (aiseed
+office) is on https://github.com/aiseed-dev/office/releases[GitHub Releases].
+
+This is the engine release after 0.12.0 and the app release after
+0.1.0-alpha.13.
+
+App 0.1.0-alpha.14 keeps more of an xlsx when you open it and save it again.
+
+* A chart sheet stays a chart sheet, and its chart is carried as it was.
+  Before, it became an empty worksheet.
+* Conditional formatting keeps "stop if true", the borders and other parts of
+  its formats, the rules that only Excel 2010 and later write (icon sets and
+  data bars with their own settings) and the rules this app does not read.
+* Tables keep the formats of their columns and rows, calculated columns,
+  totals row formulas, sort settings and filter buttons.
+* A sheet keeps its ignored errors (the green triangles you turned off),
+  column and row formats, view options, the phonetic settings and sparklines.
+* The theme keeps its format scheme, and a furigana keeps its parts (which
+  characters each reading belongs to) while the reading is not changed.
+
+Engine 0.13.0 has these changes for Python:
+
+* A chart added with `add_chart` stays a chart in a `.sheet.adoc`. Before, it
+  became plain shapes after saving to a `.sheet.adoc` and opening it again.
+
 = officework 0.12.0 and aiseed office 0.1.0-alpha.13
 
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
@@ -475,6 +504,15 @@ The gaps listed for 0.9.0 were not checked again one by one for this release.
   count of two more forms matches Excel (all 27 vertical-text workbooks checked).
 * Rotated cell text (for example 45 degrees) keeps its runs on one slanted line
   instead of overlapping.
+* Editing a cell in the spreadsheet follows Euro-Office: the editor grows to the right
+  and then wraps downward, the caret, the selection and the converted-text underline of
+  the input method show in the cell and in the formula bar, and the candidate window
+  opens under the caret. Typing over a cell lets the arrow keys end the entry; F2 or a
+  click makes them move the caret.
+* What you type becomes a number, date or time as in Excel: `2026/9/5`, `9/5`,
+  `令和8年9月5日`, `R8.9.5`, `10時30分`, `¥1,000`, `50%`, full-width digits; `inf` and
+  `nan` stay text; a leading apostrophe keeps text.
+* Rotated cell text on the screen is a picture drawn as the print draws it.
 * In the spreadsheet screen, a wrapped cell breaks and steps its lines as it
   prints, and rotated text is laid along its slant.
 * Printing works on Windows: File > Print and `print_out` list the printers of Windows
@@ -483,5 +521,3 @@ The gaps listed for 0.9.0 were not checked again one by one for this release.
 * Vertical Word documents print closer to Word: a header or footer no longer pushes
   the body of a vertical section down, and bold Yu Mincho advances 0.982 em a
   character in a column (certificate titles with letter spacing).
-* Upright text in the text boxes of a vertical page stands on the right baseline and
-  in a column as wide as Word's (3 grid pitches for a 24 pt line).

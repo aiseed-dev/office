@@ -57,6 +57,11 @@ pub const FIELDS: &[(&str, &str)] = &[
     // The shape's own name (`xdr:cNvPr name`), which a template names a
     // picture's place by
     ("name", "name"),
+    // The number that ties the shapes drawn for one chart together (0: not a chart)
+    ("chart_part", "chart-part"),
+    // The chart the first of those shapes stands for: `kind=bar dir=col title="Sales"`. Its
+    // series follow as `chart-series` rows (they are not a field of their own)
+    ("chart", "chart"),
 ];
 
 /// Fields of `SheetShape` that are deliberately not carried, with the reason.
@@ -65,11 +70,6 @@ pub const FIELDS: &[(&str, &str)] = &[
 /// an ordinary shape, so it reads back as one (kept = false).
 pub const NOT_CARRIED: &[(&str, &str)] = &[
     ("kept", "display copy of a kept object"),
-    // A chart made through the engine's Python: the shapes drawn for it are carried as
-    // ordinary shapes; only an xlsx save turns them into a chart part, so a book that
-    // went through this table saves them as shapes.
-    ("chart_part", "marks the shapes drawn for a chart; only the xlsx writer uses it"),
-    ("chart", "the chart description the xlsx writer saves in place of the drawn shapes"),
 ];
 
 /// 1つの図形を (項目, 値) の並びにする。**既定のままの欄は出しません。**
@@ -142,13 +142,145 @@ pub fn to_rows(s: &SheetShape) -> Vec<(&'static str, String)> {
         let v: Vec<String> = s.adj.iter().map(|(n, v)| format!("{n}={}", num(*v))).collect();
         put("adj", v.join(" "));
     }
+    if s.chart_part != 0 {
+        put("chart_part", s.chart_part.to_string());
+    }
+    if let Some(c) = &s.chart {
+        put("chart", chart_head(c));
+        for ser in &c.series {
+            out.push(("chart-series", chart_series(ser)));
+        }
+    }
     out
+}
+
+/// Quotes a value that has a space, and writes `%`, `"`, `|`, `;` and a line break in the
+/// percent form (`%25`, `%22`, `%7C`, `%3B`, `%0A`), so that a value is one word of `k=v k="v w"`
+fn enc(v: &str) -> String {
+    quote(&enc_cell(v))
+}
+
+fn quote(e: &str) -> String {
+    if e.contains(' ') || e.is_empty() { format!("\"{e}\"") } else { e.to_string() }
+}
+
+fn dec(v: &str) -> String {
+    v.replace("%0A", "\n").replace("%3B", ";").replace("%7C", "|").replace("%22", "\"").replace("%25", "%")
+}
+
+/// The chart itself: `kind=bar dir=col grouping=clustered title="Sales" x-title=Month
+/// y-title=Yen legend=r style=2 hole=50`. A part that is not set is left out
+fn chart_head(c: &book::ChartSpec) -> String {
+    let mut w: Vec<String> = vec![format!("kind={}", enc(&c.kind))];
+    for (k, v) in [("dir", &c.bar_dir), ("grouping", &c.grouping)] {
+        if !v.is_empty() {
+            w.push(format!("{k}={}", enc(v)));
+        }
+    }
+    for (k, v) in [("title", &c.title), ("x-title", &c.x_title), ("y-title", &c.y_title), ("legend", &c.legend)] {
+        if let Some(v) = v {
+            w.push(format!("{k}={}", enc(v)));
+        }
+    }
+    if let Some(v) = c.style {
+        w.push(format!("style={v}"));
+    }
+    if c.hole_size != 0 {
+        w.push(format!("hole={}", c.hole_size));
+    }
+    w.join(" ")
+}
+
+fn read_chart_head(v: &str) -> book::ChartSpec {
+    let mut c = book::ChartSpec::default();
+    for (k, v) in fmt_pairs(v) {
+        let v = dec(&v);
+        match k.as_str() {
+            "kind" => c.kind = v,
+            "dir" => c.bar_dir = v,
+            "grouping" => c.grouping = v,
+            "title" => c.title = Some(v),
+            "x-title" => c.x_title = Some(v),
+            "y-title" => c.y_title = Some(v),
+            "legend" => c.legend = Some(v),
+            "style" => c.style = v.parse().ok(),
+            "hole" => c.hole_size = v.parse().unwrap_or(0),
+            _ => {}
+        }
+    }
+    c
+}
+
+/// A series: `title=Sheet1!$B$1 title-text=Sales cat=Sheet1!$A$2:$A$4 val=Sheet1!$B$2:$B$4`,
+/// each reference followed by `NAME-cache` (the values it had, joined by `;`, an empty one for a
+/// blank cell) and `NAME-fmt`. `n` tells the references of numbers from the ones of text:
+/// `val-n=1`
+fn chart_series(s: &book::ChartSeries) -> String {
+    let mut w: Vec<String> = Vec::new();
+    if let Some(t) = &s.title_text {
+        w.push(format!("title-text={}", enc(t)));
+    }
+    for (name, d) in [("title", &s.title), ("cat", &s.cat), ("val", &s.val), ("x", &s.x), ("size", &s.size)] {
+        let Some(d) = d else { continue };
+        w.push(format!("{name}={}", enc(&d.f)));
+        if d.numeric {
+            w.push(format!("{name}-n=1"));
+        }
+        if let Some(f) = &d.fmt {
+            w.push(format!("{name}-fmt={}", enc(f)));
+        }
+        if !d.cache.is_empty() {
+            let cells: Vec<String> = d.cache.iter().map(|c| c.as_deref().map(enc_cell).unwrap_or_default()).collect();
+            w.push(format!("{name}-cache={}", quote(&cells.join(";"))));
+        }
+    }
+    w.join(" ")
+}
+
+/// A cached value: its own `%` forms, as `enc` writes them, without the quotes (a space is
+/// kept, the whole list is quoted by the caller)
+fn enc_cell(v: &str) -> String {
+    v.replace('%', "%25").replace('"', "%22").replace('|', "%7C").replace(';', "%3B").replace('\n', "%0A")
+}
+
+fn read_chart_series(v: &str) -> book::ChartSeries {
+    let pairs: Vec<(String, String)> = fmt_pairs(v);
+    let get = |k: &str| pairs.iter().find(|(a, _)| a == k).map(|(_, b)| b.as_str());
+    let data = |name: &str| -> Option<book::ChartData> {
+        let f = dec(get(name)?);
+        let cache: Vec<Option<String>> = match get(&format!("{name}-cache")) {
+            Some(c) => c
+                .split(';')
+                .map(|x| if x.is_empty() { None } else { Some(dec(x)) })
+                .collect(),
+            None => Vec::new(),
+        };
+        Some(book::ChartData {
+            f,
+            numeric: get(&format!("{name}-n")) == Some("1"),
+            cache,
+            fmt: get(&format!("{name}-fmt")).map(dec),
+        })
+    };
+    book::ChartSeries {
+        title: data("title"),
+        title_text: get("title-text").map(dec),
+        cat: data("cat"),
+        val: data("val"),
+        x: data("x"),
+        size: data("size"),
+    }
 }
 
 /// (項目, 値) の並びから図形を組み立てる。**知らない項目は飛ばします。**
 pub fn from_rows(rows: &[(String, String)]) -> SheetShape {
     let mut s = SheetShape::default();
     for (label, v) in rows {
+        if label == "chart-series" {
+            // The series follow the `chart` row; one that comes first still has its chart
+            s.chart.get_or_insert_with(Default::default).series.push(read_chart_series(v));
+            continue;
+        }
         let Some((key, _)) = FIELDS.iter().find(|(_, l)| l == label) else { continue };
         let yes = v.eq_ignore_ascii_case("true");
         match *key {
@@ -178,6 +310,15 @@ pub fn from_rows(rows: &[(String, String)]) -> SheetShape {
             "text" => s.text = Some(v.clone()),
             "field" => s.field = Some(v.clone()),
             "name" => s.name = Some(v.clone()),
+            "chart_part" => s.chart_part = v.parse().unwrap_or(0),
+            "chart" => {
+                let head = read_chart_head(v);
+                let c = s.chart.get_or_insert_with(Default::default);
+                // Keep the series that came before the head
+                let series = std::mem::take(&mut c.series);
+                **c = head;
+                c.series = series;
+            }
             "fill_grad" => s.fill_grad = read_gradient(v),
             "text_fmt" => s.text_fmt = read_text_fmt(v),
             "spark_marks" => s.spark_marks = read_spark(v),
@@ -537,6 +678,51 @@ mod tests {
         let back = from_rows(&rows);
         assert_eq!(back.to, s.to, "右下のアンカーが往復しない");
         assert_eq!(back.adj, s.adj, "調整値が往復しない");
+    }
+
+    fn a_chart() -> book::ChartSpec {
+        let col = |f: &str, numeric: bool, cache: &[Option<&str>]| book::ChartData {
+            f: f.into(),
+            numeric,
+            cache: cache.iter().map(|c| c.map(|x| x.to_string())).collect(),
+            fmt: numeric.then(|| "#,##0".to_string()),
+        };
+        book::ChartSpec {
+            kind: "bar".into(),
+            bar_dir: "col".into(),
+            grouping: "clustered".into(),
+            title: Some("Sales by month".into()),
+            x_title: Some("Month".into()),
+            y_title: None,
+            legend: Some("r".into()),
+            style: Some(2),
+            hole_size: 0,
+            series: vec![
+                book::ChartSeries {
+                    title: Some(col("'Sales 1'!$B$1", false, &[Some("Tokyo")])),
+                    title_text: None,
+                    cat: Some(col("'Sales 1'!$A$2:$A$4", false, &[Some("Jan; \"1\""), None, Some("a|b %")])),
+                    val: Some(col("'Sales 1'!$B$2:$B$4", true, &[Some("10"), Some("20.5"), None])),
+                    x: None,
+                    size: None,
+                },
+                book::ChartSeries { title_text: Some("Osaka west".into()), val: Some(col("S!$C$2:$C$4", true, &[])), ..Default::default() },
+            ],
+        }
+    }
+
+    /// A chart made through Python survives the shape table: the part number, the chart and
+    /// its series (references, cached values, formats, titles)
+    #[test]
+    fn a_chart_and_its_drawn_shapes_go_and_come_back() {
+        let frame = SheetShape { kind: "rect".into(), chart_part: 3, chart: Some(Box::new(a_chart())), ..Default::default() };
+        let piece = SheetShape { kind: "rect".into(), chart_part: 3, text: Some("piece".into()), ..Default::default() };
+        for sp in [frame, piece] {
+            let rows: Vec<(String, String)> =
+                to_rows(&sp).into_iter().map(|(k, v)| (k.to_string(), v)).collect();
+            assert!(rows.iter().any(|(k, v)| k == "chart-part" && v == "3"), "{rows:?}");
+            assert_eq!(from_rows(&rows), sp, "{rows:?}");
+        }
     }
 
     #[test]

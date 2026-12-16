@@ -110,6 +110,17 @@ pub const WATCHED: &[(&str, Watch)] = &[
     ("dim", Watch::Skip("読んだときの大きさ。中身から作り直る")),
     ("seen", Watch::Skip("読んだときの大きさ。中身から作り直る")),
     ("cse", Watch::Skip("昔ながらの配列数式の跡。式から作り直る")),
+    ("chartsheet", Watch::Skip("xlsx のグラフシートの印。xlsx の保存だけが使う")),
+    ("cond_raw", Watch::Skip("xlsx の条件付き書式のうち、読めなかった規則の原文。xlsx の保存だけが使う")),
+    ("cond_x14_raw", Watch::Skip("xlsx の Excel 2010 以降の条件付き書式の原文。xlsx の保存だけが使う")),
+    ("ignored_errors", Watch::Skip("xlsx の無視するエラーの原文。xlsx の保存だけが使う")),
+    ("col_xf", Watch::Skip("xlsx の列の書式の番号。原本の据え置きに使う物で、adoc は書式を名前で持つ")),
+    ("default_col_xf", Watch::Skip("xlsx の列の既定の書式の番号。原本の据え置きに使う物")),
+    ("row_xf", Watch::Skip("xlsx の行の書式の番号。原本の据え置きに使う物")),
+    ("view_extra", Watch::Skip("xlsx の表示のオプションの原文。xlsx の保存だけが使う")),
+    ("phonetic_pr", Watch::Skip("xlsx のふりがなの設定の原文。xlsx の保存だけが使う")),
+    ("ext_raw", Watch::Skip("xlsx の拡張(スパークラインなど)の原文。xlsx の保存だけが使う")),
+    ("table_keep", Watch::Skip("xlsx のテーブルの、読めなかった設定の原文。xlsx の保存だけが使う")),
 ];
 
 /// 見張り方 — この持ち物を**どこへ持つか**。

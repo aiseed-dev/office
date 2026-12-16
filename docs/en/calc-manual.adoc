@@ -172,6 +172,14 @@ You can rebind in settings.toml: `key.bold = "alt-b"` replaces the default keys 
 
 // keys:gen:end
 
+=== Typing into a cell
+
+* Select a cell and start typing: what you type replaces the content. While you type, the arrow keys end the entry and move to the next cell.
+* Press F2, double-click the cell, or click in the text: the cell is in edit mode. The arrow keys move the caret, and Up and Down move between lines.
+* The cell grows to the right as the text passes its width, and wraps and grows downward at the edge of the sheet. A wrapped cell, or text with a line break (Alt+Enter), keeps the cell's width and grows downward. The formula bar shows the same text and the same caret.
+* The text of an input method (Japanese conversion) shows underlined at the caret, and the candidate window opens under the caret.
+* What you type becomes a number, a date or a time when it reads as one: `2026/9/5`, `9/5`, `2026年9月5日`, `令和8年9月5日`, `R8.9.5`, `10:30`, `10時30分`, `50%`, `¥1,000`, `1,000`, and the same in full-width characters. A cell in General format takes the matching number format. `007` becomes 7 (put an apostrophe first, `'007`, to keep it as text), and a cell in Text format keeps what you type. Dates before 1900 stay text.
+
 === Mouse
 
 * Click to select, drag to select a range, Shift+click to extend from the anchor
@@ -793,6 +801,8 @@ Configure on the Layout tab, then File > Print sends the pages to a printer of t
 * A .sheet.adoc holds the cell contents and formulas. Column widths, row heights, cell formats and page setup go in a format file (`書式/name.tmpl.adoc` in the same folder). A workbook that starts with `:書式: name` uses that format, and one that names nothing uses `書式/標準.tmpl.adoc`. A workbook sees only the formats of its own folder. The old forms are still read: `:template: name`, `name.tmpl.adoc` beside the workbook, and the only `.tmpl.adoc` of a folder
 * A format file counts its column widths in digits of the standard font, and says how wide one digit was in its header: `:digit-width-px: 7` (pixels per digit; a whole number from 1 to 64). The app always writes it. A format file without it is read as 7 pixels, on every computer and in every language, so the same file gives the same column widths everywhere. An xlsx file does not use it: it takes the digit width from its own standard font
 * Original parts (charts, shapes, themes, XML we don't understand) are *carried over as-is*
+* Opening an xlsx and saving it again keeps what the app read: chart sheets, conditional formatting (stop if true, the borders of a format, the rules of Excel 2010 and later), the formats and calculated columns of tables, ignored errors, column and row formats, view options, sparklines, the furigana of a cell and the theme. What the app regenerates is the position of the selected cell, the hints Excel recalculates (the calculation chain, the used range) and the text formatting inside a comment
+* A chart made with Python (`add_chart`) goes into a .sheet.adoc as shapes of the shapes table. The items `chart-part` (the number that ties the drawn shapes of one chart together), `chart` (the chart as `kind=bar dir=col grouping=clustered title="Sales" legend=r`) and one `chart-series` row per series (`title=…`, `cat=…`, `val=…`, each with `-cache`, `-fmt` and `-n=1` for numbers) are written for it. The cached values are joined with `;`, and `%`, `"`, `|`, `;` and a line break in a value are written as `%25`, `%22`, `%7C`, `%3B` and `%0A`. An xlsx saved from that workbook has a real chart
 * Unsaved changes show in the status bar, and quitting asks "save and quit?"
 
 == All commands
