@@ -419,11 +419,13 @@ pub(super) fn has_persons(book: &Book) -> bool {
     book.sheets.iter().any(|s| s.comments.values().any(|t| !t.entries.is_empty()))
 }
 
-pub(super) fn patch_book_rels(rels: &str, rids: &[Option<String>], n_sheets: usize, persons: bool) -> String {
+pub(super) fn patch_book_rels(rels: &str, rids: &[Option<String>], n_sheets: usize, persons: bool, chart: &[bool]) -> String {
     let mut inner = String::new();
     for (id, ty, target, ext) in parse_rels(rels) {
         let at = rids.iter().take(n_sheets).position(|r| r.as_deref() == Some(id.as_str()));
         let (ty, target) = match at {
+            // A chart sheet is carried as it was (its part is not written again)
+            Some(k) if chart.get(k) == Some(&true) => (ty, target),
             // 書き出す並びの番号へ。中身も worksheet として書くので型も揃える
             Some(k) => (format!("{RNS}/worksheet"), format!("worksheets/sheet{}.xml", k + 1)),
             // `<sheet>` から指されていないシートの項は落とす。
@@ -1206,6 +1208,9 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
     }
     // 原本の部品と、各シートの引き継ぎ要素(印刷まわり・図形)を先に読む
     let mut carried: Vec<(String, Vec<u8>)> = Vec::new();
+    // Chart sheets are carried over only when there is an original file to carry them from
+    let chart_kept: Vec<bool> = book.sheets.iter().map(|s| s.chartsheet && original.is_some()).collect();
+    let any_chart = chart_kept.iter().any(|&c| c);
     let mut sheet_extras: Vec<String> = Vec::new();
     // [Content_Types] とシートの rels は「そのまま」ではなく、
     // リンク・コメントのぶんを織り込んで作り直す
@@ -1388,7 +1393,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 if name == "xl/_rels/workbook.xml.rels" {
                     // 本体は並び順の番号で書き出すので、的もそこへ向け直す
                     let s = String::from_utf8_lossy(&buf).to_string();
-                    let fixed = patch_book_rels(&s, &orig_rids, book.sheets.len(), has_persons(book));
+                    let fixed = patch_book_rels(&s, &orig_rids, book.sheets.len(), has_persons(book), &chart_kept);
                     carried.push((name, fixed.into_bytes()));
                     continue;
                 }
@@ -1551,6 +1556,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
     };
 
     let overrides: String = (1..=book.sheets.len())
+        .filter(|i| !chart_kept[i - 1])
         .map(|i| format!(r#"<Override PartName="/xl/worksheets/sheet{i}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>"#))
         .collect();
     // このアプリで挿した画像(グラフ)の部品。原本に drawing のあるシートは
@@ -1838,7 +1844,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 || part == "/xl/metadata.xml"
                 || (orig_ct.is_some()
                     && (part.starts_with("/xl/worksheets/")
-                        || part.starts_with("/xl/chartsheets/")
+                        || (part.starts_with("/xl/chartsheets/") && !any_chart)
                         // The original theme's declaration goes with its part (above)
                         || (part.starts_with("/xl/theme/") && is_book_theme(part.trim_start_matches('/')))))
         });
@@ -2140,6 +2146,9 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
     }
 
     for (i, sh) in book.sheets.iter().enumerate() {
+        if chart_kept[i] {
+            continue;
+        }
         let mut w = Writer::new(Cursor::new(Vec::new()));
         let mut ws = BytesStart::new("worksheet");
         ws.push_attribute(("xmlns", NS));

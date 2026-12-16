@@ -1089,6 +1089,10 @@ pub struct Sheet {
     /// 読んだ値をそのまま持ち、保存でそのまま返す。theme 指定の色は
     /// 拾えない(そのときは色なし)
     pub tab_color: Option<String>,
+    /// The sheet is a chart sheet of the xlsx it was read from (`xl/chartsheets/`).
+    /// Its content is not read into the model: the part, its drawing and its chart
+    /// are carried over byte for byte when the same file is saved
+    pub chartsheet: bool,
     /// シートの保護(xlsx の sheetProtection)。**パスワードは掛けない** —
     /// 掛けた振りもしない(writer の保護と同じ正直な作法)。
     /// 効き目はアプリが守る: 保護中は編集を堰き止める

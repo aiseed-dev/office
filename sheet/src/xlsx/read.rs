@@ -3195,6 +3195,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
         let name = names.get(i).cloned().unwrap_or_else(|| format!("Sheet{}", i + 1));
         let mut sh = parse_sheet(&s, &shared, &rubies, &shared_run_list, &styles, &name, &mut rep);
         sh.hidden = hiddens.get(i).copied().unwrap_or(false);
+        sh.chartsheet = path.starts_with("xl/chartsheets/");
         // The sheet's AutoFilter: its criteria and the last sort. The rows it hides move from
         // `row_hidden` to `filter_hidden`, which the screen works out again from the criteria
         if s.contains("<autoFilter") {

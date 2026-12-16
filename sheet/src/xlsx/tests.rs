@@ -5809,3 +5809,77 @@ mod smartart_tests {
         assert_eq!(b2.sheets[0].shapes[0].dx_px, old);
     }
 }
+
+/// What a received xlsx keeps when it is opened and saved again (beta condition 1)
+#[cfg(test)]
+mod kept_on_save {
+    use super::*;
+
+    pub(super) const HEAD: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#;
+    const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+    /// A zip of the given parts, with the package rels and `[Content_Types].xml` added
+    pub(super) fn pack(parts: &[(&str, String)]) -> Vec<u8> {
+        let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let o: zip::write::FileOptions<'_, ()> = Default::default();
+        for (n, d) in parts {
+            out.start_file(*n, o).unwrap();
+            out.write_all(d.as_bytes()).unwrap();
+        }
+        out.finish().unwrap().into_inner()
+    }
+
+    pub(super) fn text_of(zip_bytes: &[u8], name: &str) -> Option<String> {
+        let mut z = zip::ZipArchive::new(Cursor::new(zip_bytes)).unwrap();
+        let mut s = String::new();
+        z.by_name(name).ok()?.read_to_string(&mut s).ok()?;
+        Some(s)
+    }
+
+    pub(super) fn save(src: &[u8]) -> (Book, Vec<u8>) {
+        let (b, _) = crate::xlsx::read(Cursor::new(src.to_vec())).unwrap();
+        let mut out = Vec::new();
+        crate::xlsx::write_with(&b, Some(Cursor::new(src.to_vec())), Cursor::new(&mut out)).unwrap();
+        (b, out)
+    }
+
+    /// One worksheet and one chart sheet whose drawing holds a chart
+    #[test]
+    fn a_chart_sheet_stays_a_chart_sheet_with_its_chart() {
+        let chart = format!(r#"{HEAD}<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart><c:plotArea><c:barChart/></c:plotArea></c:chart></c:chartSpace>"#);
+        let parts = vec![
+            ("[Content_Types].xml", format!(r#"{HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/chartsheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.chartsheet+xml"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/><Override PartName="/xl/charts/chart1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/></Types>"#)),
+            ("_rels/.rels", format!(r#"{HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>"#)),
+            ("xl/workbook.xml", format!(r#"{HEAD}<workbook xmlns="{MAIN}" xmlns:r="{REL}"><sheets><sheet name="Data" sheetId="1" r:id="rId1"/><sheet name="Graph" sheetId="2" r:id="rId2"/></sheets></workbook>"#)),
+            ("xl/_rels/workbook.xml.rels", format!(r#"{HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{REL}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{REL}/chartsheet" Target="chartsheets/sheet1.xml"/></Relationships>"#)),
+            ("xl/worksheets/sheet1.xml", format!(r#"{HEAD}<worksheet xmlns="{MAIN}"><sheetData><row r="1"><c r="A1"><v>3</v></c></row></sheetData></worksheet>"#)),
+            ("xl/chartsheets/sheet1.xml", format!(r#"{HEAD}<chartsheet xmlns="{MAIN}" xmlns:r="{REL}"><sheetViews><sheetView workbookViewId="0" zoomToFit="1"/></sheetViews><drawing r:id="rId1"/></chartsheet>"#)),
+            ("xl/chartsheets/_rels/sheet1.xml.rels", format!(r#"{HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{REL}/drawing" Target="../drawings/drawing1.xml"/></Relationships>"#)),
+            ("xl/drawings/drawing1.xml", format!(r#"{HEAD}<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="9000000" cy="6000000"/><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="Chart 1"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="{REL}" r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:absoluteAnchor></xdr:wsDr>"#)),
+            ("xl/drawings/_rels/drawing1.xml.rels", format!(r#"{HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{REL}/chart" Target="../charts/chart1.xml"/></Relationships>"#)),
+            ("xl/charts/chart1.xml", chart.clone()),
+        ];
+        let src = pack(&parts);
+        let (b, out) = save(&src);
+        assert!(!b.sheets[0].chartsheet);
+        assert!(b.sheets[1].chartsheet, "the chart sheet was not recognised");
+        for (n, d) in &parts {
+            if n.starts_with("xl/chart") || n.starts_with("xl/drawings") {
+                assert_eq!(text_of(&out, n).as_deref(), Some(d.as_str()), "{n} changed");
+            }
+        }
+        let rels = text_of(&out, "xl/_rels/workbook.xml.rels").unwrap();
+        assert!(rels.contains(r#"Target="chartsheets/sheet1.xml""#) && rels.contains("/chartsheet\""), "{rels}");
+        assert!(rels.contains(r#"Target="worksheets/sheet1.xml""#), "{rels}");
+        assert!(text_of(&out, "xl/worksheets/sheet2.xml").is_none(), "an empty worksheet was written for it");
+        let ct = text_of(&out, "[Content_Types].xml").unwrap();
+        assert_eq!(ct.matches("/xl/chartsheets/sheet1.xml").count(), 1, "{ct}");
+        assert_eq!(ct.matches("/xl/worksheets/sheet1.xml").count(), 1, "{ct}");
+        assert_eq!(ct.matches("/xl/worksheets/sheet2.xml").count(), 0, "{ct}");
+        let (again, _) = crate::xlsx::read(Cursor::new(out)).unwrap();
+        assert_eq!(again.sheets.len(), 2);
+        assert!(again.sheets[1].chartsheet);
+        assert_eq!(again.sheets[1].name, "Graph");
+    }
+}
