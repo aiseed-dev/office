@@ -8,15 +8,47 @@ It is in the Insert tab.
 
 It lets you choose a symbol that you cannot type with the keys and inserts it.
 
-== Dialog
+== The Insert symbol menu
 
-You choose a category, then choose a character cell.
+The button opens a menu of 25 symbols. Clicking a symbol inserts it.
 
-* *Category*: recently used characters, and lists by group
-* *Type Unicode*: you can type the code number directly (for example, typing `3012` gives `〒`)
+* The symbols you used recently come first, newest first. The rest are filled with the default symbols
+* In the Japanese interface the defaults are 〒 ※ ㈱ ㈲ № 〆 ① ② ③ ④ ⑤ ℃ ± × ÷ → ← ↑ ↓ … ・ 「 」 ○ ●. In the other languages they are the same 25 as in Euro-Office
+* *More symbols* at the bottom opens the Symbol window
 
-**There is no choice of font.** In Word you can choose a font for each character,
-but here the character is inserted in the font of the document.
+== The Symbol window
+
+It has a *Symbols* tab and a *Special characters* tab. The window is 448 × 458 pixels. You move it by dragging the title bar.
+
+=== Symbols tab
+
+* *Font*: choose from the list. Typing narrows the list. The cells show only the characters that the chosen font really has
+* *Range*: the list of Unicode blocks (Basic Latin, CJK Symbols and Punctuation and so on, 273 in all). The names stay in English. Choosing one jumps to the start of that block
+* *Cells*: 13 in a row, 4 rows visible. Scroll with the scroll bar or the mouse wheel. A click selects a symbol and a double-click inserts it
+* *Recently used symbols*: up to 36. A click selects and a double-click inserts
+* *Unicode HEX value*: shows the code of the selected symbol in 5 digits. Typing a code selects that symbol (for example `3012` gives `〒`). A code that the font does not have is kept in the field and selects no cell
+* *Insert*: inserts the selected symbol. The window stays open
+* *Close*: closes the window
+
+The arrow keys move the selection, Enter inserts and Esc closes.
+
+=== Special characters tab
+
+A list of 17 characters. A click selects one and a double-click or *Insert* inserts it. A special character does not change the font.
+
+Em dash, en dash, non-breaking hyphen, em space, en space, 1/4 em space, non-breaking space, copyright sign, registered sign, trademark sign, section sign, paragraph sign, ellipsis, single opening quote, single closing quote, double opening quote, double closing quote
+
+In Writer the list has a column with the shortcut keys.
+
+== Writer and Calc
+
+* Writer: the window stays open while you edit the document. A symbol is inserted in the chosen font. One insert is one step of Undo
+* Calc: the window is modal, so the sheet cannot be used while it is open. Only the character goes into the cell editor and the font does not change. The font only decides the shapes drawn in the cells. Press Enter afterwards to commit
+* Calc does not open the window when the cell is protected
+
+== Shortcut keys (Writer)
+
+The special characters can be inserted without the window. The keys are listed in the Writer manual.
 
 == From a program
 

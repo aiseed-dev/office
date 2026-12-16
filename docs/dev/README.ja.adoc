@@ -102,7 +102,11 @@ face / ui / ops → エンジン(engine / sheet / ooxml / lang)。
 * **4つの面の対応。** 意味の単位1つに AsciiDoc・リボン・HTML/CSS・Flet が
   対応する(見張りは engine の試験)
 * **生成物に手で書かない。** face/src/ribbon*.rs は gen_ribbon.py が起こす。
-  lang/src/i18n_*.rs は ui/gen_lang.py と tools/i18n_*.py が世話をする
+  lang/src/i18n_*.rs は ui/gen_lang.py と tools/i18n_*.py が世話をする。
+  face/src/unicode_blocks.rs は tools/gen_unicode_blocks.py が起こす
+* **記号のウィンドウは1つ。** 状態と動きは `face::symbols`(gpui を持たない)、画面は
+  `ui::symboldlg`、writer と calc は `Host` を実装して受け口だけを持つ
+  (`writer/src/symbols.rs`、`calc/src/symboldlg.rs`)
 
 == 検査 — 何を回すか
 

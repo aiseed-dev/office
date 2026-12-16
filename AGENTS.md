@@ -209,6 +209,8 @@ PYO3_PYTHON=$PWD/.venv/bin/python cargo build -q --release --bin officework
     `.venv/bin/python calc/gen_funcs.py --all`(3.9 では動きません)
   - xlsx の組み込みの表のスタイル:`book/src/table_styles.txt` は
     `python3 tools/gen_table_styles.py` で ECMA-376 の presetTableStyles.xml から作ります
+  - Unicode のブロックの一覧:`face/src/unicode_blocks.rs` は
+    `python3 tools/gen_unicode_blocks.py`(確かめは `--check`)で Euro-Office の character.js から作ります
 - ビルド先は `target/` だけを使います。`CARGO_TARGET_DIR` を別の場所に作りません
   (2026-09-22、合わせて約 490GB になっていました)。
 - `flatpak-builder` は `--delete-build-dirs` を付けて実行します。終わったら
