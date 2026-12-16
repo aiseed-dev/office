@@ -80,12 +80,34 @@ const MASU_OKURI_SITAJI_PT: f32 = 4.0;
 /// height is: 6pt gives 7.2pt, 9pt 10.2pt, 10pt 11.16pt, 11pt 12.24pt
 /// (Windows Excel, Microsoft 365, Windows 11 VM, 2026-12-16, measured on the
 /// MHLW and Hino PDFs of the corpus). A taller font keeps its own height.
-fn masu_hiraki_mm(okuri_mm: f32, pt: f32, windows: bool, scale: f32) -> f32 {
+pub fn masu_hiraki_mm(okuri_mm: f32, pt: f32, windows: bool, scale: f32) -> f32 {
     if windows && okuri_mm <= 1.3 * pt * 25.4 / 72.0 {
         // The step is made at 100% and then scaled (9pt at 79%: 10.2 * 0.79)
         return (((pt / scale) * 600.0 / 72.0).round() + 10.0) * 25.4 / 600.0 * scale;
     }
     okuri_mm.max((pt + MASU_OKURI_SITAJI_PT) * 25.4 / 72.0)
+}
+
+/// **A column's printed width (mm) at `scale`**, counted in whole dots of 600 dpi as Windows
+/// Excel does: a digit of the standard font is a whole number of dots (MS PGothic 11pt:
+/// 46, Yu Gothic 11pt: 51), a column is its width in screen pixels times that over the
+/// screen's digit, rounded to a dot at 100%, then scaled and rounded to a dot again.
+///
+/// Windows Excel, Microsoft 365, Windows 11 VM, 2026-12-16, vertical rules of the
+/// MHLW, Hino and Yachiyo PDFs: widths 2.125, 3.125, 3.375, 3.75, 7 and 12.5 print 98, 144, 155,
+/// 173, 322 and 575 dots at 100% (17, 25, 27, 30, 56, 100 pixels times 46/8), and width 2.625
+/// (21 pixels, 121 dots) prints 96 dots at 79% and width 3.125 prints 114 (002767160,
+/// 000821202); scaling the unrounded 120.75 gives 95, so the dot comes first. A book that is
+/// not counted in 96 dpi pixels prints its width times the scale.
+pub fn col_print_mm(basis: &book::ColBasis, mm: f32, scale: f32) -> f32 {
+    if basis.col_print == 1.0 || basis.dpi != 96.0 {
+        return basis.print_col_mm(mm) * scale;
+    }
+    let digit_dots = (basis.col_print * basis.mdw * 600.0 / 96.0).round();
+    let px = (mm * 96.0 / 25.4).round();
+    let full = (px * digit_dots / basis.mdw).round();
+    let dots = (full * scale).round();
+    dots * 25.4 / 600.0
 }
 
 /// **書体が読めないときの下がり**(1em あたり)。
@@ -248,7 +270,7 @@ fn fit_scale(
     let total_w: f32 = (c0..c1)
         .filter(|c| !grid.col_hidden.contains(c))
         .map(|c| {
-            setup.col_basis.print_col_mm(grid.col_haba_mm(c, &setup.col_basis))
+            col_print_mm(&setup.col_basis, grid.col_haba_mm(c, &setup.col_basis), 1.0)
         })
         .sum();
     let total_h: f32 = (r0..r1)
@@ -270,7 +292,22 @@ fn fit_scale(
     }
     // 1% きざみに切り捨てます。ちょうどの倍率だと行の高さの端数で最後の
     // 1行が押し出されますが、切り捨てた倍率なら隙間ができます
-    Some(((k * 100.0).floor() / 100.0).clamp(0.1, 1.0))
+    let mut k = ((k * 100.0).floor() / 100.0).clamp(0.1, 1.0);
+    // Columns are counted in whole dots rounded to whole dots ([`col_print_mm`]), so the width at the
+    // scale found may be a dot or two per column over the pages; Excel takes the next
+    // lower whole percent then (the yachiyo forms, 13 pages in Excel)
+    if let Some(n) = nw.filter(|n| *n > 0) {
+        let width_at = |k: f32| -> f32 {
+            (c0..c1)
+                .filter(|c| !grid.col_hidden.contains(c))
+                .map(|c| col_print_mm(&setup.col_basis, grid.col_haba_mm(c, &setup.col_basis), k))
+                .sum()
+        };
+        while k > 0.1 && width_at(k) > usable_w * n as f32 + 0.01 {
+            k = ((k * 100.0).round() - 1.0) / 100.0;
+        }
+    }
+    Some(k)
 }
 
 /// **紙の切れ目**(この行/この列から新しい紙になる、の一覧)。
@@ -307,7 +344,7 @@ pub fn page_starts(grid: &Grid, paper: Paper, setup: &PrintSetup) -> (Vec<u32>, 
         if grid.col_hidden.contains(&c) {
             continue;
         }
-        let cw = setup.col_basis.print_col_mm(grid.col_haba_mm(c, &setup.col_basis)) * scale;
+        let cw = col_print_mm(&setup.col_basis, grid.col_haba_mm(c, &setup.col_basis), scale);
         if w > 0.0 && (col_break(grid, c) || w + cw > usable_w + 0.1) {
             cols.push(c);
             w = 0.0;
@@ -1270,7 +1307,7 @@ fn run_on_cell(
         return None;
     }
     let width = |c: u32| {
-        if grid.col_hidden.contains(&c) { 0.0 } else { basis.print_col_mm(grid.col_haba_mm(c, basis)) * scale }
+        if grid.col_hidden.contains(&c) { 0.0 } else { col_print_mm(basis, grid.col_haba_mm(c, basis), scale) }
     };
     // A merge that begins left of this page and goes on into it: Excel
     // prints its text on both pages, each cut at the page's edge. The
@@ -1743,7 +1780,7 @@ fn overflow_cols(
         if grid.col_hidden.contains(&c) {
             return 0.0;
         }
-        setup.col_basis.print_col_mm(grid.col_haba_mm(c, &setup.col_basis))
+        col_print_mm(&setup.col_basis, grid.col_haba_mm(c, &setup.col_basis), 1.0)
     };
     let filled = |r: u32, c: u32| {
         grid.cells.get(&book::Pos::new(r, c)).is_some_and(|x| !x.value.is_empty() || x.formula.is_some())
@@ -1881,7 +1918,7 @@ fn draw_sheet(
             if grid.col_hidden.contains(&c) {
                 return 0.0;
             }
-            setup.col_basis.print_col_mm(grid.col_haba_mm(c, &setup.col_basis)) * scale
+            col_print_mm(&setup.col_basis, grid.col_haba_mm(c, &setup.col_basis), scale)
         })
         .collect();
     let mut col_x = vec![0.0f32];
@@ -2081,7 +2118,7 @@ fn draw_sheet(
                 ma_w = (tl.col..=br.col)
                     .filter(|c| !grid.col_hidden.contains(c))
                     .map(|c| {
-                        col_basis.print_col_mm(grid.col_haba_mm(c, &col_basis)) * scale
+                        col_print_mm(&col_basis, grid.col_haba_mm(c, &col_basis), scale)
                     })
                     .sum();
                 ma_h = (tl.row..=br.row)
@@ -2171,7 +2208,7 @@ fn draw_sheet(
                         let w: f32 = (a.col..=z.col)
                             .filter(|c| !grid.col_hidden.contains(c))
                             .map(|c| {
-                                col_basis.print_col_mm(grid.col_haba_mm(c, &col_basis)) * scale
+                                col_print_mm(&col_basis, grid.col_haba_mm(c, &col_basis), scale)
                             })
                             .sum();
                         let h: f32 = (a.row..=z.row)
@@ -2987,7 +3024,7 @@ fn draw_sheet(
                     col_mm
                         .get((c - c0) as usize)
                         .copied()
-                        .unwrap_or(setup.col_basis.print_col_mm(setup.col_basis.default_mm(8.0)) * scale)
+                        .unwrap_or(col_print_mm(&setup.col_basis, setup.col_basis.default_mm(8.0), scale))
                 })
                 .sum();
             // 控えに無い行(隠した行など)は、手前のいちばん近い行から数えます
@@ -3013,7 +3050,7 @@ fn draw_sheet(
         let colw = |c: u32| -> f32 {
             c.checked_sub(c0)
                 .and_then(|i| col_mm.get(i as usize).copied())
-                .unwrap_or(setup.col_basis.print_col_mm(setup.col_basis.default_mm(8.0)) * scale)
+                .unwrap_or(col_print_mm(&setup.col_basis, setup.col_basis.default_mm(8.0), scale))
         };
         // twoCellAnchor はセルと一緒に伸び縮みする — 幅と高さを
         // 右下のセル(to)から出す。列幅の換算が原本の Excel と
@@ -5250,7 +5287,7 @@ mod zukei_tests {
         assert_eq!(grads.len(), 1, "グラデーションが {} 枚", grads.len());
         let xs: Vec<f32> = grads[0].points.iter().map(|p| p.0).collect();
         let w = xs.iter().cloned().fold(f32::MIN, f32::max) - xs.iter().cloned().fold(f32::MAX, f32::min);
-        let cw = setup.col_basis.print_col_mm(g.col_haba_mm(0, &setup.col_basis));
+        let cw = col_print_mm(&setup.col_basis, g.col_haba_mm(0, &setup.col_basis), 1.0);
         assert!(w > cw * 3.5, "結合の幅を塗っていない: {w:.1}mm(1列 {cw:.1}mm)");
         let gr = grads[0].grad.as_ref().unwrap();
         assert!(gr.to.0 > gr.from.0, "0 度が左から右でない");
@@ -5273,7 +5310,7 @@ mod zukei_tests {
         let leaf = &sheet_leaves(&g, Paper::default(), &setup).expect("not laid out")[0];
         let grads: Vec<&pdfw::Poly> = leaf.polys.iter().filter(|q| q.grad.is_some()).collect();
         assert!(grads.len() >= 3, "{} wedges", grads.len());
-        let cw = setup.col_basis.print_col_mm(g.col_haba_mm(0, &setup.col_basis));
+        let cw = col_print_mm(&setup.col_basis, g.col_haba_mm(0, &setup.col_basis), 1.0);
         // Every wedge starts at the middle of the cell (or at a point on its axis) and ends at a side
         let xs: Vec<f32> = grads.iter().flat_map(|q| q.points.iter().map(|p| p.0)).collect();
         let (x0, x1) = (xs.iter().cloned().fold(f32::MAX, f32::min), xs.iter().cloned().fold(f32::MIN, f32::max));
