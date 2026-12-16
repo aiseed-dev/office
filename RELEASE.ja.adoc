@@ -1,3 +1,19 @@
+= officework 0.13.1
+
+English: link:RELEASE.adoc[RELEASE.adoc]
+
+試すには `pip install -U officework` です。
+
+0.13.0 の後の、エンジンだけの直しの版です。アプリは 0.1.0-alpha.14 のまま、
+flet-office は 0.2.0a1 のままです。
+
+* pip で入れた `aiseed-office` コマンドが、自分自身を起動し続けることは
+  なくなりました。0.12.0 と 0.13.0 では、仮想環境を有効にしていると、
+  `PATH` でアプリより先に自分の起動用のコマンドを見つけて、それを起動して
+  いました。`officework.flet.run` も同じでした。今は、`PATH` でアプリを
+  探すときに Python のコマンドの置き場を飛ばします。アプリが入っていない
+  ときは、入れ方を出して止まります。
+
 = officework 0.13.0 と aiseed office 0.1.0-alpha.14
 
 English: link:RELEASE.adoc[RELEASE.adoc]

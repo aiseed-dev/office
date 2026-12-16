@@ -4,6 +4,14 @@
 *設計と決定事項の正本は link:SEKKEI.adoc[SEKKEI.adoc]* — まずそちらを読むこと。
 ここには SEKKEI に書かない「進め方の作法」と「直近の状態」だけを書く。
 
+== 2026-12-17: エンジンを 0.13.1 に上げました
+
+エンジンだけの直しの版です。アプリ(0.1.0-alpha.14)と flet-office(0.2.0a1)はそのままです。
+直したのは、pip で入れた `aiseed-office` コマンドが自分自身を起動し続ける不具合です
+(`pysheet/officework/app.py` の `_exe()`。Flet-Office担当が見つけて直しました)。
+版は `pysheet/Cargo.toml` を 0.13.1 にし、`Cargo.lock`、README、`RELEASE.adoc`、`RELEASE.ja.adoc` を直しました。
+タグは `v0.13.1` だけです。発注者が打ちます。
+
 == 2026-12-16: アプリを 0.1.0-alpha.14、エンジンを 0.13.0 に上げました
 
 発注者の決めで、flet-office 0.2.0a1 と一緒に出すマイナーの版です。

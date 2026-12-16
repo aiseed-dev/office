@@ -1,3 +1,19 @@
+= officework 0.13.1
+
+日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
+
+To try it: `pip install -U officework`.
+
+This is a fix release of the engine after 0.13.0. The app stays at
+0.1.0-alpha.14, and flet-office stays at 0.2.0a1.
+
+* The command `aiseed-office` installed by pip no longer starts itself again
+  and again. In 0.12.0 and 0.13.0, with a virtual environment active, it found
+  its own launcher on `PATH` before the app and started that instead.
+  `officework.flet.run` had the same fault. Now Python's script folders are
+  skipped when the app is looked for on `PATH`. If the app is not installed,
+  the command prints how to install it and stops.
+
 = officework 0.13.0 and aiseed office 0.1.0-alpha.14
 
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
