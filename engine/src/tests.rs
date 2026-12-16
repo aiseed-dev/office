@@ -681,7 +681,11 @@ mod list_tests {
         assert_eq!(crate::font::split_hankaku("Hiragino Sans"), ("Hiragino Sans", None));
         // ＭＳ 明朝は、字送りの合う書体が無い機械でだけ代替が出る。Ｐ明朝は出ない
         let deru = crate::font::hankaku_em("ＭＳ 明朝").is_some();
-        let aru = crate::font::substitute("ＭＳ 明朝").is_some_and(|f| f.name.contains("IPA") || f.name.contains("梅") || f.name.contains("Ume"));
+        // (IPAex明朝 is proportional, so it is not a face of the same advances: only IPA明朝 and Ume)
+        let aru = crate::font::substitute("ＭＳ 明朝").is_some_and(|f| {
+            let n = f.name.to_lowercase();
+            (n.contains("ipa") && !n.contains("ipaex")) || f.name.contains("梅") || n.contains("ume")
+        });
         assert_eq!(deru, !aru, "字送りの合う書体の有無と代替の出方が合わない");
         assert!(crate::font::hankaku_em("ＭＳ Ｐ明朝").is_none());
         assert!(crate::font::hankaku_em("游明朝").is_none());
@@ -7239,8 +7243,13 @@ mod wrap_layout_tests {
         let text = "ab cd ef internationalization internationalization internationalization ".repeat(4);
         let s = lay(&text, &pic(0.0, 411.3, 100.0, "<wp:wrapSquare wrapText=\"bothSides\"/>"), 451.3);
         let r = rows(&s);
-        // after the first line, the lines are under the picture (full width: starts at the left edge)
-        assert!(r[0].1 > 400.0 && r[1].1 < 1.0, "{r:?}");
+        // How many short words fit in the 40 pt depends on the widths of the font, so the first
+        // lines may be one or two. They hold only the short words; from the line that starts with
+        // the long word on, the lines are under the picture (full width: starts at the left edge)
+        let beside = r.iter().take_while(|l| l.1 > 400.0).count();
+        assert!(beside >= 1 && beside < r.len(), "{r:?}");
+        assert!(r[..beside].iter().all(|l| l.2 < 10), "the long word was set beside the picture: {r:?}");
+        assert!(r[beside..].iter().all(|l| l.1 < 1.0), "{r:?}");
     }
 
     /// A float reaches up over the lines of the paragraph above its anchor. Word 16.0

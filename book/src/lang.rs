@@ -53,7 +53,18 @@ fn is_test_binary() -> bool {
     static YES: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *YES.get_or_init(|| {
         std::env::current_exe().ok().is_some_and(|exe| {
-            exe.parent().and_then(|d| d.file_name()).is_some_and(|n| n == "deps")
+            let dir = exe.parent();
+            let name = |d: Option<&std::path::Path>| {
+                d.and_then(|d| d.file_name()).map(|n| n.to_os_string())
+            };
+            // Classic layout: target/<profile>/deps/<name>
+            if name(dir).is_some_and(|n| n == "deps") {
+                return true;
+            }
+            // Newer cargo layout: <build-dir>/<profile>/build/<package>/<hash>/out/<name>
+            name(dir).is_some_and(|n| n == "out")
+                && name(dir.and_then(|d| d.parent()).and_then(|d| d.parent()).and_then(|d| d.parent()))
+                    .is_some_and(|n| n == "build")
         })
     })
 }

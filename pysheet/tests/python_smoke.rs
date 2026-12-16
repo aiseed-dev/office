@@ -80,7 +80,16 @@ fn a_form_can_be_inserted_from_python() {
     // target/debug の場所は、この試験の実行ファイルから辿る
     // (target/debug/deps/xxx → target/debug)
     let exe = std::env::current_exe().expect("自分の場所が分からない");
-    let debug = exe.parent().and_then(|p| p.parent()).expect("target/debug が見つからない");
+    // Newer cargo puts the test binary in
+    // target/debug/build/<package>/<hash>/out/<name>, so look up the
+    // folders for the one that holds `deps` or `build`; its parent is
+    // target/debug (where cargo puts the cdylib in both layouts).
+    let debug = exe
+        .ancestors()
+        .skip(1)
+        .find(|a| a.file_name().is_some_and(|n| n == "deps" || n == "build"))
+        .and_then(|a| a.parent())
+        .expect("target/debug が見つからない");
     // **OS ごとに名前が違う。** cargo が出す cdylib の名前:
     //   Linux   lib_sheet.so
     //   mac     lib_sheet.dylib

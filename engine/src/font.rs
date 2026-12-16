@@ -757,8 +757,8 @@ const ONAJI_HABA: &[(&str, &[&str])] = &[
 const HANKAKU_NO_KAE: &[(&str, &[&str])] = &[
     ("ＭＳＰ明朝", &["Liberation Serif", "Tinos", "Times New Roman"]),
     ("mspmincho", &["Liberation Serif", "Tinos", "Times New Roman"]),
-    ("ＭＳＰゴシック", &["Roboto Condensed", "Liberation Sans", "Arimo"]),
-    ("mspgothic", &["Roboto Condensed", "Liberation Sans", "Arimo"]),
+    ("ＭＳＰゴシック", &["Roboto Condensed", "Liberation Sans", "Arimo", "Arial"]),
+    ("mspgothic", &["Roboto Condensed", "Liberation Sans", "Arimo", "Arial"]),
 ];
 
 /// **半角に当てる書体。** 組に無ければ `None`(1本で組みます)。
@@ -2199,7 +2199,9 @@ mod tests {
         }
         // The pitch wins over the type
         if let Some(m) = latin("roman", "fixed") {
-            assert!(m.name.to_lowercase().contains("mono") || m.name.to_lowercase().contains("courier"), "{}", m.name);
+            // A monospace face of the machine: DejaVu Sans Mono, Courier, Consolas on Windows, Menlo on a Mac
+            let n = m.name.to_lowercase();
+            assert!(["mono", "courier", "consolas", "menlo"].iter().any(|k| n.contains(k)), "{}", m.name);
             assert_eq!(latin("swiss", "fixed").map(|f| f.name.clone()), Some(m.name.clone()));
         }
         // The name is not looked at: a name that says Mincho is as sans-serif as any other
@@ -2438,6 +2440,11 @@ mod tests {
         // 半角の数字が 0.500em に固定されている2つ。測ってあります。
         // **1本で幅の合う相手(梅P明朝など)がいれば分けません**
         for na in ["ＭＳ Ｐ明朝", "ＭＳ Ｐゴシック", "MS PMincho", "MS PGothic"] {
+            // The real face (a Windows machine) is not split: it has both designs
+            if resolve(na).is_some() {
+                assert!(hankaku_no_kae(na).is_none(), "{na} is installed but was split");
+                continue;
+            }
             match hankaku_no_kae(na) {
                 Some(f) => assert!(!f.japanese, "{na} の半角に日本語の書体を当てた: {}", f.name),
                 None => assert!(umeru(na).is_some(), "{na} が分かれも埋まりもしない"),
