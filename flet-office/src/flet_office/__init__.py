@@ -9,5 +9,5 @@ those pages with Flet's own Canvas, Stack and Container.
 
 from ._view import Doc, Form, Sheet
 
-__version__ = "0.1.0a1"
+__version__ = "0.2.0a1"
 __all__ = ["Doc", "Sheet", "Form", "__version__"]

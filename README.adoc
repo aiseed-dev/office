@@ -318,7 +318,7 @@ They are drawn in Flet's own window at the positions the engine laid out for pri
 $ pip install flet-office      # installs officework and Flet with it
 ----
 
-See the link:docs/en/flet-office-manual.adoc[flet-office manual] and the two examples in link:flet-office/examples[flet-office/examples]. It is an alpha (0.1.0a1), checked on Linux and Windows 11.
+See the link:docs/en/flet-office-manual.adoc[flet-office manual] and the two examples in link:flet-office/examples[flet-office/examples]. It is an alpha, checked on Linux and Windows 11.
 
 When you open a received xlsx or docx and write it back, the engine's policy is to rewrite only what you changed. Parts it recognises as unreadable are listed in `unsupported`, as far as it can tell.
 

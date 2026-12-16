@@ -60,7 +60,7 @@ Nothing chooses between them by the window: the program imports the one it needs
 pip install flet-office
 ----
 
-This also installs `officework` (0.12 or later) and `flet` (1.0 or later, below 2).
+This also installs `officework` (0.13 or later) and `flet` (1.0 or later, below 2).
 
 Pillow is optional.
 It is used for one thing: a picture that is stretched over a shape is cut to the shape's box.
@@ -362,6 +362,7 @@ Every page is drawn at once unless the control scrolls by itself (see "A long do
 
 The controls were checked on Linux, in the desktop window of Flet 1.1.0, and on Windows 11, in the desktop window of Flet 1.1.4: the pages against the engine's own picture of the same pages, and the form with clicks and keys.
 With Flet 1.0.4 only the tests that need no window were run.
+Vertical writing (a letter, a section, a text box, a table cell) and rotated cell text were compared with the engine's picture in the same way, on Linux.
 macOS, a browser and a phone have not been checked.
 
 On Windows, a font that holds bitmaps for small sizes, such as ＭＳ 明朝 and ＭＳ Ｐゴシック, is drawn with those bitmaps at a zoom of 1. The characters are at the same positions, and at a zoom of 2 they have the same shapes as in the engine's picture.

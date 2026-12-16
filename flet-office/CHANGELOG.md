@@ -2,6 +2,14 @@
 
 日本語: [CHANGELOG.ja.md](https://github.com/aiseed-dev/office/blob/main/flet-office/CHANGELOG.ja.md)
 
+## 0.2.0a1
+
+Released together with officework 0.13.0, and it needs officework 0.13 or later.
+
+- The controls did not change. The pages are laid out by the engine of officework 0.13, so they follow its changes in vertical text boxes, vertical sections and rotated cell text.
+- Vertical writing (a letter, a section, a text box, a table cell) and rotated cell text were compared with the engine's own picture, on Linux in the window of Flet 1.1.0. The pictures differ in 0.01% to 0.17% of the pixels.
+- The look of the sample form (`examples/kaigyou.tmpl.adoc`) names its font once, in the default style. officework 0.13 reads that font; 0.12 did not.
+
 ## 0.1.0a1
 
 The first version. It needs officework 0.12 or later and Flet 1.0 or later.

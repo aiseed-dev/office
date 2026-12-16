@@ -331,7 +331,7 @@ Flet 自身のウィンドウに、エンジンが印刷用に組んだ位置で
 $ pip install flet-office      # officework と Flet も一緒に入ります
 ----
 
-使い方はlink:docs/ja/flet-office-manual.adoc[flet-office の手引き]に、そのまま動く見本はlink:flet-office/examples[flet-office/examples]にあります。いまはアルファ版(0.1.0a1)で、Linux と Windows 11 で確かめました。
+使い方はlink:docs/ja/flet-office-manual.adoc[flet-office の手引き]に、そのまま動く見本はlink:flet-office/examples[flet-office/examples]にあります。いまはアルファ版で、Linux と Windows 11 で確かめました。
 
 受け取った xlsx / docx を開いて書き戻すときは、変えた所だけを書き替える方針です。読めなかった部品は、分かる範囲で `unsupported` の一覧に出します。
 
