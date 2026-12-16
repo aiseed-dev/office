@@ -1,0 +1,18 @@
+# Changes in flet-office
+
+日本語: [CHANGELOG.ja.md](https://github.com/aiseed-dev/office/blob/main/flet-office/CHANGELOG.ja.md)
+
+## 0.1.0a1 (not released yet)
+
+The first version. It needs officework 0.12 or later and Flet 1.0 or later.
+
+- `Doc` shows the pages of a document (docx, odt, adoc). `Sheet` shows the printed pages of a workbook (xlsx, ods, csv). Both draw the layout of the officework engine on Flet's own Canvas, so the screen and the PDF have the same line breaks and positions.
+- `Form` shows a form filled from data, and the user writes into its fields.
+  - A click on a field opens an input box. Enter or a click outside writes the value; the form is filled again and drawn again.
+  - Tab writes the value and opens the next field, Shift+Tab the field before, Esc closes the box and writes nothing.
+  - A field that is a choice opens a list of its options; a click on an option writes it, and the last row clears the choice.
+  - Every field has a pale blue mark on the screen (`show_fields=False` turns the marks off). The marks are not in the saved file.
+  - A value that did not change is not written, and `on_change` is not called.
+- The fonts the engine chose for the layout are loaded by Flet from their files; the program registers nothing. A font that is a later one in a font collection (.ttc) is written once as a file of its own in the user's cache folder, because Flet loads only the first font of a collection.
+- A control that scrolls by itself (`scroll=...`, `expand=True`) draws only the pages near the visible part. A document of 38 pages then took 0.07 seconds to draw, against 1.4 seconds for all pages.
+- Checked on Linux in the window of Flet 1.1.0. With Flet 1.0.4 only the tests that need no window were run. Windows and macOS have not been checked.

@@ -511,7 +511,8 @@ def test_open_editor_keeps_its_page_when_the_view_goes_far():
         far = form._tops(form._draw_list())[n - 1]
         form._scrolled(types.SimpleNamespace(pixels=far, viewport_dimension=500))
         assert n - 1 in _drawn(form) and 0 in _drawn(form), "page 0 stays for the editor"
-        assert form._box in form.controls[0].controls
+        assert form._box in [c.content.content for c in form.controls[0].controls if isinstance(c, ft.Container)
+                             and isinstance(c.content, ft.KeyboardListener)]
         # The edit ends: the page is emptied at the next scroll event
         form._box.value = "Sato"
         form._box.on_submit(None)
@@ -673,6 +674,111 @@ def test_form_unchanged_text_is_not_written():
             assert calls == []
         else:
             print("note: set_field cannot be wrapped; checked through the log only")
+
+
+def _key(name):
+    return types.SimpleNamespace(key=name)
+
+
+def test_form_tab_writes_and_moves_to_the_next_typed_field():
+    ow, why = _engine()
+    if ow is None:
+        print("skip test_form_tab_writes_and_moves_to_the_next_typed_field:", why)
+        return
+    with tempfile.TemporaryDirectory() as d:
+        log = []
+        form = _fields_form(d, log)
+        form._tap(0, _tap_event(form, "屋号"))
+        old = form._box
+        old.value = "新しい店"
+        form._key_down(_key("Tab"))
+        assert log == [("屋号", "新しい店")]
+        assert form._editing[1]["name"] == "届出日", "the choice fields are skipped"
+        assert isinstance(form._box, ft.TextField) and form._box is not old
+        assert form._box.value == form._editing[1]["value"]
+        old.on_blur(None)
+        assert log == [("屋号", "新しい店")] and form._editing[1]["name"] == "届出日"
+        # Without a change nothing is written, and it still moves
+        form._key_down(_key("Tab"))
+        assert log == [("屋号", "新しい店")] and form._editing[1]["name"] == "備考"
+        # After the last field it wraps to the first
+        form._key_down(_key("Tab"))
+        assert form._editing[1]["name"] == "屋号" and len(log) == 1
+
+
+def test_form_shift_tab_moves_back():
+    ow, why = _engine()
+    if ow is None:
+        print("skip test_form_shift_tab_moves_back:", why)
+        return
+    with tempfile.TemporaryDirectory() as d:
+        log = []
+        form = _fields_form(d, log)
+        form._tap(0, _tap_event(form, "届出日"))
+        form._key_down(_key("Shift Left"))
+        form._key_down(_key("Tab"))
+        assert form._editing[1]["name"] == "屋号" and log == []
+        form._key_down(_key("Tab"))  # Shift still held: wraps to the last
+        assert form._editing[1]["name"] == "備考"
+        form._key_up(_key("Shift Left"))
+        form._key_down(_key("Tab"))
+        assert form._editing[1]["name"] == "屋号"
+        form._key_down(_key("Tab"))
+        assert form._editing[1]["name"] == "届出日"
+
+
+def test_form_escape_closes_without_writing():
+    ow, why = _engine()
+    if ow is None:
+        print("skip test_form_escape_closes_without_writing:", why)
+        return
+    with tempfile.TemporaryDirectory() as d:
+        log = []
+        form = _fields_form(d, log)
+        before = _value(form, "屋号")
+        form._tap(0, _tap_event(form, "屋号"))
+        old = form._box
+        old.value = "消える"
+        form._key_down(_key("Escape"))
+        assert form._editing is None and form._box is None and log == []
+        assert _value(form, "屋号") == before
+        old.on_blur(None)
+        assert log == [] and _value(form, "屋号") == before
+
+
+def test_form_editor_is_a_placed_keyboard_listener():
+    ow, why = _engine()
+    if ow is None:
+        print("skip test_form_editor_is_a_placed_keyboard_listener:", why)
+        return
+    with tempfile.TemporaryDirectory() as d:
+        form = _fields_form(d, [])
+        form._tap(0, _tap_event(form, "屋号"))
+        f = form._editing[1]
+        over = form._over(0, form._draw_list()["pages"][0])
+        assert len(over) == 1 and isinstance(over[0], ft.Container)
+        z = form.zoom
+        assert (over[0].left, over[0].top) == (f["rect"][0] * z, f["rect"][1] * z)
+        assert isinstance(over[0].content, ft.KeyboardListener)
+        assert over[0].content.content is form._box
+
+
+def test_form_keys_without_an_editor_do_nothing():
+    ow, why = _engine()
+    if ow is None:
+        print("skip test_form_keys_without_an_editor_do_nothing:", why)
+        return
+    with tempfile.TemporaryDirectory() as d:
+        log = []
+        form = _fields_form(d, log)
+        for k in ("Tab", "Escape", "Shift Left", "A"):
+            form._key_down(_key(k))
+        form._key_up(_key("Shift Left"))
+        assert form._editing is None and form._box is None and log == []
+        # A choice list has no box: Tab does nothing there either
+        form._tap(0, _tap_event(form, "青色申告"))
+        form._key_down(_key("Tab"))
+        assert form._editing[1]["name"] == "青色申告" and log == []
 
 
 if __name__ == "__main__":

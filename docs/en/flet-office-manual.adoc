@@ -243,7 +243,9 @@ What the user does:
 
 . A click on a field puts an input box over the field. The box holds the field's value.
 . Enter writes the value. So does a click anywhere outside the box. When that click is on another field, the box of that field opens.
-. In a field of several lines Enter starts a new line. Such a field is left with a click outside the box.
+. In a field of several lines Enter starts a new line. Such a field is left with Tab or with a click outside the box.
+. Tab writes the value and opens the next field. Shift+Tab opens the field before. The order runs from the top of a page to its bottom and from left to right, then to the next page; after the last field comes the first. A field that is a choice is passed over. The page scrolls so that the field is in view.
+. Esc closes the box and writes nothing.
 . The value goes into the data book as text. The form is filled again and every page is drawn again, so a value that moves other text (a long address that wraps) is shown as it will print.
 
 A click outside every field closes the box and opens none.

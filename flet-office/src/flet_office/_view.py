@@ -337,7 +337,9 @@ class Form(_Pages):
     screen, so the user sees where a click does something; saving is not
     affected. A click on a choice field opens a list of its options under
     the field, and a click on a row writes that option. Other fields open a
-    text editor.
+    text editor. In the editor, Tab writes the value and opens the next field
+    that is typed (a choice field is passed over), Shift+Tab the previous one,
+    and Escape closes the editor without writing.
     """
 
     def __init__(self, form, data, on_change=None, show_fields=True, zoom=1.0, spacing=16, **kwargs):
@@ -350,6 +352,7 @@ class Form(_Pages):
         self._data_obj = None
         self._editing = None  # (page index, field)
         self._box = None  # the TextField over the field that is edited (None for a choice list)
+        self._shift = False  # Shift is held (the key event has no modifier fields)
         self._engine()
 
     # --- engine side ---
@@ -429,6 +432,59 @@ class Form(_Pages):
             return [self._editor(f)]
         return []
 
+    def _key_down(self, e):
+        """A key typed into the editor: Shift is tracked, Escape cancels, Tab moves."""
+        if e.key in ("Shift Left", "Shift Right"):
+            self._shift = True
+        elif e.key == "Escape":
+            self._cancel()
+        elif e.key == "Tab":
+            self._move(-1 if self._shift else 1)
+
+    def _key_up(self, e):
+        if e.key in ("Shift Left", "Shift Right"):
+            self._shift = False
+
+    def _cancel(self):
+        """Closes the open editor without writing. The blur that follows from
+        the removed box is ignored by `_set`."""
+        if not self._editing:
+            return
+        self._editing = None
+        self._box = None
+        self._shift = False
+        self._refresh()
+
+    def _typed_fields(self):
+        """Fields that are typed (not a choice with options) as (page index,
+        field), in reading order: page, then top to bottom, then left to right."""
+        found = [(i, f) for i, p in enumerate(self._draw_list()["pages"])
+                 for f in p.get("fields") or []
+                 if not (f["kind"] == "choice" and f.get("options"))]
+        return sorted(found, key=lambda t: (t[0], round(t[1]["rect"][1]), t[1]["rect"][0]))
+
+    def _move(self, step):
+        """Writes the open field and opens the typed field `step` places on
+        (wrapping round).
+
+        Choice fields are not in the order: they have no text box and get no
+        keys, so Tab goes from the typed field before a choice to the one after
+        it. `_shift` is kept, so Shift+Tab can be pressed again in the new editor.
+        """
+        if not (self._editing and self._box):
+            return
+        name = self._editing[1]["name"]
+        # Without drawing: the form may be filled again, and it is drawn once below
+        self._set(self._box, name, draw=False)
+        order = self._typed_fields()
+        at = next((n for n, (_, f) in enumerate(order) if f["name"] == name), None)
+        if at is None:
+            self._refresh()
+            return
+        self._editing = order[(at + step) % len(order)]
+        self._box = None
+        self._refresh()
+
     def _tap(self, i, e):
         pos = e.local_position
         # A click outside the editor ends the edit. The editor's blur event
@@ -436,6 +492,7 @@ class Form(_Pages):
         # and `_set` ignores the box that is no longer the current one.
         # A choice list has no box: a click elsewhere writes nothing, it
         # only closes the list and opens the field under the click
+        self._shift = False
         if self._editing and self._box is not None:
             self._set(self._box, self._editing[1]["name"], draw=False)
         f = field_at(self._draw_list()["pages"][i], pos.x / self.zoom, pos.y / self.zoom)
@@ -448,7 +505,7 @@ class Form(_Pages):
         x, y, w, h = f["rect"]
         multi = f["kind"] == "multiline"
         hint = {"date": "2026-09-24", "image": "photo.jpg"}.get(f["kind"])
-        box = ft.TextField(value=f["value"], left=x * z, top=y * z, width=w * z,
+        box = ft.TextField(value=f["value"], width=w * z,
                            height=None if multi else max(h * z, 32),
                            multiline=multi, min_lines=max(1, round(h / 16)) if multi else None,
                            text_size=10.5 * z, dense=True, autofocus=True, hint_text=hint,
@@ -466,7 +523,10 @@ class Form(_Pages):
         box.on_submit = done
         box.on_blur = done
         self._box = box
-        return box
+        # The listener has no position of its own, so a Container places it
+        return ft.Container(content=ft.KeyboardListener(content=box, on_key_down=self._key_down,
+                                                        on_key_up=self._key_up),
+                            left=x * z, top=y * z)
 
     def _choices(self, f, p):
         """The list of a choice field's options, just under the field.

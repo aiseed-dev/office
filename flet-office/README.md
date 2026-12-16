@@ -35,11 +35,13 @@ Every control has `src`, `zoom` (1 draws one point as one pixel), `spacing`, `re
 
 The manual is in the repository: [docs/en/flet-office-manual.adoc](https://github.com/aiseed-dev/office/blob/main/docs/en/flet-office-manual.adoc) (日本語: [docs/ja/flet-office-manual.adoc](https://github.com/aiseed-dev/office/blob/main/docs/ja/flet-office-manual.adoc)).
 
+What changed in each version: [CHANGELOG.md](https://github.com/aiseed-dev/office/blob/main/flet-office/CHANGELOG.md) (日本語: [CHANGELOG.ja.md](https://github.com/aiseed-dev/office/blob/main/flet-office/CHANGELOG.ja.md)).
+
 ## Not done yet
 
 - Clips of shapes and the even-odd fill rule of paths.
 - The shape of characters with a horizontal scale. Their positions are right.
-- Drawing only the pages that are visible. All pages are drawn at once.
+- Drawing only the visible pages when the page does the scrolling. A control that scrolls by itself (`scroll=`) already draws only the pages near the visible part.
 - Windows, macOS, browsers and phones.
 - Editing a table as a grid. Use the aiseed office window for that.
 
