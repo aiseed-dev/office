@@ -183,7 +183,7 @@ Its `version` is `0.1`; the shape may change while it is 0.x.
 [source,json]
 ----
 {
-  "version": "0.1",
+  "version": "0.2",
   "fonts": [{"id": 0, "name": "BIZ UD明朝", "file": "…/BIZUDMincho-Regular.ttf",
              "index": 0, "ascent": 0.88, "descent": 0.12}],
   "missing": [],
@@ -210,7 +210,14 @@ Its `version` is `0.1`; the shape may change while it is 0.x.
 * `items` are in the order to draw them: page colour, fills, shapes and pictures in their stacking order, lines, text, lines over the text, the watermark
 * A text has its baseline and its top (`top`, for drawers that place text by its top); `width` is the width the layout gave it; `font` is an `id` of `fonts`.
   Optional keys: `italic`, `rotation` (degrees, turning left about x and the baseline), `letter_spacing` (points), `scale_x`,
-  `clip` (`[x, y, w, h]`, the part of the page the text is cut to, for the text of a shape that runs over a page break; nothing outside it is drawn)
+  `clip` (`[x, y, w, h]`, the part of the page the text is cut to; nothing outside it is drawn).
+  `clip` is there only when it cuts through the ink of the text: a text that does not fit in its cell, or the text of a shape that runs over a page break.
+  A text whose ink lies wholly inside the box has no `clip`, and a text whose ink lies wholly outside it is not in the list.
+  A turned text and a text slanted by the engine keep their `clip` in every case.
+* `xs` gives where each character of the text starts, in points from `x` along the baseline, one number per character.
+  Letter spacing and horizontal scale are already in these numbers.
+  A drawer that sets a whole run itself (with its own kerning) ends the run at another place than the PDF; placing each character at its `xs` gives the PDF's positions.
+  `xs` is missing when the engine could not read the font
 * Colours are `#RRGGBB`; `alpha` is 0 to 1; dashes are lengths in points
 * A picture is its file's bytes in base64 (PNG or JPEG), stretched to `rect`.
   A picture that fills a shape can be stretched past the shape's box (`a:fillRect` in a docx or xlsx); then `clip` is that box, and nothing outside it is drawn.
