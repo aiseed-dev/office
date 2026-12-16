@@ -4531,6 +4531,13 @@ mod doc_pdf_tests {
         let jp = p.runs.iter().find(|r| r.text.starts_with('見')).expect("no Japanese piece");
         assert_ne!(latin.font, jp.font, "{:?}", p.runs.iter().map(|r| (&r.text, &r.font)).collect::<Vec<_>>());
         let name = latin.font.clone().unwrap_or_default();
+        // Without Carlito or Calibri on the machine (a CI runner has neither),
+        // the Latin piece cannot be drawn in that face; the difference from the
+        // Japanese piece checked above is all that can be asserted then.
+        if kumihan::font::resolve("Carlito").is_none() && kumihan::font::resolve("Calibri").is_none() {
+            eprintln!("Carlito and Calibri are not installed; the face name is not compared");
+            return;
+        }
         assert!(name.starts_with("Carlito") || name.starts_with("Calibri"), "Latin face is {name}");
         assert!(fonts.iter().any(|(n, _)| *n == name), "{name} is not in the list of faces");
     }

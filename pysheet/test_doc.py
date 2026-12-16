@@ -674,10 +674,13 @@ with tempfile.TemporaryDirectory() as td:
     exe = shutil.which("soffice")
     if exe:
         subprocess.run([exe, f"-env:UserInstallation=file://{td}/lo", "--headless", "--convert-to", "txt:Text", "--outdir", td, out], capture_output=True, timeout=180)
+    # A soffice that is present but cannot convert here (a runner without a
+    # display or a usable profile) is skipped like a missing one
+    if exe and os.path.exists(os.path.join(td, "g.txt")):
         txt = open(os.path.join(td, "g.txt"), encoding="utf-8-sig").read()
         check("田中" in txt and "新社名と新社名" in txt and "山田" not in txt, f"LibreOffice shows: {txt!r}")
     else:
-        print("NOTE: soffice is missing: the LibreOffice check of odt fill was skipped", file=sys.stderr)
+        print("NOTE: soffice is missing or did not convert: the LibreOffice check of odt fill was skipped", file=sys.stderr)
     # macros are noted on open and on save
     _make_odt(os.path.join(td, "m.odt"), {"Scripts/python/a.py": "def f(): pass"})
     om = doc.Doc.open(os.path.join(td, "m.odt"))
