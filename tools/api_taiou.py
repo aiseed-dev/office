@@ -222,7 +222,7 @@ MICHI = {
     "form-name": ('mcp.doc_fields()', '', ''),
     "form-image": ('', '', ''),
     "form-signature": ('', '', ''),
-    "co-addcomment": ('p.add_comment(文) / c.comment', 'p.add_comment(文)', 'c.comment = Comment(…)'),
+    "co-addcomment": ('p.add_comment(文, author="", date=None) / p.comments / d.comments / c.comment', 'p.add_comment(文)', 'c.comment = Comment(…)'),
     "co-showcomment": ('d.comments / c.comment', 'd.comments', 'c.comment'),
     "prot-doc": ('', '', 'ws.protection'),
     "prot-encrypt": ('', '', 'wb.security'),

@@ -2,11 +2,19 @@
 
 挿入にあります。
 
-*状態: 実装済み* — いま使えます
+*状態: 未実装* — まだ使えません
 
 == 何をするか
 
 選んだ所に覚え書きを付けます。
+
+コメントのカードと左パネルの一覧には、書いた人の名前の下に日付と時刻が出ます。表し方は、画面の言語の短い日付と時刻です(日本語は `2026/12/05 9:05`、英語は `12/5/26, 9:05 AM`)。
+
+日付は、追加を押した時刻です。コメントを直しても日付は変わりません。取り消すと、日付を含めて元に戻ります。日付が無いコメントには、日付の行を出しません。
+
+日付は docx では `w:date`、odt では `dc:date` に入ります。docx は Word と同じに、地方時の時刻の後ろに `Z` を付けて分まで書きます(`2026-12-05T09:05:00Z`)。odt は LibreOffice と同じに、ゾーンを付けない地方時で書きます。
+
+docx のコメントを直して保存すると、Word の拡張の部品(`commentsExtended`・`commentsIds`・`commentsExtensible`)は捨てます。コメントを直していないときは、そのまま残します。
 
 == ダイアログ
 
@@ -16,8 +24,12 @@
 
 [source,python]
 ----
-p.add_comment(文) / c.comment
+p.add_comment(文, author="", date=None) / p.comments / d.comments / c.comment
 ----
+
+`p.comments` と `d.comments` は `Comment` の一覧です。`Comment` には `.author`・`.text`・`.date`・`.initials` があります。`.date` は地方時の `datetime.datetime`(日付が無ければ `None`)です。`(author, text)` に分けて受けることもできます。
+
+`add_comment` の `date` は、`None`(いま)・`datetime`・ISO 8601 の字のどれかです。
 
 他のライブラリでは、こう書きます。
 
@@ -25,7 +37,7 @@ p.add_comment(文) / c.comment
 |===
 |ライブラリー |書き方
 
-|python-docx |`p.add_comment(文)`
+|python-docx |`p.add_comment(文, author=…)` と `d.comments`
 |openpyxl |`c.comment = Comment(…)`
 |===
 

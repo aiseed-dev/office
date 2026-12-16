@@ -257,7 +257,7 @@ p.runs[0].font.name                  # .name でも引ける(書体が run に�
 
 書く方も一通りそろっています。
 `d.add_heading(字, level)`(1〜3。
-0=Title は持たないので正直に断る)、`d.add_paragraph(字, style=)`、`d.add_picture`、`d.add_section()`、`d.add_table(rows, cols)`、`d.styles.add_style`、`p.add_comment(字)`(段落単位)、`d.core_properties`。
+0=Title は持たないので正直に断る)、`d.add_paragraph(字, style=)`、`d.add_picture`、`d.add_section()`、`d.add_table(rows, cols)`、`d.styles.add_style`、`p.add_comment(字, author="", date=None)`(段落単位。`date` は `datetime`・ISO 8601 の字・None(いま。地方時))、`p.comments` と `d.comments`(`.author`・`.text`・`.date`(地方時の `datetime`)・`.initials` を持つ `Comment`。`(author, text)` に分けて受けることもできます)、`d.core_properties`。
 在庫の全量と判定の理由は link:../pysheet-gokan.ja.adoc[pysheet-gokan.ja.adoc] にあります(作る側の記録で、日本語だけです)。
 
 == `officework.sheet` の API

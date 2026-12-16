@@ -2,11 +2,11 @@
 
 It is in the Collaboration tab.
 
-*State: Implemented* — You can use it now.
+*State: Not implemented* — You cannot use it yet.
 
 == What it does
 
-It shows the comments as a list. When you click one, you jump to its place.
+It shows the comments as a list. When you click one, you jump to its place. The list also shows the date and time under the name of the author.
 
 == Dialog
 
@@ -18,6 +18,8 @@ It shows the comments as a list. When you click one, you jump to its place.
 ----
 d.comments / c.comment
 ----
+
+`d.comments` is all the comments of the document (read only). `.author`, `.text`, `.date` and `.initials` can be read.
 
 In other libraries, you write it like this.
 

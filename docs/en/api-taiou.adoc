@@ -183,7 +183,7 @@ package" in link:python-manual.adoc[the Python manual].
 |image:../../face/icons/inscheckbox.svg[,16,16] Checkbox |チェックボックス | |— |— |—
 |image:../../face/icons/insrecommend.svg[,16,16] Insert recommended chart |推奨チャートを挿入 |✍ |s.values() を polars に渡して選ぶ |— |—
 |image:../../face/icons/inssparkline.svg[,16,16] Insert sparkline |スパークラインを挿入する | |— |— |—
-|image:../../face/icons/ins-comment.svg[,16,16] Add Comment |コメント |✅ |p.add_comment(文) / c.comment |p.add_comment(文) |c.comment = Comment(…)
+|image:../../face/icons/ins-comment.svg[,16,16] Add Comment |コメント |✅ |p.add_comment(文, author="", date=None) / p.comments / d.comments / c.comment |p.add_comment(文) |c.comment = Comment(…)
 |image:../../face/icons/inshyperlink.svg[,16,16] Add link |ハイパーリンクを追加 |✅ |c.hyperlink |— |c.hyperlink
 |image:../../face/icons/insslicer.svg[,16,16] Insert slicer |スライサーを挿入 | |— |— |—
 |===
@@ -357,7 +357,7 @@ package" in link:python-manual.adoc[the Python manual].
 |Name in English |Name in Japanese |Mark |officework |python-docx |openpyxl
 
 |image:../../face/icons/coauth-mode.svg[,16,16] Co-editing mode |共同編集モード |❌ |共同編集の入切です。文書は変わりません |— |—
-|image:../../face/icons/co-addcomment.svg[,16,16] Add Comment |コメントを追加 |✅ |p.add_comment(文) / c.comment |p.add_comment(文) |c.comment = Comment(…)
+|image:../../face/icons/co-addcomment.svg[,16,16] Add Comment |コメントを追加 |✅ |p.add_comment(文, author="", date=None) / p.comments / d.comments / c.comment |p.add_comment(文) |c.comment = Comment(…)
 |image:../../face/icons/co-delcomment.svg[,16,16] Delete comment |コメントを削除 | |— |— |—
 |image:../../face/icons/co-showcomment.svg[,16,16] Show comments |コメントの表示 |✅ |d.comments / c.comment |d.comments |c.comment
 |image:../../face/icons/co-chat.svg[,16,16] Chat |チャット |❌ |画面の会話です。文書は変わりません |— |—

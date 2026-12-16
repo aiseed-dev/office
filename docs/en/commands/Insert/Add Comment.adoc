@@ -2,11 +2,19 @@
 
 It is in the Insert tab.
 
-*State: Implemented* — You can use it now.
+*State: Not implemented* — You cannot use it yet.
 
 == What it does
 
 It attaches a note to the selected place.
+
+The comment card and the list in the left panel show the date and time under the name of the author. They use the short date and time of the display language (`2026/12/05 9:05` in Japanese, `12/5/26, 9:05 AM` in English).
+
+The date is the time you pressed Add. Editing a comment does not change it. Cancel puts everything back, the date included. A comment with no date shows no date line.
+
+The date is saved in `w:date` in a docx and in `dc:date` in an odt. A docx gets what Word writes: the local time followed by `Z`, to the minute (`2026-12-05T09:05:00Z`). An odt gets what LibreOffice writes: the local time with no zone.
+
+When you change the comments of a docx and save, Word's extension parts (`commentsExtended`, `commentsIds`, `commentsExtensible`) are dropped. When you did not change the comments, they are kept as they are.
 
 == Dialog
 
@@ -16,8 +24,12 @@ It attaches a note to the selected place.
 
 [source,python]
 ----
-p.add_comment(text) / c.comment
+p.add_comment(text, author="", date=None) / p.comments / d.comments / c.comment
 ----
+
+`p.comments` and `d.comments` are lists of `Comment`. A `Comment` has `.author`, `.text`, `.date` and `.initials`. `.date` is a `datetime.datetime` in local time (`None` when the comment has no date). It also unpacks as `(author, text)`.
+
+The `date` of `add_comment` is `None` (now), a `datetime`, or an ISO 8601 string.
 
 Other libraries write it like this.
 
@@ -25,6 +37,6 @@ Other libraries write it like this.
 |===
 |Library |How to write it
 
-|python-docx |`p.add_comment(text)`
+|python-docx |`p.add_comment(text, author=…)` and `d.comments`
 |openpyxl |`c.comment = Comment(…)`
 |===

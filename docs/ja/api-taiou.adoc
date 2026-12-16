@@ -176,7 +176,7 @@ def 大文字にする(段落):
 |image:../../face/icons/inscheckbox.svg[,16,16] Checkbox |link:commands/フォーム/チェックボックス.adoc[チェックボックス]・link:commands/挿入/チェックボックス.adoc[挿入] | |— |— |—
 |image:../../face/icons/insrecommend.svg[,16,16] Insert recommended chart |link:commands/挿入/推奨チャートを挿入.adoc[推奨チャートを挿入] |✍ |s.values() を polars に渡して選ぶ |— |—
 |image:../../face/icons/inssparkline.svg[,16,16] Insert sparkline |link:commands/挿入/スパークラインを挿入する.adoc[スパークラインを挿入する] | |— |— |—
-|image:../../face/icons/ins-comment.svg[,16,16] Add Comment |link:commands/左パネル/コメント.adoc[コメント]・link:commands/挿入/コメント.adoc[挿入] |✅ |p.add_comment(文) / c.comment |p.add_comment(文) |c.comment = Comment(…)
+|image:../../face/icons/ins-comment.svg[,16,16] Add Comment |link:commands/左パネル/コメント.adoc[コメント]・link:commands/挿入/コメント.adoc[挿入] |✅ |p.add_comment(文, author="", date=None) / p.comments / d.comments / c.comment |p.add_comment(文) |c.comment = Comment(…)
 |image:../../face/icons/inshyperlink.svg[,16,16] Add link |link:commands/挿入/ハイパーリンクを追加.adoc[ハイパーリンクを追加] |✅ |c.hyperlink |— |c.hyperlink
 |image:../../face/icons/insslicer.svg[,16,16] Insert slicer |link:commands/挿入/スライサーを挿入.adoc[スライサーを挿入] | |— |— |—
 |===
@@ -350,7 +350,7 @@ def 大文字にする(段落):
 |英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
 
 |image:../../face/icons/coauth-mode.svg[,16,16] Co-editing mode |共同編集モード |❌ |共同編集の入切です。文書は変わりません |— |—
-|image:../../face/icons/co-addcomment.svg[,16,16] Add Comment |link:commands/共同編集/コメントを追加.adoc[コメントを追加] |✅ |p.add_comment(文) / c.comment |p.add_comment(文) |c.comment = Comment(…)
+|image:../../face/icons/co-addcomment.svg[,16,16] Add Comment |link:commands/共同編集/コメントを追加.adoc[コメントを追加] |✅ |p.add_comment(文, author="", date=None) / p.comments / d.comments / c.comment |p.add_comment(文) |c.comment = Comment(…)
 |image:../../face/icons/co-delcomment.svg[,16,16] Delete comment |link:commands/共同編集/コメントを削除.adoc[コメントを削除] | |— |— |—
 |image:../../face/icons/co-showcomment.svg[,16,16] Show comments |link:commands/共同編集/コメントの表示.adoc[コメントの表示] |✅ |d.comments / c.comment |d.comments |c.comment
 |image:../../face/icons/co-chat.svg[,16,16] Chat |チャット |❌ |画面の会話です。文書は変わりません |— |—
