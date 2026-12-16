@@ -23,6 +23,37 @@ aiseed office を入れておく必要はありません。
 `Doc` と `Sheet` は、ページを表示するだけです。
 ブックをセルの並びのまま編集したり、文書を文字として編集したりするには、aiseed office をウィンドウにします(link:flet-manual.adoc[Flet のプログラムを aiseed office で動かす])。
 
+=== 2 つの `Doc` と `Sheet`
+
+`Doc` と `Sheet` という名前のコントロールは、2 つのパッケージにあります。
+別のコントロールで、それぞれ決まったウィンドウで使います。
+ウィンドウに合わせて自動で選ばれることはありません。プログラムが、使う方を import します。
+
+[cols="1,2,2"]
+|===
+| |`flet_office` |`officework.flet`
+
+|import
+|`from flet_office import Doc, Sheet`
+|`from officework.flet import Doc, Sheet, run`
+
+|ウィンドウ
+|Flet 自身のウィンドウ(`ft.run`)
+|aiseed office(`officework.flet` の `run`)
+
+|利用者ができること
+|印刷したときのページを見る。入力できるのは `Form` だけ
+|aiseed office の表計算と文書を、そのまま編集する
+
+|入れる物
+|`pip install flet-office`
+|`pip install officework` と aiseed office
+
+|もう一方のウィンドウに置くと
+|aiseed office は、代わりに破線の四角と「Stack(未対応)」を表示します
+|Flet のウィンドウは、代わりに「OfficeworkSheet(未対応)」と表示します
+|===
+
 == 入れ方
 
 ----

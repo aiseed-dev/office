@@ -64,10 +64,14 @@ aiseed office の画面を Flet で作り直す物ではありません(2026-12-
   `Doc`(文書のページを見せる)、`Sheet`(ブックの印刷のページを見せる)、
   `Form`(様式をデータで埋めて見せ、欄に書き込める)。
   `Doc` と `Sheet` は、見せるだけです。
-. *aiseed office の窓との切り替えは、次の版にします。* 方針は「部品の名前は 1 つ。
-  普通の Flet の窓では Canvas に描き、aiseed office の窓ではそのまま編集できる」です。
-  `officework.flet` の `Sheet` と `Doc` は、属性とメソッド(`watch`、`read_df` など)が、
-  見せるだけの部品より多くあります。共通にする範囲を決めてから、切り替えを入れます。
+. *aiseed office の窓との切り替えは作りません(2026-12-16、発注者)。* 方針は「部品の名前は
+  1 つ。普通の Flet の窓では Canvas に描き、aiseed office の窓ではそのまま編集できる」
+  でした。作らない理由は、2 つが別の物だからです。`flet_office` の `Sheet` は印刷のページを
+  見せ、`officework.flet` の `Sheet` はセルの並びを編集します。属性とメソッド(`watch`、
+  `read_df` など)も違います。同じ名前で切り替えると、窓によって見た目も使えるメソッドも
+  変わります。そこで、2 つを別の部品として手引きに書き分けます(flet-office の手引きの
+  「2 つの `Doc` と `Sheet`」)。`flet_office.Doc` を aiseed office の窓に置くと、
+  「Stack(未対応)」の破線の四角になることを確かめました。
   それまでは、aiseed office の窓では `officework.flet` を、普通の Flet の窓では
   `flet_office` を import します。
 

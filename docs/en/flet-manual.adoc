@@ -19,6 +19,9 @@ Flet's own window does not know these two controls.
 It shows "OfficeworkSheet (not supported)" in their place.
 A program that uses them has to be started with `run`, which is described next.
 
+To show a document or a workbook in Flet's own window, without aiseed office, use the `flet-office` package (link:flet-office-manual.adoc[flet-office]).
+Its controls are also named `Doc` and `Sheet`, but they are different controls: they show the pages as they print, and the user does not edit them.
+
 The window must be installed on the machine: aiseed office, from the releases page of the project (a .deb or Flatpak for Linux, a .dmg for macOS, a setup.exe for Windows).
 `pip install officework` alone does not install it.
 

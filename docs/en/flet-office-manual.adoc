@@ -23,6 +23,37 @@ aiseed office does not have to be installed.
 `Doc` and `Sheet` only show the pages.
 To let the user edit a workbook as a grid or a document as text, use aiseed office as the window (link:flet-manual.adoc[Running Flet programs in aiseed office]).
 
+=== The two `Doc` and `Sheet`
+
+Two packages have controls named `Doc` and `Sheet`.
+They are different controls, each for its own window.
+Nothing chooses between them by the window: the program imports the one it needs.
+
+[cols="1,2,2"]
+|===
+| |`flet_office` |`officework.flet`
+
+|Import
+|`from flet_office import Doc, Sheet`
+|`from officework.flet import Doc, Sheet, run`
+
+|Window
+|Flet's own window (`ft.run`)
+|aiseed office (`run` of `officework.flet`)
+
+|What the user gets
+|The pages as they print. Only `Form` takes input
+|The spreadsheet and the document of aiseed office, which the user edits
+
+|To install
+|`pip install flet-office`
+|`pip install officework`, and aiseed office
+
+|In the other window
+|aiseed office shows a dashed box with "Stack(未対応)" in its place
+|Flet's window shows "OfficeworkSheet (not supported)" in its place
+|===
+
 == Installing
 
 ----

@@ -19,6 +19,9 @@ Flet 自身のウィンドウは、この 2 つのコントロールを知りま
 代わりに「OfficeworkSheet(未対応)」と表示します。
 この 2 つを使うプログラムは、次に説明する `run` で起動します。
 
+aiseed office を使わずに、Flet 自身のウィンドウに文書やブックを表示するには、`flet-office` というパッケージを使います(link:flet-office-manual.adoc[flet-office])。
+そのコントロールも `Doc` と `Sheet` という名前ですが、別のコントロールです。印刷したときのページを表示し、利用者は編集しません。
+
 ウィンドウになるアプリは、機械に入っている必要があります。
 aiseed office を、プロジェクトのリリースのページから入れます(Linux は .deb か Flatpak、macOS は .dmg、Windows は setup.exe)。
 `pip install officework` だけでは入りません。
