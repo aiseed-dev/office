@@ -8,12 +8,13 @@
 
 ## 作業の場所
 
+- 下の `<repo>` は、リポジトリのフォルダー(clone した元のフォルダー)です。この PC では `~/dev/office` です。
 - セッションが `.claude/worktrees/…` の worktree で始まっても、作業は
-  `~/dev/officework` で直接行います(AGENTS.md「作業の進め方」)。
+  `<repo>` で直接行います(AGENTS.md「作業の進め方」)。
 - Write・Edit のツールが worktree の外のファイルを断るときは、シェル
-  (python や heredoc)で `~/dev/officework` のファイルを書きます。
+  (python や heredoc)で `<repo>` のファイルを書きます。
 - シェルの作業フォルダーは毎回 worktree に戻ります。コマンドは
-  `cd ~/dev/officework && …` で始めます。
+  `cd <repo> && …` で始めます。
 
 ## 長い処理の待ち方
 

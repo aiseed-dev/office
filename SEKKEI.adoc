@@ -8209,6 +8209,14 @@ Word と Excel に合わせるのは、ファイルの読み書きと印刷(docx
 
 *まだ決めていない物:* 募集の文面、報酬の分け方(写真の報告と、ファイルを送って再現できた物)、テストする人向けの 1 枚の手引き。
 
+== 決め: リポジトリは office、アプリは aiseed office、エンジンは officework(2026-12-16 発注者)
+
+発注者「リポジトリ名を Office に戻したい」「フォルダー名に依存しないものにしないと他のユーザーが使いづらい」「Python のエンジンは、officework のままでいいでしょう」。
+
+*決め:* GitHub のリポジトリ名を office に戻す(改名は発注者)。手元のフォルダーは ~/dev/office にし、スクリプトと文書はフォルダーの名前と場所を決め打ちしない。アプリは、本体の名前・配布物・設定の置き場まで aiseed office に揃える。まだ利用者がいないので(発注者「変えるのであれば今です」)、古い名前の設定の置き場(~/.config/officework)やマクロからの呼び名(call('officework')、launch('officework'))を受け付ける互換の処理は作らず、全部を新しい名前に替える。Python のエンジンの名前(pip install officework、import officework)は変えない。
+
+アプリの ID は dev.aiseed.office(発注者「スマホアプリを出す場合は dev.aiseed.office」)。スマホと同じ ID を、Mac の CFBundleIdentifier(今は io.github.aiseed-dev.officework)と Flatpak の app-id(今は io.github.aiseed_dev.officework)にも使い、1 つにそろえる。aiseed.dev は自分たちのドメインなので、Flathub の ID の確認にも通る。
+
 == 決め: 紹介の Web(office.aiseed.dev)をやめる(2026-12-15 発注者)
 
 発注者「https://office.aiseed.dev/ は、廃止したほうがいいとおもいます。管理しきれない」。
