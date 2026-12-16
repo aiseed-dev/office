@@ -64,6 +64,32 @@ fn mime(data: &[u8]) -> &'static str {
     if data.starts_with(&[0xFF, 0xD8]) { "image/jpeg" } else { "image/png" }
 }
 
+/// Whether the ink of a run lies inside `clip` ([x, y, w, h] in points from
+/// the top left of the page, y down), so that cutting the run to it changes
+/// nothing. `x` and `base` are the run's start and baseline in the same
+/// points. The ink box is the union of the glyph bounding boxes, grown by
+/// `grow` on every side (synthesized bold strokes outside the outline). A run
+/// without any ink is inside every clip.
+fn ink_inside(face: &ttf_parser::Face, offs: &crate::advance::Offsets, size: f64, tz: f32,
+              grow: f64, x: f64, base: f64, clip: [f64; 4]) -> bool {
+    const TOL: f64 = 0.01;
+    let em = face.units_per_em() as f64;
+    let th = if tz > 0.0 { tz as f64 / 100.0 } else { 1.0 };
+    let (mut x0, mut x1, mut y0, mut y1) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
+    for (g, start) in offs.glyphs.iter().zip(&offs.starts) {
+        let Some(bb) = g.and_then(|g| face.glyph_bounding_box(g)) else { continue };
+        x0 = x0.min(x + start + bb.x_min as f64 / em * size * th - grow);
+        x1 = x1.max(x + start + bb.x_max as f64 / em * size * th + grow);
+        y0 = y0.min(base - bb.y_max as f64 / em * size - grow);
+        y1 = y1.max(base - bb.y_min as f64 / em * size + grow);
+    }
+    if x0 > x1 {
+        return true;
+    }
+    let [cx, cy, cw, ch] = clip;
+    x0 >= cx - TOL && x1 <= cx + cw + TOL && y0 >= cy - TOL && y1 <= cy + ch + TOL
+}
+
 /// **The pages as a draw list.** `size_mm` is the page size for a page
 /// that does not carry its own. Only the fonts some text is set in are
 /// listed; a text's `font` is the index in `fonts`.
@@ -204,17 +230,30 @@ pub fn pages(pages: &[Leaf], size_mm: (f32, f32), fonts: &[FontFile]) -> Value {
             if p.tc_pt.abs() > 0.001 {
                 o.insert("letter_spacing".into(), json!(r2(p.tc_pt)));
             }
-            // The part of the page the text is cut to, [x, y, w, h] like a fill
-            if let Some([cx0, cy0, cw, ch]) = p.clip {
-                o.insert("clip".into(), rect(cx0, cy0, cw, ch));
-            }
             if p.tz > 0.0 && (p.tz - 100.0).abs() > 0.001 {
                 o.insert("scale_x".into(), json!(r2(p.tz / 100.0)));
             }
             // Where each character starts, in points from `x` along the
             // baseline: letter spacing and horizontal scale are in it
-            if usable {
-                let offs = crate::advance::offsets(&faces[fi], &p.text, p.size_pt, p.tc_pt, p.tz);
+            let offs = usable.then(|| crate::advance::offsets(&faces[fi], &p.text, p.size_pt, p.tc_pt, p.tz));
+            // The part of the page the text is cut to, [x, y, w, h] like a
+            // fill. It is left out when the ink of an upright run lies inside
+            // it, since the cut would change nothing; when unsure it stays.
+            if let Some([cx0, cy0, cw, ch]) = p.clip {
+                let plain = p.rotation.abs() <= 0.001 && !(p.italic && usable && !faces[fi].is_italic());
+                let grow = if usable && p.bold && !faces[fi].is_bold() { p.size_pt as f64 / 60.0 } else { 0.0 };
+                let clip = [pt(cx0) as f64, (h - pt(cy0 + ch)) as f64, pt(cw) as f64, pt(ch) as f64];
+                let inside = match &offs {
+                    Some(offs) if plain => ink_inside(&faces[fi], offs, p.size_pt as f64, p.tz, grow,
+                                                      pt(p.x_mm) as f64, base as f64, clip),
+                    _ => false,
+                };
+                if !inside {
+                    let o = t.as_object_mut().expect("an object");
+                    o.insert("clip".into(), rect(cx0, cy0, cw, ch));
+                }
+            }
+            if let Some(offs) = &offs {
                 let o = t.as_object_mut().expect("an object");
                 o.insert("xs".into(), json!(offs.starts.iter().map(|v| r2(*v as f32)).collect::<Vec<_>>()));
             }
@@ -304,6 +343,42 @@ mod tests {
         assert!(a[1] > a[0] && a[2] > a[1]);
         assert!((b[1] - a[1] - 3.0).abs() < 0.02);
         assert!((b[2] - a[2] - 6.0).abs() < 0.03);
+    }
+
+    /// A one-piece page with a clip box, for the clip tests
+    fn clipped(rot: f32, clip: [f32; 4]) -> Value {
+        let (fam, _) = kumihan::font::for_text(None, "見本".chars()).expect("face");
+        let data = kumihan::font::load(fam).expect("not loaded");
+        let fonts = [FontFile { name: "f".into(), file: String::new(), index: 0, data }];
+        let page = Leaf {
+            size_mm: Some((210.0, 297.0)),
+            pieces: vec![Piece { x_mm: 50.0, y_mm: 100.0, size_pt: 20.0, text: "見本字".into(),
+                                 rotation: rot, clip: Some(clip), ..Default::default() }],
+            ..Default::default()
+        };
+        pages(&[page], (210.0, 297.0), &fonts)["pages"][0]["items"][0].clone()
+    }
+
+    /// Clip boxes in mm from the bottom left: the text is 20 pt (7 mm) high and
+    /// about 21 mm wide, starting at x = 50 mm on the baseline y = 100 mm
+    #[test]
+    fn a_clip_that_cuts_no_ink_is_left_out() {
+        assert!(clipped(0.0, [40.0, 90.0, 60.0, 30.0]).get("clip").is_none());
+    }
+
+    #[test]
+    fn a_clip_narrower_than_the_run_stays() {
+        assert!(clipped(0.0, [50.0, 90.0, 10.0, 30.0]).get("clip").is_some());
+    }
+
+    #[test]
+    fn a_clip_lower_than_the_ink_stays() {
+        assert!(clipped(0.0, [40.0, 90.0, 60.0, 5.0]).get("clip").is_some());
+    }
+
+    #[test]
+    fn a_turned_text_keeps_its_clip() {
+        assert!(clipped(30.0, [40.0, 90.0, 60.0, 30.0]).get("clip").is_some());
     }
 
     /// Points from the top left, in the PDF's order, with the spots
