@@ -35,6 +35,8 @@ Every control has `src`, `zoom` (1 draws one point as one pixel), `spacing`, `re
 
 The manual is in the repository: [docs/en/flet-office-manual.adoc](https://github.com/aiseed-dev/office/blob/main/docs/en/flet-office-manual.adoc) (日本語: [docs/ja/flet-office-manual.adoc](https://github.com/aiseed-dev/office/blob/main/docs/ja/flet-office-manual.adoc)).
 
+The repository has two examples that run as they are, with a sample form, its data and a sample document next to them: [flet-office/examples](https://github.com/aiseed-dev/office/tree/main/flet-office/examples) (`python form.py`, `python view.py`).
+
 What changed in each version: [CHANGELOG.md](https://github.com/aiseed-dev/office/blob/main/flet-office/CHANGELOG.md) (日本語: [CHANGELOG.ja.md](https://github.com/aiseed-dev/office/blob/main/flet-office/CHANGELOG.ja.md)).
 
 ## Not done yet

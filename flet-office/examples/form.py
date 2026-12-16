@@ -1,6 +1,9 @@
 """Fills a form with data and lets the user write into its fields.
 
-    python form.py <form> <data>
+    python form.py [form data]
+
+Without files it fills kaigyou.form.adoc from kaigyou.sheet.adoc, which are
+next to this script (kaigyou.tmpl.adoc is the look of the form).
 
 The "PDF" button saves the filled form next to this script.
 """
@@ -20,7 +23,13 @@ def main(page: ft.Page):
         status.value = f"{name}: {value}"
         page.update()
 
-    form = Form(sys.argv[1], sys.argv[2], on_change=changed)
+    here = os.path.dirname(os.path.abspath(__file__))
+    if len(sys.argv) > 2:
+        form_path, data_path = sys.argv[1], sys.argv[2]
+    else:
+        form_path = os.path.join(here, "kaigyou.form.adoc")
+        data_path = os.path.join(here, "kaigyou.sheet.adoc")
+    form = Form(form_path, data_path, on_change=changed)
 
     def to_pdf(e):
         out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "form.pdf")
