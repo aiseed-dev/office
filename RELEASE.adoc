@@ -523,6 +523,9 @@ The gaps listed for 0.9.0 were not checked again one by one for this release.
   makes a range), as in Euro-Office and Excel; dragging and double-clicking select text
   in the cell and in the formula bar; the caret blinks; the text keeps the alignment of
   the cell while you edit it; and rotated cell text is drawn in the cell's own font.
+* While you edit a formula in the spreadsheet, each reference gets its own colour from
+  Euro-Office's list, in the cell, in the formula bar and as a box with corner squares on
+  the sheet.
 * What you type becomes a number, date or time as in Excel: `2026/9/5`, `9/5`,
   `令和8年9月5日`, `R8.9.5`, `10時30分`, `¥1,000`, `50%`, full-width digits; `inf` and
   `nan` stay text; a leading apostrophe keeps text.
