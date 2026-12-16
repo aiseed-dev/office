@@ -261,6 +261,7 @@ fn rich_runs(xml: &str, tag: &str) -> std::collections::HashMap<String, String> 
         // 飾りを外した字。**ふりがな(`<rPh>`)の中の `<t>` は混ぜません** —
         // 混ぜると「提案見積書テイアンミツモリショ」になります
         let mut moji = String::new();
+        let mut reading = String::new();
         let mut r2 = naka;
         let mut rph = false;
         while let Some(i) = r2.find("<t") {
@@ -284,11 +285,15 @@ fn rich_runs(xml: &str, tag: &str) -> std::collections::HashMap<String, String> 
             let Some(k) = body.find("</t>") else { break };
             if !rph {
                 moji.push_str(&unesc(&body[..k]));
+            } else {
+                reading.push_str(&unesc(&body[..k]));
             }
             r2 = &body[k + 4..];
         }
         if !moji.is_empty() {
-            out.insert(moji, naka.to_string());
+            // The same text with another reading is another string (`text NUL reading`)
+            let key = if reading.is_empty() { moji } else { format!("{moji}\u{0}{reading}") };
+            out.entry(key).or_insert_with(|| naka.to_string());
         }
     }
     out
@@ -4797,6 +4802,6 @@ mod rich_tests {
         // ふりがな(rPh)の中の <t> を混ぜると「提案書テイアンショ」になります
         let sst = r#"<si><r><rPr><b/></rPr><t>提案書</t></r><rPh sb="0" eb="3"><t>テイアンショ</t></rPh></si>"#;
         let m = rich_shared(sst);
-        assert_eq!(m.keys().next().map(String::as_str), Some("提案書"), "{m:?}");
+        assert_eq!(m.keys().next().map(String::as_str), Some("提案書\u{0}テイアンショ"), "{m:?}");
     }
 }

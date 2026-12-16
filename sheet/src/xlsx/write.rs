@@ -1424,25 +1424,19 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         zip::write::FileOptions::default().compression_method(zip::CompressionMethod::Deflated);
 
     // 共有文字列を集める(ふりがなも添える — 落とすと日本語の宝が消える)。
-    // 同じ字で違う読みの2セルは、先に出た読みで代表(表は字で引くため)
+    // 同じ字で違う読みの2セルは、別の文字列にする(PHONETIC とふりがな表示がセルごとに合う)
     let mut shared: Vec<String> = Vec::new();
     let mut shared_ruby: Vec<Option<String>> = Vec::new();
     let mut idx = std::collections::HashMap::new();
     for sh in &book.sheets {
         for (p, c) in &sh.cells {
             if let Value::Text(t) = &c.value {
-                let ruby = sh.phonetics.get(p);
-                match idx.get(t) {
-                    None => {
-                        idx.insert(t.clone(), shared.len());
-                        shared.push(t.clone());
-                        shared_ruby.push(ruby.cloned());
-                    }
-                    Some(&i) => {
-                        if shared_ruby[i].is_none() {
-                            shared_ruby[i] = ruby.cloned();
-                        }
-                    }
+                let ruby = sh.phonetics.get(p).filter(|r| !r.is_empty());
+                let key = (t.clone(), ruby.cloned());
+                if !idx.contains_key(&key) {
+                    idx.insert(key, shared.len());
+                    shared.push(t.clone());
+                    shared_ruby.push(ruby.cloned());
                 }
             }
         }
@@ -2144,7 +2138,10 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
     let si: String = shared
         .iter()
         .zip(&shared_ruby)
-        .map(|(s, ruby)| match kazari.get(s) {
+        .map(|(s, ruby)| match kazari.get(&match ruby {
+            Some(r) => format!("{s}\u{0}{r}"),
+            None => s.clone(),
+        }) {
             // 飾りのある字。**ふりがなも原文に入っている**ので、そのまま。
             // ただし読みを書き替えてあるときは、原文の区切りが合わない
             Some(naka) if ruby_unchanged(naka, ruby.as_deref()) => format!("<si>{naka}</si>"),
@@ -2483,7 +2480,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 let mut ce = BytesStart::new("c");
                 ce.push_attribute(("r", p.a1().as_str()));
                 let (ty, text) = match &c.value {
-                    Value::Text(t) => ("s", idx[t].to_string()),
+                    Value::Text(t) => ("s", idx[&(t.clone(), sh.phonetics.get(p).filter(|r| !r.is_empty()).cloned())].to_string()),
                     Value::Number(n) => ("", n.to_string()),
                     // A moment with a zone keeps its formula (ZONED, TO_ZONE),
                     // which is what brings the zone back. The value written is

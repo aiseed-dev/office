@@ -6143,4 +6143,19 @@ check this</t></r></text></comment></commentList></comments>"#);
         let s = text_of(&out, "xl/sharedStrings.xml").unwrap();
         assert!(s.contains(r#"<phoneticPr fontId="0" type="noConversion"/>"#) && !s.contains("<rPh"), "{s}");
     }
+
+    /// The same text with another reading in another cell is another string
+    #[test]
+    fn the_same_text_with_another_reading_keeps_each_reading() {
+        let sst = format!(r#"{HEAD}<sst xmlns="{MAIN}" count="2" uniqueCount="2"><si><t>日本</t><rPh sb="0" eb="2"><t>ニホン</t></rPh><phoneticPr fontId="0"/></si><si><t>日本</t><rPh sb="0" eb="2"><t>ニッポン</t></rPh><phoneticPr fontId="0"/></si></sst>"#);
+        let sheet = r#"<sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row></sheetData>"#;
+        let (b, out) = save(&one_sheet(sheet, FONTS, &[("xl/sharedStrings.xml", sst)]));
+        assert_eq!(b.sheets[0].phonetics.get(&Pos::new(0, 0)).map(|s| s.as_str()), Some("ニホン"));
+        assert_eq!(b.sheets[0].phonetics.get(&Pos::new(0, 1)).map(|s| s.as_str()), Some("ニッポン"));
+        let s = text_of(&out, "xl/sharedStrings.xml").unwrap();
+        assert!(s.contains("<t>ニホン</t>") && s.contains("<t>ニッポン</t>"), "{s}");
+        let (again, _) = crate::xlsx::read(Cursor::new(out)).unwrap();
+        assert_eq!(again.sheets[0].phonetics.get(&Pos::new(0, 1)).map(|s| s.as_str()), Some("ニッポン"));
+        assert_eq!(again.sheets[0].phonetics.get(&Pos::new(0, 0)).map(|s| s.as_str()), Some("ニホン"));
+    }
 }
