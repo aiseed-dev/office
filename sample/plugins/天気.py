@@ -1,6 +1,6 @@
 """天気予報を表に取り込む — officework の見本(手続き)
 
-**置き場**: このファイルを `~/.config/officework/plugins/` にコピーすると、
+**置き場**: このファイルを `~/.config/aiseed-office/plugins/` にコピーすると、
 calc から呼べるようになります(calc を開き直してください)。
 
     @天気              いまのセルから、東京の7日ぶんを書き込む

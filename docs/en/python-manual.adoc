@@ -16,14 +16,14 @@ Cell functions and procedures live in `.py` files in the document's folder (`off
 * Macros are the macros of the document's folder; how the sandbox treats them is in the "Sandbox" part of macro-manual.adoc. The `@name net` distinction is gone
 * Decorators (`@xw.func`, `@xw.ret`) are unnecessary too — *write a plain `def`*
 
-== Adding packages — `~/.config/officework/.venv`
+== Adding packages — `~/.config/aiseed-office/.venv`
 
 matplotlib and polars are not installed to begin with.
 When you want one, you install it yourself.
-It goes into `~/.config/officework/.venv` (a `.venv` in the document's folder is used first, when you trust the folder).
+It goes into `~/.config/aiseed-office/.venv` (a `.venv` in the document's folder is used first, when you trust the folder).
 
 ----
-~/.config/officework/
+~/.config/aiseed-office/
 └── .venv/      ← packages go here
 ----
 
@@ -32,7 +32,7 @@ When a package is missing, a command you can copy as it is appears.
 
 ----
 matplotlib is missing (No module named 'matplotlib'). Install it with:
-  /home/you/.config/officework/.venv/bin/pip install matplotlib
+  /home/you/.config/aiseed-office/.venv/bin/pip install matplotlib
 ----
 
 This `.venv` is created when that message would appear and it does not exist yet.
@@ -40,7 +40,7 @@ It is not created on the computer of someone who does not use Python.
 
 === Python is not inside the app
 
-officework carries no Python of its own.
+aiseed office carries no Python of its own.
 *It uses the Python of your computer.*
 
 If there is none, install Python (on Windows, from link:https://www.python.org/[python.org] or the Microsoft Store).
@@ -51,7 +51,7 @@ Python is needed for charts (which also need matplotlib), forecast sheets (numpy
 
 === Writing in an editor
 
-Open `~/.config/officework` in your editor as it is.
+Open `~/.config/aiseed-office` in your editor as it is.
 *VS Code and PyCharm both find the `.venv` next to it by themselves*, so no setting is needed for completion.
 This is why the macros and the packages live in the same place.
 
@@ -63,7 +63,7 @@ The app looks for a Python in this order, and the first one found is used.
 . The path chosen in the settings, "Python location"
 . The `.venv` of the open folder (only when you trust the folder; see "The macros of a folder are used only after you trust the folder" in macro-manual.adoc)
 . The `.venv` found by walking up from the app's own executable (when it runs from a source checkout)
-. `~/.config/officework/.venv` (the packages you added), unless it is broken
+. `~/.config/aiseed-office/.venv` (the packages you added), unless it is broken
 . The `python3` of the computer
 
 *The third is the main point.* As with editors and JupyterLab, *if the open folder has a `.venv`, that is the one used*.
@@ -71,7 +71,7 @@ Open the same folder in three tools and all three use the same Python.
 
 ....
 work-folder/
-├── .venv/          ← officework, JupyterLab and the editor all use this
+├── .venv/          ← aiseed office, JupyterLab and the editor all use this
 ├── report.adoc
 └── totals.ipynb
 ....
@@ -700,7 +700,7 @@ d = doc.Doc.open("report.docx", lang="ja")  # also accepted when opening
 Without `lang`, the language is decided in this order:
 
 . the `OFFICE_LANG` environment variable
-. the settings file (`language` in `~/.config/officework/settings.toml`)
+. the settings file (`language` in `~/.config/aiseed-office/settings.toml`)
 . the OS locale (`LANG` and friends)
 . `en`, if none of those are set
 
@@ -726,7 +726,7 @@ Which face you actually get depends on what the machine (OS) has installed.
 If the font named in the file is present, it is used; otherwise the machine's standard font stands in (Windows ships the BIZ UD family; other machines fall back to their standard mincho and gothic).
 Paper starts as A4 with 20 mm margins in every language; change it per section if you need to.
 
-The file that changes the defaults themselves is `~/.config/officework/書式/標準.toml` (this machine's standard; the old `~/.config/officework/テンプレート.toml` is read too).
+The file that changes the defaults themselves is `~/.config/aiseed-office/書式/標準.toml` (this machine's standard; the old `~/.config/aiseed-office/テンプレート.toml` is read too).
 The app reads it; Python's `save("x.pdf")` path *does not read it yet*. This is the same limit as the second item below.
 When a named font is not installed on the machine, the engine substitutes the machine's standard font rather than raising an error, judging only the family — mincho-like names go to the standard mincho, gothic to gothic, monospace to monospace.
 
@@ -778,13 +778,13 @@ xw.Range("B2").address                    # '$B$2'
 xw.Range("B2").offset(1, 2).address       # '$D$3'
 xw.Range("B2").resize(3, 2).address       # '$B$2:$C$4'
 xw.Range("B2:D5").last_cell.address       # '$D$5'
-xw.Range("A1").current_region             # the contiguous table (read from the running officework)
+xw.Range("A1").current_region             # the contiguous table (read from the running aiseed office)
 
 b = xw.Book.attach()                      # attach to a running calc (caller() too)
 b.sheets.active["A1"].value = 42
 ----
 
-When no officework is running it never pretends — it says so: `OfficeworkError: officework に繋がりません(…/officework.sock: Connection refused)。officework.launch('officework') で起こせます`
+When no aiseed office is running it never pretends — it says so: `OfficeworkError: aiseed-office に繋がりません(…/aiseed-office.sock: Connection refused)。officework.launch('aiseed-office') で起こせます`
 
 *Formatting* (a recording runs as-is):
 
@@ -1017,7 +1017,7 @@ For a docx template, `docxtpl` can be used as it is.
 == Typesetting equations (officework.tex)
 
 Equations are *taken as LaTeX and typeset into a picture*.
-The typesetter is the part built into officework (typst); *nothing is needed on the Python side*.
+The typesetter is the part built into aiseed office (typst); *nothing is needed on the Python side*.
 Neither TeX nor matplotlib is used. The font is New Computer Modern Math, the same as TeX, and matrix columns align.
 
 [source,python]
@@ -1042,7 +1042,7 @@ png, w_mm, h_mm = tex.to_png(r"\sqrt{x^2+y^2}", size_pt=11)  # this one goes int
 * A formula it cannot set raises *`tex.Muri`* with the reason (an unclosed brace, `unknown command: \foo`, and so on) — never a silent empty picture
 * The accepted input is LaTeX math including the amsmath environments: `\frac` `\sqrt` `\sum` `\int` `\lim` `\begin{pmatrix}` `\begin{cases}` `\text{}` all work
 * `from_sympy()` builds LaTeX from a SymPy expression, but *SymPy rewrites the formula* (`(a+b)/2` → `a/2 + b/2`). If you need it verbatim, pass LaTeX
-* Inserting an equation in writer (Insert > Equation) stores *the picture and the LaTeX source as a pair* in the docx — Word shows the picture, officework reopens it as an editable formula.
+* Inserting an equation in writer (Insert > Equation) stores *the picture and the LaTeX source as a pair* in the docx — Word shows the picture, aiseed office reopens it as an editable formula.
 
 == Cell functions (UDFs) and arrays
 

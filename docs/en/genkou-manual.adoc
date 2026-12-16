@@ -2,7 +2,7 @@
 
 _日本語版(secondary): link:../ja/genkou-manual.adoc[genkou-manual.ja.adoc]_
 
-This guide covers writing a manuscript in officework and publishing it in
+This guide covers writing a manuscript in aiseed office and publishing it in
 four shapes: AsciiDoc, a Word document (docx), a web page (HTML), and PDF.
 
 You write one thing and publish four. All four come from the same
@@ -40,7 +40,7 @@ of its own folder.
 
 == Writing
 
-Open an `.adoc` file in officework and the editing screen appears.
+Open an `.adoc` file in aiseed office and the editing screen appears.
 Headings and bold are on the ribbon. See the
 link:writer-manual.adoc[writer manual] for the full set.
 

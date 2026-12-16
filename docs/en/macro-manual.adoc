@@ -1,8 +1,8 @@
-= officework macro manual (Python)
+= aiseed office macro manual (Python)
 
 _日本語版(secondary): link:../ja/macro-manual.adoc[macro-manual.ja.adoc]_
 
-An officework macro is a Python script placed in a folder. Three rules cover everything:
+An aiseed office macro is a Python script placed in a folder. Three rules cover everything:
 
 * *Code stays outside the file.* No workbook or document ever carries code. Opening a file you received executes nothing
 * *A macro is a `.py` file of the document's folder.* You can write one in the dialog of View > Macros, have an AI write it, or write it in an editor such as VS Code
@@ -26,7 +26,7 @@ Macros live in the folder where the document is saved. The `.py` files go in its
 "Month end" = "macros.month_end:main"
 ----
 
-Macros of installed packages are listed too: a package installed in the folder's `.venv` (once the folder is trusted, see below) or in `~/.config/officework/.venv` that declares the same groups. To use a macro in every document, make it a package and install it into `~/.config/officework/.venv`. When a name exists in both, the folder's macro wins. The old `funcs/`, `ribbon/`, `plugins/` and `records/` folders under `~/.config/officework/` are no longer read.
+Macros of installed packages are listed too: a package installed in the folder's `.venv` (once the folder is trusted, see below) or in `~/.config/aiseed-office/.venv` that declares the same groups. To use a macro in every document, make it a package and install it into `~/.config/aiseed-office/.venv`. When a name exists in both, the folder's macro wins. The old `funcs/`, `ribbon/`, `plugins/` and `records/` folders under `~/.config/aiseed-office/` are no longer read.
 
 To become a ribbon button, a file declares itself at the top:
 
@@ -42,7 +42,7 @@ Files written with the previous key names still load.
 
 === The macros of a folder are used only after you trust the folder
 
-A folder you received from someone else may contain macros. Opening a document never runs them. officework uses the macros of a folder only after you have trusted that folder once.
+A folder you received from someone else may contain macros. Opening a document never runs them. aiseed office uses the macros of a folder only after you have trusted that folder once.
 
 Until the folder is trusted:
 
@@ -51,11 +51,11 @@ Until the folder is trusted:
 * Cells that call a Python function of the folder keep the value saved in the book.
 * Its `.py` files are not loaded, not even by a macro of an installed package.
 
-The document itself opens, and can be edited and saved, as usual. The macros of the packages you installed in `~/.config/officework/.venv` keep working.
+The document itself opens, and can be edited and saved, as usual. The macros of the packages you installed in `~/.config/aiseed-office/.venv` keep working.
 
-The folder in question is the one opened with "Open folder", or the folder of the document from the moment the Macros dialog or "Record macro" is first used. When that folder is not trusted and has a `pyproject.toml` or a virtual environment (`.venv`, `venv` or `.env`), a notice appears at the lower right of the sheet or the page: "The macros of this folder are stopped." with the button "Trust this folder". Press the button only when you know where the folder came from. The cell functions, macros and ribbon buttons of the folder are in use from that moment. The mark at the top right closes the notice. A closed notice comes back when another such folder is opened, when "Add macro" or "Record macro" is refused (below), or when officework is started again. Nothing is asked when a document opens.
+The folder in question is the one opened with "Open folder", or the folder of the document from the moment the Macros dialog or "Record macro" is first used. When that folder is not trusted and has a `pyproject.toml` or a virtual environment (`.venv`, `venv` or `.env`), a notice appears at the lower right of the sheet or the page: "The macros of this folder are stopped." with the button "Trust this folder". Press the button only when you know where the folder came from. The cell functions, macros and ribbon buttons of the folder are in use from that moment. The mark at the top right closes the notice. A closed notice comes back when another such folder is opened, when "Add macro" or "Record macro" is refused (below), or when aiseed office is started again. Nothing is asked when a document opens.
 
-Trust applies to that exact folder. The folders inside it are not trusted. The trusted folders are listed in `~/.config/officework/trusted_folders`, one path per line. To take the trust back, delete the line and start officework again.
+Trust applies to that exact folder. The folders inside it are not trusted. The trusted folders are listed in `~/.config/aiseed-office/trusted_folders`, one path per line. To take the trust back, delete the line and start aiseed office again.
 
 "Add macro" and "Record macro" trust the folder themselves when it holds no code yet, that is, when all of these are true:
 
@@ -67,7 +67,7 @@ In any other folder that is not trusted, the two commands add nothing. The statu
 
 == Choosing the tabs and buttons: the ribbon settings file
 
-`~/.config/officework/ribbon.toml` makes the app into an edition for one kind of work, for example writing resumes and application forms.
+`~/.config/aiseed-office/ribbon.toml` makes the app into an edition for one kind of work, for example writing resumes and application forms.
 It sets the app name, which tabs are shown and in what order, and which buttons a tab holds.
 Without the file the ribbon is the full one.
 
@@ -320,7 +320,7 @@ Inside the bubblewrap sandbox there is *no network*. The home folder and `/tmp` 
 |Windows |*There is no sandbox* either
 |===
 
-bubblewrap cannot start on a machine that forbids user namespaces. On Ubuntu 24.04 and later, AppArmor forbids them by default; the `.deb` of officework installs an AppArmor profile (`/etc/apparmor.d/officework`) that allows the sandbox. While a macro runs inside the sandbox, the status bar says "(Python in the sandbox)".
+bubblewrap cannot start on a machine that forbids user namespaces. On Ubuntu 24.04 and later, AppArmor forbids them by default; the `.deb` of aiseed office installs an AppArmor profile (`/etc/apparmor.d/aiseed-office`) that allows the sandbox. While a macro runs inside the sandbox, the status bar says "(Python in the sandbox)".
 
 Without a sandbox, a macro you placed *can read and write your files and reach the network*. Think of it as running Python yourself. The macro still gets a socket of its own, but nothing stops it from reaching the rest of the machine, the app's own socket included.
 
@@ -339,7 +339,7 @@ So on macOS and Windows, *read a macro before you place it*. Do not place a macr
 |===
 |Message |Meaning
 
-|`cannot connect to officework` |the app is not running — start it first (`xw.Book()` starts it for you)
+|`cannot connect to aiseed-office` |the app is not running — start it first (`xw.Book()` starts it for you)
 |`the tab that is shown is a workbook, not a document` |the macro was started from outside the app while a workbook is in front — run it from the document
 |`… is only shown` |the document is open for viewing or protected: reading works, changing is refused
 |`out of range` |the block number is not in the document — read `block_count` or `outline()` first

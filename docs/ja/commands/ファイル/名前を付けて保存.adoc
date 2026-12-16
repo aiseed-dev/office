@@ -39,7 +39,7 @@ adoc の文書が書式を使っていて(頭に `:書式: 名前` があって)
 |===
 |種類 |拡張子
 
-|officework の文書 |`.adoc`
+|aiseed office の文書 |`.adoc`
 |Word 文書 |`.docx`
 |OpenDocument テキスト |`.odt`
 |DOTX(Word のテンプレート) |`.dotx`

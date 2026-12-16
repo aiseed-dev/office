@@ -24,17 +24,17 @@ link:../右クリック/この版で読み飛ばしたもの.adoc[この版で�
 |===
 |種類 |拡張子
 
-|officework の文書 |`.adoc` `.asciidoc`
+|aiseed office の文書 |`.adoc` `.asciidoc`
 |Word 文書と HTML |`.docx` `.doc` `.dotx` `.html` `.htm`
 |OpenDocument テキスト |`.odt` `.ott`
 |Markdown |`.md`
 |マクロ・文字だけのファイル |`.py` `.txt` `.toml` `.json` `.csv`
 |===
 
-**Markdown も文書として開きます。** 見出し・段落・箇条書き・表・コード・引用・区切りの線・リンク・画像・脚注を読み取って、officework の文書にします。見た目は新しい文書と同じです。HTML のタグは字のまま出ます。
+**Markdown も文書として開きます。** 見出し・段落・箇条書き・表・コード・引用・区切りの線・リンク・画像・脚注を読み取って、aiseed office の文書にします。見た目は新しい文書と同じです。HTML のタグは字のまま出ます。
 
 **HTML も文書として開きます。** 見出し・段落・表・箇条書き・画像を
-読み取って、officework の文書にします。JavaScript は動かしません。
+読み取って、aiseed office の文書にします。JavaScript は動かしません。
 
 読めないものが1つでもあれば、右クリックの
 link:../右クリック/この版で読み飛ばしたもの.adoc[この版で読み飛ばしたもの]に出ます。

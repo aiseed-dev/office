@@ -18,14 +18,14 @@ xlsm のようにデータとプログラムを1つのファイルに入れる�
 * マクロは文書のフォルダーのマクロで、人が置いて人が押した物はサンドボックスの外でも中でも同じ API を使う(サンドボックスの扱いは macro-manual.adoc の「サンドボックス」)。`@名前 net` の区別は無くなった
 * デコレータ(`@xw.func` / `@xw.ret`)も要りません。*普通の `def` を書けばいい*
 
-== パッケージを足す — `~/.config/officework/.venv`
+== パッケージを足す — `~/.config/aiseed-office/.venv`
 
 matplotlib や polars は最初から入っていません。
 使いたくなったら、自分でインストールします。
-入る場所は `~/.config/officework/.venv` です(文書のフォルダーに `.venv` があれば、そちらが先に使われます)。
+入る場所は `~/.config/aiseed-office/.venv` です(文書のフォルダーに `.venv` があれば、そちらが先に使われます)。
 
 ----
-~/.config/officework/
+~/.config/aiseed-office/
 └── .venv/      ← パッケージはここに入る
 ----
 
@@ -34,7 +34,7 @@ matplotlib や polars は最初から入っていません。
 
 ----
 matplotlib がありません(No module named 'matplotlib')。次で入ります:
-  /home/あなた/.config/officework/.venv/bin/pip install matplotlib
+  /home/あなた/.config/aiseed-office/.venv/bin/pip install matplotlib
 ----
 
 この `.venv` は、そのメッセージが出るときに無ければ自動で作られます。
@@ -42,7 +42,7 @@ Python を使わない人のパソコンには作りません。
 
 === Python はアプリに入っていません
 
-officework は Python を持っていません。
+aiseed office は Python を持っていません。
 *お使いのパソコンの Python を使います。*
 
 入っていなければ、Python を入れてください
@@ -55,7 +55,7 @@ Python が要るのは、グラフ(matplotlib も要ります)・予測シート
 
 === エディタで書くとき
 
-`~/.config/officework` をそのままエディタで開いてください。
+`~/.config/aiseed-office` をそのままエディタで開いてください。
 *VS Code もPyCharm も、隣にある `.venv` を自動で見つけます*。
 補完を効かせるための設定は要りません。
 マクロとパッケージを同じ場所にしてあるのは、このためです。
@@ -68,7 +68,7 @@ Python が要るのは、グラフ(matplotlib も要ります)・予測シート
 . 設定の「Python の場所」で選んだ物
 . いま開いているフォルダーの `.venv`(そのフォルダーを信用しているとき。macro-manual.adoc の「フォルダーのマクロは、フォルダーを信用してから使われる」)
 . 実行ファイルから上へたどって見つけた `.venv`(ソースから動かしているとき)
-. `~/.config/officework/.venv`(あなたが足したパッケージ。壊れているときは飛ばします)
+. `~/.config/aiseed-office/.venv`(あなたが足したパッケージ。壊れているときは飛ばします)
 . パソコンの `python3`
 
 3番目が要点です。エディタや JupyterLab と同じで、開いているフォルダーに `.venv` があれば、それを使います。
@@ -76,7 +76,7 @@ Python が要るのは、グラフ(matplotlib も要ります)・予測シート
 
 ....
 仕事のフォルダー/
-├── .venv/          ← officework も JupyterLab もエディタもこれを使う
+├── .venv/          ← aiseed office も JupyterLab もエディタもこれを使う
 ├── 報告書.adoc
 └── 集計.ipynb
 ....
@@ -606,7 +606,7 @@ d = doc.Doc.open("報告書.docx", lang="ja")  # 開くときにも指定でき�
 `lang` を渡さないときは、次の順で決めます。
 
 . 環境変数 `OFFICE_LANG`
-. 設定ファイル(`~/.config/officework/settings.toml` の `language`)
+. 設定ファイル(`~/.config/aiseed-office/settings.toml` の `language`)
 . OS の言語設定(`LANG` などの環境変数)
 . どれも無ければ `en`
 
@@ -632,7 +632,7 @@ PDF に組むときも、この表のとおり本文は明朝・セリフです�
 ファイルに書かれた名前の書体が機械にあればそれで、無ければその機械の標準の書体で組みます(Windows には BIZ UD 系が入っています。ほかの機械では標準の明朝・ゴシックになります)。
 用紙はどの言語でも A4・余白 20mm で始まります。変えたいときは節の設定で変えます。
 
-既定そのものを変える設定ファイルは `~/.config/officework/書式/標準.toml`(この機械の標準)です。前の置き場の `~/.config/officework/テンプレート.toml` も読みます。
+既定そのものを変える設定ファイルは `~/.config/aiseed-office/書式/標準.toml`(この機械の標準)です。前の置き場の `~/.config/aiseed-office/テンプレート.toml` も読みます。
 アプリはこれを読みますが、Python の `save("x.pdf")` の道は*まだ読みません。*
 下の「この版の限界」の2つ目と同じ理由です。
 名指しされた書体がこの機械に無いときは、機械の標準の書体に置き替えて組みます。エラーにはしません。判断するのは系統だけです。
@@ -693,13 +693,13 @@ xw.Range("B2").address                    # '$B$2'
 xw.Range("B2").offset(1, 2).address       # '$D$3'
 xw.Range("B2").resize(3, 2).address       # '$B$2:$C$4'
 xw.Range("B2:D5").last_cell.address       # '$D$5'
-xw.Range("A1").current_region             # 地続きの表全体(動いている officework に繋いで読む)
+xw.Range("A1").current_region             # 地続きの表全体(動いている aiseed office に繋いで読む)
 
 b = xw.Book.attach()                      # 動いている calc に(caller() も同じ)
 b.sheets.active["A1"].value = 42
 ----
 
-officework が居なければ黙って何かの振りをせず、そう言います: `OfficeworkError: officework に繋がりません(…/officework.sock: Connection refused)。officework.launch('officework') で起こせます`
+aiseed office が居なければ黙って何かの振りをせず、そう言います: `OfficeworkError: aiseed-office に繋がりません(…/aiseed-office.sock: Connection refused)。officework.launch('aiseed-office') で起こせます`
 
 *書式まわり*(記録した操作がそのまま動くために必要なもの):
 
@@ -1091,7 +1091,7 @@ open("請求書_サンプル商事.adoc", "w", encoding="utf-8").write(本文)
 繰り返し・条件・絞り込みは、jinja2 の書き方がそのまま効きます。
 覚え直すことはありません。
 
-出来た `.adoc` は officework で開けます。
+出来た `.adoc` は aiseed office で開けます。
 そこから docx・HTML・PDF で書き出せます。
 
 *画面の「データを差し込む(CSV)」は `{名前}` のテンプレートだけを扱います。*
@@ -1103,7 +1103,7 @@ docx のテンプレートに jinja2 を使いたいときは、`docxtpl` がそ
 == 数式を組む(officework.tex)
 
 数式は *LaTeX で受けて絵に組む*。
-組むのは officework の中の組版の部品(typst)で、**Python の側には何も要りません**。
+組むのは aiseed office の中の組版の部品(typst)で、**Python の側には何も要りません**。
 TeX も matplotlib も使いません。書体は TeX と同じ New Computer Modern Math で、行列の列も揃います。
 
 [source,python]
@@ -1128,7 +1128,7 @@ png, w_mm, h_mm = tex.to_png(r"\sqrt{x^2+y^2}", size_pt=11)  # 文書に入れ�
 * 組めない式は *`tex.Muri` で断ります。* 理由も付きます(「括弧 { が 1 つ閉じていません」「unknown command: \foo」など)。黙って空の絵を返しません
 * 使える書き方は LaTeX の数式(amsmath の環境を含みます)。`\frac` `\sqrt` `\sum` `\int` `\lim` `\begin{pmatrix}` `\begin{cases}` `\text{}` が通ります
 * SymPy から起こす `from_sympy()` もあるが、*式は書き直される*(`(a+b)/2` → `a/2 + b/2`)。書いたとおりの見た目が要るなら LaTeX を直に
-* writer で数式を挿すと(挿入 > 方程式)、絵と LaTeX の原文が二枚組で docx に入ります。渡した先の Word では絵として見え、officework では式として直せます
+* writer で数式を挿すと(挿入 > 方程式)、絵と LaTeX の原文が二枚組で docx に入ります。渡した先の Word では絵として見え、aiseed office では式として直せます
 
 == セルの関数(UDF)と配列
 

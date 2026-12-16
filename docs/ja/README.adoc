@@ -29,8 +29,8 @@ _元は英語版(link:../en/README.adoc[README.adoc])です。こちらは日本
 |link:python-manual.adoc[Python の手引き](link:../en/python-manual.adoc[English])
 |プログラムから読み書きする |✅
 
-|link:flet-manual.adoc[Flet のプログラムを officework で動かす](link:../en/flet-manual.adoc[English])
-|Flet で書いたプログラムの窓を officework にして、表計算と文書の部品を置く |
+|link:flet-manual.adoc[Flet のプログラムを aiseed office で動かす](link:../en/flet-manual.adoc[English])
+|Flet で書いたプログラムの窓を aiseed office にして、表計算と文書の部品を置く |
 
 |link:forms-manual.adoc[様式の手引き](link:../en/forms-manual.adoc[English])
 |履歴書・申請書・届出書の様式を作り、データから埋める。別紙や選択肢の丸もここ |✅

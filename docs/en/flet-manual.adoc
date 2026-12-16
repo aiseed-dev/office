@@ -1,15 +1,15 @@
-= Running Flet programs in officework
+= Running Flet programs in aiseed office
 
 _日本語版(secondary): link:../ja/flet-manual.adoc[flet-manual.adoc]_
 
 This booklet is for people who write programs with Flet (the Python package).
-It shows how to run a Flet program with officework (the aiseed office app) as its window, and how to put a spreadsheet and a document in that window.
+It shows how to run a Flet program with aiseed office as its window, and how to put a spreadsheet and a document in that window.
 For the spreadsheet and document windows themselves, see the link:calc-manual.adoc[calc] and link:writer-manual.adoc[writer] manuals.
 
 == What it is
 
 Flet draws a program in a window that is made by a separate program, Flet's own client.
-officework can be that window.
+aiseed office can be that window.
 It draws the Flet controls listed under "Controls that are drawn" below, and it adds two controls that Flet does not have:
 
 * `Sheet`, a spreadsheet (xlsx, ods, csv)
@@ -48,7 +48,7 @@ def main(page: ft.Page):
 run(main)
 ----
 
-`run(main)` starts Flet's server without Flet's own window, then starts officework and connects it.
+`run(main)` starts Flet's server without Flet's own window, then starts aiseed office and connects it.
 It returns when you close the window.
 It also returns when you press Ctrl+C in the terminal, and the window closes then.
 
@@ -247,7 +247,7 @@ A docx that has tracked changes is shown with them (insertions underlined, delet
 
 == Controls that are drawn
 
-officework draws these Flet controls:
+aiseed office draws these Flet controls:
 
 * Page and View (`padding`, `spacing`, `scroll`, `bgcolor`, `vertical_alignment`, `horizontal_alignment`)
 * Layout: Column, Row, Container, Card, ListView, Divider, VerticalDivider

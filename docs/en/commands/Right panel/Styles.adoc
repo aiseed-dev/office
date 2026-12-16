@@ -41,7 +41,7 @@ Below that, the content of the current style and the buttons to edit it are line
 
 *When you edit, the format is rewritten, and every place with the same style changes at once.*
 It is written to `書式/名前.toml` in the folder of the open document (`書式/標準.toml` for a document with no name). If the document
-uses a distributed format (one in `~/.config/officework/書式/`, the standard of this computer or the bundled default),
+uses a distributed format (one in `~/.config/aiseed-office/書式/`, the standard of this computer or the bundled default),
 it makes a copy in the `書式` folder of the document and edits the copy. The status bar says
 "Made a copy for this document only at …".
 It cannot write for a document that is not saved yet. The status bar says "save first".

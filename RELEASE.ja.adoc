@@ -112,7 +112,7 @@ double = "macros.calc:double"
 * `officework.funcs` は、セルから `=double(A1)` のように呼ぶ関数です
 * `officework.ribbon` は、リボンのボタンです
 * `officework.plugins` は、マクロのダイアログで選んで実行するマクロです
-* フォルダーの `.venv` か `~/.config/officework/.venv` に入れたパッケージのマクロも
+* フォルダーの `.venv` か `~/.config/aiseed-office/.venv` に入れたパッケージのマクロも
   並びます。どの文書でも使うマクロは、パッケージにしてそこに入れます
 * グループ、サンドボックス、信用の説明は link:docs/ja/macro-manual.adoc[マクロの手引き]に
   あります
@@ -243,7 +243,7 @@ Excel のブックでは、ほかに次の所を直しました。
 
 文書:
 
-* docx は編集できる状態で開きます。`~/.config/officework/settings.toml` に
+* docx は編集できる状態で開きます。`~/.config/aiseed-office/settings.toml` に
   `docx_view_only = "1"` と書くと、見るだけで開きます。前の `docx_edit = "0"` も
   使えます。xlsx は、`xlsx_edit = "1"` と書かない限り、これまでどおり見るだけで開きます
 * odt と .md を文書として開きます。名前を付けて保存で、.odt と .md を選べます
@@ -285,7 +285,7 @@ SmartArt と飾り文字を作る機能と、ソルバーを外しました。�
 [[breaking]]
 == 前と同じには動かない物
 
-* `~/.config/officework/` の下のマクロのフォルダー(`funcs/`、`ribbon/`、`plugins/`、
+* `~/.config/aiseed-office/` の下のマクロのフォルダー(`funcs/`、`ribbon/`、`plugins/`、
   `records/`)は読まなくなりました。マクロは、フォルダーの `pyproject.toml` で宣言します
   (<<Python のマクロ>>)
 * `officework.calc.run_macro(name, where)` は、マクロをエントリーポイントから探します。
@@ -295,7 +295,7 @@ SmartArt と飾り文字を作る機能と、ソルバーを外しました。�
   `render` と `tpl_fields` を渡さなくなりました。`officework.writer` を使います
 * アプリが実行するマクロでは、`xw.press` と `xw.ui_state` が動きません。自分で実行する
   スクリプトでは、これまでどおり動きます
-* アプリへの接続は、`OFFICEWORK_SOCK` を見ます。`<tmp>/officework-<uid>` のフォルダーが
+* アプリへの接続は、`OFFICEWORK_SOCK` を見ます。`<tmp>/aiseed-office-<uid>` のフォルダーが
   自分だけのものでないときは、接続しません
 * `set_shape` は、受け取った SmartArt と飾り文字を変えません。変えても、保存で
   失われるためです
@@ -355,7 +355,7 @@ ODF:
 == 内部の変更
 
 * CI は、`.gitignore` が外していたパスのために落ちていました。今は動きます。試験は、
-  本物の `~/.config/officework` に書かなくなりました
+  本物の `~/.config/aiseed-office` に書かなくなりました
 * 公開のワークフローは、外部の Actions をコミットで固定し、書き込めるのはリリースの
   ジョブだけにしました
 * 新しいツールで、こちらのページと Word、Excel、LibreOffice の PDF を、文字ごとと

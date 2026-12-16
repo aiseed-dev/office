@@ -1,6 +1,6 @@
 """レシートの写真を読んで家計簿に足す — officework の見本(手続き)
 
-**置き場**: このファイルを `~/.config/officework/plugins/` にコピーすると、
+**置き場**: このファイルを `~/.config/aiseed-office/plugins/` にコピーすると、
 calc から呼べるようになります(calc を開き直してください)。
 
     @家計簿              写真を選んで、読んで、表に足す

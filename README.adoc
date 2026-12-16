@@ -212,10 +212,10 @@ Each file bundles Python 3.14:
 == Where your own files live
 
 One folder holds the packages and settings you add. Macros live in the document's folder.
-It is the same path on every platform (`%USERPROFILE%\.config\officework` on Windows).
+It is the same path on every platform (`%USERPROFILE%\.config\aiseed-office` on Windows).
 
 ----
-~/.config/officework/
+~/.config/aiseed-office/
 ├── .venv/         packages you add (matplotlib, polars …)
 └── settings.toml  language, key bindings
 ----
@@ -240,9 +240,9 @@ sudo apt install libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev \
 ----
 cargo build --release
 
-./target/release/officework                    # opens the Home page (asks for a folder if none is remembered)
-./target/release/officework sample/報告書.docx  # bundled sample (all contents fictitious)
-./target/release/officework sample/見積書.xlsx  # spreadsheets open in the same app
+./target/release/aiseed-office                    # opens the Home page (asks for a folder if none is remembered)
+./target/release/aiseed-office sample/報告書.docx  # bundled sample (all contents fictitious)
+./target/release/aiseed-office sample/見積書.xlsx  # spreadsheets open in the same app
 ----
 
 Standalone `writer` and `calc` binaries are still built for development, but only officework is distributed.
@@ -256,7 +256,7 @@ If a name is missing we fall back to a font that can typeset Japanese.
 
 [source,bash]
 ----
-OFFICE_FONT=/path/to/font.ttf ./target/release/officework   # explicit override
+OFFICE_FONT=/path/to/font.ttf ./target/release/aiseed-office   # explicit override
 ----
 
 Having `fonts-noto-cjk` or `fonts-ipaexfont` installed is enough.
@@ -268,7 +268,7 @@ Japanese misconversions and inconsistent spellings can't be caught by a dictiona
 
 [source,bash]
 ----
-OFFICE_HOST=127.0.0.1 OFFICE_PORT=8000 OFFICE_MODEL=... ./target/release/officework
+OFFICE_HOST=127.0.0.1 OFFICE_PORT=8000 OFFICE_MODEL=... ./target/release/aiseed-office
 ----
 
 Anything that speaks the OpenAI-compatible `/v1/chat/completions` works. *If it can't connect, the app says "can't proofread"* — it never silently reports "no issues found".
@@ -348,15 +348,15 @@ from officework import calc as xw   # Book / Range, in the style of xlwings
 ----
 
 This connection is not Python-only.
-The app opens a socket (`$XDG_RUNTIME_DIR/officework/officework.sock`): write one line of JSON, get one line back.
+The app opens a socket (`$XDG_RUNTIME_DIR/aiseed-office/aiseed-office.sock`): write one line of JSON, get one line back.
 Anything that can write JSON can connect, whatever the language — the MCP server is just one more client of this socket.
 There is no verb that runs arbitrary code.
 The socket opens on Linux and macOS only; on Windows it is not created.
 
 [source,console]
 ----
-$ echo '{"cmd":"ping"}' | nc -q 1 -U $XDG_RUNTIME_DIR/officework/officework.sock
-{"ok":true,"app":"officework","showing":"doc","version":"0.1.0-alpha.12"}
+$ echo '{"cmd":"ping"}' | nc -q 1 -U $XDG_RUNTIME_DIR/aiseed-office/aiseed-office.sock
+{"ok":true,"app":"aiseed-office","showing":"doc","version":"0.1.0-alpha.12"}
 ----
 
 The reference for programmers is the link:docs/en/python-manual.adoc[Python manual] — ranges vs. arrays (`values()` and per-cell writes), 2-D lists and spilling with `=PY`, the `d` variable in writer macros, and what the sandbox allows.
@@ -389,8 +389,8 @@ Line breaks and the position of every character are computed by one engine. *The
 
 [source,bash]
 ----
-OFFICE_LANG=en ./target/release/officework      # temporary override
-# or persistently, in ~/.config/officework/settings.toml:
+OFFICE_LANG=en ./target/release/aiseed-office      # temporary override
+# or persistently, in ~/.config/aiseed-office/settings.toml:
 #   language = "en"
 ----
 

@@ -6,7 +6,7 @@ It is in the File tab.
 
 == What it does
 
-It closes officework.
+It closes aiseed office.
 
 **If there is unsaved work, it asks you to confirm.** You can choose to save, to close without saving,
 or to cancel. If it is a new document with nothing written in it, it closes without asking.

@@ -8,10 +8,12 @@
 
 発注者が決めたこと(まだ作っていません):
 
-* アプリの名前を aiseed office にそろえます(2026-12-14 発注者)。窓のタイトルは、もう aiseed office です(`face::profile::app_name`)。
-  officework のまま残っているのは、実行ファイル、app_id(`face::profile::app_id`)、配布物の名前(`packaging/`)、
-  設定のフォルダー(`~/.config/officework`)、リポジトリの名前です。
-  エンジン(PyPI の `officework`、`import officework`)は、残すことを勧めています。まだ決まっていません。
+* アプリの名前を aiseed office にそろえました(2026-12-16)。実行ファイルと Cargo のパッケージは `aiseed-office`、
+  アプリの ID は `dev.aiseed.office`(Mac、Flatpak、.deb の .desktop、アイコン)、設定のフォルダーは `~/.config/aiseed-office`、
+  ソケットは `$XDG_RUNTIME_DIR/aiseed-office/aiseed-office.sock` です。マクロからは `officework.call('aiseed-office', …)` で呼びます。
+  利用者がまだいないので、古い名前を受け付ける処理は作っていません。pip の `officework` が入れるアプリを起こす命令は `aiseed-office` です。
+  officework のまま残るのは、エンジン(PyPI の `officework`、`import officework`、`officework-mcp`)、crate のフォルダー `officework/`、
+  GitHub のリポジトリ名(発注者が office に改名します。URL はそのときに直します)です。
 * 記号と特殊文字のダイアログ。
 * 文書のコメントに日付を出すこと。
 
@@ -178,7 +180,7 @@ runner は GitHub が 2027 年 4 月に止めるので選びませんでした�
 0.1.0-alpha.8 に上げました。README、writer の手引き、`web/main.py` の `VERSION`、`release.yml` の
 本文も上げました。リリースノートは RELEASE.adoc(原本)と RELEASE.ja.adoc です。
 
-`release.yml` の本文の冒頭は、もう読まない `~/.config/officework/funcs/` を案内していました。
+`release.yml` の本文の冒頭は、もう読まない `~/.config/aiseed-office/funcs/` を案内していました。
 `pyproject.toml` の `officework.funcs` で宣言する形に直しました。TOML では日本語のキーに
 引用符が要ります。
 
@@ -317,7 +319,7 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
   関数の引数・ルールの管理・形式を選択して貼り付けなどのダイアログ(272bb77c)、暗いテーマでもシートは白地(fc81e874)、
   セルのコメントのカード(34d3a501)、図形と画像の設定を右のパネルに(95a2804a)、シート見出しの色のサブメニュー(dec70031)、
   表のパネルのチェックボックスが動くように(8dd00617)。
-* テストが発注者の本物の設定フォルダー(`~/.config/officework`)に書いていました。設定の場所を決める `book::lang::home()` が、
+* テストが発注者の本物の設定フォルダー(`~/.config/aiseed-office`)に書いていました。設定の場所を決める `book::lang::home()` が、
   テストのバイナリーでは一時フォルダーを返すようにしました(167fb459)。Debian の PC の `settings.toml` には、テストの値
   (`theme = "dark"`、`ui_scale = "1.4"`、`folder = "/tmp"`)が残っています。元の値は分からないので、戻していません。発注者に伝えてあります。
 
@@ -597,7 +599,7 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
   「はじめに」の Mac / Windows の節を直した。**Mac の画面はターミナルの
   `screencapture -x` で撮って目で見る**(画面収録の許可が要る。無いと真っ黒の絵になる。
   2026-09-09 まではそれで「見た」つもりになっていた)。字が出るかだけなら
-  `cargo run --release -p officework --example moji`。alpha.3 を出すときは、この直しが
+  `cargo run --release -p aiseed-office --example moji`。alpha.3 を出すときは、この直しが
   入った `.dmg` を発注者が入れて確かめてから。残り: 割り当てを Mac で ⌘ にするか
   (`secondary-`)、Windows の言語の判定
 * **2026-09-09 の夜: 0.1.0-alpha.2 を出す用意ができている。** officework / calc / writer の
@@ -631,8 +633,8 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
   (c) `data-from-text` と `data-external-links` はファイル選択の窓を開き、窓が出ている間は
   アプリが答えません。道具の SKIP に入れました。まだ作っていない機能は見当たらず、
   残る 10 個は「カーソルをピボットの上に置いてください」の類の案内で、押す前の用意が
-  要るだけです。本体は `cargo build --release -p officework` を組み直してから
-  `target/release/officework <docx か xlsx>` で起動して `python3 tools/ribbon_press.py`。
+  要るだけです。本体は `cargo build --release -p aiseed-office` を組み直してから
+  `target/release/aiseed-office <docx か xlsx>` で起動して `python3 tools/ribbon_press.py`。
   (3) xlsx 側は Opus の作業者(docs/sekkei/excel-tsukiawase.ja.adoc を書く約束)、docx の
   収集は Opus Mac(docs/corpus-docx.ja.adoc 第4便)。(4) Python エンジンは 5本目まで組んだ。
   テキストボックスの行送りと半角の代替は 6本目が要る(`maturin develop --release`)
@@ -643,7 +645,7 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
 * **コミット前に clippy を回す。`cargo test` が通っても CI は落ちる。**CI は `--all-targets` で回すので、*試験の中の未使用 import* のような``cargo test`` が見ない物で赤になる(2026-08-10、条件付き書式の直しで試験に `CondLook` の未使用 import を残し、CI を全部赤にした。別のセッションに拾わせてしまった)。手元で走らせる形はこれ:
 
       cargo clippy -p sheet -p kumihan -p ooxml -p lang -p paper -p sidecar -p pyrun -p ops -p face -p pysheet \\ --all-targets -- -D warnings -A clippy::too\_many\_arguments \\ -A clippy::type\_complexity -A clippy::field\_reassign\_with\_default \\ -A clippy::needless\_range\_loop
-      cargo clippy -p calc -p writer -p ui -p officework \\ --all-targets -- (同じ旗)
+      cargo clippy -p calc -p writer -p ui -p aiseed-office \\ --all-targets -- (同じ旗)
 
 *旗を落とさないこと。* 4つの `-A` を付けずに回すと、CI が見ていない指摘まで拾います。2026-08-22 に旗なしで回し、engine・paper・sheet・writer に不要な書き換えを広げました。
 
@@ -775,7 +777,7 @@ Fable が触るので、Opus はそこを触らない。** それ以外の write
   `tools/nested_display.py` の見えない画面(Xephyr)で開いて撮ります。手順は
   `.claude/skills/app-check/SKILL.md` の「Debian(Linux)では、見えない画面で開く」です。
 * **calc の試験は、作業用の HOME で走らせます(2026-10-15)。** `every_button_runs_without_panicking`
-  がすべてのボタンを押すので、「新しい道具N.py」と操作の記録を `~/.config/officework` に
+  がすべてのボタンを押すので、「新しい道具N.py」と操作の記録を `~/.config/aiseed-office` に
   作り、エディターも開きます。2026-10-15 には、`funcs` に 11,719 個、`records` に 5,443 個
   たまっていました。試験を直すまでは、次の形で走らせます。
 +
@@ -924,7 +926,7 @@ GNOME のスクリーンショット D-Bus は拒否される。
 * *1つのファイルに文書を何枚も*(同時に送る請求書の原稿)。切れ目は `[discrete]` を付けた `= 題`。下のタブで行き来する
 * *ファイルのタブ*(Zed と同じ形)。右パネルにフォルダの一覧
 * *文書の表でセル関数*(`ops::table`)。計算は calc と同じ道を通す
-* *受け口は3つ* — `calc.sock` `writer.sock` `officework.sock`。ソケットの世話は `ops::listen` に1本
+* *受け口は3つ* — `calc.sock` `writer.sock` `aiseed-office.sock`。ソケットの世話は `ops::listen` に1本
 
 === 引き継ぐ人が先に知っておくと良い事
 
@@ -1023,7 +1025,7 @@ insert/remove\_row/col が row/col\_outline・hidden を運ぶよう直した(�
 試験あり。
 ※入れ子 mutter の自動操作の罠: 打鍵が届かないときは X の入力フォーカスを明示的に当てる(python-xlib: set\_input\_focus。
 xdotool 無しでもXTEST + xwd で回せる。
-Shift+クリックの修飾も同根で落ちる))、calc の共同編集・プラグインの7ボタン(writer の仕組みの移植 2026-08-04:共同編集モード=錠の顔 / コメント削除・表示切替 / チャット=.chat.txt /バージョン履歴=.jo-history 9世代・一覧は pick 流用・開くと名無しの複製 /マクロ=run\_python\_file\_dialog と同実体 / プラグイン管理= ~/.config/officework/plugins の一覧実行。
+Shift+クリックの修飾も同根で落ちる))、calc の共同編集・プラグインの7ボタン(writer の仕組みの移植 2026-08-04:共同編集モード=錠の顔 / コメント削除・表示切替 / チャット=.chat.txt /バージョン履歴=.jo-history 9世代・一覧は pick 流用・開くと名無しの複製 /マクロ=run\_python\_file\_dialog と同実体 / プラグイン管理= ~/.config/aiseed-office/plugins の一覧実行。
 保存前の keep\_version は save\_to に。
 同日、保護タブ3ボタンも完了: 保護=xlsx の sheetProtection(シート単位。
 堰は commit / fmt / 貼り付け / Del / run\_cmd の白表 PROTECTED\_OK)、暗号化=ooxml::crypt を保存/開くに結線(原本持ち越しは original\_plain で平文に解いてから)、署名=writer と同じ .sig / sign.key。
@@ -1096,7 +1098,7 @@ settings の autoHyphenation 往復)・*編集モデルの run 粒度化*(部分
 終了確認も calc と同じく実ファイルの未保存変更だけ)・*コラボレーション・保護・プラグインの8ボタン*(発注者確定 2026-08-04「灰色のままにしない」: 保護=documentProtection readOnly の往復+効き目本物 / 共同編集モード=排他ロックの顔 / バージョン履歴=
 
 .jo-history に9世代の控え+パネル / チャット=隣の .chat.txt の言伝 /
-マクロ=サンドボックスの中の python-docx が複製を直す(Ctrl+Z で戻る)/プラグインの管理=~/.config/officework/plugins の一覧実行 /暗号化=ECMA-376 Standard AES-128 を ooxml::crypt に自作(msoffcrypto で解ける=形式が本物。
+マクロ=サンドボックスの中の python-docx が複製を直す(Ctrl+Z で戻る)/プラグインの管理=~/.config/aiseed-office/plugins の一覧実行 /暗号化=ECMA-376 Standard AES-128 を ooxml::crypt に自作(msoffcrypto で解ける=形式が本物。
 Agile はまだ読めないと言う)/署名=隣の .sig に Ed25519 の添え書き。
 設計は SEKKEI の「writer の保護と共同編集」)。
 writer は 88/101(残る灰色はフォームタブ10・縦書き・sdt・配色)。
@@ -1147,7 +1149,7 @@ pysheet(Python 束縛、polars 連携)。
 あるいは vendor/web-apps を元の機械からコピーしてもらえれば、①ごとこちらでやる。
 
 *両担当へ(発注者 2026-08-04): 設定の器と言語。* 正本は SEKKEI「設定 —器と言語」。
-`~/.config/officework/settings.toml` + ファイルタブ「詳細設定」ページ(共有 ui/ に器を作り、両アプリから使う)。
+`~/.config/aiseed-office/settings.toml` + ファイルタブ「詳細設定」ページ(共有 ui/ に器を作り、両アプリから使う)。
 環境変数は一時上書きに降格(優先順: env > toml > 既定)。
 言語は段階制 — ①器 ②リボンの言葉の実行時切り替え(gen\_ribbon を「ロケール→表」の埋め込みへ。
 *45言語の表の生成は vendor が生きている元の機械で*)③状態行・パネルの文言の langへの外部化(数百句 — 一番大きい。
@@ -1159,7 +1161,7 @@ pysheet(Python 束縛、polars 連携)。
 *AI タブは writer 側で実装済み(2026-08-04)。* 宛先の層は``lang::ai``(共通)— *定額の契約で使える道を用意した*(発注者指定): ①手元のモデル ②**Claude(定額)= 手元の claude コマンドを子で呼ぶ。
 鍵は要らない** ③Claude(API。
 鍵は環境変数だけ)。
-選んだ宛先は~/.config/officework/ai.txt に覚える(JO\_AI が優先)。
+選んだ宛先は~/.config/aiseed-office/ai.txt に覚える(JO\_AI が優先)。
 CLI には道具を与えず(--allowed-tools 空)、文書は標準入力で渡す。
 writer のボタンは10個(宛先・要約・書き直す・敬語・やさしく・翻訳・ふりがな・続き・表・頼む)。
 *calc 側の AI タブと VBA の移し替えは calc 担当の受け持ちのまま* —宛先は lang::ai をそのまま使えば定額の契約でも動く。
@@ -1257,7 +1259,7 @@ Sheet.style\_of が索引を控え、触っていないセルは原本の索引�
 * サンプルは全部生成スクリプトで作り直した(writer 5件はバイト一致=生成スクリプトは決定的。14件とも rtall 往復「一致・注記0」)。.venv に matplotlib と scipy を追加(scipy・mathtext の台本試験は環境の欠品で落ちていた。コードの不具合ではない)
 
 *窓の位置と大きさの控え(2026-08-05、発注者「起動時の位置やサイズも保存できているか確認しておいて」→ 未実装だったので実装)*: ui::winstate。
-~/.config/officework/window-{writer,calc}.txt に1行 `x y w h [max]`(recent と同じ作法)。
+~/.config/aiseed-office/window-{writer,calc}.txt に1行 `x y w h [max]`(recent と同じ作法)。
 開くときに読み(壊れた・常識外の控えは黙って捨てて既定の中央へ)、cx.observe\_window\_bounds で動かす・伸ばすたびに書く — 閉じる経路が何本あっても漏れない。
 全画面は控えない(次も全画面で開くと出口が分かりにくい)。
 
@@ -1326,7 +1328,7 @@ calc の手引きの関数一覧(44個のまま古かった)は現状(約185・�
 *国際化 段階①②(発注者「国際化を行って」2026-08-05)*: リボンの言葉が実行時に ja/en で切り替わる。
 SEKKEI「設定 — 器と言語」の段階どおり:
 
-* *器*: ui::settings — ~/.config/officework/settings.toml の素朴な``key = "value"`` 読み(依存を増やさない)。優先順 env > toml > 既定。いまは language だけ。*詳細設定ページ(GUI)はまだ* — 器の吸収先(フォント・校正宛先・名前・世代数…)ともども残件
+* *器*: ui::settings — ~/.config/aiseed-office/settings.toml の素朴な``key = "value"`` 読み(依存を増やさない)。優先順 env > toml > 既定。いまは language だけ。*詳細設定ページ(GUI)はまだ* — 器の吸収先(フォント・校正宛先・名前・世代数…)ともども残件
 * *en の表*: gen\_ribbon.py は現行 ribbon.rs とズレていた(手で足したボタンが生成側に無い — 二重書きの実態)ので、**新しい生成スクリプト gen\_ribbon\_locale.py**を作った: 正=現行 ribbon.rs の構造、語だけを vendor/web-apps のja.json→<loc>.json 対訳で置換。本家に無いこちらのボタン(AI タブ等)はスクリプト内 OVERRIDES 表(未解決語が出たら**止まる** — 黙って日本語のまま出さない)。出力は ui/src/ribbon\_en.rs
 * *切り替え*: ribbon::writer\_tabs()/calc\_tabs()(settings::language() を見る)。描画・当たり判定は active な表、**内部の論理(タブ名照合「保護」「ホーム」等)はja の表のまま**でよい — id・並び・ready・icon は全言語で同一(試験「各言語の表は語だけが違う」が固定。ここが配線の生命線)
 * 名札の短い形(writer の LItem 上書き39個・calc の BIG 表)は ja 専用 —他言語では表の語に落とす結線を入れた
@@ -1432,7 +1434,7 @@ calc の暗号化保存は encrypt\_agile へ切り替え(AES-256。
 === 動かし方と確かめ方
 
 * 試験: `FLET_PYTHON=$HOME/dev/weather/.venv/bin/python cargo test -p fletview`。本物の Flet(天気の venv の 1.0.4)を相手に、登録 → 差分 → クリック → 値の差分まで通る。flet が無い Python では飛ばしたと言って通る
-* 実機: `cargo build -p officework`(debug)のあと、`test/out/flet/run2.sh app_form.py` で officework が Flet のプログラムの窓として開く(`view/flet` が `target/debug/officework` へのシンボリックリンク。`FLET_VIEW_PATH` でそのフォルダーを指す)。撮るのは `test/out/flet/shot.sh <pid> out.png`(`xwd` + `xwd2png.py`。`import` はこの機械に無い)。環境は `env -u WAYLAND_DISPLAY XDG_RUNTIME_DIR=<作業用> DISPLAY=:0`(XWayland)
+* 実機: `cargo build -p aiseed-office`(debug)のあと、`test/out/flet/run2.sh app_form.py` で officework が Flet のプログラムの窓として開く(`view/flet` が `target/debug/aiseed-office` へのシンボリックリンク。`FLET_VIEW_PATH` でそのフォルダーを指す)。撮るのは `test/out/flet/shot.sh <pid> out.png`(`xwd` + `xwd2png.py`。`import` はこの機械に無い)。環境は `env -u WAYLAND_DISPLAY XDG_RUNTIME_DIR=<作業用> DISPLAY=:0`(XWayland)
 * 本物の Flet と並べて比べる: `~/.flet/client/flet-desktop-light-1.0.0/flet/flet` へのシンボリックリンク `flet` を置いたフォルダーを `FLET_VIEW_PATH` にして、`env -u WAYLAND_DISPLAY GDK_BACKEND=x11 DISPLAY=:0` で起動する(`XDG_RUNTIME_DIR` を替えると GTK が display を開けない)。撮影は同じ `shot.sh`
 * 止めるときは pid で止める。`pkill -f` は自分のシェルの命令行にも一致して、シェルごと止まった(AGENTS.md の `pgrep -f` の注意と同じ)。Python を `kill`(TERM)しただけでは Flet が画面側の終了を待って残ることがあるので `kill -9`
 

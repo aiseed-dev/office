@@ -16,7 +16,7 @@ Three levels are listed from the top, and the lower the level, the stronger it t
 
 |This document |The font the open document holds
 |Folder |The format in the same folder as the document (`書式/標準.toml`; if the top of the body has `:書式: name`, then `書式/name.toml`)
-|This computer |`~/.config/officework/書式/標準.toml`
+|This computer |`~/.config/aiseed-office/書式/標準.toml`
 |===
 
 A level that is not set anywhere shows "Not specified".

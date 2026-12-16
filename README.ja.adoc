@@ -220,10 +220,10 @@ Mac と Windows では、ほかに入れる物はありません。エンジン�
 == 自分で足した物の置き場
 
 足したパッケージと設定は、この1つのフォルダーに入ります。マクロは、文書のフォルダーに置きます。
-どの OS でも同じ場所です(Windows は `%USERPROFILE%\.config\officework`)。
+どの OS でも同じ場所です(Windows は `%USERPROFILE%\.config\aiseed-office`)。
 
 ----
-~/.config/officework/
+~/.config/aiseed-office/
 ├── .venv/         足したパッケージ(matplotlib、polars など)
 └── settings.toml  言語、キーの割り当て
 ----
@@ -248,9 +248,9 @@ sudo apt install libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev \
 ----
 cargo build --release
 
-./target/release/officework                    # ホームを出す(覚えているフォルダーが無いときは選ぶ画面も出す)
-./target/release/officework sample/報告書.docx  # 同梱のサンプル(中身は架空)
-./target/release/officework sample/見積書.xlsx  # 表も同じアプリで開く
+./target/release/aiseed-office                    # ホームを出す(覚えているフォルダーが無いときは選ぶ画面も出す)
+./target/release/aiseed-office sample/報告書.docx  # 同梱のサンプル(中身は架空)
+./target/release/aiseed-office sample/見積書.xlsx  # 表も同じアプリで開く
 ----
 
 開発用に writer / calc を単体で組んだ実行ファイルも残っていますが、配るのは officework だけです。
@@ -265,7 +265,7 @@ cargo build --release
 
 [source,bash]
 ----
-OFFICE_FONT=/path/to/font.ttf ./target/release/officework   # 明示して指定する
+OFFICE_FONT=/path/to/font.ttf ./target/release/aiseed-office   # 明示して指定する
 ----
 
 `fonts-noto-cjk` か `fonts-ipaexfont` が入っていれば動きます。
@@ -278,7 +278,7 @@ OFFICE_FONT=/path/to/font.ttf ./target/release/officework   # 明示して指定
 
 [source,bash]
 ----
-OFFICE_HOST=127.0.0.1 OFFICE_PORT=8000 OFFICE_MODEL=... ./target/release/officework
+OFFICE_HOST=127.0.0.1 OFFICE_PORT=8000 OFFICE_MODEL=... ./target/release/aiseed-office
 ----
 
 OpenAI 互換の API(`/v1/chat/completions`)を話すサーバーなら何でも構いません。
@@ -363,15 +363,15 @@ from officework import calc as xw   # xlwings 流の Book / Range
 ----
 
 この接続は Python 専用ではありません。
-アプリはソケット(`$XDG_RUNTIME_DIR/officework/officework.sock`)を開いていて、JSON を1行書くと JSON を1行返します。
+アプリはソケット(`$XDG_RUNTIME_DIR/aiseed-office/aiseed-office.sock`)を開いていて、JSON を1行書くと JSON を1行返します。
 JSON を書ければ、どの言語のどのアプリからでも繋げます — MCP サーバーも、このソケットにつなぐプログラムの1つです。
 任意のコードを走らせる命令は置いていません。
 ソケットを開くのは Linux と macOS だけです。Windows では作りません。
 
 [source,console]
 ----
-$ echo '{"cmd":"ping"}' | nc -q 1 -U $XDG_RUNTIME_DIR/officework/officework.sock
-{"ok":true,"app":"officework","showing":"doc","version":"0.1.0-alpha.12"}
+$ echo '{"cmd":"ping"}' | nc -q 1 -U $XDG_RUNTIME_DIR/aiseed-office/aiseed-office.sock
+{"ok":true,"app":"aiseed-office","showing":"doc","version":"0.1.0-alpha.12"}
 ----
 
 コードを書く人向けの説明は link:docs/ja/python-manual.adoc[Python の手引き] にあります —*範囲⇄配列のやり取り*(values() と1セルずつの書き込み)、=PY の2次元リストとスピル、writer マクロの `d`、サンドボックスの中の約束、まで、実際に動かして確かめた内容つきです。
@@ -404,8 +404,8 @@ sidecar/    genoffice に載せるときの別プロセス
 
 [source,bash]
 ----
-OFFICE_LANG=en ./target/release/officework      # 一時的な上書き
-# 恒久には ~/.config/officework/settings.toml に:
+OFFICE_LANG=en ./target/release/aiseed-office      # 一時的な上書き
+# 恒久には ~/.config/aiseed-office/settings.toml に:
 #   language = "en"
 ----
 

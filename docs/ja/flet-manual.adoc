@@ -1,15 +1,15 @@
-= Flet のプログラムを officework で動かす
+= Flet のプログラムを aiseed office で動かす
 
 _元は英語版(link:../en/flet-manual.adoc[flet-manual.adoc])です。こちらは日本語訳です。_
 
 この冊子は、Flet(Python のパッケージ)でプログラムを書く人のための説明です。
-officework(aiseed office のアプリ)を Flet のプログラムのウィンドウにして動かす方法と、そのウィンドウに表計算と文書を置く方法を書きます。
+aiseed office を Flet のプログラムのウィンドウにして動かす方法と、そのウィンドウに表計算と文書を置く方法を書きます。
 表計算と文書のウィンドウそのものの使い方は、link:calc-manual.adoc[calc] と link:writer-manual.adoc[writer] の手引きにあります。
 
 == これは何か
 
 Flet は、別のプログラム(Flet 自身のクライアント)が作るウィンドウにプログラムを表示します。
-officework は、このウィンドウの代わりになれます。
+aiseed office は、このウィンドウの代わりになれます。
 下の「描画できるコントロール」にある Flet のコントロールを描き、Flet にない次の 2 つのコントロールを足します。
 
 * `Sheet`:表計算(xlsx、ods、csv)
@@ -49,7 +49,7 @@ def main(page: ft.Page):
 run(main)
 ----
 
-`run(main)` は、Flet 自身のウィンドウを使わずに Flet のサーバーを起動し、続いて officework を起動してつなぎます。
+`run(main)` は、Flet 自身のウィンドウを使わずに Flet のサーバーを起動し、続いて aiseed office を起動してつなぎます。
 ウィンドウを閉じると戻ります。
 端末で Ctrl+C を押したときも戻り、ウィンドウは閉じます。
 
@@ -253,7 +253,7 @@ Ctrl+S は、ファイルを開いていて、`read_only` が偽のときだけ�
 
 == 描画できるコントロール
 
-officework は、次の Flet のコントロールを描きます。
+aiseed office は、次の Flet のコントロールを描きます。
 
 * Page と View(`padding`、`spacing`、`scroll`、`bgcolor`、`vertical_alignment`、`horizontal_alignment`)
 * レイアウト:Column、Row、Container、Card、ListView、Divider、VerticalDivider

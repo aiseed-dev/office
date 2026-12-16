@@ -10,7 +10,7 @@ It opens the folder that contains the open file
 in the computer's file manager (Explorer on Windows,
 Finder on Mac, and the usual file manager on Linux).
 
-It does not open inside officework. It hands the folder to outside software.
+It does not open inside aiseed office. It hands the folder to outside software.
 
 A document that has never been saved has no location, so the app says so and does nothing.
 If the computer has no software that can open it, the app says so as well.

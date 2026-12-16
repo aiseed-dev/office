@@ -2,7 +2,7 @@
 
 _元は英語版(link:../en/genkou-manual.adoc[genkou-manual.adoc])です。こちらは日本語訳です。_
 
-officework で原稿を書き、AsciiDoc・Word 文書(docx)・Web ページ(HTML)・PDF の
+aiseed office で原稿を書き、AsciiDoc・Word 文書(docx)・Web ページ(HTML)・PDF の
 4つの形で出すまでの手引きです。
 
 書くのは1つ、出すのは4つ、という形です。
@@ -38,7 +38,7 @@ officework で原稿を書き、AsciiDoc・Word 文書(docx)・Web ページ(HTM
 
 == 書く
 
-officework で `.adoc` のファイルを開くと、編集画面が出ます。
+aiseed office で `.adoc` のファイルを開くと、編集画面が出ます。
 見出しや太字はリボンのボタンで付けられます。詳しくは link:writer-manual.adoc[writer の手引き] を見てください。
 
 原稿は普通のテキストなので、テキストエディタで開くこともできます。

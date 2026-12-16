@@ -5,7 +5,7 @@ _日本語版(secondary): link:../ja/writer-manual.adoc[writer-manual.ja.adoc]_
 *This manual describes the next version of writer.* Anything not yet in the released 0.1.0-alpha.12 is marked *(coming in the next version)*.
 Those parts describe what we are building, not what ships today.
 
-The manual for officework's document editor.
+The manual for aiseed office's document editor.
 writer opens these files, each edited in its own way:
 
 [cols="1,3,2"]
@@ -70,9 +70,9 @@ Try the samples in link:../../sample/README.md[sample/] — especially `sample/w
 
 [source,bash]
 ----
-./target/release/officework                      # shows the Home page (the tabs of the last run are there too)
-./target/release/officework sample/報告書.docx
-./target/release/officework sample/writer/02_縦書きの手紙.docx
+./target/release/aiseed-office                      # shows the Home page (the tabs of the last run are there too)
+./target/release/aiseed-office sample/報告書.docx
+./target/release/aiseed-office sample/writer/02_縦書きの手紙.docx
 ----
 
 When it starts, the Home page is shown. "Document" and "Spreadsheet" open a new document or
@@ -318,7 +318,7 @@ Tools that work on a document in a shared folder:
 
 * *Protect*: pick the kind of protection from a list — *Read only* (typing and every document-changing button are blocked), *Comments only* (the text cannot change; comments can be added and removed), *Editing with tracked changes only* (you can type, but recording cannot be stopped), *Filling in form fields only* (typing works only inside form fields) — or *No protection* to remove it. It round-trips the docx documentProtection `w:edit` value, so Word shows the same protection. *No password, and no pretend-password.* The effect is real, and the status line names the protection when it blocks something. Viewing, printing, searching and copying work under every kind
 * *Encrypting is not offered.* What writer saves is adoc, which is not a zip, so there is nothing to wrap. A password-protected docx still *opens*: writer asks for the password (Agile AES-256 and the older AES-128 both work, cross-verified against msoffcrypto-tool)
-* *Digital signature*: a signature file next to the document (`document.docx.sig`, Ed25519; the key is auto-generated at `~/.config/officework/sign.key`). Tamper detection plus a name — it is not the scheme that fills Word's signature line (and says so)
+* *Digital signature*: a signature file next to the document (`document.docx.sig`, Ed25519; the key is auto-generated at `~/.config/aiseed-office/sign.key`). Tamper detection plus a name — it is not the scheme that fills Word's signature line (and says so)
 
 == View tab
 
@@ -371,7 +371,7 @@ Open it with *View tab > Left panel*.
 * *Home > Furigana* — what goes in is ruby _formatting_, not plain text
 * *Plugins > Write a macro* — it puts a .py in the plugins folder (never run automatically; read it, then run it yourself)
 
-*The destination* is shown under the input box. Pressing it opens the list to choose from. The list is built the same way as in the spreadsheet manual, "AI — talk to it in the left panel" (`\[[ai]]` entries in `~/.config/officework/settings.toml`; providers whose key is in an environment variable, local model servers that are running, and "Claude Code" when it is installed on this machine, appear by themselves). With Claude Code, a copy of the document (an AsciiDoc file) is edited by Claude Code with its own tools, and each edit lands in the document right away; every edit is one Ctrl+Z step. That copy is the only file Claude Code can read or change. It lies in a temporary folder and is removed when the conversation ends.
+*The destination* is shown under the input box. Pressing it opens the list to choose from. The list is built the same way as in the spreadsheet manual, "AI — talk to it in the left panel" (`\[[ai]]` entries in `~/.config/aiseed-office/settings.toml`; providers whose key is in an environment variable, local model servers that are running, and "Claude Code" when it is installed on this machine, appear by themselves). With Claude Code, a copy of the document (an AsciiDoc file) is edited by Claude Code with its own tools, and each edit lands in the document right away; every edit is one Ctrl+Z step. That copy is the only file Claude Code can read or change. It lies in a temporary folder and is removed when the conversation ends.
 Unavailable destinations *say why on the spot*.
 
 == Proofreading (review)
@@ -457,7 +457,7 @@ The text is the document, so you edit the text itself.
 * *Save As* without an extension saves an `.adoc`. With a `.docx` name it writes a docx made from the document the text makes, and the file you are editing stays the `.adoc`
 * Saving keeps the file's line ends (CR LF stays CR LF) and whether it ends with a newline. A file that is not in UTF-8 says so when it opens, and is saved in UTF-8
 
-To open an `.adoc` the older way (edited on its pages), write `adoc_code = "0"` in `~/.config/officework/settings.toml`.
+To open an `.adoc` the older way (edited on its pages), write `adoc_code = "0"` in `~/.config/aiseed-office/settings.toml`.
 
 === Filling a Word or Excel template
 
@@ -533,12 +533,12 @@ Save As offers `.md` for every document. A docx or an odt saved as `.md` becomes
 === How Word and Excel files open
 
 A `.docx` opens with its pages shown as they print, and you can edit it right away. A Python macro can edit a docx too.
-To open docx files to be looked at only, write `docx_view_only = "1"` in `~/.config/officework/settings.toml`. Then typing, the buttons that edit, and saving are refused, and no caret is shown; scrolling, zooming, finding, copying and the PDF still work.
+To open docx files to be looked at only, write `docx_view_only = "1"` in `~/.config/aiseed-office/settings.toml`. Then typing, the buttons that edit, and saving are refused, and no caret is shown; scrolling, zooming, finding, copying and the PDF still work.
 
 A `.docm` or `.dotm` opens the same way. The VBA project is never run. When you save, it is kept as it was only if the extension is `.docm`, `.dotm`, `.xlsm` or `.xltm`. A save as `.docx` or `.xlsx` does not write it, and the status line says so. Ctrl+S keeps the extension you opened, so the VBA stays. The Basic and Python of an odt or ods are still not written.
 
 An `.xlsx`, `.xlsm` or `.xls` opens on the spreadsheet screen, and you can edit it right away (the calc manual).
-To open them to be looked at only, as the pages they print across the whole window, write `xlsx_view_only = "1"` in `~/.config/officework/settings.toml`. The old `xlsx_edit = "0"` means the same. The PDF button writes the same pages.
+To open them to be looked at only, as the pages they print across the whole window, write `xlsx_view_only = "1"` in `~/.config/aiseed-office/settings.toml`. The old `xlsx_edit = "0"` means the same. The PDF button writes the same pages.
 
 The values of a Word or Excel file come from data: write the data in an `.adoc` that names the file as its template (above).
 
@@ -670,7 +670,7 @@ Last year's folder, and a document you already handed in, keep their look.
 
 ==== Handed-out formats and shared formats
 
-A format that was handed out, or one you want in every folder, goes in `~/.config/officework/書式/`.
+A format that was handed out, or one you want in every folder, goes in `~/.config/aiseed-office/書式/`.
 When a document names a format that its folder lacks, and the shared folder has it, a copy is put into the folder's `書式` folder.
 The copy is put there when the document is saved.
 
@@ -718,12 +718,12 @@ Write `:書式: name` at its head.
 We announce the following.
 ----
 
-Templates are kept in the `テンプレート` folder inside the folder you are working in, and in `~/.config/officework/テンプレート/`.
+Templates are kept in the `テンプレート` folder inside the folder you are working in, and in `~/.config/aiseed-office/テンプレート/`.
 
 Choosing one in File > New from template makes a new untitled document with its content.
 It inherits the name of the format.
 Until it is saved, the document takes the look from the folder it will be saved into, which is the folder you are working in.
-When that folder has no such format, the format is looked for beside the template, and then in `~/.config/officework/書式/`.
+When that folder has no such format, the format is looked for beside the template, and then in `~/.config/aiseed-office/書式/`.
 Saving puts a copy of the format into the `書式` folder of the folder you save into.
 When that folder already has a format of the same name with a different look, you are asked which one to use (see "When the folder already has a format of the same name").
 
@@ -737,7 +737,7 @@ The old ways are still read.
 
 * `:template: name` and `:テンプレート: name` are read the same as `:書式: name`
 * The folder's `テンプレート.toml` is read as `書式/標準.toml`, and `name.toml` next to the document as `書式/name.toml`
-* `~/.config/officework/テンプレート.toml` and `~/.config/officework/templates/name.toml` are read as shared formats
+* `~/.config/aiseed-office/テンプレート.toml` and `~/.config/aiseed-office/templates/name.toml` are read as shared formats
 
 When you change a format, it is written to the new place (`書式/name.toml`).
 The file in the old place stays as it is.
@@ -875,9 +875,9 @@ Whether a format was handed out is decided by where the format in effect lives.
 |Format in effect |Where the change is written
 
 |`書式/name.toml` in the document's folder |That file is edited in place
-|`name.toml` inside `~/.config/officework/書式/` |A copy named `name.toml` is made in the folder's `書式` folder, and the copy is edited
-|A file in an old place (`テンプレート.toml`, `name.toml` next to the document, `~/.config/officework/templates/name.toml`) |A copy is made at `書式/name.toml` (or `書式/標準.toml`), and the copy is edited
-|This computer's defaults (`~/.config/officework/書式/標準.toml`) |A copy is made at `書式/標準.toml` in the document's folder, and the copy is edited
+|`name.toml` inside `~/.config/aiseed-office/書式/` |A copy named `name.toml` is made in the folder's `書式` folder, and the copy is edited
+|A file in an old place (`テンプレート.toml`, `name.toml` next to the document, `~/.config/aiseed-office/templates/name.toml`) |A copy is made at `書式/name.toml` (or `書式/標準.toml`), and the copy is edited
+|This computer's defaults (`~/.config/aiseed-office/書式/標準.toml`) |A copy is made at `書式/標準.toml` in the document's folder, and the copy is edited
 |The built-in default |A `書式/標準.toml` holding the built-in default is made in the document's folder, and the copy is edited
 |===
 

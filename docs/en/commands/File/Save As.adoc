@@ -39,7 +39,7 @@ A screen for choosing the destination opens. You can choose the following types.
 |===
 |Type |Extension
 
-|officework document |`.adoc`
+|aiseed office document |`.adoc`
 |Word document |`.docx`
 |OpenDocument Text |`.odt`
 |DOTX (Word template) |`.dotx`

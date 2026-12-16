@@ -26,7 +26,7 @@ Examples of what to ask are also shown on the screen.
 There is no call to open this panel, because it is a conversation on the screen.
 
 If you want to use an AI from a program, you call it yourself.
-officework handles reading and writing the document.
+aiseed office handles reading and writing the document.
 
 [source,python]
 ----

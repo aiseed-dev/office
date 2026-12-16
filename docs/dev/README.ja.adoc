@@ -31,7 +31,7 @@
 |`ui` |0.3万 |kumihan の編集モデルと GPUI の入力系の結線。一覧(picklist)もここ
 |`writer` |1.7万 |文書の画面(gpui)
 |`calc` |3.7万 |表計算の画面(gpui)
-|`officework` |0.1万 |calc と writer を**1つの窓のタブ**に束ねるアプリ。起動はここ
+|`officework` |0.1万 |calc と writer を**1つの窓のタブ**に束ねるアプリ。起動はここ。フォルダーの名前は officework のままで、Cargo のパッケージと実行ファイルの名前は `aiseed-office`
 |`pysheet` |0.4万 |Python 束縛(PyO3・abi3)。pip の officework の中身
 |`sidecar` |0.2万 |genoffice と同じ言葉を喋る橋(突き合わせの検査に使う)
 |`fletview` |0.1万 |**Flet の画面側の、絵を描かない半分**。Flet の Python 側と話し(msgpack・7 つのメッセージ)、部品の木と差分を持つ。gpui を持たない(`docs/sekkei/flet-client.ja.adoc`)
@@ -89,11 +89,11 @@ face / ui / ops → エンジン(engine / sheet / ooxml / lang)。
   (表のブックは `書式/名前.tmpl.adoc`)に置く。文書は頭の `:書式: 名前` で選び、無ければ `書式/標準.toml`、
   それも無ければ同梱の既定を使う。探し方と写しの作り方は `kumihan::theme`
   (`find_in_folder`・`find_shared`・`put_copy`・`write_target`)の1か所にあり、writer と calc はそれを呼ぶ。
-  文書が見るのは自分のフォルダーの書式だけで、共通の書式(`~/.config/officework/書式/`)は
+  文書が見るのは自分のフォルダーの書式だけで、共通の書式(`~/.config/aiseed-office/書式/`)は
   保存のときに写しをフォルダーへ置く(それだけで見た目が決まる形に書く)。
   テンプレートは中身のひな形で(`テンプレート` フォルダーの adoc、dotx、ott、xltx、ots)、
   使う書式の名前だけを持つ(`face::template`)。前の書き方(`:template:`・`テンプレート.toml`・文書の隣の `名前.toml`・
-  `~/.config/officework/templates/`)も読む
+  `~/.config/aiseed-office/templates/`)も読む
 * **原本の持ち越し。** docx / xlsx は読めなかった部品を捨てずに持ち越し、
   `unsupported` で自己申告する(ooxml / sheet)
 * **計算の道は1本。** 再計算は `book::calc` の1本道を通る
@@ -123,7 +123,7 @@ face / ui / ops → エンジン(engine / sheet / ooxml / lang)。
 |`python3 tools/ribbon_sweep.py` / `writer_sweep.py` |実機で全ボタンを押す(下の隔離を守る)
 |`.venv/bin/python tools/gamen_kaiki.py` |writer と calc の決まった画面を撮り、前に認めた絵と比べて、変わった画面だけを出す(手引きは `.claude/skills/app-check/SKILL.md`)
 |`cargo test -p writer -p calc --lib zen_tests` |全ボタンに加えて、一覧・ギャラリー・右クリックメニューの全項目、全ダイアログ、ファイルのページの操作を、画面なしで押す(writer 約 50 秒、calc 約 30 秒)。項目は画面が描くデータから読むので、足した項目は自動で対象になる。押されない物が出ると `nothing_in_the_*_is_left_out_of_the_sweeps` が落ちる。押さない物は、各ファイルの `*_SKIP` / `*_UNREACHED` の表に理由つきで書く
-|`cargo test -p officework` |ホーム画面の「新規」「最近使ったファイル」「フォルダーの項目」を押す
+|`cargo test -p aiseed-office` |ホーム画面の「新規」「最近使ったファイル」「フォルダーの項目」を押す
 |===
 
 **実機の検査は DISPLAY=:0(発注者の生きている画面)で回さないこと。**

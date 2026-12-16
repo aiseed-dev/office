@@ -1,10 +1,10 @@
 # 見本の .py — 置けば動きます
 
-ここの `.py` を **`~/.config/officework/plugins/`** にコピーして、calc を開き直すと使えます。
+ここの `.py` を **`~/.config/aiseed-office/plugins/`** にコピーして、calc を開き直すと使えます。
 
 ```
-mkdir -p ~/.config/officework/plugins
-cp sample/plugins/*.py ~/.config/officework/plugins/
+mkdir -p ~/.config/aiseed-office/plugins
+cp sample/plugins/*.py ~/.config/aiseed-office/plugins/
 ```
 
 置き場はアプリが起動時に作るので、無ければ一度 calc を開いてください。

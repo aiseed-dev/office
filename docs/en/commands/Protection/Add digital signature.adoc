@@ -11,7 +11,7 @@ It places a signature file next to the file. Its name is `document.docx.sig`. Th
 When you press it, it reports that the signature is valid if it is.
 If there is no signature, or if the content has changed, it signs again.
 
-The signing key is created automatically in `~/.config/officework/sign.key`.
+The signing key is created automatically in `~/.config/aiseed-office/sign.key`.
 
 *What it really provides is detection of tampering and proof of the name.* It is not the method that appears in Word's signature line.
 

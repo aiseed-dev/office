@@ -2,12 +2,12 @@
 
 _元は英語版(link:../en/calc-manual.adoc[calc-manual.adoc])です。こちらは日本語訳です。_
 
-officework の表の編集画面の手引き。
+aiseed office の表の編集画面の手引き。
 ブック(.sheet.adoc)も xlsx も ods も、開いて、直して、保存できます。
 式も計算します。
 Excel 97-2003 のファイル(.xls)も開けますが、書きません。保存では名前を聞き、同じ名前に `.xlsx` を付けた名前を勧めます。それまでは、タイトルとタブに .xls の名前が出ます(テンプレートも、同じようにテンプレートの名前が出ます)。
 
-officework では、xlsx・xlsm・xls は、この画面で開いて直せます。見るだけで、印刷するページの形で開きたいときは、`~/.config/officework/settings.toml` に `xlsx_view_only = "1"` と書きます(writer の手引きの「Word と Excel のファイルの開き方」)。
+aiseed office では、xlsx・xlsm・xls は、この画面で開いて直せます。見るだけで、印刷するページの形で開きたいときは、`~/.config/aiseed-office/settings.toml` に `xlsx_view_only = "1"` と書きます(writer の手引きの「Word と Excel のファイルの開き方」)。
 
 このマニュアルには**いま動くことだけ**を書く。
 リボンにグレー表示で並んでいるコマンドは未実装で、押せない(できないものを、できるように見せない)。
@@ -23,8 +23,8 @@ officework では、xlsx・xlsm・xls は、この画面で開いて直せます
 
 [source,bash]
 ----
-./target/release/officework            # ホームを出す(前回開いていたタブも並ぶ)
-./target/release/officework 帳票.xlsx  # ファイルを指定して開く
+./target/release/aiseed-office            # ホームを出す(前回開いていたタブも並ぶ)
+./target/release/aiseed-office 帳票.xlsx  # ファイルを指定して開く
 ----
 
 起動すると、ホームが出ます。「ドキュメント」か「スプレッドシート」を押すと、新しいタブで開きます。
@@ -412,7 +412,7 @@ MCP を話すアプリ(AI のクライアント)に `officework-mcp` を登録�
 「いま開いている表の B 列を合計して、下に置いて。見出しは太字にして」
 ====
 
-*officework が動いている必要があります。* 動いていなければ、そう言って断ります。
+*aiseed office が動いている必要があります。* 動いていなければ、そう言って断ります。
 
 表のツールは8つです。
 ブックの様子・使っている範囲・値を読む・式を読む・値を書く・書式を掛ける・幅を合わせる・保存です。
@@ -431,7 +431,7 @@ MCP を話すアプリ(AI のクライアント)に `officework-mcp` を登録�
 * ファイルを開くツールもありません。何を開くかは、人が calc の側で決めます
 * 保存は頼まれたときだけ。勝手に上書きしません
 
-この道なら、**AI の利用量(契約)は、あなたとその AI の製品の間**の話になります。officework は表計算のツールを差し出すだけです。
+この道なら、**AI の利用量(契約)は、あなたとその AI の製品の間**の話になります。aiseed office は表計算のツールを差し出すだけです。
 
 == AI — 左パネルで相談する
 
@@ -450,9 +450,9 @@ MCP を話すアプリ(AI のクライアント)に `officework-mcp` を登録�
 * *会話の記録は、ブックの隣の `<名前>.agent.txt` に残ります。* 何を頼んで何が変わったかが、後から読めます。名前の無い新しいブックには残りません
 * **宛先は欄の下**に出ます。押すと一覧が出て、選べます
 
-一覧には4種類が並びます。自分で書いた宛先(下の `\[[ai]]`)、**API キーの環境変数が入っている提供元**(`ANTHROPIC_API_KEY` なら Anthropic、`OPENAI_API_KEY` なら OpenAI、ほかに Google・OpenRouter・Groq・Mistral・xAI。設定は要りません)、**動いている手元のモデル**(Ollama・llama.cpp・LM Studio。いつものポートが開いていれば出ます)、そして **Claude Code**(この機械に `claude` が入っていれば出ます。Claude の定額(Pro / Max)で使えます。改変していない Claude Code をそのまま呼ぶだけで、ログインは端末で `claude auth login` を済ませておきます。officework はログインの情報に触りません)。bubblewrap がある Linux では、Claude Code は Python のスクリプトを書き、サンドボックスの中で動かして表を読み書きします。スクリプトが届くのは、開いているブックだけです。ネットは使えず、このパソコンのファイルは見えず、保存もできません。1回の書き替えが1手で、Ctrl+Z で戻せます。サンドボックスが無いとき(macOS、Windows、bubblewrap が無い Linux)は、Claude Code は何も動かしません。Claude Code がマクロを書き、そのマクロがマクロのダイアログに入ります。中身を読んでから「実行」を押します。Claude Code は、`--restricted` のオプションがある版が要ります。古い版は起動しません。
+一覧には4種類が並びます。自分で書いた宛先(下の `\[[ai]]`)、**API キーの環境変数が入っている提供元**(`ANTHROPIC_API_KEY` なら Anthropic、`OPENAI_API_KEY` なら OpenAI、ほかに Google・OpenRouter・Groq・Mistral・xAI。設定は要りません)、**動いている手元のモデル**(Ollama・llama.cpp・LM Studio。いつものポートが開いていれば出ます)、そして **Claude Code**(この機械に `claude` が入っていれば出ます。Claude の定額(Pro / Max)で使えます。改変していない Claude Code をそのまま呼ぶだけで、ログインは端末で `claude auth login` を済ませておきます。aiseed office はログインの情報に触りません)。bubblewrap がある Linux では、Claude Code は Python のスクリプトを書き、サンドボックスの中で動かして表を読み書きします。スクリプトが届くのは、開いているブックだけです。ネットは使えず、このパソコンのファイルは見えず、保存もできません。1回の書き替えが1手で、Ctrl+Z で戻せます。サンドボックスが無いとき(macOS、Windows、bubblewrap が無い Linux)は、Claude Code は何も動かしません。Claude Code がマクロを書き、そのマクロがマクロのダイアログに入ります。中身を読んでから「実行」を押します。Claude Code は、`--restricted` のオプションがある版が要ります。古い版は起動しません。
 
-自分で書く宛先は `~/.config/officework/settings.toml` の `\[[ai]]` に並べます。
+自分で書く宛先は `~/.config/aiseed-office/settings.toml` の `\[[ai]]` に並べます。
 
 [source,toml]
 ----
@@ -472,9 +472,9 @@ key_env = "OFFICE_API_KEY"   # API キーの入っている環境変数の名前
 === 会のサーバーを1台立てる(API キーを1本にまとめる)
 
 *既定の「手元のモデル」の宛先は、自由に変えられます。* 会で1台だけサーバーを立てて全員がそこを向けば、API キーの管理も請求も1箇所で済みます。
-その先で何を動かすか(手元のモデルでも、どこかの API への中継でも)は運用する人が決めることで、officework は **OpenAI 互換の API**を呼ぶだけです。
+その先で何を動かすか(手元のモデルでも、どこかの API への中継でも)は運用する人が決めることで、aiseed office は **OpenAI 互換の API**を呼ぶだけです。
 
-`~/.config/officework/settings.toml` に1行:
+`~/.config/aiseed-office/settings.toml` に1行:
 
 [source,toml]
 ----
@@ -537,7 +537,7 @@ VS Code と Excel を合わせたものだとお考えください。
 
 === 準備
 
-* Python: `JO_PYTHON`、設定の「Python の場所」、開いているフォルダーの `.venv`(フォルダーを信用しているとき)、リポジトリの `.venv`、`~/.config/officework/.venv`、`python3` の順で探す(python-manual.adoc の「別の Python を使いたいとき」)
+* Python: `JO_PYTHON`、設定の「Python の場所」、開いているフォルダーの `.venv`(フォルダーを信用しているとき)、リポジトリの `.venv`、`~/.config/aiseed-office/.venv`、`python3` の順で探す(python-manual.adoc の「別の Python を使いたいとき」)
 * `officework` パッケージを calc の実行ファイルの隣に置く。あるいは``pip install officework`` で入れます。calc は自分の居場所を `sys.path` に足して``from officework import sheet`` するので、要るのは **`officework/` のディレクトリ**であって裸の `.so` ではありません。この木から作るなら``maturin build -m pysheet/Cargo.toml --release`` の wheel を入れる
 * 置き場は文書のフォルダーです。文書を保存していないときは置き場がないので、先に文書を保存します。
 ** `officework.funcs` は、*セルの式から呼ぶ関数*(UDF)です

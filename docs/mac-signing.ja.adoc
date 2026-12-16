@@ -334,7 +334,7 @@ Gatekeeper は「よそから来た印」(`com.apple.quarantine`)が付いた物
 
 [source,sh]
 ----
-xattr -p com.apple.quarantine ~/Downloads/officework-*.dmg
+xattr -p com.apple.quarantine ~/Downloads/aiseed-office-*.dmg
 ----
 
 何か出れば付いている。
@@ -393,7 +393,7 @@ xcrun notarytool store-credentials officework \
 MAC_NOTARY_PROFILE=officework packaging/make-macos.sh
 ----
 
-出来上がりは `packaging/out/officework-<版>-macos-<的>.dmg`。
+出来上がりは `packaging/out/aiseed-office-<版>-macos-<的>.dmg`。
 
 [NOTE]
 ====
@@ -589,7 +589,7 @@ base64 -i AuthKey_XXXX.p8  | pbcopy          # MAC_API_KEY_P8
 
 * *同梱 Python の Mach-O は全部が対象*。`python3`・`libpython3.x.dylib`・`lib-dynload/*.so`・pip で入れた拡張 — 1つでも漏れると公証が落ちる
 * *`.py` は対象外*。Mach-O ではないので、利用者が置いたマクロを走らせること自体は署名の話にならない(設計の芯を曲げずに済む)
-* 権利(entitlements)はlink:../packaging/macos/entitlements.plist[packaging/macos/entitlements.plist]の**2つだけ**。`pip install` した拡張を読めるようにする物と、ctypes の物。App Sandbox は入れない(直配布では要らず、入れると``~/.config/officework/`` が読めなくなる)
+* 権利(entitlements)はlink:../packaging/macos/entitlements.plist[packaging/macos/entitlements.plist]の**2つだけ**。`pip install` した拡張を読めるようにする物と、ctypes の物。App Sandbox は入れない(直配布では要らず、入れると``~/.config/aiseed-office/`` が読めなくなる)
 
 == まだしていないこと
 

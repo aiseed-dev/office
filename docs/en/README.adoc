@@ -29,8 +29,8 @@ Pick a booklet by what you want to do.
 |link:python-manual.adoc[Python manual]
 |Read and write from a program |✅
 
-|link:flet-manual.adoc[Running Flet programs in officework]
-|Make officework the window of a program written with Flet, and put a spreadsheet and a document in it |
+|link:flet-manual.adoc[Running Flet programs in aiseed office]
+|Make aiseed office the window of a program written with Flet, and put a spreadsheet and a document in it |
 
 |link:forms-manual.adoc[Forms]
 |Make a resume, application or notification form and fill it from data, with 別紙 and circled choices |✅

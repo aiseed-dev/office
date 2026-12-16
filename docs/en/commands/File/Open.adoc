@@ -24,17 +24,17 @@ A screen for choosing a file opens. You can choose the following types.
 |===
 |Type |Extension
 
-|officework document |`.adoc` `.asciidoc`
+|aiseed office document |`.adoc` `.asciidoc`
 |Word document and HTML |`.docx` `.doc` `.dotx` `.html` `.htm`
 |OpenDocument Text |`.odt` `.ott`
 |Markdown |`.md`
 |Macro and plain-text files |`.py` `.txt` `.toml` `.json` `.csv`
 |===
 
-**Markdown opens as a document too.** The app reads headings, paragraphs, bulleted lists, tables, code, quotes, horizontal rules, links, images and footnotes, and makes an officework document. It looks the same as a new document. HTML tags appear as plain text.
+**Markdown opens as a document too.** The app reads headings, paragraphs, bulleted lists, tables, code, quotes, horizontal rules, links, images and footnotes, and makes an aiseed office document. It looks the same as a new document. HTML tags appear as plain text.
 
 **HTML opens as a document too.** The app reads headings, paragraphs, tables, bulleted lists and images
-and makes an officework document. JavaScript does not run.
+and makes an aiseed office document. JavaScript does not run.
 
 If anything could not be read, it appears in the right-click item
 link:../Right-click/Skipped by this version.adoc[Skipped by this version].

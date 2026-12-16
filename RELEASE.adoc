@@ -131,7 +131,7 @@ double = "macros.calc:double"
 * `officework.ribbon` are ribbon buttons
 * `officework.plugins` are macros picked and run in the Macros dialog
 * macros of packages installed in the folder's `.venv`, or in
-  `~/.config/officework/.venv`, are listed as well. To use a macro in every
+  `~/.config/aiseed-office/.venv`, are listed as well. To use a macro in every
   document, make it a package and install it there
 * the link:docs/en/macro-manual.adoc[macro manual] describes the groups, the
   sandbox and trust
@@ -276,7 +276,7 @@ Macros:
 Documents:
 
 * a docx opens for editing. `docx_view_only = "1"` in
-  `~/.config/officework/settings.toml` opens it to be looked at only, and the
+  `~/.config/aiseed-office/settings.toml` opens it to be looked at only, and the
   old `docx_edit = "0"` still does. An xlsx is still opened to be looked at
   unless `xlsx_edit = "1"`
 * an odt and an .md open as documents, and Save As offers .odt and .md
@@ -318,7 +318,7 @@ text art are still shown.
 [[breaking]]
 == What no longer works as before
 
-* the macro folders under `~/.config/officework/` (`funcs/`, `ribbon/`,
+* the macro folders under `~/.config/aiseed-office/` (`funcs/`, `ribbon/`,
   `plugins/`, `records/`) are no longer read. Declare the macros in the
   folder's `pyproject.toml` (see <<Python macros>>)
 * `officework.calc.run_macro(name, where)` looks the macro up in the entry
@@ -330,7 +330,7 @@ text art are still shown.
 * `xw.press` and `xw.ui_state` do not work in a macro the app runs. They still
   work in a script you run yourself
 * the connection to the app honours `OFFICEWORK_SOCK`, and refuses the folder
-  `<tmp>/officework-<uid>` when it is not private to you
+  `<tmp>/aiseed-office-<uid>` when it is not private to you
 * `set_shape` refuses a received SmartArt or text art, whose edit a save would
   lose
 * number formats follow the locale's separators (see above), so a number may
@@ -396,7 +396,7 @@ The gaps listed for 0.9.0 were not checked again one by one for this release.
 == Internals
 
 * CI had been failing on a path left out by `.gitignore`. It runs again, and
-  the tests no longer write into the real `~/.config/officework`
+  the tests no longer write into the real `~/.config/aiseed-office`
 * the publishing workflows pin outside Actions to commits, and only the release
   job may write
 * new tools compare our pages with Word's, Excel's and LibreOffice's PDFs letter
