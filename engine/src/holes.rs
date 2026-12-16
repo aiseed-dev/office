@@ -40,6 +40,7 @@ pub const WATCHED: &[(&str, Watch)] = &[
     ("default_col_xlsx", Watch::Look),
     ("base_col_xlsx", Watch::Skip("xlsx の sheetFormatPr の baseColWidth。列の既定の幅を出すときにだけ使い、adoc には書かない")),
     ("default_row_height", Watch::Look),
+    ("default_row_auto", Watch::Skip("xlsx の sheetFormatPr に customHeight を付けない指定(openpyxl の書き方)。xlsx の書き出しだけが使い、adoc には書かない")),
     ("row_collapsed", Watch::Look),
     ("col_collapsed", Watch::Look),
     ("row_height", Watch::Look),

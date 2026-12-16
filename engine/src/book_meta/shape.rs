@@ -63,7 +63,14 @@ pub const FIELDS: &[(&str, &str)] = &[
 /// `kept` marks a display copy of an object kept from a received ods
 /// (Fontwork); a format that does not write the kept object writes the copy as
 /// an ordinary shape, so it reads back as one (kept = false).
-pub const NOT_CARRIED: &[(&str, &str)] = &[("kept", "display copy of a kept object")];
+pub const NOT_CARRIED: &[(&str, &str)] = &[
+    ("kept", "display copy of a kept object"),
+    // A chart made through the engine's Python: the shapes drawn for it are carried as
+    // ordinary shapes; only an xlsx save turns them into a chart part, so a book that
+    // went through this table saves them as shapes.
+    ("chart_part", "marks the shapes drawn for a chart; only the xlsx writer uses it"),
+    ("chart", "the chart description the xlsx writer saves in place of the drawn shapes"),
+];
 
 /// 1つの図形を (項目, 値) の並びにする。**既定のままの欄は出しません。**
 pub fn to_rows(s: &SheetShape) -> Vec<(&'static str, String)> {
