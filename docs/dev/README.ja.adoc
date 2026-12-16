@@ -74,7 +74,14 @@ face / ui / ops → エンジン(engine / sheet / ooxml / lang)。
   切り抜きのある文字、上の Canvas(文字の後に引く罫線)です。
 * ページごとの Stack は、ページの大きさと倍率が変わらない間、作り直しません。`Form` の
   クリックを受ける GestureDetector がここにあるためです。
-* 部品が自分でスクロールするとき(`scroll=` を渡したとき)だけ、見えている所に近いページを描きます。
+* 見えている所に近いページだけを描きます。部品が自分でスクロールするとき(`scroll=`)は、
+  自分の `on_scroll` で位置を知ります。そうでないときは、親をたどって最初に見つかった、縦に
+  スクロールする `View`(ページ)か `Column` の `on_scroll` を受け取ります(`_Watch`。アプリの
+  ハンドラーは、その後に呼びます)。部品がその中のどこにあるかは分からないので、見える可能性の
+  あるページを描きます。`ListView` などの中では、全部を描きます。
+* `Form` の日付の欄と画像の欄は、右端がボタンです(`_button`)。クリックは、ページ全体の
+  GestureDetector が受けて、カレンダー(`ft.DatePicker`)か、ファイルを選ぶ画面
+  (`ft.FilePicker`)を開きます。アイコンは、GestureDetector の下の層に描くだけです。
 * 使い方の仕様は、利用者マニュアル(`docs/en/flet-office-manual.adoc` が原本、
   `docs/ja/flet-office-manual.adoc` が訳)にあります。決めた理由と確かめた結果は
   link:../sekkei/flet-office.ja.adoc[flet-office.ja.adoc] にあります。
@@ -87,6 +94,9 @@ face / ui / ops → エンジン(engine / sheet / ooxml / lang)。
 * 画面は、Linux では入れ子の画面(`tools/nested_display.py`)で Flet の窓を開き、部品を
   `ft.Screenshot` で撮って、エンジンが同じ解像度で書いた PNG と重ねます。操作は、XTEST で
   本物のクリックとキーを送ります。
+* ファイルを選ぶ画面は、Linux ではデスクトップの共通の仕組みが開くので、そのまま試すと
+  使っている人の画面に出ます。`dbus-run-session` で別の D-Bus の中で起動して、入れ子の画面に
+  出します。手順は link:../sekkei/flet-office.ja.adoc[flet-office.ja.adoc] の「確かめ方」にあります。
 * Windows では、仮想マシン(`win11`)に `tools/winvm_pdf.py` の部品でファイルを入れ、
   サインインしている利用者のタスクとして動かします。操作は `SendInput` で送ります。
   この仮想マシンでは Flet の窓が遅いので、1 回の待ち時間を 15 分にします。
