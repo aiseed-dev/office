@@ -29,6 +29,9 @@ Pick a booklet by what you want to do.
 |link:python-manual.adoc[Python manual]
 |Read and write from a program |✅
 
+|link:flet-start.adoc[Documents and spreadsheets in a Flet program: where to start]
+|Choose between the two ways to put a document or a spreadsheet into a Flet program, install what is needed, and run a sample of each |
+
 |link:flet-manual.adoc[Running Flet programs in aiseed office]
 |Make aiseed office the window of a program written with Flet, and put a spreadsheet and a document in it |
 

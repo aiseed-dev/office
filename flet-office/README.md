@@ -33,6 +33,8 @@ A long document is drawn only near the visible part: when the page scrolls, when
 
 Every control has `src`, `zoom` (1 draws one point as one pixel), `spacing`, `reload()`, `page_count` and `save(path)`. `src` is a path or an object opened by officework. `Form` also has `missing` and `data_book`. A `Form` marks its fields in pale blue on the screen (`show_fields=False` turns the marks off), a choice field opens a list of its options, a date field has a calendar and a picture field the file dialog of the system.
 
+To choose between this package and editing in the aiseed office window, read [docs/en/flet-start.adoc](https://github.com/aiseed-dev/office/blob/main/docs/en/flet-start.adoc) first (日本語: [docs/ja/flet-start.adoc](https://github.com/aiseed-dev/office/blob/main/docs/ja/flet-start.adoc)).
+
 The manual is in the repository: [docs/en/flet-office-manual.adoc](https://github.com/aiseed-dev/office/blob/main/docs/en/flet-office-manual.adoc) (日本語: [docs/ja/flet-office-manual.adoc](https://github.com/aiseed-dev/office/blob/main/docs/ja/flet-office-manual.adoc)).
 
 The repository has two examples that run as they are, with a sample form, its data and a sample document next to them: [flet-office/examples](https://github.com/aiseed-dev/office/tree/main/flet-office/examples) (`python form.py`, `python view.py`).

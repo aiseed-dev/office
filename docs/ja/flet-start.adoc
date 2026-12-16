@@ -1,0 +1,155 @@
+= Flet のプログラムで文書と表計算を使う: 最初に読むページ
+
+_原本は英語版です: link:../en/flet-start.adoc[flet-start.adoc]_
+
+このページは、Flet(Python のパッケージ)でプログラムを書く人のためのページです。
+Flet のプログラムに文書や表計算を置く方法は、2 つあります。
+どちらを選ぶか、何を入れるか、見本をどう動かすかを書きます。
+
+== 2 つの方法
+
+[cols="1,2,2"]
+|===
+| |flet-office |officework.flet
+
+|利用者に見える物
+|文書やブックのページ。印刷と同じ見た目です
+|表計算のシートと、文書のページ。aiseed office と同じです
+
+|利用者にできること
+|様式の欄に書き込む
+|セルと本文を編集する
+
+|プログラムのウィンドウ
+|Flet 自身のウィンドウ
+|aiseed office
+
+|入れる物
+|`pip install flet-office`
+|aiseed office と、`pip install officework flet`
+
+|プログラムの始め方
+|`ft.run(main)`
+|`officework.flet` から import した `run(main)`
+
+|使える Flet のコントロール
+|全部
+|aiseed office が描くコントロール。一覧は link:flet-manual.adoc[Flet のプログラムを aiseed office で動かす] にあります
+
+|手引き
+|link:flet-office-manual.adoc[Flet のアプリに文書とブックを置く(flet-office)]
+|link:flet-manual.adoc[Flet のプログラムを aiseed office で動かす]
+|===
+
+文書を見せるプログラムや、様式を埋めて PDF にするプログラムには、flet-office を選びます。
+要るのは `pip` だけです。
+
+利用者がプログラムの中で表計算や文書を編集するときは、officework.flet を選びます。
+利用者の機械に aiseed office が要ります。
+
+どちらにも `Doc` と `Sheet` という名前のコントロールがありますが、別のコントロールです。1 つのプログラムでは、2 つの方法のどちらか 1 つを使います。
+flet-office のコントロールを aiseed office のウィンドウに置くと、破線の四角と「Stack(未対応)」が表示されます。
+officework.flet のコントロールを Flet 自身のウィンドウに置くと、「OfficeworkSheet(未対応)」と表示されます。
+
+== 見本を手に入れる
+
+見本は、プロジェクトのリポジトリーにあります。
+
+[source,console]
+----
+git clone https://github.com/aiseed-dev/office
+cd office
+----
+
+== 様式を埋めて PDF にする(flet-office)
+
+[source,console]
+----
+pip install flet-office
+python flet-office/examples/form.py
+----
+
+ウィンドウに、見本の店のデータを入れた届けの様式が出ます。
+書き込める欄には、薄い青の印が付いています。
+
+* 欄をクリックして書き、Enter を押します。値がデータに入り、ページを描き直します。
+* Tab で次の欄に移ります。選択肢のある欄は一覧が開き、日付の欄にはカレンダーがあります。
+* PDF を押します。埋めた様式が、`form.py` の隣に `form.pdf` として保存されます。
+
+様式、そのデータ、見た目は、`form.py` の隣にある 3 つのテキストファイルです(`kaigyou.form.adoc`、`kaigyou.sheet.adoc`、`kaigyou.tmpl.adoc`)。
+様式には、xlsx や docx も使えます。
+プログラムは短く書けます。
+
+[source,python]
+----
+import flet as ft
+from flet_office import Form
+
+def main(page: ft.Page):
+    page.scroll = ft.ScrollMode.AUTO
+    form = Form("kaigyou.form.adoc", "kaigyou.sheet.adoc",
+                on_change=lambda name, value: print(name, value))
+    page.add(ft.Button("PDF", on_click=lambda e: form.save("form.pdf")), form)
+
+ft.run(main)
+----
+
+`python flet-office/examples/view.py` は、文書を表示します。
+docx、odt、adoc、xlsx、ods のファイルを渡すと、そのファイルを表示します。
+
+== 表計算をプログラムが読む(officework.flet)
+
+プロジェクトの https://github.com/aiseed-dev/office/releases[リリースのページ] から、aiseed office を入れます。Linux は .deb か Flatpak、macOS は .dmg、Windows は setup.exe です。
+次に、こうします。
+
+[source,console]
+----
+pip install officework flet polars
+python sample/flet_sheet/main.py
+----
+
+ウィンドウに、受注の一覧が表計算で出ます。その隣に、客ごとの金額が出ます。
+最初に動かしたとき、`main.py` の隣に `orders.xlsx` を作ります。
+
+* 数量か単価を変えて、Enter を押します。金額と合計が変わります。
+* 最初の空いている行に、新しい受注を書きます。
+* Save を押します。ブックが `orders.xlsx` に保存されます。
+
+シートは aiseed office の表計算です。数式、元に戻す操作、キーの操作は、aiseed office と同じです。
+プログラムは、値が変わったときに知らせを受け、シートを DataFrame で読みます。
+
+[source,python]
+----
+import flet as ft
+from officework.flet import Sheet, run
+
+def main(page: ft.Page):
+    total = ft.Text()
+
+    async def refresh(e):
+        df = await grid.read_df()          # polars の DataFrame。最初の行が列の名前です
+        total.value = f"Total: {(df['Quantity'] * df['Price']).sum():,.0f}"
+        page.update()
+
+    grid = Sheet(src="orders.xlsx", expand=True, on_change=refresh)
+    page.add(total, grid)
+
+run(main)                                  # ft.run(main) の代わりです
+----
+
+文書も、`Doc` で同じように置けます。
+プログラムは、`get_adoc` で本文を読みます。
+
+`run` には、officework 0.13.1 以降が要ります。
+それより古い版は、仮想環境を有効にしているとき、pip が入れるコマンド `aiseed-office` をアプリと取り違えることがあります。
+
+Windows では、officework 0.13.1 は、setup.exe で入れたアプリを見つけません。
+プログラムを始める前に、環境変数 `OFFICEWORK_AISEED_OFFICE` に `aiseed-office.exe` のパスを入れます。
+今の利用者だけに入れたときのパスは、`%LOCALAPPDATA%\Programs\aiseed office\aiseed-office.exe` です。
+
+== 確かめたシステム
+
+見本は 2 つとも、Linux で、開いたウィンドウで動かしました。
+Windows 11 では、見本が使うコントロールを動かしました。Flet のウィンドウでの様式と欄への入力、aiseed office のウィンドウでの `Sheet` と `Doc` への入力です。
+見本そのものは、Windows では動かしていません。
+このページの内容は、macOS、ブラウザー、スマートフォンでは動かしていません。

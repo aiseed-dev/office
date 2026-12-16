@@ -1,0 +1,155 @@
+= Documents and spreadsheets in a Flet program: where to start
+
+_日本語版(secondary): link:../ja/flet-start.adoc[flet-start.adoc]_
+
+This page is for people who write programs with Flet (the Python package).
+There are two ways to put a document or a spreadsheet into a Flet program.
+This page says which one to choose, what to install, and how to run a sample of each.
+
+== The two ways
+
+[cols="1,2,2"]
+|===
+| |flet-office |officework.flet
+
+|What the user sees
+|The pages of a document or a workbook, as they print
+|A spreadsheet grid and the pages of a document, as in aiseed office
+
+|What the user can do
+|Write into the fields of a form
+|Edit the cells and the text
+
+|The window of the program
+|Flet's own window
+|aiseed office
+
+|What to install
+|`pip install flet-office`
+|aiseed office, and `pip install officework flet`
+
+|How the program starts
+|`ft.run(main)`
+|`run(main)`, imported from `officework.flet`
+
+|Flet controls that can be used
+|All of them
+|The controls that aiseed office draws. The list is in link:flet-manual.adoc[Running Flet programs in aiseed office].
+
+|Manual
+|link:flet-office-manual.adoc[Documents and workbooks in a Flet app (flet-office)]
+|link:flet-manual.adoc[Running Flet programs in aiseed office]
+|===
+
+Choose flet-office when the program shows a document, or fills a form and makes a PDF of it.
+Nothing but `pip` is needed.
+
+Choose officework.flet when the user edits a spreadsheet or a document inside the program.
+The user's machine needs aiseed office.
+
+Both have controls named `Doc` and `Sheet`, but they are different controls, and one program uses one of the two ways.
+A control of flet-office in the aiseed office window is shown as a dashed box with "Stack(未対応)".
+A control of officework.flet in Flet's own window is shown as "OfficeworkSheet (not supported)".
+
+== Getting the samples
+
+The samples are in the repository of the project.
+
+[source,console]
+----
+git clone https://github.com/aiseed-dev/office
+cd office
+----
+
+== A form that becomes a PDF (flet-office)
+
+[source,console]
+----
+pip install flet-office
+python flet-office/examples/form.py
+----
+
+The window shows a notification form that is filled with the data of a sample shop.
+The fields that can be written into are marked in pale blue.
+
+* Click a field, write, and press Enter. The value goes into the data and the page is drawn again.
+* Tab moves to the next field. A field with choices opens a list, and the date field has a calendar.
+* Press PDF. The filled form is saved as `form.pdf` next to `form.py`.
+
+The form, its data and its look are three text files next to `form.py` (`kaigyou.form.adoc`, `kaigyou.sheet.adoc`, `kaigyou.tmpl.adoc`).
+A form can also be an xlsx or a docx.
+The program is short:
+
+[source,python]
+----
+import flet as ft
+from flet_office import Form
+
+def main(page: ft.Page):
+    page.scroll = ft.ScrollMode.AUTO
+    form = Form("kaigyou.form.adoc", "kaigyou.sheet.adoc",
+                on_change=lambda name, value: print(name, value))
+    page.add(ft.Button("PDF", on_click=lambda e: form.save("form.pdf")), form)
+
+ft.run(main)
+----
+
+`python flet-office/examples/view.py` shows a document.
+Give it a docx, an odt, an adoc, an xlsx or an ods to show that file.
+
+== A spreadsheet that the program reads (officework.flet)
+
+Install aiseed office from the https://github.com/aiseed-dev/office/releases[releases page] of the project: a .deb or Flatpak for Linux, a .dmg for macOS, a setup.exe for Windows.
+Then:
+
+[source,console]
+----
+pip install officework flet polars
+python sample/flet_sheet/main.py
+----
+
+The window shows a list of orders as a spreadsheet, and next to it the amount for each customer.
+The first run writes `orders.xlsx` next to `main.py`.
+
+* Change a quantity or a price and press Enter. The amounts and the total change.
+* Write a new order in the first empty row.
+* Press Save. The workbook is written to `orders.xlsx`.
+
+The grid is the spreadsheet of aiseed office, with its formulas, undo and keys.
+The program is told when a value changes, and reads the sheet as a DataFrame:
+
+[source,python]
+----
+import flet as ft
+from officework.flet import Sheet, run
+
+def main(page: ft.Page):
+    total = ft.Text()
+
+    async def refresh(e):
+        df = await grid.read_df()          # a polars DataFrame; the first row names the columns
+        total.value = f"Total: {(df['Quantity'] * df['Price']).sum():,.0f}"
+        page.update()
+
+    grid = Sheet(src="orders.xlsx", expand=True, on_change=refresh)
+    page.add(total, grid)
+
+run(main)                                  # in place of ft.run(main)
+----
+
+A document is placed in the same way, with `Doc`.
+The program reads its text with `get_adoc`.
+
+`run` needs officework 0.13.1 or later.
+An older version can take the command `aiseed-office` that pip installs for the app, when a virtual environment is activated.
+
+On Windows, officework 0.13.1 does not find the app that setup.exe installed.
+Set the environment variable `OFFICEWORK_AISEED_OFFICE` to the path of `aiseed-office.exe` before you start the program.
+After an install for the current user, the path is `%LOCALAPPDATA%\Programs\aiseed office\aiseed-office.exe`.
+
+== Where it was checked
+
+Both samples were run on Linux, in the windows they open.
+On Windows 11 the controls that the samples use were run: a form with its fields in Flet's window, and typing into a `Sheet` and a `Doc` in the aiseed office window.
+The samples themselves were not run on Windows.
+Nothing on this page was run on macOS, in a browser or on a phone.
