@@ -2776,6 +2776,9 @@ impl Render for Calc {
             }
         }
         // The editor box of the cell being edited: grows to the right, then wraps and grows down
+        for ov in self.ref_color_overlays() {
+            grid = grid.relative().child(ov);
+        }
         if let Some(ov) = self.ref_pick_overlay() {
             grid = grid.relative().child(ov);
         }

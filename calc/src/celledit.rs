@@ -173,6 +173,236 @@ pub(crate) struct BarHit {
     pub layout: Layout,
 }
 
+/// The colours Euro-Office gives the references of a formula being edited
+/// (`c_oAscFormulaRangeBorderColor` in sdkjs/cell/apiDefines.js), in its order
+pub(crate) const REF_COLORS: [(u8, u8, u8); 7] = [
+    (95, 140, 237),
+    (235, 94, 96),
+    (141, 97, 194),
+    (45, 150, 57),
+    (191, 76, 145),
+    (227, 130, 34),
+    (55, 127, 158),
+];
+
+/// A reference (cell or range, with or without a sheet name) found in the text of a formula
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct FormulaRef {
+    /// Where the reference is in the text, sheet name included
+    pub range: Range<usize>,
+    /// The sheet name, unquoted, when the text names one
+    pub sheet: Option<String>,
+    /// The first and last cell (rows and columns of a whole-row or whole-column reference
+    /// run to the end of the sheet)
+    pub a: Pos,
+    pub b: Pos,
+    /// Index into [`REF_COLORS`]: the same reference gets the same colour, a new one the
+    /// next (Euro-Office's `getUniqueRangeColor`)
+    pub color: usize,
+}
+
+enum Part {
+    Cell(Pos),
+    Col(u32),
+    Row(u32),
+}
+
+fn is_ident(c: char) -> bool {
+    c.is_alphanumeric() || c == '_' || c == '.'
+}
+
+/// One `$?A$?1`, `$?A` or `$?1` at the start of `s`: the part and its length
+fn scan_part(s: &str) -> Option<(Part, usize)> {
+    let b = s.as_bytes();
+    let mut i = 0;
+    if b.get(i) == Some(&b'$') {
+        i += 1;
+    }
+    let l0 = i;
+    while i < b.len() && b[i].is_ascii_alphabetic() {
+        i += 1;
+    }
+    let letters = &s[l0..i];
+    let mut j = i;
+    if !letters.is_empty() && b.get(j) == Some(&b'$') {
+        j += 1;
+    }
+    let d0 = j;
+    while j < b.len() && b[j].is_ascii_digit() {
+        j += 1;
+    }
+    let digits = &s[d0..j];
+    let col = |l: &str| -> Option<u32> {
+        if l.len() > 3 {
+            return None;
+        }
+        let c = l.bytes().fold(0u32, |a, c| a * 26 + (c.to_ascii_uppercase() - b'A') as u32 + 1);
+        (c >= 1 && c <= LAST_COL + 1).then(|| c - 1)
+    };
+    let row = |d: &str| -> Option<u32> {
+        let r: u32 = d.parse().ok()?;
+        (r >= 1 && r <= LAST_ROW + 1).then(|| r - 1)
+    };
+    match (letters.is_empty(), digits.is_empty()) {
+        (false, false) => Some((Part::Cell(Pos::new(row(digits)?, col(letters)?)), j)),
+        (false, true) if j == i => Some((Part::Col(col(letters)?), i)),
+        (true, false) if d0 == l0 => Some((Part::Row(row(digits)?), j)),
+        _ => None,
+    }
+}
+
+/// The references in the text of a formula, with the colour of each. Strings and function
+/// names are passed over. Only A1 references are found.
+pub(crate) fn formula_refs(text: &str) -> Vec<FormulaRef> {
+    let mut out: Vec<FormulaRef> = Vec::new();
+    if !text.starts_with('=') {
+        return out;
+    }
+    let mut i = 1;
+    let mut seen: Vec<(Option<String>, Pos, Pos)> = Vec::new();
+    while i < text.len() {
+        let c = text[i..].chars().next().unwrap();
+        if c == '"' {
+            // A string: up to the closing quote ("" is a quote inside)
+            let mut j = i + 1;
+            while j < text.len() {
+                if text[j..].starts_with("\"\"") {
+                    j += 2;
+                } else if text[j..].starts_with('"') {
+                    j += 1;
+                    break;
+                } else {
+                    j += text[j..].chars().next().unwrap().len_utf8();
+                }
+            }
+            i = j;
+            continue;
+        }
+        if !(is_ident(c) || c == '$' || c == '\'') {
+            i += c.len_utf8();
+            continue;
+        }
+        // A sheet name in front?
+        let mut j = i;
+        let mut sheet = None;
+        if c == '\'' {
+            let mut k = i + 1;
+            let mut name = String::new();
+            let mut closed = false;
+            while k < text.len() {
+                if text[k..].starts_with("''") {
+                    name.push('\'');
+                    k += 2;
+                } else if text[k..].starts_with('\'') {
+                    k += 1;
+                    closed = true;
+                    break;
+                } else {
+                    let ch = text[k..].chars().next().unwrap();
+                    name.push(ch);
+                    k += ch.len_utf8();
+                }
+            }
+            if closed && text[k..].starts_with('!') {
+                sheet = Some(name);
+                j = k + 1;
+            } else {
+                i = k.max(i + 1);
+                continue;
+            }
+        } else {
+            let mut k = i;
+            while k < text.len() {
+                let ch = text[k..].chars().next().unwrap();
+                if is_ident(ch) {
+                    k += ch.len_utf8();
+                } else {
+                    break;
+                }
+            }
+            if k > i && text[k..].starts_with('!') {
+                sheet = Some(text[i..k].to_string());
+                j = k + 1;
+            }
+        }
+        let found = scan_part(&text[j..]).and_then(|(p1, n1)| {
+            let mut end = j + n1;
+            let (a, b) = match p1 {
+                Part::Cell(a) => {
+                    if text[end..].starts_with(':') {
+                        match scan_part(&text[end + 1..]) {
+                            Some((Part::Cell(b), n2)) => {
+                                end += 1 + n2;
+                                (a, b)
+                            }
+                            _ => (a, a),
+                        }
+                    } else {
+                        (a, a)
+                    }
+                }
+                Part::Col(c1) => match text[end..].starts_with(':').then(|| scan_part(&text[end + 1..])).flatten() {
+                    Some((Part::Col(c2), n2)) => {
+                        end += 1 + n2;
+                        (Pos::new(0, c1), Pos::new(LAST_ROW, c2))
+                    }
+                    _ => return None,
+                },
+                Part::Row(r1) => match text[end..].starts_with(':').then(|| scan_part(&text[end + 1..])).flatten() {
+                    Some((Part::Row(r2), n2)) => {
+                        end += 1 + n2;
+                        (Pos::new(r1, 0), Pos::new(r2, LAST_COL))
+                    }
+                    _ => return None,
+                },
+            };
+            // A function name or a longer word is not a reference
+            let next = text[end..].chars().next();
+            if next.map_or(false, |n| is_ident(n) || n == '(' || n == '!') {
+                return None;
+            }
+            Some((end, a, b))
+        });
+        match found {
+            Some((end, a, b)) => {
+                let (a, b) = (
+                    Pos::new(a.row.min(b.row), a.col.min(b.col)),
+                    Pos::new(a.row.max(b.row), a.col.max(b.col)),
+                );
+                let key = (sheet.as_ref().map(|s| s.to_lowercase()), a, b);
+                let color = match seen.iter().position(|k| *k == key) {
+                    Some(n) => n,
+                    None => {
+                        seen.push(key);
+                        seen.len() - 1
+                    }
+                };
+                out.push(FormulaRef { range: i..end, sheet, a, b, color: color % REF_COLORS.len() });
+                i = end;
+            }
+            None => {
+                // Pass over the whole word
+                let mut k = i;
+                while k < text.len() {
+                    let ch = text[k..].chars().next().unwrap();
+                    if is_ident(ch) || (k == i && (ch == '$' || ch == '\'')) {
+                        k += ch.len_utf8();
+                    } else {
+                        break;
+                    }
+                }
+                i = k.max(i + c.len_utf8());
+            }
+        }
+    }
+    out
+}
+
+fn ref_rgba(i: usize) -> gpui::Rgba {
+    let (r, g, b) = REF_COLORS[i % REF_COLORS.len()];
+    gpui::Rgba { r: r as f32 / 255.0, g: g as f32 / 255.0, b: b as f32 / 255.0, a: 1.0 }
+}
+
 const SELECTION: gpui::Rgba = gpui::Rgba { r: 0.70, g: 0.83, b: 0.98, a: 1.0 };
 
 /// Draws the lines of a layout: selection behind, then the text, the underline of the marked
@@ -187,6 +417,7 @@ fn draw_lines(
     caret_on: bool,
     align: Al,
     inner_w: Option<f32>,
+    colors: &[(Range<usize>, gpui::Rgba)],
 ) -> gpui::Div {
     let show_caret = active && caret_on;
     let sel = if active { ed.selection() } else { 0..0 };
@@ -210,11 +441,33 @@ fn draw_lines(
                 boxx = boxx.child(div().absolute().left(px(xa + dx)).top(px(y)).w(px(xb - xa)).h(px(line_h)).bg(SELECTION));
             }
         }
-        boxx = boxx.child(
-            div().absolute().left(px(dx)).top(px(y)).h(px(line_h)).line_height(px(line_h))
-                .whitespace_nowrap()
-                .child(SharedString::from(text[r.clone()].to_string())),
-        );
+        // The text goes out in pieces, one for each stretch of one colour (the references of
+        // a formula), each put at the place the layout gives it
+        let mut at = r.start;
+        let mut pieces: Vec<(usize, usize, Option<gpui::Rgba>)> = Vec::new();
+        for (cr, col) in colors {
+            let (a, b) = (cr.start.max(r.start), cr.end.min(r.end));
+            if a >= b || a < at {
+                continue;
+            }
+            if a > at {
+                pieces.push((at, a, None));
+            }
+            pieces.push((a, b, Some(*col)));
+            at = b;
+        }
+        if at < r.end || pieces.is_empty() {
+            pieces.push((at, r.end, None));
+        }
+        for (a, b, col) in pieces {
+            let xa = lay.bounds[i].iter().position(|x| *x >= a).map_or(0.0, |k| lay.xs[i][k]);
+            let mut d = div().absolute().left(px(dx + xa)).top(px(y)).h(px(line_h)).line_height(px(line_h))
+                .whitespace_nowrap();
+            if let Some(c) = col {
+                d = d.text_color(c);
+            }
+            boxx = boxx.child(d.child(SharedString::from(text[a..b].to_string())));
+        }
         if let Some(m) = &marked {
             if let Some((xa, xb)) = span(r, m.start, m.end, i) {
                 boxx = boxx.child(div().absolute().left(px(xa + dx)).top(px(y + line_h - 2.0)).w(px(xb - xa)).h(px(1.0)).bg(ink));
@@ -382,7 +635,8 @@ impl Calc {
         if f.italic {
             box_ = box_.italic();
         }
-        let lines = draw_lines(&text, &self.input, &lay, line_h, ink, !self.bar_edit, self.caret_on, al, Some(inner_w));
+        let colors = self.ref_text_colors();
+        let lines = draw_lines(&text, &self.input, &lay, line_h, ink, !self.bar_edit, self.caret_on, al, Some(inner_w), &colors);
         box_ = box_
             .child(div().absolute().left(px(pad)).top(px(top)).child(lines))
             .child(div().absolute().left(px(0.0)).top(px(0.0)).size_full().border_2().border_color(chrome.accent));
@@ -418,7 +672,8 @@ impl Calc {
         // One line: keep the caret in view by sliding the text left
         let room = (inner_w - 2.0 * pad - 4.0).max(0.0);
         let scroll = if !self.fbar_expand && cx > room { cx - room } else { 0.0 };
-        let lines = draw_lines(&text, &self.input, &lay, line_h, ink, self.bar_edit, self.caret_on, Al::Left, None);
+        let colors = self.ref_text_colors();
+        let lines = draw_lines(&text, &self.input, &lay, line_h, ink, self.bar_edit, self.caret_on, Al::Left, None, &colors);
         let el = div().relative().w_full().h(px(line_h * lay.lines.len() as f32))
             .overflow_hidden()
             .child(div().absolute().left(px(-scroll)).top(px(0.0)).child(lines));
@@ -663,6 +918,56 @@ impl Calc {
         true
     }
 
+    /// The references of the formula being edited (none when the text is not a formula or the
+    /// workbook shows R1C1 references)
+    fn edit_refs(&self) -> Vec<FormulaRef> {
+        if !(self.edit_armed || self.editing()) || self.book.r1c1 {
+            return Vec::new();
+        }
+        formula_refs(self.input.text())
+    }
+
+    /// The colour of each reference in the text of the editor and of the formula bar
+    pub(crate) fn ref_text_colors(&self) -> Vec<(Range<usize>, gpui::Rgba)> {
+        self.edit_refs().into_iter().map(|r| (r.range, ref_rgba(r.color))).collect()
+    }
+
+    /// The boxes of the references of the formula being edited that lie on the sheet shown:
+    /// a solid border and a light fill in the colour of the reference, and a square at each
+    /// corner (Euro-Office's `_drawFormulaRanges`). The reference the arrow keys are moving
+    /// has its dashed box instead.
+    pub(crate) fn ref_color_overlays(&self) -> Vec<gpui::AnyElement> {
+        let live = self.ref_kb_live_range();
+        let here = self.sheet().name.to_lowercase();
+        let mut out = Vec::new();
+        for r in self.edit_refs() {
+            if r.sheet.as_ref().map_or(false, |s| s.to_lowercase() != here) || live.as_ref() == Some(&r.range) {
+                continue;
+            }
+            let Some((x0, y0, x1, y1)) = self.range_px(r.a, r.b) else { continue };
+            let col = ref_rgba(r.color);
+            let (w, h) = ((x1 - x0).max(2.0), (y1 - y0).max(2.0));
+            let mut fill = col;
+            fill.a = 0.15;
+            let white = gpui::Rgba { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
+            out.push(
+                div().absolute().left(px(x0)).top(px(y0)).w(px(w)).h(px(h)).bg(fill)
+                    .border_2().border_color(col)
+                    .child(div().absolute().left(px(0.0)).top(px(0.0)).size_full().border_1().border_color(white))
+                    .into_any_element(),
+            );
+            // Euro-Office: 5 px squares on a 7 px white square, centred on the corners
+            for (cx_, cy_) in [(x0, y0), (x1, y0), (x0, y1), (x1, y1)] {
+                out.push(
+                    div().absolute().left(px(cx_ - 4.0)).top(px(cy_ - 4.0)).w(px(7.0)).h(px(7.0)).bg(white)
+                        .child(div().absolute().left(px(1.0)).top(px(1.0)).w(px(5.0)).h(px(5.0)).bg(col))
+                        .into_any_element(),
+                );
+            }
+        }
+        out
+    }
+
     /// The box around the cells the reference being picked stands for, drawn over the grid
     pub(crate) fn ref_pick_overlay(&self) -> Option<gpui::AnyElement> {
         if !(self.edit_armed || self.editing()) {
@@ -706,6 +1011,23 @@ mod tests {
 
     fn w(c: char) -> f32 {
         if (c as u32) < 0x2E80 { 5.0 } else { 10.0 }
+    }
+
+    #[test]
+    fn references_in_a_formula_get_euro_office_colours() {
+        let t = "=A1+B2:C3+Sheet2!A1+$A$1+SUM(LOG10(D4),\"E5\")+'My Sheet'!F6";
+        let refs = formula_refs(t);
+        let got: Vec<(&str, usize)> = refs.iter().map(|r| (&t[r.range.clone()], r.color)).collect();
+        assert_eq!(
+            got,
+            vec![("A1", 0), ("B2:C3", 1), ("Sheet2!A1", 2), ("$A$1", 0), ("D4", 3), ("'My Sheet'!F6", 4)]
+        );
+        assert_eq!(refs[2].sheet.as_deref(), Some("Sheet2"));
+        assert_eq!(refs[1].b, Pos::new(2, 2));
+        assert!(formula_refs("A1+B2").is_empty());
+        let cols = formula_refs("=SUM(A:B)+1:2");
+        assert_eq!(cols.len(), 2);
+        assert_eq!(cols[0].b, Pos::new(LAST_ROW, 1));
     }
 
     #[test]
