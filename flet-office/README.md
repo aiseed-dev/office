@@ -29,9 +29,9 @@ def main(page: ft.Page):
 ft.run(main)
 ```
 
-For a long document, let the control scroll by itself: `Doc("manual.docx", scroll=ft.ScrollMode.AUTO, expand=True)`. It then draws only the pages near the visible part.
+A long document is drawn only near the visible part: when the page scrolls, when a `Column` around the control scrolls, or when the control scrolls by itself (`Doc("manual.docx", scroll=ft.ScrollMode.AUTO, expand=True)`).
 
-Every control has `src`, `zoom` (1 draws one point as one pixel), `spacing`, `reload()`, `page_count` and `save(path)`. `src` is a path or an object opened by officework. `Form` also has `missing` and `data_book`. A `Form` marks its fields in pale blue on the screen (`show_fields=False` turns the marks off), and a choice field opens a list of its options.
+Every control has `src`, `zoom` (1 draws one point as one pixel), `spacing`, `reload()`, `page_count` and `save(path)`. `src` is a path or an object opened by officework. `Form` also has `missing` and `data_book`. A `Form` marks its fields in pale blue on the screen (`show_fields=False` turns the marks off), a choice field opens a list of its options, a date field has a calendar and a picture field the file dialog of the system.
 
 The manual is in the repository: [docs/en/flet-office-manual.adoc](https://github.com/aiseed-dev/office/blob/main/docs/en/flet-office-manual.adoc) (日本語: [docs/ja/flet-office-manual.adoc](https://github.com/aiseed-dev/office/blob/main/docs/ja/flet-office-manual.adoc)).
 
@@ -43,7 +43,6 @@ What changed in each version: [CHANGELOG.md](https://github.com/aiseed-dev/offic
 
 - Clips of shapes and the even-odd fill rule of paths.
 - The shape of characters with a horizontal scale. Their positions are right.
-- Drawing only the visible pages when the page does the scrolling. A control that scrolls by itself (`scroll=`) already draws only the pages near the visible part.
 - macOS, browsers and phones.
 - Editing a table as a grid. Use the aiseed office window for that.
 

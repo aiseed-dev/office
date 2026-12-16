@@ -6,8 +6,11 @@
 
 Released together with officework 0.13.0, and it needs officework 0.13 or later.
 
-- The controls did not change. The pages are laid out by the engine of officework 0.13, so they follow its changes in vertical text boxes, vertical sections and rotated cell text.
+- A date field of a `Form` has a calendar, and a picture field the file dialog of the system. A click on the right end of the field opens it. The icon of the button is shown next to the open box of the field, and on a picture field also with the pale blue marks. A picture in the folder of the data file, or below it, is written as its path from that folder; a picture from elsewhere as its full path.
+- A long document is drawn only near the visible part also when the page scrolls (`page.scroll`) or a `Column` with `scroll` around the control scrolls. Before, this was done only when the control scrolled by itself. A document of 38 pages on a page that scrolls took 0.07 seconds to draw, and the Flet window gained about 230 MB; with every page drawn it takes 1.1 seconds and about 400 MB. An `on_scroll` handler of the app is still called.
+- The pages are laid out by the engine of officework 0.13, so they follow its changes in vertical text boxes, vertical sections and rotated cell text.
 - Vertical writing (a letter, a section, a text box, a table cell) and rotated cell text were compared with the engine's own picture, on Linux in the window of Flet 1.1.0. The pictures differ in 0.01% to 0.17% of the pixels.
+- The calendar and the file dialog were checked with clicks and keys on Linux (Flet 1.1.0) and on Windows 11 (Flet 1.1.4); the drawing while the page scrolls on Linux.
 - The look of the sample form (`examples/kaigyou.tmpl.adoc`) names its font once, in the default style. officework 0.13 reads that font; 0.12 did not.
 
 ## 0.1.0a1

@@ -90,31 +90,44 @@ Put it on a page that scrolls (`page.scroll`, as above), or let the control scro
 
 === A long document
 
+Only the pages near the visible part are drawn: the pages in the visible height, and in the same height above it and below it.
+The other pages are white paper.
+A page is drawn when scrolling brings it near, and its drawing is taken away when it goes far.
+
+This is done in three cases: the page scrolls (`page.scroll`), a `Column` with `scroll` that holds the control scrolls, or the control scrolls by itself:
+
 [source,python]
 ----
 page.add(Doc("manual.docx", scroll=ft.ScrollMode.AUTO, expand=True))
 ----
 
-A control that scrolls by itself draws only the pages near the visible part: the pages in the visible height, and in the same height above it and below it.
-The other pages are white paper.
-A page is drawn when scrolling brings it near, and its drawing is taken away when it goes far.
-An `on_scroll` handler given to the control is called as usual.
+An `on_scroll` handler of your own is called as usual: one given to the control, to the `Column`, or to the page's view (`page.views[0].on_scroll`).
+Set it before the control goes on the page.
 
-When the page or another control does the scrolling, every page is drawn when the control goes on the page.
+When the page or a `Column` scrolls, the control is not told where it stands in what is scrolled.
+It draws the pages that can be in view wherever it stands.
+So when something else that is tall is scrolled together with it (a second long document, a long text above it), more pages than the visible ones are drawn.
+Let the control scroll by itself in that case.
+
+Inside another control that scrolls, such as a `ListView`, every page is drawn when the control goes on the page.
 
 Measured with a document of 38 pages and 40,000 characters, on Linux:
 
 [cols="2,1,1"]
 |===
-|How it scrolls |Time to draw |Memory the Flet window gains
+|What is drawn |Time to draw |Memory the Flet window gains
 
-|The page scrolls (every page is drawn)
-|1.4 seconds
-|about 480 MB
-
-|The control scrolls by itself
+|The pages near the visible part, when the page scrolls
 |0.07 seconds
-|about 240 MB
+|about 230 MB
+
+|The pages near the visible part, when the control scrolls by itself
+|0.07 seconds
+|about 220 MB
+
+|Every page (the control is in a `ListView`)
+|1.1 seconds
+|about 400 MB
 |===
 
 == Showing a workbook
@@ -232,7 +245,7 @@ ft.run(main)
 
 |`show_fields`
 |`True`
-|Puts a pale blue mark over every field on the screen, so the user sees where a click does something. The marks are not in the saved file
+|Puts a pale blue mark over every field on the screen, so the user sees where a click does something, and the icon of the button on every picture field (see below). The marks are not in the saved file
 
 |`zoom`, `spacing`
 |`1.0`, `16`
@@ -253,6 +266,25 @@ A click outside every field closes the box and opens none.
 A field that is a choice opens a list of its options under the field, not a box.
 A click on an option writes it at once. The last row, "—", clears the choice.
 A click outside the list closes it and writes nothing.
+
+A date field and a picture field have a button at the right end of the field.
+A click there opens a calendar for a date, and the file dialog of the system for a picture.
+The icon of the button is shown next to the open box of the field.
+On a picture field it is also shown with the pale blue marks.
+The click opens the calendar or the dialog whether the icon is shown or not.
+When a box is open, its value is written first, as by a click outside the box.
+A text that is not a date is dropped when the calendar of that same field is opened.
+
+In the calendar, OK writes the picked day as `2026-09-05`.
+Cancel and Esc write nothing.
+The calendar opens at the date of the field, and at today when the field is empty.
+It offers the years 1900 to 2100.
+Its language is the language of the app (`page.locale_configuration`).
+
+The file dialog opens in the folder of the data file and offers png and jpeg files.
+A picture in that folder, or in a folder below it, is written as its path from that folder (`photo.jpg`, `pictures/photo.jpg`), so the data and its pictures can be moved together.
+A picture from elsewhere is written as its full path.
+When the dialog is cancelled, or Flet gives no path for the chosen file, nothing is written.
 
 When the value did not change, nothing is written and `on_change` is not called.
 
@@ -276,7 +308,7 @@ The kinds, and what the form does with a value, are these:
 
 [cols="1,3"]
 |===
-|Kind |What to type
+|Kind |What goes in
 
 |text
 |Any text
@@ -285,13 +317,13 @@ The kinds, and what the form does with a value, are these:
 |Any text; each line goes to the next line of the field. Lines beyond the lines the form has stay in the data and are not on the page
 
 |date
-|A date, in one of the ways listed above. The box shows `2026-09-24` as a hint while it is empty
+|A date, typed in one of the ways listed above or picked in the calendar. The box shows `2026-09-24` as a hint while it is empty
 
 |choice
 |Nothing is typed: the option is picked from the list
 
 |picture
-|The file name of a picture. The file is looked for in the folder of the data file
+|The file name of a picture, typed or chosen in the file dialog. The file is looked for in the folder of the data file. A name with folders (`pictures/photo.jpg`) is taken from that folder, and a full path is taken as it is
 |===
 
 [cols="1,3"]
@@ -356,13 +388,15 @@ This happens again only when a later drawing needs a font that was not used befo
 * The stretched shape of characters that have a horizontal scale. They stand at the right positions with their normal shape.
 * Bold and italic that the font file does not have are made by Flet, and their strokes can differ a little from the PDF.
 
-Every page is drawn at once unless the control scrolls by itself (see "A long document").
+A long document is not drawn whole: see "A long document".
 
 == Where it has been checked
 
 The controls were checked on Linux, in the desktop window of Flet 1.1.0, and on Windows 11, in the desktop window of Flet 1.1.4: the pages against the engine's own picture of the same pages, and the form with clicks and keys.
 With Flet 1.0.4 only the tests that need no window were run.
 Vertical writing (a letter, a section, a text box, a table cell) and rotated cell text were compared with the engine's picture in the same way, on Linux.
+The calendar and the file dialog were checked with clicks and keys on Linux and on Windows 11.
+The drawing of a long document while the page or a `Column` scrolls was checked on Linux, with the mouse wheel and with jumps to far pages.
 macOS, a browser and a phone have not been checked.
 
 On Windows, a font that holds bitmaps for small sizes, such as ＭＳ 明朝 and ＭＳ Ｐゴシック, is drawn with those bitmaps at a zoom of 1. The characters are at the same positions, and at a zoom of 2 they have the same shapes as in the engine's picture.
