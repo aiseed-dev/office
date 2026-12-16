@@ -1526,6 +1526,8 @@ pub const TABLE: &[(&str, &str)] = &[
     ("there_no_kanji_words", "Es gibt keine Kanji-Wörter, die eine Lesehilfe brauchen"),
     ("added_readings_places_them", "Lesehilfen an {} Stellen hinzugefügt; {} davon haben mehrere mögliche Lesungen (bitte prüfen. Strg+Z macht es in einem Schritt rückgängig)"),
     ("anonymous", "(anonym)"),
+    ("cmt_date_fmt", "dd.MM.yy, HH:mm"),
+    ("cmt_ampm", "AM|PM"),
     ("sorted", "Nach {} sortiert"),
     ("workbook_no_comments_add", "Diese Arbeitsmappe enthält keine Kommentare (mit „Kommentar hinzufügen“ im Rechtsklickmenü hinzufügen)"),
     ("pick_columns_slicers_many", "Spalten für Datenschnitte wählen (beliebig viele; ein ☑ antippen schließt ihn; nur die Anzeige, die Daten bleiben unverändert)"),

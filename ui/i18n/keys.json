@@ -6096,6 +6096,14 @@
   "kind": "msg"
  },
  {
+  "key": "cmt_date_fmt",
+  "kind": "msg"
+ },
+ {
+  "key": "cmt_ampm",
+  "kind": "msg"
+ },
+ {
   "key": "sorted",
   "kind": "msg"
  },

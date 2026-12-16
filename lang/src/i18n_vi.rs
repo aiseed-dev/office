@@ -1526,6 +1526,8 @@ pub const TABLE: &[(&str, &str)] = &[
     ("there_no_kanji_words", "Không có từ Hán tự nào để thêm cách đọc"),
     ("added_readings_places_them", "Đã thêm cách đọc ở {} chỗ; {} trong số đó có nhiều cách đọc (xin kiểm tra. Ctrl+Z hoàn tác một lần)"),
     ("anonymous", "(ẩn danh)"),
+    ("cmt_date_fmt", "HH:mm d/M/yy"),
+    ("cmt_ampm", "AM|PM"),
     ("sorted", "Đã sắp xếp theo {}"),
     ("workbook_no_comments_add", "Sổ làm việc này không có chú thích nào (thêm bằng “Thêm chú thích” trong menu chuột phải)"),
     ("pick_columns_slicers_many", "Hãy chọn các cột để làm slicer (bao nhiêu tùy ý; bấm vào ☑ để đóng slicer đó; chỉ cách hiển thị, dữ liệu không đổi)"),

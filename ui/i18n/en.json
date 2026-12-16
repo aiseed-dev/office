@@ -1506,6 +1506,8 @@
  "there_no_kanji_words": "There are no kanji words to add readings to",
  "added_readings_places_them": "Added readings in {} places; {} of them have more than one possible reading (please check. Ctrl+Z undoes it in one step)",
  "anonymous": "(anonymous)",
+ "cmt_date_fmt": "M/d/yy, h:mm a",
+ "cmt_ampm": "AM|PM",
  "sorted": "Sorted by {}",
  "workbook_no_comments_add": "This workbook has no comments (add one with “Add comment” on the right-click menu)",
  "pick_columns_slicers_many": "Pick the columns for slicers (as many as you like; tap a ☑ to close that one; this only changes what you see, not the data)",

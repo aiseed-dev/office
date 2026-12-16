@@ -1526,6 +1526,8 @@ pub const TABLE: &[(&str, &str)] = &[
     ("there_no_kanji_words", "Il n'y a aucun mot en kanji auquel ajouter une lecture"),
     ("added_readings_places_them", "Lectures ajoutées à {} endroits ; {} d'entre eux ont plusieurs lectures possibles (à vérifier. Ctrl+Z annule en une fois)"),
     ("anonymous", "(anonyme)"),
+    ("cmt_date_fmt", "dd/MM/yyyy HH:mm"),
+    ("cmt_ampm", "AM|PM"),
     ("sorted", "Trié par {}"),
     ("workbook_no_comments_add", "Ce classeur ne contient aucun commentaire (ajoutez-en un avec « Ajouter un commentaire » du menu contextuel)"),
     ("pick_columns_slicers_many", "Choisissez les colonnes des segments (autant que vous voulez ; touchez un ☑ pour le fermer ; affichage seulement, les données sont inchangées)"),

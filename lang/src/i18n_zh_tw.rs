@@ -1526,6 +1526,8 @@ pub const TABLE: &[(&str, &str)] = &[
     ("there_no_kanji_words", "沒有需要注音的漢字詞"),
     ("added_readings_places_them", "已在 {} 處加上注音，其中 {} 處讀音不只一種（請確認。Ctrl+Z 可一次復原）"),
     ("anonymous", "（不具名）"),
+    ("cmt_date_fmt", "yyyy/M/d ah:mm"),
+    ("cmt_ampm", "上午|下午|晚上"),
     ("sorted", "已依 {} 排序"),
     ("workbook_no_comments_add", "這本活頁簿沒有註解（可以用右鍵選單的「新增註解」加上）"),
     ("pick_columns_slicers_many", "選取要作為交叉分析篩選器的欄(可開多個。按 ☑ 可關閉該篩選器。僅影響顯示,資料不變)"),

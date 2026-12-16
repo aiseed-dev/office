@@ -1506,6 +1506,8 @@
  "there_no_kanji_words": "ふりがなを振る漢字の語がありません",
  "added_readings_places_them": "ふりがなを {} 箇所に振りました。うち {} 箇所は読みが割れます(確かめてください。Ctrl+Z で1手で戻せます)",
  "anonymous": "(名前を付けない)",
+ "cmt_date_fmt": "yyyy/MM/dd H:mm",
+ "cmt_ampm": "AM|PM",
  "sorted": "{} の順に並べました",
  "workbook_no_comments_add": "このブックにコメントはありません(右クリックの「コメントを追加」で付きます)",
  "pick_columns_slicers_many": "スライサーにする列を選ぶ(何枚でも。☑ を押すと閉じる。見え方だけで、中身は変わりません)",

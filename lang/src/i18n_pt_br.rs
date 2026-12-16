@@ -1526,6 +1526,8 @@ pub const TABLE: &[(&str, &str)] = &[
     ("there_no_kanji_words", "Não há palavras em kanji para adicionar leitura"),
     ("added_readings_places_them", "Leituras adicionadas em {} lugares; {} deles têm mais de uma leitura possível (verifique. Ctrl+Z desfaz de uma vez)"),
     ("anonymous", "(anônimo)"),
+    ("cmt_date_fmt", "dd/MM/yyyy, HH:mm"),
+    ("cmt_ampm", "AM|PM"),
     ("sorted", "Ordenado por {}"),
     ("workbook_no_comments_add", "Esta pasta de trabalho não tem comentários (adicione um com “Adicionar comentário” no menu do botão direito)"),
     ("pick_columns_slicers_many", "Escolha as colunas das segmentações (quantas quiser; toque em um ☑ para fechá-la; só a exibição, os dados não mudam)"),

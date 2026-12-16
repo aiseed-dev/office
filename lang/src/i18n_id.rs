@@ -1526,6 +1526,8 @@ pub const TABLE: &[(&str, &str)] = &[
     ("there_no_kanji_words", "Tidak ada kata kanji untuk diberi cara baca"),
     ("added_readings_places_them", "Cara baca ditambahkan di {} tempat; {} di antaranya punya lebih dari satu kemungkinan (mohon diperiksa. Ctrl+Z membatalkan sekaligus)"),
     ("anonymous", "(tanpa nama)"),
+    ("cmt_date_fmt", "dd/MM/yy, HH.mm"),
+    ("cmt_ampm", "AM|PM"),
     ("sorted", "Diurutkan menurut {}"),
     ("workbook_no_comments_add", "Buku kerja ini tidak memiliki komentar (tambahkan lewat “Tambah komentar” pada menu klik kanan)"),
     ("pick_columns_slicers_many", "Pilih kolom untuk slicer (sebanyak yang Anda mau; tekan ☑ untuk menutupnya; tampilan saja, datanya tidak berubah)"),

@@ -1506,6 +1506,8 @@
  "there_no_kanji_words": "Não há palavras em kanji às quais adicionar leitura",
  "added_readings_places_them": "Leituras adicionadas em {} locais; {} deles têm mais do que uma leitura possível (verifique. Ctrl+Z anula de uma vez)",
  "anonymous": "(anónimo)",
+ "cmt_date_fmt": "dd/MM/yyyy, HH:mm",
+ "cmt_ampm": "AM|PM",
  "sorted": "Ordenado por {}",
  "workbook_no_comments_add": "Este livro não tem comentários (adicione um com «Adicionar comentário» no menu do botão direito)",
  "pick_columns_slicers_many": "Escolha as colunas para as segmentações de dados (as que quiser; toque num ☑ para a fechar; só o que se vê, o conteúdo não muda)",

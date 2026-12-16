@@ -1526,6 +1526,8 @@ pub const TABLE: &[(&str, &str)] = &[
     ("there_no_kanji_words", "읽는 법을 달 한자 단어가 없습니다"),
     ("added_readings_places_them", "{}곳에 읽는 법을 달았습니다. 그중 {}곳은 읽는 법이 여러 가지입니다(확인해 주세요. Ctrl+Z로 한 번에 되돌립니다)"),
     ("anonymous", "(이름을 남기지 않음)"),
+    ("cmt_date_fmt", "yy. M. d. a h:mm"),
+    ("cmt_ampm", "오전|오후"),
     ("sorted", "{} 순으로 정렬했습니다"),
     ("workbook_no_comments_add", "이 통합 문서에는 댓글이 없습니다(마우스 오른쪽 버튼 메뉴의 “댓글 추가”로 달 수 있습니다)"),
     ("pick_columns_slicers_many", "슬라이서로 만들 열을 선택하세요(몇 개든 가능. ☑ 를 누르면 닫힙니다. 보이기만 하고 내용은 바뀌지 않습니다)"),

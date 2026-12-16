@@ -1526,6 +1526,8 @@ pub const TABLE: &[(&str, &str)] = &[
     ("there_no_kanji_words", "没有需要注音的汉字词"),
     ("added_readings_places_them", "已在 {} 处加上注音,其中 {} 处读音不止一种(请确认。Ctrl+Z 可一次撤销)"),
     ("anonymous", "(不署名)"),
+    ("cmt_date_fmt", "yyyy/M/d HH:mm"),
+    ("cmt_ampm", "AM|PM"),
     ("sorted", "已按 {} 排序"),
     ("workbook_no_comments_add", "此工作簿中没有批注(可用右键菜单中的“添加批注”来添加)"),
     ("pick_columns_slicers_many", "选择作为切片器的列(可以开多个。按 ☑ 关闭该切片器。仅显示效果,数据不变)"),
