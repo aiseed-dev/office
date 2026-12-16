@@ -226,6 +226,25 @@ fn app_keys() -> BTreeSet<String> {
             }
         }
     }
+    // The special characters of the Symbol window are a table in face/src/symbols.rs,
+    // `Special { …, label: "sym_sp_copyright", … }`; the window looks the label up with
+    // `ui::tr`. Count each `label: "key"` of that file as a key in use.
+    {
+        let src = std::fs::read_to_string(root().join("face/src/symbols.rs"))
+            .expect("読める")
+            .replace("\r\n", "\n");
+        let mut rest = src.as_str();
+        while let Some(i) = rest.find("label: \"") {
+            rest = &rest[i + 8..];
+            if let Some(e) = rest.find('"') {
+                let k = &rest[..e];
+                if !k.is_empty() && k.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_') {
+                    out.insert(k.to_string());
+                }
+                rest = &rest[e..];
+            }
+        }
+    }
     assert!(out.len() > 500, "鍵の取り出しが壊れています(いま {} 句)", out.len());
     out
 }
@@ -295,7 +314,7 @@ fn no_unused_translations_remain() {
         dead.is_empty(),
         "もう使っていない訳が {} 句あります(tools/i18n_edit.py --drop-dead で外せます):\n{}",
         dead.len(),
-        dead.iter().take(10).map(|s| format!("  {s}")).collect::<Vec<_>>().join("\n")
+        dead.iter().take(100).map(|s| format!("  {s}")).collect::<Vec<_>>().join("\n")
     );
 }
 

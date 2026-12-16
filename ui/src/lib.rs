@@ -684,7 +684,7 @@ pub fn comment_author() -> String {
 /// string when the value cannot be read.
 pub fn comment_date(stored: &str) -> String {
     match kumihan::Comment::parse_date(stored) {
-        Some(w) => format_comment_date(tr("cmt_date_fmt"), tr("cmt_ampm"), w),
+        Some(w) => format_comment_date(crate::t!("cmt_date_fmt"), crate::t!("cmt_ampm"), w),
         None => String::new(),
     }
 }
