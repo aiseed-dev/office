@@ -74,6 +74,13 @@ Printing:
   Windows and draw each page on the printer itself, with no other program.
   Linux and macOS still use CUPS.
 
+Safety:
+
+* A sheet where formulas refer to one another in a very long chain (100,000
+  cells, each reading the next) no longer closes the app when it recalculates.
+* Recalculating a sheet with many formulas is faster: 100,000 formulas that
+  each read the cell above took about 28 seconds and now take about 0.3.
+
 Engine 0.13.0 has these changes for Python:
 
 * A chart added with `add_chart` stays a chart in a `.sheet.adoc`. Before, it

@@ -3122,3 +3122,235 @@ mod deep_nesting {
         assert_eq!(MAX_FORMULA_DEPTH, 256);
     }
 }
+
+/// Chains of cells, names and definitions that depend on each other, as long
+/// as a received file can make them. Every case runs on an 8 MiB stack, so an
+/// overflow ends the test process instead of being assumed away.
+#[cfg(test)]
+mod long_chains {
+    use super::*;
+    use crate::{Cell, TableDef};
+
+    const BIG: u32 = 200_000;
+    const N: u32 = 100_000;
+    const COLS: u32 = 2_000;
+
+    fn on_8mb<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+        std::thread::Builder::new().stack_size(8 << 20).spawn(f).unwrap().join().unwrap()
+    }
+    fn shown(s: &Sheet, row: u32) -> String {
+        s.value(Pos::new(row, 0)).display()
+    }
+
+    /// Each cell reads the cell below it; the last cell is 0.
+    fn forward(n: u32) -> Sheet {
+        let mut sh = Sheet::new("Sheet1");
+        for r in 0..n - 1 {
+            sh.set(Pos::new(r, 0), Cell::input(&format!("=A{}+1", r + 2)));
+        }
+        sh.set(Pos::new(n - 1, 0), Cell::input("0"));
+        sh
+    }
+    /// Each cell reads the cell above it; the first cell is 0.
+    fn backward(n: u32) -> Sheet {
+        let mut sh = Sheet::new("Sheet1");
+        sh.set(Pos::new(0, 0), Cell::input("0"));
+        for r in 1..n {
+            sh.set(Pos::new(r, 0), Cell::input(&format!("=A{}+1", r)));
+        }
+        sh
+    }
+    /// The last cell reads the first one.
+    fn ring(n: u32) -> Sheet {
+        let mut sh = forward(n);
+        sh.set(Pos::new(n - 1, 0), Cell::input("=A1+1"));
+        sh
+    }
+
+    #[test]
+    fn a_chain_of_200000_cells_reading_the_next_row() {
+        let (first, last) = on_8mb(|| {
+            let mut sh = forward(BIG);
+            recalc(&mut sh);
+            let r = (shown(&sh, 0), shown(&sh, BIG - 1));
+            r
+        });
+        assert_eq!(first, (BIG - 1).to_string());
+        assert_eq!(last, "0");
+    }
+
+    #[test]
+    fn a_chain_of_200000_cells_reading_the_previous_row() {
+        let (first, last) = on_8mb(|| {
+            let mut sh = backward(BIG);
+            recalc(&mut sh);
+            let r = (shown(&sh, 0), shown(&sh, BIG - 1));
+            r
+        });
+        assert_eq!(first, "0");
+        assert_eq!(last, (BIG - 1).to_string());
+    }
+
+    #[test]
+    fn a_ring_of_200000_cells_is_circular() {
+        let (first, last) = on_8mb(|| {
+            let mut sh = ring(BIG);
+            recalc(&mut sh);
+            let r = (shown(&sh, 0), shown(&sh, BIG - 1));
+            r
+        });
+        assert_eq!(first, "#CIRC!");
+        assert_eq!(last, "#CIRC!");
+    }
+
+    #[test]
+    fn a_ring_of_200000_cells_with_iterative_calculation_ends() {
+        let (first, last) = on_8mb(|| {
+            let mut b = crate::Book::new();
+            b.sheets[0] = ring(BIG);
+            b.calc_iter = Some((2, 1e-9));
+            recalc_book(&mut b, 0);
+            let r = (shown(&b.sheets[0], 0), shown(&b.sheets[0], BIG - 1));
+            r
+        });
+        assert!(!first.starts_with('#'), "{first}");
+        assert!(!last.starts_with('#'), "{last}");
+    }
+
+    /// The same chain of two sheets: each sheet reads its own next row, and the
+    /// bottom of the first sheet reads the top of the second.
+    #[test]
+    fn a_chain_across_two_sheets() {
+        let (a, b) = on_8mb(|| {
+            let mut book = crate::Book::new();
+            let mut one = forward(N);
+            one.set(Pos::new(N - 1, 0), Cell::input("=Second!A1+1"));
+            let mut two = forward(N);
+            two.name = "Second".into();
+            book.sheets[0] = one;
+            book.sheets.push(two);
+            recalc_all(&mut book);
+            let r = (shown(&book.sheets[0], 0), shown(&book.sheets[1], 0));
+            r
+        });
+        assert_eq!(b, (N - 1).to_string());
+        assert_eq!(a, (2 * N - 1).to_string());
+    }
+
+    /// Names are expanded to their ranges in one pass and a name is not
+    /// expanded again inside another name, so a chain of names cannot recurse.
+    #[test]
+    fn names_that_refer_to_each_other_do_not_recurse() {
+        let shown = on_8mb(|| {
+            let mut sh = Sheet::new("Sheet1");
+            for i in 0..2_000 {
+                sh.names.push(crate::DefinedName::new(&format!("n{i}"), &format!("n{}", i + 1)));
+            }
+            sh.set(Pos::parse("A1").unwrap(), Cell::input("=n0"));
+            recalc(&mut sh);
+            sh.value(Pos::parse("A1").unwrap()).display()
+        });
+        assert!(!shown.is_empty());
+    }
+
+    /// Array formulas that each read the previous one are evaluated in a loop
+    /// over the sheet, not by recursion.
+    #[test]
+    fn array_formulas_reading_the_previous_one() {
+        let last = on_8mb(|| {
+            let mut sh = Sheet::new("Sheet1");
+            sh.set(Pos::new(0, 0), Cell::input("0"));
+            for r in 1..N {
+                sh.set(Pos::new(r, 0), Cell::input(&format!("=TRANSPOSE(A{})+1", r)));
+            }
+            recalc(&mut sh);
+            let r = shown(&sh, N - 1);
+            r
+        });
+        assert!(!last.is_empty());
+    }
+
+    fn sales_with_a_row() -> Sheet {
+        let mut s = Sheet::new("Sheet1");
+        s.set(Pos::parse("A1").unwrap(), Cell::input("単価"));
+        s.set(Pos::parse("A2").unwrap(), Cell::input("1"));
+        s.tables.push(TableDef {
+            name: "売上".into(),
+            a: Pos::parse("A1").unwrap(),
+            b: Pos::parse("A2").unwrap(),
+            header: true,
+            ..Default::default()
+        });
+        s
+    }
+
+    fn df_names_chain(n: u32) -> Value {
+        on_8mb(move || {
+            let mut s = sales_with_a_row();
+            let mut defs = vec!["値0 = 1".to_string()];
+            for i in 1..n {
+                defs.push(format!("値{i} = 値{} + 1", i - 1));
+            }
+            s.set(Pos::parse("F1").unwrap(), Cell::input(&format!("=df({})", defs.join(", "))));
+            recalc(&mut s);
+            let r = s.value(Pos::parse("F1").unwrap());
+            r
+        })
+    }
+
+    /// Names in one `=df(...)`, each using the previous one. The calculation
+    /// of the names grows with the square of their number, so the regular test
+    /// uses 20,000 and the 100,000 case is kept below as an ignored test.
+    #[test]
+    fn df_names_that_each_use_the_previous_one() {
+        let shown = df_names_chain(20_000);
+        assert!(!matches!(shown, Value::Error(_)), "{:?}", shown.display());
+    }
+
+    #[test]
+    #[ignore]
+    fn df_100000_names_that_each_use_the_previous_one() {
+        let shown = df_names_chain(N);
+        assert!(!matches!(shown, Value::Error(_)), "{:?}", shown.display());
+    }
+
+    /// Column definitions that each use the previous column, written in
+    /// reverse order so the walk has to go to the end first. Only 2,000 of
+    /// them: every new column makes the table wider and the work grows with
+    /// the square of the width (100,000 columns take longer than ten minutes),
+    /// so the depth of the walk itself is tested with the names above.
+    #[test]
+    fn df_columns_that_each_use_the_previous_one() {
+        let shown = on_8mb(|| {
+            let mut s = sales_with_a_row();
+            let mut defs = Vec::new();
+            for i in (1..COLS).rev() {
+                let prev = if i == 1 { "単価".to_string() } else { format!("c{}", i - 1) };
+                defs.push(format!("売上[c{i}] = 売上[{prev}] + 1"));
+            }
+            // below the table, so that the new columns on its right are free
+            s.set(Pos::parse("A10").unwrap(), Cell::input(&format!("=df({})", defs.join(", "))));
+            recalc(&mut s);
+            let r = (s.value(Pos::parse("A10").unwrap()), s.value(Pos::new(1, COLS - 1)));
+            r
+        });
+        assert!(!matches!(shown.0, Value::Error(_)), "{:?}", shown.0.display());
+        assert_eq!(shown.1, Value::Number(COLS as f64));
+    }
+
+    /// Speed of the ordinary running-total shape: 100,000 formula cells that
+    /// each read the cell above. Run with `--release -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn timing_of_100000_running_totals() {
+        let mut best = u128::MAX;
+        for _ in 0..5 {
+            let mut sh = backward(N);
+            let t = std::time::Instant::now();
+            recalc(&mut sh);
+            best = best.min(t.elapsed().as_millis());
+            assert_eq!(shown(&sh, N - 1), (N - 1).to_string());
+        }
+        println!("recalc of 100000 running totals: best of 5 = {best} ms");
+    }
+}

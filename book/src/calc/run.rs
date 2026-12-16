@@ -499,8 +499,8 @@ pub(super) fn recalc_pass_iter(
     let mut resolved: HashMap<Pos, Value> = HashMap::new();
     let mut visiting: HashSet<Pos> = HashSet::new();
 
-    // **引数を束ねません。** どれも別々の物で、まとめた構造体を作ると
-    // 「何を渡したか」が呼ぶ側から見えなくなります
+    // The arguments are not bundled: they are separate things, and a struct
+    // would hide from the caller what it passes.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn eval_at(
         p: Pos,
@@ -513,50 +513,85 @@ pub(super) fn recalc_pass_iter(
         resolved: &mut HashMap<Pos, Value>,
         visiting: &mut HashSet<Pos>,
         iter_mode: bool,
+        // The sheet's extent, taken once: it scans every cell, so asking for it
+        // per formula would make a recalculation quadratic.
+        extent: (u32, u32),
     ) -> Value {
+        // The value a cell gets when it is asked for while it is still being
+        // calculated (a cycle). Iterative calculation fills it with the
+        // previous number, starting from 0 as Excel does. Otherwise it is #CIRC!.
+        let cycle_value = |q: Pos| -> Value {
+            if iter_mode {
+                match sheet.value(q) {
+                    Value::Number(n) => Value::Number(n),
+                    _ => Value::Number(0.0),
+                }
+            } else {
+                Value::Error("#CIRC!".into())
+            }
+        };
         if let Some(v) = resolved.get(&p) {
             return v.clone();
         }
-        let Some(f) = map.get(&p) else {
+        if !map.contains_key(&p) {
             return sheet.value(p);
-        };
+        }
         if !visiting.insert(p) {
-            if iter_mode {
-                // 反復計算: 循環は**前回の値**で埋める。初回(空や #CIRC! の
-                // 残骸)は 0 から始める — Excel と同じ起点
-                return match sheet.value(p) {
-                    Value::Number(n) => Value::Number(n),
-                    _ => Value::Number(0.0),
-                };
-            }
-            return Value::Error("#CIRC!".into());
+            return cycle_value(p);
         }
-        // 先に依存を解く
-        for d in deps_within(f, sheet.extent()) {
-            if map.contains_key(&d) && !resolved.contains_key(&d) {
-                let v = eval_at(d, map, sheet, others, at, book_path, date1904, resolved, visiting, iter_mode);
-                resolved.insert(d, v);
-            }
+        // The dependencies are resolved on a stack of frames on the heap, not by
+        // calling this function again: a chain of 100,000 cells that each read
+        // the next one must not use 100,000 levels of the thread's stack.
+        struct Frame<'a> {
+            at: Pos,
+            formula: &'a str,
+            deps: Vec<Pos>,
+            next: usize,
         }
-        let v = match lex(f) {
-            Ok(toks) => {
-                let mut p2 = P { t: &toks, i: 0, sheet, resolved, at: p, others, sheet_at: at, skip_hidden: Default::default(), lets: Vec::new(), book_path, date1904 };
-                match p2.expr() {
-                    Ok(v) if p2.i == toks.len() => v,
-                    Ok(_) => Value::Error("#ERROR!".into()),
-                    Err(_) => Value::Error("#ERROR!".into()),
+        let mut stack: Vec<Frame> = Vec::new();
+        let f = map.get(&p).expect("checked above");
+        stack.push(Frame { at: p, formula: f, deps: deps_within(f, extent), next: 0 });
+        loop {
+            let top = stack.last_mut().expect("the stack holds the cell being calculated");
+            if top.next < top.deps.len() {
+                let d = top.deps[top.next];
+                top.next += 1;
+                if map.contains_key(&d) && !resolved.contains_key(&d) {
+                    if visiting.insert(d) {
+                        let f = map.get(&d).expect("checked above");
+                        stack.push(Frame { at: d, formula: f, deps: deps_within(f, extent), next: 0 });
+                    } else {
+                        // `d` is being calculated further down the stack: a cycle
+                        resolved.insert(d, cycle_value(d));
+                    }
                 }
+                continue;
             }
-            Err(_) => Value::Error("#ERROR!".into()),
-        };
-        visiting.remove(&p);
-        resolved.insert(p, v.clone());
-        v
+            let Frame { at: cell, formula: f, .. } = stack.pop().expect("just looked at it");
+            let v = match lex(f) {
+                Ok(toks) => {
+                    let mut p2 = P { t: &toks, i: 0, sheet, resolved, at: cell, others, sheet_at: at, skip_hidden: Default::default(), lets: Vec::new(), book_path, date1904 };
+                    match p2.expr() {
+                        Ok(v) if p2.i == toks.len() => v,
+                        Ok(_) => Value::Error("#ERROR!".into()),
+                        Err(_) => Value::Error("#ERROR!".into()),
+                    }
+                }
+                Err(_) => Value::Error("#ERROR!".into()),
+            };
+            visiting.remove(&cell);
+            if stack.is_empty() {
+                resolved.insert(cell, v.clone());
+                return v;
+            }
+            resolved.insert(cell, v);
+        }
     }
 
     let map: HashMap<Pos, String> = formulas.iter().cloned().collect();
+    let extent = sheet.extent();
     for (p, _) in &formulas {
-        let v = eval_at(*p, &map, sheet, others, at, book_path, date1904, &mut resolved, &mut visiting, iter_mode);
+        let v = eval_at(*p, &map, sheet, others, at, book_path, date1904, &mut resolved, &mut visiting, iter_mode, extent);
         resolved.insert(*p, v);
     }
     let mut max_delta = 0.0f64;

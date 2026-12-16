@@ -339,11 +339,12 @@ pub(super) fn apply(
         }
         out
     };
-    // 深さ優先で並べる。0 = 未訪問、1 = 訪問中(ここに戻れば循環)、2 = 済み
+    // Order the definitions depth first. 0 = not visited, 1 = being visited
+    // (coming back to it is a loop), 2 = done.
     let mut state = vec![0u8; defs.len()];
     let mut order: Vec<usize> = Vec::new();
     let mut stack: Vec<usize> = Vec::new();
-    // 引数はまとめない(何を渡したかを呼ぶ側から見えるようにする)
+    // The arguments are not bundled, so that the caller shows what it passes.
     #[allow(clippy::too_many_arguments)]
     fn visit(
         i: usize,
@@ -355,31 +356,45 @@ pub(super) fn apply(
         dead: &mut HashSet<usize>,
         errors: &mut HashMap<Pos, String>,
     ) {
-        if state[i] == 2 || dead.contains(&i) {
-            return;
-        }
-        if state[i] == 1 {
-            // 循環。stack の i から後ろが循環の並び
-            let from = stack.iter().position(|s| *s == i).unwrap_or(0);
-            let ring: Vec<usize> = stack[from..].to_vec();
-            let mut names: Vec<String> = ring.iter().map(|j| defs[*j].lhs.text()).collect();
-            names.push(defs[i].lhs.text());
-            let msg = format!("定義が循環しています({})", names.join(" → "));
-            for j in ring {
-                errors.entry(defs[j].at).or_insert(msg.clone());
-                dead.insert(j);
+        // A depth-first walk on a stack of frames (definition, its dependencies,
+        // the next one to visit) on the heap. Definitions that each use the
+        // previous one can be as many as the file holds, so the walk must not
+        // use one level of the thread's stack per definition.
+        let mut frames: Vec<(usize, Vec<usize>, usize)> = Vec::new();
+        let mut pending = Some(i);
+        loop {
+            if let Some(i) = pending.take() {
+                if state[i] == 2 || dead.contains(&i) {
+                    // already done, or already refused
+                } else if state[i] == 1 {
+                    // A loop. The part of `stack` from `i` on is the loop.
+                    let from = stack.iter().position(|s| *s == i).unwrap_or(0);
+                    let ring: Vec<usize> = stack[from..].to_vec();
+                    let mut names: Vec<String> = ring.iter().map(|j| defs[*j].lhs.text()).collect();
+                    names.push(defs[i].lhs.text());
+                    let msg = format!("定義が循環しています({})", names.join(" → "));
+                    for j in ring {
+                        errors.entry(defs[j].at).or_insert(msg.clone());
+                        dead.insert(j);
+                    }
+                } else {
+                    state[i] = 1;
+                    stack.push(i);
+                    frames.push((i, deps_of(&defs[i]), 0));
+                }
             }
-            return;
-        }
-        state[i] = 1;
-        stack.push(i);
-        for j in deps_of(&defs[i]) {
-            visit(j, defs, deps_of, state, order, stack, dead, errors);
-        }
-        stack.pop();
-        state[i] = 2;
-        if !dead.contains(&i) {
-            order.push(i);
+            let Some(top) = frames.last_mut() else { break };
+            if top.2 < top.1.len() {
+                pending = Some(top.1[top.2]);
+                top.2 += 1;
+                continue;
+            }
+            let (i, _, _) = frames.pop().expect("just looked at it");
+            stack.pop();
+            state[i] = 2;
+            if !dead.contains(&i) {
+                order.push(i);
+            }
         }
     }
     for i in 0..defs.len() {
