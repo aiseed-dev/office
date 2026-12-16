@@ -234,6 +234,14 @@ The engine chooses the font files when it lays the pages out: the font the file 
 The control tells Flet to load the same files, so the screen uses the fonts the PDF uses.
 The program does not have to register anything, and no `assets_dir` is needed.
 
+Some fonts are one of several in a font collection file (.ttc): MS PGothic is the third font of `msgothic.ttc`.
+Flet loads only the first font of such a file.
+So the control writes the font it needs as a file of its own, once, and tells Flet to load that file.
+The files are kept in the user's cache folder: `~/.cache/flet-office/fonts` on Linux (or under `XDG_CACHE_HOME`), `~/Library/Caches/flet-office/fonts` on macOS, `%LOCALAPPDATA%\flet-office\fonts` on Windows.
+One file is as large as the font, 16 MB for a Noto Sans CJK font.
+The folder can be deleted at any time; the files are written again when they are needed.
+When the folder cannot be written, the text is drawn with the first font of the collection.
+
 Flet loads a font a moment after the control goes on the page.
 The paper appears at once and the content about 0.3 seconds later.
 This happens again only when a later drawing needs a font that was not used before.
@@ -242,7 +250,6 @@ This happens again only when a later drawing needs a font that was not used befo
 
 * The clip of a shape, and a shape filled by the even-odd rule. In 147 Japanese Word and Excel templates neither appeared.
 * The stretched shape of characters that have a horizontal scale. They stand at the right positions with their normal shape.
-* A font that is not the first one in a font collection file (.ttc). Flet loads only the first font of such a file, so text set in a later one is drawn with the first.
 * Bold and italic that the font file does not have are made by Flet, and their strokes can differ a little from the PDF.
 
 All pages are drawn when the control goes on the page.

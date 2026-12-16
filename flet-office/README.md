@@ -37,7 +37,6 @@ The manual is in the repository: [docs/en/flet-office-manual.adoc](https://githu
 
 - Clips of shapes and the even-odd fill rule of paths.
 - The shape of characters with a horizontal scale. Their positions are right.
-- Fonts after the second one in a font collection (.ttc). Flet reads only the first.
 - Drawing only the pages that are visible. All pages are drawn at once.
 - Windows, macOS, browsers and phones.
 - Editing a table as a grid. Use the aiseed office window for that.

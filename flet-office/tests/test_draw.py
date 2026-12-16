@@ -136,6 +136,63 @@ def test_register():
     assert len(page.fonts) == 1
 
 
+def _a_collection():
+    """A .ttc file of this machine with at least two faces, or None."""
+    import struct
+    if not shutil.which("fc-list"):
+        return None
+    out = subprocess.run(["fc-list", ":", "file"], capture_output=True, text=True).stdout
+    for line in sorted(set(out.splitlines())):
+        path = line.strip().rstrip(":").strip()
+        if path.lower().endswith(".ttc") and os.path.isfile(path):
+            with open(path, "rb") as f:
+                head = f.read(12)
+            if head[:4] == b"ttcf" and struct.unpack(">I", head[8:12])[0] >= 2:
+                return path
+    return None
+
+
+def test_a_later_face_of_a_collection_gets_its_own_file():
+    import struct
+    from flet_office import _fonts
+    assert _fonts.one_face(b"OTTO" + bytes(100), 1) is None, "not a collection"
+    ttc = _a_collection()
+    if ttc is None:
+        print("skip test_a_later_face_of_a_collection_gets_its_own_file: no .ttc with two faces here")
+        return
+    with open(ttc, "rb") as f:
+        data = f.read()
+    face = _fonts.one_face(data, 1)
+    assert face[:4] != b"ttcf" and _fonts.one_face(data, 10 ** 6) is None
+    # Every table of the new directory lies inside the new file and holds
+    # the bytes the collection's directory points at
+    (off,) = struct.unpack_from(">I", data, 12 + 4)
+    (n,) = struct.unpack_from(">H", face, 4)
+    assert n == struct.unpack_from(">H", data, off + 4)[0] > 0
+    for i in range(n):
+        tag, _, t_off, t_len = struct.unpack_from(">4sIII", face, 12 + 16 * i)
+        tag0, _, o_off, o_len = struct.unpack_from(">4sIII", data, off + 12 + 16 * i)
+        assert tag == tag0 and t_len == o_len and t_off + t_len <= len(face)
+        assert face[t_off:t_off + t_len] == data[o_off:o_off + o_len]
+    with tempfile.TemporaryDirectory() as d:
+        old = _fonts.cache_dir
+        _fonts.cache_dir = lambda: os.path.join(d, "fonts")
+        try:
+            page = types.SimpleNamespace(fonts=None)
+            dl = {"fonts": [{"id": 0, "file": ttc, "index": 0}, {"id": 1, "file": ttc, "index": 1}]}
+            fam = _fonts.register(page, dl)
+            assert page.fonts[fam[0]] == os.path.abspath(ttc), "the first face is the collection itself"
+            cut = page.fonts[fam[1]]
+            assert cut != ttc and os.path.dirname(cut) == os.path.join(d, "fonts")
+            with open(cut, "rb") as f:
+                assert f.read() == face
+            # The second time the file is found, not written again
+            before = os.stat(cut).st_mtime_ns
+            assert _fonts.face_file(ttc, 1) == cut and os.stat(cut).st_mtime_ns == before
+        finally:
+            _fonts.cache_dir = old
+
+
 def _engine():
     try:
         import officework
