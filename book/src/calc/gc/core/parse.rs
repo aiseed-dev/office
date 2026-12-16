@@ -66,6 +66,12 @@ pub fn number_stored_as_text(s: &str) -> Option<f64> {
     }
 }
 
+/// The number (or date, or time) a typed string stands for, with the number format Excel applies
+/// to a General cell. The en-US reader of [`parse_input`] without the boolean and error cases.
+pub fn parse_typed_number(t: &str, sys: DateSystem) -> Option<(f64, Option<&'static str>)> {
+    parse_numeric(t.trim(), sys)
+}
+
 fn parse_numeric(t: &str, sys: DateSystem) -> Option<(f64, Option<&'static str>)> {
     // Parenthesised negatives: (100) = -100, and the accounting forms `$(100)` and `(5)%`.
     if let Some(inner) = parenthesized(t) {

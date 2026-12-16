@@ -28,6 +28,8 @@ pub mod funcs;
 mod gc;
 mod parse;
 mod run;
+/// What a string typed into a cell becomes
+pub mod typed;
 
 // **外から呼ばれる名前はここに集める。** どのモジュールに置いたかを
 // 呼ぶ側に知らせない — 置き場を変えても `kumihan::calc::…` は変わらない
