@@ -128,6 +128,33 @@ jobs:
           OFFICE_FONT_DIR: ${{ runner.temp }}/jpfonts
         run: bash tools/ci-test.sh --no-fail-fast -p sheet -p kumihan -p ooxml -p lang -p paper -p sidecar -p pyrun -p ops
 
+  # flet-office(Flet の部品。Python だけのパッケージ)の、窓を開かない試験。
+  #
+  # エンジンは PyPI の officework を使います(ここでは組みません)。描画一覧に
+  # 字ごとの位置(xs)が入るのは 0.12.0 からなので、それより古い版が入った
+  # ときは、その試験だけ自分で飛ばします。窓に描く所は、ここでは見ません
+  # (docs/sekkei/flet-office.ja.adoc の「確かめ方」)。
+  flet-office:
+    name: flet-office (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 試験
+        shell: bash
+        env:
+          PYTHONPATH: flet-office/src
+          PYTHONUTF8: "1"
+        run: |
+          pip install --quiet "flet>=1.0,<2" officework
+          python flet-office/tests/test_draw.py
+
   # アプリと、アプリについて書いた文書が食い違っていないか。
   #
   # 組み立てのいらない突き合わせです。**公開の門ではありません** —

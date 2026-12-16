@@ -209,6 +209,118 @@ def test_construct_headless():
         s.reload()
 
 
+FORM_ADOC = """= form
+
+.Sheet1
+|===
+|Name |{name}
+|Town |{town}
+|===
+"""
+
+DATA_ADOC = """= data
+
+.basic
+[cols="1,3"]
+|===
+|name |Yamada
+|town |Tokyo
+|===
+"""
+
+
+class _Page:
+    """A stand-in for the Flet page: a font table, and tasks that run at once."""
+
+    def __init__(self):
+        self.fonts = None
+        self.updates = 0
+
+    def update(self):
+        self.updates += 1
+
+    def run_task(self, handler, *args):
+        import asyncio
+        asyncio.run(handler(*args))
+
+
+def _mounted_form(d, log):
+    """A Form that believes it is on a page, with the font waits set to zero."""
+    from flet_office import Form, _view
+    _view._FONT_WAITS = (0, 0)
+    fp, dp = os.path.join(d, "f.form.adoc"), os.path.join(d, "d.sheet.adoc")
+    with open(fp, "w", encoding="utf-8") as f:
+        f.write(FORM_ADOC)
+    with open(dp, "w", encoding="utf-8") as f:
+        f.write(DATA_ADOC)
+    form = Form(fp, dp, on_change=lambda n, v: log.append((n, v)))
+    page = _Page()
+    form._mounted_page = lambda: page
+    form.update = lambda: None
+    form.did_mount()
+    return form, page
+
+
+def _tap_event(form, name):
+    f = next(f for f in form._draw_list()["pages"][0]["fields"] if f["name"] == name)
+    x, y, w, h = f["rect"]
+    return types.SimpleNamespace(local_position=types.SimpleNamespace(x=x + w / 2, y=y + h / 2))
+
+
+def _value(form, name):
+    return next(f["value"] for f in form._draw_list()["pages"][0]["fields"] if f["name"] == name)
+
+
+def test_form_edit_with_enter():
+    ow, why = _engine()
+    if ow is None:
+        print("skip test_form_edit_with_enter:", why)
+        return
+    with tempfile.TemporaryDirectory() as d:
+        log = []
+        form, page = _mounted_form(d, log)
+        assert len(form.controls) == form.page_count == 1
+        stack = form.controls[0]
+        assert _value(form, "name") == "Yamada" and form.missing == []
+        form._tap(0, _tap_event(form, "name"))
+        box = form._box
+        assert form._editing[1]["name"] == "name" and box.value == "Yamada"
+        assert form.controls[0] is stack, "the page stack stays while the page is drawn again"
+        box.value = "Sato"
+        box.on_submit(None)
+        assert log == [("name", "Sato")] and form._editing is None and form._box is None
+        assert _value(form, "name") == "Sato"
+        # Enter is followed by a blur of the same box: it must not write again
+        box.on_blur(None)
+        assert log == [("name", "Sato")]
+        assert form.controls[0] is stack
+
+
+def test_form_click_on_another_field_keeps_the_value():
+    ow, why = _engine()
+    if ow is None:
+        print("skip test_form_click_on_another_field_keeps_the_value:", why)
+        return
+    with tempfile.TemporaryDirectory() as d:
+        log = []
+        form, page = _mounted_form(d, log)
+        form._tap(0, _tap_event(form, "name"))
+        first = form._box
+        first.value = "Sato"
+        # The click on the other field arrives before the first box's blur
+        form._tap(0, _tap_event(form, "town"))
+        assert log == [("name", "Sato")]
+        assert form._editing[1]["name"] == "town" and form._box is not first
+        first.on_blur(None)  # late, from a box that is gone
+        assert log == [("name", "Sato")] and form._editing[1]["name"] == "town"
+        assert _value(form, "town") == "Tokyo"
+        # A click outside every field ends the edit and opens no box
+        form._box.value = "Osaka"
+        form._tap(0, types.SimpleNamespace(local_position=types.SimpleNamespace(x=1, y=1)))
+        assert log == [("name", "Sato"), ("town", "Osaka")] and form._editing is None
+        assert form.data_book is not None and _value(form, "town") == "Osaka"
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):
