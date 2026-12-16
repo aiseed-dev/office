@@ -77,7 +77,7 @@ $ gh repo fork conda-forge/staged-recipes --clone
 $ cd staged-recipes
 $ git switch -c officework
 $ mkdir recipes/officework
-$ cp /home/dev/dev/officework/packaging/conda/recipe/recipe.yaml recipes/officework/
+$ cp <このリポジトリ>/packaging/conda/recipe/recipe.yaml recipes/officework/
 $ git add recipes/officework && git commit -m "Add officework"
 $ git push -u origin officework
 $ gh pr create --repo conda-forge/staged-recipes --title "Add officework" \
@@ -106,7 +106,7 @@ $ gh repo clone aiseed-dev/staged-recipes
 $ cd staged-recipes
 $ git switch officework
 $ git fetch https://github.com/conda-forge/staged-recipes main && git merge FETCH_HEAD
-$ cp /home/dev/dev/officework/packaging/conda/recipe/recipe.yaml recipes/officework/
+$ cp <このリポジトリ>/packaging/conda/recipe/recipe.yaml recipes/officework/
 $ git add recipes/officework && git commit -m "officework 0.5.0"
 $ git push
 ```

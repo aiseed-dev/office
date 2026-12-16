@@ -4,11 +4,14 @@
 気がする」では試験にならない。
 """
 import json
+import pathlib
 import subprocess
 import sys
 import owdata
 
-SIDECAR = sys.argv[1] if len(sys.argv) > 1 else "/home/dev/dev/officework/target/release/xlsx-sidecar"
+# The sidecar built in this repository, whatever its folder is named
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SIDECAR = sys.argv[1] if len(sys.argv) > 1 else str(ROOT / "target/release/xlsx-sidecar")
 PATH = str(owdata.corpus("xlsx") / "recalc_test.xlsx")
 
 p = subprocess.Popen([SIDECAR], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)

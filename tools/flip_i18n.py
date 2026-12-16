@@ -14,8 +14,9 @@
 """
 import json, pathlib, re, sys
 
-ROOT = pathlib.Path("/home/dev/dev/officework")
-HERE = pathlib.Path(__file__).parent
+HERE = pathlib.Path(__file__).resolve().parent
+# The repository is the folder above tools/, whatever it is named
+ROOT = HERE.parent
 sys.path.insert(0, str(ROOT / "ui"))
 import gen_i18n  # noqa: E402  表とコードの読み方の正本
 

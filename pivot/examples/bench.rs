@@ -45,7 +45,7 @@ fn main() {
     let py = dir.join("pivot.py");
     std::fs::write(&py, pyrun::PIVOT_PY).unwrap();
     let t = Instant::now();
-    let o = std::process::Command::new("/home/dev/dev/officework/.venv/bin/python")
+    let o = std::process::Command::new(python_exe())
         .arg(&py)
         .arg(&sp)
         .output();
@@ -74,4 +74,12 @@ fn serde_like(head: &[String], body: &[Vec<String>]) -> String {
         h.join(","),
         r.join(",")
     )
+}
+
+/// The Python this comparison runs: `PYO3_PYTHON`, or the `.venv` of the
+/// repository this example was built in
+fn python_exe() -> std::path::PathBuf {
+    std::env::var_os("PYO3_PYTHON")
+        .map(Into::into)
+        .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.venv/bin/python"))
 }
