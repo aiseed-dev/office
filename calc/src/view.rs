@@ -522,6 +522,54 @@ impl Calc {
         col.into_any_element()
     }
 
+    /// Rotated text (`textRotation` other than 0, 90, 180 and 255): the characters stand upright
+    /// on the slanted line the paper draws (`paper::grid`: the offset along the line turned by
+    /// the angle), since gpui cannot turn a glyph. Up-slanting text starts at the cell's lower
+    /// left, down-slanting text at its upper left.
+    pub(crate) fn rot_block(&self, window: &Window, f: &book::CellFormat, text: &str, h_px: f32, deg: f32) -> Vec<gpui::AnyElement> {
+        let size = cell_font_px(f.size_c, self.zoom);
+        let (sin, cos) = deg.to_radians().sin_cos();
+        let pad = 2.0 * self.zoom;
+        let mut d = 0.0f32;
+        let (x0, y0) = (pad, if deg > 0.0 { h_px - size * 1.25 - pad } else { pad });
+        let mut out = Vec::new();
+        for ch in text.chars() {
+            let w = self.text_width(window, f, &ch.to_string());
+            if ch != ' ' {
+                out.push(div().absolute().left(px(x0 + d * cos)).top(px(y0 - d * sin)).child(SharedString::from(ch.to_string())).into_any_element());
+            }
+            // Upright glyphs on a slant: step far enough that neighbours' boxes do not overlap
+            d += (w / cos.abs().max(0.05)).min(size / sin.abs().max(0.05));
+        }
+        out
+    }
+
+    /// A wrapped text: the lines break where the paper breaks them (`kumihan::cellalign::break_lines`)
+    /// and step by the pitch the paper uses (`paper::grid::masu_hiraki_mm`: Windows Excel steps
+    /// the size plus 1.2pt), so a wrapped cell looks as it prints.
+    pub(crate) fn wrap_block(&self, window: &Window, f: &book::CellFormat, text: &str, avail_px: f32, is_num: bool) -> gpui::AnyElement {
+        use kumihan::cellalign::break_lines;
+        let pt = f.size_c.map_or(11.0, |c| c as f32 / 100.0);
+        // The font's own line height is taken as 1.2 em (the paper's default for a font it cannot read)
+        let windows = self.book.col_basis.dpi == 96.0;
+        let pitch_mm = paper::grid::masu_hiraki_mm(1.2 * pt * 25.4 / 72.0, pt, windows, 1.0);
+        let pitch_px = pitch_mm * 96.0 / 25.4 * self.zoom;
+        let width = |c: char| self.text_width(window, f, &c.to_string());
+        let lines = break_lines(text, avail_px, width);
+        let right = f.align == HAlign::Right || (f.align == HAlign::General && is_num);
+        let mut col = div().flex().flex_col().w(px(avail_px)).flex_none();
+        for ln in lines {
+            let mut line = div().w(px(avail_px)).h(px(pitch_px)).flex_none().whitespace_nowrap().line_height(px(pitch_px));
+            line = match f.align {
+                HAlign::Center | HAlign::CenterContinuous => line.text_center(),
+                _ if right => line.text_right(),
+                _ => line,
+            };
+            col = col.child(line.child(SharedString::from(ln.text.trim_end_matches(' ').to_string())));
+        }
+        col.into_any_element()
+    }
+
     /// Stacked vertical text (`textRotation=255`): each character at the place
     /// `kumihan::cellalign::tate_layout` gives, the same as on the paper.
     pub(crate) fn tate_block(&self, f: &book::CellFormat, text: &str, w_px: f32, h_px: f32) -> Vec<gpui::AnyElement> {
@@ -2644,6 +2692,12 @@ impl Render for Calc {
                 if f.rotation == Some(255) {
                     let kids = self.tate_block(&f, &shown, self.col_px(c) - 4.0 * self.zoom, rh);
                     row = row.child(d.relative().children(kids));
+                } else if let Some(deg) = f.rotation
+                    .map(|r| if (91..=180).contains(&r) { 90.0 - r as f32 } else { r as f32 })
+                    .filter(|a| *a != 0.0 && a.abs() != 90.0 && a.abs() < 90.0)
+                {
+                    let kids = self.rot_block(window, &f, &shown, rh, deg);
+                    row = row.child(d.relative().children(kids));
                 } else if f.rotation.is_some_and(|r| r != 0) {
                     let mut stack = d;
                     for ch in shown.chars() {
@@ -2679,6 +2733,10 @@ impl Render for Calc {
                     // まま — だからセルの中の一部だけを太字にする編集 UI が要らない)。
                     // 選んでいる間は生の文字を見せる(打ち直せるように)
                     row = row.child(d.child(md_body(&md, self.zoom, f.wrap, &self.book.named_styles)));
+                } else if f.wrap && !shown.is_empty() && !f.rtl_text {
+                    // Wrapped text: broken and stepped as on paper
+                    let blk = self.wrap_block(window, &f, &shown, self.col_px(c) - 4.0 * self.zoom, is_num);
+                    row = row.child(d.justify_start().child(blk));
                 } else {
                     row = row.child(d.child(SharedString::from(shown)));
                 }

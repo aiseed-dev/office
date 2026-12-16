@@ -468,3 +468,12 @@ The gaps listed for 0.9.0 were not checked again one by one for this release.
 * new tools compare our pages with Word's, Excel's and LibreOffice's PDFs letter
   by letter and as pictures, and make text-wrap samples in Word and LibreOffice
 * the Markdown reader is now part of the engine
+
+== Next: engine 0.13.0 and aiseed office 0.1.0-alpha.14 (in progress)
+
+* xlsx print like Windows Excel: columns print in whole 600 dpi dots, so the page
+  count of two more forms matches Excel (all 27 vertical-text workbooks checked).
+* Rotated cell text (for example 45 degrees) keeps its runs on one slanted line
+  instead of overlapping.
+* In the spreadsheet screen, a wrapped cell breaks and steps its lines as it
+  prints, and rotated text is laid along its slant.
