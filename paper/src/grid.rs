@@ -893,6 +893,12 @@ fn okuri_em_na(na: Option<&str>) -> Option<f32> {
     kumihan::font::okuri_em(Some(yomikae.unwrap_or(na)))
 }
 
+/// The line step of a cell font in em (its ascent plus descent), the value the paper
+/// steps the lines of a cell by; the screen uses the same value.
+pub fn font_okuri_em(name: Option<&str>) -> f32 {
+    okuri_em_na(name).unwrap_or(OKURI_KITEI)
+}
+
 /// **書体ごとの、1字の幅(em)。**
 ///
 /// 前は書体に関わらず「半角 0.55em・全角 1.0em」で見積もっていました
