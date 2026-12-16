@@ -316,6 +316,13 @@ jobs:
           # 両方から探します。上限を付けずに入れて、新しい版で壊れたら
           # ここで分かるようにします
           pip install --quiet openpyxl python-docx mcp
+          # **エンジン(Rust の _sheet)を組んで、officework の横に置く。**
+          # 検査は officework.doc / officework.sheet を引くので、エンジンが
+          # 無いと import で落ちます(CI には wheel を入れていません。
+          # 2026-12-16、2026-12-15 からここが赤かった原因)。置き方は
+          # pysheet/tests/python_smoke.rs と同じです
+          cargo build -q -p pysheet --features extension-module
+          cp target/debug/lib_sheet.so pysheet/officework/_sheet.so
           # **先に検査が効いているかを見る。** 6通り崩して、全部で落ちること。
           # 引く先が変われば「名前がありません」を言えなくなることがあり、
           # そのときは黙って「全部合っています」に化ける
