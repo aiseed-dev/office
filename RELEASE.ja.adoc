@@ -23,7 +23,10 @@ English: link:RELEASE.adoc[RELEASE.adoc]
   そのため flet-office で、MS 明朝の文書が 1 ポイントほど上にずれて描かれていました。
 * `Doc.open` に引数 `images=` が増えました。adoc と md の画像を読む場所を
   `"folder"`(文書のフォルダーの中だけ)、`"computer"`(この PC のファイル。既定)、
-  `"network"`(ネットワークの場所も読む)から選びます。
+  `"network"`(ネットワークの場所も読む)から選びます。`"web"` を選ぶと、
+  `http://` や `https://` で始まるアドレスの画像も取得します。インターネットを
+  使うのはこの値だけで、転送の回数、時間、大きさ、アドレスに制限があります
+  (Python の手引きを見てください)。
 
 = aiseed office 0.1.0-alpha.15
 

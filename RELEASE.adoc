@@ -25,7 +25,10 @@ release:
   so flet-office drew a document in MS Mincho about one point too high.
 * `Doc.open` takes `images=`: where the pictures of adoc and md are loaded
   from, `"folder"` (only inside the document's folder), `"computer"` (files on
-  this PC; the default) or `"network"` (network places too).
+  this PC; the default) or `"network"` (network places too). `"web"` also
+  fetches pictures whose address starts with `http://` or `https://`; it is
+  the only value that uses the internet, with limits on redirects, time, size
+  and addresses (see the Python manual).
 
 = aiseed office 0.1.0-alpha.15
 
