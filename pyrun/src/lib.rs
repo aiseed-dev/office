@@ -628,6 +628,9 @@ const CAGE_ENV: &[&str] = &[
     "LD_LIBRARY_PATH",
 ];
 
+/// Places hidden with an empty tmpfs besides /home, /tmp and /run (bwrap)
+const CAGE_HIDDEN_EXTRA: [&str; 3] = ["/media", "/mnt", "/var/tmp"];
+
 /// 読み書きできる場所も見せる形。`rw_binds` は作業場のほかに書ける場所です。
 ///
 /// The caller uses it for the folder of the socket of one macro run
@@ -645,8 +648,11 @@ pub fn caged_python_open(
 ) -> Option<std::process::Command> {
     match kind {
         Cage::Bwrap => {
-            // The sandbox: / is read-only, the home folder, /tmp and /run are
-            // empty, and only the work folder (and what the caller lists) is writable
+            // The sandbox: / is read-only, the home folder, /tmp, /run and the
+            // places where other drives show up (/media, /mnt, /var/tmp) are
+            // empty, and only the work folder (and what the caller lists) is
+            // writable. A document folder under /mnt is shown again by the
+            // binds below, which come after the tmpfs mounts
             let mut c = std::process::Command::new("/usr/bin/bwrap");
             // Only the allow-list reaches the child. Callers add their own
             // variables with `.env(..)` afterwards, which keeps working
@@ -660,9 +666,17 @@ pub fn caged_python_open(
             c.args([
                 "--ro-bind", "/", "/", "--tmpfs", "/home", "--tmpfs", "/tmp", "--tmpfs", "/run",
             ]);
+            // Drives mounted outside the home folder and /var/tmp are hidden too.
+            // Only when the directory exists: bwrap fails on a missing mount
+            // point under the read-only /
+            for d in CAGE_HIDDEN_EXTRA {
+                if std::path::Path::new(d).is_dir() {
+                    c.arg("--tmpfs").arg(d);
+                }
+            }
             // A home folder outside /home is hidden too (the mounts below come after)
             if let Some(h) = std::env::var_os("HOME").and_then(|h| std::fs::canonicalize(h).ok()) {
-                let hidden = ["/home", "/tmp", "/run"];
+                let hidden = ["/home", "/tmp", "/run", "/media", "/mnt", "/var/tmp"];
                 if h != std::path::Path::new("/") && !hidden.iter().any(|d| h.starts_with(d)) {
                     c.arg("--tmpfs").arg(&h);
                 }
@@ -2067,10 +2081,42 @@ mod cage_tests {
         // The home folder outside /home is hidden, before the binds
         if let Some(h) = std::env::var_os("HOME").and_then(|h| std::fs::canonicalize(h).ok()) {
             let outside = h != std::path::Path::new("/")
-                && !["/home", "/tmp", "/run"].iter().any(|d| h.starts_with(d));
+                && !["/home", "/tmp", "/run", "/media", "/mnt", "/var/tmp"]
+                    .iter()
+                    .any(|d| h.starts_with(d));
             let hs = h.to_string_lossy().to_string();
             let hidden = a.windows(2).any(|w| w[0] == "--tmpfs" && w[1] == hs);
             assert_eq!(hidden, outside, "{a:?}");
+        }
+    }
+
+    /// /media, /mnt and /var/tmp are empty when they exist, and a read-write
+    /// bind under one of them comes after its tmpfs
+    #[test]
+    fn bwrap_hides_drive_places_before_the_binds() {
+        let d = PathBuf::from("/tmp/jo-py-4");
+        let py = std::path::Path::new("python3");
+        let c = caged_python_open(Cage::Bwrap, py, &d, &[], &[], false).unwrap();
+        let a = args_of(&c);
+        for p in ["/media", "/mnt", "/var/tmp"] {
+            let present = std::path::Path::new(p).is_dir();
+            let hidden = a.windows(2).any(|w| w[0] == "--tmpfs" && w[1] == p);
+            assert_eq!(hidden, present, "{p}: {a:?}");
+        }
+        if std::path::Path::new("/mnt").is_dir() {
+            // A folder under /mnt (any existing one) stays usable as a bind
+            if let Some(sub) = std::fs::read_dir("/mnt")
+                .ok()
+                .and_then(|r| r.flatten().map(|e| e.path()).find(|p| p.is_dir()))
+            {
+                let c = caged_python_open(Cage::Bwrap, py, &d, &[], std::slice::from_ref(&sub), false)
+                    .unwrap();
+                let a = args_of(&c);
+                let t = a.iter().position(|x| x == "/mnt").unwrap();
+                let s = sub.to_string_lossy().to_string();
+                let b = a.iter().position(|x| *x == s).unwrap();
+                assert!(t < b, "{a:?}");
+            }
         }
     }
 

@@ -297,7 +297,7 @@ The sandbox is the second of the two. It limits what a macro can reach. It does 
 Inside the bubblewrap sandbox there is *no network*. The home folder and `/tmp` look empty. A macro can write only to its work folder and, when you pressed it, to the document's folder. Libraries in `.venv` (polars, …) are available.
 
 * `~/customers.csv` cannot be read. Put data in the script, or take it from the document or the sheet
-* The rest of the machine can be read but not written: the system folders, and drives mounted outside the home folder (under `/media` or `/mnt`)
+* The rest of the machine can be read but not written: the system folders. Drives mounted outside the home folder look empty too: `/media`, `/mnt` and `/var/tmp` are hidden. The document's folder stays visible even when it lies under `/mnt`
 * A macro talks to the app through a socket of its own (it never leaves this machine). The app makes the socket for that run and removes it when the run ends. The app's own socket is not visible inside the sandbox
 * Through its socket a macro reads and writes the workbook or the document it was started from, and nothing else. It cannot open a file or another tab, make a new workbook, press a ribbon button, change a setting or start another macro. Such a request is refused with the reason
 * A macro you pressed can write a copy by path (`save(path)`, `to_pdf`, `export`) only inside the open folder. Build the path from the environment variable `OFFICEWORK_BINDER`. Saving where the file is (`save()`) works too
