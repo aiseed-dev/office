@@ -2,10 +2,15 @@
 
 日本語: [CHANGELOG.ja.md](https://github.com/aiseed-dev/office/blob/main/flet-office/CHANGELOG.ja.md)
 
-## Not released yet
+## 0.2.0a2
+
+It needs officework 0.13 or later, as before. It was checked with officework 0.13.2.
 
 - A line is drawn at least one pixel wide. Forms rule their boxes with lines of 0.12 point, which the print shows and the window drew as a pale trace. With the invoice form of a prefecture, the window and the engine's own picture differed in 0.90% of the pixels before and in 0.29% after.
-- With the engine after officework 0.13.2, a document whose font this machine replaces is drawn in the font the engine laid it out in. The engine's list named another font file for such a document, and every line was drawn about one point too high (a form in MS Mincho, laid out in Ume Mincho: 3.65% of the pixels differed, and 0.90% after).
+- Real forms were shown in the window and compared with the engine's own picture: 8 documents and 7 workbooks that government offices, a university and public bodies publish, on Debian 13 with Flet 1.1.0. The pictures differ in 0.17% to 1.21% of the pixels.
+- A workshop text and its files are in the repository: an app that issues invoices from a ledger, in six steps ([flet-workshop.adoc](https://github.com/aiseed-dev/office/blob/main/docs/en/flet-workshop.adoc)).
+
+Known, and fixed in the engine after officework 0.13.2, not in this package: a document whose font the machine replaces is drawn about one point too high when the layout marked the font's name (half-width letters, bold). The engine's list named another font file for such a document (a form in MS Mincho, laid out in Ume Mincho: 3.65% of the pixels differed, and 0.90% with the fixed engine).
 
 ## 0.2.0a1
 
