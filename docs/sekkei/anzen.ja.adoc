@@ -420,6 +420,69 @@ AGENTS.md に「ネットを使うのは、利用者が自分で選んだとき�
 * Windows で、フォルダーの中のリンクが別のサーバーを指しているときは、「この PC のファイル」でも読みます。
 * SVG を PNG にする処理は、別のセッションが 3d278e81 で直しました(SVG が指すファイルを読まないことと、1 辺 4096 ピクセルまでにすること)。こちらでは確かめていません。画像のデコードの中は、調べていません。
 
+== 決め 7: アプリの中で AI を使う機能は、全部やめる(2026-12-17 発注者)
+
+aiseed office がモデルを呼ぶ機能を、アプリから外します。
+ふりがなと校正を AI にさせる機能は、flet-office で作るアプリの側に作ります。
+
+決めた経緯は、次のとおりです。
+残っている問題をまとめると、多くがアプリの中の AI から来ていました。`doc_to_pdf` の上書き、AI が書くマクロの置き場、Claude Code のフック、API キーの送り方、宛先の設定です。
+発注者は、アプリの中で AI を使えるようにするのをやめてよいのではないかと言いました。
+ふりがなと校正は、コピーと貼り付けで足りると言い、全部やめると決めました。
+その後で、flet-office でふりがなと校正を AI にさせるアプリを作る方がよい、と言いました。
+
+この決めで変わらないことは、次のとおりです。
+
+* 外の AI(ターミナルの Claude Code など)は、Python の officework とアプリのソケットで、今までどおりアプリを操作できます。
+* フォルダーの信用(決め 1)、Python を探す場所(決め 2)、サンドボックスと専用のソケット(決め 3)は残します。外の AI が書いたマクロも、押せばアプリの中で動くためです。
+* Web のページと Web の画像を取りに行く処理(`writer/src/io.rs` の `http_fetch`、`webget`)は、AI のための物ではないので残します。
+
+決め 4(Claude Code が書いたコードの決まり)は、パネルが無くなるので、対象が無くなります。
+
+=== 外す物(2026-12-17 に調べました。コードはまだ外していません)
+
+利用者に見える入り口は、次のとおりです。
+
+* 文書のアプリの左パネルのエージェント(`nf-ai`)と、表のアプリの左パネルの相談(`ls-ai`)。
+* マクロのダイアログの「AI に書かせる」のメニュー(`md-ai`)。
+* 詳細設定の「AI の宛先」の行(`set-ai`、`ai-del:`、`ai-open-settings`)と、宛先の状態を見せる行。
+* 文書のアプリの校正(ステータスバーの `sb-spell`)のうち、モデルに聞く部分。日本語の変換の誤りと、英語の辞書に無い単語の判定です。
+* 「ふりがな」のボタン(`ai-furigana`)のうち、MeCab が無いときにモデルに聞く部分。
+* どのリボンにも無いコマンド `ai-where`。
+
+丸ごと消せるファイルは、次のとおりです。
+
+* `agent/` の crate(約 1,870 行。使うのは writer と calc だけです)。
+* `lang/src/ai.rs`、`lang/src/model.rs`、`lang/src/ja/proof.rs`、`lang/src/ja/homophone.rs`、`lang/src/bin/furigana-bench.rs`。
+* `writer/src/agentloop.rs`、`ui/src/agentpanel.rs`。
+
+一部を外すファイルは、次のとおりです。
+
+* `face/src/settings.rs` の宛先の部分(`AiDest`、`PROVIDERS`、`probe_local`、`claude_code_dest`、`ai_env_from_settings` など)。
+* `lang/src/check.rs` と `lang/src/ja/furigana.rs` の、モデルに聞く部分。
+* `ui/src/macrodlg.rs`、`ui/src/lib.rs`(`env_rows` の AI の行)、`ui/src/filemenu.rs`、`ui/src/appcmd.rs`、`ui/src/homepage.rs`。
+* `writer/src/` の `lib.rs`、`doc.rs`(`ai_go`、`ai_apply`)、`cmds.rs`、`keys.rs`、`panels.rs`、`leftpanel.rs`、`py.rs`、`filepage.rs`、`rpc.rs`。
+* `calc/src/` の `state.rs`(エージェントの部分が約 900 行)、`lib.rs`、`panels.rs`、`sidebar.rs`、`cmds.rs`、`input.rs`、`rpc.rs`、`py.rs`、`filepage.rs`。
+* `pyrun` の `write_agent_macro` と `command_as_sh`、`ops` の `Scope.agent` とソケットの `macro_start`・`macro_status`。
+* 画面の文言のキーが約 60 個、アイコン(`face/icons/ai-*.svg`)、コマンドの手引き「エージェントパネル」、各手引きと README の AI の節。
+
+調べて分かったことは、次のとおりです。
+
+* 宛先を持つ仕組みが 3 つありました(`ai.txt`、`OFFICE_*` の環境変数、`settings.toml` の `[[ai]]`)。文書のアプリの「AI の宛先」の行は、表示と編集で別の仕組みを見ていました。
+* 校正は、名前に AI と付いていませんが、モデルに聞いていました。外すと、辞書と、表記・言い回し・送り仮名の規則の確認が残ります。
+* 「ふりがな」のボタンは、先に MeCab の辞書を使います。モデルに聞くのは、MeCab が無いときだけでした。
+* セルの関数で、モデルを呼ぶ物はありません。
+* TLS の crate(rustls、webpki-roots)は、Web のページと画像に使うので、外しても workspace に残ります。
+* 文書のアプリの「AI に聞く」の小さな窓(`ai_open`)は、どこからも開かれないコードでした。
+
+=== 決めが要ること
+
+* 外の AI のための MCP のサーバー(`pysheet/officework/mcp.py`、`officework-mcp`)を残すかどうか。モデルは呼びません。外の AI にアプリの操作を渡す物です。`doc_to_pdf` はここにあります。
+* 配布物に入っているサンプルのプラグイン `sample/plugins/家計簿.py` を外すかどうか。Anthropic の API を直接呼びます。
+* 辞書と規則だけの校正と、辞書のふりがなを残すかどうか。
+* `office-spell` のコマンドを残すかどうか。`--furigana` はモデルに聞きます。
+* 設計の文書 `docs/sekkei/agent.ja.adoc` を消すか、経緯として残すか。
+
 == 決めが要らない直し
 
 1〜9 は 2026-12-11 に済みました。
