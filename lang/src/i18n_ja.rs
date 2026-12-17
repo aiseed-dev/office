@@ -3154,4 +3154,10 @@ pub const TABLE: &[(&str, &str)] = &[
     ("large_table_no_delete_header", "大きな表の見出しの行は、削除できません。"),
     ("large_table_cells_shift", "大きな表では、ほかのセルを動かしてセルを挿入・削除することはできません。行全体か列全体で行ってください。"),
     ("large_table_new_column", "列{}"),
+    ("not_opened_kind", "開きません: {} のファイルは OS に渡しません。そのファイルのあるフォルダーを開きます。"),
+    ("not_opened_no_ext", "開きません: 拡張子の無いファイルは OS に渡しません。そのファイルのあるフォルダーを開きます。"),
+    ("fm_sec_trusted_folders", "信用したフォルダー"),
+    ("no_trusted_folders", "信用したフォルダーはありません。"),
+    ("remove_trust", "信用を外す"),
+    ("trust_removed", "信用を外しました: {}"),
 ];

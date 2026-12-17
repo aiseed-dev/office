@@ -3154,4 +3154,10 @@ pub const TABLE: &[(&str, &str)] = &[
     ("large_table_no_delete_header", "The header row of a large table cannot be deleted."),
     ("large_table_cells_shift", "On a large table, cells cannot be inserted or deleted by shifting other cells. Use whole rows or whole columns."),
     ("large_table_new_column", "Column{}"),
+    ("not_opened_kind", "Not opened: {} files are not handed to the system. The folder that holds the file is opened instead."),
+    ("not_opened_no_ext", "Not opened: files without an extension are not handed to the system. The folder that holds the file is opened instead."),
+    ("fm_sec_trusted_folders", "Trusted folders"),
+    ("no_trusted_folders", "No folder is trusted."),
+    ("remove_trust", "Remove trust"),
+    ("trust_removed", "Trust removed: {}"),
 ];

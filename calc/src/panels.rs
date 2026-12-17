@@ -184,21 +184,11 @@ impl Calc {
                             this.fl_tree.selected = Some(path.clone());
                             this.remember_folder();
                             if !can_open {
-                                // **こちらで開けない種類は、機械の関連付けに渡します**
-                                // (2026-08-24 発注者「何のツールでも使えるようにする」)。
-                                // writer の一覧と同じ扱いです
-                                // **機械の関連付けに渡します。** `open_for_edit` は
-                                // 使いません — あれは「.py を編集する道具」の道で、
-                                // 隣の writer に落ちます。実機で押したら .ipynb が
-                                // writer で開きました(2026-08-24)。JupyterLab で
-                                // 開くべき物なので、機械の決めをそのまま使います
-                                this.status = match ui::open_outside(&path.display().to_string()) {
-                                    ui::Opened::Yes => ui::tf!("opening_application_system_chose",
-                                        path.file_name().unwrap_or_default().to_string_lossy().to_string()).into(),
-                                    ui::Opened::JustNow => ui::t!("just_opened").into(),
-                                    ui::Opened::Failed => ui::tf!("no_application_associated_file",
-                                        path.display().to_string()).into(),
-                                };
+                                // A kind this app cannot open: only known harmless kinds (see
+                                // ui::outside_kind_allowed) go to the OS association; anything
+                                // else opens the folder that holds the file. Not `open_for_edit`,
+                                // which falls through to the writer next to the app.
+                                this.status = ui::open_listed_file(&path).into();
                                 cx.notify();
                                 return;
                             }

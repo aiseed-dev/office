@@ -3306,5 +3306,11 @@
  "large_table_no_insert_above_header": "Büyük tablonun başlığı 1. satırdadır. Üstüne satır eklenemez.",
  "large_table_no_delete_header": "Büyük tablonun başlık satırı silinemez.",
  "large_table_cells_shift": "Büyük tabloda, diğer hücreler kaydırılarak hücre eklenemez veya silinemez. Satırların veya sütunların tamamını kullanın.",
- "large_table_new_column": "Sütun{}"
+ "large_table_new_column": "Sütun{}",
+ "not_opened_kind": "Açılmadı: {} dosyaları sisteme verilmez. Bunun yerine dosyanın bulunduğu klasör açılır.",
+ "not_opened_no_ext": "Açılmadı: uzantısız dosyalar sisteme verilmez. Bunun yerine dosyanın bulunduğu klasör açılır.",
+ "fm_sec_trusted_folders": "Güvenilen klasörler",
+ "no_trusted_folders": "Güvenilen klasör yok.",
+ "remove_trust": "Güveni kaldır",
+ "trust_removed": "Güven kaldırıldı: {}"
 }

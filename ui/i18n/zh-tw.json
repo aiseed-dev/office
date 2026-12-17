@@ -3306,5 +3306,11 @@
  "large_table_no_insert_above_header": "大型表格的標題在第 1 列。不能在它上方插入列。",
  "large_table_no_delete_header": "大型表格的標題列無法刪除。",
  "large_table_cells_shift": "大型表格不能透過移動其他儲存格來插入或刪除儲存格。請使用整列或整欄。",
- "large_table_new_column": "欄{}"
+ "large_table_new_column": "欄{}",
+ "not_opened_kind": "未開啟: 不會把 {} 檔案交給系統。改為開啟該檔案所在的資料夾。",
+ "not_opened_no_ext": "未開啟: 不會把沒有副檔名的檔案交給系統。改為開啟該檔案所在的資料夾。",
+ "fm_sec_trusted_folders": "已信任的資料夾",
+ "no_trusted_folders": "沒有已信任的資料夾。",
+ "remove_trust": "取消信任",
+ "trust_removed": "已取消信任: {}"
 }

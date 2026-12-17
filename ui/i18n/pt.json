@@ -3306,5 +3306,11 @@
  "large_table_no_insert_above_header": "O cabeçalho de uma tabela grande está na linha 1. Não é possível inserir linhas acima dele.",
  "large_table_no_delete_header": "A linha de cabeçalho de uma tabela grande não pode ser eliminada.",
  "large_table_cells_shift": "Numa tabela grande não é possível inserir nem eliminar células deslocando outras células. Utilize linhas ou colunas inteiras.",
- "large_table_new_column": "Coluna{}"
+ "large_table_new_column": "Coluna{}",
+ "not_opened_kind": "Não aberto: os ficheiros {} não são entregues ao sistema. A pasta que contém o ficheiro é aberta em vez disso.",
+ "not_opened_no_ext": "Não aberto: os ficheiros sem extensão não são entregues ao sistema. A pasta que contém o ficheiro é aberta em vez disso.",
+ "fm_sec_trusted_folders": "Pastas de confiança",
+ "no_trusted_folders": "Nenhuma pasta é de confiança.",
+ "remove_trust": "Remover confiança",
+ "trust_removed": "Confiança removida: {}"
 }

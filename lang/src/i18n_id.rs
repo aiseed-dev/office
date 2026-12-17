@@ -3154,4 +3154,10 @@ pub const TABLE: &[(&str, &str)] = &[
     ("large_table_no_delete_header", "Baris judul tabel besar tidak dapat dihapus."),
     ("large_table_cells_shift", "Pada tabel besar, sel tidak dapat disisipkan atau dihapus dengan menggeser sel lain. Gunakan seluruh baris atau seluruh kolom."),
     ("large_table_new_column", "Kolom{}"),
+    ("not_opened_kind", "Tidak dibuka: file {} tidak diserahkan ke sistem. Folder yang berisi file dibuka sebagai gantinya."),
+    ("not_opened_no_ext", "Tidak dibuka: file tanpa ekstensi tidak diserahkan ke sistem. Folder yang berisi file dibuka sebagai gantinya."),
+    ("fm_sec_trusted_folders", "Folder tepercaya"),
+    ("no_trusted_folders", "Tidak ada folder yang dipercayai."),
+    ("remove_trust", "Cabut kepercayaan"),
+    ("trust_removed", "Kepercayaan dicabut: {}"),
 ];

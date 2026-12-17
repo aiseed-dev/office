@@ -3154,4 +3154,10 @@ pub const TABLE: &[(&str, &str)] = &[
     ("large_table_no_delete_header", "Không thể xóa hàng tiêu đề của bảng lớn."),
     ("large_table_cells_shift", "Trên bảng lớn, không thể chèn hoặc xóa ô bằng cách dịch chuyển các ô khác. Hãy dùng cả hàng hoặc cả cột."),
     ("large_table_new_column", "Cột{}"),
+    ("not_opened_kind", "Không mở: tệp {} không được chuyển cho hệ thống. Thư mục chứa tệp được mở thay thế."),
+    ("not_opened_no_ext", "Không mở: tệp không có phần mở rộng không được chuyển cho hệ thống. Thư mục chứa tệp được mở thay thế."),
+    ("fm_sec_trusted_folders", "Thư mục tin cậy"),
+    ("no_trusted_folders", "Không có thư mục nào được tin cậy."),
+    ("remove_trust", "Bỏ tin cậy"),
+    ("trust_removed", "Đã bỏ tin cậy: {}"),
 ];

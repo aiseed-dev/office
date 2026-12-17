@@ -13202,5 +13202,29 @@
  {
   "key": "large_table_new_column",
   "kind": "msg"
+ },
+ {
+  "key": "not_opened_kind",
+  "kind": "msg"
+ },
+ {
+  "key": "not_opened_no_ext",
+  "kind": "msg"
+ },
+ {
+  "key": "fm_sec_trusted_folders",
+  "kind": "msg"
+ },
+ {
+  "key": "no_trusted_folders",
+  "kind": "msg"
+ },
+ {
+  "key": "remove_trust",
+  "kind": "msg"
+ },
+ {
+  "key": "trust_removed",
+  "kind": "msg"
  }
 ]

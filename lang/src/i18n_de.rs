@@ -3154,4 +3154,10 @@ pub const TABLE: &[(&str, &str)] = &[
     ("large_table_no_delete_header", "Die Überschriftenzeile einer großen Tabelle kann nicht gelöscht werden."),
     ("large_table_cells_shift", "In einer großen Tabelle können Zellen nicht durch Verschieben anderer Zellen eingefügt oder gelöscht werden. Verwenden Sie ganze Zeilen oder Spalten."),
     ("large_table_new_column", "Spalte{}"),
+    ("not_opened_kind", "Nicht geöffnet: Dateien vom Typ {} werden nicht an das System übergeben. Stattdessen wird der Ordner mit der Datei geöffnet."),
+    ("not_opened_no_ext", "Nicht geöffnet: Dateien ohne Erweiterung werden nicht an das System übergeben. Stattdessen wird der Ordner mit der Datei geöffnet."),
+    ("fm_sec_trusted_folders", "Vertrauenswürdige Ordner"),
+    ("no_trusted_folders", "Keinem Ordner wird vertraut."),
+    ("remove_trust", "Vertrauen entziehen"),
+    ("trust_removed", "Vertrauen entzogen: {}"),
 ];

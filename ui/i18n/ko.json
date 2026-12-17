@@ -3306,5 +3306,11 @@
  "large_table_no_insert_above_header": "큰 표의 머리글은 1행에 있습니다. 그 위에는 행을 삽입할 수 없습니다.",
  "large_table_no_delete_header": "큰 표의 머리글 행은 삭제할 수 없습니다.",
  "large_table_cells_shift": "큰 표에서는 다른 셀을 밀어서 셀을 삽입하거나 삭제할 수 없습니다. 행 전체나 열 전체를 사용하세요.",
- "large_table_new_column": "열{}"
+ "large_table_new_column": "열{}",
+ "not_opened_kind": "열지 않음: {} 파일은 시스템에 넘기지 않습니다. 대신 그 파일이 있는 폴더를 엽니다.",
+ "not_opened_no_ext": "열지 않음: 확장자가 없는 파일은 시스템에 넘기지 않습니다. 대신 그 파일이 있는 폴더를 엽니다.",
+ "fm_sec_trusted_folders": "신뢰한 폴더",
+ "no_trusted_folders": "신뢰한 폴더가 없습니다.",
+ "remove_trust": "신뢰 해제",
+ "trust_removed": "신뢰를 해제했습니다: {}"
 }

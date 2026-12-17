@@ -3154,4 +3154,10 @@ pub const TABLE: &[(&str, &str)] = &[
     ("large_table_no_delete_header", "A linha de cabeçalho de uma tabela grande não pode ser excluída."),
     ("large_table_cells_shift", "Em uma tabela grande não é possível inserir nem excluir células deslocando outras células. Use linhas ou colunas inteiras."),
     ("large_table_new_column", "Coluna{}"),
+    ("not_opened_kind", "Não aberto: arquivos {} não são entregues ao sistema. A pasta que contém o arquivo é aberta no lugar."),
+    ("not_opened_no_ext", "Não aberto: arquivos sem extensão não são entregues ao sistema. A pasta que contém o arquivo é aberta no lugar."),
+    ("fm_sec_trusted_folders", "Pastas confiáveis"),
+    ("no_trusted_folders", "Nenhuma pasta é confiável."),
+    ("remove_trust", "Remover confiança"),
+    ("trust_removed", "Confiança removida: {}"),
 ];

@@ -209,13 +209,7 @@ impl Calc {
         let kind = ui::folder::kind_of(&name);
         self.remember_folder();
         if !kind.can_open() {
-            self.status = match ui::open_outside(&p.display().to_string()) {
-                ui::Opened::Yes => ui::tf!("opening_application_system_chose", name).into(),
-                ui::Opened::JustNow => ui::t!("just_opened").into(),
-                ui::Opened::Failed => {
-                    ui::tf!("no_application_associated_file", p.display().to_string()).into()
-                }
-            };
+            self.status = ui::open_listed_file(&p).into();
             return;
         }
         if self.embedded || kind.is_doc() {

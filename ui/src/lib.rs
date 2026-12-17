@@ -488,6 +488,45 @@ pub fn open_outside(target: &str) -> Opened {
     }
 }
 
+/// True when a file clicked in the folder list may be handed to the OS.
+/// Only kinds that cannot run anything are handed over: PDF, pictures
+/// (png, jpg, jpeg, gif, webp, bmp, tif, tiff; not svg), text (txt, md, log)
+/// and CSV/TSV (csv, tsv), by extension, ASCII case insensitive. A received
+/// folder can hold a script, a launcher, a package or a program, and the
+/// OS would run or install it. Anything else, including no extension, is
+/// refused.
+pub fn outside_kind_allowed(path: &std::path::Path) -> bool {
+    const KINDS: &[&str] = &[
+        "pdf", "png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "txt", "md", "log",
+        "csv", "tsv",
+    ];
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| KINDS.iter().any(|k| e.eq_ignore_ascii_case(k)))
+}
+
+/// Hand a file clicked in the folder list to the OS and return the status
+/// bar text. A kind that `outside_kind_allowed` refuses is not handed over:
+/// the text says it is not opened (naming the extension) and the folder that
+/// holds the file is opened instead.
+pub fn open_listed_file(path: &std::path::Path) -> String {
+    let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
+    if !outside_kind_allowed(path) {
+        if let Some(dir) = path.parent() {
+            let _ = open_outside(&dir.display().to_string());
+        }
+        return match path.extension().and_then(|e| e.to_str()) {
+            Some(e) => tf!("not_opened_kind", format!(".{e}")).to_string(),
+            None => t!("not_opened_no_ext").to_string(),
+        };
+    }
+    match open_outside(&path.display().to_string()) {
+        Opened::Yes => tf!("opening_application_system_chose", name).to_string(),
+        Opened::JustNow => t!("just_opened").to_string(),
+        Opened::Failed => tf!("no_application_associated_file", path.display().to_string()).to_string(),
+    }
+}
+
 /// OS ごとの「関連付けで開く」道具を起こす。
 ///
 /// * Linux — `xdg-open`(デスクトップの決まり)
@@ -1298,6 +1337,24 @@ mod tests {
             "ｈｔｔｐ://example.com",
         ] {
             assert!(!link_goes_outside(no), "{no}");
+        }
+    }
+
+    #[test]
+    fn only_known_kinds_are_handed_to_the_os() {
+        use std::path::Path;
+        for ok in [
+            "a.pdf", "a.PDF", "x/b.png", "b.JPG", "b.jpeg", "c.gif", "c.webp", "c.bmp", "c.tif",
+            "c.TIFF", "n.txt", "n.md", "n.LOG", "t.csv", "t.TSV", "/home/u/a.b.pdf",
+        ] {
+            assert!(outside_kind_allowed(Path::new(ok)), "{ok}");
+        }
+        for no in [
+            "", "a", "x/README", "a.sh", "a.desktop", "a.deb", "a.AppImage", "a.exe", "a.py",
+            "a.html", "a.svg", "a.SVG", "a.pdf.sh", "a.bat", "a.jar", "a.command", ".pdf",
+            "a.pdf ", "a.txt.desktop", "pdf",
+        ] {
+            assert!(!outside_kind_allowed(Path::new(no)), "{no}");
         }
     }
 

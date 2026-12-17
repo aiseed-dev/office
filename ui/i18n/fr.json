@@ -3306,5 +3306,11 @@
  "large_table_no_insert_above_header": "L'en-tête d'une grande table est à la ligne 1. On ne peut pas insérer de lignes au-dessus.",
  "large_table_no_delete_header": "La ligne d'en-tête d'une grande table ne peut pas être supprimée.",
  "large_table_cells_shift": "Dans une grande table, on ne peut pas insérer ni supprimer de cellules en décalant d'autres cellules. Utilisez des lignes ou des colonnes entières.",
- "large_table_new_column": "Colonne{}"
+ "large_table_new_column": "Colonne{}",
+ "not_opened_kind": "Non ouvert : les fichiers {} ne sont pas transmis au système. Le dossier qui contient le fichier est ouvert à la place.",
+ "not_opened_no_ext": "Non ouvert : les fichiers sans extension ne sont pas transmis au système. Le dossier qui contient le fichier est ouvert à la place.",
+ "fm_sec_trusted_folders": "Dossiers approuvés",
+ "no_trusted_folders": "Aucun dossier n’est approuvé.",
+ "remove_trust": "Retirer la confiance",
+ "trust_removed": "Confiance retirée : {}"
 }

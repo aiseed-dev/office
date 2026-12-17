@@ -3306,5 +3306,11 @@
  "large_table_no_insert_above_header": "El encabezado de una tabla grande está en la fila 1. No se pueden insertar filas encima.",
  "large_table_no_delete_header": "La fila de encabezado de una tabla grande no se puede eliminar.",
  "large_table_cells_shift": "En una tabla grande no se pueden insertar ni eliminar celdas desplazando otras celdas. Use filas o columnas completas.",
- "large_table_new_column": "Columna{}"
+ "large_table_new_column": "Columna{}",
+ "not_opened_kind": "No se abre: los archivos {} no se pasan al sistema. Se abre en su lugar la carpeta que contiene el archivo.",
+ "not_opened_no_ext": "No se abre: los archivos sin extensión no se pasan al sistema. Se abre en su lugar la carpeta que contiene el archivo.",
+ "fm_sec_trusted_folders": "Carpetas de confianza",
+ "no_trusted_folders": "No se confía en ninguna carpeta.",
+ "remove_trust": "Quitar la confianza",
+ "trust_removed": "Confianza retirada: {}"
 }

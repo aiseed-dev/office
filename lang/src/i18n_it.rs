@@ -3154,4 +3154,10 @@ pub const TABLE: &[(&str, &str)] = &[
     ("large_table_no_delete_header", "La riga di intestazione di una tabella grande non può essere eliminata."),
     ("large_table_cells_shift", "In una tabella grande non si possono inserire o eliminare celle spostando altre celle. Usare righe o colonne intere."),
     ("large_table_new_column", "Colonna{}"),
+    ("not_opened_kind", "Non aperto: i file {} non vengono passati al sistema. Viene aperta invece la cartella che contiene il file."),
+    ("not_opened_no_ext", "Non aperto: i file senza estensione non vengono passati al sistema. Viene aperta invece la cartella che contiene il file."),
+    ("fm_sec_trusted_folders", "Cartelle attendibili"),
+    ("no_trusted_folders", "Nessuna cartella è attendibile."),
+    ("remove_trust", "Rimuovi l’attendibilità"),
+    ("trust_removed", "Attendibilità rimossa: {}"),
 ];

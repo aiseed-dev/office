@@ -3154,4 +3154,10 @@ pub const TABLE: &[(&str, &str)] = &[
     ("large_table_no_delete_header", "大表的标题行不能删除。"),
     ("large_table_cells_shift", "大表不能通过移动其他单元格来插入或删除单元格。请使用整行或整列。"),
     ("large_table_new_column", "列{}"),
+    ("not_opened_kind", "未打开: 不会把 {} 文件交给系统。改为打开该文件所在的文件夹。"),
+    ("not_opened_no_ext", "未打开: 不会把没有扩展名的文件交给系统。改为打开该文件所在的文件夹。"),
+    ("fm_sec_trusted_folders", "已信任的文件夹"),
+    ("no_trusted_folders", "没有已信任的文件夹。"),
+    ("remove_trust", "取消信任"),
+    ("trust_removed", "已取消信任: {}"),
 ];
