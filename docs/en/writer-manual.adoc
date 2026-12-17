@@ -512,7 +512,7 @@ An `.md` file opens as a document, with its pages shown as they print, and you e
 |`>` quotes, ```` ``` ```` fenced code (with the language) and indented code, `---` rules |Quote paragraphs, code blocks, and a rule drawn as a grey horizontal line
 |Pipe tables with `:---` `:---:` `---:` |A table whose first row is the header; the column alignment is the alignment of the cells
 |`[text](address)`, `<address>`, `[text][name]` with `[name]: address`, bare `https://…` addresses |Links
-|`![text](file)` |A picture on its own line. It is loaded from the folder of the Markdown file (and from other places, as the setting below says; the same for `image::file[]` in an `.adoc`) and is saved in a docx or an odt. A file that is not there, or an address that starts with `http://` or `https://`, is not loaded (nothing is fetched from the network when a file is opened): the description is shown in square brackets, and the status notes say which picture it was
+|`![text](file)` |A picture on its own line. It is loaded from the folder of the Markdown file (and from other places, as the setting below says; the same for `image::file[]` in an `.adoc`) and is saved in a docx or an odt. A file that is not there, or an address that starts with `http://` or `https://` (unless the setting below is "Web pictures too"), is not loaded: the description is shown in square brackets, and the status notes say which picture it was
 |`[^1]` with `[^1]: text` |A footnote
 |===
 
@@ -535,8 +535,23 @@ Where the pictures of an `.md` or an `.adoc` are loaded from is set in File > Ad
 * *The document's folder only*: pictures in the folder of the document and below it.
 * *Files on this computer* (the default): also pictures that the document names with `..` or with a full path, such as `/home/sato/photo.png` or `C:\photo.png`.
 * *Network locations too*: also pictures named in the form `\\server\share\photo.png`, which are on another server.
+* *Web pictures too*: also pictures named by an address that starts with `http://` or `https://`. This is the only choice that uses the internet; the others never do.
 
-The setting is used for the documents you open afterwards; a document that is already open is not loaded again. Only ordinary files up to 256 MB are read, and an address that starts with `http://` or `https://` is never loaded, whatever the setting. With "Files on this computer", a document that someone gave you can name a picture elsewhere on your computer, and saving it as a docx or a PDF puts that picture inside the file.
+The setting is used for the documents you open afterwards; a document that is already open is not loaded again. Only ordinary files up to 256 MB are read from the computer. With "Files on this computer", a document that someone gave you can name a picture elsewhere on your computer, and saving it as a docx or a PDF puts that picture inside the file.
+
+With "Web pictures too", the document opens first, with the web pictures empty, and the pictures are fetched afterwards on another thread. The window stays usable. When the fetching is done, all the pictures appear together. A picture that could not be fetched shows its description in square brackets, and the status notes say why. A document with no connection to the internet opens as usual. The fetching follows these rules:
+
+* Only addresses that start with `http://` or `https://` and have no user name are fetched. Other kinds, such as `ftp:`, `file:` and `data:`, are not.
+* Each picture is fetched with a plain GET request. No cookies, no sign-in data and no Referer are sent. The User-Agent is `aiseed-office`.
+* A redirect is followed up to 5 times. A redirect from `https` to `http`, or to another kind of address, is refused.
+* A connection must open within 10 seconds. One picture must arrive within 30 seconds, and all the pictures of a document within 60 seconds. A picture that has not arrived by then is noted.
+* A picture is at most 32 MB. Only an answer with the status 200 is accepted.
+* A server that is this computer (`localhost`, `127.0.0.0/8`, `::1`, `0.0.0.0`, `::`) or a link-local address (`169.254.0.0/16`, `fe80::/10`) is refused. The check is made on the addresses the name resolves to, and again for every redirect. Addresses of a private network (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`) are allowed, so a server inside a company can be used.
+* The proxy settings of the environment (`http_proxy`, `https_proxy`, `no_proxy`) are used. When a proxy is used, only the host name or address as written in the document is checked against the list above.
+* The certificate of an `https` server is checked with the certificates of the operating system, so the certificates your company has installed are accepted. A server whose certificate is not trusted is refused.
+* The kind of a picture is decided from its data, not from what the server says it is. An answer that is not a picture, such as a login page, is noted.
+
+An `.adoc` or an `.md` saved again keeps the address as it was written. A docx, an odt or a PDF saved from the document holds the pictures that were fetched. Use this setting only for documents you trust: a document that someone gave you can make this computer connect to a server that the document names, and that server sees your address and that you opened the document.
 
 === How Word and Excel files open
 

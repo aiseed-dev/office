@@ -34,6 +34,7 @@
 |`officework` |0.1万 |calc と writer を**1つの窓のタブ**に束ねるアプリ。起動はここ。フォルダーの名前は officework のままで、Cargo のパッケージと実行ファイルの名前は `aiseed-office`
 |`pysheet` |0.4万 |Python 束縛(PyO3・abi3)。pip の officework の中身
 |`sidecar` |0.2万 |genoffice と同じ言葉を喋る橋(突き合わせの検査に使う)
+|`webget` |0.05万 |**adoc と md の画像を Web から取る、唯一の場所**(設定が「Web の画像も読む」のときだけ使う。ureq。アドレス・転送・大きさ・時間の制限がここに集まっている。エンジンは通信の部品を持たない)
 |`fletview` |0.1万 |**Flet の画面側の、絵を描かない半分**。Flet の Python 側と話し(msgpack・7 つのメッセージ)、部品の木と差分を持つ。gpui を持たない(`docs/sekkei/flet-client.ja.adoc`)
 |===
 
