@@ -51,6 +51,14 @@ This is the app release after 0.1.0-alpha.14.
   back as `on_change`, the same as `set_adoc` and `Sheet.set`.
 * A document in a font such as MS Mincho is drawn at its place in a Flet
   program's window. Before, it was about one point too high.
+* Add Digital Signature (Protect tab) no longer writes the file when it only
+  checks. Before, a signature that did not match was signed over without a
+  word, and a file signed over by someone else with their own key was shown
+  as valid. Now only a signature made with this PC's key is shown as valid. A
+  signature made with another key, and one that does not match, are shown in
+  a warning window, and the file is signed over only when you press Yes. A
+  signature detects that the file changed after it was signed; it does not
+  prove who signed it.
 
 = officework 0.13.2
 
