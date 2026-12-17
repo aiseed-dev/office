@@ -1,16 +1,9 @@
-= aiseed office 0.1.0-alpha.15 and the next officework (not released yet)
+= The next officework (not released yet)
 
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
 
-To try it: install the `.deb` from GitHub Releases.
-
-* The Linux app can be installed and updated with apt. The `.deb` sets up an apt repository on GitHub Pages and its signing key. After the first install, `sudo apt update && sudo apt upgrade` updates the app.
-* The version string in the `.deb` is now `0.1.0~alpha.15`. Before, it was `0.1.0-alpha.14`, which dpkg reads as version 0.1.0 with revision alpha.14, and sorts above `0.1.0`. A machine with alpha.14 or earlier installed by hand needs `sudo apt install --allow-downgrades aiseed-office` once.
-* The file names of the tar.gz and the .deb are unchanged.
-* A formula can read a table on another sheet, as in `=SUM(Sales[Amount])`.
-  Before, only a table on the same sheet could be read.
-
-The next engine has these changes for Python:
+These changes for Python are in the source and come with the next engine
+release:
 
 * `ws.write_df(df, large_table=True)` makes a large-table sheet, which keeps
   the data as columns instead of cells. `ws.is_large_table`,
@@ -20,6 +13,33 @@ The next engine has these changes for Python:
 * The draw list of a document names the font file that the layout used. Before,
   a run whose font had a width or weight mark named the machine's default face,
   so flet-office drew a document in MS Mincho about one point too high.
+
+= aiseed office 0.1.0-alpha.15
+
+日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
+
+To try it: on Debian and Ubuntu, install the `.deb` from
+https://github.com/aiseed-dev/office/releases[GitHub Releases] once; after
+that, apt updates it. The engine stays at officework 0.13.2.
+
+This is the app release after 0.1.0-alpha.14.
+
+* The Linux app can be installed and updated with apt. The `.deb` sets up an
+  apt repository on GitHub Pages (https://aiseed-dev.github.io/office/apt/)
+  and its signing key. After the first install,
+  `sudo apt update && sudo apt upgrade` updates the app.
+* The version string in the `.deb` is now `0.1.0~alpha.15`. Before, it was
+  `0.1.0-alpha.14`, which dpkg reads as version 0.1.0 with revision alpha.14,
+  and sorts above `0.1.0`. A machine with alpha.14 or earlier installed by hand
+  needs `sudo apt install --allow-downgrades aiseed-office` once.
+* A formula can read a table on another sheet, as in `=SUM(Sales[Amount])`.
+  Before, only a table on the same sheet could be read.
+* A Flet program in the app window (`officework.flet.run`): typing into a
+  fill-in field of a docx in a Doc now sends `on_change`. The program's own
+  `replace_blocks`, `insert_blocks`, `delete_blocks` and `fill` no longer come
+  back as `on_change`, the same as `set_adoc` and `Sheet.set`.
+* A document in a font such as MS Mincho is drawn at its place in a Flet
+  program's window. Before, it was about one point too high.
 
 = officework 0.13.2
 

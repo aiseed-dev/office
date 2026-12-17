@@ -1,16 +1,8 @@
-= aiseed office 0.1.0-alpha.15 と次の officework(まだ出していません)
+= 次の officework(まだ出していません)
 
 English: link:RELEASE.adoc[RELEASE.adoc]
 
-試すには、GitHub Releases の `.deb` を入れます。
-
-* Linux 版を、apt で入れて更新できるようにしました。`.deb` が、GitHub Pages の apt リポジトリの設定と署名の鍵を入れます。最初に1回入れた後は、`sudo apt update && sudo apt upgrade` で更新されます。
-* `.deb` の版の文字列を `0.1.0~alpha.15` にしました。前は `0.1.0-alpha.14` でした。dpkg はこれを「版 0.1.0・改訂 alpha.14」と読み、`0.1.0` より大きく並べます。alpha.14 以前を手で入れてある機械では、1回だけ `sudo apt install --allow-downgrades aiseed-office` が要ります。
-* tar.gz と .deb のファイル名は変わりません。
-* 数式で、別のシートにあるテーブルを `=SUM(売上[金額])` の形で読めるように
-  なりました。前は、同じシートのテーブルだけでした。
-
-次のエンジンの Python の変更です。
+次の Python の変更はソースに入っていて、次のエンジンの版で出ます。
 
 * `ws.write_df(df, large_table=True)` で、表をセルではなく列のまま持つ
   「大きな表のシート」を作れます。`ws.is_large_table`、`ws.to_large_table()`、
@@ -20,6 +12,33 @@ English: link:RELEASE.adoc[RELEASE.adoc]
 * 文書の描画の指示が、組みに使った書体のファイルを名指しするようになりました。
   前は、書体名に幅や太さの印が付いた字で、機械の既定の書体を名指ししていました。
   そのため flet-office で、MS 明朝の文書が 1 ポイントほど上にずれて描かれていました。
+
+= aiseed office 0.1.0-alpha.15
+
+English: link:RELEASE.adoc[RELEASE.adoc]
+
+試すには、Debian と Ubuntu では、
+https://github.com/aiseed-dev/office/releases[GitHub Releases] の `.deb` を
+1 回入れます。その後は apt が更新します。エンジンは officework 0.13.2 のままです。
+
+0.1.0-alpha.14 の次のアプリの版です。
+
+* Linux 版を、apt で入れて更新できるようにしました。`.deb` が、GitHub Pages の
+  apt リポジトリ(https://aiseed-dev.github.io/office/apt/)の設定と署名の鍵を
+  入れます。最初に 1 回入れた後は、`sudo apt update && sudo apt upgrade` で
+  更新されます。
+* `.deb` の版の文字列を `0.1.0~alpha.15` にしました。前は `0.1.0-alpha.14` でした。
+  dpkg はこれを「版 0.1.0・改訂 alpha.14」と読み、`0.1.0` より大きく並べます。
+  alpha.14 以前を手で入れてある機械では、1 回だけ
+  `sudo apt install --allow-downgrades aiseed-office` が要ります。
+* 数式で、別のシートにあるテーブルを `=SUM(売上[金額])` の形で読めるように
+  なりました。前は、同じシートのテーブルだけでした。
+* アプリの窓で動く Flet のプログラム(`officework.flet.run`):Doc で docx の
+  記入欄に打つと、`on_change` が来るようになりました。プログラム自身の
+  `replace_blocks`・`insert_blocks`・`delete_blocks`・`fill` は、`set_adoc` や
+  `Sheet.set` と同じく、`on_change` として返ってこなくなりました。
+* MS 明朝などの書体の文書を、Flet のプログラムの窓で正しい位置に描きます。
+  前は、1 ポイントほど上にずれていました。
 
 = officework 0.13.2
 
