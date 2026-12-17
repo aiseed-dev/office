@@ -71,6 +71,9 @@ This is the app release after 0.1.0-alpha.14.
   the SVG are shown as before. Before, an SVG in an opened docx and the like
   could read any file on this PC. A large SVG is drawn smaller instead of being
   refused.
+* The macro sandbox on Linux also shows `/media`, `/mnt` and `/var/tmp` empty.
+  Before, a macro could read drives mounted outside the home folder. A
+  document folder under them is still usable as before.
 
 = officework 0.13.2
 
