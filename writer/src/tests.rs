@@ -1143,6 +1143,28 @@ mod footnote_undo_tests {
         });
     }
 
+    /// Furigana from the dictionary is one undo step (the readings are given here, so the
+    /// test does not need MeCab).
+    #[gpui::test]
+    fn furigana_from_the_dictionary_undoes_in_one_step(cx: &mut gpui::TestAppContext) {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _cx| {
+            this.doc = Document::plain("漢字と日本");
+            this.ed = Editor::new(&this.doc.body_text());
+            this.relayout();
+            let cands = vec![
+                ui::furigana::Suggestion { base: "漢字".into(), at: 0, readings: vec!["かんじ".into()] },
+                ui::furigana::Suggestion { base: "日本".into(), at: 9, readings: vec!["にほん".into(), "にっぽん".into()] },
+            ];
+            this.apply_furigana(0, &cands);
+            assert_eq!(this.doc.char_format_at(0..6).ruby.as_deref(), Some("かんじ"));
+            assert_eq!(this.doc.char_format_at(9..15).ruby.as_deref(), Some("にほん"));
+            this.undo_step();
+            assert_eq!(this.doc.char_format_at(0..6).ruby, None, "one Ctrl+Z did not take the first one off");
+            assert_eq!(this.doc.char_format_at(9..15).ruby, None, "one Ctrl+Z did not take the second one off");
+        });
+    }
+
     #[gpui::test]
     fn a_footnote_undoes_in_one_step(cx: &mut gpui::TestAppContext) {
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));

@@ -2641,9 +2641,17 @@ impl Writer {
             self.status = ui::t!("there_no_kanji_words").into();
             return true;
         }
+        self.apply_furigana(start, &cands);
+        true
+    }
+
+    /// Sets the first reading of each candidate (offsets are relative to `start`) as
+    /// one undo step, and tells the count on the status line.
+    pub(crate) fn apply_furigana(&mut self, start: usize, cands: &[ui::furigana::Suggestion]) {
+        self.checkpoint(false);
         let mut n = 0usize;
         let mut split_into = 0usize;
-        for s in &cands {
+        for s in cands {
             let Some(yomi) = s.readings.first() else { continue };
             // **読みが語と同じなら振りません**(ひらがなの語に振っても無駄)
             if yomi == &s.base {
@@ -2671,7 +2679,6 @@ impl Writer {
             ui::tf!("furigana_set_places_one", n.to_string())
                 .into()
         };
-        true
     }
 
     /// 記入欄(コンテンツコントロール)を挿す。選択があればそれを欄にし、
