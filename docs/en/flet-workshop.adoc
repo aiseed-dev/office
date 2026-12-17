@@ -100,7 +100,7 @@ A machine that is ready prints lines like these, each starting with `OK`:
 OK  Python 3.13.5(3.10 以上)
 OK  officework 0.13.2
 OK  flet 1.1.4
-OK  flet-office 0.2.0a1
+OK  flet-office 0.2.0a2
 OK  様式を PDF にできます(1 ページ、30,762 バイト)
 OK  様式を描く書体: 梅P明朝
 --- 第6回
@@ -390,7 +390,7 @@ An app that is installed in another place is named with the environment variable
 
 Every step was run on Debian 13 with the GNOME desktop, in the window it opens, with real clicks and keys.
 
-* The environment was made with the commands of "Preparation", from `python3 -m venv .venv` on: Python 3.13, and from PyPI officework 0.13.2, Flet 1.1.4, flet-office 0.2.0a1 and polars 2.2.0.
+* The environment was made with the commands of "Preparation", from `python3 -m venv .venv` on: Python 3.13, and from PyPI officework 0.13.2, Flet 1.1.4, flet-office 0.2.0a2 and polars 2.2.0.
 * Step 6 was run with aiseed office built from the source and named with `OFFICEWORK_AISEED_OFFICE`.
 * The exercises of steps 2 and 3 and the warning of step 3 were run.
 
