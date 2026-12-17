@@ -1,0 +1,394 @@
+= 研修: 台帳から請求書を出すアプリを作る(Flet と flet-office)
+
+_原本は英語版です: link:../en/flet-workshop.adoc[flet-workshop.adoc]_
+
+これは、手を動かす研修のテキストです。
+研修を開く人と、受ける人が読みます。
+受ける人は、Python を少し読めて、端末を使える人です。
+機械は Debian です。
+
+研修で使うファイルは、リポジトリーのフォルダー `sample/flet_kenshu` にあります。
+どの回も、そのまま動くプログラム 1 つです。遅れた人は、次の回のファイルから始められます。
+
+== 研修で作る物
+
+ある会社が、工事の台帳をブックで持っています。
+工事ごとに、県が公開している請求書の様式で、県に請求書を出します。
+今は、人が様式を開き、台帳の数字を打ち込み、印刷しています。
+
+研修では、これを 6 回でプログラムにします。
+
+[cols="1,4,2"]
+|===
+|回 |受ける人がすること |ファイル
+
+|1 |様式を、印刷と同じ見た目でウィンドウに表示する |`01_miru.py`
+|2 |様式の、値が入るセルに印を書く |`02_shirushi.py`
+|3 |台帳の 1 行で様式を埋めて、PDF を保存する |`03_umeru.py`
+|4 |埋めた様式をウィンドウに表示して、欄に書き込む |`04_gamen.py`
+|5 |台帳から工事を選び、その請求書を見て、PDF を保存する |`05_daichou.py`
+|6 |プログラムの中で、台帳を表計算として編集する |`06_henshu.py`
+|===
+
+第1回から第5回は、パッケージ flet-office を使います。ウィンドウは Flet 自身のウィンドウです。
+第6回は `officework.flet` を使います。ウィンドウは aiseed office です。
+2 つの違いは、link:flet-start.adoc[Flet のプログラムで文書と表計算を使う: 最初に読むページ] にあります。
+
+様式は、北海道の「請求書(様式例)(工事)」で、公開されているままの物です。
+会社、台帳、銀行の口座は、架空の物です。
+
+== 時間
+
+全部で約 3 時間です。
+これは予定です。この研修は、まだ開いていません。
+
+[cols="3,1"]
+|===
+|内容 |分
+
+|準備と、機械の確かめ |20
+|第1回 |15
+|第2回 |30
+|第3回 |20
+|第4回 |30
+|第5回 |35
+|第6回 |30
+|===
+
+2 時間の研修は、第5回で終わります。
+
+== 準備
+
+=== 機械
+
+デスクトップのある Debian 13 です。
+デスクトップのほかに、次のパッケージが要ります。
+
+[source,console]
+----
+sudo apt install python3-venv git fonts-horai-umefont
+----
+
+様式は、書体に ＭＳ Ｐ明朝 を指定しています。
+Debian の機械には、この書体がありません。パッケージ `fonts-horai-umefont` が入っていると、エンジンは様式を 梅P明朝 で描きます。
+下の確かめは、様式を描く書体を表示します。
+
+=== ファイルとパッケージ
+
+[source,console]
+----
+git clone https://github.com/aiseed-dev/office
+cd office/sample/flet_kenshu
+python3 -m venv .venv
+. .venv/bin/activate
+pip install flet-office
+----
+
+`pip install flet-office` で、Flet とエンジン(officework)も入ります。
+
+=== 確かめ
+
+[source,console]
+----
+python kakunin.py
+----
+
+確かめは、ウィンドウを開きません。
+用意のできた機械では、次のような行が出ます。どの行も `OK` で始まります。
+
+----
+OK  Python 3.13.5(3.10 以上)
+OK  officework 0.13.0
+OK  flet 1.1.0
+OK  flet-office 0.2.0a1
+OK  様式を PDF にできます(1 ページ、30,762 バイト)
+OK  様式を描く書体: 梅P明朝
+--- 第6回
+--  polars が入っていません(第6回だけで使います): pip install polars
+--  aiseed office は、06_henshu.py を動かして確かめます
+----
+
+`NG` で始まる行は、足りない物を表示します。
+
+Flet のウィンドウを機械で初めて開くとき、Flet はウィンドウのプログラムを `~/.flet/client` に入れます。
+研修の前に、ネットワークがつながっている所で、どの機械でも第1回を 1 度動かしておきます。
+
+=== 第6回のために
+
+第6回には、あと 2 つ要ります。
+
+* aiseed office。プロジェクトの https://github.com/aiseed-dev/office/releases[リリースのページ] にあります(.deb)。
+* polars。`pip install polars` で入れます。
+
+== 第1回: 様式を表示する
+
+[source,console]
+----
+python 01_miru.py
+----
+
+ウィンドウが開いて、請求書の様式が出ます。
+ページは、印刷と同じに描かれます。書体も、線も、位置も同じです。
+マウスのホイールで、ページがスクロールします。
+
+[source,python]
+----
+import flet as ft
+from flet_office import Sheet
+
+def main(page: ft.Page):
+    page.add(Sheet("請求書の様式.xlsx", zoom=1.2, scroll=ft.ScrollMode.AUTO, expand=True))
+
+ft.run(main)
+----
+
+* `Sheet` は Flet のコントロールです。ボタンやテキストと同じように、`page.add` に入れます。
+* `Sheet` は、ブックの印刷のページを表示します。文書(docx、odt)は、`Doc` で同じように表示します。
+* `zoom=1` は、紙の 1 ポイントを、画面の 1 ピクセルで描きます。
+
+.やってみる
+`zoom` を 2 に変えて、プログラムをもう一度動かします。
+次に、`Sheet` に台帳の `工事台帳.xlsx` を渡します。台帳の印刷のページが出ます。
+
+== 第2回: 様式に印を書く
+
+[source,console]
+----
+python 02_shirushi.py
+----
+
+プログラムは `請求書.form.xlsx` を書き出します。ウィンドウは開きません。
+
+印は、中括弧で囲んだ名前です。
+値が入るセルの文字として書きます。様式を埋めるときに、その名前の値が印の所に入ります。
+
+[source,python]
+----
+from officework import sheet
+from officework.sheet import Alignment, Font
+
+book = sheet.load_workbook("請求書の様式.xlsx")
+ws = book.active
+
+def field(first, last, mark, horizontal="left", size=11):
+    ws.merge_cells(f"{first}:{last}")
+    cell = ws[first]
+    cell.value = mark
+    cell.font = Font(name="ＭＳ Ｐ明朝", size=size)
+    cell.alignment = Alignment(horizontal=horizontal, vertical="center")
+
+field("B9", "T9", "{宛先}　様", size=14)
+field("I15", "AI15", "{住所}")
+field("Z7", "AL7", "{請求日.元号}{請求日.和暦年}年{請求日.月}月{請求日.日}日", horizontal="right", size=12)
+book.save("請求書.form.xlsx")
+----
+
+* 印のまわりの文字は残ります。`{宛先}　様` は `石狩振興局長　様` になります。
+* 日付には部分があります。`{請求日.元号}{請求日.和暦年}年` は、2026-12-17 のとき `令和8年` になります。
+* `officework.sheet` は、openpyxl と同じ書き方です。`load_workbook`、`ws["B9"]`、`merge_cells`、`save` です。
+
+この様式は、幅の狭いセルを並べた上に作ってあります。日本の様式に多い作りです。
+紙の上では、このようなセル 1 つに書いた値は、隣の空いたセルにはみ出して出ます。
+第4回の画面では、欄の幅はセルの幅です。狭いセル 1 つの欄は、1 文字分の幅になります。
+そこで `field` は、値がはみ出してよいセルを `first` から `last` まで結合し、結合したセルに印を書きます。
+
+この様式には、あと 2 つ、することがあります。
+
+金額は、13 個のマスに 1 文字ずつ書きます。
+様式には `{桁1}` から `{桁13}` の 13 個の印を書きます。どのマスにどの文字が入るかは、第3回で計算します。
+マス 1 つはセル 2 つ分の幅です。プログラムは 2 つのセルを結合して、文字を中央に置きます。
+
+内訳の金額は、2 行分の高さです。
+プログラムは、金額ごとにセルを結合して、数字を右に寄せます。
+
+印の種類の全部は、link:forms-manual.adoc[様式の手引き]にあります。
+
+.やってみる
+様式には、請求書を作った人を書く所(作成者)があります。
+`02_shirushi.py` に `field("AG32", "AL32", "{作成者}")` を足し、`会社.sheet.adoc` に `|作成者 |見本 花子` の行を足します。
+第2回と第3回をもう一度動かして、PDF を見ます。
+
+== 第3回: 様式を埋めて PDF を保存する
+
+[source,console]
+----
+python 03_umeru.py
+----
+
+プログラムは、台帳の最初の工事の請求書 `請求書-R8-0123.pdf` を書き出します。ウィンドウは開きません。
+
+[source,python]
+----
+from officework import sheet
+from seikyu import data_for, ledger
+
+form = sheet.Book.open("請求書.form.xlsx")
+row = ledger()[0]
+filled = sheet.Book.fill(form, data_for(row))
+print(filled.missing)
+filled.save(f"請求書-{row['工事番号']}.pdf")
+----
+
+* `sheet.Book.fill(様式, データ)` は、新しいブックを返します。様式にデータを入れた物です。様式そのものは変わりません。
+* `filled.save` は、名前の終わりに合わせて、PDF、xlsx、PNG を書き出します。
+* `filled.missing` は、様式にあってデータに無い名前の並びです。
+
+データは `seikyu.py` で作ります。
+`ledger()` は、`工事台帳.xlsx` の行を読みます。
+`data_for(row)` は、会社のデータ `会社.sheet.adoc` を開き、その行の値を `data.set_field(名前, 値)` で足します。
+`set_amount` は、金額にカンマを付けて書き、円の記号と数字を 13 個のマスに右から入れます。
+
+.やってみる
+`ledger()[0]` を `ledger()[1]` に変えて、プログラムを動かします。2 番目の工事の請求書を書き出します。
+
+.うまくいかないとき
+データに名前の無い印は、空になります。
+そのときプログラムは、名前を付けた警告を表示します。`filled.missing` にも、その名前が入ります。
+第2回で `{宛先}` を `{あて先}` と書くと、第3回は次のように表示します。
+
+----
+UserWarning: データに無い名前があります(空にしました): あて先
+names the data does not have: ['あて先']
+----
+
+== 第4回: ウィンドウの様式に書き込む
+
+[source,console]
+----
+python 04_gamen.py
+----
+
+ウィンドウに、埋めた請求書が出ます。
+値が入る所には、薄い青の印が付いています。
+
+* 欄をクリックして書き、Enter を押します。値がデータに入り、ページを描き直します。
+* Tab で次の欄に移ります。Esc は、欄を元のままにします。
+* PDF のボタンは、ウィンドウに出ている請求書を、書き込んだ内容と一緒に保存します。
+
+[source,python]
+----
+import flet as ft
+from flet_office import Form
+from seikyu import data_for, ledger, set_amount
+
+def main(page: ft.Page):
+    row = ledger()[0]
+
+    def changed(name, value):
+        if name == "今回請求額":
+            set_amount(form.data_book, value)
+            form.reload()
+
+    form = Form("請求書.form.xlsx", data_for(row), on_change=changed,
+                zoom=1.2, scroll=ft.ScrollMode.AUTO, expand=True)
+    page.add(ft.Button("PDF", on_click=lambda e: form.save("請求書.pdf")), form)
+
+ft.run(main)
+----
+
+* `Form(様式, データ)` は、様式を埋めて表示します。様式が使うデータの名前が、それぞれ欄になります。
+* `on_change(名前, 値)` は、値が書き込まれた後に呼ばれます。
+* `form.data_book` はデータです。プログラムは `set_field` でデータを変えてよく、その後に `form.reload()` を呼びます。
+
+このプログラムは、これを金額に使っています。
+利用者が 今回請求額 に `6000000` と書くと、`set_amount` が `6,000,000` に書き直し、数字を 13 個のマスに入れます。
+
+.やってみる
+ウィンドウの題に、工事の名前を出します。`page.title = row["工事名"]` と書きます。
+
+== 第5回: 台帳から請求書へ
+
+[source,console]
+----
+python 05_daichou.py
+----
+
+左に、台帳の工事が並びます。
+工事をクリックすると、右にその請求書が出ます。
+
+* PDF は、出ている請求書を、欄に書き込んだ内容と一緒に、フォルダー `pdf` に保存します。
+* 全部を PDF は、台帳の工事ごとに PDF を 1 つ保存します。請求書は表示しません。
+
+[source,python]
+----
+def show(row):
+    place.content = Form(FORM, data_for(row), on_change=changed, scroll=ft.ScrollMode.AUTO, expand=True)
+    page.update()
+
+tiles = [ft.ListTile(title=ft.Text(row["工事名"]), on_click=lambda e, row=row: show(row))
+         for row in ledger()]
+
+def all_pdf(e):
+    form = sheet.Book.open(FORM)
+    for row in ledger():
+        sheet.Book.fill(form, data_for(row)).save(f"pdf/請求書-{row['工事番号']}.pdf")
+----
+
+* 一覧は、普通の Flet のコントロールで作ります。flet-office が足すのは、右の様式だけです。
+* 別の工事を出すときは、新しい `Form` を作って、前の `Form` と入れ替えます。
+* PDF を全部保存するのに、ウィンドウは要りません。第3回の処理を繰り返すだけです。
+
+.やってみる
+一覧に請求書の日付を出します。`ListTile` の `subtitle` に `row['請求日']` を足します。
+
+== 第6回: プログラムの中で台帳を編集する
+
+[source,console]
+----
+pip install polars
+python 06_henshu.py
+----
+
+この回には、機械に aiseed office が要ります。
+プログラムのウィンドウは aiseed office で、台帳はその中の表計算です。セルは、表計算のアプリケーションと同じように編集します。
+シートの上の行に、工事の件数と、今回請求額の合計が出ます。セルを変えるたびに変わります。
+「請求書を PDF に」のボタンは、台帳を保存して、工事ごとに PDF を 1 つ書き出します。
+
+[source,python]
+----
+import flet as ft
+import polars as pl
+from officework.flet import Sheet, run
+
+def main(page: ft.Page):
+    total = ft.Text()
+
+    async def refresh(e=None):
+        df = await grid.read_df()
+        df = df.filter(pl.col("工事番号").is_not_null())
+        amount = df["今回請求額"].cast(pl.Float64, strict=False).sum()
+        total.value = f"{df.height} 件　今回請求額の合計 {amount:,.0f} 円"
+        page.update()
+
+    grid = Sheet(src="工事台帳.xlsx", expand=True, on_change=refresh)
+    page.add(total, grid)
+    page.run_task(refresh)
+
+run(main)
+----
+
+* `ft.run(main)` の代わりに `run(main)` と書きます。Flet のプログラムのほかの所は変わりません。
+* この `Sheet` は `officework.flet` の物です。第1回の `Sheet` とは別のコントロールです。こちらはセルを編集し、第1回の物は印刷のページを表示します。
+* `await grid.read_df()` は、シートを polars の DataFrame で返します。最初の行が列の名前です。
+* `on_change` は、利用者がセルを変えた後に呼ばれます。
+
+.やってみる
+6 行目に新しい工事を書いて、ボタンを押します。フォルダー `pdf` に請求書が 1 つ増えます。
+
+.うまくいかないとき
+aiseed office が見つからないとき、`run` は入れ方を表示して、プログラムが終わります。
+
+== 確かめた内容
+
+どの回も、GNOME のデスクトップの Debian 13 で、開いたウィンドウで、実際のクリックとキーで動かしました。
+
+* 第1回から第5回は、Python 3.13 と Flet 1.1.0 です。
+* 第6回は、Flet 1.0.4、polars 2.0.0、ソースから組んだ aiseed office です。
+* 第2回と第3回の「やってみる」と、第3回の警告は、動かしました。
+
+確かめていない内容は、次のとおりです。
+
+* 「準備」のコマンドを、入れたばかりの Debian で動かすこと。`pip` で入れたパッケージで動かすこと。各回は、ソースのフォルダーのパッケージで動かしました。
+* .deb から入れた aiseed office。
+* 受ける人のいる研修。
+* Windows と macOS。

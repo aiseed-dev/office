@@ -1,0 +1,394 @@
+= Workshop: an app that issues invoices from a ledger (Flet and flet-office)
+
+_日本語版(secondary): link:../ja/flet-workshop.adoc[flet-workshop.adoc]_
+
+This is the text of a hands-on workshop.
+It is for the person who holds the workshop and for the people who take part.
+The participants can read a little Python and use a terminal.
+The machines run Debian.
+
+The files of the workshop are in the folder `sample/flet_kenshu` of the repository.
+Every step is one program that runs as it is, so a participant who falls behind starts the next step from its file.
+
+== What the workshop builds
+
+A company keeps a ledger of its contracts in a workbook.
+For each contract it sends an invoice to the prefecture, on the invoice form that the prefecture publishes.
+Today somebody opens the form, types the figures of the ledger into it, and prints it.
+
+The workshop turns that into a program in six steps.
+
+[cols="1,4,2"]
+|===
+|Step |What the participants do |File
+
+|1 |Show the form in a window, as it prints |`01_miru.py`
+|2 |Write marks into the cells of the form that take a value |`02_shirushi.py`
+|3 |Fill the form from one row of the ledger and save a PDF |`03_umeru.py`
+|4 |Show the filled form in a window and write into its fields |`04_gamen.py`
+|5 |Choose a contract from the ledger, see its invoice, and save PDFs |`05_daichou.py`
+|6 |Edit the ledger as a spreadsheet inside the program |`06_henshu.py`
+|===
+
+Steps 1 to 5 use the package flet-office: the window is Flet's own window.
+Step 6 uses `officework.flet`: the window is aiseed office.
+link:flet-start.adoc[Documents and spreadsheets in a Flet program: where to start] compares the two.
+
+The form is 「請求書(様式例)(工事)」 of Hokkaido Prefecture, as it was published.
+The company, its ledger and its bank account are made up.
+
+== Time
+
+The steps add up to about three hours.
+This is a plan: the workshop has not been held yet.
+
+[cols="3,1"]
+|===
+|Part |Minutes
+
+|Preparation and the check of the machines |20
+|Step 1 |15
+|Step 2 |30
+|Step 3 |20
+|Step 4 |30
+|Step 5 |35
+|Step 6 |30
+|===
+
+A workshop of two hours ends after step 5.
+
+== Preparation
+
+=== The machine
+
+Debian 13 with a desktop.
+These packages are needed besides the desktop:
+
+[source,console]
+----
+sudo apt install python3-venv git fonts-horai-umefont
+----
+
+The form names the font ＭＳ Ｐ明朝.
+A Debian machine does not have it, and the engine draws the form in 梅P明朝 (Ume P Mincho) when the package `fonts-horai-umefont` is installed.
+The check below prints the font the form is drawn in.
+
+=== The files and the packages
+
+[source,console]
+----
+git clone https://github.com/aiseed-dev/office
+cd office/sample/flet_kenshu
+python3 -m venv .venv
+. .venv/bin/activate
+pip install flet-office
+----
+
+`pip install flet-office` also installs Flet and the engine (officework).
+
+=== The check
+
+[source,console]
+----
+python kakunin.py
+----
+
+The check opens no window.
+A machine that is ready prints lines like these, each starting with `OK`:
+
+----
+OK  Python 3.13.5(3.10 以上)
+OK  officework 0.13.0
+OK  flet 1.1.0
+OK  flet-office 0.2.0a1
+OK  様式を PDF にできます(1 ページ、30,762 バイト)
+OK  様式を描く書体: 梅P明朝
+--- 第6回
+--  polars が入っていません(第6回だけで使います): pip install polars
+--  aiseed office は、06_henshu.py を動かして確かめます
+----
+
+A line that starts with `NG` says what is missing.
+
+The first time a Flet window opens on a machine, Flet puts its window program into `~/.flet/client`.
+Run step 1 once on every machine before the workshop, while the network is there.
+
+=== For step 6
+
+Step 6 needs two more things.
+
+* aiseed office, from the https://github.com/aiseed-dev/office/releases[releases page] of the project (the .deb).
+* polars: `pip install polars`.
+
+== Step 1: show the form
+
+[source,console]
+----
+python 01_miru.py
+----
+
+A window opens with the invoice form.
+The page is drawn as it prints: the same fonts, the same lines, the same places.
+The mouse wheel scrolls the page.
+
+[source,python]
+----
+import flet as ft
+from flet_office import Sheet
+
+def main(page: ft.Page):
+    page.add(Sheet("請求書の様式.xlsx", zoom=1.2, scroll=ft.ScrollMode.AUTO, expand=True))
+
+ft.run(main)
+----
+
+* `Sheet` is a Flet control. It goes into `page.add` like a button or a text.
+* `Sheet` shows the printed pages of a workbook. A document (docx, odt) is shown with `Doc` in the same way.
+* `zoom=1` draws one point of the paper as one pixel of the screen.
+
+.Try it
+Change `zoom` to 2 and run the program again.
+Then give `Sheet` the ledger, `工事台帳.xlsx`: its printed pages are shown.
+
+== Step 2: write marks into the form
+
+[source,console]
+----
+python 02_shirushi.py
+----
+
+The program writes `請求書.form.xlsx`. No window opens.
+
+A mark is a name in braces.
+It is the text of the cell where the value goes, and the form is filled by putting the value of that name in its place.
+
+[source,python]
+----
+from officework import sheet
+from officework.sheet import Alignment, Font
+
+book = sheet.load_workbook("請求書の様式.xlsx")
+ws = book.active
+
+def field(first, last, mark, horizontal="left", size=11):
+    ws.merge_cells(f"{first}:{last}")
+    cell = ws[first]
+    cell.value = mark
+    cell.font = Font(name="ＭＳ Ｐ明朝", size=size)
+    cell.alignment = Alignment(horizontal=horizontal, vertical="center")
+
+field("B9", "T9", "{宛先}　様", size=14)
+field("I15", "AI15", "{住所}")
+field("Z7", "AL7", "{請求日.元号}{請求日.和暦年}年{請求日.月}月{請求日.日}日", horizontal="right", size=12)
+book.save("請求書.form.xlsx")
+----
+
+* The text around a mark stays: `{宛先}　様` becomes `石狩振興局長　様`.
+* A date has parts. `{請求日.元号}{請求日.和暦年}年` becomes `令和8年` for 2026-12-17.
+* `officework.sheet` is written like openpyxl: `load_workbook`, `ws["B9"]`, `merge_cells`, `save`.
+
+This form is drawn on a grid of narrow cells, as many Japanese forms are.
+A value written into one such cell runs over the empty cells beside it on paper.
+On the screen of step 4 a field is as wide as its cell, and a field of one narrow cell is one character wide.
+So `field` merges the cells that the value may run over, from `first` to `last`, and writes the mark into the merged cell.
+
+The form asks for two more things.
+
+The amount is written one character in each of 13 boxes.
+The form gets 13 marks, `{桁1}` to `{桁13}`, and step 3 works out which character goes into which box.
+A box is two cells wide, so the program merges the two cells and sets the character in the middle.
+
+The amounts of the breakdown are two rows high.
+The program merges the cells of each amount and sets the number at the right.
+
+All the kinds of marks are in link:forms-manual.adoc[the forms manual].
+
+.Try it
+The form has a place for the person who wrote the invoice, 作成者.
+Add `field("AG32", "AL32", "{作成者}")` to `02_shirushi.py` and a line `|作成者 |見本 花子` to `会社.sheet.adoc`.
+Run steps 2 and 3 again and look at the PDF.
+
+== Step 3: fill the form and save a PDF
+
+[source,console]
+----
+python 03_umeru.py
+----
+
+The program writes `請求書-R8-0123.pdf`, the invoice of the first contract of the ledger. No window opens.
+
+[source,python]
+----
+from officework import sheet
+from seikyu import data_for, ledger
+
+form = sheet.Book.open("請求書.form.xlsx")
+row = ledger()[0]
+filled = sheet.Book.fill(form, data_for(row))
+print(filled.missing)
+filled.save(f"請求書-{row['工事番号']}.pdf")
+----
+
+* `sheet.Book.fill(form, data)` returns a new workbook: the form with the data in it. The form itself is not changed.
+* `filled.save` writes a PDF, an xlsx or a PNG, by the ending of the name.
+* `filled.missing` lists the names that the form asks for and the data does not have.
+
+The data is made in `seikyu.py`.
+`ledger()` reads the rows of `工事台帳.xlsx`.
+`data_for(row)` opens the data of the company, `会社.sheet.adoc`, and adds the values of the row with `data.set_field(name, value)`.
+`set_amount` writes the amount with commas, and puts a yen sign and the digits into the 13 boxes from the right.
+
+.Try it
+Change `ledger()[0]` to `ledger()[1]` and run the program: it writes the invoice of the second contract.
+
+.When it goes wrong
+A mark whose name the data does not have is left empty.
+The program then prints a warning with the name, and `filled.missing` lists it.
+With `{あて先}` written for `{宛先}` in step 2, step 3 prints:
+
+----
+UserWarning: データに無い名前があります(空にしました): あて先
+names the data does not have: ['あて先']
+----
+
+== Step 4: the form in a window, with fields to write into
+
+[source,console]
+----
+python 04_gamen.py
+----
+
+The window shows the filled invoice.
+The places that take a value are marked in pale blue.
+
+* Click a field, write, and press Enter. The value goes into the data and the page is drawn again.
+* Tab moves to the next field. Esc leaves the field as it was.
+* The button PDF saves the invoice as the window shows it, with what was written.
+
+[source,python]
+----
+import flet as ft
+from flet_office import Form
+from seikyu import data_for, ledger, set_amount
+
+def main(page: ft.Page):
+    row = ledger()[0]
+
+    def changed(name, value):
+        if name == "今回請求額":
+            set_amount(form.data_book, value)
+            form.reload()
+
+    form = Form("請求書.form.xlsx", data_for(row), on_change=changed,
+                zoom=1.2, scroll=ft.ScrollMode.AUTO, expand=True)
+    page.add(ft.Button("PDF", on_click=lambda e: form.save("請求書.pdf")), form)
+
+ft.run(main)
+----
+
+* `Form(form, data)` fills the form and shows it. Each name of the data that the form uses is a field.
+* `on_change(name, value)` is called after a value was written.
+* `form.data_book` is the data. The program may change it with `set_field` and then calls `form.reload()`.
+
+The program uses this for the amount.
+When the user writes `6000000` into 今回請求額, `set_amount` writes it back as `6,000,000` and puts the digits into the 13 boxes.
+
+.Try it
+Write the name of the contract into the title of the window: `page.title = row["工事名"]`.
+
+== Step 5: from the ledger to the invoices
+
+[source,console]
+----
+python 05_daichou.py
+----
+
+The contracts of the ledger are listed at the left.
+A click on a contract shows its invoice at the right.
+
+* PDF saves the invoice that is shown, with what was written into its fields, into the folder `pdf`.
+* 全部を PDF (all as PDF) saves one PDF for each contract of the ledger, without showing them.
+
+[source,python]
+----
+def show(row):
+    place.content = Form(FORM, data_for(row), on_change=changed, scroll=ft.ScrollMode.AUTO, expand=True)
+    page.update()
+
+tiles = [ft.ListTile(title=ft.Text(row["工事名"]), on_click=lambda e, row=row: show(row))
+         for row in ledger()]
+
+def all_pdf(e):
+    form = sheet.Book.open(FORM)
+    for row in ledger():
+        sheet.Book.fill(form, data_for(row)).save(f"pdf/請求書-{row['工事番号']}.pdf")
+----
+
+* The list is made of ordinary Flet controls. flet-office adds only the form at the right.
+* A new contract is shown by making a new `Form` and putting it in the place of the old one.
+* Saving all the PDFs needs no window: it is the loop of step 3.
+
+.Try it
+Show the date of the invoice in the list: add `row['請求日']` to the `subtitle` of the `ListTile`.
+
+== Step 6: edit the ledger inside the program
+
+[source,console]
+----
+pip install polars
+python 06_henshu.py
+----
+
+This step needs aiseed office on the machine.
+The window of the program is aiseed office, and the ledger is a spreadsheet in it: cells are edited as in a spreadsheet application.
+The line above the sheet shows how many contracts there are and the sum of 今回請求額. It follows every change.
+The button 請求書を PDF に (invoices as PDF) saves the ledger and writes one PDF for each contract.
+
+[source,python]
+----
+import flet as ft
+import polars as pl
+from officework.flet import Sheet, run
+
+def main(page: ft.Page):
+    total = ft.Text()
+
+    async def refresh(e=None):
+        df = await grid.read_df()
+        df = df.filter(pl.col("工事番号").is_not_null())
+        amount = df["今回請求額"].cast(pl.Float64, strict=False).sum()
+        total.value = f"{df.height} 件　今回請求額の合計 {amount:,.0f} 円"
+        page.update()
+
+    grid = Sheet(src="工事台帳.xlsx", expand=True, on_change=refresh)
+    page.add(total, grid)
+    page.run_task(refresh)
+
+run(main)
+----
+
+* `run(main)` takes the place of `ft.run(main)`. Nothing else of a Flet program changes.
+* This `Sheet` comes from `officework.flet`. It is another control than the `Sheet` of step 1: it edits cells, and that one shows printed pages.
+* `await grid.read_df()` gives the sheet as a polars DataFrame. Its first row names the columns.
+* `on_change` is called after the user changed a cell.
+
+.Try it
+Write a new contract into row 6 and press the button: the folder `pdf` gets one more invoice.
+
+.When it goes wrong
+When aiseed office is not found, `run` prints how to install it and the program ends.
+
+== What was checked
+
+Every step was run on Debian 13 with the GNOME desktop, in the window it opens, with real clicks and keys.
+
+* Steps 1 to 5 with Python 3.13 and Flet 1.1.0.
+* Step 6 with Flet 1.0.4, polars 2.0.0 and aiseed office built from the source.
+* The exercises of steps 2 and 3 and the warning of step 3 were run.
+
+Not checked:
+
+* The commands of "Preparation" on a newly installed Debian, and the packages as `pip` installs them. The steps were run with the packages of the source tree.
+* aiseed office installed from the .deb.
+* A workshop with participants.
+* Windows and macOS.

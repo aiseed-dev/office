@@ -32,6 +32,9 @@ Pick a booklet by what you want to do.
 |link:flet-start.adoc[Documents and spreadsheets in a Flet program: where to start]
 |Choose between the two ways to put a document or a spreadsheet into a Flet program, install what is needed, and run a sample of each |
 
+|link:flet-workshop.adoc[Workshop: an app that issues invoices from a ledger]
+|The text of a hands-on workshop in six steps, on Debian: show a real form, mark it, fill it from a ledger, write into its fields, and save PDFs |
+
 |link:flet-manual.adoc[Running Flet programs in aiseed office]
 |Make aiseed office the window of a program written with Flet, and put a spreadsheet and a document in it |
 

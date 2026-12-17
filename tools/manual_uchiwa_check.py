@@ -37,6 +37,7 @@ MIRU = [
     "docs/ja/calc-manual.adoc",
     "docs/ja/python-manual.adoc",
     "docs/ja/flet-start.adoc",
+    "docs/ja/flet-workshop.adoc",
     "docs/ja/flet-manual.adoc",
     "docs/ja/flet-office-manual.adoc",
     "docs/ja/forms-manual.adoc",
