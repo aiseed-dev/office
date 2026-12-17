@@ -182,7 +182,6 @@
  "chat_type_press_enter": "聊天: 输入后按 Enter 留言(.chat.txt 位于文档旁)",
  "not_file_yet_save_first": "尚未成为文件(请先保存)",
  "there_unsaved_changes_save_before": "有未保存的更改,请先保存再签名",
- "signature_valid_content_unchanged": "签名有效 — 内容自 {} 签名以来未变更",
  "signed_written_next_file": "已签名 — 附注写入旁边的 {}(本应用自有方式,不会显示在 Word 的签名行中。再次点击可验证)",
  "signed_written_next_file_own": "已签名 — 附注写入旁边的 {}(本应用自有方式,不会显示在 Excel 的签名行中。再次点击可验证)",
  "cant_write_signature": "无法写入签名: {}",
@@ -3277,5 +3276,10 @@
  "sym_sp_doquote": "左双引号",
  "sym_sp_dcquote": "右双引号",
  "more_symbols": "其他符号",
- "sym_tip": "符号: {}"
+ "sym_tip": "符号: {}",
+ "signature_mine_valid": "此电脑的签名有效。内容与签名时一致。",
+ "signature_other_key": "签名与内容相符,但签名所用的密钥不是此电脑的密钥。\n名称“{}”只是签名文件中写的,未经确认(密钥 {})。\n是否用此电脑的密钥重新签名?",
+ "signature_mismatch": "签名不符。签名后内容已更改,或签名文件被改动。\n是否用此电脑的密钥重新签名?",
+ "signature_other_status": "这不是此电脑的签名。",
+ "signature_mismatch_status": "签名不符。"
 }

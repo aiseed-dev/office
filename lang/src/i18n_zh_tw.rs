@@ -185,7 +185,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("chat_type_press_enter", "聊天: 輸入後按 Enter 留言(文件旁的 .chat.txt)"),
     ("not_file_yet_save_first", "尚未成為檔案(請先儲存)"),
     ("there_unsaved_changes_save_before", "有尚未儲存的變更。請先儲存再簽章"),
-    ("signature_valid_content_unchanged", "簽章有效 — 內容與 {} 簽章時完全相同"),
     ("signed_written_next_file", "已簽章 — 附註寫入檔案旁的 {}(自有格式。不會出現在 Word 的簽名欄。再按一次可驗證)"),
     ("signed_written_next_file_own", "已簽章 — 附註寫入檔案旁的 {}(自有格式。不會出現在 Excel 的簽名欄。再按一次可驗證)"),
     ("cant_write_signature", "無法寫入簽章: {}"),
@@ -3125,4 +3124,9 @@ pub const TABLE: &[(&str, &str)] = &[
     ("sym_sp_dcquote", "右雙引號"),
     ("more_symbols", "其他符號"),
     ("sym_tip", "符號: {}"),
+    ("signature_mine_valid", "此電腦的簽章有效。內容與簽章時相同。"),
+    ("signature_other_key", "簽章與內容相符,但簽章所用的金鑰不是此電腦的金鑰。\n名稱「{}」只是簽章檔中寫的,並未確認(金鑰 {})。\n是否用此電腦的金鑰重新簽章?"),
+    ("signature_mismatch", "簽章不符。簽章後內容已變更,或簽章檔被改動。\n是否用此電腦的金鑰重新簽章?"),
+    ("signature_other_status", "這不是此電腦的簽章。"),
+    ("signature_mismatch_status", "簽章不符。"),
 ];

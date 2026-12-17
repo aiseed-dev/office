@@ -726,6 +726,9 @@ pub struct Writer {
     quit_ask: bool,
     /// A save waiting for the answer about a format of the same name in the folder
     fmt_ask: Option<formatask::FormatAsk>,
+    /// The warning window that asks a question (the text, and what Yes does)
+    msg_box: Option<String>,
+    msg_yes: Option<MsgYes>,
     /// The folder whose "macros are stopped" notice was closed in this window,
     /// with the count of refused macros at that time (`pyrun::refusals`); a
     /// different folder or a new refusal shows the notice again
@@ -1863,6 +1866,8 @@ mod util;
 pub(crate) use util::*;
 mod filepage;
 mod formatask;
+mod msgbox;
+pub(crate) use msgbox::MsgYes;
 /// エージェント(agent.ja.adoc の段10)。表計算と同じ形で、道具は文書の物
 mod agentloop;
 mod view;

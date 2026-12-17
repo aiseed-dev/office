@@ -182,7 +182,6 @@
  "chat_type_press_enter": "Obrolan: ketik lalu tekan Enter untuk meninggalkan pesan (.chat.txt di samping dokumen)",
  "not_file_yet_save_first": "Belum menjadi file (simpan dulu)",
  "there_unsaved_changes_save_before": "Ada perubahan yang belum disimpan; simpan sebelum menandatangani",
- "signature_valid_content_unchanged": "Tanda tangan valid — isinya tidak berubah sejak {} menandatanganinya",
  "signed_written_next_file": "Ditandatangani — ditulis ke {} di samping file (skema kami sendiri; tidak muncul di baris tanda tangan Word. Tekan lagi untuk memverifikasi)",
  "signed_written_next_file_own": "Ditandatangani — ditulis ke {} di samping file (skema kami sendiri; tidak muncul di baris tanda tangan Excel. Tekan lagi untuk memverifikasi)",
  "cant_write_signature": "Tidak bisa menulis tanda tangan: {}",
@@ -3277,5 +3276,10 @@
  "sym_sp_doquote": "Tanda Kutip Ganda Pembuka",
  "sym_sp_dcquote": "Tanda Kutip Ganda Penutup",
  "more_symbols": "Simbol lainnya",
- "sym_tip": "Simbol: {}"
+ "sym_tip": "Simbol: {}",
+ "signature_mine_valid": "Tanda tangan PC ini valid. Isinya sama seperti saat ditandatangani.",
+ "signature_other_key": "Tanda tangan cocok dengan isi, tetapi kunci yang menandatangani bukan kunci PC ini.\nNama \"{}\" hanya tertulis di file tanda tangan dan belum dikonfirmasi (kunci {}).\nTandatangani ulang dengan kunci PC ini?",
+ "signature_mismatch": "Tanda tangan tidak cocok. Isinya berubah setelah ditandatangani, atau file tanda tangan diubah.\nTandatangani ulang dengan kunci PC ini?",
+ "signature_other_status": "Ini bukan tanda tangan PC ini.",
+ "signature_mismatch_status": "Tanda tangan tidak cocok."
 }

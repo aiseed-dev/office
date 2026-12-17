@@ -185,7 +185,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("chat_type_press_enter", "Chat: escriba y pulse Enter para dejar un mensaje (.chat.txt junto al documento)"),
     ("not_file_yet_save_first", "Aún no es un archivo (guarde primero)"),
     ("there_unsaved_changes_save_before", "Hay cambios sin guardar; guarde antes de firmar"),
-    ("signature_valid_content_unchanged", "La firma es válida — el contenido no ha cambiado desde que {} lo firmó"),
     ("signed_written_next_file", "Firmado — anotado en {} junto al archivo (método propio; no aparece en la línea de firma de Word. Pulse otra vez para verificar)"),
     ("signed_written_next_file_own", "Firmado — anotado en {} junto al archivo (método propio; no aparece en la línea de firma de Excel. Pulse otra vez para verificar)"),
     ("cant_write_signature", "No se puede escribir la firma: {}"),
@@ -3125,4 +3124,9 @@ pub const TABLE: &[(&str, &str)] = &[
     ("sym_sp_dcquote", "Comilla doble de cierre"),
     ("more_symbols", "Más símbolos"),
     ("sym_tip", "Símbolo: {}"),
+    ("signature_mine_valid", "La firma de este PC es válida. El contenido es el mismo que cuando se firmó."),
+    ("signature_other_key", "La firma coincide con el contenido, pero la clave que firmó no es la clave de este PC.\nEl nombre «{}» solo consta en el archivo de firma y no está confirmado (clave {}).\n¿Firmar de nuevo con la clave de este PC?"),
+    ("signature_mismatch", "La firma no coincide. El contenido cambió después de firmarse, o el archivo de firma fue modificado.\n¿Firmar de nuevo con la clave de este PC?"),
+    ("signature_other_status", "La firma no es de este PC."),
+    ("signature_mismatch_status", "La firma no coincide."),
 ];

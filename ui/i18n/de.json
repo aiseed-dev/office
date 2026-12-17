@@ -182,7 +182,6 @@
  "chat_type_press_enter": "Chat: tippen und Enter hinterlässt eine Nachricht (.chat.txt neben dem Dokument)",
  "not_file_yet_save_first": "Noch keine Datei (bitte zuerst speichern)",
  "there_unsaved_changes_save_before": "Es gibt ungespeicherte Änderungen; vor dem Signieren speichern",
- "signature_valid_content_unchanged": "Die Signatur ist gültig — der Inhalt ist unverändert, seit {} signiert hat",
  "signed_written_next_file": "Signiert — Vermerk in {} neben der Datei (eigenes Verfahren; erscheint nicht in Words Signaturzeile. Nochmaliges Drücken prüft)",
  "signed_written_next_file_own": "Signiert — Vermerk in {} neben der Datei (eigenes Verfahren; erscheint nicht in Excels Signaturzeile. Nochmaliges Drücken prüft)",
  "cant_write_signature": "Signatur kann nicht abgelegt werden: {}",
@@ -3277,5 +3276,10 @@
  "sym_sp_doquote": "Doppeltes öffnendes Anführungszeichen",
  "sym_sp_dcquote": "Doppeltes schließendes Anführungszeichen",
  "more_symbols": "Weitere Symbole",
- "sym_tip": "Symbol: {}"
+ "sym_tip": "Symbol: {}",
+ "signature_mine_valid": "Die Signatur dieses PCs ist gültig. Der Inhalt ist so, wie er beim Signieren war.",
+ "signature_other_key": "Die Signatur passt zum Inhalt, aber der Schlüssel, der signiert hat, ist nicht der Schlüssel dieses PCs.\nDer Name „{}“ steht nur in der Signaturdatei und ist nicht bestätigt (Schlüssel {}).\nMit dem Schlüssel dieses PCs erneut signieren?",
+ "signature_mismatch": "Die Signatur passt nicht. Der Inhalt wurde nach dem Signieren geändert, oder die Signaturdatei wurde geändert.\nMit dem Schlüssel dieses PCs erneut signieren?",
+ "signature_other_status": "Die Signatur stammt nicht von diesem PC.",
+ "signature_mismatch_status": "Die Signatur passt nicht."
 }

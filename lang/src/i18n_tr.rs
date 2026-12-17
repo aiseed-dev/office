@@ -185,7 +185,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("chat_type_press_enter", "Sohbet: yazıp Enter ile mesaj bırakın (belgenin yanındaki .chat.txt)"),
     ("not_file_yet_save_first", "Henüz dosya değil (önce kaydedin)"),
     ("there_unsaved_changes_save_before", "Kaydedilmemiş değişiklikler var; imzalamadan önce kaydedin"),
-    ("signature_valid_content_unchanged", "İmza geçerli — içerik, {} imzaladığından beri değişmemiş"),
     ("signed_written_next_file", "İmzalandı — dosyanın yanındaki {} içine yazıldı (kendi yöntemimiz; Word'ün imza satırında görünmez. Yeniden basınca doğrular)"),
     ("signed_written_next_file_own", "İmzalandı — dosyanın yanındaki {} içine yazıldı (kendi yöntemimiz; Excel'in imza satırında görünmez. Yeniden basınca doğrular)"),
     ("cant_write_signature", "İmza yazılamıyor: {}"),
@@ -3125,4 +3124,9 @@ pub const TABLE: &[(&str, &str)] = &[
     ("sym_sp_dcquote", "Çift kapanış tırnağı"),
     ("more_symbols", "Diğer simgeler"),
     ("sym_tip", "Simge: {}"),
+    ("signature_mine_valid", "Bu bilgisayarın imzası geçerli. İçerik, imzalandığı andaki gibi."),
+    ("signature_other_key", "İmza içerikle uyuşuyor, ancak imzalayan anahtar bu bilgisayarın anahtarı değil.\n\"{}\" adı yalnızca imza dosyasında yazıyor ve doğrulanmadı (anahtar {}).\nBu bilgisayarın anahtarıyla yeniden imzalansın mı?"),
+    ("signature_mismatch", "İmza uyuşmuyor. İçerik imzalandıktan sonra değişti ya da imza dosyası değiştirildi.\nBu bilgisayarın anahtarıyla yeniden imzalansın mı?"),
+    ("signature_other_status", "Bu, bu bilgisayarın imzası değil."),
+    ("signature_mismatch_status", "İmza uyuşmuyor."),
 ];

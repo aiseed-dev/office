@@ -185,7 +185,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("chat_type_press_enter", "Chat: digite e pressione Enter para deixar um recado (.chat.txt ao lado do documento)"),
     ("not_file_yet_save_first", "Ainda não é um arquivo (salve primeiro)"),
     ("there_unsaved_changes_save_before", "Há alterações não salvas; salve antes de assinar"),
-    ("signature_valid_content_unchanged", "A assinatura é válida — o conteúdo está intacto desde que {} assinou"),
     ("signed_written_next_file", "Assinado — gravado em {} ao lado do arquivo (esquema próprio; não aparece na linha de assinatura do Word. Pressione de novo para verificar)"),
     ("signed_written_next_file_own", "Assinado — gravado em {} ao lado do arquivo (esquema próprio; não aparece na linha de assinatura do Excel. Pressione de novo para verificar)"),
     ("cant_write_signature", "Não foi possível gravar a assinatura: {}"),
@@ -3125,4 +3124,9 @@ pub const TABLE: &[(&str, &str)] = &[
     ("sym_sp_dcquote", "Aspas duplas de fechamento"),
     ("more_symbols", "Mais símbolos"),
     ("sym_tip", "Símbolo: {}"),
+    ("signature_mine_valid", "A assinatura deste PC é válida. O conteúdo é o mesmo de quando foi assinado."),
+    ("signature_other_key", "A assinatura corresponde ao conteúdo, mas a chave que assinou não é a chave deste PC.\nO nome \"{}\" consta apenas no arquivo da assinatura e não está confirmado (chave {}).\nAssinar novamente com a chave deste PC?"),
+    ("signature_mismatch", "A assinatura não corresponde. O conteúdo mudou depois de assinado, ou o arquivo da assinatura foi alterado.\nAssinar novamente com a chave deste PC?"),
+    ("signature_other_status", "A assinatura não é deste PC."),
+    ("signature_mismatch_status", "A assinatura não corresponde."),
 ];

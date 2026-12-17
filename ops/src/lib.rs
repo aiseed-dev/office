@@ -1941,13 +1941,13 @@ pub fn foreign_lock(p: &std::path::Path, fallback: &str) -> Option<String> {
     (who != lock_identity()).then_some(who)
 }
 
-/// 署名の鍵の置き場。calc と writer で共通の ~/.config/aiseed-office/sign.key
-/// (秘密鍵の種 32 バイト)
+/// Where the signing key lives: `~/.config/aiseed-office/sign.key`, shared by
+/// calc and writer (the 32-byte seed of the private key)
 pub fn sign_key_path() -> PathBuf {
     pyrun::config_dir().join("sign.key")
 }
 
-/// 署名の添え書きの置き場。ファイルの隣の 名前.xlsx.sig / 名前.docx.sig
+/// Where the signature of a file lives: `name.xlsx.sig` / `name.docx.sig` beside it
 pub fn sig_path_for(p: &std::path::Path) -> PathBuf {
     let mut os = p.as_os_str().to_owned();
     os.push(".sig");
@@ -2117,64 +2117,120 @@ pub fn note_recover_origin(record: &std::path::Path, orig: Option<&std::path::Pa
     }
 }
 
-/// 署名を検めた/添えた結果。**文言はここでは作らない**([`KeyErr`] と同じ型)
-#[derive(Debug)]
-pub enum Signed {
-    /// 既にある署名が有効だった。中身は署名した人の名乗り
-    Verified(String),
-    /// 署名して添えた。中身は添えたファイルの名前
-    Wrote(String),
+/// What a `.sig` beside a file says about it. **No sentences are made here**
+/// (same kind as [`KeyErr`]); the apps make the texts.
+///
+/// The signature detects that the content changed after it was signed. It does
+/// not prove who signed: the name in the `.sig` is plain text that anyone can
+/// write, and there is no list of trusted keys (decided 2026-12-17).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SigState {
+    /// No `.sig` beside the file
+    Missing,
+    /// The signature verifies and the key is this PC's key
+    Mine,
+    /// The signature verifies, but with another key. `name` is what the `.sig`
+    /// says (not confirmed; control characters removed, length capped), `key`
+    /// a short fingerprint of the public key (`xxxxxxxx-xxxxxxxx`)
+    Other { name: String, key: String },
+    /// A `.sig` exists but does not verify: the content changed after signing,
+    /// or the `.sig` was edited or is damaged
+    Mismatch,
 }
 
-/// 署名がうまくいかなかった理由。**文言はここでは作らない**
+/// Why signing or checking did not work. **No sentences are made here**
 #[derive(Debug)]
 pub enum SignErr {
-    /// 署名するファイルが読めない
+    /// The file to sign or check cannot be read
     Read(std::io::Error),
-    /// 添え書きが置けない
+    /// The `.sig` cannot be written
     Write(std::io::Error),
-    /// 鍵が用意できない
+    /// The key cannot be prepared
     Key(KeyErr),
 }
 
-/// **隣の `.sig` で署名する・検める。**
+/// The longest signer name returned by [`check_signature`], in characters
+const SIGNER_NAME_MAX: usize = 64;
+
+/// A short fingerprint of a public key: the first 16 hex digits, in two groups
+/// of 8 joined by a hyphen
+pub fn key_fingerprint(pubkey: &[u8]) -> String {
+    let h = to_hex(pubkey);
+    let h = h.get(..16).unwrap_or(&h);
+    match h.split_at_checked(8) {
+        Some((a, b)) if !b.is_empty() => format!("{a}-{b}"),
+        _ => h.to_string(),
+    }
+}
+
+/// This PC's public key, only if the key file exists and is readable.
+/// Never creates the key file (checking must not write anything).
+fn own_public_key() -> Option<[u8; 32]> {
+    let bytes = std::fs::read(sign_key_path()).ok()?;
+    let seed: [u8; 32] = bytes.get(..32)?.try_into().ok()?;
+    Some(*ed25519_dalek::SigningKey::from_bytes(&seed).verifying_key().as_bytes())
+}
+
+/// **Checks the `.sig` beside a file. Never writes anything** (no `.sig`, no
+/// key file).
 ///
-/// 押すたびにこの1本を通ります。既にある署名が有効なら検めた結果を返し、
-/// 無い・壊れている・中身が変わっているなら署名し直して添えます。
+/// A signature that verifies with this PC's key is [`SigState::Mine`]. One that
+/// verifies with the key written in the `.sig` itself, but not this PC's key, is
+/// [`SigState::Other`]: it shows only that the content is the same as when
+/// somebody signed it. A `.sig` that cannot be read or parsed is
+/// [`SigState::Mismatch`], so that it never leads to a silent new signature.
+/// The signer name is returned only for `Other`; it decides nothing.
 ///
-/// # なぜここにあるのか(2026-08-21)
-///
-/// 前は calc と writer が**同じ 40 行を別々に持って**いました。写しは
-/// ずれます — 実際、表の側だけ2つの文言が `ui::tf!` ではなく `format!` に
-/// なっていて、**14 言語で日本語がそのまま出て**いました。設計が
-/// `ai-where` で挙げたのと同じ形です。
-///
-/// 中身をここに1本にして、**文言だけをアプリに残しました**。文言を
-/// 残すのは、訳の走査(`ui/gen_i18n.py`)が `calc/src` `writer/src`
-/// `ui/src` しか見ないからです。ここに置くと生きている訳が
-/// 「使われていない」と数えられます。
-pub fn sign_or_verify(path: &std::path::Path) -> Result<Signed, SignErr> {
-    use ed25519_dalek::{Signer as _, Verifier as _};
+/// The content of this function is here once (calc and writer used to keep the
+/// same 40 lines each, 2026-08-21). The texts stay in the apps: the translation
+/// scan (`ui/gen_i18n.py`) looks only at `calc/src`, `writer/src` and `ui/src`.
+pub fn check_signature(path: &Path) -> Result<SigState, SignErr> {
+    use ed25519_dalek::Verifier as _;
     let bytes = std::fs::read(path).map_err(SignErr::Read)?;
     let sp = sig_path_for(path);
-    // 既にある署名を検める
-    if let Ok(txt) = std::fs::read_to_string(&sp) {
-        let field = |k: &str| -> Option<String> {
-            txt.lines().find(|l| l.starts_with(k)).map(|l| l[k.len()..].trim().to_string())
-        };
-        let ok = (|| -> Option<(String, bool)> {
-            let signer = field("signer:")?;
-            let vk: [u8; 32] = unhex(&field("pubkey:")?)?.try_into().ok()?;
-            let sg: [u8; 64] = unhex(&field("sig:")?)?.try_into().ok()?;
-            let vk = ed25519_dalek::VerifyingKey::from_bytes(&vk).ok()?;
-            let sig = ed25519_dalek::Signature::from_bytes(&sg);
-            Some((signer, vk.verify(&bytes, &sig).is_ok()))
-        })();
-        if let Some((signer, true)) = ok {
-            return Ok(Signed::Verified(signer));
-        }
+    if std::fs::symlink_metadata(&sp).is_err() {
+        return Ok(SigState::Missing);
     }
-    // 無い・壊れている・中身が変わった → 署名し(直し)て添える
+    let Ok(txt) = std::fs::read_to_string(&sp) else {
+        return Ok(SigState::Mismatch);
+    };
+    let field = |k: &str| -> Option<String> {
+        txt.lines().find(|l| l.starts_with(k)).map(|l| l[k.len()..].trim().to_string())
+    };
+    let parsed = (|| -> Option<(String, [u8; 32], bool)> {
+        let signer = field("signer:")?;
+        let vk: [u8; 32] = unhex(&field("pubkey:")?)?.try_into().ok()?;
+        let sg: [u8; 64] = unhex(&field("sig:")?)?.try_into().ok()?;
+        let key = ed25519_dalek::VerifyingKey::from_bytes(&vk).ok()?;
+        let sig = ed25519_dalek::Signature::from_bytes(&sg);
+        Some((signer, vk, key.verify(&bytes, &sig).is_ok()))
+    })();
+    let Some((signer, vk, true)) = parsed else {
+        return Ok(SigState::Mismatch);
+    };
+    if own_public_key() == Some(vk) {
+        return Ok(SigState::Mine);
+    }
+    // The name is shown on the status line: no control characters, and none of
+    // the invisible characters that reorder or hide text
+    let hidden = |c: char| {
+        c.is_control()
+            || matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FEFF}')
+    };
+    let name: String = signer.chars().filter(|c| !hidden(*c)).take(SIGNER_NAME_MAX).collect();
+    Ok(SigState::Other { name, key: key_fingerprint(&vk) })
+}
+
+/// **Signs a file with this PC's key** and writes the `.sig` beside it,
+/// replacing one that is already there. Returns the name of the `.sig` file.
+///
+/// The caller decides whether replacing is allowed (the apps ask the user to
+/// press the button again before they replace a signature that is not this
+/// PC's valid one).
+pub fn sign(path: &Path) -> Result<String, SignErr> {
+    use ed25519_dalek::Signer as _;
+    let bytes = std::fs::read(path).map_err(SignErr::Read)?;
+    let sp = sig_path_for(path);
     let key = load_or_make_key().map_err(SignErr::Key)?;
     let sig = key.sign(&bytes);
     let txt = format!(
@@ -2183,8 +2239,12 @@ pub fn sign_or_verify(path: &std::path::Path) -> Result<Signed, SignErr> {
         to_hex(key.verifying_key().as_bytes()),
         to_hex(&sig.to_bytes())
     );
-    std::fs::write(&sp, txt).map_err(SignErr::Write)?;
-    Ok(Signed::Wrote(sp.file_name().unwrap_or_default().to_string_lossy().into_owned()))
+    kumihan::atomic::save(&sp, |mut f| {
+        use std::io::Write as _;
+        f.write_all(txt.as_bytes()).map_err(|e| e.to_string())
+    })
+    .map_err(|e| SignErr::Write(std::io::Error::other(e)))?;
+    Ok(sp.file_name().unwrap_or_default().to_string_lossy().into_owned())
 }
 
 /// 要求のシート(名前。省略はいまのシート)を添字に。
@@ -2656,52 +2716,195 @@ fn own_home() -> std::sync::MutexGuard<'static, ()> {
 mod sign_tests {
     use super::*;
 
-    /// 署名して、もう一度押したら検められること。**中身を書き替えたら
-    /// 検めが落ちる**ことも見る(落ちなければ署名の意味がありません)
-    #[test]
-    fn sign_then_verify() {
+    /// Runs `body` with a fresh HOME (the key lives under it), so that the
+    /// real `~/.config` is never touched
+    fn with_home(tag: &str, body: impl FnOnce(&Path)) {
         let _home = own_home();
-        // 鍵の置き場は HOME の下。試験どうしがぶつからないよう別の家にする
-        let home = std::env::temp_dir().join(format!("ops-sign-{}", std::process::id()));
+        let home = std::env::temp_dir().join(format!("ops-sign-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
         std::fs::create_dir_all(&home).unwrap();
         let from = std::env::var_os("HOME");
         unsafe { std::env::set_var("HOME", &home) };
-
-        let f = home.join("報告書.adoc");
-        std::fs::write(&f, "= 報告書\n\n本文です。\n").unwrap();
-
-        // 1回目 — 署名を添える
-        match sign_or_verify(&f) {
-            Ok(Signed::Wrote(name)) => assert!(name.ends_with(".sig"), "添え書きの名前: {name}"),
-            other_of => panic!("1回目は署名するはず: {other_of:?}"),
-        }
-        assert!(sig_path_for(&f).exists(), "隣に .sig が置かれる");
-
-        // 2回目 — 中身が同じなら検められる
-        match sign_or_verify(&f) {
-            Ok(Signed::Verified(who)) => assert_eq!(who, lock_identity()),
-            other_of => panic!("2回目は検めるはず: {other_of:?}"),
-        }
-
-        // 中身を書き替えたら検めが落ち、署名し直す
-        std::fs::write(&f, "= 報告書\n\n書き替えました。\n").unwrap();
-        match sign_or_verify(&f) {
-            Ok(Signed::Wrote(_)) => {}
-            other_of => panic!("中身が変わったら署名し直すはず: {other_of:?}"),
-        }
-
-        // 無いファイルは読めないと言う(黙って成功にしない)
-        match sign_or_verify(&home.join("ありません.adoc")) {
-            Err(SignErr::Read(_)) => {}
-            other_of => panic!("読めないと言うはず: {other_of:?}"),
-        }
-
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| body(&home)));
         match from {
             Some(v) => unsafe { std::env::set_var("HOME", v) },
             None => unsafe { std::env::remove_var("HOME") },
         }
         let _ = std::fs::remove_dir_all(&home);
+        if let Err(e) = r {
+            std::panic::resume_unwind(e);
+        }
+    }
+
+    fn doc(home: &Path) -> PathBuf {
+        let f = home.join("report.adoc");
+        std::fs::write(&f, "= Report\n\nBody.\n").unwrap();
+        f
+    }
+
+    /// A `.sig` signed with a freshly made key, with a free `signer:` line
+    fn forged_sig(f: &Path, signer: &str) -> String {
+        use ed25519_dalek::Signer as _;
+        let mut seed = [0u8; 32];
+        getrandom::fill(&mut seed).unwrap();
+        let key = ed25519_dalek::SigningKey::from_bytes(&seed);
+        let sig = key.sign(&std::fs::read(f).unwrap());
+        let pk = to_hex(key.verifying_key().as_bytes());
+        std::fs::write(
+            sig_path_for(f),
+            format!("office-sign v1\nsigner: {signer}\npubkey: {pk}\nsig: {}\n", to_hex(&sig.to_bytes())),
+        )
+        .unwrap();
+        key_fingerprint(key.verifying_key().as_bytes())
+    }
+
+    #[test]
+    fn sign_then_check_is_mine_and_writes_nothing() {
+        with_home("mine", |home| {
+            let f = doc(home);
+            assert_eq!(check_signature(&f).unwrap(), SigState::Missing);
+            assert!(!sig_path_for(&f).exists(), "checking must not create a .sig");
+            let name = sign(&f).unwrap();
+            assert!(name.ends_with(".sig"), "{name}");
+            let before = std::fs::read(sig_path_for(&f)).unwrap();
+            assert_eq!(check_signature(&f).unwrap(), SigState::Mine);
+            assert_eq!(std::fs::read(sig_path_for(&f)).unwrap(), before);
+        });
+    }
+
+    #[test]
+    fn changed_content_is_a_mismatch_and_is_not_signed_again() {
+        with_home("mismatch", |home| {
+            let f = doc(home);
+            sign(&f).unwrap();
+            std::fs::write(&f, "= Report\n\nChanged.\n").unwrap();
+            let before = std::fs::read(sig_path_for(&f)).unwrap();
+            assert_eq!(check_signature(&f).unwrap(), SigState::Mismatch);
+            assert_eq!(check_signature(&f).unwrap(), SigState::Mismatch);
+            assert_eq!(std::fs::read(sig_path_for(&f)).unwrap(), before, "no silent re-sign");
+        });
+    }
+
+    #[test]
+    fn a_signature_made_with_another_key_is_other_never_mine() {
+        with_home("forged", |home| {
+            let f = doc(home);
+            sign(&f).unwrap();
+            std::fs::write(&f, "= Report\n\nForged.\n").unwrap();
+            let fp = forged_sig(&f, "someone@elsewhere");
+            let before = std::fs::read(sig_path_for(&f)).unwrap();
+            match check_signature(&f).unwrap() {
+                SigState::Other { name, key } => {
+                    assert_eq!(name, "someone@elsewhere");
+                    assert_eq!(key, fp);
+                    assert_eq!(key.len(), 17);
+                }
+                other => panic!("expected Other: {other:?}"),
+            }
+            assert_eq!(std::fs::read(sig_path_for(&f)).unwrap(), before);
+        });
+    }
+
+    #[test]
+    fn with_no_key_file_a_valid_signature_is_other_and_no_key_is_made() {
+        with_home("nokey", |home| {
+            let f = doc(home);
+            forged_sig(&f, "someone@elsewhere");
+            assert!(!sign_key_path().exists());
+            assert!(matches!(check_signature(&f).unwrap(), SigState::Other { .. }));
+            assert!(!sign_key_path().exists(), "checking must not create sign.key");
+            // A damaged key file counts as no key
+            std::fs::create_dir_all(sign_key_path().parent().unwrap()).unwrap();
+            std::fs::write(sign_key_path(), b"short").unwrap();
+            assert!(matches!(check_signature(&f).unwrap(), SigState::Other { .. }));
+            assert_eq!(std::fs::read(sign_key_path()).unwrap(), b"short");
+        });
+    }
+
+    /// The `signer:` line decides nothing: editing it does not change a valid
+    /// signature of this PC, and the name is never returned for `Mine`
+    #[test]
+    fn editing_the_signer_line_of_my_own_signature_still_gives_mine() {
+        with_home("signer", |home| {
+            let f = doc(home);
+            sign(&f).unwrap();
+            let sp = sig_path_for(&f);
+            let txt = std::fs::read_to_string(&sp).unwrap();
+            let edited: Vec<String> = txt
+                .lines()
+                .map(|l| if l.starts_with("signer:") { "signer: boss@company".into() } else { l.to_string() })
+                .collect();
+            std::fs::write(&sp, edited.join("\n") + "\n").unwrap();
+            assert_eq!(check_signature(&f).unwrap(), SigState::Mine);
+        });
+    }
+
+    #[test]
+    fn damaged_sig_files_are_mismatches() {
+        with_home("damaged", |home| {
+            let f = doc(home);
+            let sp = sig_path_for(&f);
+            let good = {
+                sign(&f).unwrap();
+                std::fs::read_to_string(&sp).unwrap()
+            };
+            let pk_line = good.lines().find(|l| l.starts_with("pubkey:")).unwrap().to_string();
+            let sg_line = good.lines().find(|l| l.starts_with("sig:")).unwrap().to_string();
+            let cases: Vec<Vec<u8>> = vec![
+                b"garbage\n".to_vec(),
+                vec![0xff, 0xfe, 0x00, 0x80],
+                good.replace(&pk_line, "pubkey: abcd").into_bytes(),
+                good.replace(&pk_line, &format!("pubkey: {}", "zz".repeat(32))).into_bytes(),
+                good.replace(&sg_line, "sig: 00").into_bytes(),
+                good.replace(&sg_line, &format!("sig: {}", "zz".repeat(64))).into_bytes(),
+                Vec::new(),
+            ];
+            for c in cases {
+                std::fs::write(&sp, &c).unwrap();
+                assert_eq!(check_signature(&f).unwrap(), SigState::Mismatch, "{:?}", String::from_utf8_lossy(&c));
+                assert_eq!(std::fs::read(&sp).unwrap(), c, "checking must not write");
+            }
+        });
+    }
+
+    #[test]
+    fn the_name_of_the_signer_is_cleaned() {
+        with_home("name", |home| {
+            let f = doc(home);
+            forged_sig(&f, &format!("a\u{1b}[31mb\u{7}{}", "x".repeat(300)));
+            match check_signature(&f).unwrap() {
+                SigState::Other { name, .. } => {
+                    assert!(name.chars().all(|c| !c.is_control()), "{name:?}");
+                    assert_eq!(name.chars().count(), 64);
+                    assert!(name.starts_with("a[31mb"));
+                }
+                other => panic!("expected Other: {other:?}"),
+            }
+        });
+    }
+
+    #[test]
+    fn a_missing_file_cannot_be_read() {
+        with_home("read", |home| {
+            assert!(matches!(check_signature(&home.join("none.adoc")), Err(SignErr::Read(_))));
+            assert!(matches!(sign(&home.join("none.adoc")), Err(SignErr::Read(_))));
+        });
+    }
+
+    #[test]
+    fn signing_over_another_signature_replaces_it() {
+        with_home("replace", |home| {
+            let f = doc(home);
+            forged_sig(&f, "someone@elsewhere");
+            assert!(matches!(check_signature(&f).unwrap(), SigState::Other { .. }));
+            sign(&f).unwrap();
+            assert_eq!(check_signature(&f).unwrap(), SigState::Mine);
+            // Over a mismatch too
+            std::fs::write(&f, "= Report\n\nAgain.\n").unwrap();
+            assert_eq!(check_signature(&f).unwrap(), SigState::Mismatch);
+            sign(&f).unwrap();
+            assert_eq!(check_signature(&f).unwrap(), SigState::Mine);
+        });
     }
 }
 

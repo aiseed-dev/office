@@ -727,7 +727,7 @@ See the link:calc-manual.adoc[calc manual].
 |Encrypt the workbook (password) |Same |AES-256 (Agile). Checked against real Excel in both directions. Leave it empty and press Enter to cancel
 |Open a password-protected file |Same |Both Standard (2007) and Agile (2013+) open. If you forget the password, the file cannot be opened. There is no back door
 |Change or remove the password |Same |From the same button. It takes effect from the next save
-|Digital signature |Different |Not a signature line but a signature file placed beside the workbook (`name.xlsx.sig`, Ed25519). It detects tampering and proves who signed
+|Digital signature |Different |Not a signature line but a signature file placed beside the workbook (`name.xlsx.sig`, Ed25519). It detects that the workbook changed after this PC signed it. It does not prove who signed: a signature made with another key is reported as matching the content, with the name in the signature file shown as unconfirmed
 |Enable/disable macros, trusted locations |By design |Opening a file never runs code, so there is no moment to choose whether to enable it
 |When you receive an .xlsm |Different |VBA is not run. Extract it with olevba, convert it to Python with the AI, and check the result in the sandbox
 |Macro-virus worry |Different |A workbook does not carry code. A received file has no code, so someone else's code cannot run the moment it opens

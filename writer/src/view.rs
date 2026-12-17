@@ -1784,6 +1784,7 @@ impl Render for Writer {
             .children(sym_win)
             .children(tbl_panel)
             .children(dlg_panel)
+            .children(self.msg_panel(dk, cx))
             // The question before saving into a folder with a format of the same name
             .children(self.format_ask_panel(cx))
             .children(fl_panel)

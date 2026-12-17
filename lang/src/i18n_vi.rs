@@ -185,7 +185,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("chat_type_press_enter", "Trò chuyện: gõ rồi Enter để ghi lời nhắn (.chat.txt cạnh tài liệu)"),
     ("not_file_yet_save_first", "Chưa phải là tệp (hãy lưu trước)"),
     ("there_unsaved_changes_save_before", "Có thay đổi chưa lưu. Hãy lưu rồi mới ký"),
-    ("signature_valid_content_unchanged", "Chữ ký hợp lệ — nội dung không thay đổi kể từ khi {} ký"),
     ("signed_written_next_file", "Đã ký — ghi vào {} cạnh tệp (cách thức riêng; không hiện trong dòng chữ ký của Word. Nhấn lần nữa để kiểm chứng)"),
     ("signed_written_next_file_own", "Đã ký — ghi vào {} cạnh tệp (cách thức riêng; không hiện trong dòng chữ ký của Excel. Nhấn lần nữa để kiểm chứng)"),
     ("cant_write_signature", "Không ghi được chữ ký: {}"),
@@ -3125,4 +3124,9 @@ pub const TABLE: &[(&str, &str)] = &[
     ("sym_sp_dcquote", "Dấu nháy kép đóng"),
     ("more_symbols", "Thêm ký hiệu"),
     ("sym_tip", "Ký hiệu: {}"),
+    ("signature_mine_valid", "Chữ ký của máy này hợp lệ. Nội dung vẫn như lúc ký."),
+    ("signature_other_key", "Chữ ký khớp với nội dung, nhưng khóa đã ký không phải là khóa của máy này.\nTên \"{}\" chỉ là tên ghi trong tệp chữ ký và chưa được xác nhận (khóa {}).\nKý lại bằng khóa của máy này?"),
+    ("signature_mismatch", "Chữ ký không khớp. Nội dung đã thay đổi sau khi ký, hoặc tệp chữ ký đã bị sửa.\nKý lại bằng khóa của máy này?"),
+    ("signature_other_status", "Đây không phải chữ ký của máy này."),
+    ("signature_mismatch_status", "Chữ ký không khớp."),
 ];

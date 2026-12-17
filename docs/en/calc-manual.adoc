@@ -787,7 +787,7 @@ Every one starts with a person choosing, typing, or pressing. *Workbooks never c
 * *Suggest read-only*: marks the workbook so that the people who open it are asked to open it read-only. It cannot stop anyone from editing
 * *Backup interval* and *Recover*: see the File page. The interval is "never", 1, 5 or 10 minutes; the backup never overwrites the original
 * *Encrypt*: set a password and the next save is wrapped in *AES-256 (Agile, the Excel 2013+ default)*. Opens in Excel and LibreOffice. Clear the field and press Enter to stop encrypting. Opening prompts for the password (masked). *Reading accepts both Agile and the older AES-128 (2007 Standard)*
-* *Add digital signature*: a signature file next to the workbook (`name.xlsx.sig`, Ed25519). Press once: if a valid signature exists it reports; if missing or the content changed, it (re-)signs. Not the scheme that appears in Excel's signature line — tamper detection plus a name
+* *Add digital signature*: a signature file next to the workbook (`name.xlsx.sig`, Ed25519). With no signature file, it signs with this PC's key. With a signature file, it checks it and writes nothing. It detects that the file changed after this PC signed it. It does not prove who signed. A signature made with another key is reported as matching the content, but the key is not this PC's and the name written in the signature file is shown as unconfirmed. When the signature does not match, or comes from another key, a warning window reports it and asks whether to sign again with this PC's key. No leaves everything as it is. It is not the scheme that appears in Excel's signature line
 
 == Print and PDF
 

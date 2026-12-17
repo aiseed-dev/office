@@ -322,8 +322,15 @@ impl Host for Calc {
                     || face::ribbon::base().iter()
                         .flat_map(|t| t.cmds.iter())
                         .any(|c| c.id == id && c.ready && c.apps.sheet);
+                // The answers of the warning window, only while it asks a question
+                // (a macro socket has no `press`: it is not in `ops::MACRO_VERBS`)
+                if (id == "msg-yes" || id == "msg-no") && self.msg_yes.is_none() {
+                    return Some(ops::err("no question is open"));
+                }
                 if !aru
                     && id != "escape"
+                    && id != "msg-yes"
+                    && id != "msg-no"
                     && id != ui::notice::TRUST_ID
                     && id != ui::notice::CLOSE_ID
                     && !id.starts_with("md:")
@@ -434,6 +441,7 @@ impl Host for Calc {
                     ("quit_ask", self.quit_ask),
                     ("macros", self.macro_dlg.is_some()),
                     ("shape_sel", self.shape_sel.is_some()),
+                    ("msg_box", self.msg_box.is_some()),
                 ]
                 .iter()
                 .filter(|(_, on)| *on)
@@ -472,7 +480,7 @@ impl Host for Calc {
                     .to_json()
                 );
                 Some(format!(
-                    "{{\"ok\":true,\"keys_pending\":{},\"edit\":{edit},\"tab\":{},\"right_open\":{},\"right_face\":{},\"left_open\":{},\"cur\":{},\"pick\":{},\"open\":{},\"toggles\":{toggles},\"status\":{},\"dirty\":{},\"edits\":{},\"macro\":{}}}",
+                    "{{\"ok\":true,\"keys_pending\":{},\"edit\":{edit},\"tab\":{},\"right_open\":{},\"right_face\":{},\"left_open\":{},\"cur\":{},\"pick\":{},\"open\":{},\"toggles\":{toggles},\"status\":{},\"dirty\":{},\"edits\":{},\"macro\":{},\"msg\":{}}}",
                     self.keys_busy,
                     self.tab,
                     // **パネルの姿も出す**(2026-08-19)。無いと、点検の道具は
@@ -490,7 +498,16 @@ impl Host for Calc {
                     J::S(self.status.to_string()).to_json(),
                     self.dirty,
                     self.edits,
-                    self.macro_dlg.as_ref().map(|d| d.state_json()).unwrap_or_else(|| "null".into())
+                    self.macro_dlg.as_ref().map(|d| d.state_json()).unwrap_or_else(|| "null".into()),
+                    // The warning window: its text, and whether it asks a question (Yes / No)
+                    match &self.msg_box {
+                        Some(t) => format!(
+                            "{{\"text\":{},\"yes_no\":{}}}",
+                            J::S(t.clone()).to_json(),
+                            self.msg_yes.is_some()
+                        ),
+                        None => "null".into(),
+                    }
                 ))
             }
             _ => None,

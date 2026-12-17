@@ -185,7 +185,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("chat_type_press_enter", "채팅: 입력하고 Enter로 메시지 남기기(문서 옆의 .chat.txt)"),
     ("not_file_yet_save_first", "아직 파일이 아닙니다(먼저 저장하세요)"),
     ("there_unsaved_changes_save_before", "저장하지 않은 변경 사항이 있습니다. 저장한 후 서명하세요"),
-    ("signature_valid_content_unchanged", "서명이 유효합니다 — {}이(가) 서명했을 때 그대로의 내용입니다"),
     ("signed_written_next_file", "서명했습니다 — 옆의 {}에 기록(자체 방식. Word의 서명란에는 나오지 않습니다. 다시 누르면 검증합니다)"),
     ("signed_written_next_file_own", "서명했습니다 — 옆의 {}에 기록(자체 방식. Excel의 서명란에는 나오지 않습니다. 다시 누르면 검증합니다)"),
     ("cant_write_signature", "서명을 둘 수 없습니다: {}"),
@@ -3125,4 +3124,9 @@ pub const TABLE: &[(&str, &str)] = &[
     ("sym_sp_dcquote", "오른쪽 큰따옴표"),
     ("more_symbols", "기호 더 보기"),
     ("sym_tip", "기호: {}"),
+    ("signature_mine_valid", "이 PC의 서명은 유효합니다. 내용은 서명했을 때와 같습니다."),
+    ("signature_other_key", "서명은 내용과 일치합니다. 하지만 서명한 키는 이 PC의 키가 아닙니다.\n이름 \"{}\"은(는) 서명 파일에 적혀 있을 뿐 확인되지 않았습니다(키 {}).\n이 PC의 키로 다시 서명하시겠습니까?"),
+    ("signature_mismatch", "서명이 일치하지 않습니다. 서명한 후에 내용이 바뀌었거나 서명 파일이 변경되었습니다.\n이 PC의 키로 다시 서명하시겠습니까?"),
+    ("signature_other_status", "이 PC의 서명이 아닙니다."),
+    ("signature_mismatch_status", "서명이 일치하지 않습니다."),
 ];

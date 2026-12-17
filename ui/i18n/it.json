@@ -182,7 +182,6 @@
  "chat_type_press_enter": "Chat: digitare e premere Enter per lasciare un messaggio (.chat.txt accanto al documento)",
  "not_file_yet_save_first": "Non è ancora un file (salvare prima)",
  "there_unsaved_changes_save_before": "Ci sono modifiche non salvate; salvare prima di firmare",
- "signature_valid_content_unchanged": "La firma è valida — il contenuto è quello di quando {} ha firmato",
  "signed_written_next_file": "Firmato — annotato in {} accanto al file (schema proprio; non compare nella riga della firma di Word. Premere di nuovo per verificare)",
  "signed_written_next_file_own": "Firmato — annotato in {} accanto al file (schema proprio; non compare nella riga della firma di Excel. Premere di nuovo per verificare)",
  "cant_write_signature": "Impossibile scrivere la firma: {}",
@@ -3277,5 +3276,10 @@
  "sym_sp_doquote": "Virgolette doppie di apertura",
  "sym_sp_dcquote": "Virgolette doppie di chiusura",
  "more_symbols": "Altri simboli",
- "sym_tip": "Simbolo: {}"
+ "sym_tip": "Simbolo: {}",
+ "signature_mine_valid": "La firma di questo PC è valida. Il contenuto è quello di quando è stato firmato.",
+ "signature_other_key": "La firma corrisponde al contenuto, ma la chiave che ha firmato non è la chiave di questo PC.\nIl nome «{}» è solo quello scritto nel file della firma e non è confermato (chiave {}).\nFirmare di nuovo con la chiave di questo PC?",
+ "signature_mismatch": "La firma non corrisponde. Il contenuto è cambiato dopo la firma, oppure il file della firma è stato modificato.\nFirmare di nuovo con la chiave di questo PC?",
+ "signature_other_status": "La firma non è di questo PC.",
+ "signature_mismatch_status": "La firma non corrisponde."
 }

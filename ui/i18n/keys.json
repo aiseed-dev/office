@@ -732,10 +732,6 @@
   "kind": "msg"
  },
  {
-  "key": "signature_valid_content_unchanged",
-  "kind": "msg"
- },
- {
   "key": "signed_written_next_file",
   "kind": "msg"
  },
@@ -13085,6 +13081,26 @@
  },
  {
   "key": "sym_tip",
+  "kind": "msg"
+ },
+ {
+  "key": "signature_mine_valid",
+  "kind": "msg"
+ },
+ {
+  "key": "signature_other_key",
+  "kind": "msg"
+ },
+ {
+  "key": "signature_mismatch",
+  "kind": "msg"
+ },
+ {
+  "key": "signature_other_status",
+  "kind": "msg"
+ },
+ {
+  "key": "signature_mismatch_status",
   "kind": "msg"
  }
 ]

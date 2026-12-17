@@ -182,7 +182,6 @@
  "chat_type_press_enter": "Discussion : tapez puis Enter pour laisser un message (.chat.txt à côté du document)",
  "not_file_yet_save_first": "Pas encore de fichier (enregistrez d'abord)",
  "there_unsaved_changes_save_before": "Des modifications ne sont pas enregistrées ; enregistrez avant de signer",
- "signature_valid_content_unchanged": "La signature est valide — le contenu n'a pas changé depuis la signature de {}",
  "signed_written_next_file": "Signé — consigné dans {} à côté du fichier (schéma maison ; n'apparaît pas dans la ligne de signature de Word. Appuyez de nouveau pour vérifier)",
  "signed_written_next_file_own": "Signé — consigné dans {} à côté du fichier (schéma maison ; n'apparaît pas dans la ligne de signature de Excel. Appuyez de nouveau pour vérifier)",
  "cant_write_signature": "Impossible d'écrire la signature : {}",
@@ -3277,5 +3276,10 @@
  "sym_sp_doquote": "Guillemet double ouvrant",
  "sym_sp_dcquote": "Guillemet double fermant",
  "more_symbols": "Plus de symboles",
- "sym_tip": "Symbole : {}"
+ "sym_tip": "Symbole : {}",
+ "signature_mine_valid": "La signature de ce PC est valide. Le contenu est tel qu'il était à la signature.",
+ "signature_other_key": "La signature correspond au contenu, mais la clé qui a signé n'est pas la clé de ce PC.\nLe nom « {} » figure seulement dans le fichier de signature et n'est pas confirmé (clé {}).\nSigner à nouveau avec la clé de ce PC ?",
+ "signature_mismatch": "La signature ne correspond pas. Le contenu a changé après la signature, ou le fichier de signature a été modifié.\nSigner à nouveau avec la clé de ce PC ?",
+ "signature_other_status": "La signature n'est pas celle de ce PC.",
+ "signature_mismatch_status": "La signature ne correspond pas."
 }

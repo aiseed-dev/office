@@ -3801,7 +3801,7 @@ impl Calc {
     /// Esc の中身。窓を要らないので、受け口の「押す」(`press` の id `escape`)からも呼べる
     pub fn cancel_now(&mut self, cx: &mut Context<Self>) {
         // The warning window closes with Esc
-        if self.msg_box.take().is_some() {
+        if self.close_msg() {
             cx.notify();
             return;
         }

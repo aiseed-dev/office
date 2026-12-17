@@ -8,19 +8,31 @@ It is in the Protection tab.
 
 It places a signature file next to the file. Its name is `document.docx.sig`. The method is Ed25519.
 
-When you press it, it reports that the signature is valid if it is.
-If there is no signature, or if the content has changed, it signs again.
+If there is no signature file, it signs with this PC's key.
+If there is one, it only checks it and writes nothing.
+
+* If the signature is made with this PC's key and the content is as it was when signed, it reports that the signature is valid.
+* If the signature matches the content but was made with another key, it reports that the key is not this PC's key. The name written in the signature file is shown as an unconfirmed name, with the first 16 digits of the key.
+* If the signature does not match, it reports that the content changed after signing, or that the signature file was changed.
+
+With another key, or with a signature that does not match, a warning window reports it and asks whether to sign again with this PC's key.
+Yes signs again with this PC's key.
+No, Enter, Esc and the close button leave everything as it is.
 
 The signing key is created automatically in `~/.config/aiseed-office/sign.key`.
+Checking alone never creates a key.
 
-*What it really provides is detection of tampering and proof of the name.* It is not the method that appears in Word's signature line.
+*It detects that the file changed after it was signed. It does not prove who signed.* It is not the method that appears in Word's signature line.
 
 You cannot press it before the file is saved. Save it as a file first.
 If you have changed the file and not saved, it also asks you to save first.
 
 == Dialog
 
-(No dialog opens.)
+A warning window opens only when the signature does not match or was made with another key.
+It has the report and the question "Sign again with this PC's key?".
+The buttons are Yes and No, and the default is No.
+The close button does the same as No.
 
 == From a program
 

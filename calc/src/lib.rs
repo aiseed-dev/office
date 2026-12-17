@@ -43,6 +43,7 @@ mod util;
 mod thinbar;
 mod popups;
 mod msgbox;
+pub(crate) use msgbox::MsgYes;
 pub(crate) use util::*;
 mod py;
 pub(crate) use py::*;
@@ -248,6 +249,8 @@ pub struct Calc {
     pub(crate) more_open: bool,
     /// The text of Euro-Office's warning window, when one is open (see `msgbox.rs`)
     pub(crate) msg_box: Option<String>,
+    /// What Yes does when the warning window asks a question (None: it only has OK)
+    pub(crate) msg_yes: Option<msgbox::MsgYes>,
     /// The drop-downs open at the last press / last frame (see `popups.rs`)
     pop_press: Option<(popups::PopState, bool)>,
     pop_prev: popups::PopState,

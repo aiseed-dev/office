@@ -182,7 +182,6 @@
  "chat_type_press_enter": "Chat: escreva e prima Enter para deixar um recado (.chat.txt ao lado do documento)",
  "not_file_yet_save_first": "Ainda não é um ficheiro (guarde primeiro)",
  "there_unsaved_changes_save_before": "Há alterações por guardar. Guarde antes de assinar",
- "signature_valid_content_unchanged": "A assinatura é válida — o conteúdo está tal como {} o assinou",
  "signed_written_next_file": "Assinado — anotado em {} ao lado do ficheiro (esquema próprio. Não aparece na linha de assinatura do Word. Prima outra vez para conferir)",
  "signed_written_next_file_own": "Assinado — anotado em {} ao lado do ficheiro (esquema próprio. Não aparece na linha de assinatura do Excel. Prima outra vez para conferir)",
  "cant_write_signature": "Não é possível gravar a assinatura: {}",
@@ -3277,5 +3276,10 @@
  "sym_sp_doquote": "Aspas duplas de abertura",
  "sym_sp_dcquote": "Aspas duplas de fecho",
  "more_symbols": "Mais símbolos",
- "sym_tip": "Símbolo: {}"
+ "sym_tip": "Símbolo: {}",
+ "signature_mine_valid": "A assinatura deste PC é válida. O conteúdo é o mesmo de quando foi assinado.",
+ "signature_other_key": "A assinatura corresponde ao conteúdo, mas a chave que assinou não é a chave deste PC.\nO nome «{}» consta apenas no ficheiro da assinatura e não está confirmado (chave {}).\nAssinar de novo com a chave deste PC?",
+ "signature_mismatch": "A assinatura não corresponde. O conteúdo mudou depois de assinado, ou o ficheiro da assinatura foi alterado.\nAssinar de novo com a chave deste PC?",
+ "signature_other_status": "A assinatura não é deste PC.",
+ "signature_mismatch_status": "A assinatura não corresponde."
 }

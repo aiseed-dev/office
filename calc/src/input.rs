@@ -1414,7 +1414,7 @@ impl Calc {
 
     pub(crate) fn a_enter(&mut self, _: &ui::Enter, _: &mut Window, cx: &mut Context<Self>) {
         // The warning window closes with Enter
-        if self.msg_box.take().is_some() {
+        if self.close_msg() {
             cx.notify();
             return;
         }

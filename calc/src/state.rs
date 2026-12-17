@@ -540,6 +540,7 @@ impl Calc {
             status_seen: None,
             notes: Vec::new(),
             dirty: false,
+            msg_yes: None,
             tab: 1, // ファイルは全面ページになったので、開きはホーム
             prev_tab: 1,
             hover_hint: None,

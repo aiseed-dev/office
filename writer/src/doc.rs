@@ -379,6 +379,8 @@ impl Writer {
             sd_naming: false,
             quit_ask: false,
             fmt_ask: None,
+            msg_box: None,
+            msg_yes: None,
             folder_notice_closed: None,
             rb_open: false,
             rb_ed: Editor::new(""),

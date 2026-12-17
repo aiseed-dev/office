@@ -182,7 +182,6 @@
  "chat_type_press_enter": "Chat: type and press Enter to leave a message (.chat.txt next to the document)",
  "not_file_yet_save_first": "Not a file yet (save first)",
  "there_unsaved_changes_save_before": "There are unsaved changes; save before signing",
- "signature_valid_content_unchanged": "The signature is valid — the content is unchanged since {} signed it",
  "signed_written_next_file": "Signed — written to {} next to the file (our own scheme; it does not appear in Word's signature line. Press again to verify)",
  "signed_written_next_file_own": "Signed — written to {} next to the file (our own scheme; it does not appear in Excel's signature line. Press again to verify)",
  "cant_write_signature": "Can't write the signature: {}",
@@ -3277,5 +3276,10 @@
  "sym_sp_doquote": "Double Opening Quote",
  "sym_sp_dcquote": "Double Closing Quote",
  "more_symbols": "More symbols",
- "sym_tip": "Symbol: {}"
+ "sym_tip": "Symbol: {}",
+ "signature_mine_valid": "This PC's signature is valid. The content is as it was when signed.",
+ "signature_other_key": "The signature matches the content, but the key that signed is not this PC's key.\nThe name \"{}\" is only what the signature file says and is not confirmed (key {}).\nSign again with this PC's key?",
+ "signature_mismatch": "The signature does not match. The content changed after it was signed, or the signature file was changed.\nSign again with this PC's key?",
+ "signature_other_status": "The signature is not this PC's.",
+ "signature_mismatch_status": "The signature does not match."
 }

@@ -87,6 +87,9 @@ impl Writer {
     pub fn run_pressed(&mut self, id: &str, cx: &mut Context<Self>) {
         if id == "escape" {
             self.cancel_now(cx)
+        } else if id == "msg-yes" || id == "msg-no" {
+            self.answer_msg(id == "msg-yes");
+            cx.notify();
         } else if id == ui::notice::TRUST_ID {
             self.trust_open_folder(cx)
         } else if id == ui::notice::CLOSE_ID {
@@ -207,7 +210,12 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
                     || face::ribbon::base().iter()
                         .flat_map(|t| t.cmds.iter())
                         .any(|c| c.id == id && c.ready && c.apps.doc);
-                if !aru && id != "escape" {
+                // The answers of the warning window, only while it asks a question
+                // (a macro socket has no `press`: it is not in `ops::MACRO_VERBS`)
+                if (id == "msg-yes" || id == "msg-no") && w.msg_yes.is_none() {
+                    return ops::err("no question is open");
+                }
+                if !aru && id != "escape" && id != "msg-yes" && id != "msg-no" {
                     return ops::err(&format!("no such ready button on the document: {id}"));
                 }
                 w.press = Some(id);
@@ -230,6 +238,7 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
                 ("shape_sel", w.shape_sel.is_some()),
                 ("list", w.open_list.is_some()),
                 ("macros", w.macro_dlg.is_some()),
+                ("msg_box", w.msg_box.is_some()),
             ]
             .iter()
             .filter(|(_, on)| *on)
@@ -237,7 +246,7 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
             .collect();
             let open: Vec<String> = open.iter().map(|k| q(k)).collect();
             ok(&format!(
-                "\"status\":{},\"tab\":{},\"open\":[{}],\"list\":{},\"hf_caret\":{},\"hf_band\":[{:.2},{:.2}],\"macro\":{}",
+                "\"status\":{},\"tab\":{},\"open\":[{}],\"list\":{},\"hf_caret\":{},\"hf_band\":[{:.2},{:.2}],\"macro\":{},\"msg\":{}",
                 q(w.status.as_ref()),
                 w.ribbon_tab(),
                 open.join(","),
@@ -245,7 +254,12 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
                 w.hf_caret().map_or("null".to_string(), |(x, y, pt)| format!("[{x:.2},{y:.2},{pt:.1}]")),
                 w.hf_band(w.hf_page.min(w.page_offsets.len().max(1) - 1)).0,
                 w.hf_band(w.hf_page.min(w.page_offsets.len().max(1) - 1)).1,
-                w.macro_dlg.as_ref().map(|d| d.state_json()).unwrap_or_else(|| "null".into())
+                w.macro_dlg.as_ref().map(|d| d.state_json()).unwrap_or_else(|| "null".into()),
+                // The warning window: its text, and whether it asks a question (Yes / No)
+                match &w.msg_box {
+                    Some(t) => format!("{{\"text\":{},\"yes_no\":{}}}", q(t), w.msg_yes.is_some()),
+                    None => "null".into(),
+                }
             ))
         }
         "status" => {

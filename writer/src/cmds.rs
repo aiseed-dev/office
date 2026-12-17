@@ -1367,13 +1367,14 @@ impl Writer {
             // 開くだけ残す」)。writer が保存するのは adoc で、zip では
             // ないので包めない。パスワード付きの docx を開く道は
             // `pw_commit` の側に残っている
-            // デジタル署名。**隣の .sig への添え書き**(Ed25519)。
-            // Word の署名欄には出ない独自方式 — そう言って出す。
-            // 有効なら報告だけ、無効・未署名なら(作り直して)署名する
+            // Digital signature: a `.sig` file beside the file (Ed25519). It does not
+            // appear in Word's signature line, and it says so. It detects that the
+            // content changed after this PC signed it; it does not prove who signed
+            // (decided 2026-12-17). Checking never writes. A signature that is not
+            // this PC's valid one is replaced only after the warning window is
+            // answered with Yes (`MsgYes::SignOver`).
             "prot-sign" => {
-                // **署名の中身は ops に1本**(2026-08-21)。前は同じ 40 行を
-                // calc と2つ持っていて、文言だけがずれていました。
-                // ここに残すのは訳の要る文言だけです
+                // The work is in `ops` once (2026-08-21); only the texts stay here
                 let Some(p) = self.path.clone() else {
                     self.status =
                         ui::t!("not_file_yet_save_first").into();
@@ -1384,25 +1385,27 @@ impl Writer {
                         ui::t!("there_unsaved_changes_save_before").into();
                     return;
                 }
-                self.status = match ops::sign_or_verify(&p) {
-                    Ok(ops::Signed::Verified(signer)) => {
-                        ui::tf!("signature_valid_content_unchanged", signer)
+                match ops::check_signature(&p) {
+                    Ok(ops::SigState::Missing) => self.sign_file(&p),
+                    Ok(ops::SigState::Mine) => {
+                        self.status = ui::t!("signature_mine_valid").into();
                     }
-                    // **アプリの名前は差し込みにしない。** トルコ語の所有格は
-                    // 語尾が変わり(Word'ün / Excel'in)、差し込みでは正しく
-                    // 書けません。表とは別の文にして、各言語は同じ文の
-                    // 製品名だけを差し替えます
-                    Ok(ops::Signed::Wrote(name)) => ui::tf!(
-                        "signed_written_next_file",
-                        name
-                    ),
-                    Err(ops::SignErr::Read(e)) => ui::tf!("cant_read", e),
-                    Err(ops::SignErr::Write(e)) => ui::tf!("cant_write_signature", e),
+                    Ok(ops::SigState::Other { name, key }) => {
+                        self.status = ui::t!("signature_other_status").into();
+                        self.ask(ui::tf!("signature_other_key", name, key), MsgYes::SignOver(p));
+                    }
+                    Ok(ops::SigState::Mismatch) => {
+                        self.status = ui::t!("signature_mismatch_status").into();
+                        self.ask(ui::t!("signature_mismatch").to_string(), MsgYes::SignOver(p));
+                    }
+                    Err(ops::SignErr::Read(e)) => self.status = ui::tf!("cant_read", e).into(),
+                    Err(ops::SignErr::Write(e)) => {
+                        self.status = ui::tf!("cant_write_signature", e).into()
+                    }
                     Err(ops::SignErr::Key(e)) => {
-                        ui::tf!("cant_sign", key_err_msg(e))
+                        self.status = ui::tf!("cant_sign", key_err_msg(e)).into()
                     }
                 }
-                .into();
             }
             // クリップボード(リボンから。Ctrl+C/X/V と同じ実体)
             "copy" | "cut" => {

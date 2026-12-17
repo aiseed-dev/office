@@ -659,6 +659,9 @@ impl Calc {
             self.press_option(opt, cx);
         } else if id == "escape" {
             self.cancel_now(cx)
+        } else if id == "msg-yes" || id == "msg-no" {
+            self.answer_msg(id == "msg-yes");
+            cx.notify();
         } else if id == ui::notice::TRUST_ID {
             self.trust_open_folder(cx)
         } else if id == ui::notice::CLOSE_ID {

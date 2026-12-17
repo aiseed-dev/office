@@ -11603,3 +11603,85 @@ mod keystroke_tests {
         });
     }
 }
+
+#[cfg(test)]
+mod sign_press_again_tests {
+    use crate::*;
+
+    /// A signature that is not this PC's valid one is reported in a warning window with Yes
+    /// and No. Checking writes nothing; only Yes signs. No, Enter and Esc leave everything as it is.
+    #[gpui::test]
+    fn signing_over_another_signature_asks_first(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        let dir = std::env::temp_dir().join(format!("calc-sign-ask-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("book.bin");
+        std::fs::write(&f, b"first content").unwrap();
+        c.update(cx, |this, cx| {
+            this.path = Some(f.clone());
+            this.dirty = false;
+            let sig = ops::sig_path_for(&f);
+            // No signature yet: it signs at once, with no window
+            this.run_cmd("prot-sign", cx);
+            assert_eq!(ops::check_signature(&f).unwrap(), ops::SigState::Mine);
+            assert!(this.msg_box.is_none());
+            // A signature that is this PC's and valid only reports
+            this.run_cmd("prot-sign", cx);
+            assert!(this.msg_box.is_none());
+            // The content changes: the window asks, and nothing is written
+            std::fs::write(&f, b"changed content").unwrap();
+            let before = std::fs::read(&sig).unwrap();
+            this.run_cmd("prot-sign", cx);
+            assert!(this.msg_box.as_deref().is_some_and(|t| t.contains('\n')), "the window has the lines");
+            assert!(this.msg_yes.is_some());
+            assert_eq!(std::fs::read(&sig).unwrap(), before, "checking must not sign");
+            // No
+            this.answer_msg(false);
+            assert!(this.msg_box.is_none() && this.msg_yes.is_none());
+            assert_eq!(std::fs::read(&sig).unwrap(), before);
+            // Enter and Esc close it as No
+            this.run_cmd("prot-sign", cx);
+            assert!(this.close_msg());
+            assert!(this.msg_box.is_none() && this.msg_yes.is_none());
+            assert_eq!(std::fs::read(&sig).unwrap(), before);
+            // Yes signs, and the next check says it is this PC's
+            this.run_cmd("prot-sign", cx);
+            this.answer_msg(true);
+            assert!(this.msg_box.is_none());
+            assert_eq!(ops::check_signature(&f).unwrap(), ops::SigState::Mine, "{}", this.status);
+            // A signature that verifies with another key (here: this PC has no key) asks too
+            std::fs::remove_file(ops::sign_key_path()).unwrap();
+            assert!(matches!(ops::check_signature(&f).unwrap(), ops::SigState::Other { .. }));
+            let before = std::fs::read(&sig).unwrap();
+            this.run_cmd("prot-sign", cx);
+            assert!(this.msg_yes.is_some());
+            assert_eq!(std::fs::read(&sig).unwrap(), before);
+            assert!(!ops::sign_key_path().exists(), "asking must not make the key");
+            this.answer_msg(false);
+            assert_eq!(std::fs::read(&sig).unwrap(), before);
+            this.run_cmd("prot-sign", cx);
+            this.answer_msg(true);
+            assert_eq!(ops::check_signature(&f).unwrap(), ops::SigState::Mine);
+            // A script sees the window in `ui_state` and answers it with `press`
+            std::fs::write(&f, b"changed again").unwrap();
+            this.run_cmd("prot-sign", cx);
+            let st = ops::handle(this, r#"{"cmd":"ui_state"}"#);
+            assert!(st.contains("\"msg_box\"") && st.contains("\"yes_no\":true"), "{st}");
+            let r = ops::handle(this, r#"{"cmd":"press","id":"msg-no"}"#);
+            assert!(r.contains("true"), "{r}");
+            this.run_pressed("msg-no", cx);
+            assert!(this.msg_box.is_none());
+            // With no question open, the answer ids are refused
+            let r = ops::handle(this, r#"{"cmd":"press","id":"msg-yes"}"#);
+            assert!(r.contains("no question"), "{r}");
+            this.run_cmd("prot-sign", cx);
+            ops::handle(this, r#"{"cmd":"press","id":"msg-yes"}"#);
+            this.run_pressed("msg-yes", cx);
+            assert_eq!(ops::check_signature(&f).unwrap(), ops::SigState::Mine);
+            // Answering with no window open does nothing
+            this.answer_msg(true);
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

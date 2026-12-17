@@ -836,6 +836,11 @@ impl Writer {
 
     /// Esc の中身。窓を要らないので、受け口の「押す」(`press` の id `escape`)からも呼べる
     pub fn cancel_now(&mut self, cx: &mut Context<Self>) {
+        // The warning window closes with Esc (the answer is No)
+        if self.close_msg() {
+            cx.notify();
+            return;
+        }
         // The macros dialog: Esc closes the window on top, then the dialog
         if self.macro_dlg.is_some() {
             self.macro_key_escape(cx);
@@ -1469,6 +1474,11 @@ impl Writer {
         std::ptr::eq(self.editor_ref(), &self.ed)
     }
     pub(crate) fn enter(&mut self, _: &ui::Enter, _: &mut Window, cx: &mut Context<Self>) {
+        // The warning window closes with Enter: the answer is No, the safe one
+        if self.close_msg() {
+            cx.notify();
+            return;
+        }
         if self.symbol_enter(cx) {
             cx.notify();
             return;
