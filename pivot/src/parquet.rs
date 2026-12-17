@@ -81,7 +81,7 @@ fn grouped(n: u64) -> String {
     let s = n.to_string();
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);
@@ -92,7 +92,7 @@ fn grouped(n: u64) -> String {
 /// The error text of a file that expands to more than the limit, in the words of
 /// `book::zipguard::too_big()`
 pub fn too_big(limit: u64) -> String {
-    let size = if limit % (1 << 30) == 0 {
+    let size = if limit.is_multiple_of(1 << 30) {
         format!("{} GiB", limit >> 30)
     } else {
         format!("{} バイト", grouped(limit))
@@ -449,7 +449,7 @@ impl<'a> Walk<'a> {
                 self.skip(1)?;
                 F::Other
             }
-            4 | 5 | 6 => F::Int(self.zigzag()?),
+            4..=6 => F::Int(self.zigzag()?),
             7 => {
                 self.skip(8)?;
                 F::Other
