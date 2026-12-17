@@ -30,6 +30,8 @@ ooxml = { path = "../ooxml" }
 odt = { path = "../odt" }
 paper = { path = "../paper" }
 kumihan = { path = "../engine" }
+# The only code that fetches a picture of a document from the web (the setting "web")
+webget = { path = "../webget" }
 pyo3 = { version = "0.29", features = ["abi3-py310"] }
 # Tables to and from Python through the Arrow C stream (`__arrow_c_stream__`,
 # src/arrow.rs). The same crate the engine's polars already carries; its

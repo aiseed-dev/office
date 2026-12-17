@@ -316,10 +316,14 @@ const MAX_PNG_SIDE: u32 = 4096;
 /// Options for drawing an SVG that came from outside. An SVG may name a file in
 /// `<image href="...">`, and usvg's default would read it from disk (any path, even
 /// `/dev/zero` or a FIFO), and the picture would then leave the machine when the user saves.
-/// So files are never read; an image embedded as a `data:` URL still works.
-fn options_without_files() -> resvg::usvg::Options<'static> {
+/// So files are never read; an image embedded as a `data:` URL still works. `refused` is
+/// increased each time the SVG names a file that was not read.
+fn options_counting_refusals(refused: std::sync::Arc<std::sync::atomic::AtomicUsize>) -> resvg::usvg::Options<'static> {
     let mut opt = resvg::usvg::Options::default();
-    opt.image_href_resolver.resolve_string = Box::new(|_, _| None);
+    opt.image_href_resolver.resolve_string = Box::new(move |_, _| {
+        refused.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        None
+    });
     opt
 }
 
@@ -328,8 +332,16 @@ fn options_without_files() -> resvg::usvg::Options<'static> {
 /// (96dpi 相当)で、PNG 自体は scale 倍で描く — 拡大しても粗くならない。
 /// 紙に貼るものなので下地は白(透過を PDF の RGB 化で黒く潰さない)。
 pub fn svg_to_png(data: &[u8], scale: f32) -> Result<(Vec<u8>, u32, u32), String> {
+    svg_to_png_counting(data, scale).map(|(png, _)| png)
+}
+
+/// [`svg_to_png`] that also says how many files the SVG named (`<image href="file.png">`) and
+/// that were not read, so that the caller can tell the user. An image embedded as a `data:` URL
+/// is not counted.
+pub fn svg_to_png_counting(data: &[u8], scale: f32) -> Result<((Vec<u8>, u32, u32), usize), String> {
     use resvg::{tiny_skia, usvg};
-    let tree = usvg::Tree::from_data(data, &options_without_files())
+    let refused = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let tree = usvg::Tree::from_data(data, &options_counting_refusals(refused.clone()))
         .map_err(|e| format!("SVG が読めません: {e}"))?;
     let size = tree.size();
     let (w, h) = (size.width(), size.height());
@@ -348,7 +360,7 @@ pub fn svg_to_png(data: &[u8], scale: f32) -> Result<(Vec<u8>, u32, u32), String
         &mut pixmap.as_mut(),
     );
     let png = pixmap.encode_png().map_err(|e| e.to_string())?;
-    Ok((png, w.round() as u32, h.round() as u32))
+    Ok(((png, w.round() as u32, h.round() as u32), refused.load(std::sync::atomic::Ordering::SeqCst)))
 }
 
 /// The result of opening something outside the app. The caller uses it to
@@ -1186,6 +1198,19 @@ mod svg_tests {
         let img = resvg::tiny_skia::Pixmap::decode_png(&png).unwrap();
         let c = img.pixel(10, 10).unwrap();
         assert_eq!([c.red(), c.green(), c.blue(), c.alpha()], [255, 255, 255, 255], "the file was read");
+    }
+
+    #[test]
+    fn the_files_an_svg_named_and_were_not_read_are_counted() {
+        let (_, none) = super::svg_to_png_counting(svg_with_image("/etc/hostname").as_bytes(), 1.0).unwrap();
+        assert_eq!(none, 1);
+        let two = r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="40" height="20"><image width="4" height="4" xlink:href="a.png"/><image width="4" height="4" xlink:href="b/c.png"/></svg>"#;
+        assert_eq!(super::svg_to_png_counting(two.as_bytes(), 1.0).unwrap().1, 2);
+        // An embedded image and an SVG without images count nothing
+        let href = format!("data:image/png;base64,{}", b64(&red_png()));
+        assert_eq!(super::svg_to_png_counting(svg_with_image(&href).as_bytes(), 1.0).unwrap().1, 0);
+        let plain = br##"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"/></svg>"##;
+        assert_eq!(super::svg_to_png_counting(plain, 1.0).unwrap().1, 0);
     }
 
     #[test]

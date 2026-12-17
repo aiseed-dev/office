@@ -23,6 +23,8 @@ const SEL_DROP_PIC: f32 = -0.10;
 
 impl Render for Writer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // The web pictures of a document just opened are fetched in the background
+        self.web_start(cx);
         // Only one drop-down stays open: the one opened last wins
         self.popups_settle();
         let anchor = self.zoom_anchor();

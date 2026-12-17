@@ -1881,9 +1881,10 @@ class Doc(NoStrayAttributes):
         ``images`` is for an ``.adoc`` or ``.md`` file: where the pictures it
         names are loaded from. ``"folder"`` reads only the folder of the file and
         below it, ``"computer"`` (the default) also reads a path with ``..`` or an
-        absolute path, and ``"network"`` also reads ``\\\\server\\share\\...``.
-        Only ordinary files up to 256 MB are read, and ``http://`` and
-        ``https://`` never. Another word raises ``ValueError``.
+        absolute path, ``"network"`` also reads ``\\\\server\\share\\...``, and
+        ``"web"`` also fetches ``http://`` and ``https://`` pictures (Python waits
+        for them; at most 60 seconds for all of them). Only ordinary files up to
+        256 MB are read. Another word raises ``ValueError``.
         """
         if path is not None:
             self._d = _doc.Doc.open(str(path), lang, images)

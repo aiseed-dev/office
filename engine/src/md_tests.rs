@@ -448,7 +448,7 @@ fn pictures_are_loaded_from_the_folder_of_the_file() {
     let mut d = read(src);
     let notes = crate::adoc::load_images(&mut d, &dir, 150.0, None, Default::default());
     assert_eq!(notes.len(), 2, "{notes:?}");
-    assert!(notes[1].contains("ネットワーク"), "{notes:?}");
+    assert!(notes[1].contains("Web の絵は読み込みません") && notes[1].contains("画像を読み込む場所"), "{notes:?}");
     let ps: Vec<_> = d.paragraphs().collect();
     let im = &ps[0].images_new[0];
     assert_eq!(im.bytes.len(), png.len());
@@ -549,13 +549,15 @@ mod image_from {
     #[test]
     fn the_setting_words_round_trip() {
         assert_eq!(ImageFrom::default(), ImageFrom::Computer);
-        for v in [ImageFrom::Folder, ImageFrom::Computer, ImageFrom::Network] {
+        for v in [ImageFrom::Folder, ImageFrom::Computer, ImageFrom::Network, ImageFrom::Web] {
             assert_eq!(ImageFrom::parse(v.key()), Some(v));
         }
+        assert_eq!(ImageFrom::Web.key(), "web");
         assert_eq!(ImageFrom::parse(" Network "), Some(ImageFrom::Network));
         assert_eq!(ImageFrom::parse("FOLDER"), Some(ImageFrom::Folder));
         assert_eq!(ImageFrom::parse(""), None);
-        assert_eq!(ImageFrom::parse("web"), None);
+        assert_eq!(ImageFrom::parse(" WEB "), Some(ImageFrom::Web));
+        assert_eq!(ImageFrom::parse("internet"), None);
     }
 
     #[test]
@@ -664,6 +666,146 @@ mod image_from {
         let n = load_images_with(&mut d, &dir, 150.0, None, ImageFrom::Folder, 1 << 20);
         assert!(n.is_empty(), "{n:?}");
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // ---- web: the engine fetches nothing; it leaves the pictures and fills them later ----
+
+    use crate::adoc::{fill_web_images, pending_web_urls};
+    use std::collections::HashMap;
+
+    /// A document that names the web pictures `a`, `b` and `a` again
+    /// and a local picture that is missing
+    fn web_doc() -> crate::Document {
+        let text = "image::https://example.com/a.png[First]\n\nimage::http://example.com/b.png[]\n\n\
+                    image::https://example.com/a.png[Again]\n\nimage::none.png[]\n";
+        crate::adoc::parse(text).unwrap()
+    }
+
+    fn png_bytes() -> Vec<u8> {
+        let mut png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, b'I', b'H', b'D', b'R'];
+        png.extend_from_slice(&[0, 0, 0, 96, 0, 0, 0, 48]);
+        png.extend_from_slice(&[8, 6, 0, 0, 0]);
+        png
+    }
+
+    #[test]
+    fn web_leaves_web_pictures_pending_without_a_note() {
+        let dir = std::env::temp_dir();
+        let mut d = web_doc();
+        let notes = load_images(&mut d, &dir, 150.0, None, ImageFrom::Web);
+        // Only the missing local file is reported
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        assert!(notes[0].contains("none.png"), "{notes:?}");
+        let ps: Vec<_> = d.paragraphs().collect();
+        for i in 0..3 {
+            assert!(ps[i].images_new[0].bytes.is_empty());
+            assert_eq!(ps[i].style_id, None, "a waiting picture is not shown as missing");
+        }
+        assert_eq!(
+            pending_web_urls(&d),
+            vec!["https://example.com/a.png".to_string(), "http://example.com/b.png".to_string()],
+            "each address once, in order"
+        );
+        // Nothing is lost for the text
+        assert!(crate::adoc::write(&d).contains("image::https://example.com/a.png[First]"));
+    }
+
+    #[test]
+    fn other_settings_refuse_web_pictures_and_name_the_setting() {
+        let dir = std::env::temp_dir();
+        for from in [ImageFrom::Folder, ImageFrom::Computer, ImageFrom::Network] {
+            let mut d = web_doc();
+            let notes = load_images(&mut d, &dir, 150.0, None, from);
+            let web: Vec<_> = notes.iter().filter(|n| n.contains("Web の絵は読み込みません")).collect();
+            assert_eq!(web.len(), 3, "{from:?}: {notes:?}");
+            assert!(web.iter().all(|n| n.contains("画像を読み込む場所")), "{notes:?}");
+            assert!(pending_web_urls(&d).is_empty());
+            let ps: Vec<_> = d.paragraphs().collect();
+            assert_eq!(ps[0].style_id.as_deref(), Some(crate::adoc::IMAGE_MISSING));
+            assert_eq!(ps[0].runs[0].text, "[図: First]");
+        }
+    }
+
+    #[test]
+    fn web_also_loads_what_network_loads() {
+        let (root, dir) = setup("webfiles");
+        for src in ["img/pic.png", "../pic.png", "//srv/share/x.png"] {
+            let (n_net, ok_net) = one(&dir, src, ImageFrom::Network);
+            let (n_web, ok_web) = one(&dir, src, ImageFrom::Web);
+            assert_eq!((n_net, ok_net), (n_web, ok_web), "{src}");
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn fill_puts_the_fetched_bytes_in_and_notes_each_failure() {
+        let dir = std::env::temp_dir();
+        let mut d = web_doc();
+        load_images(&mut d, &dir, 150.0, None, ImageFrom::Web);
+        let mut got: HashMap<String, Result<Vec<u8>, String>> = HashMap::new();
+        got.insert("https://example.com/a.png".to_string(), Ok(png_bytes()));
+        got.insert("http://example.com/b.png".to_string(), Err("時間切れです".to_string()));
+        let notes = fill_web_images(&mut d, &got, 150.0, None);
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        assert!(notes[0].contains("http://example.com/b.png") && notes[0].contains("時間切れです"), "{notes:?}");
+        let ps: Vec<_> = d.paragraphs().collect();
+        // The same address twice is filled twice from one fetch
+        for i in [0, 2] {
+            assert_eq!(ps[i].images_new[0].bytes.len(), png_bytes().len());
+            assert!((ps[i].images_new[0].w_mm - 25.4).abs() < 0.01);
+        }
+        assert_eq!(ps[1].runs[0].text, "[図: b.png]");
+        assert!(pending_web_urls(&d).is_empty());
+        // The addresses are still written back as they were
+        let out = crate::adoc::write(&d);
+        assert!(out.contains("image::https://example.com/a.png[First]") && out.contains("image::http://example.com/b.png[]"), "{out}");
+    }
+
+    #[test]
+    fn fill_judges_the_bytes_and_not_what_the_server_said() {
+        let dir = std::env::temp_dir();
+        let mut d = crate::adoc::parse("image::https://example.com/page.png[x]\n\nimage::https://example.com/v.svg[y]\n").unwrap();
+        load_images(&mut d, &dir, 150.0, None, ImageFrom::Web);
+        let mut got: HashMap<String, Result<Vec<u8>, String>> = HashMap::new();
+        // An HTML page under the name of a picture is not a picture
+        got.insert("https://example.com/page.png".to_string(), Ok(b"<html><body>login</body></html>".to_vec()));
+        got.insert("https://example.com/v.svg".to_string(), Ok(b"<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'/>".to_vec()));
+        // Without the SVG callback an SVG cannot be shown
+        let mut d2 = d.clone();
+        let n = fill_web_images(&mut d2, &got, 150.0, None);
+        assert_eq!(n.len(), 2, "{n:?}");
+        assert!(n[0].contains("表示できません") && n[1].contains("SVG"), "{n:?}");
+        // With the callback the SVG becomes the PNG it returns
+        let svg = |_: &[u8]| -> Result<(Vec<u8>, u32, u32), String> { Ok((png_bytes(), 96, 48)) };
+        let n = fill_web_images(&mut d, &got, 150.0, Some(&svg));
+        assert_eq!(n.len(), 1, "{n:?}");
+        let ps: Vec<_> = d.paragraphs().collect();
+        assert_eq!(ps[1].images_new[0].bytes.len(), png_bytes().len());
+        assert_eq!(ps[0].style_id.as_deref(), Some(crate::adoc::IMAGE_MISSING));
+    }
+
+    #[test]
+    fn fill_leaves_a_picture_that_is_no_longer_waiting_or_has_another_address() {
+        let dir = std::env::temp_dir();
+        let mut d = web_doc();
+        load_images(&mut d, &dir, 150.0, None, ImageFrom::Web);
+        // While the fetch ran the user changed the first picture's address and removed the second
+        if let crate::Block::Para(p) = &mut d.blocks[0] {
+            p.images_new[0].src = Some("https://example.com/changed.png".to_string());
+        }
+        d.blocks.remove(1);
+        let mut got: HashMap<String, Result<Vec<u8>, String>> = HashMap::new();
+        got.insert("https://example.com/a.png".to_string(), Ok(png_bytes()));
+        got.insert("http://example.com/b.png".to_string(), Ok(png_bytes()));
+        let n = fill_web_images(&mut d, &got, 150.0, None);
+        assert!(n.is_empty(), "{n:?}");
+        let ps: Vec<_> = d.paragraphs().collect();
+        assert!(ps[0].images_new[0].bytes.is_empty(), "the changed address is still waiting");
+        assert_eq!(ps[1].images_new[0].bytes.len(), png_bytes().len(), "the same address is filled");
+        assert_eq!(pending_web_urls(&d), vec!["https://example.com/changed.png".to_string()]);
+        // Filling twice does nothing the second time
+        let again = fill_web_images(&mut d, &got, 150.0, None);
+        assert!(again.is_empty());
     }
 }
 

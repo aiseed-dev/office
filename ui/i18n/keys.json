@@ -13122,5 +13122,13 @@
  {
   "key": "image_from_next_open",
   "kind": "msg"
+ },
+ {
+  "key": "image_from_web",
+  "kind": "msg"
+ },
+ {
+  "key": "svg_external_refused",
+  "kind": "msg"
  }
 ]

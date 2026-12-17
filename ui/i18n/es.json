@@ -3286,5 +3286,7 @@
  "image_from_folder": "Solo la carpeta del documento",
  "image_from_computer": "Archivos de este equipo",
  "image_from_network": "También ubicaciones de red",
- "image_from_next_open": "Se usa desde el próximo documento que abra."
+ "image_from_next_open": "Se usa desde el próximo documento que abra.",
+ "image_from_web": "También imágenes de la web",
+ "svg_external_refused": "No se cargan las imágenes que un SVG toma de otros archivos."
 }

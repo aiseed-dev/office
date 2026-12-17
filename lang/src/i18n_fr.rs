@@ -3134,4 +3134,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("image_from_computer", "Fichiers de cet ordinateur"),
     ("image_from_network", "Emplacements réseau aussi"),
     ("image_from_next_open", "S'applique à partir du prochain document ouvert."),
+    ("image_from_web", "Images du Web aussi"),
+    ("svg_external_refused", "Les images qu'un SVG prend dans d'autres fichiers ne sont pas chargées."),
 ];

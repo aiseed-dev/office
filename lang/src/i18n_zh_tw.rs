@@ -3134,4 +3134,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("image_from_computer", "這台電腦上的檔案"),
     ("image_from_network", "也讀取網路位置"),
     ("image_from_next_open", "從下一個開啟的文件開始套用。"),
+    ("image_from_web", "也讀取網頁上的圖片"),
+    ("svg_external_refused", "SVG 引用其他檔案中的圖片，不會讀取。"),
 ];

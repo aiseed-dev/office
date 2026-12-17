@@ -3286,5 +3286,7 @@
  "image_from_folder": "Chỉ thư mục của tài liệu",
  "image_from_computer": "Tệp trên máy tính này",
  "image_from_network": "Cả vị trí mạng",
- "image_from_next_open": "Áp dụng từ tài liệu bạn mở tiếp theo."
+ "image_from_next_open": "Áp dụng từ tài liệu bạn mở tiếp theo.",
+ "image_from_web": "Cả hình ảnh trên web",
+ "svg_external_refused": "Hình ảnh mà SVG lấy từ các tệp khác sẽ không được tải."
 }

@@ -594,6 +594,7 @@ impl Writer {
                 kumihan::adoc::ImageFrom::Folder => ui::t!("image_from_folder"),
                 kumihan::adoc::ImageFrom::Computer => ui::t!("image_from_computer"),
                 kumihan::adoc::ImageFrom::Network => ui::t!("image_from_network"),
+                kumihan::adoc::ImageFrom::Web => ui::t!("image_from_web"),
             }),
             // **AI の宛先**(2026-08-15 発注者)。表の画面と同じ形です
             // **使う Python は人が選べます**(2026-09-04 発注者「自由に環境が
@@ -708,13 +709,14 @@ impl Writer {
                 self.status = msg.into();
                 self.lay();
             }
-            // folder -> computer -> network -> folder. It applies to the documents opened afterwards
+            // folder -> computer -> network -> web -> folder. It applies to the documents opened afterwards
             "set-image-from" => {
                 use kumihan::adoc::ImageFrom::*;
                 self.image_from = match self.image_from {
                     Folder => Computer,
                     Computer => Network,
-                    Network => Folder,
+                    Network => Web,
+                    Web => Folder,
                 };
                 if !cfg!(test) {
                     ui::settings::set("image_from", self.image_from.key());

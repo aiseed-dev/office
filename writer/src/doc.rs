@@ -202,6 +202,7 @@ impl Writer {
             },
             // The tests do not read the settings of the developer
             image_from: if cfg!(test) { Default::default() } else { ui::image_from() },
+            web_job: None,
             line_numbers: false,
             show_comments: true,
             open_list: None,
@@ -3119,6 +3120,7 @@ impl Writer {
         self.doc_at = 0;
         self.code = None;
         self.opened += 1;
+        self.web_job_stamp();
         self.view_only = false;
         self.adopt_font();
         self.path = Some(p.to_path_buf());
@@ -3161,19 +3163,97 @@ impl Writer {
         }
     }
 
-    /// Loads the pictures a text file names, from where the setting `image_from` allows (nothing
-    /// is fetched through `http://` or `https://`). What could not be loaded is added to the
-    /// notes the status bar lists
+    /// Loads the pictures a text file names, from where the setting `image_from` allows. What
+    /// could not be loaded is added to the notes the status bar lists.
+    ///
+    /// With the setting "web" the pictures named by `http://` or `https://` addresses are left
+    /// waiting and a job is noted in `web_job`; [`Writer::web_start`] fetches them in the
+    /// background after the document is on the screen, so opening never waits for the network.
     fn load_text_pictures(&mut self, doc: &mut kumihan::Document, p: &std::path::Path) {
         // Another window may have changed the setting since this one read it
         if !cfg!(test) {
             self.image_from = ui::image_from();
         }
+        self.web_job = None;
         let dir = p.parent().map(|d| d.to_path_buf()).unwrap_or_default();
-        let svg = |b: &[u8]| ui::svg_to_png(b, 3.0);
+        let refused = std::cell::Cell::new(0usize);
+        let svg = |b: &[u8]| ui::svg_to_png_counting(b, 3.0).map(|(png, n)| {
+            refused.set(refused.get() + n);
+            png
+        });
         for n in kumihan::adoc::load_images(doc, &dir, self.pg.measure_mm(), Some(&svg), self.image_from) {
             self.notes.push(SharedString::from(n));
         }
+        if refused.get() > 0 {
+            self.notes.push(ui::t!("svg_external_refused").into());
+        }
+        if self.image_from == kumihan::adoc::ImageFrom::Web {
+            let urls = kumihan::adoc::pending_web_urls(doc);
+            if !urls.is_empty() {
+                // The number of the file is not known yet: the caller puts it in place
+                // (`web_job_stamp`) when it counts the file as opened
+                self.web_job = Some((0, urls));
+            }
+        }
+    }
+
+    /// Ties the job noted by `load_text_pictures` to the file that was just put in place
+    fn web_job_stamp(&mut self) {
+        if let Some(j) = self.web_job.as_mut() {
+            j.0 = self.opened;
+        }
+    }
+
+    /// **Fetches the web pictures of the document just opened, in the background.** Called from
+    /// the drawing of the window, once the document is shown. The window is not blocked: the
+    /// fetch runs on another thread (src/webget, at most 60 seconds for all pictures) and
+    /// [`Writer::web_fill`] puts the answers in when it is done.
+    pub(crate) fn web_start(&mut self, cx: &mut Context<Self>) {
+        let Some((ticket, urls)) = self.web_job.take() else { return };
+        // Another file was opened since: the job belongs to a document that is gone
+        if ticket != self.opened {
+            return;
+        }
+        let task = cx.background_executor().spawn(async move { webget::fetch_all(&urls, webget::TOTAL_TIMEOUT) });
+        cx.spawn(async move |this, cx| {
+            let got = task.await;
+            let _ = this.update(cx, |this, cx| {
+                this.web_fill(ticket, &got);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Puts fetched pictures into the document of the file `ticket` (the value of `opened` when
+    /// it was put in place). Nothing happens when another file has been opened since. Only
+    /// pictures that are still waiting and still have the same address are filled, so what the
+    /// user changed meanwhile is kept. The steps to undo are filled too, so that undoing does not
+    /// bring back an empty picture. Failures become notes; the window is laid out again.
+    pub(crate) fn web_fill(&mut self, ticket: u64, got: &std::collections::HashMap<String, Result<Vec<u8>, String>>) {
+        if ticket != self.opened || self.doc_at != 0 {
+            return;
+        }
+        let refused = std::cell::Cell::new(0usize);
+        let svg = |b: &[u8]| ui::svg_to_png_counting(b, 3.0).map(|(png, n)| {
+            refused.set(refused.get() + n);
+            png
+        });
+        let measure = self.pg.measure_mm();
+        // The text being edited goes into the document first, so the fill and the next layout
+        // work on the same paragraphs
+        self.flush_target();
+        let notes = kumihan::adoc::fill_web_images(&mut self.doc, got, measure, Some(&svg));
+        for s in self.undo_stack.iter_mut().chain(self.redo_stack.iter_mut()) {
+            kumihan::adoc::fill_web_images(&mut s.doc, got, measure, Some(&svg));
+        }
+        for n in notes {
+            self.notes.push(SharedString::from(n));
+        }
+        if refused.get() > 0 {
+            self.notes.push(ui::t!("svg_external_refused").into());
+        }
+        self.lay();
     }
 
     /// Open a Markdown file (`.md`) as a document. The look is the new document's (the template
@@ -3199,6 +3279,7 @@ impl Writer {
         self.doc_at = 0;
         self.code = None;
         self.opened += 1;
+        self.web_job_stamp();
         self.view_only = false;
         self.adopt_font();
         self.path = Some(p.to_path_buf());

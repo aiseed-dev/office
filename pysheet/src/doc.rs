@@ -314,11 +314,23 @@ struct PyDoc {
     inner: Arc<Mutex<Inner>>,
 }
 
-/// Loads the pictures a `.md` or `.adoc` file names, from the folder of the file; the return
-/// value lists the ones that could not be loaded (and why)
-fn load_pictures(doc: &mut kumihan::Document, path: &str, from: kumihan::adoc::ImageFrom) -> Vec<String> {
+/// Loads the pictures a `.md` or `.adoc` file names, from where `from` allows; the return value
+/// lists the ones that could not be loaded (and why).
+///
+/// With [`kumihan::adoc::ImageFrom::Web`] the `http://` and `https://` pictures are fetched here
+/// (Python waits, at most 60 seconds for all of them, with the GIL released) by the `webget`
+/// crate, with the same limits as in the window of the writer.
+fn load_pictures(py: Python<'_>, doc: &mut kumihan::Document, path: &str, from: kumihan::adoc::ImageFrom) -> Vec<String> {
     let dir = std::path::Path::new(path).parent().map(|d| d.to_path_buf()).unwrap_or_default();
-    kumihan::adoc::load_images(doc, &dir, 160.0, None, from)
+    let mut notes = kumihan::adoc::load_images(doc, &dir, 160.0, None, from);
+    if from == kumihan::adoc::ImageFrom::Web {
+        let urls = kumihan::adoc::pending_web_urls(doc);
+        if !urls.is_empty() {
+            let got = py.detach(|| webget::fetch_all(&urls, webget::TOTAL_TIMEOUT));
+            notes.extend(kumihan::adoc::fill_web_images(doc, &got, 160.0, None));
+        }
+    }
+    notes
 }
 
 #[pymethods]
@@ -374,17 +386,18 @@ impl PyDoc {
     ///
     /// `images` is for an `.adoc` or `.md` file: where the pictures it names are loaded from.
     /// `"folder"` reads only the folder of the file and below it, `"computer"` (the default)
-    /// also reads a path with `..` or an absolute path, and `"network"` also reads `\\server\share\…`.
-    /// Only ordinary files up to 256 MB are read, and `http://` and `https://` never. Another word
-    /// raises `ValueError`.
+    /// also reads a path with `..` or an absolute path, `"network"` also reads `\\server\share\…`,
+    /// and `"web"` also fetches `http://` and `https://` pictures (Python waits for them; see the
+    /// manual for the limits). Only ordinary files up to 256 MB are read. Another word raises
+    /// `ValueError`.
     #[staticmethod]
     #[pyo3(signature = (path, lang = None, images = None))]
-    fn open(path: &str, lang: Option<&str>, images: Option<&str>) -> PyResult<PyDoc> {
+    fn open(py: Python<'_>, path: &str, lang: Option<&str>, images: Option<&str>) -> PyResult<PyDoc> {
         crate::kotoba(lang);
         let from = match images {
             None => kumihan::adoc::ImageFrom::default(),
             Some(w) => kumihan::adoc::ImageFrom::parse(w).ok_or_else(|| {
-                PyValueError::new_err(format!("images は \"folder\"・\"computer\"・\"network\" のどれか: {w}"))
+                PyValueError::new_err(format!("images は \"folder\"・\"computer\"・\"network\"・\"web\" のどれか: {w}"))
             })?,
         };
         let bytes =
@@ -396,8 +409,8 @@ impl PyDoc {
                 .map_err(|e| PyIOError::new_err(format!("{path}: UTF-8 として読めない: {e}")))?;
             let (mut doc, notes) = kumihan::adoc::parse_full(&src)
                 .map_err(|e| PyIOError::new_err(format!("{path}: adoc として読めない: {e}")))?;
-            // Pictures the text names are loaded from its folder (nothing is fetched from the network)
-            let pics = load_pictures(&mut doc, path, from);
+            // Pictures the text names are loaded as the argument `images` says (the network only for "web")
+            let pics = load_pictures(py, &mut doc, path, from);
             return Ok(PyDoc {
                 inner: Arc::new(Mutex::new(Inner {
                     doc,
@@ -414,7 +427,7 @@ impl PyDoc {
             let src = String::from_utf8(bytes)
                 .map_err(|e| PyIOError::new_err(format!("{path}: UTF-8 として読めない: {e}")))?;
             let mut doc = kumihan::md::read(&src);
-            let pics = load_pictures(&mut doc, path, from);
+            let pics = load_pictures(py, &mut doc, path, from);
             return Ok(PyDoc {
                 inner: Arc::new(Mutex::new(Inner {
                     doc,

@@ -3134,4 +3134,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("image_from_computer", "이 컴퓨터의 파일"),
     ("image_from_network", "네트워크 위치도 읽기"),
     ("image_from_next_open", "다음에 여는 문서부터 적용됩니다."),
+    ("image_from_web", "웹 이미지도 읽기"),
+    ("svg_external_refused", "SVG가 다른 파일에서 가져오는 이미지는 읽지 않습니다."),
 ];

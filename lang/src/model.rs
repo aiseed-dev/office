@@ -245,6 +245,9 @@ fn post(ep: &Endpoint, body: &str) -> Result<String, String> {
 /// Anthropic 専用で 443 決め打ちなので、会のサーバー向けに港を選べる形を
 /// 別に持つ。**組み方に https が入っていなければ、そう言って断る**
 #[cfg(feature = "ai")]
+// rustls 0.23.48 marks `ClientConfig::builder()` deprecated (it picks the process default provider);
+// the behaviour is unchanged here, so the warning is allowed until the provider is chosen explicitly
+#[allow(deprecated)]
 fn post_tls(ep: &Endpoint, body: &str) -> Result<String, String> {
     let sock = TcpStream::connect((ep.host.as_str(), ep.port))
         .map_err(|e| format!("モデルに繋がりません({}:{}): {e}", ep.host, ep.port))?;
@@ -296,6 +299,9 @@ fn post_tls(_ep: &Endpoint, _body: &str) -> Result<String, String> {
 /// https で POST して本文を返す(AI の宛先が外のときだけ使う)。
 /// **鍵は呼ぶ側が渡す** — この関数はどこにも控えない
 #[cfg(feature = "ai")]
+// rustls 0.23.48 marks `ClientConfig::builder()` deprecated (it picks the process default provider);
+// the behaviour is unchanged here, so the warning is allowed until the provider is chosen explicitly
+#[allow(deprecated)]
 pub fn post_https(
     host: &str,
     path: &str,

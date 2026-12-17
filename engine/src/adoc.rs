@@ -1089,13 +1089,16 @@ pub enum ImageFrom {
     Computer,
     /// Also pictures named in the form `\\server\share\…` (another server)
     Network,
+    /// Also pictures named by an `http://` or `https://` address. The engine does not fetch them:
+    /// [`load_images`] leaves them for [`pending_web_urls`] and [`fill_web_images`]
+    Web,
 }
 
 impl ImageFrom {
-    /// `folder`, `computer` or `network`, with spaces around and in any ASCII case
+    /// `folder`, `computer`, `network` or `web`, with spaces around and in any ASCII case
     pub fn parse(s: &str) -> Option<Self> {
         let s = s.trim();
-        [Self::Folder, Self::Computer, Self::Network].into_iter().find(|v| s.eq_ignore_ascii_case(v.key()))
+        [Self::Folder, Self::Computer, Self::Network, Self::Web].into_iter().find(|v| s.eq_ignore_ascii_case(v.key()))
     }
 
     /// The word the setting is written with
@@ -1104,6 +1107,7 @@ impl ImageFrom {
             Self::Folder => "folder",
             Self::Computer => "computer",
             Self::Network => "network",
+            Self::Web => "web",
         }
     }
 }
@@ -1193,8 +1197,10 @@ fn read_picture(path: &std::path::Path, max: u64) -> Result<Vec<u8>, PictureFail
 
 /// **Loads the pictures a text file names** (`image::img/x.png[]`, `![a](img/x.png)`) from the
 /// folder of the file, so that they are shown and embedded when the document is saved as docx or
-/// odt. A relative path is taken from `dir`. Nothing is fetched from the network: an address
-/// that starts with `http://` or `https://` is left as it is and reported.
+/// odt. A relative path is taken from `dir`. The engine never fetches from the network: an
+/// address that starts with `http://` or `https://` is reported, except with [`ImageFrom::Web`],
+/// where it is left as it is (no bytes, no note) for the caller to fetch ([`pending_web_urls`])
+/// and fill in ([`fill_web_images`]).
 ///
 /// `from` says how far from `dir` a path may reach (see [`ImageFrom`] and [`image_reach`]); the
 /// path is judged after percent-decoding. With [`ImageFrom::Folder`] the real file must also be
@@ -1219,6 +1225,95 @@ pub fn load_images(
     load_images_with(doc, dir, measure_mm, svg, from, IMAGE_FILE_MAX)
 }
 
+/// The picture of a paragraph that still has no bytes, with its address
+fn pending_picture(p: &Paragraph) -> Option<String> {
+    let im = p.images_new.first().filter(|i| i.bytes.is_empty() && i.tex.is_none())?;
+    im.src.clone()
+}
+
+/// The address of a web picture that is still waiting to be fetched: it has no bytes and has
+/// not been shown as missing
+fn waiting_web(p: &Paragraph) -> Option<String> {
+    if p.style_id.as_deref() == Some(IMAGE_MISSING) {
+        return None;
+    }
+    pending_picture(p).filter(|s| is_web(s))
+}
+
+/// Whether an address is an `http://` or `https://` one
+fn is_web(src: &str) -> bool {
+    let lower = src.trim_start().to_ascii_lowercase();
+    lower.starts_with("http://") || lower.starts_with("https://")
+}
+
+/// Bytes of a picture that were read, made into the bytes and the size (in mm) the document
+/// holds. The kind is judged from the bytes, never from a name or a Content-Type
+fn finish_picture(
+    bytes: Vec<u8>,
+    src: &str,
+    svg: Option<&dyn Fn(&[u8]) -> Result<(Vec<u8>, u32, u32), String>>,
+) -> Result<(Vec<u8>, f32, f32), String> {
+    if book::image_format::is_svg(&bytes) {
+        match svg {
+            Some(f) => f(&bytes).map(|(png, w, h)| (png, w as f32 / 3.0 * 25.4 / 96.0, h as f32 / 3.0 * 25.4 / 96.0)),
+            None => Err(format!("SVG の絵は表示できません: {src}")),
+        }
+    } else {
+        match pixel_size(&bytes) {
+            Some((w, h)) if w > 0 && h > 0 => Ok((bytes, w as f32 * 25.4 / 96.0, h as f32 * 25.4 / 96.0)),
+            _ => Err(format!("この形式の絵は表示できません: {src}")),
+        }
+    }
+}
+
+/// Puts the result of loading a picture into its paragraph: the bytes and the size (shrunk to
+/// `measure_mm`), or, for a failure, the note and the description as text
+fn place_picture(p: &mut Paragraph, src: &str, result: Result<(Vec<u8>, f32, f32), String>, measure_mm: f32, notes: &mut Vec<String>) {
+    match result {
+        Ok((bytes, mut w, mut h)) => {
+            if measure_mm > 0.0 && w > measure_mm {
+                h *= measure_mm / w;
+                w = measure_mm;
+            }
+            let im = &mut p.images_new[0];
+            im.bytes = std::sync::Arc::new(bytes);
+            im.w_mm = w;
+            im.h_mm = h;
+        }
+        Err(note) => {
+            notes.push(note);
+            if p.runs.iter().all(|r| r.text.is_empty()) && p.style_id.is_none() {
+                let alt = p.raw_adoc.as_deref().and_then(|r| {
+                    let rest = r.trim().strip_prefix("image::")?;
+                    let open = rest.find('[')?;
+                    rest[open + 1..].strip_suffix(']').map(str::to_string)
+                });
+                let shown = alt.filter(|a| !a.is_empty()).unwrap_or_else(|| src.rsplit('/').next().unwrap_or(src).to_string());
+                p.style_id = Some(IMAGE_MISSING.to_string());
+                p.runs.push(Run { text: format!("[図: {shown}]"), size_pt: None, font: None, fmt: CharFormat::default() });
+            }
+        }
+    }
+}
+
+/// Calls `f` for every paragraph of the document, tables included
+fn each_para(doc: &mut Document, f: &mut dyn FnMut(&mut Paragraph)) {
+    for b in &mut doc.blocks {
+        match b {
+            Block::Para(p) => f(p),
+            Block::Table(t) => {
+                for row in &mut t.rows {
+                    for c in row.iter_mut() {
+                        for p in &mut c.paragraphs {
+                            f(p);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// [`load_images`] with the size limit as a parameter (for the tests)
 pub(crate) fn load_images_with(
     doc: &mut Document,
@@ -1229,18 +1324,15 @@ pub(crate) fn load_images_with(
     max: u64,
 ) -> Vec<String> {
     let mut notes: Vec<String> = Vec::new();
-    let mut load = |p: &mut Paragraph| {
-        let Some(im) = p.images_new.first().filter(|i| i.bytes.is_empty() && i.tex.is_none()) else { return };
-        let Some(src) = im.src.clone() else { return };
-        let alt = p.raw_adoc.as_deref().and_then(|r| {
-            let rest = r.trim().strip_prefix("image::")?;
-            let open = rest.find('[')?;
-            rest[open + 1..].strip_suffix(']').map(str::to_string)
-        });
-        let shown = alt.clone().filter(|a| !a.is_empty()).unwrap_or_else(|| src.rsplit('/').next().unwrap_or(&src).to_string());
+    each_para(doc, &mut |p: &mut Paragraph| {
+        let Some(src) = pending_picture(p) else { return };
         let lower = src.to_ascii_lowercase();
-        let result: Result<(Vec<u8>, f32, f32), String> = if lower.starts_with("http://") || lower.starts_with("https://") {
-            Err(format!("ネットワークの絵は読み込みません: {src}"))
+        let result: Result<(Vec<u8>, f32, f32), String> = if is_web(&src) {
+            if from == ImageFrom::Web {
+                // Left as it is for the caller to fetch
+                return;
+            }
+            Err(format!("Web の絵は読み込みません(設定「画像を読み込む場所」): {src}"))
         } else if lower.starts_with("data:") {
             Err("data: の絵は読み込みません".to_string())
         } else {
@@ -1270,57 +1362,60 @@ pub(crate) fn load_images_with(
                     PictureFail::TooLarge => format!("絵のファイルが大きすぎます({} MB まで): {src}", max >> 20),
                 }),
             };
-            match read {
-                Err(note) => Err(note),
-                Ok(bytes) => {
-                    if book::image_format::is_svg(&bytes) {
-                        match svg {
-                            Some(f) => f(&bytes).map(|(png, w, h)| (png, w as f32 / 3.0 * 25.4 / 96.0, h as f32 / 3.0 * 25.4 / 96.0)),
-                            None => Err(format!("SVG の絵は表示できません: {src}")),
-                        }
-                    } else {
-                        match pixel_size(&bytes) {
-                            Some((w, h)) if w > 0 && h > 0 => Ok((bytes, w as f32 * 25.4 / 96.0, h as f32 * 25.4 / 96.0)),
-                            _ => Err(format!("この形式の絵は表示できません: {src}")),
-                        }
-                    }
-                }
-            }
+            read.and_then(|bytes| finish_picture(bytes, &src, svg))
         };
-        match result {
-            Ok((bytes, mut w, mut h)) => {
-                if measure_mm > 0.0 && w > measure_mm {
-                    h *= measure_mm / w;
-                    w = measure_mm;
-                }
-                let im = &mut p.images_new[0];
-                im.bytes = std::sync::Arc::new(bytes);
-                im.w_mm = w;
-                im.h_mm = h;
-            }
-            Err(note) => {
-                notes.push(note);
-                if p.runs.iter().all(|r| r.text.is_empty()) && p.style_id.is_none() {
-                    p.style_id = Some(IMAGE_MISSING.to_string());
-                    p.runs.push(Run { text: format!("[図: {shown}]"), size_pt: None, font: None, fmt: CharFormat::default() });
-                }
+        place_picture(p, &src, result, measure_mm, &mut notes);
+    });
+    notes
+}
+
+/// **The `http://` and `https://` addresses of the pictures that are still waiting to be
+/// fetched**, in the order they appear, each one once (a picture named twice is fetched once).
+/// Only [`load_images`] with [`ImageFrom::Web`] leaves such pictures. The caller fetches them
+/// and gives the answers to [`fill_web_images`].
+pub fn pending_web_urls(doc: &Document) -> Vec<String> {
+    let mut urls: Vec<String> = Vec::new();
+    let mut see = |p: &Paragraph| {
+        if let Some(src) = waiting_web(p) {
+            if !urls.contains(&src) {
+                urls.push(src);
             }
         }
     };
-    for b in &mut doc.blocks {
+    for b in &doc.blocks {
         match b {
-            Block::Para(p) => load(p),
-            Block::Table(t) => {
-                for row in &mut t.rows {
-                    for c in row.iter_mut() {
-                        for p in &mut c.paragraphs {
-                            load(p);
-                        }
-                    }
-                }
-            }
+            Block::Para(p) => see(p),
+            Block::Table(t) => t.rows.iter().flat_map(|r| r.iter()).flat_map(|c| c.paragraphs.iter()).for_each(&mut see),
         }
     }
+    urls
+}
+
+/// **Fills in the pictures fetched from the web.** `got` maps an address to the bytes that were
+/// fetched, or to the reason it could not be fetched (the address is put in front of the reason
+/// in the note). A picture is filled only when it is still waiting (no bytes yet) and its address
+/// is in `got`, so a picture that was changed or removed while the fetch ran is left alone.
+///
+/// The bytes are judged like those of a file: the kind comes from the bytes, never from the
+/// Content-Type the server said, and an SVG goes through `svg`. A picture that fails keeps its
+/// address and shows its description as text, like a missing file. The return value is one note
+/// for each such picture. `measure_mm` and `svg` are as for [`load_images`].
+pub fn fill_web_images(
+    doc: &mut Document,
+    got: &std::collections::HashMap<String, Result<Vec<u8>, String>>,
+    measure_mm: f32,
+    svg: Option<&dyn Fn(&[u8]) -> Result<(Vec<u8>, u32, u32), String>>,
+) -> Vec<String> {
+    let mut notes: Vec<String> = Vec::new();
+    each_para(doc, &mut |p: &mut Paragraph| {
+        let Some(src) = waiting_web(p) else { return };
+        let Some(answer) = got.get(&src) else { return };
+        let result = match answer {
+            Ok(bytes) => finish_picture(bytes.clone(), &src, svg),
+            Err(reason) => Err(format!("Web の絵を読み込めません: {src}({reason})")),
+        };
+        place_picture(p, &src, result, measure_mm, &mut notes);
+    });
     notes
 }
 

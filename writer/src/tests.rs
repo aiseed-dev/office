@@ -214,10 +214,10 @@ pub(crate) mod menu_run_tests {
         });
     }
 
-    /// The row "Load pictures from" of the Advanced settings page cycles folder, computer and
-    /// network. The tests do not write the settings file
+    /// The row "Load pictures from" of the Advanced settings page cycles folder, computer,
+    /// network and web. The tests do not write the settings file
     #[gpui::test]
-    fn the_image_from_row_cycles_the_three_places(cx: &mut gpui::TestAppContext) {
+    fn the_image_from_row_cycles_the_four_places(cx: &mut gpui::TestAppContext) {
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         w.update(cx, |this, cx| {
             let text = |this: &Writer| -> String {
@@ -231,13 +231,20 @@ pub(crate) mod menu_run_tests {
                     _ => panic!("not a button"),
                 }
             };
-            let (folder, computer, network) =
-                (ui::t!("image_from_folder"), ui::t!("image_from_computer"), ui::t!("image_from_network"));
+            let (folder, computer, network, web) = (
+                ui::t!("image_from_folder"),
+                ui::t!("image_from_computer"),
+                ui::t!("image_from_network"),
+                ui::t!("image_from_web"),
+            );
             assert_eq!(text(this), computer);
             this.option_click("set-image-from", cx);
             assert_eq!(text(this), network);
             assert_eq!(this.image_from, kumihan::adoc::ImageFrom::Network);
             assert_eq!(this.status.to_string(), ui::t!("image_from_next_open"));
+            this.option_click("set-image-from", cx);
+            assert_eq!(text(this), web);
+            assert_eq!(this.image_from, kumihan::adoc::ImageFrom::Web);
             this.option_click("set-image-from", cx);
             assert_eq!(text(this), folder);
             this.option_click("set-image-from", cx);
@@ -7775,6 +7782,108 @@ mod macros_dialog_tests {
             assert_eq!(this.status.as_ref(), ui::t!("macros_save_document_first"));
             assert!(this.macro_dlg.as_ref().unwrap().items.is_empty());
         });
+    }
+
+    /// The pictures of an `.adoc` that name `https://` addresses: with the setting "web" the
+    /// document opens at once with the pictures waiting, a job is noted, and the answers of the
+    /// fetch are filled in afterwards. The fetch itself is not run here (no network): the
+    /// answers are given by hand
+    #[gpui::test]
+    fn web_pictures_wait_at_open_and_are_filled_when_the_answers_come(cx: &mut gpui::TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("writer-webpics-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let adoc = dir.join("web.adoc");
+        std::fs::write(&adoc, "= T\n\nimage::https://example.com/a.png[A]\n\nimage::https://example.com/b.png[B]\n").unwrap();
+        let other = dir.join("other.adoc");
+        std::fs::write(&other, "= Other\n\nbody\n").unwrap();
+        let mut png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, b'I', b'H', b'D', b'R'];
+        png.extend_from_slice(&[0, 0, 0, 96, 0, 0, 0, 48, 8, 6, 0, 0, 0]);
+
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _cx| {
+            // The default does not wait for anything
+            this.open(adoc.clone());
+            assert!(this.web_job.is_none());
+            assert_eq!(this.notes.iter().filter(|n| n.contains("Web の絵は読み込みません")).count(), 2, "{:?}", this.notes);
+
+            this.image_from = kumihan::adoc::ImageFrom::Web;
+            this.open(adoc.clone());
+            let (ticket, urls) = this.web_job.clone().expect("a job is noted");
+            assert_eq!(ticket, this.opened);
+            assert_eq!(urls, vec!["https://example.com/a.png".to_string(), "https://example.com/b.png".to_string()]);
+            assert!(this.notes.is_empty(), "nothing is said while the pictures wait: {:?}", this.notes);
+            assert!(!this.dirty);
+
+            // A picture that is changed while the fetch runs is not filled
+            let mut got = std::collections::HashMap::new();
+            got.insert("https://example.com/a.png".to_string(), Ok(png.clone()));
+            got.insert("https://example.com/b.png".to_string(), Err("時間切れです".to_string()));
+            // An answer for a file that is not the one shown is dropped
+            this.web_fill(ticket - 1, &got);
+            assert!(this.doc.paragraphs().all(|p| p.images_new.iter().all(|i| i.bytes.is_empty())));
+            this.web_fill(ticket, &got);
+            let ps: Vec<_> = this.doc.paragraphs().filter(|p| !p.images_new.is_empty()).collect();
+            assert_eq!(ps[0].images_new[0].bytes.len(), png.len());
+            assert_eq!(ps[1].runs[0].text, "[図: B]");
+            assert!(this.notes.iter().any(|n| n.contains("b.png") && n.contains("時間切れです")), "{:?}", this.notes);
+            assert!(!this.dirty, "filling a picture is not an edit");
+
+            // Another file is opened: the answers of the first are dropped
+            this.open(adoc.clone());
+            let (t2, _) = this.web_job.clone().unwrap();
+            this.open(other.clone());
+            this.web_fill(t2, &got);
+            assert!(this.doc.paragraphs().all(|p| p.images_new.is_empty()));
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The fetch runs on another thread and comes back to the window. A web address that is this
+    /// machine is refused before any connection, so the test needs no network
+    #[gpui::test]
+    fn the_background_fetch_comes_back_with_a_note_for_a_refused_address(cx: &mut gpui::TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("writer-webbg-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let md = dir.join("web.md");
+        std::fs::write(&md, "![local](http://127.0.0.1:9/x.png)\n").unwrap();
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, cx| {
+            this.image_from = kumihan::adoc::ImageFrom::Web;
+            this.open(md.clone());
+            assert!(this.web_job.is_some());
+            this.web_start(cx);
+            assert!(this.web_job.is_none(), "the job was taken");
+        });
+        cx.executor().allow_parking();
+        cx.run_until_parked();
+        w.update(cx, |this, _cx| {
+            assert!(this.notes.iter().any(|n| n.contains("127.0.0.1") && n.contains("リンクローカル")), "{:?}", this.notes);
+            let p = this.doc.paragraphs().next().unwrap();
+            assert_eq!(p.runs[0].text, "[図: local]");
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An SVG that names a file is drawn without the file and the user is told once
+    #[gpui::test]
+    fn an_svg_that_names_a_file_is_noted(cx: &mut gpui::TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("writer-svgnote-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let svg = |inner: &str| format!(r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="40" height="20">{inner}</svg>"#);
+        std::fs::write(dir.join("ext.svg"), svg(r#"<image width="4" height="4" xlink:href="/etc/hostname"/>"#)).unwrap();
+        std::fs::write(dir.join("plain.svg"), svg(r#"<rect width="4" height="4"/>"#)).unwrap();
+        std::fs::write(dir.join("a.adoc"), "= T\n\nimage::ext.svg[]\n\nimage::plain.svg[]\n").unwrap();
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _cx| {
+            this.open(dir.join("a.adoc"));
+            let n = this.notes.iter().filter(|n| n.as_ref() == ui::t!("svg_external_refused")).count();
+            assert_eq!(n, 1, "{:?}", this.notes);
+            assert!(this.doc.paragraphs().filter(|p| !p.images_new.is_empty()).all(|p| !p.images_new[0].bytes.is_empty()), "both SVGs are drawn");
+        });
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A pasted picture stands in the line at the caret and keeps the size it was copied with

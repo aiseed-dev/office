@@ -314,6 +314,9 @@ pub struct Writer {
     /// Where pictures of an `.adoc` or `.md` are loaded from (settings.toml `image_from`); read
     /// at start, changed on the Advanced settings page, used for documents opened afterwards
     image_from: kumihan::adoc::ImageFrom,
+    /// The web pictures of the document just opened that wait to be fetched: the value of
+    /// `opened` it belongs to, and the addresses. `web_start` takes it (see src/doc.rs)
+    pub(crate) web_job: Option<(u64, Vec<String>)>,
     /// 行番号を見せるか(見え方だけ。文書は変わらない)
     line_numbers: bool,
     /// コメントの印と一覧を見せるか(見え方だけ)

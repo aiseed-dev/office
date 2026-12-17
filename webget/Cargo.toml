@@ -1,0 +1,14 @@
+[package]
+name = "webget"    # Fetches pictures named by http:// and https:// addresses (only when the user chose "web")
+version = "0.0.1"
+edition.workspace = true
+license.workspace = true
+description = "Small blocking HTTP(S) fetch for pictures, with address, redirect, size and time limits"
+
+[dependencies]
+# Blocking client without an async runtime. The crypto provider is ring, the one the
+# workspace already builds (lang, writer), so no C toolchain (aws-lc) is needed. Certificates
+# come from the OS store (rustls-platform-verifier) so company CAs and TLS-inspecting
+# proxies work. gzip is off: the request says `Accept-Encoding: identity`.
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

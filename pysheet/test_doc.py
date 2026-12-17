@@ -204,7 +204,7 @@ with tempfile.TemporaryDirectory() as t:
         f.write(md)
     d = doc.Doc.open(src)
     notes = [n for n, _ in d.unsupported]
-    check(len(notes) == 2 and any("none.png" in n for n in notes) and any("ネットワーク" in n for n in notes),
+    check(len(notes) == 2 and any("none.png" in n for n in notes) and any("Web の絵は読み込みません" in n for n in notes),
           f"the pictures that could not be loaded are listed: {d.unsupported}")
     out = os.path.join(t, "out.md")
     d.save(out)
@@ -238,10 +238,23 @@ with tempfile.TemporaryDirectory() as t:
     check(len(notes) == 1 and "up.png" in notes[0] and "文書のフォルダーの外" in notes[0],
           f"images='folder' refuses it: {d.unsupported}")
     try:
-        doc.Doc.open(src, images="web")
+        doc.Doc.open(src, images="internet")
         check(False, "a wrong word for images must raise")
     except ValueError as e:
-        check("folder" in str(e) and "computer" in str(e) and "network" in str(e), f"the words are named: {e}")
+        check(all(w in str(e) for w in ("folder", "computer", "network", "web")), f"the words are named: {e}")
+    # "web": a picture at this machine is refused before any connection (no network is needed),
+    # and the other pictures still load
+    web_src = os.path.join(t, "docs", "web.md")
+    with open(web_src, "w", encoding="utf-8") as f:
+        f.write("![a](../up.png)\n\n![b](http://127.0.0.1:9/b.png)\n\n![c](https://localhost/c.png)\n")
+    d = doc.Doc.open(web_src, images="web")
+    notes = [n for n, _ in d.unsupported]
+    check(len(notes) == 2 and all("リンクローカル" in n for n in notes), f"images='web' refuses this machine: {d.unsupported}")
+    check("127.0.0.1" in notes[0] and "localhost" in notes[1], f"each note names its address: {notes}")
+    d = doc.Doc.open(web_src)
+    notes = [n for n, _ in d.unsupported]
+    check(len(notes) == 2 and all("Web の絵は読み込みません" in n and "画像を読み込む場所" in n for n in notes),
+          f"without 'web' no address is fetched: {d.unsupported}")
 print("markdown picture places: ok")
 print("markdown pictures: ok")
 print("markdown: ok")
