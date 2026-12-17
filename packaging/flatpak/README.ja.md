@@ -40,7 +40,8 @@
   素の Linux では bubblewrap、**Flatpak の中では bwrap の入れ子が
   動かない**ので `flatpak-spawn --sandbox` に自動で切り替わる
   (calc/src/py.rs の cage_kind / caged_python。/.flatpak-info で見分ける)。
-  そのために `--talk-name=org.freedesktop.Flatpak` が必要
+  `flatpak-spawn --sandbox` はポータル(org.freedesktop.portal.Flatpak)を
+  通るので、talk-name は要らない(`--host` の口は渡さない)
 
 ## 組む手順(flatpak-builder のある機械で)
 
@@ -67,8 +68,8 @@
 3. **GPUI(blade/Vulkan)** が `--device=dri` で描けるか。Wayland と X11 両方
 4. 排他ロック(開いているブックの .lock)が共有フォルダで従来どおり働くか
 5. **AI メニューの claude CLI**: 中からホストの claude を呼ぶには
-   `flatpak-spawn --host` が要る。--sandbox と同じ talk-name の口だが、
-   --host は「ホストで任意のコマンド」の重い権限で **Flathub 審査で見られる**。
+   `flatpak-spawn --host` が要る。--sandbox と違い、talk-name
+   (org.freedesktop.Flatpak)が要る。--host は「ホストで任意のコマンド」の重い権限で **Flathub 審査で見られる**。
    AI 無しでも製品は成立する作りなので、通らなければストア版は AI 宛先を
    「Claude API 直」に絞る(2026-08-04 の検討どおり)
 6. ホストのフォント: Flatpak は /run/host/fonts に見せてくる。

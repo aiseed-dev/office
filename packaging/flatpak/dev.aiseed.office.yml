@@ -6,8 +6,10 @@
 #   freedesktop 素のままだと Python を1から積むことになる
 # - サンドボックス: アプリの中からは bwrap の入れ子が動かないので、
 #   aiseed-office は /.flatpak-info を見て flatpak-spawn --sandbox に
-#   切り替えます(py.rs の cage_kind)。そのために
-#   --talk-name=org.freedesktop.Flatpak が要ります
+#   切り替えます(py.rs の cage_kind)。flatpak-spawn --sandbox は
+#   ポータル org.freedesktop.portal.Flatpak を通り、どのアプリも使えるので
+#   talk-name は要りません。ホストでコマンドを走らせる口
+#   (org.freedesktop.Flatpak、flatpak-spawn --host)は渡しません
 # - 外側(この finish-args)は道具が働ける広さ、内側(flatpak-spawn の
 #   サンドボックス)が他所から来たコードを縛ります — 二層で役割が違います
 app-id: dev.aiseed.office
@@ -23,13 +25,12 @@ finish-args:
   - --share=ipc
   - --device=dri
   # 帳票の読み書き。rfd がポータルで開けると実証できたら
-  # --filesystem=home は外して portal に絞る(README の実証項目 2)
+  # --filesystem=home は外して portal に絞る(README の実証項目 2)。
+  # Flatpak はまだ公開していないので、公開するときに決める
   - --filesystem=home
   # 自分の道具の「網あり檻」のぶん。他所から来たコードの網は
   # 内側の檻(flatpak-spawn --no-network)が閉じる
   - --share=network
-  # flatpak-spawn --sandbox(内側の檻)の口
-  - --talk-name=org.freedesktop.Flatpak
 build-options:
   append-path: /usr/lib/sdk/rust-stable/bin
   env:
