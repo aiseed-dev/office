@@ -5,7 +5,7 @@ _日本語版(secondary): link:README.ja.adoc[README.ja.adoc]_
 aiseed office is an Office that modernises data and drawing.
 Its engine is called officework, and the engine also installs on its own from PyPI.
 It was made by Claude distilling and combining published software — Euro-Office, LibreOffice, ONLYOFFICE, Zed, Polars, openpyxl, python-docx.
-It does not compete on the number of features: complex work is left to AI and Python.
+It does not compete on the number of features: complex work is left to Python, and to an AI working from outside the app.
 
 == What Microsoft Office does not have
 
@@ -13,7 +13,7 @@ It does not compete on the number of features: complex work is left to AI and Py
 * *You can use git.* Documents and spreadsheets can be plain text files (`.adoc`, `.sheet.adoc`), so git shows the diff and the history of the file you edit. writer saves one sentence per line, so changing one sentence changes one line of the diff.
 * *You can search a whole folder.* File > Search a folder finds text in every file of the folder you opened. File > Search a folder also replaces text in every file of the folder (txt, md, adoc, csv, docx, xlsx, odt and ods), after a confirmation.
 * *You can change the look folder by folder, with adoc and formats.* The look of an `.adoc` document comes from a format (a `.toml` in the folder's `書式` folder). A format has a name, and a document chooses it by writing `:書式: notice` at its head. When you change a format, the documents in that folder that use it take the new look. The text does not change, and documents in other folders do not change either.
-* *Every feature works without an internet connection.* The app connects only when you choose to, for a cloud AI or a web page. It does not check for updates or send usage data.
+* *Every feature works without an internet connection.* The app connects only when you choose to, for a web page or for pictures on the web. It does not check for updates or send usage data.
 
 aiseed office does what Microsoft Office (Word, Excel, PowerPoint and Outlook) does not do, though none of it is hard.
 
@@ -39,7 +39,7 @@ The four, in a little more detail:
 * *Data* — documents are AsciiDoc (`.adoc`), and spreadsheets can live in the same plain-text form (`.sheet.adoc`). xlsx / docx are read and written as delivery formats, and the older Excel 97-2003 (.xls) and Word 97-2003 (.doc) are read
 * *Formats* — the same text takes a different shape just by swapping the format
 * *Python* — drop a `.py` file and call it from a cell formula like `=double(A1)`, a ribbon button, or the macro list. Code is never stored in a workbook or a document
-* *AI* — no AI is tied in. Anything that speaks the OpenAI-compatible API can be connected, including a model on your own machine. You can consult the AI from inside the app, and by registering the MCP server you can ask an AI to operate the running app for you
+* *AI* — the app has no AI inside it. The AI you choose works from outside: through the Python package and the MCP server it reads and operates the running app
 
 The engine also installs on its own (`pip install officework`): it reads and writes xlsx and docx in the idiom of openpyxl, python-docx and xlwings.
 Unlike openpyxl and python-docx, the same code also calculates the formulas and saves the result as a PDF laid out as Word and Excel do, ready to print.
@@ -58,11 +58,11 @@ Office paperwork is opening the Word and Excel files you receive, filling them i
 
 Documents that AI wrote open here too. They can be used without AI.
 
-The company's documents do not leave the company. Only when you want AI, you connect the AI you chose.
+The company's documents do not leave the company. When you want AI, you use the AI you chose, from outside the app.
 
 An Office like this one, anyone can build now. How is written below.
 
-=== One AI, chosen for you
+=== The AI you choose stays outside the app
 
 **Copilot is the only AI you can use directly inside Microsoft Office.**
 Reaching any other model leaves two routes.
@@ -72,10 +72,8 @@ Reaching any other model leaves two routes.
 
 Neither is switching models on a whim.
 
-aiseed office lets you choose where the AI is.
-Anything that speaks the OpenAI-compatible API (`/v1/chat/completions`) will do.
-Point it at a model running on your own machine and the data never leaves it.
-The destination is a setting.
+aiseed office has no AI inside it. The AI stays outside the app, and you choose it.
+Any AI that can run Python or use an MCP server will do, including a model on your own machine; then the data never leaves it.
 
 Register the MCP server and you can ask an AI to operate the running app,
 rather than handing it a file: it works on **what you have open**.
@@ -113,7 +111,7 @@ VBA can call anything in Windows, so as long as the existing macros must keep ru
 aiseed office carries no VBA compatibility, so it could settle both at once.
 
 * Workbooks and documents never carry code. Nothing equivalent to VBA exists, so the "open = execute" accident cannot happen by construction
-* Python runs on your machine. Code lives outside the workbook as `.py` files, and the macros of a folder are used only after you have trusted that folder. On Linux the code runs in a sandbox (no network, and your home folder is hidden). macOS and Windows have no sandbox: there a macro you placed runs as ordinary Python, and code an AI wrote does not run by itself. Called from cell formulas like `=double(A1)` or from buttons — and the data never leaves the machine
+* Python runs on your machine. Code lives outside the workbook as `.py` files, and the macros of a folder are used only after you have trusted that folder. On Linux the code runs in a sandbox (no network, and your home folder is hidden). macOS and Windows have no sandbox: there a macro you placed runs as ordinary Python. Called from cell formulas like `=double(A1)` or from buttons — and the data never leaves the machine
 
 === "final_v2_fixed(2).xlsx" — you cannot use git
 
@@ -272,21 +270,15 @@ Having `fonts-noto-cjk` or `fonts-ipaexfont` installed is enough.
 === Proofreading (writer: Review > Proofread)
 
 English spelling is checked against a dictionary (`/usr/share/dict/words` etc.).
-Japanese misconversions and inconsistent spellings can't be caught by a dictionary, so we ask a local model.
-
-[source,bash]
-----
-OFFICE_HOST=127.0.0.1 OFFICE_PORT=8000 OFFICE_MODEL=... ./target/release/aiseed-office
-----
-
-Anything that speaks the OpenAI-compatible `/v1/chat/completions` works. *If it can't connect, the app says "can't proofread"* — it never silently reports "no issues found".
+Japanese is checked by the notation, wording and okurigana rules.
+Home > Furigana reads the text with the MeCab dictionary; without MeCab the app says so.
+The app calls no AI model for either. To have an AI proofread, copy the text to the AI you use, or let it work through the MCP server.
 
 There is also a standalone tool:
 
 [source,bash]
 ----
 cargo run --release --bin office-spell -- document.txt
-cargo run --release --bin office-spell -- --furigana draft.txt
 ----
 
 == Division of labor with Python

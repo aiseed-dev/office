@@ -67,11 +67,9 @@
    finish-args の `--filesystem=home` を外してポータルに絞る(狭い方が良い)
 3. **GPUI(blade/Vulkan)** が `--device=dri` で描けるか。Wayland と X11 両方
 4. 排他ロック(開いているブックの .lock)が共有フォルダで従来どおり働くか
-5. **AI メニューの claude CLI**: 中からホストの claude を呼ぶには
-   `flatpak-spawn --host` が要る。--sandbox と違い、talk-name
-   (org.freedesktop.Flatpak)が要る。--host は「ホストで任意のコマンド」の重い権限で **Flathub 審査で見られる**。
-   AI 無しでも製品は成立する作りなので、通らなければストア版は AI 宛先を
-   「Claude API 直」に絞る(2026-08-04 の検討どおり)
+5. ~~AI メニューの claude CLI~~: 要らなくなった。2026-12-17 にアプリの中の AI を
+   全部外した(docs/sekkei/anzen.ja.adoc の決め 7)ので、中からホストの claude を
+   呼ぶこと(`flatpak-spawn --host`)はない
 6. ホストのフォント: Flatpak は /run/host/fonts に見せてくる。
    kumihan::font の解決がそこを拾えるか(書体は名指ししない方針なので、
    fontconfig が通れば素通りのはず — 実機で見る)

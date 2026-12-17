@@ -30,6 +30,35 @@ release:
   the only value that uses the internet, with limits on redirects, time, size
   and addresses (see the Python manual).
 
+= The next aiseed office (not released yet)
+
+日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
+
+These changes to the app are in the source and come out with the next app
+release.
+
+* The AI is taken out of the app (decided on 2026-12-17): the agent panel of
+  the document app, the conversation in the spreadsheet app's left panel, the
+  AI menu of the Macros dialog, the AI destination rows of Advanced settings,
+  and proofreading and furigana by AI are gone. Use an AI from outside the
+  app, through the MCP server (`pip install "officework[mcp]"`) and the
+  Python package. Proofreading by dictionary and rules, furigana by MeCab and
+  the macros you press stay. Old AI settings left behind are ignored. View >
+  Left Panel of the spreadsheet app opens the search panel.
+* The spreadsheet app opens, shows, edits and saves large-table sheets. Make
+  one with Insert > Large table or from the sheet tab menu. Opening a
+  `.sheet.adoc` reads its Parquet files and saving writes them. Only the rows
+  in view are drawn. Cell formats, merging, borders, comments, formulas and
+  the like are not available; sorting and filtering are not there yet.
+* Clicking a file in the folder list hands only PDF, pictures, text and CSV
+  to the OS. Other kinds are not handed over; the folder holding the file
+  opens instead.
+* Advanced settings lists the trusted folders, with a Remove trust button
+  for each. Before, the list file had to be edited by hand.
+* The recovery copy of a password-protected document is encrypted with its
+  password, and restoring it asks for the password. Before, it was written
+  without encryption.
+
 = aiseed office 0.1.0-alpha.15
 
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
