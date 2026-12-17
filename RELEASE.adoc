@@ -69,7 +69,9 @@ This is the app release after 0.1.0-alpha.14.
   (only inside the document's folder, files on this PC, or network places too).
   The default is files on this PC. A picture on another server, named as
   `\\server\…`, is loaded only when you choose so. Only ordinary files are
-  read, up to 256 MB.
+  read, up to 256 MB. "Web pictures too" also fetches `http://` and `https://`
+  pictures: the document opens first and the pictures come in after. Only this
+  value uses the internet.
 * An SVG picture no longer reads other files it names. Pictures embedded in
   the SVG are shown as before. Before, an SVG in an opened docx and the like
   could read any file on this PC. A large SVG is drawn smaller instead of being
