@@ -98,8 +98,8 @@ python kakunin.py
 
 ----
 OK  Python 3.13.5(3.10 以上)
-OK  officework 0.13.0
-OK  flet 1.1.0
+OK  officework 0.13.2
+OK  flet 1.1.4
 OK  flet-office 0.2.0a1
 OK  様式を PDF にできます(1 ページ、30,762 バイト)
 OK  様式を描く書体: 梅P明朝
@@ -110,7 +110,14 @@ OK  様式を描く書体: 梅P明朝
 
 `NG` で始まる行は、足りない物を表示します。
 
-Flet のウィンドウを機械で初めて開くとき、Flet はウィンドウのプログラムを `~/.flet/client` に入れます。
+新しい環境で Flet のウィンドウを初めて開くとき、Flet は自分のパッケージ `flet-desktop` を pip で入れ、ウィンドウのプログラムを `~/.flet/client` に入れます。
+次の 2 行を表示します。どちらにもネットワークが要ります。
+
+----
+Installing flet-desktop 1.1.4 package...OK
+Preparing Flet v1.1.4 for the first use. This is a one-time operation...
+----
+
 研修の前に、ネットワークがつながっている所で、どの機械でも第1回を 1 度動かしておきます。
 
 === 第6回のために
@@ -376,19 +383,20 @@ run(main)
 6 行目に新しい工事を書いて、ボタンを押します。フォルダー `pdf` に請求書が 1 つ増えます。
 
 .うまくいかないとき
-aiseed office が見つからないとき、`run` は入れ方を表示して、プログラムが終わります。
+aiseed office が見つからないとき、`run` は入手先を表示して、プログラムが終わります。
+別の場所に入れてあるアプリは、環境変数 `OFFICEWORK_AISEED_OFFICE` にアプリのパスを入れて知らせます。
 
 == 確かめた内容
 
 どの回も、GNOME のデスクトップの Debian 13 で、開いたウィンドウで、実際のクリックとキーで動かしました。
 
-* 第1回から第5回は、Python 3.13 と Flet 1.1.0 です。
-* 第6回は、Flet 1.0.4、polars 2.0.0、ソースから組んだ aiseed office です。
+* 環境は、「準備」のコマンドの `python3 -m venv .venv` から後のとおりに作りました。Python 3.13 と、PyPI から入れた officework 0.13.2、Flet 1.1.4、flet-office 0.2.0a1、polars 2.2.0 です。
+* 第6回は、ソースから組んだ aiseed office を、`OFFICEWORK_AISEED_OFFICE` で知らせて動かしました。
 * 第2回と第3回の「やってみる」と、第3回の警告は、動かしました。
 
 確かめていない内容は、次のとおりです。
 
-* 「準備」のコマンドを、入れたばかりの Debian で動かすこと。`pip` で入れたパッケージで動かすこと。各回は、ソースのフォルダーのパッケージで動かしました。
+* 入れたばかりの Debian。確かめた機械には、`apt` の行のパッケージがすでに入っていました。
 * .deb から入れた aiseed office。
 * 受ける人のいる研修。
 * Windows と macOS。

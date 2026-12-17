@@ -517,5 +517,13 @@ Word・Excel の PDF とページ数が合う物を選びました。Debian 13�
 (第1回〜第5回は Flet 1.1.0、第6回は Flet 1.0.4 と polars 2.0.0 と、ソースから組んだ aiseed office)。
 第2回と第3回の「やってみる」と、第3回の警告も動かしました。
 
-確かめていない事: 入れたばかりの Debian での「準備」のコマンド、PyPI から入れたパッケージ、
-.deb から入れた aiseed office、受ける人のいる研修です。
+公開版でも通しました(2026-12-17、発注者の許しを得て入れました)。コミットした教材を別のフォルダーに
+取り出し、テキストの「準備」のとおりに `python3 -m venv .venv` と `pip install flet-office` を
+動かしました。入ったのは officework 0.13.2、Flet 1.1.4、flet-office 0.2.0a1 です。`kakunin.py` は
+全部 OK で、第1回〜第5回が窓で動きました。Flet は、初めて窓を開くときに `flet-desktop` を pip で入れ、
+窓のプログラムを `~/.flet/client` に入れました(テキストに書きました)。`pip install polars`(2.2.0)の
+後、第6回は、アプリが無いと入手先を表示して終わり、`OFFICEWORK_AISEED_OFFICE` でソースから組んだ
+アプリを知らせると動きました。venv は `test/out/flet-b/pypi/` にあります(115 MB、polars を入れる前)。
+
+確かめていない事: 入れたばかりの Debian(`apt` の行)、.deb から入れた aiseed office、
+受ける人のいる研修です。

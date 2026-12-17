@@ -98,8 +98,8 @@ A machine that is ready prints lines like these, each starting with `OK`:
 
 ----
 OK  Python 3.13.5(3.10 以上)
-OK  officework 0.13.0
-OK  flet 1.1.0
+OK  officework 0.13.2
+OK  flet 1.1.4
 OK  flet-office 0.2.0a1
 OK  様式を PDF にできます(1 ページ、30,762 バイト)
 OK  様式を描く書体: 梅P明朝
@@ -110,7 +110,14 @@ OK  様式を描く書体: 梅P明朝
 
 A line that starts with `NG` says what is missing.
 
-The first time a Flet window opens on a machine, Flet puts its window program into `~/.flet/client`.
+The first time a Flet window opens in a new environment, Flet installs its package `flet-desktop` with pip and puts its window program into `~/.flet/client`.
+It prints these two lines, and both need the network:
+
+----
+Installing flet-desktop 1.1.4 package...OK
+Preparing Flet v1.1.4 for the first use. This is a one-time operation...
+----
+
 Run step 1 once on every machine before the workshop, while the network is there.
 
 === For step 6
@@ -376,19 +383,20 @@ run(main)
 Write a new contract into row 6 and press the button: the folder `pdf` gets one more invoice.
 
 .When it goes wrong
-When aiseed office is not found, `run` prints how to install it and the program ends.
+When aiseed office is not found, `run` prints where to get it, and the program ends.
+An app that is installed in another place is named with the environment variable `OFFICEWORK_AISEED_OFFICE`, which holds the path of the app.
 
 == What was checked
 
 Every step was run on Debian 13 with the GNOME desktop, in the window it opens, with real clicks and keys.
 
-* Steps 1 to 5 with Python 3.13 and Flet 1.1.0.
-* Step 6 with Flet 1.0.4, polars 2.0.0 and aiseed office built from the source.
+* The environment was made with the commands of "Preparation", from `python3 -m venv .venv` on: Python 3.13, and from PyPI officework 0.13.2, Flet 1.1.4, flet-office 0.2.0a1 and polars 2.2.0.
+* Step 6 was run with aiseed office built from the source and named with `OFFICEWORK_AISEED_OFFICE`.
 * The exercises of steps 2 and 3 and the warning of step 3 were run.
 
 Not checked:
 
-* The commands of "Preparation" on a newly installed Debian, and the packages as `pip` installs them. The steps were run with the packages of the source tree.
+* A newly installed Debian: the machine already had the packages of the `apt` line.
 * aiseed office installed from the .deb.
 * A workshop with participants.
 * Windows and macOS.
