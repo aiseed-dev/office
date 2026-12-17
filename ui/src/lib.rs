@@ -13,6 +13,11 @@
 pub use lang::ja::{dict, furigana};
 pub use lang::{check, spell, Language, Target};
 /// 共通の命令(同じ id は同じ場所で捌く)
+/// Tests that read or change the process-wide trusted-folder list (or the open folder
+/// that decides what gets trusted) take this lock, so they do not see each other's folders.
+#[cfg(test)]
+pub(crate) static TRUST_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 pub mod appcmd;
 /// リボンのタブの行(文章と表で1本)
 /// ファイルのページの項目(表で持つ。段8 の1)

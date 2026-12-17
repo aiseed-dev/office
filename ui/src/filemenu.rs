@@ -1050,6 +1050,7 @@ mod trust_rows_tests {
     /// button "Remove trust" whose id names the folder; pressing it removes that folder only.
     #[test]
     fn the_trust_rows_follow_the_list_and_the_button_removes_one_folder() {
+        let _g = crate::TRUST_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         assert!(
             pyrun::config_dir().starts_with(std::env::temp_dir()),
             "the trust list would be written outside the temp folder"

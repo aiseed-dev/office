@@ -1832,8 +1832,9 @@ mod tests {
         assert_eq!(next_name(&have, &["Custom_function", "Custom_function"], "_"), "Custom_function_3");
     }
 
-    /// The tests that set the open folder take this lock.
-    static WORK_DIR_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    /// The tests that set the open folder or trust one take this lock (shared with the
+    /// tests of the trusted-folder list in filemenu).
+    use crate::TRUST_TEST_LOCK as WORK_DIR_LOCK;
 
     #[test]
     fn a_stopped_folder_gives_no_new_macro_and_is_not_trusted() {
