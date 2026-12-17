@@ -480,6 +480,41 @@ pub enum OptCell {
     Head,
 }
 
+/// The prefix of the id of a button that takes the trust of a folder away. The rest
+/// of the id is the folder, as `pyrun::trust::list` gives it.
+pub const UNTRUST_PREFIX: &str = "untrust:";
+
+/// The part of the Advanced settings that lists the trusted folders (the macros of a
+/// trusted folder are used; see `pyrun::trust`). One row for each folder with the
+/// button "Remove trust"; one line saying so when no folder is trusted. Both apps put
+/// it at the end of their rows and send the id of a pressed button to
+/// [`untrust_click`].
+pub fn trust_rows() -> Vec<OptRow> {
+    let mut rows = vec![OptRow::head(crate::t!("fm_sec_trusted_folders"))];
+    let list = pyrun::trust::list();
+    if list.is_empty() {
+        rows.push(OptRow::view("", crate::t!("no_trusted_folders")));
+    }
+    for p in list {
+        let shown = p.display().to_string();
+        rows.push(OptRow::one(
+            shown.clone(),
+            format!("{UNTRUST_PREFIX}{shown}"),
+            crate::t!("remove_trust").to_string(),
+        ));
+    }
+    rows
+}
+
+/// A pressed button of the trust rows: takes the trust of the folder away and writes
+/// the list. `None` when `id` is not such a button. Else the folder and the result;
+/// the app shows the status and reads its macros again.
+pub fn untrust_click(id: &str) -> Option<(std::path::PathBuf, Result<(), String>)> {
+    let dir = std::path::PathBuf::from(id.strip_prefix(UNTRUST_PREFIX)?);
+    let r = pyrun::trust::untrust(&dir);
+    Some((dir, r))
+}
+
 /// **詳細設定の1行**(見出しと、その右に並ぶ物)。
 #[derive(Clone, Debug, PartialEq)]
 pub struct OptRow {
@@ -1023,4 +1058,53 @@ pub fn replace_confirm<V: gpui::Render>(
                     cx.notify()
                 }))),
         )
+}
+
+#[cfg(test)]
+mod trust_rows_tests {
+    use super::*;
+
+    /// With no trusted folder one line says so; each trusted folder has a row with the
+    /// button "Remove trust" whose id names the folder; pressing it removes that folder only.
+    #[test]
+    fn the_trust_rows_follow_the_list_and_the_button_removes_one_folder() {
+        assert!(
+            pyrun::config_dir().starts_with(std::env::temp_dir()),
+            "the trust list would be written outside the temp folder"
+        );
+        for p in pyrun::trust::list() {
+            pyrun::trust::untrust(&p).unwrap();
+        }
+        let rows = trust_rows();
+        assert_eq!(rows.len(), 2, "{rows:?}");
+        assert_eq!(rows[1].cells, vec![OptCell::Text(crate::t!("no_trusted_folders").to_string())]);
+
+        let base = std::env::temp_dir().join(format!("ui-trust-rows-{}", std::process::id()));
+        let (a, b) = (base.join("a"), base.join("b"));
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::create_dir_all(&b).unwrap();
+        let (a, b) = (std::fs::canonicalize(&a).unwrap(), std::fs::canonicalize(&b).unwrap());
+        pyrun::trust::trust(&a).unwrap();
+        pyrun::trust::trust(&b).unwrap();
+        let rows = trust_rows();
+        assert_eq!(rows.len(), 3, "{rows:?}");
+        assert_eq!(rows[1].label, a.display().to_string());
+        assert_eq!(
+            rows[1].cells,
+            vec![OptCell::Button {
+                id: format!("{UNTRUST_PREFIX}{}", a.display()),
+                text: crate::t!("remove_trust").to_string(),
+            }]
+        );
+
+        assert!(untrust_click("set-lang").is_none());
+        let (dir, r) = untrust_click(&format!("{UNTRUST_PREFIX}{}", a.display())).unwrap();
+        assert_eq!(dir, a);
+        assert!(r.is_ok());
+        assert!(!pyrun::trust::is_trusted(&a));
+        assert!(pyrun::trust::is_trusted(&b), "the other folder lost its trust");
+        assert_eq!(trust_rows().len(), 2);
+        pyrun::trust::untrust(&b).unwrap();
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

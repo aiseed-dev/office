@@ -12475,3 +12475,41 @@ mod large_table_tests {
         });
     }
 }
+
+#[cfg(test)]
+mod trusted_folder_rows_tests {
+    use crate::*;
+
+    /// The Advanced settings list the trusted folders, and the button of a row takes the
+    /// trust of that folder away.
+    #[gpui::test]
+    fn a_trusted_folder_is_listed_and_its_button_removes_the_trust(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        assert!(
+            pyrun::config_dir().starts_with(std::env::temp_dir()),
+            "the trust list would be written outside the temp folder: {}",
+            pyrun::config_dir().display()
+        );
+        let dir = std::env::temp_dir().join(format!("jo-trust-row-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let dir = std::fs::canonicalize(&dir).unwrap();
+        pyrun::trust::trust(&dir).unwrap();
+        let id = format!("{}{}", ui::filemenu::UNTRUST_PREFIX, dir.display());
+        c.update(cx, |this, cx| {
+            let rows = this.option_rows();
+            let row = rows.iter().find(|r| r.label == dir.display().to_string()).expect("the folder is not listed");
+            match &row.cells[0] {
+                ui::filemenu::OptCell::Button { id: got, text } => {
+                    assert_eq!(*got, id);
+                    assert_eq!(*text, ui::t!("remove_trust"));
+                }
+                _ => panic!("not a button"),
+            }
+            this.option_click(&id, cx);
+            assert!(!pyrun::trust::is_trusted(&dir), "the trust is still there");
+            assert!(this.status.contains(&dir.display().to_string()), "{}", this.status);
+            assert!(!this.option_rows().iter().any(|r| r.label == dir.display().to_string()), "still listed");
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

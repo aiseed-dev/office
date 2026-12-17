@@ -680,6 +680,8 @@ impl Writer {
                 }
             }
         }
+        // The folders whose macros are trusted, each with a button that takes the trust away
+        rows.extend(ui::filemenu::trust_rows());
         rows
     }
 
@@ -722,6 +724,21 @@ impl Writer {
                     ui::settings::set("image_from", self.image_from.key());
                 }
                 self.status = ui::t!("image_from_next_open").into();
+            }
+            id if id.starts_with(ui::filemenu::UNTRUST_PREFIX) => {
+                if let Some((dir, r)) = ui::filemenu::untrust_click(id) {
+                    self.status = match r {
+                        Ok(()) => {
+                            // The folder's macros stop at once, as they start at once on trust
+                            ui::ribbon::refresh_user_cmds();
+                            if let Some(dlg) = self.macro_dlg.as_mut() {
+                                dlg.reload_from(crate::binder());
+                            }
+                            ui::tf!("trust_removed", dir.display().to_string()).into()
+                        }
+                        Err(e) => e.into(),
+                    };
+                }
             }
             "set-autocorrect" => {
                 let (on, msg) = ui::toggle_math_autocorrect(self.autocorrect, !cfg!(test));

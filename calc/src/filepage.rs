@@ -652,6 +652,8 @@ impl Calc {
                 }
             }
         }
+        // The folders whose macros are trusted, each with a button that takes the trust away
+        rows.extend(ui::filemenu::trust_rows());
         rows
     }
 
@@ -708,6 +710,23 @@ impl Calc {
             "set-theme" => self.run_cmd("darkmode", cx),
             "set-ui-minus" => self.run_cmd("ui-smaller", cx),
             "set-ui-plus" => self.run_cmd("ui-bigger", cx),
+            id if id.starts_with(ui::filemenu::UNTRUST_PREFIX) => {
+                if let Some((dir, r)) = ui::filemenu::untrust_click(id) {
+                    self.status = match r {
+                        Ok(()) => {
+                            // The folder's macros stop at once, as they start at once on trust
+                            crate::py::refresh_udfs();
+                            self.after_udfs_changed();
+                            ui::ribbon::refresh_user_cmds();
+                            if let Some(dlg) = self.macro_dlg.as_mut() {
+                                dlg.reload_from(crate::py::binder());
+                            }
+                            ui::tf!("trust_removed", dir.display().to_string()).into()
+                        }
+                        Err(e) => e.into(),
+                    };
+                }
+            }
             "set-username" => {
                 // Back to the sheet first, as for the time zone below: the
                 // combined app hides the calc view while it shows the file page

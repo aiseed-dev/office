@@ -55,7 +55,7 @@ The document itself opens, and can be edited and saved, as usual. The macros of 
 
 The folder in question is the one opened with "Open folder", or the folder of the document from the moment the Macros dialog or "Record macro" is first used. When that folder is not trusted and has a `pyproject.toml` or a virtual environment (`.venv`, `venv` or `.env`), a notice appears at the lower right of the sheet or the page: "The macros of this folder are stopped." with the button "Trust this folder". Press the button only when you know where the folder came from. The cell functions, macros and ribbon buttons of the folder are in use from that moment. The mark at the top right closes the notice. A closed notice comes back when another such folder is opened, when "Add macro" or "Record macro" is refused (below), or when aiseed office is started again. Nothing is asked when a document opens.
 
-Trust applies to that exact folder. The folders inside it are not trusted. The trusted folders are listed in `~/.config/aiseed-office/trusted_folders`, one path per line. To take the trust back, delete the line and start aiseed office again.
+Trust applies to that exact folder. The folders inside it are not trusted. The trusted folders are listed in `~/.config/aiseed-office/trusted_folders`, one path per line. To take the trust back, open the File page, then Advanced settings. The part "Trusted folders" lists the trusted folders. Press "Remove trust" on the row of a folder. The folder is removed from the list at once, and its macros are no longer used. When no folder is trusted, the list says so.
 
 "Add macro" and "Record macro" trust the folder themselves when it holds no code yet, that is, when all of these are true:
 
