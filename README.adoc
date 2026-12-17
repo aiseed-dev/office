@@ -207,6 +207,14 @@ Each file bundles Python 3.14:
 |Windows |`setup.exe` |installs without administrator rights. Unsigned, so SmartScreen will ask — _More info → Run anyway_. A Microsoft Store listing is meant to replace that
 |===
 
+*On Debian and Ubuntu, install with apt and update with apt.* Download the `.deb` from GitHub Releases and install it once:
+
+----
+sudo apt install ./aiseed-office_<version>_amd64.deb
+----
+
+The `.deb` sets up the apt repository (https://aiseed-dev.github.io/office/apt/) and its signing key. After that, `sudo apt update && sudo apt upgrade` updates the app. A machine that has alpha.14 or earlier installed by hand needs `sudo apt install --allow-downgrades aiseed-office` once, because the old version string sorts higher.
+
 *From source* — see below.
 
 == Where your own files live

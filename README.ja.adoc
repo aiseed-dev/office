@@ -215,6 +215,18 @@ Mac と Windows では、ほかに入れる物はありません。エンジン�
 |Windows |`setup.exe` |管理者権限なしで入ります。署名はまだなので SmartScreen が出ます(*詳細情報 → 実行*)。落ち着いたら Microsoft ストアから
 |===
 
+*Debian と Ubuntu では、apt で入れて apt で更新します。* GitHub Releases の `.deb` を取り、最初に1回だけ入れます。
+
+----
+sudo apt install ./aiseed-office_<版>_amd64.deb
+----
+
+`.deb` が apt のリポジトリ(https://aiseed-dev.github.io/office/apt/)と署名の鍵を設定します。
+その後は `sudo apt update && sudo apt upgrade` でアプリが更新されます。
+alpha.14 以前を手で入れてある機械では、1回だけ
+`sudo apt install --allow-downgrades aiseed-office` が要ります。古い版の文字列のほうが新しい版より大きく並ぶためです。
+
+
 *ソースから組む* — 下の「組む」へ。
 
 == 自分で足した物の置き場

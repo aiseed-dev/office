@@ -25,6 +25,16 @@ VER=$(grep -m1 '^version' officework/Cargo.toml | cut -d'"' -f2)
 ARCH="x86_64"
 OUT="packaging/out"
 NAME="aiseed-office-${VER}-linux-${ARCH}"
+# Debian version: the first "-" becomes "~", so that 0.1.0~alpha.15 sorts
+# below 0.1.0. With "-", dpkg reads "alpha.15" as a revision and sorts it above.
+DEBVER="${VER/-/\~}"
+# The apt repository is signed with this key; the .deb carries the public half.
+APT_KEY="packaging/apt/aiseed-office.asc"
+if [ ! -f "$APT_KEY" ]; then
+  echo "error: $APT_KEY is missing. Put the armored public signing key there" >&2
+  echo "       (see packaging/README.ja.md, the apt section)." >&2
+  exit 1
+fi
 
 echo "== aiseed office ${VER} を包みます"
 
@@ -86,7 +96,7 @@ ln -sf "/opt/aiseed-office/aiseed-office" "$DEB/usr/bin/aiseed-office"
 # 入っていれば、設定の「Python の場所」の一覧にも出ます
 cat > "$DEB/DEBIAN/control" <<CTRL
 Package: aiseed-office
-Version: ${VER}
+Version: ${DEBVER}
 Section: office
 Priority: optional
 Architecture: amd64
@@ -98,6 +108,23 @@ Description: aiseed office — 表計算と文書(Python でマクロが書け�
  .py を ~/.config/aiseed-office/funcs に置くと、セルから日本語の関数として
  呼べます。ブックはコードを運ばないので「開く=実行」がありません。
 CTRL
+# ---- apt repository: key and source, so that apt upgrade updates the app ----
+#
+# Install the .deb once; after that `apt update && apt upgrade` does the rest
+# (the same way as Chrome and VS Code). The .sources file is a conffile, so a
+# user's edit is kept.
+mkdir -p "$DEB/usr/share/keyrings" "$DEB/etc/apt/sources.list.d"
+cp "$APT_KEY" "$DEB/usr/share/keyrings/aiseed-office.asc"
+cat > "$DEB/etc/apt/sources.list.d/aiseed-office.sources" <<'SRC'
+Types: deb
+URIs: https://aiseed-dev.github.io/office/apt
+Suites: stable
+Components: main
+Architectures: amd64
+Signed-By: /usr/share/keyrings/aiseed-office.asc
+SRC
+echo "/etc/apt/sources.list.d/aiseed-office.sources" > "$DEB/DEBIAN/conffiles"
+
 # ---- .desktop は1枚 ---------------------------------------------------------
 #
 # **開ける物を全部並べます**(SEKKEI 段11)。うちの形(`.adoc` `.sheet.adoc`)と、

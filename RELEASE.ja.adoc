@@ -1,3 +1,13 @@
+= aiseed office 0.1.0-alpha.15(まだ出していません)
+
+English: link:RELEASE.adoc[RELEASE.adoc]
+
+試すには、GitHub Releases の `.deb` を入れます。
+
+* Linux 版を、apt で入れて更新できるようにしました。`.deb` が、GitHub Pages の apt リポジトリの設定と署名の鍵を入れます。最初に1回入れた後は、`sudo apt update && sudo apt upgrade` で更新されます。
+* `.deb` の版の文字列を `0.1.0~alpha.15` にしました。前は `0.1.0-alpha.14` でした。dpkg はこれを「版 0.1.0・改訂 alpha.14」と読み、`0.1.0` より大きく並べます。alpha.14 以前を手で入れてある機械では、1回だけ `sudo apt install --allow-downgrades aiseed-office` が要ります。
+* tar.gz と .deb のファイル名は変わりません。
+
 = officework 0.13.2
 
 English: link:RELEASE.adoc[RELEASE.adoc]

@@ -1,0 +1,95 @@
+# Build and publish the apt repository on GitHub Pages
+# (https://aiseed-dev.github.io/office/apt/).
+#
+# It runs after a release (called from release.yml) and by hand (Actions >
+# apt-repo > Run workflow). It takes the .deb files of the newest app
+# releases from GitHub Releases, signs the index, and deploys it.
+# No .deb is committed to git.
+#
+# It needs the repository secret APT_GPG_PRIVATE_KEY (armored, no passphrase)
+# and the public key committed at packaging/apt/aiseed-office.asc.
+name: apt-repo
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apt-repo
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: apt repository
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Check the key
+        env:
+          KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::The secret APT_GPG_PRIVATE_KEY is not set. The release files are already published; set the secret and run the apt-repo workflow by hand."
+            exit 1
+          fi
+          if [ ! -f packaging/apt/aiseed-office.asc ]; then
+            echo "::error::packaging/apt/aiseed-office.asc (the public key) is not committed. Commit it and run the apt-repo workflow by hand."
+            exit 1
+          fi
+      - name: Collect the .deb files (newest 3 with a ~ version)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p debs work
+          kept=0
+          # Newest first. Drafts are not listed with a read-only token.
+          for tag in $(gh release list --limit 30 --json tagName,isDraft \
+                        --jq '.[] | select(.isDraft | not) | select(.tagName | startswith("app-v")) | .tagName'); do
+            [ "$kept" -lt 3 ] || break
+            rm -rf work/*
+            gh release download "$tag" --pattern '*.deb' --dir work || { echo "skip $tag: no .deb"; continue; }
+            for f in work/*.deb; do
+              [ -e "$f" ] || continue
+              v=$(dpkg-deb -f "$f" Version)
+              case "$v" in
+                *"~"*) echo "keep $tag: $v"; mv "$f" debs/; kept=$((kept+1));;
+                *) echo "skip $tag: $v (no ~, sorts wrongly)";;
+              esac
+            done
+          done
+          if [ "$kept" -eq 0 ]; then
+            echo "::error::No release has a .deb with a ~ version yet. Tag a release built with the new make-linux.sh first."
+            exit 1
+          fi
+      - name: Build and sign
+        env:
+          KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends apt-utils gnupg
+          export GNUPGHOME="$(mktemp -d)"
+          chmod 700 "$GNUPGHOME"
+          printf '%s\n' "$KEY" | gpg --batch --import
+          packaging/make-apt-repo.sh debs site
+          rm -rf "$GNUPGHOME"
+          # Check what apt will check
+          gpgv --keyring <(gpg --dearmor < site/apt/aiseed-office.asc) \
+               site/apt/dists/stable/InRelease 2>&1 || {
+            echo "::error::InRelease does not verify with the committed public key"; exit 1; }
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: Deploy
+        id: deploy
+        uses: actions/deploy-pages@v4

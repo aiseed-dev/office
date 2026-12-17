@@ -1,3 +1,13 @@
+= aiseed office 0.1.0-alpha.15 (not released yet)
+
+日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
+
+To try it: install the `.deb` from GitHub Releases.
+
+* The Linux app can be installed and updated with apt. The `.deb` sets up an apt repository on GitHub Pages and its signing key. After the first install, `sudo apt update && sudo apt upgrade` updates the app.
+* The version string in the `.deb` is now `0.1.0~alpha.15`. Before, it was `0.1.0-alpha.14`, which dpkg reads as version 0.1.0 with revision alpha.14, and sorts above `0.1.0`. A machine with alpha.14 or earlier installed by hand needs `sudo apt install --allow-downgrades aiseed-office` once.
+* The file names of the tar.gz and the .deb are unchanged.
+
 = officework 0.13.2
 
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]

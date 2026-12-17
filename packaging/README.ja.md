@@ -47,15 +47,54 @@ cd aiseed-office-0.1.0-alpha.1-linux-x86_64
 表と文書は同じウィンドウのタブで開きます。ファイルを続けて渡しても、
 ウィンドウは増えずにタブが増えます。
 
-**.deb(入れて試す)**
+**apt(Debian・Ubuntu。入れる・更新する)**
+
+最初に1回、GitHub Releases の `.deb` を入れます。
 
 ```
-sudo dpkg -i aiseed-office_0.1.0-alpha.1_amd64.deb
-sudo apt-get -f install     # 足りない物があれば
+sudo apt install ./aiseed-office_<版>_amd64.deb
 aiseed-office
 ```
 
+`.deb` が、apt のリポジトリの設定(`/etc/apt/sources.list.d/aiseed-office.sources`)と
+署名の公開鍵(`/usr/share/keyrings/aiseed-office.asc`)を入れます。
+その後の更新は、ふつうの apt です。
+
+```
+sudo apt update && sudo apt upgrade
+```
+
+`.deb` を使わずに設定するときは、鍵を取って設定ファイルを置きます。
+
+```
+sudo curl -fsSL https://aiseed-dev.github.io/office/apt/aiseed-office.asc -o /usr/share/keyrings/aiseed-office.asc
+sudo tee /etc/apt/sources.list.d/aiseed-office.sources <<'EOF'
+Types: deb
+URIs: https://aiseed-dev.github.io/office/apt
+Suites: stable
+Components: main
+Architectures: amd64
+Signed-By: /usr/share/keyrings/aiseed-office.asc
+EOF
+sudo apt update
+sudo apt install aiseed-office
+```
+
 アプリの一覧にも出ます(Office の下)。消すときは `sudo apt remove aiseed-office`。
+
+alpha.14 以前を手で入れてある機械では、1回だけ次のように入れます。
+古い版の文字列(`0.1.0-alpha.14`)のほうが、新しい版(`0.1.0~alpha.15`)より大きく並ぶためです。
+
+```
+sudo apt install --allow-downgrades aiseed-office
+```
+
+**リポジトリを作る人へ。** 署名の鍵は ed25519 の署名用で、公開鍵を
+`packaging/apt/aiseed-office.asc` に置きます(`make-linux.sh` が .deb に入れます)。
+秘密鍵はリポジトリの Secret `APT_GPG_PRIVATE_KEY` に入れます(パスフレーズなし)。
+リポジトリは Releases の `.deb` から `.github/workflows/apt-repo.yml` が作り、
+GitHub Pages(`/apt/`)に置きます。新しい版の `~` 入りの .deb を最大3つ載せます。
+手で作り直すときは、Actions の apt-repo を実行します。
 
 ## Python のマクロを試す
 
