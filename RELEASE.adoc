@@ -23,6 +23,9 @@ release:
 * The draw list of a document names the font file that the layout used. Before,
   a run whose font had a width or weight mark named the machine's default face,
   so flet-office drew a document in MS Mincho about one point too high.
+* `Doc.open` takes `images=`: where the pictures of adoc and md are loaded
+  from, `"folder"` (only inside the document's folder), `"computer"` (files on
+  this PC; the default) or `"network"` (network places too).
 
 = aiseed office 0.1.0-alpha.15
 
@@ -59,6 +62,15 @@ This is the app release after 0.1.0-alpha.14.
   a warning window, and the file is signed over only when you press Yes. A
   signature detects that the file changed after it was signed; it does not
   prove who signed it.
+* Advanced settings chooses where the pictures of adoc and md are loaded from
+  (only inside the document's folder, files on this PC, or network places too).
+  The default is files on this PC. A picture on another server, named as
+  `\\server\…`, is loaded only when you choose so. Only ordinary files are
+  read, up to 256 MB.
+* An SVG picture no longer reads other files it names. Pictures embedded in
+  the SVG are shown as before. Before, an SVG in an opened docx and the like
+  could read any file on this PC. A large SVG is drawn smaller instead of being
+  refused.
 
 = officework 0.13.2
 
