@@ -296,6 +296,16 @@ impl PyBook {
         if path.to_ascii_lowercase().ends_with(".adoc") {
             let (mut book, report) = kumihan::book_adoc::open(std::path::Path::new(path))
                 .map_err(|e| PyIOError::new_err(format!("{path}: adoc として読めない: {e}")))?;
+            // A large table keeps its data in a Parquet file next to the text; read it
+            // before the recalculation. What could not be read is reported like the
+            // other readers do (the sheet then opens with its columns and no rows).
+            let dir = std::path::Path::new(path).parent().unwrap_or(std::path::Path::new("."));
+            let dir = if dir.as_os_str().is_empty() { std::path::Path::new(".") } else { dir };
+            let d1904 = book.date1904;
+            let mut report = report;
+            for s in book.sheets.iter_mut().filter(|s| s.data_file.is_some()) {
+                report.extend(pivot::parquet::load_sheet_file(s, dir, d1904));
+            }
             recalc_all(&mut book);
             return Ok(PyBook {
                 inner: Arc::new(Mutex::new(Inner { book, original: None, unsupported: report.into_iter().map(|r| (r, 1)).collect(), made_from: None })),
@@ -426,32 +436,28 @@ impl PyBook {
     /// 拡張子が `.pdf` なら紙に、`.png` なら絵になります。`dpi` は絵の
     /// 細かさで、既定は 150 です(`.png` のときだけ効きます)。
     #[pyo3(signature = (path, dpi = None, attributes = None))]
-    fn save(&self, path: &str, dpi: Option<f32>, attributes: Option<Vec<(String, String)>>) -> PyResult<()> {
+    fn save(&self, py: Python<'_>, path: &str, dpi: Option<f32>, attributes: Option<Vec<(String, String)>>) -> PyResult<()> {
         let mut g = lock(&self.inner)?;
         recalc_all(&mut g.book);
-        // `.adoc` is the book as text (kumihan::book_adoc): cells, formulas,
-        // merges and marks; the look goes to a template (save_look).
-        // `attributes` are written under the title as `:name: value`
         if std::path::Path::new(path).extension().is_some_and(|e| e.eq_ignore_ascii_case("adoc")) {
-            let mut src = kumihan::book_adoc::write(&g.book);
-            let head: String = attributes.unwrap_or_default().iter().map(|(k, v)| format!(":{k}: {v}\n")).collect();
-            if !head.is_empty() {
-                match src.find('\n') {
-                    Some(i) if src.starts_with("= ") => src.insert_str(i + 1, &head),
-                    // with no title the attributes are the header, ended by a blank line
-                    _ => src.insert_str(0, &format!("{head}\n")),
-                }
+            // The warning is raised after the lock is let go, so a warning handler
+            // that uses the book cannot block
+            let long = kumihan::book_adoc::long_sheets(&g.book);
+            let r = save_adoc(&mut g, path, attributes);
+            drop(g);
+            r?;
+            if !long.is_empty() {
+                let list: Vec<String> = long.iter().map(|(n, r)| format!("{n}({r} 行)")).collect();
+                let msg = format!(
+                    "次のシートは {} 行を超えています: {}。adoc に書く表は、git で差分を読めるように、200 行までを目安にしています。大きな表に変えると(ws.to_large_table())、データを Parquet のファイルに書きます。",
+                    kumihan::book_adoc::WARN_ROWS,
+                    list.join("、")
+                );
+                let msg = std::ffi::CString::new(msg.replace('\0', " ")).unwrap_or_default();
+                // stacklevel 3: save_adoc's caller is the Python wrapper, then the user's call
+                PyErr::warn(py, &py.get_type::<pyo3::exceptions::PyUserWarning>(), &msg, 3)?;
             }
-            // Pictures go to files next to it (images/…), as the app saves them
-            let dir = std::path::Path::new(path).parent().unwrap_or(std::path::Path::new("."));
-            for (file, data) in kumihan::book_meta::image_files(&g.book) {
-                let to = dir.join(&file);
-                if let Some(p) = to.parent() {
-                    std::fs::create_dir_all(p).map_err(|e| PyIOError::new_err(format!("{}: 作れない: {e}", p.display())))?;
-                }
-                std::fs::write(&to, data).map_err(|e| PyIOError::new_err(format!("{}: 書けない: {e}", to.display())))?;
-            }
-            return std::fs::write(path, src).map_err(|e| PyIOError::new_err(format!("{path}: 書けない: {e}")));
+            return Ok(());
         }
         // **`.png` なら絵にします**(2026-08-29)。頁ごとに1枚で、
         // 2枚目からは名前に `-2`・`-3` が付きます
@@ -899,6 +905,39 @@ const NOT_FOR_LARGE_TABLE: &str = "大きな表のシートでは、この操作
 列幅・行の高さ・印刷の設定です。セルごとの書式、結合、コメント、リンク、数式が要るときは、\
 to_cells() で普通のシートに戻してください。";
 
+/// Saves the book as `.adoc` (kumihan::book_adoc): cells, formulas, merges and marks; the
+/// look goes to a template (save_look). `attributes` are written under the title as
+/// `:name: value`. A large table's data goes to its Parquet file first, so a failure
+/// leaves the old text as it was; the text is written last.
+fn save_adoc(g: &mut Inner, path: &str, attributes: Option<Vec<(String, String)>>) -> PyResult<()> {
+    let dir = std::path::Path::new(path).parent().unwrap_or(std::path::Path::new("."));
+    let dir = if dir.as_os_str().is_empty() { std::path::Path::new(".") } else { dir };
+    let stem = kumihan::book_adoc::book_stem(std::path::Path::new(path));
+    kumihan::book_adoc::assign_data_files(&mut g.book, &stem).map_err(PyValueError::new_err)?;
+    let d1904 = g.book.date1904;
+    for s in &g.book.sheets {
+        pivot::parquet::save_sheet_file(s, dir, d1904).map_err(PyIOError::new_err)?;
+    }
+    let mut src = kumihan::book_adoc::write(&g.book);
+    let head: String = attributes.unwrap_or_default().iter().map(|(k, v)| format!(":{k}: {v}\n")).collect();
+    if !head.is_empty() {
+        match src.find('\n') {
+            Some(i) if src.starts_with("= ") => src.insert_str(i + 1, &head),
+            // with no title the attributes are the header, ended by a blank line
+            _ => src.insert_str(0, &format!("{head}\n")),
+        }
+    }
+    // Pictures go to files next to it (images/…), as the app saves them
+    for (file, data) in kumihan::book_meta::image_files(&g.book) {
+        let to = dir.join(&file);
+        if let Some(p) = to.parent() {
+            std::fs::create_dir_all(p).map_err(|e| PyIOError::new_err(format!("{}: 作れない: {e}", p.display())))?;
+        }
+        std::fs::write(&to, data).map_err(|e| PyIOError::new_err(format!("{}: 書けない: {e}", to.display())))?;
+    }
+    std::fs::write(path, src).map_err(|e| PyIOError::new_err(format!("{path}: 書けない: {e}")))
+}
+
 /// Refuses the operation on a large-table sheet, which has no cells
 fn not_large_table(s: &book::Sheet) -> PyResult<()> {
     if s.data.is_some() {
@@ -1032,12 +1071,24 @@ impl PySheet {
     /// the columns go into a table kept in columns, not into cells, and what
     /// the sheet held before is replaced. That needs `at` to be "A1" and
     /// `header` true.
-    #[pyo3(signature = (frame, at="A1", header=true, large_table=false))]
-    fn write_frame(&self, frame: &Bound<'_, PyAny>, at: &str, header: bool, large_table: bool) -> PyResult<(u32, u32)> {
+    ///
+    /// `file` is the Parquet path of the large table (checked by
+    /// `book::check_data_path`); it needs a large-table sheet. Without it the
+    /// path the sheet has is kept.
+    #[pyo3(signature = (frame, at="A1", header=true, large_table=false, file=None))]
+    fn write_frame(&self, frame: &Bound<'_, PyAny>, at: &str, header: bool, large_table: bool, file: Option<&str>) -> PyResult<(u32, u32)> {
         let origin = parse_ref(at)?;
+        if let Some(f) = file {
+            book::check_data_path(f).map_err(PyValueError::new_err)?;
+        }
         let f = arrow::import(frame)?;
         let d1904 = lock(&self.inner)?.book.date1904;
         self.with_calc(|s| {
+            if file.is_some() && !(large_table || s.data.is_some()) {
+                return Err(PyValueError::new_err(
+                    "file は大きな表のデータのファイルです。large_table=True にするか、大きな表のシートに使ってください。",
+                ));
+            }
             if large_table || s.data.is_some() {
                 if origin != Pos::new(0, 0) || !header {
                     return Err(PyValueError::new_err(
@@ -1050,6 +1101,13 @@ impl PySheet {
                 let table = book::DataTable::from_columns(columns).map_err(PyValueError::new_err)?;
                 let shape = (table.rows() as u32 + 1, table.cols() as u32);
                 s.set_data(table);
+                if let Some(f) = file {
+                    s.data_file = Some(book::DataFile { path: f.to_string(), attrs: s.data_file.take().map(|d| d.attrs).unwrap_or_default(), missing: false });
+                } else if let Some(d) = s.data_file.as_mut() {
+                    // The table was replaced, so a save writes it even when the file was
+                    // not there when the book was opened
+                    d.missing = false;
+                }
                 return Ok(shape);
             }
             arrow::write(s, &f, origin, header, d1904)
@@ -1114,6 +1172,32 @@ impl PySheet {
     #[getter]
     fn is_large_table(&self) -> PyResult<bool> {
         self.with(|s| Ok(s.data.is_some()))
+    }
+
+    /// The Parquet path of a large-table sheet, or None (until the book is saved
+    /// or a path is set).
+    #[getter]
+    fn large_table_file(&self) -> PyResult<Option<String>> {
+        self.with(|s| Ok(s.data_file.as_ref().map(|d| d.path.clone())))
+    }
+
+    /// Sets the Parquet path (checked); None clears it, so the next save gives the default.
+    #[setter]
+    fn set_large_table_file(&self, path: Option<&str>) -> PyResult<()> {
+        self.with(|s| {
+            if s.data.is_none() {
+                return Err(PyValueError::new_err("大きな表のシートではありません。データのファイルは、大きな表のシートだけが持ちます。"));
+            }
+            match path {
+                None => s.data_file = None,
+                Some(p) => {
+                    book::check_data_path(p).map_err(PyValueError::new_err)?;
+                    let attrs = s.data_file.take().map(|d| d.attrs).unwrap_or_default();
+                    s.data_file = Some(book::DataFile { path: p.to_string(), attrs, missing: false });
+                }
+            }
+            Ok(())
+        })
     }
 
     /// Turns a sheet that has the shape of a table (the column names in row 1

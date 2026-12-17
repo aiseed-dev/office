@@ -494,9 +494,50 @@ s["A2"].value                           # 180.5
   列の表示形式は、その列の最初のデータのセルの物です。ほかのセルの書式は残りません。
 * `ws.to_cells()` は、大きな表のシートを、普通のシートに戻します。
 
-保存: xlsx、ods、`.sheet.adoc` には、表を普通のセルとして書きます。PDF には、全部の
-行を印刷します。開き直したブックでは、そのシートは普通のシートです。`to_large_table()` で、
+保存: xlsx と ods には、表を普通のセルとして書きます。PDF には、全部の行を印刷します。
+xlsx と ods から開き直したブックでは、そのシートは普通のシートです。`to_large_table()` で、
 もう一度大きな表のシートにできます。
+
+`.sheet.adoc` に保存すると、大きな表のデータは、同じフォルダーの Parquet のファイルに
+書きます。adoc には、表の `table::` の行を 1 行と、列ごとの名前・型・表示形式を並べた
+`[.columns]` の表を書きます。行のデータは adoc に入りません。
+
+[source,python]
+----
+b.save("決算.sheet.adoc")       # 決算.sheet.adoc と 決算-売上.parquet を書きます
+big.large_table_file            # '決算-売上.parquet'
+----
+
+----
+.売上
+table::決算-売上.parquet[]
+
+[.columns]
+.売上
+|===
+|name |type |format
+
+|品名 |text |
+|数量 |number |
+|単価 |number |
+|===
+----
+
+* ファイルの名前は、選ばなければ `ブック名-シート名.parquet` です。
+  `big.large_table_file = "data/売上.parquet"` か、`write_df(df, large_table=True,
+  file="data/売上.parquet")` で選べます。パスは、ブックのファイルのフォルダーからの
+  相対パスです。フォルダーの区切りは `/` で、最後は `.parquet` にします。フォルダーの
+  外を指すと `ValueError` です。
+* 一度保存した後は、シートの名前を変えても、パスは変わりません。使わなくなった
+  ファイルは消しません。
+* `load_workbook("決算.sheet.adoc")` は、Parquet のファイルを読み直します。
+  polars、DuckDB、pandas も、このファイルを読めます。
+* Parquet のファイルが無くても、ブックは開きます。そのシートは、列だけがあって行の無い
+  表になり、`b.unsupported` に無いファイルの名前が出ます。そのまま保存すると、`table::`
+  の行は残し、空のファイルは書きません。
+* 普通のシートは、行が多くても大きな表には変わりません。180 行を超える普通のシートを
+  `.sheet.adoc` に保存すると、`UserWarning` を 1 回出して、セルのまま書きます。adoc に書く
+  表は、git で差分を読めるように、200 行までを目安にしています。
 
 === numpy の配列 — `write_array` と `read_array`
 

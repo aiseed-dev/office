@@ -10,6 +10,16 @@ release:
   `ws.to_large_table()` and `ws.to_cells()` are new. With 100,000 rows and 10
   columns, `write_df` takes 0.014 seconds instead of 0.50, and 38 MB of memory
   instead of 595 MB. See "Large tables" in the Python manual.
+* Saving as `.sheet.adoc` writes the data of a large table to a Parquet file in
+  the same folder (`book name-sheet name.parquet`, or the path set with
+  `ws.large_table_file` or `write_df(..., file=...)`). The adoc has a
+  `table::` line and the names, types and number formats of the columns.
+  Opening the `.sheet.adoc` reads the file back. Before, the table was written
+  as cells.
+* Saving as `.sheet.adoc` raises one `UserWarning` when an ordinary sheet has
+  more than 180 rows. The sheet is still written as cells.
+* A `table::` line in a text document is kept when the document is saved as
+  adoc, and left out of docx and odt. Before, it was a paragraph of text.
 * The draw list of a document names the font file that the layout used. Before,
   a run whose font had a width or weight mark named the machine's default face,
   so flet-office drew a document in MS Mincho about one point too high.

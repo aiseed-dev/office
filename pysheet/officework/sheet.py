@@ -1315,7 +1315,7 @@ class Sheet(NoStrayAttributes):
         """
         return _Values(self._s.values())
 
-    def write_df(self, df, at="A1", header=True, large_table=False):
+    def write_df(self, df, at="A1", header=True, large_table=False, file=None):
         """DataFrame(polars・pyarrow・pandas)を `at` から置きます。
 
         1 回の呼び出しで表を全部渡します(1 セルずつ置くと 40,000 セルで
@@ -1335,10 +1335,18 @@ class Sheet(NoStrayAttributes):
         セルに置くときと同じ表示形式を持つ数値の列になります。null は空です。
         小数の NaN は空になります(セルに置くときは NaN の値が入ります)。
         すでに大きな表のシートなら、`large_table` を付けなくても表が置き換わります。
+
+        `file` は、大きな表のデータを書く Parquet のファイルの名前です。ブックの
+        ファイルのフォルダーの中の相対パスで、フォルダーの区切りは `/`、最後は
+        `.parquet` にします(違うと ValueError)。大きな表にしないのに `file` を
+        付けても ValueError です。省くと、シートが持っているパスをそのまま使い、
+        まだ無ければ保存のときに `ブック名-シート名.parquet` が付きます。
         """
         import re
         if large_table or self._s.is_large_table:
-            return self._s.write_frame(df, at, header, True)
+            return self._s.write_frame(df, at, header, True, file)
+        if file is not None:
+            raise ValueError("file は大きな表のデータのファイルです。large_table=True にするか、大きな表のシートに使ってください。")
         rows, cols = self._s.write_frame(df, at, header, False)
         first = int(re.sub(r"[^0-9]", "", at.split(":")[0]) or 1)
         self._append_row = max(self._append_row, first + rows - 1)
@@ -1400,6 +1408,22 @@ class Sheet(NoStrayAttributes):
     def is_large_table(self):
         """列のまま持つ「大きな表のシート」か。"""
         return self._s.is_large_table
+
+    @property
+    def large_table_file(self):
+        """大きな表のデータを書く Parquet のファイルのパス(ブックのファイルの
+        フォルダーからの相対パス)。大きな表でないシートと、まだ決まっていない
+        とき(保存か設定の前)は None です。
+
+        代入すると、パスを確かめて(`/` 区切りで `.parquet` に終わる、フォルダーの
+        外は指せない)から決めます。違うと ValueError です。大きな表のシートに
+        だけ代入でき、None を代入すると決めが消えて、次の保存で
+        `ブック名-シート名.parquet` が付きます。"""
+        return self._s.large_table_file
+
+    @large_table_file.setter
+    def large_table_file(self, value):
+        self._s.large_table_file = value
 
     def to_large_table(self):
         """表の形をした普通のシートを、大きな表のシートにします。

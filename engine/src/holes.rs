@@ -110,11 +110,10 @@ pub const WATCHED: &[(&str, Watch)] = &[
     ("dim", Watch::Skip("読んだときの大きさ。中身から作り直る")),
     ("seen", Watch::Skip("読んだときの大きさ。中身から作り直る")),
     ("cse", Watch::Skip("昔ながらの配列数式の跡。式から作り直る")),
-    // A large-table sheet is written to .sheet.adoc as cells for now
-    // (`Sheet::expanded` in `book_adoc::write`), so it comes back as an
-    // ordinary sheet. The `table::` line that keeps it as a large table is
-    // step 4 of docs/sekkei/ookii-hyou.ja.adoc; make this `Watch::Body` then.
-    ("data", Watch::Skip("large table kept in columns; the adoc writes it as cells until the table:: line exists")),
+    // The rows of a large table are in the Parquet file, so the text brings back only the
+    // columns (name, type, number format); see `data_pair`.
+    ("data", Watch::Body),
+    ("data_file", Watch::Body),
     ("theme_colors", Watch::Skip("xlsx のテーマの色の指定。xlsx の保存だけが使う")),
     ("dv_window", Watch::Skip("xlsx のデータの入力規則の入力メッセージの位置。xlsx の保存だけが使う")),
     ("comment_keep", Watch::Skip("xlsx のコメントの文字ごとの書体の原文。xlsx の保存だけが使う")),
@@ -391,15 +390,58 @@ pub fn round_trip_holes() -> Vec<&'static str> {
             return out;
         }
     };
+    let (da, db) = data_pair();
     for (name, w) in WATCHED {
         if !w.is_filled() {
             continue;
         }
-        if !same_sheet_field(name, a, b) {
+        let same = match *name {
+            "data" => same_data(&da, &db),
+            "data_file" => da.data_file.as_ref().map(|f| (&f.path, &f.attrs)) == db.data_file.as_ref().map(|f| (&f.path, &f.attrs)),
+            _ => same_sheet_field(name, a, b),
+        };
+        if !same {
             out.push(*name);
         }
     }
     out
+}
+
+/// A large-table sheet with a data file, before and after the text. The text has no rows
+/// (they are in the Parquet file), so `data` is compared by what the text keeps: the names,
+/// kinds and number formats of the columns.
+fn data_pair() -> (Sheet, Sheet) {
+    let mut s = Sheet::new("大表");
+    let mut amount = book::ColumnSpec::new("金額", book::ColumnValues::Number(vec![Some(1200.0)]));
+    amount.fmt.number_format = Some("#,##0".into());
+    let mut day = book::ColumnSpec::new("日付", book::ColumnValues::Number(vec![Some(46000.0)]));
+    day.fmt.number_format = Some("yyyy/m/d".into());
+    s.set_data(
+        book::DataTable::from_columns(vec![
+            day,
+            amount,
+            book::ColumnSpec::new("品名", book::ColumnValues::Text(vec![Some("ボールペン".into())])),
+            book::ColumnSpec::new("済", book::ColumnValues::Logical(vec![Some(true)])),
+        ])
+        .expect("columns"),
+    );
+    s.data_file = Some(book::DataFile { path: "data/決算-大表.parquet".into(), attrs: String::new(), missing: false });
+    let mut b = Book::new();
+    b.sheets.clear();
+    b.sheets.push(s.clone());
+    let (back, _) = adoc::parse(&adoc::write(&b)).expect("the text written here cannot be read");
+    (s, back.sheets.into_iter().next().expect("sheet"))
+}
+
+/// The columns of two large tables are the same (names, kinds, number formats)
+fn same_data(a: &Sheet, b: &Sheet) -> bool {
+    let (Some(x), Some(y)) = (&a.data, &b.data) else { return false };
+    x.cols() == y.cols()
+        && (0..x.cols()).all(|c| {
+            x.name(c) == y.name(c)
+                && x.kind(c) == y.kind(c)
+                && x.format(c).and_then(|f| f.number_format.as_ref()) == y.format(c).and_then(|f| f.number_format.as_ref())
+        })
 }
 
 fn same_book_field(name: &str, a: &Book, b: &Book) -> bool {
@@ -500,6 +542,8 @@ fn same_sheet_field(name: &str, a: &Sheet, b: &Sheet) -> bool {
         "shapes" => a.shapes.len() == b.shapes.len(),
         "images" => a.images.len() == b.images.len(),
         "phonetics" => a.phonetics == b.phonetics,
+        // `data` and `data_file` are compared on a large-table sheet of their own (`data_pair`)
+        "data" | "data_file" => true,
         _ => panic!("見張りの表にあるのに比べ方が無い: {name}"),
     }
 }

@@ -28,12 +28,80 @@
 
 use book::calc::recalc_all;
 use book::{Book, Cell, Pos, Sheet, TableDef, Value};
-use crate::{Block, Cellbox, Document, Table, VMerge};
+use crate::{Block, Cellbox, Document, ExternalTable, Table, VMerge};
+use book::DataFile;
 
 /// ブックを adoc の字にする。
+///
+/// A large-table sheet that has a `data_file` is written as a `table::path[attrs]` line
+/// (the title is the sheet name) followed by its `[.columns]` table and the other role
+/// tables; its rows are not in the text. **The caller writes the Parquet files**
+/// (`pivot::parquet::save_sheet_file`), as it writes [`crate::book_meta::image_files`].
+/// A large-table sheet without a `data_file` is written as ordinary cells.
+///
+/// This is safe for the app: `calc/src/io.rs` calls this and never sets a `data_file` or
+/// reads Parquet, so a book it opened has its `table::` sheets empty with `data_file` kept,
+/// and a save keeps the line (and does not write the file).
 pub fn write(book: &Book) -> String {
-    // A large-table sheet is written as ordinary cells
-    crate::adoc::write(&to_doc(&book.expanded()))
+    crate::adoc::write(&to_doc(book))
+}
+
+/// Rows after which a save of an ordinary sheet warns.
+///
+/// The adoc keeps tables to about 200 rows so that git diffs stay readable. Past this many
+/// rows a save warns once and still writes cells. A sheet becomes a large table only when
+/// the user chooses (docs/sekkei/ookii-hyou.ja.adoc).
+pub const WARN_ROWS: u32 = 180;
+
+/// The ordinary sheets (not large tables) that have more than [`WARN_ROWS`] used rows, with
+/// their row counts.
+pub fn long_sheets(book: &Book) -> Vec<(String, u32)> {
+    book.sheets
+        .iter()
+        .filter(|s| s.data.is_none())
+        .filter_map(|s| {
+            let rows = s.extent().0;
+            (rows > WARN_ROWS).then(|| (s.name.clone(), rows))
+        })
+        .collect()
+}
+
+/// The name of a workbook file without its extension: `決算.sheet.adoc` gives `決算`.
+/// The file name loses `.adoc`, then a trailing `.sheet` or `.form`.
+pub fn book_stem(path: &std::path::Path) -> String {
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let stem = name.strip_suffix(".adoc").unwrap_or(&name);
+    let stem = stem.strip_suffix(".sheet").or_else(|| stem.strip_suffix(".form")).unwrap_or(stem);
+    stem.to_string()
+}
+
+/// Give each large-table sheet that has no `data_file` the default one (`ブック名-シート名.parquet`),
+/// then check every path of the book: it must pass `book::check_data_path`, and no two sheets
+/// may share one (compared without regard to case). Call it before a save.
+pub fn assign_data_files(book: &mut Book, stem: &str) -> Result<(), String> {
+    for s in &mut book.sheets {
+        if s.data.is_some() && s.data_file.is_none() {
+            s.data_file = Some(DataFile {
+                path: book::default_data_path(stem, &s.name),
+                attrs: String::new(),
+                missing: false,
+            });
+        }
+    }
+    let mut seen: Vec<(String, &str)> = Vec::new();
+    for s in &book.sheets {
+        let Some(f) = &s.data_file else { continue };
+        book::check_data_path(&f.path).map_err(|e| format!("シート「{}」: {e}", s.name))?;
+        let key = f.path.to_lowercase();
+        if let Some((_, other)) = seen.iter().find(|(k, _)| *k == key) {
+            return Err(format!(
+                "シート「{other}」と「{}」が、同じデータのファイル「{}」を指しています。どちらかの名前を変えてください。",
+                s.name, f.path
+            ));
+        }
+        seen.push((key, &s.name));
+    }
+    Ok(())
 }
 
 /// 書くときに**落ちる物**を数える。日本語で1件1行。
@@ -148,8 +216,21 @@ pub fn parse(src: &str) -> Result<(Book, Vec<String>), String> {
 fn to_doc(book: &Book) -> Document {
     let mut d = Document::default();
     put_book_settings(&mut d, book);
-    for s in &book.sheets {
-        d.blocks.push(Block::Table(to_table(s)));
+    for sheet in &book.sheets {
+        // A sheet with a data file is written as a `table::` line (the file's own rows are
+        // not in the text). Without one, a large table is written as cells.
+        let external = sheet.data_file.is_some() && (sheet.data.is_some() || sheet.cells.is_empty());
+        let s = if external { std::borrow::Cow::Borrowed(sheet) } else { sheet.expanded() };
+        let s: &Sheet = &s;
+        if let (true, Some(f)) = (external, &s.data_file) {
+            d.blocks.push(Block::Table(Table {
+                title: (!s.name.is_empty()).then(|| s.name.clone()),
+                external: Some(ExternalTable { target: f.path.clone(), attrs: f.attrs.clone() }),
+                ..Default::default()
+            }));
+        } else {
+            d.blocks.push(Block::Table(to_table(s)));
+        }
         // **格子に載らない意味**(名前の定義・入力規則など)は役割の印を
         // 付けた表にします。シートの表の直後に置くので、人が読んでも
         // どのシートの物か分かります
@@ -341,6 +422,12 @@ fn to_sheet(t: &Table, nth: usize) -> Sheet {
         _ => format!("Sheet{}", nth + 1),
     };
     let mut s = Sheet::new(&name);
+    // A table kept in another file: the sheet has no cells, and the caller reads the file
+    // (`missing` stays true until it has). The `[.columns]` table gives the empty columns.
+    if let Some(ext) = &t.external {
+        s.data_file = Some(DataFile { path: ext.target.clone(), attrs: ext.attrs.clone(), missing: true });
+        return s;
+    }
     let text = t.text_rows();
     for (r, row) in text.iter().enumerate() {
         for (c, cell) in row.iter().enumerate() {
@@ -476,6 +563,117 @@ mod tests {
     }
 
     use super::*;
+
+    fn large_book(with_file: bool) -> Book {
+        let mut b = Book::new();
+        b.sheets.clear();
+        let mut s = Sheet::new("売上");
+        let mut amount = book::ColumnSpec::new("金額", book::ColumnValues::Number(vec![Some(1200.0), Some(300.0)]));
+        amount.fmt.number_format = Some("#,##0".into());
+        s.set_data(
+            book::DataTable::from_columns(vec![
+                book::ColumnSpec::new("品名", book::ColumnValues::Text(vec![Some("ペン".into()), None])),
+                amount,
+            ])
+            .unwrap(),
+        );
+        if with_file {
+            s.data_file = Some(DataFile { path: "data/売上.parquet".into(), attrs: "x=1".into(), missing: false });
+        }
+        b.sheets.push(s);
+        let mut t = Sheet::new("集計");
+        t.set(Pos::new(0, 0), Cell::input("月"));
+        t.set(Pos::new(1, 0), Cell::input("=SUM(売上[金額])"));
+        b.sheets.push(t);
+        b
+    }
+
+    #[test]
+    fn a_large_table_with_a_data_file_is_written_as_a_table_line() {
+        let src = write(&large_book(true));
+        assert!(src.contains(".売上\ntable::data/売上.parquet[x=1]\n"), "{src}");
+        assert!(src.contains("[.columns]"), "{src}");
+        assert!(src.contains("|金額 |number |\\#,##0"), "{src}");
+        assert!(!src.contains("[.tables]"), "{src}");
+        assert!(!src.contains("1200"), "{src}");
+        let (back, _) = parse(&src).unwrap();
+        assert_eq!(back.sheets.len(), 2);
+        let s = &back.sheets[0];
+        let f = s.data_file.as_ref().unwrap();
+        assert_eq!((f.path.as_str(), f.attrs.as_str(), f.missing), ("data/売上.parquet", "x=1", true));
+        let d = s.data.as_ref().unwrap();
+        assert_eq!((d.rows(), d.cols()), (0, 2));
+        assert_eq!(d.format(1).and_then(|f| f.number_format.as_deref()), Some("#,##0"));
+        assert_eq!(s.tables.len(), 1);
+        // The text is the same after another round
+        assert_eq!(write(&back), src);
+    }
+
+    #[test]
+    fn a_large_table_without_a_data_file_is_written_as_cells() {
+        let src = write(&large_book(false));
+        assert!(!src.contains("table::"), "{src}");
+        assert!(src.contains("1200"), "{src}");
+    }
+
+    #[test]
+    fn a_table_line_without_columns_keeps_its_line() {
+        let (b, _) = parse(".売上\ntable::a.parquet[]\n").unwrap();
+        assert!(b.sheets[0].data.is_none() && b.sheets[0].data_file.is_some());
+        assert!(write(&b).contains("table::a.parquet[]"));
+    }
+
+    #[test]
+    fn the_stem_of_a_workbook_file() {
+        use std::path::Path;
+        assert_eq!(book_stem(Path::new("d/決算.sheet.adoc")), "決算");
+        assert_eq!(book_stem(Path::new("決算.form.adoc")), "決算");
+        assert_eq!(book_stem(Path::new("a.b.adoc")), "a.b");
+        assert_eq!(book_stem(Path::new("x.sheet.sheet.adoc")), "x.sheet");
+    }
+
+    #[test]
+    fn data_files_are_assigned_and_checked() {
+        let mut b = large_book(false);
+        assign_data_files(&mut b, "決算").unwrap();
+        let f = b.sheets[0].data_file.as_ref().unwrap();
+        assert_eq!((f.path.as_str(), f.missing), ("決算-売上.parquet", false));
+        assert!(b.sheets[1].data_file.is_none());
+        // The chosen path stays
+        let mut b = large_book(true);
+        assign_data_files(&mut b, "決算").unwrap();
+        assert_eq!(b.sheets[0].data_file.as_ref().unwrap().path, "data/売上.parquet");
+        // A bad path
+        let mut b = large_book(true);
+        b.sheets[0].data_file.as_mut().unwrap().path = "../x.parquet".into();
+        assert!(assign_data_files(&mut b, "決算").is_err());
+        // The same path on two sheets, compared without regard to case
+        let mut b = large_book(true);
+        let mut second = b.sheets[0].clone();
+        second.name = "売上2".into();
+        second.data_file.as_mut().unwrap().path = "DATA/売上.PARQUET".into();
+        b.sheets.push(second);
+        let e = assign_data_files(&mut b, "決算").unwrap_err();
+        assert!(e.contains("売上2") && e.contains("売上"), "{e}");
+    }
+
+    #[test]
+    fn long_ordinary_sheets_are_counted() {
+        let mut b = Book::new();
+        b.sheets.clear();
+        let mut s = Sheet::new("長い");
+        for r in 0..WARN_ROWS + 1 {
+            s.set(Pos::new(r, 0), Cell::input("1"));
+        }
+        b.sheets.push(s);
+        let mut t = Sheet::new("ちょうど");
+        for r in 0..WARN_ROWS {
+            t.set(Pos::new(r, 0), Cell::input("1"));
+        }
+        b.sheets.push(t);
+        assert_eq!(long_sheets(&b), vec![("長い".to_string(), WARN_ROWS + 1)]);
+        assert!(long_sheets(&large_book(true)).is_empty());
+    }
 
     fn book_of() -> Book {
         let mut b = Book::new();

@@ -33,7 +33,7 @@
 //! 実物のほうを直しました
 
 use crate::doc::{
-    Block, Cellbox, CharFormat, Document, InlineImage, ListKind, Paragraph, ParaStyle, Run,
+    Block, Cellbox, CharFormat, Document, ExternalTable, InlineImage, ListKind, Paragraph, ParaStyle, Run,
     Table, VMerge,
 };
 
@@ -811,6 +811,10 @@ fn write_table(out: &mut String, t: &Table, doc: &Document) {
             })
             .collect();
         out.push_str(&format!("[cols=\"{}\"]\n", numbers.join(",")));
+    }
+    if let Some(ext) = &t.external {
+        out.push_str(&format!("table::{}[{}]\n\n", ext.target, ext.attrs));
+        return;
     }
     out.push_str("|===\n");
     // **原文の控えがあり、セルが1つも直されていなければ、原文をそのまま返す**
@@ -2516,6 +2520,37 @@ fn parse_with_ledger(src: &str) -> Result<(Document, Ledger), String> {
             doc.blocks.push(Block::Table(t));
             continue;
         }
+        if let Some(rest) = l.strip_prefix("table::") {
+            // A table kept in another file (a large table of a workbook). The
+            // title line and the `[.role]` before it belong to the table, as
+            // they do for a `|===` table.
+            let (target, attrs) = split_macro_target(rest)
+                .ok_or_else(|| format!("{} 行目: table:: の形が読めません", file_line(ln)))?;
+            let mut t = Table {
+                external: Some(ExternalTable { target: target.to_string(), attrs: attrs.to_string() }),
+                ..Default::default()
+            };
+            if let Some(Block::Para(prev)) = doc.blocks.last() {
+                if prev.style_id.as_deref() == Some("塊の題") {
+                    let title: String = prev.runs.iter().map(|r| r.text.as_str()).collect();
+                    if !title.trim().is_empty() {
+                        t.title = Some(title.trim().to_string());
+                        doc.blocks.pop();
+                        if let Some(n) = ledger.get_mut("塊の題(.題)") {
+                            n.pop();
+                            if n.is_empty() {
+                                ledger.remove("塊の題(.題)");
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some(role) = pending_style.take() {
+                t.role = Some(role);
+            }
+            doc.blocks.push(Block::Table(t));
+            continue;
+        }
         if let Some(rest) = l.strip_prefix("image::") {
             let (path, attrs) = split_macro_target(rest)
                 .ok_or_else(|| format!("{} 行目: image:: の形が読めません", file_line(ln)))?;
@@ -3394,6 +3429,24 @@ mod tests {
         let doc = parse(src).expect(src);
         let back = write(&doc);
         assert_eq!(back, src, "往復で崩れた");
+    }
+
+    /// A `table::` line becomes a table with no rows that names the file; the title and the
+    /// role before it belong to it, and the line is written back as it was.
+    #[test]
+    fn a_table_macro_line_is_an_external_table() {
+        let src = "前の文です。\n\n[.big]\n.売上\ntable::data/決算-売上.parquet[source=x]\n\n後の文です。\n";
+        let (d, notes) = parse_full(src).unwrap();
+        assert!(d.blocks.len() == 3, "{:?}", d.blocks.len());
+        let Block::Table(t) = &d.blocks[1] else { panic!("not a table") };
+        assert!(t.rows.is_empty());
+        assert_eq!(t.title.as_deref(), Some("売上"));
+        assert_eq!(t.role.as_deref(), Some("big"));
+        let ext = t.external.as_ref().unwrap();
+        assert_eq!((ext.target.as_str(), ext.attrs.as_str()), ("data/決算-売上.parquet", "source=x"));
+        assert!(!notes.iter().any(|n| n.contains("題")), "the title was reported as unread: {notes:?}");
+        round_trip(src);
+        assert!(parse("table::a.parquet\n").is_err());
     }
 
     /// **節ごとの用紙**(2026-09-02 発注者。asciidoctor-pdf の書き方に合わせた)。

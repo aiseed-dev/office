@@ -34,7 +34,7 @@ use book::{
 /// 読み手と揃っているか確かめます。
 pub const ROLES: &[&str] = &[
     "hidden", "tables", "names", "links", "conditional-format", "validations",
-    "scenarios", "print-areas", "phonetics", "shapes", "images",
+    "scenarios", "print-areas", "phonetics", "shapes", "images", "columns",
 ];
 
 /// シート1枚ぶんの、格子に載らない意味を表にする。
@@ -56,13 +56,25 @@ pub fn tables_of(s: &Sheet) -> Vec<Table> {
     }
     push(&mut out, "hidden", &["kind", "at"], hidden);
 
-    push(&mut out, "tables", &["name", "range", "style", "header", "totals",
-        "banded-rows", "banded-cols", "first-col", "last-col", "filter"],
-        s.tables.iter().map(|t| vec![
-            t.name.clone(), span(t.a, t.b), t.style.clone().unwrap_or_default(),
-            yes(t.header), yes(t.totals), yes(t.banded_rows), yes(t.banded_cols),
-            yes(t.first_col), yes(t.last_col), yes(t.filter),
-        ]).collect());
+    // A large table's definition is made again from its data (`Sheet::set_data`), so it is
+    // not written; its columns (name, type, number format) are written instead. The rows
+    // themselves are in the Parquet file.
+    if let Some(d) = &s.data {
+        push(&mut out, "columns", &["name", "type", "format"],
+            (0..d.cols()).map(|c| vec![
+                d.name(c).unwrap_or_default().to_string(),
+                column_kind_word(d.kind(c).unwrap_or(book::ColumnKind::Text)).to_string(),
+                d.format(c).and_then(|f| f.number_format.clone()).unwrap_or_default(),
+            ]).collect());
+    } else {
+        push(&mut out, "tables", &["name", "range", "style", "header", "totals",
+            "banded-rows", "banded-cols", "first-col", "last-col", "filter"],
+            s.tables.iter().map(|t| vec![
+                t.name.clone(), span(t.a, t.b), t.style.clone().unwrap_or_default(),
+                yes(t.header), yes(t.totals), yes(t.banded_rows), yes(t.banded_cols),
+                yes(t.first_col), yes(t.last_col), yes(t.filter),
+            ]).collect());
+    }
 
     push(&mut out, "names", &["name", "range", "scoped"],
         s.names.iter().map(|n| vec![n.name.clone(), n.range.clone(), yes(n.scoped)]).collect());
@@ -301,7 +313,40 @@ pub fn take(role: &str, sheet_name: &str, rows: &[Vec<String>], s: &mut Sheet) {
                 });
             }
         }
+        "columns" => {
+            // The columns of a large table, with no rows: the Parquet file brings the rows
+            // later. `take` has no way to report, so a type word it does not know is taken
+            // as text (the file's own type wins when the file is read), and a list of columns
+            // that cannot make a table (names empty or repeated) leaves the sheet as it is.
+            let specs: Vec<book::ColumnSpec> = rows
+                .iter()
+                .map(|r| {
+                    let values = match g(r, 1) {
+                        "number" => book::ColumnValues::Number(Vec::new()),
+                        "logical" => book::ColumnValues::Logical(Vec::new()),
+                        _ => book::ColumnValues::Text(Vec::new()),
+                    };
+                    let mut spec = book::ColumnSpec::new(g(r, 0), values);
+                    if !g(r, 2).is_empty() {
+                        spec.fmt.number_format = Some(g(r, 2).to_string());
+                    }
+                    spec
+                })
+                .collect();
+            if let Ok(t) = book::DataTable::from_columns(specs) {
+                s.set_data(t);
+            }
+        }
         _ => {}
+    }
+}
+
+/// The word that the `[.columns]` table uses for the type of a column
+fn column_kind_word(k: book::ColumnKind) -> &'static str {
+    match k {
+        book::ColumnKind::Number => "number",
+        book::ColumnKind::Text => "text",
+        book::ColumnKind::Logical => "logical",
     }
 }
 
@@ -585,6 +630,42 @@ mod tests {
     use super::*;
     use crate::holes::filled_sheet;
 
+    /// A large-table sheet with a column of each kind
+    fn data_sheet() -> Sheet {
+        let mut s = Sheet::new("大表");
+        let mut amount = book::ColumnSpec::new("金額", book::ColumnValues::Number(vec![Some(1.0)]));
+        amount.fmt.number_format = Some("#,##0".into());
+        s.set_data(
+            book::DataTable::from_columns(vec![
+                amount,
+                book::ColumnSpec::new("品名", book::ColumnValues::Text(vec![None])),
+                book::ColumnSpec::new("済", book::ColumnValues::Logical(vec![None])),
+            ])
+            .unwrap(),
+        );
+        s
+    }
+
+    #[test]
+    fn the_columns_role_gives_a_large_table_its_empty_columns_back() {
+        let s = data_sheet();
+        let ts = tables_of(&s);
+        assert!(ts.iter().all(|t| t.role.as_deref() != Some("tables")), "the table definition is not written");
+        let t = ts.iter().find(|t| t.role.as_deref() == Some("columns")).expect("columns");
+        let rows: Vec<Vec<String>> = t.text_rows()[1..].to_vec();
+        assert_eq!(rows[0], ["金額", "number", "#,##0"]);
+        assert_eq!(rows[2], ["済", "logical", ""]);
+        let mut back = Sheet::new("大表");
+        take("columns", "大表", &rows, &mut back);
+        let d = back.data.as_ref().expect("data");
+        assert_eq!((d.rows(), d.cols()), (0, 3));
+        assert_eq!(d.kind(1), Some(book::ColumnKind::Text));
+        assert_eq!(d.kind(2), Some(book::ColumnKind::Logical));
+        assert_eq!(d.format(0).and_then(|f| f.number_format.as_deref()), Some("#,##0"));
+        assert_eq!(d.format(1).and_then(|f| f.number_format.as_deref()), None);
+        assert_eq!(back.tables.len(), 1);
+    }
+
     /// **役割の印と読み手が揃っているか。**
     ///
     /// [`ROLES`] に足して [`take`] に枝を足し忘れると、書いた物が読めません。
@@ -592,8 +673,10 @@ mod tests {
     #[test]
     fn every_role_is_handled() {
         let s = filled_sheet("売上台帳");
-        let 書いた: Vec<String> =
+        let mut 書いた: Vec<String> =
             tables_of(&s).iter().filter_map(|t| t.role.clone()).collect();
+        // The roles that only a large-table sheet writes
+        書いた.extend(tables_of(&data_sheet()).iter().filter_map(|t| t.role.clone()));
         for r in ROLES {
             assert!(
                 書いた.iter().any(|x| x == r),
@@ -621,7 +704,7 @@ mod tests {
     #[test]
     fn the_column_headings_are_ascii() {
         let s = filled_sheet("売上台帳");
-        for t in tables_of(&s) {
+        for t in tables_of(&s).into_iter().chain(tables_of(&data_sheet())) {
             for c in &t.rows[0] {
                 let h = crate::paras_text(&c.paragraphs);
                 assert!(

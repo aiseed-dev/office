@@ -749,3 +749,36 @@ fn renaming_an_ordinary_sheet_leaves_the_tables_it_holds() {
     recalc_all(&mut b);
     assert_eq!(b.sheets[1].value(p("A1")), n(5.0));
 }
+
+#[test]
+fn data_paths_are_checked() {
+    for ok in ["a.parquet", "data/売上.parquet", "A.PARQUET", "a b/c.d.parquet"] {
+        assert!(check_data_path(ok).is_ok(), "{ok}");
+    }
+    for bad in [
+        "", "/a.parquet", "a\\b.parquet", "C:/a.parquet", "https://x/a.parquet", "../a.parquet",
+        "a/../b.parquet", "./a.parquet", "a//b.parquet", "a/", "a\u{7}.parquet", "a.csv", "a.parquet.txt",
+    ] {
+        assert!(check_data_path(bad).is_err(), "{bad:?}");
+    }
+}
+
+#[test]
+fn default_data_path_replaces_unsafe_characters() {
+    assert_eq!(default_data_path("決算", "売上"), "決算-売上.parquet");
+    assert_eq!(default_data_path("a/b", "c:d*e?"), "a_b-c_d_e_.parquet");
+    assert_eq!(default_data_path("x\ty", "\"<>|\\"), "x_y-_____.parquet");
+}
+
+#[test]
+fn data_file_is_kept_by_set_data_and_rename_and_cleared_by_data_to_cells() {
+    let mut s = data_sheet("売上");
+    s.data_file = Some(DataFile { path: "x.parquet".into(), attrs: String::new(), missing: false });
+    let t = (*s.data.clone().unwrap()).clone();
+    s.set_data(t);
+    assert!(s.data_file.is_some());
+    s.rename("新");
+    assert_eq!(s.data_file.as_ref().unwrap().path, "x.parquet");
+    s.data_to_cells();
+    assert!(s.data_file.is_none());
+}

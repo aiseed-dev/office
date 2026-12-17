@@ -5732,6 +5732,7 @@ pub(super) fn parse_document_rels_num(
                         if let Some(b) = stack.pop() {
                             let tb = Table {
                                 rows: b.rows,
+                                external: None,
                                 // **docx の既定は「引かない」です。** 表も
                                 // スタイルも何も言っていない表に、Word は
                                 // 罫線を引きません。四方に引くのは AsciiDoc

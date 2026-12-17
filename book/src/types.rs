@@ -1318,6 +1318,11 @@ pub struct Sheet {
     /// It is an `Arc` because sheets are cloned (undo); change it through
     /// [`Sheet::edit_data`] so that the table definition stays in step.
     pub data: Option<std::sync::Arc<crate::datatable::DataTable>>,
+    /// Where the data of a large table is kept (the `table::` line of a
+    /// .sheet.adoc). `None` until the book is saved with a file name.
+    /// [`Sheet::data_to_cells`] clears it; [`Sheet::set_data`] and
+    /// [`Sheet::rename`] keep it.
+    pub data_file: Option<crate::datatable::DataFile>,
 }
 
 impl Sheet {

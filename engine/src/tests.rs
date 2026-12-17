@@ -3503,6 +3503,13 @@ mod section_layout_tests {
         assert_eq!(layout_for_test(&d).breaks.len(), 1, "nextPage で割らなかった");
     }
 
+    /// A table kept in another file has no rows; laying it out must not panic
+    #[test]
+    fn an_external_table_without_rows_is_laid_out() {
+        let d = crate::adoc::parse("前です。\n\n.売上\ntable::a.parquet[]\n\n後です。\n").unwrap();
+        let _ = layout_for_test(&d);
+    }
+
     /// 試験用に組む(フォントは実体を使う)
     fn layout_for_test(d: &Document) -> Sheet {
         let (fam, _) = crate::tests::test_family().unwrap();

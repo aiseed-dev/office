@@ -586,6 +586,63 @@ fn outside_message(p: Pos, rows: usize, cols: usize) -> String {
     )
 }
 
+/// Where a large table's data is kept: the `table::` line of a .sheet.adoc.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct DataFile {
+    /// The path of the Parquet file, relative to the folder of the workbook file, `/` between folders
+    pub path: String,
+    /// What is between `[` and `]` on the `table::` line, kept as written (later `source=`)
+    pub attrs: String,
+    /// The data was not read when the book was opened (no file, refused, or unreadable).
+    /// A save then keeps the `table::` line and does not write an empty file over it.
+    pub missing: bool,
+}
+
+/// Check the path of a data file (the `table::` line). It must stay inside the folder of
+/// the workbook file, so a document that is handed over cannot make the reader open
+/// another file. Returns the reason, in plain words, when it is refused.
+pub fn check_data_path(path: &str) -> Result<(), String> {
+    if path.is_empty() {
+        return Err("データのファイルの名前が空です。".into());
+    }
+    if path.starts_with('/') {
+        return Err(format!("「{path}」は、/ で始まっています。文書のフォルダーの中の名前にしてください。"));
+    }
+    if path.contains('\\') {
+        return Err(format!("「{path}」に、\\ が入っています。フォルダーの区切りには / を使ってください。"));
+    }
+    if path.contains(':') {
+        return Err(format!("「{path}」に、: が入っています。URL やドライブの名前は使えません。"));
+    }
+    if path.chars().any(|c| c.is_control()) {
+        return Err("データのファイルの名前に、制御文字が入っています。".into());
+    }
+    for part in path.split('/') {
+        if part.is_empty() {
+            return Err(format!("「{path}」に、空のフォルダー名があります。"));
+        }
+        if part == ".." || part == "." {
+            return Err(format!("「{path}」に、{part} が入っています。文書のフォルダーの外は指せません。"));
+        }
+    }
+    if !path.to_ascii_lowercase().ends_with(".parquet") {
+        return Err(format!("「{path}」の拡張子が .parquet ではありません。"));
+    }
+    Ok(())
+}
+
+/// The file name a large table gets when the user has not chosen one:
+/// `{book stem}-{sheet name}.parquet`. The characters that a file name cannot
+/// have (`\/:*?"<>|` and control characters) become `_`.
+pub fn default_data_path(book_stem: &str, sheet: &str) -> String {
+    fn safe(s: &str) -> String {
+        s.chars()
+            .map(|c| if c.is_control() || "\\/:*?\"<>|".contains(c) { '_' } else { c })
+            .collect()
+    }
+    format!("{}-{}.parquet", safe(book_stem), safe(sheet))
+}
+
 impl Sheet {
     /// Is this a large-table sheet (its table is kept in columns)?
     pub fn is_data(&self) -> bool {
@@ -865,6 +922,7 @@ impl Sheet {
     /// table need it).
     pub fn data_to_cells(&mut self) {
         let Some(d) = self.data.take() else { return };
+        self.data_file = None;
         for c in 0..d.cols() {
             let head = Cell { formula: None, value: Value::Text(d.name(c).unwrap_or_default().to_string()), fmt: CellFormat::default() };
             self.cells.insert(Pos::new(0, c as u32), head);

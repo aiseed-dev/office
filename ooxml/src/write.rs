@@ -519,6 +519,11 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &kumihan::Table,
         imgn: &mut usize, media: &mut Vec<std::sync::Arc<Vec<u8>>>,
         cmts: &mut Vec<Comment>, bmn: &mut BmIds,
         trkn: &mut usize, author: &str, base: f32) {
+    // A table kept in another file has no rows, and a `w:tbl` without `w:tr` is not valid.
+    // Writing it as a text document is step 9 of docs/sekkei/ookii-hyou.ja.adoc.
+    if t.external.is_some() {
+        return;
+    }
     use quick_xml::events::{BytesEnd, BytesStart as BS};
     // The bookmark marks of the table at one place
     let table_marks = |w: &mut Writer<Cursor<Vec<u8>>>, bmn: &mut BmIds, at: kumihan::TableAt| {

@@ -470,9 +470,51 @@ Converting:
   of its first data cell; the other cell formats are not kept.
 * `ws.to_cells()` turns a large-table sheet back into an ordinary sheet.
 
-Saving: xlsx, ods and `.sheet.adoc` hold the table as ordinary cells, and a PDF prints
-every row. A workbook that is opened again has an ordinary sheet there; `to_large_table()`
-makes it a large-table sheet again.
+Saving as xlsx or ods writes the table as ordinary cells, and a PDF prints every row.
+A workbook that is opened again from xlsx or ods has an ordinary sheet there;
+`to_large_table()` makes it a large-table sheet again.
+
+Saving as `.sheet.adoc` writes the data of a large table to a Parquet file in the same
+folder. The adoc has one `table::` line for the table, and a `[.columns]` table with the
+name, type and number format of each column. The rows are not in the adoc.
+
+[source,python]
+----
+b.save("決算.sheet.adoc")       # writes 決算.sheet.adoc and 決算-売上.parquet
+big.large_table_file            # '決算-売上.parquet'
+----
+
+----
+.売上
+table::決算-売上.parquet[]
+
+[.columns]
+.売上
+|===
+|name |type |format
+
+|品名 |text |
+|数量 |number |
+|単価 |number |
+|===
+----
+
+* The file name is `book name-sheet name.parquet` unless you choose one. Choose it with
+  `big.large_table_file = "data/売上.parquet"` or `write_df(df, large_table=True,
+  file="data/売上.parquet")`. The path is relative to the folder of the workbook file, uses
+  `/` between folders, and ends in `.parquet`. A path outside that folder raises
+  `ValueError`.
+* After a save the path stays, also when you rename the sheet. A file that the book no
+  longer uses is not deleted.
+* `load_workbook("決算.sheet.adoc")` reads the Parquet file back. polars, DuckDB and
+  pandas can read the file too.
+* When the Parquet file is not there, the workbook still opens. The sheet has its columns
+  and no rows, and `b.unsupported` says which file is missing. A save then keeps the
+  `table::` line and does not write an empty file.
+* An ordinary sheet is never made a large table because of its size. When an ordinary
+  sheet has more than 180 rows, saving as `.sheet.adoc` raises one `UserWarning` and still
+  writes the cells. The adoc keeps tables to about 200 rows so that git diffs stay
+  readable.
 
 === numpy arrays — `write_array` and `read_array`
 

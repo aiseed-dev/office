@@ -2114,10 +2114,22 @@ impl Cellbox {
     }
 }
 
+/// The `table::target[attrs]` line of a table that is kept in another file
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExternalTable {
+    /// The path as written on the line, relative to the folder of the document
+    pub target: String,
+    /// What is between `[` and `]`, as written
+    pub attrs: String,
+}
+
 /// 罫線の表。日本の事務様式の本体。
 #[derive(Debug, Clone, Default)]
 pub struct Table {
     pub rows: Vec<Vec<Cellbox>>,
+    /// A table kept in another file, as a `table::target[attrs]` line names it
+    /// (a large table of a workbook). Such a table has no rows.
+    pub external: Option<ExternalTable>,
     /// **Tracked changes of the table, its rows and cells** (`w:tblPrChange`,
     /// `w:trPr/w:ins`, `w:cellDel` ..., ECMA-376 17.13.5): what the file said
     /// is held as it was and written back ([`crate::revision`])

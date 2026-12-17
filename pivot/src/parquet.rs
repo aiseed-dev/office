@@ -575,6 +575,156 @@ fn longest(values: &dyn Array) -> u64 {
     }
 }
 
+// ---- the file of a sheet ----------------------------------------------------
+
+use std::path::{Path, PathBuf};
+
+use book::Sheet;
+
+/// The folder of the workbook as a real path, and `path` under it, with the checks that keep
+/// the file inside the folder. `create` makes the folders in between (one at a time, so that
+/// a folder that is a link to somewhere else is found before anything is made there).
+fn resolve_under(dir: &Path, path: &str, create: bool) -> Result<PathBuf, String> {
+    book::check_data_path(path)?;
+    let root = std::fs::canonicalize(dir).map_err(|e| format!("文書のフォルダーが開けません: {e}"))?;
+    let mut cur = root.clone();
+    let parts: Vec<&str> = path.split('/').collect();
+    for (i, part) in parts.iter().enumerate() {
+        let next = cur.join(part);
+        let last = i + 1 == parts.len();
+        if last {
+            // The file itself may not exist yet. If it does, it must be inside the folder.
+            if let Ok(real) = std::fs::canonicalize(&next) {
+                if !real.starts_with(&root) {
+                    return Err("文書のフォルダーの外を指しているので、使いません".into());
+                }
+            }
+            return Ok(next);
+        }
+        if !next.exists() && create {
+            std::fs::create_dir(&next).map_err(|e| format!("フォルダー「{part}」を作れません: {e}"))?;
+        }
+        match std::fs::canonicalize(&next) {
+            Ok(real) if real.starts_with(&root) && real.is_dir() => cur = real,
+            Ok(_) => return Err("文書のフォルダーの外を指しているので、使いません".into()),
+            // A folder that is not there (reading): the file is not there either
+            Err(_) => return Ok(next.join(parts[i + 1..].join("/"))),
+        }
+    }
+    Ok(cur)
+}
+
+/// Writes the data of a large-table sheet to the file its `data_file` names, under `dir`
+/// (the folder of the workbook file).
+///
+/// Returns `Ok(false)` and writes nothing for a sheet that is not a large table or has no
+/// `data_file`, and for one whose data was not read when the book was opened (`missing`) and
+/// that has no rows, so a file that is not there is not made empty by a save. The path is
+/// checked ([`book::check_data_path`]), the folders in between are made, and a folder that
+/// leads outside `dir` through a link is refused. The data goes to a temporary file in the
+/// same folder and is renamed over the target, so a failure keeps the old file.
+pub fn save_sheet_file(sheet: &Sheet, dir: &Path, date1904: bool) -> Result<bool, String> {
+    let (Some(table), Some(f)) = (&sheet.data, &sheet.data_file) else { return Ok(false) };
+    if f.missing && table.rows() == 0 {
+        return Ok(false);
+    }
+    let why = |e: String| format!("シート「{}」のデータのファイル「{}」: {e}", sheet.name, f.path);
+    let target = resolve_under(dir, &f.path, true).map_err(why)?;
+    let parent = target.parent().ok_or_else(|| why("置き場がありません".into()))?;
+    let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let tmp = parent.join(format!(".{name}.{}.tmp", std::process::id()));
+    let result = (|| -> Result<(), String> {
+        let file = std::fs::File::create(&tmp).map_err(|e| format!("書けません: {e}"))?;
+        let mut out = std::io::BufWriter::new(file);
+        write(table, date1904, &mut out)?;
+        out.flush().map_err(|e| format!("書けません: {e}"))?;
+        drop(out);
+        std::fs::rename(&tmp, &target).map_err(|e| format!("書けません: {e}"))
+    })();
+    if let Err(e) = result {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(why(e));
+    }
+    Ok(true)
+}
+
+/// Reads the file that the `data_file` of a sheet names, under `dir`, and puts its data in the
+/// sheet. Returns what could not be done or does not fit, one thing per line, each naming the
+/// sheet and the file.
+///
+/// A path that [`book::check_data_path`] refuses, or that leads outside `dir` (also through a
+/// link), is not read. A file that is not there, is too big ([`Limits::default`]), or cannot
+/// be read leaves the sheet as it was, with `missing` still true. When the file is read, its
+/// column names and kinds win, and the number formats come from the table the sheet has now
+/// (the `[.columns]` table of the text) by column name; a column that the text has no format
+/// for keeps the one the file gave it (a date). Columns that only one of the two has, and
+/// columns of another kind, are reported. Then `missing` is false.
+pub fn load_sheet_file(sheet: &mut Sheet, dir: &Path, date1904: bool) -> Vec<String> {
+    let Some(f) = sheet.data_file.clone() else { return Vec::new() };
+    let head = format!("シート「{}」のデータのファイル「{}」: ", sheet.name, f.path);
+    let fail = |why: String| vec![format!("{head}{why}")];
+    let target = match resolve_under(dir, &f.path, false) {
+        Ok(t) => t,
+        Err(e) => return fail(e),
+    };
+    let meta = match std::fs::metadata(&target) {
+        Ok(m) if m.is_file() => m,
+        Ok(_) => return fail("ファイルではありません。シートは空で開きます".into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return fail("ファイルがありません。シートは空で開きます".into())
+        }
+        Err(e) => return fail(format!("開けません: {e}。シートは空で開きます")),
+    };
+    let limit = Limits::default().expanded_bytes;
+    if meta.len() > limit {
+        return fail(too_big(limit));
+    }
+    let bytes = match std::fs::read(&target) {
+        Ok(b) => b,
+        Err(e) => return fail(format!("読めません: {e}。シートは空で開きます")),
+    };
+    let mut table = match read(&bytes, date1904) {
+        Ok(t) => t,
+        Err(e) => return fail(format!("{e}。シートは空で開きます")),
+    };
+    drop(bytes);
+    let mut report = Vec::new();
+    if let Some(old) = sheet.data.clone() {
+        for c in 0..table.cols() {
+            let name = table.name(c).unwrap_or_default().to_string();
+            match old.col_index(&name) {
+                Some(o) => {
+                    if old.kind(o) != table.kind(c) {
+                        let label = |k: Option<book::ColumnKind>| k.map_or("", |k| k.label());
+                        report.push(format!(
+                            "{head}列「{name}」の型は、ブックの表では{}ですが、ファイルでは{}です。ファイルのとおりに開きます",
+                            label(old.kind(o)),
+                            label(table.kind(c))
+                        ));
+                    }
+                    if let Some(code) = old.format(o).and_then(|f| f.number_format.clone()) {
+                        let mut fmt = table.format(c).cloned().unwrap_or_default();
+                        fmt.number_format = Some(code);
+                        let _ = table.set_format(c, fmt);
+                    }
+                }
+                None => report.push(format!("{head}列「{name}」は、ブックの表の列の一覧にありません")),
+            }
+        }
+        for c in 0..old.cols() {
+            let name = old.name(c).unwrap_or_default();
+            if table.col_index(name).is_none() {
+                report.push(format!("{head}列「{name}」が、ファイルにありません"));
+            }
+        }
+    }
+    sheet.set_data(table);
+    if let Some(f) = sheet.data_file.as_mut() {
+        f.missing = false;
+    }
+    report
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1461,5 +1611,190 @@ mod tests {
         use ColumnKind::{Logical, Number, Text};
         assert_eq!(kinds, [Text, Logical, Number, Number, Number]);
         assert_eq!(format_of(&back, 3).as_deref(), Some("yyyy/m/d"));
+    }
+}
+
+#[cfg(test)]
+mod sheet_file_tests {
+    use super::*;
+    use book::{ColumnKind, ColumnSpec, ColumnValues, DataFile, DataTable};
+
+    /// A new empty folder under the temporary folder
+    fn temp_dir(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("pivot-sheet-file-{}-{tag}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn sheet(path: &str, missing: bool) -> Sheet {
+        let mut s = Sheet::new("売上");
+        let mut day = ColumnSpec::new("日付", ColumnValues::Number(vec![Some(46000.0), Some(46001.0)]));
+        day.fmt.number_format = Some("yyyy/m/d".into());
+        let mut amount = ColumnSpec::new("金額", ColumnValues::Number(vec![Some(1200.5), None]));
+        amount.fmt.number_format = Some("#,##0".into());
+        s.set_data(
+            DataTable::from_columns(vec![
+                day,
+                amount,
+                ColumnSpec::new("品名", ColumnValues::Text(vec![Some("ペン".into()), None])),
+            ])
+            .unwrap(),
+        );
+        s.data_file = Some(DataFile { path: path.into(), attrs: String::new(), missing });
+        s
+    }
+
+    /// The sheet as the text brings it back: the columns with their formats, no rows
+    fn columns_only(path: &str) -> Sheet {
+        let full = sheet(path, false);
+        let d = full.data.as_ref().unwrap();
+        let specs = (0..d.cols())
+            .map(|c| {
+                let values = match d.kind(c).unwrap() {
+                    ColumnKind::Number => ColumnValues::Number(Vec::new()),
+                    ColumnKind::Text => ColumnValues::Text(Vec::new()),
+                    ColumnKind::Logical => ColumnValues::Logical(Vec::new()),
+                };
+                let mut spec = ColumnSpec::new(d.name(c).unwrap(), values);
+                spec.fmt.number_format = d.format(c).and_then(|f| f.number_format.clone());
+                spec
+            })
+            .collect();
+        let mut s = Sheet::new("売上");
+        s.set_data(DataTable::from_columns(specs).unwrap());
+        s.data_file = Some(DataFile { path: path.into(), attrs: String::new(), missing: true });
+        s
+    }
+
+    #[test]
+    fn a_sheet_file_makes_the_round_trip_with_a_folder_and_number_formats() {
+        let dir = temp_dir("round");
+        let s = sheet("data/2026/売上.parquet", false);
+        assert_eq!(save_sheet_file(&s, &dir, false), Ok(true));
+        assert!(dir.join("data/2026/売上.parquet").is_file());
+        // No temporary file is left
+        assert_eq!(std::fs::read_dir(dir.join("data/2026")).unwrap().count(), 1);
+        let mut back = columns_only("data/2026/売上.parquet");
+        assert!(load_sheet_file(&mut back, &dir, false).is_empty());
+        let d = back.data.as_ref().unwrap();
+        assert_eq!((d.rows(), d.cols()), (2, 3));
+        assert!(!back.data_file.as_ref().unwrap().missing);
+        assert_eq!(d.format(0).and_then(|f| f.number_format.as_deref()), Some("yyyy/m/d"));
+        assert_eq!(d.format(1).and_then(|f| f.number_format.as_deref()), Some("#,##0"));
+        assert_eq!(d.value(0, 1), book::Value::Number(1200.5));
+        // Saving again over the file works
+        assert_eq!(save_sheet_file(&back, &dir, false), Ok(true));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_format_of_the_text_wins_and_differences_are_reported() {
+        let dir = temp_dir("diff");
+        assert_eq!(save_sheet_file(&sheet("a.parquet", false), &dir, false), Ok(true));
+        let mut s = Sheet::new("売上");
+        let mut amount = ColumnSpec::new("金額", ColumnValues::Text(Vec::new()));
+        amount.fmt.number_format = Some("0.00".into());
+        s.set_data(
+            DataTable::from_columns(vec![
+                amount,
+                ColumnSpec::new("日付", ColumnValues::Number(Vec::new())),
+                ColumnSpec::new("消えた列", ColumnValues::Text(Vec::new())),
+            ])
+            .unwrap(),
+        );
+        s.data_file = Some(DataFile { path: "a.parquet".into(), attrs: String::new(), missing: true });
+        let report = load_sheet_file(&mut s, &dir, false);
+        let all = report.join("\n");
+        assert!(all.contains("列「金額」の型") && all.contains("売上") && all.contains("a.parquet"), "{all}");
+        assert!(all.contains("列「品名」") && all.contains("列「消えた列」が、ファイルにありません"), "{all}");
+        let d = s.data.as_ref().unwrap();
+        // The file's columns and order win; the text's format wins; a date keeps the file's
+        assert_eq!(d.names().collect::<Vec<_>>(), ["日付", "金額", "品名"]);
+        assert_eq!(d.kind(1), Some(ColumnKind::Number));
+        assert_eq!(d.format(1).and_then(|f| f.number_format.as_deref()), Some("0.00"));
+        assert_eq!(d.format(0).and_then(|f| f.number_format.as_deref()), Some("yyyy/m/d"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_missing_file_opens_empty_and_stays_missing() {
+        let dir = temp_dir("missing");
+        let mut s = columns_only("none.parquet");
+        let report = load_sheet_file(&mut s, &dir, false);
+        assert_eq!(report.len(), 1);
+        assert!(report[0].contains("売上") && report[0].contains("none.parquet") && report[0].contains("ありません"));
+        assert!(s.data_file.as_ref().unwrap().missing);
+        assert_eq!(s.data.as_ref().unwrap().rows(), 0);
+        // A save does not write an empty file over it
+        assert_eq!(save_sheet_file(&s, &dir, false), Ok(false));
+        assert!(!dir.join("none.parquet").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_broken_file_is_reported_and_stays_missing() {
+        let dir = temp_dir("broken");
+        std::fs::write(dir.join("b.parquet"), b"not a parquet file at all").unwrap();
+        let mut s = columns_only("b.parquet");
+        let report = load_sheet_file(&mut s, &dir, false);
+        assert_eq!(report.len(), 1, "{report:?}");
+        assert!(s.data_file.as_ref().unwrap().missing);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_path_that_leaves_the_folder_is_refused() {
+        let dir = temp_dir("dotdot");
+        let outside = dir.join("outside.parquet");
+        let inner = dir.join("inner");
+        std::fs::create_dir_all(&inner).unwrap();
+        let s = sheet("../outside.parquet", false);
+        assert!(save_sheet_file(&s, &inner, false).is_err());
+        assert!(!outside.exists());
+        let mut t = columns_only("../outside.parquet");
+        assert_eq!(load_sheet_file(&mut t, &inner, false).len(), 1);
+        for bad in ["/etc/x.parquet", "a\\b.parquet", "x.txt", "https://e/x.parquet"] {
+            assert!(save_sheet_file(&sheet(bad, false), &inner, false).is_err(), "{bad}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_folder_outside_is_refused() {
+        let dir = temp_dir("link");
+        let work = dir.join("work");
+        let outside = dir.join("outside");
+        std::fs::create_dir_all(&work).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::os::unix::fs::symlink(&outside, work.join("link")).unwrap();
+        // Writing
+        assert!(save_sheet_file(&sheet("link/x.parquet", false), &work, false).is_err());
+        assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
+        // Reading a file that is really there
+        assert_eq!(save_sheet_file(&sheet("x.parquet", false), &outside, false), Ok(true));
+        let mut t = columns_only("link/x.parquet");
+        let report = load_sheet_file(&mut t, &work, false);
+        assert_eq!(report.len(), 1, "{report:?}");
+        assert!(t.data_file.as_ref().unwrap().missing);
+        assert_eq!(t.data.as_ref().unwrap().rows(), 0);
+        // A link to a file outside
+        std::os::unix::fs::symlink(outside.join("x.parquet"), work.join("f.parquet")).unwrap();
+        let mut u = columns_only("f.parquet");
+        assert_eq!(load_sheet_file(&mut u, &work, false).len(), 1);
+        assert!(save_sheet_file(&sheet("f.parquet", false), &work, false).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_sheet_that_is_not_a_large_table_or_has_no_file_is_not_written() {
+        let dir = temp_dir("none");
+        let mut s = sheet("a.parquet", false);
+        s.data_file = None;
+        assert_eq!(save_sheet_file(&s, &dir, false), Ok(false));
+        assert_eq!(save_sheet_file(&Sheet::new("普通"), &dir, false), Ok(false));
+        assert!(load_sheet_file(&mut Sheet::new("普通"), &dir, false).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
