@@ -89,6 +89,12 @@ pub struct PyFrame {
     frame: Frame,
 }
 
+impl PyFrame {
+    pub fn new(frame: Frame) -> PyFrame {
+        PyFrame { frame }
+    }
+}
+
 #[pymethods]
 impl PyFrame {
     /// The Arrow PyCapsule interface: polars, pyarrow and pandas read it

@@ -413,6 +413,34 @@ impl DataTable {
         self.cols.get(col).map_or(Value::Empty, |c| c.get(row))
     }
 
+    /// The numbers of a number column, one for each row; NaN means empty.
+    /// `None` when the column is not a number column.
+    pub fn number_slice(&self, col: usize) -> Option<&[f64]> {
+        match &self.cols.get(col)?.store {
+            Store::Number(d) => Some(d),
+            _ => None,
+        }
+    }
+
+    /// The values of a logical column, one for each row: 0 empty, 1 false,
+    /// 2 true. `None` when the column is not a logical column.
+    pub fn logical_slice(&self, col: usize) -> Option<&[u8]> {
+        match &self.cols.get(col)?.store {
+            Store::Logical(d) => Some(d),
+            _ => None,
+        }
+    }
+
+    /// The texts of a text column: a code for each row (0 empty, n is the
+    /// text `words[n - 1]`) and the words. `None` when the column is not a
+    /// text column.
+    pub fn text_codes(&self, col: usize) -> Option<(&[u32], &[Arc<str>])> {
+        match &self.cols.get(col)?.store {
+            Store::Text(t) => Some((&t.codes, &t.words)),
+            _ => None,
+        }
+    }
+
     /// About how many bytes the table holds on the heap. For measuring.
     pub fn heap_bytes(&self) -> usize {
         self.cols.iter().map(|c| c.heap_bytes()).sum()
@@ -661,6 +689,7 @@ impl Sheet {
             };
         }
         self.edit_data(|d| d.set(p.row as usize - 1, p.col as usize, &c.value))
+            .map_err(|e| format!("セル {} に値を入れられません。{e}", p.a1()))
     }
 
     /// The cell as the screen and the writers see it. On a large-table sheet
@@ -876,6 +905,19 @@ impl Sheet {
 
     pub(crate) fn data_remove_col(&mut self, at: u32) {
         let _ = self.edit_data(|d| d.delete_col(at as usize));
+    }
+}
+
+impl Sheet {
+    /// The sheet with the table turned back into cells, for a writer that
+    /// knows only cells. Borrowed (nothing is copied) for an ordinary sheet.
+    pub fn expanded(&self) -> Cow<'_, Sheet> {
+        if self.data.is_none() {
+            return Cow::Borrowed(self);
+        }
+        let mut s = self.clone();
+        s.data_to_cells();
+        Cow::Owned(s)
     }
 }
 

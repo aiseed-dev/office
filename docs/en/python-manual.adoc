@@ -395,6 +395,83 @@ Column types are placed like this:
 
 Aggregation, joins, and filtering belong on the polars side — that's the division of labor (the sheet is the form; computation is Python's job).
 
+=== Large tables — `write_df(df, large_table=True)`
+
+A table with many rows is data, not a form. With `large_table=True` the sheet becomes
+a large-table sheet: it keeps the table in columns and has no cells. A table of 100,000
+rows and 10 number columns is put in about 0.01 seconds and adds a few tens of megabytes
+of memory. As cells the same table takes about 0.5 seconds and adds about 600 MB.
+
+[source,python]
+----
+b = Book()
+s = b[0]
+s.title = "集計"
+big = b.create_sheet("売上")
+big.write_df(df, large_table=True)      # (3, 3): the header row counted
+big.is_large_table                      # True
+
+s["A1"] = "=SUM(売上[数量])"             # the table has the name of its sheet
+s["A2"] = '=VLOOKUP("ノート", 売上!A:C, 3, FALSE)'
+b.recalc()
+s["A1"].value                           # 15
+s["A2"].value                           # 180.5
+----
+
+What a large-table sheet holds:
+
+* Row 1 holds the column names, the data starts in row 2, and column A is the first
+  column. The sheet holds nothing else. `at` must be `"A1"` and `header` must be `True`;
+  anything else is a `ValueError`. What the sheet held before is replaced.
+* Each column holds one kind of value: numbers, text or logical values. The column types
+  of the DataFrame are turned into these as in the table above. A date column is a number
+  column with the number format `yyyy/m/d`; a datetime, time or duration column has the
+  number format named there. null is an empty value. A float NaN is an empty value too.
+* Column names must not be empty and must not repeat; otherwise `write_df` raises
+  `ValueError`. A column type that cannot be put is a `TypeError`, as for cells.
+* `write_df` does not recalculate the other sheets. Call `b.recalc()`.
+
+Reading it from formulas:
+
+* The table has the name of its sheet. On any sheet, `売上[数量]` is the column and
+  `売上!B2` is a cell.
+* `big.title = "実績"` renames the table with the sheet, and `売上[数量]` in the formulas
+  of the workbook becomes `実績[数量]`.
+* A sheet whose name contains a space cannot be written as `name[column]`. Use the cell
+  form (`'my data'!B:B`).
+
+Changing it:
+
+* `big["B2"] = 12` puts a value. `big.append(["消しゴム", 3, 80.0])` adds a row at the end.
+  `insert_row`, `remove_row`, `insert_col` and `remove_col` work on the table; removing
+  the header row does nothing. A text in row 1 renames the column.
+* A value of another kind, a formula, and a cell outside the table are refused with a
+  `ValueError` that says why, for example
+  `セル B2 に値を入れられません。列「数量」は数値の列なので、文字列は入れられません。`
+* `big.write_df(df2)` replaces the whole table. On a large-table sheet this needs no
+  `large_table=True`.
+* Cell formats, merged cells, comments, links, array formulas, tables, pivot tables and
+  `write_array` raise `ValueError`
+  (`大きな表のシートでは、この操作はできません。…`). Column widths, row heights, freeze
+  panes and print settings work as on any sheet.
+
+Reading it: `big.read_df()` reads the columns directly, without cells, and gives the same
+column types as for cells. With a `range` it reads that part.
+
+Converting:
+
+* `ws.to_large_table()` turns an ordinary sheet into a large-table sheet when it has the
+  shape of a table: row 1 holds the column names from A1 (texts, not empty, not repeated),
+  each column below holds one kind of value, and the sheet has no merged cells, formulas,
+  comments, links or anything outside that rectangle. Otherwise it raises `ValueError`
+  with the reason and leaves the sheet as it is. The number format of a column is the one
+  of its first data cell; the other cell formats are not kept.
+* `ws.to_cells()` turns a large-table sheet back into an ordinary sheet.
+
+Saving: xlsx, ods and `.sheet.adoc` hold the table as ordinary cells, and a PDF prints
+every row. A workbook that is opened again has an ordinary sheet there; `to_large_table()`
+makes it a large-table sheet again.
+
 === numpy arrays — `write_array` and `read_array`
 
 An array goes in and out in one call too. `write_array` takes a numpy array or a

@@ -1189,6 +1189,10 @@ fn sheet_leaves_haba(
     fonts: &[String],
     data: &[Vec<u8>],
 ) -> Result<Vec<pdfw::Leaf>, String> {
+    // A large-table sheet is drawn as ordinary cells
+    if grid.data.is_some() {
+        return sheet_leaves_haba(&grid.expanded(), paper, setup, fonts, data);
+    }
     let mut board = Board::new(paper);
     board.fonts = fonts.to_vec();
     board.haba = Habakei::new(data, fonts, &deru_ji(grid));
@@ -1583,6 +1587,10 @@ pub fn sheet_to_pdf_pages<W: Write>(
     pages_range: Option<(usize, usize)>,
     out: W,
 ) -> Result<u32, String> {
+    // A large-table sheet is drawn as ordinary cells
+    if grid.data.is_some() {
+        return sheet_to_pdf_pages(&grid.expanded(), font_data, paper, setup, pages_range, out);
+    }
     let mut board = Board::new(paper);
     // この口は書体を1つだけ受けます。名前は分からないので、置き替え先の
     // 寸法から出します(名前つきの口は [`sheet_leaves_fonts`])
@@ -1606,6 +1614,10 @@ pub fn sheet_leaves_font(
     paper: Paper,
     setup: &PrintSetup,
 ) -> (Vec<pdfw::Leaf>, u32) {
+    // A large-table sheet is drawn as ordinary cells
+    if grid.data.is_some() {
+        return sheet_leaves_font(&grid.expanded(), font_data, paper, setup);
+    }
     let mut board = Board::new(paper);
     board.haba = Habakei::new(std::slice::from_ref(&font_data.to_vec()), &[], &deru_ji(grid));
     let (pages, clipped, margins) = draw_sheet(&mut board, grid, paper, setup, true);
@@ -1699,6 +1711,13 @@ fn book_board(
     wanted: &[Wanted],
 ) -> Result<(Board, u32), String> {
     let first = sheets.first().ok_or("シートがありません")?;
+    // A large-table sheet is drawn as ordinary cells
+    if sheets.iter().any(|(g, _, _)| g.data.is_some()) {
+        let own: Vec<Grid> = sheets.iter().map(|(g, _, _)| g.expanded().into_owned()).collect();
+        let again: Vec<(&Grid, Paper, PrintSetup)> =
+            own.iter().zip(sheets).map(|(g, (_, p, s))| (g, *p, s.clone())).collect();
+        return book_board(&again, fonts, wanted);
+    }
     let paper1 = first.1;
     let mut clipped = 0u32;
     let mut board = Board::new(paper1);
@@ -3811,6 +3830,75 @@ mod tests {
         assert!(pages == 0 || pages == leaves.len(), "{pages} pages in the PDF, {} leaves", leaves.len());
         // The header is on every leaf
         assert!(leaves.iter().all(|l| l.pieces.iter().any(|p| p.text.contains("ヘッダー"))));
+    }
+
+    /// A large-table sheet is printed as the same sheet made of cells: the same pages and the
+    /// same pieces of text in the same places, on the one-sheet and the book routes.
+    #[test]
+    fn a_large_table_sheet_prints_like_the_same_sheet_of_cells() {
+        use book::datatable::DataTable;
+        let t = |s: &str| Value::Text(s.into());
+        let mut rows: Vec<Vec<Value>> = Vec::new();
+        for r in 0..120u32 {
+            rows.push(vec![
+                t(&format!("品{}", r % 7)),
+                if r % 11 == 0 { Value::Empty } else { Value::Number(r as f64 * 10.5) },
+                Value::Number(46000.0 + r as f64),
+                if r % 5 == 0 { Value::Empty } else { Value::Bool(r % 2 == 0) },
+            ]);
+        }
+        let date = CellFormat { number_format: Some("yyyy/m/d".into()), ..Default::default() };
+        let mut table = DataTable::from_rows(["品名", "金額", "日付", "済"], &rows).unwrap();
+        table.set_format(2, date.clone()).unwrap();
+        let mut big = Grid { name: "売上".into(), ..Default::default() };
+        big.set_data(table);
+        let mut cells = Grid { name: "売上".into(), ..Default::default() };
+        for (c, n) in ["品名", "金額", "日付", "済"].iter().enumerate() {
+            cells.set(Pos::new(0, c as u32), Cell { formula: None, value: t(n), fmt: Default::default() });
+        }
+        for (r, row) in rows.iter().enumerate() {
+            for (c, v) in row.iter().enumerate() {
+                let fmt = if c == 2 { date.clone() } else { CellFormat::default() };
+                if v.is_empty() && fmt.is_plain() {
+                    continue;
+                }
+                cells.set(Pos::new(r as u32 + 1, c as u32), Cell { formula: None, value: v.clone(), fmt });
+            }
+        }
+        let (fam, _) = kumihan::font::for_document(None).unwrap();
+        let data = kumihan::font::load(fam).unwrap();
+        let setup = PrintSetup::default();
+        let pieces = |ls: &[pdfw::Leaf]| -> Vec<Vec<(String, i32, i32)>> {
+            ls.iter()
+                .map(|l| l.pieces.iter().map(|p| (p.text.clone(), (p.x_mm * 100.0) as i32, (p.y_mm * 100.0) as i32)).collect())
+                .collect()
+        };
+        let (a, _) = sheet_leaves_font(&big, &data, Paper::default(), &setup);
+        let (b, _) = sheet_leaves_font(&cells, &data, Paper::default(), &setup);
+        assert!(a.len() >= 2, "{}", a.len());
+        assert_eq!(a.len(), b.len());
+        assert_eq!(pieces(&a), pieces(&b));
+        assert!(a[0].pieces.iter().any(|p| p.text.contains("品名")));
+        assert!(a[0].pieces.iter().any(|p| p.text == "10.5"));
+        // The same through the one-sheet PDF and the book routes
+        let mut pa = Vec::new();
+        let mut pb = Vec::new();
+        sheet_to_pdf(&big, &data, Paper::default(), &setup, &mut pa).unwrap();
+        sheet_to_pdf(&cells, &data, Paper::default(), &setup, &mut pb).unwrap();
+        let pages = |pdf: &[u8]| {
+            let s = String::from_utf8_lossy(pdf);
+            s.matches("/Type /Page\n").count() + s.matches("/Type /Page ").count() + s.matches("/Type/Page/").count()
+        };
+        assert_eq!(pages(&pa), pages(&pb));
+        let fonts = vec![(String::new(), data.clone())];
+        let la = book_leaves_fonts(&[(&big, Paper::default(), PrintSetup::default())], &fonts, &[]).unwrap();
+        let lb = book_leaves_fonts(&[(&cells, Paper::default(), PrintSetup::default())], &fonts, &[]).unwrap();
+        assert_eq!(pieces(&la), pieces(&lb));
+        let mut oa = Vec::new();
+        let mut ob = Vec::new();
+        book_to_pdf(&[(&big, Paper::default(), PrintSetup::default())], &data, &mut oa).unwrap();
+        book_to_pdf(&[(&cells, Paper::default(), PrintSetup::default())], &data, &mut ob).unwrap();
+        assert_eq!(pages(&oa), pages(&ob));
     }
 
     /// **セルが名指しした書体で刷り分ける。**

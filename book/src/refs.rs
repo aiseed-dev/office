@@ -468,20 +468,61 @@ pub fn rename_refs_in(f: &str, old: &str, new: &str) -> Option<String> {
     changed.then_some(out)
 }
 
+/// Outside string literals, rewrites the structured references that name the
+/// table `old` (`old[金額]`) to name `new`. A name that is the tail of another
+/// word (`大売上[金額]`) is left alone. Returns the new formula when it changed.
+pub fn rename_table_refs_in(f: &str, old: &str, new: &str) -> Option<String> {
+    if old.is_empty() || new.chars().any(char::is_whitespace) {
+        return None;
+    }
+    let from: Vec<char> = format!("{old}[").chars().collect();
+    let cs: Vec<char> = f.chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    let mut changed = false;
+    let mut in_str = false;
+    while i < cs.len() {
+        let c = cs[i];
+        if c == '"' {
+            in_str = !in_str;
+        } else if !in_str
+            && cs[i..].starts_with(&from)
+            && !(i > 0 && (cs[i - 1].is_alphanumeric() || cs[i - 1] == '_'))
+        {
+            out.push_str(new);
+            out.push('[');
+            i += from.len();
+            changed = true;
+            continue;
+        }
+        out.push(c);
+        i += 1;
+    }
+    changed.then_some(out)
+}
+
 /// 全シートの式と名前の定義の中のシート参照を、新しい名前へ書き換える。
 /// 書き換えた式の数を返す(黙って直さない — 呼び側が件数を言える)
+///
+/// When the renamed sheet is a large-table sheet, its table is named after the
+/// sheet, so the structured references that name the table (`旧[金額]`) are
+/// rewritten too. This works before or after `Sheet::rename`: the sheet is
+/// found by the old name or the new one.
 pub fn rename_sheet_refs(book: &mut Book, old: &str, new: &str) -> usize {
     let mut n = 0;
+    let table_renamed = book.sheets.iter().any(|s| s.data.is_some() && (s.name == old || s.name == new));
+    let rewrite = |f: &str| -> Option<String> {
+        let g = rename_refs_in(f, old, new);
+        if table_renamed {
+            return rename_table_refs_in(g.as_deref().unwrap_or(f), old, new).or(g);
+        }
+        g
+    };
     for s in book.sheets.iter_mut() {
         let hits: Vec<(Pos, String)> = s
             .cells
             .iter()
-            .filter_map(|(p, c)| {
-                c.formula
-                    .as_ref()
-                    .and_then(|f| rename_refs_in(f, old, new))
-                    .map(|nf| (*p, nf))
-            })
+            .filter_map(|(p, c)| c.formula.as_ref().and_then(|f| rewrite(f)).map(|nf| (*p, nf)))
             .collect();
         for (p, nf) in hits {
             if let Some(c) = s.cells.get_mut(&p) {
@@ -490,7 +531,7 @@ pub fn rename_sheet_refs(book: &mut Book, old: &str, new: &str) -> usize {
             }
         }
         for d in s.names.iter_mut() {
-            if let Some(nr) = rename_refs_in(&d.range, old, new) {
+            if let Some(nr) = rewrite(&d.range) {
                 d.range = nr;
             }
         }

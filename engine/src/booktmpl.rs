@@ -201,6 +201,9 @@ impl BookTheme {
 
 /// ブックから見た目を取り出す。
 pub fn from_book(b: &Book) -> BookTheme {
+    // A large-table sheet is read as ordinary cells (its column formats)
+    let expanded = b.expanded();
+    let b = &*expanded;
     let mut t = BookTheme::default();
     for s in &b.sheets {
         let look = SheetLook {

@@ -554,6 +554,10 @@ impl PyBook {
         };
         for s in &b.sheets {
             s.cells.values().for_each(|c| put(&c.fmt.font));
+            // A large-table sheet keeps its formats by column
+            if let Some(d) = &s.data {
+                (0..d.cols()).filter_map(|c| d.format(c)).for_each(|f| put(&f.font));
+            }
             s.rich_runs.values().flatten().for_each(|r| put(&r.font));
             s.shapes.iter().chain(s.shapes_new.iter()).for_each(|sp| put(&sp.text_fmt.font));
         }
@@ -577,6 +581,20 @@ impl PyBook {
         };
         for s in &mut b.sheets {
             s.cells.values_mut().for_each(|c| swap(&mut c.fmt.font));
+            if s.data.is_some() {
+                let _ = s.edit_data(|d| {
+                    for c in 0..d.cols() {
+                        if let Some(mut f) = d.format(c).cloned() {
+                            let before = f.font.clone();
+                            swap(&mut f.font);
+                            if f.font != before {
+                                d.set_format(c, f)?;
+                            }
+                        }
+                    }
+                    Ok(())
+                });
+            }
             s.rich_runs.values_mut().flatten().for_each(|r| swap(&mut r.font));
             s.shapes.iter_mut().chain(s.shapes_new.iter_mut()).for_each(|sp| swap(&mut sp.text_fmt.font));
         }
@@ -643,7 +661,8 @@ impl PyBook {
             .find(|s| s.name == name)
             .ok_or_else(|| PyKeyError::new_err(format!("シートが無い: {name:?}")))?;
         let mut copy = src.clone();
-        copy.name = new_name.to_string();
+        // A large-table sheet names its table after the sheet
+        copy.rename(new_name);
         g.book.sheets.push(copy);
         let idx = g.book.sheets.len() - 1;
         Ok(PySheet { inner: Arc::clone(&self.inner), idx })
@@ -874,6 +893,20 @@ impl PySheet {
     }
 }
 
+/// What a large-table sheet cannot do (one message for every refusal)
+const NOT_FOR_LARGE_TABLE: &str = "大きな表のシートでは、この操作はできません。\
+大きな表のシートでできるのは、値の読み書き(ws[\"B2\"] = 値)、行と列の挿入と削除、append、write_df、read_df、\
+列幅・行の高さ・印刷の設定です。セルごとの書式、結合、コメント、リンク、数式が要るときは、\
+to_cells() で普通のシートに戻してください。";
+
+/// Refuses the operation on a large-table sheet, which has no cells
+fn not_large_table(s: &book::Sheet) -> PyResult<()> {
+    if s.data.is_some() {
+        return Err(PyValueError::new_err(NOT_FOR_LARGE_TABLE));
+    }
+    Ok(())
+}
+
 impl Inner {
     fn idx_sheet(&mut self, idx: usize) -> Option<&mut book::Sheet> {
         self.book.sheets.get_mut(idx)
@@ -904,7 +937,7 @@ impl PySheet {
         }
         check_sheet_name(&g.book, value)?;
         rename_sheet_refs(&mut g.book, &old, value);
-        g.book.sheets[self.idx].name = value.to_string();
+        g.book.sheets[self.idx].rename(value);
         recalc_book(&mut g.book, self.idx);
         Ok(())
     }
@@ -932,6 +965,10 @@ impl PySheet {
         let d1904 = lock(&self.inner)?.book.date1904;
         let (cell, date_fmt) = cell_of(value.as_ref(), d1904)?;
         self.with_calc(|s| {
+            // A large-table sheet takes the value into its table, or says why not
+            if s.data.is_some() {
+                return s.set_checked(p, cell).map_err(PyValueError::new_err);
+            }
             let mut fmt = s.get(p).map(|c| c.fmt.clone()).unwrap_or_default();
             if fmt.number_format.is_none() {
                 if let Some(df) = date_fmt {
@@ -959,7 +996,7 @@ impl PySheet {
         let s = g
             .idx_sheet(self.idx)
             .ok_or_else(|| PyIndexError::new_err("このシートはもうブックに無い"))?;
-        Ok(match s.get(p) {
+        Ok(match s.cell_view(p) {
             Some(c) => format_value(&c.value, c.fmt.number_format.as_deref(), d1904),
             None => String::new(),
         })
@@ -990,12 +1027,33 @@ impl PySheet {
     /// Arrow", 2026-10-17). Formats stay; a date format is put only on cells
     /// that have none, as `ws["A1"] = date` does. The sheet is recalculated
     /// once. Returns (rows, columns) written, the header counted.
-    #[pyo3(signature = (frame, at="A1", header=true))]
-    fn write_frame(&self, frame: &Bound<'_, PyAny>, at: &str, header: bool) -> PyResult<(u32, u32)> {
+    ///
+    /// With `large_table`, or on a sheet that already is a large-table sheet,
+    /// the columns go into a table kept in columns, not into cells, and what
+    /// the sheet held before is replaced. That needs `at` to be "A1" and
+    /// `header` true.
+    #[pyo3(signature = (frame, at="A1", header=true, large_table=false))]
+    fn write_frame(&self, frame: &Bound<'_, PyAny>, at: &str, header: bool, large_table: bool) -> PyResult<(u32, u32)> {
         let origin = parse_ref(at)?;
         let f = arrow::import(frame)?;
         let d1904 = lock(&self.inner)?.book.date1904;
-        self.with_calc(|s| arrow::write(s, &f, origin, header, d1904))
+        self.with_calc(|s| {
+            if large_table || s.data.is_some() {
+                if origin != Pos::new(0, 0) || !header {
+                    return Err(PyValueError::new_err(
+                        "大きな表は、A1 から見出し付きで置きます。at は \"A1\" に、header は True にしてください。",
+                    ));
+                }
+                // A column type that cannot be put is a TypeError, as for cells;
+                // column names the table refuses are a ValueError
+                let columns = pivot::arrow::to_columns(&f, d1904).map_err(pyo3::exceptions::PyTypeError::new_err)?;
+                let table = book::DataTable::from_columns(columns).map_err(PyValueError::new_err)?;
+                let shape = (table.rows() as u32 + 1, table.cols() as u32);
+                s.set_data(table);
+                return Ok(shape);
+            }
+            arrow::write(s, &f, origin, header, d1904)
+        })
     }
 
     /// Reads a range (the used range when none) as a table that exports the
@@ -1006,6 +1064,10 @@ impl PySheet {
     fn read_frame(&self, range: Option<&str>, header: bool) -> PyResult<arrow::PyFrame> {
         let d1904 = lock(&self.inner)?.book.date1904;
         self.with(|s| {
+            // The whole table of a large-table sheet is read from its columns
+            if let (Some(d), None, true) = (&s.data, range, header) {
+                return Ok(arrow::PyFrame::new(pivot::arrow::read_table(d, d1904)));
+            }
             let (a, b) = match range {
                 Some(r) => parse_range(r)?,
                 None => {
@@ -1025,7 +1087,10 @@ impl PySheet {
     fn write_array(&self, arr: &Bound<'_, PyAny>, at: &str) -> PyResult<(u32, u32)> {
         let origin = parse_ref(at)?;
         let d1904 = lock(&self.inner)?.book.date1904;
-        self.with_calc(|s| ndarray::write(s, arr, origin, d1904))
+        self.with_calc(|s| {
+            not_large_table(s)?;
+            ndarray::write(s, arr, origin, d1904)
+        })
     }
 
     /// Reads a range (the used range when none) for an ndarray: numbers
@@ -1042,6 +1107,51 @@ impl PySheet {
                 }
             };
             ndarray::read(py, s, a, b)
+        })
+    }
+
+    /// Is this a large-table sheet (its table is kept in columns, not in cells)?
+    #[getter]
+    fn is_large_table(&self) -> PyResult<bool> {
+        self.with(|s| Ok(s.data.is_some()))
+    }
+
+    /// Turns a sheet that has the shape of a table (the column names in row 1
+    /// from A1, one kind of value in each column, nothing else) into a
+    /// large-table sheet. Refused with the reason when the sheet does not fit.
+    fn to_large_table(&self) -> PyResult<()> {
+        self.with_calc(|s| s.to_data().map_err(PyValueError::new_err))
+    }
+
+    /// Turns a large-table sheet back into an ordinary sheet of cells.
+    /// An ordinary sheet is left as it is.
+    fn to_cells(&self) -> PyResult<()> {
+        self.with_calc(|s| {
+            s.data_to_cells();
+            Ok(())
+        })
+    }
+
+    /// Adds a row at the end of a large-table sheet's table. `cells` is
+    /// (column, value) pairs; a column that is not named is empty. Nothing is
+    /// added when a value does not fit its column.
+    fn append_table_row(&self, cells: Vec<(u32, Option<Bound<'_, PyAny>>)>) -> PyResult<()> {
+        let d1904 = lock(&self.inner)?.book.date1904;
+        let mut values = Vec::with_capacity(cells.len());
+        for (c, v) in &cells {
+            values.push((*c, cell_of(v.as_ref(), d1904)?.0));
+        }
+        self.with_calc(|s| {
+            let at = s.data.as_ref().ok_or_else(|| PyValueError::new_err("このシートは、大きな表のシートではありません。"))?.rows();
+            s.edit_data(|d| d.insert_rows(at, 1)).map_err(PyValueError::new_err)?;
+            for (c, cell) in values {
+                if let Err(e) = s.set_checked(Pos::new(at as u32 + 1, c), cell) {
+                    // Take the half-made row out again
+                    let _ = s.edit_data(|d| d.delete_rows(at, 1));
+                    return Err(PyValueError::new_err(e));
+                }
+            }
+            Ok(())
         })
     }
 
@@ -1062,6 +1172,7 @@ impl PySheet {
             return Err(PyValueError::new_err(format!("1マスは結合できない: {range:?}")));
         }
         self.with_calc(|s| {
+            not_large_table(s)?;
             s.merge(a, b);
             Ok(())
         })
@@ -1790,6 +1901,9 @@ impl PySheet {
     fn set_auto_filter(&self, value: Option<&str>) -> PyResult<()> {
         let hani = value.map(parse_range).transpose()?;
         self.with(|s| {
+            if hani.is_some() {
+                not_large_table(s)?;
+            }
             s.tables.retain(|t| !t.filter);
             if let Some((a, b)) = hani {
                 // **見た目の付かない表**として持ちます。帯や色は付けません —
@@ -1867,6 +1981,7 @@ impl PySheet {
             show_as: String::new(),
             sort: String::new(),
         };
+        self.with(|s| not_large_table(s))?;
         let mut g = lock(&self.inner)?;
         def.name = format!("ピボット{}", g.book.pivots.len() + 1);
         // **札は呼ぶ側が決めます。** 既定は英語で、日本語の帳票を作る人は
@@ -1932,7 +2047,7 @@ impl PySheet {
     /// left・right((線種, 色) — 色 None は自動の黒)。
     fn fmt<'py>(&self, py: Python<'py>, key: &str) -> PyResult<Bound<'py, PyDict>> {
         let p = parse_ref(key)?;
-        self.with(|s| match s.get(p) {
+        self.with(|s| match s.cell_view(p) {
             Some(c) => fmt_dict(py, &c.fmt),
             None => Ok(PyDict::new(py)),
         })
@@ -1947,6 +2062,7 @@ impl PySheet {
         let p = parse_ref(key)?;
         let Some(kw) = kw else { return Ok(()) };
         self.with(|s| {
+            not_large_table(s)?;
             let mut cell = s.get(p).cloned().unwrap_or_else(|| Cell::input(""));
             apply_fmt(&mut cell.fmt, kw)?;
             s.set(p, cell);
@@ -2014,7 +2130,10 @@ impl PySheet {
                 "紙の外(0行・0列より上)へは動かせません",
             ));
         }
-        self.with_calc(|s| Ok(s.move_range(a, b, rows, cols, translate)))
+        self.with_calc(|s| {
+            not_large_table(s)?;
+            Ok(s.move_range(a, b, rows, cols, translate))
+        })
     }
 
     /// 行のグループ化 [(行, 深さ, 畳んで隠れているか)](1起点)。
@@ -2234,6 +2353,7 @@ impl PySheet {
         let rows = b.row - a.row + 1;
         let cols = b.col - a.col + 1;
         self.with_calc(|s| {
+            not_large_table(s)?;
             s.set(a, book::Cell { formula: Some(f.clone()), ..Default::default() });
             s.cse.insert(a, (rows, cols));
             Ok(())
@@ -2303,6 +2423,7 @@ impl PySheet {
         }
         let (a, b) = parse_range(range)?;
         self.with(|s| {
+            not_large_table(s)?;
             if s.tables.iter().any(|t| t.name == name) {
                 return Err(PyValueError::new_err(format!("表「{name}」は既にあります")));
             }
@@ -2328,6 +2449,7 @@ impl PySheet {
     /// 表を外す(中身と書式は残る — Excel と同じ)。返りは外せたか。
     fn remove_table(&self, name: &str) -> PyResult<bool> {
         self.with(|s| {
+            not_large_table(s)?;
             let before = s.tables.len();
             s.tables.retain(|t| t.name != name);
             Ok(s.tables.len() != before)
@@ -2755,6 +2877,9 @@ impl PySheet {
     fn set_comment(&self, key: &str, value: Option<&str>) -> PyResult<()> {
         let p = parse_ref(key)?;
         self.with(|s| {
+            if value.is_some_and(|v| !v.is_empty()) {
+                not_large_table(s)?;
+            }
             match value.filter(|v| !v.is_empty()) {
                 Some(v) => {
                     s.comments.insert(p, v.into());
@@ -2777,6 +2902,9 @@ impl PySheet {
     fn set_hyperlink(&self, key: &str, value: Option<&str>) -> PyResult<()> {
         let p = parse_ref(key)?;
         self.with(|s| {
+            if value.is_some_and(|v| !v.is_empty()) {
+                not_large_table(s)?;
+            }
             match value.filter(|v| !v.is_empty()) {
                 Some(v) => {
                     s.links.insert(p, v.to_string());

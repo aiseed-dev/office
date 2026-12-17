@@ -21,6 +21,7 @@ use polars_arrow::record_batch::RecordBatchT;
 use polars_arrow::types::NativeType;
 
 use book::calc::excel_epoch;
+use book::datatable::{ColumnSpec, ColumnValues, DataTable};
 use book::{Cell, Pos, Value};
 
 /// Number formats put on a cell that states none, the same ones
@@ -79,6 +80,59 @@ pub fn write(
         row += n as u32;
     }
     Ok((row - origin.row, f.fields.len() as u32))
+}
+
+/// Makes the table of a large-table sheet from the frame, column by column,
+/// without cells. The kinds and the formats are those of [`write`]: integers,
+/// floats, dates, date and time stamps, times and durations are number columns
+/// (the last four with the number format and the serial number that a cell
+/// gets), text is a text column, a boolean is a logical column, and a null is
+/// empty. A float NaN is empty too (a table keeps no NaN; pandas uses NaN for
+/// a missing value). A column that is all null is a text column. A column type that
+/// [`write`] refuses is refused with the same message.
+pub fn to_table(f: &Frame, date1904: bool) -> Result<DataTable, String> {
+    DataTable::from_columns(to_columns(f, date1904)?)
+}
+
+/// The columns of [`to_table`], before the table checks their names. An error
+/// here is a column type that cannot be put into a sheet.
+pub fn to_columns(f: &Frame, date1904: bool) -> Result<Vec<ColumnSpec>, String> {
+    let ep = excel_epoch(date1904);
+    let mut specs: Vec<ColumnSpec> = Vec::with_capacity(f.fields.len());
+    for (c, fl) in f.fields.iter().enumerate() {
+        let name = fl.name.to_string();
+        let mut all: Vec<Value> = Vec::with_capacity(f.rows());
+        let mut fmt = None;
+        for chunk in &f.chunks {
+            let Some(arr) = chunk.get(c) else { continue };
+            let (vals, one) = column_values(arr.as_ref(), &name, ep)?;
+            fmt = fmt.or(one);
+            all.extend(vals);
+        }
+        // Every chunk holds the same type, so the first value that is not
+        // empty tells the kind
+        let values = match all.iter().find(|v| !v.is_empty()) {
+            Some(Value::Number(_)) => ColumnValues::Number(
+                all.into_iter()
+                    .map(|v| if let Value::Number(x) = v { Some(x).filter(|x| !x.is_nan()) } else { None })
+                    .collect(),
+            ),
+            Some(Value::Bool(_)) => ColumnValues::Logical(
+                all.into_iter().map(|v| if let Value::Bool(x) = v { Some(x) } else { None }).collect(),
+            ),
+            Some(Value::Text(_)) => ColumnValues::Text(
+                all.into_iter().map(|v| if let Value::Text(x) = v { Some(x) } else { None }).collect(),
+            ),
+            Some(other) => return Err(unsupported(&name, &format!("{other:?}"))),
+            None => ColumnValues::Text(vec![None; all.len()]),
+        };
+        let mut spec = ColumnSpec::new(name, values);
+        if let Some(code) = fmt {
+            spec.fmt.number_format = Some(code.into());
+        }
+        specs.push(spec);
+    }
+    Ok(specs)
 }
 
 /// Puts a value, keeping the cell's format; a date format only where the
@@ -322,7 +376,13 @@ pub fn read(sheet: &book::Sheet, a: Pos, b: Pos, header: bool, date1904: bool) -
         let cells: Vec<(Value, Option<String>)> = (first..=b.row)
             .map(|r| {
                 let p = Pos::new(r, col);
-                (sheet.value(p), sheet.get(p).and_then(|c| c.fmt.number_format.clone()))
+                // A large-table sheet has no cells: its formats come from `cell_view`
+                let code = if sheet.data.is_some() {
+                    sheet.cell_view(p).and_then(|c| c.fmt.number_format)
+                } else {
+                    sheet.get(p).and_then(|c| c.fmt.number_format.clone())
+                };
+                (sheet.value(p), code)
             })
             .collect();
         let mut seen = Seen::default();
@@ -336,6 +396,70 @@ pub fn read(sheet: &book::Sheet, a: Pos, b: Pos, header: bool, date1904: bool) -
     let chunks = if arrays.is_empty() { Vec::new() } else { vec![arrays] };
     let _ = len;
     Frame { fields, chunks }
+}
+
+/// Makes the frame of a large-table sheet's table from its columns, without
+/// going through cells. The column types are those of [`read`] on the same
+/// cells: Int64 when every number is whole, Float64 otherwise, Date32 or
+/// Timestamp when the column's number format shows a date or a time, Boolean,
+/// and LargeUtf8 for text. A column with nothing in it is Null.
+pub fn read_table(d: &DataTable, date1904: bool) -> Frame {
+    let ep = excel_epoch(date1904);
+    let mut fields = Vec::with_capacity(d.cols());
+    let mut arrays: Vec<Box<dyn Array>> = Vec::with_capacity(d.cols());
+    for c in 0..d.cols() {
+        let name = d.name(c).unwrap_or_default().to_string();
+        let (dtype, arr): (ArrowDataType, Box<dyn Array>) = if let Some(nums) = d.number_slice(c) {
+            let (mut any, mut integral) = (false, true);
+            for x in nums.iter().filter(|x| !x.is_nan()) {
+                any = true;
+                integral &= x.fract() == 0.0 && x.abs() < 9.007_199_254_740_992e15;
+            }
+            let (date, time) = d
+                .format(c)
+                .and_then(|f| f.number_format.as_deref())
+                .map_or((false, false), date_tokens);
+            let some = |x: &f64| if x.is_nan() { None } else { Some(*x) };
+            if !any {
+                (ArrowDataType::Null, NullArray::new(ArrowDataType::Null, nums.len()).boxed())
+            } else if date && integral && !time {
+                let a: PrimitiveArray<i32> = nums.iter().map(|x| some(x).map(|x| (x as i64 - ep) as i32)).collect();
+                (ArrowDataType::Date32, a.to(ArrowDataType::Date32).boxed())
+            } else if date || time {
+                let dt = ArrowDataType::Timestamp(TimeUnit::Microsecond, None);
+                let a: PrimitiveArray<i64> = nums
+                    .iter()
+                    .map(|x| some(x).map(|x| ((x - ep as f64) * 86_400.0 * 1e6).round() as i64))
+                    .collect();
+                (dt.clone(), a.to(dt).boxed())
+            } else if integral {
+                let a: PrimitiveArray<i64> = nums.iter().map(|x| some(x).map(|x| x as i64)).collect();
+                (ArrowDataType::Int64, a.boxed())
+            } else {
+                let a: PrimitiveArray<f64> = nums.iter().map(some).collect();
+                (ArrowDataType::Float64, a.boxed())
+            }
+        } else if let Some(flags) = d.logical_slice(c) {
+            if flags.iter().all(|f| *f == 0) {
+                (ArrowDataType::Null, NullArray::new(ArrowDataType::Null, flags.len()).boxed())
+            } else {
+                let a: BooleanArray = flags.iter().map(|f| if *f == 0 { None } else { Some(*f == 2) }).collect();
+                (ArrowDataType::Boolean, a.boxed())
+            }
+        } else {
+            let (codes, words) = d.text_codes(c).expect("a column holds numbers, logical values or text");
+            if codes.iter().all(|k| *k == 0) {
+                (ArrowDataType::Null, NullArray::new(ArrowDataType::Null, codes.len()).boxed())
+            } else {
+                let a: Utf8Array<i64> =
+                    codes.iter().map(|k| if *k == 0 { None } else { Some(&*words[*k as usize - 1]) }).collect();
+                (ArrowDataType::LargeUtf8, a.boxed())
+            }
+        };
+        fields.push(Field::new(name.into(), dtype, true));
+        arrays.push(arr);
+    }
+    Frame { fields, chunks: vec![arrays] }
 }
 
 fn column_array(
@@ -498,6 +622,195 @@ mod tests {
             }
         }
         assert_eq!(b.get(Pos::new(2, 5)).and_then(|c| c.fmt.number_format.clone()).as_deref(), Some("yyyy/m/d"));
+    }
+
+    fn prim_array<T: NativeType>(v: Vec<Option<T>>, dt: ArrowDataType) -> Box<dyn Array> {
+        PrimitiveArray::<T>::from(v).to(dt).boxed()
+    }
+
+    /// One column of every type that `write` takes, with nulls
+    fn every_type() -> Frame {
+        use ArrowDataType as T;
+        let cols: Vec<(&str, Box<dyn Array>)> = vec![
+            ("i8", prim_array(vec![Some(1i8), None, Some(-3)], T::Int8)),
+            ("i32", prim_array(vec![Some(1i32), Some(2), None], T::Int32)),
+            ("u64", prim_array(vec![None, Some(2u64), Some(3)], T::UInt64)),
+            ("f32", prim_array(vec![Some(1.5f32), None, Some(2.25)], T::Float32)),
+            ("f64", prim_array(vec![Some(0.1f64), Some(2.0), None], T::Float64)),
+            ("dec", prim_array(vec![Some(12345i128), None, Some(7)], T::Decimal(10, 2))),
+            ("date", prim_array(vec![Some(20_000i32), Some(20_001), None], T::Date32)),
+            ("date64", prim_array(vec![Some(86_400_000i64 * 20_000), None, Some(0)], T::Date64)),
+            ("ts", prim_array(vec![Some(1_700_000_000_000_000i64), None, Some(5)], T::Timestamp(TimeUnit::Microsecond, None))),
+            (
+                "tz",
+                prim_array(
+                    vec![Some(1_700_000_000_000i64), Some(0), None],
+                    T::Timestamp(TimeUnit::Millisecond, Some("Asia/Tokyo".into())),
+                ),
+            ),
+            ("t32", prim_array(vec![Some(3_600i32), None, Some(60)], T::Time32(TimeUnit::Second))),
+            ("t64", prim_array(vec![Some(3_600_000_000_000i64), Some(1), None], T::Time64(TimeUnit::Nanosecond))),
+            ("dur", prim_array(vec![Some(90_000i64), None, Some(1)], T::Duration(TimeUnit::Millisecond))),
+            ("flag", BooleanArray::from(vec![Some(true), None, Some(false)]).boxed()),
+            ("s32", Utf8Array::<i32>::from(vec![Some("りんご"), Some(""), None]).boxed()),
+            ("s64", Utf8Array::<i64>::from(vec![None, Some("a"), Some("a")]).boxed()),
+            ("none", NullArray::new(T::Null, 3).boxed()),
+            ("blank", Utf8Array::<i32>::from(vec![None::<&str>, Some("  "), None]).boxed()),
+        ];
+        Frame {
+            fields: cols.iter().map(|(n, a)| Field::new((*n).into(), a.dtype().clone(), true)).collect(),
+            chunks: vec![cols.into_iter().map(|(_, a)| a).collect()],
+        }
+    }
+
+    /// A large-table sheet made from the frame holds what the cells hold:
+    /// the same values and, where there is a value, the same number format
+    #[test]
+    fn a_table_from_a_frame_holds_what_the_cells_hold() {
+        let f = every_type();
+        for d1904 in [false, true] {
+            let mut cells = book::Sheet::default();
+            write(&mut cells, &f, Pos::new(0, 0), true, d1904).unwrap();
+            let mut big = book::Sheet::default();
+            big.set_data(to_table(&f, d1904).unwrap());
+            assert_eq!(cells.extent(), big.extent());
+            let (rows, cols) = cells.extent();
+            for r in 0..rows {
+                for c in 0..cols {
+                    let p = Pos::new(r, c);
+                    assert_eq!(cells.value(p), big.value(p), "value at {}", p.a1());
+                    if r > 0 && !cells.value(p).is_empty() {
+                        let nf = |s: &book::Sheet| s.cell_view(p).and_then(|x| x.fmt.number_format);
+                        assert_eq!(nf(&cells), nf(&big), "format at {}", p.a1());
+                    }
+                }
+            }
+        }
+        // The kinds
+        let t = to_table(&f, false).unwrap();
+        let kind = |n: &str| t.kind(t.col_index(n).unwrap()).unwrap();
+        use book::datatable::ColumnKind as K;
+        assert_eq!(kind("i32"), K::Number);
+        assert_eq!(kind("date"), K::Number);
+        assert_eq!(kind("dur"), K::Number);
+        assert_eq!(kind("flag"), K::Logical);
+        assert_eq!(kind("s32"), K::Text);
+        // All null, or only blank texts, is a text column with nothing in it
+        assert_eq!(kind("none"), K::Text);
+        assert_eq!(kind("blank"), K::Text);
+    }
+
+    /// A column type that the cells refuse is refused the same way
+    #[test]
+    fn a_type_that_cells_refuse_is_refused_the_same() {
+        let a = polars_arrow::array::BinaryArray::<i32>::from_slice([b"a", b"b"]).boxed();
+        let f = Frame {
+            fields: vec![Field::new("バイト".into(), a.dtype().clone(), true)],
+            chunks: vec![vec![a]],
+        };
+        let want = write(&mut book::Sheet::default(), &f, Pos::new(0, 0), true, false).unwrap_err();
+        assert_eq!(to_table(&f, false).err().unwrap(), want);
+        assert!(want.contains("バイト"));
+    }
+
+    #[test]
+    fn names_that_a_table_cannot_have_are_refused() {
+        let col = |n: &str| Field::new(n.into(), ArrowDataType::Int64, true);
+        let a = || prim_array(vec![Some(1i64)], ArrowDataType::Int64);
+        let f = Frame { fields: vec![col("x"), col("x")], chunks: vec![vec![a(), a()]] };
+        assert_eq!(to_table(&f, false).err().unwrap(), "列の名前「x」が、1 番目と 2 番目で重複しています。");
+        let f = Frame { fields: vec![col("")], chunks: vec![vec![a()]] };
+        assert_eq!(to_table(&f, false).err().unwrap(), "1 番目の列の名前が空です。");
+    }
+
+    /// A cell keeps a float NaN; a table keeps none, so a NaN is an empty value there
+    #[test]
+    fn a_nan_is_empty_in_a_table() {
+        let a = prim_array(vec![Some(1.0f64), Some(f64::NAN), None], ArrowDataType::Float64);
+        let f = Frame { fields: vec![Field::new("率".into(), ArrowDataType::Float64, true)], chunks: vec![vec![a]] };
+        let mut cells = book::Sheet::default();
+        write(&mut cells, &f, Pos::new(0, 0), true, false).unwrap();
+        assert!(matches!(cells.value(Pos::new(2, 0)), Value::Number(x) if x.is_nan()));
+        let t = to_table(&f, false).unwrap();
+        assert_eq!(t.value(0, 0), Value::Number(1.0));
+        assert_eq!(t.value(1, 0), Value::Empty);
+        assert_eq!(t.value(2, 0), Value::Empty);
+    }
+
+    /// Makes the Arrow stream of 100,000 rows x 10 columns (4 text, 5 number,
+    /// 1 logical) at the path in `LARGE_FRAME_OUT`, for timing from Python.
+    #[test]
+    #[ignore]
+    fn make_a_large_frame_for_timing() {
+        let Ok(path) = std::env::var("LARGE_FRAME_OUT") else { return };
+        let n = 100_000usize;
+        let mut fields = Vec::new();
+        let mut cols: Vec<Box<dyn Array>> = Vec::new();
+        for c in 0..4 {
+            let v: Vec<Option<String>> = (0..n).map(|r| Some(format!("項目{}", (r * (c + 3)) % 500))).collect();
+            let a: Utf8Array<i32> = v.iter().map(|x| x.as_deref()).collect();
+            fields.push(Field::new(format!("文字{c}").into(), ArrowDataType::Utf8, true));
+            cols.push(a.boxed());
+        }
+        for c in 0..5 {
+            let v: Vec<Option<f64>> = (0..n).map(|r| Some((r * (c + 1)) as f64 * 0.25)).collect();
+            fields.push(Field::new(format!("数{c}").into(), ArrowDataType::Float64, true));
+            cols.push(prim_array(v, ArrowDataType::Float64));
+        }
+        let b: BooleanArray = (0..n).map(|r| Some(r % 3 == 0)).collect();
+        fields.push(Field::new("済".into(), ArrowDataType::Boolean, true));
+        cols.push(b.boxed());
+        let f = Frame { fields, chunks: vec![cols] };
+        std::fs::write(path, to_ipc(&f).unwrap()).unwrap();
+    }
+
+    /// Frames that come in several chunks are joined
+    #[test]
+    fn chunks_are_joined() {
+        let one = |v: Vec<Option<i64>>, s: Vec<Option<&str>>| -> Vec<Box<dyn Array>> {
+            vec![prim_array(v, ArrowDataType::Int64), Utf8Array::<i32>::from(s).boxed()]
+        };
+        let f = Frame {
+            fields: vec![Field::new("n".into(), ArrowDataType::Int64, true), Field::new("s".into(), ArrowDataType::Utf8, true)],
+            chunks: vec![one(vec![Some(1), None], vec![Some("a"), None]), one(vec![Some(3)], vec![Some("c")])],
+        };
+        let t = to_table(&f, false).unwrap();
+        assert_eq!(t.rows(), 3);
+        assert_eq!(t.value(1, 0), Value::Empty);
+        assert_eq!(t.value(2, 0), Value::Number(3.0));
+        assert_eq!(t.value(2, 1), Value::Text("c".into()));
+    }
+
+    /// Reading the table from its columns gives the frame that reading the
+    /// same cells gives
+    #[test]
+    fn the_table_is_read_as_the_cells_are() {
+        let f = every_type();
+        // The format of a column comes from its first cell with a value, so
+        // the cells are made from the table, not from the frame
+        let mut cells = book::Sheet::default();
+        let mut big = book::Sheet::default();
+        big.set_data(to_table(&f, false).unwrap());
+        let (rows, cols) = big.extent();
+        for r in 0..rows {
+            for c in 0..cols {
+                let p = Pos::new(r, c);
+                if let Some(x) = big.cell_view(p) {
+                    cells.set(p, x);
+                }
+            }
+        }
+        assert!(cells.data.is_none());
+        let from_cells = read(&cells, Pos::new(0, 0), Pos::new(rows - 1, cols - 1), true, false);
+        let from_table = read_table(big.data.as_ref().unwrap(), false);
+        assert_eq!(from_cells.fields.len(), from_table.fields.len());
+        for (a, b) in from_cells.fields.iter().zip(&from_table.fields) {
+            assert_eq!((&a.name, &a.dtype), (&b.name, &b.dtype), "type of {}", a.name);
+        }
+        assert_eq!(to_ipc(&from_cells).unwrap(), to_ipc(&from_table).unwrap());
+        // `read` of the large-table sheet itself goes through the same values
+        let again = read(&big, Pos::new(0, 0), Pos::new(rows - 1, cols - 1), true, false);
+        assert_eq!(to_ipc(&again).unwrap(), to_ipc(&from_table).unwrap());
     }
 
     #[test]

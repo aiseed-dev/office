@@ -1208,6 +1208,10 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
     original: Option<R>,
     dst: W,
 ) -> Result<(), String> {
+    // A large-table sheet is written as ordinary cells
+    if book.has_data() {
+        return write_with(&book.expanded(), original, dst);
+    }
     // Without the original file nothing carries the shapes that were read
     // (from an adoc book, or an xlsx saved on its own), so they are written
     // like the ones made in the app

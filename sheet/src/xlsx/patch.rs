@@ -60,6 +60,8 @@ fn picture_kind(b: &[u8]) -> Option<&'static str> {
 /// adoc form (`book::form`). PNG and JPEG go in as they are.
 pub fn fill_template(template: &[u8], data: &Book, dir: Option<&std::path::Path>) -> Result<(Vec<u8>, Vec<String>), String> {
     let (mut form, _) = super::read(Cursor::new(template))?;
+    // A large-table sheet of the data is read as ordinary cells
+    let data = &*data.expanded();
     let mut notes = Vec::new();
     // The shapes named as data items become picture fields, when the data
     // gives a picture of a kind taken

@@ -32,7 +32,8 @@ use crate::{Block, Cellbox, Document, Table, VMerge};
 
 /// ブックを adoc の字にする。
 pub fn write(book: &Book) -> String {
-    crate::adoc::write(&to_doc(book))
+    // A large-table sheet is written as ordinary cells
+    crate::adoc::write(&to_doc(&book.expanded()))
 }
 
 /// 書くときに**落ちる物**を数える。日本語で1件1行。

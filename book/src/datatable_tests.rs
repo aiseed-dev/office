@@ -243,7 +243,7 @@ fn set_checked_says_why() {
     assert!(s.set_checked(p("B2"), Cell::input("1")).is_ok());
     assert_eq!(
         s.set_checked(p("B2"), Cell::input("あ")).unwrap_err(),
-        "列「金額」は数値の列なので、文字列は入れられません。"
+        "セル B2 に値を入れられません。列「金額」は数値の列なので、文字列は入れられません。"
     );
     assert_eq!(
         s.set_checked(p("B2"), Cell::input("=1+1")).unwrap_err(),
@@ -689,4 +689,63 @@ fn a_large_table_costs_little_memory() {
     };
     run(sheet_t, "table");
     run(sheet_c, "cells");
+}
+
+// ---- renaming the sheet of a table
+
+fn rename_book() -> Book {
+    let mut b = book_with_table();
+    calc(
+        &mut b,
+        &[
+            ("A1", "=SUM(売上[金額])"),
+            ("A2", "=COUNTA(売上[品名])+SUM(売上[金額])"),
+            ("A3", "=\"売上[金額]\"&SUM(売上[金額])"),
+            ("A4", "=SUM(大売上[金額])"),
+        ],
+    );
+    b
+}
+
+fn check_renamed(b: &mut Book) {
+    recalc_all(b);
+    assert_eq!(got(b, "A1"), "800");
+    assert_eq!(got(b, "A2"), "803");
+    // The text inside the quotes is not a reference
+    assert_eq!(got(b, "A3"), "売上[金額]800");
+    assert_eq!(b.sheets[0].get(p("A1")).unwrap().formula.as_deref(), Some("SUM(実績[金額])"));
+    assert_eq!(b.sheets[0].get(p("A3")).unwrap().formula.as_deref(), Some("\"売上[金額]\"&SUM(実績[金額])"));
+    // The tail of another word is not the table
+    assert_eq!(b.sheets[0].get(p("A4")).unwrap().formula.as_deref(), Some("SUM(大売上[金額])"));
+    assert_eq!(b.sheets[1].tables[0].name, "実績");
+}
+
+#[test]
+fn renaming_a_large_table_sheet_keeps_the_formulas_that_name_its_table() {
+    // The rewrite runs before Sheet::rename (as pysheet and calc call it)
+    let mut b = rename_book();
+    crate::refs::rename_sheet_refs(&mut b, "売上", "実績");
+    b.sheets[1].rename("実績");
+    check_renamed(&mut b);
+    // and after it
+    let mut b = rename_book();
+    b.sheets[1].rename("実績");
+    crate::refs::rename_sheet_refs(&mut b, "売上", "実績");
+    check_renamed(&mut b);
+}
+
+#[test]
+fn renaming_an_ordinary_sheet_leaves_the_tables_it_holds() {
+    let mut b = Book::new();
+    b.sheets[0] = Sheet::new("集計");
+    b.sheets[0].set(p("A1"), Cell::input("金額"));
+    b.sheets[0].set(p("A2"), Cell::input("5"));
+    b.sheets[0].tables.push(TableDef { name: "売上".into(), a: p("A1"), b: p("A2"), ..Default::default() });
+    b.sheets.push(Sheet::new("別"));
+    b.sheets[1].set(p("A1"), Cell::input("=SUM(売上[金額])"));
+    crate::refs::rename_sheet_refs(&mut b, "集計", "合計表");
+    b.sheets[0].rename("合計表");
+    assert_eq!(b.sheets[1].get(p("A1")).unwrap().formula.as_deref(), Some("SUM(売上[金額])"));
+    recalc_all(&mut b);
+    assert_eq!(b.sheets[1].value(p("A1")), n(5.0));
 }

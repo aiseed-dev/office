@@ -1315,7 +1315,7 @@ class Sheet(NoStrayAttributes):
         """
         return _Values(self._s.values())
 
-    def write_df(self, df, at="A1", header=True):
+    def write_df(self, df, at="A1", header=True, large_table=False):
         """DataFrame(polars・pyarrow・pandas)を `at` から置きます。
 
         1 回の呼び出しで表を全部渡します(1 セルずつ置くと 40,000 セルで
@@ -1327,9 +1327,19 @@ class Sheet(NoStrayAttributes):
         受け取れるのは Arrow で出せる物(`__arrow_c_stream__` を持つ物)です。
         polars を import しないので、polars の版は問いません。
         返りは (置いた行数, 列数) です。
+
+        `large_table=True` なら、セルではなく列のまま持つ「大きな表のシート」
+        にします。シートにあった物は置き換わります。`at` は "A1"、`header` は
+        True のままにしてください(違うと ValueError)。整数と小数は数値、
+        文字列は文字列、論理値は論理値の列です。日付・日時・時刻・期間は、
+        セルに置くときと同じ表示形式を持つ数値の列になります。null は空です。
+        小数の NaN は空になります(セルに置くときは NaN の値が入ります)。
+        すでに大きな表のシートなら、`large_table` を付けなくても表が置き換わります。
         """
         import re
-        rows, cols = self._s.write_frame(df, at, header)
+        if large_table or self._s.is_large_table:
+            return self._s.write_frame(df, at, header, True)
+        rows, cols = self._s.write_frame(df, at, header, False)
         first = int(re.sub(r"[^0-9]", "", at.split(":")[0]) or 1)
         self._append_row = max(self._append_row, first + rows - 1)
         return rows, cols
@@ -1368,6 +1378,9 @@ class Sheet(NoStrayAttributes):
     def read_df(self, range=None, header=True):
         """範囲(省くと使っている範囲)を DataFrame で返します。
 
+        大きな表のシートで範囲を省くと、セルを通さず列から直接読みます
+        (結果の型は下と同じです)。
+
         `header=True` なら 1 行目を列の名前にします。列の型はセルの値から
         決めます(整数なら Int64、小数なら Float64、表示形式が日付の数なら
         Date か Datetime、論理値、文字。混ざっていれば文字)。
@@ -1382,6 +1395,25 @@ class Sheet(NoStrayAttributes):
         except ImportError:
             return frame
         return pl.DataFrame(frame)
+
+    @property
+    def is_large_table(self):
+        """列のまま持つ「大きな表のシート」か。"""
+        return self._s.is_large_table
+
+    def to_large_table(self):
+        """表の形をした普通のシートを、大きな表のシートにします。
+
+        1 行目が A 列から続く列の名前(空でも重複でもない文字列)で、列ごとに
+        1 種類の値だけが入っていて、結合・数式・コメント・リンクなどが無い
+        シートだけが変えられます。変えられないときは、理由を付けて
+        ValueError にし、シートはそのままです。
+        """
+        self._s.to_large_table()
+
+    def to_cells(self):
+        """大きな表のシートを、普通のシート(セルを持つシート)に戻します。"""
+        self._s.to_cells()
 
     @property
     def merges(self):
@@ -1822,6 +1854,14 @@ class Sheet(NoStrayAttributes):
         list/tuple なら A から順に、dict なら {列番号か列の字: 値} で。
         空のシートでは1行目に入る。
         """
+        if self._s.is_large_table:
+            # 大きな表のシートは、表の最後に 1 行足す(値が列に合わなければ ValueError)
+            if isinstance(iterable, dict):
+                items = [(k if isinstance(k, int) else _col_index(k), v) for k, v in iterable.items()]
+            else:
+                items = list(enumerate(iterable, start=1))
+            self._s.append_table_row([(c - 1, v) for c, v in items])
+            return
         rows, _ = self._s.shape
         # 直に書かれて伸びた分にも追いつく(どちらか大きい方の次へ)
         at = max(rows, self._append_row) + 1

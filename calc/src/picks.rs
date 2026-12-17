@@ -4503,7 +4503,7 @@ impl Calc {
                 // ただし黙って壊さない: 残る数を数えて言う
                 let stale = stale_in_strings(&self.book, &old);
                 let n = rename_sheet_refs(&mut self.book, &old, &text);
-                self.book.sheets[t].name = text.clone();
+                self.book.sheets[t].rename(&text);
                 recalc_book(&mut self.book, t);
                 self.dirty = true;
                 let head = if n > 0 {
@@ -5804,7 +5804,7 @@ impl Calc {
         }
         self.remember_ui();
         let mut copy = self.book.sheets[t].clone();
-        copy.name = new_name.clone();
+        copy.rename(&new_name);
         copy.hidden = false;
         self.book.sheets.insert(t + 1, copy);
         self.sheet_ui.insert(t + 1, self.sheet_ui[t]);
