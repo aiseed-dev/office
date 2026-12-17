@@ -4469,9 +4469,11 @@ mod doc_pdf_tests {
             // The document being saved is not touched
             assert_eq!(face_of(&doc).as_deref(), Some("Zzyzx Absent"));
         }
-        // Not an odt: the name is resolved the usual way, whatever the declaration says
+        // Not an odt: the name is resolved the usual way, whatever the declaration says. The
+        // language is the same on both sides: it takes part in the usual way (on Windows a
+        // Japanese run goes to the Japanese default face)
         let usual = {
-            let mut c = make("roman", "", None, false);
+            let mut c = make("roman", "", Some("ja-JP"), false);
             super::resolve_run_fonts(&mut c);
             face_of(&c)
         };
