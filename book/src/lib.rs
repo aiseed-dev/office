@@ -55,6 +55,9 @@ pub mod row_fit;
 mod mdw;
 pub use mdw::mdw_of;
 
+/// A table with many rows, kept in columns
+pub mod datatable;
+pub use datatable::{ColumnKind, ColumnSpec, ColumnValues, DataTable};
 mod fmt;
 mod ops;
 /// OOXML の図形の定義(187種)。生成物 — 手で直さない

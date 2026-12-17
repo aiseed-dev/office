@@ -274,7 +274,13 @@ pub(super) fn apply(
         match &d.lhs {
             Lhs::Column { table, col: _ } => {
                 let Some(t) = sheet.tables.iter().find(|t| t.name == *table) else {
-                    fail(format!("表 {table} が見つかりません"));
+                    // A table of another sheet (a large table is a sheet of its own)
+                    // cannot be filled from here
+                    if others.iter().any(|g| g.tables().iter().any(|t| t.name == *table)) {
+                        fail(format!("表 {table} は別のシートにあります。df は、同じシートにある表の列だけを計算できます"));
+                    } else {
+                        fail(format!("表 {table} が見つかりません"));
+                    }
                     continue;
                 };
                 if !t.header {

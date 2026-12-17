@@ -1312,6 +1312,12 @@ pub struct Sheet {
     /// **黙って違う値になる**(#VALUE! か、掛け算の1組だけの合計)。
     /// 古い帳票にはよく入っているので、読めることが乗り換えの条件になる。
     pub cse: std::collections::BTreeMap<Pos, (u32, u32)>,
+    /// **A large table kept in columns** (docs/sekkei/ookii-hyou.ja.adoc).
+    /// When it is `Some`, the sheet is a large-table sheet: row 0 is the
+    /// header, rows 1 and on are the data, and the sheet has no cells.
+    /// It is an `Arc` because sheets are cloned (undo); change it through
+    /// [`Sheet::edit_data`] so that the table definition stays in step.
+    pub data: Option<std::sync::Arc<crate::datatable::DataTable>>,
 }
 
 impl Sheet {
@@ -3673,14 +3679,24 @@ impl Sheet {
         self.cells.get(&p)
     }
     pub fn value(&self, p: Pos) -> Value {
+        if let Some(d) = &self.data {
+            return d.sheet_value(p);
+        }
         self.cells.get(&p).map(|c| c.value.clone()).unwrap_or(Value::Empty)
     }
-    /// セルを置く。
+    /// Put a cell.
     ///
-    /// **中身も書式も無いセルは持たない**(表が無駄に太る)。
-    /// ただし**罫線だけのセルは残す** — 値が無くても、
-    /// 枠が引いてあれば帳票では意味を持つ。
+    /// **A cell with no content and no format is not kept** (the map would
+    /// grow for nothing). A cell with only borders is kept: a frame is
+    /// meaningful on a form even without a value.
+    ///
+    /// On a large-table sheet the cell goes into the table instead (see
+    /// [`Sheet::set_checked`]); what does not fit is dropped.
     pub fn set(&mut self, p: Pos, c: Cell) {
+        if self.data.is_some() {
+            let _ = self.set_checked(p, c);
+            return;
+        }
         if c.formula.is_none() && c.value.is_empty() && c.fmt.is_plain() {
             self.cells.remove(&p);
         } else {
@@ -3689,6 +3705,9 @@ impl Sheet {
     }
     /// 使われている範囲(行数, 列数)。空なら (0,0)。
     pub fn extent(&self) -> (u32, u32) {
+        if let Some(d) = &self.data {
+            return (d.rows() as u32 + 1, d.cols() as u32);
+        }
         self.cells.keys().fold((0, 0), |(r, c), p| (r.max(p.row + 1), c.max(p.col + 1)))
     }
 
@@ -3702,6 +3721,9 @@ impl Sheet {
     /// **空でも罫線や塗りのあるセルは刷ります。** 表の枠の一部なので、
     /// 落とすと様式が欠けます。
     pub fn print_extent(&self) -> (u32, u32) {
+        if let Some(d) = &self.data {
+            return (d.rows() as u32 + 1, d.cols() as u32);
+        }
         let miru = |c: &Cell| {
             !matches!(c.value, Value::Empty)
                 || c.formula.is_some()

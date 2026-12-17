@@ -146,6 +146,7 @@ The messages are in Japanese. These are the forms they take:
 |Defined twice |`売上[金額] を2回定義しています(F1 と F3)`
 |Loop |`定義が循環しています(売上[金額] → 売上[税額] → 売上[金額])`
 |No such table |`表 仕入 が見つかりません`
+|The table is on another sheet |`表 仕入 は別のシートにあります。df は、同じシートにある表の列だけを計算できます`
 |No such column |`売上[原価] が見つかりません`
 |No room for the column |`売上[金額] を足す場所(D 列)が空いていません`
 |Uses a failed column |`売上[税額] は、エラーになった 売上[金額] を使っています`

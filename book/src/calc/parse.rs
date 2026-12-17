@@ -774,6 +774,34 @@ impl<'a> P<'a> {
         (r0 <= r1).then_some((Pos::new(r0, c), Pos::new(r1, c)))
     }
 
+    /// The values of a structured reference, as (width, values by rows).
+    /// A table of the own sheet is read as before ([`Self::table_range`]).
+    /// Otherwise, a table named in the reference is looked for in the other
+    /// sheets (table names are workbook-wide) and read from that sheet.
+    /// `[@column]` means the own sheet's table only.
+    pub(super) fn table_values(&self, tbl: Option<&str>, col: &str, this_row: bool) -> Option<(usize, Vec<Value>)> {
+        if let Some((a, z)) = self.table_range(tbl, col, this_row) {
+            let cols = (a.col.abs_diff(z.col) + 1) as usize;
+            return Some((cols, self.range_values(a, z)));
+        }
+        let name = tbl?;
+        if this_row || self.sheet.tables().iter().any(|t| t.name == name) {
+            return None;
+        }
+        let other = self.others.iter().find(|g| g.tables().iter().any(|t| t.name == name))?;
+        let t = other.tables().iter().find(|t| t.name == name)?;
+        if !t.header {
+            return None;
+        }
+        let c = (t.a.col..=t.b.col).find(|c| other.value(Pos::new(t.a.row, *c)).display() == col)?;
+        let r0 = t.a.row + 1;
+        let r1 = if t.totals { t.b.row.checked_sub(1)? } else { t.b.row };
+        if r0 > r1 {
+            return None;
+        }
+        Some((1, (r0..=r1).map(|r| other.value(Pos::new(r, c))).collect()))
+    }
+
     /// ブックの並び順のシート一覧(自分を含む)。串刺し集計が使う —
     /// others は「自分より前」+「自分より後」の並びなので、
     /// sheet_at の所へ自分を挿し戻せば元の順になる
@@ -978,11 +1006,9 @@ impl<'a> P<'a> {
                 })
             }
             Some(Tok::Table(tbl, col, this_row)) => {
-                Ok(match self.table_range(tbl.as_deref(), &col, this_row) {
+                Ok(match self.table_values(tbl.as_deref(), &col, this_row) {
                     // 単独なら先頭の値([@列] は1セルなのでその値)
-                    Some((a, z)) => {
-                        self.range_values(a, z).into_iter().next().unwrap_or(Value::Empty)
-                    }
+                    Some((_, vals)) => vals.into_iter().next().unwrap_or(Value::Empty),
                     None => Value::Error("#REF!".into()),
                 })
             }

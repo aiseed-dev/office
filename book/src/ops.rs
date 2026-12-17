@@ -10,6 +10,11 @@ impl Sheet {
     /// **残ったセルの式の参照も直す。** 直さないと、行を挿しただけで
     /// 式が別のセルを指し、間違った答えを黙って出す。
     pub fn insert_row(&mut self, at: u32) {
+        // A large-table sheet has no cells: the table takes the change
+        if self.data.is_some() {
+            self.data_insert_row(at);
+            return;
+        }
         self.shift(|p| p.row >= at, 1, 0);
         self.fix_formulas(at, 1, true);
         self.shift_merges(at, 1, true);
@@ -39,6 +44,11 @@ impl Sheet {
 
     /// 行を1つ抜く。
     pub fn remove_row(&mut self, at: u32) {
+        // A large-table sheet has no cells: the table takes the change
+        if self.data.is_some() {
+            self.data_remove_row(at);
+            return;
+        }
         self.cells.retain(|p, _| p.row != at);
         self.shift(|p| p.row > at, -1, 0);
         self.fix_formulas(at, -1, true);
@@ -70,6 +80,11 @@ impl Sheet {
     }
 
     pub fn insert_col(&mut self, at: u32) {
+        // A large-table sheet has no cells: the table takes the change
+        if self.data.is_some() {
+            self.data_insert_col(at);
+            return;
+        }
         self.shift(|p| p.col >= at, 0, 1);
         self.fix_formulas(at, 1, false);
         self.shift_merges(at, 1, false);
@@ -90,6 +105,11 @@ impl Sheet {
     }
 
     pub fn remove_col(&mut self, at: u32) {
+        // A large-table sheet has no cells: the table takes the change
+        if self.data.is_some() {
+            self.data_remove_col(at);
+            return;
+        }
         self.cells.retain(|p, _| p.col != at);
         self.shift(|p| p.col > at, 0, -1);
         self.fix_formulas(at, -1, false);

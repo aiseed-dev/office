@@ -429,6 +429,10 @@ pub(super) fn recalc_pass_iter(
     book_path: &str,
     date1904: bool,
 ) -> (bool, f64) {
+    // A large-table sheet has no formulas and no cells to write to
+    if sheet.data.is_some() {
+        return (false, 0.0);
+    }
     // PY セルはここでは計算しない(最後に計算した値を保つ)。
     // まだ一度も計算していなければ「#PY?」の印を置く(空白で誤魔化さない)
     let py_cells: Vec<Pos> = sheet

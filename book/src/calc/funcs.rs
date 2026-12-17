@@ -190,10 +190,8 @@ impl AP<'_, '_> {
             // 構造化参照も並びで渡す(=SUM(Table1[金額]) が効く)
             Some(Tok::Table(tbl, col, this_row)) => {
                 self.p.next();
-                Ok(match self.p.table_range(tbl.as_deref(), &col, this_row) {
-                    Some((a, z)) => {
-                        let cols = (a.col.abs_diff(z.col) + 1) as usize;
-                        let vals = self.p.range_values(a, z);
+                Ok(match self.p.table_values(tbl.as_deref(), &col, this_row) {
+                    Some((cols, vals)) => {
                         AVal::Arr(vals.chunks(cols.max(1)).map(|r| r.to_vec()).collect())
                     }
                     None => AVal::One(Value::Error("#REF!".into())),
