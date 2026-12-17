@@ -396,6 +396,7 @@ impl Writer {
             pw_open: false,
             pw_ed: Editor::new(""),
             pw_pending: None,
+            pw_recover: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             typing_run: false,
@@ -1744,6 +1745,12 @@ impl Writer {
                 }
             };
             match ooxml::crypt::decrypt(&bytes, &pw) {
+                Ok(plain) if self.pw_recover.as_ref().is_some_and(|(rp, _)| *rp == p) => {
+                    // The copy of a recovery: its content is the adoc text
+                    self.pw_open = false;
+                    let name = self.pw_recover.take().map(|(_, n)| n).unwrap_or_default();
+                    self.open_recover_text(&p, &plain, name, Some(pw));
+                }
                 Ok(plain) => {
                     self.pw_open = false;
                     self.open_plain(p.clone(), plain);
@@ -2342,6 +2349,12 @@ impl Writer {
                 self.template_src = Some(p);
             }
         }
+        self.after_open(opened, was);
+    }
+
+    /// What follows an open: when another file is in place the steps to undo and
+    /// the split view of the file before go; else the split view stays.
+    fn after_open(&mut self, opened: u64, was: Option<crate::code::CodeView>) {
         if self.opened != opened {
             // The steps to undo belong to the file before
             self.undo_stack.clear();
@@ -2353,6 +2366,51 @@ impl Writer {
         } else if self.code.is_none() {
             self.code = was;
         }
+    }
+
+    /// Open a recovery copy (File > Recover). The copy is opened, not the original: the
+    /// document has no path, so saving asks for a name and never writes over the
+    /// original. A copy made of a password-protected document is wrapped in the same
+    /// container as a protected file; it asks for the password in the same panel, and
+    /// stays where it is when the password is wrong or the panel is cancelled.
+    pub(crate) fn open_recover(&mut self, p: PathBuf, name: String) {
+        let bytes = match std::fs::read(&p) {
+            Ok(b) => b,
+            Err(e) => {
+                self.status = ui::tf!("cant_open", e).into();
+                return;
+            }
+        };
+        if ooxml::crypt::is_encrypted(&bytes) {
+            self.pw_pending = Some(p.clone());
+            self.pw_recover = Some((p, name));
+            self.pw_open = true;
+            self.pw_ed = Editor::new("");
+            self.status = ui::t!("document_encrypted_type_password").into();
+            return;
+        }
+        self.open(p);
+        // The copy is not taken for the original: no path
+        self.path = None;
+        self.dirty = true;
+        self.status = ui::tf!("opened_backup_original_check", name).into();
+    }
+
+    /// The part of `open_recover` after the text of the copy is in hand. With `pw` the
+    /// document keeps the password, so that the next save is encrypted too.
+    fn open_recover_text(&mut self, p: &std::path::Path, text: &[u8], name: String, pw: Option<String>) {
+        let was = self.code.take();
+        let opened = self.opened;
+        self.open_adoc(p, text);
+        self.after_open(opened, was);
+        if self.path.as_deref() != Some(p) {
+            return; // not read; the status says why
+        }
+        // The copy is not taken for the original: no path
+        self.path = None;
+        self.dirty = true;
+        self.encrypt_pw = pw;
+        self.status = ui::tf!("opened_backup_original_check", name).into();
     }
 
     fn open_file(&mut self, p: PathBuf) {
@@ -4910,6 +4968,17 @@ impl Writer {
         std::fs::write(p, text).map_err(|e| e.to_string())
     }
 
+    /// The bytes of an autorecover copy: the adoc text, wrapped with the document
+    /// password in the container of a protected file (Agile) when there is one. When the
+    /// wrapping fails nothing is written: the text is never written in the clear for a
+    /// protected document.
+    pub(crate) fn recover_bytes(text: String, pw: Option<&str>) -> Option<Vec<u8>> {
+        match pw {
+            Some(pw) => ooxml::crypt::encrypt_agile(text.as_bytes(), pw).ok(),
+            None => Some(text.into_bytes()),
+        }
+    }
+
     /// **自動復旧の控えを書く**(2026-08-21 の B-3)。
     ///
     /// 中身を写してから別スレッドで書きます — 長い文書で画面が止まらない
@@ -4924,8 +4993,13 @@ impl Writer {
         // else every document of the file
         let text = self.adoc_text();
         let orig = self.path.clone();
+        // Read at each write: a password added or removed while editing changes the
+        // next copy
+        let pw = self.encrypt_pw.clone();
         let task = cx.background_executor().spawn(async move {
-            ops::write_private(&dst, text.as_bytes()).ok()?;
+            // The key derivation (100,000 rounds) runs here, off the UI thread
+            let bytes = Self::recover_bytes(text, pw.as_deref())?;
+            ops::write_private(&dst, &bytes).ok()?;
             ops::note_recover_origin(&dst, orig.as_deref());
             Some(())
         });

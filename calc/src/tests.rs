@@ -6031,6 +6031,131 @@ mod recover_tests {
 }
 
 #[cfg(test)]
+mod recover_password_tests {
+    use crate::*;
+
+    fn book_with(text: &str) -> book::Book {
+        let mut b = book::Book::new();
+        b.sheets[0].set(Pos::parse("A1").unwrap(), book::Cell::input(text));
+        b
+    }
+
+    fn a1(b: &book::Book) -> String {
+        b.sheets[0].get(Pos::parse("A1").unwrap()).unwrap().value.display()
+    }
+
+    /// The copy of a password-protected workbook is not a zip and gives the same
+    /// content back with the password; without a password it stays a plain xlsx.
+    #[test]
+    fn the_copy_of_a_protected_workbook_is_encrypted_with_its_password() {
+        let b = book_with("secret figure");
+        let enc = Calc::recover_bytes(&b, Some("pw1")).expect("not written");
+        assert!(!enc.starts_with(b"PK"), "the copy is a zip");
+        assert!(ooxml::crypt::is_encrypted(&enc));
+        assert!(
+            !enc.windows(13).any(|w| w == b"secret figure"),
+            "the text is in the copy in the clear"
+        );
+        assert!(ooxml::crypt::decrypt(&enc, "other").is_err(), "a wrong password opens the copy");
+        let plain = ooxml::crypt::decrypt(&enc, "pw1").expect("the password does not open it");
+        let (back, _) = sheet::xlsx::read(std::io::Cursor::new(plain)).expect("not an xlsx");
+        assert_eq!(a1(&back), "secret figure");
+
+        let open = Calc::recover_bytes(&b, None).unwrap();
+        assert!(open.starts_with(b"PK"), "no password but not a zip");
+        assert!(!ooxml::crypt::is_encrypted(&open));
+    }
+
+    /// The password is read at each write: adding one makes the next copy encrypted,
+    /// removing it makes the next copy plain.
+    #[gpui::test]
+    fn the_next_copy_follows_the_password_of_the_moment(cx: &mut gpui::TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("jo-recover-pw-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let orig = dir.join("pw-follow.xlsx");
+        {
+            let mut f = std::fs::File::create(&orig).unwrap();
+            sheet::xlsx::write(&book_with("保存した値"), &mut f).unwrap();
+        }
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(Some(orig.clone()), cx)));
+        // After Calc::new: the test home is settled there
+        let rp = Calc::recover_path_for(Some(&orig));
+        c.update(cx, |this, cx| {
+            this.book.sheets[0].set(Pos::parse("A1").unwrap(), book::Cell::input("打ちかけ"));
+            this.write_recover(cx);
+        });
+        cx.run_until_parked();
+        let bytes = std::fs::read(&rp).expect("no copy");
+        assert!(bytes.starts_with(b"PK"), "a workbook without a password is written plain");
+
+        c.update(cx, |this, cx| {
+            this.encrypt_pw = Some("pw2".into());
+            this.write_recover(cx);
+        });
+        cx.run_until_parked();
+        let bytes = std::fs::read(&rp).unwrap();
+        assert!(ooxml::crypt::is_encrypted(&bytes), "a password was added but the copy is plain");
+        let plain = ooxml::crypt::decrypt(&bytes, "pw2").unwrap();
+        let (back, _) = sheet::xlsx::read(std::io::Cursor::new(plain)).unwrap();
+        assert_eq!(a1(&back), "打ちかけ");
+
+        c.update(cx, |this, cx| {
+            this.encrypt_pw = None;
+            this.write_recover(cx);
+        });
+        cx.run_until_parked();
+        assert!(std::fs::read(&rp).unwrap().starts_with(b"PK"), "the password was removed but the copy is encrypted");
+        c.update(cx, |this, _| this.drop_recover());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Restoring an encrypted copy asks for the password in the panel that opens a
+    /// protected file. A wrong password and a cancel leave the copy where it is; the
+    /// right one opens an unnamed workbook that keeps the password.
+    #[gpui::test]
+    fn restoring_an_encrypted_copy_asks_for_the_password(cx: &mut gpui::TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("jo-recover-pw2-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let stale = dir.join("stale-pw.xlsx");
+        std::fs::write(&stale, Calc::recover_bytes(&book_with("控えの値"), Some("pw3")).unwrap()).unwrap();
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            this.pick_paths = vec![("/どこか/原本.xlsx".into(), stale.clone())];
+            this.pick_kind = "recover";
+            this.apply_pick("/どこか/原本.xlsx", cx);
+            assert_eq!(this.prompt.as_ref().map(|(k, _)| *k), Some("pw-open"), "the password is not asked");
+            assert!(this.pw_recover.is_some());
+
+            // A wrong password: asked again, the copy stays
+            this.prompt = Some(("pw-open", Editor::new("bad")));
+            this.finish_prompt(cx);
+            assert!(stale.exists(), "the copy was removed");
+            assert_eq!(this.prompt.as_ref().map(|(k, _)| *k), Some("pw-open"), "not asked again");
+            assert!(this.pw_recover.is_some(), "the restore was forgotten");
+            assert!(this.encrypt_pw.is_none());
+
+            // Cancel: the copy stays
+            this.cancel_now(cx);
+            assert!(stale.exists(), "the copy was removed");
+            assert!(this.pw_recover.is_none() && this.pw_pending.is_none());
+
+            // The right password
+            this.pick_paths = vec![("/どこか/原本.xlsx".into(), stale.clone())];
+            this.pick_kind = "recover";
+            this.apply_pick("/どこか/原本.xlsx", cx);
+            this.prompt = Some(("pw-open", Editor::new("pw3")));
+            this.finish_prompt(cx);
+            assert_eq!(a1(&this.book), "控えの値");
+            assert!(this.path.is_none(), "the copy was taken for the original");
+            assert!(this.dirty);
+            assert_eq!(this.encrypt_pw.as_deref(), Some("pw3"), "the password is not kept");
+            assert!(stale.exists());
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
 mod protect_tests {
     use crate::*;
 

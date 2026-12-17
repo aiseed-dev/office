@@ -450,6 +450,7 @@ impl Calc {
             pick_paths: Vec::new(),
             encrypt_pw: None,
             pw_pending: None,
+            pw_recover: None,
             pw_first: None,
             salvaged: false,
             save_hint: None,

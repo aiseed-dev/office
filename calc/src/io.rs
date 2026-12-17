@@ -917,6 +917,19 @@ impl Calc {
         ops::recover_path_for(orig, "xlsx", "未保存のブック")
     }
 
+    /// The bytes of an autorecover copy: an xlsx, wrapped with the document password
+    /// (Agile, as Excel 2013+ writes it) when there is one. When the wrapping fails the
+    /// copy is not written: it is never written in the clear for a protected document.
+    pub(crate) fn recover_bytes(book: &Book, pw: Option<&str>) -> Option<Vec<u8>> {
+        let mut buf = std::io::Cursor::new(Vec::new());
+        sheet::xlsx::write(book, &mut buf).ok()?;
+        let plain = buf.into_inner();
+        match pw {
+            Some(pw) => ooxml::crypt::encrypt_agile(&plain, pw).ok(),
+            None => Some(plain),
+        }
+    }
+
     /// Write the autorecover backup. **Copy the contents first, then write on another
     /// thread** — so that a large report does not freeze the screen. Success or failure
     /// is not shown in the status bar (a message every few minutes would be in the way,
@@ -927,10 +940,14 @@ impl Calc {
         self.freeze_into_book();
         let book = self.book.clone();
         let orig = self.path.clone();
+        // Read at each write: a password added or removed while editing changes the
+        // next copy
+        let pw = self.encrypt_pw.clone();
         let task = cx.background_executor().spawn(async move {
-            let mut buf = std::io::Cursor::new(Vec::new());
-            sheet::xlsx::write(&book, &mut buf).ok()?;
-            ops::write_private(&dst, &buf.into_inner()).ok()?;
+            // The key derivation (100,000 rounds) runs here, off the UI thread
+            let bytes = Self::recover_bytes(&book, pw.as_deref())?;
+            ops::write_private(&dst, &bytes).ok()?;
+
             // Note the original path (so that a recovery can say which file the copy is of)
             if let Some(o) = &orig {
                 ops::write_private(&dst.with_extension("path"), o.to_string_lossy().as_bytes()).ok()?;

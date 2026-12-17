@@ -380,15 +380,8 @@ impl Writer {
                     ui::filemenu::recent_row(&look, i, std::path::Path::new(&name))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.tab = this.prev_tab;
-                            this.open(path.clone());
-                            // **控えを原本と取り違えないよう、道は持たせない**
-                            this.path = None;
-                            this.dirty = true;
-                            this.status = ui::tf!(
-                                "opened_backup_original_check",
-                                name2.clone()
-                            )
-                            .into();
+                            // The copy is opened, not the original (no path is kept)
+                            this.open_recover(path.clone(), name2.clone());
                             cx.notify()
                         })),
                 );

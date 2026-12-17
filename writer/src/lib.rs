@@ -771,6 +771,8 @@ pub struct Writer {
     pw_open: bool,
     pw_ed: Editor,
     pw_pending: Option<PathBuf>,
+    /// A copy of a recovery that waits for its password (path, shown name)
+    pw_recover: Option<(PathBuf, String)>,
     /// マクロで置き換える直前の文書(Ctrl+Z で1手で戻すため)
     /// **取り消しの控え。** 文書ごと控える(平文だけでは書式が戻らない)。
     ///

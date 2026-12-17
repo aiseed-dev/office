@@ -315,6 +315,12 @@ impl Calc {
                     return;
                 };
                 self.open(path.clone());
+                // A copy of a password-protected workbook waits for its password: the
+                // rest is done when it is typed (the "pw-open" prompt)
+                if self.pw_pending.as_deref() == Some(path.as_path()) {
+                    self.pw_recover = Some((path, name));
+                    return;
+                }
                 // 控えを原本と取り違えないよう、道は持たせない
                 self.set_path(None);
                 self.dirty = true;
@@ -3979,6 +3985,7 @@ impl Calc {
         self.border_pal = None;
 
         self.pw_pending = None; // パスワード待ちも Esc でやめる(開かない)
+        self.pw_recover = None; // the copy of a recovery stays where it is
         self.pw_first = None; // 初回の控えも捨てる(途中でやめたら残さない)
         // 入力規則のパネル: 開いたドロップダウン → パネル、の順で閉じる
         if let Some(d) = &mut self.dv_dlg {
@@ -5160,11 +5167,21 @@ impl Calc {
                 };
                 match ooxml::crypt::decrypt(&bytes, &text) {
                     Ok(plain) => {
+                        // The copy of a recovery is opened as an unnamed workbook that
+                        // keeps the password, so that the next save is encrypted too
+                        let recover = self.pw_recover.take().filter(|(rp, _)| *rp == p);
                         self.open_plain(p.clone(), plain);
                         if self.path.as_deref() == Some(p.as_path()) {
-                            self.encrypt_pw = Some(text);
-                            self.status = ui::tf!("saving_keeps_same_password", self.status)
-                            .into();
+                            if let Some((_, name)) = recover {
+                                self.set_path(None);
+                                self.dirty = true;
+                                self.encrypt_pw = Some(text);
+                                self.status = ui::tf!("opened_backup_original_check", name).into();
+                            } else {
+                                self.encrypt_pw = Some(text);
+                                self.status =
+                                    ui::tf!("saving_keeps_same_password", self.status).into();
+                            }
                         }
                     }
                     Err(e) => {

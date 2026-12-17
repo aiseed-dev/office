@@ -372,6 +372,8 @@ pub struct Calc {
     encrypt_pw: Option<String>,
     /// 「開くために聞いている」パスワード待ちのファイル
     pw_pending: Option<PathBuf>,
+    /// A copy of a recovery that waits for its password (path, shown name)
+    pw_recover: Option<(PathBuf, String)>,
     /// pick の一覧が指す実体(バージョン履歴・プラグインの表示名 → パス)
     pick_paths: Vec<(String, PathBuf)>,
     /// PY のスピルの台帳(シート番号, アンカー → 行×列)。次の計算で前の面を消す

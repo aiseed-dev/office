@@ -907,6 +907,7 @@ impl Writer {
         if self.pw_open {
             self.pw_open = false;
             self.pw_pending = None;
+            self.pw_recover = None;
             self.status = "".into();
             cx.notify();
             return;

@@ -8323,6 +8323,111 @@ mod sign_press_again_tests {
 }
 
 #[cfg(test)]
+mod recover_password_tests {
+    use crate::*;
+
+    const TEXT: &str = "= 報告\n\n秘密の受注は3件。\n";
+
+    /// The copy of a password-protected document does not hold the text in the clear
+    /// and gives the same text back with the password; without a password it is the
+    /// plain text.
+    #[test]
+    fn the_copy_of_a_protected_document_is_encrypted_with_its_password() {
+        let enc = Writer::recover_bytes(TEXT.to_string(), Some("pw1")).expect("not written");
+        assert!(ooxml::crypt::is_encrypted(&enc));
+        assert!(
+            !enc.windows("秘密".len()).any(|w| w == "秘密".as_bytes()),
+            "the text is in the copy in the clear"
+        );
+        assert!(ooxml::crypt::decrypt(&enc, "other").is_err(), "a wrong password opens the copy");
+        assert_eq!(ooxml::crypt::decrypt(&enc, "pw1").unwrap(), TEXT.as_bytes());
+        assert_eq!(Writer::recover_bytes(TEXT.to_string(), None).unwrap(), TEXT.as_bytes());
+    }
+
+    /// The password is read at each write: adding one makes the next copy encrypted,
+    /// removing it makes the next copy plain.
+    #[gpui::test]
+    fn the_next_copy_follows_the_password_of_the_moment(cx: &mut gpui::TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("ow-recover-pw-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let orig = dir.join("pw-follow.adoc");
+        std::fs::write(&orig, TEXT).unwrap();
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(Some(orig.clone()), cx)));
+        // After Writer::new: the test home is settled there
+        let rp = crate::io::backup_path(Some(&orig));
+        w.update(cx, |this, cx| this.write_recover(cx));
+        cx.run_until_parked();
+        let bytes = std::fs::read(&rp).expect("no copy");
+        assert!(!ooxml::crypt::is_encrypted(&bytes));
+        assert!(String::from_utf8_lossy(&bytes).contains("秘密の受注"), "the plain copy lacks the text");
+
+        w.update(cx, |this, cx| {
+            this.encrypt_pw = Some("pw2".into());
+            this.write_recover(cx);
+        });
+        cx.run_until_parked();
+        let bytes = std::fs::read(&rp).unwrap();
+        assert!(ooxml::crypt::is_encrypted(&bytes), "a password was added but the copy is plain");
+        let plain = String::from_utf8(ooxml::crypt::decrypt(&bytes, "pw2").unwrap()).unwrap();
+        assert!(plain.contains("秘密の受注"));
+
+        w.update(cx, |this, cx| {
+            this.encrypt_pw = None;
+            this.write_recover(cx);
+        });
+        cx.run_until_parked();
+        assert!(!ooxml::crypt::is_encrypted(&std::fs::read(&rp).unwrap()), "the password was removed but the copy is encrypted");
+        w.update(cx, |this, _| this.drop_recover());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Restoring an encrypted copy asks for the password in the panel that opens a
+    /// protected file. A wrong password and a cancel leave the copy where it is; the
+    /// right one opens an unnamed document that keeps the password.
+    #[gpui::test]
+    fn restoring_an_encrypted_copy_asks_for_the_password(cx: &mut gpui::TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("ow-recover-pw2-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let stale = dir.join("stale-pw.adoc");
+        std::fs::write(&stale, Writer::recover_bytes(TEXT.to_string(), Some("pw3")).unwrap()).unwrap();
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _cx| {
+            this.open_recover(stale.clone(), "/どこか/原本.adoc".into());
+            assert!(this.pw_open, "the password is not asked");
+            assert!(this.pw_recover.is_some());
+
+            // A wrong password: asked again, the copy stays
+            this.pw_ed = Editor::new("bad");
+            this.pw_commit();
+            assert!(stale.exists(), "the copy was removed");
+            assert!(this.pw_open, "not asked again");
+            assert!(this.pw_recover.is_some() && this.pw_pending.is_some());
+            assert!(this.encrypt_pw.is_none());
+
+            // The right password
+            this.pw_ed = Editor::new("pw3");
+            this.pw_commit();
+            assert!(!this.pw_open);
+            assert!(this.doc.body_text().contains("秘密の受注"), "{}", this.doc.body_text());
+            assert!(this.path.is_none(), "the copy was taken for the original");
+            assert!(this.dirty);
+            assert_eq!(this.encrypt_pw.as_deref(), Some("pw3"), "the password is not kept");
+            assert!(this.pw_recover.is_none());
+            assert!(stale.exists());
+
+            // Cancel: the copy stays (the panel is closed as Esc closes it)
+            this.open_recover(stale.clone(), "/どこか/原本.adoc".into());
+            assert!(this.pw_open);
+            this.pw_open = false;
+            this.pw_pending = None;
+            this.pw_recover = None;
+            assert!(stale.exists(), "the copy was removed");
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
 mod trusted_folder_rows_tests {
     use crate::*;
 
