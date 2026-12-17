@@ -14,7 +14,7 @@
 
 貼り付けは Ctrl+Shift+V です。マウスのホイールで前の出力をさかのぼれます。
 
-Python から aiseed office を操るときは、ここで `python` を起こして `from officework import calc as xw` のように使えます。AI のソフト(`claude` など)もここで動かせます。
+Python から aiseed office を操るときは、ここで `python` を起こして `from officework import calc as xw` のように使えます。
 
 == ダイアログ
 

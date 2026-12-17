@@ -140,7 +140,6 @@ impl EntityInputHandler for Calc {
         // 空白キーはチェックボックス(Bool のセル)の切替。打ちかけ・パネル・
         // 小窓が無いときだけ(文字としての空白を奪わない)
         if text == " " && !self.file_page_field() && self.prompt.is_none() && !self.editing()
-            && !self.chat_focus
         {
             if let Some(Value::Bool(b)) =
                 self.shown_cell(self.cursor).map(|c| c.value.clone())
@@ -189,7 +188,6 @@ impl EntityInputHandler for Calc {
             && self.name_edit.is_none() && self.fn_dlg.is_none()
             && self.fn_args.is_none() && self.pick_filter.is_none()
             && self.form.is_none() && self.dv_dlg.is_none()
-            && !self.chat_focus
             && self.macro_dlg.is_none()
             && !self.edit_armed && !self.editing()
             && handler::marked_range_utf16(self).is_none()
@@ -224,7 +222,6 @@ impl EntityInputHandler for Calc {
             && self.name_edit.is_none() && self.fn_dlg.is_none()
             && self.fn_args.is_none() && self.pick_filter.is_none()
             && self.form.is_none() && self.dv_dlg.is_none()
-            && !self.chat_focus
             && self.macro_dlg.is_none()
             && !self.edit_armed && !self.editing()
             && handler::marked_range_utf16(self).is_none()

@@ -1,14 +1,13 @@
-//! 左右のパネル(2026-08-15 発注者「左右のパネルを整備して、AI も使えるように」)。
+//! The panels on the left and right.
 //!
-//! - **左 = 対話する相手**(いまは AI の会話)
-//! - **右 = 選んでいる物の設定**(いまはセルの設定)
+//! - **Right = the settings of what is selected** (the settings of the cell now)
 //!
 //! 決めの出どころは docs/sekkei/ui.ja.md。**右は「いる場所の設定」**なので、
 //! 小窓や一覧に散っていた物を寄せる。開きっぱなしなので**連打で効く** —
 //! 罫線のように「ペンを選んだまま何箇所にも引く」仕事がここで生きる。
 //!
 //! **枠だけ作らない**(発注者「枠だけ作っても意味ない」)。この便で
-//! 塗り・文字・揃え・表示形式・罫線(場所×ペン)と、会話が動く。
+//! 塗り・文字・揃え・表示形式・罫線(場所×ペン)が動く。
 //!
 //! パネルは格子に**重ねない — 横に並んで場所を取る**。重ねた最初の版は
 //! 実機で行番号と A・B 列を隠し、右のパネルは面の `overflow_hidden` に
@@ -21,8 +20,6 @@ use crate::Calc;
 use crate::hex;
 use crate::Editor;
 
-/// パネルの幅(px)。writer の 250 と揃える
-const W: f32 = 250.0;
 /// Width of the cards of Euro-Office's panels (px)
 pub(crate) const RIGHT_CARD_W: f32 = 220.0;
 pub(crate) const LEFT_CARD_W: f32 = 257.0;
@@ -54,23 +51,6 @@ impl Calc {
         let faint = ch.text2;
         let accent = ch.accent;
 
-        // 小さな見出し
-        let heading = move |t: String| {
-            div().text_size(px(us * 10.5)).text_color(faint).mt_2().mb_0p5().child(t)
-        };
-        // 押せる小さなボタン
-        let button = move |id: &'static str, t: String, enabled: bool| {
-            div()
-                .id(SharedString::from(id))
-                .px_2().py_0p5().rounded_sm().cursor_pointer()
-                .text_size(px(us * 11.5))
-                .text_color(if enabled { fg } else { faint })
-                .border_1()
-                .border_color(if enabled { accent } else { line })
-                .hover(move |s| s.bg(if dk { rgb(0x2C333A) } else { rgb(0xEAF5EE) }))
-                .child(t)
-        };
-        let row_box = || div().flex().flex_row().flex_wrap().gap_1();
         // ── 右: セルの設定 ─────────────────────────────────────────
         let right_of = if !self.right_open {
             None
@@ -533,7 +513,7 @@ impl Calc {
                 .into_any_element())
         };
 
-        // ── 左: 会話 ──────────────────────────────────────────────
+        // Left card: the comments list or the search panel
         let left = if !self.left_open {
             None
         } else if let (Some(body), false) = (self.comment_body(cx), self.sp.open) {
@@ -545,7 +525,7 @@ impl Calc {
                     .overflow_hidden().child(body))
                 .into_any_element())
         } else if self.sp.open {
-            // The search panel (Find and Replace), in the same card as the conversation
+            // The search panel (Find and Replace), in the same card as the comments
             let body = self.sp_body(cx);
             Some(div()
                 .flex_none().w(px((LEFT_CARD_W + 7.0) * us)).h_full()
@@ -554,45 +534,7 @@ impl Calc {
                     .overflow_hidden().child(body))
                 .into_any_element())
         } else {
-            let mut d = div()
-                .flex_1().min_w(px(0.0)).h_full().overflow_hidden()
-                .p_2()
-                .flex().flex_col().gap_1();
-            {
-                let hako = self.dest_rows();
-                // **会話の面は [`ui::agentpanel::body`] の1本**(2026-09-04。
-                // agent.ja.adoc の段10)。文章の画面にも同じパネルを付けるので、
-                // 描きを1つにしました。ここが持つのは**何が並ぶか**だけです
-                let view = ui::agentpanel::View {
-                    log: &self.chat_log,
-                    input: self.chat_in.text(),
-                    cursor: self.chat_in.cursor(),
-                    focus: self.chat_focus,
-                    busy: self.ai_busy,
-                    asking_save: self.agent_save.is_some(),
-                    state: self.agent_state,
-                    dest: self.agent_dest().map(|(n, _)| n),
-                    example: ui::t!("e_g_sort_sales").to_string(),
-                    note: ui::t!("can_ask_about_selected").to_string(),
-                    picking: hako.as_deref(),
-                };
-                d = d.child(ui::agentpanel::body(
-                    &ui::agentpanel::Look {
-                        dark: dk, fg, faint, line, accent, scale: us,
-                    },
-                    &view,
-                    cx,
-                    |this: &mut Calc, id, cx| this.agent_panel_click(id, cx),
-                ));
-            }
-            // The card of the left panel (the AI conversation); the strip of icons is drawn
-            // by view.rs. 257 px wide, white, rounded, as Euro-Office's.
-            Some(div()
-                .flex_none().w(px((LEFT_CARD_W + 7.0) * us)).h_full()
-                .bg(ch.pane).pr(px(us * 7.0)).pt(px(us * 4.0)).pb(px(us * 8.0))
-                .child(div().w_full().h_full().rounded(px(ui::theme::size::RADIUS_TOOLBAR)).bg(bg)
-                    .flex().flex_row().child(d))
-                .into_any_element())
+            None
         };
         (left, right_of)
     }

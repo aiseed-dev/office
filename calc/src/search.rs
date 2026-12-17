@@ -149,6 +149,18 @@ impl Calc {
         self.sp_search();
     }
 
+    /// Opens the search panel in the left card, or closes it when it is open
+    /// (the find button of the left strip and the command `show-left`).
+    pub(crate) fn toggle_search_panel(&mut self) {
+        if self.sp.open {
+            self.sp_close();
+        } else {
+            self.commit();
+            // Euro-Office's side button opens Find and replace
+            self.sp_show(true);
+        }
+    }
+
     pub(crate) fn sp_close(&mut self) {
         self.sp.open = false;
         self.sp_focus = false;

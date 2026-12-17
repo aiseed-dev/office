@@ -328,13 +328,13 @@ Tools that work on a document in a shared folder:
 The screen shows the paper one sheet at a time. Where sections use different paper, each sheet comes out at its own size, folded the same way as printing (PDF).
 Only a document whose format says `区切り = "なし"` (the Web form) is shown as one continuous flow without sheets.
 
-Navigation (left panel), fit page / fit width / 100% / zoom in / out, *multiple pages (spread — screen only; printing stays one page per sheet)*, dark mode (surroundings darken, paper stays white), ruler (mm), toolbar / status bar / side panel toggles, *Terminal* (a shell pane at the bottom; the shell starts in the open document's folder, so Python and AI tools can be run there; press again to close).
+Navigation (left panel), fit page / fit width / 100% / zoom in / out, *multiple pages (spread — screen only; printing stays one page per sheet)*, dark mode (surroundings darken, paper stays white), ruler (mm), toolbar / status bar / side panel toggles, *Terminal* (a shell pane at the bottom; the shell starts in the open document's folder, so Python can be run there; press again to close).
 
 == The side panels and their icon rails
 
 A rail of icons runs down the outer edge of each panel; pressing one switches the face:
 
-* *Left*: headings / comments / search / AI
+* *Left*: headings / comments / search
 * *Right*: settings (where you are) / page (whole-document settings)
 
 Hover an icon to see its name.
@@ -353,37 +353,13 @@ The panels *take space* — they never cover the page.
 
 The panel *takes space* (it never covers the page) and scrolls if its contents grow.
 
-== AI — talk to it in the left panel
-
-*The AI tab has been removed.* Its eleven buttons (summarize, rewrite, make polite, …) were replaced by *a conversation in the left panel* — you can just type "make this paragraph polite", and you can ask for things no button could express.
-
-Open it with *View tab > Left panel*.
-
-* *The selection is what you are asking about* (with nothing selected, the whole document)
-* *Requests that change the document are carried out by the AI on the spot.* The document is a sequence of blocks — headings, paragraphs, tables, form fields. The AI first looks at that outline, reads only the blocks it needs, and rewrites them by number; it never rereads a long document in full. Each such line is marked as one step and is *one Ctrl+Z* away. There is no "are you sure" beforehand
-* *The AI never invents values.* Fixed facts such as names, numbers and dates come only from what you said or from material you pointed it at; when unsure, it asks
-* Requests that don't change the text (advice on wording, what something means) are simply answered
-* *The only thing you press is Save.* When the AI asks to save, a confirmation button appears
-* *The conversation continues.* "Now make that paragraph a little shorter" works. *"New conversation"* clears the thread (the document is untouched)
-* Exporting to PDF works too (say where the file should go)
-* *Bigger requests become a macro (.py) that the AI writes and runs.* It is plain Python that reads and writes the open document by block (`officework.writer`, no python-docx). The file sits next to the document, it runs inside the sandbox, what it did goes in as one step, and an error comes back into the conversation for the AI to fix
-* *The conversation is recorded next to the document* as `<name>.agent.txt` (an unnamed new document records nothing). When you open the left panel with an empty thread, the previous record is shown as a note
-
-*Two things stayed on the ribbon* — work the conversation cannot do:
-
-* *Home > Furigana* — what goes in is ruby _formatting_, not plain text
-* *Plugins > Write a macro* — it puts a .py in the plugins folder (never run automatically; read it, then run it yourself)
-
-*The destination* is shown under the input box. Pressing it opens the list to choose from. The list is built the same way as in the spreadsheet manual, "AI — talk to it in the left panel" (`\[[ai]]` entries in `~/.config/aiseed-office/settings.toml`; providers whose key is in an environment variable, local model servers that are running, and "Claude Code" when it is installed on this machine, appear by themselves). With Claude Code, a copy of the document (an AsciiDoc file) is edited by Claude Code with its own tools, and each edit lands in the document right away; every edit is one Ctrl+Z step. That copy is the only file Claude Code can read or change. It lies in a temporary folder and is removed when the conversation ends.
-Unavailable destinations *say why on the spot*.
-
 == Proofreading (review)
 
-English spelling via the machine's dictionary; Japanese misconversions (以外/意外) and inconsistent spellings via a *local model* (OpenAI-compatible endpoint, `OFFICE_HOST` / `OFFICE_PORT` / `OFFICE_MODEL`; nothing leaves your network).
-Model hallucinations are filtered, and *if the model can't be reached the app says "can't proofread"* — never a silent "no issues".
-Automatic furigana uses the same model assets (readings chosen in context, based on measurements of 561 ambiguous-reading words).
+Proofreading uses the dictionary on this computer and rule checks.
+The dictionary checks English spelling. The rules check notation, wording and okurigana.
+Nothing leaves your computer.
 
-Headless tools: `office-spell document.txt` (exit code 0=clean 1=findings 2=unreadable 3=incomplete), `--furigana`, `--washi`.
+Headless tools: `office-spell document.txt` (exit code 0=clean 1=findings 2=unreadable 3=incomplete).
 
 == Macros (View tab)
 
@@ -398,7 +374,7 @@ Headless tools: `office-spell document.txt` (exit code 0=clean 1=findings 2=unre
 *Only .py files in the folder can be launched.* The button that ran a .py from anywhere is gone.
 A file you were given goes into the folder first, then you pick it in the dialog — *that step is the gate*.
 
-* *Writing macros* — the block API, named fields (`fill`/`extract`), placeholders (`render`), recording, and having an AI write one: see the link:macro-manual.adoc[macro manual]
+* *Writing macros* — the block API, named fields (`fill`/`extract`), placeholders (`render`), and recording: see the link:macro-manual.adoc[macro manual]
 
 == Two kinds of document — meaning only, and the docx you were sent
 
@@ -884,8 +860,8 @@ There is no "based on another style" (Word's basedOn) — with a chain of inheri
 
 Keys are accepted in Japanese or English (`size`, `bold`, `color`, `[style.…]`).
 
-*The easiest way to get one is to ask the AI* ("make it look like a government form", "like an internal report").
-It is text, so the AI can write it and you can read the diff.
+*The easiest way to get one is to ask an AI outside the app* ("make it look like a government form", "like an internal report").
+It is text, so an AI can write it and you can read the diff.
 
 A broken format *says what is wrong* and falls back to the built-in default — falling back silently would leave you no way to fix it.
 

@@ -1,26 +1,14 @@
-//! **辞書で読みの候補を出す**(2026-08-20 発注者「ふりがなは AI を使わずに
-//! 日本語辞書でやろうとしていた」)。
+//! Furigana candidates from the MeCab dictionary.
 //!
-//! [`super::furigana`] と同じ `Suggestion` を返します。違うのは出どころだけで、
-//! **辞書は候補の範囲を決め、モデルは並べ替える**という分担です。
+//! The candidates are `Suggestion`s of [`super::furigana`]. The dictionary lists
+//! the readings of a word in the order it finds likely. The order is not the
+//! answer: in the measurement, a word sometimes had the right reading in second
+//! place (人気 as ひとけ), so a person picks from the list.
 //!
-//! # なぜ辞書だけでは終わらないか
-//!
-//! 青空文庫の人手ルビで測りました(`tools/furigana_dict_bench.py`。6作583箇所)。
-//! 現代語の1作で 76.1%、旧仮名の混ざる全体で 50.4% です。外れは3つに分かれます。
-//!
-//! . 旧仮名遣い(老婆《らうば》に対して辞書は「ろうば」)— *読みは合っている*
-//! . **同じ語で読みが割れる**(己《おれ》↔おのれ、扉《と》↔とびら)— ここがモデルの持ち場
-//! . 辞書に無い(熟字訓・当て字)
-//!
-//! 2 は辞書が**両方持っている**ことが多く、順序だけが違います。だから
-//! 候補を並べて渡せば、モデルは選ぶだけで済みます。
-//!
-//! # 外の道具に頼ります(組む時ではなく、使う時)
-//!
-//! `mecab` が居なければ [`available`] が偽を返し、[`candidates`] は空を返します。
-//! **黙って間違えるより、無いと言うほうがよい**ので、当て推量はしません。
-//! 辞書の置き場は `OFFICEWORK_MECAB_DIC` で名指しできます。
+//! The dictionary is the external `mecab` command. If it is missing,
+//! [`available`] returns false and [`candidates`] returns nothing, because
+//! guessing would be worse than saying nothing. `OFFICEWORK_MECAB_DIC` names the
+//! dictionary folder.
 
 use crate::Target;
 
@@ -71,9 +59,9 @@ type Parse = Vec<(usize, String, String)>;
 /// `context` には前後を含めた本文を渡します。同じ語でも位置で答えが変わるので、
 /// `targets` は位置(`at`)で指します。
 ///
-/// 候補の順は**辞書が尤もらしいと見た順**です(N-best の1本目が先頭)。
-/// これはそのまま答えではありません — 測ったところ、1位が違って2位が
-/// 正しい場面がありました(人気《ひとけ》)。**並べ替えはモデルの仕事**です。
+/// The candidates are in the order the dictionary finds likely (the first
+/// N-best parse comes first). The order is not the answer: the right reading was
+/// sometimes in second place (人気《ひとけ》).
 pub fn candidates(context: &str, targets: &[Target]) -> Vec<Suggestion> {
     if targets.is_empty() || context.is_empty() || !available() {
         return Vec::new();
@@ -147,7 +135,7 @@ pub fn has_kanji(s: &str) -> bool {
 /// **本文の中の、ふりがなを振れる語を全部拾う。**
 ///
 /// 返すのは `(位置, 語, 読みの候補)` で、候補が2つ以上ある語は
-/// *読みが割れています* — そこがモデルに訊く相手です。
+/// *have split readings*.
 ///
 /// 読みが語と同じ(ひらがなの語など)物と、漢字を含まない物は外します。
 pub fn ruby_targets(context: &str) -> Vec<Suggestion> {
@@ -302,8 +290,7 @@ mod tests {
         assert!(candidates("", &[Target { base: "本".into(), at: 0 }]).is_empty());
     }
 
-    /// **割れる語で候補が2つ以上出る。** ここが分担の前提です —
-    /// 辞書が両方持っていなければ、モデルが並べ替えても届きません
+    /// A word with split readings gets two or more candidates.
     #[test]
     fn ambiguous_word_has_several_candidates() {
         if !has_dict() {
@@ -318,10 +305,10 @@ mod tests {
         assert!(r.contains(&"ひとけ".to_string()), "ひとけ が無い: {r:?}");
         // **順序は答えではありません。** 1位が違うことがあるので、
         // 何位にあったかだけを見ます
-        assert!(s[0].rank_of("ひとけ").is_some());
+        assert!(s[0].readings.iter().any(|r| r == "ひとけ"));
     }
 
-    /// 割れない語は候補が1つ。**この語はモデルに訊かなくてよい**という印です
+    /// A word without split readings gets one candidate.
     #[test]
     fn unambiguous_word_has_one_candidate() {
         if !has_dict() {

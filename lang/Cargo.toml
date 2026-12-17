@@ -7,30 +7,11 @@ license.workspace = true
 # gpui に依存しない。画面が無くても回せることがこのクレートの存在理由。
 # 青空文庫の17,000作品を窓越しには測れない。
 
-[features]
-default = ["ai"]
-# AI の外の宛先(https)。**スマホは default-features=false で外す** —
-# rustls の ring がビルドに NDK の cc を要求し、Android/iOS の的で
-# 組めない(2026-08-13 実測)。外しても素の TCP(ローカルのモデル)と
-# 校正・ふりがな・i18n はそのまま残る — 無くなるのは外の API への道
-# だけで、その道は post_https が「入っていない」と名乗って断る
-ai = ["dep:rustls", "dep:webpki-roots"]
-
 [dependencies]
-# **Python を探して時間制限つきで走らせる。** Agent SDK は Python の
-# 公式ライブラリなので、宛先の1つがこれを要る(2026-08-15)。
-# pyrun は依存ゼロの std だけの機構で、循環もしない
+# Where the settings folder is (`config_dir`). pyrun has no dependencies
 pyrun = { path = "../pyrun" }
 # 言語の決め方は book に1本(環境変数 → 設定 → OS → en)。2026-08-30
 book = { path = "../book" }
-# AI の宛先(Claude API を直に叩く道)。Python も SDK も要らない
-# — 規約が名指しで勧めている「API キー認証」そのもの
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
-webpki-roots = { version = "0.26", optional = true }
-
-[[bin]]
-name = "furigana-bench"
-path = "src/bin/furigana-bench.rs"
 
 # 単体で使える校正の道具。hunspell と同じように、誰でもパイプで通せる形にする
 [[bin]]

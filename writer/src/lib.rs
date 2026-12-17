@@ -33,78 +33,6 @@ const PX_PER_MM: f32 = 96.0 / 25.4;
 /// `viewBetweenPagesHor` (HtmlPage.js), the same at every zoom
 const PAGE_GAP_PX: f32 = 20.0;
 
-/// `|語《よみ》` の記法をほどき、(素の文, [(本文の範囲, 読み)]) を返す。
-/// 範囲は base からのバイト位置(差し込む先の頭)。
-/// pywashi と同じ記法なので、あちらの資産とも行き来できる
-fn strip_ruby_marks(src: &str, base: usize) -> (String, Vec<(std::ops::Range<usize>, String)>) {
-    let mut plain = String::with_capacity(src.len());
-    let mut out = Vec::new();
-    let mut rest = src;
-    while let Some(i) = rest.find('|').or_else(|| rest.find('｜')) {
-        let mark_len = rest[i..].chars().next().map(|c| c.len_utf8()).unwrap_or(1);
-        let after = &rest[i + mark_len..];
-        let Some(o) = after.find('《') else {
-            plain.push_str(&rest[..i + mark_len]);
-            rest = after;
-            continue;
-        };
-        let Some(c) = after[o..].find('》') else {
-            plain.push_str(&rest[..i + mark_len]);
-            rest = after;
-            continue;
-        };
-        plain.push_str(&rest[..i]);
-        let word = &after[..o];
-        let yomi = &after[o + '《'.len_utf8()..o + c];
-        let start = base + plain.len();
-        plain.push_str(word);
-        out.push((start..base + plain.len(), yomi.to_string()));
-        rest = &after[o + c + '》'.len_utf8()..];
-    }
-    plain.push_str(rest);
-    (plain, out)
-}
-
-/// **やりとりの1行と、モデルの状態は [`ui::agentpanel`] の物**
-/// (2026-09-04。agent.ja.adoc の段10)。表計算と同じ型・同じ描きです
-pub(crate) use ui::agentpanel::{AgentState, Chat as ChatRow};
-
-/// A job for the AI. **How the answer will be used is decided before
-/// asking** (an answer with no use decided is not taken)
-#[derive(Clone, Debug)]
-enum AiJob {
-    /// Put furigana (ruby) on the selection. A conversation cannot do this:
-    /// what goes in is the ruby format, not plain letters (when the AI tab was
-    /// dropped on 2026-08-15, this and the macro script were the two that stayed)
-    Furigana,
-    /// Ask freely (the answer goes at the cursor)
-    Ask(String),
-}
-
-impl AiJob {
-    /// モデルへの言いつけ(system)と、何を渡すか
-    fn prompt(&self) -> (&'static str, &'static str) {
-        match self {
-            AiJob::Furigana => (
-                "あなたは日本語のふりがなを付ける道具です。渡された文章のうち、                 読みが難しい漢字の語にだけ、|語《よみ》 の形でふりがなを付けて                 返します。文字そのものは1字も変えず、《》以外は足しません。                 やさしい語には付けません。本文だけを返します。",
-                "次にふりがなを付けてください。",
-            ),
-            AiJob::Ask(_) => (
-                "あなたは日本語の文書を扱う道具です。頼まれたことに対する答えの                 本文だけを返します。前置き・後書き・見出しは書きません。",
-                "",
-            ),
-        }
-    }
-
-    /// ステータスに出す名前(見せる字だけ — 照合には使わない)
-    fn label(&self) -> &'static str {
-        match self {
-            AiJob::Furigana => ui::t!("furigana"),
-            AiJob::Ask(_) => ui::t!("request"),
-        }
-    }
-}
-
 /// The caption number prefix ("図 "). The one place that takes the text we insert
 /// and the text we search for from the same template.
 ///
@@ -629,63 +557,15 @@ pub struct Writer {
     url_ed: Editor,
     /// いまの配色(レイアウト > 配色の変更)
     theme: usize,
-    /// AI に自由に頼むパネル
-    ai_open: bool,
-    ai_ed: Editor,
-    /// AI が働いている間は真(二重に頼まない)
-    ai_busy: bool,
-    // ── 左パネルの会話(2026-08-15。ナビの4つ目のタブ)────────────────
-    // **co-chat(共同編集のチャット)とは別物。** あちらは人と人、
-    // こちらは人と AI。名前を ai_chat_* にして取り違えを断つ
-    /// やりとり。**表計算と同じ型**([`ui::agentpanel::Chat`])です
-    /// (2026-09-04。agent.ja.adoc の段10)。前は「自分か, 字」の組で、
-    /// 道具呼びの行を持てませんでした
-    pub(crate) ai_chat_log: Vec<ChatRow>,
-    /// 用件の欄
-    pub(crate) ai_chat_in: Editor,
-    /// 欄に焦点があるか。**旗が立っている間だけ**打鍵を奪う
-    pub(crate) ai_chat_focus: bool,
-    // ── エージェント(2026-09-04。agent.ja.adoc の段10)──────────────
-    // 表計算と同じ作りです。**道具は文書の物**(`agent::tools::doc_tools`)で、
-    // 実行は writer の受け口(`crate::rpc::handle`)へ流します
-    /// いまの会話。`None` は「まだ始めていない」
-    pub(crate) agent: Option<agent::Agent>,
-    /// 画面に写した所まで(`agent.log` の何番目まで出したか)
-    pub(crate) agent_shown: usize,
-    pub(crate) agent_state: AgentState,
-    /// 途中の道具呼びの列(先頭が今の1つ)
-    pub(crate) agent_calls: Vec<lang::model::ToolCall>,
-    /// 道具 save の確認待ち(呼びと、渡された path)
-    pub(crate) agent_save: Option<(lang::model::ToolCall, Option<String>)>,
-    /// 宛先「Claude Code」の子プロセス(1つの会話 = 1つのプロセス。
-    /// `agent::claude_code`)。他の宛先では None
-    pub(crate) agent_cc: Option<agent::claude_code::ClaudeCode>,
-    /// **Claude Code に直させる文書のファイル**(作業フォルダの `<名前>.adoc`)と、
-    /// 本体が最後に書いた・入れた字。字が違えば Claude Code が直した印
-    pub(crate) agent_file: Option<(std::path::PathBuf, String)>,
-    /// The private folder of the conversation with Claude Code (it holds the
-    /// work file); removed when the conversation ends
-    pub(crate) agent_conv: Option<std::path::PathBuf>,
     /// **端末のパネル**(表示 > ターミナル。2026-09-08)。開いた時に起こし、
     /// 閉じても殺さない(もう一度開くと続きから)
     pub(crate) terminal: Option<gpui::Entity<term::TermView>>,
     pub(crate) terminal_open: bool,
     /// 開いた直後の1回だけ、端末に焦点を移す
     pub(crate) terminal_focus: bool,
-    /// **受け口から起こしたマクロ**(`macro_start` の動詞。パネルから起こした
-    /// officework-mcp の run_macro が通る道)。番号で引き、終わった物の結果も置く
-    pub(crate) macro_jobs: std::collections::HashMap<u64, agentloop::MacroJob>,
-    pub(crate) macro_next: u64,
-    /// **宛先を選んでいる最中の一覧**(2026-09-04 発注者「AI model を
-    /// 自由に設定」)。`None` は選んでいない。開くときに1度だけ作ります —
-    /// 手元のモデルを探すのに港を叩くので、描くたびに作ると遅くなります
-    pub(crate) agent_picking: Option<Vec<face::settings::AiDest>>,
     /// **Python を選んでいる最中の候補**(2026-09-04 発注者「デフォルトは、
     /// プロジェクトディレクトリーの .venv にして」)。開くときに1度だけ探します
     pub(crate) py_picking: Option<Vec<std::path::PathBuf>>,
-    /// **宛先を直している最中か**(2026-09-04 発注者「AI model を自由に
-    /// 設定」)。詳細設定で「AI の宛先」を押している間だけ、書いた行が並びます
-    pub(crate) ai_editing: bool,
     /// 複数ページ(見開き。画面だけの見え方 — 紙は1ページずつのまま)
     multipage: bool,
     /// 印刷モードの、頁ごとの上端(折った後の mm)。紙の絵をここへ置く
@@ -727,7 +607,6 @@ pub struct Writer {
     sd_kind: kumihan::SdtKind,
     /// パネルが「選択肢」でなく「記入欄の名前」を聞いている
     sd_naming: bool,
-    /// AI のパネルが「頼む」でなく「マクロ台本」を聞いている
     /// 終了確認のパネル(未保存の変更があるときに出る。窓の中の中央)
     quit_ask: bool,
     /// A save waiting for the answer about a format of the same name in the folder
@@ -879,7 +758,7 @@ pub struct Writer {
     footer_lines: Vec<Vec<kumihan::Line>>,
     /// What each page's header and footer are (section number, first page), for their labels
     hf_kinds: Vec<paper::HfKind>,
-    /// 校正の指摘(レビュー > 校正)。英語は辞書、日本語はモデル
+    /// 校正の指摘(レビュー > 校正)。English by the dictionary, Japanese by the notation rules
     proof: Vec<ui::check::Finding>,
     proof_msg: SharedString,
     /// 辞書は起動時に1回だけ読む
@@ -1339,14 +1218,8 @@ impl HasEditor for Writer {
             &mut self.eq_ed
         } else if self.sd_open {
             &mut self.sd_ed
-        } else if self.ai_open {
-            &mut self.ai_ed
         } else if self.chat_open {
             &mut self.chat_ed
-        } else if self.ai_chat_focus {
-            // 左パネルの会話の欄(押した後だけ)。**開いているだけでは
-            // 本文の打鍵を奪わない**
-            &mut self.ai_chat_in
         } else {
             &mut self.ed
         }
@@ -1424,12 +1297,8 @@ impl HasEditor for Writer {
             &self.eq_ed
         } else if self.sd_open {
             &self.sd_ed
-        } else if self.ai_open {
-            &self.ai_ed
         } else if self.chat_open {
             &self.chat_ed
-        } else if self.ai_chat_focus {
-            &self.ai_chat_in
         } else {
             &self.ed
         }
@@ -1454,8 +1323,7 @@ impl HasEditor for Writer {
         if self.chat_open || self.file_field.is_some() || self.fl_job.is_some()
             || (self.tab == 0 && self.file_view == 3)
             || self.tbl_open || self.rb_open || self.eq_open
-            || self.url_open || self.fm_field.is_some() || self.sd_open
-            || self.ai_open {
+            || self.url_open || self.fm_field.is_some() || self.sd_open {
             // チャット・文書の情報・ルビの入力欄。打鍵は(確定まで)文書を変えない
             return;
         }
@@ -1688,7 +1556,6 @@ impl Writer {
             || self.rb_open
             || self.eq_open
             || self.sd_open
-            || self.ai_open
             || self.chat_open
     }
 
@@ -1876,8 +1743,6 @@ mod filepage;
 mod formatask;
 mod msgbox;
 pub(crate) use msgbox::MsgYes;
-/// エージェント(agent.ja.adoc の段10)。表計算と同じ形で、道具は文書の物
-mod agentloop;
 mod view;
 mod panels;
 mod rpanel;
@@ -1938,12 +1803,9 @@ pub fn run() {
             .add_fonts(vec![std::borrow::Cow::Borrowed(font_data())])
             .expect("フォント登録");
         // 共通+writer の表と、settings.toml の key.* の上書き(calc と同じ形)
-        // 設定ファイルに書いた AI の宛先を環境変数へ移す(起動に一度)。
-        // **環境変数が先** — その場の上書きは触らない
         // **いまの言語をエンジンへ渡す**(2026-08-26)。標準の書体と
         // 大きさは言語で変わるので、これを忘れると日本語の既定で出ます
         ui::init_language();
-        ui::settings::ai_env_from_settings();
         cx.bind_keys(ui::bindings_for("writer", "jo_doc"));
         // 前に閉じたときの姿で開く。控えが無ければ既定の大きさで中央に
         let saved = ui::winstate::load("writer");
@@ -1978,7 +1840,7 @@ pub fn run() {
                 // Ctrl+= / Ctrl+-(画面の文字の大きさ)。受け口は keys.rs
                 keys::bind_ui_scale_keys(&view, cx);
                 // **受け口を開く**(2026-08-19)。calc と同じ形で、Python や
-                // AI の道具から文書を操れます(Windows ではソケットを作らない)
+                // 外の道具から文書を操れます(Windows ではソケットを作らない)
                 #[cfg(unix)]
                 rpc::start(view.clone(), cx);
                 // **自動復旧の控えを取る見張り**(2026-08-21 の B-3)。

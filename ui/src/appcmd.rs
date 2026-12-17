@@ -2,13 +2,11 @@
 //! ボタンを統一したら、コードも統一の方向にできるのでは」)。
 //!
 //! いままで同じ命令を writer と calc が別々に捌いていました。写しは必ず
-//! ずれます — 実際、`ai-where` は writer だけ訳を通し、calc は `format!` の
-//! ままで**13言語で日本語が出る**状態でした。ここに1本にすれば、直しも
-//! 訳も一度で済みます。
+//! ずれます。ここに1本にすれば、直しも訳も一度で済みます。
 //!
 //! *命令は3種類に分かれます。*
 //!
-//! 1. **中身がアプリに依らない物**(ここで捌く)— 拡大・AI の宛先など、
+//! 1. **中身がアプリに依らない物**(ここで捌く)— 拡大など、
 //!    アプリの状態を同じ形で触るだけの命令
 //! 2. *意味は同じで、触る先が違う物*(各アプリに残す)— 太字は文章では
 //!    選んだ字に、表では選んだセルに掛かる。id は同じでも本体は別
@@ -55,19 +53,6 @@ pub fn run(s: &mut impl Screen, id: &str) -> bool {
             *z = next as f32 / 100.0;
             let pct = next as i32;
             let msg = crate::tf!("zoom", pct);
-            s.say(msg.to_string());
-            true
-        }
-        // AI の宛先を順に替える。**writer と calc で同じ言い回し**
-        "ai-where" => {
-            let next = crate::ai::backend().next();
-            crate::ai::set_backend(next);
-            let msg = match crate::ai::ready(next) {
-                Ok(_) => crate::tf!("ai_destination_remembered", next.label()),
-                Err(e) => {
-                    crate::tf!("ai_destination_but_unavailable", next.label(), e)
-                }
-            };
             s.say(msg.to_string());
             true
         }

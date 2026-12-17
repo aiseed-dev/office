@@ -446,23 +446,6 @@ pub fn recent_row(look: &PaneLook, i: usize, p: &std::path::Path) -> gpui::State
 
 // ---- 詳細設定の面(統合の段8。2026-09-04)------------------------------
 
-/// **AI の宛先の書き方の見本**(2026-09-04)。設定のファイルがまだ無いときに
-/// これを置いてから開きます。
-///
-/// **訳しません。** 中身は TOML の鍵と URL で、どの言語でも同じ字です
-pub const AI_EXAMPLE: &str = "\
-# aiseed office の設定\n\
-\n\
-# AI の宛先。いくつでも並べられます\n\
-# key_env は**鍵そのものではなく、鍵の入った環境変数の名前**です\n\
-[[ai]]\n\
-name = \"my-model\"\n\
-url = \"https://api.example.com/v1/chat/completions\"\n\
-model = \"model-name\"\n\
-key_env = \"MY_API_KEY\"\n\
-";
-
-
 /// **詳細設定の1行の中の1つ。**
 ///
 /// 押せる物(押すと値が変わる)と、見るだけの字の2つです。
@@ -598,7 +581,7 @@ pub fn options<V: gpui::Render>(
         div().text_size(px(s * 16.0)).child(SharedString::from(title.to_string())),
     ).child(div().mt(px(s * 4.0)).text_size(px(s * 11.0)).text_color(look.dim).child(SharedString::from(note.to_string())));
     // Ids that open a list or cycle a value are boxes with an arrow; the others are plain buttons
-    let is_combo = |id: &str| matches!(id, "set-lang" | "set-theme" | "set-unit" | "set-username" | "set-iter" | "set-refstyle" | "set-python" | "set-ai");
+    let is_combo = |id: &str| matches!(id, "set-lang" | "set-theme" | "set-unit" | "set-username" | "set-iter" | "set-refstyle" | "set-python");
     // The text size that the held steps reach: the row that has the two buttons
     let size_delta = held_n("set-ui");
     // The label column fits the longest label of the page (Euro-Office lays the rows out as a
@@ -672,7 +655,6 @@ pub fn options<V: gpui::Render>(
                             "set-iter" => Some("set-iter"),
                             "set-refstyle" => Some("set-refstyle"),
                             "set-autocorrect" => Some("set-autocorrect"),
-                            "set-ai" => Some("set-ai"),
                             "set-python" => Some("set-python"),
                             "python:0" => Some("python:0"),
                             "python:1" => Some("python:1"),

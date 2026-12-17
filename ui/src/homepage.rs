@@ -306,9 +306,7 @@ pub fn page<V: 'static>(
     // works without a document; the others are drawn dimmed.
     let strip_l = crate::sidestrip::strip(false, c, s)
         .child(crate::sidestrip::button("ls-find", "rail-search", &crate::t!("side_find"), false, false, c, s))
-        .child(crate::sidestrip::button("ls-comments", "rail-comments", &crate::t!("lp_comments"), false, false, c, s))
-        .child(div().flex_none().w(px(s * 20.0)).h(px(1.0)).bg(c.divider))
-        .child(crate::sidestrip::button("ls-ai", "ai-ask", &crate::t!("ask_ai"), false, false, c, s));
+        .child(crate::sidestrip::button("ls-comments", "rail-comments", &crate::t!("lp_comments"), false, false, c, s));
     let strip_r = crate::sidestrip::strip(true, c, s)
         .child(crate::sidestrip::button("rs-cell", "side-cell", &crate::t!("side_cell"), false, false, c, s))
         .child(crate::sidestrip::button("rs-shape", "side-shape", &crate::t!("rp_shape_settings"), false, false, c, s))

@@ -92,13 +92,12 @@ def ribbon_ids(pane):
 
 
 # 押さない物: ファイルの小窓を開く・外のアプリを起動する・ファイルを作る・
-# モデルが要る・アプリを終える。押すと点検が止まるか、後片付けが要る
+# MeCab が要る・アプリを終える。押すと点検が止まるか、後片付けが要る
 SKIP = {
     "open", "save", "saveas", "print", "pdf", "quit", "close", "new", "blankpage",
     "insimage", "insertimage", "text-from-file", "py-new", "py-edit", "py-line",
     "py-folder", "py-run", "py-list", "py-calc", "plug-macros", "plug-manage", "terminal",
-    "ai-where", "ai-summary", "ai-rewrite", "ai-polite", "ai-plain", "ai-translate",
-    "ai-furigana", "ai-continue", "ai-table", "ai-ask", "coauth-mode",
+    "ai-furigana", "coauth-mode",
     "co-chat", "co-history", "prot-encrypt", "prot-sign", "macro-run", "rec-toggle",
     "python", "from-file", "insert-file", "hyperlink", "darkmode",
     # ファイルの小窓(rfd)を開く物。小窓が出ている間は受け口が答えない

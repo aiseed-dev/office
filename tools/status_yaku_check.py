@@ -13,8 +13,8 @@ the rest of this series: nobody except a user of that language ever notices.
 
 Counting on 2026-08-21 there were 26 status bar strings written with `format!`
 that contained Japanese (25 in tables and 1 in prose). All of them show Japanese
-as is in all 14 languages. That many instances of the defect the design document
-gives as the `ai-where` example were still left.
+as is in all 14 languages. That many instances of the same defect (status text that stays
+Japanese in other languages) were still left.
 
 ## What is not reported
 

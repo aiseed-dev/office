@@ -130,17 +130,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "agent"
-version = "0.1.0"
-dependencies = [
- "book",
- "lang",
- "ops",
- "pyrun",
- "serde_json",
-]
-
-[[package]]
 name = "ahash"
 version = "0.7.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1105,7 +1094,6 @@ dependencies = [
 name = "calc"
 version = "0.1.0-alpha.15"
 dependencies = [
- "agent",
  "book",
  "ed25519-dalek",
  "encoding_rs",
@@ -4333,8 +4321,6 @@ version = "0.1.0"
 dependencies = [
  "book",
  "pyrun",
- "rustls",
- "webpki-roots 0.26.11",
 ]
 
 [[package]]
@@ -11425,7 +11411,6 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 name = "writer"
 version = "0.1.0-alpha.15"
 dependencies = [
- "agent",
  "book",
  "ed25519-dalek",
  "encoding_rs",

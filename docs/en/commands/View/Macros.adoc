@@ -27,7 +27,7 @@ The layout is as follows.
 | Place | Contents
 
 | Top left
-| The list of "Macros". To the right of the heading there are an "AI" button and an "Add macros" button.
+| The list of "Macros". To the right of the heading there is an "Add macros" button.
 
 | Bottom left
 | The list of "Custom functions". To the right of the heading there is an "Add custom function" button.
@@ -76,14 +76,6 @@ When a custom function is selected, the Run and Debug buttons do not appear.
 
 A run can take up to 60 seconds (in both the spreadsheet and the document).
 If a sandbox is available, the macro runs inside it.
-
-=== AI
-
-When you press the "AI" button, one item appears: "Create from description".
-When you press it, a window for writing the description opens. When you press "Create", it asks the AI destination to write the macro.
-The macro it makes is added to the list as a new macro. Read the contents before you save and run it.
-
-When the AI destination is not set, the "AI" button cannot be pressed. You set the destination in "Advanced settings" of File.
 
 === Save and cancel
 

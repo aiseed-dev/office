@@ -552,8 +552,7 @@ impl Calc {
         let _ = cx;
         self.prompt = None;
         self.ensure_binder();
-        let ai_ready = self.macro_ai_ready();
-        let mut d = ui::macrodlg::MacroDialog::open(true, binder(), ai_ready);
+        let mut d = ui::macrodlg::MacroDialog::open(true, binder());
         if let Some(name) = select.filter(|n| !n.is_empty()) {
             match d.items.iter().position(|i| i.name == name) {
                 Some(i) => d.sel = Some(i),
@@ -611,44 +610,8 @@ impl Calc {
                 Eff::Run { entry, debug } => {
                     self.run_entry(&entry.module, &entry.attr, &entry.name, Some(debug), cx)
                 }
-                Eff::Ai(q) => self.macro_ai(q, cx),
             }
         }
-    }
-
-    /// An AI destination is set (the menu item of the dialog needs it).
-    pub(crate) fn macro_ai_ready(&self) -> bool {
-        self.agent_dest().is_some()
-    }
-
-    /// Asks the destination of the agent panel to write a macro from the
-    /// description; the answer becomes a new macro of the dialog.
-    pub(crate) fn macro_ai(&mut self, q: String, cx: &mut Context<Self>) {
-        let Some((name, ep)) = self.agent_dest() else {
-            if let Some(d) = self.macro_dlg.as_mut() {
-                d.ai_busy = false;
-            }
-            self.status = ui::t!("agent_no_destination").into();
-            return;
-        };
-        let claude = self
-            .agent_dest_row()
-            .filter(|r| r.kind() == face::settings::AiKind::ClaudeCode)
-            .map(|r| if r.model.trim().is_empty() { "sonnet".to_string() } else { r.model });
-        let system = ui::macrodlg::ai_system(true);
-        self.status = ui::tf!("asking_ai", name, ui::t!("macro_script")).into();
-        let task = cx
-            .background_executor()
-            .spawn(async move { agent::ask_once(claude.as_deref(), &ep, &system, &q) });
-        cx.spawn(async move |this, cx| {
-            let r = task.await;
-            let _ = this.update(cx, |this, cx| {
-                this.status =
-                    ui::macrodlg::finish_ai(this.macro_dlg.as_mut(), true, binder(), r).into();
-                cx.notify();
-            });
-        })
-        .detach();
     }
 
     /// 選んだ範囲を matplotlib で棒グラフにして、シートに浮かべる。
@@ -1683,7 +1646,7 @@ impl Calc {
         };
         // The socket of this run: it reaches this book only. When it cannot be
         // opened the macro still runs, and its calls fail with "cannot connect"
-        let sock = ops::MacroSock::open(ops::Scope { tab: self.tab_id, agent: false, folder: data.clone() }).ok();
+        let sock = ops::MacroSock::open(ops::Scope { tab: self.tab_id, folder: data.clone() }).ok();
         let task = cx.background_executor().spawn(async move {
             let _clean = CleanOnDrop(dir.clone());
             // The socket lives until the process has ended

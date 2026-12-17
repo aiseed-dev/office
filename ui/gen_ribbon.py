@@ -94,11 +94,7 @@ READY = {
         "align-left": "align-left", "align-right": "align-right",
         "align-dist": "align-dist", "ruby": "ruby", "direction": "direction",
         "colorschemas": "colorschemas", "multipage": "multipage",
-        "ai-where": "ai-where", "ai-summary": "ai-summary",
-        "ai-rewrite": "ai-rewrite", "ai-polite": "ai-polite",
-        "ai-plain": "ai-plain", "ai-translate": "ai-translate",
-        "ai-furigana": "ai-furigana", "ai-continue": "ai-continue",
-        "ai-table": "ai-table", "ai-ask": "ai-ask",
+        "ai-furigana": "ai-furigana",
         "controls": "controls", "form-text": "form-text",
         "form-combo": "form-combo", "form-dropdown": "form-dropdown",
         "form-checkbox": "form-checkbox", "form-radio": "form-radio",
@@ -183,11 +179,7 @@ READY = {
         "watch-window": "watch", "calculate": "calc-mode",
         "sheet-view": "sheet-view", "smartpicker": "insrecommend",
         "pen": "pen", "highlighter": "highlighter", "eraser": "eraser",
-        "ai-where": "ai-where", "ai-summary": "ai-summary",
-        "ai-rewrite": "ai-rewrite", "ai-polite": "ai-polite",
-        "ai-plain": "ai-plain", "ai-translate": "ai-translate",
-        "ai-furigana": "ai-furigana", "ai-continue": "ai-continue",
-        "ai-table": "ai-table", "ai-ask": "ai-ask",
+        "ai-furigana": "ai-furigana",
         # `"theme": "theme"` を外しました(2026-09-09)。表の並びに theme と
         # いう欄は無く、calc に theme という命令もありません。生成物には
         # 出ないまま、点検の道具が「押せるはずなのに灰色」と数えていました。

@@ -3939,13 +3939,6 @@ impl Calc {
             cx.notify();
             return;
         }
-        // 会話の欄は Esc で焦点を返す(パネルは開いたまま — 表へ戻るだけ)
-        if self.chat_focus {
-            self.chat_focus = false;
-            self.status = ui::t!("back_sheet_conversation_panel").into();
-            cx.notify();
-            return;
-        }
         // キーヒントはいちばん先に畳む(重なっている物の最前)
         if self.key_hint.take().is_some() {
             self.status = ui::t!("key_hints_closed").into();

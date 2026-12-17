@@ -296,7 +296,6 @@ When the same button is in two tabs, it has one page. Both tabs link to that pag
 * link:Left panel/Headings.adoc[Headings]
 * link:Left panel/Comment.adoc[Comment]
 * link:Left panel/Find.adoc[Find]
-* link:Left panel/Agent panel.adoc[Agent panel]
 
 == Right panel
 

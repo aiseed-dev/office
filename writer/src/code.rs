@@ -49,7 +49,7 @@ pub(crate) const CODE_OK: &[&str] = &[
     "open", "save", "undo", "redo", "selectall", "pdf", "replace", "spell", "wordcount",
     "copy", "cut", "paste", "zoom", "zoom-in", "zoom-out", "zoom100", "fit-page", "fit-width",
     "darkmode", "ui-bigger", "ui-smaller", "show-toolbar", "show-statusbar", "show-left",
-    "show-right", "nav", "terminal", "ruler", "hidenchars", "ai-where", "macros",
+    "show-right", "nav", "terminal", "ruler", "hidenchars", "macros",
 ];
 
 /// The pages made from the text at one moment

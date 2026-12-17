@@ -603,7 +603,6 @@ HOKA = [
     ("左パネル", "lp_headings", "p.style で拾う", "p.style", ""),
     ("左パネル", "comment", "d.comments", "d.comments", "c.comment"),
     ("左パネル", "find", "d.find(字)", "", ""),
-    ("左パネル", "ai", "", "", ""),
     # **右パネルは3つのボタンです**(`writer/src/panels.rs`)。
     # 「設定・ページ・スタイル」と1行にまとめてありましたが、3つ目は
     # スタイルではなくフォルダの中身でした

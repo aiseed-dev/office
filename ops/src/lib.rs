@@ -339,19 +339,6 @@ pub fn err(msg: &str) -> String {
 
 // ---- 口の向こう(アプリが実装する) ----------------------------------------
 
-/// [`Host::macro_start`] で始めたマクロの様子
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum MacroStatus {
-    /// まだ走っている
-    Running,
-    /// 終わった(print の出力。結果はもうブックに入っている)
-    Done(String),
-    /// しくじった(誤りの尻尾。モデルが読んで直す)
-    Failed(String),
-    /// その番号は知らない
-    Unknown,
-}
-
 /// 口の向こうの実装。**gpui を知らない** — 「動いているアプリの都合」を
 /// 名前のある数個のメソッドに閉じ込める(切れない部分が名前で見える形)。
 /// 既定の実装は「何もしない/断る」— この口に無い動詞は黙って動かない
@@ -400,18 +387,6 @@ pub trait Host {
         ""
     }
 
-    /// **マクロを始める**(2026-09-04。パネルから起こした officework-mcp の
-    /// run_macro が通る道)。code を見える .py として置き、サンドボックスで
-    /// 走らせ始めて番号を返す。**待たない** — 受け口は主スレッドなので、
-    /// 60 秒の実行で画面を止めないため。終わりは [`Host::macro_status`] で見る。
-    /// 画面の無い口は既定で断る
-    fn macro_start(&mut self, _code: &str, _name: &str) -> Result<u64, String> {
-        Err("この口ではマクロを走らせられません(表の画面が要ります)".into())
-    }
-    /// 始めたマクロの様子。結果はブックに1手として入り、返りは print の出力
-    fn macro_status(&mut self, _id: u64) -> MacroStatus {
-        MacroStatus::Unknown
-    }
     /// いま選んでいる範囲(シート, 左上, 右下)。画面のあるアプリだけが持つ
     fn selection(&self) -> Option<(usize, book::Pos, book::Pos)> {
         None
@@ -863,26 +838,6 @@ pub fn handle(h: &mut impl Host, line: &str) -> String {
         // ── 大きな表は polars の物として(2026-09-04。table_schema / table_head /
         // table_query)。表は名前で指す。実体は pivot::table(feature `df` の時だけ)──
         "table_schema" | "table_head" | "table_query" => table_verb(h, cmd.as_str(), &o),
-        // ── マクロ(パネルから起こした officework-mcp の run_macro。2026-09-04)──
-        // 始めて番号を返し、様子は別の動詞で見る(受け口を止めない)
-        "macro_start" => {
-            let Some(code) = o.str("code") else { return err("code がありません") };
-            let name = o.str("name").unwrap_or_else(|| "agent_macro".into());
-            match h.macro_start(&code, &name) {
-                Ok(id) => format!("{{\"ok\":true,\"id\":{id}}}"),
-                Err(e) => err(&e),
-            }
-        }
-        "macro_status" => {
-            let Some(id) = o.num("id") else { return err("id がありません") };
-            let (state, text) = match h.macro_status(id as u64) {
-                MacroStatus::Running => ("running", String::new()),
-                MacroStatus::Done(t) => ("done", t),
-                MacroStatus::Failed(t) => ("failed", t),
-                MacroStatus::Unknown => return err("その番号のマクロはありません"),
-            };
-            format!("{{\"ok\":true,\"state\":\"{state}\",\"text\":{}}}", J::S(text).to_json())
-        }
         "sheet_tables" => {
             let si = match sheet_index(h, &o) {
                 Ok(i) => i,
@@ -2464,8 +2419,6 @@ pub struct Scope {
     /// Identity of the book or document the macro was started from (see
     /// [`next_tab_id`]).
     pub tab: u64,
-    /// True for code an agent wrote and the app ran by itself.
-    pub agent: bool,
     /// The open folder. A macro the user pressed may save to a path inside it.
     /// None: no save to a path.
     pub folder: Option<PathBuf>,
@@ -2487,7 +2440,7 @@ pub fn next_tab_id() -> u64 {
 
 /// The commands a macro may send on its own socket. Everything not listed is
 /// refused (fail closed). Missing on purpose: `new`, `open`, `close`,
-/// `macro_start`, `macro_status`, `press`, `option`, `ribbon`, `ui_state`,
+/// `press`, `option`, `ribbon`, `ui_state`,
 /// `choose`, `drag` and `delete_picked`, which open files, drive the screen or
 /// change settings.
 pub const MACRO_VERBS: &[&str] = &[
@@ -2522,11 +2475,6 @@ pub fn macro_gate(scope: &Scope, line: &str) -> Result<(), String> {
     if !MACRO_VERBS.contains(&cmd.as_str()) {
         return Err(err(&format!("this command is not available to a macro: {cmd}")));
     }
-    // Saving a file waits for the confirmation of the person when an agent
-    // works, so code an agent wrote must not save at all
-    if scope.agent && cmd == "save" {
-        return Err(err("a macro an agent wrote cannot save; saving waits for the person"));
-    }
     // The file a command writes: `path` for save and to_pdf, `out` for export
     let key = match cmd.as_str() {
         "save" | "to_pdf" => "path",
@@ -2537,9 +2485,6 @@ pub fn macro_gate(scope: &Scope, line: &str) -> Result<(), String> {
         // `save` without a path writes to the file the book already has
         return Ok(());
     };
-    if scope.agent {
-        return Err(err("a macro an agent wrote cannot save to a path"));
-    }
     let Some(folder) = scope.folder.as_deref() else {
         return Err(err("this macro has no open folder to save into"));
     };
@@ -3180,44 +3125,6 @@ mod df_tests {
     }
 }
 
-#[cfg(test)]
-mod macro_verb_tests {
-    use super::*;
-
-    struct NoScreen {
-        book: book::Book,
-    }
-    impl Host for NoScreen {
-        fn app(&self) -> &'static str {
-            "test"
-        }
-        fn book(&self) -> &book::Book {
-            &self.book
-        }
-        fn book_mut(&mut self) -> &mut book::Book {
-            &mut self.book
-        }
-        fn active(&self) -> usize {
-            0
-        }
-        fn path(&self) -> Option<&std::path::Path> {
-            None
-        }
-    }
-
-    /// 画面の無い口では、始めるのも様子を見るのも断る(黙って成功しない)
-    #[test]
-    fn a_screenless_host_refuses_macros_by_default() {
-        let mut h = NoScreen { book: book::Book::new() };
-        let r = handle(&mut h, r#"{"cmd":"macro_start","code":"print(1)"}"#);
-        assert!(r.contains("\"err\"") && r.contains("マクロ"), "{r}");
-        let r = handle(&mut h, r#"{"cmd":"macro_status","id":1}"#);
-        assert!(r.contains("\"err\""), "{r}");
-        assert!(handle(&mut h, r#"{"cmd":"macro_start"}"#).contains("code"));
-    }
-}
-
-
 #[cfg(all(test, unix))]
 mod macro_sock_tests {
     use super::*;
@@ -3226,8 +3133,8 @@ mod macro_sock_tests {
     /// The tests that drain the one process-wide queue run one at a time
     static QUEUE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-    fn scope(agent: bool, folder: Option<&Path>) -> Scope {
-        Scope { tab: 7, agent, folder: folder.map(|p| p.to_path_buf()) }
+    fn scope(folder: Option<&Path>) -> Scope {
+        Scope { tab: 7, folder: folder.map(|p| p.to_path_buf()) }
     }
 
     fn temp_folder(tag: &str) -> PathBuf {
@@ -3238,10 +3145,10 @@ mod macro_sock_tests {
 
     #[test]
     fn macro_gate_allows_listed_verbs_only() {
-        let s = scope(false, None);
+        let s = scope(None);
         assert!(macro_gate(&s, r#"{"cmd":"get","a1":"A1"}"#).is_ok());
         assert!(macro_gate(&s, r#"{"cmd":"set","a1":"A1","value":"1"}"#).is_ok());
-        for c in ["open", "press", "option", "macro_start", "new", "close", "ribbon", "bogus"] {
+        for c in ["open", "press", "option", "new", "close", "ribbon", "bogus"] {
             let r = macro_gate(&s, &format!("{{\"cmd\":\"{c}\"}}")).unwrap_err();
             assert!(r.contains("not available to a macro"), "{c}: {r}");
         }
@@ -3257,7 +3164,7 @@ mod macro_sock_tests {
         std::fs::write(dir.join("old.ods"), b"x").unwrap();
         std::fs::write(other.join("secret.ods"), b"x").unwrap();
         std::os::unix::fs::symlink(&other, dir.join("link")).unwrap();
-        let s = scope(false, Some(&dir));
+        let s = scope(Some(&dir));
         let save = |p: &str| macro_gate(&s, &format!("{{\"cmd\":\"save\",\"path\":\"{p}\"}}"));
         assert!(save(&format!("{}/new.ods", dir.display())).is_ok());
         assert!(save(&format!("{}/old.ods", dir.display())).is_ok());
@@ -3273,10 +3180,10 @@ mod macro_sock_tests {
         assert!(save(&format!("{}/dangling.ods", dir.display())).is_err());
         let r = save("rel.ods").unwrap_err();
         assert!(r.contains("OFFICEWORK_BINDER"), "{r}");
-        let none = scope(false, None);
+        let none = scope(None);
         let r = macro_gate(&none, r#"{"cmd":"save","path":"/tmp/a.ods"}"#);
         assert!(r.is_err());
-        // save without a path is for everyone who is not an agent
+        // save without a path writes to the file the book already has
         assert!(macro_gate(&none, r#"{"cmd":"save"}"#).is_ok());
         // export uses `out`, to_pdf uses `path`
         let ex = |o: &str| macro_gate(&s, &format!("{{\"cmd\":\"export\",\"out\":\"{o}\"}}"));
@@ -3289,26 +3196,11 @@ mod macro_sock_tests {
     }
 
     #[test]
-    fn macro_gate_refuses_every_save_of_an_agent() {
-        let dir = temp_folder("a");
-        let s = scope(true, Some(&dir));
-        let r = macro_gate(&s, r#"{"cmd":"save"}"#).unwrap_err();
-        assert!(r.contains("waits for the person"), "{r}");
-        let line = format!("{{\"cmd\":\"export\",\"out\":\"{}/a.pdf\"}}", dir.display());
-        assert!(macro_gate(&s, &line).is_err());
-        let line = format!("{{\"cmd\":\"to_pdf\",\"path\":\"{}/a.pdf\"}}", dir.display());
-        assert!(macro_gate(&s, &line).is_err());
-        // editing is still allowed
-        assert!(macro_gate(&s, r#"{"cmd":"replace_blocks"}"#).is_ok());
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
     #[cfg(unix)]
     fn macro_sock_carries_its_scope_and_goes_away() {
         let _g = QUEUE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         queue().lock().unwrap().clear();
-        let sock = MacroSock::open(scope(true, None)).expect("open");
+        let sock = MacroSock::open(scope(None)).expect("open");
         let (path, dir) = (sock.path().to_path_buf(), sock.dir().to_path_buf());
         assert!(path.starts_with(&dir) && path.exists());
         let mut c = std::os::unix::net::UnixStream::connect(&path).unwrap();
@@ -3320,7 +3212,7 @@ mod macro_sock_tests {
             std::thread::sleep(std::time::Duration::from_millis(10));
         };
         let sc = req.scope.as_ref().expect("scope");
-        assert!(sc.tab == 7 && sc.agent && sc.folder.is_none());
+        assert!(sc.tab == 7 && sc.folder.is_none());
         assert_eq!(req.line, "{\"cmd\":\"ping\"}");
         req.reply.send("{\"ok\":true}".into()).unwrap();
         let mut reply = String::new();

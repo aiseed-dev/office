@@ -55,18 +55,12 @@ impl Calc {
         let in_table = self.sheet().tables.iter().any(|t| t.contains(self.cursor));
         let now = self.right_face_now();
         let open = self.right_open;
-        // Left: find, comments, then the AI (ours only)
+        // Left: find, comments
         let find_on = self.sp.open;
         let left = ui::sidestrip::strip(false, &c, s)
             .child(ui::sidestrip::button("ls-find", "rail-search", &ui::t!("side_find"), find_on, true, &c, s)
                 .on_click(cx.listener(|this, _, _, cx| {
-                    if this.sp.open {
-                        this.sp_close();
-                    } else {
-                        this.commit();
-                        // Euro-Office's side button opens Find and replace
-                        this.sp_show(true);
-                    }
+                    this.toggle_search_panel();
                     cx.notify()
                 })))
             .child(ui::sidestrip::button("ls-comments", "rail-comments", &ui::t!("lp_comments"), self.comment_list.is_some(), true, &c, s)
@@ -80,12 +74,6 @@ impl Calc {
                     if this.left_open {
                         this.sp.open = false;
                     }
-                    cx.notify()
-                })))
-            .child(div().flex_none().w(px(s * 20.0)).h(px(1.0)).bg(c.divider))
-            .child(ui::sidestrip::button("ls-ai", "ai-ask", &ui::t!("ask_ai"), self.left_open, true, &c, s)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.run_cmd("show-left", cx);
                     cx.notify()
                 })));
         // Right: the panels calc has, in Euro-Office's order (cell, shape, image; the chart, paragraph,

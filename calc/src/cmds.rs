@@ -169,7 +169,6 @@ impl Calc {
         "subscript", "align-just", "align-dist", "text-orient", "calc-mode",
         "td-torange", "td-resize", "rtl-sheet", "direction",
         "colorschemas", "darkmode",
-        "ai-where",
         "insert-function", "cell-styles", "sheet-view", "watch", "edit-header", "calc-mode-toggle",
         "cell-lock", "cell-hide-formula", "prot-allow", "recover", "recover-every", "csv-kind",
         "autofit-col", "autofit-row", "paste-name", "flash-fill",
@@ -395,7 +394,7 @@ impl Calc {
         "trace-prec", "trace-dep", "remove-arrows", "pivot-select",
         "coauth-mode", "co-showcomment", "co-chat", "co-history",
         "prot-doc", "prot-book", "prot-range", "prot-encrypt", "prot-sign",
-        "view-normal", "view-pagebreak", "ai-where",
+        "view-normal", "view-pagebreak",
         "recover", "recover-every", "csv-kind", "autofit-col", "autofit-row",
         "read-only-rec",
         // 「許可する操作」は保護中にこそ触る。**鍵を掛けていないので
@@ -1050,13 +1049,6 @@ impl Calc {
         // 残り、次に開いた一覧の見出しに前の説明が出ていた**(書体の一覧に
         // 「ピボット 1/4 …」が出た。2026-08-08 実機で見つけた)
         self.pick_note = None;
-        // AI の宛先は、表では `[[ai]]` の一覧で替えます。共通の処理の
-        // `ai-where` は文書の校正の宛先を回すので、表の会話には効きません。
-        // だから共通の処理より先に取ります(2026-09-02)
-        if id == "ai-where" {
-            self.agent_cycle_dest();
-            return;
-        }
         // **共通の命令は1本の捌き手へ**(2026-08-19)。同じ id の腕を
         // ここに残すと死ぬので、移したら消す
         if ui::appcmd::run(self, id) {
@@ -2696,10 +2688,6 @@ impl Calc {
                     _ => ui::t!("back_cell_operations").into(),
                 };
             }
-            // **AI の宛先。** リボンの AI タブは 2026-08-15 に廃した
-            // (発注者「いまの AI のボタンは全部要らない」)ので、この命令は
-            // 詳細設定の「AI の宛先」からだけ呼ばれる。9つの動詞は左パネルの
-            // 会話に譲った — ボタンでは作れない頼み方も打てば通る
             // 配色の変更(テーマ色の組を入れ替える)。テーマ由来の色を
             // 使っているセルは、色がそのまま追従する
             "colorschemas" => {
@@ -3675,22 +3663,7 @@ impl Calc {
             // 開け閉めは「すぐ効く」ので印は無印(▾ も … も付けない)
             // 端末のパネル(2026-09-08 発注者「ターミナルをつくって」)
             "terminal" => self.toggle_terminal(cx),
-            "show-left" => {
-                // The AI panel and the search panel share the left card
-                let was_search = self.sp.open;
-                self.sp.open = false;
-                self.sp_focus = false;
-                self.left_open = !self.left_open || was_search;
-                if self.left_open {
-                    // 前の対話の記録があれば控えとして戻す(欄が空のときだけ)
-                    self.agent_load_record();
-                }
-                self.status = if self.left_open {
-                    ui::t!("left_panel_ask_ai").into()
-                } else {
-                    ui::t!("left_panel_closed").into()
-                };
-            }
+            "show-left" => self.toggle_search_panel(),
             "show-right" => {
                 self.right_open = !self.right_open;
                 self.status = if self.right_open {

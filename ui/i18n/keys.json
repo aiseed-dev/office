@@ -328,39 +328,7 @@
   "kind": "msg"
  },
  {
-  "key": "still_thinking_please_wait",
-  "kind": "msg"
- },
- {
-  "key": "no_text_type_select",
-  "kind": "msg"
- },
- {
-  "key": "asking_ai",
-  "kind": "msg"
- },
- {
-  "key": "ai_answer_empty_nothing",
-  "kind": "msg"
- },
- {
-  "key": "ai_script_empty_nothing",
-  "kind": "msg"
- },
- {
-  "key": "script_placed_read_first",
-  "kind": "msg"
- },
- {
-  "key": "cant_place_script",
-  "kind": "msg"
- },
- {
   "key": "furigana_set_places_one",
-  "kind": "msg"
- },
- {
-  "key": "ai_inserted_one_ctrl",
   "kind": "msg"
  },
  {
@@ -784,14 +752,6 @@
   "kind": "msg"
  },
  {
-  "key": "ai_destination_remembered",
-  "kind": "msg"
- },
- {
-  "key": "ai_destination_but_unavailable",
-  "kind": "msg"
- },
- {
   "key": "navigation_click_heading_jump",
   "kind": "msg"
  },
@@ -897,10 +857,6 @@
  },
  {
   "key": "more_not_shown",
-  "kind": "msg"
- },
- {
-  "key": "destination_esc_cancels",
   "kind": "msg"
  },
  {
@@ -4552,10 +4508,6 @@
   "kind": "msg"
  },
  {
-  "key": "request",
-  "kind": "msg"
- },
- {
   "key": "go_there",
   "kind": "msg"
  },
@@ -4756,42 +4708,6 @@
   "kind": "msg"
  },
  {
-  "key": "model_unset",
-  "kind": "msg"
- },
- {
-  "key": "model_connecting",
-  "kind": "msg"
- },
- {
-  "key": "model_connected",
-  "kind": "msg"
- },
- {
-  "key": "model_connect_failed",
-  "kind": "msg"
- },
- {
-  "key": "one_step",
-  "kind": "msg"
- },
- {
-  "key": "agent_no_destination",
-  "kind": "msg"
- },
- {
-  "key": "agent_wants_save",
-  "kind": "msg"
- },
- {
-  "key": "save_declined",
-  "kind": "msg"
- },
- {
-  "key": "previous_record",
-  "kind": "msg"
- },
- {
   "key": "sentence_case",
   "kind": "msg"
  },
@@ -4957,14 +4873,6 @@
  },
  {
   "key": "password_document_encrypted",
-  "kind": "msg"
- },
- {
-  "key": "ask_ai",
-  "kind": "msg"
- },
- {
-  "key": "answer_goes_cursor_ctrl",
   "kind": "msg"
  },
  {
@@ -5160,10 +5068,6 @@
   "kind": "msg"
  },
  {
-  "key": "macro_script",
-  "kind": "msg"
- },
- {
   "key": "cause_unknown",
   "kind": "msg"
  },
@@ -5261,10 +5165,6 @@
  },
  {
   "key": "dictionary",
-  "kind": "msg"
- },
- {
-  "key": "model",
   "kind": "msg"
  },
  {
@@ -6248,38 +6148,6 @@
   "kind": "msg"
  },
  {
-  "key": "ai_destination",
-  "kind": "msg"
- },
- {
-  "key": "usable_right_now",
-  "kind": "msg"
- },
- {
-  "key": "ai_model_jo_ai",
-  "kind": "msg"
- },
- {
-  "key": "destination_default",
-  "kind": "msg"
- },
- {
-  "key": "usable",
-  "kind": "msg"
- },
- {
-  "key": "unknown_until_ask_connects",
-  "kind": "msg"
- },
- {
-  "key": "left_panel_ask_ai",
-  "kind": "msg"
- },
- {
-  "key": "left_panel_closed",
-  "kind": "msg"
- },
- {
   "key": "right_panel_cell_settings",
   "kind": "msg"
  },
@@ -6288,47 +6156,11 @@
   "kind": "msg"
  },
  {
-  "key": "conversation",
-  "kind": "msg"
- },
- {
   "key": "erase",
   "kind": "msg"
  },
  {
-  "key": "click_here_type_enter",
-  "kind": "msg"
- },
- {
-  "key": "send",
-  "kind": "msg"
- },
- {
-  "key": "thinking",
-  "kind": "msg"
- },
- {
-  "key": "back_sheet_conversation_panel",
-  "kind": "msg"
- },
- {
-  "key": "answered_left_panel",
-  "kind": "msg"
- },
- {
-  "key": "nothing_ask",
-  "kind": "msg"
- },
- {
   "key": "number_format_set",
-  "kind": "msg"
- },
- {
-  "key": "back_document_conversation_panel",
-  "kind": "msg"
- },
- {
-  "key": "ai",
   "kind": "msg"
  },
  {
@@ -6405,54 +6237,6 @@
  },
  {
   "key": "edit",
-  "kind": "msg"
- },
- {
-  "key": "can_ask_about_selected",
-  "kind": "msg"
- },
- {
-  "key": "e_g_sort_sales",
-  "kind": "msg"
- },
- {
-  "key": "can_ask_about_selection",
-  "kind": "msg"
- },
- {
-  "key": "e_g_make_paragraph",
-  "kind": "msg"
- },
- {
-  "key": "local_model_destination",
-  "kind": "msg"
- },
- {
-  "key": "stays_machine",
-  "kind": "msg"
- },
- {
-  "key": "leaves_machine",
-  "kind": "msg"
- },
- {
-  "key": "how_set_destination",
-  "kind": "msg"
- },
- {
-  "key": "ai_url_ai_model",
-  "kind": "msg"
- },
- {
-  "key": "new_conversation",
-  "kind": "msg"
- },
- {
-  "key": "started_new_conversation_sheet",
-  "kind": "msg"
- },
- {
-  "key": "destination_press_change",
   "kind": "msg"
  },
  {
@@ -8224,14 +8008,6 @@
   "kind": "msg"
  },
  {
-  "key": "ai_list_empty_write_settings",
-  "kind": "msg"
- },
- {
-  "key": "ai_only_one_destination",
-  "kind": "msg"
- },
- {
   "key": "start_recording_changes",
   "kind": "msg"
  },
@@ -8292,10 +8068,6 @@
   "kind": "msg"
  },
  {
-  "key": "add_or_edit_destination",
-  "kind": "msg"
- },
- {
   "key": "python_location",
   "kind": "msg"
  },
@@ -8305,22 +8077,6 @@
  },
  {
   "key": "python_chosen",
-  "kind": "msg"
- },
- {
-  "key": "settings_file",
-  "kind": "msg"
- },
- {
-  "key": "ai_destination_deleted",
-  "kind": "msg"
- },
- {
-  "key": "claude_code_login_in_terminal",
-  "kind": "msg"
- },
- {
-  "key": "claude_code_exited",
   "kind": "msg"
  },
  {
@@ -8712,26 +8468,6 @@
   "kind": "msg"
  },
  {
-  "key": "macro_tip_ai",
-  "kind": "msg"
- },
- {
-  "key": "macro_create_from_desc",
-  "kind": "msg"
- },
- {
-  "key": "macro_create_macros_from_desc",
-  "kind": "msg"
- },
- {
-  "key": "macro_ai_create",
-  "kind": "msg"
- },
- {
-  "key": "macro_ai_placeholder",
-  "kind": "msg"
- },
- {
   "key": "macro_dlg_ok",
   "kind": "msg"
  },
@@ -8753,10 +8489,6 @@
  },
  {
   "key": "macro_dlg_output",
-  "kind": "msg"
- },
- {
-  "key": "macro_dlg_ai_added",
   "kind": "msg"
  },
  {
@@ -13225,6 +12957,10 @@
  },
  {
   "key": "trust_removed",
+  "kind": "msg"
+ },
+ {
+  "key": "furigana_needs_mecab",
   "kind": "msg"
  }
 ]

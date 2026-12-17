@@ -1,6 +1,5 @@
 //! The left panel of the document as Euro-Office draws it (LeftMenu.js, SearchPanel.js,
-//! Navigation.js, Comments.js): a strip of icons at the left edge (find, comments, headings, and
-//! the agent as ours), and beside it the panel with its title and a close button. The search tab
+//! Navigation.js, Comments.js): a strip of icons at the left edge (find, comments, headings), and beside it the panel with its title and a close button. The search tab
 //! is the search panel itself: the two fields, the number of results with the previous and next
 //! buttons, Replace and Replace All, the two options and the list of the places found.
 
@@ -8,7 +7,7 @@ use crate::rpanel::Look;
 use crate::*;
 
 impl Writer {
-    /// Opens the tab `tab` of the left panel (0 headings, 1 comments, 2 find, 3 agent). The keys of
+    /// Opens the tab `tab` of the left panel (0 headings, 1 comments, 2 find). The keys of
     /// the keyboard go to the find field while the search tab is open
     pub(crate) fn lp_select(&mut self, tab: u8) {
         self.rp_commit();
@@ -26,7 +25,7 @@ impl Writer {
     }
 
     /// The strip of icons at the far left, always drawn as in Euro-Office (LeftMenu.js): find,
-    /// comments, headings, and the agent as ours. A button is pressed while its panel is open and
+    /// comments, headings. A button is pressed while its panel is open and
     /// a second press closes the panel.
     pub(crate) fn lp_rail(&self, cx: &mut Context<Self>, look: &Look) -> gpui::Div {
         let (c, us) = (look.c, look.us);
@@ -47,9 +46,6 @@ impl Writer {
                 .on_click(cx.listener(move |t, _, _, cx| { toggle(t, 1); cx.notify() })))
             .child(self.rail_button(look, "nf-head", "rail-nav", ui::t!("lp_headings").to_string(), open && tab == 0, true)
                 .on_click(cx.listener(move |t, _, _, cx| { toggle(t, 0); cx.notify() })))
-            // Ours only: the agent
-            .child(self.rail_button(look, "nf-ai", "ai-ask", ui::t!("ai").to_string(), open && tab == 3, true)
-                .on_click(cx.listener(move |t, _, _, cx| { toggle(t, 3); cx.notify() })))
     }
 
     /// The left edge: the strip of icons and, when a panel is open, the panel beside it with its

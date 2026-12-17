@@ -158,8 +158,8 @@ sudo apparmor_parser -r -T -W /etc/apparmor.d/aiseed-office
 `~/.config/aiseed-office/plugins/` に `.py` を置くだけで、`def` の名前がそのまま
 セルの関数になります(日本語の名前も使えます)。
 
-天気予報(`@天気`)と家計簿(`@家計簿`)の見本もありますが、こちらは
-手続きなので aiseed office の中から呼びます。家計簿は AI が要ります(詳しくは
+天気予報(`@天気`)の見本もありますが、こちらは
+手続きなので aiseed office の中から呼びます(詳しくは
 `share/aiseed-office/plugins/README.ja.adoc`)。
 
 ## 動かないとき

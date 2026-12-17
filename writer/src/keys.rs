@@ -26,8 +26,7 @@ impl Writer {
     /// クリックの本体。`ctrl` が真なら Ctrl を押しながらのクリックで、
     /// 図形の上なら選択に足す・外すになります(表の画面と同じ作法)。
     pub(crate) fn click_at_ctrl(&mut self, rel_x: f32, rel_y: f32, extend: bool, ctrl: bool) {
-        // 本文を押したら会話の欄とパネルから焦点が離れる(打鍵は本文へ戻る)
-        self.ai_chat_focus = false;
+        // Clicking the body takes the focus off the panel fields (typing goes back to the body)
         self.fl_focus = false;
         self.rp_commit();
         self.rp_combo = None;
@@ -477,7 +476,7 @@ impl Writer {
         "form-radio", "form-image", "form-email", "form-phone", "form-complex",
         "form-signature", "form-name",
         "colorschemas",
-        "ai-where", "ai-furigana",
+        "ai-furigana",
         "nav", "fit-page", "fit-width", "zoom100", "multipage", "printview",
         "show-toolbar", "show-statusbar", "show-left", "show-right", "terminal",
         "incfont", "decfont", "markers", "numbering",
@@ -866,13 +865,6 @@ impl Writer {
             cx.notify();
             return;
         }
-        // 会話の欄は Esc で焦点を返す(パネルは開いたまま — 本文へ戻るだけ)
-        if self.ai_chat_focus {
-            self.ai_chat_focus = false;
-            self.status = ui::t!("back_document_conversation_panel").into();
-            cx.notify();
-            return;
-        }
         // パネルの焦点は Esc で本文へ返す(パネルは開いたまま)
         if self.fl_focus {
             self.fl_focus = false;
@@ -997,7 +989,7 @@ impl Writer {
             return;
         }
         if self.fl_job.is_some() || self.tbl_open || self.rb_open || self.eq_open
-            || self.sd_open || self.ai_open
+            || self.sd_open
         {
             self.fl_job = None;
             self.tbl_open = false;
@@ -1005,7 +997,6 @@ impl Writer {
             self.eq_open = false;
             self.sd_open = false;
             self.sd_naming = false;
-            self.ai_open = false;
             self.status = "".into();
             cx.notify();
             return;
@@ -1495,12 +1486,6 @@ impl Writer {
             cx.notify();
             return;
         }
-        // 左パネルの会話の Enter = 送る(焦点はそのまま — 続けて書ける)
-        if self.ai_chat_focus {
-            self.ai_chat_send(cx);
-            cx.notify();
-            return;
-        }
         // **一覧が開いていれば Enter は選択に決める**(手順2)
         if self.decide_list(cx) {
             cx.notify();
@@ -1565,12 +1550,6 @@ impl Writer {
             self.eq_commit();
         } else if self.sd_open {
             self.sd_commit();
-        } else if self.ai_open {
-            let q = self.ai_ed.text().to_string();
-            self.ai_open = false;
-            if !q.trim().is_empty() {
-                self.ai_go(AiJob::Ask(q), cx);
-            }
         } else if self.enter_on_empty_list_item() {
             // 空の項目の Enter は印を外すだけ(段落は増やさない)
         } else {

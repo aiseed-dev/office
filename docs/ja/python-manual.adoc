@@ -582,7 +582,7 @@ s.read_array("A1:E2")      # 混ざると object の配列([[1.5, 2, None, 0, '�
 
 文書は見出し・段落・表という**ブロック**の並びです。
 ブロックの API はそれを AsciiDoc の字で読み書きするので、長い文書でも全文を読む必要がありません。
-AI のパネルと `officework-mcp` が使うのと同じ操作で、名前も同じです。
+`officework-mcp` が使うのと同じ操作で、名前も同じです。
 
 [source,python]
 ----
@@ -859,7 +859,7 @@ xw.run_macro("締め")                       # plugins のマクロを1つ動か
 掛ける前の状態を覚えていないので、剥がすと元の色まで消えるためです。
 外れるのは表の性質だけで、色を消すなら `clear_formats()`。
 
-大きな表はデータフレームで扱います。AI のパネルと `officework-mcp` が使うのと同じ3つの操作です。数万行の表をセルで読むことはしません。
+大きな表はデータフレームで扱います。`officework-mcp` が使うのと同じ3つの操作です。数万行の表をセルで読むことはしません。
 
 [source,python]
 ----
@@ -1321,7 +1321,7 @@ s["B1"].value                 # 10。普通の数式と同じに計算し直す
 
 == writer のマクロ(officework.writer)
 
-専用の手引きは link:macro-manual.adoc[macro-manual.ja.adoc] です。ブロックの書き方、名前つき記入欄(`fill` / `extract` / `fields`)、`{{差し込み位置}}`(`render`)、表の選択に効くマクロ、サンドボックスの中身、AI に書かせる話まで。
+専用の手引きは link:macro-manual.adoc[macro-manual.ja.adoc] です。ブロックの書き方、名前つき記入欄(`fill` / `extract` / `fields`)、`{{差し込み位置}}`(`render`)、表の選択に効くマクロ、サンドボックスの中身、外の AI に書かせる話まで。
 
 [source,python]
 ----
@@ -1380,8 +1380,7 @@ VBA の移し替えも、この道でやります。
 - b.save() は呼ばない(適用はアプリ側の仕事)。print は画面のステータスバーに出る
 - 書式(罫線・結合・表示形式)は値を入れても壊れない — 触らなくてよい
 
-【writer のマクロ】`from officework import writer` して `d = writer.Doc.attach()`(AI の
-パネルから動かすときは d が最初から使えます)。開いている文書をブロック(段落・見出し・表)の
+【writer のマクロ】`from officework import writer` して `d = writer.Doc.attach()`。開いている文書をブロック(段落・見出し・表)の
 番号で読み書きする。AsciiDoc の字で受け渡す(python-docx は使わない):
 - 地図 d.outline() = [(番号, 段, 字)]、読む d.blocks(a, b) = [(番号, 照合の字, AsciiDoc)]、
   探す d.find_blocks("字")、数は d.block_count(属性)

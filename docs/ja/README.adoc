@@ -45,7 +45,7 @@ _元は英語版(link:../en/README.adoc[README.adoc])です。こちらは日本
 |履歴書・申請書・届出書の様式を作り、データから埋める。別紙や選択肢の丸もここ |✅
 
 |link:macro-manual.adoc[マクロの手引き](link:../en/macro-manual.adoc[English])
-|自分のボタンや処理を足す。AI に書かせる方法もここ |
+|自分のボタンや処理を足す。外の AI に書かせる方法もここ |
 
 |link:from-excel.adoc[Excel から](link:../en/from-excel.adoc[English])
 |Excel でやっていたことを、ここでどうやるか |

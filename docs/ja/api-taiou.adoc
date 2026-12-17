@@ -439,7 +439,6 @@ def 大文字にする(段落):
 |Headings |link:commands/左パネル/見出し.adoc[見出し] |✅ |*表示と同じ* — p.style で拾う |p.style |—
 |Comment |link:commands/左パネル/コメント.adoc[コメント]・link:commands/挿入/コメント.adoc[挿入] |✅ |*挿入と同じ* — d.comments |d.comments |c.comment
 |Find |link:commands/左パネル/検索.adoc[検索] |✅ |d.find(字) |— |—
-|Agent panel |link:commands/左パネル/エージェントパネル.adoc[エージェントパネル] | |— |— |—
 |===
 
 == 右パネル

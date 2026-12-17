@@ -5,7 +5,7 @@ _日本語版(secondary): link:../ja/macro-manual.adoc[macro-manual.ja.adoc]_
 An aiseed office macro is a Python script placed in a folder. Three rules cover everything:
 
 * *Code stays outside the file.* No workbook or document ever carries code. Opening a file you received executes nothing
-* *A macro is a `.py` file of the document's folder.* You can write one in the dialog of View > Macros, have an AI write it, or write it in an editor such as VS Code
+* *A macro is a `.py` file of the document's folder.* You can write one in the dialog of View > Macros, or write it in an editor such as VS Code. An AI outside the app can write one too (see "Macros written by an AI outside the app")
 * *A person places them, a person runs them.* Put a `.py` in place, run it from the dialog or a button. The macros of a folder are used only after you have trusted that folder. On Linux a macro runs inside a sandbox; macOS and Windows have none (see "The sandbox")
 
 == Three folders
@@ -274,16 +274,14 @@ View > Record macro starts a recording, and the same button stops it (Pause reco
 What a block cannot say is not written: a change of the page, a header, a footer, a shape, a note or a style becomes a comment line that says so. A change of the look of the characters that AsciiDoc cannot write is not seen.
 The macros you run while recording are not recorded.
 
-== Having an AI write one
+== Macros written by an AI outside the app
 
-There are three ways.
+An AI outside the app (such as Claude Code or Claude Desktop) can write a macro.
+Connected over MCP, it can read the open document's field names and the sheet's contents by itself before writing.
+You place the `.py` it wrote in the folder yourself and run it from the dialog.
 
-* *The AI button of the dialog.* Open View > Macros, press the AI button and choose "Create from description". Describe what you want and press Create: the AI destination writes the macro and it joins the list as a new macro. Read it before you save and run it. When no AI destination is set, the button is off
-* *Ask the chat in the left panel.* "Write a macro that appends (done) to the selected cells" — in the spreadsheet (calc) the AI writes the `.py` next to the workbook and runs it straight away. If it fails, the error comes back into the conversation and the AI corrects it and runs again. What it did is one Ctrl+Z away. In the document (writer) the AI writes the macro with the block API in the sandbox and runs it on the open document; a person can read the `.py` it leaves next to the document. A `.py` of that name that is already in the folder is not overwritten: the AI is told to pick another name. The AI's macro runs only inside the sandbox. On a machine without one, the `.py` is not written and the macro is not run; the AI is told that it cannot run code here. With the destination "Claude Code" in the spreadsheet, no `.py` is left next to the workbook, and on a machine without a sandbox Claude Code writes a macro into the Macros dialog for you to read and run (the spreadsheet manual, "AI — talk to it in the left panel")
-* *Ask an outside AI (such as Claude).* Connected over MCP, the AI can read the open document's field names and the sheet's contents by itself before writing. You place the `.py` it wrote in the folder yourself and run it from the dialog
-
-A spreadsheet macro asked for in the conversation runs by itself; saving the file is the one thing that waits for a person to press the confirmation button, even when the AI asks for it.
-The `.py` can be read at any time. Code an AI wrote is treated as code from elsewhere: it runs by itself only inside the sandbox (the next section).
+A macro an AI wrote is an ordinary macro. It runs when you press it, and the same rules of trust and the sandbox apply (the next section).
+The `.py` can be read at any time, so read it before you run it.
 
 == The sandbox
 
@@ -301,7 +299,6 @@ Inside the bubblewrap sandbox there is *no network*. The home folder and `/tmp` 
 * A macro talks to the app through a socket of its own (it never leaves this machine). The app makes the socket for that run and removes it when the run ends. The app's own socket is not visible inside the sandbox
 * Through its socket a macro reads and writes the workbook or the document it was started from, and nothing else. It cannot open a file or another tab, make a new workbook, press a ribbon button, change a setting or start another macro. Such a request is refused with the reason
 * A macro you pressed can write a copy by path (`save(path)`, `to_pdf`, `export`) only inside the open folder. Build the path from the environment variable `OFFICEWORK_BINDER`. Saving where the file is (`save()`) works too
-* A macro the AI wrote and ran by itself cannot save at all, neither where the file is nor to a path. Saving waits for you
 * All three groups (`officework.funcs`, `officework.ribbon`, `officework.plugins`) run inside the sandbox. The document folder is visible: a macro that was pressed can write output files there, a cell function can only read it. Functions called from cells run once per sheet per recalculation, so the sandbox start-up is not paid per cell
 * A macro that was pressed can write anywhere in the document's folder, `macros/` and `pyproject.toml` included. The `.venv` of the folder is read-only
 * A function called from a cell does not get the socket. It only returns a value
@@ -329,7 +326,6 @@ Without a sandbox, a macro you placed *can read and write your files and reach t
 . *Opening a file runs nothing.* Workbooks and documents carry no code
 . *The macros of a folder are used only after you trust the folder.* Until then its cell functions, macros, ribbon buttons and `.venv` are not used
 . *A macro does not start by itself.* It runs when you press it. The cell functions of a folder you trusted run when the sheet is recalculated, and that includes opening a workbook of that folder
-. *Code from elsewhere is not run outside a sandbox.* Code from elsewhere is the code of a folder you have not trusted, and code an AI wrote. Without a sandbox an AI does not run code. It can write a macro into the Macros dialog (the AI button, or the destination "Claude Code" in the spreadsheet), where you read it and press Run. A `.py` an AI wrote is not placed in your folder by itself
 
 So on macOS and Windows, *read a macro before you place it*. Do not place a macro whose author you do not know.
 

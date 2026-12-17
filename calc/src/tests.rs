@@ -1221,91 +1221,6 @@ mod pivot_tests {
         });
     }
 
-    /// The text handed to the "Claude Code" destination names the one script file
-    /// it may write and the one command it may run, and the way to connect to the
-    /// running calc (no tools are handed over. 2026-09-08; in the sandbox since
-    /// 2026-12-11)
-    #[test]
-    fn the_claude_code_prompt_names_the_python_and_the_way_in() {
-        let s = crate::state::agent_system_python(std::path::Path::new("/c/run"), std::path::Path::new("/c/w/run.py"));
-        assert!(s.contains("/c/w/run.py") && s.contains("/c/run"), "{s}");
-        assert!(s.contains("xw.books.active"), "{s}");
-        assert!(s.contains("Ctrl+Z"), "{s}");
-    }
-
-    /// **マクロの結果は1手として入り、Ctrl+Z で戻る**(受け口とパネルの両方が
-    /// 通る `macro_apply`)。サンドボックスを使わずに、結果の xlsx を手で作って当てる
-    #[cfg(unix)]
-    #[gpui::test]
-    fn a_macro_result_lands_as_one_undo_step(cx: &mut gpui::TestAppContext) {
-        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
-        c.update(cx, |this, cx| {
-            crate::rpc::handle(this, r#"{"cmd":"set","a1":"A1","values":[["元"]]}"#, cx);
-            let a1 = |this: &mut Calc, cx: &mut Context<Calc>| crate::rpc::handle(this, r#"{"cmd":"get","a1":"A1"}"#, cx);
-            let mut after = this.book.clone();
-            after.sheets[0].set(Pos::new(0, 0), book::Cell::input("マクロが書いた"));
-            after.sheets[0].set(Pos::new(0, 1), book::Cell::input("12345"));
-            let mut bytes = Vec::new();
-            sheet::xlsx::write_with(&after, None::<std::io::Cursor<Vec<u8>>>, std::io::Cursor::new(&mut bytes)).unwrap();
-            let before = this.undo_stack.len();
-            let r = this.macro_apply(bytes, "print の出力".into()).unwrap();
-            assert_eq!(r, "print の出力");
-            assert!(a1(this, cx).contains("マクロが書いた"), "{}", a1(this, cx));
-            assert_eq!(this.undo_stack.len(), before + 1, "控えは1回だけ");
-            assert!(this.dirty);
-            this.undo_sheet();
-            assert!(a1(this, cx).contains("元"), "Ctrl+Z で戻らない: {}", a1(this, cx));
-            // 出力が空なら「終わりました」
-            let mut bytes = Vec::new();
-            sheet::xlsx::write_with(&after, None::<std::io::Cursor<Vec<u8>>>, std::io::Cursor::new(&mut bytes)).unwrap();
-            assert_eq!(this.macro_apply(bytes, String::new()).unwrap(), "終わりました");
-            // 読めない物は断る(ブックは変わらない)
-            assert!(this.macro_apply(b"not xlsx".to_vec(), String::new()).is_err());
-        });
-    }
-
-    /// A `.py` the agent did not write is refused and left unchanged (with or
-    /// without a sandbox: both refuse before anything is written)
-    #[gpui::test]
-    fn the_macro_of_an_agent_never_overwrites_a_file_of_the_user(cx: &mut gpui::TestAppContext) {
-        let dir = pyrun::private_tmp().join(format!("calc-agent-exists-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("json.py"), "# the user's own\n").unwrap();
-        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
-        c.update(cx, |this, _| {
-            this.path = Some(dir.join("book.xlsx"));
-            let r = this.macro_prepare("print(1)\n", "json");
-            assert!(r.is_err(), "the existing file was taken");
-            assert_eq!(std::fs::read_to_string(dir.join("json.py")).unwrap(), "# the user's own\n");
-        });
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// **受け口のマクロは、始めて番号を返し、様子は別の動詞で見る**
-    /// (2026-09-05。パネルから起こした officework-mcp の run_macro の道)。
-    /// 走らせる中身(サンドボックス)はこの機械の都合で変わるので、ここでは
-    /// 断り方と番号の作法だけを固定する
-    #[cfg(unix)]
-    #[gpui::test]
-    fn the_socket_starts_a_macro_and_reports_its_state_by_number(cx: &mut gpui::TestAppContext) {
-        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
-        c.update(cx, |this, cx| {
-            let r = crate::rpc::handle(this, r#"{"cmd":"macro_start"}"#, cx);
-            assert!(r.contains("code"), "code 無しを断らない: {r}");
-            let r = crate::rpc::handle(this, r#"{"cmd":"macro_status","id":99}"#, cx);
-            assert!(r.contains("\"err\"") && r.contains("番号"), "知らない番号を断らない: {r}");
-            let r = crate::rpc::handle(this, r#"{"cmd":"macro_start","code":"s[\"A1\"].value = 5"}"#, cx);
-            // 始まれば番号 1。サンドボックスが組めない機械では、その旨のしくじり
-            if r.contains("\"id\":1") {
-                let r = crate::rpc::handle(this, r#"{"cmd":"macro_status","id":1}"#, cx);
-                assert!(r.contains("\"state\":\""), "様子が返らない: {r}");
-                assert!(this.macro_jobs.contains_key(&1));
-            } else {
-                assert!(r.contains("\"err\""), "始まりも断りもしない: {r}");
-            }
-        });
-    }
-
     /// **unix だけ**。この口はユニックスソケットが設計で、`mod rpc` 自体が
     /// `#[cfg(unix)]` の向こうに居る(main.rs)。試験だけ的を選ばずに居ると
     /// Windows で組めない(2026-08-17、Windows を CI の的に足して分かった)
@@ -4288,8 +4203,6 @@ pub(crate) mod menu_run_tests {
         // hold a binder while this one runs, and none is left behind
         let _g = crate::tests::BINDER_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         pyrun::set_work_dir(None);
-        // AI の宛先は覚える設定なので、試験で変えたら戻す
-        let keep_ai = ui::ai::backend();
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         for tab in ui::ribbon::CALC {
             for cmd in tab.cmds {
@@ -4308,7 +4221,6 @@ pub(crate) mod menu_run_tests {
                 });
             }
         }
-        ui::ai::set_backend(keep_ai);
         pyrun::set_work_dir(None);
     }
 
@@ -4506,7 +4418,6 @@ pub(crate) mod menu_run_tests {
         assert!(!files.is_empty(), "見本が無い: {}", dir.display());
         let work = std::env::temp_dir().join(format!("jo-menu-{}", std::process::id()));
         std::fs::create_dir_all(&work).unwrap();
-        let keep_ai = ui::ai::backend();
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         for f in files {
             let copy = work.join(f.file_name().unwrap());
@@ -4531,7 +4442,6 @@ pub(crate) mod menu_run_tests {
             }
             c.update(cx, |this, _| this.release_lock());
         }
-        ui::ai::set_backend(keep_ai);
         pyrun::set_work_dir(None);
         let _ = std::fs::remove_dir_all(&work);
     }
@@ -6482,7 +6392,7 @@ mod autocorrect_tests {
         c.update(cx, |this, cx| {
             let b = std::env::temp_dir().join(format!("ow-undo-binder-{}", std::process::id()));
             let _ = std::fs::create_dir_all(&b);
-            let mut d = ui::macrodlg::MacroDialog::open(true, Some(b.clone()), false);
+            let mut d = ui::macrodlg::MacroDialog::open(true, Some(b.clone()));
             d.add(ui::macrodlg::Kind::Macro).unwrap();
             d.selected().map(|_| ());
             let i = d.sel.unwrap();
@@ -6506,7 +6416,7 @@ mod autocorrect_tests {
         c.update(cx, |this, _cx| {
             this.autocorrect = true;
             assert!(this.math_autocorrect(), "it was not on at all");
-            this.macro_dlg = Some(ui::macrodlg::MacroDialog::open(true, None, false));
+            this.macro_dlg = Some(ui::macrodlg::MacroDialog::open(true, None));
             assert!(!this.math_autocorrect(), "it fires in the dialog");
         });
     }
@@ -9831,41 +9741,11 @@ mod sort_tab_tests {
     }
 }
 
-/// 2026-09-02 に直した4つ(AI の宛先の一覧・表の▼・変更履歴の始め直し・
-/// Enter でキーを渡す)の試験
+/// Tests of fixes made on 2026-09-02 (the filter buttons of a new table, the
+/// restart of the change history, Enter that hands over the key)
 #[cfg(test)]
 mod remaining_fixes_tests {
     use crate::*;
-    use crate::state::{next_ai_dest, pick_ai_dest};
-
-    fn dest(name: &str) -> face::settings::AiDest {
-        face::settings::AiDest {
-            name: name.into(),
-            url: format!("http://{name}.example/v1/chat/completions"),
-            model: "m".into(),
-            key_env: None,
-        }
-    }
-
-    #[test]
-    fn the_destination_is_the_last_used_one_or_the_first() {
-        let rows = vec![dest("a"), dest("b"), dest("c")];
-        assert_eq!(pick_ai_dest(&rows, None).name, "a");
-        assert_eq!(pick_ai_dest(&rows, Some("b")).name, "b");
-        // 一覧に無い名前を覚えていたら1番目
-        assert_eq!(pick_ai_dest(&rows, Some("zz")).name, "a");
-    }
-
-    #[test]
-    fn switching_goes_to_the_next_and_wraps_around() {
-        let rows = vec![dest("a"), dest("b"), dest("c")];
-        assert_eq!(next_ai_dest(&rows, None).map(|d| d.name.as_str()), Some("b"));
-        assert_eq!(next_ai_dest(&rows, Some("b")).map(|d| d.name.as_str()), Some("c"));
-        assert_eq!(next_ai_dest(&rows, Some("c")).map(|d| d.name.as_str()), Some("a"));
-        // 1つ以下なら替える先が無い
-        assert!(next_ai_dest(&rows[..1], None).is_none());
-        assert!(next_ai_dest(&[], None).is_none());
-    }
 
     #[gpui::test]
     fn a_new_table_shows_its_filter_buttons(cx: &mut gpui::TestAppContext) {
@@ -9994,26 +9874,21 @@ mod remaining_fixes_tests {
     }
 }
 
-/// **エージェントの道具は「1つ = 1手」**(2026-09-04。agent.ja.adoc の
-/// 「対話の画面の決め」)。パネルは書き替えの行に「1手」と出すので、
-/// 実際にそうでなければ嘘になります。
-///
-/// 文章の画面では、受け口からの書き替えが戻らないことがありました
-/// (2026-09-05 に Fable が直した `acted` の印)。**表の側は器が違う**
-/// (`ops` の `mark_once` → `checkpoint`)ので、同じ形かをここで縛ります
+/// **A write from the socket is one undo step** (`ops` `mark_once` ->
+/// `checkpoint`): two writes are two steps and are not undone together
 #[cfg(test)]
-mod agent_one_step_tests {
+mod socket_one_step_tests {
     use crate::*;
 
     #[gpui::test]
-    fn one_tool_call_is_one_undo_step(cx: &mut gpui::TestAppContext) {
+    fn one_socket_write_is_one_undo_step(cx: &mut gpui::TestAppContext) {
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         c.update(cx, |this, _| {
-            use agent::ToolHost as _;
             let before = this.book.sheets[0].cells.len();
             let call = |this: &mut Calc, args: &str| {
-                let mut d = agent::tools::DirectHost { h: this };
-                d.call("write_range", args).expect("道具が動かない")
+                let line = format!("{{\"cmd\":\"set\",{}", &args[1..]);
+                let r = ops::handle(this, &line);
+                assert!(r.contains("\"ok\":true"), "the write did not go through: {r}");
             };
             let ji = |this: &Calc, r: u32| {
                 this.book.sheets[0].get(Pos::new(r, 0)).map(|c| c.value.display())
@@ -10023,7 +9898,7 @@ mod agent_one_step_tests {
             call(this, r#"{"a1":"A2","values":[["二"]]}"#);
             assert_eq!(ji(this, 1).as_deref(), Some("二"), "2回目が入らない");
 
-            // **1手ずつ戻ります。** 2回の呼びは2手で、まとめて消えません
+            // **1手ずつ戻ります。** 2回の書き込みは2手で、まとめて消えません
             this.undo_sheet();
             assert_eq!(ji(this, 1), None, "2回目が1手で戻らない");
             assert_eq!(ji(this, 0).as_deref(), Some("一"), "1回目まで戻ってしまった");
@@ -10267,7 +10142,7 @@ mod binder_macro_tests {
         let found = pyrun::entry::discover_here();
         let e = found.get(group, name).unwrap_or_else(|| panic!("{name} is not in {group}: {:?}", found.entries));
         // The socket first: the sandbox shows its folder only when it exists
-        let sock = ops::MacroSock::open(ops::Scope { tab: this.tab_id, agent: false, folder: Some(binder.to_path_buf()) })
+        let sock = ops::MacroSock::open(ops::Scope { tab: this.tab_id, folder: Some(binder.to_path_buf()) })
             .expect("the macro socket did not open");
         let script = pyrun::entry::run_script(Some(binder), &e.module, &e.attr);
         let dir = cage_work_dir("jo-plugin-test");
@@ -10599,7 +10474,7 @@ mod binder_macro_tests {
             let results = crate::py::parse_udf_output(&std::fs::read_to_string(&out).unwrap());
             assert_eq!(results[0].1[0][0], "42");
             // A macro the user pressed gets its own socket, and not the folder of the app socket
-            let ms = ops::MacroSock::open(ops::Scope { tab: 1, agent: false, folder: Some(b.clone()) }).unwrap();
+            let ms = ops::MacroSock::open(ops::Scope { tab: 1, folder: Some(b.clone()) }).unwrap();
             let m = crate::py::entry_command(&dir, &script, Some(&b), Some(&ms)).unwrap();
             assert!(
                 m.get_envs().any(|(k, v)| k == "OFFICEWORK_SOCK" && v == Some(ms.path().as_os_str())),
@@ -10651,47 +10526,6 @@ mod binder_macro_tests {
         let _ = std::fs::remove_dir_all(&b);
     }
 
-    /// The script Claude Code writes for the sheet panel runs through the launcher:
-    /// inside the sandbox, on the socket of the conversation. It reads and writes
-    /// the live book the way the system text shows, and it cannot save.
-    #[gpui::test]
-    fn the_launcher_of_claude_code_reaches_the_book_and_cannot_save(cx: &mut gpui::TestAppContext) {
-        let Some(py) = test_python("the_launcher_of_claude_code_reaches_the_book_and_cannot_save") else { return };
-        let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
-        c.update(cx, |this, _cx| {
-            // The sandbox needs the path of the interpreter as it is (the link in the
-            // .venv, not what it points at)
-            let py = std::path::absolute(&py).unwrap();
-            let conv = agent::claude_code::conversation_dir().unwrap();
-            let sock = ops::MacroSock::open(ops::Scope { tab: this.tab_id, agent: true, folder: None }).unwrap();
-            let Some(agent::claude_code::Give::Script { run, script, .. }) =
-                agent::claude_code::sheet_script(&conv, &py, None, Some((sock.dir(), sock.path())))
-            else {
-                eprintln!("NOT RUN the_launcher_of_claude_code_reaches_the_book_and_cannot_save: no sandbox");
-                return;
-            };
-            let code = "from officework import calc as xw\n\
-                s = xw.books.active.sheets.active\n\
-                s.range('B2').value = 5\n\
-                print('read', s.range('A1:B2').value)\n\
-                try:\n    xw.books.active.save()\n    print('save ALLOWED')\n\
-                except Exception as e:\n    print('save refused', e)\n";
-            std::fs::write(&script, code).unwrap();
-            let mut cmd = std::process::Command::new(&run);
-            cmd.stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::piped())
-                .stderr(std::process::Stdio::piped());
-            let (ok, out, err) = serve_child(this, cmd.spawn().expect("the launcher did not start"));
-            assert!(ok, "the script failed: {out}\n{err}");
-            assert_eq!(this.sheet().get(Pos::new(1, 1)).map(|c| c.value.display()), Some("5".to_string()));
-            assert!(out.contains("read") && out.contains("5"), "{out}");
-            assert!(out.contains("save refused") && out.contains("waits for the person"), "{out}\n{err}");
-            drop(sock);
-            let _ = std::fs::remove_dir_all(&conv);
-        });
-    }
-
     /// The command of a pressed macro carries the path of its own socket and shows
     /// the folder of that socket, never the folder of the app socket.
     #[test]
@@ -10699,7 +10533,7 @@ mod binder_macro_tests {
     fn a_pressed_macros_command_names_its_own_socket() {
         let dir = cage_work_dir("jo-sockcmd-test");
         let _ = std::fs::create_dir_all(&dir);
-        let ms = ops::MacroSock::open(ops::Scope { tab: 1, agent: false, folder: None }).unwrap();
+        let ms = ops::MacroSock::open(ops::Scope { tab: 1, folder: None }).unwrap();
         let m = crate::py::entry_command(&dir, "pass\n", None, Some(&ms)).unwrap();
         assert!(m.get_envs().any(|(k, v)| k == "OFFICEWORK_SOCK" && v == Some(ms.path().as_os_str())));
         if pyrun::cage_works() {
@@ -12011,7 +11845,6 @@ mod large_table_tests {
             make_large(this, "a.parquet", cx);
             let tsv = range_tsv(this.sheet(), Pos::new(0, 0), Pos::new(3, 1));
             assert_eq!(tsv, "区分\t金額\n4月\t1200\n5月\t800\n6月\t2500.5");
-            assert_eq!(this.tsv_display(Pos::new(1, 0), Pos::new(2, 1)), "4月\t1200\n5月\t800");
             // The status bar's figures
             this.cursor = Pos::new(1, 1);
             this.anchor = Some(Pos::new(3, 1));

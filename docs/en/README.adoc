@@ -45,7 +45,7 @@ Pick a booklet by what you want to do.
 |Make a resume, application or notification form and fill it from data, with 別紙 and circled choices |✅
 
 |link:macro-manual.adoc[Macro manual]
-|Add your own buttons and procedures, including having an AI write one |
+|Add your own buttons and procedures, including having an AI outside the app write one |
 
 |link:from-excel.adoc[Coming from Excel]
 |Find out how a job you used to do in Excel is done here |

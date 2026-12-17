@@ -1204,7 +1204,6 @@ fn main() {
         // **いまの言語をエンジンへ渡す**(2026-08-26)。標準の書体と
         // 大きさは言語で変わるので、これを忘れると日本語の既定で出ます
         ui::init_language();
-        ui::settings::ai_env_from_settings();
         // **割り当ては文脈で分けて、両方を入れます**(統合の段5)。
         //
         // 前は writer の表だけを `jo_edit` の1文脈に入れていました。そのため
@@ -1622,7 +1621,7 @@ mod tests {
         });
         let ids = office.read_with(cx, |o, cx| (o.tabs[0].tab_id(cx), o.tabs[1].tab_id(cx)));
         assert_ne!(ids.0, ids.1);
-        let scope = |tab: u64| ops::Scope { tab, agent: false, folder: None };
+        let scope = |tab: u64| ops::Scope { tab, folder: None };
         let send = |cx: &mut gpui::TestAppContext, sc: &ops::Scope, line: String| {
             office.update(cx, |this, cx| this.handle_it(&line, Some(sc), cx))
         };

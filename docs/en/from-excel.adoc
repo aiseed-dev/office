@@ -594,7 +594,7 @@ See "Shared folders and exclusive locks" in the link:calc-manual.adoc[calc manua
 |Excel's name |Mark |How it works here
 
 |Doing the same thing to each selected cell (For Each cell In Selection) |Same |Write `for cell in xw.selection():`. `offset(0, 1)` is the cell next to it, and fill and bold can be applied to the whole range at once (see the link:python-manual.adoc[Python manual])
-|Record Macro |Different |There is no record button. Ask the AI in plain language for the Python and try it in the sandbox (the manual carries a copy-paste briefing block). Once it satisfies you, move it into plugins and call it with `@name` from then on
+|Record Macro |Different |There is no record button. Ask an AI outside the app in plain language for the Python and try it in the sandbox (the manual carries a copy-paste briefing block). Once it satisfies you, move it into plugins and call it with `@name` from then on
 |VBA and the Visual Basic Editor |By design |See above
 |The VBA you already have in .xlsm files |Different |Extract with olevba → hand it to the AI together with the briefing to get Python → check the answers against the same inputs. There is no way to open an .xlsm directly either
 |Macro security settings (the three choices, the yellow bar) |By design |Nothing runs by itself and every run is a person's explicit action, so the moment that would ask you to choose never arrives
@@ -611,28 +611,9 @@ See "Shared folders and exclusive locks" in the link:calc-manual.adoc[calc manua
 
 == AI (the Copilot equivalent)
 
-The AI is a conversation in the left panel.
-The selected range is what you are talking about.
-When you ask for a change to the sheet, the AI carries it out directly, and each line it carries out can be undone with one Ctrl+Z.
-For a more involved request the AI writes a macro (.py) and runs it in the sandbox.
-The only thing you press is Save.
-The default destination is a model on your own machine. Anything leaves the machine only when you choose it as the destination.
-For details see "AI — consult in the left panel" in the link:calc-manual.adoc[calc manual].
-
-[cols="1,1,1"]
-|===
-|Excel's name |Mark |How it works here
-
-|Natural-language commands ("sort by amount") |Same |Type into the conversation in the left panel. Writing cells, formatting and adjusting column widths go straight into the workbook. There is no confirmation first, and each line carried out is marked as one step
-|"Make it a table" |Same |Ask in the conversation, for example "make it a table with the columns date and amount"
-|Have it write a formula |Same |If you want to be told a formula, it answers. If you want it placed in the sheet, ask and it goes in
-|Have it write a macro |Same |For a more involved request, the AI writes a macro (.py) next to the workbook and runs it inside the sandbox. On a machine without a sandbox it does not write or run macros
-|Continuing a conversation |Same |"Now sort that ascending" works. Everything since "New conversation" is sent along with each request
-|Conversation history |Different |It is kept in `<name>.agent.txt` next to the workbook. A new workbook without a name keeps none
-|Insights (recommended charts, suggested PivotTables) |By design |The AI does not volunteer suggestions. Recommended Charts and Recommended PivotTables list candidates when you press them
-|Choosing the destination |Different |Press the destination under the box to choose from the list: destinations you wrote yourself, providers whose API key is in an environment variable, a local model that is running, and Claude Code. officework does not handle the sign-in when you choose Claude Code
-|Privacy |Different |Anything leaves the machine only when you choose it as the destination. An API key is never put in the workbook
-|===
+aiseed office has no built-in AI.
+An AI outside the app (such as Claude Code or Claude Desktop) can work on the files through Python (`officework`) and MCP.
+For details see "Drive calc from your own AI (MCP)" in the link:calc-manual.adoc[calc manual].
 
 == Printing and page layout
 
@@ -679,15 +660,15 @@ See the link:calc-manual.adoc[calc manual].
 |===
 |Excel's name |Mark |How it works here
 
-|Spell check (F7, the Review tab) |Not yet |calc has neither a ribbon button nor a key binding. writer can run it, but it lives on the *"Spell" button in the status bar at the bottom of the window* rather than on a Review tab — English goes through a dictionary, Japanese through a local model. Sharing writer's path into calc is held back
-|"Check my Japanese too" (Excel only checks English words) |Different |Japanese errors aren't misspellings — they are wrong kanji conversions (以外 / 意外), inconsistent orthography, and okurigana, none of which a dictionary catches, so here a local model is asked. Available from writer's "Spell" button and from the headless `office-spell` command (nothing leaves your network). If the model can't be reached it says "cannot proofread" — it never quietly reports "no issues found"
+|Spell check (F7, the Review tab) |Not yet |calc has neither a ribbon button nor a key binding. writer can run it, but it lives on the *"Spell" button in the status bar at the bottom of the window* rather than on a Review tab — English goes through a dictionary, Japanese through rules. Sharing writer's path into calc is held back
+|"Check my Japanese too" (Excel only checks English words) |Different |Japanese errors aren't misspellings, so a dictionary does not catch them. Notation, wording and okurigana are checked by rules here. Wrong kanji conversions (以外 / 意外) are not found. Available from writer's "Spell" button and from the headless `office-spell` command (nothing leaves your computer)
 |AutoCorrect (capitalize first letter, TWo INitial capitals, fix accidental CapsLock) |Not yet |It is held back, but "never silently change the meaning" is the house rule, so even if it arrives it is unlikely to take the shape of a silent fix. To change case, apply Home's "changecase" explicitly
 |Adding your own AutoCorrect entries ((c) → © and friends) |Not yet |Neither a registration screen nor a replacement mechanism exists. With AutoCorrect as a whole missing from calc, the user-defined layer on top of it is missing too
 |Math AutoCorrect and AutoFormat As You Type |Different |Math AutoCorrect exists and is on by default: type a TeX-style name such as `\alpha` and then a space or Enter, and it becomes α (Greek letters, operators, arrows and set symbols). Backspace right after restores what you typed. Advanced settings > "Math autocorrect" switches it off. AutoFormat As You Type has nothing corresponding, so nothing else is rewritten as you type; insert other symbols from the Insert tab's "Symbol"
 |Typing a URL turns it into a hyperlink |Different |It doesn't. Links are made explicitly with Ctrl+K or from the Insert tab, and only what you typed into the dialog and confirmed becomes one. With no auto-linking, there is also no hunt for the setting that turns it off (see "Hyperlinks" above)
 |Adding a word to the dictionary (proper nouns and company names flagged as errors) |Different |The user dictionary is a file, pointed at by the `OFFICE_DICT_USER` environment variable (the same convention hunspell uses). A word judged once is remembered and not asked about again. There is no "add to dictionary" button at the point of the flag yet, and no dictionary field in the settings page
-|Proofing language (choosing a dictionary language per document) |Different |You don't pick a language — one entry point routes by content: English through the dictionary, Japanese through the model, and a mixed document through both (English words inside Japanese are ordinary). There is no screen for switching languages. "Language" in Advanced settings is for the ribbon's wording, which is a separate thing
-|Thesaurus |Not yet |There is no way to invoke one. For rephrasing, ask the left-panel conversation ("make this column polite") and read the script before applying
+|Proofing language (choosing a dictionary language per document) |Different |You don't pick a language — one entry point routes by content: English through the dictionary, Japanese through the rules, and a mixed document through both (English words inside Japanese are ordinary). There is no screen for switching languages. "Language" in Advanced settings is for the ribbon's wording, which is a separate thing
+|Thesaurus |Not yet |There is no way to invoke one.
 |Lowercase function names still work (=sum → =SUM) |Different |A function name typed in lowercase parses and calculates normally. What doesn't happen is a rewrite of what you typed — `=sum(A1:A3)` stays `=sum(A1:A3)` (Excel would upper-case it)
 |Document Inspector (one sweep for hidden data and personal information) |Not yet |There is no sweeping inspection. The places to look are scattered — properties in the File tab's info panel, hidden sheets on the View tab, comments cell by cell. You can visit each part as listed below; what's missing is the button that bundles them
 |Workbook properties (author, title, tags, subject, comments) |Same |Five fields appear in the File tab's "Workbook info" panel; click a field, type, and press Enter to record it. It goes into docProps on save and is visible in Excel

@@ -193,7 +193,6 @@ impl Calc {
             self.editor().backspace();
             self.pick_filter_edited();
         } else if self.file_page_field()
-            || self.chat_focus
             || self.sp_focus
             || self.macro_dlg.is_some()
             || self.name_edit.is_some()
@@ -277,7 +276,6 @@ impl Calc {
         }
         // パネル・小窓の欄が開いていれば、その欄の1文字削除(セルに流さない)
         if self.file_page_field()
-            || self.chat_focus
             || self.sp_focus
             || self.macro_dlg.is_some()
             || self.name_edit.is_some()
@@ -1507,12 +1505,6 @@ impl Calc {
         // フォルダから探す(ファイルの面)。Enter で探す
         if self.tab == 0 && self.file_view == 3 {
             self.find_in_folder();
-            cx.notify();
-            return;
-        }
-        // 会話の欄の Enter = 送る(焦点はそのまま — 続けて書ける)
-        if self.chat_focus {
-            self.chat_send(cx);
             cx.notify();
             return;
         }

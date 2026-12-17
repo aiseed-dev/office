@@ -50,7 +50,7 @@ In the xlsx they become one field joined with `;`, as Excel writes it.
 Tab order matches Euro-Office: *File / Home / Insert / Draw / Layout / Formulas / Data / Pivot Table / Table Design / Collaboration / Protection / View / Plugins* (all the original tabs). Where the menus and buttons differ from Euro-Office is collected in link:euro-office-tono-chigai.adoc[How this differs from Euro-Office]. *Interface theme* (View tab) darkens the surroundings — *cells stay white* (screen and paper must agree). *Bottom edge*: the status bar — sheet tabs, results/warnings/errors, and when a range is selected its *sum, average, and count* update live (like Excel's status bar).
 Protected sheets get a 🔒 on their tab.
 
-*View tab* (matching the original desktop app): zoom (50–200%; cells and text scale together — paper is unaffected), formula bar on/off, gridlines, headings (row numbers and column letters; hide them for a clean table look), show zeros (hides zero values — *display only; the value stays 0* and formulas still see it), *Terminal* (a shell pane at the bottom, started in the open workbook's folder; run Python — `from officework import calc as xw` — or AI tools there; press again to close).
+*View tab* (matching the original desktop app): zoom (50–200%; cells and text scale together — paper is unaffected), formula bar on/off, gridlines, headings (row numbers and column letters; hide them for a clean table look), show zeros (hides zero values — *display only; the value stays 0* and formulas still see it), *Terminal* (a shell pane at the bottom, started in the open workbook's folder; run Python (`from officework import calc as xw`) there; press again to close).
 Freeze panes, sheet visibility (unhide/hide sheets), and the interface theme also live here.
 
 == Basics
@@ -338,7 +338,7 @@ The setting is saved in the workbook (the `calcPr` of xlsx).
 
 **Right = settings for what you have selected, left = who you are talking to. **Both *stay open*; the grid just gets narrower (they never cover it).
 
-*A rail of icons runs down the outer edge* of each panel; pressing one switches the face (left: Find, Comments, Ask the AI; right: Cell settings, Shapes and pictures, Table settings, the files of the folder).
+*A rail of icons runs down the outer edge* of each panel; pressing one switches the face (left: Find, Comments; right: Cell settings, Shapes and pictures, Table settings, the files of the folder).
 Hover an icon to see its name. *Choosing Comments collapses the left panel to the rail* — comments show as balloons on the cells, so no panel body is needed and the sheet gets the space back.
 
 === Right panel, "Cell settings"
@@ -355,13 +355,9 @@ The panel has Euro-Office's layout:
 * *Text control*: Wrap text, Shrink to fit
 * *Conditional formatting*: opens the menu of the Home tab
 
-=== Left panel, "Ask the AI"
-
-See the next section.
-
 == Drive calc from your own AI (MCP)
 
-There is a *path that runs the other way*: instead of calc calling an AI, *the AI you already use* (Claude Code, Claude Desktop — anything that speaks MCP) uses calc as a tool.
+*The AI you already use* (Claude Code, Claude Desktop — anything that speaks MCP) can use calc as a tool.
 
 ----
 pip install "officework[mcp]"
@@ -393,63 +389,6 @@ If you call a document tool while a spreadsheet is in front, the tools say so.
 * Saving happens only when asked; nothing is overwritten on its own
 
 On this path, *the AI quota is between you and the AI product you chose*; aiseed office just offers spreadsheet tools.
-
-== AI — talk to it in the left panel
-
-*The AI tab has been removed.* Its ten buttons (summarize, rewrite, make polite, …) were replaced by *a conversation in the left panel* — you can just type "sort this table by sales", and you can ask for things no button could express ("turn this into a table with date and amount columns").
-
-Open it with *View tab > Left panel*.
-
-* *The selected range is what you are asking about* (with nothing selected, the request still goes through — some questions need no range)
-* *Requests that change the sheet are carried out by the AI on the spot.* Writing a range, formatting, and fitting column widths go straight into the workbook. Each such line is marked as one step and is *one Ctrl+Z* away. There is no "are you sure" beforehand
-* *Bigger requests become a macro (.py) that the AI writes and runs.* The file sits next to the workbook where you can read it. It runs inside the sandbox. On a machine without a sandbox the macro is not written and not run. If it fails, the error comes back into the conversation and the AI corrects it and runs again
-* Requests that don't change the sheet (what does this mean, write me one formula) are simply answered
-* *The only thing you press is Save.* When the AI asks to save, a confirmation button appears
-* *The conversation continues.* "Now sort that ascending instead" works — everything since the last "New conversation" is sent along
-* *"New conversation"* clears the thread (the sheet is untouched)
-* *The conversation is recorded next to the workbook* as `<name>.agent.txt`, so what was asked and what changed can be read later. An unnamed new workbook records nothing
-* *The destination* is shown under the input box. Pressing it opens the list to choose from
-
-The list holds four kinds of entries: destinations you wrote yourself (the `\[[ai]]` entries below), *providers whose key is in an environment variable* (`ANTHROPIC_API_KEY` gives Anthropic, `OPENAI_API_KEY` gives OpenAI; also Google, OpenRouter, Groq, Mistral and xAI — no settings needed), *local model servers that are running* (Ollama, llama.cpp, LM Studio — they appear when their usual port is open), and *Claude Code* (when `claude` is installed on this machine; it uses your Claude subscription (Pro / Max). The unmodified Claude Code is run as it is; sign in beforehand with `claude auth login` in a terminal — aiseed office never touches the login). On Linux with bubblewrap, Claude Code reads and writes the sheet by writing a Python script and running it inside the sandbox. The script reaches only the open workbook: it has no network, sees no files of the machine and cannot save. Each write is one Ctrl+Z step. Where there is no sandbox (macOS, Windows, Linux without bubblewrap), Claude Code runs nothing. It writes a macro, the macro appears in the Macros dialog, and you read it and press Run. Claude Code has to be a version that has the `--restricted` option; an older one is not started.
-
-Destinations you write yourself are `\[[ai]]` entries in `~/.config/aiseed-office/settings.toml`.
-
-[source,toml]
-----
-# one destination (list as many as you like)
-[[ai]]
-name = "group server"
-url = "https://ai.example.org/v1/chat/completions"
-model = "gpt-oss-120b"
-key_env = "OFFICE_API_KEY"   # name of the environment variable holding the key
-----
-
-Without any `\[[ai]]`, the `ai_url` / `ai_model` lines below are used as the single destination; without those, the `OFFICE_URL` environment variable.
-The "AI destination" row in File > Advanced settings shows the same list and the current destination's name. If the list is empty, the row tells you to add an `\[[ai]]` entry.
-
-If a destination cannot be reached, the app *says why on the spot*.
-
-=== Run one server for your group (one key for everyone)
-
-*The "local model" destination is yours to point anywhere.* Stand up one server for the group and have everyone point at it: one place to manage keys, one bill.
-What runs behind it — a local model, a relay to some API — is the operator's call; aiseed office only speaks the *OpenAI-compatible* endpoint.
-
-One line in `~/.config/aiseed-office/settings.toml`:
-
-[source,toml]
-----
-ai_url = "https://ai.example.org/v1/chat/completions"
-ai_model = "gpt-oss-120b"
-----
-
-* *`https://` turns on encryption.* Don't send documents off the machine in the clear (`http://` is for 127.0.0.1 only). With `http://` and another machine, a destination that has a key is not contacted: the key is never sent in the clear, and the error says to use `https://`
-* If the server needs a key, put it in the *`OFFICE_API_KEY` environment variable* (never in the settings file or a document)
-* With neither `ai_url` nor `\[[ai]]`, the `OFFICE_URL` environment variable is the destination
-* The current destination, and whether it leaves the machine, are shown on the *Local model destination* row of this screen
-
-Common ports: Ollama `11434`, llama.cpp server `8080`, LM Studio `1234` — all on `/v1/chat/completions`.
-
-If the destination can't be reached the app says so (it never silently returns nothing). *Keys are not written to the workbook* — the environment variable above is the only place they are read from.
 
 == Cell text is AsciiDoc
 
@@ -781,7 +720,6 @@ Three paths run Python:
 
 |Macros > List, and `@name(...)` in a cell |*only .py from the folder*
 |Data > Python (typing) |*what you just typed*; no file is read
-|Left panel conversation |*a macro the AI wrote*. It is placed next to the workbook as a .py and runs in the sandbox. Without a sandbox it is not run
 |===
 
 Every one starts with a person choosing, typing, or pressing. *Workbooks never carry code* — opening one never runs anything.

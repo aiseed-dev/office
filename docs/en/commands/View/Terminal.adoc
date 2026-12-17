@@ -14,7 +14,7 @@ When you click the panel, key presses go to the terminal. To return to the docum
 
 Paste with Ctrl+Shift+V. You can scroll back through earlier output with the mouse wheel.
 
-To control aiseed office from Python, start `python` here and use it like `from officework import calc as xw`. You can also run AI software (such as `claude`) here.
+To control aiseed office from Python, start `python` here and use it like `from officework import calc as xw`.
 
 == Dialog
 

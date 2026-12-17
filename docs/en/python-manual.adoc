@@ -683,7 +683,7 @@ Pictures that a `.md` or an `.adoc` names by a path (`![a](img/x.png)`, `image::
 
 === Blocks — read and rewrite the document by number
 
-A document is a sequence of *blocks*: headings, paragraphs, tables. The block methods read and write them as AsciiDoc text, so a long document never has to be read in full. They are the same operations the AI panel and `officework-mcp` use, under the same names.
+A document is a sequence of *blocks*: headings, paragraphs, tables. The block methods read and write them as AsciiDoc text, so a long document never has to be read in full. They are the same operations `officework-mcp` uses, under the same names.
 
 [source,python]
 ----
@@ -945,7 +945,7 @@ xw.run_macro("month_end")                 # run one macro from the folder
 *`table_style(…, False)` does not strip the fill* — the state before it was applied is not remembered, so stripping would wipe colours that were already there.
 Only the table property is turned off; use `clear_formats()` to remove colour.
 
-*Large tables as data frames* — the same three operations the AI panel and `officework-mcp` use, so a table of tens of thousands of rows is never read cell by cell:
+*Large tables as data frames* — the same three operations `officework-mcp` uses, so a table of tens of thousands of rows is never read cell by cell:
 
 [source,python]
 ----
@@ -1316,8 +1316,7 @@ Write Python for the following environment.
 - formatting (borders/merges/number formats) survives value writes — don't
   touch it
 
-[writer macro] `from officework import writer`, then `d = writer.Doc.attach()` (a macro
-run from the AI panel has d pre-bound). It reads and writes the open document by
+[writer macro] `from officework import writer`, then `d = writer.Doc.attach()`. It reads and writes the open document by
 block (paragraph, heading, table) number, as AsciiDoc text (no python-docx):
 - map d.outline() = [(number, level, text)], read d.blocks(a, b) =
   [(number, stamp, AsciiDoc)], search d.find_blocks("text"), count d.block_count (attribute)

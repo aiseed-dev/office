@@ -305,85 +305,7 @@ fn the_traceback_of_a_macro_names_its_own_line(cx: &mut gpui::TestAppContext) {
     let _ = std::fs::remove_dir_all(&b);
 }
 
-/// Runs the macro of an agent the way the panel does (the sandbox with the binder
-/// read-only, `d` attached) and serves the socket meanwhile
-fn run_agent_code(this: &mut Writer, code: &str) -> Option<Result<String, String>> {
-    let queue = ops::queue();
-    let prep = match this.macro_prepare(code, "agent_macro") {
-        Ok(p) => p,
-        Err(e) => {
-            use std::io::Write as _;
-            let _ = writeln!(std::io::stderr(), "NOT RUN: no sandbox here ({e})");
-            return None;
-        }
-    };
-    let h = std::thread::spawn(move || Writer::macro_run(prep));
-    while !h.is_finished() {
-        let reqs: Vec<ops::Req> = std::mem::take(&mut *queue.lock().unwrap());
-        for req in reqs {
-            let resp = serve(this, &req);
-            let _ = req.reply.send(resp);
-        }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-    let r = h.join().unwrap();
-    this.macro_finished();
-    Some(r)
-}
-
-/// A file the agent did not write is refused and left unchanged (with or without a
-/// sandbox: both refuse before anything is written)
-#[gpui::test]
-fn the_macro_of_an_agent_never_overwrites_a_file_of_the_user(cx: &mut gpui::TestAppContext) {
-    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    let b = scratch("agent-exists");
-    let file = b.join("報告.docx");
-    write_file(&form(), &file);
-    std::fs::write(b.join("json.py"), "# the user's own\n").unwrap();
-    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
-    w.update(cx, |this, _| {
-        this.open(file.clone());
-        let r = this.macro_prepare("print(1)\n", "json");
-        assert!(r.is_err(), "the existing file was taken");
-        assert_eq!(std::fs::read_to_string(b.join("json.py")).unwrap(), "# the user's own\n");
-    });
-    let _ = std::fs::remove_dir_all(&b);
-}
-
-/// The macro of an agent edits the open document by block in one step, an error
-/// comes back as text for the model, and the binder is read-only in its sandbox
-#[gpui::test]
-fn the_macro_of_an_agent_edits_by_block_and_its_error_goes_back(cx: &mut gpui::TestAppContext) {
-    let Some(_) = python("the_macro_of_an_agent_edits_by_block") else { return };
-    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    let b = scratch("agent");
-    let file = b.join("報告.docx");
-    write_file(&form(), &file);
-    pyrun::set_work_dir(Some(b.clone()));
-    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
-    w.update(cx, |this, _| {
-        this.open(file.clone());
-        let first = this.doc.body_text();
-        let code = "for i, _, a in d.blocks(0, d.block_count - 1):\n    d.replace_blocks(i, i, a.strip() + '(確認済み)')\nprint('done', d.block_count)\nimport os\ntry:\n    open(os.environ['OFFICEWORK_BINDER'] + '/x.txt', 'w').write('x')\n    print('binder was writable')\nexcept OSError:\n    print('binder is read-only')\n";
-        let Some(r) = run_agent_code(this, code) else { return };
-        let out = r.expect("the macro failed");
-        assert!(out.contains("done 3") && out.contains("binder is read-only"), "{out}");
-        assert!(this.doc.body_text().matches("(確認済み)").count() == 3, "{}", this.doc.body_text());
-        assert_eq!(this.undo_stack.len(), 1, "three edits, one step");
-        this.undo_step();
-        assert_eq!(this.doc.body_text(), first);
-        // A mistake of the code comes back as the tail of the traceback
-        let Some(r) = run_agent_code(this, "d.replace_blocks(99, 99, 'x')\n") else { return };
-        let e = r.expect_err("the error was not returned");
-        assert!(e.contains("範囲の外"), "{e}");
-        assert!(this.macro_batch.is_none());
-    });
-    pyrun::set_work_dir(None);
-    let _ = std::fs::remove_dir_all(&b);
-}
-
-/// A pressed macro may export into its binder and is refused outside it; a macro
-/// an agent wrote can edit blocks but cannot save, export or write a PDF anywhere.
+/// A pressed macro may export into its binder and is refused outside it.
 #[gpui::test]
 fn a_pressed_macro_exports_only_into_its_binder(cx: &mut gpui::TestAppContext) {
     let Some(_) = python("a_pressed_macro_exports_only_into_its_binder") else { return };
@@ -412,32 +334,6 @@ fn a_pressed_macro_exports_only_into_its_binder(cx: &mut gpui::TestAppContext) {
     let _ = std::fs::remove_dir_all(&outside);
 }
 
-#[gpui::test]
-fn the_macro_of_an_agent_cannot_save_or_export_and_can_still_edit(cx: &mut gpui::TestAppContext) {
-    let Some(_) = python("the_macro_of_an_agent_cannot_save_or_export") else { return };
-    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    let b = scratch("agent-gate");
-    let file = b.join("報告.docx");
-    write_file(&form(), &file);
-    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
-    w.update(cx, |this, _| {
-        this.open(file.clone());
-        let code = format!(
-            "import os\nfor name, f in (('save', lambda: d.save()), ('export', lambda: d.export({:?}))):\n    \
-             try:\n        f()\n        print(name, 'ALLOWED')\n    except Exception as e:\n        print(name, 'refused', e)\n\
-             d.replace_blocks(1, 1, 'x edited')\nprint('edited')\n",
-            b.join("agent.pdf").to_string_lossy()
-        );
-        let Some(r) = run_agent_code(this, &code) else { return };
-        let out = r.expect("the macro failed");
-        assert!(out.contains("save refused") && out.contains("waits for the person"), "{out}");
-        assert!(out.contains("export refused") && !out.contains("ALLOWED"), "{out}");
-        assert!(out.contains("edited") && this.doc.body_text().contains("x edited"), "{out}");
-        assert!(!b.join("agent.pdf").exists());
-    });
-    let _ = std::fs::remove_dir_all(&b);
-}
-
 /// A button of the Plugins tab (`py:<name>`) starts the `officework.ribbon` entry on
 /// this document; a name the binder does not have is told, not ignored
 #[gpui::test]
@@ -463,7 +359,7 @@ fn a_ribbon_button_of_the_user_starts_its_entry(cx: &mut gpui::TestAppContext) {
         this.run_cmd("py:請求書を作る", cx);
         assert!(this.macro_batch.is_some(), "the entry did not start: {}", this.status);
         assert!(this.status.contains("請求書を作る"), "{}", this.status);
-        this.macro_finished();
+        this.macro_batch = None;
         this.run_cmd("py:ない名前", cx);
         assert!(this.macro_batch.is_none(), "an entry that is not there started");
         assert!(this.status.contains("ない名前"), "{}", this.status);

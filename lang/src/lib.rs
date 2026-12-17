@@ -1,27 +1,20 @@
-//! `lang` — 言語ひとつぶんを差し込む層。**gpui を知らない。**
+//! `lang` provides one language at a time. It does not know gpui, so it can run
+//! without a screen (the corpus of 17,000 works cannot be measured through a window).
 //!
-//! ここが `ui` から分かれている理由は拡張点が欲しいからではない。
-//! **画面が無くても回せる必要がある**から(コーパス17,000作品を窓越しには測れない)。
+//! The kind of spelling mistake differs by language.
 //!
-//! # 各国語版はここを足すだけで作れる
-//!
-//! 綴りの誤りは、言語によって**正体が違う**。
-//!
-//! | | 誤りの正体 | 足りる道具 |
+//! | | What a mistake looks like | Tool |
 //! |---|---|---|
-//! | 英語・独語・仏語… | 誤りは**辞書に無い語**になる (`recieve`) | **辞書**(hunspell 型) |
-//! | 日本語・中国語… | 誤りは**辞書に有る語**になる (以外/意外) | **モデル** |
+//! | English, German, French… | A word that is not in the dictionary (`recieve`) | Dictionary (hunspell style) |
+//! | Japanese, Chinese… | A word that is in the dictionary (以外/意外) | Lists and rules (notation, wording, okurigana) |
 //!
-//! 英語はこの違いのおかげで40年前に辞書で解け、hunspell という公共財になった。
-//! 日本語は同じ手では解けないので、企業のものであり続けた。
-//! **オープンウェイトのモデルは、その第2の型の言語にとっての hunspell になれる。**
+//! The core does not depend on the language. Differences are closed inside
+//! [`Language`]. [`ja::Japanese`] and [`latin::Latin`] (English and other Latin
+//! script languages) are implemented now. Adding Chinese or Korean means adding
+//! one implementation.
 //!
-//! だから中核は言語に依らない形にし、言語ごとの差は [`Language`] に閉じる。
-//! いま入っているのは [`ja::Japanese`] と [`latin::Latin`](英語ほかラテン文字圏)。
-//! 中国語・韓国語を足すときも、足すのはこの実装1つだけ。
-//!
-//! リボンの言葉は Euro-Office のロケールから起こす(45言語ぶん現物がある)ので、
-//! **画面の翻訳は言語追加の作業に含まれない。**
+//! The words of the ribbon come from the Euro-Office locales, so translating the
+//! screen is not part of adding a language.
 
 pub mod check;
 pub mod i18n;
@@ -47,12 +40,10 @@ pub mod i18n_tables;
 // gen_lang:end
 pub mod ja;
 pub mod latin;
-pub mod ai;
 
 // **設定の置き場は pyrun が正本**(2026-08-16)。ここを通して face と
 // アプリからも同じ1本を見る — 散らばると必ずずれる
 pub use pyrun::config_dir;
-pub mod model;
 pub mod spell;
 
 /// 読みを注記したい箇所(ふりがな・拼音など)。
@@ -71,21 +62,14 @@ pub trait Language: Send + Sync {
     /// 人が読む名前
     fn name(&self) -> &'static str;
 
-    /// **綴りの検査に辞書で足りるか。**
+    /// Whether a dictionary is enough for the spelling check.
     ///
-    /// `true`  — 誤りが辞書に無い語になる言語。hunspell 型で解ける。GPU は要らない
-    /// `false` — 誤りが辞書に有る語になる言語。モデルが要る
+    /// `true`  — a mistake becomes a word that is not in the dictionary (hunspell style)
+    /// `false` — a mistake becomes a word that is in the dictionary
     fn dictionary_suffices(&self) -> bool;
 
     /// 本文がこの言語か(**振り分けのための粗い判定でよい**)
     fn detect(&self, text: &str) -> bool;
-
-    /// 校正のためにモデルへ渡す指示。辞書で足りる言語は `None`
-    fn proof_prompt(&self) -> Option<&'static str>;
-
-    /// 読みの注記(日本語=ふりがな、中国語=拼音)を付ける言語か。
-    /// 付けない言語は `None`
-    fn reading_prompt(&self) -> Option<&'static str>;
 
     /// 読みを注記する対象を本文から拾う(日本語なら漢字の連なり)。
     /// 既定は「注記しない」
@@ -127,12 +111,11 @@ mod tests {
 
     #[test]
     fn dict_sufficiency_varies_by_language() {
-        // これがこのソフトの存在理由そのもの
         assert!(
             !by_tag("ja").unwrap().dictionary_suffices(),
             "日本語が辞書で解けることになっている"
         );
-        assert!(by_tag("en").unwrap().dictionary_suffices(), "英語にモデルを要求している");
+        assert!(by_tag("en").unwrap().dictionary_suffices(), "English needs only a dictionary");
     }
 
     #[test]
@@ -145,12 +128,6 @@ mod tests {
     fn mixed_text_falls_to_dominant() {
         // 見落とすより、余分に見る方がまし
         assert_eq!(detect("Radeon で動く").unwrap().tag(), "ja");
-    }
-
-    #[test]
-    fn reading_notes_depend_on_language() {
-        assert!(by_tag("ja").unwrap().reading_prompt().is_some(), "日本語にふりがなが無い");
-        assert!(by_tag("en").unwrap().reading_prompt().is_none(), "英語に読みの注記は要らない");
     }
 
     #[test]

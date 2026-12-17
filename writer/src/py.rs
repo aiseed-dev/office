@@ -90,8 +90,7 @@ impl crate::Writer {
     /// it would change in the document is refused by the usual rule.
     pub(crate) fn open_macros(&mut self, select: Option<&str>) {
         self.ensure_binder();
-        let ai_ready = self.macro_ai_ready();
-        let mut d = ui::macrodlg::MacroDialog::open(false, binder(), ai_ready);
+        let mut d = ui::macrodlg::MacroDialog::open(false, binder());
         if let Some(name) = select.filter(|n| !n.is_empty()) {
             if let Some(i) = d.items.iter().position(|i| i.name == name) {
                 d.sel = Some(i);
@@ -160,43 +159,7 @@ impl crate::Writer {
                     ui::ribbon::refresh_user_cmds();
                 }
                 Eff::Run { entry, debug } => self.run_macro_file(*entry, Some(debug), cx),
-                Eff::Ai(q) => self.macro_ai(q, cx),
             }
         }
-    }
-
-    /// An AI destination is set (the menu item of the dialog needs it).
-    pub(crate) fn macro_ai_ready(&self) -> bool {
-        self.agent_dest().is_some()
-    }
-
-    /// Asks the destination of the agent panel to write a macro from the
-    /// description; the answer becomes a new macro of the dialog.
-    pub(crate) fn macro_ai(&mut self, q: String, cx: &mut gpui::Context<Self>) {
-        let Some((name, ep)) = self.agent_dest() else {
-            if let Some(d) = self.macro_dlg.as_mut() {
-                d.ai_busy = false;
-            }
-            self.status = ui::t!("agent_no_destination").into();
-            return;
-        };
-        let claude = self
-            .agent_dest_row()
-            .filter(|r| r.kind() == face::settings::AiKind::ClaudeCode)
-            .map(|r| if r.model.trim().is_empty() { "sonnet".to_string() } else { r.model });
-        let system = ui::macrodlg::ai_system(false);
-        self.status = ui::tf!("asking_ai", name, ui::t!("macro_script")).into();
-        let task = cx
-            .background_executor()
-            .spawn(async move { agent::ask_once(claude.as_deref(), &ep, &system, &q) });
-        cx.spawn(async move |this, cx| {
-            let r = task.await;
-            let _ = this.update(cx, |this, cx| {
-                this.status =
-                    ui::macrodlg::finish_ai(this.macro_dlg.as_mut(), false, binder(), r).into();
-                cx.notify();
-            });
-        })
-        .detach();
     }
 }

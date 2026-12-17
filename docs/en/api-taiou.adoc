@@ -446,7 +446,6 @@ package" in link:python-manual.adoc[the Python manual].
 |Headings |見出し |✅ |*Same as View* — p.style で拾う |p.style |—
 |Comment |コメント |✅ |*Same as Insert* — d.comments |d.comments |c.comment
 |Find |検索 |✅ |d.find(字) |— |—
-|Agent panel |エージェントパネル | |— |— |—
 |===
 
 == Right panel

@@ -16,7 +16,7 @@
 //! * the macros are files of the document's folder, so Save writes them
 //!
 //! This file keeps the model and draws it. What needs the application (run a
-//! macro, ask the AI, close) comes back as an [`Eff`] and the application
+//! macro, close) comes back as an [`Eff`] and the application
 //! does it. Add, rename, copy and delete only change the model; **Save**
 //! writes `.py` files and `pyproject.toml` (through `pyrun::entry`), and
 //! **Cancel** throws the changes away.
@@ -40,8 +40,6 @@ pub enum Focus {
     Code,
     /// The name box of the rename window
     Rename,
-    /// The text box of the "create from description" window
-    Ai,
 }
 
 /// One macro or custom function of the dialog.
@@ -76,10 +74,6 @@ pub struct Output {
 pub enum Act {
     Select(usize),
     Add(Kind),
-    AiMenu,
-    AiOpen,
-    AiOk,
-    AiCancel,
     Undo,
     Redo,
     Run,
@@ -137,8 +131,6 @@ pub enum Eff {
     Close,
     /// Run this entry (already saved). `debug` fills the output pane
     Run { entry: Box<EntryRef>, debug: bool },
-    /// Ask the AI to write a macro from this description
-    Ai(String),
     /// A message for the status bar
     Status(String),
     /// The files were written; the lists of the application are to be read again
@@ -159,11 +151,6 @@ pub struct MacroDialog {
     pub error: Option<String>,
     pub focus: Focus,
     pub rename: Option<Editor>,
-    pub ai: Option<Editor>,
-    pub ai_menu: bool,
-    /// An AI destination is set (the menu item is off otherwise)
-    pub ai_ready: bool,
-    pub ai_busy: bool,
     pub out: Option<Output>,
     pub msg: Option<String>,
     /// Size in logical px before the UI scale (810 x 512 at first)
@@ -233,7 +220,7 @@ impl MacroDialog {
         if self.binder == binder {
             return;
         }
-        let fresh = Self::open(self.calc, binder, self.ai_ready);
+        let fresh = Self::open(self.calc, binder);
         self.binder = fresh.binder;
         self.error = fresh.error;
         self.items = fresh.items;
@@ -242,7 +229,7 @@ impl MacroDialog {
     }
 
     /// Reads the lists from the binder (and the installed packages).
-    pub fn open(calc: bool, binder: Option<PathBuf>, ai_ready: bool) -> Self {
+    pub fn open(calc: bool, binder: Option<PathBuf>) -> Self {
         let found = entry::discover_here_in(binder.as_deref());
         let mut d = MacroDialog {
             calc,
@@ -253,10 +240,6 @@ impl MacroDialog {
             error: found.errors.first().cloned(),
             focus: Focus::Code,
             rename: None,
-            ai: None,
-            ai_menu: false,
-            ai_ready,
-            ai_busy: false,
             out: None,
             msg: None,
             w: W0,
@@ -350,7 +333,6 @@ impl MacroDialog {
     pub fn editor_mut(&mut self) -> &mut Editor {
         match self.focus {
             Focus::Rename if self.rename.is_some() => self.rename.as_mut().unwrap(),
-            Focus::Ai if self.ai.is_some() => self.ai.as_mut().unwrap(),
             _ => {
                 let i = self.sel.filter(|i| *i < self.items.len());
                 match i {
@@ -368,7 +350,6 @@ impl MacroDialog {
         static EMPTY: std::sync::OnceLock<Editor> = std::sync::OnceLock::new();
         match self.focus {
             Focus::Rename if self.rename.is_some() => self.rename.as_ref().unwrap(),
-            Focus::Ai if self.ai.is_some() => self.ai.as_ref().unwrap(),
             _ => match self.sel.and_then(|i| self.items.get(i)) {
                 Some(it) => &it.edit.ed,
                 None => EMPTY.get_or_init(|| Editor::new("")),
@@ -378,7 +359,7 @@ impl MacroDialog {
 
     /// True when a text window is open over the dialog (the code does not take keys).
     pub fn modal(&self) -> bool {
-        self.rename.is_some() || self.ai.is_some()
+        self.rename.is_some()
     }
 
     fn names(&self, kind: Kind) -> Vec<String> {
@@ -626,21 +607,13 @@ impl MacroDialog {
         self.out = Some(Output { text, err_line, failed: !ok });
     }
 
-    /// The AI answer: a new macro of the dialog (not written until Save).
-    pub fn add_generated(&mut self, code: &str) -> Result<(), Eff> {
-        self.need_binder()?;
-        let name = next_name(&self.names(Kind::Macro), &["Macro", crate::t!("macro_macro")], " ");
-        self.push_new(Kind::Macro, entry::PLUGINS, name, code);
-        Ok(())
-    }
-
     /// One press or key. Returns what the application has to do.
     pub fn act(&mut self, a: Act) -> Vec<Eff> {
         self.msg = None;
         let mut fx = Vec::new();
         // A text window over the dialog takes only its own acts
         if self.modal()
-            && !matches!(a, Act::RenameOk | Act::RenameCancel | Act::AiOk | Act::AiCancel | Act::Noop | Act::Drag(..) | Act::DragEnd)
+            && !matches!(a, Act::RenameOk | Act::RenameCancel | Act::Noop | Act::Drag(..) | Act::DragEnd)
         {
             return fx;
         }
@@ -652,40 +625,11 @@ impl MacroDialog {
                     self.out = None;
                     self.focus = Focus::Code;
                 }
-                self.ai_menu = false;
             }
             Act::Add(k) => {
-                self.ai_menu = false;
                 if self.error.is_none() {
                     if let Err(e) = self.add(k) {
                         fx.push(e);
-                    }
-                }
-            }
-            Act::AiMenu => self.ai_menu = !self.ai_menu && self.ai_ready,
-            Act::AiOpen => {
-                self.ai_menu = false;
-                if self.ai_ready && !self.ai_busy {
-                    match self.need_binder() {
-                        Ok(()) => {
-                            self.ai = Some(Editor::new(""));
-                            self.focus = Focus::Ai;
-                        }
-                        Err(e) => fx.push(e),
-                    }
-                }
-            }
-            Act::AiCancel => {
-                self.ai = None;
-                self.focus = Focus::Code;
-            }
-            Act::AiOk => {
-                if let Some(ed) = self.ai.take() {
-                    self.focus = Focus::Code;
-                    let q = ed.text().trim().to_string();
-                    if !q.is_empty() {
-                        self.ai_busy = true;
-                        fx.push(Eff::Ai(q));
                     }
                 }
             }
@@ -702,7 +646,6 @@ impl MacroDialog {
                 }
             }
             Act::Run | Act::Debug => {
-                self.ai_menu = false;
                 if self.running || self.error.is_some() {
                     return fx;
                 }
@@ -760,7 +703,6 @@ impl MacroDialog {
             }
             Act::DragEnd => self.grab = None,
             Act::Place { off, extend, clicks } => {
-                self.ai_menu = false;
                 self.focus = Focus::Code;
                 if let Some(p) = self.code_any() {
                     match clicks {
@@ -804,7 +746,6 @@ impl MacroDialog {
     pub fn enter(&mut self) -> Vec<Eff> {
         match self.focus {
             Focus::Rename => self.act(Act::RenameOk),
-            Focus::Ai => self.act(Act::AiOk),
             Focus::Code => {
                 if let Some(p) = self.code_mut() {
                     p.newline();
@@ -816,13 +757,8 @@ impl MacroDialog {
 
     /// The Escape key: the window on top first, then the dialog.
     pub fn escape(&mut self) -> Vec<Eff> {
-        if self.ai_menu {
-            self.ai_menu = false;
-            return Vec::new();
-        }
         match self.focus {
             Focus::Rename => self.act(Act::RenameCancel),
-            Focus::Ai => self.act(Act::AiCancel),
             Focus::Code => self.act(Act::Cancel),
         }
     }
@@ -877,78 +813,6 @@ impl MacroDialog {
     }
 }
 
-// ---------- writing a macro with the AI ----------
-
-/// The system text for the AI. The macro is a file of the folder that defines
-/// `def main():`, which runs when the macro is run.
-pub fn ai_system(calc: bool) -> String {
-    let how = if calc {
-        "The file defines `def main():`, which runs when the macro is run. \
-         Start with `from officework import calc as xw`; `book = xw.Book.attach()` gives the \
-         workbook that is open, `sheet = book.sheets.active` its sheet, and \
-         `sheet.range(\"A1\").value` reads and writes a cell or a range (a list of rows). "
-    } else {
-        "The file defines `def main():`, which runs when the macro is run. \
-         Start with `from officework import writer`; `d = writer.Doc.attach()` gives the \
-         document that is open. Read and write it by block (a paragraph, a heading, a list \
-         item or a table; the numbers count from 0): `d.outline()` is the map \
-         `[(number, level, text)]`, `d.blocks(a, b)` reads `[(number, stamp, AsciiDoc)]`, \
-         `d.find_blocks(text)` searches, `d.block_count` counts; `d.replace_blocks(a, b, adoc)`, \
-         `d.insert_blocks(at, adoc)` and `d.delete_blocks(a, b)` change blocks, and only those \
-         blocks change. A block is AsciiDoc text: `== Heading`, blocks are separated by a blank \
-         line, a table is `|===` to `|===`. Named form fields: `d.fields()` lists \
-         `(name, value)`, `d.fill(name, value)` writes, `d.render(dict)` fills `{{{{name}}}}` places. \
-         Do not use python-docx or save the document; read only the blocks you need. "
-    };
-    format!(
-        "You write a macro for an office application. Return only Python code, with no \
-         explanation and no code fence. {how}\
-         Write comments in the language of the request. The macro cannot use the network. \
-         Finish with a print() that says in one line what was done. When the request cannot be \
-         done or is dangerous, raise SystemExit(\"reason\") instead."
-    )
-}
-
-/// The code of an answer: a code fence around it is taken off.
-pub fn strip_code_fence(s: &str) -> String {
-    let t = s.trim();
-    let Some(rest) = t.strip_prefix("```") else {
-        return t.to_string();
-    };
-    // The first line (```python) goes, and the closing ```
-    let body = rest.split_once('\n').map(|(_, b)| b).unwrap_or("");
-    body.trim_end().trim_end_matches("```").trim_end().to_string()
-}
-
-/// The code of the first fenced Python block of a text: a block that a line
-/// starting with three backticks opens (followed by `python`, `py` or nothing)
-/// up to the closing fence. None when there is no such block or it is empty.
-pub fn fenced_python(s: &str) -> Option<String> {
-    let mut lines = s.lines();
-    while let Some(l) = lines.next() {
-        let Some(info) = l.trim_start().strip_prefix("```") else { continue };
-        if !matches!(info.trim().to_ascii_lowercase().as_str(), "" | "python" | "py") {
-            // A block of another language: skip it up to its closing fence
-            for l in lines.by_ref() {
-                if l.trim_start().starts_with("```") {
-                    break;
-                }
-            }
-            continue;
-        }
-        let mut code: Vec<&str> = Vec::new();
-        for l in lines.by_ref() {
-            if l.trim_start().starts_with("```") {
-                break;
-            }
-            code.push(l);
-        }
-        let code = code.join("\n");
-        return if code.trim().is_empty() { None } else { Some(code.trim_end().to_string()) };
-    }
-    None
-}
-
 /// The text for a folder that cannot take a new macro: none is open, or its
 /// macros are stopped because the user did not trust it.
 fn no_folder_message(e: &pyrun::NewMacroErr) -> String {
@@ -958,70 +822,13 @@ fn no_folder_message(e: &pyrun::NewMacroErr) -> String {
     }
 }
 
-/// What to do with the AI's answer. With the dialog open the macro is added
-/// to it (written when Save is pressed); without it the macro goes straight
-/// into the binder as a new entry. Returns the message for the status bar.
-pub fn finish_ai(
-    dlg: Option<&mut MacroDialog>,
-    calc: bool,
-    binder: Option<PathBuf>,
-    answer: Result<String, String>,
-) -> String {
-    if let Some(d) = dlg.as_deref() {
-        let _ = d;
-    }
-    let mut dlg = dlg;
-    if let Some(d) = dlg.as_deref_mut() {
-        d.ai_busy = false;
-    }
-    let code = match answer {
-        Ok(a) => strip_code_fence(&a),
-        Err(e) => return format!("AI: {e}"),
-    };
-    if code.trim().is_empty() {
-        return crate::t!("ai_script_empty_nothing").to_string();
-    }
-    if let Some(d) = dlg {
-        return match d.add_generated(&code) {
-            Ok(()) => crate::t!("macro_dlg_ai_added").to_string(),
-            Err(Eff::Status(s)) => s,
-            Err(_) => String::new(),
-        };
-    }
-    let b = match binder {
-        Some(b) => b,
-        None => match pyrun::folder_for_new_macro() {
-            Ok(b) => b,
-            Err(e) => return no_folder_message(&e),
-        },
-    };
-    let found = entry::discover_here_in(Some(&b));
-    let mut n = 1;
-    let name = loop {
-        let name = format!("{} {n}", crate::t!("macro_macro"));
-        if found.get(entry::PLUGINS, &name).is_none() {
-            break name;
-        }
-        n += 1;
-    };
-    let r = if calc {
-        entry::add_entry(&b, entry::PLUGINS, &name, Some(&code))
-    } else {
-        entry::add_script_entry(&b, entry::PLUGINS, &name, &code)
-    };
-    match r {
-        Ok(e) => crate::tf!("script_placed_read_first", e.file.unwrap_or_default().display()).to_string(),
-        Err(e) => crate::tf!("cant_place_script", e).to_string(),
-    }
-}
-
 // ---------- driving from outside (the API's `press` with an `md:` id) ----------
 
 /// Presses a part of the dialog by name, for the checks that cannot click:
 /// `md:add`, `md:addfn`, `md:select:N`, `md:type:TEXT` (into whatever takes the
 /// keys), `md:enter`, `md:escape`, and the names of the buttons (`undo`, `redo`,
-/// `run`, `debug`, `copy`, `rename`, `delete`, `save`, `cancel`, `aimenu`,
-/// `aiopen`, `aiok`, `aicancel`, `renameok`, `renamecancel`).
+/// `run`, `debug`, `copy`, `rename`, `delete`, `save`, `cancel`,
+/// `renameok`, `renamecancel`).
 pub fn drive(d: &mut MacroDialog, cmd: &str) -> Result<Vec<Eff>, String> {
     let cmd = cmd.strip_prefix("md:").unwrap_or(cmd);
     if let Some(n) = cmd.strip_prefix("select:") {
@@ -1046,10 +853,6 @@ pub fn drive(d: &mut MacroDialog, cmd: &str) -> Result<Vec<Eff>, String> {
         "delete" => Act::Delete,
         "save" => Act::Save,
         "cancel" => Act::Cancel,
-        "aimenu" => Act::AiMenu,
-        "aiopen" => Act::AiOpen,
-        "aiok" => Act::AiOk,
-        "aicancel" => Act::AiCancel,
         "enter" => return Ok(d.enter()),
         "escape" => return Ok(d.escape()),
         other => return Err(format!("no such part of the macros dialog: {other}")),
@@ -1085,14 +888,13 @@ impl MacroDialog {
             None => "null".into(),
         };
         format!(
-            "{{\"items\":[{}],\"sel\":{},\"code\":{},\"out\":{},\"error\":{},\"running\":{},\"ai_ready\":{},\"modal\":{},\"w\":{},\"h\":{},\"x\":{},\"y\":{},\"top\":{},\"cursor\":{},\"selection\":{}}}",
+            "{{\"items\":[{}],\"sel\":{},\"code\":{},\"out\":{},\"error\":{},\"running\":{},\"modal\":{},\"w\":{},\"h\":{},\"x\":{},\"y\":{},\"top\":{},\"cursor\":{},\"selection\":{}}}",
             items.join(","),
             self.sel.map(|n| n.to_string()).unwrap_or_else(|| "null".into()),
             sel,
             out,
             self.error.as_deref().map(q).unwrap_or_else(|| "null".into()),
             self.running,
-            self.ai_ready,
             self.modal(),
             self.w,
             self.h,
@@ -1643,7 +1445,6 @@ pub fn view<V: gpui::Render>(
     let _ = fmt_tip;
     let usable = d.error.is_none();
     let mut macro_btns = Vec::new();
-    macro_btns.push(icon_button(look, us, "md-ai", "macro-ai", None, crate::t!("macro_tip_ai"), usable && d.ai_ready, cx, Act::AiMenu, send.clone()));
     macro_btns.push(icon_button(look, us, "md-add", "macro-add", None, crate::t!("macro_tip_add"), usable, cx, Act::Add(Kind::Macro), send.clone()));
     let macros_menu = div()
         .flex()
@@ -1848,7 +1649,7 @@ pub fn view<V: gpui::Render>(
         edge("md-c-bl", EDGE_B | EDGE_L, gpui::CursorStyle::ResizeUpRightDownLeft, cx).bottom(px(0.0)).left(px(0.0)).w(px(c)).h(px(c)),
     ];
 
-    let mut win = div()
+    let win = div()
         .absolute()
         .left(px(x0))
         .top(px(y0))
@@ -1877,45 +1678,6 @@ pub fn view<V: gpui::Render>(
         .child(separator_h(look))
         .child(footer)
         .children(handles);
-
-    // The AI menu: one item, "create from description"
-    if d.ai_menu {
-        let on = d.ai_ready;
-        let hover = look.hover;
-        let send = send.clone();
-        win = win.child(
-            div()
-                .absolute()
-                .left(px(us * 12.0))
-                .top(px(us * 34.0 + us * 36.0))
-                .min_w(px(us * 180.0))
-                .p(px(us * 2.0))
-                .bg(look.bg)
-                .border_1()
-                .border_color(look.border)
-                .rounded_md()
-                .shadow_lg()
-                .child(
-                    div()
-                        .id("md-ai-create")
-                        .px(px(us * 12.0))
-                        .py(px(us * 5.0))
-                        .rounded_sm()
-                        .text_size(px(us * 12.0))
-                        .text_color(if on { look.fg } else { look.dim })
-                        .when(on, |s| s.cursor_pointer().hover(move |st| st.bg(hover)))
-                        .child(SharedString::from(crate::t!("macro_create_from_desc").to_string()))
-                        .on_mouse_down(
-                            gpui::MouseButton::Left,
-                            cx.listener(move |v, _, _, cx| {
-                                cx.stop_propagation();
-                                send(v, Act::AiOpen, cx);
-                                cx.notify();
-                            }),
-                        ),
-                ),
-        );
-    }
 
     // The two small windows over the dialog
     let small = |title: &str, body: AnyElement, ok: &str, ok_act: Act, cancel_act: Act, ww: f32, hh: f32, cx: &mut Context<V>| -> AnyElement {
@@ -2017,18 +1779,6 @@ pub fn view<V: gpui::Render>(
             cx,
         ));
     }
-    if let Some(ed) = &d.ai {
-        root = root.child(small(
-            crate::t!("macro_create_macros_from_desc"),
-            text_box(look, us, ed, true, 100.0, crate::t!("macro_ai_placeholder")),
-            crate::t!("macro_ai_create"),
-            Act::AiOk,
-            Act::AiCancel,
-            400.0,
-            220.0,
-            cx,
-        ));
-    }
     if let Some(m) = &d.msg {
         root = root.child(
             div()
@@ -2053,20 +1803,6 @@ fn tail_lines(t: &str, n: usize) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn fenced_python_takes_the_first_python_block() {
-        let t = "Here:\n```python\nprint(1)\nprint(2)\n```\nand\n```python\nprint(3)\n```";
-        assert_eq!(fenced_python(t).as_deref(), Some("print(1)\nprint(2)"));
-        assert_eq!(fenced_python("```\nx = 1\n```").as_deref(), Some("x = 1"));
-        assert_eq!(fenced_python("```py\nx = 2\n```").as_deref(), Some("x = 2"));
-        // A block of another language is skipped; the python one after it is taken
-        assert_eq!(fenced_python("```bash\nls\n```\n```python\ny = 1\n```").as_deref(), Some("y = 1"));
-        assert_eq!(fenced_python("no block here"), None);
-        assert_eq!(fenced_python("```python\n```"), None);
-        // An unclosed block runs to the end
-        assert_eq!(fenced_python("```python\nz = 1\n").as_deref(), Some("z = 1"));
-    }
-
     use super::*;
 
     /// The first macro and function names of a new dialog, in the language of the run
@@ -2106,7 +1842,7 @@ mod tests {
         std::fs::write(b.join("pyproject.toml"), "[project]\nname = \"x\"\n").unwrap();
         pyrun::set_work_dir(Some(b.clone()));
         // The dialog is opened with the trusted folder only: none here
-        let mut d = MacroDialog::open(true, pyrun::trusted_work_dir(), false);
+        let mut d = MacroDialog::open(true, pyrun::trusted_work_dir());
         assert!(d.items.is_empty());
         match d.add(Kind::Macro) {
             Err(Eff::Status(s)) => assert_eq!(s, crate::t!("macros_folder_stopped")),
@@ -2115,9 +1851,6 @@ mod tests {
         assert!(d.items.is_empty());
         assert!(matches!(pyrun::folder_for_new_macro(), Err(pyrun::NewMacroErr::Stopped(_))));
         assert!(!pyrun::trust::is_trusted(&b), "adding to a stopped folder trusted it");
-        // The AI path without a dialog says the same and writes nothing
-        let msg = finish_ai(None, true, None, Ok("print(1)".into()));
-        assert_eq!(msg, crate::t!("macros_folder_stopped"));
         assert!(!pyrun::trust::is_trusted(&b));
         pyrun::set_work_dir(None);
         let _ = std::fs::remove_dir_all(&b);
@@ -2131,7 +1864,7 @@ mod tests {
         let b = tmp("clean");
         std::fs::write(b.join("data.csv"), "a,b\n").unwrap();
         pyrun::set_work_dir(Some(b.clone()));
-        let mut d = MacroDialog::open(true, pyrun::trusted_work_dir(), false);
+        let mut d = MacroDialog::open(true, pyrun::trusted_work_dir());
         assert!(!pyrun::trust::is_trusted(&b), "opening the dialog trusted the folder");
         d.add(Kind::Macro).unwrap();
         assert_eq!(d.items.len(), 1);
@@ -2145,7 +1878,7 @@ mod tests {
     #[test]
     fn add_save_rename_copy_delete_write_the_binder() {
         let b = tmp("flow");
-        let mut d = MacroDialog::open(true, Some(b.clone()), false);
+        let mut d = MacroDialog::open(true, Some(b.clone()));
         assert!(d.items.is_empty());
         d.add(Kind::Macro).unwrap();
         d.add(Kind::Func).unwrap();
@@ -2160,7 +1893,7 @@ mod tests {
         assert!(text.starts_with("# edited"), "{text}");
 
         // Open again: rename and copy and delete, then Save
-        let mut d = MacroDialog::open(true, Some(b.clone()), false);
+        let mut d = MacroDialog::open(true, Some(b.clone()));
         assert_eq!(d.items.len(), 2);
         d.sel = Some(0);
         d.begin_rename();
@@ -2183,7 +1916,7 @@ mod tests {
     #[test]
     fn cancel_leaves_the_binder_alone() {
         let b = tmp("cancel");
-        let mut d = MacroDialog::open(false, Some(b.clone()), false);
+        let mut d = MacroDialog::open(false, Some(b.clone()));
         d.add(Kind::Macro).unwrap();
         let fx = d.act(Act::Cancel);
         assert_eq!(fx, vec![Eff::Close]);
@@ -2195,7 +1928,7 @@ mod tests {
         // No folder is open (the open folder is process-wide, so take the lock)
         let _g = WORK_DIR_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         pyrun::set_work_dir(None);
-        let mut d = MacroDialog::open(true, None, false);
+        let mut d = MacroDialog::open(true, None);
         let fx = d.act(Act::Add(Kind::Macro));
         assert!(matches!(&fx[0], Eff::Status(s) if s == crate::t!("macros_save_document_first")), "{fx:?}");
         assert!(d.items.is_empty());
@@ -2205,7 +1938,7 @@ mod tests {
     fn a_broken_pyproject_shows_its_error_and_turns_editing_off() {
         let b = tmp("broken");
         std::fs::write(b.join("pyproject.toml"), "[project\nname = ").unwrap();
-        let mut d = MacroDialog::open(true, Some(b), false);
+        let mut d = MacroDialog::open(true, Some(b));
         assert!(d.error.as_deref().is_some_and(|e| e.contains("not valid TOML")));
         assert!(d.code_mut().is_none(), "the code must not be editable");
         assert!(d.act(Act::Add(Kind::Macro)).is_empty());
@@ -2215,7 +1948,7 @@ mod tests {
     #[test]
     fn run_saves_the_selected_macro_first_and_hands_back_its_entry() {
         let b = tmp("run");
-        let mut d = MacroDialog::open(true, Some(b.clone()), false);
+        let mut d = MacroDialog::open(true, Some(b.clone()));
         d.add(Kind::Macro).unwrap();
         d.items[0].edit.ed.insert("# x\n");
         let fx = d.act(Act::Run);
@@ -2241,7 +1974,7 @@ mod tests {
     #[test]
     fn the_error_line_comes_from_the_traceback_of_the_selected_file() {
         let b = tmp("errline");
-        let mut d = MacroDialog::open(true, Some(b), false);
+        let mut d = MacroDialog::open(true, Some(b));
         d.add(Kind::Macro).unwrap();
         d.save_all().unwrap();
         let tb = format!("Traceback (most recent call last):\n  File \"/x/plugin.py\", line 5, in <module>\n  File \"/b/macros/{}.py\", line 7, in main\nZeroDivisionError: x\n", stem(&m1()));
@@ -2252,50 +1985,19 @@ mod tests {
     }
 
     #[test]
-    fn a_fence_around_the_answer_is_taken_off() {
-        assert_eq!(strip_code_fence("```python\nprint(1)\n```"), "print(1)");
-        assert_eq!(strip_code_fence("  print(2)  "), "print(2)");
-        assert_eq!(
-            strip_code_fence("```python\nfill(\"氏名\", \"x\")\nprint('done')\n```"),
-            "fill(\"氏名\", \"x\")\nprint('done')"
-        );
-    }
-
-    #[test]
-    fn an_ai_answer_becomes_a_new_macro_of_the_dialog_or_of_the_binder() {
-        let b = tmp("ai");
-        let mut d = MacroDialog::open(true, Some(b.clone()), true);
-        d.ai_busy = true;
-        let msg = finish_ai(Some(&mut d), true, Some(b.clone()), Ok("```python\ndef main():\n    pass\n```".into()));
-        assert_eq!(msg, crate::t!("macro_dlg_ai_added"));
-        assert!(!d.ai_busy);
-        assert_eq!(d.items.len(), 1);
-        assert!(d.items[0].edit.ed.text().starts_with("def main"), "the fence is still on");
-        assert!(!b.join("pyproject.toml").exists(), "it was written before Save");
-        // An error says so and leaves the list as it was
-        let msg = finish_ai(Some(&mut d), true, Some(b.clone()), Err("no destination".into()));
-        assert!(msg.starts_with("AI:"), "{msg}");
-        assert_eq!(d.items.len(), 1);
-        // With the dialog gone the macro goes into the binder
-        let msg = finish_ai(None, true, Some(b.clone()), Ok("def main():\n    pass\n".into()));
-        assert!(msg.contains(".py") || !msg.is_empty(), "{msg}");
-        assert_eq!(entry::discover(Some(&b), &[]).entries.len(), 1);
-    }
-
-    #[test]
     fn the_functions_list_belongs_to_calc() {
         let b = tmp("funcs");
         entry::add_entry(&b, entry::FUNCS, "dbl", None).unwrap();
         entry::add_entry(&b, entry::PLUGINS, "m", None).unwrap();
-        let c = MacroDialog::open(true, Some(b.clone()), false);
+        let c = MacroDialog::open(true, Some(b.clone()));
         assert_eq!(c.items.len(), 2);
-        let w = MacroDialog::open(false, Some(b), false);
+        let w = MacroDialog::open(false, Some(b));
         assert_eq!(w.items.len(), 1, "writer has no functions list");
     }
 
     /// A dialog the way the drawing leaves it: 1600 x 1000 window, the dialog in the middle.
     fn on_screen() -> MacroDialog {
-        let d = MacroDialog::open(true, None, false);
+        let d = MacroDialog::open(true, None);
         d.last.set((1.0, 1600.0, 1000.0));
         d.top_left.set((395.0, 244.0));
         d
@@ -2366,7 +2068,7 @@ mod tests {
     fn the_mouse_acts_reach_the_code_and_a_text_window_takes_them_away() {
         let dir = tmp("mouse");
         std::fs::write(dir.join("pyproject.toml"), "[project]\nname = \"t\"\nversion = \"0.1.0\"\n").unwrap();
-        let mut d = MacroDialog::open(false, Some(dir), false);
+        let mut d = MacroDialog::open(false, Some(dir));
         d.act(Act::Add(Kind::Macro));
         d.editor_mut().insert("alpha beta\nsecond");
         d.act(Act::Place { off: 7, extend: false, clicks: 2 });

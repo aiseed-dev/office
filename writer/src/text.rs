@@ -214,13 +214,11 @@ impl Writer {
         ))
     }
 
-    /// レビュー > 校正。**英語は辞書、日本語はモデル。**
+    /// Review > Proofing. English is checked by the dictionary, Japanese by the
+    /// notation, wording and okurigana rules.
     ///
-    /// 英語の綴り誤りは辞書に無い語になるので辞書で捕まる(GPU も要らない)。
-    /// 日本語の誤変換は辞書に有る語になるので、辞書では原理的に捕まらない。
-    ///
-    /// 検査できなかった部分があれば必ずそう出す — **黙って「指摘なし」にしない**
-    /// (利用者は「誤りが無い」と受け取ってしまう)。
+    /// A part that could not be checked is always reported, so that "no findings"
+    /// is never said by mistake.
     pub(crate) fn run_proof(&mut self) {
         let r = self.checker.check(self.ed.text());
         self.proof_msg = r.summary().into();

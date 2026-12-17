@@ -247,8 +247,6 @@ struct ListSeen {
 }
 
 fn run_list_sweep_once(cx: &mut gpui::TestAppContext) -> ListSeen {
-    let _ai = crate::tests::menu_run_tests::AI_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let keep_ai = ui::ai::backend();
     let (win, w) = setup(cx);
     let mut seen = ListSeen::default();
     // (opener id, entries chosen on the way, kind to sweep)
@@ -352,7 +350,6 @@ fn run_list_sweep_once(cx: &mut gpui::TestAppContext) -> ListSeen {
         }
     }
     palette_sweep(&win, &w, cx, &mut seen);
-    ui::ai::set_backend(keep_ai);
     seen
 }
 
@@ -619,8 +616,6 @@ const DIALOG_NEEDS: &[(&str, &str)] = &[
 ];
 
 fn run_dialog_sweep_once(cx: &mut gpui::TestAppContext) -> Dialogs {
-    let _ai = crate::tests::menu_run_tests::AI_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let keep_ai = ui::ai::backend();
     let (win, w) = setup(cx);
     let mut dialogs = Dialogs::new();
     let mut plain = 0usize;
@@ -652,7 +647,6 @@ fn run_dialog_sweep_once(cx: &mut gpui::TestAppContext) -> Dialogs {
             }
         }
     }
-    ui::ai::set_backend(keep_ai);
     eprintln!("writer dialogs from ribbon buttons: {} ({plain} buttons open none): {dialogs:?}", dialogs.len());
     dialogs
 }
@@ -689,7 +683,6 @@ const OPTION_SKIP: &[(&str, &str)] = &[
     ("set-lang", "changes the language of the whole process, which other tests read"),
     ("set-python", "starts the Pythons of the machine to find their versions"),
     ("python:", "sets the Python of the whole process"),
-    ("ai-open-settings", "asks the program to open the settings file"),
 ];
 
 /// What the File sweep saw: ids of the menu pressed, of the option rows pressed and of the
@@ -702,7 +695,6 @@ struct FileSeen {
 }
 
 fn run_file_sweep_once(cx: &mut gpui::TestAppContext) -> FileSeen {
-    let _ai = crate::tests::menu_run_tests::AI_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (win, w) = setup(cx);
     let mut seen = FileSeen::default();
     let items = with(&win, &w, cx, |this, _, _| this.file_menu());

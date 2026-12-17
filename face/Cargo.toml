@@ -17,12 +17,9 @@ license.workspace = true
 # **依存を増やすときは、それが Kotlin / Swift の殻からも使える物か考える。**
 # gpui・resvg のような描画の物はここに入れない
 [dependencies]
-# 言葉(i18n)。lang は模型の層で gpui を持たない。
-# **既定の機能は外す。** lang の "ai"(rustls → ring)は C の道具を要り、
-# スマホの的で組めない(CI が lang 自体で先に踏んでいた穴)。face が使うのは
-# lang::i18n の表だけなので、既定なしで足りる — これで face は
-# aarch64-linux-android / aarch64-apple-ios でそのまま組める
-lang = { path = "../lang", default-features = false }
+# Words of the screen (i18n). lang does not know gpui and has no C dependencies,
+# so face builds as is for aarch64-linux-android and aarch64-apple-ios.
+lang = { path = "../lang" }
 
 # 置き場の走査と、リボンに出るマクロの名乗り(pyrun は std だけで出来ていて
 # 描画も網も持たない — 殻を Kotlin/Swift で書くときもそのまま連れて行ける)

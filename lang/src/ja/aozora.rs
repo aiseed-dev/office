@@ -1,7 +1,7 @@
 //! 青空文庫のテキストを読む。
 //!
 //! **なぜこれが要るか**: 入力者が人手で付けたルビが、そのまま**正解**になる。
-//! ルビを剥いで本文だけをモデルに渡し、候補を出させ、元のルビと突き合わせれば
+//! ルビを剥いで本文だけを解析器に渡し、候補を出させ、元のルビと突き合わせれば
 //! 命中率が機械で採点できる。作品IDを書くだけで**審査員が同じ入力で再現できる**。
 //!
 //! 17,835作品のうち **著作権フラグ「なし」は17,347**。
@@ -181,7 +181,7 @@ fn back_over_same_kind(out: &[char]) -> usize {
 
 impl Work {
     /// `at` のまわりの文脈を切り出す。**読みは前後を見ないと決まらない**ので、
-    /// モデルには必ずこれを渡す。
+    /// Always give this to the analyser.
     pub fn context(&self, at: usize, base_len: usize, width: usize) -> String {
         let ch: Vec<char> = self.text.chars().collect();
         let s = at.saturating_sub(width);

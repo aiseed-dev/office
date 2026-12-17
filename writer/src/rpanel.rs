@@ -1420,7 +1420,6 @@ impl Writer {
             "nf-head" => "@nf-head",
             "nf-cmt" => "@nf-cmt",
             "nf-find" => "@nf-find",
-            "nf-ai" => "@nf-ai",
             _ => "@rail",
         };
         div().id(SharedString::from(id))

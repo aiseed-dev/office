@@ -338,7 +338,6 @@ fn skipped(kind: &str, key: &str) -> Option<&'static str> {
 fn run_list_sweep_once(cx: &mut gpui::TestAppContext) -> ListSeen {
     let _g = crate::tests::BINDER_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     pyrun::set_work_dir(None);
-    let keep_ai = ui::ai::backend();
     let (win, c) = setup(cx);
     let mut seen = ListSeen::default();
     let mut work: Vec<(&'static str, Vec<Step>)> = list_openers().into_iter().map(|o| (o, Vec::new())).collect();
@@ -431,7 +430,6 @@ fn run_list_sweep_once(cx: &mut gpui::TestAppContext) -> ListSeen {
             *seen.kinds.entry(name.clone()).or_insert(0) += 1;
         }
     }
-    ui::ai::set_backend(keep_ai);
     pyrun::set_work_dir(None);
     seen
 }
@@ -606,7 +604,6 @@ const DIALOG_NEEDS: &[(&str, &str)] = &[
 fn run_dialog_sweep_once(cx: &mut gpui::TestAppContext) -> Dialogs {
     let _g = crate::tests::BINDER_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     pyrun::set_work_dir(None);
-    let keep_ai = ui::ai::backend();
     let (win, c) = setup(cx);
     let mut dialogs = Dialogs::new();
     let mut plain = 0usize;
@@ -632,7 +629,6 @@ fn run_dialog_sweep_once(cx: &mut gpui::TestAppContext) -> Dialogs {
             });
         }
     }
-    ui::ai::set_backend(keep_ai);
     pyrun::set_work_dir(None);
     eprintln!("calc dialogs from ribbon buttons: {} ({plain} buttons open none)", dialogs.len());
     dialogs
@@ -675,7 +671,6 @@ const OPTION_SKIP: &[(&str, &str)] = &[
     ("set-lang", "changes the language of the whole process, which other tests read"),
     ("set-python", "starts the Pythons of the machine to find their versions"),
     ("python:", "sets the Python of the whole process"),
-    ("ai-open-settings", "asks the program to open the settings file"),
 ];
 
 #[derive(Default)]
@@ -688,7 +683,6 @@ struct FileSeen {
 fn run_file_sweep_once(cx: &mut gpui::TestAppContext) -> FileSeen {
     let _g = crate::tests::BINDER_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     pyrun::set_work_dir(None);
-    let keep_ai = ui::ai::backend();
     let (win, c) = setup(cx);
     let mut seen = FileSeen::default();
     let items = with(&win, &c, cx, |this, _, _| this.file_menu());
@@ -761,7 +755,6 @@ fn run_file_sweep_once(cx: &mut gpui::TestAppContext) -> FileSeen {
         });
         seen.picks.push(key);
     }
-    ui::ai::set_backend(keep_ai);
     pyrun::set_work_dir(None);
     seen
 }

@@ -354,49 +354,6 @@ pub fn private_tmp() -> PathBuf {
     .clone()
 }
 
-/// Why [`write_agent_macro`] did not write.
-#[derive(Debug)]
-pub enum AgentMacroErr {
-    /// A file with this name is already there and this process did not write it
-    Exists,
-    Io(std::io::Error),
-}
-
-/// Paths of the `.py` files that agent macros wrote in this process.
-fn agent_macro_paths() -> &'static std::sync::Mutex<std::collections::HashSet<PathBuf>> {
-    static SET: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<PathBuf>>> =
-        std::sync::OnceLock::new();
-    SET.get_or_init(Default::default)
-}
-
-/// Writes the visible `.py` of an agent macro next to the document.
-///
-/// A file this process wrote earlier (the model fixing and re-running its own
-/// macro) is overwritten. Any other existing entry is never touched: the file is
-/// created with `create_new`, so a file of the user's (or a link) makes this
-/// return [`AgentMacroErr::Exists`].
-pub fn write_agent_macro(path: &std::path::Path, code: &[u8]) -> Result<(), AgentMacroErr> {
-    use std::io::Write;
-    let mine = agent_macro_paths().lock().unwrap_or_else(|e| e.into_inner()).contains(path);
-    let r = if mine {
-        std::fs::write(path, code)
-    } else {
-        std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(path)
-            .and_then(|mut f| f.write_all(code))
-    };
-    match r {
-        Ok(()) => {
-            agent_macro_paths().lock().unwrap_or_else(|e| e.into_inner()).insert(path.to_path_buf());
-            Ok(())
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Err(AgentMacroErr::Exists),
-        Err(e) => Err(AgentMacroErr::Io(e)),
-    }
-}
-
 /// Non-recursive create: fails when the path already exists.
 fn create_private_dir(p: &std::path::Path) -> std::io::Result<()> {
     #[cfg(unix)]
@@ -511,8 +468,7 @@ pub fn binder_binds(
 }
 
 /// The Command for running a Python script of a binder **inside the sandbox**;
-/// None when no sandbox can be built. An agent's automatic run needs this form
-/// (code an AI wrote does not run outside the sandbox).
+/// None when no sandbox can be built.
 ///
 /// `extra_rw` is for places outside the binder that must be writable (the
 /// folder of the socket of one macro run). The environment variable `OFFICEWORK_BINDER` tells
@@ -534,40 +490,6 @@ pub fn binder_command_caged(
         c.env("OFFICEWORK_BINDER", b);
     }
     Some(c)
-}
-
-/// One word of a `/bin/sh` command line in single quotes (a `'` inside becomes
-/// `'\''`).
-pub fn sh_quote(s: &std::ffi::OsStr) -> String {
-    format!("'{}'", s.to_string_lossy().replace('\'', "'\\''"))
-}
-
-/// Renders a command as the text of a `/bin/sh` command line:
-/// `exec env -i K='V' ... 'program' 'arg' ...`, every word in single quotes
-/// (a `'` inside becomes `'\''`).
-///
-/// It is only right for a command whose environment was cleared, like the
-/// sandbox command of [`binder_command_caged`]: `env -i` drops everything the
-/// shell has, and the variables set on the command are the only ones passed.
-/// For a command that inherits the environment it would lose that inheritance.
-pub fn command_as_sh(cmd: &std::process::Command) -> String {
-    let q = sh_quote;
-    let mut out = String::from("exec env -i");
-    for (k, v) in cmd.get_envs() {
-        if let Some(v) = v {
-            out.push(' ');
-            out.push_str(&k.to_string_lossy());
-            out.push('=');
-            out.push_str(&q(v));
-        }
-    }
-    out.push(' ');
-    out.push_str(&q(cmd.get_program()));
-    for a in cmd.get_args() {
-        out.push(' ');
-        out.push_str(&q(a));
-    }
-    out
 }
 
 /// Like [`binder_command_caged`], but a plain Python where no sandbox can be
@@ -1955,44 +1877,6 @@ mod venv_tests {
 #[cfg(test)]
 mod cage_tests {
     use super::*;
-
-    #[test]
-    #[cfg(unix)]
-    fn command_as_sh_quotes_every_word() {
-        let mut c = std::process::Command::new("/usr/bin/pro gram");
-        c.env_clear();
-        c.env("A", "it's");
-        c.env("B", "x y");
-        c.args(["a b", "c'd", "$HOME;`x`"]);
-        let sh = command_as_sh(&c);
-        assert!(sh.starts_with("exec env -i "), "{sh}");
-        assert!(sh.contains("A='it'\\''s'"), "{sh}");
-        assert!(sh.contains("B='x y'"), "{sh}");
-        assert!(sh.ends_with("'/usr/bin/pro gram' 'a b' 'c'\\''d' '$HOME;`x`'"), "{sh}");
-        // The shell reads it back as the same words
-        let out = std::process::Command::new("/bin/sh")
-            .arg("-c")
-            .arg(command_as_sh(std::process::Command::new("/usr/bin/printf").env_clear().args(["%s|", "a b", "c'd", "$HOME;`x`"])))
-            .output()
-            .unwrap();
-        assert_eq!(String::from_utf8_lossy(&out.stdout), "a b|c'd|$HOME;`x`|");
-    }
-
-    #[test]
-    fn agent_macro_never_overwrites_a_foreign_file() {
-        let d = private_tmp().join("agent-macro-test");
-        std::fs::create_dir_all(&d).unwrap();
-        let theirs = d.join("json.py");
-        std::fs::write(&theirs, "mine").unwrap();
-        assert!(matches!(write_agent_macro(&theirs, b"x"), Err(AgentMacroErr::Exists)));
-        assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "mine");
-        // A new name is written, and the same name can be written again
-        let ours = d.join("fresh.py");
-        write_agent_macro(&ours, b"one").unwrap();
-        write_agent_macro(&ours, b"two").unwrap();
-        assert_eq!(std::fs::read_to_string(&ours).unwrap(), "two");
-        let _ = std::fs::remove_dir_all(&d);
-    }
 
     #[test]
     fn private_tmp_is_one_private_folder() {

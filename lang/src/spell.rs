@@ -1,4 +1,4 @@
-//! 英語の綴り検査 — **辞書でやる。モデルは使わない。GPU も要らない。**
+//! English spelling check by a dictionary.
 //!
 //! ここが日本語との分かれ目で、この製品の主張そのものでもある。
 //!
@@ -9,9 +9,8 @@
 //! 辞書引きでは「以外」に何の問題も見つからない — 正しい語だから。
 //! ふりがなも同じで、「後」がどう読まれるかは辞書には書けない(文脈で変わる)。
 //!
-//! **道具を使い分けるのが正しい。** 英語に大型モデルを回すのは無駄で、
-//! 日本語に辞書を回すのは無力。同じ画面(レビュー > 校正)に出しつつ、
-//! 中身は本文の言語で振り分ける。
+//! The two are shown in the same place (Review > Proofing), and the tool is
+//! chosen by the language of the text.
 //!
 //! 返すものは日本語側と同じ形 — **順に並んだ候補**。断定はしない。
 
@@ -221,7 +220,7 @@ pub enum Lang {
 /// 仮名か漢字が1文字でもあれば日本語として扱う。
 ///
 /// 日本語の文書に英単語が混ざるのは普通なので、**多数決にしない**。
-/// 混在文では日本語側(モデル)に回し、英語の語だけ辞書でも見る。
+/// A mixed text is treated as Japanese, and its English words are also checked by the dictionary.
 pub fn lang_of(text: &str) -> Lang {
     let mut latin = false;
     for c in text.chars() {

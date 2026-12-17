@@ -111,10 +111,6 @@ pub(crate) mod menu_run_tests {
         "macros-record",
     ];
 
-    /// AI の宛先は共有の設定(~/.config/aiseed-office/ai.txt)。触る試験が並走すると
-    /// 保存と復元が交錯して稀に落ちるので、同時には走らせない
-    pub(crate) static AI_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
     /// **4つの一覧が開いて畳める**(2026-08-22 に旗4つを鍵1つにした)。
     ///
     /// 前は bool が4つあり、開くたびに残り3つを倒す行が要りました。
@@ -132,60 +128,6 @@ pub(crate) mod menu_run_tests {
             assert!(this.terminal.is_some(), "シェルが起きない: {}", this.status);
             this.run_cmd("terminal", cx);
             assert!(!this.terminal_open && this.terminal.is_some(), "閉じてもシェルは残す");
-        });
-    }
-
-    /// **Claude Code が直したファイルは、読み直して1手で入る**(2026-09-08)。
-    /// 道具は渡さず、作業フォルダの .adoc を Claude Code 自身の Edit で直させる形
-    #[gpui::test]
-    fn a_file_edited_by_claude_code_lands_as_one_undo_step(cx: &mut gpui::TestAppContext) {
-        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
-        w.update(cx, |this, _cx| {
-            let (d, _) = kumihan::adoc::parse_full("= 報告\n\n== 概況\n\n受注は3件。\n").unwrap();
-            this.set_doc(d);
-            let path = this.agent_file_write().unwrap();
-            assert!(path.ends_with("document.adoc"), "the work file has a fixed name: {path:?}");
-            let text = std::fs::read_to_string(&path).unwrap();
-            assert!(text.contains("受注は3件"), "文書がファイルに写らない: {text}");
-            // 変わっていなければ何もしない
-            let before = this.undo_stack.len();
-            this.agent_file_reload();
-            assert_eq!(this.undo_stack.len(), before);
-            // Claude Code が直した(ここでは手で書き替える)
-            std::fs::write(&path, text.replace("3件", "4件")).unwrap();
-            this.agent_file_reload();
-            assert!(this.doc.body_text().contains("受注は4件"), "直しが入らない: {}", this.doc.body_text());
-            assert_eq!(this.undo_stack.len(), before + 1, "控えは1回");
-            this.undo_step();
-            assert!(this.doc.body_text().contains("受注は3件"), "Ctrl+Z で戻らない");
-            // 読めない字は入れず、そう言う
-            std::fs::write(&path, "|===\n|閉じない表\n").unwrap();
-            this.agent_file_reload();
-            assert!(this.doc.body_text().contains("受注は3件"));
-            assert!(this.ai_chat_log.iter().any(|r| matches!(r, ChatRow::Tool(t, false) if t.contains("AsciiDoc"))), "断りが出ない");
-        });
-    }
-
-    /// The work file of a conversation with Claude Code lies in a folder of its
-    /// own, not in the settings folder, and a new conversation gets a new folder.
-    /// The removal when the `ClaudeCode` is dropped is tested in the `agent`
-    /// crate (`a_fake_claude_round_trips_through_stdin_and_stdout`); here the
-    /// folder is removed by forgetting the file before a child was started.
-    #[gpui::test]
-    fn the_work_file_of_claude_code_lies_in_a_private_folder_of_the_conversation(cx: &mut gpui::TestAppContext) {
-        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
-        w.update(cx, |this, _cx| {
-            let first = this.agent_file_write().unwrap();
-            assert!(!first.starts_with(pyrun::config_dir()), "{first:?}");
-            let dir = first.parent().unwrap().to_path_buf();
-            // The later rounds of the conversation reuse the folder
-            assert_eq!(this.agent_file_write().unwrap(), first);
-            this.agent_forget_file();
-            assert!(this.agent_file.is_none() && this.agent_conv.is_none());
-            assert!(!dir.exists(), "the folder of a conversation that did not start is removed");
-            let second = this.agent_file_write().unwrap();
-            assert_ne!(second.parent(), Some(dir.as_path()), "a new conversation, a new folder");
-            this.agent_forget_file();
         });
     }
 
@@ -342,9 +284,6 @@ pub(crate) mod menu_run_tests {
 
     #[gpui::test]
     fn every_button_runs_without_panicking(cx: &mut gpui::TestAppContext) {
-        let _ai = AI_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        // AI の宛先は覚える設定なので、試験で変えたら戻す
-        let keep_ai = ui::ai::backend();
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         for tab in ui::ribbon::WRITER {
             for cmd in tab.cmds {
@@ -368,7 +307,6 @@ pub(crate) mod menu_run_tests {
                 });
             }
         }
-        ui::ai::set_backend(keep_ai);
     }
 
     /// 押すと入切するボタンは、2回押すと元に戻る(1手で戻せる方針)
@@ -412,8 +350,6 @@ pub(crate) mod menu_run_tests {
             .collect();
         files.sort();
         assert!(!files.is_empty(), "見本が無い: {}", dir.display());
-        let _ai = AI_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let keep_ai = ui::ai::backend();
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         for f in files {
             w.update(cx, |this, _| this.open(f.clone()));
@@ -435,7 +371,6 @@ pub(crate) mod menu_run_tests {
                 }
             }
         }
-        ui::ai::set_backend(keep_ai);
     }
 
     /// **押した結果が本当に文書に出るか。** status だけ見ても
@@ -572,51 +507,20 @@ pub(crate) mod menu_run_tests {
         });
     }
 
-    /// AI は**宛先が使えないときに正直に断る**(黙って空にしない)。
-    /// 実際にモデルへ繋ぐ試験はしない(手元に居るとは限らないので)。
-    ///
-    /// **ふりがなでは見られなくなりました**(2026-08-20)。辞書で振るように
-    /// したので、宛先が無くてもふりがなは通ります。残っている AI の仕事は
-    /// マクロを書く分だけなので、そちらで見ます
-    #[gpui::test]
-    fn ai_gives_a_reason_when_there_is_no_target(cx: &mut gpui::TestAppContext) {
-        let _ai = AI_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let keep = ui::ai::backend();
-        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
-        ui::ai::set_backend(ui::ai::Backend::ClaudeApi);
-        if ui::ai::ready(ui::ai::Backend::ClaudeApi).is_err() {
-            w.update(cx, |this, cx| {
-                this.set_doc(Document::plain("本文です。"));
-                this.ai_go(crate::AiJob::Ask("並べ替える".into()), cx);
-                let st = this.status.to_string();
-                assert!(st.starts_with("AI:"), "断りの言葉が出ない: {st}");
-                assert!(!this.ai_busy, "断ったのに考え中のまま");
-            });
-        }
-        ui::ai::set_backend(keep);
-    }
-
-    /// **ふりがなは辞書で振る**(2026-08-20 発注者「取り敢えずは辞書で」)。
-    /// 宛先が無くても通り、外にも出ません。
-    /// 辞書の無い機械では、いままでどおりモデルに回ります(その場合は飛ばす)
+    /// Furigana comes from the MeCab dictionary and nothing leaves the machine.
+    /// A machine without the dictionary skips this test.
     #[gpui::test]
     fn furigana_works_from_the_dictionary_without_a_target(cx: &mut gpui::TestAppContext) {
         if !ui::dict::available() {
             return;
         }
-        let _ai = AI_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let keep = ui::ai::backend();
-        ui::ai::set_backend(ui::ai::Backend::ClaudeApi);
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         w.update(cx, |this, cx| {
             this.set_doc(Document::plain("路地を歩く。"));
             this.run_cmd("ai-furigana", cx);
             let st = this.status.to_string();
             assert!(st.contains("ふりがな"), "ふりがなの報せが出ない: {st}");
-            assert!(!st.starts_with("AI:"), "辞書があるのにモデルへ回った: {st}");
-            assert!(!this.ai_busy, "辞書なのに考え中のまま");
         });
-        ui::ai::set_backend(keep);
     }
 
     /// 記入欄(フォーム)は押した種類の欄が本当に入る
@@ -735,44 +639,6 @@ pub(crate) mod menu_run_tests {
             this.run_cmd("form-name", cx);
             assert!(!this.sd_open, "欄が無いのにパネルが開く");
         });
-    }
-}
-
-#[cfg(test)]
-mod ruby_mark_tests {
-    use crate::strip_ruby_marks;
-
-    #[test]
-    fn unwrapping_ruby_yields_positions_and_readings() {
-        let (plain, rubies) = strip_ruby_marks("今日は|組版《くみはん》の話。", 0);
-        assert_eq!(plain, "今日は組版の話。");
-        assert_eq!(rubies.len(), 1);
-        let (r, yomi) = &rubies[0];
-        assert_eq!(yomi, "くみはん");
-        assert_eq!(&plain[r.clone()], "組版", "位置がずれている");
-    }
-
-    #[test]
-    fn a_full_width_vertical_bar_is_accepted() {
-        let (plain, rubies) = strip_ruby_marks("｜漢字《かんじ》です", 0);
-        assert_eq!(plain, "漢字です");
-        assert_eq!(rubies[0].1, "かんじ");
-    }
-
-    #[test]
-    fn the_position_is_measured_from_the_start_of_the_target() {
-        let (_, rubies) = strip_ruby_marks("|漢字《かんじ》", 100);
-        assert_eq!(rubies[0].0.start, 100, "base が効いていない");
-    }
-
-    #[test]
-    fn broken_notation_does_not_lose_the_text() {
-        for src in ["|語《よみ", "ただの|棒", "《よみ》だけ", "|"] {
-            let (plain, _) = strip_ruby_marks(src, 0);
-            for c in src.chars().filter(|c| !"|｜".contains(*c)) {
-                assert!(plain.contains(c), "字が落ちた: {src} → {plain}");
-            }
-        }
     }
 }
 
@@ -1515,7 +1381,7 @@ mod undo_coverage_tests {
         this.pw_open = false; this.file_field = None; this.find_open = false;
         this.hf_edit = None; this.cmt_edit = false; this.wm_edit = false;
         this.bm_open = false; this.url_open = false; this.fm_field = None;
-        this.rb_open = false; this.sd_open = false; this.ai_open = false;
+        this.rb_open = false; this.sd_open = false;
         this.chat_open = false; this.tool = None;
         this.relayout();
         this.ed.move_to(0, false);
@@ -1527,8 +1393,11 @@ mod undo_coverage_tests {
     fn do_not_press(id: &str) -> bool {
         // 窓を開ける物(試験では返ってこない)。理由は menu_run_tests と同じ
         super::menu_run_tests::DIALOG.contains(&id)
+            // Runs an outside program (MeCab), so its result depends on the machine; see
+            // `furigana_works_from_the_dictionary_without_a_target`
+            || id == "ai-furigana"
             // 外の世界に出る物
-            || id.starts_with("ai-") || id.starts_with("plug-")
+            || id.starts_with("plug-")
             // 取り消しそのもの・クリップボード・校正
             || matches!(id, "undo" | "redo" | "copy" | "cut" | "paste" | "spell")
     }
@@ -1929,7 +1798,6 @@ mod marker_tests {
                 this.hist_open = false;
                 this.pw_open = false;
                 this.sd_open = false;
-                this.ai_open = false;
                 this.rb_open = false;
                 this.eq_open = false;
                 this.chat_open = false;

@@ -129,7 +129,6 @@ impl Writer {
             || self.hist_open
             || self.pw_open
             || self.sd_open
-            || self.ai_open
             || self.rb_open
             || self.eq_open
             || self.chat_open
@@ -338,7 +337,7 @@ impl Writer {
         "open", "pdf", "replace", "selectall", "copy", "wordcount", "spell", "zoom", "sp-zoom", "zoom-in",
         "zoom-out", "zoom100", "fit-page", "fit-width", "multipage", "printview", "darkmode",
         "ui-bigger", "ui-smaller", "show-toolbar", "show-statusbar", "show-left", "show-right",
-        "nav", "terminal", "ruler", "hidenchars", "line-numbers", "co-showcomment", "ai-where",
+        "nav", "terminal", "ruler", "hidenchars", "line-numbers", "co-showcomment",
         "review-view", "review-prev", "review-next", "macros",
     ];
 
@@ -1583,17 +1582,9 @@ impl Writer {
                 self.status = ui::tf!("colour_scheme_applied_headings", name, n)
                 .into();
             }
-            // ---- AI(モデルに任せる変換と生成の道具箱)----
-            // 宛先は人が選ぶ。押すたびに 手元 → Claude Agent → Claude(API)
-            // **ふりがなだけ残す。** 会話が入れるのは素の字で、ルビの
-            // 書式は付けられない — ここは AI タブを廃したあとも要る仕事
-            // (置き場はホームの「ルビ」の隣。2026-08-15)
-            // **辞書で振ります**(2026-08-20 発注者「取り敢えずは辞書で
-            // いきましょう」)。外に出ず、待ちもありません。
-            // 辞書が無い機械では、いままでどおりモデルに頼みます
             "ai-furigana" => {
                 if !self.furigana_by_dict() {
-                    self.ai_go(AiJob::Furigana, cx);
+                    self.status = ui::t!("furigana_needs_mecab").into();
                 }
             }
             // 表示(本家の表示タブ)。見え方だけを変える — 文書は変わらない

@@ -10,16 +10,13 @@
 
 /// 日本語まわりの中身は `kotoba` にある(gpui を知らない層)。
 /// ここから再輸出して、アプリ側の呼び出しは変えない。
-pub use lang::ja::{dict, furigana, proof};
+pub use lang::ja::{dict, furigana};
 pub use lang::{check, spell, Language, Target};
-pub use lang::model::Endpoint;
 /// 共通の命令(同じ id は同じ場所で捌く)
 pub mod appcmd;
 /// リボンのタブの行(文章と表で1本)
 /// ファイルのページの項目(表で持つ。段8 の1)
 pub mod filemenu;
-/// エージェントのパネルの描き(文章の画面と表計算で1つ)
-pub mod agentpanel;
 /// フォルダの中身の一覧(文章と表で1本)
 pub mod filelist;
 pub mod tabrow;
@@ -53,7 +50,6 @@ pub mod colordlg;
 pub mod symboldlg;
 /// Ribbon widgets: large and small buttons, check box, styles gallery, collapsing card
 pub mod ribbonw;
-pub use lang::ai;
 pub use lang::i18n::{language, language_label, languages, tr, tr_dyn, trf};
 
 /// **言語を、文言とエンジンの両方に効かせる。**
@@ -516,8 +512,8 @@ pub fn open_listed_file(path: &std::path::Path) -> String {
             let _ = open_outside(&dir.display().to_string());
         }
         return match path.extension().and_then(|e| e.to_str()) {
-            Some(e) => tf!("not_opened_kind", format!(".{e}")).to_string(),
-            None => t!("not_opened_no_ext").to_string(),
+            Some(e) => crate::tf!("not_opened_kind", format!(".{e}")).to_string(),
+            None => crate::t!("not_opened_no_ext").to_string(),
         };
     }
     match open_outside(&path.display().to_string()) {
@@ -600,54 +596,19 @@ pub fn toggle_math_autocorrect(cur: bool, persist: bool) -> (bool, String) {
     (next, msg.to_string())
 }
 
-/// **設定の面の「見るだけ」の行**(2026-08-20 発注者「双方でできるように
-/// したいです」)。
+/// The read-only rows of the Advanced settings page: the environment variables
+/// and the identity. Pressing them changes nothing.
 ///
-/// 環境変数と宛先の**いまの姿を見せるだけ**で、押しても変わりません。
-/// 前は writer と calc に**同じ7行がそのまま写して**ありました。
+/// Returns (heading, current value). The layout and the colours belong to the
+/// screen, so they are not decided here.
 ///
-/// 返すのは (見出し, いまの値)。並べ方と色は画面の物なので、
-/// ここでは決めません。
-///
-/// `identity` は名乗り(ロック・チャット・署名)。`ops` の物なので**呼ぶ側が
-/// 渡します** — `ui` は `ops` に依存しません(層の向きを崩さない)。
+/// `identity` is the name used for locks, chat and signing. It belongs to `ops`,
+/// so the caller passes it (`ui` does not depend on `ops`).
 pub fn env_rows(identity: &str) -> Vec<(String, String)> {
-    let dest = {
-        let ep = Endpoint::default();
-        format!(
-            "{}({})",
-            ep.shown(),
-            if ep.is_local() { crate::t!("stays_machine") } else { crate::t!("leaves_machine") }
-        )
-    };
-    // **使えないなら理由を出す**(押してみるまで分からない、にしない)。
-    // 鍵そのものは出しません — 有る無しだけ。
-    // **手元のモデルだけは「使えます」と言わない** — 繋がるか確かめずに
-    // 言えば嘘になります
-    let is_usable = {
-        let b = ai::backend();
-        match ai::ready(b) {
-            _ if b == ai::Backend::Local => {
-                crate::t!("unknown_until_ask_connects").to_string()
-            }
-            Ok(()) => crate::t!("usable").to_string(),
-            Err(e) => e,
-        }
-    };
     vec![
-        (crate::t!("usable_right_now").to_string(), is_usable),
-        (
-            crate::t!("ai_model_jo_ai").to_string(),
-            std::env::var("JO_AI_MODEL").unwrap_or_else(|_| crate::t!("destination_default").into()),
-        ),
         (
             crate::t!("font_office_font").to_string(),
             std::env::var("OFFICE_FONT").unwrap_or_else(|_| crate::t!("follows_document").into()),
-        ),
-        (crate::t!("local_model_destination").to_string(), dest),
-        (
-            crate::t!("how_set_destination").to_string(),
-            crate::t!("ai_url_ai_model").to_string(),
         ),
         (
             crate::t!("python_path").to_string(),

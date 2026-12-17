@@ -55,7 +55,7 @@ mod chartgal;
 // RPC は**ユニックスソケットが設計**(この機械の中だけ・ネイティブファースト)。
 // Windows ではソケットを開かない(`rpc::start` だけが `#[cfg(unix)]`)。
 // **モジュールごと外してはいけない** — `impl ops::Host for Calc` がここに
-// あり、パネルのエージェント(agent::DirectHost)がどの OS でも使う。
+// あり、ソケットの捌き手(ops::handle)がどの OS でも使う。
 // 2026-09-06、app-v0.1.0-alpha.1 の Windows の組みで「Calc: ops::Host が
 // 無い」と落ちて分かった(writer は前から同じ形)
 /// 受け口(JSON 1行)。捌き手の本体は ops::handle
@@ -688,57 +688,17 @@ pub struct Calc {
     /// *ファイルには残しません。* その時の値を見た結果なので、開き直したら
     /// もう一度押す物です。
     dv_marks: Vec<(usize, Pos)>,
-    /// AI に頼み中(終わるまで次の頼みは断る)
-    ai_busy: bool,
-    /// **左パネル(会話)と右パネル(セルの設定)**(2026-08-15 発注者
-    /// 「左右のパネルを整備して、AI も使えるように」)。
-    /// リボンの表示タブの「左パネル」「右パネル」で開け閉めする
+    /// The left panel (search and comments) and the right panel (cell settings).
+    /// The View tab of the ribbon opens and closes them
     pub(crate) left_open: bool,
     pub(crate) right_open: bool,
-    /// 会話のやりとり。**画面だけの物** — ブックには載らない
-    /// (データとプログラムを分ける、の決めのまま)
-    pub(crate) chat_log: Vec<ChatRow>,
-    /// 会話の入力欄
-    pub(crate) chat_in: Editor,
-    /// 会話の入力欄に焦点があるか(打鍵をそちらへ回す)
-    pub(crate) chat_focus: bool,
-    /// エージェントの対話(ループの骨は agent クレート)。
-    /// None = まだ話していない。新しい会話で捨てて作り直す
-    pub(crate) agent: Option<agent::Agent>,
-    /// agent の記録のうち、会話の欄へ写した数
-    pub(crate) agent_shown: usize,
-    /// モデルの状態(4語で出す — 設計の決め 2026-09-02)
-    pub(crate) agent_state: AgentState,
-    /// 途中の道具呼びの列(先頭が今の1つ)。マクロや保存の確認のように
-    /// **裏や人に跨る道具**の間、続きをここで持つ
-    pub(crate) agent_calls: Vec<lang::model::ToolCall>,
-    /// 道具 save の確認待ち(呼びと、渡された path)。保存は人の確認が
-    /// 要る — 確認を取る3つ(保存・削除・外への送信)の1つ目
-    pub(crate) agent_save: Option<(lang::model::ToolCall, Option<String>)>,
-    /// 宛先「Claude Code」の子プロセス(1つの会話 = 1つのプロセス。
-    /// `agent::claude_code`)。他の宛先では None
-    pub(crate) agent_cc: Option<agent::claude_code::ClaudeCode>,
-    /// The conversation of `agent_cc` runs where no sandbox exists: Claude Code
-    /// runs nothing and only writes a macro for the macros dialog
-    pub(crate) agent_cc_macro_only: bool,
     /// **端末のパネル**(表示 > ターミナル。2026-09-08)
     pub(crate) terminal: Option<gpui::Entity<term::TermView>>,
     pub(crate) terminal_open: bool,
     pub(crate) terminal_focus: bool,
-    /// **受け口から起こしたマクロ**(`Host::macro_start`。パネルから起こした
-    /// officework-mcp の run_macro が通る道)。番号で引き、終わった物の結果も
-    /// 置いておく(同じ番号を何度聞かれても同じ答え)
-    pub(crate) macro_jobs: std::collections::HashMap<u64, state::MacroJob>,
-    pub(crate) macro_next: u64,
-    /// **宛先を選んでいる最中の一覧**(2026-09-04 発注者「AI model を
-    /// 自由に設定」)。開くときに1度だけ作ります(港を叩くため)
-    pub(crate) agent_picking: Option<Vec<face::settings::AiDest>>,
     /// **Python を選んでいる最中の候補**(2026-09-04 発注者「デフォルトは、
     /// プロジェクトディレクトリーの .venv にして」)。開くときに1度だけ探します
     pub(crate) py_picking: Option<Vec<std::path::PathBuf>>,
-    /// **宛先を直している最中か**(2026-09-04 発注者「AI model を自由に
-    /// 設定」)。詳細設定で「AI の宛先」を押している間だけ、書いた行が並びます
-    pub(crate) ai_editing: bool,
     /// 右パネルのいまの面(0=セルの設定 1=図形と画像)
     /// **人が選んだフォルダ。** ファイルの置き場より強く見ます(2026-08-26)
     pub(crate) chosen_folder: Option<PathBuf>,
@@ -848,9 +808,6 @@ impl HasEditor for Calc {
                 _ => &mut self.sp.find,
             };
         }
-        if self.chat_focus {
-            return &mut self.chat_in;
-        }
         match &mut self.prompt {
             Some((_, ed)) => ed,
             None => &mut self.input,
@@ -894,9 +851,6 @@ impl HasEditor for Calc {
         }
         if self.sp_focus {
             return self.sp_editor_ref();
-        }
-        if self.chat_focus {
-            return &self.chat_in;
         }
         match &self.prompt {
             Some((_, ed)) => ed,
@@ -1004,18 +958,6 @@ impl PropKind {
     }
 }
 
-/// 会話の1行。人・エージェント・道具呼びの控え。
-///
-/// **2026-08-15、9つの動詞を廃した**(発注者「いまの AI のボタンは全部
-/// 要らない」「会話形式にして、書類を修正できるように」)。
-/// **2026-09-02、変更案(Python を人が押して走らせる形)も廃した** —
-/// エージェントが道具でブックを直接読み書きし、書き替えは1手として
-/// 入って Ctrl+Z で戻る(docs/sekkei/agent.ja.adoc「対話の画面の決め」)。
-/// **やりとりの1行と、モデルの状態は [`ui::agentpanel`] の物**
-/// (2026-09-04。agent.ja.adoc の段10)。文章の画面にも同じパネルを
-/// 付けるので、型も描きも1つにしました。名前はここから使えます
-pub(crate) use ui::agentpanel::{AgentState, Chat as ChatRow};
-
 /// **アプリを起動する。** `main.rs` はこれを呼ぶだけです
 /// (2026-08-19 に切り出しました。1つのウィンドウに表と文章の両方を
 /// 載せるには、バイナリではなくライブラリである必要があります)。
@@ -1070,14 +1012,10 @@ pub fn run() {
         // The shared key table plus calc's own, with key.* in settings.toml on top. Lines that
         // could not be read are reported in the status bar after startup (ui::key_warnings, so
         // nothing is dropped silently).
-        // Move the AI endpoint written in the settings file into an environment variable (once
-        // at startup). **The environment variable wins** — an override already in place is
-        // left alone.
         // **Pass the current language to the engine** (2026-08-26). The default font and size
         // depend on the language, so forgetting this makes it come out with the Japanese
         // defaults.
         ui::init_language();
-        ui::settings::ai_env_from_settings();
         cx.bind_keys(ui::bindings_for("calc", "jo_sheet"));
         // **JO_KEYLOG=1 で打鍵と行き先を書き出す。** 「鍵が束縛に届いた」と
         // 「受け口が動いた」は別物で、前者だけ見て入れたつもりになると

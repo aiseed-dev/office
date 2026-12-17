@@ -589,7 +589,6 @@ impl Writer {
                 kumihan::adoc::ImageFrom::Network => ui::t!("image_from_network"),
                 kumihan::adoc::ImageFrom::Web => ui::t!("image_from_web"),
             }),
-            // **AI の宛先**(2026-08-15 発注者)。表の画面と同じ形です
             // **使う Python は人が選べます**(2026-09-04 発注者「自由に環境が
             // 選択できるのがいい」)。同梱はやめたので、機械にある物か、
             // 開いているフォルダの `.venv` を使います。
@@ -598,58 +597,14 @@ impl Writer {
             // フォルダの `.venv` です(いちばん上)
             OptRow::one(ui::t!("python_location"), "set-python",
                         pyrun::find_python().display().to_string()),
-            // **宛先の一覧は設定のファイルが正本**(2026-09-04 発注者
-            // 「AI model を自由に設定」)。ここに出るのは `[[ai]]` に**書いた
-            // 行だけ**です — 鍵の環境変数から見つけた提供元と、動いている
-            // 手元のモデルは自動で並ぶので、消す物がありません
-            OptRow::one(ui::t!("ai_destination"), "set-ai",
-                        ui::ai::backend().label().to_string()).gap(),
         ];
-        // **見るだけの7行は ui::env_rows の1本**(2026-08-20)。
-        // 鍵そのものは出しません。手元のモデルだけは「使えます」と言いません
-        // (繋がるか確かめずに言えば嘘になります)
-        rows.extend(ui::env_rows(&lock_identity()).into_iter().map(|(k, v)| OptRow::view(k, v)));
-        // **書いた宛先を並べます**(押している間だけ)。消すのはここから、
-        // 足す・直すは設定のファイルを開いて書きます — 名前・URL・モデル名・
-        // 鍵の環境変数の4つを1つの窓で打たせるより、**書いてある物を
-        // そのまま見せる**方が分かります(アプリ自身が文書エディタです)
-        if self.ai_editing {
-            let mine = face::settings::parse_ai_list(
-                &std::fs::read_to_string(ui::settings::path()).unwrap_or_default(),
-            );
-            let at = rows.iter().position(|r| {
-                matches!(r.cells.first(),
-                         Some(ui::filemenu::OptCell::Button { id, .. }) if id == "set-ai")
-            });
-            if let Some(at) = at {
-                let mut k = 1;
-                if mine.is_empty() {
-                    rows.insert(at + k, OptRow::view("", ui::t!("ai_list_empty_write_settings")));
-                    k += 1;
-                }
-                for (i, d) in mine.iter().enumerate() {
-                    rows.insert(
-                        at + k + i,
-                        OptRow::one(
-                            format!("{}  {}", d.name, if d.model.is_empty() { d.url.clone() } else { d.model.clone() }),
-                            format!("ai-del:{i}"),
-                            ui::t!("delete").to_string(),
-                        ),
-                    );
-                }
-                rows.insert(
-                    at + k + mine.len(),
-                    OptRow::one(
-                        ui::t!("settings_file"),
-                        "ai-open-settings",
-                        ui::t!("open").to_string(),
-                    ),
-                );
-            }
-        }
+        // The read-only rows come from `ui::env_rows`. The first one has a space before it
+        rows.extend(ui::env_rows(&lock_identity()).into_iter().enumerate().map(|(i, (k, v))| {
+            let row = OptRow::view(k, v);
+            if i == 0 { row.gap() } else { row }
+        }));
         // **見つかった Python を、その行のすぐ下に並べます**(押している間だけ)。
         //
-        // 下にまとめて足すと「AI の宛先」の後に出て、何の一覧か分かりません。
         // いま使っている物には ● を付けます — **道は正して比べます**
         // (`find_python` は綴りからの相対の道を返すことがあります)
         if let Some(cands) = &self.py_picking {
@@ -759,41 +714,6 @@ impl Writer {
                     }
                 }
                 self.py_picking = None;
-            }
-            // **押すと、書いた宛先が並びます**(消す・設定のファイルを開く)
-            "set-ai" if !self.ai_editing => {
-                self.ai_editing = true;
-            }
-            "set-ai" if self.ai_editing => {
-                self.ai_editing = false;
-            }
-            id if id.starts_with("ai-del:") => {
-                let mut mine = face::settings::parse_ai_list(
-                    &std::fs::read_to_string(ui::settings::path()).unwrap_or_default(),
-                );
-                if let Ok(i) = id["ai-del:".len()..].parse::<usize>() {
-                    if i < mine.len() {
-                        let na = mine.remove(i).name;
-                        self.status = match face::settings::set_ai_list(&mine) {
-                            Ok(()) => ui::tf!("ai_destination_deleted", na).into(),
-                            Err(e) => e.into(),
-                        };
-                    }
-                }
-            }
-            // **足す・直すは設定のファイルを開いて書きます。** 名前・URL・
-            // モデル名・鍵の環境変数の4つを窓で打たせるより、書いてある物を
-            // そのまま見せる方が分かります(アプリ自身が文書エディタです)
-            "ai-open-settings" => {
-                let p = ui::settings::path();
-                if !p.exists() {
-                    if let Some(d) = p.parent() {
-                        let _ = std::fs::create_dir_all(d);
-                    }
-                    let _ = std::fs::write(&p, ui::filemenu::AI_EXAMPLE);
-                }
-                self.open_request = Some(p);
-                self.ai_editing = false;
             }
             // 見るだけの行は押せません(押せる物だけが id を持ちます)
             _ => {}

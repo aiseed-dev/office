@@ -296,7 +296,6 @@ _元は英語版(link:../../en/commands/README.adoc[README.adoc])です。こち
 * link:左パネル/見出し.adoc[見出し]
 * link:左パネル/コメント.adoc[コメント]
 * link:左パネル/検索.adoc[検索]
-* link:左パネル/エージェントパネル.adoc[エージェントパネル]
 
 == 右パネル
 

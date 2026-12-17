@@ -245,6 +245,10 @@ fn app_keys() -> BTreeSet<String> {
             }
         }
     }
+    // The ribbon button `ai-furigana` is the program's own button. ui/gen_ribbon_locale.py takes
+    // its label from the first key whose English text is "Furigana", which is this one, so the
+    // key is in use although no source file names it.
+    out.insert("furigana".to_string());
     assert!(out.len() > 500, "鍵の取り出しが壊れています(いま {} 句)", out.len());
     out
 }

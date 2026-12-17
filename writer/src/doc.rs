@@ -1,4 +1,4 @@
-//! **文書とファイル。** 開く・保存・版・チャット・AI・記入欄。
+//! **文書とファイル。** 開く・保存・版・チャット・記入欄。
 
 use crate::*;
 
@@ -44,7 +44,7 @@ pub(crate) fn macro_command(
     let py_path = dir.join("run.py");
     std::fs::write(&py_path, script).map_err(|e| e.to_string())?;
     let py = find_python();
-    let sock = ops::MacroSock::open(ops::Scope { tab: tab_id, agent: false, folder: data.map(|d| d.to_path_buf()) }).ok();
+    let sock = ops::MacroSock::open(ops::Scope { tab: tab_id, folder: data.map(|d| d.to_path_buf()) }).ok();
     let rw: Vec<PathBuf> = sock.iter().map(|s| s.dir().to_path_buf()).collect();
     let mut cmd = pyrun::binder_command(&py, &dir, data, true, &rw);
     if let Some(s) = &sock {
@@ -353,28 +353,10 @@ impl Writer {
             url_open: false,
             url_ed: Editor::new(""),
             theme: 0,
-            ai_open: false,
-            ai_ed: Editor::new(""),
-            ai_busy: false,
-            ai_chat_log: Vec::new(),
-            agent: None,
-            agent_shown: 0,
-            agent_state: AgentState::Idle,
-            agent_calls: Vec::new(),
-            agent_save: None,
-            agent_cc: None,
-            agent_file: None,
-            agent_conv: None,
             terminal: None,
             terminal_open: false,
             terminal_focus: false,
-            macro_jobs: std::collections::HashMap::new(),
-            macro_next: 0,
-            agent_picking: None,
             py_picking: None,
-            ai_editing: false,
-            ai_chat_in: Editor::new(""),
-            ai_chat_focus: false,
             multipage: false,
             sd_open: false,
             sd_ed: Editor::new(""),
@@ -2603,74 +2585,6 @@ impl Writer {
         self.status = ui::tf!("fetching", self.url_ed.text()).into();
     }
 
-    /// AI に頼んで、返事を文書に反映する。**別のスレッドで待つ**(画面は止めない)。
-    /// 反映は必ず doc_undo に控えてから = **Ctrl+Z の1手で戻る**。
-    /// 宛先が使えなければ理由を言う(黙って空にしない)
-    pub(crate) fn ai_go(&mut self, job: AiJob, cx: &mut Context<Self>) {
-        if self.protected() {
-            self.status =
-                ui::t!("protected_read_only_protection").into();
-            return;
-        }
-        if self.ai_busy {
-            self.status = ui::t!("still_thinking_please_wait").into();
-            return;
-        }
-        let back = ui::ai::backend();
-        if let Err(e) = ui::ai::ready(back) {
-            self.status = format!("AI: {e}").into();
-            return;
-        }
-        self.switch_target(Target::Body);
-        self.flush_target();
-        let sel = self.ed.selection();
-        let text = self.ed.text().to_string();
-        // 渡すもの: 選択があればそこ、無ければ全文(続きはカーソルまで)
-        let body = match &job {
-            // A request goes without a selection too (some need no range);
-            // with one, the selection is what it is about
-            AiJob::Ask(_) if sel.is_empty() => String::new(),
-            _ if sel.is_empty() => text.clone(),
-            _ => text[sel.clone()].to_string(),
-        };
-        if body.trim().is_empty()
-            && !matches!(job, AiJob::Ask(_))
-        {
-            self.status = ui::t!("no_text_type_select").into();
-            return;
-        }
-        let (sys, ask) = job.prompt();
-        let user = match &job {
-            AiJob::Ask(q) => {
-                if body.trim().is_empty() {
-                    q.clone()
-                } else {
-                    format!("{q}\n\n---\n{body}")
-                }
-            }
-            _ => format!("{ask}\n\n---\n{body}"),
-        };
-        let (sys, job2) = (sys.to_string(), job.clone());
-        self.ai_busy = true;
-        self.status = ui::tf!("asking_ai", back.label(), job.label())
-        .into();
-        let task = cx
-            .background_executor()
-            .spawn(async move { ui::ai::ask(back, &sys, &user) });
-        cx.spawn(async move |this, cx| {
-            let r = task.await;
-            let _ = this.update(cx, |this, cx| {
-                this.ai_busy = false;
-                match r {
-                    Ok(out) => this.ai_apply(job2, sel, out, cx),
-                    Err(e) => this.status = format!("AI: {e}").into(),
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
     /// The names of the named fill-in fields of the document (no repeats, in order of appearance).
     pub(crate) fn sdt_names(&self) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
@@ -2703,68 +2617,14 @@ impl Writer {
         out
     }
 
-    /// 返事を文書へ入れる。**1手で戻せる**(doc_undo に控える)
-    pub(crate) fn ai_apply(
-        &mut self,
-        job: AiJob,
-        sel: std::ops::Range<usize>,
-        out: String,
-        _cx: &mut Context<Self>,
-    ) {
-        let out = out.trim().to_string();
-        if out.is_empty() {
-            self.status = ui::t!("ai_answer_empty_nothing").into();
-            return;
-        }
-        self.checkpoint(false);
-        let label = job.label();
-        match job {
-            // 自由な頼みは、カーソル(選択の終わり)の後ろへ
-            AiJob::Ask(_) => {
-                let at = sel.end.min(self.ed.text().len());
-                self.ed.move_to(at, false);
-                self.ed.insert(&format!("\n{out}"));
-                self.doc.set_body_text(self.ed.text());
-            }
-            // ふりがなは |語《よみ》 を**うちのルビ**に直して振る
-            AiJob::Furigana => {
-                let base = if sel.is_empty() { 0 } else { sel.start };
-                let (plain, rubies) = strip_ruby_marks(&out, base);
-                let r = if sel.is_empty() { 0..self.ed.text().len() } else { sel };
-                self.ed.move_to(r.start, false);
-                self.ed.move_to(r.end, true);
-                self.ed.insert(&plain);
-                self.doc.set_body_text(self.ed.text());
-                let n = rubies.len();
-                for (range, yomi) in rubies {
-                    self.doc.apply_char_format(range, move |f| {
-                        f.ruby = Some(yomi.clone())
-                    });
-                }
-                self.dirty = true;
-                self.relayout_keep();
-                self.status =
-                    ui::tf!("furigana_set_places_one", n)
-                        .into();
-                return;
-            }
-        }
-        self.dirty = true;
-        self.relayout();
-        self.status =
-            ui::tf!("ai_inserted_one_ctrl", label).into();
-    }
-
-    /// **辞書でふりがなを振る**(2026-08-20 発注者「取り敢えずは辞書で」)。
+    /// Puts furigana from the MeCab dictionary on the selection (on the whole
+    /// body when nothing is selected). Returns false when the dictionary is
+    /// not available.
     ///
-    /// 振れたら真。辞書が無ければ偽を返し、呼ぶ側がモデルに回します。
-    ///
-    /// *外に出ません。待ちもありません。* 選んだ所(選んでいなければ本文
-    /// ぜんぶ)の漢字の語に、辞書の読みを当てます。
-    ///
-    /// **読みが割れる語は数えて言います。** 辞書は1位を返しますが、それが
-    /// 正しいとは限りません(人気《にんき/ひとけ》)。黙って確定せずに
-    /// 「何箇所は読みが割れている」と伝えます — 直すのは人の仕事です。
+    /// Nothing leaves the machine and there is no wait. A word with several
+    /// readings gets the first one, and the status line says how many such
+    /// words there were, because the first reading is not always the right
+    /// one (人気 can be にんき or ひとけ).
     pub(crate) fn furigana_by_dict(&mut self) -> bool {
         if !ui::dict::available() {
             return false;
@@ -2813,10 +2673,6 @@ impl Writer {
         };
         true
     }
-
-    // **会話の送りは [`crate::agentloop`] に移りました**(2026-09-04。
-    // agent.ja.adoc の段10)。前は1往復で答えを囲みに入れ、人が「入れる」を
-    // 押す形でした。いまは道具で文書を読み書きし、書き替えは1手で入ります
 
     /// 記入欄(コンテンツコントロール)を挿す。選択があればそれを欄にし、
     /// 無ければ空欄の字を置いて欄にする。**中は普通に打てる**(欄は保たれる)

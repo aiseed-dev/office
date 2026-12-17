@@ -29,7 +29,6 @@ pub(crate) struct Panels {
     /// 右パネル(柱つき。中身の側が巻ける)
     pub rp_panel: Option<gpui::Div>,
     pub lk_panel: Option<gpui::Div>,
-    pub ai_panel: Option<gpui::Div>,
     pub sd_panel: Option<gpui::Div>,
     pub rb_panel: Option<gpui::Div>,
     pub eq_panel: Option<gpui::Div>,
@@ -76,7 +75,6 @@ impl Writer {
             && self.rp_open
             && self.rp_tab == 3
             && !self.chat_open
-            && !self.ai_chat_focus
             && self.fl_job.is_none()
     }
 
@@ -687,7 +685,7 @@ impl Writer {
             Some(d)
         };
 
-        // 左パネル(本家のナビゲーション)。見出し / コメント / 検索 / AI
+        // 左パネル(本家のナビゲーション)。見出し / コメント / 検索
         let nav_panel = if !self.nav_open {
             Some(self.lp_frame(cx, &self.rp_look(dk), None))
         } else {
@@ -698,8 +696,7 @@ impl Writer {
             // **面の切り替えは外側の柱へ移した**(発注者 2026-08-15
             // 「左右のパネルの外側にアイコンをおいて操作を変更できるように」)。
             // 前は上に文字のタブが4つ並んでいて、その分だけ中身が狭かった。
-            // 左は**対話する相手**(2026-08-14 の決め)— 見出し・コメント・
-            // 検索・AI。照合は添字(nav_tab)
+            // The left panel is picked by `nav_tab`: headings, comments, find.
             match self.nav_tab {
                 // Headings: Beginning of document, then the headings (src/leftpanel.rs)
                 0 => {
@@ -771,54 +768,14 @@ impl Writer {
                     }
                 }
                 // Find and replace, as Euro-Office's search panel (src/leftpanel.rs)
-                2 => {
-                    d = d.child(self.lp_find_body(cx, &look_lp));
-                }
-                // ── AI と相談する ─────────────────────────────────
-                //
-                // **描くのは [`ui::agentpanel::body`] の1本**(2026-09-04。
-                // agent.ja.adoc の段10)。表計算と同じパネルです。
-                //
-                // *囲みの形は外しました。* 前は答えを下の欄に置き、人が
-                // 「入れる」を押して初めて文書が変わる形でした。いまは
-                // エージェントが道具で読み書きし、**書き替えは1手で入って
-                // Ctrl+Z で戻ります**
                 _ => {
-                    let accent = crate::dk::lc(0x165E83);
-                    let hako = self.dest_rows();
-                    let view = ui::agentpanel::View {
-                        log: &self.ai_chat_log,
-                        input: self.ai_chat_in.text(),
-                        cursor: self.ai_chat_in.cursor(),
-                        focus: self.ai_chat_focus,
-                        busy: self.ai_busy,
-                        asking_save: self.agent_save.is_some(),
-                        state: self.agent_state,
-                        dest: self.agent_dest().map(|(n, _)| n),
-                        example: ui::t!("e_g_make_paragraph").to_string(),
-                        note: ui::t!("can_ask_about_selection").to_string(),
-                        picking: hako.as_deref(),
-                    };
-                    d = d.child(ui::agentpanel::body(
-                        &ui::agentpanel::Look {
-                            dark: dk,
-                            fg: th_top_fg,
-                            faint: th_status,
-                            line: th_cmd_border,
-                            accent,
-                            scale: us,
-                        },
-                        &view,
-                        cx,
-                        |this: &mut Writer, id, cx| this.agent_panel_click(id, cx),
-                    ));
+                    d = d.child(self.lp_find_body(cx, &look_lp));
                 }
             }
             let title = match self.nav_tab {
                 0 => ui::t!("lp_headings"),
                 1 => ui::t!("lp_comments"),
-                2 => ui::t!("lp_find_replace"),
-                _ => ui::t!("ai"),
+                _ => ui::t!("lp_find_replace"),
             };
             Some(self.lp_frame(cx, &look_lp, Some((title, d.into_any_element()))))
         };
@@ -1221,28 +1178,6 @@ impl Writer {
             Some(d)
         };
 
-        // AI に頼むパネル
-        let ai_panel = if !self.ai_open {
-            None
-        } else {
-            let mut t = self.ai_ed.text().to_string();
-            let cur = self.ai_ed.cursor().min(t.len());
-            t.insert(cur, '|');
-            Some(div().absolute().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 460.0))
-                .p_3().rounded_md().bg(crate::dk::lc(0xF7F9FA))
-                .border_1().border_color(crate::dk::lc(0xC6CDD3))
-                .flex().flex_col().gap_2()
-                .child(div().text_size(px(us * 11.5)).font_weight(gpui::FontWeight::BOLD)
-                    .text_color(crate::dk::lc(0x165E83))
-                    .child(SharedString::from(ui::tf!("destination_esc_cancels", ui::t!("ask_ai"), ui::ai::backend().label()))))
-                .child(div().px_2().py_1().rounded_sm()
-                    .border_1().border_color(crate::dk::lc(0x1B6E3C)).bg(crate::dk::lc(0xFFFFFF))
-                    .text_size(px(us * 12.5)).whitespace_nowrap().overflow_hidden()
-                    .child(SharedString::from(t)))
-                .child(div().text_size(px(us * 10.5)).text_color(crate::dk::lc(0x66707A))
-                    .child(ui::t!("answer_goes_cursor_ctrl"))))
-        };
-
         // 記入欄の選択肢を聞くパネル
         let sd_panel = if !self.sd_open {
             None
@@ -1487,10 +1422,8 @@ impl Writer {
                        .text_color(crate::dk::lc(0x165E83))
                        .child(SharedString::from(ui::tf!("proofread", self.proof_msg))));
             for n in &self.proof {
-                // どちらの道具が出したかを隠さない。辞書の指摘は GPU 無しで再現できる
                 let tool = match n.source {
                     ui::check::Source::Dictionary => ui::t!("dictionary"),
-                    ui::check::Source::Model => ui::t!("model"),
                 };
                 let cand = if n.candidates.is_empty() {
                     ui::t!("no_suggestions").to_string()
@@ -1507,7 +1440,7 @@ impl Writer {
         Panels {
             find_panel, cmt_panel, wm_panel, bm_panel, style_new_panel, hist_panel,
             chat_panel, pw_panel, url_panel, fm_panel, nav_panel, rp_panel,
-            lk_panel, ai_panel, sd_panel, rb_panel, eq_panel, xr_panel,
+            lk_panel, sd_panel, rb_panel, eq_panel, xr_panel,
             font_panel, size_panel, style_panel, symbol_panel, sym_win, proof_panel,
             tbl_panel, date_panel, export_panel, fl_panel, user_font_panel,
         }
