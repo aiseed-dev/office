@@ -110,6 +110,11 @@ pub const WATCHED: &[(&str, Watch)] = &[
     ("dim", Watch::Skip("読んだときの大きさ。中身から作り直る")),
     ("seen", Watch::Skip("読んだときの大きさ。中身から作り直る")),
     ("cse", Watch::Skip("昔ながらの配列数式の跡。式から作り直る")),
+    // A large-table sheet is written to .sheet.adoc as cells for now
+    // (`Sheet::expanded` in `book_adoc::write`), so it comes back as an
+    // ordinary sheet. The `table::` line that keeps it as a large table is
+    // step 4 of docs/sekkei/ookii-hyou.ja.adoc; make this `Watch::Body` then.
+    ("data", Watch::Skip("large table kept in columns; the adoc writes it as cells until the table:: line exists")),
     ("theme_colors", Watch::Skip("xlsx のテーマの色の指定。xlsx の保存だけが使う")),
     ("dv_window", Watch::Skip("xlsx のデータの入力規則の入力メッセージの位置。xlsx の保存だけが使う")),
     ("comment_keep", Watch::Skip("xlsx のコメントの文字ごとの書体の原文。xlsx の保存だけが使う")),
