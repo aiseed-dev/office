@@ -37,7 +37,7 @@ release:
 To try it: on Debian and Ubuntu, install the `.deb` from
 https://github.com/aiseed-dev/office/releases[GitHub Releases] once; after
 that, apt updates it. The engine stays at officework 0.13.2. flet-office
-0.2.0a2 comes out with this release (see flet-office/CHANGELOG.md).
+0.2.0a2 came out first, on 2026-12-17 (see flet-office/CHANGELOG.md).
 
 This is the app release after 0.1.0-alpha.14.
 

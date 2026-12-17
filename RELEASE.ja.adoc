@@ -35,7 +35,7 @@ English: link:RELEASE.adoc[RELEASE.adoc]
 試すには、Debian と Ubuntu では、
 https://github.com/aiseed-dev/office/releases[GitHub Releases] の `.deb` を
 1 回入れます。その後は apt が更新します。エンジンは officework 0.13.2 のままです。
-flet-office 0.2.0a2 も一緒に出します(flet-office/CHANGELOG.ja.md)。
+flet-office 0.2.0a2 は、2026-12-17 に先に出しました(flet-office/CHANGELOG.ja.md)。
 
 0.1.0-alpha.14 の次のアプリの版です。
 
