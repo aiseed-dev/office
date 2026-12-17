@@ -6,7 +6,6 @@
 //! mouse (or `press` with `msg-yes`).
 
 use super::*;
-use gpui::prelude::*;
 use gpui::{div, px, Context, SharedString};
 
 /// The yellow triangle with an exclamation mark, as Euro-Office draws it.
