@@ -6,7 +6,7 @@
 
 == 2026-12-17: アプリを 0.1.0-alpha.15 に上げました
 
-発注者の決めで、アプリだけを出します。エンジンは 0.13.2 のままです。大きな表のシートなど、
+発注者の決めで、アプリと flet-office 0.2.0a2(Flet-Office担当が a19dbb5a で用意)を出します。エンジンは 0.13.2 のままです。大きな表のシートなど、
 ソースに入っている Python の変更は、RELEASE の「次の officework」の節にあり、次のエンジンの版で出します。
 この版から、Linux 版を apt で入れて更新できます。置き場は GitHub Pages
 (https://aiseed-dev.github.io/office/apt/)で、release.yml の最後の `apt` ジョブが
@@ -15,7 +15,7 @@
 公開鍵は `packaging/apt/aiseed-office.asc` です。Pages の環境 github-pages では、タグ `app-v*` からの公開を許してあります。
 版は、`officework`・`writer`・`calc` の `Cargo.toml` を 0.1.0-alpha.15 にし、`Cargo.lock`、README、
 writer の手引き、リリースの本文(`release.yml`)、`RELEASE.adoc`、`RELEASE.ja.adoc` を直しました。
-タグは `app-v0.1.0-alpha.15` だけです。発注者が打ちます。
+タグは `app-v0.1.0-alpha.15` と `flet-office-v0.2.0a2` です。発注者が打ちます。
 
 確かめていないことは次のとおりです。
 
