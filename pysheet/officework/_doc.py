@@ -1867,7 +1867,7 @@ class Doc(NoStrayAttributes):
     _own = ("_d", "_path", "_missing", "_bessi", "_chg_gen")
     _engine_attr = "_d"
 
-    def __init__(self, path=None, lang=None):
+    def __init__(self, path=None, lang=None, images=None):
         """`Doc()` makes an empty document, `Doc("報告.docx")` opens one.
 
         This is the same shape as python-docx's `Document(path)`. Before, there
@@ -1877,23 +1877,31 @@ class Doc(NoStrayAttributes):
         ``lang`` is the language used for layout (``"ja"``, ``"en"`` and so on).
         When it is not given, it is decided from the settings file and the OS
         language (2026-08-30).
+
+        ``images`` is for an ``.adoc`` or ``.md`` file: where the pictures it
+        names are loaded from. ``"folder"`` reads only the folder of the file and
+        below it, ``"computer"`` (the default) also reads a path with ``..`` or an
+        absolute path, and ``"network"`` also reads ``\\\\server\\share\\...``.
+        Only ordinary files up to 256 MB are read, and ``http://`` and
+        ``https://`` never. Another word raises ``ValueError``.
         """
         if path is not None:
-            self._d = _doc.Doc.open(str(path), lang)
+            self._d = _doc.Doc.open(str(path), lang, images)
         else:
             self._d = _doc.Doc(lang)
         # 開いた元の名前。`to_pdf()` を引数なしで呼ぶときに使います
         self._path = str(path) if path is not None else None
 
     @staticmethod
-    def open(path, lang=None):
+    def open(path, lang=None, images=None):
+        # ``images`` is passed on as it is: see ``Doc.__init__``
         # **pathlib.Path is accepted too** (the same as python-docx, 2026-08-15).
         # The core takes only a string, so turn it into a path string here before
         # passing it on. Keep this in step with sheet.Book, because accepting it
         # on only one of the two is the most confusing result.
         d = Doc.__new__(Doc)
         d._path = _os.fspath(path)
-        d._d = _doc.Doc.open(d._path, lang)
+        d._d = _doc.Doc.open(d._path, lang, images)
         return d
 
     def add_shape(self, kind, x, y, width, height, **kw):

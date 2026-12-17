@@ -214,6 +214,37 @@ pub(crate) mod menu_run_tests {
         });
     }
 
+    /// The row "Load pictures from" of the Advanced settings page cycles folder, computer and
+    /// network. The tests do not write the settings file
+    #[gpui::test]
+    fn the_image_from_row_cycles_the_three_places(cx: &mut gpui::TestAppContext) {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, cx| {
+            let text = |this: &Writer| -> String {
+                let rows = this.option_rows();
+                let row = rows.iter().find(|r| r.label == ui::t!("image_from")).expect("the row is missing");
+                match &row.cells[0] {
+                    ui::filemenu::OptCell::Button { id, text } => {
+                        assert_eq!(id, "set-image-from");
+                        text.clone()
+                    }
+                    _ => panic!("not a button"),
+                }
+            };
+            let (folder, computer, network) =
+                (ui::t!("image_from_folder"), ui::t!("image_from_computer"), ui::t!("image_from_network"));
+            assert_eq!(text(this), computer);
+            this.option_click("set-image-from", cx);
+            assert_eq!(text(this), network);
+            assert_eq!(this.image_from, kumihan::adoc::ImageFrom::Network);
+            assert_eq!(this.status.to_string(), ui::t!("image_from_next_open"));
+            this.option_click("set-image-from", cx);
+            assert_eq!(text(this), folder);
+            this.option_click("set-image-from", cx);
+            assert_eq!(text(this), computer);
+        });
+    }
+
     /// **項目での Enter と Backspace は Word と同じ**(2026-09-11 発注者)。
     /// 空の項目で Enter → 印が外れて普通の段落(段落は増えない)。
     /// 項目の頭で Backspace → 1 回目は印、2 回目は字下げ、3 回目で前とつながる

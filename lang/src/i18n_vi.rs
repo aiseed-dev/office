@@ -3129,4 +3129,9 @@ pub const TABLE: &[(&str, &str)] = &[
     ("signature_mismatch", "Chữ ký không khớp. Nội dung đã thay đổi sau khi ký, hoặc tệp chữ ký đã bị sửa.\nKý lại bằng khóa của máy này?"),
     ("signature_other_status", "Đây không phải chữ ký của máy này."),
     ("signature_mismatch_status", "Chữ ký không khớp."),
+    ("image_from", "Tải hình ảnh từ"),
+    ("image_from_folder", "Chỉ thư mục của tài liệu"),
+    ("image_from_computer", "Tệp trên máy tính này"),
+    ("image_from_network", "Cả vị trí mạng"),
+    ("image_from_next_open", "Áp dụng từ tài liệu bạn mở tiếp theo."),
 ];

@@ -1079,14 +1079,132 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8(out).unwrap_or_else(|_| s.to_string())
 }
 
+/// Where [`load_images`] may read a picture from (the setting `image_from`)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum ImageFrom {
+    /// Only pictures in the folder of the document and below it
+    Folder,
+    /// Also pictures named with `..` or an absolute path (the default)
+    #[default]
+    Computer,
+    /// Also pictures named in the form `\\server\share\…` (another server)
+    Network,
+}
+
+impl ImageFrom {
+    /// `folder`, `computer` or `network`, with spaces around and in any ASCII case
+    pub fn parse(s: &str) -> Option<Self> {
+        let s = s.trim();
+        [Self::Folder, Self::Computer, Self::Network].into_iter().find(|v| s.eq_ignore_ascii_case(v.key()))
+    }
+
+    /// The word the setting is written with
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Folder => "folder",
+            Self::Computer => "computer",
+            Self::Network => "network",
+        }
+    }
+}
+
+/// The largest picture file that is read (256 MiB)
+pub const IMAGE_FILE_MAX: u64 = 1 << 28;
+
+/// How far from the folder of the document a picture path reaches
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImageReach {
+    /// In the folder of the document or below it
+    Inside,
+    /// Elsewhere on this computer: a leading separator, a drive letter or a `..` component
+    Computer,
+    /// On another server: starts with two separators (`\\server\share`)
+    Network,
+}
+
+/// `//server/share` of a path written with either separator, in lower case; `None` when the
+/// path is not in that form. The Windows form `\\?\UNC\server\share` is the same share.
+fn unc_share(p: &str) -> Option<String> {
+    let n = p.replace('\\', "/").to_ascii_lowercase();
+    let n = match n.strip_prefix("//?/unc/") {
+        Some(rest) => format!("//{rest}"),
+        None => n,
+    };
+    let rest = n.strip_prefix("//")?;
+    let mut it = rest.split('/').filter(|c| !c.is_empty());
+    let server = it.next()?;
+    let share = it.next().unwrap_or("");
+    Some(format!("//{server}/{share}"))
+}
+
+/// **Classifies a picture path** (already percent-decoded) against the folder of the document
+/// `dir`, from the text alone: no file is touched, so the answer is the same on every OS. Both
+/// `/` and `\` count as separators everywhere. A path on the same `\\server\share` as `dir`
+/// is [`ImageReach::Computer`], because no new server is contacted.
+pub fn image_reach(path: &str, dir: &str) -> ImageReach {
+    let is_sep = |c: char| c == '/' || c == '\\';
+    let mut ch = path.chars();
+    let (c1, c2) = (ch.next(), ch.next());
+    if c1.is_some_and(is_sep) && c2.is_some_and(is_sep) {
+        return match (unc_share(path), unc_share(dir)) {
+            (Some(a), Some(b)) if a == b => ImageReach::Computer,
+            _ => ImageReach::Network,
+        };
+    }
+    if c1.is_some_and(is_sep) || (c1.is_some_and(|c| c.is_ascii_alphabetic()) && c2 == Some(':')) {
+        return ImageReach::Computer;
+    }
+    if path.split(is_sep).any(|c| c == "..") {
+        return ImageReach::Computer;
+    }
+    ImageReach::Inside
+}
+
+/// Why a picture file was not read
+enum PictureFail {
+    /// Cannot be opened or read (the text of the error)
+    Io(String),
+    /// Not an ordinary file (a folder, a device, a pipe)
+    NotFile,
+    /// Larger than the limit
+    TooLarge,
+}
+
+/// Reads a picture file: only an ordinary file, and at most `max` bytes. The kind is checked
+/// before the file is opened, because opening a pipe waits and a device such as `/dev/zero`
+/// never ends. A file that reports a length of 0 (`/proc`) is cut at the limit too.
+fn read_picture(path: &std::path::Path, max: u64) -> Result<Vec<u8>, PictureFail> {
+    use std::io::Read;
+    let meta = std::fs::metadata(path).map_err(|e| PictureFail::Io(e.to_string()))?;
+    if !meta.is_file() {
+        return Err(PictureFail::NotFile);
+    }
+    if meta.len() > max {
+        return Err(PictureFail::TooLarge);
+    }
+    let f = std::fs::File::open(path).map_err(|e| PictureFail::Io(e.to_string()))?;
+    let mut bytes = Vec::new();
+    f.take(max.saturating_add(1)).read_to_end(&mut bytes).map_err(|e| PictureFail::Io(e.to_string()))?;
+    if bytes.len() as u64 > max {
+        return Err(PictureFail::TooLarge);
+    }
+    Ok(bytes)
+}
+
 /// **Loads the pictures a text file names** (`image::img/x.png[]`, `![a](img/x.png)`) from the
 /// folder of the file, so that they are shown and embedded when the document is saved as docx or
 /// odt. A relative path is taken from `dir`. Nothing is fetched from the network: an address
 /// that starts with `http://` or `https://` is left as it is and reported.
 ///
-/// A picture that cannot be shown (a missing file, an address, a format the screen cannot draw)
-/// keeps its path, so that it is written back, and its paragraph shows the description as text
-/// (style [`IMAGE_MISSING`]). The return value is one note for each such picture.
+/// `from` says how far from `dir` a path may reach (see [`ImageFrom`] and [`image_reach`]); the
+/// path is judged after percent-decoding. With [`ImageFrom::Folder`] the real file must also be
+/// inside the real folder, so a link that leads out is refused. For every setting only an
+/// ordinary file of at most [`IMAGE_FILE_MAX`] bytes is read.
+///
+/// A picture that cannot be shown (a missing file, a refused path, an address, a format the
+/// screen cannot draw) keeps its path, so that it is written back, and its paragraph shows the
+/// description as text (style [`IMAGE_MISSING`]). The return value is one note for each such
+/// picture.
 ///
 /// `measure_mm` is the width of the text; a wider picture is made smaller in proportion. `svg`
 /// turns an SVG into a PNG, at three times its size (the pixels of the PNG and its width and
@@ -1096,6 +1214,19 @@ pub fn load_images(
     dir: &std::path::Path,
     measure_mm: f32,
     svg: Option<&dyn Fn(&[u8]) -> Result<(Vec<u8>, u32, u32), String>>,
+    from: ImageFrom,
+) -> Vec<String> {
+    load_images_with(doc, dir, measure_mm, svg, from, IMAGE_FILE_MAX)
+}
+
+/// [`load_images`] with the size limit as a parameter (for the tests)
+pub(crate) fn load_images_with(
+    doc: &mut Document,
+    dir: &std::path::Path,
+    measure_mm: f32,
+    svg: Option<&dyn Fn(&[u8]) -> Result<(Vec<u8>, u32, u32), String>>,
+    from: ImageFrom,
+    max: u64,
 ) -> Vec<String> {
     let mut notes: Vec<String> = Vec::new();
     let mut load = |p: &mut Paragraph| {
@@ -1113,10 +1244,34 @@ pub fn load_images(
         } else if lower.starts_with("data:") {
             Err("data: の絵は読み込みません".to_string())
         } else {
-            let path = std::path::Path::new(&src);
-            let path = if path.is_absolute() { path.to_path_buf() } else { dir.join(percent_decode(&src)) };
-            match std::fs::read(&path) {
-                Err(e) => Err(format!("絵を読み込めません: {src}({e})")),
+            let decoded = percent_decode(&src);
+            let reach = image_reach(&decoded, &dir.to_string_lossy());
+            let path = dir.join(&decoded);
+            let refused = match (reach, from) {
+                (ImageReach::Inside, _) => None,
+                (_, ImageFrom::Folder) => Some(format!("文書のフォルダーの外の絵は読み込みません(設定「画像を読み込む場所」): {src}")),
+                (ImageReach::Network, ImageFrom::Computer) => Some(format!("別のサーバーの絵は読み込みません(設定「画像を読み込む場所」): {src}")),
+                _ => None,
+            };
+            // A link inside the folder may lead out of it
+            let refused = refused.or_else(|| {
+                if from != ImageFrom::Folder {
+                    return None;
+                }
+                let root = std::fs::canonicalize(if dir.as_os_str().is_empty() { std::path::Path::new(".") } else { dir }).ok()?;
+                let real = std::fs::canonicalize(&path).ok()?;
+                (!real.starts_with(&root)).then(|| format!("文書のフォルダーの外の絵は読み込みません(設定「画像を読み込む場所」): {src}"))
+            });
+            let read = match refused {
+                Some(note) => Err(note),
+                None => read_picture(&path, max).map_err(|e| match e {
+                    PictureFail::Io(e) => format!("絵を読み込めません: {src}({e})"),
+                    PictureFail::NotFile => format!("ファイルではないので読み込みません: {src}"),
+                    PictureFail::TooLarge => format!("絵のファイルが大きすぎます({} MB まで): {src}", max >> 20),
+                }),
+            };
+            match read {
+                Err(note) => Err(note),
                 Ok(bytes) => {
                     if book::image_format::is_svg(&bytes) {
                         match svg {

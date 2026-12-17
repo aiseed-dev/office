@@ -316,9 +316,9 @@ struct PyDoc {
 
 /// Loads the pictures a `.md` or `.adoc` file names, from the folder of the file; the return
 /// value lists the ones that could not be loaded (and why)
-fn load_pictures(doc: &mut kumihan::Document, path: &str) -> Vec<String> {
+fn load_pictures(doc: &mut kumihan::Document, path: &str, from: kumihan::adoc::ImageFrom) -> Vec<String> {
     let dir = std::path::Path::new(path).parent().map(|d| d.to_path_buf()).unwrap_or_default();
-    kumihan::adoc::load_images(doc, &dir, 160.0, None)
+    kumihan::adoc::load_images(doc, &dir, 160.0, None, from)
 }
 
 #[pymethods]
@@ -371,10 +371,22 @@ impl PyDoc {
     /// docx を開く。**元のバイトを抱えたまま**持つ(`save` で使う)。
     ///
     /// `lang` は [`PyDoc::new`] と同じです。
+    ///
+    /// `images` is for an `.adoc` or `.md` file: where the pictures it names are loaded from.
+    /// `"folder"` reads only the folder of the file and below it, `"computer"` (the default)
+    /// also reads a path with `..` or an absolute path, and `"network"` also reads `\\server\share\…`.
+    /// Only ordinary files up to 256 MB are read, and `http://` and `https://` never. Another word
+    /// raises `ValueError`.
     #[staticmethod]
-    #[pyo3(signature = (path, lang = None))]
-    fn open(path: &str, lang: Option<&str>) -> PyResult<PyDoc> {
+    #[pyo3(signature = (path, lang = None, images = None))]
+    fn open(path: &str, lang: Option<&str>, images: Option<&str>) -> PyResult<PyDoc> {
         crate::kotoba(lang);
+        let from = match images {
+            None => kumihan::adoc::ImageFrom::default(),
+            Some(w) => kumihan::adoc::ImageFrom::parse(w).ok_or_else(|| {
+                PyValueError::new_err(format!("images は \"folder\"・\"computer\"・\"network\" のどれか: {w}"))
+            })?,
+        };
         let bytes =
             std::fs::read(path).map_err(|e| PyIOError::new_err(format!("{path}: 読めない: {e}")))?;
         // **`.adoc` はネイティブの文書**(2026-09-04)。エンジンの adoc の読み手で
@@ -385,7 +397,7 @@ impl PyDoc {
             let (mut doc, notes) = kumihan::adoc::parse_full(&src)
                 .map_err(|e| PyIOError::new_err(format!("{path}: adoc として読めない: {e}")))?;
             // Pictures the text names are loaded from its folder (nothing is fetched from the network)
-            let pics = load_pictures(&mut doc, path);
+            let pics = load_pictures(&mut doc, path, from);
             return Ok(PyDoc {
                 inner: Arc::new(Mutex::new(Inner {
                     doc,
@@ -402,7 +414,7 @@ impl PyDoc {
             let src = String::from_utf8(bytes)
                 .map_err(|e| PyIOError::new_err(format!("{path}: UTF-8 として読めない: {e}")))?;
             let mut doc = kumihan::md::read(&src);
-            let pics = load_pictures(&mut doc, path);
+            let pics = load_pictures(&mut doc, path, from);
             return Ok(PyDoc {
                 inner: Arc::new(Mutex::new(Inner {
                     doc,

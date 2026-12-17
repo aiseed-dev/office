@@ -3129,4 +3129,9 @@ pub const TABLE: &[(&str, &str)] = &[
     ("signature_mismatch", "A assinatura não corresponde. O conteúdo mudou depois de assinado, ou o arquivo da assinatura foi alterado.\nAssinar novamente com a chave deste PC?"),
     ("signature_other_status", "A assinatura não é deste PC."),
     ("signature_mismatch_status", "A assinatura não corresponde."),
+    ("image_from", "Carregar imagens de"),
+    ("image_from_folder", "Somente a pasta do documento"),
+    ("image_from_computer", "Arquivos neste computador"),
+    ("image_from_network", "Também locais de rede"),
+    ("image_from_next_open", "Vale a partir do próximo documento que você abrir."),
 ];

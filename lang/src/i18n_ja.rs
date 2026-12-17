@@ -3129,4 +3129,9 @@ pub const TABLE: &[(&str, &str)] = &[
     ("signature_mismatch", "署名が合いません。署名した後に中身が変わったか、署名のファイルが書き換えられています。\nこの PC の鍵で署名し直しますか。"),
     ("signature_other_status", "この PC の署名ではありません。"),
     ("signature_mismatch_status", "署名が合いません。"),
+    ("image_from", "画像を読み込む場所"),
+    ("image_from_folder", "文書のフォルダーの中だけ"),
+    ("image_from_computer", "この PC のファイル"),
+    ("image_from_network", "ネットワークの場所も読む"),
+    ("image_from_next_open", "次に開く文書から使います。"),
 ];

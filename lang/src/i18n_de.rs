@@ -3129,4 +3129,9 @@ pub const TABLE: &[(&str, &str)] = &[
     ("signature_mismatch", "Die Signatur passt nicht. Der Inhalt wurde nach dem Signieren geändert, oder die Signaturdatei wurde geändert.\nMit dem Schlüssel dieses PCs erneut signieren?"),
     ("signature_other_status", "Die Signatur stammt nicht von diesem PC."),
     ("signature_mismatch_status", "Die Signatur passt nicht."),
+    ("image_from", "Bilder laden aus"),
+    ("image_from_folder", "Nur der Ordner des Dokuments"),
+    ("image_from_computer", "Dateien auf diesem Computer"),
+    ("image_from_network", "Auch Netzwerkorte"),
+    ("image_from_next_open", "Gilt ab dem nächsten Dokument, das Sie öffnen."),
 ];

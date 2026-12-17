@@ -311,6 +311,9 @@ pub struct Writer {
     ruler_tab: ui::ruler::TabKind,
     /// The unit of the rulers (settings.toml `ruler_unit` = "cm", "pt" or "inch")
     ruler_unit: ui::ruler::Unit,
+    /// Where pictures of an `.adoc` or `.md` are loaded from (settings.toml `image_from`); read
+    /// at start, changed on the Advanced settings page, used for documents opened afterwards
+    image_from: kumihan::adoc::ImageFrom,
     /// 行番号を見せるか(見え方だけ。文書は変わらない)
     line_numbers: bool,
     /// コメントの印と一覧を見せるか(見え方だけ)

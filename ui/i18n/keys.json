@@ -13102,5 +13102,25 @@
  {
   "key": "signature_mismatch_status",
   "kind": "msg"
+ },
+ {
+  "key": "image_from",
+  "kind": "msg"
+ },
+ {
+  "key": "image_from_folder",
+  "kind": "msg"
+ },
+ {
+  "key": "image_from_computer",
+  "kind": "msg"
+ },
+ {
+  "key": "image_from_network",
+  "kind": "msg"
+ },
+ {
+  "key": "image_from_next_open",
+  "kind": "msg"
  }
 ]

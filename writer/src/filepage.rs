@@ -535,10 +535,11 @@ impl Writer {
 }
 
 impl Writer {
-    /// **詳細設定に並べる行**(統合の段8。2026-09-04)。
+    /// The rows of the Advanced settings page (step 8 of the merge, 2026-09-04).
     ///
-    /// 表の画面の同じ関数と**並びを揃えます**。違うのは、表だけが持つ
-    /// 「参照形式」の行が向こうにあることだけです
+    /// The order is the same as in calc's function of the same name, except two rows: calc has
+    /// the row for the reference style, and only here is the row "Load pictures from" (calc
+    /// does not load the pictures of text documents).
     pub(crate) fn option_rows(&self) -> Vec<ui::filemenu::OptRow> {
         use ui::filemenu::{OptCell, OptRow};
         let lang = ui::settings::get("language").unwrap_or_else(|| "ja".into());
@@ -588,6 +589,12 @@ impl Writer {
                             Some((n, _)) => ui::tf!("up_passes", n),
                             None => ui::t!("off_switch").to_string(),
                         }),
+            // Where pictures of an `.adoc` or `.md` are loaded from. Only here: calc does not load them
+            OptRow::one(ui::t!("image_from"), "set-image-from", match self.image_from {
+                kumihan::adoc::ImageFrom::Folder => ui::t!("image_from_folder"),
+                kumihan::adoc::ImageFrom::Computer => ui::t!("image_from_computer"),
+                kumihan::adoc::ImageFrom::Network => ui::t!("image_from_network"),
+            }),
             // **AI の宛先**(2026-08-15 発注者)。表の画面と同じ形です
             // **使う Python は人が選べます**(2026-09-04 発注者「自由に環境が
             // 選択できるのがいい」)。同梱はやめたので、機械にある物か、
@@ -700,6 +707,19 @@ impl Writer {
                 let (_, msg) = ui::toggle_calc_iter(ui::calc_iter_setting(), !cfg!(test));
                 self.status = msg.into();
                 self.lay();
+            }
+            // folder -> computer -> network -> folder. It applies to the documents opened afterwards
+            "set-image-from" => {
+                use kumihan::adoc::ImageFrom::*;
+                self.image_from = match self.image_from {
+                    Folder => Computer,
+                    Computer => Network,
+                    Network => Folder,
+                };
+                if !cfg!(test) {
+                    ui::settings::set("image_from", self.image_from.key());
+                }
+                self.status = ui::t!("image_from_next_open").into();
             }
             "set-autocorrect" => {
                 let (on, msg) = ui::toggle_math_autocorrect(self.autocorrect, !cfg!(test));

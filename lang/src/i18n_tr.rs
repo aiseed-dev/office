@@ -3129,4 +3129,9 @@ pub const TABLE: &[(&str, &str)] = &[
     ("signature_mismatch", "İmza uyuşmuyor. İçerik imzalandıktan sonra değişti ya da imza dosyası değiştirildi.\nBu bilgisayarın anahtarıyla yeniden imzalansın mı?"),
     ("signature_other_status", "Bu, bu bilgisayarın imzası değil."),
     ("signature_mismatch_status", "İmza uyuşmuyor."),
+    ("image_from", "Resimlerin yükleneceği yer"),
+    ("image_from_folder", "Yalnızca belgenin klasörü"),
+    ("image_from_computer", "Bu bilgisayardaki dosyalar"),
+    ("image_from_network", "Ağ konumları da"),
+    ("image_from_next_open", "Bundan sonra açacağınız belgeden itibaren geçerlidir."),
 ];

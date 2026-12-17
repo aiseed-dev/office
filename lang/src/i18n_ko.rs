@@ -3129,4 +3129,9 @@ pub const TABLE: &[(&str, &str)] = &[
     ("signature_mismatch", "서명이 일치하지 않습니다. 서명한 후에 내용이 바뀌었거나 서명 파일이 변경되었습니다.\n이 PC의 키로 다시 서명하시겠습니까?"),
     ("signature_other_status", "이 PC의 서명이 아닙니다."),
     ("signature_mismatch_status", "서명이 일치하지 않습니다."),
+    ("image_from", "그림을 불러올 위치"),
+    ("image_from_folder", "문서가 있는 폴더만"),
+    ("image_from_computer", "이 컴퓨터의 파일"),
+    ("image_from_network", "네트워크 위치도 읽기"),
+    ("image_from_next_open", "다음에 여는 문서부터 적용됩니다."),
 ];

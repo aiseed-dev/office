@@ -3129,4 +3129,9 @@ pub const TABLE: &[(&str, &str)] = &[
     ("signature_mismatch", "The signature does not match. The content changed after it was signed, or the signature file was changed.\nSign again with this PC's key?"),
     ("signature_other_status", "The signature is not this PC's."),
     ("signature_mismatch_status", "The signature does not match."),
+    ("image_from", "Load pictures from"),
+    ("image_from_folder", "The document's folder only"),
+    ("image_from_computer", "Files on this computer"),
+    ("image_from_network", "Network locations too"),
+    ("image_from_next_open", "Used from the next document you open."),
 ];

@@ -3281,5 +3281,10 @@
  "signature_other_key": "Tanda tangan cocok dengan isi, tetapi kunci yang menandatangani bukan kunci PC ini.\nNama \"{}\" hanya tertulis di file tanda tangan dan belum dikonfirmasi (kunci {}).\nTandatangani ulang dengan kunci PC ini?",
  "signature_mismatch": "Tanda tangan tidak cocok. Isinya berubah setelah ditandatangani, atau file tanda tangan diubah.\nTandatangani ulang dengan kunci PC ini?",
  "signature_other_status": "Ini bukan tanda tangan PC ini.",
- "signature_mismatch_status": "Tanda tangan tidak cocok."
+ "signature_mismatch_status": "Tanda tangan tidak cocok.",
+ "image_from": "Muat gambar dari",
+ "image_from_folder": "Hanya folder dokumen",
+ "image_from_computer": "File di komputer ini",
+ "image_from_network": "Lokasi jaringan juga",
+ "image_from_next_open": "Dipakai mulai dokumen yang Anda buka berikutnya."
 }

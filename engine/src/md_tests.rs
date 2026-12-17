@@ -446,7 +446,7 @@ fn pictures_are_loaded_from_the_folder_of_the_file() {
     std::fs::write(dir.join("img/my pic.png"), &png).unwrap();
     let src = "![a pic](img/my%20pic.png)\n\n![gone](img/none.png)\n\n![web](https://example.com/x.png)\n";
     let mut d = read(src);
-    let notes = crate::adoc::load_images(&mut d, &dir, 150.0, None);
+    let notes = crate::adoc::load_images(&mut d, &dir, 150.0, None, Default::default());
     assert_eq!(notes.len(), 2, "{notes:?}");
     assert!(notes[1].contains("ネットワーク"), "{notes:?}");
     let ps: Vec<_> = d.paragraphs().collect();
@@ -461,10 +461,210 @@ fn pictures_are_loaded_from_the_folder_of_the_file() {
     assert_eq!(text, src);
     // The same for AsciiDoc
     let mut a = crate::adoc::parse("image::img/none.png[]\n\nimage::img/my pic.png[a]\n").unwrap();
-    let n = crate::adoc::load_images(&mut a, &dir, 150.0, None);
+    let n = crate::adoc::load_images(&mut a, &dir, 150.0, None, Default::default());
     assert!(!n.is_empty());
     assert_eq!(crate::adoc::write(&a), "image::img/none.png[]\n\nimage::img/my pic.png[a]\n");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Where pictures are loaded from (the setting `image_from`)
+// ---------------------------------------------------------------------------------------------
+
+mod image_from {
+    use crate::adoc::{image_reach, load_images, load_images_with, ImageFrom, ImageReach, IMAGE_FILE_MAX};
+    use crate::md::read;
+
+    fn png() -> Vec<u8> {
+        let mut png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, b'I', b'H', b'D', b'R'];
+        png.extend_from_slice(&[0, 0, 0, 96, 0, 0, 0, 48]);
+        png.extend_from_slice(&[8, 6, 0, 0, 0]);
+        png
+    }
+
+    /// A fresh folder `<tmp>/<name>/docs` with `img/pic.png`, and `<tmp>/<name>/pic.png` outside it
+    fn setup(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+        let root = std::env::temp_dir().join(format!("img_from_{name}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let dir = root.join("docs");
+        std::fs::create_dir_all(dir.join("img")).unwrap();
+        std::fs::write(dir.join("img/pic.png"), png()).unwrap();
+        std::fs::write(root.join("pic.png"), png()).unwrap();
+        (root, dir)
+    }
+
+    /// Loads one picture; returns the notes and whether it was loaded, and checks that the path
+    /// is still written back
+    fn one(dir: &std::path::Path, src: &str, from: ImageFrom) -> (Vec<String>, bool) {
+        // AsciiDoc: a backslash in a Markdown path is an escape
+        let text = format!("image::{src}[]\n");
+        let mut d = crate::adoc::parse(&text).unwrap();
+        let notes = load_images(&mut d, dir, 150.0, None, from);
+        let loaded = !d.paragraphs().next().unwrap().images_new[0].bytes.is_empty();
+        assert_eq!(crate::adoc::write(&d), text);
+        if !loaded {
+            assert_eq!(d.paragraphs().next().unwrap().style_id.as_deref(), Some(crate::adoc::IMAGE_MISSING));
+        }
+        (notes, loaded)
+    }
+
+    const FOLDER_NOTE: &str = "文書のフォルダーの外の絵は読み込みません";
+    const NETWORK_NOTE: &str = "別のサーバーの絵は読み込みません";
+
+    #[test]
+    fn paths_are_classified_from_the_text() {
+        use ImageReach::*;
+        let none = "/home/u/docs";
+        let table = [
+            ("img/x.png", none, Inside),
+            ("./x.png", none, Inside),
+            ("a//b/./x.png", none, Inside),
+            ("../x.png", none, Computer),
+            ("..\\x.png", none, Computer),
+            ("a/../../x.png", none, Computer),
+            ("/abs/x.png", none, Computer),
+            ("\\abs\\x.png", none, Computer),
+            ("C:\\x.png", none, Computer),
+            ("c:/x.png", none, Computer),
+            ("\\\\srv\\share\\x.png", none, Network),
+            ("//srv/share/x.png", none, Network),
+            ("\\/srv/x.png", none, Network),
+            ("/\\srv/x.png", none, Network),
+            // The same share as the document: no new server is contacted
+            ("\\\\srv\\share\\pics\\x.png", "\\\\SRV\\Share\\docs", Computer),
+            ("//srv/share/x.png", "\\\\SRV\\Share\\docs", Computer),
+            ("\\\\srv\\share\\x.png", "\\\\?\\UNC\\srv\\share\\docs", Computer),
+            ("//srv/share/x.png", "//srv/share/docs", Computer),
+            // Another share, another server
+            ("\\\\srv\\other\\x.png", "\\\\srv\\share\\docs", Network),
+            ("\\\\srv2\\share\\x.png", "\\\\srv\\share\\docs", Network),
+            ("\\\\srv\\share\\x.png", "\\\\?\\UNC\\srv\\other\\docs", Network),
+            ("\\\\srv\\share\\x.png", "C:\\docs", Network),
+        ];
+        for (path, dir, want) in table {
+            assert_eq!(image_reach(path, dir), want, "{path} from {dir}");
+        }
+    }
+
+    #[test]
+    fn the_setting_words_round_trip() {
+        assert_eq!(ImageFrom::default(), ImageFrom::Computer);
+        for v in [ImageFrom::Folder, ImageFrom::Computer, ImageFrom::Network] {
+            assert_eq!(ImageFrom::parse(v.key()), Some(v));
+        }
+        assert_eq!(ImageFrom::parse(" Network "), Some(ImageFrom::Network));
+        assert_eq!(ImageFrom::parse("FOLDER"), Some(ImageFrom::Folder));
+        assert_eq!(ImageFrom::parse(""), None);
+        assert_eq!(ImageFrom::parse("web"), None);
+    }
+
+    #[test]
+    fn folder_reads_only_inside_the_folder() {
+        let (root, dir) = setup("folder");
+        let abs = root.join("pic.png").to_string_lossy().replace('\\', "/");
+        let (n, ok) = one(&dir, "img/pic.png", ImageFrom::Folder);
+        assert!(ok && n.is_empty(), "{n:?}");
+        for src in ["../pic.png", &abs, "%2E%2E/pic.png", &format!("%2F{}", abs.trim_start_matches('/')), "img/../../pic.png"] {
+            let (n, ok) = one(&dir, src, ImageFrom::Folder);
+            assert!(!ok, "{src}");
+            assert!(n.len() == 1 && n[0].contains(FOLDER_NOTE), "{src}: {n:?}");
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn folder_refuses_a_link_that_leads_out() {
+        let (root, dir) = setup("link");
+        std::os::unix::fs::symlink(root.join("pic.png"), dir.join("img/out.png")).unwrap();
+        std::os::unix::fs::symlink(&root, dir.join("up")).unwrap();
+        for src in ["img/out.png", "up/pic.png"] {
+            let (n, ok) = one(&dir, src, ImageFrom::Folder);
+            assert!(!ok && n[0].contains(FOLDER_NOTE), "{src}: {n:?}");
+        }
+        // The other settings follow the link
+        let (_, ok) = one(&dir, "img/out.png", ImageFrom::Computer);
+        assert!(ok);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn computer_reads_dot_dot_and_absolute_paths_but_not_another_server() {
+        let (root, dir) = setup("computer");
+        let abs = root.join("pic.png").to_string_lossy().replace('\\', "/");
+        for src in ["../pic.png", "img/pic.png", &abs] {
+            let (n, ok) = one(&dir, src, ImageFrom::Computer);
+            assert!(ok && n.is_empty(), "{src}: {n:?}");
+        }
+        for src in ["\\\\srv\\share\\x.png", "//srv/share/x.png"] {
+            let (n, ok) = one(&dir, src, ImageFrom::Computer);
+            assert!(!ok && n.len() == 1 && n[0].contains(NETWORK_NOTE), "{src}: {n:?}");
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn network_is_not_refused_by_the_setting() {
+        let (root, dir) = setup("network");
+        // On Linux `//…` is a local path that does not exist: the ordinary note comes
+        for src in ["//no-such-server-xyz/share/x.png", "\\\\no-such-server-xyz\\share\\x.png"] {
+            let (n, ok) = one(&dir, src, ImageFrom::Network);
+            assert!(!ok && n.len() == 1, "{src}: {n:?}");
+            assert!(n[0].contains("絵を読み込めません"), "{n:?}");
+            assert!(!n[0].contains("設定"), "{n:?}");
+        }
+        let (_, ok) = one(&dir, "../pic.png", ImageFrom::Network);
+        assert!(ok);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_an_ordinary_file_is_read() {
+        let (root, dir) = setup("kind");
+        for from in [ImageFrom::Folder, ImageFrom::Computer, ImageFrom::Network] {
+            for src in ["/dev/zero", "/dev/null", "img", "/proc/self/maps"] {
+                let t = std::time::Instant::now();
+                let (n, ok) = one(&dir, src, from);
+                assert!(t.elapsed().as_secs() < 5, "{src} takes too long");
+                assert!(!ok && n.len() == 1, "{src}: {n:?}");
+            }
+            for src in ["/dev/zero", "img"] {
+                let (n, _) = one(&dir, src, if from == ImageFrom::Folder { ImageFrom::Computer } else { from });
+                assert!(n[0].contains("ファイルではない"), "{src}: {n:?}");
+            }
+        }
+        // A pipe is not opened (opening it would wait)
+        let fifo = root.join("pipe.png");
+        let c = std::ffi::CString::new(fifo.to_string_lossy().as_bytes()).unwrap();
+        extern "C" {
+            fn mkfifo(path: *const std::os::raw::c_char, mode: u32) -> i32;
+        }
+        assert_eq!(unsafe { mkfifo(c.as_ptr(), 0o600) }, 0);
+        let (n, ok) = one(&dir, &fifo.to_string_lossy(), ImageFrom::Computer);
+        assert!(!ok && n[0].contains("ファイルではない"), "{n:?}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_file_over_the_limit_is_refused() {
+        let (root, dir) = setup("big");
+        let size = png().len() as u64;
+        for from in [ImageFrom::Folder, ImageFrom::Computer, ImageFrom::Network] {
+            let mut d = read("![a](img/pic.png)\n");
+            let n = load_images_with(&mut d, &dir, 150.0, None, from, size);
+            assert!(n.is_empty(), "{n:?}");
+            let mut d = read("![a](img/pic.png)\n");
+            let n = load_images_with(&mut d, &dir, 150.0, None, from, size - 1);
+            assert!(n.len() == 1 && n[0].contains("大きすぎます"), "{n:?}");
+            assert!(d.paragraphs().next().unwrap().images_new[0].bytes.is_empty());
+        }
+        assert_eq!(IMAGE_FILE_MAX, 256 << 20);
+        let mut d = read("![a](img/pic.png)\n");
+        let n = load_images_with(&mut d, &dir, 150.0, None, ImageFrom::Folder, 1 << 20);
+        assert!(n.is_empty(), "{n:?}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
 
 // ---------------------------------------------------------------------------------------------

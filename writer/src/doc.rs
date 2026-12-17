@@ -200,6 +200,8 @@ impl Writer {
                 Some("inch") | Some("in") => ui::ruler::Unit::Inch,
                 _ => ui::ruler::Unit::Cm,
             },
+            // The tests do not read the settings of the developer
+            image_from: if cfg!(test) { Default::default() } else { ui::image_from() },
             line_numbers: false,
             show_comments: true,
             open_list: None,
@@ -3159,12 +3161,17 @@ impl Writer {
         }
     }
 
-    /// Loads the pictures a text file names from its folder (nothing is fetched from the network).
-    /// What could not be loaded is added to the notes the status bar lists
+    /// Loads the pictures a text file names, from where the setting `image_from` allows (nothing
+    /// is fetched through `http://` or `https://`). What could not be loaded is added to the
+    /// notes the status bar lists
     fn load_text_pictures(&mut self, doc: &mut kumihan::Document, p: &std::path::Path) {
+        // Another window may have changed the setting since this one read it
+        if !cfg!(test) {
+            self.image_from = ui::image_from();
+        }
         let dir = p.parent().map(|d| d.to_path_buf()).unwrap_or_default();
         let svg = |b: &[u8]| ui::svg_to_png(b, 3.0);
-        for n in kumihan::adoc::load_images(doc, &dir, self.pg.measure_mm(), Some(&svg)) {
+        for n in kumihan::adoc::load_images(doc, &dir, self.pg.measure_mm(), Some(&svg), self.image_from) {
             self.notes.push(SharedString::from(n));
         }
     }

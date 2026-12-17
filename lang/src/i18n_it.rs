@@ -3129,4 +3129,9 @@ pub const TABLE: &[(&str, &str)] = &[
     ("signature_mismatch", "La firma non corrisponde. Il contenuto è cambiato dopo la firma, oppure il file della firma è stato modificato.\nFirmare di nuovo con la chiave di questo PC?"),
     ("signature_other_status", "La firma non è di questo PC."),
     ("signature_mismatch_status", "La firma non corrisponde."),
+    ("image_from", "Carica le immagini da"),
+    ("image_from_folder", "Solo la cartella del documento"),
+    ("image_from_computer", "File su questo computer"),
+    ("image_from_network", "Anche percorsi di rete"),
+    ("image_from_next_open", "Vale dal prossimo documento che apri."),
 ];

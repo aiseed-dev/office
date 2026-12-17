@@ -512,7 +512,7 @@ An `.md` file opens as a document, with its pages shown as they print, and you e
 |`>` quotes, ```` ``` ```` fenced code (with the language) and indented code, `---` rules |Quote paragraphs, code blocks, and a rule drawn as a grey horizontal line
 |Pipe tables with `:---` `:---:` `---:` |A table whose first row is the header; the column alignment is the alignment of the cells
 |`[text](address)`, `<address>`, `[text][name]` with `[name]: address`, bare `https://…` addresses |Links
-|`![text](file)` |A picture on its own line. It is loaded from the folder of the Markdown file (the same for `image::file[]` in an `.adoc`) and is saved in a docx or an odt. A file that is not there, or an address that starts with `http://` or `https://`, is not loaded (nothing is fetched from the network when a file is opened): the description is shown in square brackets, and the status notes say which picture it was
+|`![text](file)` |A picture on its own line. It is loaded from the folder of the Markdown file (and from other places, as the setting below says; the same for `image::file[]` in an `.adoc`) and is saved in a docx or an odt. A file that is not there, or an address that starts with `http://` or `https://`, is not loaded (nothing is fetched from the network when a file is opened): the description is shown in square brackets, and the status notes say which picture it was
 |`[^1]` with `[^1]: text` |A footnote
 |===
 
@@ -529,6 +529,14 @@ Save As offers `.md` for every document. A docx or an odt saved as `.md` becomes
 * What Markdown cannot say is not written: the font, size and colour of characters, underline, highlight, the alignment, spacing and background of paragraphs, headers and footers, page setup, shapes, drawn lines, comments, tracked changes, form fields, merged cells, and a table caption.
 * The status bar says "(what Markdown could not hold is listed below)" after saving, and the list is in "Skipped by this version" of the right-click menu. Nothing is left out without being listed.
 * A picture that has no file of its own (one from a docx, or a drawn line) is written as a file next to the Markdown file, in `images/`.
+
+Where the pictures of an `.md` or an `.adoc` are loaded from is set in File > Advanced settings, in the row "Load pictures from". Each press changes it in turn:
+
+* *The document's folder only*: pictures in the folder of the document and below it.
+* *Files on this computer* (the default): also pictures that the document names with `..` or with a full path, such as `/home/sato/photo.png` or `C:\photo.png`.
+* *Network locations too*: also pictures named in the form `\\server\share\photo.png`, which are on another server.
+
+The setting is used for the documents you open afterwards; a document that is already open is not loaded again. Only ordinary files up to 256 MB are read, and an address that starts with `http://` or `https://` is never loaded, whatever the setting. With "Files on this computer", a document that someone gave you can name a picture elsewhere on your computer, and saving it as a docx or a PDF puts that picture inside the file.
 
 === How Word and Excel files open
 

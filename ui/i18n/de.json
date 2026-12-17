@@ -3281,5 +3281,10 @@
  "signature_other_key": "Die Signatur passt zum Inhalt, aber der Schlüssel, der signiert hat, ist nicht der Schlüssel dieses PCs.\nDer Name „{}“ steht nur in der Signaturdatei und ist nicht bestätigt (Schlüssel {}).\nMit dem Schlüssel dieses PCs erneut signieren?",
  "signature_mismatch": "Die Signatur passt nicht. Der Inhalt wurde nach dem Signieren geändert, oder die Signaturdatei wurde geändert.\nMit dem Schlüssel dieses PCs erneut signieren?",
  "signature_other_status": "Die Signatur stammt nicht von diesem PC.",
- "signature_mismatch_status": "Die Signatur passt nicht."
+ "signature_mismatch_status": "Die Signatur passt nicht.",
+ "image_from": "Bilder laden aus",
+ "image_from_folder": "Nur der Ordner des Dokuments",
+ "image_from_computer": "Dateien auf diesem Computer",
+ "image_from_network": "Auch Netzwerkorte",
+ "image_from_next_open": "Gilt ab dem nächsten Dokument, das Sie öffnen."
 }

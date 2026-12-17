@@ -221,6 +221,28 @@ with tempfile.TemporaryDirectory() as t:
     with zipfile.ZipFile(out_odt) as z:
         pics = [n for n in z.namelist() if n.startswith("Pictures/")]
     check(len(pics) == 1, f"the loaded picture is embedded in the odt: {pics}")
+# Where the pictures are loaded from: `images="folder"` refuses a path that leaves the folder
+with tempfile.TemporaryDirectory() as t:
+    os.makedirs(os.path.join(t, "docs"))
+    with open(os.path.join(t, "up.png"), "wb") as f:
+        f.write(_png(60, 30))
+    src = os.path.join(t, "docs", "up.md")
+    with open(src, "w", encoding="utf-8") as f:
+        f.write("![a](../up.png)\n")
+    d = doc.Doc.open(src)
+    check(d.unsupported == [], f"by default a picture outside the folder is loaded: {d.unsupported}")
+    d = doc.Doc.open(src, images="computer")
+    check(d.unsupported == [], f"images='computer' loads it: {d.unsupported}")
+    d = doc.Doc.open(src, images="folder")
+    notes = [n for n, _ in d.unsupported]
+    check(len(notes) == 1 and "up.png" in notes[0] and "文書のフォルダーの外" in notes[0],
+          f"images='folder' refuses it: {d.unsupported}")
+    try:
+        doc.Doc.open(src, images="web")
+        check(False, "a wrong word for images must raise")
+    except ValueError as e:
+        check("folder" in str(e) and "computer" in str(e) and "network" in str(e), f"the words are named: {e}")
+print("markdown picture places: ok")
 print("markdown pictures: ok")
 print("markdown: ok")
 

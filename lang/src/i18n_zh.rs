@@ -3129,4 +3129,9 @@ pub const TABLE: &[(&str, &str)] = &[
     ("signature_mismatch", "签名不符。签名后内容已更改,或签名文件被改动。\n是否用此电脑的密钥重新签名?"),
     ("signature_other_status", "这不是此电脑的签名。"),
     ("signature_mismatch_status", "签名不符。"),
+    ("image_from", "加载图片的位置"),
+    ("image_from_folder", "仅限文档所在的文件夹"),
+    ("image_from_computer", "此计算机上的文件"),
+    ("image_from_network", "也读取网络位置"),
+    ("image_from_next_open", "从下一个打开的文档开始应用。"),
 ];
