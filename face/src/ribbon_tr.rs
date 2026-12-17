@@ -147,6 +147,7 @@ pub const WORDS: &[(&str, &str)] = &[
     ("Insert text box", "Metin kutusu ekle"),
     ("Italic", "Eğik"),
     ("Justified", "İki yana yaslı"),
+    ("Large table", "Büyük tablo"),
     ("Last column", "Son sütun"),
     ("Layout", "Tasarım"),
     ("Left Panel", "Sol Panel"),

@@ -225,8 +225,18 @@ impl Calc {
             return;
         }
         // 範囲のセルしか触らないので、差分で控えます(2026-08-31)
-        let (a, b) = self.sel_rect();
-        self.checkpoint_cells(a, b);
+        let (mut a, mut b) = self.sel_rect();
+        if self.is_large() {
+            // Header cells cannot be emptied; the data cells of a table can
+            match self.large_clear_check() {
+                Ok(r) => (a, b) = r,
+                Err(why) => {
+                    self.status = why.into();
+                    return;
+                }
+            }
+        }
+        self.checkpoint_range(a, b);
         let n = self.clear_range();
         self.sync_input();
         self.status = ui::tf!("contents_cells_cleared_formatting", n).into();
@@ -234,6 +244,9 @@ impl Calc {
     /// 選んだ範囲の中身を消す(**書式は残す** — 帳票の枠を壊さない)。
     /// 控えを取ってから呼ぶこと。返すのは消したセルの数。
     pub(crate) fn clear_range(&mut self) -> usize {
+        if self.is_large() {
+            return self.large_clear_range();
+        }
         let (a, b) = self.sel_rect();
         let mut n = 0usize;
         for r in a.row..=b.row {
@@ -420,19 +433,33 @@ impl Calc {
             return;
         }
         let (a, b) = self.sel_rect();
+        // On a large table a whole-column selection ends at the last row of the table, and a
+        // very big range keeps only its text (the cells would cost more than the table)
+        let (a, b, keep_cells) = if self.is_large() {
+            match self.large_sel() {
+                Ok((a, b)) => (a, b, (b.row - a.row + 1) as u64 * (b.col - a.col + 1) as u64 <= 200_000),
+                Err(why) => {
+                    self.status = why.into();
+                    cx.notify();
+                    return;
+                }
+            }
+        } else {
+            (a, b, true)
+        };
         let tsv = range_tsv(self.sheet(), a, b);
         cx.write_to_clipboard(gpui::ClipboardItem::new_string(tsv.clone()));
         self.clip = Some((a, tsv));
         // セルそのものも控える(形式を選択して貼り付けの材料)
-        self.clip_cells = Some(
+        self.clip_cells = keep_cells.then(|| {
             (a.row..=b.row)
                 .map(|r| {
                     (a.col..=b.col)
-                        .map(|c| self.sheet().get(Pos::new(r, c)).cloned())
+                        .map(|c| self.shown_cell(Pos::new(r, c)).map(|x| x.into_owned()))
                         .collect()
                 })
-                .collect(),
-        );
+                .collect::<Vec<Vec<_>>>()
+        });
         self.clip_range = Some((self.active, a, b));
         self.status = ui::tf!("copied", a.a1(), b.a1()).into();
         cx.notify();
@@ -475,6 +502,19 @@ impl Calc {
             return;
         }
         let (a, b) = self.sel_rect();
+        // A large table cannot be cut from its header row; the clipboard stays as it was
+        let (a, b) = if self.is_large() {
+            match self.large_clear_check() {
+                Ok(r) => r,
+                Err(why) => {
+                    self.status = why.into();
+                    cx.notify();
+                    return;
+                }
+            }
+        } else {
+            (a, b)
+        };
         let tsv = range_tsv(self.sheet(), a, b);
         cx.write_to_clipboard(gpui::ClipboardItem::new_string(tsv.clone()));
         // 切り取りの貼り付け先で式をずらさない(移動なので参照はそのまま)。
@@ -483,8 +523,7 @@ impl Calc {
         self.clip_cells = None;
         self.clip_range = None;
         // 範囲のセルしか触らないので、差分で控えます(2026-08-31)
-        let (a, b) = self.sel_rect();
-        self.checkpoint_cells(a, b);
+        self.checkpoint_range(a, b);
         let n = self.clear_range();
         self.status = ui::tf!("cut_cells", n).into();
         cx.notify();
@@ -546,6 +585,11 @@ impl Calc {
             )),
             _ => None,
         };
+        if self.is_large() {
+            self.large_paste(&text, shift);
+            cx.notify();
+            return;
+        }
         self.checkpoint();
         let at = self.cursor;
         // **このアプリでコピーした範囲なら、書式も一緒に貼る**(本家と同じ。
@@ -726,8 +770,11 @@ impl Calc {
     /// 見つからなければ**使っている範囲の端**で止まる(本家は表の最果て
     /// = 1048576 行目まで飛ぶが、そこへ置き去りにする方が驚きが大きい)
     pub(crate) fn data_edge(&self, dr: i32, dc: i32) -> Pos {
-        let has = |p: Pos| {
-            self.sheet().get(p).is_some_and(|c| !c.value.is_empty())
+        // A large table is asked directly, so a walk down a million rows builds nothing
+        let data = self.sheet().data.as_deref();
+        let has = |p: Pos| match data {
+            Some(d) => d.sheet_has_value(p),
+            None => self.shown_cell(p).is_some_and(|c| !c.value.is_empty()),
         };
         let (rows, cols) = self.sheet().extent();
         let (maxr, maxc) = (rows.saturating_sub(1) as i64, cols.saturating_sub(1) as i64);
@@ -1390,6 +1437,12 @@ impl Calc {
             cx.notify();
             return;
         }
+        // A large table has values only, no formulas
+        if self.is_large() {
+            self.large_refuse();
+            cx.notify();
+            return;
+        }
         let (a, b) = self.sel_rect();
         let (h, w) = (b.row - a.row + 1, b.col - a.col + 1);
         self.checkpoint();
@@ -1742,6 +1795,11 @@ impl Calc {
         // ロック操作は run_cmd 側で断る
         if self.part_ro() || (self.sheet().protected && !self.sheet().protect_allow.format_cells) {
             self.status = Self::protected_msg().into();
+            return;
+        }
+        // A large table has one format for each column, not for each cell
+        if self.sheet().data.is_some() {
+            self.large_fmt(&f);
             return;
         }
         self.commit();

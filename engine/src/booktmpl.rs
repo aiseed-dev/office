@@ -201,9 +201,8 @@ impl BookTheme {
 
 /// ブックから見た目を取り出す。
 pub fn from_book(b: &Book) -> BookTheme {
-    // A large-table sheet is read as ordinary cells (its column formats)
-    let expanded = b.expanded();
-    let b = &*expanded;
+    // A large-table sheet is not turned into cells here: the formats of its columns are
+    // written in the `[.columns]` table of the workbook text, not in the look
     let mut t = BookTheme::default();
     for s in &b.sheets {
         let look = SheetLook {
@@ -300,6 +299,10 @@ fn collect_styles(b: &Book, t: &mut BookTheme) {
     };
 
     for sh in &b.sheets {
+        // A large table has no cells: its column formats belong to its `[.columns]` table
+        if sh.data.is_some() {
+            continue;
+        }
         // **横に続く同じ書式は1つの範囲にまとめます。** 縦のまとめは
         // やっていません — 表の1行が同じ書式という形が事務では多いためです
         let mut run: Option<(Pos, Pos, String)> = None;
@@ -564,6 +567,10 @@ fn apply_styles(t: &BookTheme, b: &mut Book) {
             continue;
         };
         let Some(s) = b.sheets.iter_mut().find(|s| s.name == *sheet) else { continue };
+        // Setting a cell of a large table would write its value over the table's
+        if s.data.is_some() {
+            continue;
+        }
         for row in a.row..=z.row {
             for col in a.col..=z.col {
                 let p = Pos::new(row, col);

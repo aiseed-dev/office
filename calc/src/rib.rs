@@ -65,12 +65,12 @@ impl Calc {
     /// The grey sample on the right of a row of that list: the active cell's value drawn with
     /// the row's format (Euro-Office: `asc_getLocaleExample`)
     pub(crate) fn numfmt_sample(&self, code: Option<&str>) -> String {
-        let Some(cell) = self.sheet().get(self.cursor) else { return String::new() };
+        let Some(cell) = self.shown_cell(self.cursor) else { return String::new() };
         book::format_value(&cell.value, code, self.book.date1904)
     }
 
     pub(crate) fn numfmt_label(&self) -> String {
-        let cur = self.sheet().get(self.cursor).and_then(|c| c.fmt.number_format.clone());
+        let cur = self.shown_cell(self.cursor).and_then(|c| c.fmt.number_format.clone());
         let Some(code) = cur else {
             return crate::numfmt::Cat::General.label().to_string();
         };
@@ -114,7 +114,7 @@ impl Calc {
         if let Some(t) = self.value_text_at(p) {
             return t;
         }
-        let Some(c) = self.sheet().get(p) else { return String::new() };
+        let Some(c) = self.shown_cell(p) else { return String::new() };
         // Text that would be read as a number or a date when typed shows with the apostrophe
         // that makes it text (Excel keeps this as the cell's quote prefix)
         if let (None, book::Value::Text(t)) = (&c.formula, &c.value) {
@@ -129,7 +129,7 @@ impl Calc {
     }
 
     fn value_text_at(&self, p: Pos) -> Option<String> {
-        let cell = self.sheet().get(p)?;
+        let cell = self.shown_cell(p)?;
         if cell.formula.is_some() {
             return None;
         }

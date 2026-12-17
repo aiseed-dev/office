@@ -782,3 +782,89 @@ fn data_file_is_kept_by_set_data_and_rename_and_cleared_by_data_to_cells() {
     s.data_to_cells();
     assert!(s.data_file.is_none());
 }
+
+#[test]
+fn check_put_and_put_all_take_cells_together_or_not_at_all() {
+    let mut s = data_sheet("売上");
+    let cell = |v: Value| Cell { formula: None, value: v, fmt: CellFormat::default() };
+    // Everything fits: the same answer as writing them one by one
+    let ok = vec![(p("B2"), cell(n(1.0))), (p("A3"), cell(t("x")))];
+    let refs: Vec<(Pos, &Cell)> = ok.iter().map(|(p, c)| (*p, c)).collect();
+    assert!(s.check_put(&refs).is_ok());
+    // The second cell is a text in a number column: the reason names the place and nothing is written
+    let bad = vec![(p("B2"), cell(n(5.0))), (p("B3"), cell(t("あ"))), (p("A2"), cell(t("y")))];
+    let why = s.put_all(bad).unwrap_err();
+    assert!(why.contains("B3") && why.contains("金額"), "{why}");
+    assert_eq!(s.value(p("B2")), n(100.0));
+    assert_eq!(s.value(p("A2")), t("りんご"));
+    s.put_all(ok).unwrap();
+    assert_eq!(s.value(p("B2")), n(1.0));
+    assert_eq!(s.value(p("A3")), t("x"));
+    // A place outside, a formula, and an empty or repeated header name are refused
+    assert!(s.put_all(vec![(p("A9"), cell(t("z")))]).is_err());
+    let f = Cell { formula: Some("1+1".into()), value: n(2.0), fmt: CellFormat::default() };
+    assert!(s.put_all(vec![(p("B2"), f)]).unwrap_err().contains("数式"));
+    assert!(s.put_all(vec![(p("A1"), cell(t("")))]).unwrap_err().contains("空"));
+    assert!(s.put_all(vec![(p("A1"), cell(t("金額")))]).unwrap_err().contains("重複"));
+    assert!(s.put_all(vec![(p("A1"), cell(n(3.0)))]).is_err());
+    // A swap of two names is judged one after the other: the second name is taken by the first
+    assert!(s.put_all(vec![(p("A1"), cell(t("金額"))), (p("B1"), cell(t("品名")))]).is_err());
+    // A rename in the same batch frees the old name for the next cell
+    s.put_all(vec![(p("A1"), cell(t("品"))), (p("B1"), cell(t("品名")))]).unwrap();
+    assert_eq!(s.value(p("B1")), t("品名"));
+    // An ordinary sheet takes anything
+    let mut o = Sheet::new("o");
+    o.put_all(vec![(p("C3"), cell(t("q")))]).unwrap();
+    assert_eq!(o.value(p("C3")), t("q"));
+}
+
+#[test]
+fn delete_cols_is_all_or_nothing_and_keeps_one_column() {
+    let mut d = sample();
+    assert!(d.delete_cols(3, 2).is_err());
+    assert_eq!(d.cols(), 4);
+    assert!(d.delete_cols(0, 4).unwrap_err().contains("最後"));
+    assert_eq!(d.cols(), 4);
+    d.delete_cols(1, 2).unwrap();
+    assert_eq!((d.cols(), d.name(0), d.name(1)), (2, Some("品名"), Some("済")));
+}
+
+#[test]
+fn column_stats_and_has_value_do_not_build_cells() {
+    let d = sample();
+    // 金額: 100, empty, 300, 400
+    assert_eq!(d.column_stats(1, 0, 3), (3, 3, 100.0, 400.0, 800.0));
+    assert_eq!(d.column_stats(1, 1, 1), (0, 0, 0.0, 0.0, 0.0));
+    // The range may reach past the end
+    assert_eq!(d.column_stats(1, 2, 1_000_000), (2, 2, 300.0, 400.0, 700.0));
+    assert_eq!(d.column_stats(0, 0, 3).0, 3); // texts count, no number
+    assert_eq!(d.column_stats(3, 0, 3).0, 3); // logical values count
+    assert_eq!(d.column_stats(9, 0, 3), (0, 0, 0.0, 0.0, 0.0));
+    assert!(d.sheet_has_value(p("A1")));
+    assert!(d.sheet_has_value(p("B2")));
+    assert!(!d.sheet_has_value(p("B3")));
+    assert!(!d.sheet_has_value(p("A5")));
+    assert!(!d.sheet_has_value(p("E1")));
+}
+
+#[test]
+fn inserting_and_removing_lines_of_a_large_table_moves_heights_and_widths() {
+    let mut s = data_sheet("売上");
+    s.row_height.insert(3, 30.0);
+    s.col_mm.insert(2, 25.0);
+    s.insert_row(2);
+    assert_eq!(s.extent().0, 6);
+    assert_eq!(s.row_height.get(&4), Some(&30.0));
+    s.remove_row(2);
+    assert_eq!(s.row_height.get(&3), Some(&30.0));
+    s.insert_col(1);
+    assert_eq!(s.col_mm.get(&3), Some(&25.0));
+    s.remove_col(1);
+    assert_eq!(s.col_mm.get(&2), Some(&25.0));
+    // A change the table refuses moves nothing: no row above the header, nothing past the end
+    s.insert_row(0);
+    s.remove_row(0);
+    s.remove_row(99);
+    assert_eq!(s.row_height.get(&3), Some(&30.0));
+    assert_eq!(s.extent().0, 5);
+}

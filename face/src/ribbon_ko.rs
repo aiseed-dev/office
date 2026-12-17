@@ -149,6 +149,7 @@ pub const WORDS: &[(&str, &str)] = &[
     ("Insert text box", "텍스트 상자 삽입"),
     ("Italic", "기울림꼴"),
     ("Justified", "양쪽 맞춤"),
+    ("Large table", "큰 표"),
     ("Last column", "마지막 열"),
     ("Layout", "레이아웃"),
     ("Left Panel", "왼쪽 패널"),

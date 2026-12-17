@@ -148,6 +148,7 @@ pub const WORDS: &[(&str, &str)] = &[
     ("Insert table", "Вставить таблицу"),
     ("Insert text box", "Вставить надпись"),
     ("Justified", "По ширине"),
+    ("Large table", "Большая таблица"),
     ("Last column", "Последний столбец"),
     ("Layout", "Макет"),
     ("Left Panel", "Левая панель"),

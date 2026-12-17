@@ -11685,3 +11685,793 @@ mod sign_press_again_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+/// Large tables in the app (SEKKEI 「大きな表」, step 5 part A): the dialog, the way back to
+/// cells, what the grid reads, the locked commands, and open and save with the Parquet file.
+/// The texts of the new keys are not in the language tables yet, so these tests look at the
+/// state and compare a status with `ui::t!` of its key.
+#[cfg(test)]
+mod large_table_tests {
+    use crate::*;
+
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("ow-large-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// A sheet 売上 with a header and three rows; the amount column has a number format
+    fn fill(this: &mut Calc) {
+        let s = &mut this.book.sheets[0];
+        s.name = "売上".into();
+        s.set(Pos::new(0, 0), Cell::input("区分"));
+        s.set(Pos::new(0, 1), Cell::input("金額"));
+        for (r, (m, v)) in [("4月", 1200.0), ("5月", 800.0), ("6月", 2500.5)].into_iter().enumerate() {
+            s.set(Pos::new(r as u32 + 1, 0), Cell::input(m));
+            s.set(
+                Pos::new(r as u32 + 1, 1),
+                Cell {
+                    formula: None,
+                    value: Value::Number(v),
+                    fmt: CellFormat { number_format: Some("#,##0".into()), ..Default::default() },
+                },
+            );
+        }
+        book::calc::recalc_all(&mut this.book);
+        // The editor shows the cell under the cursor, as after a real edit
+        this.sync_input();
+    }
+
+    /// Makes sheet 0 a large table by the ribbon button and the dialog
+    fn make_large(this: &mut Calc, name: &str, cx: &mut Context<Calc>) {
+        this.run_cmd("large-table", cx);
+        assert_eq!(this.prompt.as_ref().map(|(k, _)| *k), Some("large-table"));
+        this.prompt = Some(("large-table", Editor::new(name)));
+        this.finish_prompt(cx);
+    }
+
+    #[gpui::test]
+    fn the_button_opens_a_dialog_and_makes_the_sheet_a_large_table_that_undoes(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            fill(this);
+            this.run_cmd("large-table", cx);
+            // The box starts with the default name
+            let (_, ed) = this.prompt.as_ref().expect("the dialog opens");
+            assert_eq!(ed.text(), book::default_data_path(&this.large_stem(), "売上"));
+            this.prompt = None;
+            // A name outside the folder is refused and the dialog stays
+            this.run_cmd("large-table", cx);
+            this.prompt = Some(("large-table", Editor::new("../x.parquet")));
+            this.finish_prompt(cx);
+            assert_eq!(this.prompt.as_ref().map(|(k, _)| *k), Some("large-table"), "the dialog stays");
+            assert!(!this.sheet().is_data());
+            this.prompt = None;
+            // A good name makes the table
+            let edits = this.edits;
+            make_large(this, "data/売上.parquet", cx);
+            assert!(this.sheet().is_data(), "{}", this.status);
+            assert!(this.edits > edits);
+            assert_eq!(this.sheet().data_file.as_ref().map(|f| (f.path.as_str(), f.missing)), Some(("data/売上.parquet", false)));
+            assert!(this.dirty);
+            // The grid reads the table: the header, a value with the column's format
+            assert_eq!(this.shown_cell(Pos::new(0, 1)).unwrap().value.display(), "金額");
+            let c = this.shown_cell(Pos::new(2, 1)).unwrap();
+            assert_eq!(c.value, Value::Number(800.0));
+            assert_eq!(c.fmt.number_format.as_deref(), Some("#,##0"));
+            assert_eq!(this.edit_text(Pos::new(1, 0)), "4月");
+            // Undo gives the cells back
+            this.undo_now();
+            assert!(!this.sheet().is_data());
+            assert_eq!(this.sheet().value(Pos::new(3, 1)), Value::Number(2500.5));
+            this.redo_now();
+            assert!(this.sheet().is_data());
+        });
+    }
+
+    #[gpui::test]
+    fn undo_steps_that_keep_copies_of_a_large_table_are_dropped_past_the_limit(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            fill(this);
+            make_large(this, "売上.parquet", cx);
+            this.cursor = Pos::new(2, 0);
+            // Each row change after an undo step copies the table: four steps keep four copies
+            for _ in 0..4 {
+                assert!(this.large_line_cmd(true, true), "{}", this.status);
+            }
+            let steps = this.undo_stack.len();
+            let one = this.sheet().data.as_ref().unwrap().heap_bytes();
+            // Room for two copies: the oldest steps go, the newest stays and still undoes
+            this.trim_large_undo_to(one * 2 + one / 2);
+            assert!(this.undo_stack.len() < steps);
+            assert!(!this.undo_stack.is_empty());
+            let rows = this.sheet().extent().0;
+            this.undo_now();
+            assert_eq!(this.sheet().extent().0, rows - 1);
+            // Nothing is dropped while the copies fit
+            let left = this.undo_stack.len();
+            this.trim_large_undo_to(usize::MAX);
+            assert_eq!(this.undo_stack.len(), left);
+        });
+    }
+
+    #[gpui::test]
+    fn the_same_button_changes_the_file_name_and_the_tab_menu_goes_back_to_cells(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            fill(this);
+            make_large(this, "a.parquet", cx);
+            // On a large table the box shows the file it has
+            this.run_cmd("large-table", cx);
+            assert_eq!(this.prompt.as_ref().map(|(_, e)| e.text().to_string()), Some("a.parquet".to_string()));
+            this.prompt = Some(("large-table", Editor::new("b/c.parquet")));
+            this.finish_prompt(cx);
+            assert!(this.sheet().is_data());
+            assert_eq!(this.sheet().data_file.as_ref().unwrap().path, "b/c.parquet");
+            this.undo_now();
+            assert_eq!(this.sheet().data_file.as_ref().unwrap().path, "a.parquet");
+            // The sheet tab menu: two items on a large table, one on an ordinary sheet
+            this.open_sheet_menu(0, 100.0);
+            let keys = |this: &Calc| this.pick.as_ref().map(|(items, _)| items.iter().map(|(k, _)| k.to_string()).collect::<Vec<_>>()).unwrap();
+            assert!(keys(this).contains(&"large_table".to_string()) && keys(this).contains(&"large_table_cells".to_string()));
+            this.sheet_menu_at = Some(0);
+            this.sheet_menu_action("large_table_cells");
+            assert!(!this.sheet().is_data());
+            assert_eq!(this.sheet().value(Pos::new(1, 0)).display(), "4月");
+            assert!(this.sheet().data_file.is_none());
+            this.undo_now();
+            assert!(this.sheet().is_data(), "back to cells is undoable");
+            this.sheet_menu_at = Some(0);
+            this.sheet_menu_action("large_table_cells");
+            this.open_sheet_menu(0, 100.0);
+            let k = keys(this);
+            assert!(k.contains(&"large_table".to_string()) && !k.contains(&"large_table_cells".to_string()), "{k:?}");
+        });
+    }
+
+    #[gpui::test]
+    fn a_sheet_that_cannot_be_a_large_table_stays_as_it_is(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            fill(this);
+            this.book.sheets[0].merges.push((Pos::new(5, 0), Pos::new(5, 1)));
+            let edits = this.edits;
+            make_large(this, "a.parquet", cx);
+            assert!(!this.sheet().is_data());
+            assert_eq!(this.edits, edits, "no undo step for a refusal");
+            assert!(this.prompt.is_none());
+        });
+    }
+
+    #[gpui::test]
+    fn the_buttons_for_cell_formats_are_locked_and_refuse_on_a_large_table(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            fill(this);
+            make_large(this, "a.parquet", cx);
+            for id in ["merge", "borders", "bold", "italic", "underline", "fontname", "fontsize", "fontcolor",
+                "fillparag", "align-left", "wrap", "cell-format", "cell-styles", "copystyle",
+                "instable", "table-tpl", "inshyperlink", "co-addcomment", "condformat", "sum", "flash-fill",
+                "td-header"]
+            {
+                assert!(Calc::large_locked(id), "{id} is not locked");
+                this.status = "".into();
+                let edits = this.edits;
+                this.run_cmd(id, cx);
+                assert_eq!(this.status.to_string(), ui::t!("not_available_large_table"), "{id}");
+                assert_eq!(this.edits, edits, "{id} changed the sheet");
+                assert!(this.prompt.is_none() && this.pick.is_none(), "{id} opened something");
+            }
+            // The keys and menus reach `fmt`, which refuses too
+            this.status = "".into();
+            this.fmt(|f| f.bold = true);
+            assert_eq!(this.status.to_string(), ui::t!("not_available_large_table"));
+            assert!(!this.shown_cell(Pos::new(1, 0)).unwrap().fmt.bold);
+            // What works on a large table is not locked
+            for id in ["large-table", "copy", "insrow", "freeze", "format", "currency", "digit-inc", "digit-dec",
+                "comma", "percents", "numfmt"]
+            {
+                assert!(!Calc::large_locked(id), "{id} must stay open");
+            }
+        });
+    }
+
+    #[gpui::test]
+    fn copy_find_and_the_sum_of_a_selection_read_the_table(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            fill(this);
+            make_large(this, "a.parquet", cx);
+            let tsv = range_tsv(this.sheet(), Pos::new(0, 0), Pos::new(3, 1));
+            assert_eq!(tsv, "区分\t金額\n4月\t1200\n5月\t800\n6月\t2500.5");
+            assert_eq!(this.tsv_display(Pos::new(1, 0), Pos::new(2, 1)), "4月\t1200\n5月\t800");
+            // The status bar's figures
+            this.cursor = Pos::new(1, 1);
+            this.anchor = Some(Pos::new(3, 1));
+            let m = this.sel_math().expect("figures");
+            assert_eq!((m.count, m.nums), (3, 3));
+            assert_eq!(m.sum, 4500.5);
+            // Find
+            this.sp.find = Editor::new("5月");
+            this.sp.within = crate::search::Within::Sheet;
+            this.sp_search();
+            assert_eq!(this.sp.hits.len(), 1);
+            assert_eq!(this.sp.hits[0].pos, Pos::new(2, 0));
+            // Ctrl+copy keeps the cells for Paste Special
+            this.cursor = Pos::new(1, 0);
+            this.anchor = Some(Pos::new(2, 1));
+            let cells = (1..=2u32).map(|r| this.shown_cell(Pos::new(r, 1)).map(|c| c.value.clone())).collect::<Vec<_>>();
+            assert_eq!(cells, vec![Some(Value::Number(1200.0)), Some(Value::Number(800.0))]);
+        });
+    }
+
+    #[gpui::test]
+    fn saving_writes_the_parquet_first_and_opening_reads_it_back(cx: &mut gpui::TestAppContext) {
+        let dir = scratch("roundtrip");
+        let p = dir.join("決算.sheet.adoc");
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            fill(this);
+            // A second, ordinary sheet reads the table by name
+            let mut s2 = book::Sheet::new("集計");
+            s2.set(Pos::new(0, 0), Cell::input("=SUM(売上[金額])"));
+            this.book.sheets.push(s2);
+            // No name chosen: the dialog's own default is kept after the book gets a name
+            this.run_cmd("large-table", cx);
+            this.prompt = Some(("large-table", Editor::new("決算-売上.parquet")));
+            this.finish_prompt(cx);
+            assert!(this.sheet().is_data());
+            this.save_to(p.clone());
+            assert!(!this.dirty, "{}", this.status);
+        });
+        assert!(dir.join("決算-売上.parquet").is_file(), "the data file is written");
+        let src = std::fs::read_to_string(&p).unwrap();
+        assert!(src.contains("table::決算-売上.parquet[]"), "{src}");
+        assert!(src.contains("[.columns]"), "{src}");
+        let d = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        d.update(cx, |this, _| {
+            this.open(p.clone());
+            assert!(this.book.sheets[0].is_data());
+            assert!(!this.notes.iter().any(|n| n.contains("parquet")), "{:?}", this.notes);
+            assert_eq!(this.shown_cell(Pos::new(3, 1)).unwrap().value, Value::Number(2500.5));
+            assert_eq!(this.shown_cell(Pos::new(1, 1)).unwrap().fmt.number_format.as_deref(), Some("#,##0"));
+            assert_eq!(this.shown_cell(Pos::new(2, 0)).unwrap().value.display(), "5月");
+            // The formula of another sheet is calculated after the rows were read
+            assert_eq!(this.book.sheets[1].value(Pos::new(0, 0)), Value::Number(4500.5));
+        });
+        // The file is gone: the book opens with an empty table and says so
+        std::fs::remove_file(dir.join("決算-売上.parquet")).unwrap();
+        let e = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        e.update(cx, |this, _| {
+            this.open(p.clone());
+            assert!(this.book.sheets[0].is_data());
+            assert_eq!(this.book.sheets[0].extent().0, 1);
+            assert!(this.book.sheets[0].data_file.as_ref().unwrap().missing);
+            assert!(this.notes.iter().any(|n| n.contains("決算-売上.parquet")), "{:?}", this.notes);
+            // Saved as it is, the empty table does not overwrite anything
+            this.save_to(p.clone());
+        });
+        assert!(!dir.join("決算-売上.parquet").exists(), "a missing file is not made empty");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[gpui::test]
+    fn a_bad_path_stops_the_save_and_nothing_is_written(cx: &mut gpui::TestAppContext) {
+        let dir = scratch("badpath");
+        let p = dir.join("a.sheet.adoc");
+        std::fs::write(&p, "old text").unwrap();
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            fill(this);
+            make_large(this, "a.parquet", cx);
+            // A path the dialog would refuse, put in from outside
+            this.book.sheets[0].data_file = Some(book::DataFile { path: "../out.parquet".into(), ..Default::default() });
+            this.dirty = true;
+            this.save_to(p.clone());
+            assert!(this.dirty, "the save did not happen");
+            assert!(this.status.to_string().contains("out.parquet"), "{}", this.status);
+        });
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "old text", "the old text stays");
+        assert!(!dir.parent().unwrap().join("out.parquet").exists());
+        assert!(!dir.join("a.parquet").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[gpui::test]
+    fn saving_as_xlsx_and_csv_writes_the_rows_of_a_large_table(cx: &mut gpui::TestAppContext) {
+        let dir = scratch("expand");
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            fill(this);
+            make_large(this, "a.parquet", cx);
+            let x = dir.join("a.xlsx");
+            this.save_to(x.clone());
+            let (b, _) = sheet::xlsx::read(std::io::Cursor::new(std::fs::read(&x).unwrap())).unwrap();
+            assert_eq!(b.sheets[0].value(Pos::new(2, 1)), Value::Number(800.0));
+            assert_eq!(b.sheets[0].value(Pos::new(0, 1)).display(), "金額");
+            // The workbook that is edited keeps its columns
+            assert!(this.book.sheets[0].is_data() || this.sheet().is_data());
+            let v = dir.join("a.csv");
+            this.save_to(v.clone());
+            let text = std::fs::read_to_string(&v).unwrap();
+            assert!(text.contains("5月,800"), "{text}");
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[gpui::test]
+    fn typing_in_a_large_table_goes_into_the_column_and_undoes(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            fill(this);
+            make_large(this, "a.parquet", cx);
+            // The undo step of a cell edit keeps the value as it was on the table
+            this.checkpoint_cells(Pos::new(2, 1), Pos::new(2, 1));
+            this.book.sheets[0].set(Pos::new(2, 1), Cell::input("900"));
+            assert_eq!(this.sheet().value(Pos::new(2, 1)), Value::Number(900.0));
+            this.undo_now();
+            assert_eq!(this.sheet().value(Pos::new(2, 1)), Value::Number(800.0));
+            assert!(this.sheet().is_data());
+        });
+    }
+
+    #[gpui::test]
+    fn a_long_ordinary_sheet_is_said_once_until_the_book_is_opened_again(cx: &mut gpui::TestAppContext) {
+        let dir = scratch("long");
+        let p = dir.join("n.sheet.adoc");
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _| {
+            let rows = kumihan::book_adoc::WARN_ROWS;
+            for r in 0..rows {
+                this.book.sheets[0].set(Pos::new(r, 0), Cell::input("x"));
+            }
+            // Exactly at the limit: nothing to say
+            this.checkpoint();
+            this.check_long_sheets();
+            assert!(this.long_warned.is_empty());
+            // One more row, then an edit
+            this.book.sheets[0].set(Pos::new(rows, 0), Cell::input("x"));
+            this.status = "".into();
+            this.checkpoint();
+            assert!(this.long_check);
+            this.check_long_sheets();
+            let said = this.status.to_string();
+            assert!(said.contains(&this.book.sheets[0].name) || said.contains("long_sheet_notice"), "{said}");
+            assert!(!this.long_check);
+            assert_eq!(this.long_warned.len(), 1);
+            // The same sheet is not said again
+            this.status = "later".into();
+            this.checkpoint();
+            this.check_long_sheets();
+            assert_eq!(this.status.to_string(), "later");
+            // A save says it once more, in the status bar only (the notes list what was
+            // skipped, and a long sheet is saved in full); the sheet stays cells
+            this.save_to(p.clone());
+            assert!(this.status.to_string().contains("long_sheet_save_notice") || this.status.to_string().contains(&this.book.sheets[0].name), "{}", this.status);
+            assert!(!this.notes.iter().any(|n| n.contains(&this.book.sheets[0].name)), "{:?}", this.notes);
+            assert!(!this.book.sheets[0].is_data());
+        });
+        // Opening again clears what was said
+        let d = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        d.update(cx, |this, _| {
+            this.long_warned.insert("Sheet1".into());
+            this.open(p.clone());
+            assert!(this.long_warned.is_empty());
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Types text into the cell at `at` the way the editor does, and returns whether it was taken
+    fn type_at(this: &mut Calc, at: Pos, text: &str) -> bool {
+        this.anchor = None;
+        this.cursor = at;
+        this.sync_input();
+        this.input = Editor::new(text);
+        this.commit()
+    }
+
+    fn value_at(this: &Calc, r: u32, c: u32) -> Value {
+        this.sheet().value(Pos::new(r, c))
+    }
+
+    #[gpui::test]
+    fn a_typed_value_goes_into_the_column_and_a_value_that_does_not_fit_is_refused_with_the_reason(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            fill(this);
+            make_large(this, "a.parquet", cx);
+            let undo0 = this.undo_stack.len();
+            // A number into the number column: taken, and the format of the column stays
+            assert!(type_at(this, Pos::new(2, 1), "900"));
+            assert_eq!(value_at(this, 2, 1), Value::Number(900.0));
+            assert_eq!(this.shown_cell(Pos::new(2, 1)).unwrap().fmt.number_format.as_deref(), Some("#,##0"));
+            assert!(this.dirty);
+            assert_eq!(this.undo_stack.len(), undo0 + 1);
+            this.undo_now();
+            assert_eq!(value_at(this, 2, 1), Value::Number(800.0));
+            this.redo_now();
+            assert_eq!(value_at(this, 2, 1), Value::Number(900.0));
+            // A text into the number column: refused, the cell keeps its value, nothing to undo
+            let undo1 = this.undo_stack.len();
+            this.status = "".into();
+            assert!(!type_at(this, Pos::new(3, 1), "あいう"));
+            assert_eq!(value_at(this, 3, 1), Value::Number(2500.5));
+            assert!(this.status.to_string().contains("金額"), "the reason names the column: {}", this.status);
+            assert_eq!(this.undo_stack.len(), undo1, "a refusal leaves no undo step");
+            // The editor shows the old value again
+            assert_eq!(this.input.text(), "2500.5");
+            // A number into the text column: refused too (a leading apostrophe makes it text)
+            assert!(!type_at(this, Pos::new(1, 0), "123"));
+            assert_eq!(value_at(this, 1, 0), Value::Text("4月".into()));
+            assert!(type_at(this, Pos::new(1, 0), "'123"));
+            assert_eq!(value_at(this, 1, 0), Value::Text("123".into()));
+            // A formula is refused
+            this.status = "".into();
+            assert!(!type_at(this, Pos::new(1, 1), "=1+2"));
+            assert_eq!(value_at(this, 1, 1), Value::Number(1200.0));
+            assert!(!this.status.is_empty());
+            // A place outside the table is refused
+            assert!(!type_at(this, Pos::new(10, 1), "5"));
+            assert!(!type_at(this, Pos::new(1, 5), "5"));
+            // The header: a text renames the column, a number is a name too
+            assert!(type_at(this, Pos::new(0, 1), "売上額"));
+            assert_eq!(this.sheet().data.as_ref().unwrap().name(1), Some("売上額"));
+            this.undo_now();
+            assert_eq!(this.sheet().data.as_ref().unwrap().name(1), Some("金額"));
+            assert!(type_at(this, Pos::new(0, 1), "2024"));
+            assert_eq!(this.sheet().data.as_ref().unwrap().name(1), Some("2024"));
+            // An empty name and a repeated name are refused with the reason
+            this.status = "".into();
+            assert!(!type_at(this, Pos::new(0, 1), ""));
+            assert!(this.status.to_string().contains("空"), "{}", this.status);
+            this.status = "".into();
+            assert!(!type_at(this, Pos::new(0, 1), "区分"));
+            assert!(this.status.to_string().contains("重複"), "{}", this.status);
+            assert_eq!(this.sheet().data.as_ref().unwrap().name(1), Some("2024"));
+        });
+    }
+
+    #[gpui::test]
+    fn a_formula_of_another_sheet_follows_a_typed_value(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            fill(this);
+            let mut s2 = book::Sheet::new("集計");
+            s2.set(Pos::new(0, 0), Cell::input("=SUM(売上[金額])"));
+            this.book.sheets.push(s2);
+            make_large(this, "a.parquet", cx);
+            book::calc::recalc_all(&mut this.book);
+            assert_eq!(this.book.sheets[1].value(Pos::new(0, 0)), Value::Number(4500.5));
+            assert!(type_at(this, Pos::new(1, 1), "1000"));
+            assert_eq!(this.book.sheets[1].value(Pos::new(0, 0)), Value::Number(4300.5));
+            // A row put in and a row taken out
+            this.cursor = Pos::new(2, 0);
+            this.run_cmd("insrow", cx);
+            assert_eq!(this.sheet().extent().0, 5);
+            this.cursor = Pos::new(3, 0);
+            assert!(this.large_line_cmd(false, true)); // what the menu of a row heading does
+            assert_eq!(this.book.sheets[1].value(Pos::new(0, 0)), Value::Number(3500.5));
+            assert_eq!(this.sheet().extent().0, 4);
+        });
+    }
+
+    #[gpui::test]
+    fn delete_empties_the_data_cells_refuses_the_header_and_undoes(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            fill(this);
+            make_large(this, "a.parquet", cx);
+            // A range of data cells
+            this.cursor = Pos::new(1, 0);
+            this.anchor = Some(Pos::new(2, 1));
+            let n = this.undo_stack.len();
+            this.clear_selection_now();
+            assert_eq!(value_at(this, 1, 0), Value::Empty);
+            assert_eq!(value_at(this, 2, 1), Value::Empty);
+            assert_eq!(value_at(this, 3, 1), Value::Number(2500.5), "outside the range");
+            assert_eq!(this.undo_stack.len(), n + 1);
+            this.undo_now();
+            assert_eq!(value_at(this, 1, 0), Value::Text("4月".into()));
+            assert_eq!(value_at(this, 2, 1), Value::Number(800.0));
+            assert!(this.sheet().is_data());
+            // A whole column selected (the header too): refused, nothing changes
+            this.cursor = Pos::new(0, 1);
+            this.anchor = Some(Pos::new(0, 1));
+            this.status = "".into();
+            let n = this.undo_stack.len();
+            this.clear_selection_now();
+            assert_eq!(this.status.to_string(), ui::t!("large_table_clear_header"));
+            assert_eq!(this.undo_stack.len(), n);
+            assert_eq!(this.sheet().data.as_ref().unwrap().name(1), Some("金額"));
+            // The data cells of a column down to the last row of the sheet stop at the table
+            this.cursor = Pos::new(1, 1);
+            this.anchor = Some(Pos::new(1_000_000, 1));
+            this.clear_selection_now();
+            assert_eq!(value_at(this, 3, 1), Value::Empty);
+            assert_eq!(this.sheet().extent().0, 4);
+            // Backspace on the Delete path of clear-all as well
+            this.undo_now();
+            this.cursor = Pos::new(1, 1);
+            this.anchor = None;
+            this.clear_kind("all");
+            assert_eq!(value_at(this, 1, 1), Value::Empty);
+        });
+    }
+
+    #[gpui::test]
+    fn a_paste_goes_in_together_or_not_at_all(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            fill(this);
+            make_large(this, "a.parquet", cx);
+            this.cursor = Pos::new(1, 0);
+            this.anchor = None;
+            this.sync_input();
+            // Two rows that fit
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string("7月\t10\n8月\t20".to_string()));
+            this.paste_now(cx);
+            assert_eq!(value_at(this, 1, 0), Value::Text("7月".into()), "{}", this.status);
+            assert_eq!(value_at(this, 2, 1), Value::Number(20.0));
+            this.undo_now();
+            assert_eq!(value_at(this, 1, 0), Value::Text("4月".into()));
+            assert_eq!(value_at(this, 2, 1), Value::Number(800.0));
+            // The second row has a text for the number column: nothing is pasted
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string("7月\t10\n8月\tabc".to_string()));
+            let n = this.undo_stack.len();
+            this.status = "".into();
+            this.paste_now(cx);
+            assert_eq!(value_at(this, 1, 0), Value::Text("4月".into()), "the first row was not pasted");
+            assert_eq!(value_at(this, 1, 1), Value::Number(1200.0));
+            assert!(this.status.to_string().contains("C3") || this.status.to_string().contains("B3"), "{}", this.status);
+            assert_eq!(this.undo_stack.len(), n);
+            // Past the last row: refused
+            this.cursor = Pos::new(3, 0);
+            this.sync_input();
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string("a\t1\nb\t2".to_string()));
+            this.paste_now(cx);
+            assert_eq!(value_at(this, 3, 0), Value::Text("6月".into()));
+            assert_eq!(this.sheet().extent().0, 4);
+            // Copy and paste in the app: the values go from one column to another
+            this.cursor = Pos::new(1, 1);
+            this.anchor = Some(Pos::new(2, 1));
+            this.copy_now(cx);
+            this.cursor = Pos::new(2, 1);
+            this.anchor = None;
+            this.sync_input();
+            this.paste_now(cx);
+            assert_eq!(value_at(this, 2, 1), Value::Number(1200.0));
+            assert_eq!(value_at(this, 3, 1), Value::Number(800.0));
+            // Pasting the text of a number column into the text column is refused
+            this.cursor = Pos::new(1, 1);
+            this.anchor = Some(Pos::new(1, 1));
+            this.copy_now(cx);
+            this.cursor = Pos::new(1, 0);
+            this.anchor = None;
+            this.sync_input();
+            this.paste_now(cx);
+            assert_eq!(value_at(this, 1, 0), Value::Text("4月".into()));
+        });
+    }
+
+    #[gpui::test]
+    fn rows_and_columns_are_inserted_and_deleted_on_the_table(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            fill(this);
+            make_large(this, "a.parquet", cx);
+            this.sheet_mut().row_height.insert(3, 40.0);
+            this.sheet_mut().col_mm.insert(1, 33.0);
+            // The header: no row above it, and it is not deleted
+            this.cursor = Pos::new(0, 0);
+            this.sync_input();
+            this.anchor = None;
+            let n = this.undo_stack.len();
+            this.run_cmd("insrow", cx);
+            assert_eq!(this.status.to_string(), ui::t!("large_table_no_insert_above_header"));
+            assert!(this.large_line_cmd(false, true)); // what the menu of a row heading does
+            assert_eq!(this.status.to_string(), ui::t!("large_table_no_delete_header"));
+            assert_eq!(this.sheet().extent().0, 4);
+            assert_eq!(this.undo_stack.len(), n, "a refusal leaves no undo step");
+            // A row before row 2 of the sheet: the rows below move down, the height with them
+            this.cursor = Pos::new(2, 0);
+            this.sync_input();
+            this.run_cmd("insrow", cx);
+            assert_eq!(this.sheet().extent().0, 5);
+            assert_eq!(value_at(this, 1, 0), Value::Text("4月".into()));
+            assert_eq!(value_at(this, 2, 0), Value::Empty);
+            assert_eq!(value_at(this, 3, 0), Value::Text("5月".into()), "{:?}", (0..5).map(|r| value_at(this, r, 0)).collect::<Vec<_>>());
+            assert_eq!(this.sheet().row_height.get(&4), Some(&40.0));
+            // Delete it again, and the rows after the selection with the whole-row command
+            assert!(this.large_line_cmd(false, true)); // what the menu of a row heading does
+            assert_eq!(value_at(this, 2, 0), Value::Text("5月".into()));
+            assert_eq!(this.sheet().row_height.get(&3), Some(&40.0));
+            this.cursor = Pos::new(2, 0);
+            this.sync_input();
+            this.anchor = Some(Pos::new(3, 0));
+            this.run_cmd("delrows", cx);
+            assert_eq!(this.sheet().extent().0, 2);
+            this.undo_now();
+            assert_eq!(this.sheet().extent().0, 4);
+            assert_eq!(value_at(this, 3, 1), Value::Number(2500.5));
+            // Cells that shift are refused
+            this.status = "".into();
+            let n = this.undo_stack.len();
+            this.shift_cells("inscell-down");
+            assert_eq!(this.status.to_string(), ui::t!("large_table_cells_shift"));
+            assert_eq!(this.undo_stack.len(), n);
+            // A column goes in before column B with a name that is not taken
+            this.cursor = Pos::new(1, 1);
+            this.sync_input();
+            this.anchor = None;
+            this.run_cmd("inscol", cx);
+            let d = this.sheet().data.clone().unwrap();
+            assert_eq!(d.cols(), 3);
+            assert_eq!(d.name(1), Some("列1"));
+            assert_eq!(d.name(2), Some("金額"));
+            assert_eq!(d.kind(1), Some(book::ColumnKind::Text));
+            assert_eq!(this.sheet().col_mm.get(&2), Some(&33.0), "the width moves with the column");
+            assert!(this.sheet().col_mm.get(&1).is_none());
+            this.run_cmd("inscol", cx);
+            assert_eq!(this.sheet().data.as_ref().unwrap().name(1), Some("列2"));
+            this.undo_now();
+            this.undo_now();
+            assert_eq!(this.sheet().data.as_ref().unwrap().cols(), 2);
+            assert_eq!(this.sheet().col_mm.get(&1), Some(&33.0));
+            // Deleting a column; the last one is refused
+            this.cursor = Pos::new(1, 0);
+            this.sync_input();
+            assert!(this.large_line_cmd(false, false));
+            assert_eq!(this.sheet().data.as_ref().unwrap().cols(), 1);
+            assert_eq!(this.sheet().data.as_ref().unwrap().name(0), Some("金額"));
+            this.status = "".into();
+            assert!(this.large_line_cmd(false, false));
+            assert_eq!(this.sheet().data.as_ref().unwrap().cols(), 1);
+            assert!(this.status.to_string().contains("最後"), "{}", this.status);
+            this.undo_now();
+            assert_eq!(this.sheet().data.as_ref().unwrap().cols(), 2);
+            // A place outside the table is refused
+            this.cursor = Pos::new(9, 0);
+            this.sync_input();
+            assert!(this.large_line_cmd(false, true)); // what the menu of a row heading does
+            assert_eq!(this.status.to_string(), ui::t!("large_table_outside"));
+        });
+    }
+
+    #[gpui::test]
+    fn the_number_format_of_a_column_is_set_for_the_columns_of_the_selection(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            fill(this);
+            make_large(this, "a.parquet", cx);
+            let fmt_of = |this: &Calc, col: usize| this.sheet().data.as_ref().unwrap().format(col).and_then(|f| f.number_format.clone());
+            assert_eq!(fmt_of(this, 1), Some("#,##0".into()));
+            this.cursor = Pos::new(2, 1);
+            this.sync_input();
+            this.anchor = None;
+            let n = this.undo_stack.len();
+            this.run_cmd("percents", cx);
+            assert_eq!(fmt_of(this, 1), Some("0%".into()));
+            assert_eq!(this.undo_stack.len(), n + 1);
+            assert_eq!(this.shown_cell(Pos::new(1, 1)).unwrap().fmt.number_format.as_deref(), Some("0%"));
+            // The decimals step from the column's own format
+            this.run_cmd("digit-inc", cx);
+            assert_eq!(fmt_of(this, 1), Some("0.0".into()));
+            this.undo_now();
+            this.undo_now();
+            assert_eq!(fmt_of(this, 1), Some("#,##0".into()));
+            // Two columns selected: both get it (only the column at the cursor needs a number)
+            this.cursor = Pos::new(1, 0);
+            this.sync_input();
+            this.anchor = Some(Pos::new(3, 1));
+            this.run_cmd("comma", cx);
+            assert_eq!(fmt_of(this, 0), Some("#,##0".into()));
+            assert_eq!(fmt_of(this, 1), Some("#,##0".into()));
+            // A whole-column selection works too
+            this.cursor = Pos::new(0, 1);
+            this.sync_input();
+            this.anchor = Some(Pos::new(1_048_575, 1));
+            this.run_cmd("percents", cx);
+            assert_eq!(fmt_of(this, 1), Some("0%".into()));
+            // The format dialog's path (a code set as a custom format)
+            this.set_number_format("0.00");
+            assert_eq!(fmt_of(this, 1), Some("0.00".into()));
+            // What belongs to a cell stays refused, and nothing changes
+            this.status = "".into();
+            let n = this.undo_stack.len();
+            this.fmt(|f| f.bold = true);
+            assert_eq!(this.status.to_string(), ui::t!("not_available_large_table"));
+            assert_eq!(this.undo_stack.len(), n);
+            assert!(!this.sheet().data.as_ref().unwrap().format(1).unwrap().bold);
+        });
+    }
+
+    #[gpui::test]
+    fn sort_and_filter_are_refused_with_their_own_reason(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            fill(this);
+            make_large(this, "a.parquet", cx);
+            this.cursor = Pos::new(1, 1);
+            this.sync_input();
+            for id in ["sort-asc", "sort-desc", "custom-sort", "setfilter", "clear-filter", "insslicer"] {
+                this.status = "".into();
+                let edits = this.edits;
+                this.run_cmd(id, cx);
+                assert_eq!(this.status.to_string(), ui::t!("large_table_sort_later"), "{id}");
+                assert_eq!(this.edits, edits, "{id}");
+            }
+            // The paths that do not go through run_cmd
+            for f in [0, 1, 2] {
+                this.status = "".into();
+                match f {
+                    0 => this.sort_active(true),
+                    1 => this.sort_col(1, false),
+                    _ => this.open_sort_dlg(),
+                }
+                assert_eq!(this.status.to_string(), ui::t!("large_table_sort_later"));
+            }
+            assert!(this.sort_dlg.is_none());
+            assert_eq!(value_at(this, 1, 1), Value::Number(1200.0));
+            assert!(this.auto_filter.is_none());
+        });
+    }
+
+    #[gpui::test]
+    fn fill_down_the_space_key_and_replace_follow_the_column_kinds(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            fill(this);
+            make_large(this, "a.parquet", cx);
+            // Fill down copies the value of the first row
+            this.cursor = Pos::new(1, 1);
+            this.sync_input();
+            this.anchor = Some(Pos::new(3, 1));
+            this.run_cmd("fill-down", cx);
+            assert_eq!(value_at(this, 2, 1), Value::Number(1200.0));
+            assert_eq!(value_at(this, 3, 1), Value::Number(1200.0));
+            this.undo_now();
+            assert_eq!(value_at(this, 2, 1), Value::Number(800.0));
+            // The fill handle past the last row is refused, nothing changes
+            this.status = "".into();
+            this.fill_handle_apply(Pos::new(3, 1), Pos::new(3, 1), Pos::new(6, 1), false);
+            assert_eq!(this.sheet().extent().0, 4);
+            assert!(!this.status.is_empty());
+            // Replace: a text that stays a text fits the text column, a number does not
+            this.sp.find = Editor::new("4月");
+            this.sp.repl = Editor::new("4月度");
+            this.sp.within = crate::search::Within::Sheet;
+            this.sp.values = true;
+            this.sp_search();
+            assert_eq!(this.sp.hits.len(), 1);
+            this.sp_replace_all();
+            assert_eq!(value_at(this, 1, 0), Value::Text("4月度".into()));
+            this.undo_now();
+            assert_eq!(value_at(this, 1, 0), Value::Text("4月".into()));
+            this.sp.find = Editor::new("月");
+            this.sp.repl = Editor::new("1");
+            this.sp_search();
+            assert_eq!(this.sp.hits.len(), 3);
+            this.status = "".into();
+            let n = this.undo_stack.len();
+            this.sp_replace_all();
+            assert_eq!(value_at(this, 1, 0), Value::Text("4月".into()), "refused as a whole");
+            assert_eq!(value_at(this, 3, 0), Value::Text("6月".into()));
+            assert!(!this.status.is_empty());
+            assert_eq!(this.undo_stack.len(), n);
+            // The lock of the Space key on a column of numbers does nothing; the sum is cheap
+            this.cursor = Pos::new(1, 1);
+            this.sync_input();
+            this.anchor = Some(Pos::new(1_048_575, 1));
+            let m = this.sel_math().expect("a figure for the whole column");
+            assert_eq!((m.count, m.nums), (3, 3));
+            assert_eq!(m.sum, 4500.5);
+            // Ctrl+Down stops at the last row of the table
+            this.anchor = None;
+            this.cursor = Pos::new(1, 1);
+            this.sync_input();
+            assert_eq!(this.data_edge(1, 0), Pos::new(3, 1));
+        });
+    }
+}

@@ -65,6 +65,7 @@ mod dlg;
 mod panels;
 mod sidebar;
 mod search;
+mod large;
 mod filepage;
 mod view;
 mod rib;
@@ -288,6 +289,15 @@ pub struct Calc {
     /// 中身を変えた回数(控えを取るたびに1つ増える)。**画面の一巡点検が
     /// 「押して何か起きたか」を見るのに使う**(tools/ribbon_sweep.py)
     pub(crate) edits: u64,
+    /// The sheets that were already said to be long (more than `WARN_ROWS` rows) and are
+    /// not said again until the book is opened again; by sheet name
+    pub(crate) long_warned: std::collections::HashSet<String>,
+    /// An edit was made since the sheets were last counted for the long-sheet notice
+    pub(crate) long_check: bool,
+    /// A format command that a large table refused: the reason stays in the status bar even
+    /// when the command's own code goes on to write its "done" message (the refusal is shown
+    /// at the next redraw)
+    pub(crate) fmt_refusal: Option<SharedString>,
     /// リボンのボタンの場所(命令の名前 → 窓の中の x, y, 幅, 高さ)。
     /// 描くたびに書く。一覧を**押したボタンの真下**に出すのに要る
     pub(crate) btn_box: ButtonBox,

@@ -148,6 +148,7 @@ pub const WORDS: &[(&str, &str)] = &[
     ("Insert text box", "Inserir caixa de texto"),
     ("Italic", "Itálico"),
     ("Justified", "Justificado"),
+    ("Large table", "Tabela grande"),
     ("Last column", "Última coluna"),
     ("Layout", "Disposição"),
     ("Left Panel", "Painel esquerdo"),

@@ -416,6 +416,9 @@ impl Calc {
             sb_show: [true; 6],
             menu_direct: false,
             edits: 0,
+            long_warned: Default::default(),
+            long_check: false,
+            fmt_refusal: None,
             btn_box: Rc::new(std::cell::RefCell::new(HashMap::new())),
             pop_btn_w: std::cell::Cell::new(0.0),
             pop_top: std::cell::Cell::new(0.0),
@@ -663,6 +666,14 @@ impl Calc {
         &mut self.book.sheets[a]
     }
 
+    /// The cell of the active sheet as the screen shows it. A large-table sheet has no
+    /// cells, so the cell is made from the column store and the column's format; an
+    /// ordinary sheet lends its own cell. Every reader that shows or copies a cell
+    /// uses this instead of `sheet().get(p)`.
+    pub(crate) fn shown_cell(&self, p: Pos) -> Option<std::borrow::Cow<'_, book::Cell>> {
+        crate::util::shown(self.sheet(), p)
+    }
+
     /// 参照の見せ方(R1C1 のときはカーソル基準の R[..]C[..] に)
     pub(crate) fn ref_disp(&self, p: Pos) -> String {
         if self.book.r1c1 {
@@ -855,12 +866,27 @@ impl Calc {
     /// 数式バーの内容をセルに入れて再計算する。
     /// いまの表を控える(次の操作を戻せるように)。やり直しの控えは捨てる。
     pub(crate) fn checkpoint(&mut self) {
+        self.checkpoint_sheet(self.active);
+    }
+
+    /// The same as [`Self::checkpoint`] for any sheet (the menu of a sheet tab works on
+    /// a sheet that is not the shown one)
+    pub(crate) fn checkpoint_sheet(&mut self, i: usize) {
+        let before = self.book.sheets[i].clone();
+        self.push_undo_sheet(i, before);
+    }
+
+    /// Puts sheet `before` (as sheet `i` was) on the undo list. For an operation that makes its
+    /// copy first and finds only afterwards whether it is refused.
+    pub(crate) fn push_undo_sheet(&mut self, i: usize, before: book::Sheet) {
         self.edits += 1;
-        self.undo_stack.push(vec![crate::Hikae::Marugoto(self.active, Box::new(self.book.sheets[self.active].clone()))]);
+        self.long_check = true;
+        self.undo_stack.push(vec![crate::Hikae::Marugoto(i, Box::new(before))]);
         if self.undo_stack.len() > 100 {
             self.undo_stack.remove(0);
         }
         self.redo_stack.clear();
+        self.trim_large_undo();
     }
 
     /// **触るセルだけを控える。** シートを丸ごと写しません
@@ -872,12 +898,13 @@ impl Calc {
     /// 丸ごと控えます。
     pub(crate) fn checkpoint_cells(&mut self, a: Pos, b: Pos) {
         self.edits += 1;
+        self.long_check = true;
         let sh = &self.book.sheets[self.active];
         let mut cells = Vec::with_capacity(((b.row - a.row + 1) * (b.col - a.col + 1)) as usize);
         for r in a.row..=b.row {
             for c in a.col..=b.col {
                 let p = Pos::new(r, c);
-                cells.push((p, sh.get(p).cloned()));
+                cells.push((p, crate::util::shown(sh, p).map(|c| c.into_owned())));
             }
         }
         // 行の高さも控えます(打鍵で行が伸びることがあります)
@@ -895,6 +922,7 @@ impl Calc {
     /// 分からない操作の前に)。
     pub(crate) fn checkpoint_book(&mut self) {
         self.edits += 1;
+        self.long_check = true;
         self.undo_stack.push(
             self.book
                 .sheets
@@ -908,6 +936,7 @@ impl Calc {
             self.undo_stack.remove(0);
         }
         self.redo_stack.clear();
+        self.trim_large_undo();
     }
 
     /// 控えたシートを見せる(別のシートの操作を戻したなら、そこへ移る —
@@ -935,7 +964,7 @@ impl Calc {
                 *i,
                 cells
                     .iter()
-                    .map(|(p, _)| (*p, self.book.sheets[*i].get(*p).cloned()))
+                    .map(|(p, _)| (*p, crate::util::shown(&self.book.sheets[*i], *p).map(|c| c.into_owned())))
                     .collect(),
                 takasa
                     .iter()
@@ -965,6 +994,11 @@ impl Calc {
                         Some(c) => self.book.sheets[i].set(p, c),
                         // **無かったセルは消します。** 素のセルを置くと、
                         // 表の範囲が広がったままになります
+                        None if self.book.sheets[i].data.is_some() => {
+                            // A large table keeps no cell map: a place that held nothing
+                            // gets an empty value back
+                            self.book.sheets[i].set(p, Cell::default());
+                        }
                         None => {
                             self.book.sheets[i].cells.remove(&p);
                         }
@@ -1525,7 +1559,8 @@ impl Calc {
     /// over the table style it lies in. The neighbours of a cell use it to draw a shared
     /// border once and to cover the grid line between filled cells
     pub(crate) fn edge_look(&self, p: Pos) -> (book::Borders, Option<String>) {
-        let cell = self.sheet().get(p);
+        let cell_hold = self.shown_cell(p);
+        let cell = cell_hold.as_deref();
         let mut b = cell.map(|c| c.fmt.borders).unwrap_or_default();
         let mut fill = cell.and_then(|c| c.fmt.fill.clone());
         if let Some(tl) = book::table_style::look_at(&self.sheet().tables, &self.book.theme, p) {
@@ -2101,6 +2136,13 @@ impl Calc {
         }
         // 刷毛(書式のコピー)を持っていたら、押した先に塗って手放す
         if let Some(f) = self.brush.take() {
+            // A large table has a format for each column, not for each cell
+            if self.is_large() {
+                self.cursor = p;
+                self.sync_input();
+                self.large_refuse();
+                return;
+            }
             self.checkpoint();
             let (a, b) = if shift && self.anchor.is_some() {
                 self.sel_rect()
@@ -2632,8 +2674,12 @@ impl Calc {
             return;
         }
         // アプリ内のコピーか(系のクリップボードと控えの突き合わせ)
-        let internal = matches!(&self.clip, Some((_, t)) if *t == text);
+        let internal = matches!(&self.clip, Some((_, t)) if *t == text) && self.clip_cells.is_some();
         let at = self.cursor;
+        if self.is_large() {
+            self.large_paste_special(mode, &text, internal, at);
+            return;
+        }
         let n = match mode {
             "values" => {
                 self.commit();
@@ -2699,6 +2745,9 @@ impl Calc {
     /// メニューの項目を実行する。
     /// いまの列で並べ替え(右クリックとリボンの昇順/降順が同じ道)
     pub(crate) fn sort_active(&mut self, asc: bool) {
+        if self.large_sort_refused() {
+            return;
+        }
         if self.sort_range_empty() {
             return;
         }
@@ -2715,7 +2764,7 @@ impl Calc {
         // 選択の左右(同じ行)に続きのデータがあるか。あるなら本家と同じく
         // 「拡張して並べ替え/選択だけ」を聞く — 黙って行をずらさない
         let filled = |p: Pos| {
-            self.sheet().get(p).map(|c| !c.editable().trim().is_empty()).unwrap_or(false)
+            self.shown_cell(p).map(|c| !c.editable().trim().is_empty()).unwrap_or(false)
         };
         let neighbor = (a.row..=b.row).any(|r| {
             let left = a.col > 0 && filled(Pos::new(r, a.col - 1));
@@ -2758,6 +2807,9 @@ impl Calc {
 
     /// カーソルのセルの色(塗り/文字色)を上に集める並べ替え
     pub(crate) fn sort_color_top(&mut self, use_fill: bool) {
+        if self.large_sort_refused() {
+            return;
+        }
         let fmt = self.sheet().get(self.cursor).map(|c| c.fmt.clone()).unwrap_or_default();
         let Some(target) = (if use_fill { fmt.fill } else { fmt.color }) else {
             self.status = if use_fill {
@@ -2783,6 +2835,9 @@ impl Calc {
 
     /// 指定の列で並べ替え(▼のパネルの昇順/降順もここに来る)
     pub(crate) fn sort_col(&mut self, c: u32, asc: bool) {
+        if self.large_sort_refused() {
+            return;
+        }
         self.commit();
         self.checkpoint();
         self.book.sheets[self.active].sort_by_column(c, asc, true);
@@ -2901,7 +2956,7 @@ impl Calc {
         (a.row..=b.row)
             .map(|r| {
                 (a.col..=b.col)
-                    .map(|c| sh.get(Pos::new(r, c)).map(|x| x.value.display()).unwrap_or_default())
+                    .map(|c| crate::util::shown(sh, Pos::new(r, c)).map(|x| x.value.display()).unwrap_or_default())
                     .collect::<Vec<_>>()
                     .join("\t")
             })
@@ -3786,10 +3841,10 @@ impl Calc {
         // **打鍵は1つのセルしか変えません**(2026-08-31 発注者「編集の
         // たびにシートを丸ごと写すのはやめられるでしょう」)。20 万セルの
         // 表で、丸ごとの写しは1回 36ms 掛かっていました
-        self.checkpoint_cells(cur, cur);
         // **書式は据え置く。** 打ち直しただけで罫線や塗りが消えるのは帳票の事故
-        let fmt = self.sheet().get(cur).map(|c| c.fmt.clone()).unwrap_or_default();
-        let old = self.sheet().get(cur).cloned();
+        let large = self.sheet().data.is_some();
+        let fmt = self.shown_cell(cur).map(|c| c.fmt.clone()).unwrap_or_default();
+        let old = self.shown_cell(cur).map(|c| c.into_owned());
         // Euro-Office writes function names and references in upper case
         let text = if text.starts_with('=') { upcase_formula(&text) } else { text };
         let mut cell = Cell::input(&text);
@@ -3832,6 +3887,27 @@ impl Calc {
         }
         // 記録(始めていれば)。**書けた物だけを残す** — 断られた入力や
         // 保護で戻された物は台本に入れない(走らせて同じにならない物を書かない)
+        if large {
+            // A large table takes a value that fits its column. The header row takes the
+            // typed text as it is (a number there is a name, not a value). A refusal
+            // leaves the cell and the undo list as they were.
+            if cur.row == 0 && cell.formula.is_none() {
+                cell.value = Value::Text(text.clone());
+            }
+            if let Err(why) = self.sheet().check_put(&[(cur, &cell)]) {
+                self.sync_input();
+                self.status = why.into();
+                return false;
+            }
+            self.checkpoint_cells(cur, cur);
+            self.rec_set(cur, &text);
+            let _ = self.sheet_mut().set_checked(cur, cell);
+            self.large_recalc();
+            self.dirty = true;
+            self.clip_range = None;
+            return true;
+        }
+        self.checkpoint_cells(cur, cur);
         self.rec_set(cur, &text);
         self.sheet_mut().set(cur, cell);
         self.fit_row_to_cellmark(cur);
@@ -4064,6 +4140,12 @@ impl Calc {
 
     /// 表示形式を選択に掛ける。**空なら外す**(標準に戻す)
     pub(crate) fn set_number_format(&mut self, code: &str) {
+        // A large table has one number format for each column
+        if self.is_large() {
+            let c = code.to_string();
+            self.fmt(move |f| f.number_format = if c.is_empty() { None } else { Some(c.clone()) });
+            return;
+        }
         let (a, b) = self.sel_rect();
         self.checkpoint();
         let s = &mut self.book.sheets[self.active];

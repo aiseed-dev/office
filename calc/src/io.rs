@@ -454,6 +454,13 @@ impl Calc {
             Ok((mut book, report)) => {
                 let mut notes: Vec<SharedString> =
                     report.iter().map(|r| SharedString::from(r.clone())).collect();
+                // The Parquet files of the large tables, read from the folder of the file
+                // before the book is calculated again; what could not be read goes to the notes
+                let dir = match p.parent() {
+                    Some(d) if !d.as_os_str().is_empty() => d.to_path_buf(),
+                    _ => PathBuf::from("."),
+                };
+                notes.extend(Self::load_data_files(&mut book, &dir).into_iter().map(SharedString::from));
                 // **見た目はテンプレートが決めます**(E群。SEKKEI 4段目)。
                 // `.adoc` のブックは意味だけを持ちます — 列の幅・行の高さ・
                 // 用紙の設定はここで当てます。
@@ -687,6 +694,8 @@ impl Calc {
                 // ブックではありません(adopt_salvaged は後から立て直します)
                 self.salvaged = false;
                 self.repair_pend = None;
+                self.long_warned.clear();
+                self.long_check = false;
                 self.notes = notes;
                 self.status = status.into();
                 self.book = book;
@@ -821,6 +830,36 @@ impl Calc {
         self.anchor?;
         let (a, b) = self.sel_rect();
         let cells = (b.row - a.row + 1) as u64 * (b.col - a.col + 1) as u64;
+        // A large table adds up its columns directly, so a whole column of a million rows
+        // costs one pass over numbers and no cell is built
+        if let Some(d) = &self.sheet().data {
+            if cells < 2 {
+                return None;
+            }
+            let mut m = SelMath { count: 0, nums: 0, min: 0.0, max: 0.0, sum: 0.0 };
+            let last_col = (d.cols() as u32).checked_sub(1)?;
+            for c in a.col..=b.col.min(last_col) {
+                if a.row == 0 {
+                    m.count += 1; // the name of the column is a text
+                }
+                if b.row >= 1 {
+                    let (n, nums, mn, mx, sum) =
+                        d.column_stats(c as usize, (a.row.max(1) - 1) as usize, b.row as usize - 1);
+                    m.count += n;
+                    if nums > 0 {
+                        if m.nums == 0 {
+                            (m.min, m.max) = (mn, mx);
+                        } else {
+                            m.min = m.min.min(mn);
+                            m.max = m.max.max(mx);
+                        }
+                        m.nums += nums;
+                        m.sum += sum;
+                    }
+                }
+            }
+            return (m.count >= 2).then_some(m);
+        }
         if !(2..=200_000).contains(&cells) {
             return None;
         }
@@ -830,8 +869,19 @@ impl Calc {
                 continue;
             }
             for c in a.col..=b.col {
-                let Some(cell) = self.sheet().get(Pos::new(r, c)) else { continue };
-                match &cell.value {
+                // A large table gives the value alone: building the whole cell for up to
+                // 200,000 places at every redraw would be slow
+                let owned;
+                let value: &Value = if self.sheet().data.is_some() {
+                    owned = self.sheet().value(Pos::new(r, c));
+                    &owned
+                } else {
+                    match self.sheet().get(Pos::new(r, c)) {
+                        Some(cell) => &cell.value,
+                        None => continue,
+                    }
+                };
+                match value {
                     Value::Empty => {}
                     Value::Number(v) => {
                         m.count += 1;
@@ -1116,8 +1166,7 @@ impl Calc {
         for r in 0..rows {
             let mut line: Vec<String> = Vec::new();
             for c in 0..cols.max(1) {
-                let v = s
-                    .get(book::Pos::new(r, c))
+                let v = crate::util::shown(s, book::Pos::new(r, c))
                     .map(|x| x.value.display())
                     .unwrap_or_default();
                 if v.contains(delim) || v.contains('"') || v.contains('\n') || v.contains('\r') {
@@ -1369,7 +1418,7 @@ impl Calc {
         // 「試し打ち」扱いでよかったが、空白の新規は実の仕事が始まる場所)。
         // 本当に空のままの新規は、従来どおり黙って閉じる(煩くしない)
         let empty_new = self.path.is_none()
-            && self.book.sheets.iter().all(|s| s.cells.is_empty());
+            && self.book.sheets.iter().all(|s| s.cells.is_empty() && s.data.is_none());
         if !self.dirty || empty_new {
             self.release_lock();
             cx.quit();
@@ -1801,6 +1850,9 @@ impl Calc {
                 // パスワードで守ったつもりのブックが誰でも読める字になった
                 // (2026-08-19 の見直しで気づいた)
                 Err(ui::t!("asciidoc_plain_text_file").to_string())
+            } else if let Err(e) = self.save_data_files(&p) {
+                // The Parquet files go first: a failure leaves the old text as it was
+                Err(e)
             } else {
                 // **ブックの正本を `.adoc` で書く**(2026-08-19)。値は書かず、
                 // 式のまま出します。載らない物は下で帳簿に出します
@@ -1892,6 +1944,12 @@ impl Calc {
                 }
                 self.status = ui::tf!("saved_2", p.file_name().unwrap_or_default().to_string_lossy(), enc_note)
                 .into();
+                // The ordinary sheets over 180 rows: one line in the status bar
+                if as_text {
+                    if let Some(line) = self.long_sheets_after_save() {
+                        self.status = format!("{} {line}", self.status).into();
+                    }
+                }
                 self.acquire_lock(&p);
                 Self::note_recent(&p);
                 // **無事に保存できたら自動復旧の控えは捨てる。** 残すと

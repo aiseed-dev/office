@@ -254,7 +254,7 @@ impl Calc {
         }
         let list: Vec<(u32, String, bool)> = (0..cols.max(1))
             .map(|col| {
-                let head = self.sheet().get(book::Pos::new(0, col)).map(|x| x.value.display()).unwrap_or_default();
+                let head = self.shown_cell(book::Pos::new(0, col)).map(|x| x.value.display()).unwrap_or_default();
                 let name = if head.is_empty() { ui::tf!("column", crate::util::col_name(col)).to_string() } else { head };
                 (col, name, true)
             })

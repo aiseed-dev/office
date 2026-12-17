@@ -798,6 +798,9 @@ pub const CALC: &[Tab] = &[
     Tab { name: "Insert", cmds: &[
         c("pivot-insert", "Insert Pivot Table", "add-pivot"),
         c("instable", "Insert table", "instable"),
+        // Not in Euro-Office: the table kept in columns (a Parquet file beside the
+        // workbook). It borrows the icon of Insert table
+        c("large-table", "Large table", "instable"),
         c("insimage", "Insert image", "insimage-c"),
         c("insshape", "Insert shape", "insshape"),
         c("inscheckbox", "Checkbox", "inscheckbox"),

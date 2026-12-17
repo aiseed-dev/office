@@ -199,7 +199,7 @@ impl Calc {
         };
         let what = WHATS[d.what];
         let op = OPS[d.op];
-        let internal = matches!(&self.clip, Some((_, t)) if *t == text);
+        let internal = matches!(&self.clip, Some((_, t)) if *t == text) && self.clip_cells.is_some();
         let mut grid: Vec<Vec<Option<Cell>>> = if internal {
             self.clip_cells.clone().unwrap_or_default()
         } else {
@@ -228,6 +228,10 @@ impl Calc {
             _ => None,
         };
         self.commit();
+        if self.is_large() {
+            self.large_paste_special_ok(&grid, what, op, d.skip_blanks, shift, (src_range, d.transpose), at);
+            return;
+        }
         self.checkpoint();
         let mut n = 0usize;
         match what {
@@ -271,6 +275,54 @@ impl Calc {
         self.dirty = true;
         self.sync_input();
         self.status = ui::tf!("values_pasted_into_cells", n).into();
+    }
+
+    /// The Paste Special window on a large table. Formats and comments belong to cells, which
+    /// a large table does not have, so they are refused; the other kinds put values, all or
+    /// nothing, and the widths go to the columns as on any sheet.
+    #[allow(clippy::too_many_arguments)]
+    fn large_paste_special_ok(
+        &mut self,
+        grid: &[Vec<Option<Cell>>],
+        what: What,
+        op: Op,
+        skip_blanks: bool,
+        shift: Option<(i64, i64)>,
+        (src_range, transpose): (Option<(usize, Pos, Pos)>, bool),
+        at: Pos,
+    ) {
+        if matches!(what, What::Formats | What::Comments) {
+            self.large_refuse();
+            return;
+        }
+        if what == What::ColWidths {
+            self.checkpoint();
+            let mut n = 0usize;
+            self.paste_col_widths(src_range, transpose, at, &mut n);
+            self.dirty = true;
+            self.status = ui::tf!("values_pasted_into_cells", n).into();
+            return;
+        }
+        let mut items = Vec::new();
+        for (dr, row) in grid.iter().enumerate() {
+            for (dc, src) in row.iter().enumerate() {
+                let p = Pos::new(at.row + dr as u32, at.col + dc as u32);
+                let dest = self.shown_cell(p).map(|c| c.into_owned());
+                if let Some(c) = special_cell(dest.as_ref(), src.as_ref(), what, op, skip_blanks, shift) {
+                    items.push((p, c));
+                }
+            }
+        }
+        match self.large_apply(items) {
+            Ok(n) => {
+                if what == What::FormulasColWidths {
+                    let mut widths = 0;
+                    self.paste_col_widths(src_range, transpose, at, &mut widths);
+                }
+                self.status = ui::tf!("values_pasted_into_cells", n).into();
+            }
+            Err(why) => self.status = why.into(),
+        }
     }
 
     /// The widths of the columns the copied range came from go to the columns of the target

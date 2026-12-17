@@ -149,6 +149,7 @@ pub const WORDS: &[(&str, &str)] = &[
     ("Insert text box", "テキストボックスの挿入"),
     ("Italic", "斜体"),
     ("Justified", "両端揃え"),
+    ("Large table", "大きな表"),
     ("Last column", "最後の列"),
     ("Layout", "レイアウト"),
     ("Left Panel", "左パネル"),

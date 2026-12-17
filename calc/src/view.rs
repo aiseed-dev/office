@@ -12,6 +12,8 @@ fn eo_caption(id: &str) -> Option<&'static str> {
     Some(match id {
         "pivot-insert" => ui::t!("cap_pivot_insert"),
         "instable" => ui::t!("cap_instable"),
+        // Not in Euro-Office (2026-12-17): the caption is the button's own name
+        "large-table" => ui::t!("large_table"),
         "insimage" => ui::t!("cap_insimage"),
         "insshape" => ui::t!("cap_insshape"),
         "inscheckbox" => ui::t!("cap_inscheckbox"),
@@ -141,23 +143,31 @@ impl EntityInputHandler for Calc {
             && !self.chat_focus
         {
             if let Some(Value::Bool(b)) =
-                self.sheet().get(self.cursor).map(|c| c.value.clone())
+                self.shown_cell(self.cursor).map(|c| c.value.clone())
             {
                 if self.sheet().protected || self.part_ro() {
                     self.status =
                         ui::t!("sheet_protected_protection_tab").into();
                 } else {
-                    self.checkpoint();
                     let p = self.cursor;
-                    let mut cell = self.sheet().get(p).cloned().unwrap_or_default();
+                    let mut cell = self.shown_cell(p).map(|c| c.into_owned()).unwrap_or_default();
                     cell.formula = None;
                     cell.value = Value::Bool(!b);
-                    self.book.sheets[self.active].set(p, cell);
-                    recalc_book(&mut self.book, self.active);
-                    self.dirty = true;
-                    self.sync_input();
-                    self.status = ui::tf!("space_toggles", p.a1(), if b { "☐" } else { "☑" })
-                    .into();
+                    if self.is_large() {
+                        // A table column of logical values takes it; the reason shows if not
+                        match self.large_apply(vec![(p, cell)]) {
+                            Ok(_) => self.status = ui::tf!("space_toggles", p.a1(), if b { "☐" } else { "☑" }).into(),
+                            Err(why) => self.status = why.into(),
+                        }
+                    } else {
+                        self.checkpoint();
+                        self.book.sheets[self.active].set(p, cell);
+                        recalc_book(&mut self.book, self.active);
+                        self.dirty = true;
+                        self.sync_input();
+                        self.status = ui::tf!("space_toggles", p.a1(), if b { "☐" } else { "☑" })
+                        .into();
+                    }
                 }
                 cx.notify();
                 return;
@@ -674,6 +684,10 @@ impl Render for Calc {
             ui::filemenu::discard_held();
         }
         self.set_dialog_shift();
+        // A format command that a large table refused: the reason is what the status bar says
+        if let Some(why) = self.fmt_refusal.take() {
+            self.status = why;
+        }
         // Only one drop-down stays open: the one opened last wins
         self.popups_settle();
         // The macros dialog's code follows a caret that moved
@@ -690,11 +704,16 @@ impl Render for Calc {
             (self.active, self.edits, sh.cells.len(), sh.shapes.len() + sh.shapes_new.len(),
              self.book.path.clone())
         };
+        // The notice for a sheet that has grown long: counted once after an edit
+        if self.long_check {
+            self.check_long_sheets();
+        }
         if self.fonts_key.as_ref() != Some(&key) {
             self.fonts_key = Some(key);
             let names: std::collections::BTreeSet<String> = {
                 let sh = self.sheet();
                 sh.cells.values().filter_map(|c| c.fmt.font.clone())
+                    .chain(sh.data.iter().flat_map(|d| (0..d.cols()).filter_map(|c| d.format(c).and_then(|f| f.font.clone()))))
                     .chain(self.book.default_font.as_ref().map(|(n, _)| n.clone()))
                     .chain(sh.rich_runs.values().flatten().filter_map(|r| r.font.clone()))
                     .chain(sh.shapes.iter().chain(sh.shapes_new.iter())
@@ -935,7 +954,7 @@ impl Render for Calc {
         // in BIG above. Buttons of the tab that the table does not name come last
         const TAB_ROWS: &[(&str, &[&str])] = &[
             ("Insert", &[
-                "pivot-insert", "instable", "‖", "insimage", "insshape",
+                "pivot-insert", "instable", "large-table", "‖", "insimage", "insshape",
                 "inscheckbox", "‖", "insrecommend", "inschart", "inssparkline",
                 "‖", "co-addcomment", "inshyperlink", "‖", "insslicer",
                 "‖", "instext", "edit-header", "‖", "insequation", "inssymbol",
@@ -1003,7 +1022,8 @@ impl Render for Calc {
         let items = &items[..];
         // 今のセルの書体と大きさ(ホームの欄に出す — 本家はコンボボックスで
         // **今の値が見える**。slot-field-fontname/fontsize)
-        let cur_fmt = self.sheet().get(self.cursor).map(|c| c.fmt.clone()).unwrap_or_default();
+        let on_large = self.sheet().data.is_some();
+        let cur_fmt = self.shown_cell(self.cursor).map(|c| c.fmt.clone()).unwrap_or_default();
         let cur_font: SharedString = self.eff_font(&cur_fmt)
             .unwrap_or_else(|| "Noto Sans JP".into()).into();
         let cur_numfmt: SharedString = self.numfmt_label().into();
@@ -1068,7 +1088,7 @@ impl Render for Calc {
             "align-left", "align-center", "align-right", "align-just", "merge", "direction",
             "sort-desc", "sort-asc", "setfilter", "clear-filter", "format", "currency", "percents",
             "comma", "digit-dec", "digit-inc", "cell-ins", "cell-del", "cell-format", "condformat",
-            "table-tpl", "cell-styles", "instable", "insimage", "insshape", "inscheckbox",
+            "table-tpl", "cell-styles", "instable", "large-table", "insimage", "insshape", "inscheckbox",
             "insrecommend", "inschart", "inssparkline", "co-addcomment", "inshyperlink", "insslicer",
             "instext", "insequation", "colorschemas", "pageorient", "pagemargins", "pagesize",
             "printarea", "pagebreak", "scale", "printtitles", "rtl-sheet",
@@ -1179,6 +1199,7 @@ impl Render for Calc {
                 self.sheet().tables.iter().any(|t| (t.a.row..=t.b.row).contains(&c.row) && (t.a.col..=t.b.col).contains(&c.col))
             };
             let locked = (on_pivot && Calc::PIVOT_LOCKED.contains(&cmd.id))
+                || (on_large && Calc::large_locked(cmd.id))
                 || in_table
                 || !self.can_press(cmd.id)
                 // Pause is for a recording that is going on
@@ -1922,7 +1943,7 @@ impl Render for Calc {
                     if p == self.cursor && editing_now {
                         continue;
                     }
-                    let Some(cl) = self.sheet().get(p) else { continue };
+                    let Some(cl) = self.shown_cell(p) else { continue };
                     let Value::Text(t) = &cl.value else { continue };
                     if t.is_empty() {
                         continue;
@@ -2243,7 +2264,8 @@ impl Render for Calc {
                     })));
             for c in self.visible_cols() {
                 let p = Pos::new(r, c);
-                let cell = self.sheet().get(p);
+                let cell_hold = self.shown_cell(p);
+                let cell = cell_hold.as_deref();
                 // 結合に呑まれた位置は空で描く(値は左上のセルにだけある)
                 let v = if self.sheet().covered_by_merge(p) { Value::Empty }
                         else { cell.map(|x| x.value.clone()).unwrap_or(Value::Empty) };
@@ -3321,7 +3343,7 @@ impl Render for Calc {
         // sum), each one switched by the status bar menu
         let math_labels: Vec<String> = sel_math.map(|m| {
             // The figures are shown in the number format of the active cell, as Euro-Office does
-            let code = self.sheet().get(self.active_cell()).and_then(|c| c.fmt.number_format.clone());
+            let code = self.shown_cell(self.active_cell()).and_then(|c| c.fmt.number_format.clone());
             let num = |v: f64| book::format_value(&Value::Number(v), code.as_deref(), self.book.date1904);
             let mut v = vec![];
             if self.sb_show[1] && m.nums > 0 {
@@ -4077,7 +4099,8 @@ impl Render for Calc {
                     eprintln!("merge {}:{} rect={rect:?}", a.a1(), b.a1());
                 }
                 let Some((x0, y0, x1, y1)) = rect else { continue };
-                let cell = self.sheet().get(a);
+                let cell_hold = self.shown_cell(a);
+                let cell = cell_hold.as_deref();
                 let mut f = cell.map(|x| x.fmt.clone()).unwrap_or_default();
                 if let Some(tl) = book::table_style::look_at(&self.sheet().tables, &self.book.theme, a) {
                     tl.apply(&mut f);
@@ -4408,6 +4431,7 @@ impl Render for Calc {
                 "pw-set" => ui::t!("encryption_1_2_password").to_string(),
                 "pw-set2" => ui::t!("encryption_2_2_same").to_string(),
                 "sheet-rename" => ui::t!("rename_sheet").to_string(),
+                "large-table" => ui::t!("large_table_file_label").to_string(),
                 "sort-by" => ui::t!("sort_criteria_strongest_first").to_string(),
                 "numfmt-custom" => ui::t!("number_format_code_e").to_string(),
                 "border-color-rgb" => ui::t!("line_colour_6_hex").to_string(),
@@ -4460,6 +4484,7 @@ impl Render for Calc {
                 "row-height" => ui::t!("ctx_custom_row").into(),
                 "col-width" => ui::t!("ctx_custom_col").into(),
                 "sheet-rename" => ui::t!("tabm_rename").into(),
+                "large-table" => ui::t!("large_table").into(),
                 "name" | "name-range" => ui::t!("define_name").into(),
                 "link" | "link-text" => ui::t!("hyperlink_menu").into(),
                 _ => SharedString::from(title.clone()),
@@ -4863,8 +4888,7 @@ impl Render for Calc {
             let cur = si == slicer_sel;
             // 見出し(1行目)と、その下の一意な値。空欄は「(空白)」で最後に
             let head = self
-                .sheet()
-                .get(Pos::new(0, col))
+                .shown_cell(Pos::new(0, col))
                 .map(|c| c.value.display())
                 .filter(|v| !v.is_empty())
                 .unwrap_or_else(|| ui::tf!("col", col_name(col)));

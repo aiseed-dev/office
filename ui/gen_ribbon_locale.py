@@ -385,6 +385,8 @@ OVERRIDES = {
         "Zoom in": "Zoom in", "Zoom out": "Zoom out",
         # 端末のパネル(2026-09-08。本家に無い)
         "Terminal": "Terminal",
+        # The large table of the Insert tab (2026-12-17, not in Euro-Office)
+        "Large table": "Large table",
         # **セルの中の文字を回すボタン**(2026-08-21)。本家の日本語は
         # ページの向きと同じ「印刷の向き」で、押すまで区別できませんでした。
         # 日本語を Excel の「方向」にしたので、訳は本家の

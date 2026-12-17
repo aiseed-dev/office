@@ -138,6 +138,7 @@ pub const WORDS: &[(&str, &str)] = &[
     ("Insert text box", "Sisipkan kotak teks"),
     ("Italic", "Miring"),
     ("Justified", "Rata Kiri-Kanan"),
+    ("Large table", "Tabel besar"),
     ("Last column", "Kolom terakhir"),
     ("Left Panel", "Panel Kiri"),
     ("Logical", "Logikal"),

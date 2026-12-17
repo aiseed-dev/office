@@ -338,13 +338,23 @@ pub(crate) fn stale_in_strings(book: &Book, old: &str) -> usize {
         .count()
 }
 
+/// The cell of a sheet as the screen shows it: borrowed from an ordinary sheet, made
+/// from the column store and the column's format on a large-table sheet.
+pub(crate) fn shown(s: &book::Sheet, p: Pos) -> Option<std::borrow::Cow<'_, book::Cell>> {
+    if s.data.is_some() {
+        s.cell_view(p).map(std::borrow::Cow::Owned)
+    } else {
+        s.get(p).map(std::borrow::Cow::Borrowed)
+    }
+}
+
 /// 選んだ範囲を TSV(タブ区切り・行は改行)にする。
 /// 式は `=` のまま持つ — 表計算どうしの受け渡しの通り相場。
 pub(crate) fn range_tsv(s: &book::Sheet, a: Pos, b: Pos) -> String {
     (a.row..=b.row)
         .map(|r| {
             (a.col..=b.col)
-                .map(|c| s.get(Pos::new(r, c)).map(|x| x.editable()).unwrap_or_default())
+                .map(|c| shown(s, Pos::new(r, c)).map(|x| x.editable()).unwrap_or_default())
                 .collect::<Vec<_>>()
                 .join("\t")
         })

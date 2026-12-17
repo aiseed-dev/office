@@ -309,6 +309,13 @@ The setting is saved in the workbook (the `calcPr` of xlsx).
 ** The definition keeps all of this, so Refresh applies it again, and each step is one Ctrl+Z
 ** *Show values as* (Pivot Table tab): as is, percent of the grand total, running total, difference from the previous. Running total and difference drop the subtotals and grand totals. *Data source* changes the source range (it refuses a range it cannot read, a sheet that does not exist, or one that lacks a heading in use). *Style* picks one of four colour sets. *PivotChart* draws a column chart under the pivot and redraws it each time the pivot is rebuilt (it needs matplotlib, like every chart). Pivot tables themselves are computed by the engine and need no Python
 * *Comments*: right-click a cell and pick "Add comment". Right-clicking a cell that has a comment also offers "Add reply" and "Mark as resolved" (greyed out on a cell with no comment). Replies and the resolved mark are saved into the xlsx, so Excel shows the thread. Who wrote it and when round-trips too
+* *Large table* (Insert tab, or the menu of a sheet tab): keeps the sheet as one table of columns, for a table of many rows. Row 1 is the header, and each column holds one kind of value (number, text or logical value; a date is a number with a date format). The sheet must have that shape: texts in row 1 from A1 with no gap and no repeated name, one kind of value in each column, and no merged cells, formulas, comments, hyperlinks or anything outside the table. A sheet of another shape is refused with the reason in the status bar, and it does not change
+** The button opens a box with the file name of the table. It starts as `workbook-sheet.parquet` (for the sheet 売上 of `決算.sheet.adoc`, `決算-売上.parquet`). The file is in the folder of the workbook or in a folder under it. A name outside that folder, or a file that another sheet uses, is refused and the box stays open. On a large table the same button changes only the file name. The menu of a sheet tab has the same item. On a large table that menu also has *Convert to cells*, which turns the table back into ordinary cells
+** On a large table you can type values, insert and delete whole rows and whole columns, and set the number format of a column (it applies to the whole column). A value that does not fit the kind of its column is refused with the reason in the status bar, and the cell keeps its value. Typing in row 1 renames the column; an empty or repeated name is refused. A range is taken all or nothing (paste, Delete, Replace All). Row 1 cannot be deleted and no row can be inserted above it. The last column cannot be deleted. A new column holds text and is named Column1, Column2 and so on (列1, 列2 in Japanese)
+** These are dimmed or refused with the reason: merged cells, cell formats other than the number format, borders, comments, hyperlinks, formulas, inserting or deleting cells by shifting other cells, and the commands that write formulas or work cell by cell (subtotals, fill by example, goal seek, data table, forecast sheet, pivot tables, scenarios, text to columns, remove duplicates, the format painter). Sort and filter are not available on a large table yet
+** A formula on another sheet names the table by the sheet name: `=SUM(売上[金額])`
+** Ctrl+Z works as on other sheets. A step that changes a large table keeps a copy of it, so when the copies kept for undo pass 512 MB, the oldest steps are dropped
+* *Long sheets*: when an ordinary sheet grows past 180 rows, the status bar says so once. It does not say so again for that sheet until the workbook is opened again
 
 == Insert
 
@@ -804,6 +811,7 @@ Configure on the Layout tab, then File > Print sends the pages to a printer of t
 * Save As offers .adoc (the workbook's own form, listed first), xlsx, ods, xltx and ots (both are templates; one opens as a new workbook with its content) and csv (the values of the current sheet only; what it cannot hold is reported). A .pdf is written by File > Print
 * Ctrl+S overwrites (blocked if someone else holds the lock). If unnamed, a dialog asks
 * A .sheet.adoc holds the cell contents and formulas. Column widths, row heights, cell formats and page setup go in a format file (`書式/name.tmpl.adoc` in the same folder). A workbook that starts with `:書式: name` uses that format, and one that names nothing uses `書式/標準.tmpl.adoc`. A workbook sees only the formats of its own folder. The old forms are still read: `:template: name`, `name.tmpl.adoc` beside the workbook, and the only `.tmpl.adoc` of a folder
+* When you save a .sheet.adoc, each large table goes into its own Parquet file. The Parquet files are written first and the .sheet.adoc last, so a failure leaves the old .sheet.adoc as it was. The .sheet.adoc keeps the line `table::決算-売上.parquet[]` and a `[.columns]` table with the name, kind and number format of each column. Opening the .sheet.adoc reads the Parquet files from its folder. When a file is not there, the sheet opens with its columns and no rows, and the report at opening names the file. Saving that workbook again keeps the `table::` line and does not write an empty file. A file that a table no longer uses (after its name was changed) is not deleted. When an ordinary sheet has more than 180 rows, saving a .sheet.adoc names it in the status bar; the sheet is still saved as cells. xlsx, ods and csv get a large table as cells
 * A format file counts its column widths in digits of the standard font, and says how wide one digit was in its header: `:digit-width-px: 7` (pixels per digit; a whole number from 1 to 64). The app always writes it. A format file without it is read as 7 pixels, on every computer and in every language, so the same file gives the same column widths everywhere. An xlsx file does not use it: it takes the digit width from its own standard font
 * Original parts (charts, shapes, themes, XML we don't understand) are *carried over as-is*
 * Opening an xlsx and saving it again keeps what the app read: chart sheets, conditional formatting (stop if true, the borders of a format, the rules of Excel 2010 and later), the formats and calculated columns of tables, ignored errors, column and row formats, view options, the selected cell, sparklines, hyperlink text, the code name of a sheet, outline settings, the text and box of a comment, the furigana of a cell, theme colours and the theme. A comment that you edit is written as plain text in a new box. What the app regenerates is the hints Excel recalculates (the calculation chain, the used range)
@@ -813,7 +821,7 @@ Configure on the Layout tab, then File > Print sends the pages to a printer of t
 == All commands
 
 // ribbon:gen:start(generated by tools/ribbon\_doc.py --write)
-All ribbon buttons. 197 of 197 are wired (0 are greyed out).
+All ribbon buttons. 198 of 198 are wired (0 are greyed out).
 
 *File*
 
@@ -893,6 +901,7 @@ All ribbon buttons. 197 of 197 are wired (0 are greyed out).
 
 |Insert Pivot Table |yes
 |Insert table |yes
+|Large table |yes
 |Insert image |yes
 |Insert shape |yes
 |Checkbox |yes

@@ -10,129 +10,91 @@ impl Sheet {
     /// **残ったセルの式の参照も直す。** 直さないと、行を挿しただけで
     /// 式が別のセルを指し、間違った答えを黙って出す。
     pub fn insert_row(&mut self, at: u32) {
-        // A large-table sheet has no cells: the table takes the change
+        // A large-table sheet has no cells: the table takes the change, and the heights and
+        // groups of the rows move with it (a refused change stops here)
         if self.data.is_some() {
-            self.data_insert_row(at);
-            return;
+            if !self.data_insert_row(at) {
+                return;
+            }
+        } else {
+            self.shift(|p| p.row >= at, 1, 0);
+            self.fix_formulas(at, 1, true);
+            self.shift_merges(at, 1, true);
         }
-        self.shift(|p| p.row >= at, 1, 0);
-        self.fix_formulas(at, 1, true);
-        self.shift_merges(at, 1, true);
-        self.row_height = self
-            .row_height
-            .iter()
-            .map(|(r, h)| (if *r >= at { r + 1 } else { *r }, *h))
-            .collect();
-        self.row_height_auto = self
-            .row_height_auto
-            .iter()
-            .map(|(r, h)| (if *r >= at { r + 1 } else { *r }, *h))
-            .collect();
-        // グループ化の深さと畳みも一緒に動かす(置き去りにすると
-        // 別の行が畳まれて見える)
-        self.row_outline = self
-            .row_outline
-            .iter()
-            .map(|(r, l)| (if *r >= at { r + 1 } else { *r }, *l))
-            .collect();
-        self.row_hidden = self
-            .row_hidden
-            .iter()
-            .map(|r| if *r >= at { r + 1 } else { *r })
-            .collect();
+        self.shift_line_meta(at, 1, true);
     }
 
     /// 行を1つ抜く。
     pub fn remove_row(&mut self, at: u32) {
-        // A large-table sheet has no cells: the table takes the change
         if self.data.is_some() {
-            self.data_remove_row(at);
-            return;
+            if !self.data_remove_row(at) {
+                return;
+            }
+        } else {
+            self.cells.retain(|p, _| p.row != at);
+            self.shift(|p| p.row > at, -1, 0);
+            self.fix_formulas(at, -1, true);
+            self.shift_merges(at, -1, true);
         }
-        self.cells.retain(|p, _| p.row != at);
-        self.shift(|p| p.row > at, -1, 0);
-        self.fix_formulas(at, -1, true);
-        self.shift_merges(at, -1, true);
-        self.row_height = self
-            .row_height
-            .iter()
-            .filter(|(r, _)| **r != at)
-            .map(|(r, h)| (if *r > at { r - 1 } else { *r }, *h))
-            .collect();
-        self.row_height_auto = self
-            .row_height_auto
-            .iter()
-            .filter(|(r, _)| **r != at)
-            .map(|(r, h)| (if *r > at { r - 1 } else { *r }, *h))
-            .collect();
-        self.row_outline = self
-            .row_outline
-            .iter()
-            .filter(|(r, _)| **r != at)
-            .map(|(r, l)| (if *r > at { r - 1 } else { *r }, *l))
-            .collect();
-        self.row_hidden = self
-            .row_hidden
-            .iter()
-            .filter(|r| **r != at)
-            .map(|r| if *r > at { r - 1 } else { *r })
-            .collect();
+        self.shift_line_meta(at, -1, true);
     }
 
     pub fn insert_col(&mut self, at: u32) {
-        // A large-table sheet has no cells: the table takes the change
         if self.data.is_some() {
-            self.data_insert_col(at);
-            return;
+            if !self.data_insert_col(at) {
+                return;
+            }
+        } else {
+            self.shift(|p| p.col >= at, 0, 1);
+            self.fix_formulas(at, 1, false);
+            self.shift_merges(at, 1, false);
         }
-        self.shift(|p| p.col >= at, 0, 1);
-        self.fix_formulas(at, 1, false);
-        self.shift_merges(at, 1, false);
-        // The widths move with their columns, in both measures
-        for m in [&mut self.col_mm, &mut self.col_xlsx] {
-            *m = m.iter().map(|(c, w)| (if *c >= at { c + 1 } else { *c }, *w)).collect();
-        }
-        self.col_outline = self
-            .col_outline
-            .iter()
-            .map(|(c, l)| (if *c >= at { c + 1 } else { *c }, *l))
-            .collect();
-        self.col_hidden = self
-            .col_hidden
-            .iter()
-            .map(|c| if *c >= at { c + 1 } else { *c })
-            .collect();
+        self.shift_line_meta(at, 1, false);
     }
 
     pub fn remove_col(&mut self, at: u32) {
-        // A large-table sheet has no cells: the table takes the change
         if self.data.is_some() {
-            self.data_remove_col(at);
-            return;
+            if !self.data_remove_col(at) {
+                return;
+            }
+        } else {
+            self.cells.retain(|p, _| p.col != at);
+            self.shift(|p| p.col > at, 0, -1);
+            self.fix_formulas(at, -1, false);
+            self.shift_merges(at, -1, false);
         }
-        self.cells.retain(|p, _| p.col != at);
-        self.shift(|p| p.col > at, 0, -1);
-        self.fix_formulas(at, -1, false);
-        self.shift_merges(at, -1, false);
-        for m in [&mut self.col_mm, &mut self.col_xlsx] {
-            *m = m
-                .iter()
-                .filter(|(c, _)| **c != at)
-                .map(|(c, w)| (if *c > at { c - 1 } else { *c }, *w))
-                .collect();
+        self.shift_line_meta(at, -1, false);
+    }
+
+    /// What belongs to a row or a column and not to a cell moves with it when one line is inserted
+    /// (`delta` 1) or removed (`delta` -1) at `at`: the heights of rows, the widths of columns, the
+    /// groups and the hidden lines. A large-table sheet uses it too, after the table took the
+    /// change itself.
+    pub fn shift_line_meta(&mut self, at: u32, delta: i64, is_row: bool) {
+        let mv = |v: u32| -> Option<u32> {
+            if delta > 0 {
+                Some(if v >= at { v + 1 } else { v })
+            } else if v == at {
+                None
+            } else {
+                Some(if v > at { v - 1 } else { v })
+            }
+        };
+        if is_row {
+            self.row_height = self.row_height.iter().filter_map(|(r, h)| mv(*r).map(|r| (r, *h))).collect();
+            self.row_height_auto = self.row_height_auto.iter().filter_map(|(r, h)| mv(*r).map(|r| (r, *h))).collect();
+            // グループ化の深さと畳みも一緒に動かす(置き去りにすると
+            // 別の行が畳まれて見える)
+            self.row_outline = self.row_outline.iter().filter_map(|(r, l)| mv(*r).map(|r| (r, *l))).collect();
+            self.row_hidden = self.row_hidden.iter().filter_map(|r| mv(*r)).collect();
+        } else {
+            // The widths move with their columns, in both measures
+            for m in [&mut self.col_mm, &mut self.col_xlsx] {
+                *m = m.iter().filter_map(|(c, w)| mv(*c).map(|c| (c, *w))).collect();
+            }
+            self.col_outline = self.col_outline.iter().filter_map(|(c, l)| mv(*c).map(|c| (c, *l))).collect();
+            self.col_hidden = self.col_hidden.iter().filter_map(|c| mv(*c)).collect();
         }
-        self.col_outline = self
-            .col_outline
-            .iter()
-            .filter(|(c, _)| **c != at)
-            .map(|(c, l)| (if *c > at { c - 1 } else { *c }, *l))
-            .collect();
-        self.col_hidden = self
-            .col_hidden
-            .iter()
-            .filter(|c| **c != at)
-            .map(|c| if *c > at { c - 1 } else { *c })
-            .collect();
     }
 
     /// 出し入れに合わせて、**残ったセルの式の参照も直す**。

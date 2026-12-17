@@ -222,7 +222,7 @@ impl Calc {
 
     /// Opens the Number Format dialog on the active cell.
     pub(crate) fn open_numfmt(&mut self) {
-        let cell = self.sheet().get(self.cursor).cloned();
+        let cell = self.shown_cell(self.cursor).map(|c| c.into_owned());
         let code = cell.as_ref().and_then(|c| c.fmt.number_format.clone());
         let symbols: Vec<(String, String)> = util::currencies()
             .iter()

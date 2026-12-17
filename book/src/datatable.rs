@@ -451,6 +451,13 @@ impl DataTable {
     /// Put a value. A value of another kind than the column's is refused;
     /// an empty value always fits.
     pub fn set(&mut self, row: usize, col: usize, v: &Value) -> Result<(), String> {
+        self.check(row, col, v)?;
+        self.cols[col].put(row, v);
+        Ok(())
+    }
+
+    /// The test of [`DataTable::set`] without the write: would this value be taken?
+    pub fn check(&self, row: usize, col: usize, v: &Value) -> Result<(), String> {
         if row >= self.rows || col >= self.cols.len() {
             return Err(format!(
                 "データの {} 行目、{} 列目は、表の外です(表は {} 行 × {} 列です)。",
@@ -460,7 +467,7 @@ impl DataTable {
                 self.cols.len()
             ));
         }
-        let c = &mut self.cols[col];
+        let c = &self.cols[col];
         if !v.is_empty() {
             if let Some(why) = unfit_value(v) {
                 return Err(format!("列「{}」には、{why}は入れられません。", c.name));
@@ -475,7 +482,6 @@ impl DataTable {
                 ));
             }
         }
-        c.put(row, v);
         Ok(())
     }
 
@@ -561,6 +567,61 @@ impl DataTable {
         }
         self.cols.remove(col);
         Ok(())
+    }
+
+    /// Delete `n` columns from `col` on, all or nothing. The last column cannot be deleted,
+    /// so the columns cannot all go.
+    pub fn delete_cols(&mut self, col: usize, n: usize) -> Result<(), String> {
+        if col.checked_add(n).is_none_or(|e| e > self.cols.len()) {
+            return Err(format!("{} 列目から {} 列は削除できません(表は {} 列です)。", col + 1, n, self.cols.len()));
+        }
+        if n >= self.cols.len() {
+            return Err("最後の列は削除できません。".into());
+        }
+        self.cols.drain(col..col + n);
+        Ok(())
+    }
+
+    /// Does the place of the sheet that shows the table hold a value? Row 0 is the header.
+    /// Nothing is built, so a walk down a column of a million rows stays cheap.
+    pub fn sheet_has_value(&self, p: Pos) -> bool {
+        let (r, c) = (p.row as usize, p.col as usize);
+        let Some(col) = self.cols.get(c) else { return false };
+        if r == 0 {
+            return true;
+        }
+        match &col.store {
+            Store::Number(v) => v.get(r - 1).is_some_and(|n| !n.is_nan()),
+            Store::Text(t) => t.codes.get(r - 1).is_some_and(|c| *c != 0),
+            Store::Logical(v) => v.get(r - 1).is_some_and(|b| *b != 0),
+        }
+    }
+
+    /// What the status bar tells about a selection, for the data rows `r0..=r1` of one column:
+    /// how many values there are, how many of them are numbers, and the smallest, the largest
+    /// and the sum of the numbers. Nothing is built for each row.
+    pub fn column_stats(&self, col: usize, r0: usize, r1: usize) -> (u64, u64, f64, f64, f64) {
+        let Some(c) = self.cols.get(col) else { return (0, 0, 0.0, 0.0, 0.0) };
+        let r1 = r1.min(self.rows.saturating_sub(1));
+        if self.rows == 0 || r0 > r1 {
+            return (0, 0, 0.0, 0.0, 0.0);
+        }
+        match &c.store {
+            Store::Number(v) => {
+                let (mut n, mut mn, mut mx, mut sum) = (0u64, f64::INFINITY, f64::NEG_INFINITY, 0.0);
+                for x in &v[r0..=r1] {
+                    if !x.is_nan() {
+                        n += 1;
+                        mn = mn.min(*x);
+                        mx = mx.max(*x);
+                        sum += *x;
+                    }
+                }
+                if n == 0 { (0, 0, 0.0, 0.0, 0.0) } else { (n, n, mn, mx, sum) }
+            }
+            Store::Text(t) => (t.codes[r0..=r1].iter().filter(|c| **c != 0).count() as u64, 0, 0.0, 0.0, 0.0),
+            Store::Logical(v) => (v[r0..=r1].iter().filter(|b| **b != 0).count() as u64, 0, 0.0, 0.0, 0.0),
+        }
     }
 
     /// The value at a place of the sheet that shows the table: row 0 is the
@@ -747,6 +808,76 @@ impl Sheet {
         }
         self.edit_data(|d| d.set(p.row as usize - 1, p.col as usize, &c.value))
             .map_err(|e| format!("セル {} に値を入れられません。{e}", p.a1()))
+    }
+
+    /// The test of several [`Sheet::set_checked`] calls without any write: the reason of the
+    /// first cell that would be refused, or `Ok` when every one is taken. The cells are
+    /// taken in order, so a header that is renamed twice is judged against the earlier
+    /// rename. On an ordinary sheet it never refuses.
+    pub fn check_put(&self, items: &[(Pos, &Cell)]) -> Result<(), String> {
+        let Some(d) = &self.data else { return Ok(()) };
+        let (rows, cols) = (d.rows(), d.cols());
+        // The names as they stand after the header cells before the one being judged
+        let mut names: Option<Vec<String>> = None;
+        for (p, c) in items {
+            let p = *p;
+            if p.col as usize >= cols || p.row as usize > rows {
+                return Err(outside_message(p, rows, cols));
+            }
+            if c.formula.is_some() {
+                return Err(format!(
+                    "セル {} に数式は入れられません。大きな表のシートには、値だけを入れられます。",
+                    p.a1()
+                ));
+            }
+            if p.row == 0 {
+                let Value::Text(t) = &c.value else {
+                    return Err(format!("セル {} は見出しです。見出しには、文字列を入力してください。", p.a1()));
+                };
+                let names = names.get_or_insert_with(|| d.names().map(str::to_string).collect());
+                if t.is_empty() {
+                    return Err("列の名前が空です。".into());
+                }
+                if let Some(j) = names.iter().position(|n| n == t) {
+                    if j != p.col as usize {
+                        return Err(format!("列の名前「{t}」は、{} 列目と重複します。", j + 1));
+                    }
+                }
+                names[p.col as usize] = t.clone();
+            } else {
+                d.check(p.row as usize - 1, p.col as usize, &c.value)
+                    .map_err(|e| format!("セル {} に値を入れられません。{e}", p.a1()))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Puts several cells on a large-table sheet, all or nothing: [`Sheet::check_put`] is
+    /// asked first, and nothing is written when it refuses. The table is kept in step
+    /// once, not for each cell. On an ordinary sheet the cells are set.
+    pub fn put_all(&mut self, items: Vec<(Pos, Cell)>) -> Result<(), String> {
+        if self.data.is_none() {
+            for (p, c) in items {
+                self.set(p, c);
+            }
+            return Ok(());
+        }
+        {
+            let refs: Vec<(Pos, &Cell)> = items.iter().map(|(p, c)| (*p, c)).collect();
+            self.check_put(&refs)?;
+        }
+        self.edit_data(|d| {
+            for (p, c) in &items {
+                if p.row == 0 {
+                    if let Value::Text(t) = &c.value {
+                        d.rename_col(p.col as usize, t)?;
+                    }
+                } else {
+                    d.set(p.row as usize - 1, p.col as usize, &c.value)?;
+                }
+            }
+            Ok(())
+        })
     }
 
     /// The cell as the screen and the writers see it. On a large-table sheet
@@ -941,28 +1072,27 @@ impl Sheet {
     // Row 0 is the header, so a row can only go in at row 1 or below, and the
     // header row cannot be deleted. A request that does not fit is dropped.
 
-    pub(crate) fn data_insert_row(&mut self, at: u32) {
-        if at >= 1 {
-            let _ = self.edit_data(|d| d.insert_rows((at as usize - 1).min(d.rows()), 1));
-        }
+    /// Each of these returns whether the table took the change, so the caller moves the
+    /// heights and widths only when it did.
+    pub(crate) fn data_insert_row(&mut self, at: u32) -> bool {
+        at >= 1 && self.edit_data(|d| d.insert_rows((at as usize - 1).min(d.rows()), 1)).is_ok()
     }
 
-    pub(crate) fn data_remove_row(&mut self, at: u32) {
-        if at >= 1 {
-            let _ = self.edit_data(|d| d.delete_rows(at as usize - 1, 1));
-        }
+    pub(crate) fn data_remove_row(&mut self, at: u32) -> bool {
+        at >= 1 && self.edit_data(|d| d.delete_rows(at as usize - 1, 1)).is_ok()
     }
 
-    pub(crate) fn data_insert_col(&mut self, at: u32) {
-        let _ = self.edit_data(|d| {
+    pub(crate) fn data_insert_col(&mut self, at: u32) -> bool {
+        self.edit_data(|d| {
             // A name that is not taken yet: 列1, 列2, ...
             let name = (1..).map(|i| format!("列{i}")).find(|n| d.col_index(n).is_none()).expect("endless");
             d.insert_col((at as usize).min(d.cols()), &name, ColumnKind::Text)
-        });
+        })
+        .is_ok()
     }
 
-    pub(crate) fn data_remove_col(&mut self, at: u32) {
-        let _ = self.edit_data(|d| d.delete_col(at as usize));
+    pub(crate) fn data_remove_col(&mut self, at: u32) -> bool {
+        self.edit_data(|d| d.delete_col(at as usize)).is_ok()
     }
 }
 

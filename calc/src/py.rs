@@ -702,14 +702,14 @@ impl Calc {
     pub(crate) fn range_shape(&self, a: Pos, b: Pos) -> RangeShape {
         let sh = self.sheet();
         let header = (a.col + 1..=b.col).any(|c| {
-            matches!(sh.get(Pos::new(a.row, c)).map(|x| &x.value), Some(book::Value::Text(_)))
+            matches!(crate::util::shown(sh, Pos::new(a.row, c)).map(|x| x.value.clone()), Some(book::Value::Text(_)))
         });
         let r0 = if header { a.row + 1 } else { a.row };
         let rows: Vec<u32> = (r0..=b.row).collect();
-        let first: Vec<Option<&book::Cell>> =
-            rows.iter().map(|r| sh.get(Pos::new(*r, a.col))).collect();
+        let first: Vec<Option<std::borrow::Cow<book::Cell>>> =
+            rows.iter().map(|r| crate::util::shown(sh, Pos::new(*r, a.col))).collect();
         let first_col_numeric = !first.is_empty()
-            && first.iter().all(|c| matches!(c.map(|x| &x.value), Some(book::Value::Number(_))));
+            && first.iter().all(|c| matches!(c.as_ref().map(|x| &x.value), Some(book::Value::Number(_))));
         // 日付の表示形式か、4桁の年か、「4月」のような月の字なら時系列
         let first_col_time = !first.is_empty()
             && first.iter().all(|c| match c {
@@ -724,7 +724,7 @@ impl Calc {
         let mut has_negative = false;
         for c in a.col + 1..=b.col {
             for r in &rows {
-                if let Some(x) = sh.get(Pos::new(*r, c)) {
+                if let Some(x) = crate::util::shown(sh, Pos::new(*r, c)) {
                     if matches!(x.value, book::Value::Number(n) if n < 0.0) {
                         has_negative = true;
                     }
@@ -752,26 +752,26 @@ impl Calc {
         // 先頭行が見出しか(項目列以外に文字があるか)
         let header = (a.col + 1..=b.col).any(|c| {
             matches!(
-                sh.get(Pos::new(a.row, c)).map(|x| &x.value),
+                crate::util::shown(sh, Pos::new(a.row, c)).map(|x| x.value.clone()),
                 Some(book::Value::Text(_))
             )
         });
         let r0 = if header { a.row + 1 } else { a.row };
         let labels: Vec<String> = (r0..=b.row)
             .map(|r| {
-                let v = sh.get(Pos::new(r, a.col)).map(|x| x.value.display()).unwrap_or_default();
+                let v = crate::util::shown(sh, Pos::new(r, a.col)).map(|x| x.value.display()).unwrap_or_default();
                 if v.is_empty() { (r + 1).to_string() } else { v }
             })
             .collect();
         let mut series = Vec::new();
         for c in a.col + 1..=b.col {
             let name = if header {
-                sh.get(Pos::new(a.row, c)).map(|x| x.value.display()).unwrap_or_default()
+                crate::util::shown(sh, Pos::new(a.row, c)).map(|x| x.value.display()).unwrap_or_default()
             } else {
                 col_name(c)
             };
             let values: Vec<Option<f64>> = (r0..=b.row)
-                .map(|r| match sh.get(Pos::new(r, c)) {
+                .map(|r| match crate::util::shown(sh, Pos::new(r, c)) {
                     // **空は空のまま渡す**(折れ線が谷にならないように)。
                     // 棒のときは 0 として描かれます
                     None => None,
@@ -1011,6 +1011,11 @@ impl Calc {
             return;
         };
         let (a, b) = def.src;
+        // The source cannot be a large table yet (it would be read as empty)
+        if self.book.sheets[si].data.is_some() {
+            self.large_refuse();
+            return;
+        }
         let sh = &self.book.sheets[si];
         let headers: Vec<String> = (a.col..=b.col)
             .map(|c| {
@@ -2001,6 +2006,11 @@ impl Calc {
     ///
     /// **The interval is an estimate, not a promise.** The status bar says so.
     pub(crate) fn forecast_run(&mut self, h: usize, cx: &mut Context<Self>) {
+        // These read formulas and write cells, which a large table does not have
+        if self.is_large() {
+            self.large_refuse();
+            return;
+        }
         let (a, b) = if self.anchor.is_some() {
             self.sel_rect()
         } else {
@@ -2277,6 +2287,11 @@ impl Calc {
 
     /// ゴールシーク。変えるセルの値を割線法で探す(表の複製の上で試す)。
     pub(crate) fn goal_seek(&mut self, target: Pos, goal: f64, var: Pos) {
+        // These read formulas and write cells, which a large table does not have
+        if self.is_large() {
+            self.large_refuse();
+            return;
+        }
         let base = self.sheet().clone();
         if base.get(target).and_then(|c| c.formula.as_ref()).is_none() {
             self.status = ui::tf!("not_formula_cell", target.a1()).into();
@@ -2325,6 +2340,11 @@ impl Calc {
     /// (ピボットと同じ割り切り)。入力を直したらもう一度押す。
     /// 計算はブックの複製の上でやるので、途中の値が本物に混ざらない
     pub(crate) fn data_table(&mut self, col_in: Option<Pos>, row_in: Option<Pos>) {
+        // These read formulas and write cells, which a large table does not have
+        if self.is_large() {
+            self.large_refuse();
+            return;
+        }
         let (a, b) = self.sel_rect();
         if a.row >= b.row || a.col >= b.col {
             self.status =

@@ -222,6 +222,10 @@ impl Calc {
             let mut formulas_n = 0usize;
             for sh in &self.book.sheets {
                 cells_n += sh.cells.len();
+                // A large table keeps its cells in columns: the header and the rows
+                if let Some(d) = &sh.data {
+                    cells_n += d.cols() * (d.rows() + 1);
+                }
                 formulas_n +=
                     sh.cells.values().filter(|c| c.formula.is_some()).count();
             }

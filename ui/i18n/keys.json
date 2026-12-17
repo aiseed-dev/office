@@ -13124,11 +13124,83 @@
   "kind": "msg"
  },
  {
+  "key": "not_available_large_table",
+  "kind": "msg"
+ },
+ {
+  "key": "large_table",
+  "kind": "msg"
+ },
+ {
+  "key": "large_table_file_label",
+  "kind": "msg"
+ },
+ {
+  "key": "large_table_file_name",
+  "kind": "msg"
+ },
+ {
+  "key": "large_table_to_cells",
+  "kind": "msg"
+ },
+ {
+  "key": "large_table_file_in_use",
+  "kind": "msg"
+ },
+ {
+  "key": "large_table_file_changed",
+  "kind": "msg"
+ },
+ {
+  "key": "large_table_made",
+  "kind": "msg"
+ },
+ {
+  "key": "large_table_to_cells_done",
+  "kind": "msg"
+ },
+ {
+  "key": "long_sheet_notice",
+  "kind": "msg"
+ },
+ {
+  "key": "long_sheet_save_notice",
+  "kind": "msg"
+ },
+ {
   "key": "image_from_web",
   "kind": "msg"
  },
  {
   "key": "svg_external_refused",
+  "kind": "msg"
+ },
+ {
+  "key": "large_table_outside",
+  "kind": "msg"
+ },
+ {
+  "key": "large_table_clear_header",
+  "kind": "msg"
+ },
+ {
+  "key": "large_table_sort_later",
+  "kind": "msg"
+ },
+ {
+  "key": "large_table_no_insert_above_header",
+  "kind": "msg"
+ },
+ {
+  "key": "large_table_no_delete_header",
+  "kind": "msg"
+ },
+ {
+  "key": "large_table_cells_shift",
+  "kind": "msg"
+ },
+ {
+  "key": "large_table_new_column",
   "kind": "msg"
  }
 ]

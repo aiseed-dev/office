@@ -1,0 +1,27 @@
+= Large table
+
+It is in the sheet tab right-click menu.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+On an ordinary sheet the item is *Large table*. It does the same as Large table on the Insert tab, for the sheet whose tab you clicked.
+
+On a large table the menu has two items:
+
+* *Large table file name*: opens the box with the file name of the table, to change it
+* *Convert to cells*: turns the table back into ordinary cells, each with the number format of its column. The file name is forgotten. Ctrl+Z undoes it
+
+== Dialog
+
+The same box as Large table on the Insert tab. *Convert to cells* has no dialog.
+
+== From a program
+
+[source,python]
+----
+ws.to_large_table()
+ws.large_table_file = "data/売上.parquet"
+ws.to_cells()
+----

@@ -568,7 +568,7 @@ impl Calc {
             *self.edit_hit.borrow_mut() = None;
             return None;
         };
-        let f = self.sheet().get(a).map(|c| c.fmt.clone()).unwrap_or_default();
+        let f = self.shown_cell(a).map(|c| c.fmt.clone()).unwrap_or_default();
         let chrome = ui::theme::chrome(self.dark, ui::theme::App::Sheet);
         let text = self.input.text().to_string();
         let size = cell_font_px(f.size_c, self.zoom);
@@ -792,7 +792,7 @@ impl Calc {
         match f.align {
             HAlign::Center | HAlign::CenterContinuous => Al::Center,
             HAlign::Right => Al::Right,
-            HAlign::General => match self.sheet().get(a).map(|c| &c.value) {
+            HAlign::General => match self.shown_cell(a).as_deref().map(|c| &c.value) {
                 Some(Value::Number(_)) | Some(Value::Zoned { .. }) => Al::Right,
                 Some(Value::Bool(_)) | Some(Value::Error(_)) => Al::Center,
                 _ => Al::Left,

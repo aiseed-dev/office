@@ -145,6 +145,7 @@ pub const WORDS: &[(&str, &str)] = &[
     ("Insert text box", "Chèn văn bản"),
     ("Italic", "Nghiêng"),
     ("Justified", "Canh đều"),
+    ("Large table", "Bảng lớn"),
     ("Last column", "Cột cuối cùng"),
     ("Layout", "Bố cục"),
     ("Left Panel", "Bảng bên trái"),

@@ -1,0 +1,43 @@
+= Large table
+
+It is in both the Insert tab and the sheet tab right-click menu. It is in the spreadsheet only.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It makes the shown sheet a large table: one table of columns, for a table of many rows.
+Row 1 is the header. Each column holds one kind of value (number, text or logical value).
+When you save the workbook as a .sheet.adoc, the table goes into a Parquet file beside it.
+
+The sheet must have that shape. Row 1 has texts from A1, with no gap and no repeated name.
+Each column below holds one kind of value.
+There are no merged cells, formulas, comments, hyperlinks or values outside the table.
+A sheet of another shape is refused with the reason in the status bar, and it does not change.
+
+On a large table the same button changes the file name of the table.
+
+== Dialog
+
+A box opens with the file name of the table.
+It starts as `workbook-sheet.parquet`: for the sheet 売上 of `決算.sheet.adoc`, it is `決算-売上.parquet`.
+For a workbook that was never saved, the name of the new workbook is used.
+
+....
+data/売上.parquet
+....
+
+The file must be in the folder of the workbook or in a folder under it, and its name ends in `.parquet`.
+A name that leads outside that folder, or a file that another sheet uses, is refused and the box stays open.
+Enter confirms and Esc cancels. Ctrl+Z undoes it.
+
+== From a program
+
+[source,python]
+----
+ws.write_df(df, large_table=True, file="data/売上.parquet")
+ws.to_large_table()
+ws.large_table_file = "data/売上.parquet"
+----
+
+Other libraries have no large table.

@@ -1457,13 +1457,28 @@ impl Calc {
                 }
             }
             "changecase" => {
-                self.checkpoint();
-                let (a, b) = self.sel_rect();
+                let large = self.is_large();
+                let (a, b) = if large {
+                    match self.large_sel() {
+                        Ok(r) => r,
+                        Err(why) => {
+                            self.status = why.into();
+                            return;
+                        }
+                    }
+                } else {
+                    self.sel_rect()
+                };
+                // A large table takes the new texts together or not at all
+                let mut put: Vec<(Pos, Cell)> = Vec::new();
+                if !large {
+                    self.checkpoint();
+                }
                 let mut n = 0usize;
                 for r in a.row..=b.row {
                     for c in a.col..=b.col {
                         let p = Pos::new(r, c);
-                        let Some(cell) = self.sheet().get(p).cloned() else { continue };
+                        let Some(cell) = self.shown_cell(p).map(|x| x.into_owned()) else { continue };
                         if cell.formula.is_some() {
                             continue; // 式の結果は触らない(次の計算で戻ってしまう)
                         }
@@ -1472,13 +1487,25 @@ impl Calc {
                         if new_t != *t {
                             let mut cell = cell;
                             cell.value = book::Value::Text(new_t);
-                            self.sheet_mut().set(p, cell);
+                            if large {
+                                put.push((p, cell));
+                            } else {
+                                self.sheet_mut().set(p, cell);
+                            }
                             n += 1;
                         }
                     }
                 }
+                if large && n > 0 {
+                    if let Err(why) = self.large_apply(put) {
+                        self.status = why.into();
+                        return;
+                    }
+                }
                 if n == 0 {
-                    self.undo_stack.pop();
+                    if !large {
+                        self.undo_stack.pop();
+                    }
                     self.status = ui::t!("nothing_selection_changes_case").into();
                 } else {
                     self.dirty = true;
@@ -1733,6 +1760,25 @@ impl Calc {
     /// 消去の実体。`kind` は all / formats / formulas_and_values / comment / link。
     /// リボンの「消去」の一覧と右クリックの「消去 ▸」の両方から来る
     pub(crate) fn clear_kind(&mut self, kind: &str) {
+        // A large table has no cell formats to clear; "all" clears the values, as Delete does
+        if self.is_large() {
+            match kind {
+                "formats" => return self.large_refuse(),
+                "all" | "formulas_and_values" => {
+                    self.commit();
+                    match self.large_clear_check() {
+                        Ok((a, b)) => {
+                            self.checkpoint_range(a, b);
+                            let n = self.clear_range();
+                            self.status = ui::tf!("contents_cells_cleared_formatting", n).into();
+                        }
+                        Err(why) => self.status = why.into(),
+                    }
+                    return;
+                }
+                _ => {}
+            }
+        }
         match kind {
             "all" => {
                 self.commit();
@@ -1806,6 +1852,11 @@ impl Calc {
     /// 結合をまたぐときは断られる。`id` は inscell-right / inscell-down /
     /// delcell-left / delcell-up
     pub(crate) fn shift_cells(&mut self, id: &str) {
+        // Shifting cells needs cells; a large table takes whole rows and columns only
+        if self.is_large() {
+            self.status = ui::t!("large_table_cells_shift").into();
+            return;
+        }
         self.commit();
         self.checkpoint();
         let (a, b) = self.sel_rect();
@@ -1833,6 +1884,9 @@ impl Calc {
 
     /// 行全体・列全体の挿入と削除。選んだ範囲の行数(列数)ぶん行う
     pub(crate) fn whole_lines(&mut self, insert: bool, rows: bool) {
+        if self.large_whole_lines(insert, rows) {
+            return;
+        }
         self.commit();
         self.checkpoint();
         let (a, b) = self.sel_rect();
@@ -1860,8 +1914,16 @@ impl Calc {
     }
 
     pub(crate) fn pick_value(&mut self, v: &str) {
-        self.checkpoint();
         let p = self.cursor;
+        if self.is_large() {
+            // The value of a list goes in as a typed value: it must fit the column
+            match self.large_apply(vec![(p, Cell::input(v))]) {
+                Ok(_) => self.status = ui::tf!("entered_into", p.a1()).into(),
+                Err(why) => self.status = why.into(),
+            }
+            return;
+        }
+        self.checkpoint();
         let fmt = self.sheet().get(p).map(|c| c.fmt.clone()).unwrap_or_default();
         let mut cell = Cell::input(v);
         cell.fmt = fmt;
@@ -2028,20 +2090,28 @@ impl Calc {
             "clear-comment" => self.run_cmd("clear-comment", cx),
             "clear-link" => self.run_cmd("clear-link", cx),
             "insrow" => {
-                self.rowcol(|s, p| s.insert_row(p.row));
-                self.status = ui::t!("row_inserted_formula_references").into();
+                if !self.large_line_cmd(true, true) {
+                    self.rowcol(|s, p| s.insert_row(p.row));
+                    self.status = ui::t!("row_inserted_formula_references").into();
+                }
             }
             "delrow" => {
-                self.rowcol(|s, p| s.remove_row(p.row));
-                self.status = ui::t!("row_deleted").into();
+                if !self.large_line_cmd(false, true) {
+                    self.rowcol(|s, p| s.remove_row(p.row));
+                    self.status = ui::t!("row_deleted").into();
+                }
             }
             "inscol" => {
-                self.rowcol(|s, p| s.insert_col(p.col));
-                self.status = ui::t!("column_inserted").into();
+                if !self.large_line_cmd(true, false) {
+                    self.rowcol(|s, p| s.insert_col(p.col));
+                    self.status = ui::t!("column_inserted").into();
+                }
             }
             "delcol" => {
-                self.rowcol(|s, p| s.remove_col(p.col));
-                self.status = ui::t!("column_deleted").into();
+                if !self.large_line_cmd(false, false) {
+                    self.rowcol(|s, p| s.remove_col(p.col));
+                    self.status = ui::t!("column_deleted").into();
+                }
             }
             "sort-asc" | "sort-desc" => self.sort_active(id == "sort-asc"),
             "sort-fill-top" | "sort-font-top" => self.sort_color_top(id == "sort-fill-top"),
@@ -5268,6 +5338,7 @@ impl Calc {
                 self.status =
                     ui::t!("workbook_info_recorded_goes").into();
             }
+            "large-table" => self.finish_large_dialog(&text),
             "table-resize" => {
                 let p = self.cursor;
                 let Some(i) = self.sheet().tables.iter().position(|t| t.contains(p)) else {
@@ -5443,6 +5514,10 @@ impl Calc {
 
     /// 選んだ範囲の**外周だけ**に罫線(帳票の枠)。
     pub(crate) fn border_outline(&mut self) {
+        if self.is_large() {
+            self.large_refuse();
+            return;
+        }
         self.commit();
         self.checkpoint();
         let (a, b) = self.sel_rect();
@@ -5632,6 +5707,15 @@ impl Calc {
             ("move_copy", ui::t!("tabm_move_copy")),
             ("hide", ui::t!("tabm_hide")),
         ];
+        // Large table: on an ordinary sheet one item makes it a table kept in columns; on a
+        // large table the file name can be changed and the table can go back to cells
+        // (this item is in this menu only)
+        if self.book.sheets.get(i).is_some_and(|s| s.data.is_some()) {
+            items.push(("large_table", ui::t!("large_table_file_name")));
+            items.push(("large_table_cells", ui::t!("large_table_to_cells")));
+        } else {
+            items.push(("large_table", ui::t!("large_table")));
+        }
         if any_hidden {
             items.push(("unhide", ui::t!("tabm_hidden")));
         }
@@ -5890,6 +5974,15 @@ impl Calc {
             "rename" => {
                 self.begin_sheet_rename(t);
                 return; // sheet_menu_at はパネルの確定まで持ち越す
+            }
+            "large_table" => {
+                self.open_large_dialog(t);
+                return;
+            }
+            "large_table_cells" => {
+                self.sheet_menu_at = None;
+                self.large_to_cells(t);
+                return;
             }
             "move_copy" => {
                 // Euro-Office's Move or Copy window

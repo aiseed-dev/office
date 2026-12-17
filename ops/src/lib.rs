@@ -603,6 +603,42 @@ pub fn handle(h: &mut impl Host, line: &str) -> String {
                 return err("シートが保護されています");
             }
             h.settle();
+            // A large table takes the values together or not at all, with the reason when a
+            // value does not fit its column
+            if h.book().sheets[si].is_data() {
+                let mut items: Vec<(book::Pos, book::Cell)> = Vec::new();
+                for (dr, row) in grid.iter().enumerate() {
+                    for (dc, v) in row.iter().enumerate() {
+                        let p = book::Pos::new(origin.row + dr as u32, origin.col + dc as u32);
+                        let mut cell = match v {
+                            J::Null => book::Cell::input(""),
+                            J::N(x) => book::Cell::input(&J::N(*x).to_json()),
+                            J::B(x) => book::Cell::input(if *x { "TRUE" } else { "FALSE" }),
+                            J::S(s) => book::Cell::input(s),
+                            J::A(_) => return err("values の入れ子が深すぎます"),
+                        };
+                        // A header takes the text it is given, as a name
+                        if p.row == 0 && cell.formula.is_none() && !cell.value.is_empty() {
+                            cell.value = book::Value::Text(cell.value.display());
+                        }
+                        items.push((p, cell));
+                    }
+                }
+                let n = items.len();
+                // Judged first, so a refusal leaves no undo point; the point goes before the change
+                let judged: Vec<(book::Pos, &book::Cell)> = items.iter().map(|(p, c)| (*p, c)).collect();
+                if let Err(why) = h.book().sheets[si].check_put(&judged) {
+                    return err(&why);
+                }
+                h.mark_once();
+                if let Err(why) = h.book_mut().sheets[si].put_all(items) {
+                    return err(&why);
+                }
+                book::calc::recalc_all(h.book_mut());
+                h.mark_dirty();
+                h.wrote(n);
+                return format!("{{\"ok\":true,\"cells\":{n}}}");
+            }
             h.mark_once();
             let mut n = 0usize;
             let mut written: Vec<book::Pos> = Vec::new();
@@ -1040,6 +1076,9 @@ pub fn handle(h: &mut impl Host, line: &str) -> String {
                     }
                 );
             }
+            if h.book().sheets[si].is_data() {
+                return err("大きな表のシートでは使えません(セルごとの書式・結合・コメントがありません)");
+            }
             h.settle();
             h.mark_once();
             let sh = &mut h.book_mut().sheets[si];
@@ -1069,6 +1108,9 @@ pub fn handle(h: &mut impl Host, line: &str) -> String {
                         None => "null".into(),
                     }
                 );
+            }
+            if h.book().sheets[si].is_data() {
+                return err("大きな表のシートでは使えません(セルごとの書式・結合・コメントがありません)");
             }
             h.settle();
             h.mark_once();
@@ -1240,6 +1282,23 @@ pub fn handle(h: &mut impl Host, line: &str) -> String {
             };
             let count = o.num("count").unwrap_or(1.0).max(1.0) as u32;
             h.settle();
+            // A large table has its header in row 1 and keeps at least one column
+            if let Some(d) = &h.book().sheets[si].data {
+                let (nr, nc) = (d.rows() as u32, d.cols() as u32);
+                let why = match cmd.as_str() {
+                    "insert_rows" if idx == 0 => Some("大きな表の 1 行目は見出しです。見出しの上には行を挿入できません"),
+                    "delete_rows" if idx == 0 => Some("大きな表の見出しの行は削除できません"),
+                    "insert_rows" if idx > nr + 1 => Some("大きな表の外です"),
+                    "delete_rows" if idx.saturating_add(count) > nr + 1 => Some("大きな表の外です"),
+                    "insert_cols" if idx > nc => Some("大きな表の外です"),
+                    "delete_cols" if idx.saturating_add(count) > nc => Some("大きな表の外です"),
+                    "delete_cols" if count >= nc => Some("最後の列は削除できません"),
+                    _ => None,
+                };
+                if let Some(w) = why {
+                    return err(w);
+                }
+            }
             h.mark_once();
             let sh = &mut h.book_mut().sheets[si];
             for _ in 0..count {
@@ -1395,6 +1454,9 @@ pub fn handle(h: &mut impl Host, line: &str) -> String {
             if h.book().sheets[si].protected {
                 return err("シートが保護されています");
             }
+            if h.book().sheets[si].is_data() {
+                return err("大きな表のシートでは使えません(セルごとの書式・結合・コメントがありません)");
+            }
             h.settle();
             h.mark_once();
             let promoted = h.book_mut().sheets[si].merge(a, b);
@@ -1464,6 +1526,39 @@ pub fn handle(h: &mut impl Host, line: &str) -> String {
                 None => None,
             };
             h.settle();
+            // On a large table the cells of the range (the whole table when no range is
+            // given) become empty. The header cannot be emptied: the column needs its name.
+            if let Some(d) = &h.book().sheets[si].data {
+                let (nr, nc) = (d.rows() as u32 + 1, d.cols() as u32);
+                let (a, b) = span.unwrap_or((book::Pos::new(0, 0), book::Pos::new(nr - 1, nc - 1)));
+                let (a, b) = (
+                    book::Pos::new(a.row.min(b.row), a.col.min(b.col)),
+                    book::Pos::new(a.row.max(b.row).min(nr - 1), a.col.max(b.col).min(nc - 1)),
+                );
+                if a.row >= nr || a.col >= nc {
+                    return err("大きな表の外です");
+                }
+                let mut items: Vec<(book::Pos, book::Cell)> = Vec::new();
+                for r in a.row..=b.row {
+                    for c in a.col..=b.col {
+                        items.push((book::Pos::new(r, c), book::Cell::default()));
+                    }
+                }
+                let n = items.len();
+                // Judged first, so a refusal leaves no undo point; the point goes before the change
+                let judged: Vec<(book::Pos, &book::Cell)> = items.iter().map(|(p, c)| (*p, c)).collect();
+                if let Err(why) = h.book().sheets[si].check_put(&judged) {
+                    return err(&why);
+                }
+                h.mark_once();
+                if let Err(why) = h.book_mut().sheets[si].put_all(items) {
+                    return err(&why);
+                }
+                book::calc::recalc_all(h.book_mut());
+                h.mark_dirty();
+                h.wrote(n);
+                return format!("{{\"ok\":true,\"cells\":{n}}}");
+            }
             h.mark_once();
             let everything = cmd == "clear";
             let sh = &mut h.book_mut().sheets[si];
@@ -1563,6 +1658,9 @@ pub fn handle(h: &mut impl Host, line: &str) -> String {
             if h.book().sheets[si].protected {
                 return err("シートが保護されています");
             }
+            if h.book().sheets[si].is_data() {
+                return err("大きな表のシートでは使えません(セルごとの書式・結合・コメントがありません)");
+            }
             h.settle();
             h.mark_once();
             let sh = &mut h.book_mut().sheets[si];
@@ -1652,6 +1750,9 @@ pub fn handle(h: &mut impl Host, line: &str) -> String {
             };
             if h.book().sheets[si].protected {
                 return err("シートが保護されています");
+            }
+            if h.book().sheets[si].is_data() {
+                return err("大きな表のシートでは使えません(セルごとの書式・結合・コメントがありません)");
             }
             h.settle();
             h.mark_once();

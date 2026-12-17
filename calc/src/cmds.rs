@@ -146,7 +146,7 @@ impl Calc {
         "data-from-text", "text-column", "goal-seek", "data-external-links",
         "insshape", "instext", "inssparkline", "python", "co-addcomment",
         "trace-prec", "trace-dep", "remove-arrows", "insrecommend",
-        "instable", "table-tpl", "inssymbol", "pivot-insert", "pivot-fields",
+        "instable", "large-table", "table-tpl", "inssymbol", "pivot-insert", "pivot-fields",
         "pivot-refresh", "pivot-refresh-all", "pivot-source", "pivot-select", "pivot-chart",
         "pivot-totals", "pivot-subtotals", "pivot-blank", "pivot-layout", "pivot-style",
         "pivot-showas", "datatable", "track-changes",
@@ -190,8 +190,10 @@ impl Calc {
     /// **既定は連続データ**(1 を引けば 2,3,4 — 発注者確定 2026-08-14)
     pub(crate) fn fill_handle_apply(&mut self, a: Pos, b: Pos, to: Pos, invert: bool) {
         self.commit();
-        self.checkpoint();
-        let sh = &mut self.book.sheets[self.active];
+        // On a large table the cells are collected and put together, or refused together
+        let large = self.is_large();
+        let sh = &self.book.sheets[self.active];
+        let mut put: Vec<(Pos, Cell)> = Vec::new();
         let mut n = 0usize;
         // **連続データ(オートフィル)**: 元が全部数で2つ以上あり、間隔が
         // 一定なら、写すのではなく**続きを作る**(1,2 → 3,4,5…。本家と同じ)。
@@ -209,7 +211,7 @@ impl Calc {
             let h = b.row - a.row + 1;
             for c in a.col..=b.col {
                 let srcs: Vec<Option<book::Cell>> =
-                    (a.row..=b.row).map(|r| sh.get(Pos::new(r, c)).cloned()).collect();
+                    (a.row..=b.row).map(|r| crate::util::shown(sh, Pos::new(r, c)).map(|x| x.into_owned())).collect();
                 let series = series_of(&srcs);
                 for r in b.row + 1..=to.row {
                     let src_r = a.row + (r - a.row) % h;
@@ -218,7 +220,7 @@ impl Calc {
                     let mut cell = match &src {
                         Some(s) => s.clone(),
                         None => {
-                            let fmt = sh.get(p).map(|c| c.fmt.clone()).unwrap_or_default();
+                            let fmt = crate::util::shown(sh, p).map(|c| c.fmt.clone()).unwrap_or_default();
                             Cell { formula: None, value: Value::Empty, fmt }
                         }
                     };
@@ -229,7 +231,7 @@ impl Calc {
                         cell.formula =
                             Some(book::offset_refs(f, (r - src_r) as i64, 0));
                     }
-                    sh.set(p, cell);
+                    put.push((p, cell));
                     n += 1;
                 }
             }
@@ -237,7 +239,7 @@ impl Calc {
             let w = b.col - a.col + 1;
             for r in a.row..=b.row {
                 let srcs: Vec<Option<book::Cell>> =
-                    (a.col..=b.col).map(|c| sh.get(Pos::new(r, c)).cloned()).collect();
+                    (a.col..=b.col).map(|c| crate::util::shown(sh, Pos::new(r, c)).map(|x| x.into_owned())).collect();
                 let series = series_of(&srcs);
                 for c in b.col + 1..=to.col {
                     let src_c = a.col + (c - a.col) % w;
@@ -246,7 +248,7 @@ impl Calc {
                     let mut cell = match &src {
                         Some(s) => s.clone(),
                         None => {
-                            let fmt = sh.get(p).map(|c| c.fmt.clone()).unwrap_or_default();
+                            let fmt = crate::util::shown(sh, p).map(|c| c.fmt.clone()).unwrap_or_default();
                             Cell { formula: None, value: Value::Empty, fmt }
                         }
                     };
@@ -257,9 +259,20 @@ impl Calc {
                         cell.formula =
                             Some(book::offset_refs(f, 0, (c - src_c) as i64));
                     }
-                    sh.set(p, cell);
+                    put.push((p, cell));
                     n += 1;
                 }
+            }
+        }
+        if large {
+            if let Err(why) = self.large_apply(put) {
+                self.status = why.into();
+                return;
+            }
+        } else {
+            self.checkpoint();
+            for (p, cell) in put {
+                self.book.sheets[self.active].set(p, cell);
             }
         }
         recalc_book(&mut self.book, self.active);
@@ -288,7 +301,7 @@ impl Calc {
         let (a, b) = self.sel_rect();
         let sh = &self.book.sheets[self.active];
         let has = |r: u32, c: u32| {
-            sh.get(Pos::new(r, c))
+            crate::util::shown(sh, Pos::new(r, c))
                 .map(|x| x.formula.is_some() || !matches!(x.value, Value::Empty))
                 .unwrap_or(false)
         };
@@ -371,7 +384,7 @@ impl Calc {
         "insert-function", "cell-format", "data-validation", "custom-sort",
         "python", "prot-encrypt", "co-chat", "instext", "insequation",
         "td-resize", "subtotal", "datatable", "forecast",
-        "co-addcomment", "text-column", "goal-seek", "inshyperlink",
+        "co-addcomment", "text-column", "goal-seek", "inshyperlink", "large-table",
     ];
 
     /// シートの保護中でも通す操作(見るだけ・保存・保護の操作そのもの)
@@ -397,6 +410,41 @@ impl Calc {
         "setfilter", "merge", "inshyperlink", "instable", "data-validation", "rem-duplicates",
     ];
 
+    /// What a large-table sheet refuses (it has no per-cell format, merge, comment or link).
+    /// The ribbon dims these buttons there, and `run_cmd` and `fmt` refuse them with one
+    /// reason. The conditional formatting dialog is locked too: the rules measure their
+    /// whole range at every redraw, which is too slow over a million rows.
+    pub(crate) const LARGE_LOCKED: &'static [&'static str] = &[
+        "merge", "copystyle", "instable", "table-tpl", "inshyperlink", "ins-link",
+        "co-addcomment", "addcomment", "condformat", "cell-lock", "cell-hide-formula",
+        "direction",
+        // These put a formula, or read the cells of the selection (a large table has none)
+        "sum", "autosum", "average", "count", "max", "min", "insert-function",
+        "fn-math", "fn-text", "fn-logical", "fn-recent", "fn-datetime", "fn-lookup",
+        "fn-financial", "fn-more", "flash-fill", "scenario", "subtotal", "text-column",
+        "rem-duplicates", "goal-seek", "forecast", "datatable", "pivot-insert", "py-line",
+    ];
+
+    /// Sort and filter on a large table are a later step (8 of the plan): they refuse with
+    /// their own reason.
+    pub(crate) const LARGE_SORT_LATER: &'static [&'static str] = &[
+        "sort-asc", "sort-desc", "sortasc", "sortdesc", "custom-sort", "sort-custom", "sort-fill-top",
+        "sort-font-top", "setfilter", "clear-filter", "filter-set", "filter-clear", "reapply", "insslicer",
+    ];
+
+    /// Does a large-table sheet refuse this command? True for [`Self::LARGE_LOCKED`] and for
+    /// every command that sets the format of cells ([`Self::FORMAT_CMDS`]).
+    pub(crate) fn large_locked(id: &str) -> bool {
+        Self::LARGE_LOCKED.contains(&id)
+            || id.starts_with("td-")
+            || (Self::FORMAT_CMDS.contains(&id) && !Self::LARGE_NUMBER_FORMAT.contains(&id))
+    }
+
+    /// The commands that set the number format. A large table has one number format for each
+    /// column, and these set it for the columns of the selection.
+    pub(crate) const LARGE_NUMBER_FORMAT: &'static [&'static str] =
+        &["numfmt", "comma", "currency", "percents", "digit-inc", "digit-dec", "format"];
+
     /// With a single cell selected, selects the block of filled cells around it
     /// (what Excel and Euro-Office take for the table's range). Nothing happens
     /// when a range is already selected or the cell is empty.
@@ -405,7 +453,7 @@ impl Calc {
             return;
         }
         let filled = |sh: &book::Sheet, r: u32, c: u32| {
-            sh.get(Pos::new(r, c)).is_some_and(|x| !x.editable().trim().is_empty())
+            crate::util::shown(sh, Pos::new(r, c)).is_some_and(|x| !x.editable().trim().is_empty())
         };
         let at = self.cursor;
         let sh = self.sheet();
@@ -1044,6 +1092,16 @@ impl Calc {
                 return;
             }
         }
+        if self.sheet().data.is_some() && Self::large_locked(id) {
+            self.status = ui::t!("not_available_large_table").into();
+            cx.notify();
+            return;
+        }
+        if self.sheet().data.is_some() && Self::LARGE_SORT_LATER.contains(&id) {
+            self.status = ui::t!("large_table_sort_later").into();
+            cx.notify();
+            return;
+        }
         if Self::PIVOT_LOCKED.contains(&id) && self.pivot_at(self.cursor).is_some() {
             self.status =
                 ui::t!("not_available_pivot_table").into();
@@ -1052,6 +1110,12 @@ impl Calc {
         }
         match id {
             "open" => self.open_dialog(cx),
+            // The sheet that is shown becomes a large table, or (when it is one) gets
+            // another file name
+            "large-table" => {
+                let i = self.active;
+                self.open_large_dialog(i);
+            }
             "save" => self.save(false, cx),
             // The same path as Ctrl+Z / Ctrl+Y (also while the Python editor is open)
             "undo" => self.undo_now(),
@@ -1154,8 +1218,9 @@ impl Calc {
             "delcols" => self.whole_lines(false, false),
             "clear-all" | "clear-formats" | "clear-formulas_and_values" | "clear-comment"
             | "clear-link" => self.clear_kind(&id["clear-".len()..]),
-            "insrow" => self.rowcol(|s, p| s.insert_row(p.row)),
-            "inscol" => self.rowcol(|s, p| s.insert_col(p.col)),
+            "insrow" if !self.large_line_cmd(true, true) => self.rowcol(|s, p| s.insert_row(p.row)),
+            "inscol" if !self.large_line_cmd(true, false) => self.rowcol(|s, p| s.insert_col(p.col)),
+            "insrow" | "inscol" => {}
             // 小数点以下の桁
             "digit-inc" => self.decimals(1),
             "digit-dec" => self.decimals(-1),
@@ -1189,19 +1254,25 @@ impl Calc {
                         self.status = ui::t!("row_1_no_row").into();
                     } else {
                         self.commit();
-                        self.checkpoint();
-                        let sh = &mut self.book.sheets[self.active];
+                        if !self.is_large() {
+                            self.checkpoint();
+                        }
+                        let sh = &self.book.sheets[self.active];
+                        let mut put: Vec<(Pos, Cell)> = Vec::new();
                         let mut n = 0usize;
                         for c in a.col..=b.col {
-                            let Some(src) = sh.get(Pos::new(a.row - 1, c)).cloned() else {
+                            let Some(src) = crate::util::shown(sh, Pos::new(a.row - 1, c)).map(|x| x.into_owned()) else {
                                 continue;
                             };
                             let mut cell = src.clone();
                             if let Some(f) = &src.formula {
                                 cell.formula = Some(book::offset_refs(f, 1, 0));
                             }
-                            sh.set(Pos::new(a.row, c), cell);
+                            put.push((Pos::new(a.row, c), cell));
                             n += 1;
+                        }
+                        if !self.fill_write(put) {
+                            return;
                         }
                         recalc_book(&mut self.book, self.active);
                         self.dirty = true;
@@ -1220,8 +1291,11 @@ impl Calc {
                     }
                 } else {
                     self.commit();
-                    self.checkpoint();
-                    let sh = &mut self.book.sheets[self.active];
+                    if !self.is_large() {
+                        self.checkpoint();
+                    }
+                    let sh = &self.book.sheets[self.active];
+                    let mut put: Vec<(Pos, Cell)> = Vec::new();
                     let mut n = 0usize;
                     let mut series_cols = 0usize;
                     for c in a.col..=b.col {
@@ -1231,11 +1305,11 @@ impl Calc {
                         let series = if series_ok {
                             let mut top: Vec<Option<Cell>> = Vec::new();
                             for r in a.row..b.row {
-                                match sh.get(Pos::new(r, c)) {
+                                match crate::util::shown(sh, Pos::new(r, c)) {
                                     Some(x) if x.formula.is_none()
                                         && matches!(x.value, Value::Number(_)) =>
                                     {
-                                        top.push(Some(x.clone()))
+                                        top.push(Some(x.into_owned()))
                                     }
                                     _ => break,
                                 }
@@ -1248,28 +1322,26 @@ impl Calc {
                             series_cols += 1;
                             for r in a.row + len..=b.row {
                                 let p = Pos::new(r, c);
-                                let fmt = sh
-                                    .get(Pos::new(a.row + len - 1, c))
-                                    .map(|c| c.fmt.clone())
+                                let fmt = crate::util::shown(sh, Pos::new(a.row + len - 1, c)).map(|c| c.fmt.clone())
                                     .unwrap_or_default();
                                 let k = (r - (a.row + len - 1)) as f64;
-                                sh.set(
+                                put.push((
                                     p,
                                     Cell { formula: None, value: Value::Number(last + step * k), fmt },
-                                );
+                                ));
                                 n += 1;
                             }
                             continue;
                         }
                         // 一番上が空でも黙って飛ばさない — 空を配る
                         // (中身を消す。書式は残す — 帳票の枠を壊さない)
-                        let src = sh.get(Pos::new(a.row, c)).cloned();
+                        let src = crate::util::shown(sh, Pos::new(a.row, c)).map(|x| x.into_owned());
                         for r in a.row + 1..=b.row {
                             let p = Pos::new(r, c);
                             let mut cell = match &src {
                                 Some(s) => s.clone(),
                                 None => {
-                                    let fmt = sh.get(p).map(|c| c.fmt.clone()).unwrap_or_default();
+                                    let fmt = crate::util::shown(sh, p).map(|c| c.fmt.clone()).unwrap_or_default();
                                     Cell { formula: None, value: Value::Empty, fmt }
                                 }
                             };
@@ -1277,9 +1349,12 @@ impl Calc {
                                 cell.formula =
                                     Some(book::offset_refs(f, (r - a.row) as i64, 0));
                             }
-                            sh.set(p, cell);
+                            put.push((p, cell));
                             n += 1;
                         }
+                    }
+                    if !self.fill_write(put) {
+                        return;
                     }
                     recalc_book(&mut self.book, self.active);
                     self.dirty = true;
@@ -1310,8 +1385,11 @@ impl Calc {
                 let (a, b) = self.sel_rect();
                 let span = if up { b.row - a.row } else { b.col - a.col };
                 self.commit();
-                self.checkpoint();
-                let sh = &mut self.book.sheets[self.active];
+                if !self.is_large() {
+                    self.checkpoint();
+                }
+                let sh = &self.book.sheets[self.active];
+                let mut put: Vec<(Pos, Cell)> = Vec::new();
                 // (source line, first target line, last target line)
                 let (src_line, first, last) = if span == 0 {
                     let from = if up { a.row + 1 } else { a.col + 1 };
@@ -1326,13 +1404,13 @@ impl Calc {
                     let at = |line: u32| {
                         if up { Pos::new(line, cross) } else { Pos::new(cross, line) }
                     };
-                    let src = sh.get(at(src_line)).cloned();
+                    let src = crate::util::shown(sh, at(src_line)).map(|x| x.into_owned());
                     for line in first..=last {
                         let p = at(line);
                         let mut cell = match &src {
                             Some(s) => s.clone(),
                             None => {
-                                let fmt = sh.get(p).map(|c| c.fmt.clone()).unwrap_or_default();
+                                let fmt = crate::util::shown(sh, p).map(|c| c.fmt.clone()).unwrap_or_default();
                                 Cell { formula: None, value: Value::Empty, fmt }
                             }
                         };
@@ -1344,8 +1422,11 @@ impl Calc {
                                 book::offset_refs(f, 0, d)
                             });
                         }
-                        sh.set(p, cell);
+                        put.push((p, cell));
                     }
+                }
+                if !self.fill_write(put) {
+                    return;
                 }
                 recalc_book(&mut self.book, self.active);
                 self.dirty = true;
@@ -1371,19 +1452,25 @@ impl Calc {
                         self.status = ui::t!("column_no_column_left").into();
                     } else {
                         self.commit();
-                        self.checkpoint();
-                        let sh = &mut self.book.sheets[self.active];
+                        if !self.is_large() {
+                            self.checkpoint();
+                        }
+                        let sh = &self.book.sheets[self.active];
+                        let mut put: Vec<(Pos, Cell)> = Vec::new();
                         let mut n = 0usize;
                         for r in a.row..=b.row {
-                            let Some(src) = sh.get(Pos::new(r, a.col - 1)).cloned() else {
+                            let Some(src) = crate::util::shown(sh, Pos::new(r, a.col - 1)).map(|x| x.into_owned()) else {
                                 continue;
                             };
                             let mut cell = src.clone();
                             if let Some(f) = &src.formula {
                                 cell.formula = Some(book::offset_refs(f, 0, 1));
                             }
-                            sh.set(Pos::new(r, a.col), cell);
+                            put.push((Pos::new(r, a.col), cell));
                             n += 1;
+                        }
+                        if !self.fill_write(put) {
+                            return;
                         }
                         recalc_book(&mut self.book, self.active);
                         self.dirty = true;
@@ -1402,18 +1489,21 @@ impl Calc {
                     }
                 } else {
                     self.commit();
-                    self.checkpoint();
-                    let sh = &mut self.book.sheets[self.active];
+                    if !self.is_large() {
+                        self.checkpoint();
+                    }
+                    let sh = &self.book.sheets[self.active];
+                    let mut put: Vec<(Pos, Cell)> = Vec::new();
                     let mut n = 0usize;
                     for r in a.row..=b.row {
                         // 左端が空でも黙って飛ばさない(下へコピーと同じ決め)
-                        let src = sh.get(Pos::new(r, a.col)).cloned();
+                        let src = crate::util::shown(sh, Pos::new(r, a.col)).map(|x| x.into_owned());
                         for c in a.col + 1..=b.col {
                             let p = Pos::new(r, c);
                             let mut cell = match &src {
                                 Some(s) => s.clone(),
                                 None => {
-                                    let fmt = sh.get(p).map(|c| c.fmt.clone()).unwrap_or_default();
+                                    let fmt = crate::util::shown(sh, p).map(|c| c.fmt.clone()).unwrap_or_default();
                                     Cell { formula: None, value: Value::Empty, fmt }
                                 }
                             };
@@ -1421,9 +1511,12 @@ impl Calc {
                                 cell.formula =
                                     Some(book::offset_refs(f, 0, (c - a.col) as i64));
                             }
-                            sh.set(p, cell);
+                            put.push((p, cell));
                             n += 1;
                         }
+                    }
+                    if !self.fill_write(put) {
+                        return;
                     }
                     recalc_book(&mut self.book, self.active);
                     self.dirty = true;
@@ -1719,8 +1812,7 @@ impl Calc {
                 // Mark the current format with ✓ and say it in the status bar too (in Excel
                 // the combo box follows the selected cell's format; this stands in for that)
                 let cur = self
-                    .sheet()
-                    .get(self.cursor)
+                    .shown_cell(self.cursor)
                     .and_then(|c| c.fmt.number_format.clone());
                 // Euro-Office's list: names only (the sample on the right is drawn from the
                 // key, see `numfmt_pick_panel`)
@@ -2305,14 +2397,27 @@ impl Calc {
             // ☑/☐ で見え、空白キーで切り替わる(Excel では TRUE/FALSE の値)
             "inscheckbox" => {
                 self.commit();
-                let (a, b) = self.sel_rect();
+                // On a large table the selection ends at the table; a column of logical values
+                // takes the checkbox, another column refuses it with the reason
+                let large = self.is_large();
+                let (a, b) = if large {
+                    match self.large_sel() {
+                        Ok(r) => r,
+                        Err(why) => {
+                            self.status = why.into();
+                            return;
+                        }
+                    }
+                } else {
+                    self.sel_rect()
+                };
                 let mut empties = Vec::new();
                 let mut bools = 0usize;
                 let mut skipped = 0usize;
                 for r in a.row..=b.row {
                     for c in a.col..=b.col {
                         let p = Pos::new(r, c);
-                        match self.sheet().get(p).map(|x| &x.value) {
+                        match self.shown_cell(p).map(|x| x.value.clone()) {
                             None | Some(Value::Empty) => empties.push(p),
                             Some(Value::Bool(_)) => bools += 1,
                             _ => skipped += 1,
@@ -2324,13 +2429,19 @@ impl Calc {
                         ui::t!("pick_empty_cell_occupied").into();
                 } else {
                     if !empties.is_empty() {
-                        self.checkpoint();
+                        if !large {
+                            self.checkpoint();
+                        }
+                        let mut put: Vec<(Pos, Cell)> = Vec::new();
                         for p in &empties {
                             let mut cell =
-                                self.sheet().get(*p).cloned().unwrap_or_default();
+                                self.shown_cell(*p).map(|x| x.into_owned()).unwrap_or_default();
                             cell.formula = None;
                             cell.value = Value::Bool(false);
-                            self.book.sheets[self.active].set(*p, cell);
+                            put.push((*p, cell));
+                        }
+                        if !self.fill_write(put) {
+                            return;
                         }
                         recalc_book(&mut self.book, self.active);
                         self.dirty = true;
@@ -4483,13 +4594,19 @@ impl Calc {
     pub(crate) fn autofit_at(&mut self, a: Pos, b: Pos, col: bool) -> usize {
 
             let (rows, cols) = self.sheet().extent();
+            // A large table ends where its data ends (a whole-column selection reaches the last row)
+            let b = if self.is_large() {
+                Pos::new(b.row.min(rows.saturating_sub(1)), b.col.min(cols.saturating_sub(1)))
+            } else {
+                b
+            };
             self.checkpoint();
             let mut n = 0;
             if col {
                 for c in a.col..=b.col {
                     let mut need: f32 = 0.0;
                     for r in 0..rows {
-                        let Some(cell) = self.sheet().get(Pos::new(r, c)) else { continue };
+                        let Some(cell) = self.shown_cell(Pos::new(r, c)) else { continue };
                         if cell.fmt.wrap {
                             continue; // 折り返すセルは幅を決める根拠にしない
                         }
@@ -4522,7 +4639,7 @@ impl Calc {
                     let mut want: f32 = base;
                     for c in 0..cols.max(1) {
                         let p = Pos::new(r, c);
-                        let Some(cell) = self.sheet().get(p) else { continue };
+                        let Some(cell) = self.shown_cell(p) else { continue };
                         let t = cell.value.display();
                         if t.is_empty() {
                             continue;

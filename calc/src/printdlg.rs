@@ -238,7 +238,7 @@ impl Calc {
                 if x + cw > area_w {
                     break;
                 }
-                let t = self.sheet().get(Pos::new(r, c)).map(|c| c.value.display()).unwrap_or_default();
+                let t = self.shown_cell(Pos::new(r, c)).map(|c| c.value.display()).unwrap_or_default();
                 if d.gridlines || !t.is_empty() {
                     let mut cell = div().absolute()
                         .left(px(us * (ml + x * scale) * k)).top(px(us * (mt + y * scale) * k))

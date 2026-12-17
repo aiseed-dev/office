@@ -75,7 +75,7 @@ impl Calc {
         let right_of = if !self.right_open {
             None
         } else {
-            let f = self.sheet().get(self.cursor).map(|c| c.fmt.clone()).unwrap_or_default();
+            let f = self.shown_cell(self.cursor).map(|c| c.fmt.clone()).unwrap_or_default();
             // **外枠を回す**(発注者 2026-08-15)。内側の1辺だけだと窓の
             // 地とパネルが地続きに見え、どこまでがパネルか分からなかった。
             // 少し内側に置いて四方を囲む — 枠が窓の縁に潰されない

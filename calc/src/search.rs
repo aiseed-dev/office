@@ -204,15 +204,28 @@ impl Calc {
         }
         for i in sheets {
             let sh = &self.book.sheets[i];
-            let mut found: Vec<Pos> = sh
-                .cells
-                .iter()
-                .filter(|(p, _)| {
-                    range.is_none_or(|(a, b)| p.row >= a.row && p.row <= b.row && p.col >= a.col && p.col <= b.col)
-                })
-                .filter(|(_, c)| matches(&self.sp_hay(c), &term, self.sp.case, self.sp.entire))
-                .map(|(p, _)| *p)
-                .collect();
+            let in_range = |p: &Pos| {
+                range.is_none_or(|(a, b)| p.row >= a.row && p.row <= b.row && p.col >= a.col && p.col <= b.col)
+            };
+            let mut found: Vec<Pos> = if sh.data.is_some() {
+                // A large table has no cell map: walk its places (the header and the rows)
+                // and build the cell of each one as the screen shows it
+                let (rows, cols) = sh.extent();
+                (0..rows)
+                    .flat_map(|r| (0..cols).map(move |c| Pos::new(r, c)))
+                    .filter(|p| in_range(p))
+                    .filter(|p| {
+                        sh.cell_view(*p).is_some_and(|c| matches(&self.sp_hay(&c), &term, self.sp.case, self.sp.entire))
+                    })
+                    .collect()
+            } else {
+                sh.cells
+                    .iter()
+                    .filter(|(p, _)| in_range(p))
+                    .filter(|(_, c)| matches(&self.sp_hay(c), &term, self.sp.case, self.sp.entire))
+                    .map(|(p, _)| *p)
+                    .collect()
+            };
             if self.sp.by_cols {
                 found.sort_by_key(|p| (p.col, p.row));
             }
@@ -284,21 +297,27 @@ impl Calc {
         self.sp_goto(i);
     }
 
-    /// Writes the replacement into one cell. Returns whether it changed.
-    fn sp_replace_cell(&mut self, h: &Hit) -> bool {
+    /// The cell that replaces the one of a result, or `None` when the replacement leaves the text as
+    /// it is. Nothing is written.
+    fn sp_replacement(&self, h: &Hit) -> Option<Cell> {
         let term = self.sp.find.text().to_string();
         let with = self.sp.repl.text().to_string();
-        let sh = &self.book.sheets[h.sheet];
-        let Some(cell) = sh.get(h.pos) else { return false };
+        let cell = crate::util::shown(&self.book.sheets[h.sheet], h.pos)?;
         // A value is searched in what is shown, a formula in what was typed; either way the
         // replacement goes into what was typed
-        let src = self.sp_hay(cell);
+        let src = self.sp_hay(&cell);
         let dst = replaced(&src, &term, &with, self.sp.case, self.sp.entire);
         if dst == src {
-            return false;
+            return None;
         }
         let mut new = Cell::input(&dst);
         new.fmt = cell.fmt.clone();
+        Some(new)
+    }
+
+    /// Writes the replacement into one cell of an ordinary sheet. Returns whether it changed.
+    fn sp_replace_cell(&mut self, h: &Hit) -> bool {
+        let Some(new) = self.sp_replacement(h) else { return false };
         self.book.sheets[h.sheet].set(h.pos, new);
         true
     }
@@ -321,10 +340,20 @@ impl Calc {
             }
         };
         let h = self.sp.hits[i].clone();
-        self.checkpoint();
-        if self.sp_replace_cell(&h) {
-            recalc_book(&mut self.book, self.active);
-            self.dirty = true;
+        if self.book.sheets[h.sheet].data.is_some() {
+            // A large table takes the replacement only when it fits the column
+            if let Some(new) = self.sp_replacement(&h) {
+                if let Err(why) = self.large_replace(vec![(h.sheet, h.pos, new)]) {
+                    self.status = why.into();
+                    return;
+                }
+            }
+        } else {
+            self.checkpoint();
+            if self.sp_replace_cell(&h) {
+                recalc_book(&mut self.book, self.active);
+                self.dirty = true;
+            }
         }
         let at = h.pos;
         let sheet = h.sheet;
@@ -354,13 +383,35 @@ impl Calc {
             return;
         }
         let hits = self.sp.hits.clone();
-        self.checkpoint();
-        let mut n = 0usize;
+        // The results on a large table go in together or not at all: the first one that does
+        // not fit its column stops the whole replacement, before anything is written
+        let mut large: Vec<(usize, Pos, Cell)> = Vec::new();
+        let mut rest: Vec<&Hit> = Vec::new();
         for h in &hits {
+            if self.book.sheets[h.sheet].data.is_some() {
+                if let Some(new) = self.sp_replacement(h) {
+                    large.push((h.sheet, h.pos, new));
+                }
+            } else {
+                rest.push(h);
+            }
+        }
+        if let Err(why) = self.large_check_all(&mut large) {
+            self.status = why.into();
+            return;
+        }
+        if large.is_empty() {
+            self.checkpoint();
+        } else {
+            self.checkpoint_book();
+        }
+        let mut n = 0usize;
+        for h in rest {
             if self.sp_replace_cell(h) {
                 n += 1;
             }
         }
+        n += self.large_write_all(large);
         if n > 0 {
             for i in 0..self.book.sheets.len() {
                 recalc_book(&mut self.book, i);

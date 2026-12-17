@@ -151,6 +151,9 @@ impl Calc {
     /// Opens the Sort window on the table (the sheet's used range, its first row being the
     /// headings, as `sort_by_columns` takes it).
     pub(crate) fn open_sort_dlg(&mut self) {
+        if self.large_sort_refused() {
+            return;
+        }
         if self.sort_range_empty() {
             return;
         }
