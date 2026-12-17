@@ -31,7 +31,17 @@ jobs:
   core:
     name: cargo test (Linux)
     runs-on: ubuntu-latest
+    env:
+      # デバッグ情報は行番号だけにします。落ちた所は分かり、組んだ物は
+      # ずっと小さくなります。全部の情報だと、2026-12-17 にディスクが
+      # いっぱいになり、リンカーが止まりました
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
+      - name: ディスクを空ける
+        # 機械に最初から入っている、使わない大きな道具を消します
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
