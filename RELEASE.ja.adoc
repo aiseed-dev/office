@@ -1,4 +1,4 @@
-= aiseed office 0.1.0-alpha.15(まだ出していません)
+= aiseed office 0.1.0-alpha.15 と次の officework(まだ出していません)
 
 English: link:RELEASE.adoc[RELEASE.adoc]
 
@@ -7,6 +7,19 @@ English: link:RELEASE.adoc[RELEASE.adoc]
 * Linux 版を、apt で入れて更新できるようにしました。`.deb` が、GitHub Pages の apt リポジトリの設定と署名の鍵を入れます。最初に1回入れた後は、`sudo apt update && sudo apt upgrade` で更新されます。
 * `.deb` の版の文字列を `0.1.0~alpha.15` にしました。前は `0.1.0-alpha.14` でした。dpkg はこれを「版 0.1.0・改訂 alpha.14」と読み、`0.1.0` より大きく並べます。alpha.14 以前を手で入れてある機械では、1回だけ `sudo apt install --allow-downgrades aiseed-office` が要ります。
 * tar.gz と .deb のファイル名は変わりません。
+* 数式で、別のシートにあるテーブルを `=SUM(売上[金額])` の形で読めるように
+  なりました。前は、同じシートのテーブルだけでした。
+
+次のエンジンの Python の変更です。
+
+* `ws.write_df(df, large_table=True)` で、表をセルではなく列のまま持つ
+  「大きな表のシート」を作れます。`ws.is_large_table`、`ws.to_large_table()`、
+  `ws.to_cells()` が増えました。10 万行 × 10 列で、`write_df` は 0.50 秒から
+  0.014 秒に、メモリーは 595 MB から 38 MB になりました。Python の手引きの
+  「大きな表」を見てください。
+* 文書の描画の指示が、組みに使った書体のファイルを名指しするようになりました。
+  前は、書体名に幅や太さの印が付いた字で、機械の既定の書体を名指ししていました。
+  そのため flet-office で、MS 明朝の文書が 1 ポイントほど上にずれて描かれていました。
 
 = officework 0.13.2
 

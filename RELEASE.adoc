@@ -1,4 +1,4 @@
-= aiseed office 0.1.0-alpha.15 (not released yet)
+= aiseed office 0.1.0-alpha.15 and the next officework (not released yet)
 
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
 
@@ -7,6 +7,19 @@ To try it: install the `.deb` from GitHub Releases.
 * The Linux app can be installed and updated with apt. The `.deb` sets up an apt repository on GitHub Pages and its signing key. After the first install, `sudo apt update && sudo apt upgrade` updates the app.
 * The version string in the `.deb` is now `0.1.0~alpha.15`. Before, it was `0.1.0-alpha.14`, which dpkg reads as version 0.1.0 with revision alpha.14, and sorts above `0.1.0`. A machine with alpha.14 or earlier installed by hand needs `sudo apt install --allow-downgrades aiseed-office` once.
 * The file names of the tar.gz and the .deb are unchanged.
+* A formula can read a table on another sheet, as in `=SUM(Sales[Amount])`.
+  Before, only a table on the same sheet could be read.
+
+The next engine has these changes for Python:
+
+* `ws.write_df(df, large_table=True)` makes a large-table sheet, which keeps
+  the data as columns instead of cells. `ws.is_large_table`,
+  `ws.to_large_table()` and `ws.to_cells()` are new. With 100,000 rows and 10
+  columns, `write_df` takes 0.014 seconds instead of 0.50, and 38 MB of memory
+  instead of 595 MB. See "Large tables" in the Python manual.
+* The draw list of a document names the font file that the layout used. Before,
+  a run whose font had a width or weight mark named the machine's default face,
+  so flet-office drew a document in MS Mincho about one point too high.
 
 = officework 0.13.2
 
