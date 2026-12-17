@@ -56,6 +56,16 @@ fn fonts_of(name: Option<&str>, bold: bool, italic: bool) -> Option<(Arc<usvg::f
     built
 }
 
+/// Options for drawing an SVG that came from outside. An SVG may name a file in
+/// `<image href="...">`, and usvg's default would read it from disk (any path, even
+/// `/dev/zero` or a FIFO), and the picture would then leave the machine when the user saves.
+/// So files are never read; an image embedded as a `data:` URL still works.
+fn options_without_files() -> usvg::Options<'static> {
+    let mut opt = usvg::Options::default();
+    opt.image_href_resolver.resolve_string = Box::new(|_, _| None);
+    opt
+}
+
 /// A png of an SVG document, drawn to fill a box of `w_mm` by `h_mm` (a box with no size is
 /// drawn at the size the SVG gives, at 192 dpi). `None` when the SVG cannot be read
 pub fn png_of(data: &[u8], w_mm: f32, h_mm: f32) -> Option<Vec<u8>> {
@@ -65,7 +75,7 @@ pub fn png_of(data: &[u8], w_mm: f32, h_mm: f32) -> Option<Vec<u8>> {
 /// Like [`png_of`], with the text of the picture in `font` (name, bold, italic) where the SVG
 /// names no font of its own
 pub fn png_of_font(data: &[u8], w_mm: f32, h_mm: f32, font: Option<(&str, bool, bool)>) -> Option<Vec<u8>> {
-    let mut opt = usvg::Options::default();
+    let mut opt = options_without_files();
     // (Fonts are looked for only when the picture has text: loading them takes a while)
     if data.windows(5).any(|w| w == b"<text") {
         let chosen = match font {
@@ -153,6 +163,47 @@ mod tests {
     use super::*;
 
     const RED: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" viewBox="0 0 40 20"><rect width="40" height="20" fill="#ff0000"/></svg>"##;
+
+    fn b64(data: &[u8]) -> String {
+        const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut s = String::new();
+        for c in data.chunks(3) {
+            let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+            for i in 0..4 {
+                if i <= c.len() { s.push(T[(n >> (18 - 6 * i) & 63) as usize] as char) } else { s.push('=') }
+            }
+        }
+        s
+    }
+
+    fn svg_with_image(href: &str) -> String {
+        format!(r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="40" height="20"><image x="0" y="0" width="40" height="20" xlink:href="{href}"/></svg>"#)
+    }
+
+    fn pixel_of(svg: &str) -> [u8; 4] {
+        let png = png_of(svg.as_bytes(), 0.0, 0.0).expect("drawn");
+        image::load_from_memory(&png).unwrap().to_rgba8().get_pixel(10, 10).0
+    }
+
+    #[test]
+    fn an_svg_does_not_read_a_file_it_names() {
+        let dir = std::env::temp_dir().join(format!("svg-nofile-paper-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // (An SVG file: this crate's resvg draws no raster image, so a png could not show the read)
+        let path = dir.join("red.svg");
+        std::fs::write(&path, RED).unwrap();
+        let px = pixel_of(&svg_with_image(&path.to_string_lossy()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(px[3], 0, "the file was read");
+    }
+
+    #[test]
+    fn an_svg_still_shows_an_image_it_embeds() {
+        // (An SVG is the embedded kind used here: this crate's resvg is built without raster
+        // images, so an embedded png is never drawn, with or without this change)
+        let href = format!("data:image/svg+xml;base64,{}", b64(RED));
+        assert_eq!(pixel_of(&svg_with_image(&href)), [255, 0, 0, 255]);
+    }
 
     #[test]
     fn an_svg_is_drawn_to_the_size_of_its_box() {

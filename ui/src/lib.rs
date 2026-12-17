@@ -310,18 +310,33 @@ pub fn icon(name: &str, size: f32, c: &theme::Chrome) -> gpui::AnyElement {
 }
 use kumihan::Editor;
 
+/// The most pixels `svg_to_png` draws on a side
+const MAX_PNG_SIDE: u32 = 4096;
+
+/// Options for drawing an SVG that came from outside. An SVG may name a file in
+/// `<image href="...">`, and usvg's default would read it from disk (any path, even
+/// `/dev/zero` or a FIFO), and the picture would then leave the machine when the user saves.
+/// So files are never read; an image embedded as a `data:` URL still works.
+fn options_without_files() -> resvg::usvg::Options<'static> {
+    let mut opt = resvg::usvg::Options::default();
+    opt.image_href_resolver.resolve_string = Box::new(|_, _| None);
+    opt
+}
+
 /// SVG を高精細の PNG に直す(matplotlib の `savefig("図.svg")` を貼るため)。
 /// 返り値: (PNG のバイト列, 論理の幅px, 高さpx)。幅高さは SVG の寸法
 /// (96dpi 相当)で、PNG 自体は scale 倍で描く — 拡大しても粗くならない。
 /// 紙に貼るものなので下地は白(透過を PDF の RGB 化で黒く潰さない)。
 pub fn svg_to_png(data: &[u8], scale: f32) -> Result<(Vec<u8>, u32, u32), String> {
     use resvg::{tiny_skia, usvg};
-    let tree = usvg::Tree::from_data(data, &usvg::Options::default())
+    let tree = usvg::Tree::from_data(data, &options_without_files())
         .map_err(|e| format!("SVG が読めません: {e}"))?;
     let size = tree.size();
     let (w, h) = (size.width(), size.height());
+    // A side never goes over MAX_PNG_SIDE: a big picture is drawn at a lower scale
+    let scale = scale.min(MAX_PNG_SIDE as f32 / w.max(h));
     let (pw, ph) = ((w * scale).ceil() as u32, (h * scale).ceil() as u32);
-    if pw == 0 || ph == 0 || pw > 20000 || ph > 20000 {
+    if pw == 0 || ph == 0 {
         return Err("SVG の大きさが扱えません".into());
     }
     let mut pixmap =
@@ -633,6 +648,16 @@ pub fn calc_iter_setting() -> Option<(u32, f64)> {
     let n = it.next().and_then(|x| x.trim().parse::<u32>().ok()).unwrap_or(100);
     let d = it.next().and_then(|x| x.trim().parse::<f64>().ok()).unwrap_or(0.001);
     Some((n, d))
+}
+
+/// Where pictures that an `.adoc` or `.md` names are loaded from (`settings.toml` `image_from`:
+/// `folder`, `computer` or `network`). Missing or unknown: `computer`. Tests of this crate get
+/// the default without reading the settings of the developer.
+pub fn image_from() -> kumihan::adoc::ImageFrom {
+    if cfg!(test) {
+        return Default::default();
+    }
+    settings::get("image_from").and_then(|v| kumihan::adoc::ImageFrom::parse(&v)).unwrap_or_default()
 }
 
 /// 反復計算を入切する。`persist` は呼ぶ側が `!cfg!(test)` を渡します。
@@ -1126,6 +1151,59 @@ mod svg_tests {
         // 3倍の画素で描かれている(頭の IHDR の幅)
         let pw = u32::from_be_bytes(png[16..20].try_into().unwrap());
         assert_eq!(pw, 120, "高精細になっていない: {pw}px");
+    }
+
+    fn b64(data: &[u8]) -> String {
+        const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut s = String::new();
+        for c in data.chunks(3) {
+            let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+            for i in 0..4 {
+                if i <= c.len() { s.push(T[(n >> (18 - 6 * i) & 63) as usize] as char) } else { s.push('=') }
+            }
+        }
+        s
+    }
+
+    fn red_png() -> Vec<u8> {
+        let mut p = resvg::tiny_skia::Pixmap::new(10, 10).unwrap();
+        p.fill(resvg::tiny_skia::Color::from_rgba8(255, 0, 0, 255));
+        p.encode_png().unwrap()
+    }
+
+    fn svg_with_image(href: &str) -> String {
+        format!(r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="40" height="20"><image x="0" y="0" width="40" height="20" xlink:href="{href}"/></svg>"#)
+    }
+
+    #[test]
+    fn an_svg_does_not_read_a_file_it_names() {
+        let dir = std::env::temp_dir().join(format!("svg-nofile-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("red.png");
+        std::fs::write(&path, red_png()).unwrap();
+        let (png, _, _) = super::svg_to_png(svg_with_image(&path.to_string_lossy()).as_bytes(), 1.0).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        let img = resvg::tiny_skia::Pixmap::decode_png(&png).unwrap();
+        let c = img.pixel(10, 10).unwrap();
+        assert_eq!([c.red(), c.green(), c.blue(), c.alpha()], [255, 255, 255, 255], "the file was read");
+    }
+
+    #[test]
+    fn an_svg_still_shows_an_image_it_embeds() {
+        let href = format!("data:image/png;base64,{}", b64(&red_png()));
+        let (png, _, _) = super::svg_to_png(svg_with_image(&href).as_bytes(), 1.0).unwrap();
+        let img = resvg::tiny_skia::Pixmap::decode_png(&png).unwrap();
+        let c = img.pixel(10, 10).unwrap();
+        assert_eq!([c.red(), c.green(), c.blue(), c.alpha()], [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn a_huge_svg_is_drawn_smaller_not_refused() {
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="100000" height="100"><rect width="100000" height="100"/></svg>"#;
+        let (png, w, h) = super::svg_to_png(svg, 3.0).unwrap();
+        assert_eq!((w, h), (100000, 100));
+        let img = resvg::tiny_skia::Pixmap::decode_png(&png).unwrap();
+        assert!(img.width() <= 4096 && img.height() <= 4096);
     }
 
     #[test]
