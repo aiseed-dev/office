@@ -21,7 +21,7 @@ use polars_arrow::record_batch::RecordBatchT;
 use polars_arrow::types::NativeType;
 
 use book::calc::excel_epoch;
-use book::datatable::{ColumnSpec, ColumnValues, DataTable};
+use book::datatable::{ColumnKind, ColumnSpec, ColumnValues, DataTable};
 use book::{Cell, Pos, Value};
 
 /// Number formats put on a cell that states none, the same ones
@@ -88,7 +88,7 @@ pub fn write(
 /// (the last four with the number format and the serial number that a cell
 /// gets), text is a text column, a boolean is a logical column, and a null is
 /// empty. A float NaN is empty too (a table keeps no NaN; pandas uses NaN for
-/// a missing value). A column that is all null is a text column. A column type that
+/// a missing value). The kind of a column comes from its Arrow type, so a column with no value keeps it (Null is text). A column type that
 /// [`write`] refuses is refused with the same message.
 pub fn to_table(f: &Frame, date1904: bool) -> Result<DataTable, String> {
     DataTable::from_columns(to_columns(f, date1904)?)
@@ -109,22 +109,20 @@ pub fn to_columns(f: &Frame, date1904: bool) -> Result<Vec<ColumnSpec>, String> 
             fmt = fmt.or(one);
             all.extend(vals);
         }
-        // Every chunk holds the same type, so the first value that is not
-        // empty tells the kind
-        let values = match all.iter().find(|v| !v.is_empty()) {
-            Some(Value::Number(_)) => ColumnValues::Number(
+        // The kind comes from the Arrow type, not from the values: a column with
+        // no value keeps the kind its type says
+        let values = match kind_of(fl.dtype()) {
+            ColumnKind::Number => ColumnValues::Number(
                 all.into_iter()
                     .map(|v| if let Value::Number(x) = v { Some(x).filter(|x| !x.is_nan()) } else { None })
                     .collect(),
             ),
-            Some(Value::Bool(_)) => ColumnValues::Logical(
+            ColumnKind::Logical => ColumnValues::Logical(
                 all.into_iter().map(|v| if let Value::Bool(x) = v { Some(x) } else { None }).collect(),
             ),
-            Some(Value::Text(_)) => ColumnValues::Text(
+            ColumnKind::Text => ColumnValues::Text(
                 all.into_iter().map(|v| if let Value::Text(x) = v { Some(x) } else { None }).collect(),
             ),
-            Some(other) => return Err(unsupported(&name, &format!("{other:?}"))),
-            None => ColumnValues::Text(vec![None; all.len()]),
         };
         let mut spec = ColumnSpec::new(name, values);
         if let Some(code) = fmt {
@@ -133,6 +131,19 @@ pub fn to_columns(f: &Frame, date1904: bool) -> Result<Vec<ColumnSpec>, String> 
         specs.push(spec);
     }
     Ok(specs)
+}
+
+/// The kind of column that an Arrow type makes: numbers, decimals, dates,
+/// times and durations are number columns, a boolean is a logical column, and
+/// text, a dictionary of text and Null are text columns.
+fn kind_of(t: &ArrowDataType) -> ColumnKind {
+    use ArrowDataType as T;
+    match t {
+        T::Boolean => ColumnKind::Logical,
+        T::Dictionary(_, inner, _) => kind_of(inner),
+        T::Null | T::Utf8 | T::LargeUtf8 | T::Utf8View => ColumnKind::Text,
+        _ => ColumnKind::Number,
+    }
 }
 
 /// Puts a value, keeping the cell's format; a date format only where the
@@ -171,7 +182,7 @@ fn per_sec(u: &TimeUnit) -> f64 {
 }
 
 /// The cells of one column, and the number format that suits them
-fn column_values(a: &dyn Array, name: &str, ep: i64) -> Result<(Vec<Value>, Option<&'static str>), String> {
+pub(crate) fn column_values(a: &dyn Array, name: &str, ep: i64) -> Result<(Vec<Value>, Option<&'static str>), String> {
     use ArrowDataType as T;
     let n = a.len();
     let epf = ep as f64;
@@ -402,7 +413,8 @@ pub fn read(sheet: &book::Sheet, a: Pos, b: Pos, header: bool, date1904: bool) -
 /// going through cells. The column types are those of [`read`] on the same
 /// cells: Int64 when every number is whole, Float64 otherwise, Date32 or
 /// Timestamp when the column's number format shows a date or a time, Boolean,
-/// and LargeUtf8 for text. A column with nothing in it is Null.
+/// and LargeUtf8 for text. A column with nothing in it is typed by its kind
+/// (Float64, Boolean, LargeUtf8, or a date or a date-time by its number format).
 pub fn read_table(d: &DataTable, date1904: bool) -> Frame {
     let ep = excel_epoch(date1904);
     let mut fields = Vec::with_capacity(d.cols());
@@ -420,9 +432,9 @@ pub fn read_table(d: &DataTable, date1904: bool) -> Frame {
                 .and_then(|f| f.number_format.as_deref())
                 .map_or((false, false), date_tokens);
             let some = |x: &f64| if x.is_nan() { None } else { Some(*x) };
-            if !any {
-                (ArrowDataType::Null, NullArray::new(ArrowDataType::Null, nums.len()).boxed())
-            } else if date && integral && !time {
+            // A column with no value is typed by its kind and its number format, like
+            // one with values: Float64, or a date or a date-time
+            if date && integral && !time {
                 let a: PrimitiveArray<i32> = nums.iter().map(|x| some(x).map(|x| (x as i64 - ep) as i32)).collect();
                 (ArrowDataType::Date32, a.to(ArrowDataType::Date32).boxed())
             } else if date || time {
@@ -432,7 +444,7 @@ pub fn read_table(d: &DataTable, date1904: bool) -> Frame {
                     .map(|x| some(x).map(|x| ((x - ep as f64) * 86_400.0 * 1e6).round() as i64))
                     .collect();
                 (dt.clone(), a.to(dt).boxed())
-            } else if integral {
+            } else if integral && any {
                 let a: PrimitiveArray<i64> = nums.iter().map(|x| some(x).map(|x| x as i64)).collect();
                 (ArrowDataType::Int64, a.boxed())
             } else {
@@ -440,21 +452,13 @@ pub fn read_table(d: &DataTable, date1904: bool) -> Frame {
                 (ArrowDataType::Float64, a.boxed())
             }
         } else if let Some(flags) = d.logical_slice(c) {
-            if flags.iter().all(|f| *f == 0) {
-                (ArrowDataType::Null, NullArray::new(ArrowDataType::Null, flags.len()).boxed())
-            } else {
-                let a: BooleanArray = flags.iter().map(|f| if *f == 0 { None } else { Some(*f == 2) }).collect();
-                (ArrowDataType::Boolean, a.boxed())
-            }
+            let a: BooleanArray = flags.iter().map(|f| if *f == 0 { None } else { Some(*f == 2) }).collect();
+            (ArrowDataType::Boolean, a.boxed())
         } else {
             let (codes, words) = d.text_codes(c).expect("a column holds numbers, logical values or text");
-            if codes.iter().all(|k| *k == 0) {
-                (ArrowDataType::Null, NullArray::new(ArrowDataType::Null, codes.len()).boxed())
-            } else {
-                let a: Utf8Array<i64> =
-                    codes.iter().map(|k| if *k == 0 { None } else { Some(&*words[*k as usize - 1]) }).collect();
-                (ArrowDataType::LargeUtf8, a.boxed())
-            }
+            let a: Utf8Array<i64> =
+                codes.iter().map(|k| if *k == 0 { None } else { Some(&*words[*k as usize - 1]) }).collect();
+            (ArrowDataType::LargeUtf8, a.boxed())
         };
         fields.push(Field::new(name.into(), dtype, true));
         arrays.push(arr);
@@ -804,13 +808,32 @@ mod tests {
         let from_cells = read(&cells, Pos::new(0, 0), Pos::new(rows - 1, cols - 1), true, false);
         let from_table = read_table(big.data.as_ref().unwrap(), false);
         assert_eq!(from_cells.fields.len(), from_table.fields.len());
+        // A column with no value is the one difference: cells carry no kind, so
+        // reading cells gives Null, and the table gives the type of its kind
+        let empty: Vec<usize> =
+            from_cells.fields.iter().enumerate().filter(|(_, f)| f.dtype == ArrowDataType::Null).map(|(i, _)| i).collect();
         for (a, b) in from_cells.fields.iter().zip(&from_table.fields) {
-            assert_eq!((&a.name, &a.dtype), (&b.name, &b.dtype), "type of {}", a.name);
+            if a.dtype == ArrowDataType::Null {
+                assert_eq!(b.dtype, ArrowDataType::LargeUtf8, "type of {}", a.name);
+            } else {
+                assert_eq!((&a.name, &a.dtype), (&b.name, &b.dtype), "type of {}", a.name);
+            }
         }
-        assert_eq!(to_ipc(&from_cells).unwrap(), to_ipc(&from_table).unwrap());
+        let without = |f: &Frame| {
+            let keep = |i: &usize| !empty.contains(i);
+            Frame {
+                fields: f.fields.iter().enumerate().filter(|(i, _)| keep(i)).map(|(_, x)| x.clone()).collect(),
+                chunks: f
+                    .chunks
+                    .iter()
+                    .map(|k| k.iter().enumerate().filter(|(i, _)| keep(i)).map(|(_, a)| a.clone()).collect())
+                    .collect(),
+            }
+        };
+        assert!(to_ipc(&without(&from_cells)).unwrap() == to_ipc(&without(&from_table)).unwrap());
         // `read` of the large-table sheet itself goes through the same values
         let again = read(&big, Pos::new(0, 0), Pos::new(rows - 1, cols - 1), true, false);
-        assert_eq!(to_ipc(&again).unwrap(), to_ipc(&from_table).unwrap());
+        assert!(to_ipc(&without(&again)).unwrap() == to_ipc(&without(&from_table)).unwrap());
     }
 
     #[test]

@@ -21,6 +21,12 @@ polars = { version = "0.55", default-features = false, features = [
     "sql",        # 表の道具の問い合わせ(table_query。2026-09-04)
 ] }
 
+# Large tables are kept in Parquet files (docs/sekkei/ookii-hyou.ja.adoc,
+# 2026-12-17). The reader and the writer come from polars-io directly: the
+# umbrella feature `parquet` of polars also turns on `streaming`, which this
+# crate does not use.
+polars-io = { version = "0.55", default-features = false, features = ["parquet"] }
+
 # Tables to and from Arrow (src/arrow.rs). The crate polars already carries,
 # with its IPC reader and writer on (no new crate is needed)
 polars-arrow = { version = "0.55", default-features = false, features = ["io_ipc"] }

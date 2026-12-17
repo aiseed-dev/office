@@ -456,7 +456,9 @@ Changing it:
   panes and print settings work as on any sheet.
 
 Reading it: `big.read_df()` reads the columns directly, without cells, and gives the same
-column types as for cells. With a `range` it reads that part.
+column types as for cells. One case differs: a column with no value keeps the type of its
+kind (`Float64`, `String`, `Boolean`, or `Date` / `Datetime` by its number format), where
+cells give `Null`. With a `range` it reads that part, as cells.
 
 Converting:
 

@@ -147,6 +147,11 @@ face / ui / ops → エンジン(engine / sheet / ooxml / lang)。
   深さの上限を付ける(数式は `MAX_FORMULA_DEPTH`、odt の XML は `odt::xml::MAX_DEPTH`、
   Markdown は `kumihan::md::MAX_DEPTH`)。ファイルに書いてある回数だけ繰り返す所にも、
   上限を付ける(`docs/sekkei/anzen.ja.adoc` の「決めが要らない直し」の 8)
+* **Parquet のファイルは `pivot::parquet::read` で読む。** polars の `ParquetReader` を、受け取ったファイルに
+  直接使わない。polars は、ファイルに書いてある大きさと個数をそのまま信じる。8 バイトの管理情報で
+  プロセスが終了し、ページの見出しに書いた大きさのメモリーを取る(2026-12-17 に polars 0.55.2 で
+  確かめた)。`pivot::parquet::read` は、polars に渡す前に、管理情報とページの見出しを調べて断る。
+  polars の中の panic は、エラーにして返す。上限は `pivot::parquet::Limits` にある
 * **書式とテンプレートは別の物。** 書式は見た目で、名前を持ち、文書のフォルダーの `書式/名前.toml`
   (表のブックは `書式/名前.tmpl.adoc`)に置く。文書は頭の `:書式: 名前` で選び、無ければ `書式/標準.toml`、
   それも無ければ同梱の既定を使う。探し方と写しの作り方は `kumihan::theme`

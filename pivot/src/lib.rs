@@ -27,6 +27,9 @@ use std::collections::BTreeMap;
 /// and the Flet window
 pub mod arrow;
 
+/// A large table kept in a Parquet file (read, write and the limits on a received file)
+pub mod parquet;
+
 /// 大きな表を polars の物として扱う道具(table_schema / table_head / table_query)
 pub mod table;
 
