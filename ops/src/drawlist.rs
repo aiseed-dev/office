@@ -242,13 +242,37 @@ pub fn fill_doc_form(form: &kumihan::Document, data: &book::Book) -> Result<kumi
     Ok(f)
 }
 
+/// The family, bold and italic a resolved run font names. The layout marks
+/// the name of a run's font with the face it was resolved to (`#weight=bold`)
+/// and with the advance of its half-width letters (`#hankaku=0.5`).
+fn marked_face(name: &str) -> (&str, bool, bool) {
+    let weight = name
+        .split_once(kumihan::font::WEIGHT_MARK)
+        .map(|(_, rest)| rest.split('#').next().unwrap_or(""));
+    let (bold, italic) = match weight {
+        Some("bold") => (true, false),
+        Some("italic") => (false, true),
+        Some("bolditalic") => (true, true),
+        _ => (false, false),
+    };
+    (kumihan::font::plain_name(name), bold, italic)
+}
+
 /// The fonts of a laid-out document for the draw list: each name the text
 /// uses, found on this machine for its file.
+///
+/// The file is that of the face the bytes were loaded from. A marked name
+/// looked up as it stands is not found, and the default face of the machine
+/// was listed in its place: a document in MS Mincho was laid out and drawn in
+/// Ume Mincho while the list named the file of Noto Serif CJK, so a program
+/// that draws the list set every line about one point too high (2026-12-17).
 fn doc_font_files(fonts: &[(String, Vec<u8>)]) -> Vec<paper::drawlist::FontFile> {
     fonts
         .iter()
         .map(|(na, data)| {
-            let fam = kumihan::font::for_document(Some(na)).ok().map(|(f, _)| f);
+            let (plain, bold, italic) = marked_face(na);
+            let fam = kumihan::font::face_for_weight(plain, bold, italic)
+                .or_else(|| kumihan::font::for_document(Some(plain)).ok().map(|(f, _)| f));
             paper::drawlist::FontFile {
                 name: fam.map(|f| f.name.clone()).unwrap_or_else(|| na.clone()),
                 file: fam.map(|f| f.path.display().to_string()).unwrap_or_default(),
@@ -329,4 +353,18 @@ pub fn doc_form(form: &kumihan::Document, data: &book::Book, filled: &kumihan::D
     }
     v["missing"] = json!(f.missing);
     Ok(v)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::marked_face;
+
+    #[test]
+    fn a_marked_font_name_gives_its_family_and_weight() {
+        assert_eq!(marked_face("梅明朝"), ("梅明朝", false, false));
+        assert_eq!(marked_face("梅明朝#hankaku=0.5"), ("梅明朝", false, false));
+        assert_eq!(marked_face("Calibri#weight=bold"), ("Calibri", true, false));
+        assert_eq!(marked_face("Calibri#weight=italic"), ("Calibri", false, true));
+        assert_eq!(marked_face("梅ゴシック#weight=bolditalic#hankaku=0.5"), ("梅ゴシック", true, true));
+    }
 }

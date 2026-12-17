@@ -2,6 +2,11 @@
 
 日本語: [CHANGELOG.ja.md](https://github.com/aiseed-dev/office/blob/main/flet-office/CHANGELOG.ja.md)
 
+## Not released yet
+
+- A line is drawn at least one pixel wide. Forms rule their boxes with lines of 0.12 point, which the print shows and the window drew as a pale trace. With the invoice form of a prefecture, the window and the engine's own picture differed in 0.90% of the pixels before and in 0.29% after.
+- With the engine after officework 0.13.2, a document whose font this machine replaces is drawn in the font the engine laid it out in. The engine's list named another font file for such a document, and every line was drawn about one point too high (a form in MS Mincho, laid out in Ume Mincho: 3.65% of the pixels differed, and 0.90% after).
+
 ## 0.2.0a1
 
 Released together with officework 0.13.0, and it needs officework 0.13 or later.

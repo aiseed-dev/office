@@ -19,6 +19,13 @@ def _color(c, alpha=1.0):
     return c if alpha >= 1 else ft.Colors.with_opacity(alpha, c)
 
 
+def _stroke(width, z):
+    """The width of a line on the screen. A line is never thinner than one
+    pixel: forms rule their boxes with lines of 0.12 point, which the print
+    shows and which a screen would draw as a pale trace."""
+    return max(width * z, 1.0)
+
+
 def _elements(d, z):
     P = cv.Path
     out = []
@@ -50,7 +57,7 @@ def _item(it, family_of, z, ox=0.0, oy=0.0):
     elif t == "line":
         dash = [v * z for v in it.get("dash", [])] or None
         out.append(cv.Line(it["from"][0] * z, it["from"][1] * z, it["to"][0] * z, it["to"][1] * z,
-                           paint=ft.Paint(color=_color(it["color"], a), stroke_width=it["width"] * z,
+                           paint=ft.Paint(color=_color(it["color"], a), stroke_width=_stroke(it["width"], z),
                                           style=ft.PaintingStyle.STROKE, stroke_dash_pattern=dash)))
     elif t == "path":
         if it.get("fill"):
@@ -59,7 +66,7 @@ def _item(it, family_of, z, ox=0.0, oy=0.0):
         if it.get("stroke"):
             dash = [v * z for v in it.get("dash", [])] or None
             out.append(cv.Path(_elements(it["d"], z),
-                               paint=ft.Paint(color=_color(it["stroke"], a), stroke_width=it["width"] * z,
+                               paint=ft.Paint(color=_color(it["stroke"], a), stroke_width=_stroke(it["width"], z),
                                               style=ft.PaintingStyle.STROKE, stroke_dash_pattern=dash)))
     elif t == "image":
         x, y, w, h = it["rect"]
