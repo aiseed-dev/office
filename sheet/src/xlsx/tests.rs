@@ -6168,4 +6168,163 @@ check this</t></r></text></comment></commentList></comments>"#);
         let x = crate::xlsx::write::defined_names_xml(&b);
         assert!(x.contains(r#"hidden="1">Sheet1!$H$19:$K$22"#) && !x.contains("#REF!"), "{x}");
     }
+
+    /// Form controls (check boxes, buttons, scroll bars) are the legacy VML shapes plus
+    /// `<controls>` and one `ctrlProp` part for each. They are carried as they are (before this
+    /// they were dropped and the `ctrlProp` parts were left behind)
+    #[test]
+    fn form_controls_are_carried_with_their_drawing_and_properties() {
+        let sheet = format!(r#"{DATA}<legacyDrawing r:id="rId1"/><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="x14"><controls><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="x14"><control shapeId="1025" r:id="rId2" name="Check Box 1"><controlPr defaultSize="0"><anchor moveWithCells="1"><from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>2</xdr:row><xdr:rowOff>0</xdr:rowOff></from><to><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>3</xdr:row><xdr:rowOff>0</xdr:rowOff></to></anchor></controlPr></control></mc:Choice></mc:AlternateContent></controls></mc:Choice></mc:AlternateContent>"#);
+        let vml = r##"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="1"/></o:shapelayout><v:shapetype id="_x0000_t201" coordsize="21600,21600" o:spt="201" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/></v:shapetype><v:shape id="_x0000_s1025" type="#_x0000_t201"><x:ClientData ObjectType="Checkbox"><x:Anchor>1, 0, 2, 0, 3, 0, 3, 0</x:Anchor></x:ClientData></v:shape></xml>"##.to_string();
+        let rels = format!(r#"{HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{REL}/vmlDrawing" Target="../drawings/vmlDrawing1.vml"/><Relationship Id="rId2" Type="{REL}/ctrlProp" Target="../ctrlProps/ctrlProp1.xml"/></Relationships>"#);
+        let prop = format!(r#"{HEAD}<formControlPr xmlns="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" objectType="CheckBox"/>"#);
+        let src = one_sheet(&sheet, FONTS, &[("xl/drawings/vmlDrawing1.vml", vml), ("xl/ctrlProps/ctrlProp1.xml", prop), ("xl/worksheets/_rels/sheet1.xml.rels", rels)]);
+        let (_, out) = save(&src);
+        let sh = text_of(&out, "xl/worksheets/sheet1.xml").unwrap();
+        assert!(sh.contains(r#"<legacyDrawing r:id="rId1"/>"#), "{sh}");
+        assert!(sh.contains(r#"<control shapeId="1025" r:id="rId2" name="Check Box 1">"#), "{sh}");
+        // The namespaces the controls use are declared where they are written
+        assert!(sh.contains("xmlns:x14=") && sh.contains("xmlns:xdr="), "{sh}");
+        assert!(sh.find("<legacyDrawing").unwrap() < sh.find("<mc:AlternateContent").unwrap(), "{sh}");
+        let rl = text_of(&out, "xl/worksheets/_rels/sheet1.xml.rels").unwrap();
+        assert!(rl.contains(r#"Id="rId1""#) && rl.contains("/vmlDrawing") && rl.contains(r#"Id="rId2""#) && rl.contains("ctrlProp1.xml"), "{rl}");
+        assert!(text_of(&out, "xl/drawings/vmlDrawing1.vml").unwrap().contains(r#"ObjectType="Checkbox""#));
+        assert!(text_of(&out, "xl/ctrlProps/ctrlProp1.xml").is_some());
+        assert!(text_of(&out, "[Content_Types].xml").unwrap().contains(r#"Extension="vml""#));
+        // Saved again, the controls are still there (the carried parts read back as originals)
+        let (_, out2) = save(&out);
+        assert!(text_of(&out2, "xl/worksheets/sheet1.xml").unwrap().contains("<control shapeId=\"1025\""));
+        assert!(text_of(&out2, "xl/drawings/vmlDrawing1.vml").unwrap().contains("Checkbox"));
+    }
+
+    /// A sheet with comments and form controls has one drawing for both: the boxes of the
+    /// comments are the model's and the controls are kept in it, with ids that do not meet
+    #[test]
+    fn the_drawing_of_comments_keeps_the_controls_that_share_it() {
+        let comments = format!(r#"{HEAD}<comments xmlns="{MAIN}"><authors><author>Kato</author></authors><commentList><comment ref="B2" authorId="0"><text><r><t>note</t></r></text></comment></commentList></comments>"#);
+        let vml = r##"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="1,3"/></o:shapelayout><v:shapetype id="_x0000_t202" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe"/><v:shapetype id="_x0000_t201" coordsize="21600,21600" o:spt="201" path="m,l,21600r21600,l21600,xe"/><v:shape id="_x0000_s1025" type="#_x0000_t202"><x:ClientData ObjectType="Note"><x:Row>1</x:Row><x:Column>1</x:Column></x:ClientData></v:shape><v:shape id="_x0000_s3073" type="#_x0000_t201"><x:ClientData ObjectType="Checkbox"/></v:shape><v:shape id="_x0000_s1026" type="#_x0000_t201"><x:ClientData ObjectType="Button"/></v:shape></xml>"##.to_string();
+        let rels = format!(r#"{HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{REL}/comments" Target="../comments1.xml"/><Relationship Id="rId2" Type="{REL}/vmlDrawing" Target="../drawings/vmlDrawing1.vml"/></Relationships>"#);
+        let sheet = format!(r#"{DATA}<legacyDrawing r:id="rId2"/>"#);
+        let src = one_sheet(&sheet, FONTS, &[("xl/comments1.xml", comments), ("xl/drawings/vmlDrawing1.vml", vml), ("xl/worksheets/_rels/sheet1.xml.rels", rels)]);
+        let (b, out) = save(&src);
+        assert_eq!(b.sheets[0].comments.len(), 1);
+        let v = text_of(&out, "xl/drawings/vmlDrawing1.vml").unwrap();
+        assert!(v.contains(r#"ObjectType="Checkbox""#) && v.contains(r#"ObjectType="Button""#) && v.contains("_x0000_t201"), "{v}");
+        assert_eq!(v.matches(r#"ObjectType="Note""#).count(), 1, "{v}");
+        assert!(v.contains(r#"data="1,3""#), "{v}");
+        let ids: Vec<&str> = v.match_indices("<v:shape id=\"").map(|(i, _)| &v[i + 13..i + 13 + v[i + 13..].find('"').unwrap()]).collect();
+        let mut sorted = ids.clone();
+        sorted.sort();
+        sorted.dedup();
+        assert_eq!(ids.len(), sorted.len(), "shape ids {ids:?}");
+        assert_eq!(text_of(&out, "xl/worksheets/sheet1.xml").unwrap().matches("<legacyDrawing ").count(), 1);
+    }
+
+    /// The parts a reading is written in stay with the cell (the same text and reading can be
+    /// divided differently in two cells), and `ph` (show the reading) stays
+    #[test]
+    fn the_parts_of_a_reading_and_the_ph_mark_stay_with_each_cell() {
+        let sst = format!(r#"{HEAD}<sst xmlns="{MAIN}" count="2" uniqueCount="2"><si><t>技術者名簿</t><rPh sb="0" eb="2"><t>ギジュツ</t></rPh><rPh sb="2" eb="3"><t>シャ</t></rPh><rPh sb="3" eb="5"><t>メイボ</t></rPh><phoneticPr fontId="1"/></si><si><t>技術者名簿</t><rPh sb="0" eb="3"><t>ギジュツシャ</t></rPh><rPh sb="3" eb="5"><t>メイボ</t></rPh><phoneticPr fontId="1"/></si></sst>"#);
+        let sheet = r#"<sheetData><row r="1"><c r="A1" t="s" ph="1"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row></sheetData>"#;
+        let (b, out) = save(&one_sheet(sheet, FONTS, &[("xl/sharedStrings.xml", sst)]));
+        assert!(b.sheets[0].phonetic_show.contains(&Pos::new(0, 0)) && !b.sheets[0].phonetic_show.contains(&Pos::new(0, 1)));
+        let s = text_of(&out, "xl/sharedStrings.xml").unwrap();
+        assert!(s.contains(r#"<rPh sb="0" eb="2"><t>ギジュツ</t></rPh><rPh sb="2" eb="3"><t>シャ</t></rPh>"#), "{s}");
+        assert!(s.contains(r#"<rPh sb="0" eb="3"><t>ギジュツシャ</t></rPh><rPh sb="3" eb="5">"#), "{s}");
+        assert_eq!(s.matches("<si>").count(), 2, "{s}");
+        let sh = text_of(&out, "xl/worksheets/sheet1.xml").unwrap();
+        assert!(sh.contains(r#"<c r="A1" t="s" ph="1">"#) && !sh.contains(r#"<c r="B1" t="s" ph="1">"#), "{sh}");
+    }
+
+    /// A sheet that Excel hides from the Unhide list (`veryHidden`) is not shown in it after a
+    /// save (ECMA-376 18.18.68 ST_SheetState)
+    #[test]
+    fn a_very_hidden_sheet_stays_very_hidden() {
+        let src = one_sheet(DATA, FONTS, &[]);
+        let wb = String::from_utf8(zip_part(&src, "xl/workbook.xml")).unwrap().replace(r#"r:id="rId1"/>"#, r#"state="veryHidden" r:id="rId1"/>"#);
+        let src = replace_part(&src, "xl/workbook.xml", wb.as_bytes());
+        let (b, out) = save(&src);
+        assert!(b.sheets[0].hidden && b.sheets[0].very_hidden);
+        let w = text_of(&out, "xl/workbook.xml").unwrap();
+        assert!(w.contains(r#"state="veryHidden""#) && !w.contains(r#"state="hidden""#), "{w}");
+        // A sheet that was hidden the ordinary way stays so
+        let mut b2 = b.clone();
+        b2.sheets[0].very_hidden = false;
+        let mut out2 = Vec::new();
+        crate::xlsx::write_with(&b2, Some(Cursor::new(src)), Cursor::new(&mut out2)).unwrap();
+        assert!(text_of(&out2, "xl/workbook.xml").unwrap().contains(r#"state="hidden""#));
+    }
+
+    fn zip_part(zip_bytes: &[u8], name: &str) -> Vec<u8> {
+        let mut z = zip::ZipArchive::new(Cursor::new(zip_bytes)).unwrap();
+        let mut d = Vec::new();
+        z.by_name(name).unwrap().read_to_end(&mut d).unwrap();
+        d
+    }
+
+    /// The same zip with one part replaced
+    fn replace_part(zip_bytes: &[u8], name: &str, data: &[u8]) -> Vec<u8> {
+        let mut z = zip::ZipArchive::new(Cursor::new(zip_bytes)).unwrap();
+        let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let o: zip::write::FileOptions<'_, ()> = Default::default();
+        for i in 0..z.len() {
+            let mut f = z.by_index(i).unwrap();
+            let n = f.name().to_string();
+            let mut d = Vec::new();
+            f.read_to_end(&mut d).unwrap();
+            out.start_file(n.as_str(), o).unwrap();
+            out.write_all(if n == name { data } else { &d }).unwrap();
+        }
+        out.finish().unwrap().into_inner()
+    }
+
+    /// A character that XML cannot hold is written as `_xHHHH_`, and a text that looks like such a
+    /// code is protected (`_x005F_`), so both read back as they were (ECMA-376 22.9.2.19)
+    #[test]
+    fn characters_xml_cannot_hold_are_written_as_x_codes_in_strings() {
+        let mut b = Book::new();
+        b.sheets[0].set(Pos::new(0, 0), Cell::input("a\u{1}b"));
+        b.sheets[0].set(Pos::new(1, 0), Cell::input("_x0041_ is text"));
+        let mut out = Vec::new();
+        crate::xlsx::write_with(&b, None::<Cursor<Vec<u8>>>, Cursor::new(&mut out)).unwrap();
+        let s = text_of(&out, "xl/sharedStrings.xml").unwrap();
+        assert!(s.contains("a_x0001_b") && s.contains("_x005F_x0041_ is text") && !s.contains('\u{1}'), "{s}");
+        let (back, _) = crate::xlsx::read(Cursor::new(out)).unwrap();
+        assert_eq!(back.sheets[0].value(Pos::new(0, 0)), book::Value::Text("a\u{1}b".into()));
+        assert_eq!(back.sheets[0].value(Pos::new(1, 0)), book::Value::Text("_x0041_ is text".into()));
+    }
+
+    /// The project of a macro-enabled file is not written to an .xlsx, and nothing that names it
+    /// stays (a relationship or a declaration of a part that is not there makes Excel repair)
+    #[test]
+    fn a_saved_xlsx_has_no_trace_of_the_vba_project() {
+        let src = one_sheet(DATA, FONTS, &[("xl/vbaProject.bin", "BIN".into())]);
+        let rels = String::from_utf8(zip_part(&src, "xl/_rels/workbook.xml.rels")).unwrap()
+            .replace("</Relationships>", r#"<Relationship Id="rId9" Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" Target="vbaProject.bin"/></Relationships>"#);
+        let src = replace_part(&src, "xl/_rels/workbook.xml.rels", rels.as_bytes());
+        let ct = String::from_utf8(zip_part(&src, "[Content_Types].xml")).unwrap()
+            .replace("</Types>", r#"<Override PartName="/xl/vbaProject.bin" ContentType="application/vnd.ms-office.vbaProject"/></Types>"#);
+        let src = replace_part(&src, "[Content_Types].xml", ct.as_bytes());
+        let (_, out) = save(&src);
+        assert!(text_of(&out, "xl/vbaProject.bin").is_none());
+        assert!(!text_of(&out, "xl/_rels/workbook.xml.rels").unwrap().contains("vbaProject"));
+        assert!(!text_of(&out, "[Content_Types].xml").unwrap().contains("vbaProject"));
+    }
+
+    /// A one-cell dynamic array (`t="array"` with `cm`, and the XLDAPR mark) stays one after
+    /// the recalculation a save does
+    #[test]
+    fn a_one_cell_dynamic_array_stays_one_after_a_recalculation() {
+        let mut b = Book::new();
+        b.sheets[0].set(Pos::new(0, 0), Cell::input("3"));
+        b.sheets[0].set(Pos::new(0, 1), Cell { formula: Some("IFERROR(A1*2,\"\")".into()), ..Default::default() });
+        b.sheets[0].spills.insert(Pos::new(0, 1), (1, 1));
+        book::calc::recalc_all(&mut b);
+        assert_eq!(b.sheets[0].spills.get(&Pos::new(0, 1)), Some(&(1, 1)));
+        let mut out = Vec::new();
+        crate::xlsx::write_with(&b, None::<Cursor<Vec<u8>>>, Cursor::new(&mut out)).unwrap();
+        let sh = text_of(&out, "xl/worksheets/sheet1.xml").unwrap();
+        assert!(sh.contains(r#"<c r="B1" cm="1"><f t="array" ref="B1">"#), "{sh}");
+        assert!(text_of(&out, "xl/metadata.xml").is_some());
+    }
 }

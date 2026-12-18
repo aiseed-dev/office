@@ -56,6 +56,8 @@ pub(super) fn parse_shared(xml: &str) -> (Vec<String>, Vec<Option<String>>) {
     r.config_mut().trim_text(false);
     let (mut out, mut cur) = (Vec::new(), String::new());
     let (mut rubies, mut ruby) = (Vec::new(), String::new());
+    // The parts of the reading (`sb-eb`, comma separated)
+    let mut seg = String::new();
     let (mut in_t, mut in_si, mut in_rph) = (false, false, false);
     let mut in_rt = false; // rPh の中の <t>
     let mut buf = Vec::new();
@@ -67,8 +69,19 @@ pub(super) fn parse_shared(xml: &str) -> (Vec<String>, Vec<Option<String>>) {
                     in_si = true;
                     cur.clear();
                     ruby.clear();
+                    seg.clear();
                 }
-                b"rPh" => in_rph = true,
+                b"rPh" => {
+                    in_rph = true;
+                    if !seg.is_empty() {
+                        seg.push(',');
+                    }
+                    seg.push_str(&format!(
+                        "{}-{}",
+                        attr(&e, "sb").unwrap_or_default(),
+                        attr(&e, "eb").unwrap_or_default()
+                    ));
+                }
                 b"t" if in_si && !in_rph => in_t = true,
                 b"t" if in_rph => in_rt = true,
                 _ => {}
@@ -78,9 +91,9 @@ pub(super) fn parse_shared(xml: &str) -> (Vec<String>, Vec<Option<String>>) {
             // 模型に入れると adoc に書いたとき行末に出て読めなくなります
             Ok(Event::Text(t)) => {
                 if in_t {
-                    cur.push_str(&t.unescape().unwrap_or_default().replace("\r\n", "\n"));
+                    cur.push_str(&xstring(&t.unescape().unwrap_or_default().replace("\r\n", "\n")));
                 } else if in_rt {
-                    ruby.push_str(&t.unescape().unwrap_or_default().replace("\r\n", "\n"));
+                    ruby.push_str(&xstring(&t.unescape().unwrap_or_default().replace("\r\n", "\n")));
                 }
             }
             Ok(Event::End(e)) => match local(e.name().as_ref()) {
@@ -92,10 +105,11 @@ pub(super) fn parse_shared(xml: &str) -> (Vec<String>, Vec<Option<String>>) {
                 b"si" => {
                     in_si = false;
                     out.push(std::mem::take(&mut cur));
+                    // The reading and the parts it is written in, joined by a NUL
                     rubies.push(if ruby.is_empty() {
                         None
                     } else {
-                        Some(std::mem::take(&mut ruby))
+                        Some(format!("{}\u{0}{}", std::mem::take(&mut ruby), seg))
                     });
                 }
                 _ => {}
@@ -214,7 +228,7 @@ fn runs_of(naka: &str) -> Vec<book::RichRun> {
             }
             let body = &after_t[j + 1..];
             let Some(k) = body.find("</t>") else { break };
-            run.text.push_str(&unesc(&body[..k]));
+            run.text.push_str(&xstring(&unesc(&body[..k])));
             t_rest = &body[k + 4..];
         }
         if !run.text.is_empty() {
@@ -242,6 +256,53 @@ fn flag_of(pr: &str, elem: &str) -> Option<bool> {
         return Some(true);
     }
     attr_of(pr, elem, "val").map(|v| v != "0" && v != "false")
+}
+
+/// The text of an `ST_Xstring` (ECMA-376 22.9.2.19): `_xHHHH_` stands for the character with
+/// that code point (a character XML cannot hold, such as U+0001; `_x005F_` is a literal `_`)
+pub(super) fn xstring(s: &str) -> String {
+    if !s.contains("_x") {
+        return s.to_string();
+    }
+    let b = s.as_bytes();
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0;
+    let mut from = 0;
+    while i + 7 <= b.len() {
+        if b[i] == b'_' && b[i + 1] == b'x' && b[i + 6] == b'_' && b[i + 2..i + 6].iter().all(u8::is_ascii_hexdigit) {
+            if let Some(c) = u32::from_str_radix(&s[i + 2..i + 6], 16).ok().and_then(char::from_u32) {
+                out.push_str(&s[from..i]);
+                out.push(c);
+                i += 7;
+                from = i;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    out.push_str(&s[from..]);
+    out
+}
+
+/// The parts of the reading in a `<si>`: `sb-eb` of each `<rPh>`, joined by commas
+pub(super) fn rph_parts(naka: &str) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut rest = naka;
+    while let Some(i) = rest.find("<rPh") {
+        let r = &rest[i + 4..];
+        let tag = &r[..r.find('>').unwrap_or(r.len())];
+        let get = |k: &str| -> String {
+            tag.find(&format!("{k}=\""))
+                .map(|j| {
+                    let t = &tag[j + k.len() + 2..];
+                    t[..t.find('"').unwrap_or(t.len())].to_string()
+                })
+                .unwrap_or_default()
+        };
+        out.push(format!("{}-{}", get("sb"), get("eb")));
+        rest = r;
+    }
+    out.join(",")
 }
 
 fn rich_runs(xml: &str, tag: &str) -> std::collections::HashMap<String, String> {
@@ -284,16 +345,23 @@ fn rich_runs(xml: &str, tag: &str) -> std::collections::HashMap<String, String> 
             let body = &after_t[j + 1..];
             let Some(k) = body.find("</t>") else { break };
             if !rph {
-                moji.push_str(&unesc(&body[..k]));
+                moji.push_str(&xstring(&unesc(&body[..k])));
             } else {
-                reading.push_str(&unesc(&body[..k]));
+                reading.push_str(&xstring(&unesc(&body[..k])));
             }
             r2 = &body[k + 4..];
         }
         if !moji.is_empty() {
             // The same text with another reading is another string (`text NUL reading`)
-            let key = if reading.is_empty() { moji } else { format!("{moji}\u{0}{reading}") };
-            out.entry(key).or_insert_with(|| naka.to_string());
+            if reading.is_empty() {
+                out.entry(moji).or_insert_with(|| naka.to_string());
+            } else {
+                // Keyed by the parts of the reading too (the same text and reading can be
+                // written in different parts), and by the text and reading alone
+                let seg = rph_parts(naka);
+                out.entry(format!("{moji}\u{0}{reading}\u{0}{seg}")).or_insert_with(|| naka.to_string());
+                out.entry(format!("{moji}\u{0}{reading}")).or_insert_with(|| naka.to_string());
+            }
         }
     }
     out
@@ -2611,6 +2679,11 @@ pub(super) fn parse_sheet(xml: &str, shared: &[String], rubies: &[Option<String>
                     pos = attr(&e, "r").and_then(|s| Pos::parse(&s));
                     saw_cell(&mut sh, pos);
                     ty = attr(&e, "t").unwrap_or_default();
+                    if let (Some(p), Some(ph)) = (pos, attr(&e, "ph")) {
+                        if ph == "1" || ph == "true" {
+                            sh.phonetic_show.insert(p);
+                        }
+                    }
                     // s は styles.xml の cellXfs の索引。書式はそちらにある
                     style = attr(&e, "s").and_then(|s| s.parse::<usize>().ok());
                     v.clear(); f.clear();
@@ -2890,7 +2963,11 @@ pub(super) fn parse_sheet(xml: &str, shared: &[String], rubies: &[Option<String>
                                 if let Some(r) =
                                     i.and_then(|i| rubies.get(i).cloned()).flatten()
                                 {
-                                    sh.phonetics.insert(p, r);
+                                    let (reading, seg) = r.split_once('\u{0}').unwrap_or((r.as_str(), ""));
+                                    if !seg.is_empty() {
+                                        sh.phonetic_seg.insert(p, seg.to_string());
+                                    }
+                                    sh.phonetics.insert(p, reading.to_string());
                                 }
                                 // セルの中の飾り(richtext)も紐づけて持つ —
                                 // 描く側(画面・紙)が見る
@@ -2904,7 +2981,7 @@ pub(super) fn parse_sheet(xml: &str, shared: &[String], rubies: &[Option<String>
                             }
                             "b" => Value::Bool(v.trim() == "1"),
                             "e" => Value::Error(v.trim().to_string()),
-                            "str" | "inlineStr" => Value::Text(v.trim().to_string()),
+                            "str" | "inlineStr" => Value::Text(xstring(v.trim())),
                             _ => match v.trim().parse::<f64>() {
                                 Ok(n) => Value::Number(n),
                                 Err(_) if v.trim().is_empty() => Value::Empty,
@@ -3203,6 +3280,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
     // シート名(workbook.xml の並び順)と、名前の定義
     let mut names = Vec::new();
     let mut hiddens: Vec<bool> = Vec::new();
+    let mut very_hiddens: Vec<bool> = Vec::new();
     // 各 `<sheet>` の r:id。本体の部品はこれを rels で解いて突き止める
     let mut rids: Vec<Option<String>> = Vec::new();
     // (名前, 中身) — 中身は 'Sheet1'!$A$1:$B$2 の形
@@ -3244,6 +3322,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                         attr(&e, "state").as_deref(),
                         Some("hidden") | Some("veryHidden")
                     ));
+                    very_hiddens.push(attr(&e, "state").as_deref() == Some("veryHidden"));
                     // `r:id`(local は "id"。同居する sheetId とは別物)
                     rids.push(attr(&e, "id"));
                 }
@@ -3455,6 +3534,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
         let name = names.get(i).cloned().unwrap_or_else(|| format!("Sheet{}", i + 1));
         let mut sh = parse_sheet(&s, &shared, &rubies, &shared_run_list, &styles, &name, &mut rep);
         sh.hidden = hiddens.get(i).copied().unwrap_or(false);
+        sh.very_hidden = very_hiddens.get(i).copied().unwrap_or(false);
         sh.chartsheet = path.starts_with("xl/chartsheets/");
         resolve_theme_colours(&mut sh, &theme_colors);
         // `phoneticPr` is kept as written (it follows `sheetData` in the schema; the one
@@ -4801,6 +4881,8 @@ mod rich_tests {
         // ふりがな(rPh)の中の <t> を混ぜると「提案書テイアンショ」になります
         let sst = r#"<si><r><rPr><b/></rPr><t>提案書</t></r><rPh sb="0" eb="3"><t>テイアンショ</t></rPh></si>"#;
         let m = rich_shared(sst);
-        assert_eq!(m.keys().next().map(String::as_str), Some("提案書\u{0}テイアンショ"), "{m:?}");
+        // Keyed by the text and the reading, and again with the parts of the reading
+        assert!(m.contains_key("提案書\u{0}テイアンショ"), "{m:?}");
+        assert!(m.contains_key("提案書\u{0}テイアンショ\u{0}0-3"), "{m:?}");
     }
 }

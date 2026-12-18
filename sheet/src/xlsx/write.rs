@@ -229,6 +229,30 @@ fn total_column_xml(text: Option<&str>) -> (String, String) {
     }
 }
 
+/// Text for a string of a cell or a comment. A character that XML 1.0 cannot hold is written as
+/// `_xHHHH_`, and a literal `_xHHHH_` as `_x005F_xHHHH_` (ECMA-376 22.9.2.19 ST_Xstring)
+pub(super) fn esc_xstring(s: &str) -> String {
+    let mut plain = String::with_capacity(s.len());
+    let b = s.as_bytes();
+    let mut i = 0;
+    for (k, ch) in s.char_indices() {
+        if k < i {
+            continue;
+        }
+        let looks_coded = ch == '_' && k + 7 <= b.len() && b[k + 1] == b'x' && b[k + 6] == b'_'
+            && b[k + 2..k + 6].iter().all(u8::is_ascii_hexdigit);
+        if looks_coded {
+            plain.push_str("_x005F_");
+        } else if matches!(ch, '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}') {
+            plain.push_str(&format!("_x{:04X}_", ch as u32));
+        } else {
+            plain.push(ch);
+        }
+        i = k + ch.len_utf8();
+    }
+    esc(&plain)
+}
+
 pub(super) fn esc(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
      .replace('"', "&quot;")
@@ -500,9 +524,10 @@ pub(super) fn patch_sheet_states(workbook: &str, book: &Book) -> String {
                 break;
             }
         }
-        if book.sheets.get(i).map(|s| s.hidden).unwrap_or(false) {
+        if let Some(sh) = book.sheets.get(i).filter(|s| s.hidden) {
             let cut = t.len() - if t.ends_with("/>") { 2 } else { 1 };
-            t.insert_str(cut, " state=\"hidden\"");
+            let state = if sh.very_hidden { "veryHidden" } else { "hidden" };
+            t.insert_str(cut, &format!(" state=\"{state}\""));
         }
         out.push_str(&t);
         rest = &rest[p + e + 1..];
@@ -719,6 +744,171 @@ pub(super) fn set_attr(el: &str, name: &str, value: &str) -> String {
 
 /// The margin `paper::Paper` prints a sheet with when the sheet has none (mm)
 const PAPER_MARGIN_MM: f32 = 20.0;
+
+/// The elements of a worksheet that sit on the legacy (VML) drawing, as the original file wrote
+/// them: form controls, embedded objects, the header and footer pictures. The model does not
+/// hold them, so a save carries them as they are (ECMA-376 18.3.1: `legacyDrawing`,
+/// `legacyDrawingHF`, `drawingHF`, `picture`, `oleObjects`, `controls`).
+#[derive(Default, Clone, Debug)]
+struct LegacyCarry {
+    /// `r:id` of `<legacyDrawing>`
+    legacy_rid: Option<String>,
+    /// `r:id` of `<legacyDrawingHF>`
+    hf_rid: Option<String>,
+    /// (kind, raw XML) in the order of the original, which is the order of the schema
+    elements: Vec<(String, String)>,
+}
+
+/// What one sheet writes of its legacy drawing (see [`LegacyCarry`]): the original VML parts
+/// that are still in the file (with the original `r:id`) and the elements to write
+struct LegacyPlan {
+    elements: Vec<(String, String)>,
+    legacy: Option<(String, Vec<u8>)>,
+    hf: Option<(String, Vec<u8>)>,
+    /// The original drawing held comment boxes that are gone: it is written without them
+    rest_only: bool,
+}
+
+/// The direct children of the root element of `xml`: (name with prefix, start, end) in bytes
+fn top_children(xml: &str) -> Vec<(String, usize, usize)> {
+    let mut r = Reader::from_str(xml);
+    let mut out = Vec::new();
+    let mut depth = 0usize;
+    let mut cur: Option<(String, usize)> = None;
+    loop {
+        let before = r.buffer_position() as usize;
+        match r.read_event() {
+            Ok(Event::Eof) | Err(_) => break,
+            Ok(Event::Start(e)) => {
+                if depth == 1 {
+                    cur = Some((String::from_utf8_lossy(e.name().as_ref()).to_string(), before));
+                }
+                depth += 1;
+            }
+            Ok(Event::Empty(e)) => {
+                if depth == 1 {
+                    out.push((
+                        String::from_utf8_lossy(e.name().as_ref()).to_string(),
+                        before,
+                        r.buffer_position() as usize,
+                    ));
+                }
+            }
+            Ok(Event::End(_)) => {
+                depth = depth.saturating_sub(1);
+                if depth == 1 {
+                    if let Some((n, st)) = cur.take() {
+                        out.push((n, st, r.buffer_position() as usize));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The value of the attribute `r:id` in the first tag of `raw`
+fn rid_of(raw: &str) -> Option<String> {
+    let tag = &raw[..raw.find('>').unwrap_or(raw.len())];
+    let i = tag.find(":id=\"")? + 5;
+    let j = tag[i..].find('"')?;
+    Some(tag[i..i + j].to_string())
+}
+
+/// `raw` with the namespaces its descendants use declared on its first tag, so it can be put in
+/// a worksheet whose root declares only the main namespace and `r`
+fn with_namespaces(raw: &str) -> String {
+    const DECLS: [(&str, &str); 4] = [
+        ("xmlns:r", RNS),
+        ("xmlns:mc", "http://schemas.openxmlformats.org/markup-compatibility/2006"),
+        ("xmlns:x14", "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"),
+        ("xmlns:xdr", "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"),
+    ];
+    let Some(gt) = raw.find('>') else { return raw.to_string() };
+    let end = if raw[..gt].ends_with('/') { gt - 1 } else { gt };
+    let tag = &raw[..end];
+    let mut add = String::new();
+    for (k, v) in DECLS {
+        if !tag.contains(&format!("{k}=")) {
+            add.push_str(&format!(" {k}=\"{v}\""));
+        }
+    }
+    format!("{}{}{}", &raw[..end], add, &raw[end..])
+}
+
+/// What a worksheet of the original file keeps on its legacy drawing (see [`LegacyCarry`])
+fn legacy_carry(xml: &str) -> LegacyCarry {
+    let mut c = LegacyCarry::default();
+    for (name, a, z) in top_children(xml) {
+        let local = name.rsplit(':').next().unwrap_or(&name).to_string();
+        let raw = &xml[a..z];
+        match local.as_str() {
+            "legacyDrawing" => {
+                c.legacy_rid = rid_of(raw);
+                c.elements.push((local, raw.to_string()));
+            }
+            "legacyDrawingHF" => {
+                c.hf_rid = rid_of(raw);
+                c.elements.push((local, raw.to_string()));
+            }
+            "drawingHF" | "picture" => c.elements.push((local, raw.to_string())),
+            "oleObjects" => c.elements.push((local, with_namespaces(raw))),
+            // Excel writes controls (and sometimes OLE objects) inside `mc:AlternateContent`
+            "AlternateContent" if raw.contains("<controls") || raw.contains("<oleObjects") => {
+                c.elements.push(("controls".to_string(), with_namespaces(raw)))
+            }
+            _ => {}
+        }
+    }
+    c
+}
+
+/// The parts of an original VML drawing that are not the boxes of comments: the id blocks of
+/// its shapes (`o:idmap`), its shape types other than the comment box's, and its shapes other
+/// than comment boxes (`x:ClientData ObjectType="Note"`)
+struct VmlRest {
+    idmap: Vec<String>,
+    shapetypes: String,
+    shapes: String,
+}
+
+fn vml_without_notes(vml: &str) -> VmlRest {
+    let mut out = VmlRest { idmap: Vec::new(), shapetypes: String::new(), shapes: String::new() };
+    if let Some(i) = vml.find("<o:idmap") {
+        let tag = &vml[i..i + vml[i..].find('>').unwrap_or(0)];
+        if let Some(j) = tag.find("data=\"") {
+            let t = &tag[j + 6..];
+            out.idmap = t[..t.find('"').unwrap_or(0)].split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect();
+        }
+    }
+    let mut rest = vml;
+    while let Some(i) = rest.find("<v:shapetype") {
+        let r = &rest[i..];
+        let end = r.find("</v:shapetype>").map(|e| e + "</v:shapetype>".len()).unwrap_or(r.len());
+        let el = &r[..end];
+        if !el.contains("id=\"_x0000_t202\"") {
+            out.shapetypes.push_str(el);
+        }
+        rest = &r[end..];
+    }
+    let mut rest = vml;
+    while let Some(i) = rest.find("<v:shape") {
+        let r = &rest[i..];
+        // `<v:shapetype` and `<v:shapelayout` are other elements
+        if !r["<v:shape".len()..].starts_with(|c: char| c.is_whitespace()) {
+            rest = &r["<v:shape".len()..];
+            continue;
+        }
+        let end = r.find("</v:shape>").map(|e| e + "</v:shape>".len()).unwrap_or(r.len());
+        let el = &r[..end];
+        if !el.contains("ObjectType=\"Note\"") {
+            out.shapes.push_str(el);
+        }
+        rest = &r[end..];
+    }
+    out
+}
 
 /// 印刷まわりの塊(pageMargins → pageSetup → drawing の順 = schema の順)。
 /// 原文があれば**属性だけ差し替える**(拡大縮小など知らない属性を残す)。
@@ -975,6 +1165,28 @@ const DYNAMIC_METADATA: &str = r#"<?xml version="1.0" encoding="UTF-8" standalon
 const METADATA_REL: &str = r#"<Relationship Id="rIdMD" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sheetMetadata" Target="metadata.xml"/>"#;
 const METADATA_CT: &str = r#"<Override PartName="/xl/metadata.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml"/>"#;
 
+/// `rels` without the relationships to the parts of a VBA project (see [`is_vba_part`])
+fn drop_vba_rels(rels: &str) -> String {
+    let mut out = String::with_capacity(rels.len());
+    let mut rest = rels;
+    while let Some(i) = rest.find("<Relationship ") {
+        out.push_str(&rest[..i]);
+        let tail = &rest[i..];
+        let Some(j) = tail.find("/>").map(|j| j + 2) else {
+            out.push_str(tail);
+            return out;
+        };
+        let el = &tail[..j];
+        let target = el.find("Target=\"").map(|k| &el[k + 8..]).and_then(|t| t.find('"').map(|e| &t[..e]));
+        if !target.is_some_and(is_vba_part) {
+            out.push_str(el);
+        }
+        rest = &tail[j..];
+    }
+    out.push_str(rest);
+    out
+}
+
 pub(super) fn drop_rel_to(rels: &str, target: &str) -> String {
     let mut s = rels.to_string();
     loop {
@@ -1229,6 +1441,9 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
     let chart_kept: Vec<bool> = book.sheets.iter().map(|s| s.chartsheet && original.is_some()).collect();
     let any_chart = chart_kept.iter().any(|&c| c);
     let mut sheet_extras: Vec<String> = Vec::new();
+    // The legacy drawing of each sheet (form controls, embedded objects) and the VML parts
+    let mut sheet_legacy: Vec<LegacyCarry> = Vec::new();
+    let mut orig_vml: std::collections::HashMap<String, Vec<u8>> = std::collections::HashMap::new();
     // [Content_Types] とシートの rels は「そのまま」ではなく、
     // リンク・コメントのぶんを織り込んで作り直す
     let mut orig_ct: Option<String> = None;
@@ -1297,6 +1512,15 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 if f.read_to_end(&mut buf).is_err() {
                     continue;
                 }
+                if name.starts_with("xl/drawings/vmlDrawing") {
+                    orig_vml.insert(name.clone(), buf.clone());
+                }
+                // The relationships of a VML drawing (its pictures, the objects it holds) go with
+                // the drawing under its new name
+                if name.starts_with("xl/drawings/_rels/vmlDrawing") {
+                    orig_vml.insert(name.clone(), buf.clone());
+                    continue;
+                }
                 if name.starts_with("xl/worksheets/sheet") && name.ends_with(".xml") {
                     // シート本体は作り直すが、印刷まわりと図形の参照は引き継ぐ
                     let s = String::from_utf8_lossy(&buf);
@@ -1316,6 +1540,10 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                             sheet_extras.push(String::new());
                         }
                         sheet_extras[k] = extra;
+                        while sheet_legacy.len() <= k {
+                            sheet_legacy.push(LegacyCarry::default());
+                        }
+                        sheet_legacy[k] = legacy_carry(&s);
                     }
                 }
                 if name == "xl/workbook.xml" {
@@ -1422,13 +1650,72 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 }
                 // A VBA project is never run. It is carried over byte for byte into a
                 // macro-enabled file (.xlsm, .xltm) and not written into any other (the macro-enabled content type goes below)
-                if is_vba_part(&name) && !book::macros::keep_vba() {
+                if (is_vba_part(&name) || name.to_ascii_lowercase().starts_with("xl/_rels/vbaproject")) && !book::macros::keep_vba() {
                     continue;
                 }
                 if !regenerated {
                     carried.push((name, buf));
                 }
             }
+        }
+    }
+
+    // The legacy drawing of every sheet: what is carried as it was, and what is merged into the
+    // VML of the sheet's comments (both are in one drawing part when a sheet has both)
+    let legacy_plan: Vec<LegacyPlan> = (0..book.sheets.len())
+        .map(|i| {
+            let lc = sheet_legacy.get(i).cloned().unwrap_or_default();
+            let rels = orig_sheet_rels.get(i).cloned().flatten().map(|r| parse_rels(&r)).unwrap_or_default();
+            let vml_of = |rid: &Option<String>| -> Option<(String, Vec<u8>)> {
+                let rid = rid.as_ref()?;
+                let (_, ty, target, _) = rels.iter().find(|(id, ..)| id == rid)?;
+                if !ty.ends_with("/vmlDrawing") {
+                    return None;
+                }
+                Some((rid.clone(), orig_vml.get(&resolve_target(target))?.clone()))
+            };
+            let mut legacy = vml_of(&lc.legacy_rid);
+            let hf = vml_of(&lc.hf_rid);
+            // The boxes of comments are the model's. Without comments, a drawing that held
+            // boxes is written again without them, and dropped when nothing else is left
+            let mut rest_only = false;
+            if let Some((_, b)) = &legacy {
+                let text = String::from_utf8_lossy(b);
+                if book.sheets[i].comments.is_empty() && text.contains("ObjectType=\"Note\"") {
+                    if vml_without_notes(&text).shapes.is_empty() {
+                        legacy = None;
+                    } else {
+                        rest_only = true;
+                    }
+                }
+            }
+            LegacyPlan { elements: lc.elements, legacy, hf, rest_only }
+        })
+        .collect();
+    // The relationships file of an original VML part (named after the part), if it has one
+    let vml_rels = |rid_bytes: &Option<(String, Vec<u8>)>, i: usize| -> Option<Vec<u8>> {
+        let rels = orig_sheet_rels.get(i).cloned().flatten()?;
+        let (rid, _) = rid_bytes.as_ref()?;
+        let (_, _, target, _) = parse_rels(&rels).into_iter().find(|(id, ..)| id == rid)?;
+        let part = resolve_target(&target);
+        let (dir, file) = part.rsplit_once('/')?;
+        orig_vml.get(&format!("{dir}/_rels/{file}.rels")).cloned()
+    };
+    for (i, plan) in legacy_plan.iter().enumerate() {
+        if let Some(b) = vml_rels(&plan.legacy, i) {
+            carried.push((format!("xl/drawings/_rels/vmlDrawing{}.vml.rels", i + 1), b));
+        }
+        if let Some(b) = vml_rels(&plan.hf, i) {
+            carried.push((format!("xl/drawings/_rels/vmlDrawingHF{}.vml.rels", i + 1), b));
+        }
+        if let Some((_, bytes)) = &plan.legacy {
+            // With comments the shapes are merged into the comments' own drawing (below)
+            if book.sheets[i].comments.is_empty() && !plan.rest_only {
+                carried.push((format!("xl/drawings/vmlDrawing{}.vml", i + 1), bytes.clone()));
+            }
+        }
+        if let Some((_, bytes)) = &plan.hf {
+            carried.push((format!("xl/drawings/vmlDrawingHF{}.vml", i + 1), bytes.clone()));
         }
     }
 
@@ -1440,16 +1727,20 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
     // 同じ字で違う読みの2セルは、別の文字列にする(PHONETIC とふりがな表示がセルごとに合う)
     let mut shared: Vec<String> = Vec::new();
     let mut shared_ruby: Vec<Option<String>> = Vec::new();
+    // The parts the reading is written in, for the strings that have a reading
+    let mut shared_seg: Vec<Option<String>> = Vec::new();
     let mut idx = std::collections::HashMap::new();
     for sh in &book.sheets {
         for (p, c) in &sh.cells {
             if let Value::Text(t) = &c.value {
                 let ruby = sh.phonetics.get(p).filter(|r| !r.is_empty());
-                let key = (t.clone(), ruby.cloned());
+                let seg = ruby.and_then(|_| sh.phonetic_seg.get(p)).cloned();
+                let key = (t.clone(), ruby.cloned(), seg.clone());
                 if let std::collections::hash_map::Entry::Vacant(slot) = idx.entry(key) {
                     slot.insert(shared.len());
                     shared.push(t.clone());
                     shared_ruby.push(ruby.cloned());
+                    shared_seg.push(seg);
                 }
             }
         }
@@ -1785,6 +2076,10 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
     let dyn_any = book.sheets.iter().any(|sh| sh.cells.iter().any(|(p, c)| dynamic_ref(sh, p, c).is_some()));
     if let Some((_, buf)) = carried.iter_mut().find(|(n, _)| n == "xl/_rels/workbook.xml.rels") {
         let mut r = drop_rel_to(&String::from_utf8_lossy(buf), "metadata.xml");
+        // A relationship to a VBA project that is not written would point at nothing
+        if !book::macros::keep_vba() {
+            r = drop_vba_rels(&r);
+        }
         if dyn_any {
             if let Some(i) = r.rfind("</Relationships>") {
                 r.insert_str(i, METADATA_REL);
@@ -1871,7 +2166,9 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         // `Override` is free (many writers put `ContentType` first), so they are found by
         // `PartName`, not by the text; a part declared twice makes Excel refuse the file.
         ct = remove_overrides(&ct, |part| {
-            part.starts_with("/xl/tables/")
+            // The declaration of a VBA project that is not written
+            (is_vba_part(part) && !book::macros::keep_vba())
+                || part.starts_with("/xl/tables/")
                 || part == "/xl/metadata.xml"
                 || (orig_ct.is_some()
                     && (part.starts_with("/xl/worksheets/")
@@ -1902,7 +2199,8 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 r#"<Override PartName="/xl/tables/table{n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/>"#
             ));
         }
-        if has_comments && !ct.contains("Extension=\"vml\"") {
+        let any_vml = legacy_plan.iter().any(|p| p.legacy.is_some() || p.hf.is_some());
+        if (has_comments || any_vml) && !ct.contains("Extension=\"vml\"") {
             add.push_str(r#"<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>"#);
         }
         for (i, sh) in book.sheets.iter().enumerate() {
@@ -2068,7 +2366,11 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
     let sheets_xml: String = book.sheets.iter().enumerate()
         .map(|(i, s)| format!(r#"<sheet name="{}" sheetId="{}"{} r:id="rId{}"/>"#,
                               esc(&s.name), i + 1,
-                              if s.hidden { r#" state="hidden""# } else { "" },
+                              match (s.hidden, s.very_hidden) {
+                                  (true, true) => r#" state="veryHidden""#,
+                                  (true, false) => r#" state="hidden""#,
+                                  _ => "",
+                              },
                               i + 1))
         .collect();
     if !carry {
@@ -2151,10 +2453,14 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
     let si: String = shared
         .iter()
         .zip(&shared_ruby)
-        .map(|(s, ruby)| match kazari.get(&match ruby {
-            Some(r) => format!("{s}\u{0}{r}"),
-            None => s.clone(),
-        }) {
+        .zip(&shared_seg)
+        .map(|((s, ruby), seg)| match ruby
+            .as_ref()
+            .and_then(|r| seg.as_ref().and_then(|g| kazari.get(&format!("{s}\u{0}{r}\u{0}{g}"))))
+            .or_else(|| kazari.get(&match ruby {
+                Some(r) => format!("{s}\u{0}{r}"),
+                None => s.clone(),
+            })) {
             // 飾りのある字。**ふりがなも原文に入っている**ので、そのまま。
             // ただし読みを書き替えてあるときは、原文の区切りが合わない
             Some(naka) if ruby_unchanged(naka, ruby.as_deref()) => format!("<si>{naka}</si>"),
@@ -2492,8 +2798,17 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             for (p, c) in cells {
                 let mut ce = BytesStart::new("c");
                 ce.push_attribute(("r", p.a1().as_str()));
+                let mut show_ph = false;
                 let (ty, text) = match &c.value {
-                    Value::Text(t) => ("s", idx[&(t.clone(), sh.phonetics.get(p).filter(|r| !r.is_empty()).cloned())].to_string()),
+                    Value::Text(t) => {
+                        let ruby = sh.phonetics.get(p).filter(|r| !r.is_empty()).cloned();
+                        let seg = ruby.as_ref().and_then(|_| sh.phonetic_seg.get(p)).cloned();
+                        // The cell shows its reading (`ph`, ECMA-376 18.3.1.4)
+                        if ruby.is_some() && sh.phonetic_show.contains(p) {
+                            show_ph = true;
+                        }
+                        ("s", idx[&(t.clone(), ruby, seg)].to_string())
+                    }
                     Value::Number(n) => ("", n.to_string()),
                     // A moment with a zone keeps its formula (ZONED, TO_ZONE),
                     // which is what brings the zone back. The value written is
@@ -2509,6 +2824,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                     Value::Empty => ("", String::new()),
                 };
                 if !ty.is_empty() { ce.push_attribute(("t", ty)); }
+                if show_ph { ce.push_attribute(("ph", "1")); }
                 // 書式は styles.xml 側にあり、ここは索引だけ。
                 // 触っていないセルは**原本の索引のまま**(書式の据え置き)
                 if let Some(i) = kept_style(sh, p, &c.fmt) {
@@ -3017,10 +3333,35 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 body.insert_str(pos, &tp);
             }
         }
-        // コメントの図形(VML)への参照は一番後ろ
-        if !sh.comments.is_empty() {
-            if let Some(pos) = body.rfind("</worksheet>") {
-                body.insert_str(pos, r#"<legacyDrawing r:id="rIdVML"/>"#);
+        // The legacy drawing and what sits on it (ECMA-376 18.3.1.1 `worksheet`: after `drawing`,
+        // before `tableParts` and `extLst`): the VML of the comments, or the original's; the
+        // header and footer pictures; embedded objects; form controls
+        {
+            let plan = &legacy_plan[i];
+            let mut block = String::new();
+            if !sh.comments.is_empty() {
+                block.push_str(r#"<legacyDrawing r:id="rIdVML"/>"#);
+            }
+            for (kind, raw) in &plan.elements {
+                match kind.as_str() {
+                    "legacyDrawing" => {
+                        if sh.comments.is_empty() && plan.legacy.is_some() {
+                            block.push_str(raw);
+                        }
+                    }
+                    "legacyDrawingHF" => {
+                        if plan.hf.is_some() {
+                            block.push_str(raw);
+                        }
+                    }
+                    _ => block.push_str(raw),
+                }
+            }
+            if !block.is_empty() {
+                let pos = body.find("<tableParts").or_else(|| body.rfind("</worksheet>"));
+                if let Some(pos) = pos {
+                    body.insert_str(pos, &block);
+                }
             }
         }
         // The extension list is the last element of a worksheet
@@ -3088,6 +3429,22 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                     ));
                 }
             }
+            // The original's legacy drawing (form controls, objects) and header and footer
+            // pictures, under the ids the sheet's elements name
+            if sh.comments.is_empty() {
+                if let Some((rid, _)) = &legacy_plan[i].legacy {
+                    inner.push_str(&format!(
+                        r#"<Relationship Id="{}" Type="{RNS}/vmlDrawing" Target="../drawings/vmlDrawing{}.vml"/>"#,
+                        esc(rid), i + 1
+                    ));
+                }
+            }
+            if let Some((rid, _)) = &legacy_plan[i].hf {
+                inner.push_str(&format!(
+                    r#"<Relationship Id="{}" Type="{RNS}/vmlDrawing" Target="../drawings/vmlDrawingHF{}.vml"/>"#,
+                    esc(rid), i + 1
+                ));
+            }
             if !sh.comments.is_empty() {
                 inner.push_str(&format!(
                     r#"<Relationship Id="rIdCM" Type="{RNS}/comments" Target="../comments{}.xml"/>"#,
@@ -3106,6 +3463,15 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             }
             put(&format!("xl/worksheets/_rels/sheet{}.xml.rels", i + 1), &format!(
                 "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">{inner}</Relationships>"))?;
+        }
+        if legacy_plan[i].rest_only {
+            if let Some((_, b)) = &legacy_plan[i].legacy {
+                let rest = vml_without_notes(&String::from_utf8_lossy(b));
+                let idmap = rest.idmap.join(",");
+                put(&format!("xl/drawings/vmlDrawing{}.vml", i + 1), &format!(
+                    r#"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="{idmap}"/></o:shapelayout>{}{}</xml>"#,
+                    rest.shapetypes, rest.shapes))?;
+            }
         }
         // 表オブジェクトの部品
         {
@@ -3264,7 +3630,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                     None => cl.push_str(&format!(
                         r#"<comment ref="{}" authorId="{aid}"><text><r><t xml:space="preserve">{}</t></r></text></comment>"#,
                         p.a1(),
-                        esc(&flat)
+                        esc_xstring(&flat)
                     )),
                 }
             }
@@ -3274,8 +3640,25 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <comments xmlns="{NS}"><authors>{al}</authors><commentList>{cl}</commentList></comments>"#))?;
             let mut shapes = String::new();
+            // The shapes of the original drawing that are not comment boxes (form controls)
+            // stay in the drawing, with their shape types and id blocks
+            let rest = legacy_plan[i]
+                .legacy
+                .as_ref()
+                .map(|(_, b)| vml_without_notes(&String::from_utf8_lossy(b)))
+                .unwrap_or(VmlRest { idmap: Vec::new(), shapetypes: String::new(), shapes: String::new() });
             // Ids of the boxes kept from the file stay; new ones count on from the highest
             let mut next_id = 1025u32;
+            let rest_ids = rest.shapes.match_indices("id=\"_x0000_s").filter_map(|(k, _)| {
+                let t = &rest.shapes[k + 12..];
+                t[..t.find('"').unwrap_or(0)].parse::<u32>().ok()
+            });
+            for n in rest_ids {
+                // Only the ids of the first block (1024 to 2047) can meet those of the boxes
+                if (1025..2048).contains(&n) {
+                    next_id = next_id.max(n + 1);
+                }
+            }
             for sp in sh.comment_vml.values() {
                 if let Some(i) = sp.find("id=\"_x0000_s") {
                     let t = &sp[i + 12..];
@@ -3297,8 +3680,16 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                     1025 + n, n + 1, p.row, p.col
                 ));
             }
+            let mut idmap = vec!["1".to_string()];
+            for d in &rest.idmap {
+                if !idmap.contains(d) {
+                    idmap.push(d.clone());
+                }
+            }
+            let idmap = idmap.join(",");
             put(&format!("xl/drawings/vmlDrawing{}.vml", i + 1), &format!(
-                r#"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="1"/></o:shapelayout><v:shapetype id="_x0000_t202" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/><v:path gradientshapeok="t" o:connecttype="rect"/></v:shapetype>{shapes}</xml>"#))?;
+                r#"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="{idmap}"/></o:shapelayout><v:shapetype id="_x0000_t202" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/><v:path gradientshapeok="t" o:connecttype="rect"/></v:shapetype>{}{shapes}{}</xml>"#,
+                rest.shapetypes, rest.shapes))?;
             // **スレッドの本体。** 近代の Excel はこちらを見るので、
             // 古い写しと**同じ回で必ず一緒に書く** — 片方だけ書き換えると、
             // 直したつもりの文が Excel に映らない(2026-08-13 に実測した穴)
@@ -4008,11 +4399,11 @@ fn plain_si(s: &str, ruby: Option<&str>) -> String {
             "<si><t xml:space=\"preserve\">{}</t>\
              <rPh sb=\"0\" eb=\"{}\"><t>{}</t></rPh>\
              <phoneticPr fontId=\"0\"/></si>",
-            esc(s),
+            esc_xstring(s),
             s.chars().count(),
-            esc(r)
+            esc_xstring(r)
         ),
-        None => format!("<si><t xml:space=\"preserve\">{}</t></si>", esc(s)),
+        None => format!("<si><t xml:space=\"preserve\">{}</t></si>", esc_xstring(s)),
     }
 }
 

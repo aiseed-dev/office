@@ -44,6 +44,18 @@ These changes are in the source and come out in the next version.
   in two forms (`mc:AlternateContent`, the drawing and its older copy) is
   written back as one element, and a picture of an embedded object is not
   copied beside itself.
+* Saving an xlsx keeps more of what was read. Form controls (check boxes,
+  buttons, scroll bars) and embedded objects stay on their sheet; before, they
+  disappeared and their property parts were left behind. The way a furigana is
+  divided over the characters, and the setting that shows it above the text,
+  stay with each cell. A one-cell dynamic array formula stays one after the
+  save. A sheet hidden so that the Unhide list does not show it stays so. A
+  character that XML cannot hold (such as U+0001) is written as `_x0001_`, so
+  the file is valid. A macro-enabled file saved as `.xlsx` leaves no trace of
+  its VBA project.
+* Opening and saving a workbook with tens of thousands of SUMIFS formulas that
+  read other sheets is much faster (a test file of 13.7 MB went from more than
+  300 seconds to about two minutes).
 
 = aiseed office 0.1.0-alpha.16 and officework 0.15.0
 
