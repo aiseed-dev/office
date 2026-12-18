@@ -9,7 +9,7 @@
 # (docs/pysheet-compat.ja.md の「本家の定義とずれている所」)。
 #
 # 手で回すなら:
-#   .venv/bin/python pysheet/test_shiyou.py
+#   .venv/bin/python pysheet/test_spec.py
 import sys
 
 from officework import doc as od

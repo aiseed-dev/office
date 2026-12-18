@@ -1,6 +1,6 @@
 """Writes the sample ledger of contracts, 工事台帳.xlsx, next to this script.
 
-    python make_daichou.py
+    python make_ledger.py
 
 Run it again to put the ledger back as it was. The contracts are made up.
 """

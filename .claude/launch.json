@@ -2,14 +2,14 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "flet-insatsu",
+      "name": "flet-print",
       "runtimeExecutable": ".venv/bin/flet",
       "runtimeArgs": [
         "run",
         "--web",
         "--port",
         "8551",
-        "sample/flet_insatsu/main.py"
+        "sample/flet_print/main.py"
       ],
       "port": 8551
     }

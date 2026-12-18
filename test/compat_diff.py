@@ -10,7 +10,7 @@
 増えれば検査も勝手に広がる。うちに口が無ければ「口が無い」、答えが
 違えば「答えが違う」として、**口の名前ごと**に数える。
 
-    .venv/bin/python test/gokan_diff.py ~/dev/test/zei/*.xlsx ~/dev/test/cao/*.docx
+    .venv/bin/python test/compat_diff.py ~/dev/test/zei/*.xlsx ~/dev/test/cao/*.docx
 
 さらに**書きの往復**: officework で開いてそのまま保存した物を本家に
 読ませ、本家が元から読んだ答えと同じ歩き方で比べる。触っていないのに
@@ -301,7 +301,7 @@ def docx_roundtrip(path: Path) -> int:
 def main():
     paths = [Path(p).expanduser() for p in sys.argv[1:]]
     if not paths:
-        sys.exit("使い方: gokan_diff.py <実物.xlsx/.docx>…")
+        sys.exit("使い方: compat_diff.py <実物.xlsx/.docx>…")
     total = 0
     for p in paths:
         print(f"== {p}")

@@ -7,7 +7,7 @@ It is for the person who holds the workshop and for the people who take part.
 The participants can read a little Python and use a terminal.
 The machines run Debian.
 
-The files of the workshop are in the folder `sample/flet_kenshu` of the repository.
+The files of the workshop are in the folder `sample/flet_workshop` of the repository.
 Every step is one program that runs as it is, so a participant who falls behind starts the next step from its file.
 
 == What the workshop builds
@@ -22,12 +22,12 @@ The workshop turns that into a program in six steps.
 |===
 |Step |What the participants do |File
 
-|1 |Show the form in a window, as it prints |`01_miru.py`
-|2 |Write marks into the cells of the form that take a value |`02_shirushi.py`
-|3 |Fill the form from one row of the ledger and save a PDF |`03_umeru.py`
-|4 |Show the filled form in a window and write into its fields |`04_gamen.py`
-|5 |Choose a contract from the ledger, see its invoice, and save PDFs |`05_daichou.py`
-|6 |Edit the ledger as a spreadsheet inside the program |`06_henshu.py`
+|1 |Show the form in a window, as it prints |`01_view.py`
+|2 |Write marks into the cells of the form that take a value |`02_stamp.py`
+|3 |Fill the form from one row of the ledger and save a PDF |`03_fill.py`
+|4 |Show the filled form in a window and write into its fields |`04_screen.py`
+|5 |Choose a contract from the ledger, see its invoice, and save PDFs |`05_ledger.py`
+|6 |Edit the ledger as a spreadsheet inside the program |`06_edit.py`
 |===
 
 Steps 1 to 5 use the package flet-office: the window is Flet's own window.
@@ -78,7 +78,7 @@ The check below prints the font the form is drawn in.
 [source,console]
 ----
 git clone https://github.com/aiseed-dev/office
-cd office/sample/flet_kenshu
+cd office/sample/flet_workshop
 python3 -m venv .venv
 . .venv/bin/activate
 pip install flet-office
@@ -90,7 +90,7 @@ pip install flet-office
 
 [source,console]
 ----
-python kakunin.py
+python check.py
 ----
 
 The check opens no window.
@@ -105,7 +105,7 @@ OK  様式を PDF にできます(1 ページ、30,762 バイト)
 OK  様式を描く書体: 梅P明朝
 --- 第6回
 --  polars が入っていません(第6回だけで使います): pip install polars
---  aiseed office は、06_henshu.py を動かして確かめます
+--  aiseed office は、06_edit.py を動かして確かめます
 ----
 
 A line that starts with `NG` says what is missing.
@@ -131,7 +131,7 @@ Step 6 needs two more things.
 
 [source,console]
 ----
-python 01_miru.py
+python 01_view.py
 ----
 
 A window opens with the invoice form.
@@ -161,7 +161,7 @@ Then give `Sheet` the ledger, `工事台帳.xlsx`: its printed pages are shown.
 
 [source,console]
 ----
-python 02_shirushi.py
+python 02_stamp.py
 ----
 
 The program writes `請求書.form.xlsx`. No window opens.
@@ -212,14 +212,14 @@ All the kinds of marks are in link:forms-manual.adoc[the forms manual].
 
 .Try it
 The form has a place for the person who wrote the invoice, 作成者.
-Add `field("AG32", "AL32", "{作成者}")` to `02_shirushi.py` and a line `|作成者 |見本 花子` to `会社.sheet.adoc`.
+Add `field("AG32", "AL32", "{作成者}")` to `02_stamp.py` and a line `|作成者 |見本 花子` to `会社.sheet.adoc`.
 Run steps 2 and 3 again and look at the PDF.
 
 == Step 3: fill the form and save a PDF
 
 [source,console]
 ----
-python 03_umeru.py
+python 03_fill.py
 ----
 
 The program writes `請求書-R8-0123.pdf`, the invoice of the first contract of the ledger. No window opens.
@@ -227,7 +227,7 @@ The program writes `請求書-R8-0123.pdf`, the invoice of the first contract of
 [source,python]
 ----
 from officework import sheet
-from seikyu import data_for, ledger
+from invoice import data_for, ledger
 
 form = sheet.Book.open("請求書.form.xlsx")
 row = ledger()[0]
@@ -240,7 +240,7 @@ filled.save(f"請求書-{row['工事番号']}.pdf")
 * `filled.save` writes a PDF, an xlsx or a PNG, by the ending of the name.
 * `filled.missing` lists the names that the form asks for and the data does not have.
 
-The data is made in `seikyu.py`.
+The data is made in `invoice.py`.
 `ledger()` reads the rows of `工事台帳.xlsx`.
 `data_for(row)` opens the data of the company, `会社.sheet.adoc`, and adds the values of the row with `data.set_field(name, value)`.
 `set_amount` writes the amount with commas, and puts a yen sign and the digits into the 13 boxes from the right.
@@ -262,7 +262,7 @@ names the data does not have: ['あて先']
 
 [source,console]
 ----
-python 04_gamen.py
+python 04_screen.py
 ----
 
 The window shows the filled invoice.
@@ -276,7 +276,7 @@ The places that take a value are marked in pale blue.
 ----
 import flet as ft
 from flet_office import Form
-from seikyu import data_for, ledger, set_amount
+from invoice import data_for, ledger, set_amount
 
 def main(page: ft.Page):
     row = ledger()[0]
@@ -307,7 +307,7 @@ Write the name of the contract into the title of the window: `page.title = row["
 
 [source,console]
 ----
-python 05_daichou.py
+python 05_ledger.py
 ----
 
 The contracts of the ledger are listed at the left.
@@ -343,7 +343,7 @@ Show the date of the invoice in the list: add `row['請求日']` to the `subtitl
 [source,console]
 ----
 pip install polars
-python 06_henshu.py
+python 06_edit.py
 ----
 
 This step needs aiseed office on the machine.

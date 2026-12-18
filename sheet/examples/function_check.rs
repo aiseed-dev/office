@@ -1,11 +1,11 @@
-//! 関数の答えの表(test/kansu_kotae.tsv)と、このエンジンの答えを
+//! 関数の答えの表(test/function_answers.tsv)と、このエンジンの答えを
 //! 突き合わせる。
 //!
 //! 表の答えは本家(いまは LibreOffice。Excel が使えるようになったら
 //! 差し替え)が実際に計算した値で、正しさはこの表が決める。
 //! 一致の基準: 数値は相対誤差 1e-10 以内、文字とエラーは字の一致。
 //!
-//!     cargo run -p sheet --example kansu_check -- test/kansu_kotae.tsv [1904]
+//!     cargo run -p sheet --example function_check -- test/function_answers.tsv [1904]
 //!
 //! With the second argument `1904` the table is read as answers of a workbook that uses the 1904 date system.
 
@@ -14,11 +14,11 @@ use book::{Cell, Pos, Value};
 fn main() {
     let path = std::env::args()
         .nth(1)
-        .unwrap_or_else(|| "test/kansu_kotae.tsv".into());
+        .unwrap_or_else(|| "test/function_answers.tsv".into());
     let src = std::fs::read_to_string(&path).expect("答えの表が読めない");
     let date1904 = std::env::args().nth(2).as_deref() == Some("1904");
-    // Cases whose Excel answer is known not to be reproduced (test/kansu_chigai.tsv, next to the table).
-    let known: std::collections::HashSet<String> = std::fs::read_to_string(std::path::Path::new(&path).with_file_name("kansu_chigai.tsv"))
+    // Cases whose Excel answer is known not to be reproduced (test/function_differences.tsv, next to the table).
+    let known: std::collections::HashSet<String> = std::fs::read_to_string(std::path::Path::new(&path).with_file_name("function_differences.tsv"))
         .unwrap_or_default()
         .lines()
         .filter(|l| !l.starts_with('#'))

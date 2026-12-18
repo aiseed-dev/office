@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """関数の答えの表を作る。
 
-kansu_cases.tsv の式を openpyxl で xlsx に並べ、LibreOffice を画面なしで
-動かして計算させ、答えを kansu_kotae.tsv に書く。
+function_cases.tsv の式を openpyxl で xlsx に並べ、LibreOffice を画面なしで
+動かして計算させ、答えを function_answers.tsv に書く。
 
 答えの正は「本家が実際に計算した値」で、人も AI もここに手を入れない。
 いまの本家は LibreOffice。M365 が使えるようになったら、同じ xlsx を
@@ -10,11 +10,11 @@ Excel で開いて保存し、--kotae にそのファイルを渡せば Excel �
 差し替わる(道具は同じ、正だけ替える)。
 
 使い方:
-    python3 test/kansu_oracle.py            # 生成 → 計算 → kansu_kotae.tsv
-    python3 test/kansu_oracle.py --kotae 計算済み.xlsx   # 答えだけ吸い直す
-    python3 test/kansu_oracle.py --excel    # Mac の Excel に式を打たせて計算(2026-09-08)
-    python3 test/kansu_oracle.py --winvm    # Linux: Windows 11 の仮想マシンの Excel の答えで、追加の部分を置き替える
-    python3 test/kansu_oracle.py --add      # 表に無い式だけ LibreOffice で計算して書き足す(既存の行は触らない)
+    python3 test/function_oracle.py            # 生成 → 計算 → function_answers.tsv
+    python3 test/function_oracle.py --kotae 計算済み.xlsx   # 答えだけ吸い直す
+    python3 test/function_oracle.py --excel    # Mac の Excel に式を打たせて計算(2026-09-08)
+    python3 test/function_oracle.py --winvm    # Linux: Windows 11 の仮想マシンの Excel の答えで、追加の部分を置き替える
+    python3 test/function_oracle.py --add      # 表に無い式だけ LibreOffice で計算して書き足す(既存の行は触らない)
 
 --excel は、Excel を AppleScript で操り、**式を Excel 自身に打たせて**から
 保存し、その xlsx から答えを吸います。openpyxl が書いた xlsx を Excel に
@@ -31,8 +31,8 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-CASES = HERE / "kansu_cases.tsv"
-KOTAE = HERE / "kansu_kotae.tsv"
+CASES = HERE / "function_cases.tsv"
+KOTAE = HERE / "function_answers.tsv"
 
 
 def load_cases():
@@ -360,7 +360,7 @@ def lo_rows(cases):
 
 
 def known_cases():
-    """(name, formula) pairs that already have a row in kansu_kotae.tsv."""
+    """(name, formula) pairs that already have a row in function_answers.tsv."""
     out = set()
     for line in KOTAE.read_text(encoding="utf-8").splitlines():
         if line.strip() and not line.startswith("#"):
@@ -506,7 +506,7 @@ def main():
         rows = excel_rows(cases, tmp)
         KOTAE.write_text(
             "# 関数の答えの表(機械が計算した物 — 手で直さない)。\n"
-            "# 作り直し: python3 test/kansu_oracle.py --excel。正はいま Excel(Mac、2026-09-08)。\n"
+            "# 作り直し: python3 test/function_oracle.py --excel。正はいま Excel(Mac、2026-09-08)。\n"
             + "\n".join(rows) + "\n",
             encoding="utf-8",
         )
@@ -519,7 +519,7 @@ def main():
         rows = lo_rows(cases)
     KOTAE.write_text(
         "# 関数の答えの表(機械が計算した物 — 手で直さない)。\n"
-        "# 作り直し: python3 test/kansu_oracle.py。正はいま LibreOffice。\n"
+        "# 作り直し: python3 test/function_oracle.py。正はいま LibreOffice。\n"
         + "\n".join(rows)
         + "\n",
         encoding="utf-8",

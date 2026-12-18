@@ -2,7 +2,7 @@
 # the answers to <Root>\out\kansu.tsv (one line per case: index TAB kind TAB value).
 #
 # tools/winvm_pdf.py's helpers copy this into the Windows VM and run it as the
-# signed-in user (a scheduled task); see test/kansu_oracle.py --winvm.
+# signed-in user (a scheduled task); see test/function_oracle.py --winvm.
 # Excel types the formulas itself (Range.Formula), so a function that needs the
 # _xlfn. prefix in a file (T.TEST ...) needs nothing here.
 #

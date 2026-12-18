@@ -1,4 +1,4 @@
-# Cases whose answer in kansu_kotae.tsv (Excel) is not reproduced on purpose. kansu_check lists them
+# Cases whose answer in function_answers.tsv (Excel) is not reproduced on purpose. function_check lists them
 # apart and does not count them as failures. One line: formula TAB reason.
 =XIRR({-10000,2750,4250,3250,2750},{39448,39508,39751,39859,39904})	Excel stops its iteration at about 1e-8, the value here is the exact root (differs from 1e-9 on)
 =ACCRINT(DATE(2008,3,1),DATE(2008,8,31),DATE(2008,5,1),0.1,1000,4,4)	Excel gives odd values for 30/360 bases when a quasi-coupon date falls on 29 February (the first coupon is on 30 or 31 August with frequency 4); not understood well enough to copy

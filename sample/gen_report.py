@@ -3,7 +3,7 @@
 # Everything in it is made up. The charts are drawn here with Pillow so the
 # sample needs nothing but officework and Pillow.
 #
-#   .venv/bin/python sample/gen_hokoku.py
+#   .venv/bin/python sample/gen_report.py
 import pathlib
 
 from PIL import Image, ImageDraw, ImageFont

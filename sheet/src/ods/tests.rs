@@ -115,7 +115,7 @@ fn a_comment_is_read_and_kept_out_of_the_cell_text() {
 /// (`tools/lo_pdf.py --to ods`)
 #[test]
 fn a_quotation_saved_by_libreoffice() {
-    let bytes = include_bytes!("testdata/mitsumori.ods").to_vec();
+    let bytes = include_bytes!("testdata/quote.ods").to_vec();
     let (b, _) = read(bytes);
     let s = &b.sheets[0];
     assert_eq!(s.name, "見積書");

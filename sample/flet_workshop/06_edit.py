@@ -1,6 +1,6 @@
 """Step 6: edit the ledger as a spreadsheet, and make the invoices from it.
 
-    python 06_henshu.py
+    python 06_edit.py
 
 This step needs aiseed office on the machine and polars in the environment:
 the window of this program is aiseed office, and the ledger is edited in it
@@ -14,7 +14,7 @@ import polars as pl
 from officework import sheet
 from officework.flet import Sheet, run
 
-from seikyu import HERE, data_for
+from invoice import HERE, data_for
 
 LEDGER = os.path.join(HERE, "工事台帳.xlsx")
 FORM = os.path.join(HERE, "請求書.form.xlsx")

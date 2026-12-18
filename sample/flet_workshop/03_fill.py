@@ -1,12 +1,12 @@
 """Step 3: fill the form from the ledger and save a PDF. No window is opened.
 
-    python 03_umeru.py
+    python 03_fill.py
 """
 import os
 
 from officework import sheet
 
-from seikyu import HERE, data_for, ledger
+from invoice import HERE, data_for, ledger
 
 form = sheet.Book.open(os.path.join(HERE, "請求書.form.xlsx"))
 row = ledger()[0]                       # the first contract of the ledger

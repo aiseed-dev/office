@@ -2181,7 +2181,7 @@ pub(super) fn call(name: &str, args: Vec<Arg>, date1904: bool) -> Result<Value, 
                 }
             };
             // **簡潔な形は行の区切りも ", "。** Mac の Excel(16.112)に打たせると
-            // `{1,2;3,4}` は "1, 2, 3, 4" になった(2026-09-08、test/kansu_oracle.py --excel)。
+            // `{1,2;3,4}` は "1, 2, 3, 4" になった(2026-09-08、test/function_oracle.py --excel)。
             // 前は "; " で行を区切っていた。厳密な形は "{1,2;3,4}" のまま
             let (col_sep, row_sep) = if strict { (",", ";") } else { (", ", ", ") };
             let body = rows

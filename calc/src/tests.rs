@@ -9974,7 +9974,7 @@ mod custom_function_list_tests {
 mod ods_open_tests {
     use crate::*;
 
-    const MITSUMORI: &[u8] = include_bytes!("../../sheet/src/ods/testdata/mitsumori.ods");
+    const MITSUMORI: &[u8] = include_bytes!("../../sheet/src/ods/testdata/quote.ods");
 
     #[gpui::test]
     fn ods_opens_and_saves_back_as_ods(cx: &mut gpui::TestAppContext) {
@@ -10010,7 +10010,7 @@ mod ods_open_tests {
         });
 
         // Data validation the writer cannot hold: no path, and the file is kept
-        let with_note = include_bytes!("../../sheet/src/ods/testdata/mitsumori_validation.ods").to_vec();
+        let with_note = include_bytes!("../../sheet/src/ods/testdata/quote_validation.ods").to_vec();
         let n = dir.join("入力規則付き.ods");
         std::fs::write(&n, &with_note).unwrap();
         c.update(cx, |this, _cx| {

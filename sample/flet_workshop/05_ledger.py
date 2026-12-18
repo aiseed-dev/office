@@ -1,6 +1,6 @@
 """Step 5: the ledger on the left, the invoice of the chosen contract on the right.
 
-    python 05_daichou.py
+    python 05_ledger.py
 
 Click a contract to see its invoice. "PDF" saves the invoice that is shown,
 with what was written into its fields. "全部を PDF" saves one PDF for each
@@ -12,7 +12,7 @@ import flet as ft
 from flet_office import Form
 from officework import sheet
 
-from seikyu import HERE, data_for, ledger, set_amount
+from invoice import HERE, data_for, ledger, set_amount
 
 FORM = os.path.join(HERE, "請求書.form.xlsx")
 OUT = os.path.join(HERE, "pdf")

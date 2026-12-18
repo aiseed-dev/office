@@ -1,6 +1,6 @@
 """Step 1: show the form in a window, as it prints.
 
-    python 01_miru.py
+    python 01_view.py
 """
 import os
 

@@ -15,17 +15,17 @@ python3 sample/catalog_server.py     # 127.0.0.1:8765
 
 | ファイル | 段階 | 試すもの | 合格の見え方 |
 |---|---|---|---|
-| 01_bunsho.html | ① | 見出し1〜3・段落・強調(b/i/u/s)・実体参照 | 見出しの大小が付き、太字等が効き、`&amp;` 等が文字になる |
-| 02_hyo.html | ① | 表(th/td)・**閉じ忘れの癒し**(td/tr の省略) | 2つの表が同じ 3×3 に見える |
-| 03_kajo.html | ① | 箇条書き・番号リスト・入れ子 | 印と番号、1段の字下げ |
-| 04_e.html | ① | **img**(相対パスの SVG と PNG・外部 URL) | 相対の絵2枚が出る。**外部 URL は取りに行かず**帳簿へ |
+| 01_document.html | ① | 見出し1〜3・段落・強調(b/i/u/s)・実体参照 | 見出しの大小が付き、太字等が効き、`&amp;` 等が文字になる |
+| 02_table.html | ① | 表(th/td)・**閉じ忘れの癒し**(td/tr の省略) | 2つの表が同じ 3×3 に見える |
+| 03_bullets.html | ① | 箇条書き・番号リスト・入れ子 | 印と番号、1段の字下げ |
+| 04_picture.html | ① | **img**(相対パスの SVG と PNG・外部 URL) | 相対の絵2枚が出る。**外部 URL は取りに行かず**帳簿へ |
 | 05_form.html | ② | form の表示と記入(input text・submit) | 記入欄に書ける。送信はまだ飛ばなくてよい |
-| 06_soshin.html | ③ | **POST の往復**(見本サーバーの /order へ) | 送ると「受け付けました(受付番号 N)」の頁が読める |
+| 06_send.html | ③ | **POST の往復**(見本サーバーの /order へ) | 送ると「受け付けました(受付番号 N)」の頁が読める |
 | 07_py.html | ④ | ページの Python(`<script type="py">`)+ form 束縛 | 開いても**実行されない**。明示の操作でサンドボックスで回り、金額が埋まる |
 | 08_js.html | ①〜 | **JS の読み飛ばし** | 本文は全部読める。script の中身は出ず、帳簿に「script×1」 |
-| 09_michi.html | ① | 未知タグ・style 属性(中の文字は拾う) | 文章が欠けずに読める。タグは帳簿へ |
+| 09_unknown_tag.html | ① | 未知タグ・style 属性(中の文字は拾う) | 文章が欠けずに読める。タグは帳簿へ |
 | 90_cp932.html | ① | **CP932(charset 宣言あり)を読む** | 化けた字が1つも無い。①②③・髙・﨑・㈱ まで出る |
-| 91_cp932_sengen_nashi.html | ① | **CP932(宣言なし)を中身から判定** | 同上(UTF-8 で妥当でなければ CP932 を試す) |
+| 91_cp932_no_declaration.html | ① | **CP932(宣言なし)を中身から判定** | 同上(UTF-8 で妥当でなければ CP932 を試す) |
 
 ## 期待挙動の根拠(SEKKEI / HIKITSUGI より)
 
@@ -47,7 +47,7 @@ python3 sample/catalog_server.py     # 127.0.0.1:8765
 ## 開き方(実装後)
 
 ```bash
-./target/release/officework sample/html/01_bunsho.html
+./target/release/officework sample/html/01_document.html
 ```
 
 ブラウザでも同じものが見える(06・07 はサーバー経由で):

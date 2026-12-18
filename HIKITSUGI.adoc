@@ -811,7 +811,7 @@ Fable が触るので、Opus はそこを触らない。** それ以外の write
 * **Word と Excel がこの Mac にある(16.112)。** 比べる道具は `tools/ms_pdf.py`
   (Word / Excel で PDF に)・`tools/ms_compare.py`(2つの PDF の行と位置を比べる)・
   `tools/ms_values.py`(xlsx の式の答えを Excel と比べる)・`tools/ms_round.sh`
-  (受け入れ試験の10枚で1周)。関数の答えの表は `python3 test/kansu_oracle.py --excel`。
+  (受け入れ試験の10枚で1周)。関数の答えの表は `python3 test/function_oracle.py --excel`。
   Excel の AppleScript で踏んだ穴は各道具の頭に書いてある(開くのは `open -a`
   で、名前が `workbooks` に出るまで待つ。`repeat with w in workbooks` は -50 を返す。
   保存先は `~/Documents` の下。同じ名前のブックは2つ開けない)
@@ -831,7 +831,7 @@ Fable が触るので、Opus はそこを触らない。** それ以外の write
    サインインしている利用者のタスクとして動かします。
 ** Word か Excel がすでに動いているときは、道具は始めずに止まります。発注者の窓の
    可能性があるためです。
-** Excel の答えを取る道具が 2 つあります(2026-11-25)。関数の答えの表は `python3 test/kansu_oracle.py --winvm`
+** Excel の答えを取る道具が 2 つあります(2026-11-25)。関数の答えの表は `python3 test/function_oracle.py --winvm`
    (`tools/winvm/kansu_excel.ps1`。`-Date1904` で 1904 年方式のブック)です。xlsx を開いて保存し直させ、Excel が見た式と
    保存した XML を返すのは `python3 tools/winvm_xlfn.py ファイル… --out フォルダー` です。どちらも Excel が動いていると止まり、
    Excel は普通に閉じます。結果は `docs/sekkei/calc.ja.adoc` の 2026-11-25 の節にあります。

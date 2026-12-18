@@ -5,7 +5,7 @@
 # xlwings は Excel が無いと動かないので、参照の算術は文書の定義値と照合する。
 #
 # 手で回すなら:
-#   .venv/bin/python pysheet/test_gokan.py
+#   .venv/bin/python pysheet/test_compat.py
 import os
 import sys
 import tempfile

@@ -1,7 +1,7 @@
 # 関数の答えの表(機械が計算した物 — 手で直さない)。
-# 作り直し: python3 test/kansu_oracle.py --excel。正はいま Excel(Mac、2026-09-08)。
+# 作り直し: python3 test/function_oracle.py --excel。正はいま Excel(Mac、2026-09-08)。
 # 上の行は Mac の Excel(2026-09-08)、下の「追加」の行は Windows 11 の仮想マシンの Microsoft 365 の Excel(Application.Version 16.0、Build 20625、2026-11-25)の答え。
-# Excel が式を受け付けなかった行は答えを空にしてある(kansu_check は欠測として飛ばす)。再現しない物は kansu_chigai.tsv。
+# Excel が式を受け付けなかった行は答えを空にしてある(function_check は欠測として飛ばす)。再現しない物は function_differences.tsv。
 SUM	=SUM(1,2,3)	6
 SUM	=SUM(0.1,0.2,0.3)	0.6
 AVERAGE	=AVERAGE(2,4,9)	5

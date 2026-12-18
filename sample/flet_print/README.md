@@ -1,11 +1,11 @@
-# flet_insatsu — docx / xlsx を Flet から刷る
+# flet_print — docx / xlsx を Flet から刷る
 
 officework が PDF と頁の画像を作り、[flet-printing](https://github.com/aiseed-dev/flet-printing)
 が OS の印刷ダイアログ(プリンターの選択・部数・両面)を開きます。
 
 ```bash
 pip install flet flet-printing officework
-flet run --web sample/flet_insatsu/main.py     # プレビューと PDF まで
+flet run --web sample/flet_print/main.py     # プレビューと PDF まで
 ```
 
 「PDF にする」を押すと、頁ごとの画像が画面に並びます。これはエンジンが
@@ -17,7 +17,7 @@ flet-printing は Flutter の拡張なので、`flet run` の実行には入っ�
 印刷ダイアログまで見るには、組みます。
 
 ```bash
-cd sample/flet_insatsu && flet build macos     # windows / linux / apk / ipa も同じ
+cd sample/flet_print && flet build macos     # windows / linux / apk / ipa も同じ
 ```
 
 組むのに要る物は OS で違います。`flet run` には要りません。

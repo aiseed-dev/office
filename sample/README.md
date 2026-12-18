@@ -36,9 +36,9 @@
 - **送付状.docx** — 右揃え(日付・差出・敬具)と中央揃え(表題・記)の定型
 - **議事録.docx** — 見出し+表(開催情報)+決定事項
 
-## Flet から刷る(sample/flet_insatsu/)
+## Flet から刷る(sample/flet_print/)
 
-- **flet_insatsu/** — docx / xlsx を officework で PDF と頁の画像にして
+- **flet_print/** — docx / xlsx を officework で PDF と頁の画像にして
   画面に並べ(プレビュー)、flet-printing で OS の印刷ダイアログを開く Flet
   アプリ。`flet run --web` でプレビューと PDF まで、`flet build` で
   印刷ダイアログまで。詳しくは中の README

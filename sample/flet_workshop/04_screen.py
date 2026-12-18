@@ -1,6 +1,6 @@
 """Step 4: the filled form in a window. The user writes into its fields.
 
-    python 04_gamen.py
+    python 04_screen.py
 
 Click a pale blue field, write, and press Enter. The PDF button saves what
 the window shows.
@@ -10,7 +10,7 @@ import os
 import flet as ft
 from flet_office import Form
 
-from seikyu import HERE, data_for, ledger, set_amount
+from invoice import HERE, data_for, ledger, set_amount
 
 
 def main(page: ft.Page):

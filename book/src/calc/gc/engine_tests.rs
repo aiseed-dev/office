@@ -169,7 +169,7 @@ fn errors_are_the_ones_of_excel() {
 
 #[test]
 fn answers_of_excel_where_it_differs_from_the_textbook() {
-    // Values of Excel 16.0 build 20625, taken on 2026-11-25 (test/kansu_kotae.tsv has many more).
+    // Values of Excel 16.0 build 20625, taken on 2026-11-25 (test/function_answers.tsv has many more).
     // PRICE and DURATION take DSC = E - A, so a settlement on a coupon date counts a whole period for the bases 2 and 3.
     near(one("=PRICE(DATE(2008,2,15),DATE(2017,11,15),0.0575,0.065,100,4,3)"), 94.61509395213766);
     near(one("=PRICE(DATE(2008,2,15),DATE(2017,11,15),0.0575,0.065,100,2,2)"), 94.63656403002507);

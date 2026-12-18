@@ -1,6 +1,6 @@
 """Step 2: put marks into the form, and save it as 請求書.form.xlsx.
 
-    python 02_shirushi.py
+    python 02_stamp.py
 
 A mark is a name in braces. It is the text of the cell where the value goes.
 """

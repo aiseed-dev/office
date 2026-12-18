@@ -1,5 +1,5 @@
 [project]
-name = "flet-insatsu"
+name = "flet-print"
 version = "0.1.0"
 description = "docx / xlsx を officework で PDF にして、flet-printing で刷る見本"
 requires-python = ">=3.10"
@@ -11,4 +11,4 @@ dependencies = [
 
 [tool.flet]
 org = "dev.aiseed"
-product = "flet-insatsu"
+product = "flet-print"

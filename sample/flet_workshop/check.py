@@ -1,6 +1,6 @@
 """Checks that this machine is ready for the workshop. It opens no window.
 
-    python kakunin.py
+    python check.py
 
 Every line starts with OK or NG. Steps 1 to 5 need every line above
 "第6回" to be OK. Step 6 also needs polars, and aiseed office on the machine.
@@ -45,8 +45,8 @@ if version("officework"):
         # The form as it was published: opened, laid out and written as a PDF
         form = sheet.Book.open(os.path.join(HERE, "請求書の様式.xlsx"))
         with tempfile.TemporaryDirectory() as tmp:
-            form.save(os.path.join(tmp, "kakunin.pdf"))
-            size = os.path.getsize(os.path.join(tmp, "kakunin.pdf"))
+            form.save(os.path.join(tmp, "check.pdf"))
+            size = os.path.getsize(os.path.join(tmp, "check.pdf"))
         pages = form.draw_list()
         line(len(pages["pages"]) == 1, f"様式を PDF にできます({len(pages['pages'])} ページ、{size:,} バイト)")
         fonts = "、".join(f["name"] for f in pages["fonts"])
@@ -57,5 +57,5 @@ if version("officework"):
 print("--- 第6回")
 v = version("polars")
 print("OK " if v else "-- ", f"polars {v or 'が入っていません(第6回だけで使います): pip install polars'}")
-print("--  aiseed office は、06_henshu.py を動かして確かめます")
+print("--  aiseed office は、06_edit.py を動かして確かめます")
 sys.exit(1 if bad else 0)

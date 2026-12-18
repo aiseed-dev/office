@@ -7,7 +7,7 @@ _原本は英語版です: link:../en/flet-workshop.adoc[flet-workshop.adoc]_
 受ける人は、Python を少し読めて、端末を使える人です。
 機械は Debian です。
 
-研修で使うファイルは、リポジトリーのフォルダー `sample/flet_kenshu` にあります。
+研修で使うファイルは、リポジトリーのフォルダー `sample/flet_workshop` にあります。
 どの回も、そのまま動くプログラム 1 つです。遅れた人は、次の回のファイルから始められます。
 
 == 研修で作る物
@@ -22,12 +22,12 @@ _原本は英語版です: link:../en/flet-workshop.adoc[flet-workshop.adoc]_
 |===
 |回 |受ける人がすること |ファイル
 
-|1 |様式を、印刷と同じ見た目でウィンドウに表示する |`01_miru.py`
-|2 |様式の、値が入るセルに印を書く |`02_shirushi.py`
-|3 |台帳の 1 行で様式を埋めて、PDF を保存する |`03_umeru.py`
-|4 |埋めた様式をウィンドウに表示して、欄に書き込む |`04_gamen.py`
-|5 |台帳から工事を選び、その請求書を見て、PDF を保存する |`05_daichou.py`
-|6 |プログラムの中で、台帳を表計算として編集する |`06_henshu.py`
+|1 |様式を、印刷と同じ見た目でウィンドウに表示する |`01_view.py`
+|2 |様式の、値が入るセルに印を書く |`02_stamp.py`
+|3 |台帳の 1 行で様式を埋めて、PDF を保存する |`03_fill.py`
+|4 |埋めた様式をウィンドウに表示して、欄に書き込む |`04_screen.py`
+|5 |台帳から工事を選び、その請求書を見て、PDF を保存する |`05_ledger.py`
+|6 |プログラムの中で、台帳を表計算として編集する |`06_edit.py`
 |===
 
 第1回から第5回は、パッケージ flet-office を使います。ウィンドウは Flet 自身のウィンドウです。
@@ -78,7 +78,7 @@ Debian の機械には、この書体がありません。パッケージ `fonts
 [source,console]
 ----
 git clone https://github.com/aiseed-dev/office
-cd office/sample/flet_kenshu
+cd office/sample/flet_workshop
 python3 -m venv .venv
 . .venv/bin/activate
 pip install flet-office
@@ -90,7 +90,7 @@ pip install flet-office
 
 [source,console]
 ----
-python kakunin.py
+python check.py
 ----
 
 確かめは、ウィンドウを開きません。
@@ -105,7 +105,7 @@ OK  様式を PDF にできます(1 ページ、30,762 バイト)
 OK  様式を描く書体: 梅P明朝
 --- 第6回
 --  polars が入っていません(第6回だけで使います): pip install polars
---  aiseed office は、06_henshu.py を動かして確かめます
+--  aiseed office は、06_edit.py を動かして確かめます
 ----
 
 `NG` で始まる行は、足りない物を表示します。
@@ -131,7 +131,7 @@ Preparing Flet v1.1.4 for the first use. This is a one-time operation...
 
 [source,console]
 ----
-python 01_miru.py
+python 01_view.py
 ----
 
 ウィンドウが開いて、請求書の様式が出ます。
@@ -161,7 +161,7 @@ ft.run(main)
 
 [source,console]
 ----
-python 02_shirushi.py
+python 02_stamp.py
 ----
 
 プログラムは `請求書.form.xlsx` を書き出します。ウィンドウは開きません。
@@ -212,14 +212,14 @@ book.save("請求書.form.xlsx")
 
 .やってみる
 様式には、請求書を作った人を書く所(作成者)があります。
-`02_shirushi.py` に `field("AG32", "AL32", "{作成者}")` を足し、`会社.sheet.adoc` に `|作成者 |見本 花子` の行を足します。
+`02_stamp.py` に `field("AG32", "AL32", "{作成者}")` を足し、`会社.sheet.adoc` に `|作成者 |見本 花子` の行を足します。
 第2回と第3回をもう一度動かして、PDF を見ます。
 
 == 第3回: 様式を埋めて PDF を保存する
 
 [source,console]
 ----
-python 03_umeru.py
+python 03_fill.py
 ----
 
 プログラムは、台帳の最初の工事の請求書 `請求書-R8-0123.pdf` を書き出します。ウィンドウは開きません。
@@ -227,7 +227,7 @@ python 03_umeru.py
 [source,python]
 ----
 from officework import sheet
-from seikyu import data_for, ledger
+from invoice import data_for, ledger
 
 form = sheet.Book.open("請求書.form.xlsx")
 row = ledger()[0]
@@ -240,7 +240,7 @@ filled.save(f"請求書-{row['工事番号']}.pdf")
 * `filled.save` は、名前の終わりに合わせて、PDF、xlsx、PNG を書き出します。
 * `filled.missing` は、様式にあってデータに無い名前の並びです。
 
-データは `seikyu.py` で作ります。
+データは `invoice.py` で作ります。
 `ledger()` は、`工事台帳.xlsx` の行を読みます。
 `data_for(row)` は、会社のデータ `会社.sheet.adoc` を開き、その行の値を `data.set_field(名前, 値)` で足します。
 `set_amount` は、金額にカンマを付けて書き、円の記号と数字を 13 個のマスに右から入れます。
@@ -262,7 +262,7 @@ names the data does not have: ['あて先']
 
 [source,console]
 ----
-python 04_gamen.py
+python 04_screen.py
 ----
 
 ウィンドウに、埋めた請求書が出ます。
@@ -276,7 +276,7 @@ python 04_gamen.py
 ----
 import flet as ft
 from flet_office import Form
-from seikyu import data_for, ledger, set_amount
+from invoice import data_for, ledger, set_amount
 
 def main(page: ft.Page):
     row = ledger()[0]
@@ -307,7 +307,7 @@ ft.run(main)
 
 [source,console]
 ----
-python 05_daichou.py
+python 05_ledger.py
 ----
 
 左に、台帳の工事が並びます。
@@ -343,7 +343,7 @@ def all_pdf(e):
 [source,console]
 ----
 pip install polars
-python 06_henshu.py
+python 06_edit.py
 ----
 
 この回には、機械に aiseed office が要ります。

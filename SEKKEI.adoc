@@ -6212,7 +6212,7 @@ MS明朝→Ume Mincho、Century→C059 と**系統を保って**置き替わる)
 
 ==== 本家との網羅の差分の検査(2026-08-31 発注者「全部を網羅したテストに」)
 
-test/gokan_diff.py — 本家(openpyxl・python-docx)のクラス定義から
+test/compat_diff.py — 本家(openpyxl・python-docx)のクラス定義から
 公開プロパティの一覧を取り、実物の上で答えを全部突き合わせる。
 人が項目を選ばないので、本家に口が増えれば検査も勝手に広がる。
 実物4つ(酒税の xlsx・内閣府の docx 3つ)の1回目の収穫:
@@ -6237,7 +6237,7 @@ cover_check や見本作りの検査(しょうもない側)を消せる。
 
 ==== Opus への依頼: 本家との差分7類の直し(2026-09-01 発注者指示)
 
-道具は test/gokan_diff.py(頭書きに回し方)。材料は ~/dev/test/zei と
+道具は test/compat_diff.py(頭書きに回し方)。材料は ~/dev/test/zei と
 ~/dev/test/cao の実物。本家2つは .venv に導入済み。直しては回し、
 口の名前ごとの件数が減るのを見る、の往復で自走できる。
 
@@ -6256,9 +6256,9 @@ cover_check や見本作りの検査(しょうもない側)を消せる。
 7. sdt(記入欄)の字の扱い — 本家に合わせるか、意図した違いとして
    python-manual に書くかを決めて、どちらかに倒す
 
-合否: gokan_diff の当該の類の件数が 0 になる(7 は決めた側に一致)。
+合否: compat_diff の当該の類の件数が 0 になる(7 は決めた側に一致)。
 既存の試験と CI が緑のまま。python-manual の「意図した違い」に
-載せた物は gokan_diff の側で 意図 として除外してよい — その場合は
+載せた物は compat_diff の側で 意図 として除外してよい — その場合は
 除外の一覧に理由を書くこと。
 
 ==== 続き30: 官公庁の docx を集めて Word と比べる(2026-09-09 発注者「これでテストをする。Word と一致しない場合は、OOXML を見て原因を探す。それを繰り返す」)
@@ -6661,7 +6661,7 @@ PDF を並べて、行の位置と字を比べます。
   ベースラインの位置で比べる(絵の画素は比べない)
 - `tools/ms_values.py` — xlsx の式のセルの答えを、Excel の計算と比べる
 - `tools/ms_round.sh` — 10枚を書き、PDF を2通り作り、比べるまでの1周
-- `test/kansu_oracle.py --excel` — 関数の答えの表を Excel の計算で作り直す
+- `test/function_oracle.py --excel` — 関数の答えの表を Excel の計算で作り直す
   (openpyxl の xlsx を Excel に開かせる道は取らない。2010年以降の関数は
   XML の中で `_xlfn.` を頭に付ける決まりで、無い式が混ざると Excel は
   壊れたファイルと見て、警告を止めた状態では黙って開かない)
@@ -6775,14 +6775,14 @@ Python の口で足した物: `ws.sheet_state`、`ws.paper_size`(文字の "9" �
 `add_data_validation` の後の `dv.add(範囲)`、1マスだけの `merge_cells` は何もしない。ARRAYTOTEXT の簡潔な形(行の区切りも ", ")と CONVERT の lbm
 (453.59237 g)は Excel に合わせて直した。
 
-関数の答えの表(`test/kansu_kotae.tsv`)を Excel の計算で作り直した。
+関数の答えの表(`test/function_answers.tsv`)を Excel の計算で作り直した。
 LibreOffice の答えと**全部同じ**(違いは AppleScript が字にする桁数、13 桁まで)。
 LibreOffice で `#NAME?` だった VALUETOTEXT・ARRAYTOTEXT・WORKDAY.INTL の
 3つは Excel の答えが入った。逆に DCOUNTA・DPRODUCT・DSTDEV・DSTDEVP・DVAR・
 DVARP の6つは、Excel がデータベースの引数に配列定数を受けないので空
 (欠測として飛ぶ。範囲で書き直せば埋まる)。XIRR は Excel が 0.373362535238、
 こちらと LibreOffice が 0.3733625335 で、相対 5e-9 の差(反復解の止め方の
-違い。`sheet/examples/kansu_check.rs` の基準 1e-10 では「違う」と出る1件)。
+違い。`sheet/examples/function_check.rs` の基準 1e-10 では「違う」と出る1件)。
 財務の関数(IPMT など)は、セルに通貨の書式が付くと AppleScript が小数 4 桁に
 丸めて渡すので、読む前に書式を標準に戻す。
 
@@ -7503,17 +7503,17 @@ oneCell / absolute のときは従来どおり絶対寸法。読みの試験2件
 . 見送り: 外部へつなぐ物(RTD・STOCKHISTORY・IMAGE・
   GETPIVOTDATA)は実装しない
 . LAMBDA・MAP 系は関数でなく言語の拡張 — 設計を書いてから別枠
-. AI の受け持ちは2つだけ: 場合の式を選ぶこと(kansu_cases.tsv)と、
+. AI の受け持ちは2つだけ: 場合の式を選ぶこと(function_cases.tsv)と、
   仕様(OpenFormula)の式を Rust に写すこと
 
 プログラムで作った器(9eec9e64):
 
-* test/kansu_cases.tsv — 関数×式の一覧(179件。人の判断はここだけ)
-* test/kansu_oracle.py — LibreOffice を画面なしで動かして答えの表
-  (kansu_kotae.tsv)を作る。xlsx は再計算しない既定なので専用の
+* test/function_cases.tsv — 関数×式の一覧(179件。人の判断はここだけ)
+* test/function_oracle.py — LibreOffice を画面なしで動かして答えの表
+  (function_answers.tsv)を作る。xlsx は再計算しない既定なので専用の
   プロファイルで「常に再計算」。2010年以降の関数は _xlfn. を頭に
   付けて2周目
-* sheet/examples/kansu_check.rs — 答えの表とエンジンを突き合わせ、
+* sheet/examples/function_check.rs — 答えの表とエンジンを突き合わせ、
   一致・違う・未実装・欠測を数える
 
 1回目の結果: 一致 5 / 違う 32 / 未実装 129 / 欠測 3(VALUETOTEXT・
@@ -7554,10 +7554,10 @@ ARRAYTOTEXT・BINOM.DIST.RANGE は LibreOffice に無い)。違う32の
   30件の原因で、関数でなく parse の土台)
 . 実装の順: 日常の残り(日付・情報・XOR・かっこ内の *B 系)→
   統計の基本 → 財務の主要 → 分布 → エンジニアリング。
-  欠けの全一覧は kansu_cases.tsv と、この節の上の測りにある
-. 1つ実装したら、この5つを**同じコミットで**: kansu_cases.tsv に
-  場合を足す(無ければ)→ `python3 test/kansu_oracle.py` →
-  `cargo run -p sheet --example kansu_check` が緑 →
+  欠けの全一覧は function_cases.tsv と、この節の上の測りにある
+. 1つ実装したら、この5つを**同じコミットで**: function_cases.tsv に
+  場合を足す(無ければ)→ `python3 test/function_oracle.py` →
+  `cargo run -p sheet --example function_check` が緑 →
   calc/gen_funcs.py の GROUPS に登録 → `python3 calc/gen_funcs.py --all`
 . **マニュアルの整備も同じ受け持ち。** 上の `--all` が
   docs/ja/functions.adoc と docs/en/functions.adoc を作り直す。
@@ -8398,7 +8398,7 @@ Word と Excel に合わせるのは、ファイルの読み書きと印刷(docx
 
 *見立て:* 印刷は発注者の flet-printing(Flutter の printing を包んだ Flet の拡張。OS の印刷ダイアログと共有シート。PdfPreview も持つ)が受け持つ。officework 側で足す物は PDF を渡す所だけで、`to_pdf` がすでにある。OS の `lp` を呼ぶような物は作らない。
 
-*作った物:* sample/flet_insatsu/(main.py、pyproject.toml、README.md)。docx / xlsx を officework で PDF にして、`printing.print_pdf(bytes)` で刷る。flet-printing は Flutter の拡張なので `flet run` の実行には入っていない(PdfPreview は「Unknown control」、print_pdf は返ってこない)。`FLET_PLATFORM`(組んだアプリだけが持つ)で見分け、`flet run` では代わりに PDF をブラウザで開く。手元で `flet run --web` で、PDF ができて開く所まで確かめた。印刷ダイアログは `flet build` が要るので、ここでは動かしていない。
+*作った物:* sample/flet_print/(main.py、pyproject.toml、README.md)。docx / xlsx を officework で PDF にして、`printing.print_pdf(bytes)` で刷る。flet-printing は Flutter の拡張なので `flet run` の実行には入っていない(PdfPreview は「Unknown control」、print_pdf は返ってこない)。`FLET_PLATFORM`(組んだアプリだけが持つ)で見分け、`flet run` では代わりに PDF をブラウザで開く。手元で `flet run --web` で、PDF ができて開く所まで確かめた。印刷ダイアログは `flet build` が要るので、ここでは動かしていない。
 
 *文書:* docs/sns.ja.adoc の「Flet とは何か」に、VB との比べと印刷の 2 点を足した。前の回で「Flet には印刷が無い」と書いた所を直した。
 
