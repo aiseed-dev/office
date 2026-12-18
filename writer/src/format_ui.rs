@@ -20,10 +20,22 @@ impl Writer {
     /// Whether the document is a Markdown file (it keeps the name of its format in the front
     /// matter)
     pub(crate) fn fmt_is_md(&self) -> bool {
-        self.path
-            .as_ref()
-            .and_then(|p| p.extension())
-            .is_some_and(|e| crate::doc::is_md_ext(&e.to_string_lossy()))
+        self.is_new_md()
+            || self
+                .path
+                .as_ref()
+                .and_then(|p| p.extension())
+                .is_some_and(|e| crate::doc::is_md_ext(&e.to_string_lossy()))
+    }
+
+    /// Whether the document is an `.adoc` edited as text beside its pages: the format is chosen
+    /// by changing the `:書式:` line of the text
+    pub(crate) fn fmt_in_text(&self) -> bool {
+        self.code.as_ref().is_some_and(|c| !c.pages_only)
+            && self.path.as_ref().and_then(|p| p.extension()).is_some_and(|e| {
+                let e = e.to_string_lossy().to_ascii_lowercase();
+                e == "adoc" || e == "asciidoc" || e == "asc"
+            })
     }
 
     /// The name of the format the document uses, `標準` when it names none
@@ -115,16 +127,44 @@ impl Writer {
         }
     }
 
+    /// [`Self::fmt_choose`] for the text view: the `:書式:` line of the text is added, replaced or
+    /// removed as one step of undo, and the pages are made again
+    fn fmt_choose_in_text(&mut self, name: &str) {
+        if name == self.fmt_name() {
+            return;
+        }
+        self.flush_target();
+        self.checkpoint(false);
+        let old = self.ed.text().to_string();
+        let new = typeset::adoc::set_format_in_text(&old, (name != th::STANDARD).then_some(name));
+        let prefix = old.bytes().zip(new.bytes()).take_while(|(a, b)| a == b).count();
+        let cur = self.ed.cursor();
+        let mut at = if cur > prefix { (cur + new.len()).saturating_sub(old.len()).max(prefix) } else { cur };
+        at = at.min(new.len());
+        while !new.is_char_boundary(at) {
+            at -= 1;
+        }
+        self.ed = Editor::new(&new);
+        self.ed.move_to(at, false);
+        self.flush_target();
+        self.relayout_keep();
+        self.dirty = true;
+        self.status = ui::tf!("fmt_chosen", name).into();
+    }
+
     /// Makes the document use the format `name` (`標準`: no name). The name goes into the head
     /// of the text, the format is read again and the pages are laid out again. One step of
     /// undo takes it back.
     pub(crate) fn fmt_choose(&mut self, name: &str) {
+        if self.fmt_in_text() {
+            self.fmt_choose_in_text(name);
+            return;
+        }
         if !self.native {
             self.status = ui::t!("adoc_form_format_given").into();
             return;
         }
         if self.code.is_some() {
-            self.status = ui::t!("fmt_text_view").into();
             return;
         }
         if name == self.fmt_name() {
@@ -144,7 +184,7 @@ impl Writer {
     /// Opens the window "Create new format" (the name of the new format; it is a copy of the
     /// one in use)
     pub(crate) fn fmt_new_start(&mut self) {
-        if !self.native {
+        if !self.native && !self.fmt_in_text() {
             self.status = ui::t!("adoc_form_format_given").into();
             return;
         }
@@ -218,7 +258,7 @@ impl Writer {
 
     /// The row "Format: <name>" at the top of the styles of the right panel, with the list that
     /// opens under it, and a line that says when the format is not a file of the folder
-    pub(crate) fn fmt_row(&self, cx: &mut Context<Self>, look: &Look) -> gpui::Div {
+    pub(crate) fn fmt_row(&self, cx: &mut Context<Self>, look: &Look, with_note: bool) -> gpui::Div {
         let (c, us) = (look.c, look.us);
         let open = self.rp_combo == Some(MENU);
         let mut field = div().relative().flex_1().min_w(px(0.0)).child(ui::controls::combo(
@@ -251,10 +291,18 @@ impl Writer {
                 .child(div().flex_none().text_size(px(us * 11.0)).font_weight(gpui::FontWeight::BOLD).text_color(c.text).child(ui::t!("fmt_label")))
                 .child(field),
         );
-        if let Some(n) = self.fmt_note() {
+        if let Some(n) = self.fmt_note().filter(|_| with_note) {
             col = col.child(div().text_size(px(us * 10.5)).text_color(c.text3).child(SharedString::from(n)));
         }
         col
+    }
+
+    /// The bar above the pages of the text view: the same row "Format: <name>" as the styles of
+    /// the right panel, with the same list
+    pub(crate) fn fmt_bar(&self, cx: &mut Context<Self>) -> gpui::Div {
+        let look = self.rp_look(self.dark);
+        let us = look.us;
+        div().flex_none().w_full().px(px(us * 10.0)).pt(px(us * 6.0)).bg(look.c.toolbar).child(self.fmt_row(cx, &look, false))
     }
 
     /// The list of formats on the File page "Format": the name, a check on the one in use, the
@@ -277,8 +325,17 @@ impl Writer {
             let on = name == now;
             let mut row = div().flex().flex_row().items_center().gap(px(us * 10.0)).px_2().py_1()
                 .border_1().border_color(edge).rounded_sm()
-                .child(div().w(px(us * 16.0)).flex_none().when(on, |d| d.child(ui::glyph::glyph(ui::glyph::Glyph::Check, us * 16.0, accent))))
-                .child(div().w(px(us * 150.0)).flex_none().text_color(fg).child(SharedString::from(name.clone())));
+                .child({
+                    // The check and the name: pressing them makes the document use this format
+                    let n = name.clone();
+                    div().id(SharedString::from(format!("fmt-use-{name}"))).flex().flex_row().items_center().gap(px(us * 10.0)).cursor_pointer()
+                        .child(div().w(px(us * 16.0)).flex_none().when(on, |d| d.child(ui::glyph::glyph(ui::glyph::Glyph::Check, us * 16.0, accent))))
+                        .child(div().w(px(us * 150.0)).flex_none().text_color(fg).child(SharedString::from(name.clone())))
+                        .on_click(cx.listener(move |t, _, _, cx| {
+                            t.fmt_choose(&n);
+                            cx.notify()
+                        }))
+                });
             let kinds: Vec<&str> = [(web, ui::t!("fmt_variant_web")), (print, ui::t!("fmt_variant_print"))]
                 .into_iter().filter(|(has, _)| *has).map(|(_, l)| l).collect();
             row = row.child(div().w(px(us * 120.0)).flex_none().text_size(px(us * 11.5)).text_color(dim).child(SharedString::from(kinds.join("・"))));
@@ -465,6 +522,67 @@ mod tests {
         std::fs::write(dir.join("通知.adoc"), "== 見出し\n\n本文。\n").unwrap();
         std::fs::write(dir.join("通知.md"), "# 見出し\n\n本文。\n").unwrap();
         dir
+    }
+
+    /// In the text view of an `.adoc` the choice edits the `:書式:` line of the text as one step
+    /// of undo, keeps the rest of the text, and the pages are made with the format chosen.
+    #[gpui::test]
+    fn in_the_text_view_the_choice_edits_the_format_line_and_undo_takes_it_back(cx: &mut gpui::TestAppContext) {
+        let dir = fixture("text");
+        let src = dir.join("報告.adoc");
+        let text = "= 月次報告\n\n== お知らせ\n\n次のとおりです。\n";
+        std::fs::write(&src, text).unwrap();
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _cx| {
+            this.code_open = true;
+            this.open(src.clone());
+            assert!(this.code.is_some() && this.fmt_in_text(), "{}", this.status);
+            assert_eq!(this.fmt_name(), "標準");
+            let h = |this: &Writer| {
+                let pv = crate::code::make_pages(this.job_now().expect("parses")).expect("pages");
+                pv.pages[0].0.pieces.iter().map(|p| p.size_pt).fold(0.0f32, f32::max)
+            };
+            let before = h(this);
+            this.fmt_pick("fmt:報告書");
+            assert_eq!(this.ed.text(), "= 月次報告\n:書式: 報告書\n\n== お知らせ\n\n次のとおりです。\n");
+            assert_eq!(this.fmt_name(), "報告書");
+            assert!(this.dirty);
+            assert_eq!(this.file_text(), this.ed.text());
+            assert!(h(this) != before, "the pages did not change with the format");
+            // One step of undo takes the line away again
+            this.acted = false;
+            this.undo_step();
+            assert_eq!(this.ed.text(), text);
+            assert_eq!(this.fmt_name(), "標準");
+            // 標準 removes the line
+            this.acted = false;
+            this.fmt_pick("fmt:報告書");
+            this.acted = false;
+            this.fmt_pick("fmt:標準");
+            assert_eq!(this.ed.text(), text);
+            // A new format is a copy of the one in use and is chosen
+            this.acted = false;
+            this.fmt_new_apply("連絡");
+            assert!(dir.join("書式/連絡.toml").exists());
+            assert!(this.ed.text().contains(":書式: 連絡\n"));
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A new Markdown document (the Markdown tile of the home page) has no file and saves as
+    /// `.md`; its format goes into the front matter.
+    #[gpui::test]
+    fn a_new_markdown_document_keeps_its_format_in_the_front_matter(cx: &mut gpui::TestAppContext) {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _cx| {
+            assert!(!this.is_new_md());
+            this.make_md();
+            assert!(this.is_new_md() && this.fmt_is_md());
+            this.doc.set_format_name(Some("通知文"), true);
+            assert_eq!(this.fmt_name(), "通知文");
+            this.new_doc();
+            assert!(!this.is_new_md());
+        });
     }
 
     /// The list under the row "Format": this folder's formats first (`標準` on top, the one in

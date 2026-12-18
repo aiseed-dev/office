@@ -1,24 +1,35 @@
-# 注文書.xlsx の手続き「送信」—
-# 注文行(品番と数量の入った行)をサーバーへ送る。
+# 注文書.xlsx のマクロ「送信」
+# 注文行(品番と数量の入った行)をサーバーへ送ります。
 #
-# 据え付け: 中身を確かめてから、ブックと同じフォルダーの macros/送信.py へ置き、
-# pyproject.toml の officework.plugins に書く(templates/ が同じ形の見本)。
-# 以後、注文書を開いて データ > Python のパネルで「@送信」
+# 先に、デモ用のサーバーを起動しておきます(このリポジトリのフォルダーで)。
+#     python3 sample/catalog_server.py     # 127.0.0.1:8765 で待ちます。止めるときは Ctrl+C
+#
+# 使い方(マクロとして):
+#   1. 中身を読んで確かめます。
+#   2. 注文書.xlsx と同じフォルダーの macros/送信.py に置きます。
+#   3. 同じフォルダーの pyproject.toml に、次の2行を書きます。
+#          [project.entry-points."officework.plugins"]
+#          "送信" = "macros.送信:main"
+#   4. aiseed office で、そのフォルダーを「フォルダーを開く」で開き、
+#      「このフォルダーを信用する」を押します。
+#   5. 注文書.xlsx を開き、表示タブ > マクロ のダイアログで「送信」を選んで実行します。
+#
+# Linux のマクロはサンドボックスの中で動き、ネットワークに出られません。
+# そのときは、ターミナルのパネルなど自分のシェルから、このファイルを
+# python で直接実行してください(開いているブックにつないで動きます)。
 URL = "http://127.0.0.1:8765/order"
 
 import json
 import urllib.request
 
-# **開いている calc に繋ぎます。** `@送信` で呼ぶ手続きは別のプロセスで
-# 走るので、`s` や `b` は最初から入っていません(入っているのは
-# データ > Python の1行の欄だけです)。
-# `templates/macros/取り込み.py` と同じ形で繋ぎます
+# マクロは別のプロセスで動くので、`s` や `b` は最初から入っていません。
+# 開いているブックには Book.caller() でつなぎます。
 from officework import calc as xw
 
 
-def 送る():
-    b = xw.Book.attach()
-    s = b.active
+def main():
+    b = xw.Book.caller()
+    s = b.sheets.active
 
     lines = []
     for n in range(7, 17):
@@ -41,4 +52,5 @@ def 送る():
     print(f"送信しました(受付番号 {r['受付番号']}・明細 {len(lines)} 行)")
 
 
-送る()
+if __name__ == "__main__":
+    main()

@@ -13088,10 +13088,6 @@
   "kind": "msg"
  },
  {
-  "key": "fmt_text_view",
-  "kind": "msg"
- },
- {
   "key": "fmt_chosen",
   "kind": "msg"
  },
@@ -13153,6 +13149,18 @@
  },
  {
   "key": "tpl_saved",
+  "kind": "msg"
+ },
+ {
+  "key": "home_new_md",
+  "kind": "msg"
+ },
+ {
+  "key": "home_templates",
+  "kind": "msg"
+ },
+ {
+  "key": "home_blank_doc",
   "kind": "msg"
  }
 ]

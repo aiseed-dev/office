@@ -243,3 +243,32 @@ fn html_says_the_language_of_the_document() {
     d.lang_default.val = Some("de-DE".into());
     assert!(crate::html_write::page(&d, &th).html.contains("<html lang=\"de-DE\">"));
 }
+
+#[test]
+fn the_name_is_set_in_the_text_of_an_adoc_without_touching_the_rest() {
+    use crate::adoc::set_format_in_text as set;
+    // After the title, before the other attributes
+    let t = "= 通知\n:author: 山田\n\n本文です。\n";
+    let a = set(t, Some("通知文"));
+    assert_eq!(a, "= 通知\n:書式: 通知文\n:author: 山田\n\n本文です。\n");
+    assert_eq!(crate::adoc::parse(&a).unwrap().format_name(), Some("通知文"));
+    // Replaced where it is, under an old key too
+    assert_eq!(set(&a, Some("別")), "= 通知\n:書式: 別\n:author: 山田\n\n本文です。\n");
+    assert_eq!(set("= 通知\n:template: 古い\n\n本文\n", Some("新")), "= 通知\n:書式: 新\n\n本文\n");
+    // Removed: back to the text as it was
+    assert_eq!(set(&a, None), t);
+    // After the author and revision lines
+    assert_eq!(set("= 通知\n山田 太郎\nv1.0, 2026-12-18\n:toc:\n\n本文\n", Some("甲")), "= 通知\n山田 太郎\nv1.0, 2026-12-18\n:書式: 甲\n:toc:\n\n本文\n");
+    // A title and nothing else
+    assert_eq!(set("= 通知\n", Some("甲")), "= 通知\n:書式: 甲\n");
+    // No title: the line is on top, with a blank line before the text
+    let b = set("本文です。\n", Some("甲"));
+    assert_eq!(b, ":書式: 甲\n\n本文です。\n");
+    assert_eq!(crate::adoc::parse(&b).unwrap().format_name(), Some("甲"));
+    assert_eq!(set(&b, None), "本文です。\n");
+    // No name and no line: nothing changes
+    assert_eq!(set("本文です。\n", None), "本文です。\n");
+    assert_eq!(set("", Some("甲")), ":書式: 甲\n");
+    // Not in the body
+    assert_eq!(set("= 題\n\n:書式: 本文の中\n", None), "= 題\n\n:書式: 本文の中\n");
+}

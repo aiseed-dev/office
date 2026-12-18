@@ -1742,7 +1742,7 @@
  "no_font_found_can": "No font found that can display this language",
  "nothing_skipped": "Nothing was skipped",
  "skipped": "Skipped: {}",
- "formatting_defaults": "Formatting defaults",
+ "formatting_defaults": "How the font is decided",
  "font_not_installed_used": "Font \"{}\" is not installed, so \"{}\" is used instead",
  "computers_defaults": "this computer's defaults",
  "not_read_used": "{} could not be read, so {} is used ({})",
@@ -1755,9 +1755,9 @@
  "current_language_font_size": "The current language is \"{}\". Font and size can be set for each language",
  "font_stored_document_open": "The font stored in the document you have open",
  "folder_4": "This folder",
- "account_computer": "Your account on this computer",
+ "account_computer": "Shared formats of this PC",
  "use_now": "In use now",
- "choosing_font_makes_default": "Choosing a font makes it your default on this computer (it applies to other folders too)",
+ "choosing_font_makes_default": "Choosing a font saves it in the shared formats of this PC. It is also used for documents in other folders",
  "choose_default_font_computer": "Choose the default font for this computer",
  "align_middle": "Align middle",
  "python_functions": "Python functions",
@@ -3278,7 +3278,6 @@
  "fmt_line_no_variant": "{} (no variant for {})",
  "fmt_line_builtin": "The built-in default is used (no variant for {})",
  "fmt_new_item": "New format…",
- "fmt_text_view": "The format cannot be chosen in the text view. Rewrite the \":書式:\" line at the top.",
  "fmt_chosen": "The format is now \"{}\"",
  "fmt_exists": "This folder already has a format named \"{}\"",
  "fmt_made": "Made the format \"{}\" from \"{}\" and used it for this document",
@@ -3294,5 +3293,8 @@
  "tpl_bad_name": "\"{}\" cannot be the name of a template",
  "tpl_exists": "{} exists already. Use another name.",
  "tpl_format_clash": "The shared formats already have \"{}\", and it is not the one this document uses. Switch to a format with another name, then save.",
- "tpl_saved": "Saved the template \"{}\" in {}"
+ "tpl_saved": "Saved the template \"{}\" in {}",
+ "home_new_md": "Markdown document",
+ "home_templates": "Templates",
+ "home_blank_doc": "Blank document"
 }

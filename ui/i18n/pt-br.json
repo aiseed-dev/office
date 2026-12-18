@@ -1742,7 +1742,7 @@
  "no_font_found_can": "Nenhuma fonte encontrada que possa exibir este idioma",
  "nothing_skipped": "Nada foi ignorado",
  "skipped": "Ignorado: {}",
- "formatting_defaults": "Formatação padrão",
+ "formatting_defaults": "Como a fonte é definida",
  "font_not_installed_used": "A fonte \"{}\" não está instalada, então \"{}\" é usada",
  "computers_defaults": "os padrões deste computador",
  "not_read_used": "Não foi possível ler {}, então {} é usado ({})",
@@ -1755,9 +1755,9 @@
  "current_language_font_size": "O idioma atual é \"{}\". A fonte e o tamanho podem ser definidos por idioma",
  "font_stored_document_open": "A fonte armazenada no documento que você tem aberto",
  "folder_4": "Esta pasta",
- "account_computer": "Sua conta neste computador",
+ "account_computer": "Formatos compartilhados deste PC",
  "use_now": "Em uso agora",
- "choosing_font_makes_default": "Escolher uma fonte a torna seu padrão neste computador (também vale para outras pastas)",
+ "choosing_font_makes_default": "A fonte escolhida é salva nos formatos compartilhados deste PC. Ela também é usada nos documentos de outras pastas.",
  "choose_default_font_computer": "Escolher a fonte padrão deste computador",
  "align_middle": "Alinhar ao meio",
  "python_functions": "Funções Python",
@@ -3278,7 +3278,6 @@
  "fmt_line_no_variant": "{} (sem variante para {})",
  "fmt_line_builtin": "O padrão incluído é usado (sem variante para {})",
  "fmt_new_item": "Novo formato…",
- "fmt_text_view": "Na exibição de texto não é possível escolher o formato. Altere a linha \":書式:\" no início.",
  "fmt_chosen": "O formato agora é \"{}\"",
  "fmt_exists": "Esta pasta já tem um formato chamado \"{}\"",
  "fmt_made": "O formato \"{}\" foi criado a partir de \"{}\" e usado neste documento",
@@ -3294,5 +3293,8 @@
  "tpl_bad_name": "\"{}\" não pode ser o nome de um modelo",
  "tpl_exists": "{} já existe. Use outro nome.",
  "tpl_format_clash": "Os formatos compartilhados já têm \"{}\" e não é o que este documento usa. Troque por um formato com outro nome e salve.",
- "tpl_saved": "Modelo \"{}\" salvo em {}"
+ "tpl_saved": "Modelo \"{}\" salvo em {}",
+ "home_new_md": "Documento Markdown",
+ "home_templates": "Modelos",
+ "home_blank_doc": "Documento em branco"
 }

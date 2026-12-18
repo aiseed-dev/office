@@ -82,6 +82,73 @@ pub fn set_format(doc: &mut crate::Document, name: Option<&str>) {
     }
 }
 
+/// The same as [`set_format`] for the text of an AsciiDoc file, which is edited as it is (the
+/// split view of an `.adoc`): only the line that names the format changes, every other
+/// character stays.
+///
+/// `Some(name)` replaces the line (under any of its keys) or, when the head has none, puts
+/// `:書式: name` first among the attribute lines of the head (after the title, and after the
+/// author and revision lines if there are any). A text without a title gets the line at its top,
+/// with a blank line after it when the text goes on with something that is not an attribute.
+/// `None` removes the line.
+pub fn set_format_in_text(text: &str, name: Option<&str>) -> String {
+    if text.trim().is_empty() {
+        return name.map(|n| format!(":書式: {n}\n")).unwrap_or_else(|| text.to_string());
+    }
+    let mut lines: Vec<String> = text.split('\n').map(str::to_string).collect();
+    let attr_key = |l: &str| -> Option<String> {
+        let rest = l.strip_prefix(':')?;
+        let (k, _) = rest.split_once(':')?;
+        (!k.is_empty() && !k.contains(' ')).then(|| k.trim_start_matches('!').trim_end_matches('!').to_string())
+    };
+    let mut i = 0;
+    while i < lines.len() && (lines[i].trim().is_empty() || lines[i].starts_with("//")) {
+        i += 1;
+    }
+    let titled = lines.get(i).is_some_and(|l| l.starts_with("= "));
+    let start = if titled { i + 1 } else { i };
+    // The head runs to the first blank line. Without a title it is the attribute lines at the top.
+    let mut end = start;
+    while end < lines.len() && !lines[end].trim().is_empty() && (titled || attr_key(&lines[end]).is_some()) {
+        end += 1;
+    }
+    let found: Vec<usize> = (start..end).filter(|&k| attr_key(&lines[k]).is_some_and(|k| is_format_key(&k))).collect();
+    match name {
+        Some(n) => {
+            let line = format!(":書式: {n}");
+            if let Some(&first) = found.first() {
+                lines[first] = line;
+                for &k in found[1..].iter().rev() {
+                    lines.remove(k);
+                }
+            } else {
+                let mut at = start;
+                if titled {
+                    let mut skipped = 0;
+                    while at < end && skipped < 2 && attr_key(&lines[at]).is_none() {
+                        at += 1;
+                        skipped += 1;
+                    }
+                }
+                lines.insert(at, line);
+                if !titled && lines.get(at + 1).is_some_and(|l| !l.trim().is_empty() && attr_key(l).is_none()) {
+                    lines.insert(at + 1, String::new());
+                }
+            }
+        }
+        None => {
+            for &k in found.iter().rev() {
+                lines.remove(k);
+                // The blank line that was put after a line at the top of a text without a title goes with it
+                if !titled && k == start && lines.get(k).is_some_and(|l| l.trim().is_empty()) && end == start + found.len() {
+                    lines.remove(k);
+                }
+            }
+        }
+    }
+    lines.join("\n")
+}
+
 /// 模型 → AsciiDoc(正規形)。**意味だけを書く** — 見た目の欄
 /// (size_pt・font・色…)は見ない。ネイティブ文書では常に空のはずで、
 /// docx をそのまま通すと、本文に直に付いた書式は落ちる(書式を別ファイルへ

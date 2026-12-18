@@ -9,11 +9,12 @@ It is on the File page.
 It creates a new unnamed document (a new workbook in the spreadsheet screen) that contains the contents of the template.
 *The template itself is not changed.* When you save, the app asks for a name, so you give it a different one.
 
-In the document screen, `.dotx`, `.ott` and `.adoc` templates are listed. In the spreadsheet screen, `.xltx` and `.ots` are listed.
+In the document screen, `.dotx`, `.ott`, `.adoc` and `.md` templates are listed. In the spreadsheet screen, `.xltx` and `.ots` are listed.
 Document and sheet files (`.docx` and `.xlsx`) are not listed.
 
 An `.adoc` template is an ordinary adoc file that holds only the content.
 You write `:書式: name` at the top to choose the format to use.
+An `.md` template is an ordinary Markdown file. It names the format in the front matter (`書式: name`), and the new document is a Markdown document that saves as `.md`.
 The new document inherits the format name as well.
 Until you save, the document looks as the format in the `書式` folder of the folder you save to (the folder you are working in) says.
 If it is not there, the app looks in the `書式` folder next to the template, and then in the `書式` folder of the settings folder (`~/.config/aiseed-office/書式` on Linux and Mac).
@@ -23,8 +24,8 @@ If the folder you saved to has a format with the same name but a different look,
 The template list shows the files in the following places. Files in the upper places come first, and they are sorted by name.
 
 . The `.dotx`, `.ott`, `.xltx` and `.ots` files in the folder you are viewing (the folder shown in the left panel)
-. The `テンプレート` folder inside the folder you are viewing (`.adoc` files are listed too)
-. The `テンプレート` folder inside the settings folder (`~/.config/aiseed-office/テンプレート` on Linux and Mac; `.adoc` files are listed too)
+. The `テンプレート` folder inside the folder you are viewing (`.adoc` and `.md` files are listed too)
+. The `テンプレート` folder inside the settings folder (`~/.config/aiseed-office/テンプレート` on Linux and Mac; `.adoc` and `.md` files are listed too)
 
 If there is none, the message "There are no templates." appears. You make the `テンプレート` folder yourself.
 

@@ -1742,7 +1742,7 @@
  "no_font_found_can": "Tidak ditemukan font yang dapat menampilkan bahasa ini",
  "nothing_skipped": "Tidak ada yang dilewati",
  "skipped": "Dilewati: {}",
- "formatting_defaults": "Format bawaan",
+ "formatting_defaults": "Cara font ditentukan",
  "font_not_installed_used": "Font \"{}\" tidak terpasang, sehingga \"{}\" digunakan",
  "computers_defaults": "bawaan komputer ini",
  "not_read_used": "{} tidak dapat dibaca, sehingga {} digunakan ({})",
@@ -1755,9 +1755,9 @@
  "current_language_font_size": "Bahasa saat ini adalah \"{}\". Font dan ukuran dapat diatur per bahasa",
  "font_stored_document_open": "Font yang tersimpan dalam dokumen yang sedang dibuka",
  "folder_4": "Folder ini",
- "account_computer": "Akun Anda di komputer ini",
+ "account_computer": "Format bersama di PC ini",
  "use_now": "Sedang dipakai",
- "choosing_font_makes_default": "Memilih font akan menjadikannya bawaan Anda di komputer ini (berlaku juga untuk folder lain)",
+ "choosing_font_makes_default": "Font yang dipilih disimpan di format bersama PC ini. Font itu juga dipakai untuk dokumen di folder lain.",
  "choose_default_font_computer": "Pilih font bawaan untuk komputer ini",
  "align_middle": "Rata di tengah",
  "python_functions": "Fungsi Python",
@@ -3278,7 +3278,6 @@
  "fmt_line_no_variant": "{} (tidak ada varian untuk {})",
  "fmt_line_builtin": "Nilai bawaan program dipakai (tidak ada varian untuk {})",
  "fmt_new_item": "Format baru…",
- "fmt_text_view": "Format tidak dapat dipilih di tampilan teks. Ubah baris \":書式:\" di bagian atas.",
  "fmt_chosen": "Format sekarang \"{}\"",
  "fmt_exists": "Folder ini sudah punya format bernama \"{}\"",
  "fmt_made": "Format \"{}\" dibuat dari \"{}\" dan dipakai untuk dokumen ini",
@@ -3294,5 +3293,8 @@
  "tpl_bad_name": "\"{}\" tidak bisa menjadi nama templat",
  "tpl_exists": "{} sudah ada. Gunakan nama lain.",
  "tpl_format_clash": "Format bersama sudah punya \"{}\" dan bukan yang dipakai dokumen ini. Ganti ke format bernama lain, lalu simpan.",
- "tpl_saved": "Templat \"{}\" disimpan di {}"
+ "tpl_saved": "Templat \"{}\" disimpan di {}",
+ "home_new_md": "Dokumen Markdown",
+ "home_templates": "Templat",
+ "home_blank_doc": "Dokumen kosong"
 }

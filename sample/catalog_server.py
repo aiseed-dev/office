@@ -1,17 +1,24 @@
 # カタログの商品マスタを配り、注文を受ける小さなサーバー(見本。中身はすべて架空)。
 #
-#   python3 sample/catalog_server.py        # 127.0.0.1:8765
+# 起動(リポジトリのフォルダーで。標準ライブラリだけで動きます):
+#   python3 sample/catalog_server.py        # 127.0.0.1:8765 で待ちます。止めるときは Ctrl+C
+#   python3 sample/catalog_server.py 商品マスタ.csv   # CSV を指定すると、その内容を配ります
+# 自分のパソコンの中だけで動き、外のネットワークには出ません。
+#
+# 組み合わせて使うマクロ: 注文書.xlsx の 更新.py・送信.py、受注台帳.xlsx の 取り込み.py
+#   (sample/ にあります。置き方は各ファイルの先頭に書いてあります)
+#
 #
 # - GET /catalog.html — カタログ(JS なしの HTML。writer の HTML 読みの検証相手)
 # - GET /order.html   — 注文書(JS なしの HTML フォーム。記入して送るだけ — form の
 #                       POST は JavaScript 以前からの素の仕組み)
 # - GET /catalog.csv  — 品番,分類,品名,説明,単価(税抜) の CSV(商品マスタ)
-# - POST /order       — 注文の受け口。JSON(注文書.xlsx の @送信)と
+# - POST /order       — 注文を受けます。JSON(注文書.xlsx の「送信」マクロ)と
 #                       フォーム(order.html)の両方を受ける
 # - GET /orders       — 受けた注文の一覧(JSON。確認用)
 #
-# 標準ライブラリだけで動く。HTML も CSV も同じ PRODUCTS から生成(1ソース多形態)。
-# 「正本はサーバーのデータ、配布物は文書。コードは文書と一緒に旅をしない」の見本。
+# HTML も CSV も同じ PRODUCTS から作ります。商品の元のデータはサーバー側にあり、
+# 配る文書にはコードを入れません(マクロは別のファイルで配ります)。
 #
 # 同梱データとの違い(マスタが動いた後、という想定):
 #   A-101〜A-103 は 150→160 に値上げ、D-401 は 1480→1380 に値下げ、
@@ -326,8 +333,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def load_csv(path):
-    """商品マスタを CSV から差し替える(e-shop プラグインの出力を受ける口)。
-    列: 品番,分類,品名,説明,単価。正本は販売者の文書 — CSV はその写し。"""
+    """商品マスタを CSV から差し替える(e-shop の出力を受け取る)。
+    列: 品番,分類,品名,説明,単価。元のデータは販売者の文書で、CSV はその写し。"""
     global PRODUCTS
     rows = list(csv.reader(open(path, encoding="utf-8")))[1:]
     PRODUCTS = [(a, b, c, d, int(e)) for a, b, c, d, e in rows if a]

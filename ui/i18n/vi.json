@@ -1742,7 +1742,7 @@
  "no_font_found_can": "Không tìm thấy phông chữ nào hiển thị được ngôn ngữ này",
  "nothing_skipped": "Không có gì bị bỏ qua",
  "skipped": "Đã bỏ qua: {}",
- "formatting_defaults": "Định dạng mặc định",
+ "formatting_defaults": "Cách xác định phông chữ",
  "font_not_installed_used": "Phông chữ \"{}\" chưa được cài đặt nên dùng \"{}\" thay thế",
  "computers_defaults": "mặc định của máy này",
  "not_read_used": "Không đọc được {} nên dùng {} ({})",
@@ -1755,9 +1755,9 @@
  "current_language_font_size": "Ngôn ngữ hiện tại là \"{}\". Phông chữ và cỡ chữ có thể đặt riêng cho từng ngôn ngữ",
  "font_stored_document_open": "Phông chữ được lưu trong tài liệu đang mở",
  "folder_4": "Thư mục này",
- "account_computer": "Tài khoản của bạn trên máy này",
+ "account_computer": "Định dạng dùng chung của PC này",
  "use_now": "Đang dùng",
- "choosing_font_makes_default": "Chọn một phông chữ sẽ đặt nó làm mặc định của bạn trên máy này (áp dụng cho cả thư mục khác)",
+ "choosing_font_makes_default": "Phông chữ đã chọn được lưu vào định dạng dùng chung của PC này. Nó cũng được dùng cho tài liệu ở các thư mục khác.",
  "choose_default_font_computer": "Chọn phông chữ mặc định cho máy này",
  "align_middle": "Căn giữa",
  "python_functions": "Hàm Python",
@@ -3278,7 +3278,6 @@
  "fmt_line_no_variant": "{} (không có bản {})",
  "fmt_line_builtin": "Dùng mặc định đi kèm (không có bản {})",
  "fmt_new_item": "Định dạng mới…",
- "fmt_text_view": "Không thể chọn định dạng trong chế độ xem văn bản. Hãy sửa dòng \":書式:\" ở đầu.",
  "fmt_chosen": "Định dạng bây giờ là \"{}\"",
  "fmt_exists": "Thư mục này đã có định dạng \"{}\"",
  "fmt_made": "Đã tạo định dạng \"{}\" từ \"{}\" và dùng cho tài liệu này",
@@ -3294,5 +3293,8 @@
  "tpl_bad_name": "\"{}\" không thể dùng làm tên mẫu",
  "tpl_exists": "{} đã tồn tại. Hãy dùng tên khác.",
  "tpl_format_clash": "Các định dạng dùng chung đã có \"{}\" và đó không phải định dạng của tài liệu này. Hãy đổi sang định dạng có tên khác rồi lưu.",
- "tpl_saved": "Đã lưu mẫu \"{}\" vào {}"
+ "tpl_saved": "Đã lưu mẫu \"{}\" vào {}",
+ "home_new_md": "Tài liệu Markdown",
+ "home_templates": "Mẫu",
+ "home_blank_doc": "Tài liệu trống"
 }

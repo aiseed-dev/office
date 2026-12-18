@@ -402,6 +402,8 @@ pub struct Writer {
     /// The document was read from an odt (or written as one): its paragraphs and runs hold
     /// what the odt said, so an odt is written from them as they are
     odt_source: bool,
+    /// The untitled document is a Markdown one: Save proposes `.md`
+    new_md: bool,
     /// The .doc file this document was read from. A .doc is never written, so the document
     /// has no path; Save and Save As propose the same name with `.docx` in the same folder.
     /// Cleared when another file is opened and by New
@@ -988,6 +990,11 @@ impl Writer {
     /// まだ名前が無ければ `None` です。
     pub fn opened_path(&self) -> Option<&std::path::Path> {
         self.path.as_deref()
+    }
+
+    /// Whether the document has no file yet and is a Markdown one (Save proposes `.md`)
+    pub fn is_new_markdown(&self) -> bool {
+        self.is_new_md()
     }
 
     /// The file whose name the title and the tab show: the saved path, else the old-format

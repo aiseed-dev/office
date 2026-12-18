@@ -952,7 +952,7 @@ impl Calc {
 
     /// A new untitled workbook made from a template (File > New from template). Unsaved
     /// changes stop it, as for File > New.
-    pub(crate) fn new_from_template(&mut self, p: PathBuf) {
+    pub fn new_from_template(&mut self, p: PathBuf) {
         if self.dirty {
             self.status = ui::t!("there_unsaved_changes_save").into();
             return;

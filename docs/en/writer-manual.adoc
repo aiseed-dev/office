@@ -76,12 +76,13 @@ Try the samples in link:../../sample/README.md[sample/] — especially `sample/w
 ----
 
 When it starts, the Home page is shown. "Document" and "Spreadsheet" open a new document or
-spreadsheet in a new tab, in the aiseed office format (`.adoc` and `.sheet.adoc`). "Word document" and
+spreadsheet in a new tab, in the aiseed office format (`.adoc` and `.sheet.adoc`). "Markdown document" opens a new one that is saved as `.md`. "Word document" and
 "Excel workbook" open a new one that is saved as `.docx` and `.xlsx`. The recent files and the files of the remembered folder open from the
 page too. "Open folder" chooses a folder, and the next start shows that folder. When no folder is
 remembered, the app asks for one when it starts. When you start it
 with a file name, that file opens in a tab. Closing the last tab brings back the Home page. The
 Home page is always one click away at the left end of the tab bar ("aiseed office").
+"Templates" in the list at the left of the Home page shows the templates as tiles: "Blank document" first, then the templates of the `テンプレート` folder of the folder shown in the panel and of the `テンプレート` folder of the settings folder. A tile opens a new unnamed document made from the template (see link:commands/File/New from template.adoc[New from template]).
 
 Once a folder is chosen, the files of the folder are listed in the panel at the right of the Home page, and the Find button
 of the strip at the left works. It opens the same folder search as File > Search a folder, at the left of the Home page, and
@@ -434,6 +435,7 @@ The text is the document, so you edit the text itself.
 
 * *Left:* the characters of the file, in a fixed-width typeface, wrapped to the width of the pane. Type, delete, copy and undo work as in the rest of writer
 * *Right:* the pages the text makes, laid out as the PDF lays them out (format, forms, table formulas). They are made again about a third of a second after you stop typing
+* *Format.* The "Format" list above the pages is the same as the one at the top of Styles (the formats of the folder, a line, the shared formats, "New format…"). Choosing one adds, replaces or removes the `:書式:` line of the text, after the title and the author and revision lines, as one step of undo (Ctrl+Z), and the pages are made again with that format. "標準" removes the line. Everything else in the text stays as it was
 * *Press a place on a page* and the caret goes to the text it comes from
 * *The pages follow the caret.* The line of a page the caret's text is on has a yellow band, and the pages scroll to it when it is out of sight
 * If the text cannot be made into pages, the reason is shown above the pages with the line of the file, and the last pages stay

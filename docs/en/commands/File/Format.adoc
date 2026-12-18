@@ -28,15 +28,17 @@ You cannot edit the content of the made format on this page. Edit the file.
 The Web one is used when you write HTML, and the print one when you write a PDF and when you print.
 When there is none, the format itself is used.
 
-To switch the format or to make a new one, use "Format" at the top of
+To switch the format, press its check or its name in the list.
+To make a new one, use "Format" at the top of
 link:../Right panel/Styles.adoc[Styles] in the right panel.
+In the text view of an `.adoc`, the same "Format" list is above the pages, and a choice changes the `:書式:` line of the text.
 This page has no rename and no delete for a format,
 because the other documents of the folder would no longer find it.
 
 For a document that has no folder yet (not saved, and no folder open),
 it says "Open a folder or save the document, and the formats of its folder are listed here."
 
-Below that, it shows where the font and size are decided.
+Below that, under "How the font is decided", it shows where the font and size are decided.
 Three levels are listed from the top, and the lower the level, the stronger it takes effect.
 
 [cols="1,2"]
@@ -45,13 +47,13 @@ Three levels are listed from the top, and the lower the level, the stronger it t
 
 |This document |The font the open document holds
 |This folder (このフォルダー) |The format in the same folder as the document (`書式/標準.toml`; if the top of the body has `:書式: name`, then `書式/name.toml`)
-|This computer (この機械の自分) |`~/.config/aiseed-office/書式/標準.toml`
+|Shared formats of this PC (この PC の共通の書式) |`書式/標準.toml` in the settings folder (`~/.config/aiseed-office/書式/標準.toml`). It applies to every folder
 |===
 
-A level that is not set anywhere shows "Not specified".
+A level that is not set anywhere shows "(not specified)".
 Below that, the font and size actually in use as the result of stacking the three levels are also shown.
 
-When you click "Choose the default font for this computer", you can set the third level.
+When you click "Choose the default font for this computer", the font is saved in the shared formats of this PC (the third level).
 
 The default body size differs by language. For details, see "Language and default formatting" in the
 link:../../python-manual.adoc[Python manual].

@@ -22,7 +22,7 @@ Press the box to open the list of formats.
 |===
 
 There is no rename and no delete for a format, because the other documents of the folder would no longer find it.
-In the text view (the code screen), the format cannot be chosen. Rewrite the `:書式:` line at the top yourself.
+In the text view of an `.adoc` (the code screen), this panel does not have the list. The same "Format" list is above the pages on the right of the text, and choosing one changes the `:書式:` line of the text.
 
 Below that, the choice of the style follows.
 

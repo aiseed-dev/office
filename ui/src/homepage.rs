@@ -22,6 +22,14 @@ use std::path::{Path, PathBuf};
 pub enum Act {
     /// A native (adoc) document
     NewDoc,
+    /// A Markdown document that saves as `.md`
+    NewMd,
+    /// The Home view of the right side (the New tiles and the recent files)
+    ShowHome,
+    /// The Templates view of the right side
+    ShowTemplates,
+    /// The `i`-th template of the Templates view
+    Template(usize),
     /// A workbook that saves as `.sheet.adoc`
     NewSheet,
     /// A Word document: the compatible mode, Save proposes `.docx`
@@ -58,6 +66,8 @@ pub struct Data<'a> {
     pub files_open: bool,
     /// The search panel (shown at the left) when it is open
     pub search: Option<gpui::AnyView>,
+    /// The templates to show when the Templates view is chosen (`None`: the Home view)
+    pub templates: Option<&'a [PathBuf]>,
 }
 
 /// Width of the left list and of one tile (px at 100%; the sizes of Euro-Office's start page).
@@ -126,7 +136,8 @@ fn svg_icon(name: &str, size: f32, color: gpui::Rgba) -> gpui::Svg {
 }
 
 /// One tile that creates a document: the page picture with its badge, and the label.
-fn tile(c: &Chrome, s: f32, id: &'static str, sheet: bool, badge_text: &'static str, label: SharedString) -> Stateful<Div> {
+fn tile(c: &Chrome, s: f32, id: impl Into<gpui::ElementId>, sheet: bool, badge_text: impl Into<SharedString>, label: SharedString) -> Stateful<Div> {
+    let badge_text: SharedString = badge_text.into();
     let (hover, pane) = (c.pressed, c.hover);
     let badge = gpui::rgb(if sheet { BADGE_SHEET } else { BADGE_DOC });
     let line = gpui::rgb(if sheet { 0xc9e3bd } else { 0xb9d3e6 });
@@ -183,7 +194,12 @@ fn tile(c: &Chrome, s: f32, id: &'static str, sheet: bool, badge_text: &'static 
                 .text_color(gpui::rgb(0xffffff))
                 .child(badge_text),
         )
-        .child(label)
+        .child(div().max_w(px(s * (TILE - 16.0))).whitespace_nowrap().overflow_hidden().child(label))
+}
+
+/// The badge of a template tile: its extension in capitals
+fn badge_of(p: &Path) -> String {
+    p.extension().map(|e| e.to_string_lossy().to_uppercase()).unwrap_or_default()
 }
 
 fn heading(c: &Chrome, s: f32, text: SharedString) -> Div {
@@ -234,7 +250,18 @@ pub fn page<V: 'static>(
         .flex_col()
         .pt(px(s * 8.0))
         .bg(c.tab_bar)
-        .child(side_item(c, s, "home-side-home", true, tab_icon(TabIcon::Home, s * 18.0, c.text, c.text), crate::t!("home_home").into()))
+        .child(pressed(
+            side_item(c, s, "home-side-home", data.templates.is_none(), tab_icon(TabIcon::Home, s * 18.0, c.text, c.text), crate::t!("home_home").into()),
+            Act::ShowHome,
+            cx,
+            &on,
+        ))
+        .child(pressed(
+            side_item(c, s, "home-side-templates", data.templates.is_some(), svg_icon("fm-new", s * 18.0, c.text), crate::t!("home_templates").into()),
+            Act::ShowTemplates,
+            cx,
+            &on,
+        ))
         .child(pressed(
             side_item(c, s, "home-side-open", false, svg_icon("fm-open", s * 18.0, c.text), crate::t!("home_open_local").into()),
             Act::OpenLocal,
@@ -254,6 +281,7 @@ pub fn page<V: 'static>(
         .flex_wrap()
         .gap(px(s * 32.0))
         .child(pressed(tile(c, s, "home-new-doc", false, "ADOC", crate::t!("home_new_doc").into()), Act::NewDoc, cx, &on))
+        .child(pressed(tile(c, s, "home-new-md", false, "MD", crate::t!("home_new_md").into()), Act::NewMd, cx, &on))
         .child(pressed(tile(c, s, "home-new-docx", false, "DOCX", crate::t!("home_new_docx").into()), Act::NewDocx, cx, &on))
         .child(pressed(tile(c, s, "home-new-sheet", true, "ADOC", crate::t!("home_new_sheet").into()), Act::NewSheet, cx, &on))
         .child(pressed(tile(c, s, "home-new-xlsx", true, "XLSX", crate::t!("home_new_xlsx").into()), Act::NewXlsx, cx, &on));
@@ -269,23 +297,49 @@ pub fn page<V: 'static>(
         .pt(px(s * 32.0))
         .pb(px(s * 32.0))
         .flex()
-        .flex_col()
-        .child(div().mb(px(s * 12.0)).text_size(px(s * 14.0)).font_weight(gpui::FontWeight::BOLD).text_color(c.text).child(crate::t!("home_create_new")))
-        .child(tiles)
-        .child(heading(c, s, crate::t!("home_recent_files").into()));
+        .flex_col();
 
-    if data.recent.is_empty() {
-        main = main.child(div().text_size(px(s * 12.0)).text_color(c.text3).child(crate::t!("home_no_files")));
-    }
-    for (i, p) in data.recent.iter().enumerate() {
-        let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-        let place = p.parent().map(|d| d.display().to_string());
-        let row = file_row(c, s, SharedString::from(format!("home-recent-{i}")), icon_of(p), name, place);
-        main = main.child(pressed(row, Act::Recent(i), cx, &on));
+    if let Some(list) = data.templates {
+        // The Templates view: a blank document first, then the templates, as tiles
+        let mut tiles = div().flex().flex_row().flex_wrap().gap(px(s * 32.0)).child(pressed(
+            tile(c, s, "home-tpl-blank", false, "ADOC", crate::t!("home_blank_doc").into()),
+            Act::NewDoc,
+            cx,
+            &on,
+        ));
+        for (i, p) in list.iter().enumerate() {
+            let stem = p.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            let sheet = p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+                crate::template::SHEET.iter().any(|x| e.eq_ignore_ascii_case(x))
+            });
+            let t = tile(c, s, SharedString::from(format!("home-tpl-{i}")), sheet, badge_of(p), stem.into());
+            tiles = tiles.child(pressed(t, Act::Template(i), cx, &on));
+        }
+        main = main
+            .child(div().mb(px(s * 12.0)).text_size(px(s * 14.0)).font_weight(gpui::FontWeight::BOLD).text_color(c.text).child(crate::t!("home_templates")))
+            .child(tiles);
+        if list.is_empty() {
+            main = main.child(div().mt(px(s * 16.0)).text_size(px(s * 12.0)).text_color(c.text3).child(crate::t!("no_templates")));
+        }
+    } else {
+        main = main
+            .child(div().mb(px(s * 12.0)).text_size(px(s * 14.0)).font_weight(gpui::FontWeight::BOLD).text_color(c.text).child(crate::t!("home_create_new")))
+            .child(tiles)
+            .child(heading(c, s, crate::t!("home_recent_files").into()));
+        if data.recent.is_empty() {
+            main = main.child(div().text_size(px(s * 12.0)).text_color(c.text3).child(crate::t!("home_no_files")));
+        }
+        for (i, p) in data.recent.iter().enumerate() {
+            let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            let place = p.parent().map(|d| d.display().to_string());
+            let row = file_row(c, s, SharedString::from(format!("home-recent-{i}")), icon_of(p), name, place);
+            main = main.child(pressed(row, Act::Recent(i), cx, &on));
+        }
     }
 
     // Our own part: the button that chooses a folder, until one is chosen
-    match data.folder {
+    match data.folder.filter(|_| data.templates.is_none()) {
+        None if data.templates.is_some() => {}
         None => {
             main = main
                 .child(div().h(px(s * 24.0)))

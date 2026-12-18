@@ -483,7 +483,7 @@ fn chumon() -> Book {
     s.set(Pos::new(20, 0),
         Cell::input("品番と数量を入れるだけ(品名・単価・金額は式が引く)。"));
     s.set(Pos::new(21, 0),
-        Cell::input("データ > Python: @更新 net でマスタを取り直し、@送信 net で注文を送る(手続きは隣の 更新.py・送信.py を plugins へ)。"));
+        Cell::input("表示タブ > マクロ: 「更新」でマスタを取り直し、「送信」で注文を送る(マクロは隣の 更新.py・送信.py。置き方は各ファイルの先頭)。"));
 
     // 品番マスタの写し(H〜J 列。印刷範囲の外)
     for (i, name) in ["品番", "品名", "単価"].iter().enumerate() {
@@ -511,66 +511,90 @@ fn chumon() -> Book {
     b
 }
 
-/// 注文書の手続き。ブックには載せない(2026-08-08 発注者確定: ファイルを
-/// 実行の起点にしない)— 隣の .py として配り、README が plugins への
-/// 据え付けを案内する。
-const CHUMON_KOSHIN: &str = r#"# 注文書.xlsx の手続き「更新」—
-# 品番マスタの写し(H〜J 列)をサーバーの正本と入れ替える。
+/// Macros for 注文書.xlsx. They are not stored in the book (the file is never an
+/// entry point for running code); they are shipped as .py files next to it, and
+/// each file's header explains how to register it in pyproject.toml.
+const CHUMON_KOSHIN: &str = r#"# 注文書.xlsx のマクロ「更新」
+# 品番マスタの写し(H〜J 列)を、サーバーのマスタと入れ替えます。
 #
-# 据え付け: 中身を確かめてから、ブックと同じフォルダーの macros/更新.py へ置き、
-# pyproject.toml の officework.plugins に書く(templates/ が同じ形の見本)。
-# 以後、注文書を開いて データ > Python のパネルで「@更新」
+# 先に、デモ用のサーバーを起動しておきます(このリポジトリのフォルダーで)。
+#     python3 sample/catalog_server.py     # 127.0.0.1:8765 で待ちます。止めるときは Ctrl+C
+#
+# 使い方(マクロとして):
+#   1. 中身を読んで確かめます。
+#   2. 注文書.xlsx と同じフォルダーの macros/更新.py に置きます。
+#   3. 同じフォルダーの pyproject.toml に、次の2行を書きます。
+#          [project.entry-points."officework.plugins"]
+#          "更新" = "macros.更新:main"
+#   4. aiseed office で、そのフォルダーを「フォルダーを開く」で開き、
+#      「このフォルダーを信用する」を押します。
+#   5. 注文書.xlsx を開き、表示タブ > マクロ のダイアログで「更新」を選んで実行します。
+#
+# Linux のマクロはサンドボックスの中で動き、ネットワークに出られません。
+# そのときは、ターミナルのパネルなど自分のシェルから、このファイルを
+# python で直接実行してください(開いているブックにつないで動きます)。
 URL = "http://127.0.0.1:8765/catalog.csv"
 
 import csv
 import io
 import urllib.request
 
-# **開いている calc に繋ぎます。** `@更新` で呼ぶ手続きは別のプロセスで
-# 走るので、`s` や `b` は最初から入っていません(入っているのは
-# データ > Python の1行の欄だけです)
+# マクロは別のプロセスで動くので、`s` や `b` は最初から入っていません。
+# 開いているブックには Book.caller() でつなぎます。
 from officework import calc as xw
 
 
-def 更新する():
-    b = xw.Book.attach()
-    s = b.active
+def main():
+    b = xw.Book.caller()
+    s = b.sheets.active
 
     raw = urllib.request.urlopen(URL, timeout=5).read()
     rows = list(csv.reader(io.StringIO(raw.decode("utf-8"))))[1:]
     for i, r in enumerate(rows):
         n = 2 + i
         s[f"H{n}"].value = [[r[0], r[2], int(r[4])]]   # 品番・品名・単価
-    for n in range(2 + len(rows), 41):   # 減った分の残骸は消す
+    for n in range(2 + len(rows), 41):   # 品目が減った分の古い行は消す
         s[f"H{n}:J{n}"].value = [[None, None, None]]
-    b.recalc()
+    b.app.calculate()
     print(f"品番マスタを {len(rows)} 品目に更新しました")
 
 
-更新する()
+if __name__ == "__main__":
+    main()
 "#;
 
-const CHUMON_SOSHIN: &str = r#"# 注文書.xlsx の手続き「送信」—
-# 注文行(品番と数量の入った行)をサーバーへ送る。
+const CHUMON_SOSHIN: &str = r#"# 注文書.xlsx のマクロ「送信」
+# 注文行(品番と数量の入った行)をサーバーへ送ります。
 #
-# 据え付け: 中身を確かめてから、ブックと同じフォルダーの macros/送信.py へ置き、
-# pyproject.toml の officework.plugins に書く(templates/ が同じ形の見本)。
-# 以後、注文書を開いて データ > Python のパネルで「@送信」
+# 先に、デモ用のサーバーを起動しておきます(このリポジトリのフォルダーで)。
+#     python3 sample/catalog_server.py     # 127.0.0.1:8765 で待ちます。止めるときは Ctrl+C
+#
+# 使い方(マクロとして):
+#   1. 中身を読んで確かめます。
+#   2. 注文書.xlsx と同じフォルダーの macros/送信.py に置きます。
+#   3. 同じフォルダーの pyproject.toml に、次の2行を書きます。
+#          [project.entry-points."officework.plugins"]
+#          "送信" = "macros.送信:main"
+#   4. aiseed office で、そのフォルダーを「フォルダーを開く」で開き、
+#      「このフォルダーを信用する」を押します。
+#   5. 注文書.xlsx を開き、表示タブ > マクロ のダイアログで「送信」を選んで実行します。
+#
+# Linux のマクロはサンドボックスの中で動き、ネットワークに出られません。
+# そのときは、ターミナルのパネルなど自分のシェルから、このファイルを
+# python で直接実行してください(開いているブックにつないで動きます)。
 URL = "http://127.0.0.1:8765/order"
 
 import json
 import urllib.request
 
-# **開いている calc に繋ぎます。** `@送信` で呼ぶ手続きは別のプロセスで
-# 走るので、`s` や `b` は最初から入っていません(入っているのは
-# データ > Python の1行の欄だけです)。
-# `templates/macros/取り込み.py` と同じ形で繋ぎます
+# マクロは別のプロセスで動くので、`s` や `b` は最初から入っていません。
+# 開いているブックには Book.caller() でつなぎます。
 from officework import calc as xw
 
 
-def 送る():
-    b = xw.Book.attach()
-    s = b.active
+def main():
+    b = xw.Book.caller()
+    s = b.sheets.active
 
     lines = []
     for n in range(7, 17):
@@ -593,7 +617,8 @@ def 送る():
     print(f"送信しました(受付番号 {r['受付番号']}・明細 {len(lines)} 行)")
 
 
-送る()
+if __name__ == "__main__":
+    main()
 "#;
 
 /// 受注台帳 — e-shop の販売管理側(DESIGN「e-shop」の段②)。
@@ -627,15 +652,30 @@ fn juchu() -> Book {
     b
 }
 
-/// 受注台帳の手続き。ブックには載せず、隣の .py として配る。
-const JUCHU_TORIKOMI: &str = r#"# 受注台帳.xlsx の手続き「取り込み」—
-# 店(catalog_server)に溜まった注文を台帳へ追記する。
+/// Macro for 受注台帳.xlsx, shipped as a .py file next to the book.
+const JUCHU_TORIKOMI: &str = r#"# 受注台帳.xlsx のマクロ「取り込み」
+# サーバーが受け取った注文のうち、まだ台帳に無い分を台帳の下へ書き足します。
+# 取り込んだ件数を K2 に控えるので、何度実行しても重複しません。
 #
-# 据え付け: 中身を確かめてから、ブックと同じフォルダーの macros/取り込み.py へ置き、
-# pyproject.toml の officework.plugins に書く(templates/ の問い合わせ台帳の取り込みと同名 — 同じ機械で両方
-# 使うなら、どちらかを別名で置く。@名前 はファイル名がそのまま)。
-# 以後、台帳を開いて データ > Python のパネルで「@取り込み」
-# 取込済の件数(K2)を控えているので、新しい注文だけが入る。
+# 先に、デモ用のサーバーを起動しておきます(このリポジトリのフォルダーで)。
+#     python3 sample/catalog_server.py     # 127.0.0.1:8765 で待ちます。止めるときは Ctrl+C
+#
+# 使い方(マクロとして):
+#   1. 中身を読んで確かめます。
+#   2. 受注台帳.xlsx と同じフォルダーの macros/取り込み.py に置きます。
+#   3. 同じフォルダーの pyproject.toml に、次の2行を書きます。
+#          [project.entry-points."officework.plugins"]
+#          "取り込み" = "macros.取り込み:main"
+#   4. aiseed office で、そのフォルダーを「フォルダーを開く」で開き、
+#      「このフォルダーを信用する」を押します。
+#   5. 受注台帳.xlsx を開き、表示タブ > マクロ のダイアログで「取り込み」を選んで実行します。
+#
+# templates/ の問い合わせ台帳にも「取り込み」があります。同じフォルダーで両方使うときは、
+# どちらかを別の名前(ファイル名と pyproject.toml の名前)にしてください。
+#
+# Linux のマクロはサンドボックスの中で動き、ネットワークに出られません。
+# そのときは、ターミナルのパネルなど自分のシェルから、このファイルを
+# python で直接実行してください(開いているブックにつないで動きます)。
 URL = "http://127.0.0.1:8765"
 
 import csv
@@ -643,15 +683,14 @@ import io
 import json
 import urllib.request
 
-# **開いている calc に繋ぎます。** `@取り込み` で呼ぶ手続きは別のプロセスで
-# 走るので、`s` や `b` は最初から入っていません(入っているのは
-# データ > Python の1行の欄だけです)
+# マクロは別のプロセスで動くので、`s` や `b` は最初から入っていません。
+# 開いているブックには Book.caller() でつなぎます。
 from officework import calc as xw
 
 
-def 取り込む():
-    b = xw.Book.attach()
-    s = b.active
+def main():
+    b = xw.Book.caller()
+    s = b.sheets.active
 
     orders = json.loads(
         urllib.request.urlopen(URL + "/orders", timeout=5).read().decode("utf-8"))
@@ -677,11 +716,12 @@ def 取り込む():
             n += 1
             lines += 1
     s["K2"].value = len(orders)
-    b.recalc()
+    b.app.calculate()
     print(f"{len(new)} 件({lines} 行)を取り込みました(累計 {len(orders)} 件)")
 
 
-取り込む()
+if __name__ == "__main__":
+    main()
 "#;
 
 /// 売上台帳 — ピボットの試し場。月×区分×品名の36行が詰まっていて、
@@ -732,7 +772,7 @@ fn uriage() -> Book {
 }
 
 fn main() {
-    std::fs::create_dir_all("sample").expect("sample/ が作れない");
+    std::fs::create_dir_all("sample").expect("cannot create sample/");
     save(&mitsumori(), "sample/見積書.xlsx");
     save(&seikyu(), "sample/請求書.xlsx");
     save(&suitou(), "sample/出納帳.xlsx");
@@ -740,7 +780,7 @@ fn main() {
     save(&chumon(), "sample/注文書.xlsx");
     save(&juchu(), "sample/受注台帳.xlsx");
     save(&uriage(), "sample/売上台帳.xlsx");
-    // 手続きはブックに載せない — 隣の .py として配る(据え付けは README)
+    // Macros are not stored in the book; they are shipped as .py files next to it.
     for (p, code) in [
         ("sample/更新.py", CHUMON_KOSHIN),
         ("sample/送信.py", CHUMON_SOSHIN),
@@ -756,7 +796,7 @@ fn main() {
         let (back, rep) = sheet::xlsx::read(f).expect("読めない");
         assert!(
             back.scripts.iter().all(|(n, _)| n.starts_with("関数")),
-            "{p}: 手続きがブックに残った(実行の起点になってしまう)"
+            "{p}: a macro was left in the book (it would become an entry point)"
         );
         assert!(rep.unsupported.is_empty(), "{p}: 読めないもの {:?}", rep.unsupported);
         println!("検め OK: {p}");

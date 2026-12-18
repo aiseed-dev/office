@@ -262,6 +262,7 @@ impl Writer {
             fd_box: Default::default(),
             native: false,
             odt_source: false,
+            new_md: false,
             doc_hint: None,
             shown_src: None,
             style_new: None,
@@ -1989,7 +1990,7 @@ impl Writer {
 
     /// A new untitled document made from a template (File > New from template). Unsaved
     /// changes stop it, as for File > New.
-    pub(crate) fn new_from_template(&mut self, p: PathBuf) {
+    pub fn new_from_template(&mut self, p: PathBuf) {
         if self.dirty {
             self.status = ui::t!("there_unsaved_changes_save").into();
             return;
@@ -2010,6 +2011,7 @@ impl Writer {
         self.locked_by = None;
         self.path = None;
         self.odt_source = false;
+        self.new_md = false;
         self.doc_hint = None;
         self.shown_src = None;
         self.encrypt_pw = None;
@@ -2073,27 +2075,36 @@ impl Writer {
     pub(crate) fn save_as(&mut self, cx: &mut Context<Self>) {
         let proposal = self.save_proposal();
         let docx_first = self.is_new_docx();
+        let md_first = self.is_new_md();
         let ask = cx.background_executor().spawn(async move {
             let mut d = rfd::FileDialog::new();
             if let Some((dir, name)) = proposal {
                 d = d.set_directory(dir).set_file_name(&name);
             } else if docx_first {
                 d = d.set_file_name(format!("{}.docx", ui::t!("untitled_document")));
+            } else if md_first {
+                d = d.set_file_name(format!("{}.md", ui::t!("untitled_document")));
             }
-            // A new Word document proposes .docx: its filter comes first
-            if docx_first {
+            // A new Word document proposes .docx and a new Markdown document .md: their filter
+            // comes first
+            if md_first {
+                d = d.add_filter("Markdown", &["md"]).add_filter(ui::t!("officework_document"), &["adoc"])
+                    .add_filter(ui::t!("word_document"), &["docx"]);
+            } else if docx_first {
                 d = d.add_filter(ui::t!("word_document"), &["docx"])
                     .add_filter(ui::t!("officework_document"), &["adoc"]);
             } else {
                 d = d.add_filter(ui::t!("officework_document"), &["adoc"])
                     .add_filter(ui::t!("word_document"), &["docx"]);
             }
-            d.add_filter(ui::t!("odt_document"), &["odt"])
+            d = d.add_filter(ui::t!("odt_document"), &["odt"])
                 // The template types, labelled as Euro-Office labels them in its Save as list
                 .add_filter("DOTX", &["dotx"])
-                .add_filter("OTT", &["ott"])
-                .add_filter("Markdown", &["md"])
-                .save_file()
+                .add_filter("OTT", &["ott"]);
+            if !md_first {
+                d = d.add_filter("Markdown", &["md"]);
+            }
+            d.save_file()
         });
         cx.spawn(async move |this, cx| {
             let r = ask.await;
@@ -2103,7 +2114,8 @@ impl Writer {
                         // **No extension typed keeps the kind being written.**
                         // An .adoc saved as a docx would burn its look into
                         // the text, and the text of an .adoc into paragraphs
-                        let is_md = this.path.as_ref().and_then(|q| q.extension()).is_some_and(|e| is_md_ext(&e.to_string_lossy()));
+                        let is_md = this.is_new_md()
+                            || this.path.as_ref().and_then(|q| q.extension()).is_some_and(|e| is_md_ext(&e.to_string_lossy()));
                         p.set_extension(if is_md {
                             "md"
                         } else if this.native || this.code.is_some() {
@@ -2379,6 +2391,7 @@ impl Writer {
             self.path = None;
             self.shown_src = Some(p.clone());
             self.dirty = false;
+            self.new_md = p.extension().and_then(|e| e.to_str()).is_some_and(is_md_ext);
             if ui::template::is_plain_text(&p) {
                 // The format was looked for beside the template; look again from the folder
                 // being worked in, where the new document will most likely be saved
@@ -2473,6 +2486,7 @@ impl Writer {
         }
         self.fl_tree.reveal(&p);
         self.odt_source = false;
+        self.new_md = false;
         self.doc_hint = None;
         self.shown_src = None;
         // HTML(JS なしの閲覧 — DESIGN「writer の HTML」)
@@ -4996,6 +5010,19 @@ impl Writer {
         self.path.is_none() && !self.native && self.code.is_none() && !self.odt_source
     }
 
+    /// A document that has no file yet and is a Markdown one (made by the Markdown tile of the
+    /// home page, or from an `.md` template): Save proposes `.md`
+    pub(crate) fn is_new_md(&self) -> bool {
+        self.path.is_none() && self.new_md
+    }
+
+    /// Makes this untitled document a Markdown one, as the Markdown tile of the home page does:
+    /// the same editor as for an `.adoc`, and the first Save proposes `.md`
+    pub fn make_md(&mut self) {
+        self.new_md = true;
+        self.dirty = false;
+    }
+
     /// Makes this untitled document a compatible (docx) one, as the Word document tile of the
     /// home page does: the same editor, not native, so the first Save proposes `.docx`
     pub fn make_docx(&mut self) {
@@ -5092,27 +5119,36 @@ impl Writer {
         }
         let proposal = self.save_proposal();
         let docx_first = self.is_new_docx();
+        let md_first = self.is_new_md();
         let ask = cx.background_executor().spawn(async move {
             let mut d = rfd::FileDialog::new();
             if let Some((dir, name)) = proposal {
                 d = d.set_directory(dir).set_file_name(&name);
             } else if docx_first {
                 d = d.set_file_name(format!("{}.docx", ui::t!("untitled_document")));
+            } else if md_first {
+                d = d.set_file_name(format!("{}.md", ui::t!("untitled_document")));
             }
-            // A new Word document proposes .docx: its filter comes first
-            if docx_first {
+            // A new Word document proposes .docx and a new Markdown document .md: their filter
+            // comes first
+            if md_first {
+                d = d.add_filter("Markdown", &["md"]).add_filter(ui::t!("officework_document"), &["adoc"])
+                    .add_filter(ui::t!("word_document"), &["docx"]);
+            } else if docx_first {
                 d = d.add_filter(ui::t!("word_document"), &["docx"])
                     .add_filter(ui::t!("officework_document"), &["adoc"]);
             } else {
                 d = d.add_filter(ui::t!("officework_document"), &["adoc"])
                     .add_filter(ui::t!("word_document"), &["docx"]);
             }
-            d.add_filter(ui::t!("odt_document"), &["odt"])
+            d = d.add_filter(ui::t!("odt_document"), &["odt"])
                 // The template types, labelled as Euro-Office labels them in its Save as list
                 .add_filter("DOTX", &["dotx"])
-                .add_filter("OTT", &["ott"])
-                .add_filter("Markdown", &["md"])
-                .save_file()
+                .add_filter("OTT", &["ott"]);
+            if !md_first {
+                d = d.add_filter("Markdown", &["md"]);
+            }
+            d.save_file()
         });
         cx.spawn(async move |this, cx| {
             let r = ask.await;

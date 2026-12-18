@@ -1742,7 +1742,7 @@
  "no_font_found_can": "No se encontró ninguna fuente que pueda mostrar este idioma",
  "nothing_skipped": "No se omitió nada",
  "skipped": "Omitido: {}",
- "formatting_defaults": "Formato predeterminado",
+ "formatting_defaults": "Cómo se decide la fuente",
  "font_not_installed_used": "La fuente \"{}\" no está instalada, por lo que se usa \"{}\"",
  "computers_defaults": "los valores predeterminados de este equipo",
  "not_read_used": "No se pudo leer {}, por lo que se usa {} ({})",
@@ -1755,9 +1755,9 @@
  "current_language_font_size": "El idioma actual es \"{}\". La fuente y el tamaño se pueden definir para cada idioma",
  "font_stored_document_open": "La fuente guardada en el documento que tiene abierto",
  "folder_4": "Esta carpeta",
- "account_computer": "Su cuenta en este equipo",
+ "account_computer": "Formatos compartidos de este equipo",
  "use_now": "En uso ahora",
- "choosing_font_makes_default": "Al elegir una fuente, se convierte en su predeterminada en este equipo (también se aplica a otras carpetas)",
+ "choosing_font_makes_default": "La fuente elegida se guarda en los formatos compartidos de este equipo. También se usa en los documentos de otras carpetas.",
  "choose_default_font_computer": "Elegir la fuente predeterminada de este equipo",
  "align_middle": "Alinear al medio",
  "python_functions": "Funciones de Python",
@@ -3278,7 +3278,6 @@
  "fmt_line_no_variant": "{} (sin variante para {})",
  "fmt_line_builtin": "Se usan los valores incluidos (sin variante para {})",
  "fmt_new_item": "Nuevo formato…",
- "fmt_text_view": "No se puede elegir el formato en la vista de texto. Cambie la línea \":書式:\" del principio.",
  "fmt_chosen": "El formato ahora es \"{}\"",
  "fmt_exists": "Esta carpeta ya tiene un formato llamado \"{}\"",
  "fmt_made": "Se creó el formato \"{}\" a partir de \"{}\" y se usa en este documento",
@@ -3294,5 +3293,8 @@
  "tpl_bad_name": "\"{}\" no puede ser el nombre de una plantilla",
  "tpl_exists": "{} ya existe. Use otro nombre.",
  "tpl_format_clash": "Los formatos compartidos ya tienen \"{}\" y no es el que usa este documento. Cambie a un formato con otro nombre y guarde.",
- "tpl_saved": "Se guardó la plantilla \"{}\" en {}"
+ "tpl_saved": "Se guardó la plantilla \"{}\" en {}",
+ "home_new_md": "Documento Markdown",
+ "home_templates": "Plantillas",
+ "home_blank_doc": "Documento en blanco"
 }

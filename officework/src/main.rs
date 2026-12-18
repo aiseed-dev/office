@@ -294,6 +294,9 @@ struct Office {
     /// when it is first opened and kept, so that the hits stay while it is closed
     search: Option<gpui::Entity<ui::foldersearch::FolderSearch>>,
     search_open: bool,
+    /// Whether the home page shows its Templates view (the left list's Templates) in place of
+    /// the New tiles and the recent files
+    home_templates: bool,
     /// 次に描くときに焦点を移すか(受け口には `Window` が無いため)
     move_focus: bool,
     /// **編集画面が変わったら描き直すための見張り**(統合の段8。2026-09-04)。
@@ -314,6 +317,7 @@ impl Office {
             files_open: false,
             search: None,
             search_open: false,
+            home_templates: false,
             recent: Vec::new(),
             listing: (Vec::new(), 0),
             move_focus: false,
@@ -425,6 +429,18 @@ impl Office {
         self.search_open = true;
     }
 
+    /// The templates of the Templates view: those of the text apps, then those of the
+    /// spreadsheet app, from the folder the home page lists and from the settings folder
+    fn template_tiles(&self) -> Vec<std::path::PathBuf> {
+        let mut all = ui::template::list(ui::template::TEXT, ui::template::PLAIN_TEXT, self.folder.as_deref());
+        for p in ui::template::list(ui::template::SHEET, &[], self.folder.as_deref()) {
+            if !all.contains(&p) {
+                all.push(p);
+            }
+        }
+        all
+    }
+
     /// What a press on the home page asks for.
     fn home_act(&mut self, act: ui::homepage::Act, cx: &mut Context<Self>) {
         use ui::homepage::Act;
@@ -432,6 +448,30 @@ impl Office {
             Act::NewDoc => {
                 let pane = Pane::Doc(doc_to_make(None, cx));
                 self.add_tab(pane, cx);
+            }
+            Act::NewMd => {
+                let d = doc_to_make(None, cx);
+                d.update(cx, |d, _| d.make_md());
+                self.add_tab(Pane::Doc(d), cx);
+            }
+            Act::ShowHome => self.home_templates = false,
+            Act::ShowTemplates => self.home_templates = true,
+            Act::Template(i) => {
+                if let Some(p) = self.template_tiles().get(i).cloned() {
+                    // The template opens as a new untitled document in a tab of its own
+                    let sheet = p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+                        ui::template::SHEET.iter().any(|x| e.eq_ignore_ascii_case(x))
+                    });
+                    if sheet {
+                        let t = table_to_make(None, cx);
+                        t.update(cx, |t, _| t.new_from_template(p));
+                        self.add_tab(Pane::Sheet(t), cx);
+                    } else {
+                        let d = doc_to_make(None, cx);
+                        d.update(cx, |d, _| d.new_from_template(p));
+                        self.add_tab(Pane::Doc(d), cx);
+                    }
+                }
             }
             Act::NewSheet => {
                 let pane = Pane::Sheet(table_to_make(None, cx));
@@ -1127,7 +1167,9 @@ impl Render for Office {
                     }
                     _ => None,
                 };
+                let templates = self.home_templates.then(|| self.template_tiles());
                 let data = ui::homepage::Data {
+                    templates: templates.as_deref(),
                     recent: &self.recent,
                     folder: self.folder.as_deref(),
                     entries: &self.listing.0,
@@ -1533,7 +1575,7 @@ mod tests {
         let office = fresh(cx);
         let entries = office.read_with(cx, |o, _| o.listing.0.len());
         assert!(entries >= 3, "the folder listing has {entries} entries");
-        let mut acts = vec![Act::NewDoc, Act::NewSheet, Act::NewDocx, Act::NewXlsx, Act::Recent(0), Act::FolderUp];
+        let mut acts = vec![Act::NewDoc, Act::NewMd, Act::ShowHome, Act::ShowTemplates, Act::NewSheet, Act::NewDocx, Act::NewXlsx, Act::Recent(0), Act::FolderUp];
         acts.extend((0..entries).map(Act::Entry));
         for act in acts {
             let office = fresh(cx);
@@ -1542,7 +1584,7 @@ mod tests {
             office.update(cx, |o, cx| o.home_act(act, cx));
             office.read_with(cx, |o, _| {
                 let opened = match act {
-                    Act::NewDoc | Act::NewDocx => o.tabs.len() == 1 && matches!(o.tabs[0], Pane::Doc(_)),
+                    Act::NewDoc | Act::NewMd | Act::NewDocx => o.tabs.len() == 1 && matches!(o.tabs[0], Pane::Doc(_)),
                     Act::NewSheet | Act::NewXlsx => o.tabs.len() == 1 && matches!(o.tabs[0], Pane::Sheet(_)),
                     Act::Recent(_) => o.tabs.len() == 1 && !o.home,
                     Act::Entry(_) if folder_entry => {
@@ -1552,10 +1594,59 @@ mod tests {
                     Act::FolderUp => o.tabs.is_empty() && o.home && o.folder.as_deref() == d.parent(),
                     // Native dialogs: not pressed here
                     Act::OpenLocal | Act::OpenFolder => true,
+                    Act::ShowHome => o.tabs.is_empty() && o.home && !o.home_templates,
+                    Act::ShowTemplates => o.tabs.is_empty() && o.home && o.home_templates,
+                    // Pressed in its own test (it needs templates)
+                    Act::Template(_) => true,
                     Act::ToggleFiles => o.files_open,
                     Act::ToggleSearch => o.search_open,
                 };
                 assert!(opened, "{act:?} did not do what it says (tabs {}, home {})", o.tabs.len(), o.home);
+            });
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The Templates view lists the templates of the folder's `テンプレート` folder (an `.adoc`
+    /// and an `.md` among them), and a press on one opens it as a new untitled document of its
+    /// own kind: an `.md` template is a Markdown document that saves as `.md`.
+    #[gpui::test]
+    fn a_template_of_the_home_page_opens_as_a_new_untitled_document(cx: &mut gpui::TestAppContext) {
+        use ui::homepage::Act;
+        let d = std::env::temp_dir().join(format!("jo-hometpl-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("テンプレート")).unwrap();
+        std::fs::write(d.join("テンプレート/通知.adoc"), "= 通知\n\n本文です。\n").unwrap();
+        std::fs::write(d.join("テンプレート/連絡.md"), "# 連絡\n\n本文です。\n").unwrap();
+        std::fs::write(d.join("memo.md"), "# メモ\n").unwrap();
+        let office = cx.update(|cx| {
+            cx.new(|cx| {
+                let mut o = Office::new(Start::Empty, cx);
+                o.folder = Some(d.clone());
+                o
+            })
+        });
+        let names = office.read_with(cx, |o, _| {
+            o.template_tiles().iter().map(|p| p.file_name().unwrap().to_string_lossy().to_string()).collect::<Vec<_>>()
+        });
+        assert!(names.contains(&"通知.adoc".to_string()) && names.contains(&"連絡.md".to_string()), "{names:?}");
+        assert!(!names.contains(&"memo.md".to_string()), "{names:?}");
+        for (k, name) in names.iter().enumerate() {
+            let office = cx.update(|cx| {
+                cx.new(|cx| {
+                    let mut o = Office::new(Start::Empty, cx);
+                    o.folder = Some(d.clone());
+                    o
+                })
+            });
+            office.update(cx, |o, cx| o.home_act(Act::Template(k), cx));
+            let md = name.ends_with(".md");
+            office.read_with(cx, |o, cx| {
+                assert!(o.tabs.len() == 1 && !o.home, "{name}");
+                let Pane::Doc(w) = &o.tabs[0] else { panic!("{name} is not a document") };
+                let w = w.read(cx);
+                assert!(w.opened_path().is_none(), "{name} has a path");
+                assert_eq!(w.is_new_markdown(), md, "{name}");
             });
         }
         let _ = std::fs::remove_dir_all(&d);
@@ -1680,6 +1771,7 @@ mod tests {
                 files_open: false,
                 search: None,
                 search_open: false,
+            home_templates: false,
                 recent: Vec::new(),
                 listing: (Vec::new(), 0),
                 move_focus: false,
@@ -1725,6 +1817,7 @@ mod tests {
                 files_open: false,
                 search: None,
                 search_open: false,
+            home_templates: false,
                 recent: Vec::new(),
                 listing: (Vec::new(), 0),
                 move_focus: false,

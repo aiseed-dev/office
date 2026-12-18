@@ -1742,7 +1742,7 @@
  "no_font_found_can": "Nessun tipo di carattere trovato in grado di visualizzare questa lingua",
  "nothing_skipped": "Non è stato ignorato nulla",
  "skipped": "Ignorato: {}",
- "formatting_defaults": "Formattazione predefinita",
+ "formatting_defaults": "Come viene scelto il carattere",
  "font_not_installed_used": "Il tipo di carattere \"{}\" non è installato, quindi viene usato \"{}\"",
  "computers_defaults": "impostazioni predefinite di questo computer",
  "not_read_used": "Impossibile leggere {}, quindi viene usato {} ({})",
@@ -1755,9 +1755,9 @@
  "current_language_font_size": "La lingua corrente è \"{}\". Tipo di carattere e dimensione si possono impostare per ciascuna lingua",
  "font_stored_document_open": "Il tipo di carattere memorizzato nel documento aperto",
  "folder_4": "Questa cartella",
- "account_computer": "Il tuo account su questo computer",
+ "account_computer": "Formati condivisi di questo PC",
  "use_now": "In uso ora",
- "choosing_font_makes_default": "Scegliendo un tipo di carattere diventa quello predefinito su questo computer (vale anche per le altre cartelle)",
+ "choosing_font_makes_default": "Il carattere scelto viene salvato nei formati condivisi di questo PC. Vale anche per i documenti delle altre cartelle.",
  "choose_default_font_computer": "Scegli il tipo di carattere predefinito per questo computer",
  "align_middle": "Allinea in mezzo",
  "python_functions": "Funzioni Python",
@@ -3278,7 +3278,6 @@
  "fmt_line_no_variant": "{} (nessuna variante per {})",
  "fmt_line_builtin": "Si usa il predefinito incluso (nessuna variante per {})",
  "fmt_new_item": "Nuovo formato…",
- "fmt_text_view": "Nella vista testo non si può scegliere il formato. Modificare la riga \":書式:\" all'inizio.",
  "fmt_chosen": "Il formato ora è \"{}\"",
  "fmt_exists": "Questa cartella ha già un formato di nome \"{}\"",
  "fmt_made": "Creato il formato \"{}\" da \"{}\" e usato per questo documento",
@@ -3294,5 +3293,8 @@
  "tpl_bad_name": "\"{}\" non può essere il nome di un modello",
  "tpl_exists": "{} esiste già. Usare un altro nome.",
  "tpl_format_clash": "I formati condivisi hanno già \"{}\" e non è quello usato da questo documento. Passare a un formato con un altro nome, poi salvare.",
- "tpl_saved": "Modello \"{}\" salvato in {}"
+ "tpl_saved": "Modello \"{}\" salvato in {}",
+ "home_new_md": "Documento Markdown",
+ "home_templates": "Modelli",
+ "home_blank_doc": "Documento vuoto"
 }

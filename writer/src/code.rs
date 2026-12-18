@@ -885,19 +885,24 @@ impl Writer {
     /// The right pane: the pages fitted to its width, one under another
     pub(crate) fn code_pane(&mut self, scale: f32, cx: &mut Context<Self>) -> gpui::AnyElement {
         let w_px = self.code_preview_w();
-        let view_h = self.view_h_px;
+        // The row that chooses the format sits above the pages of an .adoc
+        let bar = self.fmt_in_text().then(|| self.fmt_bar(cx));
+        let view_h = self.view_h_px - if bar.is_some() { 36.0 * self.ui_scale } else { 0.0 };
         let name = self
             .path
             .as_ref()
             .and_then(|p| p.file_name())
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_default();
+        let wrap = move |pane: gpui::Div| -> gpui::AnyElement {
+            div().flex_none().w(px(w_px)).h_full().flex().flex_col().bg(rgb(0x5A6068)).children(bar).child(pane).into_any_element()
+        };
         let Some(c) = self.code.as_mut() else { return div().into_any_element() };
         let origin = c.origin.clone();
         let mut pane = div()
-            .flex_none()
-            .w(px(w_px))
-            .h_full()
+            .flex_1()
+            .min_h(px(0.0))
+            .w_full()
             .relative()
             .overflow_hidden()
             .bg(rgb(0x5A6068))
@@ -930,7 +935,7 @@ impl Writer {
                 cx.notify();
             }));
         let Some(pv) = c.pages.clone() else {
-            return pane.child(div().p_4().text_color(rgb(0xFFFFFF)).child(ui::t!("code_pages_making"))).into_any_element();
+            return wrap(pane.child(div().p_4().text_color(rgb(0xFFFFFF)).child(ui::t!("code_pages_making"))));
         };
         // Fit the widest page to the pane, less a margin either side
         let widest = pv.pages.iter().map(|(l, _)| l.size_mm.map(|s| s.0).unwrap_or(pv.paper.0)).fold(pv.paper.0, f32::max);
@@ -1024,7 +1029,7 @@ impl Writer {
             }
             notes = notes.child(div().p_2().bg(rgb(0xEEF3F7)).text_color(rgb(0x2B4150)).child(row));
         }
-        pane.child(notes).into_any_element()
+        wrap(pane.child(notes))
     }
 }
 

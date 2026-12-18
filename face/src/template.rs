@@ -6,9 +6,9 @@
 //! format; only the declared type differs (ECMA-376 Part 1, 11.3 and 15.2.12 for the OOXML
 //! content types, ODF 1.3 Part 3, 3.1 for the template mimetypes).
 //!
-//! A plain `.adoc` kept in a `テンプレート` folder is a template too (DESIGN, "テンプレートと
+//! A plain `.adoc` or `.md` kept in a `テンプレート` folder is a template too (DESIGN, "テンプレートと
 //! 書式を分ける", 2026-12-14). It holds the content only and names the format it uses with
-//! `:書式: 名前`. It is listed for the text apps (`PLAIN_TEXT`) and only from a `テンプレート`
+//! `:書式: 名前` (`書式: 名前` in the front matter of an `.md`). It is listed for the text apps (`PLAIN_TEXT`) and only from a `テンプレート`
 //! folder, because an `.adoc` anywhere else is a document. This module is not the formats
 //! (`書式/名前.toml`, the look of the `.adoc` of a folder; see `typeset::theme`).
 
@@ -27,7 +27,7 @@ pub fn is_template(p: &Path) -> bool {
 }
 
 /// The extensions of a template that is a plain text file (kept in a `テンプレート` folder only)
-pub const PLAIN_TEXT: &[&str] = &["adoc"];
+pub const PLAIN_TEXT: &[&str] = &["adoc", "md"];
 
 /// The name of the folder that holds templates, in the folder being worked in and in the
 /// settings folder
@@ -78,7 +78,7 @@ pub fn list_in(exts: &[&str], plain: &[&str], folder: Option<&Path>, user: &Path
     out
 }
 
-/// Whether a template is a plain text one (an `.adoc`)
+/// Whether a template is a plain text one (an `.adoc` or an `.md`)
 pub fn is_plain_text(p: &Path) -> bool {
     p.extension().and_then(|e| e.to_str()).is_some_and(|e| PLAIN_TEXT.iter().any(|x| e.eq_ignore_ascii_case(x)))
 }
@@ -117,7 +117,7 @@ mod tests {
     }
 
     #[test]
-    fn an_adoc_is_a_template_only_in_a_template_folder() {
+    fn an_adoc_or_md_is_a_template_only_in_a_template_folder() {
         let base = std::env::temp_dir().join(format!("jo-template-adoc-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let (here, user) = (base.join("here"), base.join("user"));
@@ -127,16 +127,18 @@ mod tests {
         std::fs::write(here.join(FOLDER).join("通知.adoc"), "x").unwrap();
         std::fs::write(here.join(FOLDER).join("報告.dotx"), "x").unwrap();
         std::fs::write(user.join("共通.adoc"), "x").unwrap();
+        std::fs::write(here.join(FOLDER).join("連絡.md"), "x").unwrap();
+        std::fs::write(here.join("README.md"), "x").unwrap();
         let names = |plain: &[&str]| -> Vec<String> {
             list_in(TEXT, plain, Some(&here), &user)
                 .iter()
                 .map(|p| p.file_name().unwrap().to_string_lossy().to_string())
                 .collect()
         };
-        assert_eq!(names(PLAIN_TEXT), ["報告.dotx", "通知.adoc", "共通.adoc"]);
+        assert_eq!(names(PLAIN_TEXT), ["報告.dotx", "通知.adoc", "連絡.md", "共通.adoc"]);
         // A spreadsheet app lists no adoc
         assert_eq!(names(&[]), ["報告.dotx"]);
-        assert!(is_plain_text(Path::new("a.ADOC")) && !is_plain_text(Path::new("a.dotx")));
+        assert!(is_plain_text(Path::new("a.ADOC")) && is_plain_text(Path::new("a.md")) && !is_plain_text(Path::new("a.dotx")));
         let _ = std::fs::remove_dir_all(&base);
     }
 }

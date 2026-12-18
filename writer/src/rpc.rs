@@ -505,11 +505,8 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
             let Some(name) = o.str("name") else { return ops::err("name がありません") };
             let name = name.trim().to_string();
             let name = if name.is_empty() { crate::format_ui::STANDARD_NAME.to_string() } else { name };
-            if !w.native {
+            if !w.native && !w.fmt_in_text() {
                 return ops::err("書式を選べるのは adoc と md の文書だけです");
-            }
-            if w.code.is_some() {
-                return ops::err("テキスト表示では書式を選べません");
             }
             w.fmt_choose(&name);
             ok("")

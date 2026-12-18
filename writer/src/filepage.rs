@@ -274,10 +274,10 @@ impl Writer {
                 let value = value.unwrap_or_else(|| ui::t!("not_specified").to_string());
                 div().flex().flex_col().gap_1().pb_2()
                     .child(div().flex().flex_row().items_center().gap_2()
-                        .child(div().w(px(us * 120.0)).text_color(th_status)
+                        .child(div().w(px(us * 176.0)).text_color(th_status)
                             .child(SharedString::from(name.to_string())))
                         .child(div().child(SharedString::from(value))))
-                    .child(div().pl(px(us * 120.0)).text_size(px(us * 10.0))
+                    .child(div().pl(px(us * 176.0)).text_size(px(us * 10.0))
                         .text_color(th_status)
                         .child(SharedString::from(
                             place.unwrap_or_else(|| ui::t!("not_created_yet").to_string()))))
@@ -312,7 +312,7 @@ impl Writer {
                 .child(div().h(px(us * 8.0)))
                 // **いま実際に使っている書体と大きさ**。3段を重ねた結果です
                 .child(div().flex().flex_row().items_center().gap_2()
-                    .child(div().w(px(us * 120.0)).text_color(th_status)
+                    .child(div().w(px(us * 176.0)).text_color(th_status)
                         .child(ui::t!("use_now")))
                     .child(div().font_weight(gpui::FontWeight::BOLD)
                         .child(SharedString::from(format!(

@@ -834,7 +834,7 @@ impl Writer {
                 // **The format in use** is the first row: it is the one place that says
                 // which format the look of this document comes from, and it changes it
                 let look_fmt = self.rp_look(dk);
-                d = d.child(self.fmt_row(cx, &look_fmt));
+                d = d.child(self.fmt_row(cx, &look_fmt, true));
                 let wearing = para
                     .as_ref()
                     .and_then(|p| {

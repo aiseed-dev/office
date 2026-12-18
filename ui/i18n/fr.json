@@ -1742,7 +1742,7 @@
  "no_font_found_can": "Aucune police pouvant afficher cette langue n'a été trouvée",
  "nothing_skipped": "Rien n'a été ignoré",
  "skipped": "Ignoré : {}",
- "formatting_defaults": "Mise en forme par défaut",
+ "formatting_defaults": "Comment la police est déterminée",
  "font_not_installed_used": "La police « {} » n'est pas installée, « {} » est utilisée à la place",
  "computers_defaults": "les valeurs par défaut de cet ordinateur",
  "not_read_used": "Impossible de lire {}, {} est utilisé ({})",
@@ -1755,9 +1755,9 @@
  "current_language_font_size": "La langue actuelle est « {} ». La police et la taille peuvent être définies par langue",
  "font_stored_document_open": "La police enregistrée dans le document ouvert",
  "folder_4": "Ce dossier",
- "account_computer": "Votre compte sur cet ordinateur",
+ "account_computer": "Formats partagés de ce PC",
  "use_now": "Utilisée actuellement",
- "choosing_font_makes_default": "Choisir une police en fait votre police par défaut sur cet ordinateur (elle s'applique aussi aux autres dossiers)",
+ "choosing_font_makes_default": "La police choisie est enregistrée dans les formats partagés de ce PC. Elle sert aussi pour les documents des autres dossiers.",
  "choose_default_font_computer": "Choisir la police par défaut de cet ordinateur",
  "align_middle": "Aligner au centre",
  "python_functions": "Fonctions Python",
@@ -3278,7 +3278,6 @@
  "fmt_line_no_variant": "{} (pas de variante pour {})",
  "fmt_line_builtin": "Les valeurs par défaut incluses sont utilisées (pas de variante pour {})",
  "fmt_new_item": "Nouveau format…",
- "fmt_text_view": "Le format ne peut pas être choisi dans l'affichage texte. Modifiez la ligne « :書式: » au début.",
  "fmt_chosen": "Le format est maintenant « {} »",
  "fmt_exists": "Ce dossier a déjà un format nommé « {} »",
  "fmt_made": "Format « {} » créé à partir de « {} » et utilisé pour ce document",
@@ -3294,5 +3293,8 @@
  "tpl_bad_name": "« {} » ne peut pas être le nom d'un modèle",
  "tpl_exists": "{} existe déjà. Choisissez un autre nom.",
  "tpl_format_clash": "Les formats partagés ont déjà « {} », et ce n'est pas celui de ce document. Passez à un format d'un autre nom, puis enregistrez.",
- "tpl_saved": "Modèle « {} » enregistré dans {}"
+ "tpl_saved": "Modèle « {} » enregistré dans {}",
+ "home_new_md": "Document Markdown",
+ "home_templates": "Modèles",
+ "home_blank_doc": "Document vide"
 }
