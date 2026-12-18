@@ -607,7 +607,7 @@ fn build(doc: &Document) -> (String, Ctx) {
     let mut list: Vec<ListKind> = Vec::new();
     // ラベル付きリスト(`dl`)の途中か
     let mut in_dl = false;
-    // コードの塊(`pre`)の途中か
+    // コードブロック(`pre`)の途中か
     let mut in_pre = false;
     // **いま開いている塊の種類。** `----` はコード、`....` は字のまま、
     // `====` は例、`****` は傍注、`--` は入れ物です。
@@ -790,13 +790,13 @@ fn build(doc: &Document) -> (String, Ctx) {
             o.push_str(if toc_line { "<nav class=\"toc\">\n" } else { "</nav>\n" });
             in_toc = toc_line;
         }
-        // **コードの塊は `pre` にします**(2026-08-18)。
+        // **コードブロックは `pre` にします**(2026-08-18)。
         // `----` と `[source,python]` の行は、ここからここまでがコードだと
         // いう印です。文章ではないので、ページには出しません
         let name = p.style_id.as_deref();
-        // **塊の区切りを見て、種類を覚えます。** 中身の段落は種類を
+        // **ブロックの区切りを見て、種類を覚えます。** 中身の段落は種類を
         // 持たないので、開いた印のほうから決めるしかありません
-        if name == Some("塊の区切り") && block.is_none() {
+        if name == Some("ブロックの区切り") && block.is_none() {
             let mark: String = p.runs.iter().map(|r| r.text.as_str()).collect();
             block = Some(match mark.trim() {
                 "...." => "literal",
@@ -808,8 +808,8 @@ fn build(doc: &Document) -> (String, Ctx) {
             });
         }
         if name.is_some_and(crate::adoc::is_block_inner) {
-            // 覚え書きの塊は Web にも出しません
-            if name == Some("覚え書きの塊") {
+            // 覚え書きのブロックは Web にも出しません
+            if name == Some("覚え書きのブロック") {
                 continue;
             }
             close(&mut o, &mut list);
@@ -829,7 +829,7 @@ fn build(doc: &Document) -> (String, Ctx) {
             } else {
                 o.push_str(if inner_is_para(block) { "</p>\n<p>" } else { "\n" });
             }
-            // **そのまま通す塊だけは逃がしません。** 生の HTML を書く
+            // **そのまま通すブロックだけは逃がしません。** 生の HTML を書く
             // ための塊なので、逃がすと役に立ちません
             if block == Some("pass") {
                 o.push_str(&text);
@@ -845,8 +845,8 @@ fn build(doc: &Document) -> (String, Ctx) {
             next_block_mark = None;
             next_lang = None;
         }
-        // **塊の題は title の div です**(本家と同じ class)。字は `.` を取った題
-        if name == Some("塊の題") {
+        // **ブロックの題は title の div です**(本家と同じ class)。字は `.` を取った題
+        if name == Some("ブロックの題") {
             close(&mut o, &mut list);
             if in_dl {
                 o.push_str("</dl>\n");
@@ -917,7 +917,7 @@ fn build(doc: &Document) -> (String, Ctx) {
             }
             continue;
         }
-        if name == Some("塊の区切り") || name == Some("一覧の続き") {
+        if name == Some("ブロックの区切り") || name == Some("一覧の続き") {
             continue;
         }
         // **ラベル付きリスト**(`項目:: 値`)は `dl` / `dt` / `dd` に。

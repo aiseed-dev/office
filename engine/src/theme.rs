@@ -207,6 +207,7 @@ impl Default for Submit {
 impl Theme {
     /// 名前でスタイルを引く
     pub fn style(&self, name: &str) -> Option<&StyleDef> {
+        let name = crate::doc::canonical_style_name(name);
         self.styles.iter().find(|s| s.name == name)
     }
 
@@ -397,58 +398,58 @@ pub const DEFAULT_TOML: &str = r#"# aiseed office の既定のテンプレート
 太字 = true
 背景色 = "FFF6E0"
 
-[スタイル.塊の区切り]
+[スタイル.ブロックの区切り]
 色 = "8A8A8A"
 
-[スタイル.塊の中]
+[スタイル.ブロックの中]
 書体 = "Noto Sans Mono CJK JP"
 
 # 塊の種類ごとの見た目(2026-09-03)。名前は読み手が付けます
-[スタイル.コードの塊]
+[スタイル.コードブロック]
 書体 = "Noto Sans Mono CJK JP"
 背景色 = "F4F6F8"
 
-[スタイル.字のまま出す塊]
+[スタイル.字のまま出すブロック]
 書体 = "Noto Sans Mono CJK JP"
 
 # 字下げの段落(頭が空白の段落。字のまま組む物)
 [スタイル.字下げ]
 書体 = "Noto Sans Mono CJK JP"
 
-[スタイル.そのまま通す塊]
+[スタイル.そのまま通すブロック]
 書体 = "Noto Sans Mono CJK JP"
 色 = "8A8A8A"
 
-[スタイル.例の塊]
+[スタイル.例のブロック]
 背景色 = "FBFBF3"
 
-[スタイル.傍注の塊]
+[スタイル.サイドバー]
 背景色 = "EEF3F6"
 
-[スタイル.詩の塊]
+[スタイル.詩のブロック]
 斜体 = true
 
-[スタイル.註記の塊]
+[スタイル.註記のブロック]
 背景色 = "FFF6E0"
 
-[スタイル.ヒントの塊]
+[スタイル.ヒントのブロック]
 背景色 = "E8F6EC"
 
-[スタイル.重要の塊]
+[スタイル.重要のブロック]
 背景色 = "FFF0F0"
 
-[スタイル.警告の塊]
+[スタイル.警告のブロック]
 色 = "9C2B2B"
 背景色 = "FFF0F0"
 
-[スタイル.注意の塊]
+[スタイル.注意のブロック]
 背景色 = "FFF6E0"
 
-# 行の中の等幅(`字`)。塊の中と同じ書体にします
+# 行の中の等幅(`字`)。ブロックの中と同じ書体にします
 [スタイル.等幅]
 書体 = "Noto Sans Mono CJK JP"
 
-[スタイル.塊の題]
+[スタイル.ブロックの題]
 太字 = true
 色 = "444444"
 
@@ -1215,7 +1216,7 @@ pub fn parse(src: &str) -> Result<Theme, String> {
                 .strip_prefix("スタイル.")
                 .or_else(|| name.strip_prefix("style."))
             {
-                th.styles.push(StyleDef { name: sn.trim().to_string(), ..Default::default() });
+                th.styles.push(StyleDef { name: crate::doc::canonical_style_name(sn.trim()).to_string(), ..Default::default() });
                 Sec::Style(th.styles.len() - 1)
             } else if let Some(fname) = name
                 .strip_prefix("様式.")
@@ -3605,5 +3606,24 @@ mod tests {
         assert_eq!(sizes[1], None, "本文に大きさが焼き付いた");
         assert_eq!(th2.size_pt, Some(10.5), "本文の大きさが戻らない");
         std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    /// Style names renamed on 2026-12-18 (塊 -> ブロック): a format that still uses an old name
+    /// gives the same look to the new name, and a paragraph that still carries an old name is
+    /// found by the new one.
+    #[test]
+    fn old_block_style_names_are_still_read() {
+        let th = parse("[スタイル.コードの塊]\n背景色 = \"112233\"\n\n[スタイル.塊の題]\n太字 = true\n").expect("parse");
+        let code = th.style("コードブロック").expect("the new name finds the old section");
+        assert_eq!(code.name, "コードブロック");
+        assert_eq!(code.shade.as_deref(), Some("112233"));
+        assert!(th.style("コードの塊").is_some(), "an old name still finds it");
+        assert!(th.style("ブロックの題").is_some());
+        for (old, new) in crate::doc::OLD_STYLE_NAMES {
+            assert_eq!(crate::doc::canonical_style_name(old), *new);
+            assert_eq!(crate::doc::canonical_style_name(new), *new);
+        }
+        // The default format writes the new names only
+        assert!(default_theme().styles.iter().all(|s| !s.name.contains('塊')));
     }
 }

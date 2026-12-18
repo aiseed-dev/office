@@ -15,7 +15,7 @@ You can choose from the following.
 
 None (なし), Body (本文), Title (表題), Heading 1 to Heading 5 (見出し1〜見出し5),
 Quote (引用), Note (註記), Tip (ヒント), Important (重要), Warning (警告), Caution (注意),
-Block separator (塊の区切り), Block inside (塊の中), Monospace (等幅), Block title (塊の題),
+Block separator (ブロックの区切り), Block inside (ブロックの中), Monospace (等幅), Block title (ブロックの題),
 Description list (説明のリスト), Include (取り込み), Check (チェック), Attribute line (指定の行),
 Horizontal rule (横の区切り線), Memo (覚え書き)
 

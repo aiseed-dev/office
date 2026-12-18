@@ -25,7 +25,7 @@
 //! # 扱わない書き方は帳簿に出す
 //!
 //! 本家の AsciiDoc には、うちが扱わない書き方がたくさんあります(註記・
-//! コードの塊・取り込み・属性の参照など)。それらは**字としては本文に残り、
+//! コードブロック・取り込み・属性の参照など)。それらは**字としては本文に残り、
 //! 意味は落ちます**。[`parse_full`] が落ちた物の一覧を返し、writer が画面に
 //! 出します。**2026-08-18 まで黙って化けていました** — この註の上のほうに
 //! 「知らない書き方は Err で言う」と書いてありましたが、8つ試して8つとも
@@ -1761,11 +1761,11 @@ fn page_attr_line(pg: &crate::PageSetup) -> String {
 fn vendor_only_syntax(l: &str) -> Option<(&'static str, &'static str)> {
     let t = l.trim_end();
     let ts = t.trim_start();
-    // 塊の区切り(DELIMITED_BLOCKS)。**うちが意味を知っている物は除く** —
+    // ブロックの区切り(DELIMITED_BLOCKS)。**うちが意味を知っている物は除く** —
     // 引用(____)と表(|===)は編集できます
     for (mark, name) in DELIMITED {
         if is_delim(t, mark) {
-            return Some((name, "塊の区切り"));
+            return Some((name, "ブロックの区切り"));
         }
     }
     // 横の区切り線。改ページ(<<<)はうちが扱うので除く
@@ -1797,7 +1797,7 @@ fn vendor_only_syntax(l: &str) -> Option<(&'static str, &'static str)> {
     if ts == ">" || ts.starts_with("> ") {
         return Some(("引用の行(>)", "引用の行"));
     }
-    // コールアウトの一覧(`<1> 説明`)。コードの塊の後ろに並ぶ。行ごとに原文のまま
+    // コールアウトの一覧(`<1> 説明`)。コードブロックの後ろに並ぶ。行ごとに原文のまま
     if ts.starts_with('<') {
         if let Some(rest) = ts.strip_prefix('<').and_then(|r| r.split_once('>')) {
             let (num, after) = rest;
@@ -1806,9 +1806,9 @@ fn vendor_only_syntax(l: &str) -> Option<(&'static str, &'static str)> {
             }
         }
     }
-    // 塊の題(.題)。箇条書きの `. ` とは違う
+    // ブロックの題(.題)。箇条書きの `. ` とは違う
     if ts.starts_with('.') && !ts.starts_with(". ") && ts.len() > 1 && !ts.starts_with("..") {
-        return Some(("塊の題(.題)", "塊の題"));
+        return Some(("ブロックの題(.題)", "ブロックの題"));
     }
     // **塊の指定の行**(`[source,python]` `[cols="1,3"]` `[quote, 誰]` など)。
     // 次の塊に掛かる行なので、**続きの行と離してはいけません**。前は普通の
@@ -1854,9 +1854,9 @@ const ADMON_STYLE: &[&str] = &["註記", "ヒント", "重要", "警告", "注�
 /// 見た目(等幅・背景・出さない)を決められるようにします(2026-09-03)。
 /// 書くときはどれも字のまま1行で返します(印は付けません)
 const BLOCK_INNER: &[&str] = &[
-    "塊の中", "コードの塊", "字のまま出す塊", "例の塊", "傍注の塊", "覚え書きの塊",
-    "そのまま通す塊", "詩の塊",
-    "註記の塊", "ヒントの塊", "重要の塊", "警告の塊", "注意の塊",
+    "ブロックの中", "コードブロック", "字のまま出すブロック", "例のブロック", "サイドバー", "覚え書きのブロック",
+    "そのまま通すブロック", "詩のブロック",
+    "註記のブロック", "ヒントのブロック", "重要のブロック", "警告のブロック", "注意のブロック",
 ];
 
 /// 塊の中身の段落か(書くときは字のまま返す)
@@ -1866,12 +1866,12 @@ pub fn is_block_inner(name: &str) -> bool {
 
 /// 画面と紙で**等幅**にする塊
 pub fn is_mono_block(name: &str) -> bool {
-    matches!(name, "塊の中" | "コードの塊" | "字のまま出す塊" | "そのまま通す塊" | "字下げ")
+    matches!(name, "ブロックの中" | "コードブロック" | "字のまま出すブロック" | "そのまま通すブロック" | "字下げ")
 }
 
 /// 画面と紙に**出さない**行(覚え書き)
 pub fn is_hidden_block(name: &str) -> bool {
-    matches!(name, "覚え書きの塊" | "覚え書き")
+    matches!(name, "覚え書きのブロック" | "覚え書き")
 }
 
 /// 塊の中身のスタイル名を、区切りの印と直前の指定の行(`[source,python]`
@@ -1881,24 +1881,24 @@ fn block_inner_style(mark: &str, spec: Option<&str>) -> &'static str {
     let first = spec.as_deref().and_then(|s| s.split(',').next()).map(|s| s.trim().to_string());
     if let Some(f) = first.as_deref() {
         if let Some(i) = ADMONITION.iter().position(|m| m.trim_end_matches(':') == f) {
-            return ["註記の塊", "ヒントの塊", "重要の塊", "警告の塊", "注意の塊"][i];
+            return ["註記のブロック", "ヒントのブロック", "重要のブロック", "警告のブロック", "注意のブロック"][i];
         }
         match f {
-            "verse" => return "詩の塊",
-            "literal" => return "字のまま出す塊",
-            "source" | "listing" => return "コードの塊",
+            "verse" => return "詩のブロック",
+            "literal" => return "字のまま出すブロック",
+            "source" | "listing" => return "コードブロック",
             _ => {}
         }
     }
     match mark.chars().next().unwrap_or(' ') {
-        '-' if mark.trim() == "--" => "塊の中",
-        '-' | '`' => "コードの塊",
-        '.' => "字のまま出す塊",
-        '=' => "例の塊",
-        '*' => "傍注の塊",
-        '/' => "覚え書きの塊",
-        '+' => "そのまま通す塊",
-        _ => "塊の中",
+        '-' if mark.trim() == "--" => "ブロックの中",
+        '-' | '`' => "コードブロック",
+        '.' => "字のまま出すブロック",
+        '=' => "例のブロック",
+        '*' => "サイドバー",
+        '/' => "覚え書きのブロック",
+        '+' => "そのまま通すブロック",
+        _ => "ブロックの中",
     }
 }
 
@@ -2023,22 +2023,22 @@ fn admon_mark(name: &str) -> Option<&'static str> {
     ADMON_STYLE.iter().position(|n| *n == name).map(|i| ADMONITION[i])
 }
 
-/// 塊の区切り(asciidoctor の `DELIMITED_BLOCKS`)。**うちが意味を知っている
+/// ブロックの区切り(asciidoctor の `DELIMITED_BLOCKS`)。**うちが意味を知っている
 /// `____`(引用)と `|===`(表)は入れません。**
 ///
 /// 表は `docs/design/asciidoctor-syntax.json` に写してあり、
 /// `tools/adoc_syntax_check.py` が本家の表とずれていないか見ます
 /// (2026-08-18 発注者「表示については、こちらからとりこんだら」)。
 const DELIMITED: &[(&str, &str)] = &[
-    ("----", "コードの塊(----)"),
-    ("....", "字のまま出す塊(....)"),
-    ("====", "例の塊(====)"),
-    ("****", "傍注の塊(****)"),
-    ("++++", "そのまま通す塊(++++)"),
-    ("////", "覚え書きの塊(////)"),
-    ("~~~~", "開いた塊(~~~~)"),
-    ("--", "開いた塊(--)"),
-    ("```", "コードの塊(```)"),
+    ("----", "コードブロック(----)"),
+    ("....", "字のまま出すブロック(....)"),
+    ("====", "例のブロック(====)"),
+    ("****", "サイドバー(****)"),
+    ("++++", "そのまま通すブロック(++++)"),
+    ("////", "覚え書きのブロック(////)"),
+    ("~~~~", "オープンブロック(~~~~)"),
+    ("--", "オープンブロック(--)"),
+    ("```", "コードブロック(```)"),
     (",===", "表(,===)"),
     (":===", "表(:===)"),
     ("!===", "表(!===)"),
@@ -2194,7 +2194,7 @@ fn is_doc_title(l: &str) -> bool {
 
 /// 字を文書ごとに切る。
 ///
-/// **塊の中の `= ` では切りません。** 例の塊(`====`)や字のまま出す塊
+/// **塊の中の `= ` では切りません。** 例のブロック(`====`)や字のまま出すブロック
 /// (`....`)、表(`|===`)の中に `= 題` と書いてあっても、それは中身です。
 fn split_docs(src: &str) -> Vec<String> {
     let lines: Vec<&str> = src.split('\n').collect();
@@ -2516,7 +2516,7 @@ fn parse_with_ledger(src: &str) -> Result<(Document, Ledger), String> {
         // 1つの節になり、ここから先は新しい用紙です。次の行が `<<<` なら
         // 改ページし、無ければ続き(continuous)の節です
         // **一覧の項目の直後(空行なし)の `.題` `:名前: 値` `== 見出し` は、項目の字の続き**
-        // (本家の作法。2026-09-03)。塊の題や属性や見出しとして読みません
+        // (本家の作法。2026-09-03)。ブロックの題や属性や見出しとして読みません
         let folds_into_item = prev_is_body
             && prev_is_list_item
             && (l.starts_with('.') && !l.starts_with(". ") && !is_bullet(l, '.').is_some()
@@ -2550,10 +2550,10 @@ fn parse_with_ledger(src: &str) -> Result<(Document, Ledger), String> {
         }
         if let Some((what, role)) = vendor_only_syntax(l) {
             // **種類が分かる塊は帳簿に載せません**(2026-09-03)。コード・字のまま・
-            // 例・傍注・覚え書き・そのまま通す塊は中身に種類の名前が付き、画面と
-            // 紙と Web で種類どおりに出ます。開いた塊(`--` `~~~~`)と表の別記法は
+            // 例・傍注・覚え書き・そのまま通すブロックは中身に種類の名前が付き、画面と
+            // 紙と Web で種類どおりに出ます。オープンブロック(`--` `~~~~`)と表の別記法は
             // まだ中身を読まないので載せたままです
-            let wakaru = role == "塊の区切り" && !what.starts_with("開いた塊") && !what.starts_with("表(");
+            let wakaru = role == "ブロックの区切り" && !what.starts_with("オープンブロック") && !what.starts_with("表(");
             if !wakaru {
                 ledger.entry(what).or_default().push(file_line(ln));
             }
@@ -2567,13 +2567,13 @@ fn parse_with_ledger(src: &str) -> Result<(Document, Ledger), String> {
                 // **一覧の中に来る行は、前の空行の数と錨も原文に含めます。**
                 // 空行の数は本家にとって意味(どの項目に付くか・一覧が切れるか)
                 // なので、書き戻しで数を保ちます(2026-09-03)
-                // `[.名前]` の直後に原文のままの行(塊の区切り・横の区切り線など)が
+                // `[.名前]` の直後に原文のままの行(ブロックの区切り・横の区切り線など)が
                 // 来たら、その名前は指定の行として原文のまま戻す(段落のスタイルと
                 // しては付ける先が無い。2026-09-03)
-                // ただし塊の題(`.題`)の前の役割と錨は、題の後ろの表や塊の物なので
+                // ただしブロックの題(`.題`)の前の役割と錨は、題の後ろの表や塊の物なので
                 // 消費しない(`[.tables]` `.売上台帳` `|===` の並び)
                 // `[cols=...]` also belongs to the table below (`[.shapes]` `.name` `[cols]` `|===`)
-                if role != "塊の題" && !(role == "指定の行" && cols_of(l).is_some()) {
+                if role != "ブロックの題" && !(role == "指定の行" && cols_of(l).is_some()) {
                     push_pending_style(&mut doc, &mut pending_style, &mut style_blank);
                 }
                 let keeps_blanks = matches!(role, "覚え書き" | "コールアウト" | "指定の行" | "条件" | "取り込み" | "引用の作者");
@@ -2586,7 +2586,7 @@ fn parse_with_ledger(src: &str) -> Result<(Document, Ledger), String> {
                 } else {
                     String::new()
                 };
-                if role != "塊の題" {
+                if role != "ブロックの題" {
                     for bm in pending_bookmarks.drain(..) {
                         lead.push_str(&format!("[[{bm}]]\n"));
                     }
@@ -2598,8 +2598,8 @@ fn parse_with_ledger(src: &str) -> Result<(Document, Ledger), String> {
                         raw_adoc: Some(format!("{lead}{}", if blank_line { format!("{l}\n") } else { l.to_string() })),
                         ..Default::default()
                     };
-                    // 塊の題は先頭の `.` を取った字で見せます(原文は raw_adoc)
-                    let shown = if role == "塊の題" { l.trim_start().trim_start_matches('.').to_string() } else { l.to_string() };
+                    // ブロックの題は先頭の `.` を取った字で見せます(原文は raw_adoc)
+                    let shown = if role == "ブロックの題" { l.trim_start().trim_start_matches('.').to_string() } else { l.to_string() };
                     if role == "横の区切り線" {
                         // A rule is drawn as a line under an empty paragraph (screen and paper
                         // alike); the source line stays in `raw_adoc`, which is what is written back
@@ -2621,7 +2621,7 @@ fn parse_with_ledger(src: &str) -> Result<(Document, Ledger), String> {
                 // 区切りの塊(`----` など)は**閉じるまでまるごと**持ち越す
                 prev_is_body = false; // 原文のままの行に続きを繋がない
                 prev_is_desc_list = false;
-                if role == "塊の区切り" {
+                if role == "ブロックの区切り" {
                     let mark = l.trim_end().to_string();
                     // 中身のスタイル名。直前の指定の行(`[source,python]` など)は
                     // 今しがた raw() が押した区切りの1つ前に居ます
@@ -2639,7 +2639,7 @@ fn parse_with_ledger(src: &str) -> Result<(Document, Ledger), String> {
                             let blank_line = empty(&mut lines);
                             let mut q = Paragraph {
                                 line_spacing: 1.0,
-                                style_id: Some("塊の区切り".to_string()),
+                                style_id: Some("ブロックの区切り".to_string()),
                                 raw_adoc: Some(if blank_line {
                                     format!("{}\n", l2.trim_end())
                                 } else {
@@ -2827,7 +2827,7 @@ fn parse_with_ledger(src: &str) -> Result<(Document, Ledger), String> {
             // **直前の `.題` も表の物です**(2026-08-18)。表の名前になるので、
             // 原文のまま持ち越すのをやめて表に入れます
             if let Some(Block::Para(prev)) = doc.blocks.last() {
-                if prev.style_id.as_deref() == Some("塊の題") {
+                if prev.style_id.as_deref() == Some("ブロックの題") {
                     // 字は `.` を取った題そのもの(2026-09-03。前は原文の字だった)
                     let title: String = prev.runs.iter().map(|r| r.text.as_str()).collect();
                     if !title.trim().is_empty() {
@@ -2836,10 +2836,10 @@ fn parse_with_ledger(src: &str) -> Result<(Document, Ledger), String> {
                         doc.blocks.pop();
                         // **読めたので帳簿から下げます。** 表の題は取り込んだ
                         // ので、「読めなかった」と言うと嘘になります
-                        if let Some(n) = ledger.get_mut("塊の題(.題)") {
+                        if let Some(n) = ledger.get_mut("ブロックの題(.題)") {
                             n.pop();
                             if n.is_empty() {
-                                ledger.remove("塊の題(.題)");
+                                ledger.remove("ブロックの題(.題)");
                             }
                         }
                     }
@@ -2863,15 +2863,15 @@ fn parse_with_ledger(src: &str) -> Result<(Document, Ledger), String> {
                 ..Default::default()
             };
             if let Some(Block::Para(prev)) = doc.blocks.last() {
-                if prev.style_id.as_deref() == Some("塊の題") {
+                if prev.style_id.as_deref() == Some("ブロックの題") {
                     let title: String = prev.runs.iter().map(|r| r.text.as_str()).collect();
                     if !title.trim().is_empty() {
                         t.title = Some(title.trim().to_string());
                         doc.blocks.pop();
-                        if let Some(n) = ledger.get_mut("塊の題(.題)") {
+                        if let Some(n) = ledger.get_mut("ブロックの題(.題)") {
                             n.pop();
                             if n.is_empty() {
-                                ledger.remove("塊の題(.題)");
+                                ledger.remove("ブロックの題(.題)");
                             }
                         }
                     }
@@ -4061,10 +4061,10 @@ mod tests {
         assert_eq!(t.title.as_deref(), Some("売上台帳"));
         assert!(t.header_row, "見出しの行が落ちた");
         // **取り込んだので帳簿には出さない**(出すと嘘になる)
-        assert!(!ledger.iter().any(|x| x.contains("塊の題")), "{ledger:?}");
+        assert!(!ledger.iter().any(|x| x.contains("ブロックの題")), "{ledger:?}");
         // 表と関係のない `.題` は、いままでどおり原文のまま持ち越す
         let (_, ledger2) = parse_full(".ただの題\n\n本文。\n").expect("読めない");
-        assert!(ledger2.iter().any(|x| x.contains("塊の題")), "{ledger2:?}");
+        assert!(ledger2.iter().any(|x| x.contains("ブロックの題")), "{ledger2:?}");
     }
 
     #[test]
@@ -4090,26 +4090,26 @@ mod tests {
             .map(|p| (p.style_id.clone().unwrap(), p.runs[0].text.clone()))
             .collect();
         assert_eq!(kinds, vec![
-            ("コードの塊".to_string(), "print(1)".to_string()),
-            ("字のまま出す塊".to_string(), "そのまま".to_string()),
-            ("註記の塊".to_string(), "註記の中".to_string()),
-            ("例の塊".to_string(), "例の中".to_string()),
-            ("傍注の塊".to_string(), "傍注の中".to_string()),
-            ("覚え書きの塊".to_string(), "見えない".to_string()),
-            ("詩の塊".to_string(), "詩の行".to_string()),
-            ("そのまま通す塊".to_string(), "<b>生</b>".to_string()),
+            ("コードブロック".to_string(), "print(1)".to_string()),
+            ("字のまま出すブロック".to_string(), "そのまま".to_string()),
+            ("註記のブロック".to_string(), "註記の中".to_string()),
+            ("例のブロック".to_string(), "例の中".to_string()),
+            ("サイドバー".to_string(), "傍注の中".to_string()),
+            ("覚え書きのブロック".to_string(), "見えない".to_string()),
+            ("詩のブロック".to_string(), "詩の行".to_string()),
+            ("そのまま通すブロック".to_string(), "<b>生</b>".to_string()),
         ]);
         assert_eq!(write(&d), src, "往復で変わった");
-        assert!(is_mono_block("コードの塊") && is_hidden_block("覚え書きの塊"));
+        assert!(is_mono_block("コードブロック") && is_hidden_block("覚え書きのブロック"));
     }
 
-    /// 塊の題と字下げの段落(2026-09-03)。題は `.` を取った字で持ち、原文はそのまま。
+    /// ブロックの題と字下げの段落(2026-09-03)。題は `.` を取った字で持ち、原文はそのまま。
     /// 表の前の題は表に入る。字下げは等幅
     #[test]
     fn block_titles_show_without_the_dot_and_literal_paragraphs_are_mono() {
         let src = ".コードの題\n----\nx\n----\n\n.表の題\n|===\n|a\n|===\n\n  字下げの段落\n";
         let d = parse(src).unwrap();
-        let title = d.paragraphs().find(|p| p.style_id.as_deref() == Some("塊の題")).expect("題が無い");
+        let title = d.paragraphs().find(|p| p.style_id.as_deref() == Some("ブロックの題")).expect("題が無い");
         assert_eq!(title.runs[0].text, "コードの題");
         assert_eq!(title.raw_adoc.as_deref(), Some(".コードの題"));
         assert_eq!(d.tables().next().unwrap().title.as_deref(), Some("表の題"), "表の題が取り込まれていない");
@@ -4143,7 +4143,7 @@ mod tests {
         let doc = parse("----\nprint(1)\n----\n").unwrap();
         let inner: Vec<&Paragraph> = doc
             .paragraphs()
-            .filter(|p| p.style_id.as_deref() == Some("コードの塊"))
+            .filter(|p| p.style_id.as_deref() == Some("コードブロック"))
             .collect();
         assert_eq!(inner.len(), 1);
         assert!(inner[0].raw_adoc.is_none(), "字のまま持っていて直せない");

@@ -4009,7 +4009,7 @@ pub(super) fn parse_document_rels_num(
                         if let Some(v) = attr(&e, "val") {
                             pstyle = style_of(&v);
                             // 役割を知らないスタイル名も**捨てない** — 原文のまま運ぶ
-                            pstyle_id = Some(v);
+                            pstyle_id = Some(typeset::canonical_style_name(&v).to_string());
                         }
                     }
                     // 文字スタイル。名前を運んで返すだけ(定義は styles.xml)
@@ -4993,7 +4993,7 @@ pub(super) fn parse_document_rels_num(
                         if let Some(v) = attr(&e, "val") {
                             pstyle = style_of(&v);
                             // 役割を知らないスタイル名も**捨てない** — 原文のまま運ぶ
-                            pstyle_id = Some(v);
+                            pstyle_id = Some(typeset::canonical_style_name(&v).to_string());
                         }
                     }
                     // 文字スタイル。名前を運んで返すだけ(定義は styles.xml)

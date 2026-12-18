@@ -265,13 +265,13 @@ fn note_parts(entry: &str) -> Option<(String, Option<usize>, String)> {
         _ => match kind {
             "横の区切り線" => "'''".into(),
             "チェックの箇条書き" => "* [x]".into(),
-            "コードの塊" => "----".into(),
-            "字のまま出す塊" => "....".into(),
-            "例の塊" => "====".into(),
-            "傍注の塊" => "****".into(),
-            "覚え書きの塊" => "////".into(),
-            "そのまま通す塊" => "++++".into(),
-            k if k.starts_with("開いた塊") || k == "塊の中" => "--".into(),
+            "コードブロック" => "----".into(),
+            "字のまま出すブロック" => "....".into(),
+            "例のブロック" => "====".into(),
+            "サイドバー" => "****".into(),
+            "覚え書きのブロック" => "////".into(),
+            "そのまま通すブロック" => "++++".into(),
+            k if k.starts_with("オープンブロック") || k == "ブロックの中" => "--".into(),
             k => k.into(),
         },
     };
@@ -1060,7 +1060,7 @@ mod tests {
         assert_eq!(note_for_screen(one, true), one);
         assert_eq!(note_parts(one), Some(("include::".into(), None, "7".into())));
         assert_eq!(note_parts("横の区切り線 × 3(2 行目ほか)"), Some(("'''".into(), Some(3), "2".into())));
-        assert_eq!(note_parts("塊の題(.題)(4 行目)").map(|p| p.0), Some(".Title".into()));
+        assert_eq!(note_parts("ブロックの題(.題)(4 行目)").map(|p| p.0), Some(".Title".into()));
         assert_eq!(note_parts("字下げの段落(literal)(9 行目)").map(|p| p.0), Some("literal".into()));
     }
 

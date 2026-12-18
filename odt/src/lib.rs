@@ -891,7 +891,7 @@ impl Conv {
                 }
             }
         }
-        Some(named)
+        Some(typeset::canonical_style_name(&named).to_string())
     }
 
     /// The named character style a `text:style-name` stands on, if the file (or LibreOffice) has it

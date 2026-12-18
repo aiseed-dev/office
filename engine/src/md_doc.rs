@@ -3,8 +3,8 @@
 //!
 //! The reader gives each Markdown element the shape that the AsciiDoc reader (`adoc.rs`) gives the
 //! same meaning: a heading is a `Heading(n)` paragraph, a bullet is a paragraph with
-//! `ListKind::Bullet` and `indent` for the depth, a code block is the run of `コードの塊`
-//! paragraphs between two `塊の区切り` lines, a rule is a `横の区切り線` line, a task item is a
+//! `ListKind::Bullet` and `indent` for the depth, a code block is the run of `コードブロック`
+//! paragraphs between two `ブロックの区切り` lines, a rule is a `横の区切り線` line, a task item is a
 //! `チェック` line, and so on. Both readers share the constructors where there is one (the
 //! code block and the rule are made by the AsciiDoc reader itself).
 
@@ -689,7 +689,7 @@ impl<'a> Writer<'a> {
         let sid = p.style_id.as_deref().unwrap_or("");
         self.paragraph_looks(p);
         // ---- lines AsciiDoc keeps as source: code blocks, rules, task items
-        if sid == "指定の行" || sid == "塊の区切り" || (crate::adoc::is_block_inner(sid) && crate::adoc::is_mono_block(sid)) {
+        if sid == "指定の行" || sid == "ブロックの区切り" || (crate::adoc::is_block_inner(sid) && crate::adoc::is_mono_block(sid)) {
             list.reset();
             return self.code(i);
         }
@@ -1248,12 +1248,12 @@ impl<'a> Writer<'a> {
             }
         }
         let mut lines: Vec<String> = Vec::new();
-        let opened = blocks.get(j).is_some_and(|b| sid_of(b) == "塊の区切り");
+        let opened = blocks.get(j).is_some_and(|b| sid_of(b) == "ブロックの区切り");
         if opened {
             j += 1;
             while let Some(b) = blocks.get(j) {
                 let sid = sid_of(b);
-                if sid == "塊の区切り" {
+                if sid == "ブロックの区切り" {
                     j += 1;
                     break;
                 }

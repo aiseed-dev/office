@@ -2092,7 +2092,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
     let mut ukabu_obi: Option<(f32, f32)> = None;
     // **The title of a table is laid out as a paragraph above it** (`.題` before
     // `|===` or `table::`, kept in `Table::title`). The paragraph has the style of a
-    // block title (`塊の題`) and stays with the table's first row. It shares the block
+    // block title (`ブロックの題`) and stays with the table's first row. It shares the block
     // number of its table, adds nothing to the byte offsets and its lines are not body
     // lines, so the caret and the numbering of the blocks and cells do not move.
     // A floating table keeps no title above it (docx tables have none)
@@ -2236,7 +2236,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                 } else {
                     para
                 };
-                // **コードの塊は等幅で組みます**(2026-08-25)。
+                // **コードブロックは等幅で組みます**(2026-08-25)。
                 // 本文と同じ字だと、コードなのか文章なのか分かりません。
                 // 等幅の書体がこの機械に無ければ、そのまま組みます
                 let em = para.runs.first().and_then(|r| r.size_pt).unwrap_or(base) * 25.4 / 72.0;
@@ -2281,13 +2281,13 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                 // `[source,python]` と `----` がそのまま印刷されていました。
                 // 印はここからここまでが塊だという合図で、文章ではありません
                 // 覚え書き(`//` の行と `////` の塊)も、読む人の物ではないので出しません
-                if matches!(para.style_id.as_deref(), Some("塊の区切り") | Some("指定の行") | Some("一覧の続き"))
+                if matches!(para.style_id.as_deref(), Some("ブロックの区切り") | Some("指定の行") | Some("一覧の続き"))
                     || para.style_id.as_deref().is_some_and(crate::adoc::is_hidden_block)
                 {
                     // **塊の前後は少し空けます**(2026-09-03)。区切りの印は出さない
                     // ので、空けないと塊の中身が前後の段落にくっついて見えます
                     // (本家の HTML も塊の上下に空きを持ちます)
-                    if para.style_id.as_deref() == Some("塊の区切り") {
+                    if para.style_id.as_deref() == Some("ブロックの区切り") {
                         y += frame.line_height_mm * 0.4;
                     }
                     para_byte0 += para.runs.iter().map(|r| r.text.len()).sum::<usize>() + 1;

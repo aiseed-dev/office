@@ -4517,13 +4517,13 @@ mod adoc_notes_tests {
     /// 書いてあったので、文書のほうが嘘でした)。
     #[test]
     fn unsupported_notation_is_logged() {
-        // **コードの塊は 2026-09-03 に種類が分かるようになりました。** 帳簿には
-        // 出ず、中身に「コードの塊」の名前が付きます(ここでは逆を確かめます)
+        // **コードブロックは 2026-09-03 に種類が分かるようになりました。** 帳簿には
+        // 出ず、中身に「コードブロック」の名前が付きます(ここでは逆を確かめます)
         let (d, notes) = adoc::parse_full("----\nlet x = 1;\n----\n").expect("読めない");
         assert!(notes.is_empty(), "種類の分かる塊が帳簿に出た: {notes:?}");
-        assert!(d.paragraphs().any(|p| p.style_id.as_deref() == Some("コードの塊")));
+        assert!(d.paragraphs().any(|p| p.style_id.as_deref() == Some("コードブロック")));
         for (what, src) in [
-            ("塊の題", ".表の題\n\nふつうの段落。\n"),
+            ("ブロックの題", ".表の題\n\nふつうの段落。\n"),
             ("取り込み", "include::別の.adoc[]\n"),
             ("属性の参照", "宛名は {宛名} です。\n"),
             // **見出し4・5 は 2026-08-18 に読めるようになりました。**
@@ -5024,7 +5024,7 @@ fn blocks_carry_their_own_look() {
     assert!(h.contains("monospace"), "コードが等幅になっていません:\n{h}");
 }
 
-/// **そのまま通す塊は逃がさない。** 生の HTML を書くための塊なので、
+/// **そのまま通すブロックは逃がさない。** 生の HTML を書くための塊なので、
 /// 逃がすと `<details>` のような Web の仕掛けが使えません。
 #[test]
 fn passthrough_blocks_are_not_escaped() {
@@ -5163,7 +5163,7 @@ fn lists_separated_by_a_blank_line_are_distinct々becomes() {
 
 /// **紙の上の塊と註記**(2026-08-25)。
 ///
-/// 手引きは「コードの塊は等幅」「註記は種類が分かる」と書いてあるのに、
+/// 手引きは「コードブロックは等幅」「註記は種類が分かる」と書いてあるのに、
 /// 紙の側は 3つとも外れていました。
 ///
 /// * `[source,python]` と `----` が本文としてそのまま印刷される
@@ -5651,7 +5651,7 @@ mod mid_image_tests {
 mod block_kind_tests {
     use crate::{adoc, html_write, theme};
 
-    /// コードの塊の言語は `<code class="language-…">` に付く。覚え書きの塊は Web に出ない
+    /// コードブロックの言語は `<code class="language-…">` に付く。覚え書きのブロックは Web に出ない
     #[test]
     fn code_language_and_hidden_comments_in_html() {
         let d = adoc::parse("[source,python]\n----\nprint(1)\n----\n\n////\n見えない\n////\n\n----\nplain\n----\n").unwrap();
@@ -5670,7 +5670,7 @@ mod block_kind_tests {
         let m = Metrics::new(&data).unwrap();
         let d = adoc::parse("前の段落。\n\n[source,python]\n----\nprint(1)\n----\n\n////\n見えない\n////\n\n後の段落。\n").unwrap();
         let d = theme::compose(&d, &theme::default_theme());
-        let code = d.paragraphs().find(|p| p.style_id.as_deref() == Some("コードの塊")).unwrap();
+        let code = d.paragraphs().find(|p| p.style_id.as_deref() == Some("コードブロック")).unwrap();
         assert_eq!(code.shade.as_deref(), Some("F4F6F8"), "合成で背景が付かない");
         let s = layout(&d, &m, &Frame { measure_mm: 150.0, line_height_mm: 6.4, y0_mm: 24.0});
         assert!(s.fills.iter().any(|(_, c)| c == "F4F6F8"), "塗りが紙面に無い: {:?}", s.fills);
@@ -5679,7 +5679,7 @@ mod block_kind_tests {
         assert_eq!(shown.iter().filter(|t| !t.is_empty()).count(), 3, "行の数: {shown:?}");
     }
 
-    /// 塊の題は title の div、字下げの段落は pre(HTML)
+    /// ブロックの題は title の div、字下げの段落は pre(HTML)
     #[test]
     fn block_titles_and_literal_paragraphs_in_html() {
         let d = adoc::parse(".題です\n----\nx\n----\n\n  字下げ\n").unwrap();
@@ -5693,10 +5693,10 @@ mod block_kind_tests {
     #[test]
     fn the_default_template_styles_every_block_kind() {
         let th = theme::default_theme();
-        for n in ["コードの塊", "字のまま出す塊", "例の塊", "傍注の塊", "詩の塊", "註記の塊", "警告の塊", "そのまま通す塊"] {
+        for n in ["コードブロック", "字のまま出すブロック", "例のブロック", "サイドバー", "詩のブロック", "註記のブロック", "警告のブロック", "そのまま通すブロック"] {
             assert!(th.style(n).is_some(), "{n} のスタイルが既定に無い");
         }
-        assert!(th.style("コードの塊").unwrap().shade.is_some(), "コードの塊に背景が無い");
+        assert!(th.style("コードブロック").unwrap().shade.is_some(), "コードブロックに背景が無い");
     }
 }
 

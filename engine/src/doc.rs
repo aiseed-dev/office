@@ -1255,7 +1255,7 @@ pub struct Paragraph {
     pub dropcap_odf: Option<DropCapOdf>,
     /// **AsciiDoc の原文のまま持ち越す行。**
     ///
-    /// 本家にあってうちが扱わない書き方(註記・コードの塊・取り込みなど)は、
+    /// 本家にあってうちが扱わない書き方(註記・コードブロック・取り込みなど)は、
     /// 意味は分からなくても**字はそのまま返します**。ここに原文を持ち、
     /// [`crate::adoc::write`] がそのまま書き戻します。これが無いと、
     /// 開いて保存しただけで人の書いた AsciiDoc が壊れます
@@ -1266,11 +1266,11 @@ pub struct Paragraph {
 
 impl Paragraph {
     /// The paragraph the layout draws above a titled table: the style of a block title
-    /// (`塊の題`), kept with the table's first row. It lives in `Table::title_para` only
+    /// (`ブロックの題`), kept with the table's first row. It lives in `Table::title_para` only
     pub fn for_table_title(text: &str) -> Paragraph {
         Paragraph {
             runs: vec![Run { text: text.to_string(), size_pt: None, font: None, fmt: CharFormat::default() }],
-            style_id: Some("塊の題".to_string()),
+            style_id: Some("ブロックの題".to_string()),
             line_spacing: 1.0,
             keep_next: Some(true),
             raw_adoc: Some(TABLE_TITLE_MARK.to_string()),
@@ -5274,4 +5274,32 @@ fn katakana(nth: usize) -> String {
         0 => KANA_A[nth].to_string(),
         round_of => format!("{}{}", KANA_A[nth % KANA_A.len()], round_of),
     }
+}
+
+/// Built-in paragraph style names that were renamed on 2026-12-18 (the word 塊 became ブロック).
+/// This is the one place that lists them. Readers of a format (`書式/*.toml`), a docx or an odt
+/// pass the name through [`canonical_style_name`], so files that still use an old name get the
+/// same look as the new name. Writers always use the new names.
+pub const OLD_STYLE_NAMES: &[(&str, &str)] = &[
+    ("塊の区切り", "ブロックの区切り"),
+    ("塊の中", "ブロックの中"),
+    ("塊の題", "ブロックの題"),
+    ("コードの塊", "コードブロック"),
+    ("例の塊", "例のブロック"),
+    ("字のまま出す塊", "字のまま出すブロック"),
+    ("傍注の塊", "サイドバー"),
+    ("覚え書きの塊", "覚え書きのブロック"),
+    ("そのまま通す塊", "そのまま通すブロック"),
+    ("詩の塊", "詩のブロック"),
+    ("註記の塊", "註記のブロック"),
+    ("ヒントの塊", "ヒントのブロック"),
+    ("重要の塊", "重要のブロック"),
+    ("警告の塊", "警告のブロック"),
+    ("注意の塊", "注意のブロック"),
+];
+
+/// The current name of a paragraph style: an old name from [`OLD_STYLE_NAMES`] becomes the new
+/// one, any other name is returned as it is.
+pub fn canonical_style_name(name: &str) -> &str {
+    OLD_STYLE_NAMES.iter().find(|(old, _)| *old == name).map_or(name, |(_, new)| new)
 }

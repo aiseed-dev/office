@@ -4,6 +4,7 @@
 
 These changes for the app are in the source and come with the next release:
 
+* The built-in paragraph styles that had 塊 in their names now say ブロック (for example コードブロック, ブロックの区切り, サイドバー). Formats, documents and templates that use the old names are still read, and their look is kept; saving uses the new names.
 * The Home page has four tiles to create a new file: Document (ADOC),
   Word document (DOCX), Spreadsheet (ADOC) and Excel workbook (XLSX). The
   badges said DOCX and XLSX on the first two before, though they made `.adoc`
