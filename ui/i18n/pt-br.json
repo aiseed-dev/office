@@ -3302,5 +3302,10 @@
  "fs_fuzzy": "Pesquisa aproximada",
  "fs_exact": "Correspondência exata",
  "fs_case": "Diferenciar maiúsculas de minúsculas",
- "fs_replace_exact": "Substituir procura o texto exatamente como digitado. Não usa a pesquisa aproximada nem os espaços entre palavras."
+ "fs_replace_exact": "Substituir procura o texto exatamente como digitado. Não usa a pesquisa aproximada nem os espaços entre palavras.",
+ "fmt_book_applied": "O formato agora é \"{}\" (a aparência foi lida de {})",
+ "fmt_book_kept": "O formato agora é \"{}\". A pasta não tem um arquivo para ele, então a aparência não muda",
+ "fmt_book_no_file": "Esta pasta não tem um arquivo de formato chamado \"{}\"",
+ "fmt_book_made": "O formato \"{}\" foi criado a partir de \"{}\" ({}) e usado nesta pasta de trabalho",
+ "fmt_book_note": "Um formato define as larguras de coluna, as alturas de linha, os formatos de célula e a configuração de página de uma pasta de trabalho salva como .sheet.adoc. Escolher um muda a aparência na hora, e Desfazer volta atrás. A pasta de trabalho indica o formato nas primeiras linhas."
 }

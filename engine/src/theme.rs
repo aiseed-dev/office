@@ -1246,7 +1246,7 @@ pub fn copy_format_in(
 }
 
 /// A format name is a file name: it must not be empty or have a path in it
-fn check_name(name: &str) -> Result<(), String> {
+pub fn check_name(name: &str) -> Result<(), String> {
     let bad = name.trim().is_empty()
         || name != name.trim()
         || name.starts_with('.')

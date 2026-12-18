@@ -3302,5 +3302,10 @@
  "fs_fuzzy": "Pencarian samar",
  "fs_exact": "Cocok persis",
  "fs_case": "Sesuaikan huruf besar/kecil",
- "fs_replace_exact": "Ganti mencari teks persis seperti yang diketik. Pencarian samar dan spasi antarkata tidak dipakai."
+ "fs_replace_exact": "Ganti mencari teks persis seperti yang diketik. Pencarian samar dan spasi antarkata tidak dipakai.",
+ "fmt_book_applied": "Format sekarang \"{}\" (tampilan dibaca dari {})",
+ "fmt_book_kept": "Format sekarang \"{}\". Folder tidak punya berkas untuknya, jadi tampilan tidak berubah",
+ "fmt_book_no_file": "Folder ini tidak punya berkas format bernama \"{}\"",
+ "fmt_book_made": "Format \"{}\" dibuat dari \"{}\" ({}) dan dipakai untuk buku kerja ini",
+ "fmt_book_note": "Format menentukan lebar kolom, tinggi baris, format sel, dan pengaturan halaman buku kerja yang disimpan sebagai .sheet.adoc. Memilih format langsung mengubah tampilan, dan Urungkan mengembalikannya. Buku kerja menyebut formatnya di baris-baris pertama."
 }

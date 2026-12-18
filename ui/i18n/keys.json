@@ -13186,5 +13186,25 @@
  {
   "key": "fs_replace_exact",
   "kind": "msg"
+ },
+ {
+  "key": "fmt_book_applied",
+  "kind": "msg"
+ },
+ {
+  "key": "fmt_book_kept",
+  "kind": "msg"
+ },
+ {
+  "key": "fmt_book_no_file",
+  "kind": "msg"
+ },
+ {
+  "key": "fmt_book_made",
+  "kind": "msg"
+ },
+ {
+  "key": "fmt_book_note",
+  "kind": "msg"
  }
 ]

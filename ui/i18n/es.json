@@ -3302,5 +3302,10 @@
  "fs_fuzzy": "Búsqueda aproximada",
  "fs_exact": "Coincidencia exacta",
  "fs_case": "Coincidir mayúsculas y minúsculas",
- "fs_replace_exact": "Reemplazar busca el texto tal como se escribe. No usa la búsqueda aproximada ni los espacios entre palabras."
+ "fs_replace_exact": "Reemplazar busca el texto tal como se escribe. No usa la búsqueda aproximada ni los espacios entre palabras.",
+ "fmt_book_applied": "El formato es ahora «{}» (el aspecto se lee de {})",
+ "fmt_book_kept": "El formato es ahora «{}». La carpeta no tiene un archivo para él, así que el aspecto no cambia",
+ "fmt_book_no_file": "Esta carpeta no tiene un archivo de formato llamado «{}»",
+ "fmt_book_made": "Se creó el formato «{}» a partir de «{}» ({}) y se usa en este libro",
+ "fmt_book_note": "Un formato define los anchos de columna, las alturas de fila, los formatos de celda y la configuración de página de un libro guardado como .sheet.adoc. Al elegir uno, el aspecto cambia al instante y Deshacer lo revierte. El libro indica su formato en las primeras líneas."
 }

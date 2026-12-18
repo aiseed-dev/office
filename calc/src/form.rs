@@ -27,6 +27,7 @@ pub(crate) enum FormData {
     Color(crate::colordlg::ColorDlg),
     Protect(crate::protdlg::ProtDlg),
     Symbol(crate::symboldlg::SymCalc),
+    NewFormat(crate::format_ui::NewFormat),
 }
 
 /// An open dialog.
@@ -56,6 +57,7 @@ impl Form {
             FormData::Color(d) => d.editor_of(self.focus).min(self.eds.len() - 1),
             FormData::Protect(d) => d.editor_of(self.focus).min(self.eds.len() - 1),
             FormData::Symbol(d) => d.editor_of(self.focus).min(self.eds.len() - 1),
+            FormData::NewFormat(d) => d.editor_of(self.focus).min(self.eds.len() - 1),
             FormData::Dedup(_) | FormData::MoveCopy(_) | FormData::CfManager(_) | FormData::NameMgr(_) | FormData::NamePaste(_) | FormData::PasteSpecial(_) => 0,
         }
     }
@@ -72,7 +74,7 @@ impl Form {
             FormData::Link(d) => Some(&mut d.menu),
             FormData::PageSetup(d) => Some(&mut d.menu),
             FormData::Symbol(d) => Some(&mut d.dlg.menu),
-            FormData::HeaderFooter(_) | FormData::Color(_) | FormData::Margins(_) | FormData::Protect(_) => None,
+            FormData::HeaderFooter(_) | FormData::Color(_) | FormData::Margins(_) | FormData::Protect(_) | FormData::NewFormat(_) => None,
             FormData::NameMgr(_) | FormData::NamePaste(_) | FormData::Dedup(_) | FormData::MoveCopy(_) | FormData::PasteSpecial(_) => None,
         }
     }
@@ -211,6 +213,7 @@ impl Calc {
             FormData::Color(d) => f.focus = d.next_slot(f.focus, back),
             FormData::Protect(d) => f.focus = d.next_slot(f.focus, back),
             FormData::Symbol(d) => f.focus = d.next_slot(f.focus, back),
+            FormData::NewFormat(_) => {}
             FormData::CfManager(_) | FormData::NameMgr(_) | FormData::NamePaste(_) | FormData::Dedup(_) | FormData::MoveCopy(_) | FormData::PasteSpecial(_) => {}
         }
     }
@@ -236,7 +239,7 @@ impl Calc {
             FormData::HeaderFooter(_) => {}
             FormData::Margins(d) => d.step(f.focus, down, &mut f.eds),
             FormData::PasteSpecial(d) => d.step(down),
-            FormData::Protect(_) | FormData::Symbol(_) => {}
+            FormData::Protect(_) | FormData::Symbol(_) | FormData::NewFormat(_) => {}
             FormData::Color(d) => d.step(f.focus, down, &mut f.eds),
             FormData::Link(d) => d.step(f.focus, down, sheets),
             FormData::NameEdit(d) => d.step(f.focus, down, sheets),
@@ -250,8 +253,20 @@ impl Calc {
                 return;
             }
         }
+        // A new format needs a name the folder does not have yet: OK is dimmed and Enter does
+        // nothing until then
+        if let Some(Form { data: FormData::NewFormat(_), eds, .. }) = self.form.as_ref() {
+            let typed = eds[0].text().to_string();
+            if typed.trim().is_empty() || self.fmt_name_taken(&typed) {
+                return;
+            }
+        }
         let Some(f) = self.form.take() else { return };
         match f.data {
+            FormData::NewFormat(_) => {
+                let name = f.eds[0].text().to_string();
+                self.fmt_new_apply(&name);
+            }
             FormData::NumFmt(d) => self.numfmt_ok(d, f.eds, cx),
             FormData::Custom(d) => self.custom_filter_ok(d, f.eds),
             FormData::Top10(d) => self.top10_ok(d, f.eds),
@@ -299,6 +314,7 @@ impl Calc {
             FormData::Color(d) => Some(self.color_dlg_view(d, f, ch, us, cx)),
             FormData::Protect(d) => Some(self.protect_view(d, f, ch, us, cx)),
             FormData::Symbol(d) => Some(self.symbol_view(d, f, ch, us, cx)),
+            FormData::NewFormat(_) => Some(self.new_format_view(f, ch, us, cx)),
         }
     }
 }

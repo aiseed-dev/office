@@ -4,6 +4,8 @@
 
 These changes are in the source and come out in the next version.
 
+* Furigana (Home > Furigana) is made with the Mozc dictionary instead of the `mecab` command, so no external program is run. The dictionary is an optional add-on file (`officework-yomi.bin`, made by `office-yomi-gen`); without it the button says so. Python: `officework.yomi(text)` and `officework.yomi_parts(text)`.
+
 * Formats can be chosen and made in the app. An `.adoc` or `.md` document
   has only its text; its look (fonts, sizes, heading styles, paper) comes
   from a format in the folder's `書式` folder. The format in use is shown at
@@ -15,6 +17,15 @@ These changes are in the source and come out in the next version.
   standard format), and Ctrl+Z takes it back. File > Format lists the
   folder's formats and makes their Web and Print versions, which HTML and PDF
   use. The download tiles and the Print page show which format file is used.
+* A `.sheet.adoc` workbook has formats too. File > Format (shown only for a
+  `.sheet.adoc`) names the format in use and the file its look is read from,
+  and lists the folder's formats. Choosing one rewrites the workbook's
+  `:書式:` line and puts its column widths, row heights, cell formats and page
+  setup on the workbook (one step of Undo); New format copies the one in use.
+  File > Info shows the format. Python: `Book.format`, `formats()` and
+  `copy_format()` in `officework.calc` and `officework.sheet`, and the
+  socket commands `format`, `set_format`, `formats` and `copy_format`. Saving a
+  `.sheet.adoc` now keeps its `:書式:` line.
 * File > Save as template saves the document into the folder's `テンプレート`
   folder or the shared one (the format is copied with it there). The Home page
   has Templates in its left list, and a Markdown tile among the New tiles.
@@ -110,14 +121,6 @@ These changes are in the source and come out in the next version.
   pages came out on two. A row height whose rule (`w:hRule`) the file left out is saved
   without one (`atLeast` was added). The table cell margins (`w:tblCellMar`) are written for
   the sides the file named only, and a table that has no `w:tblInd` is no longer given one.
-* Saving a docx keeps all the font slots of a run (`w:ascii`, `w:hAnsi`, `w:eastAsia`,
-  `w:cs`, their theme names and `w:hint`) while the font is not changed in the app. Before,
-  a run with `w:hint="eastAsia"` and no `w:eastAsia` lost its Latin font (Meiryo UI, for
-  example), and Word drew its letters and digits in the default font. The Latin text of
-  such a run is also drawn in the Latin font now.
-* Saving a docx keeps `w:eastAsia` and `w:bidi` of a run's language (`w:lang`).
-* An empty `<w:ind/>` in a paragraph is read as saying nothing, so the paragraph shows the
-  indent of its style instead of a zero indent.
 
 = aiseed office 0.1.0-alpha.16 and officework 0.15.0
 

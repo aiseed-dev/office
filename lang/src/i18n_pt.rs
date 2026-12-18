@@ -3150,4 +3150,9 @@ pub const TABLE: &[(&str, &str)] = &[
     ("fs_exact", "Correspondência exata"),
     ("fs_case", "Diferenciar maiúsculas de minúsculas"),
     ("fs_replace_exact", "Substituir procura o texto exatamente como escrito. Não usa a pesquisa aproximada nem os espaços entre palavras."),
+    ("fmt_book_applied", "O formato é agora \"{}\" (o aspeto foi lido de {})"),
+    ("fmt_book_kept", "O formato é agora \"{}\". A pasta não tem um ficheiro para ele, por isso o aspeto não muda"),
+    ("fmt_book_no_file", "Esta pasta não tem um ficheiro de formato chamado \"{}\""),
+    ("fmt_book_made", "O formato \"{}\" foi criado a partir de \"{}\" ({}) e usado neste livro"),
+    ("fmt_book_note", "Um formato define as larguras das colunas, as alturas das linhas, os formatos das células e a configuração da página de um livro guardado como .sheet.adoc. Escolher um altera o aspeto de imediato, e Anular repõe-no. O livro indica o formato nas primeiras linhas."),
 ];

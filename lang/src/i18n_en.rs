@@ -3150,4 +3150,9 @@ pub const TABLE: &[(&str, &str)] = &[
     ("fs_exact", "Exact match"),
     ("fs_case", "Match case"),
     ("fs_replace_exact", "Replace finds the text exactly as typed. It does not use the fuzzy search or the spaces between words."),
+    ("fmt_book_applied", "The format is now \"{}\" (the look is read from {})"),
+    ("fmt_book_kept", "The format is now \"{}\". The folder has no file for it, so the look stays as it is"),
+    ("fmt_book_no_file", "This folder has no format file named \"{}\""),
+    ("fmt_book_made", "Made the format \"{}\" from \"{}\" ({}) and used it for this workbook"),
+    ("fmt_book_note", "A format sets the column widths, row heights, cell formats and page setup of a workbook saved as .sheet.adoc. Choosing one changes the look at once, and Undo takes it back. The workbook names its format in its first lines."),
 ];

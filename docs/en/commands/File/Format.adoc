@@ -58,6 +58,8 @@ When you click "Choose the default font for this computer", the font is saved in
 The default body size differs by language. For details, see "Language and default formatting" in the
 link:../../python-manual.adoc[Python manual].
 
+*In the spreadsheet.* A workbook saved as `.sheet.adoc` has its own "Format" page, with the formats `書式/name.tmpl.adoc` of its folder (the file decides the column widths, row heights, cell formats and page setup). Press a name to use it; one step of Undo takes it back. "New format…" copies the format in use under a name you type. The shared formats of this PC are not read for a workbook, and there is no rename and no delete. An xlsx, an ods and a csv do not have the page. See the calc manual.
+
 == Dialog
 
 (No dialog opens. It appears inside the File page.)

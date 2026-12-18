@@ -36,6 +36,9 @@ use book::{Cell, Pos, Value};
 use book::calc::{recalc_all, recalc_book};
 use sheet::xlsx;
 
+/// What `formats` and `copy_format` say for a book that has no folder yet
+const NO_FORMAT_FOLDER: &str = "the book has no folder: open a .sheet.adoc, or save the book as one first";
+
 /// ブックの中身。Book と Sheet が同じものを見るために1枚挟む。
 struct Inner {
     book: book::Book,
@@ -47,6 +50,9 @@ struct Inner {
     /// For a book made by `fill`: the form and the data it was filled from,
     /// so the draw list can name the fields
     made_from: Option<(book::Book, book::Book)>,
+    /// The folder of the `.sheet.adoc` the book was opened from or saved as: its formats
+    /// (`書式/名前.tmpl.adoc`) are looked for there. `None` for any other book.
+    dir: Option<std::path::PathBuf>,
 }
 
 fn lock(inner: &Arc<Mutex<Inner>>) -> PyResult<MutexGuard<'_, Inner>> {
@@ -254,7 +260,7 @@ impl PyBook {
                 book: book::Book::new(),
                 original: None,
                 unsupported: Vec::new(),
-                made_from: None,
+                made_from: None, dir: None,
             })),
         }
     }
@@ -310,7 +316,7 @@ impl PyBook {
             }
             recalc_all(&mut book);
             return Ok(PyBook {
-                inner: Arc::new(Mutex::new(Inner { book, original: None, unsupported: report.into_iter().map(|r| (r, 1)).collect(), made_from: None })),
+                inner: Arc::new(Mutex::new(Inner { book, original: None, unsupported: report.into_iter().map(|r| (r, 1)).collect(), made_from: None, dir: Some(dir.to_path_buf()) })),
             });
         }
         let bytes = std::fs::read(path)
@@ -321,7 +327,7 @@ impl PyBook {
                 .map_err(|e| PyIOError::new_err(format!("{path}: ods として読めない: {e}")))?;
             recalc_all(&mut book);
             return Ok(PyBook {
-                inner: Arc::new(Mutex::new(Inner { book, original: None, unsupported: rep.unsupported, made_from: None })),
+                inner: Arc::new(Mutex::new(Inner { book, original: None, unsupported: rep.unsupported, made_from: None, dir: None })),
             });
         }
         // An .xls (Excel 97-2003) opens through the reader the app uses (sheet::xls). It keeps
@@ -331,7 +337,7 @@ impl PyBook {
                 .map_err(|e| PyIOError::new_err(format!("{path}: xls として読めない: {e}")))?;
             recalc_all(&mut book);
             return Ok(PyBook {
-                inner: Arc::new(Mutex::new(Inner { book, original: None, unsupported: rep.unsupported, made_from: None })),
+                inner: Arc::new(Mutex::new(Inner { book, original: None, unsupported: rep.unsupported, made_from: None, dir: None })),
             });
         }
         let opts = xlsx::ReadOptions { platform, date1904: None, time_zone: time_zone.map(str::to_string) };
@@ -343,7 +349,7 @@ impl PyBook {
                 book,
                 original: Some(bytes),
                 unsupported: rep.unsupported,
-                made_from: None,
+                made_from: None, dir: None,
             })),
         })
     }
@@ -364,7 +370,7 @@ impl PyBook {
                 book,
                 original: None,
                 unsupported: Vec::new(),
-                made_from: Some((f, d)),
+                made_from: Some((f, d)), dir: None,
             })),
         })
     }
@@ -545,6 +551,50 @@ impl PyBook {
             std::fs::create_dir_all(d).map_err(|e| PyIOError::new_err(format!("{path}: 書けない: {e}")))?;
         }
         std::fs::write(path, src).map_err(|e| PyIOError::new_err(format!("{path}: 書けない: {e}")))
+    }
+
+    /// The name of the format the book uses (`:書式:` of a `.sheet.adoc`), or `None` when it
+    /// names none (it then uses the format `標準` of its folder). Assigning a name makes the
+    /// book use it: when the folder of the book has the file `書式/<name>.tmpl.adoc`, its look
+    /// (column widths, row heights, cell formats, page setup) is put on the book. Assigning
+    /// `None`, an empty string or `"標準"` takes the name away. The name is written by `save`.
+    #[getter(format)]
+    fn format_name(&self) -> PyResult<Option<String>> {
+        Ok(lock(&self.inner)?.book.format.clone())
+    }
+
+    #[setter(format)]
+    fn set_format(&self, name: Option<String>) -> PyResult<()> {
+        let mut g = lock(&self.inner)?;
+        let want = typeset::booktmpl::clean_format_name(name.as_deref());
+        let dir = g.dir.clone();
+        match dir {
+            Some(d) if want.is_none() || typeset::booktmpl::find_named(&d, want.as_deref()).is_some() => {
+                typeset::booktmpl::use_format(&mut g.book, &d, want.as_deref()).map_err(PyValueError::new_err)?;
+            }
+            _ => g.book.format = want,
+        }
+        Ok(())
+    }
+
+    /// The formats of the folder of the book (`<folder>/書式/*.tmpl.adoc`), `"標準"` first. The
+    /// book must come from or be saved as a `.sheet.adoc` (`ValueError` otherwise).
+    fn formats(&self) -> PyResult<Vec<String>> {
+        let g = lock(&self.inner)?;
+        let d = g.dir.as_ref().ok_or_else(|| PyValueError::new_err(NO_FORMAT_FOLDER))?;
+        Ok(typeset::booktmpl::format_names(d))
+    }
+
+    /// Copies the format the book uses to `書式/<new_name>.tmpl.adoc` of its folder: the file
+    /// of the format, or when it has none the look the book has now. A name that exists is
+    /// refused (`ValueError`). The book keeps its own format; assign `book.format = new_name`
+    /// to use the copy. Returns the file written.
+    fn copy_format(&self, new_name: &str) -> PyResult<String> {
+        let g = lock(&self.inner)?;
+        let d = g.dir.as_ref().ok_or_else(|| PyValueError::new_err(NO_FORMAT_FOLDER))?;
+        typeset::booktmpl::copy_format(&g.book, d, new_name)
+            .map(|p| p.to_string_lossy().to_string())
+            .map_err(PyValueError::new_err)
     }
 
     // Every font name the book uses: cells, runs in cells, shapes' text,
@@ -920,6 +970,8 @@ fn save_adoc(g: &mut Inner, path: &str, attributes: Option<Vec<(String, String)>
     for s in &g.book.sheets {
         pivot::parquet::save_sheet_file(s, dir, d1904).map_err(PyIOError::new_err)?;
     }
+    // The folder it is saved into is where its formats are looked for from now on
+    g.dir = Some(dir.to_path_buf());
     let mut src = typeset::book_adoc::write(&g.book);
     let head: String = attributes.unwrap_or_default().iter().map(|(k, v)| format!(":{k}: {v}\n")).collect();
     if !head.is_empty() {
@@ -3372,6 +3424,7 @@ fn _sheet(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // 副モジュールとして建て、officework/_doc.py が `officework.doc` の名前で受ける
     doc::register(m)?;
     folder::register(m)?;
+    yomi::register(m)?;
     Ok(())
 }
 
@@ -3424,7 +3477,6 @@ fn allow_from(names: &[String]) -> PyResult<book::ProtectAllow> {
                         "許す操作に「{n}」はありません。使えるのは {}",
                         all.join(" / ")
                     )));
-    yomi::register(m)?;
                 }
             }
         }

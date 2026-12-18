@@ -1527,6 +1527,81 @@ pub fn default_path(book: &std::path::Path) -> std::path::PathBuf {
         .join(format!("{}.tmpl.adoc", crate::theme::STANDARD))
 }
 
+/// The suffix of the file of a format of a workbook (`書式/名前.tmpl.adoc`)
+pub const FORMAT_SUFFIX: &str = ".tmpl.adoc";
+
+/// The names of the formats of a workbook folder (`<folder>/書式/*.tmpl.adoc`). `標準` comes
+/// first **always**: a workbook without a name uses it, whether the file exists or not. The
+/// shared formats of the machine are not read for a workbook (its look holds values tied to
+/// the workbook, such as column widths).
+pub fn format_names(dir: &std::path::Path) -> Vec<String> {
+    let mut v: Vec<String> = std::fs::read_dir(dir.join(crate::theme::FORMAT_DIR))
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.path().is_file())
+        .filter_map(|e| e.file_name().to_str().and_then(|n| n.strip_suffix(FORMAT_SUFFIX)).map(str::to_string))
+        .filter(|n| !n.is_empty() && n != crate::theme::STANDARD)
+        .collect();
+    v.sort_by_key(|n| n.to_lowercase());
+    v.insert(0, crate::theme::STANDARD.to_string());
+    v
+}
+
+/// The name a format is kept under: `標準` and an empty name are no name (the line `:書式:` is
+/// taken away).
+pub fn clean_format_name(name: Option<&str>) -> Option<String> {
+    name.map(str::trim).filter(|n| !n.is_empty() && *n != crate::theme::STANDARD).map(str::to_string)
+}
+
+/// Makes the workbook use the format `name` (`None` or `標準`: the standard of the folder)
+/// and puts its look on the workbook: the widths and heights of the old look are cleared and
+/// the look of the file is applied (column widths, row heights, cell formats, page setup).
+/// Returns the file the look was read from; `None` when the folder has no file for the name
+/// (then only the name changes and the look stays as it is). A named format that has no file,
+/// or one that cannot be read, is an error and nothing changes.
+pub fn use_format(book: &mut Book, dir: &std::path::Path, name: Option<&str>) -> Result<Option<std::path::PathBuf>, String> {
+    let name = clean_format_name(name);
+    let file = find_named(dir, name.as_deref());
+    if file.is_none() && name.is_some() {
+        return Err(format!("no format named {}", name.unwrap_or_default()));
+    }
+    let theme = match &file {
+        Some(f) => {
+            let text = std::fs::read_to_string(f).map_err(|e| format!("{}: {e}", f.display()))?;
+            Some(parse(&text).map_err(|e| format!("{}: {e}", f.display()))?)
+        }
+        None => None,
+    };
+    book.format = name;
+    if let Some(t) = theme {
+        for s in &mut book.sheets {
+            strip(s);
+        }
+        apply(&t, book);
+    }
+    Ok(file)
+}
+
+/// Copies the format the workbook uses to `書式/<to>.tmpl.adoc` of the folder, and returns the
+/// file. The copy is the file of the format when there is one, else the look the workbook
+/// has now, so it says the whole look by itself. A name that exists already is an error and
+/// nothing is overwritten.
+pub fn copy_format(book: &Book, dir: &std::path::Path, to: &str) -> Result<std::path::PathBuf, String> {
+    crate::theme::check_name(to)?;
+    if to == crate::theme::STANDARD || format_names(dir).iter().any(|n| n == to) || find_named(dir, Some(to)).is_some() {
+        return Err(format!("a format named {to} exists already"));
+    }
+    let text = match find_named(dir, book.format.as_deref()) {
+        Some(f) => std::fs::read_to_string(&f).map_err(|e| format!("{}: {e}", f.display()))?,
+        None => write(&from_book(book)),
+    };
+    let at = dir.join(crate::theme::FORMAT_DIR).join(format!("{to}{FORMAT_SUFFIX}"));
+    std::fs::create_dir_all(dir.join(crate::theme::FORMAT_DIR)).map_err(|e| e.to_string())?;
+    std::fs::write(&at, text).map_err(|e| format!("{}: {e}", at.display()))?;
+    Ok(at)
+}
+
 /// 見た目を落とさずに済むよう、`Sheet` から見た目だけを消す。
 /// `.adoc` に書くときに使います(意味だけを書くため)。
 pub fn strip(s: &mut Sheet) {
@@ -2087,5 +2162,123 @@ mod words_watch {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod format_choice_tests {
+    use super::*;
+    use book::Cell;
+
+    /// The text of a look depends on the language of the screen: hold it at Japanese
+    fn ja() -> impl Sized {
+        let lock = crate::font::lang_lock();
+        crate::font::set_default_language("ja");
+        lock
+    }
+
+    fn tmp(tag: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("booktmpl-fmt-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("書式")).unwrap();
+        d
+    }
+
+    fn look(h: f32) -> String {
+        let mut b = Book::new();
+        b.sheets[0].name = "売上".into();
+        b.sheets[0].set(Pos::new(0, 0), Cell::input("x"));
+        b.sheets[0].row_height.insert(0, h);
+        write(&from_book(&b))
+    }
+
+    fn book() -> Book {
+        let mut b = Book::new();
+        b.sheets[0].name = "売上".into();
+        b.sheets[0].set(Pos::new(0, 0), Cell::input("項目"));
+        b
+    }
+
+    #[test]
+    fn the_names_are_the_files_of_the_folder_with_the_standard_first() {
+        let _lang = ja();
+        let d = tmp("names");
+        assert_eq!(format_names(&d), vec!["標準"]);
+        std::fs::write(d.join("書式/b.tmpl.adoc"), look(20.0)).unwrap();
+        std::fs::write(d.join("書式/A.tmpl.adoc"), look(20.0)).unwrap();
+        std::fs::write(d.join("書式/標準.tmpl.adoc"), look(20.0)).unwrap();
+        std::fs::write(d.join("書式/x.toml"), "").unwrap();
+        assert_eq!(format_names(&d), vec!["標準", "A", "b"]);
+        assert_eq!(clean_format_name(Some(" 標準 ")), None);
+        assert_eq!(clean_format_name(Some("")), None);
+        assert_eq!(clean_format_name(Some(" a ")), Some("a".to_string()));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn using_a_format_replaces_the_old_widths_and_heights_and_a_missing_one_changes_nothing() {
+        let _lang = ja();
+        let d = tmp("use");
+        std::fs::write(d.join("書式/月次.tmpl.adoc"), look(30.0)).unwrap();
+        let mut b = book();
+        b.sheets[0].row_height.insert(5, 99.0);
+        let at = use_format(&mut b, &d, Some("月次")).unwrap();
+        assert_eq!(at, Some(d.join("書式/月次.tmpl.adoc")));
+        assert_eq!(b.format.as_deref(), Some("月次"));
+        assert_eq!(b.sheets[0].row_height.get(&0), Some(&30.0));
+        assert_eq!(b.sheets[0].row_height.get(&5), None, "the old look is cleared");
+        // A name with no file is an error and the book stays as it was
+        assert!(use_format(&mut b, &d, Some("ない")).is_err());
+        assert_eq!(b.format.as_deref(), Some("月次"));
+        // 標準 with no file takes the name away and leaves the look
+        assert_eq!(use_format(&mut b, &d, Some("標準")).unwrap(), None);
+        assert_eq!((b.format.clone(), b.sheets[0].row_height.get(&0).copied()), (None, Some(30.0)));
+        // A file that cannot be read changes nothing
+        std::fs::write(d.join("書式/壊れ.tmpl.adoc"), [0xff, 0xfe, 0x00]).unwrap();
+        assert!(use_format(&mut b, &d, Some("壊れ")).is_err());
+        assert_eq!(b.format, None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_copy_is_the_file_in_use_or_the_look_of_the_book_and_never_overwrites() {
+        let _lang = ja();
+        let d = tmp("copy");
+        std::fs::write(d.join("書式/月次.tmpl.adoc"), look(30.0)).unwrap();
+        let mut b = book();
+        b.format = Some("月次".into());
+        let at = copy_format(&b, &d, "週報").unwrap();
+        assert_eq!(at, d.join("書式/週報.tmpl.adoc"));
+        assert_eq!(std::fs::read_to_string(&at).unwrap(), look(30.0));
+        assert!(copy_format(&b, &d, "週報").is_err(), "an existing name");
+        assert!(copy_format(&b, &d, "月次").is_err());
+        assert!(copy_format(&b, &d, "標準").is_err());
+        assert!(copy_format(&b, &d, "a/b").is_err());
+        assert!(copy_format(&b, &d, "").is_err());
+        // With no file for the format, the copy holds the look the book has now
+        b.format = None;
+        b.sheets[0].row_height.insert(0, 44.0);
+        let at = copy_format(&b, &d, "手元").unwrap();
+        let t = parse(&std::fs::read_to_string(at).unwrap()).unwrap();
+        assert_eq!(t.sheets[0].row_height, vec![(0, 44.0)]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_format_line_goes_through_a_save_and_the_old_keys_are_read() {
+        let _lang = ja();
+        let mut b = book();
+        b.format = Some("月次".into());
+        let text = crate::book_adoc::write(&b);
+        assert!(text.contains(":書式: 月次"), "{text}");
+        let (back, _) = crate::book_adoc::parse(&text).unwrap();
+        assert_eq!(back.format.as_deref(), Some("月次"));
+        for key in ["template", "テンプレート"] {
+            let old = text.replace(":書式:", &format!(":{key}:"));
+            let (back, _) = crate::book_adoc::parse(&old).unwrap();
+            assert_eq!(back.format.as_deref(), Some("月次"), "{key}");
+        }
+        b.format = None;
+        assert!(!crate::book_adoc::write(&b).contains("書式:"));
     }
 }

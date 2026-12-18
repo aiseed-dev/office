@@ -2398,6 +2398,32 @@ class Book(NoStrayAttributes):
         self._b.save(_os.fspath(path), dpi,
                      [(str(k), str(v)) for k, v in attributes] if attributes else None)
 
+    @property
+    def format(self):
+        """ブックが使っている書式の名前(``.sheet.adoc`` の頭の ``:書式:``)。名前が
+        なければ None で、そのフォルダーの「標準」を使います。名前を代入すると、
+        フォルダーの ``書式/名前.tmpl.adoc`` があればその見た目(列の幅・行の高さ・
+        セルの書式・印刷の設定)をブックに当てます。None・空の文字・"標準" は名前を
+        外します。名前は ``save`` で書かれます。"""
+        return self._b.format
+
+    @format.setter
+    def format(self, name):
+        self._b.format = name
+
+    def formats(self):
+        """ブックのフォルダーにある書式(``書式/*.tmpl.adoc``)の名前の並びです。
+        「標準」が先頭に来ます。``.sheet.adoc`` を開いたか、``.adoc`` に保存した
+        ブックだけで使えます(ほかは ValueError)。"""
+        return list(self._b.formats())
+
+    def copy_format(self, new_name):
+        """使っている書式を、フォルダーの ``書式/新しい名前.tmpl.adoc`` に写して、
+        そのファイルの場所を返します。書式のファイルがないときは、いまのブックの
+        見た目を書きます。同じ名前があれば ValueError で、上書きしません。ブックの
+        書式は変わりません。写した書式を使うには ``wb.format = 新しい名前`` とします。"""
+        return self._b.copy_format(str(new_name))
+
     def save_look(self, path):
         """ブックの見た目(列の幅・行の高さ・セルの書式・印刷の設定)を、書式の
         ファイル(フォルダーの ``書式/名前.tmpl.adoc``)に書きます。``書式``

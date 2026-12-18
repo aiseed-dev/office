@@ -1481,6 +1481,39 @@ class Book:
         return _grid_to_frame(rng._get(), convert or _default_frame(),
                               index=index, header=header)
 
+    @property
+    def format(self):
+        """The name of the format the open workbook uses (``:書式:`` of a ``.sheet.adoc``),
+        or None when it names none (it then uses the ``標準`` of its folder). Assign a
+        name to change it, like choosing it on File > Format: the look of the file
+        ``書式/<name>.tmpl.adoc`` of the folder is put on the workbook, as one step of Undo.
+        None or ``"標準"`` takes the name away. Only a workbook saved as ``.sheet.adoc``
+        has a format (an ``xlsx`` keeps its look in the file)::
+
+            wb = xw.Book.attach()
+            wb.format = "月次"
+        """
+        return _call("format").get("format")
+
+    @format.setter
+    def format(self, name):
+        _call("set_format", name="" if name is None else str(name))
+
+    @property
+    def format_file(self):
+        """The path of the file the format is read from, or None when the folder has none."""
+        return _call("format").get("file")
+
+    def formats(self):
+        """The formats of the folder of the workbook (``書式/*.tmpl.adoc``), ``"標準"`` first."""
+        return list(_call("formats")["formats"])
+
+    def copy_format(self, new_name):
+        """Copies the format in use to ``書式/<new_name>.tmpl.adoc`` of the folder and returns
+        the file. A name that exists is refused. The workbook keeps its format: assign
+        ``wb.format = new_name`` to use the copy."""
+        return _call("copy_format", name=str(new_name))["file"]
+
     def save(self, path=None):
         if path is not None:
             _call("save", path=os.path.abspath(path))

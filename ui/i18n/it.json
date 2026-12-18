@@ -3302,5 +3302,10 @@
  "fs_fuzzy": "Ricerca approssimativa",
  "fs_exact": "Corrispondenza esatta",
  "fs_case": "Maiuscole/minuscole",
- "fs_replace_exact": "Sostituisci cerca il testo esattamente come scritto. Non usa la ricerca approssimativa né gli spazi tra le parole."
+ "fs_replace_exact": "Sostituisci cerca il testo esattamente come scritto. Non usa la ricerca approssimativa né gli spazi tra le parole.",
+ "fmt_book_applied": "Il formato è ora «{}» (l’aspetto è letto da {})",
+ "fmt_book_kept": "Il formato è ora «{}». La cartella non ha un file per esso, quindi l’aspetto resta invariato",
+ "fmt_book_no_file": "Questa cartella non ha un file di formato chiamato «{}»",
+ "fmt_book_made": "Il formato «{}» è stato creato da «{}» ({}) e usato per questa cartella di lavoro",
+ "fmt_book_note": "Un formato stabilisce larghezze delle colonne, altezze delle righe, formati delle celle e impostazione della pagina di una cartella di lavoro salvata come .sheet.adoc. Sceglierne uno cambia subito l’aspetto e Annulla lo ripristina. La cartella di lavoro indica il formato nelle prime righe."
 }

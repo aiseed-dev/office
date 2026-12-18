@@ -4651,7 +4651,7 @@ impl Calc {
     /// 表の画面だけの物です。**次の段で aiseed-office がこの表を読んで描きます。**
     pub fn file_menu(&self) -> Vec<ui::filemenu::Item> {
         use ui::filemenu::Item as I;
-        vec![
+        let mut items = vec![
             I::new("f-back", ui::t!("back")),
             I::new("f-new", ui::t!("new")).gap(),
             I::new("f-tpl", ui::t!("new_template")).on(self.file_view == 8),
@@ -4677,7 +4677,13 @@ impl Calc {
             I::new("f-about", ui::t!("about")).tail().on(self.file_view == 9),
             I::new("f-help", ui::t!("help")).grey().tail(),
             I::new("f-req", ui::t!("feature_request")).grey().tail(),
-        ]
+        ];
+        // The format of a `.sheet.adoc` workbook (the other kinds keep their look inside the file)
+        if self.fmt_is_text_book() {
+            let at = items.iter().position(|i| i.id == "f-info").map_or(items.len(), |i| i + 1);
+            items.insert(at, I::new("f-format", ui::t!("fmt_page_title")).on(self.file_view == 10));
+        }
+        items
     }
 
     /// **ファイルのページの項目を捌く**(統合の段8 の1)。
@@ -4715,6 +4721,7 @@ impl Calc {
             }
             "f-html" => self.export_html_dialog(cx),
             "f-tpl" => self.file_view = 8,
+            "f-format" => self.file_view = 10,
             _ => {}
         }
     }

@@ -201,6 +201,7 @@ pub const WATCHED_BOOK: &[(&str, Watch)] = &[
     ("col_basis", Watch::Skip("列の幅を mm に直す換算。読み込みの設定と既定の書体から作り直る。\n    // adoc では、桁の幅(px)をテンプレートの頭の `:digit-width-px:` が持つ(2026-12-16)")),
     ("time_zone", Watch::Skip("読み込みの設定(タイムゾーン)。まだ xlsx には書かない")),
     ("changes", Watch::Body),
+    ("format", Watch::Body),
     ("path", Watch::Skip("開いた場所。ファイルの中身ではない")),
 ];
 
@@ -223,6 +224,7 @@ pub fn filled_book() -> Book {
     b.read_only_rec = true;
     b.lock_structure = true;
     b.date1904 = true;
+    b.format = Some("月次".into());
     b
 }
 
@@ -474,6 +476,7 @@ fn same_book_field(name: &str, a: &Book, b: &Book) -> bool {
         "read_only_rec" => a.read_only_rec == b.read_only_rec,
         "lock_structure" => a.lock_structure == b.lock_structure,
         "date1904" => a.date1904 == b.date1904,
+        "format" => a.format == b.format,
         "changes" => a.changes.len() == b.changes.len(),
         _ => panic!("見張りの表にあるのに比べ方が無い: {name}"),
     }

@@ -3150,4 +3150,9 @@ pub const TABLE: &[(&str, &str)] = &[
     ("fs_exact", "Genaue Übereinstimmung"),
     ("fs_case", "Groß-/Kleinschreibung beachten"),
     ("fs_replace_exact", "Ersetzen sucht den Text genau wie eingegeben. Die unscharfe Suche und Leerzeichen zwischen Wörtern gelten nicht."),
+    ("fmt_book_applied", "Das Format ist jetzt „{}“ (das Aussehen kommt aus {})"),
+    ("fmt_book_kept", "Das Format ist jetzt „{}“. Der Ordner hat dafür keine Datei, das Aussehen bleibt unverändert"),
+    ("fmt_book_no_file", "Dieser Ordner hat keine Formatdatei namens „{}“"),
+    ("fmt_book_made", "Das Format „{}“ wurde aus „{}“ ({}) erstellt und für diese Arbeitsmappe verwendet"),
+    ("fmt_book_note", "Ein Format bestimmt Spaltenbreiten, Zeilenhöhen, Zellformate und Seiteneinrichtung einer als .sheet.adoc gespeicherten Arbeitsmappe. Die Auswahl ändert das Aussehen sofort, Rückgängig macht sie rückgängig. Die Arbeitsmappe nennt ihr Format in den ersten Zeilen."),
 ];

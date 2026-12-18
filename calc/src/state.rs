@@ -917,6 +917,7 @@ impl Calc {
     /// (取り消しと やり直しは同じ物を行き来します)
     fn ura(&self, h: &crate::Hikae) -> crate::Hikae {
         match h {
+            crate::Hikae::Format(i, _) => crate::Hikae::Format(*i, self.book.format.clone()),
             crate::Hikae::Marugoto(i, _) => {
                 crate::Hikae::Marugoto(*i, Box::new(self.book.sheets[*i].clone()))
             }
@@ -937,6 +938,7 @@ impl Calc {
     /// 控えをシートへ当てる
     fn ateru(&mut self, h: crate::Hikae) {
         match h {
+            crate::Hikae::Format(_, name) => self.book.format = name,
             crate::Hikae::Marugoto(i, sh) => self.book.sheets[i] = *sh,
             crate::Hikae::Sabun(i, cells, takasa) => {
                 for (r, h) in takasa {

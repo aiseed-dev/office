@@ -93,6 +93,9 @@ impl Calc {
             if list.is_empty() {
                 pane = pane.child(ui::filemenu::empty_note(&look, ui::t!("no_templates")));
             }
+        } else if self.file_view == 10 && self.fmt_is_text_book() {
+            // File > Format: the format of a `.sheet.adoc` workbook and the formats of its folder
+            pane = pane.child(self.fmt_page(cx, fg, dim, edge, item_bg));
         } else if self.file_view == 1 {
             // **最近開いたの面は ui::filemenu の1本**(段8 の3)。
             // 押したときの行き先だけがアプリの物
@@ -150,6 +153,10 @@ impl Calc {
             };
             if let Some(dir) = self.path.as_ref().and_then(|p| p.parent()) {
                 pane = pane.child(general(ui::t!("fm_location"), SharedString::from(dir.display().to_string())));
+            }
+            // The format the look comes from (a text workbook only: an xlsx keeps its own)
+            if self.fmt_is_text_book() {
+                pane = pane.child(general(ui::t!("fmt_label"), SharedString::from(self.fmt_line())));
             }
             let meta = self.path.as_ref().and_then(|p| std::fs::metadata(p).ok());
             let stamp = |t: Option<std::time::SystemTime>| -> Option<SharedString> {

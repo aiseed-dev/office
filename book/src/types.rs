@@ -4179,6 +4179,10 @@ pub struct Book {
     /// the part after `]` as the sheet name**
     /// (`=MID(CELL("filename",A1), FIND("]",…)+1, 31)`)
     pub path: String,
+    /// The name of the format a `.sheet.adoc` workbook uses (`:書式: 名前` in its head), which
+    /// decides its look (column widths, row heights, cell formats, page setup). `None` = it
+    /// names none and uses the `標準` of its folder. Only the text form writes it.
+    pub format: Option<String>,
 }
 
 /// 変更履歴の1件。「誰が・いつ・どのシートのどのセルを・何から何へ」。

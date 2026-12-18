@@ -3150,4 +3150,9 @@ pub const TABLE: &[(&str, &str)] = &[
     ("fs_exact", "Correspondance exacte"),
     ("fs_case", "Respecter la casse"),
     ("fs_replace_exact", "Remplacer cherche le texte exactement comme saisi. La recherche approximative et les espaces entre les mots ne s'appliquent pas."),
+    ("fmt_book_applied", "Le format est maintenant « {} » (l’aspect est lu dans {})"),
+    ("fmt_book_kept", "Le format est maintenant « {} ». Le dossier n’a pas de fichier pour lui, l’aspect reste inchangé"),
+    ("fmt_book_no_file", "Ce dossier n’a pas de fichier de format nommé « {} »"),
+    ("fmt_book_made", "Le format « {} » a été créé à partir de « {} » ({}) et s’applique à ce classeur"),
+    ("fmt_book_note", "Un format définit les largeurs de colonne, les hauteurs de ligne, les formats de cellule et la mise en page d’un classeur enregistré en .sheet.adoc. Le choisir change l’aspect aussitôt, et Annuler le rétablit. Le classeur nomme son format dans ses premières lignes."),
 ];

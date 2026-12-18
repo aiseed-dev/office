@@ -299,6 +299,53 @@ impl Host for Calc {
 
     fn extra(&mut self, cmd: &str, _o: &Jobj) -> Option<String> {
         match cmd {
+            // The format the workbook uses (the name in its head; null when it names none and
+            // it uses the `標準` of its folder), the file it is read from, and whether this
+            // kind of workbook has a format at all (a `.sheet.adoc` only)
+            "format" => {
+                let shown = |v: &Option<String>| v.as_ref().map(|s| J::S(s.clone()).to_json()).unwrap_or_else(|| "null".into());
+                let file = self.fmt_file().map(|p| p.display().to_string());
+                Some(format!(
+                    "{{\"ok\":true,\"format\":{},\"file\":{},\"supported\":{}}}",
+                    shown(&self.book.format),
+                    shown(&file),
+                    self.fmt_is_text_book()
+                ))
+            }
+            // Switches the format (`標準` or an empty name: no name). One step of Ctrl+Z
+            "set_format" => {
+                let name = _o.str("name")?;
+                if !self.fmt_is_text_book() {
+                    return Some(ops::err("書式を選べるのは、.sheet.adoc で保存したブックだけです"));
+                }
+                let want = typeset::booktmpl::clean_format_name(Some(&name));
+                let dir = self.fmt_dir()?;
+                if want.is_some() && typeset::booktmpl::find_named(&dir, want.as_deref()).is_none() {
+                    return Some(ops::err(&format!("このフォルダーに「{name}」という書式のファイルがありません")));
+                }
+                self.fmt_choose(&name);
+                Some("{\"ok\":true}".into())
+            }
+            // The formats of the folder of the workbook, `標準` first
+            "formats" => {
+                let Some(dir) = self.fmt_dir().filter(|_| self.fmt_is_text_book()) else {
+                    return Some(ops::err("書式の一覧は、保存した .sheet.adoc のブックだけにあります"));
+                };
+                let names = J::A(typeset::booktmpl::format_names(&dir).into_iter().map(J::S).collect());
+                Some(format!("{{\"ok\":true,\"formats\":{}}}", names.to_json()))
+            }
+            // Copies the format in use to a new name of the folder (the workbook keeps its own
+            // format; set_format switches to the copy), as officework.doc.copy_format does
+            "copy_format" => {
+                let name = _o.str("name")?;
+                let Some(dir) = self.fmt_dir().filter(|_| self.fmt_is_text_book()) else {
+                    return Some(ops::err("書式を写せるのは、保存した .sheet.adoc のブックだけです"));
+                };
+                match typeset::booktmpl::copy_format(&self.book, &dir, name.trim()) {
+                    Ok(at) => Some(format!("{{\"ok\":true,\"file\":{}}}", J::S(at.display().to_string()).to_json())),
+                    Err(e) => Some(ops::err(&e)),
+                }
+            }
             // --- 画面の点検用(tools/ribbon_sweep.py・ribbon_press.py が使う)---
             // **リボンのボタンを id で押す**(2026-09-09)。Mac では画面のクリックを
             // 外から送れない(補助アクセスが要る)ので、受け口から押す。実行は

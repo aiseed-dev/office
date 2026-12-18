@@ -256,6 +256,8 @@ fn put_book_settings(d: &mut Document, book: &Book) {
             d.attrs.push((k.to_string(), v));
         }
     };
+    // The format the workbook names (it is the one attribute the look hangs on)
+    put("書式", book.format.clone().unwrap_or_default());
     // **AsciiDoc の決まった名前に寄せます**(`:author:` `:keywords:`)。
     // 普通の AsciiDoc の道具で読める形にするためです。作成者が複数の
     // ときは AsciiDoc の作法どおり `;` で区切ります
@@ -295,6 +297,12 @@ fn take_book_settings(d: &Document, book: &mut Book) {
                     .map(|x| x.trim().to_string())
                     .filter(|x| !x.is_empty())
                     .collect()
+            }
+            // `:書式:` and the old `:template:` and `:テンプレート:` (see `format_of`)
+            "書式" | "template" | "テンプレート" => {
+                if book.format.is_none() && !v.trim().is_empty() {
+                    book.format = Some(v.trim().to_string());
+                }
             }
             "subject" => book.props.subject = v.clone(),
             "keywords" => book.props.keywords = v.clone(),

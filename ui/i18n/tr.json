@@ -3302,5 +3302,10 @@
  "fs_fuzzy": "Bulanık arama",
  "fs_exact": "Tam eşleşme",
  "fs_case": "Büyük/küçük harf eşleştir",
- "fs_replace_exact": "Değiştirme, metni yazıldığı gibi arar. Bulanık aramayı ve sözcükler arasındaki boşlukları kullanmaz."
+ "fs_replace_exact": "Değiştirme, metni yazıldığı gibi arar. Bulanık aramayı ve sözcükler arasındaki boşlukları kullanmaz.",
+ "fmt_book_applied": "Biçim artık \"{}\" (görünüm {} dosyasından okundu)",
+ "fmt_book_kept": "Biçim artık \"{}\". Klasörde bunun için bir dosya yok, bu yüzden görünüm değişmedi",
+ "fmt_book_no_file": "Bu klasörde \"{}\" adlı bir biçim dosyası yok",
+ "fmt_book_made": "\"{}\" biçimi \"{}\" ({}) temel alınarak oluşturuldu ve bu çalışma kitabında kullanıldı",
+ "fmt_book_note": "Bir biçim, .sheet.adoc olarak kaydedilmiş çalışma kitabının sütun genişliklerini, satır yüksekliklerini, hücre biçimlerini ve sayfa yapısını belirler. Biri seçilince görünüm hemen değişir, Geri Al onu geri getirir. Çalışma kitabı biçimini ilk satırlarında belirtir."
 }

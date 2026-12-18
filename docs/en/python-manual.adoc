@@ -987,6 +987,26 @@ xw.run_macro("month_end")                 # run one macro from the folder
 *`table_style(…, False)` does not strip the fill* — the state before it was applied is not remembered, so stripping would wipe colours that were already there.
 Only the table property is turned off; use `clear_formats()` to remove colour.
 
+*Formats — the look of a `.sheet.adoc` book.* A `.sheet.adoc` holds the cells and formulas; the column widths, row heights, cell formats and page setup are the *format*, a file `書式/<name>.tmpl.adoc` in the folder of the book. The book names its format in its head (`:書式: 月次`); a book without a name uses `書式/標準.tmpl.adoc` of its folder. The names are those of `officework.doc` (the formats of a folder, a format copied under a new name), and the app's lookup is the one that answers:
+
+[source,python]
+----
+b = xw.Book.attach()                      # a .sheet.adoc is open
+b.format                                  # None, or the name in the head ("月次")
+b.format = "月次"                          # puts the look of 書式/月次.tmpl.adoc on the book (one step of Ctrl+Z)
+b.format = None                           # removes the name; the folder's 標準 is used again
+b.format_file                             # the file the look is read from, or None
+b.formats()                               # ["標準", "日報", "月次"] — the folder's formats, 標準 first
+b.copy_format("週報")                      # copies the format in use to 書式/週報.tmpl.adoc; returns the file
+b.format = "週報"                          # the copy is used only when you say so
+----
+
+* Assigning a name that the folder has no file for is refused (`OfficeworkError`) and nothing changes. The file of the format is read again each time you assign, and the widths and heights of the old look are replaced by those of the new one. The `:書式:` line is written by the next save.
+* `copy_format(new_name)` copies the file of the format in use; when the folder has no file for it, it writes the look the book has now. A name that exists (`"標準"` included) raises an error and nothing is overwritten. There is no function to rename or delete a format: another book of the folder would no longer find it.
+* A book sees only the formats of its own folder; the shared formats of this machine are not read for a book.
+* Only a book saved as `.sheet.adoc` has a format. For an xlsx, an ods or a csv, `format` is `None`, assigning it and `formats()` raise an error, because those files keep their look inside the file.
+* The same names work on a book that is not shown, from `officework.sheet` (`Book.open("a.sheet.adoc")`): `format`, `formats()` and `copy_format(new_name)`. There, assigning a name that has no file only sets the name, and `formats()` and `copy_format` need a book that was opened from or saved as a `.sheet.adoc` (`ValueError` otherwise).
+
 *Large tables as data frames* — the same three operations `officework-mcp` uses, so a table of tens of thousands of rows is never read cell by cell:
 
 [source,python]
