@@ -1825,7 +1825,7 @@ fn vendor_only_syntax(l: &str) -> Option<(&'static str, &'static str)> {
         && !ts.starts_with("[[")
         && !ts.starts_with("[.")
     {
-        return Some(("塊の指定([…])", "指定の行"));
+        return Some(("ブロックの指定([…])", "指定の行"));
     }
     // 属性の参照 {member}。うちの差し込みは {{member}} なので、二重は数えない
     let b = ts.as_bytes();
@@ -2815,10 +2815,10 @@ fn parse_with_ledger(src: &str) -> Result<(Document, Ledger), String> {
                         // **読めたので帳簿から下げます**(2026-08-19、表の題と
                         // 同じ作法)。桁の割合は表に取り込んだので、
                         // 「読み飛ばした」と言うと嘘になります
-                        if let Some(n) = ledger.get_mut("塊の指定([…])") {
+                        if let Some(n) = ledger.get_mut("ブロックの指定([…])") {
                             n.pop();
                             if n.is_empty() {
-                                ledger.remove("塊の指定([…])");
+                                ledger.remove("ブロックの指定([…])");
                             }
                         }
                     }

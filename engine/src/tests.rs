@@ -4501,13 +4501,13 @@ mod adoc_notes_tests {
             ".売上\n[cols=\"1,1\"]\n|===\n|月 |額\n\n|4月 |100\n|===\n",
         )
         .expect("読めない");
-        assert!(!ledger.iter().any(|x| x.contains("塊の指定")), "取り込んだのに帳簿に出た: {ledger:?}");
+        assert!(!ledger.iter().any(|x| x.contains("ブロックの指定")), "取り込んだのに帳簿に出た: {ledger:?}");
         let t = d.tables().next().expect("表が無い");
         assert_eq!(t.col_ratio, vec![1.0, 1.0], "桁の割合を取り込んでいない");
 
         // 表と関係のない `[…]` は、いままでどおり帳簿に出る
         let (_, ledger2) = adoc::parse_full("[source,python]\n----\nx = 1\n----\n").expect("読めない");
-        assert!(ledger2.iter().any(|x| x.contains("塊の指定")), "{ledger2:?}");
+        assert!(ledger2.iter().any(|x| x.contains("ブロックの指定")), "{ledger2:?}");
     }
 
     /// **本家にあってうちに無い書き方は、帳簿に出す。**
@@ -4528,7 +4528,7 @@ mod adoc_notes_tests {
             ("属性の参照", "宛名は {宛名} です。\n"),
             // **見出し4・5 は 2026-08-18 に読めるようになりました。**
             // ここには置きません(帳簿に出ないのが正しい)
-            ("塊の指定", "[source,python]\n----\nprint(1)\n----\n"),
+            ("ブロックの指定", "[source,python]\n----\nprint(1)\n----\n"),
             ("チェックの箇条書き", "* [x] 済み\n"),
         ] {
             let (_, notes) = adoc::parse_full(src).expect("読めない");
