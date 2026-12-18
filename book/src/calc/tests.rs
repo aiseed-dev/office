@@ -3004,6 +3004,31 @@ mod df_tests {
         assert_eq!(t(&s, "K1"), "売上[頭], 売上[字数], 売上[大]");
     }
 
+    /// Run on the 2 MiB stack of a test thread, as CI and a debug build do: a deep or
+    /// long right side is refused before it can overflow the stack
+    #[test]
+    fn a_deep_or_long_formula_is_refused_on_a_small_stack() {
+        let r = std::thread::Builder::new()
+            .stack_size(2 << 20)
+            .spawn(|| {
+                let mut s = quotation();
+                let deep = format!("{}売上[単価]{}", "(".repeat(500), ")".repeat(500));
+                let long = format!("売上[単価]{}", " + 1".repeat(900));
+                let ok = format!("{}売上[単価]{}", "(".repeat(30), ")".repeat(30));
+                put(&mut s, "F1", &format!("=df(売上[a] = {deep})"));
+                put(&mut s, "F2", &format!("=df(売上[b] = {long})"));
+                put(&mut s, "F3", &format!("=df(売上[c] = {ok} * 2)"));
+                recalc(&mut s);
+                (t(&s, "F1"), t(&s, "F2"), t(&s, "F3"), v(&s, "F2"))
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+        assert!(r.0.contains("深すぎ"), "{}", r.0);
+        assert!(r.1.contains("深すぎ"), "{}", r.1);
+        assert_eq!(r.2, "売上[c]");
+    }
+
     #[test]
     fn text_is_searched_and_replaced_by_pattern_or_literally() {
         let mut s = quotation();

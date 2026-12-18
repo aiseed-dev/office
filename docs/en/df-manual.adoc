@@ -173,6 +173,8 @@ The messages are in Japanese. These are the forms they take:
 |A name that is not defined |`名前 単価 が見つかりません`
 |Another table's column outside a lookup |`別の表の列は、.replace_strict(...) か .is_in(...) の中でだけ使えます(科目表[名前])`
 |polars stopped with an error |`売上[金額] の計算でエラーになりました: <the polars message>`
+|More than 32 levels of brackets, calls or signs, or a chain of more than 100 operations |`式の入れ子が深すぎます`
+|More than 2,000 words in one formula |`式が長すぎます(2,000 語までです)`
 |===
 
 == What a formula can hold

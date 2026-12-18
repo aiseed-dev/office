@@ -513,7 +513,9 @@ impl Builder<'_> {
     /// `in_lookup`: inside the arguments of `.replace_strict(...)`, `.replace(...)`
     /// and `.is_in(...)`, where a column of another table is allowed.
     fn expr(&mut self, a: &Ast, in_lookup: bool, depth: usize) -> Result<Expr, DfErr> {
-        if depth > 250 {
+        // The tree of a long chain (`1 + 1 + ... + 1`) is deeper than its brackets;
+        // this bounds the recursion here and in polars for the 2 MiB stack of a thread
+        if depth > 100 {
             return Err("式の入れ子が深すぎます".to_string().into());
         }
         let d = depth + 1;

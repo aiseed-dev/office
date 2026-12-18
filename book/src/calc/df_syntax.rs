@@ -365,9 +365,11 @@ pub(super) fn parse_df(f: &str) -> Result<Vec<ParsedDef>, String> {
 
 // ---------- the parser ----------
 
-/// The deepest nesting of one right-hand side. A received file can hold any
-/// text, so the recursion is bounded.
-const MAX_DEPTH: usize = 200;
+/// The deepest nesting of one right-hand side (brackets, calls and signs). A received
+/// file can hold any text, so the recursion is bounded. One level takes about ten
+/// frames of the parser, so the bound is low enough for the 2 MiB stack of a thread
+/// in a debug build; a df written by hand nests a few levels.
+const MAX_DEPTH: usize = 32;
 
 /// The Excel function names df refuses, with how to write it in polars.
 fn excel_hint(name: &str) -> &'static str {
@@ -864,8 +866,14 @@ mod tests {
 
     #[test]
     fn nesting_is_bounded() {
+        let s = format!("{}1{}", "(".repeat(30), ")".repeat(30));
+        assert!(rhs(&s).is_ok());
+        let s = format!("{}1{}", "(".repeat(33), ")".repeat(33));
+        assert!(rhs(&s).unwrap_err().contains("深すぎ"));
         let s = format!("{}1{}", "(".repeat(500), ")".repeat(500));
         assert!(rhs(&s).unwrap_err().contains("深すぎ"));
+        assert!(rhs(&format!("{}1", "-".repeat(500))).unwrap_err().contains("深すぎ"));
+        assert!(rhs(&format!("1{}", "**-1".repeat(400))).unwrap_err().contains("深すぎ"));
         let s = format!("{}1{}", "(".repeat(100_000), ")".repeat(100_000));
         assert!(rhs(&s).unwrap_err().contains("長すぎ"));
     }
