@@ -7,8 +7,6 @@ and flet-office 0.3.0a2 (see flet-office/CHANGELOG.md). On Debian and Ubuntu,
 a machine that installed alpha.15 gets this version with `sudo apt update &&
 sudo apt upgrade`.
 
-This is the last alpha. The releases after it are betas.
-
 The main change is Flet: documents and spreadsheets in a Flet app can now be
 edited with the ribbon.
 

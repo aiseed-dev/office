@@ -6,8 +6,6 @@ English: link:RELEASE.adoc[RELEASE.adoc]
 (flet-office/CHANGELOG.ja.md)と一緒に出します。Debian と Ubuntu で alpha.15 を
 入れた機械は、`sudo apt update && sudo apt upgrade` でこの版になります。
 
-これが最後のアルファ版です。次からはベータ版です。
-
 今回の一番の変更は Flet です。Flet のアプリの中の文書と表を、リボンで編集できます。
 
 * Flet のアプリで、リボンを出せるようになりました。`officework.flet` の

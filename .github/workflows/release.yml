@@ -344,8 +344,6 @@ jobs:
 
             ### 0.1.0-alpha.16 で変わった物
 
-            これが最後のアルファ版です。次からはベータ版です。
-
             * Flet のアプリで、リボンを出せるようになりました。`officework.flet` の
               `Sheet(..., ribbon=True)` と `Doc(..., ribbon=True)` で、アプリの
               ウィンドウと同じ編集ができます(officework 0.15.0 が要ります)。
