@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """テンプレートの言葉の訳を、本家と LibreOffice から引いて `ui/i18n` に入れる。
 
-    python3 tools/tmpl_yaku.py --lo <LibreOffice の訳を取り出した場所>
-    python3 tools/tmpl_yaku.py --lo /tmp/lo --write     # 実際に書き込む
+    python3 tools/tmpl_translation.py --lo <LibreOffice の訳を取り出した場所>
+    python3 tools/tmpl_translation.py --lo /tmp/lo --write     # 実際に書き込む
 
 ## 出どころの決め
 

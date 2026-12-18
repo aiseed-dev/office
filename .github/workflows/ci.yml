@@ -102,13 +102,13 @@ jobs:
         # 画面のボタン・officework・python-docx / openpyxl が1行に並ぶ。
         # ボタンか API が増えた回に、この表だけ古くなるのを止める。
         # 落ちたら --write で書き直してコミット
-        run: python3 tools/api_taiou.py
+        run: python3 tools/api_coverage.py
       - name: まとまりの検査が効いているか(対応表)
         # **同じことをするボタンは1行にまとめる**(2026-08-30 発注者
         # 「こういうのは、ボタングループとして処理すべきでは」)。まとまりは
         # 手で宣言するので、リボンが変われば黙って古びる。3つの崩し方で
         # 検査が落ちることを確かめ、効いていない検査を通さない
-        run: python3 tools/api_taiou.py --self-test
+        run: python3 tools/api_coverage.py --self-test
       # **アプリについての突き合わせは、ここにありません。**
       # リボンの表・13言語の訳・キーの一覧・コマンドの手引き・ダイアログの
       # 値・画面の文言は、tests.yml の「アプリと文書が揃っているか」へ
@@ -128,7 +128,7 @@ jobs:
         # これは、ユーザーマニュアルの一部」— 対応表の頭に日付・決めた人・
         # 生成の仕組み・作業の残りを書いていました)。
         # 見るのは使い方の帳簿だけで、設計と台帳は経緯を残す場所なので見ない
-        run: python3 tools/manual_uchiwa_check.py
+        run: python3 tools/manual_internal_note_check.py
   # **アプリ(calc / writer)の仕事はここにありません。**
   #
   # まだ配っていないからです(2026-09-03 発注者「将来の検査は、ここからは

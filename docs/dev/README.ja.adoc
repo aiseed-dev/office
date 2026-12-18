@@ -125,9 +125,9 @@ face / ui / ops → エンジン(engine / sheet / ooxml / lang)。
   先に見る。`delete` や `open` のような短い鍵は**複数の画面で共有**して
   いるので、片方の都合で言い換えると別の画面まで変わる
   (2026-09-05: `delete` を「削除」から「消す」に変え、シートの削除・
-  セルの削除・ファイル画面の削除まで変わって `api_taiou.py` が赤くなった)。
+  セルの削除・ファイル画面の削除まで変わって `api_coverage.py` が赤くなった)。
   その画面だけの言い方が要るなら**専用の鍵を足す**。
-  文言を触ったら `python3 tools/api_taiou.py` も回す — 対応表と
+  文言を触ったら `python3 tools/api_coverage.py` も回す — 対応表と
   `docs/ja/commands/` の名前は Excel / Word の言葉に揃えてある
 * **開く = 実行しない。** ファイルからコードを実行する道を作らない
   (受け口に任意コード実行の動詞を置かない)
@@ -217,9 +217,9 @@ Linux と macOS の道(CUPS)は変えていません。
 |`cargo test --workspace` |単体と結合の全部(エンジンの共有の型を触ったら `cargo check --workspace --all-targets` も)
 |`python flet-office/tests/test_draw.py` |flet-office の窓を開かない試験(`PYTHONPATH=flet-office/src`。Flet と officework の入った Python で)
 |`python3 tools/kotoba_list.py` |言葉づかい(普通の日本語に無い言葉の一覧。合否は出ない)
-|`python3 tools/manual_uchiwa_check.py` |利用者文書に内輪の注記が無いか
+|`python3 tools/manual_internal_note_check.py` |利用者文書に内輪の注記が無いか
 |`python3 tools/command_docs.py` |コマンドの手引きの枚数と状態の印
-|`python3 tools/api_taiou.py` |対応表と実物のずれ
+|`python3 tools/api_coverage.py` |対応表と実物のずれ
 |`python3 tools/pyoffice_diff.py` / `pydoc_diff.py` |実物のファイルを genoffice と突き合わせ
 |`python3 tools/ribbon_sweep.py` / `writer_sweep.py` |実機で全ボタンを押す(下の隔離を守る)
 |`.venv/bin/python tools/gamen_kaiki.py` |writer と calc の決まった画面を撮り、前に認めた絵と比べて、変わった画面だけを出す(手引きは `.claude/skills/app-check/SKILL.md`)

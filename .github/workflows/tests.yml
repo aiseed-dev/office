@@ -230,7 +230,7 @@ jobs:
         # **同じ日本語に別の訳を書けてしまう**。2026-08-21、「セルの書式設定」が
         # リボンと保護の設定の一覧で別の語になっている言語が8つあった。
         # 利用者から見れば同じ機能の名前なので、揃っていないと探せない
-        run: python3 tools/i18n_onaji_go_check.py
+        run: python3 tools/i18n_same_word_check.py
       - name: writer の押せるボタンが段の並びに載っているか
         # **配線の検査の裏側にもう1つ穴があった。** 上は「腕があるか」しか
         # 見ない。writer は「何があるか」(ribbon.rs)と「どう並べるか」
@@ -276,14 +276,14 @@ jobs:
         # 正しく見えるので、**14 言語で日本語がそのまま出ていても誰も
         # 気づかない**。2026-08-21 に数えたら 26 件あった(表 25・文章 1)。
         # 文の訳が抜けて日本語のまま残る欠陥が、これだけ残っていた
-        run: python3 tools/status_yaku_check.py
+        run: python3 tools/status_translation_check.py
       - name: 単体の run() の仕掛けが officework にもあるか
         # **配るのは officework の1本。** 起動のときの仕掛けを単体の run() に
         # 書くと、配る形では動きません。単体を起こせば動くので、開発中は
         # 気づけません。2026-08-21 に数えて2つ見つかりました — 自動復旧の
         # 控え(表も文章も1つも取っていなかった)と、式から呼ぶ Python の
         # 関数(=倍(A1) が #NAME? になっていた)。どちらも実機で確かめた
-        run: python3 tools/tougou_ochi_check.py
+        run: python3 tools/unification_gap_check.py
       - name: 文書が実物より多く名乗っていないか
         # **家訓を破っていたのは画面ではなく文書だった。** 未実装のボタンは
         # ちゃんと灰色で並んでいたのに、README と手引きの3箇所が

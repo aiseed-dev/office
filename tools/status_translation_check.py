@@ -30,7 +30,7 @@ Then go through the i18n steps starting with `ui/gen_i18n.py --missing`.
 
 ## Usage
 
-    python3 tools/status_yaku_check.py
+    python3 tools/status_translation_check.py
 """
 import pathlib
 import re

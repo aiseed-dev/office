@@ -28,7 +28,7 @@ officework の訳の材料は `ui/i18n/keys.json` で、番号がついていま
 
 ## 使い方
 
-    python3 tools/i18n_onaji_go_check.py
+    python3 tools/i18n_same_word_check.py
 """
 import json
 import pathlib

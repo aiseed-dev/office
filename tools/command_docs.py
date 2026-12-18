@@ -23,7 +23,7 @@ docs/ja/commands/
 プログラムからどう書くか。ダイアログの中の選択肢は対応表に入らないので、
 *ここが唯一の置き場*になります。
 
-抜けは対応表(`tools/api_taiou.py`)の行から数えます。
+抜けは対応表(`tools/api_coverage.py`)の行から数えます。
 表に載っているのに手引きが無いボタンは、この道具が名指しします。
 """
 import re
@@ -32,7 +32,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).parent))
-import api_taiou  # noqa: E402
+import api_coverage  # noqa: E402
 
 SAKI = ROOT / "docs/ja/commands"
 EN_SAKI = ROOT / "docs/en/commands"
@@ -45,8 +45,8 @@ def name(label: str) -> str:
     return NG.sub("_", label).strip() or "無題"
 
 
-# コマンド名() と KAZARI は api_taiou にあります(定義は1か所)
-command_name = api_taiou.command_name
+# コマンド名() と KAZARI は api_coverage にあります(定義は1か所)
+command_name = api_coverage.command_name
 
 
 # English side. The English pages are the original and the Japanese pages the
@@ -78,7 +78,7 @@ _EN_SPLIT = re.compile(r"\.\s")
 
 def en_command_name(label: str) -> str:
     """The English counterpart of `command_name`."""
-    return api_taiou.KAZARI.sub("", _EN_SPLIT.split(label)[0]).strip() or label
+    return api_coverage.KAZARI.sub("", _EN_SPLIT.split(label)[0]).strip() or label
 
 
 def pairs():
@@ -92,7 +92,7 @@ def pairs():
     """
     out, by_ja = [], {}
     first = {}
-    for row in api_taiou.rows():
+    for row in api_coverage.rows():
         if row.mark == "❌":
             continue
         ja = SAKI / name(row.tab) / f"{name(command_name(row.ja))}.adoc"
@@ -128,7 +128,7 @@ def list():
     2か所にあるボタンは2行あるのが正しい形です。
     """
     summary = {}
-    for row in api_taiou.rows():
+    for row in api_coverage.rows():
         # ❌(呼ぶ相手が無い物)にも画面のボタンはありますが、
         # する事が画面の見え方だけなので手引きは要りません
         if row.mark == "❌":
@@ -216,8 +216,8 @@ def state_name(label: str, mark: str) -> str:
         return "未実装"
     # リボンに無いボタン(ファイルのページ・右クリック・シート見出し)は、
     # 実物を読んで確かめた控えで決めます
-    if label in api_taiou.HOKA_UGOKU or command_name(label) in {
-            api_taiou.command_name(x) for x in api_taiou.HOKA_UGOKU}:
+    if label in api_coverage.HOKA_UGOKU or command_name(label) in {
+            api_coverage.command_name(x) for x in api_coverage.HOKA_UGOKU}:
         return "実装済み"
     return {"✅": "実装済み", "✍": "実装済み"}.get(mark, "未実装")
 
@@ -231,7 +231,7 @@ def _ribbon():
     書きます。落ちた先が既定値なので、検査は緑のまま嘘を配ります。
     """
     import ribbon_parse
-    t = ribbon_parse.tables_or_die(api_taiou.RIBBON_JA)
+    t = ribbon_parse.tables_or_die(api_coverage.RIBBON_JA)
     return [x for table in ("WRITER", "CALC") for tab in t[table] for x in tab.cmds]
 
 
@@ -390,7 +390,7 @@ def main() -> int:
         for label, tabs_of, mark, ow, p, pd, op, screen in missing:
             p.parent.mkdir(parents=True, exist_ok=True)
             if mark == "✍":
-                writing = ow or api_taiou.reason("", label, "✍") or ""
+                writing = ow or api_coverage.reason("", label, "✍") or ""
                 py = ("専用の呼び方はありません。こう書けば同じことができます。\n\n"
                       f"[source,python]\n----\n{writing}\n----")
             elif ow:
@@ -463,7 +463,7 @@ def main() -> int:
         look = re.match(r"= (.+)", s)
         if m and look and current != "廃止予定":
             member = look.group(1).strip()
-            mark = next((x.mark for x in api_taiou.rows()
+            mark = next((x.mark for x in api_coverage.rows()
                        if command_name(x.ja) == member), "")
             should_be = state_name(member, mark)
             if should_be != current:
@@ -491,7 +491,7 @@ def main() -> int:
     if drift:
         print(f"\n**状態が実物と違う手引きが {len(drift)} 枚あります。**", file=sys.stderr)
         print("ボタンが動くかは face/src/ribbon.rs の ready と、"
-              "api_taiou.HOKA_UGOKU が持っています。\n", file=sys.stderr)
+              "api_coverage.HOKA_UGOKU が持っています。\n", file=sys.stderr)
         for f, a, b in drift:
             print(f"  {f}: 「{a}」と書いてありますが「{b}」です", file=sys.stderr)
         return 1

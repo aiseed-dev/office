@@ -12,7 +12,7 @@ looking for what to fix. CI runs `pip install` first and then uses `python3`.
 
 The owner decided on 2026-08-25 that the parameters must be checked properly.
 
-The `officework` column of the mapping table (`tools/api_taiou.py`) lists calls such as
+The `officework` column of the mapping table (`tools/api_coverage.py`) lists calls such as
 `Doc.open(path)` and `d.replace(before, after)`. They are written by hand, so nobody
 notices when they drift away from the real thing. This tool imports the calls that are
 written down and checks them.
@@ -42,7 +42,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 # **綴りの中身を見ます。** `.venv` に入れた写しは古いことがあります
 # (2026-08-25 に実際、mcp.py の入っていない写しを見て「無い」と出しました)
 sys.path.insert(0, str(ROOT / "pysheet"))
-import api_taiou  # noqa: E402
+import api_coverage  # noqa: E402
 
 # 受け取り手の字 → 引く先。**1つの字が2つを指すことがあります**。
 # `c` は文書の表のセルにも、シートのセルにも使います。
@@ -278,7 +278,7 @@ def _arity_check(item, member: str, args: str, recv: str):
 
 
 def self_test() -> int:
-    """**信じる前に、落ちる所を見る**(`ribbon_parse` と `api_taiou` と同じ作法)。
+    """**信じる前に、落ちる所を見る**(`ribbon_parse` と `api_coverage` と同じ作法)。
 
     表をわざと6通り崩して、この検査が言うことを確かめます。言わなくなったら、
     「呼び方は全部合っています」は何も見ていない字になります。
@@ -317,7 +317,7 @@ def main() -> int:
         return self_test()
     bad = []
     seen = 0
-    for row in api_taiou.rows():
+    for row in api_coverage.rows():
         if row.mark != "✅" or not row.ow:
             continue
         seen += 1

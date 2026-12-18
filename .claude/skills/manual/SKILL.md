@@ -76,9 +76,9 @@ Excel のヘルプからは、使う人が知っている仕事の一覧とし�
 
 ```
 python3 tools/kotoba_list.py           # 言葉づかい(一覧。読んで決める)
-python3 tools/manual_uchiwa_check.py   # 内輪の注記(見る対象に入っているかも確かめる)
+python3 tools/manual_internal_note_check.py   # 内輪の注記(見る対象に入っているかも確かめる)
 python3 tools/command_docs.py          # コマンドの手引きの枚数と状態
-python3 tools/api_taiou.py             # 対応表と実物のずれ
+python3 tools/api_coverage.py             # 対応表と実物のずれ
 python3 tools/sunset_check.py          # 廃止語
 ruby -I vendor/asciidoctor/lib vendor/asciidoctor/bin/asciidoctor -o /dev/null <触った.adoc>
 ```
@@ -86,7 +86,7 @@ ruby -I vendor/asciidoctor/lib vendor/asciidoctor/bin/asciidoctor -o /dev/null <
 最後の asciidoctor の検査は、`vendor/asciidoctor` がある機械でだけ回せます
 (この Mac には 2026-09-24 の時点でありません)。回せなかったときは、報告にそう書きます。
 
-新しい冊子を足したら、docs/ja/README.adoc の一覧と manual_uchiwa_check の
+新しい冊子を足したら、docs/ja/README.adoc の一覧と manual_internal_note_check の
 見る対象の両方に足す。
 
 ## 置き場の地図

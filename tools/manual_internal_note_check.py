@@ -5,7 +5,7 @@ CLAUDE.md「利用者向けの文書は、さらに厳しい」の2つ目 —
 *内輪の日付や決定の注記を入れない*。「(2026-08-09 発注者確定)」の類は
 設計文書のものです。
 
-    python3 tools/manual_uchiwa_check.py
+    python3 tools/manual_internal_note_check.py
 
 **なぜ機械が要るか。** 書いている本人には内輪に見えません。
 決めた経緯を覚えているうちは、その注記が親切に見えます。

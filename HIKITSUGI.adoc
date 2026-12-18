@@ -123,8 +123,8 @@ alpha.11 の後で変わったことは次のとおりです。
 
 確かめたことは次のとおりです。
 
-* `cargo check --workspace --all-targets` が通ります。手引きの検査(`manual_uchiwa_check.py`、`command_docs.py`、
-  `api_taiou.py`、`sunset_check.py`、`adoc_syntax_check.py`)を走らせました。
+* `cargo check --workspace --all-targets` が通ります。手引きの検査(`manual_internal_note_check.py`、`command_docs.py`、
+  `api_coverage.py`、`sunset_check.py`、`adoc_syntax_check.py`)を走らせました。
 * .xlsx と .xlsm を開く動きと注記は、アプリを起動して画面で見ました。
 
 確かめていないことは次のとおりです。
@@ -153,8 +153,8 @@ alpha.10 の後で変わったことは次のとおりです(`RELEASE.ja.adoc` �
 
 確かめたことは次のとおりです。
 
-* `cargo check --workspace --all-targets` が通ります。手引きの検査(`tools/manual_uchiwa_check.py`、`command_docs.py`、
-  `api_taiou.py`、`sunset_check.py`、`adoc_syntax_check.py`、`gray_claim_check.py`、`manual_table_check.py`)を走らせました。
+* `cargo check --workspace --all-targets` が通ります。手引きの検査(`tools/manual_internal_note_check.py`、`command_docs.py`、
+  `api_coverage.py`、`sunset_check.py`、`adoc_syntax_check.py`、`gray_claim_check.py`、`manual_table_check.py`)を走らせました。
 
 確かめていないことは次のとおりです。
 
@@ -345,7 +345,7 @@ runner は GitHub が 2027 年 4 月に止めるので選びませんでした�
 
 同じ日に、GitHub の検査が 11 月 25 日から全部落ちていた原因を直しました。`.gitignore` の `core/` が
 `book/src/calc/gc/core/` に当たり、このフォルダーが push されていませんでした(fbf0e656)。まだ落ちる検査が残っています
-(`unix_gate_check.py`、`status_yaku_check.py`、`keys_doc.py`、`command_docs.py`、`dialog_value_check.py`)。
+(`unix_gate_check.py`、`status_translation_check.py`、`keys_doc.py`、`command_docs.py`、`dialog_value_check.py`)。
 
 === 2026-12-11: 受け取った SmartArt と飾り文字の表示
 
@@ -652,7 +652,7 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
   aiai の履歴書 2 つ・文書の様式を動かした。紹介の Web の比較の絵は、メニューの PDF が前と
   1 画素も違わず、事業のご報告は今回の変更を使っていないので撮り直していない。
   **push、`publish-pypi.yml` の dry run、タグ `v0.8.0` と `app-v0.1.0-alpha.6` は発注者。**
-  tests.yml の突き合わせで `unix_gate_check`・`tougou_ochi_check`・`dialog_value_check` の 3 つが
+  tests.yml の突き合わせで `unix_gate_check`・`unification_gap_check`・`dialog_value_check` の 3 つが
   赤い。3 つとも 0.7.0 のときから同じで、今回の変更ではない。`unix_gate_check` は
   `ops::Host::activate_sheet` を Windows に無いと言うが、trait は cfg(unix) の外にあり、alpha.5 の
   Windows 版も組めていたので、検査の方が古い。次の版で直す。

@@ -4,7 +4,7 @@
 #
 # Usage (run it with the same XDG_RUNTIME_DIR as the app, so the socket path matches):
 #   env -u WAYLAND_DISPLAY XDG_RUNTIME_DIR=$SP/xdg DISPLAY=:0 ./target/release/calc &
-#   XDG_RUNTIME_DIR=$SP/xdg .venv/bin/python tools/hashi_check.py
+#   XDG_RUNTIME_DIR=$SP/xdg .venv/bin/python tools/connection_check.py
 #
 # The check writes into the workbook that is currently shown. It attaches and carries on
 # even when there are unsaved changes.
@@ -108,8 +108,8 @@ check(sh["A2"].value is None and sh["D2"].value is None, "clear_contents で消�
 check(sh.used_range.shape == (1, 4), f"clear_contents 後の used_range: {sh.used_range.shape}")
 
 # status_bar: show a message on the app's status bar
-wb.app.status_bar = "橋の検査中(hashi_check.py)"
-check(wb.app.status_bar == "橋の検査中(hashi_check.py)", "status_bar の覚えが違う")
+wb.app.status_bar = "橋の検査中(connection_check.py)"
+check(wb.app.status_bar == "橋の検査中(connection_check.py)", "status_bar の覚えが違う")
 
 # calculate: 呼べて、値が保たれる
 wb.app.calculate()

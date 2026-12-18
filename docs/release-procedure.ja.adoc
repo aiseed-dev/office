@@ -48,8 +48,8 @@
 $ cargo build -p sidecar
 $ python3 tools/config_dir_check.py
 $ python3 tools/sunset_check.py
-$ python3 tools/api_taiou.py && python3 tools/api_taiou.py --self-test
-$ python3 tools/manual_uchiwa_check.py
+$ python3 tools/api_coverage.py && python3 tools/api_coverage.py --self-test
+$ python3 tools/manual_internal_note_check.py
 $ python3 tools/engine_docs_check.py
 ----
 

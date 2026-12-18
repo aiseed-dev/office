@@ -11,9 +11,9 @@
 「これが、インデックスの一つになるから、独立させないとダメでしょう」)。
 手引きの中に埋めると、引きたい人が手引きを読む羽目になります。
 
-    python3 tools/api_taiou.py             # 揃っているか見る(CI の検査)
-    python3 tools/api_taiou.py --write     # 手引きの節を書き直す
-    python3 tools/api_taiou.py --self-test # まとまりの検査が効いているか見る
+    python3 tools/api_coverage.py             # 揃っているか見る(CI の検査)
+    python3 tools/api_coverage.py --write     # 手引きの節を書き直す
+    python3 tools/api_coverage.py --self-test # まとまりの検査が効いているか見る
 
 対応は下の表が持ちます。**本家の側は実際に呼んで確かめた名前**です
 (python-docx 1.2.0 / openpyxl 3.1.5)。無い所は空です。
@@ -997,7 +997,7 @@ def group_self_test() -> int:
     3つの崩し方それぞれで `group_check` が言うことを確かめます。
     言わなくなったら、検査が効いていません。
 
-        python3 tools/api_taiou.py --self-test
+        python3 tools/api_coverage.py --self-test
     """
     global GROUPS, GROUP_OF
     moto = list(GROUPS)
@@ -1094,7 +1094,7 @@ def main() -> int:
         # CI では直せません(直しても誰もコミットしない)ので、落として言います
         if os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS"):
             print(f"::error::{SAKI.name} の対応表が実物とずれています"
-                  "(python3 tools/api_taiou.py --write で直してコミットしてください)",
+                  "(python3 tools/api_coverage.py --write で直してコミットしてください)",
                   file=sys.stderr)
             return 1
         SAKI.write_text(src[: m.start(2)] + beki + src[m.end(2):], encoding="utf-8")

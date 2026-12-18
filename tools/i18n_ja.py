@@ -4,7 +4,7 @@
 鍵が英語になりました。日本語は `ui/i18n/ja.json` の訳です。
 
 日本語のマニュアルと画面の字を突き合わせる道具
-(`dialog_value_check.py`・`api_taiou.py`・`manual_table_check.py`・
+(`dialog_value_check.py`・`api_coverage.py`・`manual_table_check.py`・
 `command_docs.py`)は、ソースから拾った鍵をそのまま比べられません。
 **記号の鍵 → ja.json → 日本語の札**と一段引く必要があります。
 

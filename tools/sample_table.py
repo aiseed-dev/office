@@ -5,9 +5,9 @@
 数を書くだけでは、何をどうするかが決まりません。項目ごとに1行を持ち、
 *いまの状態*と*どうするか*を書きます。
 
-    python3 tools/mihon_table.py           # 一覧を出す
-    python3 tools/mihon_table.py --adoc    # 設計に貼る形で出す
-    python3 tools/mihon_table.py --check   # 元と食い違えば落ちる
+    python3 tools/sample_table.py           # 一覧を出す
+    python3 tools/sample_table.py --adoc    # 設計に貼る形で出す
+    python3 tools/sample_table.py --check   # 元と食い違えば落ちる
 
 対象の選び方は「図形・グラフ・図解の類い」です。
 `face/src/ribbon.rs` から拾うので、ボタンが増えれば表も増えます。

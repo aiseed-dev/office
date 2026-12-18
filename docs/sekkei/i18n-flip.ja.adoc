@@ -87,16 +87,16 @@ NOTE: 2026-08-26 に手順を見直しました。機械に取りこぼしが3�
 
 表か鍵を読む道具::
 `ui/gen_i18n.py`・`ui/gen_lang.py`・`tools/i18n_edit.py`・
-`tools/i18n_remap.py`・`tools/i18n_onaji_go_check.py`・
-`tools/t_table_check.py`・`tools/status_yaku_check.py`・
+`tools/i18n_remap.py`・`tools/i18n_same_word_check.py`・
+`tools/t_table_check.py`・`tools/status_translation_check.py`・
 `lang/tests/i18n_soroi.rs`
 
 `face/src/ribbon.rs` のラベルを読む道具::
-`tools/command_docs.py`・`tools/api_taiou.py`・`tools/api_menu_check.py`・
-`tools/mihon_table.py`・`tools/manual_table_check.py`・
+`tools/command_docs.py`・`tools/api_coverage.py`・`tools/api_menu_check.py`・
+`tools/sample_table.py`・`tools/manual_table_check.py`・
 `tools/dialog_value_check.py`
 
-このうち **`api_taiou.py`・`dialog_value_check.py`・`manual_table_check.py`・
+このうち **`api_coverage.py`・`dialog_value_check.py`・`manual_table_check.py`・
 `command_docs.py` は、日本語のマニュアルとソースのラベルを突き合わせる
 道具**です。マニュアルは日本語のままなので、そのままでは比べられません。
 **「英語の鍵 → ja.json → 日本語のラベル」と一段引いてから比べる**形に
@@ -133,7 +133,7 @@ ja ロケール+材料の訳から生成する(gen_ribbon.py / gen_lang.py は
 == 注意
 
 * 段ごとに `cargo test --workspace` と i18n の見張り
-  (i18n_soroi・ribbon_locale_check・i18n_onaji_go_check)を緑にしてから
+  (i18n_soroi・ribbon_locale_check・i18n_same_word_check)を緑にしてから
   コミット
 * 実機の文言確認は隔離画面で(:0 で押さない — tools/writer_sweep.py の頭)
 * マクロの「リボン = {"ラベル": …}」の日本語キーは**利用者の書く物**なので
@@ -220,12 +220,12 @@ Python の台本が受ける字::
 
 === 生成する道具は、落ちずに壊れます
 
-`tools/api_taiou.py` は検査ではなく**生成**する道具なので、鍵が英語に
+`tools/api_coverage.py` は検査ではなく**生成**する道具なので、鍵が英語に
 なっても落ちませんでした。代わりに**英語の対応表を書き出して**いました
 — 日本語のマニュアルなのに、です。手引きへのリンクも全部切れていました。
 
-同じ形の道具が4本あります(api_taiou・command_docs・manual_table_check・
-mihon_table)。`tools/i18n_ja.py` に「英語の鍵 → 日本語の札」を1本
+同じ形の道具が4本あります(api_coverage・command_docs・manual_table_check・
+sample_table)。`tools/i18n_ja.py` に「英語の鍵 → 日本語の札」を1本
 用意して、そこを通すようにしました。
 
 === 消した物

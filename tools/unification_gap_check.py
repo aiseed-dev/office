@@ -29,7 +29,7 @@
 
 ## 使い方
 
-    python3 tools/tougou_ochi_check.py
+    python3 tools/unification_gap_check.py
 """
 import pathlib
 import re
@@ -114,7 +114,7 @@ def main() -> int:
         print(
             f"::error::{x} は {where_at} の run() にありますが、officework にはありません。"
             "配る形で動かない仕掛けかもしれません — officework から呼ぶか、"
-            "tools/tougou_ochi_check.py の 単体だけ に理由を書いてください"
+            "tools/unification_gap_check.py の 単体だけ に理由を書いてください"
         )
     if rest:
         return 1
