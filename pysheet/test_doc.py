@@ -153,7 +153,7 @@ with tempfile.TemporaryDirectory() as t:
     check("shown" in x and "after" in x, "the text of the docx")
 print("docx save notes: ok")
 
-# ── Markdown: `Document.open("x.md")` and `doc.save("x.md")` (docs/sekkei/markdown.ja.adoc) ──
+# ── Markdown: `Document.open("x.md")` and `doc.save("x.md")` (docs/design/markdown.ja.adoc) ──
 MD_SRC = ("# 報告\n\n本文は **太字** と [リンク](http://example.com) を持つ。\n\n---\n\n"
           "1. 一つ目\n   - 入れ子\n2. 二つ目\n\n| 項目 | 金額 |\n| --- | ---: |\n| 机 | 12,000 |\n")
 with tempfile.TemporaryDirectory() as t:

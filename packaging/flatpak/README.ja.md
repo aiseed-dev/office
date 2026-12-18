@@ -16,7 +16,7 @@
 > developer・screenshots・releases が要る。
 >
 > いまの配布は **Linux = .deb + AppImage / Mac = 公証済み .dmg /
-> Windows = Microsoft Store + .msi**(docs/sekkei/ayumi.ja.md)。
+> Windows = Microsoft Store + .msi**(docs/design/ayumi.ja.md)。
 
 
 2026-08-08 起こし。**まだ実機で組んでいない**(この機械には flatpak-builder が
@@ -68,7 +68,7 @@
 3. **GPUI(blade/Vulkan)** が `--device=dri` で描けるか。Wayland と X11 両方
 4. 排他ロック(開いているブックの .lock)が共有フォルダで従来どおり働くか
 5. ~~AI メニューの claude CLI~~: 要らなくなった。2026-12-17 にアプリの中の AI を
-   全部外した(docs/sekkei/anzen.ja.adoc の決め 7)ので、中からホストの claude を
+   全部外した(docs/design/anzen.ja.adoc の決め 7)ので、中からホストの claude を
    呼ぶこと(`flatpak-spawn --host`)はない
 6. ホストのフォント: Flatpak は /run/host/fonts に見せてくる。
    kumihan::font の解決がそこを拾えるか(書体は名指ししない方針なので、

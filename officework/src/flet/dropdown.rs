@@ -1,4 +1,4 @@
-//! **Dropdown** (docs/sekkei/flet-client.ja.adoc, "段 5 の状態 (その 2)"; step 5 of
+//! **Dropdown** (docs/design/flet-client.ja.adoc, "段 5 の状態 (その 2)"; step 5 of
 //! the Flet client).
 //!
 //! Flet 1.0's `Dropdown` is Flutter's Material 3 `DropdownMenu` (`dropdown_menu.dart`

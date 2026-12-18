@@ -1,4 +1,4 @@
-//! **DataTable** (docs/sekkei/flet-client.ja.adoc, "段 5 の状態 (その 2)"; step 5 of
+//! **DataTable** (docs/design/flet-client.ja.adoc, "段 5 の状態 (その 2)"; step 5 of
 //! the Flet client).
 //!
 //! Flutter's Material `DataTable` (`data_table.dart`), as the Dart client draws it:

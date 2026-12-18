@@ -4,7 +4,7 @@
 済ませると、利用者は落として**そのまま開ける**(「右クリック→開く」が要らなくなる)。
 
 出す形は **Developer ID の直配布**で、Mac App Store ではない。
-理由はlink:sekkei/ayumi.ja.adoc[docs/sekkei/ayumi.ja.adoc] の配布の節(gpui が GPL の3クレートを必須で引くので、Apple のストアの規約と衝突する)。
+理由はlink:design/ayumi.ja.adoc[docs/design/ayumi.ja.adoc] の配布の節(gpui が GPL の3クレートを必須で引くので、Apple のストアの規約と衝突する)。
 
 '''
 

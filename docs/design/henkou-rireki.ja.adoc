@@ -251,7 +251,7 @@ LibreOffice 25.2.3.2 で確かめました。試験用の odt は、`tools/odt_r
 
 == 確かめていないこと
 
-* Word で保存後のファイルを開いて変更履歴が同じに見えるかは、2026-11-04 に Word 16.0.20527(Windows 11 の仮想マシン)で確かめました。docx(`rev-report.docx` と `rev-template.docx` の保存)は元と同じ `Revisions.Count`・種類・書いた人・日時・字で、odt から保存した docx も開きました。結果と、見つけて直した 2 つの保存の問題は、link:docs/sekkei/flet-client.ja.adoc[フィールド(段 4)の「Word で開いて確かめた保存後の docx」]にあります。LibreOffice での変換は行っていません。
+* Word で保存後のファイルを開いて変更履歴が同じに見えるかは、2026-11-04 に Word 16.0.20527(Windows 11 の仮想マシン)で確かめました。docx(`rev-report.docx` と `rev-template.docx` の保存)は元と同じ `Revisions.Count`・種類・書いた人・日時・字で、odt から保存した docx も開きました。結果と、見つけて直した 2 つの保存の問題は、link:docs/design/flet-client.ja.adoc[フィールド(段 4)の「Word で開いて確かめた保存後の docx」]にあります。LibreOffice での変換は行っていません。
 * 画面でキーを打って、カーソルが削除された字を飛び越える動きと、挿入の中で打った字が挿入に入る動きは、実機では確かめていません。試験(`revision_tests`)で確かめました。
 * 表のセルの中の変更の字の色と下線は、組版の道が同じなので同じに出るはずですが、撮って確かめていません。
 * 色の並びと棒の位置は、ECMA-376 に決まりが無く、Word の見え方と合わせていません。

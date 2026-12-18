@@ -1,7 +1,7 @@
 = openpyxl・xlwings・python-docx 互換台帳の全量(2026-08-12 棚卸し)
 
 3つのライブラリの中核クラスの公開メンバー **324 個**を、officework (pysheet: sheet / calc / doc)と突き合わせた在庫台帳。
-設計(なぜこの方針か)はlink:sekkei/python.ja.adoc[docs/sekkei/python.ja.adoc] の「上位互換は API とテストの蒸留で作る」を見よ。
+設計(なぜこの方針か)はlink:design/python.ja.adoc[docs/design/python.ja.adoc] の「上位互換は API とテストの蒸留で作る」を見よ。
 *ここは在庫台帳 — 片づけたら行頭に ✔ を付ける。*
 
 棚卸しの相手: openpyxl 3.1.5 / xlwings 0.36.14 / python-docx 1.2.0 (この日の .venv で inspect により採取)。

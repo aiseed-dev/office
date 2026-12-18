@@ -1,6 +1,6 @@
 //! The pen of a border side (ECMA-376 17.18.2 ST_Border; CT_Border: style,
 //! `w:sz`, `w:space`, `w:color`) is kept when a docx is saved
-//! (2026-10-21, step 2 of docs/sekkei/flet-client.ja.adoc):
+//! (2026-10-21, step 2 of docs/design/flet-client.ja.adoc):
 //!
 //! * the four sides and the diagonals of a cell (`w:tcBorders`, 17.4.66),
 //!   with the width of the left and right edges and the styles other than

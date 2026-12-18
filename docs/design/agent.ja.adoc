@@ -1,7 +1,7 @@
 = エージェントパネルの設計
 :toc:
 
-NOTE: 2026-12-17 に、発注者が、アプリの中で AI を使う機能を全部やめると決めました。この文書の設計は、もう作りません。経緯は `docs/sekkei/anzen.ja.adoc` の「決め 7」にあります。
+NOTE: 2026-12-17 に、発注者が、アプリの中で AI を使う機能を全部やめると決めました。この文書の設計は、もう作りません。経緯は `docs/design/anzen.ja.adoc` の「決め 7」にあります。
 
 2026-08-31 起こし(Fable)。決めの出どころは SEKKEI の続き14・続き19・
 続き20とその続き(発注者の指示)。これは作る側の文書です。利用者向けの
@@ -482,7 +482,7 @@ officework-mcp を MCP のサーバーとして `claude -p` に渡し、うち�
 無かった。「利用者自身が端末で Claude Code を使う時と同じ」と書いていたが、
 この説明は取り下げる。Claude Code は、開いているブックや文書の中身を読んでから
 コードを書く。受け取ったブックには AI 向けの指示を書けるので、Claude Code が書く
-コードは他所から来たコードである。決めと作り方は docs/sekkei/anzen.ja.adoc の
+コードは他所から来たコードである。決めと作り方は docs/design/anzen.ja.adoc の
 決め 4 にある。上の「新しい形」のうち、変わった所は次のとおり。
 
 - 起動には必ず `--restricted` を付ける。利用者の設定ファイルの許可のルールと
@@ -713,7 +713,7 @@ Run・Font)をエンジンの上に写した互換層で、writer のマクロ�
 . 手引き(docs/ja/writer-manual)に calc と同じ節を書き、python-manual・
   writer-macro-manual・tutorial-word をブロックの API が先の形に直す(動いてから)
 
-追記(2026-11-25): 11 と 12 は、次の形で済みました(docs/sekkei/python-macro.ja.adoc の 3 段目)。
+追記(2026-11-25): 11 と 12 は、次の形で済みました(docs/design/python-macro.ja.adoc の 3 段目)。
 
 * マクロは、`officework.doc` ではなく、開いている文書につなぐ `officework.writer`(`Doc.attach()`)で
   ブロックの API を使います。名前は `officework.doc` と同じなので、ファイルを直すマクロは、

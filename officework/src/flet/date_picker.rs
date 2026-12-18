@@ -1,4 +1,4 @@
-//! **DatePicker** (docs/sekkei/flet-client.ja.adoc, "段 5 の状態 その 3"; step 5
+//! **DatePicker** (docs/design/flet-client.ja.adoc, "段 5 の状態 その 3"; step 5
 //! of the Flet client).
 //!
 //! Flutter's Material 3 `DatePickerDialog` in calendar mode, drawn in the modal

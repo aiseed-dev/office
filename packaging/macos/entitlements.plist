@@ -22,7 +22,7 @@
 
   App Sandbox は**入れない**。直配布(Developer ID)であって Mac App Store
   ではないので要らず、入れると `~/.config/aiseed-office/` が読めなくなる
-  (docs/sekkei/ayumi.ja.md 2026-08-14 の調べ)。
+  (docs/design/ayumi.ja.md 2026-08-14 の調べ)。
 -->
 <plist version="1.0">
 <dict>

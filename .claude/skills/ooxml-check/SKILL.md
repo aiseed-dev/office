@@ -56,7 +56,7 @@ Office が規約からどう外れているかは、Microsoft の MS-OI29500
    - OOXML に書いていない → Word・Excel に合わせます(2026-10-12 発注者)。
      推測の数字は使わず、Word・Excel に確かめ用の文書を作らせて PDF で測ります。
      Linux では `tools/winvm_pdf.py` で Windows の仮想マシンの Word・Excel を使います。
-7. **記録します。** コミットと設計の文書(`docs/sekkei/`)に、項の番号と
+7. **記録します。** コミットと設計の文書(`docs/design/`)に、項の番号と
    決めた理由を書きます。
 
 ## 直した後の確かめ方

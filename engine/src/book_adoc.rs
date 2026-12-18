@@ -1,5 +1,5 @@
 //! **ブック ⇄ AsciiDoc**(SEKKEI「エンジンの統一」4段目、
-//! docs/sekkei/calc.ja.adoc「calc の adoc 形式」2026-08-18 発注者)。
+//! docs/design/calc.ja.adoc「calc の adoc 形式」2026-08-18 発注者)。
 //!
 //! ブックの正本を `.adoc` にするための読み書きです。xlsx は受け渡しの形式に
 //! なります(writer と docx の関係と同じ)。
@@ -20,7 +20,7 @@
 //!
 //! *表の読み書きは書き直しません。* AsciiDoc の表の綴りは
 //! [`kumihan::adoc`] に1つあるので、ブックを文書に写して渡します
-//! (docs/sekkei/calc.ja.adoc「置き場」)。
+//! (docs/design/calc.ja.adoc「置き場」)。
 //!
 //! *持てない物は数えて返します*(writer と同じ作法)。書式・列幅・図形・
 //! ピボットは adoc の表に居場所が無いので、[`parse`] と [`write_report`] が
@@ -50,7 +50,7 @@ pub fn write(book: &Book) -> String {
 ///
 /// The adoc keeps tables to about 200 rows so that git diffs stay readable. Past this many
 /// rows a save warns once and still writes cells. A sheet becomes a large table only when
-/// the user chooses (docs/sekkei/ookii-hyou.ja.adoc).
+/// the user chooses (docs/design/ookii-hyou.ja.adoc).
 pub const WARN_ROWS: u32 = 180;
 
 /// The ordinary sheets (not large tables) that have more than [`WARN_ROWS`] used rows, with
@@ -463,7 +463,7 @@ fn to_sheet(t: &Table, nth: usize) -> Sheet {
 /// **数に読んではいけない字か。**
 ///
 /// adoc の表は中身が全部字なので、読むときに数と字を見分けます
-/// (docs/sekkei/calc.ja.adoc「失う物」)。困るのは*頭に 0 の付いた番号*で、
+/// (docs/design/calc.ja.adoc「失う物」)。困るのは*頭に 0 の付いた番号*で、
 /// `001` を数にすると `1` になり、**伝票番号や郵便番号が黙って変わります**。
 /// 実物 16 冊で測ったところ、5 冊がこれに当たりました(2026-08-19)。
 ///

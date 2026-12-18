@@ -7,7 +7,7 @@ description: マニュアル(docs/ の手引き・docs/ja/commands/ のコマン
 
 管理するのは**利用者向けの冊子の日本語と英語の対**だけ
 (docs/ja/ と docs/en/)。英語版が原本、日本語版が訳です。
-文体・構成の型・例の作法は docs/sekkei/manual-kakikata.ja.adoc
+文体・構成の型・例の作法は docs/design/manual-kakikata.ja.adoc
 (書き方の手引き)にある — 新しい頁や冊子を書く前に読む。
 
 **仕様はマニュアルだけに書きます。** 実装は
@@ -42,7 +42,7 @@ description: マニュアル(docs/ の手引き・docs/ja/commands/ のコマン
 - **未実装**(まだ使えません)
 - **廃止予定**(なくす予定です。行き先を書く)
 
-ダイアログの選択肢はこの1枚に書く(調べは docs/sekkei/dialog-parameters.ja.adoc)。
+ダイアログの選択肢はこの1枚に書く(調べは docs/design/dialog-parameters.ja.adoc)。
 
 ## 英語と日本語の対(英語が原本、日本語が訳)
 
@@ -53,7 +53,7 @@ description: マニュアル(docs/ の手引き・docs/ja/commands/ のコマン
 ## 書き方 — 利用者の目で
 
 - **一覧(docs/ja/README.adoc)も利用者の物。** 管理の話・決めた人・日付の
-  注記を書かない。経緯は docs/sekkei/ へ
+  注記を書かない。経緯は docs/design/ へ
 - 用語は Excel / Word と Euro-Office の**両方を引いて見比べてから**選ぶ
   (どちらにも誤訳や癖がある — 順に機械的に落ちない)。迷ったら「使う人が
   ヘルプや検索で探す言葉はどちらか」。独自の機能は両方とも参考にできない —
@@ -91,7 +91,7 @@ ruby -I vendor/asciidoctor/lib vendor/asciidoctor/bin/asciidoctor -o /dev/null <
 
 ## 置き場の地図
 
-- 設計(なぜ)は SEKKEI.adoc と docs/sekkei/。実装の在庫は
+- 設計(なぜ)は SEKKEI.adoc と docs/design/。実装の在庫は
   docs/guide-comparison-2.ja.adoc。どちらも作る側の資料で、利用者向けの
   一覧(docs/ja/README.adoc)には載せない
 - docs/ に残っている corpus・engine・pysheet-compat・mac-signing も作る側の物。

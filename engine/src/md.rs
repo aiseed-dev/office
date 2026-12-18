@@ -1,6 +1,6 @@
-//! **A small Markdown parser**, used by Flet's Markdown control (docs/sekkei/
+//! **A small Markdown parser**, used by Flet's Markdown control (docs/design/
 //! flet-client.ja.adoc, "段 5 の状態 その 3") and by the document reader and
-//! writer of `.md` files (docs/sekkei/markdown.ja.adoc).
+//! writer of `.md` files (docs/design/markdown.ja.adoc).
 //!
 //! The real client uses Dart's `markdown` package with one of its extension
 //! sets (`MarkdownExtensionSet`). No Markdown parser crate is in the workspace

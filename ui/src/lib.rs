@@ -847,7 +847,7 @@ actions!(
         WordLeft, WordRight, SelectWordLeft, SelectWordRight, PageUp, PageDown,
         // 表の「データの端へ」(Ctrl+↑↓)。左右は WordLeft/WordRight が兼ねる。
         // **受け口を持つのは calc だけ** — 束縛があっても writer では動かない
-        // (docs/sekkei/sugata.ja.md「キーの嘘 — 束縛と受け口は別」)
+        // (docs/design/sugata.ja.md「キーの嘘 — 束縛と受け口は別」)
         EdgeUp, EdgeDown, SelectEdgeUp, SelectEdgeDown,
         Find, FindReplace, DocHome, DocEnd, EditCell, Recalc, RecalcSheet, NewLine,
         UiBigger, UiSmaller, InsLink,

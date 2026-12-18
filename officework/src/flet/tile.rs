@@ -1,4 +1,4 @@
-//! **VerticalDivider and ListTile** (docs/sekkei/flet-client.ja.adoc, "段 5 の状態
+//! **VerticalDivider and ListTile** (docs/design/flet-client.ja.adoc, "段 5 の状態
 //! (その 2)"; step 5 of the Flet client).
 //!
 //! VerticalDivider: Flutter's `VerticalDivider` (M3: 16 wide, a 1px line in

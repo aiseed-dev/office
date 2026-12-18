@@ -1,6 +1,6 @@
 """Write the small ods files that reproduce the Euro-Office issues.
 
-    .venv/bin/python docs/sekkei/euro-office-issues/make_files.py docs/sekkei/euro-office-issues
+    .venv/bin/python docs/design/euro-office-issues/make_files.py docs/design/euro-office-issues
 
 Each file holds only what its issue needs, written the way LibreOffice 24.2
 writes it. LibreOffice reads each one as intended (checked by saving them

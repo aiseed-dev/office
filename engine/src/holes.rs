@@ -141,7 +141,7 @@ pub const WATCHED: &[(&str, Watch)] = &[
 /// 見張り方 — この持ち物を**どこへ持つか**。
 ///
 /// 決めは「**意味は `.sheet.adoc`・見た目は `.tmpl.adoc`**」です
-/// (docs/sekkei/calc.ja.adoc「calc の adoc 形式」2026-08-18 発注者)。
+/// (docs/design/calc.ja.adoc「calc の adoc 形式」2026-08-18 発注者)。
 /// 分け方に迷ったら「別のブックにこの設定を使い回せるか」で決めます —
 /// 使い回せるなら見た目、そのブック固有なら意味です。
 #[derive(Debug, Clone, Copy, PartialEq)]

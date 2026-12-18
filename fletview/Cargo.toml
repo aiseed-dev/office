@@ -1,7 +1,7 @@
 [package]
 # **The client side of Flet's protocol, without a screen.** officework
 # becomes the window a Flet program (`ft.run(main)`) draws in: this crate
-# speaks to the Python side (docs/sekkei/flet-client.ja.adoc) and keeps the
+# speaks to the Python side (docs/design/flet-client.ja.adoc) and keeps the
 # control tree; drawing is the gpui side's job, elsewhere.
 #
 # **gpui is not a dependency here**, the same wall as `face`: the protocol and

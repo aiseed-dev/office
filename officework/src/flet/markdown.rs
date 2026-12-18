@@ -1,4 +1,4 @@
-//! **Markdown** (docs/sekkei/flet-client.ja.adoc, "段 5 の状態 その 3"; step 5
+//! **Markdown** (docs/design/flet-client.ja.adoc, "段 5 の状態 その 3"; step 5
 //! of the Flet client).
 //!
 //! The Dart client draws it with the `flutter_markdown` package and its default

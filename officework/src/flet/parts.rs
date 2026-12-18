@@ -1,5 +1,5 @@
 //! **The spreadsheet and the document as controls** (`OfficeworkSheet` and
-//! `OfficeworkDoc`; docs/sekkei/flet-client.ja.adoc, "表計算と文書の部品",
+//! `OfficeworkDoc`; docs/design/flet-client.ja.adoc, "表計算と文書の部品",
 //! 2026-10-18).
 //!
 //! A Sheet is the application's own grid (`calc::Calc` set up as a part) and

@@ -795,7 +795,7 @@ mod list_tests {
     /// is not larger than the header distance), and no setting in the files
     /// tells the two groups apart. The engine starts the body at the top
     /// margin whenever there is no header to make room for; the measurements
-    /// are in docs/sekkei/word-templates.ja.adoc.
+    /// are in docs/design/word-templates.ja.adoc.
     #[test]
     fn an_empty_header_takes_no_room() {
         let pg = PageSetup { top_mm: 12.0, header_mm: 18.0, ..Default::default() };

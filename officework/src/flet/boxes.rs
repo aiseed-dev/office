@@ -1,4 +1,4 @@
-//! **Divider, Container and Card** (docs/sekkei/flet-client.ja.adoc, "Divider・
+//! **Divider, Container and Card** (docs/design/flet-client.ja.adoc, "Divider・
 //! Container・Card"; step 5 of the Flet client).
 //!
 //! Divider: Flutter's `Divider` (M3: 16 high, a 1px line in outline-variant,

@@ -53,7 +53,7 @@ pub fn config_dir() -> PathBuf {
 //
 // Macros live in the binder (the document's folder), not under the home
 // folder. See `entry` for how they are found and written
-// (docs/sekkei/python-macro.ja.adoc, stage 1).
+// (docs/design/python-macro.ja.adoc, stage 1).
 
 /// **利用者が足したパッケージ**の置き場。`<設定の置き場>/.venv`。
 ///
@@ -397,7 +397,7 @@ pub fn editable_paths(venv: &std::path::Path) -> Vec<PathBuf> {
 }
 
 /// The places a sandbox must show for a macro of a binder (stage 1 of
-/// docs/sekkei/python-macro.ja.adoc).
+/// docs/design/python-macro.ja.adoc).
 ///
 /// `binder` is the folder as data: the place the macro may write to. Its `.venv`
 /// is shown only when the user trusted the folder ([`trust::is_trusted`]); an
@@ -1005,7 +1005,7 @@ pub fn python_candidates() -> Vec<PathBuf> {
 /// Whether matplotlib is there is known by running it (status says so).
 ///
 /// The open folder's `.venv` is used only for a trusted folder
-/// (docs/sekkei/anzen.ja.adoc, decision 2). The `.venv` of the current
+/// (docs/design/anzen.ja.adoc, decision 2). The `.venv` of the current
 /// directory is not looked at: a folder the app was started in is not the
 /// user's choice.
 ///
@@ -2229,7 +2229,7 @@ mod cage_tests {
     fn the_folder_venv_wins() {
         // The `.venv` of the open folder comes first among the venvs, as in an
         // editor, so JupyterLab, the editor and aiseed-office use the same Python.
-        // Only a trusted folder counts (docs/sekkei/anzen.ja.adoc, decision 2).
+        // Only a trusted folder counts (docs/design/anzen.ja.adoc, decision 2).
         let _g = super::WORKDIR_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let d = std::env::temp_dir().join(format!("owtest-workdir-{}", std::process::id()));
         let bin = if cfg!(windows) { d.join(".venv/Scripts") } else { d.join(".venv/bin") };

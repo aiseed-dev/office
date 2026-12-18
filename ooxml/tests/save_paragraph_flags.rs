@@ -1,6 +1,6 @@
 //! The line breaking flags and the direction of a paragraph and the run
 //! properties of East Asian typography (2026-10-21, step 2 of
-//! docs/sekkei/flet-client.ja.adoc):
+//! docs/design/flet-client.ja.adoc):
 //!
 //! * `w:kinsoku` 17.3.1.16, `w:wordWrap` 17.3.1.45, `w:overflowPunct`
 //!   17.3.1.21, `w:topLinePunct` 17.3.1.43 and `w:bidi` 17.3.1.6 come from the

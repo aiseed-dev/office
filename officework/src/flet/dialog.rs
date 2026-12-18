@@ -1,4 +1,4 @@
-//! **The layer a modal dialog is drawn in** (docs/sekkei/flet-client.ja.adoc,
+//! **The layer a modal dialog is drawn in** (docs/design/flet-client.ja.adoc,
 //! "段 5 の状態 その 3"; step 5 of the Flet client).
 //!
 //! Flutter's `showDialog` puts a barrier (a colour over the whole window that

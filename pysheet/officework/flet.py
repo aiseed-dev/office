@@ -19,7 +19,7 @@ controls and shows "OfficeworkSheet (not supported)". The wire names
 (`_c`) are `OfficeworkSheet` and `OfficeworkDoc`.
 
 Importing this module imports `flet`; the rest of officework does not.
-The rules are in docs/sekkei/flet-client.ja.adoc, "表計算と文書の部品".
+The rules are in docs/design/flet-client.ja.adoc, "表計算と文書の部品".
 
 A DataFrame never goes through msgpack. `write_df` turns it into the bytes
 of an Arrow IPC stream (any object with `__arrow_c_stream__`: polars,

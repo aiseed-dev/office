@@ -118,7 +118,7 @@ python-docx でできます(発注者)。SEKKEI の 2026-08-20 の決め(名前�
 `Doc.open` で読み込んで `render` してから `save` する道は、この形ではなく、モデルから docx を書き直します
 (`ooxml::write_with`)。この道の出力は、2026-10-21 までの保存の誤りの影響を受けていました。ヘッダーを
 最初の節だけが持つ文書で、壊れた参照が入ること(LibreOffice で開けない)、スタイルの箇条書きの消えること、
-セルの罫線の太さと色の消えること、表の `w:tblLook` の消えることです。直しました(`docs/sekkei/flet-client.ja.adoc`
+セルの罫線の太さと色の消えること、表の `w:tblLook` の消えることです。直しました(`docs/design/flet-client.ja.adoc`
 の「部品の docx の保存の確認」)。`fill_template` は `write.rs` を通らないので、影響はありませんでした。
 
 Python からは `sheet.Book.fill_template(テンプレート, データ, 書き出す先)` と

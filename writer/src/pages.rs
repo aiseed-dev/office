@@ -1,4 +1,4 @@
-//! **The page pictures** (docs/sekkei/hyouji-e.ja.adoc, step 2).
+//! **The page pictures** (docs/design/hyouji-e.ja.adoc, step 2).
 //!
 //! A docx is shown as the pages the PDF prints: `paper::page_leaves` makes
 //! them from what the last layout kept (`page_src`), `paper::e` draws each

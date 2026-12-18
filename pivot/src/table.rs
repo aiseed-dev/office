@@ -1,4 +1,4 @@
-//! **大きな表は polars の物として**(docs/sekkei/agent.ja.adoc「大きな calc の表は
+//! **大きな表は polars の物として**(docs/design/agent.ja.adoc「大きな calc の表は
 //! polars の物として」。2026-09-04 発注者「大きな calc の表は、polars オブジェクトで
 //! 対応」)。
 //!

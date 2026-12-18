@@ -1,4 +1,4 @@
-//! **The draw list of a book or a filled form** (docs/sekkei/drawlist.ja.adoc).
+//! **The draw list of a book or a filled form** (docs/design/drawlist.ja.adoc).
 //!
 //! The same layout as the PDF ([`crate::pdf::book`]), handed over as data:
 //! pages of items in points from the top left, the fonts by file, and for

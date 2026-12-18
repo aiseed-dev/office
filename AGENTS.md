@@ -6,7 +6,7 @@ Claude は CLAUDE.md からこの文書を読み込みます。
 先に読む文書:
 
 - `docs/dev/README.ja.adoc`:開発者マニュアル。crate の地図と、コードを書くときの決まり
-- `SEKKEI.adoc` と `docs/sekkei/`:決めたことと、その経緯
+- `SEKKEI.adoc` と `docs/design/`:決めたことと、その経緯
 - `HIKITSUGI.adoc`:引き継ぎ。この Mac の環境と直近の状態
 
 ## 言葉づかい
@@ -132,7 +132,7 @@ Word のヘルプが使う言葉を選びます。
 エージェントのパネル、AI の宛先の設定、AI のふりがな、AI の校正は、アプリから外します。
 外の AI は、Python の officework とアプリのソケットでアプリを操作します。
 ふりがなと校正を AI にさせる機能は、flet-office で作るアプリの側に作ります。
-経緯と外す物の一覧は、`docs/sekkei/anzen.ja.adoc` の「決め 7」にあります。
+経緯と外す物の一覧は、`docs/design/anzen.ja.adoc` の「決め 7」にあります。
 
 - 第一の目標は、ODF(odt と ods)の対応です(2026-10-02 発注者)。LibreOffice の
   ソースと試験を読んで Rust に写し、LibreOffice と同じに表示・印刷します。

@@ -748,7 +748,7 @@ OVERRIDES = {
         # 2 語はブラジル語が紛れていた("Estilo de porcentagem"、
         # データのタブが "Data"=日付)。**本家にあることは正しいことでは
         # ない** — 欠けたところは原文と英語から訳し、隣の言語から写さない
-        # (2026-08-11。訳語の出どころは docs/sekkei/calc.ja.md)
+        # (2026-08-11。訳語の出どころは docs/design/calc.ja.md)
         "Comma style": "Estilo de vírgula",
         "Goal Seek": "Atingir objetivo",
         "Resize table": "Redimensionar tabela",

@@ -131,7 +131,7 @@ fn table_by_name(p: &std::path::Path, xlsx_view_only: bool) -> bool {
         .map(|n| ui::folder::kind_of(&n.to_string_lossy()))
         .is_some_and(|k| k.is_sheet());
     // By default an xlsx opens on the spreadsheet screen for editing
-    // (docs/sekkei/sashikomi.ja.adoc, "画面"). `xlsx_view_only = "1"` in
+    // (docs/design/sashikomi.ja.adoc, "画面"). `xlsx_view_only = "1"` in
     // settings.toml opens it on the document screen, as the pages it prints
     let xlsx = p
         .extension()
@@ -1241,7 +1241,7 @@ fn main() {
     // Numbers show in the separators of the regional setting (the formats name none)
     book::locale_fmt::set_system_locale_from_env();
     // Started by a Flet program as its client (`aiseed-office <url> <pid file>`):
-    // the window is the page's, not a folder's (docs/sekkei/flet-client.ja.adoc)
+    // the window is the page's, not a folder's (docs/design/flet-client.ja.adoc)
     let argv: Vec<String> = std::env::args().collect();
     if let Some(a) = flet::parse(&argv) {
         flet::run(a);

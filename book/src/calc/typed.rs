@@ -6,7 +6,7 @@
 //! typing this would get" share this one routine. The Python API does not use it: assigning a
 //! Python string to a cell keeps the string as text.
 //!
-//! Rules (the chosen ones are recorded in `docs/sekkei/calc.ja.adoc`, "セルに打った字の読み方"):
+//! Rules (the chosen ones are recorded in `docs/design/calc.ja.adoc`, "セルに打った字の読み方"):
 //!
 //! - A leading apostrophe makes text; the apostrophe is not kept.
 //! - A string that starts with a space (ASCII or ideographic) is text.

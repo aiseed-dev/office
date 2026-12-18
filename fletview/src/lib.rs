@@ -1,6 +1,6 @@
 //! **The client side of Flet's protocol** (SEKKEI "検討: officework を Flet の
 //! 画面側にする", 2026-10-17; the rules are copied in
-//! docs/sekkei/flet-client.ja.adoc).
+//! docs/design/flet-client.ja.adoc).
 //!
 //! A Flet program (`ft.run(main)`) starts a client and talks to it over a
 //! socket: it registers, receives the control tree as patches, sends events

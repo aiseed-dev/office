@@ -1,7 +1,7 @@
 # 描画一覧の見本
 
 officework のエンジンが組んだページを、描画一覧(`Book.draw_list()`)として受け取り、
-ほかの仕組みで描く見本です。形の決まりは `docs/sekkei/drawlist.ja.adoc` にあります。
+ほかの仕組みで描く見本です。形の決まりは `docs/design/drawlist.ja.adoc` にあります。
 
 | ファイル | 内容 |
 |---|---|
@@ -32,4 +32,4 @@ python main.py 履歴書-厚労省.form.adoc 履歴書.sheet.adoc
 します。
 
 描画一覧を Flet の Canvas に描くコードは、`flet-office/src/flet_office/_draw.py` にあります。
-使い方は `docs/ja/flet-office-manual.adoc` に、作りは `docs/sekkei/flet-office.ja.adoc` にあります。
+使い方は `docs/ja/flet-office-manual.adoc` に、作りは `docs/design/flet-office.ja.adoc` にあります。

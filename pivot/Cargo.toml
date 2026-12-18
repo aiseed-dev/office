@@ -21,7 +21,7 @@ polars = { version = "0.55", default-features = false, features = [
     "sql",        # 表の道具の問い合わせ(table_query。2026-09-04)
 ] }
 
-# Large tables are kept in Parquet files (docs/sekkei/ookii-hyou.ja.adoc,
+# Large tables are kept in Parquet files (docs/design/ookii-hyou.ja.adoc,
 # 2026-12-17). The reader and the writer come from polars-io directly: the
 # umbrella feature `parquet` of polars also turns on `streaming`, which this
 # crate does not use.

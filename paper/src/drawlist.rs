@@ -1,5 +1,5 @@
 //! **The draw list as data** for drawers outside this program, such as the
-//! Flet component (docs/sekkei/drawlist.ja.adoc).
+//! Flet component (docs/design/drawlist.ja.adoc).
 //!
 //! The pages ([`Leaf`]) are turned into plain values: points (pt) from the
 //! top left of the page with y growing downwards, one list of items in the

@@ -1,5 +1,5 @@
 //! `ZONED` and `TO_ZONE`: moments with a time zone (2026-09-24,
-//! docs/sekkei/time-zone.ja.adoc).
+//! docs/design/time-zone.ja.adoc).
 //!
 //! ```text
 //! =ZONED("2026-10-01 10:00", "Asia/Tokyo")          departure, Tokyo time

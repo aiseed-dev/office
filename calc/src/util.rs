@@ -138,7 +138,7 @@ pub(crate) const PX_PER_PT: f32 = 96.0 / 72.0;
 /// 2026-08-14)。あれは字だけを大きくする設定で、箱(セルの幅・行の高さ・
 /// ボタン)は元のまま — 字がはみ出して切れ、画面と紙も食い違う。
 /// 画面を大きくする道は Ctrl+= (ui_scale) と Ctrl+ホイール(zoom)で、
-/// どちらも箱ごと動く。詳しくは docs/sekkei/ui.ja.md の「画面の大きさ」
+/// どちらも箱ごと動く。詳しくは docs/design/ui.ja.md の「画面の大きさ」
 ///
 /// 前は 24/15×0.8 = 1.28 倍で、正しい 1.333… より **4%小さかった**。
 /// おまけに書式の無いセルの既定は 12.5px の直書きで、11pt を 1.136 倍
@@ -1173,7 +1173,7 @@ pub(crate) fn currency_code(symbol: &str, decimals: usize, pattern: u8) -> Strin
 ///
 /// 書式には `[$-407]` のように**地域を書き込む**。残さないと、開いた人の
 /// 環境しだいで別の月名が出る — その帳票が何語で書かれたかを持たせる
-/// (docs/sekkei/calc.ja.md「月名・曜日名は書式コードの地域から引く」)。
+/// (docs/design/calc.ja.md「月名・曜日名は書式コードの地域から引く」)。
 pub(crate) fn date_formats() -> Vec<(&'static str, String, String)> {
     let n = book::datetime_names::names(ui::language());
     let tag = format!("[$-{:x}]", n.lcid);

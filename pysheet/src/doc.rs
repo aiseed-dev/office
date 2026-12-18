@@ -439,7 +439,7 @@ impl PyDoc {
                 })),
             });
         }
-        // **A Markdown file is a document** (docs/sekkei/markdown.ja.adoc): read by the engine's
+        // **A Markdown file is a document** (docs/design/markdown.ja.adoc): read by the engine's
         // reader into the same model as an `.adoc`
         if is_md(path) {
             let src = String::from_utf8(bytes)
@@ -559,7 +559,7 @@ impl PyDoc {
         ))
     }
 
-    // The draw list as JSON text (docs/sekkei/drawlist.ja.adoc); a document
+    // The draw list as JSON text (docs/design/drawlist.ja.adoc); a document
     // made by `fill_form` also lists its fields
     fn draw_list(&self) -> PyResult<String> {
         let g = lock(&self.inner)?;
@@ -597,7 +597,7 @@ impl PyDoc {
         let mut g = lock(&self.inner)?;
         // **`.adoc` は本文をそのまま字で**(2026-09-04)。docx から開いた物も
         // adoc で保存できる(蒸留の出口の1つ)。git で差分を読める大きさを超える物は、
-        // 書いたうえで警告する(docs/sekkei/ookii-hyou.ja.adoc)
+        // 書いたうえで警告する(docs/design/ookii-hyou.ja.adoc)
         if is_adoc(path) {
             let (text, notes) = kumihan::adoc::write_with_notes(&g.doc);
             drop(g);
@@ -733,7 +733,7 @@ impl PyDoc {
         Ok(())
     }
 
-    // ── ブロックの語彙(2026-09-04。docs/sekkei/agent.ja.adoc「Python の文書 API も
+    // ── ブロックの語彙(2026-09-04。docs/design/agent.ja.adoc「Python の文書 API も
     // ブロックに」)。エージェントの道具・MCP の `doc_*`・writer の受け口と同じ名前で、
     // ブロック(段落・見出し・表)の番号で AsciiDoc の字を読み書きする。実体は
     // kumihan::blocks ──

@@ -1,5 +1,5 @@
 //! **The sheet as a part of another program's window** (the Flet control
-//! `OfficeworkSheet`; docs/sekkei/flet-client.ja.adoc, "表計算と文書の部品",
+//! `OfficeworkSheet`; docs/design/flet-client.ja.adoc, "表計算と文書の部品",
 //! 2026-10-18).
 //!
 //! In this form the view draws only the grid: no title bar, ribbon, formula

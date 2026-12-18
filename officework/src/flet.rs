@@ -1,5 +1,5 @@
 //! **officework as the window of a Flet program** (SEKKEI "検討: officework を
-//! Flet の画面側にする"; the rules are in docs/sekkei/flet-client.ja.adoc).
+//! Flet の画面側にする"; the rules are in docs/design/flet-client.ja.adoc).
 //!
 //! Flet starts its client as `flet <page url> <pid file> [assets]`. When
 //! officework is started that way (Flet finds it through `FLET_VIEW_PATH`,

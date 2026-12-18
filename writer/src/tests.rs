@@ -6437,7 +6437,7 @@ mod shape_pick_tests {
         });
     }
 
-    /// **The screen's pages are the PDF's pages** (docs/sekkei/hyouji-e.ja.adoc,
+    /// **The screen's pages are the PDF's pages** (docs/design/hyouji-e.ja.adoc,
     /// step 1). A docx opened on the screen keeps what its pages are made
     /// from, and the pages made from it carry the same text at the same
     /// places, and the same pictures, as the pages the PDF is written from
@@ -6709,7 +6709,7 @@ mod shape_pick_tests {
         });
     }
 
-    /// **A docx shown only takes nothing that changes it** (docs/sekkei/
+    /// **A docx shown only takes nothing that changes it** (docs/design/
     /// sashikomi.ja.adoc, "画面"): typing, the buttons that edit, the
     /// socket's edits and saving are refused with the same message, and
     /// looking, copying and the PDF still work. The file is not touched
@@ -6774,7 +6774,7 @@ mod shape_pick_tests {
         });
     }
 
-    /// **An xlsx is shown as the pages it prints** (docs/sekkei/
+    /// **An xlsx is shown as the pages it prints** (docs/design/
     /// sashikomi.ja.adoc, "画面"): laid out as its PDF, shown only, and the
     /// PDF button writes the engine's PDF of the file. Saving never writes
     /// the workbook
@@ -6804,7 +6804,7 @@ mod shape_pick_tests {
     }
 
     /// **An .adoc of data fills the Word or Excel template it names**
-    /// (docs/sekkei/sashikomi.ja.adoc, "画面"): `:template: t.docx` makes the
+    /// (docs/design/sashikomi.ja.adoc, "画面"): `:template: t.docx` makes the
     /// pages on the right the template with the data in it, the PDF is
     /// those pages, and Save As a docx writes the filled template. The data
     /// file itself is still saved as its text
@@ -6848,7 +6848,7 @@ mod shape_pick_tests {
     }
 
     /// **Filling a field of a form and fixing a word, then saving the docx**
-    /// (docs/sekkei/hyouji-e.ja.adoc, step 6). The letters go in the way
+    /// (docs/design/hyouji-e.ja.adoc, step 6). The letters go in the way
     /// typing puts them (`ui::handler::replace`). After saving and opening
     /// again, the name is inside its content control, the fixed word is in
     /// the body, and the other fields are still there
@@ -7621,7 +7621,7 @@ mod review_tests {
     }
 }
 
-/// The macros dialog of View > Macros (stage 2 of docs/sekkei/python-macro.ja.adoc)
+/// The macros dialog of View > Macros (stage 2 of docs/design/python-macro.ja.adoc)
 mod macros_dialog_tests {
     use crate::*;
     use gpui::AppContext;
@@ -8418,7 +8418,7 @@ mod trusted_folder_rows_tests {
     }
 }
 
-/// A `table::` line in a text document (docs/sekkei/ookii-hyou.ja.adoc, step 9): the rows come
+/// A `table::` line in a text document (docs/design/ookii-hyou.ja.adoc, step 9): the rows come
 /// from the Parquet file when the document is opened, the table is not edited, and saving as
 /// `.adoc` writes the line again
 #[cfg(test)]

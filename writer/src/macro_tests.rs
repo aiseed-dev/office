@@ -1,5 +1,5 @@
 //! Tests that really run Python for the macros of a document (stage 3 of
-//! docs/sekkei/python-macro.ja.adoc): the macro is a process in the sandbox of
+//! docs/design/python-macro.ja.adoc): the macro is a process in the sandbox of
 //! the app that attaches to the open document through the socket. Where there is
 //! no Python they say `NOT RUN` on stderr (they do not pass silently).
 

@@ -13,7 +13,7 @@ Writes in OUT_DIR:
   stale.docx               fields whose saved result is wrong on purpose (PAGEREF to a
                            bookmark on page 2, REF, SEQ, NUMPAGES, PAGE, TITLE, DATE, TIME),
                            to see which Word works out by itself when it exports or prints
-                           (docs/sekkei/flet-client.ja.adoc, "Update fields before printing")
+                           (docs/design/flet-client.ja.adoc, "Update fields before printing")
 """
 import sys
 import zipfile

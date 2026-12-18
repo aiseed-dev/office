@@ -412,7 +412,7 @@ pub(super) fn affix(s: &str) -> String {
 /// 描けないのは**月名と曜日名**のほう。`m` は何文字並べても数字
 /// (`mmmm` → `08`)で、`aaa`/`aaaa` は `YOBI` と「曜日」を日本語で返す。
 /// 13言語ぶんの月名・曜日名は vendor/sdkjs/common/NumFormat.js の
-/// cultureInfo にある(sekkei/calc.ja.md「書式の一覧」参照)
+/// cultureInfo にある(design/calc.ja.md「書式の一覧」参照)
 pub(super) fn format_date(n: f64, code: &str, elapsed: Option<char>, lcid: Option<u32>, ep: i64) -> Option<String> {
     // **最初の節だけを使う。** 書式は `正;負;ゼロ;文字` の4節に分かれ、
     // 日付の書式はたいてい `[$-409]mmmm yyyy;@` のように末尾に文字用の
@@ -508,7 +508,7 @@ pub(super) fn format_date(n: f64, code: &str, elapsed: Option<char>, lcid: Optio
     // **月名・曜日名は書式コードが運ぶ地域で決まる。** 読む人の言語では
     // ない — その書式が何語で書かれたかの話で、`[$-407]` の入ったセルは
     // 日本語で開いても独語の月名で出る(「その帳票が独語で作られた」が
-    // 残るだけ。docs/sekkei/calc.ja.md)。
+    // 残るだけ。docs/design/calc.ja.md)。
     //
     // 指定が無ければ日本語。実物26枚では月名・曜日名を使う書式は
     // **2件とも地域指定を持っていた**(2026-08-10 に数えた)ので、

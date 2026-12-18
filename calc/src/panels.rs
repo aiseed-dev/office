@@ -2,7 +2,7 @@
 //!
 //! - **Right = the settings of what is selected** (the settings of the cell now)
 //!
-//! 決めの出どころは docs/sekkei/ui.ja.md。**右は「いる場所の設定」**なので、
+//! 決めの出どころは docs/design/ui.ja.md。**右は「いる場所の設定」**なので、
 //! 小窓や一覧に散っていた物を寄せる。開きっぱなしなので**連打で効く** —
 //! 罫線のように「ペンを選んだまま何箇所にも引く」仕事がここで生きる。
 //!

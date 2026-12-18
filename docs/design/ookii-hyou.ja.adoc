@@ -15,8 +15,8 @@
 
 == すでに決まっていること
 
-* 大きい表は Parquet のファイルに持ちます(2026-08-18、`docs/sekkei/calc.ja.adoc`「calc の adoc 形式」)。
-* 大きな表は、エージェントと Python と MCP に、セルではなく polars のデータフレームとして出します(2026-09-04、`docs/sekkei/agent.ja.adoc`「大きな calc の表は polars の物として」)。`table_schema`・`table_head`・`table_query` は作ってあります。
+* 大きい表は Parquet のファイルに持ちます(2026-08-18、`docs/design/calc.ja.adoc`「calc の adoc 形式」)。
+* 大きな表は、エージェントと Python と MCP に、セルではなく polars のデータフレームとして出します(2026-09-04、`docs/design/agent.ja.adoc`「大きな calc の表は polars の物として」)。`table_schema`・`table_head`・`table_query` は作ってあります。
 * 大きな表は AsciiDoc の中に書かず、画像と同じに外のファイルとして置きます。adoc には `table::売上.parquet[]` の 1 行を書きます(2026-09-04、同じ文書の「大きな表は adoc から外す」)。文書の中の大きな表も同じです。
 * docx と xlsx に書き出すときは、外の表を中に展開します。
 * Parquet のファイルは git に載せません。`table::` の行に、出どころ(`source=売上.csv` など)を書けるようにします。
@@ -79,7 +79,7 @@
 10 列 × 10 万行(100 万セル)は、作る順の 1 を作った後に計りました(下の「1 で作った物」)。
 セルで持つと 759 MB、列で持つと 5 MB でした。
 
-Parquet の大きさと速さは、2026-08-18 に計ってあります(10 万行で 0.24 MB、読むのに 0.04 秒。`docs/sekkei/calc.ja.adoc`)。
+Parquet の大きさと速さは、2026-08-18 に計ってあります(10 万行で 0.24 MB、読むのに 0.04 秒。`docs/design/calc.ja.adoc`)。
 
 === コードの今の形
 

@@ -57,7 +57,7 @@ check(s["A1"].value is None, "None で消えない")
 # ので、数にされると壊れる(種苗の会の見本で実際に踏んだ)。
 # 打鍵の側は変えていない — calc で 0001 と打てば今までどおり数の 1 になる
 # (それは Excel と同じで正しい)。**ファイルの口と打鍵の口を分けた**という
-# 改めで、経緯は docs/sekkei/python.ja.md
+# 改めで、経緯は docs/design/python.ja.md
 s["F1"] = "123"
 check(s["F1"].value == "123", "数字に見える字が数にされた(openpyxl は字のまま)")
 s["F2"] = "0001"
@@ -289,7 +289,7 @@ check(any(r == "D12" for r, *_ in s._s.validation_messages), "後から足した
 s.merge_cells("D12:D12")
 
 # The draw list of a filled form: fields by data item, placed on the page,
-# and a new value written back into the data (docs/sekkei/drawlist.ja.adoc)
+# and a new value written back into the data (docs/design/drawlist.ja.adoc)
 with tempfile.TemporaryDirectory() as d:
     with open(os.path.join(d, "f.form.adoc"), "w", encoding="utf-8") as f:
         f.write("= 様式\n\n.様式\n|===\n|{氏名} |{日付.年}年{日付.月}月\n|{本人希望.1} |\n|{本人希望.2} |\n|===\n")
@@ -584,7 +584,7 @@ with tempfile.TemporaryDirectory() as td:
         check("macroEnabled" not in z.read("[Content_Types].xml").decode(), "xlsx got the macro-enabled type")
 print("vba kept for xlsm: ok")
 
-# --- A `table::` table in a text document (docs/sekkei/ookii-hyou.ja.adoc, step 9) ------------
+# --- A `table::` table in a text document (docs/design/ookii-hyou.ja.adoc, step 9) ------------
 # The Parquet file is made by saving a large-table sheet; the document names it and opens with
 # its rows. Saving as adoc writes the line only, and a long paragraph or table warns.
 import warnings

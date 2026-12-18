@@ -464,7 +464,7 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
                 Err(e) => ops::err(&e),
             }
         }
-        // ── ブロックの語彙(2026-09-04。docs/sekkei/agent.ja.adoc「writer にも同じパネル」)──
+        // ── ブロックの語彙(2026-09-04。docs/design/agent.ja.adoc「writer にも同じパネル」)──
         // 本文の丸ごとではなく、ブロックの番号で AsciiDoc の字を読み書きする。
         // エージェント・Python・MCP が同じ名前で呼ぶ。実体は kumihan::blocks
         // The whole document as AsciiDoc (what `officework.doc` calls `adoc()`)

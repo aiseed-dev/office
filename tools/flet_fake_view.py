@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A fake Flet client, to see the real messages (docs/sekkei/flet-client.ja.adoc).
+"""A fake Flet client, to see the real messages (docs/design/flet-client.ja.adoc).
 
 Put this file as `flet` in a folder, make it executable, and run a Flet
 program with FLET_VIEW_PATH pointing at that folder:

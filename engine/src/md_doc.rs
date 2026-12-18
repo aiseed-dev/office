@@ -1,5 +1,5 @@
 //! **Markdown as a document**: [`read`] turns a `.md` file into the document model, and
-//! [`write`] turns a document back into Markdown (docs/sekkei/markdown.ja.adoc).
+//! [`write`] turns a document back into Markdown (docs/design/markdown.ja.adoc).
 //!
 //! The reader gives each Markdown element the shape that the AsciiDoc reader (`adoc.rs`) gives the
 //! same meaning: a heading is a `Heading(n)` paragraph, a bullet is a paragraph with

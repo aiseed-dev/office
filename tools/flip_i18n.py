@@ -155,7 +155,7 @@ def already_done():
 if __name__ == "__main__":
     if already_done():
         sys.exit("鍵はもう英語です。この移行は 2026-08-26 に済みました"
-                 "(docs/sekkei/i18n-flip.ja.adoc)。この道具の出番はありません")
+                 "(docs/design/i18n-flip.ja.adoc)。この道具の出番はありません")
     dry = "--go" not in sys.argv
     m, canon = mapping()
     print(f"対 {len(m)} 句 → en 鍵 {len(set(m.values()))}(統合 {len(m) - len(set(m.values()))})")

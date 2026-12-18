@@ -1,6 +1,6 @@
 //! **Scrolling** of ListView, Column, Row and View (`scrollable_control.dart`,
 //! `scroll_notification_control.dart`, `list_view.dart`, and Flutter's `Scrollbar`;
-//! docs/sekkei/flet-client.ja.adoc, "TextField の残りと ListView").
+//! docs/design/flet-client.ja.adoc, "TextField の残りと ListView").
 //!
 //! The scrolled box is a gpui element with `overflow` and a `ScrollHandle`. This module
 //! adds what Flutter's scrollable has around it:

@@ -13,7 +13,7 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 flate2 = "1"
 quick-xml = "0.36"
 # adoc の表の読み書きは engine に1つあるので、二重に書かない
-# (docs/sekkei/calc.ja.adoc「置き場」2026-08-18 発注者)。輪にはならない
+# (docs/design/calc.ja.adoc「置き場」2026-08-18 発注者)。輪にはならない
 # — kumihan は sheet を知らない
 kumihan = { path = "../engine" }
 # Reading old Excel workbooks (.xls, BIFF8): the compound file container

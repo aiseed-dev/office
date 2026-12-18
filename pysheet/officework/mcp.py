@@ -379,7 +379,7 @@ def table_query(table: str, sql: str, limit: int = 200) -> dict:
     return {"total": r.get("total", 0), "values": r.get("values", [])}
 
 
-# ── ブロックの語彙(2026-09-04。docs/sekkei/agent.ja.adoc「writer にも同じパネル」)──
+# ── ブロックの語彙(2026-09-04。docs/design/agent.ja.adoc「writer にも同じパネル」)──
 # 本文の丸ごと(doc_text / doc_set_text)ではなく、ブロック(段落・見出し・表)の
 # 番号で AsciiDoc の字を読み書きします。長い文書でも触る所だけ読めば済みます。
 # エージェントのパネルと Python(officework.doc)も同じ名前です。

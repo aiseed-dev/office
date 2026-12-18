@@ -133,7 +133,7 @@ MICHI = {
     "td-resize": ('', '', 'ws.tables[…].ref'),
 
     # **ダイアログのパラメータの台帳にあるのに、表に載っていなかった物**
-    # (2026-08-25。docs/sekkei/dialog-parameters.ja.adoc から)。
+    # (2026-08-25。docs/design/dialog-parameters.ja.adoc から)。
     # 手引きにパラメータを書くには、まず表に行が要ります
     "table-tpl": ('', '', 'ws.add_table(…)'),
     "fit-pages": ('', '', 'ws.page_setup.fitToWidth'),

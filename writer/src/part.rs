@@ -1,5 +1,5 @@
 //! **The document as a part of another program's window** (the Flet control
-//! `OfficeworkDoc`; docs/sekkei/flet-client.ja.adoc, "表計算と文書の部品",
+//! `OfficeworkDoc`; docs/design/flet-client.ja.adoc, "表計算と文書の部品",
 //! 2026-10-18).
 //!
 //! In this form the view draws only the pages: no title bar, ribbon, tabs,

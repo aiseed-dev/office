@@ -10115,7 +10115,7 @@ mod headings_tests {
 }
 
 /// Tests that really run Python for the macros of a binder (stage 1 of
-/// docs/sekkei/python-macro.ja.adoc): a cell function, a macro from the list
+/// docs/design/python-macro.ja.adoc): a cell function, a macro from the list
 /// against a live book, and a ribbon macro. Where there is no Python they say
 /// `NOT RUN` on stderr (see `test_python`).
 #[cfg(test)]
@@ -10270,7 +10270,7 @@ mod binder_macro_tests {
         let _ = std::fs::remove_dir_all(&b);
     }
 
-    /// A recording runs as it stands (docs/sekkei/python-macro.ja.adoc): operations
+    /// A recording runs as it stands (docs/design/python-macro.ja.adoc): operations
     /// are recorded in one book (a value, a number, a formula, bold, a selection and a
     /// value on another sheet), the recording is written as a macro of a binder and run
     /// by a real Python against a fresh copy of the book, and the two books are equal.

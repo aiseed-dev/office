@@ -1,7 +1,7 @@
 """One page of a draw list as Flet canvas shapes and clip containers.
 
 Nothing here needs a Flet page. Every position, size and font comes from the
-list (docs/sekkei/drawlist.ja.adoc).
+list (docs/design/drawlist.ja.adoc).
 
 What Flet's canvas cannot draw: the even-odd fill of a path and the clip of a
 path are drawn as a plain fill without the clip, and a horizontal scale of a

@@ -1031,7 +1031,7 @@ LibreOffice と ONLYOFFICE の試験用のファイル、発注者の手元の�
 発注者の決め(SEKKEI「決め: docx の保存で失われる部分は、データの形に入れて正しく扱う」)の 1 番目です。
 数字は同じ 216 件の一覧で、直す前と後を `tools/docx_save_check.py` で数えました。
 
-(2026-10-31: 次の 1 番目の「保存しません」は、変更履歴をデータの形に入れたので、やめました。今の状態は link:docs/sekkei/henkou-rireki.ja.adoc[変更履歴をデータの形に入れる]にあります。`Document::tracked_changes` の旗は残っていますが、保存を断りません。キー `tracked_changes_not_saved` は消しました。)
+(2026-10-31: 次の 1 番目の「保存しません」は、変更履歴をデータの形に入れたので、やめました。今の状態は link:docs/design/henkou-rireki.ja.adoc[変更履歴をデータの形に入れる]にあります。`Document::tracked_changes` の旗は残っていますが、保存を断りません。キー `tracked_changes_not_saved` は消しました。)
 
 . *変更履歴のある文書は保存しません(2 件。前は 2 件とも保存でき、変更履歴は確定されました)。*
   読み込みのときに、パッケージの `word/*.xml` の全部(本文、ヘッダー、フッター、脚注、文末脚注、コメント、
@@ -1239,7 +1239,7 @@ LibreOffice と ONLYOFFICE の試験用のファイル、発注者の手元の�
   小書きの仮名(ぁ ゃ ゅ ょ ッ など)と長音「ー」も入れ、行末にぶら下げます。ECMA-376 の標準の一覧
   (`w:strictFirstAndLastChars` が無いとき)にはこれらが入らず、`w:strictFirstAndLastChars` があるときだけ
   入ります。標準の一覧にして試すと、89 枚の違い(`tools/ms_compare.py`)は 6,624 件から 6,610 件に
-  減りますが、2 枚で 2 件ずつ増えます(`docs/sekkei/chigai-bunseki.ja.adoc` の表)。増える 2 枚は、
+  減りますが、2 枚で 2 件ずつ増えます(`docs/design/chigai-bunseki.ja.adoc` の表)。増える 2 枚は、
   表のセルの行の幅が Word より約 1 字狭いらしく、いまのぶら下げがそれを隠しています。そこで、
   一覧は元のままにしました。
 
@@ -1386,7 +1386,7 @@ LibreOffice と ONLYOFFICE の試験用のファイル、発注者の手元の�
 * 画面でリンクを押して飛ぶこと。writer は外へのリンクも押して開けません。
 * `REF`・`PAGEREF` の更新と、目次の `_Toc` のしおりを使う更新は、段 4 で行いました。`NOTEREF` は数え直しません。
 * 変更履歴の中のしおり(`w:moveFromRangeStart` など。17.13.5)は、変更履歴をデータの形に入れたときに
-  扱うことにしました(2026-10-31。しおりの印の別の種類として持ちます。link:docs/sekkei/henkou-rireki.ja.adoc[変更履歴をデータの形に入れる])。
+  扱うことにしました(2026-10-31。しおりの印の別の種類として持ちます。link:docs/design/henkou-rireki.ja.adoc[変更履歴をデータの形に入れる])。
 * 同じ位置に脚注の印のような字を持たない run と印が並ぶとき、印は run の前に書きます。範囲の字は
   変わりません。
 * 差し込み(`fill_form`)で字を入れ替えた後の写しは、印の位置を字に合わせ直しません。印刷用の写しなので、

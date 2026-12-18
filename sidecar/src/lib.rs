@@ -3,7 +3,7 @@
 //! ここは庫(lib)。stdio の入り口は main.rs、関数(FFI)の口は [`ffi`] —
 //! 言葉はどの運び方でも同じ [`Bridge`] が捌く。
 //!
-//! 設計は `docs/sekkei/pyoffice.ja.md`。要点だけ:
+//! 設計は `docs/design/pyoffice.ja.md`。要点だけ:
 //!
 //! - stdin/stdout に **JSON を1行ずつ**。要求 `{version, requestId, command, …}`、
 //!   答え `{version, requestId, ok, result|error}`
@@ -22,7 +22,7 @@
 //! (2026-08-10)。`workbook:select` の schema は `strict()` で、知らない欄が
 //! あれば ZodError で撥ねる。**試験の schema は `passthrough()` だったので
 //! 通っていた** — 試験が緑でも本番が動かない、という形。
-//! 埋めていない欄は `docs/sekkei/pyoffice.ja.md` に書く。
+//! 埋めていない欄は `docs/design/pyoffice.ja.md` に書く。
 
 use std::collections::BTreeMap;
 

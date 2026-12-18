@@ -71,7 +71,7 @@ pub(crate) fn is_odt(p: &std::path::Path) -> bool {
 }
 
 /// Whether the extension names a Markdown file. It is opened as a document and saved back
-/// as Markdown (docs/sekkei/markdown.ja.adoc), so it is not one of the plain text files.
+/// as Markdown (docs/design/markdown.ja.adoc), so it is not one of the plain text files.
 pub(crate) fn is_md_ext(e: &str) -> bool {
     e.eq_ignore_ascii_case("md")
 }
@@ -95,7 +95,7 @@ pub(crate) struct Look {
     /// Lay out by the document's own sections, as the PDF does: page 1 on
     /// the first section's paper and pushed by its header, not `pg` (the
     /// last section's). A docx is shown this way so the screen's pages are
-    /// the PDF's (docs/sekkei/hyouji-e.ja.adoc)
+    /// the PDF's (docs/design/hyouji-e.ja.adoc)
     pub sections: bool,
 }
 

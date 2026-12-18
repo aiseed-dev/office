@@ -887,7 +887,7 @@ It is a table to look things up in, so it is kept apart.
 == Writing in the xlwings vocabulary
 
 You don't have to throw away your existing code or the vocabulary in your head.
-The policy is *copy the API and the tests, never the implementation* (docs/sekkei/python.ja.adoc); the inventory is link:../pysheet-compat.ja.adoc[docs/pysheet-compat.ja.adoc], a working record kept in Japanese, holding the core members of the three libraries, judged one by one (what works, what we will build, what we won't and why).
+The policy is *copy the API and the tests, never the implementation* (docs/design/python.ja.adoc); the inventory is link:../pysheet-compat.ja.adoc[docs/pysheet-compat.ja.adoc], a working record kept in Japanese, holding the core members of the three libraries, judged one by one (what works, what we will build, what we won't and why).
 Everything below works today and was measured on this machine.
 
 And the two things the originals can't give you — untouched formatting and recalculation — come along whichever vocabulary you write in.

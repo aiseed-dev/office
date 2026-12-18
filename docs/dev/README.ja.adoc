@@ -2,7 +2,7 @@
 
 この木を直す人(AI を含む)のための冊子です。**いまの真実だけ**を書きます。
 経緯と検討は link:../../SEKKEI.adoc[SEKKEI.adoc] に、書き方の決まりは
-`.claude/skills/manual/SKILL.md` と link:../sekkei/manual-kakikata.ja.adoc[書き方の手引き]にあります。
+`.claude/skills/manual/SKILL.md` と link:../design/manual-kakikata.ja.adoc[書き方の手引き]にあります。
 
 開発の流れは1本です:
 **決める → 利用者マニュアルの頁に書く(未実装の印)→ 実装 →
@@ -35,7 +35,7 @@
 |`pysheet` |0.4万 |Python 束縛(PyO3・abi3)。pip の officework の中身
 |`sidecar` |0.2万 |genoffice と同じ言葉を喋る橋(突き合わせの検査に使う)
 |`webget` |0.05万 |**adoc と md の画像を Web から取る、唯一の場所**(設定が「Web の画像も読む」のときだけ使う。ureq。アドレス・転送・大きさ・時間の制限がここに集まっている。エンジンは通信の部品を持たない)
-|`fletview` |0.1万 |**Flet の画面側の、絵を描かない半分**。Flet の Python 側と話し(msgpack・7 つのメッセージ)、部品の木と差分を持つ。gpui を持たない(`docs/sekkei/flet-client.ja.adoc`)
+|`fletview` |0.1万 |**Flet の画面側の、絵を描かない半分**。Flet の Python 側と話し(msgpack・7 つのメッセージ)、部品の木と差分を持つ。gpui を持たない(`docs/design/flet-client.ja.adoc`)
 |===
 
 依存の向きは一方通行です: 画面(calc / writer / officework)→
@@ -69,7 +69,7 @@ face / ui / ops → エンジン(engine / sheet / ooxml / lang)。
 |===
 
 * 入口は、エンジンの `Book.draw_list()` と `Doc.draw_list()` です。形は
-  link:../sekkei/drawlist.ja.adoc[drawlist.ja.adoc] にあります。部品は、組みを自分では行いません。
+  link:../design/drawlist.ja.adoc[drawlist.ja.adoc] にあります。部品は、組みを自分では行いません。
 * 文字は、1 字を 1 つの `cv.Text` として、描画一覧の `xs`(字ごとの位置)に置きます。
 * ページは 3 つの層で描きます。下の Canvas(塗り、図形、画像、罫線、切り抜きの無い文字)、
   切り抜きのある文字、上の Canvas(文字の後に引く罫線)です。
@@ -85,7 +85,7 @@ face / ui / ops → エンジン(engine / sheet / ooxml / lang)。
   (`ft.FilePicker`)を開きます。アイコンは、GestureDetector の下の層に描くだけです。
 * 使い方の仕様は、利用者マニュアル(`docs/en/flet-office-manual.adoc` が原本、
   `docs/ja/flet-office-manual.adoc` が訳)にあります。決めた理由と確かめた結果は
-  link:../sekkei/flet-office.ja.adoc[flet-office.ja.adoc] にあります。
+  link:../design/flet-office.ja.adoc[flet-office.ja.adoc] にあります。
 
 確かめ方:
 
@@ -97,7 +97,7 @@ face / ui / ops → エンジン(engine / sheet / ooxml / lang)。
   本物のクリックとキーを送ります。
 * ファイルを選ぶ画面は、Linux ではデスクトップの共通の仕組みが開くので、そのまま試すと
   使っている人の画面に出ます。`dbus-run-session` で別の D-Bus の中で起動して、入れ子の画面に
-  出します。手順は link:../sekkei/flet-office.ja.adoc[flet-office.ja.adoc] の「確かめ方」にあります。
+  出します。手順は link:../design/flet-office.ja.adoc[flet-office.ja.adoc] の「確かめ方」にあります。
 * Windows では、仮想マシン(`win11`)に `tools/winvm_pdf.py` の部品でファイルを入れ、
   サインインしている利用者のタスクとして動かします。操作は `SendInput` で送ります。
   この仮想マシンでは Flet の窓が遅いので、1 回の待ち時間を 15 分にします。
@@ -135,19 +135,19 @@ face / ui / ops → エンジン(engine / sheet / ooxml / lang)。
   開いているフォルダーで、ファイルの置き場として使う(サンドボックスに見せる・
   `OFFICEWORK_BINDER`)。`pyproject.toml` の宣言を読む・フォルダーの `.venv` を使う・
   フォルダーを `sys.path` に足す所は、`pyrun::trusted_work_dir()` を使う。
-  信用の一覧は `pyrun::trust` が持つ(`docs/sekkei/anzen.ja.adoc` の決め 1)。
+  信用の一覧は `pyrun::trust` が持つ(`docs/design/anzen.ja.adoc` の決め 1)。
   試験では `pyrun::trust::trust_in_memory` を使い、一覧のファイルは書かない
 * **マクロには、専用のソケットを渡す。** アプリが動かすマクロは、`ops::MacroSock` の
   ソケットでアプリと話す。使えるコマンドは `ops::MACRO_VERBS` の一覧にある物だけで、
   対象はマクロを動かしたブックか文書だけになる。ソケットのコマンドを新しく足したときは、
   そのコマンドがそのブックか文書だけを読み書きして、ファイルのパスを取らないなら、
-  一覧に足す。そうでなければ足さない(`docs/sekkei/anzen.ja.adoc` の決め 3)
+  一覧に足す。そうでなければ足さない(`docs/design/anzen.ja.adoc` の決め 3)
 * **受け取ったファイルを読む所には、上限を付ける。** zip を開いたら、部品を読む前に
   `sheet::zip_guard`(ooxml の中では `ooxml::zipguard::zip_guard`)を呼ぶ。展開した大きさの
   合計が `book::zipguard::EXPANDED_LIMIT` を超えるファイルを断る。入れ子を再帰で読む所には、
   深さの上限を付ける(数式は `MAX_FORMULA_DEPTH`、odt の XML は `odt::xml::MAX_DEPTH`、
   Markdown は `kumihan::md::MAX_DEPTH`)。ファイルに書いてある回数だけ繰り返す所にも、
-  上限を付ける(`docs/sekkei/anzen.ja.adoc` の「決めが要らない直し」の 8)
+  上限を付ける(`docs/design/anzen.ja.adoc` の「決めが要らない直し」の 8)
 * **Parquet のファイルは `pivot::parquet::read` で読む。** polars の `ParquetReader` を、受け取ったファイルに
   直接使わない。polars は、ファイルに書いてある大きさと個数をそのまま信じる。8 バイトの管理情報で
   プロセスが終了し、ページの見出しに書いた大きさのメモリーを取る(2026-12-17 に polars 0.55.2 で
@@ -252,7 +252,7 @@ DISPLAY=:7 VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json \
 |場所 |何があるか
 
 |`docs/ja/` `docs/en/` |利用者マニュアル(仕様の正本)
-|`docs/sekkei/` |検討と経緯(dialog-parameters の台帳・ayumi など)
+|`docs/design/` |検討と経緯(dialog-parameters の台帳・ayumi など)
 |`tools/` |検査と生成の道具(それぞれの頭に使い方)
 |`packaging/` |配布(deb / dmg / setup.exe / Flatpak / アイコン)
 |`flet-office/` |Flet のアプリに置く部品(Python だけのパッケージ。上の「flet-office」)

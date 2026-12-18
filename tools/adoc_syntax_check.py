@@ -7,7 +7,7 @@ writer は AsciiDoc の視覚エディタです。**編集できるのは部分�
 道具です。
 
 正本は本家の `lib/asciidoctor.rb` の `DELIMITED_BLOCKS` などです。写しを
-`docs/sekkei/asciidoctor-syntax.json` に置き、engine の表と突き合わせます。
+`docs/design/asciidoctor-syntax.json` に置き、engine の表と突き合わせます。
 
     python3 tools/adoc_syntax_check.py            # 突き合わせる
     python3 tools/adoc_syntax_check.py --update   # 本家から写しを取り直す
@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-copy = ROOT / "docs/sekkei/asciidoctor-syntax.json"
+copy = ROOT / "docs/design/asciidoctor-syntax.json"
 vendor = ROOT / "vendor/asciidoctor/lib/asciidoctor.rb"
 ADOC_RS = ROOT / "engine/src/adoc.rs"
 

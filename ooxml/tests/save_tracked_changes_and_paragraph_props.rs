@@ -1,6 +1,6 @@
 //! What saving an edited docx must do about tracked changes and about the
 //! paragraph and table properties the model holds (2026-10-21, the save check
-//! of the Flet Doc control, docs/sekkei/flet-client.ja.adoc):
+//! of the Flet Doc control, docs/design/flet-client.ja.adoc):
 //!
 //! * a document with tracked changes (ECMA-376 17.13.5) in any part is flagged
 //!   when it is read, and writing it as a docx keeps the changes

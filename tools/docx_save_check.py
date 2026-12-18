@@ -171,7 +171,7 @@ def feature_summary(out, report):
 
 
 # What the saved file may not have fewer of, by the name used in the design document
-# (docs/sekkei/flet-client.ja.adoc, "部品の docx の保存の確認"). A file counts for a name
+# (docs/design/flet-client.ja.adoc, "部品の docx の保存の確認"). A file counts for a name
 # when the saved file has fewer of any of its elements than the original
 LOSS_TAGS = {
     "content control": ["w:sdt", "w:dataBinding", "w:lock", "w:showingPlcHdr", "w:placeholder"],

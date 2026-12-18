@@ -60,7 +60,7 @@ TARGETS = [
     "docs/ja/commands/*.adoc", "docs/ja/commands/*/*.adoc",
     "ui/i18n/ja.json",
 ]
-SKIP = ("docs/sekkei/", "guide-comparison", ".flatpak-builder/", "docs/en/")
+SKIP = ("docs/design/", "guide-comparison", ".flatpak-builder/", "docs/en/")
 
 KANJI = "一-龥々〆ヶ"
 KATA = "ァ-ヴー"

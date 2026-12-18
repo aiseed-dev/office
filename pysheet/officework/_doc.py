@@ -2080,7 +2080,7 @@ class Doc(NoStrayAttributes):
         return d
 
     def draw_list(self):
-        """描画一覧を辞書で返します(docs/sekkei/drawlist.ja.adoc)。
+        """描画一覧を辞書で返します(docs/design/drawlist.ja.adoc)。
 
         単位は pt で、原点はページの左上です。``fill_form`` で作った文書では、
         ページごとの ``fields`` に欄の名前・種類・四角・値が入ります。"""

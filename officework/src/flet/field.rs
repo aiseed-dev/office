@@ -1,5 +1,5 @@
 //! **TextField** (`textfield.dart`, `form_field.dart` and Flutter's
-//! `InputDecorator` in Material 3; docs/sekkei/flet-client.ja.adoc, "TextField
+//! `InputDecorator` in Material 3; docs/design/flet-client.ja.adoc, "TextField
 //! の残りと ListView").
 //!
 //! The text is laid out and painted by [`FieldText`], an element of its own:

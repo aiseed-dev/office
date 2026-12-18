@@ -5,7 +5,7 @@
 
 発注者「ダイアログが出る場合は、パラメータがありますね。それを調べて
 ください」(2026-08-25)。調べた結果は
-`docs/sekkei/dialog-parameters.ja.adoc` の台帳にあり、そこから
+`docs/design/dialog-parameters.ja.adoc` の台帳にあり、そこから
 `docs/ja/commands` の各頁へ流し込みました。
 
 **台帳はコードから写した物なので、写し間違いが起きます。**

@@ -11,7 +11,7 @@
 //! 読めるだけでは足りません。
 //!
 //! 写さなかった試験と、うちの答えが本家と違う所は、
-//! `docs/sekkei/asciidoctor-tsukiawase.ja.adoc` に書いてあります。
+//! `docs/design/asciidoctor-tsukiawase.ja.adoc` に書いてあります。
 use kumihan::adoc;
 
 mod common;

@@ -700,7 +700,7 @@ fn auto_space(p: &Paragraph, out: &mut [Tok], kerns: &mut std::collections::Hash
 /// Word spaces paragraphs the way HTML does: the two overlap and the larger
 /// one wins. `kasanaru` is true for the overlapping case.
 ///
-/// Measured in Word's PDFs (docs/sekkei/word-templates.ja.adoc, the section
+/// Measured in Word's PDFs (docs/design/word-templates.ja.adoc, the section
 /// on the space between paragraphs). The letter `65dc06b1`, which has no
 /// such setting, asks 18pt after and 2pt before and Word leaves 18.0pt;
 /// 18pt and 24pt leave 24.2pt; 48pt and 2pt leave 48.0pt; `b30688e1` asks
@@ -5337,7 +5337,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                     // template-free.jp hyoshojo_tate_a4.docx (2026-12-15; Yu Mincho 17, 22, 28
                     // and 54pt in exact lines of 37.4, 44, 46.2, 64.4 and 99.9pt; all within
                     // 0.3pt). No rule from the font's ascent and descent or from the line box
-                    // of `lh_of` was found that fits all five (see docs/sekkei/writer.ja.adoc)
+                    // of `lh_of` was found that fits all five (see docs/design/writer.ja.adoc)
                     let size_mm = cells.first().map_or(0.0, |c| c.size_pt * PT_TO_MM);
                     let mid = if soko == Some(true) {
                         box_r - (0.773 * (box_r - box_l) - 0.325 * size_mm)

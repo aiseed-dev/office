@@ -1,5 +1,5 @@
 //! Where a binder's macros live and how they are found (stage 1 of
-//! docs/sekkei/python-macro.ja.adoc).
+//! docs/design/python-macro.ja.adoc).
 //!
 //! A macro is an **entry point** of one of three groups:
 //!

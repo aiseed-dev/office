@@ -1122,7 +1122,7 @@ python-docx の 110 個と突き合わせている限り、相手に無い操作
 
 === 提案
 
-. *対応表に Python の列を足す。* 元は `docs/sekkei/writer.ja.adoc` の「4つの対応表」で、
+. *対応表に Python の列を足す。* 元は `docs/design/writer.ja.adoc` の「4つの対応表」で、
 いま AsciiDoc・リボン・HTML・Flet の4列があります。5列目に Python を足し、
 *片方にしか無い書き方を作らない*という今の決まりを Python にも掛けます
 . *API の並べ方をタブに合わせる。* 分類の名前は利用者が画面で見ている物と同じにします

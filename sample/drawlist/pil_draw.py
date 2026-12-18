@@ -1,7 +1,7 @@
 """Draws a draw list (Book.draw_list()) with Pillow, computing nothing.
 
 It is the plainest drawer: every position, size and font comes from the
-list, as the Flet component will take them (docs/sekkei/drawlist.ja.adoc).
+list, as the Flet component will take them (docs/design/drawlist.ja.adoc).
 It is used to check that the list alone gives the same page as the PDF.
 
     python pil_draw.py drawlist.json out.png [dpi]

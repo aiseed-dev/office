@@ -1,4 +1,4 @@
-//! **Checkbox, Switch, Radio and RadioGroup** (docs/sekkei/flet-client.ja.adoc,
+//! **Checkbox, Switch, Radio and RadioGroup** (docs/design/flet-client.ja.adoc,
 //! "Checkbox・Switch・Radio"; step 5 of the Flet client).
 //!
 //! Flutter's Material 3 controls at the desktop's sizes (the theme there

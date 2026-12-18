@@ -1,5 +1,5 @@
 //! The macros dialog, **shared by calc and writer** (stage 2 of
-//! docs/sekkei/python-macro.ja.adoc).
+//! docs/design/python-macro.ja.adoc).
 //!
 //! The look is Euro-Office's `Common.Views.MacrosDialog`
 //! (vendor/web-apps/apps/common/main/lib/view/MacrosDialog.js and

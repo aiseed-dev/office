@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Make a docx of `EQ \\o\\ad(text, spaces)` fields in known cases, to measure
-where Word puts the characters (docs/sekkei/flet-client.ja.adoc, "EQ \\o\\ad").
+where Word puts the characters (docs/design/flet-client.ja.adoc, "EQ \\o\\ad").
 
     python3 tools/word_eq_sample.py OUT.docx
 

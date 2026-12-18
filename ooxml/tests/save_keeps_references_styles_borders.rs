@@ -1,5 +1,5 @@
 //! What saving an edited docx must keep (2026-10-21, the save check of the
-//! Flet Doc control, docs/sekkei/flet-client.ja.adoc):
+//! Flet Doc control, docs/design/flet-client.ja.adoc):
 //!
 //! * every `w:headerReference` / `w:footerReference` written names a
 //!   relationship and a part that exist (ECMA-376 17.10.5, 17.10.2),

@@ -2337,7 +2337,7 @@ pub(super) fn call(name: &str, args: Vec<Arg>, date1904: bool) -> Result<Value, 
     }
     let mut a: Vec<Value> = args.iter().flat_map(|g| g.values().iter().cloned()).collect();
     // Functions that read the clock read a moment with a zone in that zone's
-    // clock time (docs/sekkei/time-zone.ja.adoc)
+    // clock time (docs/design/time-zone.ja.adoc)
     if matches!(
         name,
         "YEAR" | "MONTH" | "DAY" | "WEEKDAY" | "WEEKNUM" | "ISOWEEKNUM" | "HOUR" | "MINUTE"

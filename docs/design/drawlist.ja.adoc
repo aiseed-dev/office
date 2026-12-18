@@ -308,7 +308,7 @@ xlsx を開き直して描くと、埋めたブックの描画と同じになり
   (ページごとの画像を並べ、flet-printing で印刷する)。今回の部品は、画像ではなく
   描画一覧を描き、欄の入力を受ける点が違います。
 * 厚労省の様式例の xlsx と docx は、2026-09-23〜24 に Word・Excel と細かく比べました
-  (`docs/sekkei/excel-tsukiawase.ja.adoc`「厚労省の履歴書様式例(A4)を比べる」)。
+  (`docs/design/excel-tsukiawase.ja.adoc`「厚労省の履歴書様式例(A4)を比べる」)。
 * BIZ UD ゴシック・明朝は SIL Open Font License 1.1 です。同梱も PDF への埋め込みも
   できます。Windows 10 の October 2018 Update(1809)から Windows に標準で入って
   いるので、xlsx を受け取った人の Windows でも同じ書体で表示されます。Mac に標準で
@@ -411,7 +411,7 @@ Flet の Canvas には、切り抜きがありません。切り抜きのある�
 
 PDF は描画一覧から書くので、画面とそのまま同じになります。xlsx は、受け取った人の
 Excel が組み直します。Windows の Excel は、行を縦に約 90% に縮めて印刷することが
-あり、罫線の太さも Excel の決め方で印刷します(`docs/sekkei/excel-tsukiawase.ja.adoc`)。
+あり、罫線の太さも Excel の決め方で印刷します(`docs/design/excel-tsukiawase.ja.adoc`)。
 
 そこで、こちらで作る様式は、行の高さの合計が印刷できる高さに十分収まるように組み、
 「ページに合わせる」を 1 ページに設定しておきます。できた xlsx を Excel で開いて

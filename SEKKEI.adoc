@@ -143,7 +143,7 @@ officework はその答え合わせ — 8年後に自分の calc へ本搭載し
 詳細は「Python in Calc」の節。
 
 *↑の Python の姿は改めた(2026-08-09)* — いまは**ブックはコードを一切運ばない**(`@save` も joPython.xml への書き込みも廃止)。
-コードは``~/.config/officework/plugins/*.py`` にだけあり、セルは `=倍(A1)` の普通の関数呼び出し。正は link:docs/sekkei/python.ja.adoc[docs/sekkei/python.ja.adoc] の「↑をさらに狭めて」の節。「開く=実行を持たない」という芯は変わっていない —むしろ「載せられるが走らせない」から「載せられない」へ強くなった。
+コードは``~/.config/officework/plugins/*.py`` にだけあり、セルは `=倍(A1)` の普通の関数呼び出し。正は link:docs/design/python.ja.adoc[docs/design/python.ja.adoc] の「↑をさらに狭めて」の節。「開く=実行を持たない」という芯は変わっていない —むしろ「載せられるが走らせない」から「載せられない」へ強くなった。
 
 == 前提の確定(2026-08-02)
 
@@ -165,7 +165,7 @@ officework はその答え合わせ — 8年後に自分の calc へ本搭載し
 * **統合は「40のWeb統合」ではなくデスクトップの流儀で。**ファイルそのもの・Python(サンドボックスつき)・CLI・ローカルのプロセスが統合点。配布も OS の流儀(.deb / 公証つき .dmg — 「office の配布方針」参照)
 
 (↑の「サンドボックスつき」は 2026-08-09 に姿が変わった — 必須の鎧ではなくなった。
-現状は link:docs/sekkei/python.ja.adoc[docs/sekkei/python.ja.adoc])
+現状は link:docs/design/python.ja.adoc[docs/design/python.ja.adoc])
 
 == 構成(Zed との対応)
 
@@ -182,7 +182,7 @@ officework はその答え合わせ — 8年後に自分の calc へ本搭載し
 
 == アプリは増える。エンジンは1つ(2026-08-12 発注者)
 
-冒頭の「別のバイナリにする」は 2026-08-02 の2本(writer と calc)で始まり、2026-08-04 に「新しいバイナリは作らない」と狭めた(docs/sekkei/python.ja.adoc)。
+冒頭の「別のバイナリにする」は 2026-08-02 の2本(writer と calc)で始まり、2026-08-04 に「新しいバイナリは作らない」と狭めた(docs/design/python.ja.adoc)。
 その後 pyoffice(2026-08-09)と builder(2026-08-11)が加わり、**狭め方の形が違っていた**と分かった。
 2026-08-04 の狙いはバイナリの本数の固定ではなく「*保守・検査・配布の対象を増やさない*」こと。
 増えて困るのは**エンジン**であって、アプリではない。
@@ -392,14 +392,14 @@ MPL-2.0 / Apache-2.0 / MIT / LGPL からは片道で取り込める。
 |===
 |部屋 |中身
 
-|link:docs/sekkei/calc.ja.adoc[docs/sekkei/calc.ja.adoc] |calc: 5つの直し・本家ガイド突き合わせ(台帳の使い方)・calc/src の部屋割り
-|link:docs/sekkei/writer.ja.adoc[docs/sekkei/writer.ja.adoc] |writer: 編集モデル(run)・挿入系・変更履歴・HTML・灰色ゼロ・保護
-|link:docs/sekkei/python.ja.adoc[docs/sekkei/python.ja.adoc] |Python: ブックはコードを運ばない(2026-08-09)・plugins と UDF・officework 連携(部屋の中に経緯ごと残る)
-|link:docs/sekkei/nihongo.ja.adoc[docs/sekkei/nihongo.ja.adoc] |日本語: なぜ作るか・校正・辞書・K4(縦書き/ルビ/均等割付)・右横書き
-|link:docs/sekkei/sugata.ja.adoc[docs/sekkei/sugata.ja.adoc] |姿(UI): リボン・画面の組み立て・テーマ色・設定・罫線の直交モデル
-|link:docs/sekkei/ayumi.ja.adoc[docs/sekkei/ayumi.ja.adoc] |歩みと商い: 目標・里程標・名前と免許・製品名・配布・e-shop・同類との距離
-|link:docs/sekkei/pyoffice.ja.adoc[docs/sekkei/pyoffice.ja.adoc] |pyoffice: genoffice に officework エンジンを載せる(読み・計算まで。書きはやらない)
-|link:docs/sekkei/builder.ja.adoc[docs/sekkei/builder.ja.adoc] |builder(4本目): セルの模型で Web/アプリ — *作らないと改めた(2026-08-13)。Web は用紙の選択へ*
+|link:docs/design/calc.ja.adoc[docs/design/calc.ja.adoc] |calc: 5つの直し・本家ガイド突き合わせ(台帳の使い方)・calc/src の部屋割り
+|link:docs/design/writer.ja.adoc[docs/design/writer.ja.adoc] |writer: 編集モデル(run)・挿入系・変更履歴・HTML・灰色ゼロ・保護
+|link:docs/design/python.ja.adoc[docs/design/python.ja.adoc] |Python: ブックはコードを運ばない(2026-08-09)・plugins と UDF・officework 連携(部屋の中に経緯ごと残る)
+|link:docs/design/nihongo.ja.adoc[docs/design/nihongo.ja.adoc] |日本語: なぜ作るか・校正・辞書・K4(縦書き/ルビ/均等割付)・右横書き
+|link:docs/design/sugata.ja.adoc[docs/design/sugata.ja.adoc] |姿(UI): リボン・画面の組み立て・テーマ色・設定・罫線の直交モデル
+|link:docs/design/ayumi.ja.adoc[docs/design/ayumi.ja.adoc] |歩みと商い: 目標・里程標・名前と免許・製品名・配布・e-shop・同類との距離
+|link:docs/design/pyoffice.ja.adoc[docs/design/pyoffice.ja.adoc] |pyoffice: genoffice に officework エンジンを載せる(読み・計算まで。書きはやらない)
+|link:docs/design/builder.ja.adoc[docs/design/builder.ja.adoc] |builder(4本目): セルの模型で Web/アプリ — *作らないと改めた(2026-08-13)。Web は用紙の選択へ*
 |===
 
 *書き込みの規則*(従来の習慣の明文化):
@@ -407,7 +407,7 @@ MPL-2.0 / Apache-2.0 / MIT / LGPL からは片道で取り込める。
 . 決定と踏んだ穴は**その日のうちに部屋へ**書く(コミットと同じ回で)。どの部屋か迷う小さい物はいちばん近い部屋の末尾へ — 育ったら節に切り出す
 . 節の頭に**日付と誰の決定か**(発注者確定 / 発注者報告 / 当方の見立て)
 . 決定を覆すときは古い節を消さず「↑を狭めた/改めた(日付)」で上書きの節を足す — 経緯ごと残す(Python の節がその型)
-. 探すときは `grep -rn "語" SEKKEI.adoc docs/sekkei/` — 正本はここと部屋で全部(枚数は書かない — 部屋は増える。実際 7枚と書いた2日後に pyoffice とbuilder が増えた)
+. 探すときは `grep -rn "語" SEKKEI.adoc docs/design/` — 正本はここと部屋で全部(枚数は書かない — 部屋は増える。実際 7枚と書いた2日後に pyoffice とbuilder が増えた)
 . 実装の在庫(何ができていないか)は台帳link:docs/guide-comparison-2.ja.adoc[docs/guide-comparison-2.ja.adoc]、使い方は**マニュアル**(docs/\*-manual.ja.md — 管理の規則は .claude/skills/manual/SKILL.md)。設計(なぜ)・在庫(どこまで)・使い方(どうやる)の三帳簿を混ぜない
 . **方針を廃止する回で、`tools/sunset_check.py` の表にも語を足す。**使い方の帳簿(README・マニュアル)は「できることだけ書く」ので、廃止語が現在形で残っていたら CI が落ちる。設計の部屋は対象外(経緯を残す場所)。この検査は表に載せた語しか見ない — 載せ忘れた廃止は永久に緑で通るから、この規則で塞ぐ(README の「ブックに載せられます」が9日間残った 2026-08-12 の反省)
 
@@ -485,7 +485,7 @@ MPL-2.0 / Apache-2.0 / MIT / LGPL からは片道で取り込める。
 ===== ↑の「`kumihan` に依存させない」は改めた(2026-08-19)
 
 *発注者が先に決めていたのを見落とした。*
-link:docs/sekkei/calc.ja.adoc[docs/sekkei/calc.ja.adoc]「置き場」(2026-08-18)に
+link:docs/design/calc.ja.adoc[docs/design/calc.ja.adoc]「置き場」(2026-08-18)に
 「adoc の表の読み書きは engine(`kumihan::adoc`)に1つあるので、*二重に書かない*。`sheet` に `kumihan` を足して `sheet/src/adoc.rs` に置く」とある。
 
 4段目(ブックを adoc で読み書きする)はこの依存が要る。
@@ -2960,7 +2960,7 @@ word は、一つの文書のなかに、用紙の縦と横が混ざっていま
 *この規則で、当方が書いた API の案が1つ外れました。* `merge_csv` を
 「1行につき1つの文書を作り、文書の一覧を返す」と書いていましたが、
 画面は*1つの文書に差し込みます*。画面と違ううえ、この規則にも反するので直しました
-(`docs/sekkei/python.ja.adoc`)。
+(`docs/design/python.ja.adoc`)。
 
 *置き換えで気をつけること。* 探すのは読むだけですが、置き換えは書きます。
 何件書き替えたかを見せ、*戻せる形*にする必要があります
@@ -3051,7 +3051,7 @@ Word と表が別のアプリだったから、結合セルで文書を書く形
 |===
 
 *足りないのは、Python からこの4つを呼ぶ道だけ*です。
-`docs/sekkei/python.ja.adoc` の API の一覧に `to_pdf` / `to_html` / `to_adoc` を「新」で並べてあり、
+`docs/design/python.ja.adoc` の API の一覧に `to_pdf` / `to_html` / `to_adoc` を「新」で並べてあり、
 その順番も「ファイルから先に」としてあります。**新しい目的と、すでに決めた順番が噛み合っています。**
 
 === 入手先と入手方法を、原稿が持つ
@@ -3512,7 +3512,7 @@ def 検算して控える(欄):
 *当方は「HTML では動きません。ブラウザに Python がありません」と書きましたが、誤りでした*
 (2026-08-24 発注者「ブラウザーでも Python は動きます」)。
 しかも*この計画は 2026-08-04 に「Pyodide / PyScript はやる」と確定済み*でした
-(`docs/sekkei/writer.ja.adoc`)。決まっている事を調べずに書いた誤りです。
+(`docs/design/writer.ja.adoc`)。決まっている事を調べずに書いた誤りです。
 
 *この日、同じ形で3回間違えました。* 「mac と Windows でもサンドボックスが効く」と
 書いた件(実際は Linux だけ)、「アプリが Python 無しで差し込めなくなる」と書いた件
@@ -3641,7 +3641,7 @@ officework.ribbon: 請求書を作る → 会社の様式.帳票:請求書
 
 === 作った分(2026-11-24、段1)
 
-置き場と見つけ方を作りました(docs/sekkei/python-macro.ja.adoc の段1)。
+置き場と見つけ方を作りました(docs/design/python-macro.ja.adoc の段1)。
 
 * 見つけ方は `pyrun::entry` にあります。綴り(開いている文書のフォルダー)の `pyproject.toml` の
   `[project.entry-points."officework.*"]` と、使う Python の環境の `*.dist-info/entry_points.txt` を、Python を動かさずに読みます。
@@ -4348,7 +4348,7 @@ numberFormat…全部 None)。読み損ないではなく、読む口がまだ�
 
 === ダイアログのパラメータの見直し — 作る物と作らない物(2026-08-25 発注者)
 
-本家にあってうちに無いパラメータ(docs/sekkei/dialog-parameters.ja.adoc)を
+本家にあってうちに無いパラメータ(docs/design/dialog-parameters.ja.adoc)を
 見直しました。判定は「事務の様式の世界で使うか・Python に逃がせるか・安く作れるか」。
 
 **作る — 0.2.0 へ回さず、いまの版に足します**(発注者 2026-08-25「0.2.0 にせずに追加にして」。実装は Opus):
@@ -6103,7 +6103,7 @@ M365 との違いの言い方: Copilot は文書について話すだけ。こ�
 見せるのは開いているフォルダとファイルだけ。
 
 同日: エージェントパネルの設計書を起こした —
-link:docs/sekkei/agent.ja.adoc[docs/sekkei/agent.ja.adoc]。
+link:docs/design/agent.ja.adoc[docs/design/agent.ja.adoc]。
 続き14・19・20の決めを1枚にまとめ、置き場(新クレート agent、
 gpui なし、道具は trait で受ける)・v1 の道具(MCP と同じ一覧+
 マクロを書いて動かす)・対話の画面の決め(読みは黙って、書きは
@@ -6120,7 +6120,7 @@ polars の DataFrame、利用者から見える形が df()(続き6〜10 —
 列の定義・名前の定義・蒸留は with_columns に1対1)。同じ
 DataFrame を、人は表と式で、コードを書く人は Python で、
 エージェントはループで触る。設計書は
-link:docs/sekkei/agent.ja.adoc[agent.ja.adoc](エージェント)と
+link:docs/design/agent.ja.adoc[agent.ja.adoc](エージェント)と
 続き6〜10(df)。実証の題材は見本の綴り「財務会計」(続き4・5 —
 仕訳→帳簿→試算表、帳簿まで)。
 
@@ -6871,7 +6871,7 @@ styles.xml を当てる合成を飛ばし、字を測る書体も別の決め方
 Linux の tar.gz と .deb、macOS の arm64 .dmg は署名と公証つき、Windows の
 setup.exe は署名なし)。宛先「Claude Code」は入れたまま出す。Commercial
 Terms への同意は Yasuhiro Niji 個人の Console のアカウントで済んでいる扱い
-(docs/sekkei/agent.ja.adoc「決め待ち」)。
+(docs/design/agent.ja.adoc「決め待ち」)。
 
 タグを押して初めて分かって直した物が3つ: .deb の Depends の bubblewrap を
 CI の runner が持たない(apt-get で入れる)、calc の `impl ops::Host` が unix
@@ -6882,7 +6882,7 @@ CI の runner が持たない(apt-get で入れる)、calc の `impl ops::Host` 
 
 ==== 続き23: エージェントの宛先と、文書はブロックで(2026-09-04 発注者)
 
-設計は docs/sekkei/agent.ja.adoc。決めだけここに:
+設計は docs/design/agent.ja.adoc。決めだけここに:
 
 - **宛先を選ぶ部分は oh-my-pi を写す**(提供元の表・鍵は環境変数名・手元の
   モデルの自動検出・最後に使った物が上)。Claude Code へのなりすましで定額を
@@ -7035,7 +7035,7 @@ writer/src/rpc.rs だけが境目なので、Fable が動詞を足す間 Opus �
 - **officework v0.6.0**(エンジン)と **office v0.1.0**(アプリ。
   初の公開)。版はこれまでの決めどおり別々に数える
 - 中身の柱は3つ: **エージェントパネルの追加**(設計書
-  docs/sekkei/agent.ja.adoc)・**polars の追加**(df()。続き6〜10、
+  docs/design/agent.ja.adoc)・**polars の追加**(df()。続き6〜10、
   着手済み)・**Office アプリの公開**
 - アプリの公開は、包む仕組みが README の表のとおり途中まで
   できている: .deb は手元で確認済み・.dmg は署名と公証の準備済みで
@@ -8018,7 +8018,7 @@ DataTable に写すのではなく、**officework の文書と表がそのまま
 「部品の中身をどう描くか」は (b) に決まりました。エンジンが組んだ描画一覧を
 Flet の部品が描き、編集中の欄だけ Flet の入力欄を重ねます。書体は BIZ UD に固定し、
 データは adoc、出力は xlsx と PDF です。詳しくは
-link:docs/sekkei/drawlist.ja.adoc[描画一覧・Flet の部品・PDF と xlsx の出力]に
+link:docs/design/drawlist.ja.adoc[描画一覧・Flet の部品・PDF と xlsx の出力]に
 書きました。
 
 == 検討: 文書を「エンジンと公開する物」と「それ以外」に分ける(2026-09-03 発注者)
@@ -8030,7 +8030,7 @@ link:docs/sekkei/drawlist.ja.adoc[描画一覧・Flet の部品・PDF と xlsx �
 === いま
 
 docs/ には 3 種類が混ざっている。利用者向けの冊子(日英の対)、作る側の資料
-(SEKKEI・docs/sekkei・guide-comparison-2・corpus・pysheet-compat・mac-signing・
+(SEKKEI・docs/design・guide-comparison-2・corpus・pysheet-compat・mac-signing・
 release-procedure)、開発者マニュアル(docs/dev)。利用者向けの冊子の中にも、
 アプリ(writer / calc の画面)が無いと使えない物と、`pip install officework` だけで
 使える物がある。PyPI の頁(pysheet/README.md)は GitHub の docs/ の径路にリンクを
@@ -8059,7 +8059,7 @@ templates/README・sample/README・genkou-manual の画面の部分
 |画面(リボン・パネル・ボタン)が無いと意味が無い。アプリの配り物に付く
 
 |作る側の物
-|SEKKEI・docs/sekkei・docs/dev・guide-comparison-2・corpus・pysheet-compat・
+|SEKKEI・docs/design・docs/dev・guide-comparison-2・corpus・pysheet-compat・
 mac-signing・release-procedure・docs/articles・docs/engine(genoffice との関係)
 |公開の対象ではない(リポジトリで読む)
 |===
@@ -8191,7 +8191,7 @@ Word と Excel に合わせるのは、ファイルの読み書きと印刷(docx
 
 順番の決めです。受け取った docx と xlsx を開いたとき、画面の見え方と印刷(PDF)が、相手の手元の Word と Excel と同じであること。これが他の何より先です。発注者「これだと素人でもチェックできる」。同じファイルを Word と officework で開いて並べれば、専門の知識が無くても合っているかが分かる、という目標の立て方です。画面の作り(リボンやダイアログ)は Euro-Office に合わせたままで、新しい機能を足す前に、この一致を上げます。
 
-*基準:* 役所の様式 288 枚(docx)と xlsx の集めで、Word・Excel の PDF と頁数・行の位置・字送りを比べる(SEKKEI 続き30、docs/sekkei/excel-tsukiawase.ja.adoc)。頁数の一致は 2026-09-19 で 246 / 288。
+*基準:* 役所の様式 288 枚(docx)と xlsx の集めで、Word・Excel の PDF と頁数・行の位置・字送りを比べる(SEKKEI 続き30、docs/design/excel-tsukiawase.ja.adoc)。頁数の一致は 2026-09-19 で 246 / 288。
 
 *表示も同じにする*とは、画面の行の折れ方・行送り・表の列幅が印刷と同じで、印刷が Word と同じなら画面も同じ、ということです。画面は kumihan の同じレイアウトで描いているので、印刷を合わせれば画面も合います。画面だけがずれる所(描画の書体・ズーム)は別に見ます。
 
@@ -8594,7 +8594,7 @@ Word と Excel に合わせるのは、ファイルの読み書きと印刷(docx
 
 == 渡し物: AI 革命は下から(2026-09-20 発注者「この点をまとめて。作業は website の新しく作る Opus にさせましょう」)
 
-2026-09-19〜20 の主張 13〜17 と例を、docs/sekkei/ai-kakumei-shita-kara.ja.adoc に 1 枚でまとめた。Web サイト(連載)に足す章は、Web サイト用の Opus のセッションが書く。まとめの末尾に、書き方・確かめる物・触らない物を書いた。
+2026-09-19〜20 の主張 13〜17 と例を、docs/design/ai-kakumei-shita-kara.ja.adoc に 1 枚でまとめた。Web サイト(連載)に足す章は、Web サイト用の Opus のセッションが書く。まとめの末尾に、書き方・確かめる物・触らない物を書いた。
 
 発注者(同日)「Claude がここまで進化したということは、officework を開発するだけの能力を持ったということでは」(Anthropic の 2026-09-16 の発表: Cowork とチャットの統合、Claude Docs・Slides・Design)。17 番目の主張の証拠に足した。officework との対は、中心が持つ形(Claude Docs)と自分の側で持つ形(officework)、新しい文書を作る物と受け取った様式を同じに開いて返す物。officework そのものが「能力を持った」の証拠。
 
@@ -8622,7 +8622,7 @@ Word と Excel に合わせるのは、ファイルの読み書きと印刷(docx
 
 発注者(同日)「Windows を消した Debian の上で…、どこでも動作するから、こういうのは必要ないでしょう」。「なぜ作ったか」の最後の段落を消した(紹介ページ、README 日本語・英語)。officework は Mac・Windows・Linux で動くので、Debian の話は理由に入れない。手元で開いて確かめた。
 
-発注者(同日)「Microsoft のテンプレートを見本にしない、これはおかしい。テンプレートが使えるというのは大きい」。指示(docs/sekkei/mihon-hokoku-shiji.ja.adoc)を直した。紹介ページの対は 3 種類: 1 つ目は Word のテンプレート(写真の無い物、窓ごと写す、添え書き、ファイルは置かない。Microsoft の permissions の決まりの中で)、2 つ目は絵の入った自分の文書、3 つ目は役所の様式。docs/sns.ja.adoc の決め 3 も「1 つだけ」から「大きな売りなので、この形で出す」に直した。
+発注者(同日)「Microsoft のテンプレートを見本にしない、これはおかしい。テンプレートが使えるというのは大きい」。指示(docs/design/mihon-hokoku-shiji.ja.adoc)を直した。紹介ページの対は 3 種類: 1 つ目は Word のテンプレート(写真の無い物、窓ごと写す、添え書き、ファイルは置かない。Microsoft の permissions の決まりの中で)、2 つ目は絵の入った自分の文書、3 つ目は役所の様式。docs/sns.ja.adoc の決め 3 も「1 つだけ」から「大きな売りなので、この形で出す」に直した。
 
 発注者(同日)「写しは宣伝に使ってよい。これは、逆利用ですが、大丈夫ですか」。確かめた: Microsoft の permissions は広告・Web での写しを許し、競合や比較を禁じる文は無い(条件: 悪く言わない、推薦を匂わせない、添え書き、手を加えない、切り出さない、第三者の物なし)。Word の側の写しはこの中。aiseed office の側の写しは Microsoft のテンプレートの再現で、決まりの外(書面の同意が要る)。指示に 3 つ足した: 表と字だけの物を選ぶ、Microsoft に書面で同意を求める(返事まで載せない)、添え書きと言い方は決まりのとおり。判断は発注者。
 
@@ -8640,7 +8640,7 @@ Word と Excel に合わせるのは、ファイルの読み書きと印刷(docx
 
 発注者「日本向けには、Microsoft のテンプレートが使えること、官庁の文書の編集でも使えること。この二つをアピールすべきです」。
 
-*やったこと:* 紹介ページと README(日本語・英語)の「持つようにする機能」に 2 項目を足した(Microsoft のテンプレートがそのまま使える、官庁の文書をそのまま編集できる)。指示(docs/sekkei/mihon-hokoku-shiji.ja.adoc)の対を、1 つ目 Word のテンプレート、2 つ目 官庁の文書(国の省庁の、誰でも名前を知っている様式。物品借用願のようなマイナーな物は使わない)、3 つ目 事業のご報告(一致していれば)にした。官庁の様式は公開の物なので docx のダウンロードも置く。docs/sns.ja.adoc の相手の表(日本の中小企業と顧問)にも、訴える 2 つを書いた。紹介ページは手元で開いて確かめた。
+*やったこと:* 紹介ページと README(日本語・英語)の「持つようにする機能」に 2 項目を足した(Microsoft のテンプレートがそのまま使える、官庁の文書をそのまま編集できる)。指示(docs/design/mihon-hokoku-shiji.ja.adoc)の対を、1 つ目 Word のテンプレート、2 つ目 官庁の文書(国の省庁の、誰でも名前を知っている様式。物品借用願のようなマイナーな物は使わない)、3 つ目 事業のご報告(一致していれば)にした。官庁の様式は公開の物なので docx のダウンロードも置く。docs/sns.ja.adoc の相手の表(日本の中小企業と顧問)にも、訴える 2 つを書いた。紹介ページは手元で開いて確かめた。
 
 発注者(同日)「3 つ目は事業のご報告、これは Claude が作った物にしろ。特に、adoc 形式を読んで綺麗に印刷できるようにしろ。adoc 形式でないと git が有効に使えない」。指示の 3 つ目を、Claude が AsciiDoc で書いた原稿(事業のご報告.adoc と .tmpl.adoc)にし、見せ方を「左に adoc の原稿、右に aiseed office で刷った紙」にした。adoc の読み込みと組版で足りない物を直すのがこの項目の本体(仕様は docs/ja/genkou-manual.adoc)。紹介ページと README(日本語・英語)の「持つようにする機能」に「原稿は文字(AsciiDoc)で持てる。git で差分が取れ、見た目はテンプレートに分かれ、docx と PDF に書き出せる」を足した。紹介ページは、ブラウザのパネルが隠れていて画面を撮れなかった。サーバーにエラーは無く、足したのは同じ一覧の 1 項目。
 
@@ -8685,7 +8685,7 @@ Word と Excel に合わせるのは、ファイルの読み書きと印刷(docx
 
 発注者(同日)「運用になれば、Claude Pro で大丈夫。必要になれば 1 か月だけ Max にする。エージェントとしては使わないので、定額で十分」。1 枚の「要る物」の AI の利用料を、この言葉で直した。
 
-発注者(同日)「https://aiseed.dev/ai-native-ways/software/ これをどう修正するかの簡単なまとめを作れ」。docs/sekkei/rensai-shusei-matome.ja.adoc に 6 項目でまとめた(表紙で 1 番目、自立編の頭に「AI の PC」の章、各章を AI が実行できる仕様書に、転換編に「AI 革命は下から」、2-05 に adoc の話、書き方)。作業は Web サイト用の Opus のセッション。
+発注者(同日)「https://aiseed.dev/ai-native-ways/software/ これをどう修正するかの簡単なまとめを作れ」。docs/design/rensai-shusei-matome.ja.adoc に 6 項目でまとめた(表紙で 1 番目、自立編の頭に「AI の PC」の章、各章を AI が実行できる仕様書に、転換編に「AI 革命は下から」、2-05 に adoc の話、書き方)。作業は Web サイト用の Opus のセッション。
 
 == 行グリッドの切り上げの境目を測った(2026-09-20)
 
@@ -8993,7 +8993,7 @@ zh-TW が 1 件ありました。
 
 発注者「履歴書作成はこう言う手順でやるのがいいと思いませんか。スキルやプラグインにできませんか。もう履歴書は、サービスとして作るよりも、汎用 AI に作らせた方がいい」「設計書として作成して、実装は Opus Mac に任せたい」。
 
-設計は docs/sekkei/rirekisho-zairyou.ja.adoc。作る物は 3 つ(スキル、貼る手順、変換のスクリプト)。出す形は、決まっている履歴書.sheet.adoc と、新しい職務経歴書.adoc(案)と、手元だけの材料.adoc。Claude の提案 3 つ(伏せる名前を選ぶ、年月を人が確かめる、1 件ずつ人が確かめる)は、発注者の決め待ちとして分けて書いた。
+設計は docs/design/rirekisho-zairyou.ja.adoc。作る物は 3 つ(スキル、貼る手順、変換のスクリプト)。出す形は、決まっている履歴書.sheet.adoc と、新しい職務経歴書.adoc(案)と、手元だけの材料.adoc。Claude の提案 3 つ(伏せる名前を選ぶ、年月を人が確かめる、1 件ずつ人が確かめる)は、発注者の決め待ちとして分けて書いた。
 
 (同日)Opus Mac からの知らせ: 履歴書の材料のスキルは新しいリポジトリ aiai で作る(発注者の決め)。書類ごとの物(様式・スキル)は officework から分けて aiai に移す。aiai は CC BY、officework は PyPI から使う。起業支援(履歴書、Web サイトの作り方、開業の申請書)の置き場にする方向。設計書の置き場の節に書き足した。「足す手順(案)」の 3 つは、まだ発注者の決め待ち。
 
@@ -9007,7 +9007,7 @@ aiseed office を早く出すため、表示は完全に近く、編集は限定
 gpui の画面に GPU の描き手を差し込むのは、差し込む口ができるまで待つ。
 
 変更が大きいので、ブランチ `hyouji-e` で進める。検討、測った速さ、段取りは
-link:docs/sekkei/hyouji-e.ja.adoc[docs/sekkei/hyouji-e.ja.adoc] にある。
+link:docs/design/hyouji-e.ja.adoc[docs/design/hyouji-e.ja.adoc] にある。
 
 == 決め: ODF を先にする(2026-10-02 発注者)
 
@@ -9254,7 +9254,7 @@ Claude が案を出し、発注者が「その案で進めて」と決めまし�
 * writer のコメントの返信と解決。writer のコメントは段落に1つです(2026-08-03 の決め)。docx に返信と解決を書く仕組み(`commentsExtended`)は ECMA-376 ではなく、Microsoft 独自の仕様です。calc には返信と解決がすでにあります。
 * グラフの右パネル。グラフは Python(matplotlib)で描いた絵で、細かい直しは Python のマクロで行います。
 
-いま Euro-Office と違うボタンとメニューの全部は、link:docs/sekkei/euro-office-chigai.ja.adoc[docs/sekkei/euro-office-chigai.ja.adoc] にあります。
+いま Euro-Office と違うボタンとメニューの全部は、link:docs/design/euro-office-chigai.ja.adoc[docs/design/euro-office-chigai.ja.adoc] にあります。
 
 === 起動したときのホーム画面とフォルダー(2026-12-13 発注者)
 
@@ -9272,7 +9272,7 @@ Claude が案を出し、発注者が「その案で進めて」と決めまし�
 
 == 決め: xlsx と xls も既定で編集できる(2026-12-14 発注者)
 
-2026-09-30 の差し込みの画面の決め(`docs/sekkei/sashikomi.ja.adoc`「画面」)から、xlsx と xls はページの絵で見せるだけで開いていました。
+2026-09-30 の差し込みの画面の決め(`docs/design/sashikomi.ja.adoc`「画面」)から、xlsx と xls はページの絵で見せるだけで開いていました。
 docx は 2026-11-25 に、既定で編集できる形に変えています。xlsx は `xlsx_edit = "1"` を書いたときだけ calc で開きました。
 
 発注者は、xlsx と xls も既定で calc で編集できる形で開くと決めました。次の版で行います。
@@ -9385,7 +9385,7 @@ ONLYOFFICE のデスクトップ版は、ods を開くと内部の形に変え�
 * 列幅が約 6% 変わる。画像と図形の位置と大きさが変わる
 * コメントの日時が消える。グラフの留め先がセルからページに変わる
 
-見つけた Euro-Office core の問題は link:docs/sekkei/euro-office-core.ja.adoc[docs/sekkei/euro-office-core.ja.adoc] に控えています。
+見つけた Euro-Office core の問題は link:docs/design/euro-office-core.ja.adoc[docs/design/euro-office-core.ja.adoc] に控えています。
 
 === まだ決めていないこと
 
@@ -9622,8 +9622,8 @@ df = ws.read_df()                  # 使っている範囲
 === 進め方の案
 
 . この節を書く(2026-10-17。済み)
-. Flet のリポジトリ(Dart の画面側)を読む許可をもらい、PATCH_CONTROL の当て方と登録の手順を写す(2026-10-17。済み。link:docs/sekkei/flet-client.ja.adoc[docs/sekkei/flet-client.ja.adoc]。Python で書いた偽の画面側 `tools/flet_fake_view.py` を本物の Flet のプログラムにつなぎ、登録の応答・部品の木を足す差分・クリックの後の値の差分の実物を取った)
-. 最初の目標は小さく、`Text`・`Column`・`Row`・`TextField`・`Button` と表計算の 6 つで、変えていない Flet のサンプルが officework の窓で動くこと(2026-10-17。`fletview` クレート、officework の起動、5 部品の描画まで進めた。入力のフォームは本物の Flet と同じ並びで出る。`expand` の縦の広がりが残り、クリックと打鍵の実機の確かめは道具待ち。発注者の指示で、ここから Opus が引き継ぐ。状態は link:docs/sekkei/flet-client.ja.adoc[設計書]の「段 3 の状態と引き継ぎ」)
+. Flet のリポジトリ(Dart の画面側)を読む許可をもらい、PATCH_CONTROL の当て方と登録の手順を写す(2026-10-17。済み。link:docs/design/flet-client.ja.adoc[docs/design/flet-client.ja.adoc]。Python で書いた偽の画面側 `tools/flet_fake_view.py` を本物の Flet のプログラムにつなぎ、登録の応答・部品の木を足す差分・クリックの後の値の差分の実物を取った)
+. 最初の目標は小さく、`Text`・`Column`・`Row`・`TextField`・`Button` と表計算の 6 つで、変えていない Flet のサンプルが officework の窓で動くこと(2026-10-17。`fletview` クレート、officework の起動、5 部品の描画まで進めた。入力のフォームは本物の Flet と同じ並びで出る。`expand` の縦の広がりが残り、クリックと打鍵の実機の確かめは道具待ち。発注者の指示で、ここから Opus が引き継ぐ。状態は link:docs/design/flet-client.ja.adoc[設計書]の「段 3 の状態と引き継ぎ」)
 . builder の 20 に広げる
 
 === Opus の評価への答え(2026-10-17)
@@ -9637,7 +9637,7 @@ df = ws.read_df()                  # 使っている範囲
 
 === 決め: 表計算と文書の部品の名前と属性(2026-10-18 発注者)
 
-発注者が当方の案をそのまま決めました。詳しい決まりは link:docs/sekkei/flet-client.ja.adoc[設計書]の「表計算と文書の部品(段 4)」にあります。
+発注者が当方の案をそのまま決めました。詳しい決まりは link:docs/design/flet-client.ja.adoc[設計書]の「表計算と文書の部品(段 4)」にあります。
 
 * Python では `officework.flet` の `Sheet`(表計算)と `Doc`(文書)と書きます。`import flet` するのは、この部品を使うときだけです。
 * 通信で使う名前は `OfficeworkSheet` と `OfficeworkDoc` です。Flet や他の拡張の部品と名前がぶつからないようにするためです。
@@ -9662,7 +9662,7 @@ docx を直して保存したとき、うちが扱っていない部分(図形�
 
 === 決め: docx の保存で失われる部分は、データの形に入れて正しく扱う(2026-10-21 発注者)
 
-docx を直して保存したとき、うちのデータの形に無い部分が失われます(link:docs/sekkei/flet-client.ja.adoc[設計書]の「部品の docx の保存の確認」。214 ファイルのうち 115 ファイル)。差し込みの本体(`ooxml::patch`)はこの道を通らないので、影響を受けません。影響を受けるのは、文書の部品、`docx_edit` のアプリ、Python の `Doc.open` → `save` です。
+docx を直して保存したとき、うちのデータの形に無い部分が失われます(link:docs/design/flet-client.ja.adoc[設計書]の「部品の docx の保存の確認」。214 ファイルのうち 115 ファイル)。差し込みの本体(`ooxml::patch`)はこの道を通らないので、影響を受けません。影響を受けるのは、文書の部品、`docx_edit` のアプリ、Python の `Doc.open` → `save` です。
 
 当方は、元の XML のまま持ち運ぶ案、データの形に入れる案、失われるのを受け入れる案を出し、持ち運ぶ案を勧めました。発注者は次のように決めました。
 
@@ -9689,7 +9689,7 @@ docx を直して保存したとき、うちのデータの形に無い部分が
 
 docx の保存の直しの 4 段目(フィールド)の後、5 段目(コンテンツコントロール)の前に行います。同じファイル(ooxml の読み書きと文書のデータの形)を触るので、1 つずつ順に進めます。
 
-1 回目は 2026-10-31 に済みました。データの形、画面と印刷、編集の規則、数字、残っていることは link:docs/sekkei/henkou-rireki.ja.adoc[設計書]にあります。保存を断るのをやめました。
+1 回目は 2026-10-31 に済みました。データの形、画面と印刷、編集の規則、数字、残っていることは link:docs/design/henkou-rireki.ja.adoc[設計書]にあります。保存を断るのをやめました。
 
 2 回目は 2026-11-04 に済みました。承諾・拒否と表示モードは、発注者の決め(2026-11-04。編集の動きは Euro-Office に合わせる)に従い、Euro-Office の動きに合わせました。種類ごとの意味、残したもの(表・行・セル・節の書式の変更の拒否など)は、設計書の「承諾と拒否(2回目)」にあります。
 
@@ -9735,7 +9735,7 @@ ja-office-fixes の表の縦書きの直し(0004)は、表のセルと図形だ�
 
 2026-12-11 に、全体をセキュリティの面から調べました。受け取ったフォルダーを開いて使うと、そのフォルダーの Python が動く場面がありました。「開く=実行しない」が守られていませんでした。
 
-発注者は、次の 4 つを決めました。調べた結果と、決めの中身と、直す順は link:docs/sekkei/anzen.ja.adoc[docs/sekkei/anzen.ja.adoc] にあります。
+発注者は、次の 4 つを決めました。調べた結果と、決めの中身と、直す順は link:docs/design/anzen.ja.adoc[docs/design/anzen.ja.adoc] にあります。
 
 * フォルダーごとに 1 回、利用者が「信用する」と決めます。決めるまで、そのフォルダーの `pyproject.toml`・`.py`・`.venv` を使いません。文書と表は、今までどおり開いて表示します。開くときに質問は出しません。
 * Python を探す順から、起動した場所の `.venv` を外します。フォルダーの `.venv` は、信用済みのときだけ使います。
@@ -9775,7 +9775,7 @@ officework では `engine/src/layout.rs` の `picture_line` と `picture_text_li
 読むときは、フォントの名前がないブックの数字の幅を使います。この幅は 2026-10-12(065234a0)から、日本語では 7 ピクセルでなく 8 ピクセル(游ゴシック)になりました。
 そのため、9 月に 7 ピクセルで書いた書式が、日本語のパソコンでは 14% 広くなりました。日本語以外のパソコンでは今も 7 ピクセルなので、同じファイルが機械によって違う幅になります。
 
-例は、履歴書の様式(厚労省)です。A から K の幅は合わせて 95.29 桁で、8 ピクセルでは 571.5pt になり、A4 の印刷できる幅 524.4pt に入りません。J と K がはみ出して 4 枚に印刷されます。7 ピクセルでは約 502pt で、2 枚に印刷されます(docs/sekkei/drawlist.ja.adoc の 2026-09-25 の記録と同じです)。
+例は、履歴書の様式(厚労省)です。A から K の幅は合わせて 95.29 桁で、8 ピクセルでは 571.5pt になり、A4 の印刷できる幅 524.4pt に入りません。J と K がはみ出して 4 枚に印刷されます。7 ピクセルでは約 502pt で、2 枚に印刷されます(docs/design/drawlist.ja.adoc の 2026-09-25 の記録と同じです)。
 
 決めたことは次の 3 つです。
 
@@ -9789,7 +9789,7 @@ officework では `engine/src/layout.rs` の `picture_line` と `picture_text_li
 
 2026-12-17 に、数式が 10 万個続くシートの再計算でアプリが落ちる問題を直しました。発注者の言葉は「大きな表は、データを別に持つべきでしょう」「文書で記号が多い場合も同じですね」「adoc 形式のメリットは git が使えることでしょう」です。
 
-大きい表を Parquet に持つことと、adoc に `table::売上.parquet[]` と書くことは、2026-08-18 と 2026-09-04 に決まっていました。今回は、上限と、外に出す場面を決めました。確かめた数と、作るときの案と、作る順は link:docs/sekkei/ookii-hyou.ja.adoc[docs/sekkei/ookii-hyou.ja.adoc] にあります。
+大きい表を Parquet に持つことと、adoc に `table::売上.parquet[]` と書くことは、2026-08-18 と 2026-09-04 に決まっていました。今回は、上限と、外に出す場面を決めました。確かめた数と、作るときの案と、作る順は link:docs/design/ookii-hyou.ja.adoc[docs/design/ookii-hyou.ja.adoc] にあります。
 
 * xlsx と ods を開いて、同じ形式で保存する間は、表を外に出しません。外に出すのは、`.sheet.adoc` に保存するときと、利用者がコマンドで選んだときです。セルごとの書式を保つためです。
 * `.sheet.adoc` と `.adoc` に書く表は、200 行を目安にします。行の数で自動に大きな表には変えません。180 行を超えたら警告を出し、セルのまま書きます。大きな表になるのは、利用者が選んだときだけです(同じ日の 2 回目の決め。最初は「超えた表は Parquet に書き、表の形でなければ adoc に保存しない」でした)。

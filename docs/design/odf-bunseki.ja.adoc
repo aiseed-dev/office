@@ -1450,7 +1450,7 @@ Word に非表示のセクションはありません。文字を隠す要素は
 
 ===== 数の地域の書式を ods と xlsx に
 
-決めた内容と、Excel を実際に動かして確かめていない所は `docs/sekkei/calc.ja.adoc` の「数の桁区切りと小数点は地域で決める」にあります。
+決めた内容と、Excel を実際に動かして確かめていない所は `docs/design/calc.ja.adoc` の「数の桁区切りと小数点は地域で決める」にあります。
 
 * ods の数・パーセント・通貨の書式は、書式の言語の区切りで出します(`[LOC=…]`)。20 の地域の試験は `sheet` の `a_number_style_with_a_language_shows_its_separators` です。月名と曜日名の試験は `a_date_style_names_the_months_and_days_of_its_language` で、en・fr・de・es・it・pt・ja を見ます。
 * xlsx の書式の `[$-…]` は区切りを変えません。書式に地域が無いときは、アプリの起動で読む地域の設定の区切りで出します。試験は `book/tests/system_locale.rs` です(別のプロセスで走らせるため、別の試験の実行ファイルにしました)。

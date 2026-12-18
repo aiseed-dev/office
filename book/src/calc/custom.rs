@@ -30,7 +30,7 @@ pub type CustomFn = fn(&[Value], &Ctx) -> Value;
 
 /// The custom functions that come with officework.
 pub const BUILT_IN: &[(&str, CustomFn)] = &[
-    // Moments with a time zone (docs/sekkei/time-zone.ja.adoc)
+    // Moments with a time zone (docs/design/time-zone.ja.adoc)
     ("ZONED", zoned::zoned),
     ("TO_ZONE", zoned::to_zone),
 ];

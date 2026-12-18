@@ -690,7 +690,7 @@ fn moment_of(s: &str) -> Option<(f64, &str)> {
 }
 
 /// **A column of moments with a time zone becomes a Datetime column**
-/// (decided 2026-09-24, docs/sekkei/time-zone.ja.adoc). A Polars Datetime
+/// (decided 2026-09-24, docs/design/time-zone.ja.adoc). A Polars Datetime
 /// column has one time zone: when every moment has the same zone the
 /// column has that zone, and when the zones are mixed the column is UTC
 /// (the moments stay right; which place each was in is lost). None when a

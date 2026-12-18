@@ -64,7 +64,7 @@ pub fn write(doc: &Document) -> String {
 /// [`CharFormat`] (`runs[i].fmt != runs[i - 1].fmt`), so a paragraph of 1,001 runs that
 /// alternate between two formats has 1,000 changes and keeps its formatting, and one of 1,002
 /// runs has 1,001 and loses it. The limit is for a git diff that a person can read
-/// (docs/sekkei/ookii-hyou.ja.adoc) and it stops the slow writing of a paragraph of a hundred
+/// (docs/design/ookii-hyou.ja.adoc) and it stops the slow writing of a paragraph of a hundred
 /// thousand marks. A docx and an odt are not written through this and keep the formatting.
 pub const MAX_FORMAT_CHANGES: usize = 1000;
 
@@ -2026,7 +2026,7 @@ fn admon_mark(name: &str) -> Option<&'static str> {
 /// 塊の区切り(asciidoctor の `DELIMITED_BLOCKS`)。**うちが意味を知っている
 /// `____`(引用)と `|===`(表)は入れません。**
 ///
-/// 表は `docs/sekkei/asciidoctor-syntax.json` に写してあり、
+/// 表は `docs/design/asciidoctor-syntax.json` に写してあり、
 /// `tools/adoc_syntax_check.py` が本家の表とずれていないか見ます
 /// (2026-08-18 発注者「表示については、こちらからとりこんだら」)。
 const DELIMITED: &[(&str, &str)] = &[

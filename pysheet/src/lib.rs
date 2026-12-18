@@ -402,7 +402,7 @@ impl PyBook {
         Ok(book::form::missing(&f, &d))
     }
 
-    // The draw list as JSON text (docs/sekkei/drawlist.ja.adoc); a book made
+    // The draw list as JSON text (docs/design/drawlist.ja.adoc); a book made
     // by `fill` also lists its fields
     fn draw_list(&self) -> PyResult<String> {
         let mut g = lock(&self.inner)?;

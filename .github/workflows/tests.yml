@@ -149,7 +149,7 @@ jobs:
   # エンジンは PyPI の officework を使います(ここでは組みません)。描画一覧に
   # 字ごとの位置(xs)が入るのは 0.12.0 からなので、それより古い版が入った
   # ときは、その試験だけ自分で飛ばします。窓に描く所は、ここでは見ません
-  # (docs/sekkei/flet-office.ja.adoc の「確かめ方」)。
+  # (docs/design/flet-office.ja.adoc の「確かめ方」)。
   flet-office:
     name: flet-office (${{ matrix.os }})
     strategy:
@@ -242,7 +242,7 @@ jobs:
         # **表示はすべてできないとダメ**(2026-08-18 発注者)。そのためには
         # 「本家にどんな書き方があるか」を知っている必要があり、それを記憶で
         # 書かないための門番。正本は asciidoctor の lib/asciidoctor.rb で、
-        # 写しが docs/sekkei/asciidoctor-syntax.json にある
+        # 写しが docs/design/asciidoctor-syntax.json にある
         run: python3 tools/adoc_syntax_check.py
       - name: 手引きの「書き方の一覧」が実物と揃っているか
         # **利用者はこの表を見てボタンを探す。** 本文の書き方・リボンのボタン・

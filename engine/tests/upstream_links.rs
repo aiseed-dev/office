@@ -7,7 +7,7 @@
 //!
 //! 本家と答えが違う物は `DIFFERS` に理由を付けて記録し、うちの答えを
 //! 固定します。写さなかった物と違う理由の一覧は
-//! `docs/sekkei/asciidoctor-tsukiawase.ja.adoc` にあります。
+//! `docs/design/asciidoctor-tsukiawase.ja.adoc` にあります。
 use kumihan::adoc;
 
 mod common;

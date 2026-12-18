@@ -7,7 +7,7 @@
 == 2026-12-18: アプリから AI を外しました。alpha.15 と officework 0.14.0 を今の main から出します
 
 発注者の決めで、アプリの中で AI のモデルを呼ぶ機能を全部外しました(1ae234f8、Mythos。
-docs/sekkei/anzen.ja.adoc の決め 7)。AI は、アプリの外から、MCP のサーバーと Python の
+docs/design/anzen.ja.adoc の決め 7)。AI は、アプリの外から、MCP のサーバーと Python の
 パッケージを通して使います。辞書と規則の校正、MeCab のふりがな、押すマクロ、Web のページと
 画像は残っています。このファイルの古い節にある AI タブ・宛先・エージェントの話は、もう当てはまりません。
 
@@ -184,7 +184,7 @@ README の見直しでは、MS Office に無い次の特徴を先頭に置きま
 * アプリの名前を aiseed office にし、窓に識別名 `officework` を付けました。GNOME で「不明なプログラム」と出ていたためです。
 * 箇条書き・番号付け・アウトライン・目次・グラフの種類の一覧を作りました。
 * Euro-Office とボタンやメニューが違う所を、`docs/ja/euro-office-differences.adoc`(利用者向け)と
-  `docs/sekkei/euro-office-chigai.ja.adoc`(設計)にまとめました。ボタンを足したり外したりしたら、両方を直します。
+  `docs/design/euro-office-chigai.ja.adoc`(設計)にまとめました。ボタンを足したり外したりしたら、両方を直します。
 
 確かめるための仕組みを2つ足しました。
 
@@ -434,10 +434,10 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
 
 * 画面の見た目は Euro-Office と同じにします。2026-11-24「UIの見た目は、Euro-Officeと同じでいい。その方が操作が容易」、
   2026-11-25「UIはEuro-Officeに合わせろ。この作業を早くして」。決まりは AGENTS.md「目標と判断の基準」にあります。
-* 一番の価値は Python のマクロです(2026-11-21)。設計は docs/sekkei/python-macro.ja.adoc で、4 つの段は済みました。
+* 一番の価値は Python のマクロです(2026-11-21)。設計は docs/design/python-macro.ja.adoc で、4 つの段は済みました。
 * 2026-11-25 の決め: 「自動起動」は作らない。`pyproject.toml` を直に読む。docx は既定で編集できる。
   マクロ付きの形式(`.xlsm`・`.docm`)に保存するときは VBA を残す。README を今の決めに合わせる。どれも済みました(fdf903fc)。
-* Markdown は文書として開いて、Markdown で保存します。設計は docs/sekkei/markdown.ja.adoc で、済みました。
+* Markdown は文書として開いて、Markdown で保存します。設計は docs/design/markdown.ja.adoc で、済みました。
 * 進め方: 設計と指示は Fable(この担当)、実装は Sonnet の担当に渡します(発注者「Fableがこれを全部設計してSonnetにやらしたらどうか」)。
 * push は発注者がします。`origin/main` より先のコミットは、すべて push していません。
 
@@ -522,7 +522,7 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
 
 == 2026-11-25 の状態: Python のマクロ
 
-設計は docs/sekkei/python-macro.ja.adoc です。4 段とも済みました。
+設計は docs/design/python-macro.ja.adoc です。4 段とも済みました。
 
 済んでいること:
 
@@ -558,7 +558,7 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
 == 2026-11-05 の状態
 
 * odt の表示と印刷を LibreOffice と同じにする作業を続けています。分かったことと、残りの違いの
-  順位は docs/sekkei/odf-bunseki.ja.adoc の最後の節にあります。
+  順位は docs/design/odf-bunseki.ja.adoc の最後の節にあります。
 * 入れていない欧文の書体は、宣言の系統とピッチと言語で選ぶようにしました(1ea88adf)。168 個の
   odt で、行の位置の違いは 5622 件から 4819 件に減りました。次に見るのは、書体が同じなのに縦の
   位置がずれる文書です。
@@ -567,24 +567,24 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
   `--against` で前の結果との違いを出します。`tools/corpus_round_odf.py` は LibreOffice に何個か
   まとめて渡すので、odt に埋め込まれた書体が同じ回の別の文書に移ります。
 * 2026-11-11 の数は、168 個で 4815 件(違いのある文書は 110 個)から 4794 件(107 個)になりました。
-  直した物と、残りの原因の一覧は docs/sekkei/odf-bunseki.ja.adoc の 2026-11-11 の節にあります。
+  直した物と、残りの原因の一覧は docs/design/odf-bunseki.ja.adoc の 2026-11-11 の節にあります。
 * 2026-11-11 の 2 回目: 同じ 168 個で 4794 件(107 個)から 4086 件(96 個)に減りました。直した物は、
   段落の間の空きの足し方、入っていない和文の書体の置き換え、自動の色、絵だけの行と行の最小の高さ、
   セルの中でぶら下げないこと、空の段落の印の書体です。実験と残りの原因(ヘッダーの高さ、
-  `AddParaTableSpacingAtStart`、入れ子の表を持つ行の頁割り)は docs/sekkei/odf-bunseki.ja.adoc の
+  `AddParaTableSpacingAtStart`、入れ子の表を持つ行の頁割り)は docs/design/odf-bunseki.ja.adoc の
   最後の節にあります。実験用の小さい odt を作るスクリプトは `~/ops/officework/odtw/x/mk.py` にあります(git の外)。
 * 2026-11-21: odt の表の行を、頁の境で行の間で割るようにしました(`fo:keep-together` が `always` の行は
   割らない)。168 個で 3861 件から 3559 件になりました(違いのある文書は 95 個のまま)。増えた文書は
-  `tdf103025`(28 から 42)の 1 個で、理由は docs/sekkei/odf-bunseki.ja.adoc の 2026-11-21 の節にあります。
+  `tdf103025`(28 から 42)の 1 個で、理由は docs/design/odf-bunseki.ja.adoc の 2026-11-21 の節にあります。
   docx は 5 文書で PDF が変わらないことを確かめました。
 * 2026-11-24: odt の見出しの番号(`text:outline-style`)、頁の境の表、セルの文字、空のセルの行を直しました。
   168 個で 3559 件から 3547 件(違いのある文書は 95 個のまま)です。`tdf103025` は 42 から 18 になりました。
-  `e22e6b47` は 623 から 637 で、理由は docs/sekkei/odf-bunseki.ja.adoc の 2026-11-24 の節にあります。
+  `e22e6b47` は 623 から 637 で、理由は docs/design/odf-bunseki.ja.adoc の 2026-11-24 の節にあります。
 * 2026-11-25: odt の表の行の頁割りを、LibreOffice の規則に合わせて直しました。行が入るかどうかは、行の箱の
   下端と、セルの下の余白と罫線で決めます。1 つのセルの最初の行(絵だけの行を含む)が入らないときは行ごと
   次の頁に移ります。固定の高さ(`style:row-height`)の行は割りません。168 個で 3547 件から 3463 件
   (違いのある文書は 95 個のまま)です。増えた文書は `9fd05068`(11 から 15)の 1 個で、理由は
-  docs/sekkei/odf-bunseki.ja.adoc の 2026-11-25 の節にあります。docx は 5 文書で PDF が変わりません。
+  docs/design/odf-bunseki.ja.adoc の 2026-11-25 の節にあります。docx は 5 文書で PDF が変わりません。
 * リボンの書体の欄は、cb643d0b で直りました。修正の後に違いが増えた 8 個の文書も調べました。
   `b72b748c` は d159c250 で 0 件に戻りました。`55bfa8c9` の原因は、`[` `]` と空白の幅が
   LibreOffice で 0.04pt 狭いことまで分かりましたが、決まりとして言えるところまでは分かっていません。
@@ -715,7 +715,7 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
   残る 10 個は「カーソルをピボットの上に置いてください」の類の案内で、押す前の用意が
   要るだけです。本体は `cargo build --release -p aiseed-office` を組み直してから
   `target/release/aiseed-office <docx か xlsx>` で起動して `python3 tools/ribbon_press.py`。
-  (3) xlsx 側は Opus の作業者(docs/sekkei/excel-tsukiawase.ja.adoc を書く約束)、docx の
+  (3) xlsx 側は Opus の作業者(docs/design/excel-tsukiawase.ja.adoc を書く約束)、docx の
   収集は Opus Mac(docs/corpus-docx.ja.adoc 第4便)。(4) Python エンジンは 5本目まで組んだ。
   テキストボックスの行送りと半角の代替は 6本目が要る(`maturin develop --release`)
 * **開いた物は閉じる**(2026-09-09 発注者「開いたものは閉じるように」)。道具や検査で Word・Excel・officework に開かせたファイルや窓はその都度閉じる。閉じられない状態(Word が `close` を -1708 で断るなど)になったら、次を開かずに止まる(tools/ms_pdf.py の `word_close_ours` が数えて止める)。この日、閉じ損ねた Word の窓が 100 枚を超え、発注者が強制終了した
@@ -754,7 +754,7 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
 * wheel には同梱しない。組んだ HTML は安定してから Web へ(発注者 2026-09-03)
 
 Fable(このセッション)は adoc の塊と一覧の作業を続けます。触るのは engine/src と
-engine/tests・engine/examples・tools/upstream_*・docs/sekkei/asciidoctor-tsukiawase.ja.adoc です。
+engine/tests・engine/examples・tools/upstream_*・docs/design/asciidoctor-tsukiawase.ja.adoc です。
 pysheet・CI・packaging・ooxml には触りません。
 
 == Opus への依頼(2026-09-04): 一本化を早く — リボン1本 → 段6の残り → 段8 → writer のパネル → 段11
@@ -766,7 +766,7 @@ SEKKEI「続き24」。Opus の受け持ちは画面の側:
   face の `RIBBON` を1つ、ボタンごとの効く先、的の順。ホームとレイアウトから)
 . **段6の残り**(画面の上の2行の描画を officework へ。SEKKEI「統合」の段6)
 . **段8**(ファイルのページを officework の1枚に。約 800 行と測ってある)
-. **writer の左パネルをエージェントに**(calc と同じ描き。docs/sekkei/agent.ja.adoc
+. **writer の左パネルをエージェントに**(calc と同じ描き。docs/design/agent.ja.adoc
   「writer にも同じパネル」。文書の道具は Fable が ops に足すので、それを繋ぐ)
 . **段11**(配布を officework 1本に)
 
@@ -834,7 +834,7 @@ Fable が触るので、Opus はそこを触らない。** それ以外の write
 ** Excel の答えを取る道具が 2 つあります(2026-11-25)。関数の答えの表は `python3 test/function_oracle.py --winvm`
    (`tools/winvm/kansu_excel.ps1`。`-Date1904` で 1904 年方式のブック)です。xlsx を開いて保存し直させ、Excel が見た式と
    保存した XML を返すのは `python3 tools/winvm_xlfn.py ファイル… --out フォルダー` です。どちらも Excel が動いていると止まり、
-   Excel は普通に閉じます。結果は `docs/sekkei/calc.ja.adoc` の 2026-11-25 の節にあります。
+   Excel は普通に閉じます。結果は `docs/design/calc.ja.adoc` の 2026-11-25 の節にあります。
 ** Word に「何が見えるか」を調べる道具もあります(2026-11-04)。`tools/winvm_word.py` は、docx を
    修復なしで開き(開けなければエラー)、変更履歴・コメント・フィールドの一覧を JSON で返し、
    PDF(`--markup` でマークアップ付き、`--update` でフィールド更新後、`--print` で印刷)を作ります。
@@ -1499,7 +1499,7 @@ calc の暗号化保存は encrypt\_agile へ切り替え(AES-256。
 
 === 読む物(この順で)
 
-. link:docs/sekkei/flet-client.ja.adoc[docs/sekkei/flet-client.ja.adoc] — Flet 1.0.4 の決まりを写した設計書。最後の「段 3 の状態と引き継ぎ」に、できている物と残りがある
+. link:docs/design/flet-client.ja.adoc[docs/design/flet-client.ja.adoc] — Flet 1.0.4 の決まりを写した設計書。最後の「段 3 の状態と引き継ぎ」に、できている物と残りがある
 . link:SEKKEI.adoc[SEKKEI.adoc] の「検討: officework を Flet の画面側にする(2026-10-17 発注者)」— 経緯、Opus 自身の評価、Gemini Argon の意見への答え、進め方
 . `fletview/src/*.rs` と `officework/src/flet.rs` — コード。コメントに Dart のどのファイルを写したかがある
 

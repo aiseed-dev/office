@@ -1,5 +1,5 @@
 //! What saving an edited docx must keep of the table properties
-//! (2026-10-21, step 2 of docs/sekkei/flet-client.ja.adoc):
+//! (2026-10-21, step 2 of docs/design/flet-client.ja.adoc):
 //!
 //! * `w:tblW` (ECMA-376 17.4.63) of every type, `w:tblCaption` (17.4.40),
 //!   `w:tblDescription` (17.4.46) and `w:bidiVisual` (17.4.1),

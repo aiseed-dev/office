@@ -68,7 +68,7 @@ pub enum Value {
     /// #DIV/0! のようなエラー。文字列で持つ(表計算の作法)
     Error(String),
     /// **A moment with the time zone it is shown in** (2026-09-24,
-    /// docs/sekkei/time-zone.ja.adoc). Only formulas make it (`ZONED`,
+    /// docs/design/time-zone.ja.adoc). Only formulas make it (`ZONED`,
     /// `TO_ZONE`), so it is kept by keeping the formula, in xlsx and adoc.
     ///
     /// `unix` is the moment in UTC seconds. `serial` is the same moment as a
@@ -1312,7 +1312,7 @@ pub struct Sheet {
     /// **黙って違う値になる**(#VALUE! か、掛け算の1組だけの合計)。
     /// 古い帳票にはよく入っているので、読めることが乗り換えの条件になる。
     pub cse: std::collections::BTreeMap<Pos, (u32, u32)>,
-    /// **A large table kept in columns** (docs/sekkei/ookii-hyou.ja.adoc).
+    /// **A large table kept in columns** (docs/design/ookii-hyou.ja.adoc).
     /// When it is `Some`, the sheet is a large-table sheet: row 0 is the
     /// header, rows 1 and on are the data, and the sheet has no cells.
     /// It is an `Arc` because sheets are cloned (undo); change it through
@@ -1757,12 +1757,12 @@ pub struct SheetShape {
     pub adj: Vec<(String, f32)>,
     /// The form field this shape is (`写真` for a photo box). Written only in
     /// an adoc form; filling puts the data's picture inside the shape
-    /// (docs/sekkei/drawlist.ja.adoc)
+    /// (docs/design/drawlist.ja.adoc)
     pub field: Option<String>,
     /// The name the file gives the shape (xlsx `xdr:cNvPr/@name`, the name
     /// Excel shows in its name box). A template made in Excel names its
     /// photo box `写真`, and filling takes it as that field
-    /// (docs/sekkei/sashikomi.ja.adoc)
+    /// (docs/design/sashikomi.ja.adoc)
     pub name: Option<String>,
     /// Place in the drawing's stacking order: the position of the anchor in
     /// the drawing part, the first at the bottom (ECMA-376 Part 1 §20.5.2.35:
