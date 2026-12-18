@@ -4101,6 +4101,7 @@ pub(super) fn parse_document_rels_num(
                             .or_else(|| attr(&e, "hAnsi"))
                             .filter(|s| !s.is_empty());
                         hint_ea = attr(&e, "hint").as_deref() == Some("eastAsia");
+                        fmt.hint_ea = hint_ea;
                         font = erabu_font("", &font_ea, &font_latin, hint_ea);
                         if in_ppr { mark_font = font.clone(); }
                     }
@@ -4116,6 +4117,7 @@ pub(super) fn parse_document_rels_num(
                     }
                     b"strike" if in_rpr => { fmt.strike = on(&e); fmt.itta.strike = true }
                     b"caps" if in_rpr => fmt.caps = on(&e),
+                    b"snapToGrid" if in_rpr && !in_ppr => fmt.no_snap = !on(&e),
                     // **字間**(`w:rPr` の `w:spacing`。1/20 pt)。段落の
                     // `w:spacing`(行の高さ)とは別物なので、`in_rpr` で分けます
                     b"spacing" if in_rpr => {
@@ -5164,6 +5166,7 @@ pub(super) fn parse_document_rels_num(
                             .or_else(|| attr(&e, "hAnsi"))
                             .filter(|s| !s.is_empty());
                         hint_ea = attr(&e, "hint").as_deref() == Some("eastAsia");
+                        fmt.hint_ea = hint_ea;
                         font = erabu_font("", &font_ea, &font_latin, hint_ea);
                         if in_ppr { mark_font = font.clone(); }
                     }
@@ -5179,6 +5182,7 @@ pub(super) fn parse_document_rels_num(
                     }
                     b"strike" if in_rpr => { fmt.strike = on(&e); fmt.itta.strike = true }
                     b"caps" if in_rpr => fmt.caps = on(&e),
+                    b"snapToGrid" if in_rpr && !in_ppr => fmt.no_snap = !on(&e),
                     // **字間**(`w:rPr` の `w:spacing`。1/20 pt)。段落の
                     // `w:spacing`(行の高さ)とは別物なので、`in_rpr` で分けます
                     b"spacing" if in_rpr => {

@@ -64,6 +64,11 @@ These changes are in the source and come out in the next version.
 * Saving a docx keeps the tab stops a paragraph takes away from its style
   (`clear`), and the frame a paragraph stands in (`w:framePr`) that is
   not a drop cap.
+* Saving a docx keeps a run's "do not snap to the grid" setting
+  (`w:snapToGrid`) and the East Asian hint of its font (`w:hint`), which
+  changes how a line with brackets and spaces breaks. A footer or header that
+  the file already had is no longer named by a relationship that is not
+  there.
 
 = aiseed office 0.1.0-alpha.16 and officework 0.15.0
 

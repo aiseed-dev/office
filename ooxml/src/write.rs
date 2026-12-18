@@ -1256,6 +1256,13 @@ pub(super) fn write_rpr(w: &mut Writer<Cursor<Vec<u8>>>, run: &typeset::Run) {
         rf.push_attribute(("w:ascii", f.as_str()));
         rf.push_attribute(("w:hAnsi", f.as_str()));
         rf.push_attribute(("w:eastAsia", f.as_str()));
+        if run.fmt.hint_ea {
+            rf.push_attribute(("w:hint", "eastAsia"));
+        }
+        w.write_event(Event::Empty(rf)).unwrap();
+    } else if run.fmt.hint_ea {
+        let mut rf = BS::new("w:rFonts");
+        rf.push_attribute(("w:hint", "eastAsia"));
         w.write_event(Event::Empty(rf)).unwrap();
     }
     // Character formats: the ones that are on, and the ones the file turned off
@@ -1274,6 +1281,11 @@ pub(super) fn write_rpr(w: &mut Writer<Cursor<Vec<u8>>>, run: &typeset::Run) {
             t.push_attribute(("w:val", "0"));
             w.write_event(Event::Empty(t)).unwrap();
         }
+    }
+    if run.fmt.no_snap {
+        let mut g = BS::new("w:snapToGrid");
+        g.push_attribute(("w:val", "0"));
+        w.write_event(Event::Empty(g)).unwrap();
     }
     if run.fmt.underline || run.fmt.itta.underline {
         let mut u = BS::new("w:u");
@@ -4547,6 +4559,17 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
             add.push_str(&format!(
                 r#"<Relationship Id="{rid}" Type="{RNS_DOC}/{ty}" Target="{target}"/>"#
             ));
+        }
+        // The last section names the header or footer part the file already holds (the reader
+        // gave it the part it inherited) and the part is not written again: the relationship the
+        // name points to goes to that part
+        for (rid, ty, kept) in [("rIdJOhdr", "header", &doc.header.part), ("rIdJOftr", "footer", &doc.footer.part)] {
+            let has = |x: &str| x.contains(&format!("Id=\"{rid}\""));
+            if body.contains(&format!("r:id=\"{rid}\"")) && !has(&rels) && !has(&add) {
+                if let Some(t) = kept.as_deref().and_then(|p| p.strip_prefix("word/")) {
+                    add.push_str(&format!(r#"<Relationship Id="{rid}" Type="{RNS_DOC}/{ty}" Target="{t}"/>"#));
+                }
+            }
         }
         for x in new_hf {
             let ty = if x.footer { "footer" } else { "header" };

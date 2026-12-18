@@ -213,6 +213,13 @@ pub struct CharFormat {
     /// All capitals (`w:caps`). The text keeps its own case; the layout
     /// draws it in upper case (2026-09-19, Word's resume templates)
     pub caps: bool,
+    /// The run does not snap to the document grid (`w:snapToGrid w:val="0"` in `w:rPr`, ECMA-376
+    /// 17.3.2.34). Read and written back; the layout does not use it
+    pub no_snap: bool,
+    /// The run says its ambiguous characters are East Asian (`w:rFonts w:hint="eastAsia"`, ECMA-376
+    /// 17.3.2.26): the face of a space or a bracket in it is the East Asian one, so its width and the
+    /// breaks of its line follow. Read and written back
+    pub hint_ea: bool,
     /// 上付き(x²)・下付き(H₂O)。docx の w:vertAlign
     pub superscript: bool,
     pub subscript: bool,

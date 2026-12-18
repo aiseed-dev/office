@@ -5796,3 +5796,34 @@ mod frame_pr_tests {
         assert_eq!(out.matches("<w:framePr").count(), 2, "{out}");
     }
 }
+
+/// A run that does not snap to the document grid keeps saying so (`w:snapToGrid`, 17.3.2.34)
+#[cfg(test)]
+mod run_snap_tests {
+    #[test]
+    fn a_run_that_does_not_snap_to_the_grid_is_written_back() {
+        let x = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:rPr><w:snapToGrid w:val="0"/></w:rPr></w:pPr><w:r><w:rPr><w:snapToGrid w:val="0"/></w:rPr><w:t>甲</w:t></w:r><w:r><w:t>乙</w:t></w:r></w:p></w:body></w:document>"#;
+        let (doc, _) = crate::parse_document_xml(x);
+        let p = doc.paragraphs().next().unwrap();
+        assert!(p.runs[0].fmt.no_snap && !p.runs[1].fmt.no_snap, "{:?}", p.runs);
+        let out = crate::write_document_xml(&doc);
+        assert_eq!(out.matches("<w:snapToGrid w:val=\"0\"/>").count(), 1, "{out}");
+        let (doc2, _) = crate::parse_document_xml(&out);
+        assert!(doc2.paragraphs().next().unwrap().runs[0].fmt.no_snap);
+    }
+}
+
+/// `w:rFonts w:hint="eastAsia"` of a run is written back (17.3.2.26)
+#[cfg(test)]
+mod font_hint_tests {
+    #[test]
+    fn the_east_asian_hint_of_a_run_is_written_back() {
+        let x = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:rPr><w:rFonts w:hint="eastAsia"/></w:rPr><w:t>(このテキスト) 例</w:t></w:r><w:r><w:t>plain</w:t></w:r></w:p></w:body></w:document>"#;
+        let (doc, _) = crate::parse_document_xml(x);
+        let out = crate::write_document_xml(&doc);
+        assert_eq!(out.matches("w:hint=\"eastAsia\"").count(), 1, "{out}");
+        let (doc2, _) = crate::parse_document_xml(&out);
+        let p = doc2.paragraphs().next().unwrap();
+        assert!(p.runs[0].fmt.hint_ea && !p.runs.last().unwrap().fmt.hint_ea, "{:?}", p.runs);
+    }
+}
