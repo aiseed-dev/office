@@ -2208,10 +2208,15 @@ mod pivot_tests {
                 "net の始末を言っていない: {}",
                 this.status
             );
-            // 無い名前は plugins の置き場を案内
+            // An unknown name in a book never saved: the macros live in the book's folder, so
+            // the app asks to save first (a saved book is told the name is not there)
             this.prompt = Some(("py", Editor::new("@居ない手続きxyz")));
             this.finish_prompt(cx);
-            assert!(this.status.contains("ありません"), "{}", this.status);
+            assert!(
+                this.status.contains("ありません") || this.status.contains("保存してください"),
+                "{}",
+                this.status
+            );
         });
     }
 
