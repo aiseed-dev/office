@@ -138,7 +138,7 @@ pub mod pyedit;
 // **新しく「何があるか」の表を足すときは face の側へ。** こちらに書くと
 // gpui に縛られ、Kotlin / Swift のアプリから読めなくなる
 pub use face::{
-    combo, folder, icons, ribbon, ribbon_de, ribbon_en, ribbon_es, ribbon_fr, ribbon_id, ribbon_it,
+    combo, folder, fuzzy, icons, ribbon, ribbon_de, ribbon_en, ribbon_es, ribbon_fr, ribbon_id, ribbon_it,
     ribbon_ko, ribbon_pt, ribbon_pt_br, ribbon_ru, ribbon_tables, ribbon_tr, ribbon_vi, ribbon_zh,
     recent, replace, ribbon_zh_tw, search, session, settings, tabs, template, tree, winstate,
 };

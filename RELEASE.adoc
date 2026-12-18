@@ -28,10 +28,17 @@ edited with the ribbon.
 * The recent files are stored and shown by their real path, with no `..` and
   no symbolic link in it. The entries of the older versions are cleaned when
   they are read.
-* On the Home page, the Find button of the left strip works once a folder is
-  chosen. It opens the same folder search as File > Search a folder, at the
-  left of the page, and searches the folder of the files panel. Load opens
-  the chosen hit as a new tab.
+* File > Search a folder is now one large dialog, like a page of web search
+  results: a search box, the count of files and places, and a block for each
+  file with its name (press it to open the file), its path and lines with the
+  found words in bold. It is also in the list at the left of the Home page,
+  right below Open folder, and the Find button of the Home strip is not used
+  there. The default is a fuzzy search: several words (a space between them),
+  "phrases" and -word work, width, case, hiragana and katakana and hyphen
+  differences are ignored, and similar words such as 見積書 and 見積り書 are
+  found after the exact ones. Exact match reads the characters as they are.
+  The replace in all files is under the Replace switch of the dialog and is
+  always exact.
 * File > About shows the version of the app and of the engine, the copyright
   notice, the AGPL-3.0-or-later license with the no-warranty notice, and the
   source location. Buttons open the license text, the components included

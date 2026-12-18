@@ -210,6 +210,8 @@ pub fn plan_folder(
         term: term.to_string(),
         glob: glob.to_string(),
         case,
+        // The replace is exact and literal
+        mode: face::search::Match::Literal,
         max_files: 4000,
         max_hits: 3000,
         extract,

@@ -21,6 +21,9 @@ license.workspace = true
 # so face builds as is for aarch64-linux-android and aarch64-apple-ios.
 lang = { path = "../lang" }
 
+# NFKC for the folder search (the same version as the one already in Cargo.lock)
+unicode-normalization = "0.1.25"
+
 # 置き場の走査と、リボンに出るマクロの名乗り(pyrun は std だけで出来ていて
 # 描画も網も持たない — 殻を Kotlin/Swift で書くときもそのまま連れて行ける)
 pyrun = { path = "../pyrun" }

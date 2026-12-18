@@ -84,10 +84,10 @@ with a file name, that file opens in a tab. Closing the last tab brings back the
 Home page is always one click away at the left end of the tab bar ("aiseed office").
 "Templates" in the list at the left of the Home page shows the templates as tiles: "Blank document" first, then the templates of the `テンプレート` folder of the folder shown in the panel and of the `テンプレート` folder of the settings folder. A tile opens a new unnamed document made from the template (see link:commands/File/New from template.adoc[New from template]).
 
-Once a folder is chosen, the files of the folder are listed in the panel at the right of the Home page, and the Find button
-of the strip at the left works. It opens the same folder search as File > Search a folder, at the left of the Home page, and
-it searches the folder of the panel: the search text, the file pattern, the hits and the lines around the chosen hit.
-"Load" opens the file of the chosen hit in a new tab. The button again closes the search. The replace in all files is only on the File page.
+Once a folder is chosen, the files of the folder are listed in the panel at the right of the Home page.
+"Search a folder" in the list at the left, right below "Open folder", opens the large search dialog of File > Search a folder.
+It searches the folder of the panel; when none is chosen it uses the folder opened last, or asks for one.
+Pressing a file name in the results opens the file in a new tab. The Find button of the strip at the left is not used on the Home page.
 
 A file the app cannot open itself is handed to the program the system has chosen for it when you click it in the files of the folder. This is done only for a PDF, a picture (`png`, `jpg`, `jpeg`, `gif`, `webp`, `bmp`, `tif`, `tiff`; not `svg`), a text file (`txt`, `md`, `log`) and a CSV or TSV file (`csv`, `tsv`). The extension is compared without regard to case. Any other file (for example `.sh`, `.desktop`, `.deb`, `.AppImage`, `.exe`, `.py`, `.html`, `.svg`, or a file without an extension) is not opened: the status bar says that the file is not opened, with its extension, and the folder that holds the file is opened instead.
 
@@ -1069,30 +1069,32 @@ Converted to adoc — 1 styles moved into the format, 15 paragraphs into the tex
 
 == Searching a folder
 
-File > *Search a folder* walks a folder and searches many files at once.
+File > *Search a folder* (also in the list at the left of the Home page, right below "Open folder") opens a large dialog that searches many files at once, like a web search.
 
 * *It reads inside .docx, .odt, .xlsx and .ods too* — no need to convert to txt first
 * Plain text (.txt / .md / .adoc / .py / .csv …) as well
+* Several words (a space between them) find files that have all of them; `"…"` is an exact phrase; `-word` leaves out the files that have the word
+* *Fuzzy search* (the default) ignores full and half width, case, hiragana and katakana, and the hyphen variants, and also finds similar words such as 見積書 and 見積り書. *Exact match* reads the characters as they are
 * Narrow by name with `*.txt` (`;` for several)
-* The folder defaults to the one holding the open document (or the last one you chose)
+* The folder defaults to the one shown on the Home page, then the one opened last, then the one holding the open document
 * Hidden folders are skipped; if there is too much it stops early *and says so*
 
-Hits are grouped per file with line numbers.
-Picking one *shows its surroundings below without opening anything*.
-It opens only when you press *Load* below — so you look first, and a misclick never swaps your document.
+Each file is a block: its name (press it to open the file in a new tab), its path, and up to three lines with the found words in bold. "N more places" shows the rest.
+See link:commands/File/Search a folder.adoc[Search a folder] for the details.
 
 === Replacing in every file of the folder
 
-Under the search box there is a second box, *Replace with*, and the button *Replace all*.
-The button replaces the search text in every file that the search looks at: the folder and the name filter are the ones of the search.
+Click *Replace* in the dialog. A box *Replace with* and the button *Replace all* appear, and the search switches to *Exact match*.
 You cannot pick single files or single matches.
 Leave the box empty to delete the text.
+
+The button replaces the text in every file that the search looks at: the folder and the name filter are the ones of the search.
 
 Before anything is written, a confirmation shows the number of files and of places, the files with the number of places in each, and the files that cannot be replaced.
 *Replace* writes the files. *Cancel* closes the confirmation and changes nothing.
 Files are written at once, and there is no backup and no undo. Keep the folder in git, or copy it first.
 
-* The text is matched as plain text, not as a regular expression, and without regard to case, as in the search.
+* The text is matched as plain text, not as a regular expression. Case is not distinguished unless *Match case* is on.
 * *Text files* (.txt / .md / .adoc / .csv / .toml …) are rewritten as they are. The encoding, the byte order mark and the line endings stay. A file that is not UTF-8 is listed and left alone.
 * **.docx and .odt**: body, headers, footers, footnotes, endnotes, comments, text boxes and tables. A word that is split over runs with different formatting is found, as in Word's Replace. The replacement takes the formatting of the run where the match starts, and the rest of the match is removed from the following runs. The code of a field is not replaced, and neither is text deleted under Track Changes. The text a field shows is replaced.
 * **.xlsx and .ods**: the text of cells. Numbers, dates, formulas and the shown results of formulas are not replaced. A text that several cells share is replaced in all of them, because it is one text. Sheet names are not replaced.

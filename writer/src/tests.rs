@@ -2609,116 +2609,6 @@ mod marker_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// **フォルダから探す**(2026-08-17 発注者。SFIND の写真)。
-    /// 素の字も docx も串刺しで、選んでも開かず、「読み込み」で初めて開く
-    #[gpui::test]
-    fn finds_and_loads_from_a_folder(cx: &mut gpui::TestAppContext) {
-        let dir = std::env::temp_dir().join(format!("writer-find-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("下")).unwrap();
-        std::fs::write(dir.join("一.txt"), "あ\nunstructured covariance\nい\n").unwrap();
-        std::fs::write(dir.join("下/二.md"), "# 題\n何もない\n").unwrap();
-
-        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
-        w.update(cx, |this, _cx| {
-            // **場所は既定で決まる** — 開いている文書の隣(2026-08-17)。
-            // ここでは文書を開いていないので明に渡す
-            this.fd_dir = Some(dir.clone());
-            this.fd_term = typeset::Editor::new("unstructured");
-            this.find_in_folder();
-            assert_eq!(this.fd_hits.len(), 1, "当たりが1件でない: {}", this.status);
-            assert_eq!(this.fd_hits[0].hits[0].line, 2);
-            assert!(this.fd_tally.looked >= 2, "見た数が足りない");
-
-            // 選んでも**開かない**(下に見せるだけ)
-            let before = this.path.clone();
-            this.find_peek(0, 0);
-            assert_eq!(this.path, before, "選んだだけで開いた");
-            assert!(this.fd_peek.contains("unstructured"), "下に出ない: {}", this.fd_peek);
-
-            // 「読み込み」で初めて開き、その位置へ行く
-            this.find_load();
-            assert_eq!(
-                this.path.as_ref().and_then(|p| p.file_name()),
-                Some(std::ffi::OsStr::new("一.txt")),
-                "読み込めていない: {}",
-                this.status
-            );
-            assert!(this.ed.cursor() >= 4, "当たりの位置へ飛んでいない");
-        });
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// Replace all in the folder: the plan first (nothing written), then the write
-    #[gpui::test]
-    fn replaces_in_a_folder_after_the_plan(cx: &mut gpui::TestAppContext) {
-        let dir = std::env::temp_dir().join(format!("writer-replace-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("下")).unwrap();
-        std::fs::write(dir.join("一.txt"), "foo\r\nbar foo\r\n").unwrap();
-        std::fs::write(dir.join("下/二.adoc"), "= Foo\n\nfoo\n").unwrap();
-        std::fs::write(dir.join("下/空.txt"), "nothing\n").unwrap();
-        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
-        w.update(cx, |this, _cx| {
-            this.fd_dir = Some(dir.clone());
-            this.fd_term = typeset::Editor::new("foo");
-            this.fd_repl = typeset::Editor::new("baz");
-            this.replace_plan();
-            let plan = this.fd_plan.as_ref().expect("no plan");
-            assert_eq!((plan.files(), plan.places()), (2, 4));
-            // Nothing is written by the plan
-            assert_eq!(std::fs::read_to_string(dir.join("一.txt")).unwrap(), "foo\r\nbar foo\r\n");
-            this.replace_apply();
-            assert!(this.fd_plan.is_none());
-            assert_eq!(std::fs::read_to_string(dir.join("一.txt")).unwrap(), "baz\r\nbar baz\r\n");
-            assert_eq!(std::fs::read_to_string(dir.join("下/二.adoc")).unwrap(), "= baz\n\nbaz\n");
-            assert!(this.status.contains('2') && this.status.contains('4'), "{}", this.status);
-        });
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// **場所は開いている文書の隣が既定**(2026-08-17)。毎回「場所を選ぶ」を
-    /// 押させない
-    #[gpui::test]
-    fn the_default_search_place_is_next_to_the_document(cx: &mut gpui::TestAppContext) {
-        let dir = std::env::temp_dir().join(format!("writer-finddir-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("覚え.txt"), "unstructured\n").unwrap();
-        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
-        w.update(cx, |this, _cx| {
-            this.open(dir.join("覚え.txt"));
-            assert_eq!(this.fd_dir, None, "まだ選んでいない");
-            assert_eq!(this.find_dir().as_deref(), Some(dir.as_path()), "隣が既定になっていない");
-            this.fd_term = typeset::Editor::new("unstructured");
-            this.find_in_folder();
-            assert_eq!(this.fd_hits.len(), 1, "既定の場所で探せない: {}", this.status);
-        });
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// **docx の中身も探せる**(写真の道具は一度 txt に落としていた)
-    #[gpui::test]
-    fn search_reaches_inside_docx_files(cx: &mut gpui::TestAppContext) {
-        let src = std::path::Path::new("../sample/カタログ.docx");
-        if !src.exists() {
-            eprintln!("見本の docx が無いので飛ばす");
-            return;
-        }
-        let dir = std::env::temp_dir().join(format!("writer-find2-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::copy(src, dir.join("見本.docx")).unwrap();
-        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
-        w.update(cx, |this, _cx| {
-            this.fd_dir = Some(dir.clone());
-            this.fd_term = typeset::Editor::new("注文書");
-            this.find_in_folder();
-            assert_eq!(this.fd_hits.len(), 1, "docx の中身が探せない: {}", this.status);
-        });
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
     /// **組み方の2値**(2026-08-17)。Web のテンプレート(横幅可変・区切り
     /// なし)を着せると、紙の幅で折らず1本の流れになる
     #[gpui::test]
@@ -3951,7 +3841,7 @@ mod file_menu_tests {
                 "f-back", "f-new", "f-tpl", "f-open", "f-recent",
                 "f-save", "f-saveas", "f-export", "f-print", "f-protect",
                 "f-info", "f-quit",
-                "f-folder", "f-url", "f-find", "f-recover", "f-merge", "f-html", "f-distill", "f-style", "f-savetpl", "f-place",
+                "f-folder", "f-find", "f-url", "f-recover", "f-merge", "f-html", "f-distill", "f-style", "f-savetpl", "f-place",
                 "f-opts", "f-about", "f-help", "f-req",
             ]);
             let below: Vec<&str> = items.iter().filter(|i| i.tail).map(|i| i.id).collect();

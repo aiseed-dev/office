@@ -290,9 +290,9 @@ struct Office {
     listing: (Vec<ui::folder::Entry>, usize),
     /// Whether the files panel of the home page is open
     files_open: bool,
-    /// The search in the chosen folder (the search button of the left strip): the panel is made
+    /// The large dialog "Search a folder" (the home page, the File page of the editors): made
     /// when it is first opened and kept, so that the hits stay while it is closed
-    search: Option<gpui::Entity<ui::foldersearch::FolderSearch>>,
+    search: Option<gpui::Entity<ui::foldersearch::FolderSearchDialog>>,
     search_open: bool,
     /// Whether the home page shows its Templates view (the left list's Templates) in place of
     /// the New tiles and the recent files
@@ -401,32 +401,81 @@ impl Office {
         cx.notify();
     }
 
-    /// The search button of the home page: opens the search in the chosen folder at the left,
-    /// or closes it. With no folder chosen there is nothing to search and nothing happens.
-    fn toggle_search(&mut self, cx: &mut Context<Self>) {
-        if self.search_open {
-            self.search_open = false;
-            return;
-        }
-        let Some(dir) = self.folder.clone() else { return };
-        let panel = match self.search.clone() {
-            Some(p) => p,
+    /// Opens the dialog "Search a folder". It searches the folder of the home page, or else the
+    /// folder last opened, or else the folder of the shown document. With none of them it asks
+    /// for a folder at once.
+    fn open_folder_search(&mut self, cx: &mut Context<Self>) {
+        let dir = self
+            .folder
+            .clone()
+            .or_else(|| ui::settings::get("folder").map(std::path::PathBuf::from).filter(|d| d.is_dir()))
+            .or_else(|| {
+                self.shown_tab().and_then(|t| t.path(cx)).and_then(|p| p.parent().map(|d| d.to_path_buf()))
+            });
+        let dialog = match self.search.clone() {
+            Some(d) => d,
             None => {
-                let p = cx.new(|cx| ui::foldersearch::FolderSearch::new(cx));
-                // The Load button of the panel opens the file as a tab
-                self.subs.push(cx.subscribe(&p, |this, _, ev: &ui::foldersearch::SearchEvent, cx| {
-                    let ui::foldersearch::SearchEvent::Open(path) = ev;
-                    this.open_in_tab(path.clone(), cx);
+                let d = cx.new(|cx| ui::foldersearch::FolderSearchDialog::new(cx));
+                self.subs.push(cx.subscribe(&d, |this, _, ev: &ui::foldersearch::SearchEvent, cx| match ev {
+                    ui::foldersearch::SearchEvent::Open(path, at) => {
+                        this.search_open = false;
+                        this.open_in_tab(path.clone(), cx);
+                        // An adoc opens at the found place
+                        if path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("adoc")) {
+                            if let Some(Pane::Doc(v)) = this.shown_tab().cloned() {
+                                let at = *at;
+                                v.update(cx, |w, _| w.goto_text_offset(at));
+                            }
+                        }
+                    }
+                    ui::foldersearch::SearchEvent::ChooseFolder(from) => this.ask_search_folder(from.clone(), cx),
+                    ui::foldersearch::SearchEvent::Close => {
+                        this.search_open = false;
+                        this.move_focus = true;
+                        cx.notify();
+                    }
                 }));
-                self.search = Some(p.clone());
-                p
+                self.search = Some(d.clone());
+                d
             }
         };
-        panel.update(cx, |p, _| {
-            p.set_dir(Some(&dir));
-            p.want_focus();
+        let none = dir.is_none() && dialog.read(cx).dir.is_none();
+        dialog.update(cx, |d, _| {
+            if let Some(dir) = &dir {
+                d.set_dir(Some(dir));
+            }
+            d.want_focus();
         });
         self.search_open = true;
+        if none {
+            self.ask_search_folder(None, cx);
+        }
+        cx.notify();
+    }
+
+    /// The folder picker of the search dialog. The chosen folder is remembered for the next time.
+    fn ask_search_folder(&self, start: Option<std::path::PathBuf>, cx: &mut Context<Self>) {
+        let start = start.filter(|d| d.is_dir());
+        let ask = cx.background_executor().spawn(async move {
+            let mut d = rfd::FileDialog::new().set_title(ui::t!("fs_pick_folder"));
+            if let Some(s) = start {
+                d = d.set_directory(s);
+            }
+            d.pick_folder()
+        });
+        cx.spawn(async move |this, cx| {
+            let r = ask.await;
+            let _ = this.update(cx, |this, cx| {
+                if let (Some(d), Some(dialog)) = (r, this.search.clone()) {
+                    dialog.update(cx, |dlg, _| {
+                        dlg.set_dir(Some(&d));
+                        dlg.want_focus();
+                    });
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// The templates of the Templates view: those of the text apps, then those of the
@@ -506,7 +555,7 @@ impl Office {
                 }
             }
             Act::ToggleFiles => self.files_open = !self.files_open,
-            Act::ToggleSearch => self.toggle_search(cx),
+            Act::SearchFolder => self.open_folder_search(cx),
             Act::FolderUp => {
                 if let Some(up) = self.folder.as_deref().and_then(|d| d.parent()).map(|d| d.to_path_buf()) {
                     self.choose_folder(up);
@@ -638,6 +687,14 @@ impl Office {
         };
         if show_window {
             self.window_to_open(cx);
+        }
+        // "Search a folder" of the File page
+        let search = match &shown {
+            Pane::Doc(v) => v.update(cx, |w, _| std::mem::take(&mut w.folder_search_request)),
+            Pane::Sheet(v) => v.update(cx, |c, _| std::mem::take(&mut c.folder_search_request)),
+        };
+        if search {
+            self.open_folder_search(cx);
         }
         let request = match &shown {
             Pane::Doc(v) => v.update(cx, |w, _| w.open_request.take()),
@@ -915,8 +972,8 @@ impl Office {
                     self.home_act(ui::homepage::Act::ToggleFiles, cx);
                     return "{\"ok\":true}".into();
                 }
-                if o.str("cmd").as_deref() == Some("press") && o.str("id").as_deref() == Some("ls-find") {
-                    self.home_act(ui::homepage::Act::ToggleSearch, cx);
+                if o.str("cmd").as_deref() == Some("press") && o.str("id").as_deref() == Some("home-side-search") {
+                    self.home_act(ui::homepage::Act::SearchFolder, cx);
                     return "{\"ok\":true}".into();
                 }
             }
@@ -1156,17 +1213,6 @@ impl Render for Office {
             // 編集画面は埋め込みのとき自分では組まないので、ここで組まないと
             // 何も出ません
             .child(if self.home {
-                // The panel searches the folder the home page lists, and takes its colours
-                let search = match (&self.search, self.search_open, self.folder.as_deref()) {
-                    (Some(p), true, Some(dir)) => {
-                        p.update(cx, |p, _| {
-                            p.set_dir(Some(dir));
-                            p.set_look(chrome, times);
-                        });
-                        Some(p.clone().into())
-                    }
-                    _ => None,
-                };
                 let templates = self.home_templates.then(|| self.template_tiles());
                 let data = ui::homepage::Data {
                     templates: templates.as_deref(),
@@ -1175,7 +1221,6 @@ impl Render for Office {
                     entries: &self.listing.0,
                     rest: self.listing.1,
                     files_open: self.files_open,
-                    search,
                 };
                 ui::homepage::page(&chrome, times, &data, cx, |this: &mut Office, act, cx| this.home_act(act, cx))
                     .into_any_element()
@@ -1189,6 +1234,11 @@ impl Render for Office {
             })
             // The window edges for resizing where the window has no frame of its own (GNOME
             // on Wayland). Drawn last so that they get the mouse before the page
+            // The large search dialog covers the page, the tabs excepted
+            .children(self.search.clone().filter(|_| self.search_open).map(|d| {
+                d.update(cx, |d, _| d.set_look(chrome, times));
+                d
+            }))
             .children(ui::resize_edges(window))
     }
 }
@@ -1599,7 +1649,7 @@ mod tests {
                     // Pressed in its own test (it needs templates)
                     Act::Template(_) => true,
                     Act::ToggleFiles => o.files_open,
-                    Act::ToggleSearch => o.search_open,
+                    Act::SearchFolder => o.search_open,
                 };
                 assert!(opened, "{act:?} did not do what it says (tabs {}, home {})", o.tabs.len(), o.home);
             });
@@ -1652,21 +1702,15 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
-    /// The search button of the home page: with a folder chosen it opens the search panel,
-    /// the panel finds a word inside a file of the folder, and Load opens the hit as a tab.
-    /// With no folder chosen the button does nothing.
+    /// "Search a folder" of the home page opens the large dialog; the dialog finds a word
+    /// inside a file of the folder, and pressing a file name opens the file as a tab.
     #[gpui::test]
-    fn the_home_page_search_finds_a_word_in_the_folder_and_opens_the_hit(cx: &mut gpui::TestAppContext) {
+    fn the_folder_search_dialog_finds_a_word_in_the_folder_and_opens_the_hit(cx: &mut gpui::TestAppContext) {
         use ui::homepage::Act;
         let d = std::env::temp_dir().join(format!("jo-homefind-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join("甲.md"), "# 甲\n\n関係のない本文\n").unwrap();
-        std::fs::write(d.join("乙.md"), "# 乙\n\n注文書の控えです\n").unwrap();
-        // No folder: nothing opens
-        let none = cx.update(|cx| cx.new(|cx| Office::new(Start::Empty, cx)));
-        none.update(cx, |o, cx| o.home_act(Act::ToggleSearch, cx));
-        none.read_with(cx, |o, _| assert!(!o.search_open && o.search.is_none()));
-        // A folder: the panel opens, searches that folder and shows the hit
+        std::fs::write(d.join("乙.md"), "# 乙\n\nサーバーの注文書の控えです\n").unwrap();
         let office = cx.update(|cx| {
             cx.new(|cx| {
                 let mut o = Office::new(Start::Empty, cx);
@@ -1674,27 +1718,108 @@ mod tests {
                 o
             })
         });
-        office.update(cx, |o, cx| o.home_act(Act::ToggleSearch, cx));
-        let panel = office.read_with(cx, |o, _| {
+        office.update(cx, |o, cx| o.home_act(Act::SearchFolder, cx));
+        let dialog = office.read_with(cx, |o, _| {
             assert!(o.search_open);
-            o.search.clone().expect("the panel is made")
+            o.search.clone().expect("the dialog is made")
         });
-        panel.update(cx, |p, _| {
-            p.term = typeset::Editor::new("注文書");
-            p.search();
+        dialog.update(cx, |p, cx| {
+            // The default is the fuzzy search: katakana and hiragana are the same
+            p.term = typeset::Editor::new("さーばー 注文書");
+            p.search(cx);
+        });
+        cx.run_until_parked();
+        dialog.read_with(cx, |p, _| {
             assert_eq!(p.hits.len(), 1, "{}", p.status);
             assert!(p.hits[0].path.ends_with("乙.md"));
-            p.choose(0, 0);
-            assert!(p.peek.contains("注文書"), "{}", p.peek);
         });
-        // Load asks the app to open the file, and it opens as a tab
-        panel.update(cx, |p, cx| p.load(cx));
+        // Pressing the file opens it as a tab and closes the dialog
+        dialog.update(cx, |_, cx| {
+            cx.emit(ui::foldersearch::SearchEvent::Open(d.join("乙.md"), 0));
+        });
         cx.run_until_parked();
-        office.read_with(cx, |o, _| assert!(o.tabs.len() == 1 && !o.home, "the hit did not open"));
-        // The button again closes the panel (and keeps the hits)
-        office.update(cx, |o, cx| o.go_home(cx));
-        office.update(cx, |o, cx| o.home_act(Act::ToggleSearch, cx));
+        office.read_with(cx, |o, _| assert!(o.tabs.len() == 1 && !o.home && !o.search_open, "the hit did not open"));
+        // The dialog closes with its own event
+        office.update(cx, |o, cx| o.home_act(Act::SearchFolder, cx));
+        dialog.update(cx, |_, cx| cx.emit(ui::foldersearch::SearchEvent::Close));
+        cx.run_until_parked();
         office.read_with(cx, |o, _| assert!(!o.search_open));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The dialog finds text inside docx and xlsx files, and the replace in all files writes only
+    /// after its plan; the replace is always exact.
+    #[gpui::test]
+    fn the_folder_search_dialog_reads_documents_and_replaces_exactly(cx: &mut gpui::TestAppContext) {
+        let d = std::env::temp_dir().join(format!("jo-dlg-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        for f in ["カタログ.docx", "見積書.xlsx"] {
+            let src = std::path::Path::new("../sample").join(f);
+            if src.exists() {
+                std::fs::copy(src, d.join(f)).unwrap();
+            }
+        }
+        std::fs::write(d.join("a.txt"), "foo\r\nbar foo\r\nＦＯＯ\n").unwrap();
+        let office = cx.update(|cx| cx.new(|cx| Office::new(Start::Empty, cx)));
+        office.update(cx, |o, cx| {
+            o.folder = Some(d.clone());
+            o.open_folder_search(cx);
+        });
+        let dlg = office.read_with(cx, |o, _| o.search.clone().unwrap());
+        // The default is the fuzzy search: the full width FOO is the same word
+        dlg.update(cx, |p, cx| {
+            p.term = typeset::Editor::new("foo");
+            p.search(cx);
+        });
+        cx.run_until_parked();
+        dlg.read_with(cx, |p, _| {
+            assert_eq!(p.hits.len(), 1);
+            assert_eq!(p.hits[0].hits.len(), 3, "fuzzy finds the full width text too");
+        });
+        // The exact search does not
+        dlg.update(cx, |p, cx| {
+            p.mode = ui::search::Match::Exact;
+            p.search(cx);
+        });
+        cx.run_until_parked();
+        dlg.read_with(cx, |p, _| assert_eq!(p.hits[0].hits.len(), 2));
+        if d.join("カタログ.docx").exists() {
+            dlg.update(cx, |p, cx| {
+                p.term = typeset::Editor::new("注文書");
+                p.mode = ui::search::Match::Fuzzy;
+                p.search(cx);
+            });
+            cx.run_until_parked();
+            dlg.read_with(cx, |p, _| {
+                assert!(p.hits.iter().any(|h| h.path.ends_with("カタログ.docx")), "{}", p.status)
+            });
+        }
+        if d.join("見積書.xlsx").exists() {
+            dlg.update(cx, |p, cx| {
+                p.term = typeset::Editor::new("見積");
+                p.search(cx);
+            });
+            cx.run_until_parked();
+            dlg.read_with(cx, |p, _| {
+                assert!(p.hits.iter().any(|h| h.path.ends_with("見積書.xlsx")), "{}", p.status)
+            });
+        }
+        // Replace: switching it on switches the search to the exact one; the plan writes nothing
+        dlg.update(cx, |p, _| {
+            p.mode = ui::search::Match::Fuzzy;
+            p.toggle_replace();
+            assert_eq!(p.mode, ui::search::Match::Exact);
+            p.term = typeset::Editor::new("foo");
+            p.glob = typeset::Editor::new("*.txt");
+            p.repl = typeset::Editor::new("baz");
+            p.replace_plan();
+            let plan = p.plan.as_ref().expect("no plan");
+            assert_eq!((plan.files(), plan.places()), (1, 2));
+            assert_eq!(std::fs::read_to_string(d.join("a.txt")).unwrap(), "foo\r\nbar foo\r\nＦＯＯ\n");
+            p.replace_apply();
+            assert_eq!(std::fs::read_to_string(d.join("a.txt")).unwrap(), "baz\r\nbar baz\r\nＦＯＯ\n");
+        });
         let _ = std::fs::remove_dir_all(&d);
     }
 

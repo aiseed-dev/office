@@ -48,8 +48,8 @@ pub enum Act {
     FolderUp,
     /// The folder files button of the right strip: opens or closes the files panel
     ToggleFiles,
-    /// The search button of the left strip: opens or closes the search in the chosen folder
-    ToggleSearch,
+    /// "Search a folder" of the left list: opens the large search dialog
+    SearchFolder,
 }
 
 /// What the page shows.
@@ -64,8 +64,6 @@ pub struct Data<'a> {
     pub rest: usize,
     /// Whether the files panel at the right is open
     pub files_open: bool,
-    /// The search panel (shown at the left) when it is open
-    pub search: Option<gpui::AnyView>,
     /// The templates to show when the Templates view is chosen (`None`: the Home view)
     pub templates: Option<&'a [PathBuf]>,
 }
@@ -273,6 +271,12 @@ pub fn page<V: 'static>(
             Act::OpenFolder,
             cx,
             &on,
+        ))
+        .child(pressed(
+            side_item(c, s, "home-side-search", false, svg_icon("rail-search", s * 18.0, c.text), crate::t!("search_folder").into()),
+            Act::SearchFolder,
+            cx,
+            &on,
         ));
 
     let tiles = div()
@@ -369,15 +373,10 @@ pub fn page<V: 'static>(
         Some(_) => {}
     }
 
-    // The strips of icons at both edges, as the editors draw them (shown only with a folder). The folder files button and the search button
-    // work without a document; the others are drawn dimmed.
+    // The strips of icons at both edges, as the editors draw them (shown only with a folder). Only the folder files button
+    // works without a document; the others are drawn dimmed.
     let strip_l = crate::sidestrip::strip(false, c, s)
-        .child(pressed(
-            crate::sidestrip::button("ls-find", "rail-search", &crate::t!("side_find"), data.search.is_some(), true, c, s),
-            Act::ToggleSearch,
-            cx,
-            &on,
-        ))
+        .child(crate::sidestrip::button("ls-find", "rail-search", &crate::t!("side_find"), false, false, c, s))
         .child(crate::sidestrip::button("ls-comments", "rail-comments", &crate::t!("lp_comments"), false, false, c, s));
     let strip_r = crate::sidestrip::strip(true, c, s)
         .child(crate::sidestrip::button("rs-cell", "side-cell", &crate::t!("side_cell"), false, false, c, s))
@@ -445,7 +444,6 @@ pub fn page<V: 'static>(
         .flex()
         .flex_row()
         .children(with_strips.then_some(strip_l))
-        .children(data.search.clone().filter(|_| with_strips))
         .child(side)
         .child(main)
         .children(panel)

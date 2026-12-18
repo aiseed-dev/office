@@ -1516,12 +1516,6 @@ impl Writer {
             cx.notify();
             return;
         }
-        // フォルダから探す(ファイルの面)。Enter で探す
-        if self.tab == 0 && self.file_view == 3 {
-            self.find_in_folder();
-            cx.notify();
-            return;
-        }
         if self.rp_field.is_some() {
             self.rp_commit();
         } else if self.dlg.is_some() {

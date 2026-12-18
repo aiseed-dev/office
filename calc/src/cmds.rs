@@ -51,6 +51,9 @@ impl ui::filemenu::FileScreen for Calc {
     fn opened(&self) -> Option<std::path::PathBuf> {
         self.path.clone()
     }
+    fn ask_folder_search(&mut self) {
+        self.folder_search_request = true;
+    }
     fn new_file(&mut self) -> bool {
         self.new_book()
     }
@@ -4655,8 +4658,9 @@ impl Calc {
             I::new("f-open", ui::t!("open")),
             // **フォルダを開き直す**(2026-08-25 発注者)。文章の画面と同じ物
             I::new("f-folder", ui::t!("open_folder")),
+            // Opens the large dialog of the app, right below "Open folder"
+            I::new("f-find", ui::t!("search_folder")),
             I::new("f-recent", ui::t!("recent")).on(self.file_view == 1),
-            I::new("f-find", ui::t!("search_folder")).on(self.file_view == 3),
             I::new("f-save", ui::t!("save")).gap(),
             I::new("f-saveas", ui::t!("save_2")),
             I::new("f-print", ui::t!("print")).on(self.file_view == 6),

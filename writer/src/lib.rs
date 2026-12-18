@@ -85,8 +85,6 @@ enum Target {
 /// ボタンの箱の控え(id → x, y, 幅, 高さ)。点検の道具が読みます。
 type ButtonBox =
     std::rc::Rc<std::cell::RefCell<std::collections::HashMap<&'static str, (f32, f32, f32, f32)>>>;
-/// 一覧の当たりの控え(段, 項目, x, y, 幅, 高さ)。
-type ListBox = std::rc::Rc<std::cell::RefCell<Vec<(usize, usize, f32, f32, f32, f32)>>>;
 
 /// 一覧でしている仕事(2026-08-26)。
 ///
@@ -137,6 +135,8 @@ pub struct Writer {
     /// どの編集画面で開くかは名前で決まるので、**選ぶ窓は aiseed-office が出す**の
     /// が筋です — 文章の画面から表を選べないと、使う人には理由が分かりません。
     pub open_dialog_request: bool,
+    /// File > Search a folder was pressed: the app that embeds the editor opens its large dialog
+    pub folder_search_request: bool,
     /// **`officework` の中に埋め込まれているか**(2026-08-19。統合の段1)。
     ///
     /// 立っていると、一覧のクリックは自分で開かず `open_request` に置きます。
@@ -375,26 +375,6 @@ pub struct Writer {
     /// caret moves, the view gets the keyboard, or the user clicks: asking
     /// fcitx5 on every frame ends a composition
     pub(crate) ime_told: std::cell::Cell<Option<Bounds<gpui::Pixels>>>,
-    /// **フォルダから探す**(2026-08-17 発注者。SFIND の写真)。
-    /// ファイルの面の3つ目の中身。探す字・場所・絞りと、当たりの一覧
-    fd_term: Editor,
-    fd_glob: Editor,
-    fd_dir: Option<PathBuf>,
-    /// 欄のどれを打っているか(0=字 1=絞り 2=置き換える字)
-    fd_field: usize,
-    fd_hits: Vec<ui::search::FileHits>,
-    fd_tally: ui::search::Tally,
-    /// 下に見せている当たり(ファイルの添字, 当たりの添字)
-    fd_at: Option<(usize, usize)>,
-    /// 下に見せる中身(当たりの前後)
-    fd_peek: String,
-    /// The replacement text of the folder search, and the plan that waits for the confirmation
-    fd_repl: Editor,
-    fd_plan: Option<ui::replace::Plan>,
-    fd_busy: bool,
-    /// **一覧の当たりの場所**(点検用。id は "fd-h-<ファイル>-<当たり>")。
-    /// 箱の鍵は `&'static str` なので、控える数を上から数本に絞る
-    fd_box: ListBox,
     /// **ネイティブ文書(.adoc)を開いている**(2026-08-16)。
     /// 中身は意味だけで、見た目は [`Self::theme`] が持つ。false は互換
     /// (docx)— 直接書式が本文に入っている、今までの文書
@@ -1198,10 +1178,6 @@ impl HasEditor for Writer {
             &mut self.rp_ed
         } else if self.pw_open {
             &mut self.pw_ed
-        } else if self.file_view == 3 && self.tab == 0 {
-            // Checked before `file_field`: a field of the Info page left open must not take
-            // what is typed in the folder search
-            match self.fd_field { 0 => &mut self.fd_term, 2 => &mut self.fd_repl, _ => &mut self.fd_glob }
         } else if self.file_field.is_some() {
             &mut self.prop_ed
         } else if self.find_open && self.find_focus {
@@ -1279,8 +1255,6 @@ impl HasEditor for Writer {
             &self.rp_ed
         } else if self.pw_open {
             &self.pw_ed
-        } else if self.file_view == 3 && self.tab == 0 {
-            match self.fd_field { 0 => &self.fd_term, 2 => &self.fd_repl, _ => &self.fd_glob }
         } else if self.file_field.is_some() {
             &self.prop_ed
         } else if self.find_typing() {
@@ -1335,7 +1309,6 @@ impl HasEditor for Writer {
             return;
         }
         if self.chat_open || self.file_field.is_some() || self.fl_job.is_some()
-            || (self.tab == 0 && self.file_view == 3)
             || self.tbl_open || self.rb_open || self.eq_open
             || self.url_open || self.fm_field.is_some() || self.sd_open {
             // チャット・文書の情報・ルビの入力欄。打鍵は(確定まで)文書を変えない

@@ -1,43 +1,78 @@
 = Search a folder
 
-It is in the File tab.
+It is in the File tab, and in the list at the left of the Home page, right below "Open folder".
 
 *State: Implemented* — You can use it now.
 
 == What it does
 
-It searches for text in all the files in a folder.
+It searches for words in all the files in a folder, like a web search.
 
 Besides text files, it also searches the contents of docx, odt, xlsx and ods files (body text and cell text).
 
-The right side of the File page changes to a search screen.
-When you type the words to search for and press Enter, the files and lines that were found are listed.
+A large dialog opens over the window. It is laid out like a page of search results:
 
-On the Home page, the Find button of the strip at the left opens the same search at the left of the page once a folder is chosen. It searches the folder listed in the panel at the right.
-Pressing a hit shows the lines around it, and "Load" opens the file in a new tab. Replacing in all the files is not on the Home page.
+* A search box at the top, with the folder under it and a button to choose another folder.
+* A line with the counts, for example "12 files, 34 places".
+* One block for each file. The file name is the title: click it to open the file in a new tab (an adoc file opens at the first place found). Under it are the path in the folder and the size, then up to three lines with the words found in bold. Click a line to open the file at that place.
+* If a file has more places, "N more places" shows them all. Click "Show fewer" to fold them again.
+
+Enter searches. Esc closes the dialog. The list scrolls. The results stay when you close the dialog and open it again for the same folder.
+
+The folder is the one shown on the Home page. When none is shown, it is the folder opened last, or the folder of the document. When there is none, the dialog asks for a folder.
 
 **Searching inside one file is done with link:../Home/Replace.adoc[Replace].**
 This one searches across folders.
 
+== How the words are read
+
+|===
+|You type |It finds
+
+|`見積書 納期` (words separated by a space, half or full width)
+|Files that contain all the words, anywhere in the file, not necessarily next to each other
+
+|`"納期 来週"` (between double quotes)
+|The exact phrase
+
+|`見積書 -下書き` (a hyphen before a word)
+|Files that do not contain that word
+|===
+
+*Fuzzy search* (the default) ignores differences that people do not mean:
+
+* Full width and half width (ＡＢＣ and ABC, ｶﾀｶﾅ and カタカナ), and forms such as ① and 1
+* Upper and lower case
+* Hiragana and katakana (さーばー and サーバー)
+* The long vowel mark and the hyphens (ー － - ‐)
+
+It also accepts *similar words*: when a word is not found in a file as it is, a line that has the word with okurigana put in or left out counts (見積書 and 見積り書, 申込書 and 申し込み書, 打合せ and 打ち合わせ). These files are listed after the others, under the heading "Similar words".
+A word of fewer than three characters has no similar words. A phrase in double quotes has none either.
+
+The files are in this order: files with the words in the file name; files with all the words in one line; files with all the words in one paragraph; files with more places; newer files.
+
+*Exact match* reads the characters as they are: no difference of width, kana or hyphen is ignored, and there are no similar words. Spaces, double quotes and the hyphen work in the same way. *Match case* is for this choice.
+
 == Replacing in all the files of a folder
 
-Under the search box, there is a box "Replace with" and a button "Replace all".
-When you click it, the app replaces every occurrence in every file that was found, using the same folder and name filter as the search.
+Click "Replace" at the right of the options. A box "Replace with" and the button "Replace all" appear under the search box.
+The search is switched to *Exact match*, because the replace finds the text exactly as typed, as one piece of text (spaces do not split it into words).
+When you click the button, the app replaces every occurrence in every file of the folder, using the same folder and name filter as the search.
 You cannot choose files or occurrences one by one. If you leave the box empty, the text is deleted.
 
-When you click it, the screen first changes to a confirmation. It lists the following.
+When you click it, the dialog first changes to a confirmation. It lists the following.
 
 * The number of files and the number of occurrences
 * The files to be replaced, and the number of occurrences in each file
 * The files that cannot be replaced, and the reason (protected with a password, old-format .doc and .xls, cannot be read)
 
-The app writes to the files only when you click "Replace". "Cancel" closes the screen without changing anything.
+The app writes to the files only when you click "Replace". "Cancel" returns to the results without changing anything.
 It does not touch the files that cannot be replaced.
-After writing, the status bar shows the number of files and occurrences that were replaced. If some files could not be written, their number is shown too.
+After writing, the dialog shows the number of files and occurrences that were replaced. If some files could not be written, their number is shown too.
 
 What is replaced:
 
-* The text is matched as ordinary text, not as a regular expression, and without distinguishing upper case from lower case.
+* The text is matched as ordinary text, not as a regular expression. Upper and lower case are not distinguished unless "Match case" is on.
 * Text files (.txt, .md, .adoc, .csv, .toml and so on) are rewritten without changing the character encoding (including whether there is a BOM) or the line breaks. Files that are not UTF-8 are not replaced.
 * In docx and odt, the app replaces text in the body, headers, footers, footnotes, endnotes, comments, text boxes and tables. It also finds words split into runs with different formats, and the replaced text takes the format at the place where the match starts. It does not replace field codes or text deleted by tracked changes.
 * In xlsx and ods, only the text of cells is replaced. Numbers, dates, formulas and sheet names are not replaced. Cells that share the same text all change.
@@ -46,9 +81,33 @@ What is replaced:
 There is no backup and no undo. Manage the folder with git, or make a copy first.
 A document open in the app is not refreshed on screen. Close it without saving, or open it again.
 
-== Dialog
+== Options of the dialog
 
-No dialog opens. Only when you click "Replace all", a confirmation appears on the right side of the File page (see "Replacing in all the files of a folder" above).
+|===
+|Option |Values |Default
+
+|Search box
+|Words, `"phrase"`, `-word`
+|Empty
+
+|File names
+|`*.docx`; several with `;`. Empty means all files
+|Empty
+
+|Fuzzy search / Exact match
+|Fuzzy search: width, kana and hyphen differences are ignored, similar words count. Exact match: the characters as they are
+|Fuzzy search
+
+|Match case
+|On or off. It works with Exact match only
+|Off
+
+|Replace
+|Shows the box "Replace with" and the button "Replace all". It switches to Exact match
+|Off
+|===
+
+The search stops early when it has looked at 4000 files or found 3000 places, and the line under the search box says so.
 
 == From a program
 

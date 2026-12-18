@@ -146,6 +146,7 @@ impl Writer {
             doc_at: 0,
             open_request: None,
             open_dialog_request: false,
+            folder_search_request: false,
             // 器は settings.toml。書いていなければ入(綴りは "0" で切)。
             // **calc と同じ綴りを見ます** — 片方で切ったらもう片方でも切れる
             autocorrect: ui::settings::get("math_autocorrect")
@@ -248,18 +249,6 @@ impl Writer {
             pane_box: Default::default(),
             root_box: Default::default(),
             ime_told: Default::default(),
-            fd_term: Editor::new(""),
-            fd_glob: Editor::new(""),
-            fd_dir: None,
-            fd_field: 0,
-            fd_hits: Vec::new(),
-            fd_tally: Default::default(),
-            fd_at: None,
-            fd_peek: String::new(),
-            fd_repl: Editor::new(""),
-            fd_plan: None,
-            fd_busy: false,
-            fd_box: Default::default(),
             native: false,
             odt_source: false,
             new_md: false,
@@ -3635,86 +3624,6 @@ impl Writer {
         Some(copied.unwrap_or(at).display().to_string())
     }
 
-    /// **フォルダから探す**(2026-08-17 発注者。SFIND の写真)。
-    ///
-    /// 素の字は face が読み、**.docx は writer が中身を渡す** — 一度 txt に
-    /// 落としてから探す手間が消える。当たりは一覧に出て、選ぶと下に見え、
-    /// 下の「読み込み」で初めて開く(見て、これだと分かってから開く)。
-    pub(crate) fn find_in_folder(&mut self) {
-        let Some(dir) = self.find_dir() else {
-            self.status = ui::t!("choose_folder_search").into();
-            return;
-        };
-        let term = self.fd_term.text().to_string();
-        if term.trim().is_empty() {
-            self.status = ui::t!("search_text_empty").into();
-            return;
-        }
-        self.fd_busy = true;
-        self.fd_at = None;
-        self.fd_peek.clear();
-        // The text of docx, odt and the rest comes from ui::foldersearch (the same as the home page)
-        let (hits, tally) =
-            ui::foldersearch::run(&dir, &term, self.fd_glob.text(), &ui::foldersearch::extract_doc);
-        self.fd_hits = hits;
-        self.fd_tally = tally;
-        self.fd_busy = false;
-        // 報せは ui::search の1本(writer と calc で同じ文)
-        self.status = ui::search::tally_message(&tally).into();
-    }
-
-    /// **Replace all in the folder, step 1: the plan.** Looks at every file the folder search would
-    /// look at, with the replacement text, and keeps what would change. Nothing is written; the
-    /// confirmation on the page shows the plan.
-    pub(crate) fn replace_plan(&mut self) {
-        let Some(dir) = self.find_dir() else {
-            self.status = ui::t!("choose_folder_search").into();
-            return;
-        };
-        let term = self.fd_term.text().to_string();
-        if term.trim().is_empty() {
-            self.status = ui::t!("search_text_empty").into();
-            return;
-        }
-        // The old formats (.doc, .xls) are only read: they are listed when they hold the text
-        let plan = odt::replace::plan_folder(
-            &dir,
-            &term,
-            self.fd_glob.text(),
-            false,
-            self.fd_repl.text(),
-            &odt::replace::old_format_text,
-        );
-        if plan.items.is_empty() {
-            self.fd_plan = None;
-            self.status = ui::t!("replace_nothing").into();
-            return;
-        }
-        self.fd_plan = Some(plan);
-    }
-
-    /// **Replace all in the folder, step 2: the write**, after the confirm button.
-    pub(crate) fn replace_apply(&mut self) {
-        let Some(plan) = self.fd_plan.take() else { return };
-        let r = odt::replace::apply_plan(&plan);
-        let places: usize = r.done.iter().map(|d| d.1).sum();
-        let mut msg = ui::tf!("replace_done", r.done.len(), places).to_string();
-        if !r.failed.is_empty() {
-            msg.push_str(". ");
-            msg.push_str(&ui::tf!("replace_failed", r.failed.len()));
-        }
-        // The list on the page showed the old text
-        self.fd_hits.clear();
-        self.fd_at = None;
-        self.fd_peek.clear();
-        self.status = msg.into();
-    }
-
-    /// **探す場所。** 選んでいなければ(1)前に選んだ場所(settings.toml)
-    /// (2)いま開いている文書の隣、の順に決める。
-    ///
-    /// 開いている文書の隣は**当たり前の出発点**で、そこから始められないと
-    /// 「場所を選ぶ」を毎回押すことになる(2026-08-17)
     /// 開いているファイルの枚数。
     pub(crate) fn file_count(&self) -> usize {
         self.files.len().max(1)
@@ -3941,75 +3850,11 @@ impl Writer {
         }
     }
 
-    pub(crate) fn find_dir(&self) -> Option<PathBuf> {
-        if let Some(d) = &self.fd_dir {
-            return Some(d.clone());
-        }
-        if let Some(s) = ui::settings::get("find_dir") {
-            let p = PathBuf::from(s);
-            if p.is_dir() {
-                return Some(p);
-            }
-        }
-        self.path.as_ref().and_then(|p| p.parent()).map(|d| d.to_path_buf())
-    }
-
-    /// 探す場所を選ぶ(**窓は別のスレッド**)
-    pub(crate) fn find_dir_dialog(&mut self, cx: &mut Context<Self>) {
-        let start = self.path.as_ref().and_then(|p| p.parent().map(|d| d.to_path_buf()));
-        let ask = cx.background_executor().spawn(async move {
-            let mut d = rfd::FileDialog::new();
-            if let Some(s) = start {
-                d = d.set_directory(s);
-            }
-            d.pick_folder()
-        });
-        cx.spawn(async move |this, cx| {
-            let r = ask.await;
-            let _ = this.update(cx, |this, cx| {
-                if let Some(p) = r {
-                    this.status = ui::tf!("folder_2", p.display().to_string()).into();
-                    // 次に開いたときも同じ場所から始められるように控える
-                    ui::settings::set("find_dir", &p.display().to_string());
-                    this.fd_dir = Some(p);
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    /// 当たりを1つ選ぶ。**開かない** — 下にその前後を見せるだけ
-    pub(crate) fn find_peek(&mut self, fi: usize, hi: usize) {
-        let Some(f) = self.fd_hits.get(fi) else { return };
-        let Some(h) = f.hits.get(hi) else { return };
-        self.fd_at = Some((fi, hi));
-        self.fd_peek = ui::foldersearch::peek_text(&f.path, h.line, &h.text);
-        self.status = ui::tf!(
-            "line_load_below_opens",
-            f.path.file_name().unwrap_or_default().to_string_lossy().to_string(),
-            h.line.to_string()
-        )
-        .into();
-    }
-
-    /// 下の「読み込み」。**選んでいる当たりの文書を開き、その位置へ飛ぶ**
-    pub(crate) fn find_load(&mut self) {
-        let Some((fi, hi)) = self.fd_at else {
-            self.status = ui::t!("pick_hit_first_load").into();
-            return;
-        };
-        let Some(f) = self.fd_hits.get(fi).cloned() else { return };
-        let at = f.hits.get(hi).map(|h| h.at).unwrap_or(0);
-        if self.dirty {
-            self.status = ui::t!("open_document_unsaved_changes").into();
-            return;
-        }
-        self.open(f.path.clone());
-        // 開いた文書の中のその位置へ(素の字なら当たりの位置がそのまま効く)
+    /// Moves the caret to a byte of the text (the place a search of a folder found) and
+    /// scrolls there.
+    pub fn goto_text_offset(&mut self, at: usize) {
         let n = self.ed.text().len();
         self.ed.move_to(at.min(n), false);
-        self.tab = self.prev_tab.max(1);
         self.relayout_keep();
     }
 
@@ -4039,7 +3884,7 @@ impl Writer {
             .map(|p| p.display().to_string())
             .unwrap_or_default();
         let body = format!(
-            "{{\"tab\":{},\"native\":{},\"rp_open\":{},\"rp_tab\":{},\"rp_drawn\":{},\"file_view\":{},\"win_w\":{},\"win_h\":{},\"fd_files\":{},\"fd_hits\":{},\"sel\":[{},{}],\"fd_boxes\":[{}],\"status\":{:?},\"boxes\":[{}],\"fl_rows\":{},\"fl_sel\":{fl_sel:?}}}",
+            "{{\"tab\":{},\"native\":{},\"rp_open\":{},\"rp_tab\":{},\"rp_drawn\":{},\"file_view\":{},\"win_w\":{},\"win_h\":{},\"sel\":[{},{}],\"status\":{:?},\"boxes\":[{}],\"fl_rows\":{},\"fl_sel\":{fl_sel:?}}}",
             self.tab,
             self.native,
             self.rp_open,
@@ -4048,19 +3893,8 @@ impl Writer {
             self.file_view,
             self.win_wh.get().0,
             self.win_wh.get().1,
-            self.fd_hits.len(),
-            self.fd_tally.hits,
             self.ed.selection().start,
             self.ed.selection().end,
-            self
-                .fd_box
-                .borrow()
-                .iter()
-                .map(|(f, h, x, y, w, hh)| {
-                    format!("{{\"f\":{f},\"h\":{h},\"x\":{x},\"y\":{y},\"w\":{w},\"hh\":{hh}}}")
-                })
-                .collect::<Vec<_>>()
-                .join(","),
             self.status.to_string(),
             boxes.join(","),
             self.fl_tree.rows().len()

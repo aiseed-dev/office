@@ -639,19 +639,6 @@ pub struct Calc {
     print: Option<printpage::PrintView>,
     /// What the Print page tells the PDF writer for the next PDF (taken by the writer)
     pdf_opts: Option<printpage::PdfOpts>,
-    /// **フォルダから探す**(2026-08-17 発注者。SFIND の写真)。
-    /// writer と同じ形。xlsx はセルの字を串刺しで探す
-    fd_term: Editor,
-    fd_glob: Editor,
-    fd_dir: Option<PathBuf>,
-    fd_field: usize,
-    fd_hits: Vec<ui::search::FileHits>,
-    fd_tally: ui::search::Tally,
-    fd_at: Option<(usize, usize)>,
-    fd_peek: String,
-    /// The replacement text of the folder search, and the plan that waits for the confirmation
-    fd_repl: Editor,
-    fd_plan: Option<ui::replace::Plan>,
     /// 表示の倍率(表示タブのズーム。0.5〜2.0)
     zoom: f32,
     /// 数式バーを見せるか(表示タブ)
@@ -745,6 +732,8 @@ pub struct Calc {
     /// **「開く」の窓を出してほしい**(統合の段3)。
     /// 埋め込みのときは Ctrl+O を自分で捌かず、ここに立てます
     pub open_dialog_request: bool,
+    /// File > Search a folder was pressed: the app that embeds the editor opens its large dialog
+    pub folder_search_request: bool,
     pub(crate) embedded: bool,
     /// Set when the view is a part of another program's window (src/part.rs):
     /// only the grid is drawn, sized by its parent. `None` in the application.
@@ -764,7 +753,7 @@ impl Calc {
     /// True while a text field of the File page (folder search, Print settings) takes the keys.
     /// Typing then belongs to that field alone: it must not start a cell edit or dirty the book.
     pub(crate) fn file_page_field(&self) -> bool {
-        self.tab == 0 && (self.file_view == 3 || (self.file_view == 6 && self.print.is_some()))
+        self.tab == 0 && (self.file_view == 6 && self.print.is_some())
     }
 }
 
@@ -778,10 +767,6 @@ impl HasEditor for Calc {
             let p = self.print.as_mut().unwrap();
             let i = p.focus.unwrap_or(5);
             return &mut p.eds[i];
-        }
-        // ファイルの面の「フォルダから探す」の欄(2026-08-17)
-        if self.tab == 0 && self.file_view == 3 {
-            return match self.fd_field { 0 => &mut self.fd_term, 2 => &mut self.fd_repl, _ => &mut self.fd_glob };
         }
         // The macros dialog takes every key while it is open
         if let Some(d) = &mut self.macro_dlg {
@@ -832,9 +817,6 @@ impl HasEditor for Calc {
         if self.tab == 0 && self.file_view == 6 && self.print.is_some() {
             let p = self.print.as_ref().unwrap();
             return &p.eds[p.focus.unwrap_or(5)];
-        }
-        if self.tab == 0 && self.file_view == 3 {
-            return match self.fd_field { 0 => &self.fd_term, 2 => &self.fd_repl, _ => &self.fd_glob };
         }
         if let Some(d) = &self.macro_dlg {
             return d.editor_ref();

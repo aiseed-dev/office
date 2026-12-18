@@ -1,29 +1,28 @@
-//! **Search in a folder**, shared by writer, calc and the home page of the app.
+//! **Search in a folder**: the large dialog "Search a folder", shared by the home page and the
+//! editors of aiseed-office.
 //!
 //! What is here:
 //! - the text extractors (`extract_doc`, `extract_sheet`, `extract_any`) that give the
 //!   search the text of docx, odt, xlsx and the like;
-//! - `run` (the walk with the limits) and `peek_text` (the lines around a hit);
-//! - the drawing of the hit list and of the peek box (`hit_list`, `peek_box`);
-//! - [`FolderSearch`], a panel with its own fields that the home page of the app shows. The
-//!   editors keep their own fields (they also hold the replace), and draw with the same pieces.
+//! - `run`, the walk with the limits;
+//! - [`FolderSearchDialog`], the dialog. It is laid out like a page of web search results: a
+//!   search box at the top, a line with the counts, and one block for each file (the file name
+//!   as a link, its path under it, and a few lines with the found words in bold). The replace
+//!   in all files is revealed by the Replace toggle.
 
-use crate::search::{self, FileHits, Query, Tally};
+use crate::search::{self, FileHits, Match, Query, Tally};
 use gpui::{
-    div, prelude::*, px, App, Bounds, Context, ElementInputHandler, Entity, EntityInputHandler,
-    EventEmitter, FocusHandle, Focusable, Rgba, SharedString, Stateful, UTF16Selection, Window,
+    div, prelude::*, px, relative, App, Bounds, Context, ElementInputHandler, Entity,
+    EntityInputHandler, EventEmitter, FocusHandle, Focusable, SharedString, UTF16Selection, Window,
 };
 use typeset::Editor;
+use std::collections::HashSet;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-/// The limits of one search. The walk runs on the thread that asks, so a long folder stops here.
+/// The limits of one search. The walk runs on a background thread, and a long folder stops here.
 pub const MAX_FILES: usize = 4000;
 pub const MAX_HITS: usize = 3000;
-
-/// Where the hit rows were drawn (index of file, index of hit, x, y, w, h): for the checks
-/// that press a row by its place.
-pub type ListBox = std::rc::Rc<std::cell::RefCell<Vec<(usize, usize, f32, f32, f32, f32)>>>;
 
 /// The text of a word-processor file: docx and doc through ooxml, the rest as the folder-wide
 /// replace reads them, so that the search finds every file the replace changes.
@@ -82,17 +81,20 @@ pub fn extract_any(p: &Path) -> Option<String> {
     }
 }
 
-/// Walks the folder with the limits above. Case is ignored.
+/// Walks the folder with the limits above.
 pub fn run(
     dir: &Path,
     term: &str,
     glob: &str,
+    mode: search::Match,
+    case: bool,
     extract: &dyn Fn(&Path) -> Option<String>,
 ) -> (Vec<FileHits>, Tally) {
     let q = Query {
         term: term.to_string(),
         glob: glob.to_string(),
-        case: false,
+        case,
+        mode,
         max_files: MAX_FILES,
         max_hits: MAX_HITS,
         extract,
@@ -100,194 +102,102 @@ pub fn run(
     search::walk(dir, &q)
 }
 
-/// The lines around a hit, with line numbers. A file that cannot be read as text (a workbook)
-/// shows the line of the hit only.
-pub fn peek_text(path: &Path, line: u32, text: &str) -> String {
-    match std::fs::read_to_string(path).ok() {
-        Some(b) => {
-            let lines: Vec<&str> = b.split('\n').collect();
-            let i = (line as usize).saturating_sub(1);
-            let from = i.saturating_sub(6);
-            let to = (i + 7).min(lines.len());
-            lines[from..to]
-                .iter()
-                .enumerate()
-                .map(|(k, l)| format!("{:05} {l}", from + k + 1))
-                .collect::<Vec<_>>()
-                .join("\n")
-        }
-        None => format!("{line:05} {text}"),
-    }
-}
 
-/// The colours of the pieces below.
-#[derive(Clone, Copy)]
-pub struct Look {
-    pub fg: Rgba,
-    pub dim: Rgba,
-    /// The colour of the buttons and of a file's heading
-    pub accent: Rgba,
-    pub hover: Rgba,
-    pub edge: Rgba,
-    pub bg: Rgba,
-    pub scale: f32,
-}
-
-/// The list of hits: a heading for each file and a row for each hit. `on` is told which hit was
-/// pressed. `rec` takes the place of every row when it is given.
-pub fn hit_list<V: 'static>(
-    look: &Look,
-    hits: &[FileHits],
-    at: Option<(usize, usize)>,
-    height: Option<f32>,
-    rec: Option<ListBox>,
-    cx: &mut Context<V>,
-    on: impl Fn(&mut V, usize, usize, &mut Context<V>) + 'static,
-) -> Stateful<gpui::Div> {
-    let s = look.scale;
-    let on = std::rc::Rc::new(on);
-    let mut list = div()
-        .id("fd-list")
-        .overflow_y_scroll()
-        .p_2()
-        .rounded_sm()
-        .bg(look.bg)
-        .border_1()
-        .border_color(look.edge)
-        .flex()
-        .flex_col()
-        .gap_0p5()
-        .text_size(px(s * 12.0));
-    list = match height {
-        Some(h) => list.flex_none().h(px(s * h)),
-        None => list.flex_1().min_h(px(s * 60.0)),
-    };
-    if hits.is_empty() {
-        list = list.child(div().text_color(look.dim).child(crate::t!("nothing_searched_yet")));
-    }
-    for (fi, f) in hits.iter().enumerate() {
-        list = list.child(
-            div().mt_1().text_color(look.accent).child(SharedString::from(format!(
-                "{}   {}   {}",
-                f.path.file_name().unwrap_or_default().to_string_lossy(),
-                search::human_size(f.size),
-                f.path.parent().map(|d| d.display().to_string()).unwrap_or_default()
-            ))),
-        );
-        for (hi, h) in f.hits.iter().enumerate() {
-            let line: String = h.text.chars().take(120).collect();
-            let hover = look.hover;
-            let on = on.clone();
-            let mut row = div()
-                .id(SharedString::from(format!("fd-h-{fi}-{hi}")))
-                .relative()
-                .px_1()
-                .rounded_sm()
-                .cursor_pointer()
-                .bg(if at == Some((fi, hi)) { hover } else { gpui::rgba(0) })
-                .hover(move |x| x.bg(hover))
-                .whitespace_nowrap()
-                .overflow_hidden()
-                .child(SharedString::from(format!("{:05} {line}", h.line)))
-                .on_click(cx.listener(move |v, _, _, cx| {
-                    on(v, fi, hi, cx);
-                    cx.notify()
-                }));
-            if let Some(rec) = rec.clone() {
-                row = row.child(
-                    gpui::canvas(
-                        move |b: Bounds<gpui::Pixels>, _, _| {
-                            rec.borrow_mut().push((
-                                fi,
-                                hi,
-                                f32::from(b.origin.x),
-                                f32::from(b.origin.y),
-                                f32::from(b.size.width),
-                                f32::from(b.size.height),
-                            ));
-                        },
-                        |_, _: (), _, _| {},
-                    )
-                    .absolute()
-                    .size_full(),
-                );
-            }
-            list = list.child(row);
-        }
-    }
-    list
-}
-
-/// The box under the list: the lines around the chosen hit.
-pub fn peek_box(look: &Look, peek: &str, mono: Option<&'static str>, min_h: f32) -> Stateful<gpui::Div> {
-    let s = look.scale;
-    let b = div()
-        .id("fd-peek")
-        .flex_1()
-        .min_h(px(s * min_h))
-        .overflow_y_scroll()
-        .p_2()
-        .rounded_sm()
-        .bg(look.bg)
-        .border_1()
-        .border_color(look.edge)
-        .text_size(px(s * 12.0));
-    let b = match mono {
-        Some(f) => b.font_family(f),
-        None => b,
-    };
-    b.child(SharedString::from(if peek.is_empty() {
-        crate::t!("pick_hit_surroundings_appear").to_string()
-    } else {
-        peek.to_string()
-    }))
-}
-
-/// A press of the panel that the owner has to carry out.
+/// What the dialog asks its owner for.
 pub enum SearchEvent {
-    /// Open this file (the Load button)
-    Open(PathBuf),
+    /// Open this file; the number is the byte where the first hit is (0: the top)
+    Open(PathBuf, usize),
+    /// Show the folder picker (the answer comes back with [`FolderSearchDialog::set_dir`])
+    ChooseFolder(Option<PathBuf>),
+    /// Close the dialog
+    Close,
 }
 
-/// The search panel of the home page: two fields (the text and the file pattern), the list of
-/// hits, the Load button and the lines around the chosen hit. It searches the folder it is
-/// given with [`FolderSearch::set_dir`].
-pub struct FolderSearch {
+/// How many lines of a file are shown before "N more places".
+const SNIPPETS: usize = 3;
+
+/// The part of a long line to show: about 150 characters around the first found word.
+fn shorten(text: &str, first: Option<usize>) -> String {
+    let t = text.trim_start();
+    let lead = text.len() - t.len();
+    let chars: Vec<char> = t.chars().collect();
+    if chars.len() <= 150 {
+        return t.to_string();
+    }
+    let at = first.map(|b| t[..b.saturating_sub(lead).min(t.len())].chars().count()).unwrap_or(0);
+    let from = at.saturating_sub(40);
+    let to = (from + 150).min(chars.len());
+    let mut s = String::new();
+    if from > 0 {
+        s.push('…');
+    }
+    s.extend(&chars[from..to]);
+    if to < chars.len() {
+        s.push('…');
+    }
+    s
+}
+
+/// The large dialog "Search a folder": a search box, the counts, and one block for each file
+/// like the page of a web search. It searches the folder it is given with [`Self::set_dir`].
+pub struct FolderSearchDialog {
     pub term: Editor,
     pub glob: Editor,
-    /// 0 for the text, 1 for the file pattern
+    pub repl: Editor,
+    /// 0: the words, 1: the file pattern, 2: the replacement
     pub field: usize,
+    pub show_replace: bool,
+    /// Fuzzy (the default) or exact; the replace is always exact
+    pub mode: Match,
+    /// Upper and lower case are different (the exact search)
+    pub case: bool,
     pub dir: Option<PathBuf>,
     pub hits: Vec<FileHits>,
     pub tally: Tally,
-    pub at: Option<(usize, usize)>,
-    pub peek: String,
+    pub searched: bool,
+    pub busy: bool,
+    /// The files whose lines are all shown ("N more places" pressed)
+    pub expanded: HashSet<usize>,
+    pub plan: Option<crate::replace::Plan>,
     pub status: String,
+    /// The words of the last search, for the bold words
+    shown: crate::fuzzy::Parsed,
+    shown_opt: crate::fuzzy::Opt,
+    run_id: u64,
     focus: FocusHandle,
     want_focus: bool,
     look: Option<(crate::theme::Chrome, f32)>,
 }
 
-impl EventEmitter<SearchEvent> for FolderSearch {}
+impl EventEmitter<SearchEvent> for FolderSearchDialog {}
 
-impl Focusable for FolderSearch {
+impl Focusable for FolderSearchDialog {
     fn focus_handle(&self, _cx: &App) -> FocusHandle {
         self.focus.clone()
     }
 }
 
-impl FolderSearch {
+impl FolderSearchDialog {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        FolderSearch {
+        FolderSearchDialog {
             term: Editor::new(""),
             glob: Editor::new(""),
+            repl: Editor::new(""),
             field: 0,
+            show_replace: false,
+            mode: Match::Fuzzy,
+            case: false,
             dir: None,
             hits: Vec::new(),
             tally: Tally::default(),
-            at: None,
-            peek: String::new(),
+            searched: false,
+            busy: false,
+            expanded: HashSet::new(),
+            plan: None,
             status: String::new(),
+            shown: Default::default(),
+            shown_opt: Default::default(),
+            run_id: 0,
             focus: cx.focus_handle(),
             want_focus: true,
             look: None,
@@ -303,21 +213,42 @@ impl FolderSearch {
     pub fn set_dir(&mut self, dir: Option<&Path>) {
         if self.dir.as_deref() != dir {
             self.dir = dir.map(|d| d.to_path_buf());
-            self.hits.clear();
-            self.tally = Tally::default();
-            self.at = None;
-            self.peek.clear();
-            self.status.clear();
+            self.clear_hits();
         }
     }
 
-    /// Asks for the keyboard at the next drawing (when the panel is opened).
+    fn clear_hits(&mut self) {
+        self.hits.clear();
+        self.tally = Tally::default();
+        self.searched = false;
+        self.expanded.clear();
+        self.plan = None;
+        self.status.clear();
+    }
+
+    /// Asks for the keyboard at the next drawing (when the dialog is opened).
     pub fn want_focus(&mut self) {
         self.want_focus = true;
     }
 
-    /// Searches the folder for the text, on this thread, with the limits of [`run`].
-    pub fn search(&mut self) {
+    /// Switches the replace fields on or off. The replace finds the text exactly, so the
+    /// fuzzy search is switched to the exact one while it is shown.
+    pub fn toggle_replace(&mut self) {
+        self.show_replace = !self.show_replace;
+        self.plan = None;
+        if self.show_replace {
+            // The list was made by the other kind of search
+            if self.mode != Match::Exact {
+                self.mode = Match::Exact;
+                self.clear_hits();
+            }
+        } else if self.field == 2 {
+            self.field = 0;
+        }
+    }
+
+    /// Searches the folder for the words on a background thread, with the limits of [`run`].
+    pub fn search(&mut self, cx: &mut Context<Self>) {
         let Some(dir) = self.dir.clone() else {
             self.status = crate::t!("choose_folder_search").into();
             return;
@@ -327,54 +258,132 @@ impl FolderSearch {
             self.status = crate::t!("search_text_empty").into();
             return;
         }
-        self.at = None;
-        self.peek.clear();
-        let (hits, tally) = run(&dir, &term, self.glob.text(), &extract_any);
-        self.hits = hits;
-        self.tally = tally;
-        self.status = search::tally_message(&tally);
+        self.plan = None;
+        self.expanded.clear();
+        self.status.clear();
+        self.busy = true;
+        self.run_id += 1;
+        let id = self.run_id;
+        let (glob, mode, case) = (self.glob.text().to_string(), self.mode, self.case);
+        self.shown_opt = crate::fuzzy::Opt { case, smart: mode == Match::Fuzzy };
+        self.shown = crate::fuzzy::parse(&term, self.shown_opt);
+        let task = cx
+            .background_executor()
+            .spawn(async move { run(&dir, &term, &glob, mode, case, &extract_any) });
+        cx.spawn(async move |this, cx| {
+            let (hits, tally) = task.await;
+            let _ = this.update(cx, |t, cx| {
+                if t.run_id == id {
+                    t.hits = hits;
+                    t.tally = tally;
+                    t.searched = true;
+                    t.busy = false;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
-    /// Chooses a hit. Nothing is opened: the lines around it are shown.
-    pub fn choose(&mut self, fi: usize, hi: usize) {
-        let Some(f) = self.hits.get(fi) else { return };
-        let Some(h) = f.hits.get(hi) else { return };
-        self.at = Some((fi, hi));
-        self.peek = peek_text(&f.path, h.line, &h.text);
-        self.status = crate::tf!(
-            "line_load_below_opens",
-            f.path.file_name().unwrap_or_default().to_string_lossy().to_string(),
-            h.line.to_string()
-        )
-        .to_string();
+    /// The line under the search box: the counts, and the notes about files not read or the
+    /// search stopped early.
+    fn summary(&self) -> String {
+        if self.busy {
+            return crate::t!("fs_searching").to_string();
+        }
+        if !self.status.is_empty() {
+            return self.status.clone();
+        }
+        if !self.searched {
+            return String::new();
+        }
+        if self.hits.is_empty() {
+            return crate::t!("fs_no_hits").to_string();
+        }
+        let t = &self.tally;
+        let mut s = crate::tf!("fs_summary", t.matched, t.hits).to_string();
+        if t.unread > 0 {
+            s.push_str(&crate::tf!("not_read_2", t.unread));
+        }
+        if t.cut {
+            s.push_str(crate::t!("stopped_early_too_many"));
+        }
+        s
     }
 
-    /// The Load button: asks the owner to open the file of the chosen hit.
-    pub fn load(&mut self, cx: &mut Context<Self>) {
-        let Some((fi, _)) = self.at else {
-            self.status = crate::t!("pick_hit_first_load").into();
+    /// Replace all, step 1: the plan (nothing is written; the confirmation shows it).
+    pub fn replace_plan(&mut self) {
+        let Some(dir) = self.dir.clone() else {
+            self.status = crate::t!("choose_folder_search").into();
             return;
         };
-        if let Some(f) = self.hits.get(fi) {
-            cx.emit(SearchEvent::Open(f.path.clone()));
+        let term = self.term.text().to_string();
+        if term.trim().is_empty() {
+            self.status = crate::t!("search_text_empty").into();
+            return;
         }
+        // Exact and literal: the text as typed. The old formats (.doc, .xls) are only read
+        let plan = odt::replace::plan_folder(
+            &dir,
+            &term,
+            self.glob.text(),
+            self.case,
+            self.repl.text(),
+            &odt::replace::old_format_text,
+        );
+        if plan.items.is_empty() {
+            self.plan = None;
+            self.status = crate::t!("replace_nothing").into();
+            return;
+        }
+        self.status.clear();
+        self.plan = Some(plan);
+    }
+
+    /// Replace all, step 2: the write, after the confirm button.
+    pub fn replace_apply(&mut self) {
+        let Some(plan) = self.plan.take() else { return };
+        let r = odt::replace::apply_plan(&plan);
+        let places: usize = r.done.iter().map(|d| d.1).sum();
+        let mut msg = crate::tf!("replace_done", r.done.len(), places).to_string();
+        if !r.failed.is_empty() {
+            msg.push_str(". ");
+            msg.push_str(&crate::tf!("replace_failed", r.failed.len()));
+        }
+        // The list showed the old text
+        self.hits.clear();
+        self.searched = false;
+        self.status = msg;
     }
 
     fn editor_of(&mut self) -> &mut Editor {
-        if self.field == 0 { &mut self.term } else { &mut self.glob }
+        match self.field {
+            0 => &mut self.term,
+            2 => &mut self.repl,
+            _ => &mut self.glob,
+        }
+    }
+
+    fn next_field(&mut self, back: bool) {
+        let n = if self.show_replace { 3 } else { 2 };
+        self.field = if back { (self.field + n - 1) % n } else { (self.field + 1) % n };
     }
 }
 
-impl crate::HasEditor for FolderSearch {
+impl crate::HasEditor for FolderSearchDialog {
     fn editor(&mut self) -> &mut Editor {
         self.editor_of()
     }
     fn editor_ref(&self) -> &Editor {
-        if self.field == 0 { &self.term } else { &self.glob }
+        match self.field {
+            0 => &self.term,
+            2 => &self.repl,
+            _ => &self.glob,
+        }
     }
 }
 
-impl EntityInputHandler for FolderSearch {
+impl EntityInputHandler for FolderSearchDialog {
     fn text_for_range(
         &mut self,
         r: Range<usize>,
@@ -416,10 +425,10 @@ impl EntityInputHandler for FolderSearch {
     }
 }
 
-/// Hands the keyboard and the IME to the panel while it has the focus (an element that draws
+/// Hands the keyboard and the IME to the dialog while it has the focus (an element that draws
 /// nothing; the platform needs it in the paint of the window).
 struct Sink {
-    view: Entity<FolderSearch>,
+    view: Entity<FolderSearchDialog>,
 }
 
 impl IntoElement for Sink {
@@ -468,14 +477,13 @@ impl gpui::Element for Sink {
     }
 }
 
-impl gpui::Render for FolderSearch {
+impl gpui::Render for FolderSearchDialog {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if std::mem::take(&mut self.want_focus) {
             window.focus(&self.focus, cx);
         }
         let Some((c, s)) = self.look else { return div().into_any_element() };
-        let look = Look { fg: c.text, dim: c.text2, accent: c.primary, hover: c.hover, edge: c.control_border, bg: c.toolbar, scale: s };
-        let field = |this: &Self, i: usize, ed: &Editor, grow: bool, ph: &'static str| {
+        let field = |this: &Self, i: usize, ed: &Editor, big: bool, ph: String, w: Option<f32>, cx: &mut Context<Self>| {
             let mut t = ed.text().to_string();
             if this.field == i && this.focus.is_focused(window) {
                 let at = ed.cursor().min(t.len());
@@ -483,30 +491,32 @@ impl gpui::Render for FolderSearch {
             }
             let shown = t.is_empty();
             div()
-                .id(SharedString::from(format!("fds-{i}")))
-                .when(grow, |d| d.flex_1().min_w(px(0.0)))
-                .when(!grow, |d| d.w(px(s * 90.0)).flex_none())
-                .px_2()
-                .py_1()
-                .rounded_sm()
+                .id(SharedString::from(format!("fsd-f{i}")))
+                .when(w.is_none(), |d| d.flex_1().min_w(px(0.0)))
+                .when(w.is_some(), |d| d.w(px(s * w.unwrap_or(0.0))).flex_none())
+                .h(px(s * if big { 40.0 } else { 28.0 }))
+                .flex()
+                .items_center()
+                .px(px(s * if big { 16.0 } else { 8.0 }))
+                .rounded(px(s * if big { 20.0 } else { 3.0 }))
                 .cursor_text()
                 .border_1()
                 .border_color(if this.field == i { c.input_focus } else { c.control_border })
                 .bg(c.paper)
                 .text_color(if shown { c.text3 } else { c.text })
-                .text_size(px(s * 12.5))
+                .text_size(px(s * if big { 15.0 } else { 12.5 }))
                 .whitespace_nowrap()
                 .overflow_hidden()
-                .child(SharedString::from(if shown { ph.to_string() } else { t }))
+                .child(SharedString::from(if shown { ph } else { t }))
                 .on_click(cx.listener(move |t, _, window, cx| {
                     t.field = i;
                     window.focus(&t.focus, cx);
                     cx.notify()
                 }))
         };
-        let push = |id: &'static str, label: SharedString| {
-            let hover = look.hover;
-            div()
+        let push = |id: &'static str, label: SharedString, primary: bool| {
+            let hover = c.hover;
+            let d = div()
                 .id(id)
                 .flex_none()
                 .px_3()
@@ -514,22 +524,316 @@ impl gpui::Render for FolderSearch {
                 .rounded_sm()
                 .cursor_pointer()
                 .border_1()
-                .border_color(look.accent)
-                .text_color(look.accent)
+                .border_color(c.primary)
+                .text_size(px(s * 12.0));
+            if primary {
+                let ph = c.primary_hover;
+                d.bg(c.primary).text_color(gpui::rgb(0xffffff)).hover(move |x| x.bg(ph)).child(label)
+            } else {
+                d.text_color(c.primary).hover(move |x| x.bg(hover)).child(label)
+            }
+        };
+        // A choice shown as a small round mark and its label
+        let choice = |id: &'static str, label: SharedString, on: bool, enabled: bool| {
+            let hover = c.hover;
+            div()
+                .id(id)
+                .flex_none()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(s * 5.0))
+                .px(px(s * 6.0))
+                .py(px(s * 3.0))
+                .rounded_sm()
                 .text_size(px(s * 12.0))
-                .hover(move |x| x.bg(hover))
+                .text_color(if enabled { c.text } else { c.text3 })
+                .when(enabled, |d| d.cursor_pointer().hover(move |x| x.bg(hover)))
+                .child(
+                    div()
+                        .w(px(s * 12.0))
+                        .h(px(s * 12.0))
+                        .rounded_full()
+                        .border_1()
+                        .border_color(if enabled { c.primary } else { c.control_border })
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(div().when(on, |d| {
+                            d.w(px(s * 6.0)).h(px(s * 6.0)).rounded_full().bg(if enabled { c.primary } else { c.text3 })
+                        })),
+                )
                 .child(label)
         };
-        let folder_note = match &self.dir {
-            Some(d) => crate::tf!("folder_2", d.display()).to_string(),
-            None => crate::t!("no_folder_chosen_yet").to_string(),
+        let dir_line = match &self.dir {
+            Some(d) => crate::tf!("fs_folder_line", d.display()).to_string(),
+            None => crate::t!("fs_no_folder").to_string(),
         };
-        let f0 = field(self, 0, &self.term, true, crate::t!("side_find"));
-        let f1 = field(self, 1, &self.glob, false, "*.docx");
-        let list = hit_list(&look, &self.hits, self.at, None, None, cx, |t: &mut FolderSearch, fi, hi, _| t.choose(fi, hi));
+        let exact = self.mode == Match::Exact;
+        let summary = self.summary();
+
+        // ---- the results ----
+        let body = if let Some(plan) = self.plan.clone() {
+            crate::filemenu::replace_confirm(
+                &crate::filemenu::ConfirmLook {
+                    fg: c.text, dim: c.text2, accent: c.primary, hover: c.hover,
+                    edge: c.control_border, bg: c.paper, scale: s,
+                },
+                &plan,
+                cx,
+                |t: &mut FolderSearchDialog, _cx| t.replace_apply(),
+                |t: &mut FolderSearchDialog, _cx| t.plan = None,
+            )
+            .into_any_element()
+        } else {
+            let dir = self.dir.clone().unwrap_or_default();
+            let mut list = div()
+                .id("fsd-list")
+                .flex_1()
+                .min_h(px(0.0))
+                .overflow_y_scroll()
+                .rounded_sm()
+                .bg(c.paper)
+                .border_1()
+                .border_color(c.control_border)
+                .px(px(s * 16.0))
+                .py(px(s * 10.0))
+                .flex()
+                .flex_col()
+                .gap(px(s * 14.0));
+            if self.hits.is_empty() && !self.busy {
+                let note = if self.searched { crate::t!("fs_no_hits") } else { crate::t!("nothing_searched_yet") };
+                list = list.child(div().text_size(px(s * 13.0)).text_color(c.text2).child(note));
+            }
+            let mut near_head = false;
+            for (fi, f) in self.hits.iter().enumerate() {
+                if f.near && !near_head {
+                    near_head = true;
+                    list = list.child(
+                        div()
+                            .text_size(px(s * 12.0))
+                            .text_color(c.text2)
+                            .border_b_1()
+                            .border_color(c.divider)
+                            .pb(px(s * 4.0))
+                            .child(crate::t!("fs_near_head")),
+                    );
+                }
+                let name = f.path.file_name().unwrap_or_default().to_string_lossy().to_string();
+                // The folder of the file, relative to the searched folder (its own name at the top)
+                let rel = match f.path.parent().and_then(|p| p.strip_prefix(&dir).ok()) {
+                    Some(r) if !r.as_os_str().is_empty() => r.display().to_string(),
+                    _ => dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
+                };
+                let first_at = f.hits.first().map_or(0, |h| h.at);
+                let path = f.path.clone();
+                let hover = c.hover;
+                let mut block = div().flex().flex_col().gap(px(s * 2.0)).child(
+                    div()
+                        .id(SharedString::from(format!("fsd-t-{fi}")))
+                        .self_start()
+                        .cursor_pointer()
+                        .text_size(px(s * 16.0))
+                        .text_color(c.primary)
+                        .hover(|x| x.underline())
+                        .child(SharedString::from(name))
+                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(SearchEvent::Open(path.clone(), first_at)))),
+                );
+                block = block.child(
+                    div()
+                        .text_size(px(s * 11.0))
+                        .text_color(c.text3)
+                        .whitespace_nowrap()
+                        .overflow_hidden()
+                        .child(SharedString::from(format!("{rel}   {}", search::human_size(f.size)))),
+                );
+                let all = self.expanded.contains(&fi);
+                let shown_n = if all { f.hits.len() } else { f.hits.len().min(SNIPPETS) };
+                for (hi, h) in f.hits.iter().take(shown_n).enumerate() {
+                    let ranges = crate::fuzzy::highlights(h.text.trim_start(), &self.shown, self.shown_opt);
+                    let first = ranges.first().map(|r| r.start);
+                    let text = shorten(&h.text, first.map(|b| b + (h.text.len() - h.text.trim_start().len())));
+                    let hl = crate::fuzzy::highlights(&text, &self.shown, self.shown_opt);
+                    let style = gpui::HighlightStyle {
+                        font_weight: Some(gpui::FontWeight::BOLD),
+                        color: Some(c.text.into()),
+                        ..Default::default()
+                    };
+                    let (path, at) = (f.path.clone(), h.at);
+                    let styled = gpui::StyledText::new(SharedString::from(text))
+                        .with_highlights(hl.into_iter().map(|r| (r, style)));
+                    block = block.child(
+                        div()
+                            .id(SharedString::from(format!("fsd-h-{fi}-{hi}")))
+                            .cursor_pointer()
+                            .rounded_sm()
+                            .px(px(s * 2.0))
+                            .text_size(px(s * 12.5))
+                            .text_color(c.text2)
+                            .hover(move |x| x.bg(hover))
+                            .child(styled)
+                            .on_click(cx.listener(move |_, _, _, cx| cx.emit(SearchEvent::Open(path.clone(), at)))),
+                    );
+                }
+                if f.hits.len() > SNIPPETS {
+                    let label: SharedString = if all {
+                        crate::t!("fs_fewer").into()
+                    } else {
+                        crate::tf!("fs_more_hits", f.hits.len() - SNIPPETS).into()
+                    };
+                    block = block.child(
+                        div()
+                            .id(SharedString::from(format!("fsd-more-{fi}")))
+                            .self_start()
+                            .cursor_pointer()
+                            .text_size(px(s * 12.0))
+                            .text_color(c.primary)
+                            .hover(|x| x.underline())
+                            .child(label)
+                            .on_click(cx.listener(move |t, _, _, cx| {
+                                if !t.expanded.remove(&fi) {
+                                    t.expanded.insert(fi);
+                                }
+                                cx.notify()
+                            })),
+                    );
+                }
+                list = list.child(block);
+            }
+            list.into_any_element()
+        };
+
+        let mut card = div()
+            .id("fsd-card")
+            .w(relative(0.8))
+            .h(relative(0.8))
+            .min_w(px(s * 560.0))
+            .bg(c.toolbar)
+            .rounded(px(s * 6.0))
+            .border_1()
+            .border_color(c.border)
+            .shadow_lg()
+            .p(px(s * 20.0))
+            .flex()
+            .flex_col()
+            .gap(px(s * 10.0))
+            .text_color(c.text)
+            // A press inside the card does not reach the page under it
+            .on_click(|_, _, _| {})
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(px(s * 18.0))
+                            .font_weight(gpui::FontWeight::BOLD)
+                            .child(crate::t!("search_folder")),
+                    )
+                    .child(push("fsd-close", crate::t!("close").into(), false).on_click(cx.listener(|_, _, _, cx| {
+                        cx.emit(SearchEvent::Close)
+                    }))),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(s * 8.0))
+                    .child(field(self, 0, &self.term, true, crate::t!("fs_search_ph").to_string(), None, cx))
+                    .child(push("fsd-go", crate::t!("search_enter").into(), true).on_click(cx.listener(|t, _, _, cx| {
+                        t.search(cx);
+                        cx.notify()
+                    }))),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(s * 8.0))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .text_size(px(s * 11.5))
+                            .text_color(c.text2)
+                            .whitespace_nowrap()
+                            .overflow_hidden()
+                            .child(SharedString::from(dir_line)),
+                    )
+                    .child(push("fsd-dir", crate::t!("fs_pick_folder").into(), false).on_click(cx.listener(|t, _, _, cx| {
+                        cx.emit(SearchEvent::ChooseFolder(t.dir.clone()))
+                    }))),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(px(s * 8.0))
+                    .child(choice("fsd-fuzzy", crate::t!("fs_fuzzy").into(), !exact, !self.show_replace).on_click(
+                        cx.listener(|t, _, _, cx| {
+                            if !t.show_replace {
+                                t.mode = Match::Fuzzy;
+                            }
+                            cx.notify()
+                        }),
+                    ))
+                    .child(choice("fsd-exact", crate::t!("fs_exact").into(), exact, !self.show_replace).on_click(
+                        cx.listener(|t, _, _, cx| {
+                            if !t.show_replace {
+                                t.mode = Match::Exact;
+                            }
+                            cx.notify()
+                        }),
+                    ))
+                    .child(choice("fsd-case", crate::t!("fs_case").into(), self.case, exact).on_click(cx.listener(
+                        |t, _, _, cx| {
+                            if t.mode == Match::Exact {
+                                t.case = !t.case;
+                            }
+                            cx.notify()
+                        },
+                    )))
+                    .child(div().flex_1())
+                    .child(field(self, 1, &self.glob, false, "*.docx".to_string(), Some(120.0), cx))
+                    .child(choice("fsd-repl-toggle", crate::t!("fs_replace_toggle").into(), self.show_replace, true).on_click(
+                        cx.listener(|t, _, _, cx| {
+                            t.toggle_replace();
+                            cx.notify()
+                        }),
+                    )),
+            );
+        if self.show_replace {
+            card = card
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(s * 8.0))
+                        .child(field(self, 2, &self.repl, false, crate::t!("replace_with_ph").to_string(), None, cx))
+                        .child(push("fsd-replace", crate::t!("replace_all_files").into(), false).on_click(
+                            cx.listener(|t, _, _, cx| {
+                                t.replace_plan();
+                                cx.notify()
+                            }),
+                        )),
+                )
+                .child(div().text_size(px(s * 11.0)).text_color(c.text2).child(crate::t!("fs_replace_exact")));
+        }
+        card = card
+            .child(div().text_size(px(s * 12.5)).text_color(c.text2).child(SharedString::from(summary)))
+            .child(body);
+
         div()
-            .id("home-search-panel")
-            .relative()
+            .id("fsd-root")
+            .absolute()
+            .inset_0()
+            .occlude()
             .key_context("jo_doc")
             .track_focus(&self.focus)
             .on_action(cx.listener(|t, _: &crate::Backspace, _, cx| {
@@ -577,41 +881,39 @@ impl gpui::Render for FolderSearch {
                 cx.notify();
             }))
             .on_action(cx.listener(|t, _: &crate::Tab, _, cx| {
-                t.field = 1 - t.field;
+                t.next_field(false);
                 cx.notify();
             }))
             .on_action(cx.listener(|t, _: &crate::ShiftTab, _, cx| {
-                t.field = 1 - t.field;
+                t.next_field(true);
                 cx.notify();
             }))
             .on_action(cx.listener(|t, _: &crate::Enter, _, cx| {
-                t.search();
+                t.search(cx);
                 cx.notify();
             }))
-            .flex_none()
-            .w(px(s * 340.0))
-            .h_full()
-            .bg(c.pane)
-            .p(px(s * 8.0))
+            .on_action(cx.listener(|_, _: &crate::Cancel, _, cx| cx.emit(SearchEvent::Close)))
             .flex()
-            .flex_col()
-            .gap(px(s * 6.0))
-            .text_color(c.text)
-            .child(div().text_size(px(s * 12.5)).font_weight(gpui::FontWeight::BOLD).child(crate::t!("search_folder")))
-            .child(div().flex().flex_row().gap(px(s * 6.0)).child(f0).child(f1))
-            .child(push("fds-go", crate::t!("search_enter").into()).on_click(cx.listener(|t, _, _, cx| {
-                t.search();
-                cx.notify()
-            })))
-            .child(div().text_size(px(s * 11.0)).text_color(c.text2).whitespace_nowrap().overflow_hidden().child(SharedString::from(folder_note)))
-            .child(div().text_size(px(s * 11.0)).text_color(c.text2).child(SharedString::from(self.status.clone())))
-            .child(list)
-            .child(div().flex().flex_row().items_center().gap_2().child(push("fds-load", crate::t!("load").into()).on_click(cx.listener(|t, _, _, cx| {
-                t.load(cx);
-                cx.notify()
-            }))))
-            .child(peek_box(&look, &self.peek, None, 80.0))
+            .items_center()
+            .justify_center()
+            .bg(gpui::rgba(0x00000066))
+            .child(card)
             .child(Sink { view: cx.entity() })
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_line_is_cut_around_the_found_word() {
+        let t = format!("{}注文書{}", "あ".repeat(100), "い".repeat(100));
+        let at = t.find("注文書").unwrap();
+        let s = shorten(&t, Some(at));
+        assert!(s.starts_with('…') && s.contains("注文書"), "{s}");
+        assert!(s.chars().count() <= 152);
+        assert_eq!(shorten("  短い", None), "短い");
     }
 }

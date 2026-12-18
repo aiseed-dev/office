@@ -19,6 +19,9 @@ impl ui::filemenu::FileScreen for Writer {
     fn opened(&self) -> Option<std::path::PathBuf> {
         self.path.clone()
     }
+    fn ask_folder_search(&mut self) {
+        self.folder_search_request = true;
+    }
     fn new_file(&mut self) -> bool {
         self.new_doc()
     }
@@ -1735,8 +1738,9 @@ impl Writer {
             // **フォルダを開き直す**(2026-08-25 発注者)。綴りはフォルダなので、仕事を替えるとは
             // フォルダを替えることです
             I::new("f-folder", ui::t!("open_folder")).gap(),
+            // Opens the large dialog of the app, right below "Open folder"
+            I::new("f-find", ui::t!("search_folder")),
             I::new("f-url", ui::t!("open_url")),
-            I::new("f-find", ui::t!("search_folder")).on(self.file_view == 3),
             // **前に落ちた跡から開き直す**(2026-08-21 の B-3)。控えが無いときは灰色
             {
                 let i = I::new("f-recover", ui::t!("recover")).on(self.file_view == 4);

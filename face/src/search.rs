@@ -28,6 +28,8 @@ pub struct Hit {
     pub text: String,
     /// 本文の頭からのバイト位置(開いた後にそこへ飛ぶために使う)
     pub at: usize,
+    /// A near match (okurigana put in or left out): only with [`Query::fuzzy`]
+    pub near: bool,
 }
 
 /// 1つのファイルの当たり。
@@ -39,6 +41,8 @@ pub struct FileHits {
     /// 最終更新(表示は呼ぶ側)
     pub mtime: Option<std::time::SystemTime>,
     pub hits: Vec<Hit>,
+    /// Some word of the query matched in this file only as a near match
+    pub near: bool,
 }
 
 /// 探した結果の勘定。**打ち切りを隠さない**ための数
@@ -58,6 +62,18 @@ pub struct Tally {
     pub cut: bool,
 }
 
+/// How the search term is read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Match {
+    /// The whole term is one literal text (the replace in all files)
+    Literal,
+    /// Words (`a b`), `"phrase"` and `-word`; the characters as they are (the case option applies)
+    Exact,
+    /// The same words, with width, kana and hyphen differences ignored, near matches counted,
+    /// and the files ranked (see [`crate::fuzzy`])
+    Fuzzy,
+}
+
 /// 探し方。
 pub struct Query<'a> {
     /// 探す字。空なら何もしない
@@ -66,6 +82,8 @@ pub struct Query<'a> {
     pub glob: String,
     /// 大文字と小文字を区別する
     pub case: bool,
+    /// How `term` is read. The replace uses `Literal`.
+    pub mode: Match,
     /// 見るファイルの上限
     pub max_files: usize,
     /// 当たりの上限
@@ -82,6 +100,7 @@ impl<'a> Query<'a> {
             term: term.to_string(),
             glob: String::new(),
             case: false,
+            mode: Match::Literal,
             max_files: 2000,
             max_hits: 2000,
             extract: &|_| None,
@@ -217,12 +236,19 @@ pub fn walk(root: &Path, q: &Query) -> (Vec<FileHits>, Tally) {
     if q.term.is_empty() {
         return (out, t);
     }
+    let opt = crate::fuzzy::Opt { case: q.case, smart: q.mode == Match::Fuzzy };
+    let parsed = (q.mode != Match::Literal).then(|| crate::fuzzy::parse(&q.term, opt));
+    if parsed.as_ref().is_some_and(|p| p.words.is_empty()) {
+        return (out, t);
+    }
+    // How a file ranks (fuzzy only): near last, the name first, all words together, then the hits
+    let mut keys: Vec<(bool, bool, u8)> = Vec::new();
     let (files, unread) = files_in(root);
     t.unread += unread;
     for p in files {
         if t.looked >= q.max_files || t.hits >= q.max_hits {
             t.cut = true;
-            return (out, t);
+            break;
         }
         let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         if !matches_glob(&name, &q.glob) {
@@ -241,18 +267,46 @@ pub fn walk(root: &Path, q: &Query) -> (Vec<FileHits>, Tally) {
         let md = std::fs::metadata(&p).ok();
         t.looked += 1;
         t.bytes += md.as_ref().map(|m| m.len()).unwrap_or(0);
-        let hits = find_in(&body, &q.term, q.case, q.max_hits - t.hits);
-        if hits.is_empty() {
+        let (hits, near, key) = match &parsed {
+            None => (find_in(&body, &q.term, q.case, q.max_hits - t.hits), false, (false, false, 0)),
+            Some(ps) => {
+                let a = crate::fuzzy::search_body(&body, ps, opt, q.max_hits - t.hits);
+                if a.excluded {
+                    continue;
+                }
+                let by_name = crate::fuzzy::name_has_all(&name, ps, opt);
+                match a.found {
+                    Some(f) => (f.hits, f.near, (f.near, by_name, f.together)),
+                    // A file whose name holds all the words is listed without a line
+                    None if by_name => (Vec::new(), false, (false, true, 0)),
+                    None => continue,
+                }
+            }
+        };
+        if hits.is_empty() && parsed.is_none() {
             continue;
         }
         t.matched += 1;
         t.hits += hits.len();
+        keys.push(key);
         out.push(FileHits {
             path: p,
             size: md.as_ref().map(|m| m.len()).unwrap_or(0),
             mtime: md.and_then(|m| m.modified().ok()),
             hits,
+            near,
         });
+    }
+    if parsed.is_some() {
+        let mut both: Vec<(FileHits, (bool, bool, u8))> = out.into_iter().zip(keys).collect();
+        both.sort_by(|(a, ka), (b, kb)| {
+            ka.0.cmp(&kb.0)
+                .then(kb.1.cmp(&ka.1))
+                .then(kb.2.cmp(&ka.2))
+                .then(b.hits.len().cmp(&a.hits.len()))
+                .then(b.mtime.cmp(&a.mtime))
+        });
+        out = both.into_iter().map(|x| x.0).collect();
     }
     (out, t)
 }
@@ -288,6 +342,7 @@ pub fn find_in(body: &str, term: &str, case: bool, cap: usize) -> Vec<Hit> {
                 line: i as u32 + 1,
                 text: line.to_string(),
                 at: at + k.min(line.len()),
+                near: false,
             });
             if out.len() >= cap {
                 break;
@@ -385,6 +440,7 @@ mod tests {
             term: "unstructured".into(),
             glob: String::new(),
             case: false,
+            mode: Match::Literal,
             max_files: 100,
             max_hits: 100,
             extract: &f,
@@ -394,6 +450,31 @@ mod tests {
             v.iter().any(|x| x.path.to_string_lossy().ends_with("五.docx")),
             "呼ぶ側の中身が使われていない"
         );
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_word_search_ranks_files_and_marks_near_ones_last() {
+        let d = std::env::temp_dir().join(format!("owsearch-{}-rank", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("a.txt"), "見積り書の控え\n").unwrap();
+        std::fs::write(d.join("b.txt"), "見積書\n納期\n").unwrap();
+        std::fs::write(d.join("見積書.txt"), "メモ\n").unwrap();
+        std::fs::write(d.join("c.txt"), "見積書 納期 下書き\n").unwrap();
+        let mut q = Query::plain("見積書 -下書き");
+        q.mode = Match::Fuzzy;
+        let (v, t) = walk(&d, &q);
+        let names: Vec<String> =
+            v.iter().map(|f| f.path.file_name().unwrap().to_string_lossy().to_string()).collect();
+        // The name first, then the exact file, then the near one; c.txt is left out
+        assert_eq!(names, vec!["見積書.txt", "b.txt", "a.txt"], "{names:?}");
+        assert!(v[2].near && v[2].hits[0].near && !v[1].near);
+        assert_eq!(t.matched, 3);
+        // The exact search does not find the near one
+        q.mode = Match::Exact;
+        let (v, _) = walk(&d, &q);
+        assert_eq!(v.len(), 2);
         let _ = std::fs::remove_dir_all(&d);
     }
 

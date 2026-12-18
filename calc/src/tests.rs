@@ -8445,61 +8445,6 @@ mod web_export_tests {
         });
     }
 
-    /// Replace all in the folder: the plan first (nothing written), then the write
-    #[gpui::test]
-    fn replaces_in_a_folder_after_the_plan(cx: &mut gpui::TestAppContext) {
-        let dir = std::env::temp_dir().join(format!("calc-replace-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("a.csv"), "単価,100\n単価,200\n").unwrap();
-        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
-        c.update(cx, |this, _cx| {
-            this.fd_dir = Some(dir.clone());
-            this.fd_term = Editor::new("単価");
-            this.fd_repl = Editor::new("価格");
-            this.replace_plan();
-            assert_eq!(this.fd_plan.as_ref().map(|p| (p.files(), p.places())), Some((1, 2)));
-            assert_eq!(std::fs::read_to_string(dir.join("a.csv")).unwrap(), "単価,100\n単価,200\n");
-            this.replace_apply();
-            assert_eq!(std::fs::read_to_string(dir.join("a.csv")).unwrap(), "価格,100\n価格,200\n");
-        });
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// **フォルダから探す**(2026-08-17 発注者。SFIND の写真)。
-    /// xlsx の中身も串刺しで探せ、選んでも開かない
-    #[gpui::test]
-    fn finds_and_loads_from_a_folder(cx: &mut gpui::TestAppContext) {
-        let dir = std::env::temp_dir().join(format!("calc-find-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("覚え.txt"), "あ\n単価 の見直し\n").unwrap();
-        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
-        c.update(cx, |this, cx| {
-            this.fd_dir = Some(dir.clone());
-            this.fd_term = Editor::new("単価");
-            this.find_in_folder();
-            assert_eq!(this.fd_hits.len(), 1, "当たらない: {}", this.status);
-            assert_eq!(this.fd_hits[0].hits[0].line, 2);
-
-            // 選んでも開かない
-            let before = this.path.clone();
-            this.find_peek(0, 0);
-            assert_eq!(this.path, before, "選んだだけで開いた");
-            assert!(this.fd_peek.contains("単価"));
-
-            // **calc が開けるのは表だけ。** 素の字が当たったら、そう言う
-            this.find_load(cx);
-            assert!(this.path.is_none(), "表でないのに開いた");
-            assert!(
-                this.status.contains("calc では開けません"),
-                "断りの言葉が出ない: {}",
-                this.status
-            );
-        });
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
 }
 
 /// **ブックを `.adoc` で保存して開き直せる**(2026-08-19、エンジンの統一 4段目)。
@@ -8965,7 +8910,7 @@ mod file_menu_tests {
                 // **フォルダを開き直す**(2026-08-25)。綴りはフォルダなので、
                 // 仕事を替えるとはフォルダを替えること。前は起動時だけでした
                 "f-folder",
-                "f-recent", "f-find",
+                "f-find", "f-recent",
                 "f-save", "f-saveas", "f-print", "f-csv", "f-html",
                 // **形を選んで書き出す1つの入り口**(2026-08-25)
                 "f-export", "f-protect",
@@ -9011,10 +8956,16 @@ mod file_menu_tests {
             this.file_menu_click("f-back", cx);
             assert_eq!(this.tab, 3, "戻るが効かない");
             // 右の面を替える4つ
-            for (id, v) in [("f-info", 0u8), ("f-recent", 1), ("f-opts", 2), ("f-find", 3)] {
+            for (id, v) in [("f-info", 0u8), ("f-recent", 1), ("f-opts", 2)] {
                 this.file_menu_click(id, cx);
                 assert_eq!(this.file_view, v, "{id} で面が替わらない");
             }
+            // Search a folder leaves the page and asks the app for its large dialog
+            this.tab = 0;
+            this.prev_tab = 3;
+            this.file_menu_click("f-find", cx);
+            assert!(this.folder_search_request, "the dialog was not asked for");
+            assert_eq!(this.tab, 3, "the File page was not left");
             // 保護する は**ファイルのページの保護の面**へ(2026-08-21)。
             // 前はリボンの保護タブへ飛んでいた。文章の側はいまも飛びます
             let prev_tab = this.tab;
@@ -11203,51 +11154,6 @@ mod file_page_keys_tests {
         }
     }
 
-    /// **Keys typed in a field of the File page belong to that field alone** (2026-12-14). They
-    /// used to start a cell edit as well: the title got `*` and A1 was emptied.
-    #[gpui::test]
-    fn typing_in_a_file_page_field_does_not_touch_the_sheet(cx: &mut gpui::TestAppContext) {
-        let calc = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
-        let win = cx.add_window(|_, _| Blank);
-        let a1 = Pos::parse("A1").unwrap();
-        calc.update(cx, |this, _| {
-            this.book.sheets[0].set(a1, book::Cell::input("5"));
-            this.cursor = a1;
-            this.sync_input();
-            this.dirty = false;
-            this.tab = 0;
-            this.file_view = 3;
-            this.fd_field = 0;
-        });
-        win.update(cx, |_, window, cx| {
-            calc.update(cx, |this, cx| {
-                this.replace_text_in_range(None, "foo", window, cx);
-                this.replace_text_in_range(None, " ", window, cx);
-                this.replace_text_in_range(None, "bar", window, cx);
-                this.a_left(&ui::Left, window, cx);
-                this.a_backspace(&ui::Backspace, window, cx);
-                this.a_delete(&ui::Delete, window, cx);
-            });
-        })
-        .unwrap();
-        calc.update(cx, |this, _| {
-            assert_eq!(this.fd_term.text(), "foo b", "the text did not go to the search field");
-            assert_eq!(this.sheet().get(a1).map(|c| c.editable()).unwrap_or_default(), "5", "A1 changed");
-            assert_eq!(this.input.text(), "5", "a cell edit was started");
-            assert!(!this.dirty, "the book was marked as changed");
-            // The replacement field is the next one
-            this.fd_field = 2;
-        });
-        win.update(cx, |_, window, cx| {
-            calc.update(cx, |this, cx| this.replace_text_in_range(None, "baz", window, cx));
-        })
-        .unwrap();
-        calc.update(cx, |this, _| {
-            assert_eq!(this.fd_repl.text(), "baz");
-            assert_eq!(this.fd_term.text(), "foo b");
-            assert!(!this.dirty);
-        });
-    }
 }
 
 /// Keystrokes go through the window's key dispatch: the same path as the socket verbs `keys`

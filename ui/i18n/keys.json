@@ -3804,19 +3804,7 @@
   "kind": "msg"
  },
  {
-  "key": "calc_cannot_open_not",
-  "kind": "msg"
- },
- {
   "key": "nothing_searched_yet",
-  "kind": "msg"
- },
- {
-  "key": "pick_hit_surroundings_appear",
-  "kind": "msg"
- },
- {
-  "key": "line_load_below_opens",
   "kind": "msg"
  },
  {
@@ -3824,27 +3812,7 @@
   "kind": "msg"
  },
  {
-  "key": "open_document_unsaved_changes",
-  "kind": "msg"
- },
- {
   "key": "search_folder",
-  "kind": "msg"
- },
- {
-  "key": "folder_2",
-  "kind": "msg"
- },
- {
-  "key": "no_folder_chosen_yet",
-  "kind": "msg"
- },
- {
-  "key": "choose_folder",
-  "kind": "msg"
- },
- {
-  "key": "pick_hit_first_load",
   "kind": "msg"
  },
  {
@@ -3857,14 +3825,6 @@
  },
  {
   "key": "search_text_empty",
-  "kind": "msg"
- },
- {
-  "key": "load",
-  "kind": "msg"
- },
- {
-  "key": "opens_document_chosen_hit",
   "kind": "msg"
  },
  {
@@ -13161,6 +13121,66 @@
  },
  {
   "key": "home_blank_doc",
+  "kind": "msg"
+ },
+ {
+  "key": "fs_summary",
+  "kind": "msg"
+ },
+ {
+  "key": "fs_more_hits",
+  "kind": "msg"
+ },
+ {
+  "key": "fs_fewer",
+  "kind": "msg"
+ },
+ {
+  "key": "fs_replace_toggle",
+  "kind": "msg"
+ },
+ {
+  "key": "fs_search_ph",
+  "kind": "msg"
+ },
+ {
+  "key": "fs_no_hits",
+  "kind": "msg"
+ },
+ {
+  "key": "fs_searching",
+  "kind": "msg"
+ },
+ {
+  "key": "fs_folder_line",
+  "kind": "msg"
+ },
+ {
+  "key": "fs_no_folder",
+  "kind": "msg"
+ },
+ {
+  "key": "fs_pick_folder",
+  "kind": "msg"
+ },
+ {
+  "key": "fs_near_head",
+  "kind": "msg"
+ },
+ {
+  "key": "fs_fuzzy",
+  "kind": "msg"
+ },
+ {
+  "key": "fs_exact",
+  "kind": "msg"
+ },
+ {
+  "key": "fs_case",
+  "kind": "msg"
+ },
+ {
+  "key": "fs_replace_exact",
   "kind": "msg"
  }
 ]
