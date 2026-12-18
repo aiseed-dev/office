@@ -173,7 +173,7 @@ def 大文字にする(段落):
 |image:../../face/icons/inssymbol.svg[,16,16] Insert symbol |link:commands/挿入/記号を挿入.adoc[記号を挿入] |✍ |r.text += '※'(字をそのまま打つ) |— |—
 |image:../../face/icons/controls.svg[,16,16] Insert content controls |link:commands/挿入/コンテンツコントロールの挿入.adoc[コンテンツコントロールの挿入] |✅ |mcp.doc_fields() |— |—
 |image:../../face/icons/add-pivot.svg[,16,16] Insert Pivot Table |link:commands/挿入/ピボットテーブルを挿入.adoc[ピボットテーブルを挿入] | |— |— |ws.add_pivot(…)
-|image:../../face/icons/instable.svg[,16,16] Large table |link:commands/シート見出しの右クリック/大きな表.adoc[大きな表]・link:commands/挿入/大きな表.adoc[挿入] |✅ |ws.write_df(df, large_table=True) / ws.to_large_table() |— |—
+|image:../../face/icons/instable.svg[,16,16] Large table |link:commands/シート見出しの右クリック/大きな表.adoc[大きな表]・link:commands/挿入/大きな表.adoc[挿入] |✅ |s.write_df(df, large_table=True) / s.to_large_table() |— |—
 |image:../../face/icons/inscheckbox.svg[,16,16] Checkbox |link:commands/フォーム/チェックボックス.adoc[チェックボックス]・link:commands/挿入/チェックボックス.adoc[挿入] | |— |— |—
 |image:../../face/icons/insrecommend.svg[,16,16] Insert recommended chart |link:commands/挿入/推奨チャートを挿入.adoc[推奨チャートを挿入] |✍ |s.values() を polars に渡して選ぶ |— |—
 |image:../../face/icons/inssparkline.svg[,16,16] Insert sparkline |link:commands/挿入/スパークラインを挿入する.adoc[スパークラインを挿入する] | |— |— |—
@@ -495,7 +495,7 @@ def 大文字にする(段落):
 |Hidden |link:commands/シート見出しの右クリック/非表示.adoc[非表示] | |— |— |ws.sheet_state
 |Protect |link:commands/シート見出しの右クリック/保護する.adoc[保護する]・link:commands/ファイル/保護する.adoc[ファイル] |✅ |*ファイルと同じ* — s.protect() |— |ws.protection.sheet = True
 |Tab colour |link:commands/シート見出しの右クリック/シート見出しの色.adoc[シート見出しの色] | |— |— |ws.sheet_properties.tabColor
-|Large table |link:commands/シート見出しの右クリック/大きな表.adoc[大きな表]・link:commands/挿入/大きな表.adoc[挿入] |✅ |*挿入と同じ* — ws.to_large_table() / ws.large_table_file / ws.to_cells() |— |—
+|Large table |link:commands/シート見出しの右クリック/大きな表.adoc[大きな表]・link:commands/挿入/大きな表.adoc[挿入] |✅ |*挿入と同じ* — s.to_large_table() / s.large_table_file / s.to_cells() |— |—
 |===
 
 // api:taiou:end

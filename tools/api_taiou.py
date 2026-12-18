@@ -201,7 +201,7 @@ MICHI = {
     "insequation": ('', '', ''),
     "inshyperlink": ('c.hyperlink', '', 'c.hyperlink'),
     "pivot-insert": ('', '', 'ws.add_pivot(…)'),
-    "large-table": ('ws.write_df(df, large_table=True) / ws.to_large_table()', '', ''),
+    "large-table": ('s.write_df(df, large_table=True) / s.to_large_table()', '', ''),
     "pagemargins": ('d.sections[0]', 'section.left_margin', 'ws.page_margins'),
     "pageorient": ('d.sections[0]', 'section.orientation', 'ws.page_setup.orientation'),
     "pagesize": ('d.sections[0]', 'section.page_width', 'ws.page_setup.paperSize'),
@@ -642,7 +642,7 @@ HOKA = [
     ("シート見出しの右クリック", "tabm_tab_color", "", "", "ws.sheet_properties.tabColor"),
     # Large table: the same item as the Insert tab's; on a large table the menu also has the
     # file name and Convert to cells, written on the same page
-    ("シート見出しの右クリック", "large_table", "ws.to_large_table() / ws.large_table_file / ws.to_cells()", "", ""),
+    ("シート見出しの右クリック", "large_table", "s.to_large_table() / s.large_table_file / s.to_cells()", "", ""),
 ]
 
 # 文言の中の `{}`(数が入る所)を落として、名前だけにします。

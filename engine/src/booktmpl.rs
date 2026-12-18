@@ -299,10 +299,14 @@ fn collect_styles(b: &Book, t: &mut BookTheme) {
     };
 
     for sh in &b.sheets {
-        // A large table has no cells: its column formats belong to its `[.columns]` table
-        if sh.data.is_some() {
+        // A large table with a file is written as a `table::` line, and its column formats
+        // belong to its `[.columns]` table. Without a file it is written as cells, so its
+        // look is taken from those cells.
+        if sh.data.is_some() && sh.data_file.is_some() {
             continue;
         }
+        let sh = sh.expanded();
+        let sh = &*sh;
         // **横に続く同じ書式は1つの範囲にまとめます。** 縦のまとめは
         // やっていません — 表の1行が同じ書式という形が事務では多いためです
         let mut run: Option<(Pos, Pos, String)> = None;

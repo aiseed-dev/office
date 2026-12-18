@@ -180,7 +180,7 @@ package" in link:python-manual.adoc[the Python manual].
 |image:../../face/icons/inssymbol.svg[,16,16] Insert symbol |記号を挿入 |✍ |r.text += '※'(字をそのまま打つ) |— |—
 |image:../../face/icons/controls.svg[,16,16] Insert content controls |コンテンツコントロールの挿入 |✅ |mcp.doc_fields() |— |—
 |image:../../face/icons/add-pivot.svg[,16,16] Insert Pivot Table |ピボットテーブルを挿入 | |— |— |ws.add_pivot(…)
-|image:../../face/icons/instable.svg[,16,16] Large table |大きな表 |✅ |ws.write_df(df, large_table=True) / ws.to_large_table() |— |—
+|image:../../face/icons/instable.svg[,16,16] Large table |大きな表 |✅ |s.write_df(df, large_table=True) / s.to_large_table() |— |—
 |image:../../face/icons/inscheckbox.svg[,16,16] Checkbox |チェックボックス | |— |— |—
 |image:../../face/icons/insrecommend.svg[,16,16] Insert recommended chart |推奨チャートを挿入 |✍ |s.values() を polars に渡して選ぶ |— |—
 |image:../../face/icons/inssparkline.svg[,16,16] Insert sparkline |スパークラインを挿入する | |— |— |—
@@ -502,7 +502,7 @@ package" in link:python-manual.adoc[the Python manual].
 |Hidden |非表示 | |— |— |ws.sheet_state
 |Protect |保護する |✅ |*Same as File* — s.protect() |— |ws.protection.sheet = True
 |Tab colour |シート見出しの色 | |— |— |ws.sheet_properties.tabColor
-|Large table |大きな表 |✅ |*Same as Insert* — ws.to_large_table() / ws.large_table_file / ws.to_cells() |— |—
+|Large table |大きな表 |✅ |*Same as Insert* — s.to_large_table() / s.large_table_file / s.to_cells() |— |—
 |===
 
 // api:taiou:end
