@@ -475,7 +475,7 @@ def manual_link(label: str) -> str:
     For a button that has no manual page yet, the name is returned as is, with no
     link.
 
-    The path is relative to this document (`docs/ja/api-taiou.adoc`). Counting
+    The path is relative to this document (`docs/ja/api-coverage.adoc`). Counting
     from `docs` gives `ja/commands/…`, which points at `docs/ja/ja/commands/…` and
     breaks every link. That is what happened with the move to per-language folders
     on 2026-08-26.
@@ -558,8 +558,8 @@ ICON_FILE = _icon_file()
 
 MARK_S = "// api:taiou:start"
 MARK_E = "// api:taiou:end"
-SAKI = ROOT / "docs/ja/api-taiou.adoc"
-SAKI_EN = ROOT / "docs/en/api-taiou.adoc"
+SAKI = ROOT / "docs/ja/api-coverage.adoc"
+SAKI_EN = ROOT / "docs/en/api-coverage.adoc"
 
 
 def tab_layout(tabs):

@@ -4,8 +4,8 @@
     python3 tools/engine_docs_check.py           # check that everything is in place
     python3 tools/engine_docs_check.py --screen  # show where the screen words appear
 
-The list is `docs/engine-docs.txt`. **The files are not moved**, decided on 2026-08-26,
-because the PyPI page and links that are already published point at paths under docs/.
+The list is `docs/engine-docs.txt`. The files stayed in place when this list was made (2026-08-26),
+but api-coverage, docx-xlsx-differences and manuscript-manual moved in 0.15.0; stubs remain at their old paths and are not listed.
 This list is the only place that says what gets published.
 
 There are four checks.
@@ -85,7 +85,7 @@ def pypi_no_link(paths: list) -> list:
 # 一覧を消しても検査が緑のままなら、見張っていることになりません
 ENGINE_SASSHI = (
     "python-manual", "functions", "df-manual", "tutorial-word",
-    "tutorial-calc", "docx-xlsx-tono-chigai", "api-taiou", "genkou-manual",
+    "tutorial-calc", "docx-xlsx-differences", "api-coverage", "manuscript-manual",
 )
 
 

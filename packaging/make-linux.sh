@@ -55,7 +55,7 @@ find "$OUT/$NAME/share/aiseed-office/macro-binder" -name __pycache__ -type d -ex
 # **手引きは docs/ja の adoc です**(2026-09-04 に直しました)。
 # 前は `docs/calc-manual.ja.md` という**もう無い径路**を見ていて、
 # `|| true` が付いていたので**黙って手引き無しの包み**が出来ていました
-for m in calc-manual writer-manual python-manual genkou-manual; do
+for m in calc-manual writer-manual python-manual manuscript-manual; do
   cp "docs/ja/$m.adoc" "$OUT/$NAME/share/aiseed-office/"
 done
 cp LICENSE "$OUT/$NAME/"

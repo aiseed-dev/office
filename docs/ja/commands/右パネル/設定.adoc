@@ -39,4 +39,4 @@ p.align = "center"             # 段落を中央揃えに
 p.paragraph_format.line_spacing = 1.5
 ----
 
-link:../../api-taiou.adoc[対応表]の「ホーム」に、同じ名前のボタンの行があります。
+link:../../api-coverage.adoc[対応表]の「ホーム」に、同じ名前のボタンの行があります。

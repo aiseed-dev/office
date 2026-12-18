@@ -39,4 +39,4 @@ p.align = "center"             # centre the paragraph
 p.paragraph_format.line_spacing = 1.5
 ----
 
-In "Home" of link:../../api-taiou.adoc[The button-to-API table], there are rows for the buttons with the same names.
+In "Home" of link:../../api-coverage.adoc[The button-to-API table], there are rows for the buttons with the same names.

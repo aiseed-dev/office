@@ -163,7 +163,7 @@ d[3].runs[0].font.name                  #   runs, clear …
 
 What is the same as Word and Excel, and what is deliberately not, is set
 out in
-[How this differs from docx and xlsx](https://github.com/aiseed-dev/office/blob/main/docs/en/docx-xlsx-tono-chigai.adoc).
+[How this differs from docx and xlsx](https://github.com/aiseed-dev/office/blob/main/docs/en/docx-xlsx-differences.adoc).
 Interop is proven with the originals' own eyes: openpyxl reads what this
 engine writes, **including the computed values** it cannot produce itself.
 See the [Python manual](https://github.com/aiseed-dev/office/blob/main/docs/en/python-manual.adoc)

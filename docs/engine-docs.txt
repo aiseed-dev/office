@@ -1,8 +1,10 @@
 # エンジン(PyPI の officework)と一緒に公開する文書の一覧。
 #
-# **場所は動かしません**(2026-08-26 の決め)。PyPI の頁や公開済みのリンクが
-# docs/ の径路に刺さっているためです。代わりに、この一覧に載っている物だけが
-# 「エンジンと公開する物」になります。
+# 場所は動かしませんでしたが(2026-08-26 の決め)、api-coverage・
+# docx-xlsx-differences・manuscript-manual の 3 冊だけは 0.15.0 で名前を
+# 英語にしました。公開済みのリンクが指す古い径路(api-taiou・
+# docx-xlsx-tono-chigai・genkou-manual)には、移動を知らせる短い頁を残してあり、
+# この一覧には載せません。この一覧に載っている物だけが「エンジンと公開する物」です。
 #
 # 見るのは tools/engine_docs_check.py です。この一覧の冊子は、
 # `pip install officework` だけでできることしか書きません。リボン・ボタン・
@@ -33,17 +35,17 @@ docs/en/tutorial-calc.adoc
 docs/ja/tutorial-calc.adoc
 
 # docx・xlsx との違い。openpyxl / python-docx から来る人が最初に読みます
-docs/en/docx-xlsx-tono-chigai.adoc
-docs/ja/docx-xlsx-tono-chigai.adoc
+docs/en/docx-xlsx-differences.adoc
+docs/ja/docx-xlsx-differences.adoc
 
 # 対応表。覚えている呼び方から officework の書き方を引きます
-docs/en/api-taiou.adoc
-docs/ja/api-taiou.adoc
+docs/en/api-coverage.adoc
+docs/ja/api-coverage.adoc
 
 # 原稿の手引き。「Python から4つの形で出す」の節がエンジンの側です。
 # 画面の節はアプリの側ですが、1冊で通して読む物なので分けません
-docs/en/genkou-manual.adoc
-docs/ja/genkou-manual.adoc
+docs/en/manuscript-manual.adoc
+docs/ja/manuscript-manual.adoc
 
 # 権利の表示
 LICENSE

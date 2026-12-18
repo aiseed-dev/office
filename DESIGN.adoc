@@ -4385,7 +4385,7 @@ docs/README の「三帳簿(設計・在庫・使い方)」の見取り図を取
 
 * ファイルの場所は動かしません — 台帳や pysheet-compat には PyPI の README
   など**公開済みのリンク**が刺さっています(移すと切れる)
-* 英語版が無い冊子: genkou-manual・api-taiou・docx-xlsx-tono-chigai・
+* 英語版が無い冊子: manuscript-manual・api-coverage・docx-xlsx-differences・
   commands/(169枚)。この順に揃えていきます(原稿作成ソフトが1番の
   目的なので、その冊子から)
 
@@ -5867,7 +5867,7 @@ PDF 側はまだ嘘 — 直せば両方真になる。
 マニュアル:
 
 1. **言い切りの見直し**(残りの本丸)。python-manual・calc-manual・
-   writer-manual・genkou-manual の「壊れません」「必ず」「そのまま
+   writer-manual・manuscript-manual の「壊れません」「必ず」「そのまま
    残る」「never / always」を棚卸しし、方針・実測・限定の言い方に
    直す。README・PyPI・RELEASE は済み。grep で拾って1件ずつ判断
 2. **.value の形への追随。** セルの読みが Cell 返しになった分、
@@ -7894,7 +7894,7 @@ OMML の読み書きはまだ書いていない(できてから書く)。
 . リボンの訳の表を1本にする(`ui/gen_ribbon.py` `gen_ribbon_locale.py`
   `tools/ribbon_locale_check.py` の「文章と表で id が違う」の検査は要らなくなる)
 . コマンドの手引き(commands/)は既に「1ボタン1枚、2か所にあっても1枚」なので、
-  そのまま。api-taiou は起こし直す
+  そのまま。api-coverage は起こし直す
 . 順は「ホームとレイアウトを先に、次に挿入と表示」。参考資料・フォーム・数式・
   データは片方にしか無いので、合流しても中身は変わらない
 
@@ -8048,14 +8048,14 @@ release-procedure)、開発者マニュアル(docs/dev)。利用者向けの冊�
 
 |エンジンと公開する物
 |pysheet/README.md(PyPI の頁)・python-manual・functions(関数の一覧)・df-manual・
-tutorial-word・tutorial-calc・docx-xlsx-tono-chigai・api-taiou・genkou-manual の
+tutorial-word・tutorial-calc・docx-xlsx-differences・api-coverage・manuscript-manual の
 「Python から出す」の部分・LICENSE と NOTICE
 |`pip install officework` だけで試せる。例は headless で動く(tutorial は
-受け入れ試験そのもの)。api-taiou は openpyxl / python-docx から来る人が引く表
+受け入れ試験そのもの)。api-coverage は openpyxl / python-docx から来る人が引く表
 
 |アプリの物
 |calc-manual・writer-manual・commands/(263 枚)・macro-manual・from-excel・
-templates/README・sample/README・genkou-manual の画面の部分
+templates/README・sample/README・manuscript-manual の画面の部分
 |画面(リボン・パネル・ボタン)が無いと意味が無い。アプリの配り物に付く
 
 |作る側の物
@@ -8064,7 +8064,7 @@ mac-signing・release-procedure・docs/articles・docs/engine(genoffice との�
 |公開の対象ではない(リポジトリで読む)
 |===
 
-genkou-manual は両方にまたがるので、**Python から4つの形で出す節**をエンジンの側に
+manuscript-manual は両方にまたがるので、**Python から4つの形で出す節**をエンジンの側に
 数え、画面の節はアプリの側に数える。分けて2冊にはしない(1冊で通して読む物)。
 
 === 境の規則
@@ -8642,7 +8642,7 @@ Word と Excel に合わせるのは、ファイルの読み書きと印刷(docx
 
 *やったこと:* 紹介ページと README(日本語・英語)の「持つようにする機能」に 2 項目を足した(Microsoft のテンプレートがそのまま使える、官庁の文書をそのまま編集できる)。指示(docs/design/sample-report-instructions.ja.adoc)の対を、1 つ目 Word のテンプレート、2 つ目 官庁の文書(国の省庁の、誰でも名前を知っている様式。物品借用願のようなマイナーな物は使わない)、3 つ目 事業のご報告(一致していれば)にした。官庁の様式は公開の物なので docx のダウンロードも置く。docs/sns.ja.adoc の相手の表(日本の中小企業と顧問)にも、訴える 2 つを書いた。紹介ページは手元で開いて確かめた。
 
-発注者(同日)「3 つ目は事業のご報告、これは Claude が作った物にしろ。特に、adoc 形式を読んで綺麗に印刷できるようにしろ。adoc 形式でないと git が有効に使えない」。指示の 3 つ目を、Claude が AsciiDoc で書いた原稿(事業のご報告.adoc と .tmpl.adoc)にし、見せ方を「左に adoc の原稿、右に aiseed office で刷った紙」にした。adoc の読み込みと組版で足りない物を直すのがこの項目の本体(仕様は docs/ja/genkou-manual.adoc)。紹介ページと README(日本語・英語)の「持つようにする機能」に「原稿は文字(AsciiDoc)で持てる。git で差分が取れ、見た目はテンプレートに分かれ、docx と PDF に書き出せる」を足した。紹介ページは、ブラウザのパネルが隠れていて画面を撮れなかった。サーバーにエラーは無く、足したのは同じ一覧の 1 項目。
+発注者(同日)「3 つ目は事業のご報告、これは Claude が作った物にしろ。特に、adoc 形式を読んで綺麗に印刷できるようにしろ。adoc 形式でないと git が有効に使えない」。指示の 3 つ目を、Claude が AsciiDoc で書いた原稿(事業のご報告.adoc と .tmpl.adoc)にし、見せ方を「左に adoc の原稿、右に aiseed office で刷った紙」にした。adoc の読み込みと組版で足りない物を直すのがこの項目の本体(仕様は docs/ja/manuscript-manual.adoc)。紹介ページと README(日本語・英語)の「持つようにする機能」に「原稿は文字(AsciiDoc)で持てる。git で差分が取れ、見た目はテンプレートに分かれ、docx と PDF に書き出せる」を足した。紹介ページは、ブラウザのパネルが隠れていて画面を撮れなかった。サーバーにエラーは無く、足したのは同じ一覧の 1 項目。
 
 発注者(同日)「git で管理するものの中にデザインは入れたくない」。紹介ページと README の項目を「git に入れるのは原稿だけで、デザインはテンプレートに分けて git に入れない」に直した。指示にも、見本で原稿とテンプレートを別の置き場にし、git で見せるのは原稿の差分だけ、と書いた。
 

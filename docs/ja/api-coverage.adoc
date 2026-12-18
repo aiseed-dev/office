@@ -1,0 +1,509 @@
+= 対応表 — メニュー・API・python-docx・openpyxl
+
+画面のボタンと、プログラムの書き方を引く1枚です。
+
+* 画面で押している*ボタンの名前*から、プログラムの書き方を引く
+* python-docx / openpyxl の*覚えている書き方*から、officework の書き方を引く
+
+並びは画面のメニューと同じです。ファイル・ホーム・挿入…の順に並んでいるので、
+画面で押している場所を思い出して探してください。
+
+メニューの後ろに、*クイックアクセス*(ウィンドウの上部)・*左右のパネル*(表示タブで出す)・
+*下端*(ステータスバー)も並べてあります。
+
+*右クリック*のメニューには、そこにしか無いものだけを並べました。
+右クリックの中身はほとんどがリボンと同じ命令なので(切り取り・コピー・太字・揃えなど)、
+それらはリボンの項で引いてください。
+
+同じボタンが2か所にあることがあります(「保存」はファイルとクイックアクセスの両方にあります)。
+*両方とも載せて*、後から出るほうに「◯◯と同じ」と書いてあります。
+画面には本当に両方あるので、隠しません。
+
+== 印の読み方
+
+印が言うのは*プログラムから呼べるか*だけです。
+ボタンのほうは、印が何であっても画面から使えます。
+
+[cols="^1,3"]
+|===
+|印 |意味
+
+|✅ |*プログラムから呼べます。* 右の列がその書き方です
+|✍ |*専用の呼び方はありませんが、書けばできます。* 右の列がその書き方です
+|(空) |*まだ呼べません。* これから用意します
+|❌ |*呼ぶ相手がありません。* 画面の見え方が変わるだけで、文書もファイルも変わらない操作です
+|===
+
+== 列の読み方
+
+はじめの2つが*ボタンの名前*で、画面を英語で使っているときの名前と、
+日本語で使っているときの名前です。どちらからでも引けます。
+英語の名前が `—` のものは、その画面がまだ英語になっていません。
+
+`officework` の列が、このソフトの書き方です。
+その右の2列が python-docx と openpyxl の書き方で、*同じ操作を何と呼ぶか*が並びます。
+
+`A / B` と2つ書いてあるときは、どちらでも書けます(文章のときと表のときで変わります)。
+`—` はその書き方がありません。
+
+== 書けば API になります
+
+✍ の行は、その書き方を関数にまとめれば、自分の呼び方で使えます。
+
+[source,python]
+----
+def 大文字にする(段落):
+    for r in 段落.runs:
+        r.text = r.text.upper()
+    return 段落
+----
+
+よく使うものはパッケージにして、職場で配れます
+(link:python-manual.adoc[Python の手引き]の「パッケージを足す」)。
+
+// api:taiou:start
+
+== ファイル
+
+[cols="2,2,^1,3,3,3"]
+|===
+|英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
+
+|‹ Back |link:commands/ファイル/戻る.adoc[‹ 戻る] | |— |— |—
+|New |link:commands/ファイル/新規作成.adoc[新規作成] |✅ |Doc() / Book() |docx.Document() |Workbook()
+|New from template |link:commands/ファイル/テンプレートから作成.adoc[テンプレートから作成] | |— |docx.Document(雛形) |load_workbook(雛形)
+|Open |link:commands/ファイル/開く.adoc[開く] |✅ |Doc.open(パス) / Book.open(パス) |docx.Document(パス) |load_workbook(パス)
+|Recent |link:commands/ファイル/最近開いた.adoc[最近開いた] | |— |— |—
+|Save |link:commands/クイックアクセス/保存.adoc[保存]・link:commands/ファイル/保存.adoc[ファイル] |✅ |d.save(パス) / b.save(パス) |d.save(パス) |wb.save(パス)
+|Save As |link:commands/ファイル/名前を付けて保存.adoc[名前を付けて保存] |✅ |d.save(別のパス) |d.save(別のパス) |wb.save(別のパス)
+|Download As |link:commands/ファイル/名前を付けてダウンロード.adoc[名前を付けてダウンロード] |✅ |d.save(パス) / b.save(パス) |d.save(パス) |wb.save(パス)
+|Print |link:commands/クイックアクセス/印刷.adoc[印刷]・link:commands/ファイル/印刷.adoc[ファイル] | |— |— |—
+|Protect |link:commands/シート見出しの右クリック/保護する.adoc[保護する]・link:commands/ファイル/保護する.adoc[ファイル] | |— |— |wb.security
+|Info |link:commands/ファイル/詳細情報.adoc[詳細情報] |✅ |d.core_properties |d.core_properties |wb.properties
+|Quit |link:commands/ファイル/終了.adoc[終了] | |— |— |—
+|Open Folder |link:commands/ファイル/フォルダーを開く.adoc[フォルダーを開く] | |— |— |—
+|Open URL |link:commands/ファイル/URLを開く.adoc[URLを開く] | |— |— |—
+|Search a folder |link:commands/ファイル/フォルダーから探す.adoc[フォルダーから探す] | |— |— |—
+|Recover |link:commands/ファイル/復旧.adoc[復旧]・link:commands/保護/復旧.adoc[保護] | |— |— |—
+|Merge data (CSV) |link:commands/ファイル/データを差し込む.adoc[データを差し込む(CSV)] |✅ |mcp.doc_merge_fields() / mcp.doc_fill(1行分) |— |—
+|Export for the web (HTML) |link:commands/ファイル/Web の形で書き出す.adoc[Web の形で書き出す(HTML)] | |— |— |—
+|Convert to adoc (split text and formatting) |link:commands/ファイル/adoc 形式にする.adoc[adoc 形式にする(本文と書式を分ける)] | |— |— |—
+|Formatting defaults |link:commands/ファイル/書式の標準.adoc[書式の標準] |✅ |Doc(lang=…) / d.font |d.styles["Normal"].font |—
+|Open file location |link:commands/ファイル/ファイルの場所を開く.adoc[ファイルの場所を開く] | |— |— |—
+|Advanced settings |link:commands/ファイル/詳細設定.adoc[詳細設定] | |— |— |—
+|About |link:commands/ファイル/バージョン情報.adoc[バージョン情報] | |— |— |—
+|Help |link:commands/ファイル/ヘルプ.adoc[ヘルプ] | |— |— |—
+|Feature request |link:commands/ファイル/機能のリクエスト.adoc[機能のリクエスト] | |— |— |—
+|===
+
+== ホーム
+
+[cols="2,2,^1,3,3,3"]
+|===
+|英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
+
+|image:../../face/icons/copy.svg[,16,16] Copy / image:../../face/icons/cut.svg[,16,16] Cut / image:../../face/icons/paste.svg[,16,16] Paste |link:commands/ホーム/コピー.adoc[コピー] / link:commands/ホーム/切り取り.adoc[切り取り] / link:commands/ホーム/貼り付け.adoc[貼り付け] |✅ |p.text = 値 / s['A1'] = 値 / c.text = 値 |p.text = 値 |ws['A1'] = 値
+|image:../../face/icons/fontname.svg[,16,16] Font |link:commands/ホーム/フォント.adoc[フォント] |✅ |r.font / c.font |r.font.name |c.font = Font(name=…)
+|image:../../face/icons/fontsize.svg[,16,16] Font size / image:../../face/icons/incfont.svg[,16,16] Increment font size / image:../../face/icons/decfont.svg[,16,16] Decrement font size |link:commands/ホーム/フォントのサイズ.adoc[フォントのサイズ] / link:commands/ホーム/フォントサイズの拡大.adoc[フォントサイズの拡大] / link:commands/ホーム/フォントサイズの縮小.adoc[フォントサイズの縮小] |✅ |r.size_pt / c.font |r.font.size |c.font = Font(size=…)
+|image:../../face/icons/changecase.svg[,16,16] Change case |link:commands/ホーム/大文字小文字を変更.adoc[大文字小文字を変更] |✍ |r.text = r.text.upper() |— |—
+|image:../../face/icons/ruby.svg[,16,16] Ruby |link:commands/ホーム/ルビ.adoc[ルビ] | |— |— |—
+|image:../../face/icons/ai-furigana.svg[,16,16] Furigana |link:commands/ホーム/ふりがな.adoc[ふりがな] | |— |— |—
+|image:../../face/icons/bold.svg[,16,16] Bold |link:commands/ホーム/太字.adoc[太字] |✅ |r.bold / c.font |r.bold |c.font = Font(bold=True)
+|image:../../face/icons/italic.svg[,16,16] Italic |link:commands/ホーム/斜体.adoc[斜体] |✅ |r.italic / c.font |r.italic |c.font = Font(italic=True)
+|image:../../face/icons/underline.svg[,16,16] Underline |link:commands/ホーム/下線.adoc[下線] |✅ |r.underline / c.font |r.underline |c.font = Font(underline=…)
+|image:../../face/icons/strikeout.svg[,16,16] Strikethrough |link:commands/ホーム/取り消し線.adoc[取り消し線] |✅ |r.strike |r.font.strike |—
+|image:../../face/icons/superscript.svg[,16,16] Superscript |link:commands/ホーム/上付き.adoc[上付き] | |— |r.font.superscript |—
+|image:../../face/icons/subscript.svg[,16,16] Subscript |link:commands/ホーム/下付き.adoc[下付き] | |— |r.font.subscript |c.font = Font(vertAlign=…)
+|image:../../face/icons/highlight.svg[,16,16] Highlight colour |link:commands/ホーム/ハイライトの色.adoc[ハイライトの色] |✅ |r.highlight = '色' |r.font.highlight_color |—
+|image:../../face/icons/fontcolor.svg[,16,16] Font colour |link:commands/ホーム/フォントの色.adoc[フォントの色] |✅ |r.color / c.font |r.font.color.rgb |c.font = Font(color=…)
+|image:../../face/icons/clearstyle.svg[,16,16] Clear style |link:commands/ホーム/スタイルのクリア.adoc[スタイルのクリア] |✍ |r.bold = None(書式を1つずつ None にする) |— |—
+|image:../../face/icons/markers.svg[,16,16] Bullet / image:../../face/icons/numbering.svg[,16,16] Numbering |link:commands/ホーム/箇条書き.adoc[箇条書き] / link:commands/ホーム/ナンバリング.adoc[ナンバリング] |✅ |p.style = '箇条書き' / '番号付き' |p.style = 'List Bullet' / 'List Number' |—
+|image:../../face/icons/multilevels.svg[,16,16] Multilevel list |link:commands/ホーム/複数レベルのリスト.adoc[複数レベルのリスト] | |— |— |—
+|image:../../face/icons/decoffset.svg[,16,16] Decrease indent / image:../../face/icons/incoffset.svg[,16,16] Increase indent |link:commands/ホーム/インデントを減らす.adoc[インデントを減らす] / link:commands/ホーム/インデントを増やす.adoc[インデントを増やす] |✅ |p.paragraph_format.left_indent |p.paragraph_format.left_indent |—
+|image:../../face/icons/linespace.svg[,16,16] Paragraph line spacing |link:commands/ホーム/段落の行間.adoc[段落の行間] |✅ |p.paragraph_format.line_spacing |p.paragraph_format.line_spacing |—
+|image:../../face/icons/direction.svg[,16,16] Text direction |link:commands/ホーム/テキスト方向.adoc[テキスト方向] | |— |— |—
+|image:../../face/icons/align-left.svg[,16,16] Align left / image:../../face/icons/align-center.svg[,16,16] Centre / image:../../face/icons/align-right.svg[,16,16] Align right / image:../../face/icons/align-just.svg[,16,16] Justified / image:../../face/icons/align-dist.svg[,16,16] Distributed |link:commands/ホーム/左揃え.adoc[左揃え] / link:commands/ホーム/中央揃え.adoc[中央揃え] / link:commands/ホーム/右揃え.adoc[右揃え] / link:commands/ホーム/両端揃え.adoc[両端揃え] / link:commands/ホーム/均等割付.adoc[均等割付] |✅ |p.align = 'left' / 'center' / 'right' / 'justify' / 'distribute' |p.alignment |c.alignment = Alignment(…)
+|image:../../face/icons/hidenchars.svg[,16,16] Nonprinting characters |非表示文字 |❌ |編集記号を画面に出すだけです。文書には入りません |— |—
+|image:../../face/icons/paracolor.svg[,16,16] Shading |link:commands/ホーム/段落の背景色.adoc[段落の背景色] | |— |— |—
+|image:../../face/icons/borders.svg[,16,16] Borders |link:commands/ホーム/罫線.adoc[罫線] |✅ |c.border |— |c.border = Border(…)
+|image:../../face/icons/styles.svg[,16,16] Paragraph style |link:commands/ホーム/段落のスタイル.adoc[段落のスタイル] |✅ |p.style |p.style |—
+|image:../../face/icons/replace.svg[,16,16] Replace |link:commands/ホーム/置き換え.adoc[置き換え] |✅ |d.replace(前, 後) |— |—
+|image:../../face/icons/select-all.svg[,16,16] Select all |link:commands/ホーム/すべて選択.adoc[すべて選択] |✍ |d.paragraphs(全部を順に回る) |— |—
+|image:../../face/icons/copystyle.svg[,16,16] Format painter |link:commands/ホーム/書式のコピー.adoc[書式のコピー] | |— |— |—
+|image:../../face/icons/fillparag.svg[,16,16] Fill colour |link:commands/ホーム/塗りつぶしの色.adoc[塗りつぶしの色] |✅ |c.fill |— |c.fill = PatternFill(…)
+|image:../../face/icons/top.svg[,16,16] Align top / image:../../face/icons/middle.svg[,16,16] Align middle / image:../../face/icons/bottom.svg[,16,16] Align bottom |link:commands/ホーム/上揃え.adoc[上揃え] / link:commands/ホーム/上下中央揃え.adoc[上下中央揃え] / link:commands/ホーム/下揃え.adoc[下揃え] |✅ |c.alignment = Alignment(vertical='top' / 'center' / 'bottom') |— |c.alignment = Alignment(vertical=…)
+|image:../../face/icons/wrap.svg[,16,16] Wrap text |link:commands/ホーム/折り返して全体を表示する.adoc[折り返して全体を表示する] |✅ |c.alignment |— |c.alignment = Alignment(wrap_text=True)
+|image:../../face/icons/text-orient.svg[,16,16] Text orientation |link:commands/ホーム/文字の向き.adoc[文字の向き] |✅ |c.alignment = Alignment(text_rotation=角度) |— |c.alignment = Alignment(text_rotation=角度)
+|image:../../face/icons/merge.svg[,16,16] Merge and centre |link:commands/ホーム/結合して、中央に配置する.adoc[結合して、中央に配置する] |✅ |cell.merge(相手) / s.merge_cells('A1:B2') |cell.merge(相手) |ws.merge_cells('A1:B2')
+|image:../../face/icons/autosum.svg[,16,16] AutoSum |link:commands/ホーム/オートSUM.adoc[オートSUM]・link:commands/数式/オートSUM.adoc[数式] |✅ |s['A1'] = '=SUM(…)' |— |ws['A1'] = '=SUM(…)'
+|image:../../face/icons/fill-num.svg[,16,16] Fill |link:commands/ホーム/フィル.adoc[フィル] |✍ |for i in range(10): s[f'A{i+2}'] = i + 1 |— |—
+|image:../../face/icons/named-range.svg[,16,16] Name manager |link:commands/ホーム/名前の管理.adoc[名前の管理]・link:commands/数式/名前の管理.adoc[数式] |✅ |b.create_named_range(名前, …) |— |wb.defined_names
+|image:../../face/icons/clear.svg[,16,16] Clear |link:commands/ホーム/消去.adoc[消去] |✅ |r.clear() / s['A1'] = None |r.clear() |ws['A1'] = None
+|image:../../face/icons/sortdesc.svg[,16,16] Sort descending / image:../../face/icons/sortasc.svg[,16,16] Sort ascending |link:commands/ホーム/降順並べ替え.adoc[降順並べ替え] / link:commands/ホーム/昇順並べ替え.adoc[昇順並べ替え] | |— |— |—
+|image:../../face/icons/setfilter.svg[,16,16] Filters / image:../../face/icons/clear-filter.svg[,16,16] Clear filter |link:commands/ホーム/フィルター.adoc[フィルター] / link:commands/ホーム/フィルターを解除.adoc[フィルターを解除] | |— |— |ws.auto_filter
+|image:../../face/icons/format.svg[,16,16] Number format / image:../../face/icons/currency.svg[,16,16] Currency style / image:../../face/icons/percents.svg[,16,16] Percent style / image:../../face/icons/comma.svg[,16,16] Comma style |link:commands/ホーム/数値の書式.adoc[数値の書式] / link:commands/ホーム/通貨スタイル.adoc[通貨スタイル] / link:commands/ホーム/パーセントのスタイル.adoc[パーセントのスタイル] / link:commands/ホーム/カンマスタイル.adoc[カンマスタイル] |✅ |c.number_format |— |c.number_format
+|image:../../face/icons/digit-dec.svg[,16,16] Decrease decimal / image:../../face/icons/digit-inc.svg[,16,16] Increase decimal |link:commands/ホーム/小数点以下の表示桁数を減らす.adoc[小数点以下の表示桁数を減らす] / link:commands/ホーム/小数点以下の表示桁数を増やす.adoc[小数点以下の表示桁数を増やす] |✅ |c.number_format = '0.00' |— |c.number_format = '0.00'
+|image:../../face/icons/cell-ins.svg[,16,16] Insert cells |link:commands/ホーム/セルを挿入.adoc[セルを挿入] |✅ |t.add_row() / s.insert_rows(行) |t.add_row() |ws.insert_rows(行)
+|image:../../face/icons/cell-del.svg[,16,16] Delete cells |link:commands/ホーム/セルを削除.adoc[セルを削除] |✅ |s.delete_rows(行) |— |ws.delete_rows(行)
+|image:../../face/icons/cell-format.svg[,16,16] Format cells |link:commands/ホーム/セルの書式設定.adoc[セルの書式設定] |✅ |c.font / c.alignment / c.border / c.fill |— |c.font / c.alignment / c.border / c.fill
+|image:../../face/icons/condformat.svg[,16,16] Conditional formatting |link:commands/ホーム/条件付き書式.adoc[条件付き書式] | |— |— |ws.conditional_formatting.add(…)
+|image:../../face/icons/table-tpl.svg[,16,16] Format as table template |link:commands/ホーム/表として書式設定.adoc[表として書式設定] | |— |— |ws.add_table(…)
+|image:../../face/icons/styles.svg[,16,16] Cell Style |link:commands/ホーム/セルのスタイル.adoc[セルのスタイル] |✅ |b.add_named_style(スタイル) |— |wb.add_named_style(NamedStyle(…))
+|===
+
+== 挿入
+
+[cols="2,2,^1,3,3,3"]
+|===
+|英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
+
+|image:../../face/icons/blankpage.svg[,16,16] Insert blank page |link:commands/挿入/空白ページの挿入.adoc[空白ページの挿入] |✅ |d.add_page_break() |d.add_page_break() |—
+|image:../../face/icons/pagebreak.svg[,16,16] Breaks |link:commands/レイアウト/区切り.adoc[区切り]・link:commands/挿入/区切り.adoc[挿入] |✅ |d.add_page_break() |d.add_page_break() |ws.row_breaks
+|image:../../face/icons/instable.svg[,16,16] Insert table |link:commands/挿入/表の挿入.adoc[表の挿入] |✅ |d.add_table(行, 列) / s.add_table(…) |d.add_table(行, 列) |ws.add_table(…)
+|image:../../face/icons/insimage.svg[,16,16] Insert image |link:commands/挿入/画像を挿入.adoc[画像を挿入] |✅ |d.add_picture(パス) |d.add_picture(パス) |ws.add_image(…)
+|image:../../face/icons/insshape.svg[,16,16] Insert shape |link:commands/挿入/図形を挿入.adoc[図形を挿入] | |— |— |—
+|image:../../face/icons/inschart.svg[,16,16] Insert chart |link:commands/挿入/グラフを挿入.adoc[グラフを挿入] | |— |— |ws.add_chart(…)
+|image:../../face/icons/instext.svg[,16,16] Insert text box |link:commands/挿入/テキストボックスの挿入.adoc[テキストボックスの挿入] | |— |— |—
+|image:../../face/icons/dropcap.svg[,16,16] Insert drop cap |link:commands/挿入/ドロップキャップの挿入.adoc[ドロップキャップの挿入] | |— |— |—
+|image:../../face/icons/text-from-file.svg[,16,16] Text from File |link:commands/挿入/ファイルからのテキスト.adoc[ファイルからのテキスト] |✍ |d.add_paragraph(open('メモ.txt').read()) |— |—
+|image:../../face/icons/edit-header.svg[,16,16] Edit header / image:../../face/icons/edit-footer.svg[,16,16] Edit footer |link:commands/挿入/ヘッダーの編集.adoc[ヘッダーの編集] / link:commands/挿入/フッターの編集.adoc[フッターの編集] |✅ |d.header / d.footer |section.header / section.footer |ws.oddHeader
+|image:../../face/icons/pagenum.svg[,16,16] Page number |link:commands/挿入/ページ番号.adoc[ページ番号] |✍ |(ヘッダーの `#`) |— |—
+|image:../../face/icons/datetime.svg[,16,16] Date & Time |link:commands/挿入/日付_時刻.adoc[日付/時刻] |✍ |p.text = date.today().strftime('%Y年%m月%d日') |— |—
+|image:../../face/icons/numpages.svg[,16,16] Number of pages |link:commands/挿入/ページ数.adoc[ページ数] |✍ |(ヘッダーの `##`) |— |—
+|image:../../face/icons/insequation.svg[,16,16] Insert equation |link:commands/挿入/方程式を挿入.adoc[方程式を挿入] | |— |— |—
+|image:../../face/icons/inssymbol.svg[,16,16] Insert symbol |link:commands/挿入/記号を挿入.adoc[記号を挿入] |✍ |r.text += '※'(字をそのまま打つ) |— |—
+|image:../../face/icons/controls.svg[,16,16] Insert content controls |link:commands/挿入/コンテンツコントロールの挿入.adoc[コンテンツコントロールの挿入] |✅ |mcp.doc_fields() |— |—
+|image:../../face/icons/add-pivot.svg[,16,16] Insert Pivot Table |link:commands/挿入/ピボットテーブルを挿入.adoc[ピボットテーブルを挿入] | |— |— |ws.add_pivot(…)
+|image:../../face/icons/instable.svg[,16,16] Large table |link:commands/シート見出しの右クリック/大きな表.adoc[大きな表]・link:commands/挿入/大きな表.adoc[挿入] |✅ |s.write_df(df, large_table=True) / s.to_large_table() |— |—
+|image:../../face/icons/inscheckbox.svg[,16,16] Checkbox |link:commands/フォーム/チェックボックス.adoc[チェックボックス]・link:commands/挿入/チェックボックス.adoc[挿入] | |— |— |—
+|image:../../face/icons/insrecommend.svg[,16,16] Insert recommended chart |link:commands/挿入/推奨チャートを挿入.adoc[推奨チャートを挿入] |✍ |s.values() を polars に渡して選ぶ |— |—
+|image:../../face/icons/inssparkline.svg[,16,16] Insert sparkline |link:commands/挿入/スパークラインを挿入する.adoc[スパークラインを挿入する] | |— |— |—
+|image:../../face/icons/ins-comment.svg[,16,16] Add Comment |link:commands/左パネル/コメント.adoc[コメント]・link:commands/挿入/コメント.adoc[挿入] |✅ |p.add_comment(文, author="", date=None) / p.comments / d.comments / c.comment |p.add_comment(文) |c.comment = Comment(…)
+|image:../../face/icons/inshyperlink.svg[,16,16] Add link |link:commands/挿入/ハイパーリンクを追加.adoc[ハイパーリンクを追加] |✅ |c.hyperlink |— |c.hyperlink
+|image:../../face/icons/insslicer.svg[,16,16] Insert slicer |link:commands/挿入/スライサーを挿入.adoc[スライサーを挿入] | |— |— |—
+|===
+
+== 描画
+
+[cols="2,2,^1,3,3,3"]
+|===
+|英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
+
+|image:../../face/icons/pen.svg[,16,16] Pen / image:../../face/icons/highlighter.svg[,16,16] Highlighter / image:../../face/icons/eraser.svg[,16,16] Eraser / image:../../face/icons/select-tool.svg[,16,16] Select |link:commands/描画/ペン.adoc[ペン] / link:commands/描画/蛍光ペン.adoc[蛍光ペン] / link:commands/描画/消しゴム.adoc[消しゴム] / link:commands/描画/選択.adoc[選択] | |— |— |—
+|===
+
+== レイアウト
+
+[cols="2,2,^1,3,3,3"]
+|===
+|英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
+
+|image:../../face/icons/pagemargins.svg[,16,16] Margins |link:commands/レイアウト/余白.adoc[余白] |✅ |d.sections[0] |section.left_margin |ws.page_margins
+|image:../../face/icons/pageorient.svg[,16,16] Page orientation |link:commands/レイアウト/印刷の向き.adoc[印刷の向き] |✅ |d.sections[0] |section.orientation |ws.page_setup.orientation
+|image:../../face/icons/pagesize.svg[,16,16] Page size |link:commands/レイアウト/ページのサイズ.adoc[ページのサイズ] |✅ |d.sections[0] |section.page_width |ws.page_setup.paperSize
+|image:../../face/icons/columns.svg[,16,16] Insert column |link:commands/レイアウト/列の挿入.adoc[列の挿入] | |— |— |—
+|image:../../face/icons/pagebreak.svg[,16,16] Breaks |link:commands/レイアウト/区切り.adoc[区切り]・link:commands/挿入/区切り.adoc[挿入] |✅ |*挿入と同じ* — d.add_page_break() |d.add_page_break() |ws.row_breaks
+|image:../../face/icons/line-numbers.svg[,16,16] Show line numbers |行番号を表示する |❌ |行番号を画面に出すだけです。文書には入りません |— |—
+|image:../../face/icons/hyphenation.svg[,16,16] Change hyphenation |link:commands/レイアウト/ハイフン設定の変更.adoc[ハイフン設定の変更] | |— |— |—
+|image:../../face/icons/img-movefrwd.svg[,16,16] Bring forward |link:commands/レイアウト/前面ヘ移動.adoc[前面ヘ移動] | |— |— |—
+|image:../../face/icons/img-movebkwd.svg[,16,16] Send Backward |link:commands/レイアウト/背面ヘ移動.adoc[背面ヘ移動] | |— |— |—
+|image:../../face/icons/img-align.svg[,16,16] Alignment |link:commands/レイアウト/配置.adoc[配置] | |— |— |—
+|image:../../face/icons/img-group.svg[,16,16] Group |link:commands/データ/グループ化.adoc[グループ化]・link:commands/レイアウト/グループ化.adoc[レイアウト] | |— |— |—
+|image:../../face/icons/shapes-merge.svg[,16,16] Merge shapes |link:commands/レイアウト/図形を結合.adoc[図形を結合] | |— |— |—
+|image:../../face/icons/watermark.svg[,16,16] Edit watermark |link:commands/レイアウト/透かしを編集する.adoc[透かしを編集する] | |— |— |—
+|image:../../face/icons/pagecolor.svg[,16,16] Change page colour |link:commands/レイアウト/ページ色の変更.adoc[ページ色の変更] | |— |— |—
+|image:../../face/icons/colorschemas.svg[,16,16] Change colour theme |link:commands/レイアウト/配色の変更.adoc[配色の変更] | |— |— |—
+|image:../../face/icons/printarea.svg[,16,16] Print Area |link:commands/レイアウト/印刷範囲.adoc[印刷範囲] |✅ |s.print_area |— |ws.print_area
+|image:../../face/icons/editheader.svg[,16,16] Edit header |link:commands/レイアウト/ヘッダー_フッター.adoc[ヘッダー/フッター] |✅ |d.header / d.footer |section.header / section.footer |ws.oddHeader
+|image:../../face/icons/scale.svg[,16,16] Scale To Fit |link:commands/レイアウト/拡大縮小印刷.adoc[拡大縮小印刷] | |— |— |ws.page_setup.scale / fitToWidth
+|image:../../face/icons/fit-pages.svg[,16,16] Fit to paper |link:commands/レイアウト/紙に収める.adoc[紙に収める] | |— |— |ws.page_setup.fitToWidth
+|image:../../face/icons/printarea-add.svg[,16,16] Add to area |link:commands/レイアウト/範囲を足す.adoc[範囲を足す] |✅ |s.print_area |— |ws.print_area
+|image:../../face/icons/show-breaks.svg[,16,16] Page breaks |紙の切れ目 |❌ |紙の切れ目の線を画面に出すだけです。文書は変わりません |— |—
+|image:../../face/icons/printtitles.svg[,16,16] Print titles |link:commands/レイアウト/タイトルを印刷する.adoc[タイトルを印刷する] |✅ |s.print_title_rows |— |ws.print_title_rows
+|image:../../face/icons/rtl-sheet.svg[,16,16] Switch the sheet direction so that the first column is on the right side |link:commands/レイアウト/最初の列が右側に来るようにシートの方向を切り替える.adoc[最初の列が右側に来るようにシートの方向を切り替える] | |— |— |ws.sheet_view.rightToLeft
+|image:../../face/icons/print-gridlines.svg[,16,16] Print gridlines |link:commands/レイアウト/枠線も印刷.adoc[枠線も印刷] |✅ |s.print_gridlines |— |ws.print_options.gridLines
+|image:../../face/icons/print-headings.svg[,16,16] Print headings |link:commands/レイアウト/見出しも印刷.adoc[見出しも印刷] | |— |— |ws.print_options.headings
+|===
+
+== 数式
+
+[cols="2,2,^1,3,3,3"]
+|===
+|英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
+
+|image:../../face/icons/additional-formula.svg[,16,16] Insert function |link:commands/数式/関数の挿入.adoc[関数の挿入] |✅ |s['A1'] = '=…' |— |ws['A1'] = '=…'
+|image:../../face/icons/autosum.svg[,16,16] AutoSum |link:commands/ホーム/オートSUM.adoc[オートSUM]・link:commands/数式/オートSUM.adoc[数式] |✅ |*ホームと同じ* — s['A1'] = '=SUM(…)' |— |ws['A1'] = '=SUM(…)'
+|image:../../face/icons/recent.svg[,16,16] Recently used |最近使った関数 |❌ |関数の挿入の小窓を、この族で絞り込みます。文書は変わりません |— |—
+|image:../../face/icons/btn-finance.svg[,16,16] Financial |財務 |❌ |関数の挿入の小窓を、この族で絞り込みます。文書は変わりません |— |—
+|image:../../face/icons/btn-logic.svg[,16,16] Logical |論理 |❌ |関数の挿入の小窓を、この族で絞り込みます。文書は変わりません |— |—
+|image:../../face/icons/text.svg[,16,16] Text functions |文字列操作 |❌ |関数の挿入の小窓を、この族で絞り込みます。文書は変わりません |— |—
+|image:../../face/icons/datetime.svg[,16,16] Date & Time |link:commands/挿入/日付_時刻.adoc[日付/時刻] |❌ |*挿入と同じ* — 関数の挿入の小窓を、この族で絞り込みます。文書は変わりません |— |—
+|image:../../face/icons/lookup.svg[,16,16] Lookup & Reference |検索/行列 |❌ |関数の挿入の小窓を、この族で絞り込みます。文書は変わりません |— |—
+|image:../../face/icons/math.svg[,16,16] Math & Trig |数学/三角 |❌ |関数の挿入の小窓を、この族で絞り込みます。文書は変わりません |— |—
+|image:../../face/icons/more.svg[,16,16] More functions |その他の関数 |❌ |関数の挿入の小窓を、この族で絞り込みます。文書は変わりません |— |—
+|image:../../face/icons/named-range-huge.svg[,16,16] Name manager |link:commands/ホーム/名前の管理.adoc[名前の管理]・link:commands/数式/名前の管理.adoc[数式] |✅ |*ホームと同じ* — b.create_named_range(名前, …) |— |wb.defined_names
+|image:../../face/icons/paste-name.svg[,16,16] Paste name |link:commands/数式/名前を貼り付け.adoc[名前を貼り付け] | |— |— |wb.defined_names
+|image:../../face/icons/trace-prec.svg[,16,16] Trace Precedents |link:commands/数式/参照元のトレース.adoc[参照元のトレース] |✍ |s.formula('A1') で参照を読む |— |—
+|image:../../face/icons/trace-dep.svg[,16,16] Trace Dependents |参照先のトレース |❌ |参照先を矢印で画面に出します。文書は変わりません |— |—
+|image:../../face/icons/remove-arrows.svg[,16,16] Remove arrows |トレース矢印の削除 |❌ |画面の矢印を消します。文書は変わりません |— |—
+|image:../../face/icons/show-formulas.svg[,16,16] Show formulas |link:commands/数式/数式の表示.adoc[数式の表示] |✍ |s.formula(場所) |— |—
+|image:../../face/icons/watch-window.svg[,16,16] Watch window |ウォッチウィンドウ |❌ |見張る値を画面に並べます。文書は変わりません |— |—
+|image:../../face/icons/calculate.svg[,16,16] Calculation options |link:commands/数式/計算方法.adoc[計算方法] |✅ |b.recalc() |— |wb.calculation
+|===
+
+== データ
+
+[cols="2,2,^1,3,3,3"]
+|===
+|英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
+
+|image:../../face/icons/data-from-text.svg[,16,16] Text to data |link:commands/データ/テキストからデータ.adoc[テキストからデータ] |✍ |csv モジュールで読んで s['A1'] へ |— |—
+|image:../../face/icons/data-external-links.svg[,16,16] External links (import as values) |link:commands/データ/外部リンク.adoc[外部リンク(値で取り込む)] | |— |— |—
+|image:../../face/icons/setfilter.svg[,16,16] Filters / image:../../face/icons/clear-filter.svg[,16,16] Clear filter |link:commands/ホーム/フィルター.adoc[フィルター] / link:commands/ホーム/フィルターを解除.adoc[フィルターを解除] | |*ホームと同じ* |— |ws.auto_filter
+|image:../../face/icons/sortdesc.svg[,16,16] Sort descending / image:../../face/icons/sortasc.svg[,16,16] Sort ascending |link:commands/ホーム/降順並べ替え.adoc[降順並べ替え] / link:commands/ホーム/昇順並べ替え.adoc[昇順並べ替え] | |*ホームと同じ* |— |—
+|image:../../face/icons/custom-sort.svg[,16,16] Sort |link:commands/データ/並べ替え.adoc[並べ替え] | |— |— |—
+|image:../../face/icons/text-column.svg[,16,16] Text to columns |link:commands/データ/区切り位置.adoc[区切り位置] |✍ |s['B2'], s['C2'] = s['A2'].value.split(',') |— |—
+|image:../../face/icons/rem-duplicates.svg[,16,16] Remove Duplicates |link:commands/データ/重複の削除.adoc[重複の削除] |✍ |見た = set() で行を選り分ける |— |—
+|image:../../face/icons/data-validation.svg[,16,16] Data Validation |link:commands/データ/データの入力規則.adoc[データの入力規則] |✅ |s.add_data_validation(…) |— |ws.add_data_validation(…)
+|image:../../face/icons/dv-mark.svg[,16,16] Circle invalid data |link:commands/データ/無効データのマーク.adoc[無効データのマーク] | |— |— |—
+|image:../../face/icons/goal-seek.svg[,16,16] Goal Seek |link:commands/データ/ゴールシーク.adoc[ゴールシーク] | |— |— |—
+|image:../../face/icons/scenario.svg[,16,16] Scenario |link:commands/データ/シナリオ.adoc[シナリオ] | |— |— |—
+|image:../../face/icons/forecast.svg[,16,16] Forecast Sheet |link:commands/データ/予測シート.adoc[予測シート] | |— |— |—
+|image:../../face/icons/group.svg[,16,16] Group / image:../../face/icons/ungroup.svg[,16,16] Ungroup |link:commands/データ/グループ化.adoc[グループ化]・link:commands/レイアウト/グループ化.adoc[レイアウト] / link:commands/データ/グループ解除.adoc[グループ解除] |✅ |*レイアウトと同じ* — s.row_dimensions.group(始, 終) |— |ws.column_dimensions[…].outline_level
+|image:../../face/icons/show-details.svg[,16,16] Show details |link:commands/データ/詳細の表示.adoc[詳細の表示] |✅ |s.row_dimensions.group(始, 終, hidden=False) |— |ws.column_dimensions[…].outline_level
+|image:../../face/icons/hide-details.svg[,16,16] Hide detail |link:commands/データ/詳細の非表示.adoc[詳細の非表示] |✅ |s.row_dimensions.group(始, 終, hidden=True) |— |ws.column_dimensions[…].outline_level
+|image:../../face/icons/subtotal.svg[,16,16] Subtotals |link:commands/データ/小計.adoc[小計]・link:commands/ピボットテーブル/小計.adoc[ピボットテーブル] |✍ |s['A9'] = '=SUBTOTAL(9,A2:A8)' |— |—
+|image:../../face/icons/datatable.svg[,16,16] Data table |link:commands/データ/データテーブル.adoc[データテーブル] | |— |— |—
+|image:../../face/icons/python.svg[,16,16] Python |link:commands/データ/Python.adoc[Python] | |— |— |—
+|image:../../face/icons/csv-kind.svg[,16,16] CSV format |link:commands/データ/CSV の形.adoc[CSV の形] |✍ |csv モジュールで読む |— |—
+|image:../../face/icons/flash-fill.svg[,16,16] Fill by example |link:commands/データ/フラッシュフィル.adoc[フラッシュフィル] |✍ |s['B2'] = s['A2'].value.split()[0](規則を書く) |— |—
+|===
+
+== ピボットテーブル
+
+[cols="2,2,^1,3,3,3"]
+|===
+|英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
+
+|image:../../face/icons/pivot-insert.svg[,16,16] Insert Pivot Table |link:commands/挿入/ピボットテーブルを挿入.adoc[ピボットテーブルを挿入] | |*挿入と同じ* |— |ws.add_pivot(…)
+|image:../../face/icons/pivot-fields.svg[,16,16] Field list |フィールドリスト |❌ |フィールドの一覧を画面に出します |— |—
+|image:../../face/icons/pivot-refresh.svg[,16,16] Update |link:commands/ピボットテーブル/更新.adoc[更新] | |— |— |—
+|image:../../face/icons/pivot-refresh-all.svg[,16,16] Update all |link:commands/ピボットテーブル/すべて更新.adoc[すべて更新] | |— |— |—
+|image:../../face/icons/pivot-source.svg[,16,16] Data source |link:commands/ピボットテーブル/データソース.adoc[データソース] | |— |— |—
+|image:../../face/icons/pivot-chart.svg[,16,16] PivotChart |link:commands/ピボットテーブル/ピボットグラフ.adoc[ピボットグラフ] | |— |— |—
+|image:../../face/icons/pivot-select.svg[,16,16] Select |選択する |❌ |画面の選択です |— |—
+|image:../../face/icons/pivot-totals.svg[,16,16] Grand Total |link:commands/ピボットテーブル/総計.adoc[総計] |✅ |s.add_pivot(…, totals=True) |— |—
+|image:../../face/icons/pivot-subtotals.svg[,16,16] Subtotals |link:commands/データ/小計.adoc[小計]・link:commands/ピボットテーブル/小計.adoc[ピボットテーブル] |✅ |*データと同じ* — s.add_pivot(…, subtotals=True) |— |—
+|image:../../face/icons/pivot-blank.svg[,16,16] Blank Rows |link:commands/ピボットテーブル/空行.adoc[空行] | |— |— |—
+|image:../../face/icons/pivot-showas.svg[,16,16] Show values as |link:commands/ピボットテーブル/計算の種類.adoc[計算の種類] |✅ |s.add_pivot(…, agg='sum' / 'mean' / 'count') |— |—
+|image:../../face/icons/pivot-layout.svg[,16,16] Report Layout |link:commands/ピボットテーブル/レポートのレイアウト.adoc[レポートのレイアウト] | |— |— |—
+|image:../../face/icons/pivot-style.svg[,16,16] Style |link:commands/ピボットテーブル/スタイル.adoc[スタイル]・link:commands/右パネル/スタイル.adoc[右パネル] | |— |— |—
+|===
+
+== 表のデザイン
+
+[cols="2,2,^1,3,3,3"]
+|===
+|英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
+
+|image:../../face/icons/td-header.svg[,16,16] Header row |link:commands/表のデザイン/ヘッダー行.adoc[ヘッダー行] | |— |— |ws.tables[…].tableStyleInfo
+|image:../../face/icons/td-total.svg[,16,16] Total row |link:commands/表のデザイン/合計行.adoc[合計行] | |— |— |ws.tables[…].totalsRowCount
+|image:../../face/icons/td-band-row.svg[,16,16] Banded Rows / image:../../face/icons/td-first.svg[,16,16] First column / image:../../face/icons/td-last.svg[,16,16] Last column / image:../../face/icons/td-band-col.svg[,16,16] Banded columns |link:commands/表のデザイン/縞模様の行.adoc[縞模様の行] / link:commands/表のデザイン/最初の列.adoc[最初の列] / link:commands/表のデザイン/最後の列.adoc[最後の列] / link:commands/表のデザイン/縞模様の列.adoc[縞模様の列] | |— |— |ws.tables[…].tableStyleInfo
+|image:../../face/icons/td-filter.svg[,16,16] Filter button |link:commands/表のデザイン/フィルタのボタン.adoc[フィルタのボタン] | |— |— |ws.auto_filter
+|image:../../face/icons/td-remdup.svg[,16,16] Remove Duplicates |link:commands/表のデザイン/重複データを削除.adoc[重複データを削除] |✍ |見た = set() で行を選り分ける |— |—
+|image:../../face/icons/td-torange.svg[,16,16] Convert to range |link:commands/表のデザイン/範囲に変換する.adoc[範囲に変換する] | |— |— |del ws.tables[…]
+|image:../../face/icons/td-resize.svg[,16,16] Resize table |link:commands/表のデザイン/テーブルのサイズ変更.adoc[テーブルのサイズ変更] | |— |— |ws.tables[…].ref
+|===
+
+== 参考資料
+
+[cols="2,2,^1,3,3,3"]
+|===
+|英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
+
+|image:../../face/icons/contents.svg[,16,16] Table of contents |link:commands/参考資料/目次.adoc[目次] | |— |— |—
+|image:../../face/icons/add-text.svg[,16,16] Add Text |link:commands/参考資料/テキストの追加.adoc[テキストの追加] | |— |— |—
+|image:../../face/icons/contents-update.svg[,16,16] Update table of contents |link:commands/参考資料/テーブルの更新.adoc[テーブルの更新] | |*参考資料と同じ* |— |—
+|image:../../face/icons/bookmarks.svg[,16,16] Bookmark |link:commands/参考資料/ブックマーク.adoc[ブックマーク] | |— |— |—
+|image:../../face/icons/caption.svg[,16,16] Caption |link:commands/参考資料/図表番号.adoc[図表番号] | |— |— |—
+|image:../../face/icons/btn-cross-reference.svg[,16,16] Cross-reference |link:commands/参考資料/相互参照.adoc[相互参照] | |— |— |—
+|image:../../face/icons/footnote.svg[,16,16] Footnote |link:commands/参考資料/脚注.adoc[脚注] | |— |— |—
+|image:../../face/icons/contents.svg[,16,16] Table of figures |link:commands/参考資料/図表.adoc[図表] | |— |— |—
+|image:../../face/icons/tof-update.svg[,16,16] Update table of figures |link:commands/参考資料/テーブルの更新.adoc[テーブルの更新] | |*参考資料と同じ* |— |—
+|===
+
+== フォーム
+
+[cols="2,2,^1,3,3,3"]
+|===
+|英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
+
+|image:../../face/icons/form-text.svg[,16,16] Text Field / image:../../face/icons/form-combo.svg[,16,16] Combo box / image:../../face/icons/form-dropdown.svg[,16,16] Dropdown / image:../../face/icons/form-checkbox.svg[,16,16] Checkbox / image:../../face/icons/form-radio.svg[,16,16] Radio Button |link:commands/フォーム/テキストフィールド.adoc[テキストフィールド] / link:commands/フォーム/コンボボックス.adoc[コンボボックス] / link:commands/フォーム/ドロップダウン.adoc[ドロップダウン] / link:commands/フォーム/チェックボックス.adoc[チェックボックス]・link:commands/挿入/チェックボックス.adoc[挿入] / link:commands/フォーム/ラジオボタン.adoc[ラジオボタン] |✅ |mcp.doc_fill({member: 値}) |— |—
+|image:../../face/icons/form-image.svg[,16,16] Picture |link:commands/フォーム/画像.adoc[画像] | |— |— |—
+|image:../../face/icons/form-email.svg[,16,16] Email Address / image:../../face/icons/form-phone.svg[,16,16] Phone Number / image:../../face/icons/form-complex.svg[,16,16] Complex Field |link:commands/フォーム/メールアドレス.adoc[メールアドレス] / link:commands/フォーム/電話番号.adoc[電話番号] / link:commands/フォーム/複合フィールド.adoc[複合フィールド] |✅ |mcp.doc_fill({member: 値}) |— |—
+|image:../../face/icons/form-signature.svg[,16,16] Signature |link:commands/フォーム/署名.adoc[署名] | |— |— |—
+|image:../../face/icons/form-name.svg[,16,16] Name |link:commands/フォーム/名前.adoc[名前] |✅ |mcp.doc_fields() |— |—
+|===
+
+== 共同編集
+
+[cols="2,2,^1,3,3,3"]
+|===
+|英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
+
+|image:../../face/icons/coauth-mode.svg[,16,16] Co-editing mode |共同編集モード |❌ |共同編集の入切です。文書は変わりません |— |—
+|image:../../face/icons/co-addcomment.svg[,16,16] Add Comment |link:commands/共同編集/コメントを追加.adoc[コメントを追加] |✅ |p.add_comment(文, author="", date=None) / p.comments / d.comments / c.comment |p.add_comment(文) |c.comment = Comment(…)
+|image:../../face/icons/co-delcomment.svg[,16,16] Delete comment |link:commands/共同編集/コメントを削除.adoc[コメントを削除] | |— |— |—
+|image:../../face/icons/co-showcomment.svg[,16,16] Show comments |link:commands/共同編集/コメントの表示.adoc[コメントの表示] |✅ |d.comments / c.comment |d.comments |c.comment
+|image:../../face/icons/co-chat.svg[,16,16] Chat |チャット |❌ |画面の会話です。文書は変わりません |— |—
+|image:../../face/icons/track-changes.svg[,16,16] Track changes |link:commands/共同編集/変更履歴.adoc[変更履歴] | |— |— |—
+|image:../../face/icons/review-view.svg[,16,16] Display Mode |link:commands/共同編集/表示モード.adoc[表示モード] |✅ |d.text / d.original_text |— |—
+|image:../../face/icons/review-prev.svg[,16,16] Previous |link:commands/共同編集/前へ.adoc[前へ] |✅ |d.changes |— |—
+|image:../../face/icons/review-next.svg[,16,16] Next |link:commands/共同編集/次へ.adoc[次へ] |✅ |d.changes |— |—
+|image:../../face/icons/review-accept.svg[,16,16] Accept |link:commands/共同編集/承諾.adoc[承諾] |✅ |d.accept_all_changes() / d.changes[0].accept() |— |—
+|image:../../face/icons/review-reject.svg[,16,16] Reject |link:commands/共同編集/拒否する.adoc[拒否する] |✅ |d.reject_all_changes() / d.changes[0].reject() |— |—
+|image:../../face/icons/co-history.svg[,16,16] Version history |link:commands/共同編集/バージョン履歴.adoc[バージョン履歴] | |— |— |—
+|===
+
+== 保護
+
+[cols="2,2,^1,3,3,3"]
+|===
+|英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
+
+|image:../../face/icons/prot-sign.svg[,16,16] Add digital signature |link:commands/保護/デジタル署名を追加.adoc[デジタル署名を追加] | |— |— |—
+|image:../../face/icons/prot-doc.svg[,16,16] Protection |link:commands/保護/保護.adoc[保護] | |— |— |ws.protection
+|image:../../face/icons/prot-encrypt.svg[,16,16] Encrypt |link:commands/保護/暗号化する.adoc[暗号化する] | |— |— |wb.security
+|image:../../face/icons/protect-workbook.svg[,16,16] Protect workbook |link:commands/保護/ブックを保護する.adoc[ブックを保護する] | |— |— |wb.security
+|image:../../face/icons/protect-range.svg[,16,16] Protect Range |link:commands/保護/範囲を保護する.adoc[範囲を保護する] | |— |— |ws.protection
+|image:../../face/icons/cell-lock.svg[,16,16] Cell lock |link:commands/保護/セルのロック.adoc[セルのロック] |✅ |c.protection = Protection(locked=…) |— |c.protection = Protection(locked=…)
+|image:../../face/icons/prot-allow.svg[,16,16] Allowed actions |link:commands/保護/許可する操作.adoc[許可する操作] | |— |— |ws.protection
+|image:../../face/icons/recover.svg[,16,16] Recover |link:commands/ファイル/復旧.adoc[復旧]・link:commands/保護/復旧.adoc[保護] | |*ファイルと同じ* |— |—
+|image:../../face/icons/recover-every.svg[,16,16] Backup interval |link:commands/保護/控えの間隔.adoc[控えの間隔] | |— |— |—
+|image:../../face/icons/read-only-rec.svg[,16,16] Suggest read-only |link:commands/保護/読み取り専用を勧める.adoc[読み取り専用を勧める] | |— |— |wb.security
+|===
+
+== 表示
+
+[cols="2,2,^1,3,3,3"]
+|===
+|英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
+
+|image:../../face/icons/nav.svg[,16,16] Headings |link:commands/左パネル/見出し.adoc[見出し] |❌ |*表示と同じ* — 左パネルの出し入れです |— |—
+|image:../../face/icons/fit-page.svg[,16,16] Fit to page |ページに合わせる |❌ |画面の表示です。文書は変わりません |— |—
+|image:../../face/icons/fit-width.svg[,16,16] Fit to width |幅に合わせる |❌ |画面の表示です。文書は変わりません |— |—
+|image:../../face/icons/zoom100.svg[,16,16] Zoom to 100% |100%に拡大する |❌ |画面の表示です。文書は変わりません |— |—
+|image:../../face/icons/zoom-in.svg[,16,16] Zoom in |拡大 |❌ |画面の表示です。文書は変わりません |— |—
+|image:../../face/icons/zoom-out.svg[,16,16] Zoom out |縮小 |❌ |画面の表示です。文書は変わりません |— |—
+|image:../../face/icons/multipage.svg[,16,16] Multiple pages |複数ページ |❌ |画面の表示です。文書は変わりません |— |—
+|image:../../face/icons/darkmode.svg[,16,16] Dark mode |ダークモード |❌ |画面の色を切り替えます。文書は変わりません |— |—
+|image:../../face/icons/ui-bigger.svg[,16,16] Bigger UI text |画面の文字を大きく |❌ |画面の文字を大きくします。文書の文字は変わりません |— |—
+|image:../../face/icons/ui-smaller.svg[,16,16] Smaller UI text |画面の文字を小さく |❌ |画面の文字を小さくします。文書の文字は変わりません |— |—
+|image:../../face/icons/terminal.svg[,16,16] Terminal |link:commands/表示/ターミナル.adoc[ターミナル] | |— |— |—
+|image:../../face/icons/ruler.svg[,16,16] Rulers |ルーラー |❌ |ルーラーの出し入れです |— |—
+|image:../../face/icons/show-toolbar.svg[,16,16] Always Show Toolbar |ツールバーを常に表示する |❌ |ツールバーの出し入れです |— |—
+|image:../../face/icons/show-statusbar.svg[,16,16] Status Bar |ステータスバー |❌ |ステータスバーの出し入れです |— |—
+|image:../../face/icons/show-left.svg[,16,16] Left Panel |link:commands/表示/左パネル.adoc[左パネル] | |— |— |—
+|image:../../face/icons/show-right.svg[,16,16] Right Panel |link:commands/表示/右パネル.adoc[右パネル] | |— |— |—
+|image:../../face/icons/macros.svg[,16,16] Macros |link:commands/表示/マクロ.adoc[マクロ] | |— |— |—
+|image:../../face/icons/macros-record.svg[,16,16] Record macro |link:commands/表示/マクロを記録する.adoc[マクロを記録する] | |— |— |—
+|image:../../face/icons/macros-pause.svg[,16,16] Pause recording |link:commands/表示/記録を一時停止する.adoc[記録を一時停止する] | |— |— |—
+|image:../../face/icons/sheet-view.svg[,16,16] Sheet View |シートの表示 |❌ |画面の表示の切り替えです |— |—
+|image:../../face/icons/view-normal.svg[,16,16] Normal |標準 |❌ |画面の表示の切り替えです |— |—
+|image:../../face/icons/view-pagebreak.svg[,16,16] Page Break Preview |改ページ プレビュー |❌ |画面の表示の切り替えです |— |—
+|image:../../face/icons/freeze.svg[,16,16] Freeze panes |link:commands/表示/ウィンドウ枠の固定.adoc[ウィンドウ枠の固定] |✅ |s.freeze_panes |— |ws.freeze_panes
+|image:../../face/icons/split.svg[,16,16] Split |分割 |❌ |画面を分けて表示します。文書は変わりません |— |—
+|image:../../face/icons/formula-bar.svg[,16,16] Formula Bar |数式バー |❌ |数式バーの出し入れです |— |—
+|image:../../face/icons/show-gridlines.svg[,16,16] Gridlines |link:commands/表示/枠線表示.adoc[枠線表示] |✅ |s.show_gridlines |— |ws.sheet_view.showGridLines
+|image:../../face/icons/show-headings.svg[,16,16] Headings |link:commands/左パネル/見出し.adoc[見出し] |❌ |*表示と同じ* — 行と列の見出しの出し入れです。画面だけの表示です |— |—
+|image:../../face/icons/show-zeros.svg[,16,16] Show zeros |0を表示する |❌ |画面の表示です。0 を隠しても、xlsx には 0 が残ります |— |—
+|===
+
+== クイックアクセス
+
+[cols="2,2,^1,3,3,3"]
+|===
+|英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
+
+|Save |link:commands/クイックアクセス/保存.adoc[保存]・link:commands/ファイル/保存.adoc[ファイル] |✅ |*ファイルと同じ* — d.save(パス) / b.save(パス) |d.save(パス) |wb.save(パス)
+|Print |link:commands/クイックアクセス/印刷.adoc[印刷]・link:commands/ファイル/印刷.adoc[ファイル] | |*ファイルと同じ* |— |—
+|Undo |元に戻す |❌ |画面の操作です。プログラムは保存する前の写しを持てます |— |—
+|Redo |やり直し |❌ |同じく画面の操作です |— |—
+|===
+
+== 左パネル
+
+[cols="2,2,^1,3,3,3"]
+|===
+|英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
+
+|Headings |link:commands/左パネル/見出し.adoc[見出し] |✅ |*表示と同じ* — p.style で拾う |p.style |—
+|Comment |link:commands/左パネル/コメント.adoc[コメント]・link:commands/挿入/コメント.adoc[挿入] |✅ |*挿入と同じ* — d.comments |d.comments |c.comment
+|Find |link:commands/左パネル/検索.adoc[検索] |✅ |d.find(字) |— |—
+|===
+
+== 右パネル
+
+[cols="2,2,^1,3,3,3"]
+|===
+|英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
+
+|Settings. Applies where the cursor is |link:commands/右パネル/設定.adoc[設定。カーソルのある場所に掛かります] | |— |— |—
+|Styles. Edits the format |link:commands/ピボットテーブル/スタイル.adoc[スタイル。書式を直します]・link:commands/右パネル/スタイル.adoc[右パネル] |✅ |p.style |p.style |—
+|Project panel |link:commands/右パネル/プロジェクトパネル.adoc[プロジェクトパネル] | |— |— |—
+|===
+
+== 下端
+
+[cols="2,2,^1,3,3,3"]
+|===
+|英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
+
+|Page |link:commands/下端/ページ.adoc[ページ] |✅ |d.page_count() |— |—
+|Word count |link:commands/下端/文字数.adoc[文字数] |✅ |len(d.text) |len(d.text) |—
+|Spell |スペル |❌ |画面の表示の切り替えです |— |—
+|Zoom |ズーム |❌ |画面の表示です。文書は変わりません |— |—
+|— |ファイルの形式 |❌ |画面の表示です。パスの拡張子を見れば分かります |— |—
+|— |状態の文言 |❌ |画面の表示です。プログラムは返り値と unsupported を見ます |— |—
+|— |link:commands/下端/選んだ範囲の合計・平均・個数.adoc[選んだ範囲の合計・平均・個数] |✅ |sum(…) / len(…)(値を読んで数える) |— |—
+|===
+
+== 右クリック
+
+[cols="2,2,^1,3,3,3"]
+|===
+|英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
+
+|Update field |link:commands/右クリック/フィールドの更新.adoc[フィールドの更新] |✅ |d.update_fields() |— |—
+|Skipped by this version |link:commands/右クリック/この版で読み飛ばしたもの.adoc[この版で読み飛ばしたもの] |✅ |d.unsupported |— |—
+|— |形式を選択して貼り付け |❌ |画面の貼り付けです。プログラムは入れる値を自分で選べます |— |—
+|— |link:commands/右クリック/返信を追加.adoc[返信を追加] | |— |— |—
+|— |link:commands/右クリック/マクロの割り当て.adoc[マクロの割り当て] | |— |— |—
+|— |link:commands/右クリック/画像として保存.adoc[画像として保存(SVG)] | |— |— |—
+|===
+
+== シート見出しの右クリック
+
+[cols="2,2,^1,3,3,3"]
+|===
+|英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
+
+|Insert |link:commands/シート見出しの右クリック/挿入.adoc[挿入] |✅ |b.add_sheet(名前) |— |wb.create_sheet(名前)
+|Delete |link:commands/シート見出しの右クリック/削除.adoc[削除] |✅ |b.remove(名前) |— |del wb[名前]
+|Rename |link:commands/シート見出しの右クリック/名前を変更する.adoc[名前を変更する] |✅ |s.title = 名前 |— |ws.title = 名前
+|Move or copy |link:commands/シート見出しの右クリック/移動またはコピーする.adoc[移動またはコピーする] |✅ |b.move_sheet(名前, 新しい位置) / b.copy_worksheet(名前) |— |wb.move_sheet(ws, offset=ずれ) / wb.copy_worksheet(ws)
+|Hide |link:commands/シート見出しの右クリック/表示しない.adoc[表示しない] | |— |— |ws.sheet_state
+|Hidden |link:commands/シート見出しの右クリック/非表示.adoc[非表示] | |— |— |ws.sheet_state
+|Protect |link:commands/シート見出しの右クリック/保護する.adoc[保護する]・link:commands/ファイル/保護する.adoc[ファイル] |✅ |*ファイルと同じ* — s.protect() |— |ws.protection.sheet = True
+|Tab colour |link:commands/シート見出しの右クリック/シート見出しの色.adoc[シート見出しの色] | |— |— |ws.sheet_properties.tabColor
+|Large table |link:commands/シート見出しの右クリック/大きな表.adoc[大きな表]・link:commands/挿入/大きな表.adoc[挿入] |✅ |*挿入と同じ* — s.to_large_table() / s.large_table_file / s.to_cells() |— |—
+|===
+
+// api:taiou:end
+
+== 関連する手引き
+
+* link:python-manual.adoc[Python の手引き] — 書き方の説明と見本
+* link:writer-manual.adoc[writer の手引き] — 文書の画面。巻末に「すべての操作」
+* link:calc-manual.adoc[calc の手引き] — 表の画面。巻末に「すべての操作」
+* link:../pysheet-compat.ja.adoc[互換の台帳] — 元のライブラリーの全メンバーの判定

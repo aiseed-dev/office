@@ -881,7 +881,7 @@ Existing equations do not appear in the body text (they are carried through verb
 
 == The correspondence table (a separate sheet)
 
-A list that puts each screen button, `officework` and python-docx / openpyxl side by side is in the link:api-taiou.adoc[correspondence table].
+A list that puts each screen button, `officework` and python-docx / openpyxl side by side is in the link:api-coverage.adoc[correspondence table].
 It is a table to look things up in, so it is kept apart.
 
 == Writing in the xlwings vocabulary

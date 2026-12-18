@@ -792,7 +792,7 @@ d.save("報告.docx")        # 計算し直した値が入る
 == 対応表(別のページ)
 
 画面のボタン・`officework`・python-docx / openpyxl を1行に並べた一覧は、
-link:api-taiou.adoc[対応表] にあります。
+link:api-coverage.adoc[対応表] にあります。
 
 == xlwings の書き方でも動く
 

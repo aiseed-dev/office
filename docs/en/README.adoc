@@ -8,7 +8,7 @@ Pick a booklet by what you want to do.
 |===
 |Booklet |When you want to |pip only
 
-|link:genkou-manual.adoc[Writing manuscripts]
+|link:manuscript-manual.adoc[Writing manuscripts]
 |Write a manuscript and produce it as AsciiDoc, a Word document, a web page, or a PDF |✅
 
 |link:calc-manual.adoc[calc manual]
@@ -53,7 +53,7 @@ Pick a booklet by what you want to do.
 |link:from-excel.adoc[Coming from Excel]
 |Find out how a job you used to do in Excel is done here |
 
-|link:docx-xlsx-tono-chigai.adoc[How this differs from docx and xlsx]
+|link:docx-xlsx-differences.adoc[How this differs from docx and xlsx]
 |See what is the same as Word and Excel and what is not, on one page |✅
 
 |link:tutorial-word.adoc[Learn by example: Word documents] and link:tutorial-calc.adoc[spreadsheets]
@@ -62,7 +62,7 @@ Pick a booklet by what you want to do.
 |link:euro-office-differences.adoc[How this differs from Euro-Office]
 |Where the menus and buttons differ from Euro-Office, and what to do instead |
 
-|link:api-taiou.adoc[The button-to-API table]
+|link:api-coverage.adoc[The button-to-API table]
 |Look up the openpyxl or python-docx call behind a menu button |✅
 
 |link:../../templates/README.md[Templates] and link:../../sample/README.md[Samples]
