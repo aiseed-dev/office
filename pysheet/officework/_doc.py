@@ -1997,12 +1997,47 @@ class Doc(NoStrayAttributes):
         """字を含むブロックを ``[(番号, 前後の字), …]`` で返します。"""
         return self._d.find_blocks(text)
 
+    @property
+    def format(self):
+        """The name of the format the document uses, or ``None`` when it names none.
+
+        For an ``.adoc`` it is the ``:書式:`` line of the head, and for an ``.md`` the
+        ``書式:`` line of the front matter. A document without a name uses the format
+        ``標準`` of its folder. Assign a name to change it, or ``None`` to remove it
+        (an ``.md`` loses its front matter when nothing else is in it)::
+
+            d = doc.Doc.open("通知.adoc")
+            d.format = "通知文"
+            d.save("通知.adoc")
+        """
+        return self._d.format
+
+    @format.setter
+    def format(self, name):
+        self._d.format = None if name is None else str(name)
+
+    def save_adoc(self, path):
+        """Splits the document into the text and the format, the same as File >
+        "Make it an adoc (separate the body and the format)" of the app.
+
+        The text is written to ``path`` and the format to ``書式/<name>.toml`` beside it
+        (``<name>`` is the file name without the extension, or ``<name>-2`` when the
+        folder has a format of that name already). The text names the format in its head.
+        Returns the path of the format file.
+        """
+        return self._d.save_adoc(_os.fspath(path))
+
     def save(self, path, dpi=None):
         """保存する。拡張子で行き先が決まります。
 
         ``.docx`` は文書、``.adoc`` はネイティブの字、``.pdf`` は紙、``.png`` は絵です。
         ``dpi`` は絵の細かさで、既定は 150 です(``.png`` のときだけ効きます)。
         頁が複数あるときは、2枚目から名前に ``-2``・``-3`` が付きます。
+
+        ``.html`` は Web の 1 枚の HTML です(画像は隣に書きます)。``.html`` と ``.pdf`` は、
+        ``.adoc`` と ``.md`` の文書なら、アプリと同じ書式で書きます。書式は開いたファイルの
+        フォルダーの ``書式/`` から、``format`` の名前(無ければ ``標準``)で探し、``.html`` は
+        ``名前-web.toml``、``.pdf`` は ``名前-印刷.toml`` があればそれを使います。
         """
         # Path も受ける(上の open と同じ理由)
         self._d.save(_os.fspath(path), dpi)
@@ -2387,4 +2422,47 @@ class Doc(NoStrayAttributes):
         return repr(self._d)
 
 
-__all__ = ["Doc", "Paragraph", "Run", "Table", "Row", "Cell", "Change"]
+_PURPOSE_OUT = {"印刷": "print"}
+_PURPOSE_IN = {"print": "印刷"}
+
+
+def formats(folder):
+    """The formats of a folder (``<folder>/書式/*.toml``) as ``{name: [variants]}``.
+
+    The variants that exist are ``"web"``, ``"print"`` and ``"docx"``. ``"標準"`` comes
+    first, always (a document without a name uses it)::
+
+        doc.formats("報告")   # {"標準": [], "通知文": ["web", "print"]}
+    """
+    return {n: [_PURPOSE_OUT.get(v, v) for v in vs] for n, vs in _doc.formats(_os.fspath(folder))}
+
+
+def shared_formats():
+    """The names of the formats shared on this machine (``~/.config/aiseed-office/書式/``)."""
+    return _doc.shared_formats()
+
+
+def copy_format(folder, src, dst):
+    """Copies the format ``src`` (of the folder, or a shared one) to ``dst`` in
+    ``<folder>/書式/``, with its variants. The copy says the whole look by itself.
+
+    A name that exists already raises ``ValueError`` and nothing is overwritten. Returns
+    the paths written.
+    """
+    return _doc.copy_format(_os.fspath(folder), str(src), str(dst))
+
+
+def make_variant(folder, name, purpose):
+    """Makes the variant of the format ``name`` for ``purpose`` (``"web"`` or ``"print"``)
+    in ``<folder>/書式/`` and returns its path.
+
+    The variant is a copy of the format that says the whole look by itself, because a
+    variant does not lie over its format. The ``"web"`` one also has the width follow the
+    window. It is used by ``save("x.html")`` (``"web"``) and ``save("x.pdf")``
+    (``"print"``). An existing variant raises ``ValueError``.
+    """
+    return _doc.make_variant(_os.fspath(folder), str(name), _PURPOSE_IN.get(purpose, purpose))
+
+
+__all__ = ["Doc", "Paragraph", "Run", "Table", "Row", "Cell", "Change",
+           "formats", "shared_formats", "copy_format", "make_variant"]

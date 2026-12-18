@@ -816,3 +816,132 @@ with tempfile.TemporaryDirectory() as td:
                 x = z.read("content.xml").decode("utf-8")
             check("<dc:date>2026-12-05T09:05:00</dc:date>" in x and "<dc:date>2024-12-17T10:45:00</dc:date>" in x, x)
 print("comment dates: ok")
+
+
+# --- Formats (書式): the name in the head, the variants, and html / pdf / adoc ---
+def _formats():
+    old_home = os.environ.get("HOME")
+    with tempfile.TemporaryDirectory() as td:
+        # The shared formats live under HOME, so give this test its own
+        os.environ["HOME"] = os.path.join(td, "home")
+        try:
+            work = os.path.join(td, "work")
+            os.makedirs(os.path.join(work, "書式"))
+            big = "[文書]\n大きさ = 20\n"
+            with open(os.path.join(work, "書式", "通知文.toml"), "w", encoding="utf-8") as f:
+                f.write(big)
+
+            # formats() names the base formats, with the variants that exist
+            check(doc.formats(work) == {"標準": [], "通知文": []}, f"formats: {doc.formats(work)}")
+            check(doc.shared_formats() == [], f"shared: {doc.shared_formats()}")
+
+            # make_variant: a whole copy, refused when it exists
+            web = doc.make_variant(work, "通知文", "web")
+            check(web.endswith("通知文-web.toml") and "可変" in open(web, encoding="utf-8").read(), f"web variant: {web}")
+            pr = doc.make_variant(work, "通知文", "print")
+            check(pr.endswith("通知文-印刷.toml"), f"print variant: {pr}")
+            try:
+                doc.make_variant(work, "通知文", "web")
+                check(False, "an existing variant was overwritten")
+            except ValueError:
+                pass
+            check(doc.formats(work)["通知文"] == ["web", "print"], f"variants: {doc.formats(work)}")
+
+            # copy_format takes the variants and refuses an existing name
+            made = doc.copy_format(work, "通知文", "報告書")
+            check(len(made) == 3 and doc.formats(work)["報告書"] == ["web", "print"], f"copy: {made}")
+            try:
+                doc.copy_format(work, "通知文", "報告書")
+                check(False, "copy_format overwrote")
+            except ValueError:
+                pass
+
+            # The name in the head of an adoc
+            p = os.path.join(work, "通知.adoc")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write("= 通知\n:lang: en\n\n本文です。\n")
+            d = doc.Doc.open(p)
+            check(d.format is None, f"no name: {d.format}")
+            d.format = "通知文"
+            check(d.format == "通知文", "set the name")
+            d.save(p)
+            check(":書式: 通知文\n" in open(p, encoding="utf-8").read(), "the name is written to the head")
+            d = doc.Doc.open(p)
+            check(d.format == "通知文", "the name is read again")
+
+            # html: the web variant and the language of the document
+            h = os.path.join(work, "通知.html")
+            d.save(h)
+            html = open(h, encoding="utf-8").read()
+            check('<html lang="en">' in html, "html lang follows :lang:")
+            check("max-width:42em" in html, "the web variant (width 可変) is used")
+            d.format = "報告書-無い"
+            d.save(h)
+            check("max-width:42em" not in open(h, encoding="utf-8").read(), "a format that is not there falls back to the default")
+            d.format = None
+            check(d.format is None, "clear the name")
+            d.save(p)
+            check("書式" not in open(p, encoding="utf-8").read(), "the name is removed from the head")
+
+            # pdf: the print variant is used (a larger size gives more pages than the default)
+            long_text = "= 長い\n\n" + "\n\n".join("段落 %d の本文です。" % i for i in range(60)) + "\n"
+            lp = os.path.join(work, "長い.adoc")
+            with open(lp, "w", encoding="utf-8") as f:
+                f.write(long_text)
+            out_a = os.path.join(work, "a.pdf")
+            doc.Doc.open(lp).save(out_a)
+            d = doc.Doc.open(lp)
+            d.format = "通知文"
+            out_b = os.path.join(work, "b.pdf")
+            d.save(out_b)
+            check(open(out_b, "rb").read().startswith(b"%PDF") and open(out_a, "rb").read() != open(out_b, "rb").read(),
+                  "the print variant changes the pdf")
+
+            # Markdown: the name is in the front matter
+            m = os.path.join(work, "メモ.md")
+            with open(m, "w", encoding="utf-8") as f:
+                f.write("---\nauthor: 山田\n---\n\n本文です。\n")
+            d = doc.Doc.open(m)
+            check(d.format is None, "md without a name")
+            d.format = "通知文"
+            d.save(m)
+            text = open(m, encoding="utf-8").read()
+            check("書式: 通知文" in text and "author: 山田" in text, f"md front matter: {text!r}")
+            check(doc.Doc.open(m).format == "通知文", "md name is read")
+            d = doc.Doc.open(m)
+            d.format = None
+            d.save(m)
+            text = open(m, encoding="utf-8").read()
+            check("書式" not in text and "author: 山田" in text, f"md name removed, other key kept: {text!r}")
+            m2 = os.path.join(work, "素.md")
+            with open(m2, "w", encoding="utf-8") as f:
+                f.write("本文です。\n")
+            d = doc.Doc.open(m2)
+            d.format = "通知文"
+            d.save(m2)
+            d = doc.Doc.open(m2)
+            d.format = None
+            d.save(m2)
+            check(open(m2, encoding="utf-8").read().strip() == "本文です。", "the front matter goes with the last line")
+
+            # docx -> adoc + format
+            src = os.path.join(work, "元.docx")
+            nd = doc.Doc()
+            nd.insert_blocks(0, "= 題\n\n本文\n")
+            nd.save(src)
+            out_adoc = os.path.join(work, "元.adoc")
+            toml = doc.Doc.open(src).save_adoc(out_adoc)
+            check(toml.endswith(os.path.join("書式", "元.toml")) and os.path.isfile(toml), f"save_adoc format: {toml}")
+            check(":書式: 元\n" in open(out_adoc, encoding="utf-8").read(), "save_adoc names the format")
+            # The same name again gets a number, so the first format is not changed
+            toml2 = doc.Doc.open(src).save_adoc(out_adoc)
+            check(toml2.endswith("元-2.toml"), f"save_adoc second: {toml2}")
+        finally:
+            if old_home is None:
+                os.environ.pop("HOME", None)
+            else:
+                os.environ["HOME"] = old_home
+
+
+_formats()
+print("formats: ok")

@@ -40,6 +40,9 @@ struct Inner {
     /// The document was read from an odt, or written as one: it holds what the
     /// odt said, so it is written as an odt as it stands
     odt_source: bool,
+    /// The file the document was opened from. The folder of it decides the format that
+    /// `save("x.html")` and `save("x.pdf")` use, and the folder of the formats
+    source: Option<String>,
 }
 
 fn lock(inner: &Arc<Mutex<Inner>>) -> PyResult<MutexGuard<'_, Inner>> {
@@ -63,6 +66,29 @@ enum Loc {
 }
 
 impl Inner {
+    /// Whether the document is native text (an `.adoc` or `.md` file, or a document that names
+    /// a format): the formats of its folder look after it. A docx or odt has its own look.
+    fn native(&self) -> bool {
+        self.doc.format_name().is_some()
+            || self.source.as_deref().is_some_and(|p| is_adoc(p) || is_md(p))
+    }
+
+    /// The folder whose `書式/` the document looks in: the folder of the file it was opened
+    /// from, else the folder of the file being written (`out`)
+    fn format_folder(&self, out: &str) -> std::path::PathBuf {
+        let parent = |p: &str| {
+            std::path::Path::new(p)
+                .parent()
+                .filter(|d| !d.as_os_str().is_empty())
+                .map(|d| d.to_path_buf())
+                .unwrap_or_else(|| std::path::PathBuf::from("."))
+        };
+        match &self.source {
+            Some(src) => parent(src),
+            None => parent(out),
+        }
+    }
+
     /// 本文の段落が blocks の何番目にいるか(順番どおり)。
     fn body_blocks(&self) -> Vec<usize> {
         self.doc
@@ -348,6 +374,106 @@ fn warn_user(py: Python<'_>, msg: &str) -> PyResult<()> {
     PyErr::warn(py, &py.get_type::<pyo3::exceptions::PyUserWarning>(), &msg, 3)
 }
 
+impl PyDoc {
+    /// The reading of [`PyDoc::open`], for the kind of file the extension says
+    fn open_file(py: Python<'_>, path: &str, lang: Option<&str>, images: Option<&str>) -> PyResult<PyDoc> {
+        crate::kotoba(lang);
+        let from = match images {
+            None => typeset::adoc::ImageFrom::default(),
+            Some(w) => typeset::adoc::ImageFrom::parse(w).ok_or_else(|| {
+                PyValueError::new_err(format!("images は \"folder\"・\"computer\"・\"network\"・\"web\" のどれか: {w}"))
+            })?,
+        };
+        let bytes =
+            std::fs::read(path).map_err(|e| PyIOError::new_err(format!("{path}: 読めない: {e}")))?;
+        // **`.adoc` はネイティブの文書**(2026-09-04)。エンジンの adoc の読み手で
+        // 読み、読めなかった物は帳簿へ(docx の Report と同じ扱い)
+        if is_adoc(path) {
+            let src = String::from_utf8(bytes)
+                .map_err(|e| PyIOError::new_err(format!("{path}: UTF-8 として読めない: {e}")))?;
+            let (mut doc, notes) = typeset::adoc::parse_full(&src)
+                .map_err(|e| PyIOError::new_err(format!("{path}: adoc として読めない: {e}")))?;
+            // Pictures the text names are loaded as the argument `images` says (the network only for "web")
+            let pics = load_pictures(py, &mut doc, path, from);
+            // The rows of the `table::` tables are read from their Parquet files, which are
+            // looked for in the folder of the document and under it only
+            let tables = fill_tables(&mut doc, path);
+            return Ok(PyDoc {
+                inner: Arc::new(Mutex::new(Inner {
+                    doc,
+                    original: None,
+                    unsupported: notes.into_iter().map(|n| { let k = ledger_count(&n); (n, k) }).chain(pics.into_iter().chain(tables).map(|n| (n, 1))).collect(),
+                    made_from: None,
+                    odt_source: false,
+                source: None,
+                })),
+            });
+        }
+        // **A Markdown file is a document** (docs/design/markdown.ja.adoc): read by the engine's
+        // reader into the same model as an `.adoc`
+        if is_md(path) {
+            let src = String::from_utf8(bytes)
+                .map_err(|e| PyIOError::new_err(format!("{path}: UTF-8 として読めない: {e}")))?;
+            let mut doc = typeset::md::read(&src);
+            let pics = load_pictures(py, &mut doc, path, from);
+            return Ok(PyDoc {
+                inner: Arc::new(Mutex::new(Inner {
+                    doc,
+                    original: None,
+                    unsupported: pics.into_iter().map(|n| (n, 1)).collect(),
+                    made_from: None,
+                    odt_source: false,
+                source: None,
+                })),
+            });
+        }
+        // **An odt is read into the same model** (the odt crate), with its tracked
+        // changes (`changes`, `accept_all_changes`…). `save("x.odt")` writes an odt
+        if is_odt(path) {
+            let (doc, rep) = odt::read(std::io::Cursor::new(&bytes))
+                .map_err(|e| PyIOError::new_err(format!("{path}: odt として読めない: {e}")))?;
+            return Ok(PyDoc {
+                inner: Arc::new(Mutex::new(Inner {
+                    doc,
+                    original: None,
+                    unsupported: rep.notes.into_iter().map(|n| (n, 1)).collect(),
+                    made_from: None,
+                    odt_source: true,
+                source: None,
+                })),
+            });
+        }
+        // **A .doc (Word 97-2003) is read into the same model.** It keeps no original, so a
+        // save writes a new docx, and `save("x.doc")` is refused
+        if std::path::Path::new(path).extension().is_some_and(|e| e.eq_ignore_ascii_case("doc")) {
+            let (doc, rep) = ooxml::word97::read(std::io::Cursor::new(&bytes))
+                .map_err(|e| PyIOError::new_err(format!("{path}: doc として読めない: {e}")))?;
+            return Ok(PyDoc {
+                inner: Arc::new(Mutex::new(Inner {
+                    doc,
+                    original: None,
+                    unsupported: rep.unsupported,
+                    made_from: None,
+                    odt_source: false,
+                source: None,
+                })),
+            });
+        }
+        let (doc, rep) = ooxml::read(std::io::Cursor::new(&bytes))
+            .map_err(|e| PyIOError::new_err(format!("{path}: docx として読めない: {e}")))?;
+        Ok(PyDoc {
+            inner: Arc::new(Mutex::new(Inner {
+                doc,
+                original: Some(bytes),
+                unsupported: rep.unsupported,
+                made_from: None,
+                odt_source: false,
+                source: None,
+            })),
+        })
+    }
+}
+
 #[pymethods]
 impl PyDoc {
     /// 空の文書。
@@ -391,6 +517,7 @@ impl PyDoc {
                 unsupported: Vec::new(),
                 made_from: None,
                 odt_source: false,
+                source: None,
             })),
         }
     }
@@ -408,95 +535,9 @@ impl PyDoc {
     #[staticmethod]
     #[pyo3(signature = (path, lang = None, images = None))]
     fn open(py: Python<'_>, path: &str, lang: Option<&str>, images: Option<&str>) -> PyResult<PyDoc> {
-        crate::kotoba(lang);
-        let from = match images {
-            None => typeset::adoc::ImageFrom::default(),
-            Some(w) => typeset::adoc::ImageFrom::parse(w).ok_or_else(|| {
-                PyValueError::new_err(format!("images は \"folder\"・\"computer\"・\"network\"・\"web\" のどれか: {w}"))
-            })?,
-        };
-        let bytes =
-            std::fs::read(path).map_err(|e| PyIOError::new_err(format!("{path}: 読めない: {e}")))?;
-        // **`.adoc` はネイティブの文書**(2026-09-04)。エンジンの adoc の読み手で
-        // 読み、読めなかった物は帳簿へ(docx の Report と同じ扱い)
-        if is_adoc(path) {
-            let src = String::from_utf8(bytes)
-                .map_err(|e| PyIOError::new_err(format!("{path}: UTF-8 として読めない: {e}")))?;
-            let (mut doc, notes) = typeset::adoc::parse_full(&src)
-                .map_err(|e| PyIOError::new_err(format!("{path}: adoc として読めない: {e}")))?;
-            // Pictures the text names are loaded as the argument `images` says (the network only for "web")
-            let pics = load_pictures(py, &mut doc, path, from);
-            // The rows of the `table::` tables are read from their Parquet files, which are
-            // looked for in the folder of the document and under it only
-            let tables = fill_tables(&mut doc, path);
-            return Ok(PyDoc {
-                inner: Arc::new(Mutex::new(Inner {
-                    doc,
-                    original: None,
-                    unsupported: notes.into_iter().map(|n| { let k = ledger_count(&n); (n, k) }).chain(pics.into_iter().chain(tables).map(|n| (n, 1))).collect(),
-                    made_from: None,
-                    odt_source: false,
-                })),
-            });
-        }
-        // **A Markdown file is a document** (docs/design/markdown.ja.adoc): read by the engine's
-        // reader into the same model as an `.adoc`
-        if is_md(path) {
-            let src = String::from_utf8(bytes)
-                .map_err(|e| PyIOError::new_err(format!("{path}: UTF-8 として読めない: {e}")))?;
-            let mut doc = typeset::md::read(&src);
-            let pics = load_pictures(py, &mut doc, path, from);
-            return Ok(PyDoc {
-                inner: Arc::new(Mutex::new(Inner {
-                    doc,
-                    original: None,
-                    unsupported: pics.into_iter().map(|n| (n, 1)).collect(),
-                    made_from: None,
-                    odt_source: false,
-                })),
-            });
-        }
-        // **An odt is read into the same model** (the odt crate), with its tracked
-        // changes (`changes`, `accept_all_changes`…). `save("x.odt")` writes an odt
-        if is_odt(path) {
-            let (doc, rep) = odt::read(std::io::Cursor::new(&bytes))
-                .map_err(|e| PyIOError::new_err(format!("{path}: odt として読めない: {e}")))?;
-            return Ok(PyDoc {
-                inner: Arc::new(Mutex::new(Inner {
-                    doc,
-                    original: None,
-                    unsupported: rep.notes.into_iter().map(|n| (n, 1)).collect(),
-                    made_from: None,
-                    odt_source: true,
-                })),
-            });
-        }
-        // **A .doc (Word 97-2003) is read into the same model.** It keeps no original, so a
-        // save writes a new docx, and `save("x.doc")` is refused
-        if std::path::Path::new(path).extension().is_some_and(|e| e.eq_ignore_ascii_case("doc")) {
-            let (doc, rep) = ooxml::word97::read(std::io::Cursor::new(&bytes))
-                .map_err(|e| PyIOError::new_err(format!("{path}: doc として読めない: {e}")))?;
-            return Ok(PyDoc {
-                inner: Arc::new(Mutex::new(Inner {
-                    doc,
-                    original: None,
-                    unsupported: rep.unsupported,
-                    made_from: None,
-                    odt_source: false,
-                })),
-            });
-        }
-        let (doc, rep) = ooxml::read(std::io::Cursor::new(&bytes))
-            .map_err(|e| PyIOError::new_err(format!("{path}: docx として読めない: {e}")))?;
-        Ok(PyDoc {
-            inner: Arc::new(Mutex::new(Inner {
-                doc,
-                original: Some(bytes),
-                unsupported: rep.unsupported,
-                made_from: None,
-                odt_source: false,
-            })),
-        })
+        let d = Self::open_file(py, path, lang, images)?;
+        lock(&d.inner)?.source = Some(path.to_string());
+        Ok(d)
     }
 
     /// **Fill a template with data** (forms, 2026-08-17).
@@ -552,6 +593,7 @@ impl PyDoc {
                     unsupported: g.unsupported.clone(),
                     made_from: Some((g.doc.clone(), book)),
                     odt_source: false,
+                source: None,
                 })),
             },
             missing,
@@ -640,6 +682,10 @@ impl PyDoc {
                 }
                 std::fs::write(&to, bytes.as_slice()).map_err(|e| PyIOError::new_err(format!("{path}: 書けない: {e}")))?;
             }
+            // A name given in Python (`d.format = "通知文"`) goes to the front matter
+            if let Some(n) = g.doc.format_name().map(str::to_string) {
+                g.doc.set_format_name(Some(&n), true);
+            }
             let (text, lost) = typeset::md::write(&g.doc);
             std::fs::write(path, text).map_err(|e| PyIOError::new_err(format!("{path}: 書けない: {e}")))?;
             for n in lost {
@@ -671,8 +717,40 @@ impl PyDoc {
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
         {
-            return ops::pdf::doc(&g.doc, None, std::path::Path::new(path))
+            // **The format of the document is used as the app uses it** (the folder of the
+            // document, the name in its head, the print variant `書式/名前-印刷.toml` when
+            // there is one). A docx or odt has no format of the folder: the built-in default
+            let theme = g.native().then(|| {
+                typeset::theme::resolve(Some(&g.format_folder(path)), g.doc.format_name(), Some("印刷")).0
+            });
+            return ops::pdf::doc(&g.doc, theme.as_ref(), std::path::Path::new(path))
                 .map_err(|e| PyIOError::new_err(format!("{path}: PDF にできない: {e}")));
+        }
+        // **`.html` is one page of HTML** with the look as CSS in it. The format is the web
+        // variant `書式/名前-web.toml` of the document's format when there is one. The
+        // pictures are written beside it
+        if std::path::Path::new(path)
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("html") || e.eq_ignore_ascii_case("htm"))
+        {
+            let folder = g.format_folder(path);
+            let (theme, _) = if g.native() {
+                typeset::theme::resolve(Some(&folder), g.doc.format_name(), Some("web"))
+            } else {
+                (typeset::theme::user_theme(&typeset::theme::config_dir()), None)
+            };
+            let page = typeset::html_write::page(&g.doc, &theme);
+            drop(g);
+            std::fs::write(path, &page.html).map_err(|e| PyIOError::new_err(format!("{path}: 書けない: {e}")))?;
+            let dir = std::path::Path::new(path).parent().unwrap_or(std::path::Path::new("."));
+            for (rel, bytes) in &page.assets {
+                let to = dir.join(rel);
+                if let Some(d) = to.parent() {
+                    std::fs::create_dir_all(d).map_err(|e| PyIOError::new_err(format!("{path}: 書けない: {e}")))?;
+                }
+                std::fs::write(&to, bytes.as_slice()).map_err(|e| PyIOError::new_err(format!("{path}: 書けない: {e}")))?;
+            }
+            return Ok(());
         }
         // An odt is written from the model: the names under which the odt could
         // not hold something are added to `unsupported` (`保存で失われる`). A document
@@ -731,6 +809,78 @@ impl PyDoc {
             }
         }
         Ok(())
+    }
+
+    /// The name of the format the document uses (`:書式:` of an `.adoc`, `書式:` in the front
+    /// matter of an `.md`), or `None` when it names none (it then uses the format `標準` of its
+    /// folder). Setting `None` or an empty string removes the name.
+    #[getter(format)]
+    fn format_name(&self) -> PyResult<Option<String>> {
+        Ok(lock(&self.inner)?.doc.format_name().map(str::to_string))
+    }
+
+    #[setter(format)]
+    fn set_format(&self, name: Option<String>) -> PyResult<()> {
+        let mut g = lock(&self.inner)?;
+        let markdown = g.source.as_deref().is_some_and(is_md);
+        let name = name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
+        g.doc.set_format_name(name.as_deref(), markdown);
+        Ok(())
+    }
+
+    /// **Splits a document into the text and the format** (the same as File > "Make it an
+    /// adoc (separate the body and the format)" of the app). `path` is the `.adoc` to write; the
+    /// format is written as `書式/<name>.toml` in its folder, `<name>` being the file name of
+    /// the `.adoc` without the extension (`<name>-2` when the folder has a format of that name
+    /// already, so no other document changes its look). The text names the format with
+    /// `:書式:`. Pictures are written beside the text. Returns the format file written.
+    fn save_adoc(&self, py: Python<'_>, path: &str) -> PyResult<String> {
+        let g = lock(&self.inner)?;
+        let (mut body, theme, _report) = typeset::distill::distill(&g.doc);
+        drop(g);
+        let adoc_at = std::path::Path::new(path);
+        let folder = adoc_at
+            .parent()
+            .filter(|d| !d.as_os_str().is_empty())
+            .map(|d| d.to_path_buf())
+            .unwrap_or_else(|| std::path::PathBuf::from("."));
+        let base = adoc_at
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| PyValueError::new_err(format!("{path}: 名前がありません")))?;
+        let name = if typeset::theme::find_in_folder(&folder, Some(&base), None).is_some() {
+            typeset::theme::free_name(&folder, &base)
+        } else {
+            base
+        };
+        let toml_at = typeset::theme::format_file(&folder, &name, None);
+        // The format is written complete: it decides the look by itself
+        let complete = typeset::theme::complete(theme, &typeset::theme::config_dir());
+        std::fs::create_dir_all(folder.join(typeset::theme::FORMAT_DIR))
+            .and_then(|_| std::fs::write(&toml_at, typeset::theme::write(&complete)))
+            .map_err(|e| PyIOError::new_err(format!("{}: 書けない: {e}", toml_at.display())))?;
+        body.set_format_name(Some(&name), false);
+        for (rel, bytes) in typeset::adoc::assign_image_paths(&mut body) {
+            let to = folder.join(&rel);
+            if let Some(d) = to.parent() {
+                std::fs::create_dir_all(d).map_err(|e| PyIOError::new_err(format!("{path}: 書けない: {e}")))?;
+            }
+            std::fs::write(&to, bytes.as_slice()).map_err(|e| PyIOError::new_err(format!("{path}: 書けない: {e}")))?;
+        }
+        let (text, notes) = typeset::adoc::write_with_notes(&body);
+        std::fs::write(path, text).map_err(|e| PyIOError::new_err(format!("{path}: 書けない: {e}")))?;
+        if notes.text_only_paragraphs > 0 {
+            warn_user(
+                py,
+                &format!(
+                    "{} 個の段落は、書式が変わる回数が {} 回を超えているので、文字だけを書きました。",
+                    notes.text_only_paragraphs,
+                    typeset::adoc::MAX_FORMAT_CHANGES
+                ),
+            )?;
+        }
+        Ok(toml_at.to_string_lossy().to_string())
     }
 
     // ── ブロックの語彙(2026-09-04。docs/design/agent.ja.adoc「Python の文書 API も
@@ -3665,7 +3815,51 @@ pub fn register(parent: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyCell>()?;
     m.add_class::<PyCoreProps>()?;
     m.add_class::<PySection>()?;
+    m.add_function(wrap_pyfunction!(formats, &m)?)?;
+    m.add_function(wrap_pyfunction!(shared_formats, &m)?)?;
+    m.add_function(wrap_pyfunction!(copy_format, &m)?)?;
+    m.add_function(wrap_pyfunction!(make_variant, &m)?)?;
     parent.add_submodule(&m)
+}
+
+/// The formats of a folder (`<folder>/書式/*.toml`): `[(name, [purposes of the variants that
+/// exist])]`. The purposes are `web`, `印刷` and `docx`. `標準` comes first.
+#[pyfunction]
+fn formats(folder: &str) -> Vec<(String, Vec<String>)> {
+    let dir = std::path::Path::new(folder);
+    typeset::theme::folder_format_names(dir)
+        .into_iter()
+        .map(|n| {
+            let v = typeset::theme::format_variants(dir, &n);
+            (n, v)
+        })
+        .collect()
+}
+
+/// The names of the formats shared on this machine (`~/.config/aiseed-office/書式/`)
+#[pyfunction]
+fn shared_formats() -> Vec<String> {
+    typeset::theme::shared_format_names()
+}
+
+/// Copies the format `src` of the folder (or a shared one) to `<folder>/書式/<dst>.toml`
+/// with its variants, written as files that say the whole look. A name that exists is refused
+/// (`ValueError`). Returns the files written.
+#[pyfunction]
+fn copy_format(folder: &str, src: &str, dst: &str) -> PyResult<Vec<String>> {
+    typeset::theme::copy_format(std::path::Path::new(folder), src, dst)
+        .map(|v| v.into_iter().map(|p| p.to_string_lossy().to_string()).collect())
+        .map_err(PyValueError::new_err)
+}
+
+/// Makes the variant of a format for `purpose` (`web` or `印刷`): a copy of the format that
+/// says the whole look, and for `web` with the width following the window. An existing variant
+/// is refused (`ValueError`). Returns the file written.
+#[pyfunction]
+fn make_variant(folder: &str, name: &str, purpose: &str) -> PyResult<String> {
+    typeset::theme::make_variant(std::path::Path::new(folder), name, purpose)
+        .map(|p| p.to_string_lossy().to_string())
+        .map_err(PyValueError::new_err)
 }
 
 /// 画像を読み、置く大きさ(mm)を決める。**段落と run の両方が使います** —
