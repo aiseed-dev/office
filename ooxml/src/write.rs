@@ -763,9 +763,17 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
         let _ = w.get_mut().write_all(x.as_bytes());
     }
     w.write_event(Event::End(BytesEnd::new("w:tblGrid"))).unwrap();
+    // The controls of whole rows that are open (`Cellbox::sdt`); the ends count only the starts
+    // that are open, since a deleted row took its control's start or end with it
+    let mut rows_open = 0usize;
     for (ri, row) in t.rows.iter().enumerate() {
         table_marks(w, bmn, typeset::TableAt::Row(ri));
+        for r in row.iter().flat_map(|c| &c.sdt.open).filter(|r| r.holds == 2) {
+            write_sdt_start(w, r);
+            rows_open += 1;
+        }
         w.write_event(Event::Start(BS::new("w:tr"))).unwrap();
+        let mut cells_open = 0usize;
         // `w:tblPrExChange` (17.13.5.35): the exceptions of the row are not held,
         // only the change
         if t.revs_at(typeset::TableRevAt::RowEx(ri)).next().is_some() {
@@ -858,6 +866,10 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
             }
             table_marks(w, bmn, typeset::TableAt::Cell(ri, written));
             written += 1;
+            for r in cell.sdt.open.iter().filter(|r| r.holds == 1) {
+                write_sdt_start(w, r);
+                cells_open += 1;
+            }
             w.write_event(Event::Start(BS::new("w:tc"))).unwrap();
             // セル結合を返す(読んだものを捨てると様式の枠が壊れる)
             // セルの幅。**格子(w:tblGrid)だけでは足りません** —
@@ -1084,10 +1096,26 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
                 sdt_leave(w, saved);
             }
             w.write_event(Event::End(BytesEnd::new("w:tc"))).unwrap();
+            let n = (cell.sdt.close as usize).min(cells_open);
+            for _ in 0..n {
+                let _ = w.get_mut().write_all(b"</w:sdtContent></w:sdt>");
+            }
+            cells_open -= n;
             ci += cell.span();
         }
         table_marks(w, bmn, typeset::TableAt::Cell(ri, written));
+        for _ in 0..cells_open {
+            let _ = w.get_mut().write_all(b"</w:sdtContent></w:sdt>");
+        }
         w.write_event(Event::End(BytesEnd::new("w:tr"))).unwrap();
+        let n = (row.iter().map(|c| c.sdt.close_row as usize).sum::<usize>()).min(rows_open);
+        for _ in 0..n {
+            let _ = w.get_mut().write_all(b"</w:sdtContent></w:sdt>");
+        }
+        rows_open -= n;
+    }
+    for _ in 0..rows_open {
+        let _ = w.get_mut().write_all(b"</w:sdtContent></w:sdt>");
     }
     table_marks(w, bmn, typeset::TableAt::Row(t.rows.len()));
     w.write_event(Event::End(BytesEnd::new("w:tbl"))).unwrap();
@@ -1251,26 +1279,38 @@ pub(super) fn write_rpr(w: &mut Writer<Cursor<Vec<u8>>>, run: &typeset::Run) {
     // The face is the document's setting, so what was read is written back.
     // For Japanese the face is `eastAsia`; the same name goes into ascii and
     // hAnsi too, or Word draws the Latin letters and digits in another face
-    if let Some(f) = &run.font {
+    let cs_font = run.fmt.cs.as_deref().and_then(|c| c.font.as_deref());
+    if run.font.is_some() || run.fmt.hint_ea || cs_font.is_some() {
         let mut rf = BS::new("w:rFonts");
-        rf.push_attribute(("w:ascii", f.as_str()));
-        rf.push_attribute(("w:hAnsi", f.as_str()));
-        rf.push_attribute(("w:eastAsia", f.as_str()));
+        if let Some(f) = &run.font {
+            rf.push_attribute(("w:ascii", f.as_str()));
+            rf.push_attribute(("w:hAnsi", f.as_str()));
+            rf.push_attribute(("w:eastAsia", f.as_str()));
+        }
+        if let Some(f) = cs_font {
+            rf.push_attribute(("w:cs", f));
+        }
         if run.fmt.hint_ea {
             rf.push_attribute(("w:hint", "eastAsia"));
         }
         w.write_event(Event::Empty(rf)).unwrap();
-    } else if run.fmt.hint_ea {
-        let mut rf = BS::new("w:rFonts");
-        rf.push_attribute(("w:hint", "eastAsia"));
-        w.write_event(Event::Empty(rf)).unwrap();
     }
+    // The complex script weight follows the run's when the app changed that (Word sets both)
+    let cs_flag = |on: bool, at: bool, cs: Option<bool>| {
+        cs.map(|v| if on != at { on } else { v })
+    };
+    let (b_cs, i_cs) = match run.fmt.cs.as_deref() {
+        Some(c) => (cs_flag(run.fmt.bold, c.bold_at, c.bold), cs_flag(run.fmt.italic, c.italic_at, c.italic)),
+        None => (None, None),
+    };
     // Character formats: the ones that are on, and the ones the file turned off
     // on purpose. A `<w:b w:val="0"/>` in the file is written back as it was;
     // dropping it would bring the style's bold back (2026-09-01)
     for (tag, on, itta) in [
         ("w:b", run.fmt.bold, run.fmt.itta.bold),
+        ("w:bCs", b_cs == Some(true), b_cs == Some(false)),
         ("w:i", run.fmt.italic, run.fmt.itta.italic),
+        ("w:iCs", i_cs == Some(true), i_cs == Some(false)),
         ("w:strike", run.fmt.strike, run.fmt.itta.strike),
         ("w:caps", run.fmt.caps, false),
     ] {
@@ -1337,6 +1377,18 @@ pub(super) fn write_rpr(w: &mut Writer<Cursor<Vec<u8>>>, run: &typeset::Run) {
         sz.push_attribute(("w:val",
             format!("{}", (pt * 2.0).round() as i32).as_str()));
         w.write_event(Event::Empty(sz)).unwrap();
+    }
+    // The complex script size (`w:szCs`, 17.3.2.39): the one the file wrote, or the run's own once
+    // the app changed that (Word sets both)
+    if let Some(h) = run.fmt.cs.as_deref().and_then(|c| {
+        match (run.size_pt, c.size_half) {
+            (Some(pt), Some(_)) if run.size_pt != c.size_at => Some((pt * 2.0).round() as u32),
+            (_, h) => h,
+        }
+    }) {
+        let mut e = BS::new("w:szCs");
+        e.push_attribute(("w:val", h.to_string().as_str()));
+        w.write_event(Event::Empty(e)).unwrap();
     }
     // The run fit into a width (`w:fitText`, ECMA-376 17.3.2.14), the
     // run in a right-to-left script (`w:rtl`, 17.3.2.30) and the East
@@ -1984,6 +2036,28 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
                 if p.right_twips != 0 {
                     ind.push_attribute(("w:right", p.right_twips.to_string().as_str()));
                 }
+                // The indents in characters the file wrote (`w:leftChars` and the others,
+                // 17.3.1.12) go back with the twips next to them while the twips are what they
+                // were when the file was read; Word takes the characters over the twips, so an
+                // indent the app changed would not show if they were kept
+                let chars = p.ind_chars.as_deref()
+                    .filter(|c| c.at == [p.left_twips, p.right_twips, p.first_line_twips]);
+                // A 0 the file stated puts the style's indent away, and stays stated
+                if p.left_twips == 0 && indent_step == 0 && chars.is_some_and(|c| c.zero[0]) {
+                    ind.push_attribute(("w:left", "0"));
+                }
+                if p.right_twips == 0 && chars.is_some_and(|c| c.zero[1]) {
+                    ind.push_attribute(("w:right", "0"));
+                }
+                if p.first_line_twips == 0 && p.first_line_chars.is_none() && chars.is_some_and(|c| c.zero[2]) {
+                    ind.push_attribute(("w:firstLine", "0"));
+                }
+                if let Some(v) = chars.and_then(|c| c.left) {
+                    ind.push_attribute(("w:leftChars", v.to_string().as_str()));
+                }
+                if let Some(v) = chars.and_then(|c| c.right) {
+                    ind.push_attribute(("w:rightChars", v.to_string().as_str()));
+                }
                 // The first line, in characters when the file said so (100 = one
                 // character): the twips were worked out from the characters, and
                 // writing both would make a reader take the twips and lose them.
@@ -1995,6 +2069,14 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
                     ind.push_attribute(("w:firstLine", p.first_line_twips.to_string().as_str()));
                 } else if p.first_line_twips < 0 {
                     ind.push_attribute(("w:hanging", (-p.first_line_twips).to_string().as_str()));
+                }
+                if p.first_line_chars.is_none() {
+                    if let Some(v) = chars.and_then(|c| c.first_line) {
+                        ind.push_attribute(("w:firstLineChars", v.to_string().as_str()));
+                    }
+                    if let Some(v) = chars.and_then(|c| c.hanging) {
+                        ind.push_attribute(("w:hangingChars", v.to_string().as_str()));
+                    }
                 }
                 // The paragraph said `w:ind` and every value is 0: say so, or the
                 // style's indent comes back (the model drops the style's whole
@@ -2735,6 +2817,12 @@ fn has_link(f: &typeset::CharFormat) -> bool {
 thread_local! {
     /// How many content controls that hold paragraphs are open in the paragraphs being written
     static SDT_DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The start of a content control the file wrote, as it was
+fn write_sdt_start(w: &mut Writer<Cursor<Vec<u8>>>, r: &typeset::SdtRaw) {
+    let _ = w.get_mut().write_all(
+        format!("<w:sdt>{}{}<w:sdtContent>", r.pr, r.end_pr.as_deref().unwrap_or("")).as_bytes());
 }
 
 /// The start of a run of paragraphs (the body, a cell, a part): none of the controls around the

@@ -126,6 +126,14 @@ fn para_run_extras(e: &BytesStart, name: &[u8], flags: &mut typeset::ParaFlags, 
     if in_rpr {
         match name {
             b"rtl" => fmt.rtl = on(e),
+            // The complex script size and weight (17.3.2.39, 17.3.2.2, 17.3.2.17)
+            b"szCs" => {
+                if let Some(h) = attr(e, "val").and_then(|v| v.parse::<u32>().ok()) {
+                    fmt.cs.get_or_insert_with(Default::default).size_half = Some(h);
+                }
+            }
+            b"bCs" => fmt.cs.get_or_insert_with(Default::default).bold = Some(on(e)),
+            b"iCs" => fmt.cs.get_or_insert_with(Default::default).italic = Some(on(e)),
             // The language of the run's Latin text (`w:lang w:val`, 17.3.2.20). American English
             // is kept too: it overrides the default language of the document or of a style
             b"lang" => {
@@ -1599,6 +1607,27 @@ pub(super) fn ns_attrs(
     Some(out)
 }
 
+/// The character-unit indents of a `w:ind` (ECMA-376 17.3.1.12: `leftChars`, `rightChars`,
+/// `firstLineChars`, `hangingChars`, in hundredths of a character) as the file wrote them, with
+/// the twips the reader made of the element, or `None` when the element has none of them
+fn ind_chars_of(e: &quick_xml::events::BytesStart, left: i32, right: i32, first: i32) -> Option<Box<typeset::IndChars>> {
+    let get = |n: &str| attr(e, n).and_then(|v| v.parse::<i32>().ok());
+    let c = typeset::IndChars {
+        left: get("leftChars"),
+        right: get("rightChars"),
+        first_line: get("firstLineChars"),
+        hanging: get("hangingChars"),
+        zero: [
+            attr(e, "left").is_some_and(|v| v == "0"),
+            attr(e, "right").is_some_and(|v| v == "0"),
+            attr(e, "firstLine").is_some_and(|v| v == "0") || attr(e, "hanging").is_some_and(|v| v == "0"),
+        ],
+        at: [left, right, first],
+    };
+    (c.left.is_some() || c.right.is_some() || c.first_line.is_some() || c.hanging.is_some() || c.zero.contains(&true))
+        .then(|| Box::new(c))
+}
+
 /// An empty element as the file wrote it, `<w:framePr w:x="1"/>`, from its start tag
 fn element_as_written(e: &quick_xml::events::BytesStart) -> String {
     let mut out = format!("<{}", String::from_utf8_lossy(e.name().as_ref()));
@@ -1628,6 +1657,32 @@ struct SdtFrame {
 /// The innermost content control kept for the file among the open ones
 fn cur_sdt_raw(frames: &[SdtFrame]) -> Option<std::sync::Arc<typeset::SdtRaw>> {
     frames.iter().rev().find_map(|f| f.raw.clone())
+}
+
+/// A drawing kept as an anchor (a whole run) goes back inside the content controls of the file it
+/// was in, as a picture control holds one (ECMA-376 17.5.2.28, `w:picture`)
+fn sdt_around(run: String, frames: &[SdtFrame]) -> String {
+    let mut chain = Vec::new();
+    let mut at = cur_sdt_raw(frames);
+    while let Some(r) = at {
+        at = r.outer.clone();
+        if !r.block {
+            chain.push(r);
+        }
+    }
+    if chain.is_empty() {
+        return run;
+    }
+    chain.reverse();
+    let mut out = String::new();
+    for r in &chain {
+        out.push_str(&format!("<w:sdt>{}{}<w:sdtContent>", r.pr, r.end_pr.as_deref().unwrap_or("")));
+    }
+    out.push_str(&run);
+    for _ in &chain {
+        out.push_str("</w:sdtContent></w:sdt>");
+    }
+    out
 }
 
 /// The element that starts at `start` in `xml` (a start tag named as `e`), up to its end tag.
@@ -3724,6 +3779,7 @@ pub(super) fn parse_document_rels_num(
     let mut tab_stops: Vec<typeset::TabStop> = Vec::new();
     let mut tab_clears: Vec<i32> = Vec::new();
     let mut frame_pr: Option<String> = None;
+    let mut ind_chars: Option<Box<typeset::IndChars>> = None;
     // 箇条書き・インデント・行間(w:numPr / w:ind / w:spacing)
     let mut list = ListKind::default();
     // 文書が決めた箇条書きの印(numbering.xml の w:lvlText)
@@ -3811,6 +3867,8 @@ pub(super) fn parse_document_rels_num(
     let mut sdt_uid = 0u32;
     // The content controls that hold whole paragraphs and wait for the next paragraph to carry them
     let mut pending_sdt_open: Vec<std::sync::Arc<typeset::SdtRaw>> = Vec::new();
+    // The controls of whole cells and rows that wait for the next cell
+    let mut pending_cell_sdt: Vec<std::sync::Arc<typeset::SdtRaw>> = Vec::new();
     let mut in_text = false;
     let mut in_rpr = false;
     // Tracked changes (ECMA-376 17.13.5). The insertion (`w:ins`, `w:moveTo`)
@@ -4006,6 +4064,7 @@ pub(super) fn parse_document_rels_num(
                               tab_stops.clear();
                               tab_clears.clear();
                               frame_pr = None;
+                              ind_chars = None;
                               first_line_chars = None;
                               list = ListKind::default(); indent = 0; first_line = 0;
                               // **左の字下げ(twip)も段落ごとに戻します。** 戻さないと、
@@ -4102,6 +4161,9 @@ pub(super) fn parse_document_rels_num(
                             .filter(|s| !s.is_empty());
                         hint_ea = attr(&e, "hint").as_deref() == Some("eastAsia");
                         fmt.hint_ea = hint_ea;
+                        if let Some(c) = attr(&e, "cs").filter(|s| !s.is_empty()) {
+                            fmt.cs.get_or_insert_with(Default::default).font = Some(c);
+                        }
                         font = erabu_font("", &font_ea, &font_latin, hint_ea);
                         if in_ppr { mark_font = font.clone(); }
                     }
@@ -4295,6 +4357,7 @@ pub(super) fn parse_document_rels_num(
                                     .map(|v| -(v as i32))
                             })
                             .unwrap_or(0);
+                        ind_chars = ind_chars_of(&e, left_twips, right_twips, first_line);
                     }
                     // **行グリッドに合わせない**(`w:pPr` の `w:snapToGrid`。
                     // `w:rPr` の中の同名は字の格子の話なので分ける)
@@ -4666,7 +4729,7 @@ pub(super) fn parse_document_rels_num(
                             }
                             // a group draws several pictures in one drawing
                             images.extend(group_pictures(shown[0], media));
-                            match wrap_with_ns(raw, &ns_decls) {
+                            match wrap_with_ns(raw, &ns_decls).map(|x| sdt_around(x, &sdt_frames)) {
                                 Some(wrapped) => {
                                     // where in the text a floating drawing stands (Word counts a
                                     // vertical position from the line that holds it)
@@ -4726,10 +4789,39 @@ pub(super) fn parse_document_rels_num(
                                             snapshot: sdt_cur.as_deref().cloned(),
                                             outer: None,
                                             block: true,
+                                            holds: 0,
                                         });
                                         f.block = Some(raw.clone());
                                         f.raw = Some(raw.clone());
                                         pending_sdt_open.push(raw);
+                                    }
+                                }
+                            }
+                        }
+                        // A control around whole cells (in a `w:tr`) or whole rows (in a `w:tbl`)
+                        // goes on the cells
+                        if para.is_none() {
+                            let holds = match stack.last() {
+                                Some(b) if b.in_row && !b.in_cell => 1u8,
+                                Some(b) if !b.in_row && !b.in_cell => 2u8,
+                                _ => 0,
+                            };
+                            if holds > 0 {
+                                if let Some(f) = sdt_frames.last_mut() {
+                                    if let Some(pr) = f.pr.take() {
+                                        sdt_uid += 1;
+                                        let raw = std::sync::Arc::new(typeset::SdtRaw {
+                                            uid: sdt_uid,
+                                            pr,
+                                            end_pr: f.end_pr.take(),
+                                            snapshot: sdt_cur.as_deref().cloned(),
+                                            outer: None,
+                                            block: true,
+                                            holds,
+                                        });
+                                        f.block = Some(raw.clone());
+                                        f.raw = Some(raw.clone());
+                                        pending_cell_sdt.push(raw);
                                     }
                                 }
                             }
@@ -4747,6 +4839,7 @@ pub(super) fn parse_document_rels_num(
                                         snapshot: sdt_cur.as_deref().cloned(),
                                         outer,
                                         block: false,
+                                        holds: 0,
                                     }));
                                 }
                             }
@@ -5167,6 +5260,9 @@ pub(super) fn parse_document_rels_num(
                             .filter(|s| !s.is_empty());
                         hint_ea = attr(&e, "hint").as_deref() == Some("eastAsia");
                         fmt.hint_ea = hint_ea;
+                        if let Some(c) = attr(&e, "cs").filter(|s| !s.is_empty()) {
+                            fmt.cs.get_or_insert_with(Default::default).font = Some(c);
+                        }
                         font = erabu_font("", &font_ea, &font_latin, hint_ea);
                         if in_ppr { mark_font = font.clone(); }
                     }
@@ -5360,6 +5456,7 @@ pub(super) fn parse_document_rels_num(
                                     .map(|v| -(v as i32))
                             })
                             .unwrap_or(0);
+                        ind_chars = ind_chars_of(&e, left_twips, right_twips, first_line);
                     }
                     b"snapToGrid" if in_ppr && !in_rpr => no_grid = Some(!on(&e)),
                     b"autoSpaceDE" if in_ppr && !in_rpr => auto_space_de = Some(on(&e)),
@@ -5672,7 +5769,21 @@ pub(super) fn parse_document_rels_num(
                     b"sdt" => {
                         sdt_depth = sdt_depth.saturating_sub(1);
                         if let Some(f) = sdt_frames.pop() {
-                            if let Some(raw) = f.block {
+                            if let Some(raw) = f.block.as_ref().filter(|r| r.holds > 0) {
+                                if f.taken {
+                                    // The last cell read carries the end
+                                    let last = match stack.last_mut() {
+                                        Some(b) if raw.holds == 1 => b.row.last_mut(),
+                                        Some(b) => b.rows.last_mut().and_then(|r| r.last_mut()),
+                                        None => None,
+                                    };
+                                    if let Some(c) = last {
+                                        if raw.holds == 1 { c.sdt.close += 1 } else { c.sdt.close_row += 1 }
+                                    }
+                                } else {
+                                    pending_cell_sdt.retain(|r| r.uid != raw.uid);
+                                }
+                            } else if let Some(raw) = f.block {
                                 if f.taken {
                                     // The last paragraph read carries the end
                                     let last = match stack.last_mut() {
@@ -5745,7 +5856,15 @@ pub(super) fn parse_document_rels_num(
                         let look = Run { text: String::new(), size_pt, font: font.clone(), fmt: fmt.clone() };
                         fr.end(&mut para, &mut para_fields, &look);
                     }
-                    b"rPr" => in_rpr = false,
+                    b"rPr" => {
+                        in_rpr = false;
+                        // What the run's own size and weight were next to its complex script ones
+                        if let Some(c) = fmt.cs.as_mut() {
+                            c.size_at = size_pt;
+                            c.bold_at = fmt.bold;
+                            c.italic_at = fmt.italic;
+                        }
+                    }
                     b"hyperlink" => {
                         cur_link = None;
                         cur_link_attrs = None;
@@ -5838,7 +5957,7 @@ pub(super) fn parse_document_rels_num(
                                 auto_space_de: auto_space_de.take(),
                                 auto_space_dn: auto_space_dn.take(),
                                 flags: std::mem::take(&mut pflags),
-                                ind_itta, tabs_itta: false, tab_clears: std::mem::take(&mut tab_clears), frame_pr: frame_pr.take(), border_itta: false,
+                                ind_itta, ind_chars: ind_chars.take(), tabs_itta: false, tab_clears: std::mem::take(&mut tab_clears), frame_pr: frame_pr.take(), border_itta: false,
                                 space_before_pt,
                                 space_after_pt,
                                 auto_before: std::mem::take(&mut auto_before),
@@ -5968,7 +6087,18 @@ pub(super) fn parse_document_rels_num(
                             row_pad: None,
                             odf_formula: None,
                             odf_valued: false,
+                            sdt: typeset::CellSdt { open: std::mem::take(&mut pending_cell_sdt), ..Default::default() },
                         });
+                        // The controls of cells and rows that start at this cell have a cell now
+                        if let Some(c) = b.row.last() {
+                            for o in &c.sdt.open {
+                                for f in sdt_frames.iter_mut() {
+                                    if f.block.as_ref().is_some_and(|r| r.uid == o.uid) {
+                                        f.taken = true;
+                                    }
+                                }
+                            }
+                        }
                         cell_span = 0;
                         cell_vmerge = VMerge::None;
                         cell_valign = None;

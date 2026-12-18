@@ -563,8 +563,10 @@ mod tests {
             let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             w.update(cx, |this, _| {
                 this.part_options(&PartOptions { read_only: false, pages: true, history: true, ribbon: false });
+                let t0 = std::time::Instant::now();
                 let r = this.part_open(Some(&saved));
                 let mut status = format!("open: {r:?}");
+                let t_open = t0.elapsed();
                 if r.is_ok() {
                     std::fs::write(dir.join("before.txt"), this.doc.body_text()).unwrap();
                     let pdf = std::env::var("OW_SAVE_CHECK_PDF").is_ok();
@@ -572,9 +574,14 @@ mod tests {
                         this.write_pdf(&dir.join("orig.pdf"));
                     }
                     this.ed.move_to(0, false);
+                    let t1 = std::time::Instant::now();
                     ui::handler::replace(this, None, "字");
+                    let t_edit = t1.elapsed();
                     status += &format!("\nview_only: {} dirty: {}", this.view_only, this.dirty);
+                    let t2 = std::time::Instant::now();
                     status += &format!("\nsave: {:?}", this.part_save(None));
+                    // Where a slow file spends its time (a document that freezes the app)
+                    status += &format!("\ntimes: open {:.1?} edit {:.1?} save {:.1?}", t_open, t_edit, t2.elapsed());
                     status += &format!("\nnotes: {:?}", this.notes);
                     std::fs::write(dir.join("after.txt"), this.doc.body_text()).unwrap();
                     if pdf {

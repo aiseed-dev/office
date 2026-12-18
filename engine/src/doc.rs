@@ -204,6 +204,23 @@ impl Itta {
 /// 文字の書式。**docx の `w:rPr` に対応する。**
 ///
 /// 既定(全部 false・色なし)が普通の本文。`Default` で作れば何も付きません。
+/// What a run says for its complex script text (Arabic, Hebrew, Thai ...), as the file wrote it. The
+/// size and weight follow the run's own when the app changes those: `size_at`, `bold_at` and
+/// `italic_at` are what the run's `w:sz`, `w:b` and `w:i` were when the file was read
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CsProps {
+    /// `w:rFonts w:cs`
+    pub font: Option<String>,
+    /// `w:szCs`, in half-points
+    pub size_half: Option<u32>,
+    /// `w:bCs` and `w:iCs`; `Some(false)` is the explicit `w:val="0"`
+    pub bold: Option<bool>,
+    pub italic: Option<bool>,
+    pub size_at: Option<f32>,
+    pub bold_at: bool,
+    pub italic_at: bool,
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CharFormat {
     pub bold: bool,
@@ -216,6 +233,9 @@ pub struct CharFormat {
     /// The run does not snap to the document grid (`w:snapToGrid w:val="0"` in `w:rPr`, ECMA-376
     /// 17.3.2.34). Read and written back; the layout does not use it
     pub no_snap: bool,
+    /// The complex script properties of the run (`w:rFonts w:cs`, `w:szCs`, `w:bCs`, `w:iCs`, ECMA-376
+    /// 17.3.2.26, 17.3.2.39, 17.3.2.2, 17.3.2.17). Read and written back; the layout does not use them
+    pub cs: Option<Box<CsProps>>,
     /// The run says its ambiguous characters are East Asian (`w:rFonts w:hint="eastAsia"`, ECMA-376
     /// 17.3.2.26): the face of a space or a bracket in it is the East Asian one, so its width and the
     /// breaks of its line follow. Read and written back
@@ -360,6 +380,40 @@ pub struct SdtRaw {
     /// The control holds whole paragraphs and the paragraphs carry it (`Paragraph::sdt_open`); a run
     /// has this only to say that its own `Sdt` is not to be written again around it
     pub block: bool,
+    /// What a control that is `block` holds: 0 whole paragraphs, 1 whole cells (`w:sdt` in a
+    /// `w:tr`, ECMA-376 17.5.2.32), 2 whole rows (`w:sdt` in a `w:tbl`, 17.5.2.31). Cells and
+    /// rows carry the control on a [`Cellbox`] (`Cellbox::sdt`)
+    pub holds: u8,
+}
+
+/// The character-unit indents of a `w:ind` (ECMA-376 17.3.1.12) as the file wrote them, in hundredths
+/// of a character, and the indents it states as 0. The twips next to them are what the layout uses; the characters are kept so a
+/// save can write them again. They are written only while the twips of the paragraph are still
+/// what they were when the file was read (`at`): an indent the app changed is written from the model
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct IndChars {
+    pub left: Option<i32>,
+    pub right: Option<i32>,
+    pub first_line: Option<i32>,
+    pub hanging: Option<i32>,
+    /// The file states the left, the right and the first line indent as 0 (`w:left="0"`), which
+    /// puts away what the paragraph's style gives; the twips alone cannot tell it from "not stated"
+    pub zero: [bool; 3],
+    /// `left_twips`, `right_twips` and `first_line_twips` when the file was read
+    pub at: [i32; 3],
+}
+
+/// The content controls a cell of a docx starts and ends around itself or its row: `w:sdt`
+/// elements that hold whole cells or whole rows, kept as the file wrote them
+#[derive(Debug, Clone, Default)]
+pub struct CellSdt {
+    /// The controls that start at this cell (outermost first): those that hold rows before the
+    /// row, those that hold cells before the cell
+    pub open: Vec<std::sync::Arc<SdtRaw>>,
+    /// How many controls of cells end after this cell
+    pub close: u32,
+    /// How many controls of rows end after the row that has this cell
+    pub close_row: u32,
 }
 
 /// 記入欄の中身(docx の w:sdtPr)。
@@ -1277,6 +1331,8 @@ pub struct Paragraph {
     /// the last paragraph of a control carry them. A save writes only the ends that have an open
     pub sdt_open: Vec<std::sync::Arc<SdtRaw>>,
     pub sdt_close: u32,
+    /// The character-unit indents the file wrote on `w:ind` (see [`IndChars`])
+    pub ind_chars: Option<Box<IndChars>>,
     /// 段落の背景色 `RRGGBB`(docx の w:shd)。見出しの背景色に使われる
     pub shade: Option<String>,
     /// 段落を枠で囲む(docx の w:pBdr)。囲みの注意書きに使われる。
@@ -1875,6 +1931,8 @@ pub struct Cellbox {
     /// amount, a date or the like), which the file writes back only as the text it shows, with no
     /// number format; the formulas of its table keep working only when no cell is like that
     pub odf_valued: bool,
+    /// The content controls the file wrote around this cell or its row
+    pub sdt: CellSdt,
 }
 
 /// **表スタイルのどの条件を効かせるか**(docx の `w:tblLook`)。
@@ -2169,6 +2227,7 @@ impl Default for Cellbox {
             row_pad: None,
             odf_formula: None,
             odf_valued: false,
+            sdt: CellSdt::default(),
         }
     }
 }

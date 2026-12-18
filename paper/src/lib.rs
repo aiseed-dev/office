@@ -2062,6 +2062,33 @@ mod tests {
         assert!((pos(&kora[0], "positionV") + 457200.0).abs() < 2.0, "the vertical distance was overwritten");
     }
 
+    /// A group of thousands of shapes (a flyer's vector background) opens in a moment: the
+    /// children were found by looking for each kind of child from the last one on, so a kind that
+    /// was not in the group (a picture) was looked for to the end of the text at every child, and
+    /// a group of 5,000 shapes took 20 seconds, once for each time the document was laid out
+    #[test]
+    fn a_group_of_thousands_of_shapes_opens_quickly() {
+        let mut a = String::from(concat!(
+            r#"<w:drawing><wp:anchor><wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH>"#,
+            r#"<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>"#,
+            r#"<wp:extent cx="7200000" cy="1080000"/><wp:docPr id="1" name="g"/>"#,
+            r#"<a:graphic><a:graphicData><wpg:wgp>"#,
+            r#"<wpg:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="7200000" cy="1080000"/><a:chOff x="0" y="0"/><a:chExt cx="7200000" cy="1080000"/></a:xfrm></wpg:grpSpPr>"#,
+        ));
+        let pad = "<a:pt x=\"1\" y=\"2\"/>".repeat(60);
+        for i in 0..4000 {
+            a.push_str(&format!(
+                r#"<wps:wsp><wps:spPr><a:xfrm><a:off x="{}" y="0"/><a:ext cx="1000" cy="1000"/></a:xfrm><a:custGeom><a:pathLst><a:path>{pad}</a:path></a:pathLst></a:custGeom></wps:spPr></wps:wsp>"#,
+                i * 1000
+            ));
+        }
+        a.push_str("</wpg:wgp></a:graphicData></a:graphic></wp:anchor></w:drawing>");
+        let t = std::time::Instant::now();
+        let kora = split_anchors(&a, &typeset::PageSetup::default());
+        assert_eq!(kora.len(), 4000);
+        assert!(t.elapsed().as_secs_f32() < 5.0, "took {:?}", t.elapsed());
+    }
+
     #[test]
     fn a_group_opens_into_its_children() {
         let a = concat!(
@@ -4850,10 +4877,21 @@ struct GroupKo<'a> {
 /// Walk the children of one group, going into the groups nested in it
 fn group_leaves<'a>(body: &'a str, xf: &GroupXf, out: &mut Vec<GroupKo<'a>>) {
     let mut at = 0usize;
+    // Where each kind of child is next found. A kind that is not found again is not looked for
+    // again: a group of thousands of shapes with no picture in it scanned the rest of the text for
+    // `pic:pic` at every child (a flyer of Word's with 5,000 shapes took 20 s here)
+    let mut found: [Option<Option<usize>>; 3] = [None; 3];
     for _ in 0..4096 {
-        let next = [("wpg:grpSp", 0u8), ("wps:wsp", 1), ("pic:pic", 2)]
+        let kinds = [("wpg:grpSp", 0u8), ("wps:wsp", 1), ("pic:pic", 2)];
+        let next = kinds
             .into_iter()
-            .filter_map(|(n, k)| tag_at(body, at, n).map(|i| (i, n, k)))
+            .filter_map(|(n, k)| {
+                let slot = &mut found[k as usize];
+                if !matches!(slot, Some(Some(i)) if *i >= at) && !matches!(slot, Some(None)) {
+                    *slot = Some(tag_at(body, at, n));
+                }
+                slot.flatten().map(|i| (i, n, k))
+            })
             .min_by_key(|(i, _, _)| *i);
         let Some((s, name, kind)) = next else { return };
         let Some(e) = tag_end(body, s, name) else { return };

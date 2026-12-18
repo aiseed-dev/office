@@ -64,6 +64,15 @@ These changes are in the source and come out in the next version.
 * Saving a docx keeps the tab stops a paragraph takes away from its style
   (`clear`), and the frame a paragraph stands in (`w:framePr`) that is
   not a drop cap.
+* Saving a docx keeps a content control around table cells or rows, and a
+  control that holds only a picture.
+* Saving a docx keeps the indents given in characters (`leftChars`,
+  `rightChars`, `firstLineChars`, `hangingChars`) while the indent is not
+  changed in the app.
+* Saving a docx keeps the font, size, bold and italic a run sets for complex
+  script text (Arabic, Hebrew), so such a document keeps its line layout.
+* A document with a drawing made of thousands of shapes (a flyer's vector
+  background) opens and lays out in seconds instead of minutes.
 * Saving a docx keeps a run's "do not snap to the grid" setting
   (`w:snapToGrid`) and the East Asian hint of its font (`w:hint`), which
   changes how a line with brackets and spaces breaks. A footer or header that
