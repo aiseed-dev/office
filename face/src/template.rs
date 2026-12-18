@@ -6,7 +6,7 @@
 //! format; only the declared type differs (ECMA-376 Part 1, 11.3 and 15.2.12 for the OOXML
 //! content types, ODF 1.3 Part 3, 3.1 for the template mimetypes).
 //!
-//! A plain `.adoc` kept in a `テンプレート` folder is a template too (SEKKEI, "テンプレートと
+//! A plain `.adoc` kept in a `テンプレート` folder is a template too (DESIGN, "テンプレートと
 //! 書式を分ける", 2026-12-14). It holds the content only and names the format it uses with
 //! `:書式: 名前`. It is listed for the text apps (`PLAIN_TEXT`) and only from a `テンプレート`
 //! folder, because an `.adoc` anywhere else is a document. This module is not the formats

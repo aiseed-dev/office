@@ -68,7 +68,7 @@
 |data\_only |要らない |「式か値か」を開くときに選ばされるのが openpyxl の弱点。うちは常に両方ある(値も式も同時に読める)
 |get\_sheet\_by\_name / get\_sheet\_names / remove\_sheet |要らない |本家でも廃止予定の旧名
 |mime\_type / template |要らない |内部事情
-|chartsheets / create\_chartsheet |作らない |グラフはアプリの分業どおり matplotlib を画像で貼る(SEKKEI「calc の分業」)。グラフ専用シートは作らない
+|chartsheets / create\_chartsheet |作らない |グラフはアプリの分業どおり matplotlib を画像で貼る(DESIGN「calc の分業」)。グラフ専用シートは作らない
 |read\_only / write\_only |作らない |Python の遅さ・メモリを補うための別モード。エンジンは Rust — 巨大ファイルはモードを増やさず速さで解く
 |===
 
@@ -201,7 +201,7 @@ App クラスは作らない(下記)。
 |✔ activate / select |足す |画面のシートを Python から切り替える — 「見せる」のは見えるアプリならではの機能(済 2026-08-12: rpc activate\_sheet。切替は画面と同じ switch\_sheet — 打ちかけの確定・絞り込み解除ごと)
 |✔ visible |足す |隠しシート(sheetState)の読み書き(済 2026-08-12: rpc sheet\_visible。隠す作法はタブのメニューの「非表示」と同じ関数 — 最後の見えている1枚は断る・いまのシートを隠したら見える所へ移る)
 |✔ autofit |足す |列幅の自動調整 — 文字の測りはアプリが持っている。接続から呼ぶ(*済 2026-08-13*: リボンの「自動調整」の腕を `Calc::autofit_at(a, b, col)` に切り出して rpc と共有(タブのメニューと同じ作法)。rpc autofit(コマンドは33に)、Range.autofit("columns"/"rows") と Sheet.autofit。**DataFrame を落とした後に読める幅にする**のがこれ。実機で確認 — 検分中に自分の検査の落とし穴も1つ潰した(実機は前回の幅を持ち越すので、先に狭めてから測る))
-|✔ pictures |足す |画像の一覧と追加(sheet.add\_image と対)(*済 2026-08-13*: rpc pictures / add\_image(bytes は16進で運ぶ・片方だけの大きさは縦横比を保つ)。`sheet.pictures.add(図, anchor="F4")` — 図は パス / bytes / *matplotlib の figure*(xlwings と同じ)。「Python で描いて実機のシートに浮かべる」= SEKKEI「calc の分業」の筋が接続から一本通った。実機で目視まで済)
+|✔ pictures |足す |画像の一覧と追加(sheet.add\_image と対)(*済 2026-08-13*: rpc pictures / add\_image(bytes は16進で運ぶ・片方だけの大きさは縦横比を保つ)。`sheet.pictures.add(図, anchor="F4")` — 図は パス / bytes / *matplotlib の figure*(xlwings と同じ)。「Python で描いて実機のシートに浮かべる」= DESIGN「calc の分業」の筋が接続から一本通った。実機で目視まで済)
 |✔ tables / names / page\_setup |足す |openpyxl 側の同じ一件(テーブル・名前付き範囲・印刷設定)(済 2026-08-13: rpc sheet\_tables / page\_setup と、names の絞り込み。page\_setup は**読むだけ** — 紙と余白は見ながら決める物なのでアプリのレイアウトタブが正)
 |✔ clear\_formats |足す(書式) |書式を消すのも書式の書き込み(済 2026-08-12 夜: rpc clear\_formats — 値は残る)
 |render\_template |作らない |PRO 機能

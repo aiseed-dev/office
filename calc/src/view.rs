@@ -4607,7 +4607,7 @@ impl Render for Calc {
             };
             // 開いた選択肢。mid=1 許可 / 2 データ / 3 スタイル
             //
-            // **描くのは ui::picklist**(2026-08-20。SEKKEI の手順3)。
+            // **描くのは ui::picklist**(2026-08-20。DESIGN の手順3)。
             // リボンの一覧と同じ見た目・同じキー操作にします。
             // *流れの中に置きます*(`None`)— 小窓の中で下に伸びる形なので、
             // 浮かせると小窓の縁で切れます
@@ -5624,7 +5624,7 @@ impl Render for Calc {
                 }
                 return panel.into_any_element();
             }
-            // **描くのは ui::picklist**(2026-08-20。SEKKEI の手順1)。
+            // **描くのは ui::picklist**(2026-08-20。DESIGN の手順1)。
             // 文章の画面の4つも同じ物へ乗せ替えます
             let checked: Vec<&str> = self.pick_checked.iter().map(|s| s.as_str()).collect();
             ui::picklist::panel_marks(

@@ -2887,7 +2887,7 @@ mod marker_tests {
         ps[0].runs[0].size_pt
     }
 
-    /// **Two formats in one folder are used by two documents** (SEKKEI, "テンプレートと書式を
+    /// **Two formats in one folder are used by two documents** (DESIGN, "テンプレートと書式を
     /// 分ける", 2026-12-14). The folder holds a notice and a report; each document names its own.
     #[gpui::test]
     fn two_formats_in_one_folder_serve_two_documents(cx: &mut gpui::TestAppContext) {
@@ -3100,7 +3100,7 @@ mod marker_tests {
         (a, b, name)
     }
 
-    /// **Save As into a folder with a format of the same name** (SEKKEI, "別のフォルダーへ保存した
+    /// **Save As into a folder with a format of the same name** (DESIGN, "別のフォルダーへ保存した
     /// ときの書式"). The same look: nothing is asked. Another look: the save waits; "use the
     /// folder's format" copies nothing; "copy under another name" copies `名前-2` and the saved
     /// document names it; cancelling saves nothing. Checked for the text view and the page view.
@@ -4074,7 +4074,7 @@ mod autocorrect_tests {
 mod docx_formula_tests {
     use crate::*;
 
-    /// **docx には値を焼く**(2026-08-20 発注者。SEKKEI「エンジンの統一」3段目)。
+    /// **docx には値を焼く**(2026-08-20 発注者。DESIGN「エンジンの統一」3段目)。
     ///
     /// 前は `=SUM(B2:B4)` の字がそのまま docx に出ていた。Word で開いた相手には
     /// **答えでなく式が見える**。画面・HTML・紙は写しの値を見せているので、

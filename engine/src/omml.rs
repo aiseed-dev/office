@@ -3,7 +3,7 @@
 //! docx と xlsx の数式は OMML(`m:oMath`)で書いてあります。こちらは
 //! LaTeX を組める([`typeset::math`])ので、読むときに LaTeX へ直せば
 //! 数式が絵として出て、開き直しても直せます(2026-09-02 の決め。
-//! SEKKEI「数式は Rust で組み、OMML も読む」)。
+//! DESIGN「数式は Rust で組み、OMML も読む」)。
 //!
 //! 扱う要素は LibreOffice の読み手(`starmath/source/ooxmlimport.cxx` の
 //! `SmOoxmlImport`)に合わせました。あちらは OMML を StarMath に変えます。

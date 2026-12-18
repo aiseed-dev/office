@@ -1,6 +1,6 @@
 //! **テンプレート(テーマ)** — スタイル名 → 書式の表+ページ設定。
 //!
-//! 発注者 2026-08-16(SEKKEI「本文とテンプレートを分ける」): 本文は意味だけ、
+//! 発注者 2026-08-16(DESIGN「本文とテンプレートを分ける」): 本文は意味だけ、
 //! 見た目はテンプレートが持つ。画面は常に「本文×テンプレート」の合成。
 //! Word の失敗(直接書式が同じくらい簡単なら誰もスタイルを使わない)を
 //! 設計で防ぎ、HTML 変換(本文×テンプレート = HTML×CSS)を成り立たせる。
@@ -496,7 +496,7 @@ pub fn default_theme() -> Theme {
 /// formats (`書式/通知文.toml`).
 ///
 /// A **format** (書式) is the look of a document: it has a name and lives in the folder of the
-/// documents that use it (SEKKEI, "テンプレートと書式を分ける", 2026-12-14). A document only sees
+/// documents that use it (DESIGN, "テンプレートと書式を分ける", 2026-12-14). A document only sees
 /// the formats of its own folder. The formats that are handed out or shared live in
 /// `~/.config/aiseed-office/書式/`, and a copy is put into the folder of a document that names one.
 pub const FORMAT_DIR: &str = "書式";

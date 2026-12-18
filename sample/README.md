@@ -295,7 +295,7 @@ python3 sample/catalog_server.py           # マスタを配る(127.0.0.1:8765)
 - `POST /order` — フォームからも、注文書.xlsx の @送信(JSON)からも受ける。
   偽の品番の行は受けず、どの行を受けなかったかを言う
 
-文書の画面の HTML 読み(SEKKEI「JS なしの閲覧と記入」)が入るまでは、普通の
+文書の画面の HTML 読み(DESIGN「JS なしの閲覧と記入」)が入るまでは、普通の
 ブラウザが仮の閲覧手段。入ったらこの2ページがそのまま検証相手になる。
 サーバーの Python は管理者が別途配る — 文書と一緒に旅をしない。
 
@@ -320,7 +320,7 @@ python3 sample/catalog_server.py           # マスタを配る(127.0.0.1:8765)
 ## e-shop の試作 — Word で店を書く(eshop.py)
 
 「販売者が Word で店を書き、プラグインが店を開く」の一本道の実証
-(SEKKEI「e-shop」の節。本実装は文書のプラグインになる予定):
+(DESIGN「e-shop」の節。本実装は文書のプラグインになる予定):
 
 ```bash
 .venv/bin/python sample/eshop.py        # カタログ.docx → 商品マスタ.csv

@@ -398,7 +398,7 @@ impl Calc {
         "recover", "recover-every", "csv-kind", "autofit-col", "autofit-row",
         "read-only-rec",
         // 「許可する操作」は保護中にこそ触る。**鍵を掛けていないので
-        // 隠す意味も無い** — 保護は事故止めであって錠前ではない(SEKKEI)
+        // 隠す意味も無い** — 保護は事故止めであって錠前ではない(DESIGN)
         "prot-allow",
     ];
 
@@ -474,7 +474,7 @@ impl Calc {
     }
 
     /// Turns the selected range into a table. **The look is applied as formatting**, so it
-    /// stays even after the table is removed (the "the table itself" section of SEKKEI).
+    /// stays even after the table is removed (the "the table itself" section of DESIGN).
     /// `style` is the set of colors, and `label` is the name of the style shown in the status
     /// bar (nothing is shown when the table was made with the default style).
     ///
@@ -3383,7 +3383,7 @@ impl Calc {
             }
             "data-external-links" => {
                 // 他のブックを**値として**取り込む(リンクは張らない —
-                // リンク切れの帳票を作らない。SEKKEI の分業どおり)
+                // リンク切れの帳票を作らない。DESIGN の分業どおり)
                 self.commit();
                 let ask = cx.background_executor().spawn(async {
                     let p = rfd::FileDialog::new()
@@ -3536,7 +3536,7 @@ impl Calc {
                 }
             }
             // 読み取り専用を勧める / 最終版の札。**どちらも鍵ではない** —
-            // 掛けた振りをしないのがこちらの作法(SEKKEI)
+            // 掛けた振りをしないのがこちらの作法(DESIGN)
             "read-only-rec" => {
                 self.commit();
                 self.checkpoint();

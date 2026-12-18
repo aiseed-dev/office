@@ -383,7 +383,7 @@ pub(crate) fn range_result(
         // **原本に `<sheetProtection>` が無ければ `null`。**「保護が無い」と
         // 「保護されていない」は別物で、向こうは前者を `null` で返す
         // (2026-08-10、欄を機械的に突き合わせて判明 — 13 枚で食い違っていた)。
-        // 鍵は掛けない・掛けた振りもしない(SEKKEI writer の保護と同じ作法)
+        // 鍵は掛けない・掛けた振りもしない(DESIGN writer の保護と同じ作法)
         "sheetProtection": if sh.protected {
             json!({"protected": true, "hasPassword": false})
         } else {

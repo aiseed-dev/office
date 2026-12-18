@@ -4,7 +4,7 @@
 //! `wrapPolygon` 20.4.2.16) and `wrapTopAndBottom` 20.4.2.20. `wrapNone` 20.4.2.15 wraps nothing.
 //!
 //! The rules were measured in Word 16.0 build 20625 (Windows 11, 2026-12-11) with
-//! `tools/word_wrap_samples.py`; SEKKEI.adoc has the numbers:
+//! `tools/word_wrap_samples.py`; DESIGN.adoc has the numbers:
 //!
 //! * A line is narrowed by a float when its box (top to top + height) meets the float's box
 //!   enlarged by `distT`/`distB` and `wp:effectExtent` (square and top-and-bottom; tight and

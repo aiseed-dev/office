@@ -519,7 +519,7 @@ python3 ui/gen_lang.py --check    # 登録済み全言語を検査
 
 このことは、push のたびにリボンの表と照らし合わせて確かめています(`tools/gray_claim_check.py`)。
 
-設計と判断の記録は `SEKKEI.adoc`、経緯と残件は `HIKITSUGI.adoc`、試せる見本は``sample/``(手引きから辿れます)。
+設計と判断の記録は `DESIGN.adoc`、経緯と残件は `HANDOVER.adoc`、試せる見本は``sample/``(手引きから辿れます)。
 
 == ライセンス
 

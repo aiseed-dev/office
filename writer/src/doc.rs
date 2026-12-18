@@ -1399,7 +1399,7 @@ impl Writer {
             let labels = std::cell::RefCell::new(None);
             doc.refresh_fields(|name, page| self.ref_value_with(name, page, &mut labels.borrow_mut()));
         }
-        // **表の式は docx へ値で焼く**(2026-08-20 発注者。SEKKEI「3段目」)。
+        // **表の式は docx へ値で焼く**(2026-08-20 発注者。DESIGN「3段目」)。
         //
         // いままで docx には `=SUM(B2:B4)` の字がそのまま出ていました。
         // Word で開いた相手には**答えでなく式が見えます** — 画面・HTML・紙は
@@ -2474,7 +2474,7 @@ impl Writer {
         self.odt_source = false;
         self.doc_hint = None;
         self.shown_src = None;
-        // HTML(JS なしの閲覧 — SEKKEI「writer の HTML」)
+        // HTML(JS なしの閲覧 — DESIGN「writer の HTML」)
         if p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
             e.eq_ignore_ascii_case("html") || e.eq_ignore_ascii_case("htm")
         }) {
@@ -3035,7 +3035,7 @@ impl Writer {
     }
 
     /// **ネイティブ文書(.adoc)を開く。** 中身は意味だけで、見た目は
-    /// テンプレートが持つ(SEKKEI「本文とテンプレートを分ける」)。
+    /// テンプレートが持つ(DESIGN「本文とテンプレートを分ける」)。
     pub(crate) fn open_adoc(&mut self, p: &std::path::Path, bytes: &[u8]) {
         let text = String::from_utf8_lossy(bytes).replace("\r\n", "\n");
         // The text is the document: edit it as it is, beside its pages
@@ -3345,7 +3345,7 @@ impl Writer {
     /// Finds and reads the format of a document. Returns (the format, where it was read from,
     /// what to say). With no place, no format of a folder is in use.
     ///
-    /// **A document sees only the formats of its own folder** (SEKKEI, "テンプレートと書式を
+    /// **A document sees only the formats of its own folder** (DESIGN, "テンプレートと書式を
     /// 分ける", 2026-12-14). The order of the search:
     ///
     /// 1. The head of the text says `:書式: 名前`: `書式/名前.toml` of the folder (the old
@@ -4080,7 +4080,7 @@ impl Writer {
     ///
     /// The look is not lost. Places that look the same are gathered under a name and moved to
     /// the format file. It used to be called "keeping only the meaning", which reads as
-    /// throwing the look away, so it was renamed (2026-08-17). SEKKEI stage D (2026-08-16).
+    /// throwing the look away, so it was renamed (2026-08-17). DESIGN stage D (2026-08-16).
     ///
     /// **It cannot be undone, so it is an explicit step.** Until it is pressed the document
     /// is handled as a docx, which keeps the parts that stay as they were in the original
@@ -4253,7 +4253,7 @@ impl Writer {
 
     /// The file name the format of the document is looked up from. A saved document looks from its
     /// own folder. **An untitled one has no folder of its own**, so it looks from the folder it
-    /// will be saved into (the working folder, SEKKEI "別のフォルダーへ保存したときの書式"); only
+    /// will be saved into (the working folder, DESIGN "別のフォルダーへ保存したときの書式"); only
     /// the folder of the name counts, the file need not exist. None when there is no folder at all.
     pub(crate) fn format_lookup_path_opt(&self) -> Option<PathBuf> {
         self.path.clone().or_else(|| self.template_dir().map(|d| d.join("まだ保存していない.adoc")))

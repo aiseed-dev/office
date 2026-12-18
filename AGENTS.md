@@ -6,8 +6,8 @@ Claude は CLAUDE.md からこの文書を読み込みます。
 先に読む文書:
 
 - `docs/dev/README.ja.adoc`:開発者マニュアル。crate の地図と、コードを書くときの決まり
-- `SEKKEI.adoc` と `docs/design/`:決めたことと、その経緯
-- `HIKITSUGI.adoc`:引き継ぎ。この Mac の環境と直近の状態
+- `DESIGN.adoc` と `docs/design/`:決めたことと、その経緯
+- `HANDOVER.adoc`:引き継ぎ。この Mac の環境と直近の状態
 
 ## 言葉づかい
 
@@ -136,7 +136,7 @@ Word のヘルプが使う言葉を選びます。
 
 - 第一の目標は、ODF(odt と ods)の対応です(2026-10-02 発注者)。LibreOffice の
   ソースと試験を読んで Rust に写し、LibreOffice と同じに表示・印刷します。
-  決めと理由は SEKKEI の「決め: ODF を先にする」にあります。
+  決めと理由は DESIGN の「決め: ODF を先にする」にあります。
 - 第二の目標は、docx と xlsx を読み込んで、Word・Excel と同じに表示・印刷することです。
   docx と xlsx の読み書きはやめません。
 - LibreOffice からは、API と試験を写し、実装は写しません。ODF の文書に入っている
@@ -203,7 +203,7 @@ PYO3_PYTHON=$PWD/.venv/bin/python cargo build -q --release --bin aiseed-office
   cargo clean -p pyo3-build-config -p pyo3-ffi -p pyo3 -p pyo3-macros-backend -p pysheet
   ```
 - Debian の PC では、`DYLD_FALLBACK_LIBRARY_PATH` の代わりに `LD_LIBRARY_PATH=$PWD/.venv/lib` を
-  使います。Word と Excel は Windows 11 の仮想マシンのものを使います(`HIKITSUGI.adoc`「環境の注意」)。
+  使います。Word と Excel は Windows 11 の仮想マシンのものを使います(`HANDOVER.adoc`「環境の注意」)。
 - 全部のテストは回しません。触った crate のテストと、workspace の check を回します。
 - `cargo test -p calc --lib` の 2 件は、`.venv` に matplotlib と scipy(numpy)が無いと失敗します
   (どちらも `recalc_tests`。`the_forecast_sheet_lays_actuals_and_forecast_on_a_new_sheet` は scipy、

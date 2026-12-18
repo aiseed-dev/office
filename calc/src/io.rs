@@ -415,7 +415,7 @@ impl Calc {
                     _ => PathBuf::from("."),
                 };
                 notes.extend(Self::load_data_files(&mut book, &dir).into_iter().map(SharedString::from));
-                // **見た目はテンプレートが決めます**(E群。SEKKEI 4段目)。
+                // **見た目はテンプレートが決めます**(E群。DESIGN 4段目)。
                 // `.adoc` のブックは意味だけを持ちます — 列の幅・行の高さ・
                 // 用紙の設定はここで当てます。
                 //
@@ -458,7 +458,7 @@ impl Calc {
         }
     }
 
-    /// Open an `.ods` workbook (ODF first: SEKKEI "決め: ODF を先にする").
+    /// Open an `.ods` workbook (ODF first: DESIGN "決め: ODF を先にする").
     ///
     /// **A workbook read completely keeps its path**, so Ctrl+S writes the
     /// ods back with `sheet::ods::write`. When the reader reported parts it
@@ -1972,7 +1972,7 @@ impl Calc {
 /// A line of the notes of an opened workbook: what the reader did not understand and how often.
 /// The macros of the file are said in a sentence: they are never run. `xlsx` is true for a
 /// workbook read by the xlsx reader, whose VBA project is kept by a save as .xlsm or .xltm
-/// (SEKKEI 2026-11-25); the VBA of an .xls and the macros of an .ods are never written
+/// (DESIGN 2026-11-25); the VBA of an .xls and the macros of an .ods are never written
 fn open_note(name: &str, count: usize, xlsx: bool) -> SharedString {
     if name == "macros" {
         return SharedString::from(if xlsx { ui::t!("macros_not_run_xlsm") } else { ui::t!("macros_not_run") });

@@ -1,5 +1,5 @@
 //! **Tables to and from Python through the Arrow C stream interface**
-//! (`__arrow_c_stream__`; SEKKEI "決め: Python との表のやり取りは Arrow",
+//! (`__arrow_c_stream__`; DESIGN "決め: Python との表のやり取りは Arrow",
 //! 2026-10-17).
 //!
 //! polars, pyarrow and pandas all export this interface, so nothing here

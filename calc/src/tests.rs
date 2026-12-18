@@ -1724,7 +1724,7 @@ mod pivot_tests {
 
     #[test]
     fn the_csv_script_honours_the_encoding_and_separator() {
-        // .venv が無い機械では黙って飛ぶ(HIKITSUGI の作法)
+        // .venv が無い機械では黙って飛ぶ(HANDOVER の作法)
         let Some(py) = ["../.venv/bin/python", ".venv/bin/python"]
             .iter()
             .map(std::path::PathBuf::from)
@@ -11656,7 +11656,7 @@ mod sign_press_again_tests {
     }
 }
 
-/// Large tables in the app (SEKKEI 「大きな表」, step 5 part A): the dialog, the way back to
+/// Large tables in the app (DESIGN 「大きな表」, step 5 part A): the dialog, the way back to
 /// cells, what the grid reads, the locked commands, and open and save with the Parquet file.
 /// The texts of the new keys are not in the language tables yet, so these tests look at the
 /// state and compare a status with `ui::t!` of its key.

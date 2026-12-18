@@ -1,6 +1,6 @@
 //! Read an ods into the engine's workbook.
 //!
-//! First step (2026-10-02, SEKKEI "決め: ODF を先にする"): sheets, values,
+//! First step (2026-10-02, DESIGN "決め: ODF を先にする"): sheets, values,
 //! formulas, merged cells, column widths, row heights and hidden rows and
 //! columns. Cell formatting (fonts, fills, borders, number formats) comes
 //! next; until then date and time cells get a plain date or time format so

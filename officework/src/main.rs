@@ -1,4 +1,4 @@
-//! **aiseed-office — 1つのアプリ**(SEKKEI「画面を1つにする」4段目、
+//! **aiseed-office — 1つのアプリ**(DESIGN「画面を1つにする」4段目、
 //! 2026-08-19 発注者「バイナリは officework にする」)。
 //!
 //! フォルダを開いて、文章も表も同じウィンドウで編集します。
@@ -7,7 +7,7 @@
 //!
 //! *編集画面は2つのまま*です。文章は `writer::Writer`、表は `calc::Calc` が
 //! そのまま受け持ちます。ここがするのは、どちらを見せるかを選ぶことだけです。
-//! 48,566 行を1つの型にまとめても得る物がありません(SEKKEI)。
+//! 48,566 行を1つの型にまとめても得る物がありません(DESIGN)。
 
 use gpui::{
     div, prelude::*, px, size, App, Bounds, Context, Entity, Focusable, Window, WindowBounds,
@@ -53,7 +53,7 @@ fn dest(line: &str) -> Option<String> {
     }
 }
 
-/// **起動したときに何を開くか**(SEKKEI「残りの実施方針」A-1)。
+/// **起動したときに何を開くか**(DESIGN「残りの実施方針」A-1)。
 ///
 /// エディタ(VS Code・Zed)と同じで、*ふだんはフォルダを開きます*。
 /// ファイルを名指しで渡す起動も残します — 関連付けから来るときの形です。
@@ -103,7 +103,7 @@ fn launch_shape(arg: Option<std::path::PathBuf>) -> Start {
     }
 }
 
-/// **その名前は表か。** 中身は見ません(SEKKEI「画面を1つにする」)。
+/// **その名前は表か。** 中身は見ません(DESIGN「画面を1つにする」)。
 /// 起動・受け口・一覧のクリックの**3つとも同じ判定を通す**ための1箇所です。
 fn is_table(p: &std::path::Path) -> bool {
     table_by_name(
@@ -142,7 +142,7 @@ fn table_by_name(p: &std::path::Path, xlsx_view_only: bool) -> bool {
 }
 
 /// 開いているファイル1枚ぶん。**タブ1つ = ファイル1つ = 編集画面1つ**
-/// (SEKKEI「writer と calc を aiseed-office に統合する」段2)。
+/// (DESIGN「writer と calc を aiseed-office に統合する」段2)。
 #[derive(Clone)]
 enum Pane {
     /// 文章(`.adoc` `.docx` …)
@@ -524,7 +524,7 @@ impl Office {
     ///
     /// このページは全面で、ほかの部品と隣り合いません。だから割り込みでは
     /// なく**ページごと差し替え**ます。編集画面は埋め込みのとき自分では
-    /// 組まず、aiseed-office がここで組みます(SEKKEI「ページごと差し替え」)。
+    /// 組まず、aiseed-office がここで組みます(DESIGN「ページごと差し替え」)。
     ///
     /// * 左の列(戻る・新規・開く・最近…)は **aiseed-office の持ち物**です。
     ///   並びは編集画面に聞き([`Pane::file_items`])、押しはその画面へ返します
@@ -1338,7 +1338,7 @@ fn main() {
                     });
                 }
                 // **受け口を開く。** 名前は aiseed-office の1つ。
-                // Windows ではソケットを作らない(決め — SEKKEI「受け口は
+                // Windows ではソケットを作らない(決め — DESIGN「受け口は
                 // writer にも」の節)
                 #[cfg(unix)]
                 Office::inlet(view.clone(), cx);

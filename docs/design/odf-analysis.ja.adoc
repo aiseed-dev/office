@@ -1,6 +1,6 @@
 = ods と LibreOffice の違いの分析(2026-10-17 から)
 
-ODF を先にする決め(SEKKEI「決め: ODF を先にする」)に沿って、ods を officework と LibreOffice 24.2.7.2 で
+ODF を先にする決め(DESIGN「決め: ODF を先にする」)に沿って、ods を officework と LibreOffice 24.2.7.2 で
 PDF にして比べます。見る物は Word・Excel との分析(`difference-analysis.ja.adoc`)と同じで、表示されない物、違う物、
 読みにくい物の順に重く見ます。
 

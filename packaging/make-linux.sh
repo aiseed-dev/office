@@ -45,7 +45,7 @@ cargo build --release -p aiseed-office
 # ---- 2. 中身を並べる --------------------------------------------------------
 rm -rf "$OUT/$NAME"
 mkdir -p "$OUT/$NAME"/{bin,share/aiseed-office}
-# **配るのは aiseed-office 1本**(2026-08-19 発注者確定。SEKKEI 段11)。
+# **配るのは aiseed-office 1本**(2026-08-19 発注者確定。DESIGN 段11)。
 # calc と writer の単体は開発と試験の道具として残しますが、包みません
 cp target/release/aiseed-office "$OUT/$NAME/bin/"
 cp -r sample/macro-binder "$OUT/$NAME/share/aiseed-office/"
@@ -127,7 +127,7 @@ echo "/etc/apt/sources.list.d/aiseed-office.sources" > "$DEB/DEBIAN/conffiles"
 
 # ---- .desktop は1枚 ---------------------------------------------------------
 #
-# **開ける物を全部並べます**(SEKKEI 段11)。うちの形(`.adoc` `.sheet.adoc`)と、
+# **開ける物を全部並べます**(DESIGN 段11)。うちの形(`.adoc` `.sheet.adoc`)と、
 # 受け渡しの2つ(`.docx` `.xlsx`)です。`.adoc` には決まった MIME 型が無いので
 # `text/x-asciidoc` を使います(asciidoctor の界隈で通っている名前)。
 #

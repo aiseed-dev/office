@@ -1,4 +1,4 @@
-//! Python 実行の機構 — **calc と writer が共に使う**(SEKKEI「操作の言葉を
+//! Python 実行の機構 — **calc と writer が共に使う**(DESIGN「操作の言葉を
 //! 1本に」段A。2026-08-12 に calc/src/py.rs と ui::pyedit から純移動)。
 //!
 //! ここにあるのは「どう走らせるか」だけ: サンドボックス(Cage)・時間制限・

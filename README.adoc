@@ -496,7 +496,7 @@ When an unfinished command ships, it appears grayed rather than pretending to wo
 
 This claim is checked against the ribbon tables on every push (`tools/gray_claim_check.py`).
 
-Design decisions are recorded in `SEKKEI.adoc` (Japanese), history and open items in `HIKITSUGI.adoc` (Japanese), and there are ready-to-open samples in `sample/`.
+Design decisions are recorded in `DESIGN.adoc` (Japanese), history and open items in `HANDOVER.adoc` (Japanese), and there are ready-to-open samples in `sample/`.
 
 == License
 

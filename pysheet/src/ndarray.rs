@@ -1,4 +1,4 @@
-//! **Arrays to and from Python through the buffer protocol** (SEKKEI
+//! **Arrays to and from Python through the buffer protocol** (DESIGN
 //! "決め: 部品へのデータとコードの入り口は 3 つ", 2026-10-17, the second way).
 //!
 //! A numpy array of numbers is read straight from its buffer (through

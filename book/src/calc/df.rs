@@ -8,7 +8,7 @@
 //! same df cell can use.
 //!
 //! The right side is written the way polars is written in Python and is
-//! computed with Rust polars, one column at a time (SEKKEI "df is computed with
+//! computed with Rust polars, one column at a time (DESIGN "df is computed with
 //! Rust polars"). The text is read by `df_syntax.rs` and computed by
 //! `df_eval.rs`; this file collects the definitions, orders them by what they
 //! read and writes the results back.

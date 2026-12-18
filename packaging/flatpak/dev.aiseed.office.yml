@@ -46,7 +46,7 @@ modules:
     build-commands:
       # ビルド中は網が無い: cargo-sources.json(flatpak-cargo-generator で
       # 生成)が vendor を差し込む前提。--offline で組む
-      # **配るのは aiseed-office 1本**(SEKKEI 段11)
+      # **配るのは aiseed-office 1本**(DESIGN 段11)
       - cargo --offline build --release -p aiseed-office
       - cargo --offline build --release -p pysheet --features extension-module
       - install -Dm755 target/release/aiseed-office /app/bin/aiseed-office

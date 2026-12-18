@@ -1,7 +1,7 @@
 = officework を Flet の画面側にする
 :toc:
 
-作る側の資料です。SEKKEI「検討: officework を Flet の画面側にする(2026-10-17 発注者)」の
+作る側の資料です。DESIGN「検討: officework を Flet の画面側にする(2026-10-17 発注者)」の
 続きで、Flet 1.0.4 の Python 側(天気アプリの `.venv`)と Dart の画面側
 (flet-dev/flet の `v1.0.4` タグ、`packages/flet/lib/src` と `client/lib`)を読み、
 officework が画面側になるために要る決まりを写しました。実装は写していません。
@@ -420,7 +420,7 @@ ops の言葉と同じです。これで「表示は正確に、編集は薄く�
 == 表計算と文書の部品(段 4。2026-10-18 発注者)
 
 Flet には表計算と文書の部品がありません。officework では、この 2 つを次のように宣言します。
-決めた経緯は SEKKEI の「決め: 表計算と文書の部品の名前と属性」にあります。
+決めた経緯は DESIGN の「決め: 表計算と文書の部品の名前と属性」にあります。
 
 === 名前と置き場
 
@@ -496,7 +496,7 @@ Python から INVOKE_METHOD で呼びます。Flet 1.0 では `await` で呼び�
 |部品 |メソッド |中身
 
 |Sheet |`get(範囲)` / `set(範囲, 値)` |ops の `get`・`set` と同じ。`set` の `=` で始まる文字は数式、書式は据え置き、1 回が 1 手
-|Sheet |`read_df(範囲=None, header=True)` / `write_df(df, 位置="A1", header=True)` |DataFrame。型の対応は SEKKEI の「決め: Python との表のやり取りは Arrow」と同じ
+|Sheet |`read_df(範囲=None, header=True)` / `write_df(df, 位置="A1", header=True)` |DataFrame。型の対応は DESIGN の「決め: Python との表のやり取りは Arrow」と同じ
 |Sheet |`save(パス=None)` |保存。パスが無ければ開いたファイルに
 |Doc |`get_adoc()` / `set_adoc(文字)` |本文を AsciiDoc で読み書き
 |Doc |`save(パス=None)` |保存
@@ -1028,7 +1028,7 @@ LibreOffice と ONLYOFFICE の試験用のファイル、発注者の手元の�
 
 ==== 変更履歴の保存を断ったことと、段落と表の書き忘れ(2026-10-21。Sonnet)
 
-発注者の決め(SEKKEI「決め: docx の保存で失われる部分は、データの形に入れて正しく扱う」)の 1 番目です。
+発注者の決め(DESIGN「決め: docx の保存で失われる部分は、データの形に入れて正しく扱う」)の 1 番目です。
 数字は同じ 216 件の一覧で、直す前と後を `tools/docx_save_check.py` で数えました。
 
 (2026-10-31: 次の 1 番目の「保存しません」は、変更履歴をデータの形に入れたので、やめました。今の状態は link:docs/design/change-history.ja.adoc[変更履歴をデータの形に入れる]にあります。`Document::tracked_changes` の旗は残っていますが、保存を断りません。キー `tracked_changes_not_saved` は消しました。)
@@ -1111,7 +1111,7 @@ LibreOffice と ONLYOFFICE の試験用のファイル、発注者の手元の�
 
 ==== 表と段落の指定(段 2。2026-10-21。Sonnet)
 
-発注者の決め(SEKKEI「決め: docx の保存で失われる部分は、データの形に入れて正しく扱う」)の
+発注者の決め(DESIGN「決め: docx の保存で失われる部分は、データの形に入れて正しく扱う」)の
 「表と段落の設定」を、読む、模型に入れる、組みに使う、保存で書く、の順にそろえました。画面は組みの
 結果をそのまま見せるので、組みに使った物は画面にも出ます。直す前に、ECMA-376 で要素の意味と、子の
 要素の並び(CT_TblPrBase、CT_TcPrBase、CT_TrPrBase、CT_PPrBase、CT_RPr)を確かめました。
@@ -1257,7 +1257,7 @@ LibreOffice と ONLYOFFICE の試験用のファイル、発注者の手元の�
 
 ==== しおりと文書内のリンク(段 3。2026-10-21。Sonnet)
 
-発注者の決め(SEKKEI「決め: docx の保存で失われる部分は、データの形に入れて正しく扱う」)の
+発注者の決め(DESIGN「決め: docx の保存で失われる部分は、データの形に入れて正しく扱う」)の
 「しおり(段落の外の物と、正しい範囲)と文書の中のリンク」を、読む、模型に入れる、直しても保つ、
 書く、の順にそろえました。直す前に ECMA-376 で要素と意味を確かめました。
 
@@ -1403,7 +1403,7 @@ LibreOffice と ONLYOFFICE の試験用のファイル、発注者の手元の�
 
 ==== フィールド(段 4。2026-10-21。Sonnet)
 
-発注者の決め(SEKKEI「決め: docx の保存で失われる部分は、データの形に入れて正しく扱う」)の
+発注者の決め(DESIGN「決め: docx の保存で失われる部分は、データの形に入れて正しく扱う」)の
 「目次と EQ のフィールドと、ほかのフィールドの命令と結果」を、読む、模型に入れる、直しても保つ、
 書く、組む、の順にそろえました。直す前に ECMA-376 の 17.16(フィールド)と 17.6.12
 (`w:pgNumType`)で、要素と意味を確かめました。

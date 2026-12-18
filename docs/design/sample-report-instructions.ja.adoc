@@ -36,8 +36,8 @@ Word のテンプレートを載せるときの形(Microsoft の permissions の
 . 合ったら、`web/assets/` に `hokoku-word.png` と `hokoku-office.png` と `事業のご報告.docx` を置き、web/main.py の compare の節に対として足す(見出しの文は「株式会社みほん商事の『事業のご報告』(docx、中身は架空)を、Word と aiseed office で開いた物です。グラフと表と見出しが同じに出ます」の形)。物品借用願の対と、その docx のダウンロードは、紹介ページから外す(web/assets の word.png・office.png・buppin202411.docx も消す)。
 . 3 つ目(adoc)を作る。`sample/事業のご報告.adoc` を Claude が書く(中身は gen_report.py の物と同じで、架空。棒グラフと円グラフは PNG を `image::` で入れる)。同じフォルダに `.tmpl.adoc` を置いて、見出しの色・書体・余白を整え、**綺麗に刷れる所まで**エンジンを直す(adoc の読み込みと組版で足りない物があれば、それを直すのがこの項目の本体。docs/ja/genkou-manual.adoc が仕様)。`doc.Doc.open("事業のご報告.adoc").save("x.png", dpi=110)` で紙にし、adoc の原稿の写し(エディターか writer の画面)と並べて 3 つ目の対として載せる。adoc のダウンロードを置く。テンプレートは原稿と分けて、アプリのテンプレートの置き場に入れる形で見せる。
 . 官庁の文書の対を作る。~/Documents/officework-cmp/corpus の中から、国の省庁の様式で誰でも名前を知っている物のうち、頁数と行の位置が合っている物を選び、Word と aiseed office の写しを撮って 2 つ目の対として載せる。見出しの文は「○○省が公開している『○○申請書』(docx)を、Word と aiseed office で開いた物です」の形。役所の様式は公開の物なので、docx のダウンロードも置いてよい。
-. Word のテンプレートの対を作る。web/gallery(英語版と日本語版の比較の結果)から、見栄えのよい物で頁数と行の位置が合っている物を選ぶ。写真が入っていれば Web に公開できる写真に入れ替える。Word の窓ごとの写しと aiseed office の窓ごとの写しを撮って `web/assets/` に置き、1 つ目の対として載せる。添え書きは上の形。合っている物が無ければ、合わせる作業(SEKKEI「Word のテンプレートを英語版と日本語版で全部通す」)を先にやる。
-. `flet run --web --port 8550 web/main.py` で開いて、2 つの対が出ることを見てからコミットする。SEKKEI.adoc に、直したテーマの書体の解き方を 1 節書く。
+. Word のテンプレートの対を作る。web/gallery(英語版と日本語版の比較の結果)から、見栄えのよい物で頁数と行の位置が合っている物を選ぶ。写真が入っていれば Web に公開できる写真に入れ替える。Word の窓ごとの写しと aiseed office の窓ごとの写しを撮って `web/assets/` に置き、1 つ目の対として載せる。添え書きは上の形。合っている物が無ければ、合わせる作業(DESIGN「Word のテンプレートを英語版と日本語版で全部通す」)を先にやる。
+. `flet run --web --port 8550 web/main.py` で開いて、2 つの対が出ることを見てからコミットする。DESIGN.adoc に、直したテーマの書体の解き方を 1 節書く。
 
 == やらないこと
 

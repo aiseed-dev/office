@@ -1,4 +1,4 @@
-//! Save As into a folder that already has a format of the same name (SEKKEI, "別のフォルダーへ
+//! Save As into a folder that already has a format of the same name (DESIGN, "別のフォルダーへ
 //! 保存したときの書式").
 //!
 //! A document that names a format (`:書式: 名前`) is saved with a copy of that format in the

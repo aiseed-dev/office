@@ -10,7 +10,7 @@
 //! GPUI side handles them on the main thread every 30ms and sends the answers back (the same
 //! "touch it on the main thread" rule the editor side follows).
 //!
-//! **The meaning of the commands moved to ops** (SEKKEI "one wording for operations", step A,
+//! **The meaning of the commands moved to ops** (DESIGN "one wording for operations", step A,
 //! 2026-08-12). What stays here is what only calc has: the socket and its polling (gpui), the
 //! Host implementation (undo checkpoints, the status bar, matching row heights), and
 //! ribbon / ui_state for inspection.

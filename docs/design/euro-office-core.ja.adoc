@@ -2,7 +2,7 @@
 
 ODF の読み書きを作るとき、LibreOffice と並べて Euro-Office core
 (github.com/Euro-Office/core)の `OdfFile` を参考にしています
-(SEKKEI「決め: ODF を先にする」)。置き場は `vendor/euro-office-core` です。
+(DESIGN「決め: ODF を先にする」)。置き場は `vendor/euro-office-core` です。
 
 読んでいて見つけた問題をここに控えます。まとめて issue に投稿するためです
 (2026-10-05 発注者)。issue の本文は英語で書いておきます。

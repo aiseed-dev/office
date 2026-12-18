@@ -1664,7 +1664,7 @@ mod tests {
     }
 
     /// The general rule behind the test above (Word 16.0 build 20625, 2026-12-11, 186 samples; see
-    /// SEKKEI.adoc): the lines of text beside the same floating SmartArt are set left of it only,
+    /// DESIGN.adoc): the lines of text beside the same floating SmartArt are set left of it only,
     /// since the stretch right of it is under 18 pt, and the lines below its lower edge have the
     /// whole width again
     #[test]
@@ -2622,7 +2622,7 @@ mod tests {
     /// ここは長らく本文とは別に「どの頁も同じ高さ」と決め打ちした近似を
     /// 持っていた。同じ y に居る本文の行と同じ頁に来ることを直接見る —
     /// 「PDF が出来た」だけを見る試験はこのずれを通してしまう
-    /// (SEKKEI.md「緑は『正しい』ではなく『この物差しでは差が出ない』」)
+    /// (DESIGN.md「緑は『正しい』ではなく『この物差しでは差が出ない』」)
     /// **上下の余白が左右と違う文書でも、どの頁も同じ高さで始まる。**
     ///
     /// 2026-08-30、内閣府の告知書(左右 25mm・上下 30mm)で見つけました。
@@ -3068,7 +3068,7 @@ mod footnote_area_tests {
     }
 
     /// **字が紙の中に収まる。** 「脚注が出た」だけを見る試験は、
-    /// 紙の外へ出ていても緑になる(SEKKEI.md の教訓)
+    /// 紙の外へ出ていても緑になる(DESIGN.md の教訓)
     #[test]
     fn footnote_text_stays_inside_paper() {
         let long_text = "いろはにほへとちりぬるを。".repeat(200);

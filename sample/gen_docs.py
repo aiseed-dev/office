@@ -2,7 +2,7 @@
 #
 #   .venv/bin/python sample/gen_docs.py
 #
-# docx は python-docx で作る(SEKKEI「writer には橋を作らない」—
+# docx は python-docx で作る(DESIGN「writer には橋を作らない」—
 # その保存を writer が読めることは実物で確認済み)。
 # サンプルは生成物 — 直すのはこのファイル。
 import pathlib

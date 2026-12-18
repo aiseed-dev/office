@@ -596,7 +596,7 @@ def 送る():
 送る()
 "#;
 
-/// 受注台帳 — e-shop の販売管理側(SEKKEI「e-shop」の段②)。
+/// 受注台帳 — e-shop の販売管理側(DESIGN「e-shop」の段②)。
 /// 店(catalog_server)に溜まった注文を @取り込み net で引き取り、
 /// 売上はピボット・小計・条件付き書式など calc の既存道具で見る。
 fn juchu() -> Book {

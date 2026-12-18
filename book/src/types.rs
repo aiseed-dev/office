@@ -4115,7 +4115,7 @@ pub struct Book {
     /// 古いブックに載っていた Python(名前, コード)。**読むだけ** —
     /// 実行せず、保存では書き戻さない(2026-08-09 発注者確定: データと
     /// プログラムを1つのファイルにしない)。@export で .py に取り出し、
-    /// 中を確かめて plugins へ置くのが取り込みの門。SEKKEI「Python in Calc」参照
+    /// 中を確かめて plugins へ置くのが取り込みの門。DESIGN「Python in Calc」参照
     pub scripts: Vec<(String, String)>,
     /// ピボットの指図(xl/joPivot.xml で往復する独自部品)。
     /// Excel で保存し直すと消える — そのときピボットはただの値になる(正直な劣化)

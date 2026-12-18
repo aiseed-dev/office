@@ -1,6 +1,6 @@
 //! office_sheet — `sheet` crate の Python 束縛。
 //!
-//! 分業の設計(SEKKEI.md): **データを作る・分析する仕事は Python、
+//! 分業の設計(DESIGN.md): **データを作る・分析する仕事は Python、
 //! 見ながら整える仕事は calc。** その橋がこれ。
 //! polars で集計した結果を、**帳票の枠(罫線・結合・列幅・図形)を
 //! 保ったまま**実物の様式 xlsx に差し込んで保存できる。
@@ -1062,7 +1062,7 @@ impl PySheet {
 
     /// Writes a table that exports the Arrow C stream (a polars, pyarrow or
     /// pandas DataFrame) at `at`, the column names first when `header`.
-    /// One call for the whole table (SEKKEI "決め: Python との表のやり取りは
+    /// One call for the whole table (DESIGN "決め: Python との表のやり取りは
     /// Arrow", 2026-10-17). Formats stay; a date format is put only on cells
     /// that have none, as `ws["A1"] = date` does. The sheet is recalculated
     /// once. Returns (rows, columns) written, the header counted.

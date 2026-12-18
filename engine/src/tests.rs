@@ -7095,7 +7095,7 @@ mod grid_picture_tests {
 }
 
 /// **Text wraps around floating drawings** (Word 16.0 build 20625, Windows 11, 2026-12-11; the
-/// numbers are in `wrap.rs` and SEKKEI.adoc). A paragraph of English text beside a picture that
+/// numbers are in `wrap.rs` and DESIGN.adoc). A paragraph of English text beside a picture that
 /// leaves 24 pt on the right takes one word of 17 pt into it and moves the other lines under
 /// the picture, where a word of 24.4 pt does not fit.
 #[cfg(test)]

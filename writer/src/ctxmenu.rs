@@ -1,6 +1,6 @@
 //! The context menus of the document, with the items, the order, the separators and the submenus of
 //! Euro-Office's DocumentHolderExt.js (`textMenu`, `tableMenu`, `pictureMenu`, `hdrMenu`), for the
-//! functions that we have. What Euro-Office has and we lack is left out (see HIKITSUGI for the list);
+//! functions that we have. What Euro-Office has and we lack is left out (see HANDOVER for the list);
 //! an item that is there but cannot be used now is drawn faint.
 //!
 //! Which menu opens depends on what is under the pointer: a picked picture or shape, a header or

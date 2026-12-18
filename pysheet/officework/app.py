@@ -15,7 +15,7 @@ aiseed office を探して起こすだけです。入っていなければ、入
 終わります。
 
 画面(aiseed office)は deb / tar.gz / dmg / setup.exe / Flatpak で配ります。
-実行ファイルの名前は `aiseed-office` です(2026-12-16 の決め。SEKKEI
+実行ファイルの名前は `aiseed-office` です(2026-12-16 の決め。DESIGN
 「決め: リポジトリは office、アプリは aiseed office、エンジンは officework」)。
 pip の名前(`officework`)はエンジンの名前で、変えません。
 """

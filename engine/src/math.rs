@@ -1,6 +1,6 @@
 //! **数式を組む。** LaTeX の数式を PNG(と mm の寸法)にします。
 //!
-//! 2026-09-02 の決め(SEKKEI「数式は Rust で組み、OMML も読む」)。それまでは
+//! 2026-09-02 の決め(DESIGN「数式は Rust で組み、OMML も読む」)。それまでは
 //! Python(TeX か matplotlib)に組ませていましたが、エンジンの機能は Python に
 //! 頼らないと決めたので、Rust の typst と mitex で組みます。
 //!

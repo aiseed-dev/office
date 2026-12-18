@@ -1,4 +1,4 @@
-//! **Tables to and from Arrow**, the Python-free part (SEKKEI "決め: Python
+//! **Tables to and from Arrow**, the Python-free part (DESIGN "決め: Python
 //! との表のやり取りは Arrow", 2026-10-17; the Flet parts "決め: 表計算と文書の
 //! 部品の名前と属性", 2026-10-18).
 //!

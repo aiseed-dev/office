@@ -1,4 +1,4 @@
-//! **ブック ⇄ AsciiDoc**(SEKKEI「エンジンの統一」4段目、
+//! **ブック ⇄ AsciiDoc**(DESIGN「エンジンの統一」4段目、
 //! docs/design/calc.ja.adoc「calc の adoc 形式」2026-08-18 発注者)。
 //!
 //! ブックの正本を `.adoc` にするための読み書きです。xlsx は受け渡しの形式に

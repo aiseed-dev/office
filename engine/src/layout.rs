@@ -1768,7 +1768,7 @@ fn drop_break_over_empty(sheet: &mut Sheet, y: f32) {
 /// one.
 ///
 /// **This is a tolerance, and it stands in for a rule we have not found.**
-/// It was re-examined on 2026-09-21; SEKKEI.adoc has the numbers. Word's own
+/// It was re-examined on 2026-09-21; DESIGN.adoc has the numbers. Word's own
 /// PDFs put ＭＳ 明朝's line advance at 1.297 em, not the 1.292 em of the
 /// table in `engine/src/font.rs` (13.6224pt over 26 lines and 13.6145pt over
 /// 12 lines, both at 10.5pt, in documents with no line grid and no

@@ -441,7 +441,7 @@ impl Writer {
             from = i + repl.len();
             // **1置換ごとに本文へ写す。** まとめて写すと「1回の編集 = 1箇所」の
             // 前提から外れ、最初と最後の一致の間の書式が均されてしまう
-            // (SEKKEI「writer の編集モデル」の注意をここで解いた)
+            // (DESIGN「writer の編集モデル」の注意をここで解いた)
             self.doc.set_body_text(self.ed.text());
             n += 1;
             if n > 100_000 {

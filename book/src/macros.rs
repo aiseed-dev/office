@@ -1,4 +1,4 @@
-//! Macros that a file carries. officework never runs them (SEKKEI "決め: ODF を先にする",
+//! Macros that a file carries. officework never runs them (DESIGN "決め: ODF を先にする",
 //! "開く=実行しない"), and its writers do not write them: a save would drop them. The
 //! readers look for them with these functions and keep the result in the model
 //! (`Book::macro_parts`, `Document::macro_parts`), so that the open and the save can both

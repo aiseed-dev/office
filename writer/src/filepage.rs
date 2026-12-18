@@ -5,7 +5,7 @@
 //!
 //! *左の列は `ui::filemenu::sidebar` が描きます。* ここは右側 —
 //! いま見ているファイルの詳細と操作 — だけです。編集の中身なので
-//! **画面に残します**(SEKKEI「ページごと差し替え」)。
+//! **画面に残します**(DESIGN「ページごと差し替え」)。
 
 use crate::{Document, Target, Writer};
 use gpui::{div, prelude::*, px, rgb, Context, SharedString};
@@ -168,7 +168,7 @@ impl Writer {
             // 前は同じ 220 行が両方に写してあり、8行のうち7行が同じ物でした。
             //
             // 器は `~/.config/aiseed-office/settings.toml`
-            // (SEKKEI「設定 — 器と言語」。環境変数が一時上書きで優先)
+            // (DESIGN「設定 — 器と言語」。環境変数が一時上書きで優先)
             let rows = self.option_rows();
             pane = pane.child(ui::filemenu::options(
                 &ui::filemenu::OptLook { dim: th_status, chip: item_bg, scale: us },

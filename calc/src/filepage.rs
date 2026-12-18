@@ -58,7 +58,7 @@ impl Calc {
             // 描くのは [`ui::filemenu::options`] の1本で、文章の画面と共通です。
             //
             // 器は `~/.config/aiseed-office/settings.toml`
-            // (SEKKEI「設定 — 器と言語」。環境変数が一時上書きで優先)
+            // (DESIGN「設定 — 器と言語」。環境変数が一時上書きで優先)
             let rows = self.option_rows();
             pane = pane.child(ui::filemenu::options(
                 &ui::filemenu::OptLook { dim, chip: item_bg, scale: us },

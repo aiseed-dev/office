@@ -1,5 +1,5 @@
 //! The vocabulary for operating a workbook, with the same meaning for every
-//! caller (SEKKEI, "One vocabulary for operations", step A; moved unchanged
+//! caller (DESIGN, "One vocabulary for operations", step A; moved unchanged
 //! from calc/src/rpc.rs on 2026-08-12).
 //!
 //! The one-line JSON commands are handled here: ping / book_info / new / open /
@@ -20,7 +20,7 @@
 
 use std::path::{Path, PathBuf};
 
-/// 文書の中の表で、セル関数を使う(SEKKEI「エンジンの統一」3段目)
+/// 文書の中の表で、セル関数を使う(DESIGN「エンジンの統一」3段目)
 /// 上書きの前の控え(バージョン履歴)。writer と calc で1本
 pub mod history;
 pub mod table;
@@ -1292,7 +1292,7 @@ pub fn handle(h: &mut impl Host, line: &str) -> String {
         }
         // 画像(PNG / JPEG)をシートに浮かべる。data は16進の bytes。
         // アプリの「挿入 > グラフ」と同じ道 — matplotlib の絵が Python から
-        // 実機のシートに浮かぶ(SEKKEI「calc の分業」の筋)
+        // 実機のシートに浮かぶ(DESIGN「calc の分業」の筋)
         "add_image" => {
             let Some(hexdata) = o.str("data") else { return err("data がありません") };
             let Some(data) = unhex(&hexdata) else {

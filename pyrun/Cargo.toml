@@ -1,5 +1,5 @@
 [package]
-name = "pyrun"  # Python 実行の機構。gpui も sheet も知らない(SEKKEI「操作の言葉を1本に」段A)
+name = "pyrun"  # Python 実行の機構。gpui も sheet も知らない(DESIGN「操作の言葉を1本に」段A)
 version = "0.0.1"
 edition.workspace = true
 license.workspace = true

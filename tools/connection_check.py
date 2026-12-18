@@ -233,7 +233,7 @@ sh["G1:G2"].delete()
 check(sh["H1"].value == 10, "Range.delete で戻らない")
 sh["H1:H2"].clear()
 
-# pictures: Python の絵が実機のシートに浮かぶ(SEKKEI「calc の分業」の筋)
+# pictures: Python の絵が実機のシートに浮かぶ(DESIGN「calc の分業」の筋)
 png1x1 = (b"\x89PNG\r\n\x1a\n"
           b"\x00\x00\x00\rIHDR\x00\x00\x00\x02\x00\x00\x00\x02"
           b"\x08\x02\x00\x00\x00\xfd\xd4\x9as"

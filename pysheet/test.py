@@ -172,7 +172,7 @@ else:
     check([round(x) for x in 売上["税額"].to_list()] == [1260, 1780, 900], f"df の手引きの税額が違う: {売上['税額'].to_list()}")
 
     # write_df / read_df — 表を 1 回で置き、1 回で読む(Arrow の
-    # __arrow_c_stream__。SEKKEI「決め: Python との表のやり取りは Arrow」2026-10-17)
+    # __arrow_c_stream__。DESIGN「決め: Python との表のやり取りは Arrow」2026-10-17)
     import datetime as _dt
     df = pl.DataFrame({
         "品名": ["甲", "乙", None, ""],
@@ -403,7 +403,7 @@ with tempfile.TemporaryDirectory() as d:
 
 
 # --- numpy の配列(numpy がある環境でだけ回る)---------------------------------
-# SEKKEI「決め: 部品へのデータとコードの入り口は 3 つ」(2026-10-17)の 2 つ目
+# DESIGN「決め: 部品へのデータとコードの入り口は 3 つ」(2026-10-17)の 2 つ目
 try:
     import numpy as np
 except ImportError:

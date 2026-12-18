@@ -776,7 +776,7 @@ impl Writer {
                 .detach();
             }
             // テキストボックス = 1×1 の表。枠の中に文字が要る様式は
-            // 表で組むのが日本の事務の通り相場(SEKKEI)
+            // 表で組むのが日本の事務の通り相場(DESIGN)
             "instext" => {
                 self.checkpoint(false); // テキストボックス
                 let empty = typeset::Cellbox {

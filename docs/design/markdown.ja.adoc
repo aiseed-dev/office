@@ -1,4 +1,4 @@
-= SEKKEI — Markdown の文書を開いて保存する
+= DESIGN — Markdown の文書を開いて保存する
 :toc:
 
 == 何をするか(2026-11-24)

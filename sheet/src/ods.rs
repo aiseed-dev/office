@@ -1,6 +1,6 @@
 //! ods (OpenDocument spreadsheet) reading and writing.
 //!
-//! Started 2026-10-02 (SEKKEI "決め: ODF を先にする"). The way LibreOffice
+//! Started 2026-10-02 (DESIGN "決め: ODF を先にする"). The way LibreOffice
 //! reads and writes ods is the reference; its API and tests are copied, its
 //! code is not. Unread parts are counted in the same [`Report`] the xlsx
 //! reader uses.

@@ -1,8 +1,8 @@
 //! **AsciiDoc の読み書き** — ネイティブ文書の保存形式(段階B)。
 //!
-//! SEKKEI「本文とテンプレートを分ける」(2026-08-16 発注者): ネイティブ文書は
+//! DESIGN「本文とテンプレートを分ける」(2026-08-16 発注者): ネイティブ文書は
 //! 意味だけを AsciiDoc で持ち、見た目はテンプレート([`crate::theme`])が持つ。
-//! ここが読むのは **AsciiDoc の部分集合** — SEKKEI の対応表が正本。
+//! ここが読むのは **AsciiDoc の部分集合** — DESIGN の対応表が正本。
 //!
 //! # 門番
 //!
@@ -20,7 +20,7 @@
 //!   意味**です — 「ここに名前を書く」という指示であって見た目ではないので、
 //!   意味だけの本文に書けます。アプリの形(HTML の form)で書き出す土台
 //! - ペン・変更履歴は**ここに無い** — 互換モード(docx)の機能
-//!   (SEKKEI の決め。歴史とコメントは git)
+//!   (DESIGN の決め。歴史とコメントは git)
 //!
 //! # 扱わない書き方は帳簿に出す
 //!
@@ -40,7 +40,7 @@ use crate::doc::{
 // ---- 書き ------------------------------------------------------------------
 
 /// Whether a head attribute names the format of the document. `:書式:` is the name; `:template:`
-/// and `:テンプレート:` are the old keys and are read the same (SEKKEI, "テンプレートと書式を
+/// and `:テンプレート:` are the old keys and are read the same (DESIGN, "テンプレートと書式を
 /// 分ける", 2026-12-14).
 ///
 /// A value that names a Word or Excel file (`:template: 送付状.docx`) is not a format: it is the
@@ -1519,7 +1519,7 @@ fn each_image(doc: &mut Document, f: &mut dyn FnMut(&mut InlineImage)) {
 /// 消すこと自体は決めたとおりですが、**黙って消しません** — 何が消えるかを
 /// 数えて呼ぶ側に返し、呼ぶ側が人に見せます。
 ///
-/// 消えた物の行き先はテンプレートです(SEKKEI の対応表)。ただしテンプレートが
+/// 消えた物の行き先はテンプレートです(DESIGN の対応表)。ただしテンプレートが
 /// まだ持てない欄(ヘッダー・フッター・透かし・縦書き)もあるので、いまは
 /// 「消える」と言うのが正確です。
 pub fn dropped(doc: &Document) -> Vec<&'static str> {

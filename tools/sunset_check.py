@@ -8,7 +8,7 @@
 
 ## どこを見るか
 
-**三帳簿の「使い方」だけ**(README とマニュアル)。設計(SEKKEI.adoc と
+**三帳簿の「使い方」だけ**(README とマニュアル)。設計(DESIGN.adoc と
 docs/design/)は**見ない** — あちらは「古い節は消さず『↑を改めた』で重ねる」
 のが規則で、廃止された言い回しが経緯として残るのが正しい姿だから。
 使い方の帳簿は逆で、「できることだけ書く」(.claude/skills/manual/SKILL.md「できることだけ書く」)。
@@ -19,7 +19,7 @@ docs/design/)は**見ない** — あちらは「古い節は消さず『↑を�
 ただしその行が**廃止を語っている**(「廃止」「もう無い」「gone」等を含む)
 なら通す — 「joPython.xml は廃止した」は正しい記述。
 
-## 限界(SEKKEI「緑は『この物差しでは差が出ない』」の作法)
+## 限界(DESIGN「緑は『この物差しでは差が出ない』」の作法)
 
 この検査は**表に載せた語しか見ない**。載せ忘れた廃止は永久に緑で通る。
 だから**方針を廃止する回で、この表にも語を足す**こと。それを忘れたら、
@@ -34,7 +34,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
-# 使い方の帳簿(glob)。設計(SEKKEI.adoc / docs/design/)は対象外 — 経緯を残す場所
+# 使い方の帳簿(glob)。設計(DESIGN.adoc / docs/design/)は対象外 — 経緯を残す場所
 DOCS = [
     "README.adoc",
     "README.ja.adoc",

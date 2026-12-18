@@ -14,7 +14,7 @@ openpyxl で書いたプログラムは、import の行を次のように替え�
     import openpyxl               # officework が動く
 
 officework に無い名前はここにもありません。そこで止まったら、その事が
-結果です(SEKKEI「決め: 部品へのデータとコードの入り口は 3 つ」2026-10-17)。
+結果です(DESIGN「決め: 部品へのデータとコードの入り口は 3 つ」2026-10-17)。
 """
 import sys as _sys
 

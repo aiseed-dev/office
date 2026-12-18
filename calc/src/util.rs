@@ -158,7 +158,7 @@ pub(crate) fn text_px(text: &str, size_px: f32) -> f32 {
     units * size_px * 0.52 + 14.0
 }
 
-// **一覧の位置決めは face::combo に移しました**(2026-08-20。SEKKEI
+// **一覧の位置決めは face::combo に移しました**(2026-08-20。DESIGN
 // 「リボンのドロップダウンを1つの仕組みにする」の手順1)。writer にも
 // 同じ形で効かせるためで、gpui を持たない層に置いてあります
 pub(crate) use face::combo::{pop_at_click, pop_place, pop_under, POP_MIN_W, POP_W};
@@ -1456,7 +1456,7 @@ pub(crate) fn fill_colors() -> Vec<(&'static str, &'static str, Option<&'static 
 ///
 /// 前は色が1組に決め打ちで、緑の帳票しか作れなかった(2026-08-12 まで)。
 /// 見た目は**書式として掛かる** — 表を外しても残るし、後から掛け直せる
-/// (SEKKEI「表そのもの」の節)。だから色の組だけを持てばよい。
+/// (DESIGN「表そのもの」の節)。だから色の組だけを持てばよい。
 ///
 /// 色名は既に訳のある語をそのまま鍵にしている(新しい文言を増やさない)。
 pub(crate) fn table_styles() -> Vec<(&'static str, &'static str, TableStyle)> {

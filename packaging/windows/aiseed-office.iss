@@ -66,7 +66,7 @@ Name: "assocadoc"; Description: ".adoc を aiseed office で開く"
 Source: "{#Src}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-; **配るのは aiseed-office 1本**(SEKKEI 段11)
+; **配るのは aiseed-office 1本**(DESIGN 段11)
 Name: "{group}\aiseed office";      Filename: "{app}\aiseed-office.exe"
 Name: "{group}\はじめに";        Filename: "{app}\はじめに.md"
 Name: "{group}\{cm:UninstallProgram,aiseed office}"; Filename: "{uninstallexe}"

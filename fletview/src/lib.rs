@@ -1,4 +1,4 @@
-//! **The client side of Flet's protocol** (SEKKEI "検討: officework を Flet の
+//! **The client side of Flet's protocol** (DESIGN "検討: officework を Flet の
 //! 画面側にする", 2026-10-17; the rules are copied in
 //! docs/design/flet-client.ja.adoc).
 //!

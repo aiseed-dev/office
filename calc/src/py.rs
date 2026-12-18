@@ -1196,7 +1196,7 @@ impl Calc {
             self.status = ui::tf!("cant_hand_python", e).into();
             return;
         }
-        // officework は実行ファイルの隣か、pip で入れた物(HIKITSUGI の配り方)。
+        // officework は実行ファイルの隣か、pip で入れた物(HANDOVER の配り方)。
         // **エンジンは officework.sheet**(2026-08-09 に office_sheet から
         // 移した — docx / pptx が来ても同じ名前空間に入るように)
         let so_dir = std::env::current_exe()

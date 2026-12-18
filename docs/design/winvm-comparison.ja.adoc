@@ -2,7 +2,7 @@
 
 Debian の PC に Windows 11 の仮想マシンを作り、Microsoft 365 の Word と Excel
 (16.0.20430)で受け入れ試験の 10 枚を PDF にして、officework の PDF と比べました。
-道具は `tools/winvm_pdf.py` で、使い方は HIKITSUGI にあります。
+道具は `tools/winvm_pdf.py` で、使い方は HANDOVER にあります。
 
 発注者の決め(2026-10-12)「OOXML で基準を確認。なければ Word に合わせる」に従いました。
 xlsx は Excel に合わせました。

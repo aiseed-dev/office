@@ -107,7 +107,7 @@ pub(crate) const fn xm(label: &'static str, icon: &'static str) -> Cmd {
 // どの言語でも骨組みと同一(試験が保証)。内部の論理(タブ名の照合など)は
 // 骨組み(skeleton。英語)で書いてよい — 添字がそのまま対応する
 //
-// ---- リボンは1つ(2026-09-03 発注者。SEKKEI「決め: リボンは1つ」)----
+// ---- リボンは1つ(2026-09-03 発注者。DESIGN「決め: リボンは1つ」)----
 //
 // 本家の2つの現物から生成した WRITER / CALC を、ここで1つの並びに合わせる。
 // 生成と検査(ribbon_gen_check・ribbon_locale_check・wiring_check)は

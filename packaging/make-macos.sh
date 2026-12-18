@@ -57,7 +57,7 @@ cargo build --release -p aiseed-office
 # ---- 2. .app を作る ---------------------------------------------------------
 rm -rf "$DIST"
 mkdir -p "$DIST"
-# **配るのは aiseed-office 1本**(2026-08-19 発注者確定。SEKKEI 段11)
+# **配るのは aiseed-office 1本**(2026-08-19 発注者確定。DESIGN 段11)
 APP="$DIST/aiseed office.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp target/release/aiseed-office "$APP/Contents/MacOS/"

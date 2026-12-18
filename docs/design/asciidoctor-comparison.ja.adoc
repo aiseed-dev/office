@@ -1,11 +1,11 @@
-= SEKKEI — Asciidoctor の試験との突き合わせ(行の中の書き方)
+= DESIGN — Asciidoctor の試験との突き合わせ(行の中の書き方)
 
 Asciidoctor を蒸留する第1歩です(2026-09-02)。
 本家の試験のうち、行の中の書き方を扱う `test/substitutions_test.rb` を全部読み、engine に写す試験と写さない試験に分けました。
 同じ日に Quotes の 92 本を写し、読み手と書き手を直しました。結果は最後の節にあります。
 
 読んだ本家: `vendor/asciidoctor`(2.1.0.alpha.0、2026-07-26 の ae5891d)。
-書き込みの規則は SEKKEI.adoc の頭を見てください。
+書き込みの規則は DESIGN.adoc の頭を見てください。
 
 == 蒸留の作法
 

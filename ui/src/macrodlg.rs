@@ -11,7 +11,7 @@
 //!
 //! What differs from Euro-Office is stated here once:
 //!
-//! * no "autostart" check box (SEKKEI: opening never runs a macro)
+//! * no "autostart" check box (DESIGN: opening never runs a macro)
 //! * the output pane under the code (Debug and a failed Run fill it)
 //! * the macros are files of the document's folder, so Save writes them
 //!

@@ -11,7 +11,7 @@ CLAUDE.md「利用者向けの文書は、さらに厳しい」の2つ目 —
 決めた経緯を覚えているうちは、その注記が親切に見えます。
 使う人は経緯を知らないので、*読む邪魔にしかなりません*。
 
-見るのは*使い方の帳簿*だけです。設計(SEKKEI と docs/design/)と
+見るのは*使い方の帳簿*だけです。設計(DESIGN と docs/design/)と
 在庫の台帳は経緯を残す場所なので見ません。
 """
 import re
@@ -93,7 +93,7 @@ def main() -> int:
         print(f"利用者向けの {len(MIRU)} 枚に、内輪の注記はありません")
         return 0
     print(f"**内輪の注記が {len(bad)} 箇所あります。**", file=sys.stderr)
-    print("使う人は経緯を知りません。設計(SEKKEI)に移してください。\n", file=sys.stderr)
+    print("使う人は経緯を知りません。設計(DESIGN)に移してください。\n", file=sys.stderr)
     for rel, n, why, line in bad:
         print(f"  {rel}:{n}  {why}", file=sys.stderr)
         print(f"      {line}", file=sys.stderr)

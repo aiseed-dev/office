@@ -1,7 +1,7 @@
 = 開発者マニュアル
 
 この木を直す人(AI を含む)のための冊子です。**いまの真実だけ**を書きます。
-経緯と検討は link:../../SEKKEI.adoc[SEKKEI.adoc] に、書き方の決まりは
+経緯と検討は link:../../DESIGN.adoc[DESIGN.adoc] に、書き方の決まりは
 `.claude/skills/manual/SKILL.md` と link:../design/manual-writing.ja.adoc[書き方の手引き]にあります。
 
 開発の流れは1本です:
@@ -42,7 +42,7 @@
 face / ui / ops → エンジン(engine / sheet / ooxml / lang)。
 エンジンから画面へ向かう依存はありません。
 
-**エンジンは3つです**(2026-08-26。SEKKEI「エンジンは3つに分ける」)。
+**エンジンは3つです**(2026-08-26。DESIGN「エンジンは3つに分ける」)。
 `typeset` が adoc、`sheet` が xlsx、`ooxml` が docx を受け持ちます。
 ブックの模型と式の計算は `book` にあり、**どのエンジンの持ち物でも
 ありません** — 3つとも `book` に依存し、開く・保存の境でこの模型と

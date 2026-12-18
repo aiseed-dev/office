@@ -658,7 +658,7 @@ def _moment(v):
 
 
 def _default_frame():
-    # polars を第一に(無ければ pandas)— SEKKEI「Python 側の道具は polars を第一に」
+    # polars を第一に(無ければ pandas)— DESIGN「Python 側の道具は polars を第一に」
     try:
         import polars as pl
 

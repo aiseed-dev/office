@@ -1,6 +1,6 @@
 //! sheet: exchanging spreadsheet files. Independent of the UI.
 //!
-//! This crate reads and writes xlsx and reads ods (2026-08-26, SEKKEI
+//! This crate reads and writes xlsx and reads ods (2026-08-26, DESIGN
 //! "エンジンは3つに分ける"; ods added 2026-10-02, "決め: ODF を先にする").
 //! The cell model, formula calculation and `.adoc` live in `typeset`, and
 //! this crate does not re-export them, so it never looks as if a file format

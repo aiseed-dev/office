@@ -1,6 +1,6 @@
 //! Write a workbook as an ods.
 //!
-//! First step (2026-10-04, SEKKEI "決め: ODF を先にする"): sheets, values,
+//! First step (2026-10-04, DESIGN "決め: ODF を先にする"): sheets, values,
 //! formulas, merged cells, cell formatting with number formats, column
 //! widths, row heights, hidden rows, columns and sheets, frozen panes are
 //! not yet, and the page setup (paper, orientation, margins, scale, print

@@ -1,6 +1,6 @@
 //! The language of the screen text. The Japanese sentence itself is the key.
 //!
-//! Design (SEKKEI, "Settings - framework and language", step 3):
+//! Design (DESIGN, "Settings - framework and language", step 3):
 //! - You call `t!("…")` for a plain sentence and `tf!("…{}…", value)` when
 //!   values are filled in. In ja the key is returned as it is, so the Japanese
 //!   behaviour does not change by a single byte.

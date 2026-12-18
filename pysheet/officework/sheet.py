@@ -31,7 +31,7 @@ import os as _os
 from . import _sheet as _engine
 from ._strict import NoStrayAttributes
 
-# Python で書いたセル関数(SEKKEI「決め: 部品へのデータとコードの入り口は
+# Python で書いたセル関数(DESIGN「決め: 部品へのデータとコードの入り口は
 # 3 つ」2026-10-17)。`register(倍)` で `def 倍(x)` を登録すると、セルの
 # `=倍(A1)` が再計算のたびに呼ばれます。登録はこの Python のプロセスの中で
 # 有効です。`unregister(名前)` で外し、`functions()` で名前を見ます

@@ -1,6 +1,6 @@
 # sample/html — writer の HTML 読みの受入サンプル
 
-writer の「HTML — JS なしの閲覧と記入」(SEKKEI の同名の節、HIKITSUGI の
+writer の「HTML — JS なしの閲覧と記入」(DESIGN の同名の節、HANDOVER の
 段階①〜④)を実装するときの**受入試験の材料**。1ファイル=1つの焦点で、
 **ページ自身が「何が見えるべきか」を本文で語る**(開けば自分で検査できる)。
 中身はすべて架空。すべて UTF-8(90・91 だけ意図的に CP932)。
@@ -27,7 +27,7 @@ python3 sample/catalog_server.py     # 127.0.0.1:8765
 | 90_cp932.html | ① | **CP932(charset 宣言あり)を読む** | 化けた字が1つも無い。①②③・髙・﨑・㈱ まで出る |
 | 91_cp932_no_declaration.html | ① | **CP932(宣言なし)を中身から判定** | 同上(UTF-8 で妥当でなければ CP932 を試す) |
 
-## 期待挙動の根拠(SEKKEI / HIKITSUGI より)
+## 期待挙動の根拠(DESIGN / HANDOVER より)
 
 - 目標は「文書として読める・刷れる」。ブラウザの再現ではない
 - 癒しは p/li/tr/td の自動閉じだけ。実体参照は基本5つ

@@ -18,8 +18,8 @@ description: マニュアル(docs/ の手引き・docs/ja/commands/ のコマン
 事情だけ。
 
 流れは1本: 決める → マニュアルの頁に書く(未実装の印)→ 実装 →
-検査が頁と実物を突き合わせる → 印を実装済みへ。**仕様を SEKKEI に
-書かない**(SEKKEI に書くのは、決める前の検討と決めの経緯の2つだけ)。
+検査が頁と実物を突き合わせる → 印を実装済みへ。**仕様を DESIGN に
+書かない**(DESIGN に書くのは、決める前の検討と決めの経緯の2つだけ)。
 画面に出ない内部の設計は**開発者マニュアル**(docs/dev/README.ja.adoc)に、
 いまの状態として書く。挙動や構造を変えたら、利用者マニュアルと同じ規則で、
 同じ回に直す。
@@ -91,7 +91,7 @@ ruby -I vendor/asciidoctor/lib vendor/asciidoctor/bin/asciidoctor -o /dev/null <
 
 ## 置き場の地図
 
-- 設計(なぜ)は SEKKEI.adoc と docs/design/。実装の在庫は
+- 設計(なぜ)は DESIGN.adoc と docs/design/。実装の在庫は
   docs/guide-comparison-2.ja.adoc。どちらも作る側の資料で、利用者向けの
   一覧(docs/ja/README.adoc)には載せない
 - docs/ に残っている corpus・engine・pysheet-compat・mac-signing も作る側の物。
