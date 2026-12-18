@@ -3,6 +3,7 @@
 _原本は英語版です: link:../en/flet-start.adoc[flet-start.adoc]_
 
 このページは、Flet(Python のパッケージ)でプログラムを書く人のためのページです。
+Flet を使ったことがない人は、先に link:flet-office-intro.adoc[flet-office とは] を読んでください。
 Flet のプログラムに文書や表計算を置く方法は、2 つあります。
 どちらを選ぶか、何を入れるか、見本をどう動かすかを書きます。
 

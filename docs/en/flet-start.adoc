@@ -3,6 +3,7 @@
 _日本語版(secondary): link:../ja/flet-start.adoc[flet-start.adoc]_
 
 This page is for people who write programs with Flet (the Python package).
+If you have not used Flet, read link:flet-office-intro.adoc[What flet-office is] first.
 There are two ways to put a document or a spreadsheet into a Flet program.
 This page says which one to choose, what to install, and how to run a sample of each.
 

@@ -5,6 +5,8 @@ _日本語版(secondary): link:../ja/flet-office-manual.adoc[flet-office-manual.
 This booklet is for people who write programs with Flet (the Python package).
 It shows how to put a document, a workbook or a form on a page of a Flet app with the package `flet-office`.
 
+If you have not used Flet, read link:flet-office-intro.adoc[What flet-office is] first. It explains Flet and flet-office in pictures.
+
 == What it is
 
 `flet-office` adds three controls to a Flet program.

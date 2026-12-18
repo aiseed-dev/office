@@ -2,6 +2,10 @@
 
 Documents and spreadsheets as parts of a Flet app. The pages are drawn exactly as they print, by the [officework](https://github.com/aiseed-dev/office) engine.
 
+![An app with a list of contracts at the left and an invoice form at the right](https://raw.githubusercontent.com/aiseed-dev/office/main/docs/images/flet-office/app.png)
+
+New to Flet? [What flet-office is](https://github.com/aiseed-dev/office/blob/main/docs/en/flet-office-intro.adoc) explains Flet and this package in pictures (日本語: [flet-office とは](https://github.com/aiseed-dev/office/blob/main/docs/ja/flet-office-intro.adoc)).
+
 The package is written in Python only. It uses Flet's own Canvas, Stack, Container and TextField, so `flet build` needs nothing extra.
 
 It has been checked on Linux and on Windows 11, in Flet's desktop window.

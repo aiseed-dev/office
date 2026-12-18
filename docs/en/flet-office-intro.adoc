@@ -1,0 +1,150 @@
+= What flet-office is
+
+_日本語版(secondary): link:../ja/flet-office-intro.adoc[flet-office-intro.adoc]_
+
+This page is for people who have not used Flet.
+It shows in pictures what Flet is, and what flet-office adds to it.
+
+== What you can make
+
+image::../images/flet-office/app.png[An app with a list of contracts at the left and an invoice form at the right,720]
+
+This is an app of 70 lines of Python.
+A company keeps a ledger of its contracts in a workbook, and sends invoices to a prefecture on the form the prefecture publishes.
+
+* The list at the left shows the rows of the ledger.
+* The page at the right is the prefecture's form, filled with the row that was clicked. It looks as it prints.
+* The user writes into the pale blue fields on the page, and a button saves the invoice as a PDF.
+
+The program is step 5 of the link:flet-workshop.adoc[workshop].
+
+== What Flet is
+
+Flet is a Python package for making apps that have a screen.
+You write the screen in Python: you put buttons, text, lists and tables on a page, and you write what happens at a click as a Python function.
+You do not write HTML, CSS or JavaScript.
+
+image::../images/flet-office/flet-en.svg[A Python program at the left, the window Flet draws at the right,760]
+
+The program below is a whole app.
+
+[source,python]
+----
+import flet as ft
+
+
+def main(page: ft.Page):
+    page.title = "Counter"
+    count = ft.Text("0", size=40)
+
+    def add(e):
+        count.value = str(int(count.value) + 1)
+        page.update()
+
+    page.add(ft.Button("Add 1", on_click=add), count)
+
+
+ft.run(main)
+----
+
+Save it as `counter.py` and run it.
+
+----
+pip install flet
+python counter.py
+----
+
+A window opens. Each click on the button adds 1 to the number.
+
+image::../images/flet-office/counter.png[The window of the counter after three clicks]
+
+* `ft.Button` and `ft.Text` are controls: the parts of a screen. `page.add` puts them on the page.
+* `add` is called at each click. It changes the text and calls `page.update()`, and the window shows the new number.
+* `ft.run(main)` opens the window and calls `main`.
+
+Flet is open source. Its site is https://flet.dev.
+The window is drawn by Flutter, the toolkit that many phone apps are made with. You write no code for Flutter.
+Flet can also make apps for the browser and for phones. flet-office has been checked in the desktop window only.
+
+== What flet-office adds
+
+Flet has buttons, lists, tables, charts and maps.
+It has no control that shows a Word document or an Excel workbook.
+Office work runs on such files: forms, ledgers, notices.
+
+flet-office adds three controls for them.
+
+[cols="1,4"]
+|===
+|Control |What it shows
+
+|`Doc` |The pages of a document (docx, odt, adoc)
+|`Sheet` |The printed pages of a workbook (xlsx, ods, csv)
+|`Form` |A form filled with data. The user can write into its fields
+|===
+
+image::../images/flet-office/pages-en.svg[Files go to the officework engine, which lays out the pages; flet-office draws them in the Flet window, and the same engine writes the PDF,820]
+
+The pages are laid out by the officework engine, the engine of aiseed office.
+flet-office draws the result in the Flet window.
+The same engine writes the PDF, so a line breaks at the same place on the screen and on paper.
+
+A control of flet-office is used like any other control of Flet.
+
+[source,python]
+----
+import flet as ft
+from flet_office import Sheet
+
+
+def main(page: ft.Page):
+    page.add(
+        ft.Text("Invoice form", size=20),
+        Sheet("請求書の様式.xlsx", scroll=ft.ScrollMode.AUTO, expand=True),
+    )
+
+
+ft.run(main)
+----
+
+`請求書の様式.xlsx` is the form of the picture at the top. It is in the folder `sample/flet_kenshu` of the repository.
+
+== What it is for, and what it is not for
+
+flet-office is for apps around forms and printed pages:
+
+* show a document or a form on the screen as it prints,
+* fill a form from the data a program has (a ledger, a database, a CSV file),
+* let the user correct the fields on the page,
+* save the result as a PDF or as a workbook.
+
+It is not an editor.
+`Doc` and `Sheet` only show pages, and a user writes only into the fields of a `Form`.
+To edit a spreadsheet by its cells or a document by its text inside a Flet program, make aiseed office the window of the program (link:flet-manual.adoc[Running Flet programs in aiseed office]).
+
+== What you need
+
+* A PC with a desktop. The checks were made on Debian 13 and on Windows 11.
+* Python 3.10 or later.
+* `pip install flet-office`. This also installs Flet and the engine.
+
+Word, Excel and aiseed office are not needed.
+
+== Where to go next
+
+[cols="2,3"]
+|===
+|Page |What it is
+
+|link:flet-workshop.adoc[Workshop: an app that issues invoices from a ledger]
+|Build the app of the picture at the top in six steps. Each step is one program that runs as it is
+
+|link:flet-start.adoc[Documents and spreadsheets in a Flet program: where to start]
+|For people who already use Flet: the two ways to put a document into a Flet program, and a sample of each
+
+|link:flet-office-manual.adoc[Documents and workbooks in a Flet app (flet-office)]
+|The manual: every argument of the three controls
+
+|link:forms-manual.adoc[Forms: filling a form from data]
+|How to mark the cells of a form that take values
+|===

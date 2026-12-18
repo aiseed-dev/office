@@ -5,6 +5,8 @@ _元は英語版(link:../en/flet-office-manual.adoc[flet-office-manual.adoc])で
 この冊子は、Flet(Python のパッケージ)でプログラムを書く人のための説明です。
 パッケージ `flet-office` を使って、Flet のアプリのページに、文書、ブック、様式を置く方法を書きます。
 
+Flet を使ったことがない人は、先に link:flet-office-intro.adoc[flet-office とは] を読んでください。Flet と flet-office を、図で説明しています。
+
 == これは何か
 
 `flet-office` は、Flet のプログラムにコントロールを 3 つ足します。

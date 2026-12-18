@@ -29,6 +29,9 @@ _元は英語版(link:../en/README.adoc[README.adoc])です。こちらは日本
 |link:python-manual.adoc[Python の手引き](link:../en/python-manual.adoc[English])
 |プログラムから読み書きする |✅
 
+|link:flet-office-intro.adoc[flet-office とは](link:../en/flet-office-intro.adoc[English])
+|Flet を使ったことがない人のための説明。Flet とは何か、flet-office が何を足すかを、図で説明します |
+
 |link:flet-start.adoc[Flet のプログラムで文書と表計算を使う: 最初に読むページ](link:../en/flet-start.adoc[English])
 |Flet のプログラムに文書や表計算を置く 2 つの方法から選び、要る物を入れて、それぞれの見本を動かす |
 
