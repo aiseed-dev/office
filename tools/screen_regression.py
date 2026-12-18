@@ -1,20 +1,20 @@
 """Screen regression check for the writer and calc of aiseed office.
 
-    .venv/bin/python tools/gamen_kaiki.py                    # shoot every screen, compare, report
-    .venv/bin/python tools/gamen_kaiki.py --only 'w-home*,c-file-*'
-    .venv/bin/python tools/gamen_kaiki.py --app calc
-    .venv/bin/python tools/gamen_kaiki.py --accept w-home c-ribbon-home   # after looking at the report
-    .venv/bin/python tools/gamen_kaiki.py --accept all-new   # first baseline of screens that have none
-    .venv/bin/python tools/gamen_kaiki.py --list
-    .venv/bin/python tools/gamen_kaiki.py --eo-shot w-home   # shoot Euro-Office on :61 as that screen
-    .venv/bin/python tools/gamen_kaiki.py --eo-seed          # crop old side-by-side pairs
+    .venv/bin/python tools/screen_regression.py                    # shoot every screen, compare, report
+    .venv/bin/python tools/screen_regression.py --only 'w-home*,c-file-*'
+    .venv/bin/python tools/screen_regression.py --app calc
+    .venv/bin/python tools/screen_regression.py --accept w-home c-ribbon-home   # after looking at the report
+    .venv/bin/python tools/screen_regression.py --accept all-new   # first baseline of screens that have none
+    .venv/bin/python tools/screen_regression.py --list
+    .venv/bin/python tools/screen_regression.py --eo-shot w-home   # shoot Euro-Office on :61 as that screen
+    .venv/bin/python tools/screen_regression.py --eo-seed          # crop old side-by-side pairs
 
-What it does: for each screen of tools/gamen_kaiki.toml it starts the app (writer or
+What it does: for each screen of tools/screen_regression.toml it starts the app (writer or
 calc) on its own nested display with a scratch HOME, drives it through the socket
 API and, where the socket has no command, through the pointer and keys of
 tools/x_drive.py, waits until two captures are equal, shoots, and compares with
 the accepted image. The report (summary.txt and report.html) is written to
-<data>/gamen-kaiki/runs/<date-time>/ and lists only the screens that changed, each
+<data>/screen-regression/runs/<date-time>/ and lists only the screens that changed, each
 with the accepted image, the new image, the changed box and the Euro-Office image
 of the same screen when one is stored.
 
@@ -26,7 +26,7 @@ the combined `aiseed-office` binary, which this check does not use.
 Rules kept: only :60 (--display) is used, only the processes started here are stopped
 (their pids are kept in the work folder), the user's settings are never read (HOME is
 a scratch folder), nothing is downloaded. Accepted images live outside git in
-<data>/gamen-kaiki/accepted/<id>.png; tools/gamen_kaiki_accepted.json (in git) keeps for each
+<data>/screen-regression/accepted/<id>.png; tools/screen_regression_accepted.json (in git) keeps for each
 screen the hash of its pixels, the date and the commit, so that a change of the
 baseline can be reviewed. Exit status: 0 when every shot equals its accepted image.
 """
@@ -51,14 +51,14 @@ from PIL import Image, ImageChops, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = ROOT / "tools"
-CONFIG = TOOLS / "gamen_kaiki.toml"
-# GAMEN_KAIKI_INDEX and OFFICEWORK_DATA move the index and the images, for trying the tool without touching the baseline
-INDEX = Path(os.environ.get("GAMEN_KAIKI_INDEX", TOOLS / "gamen_kaiki_accepted.json"))
+CONFIG = TOOLS / "screen_regression.toml"
+# SCREEN_REGRESSION_INDEX and OFFICEWORK_DATA move the index and the images, for trying the tool without touching the baseline
+INDEX = Path(os.environ.get("SCREEN_REGRESSION_INDEX", TOOLS / "screen_regression_accepted.json"))
 
 sys.path.insert(0, str(TOOLS))
 import owdata  # noqa: E402
 
-DATA = owdata.BASE / "gamen-kaiki"
+DATA = owdata.BASE / "screen-regression"
 ACCEPTED = DATA / "accepted"
 RUNS = DATA / "runs"
 EO_DIR = DATA / "euro-office"
@@ -203,7 +203,7 @@ def capture(display, size, masks=()):
     time.sleep(0.5)
     tmp = nd.xwd_to_png  # the conversion is shared with tools/nested_display.py
     data = subprocess.run(["xwd", "-silent", "-display", display, "-root"], capture_output=True, check=True).stdout
-    path = Path(f"/tmp/.gamen-kaiki-{os.getpid()}.png")
+    path = Path(f"/tmp/.screen-regression-{os.getpid()}.png")
     tmp(data, str(path))
     im = Image.open(path).convert("RGB").crop((0, 0, size[0], size[1]))
     im.load()
@@ -369,7 +369,7 @@ def load_screens(cfg_path=CONFIG):
     ids = [s["id"] for s in screens]
     dup = {i for i in ids if ids.count(i) > 1}
     if dup:
-        raise SystemExit(f"gamen_kaiki: duplicate screen ids {sorted(dup)}")
+        raise SystemExit(f"screen_regression: duplicate screen ids {sorted(dup)}")
     return screens
 
 
@@ -393,7 +393,7 @@ def group_key(s):
 def run(args):
     screens = select(load_screens(), args.only, args.app)
     if not screens:
-        raise SystemExit("gamen_kaiki: no screen selected")
+        raise SystemExit("screen_regression: no screen selected")
     bin_dir = Path(args.bin_dir) if args.bin_dir else ROOT / "target" / "debug"
     stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M%S")
     run_dir = RUNS / stamp
@@ -412,7 +412,7 @@ def run(args):
     maxw = max(s["size"][0] for s in screens)
     maxh = max(s["size"][1] for s in screens)
     if subprocess.run(["xwininfo", "-display", args.display, "-root"], capture_output=True).returncode == 0:
-        raise SystemExit(f"gamen_kaiki: display {args.display} is already in use; this check never stops other people's displays")
+        raise SystemExit(f"screen_regression: display {args.display} is already in use; this check never stops other people's displays")
     nd_proc = subprocess.Popen([SYSTEM_PYTHON, "-I", str(TOOLS / "nested_display.py"), "start", args.display, f"{maxw}x{maxh}"],
                                stderr=subprocess.DEVNULL)
     procs.add("display", nd_proc)
@@ -422,7 +422,7 @@ def run(args):
         time.sleep(0.5)
     else:
         procs.stop_all()
-        raise SystemExit("gamen_kaiki: the nested display did not start")
+        raise SystemExit("screen_regression: the nested display did not start")
 
     results = {}
     app = None
@@ -508,7 +508,7 @@ def report(run_dir, screens, results, index, total):
                 before = Image.open(acc).convert("RGB")
                 ent = index.get(sid, {})
                 if ent and ent.get("hash") != pixel_hash(before):
-                    note = " (the accepted file does not match tools/gamen_kaiki_accepted.json)"
+                    note = " (the accepted file does not match tools/screen_regression_accepted.json)"
                 if pixel_hash(before) == pixel_hash(after):
                     st, detail = "same", ""
                 else:
@@ -531,7 +531,7 @@ def report(run_dir, screens, results, index, total):
     head = (f"{counts['same']} same, {counts['changed']} changed, {counts['new']} new, {counts['failed']} failed; "
             f"{len(screens)} screens in {total} s")
     (run_dir / "summary.txt").write_text(head + "\n" + "\n".join(lines) + "\n")
-    out = ["<meta charset=utf-8><title>gamen_kaiki</title><style>body{font:14px sans-serif;margin:16px}"
+    out = ["<meta charset=utf-8><title>screen_regression</title><style>body{font:14px sans-serif;margin:16px}"
            "img{max-width:100%;border:1px solid #999}td{vertical-align:top;padding:4px}h2{margin:24px 0 4px}</style>",
            f"<h1>{html.escape(head)}</h1><pre>" + html.escape("\n".join(lines)) + "</pre>"]
     for sid, st, detail, eo in rows:
@@ -588,7 +588,7 @@ def accept(ids):
 def eo_shot(sid, display, version):
     """Shoot the root of a nested display that shows Euro-Office, as the Euro-Office image of a screen."""
     if sid not in {s["id"] for s in load_screens()}:
-        raise SystemExit(f"gamen_kaiki: unknown screen id {sid}")
+        raise SystemExit(f"screen_regression: unknown screen id {sid}")
     out = EO_DIR / version / f"{sid}.png"
     out.parent.mkdir(parents=True, exist_ok=True)
     data = subprocess.run(["xwd", "-silent", "-display", display, "-root"], capture_output=True, check=True).stdout
@@ -634,7 +634,7 @@ def main():
     ap.add_argument("--app", choices=["writer", "calc"])
     ap.add_argument("--display", default=":60", help="the nested display this run starts (default :60)")
     ap.add_argument("--bin-dir", help="folder with the writer and calc binaries (default target/debug)")
-    ap.add_argument("--work", default=str(owdata.BASE / "odtw" / "gamen-kaiki" / "scratch"), help="scratch folder: HOME, sockets, logs of the app")
+    ap.add_argument("--work", default=str(owdata.BASE / "odtw" / "screen-regression" / "scratch"), help="scratch folder: HOME, sockets, logs of the app")
     ap.add_argument("--accept", nargs="+", metavar="ID", help="accept the shots of the last run for these ids (or all, all-new)")
     ap.add_argument("--list", action="store_true", help="list the screens")
     ap.add_argument("--eo-shot", metavar="ID", help="store the root of --eo-display as the Euro-Office image of ID")

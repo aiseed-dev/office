@@ -457,7 +457,7 @@ impl Writer {
             w.status = warn.clone().into();
         }
         // カーソルの点滅。530 ミリ秒は Windows の既定と同じ間隔です。
-        // OFFICEWORK_NO_BLINK is set by tools/gamen_kaiki.py: the caret then stays shown, so that
+        // OFFICEWORK_NO_BLINK is set by tools/screen_regression.py: the caret then stays shown, so that
         // two shots of the same screen are equal
         if std::env::var_os("OFFICEWORK_NO_BLINK").is_none() {
             cx.spawn(async move |this, cx| {

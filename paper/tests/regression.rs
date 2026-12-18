@@ -18,7 +18,7 @@
 //! # 控えの持ち方
 //!
 //! 絵そのものは置きません(バイト数が大きく、書体の版で変わります)。
-//! **指紋**([`paper::e::E::yubi`])を `paper/tests/kaiki.txt` に控え、
+//! **指紋**([`paper::e::E::yubi`])を `paper/tests/regression.txt` に控え、
 //! 次から突き合わせます。
 //!
 //! 紙面1枚につき指紋を2つ取ります。
@@ -40,22 +40,22 @@
 //! はじめの3件のうち2件(塗りと紙の色)は、表計算の罫線の側で捕まります。
 //!
 //! 違いが出たら、この試験は**絵を書き出して**から落ちます。
-//! `target/kaiki/` に出るので、目で見比べてください。
+//! `target/regression/` に出るので、目で見比べてください。
 //!
 //! # 絵を目で見たいとき
 //!
 //! ```text
-//! KAIKI=みる cargo test -p paper --features e --test kaiki -- --nocapture
+//! REGRESSION=view cargo test -p paper --features e --test regression -- --nocapture
 //! ```
 //!
-//! 突き合わせずに `target/kaiki/` へ書き出します。
+//! 突き合わせずに `target/regression/` へ書き出します。
 //!
 //! # 控えを取り直すとき
 //!
 //! 見た目を**わざと**変えたときは、控えを取り直します。
 //!
 //! ```text
-//! KAIKI=とりなおす cargo test -p paper --features e --test kaiki
+//! REGRESSION=retake cargo test -p paper --features e --test regression
 //! ```
 //!
 //! **落ちたからといって、まず取り直さないでください。** 取り直すのは、
@@ -68,12 +68,12 @@ use std::path::PathBuf;
 
 /// 控えの置き場
 fn hikae_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/kaiki.txt")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/regression.txt")
 }
 
 /// 出た絵の置き場(落ちたときだけ書きます)
 fn dashi_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../target/kaiki")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../target/regression")
 }
 
 fn hikae() -> BTreeMap<String, String> {
@@ -342,10 +342,10 @@ fn shotai_shirushi(fam: &str, data: &[u8]) -> String {
 /// **同じ入力から同じ絵が出る。**
 #[test]
 fn the_same_paper_draws_the_same_picture() {
-    let sasi = std::env::var("KAIKI").unwrap_or_default();
-    let torinaosu = sasi == "とりなおす";
+    let sasi = std::env::var("REGRESSION").unwrap_or_default();
+    let torinaosu = sasi == "retake";
     // **目で見たいとき。** 突き合わせずに絵だけ書き出します
-    let miru = sasi == "みる";
+    let miru = sasi == "view";
     let (fam, _) = kumihan::font::for_document(None).expect("日本語の書体が要る");
     let data = kumihan::font::load(fam).expect("書体が読めない");
     let shirushi = shotai_shirushi(&fam.name, &data);
@@ -413,10 +413,10 @@ fn the_same_paper_draws_the_same_picture() {
 
     if torinaosu {
         let mut s = String::from(
-            "# 紙面の指紋(paper/tests/kaiki.rs が使います)\n\
+            "# 紙面の指紋(paper/tests/regression.rs が使います)\n\
              #\n\
              # **手で書き替えないでください。** 取り直すときは:\n\
-             #   KAIKI=とりなおす cargo test -p paper --features e --test kaiki\n\
+             #   REGRESSION=retake cargo test -p paper --features e --test regression\n\
              #\n\
              # 書体の版が変わると字の形が変わり、指紋も変わります。\n\
              # そのときは出た絵を見て、正しいことを確かめてから取り直します。\n\
@@ -434,9 +434,9 @@ fn the_same_paper_draws_the_same_picture() {
     assert!(
         chigau.is_empty(),
         "紙面の絵が控えと違います:\n{}\n\n\
-         出た絵は target/kaiki/ にあります。**目で見比べてください。**\n\
+         出た絵は target/regression/ にあります。**目で見比べてください。**\n\
          こちらが正しいと決めたら、控えを取り直します:\n\
-         \u{3000}KAIKI=とりなおす cargo test -p paper --features e --test kaiki",
+         \u{3000}REGRESSION=retake cargo test -p paper --features e --test regression",
         chigau.join("\n")
     );
 }

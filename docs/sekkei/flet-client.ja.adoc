@@ -1229,7 +1229,7 @@ LibreOffice と ONLYOFFICE の試験用のファイル、発注者の手元の�
 * Word の PDF のある 89 枚で、officework の印刷を直す前と後で比べました。字の位置は 89 枚とも
   変わりません。`tools/pdf_eval.py` の違いは「罫線が無い」が 28 個から 27 個になった(段落の罫線の色が
   出た 1 枚)だけで、悪くなった文書はありません。`tools/ms_compare.py` の違いの合計は 6,624 件のまま
-  です。紙面の回帰試験(`paper/tests/kaiki.rs`)は通ります。
+  です。紙面の回帰試験(`paper/tests/regression.rs`)は通ります。
 * `cargo test -p ooxml -p writer -p kumihan -p paper`、`pysheet` の試験、`cargo check --workspace --all-targets`
   は通ります。
 
@@ -1367,7 +1367,7 @@ LibreOffice と ONLYOFFICE の試験用のファイル、発注者の手元の�
 
 印刷は、Word の PDF のある 89 枚で、直す前と後の officework の印刷を `tools/pdf_eval.py` と
 `tools/ms_compare.py` で比べました。89 枚とも評価の中身が同じで、違いの合計は 6,624 件のままです。
-ページ数が変わった文書はありません。紙面の回帰試験(`paper/tests/kaiki.rs`)は通ります。
+ページ数が変わった文書はありません。紙面の回帰試験(`paper/tests/regression.rs`)は通ります。
 
 作る途中で、ページ番号の更新に 1 つ問題が出たので、元の動きに戻しました。Word の目次の見本
 (`b1c069f4`)は、`_Toc` のしおりを段落の外に置いています。しおりを残すようにしたら、この文書の
@@ -1631,7 +1631,7 @@ AsciiDoc には、フィールドの命令を持つ所がありません。docx 
   (`6418b60a` はページ数が違い、前からのままです)。
 * Word の PDF が無い官公庁の様式 3 件(18 個の `EQ`)は、見出し(「商号又は名称」など)が印刷に出るように
   なりました。
-* 紙面の回帰試験(`paper/tests/kaiki.rs`)は、取り直さずに通ります。
+* 紙面の回帰試験(`paper/tests/regression.rs`)は、取り直さずに通ります。
 
 数え直しの値の出し方も直しました。writer の保存の写しと「参照を更新」は、前は画面の紙面(節を使わない)で
 頁を数えていたので、節で番号を数え直す文書で番号が違っていました(`972db91c` の目次が 3・5・7・8・9 から

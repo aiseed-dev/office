@@ -5,7 +5,7 @@
 
 見るのは基本だけです: 表と文書のそれぞれで save("〜.png") が本物の
 PNG を書き、dpi で大きさが変わり、頁が増えたら名前に番号が付くこと。
-絵が正しいかどうかは paper の回帰検査(paper/tests/kaiki.rs)が見ます。
+絵が正しいかどうかは paper の回帰検査(paper/tests/regression.rs)が見ます。
 """
 import struct
 import tempfile

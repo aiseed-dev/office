@@ -190,7 +190,7 @@ README の見直しでは、MS Office に無い次の特徴を先頭に置きま
 
 * 全部のボタン・一覧の項目・右クリックのメニュー・ダイアログを押す試験です(`cargo test -p writer --lib sweep_tests`、
   `-p calc --lib sweep_tests`)。どの試験も通っていないボタンがあると落ちます。
-* 画面の確認です(`tools/gamen_kaiki.py`)。writer と calc の 114 画面を撮り、前回と変わった画面だけを出します。
+* 画面の確認です(`tools/screen_regression.py`)。writer と calc の 114 画面を撮り、前回と変わった画面だけを出します。
   使い方は `.claude/skills/app-check/SKILL.md` にあります。
 
 出す前に、次のことを確かめました。
@@ -696,7 +696,7 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
   縦結合の高さの配り方)。原因は推測せず OOXML と Word の PDF の罫線の位置で突き止める(発注者)。次に見る物: 浮かぶ表のうち用紙や余白に対する位置の物
   (`vertAnchor` が page / margin。横浜市 0791)、横浜市 0766(3 / 2)、JST の計画書(34 / 31)、
   縦書きのセルの回転して描く分。頁数の集計はスクラッチの pages_sweep.py(tools には無い。
-  docx_pdf を全部に掛けて Word の PDF と頁数を比べるだけの物)。回帰試験 `paper/tests/kaiki.rs` はこの Mac で通る
+  docx_pdf を全部に掛けて Word の PDF と頁数を比べるだけの物)。回帰試験 `paper/tests/regression.rs` はこの Mac で通る
   (2026-09-09 に指紋を取り直した)
 * **2026-09-09 の中断点(雷で電源を落とした)。** (1) docx の Word 比較: 続き30(SEKKEI)。
   /mnt/hdd2/officework/docx-corpus に 288 枚、Word の PDF は ~/Documents/officework-cmp/corpus/ に途中まで。
@@ -793,7 +793,7 @@ Fable が触るので、Opus はそこを触らない。** それ以外の write
   `cargo test -p pysheet` はさらに `DYLD_FALLBACK_LIBRARY_PATH=$HOME/miniforge3/lib`
   (libpython の置き場)と `PATH=$PWD/.venv/bin:$PATH`(python_smoke が `python3` を
   引くので、3.9 でなく 3.13 を先に)が要る。clippy は `rustup component add clippy`
-* **紙面の回帰試験 `paper/tests/kaiki.rs`(`the_same_paper_draws_the_same_picture`)の控えは
+* **紙面の回帰試験 `paper/tests/regression.rs`(`the_same_paper_draws_the_same_picture`)の控えは
   2026-09-09 にこの Mac で取り直した。** 表計算の紙面を Excel に合わせた分(`paper::grid`)で
   罫線の指紋が変わっていた。字の指紋は控えと同じ書体のときだけ突き合わせるので、
   CI(Linux、Noto Sans CJK JP)では罫線の指紋だけを見る

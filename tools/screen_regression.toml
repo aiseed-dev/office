@@ -1,4 +1,4 @@
-# Screens of the screen regression check (tools/gamen_kaiki.py).
+# Screens of the screen regression check (tools/screen_regression.py).
 #
 # One [[screen]] per screen: id, app, the steps that reach it, and optional keys:
 #   doc, size, theme ("light"/"dark"), settings (more lines of settings.toml), reset (steps after the
@@ -12,10 +12,10 @@
 # After each screen the runner presses Esc twice and clicks the first tab; when ui_state then shows
 # something open the next screen starts from a fresh app.
 #
-# Window 1300x900, light theme, fixed test documents of test/gamen/ unless a screen says otherwise.
+# Window 1300x900, light theme, fixed test documents of test/screen/ unless a screen says otherwise.
 
 [defaults.writer]
-doc = "test/gamen/doc.docx"
+doc = "test/screen/doc.docx"
 size = [1300, 900]
 home_tab = [114, 42]
 # the notice about the missing font of the document
@@ -23,7 +23,7 @@ startup = [{ click = [744, 829] }]
 clean_ignore = ["nav"]
 
 [defaults.calc]
-doc = "test/gamen/book.xlsx"
+doc = "test/screen/book.xlsx"
 size = [1300, 900]
 home_tab = [114, 42]
 

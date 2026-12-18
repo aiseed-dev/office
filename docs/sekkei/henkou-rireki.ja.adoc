@@ -219,7 +219,7 @@ LibreOffice 25.2.3.2 で確かめました。試験用の odt は、`tools/odt_r
 * 保存できなかったのは 1 件で、docx ではないファイル(`tdf76322_columnBreakInHeader.docx`)です。前からです。
 * 保存後の字が「元 + 打った 1 字」と同じ文書は、219 件のうち 218 件です。違う 1 件は、前の段と同じ Word の目次の見本(`b1c069f4`)です。
 
-印刷は、Word の PDF のある 89 枚で、officework の印刷を `tools/ms_compare.py` で Word の PDF と比べました。違いの合計は 6,602 件で、前の段(フィールド)の直した後と同じです。この 89 枚には変更履歴が無く、組版は前と同じ道を通ります。紙面の回帰試験(`paper/tests/kaiki.rs`)も、取り直さずに通ります。
+印刷は、Word の PDF のある 89 枚で、officework の印刷を `tools/ms_compare.py` で Word の PDF と比べました。違いの合計は 6,602 件で、前の段(フィールド)の直した後と同じです。この 89 枚には変更履歴が無く、組版は前と同じ道を通ります。紙面の回帰試験(`paper/tests/regression.rs`)も、取り直さずに通ります。
 
 画面は、入れ子の画面(`tools/nested_display.py`)でアプリを動かし、`rev-report.docx`(`tools/docx_revision_samples.py` が作る物)を開いて撮りました。挿入は赤い下線、別の人の削除は青い取り消し線、移動は緑、変更のある行の左に棒が出ました。
 

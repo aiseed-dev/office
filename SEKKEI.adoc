@@ -6606,7 +6606,7 @@ OOXML を見ると、`w:trPr` は `w:trHeight w:val="8637"` だけで、`cantSpl
 - (道具)`tools/corpus_round.py` に比べる対象から外す一覧(`hazusu`)を置いた。
   厚労省 002517302 は Word の PDF 自体が普通でない。`line_probe` は
   `HABA=1` で探す行の字ごとの送りも出す
-- (回帰試験)`paper/tests/kaiki.txt` の表計算・図形の罫線の指紋を取り直した。
+- (回帰試験)`paper/tests/regression.txt` の表計算・図形の罫線の指紋を取り直した。
   Opus の作業者が表計算の紙面(`paper::grid`)を Excel に合わせた分。絵を見て
   確かめてから取り直した
 - 結果: 頁数の一致 228 → 232(288 枚)。合わない 56 枚のうち 53 枚はうちが多い。

@@ -222,7 +222,7 @@ Linux と macOS の道(CUPS)は変えていません。
 |`python3 tools/api_coverage.py` |対応表と実物のずれ
 |`python3 tools/pyoffice_diff.py` / `pydoc_diff.py` |実物のファイルを genoffice と突き合わせ
 |`python3 tools/ribbon_sweep.py` / `writer_sweep.py` |実機で全ボタンを押す(下の隔離を守る)
-|`.venv/bin/python tools/gamen_kaiki.py` |writer と calc の決まった画面を撮り、前に認めた絵と比べて、変わった画面だけを出す(手引きは `.claude/skills/app-check/SKILL.md`)
+|`.venv/bin/python tools/screen_regression.py` |writer と calc の決まった画面を撮り、前に認めた絵と比べて、変わった画面だけを出す(手引きは `.claude/skills/app-check/SKILL.md`)
 |`cargo test -p writer -p calc --lib sweep_tests` |全ボタンに加えて、一覧・ギャラリー・右クリックメニューの全項目、全ダイアログ、ファイルのページの操作を、画面なしで押す(writer 約 50 秒、calc 約 30 秒)。項目は画面が描くデータから読むので、足した項目は自動で対象になる。押されない物が出ると `nothing_in_the_*_is_left_out_of_the_sweeps` が落ちる。押さない物は、各ファイルの `*_SKIP` / `*_UNREACHED` の表に理由つきで書く
 |`cargo test -p aiseed-office` |ホーム画面の「新規」「最近使ったファイル」「フォルダーの項目」を押す
 |===

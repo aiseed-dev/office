@@ -124,9 +124,9 @@ kill $(cat $S/app.pid) $(cat $S/nd.pid)
 
 ```bash
 cd <リポジトリのフォルダー>
-.venv/bin/python tools/gamen_kaiki.py                      # 全部(約 14 分。target/debug の writer と calc を使う)
-.venv/bin/python tools/gamen_kaiki.py --only 'w-list-*'    # 名前で絞る(* が使えます)
-.venv/bin/python tools/gamen_kaiki.py --app calc
+.venv/bin/python tools/screen_regression.py                      # 全部(約 14 分。target/debug の writer と calc を使う)
+.venv/bin/python tools/screen_regression.py --only 'w-list-*'    # 名前で絞る(* が使えます)
+.venv/bin/python tools/screen_regression.py --app calc
 ```
 
 - 組み立てはしません。先に `cargo build -p writer -p calc` をします。ほかの人の組み立てが
@@ -135,25 +135,25 @@ cd <リポジトリのフォルダー>
   この変数が効く writer を組み立てた物(2026-12-13 のコミット以後)で撮ります。
 - 自分で `:60` の見えない画面を作り、作業用の HOME でアプリを起動して、終わると自分が
   起動した物だけを止めます。`:60` が使われていると止まります。
-- 結果は `/mnt/hdd2/officework/gamen-kaiki/runs/<日時>/` の `summary.txt`(1 画面 1 行:
+- 結果は `/mnt/hdd2/officework/screen-regression/runs/<日時>/` の `summary.txt`(1 画面 1 行:
   same / changed / new / failed)と `report.html`(変わった画面の前・後・差分の枠・
   Euro-Office の同じ画面)に出ます。`failed` は、その画面に行き着けなかったことです。
-- 画面の一覧は `tools/gamen_kaiki.toml` です。画面を足すときは、API の命令(`press` など)か、
+- 画面の一覧は `tools/screen_regression.toml` です。画面を足すときは、API の命令(`press` など)か、
   `tools/x_drive.py` のクリックで行き着く手順を書きます。`expect` に開いている物を書くと、
   行き着けなかったときに `failed` になります。
-- 認めた絵は `/mnt/hdd2/officework/gamen-kaiki/accepted/` にあり、
-  `tools/gamen_kaiki_accepted.json`(画素の hash・日付・コミット)がリポジトリに入ります。
+- 認めた絵は `/mnt/hdd2/officework/screen-regression/accepted/` にあり、
+  `tools/screen_regression_accepted.json`(画素の hash・日付・コミット)がリポジトリに入ります。
 
 認めるのは、報告の絵を見て、変わった所が直した所だけだと確かめてからです。
 
 ```bash
-.venv/bin/python tools/gamen_kaiki.py --accept w-list-bullets c-home   # 直近の撮影から、名前を挙げた画面だけ
-.venv/bin/python tools/gamen_kaiki.py --accept all-new                 # まだ絵が無い画面だけ
+.venv/bin/python tools/screen_regression.py --accept w-list-bullets c-home   # 直近の撮影から、名前を挙げた画面だけ
+.venv/bin/python tools/screen_regression.py --accept all-new                 # まだ絵が無い画面だけ
 ```
 
-認めたら、`tools/gamen_kaiki_accepted.json` を直した物と同じコミットに入れます。
+認めたら、`tools/screen_regression_accepted.json` を直した物と同じコミットに入れます。
 Euro-Office の絵は、Euro-Office を `:61` の画面で開き、同じ画面にしてから
-`.venv/bin/python tools/gamen_kaiki.py --eo-shot <画面の名前>` で版ごとに 1 度だけ撮ります。
+`.venv/bin/python tools/screen_regression.py --eo-shot <画面の名前>` で版ごとに 1 度だけ撮ります。
 
 ## 報告に書くこと
 
