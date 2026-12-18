@@ -2794,6 +2794,37 @@ fn draw_sheet(
                     }
                 }
             };
+            // The phonetic guide (furigana) of the cell: in the band at the top of the cell, 0.6 of
+            // the size of the text, left, centred or spread over the text's width
+            // (`phoneticPr alignment`); the same numbers as the screen (`book::phonetic_guide`)
+            if let Some(gd) = book::phonetic_guide(grid, p) {
+                let gpt = pt * book::GUIDE_SCALE;
+                let gw = haba.mm(fno_cell as usize, gd.reading, gpt);
+                let top_gap = 0.25;
+                let base_y = y_top - top_gap - haba.okuri_mm(fno_cell as usize, gpt) + haba.sagari_mm(fno_cell as usize, gpt);
+                let c0 = ink.clip.unwrap_or(page_clip);
+                let saved = ink.clip;
+                ink.clip = Some([c0[0], soko, c0[2], ma_h]);
+                match gd.align {
+                    book::GuideAlign::Distributed if gd.reading.chars().count() > 1 => {
+                        let n = gd.reading.chars().count();
+                        let room = (ma_w - 2.0 * MASU_PAD_MM).max(gw);
+                        let widths: Vec<f32> = gd.reading.chars().map(|ch| haba.ji_mm(fno_cell as usize, ch, gpt)).collect();
+                        let used: f32 = widths.iter().sum();
+                        let gap = (room - used) / (n as f32 - 1.0);
+                        let mut gx0 = x + MASU_PAD_MM;
+                        for (ch, w1) in gd.reading.chars().zip(widths) {
+                            ink.text_kazari(&ch.to_string(), gpt, gx0, base_y, c, bold, fno_cell, w1, false, false, 0.0, false);
+                            gx0 += w1 + gap;
+                        }
+                    }
+                    other => {
+                        let gx0 = if other == book::GuideAlign::Center { x + (ma_w - gw) / 2.0 } else { x + MASU_PAD_MM };
+                        ink.text_kazari(gd.reading, gpt, gx0, base_y, c, bold, fno_cell, gw, false, false, 0.0, false);
+                    }
+                }
+                ink.clip = saved;
+            }
             // **Lines of one cell are cut at the cell's top and bottom**: a
             // wrapped text that is taller than its row does not run into the
             // rows under it (LibreOffice and Excel both cut it)
@@ -3960,6 +3991,30 @@ mod tests {
         let haba_w = waru.iter().cloned().fold(0.0f32, f32::max)
             - waru.iter().cloned().fold(f32::MAX, f32::min);
         assert!(haba_w > haba_h * 2.0, "広がっていない: 左詰め {haba_h} / 割付 {haba_w}");
+    }
+
+    /// The phonetic guide of a cell is printed small, above the text, inside the cell.
+    #[test]
+    fn a_phonetic_guide_is_printed_above_the_text() {
+        use book::Pos;
+        let mut g = Grid { name: "見本".into(), ..Default::default() };
+        g.set_col_xlsx(0, 20.0, &book::ColBasis::default());
+        let p = Pos::new(0, 0);
+        g.set(p, Cell { formula: None, value: Value::Text("斎藤".into()),
+                        fmt: CellFormat { size_c: Some(1000), ..Default::default() } });
+        g.row_height.insert(0, book::row_height_with_guide(12.0, 10.0));
+        let pieces = |g: &Grid| {
+            let ls = sheet_leaves(g, Paper::default(), &PrintSetup::default()).unwrap();
+            ls.iter().flat_map(|l| l.pieces.iter().map(|x| (x.text.clone(), x.size_pt, x.y_mm))).collect::<Vec<_>>()
+        };
+        assert_eq!(pieces(&g).len(), 1);
+        g.phonetics.insert(p, "サイトウ".into());
+        g.phonetic_show.insert(p);
+        let v = pieces(&g);
+        let text = v.iter().find(|x| x.0.contains("斎")).expect("the text");
+        let guide = v.iter().find(|x| x.0.contains("サイトウ")).expect("the guide is not printed");
+        assert!((guide.1 - 6.0).abs() < 0.01, "size {}", guide.1);
+        assert!(guide.2 > text.2 + 1.0, "the guide is not above the text: {} {}", guide.2, text.2);
     }
 
     /// **セルの中で飾りが変わっても、その大きさで描く。**

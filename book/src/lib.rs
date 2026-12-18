@@ -52,6 +52,8 @@ pub use image_format::{image_format, ImageFormat};
 /// How tall Excel makes a row that has no height
 pub mod row_fit;
 /// How many pixels wide Excel counts a digit of a font
+mod phonetic;
+pub use phonetic::{guide as phonetic_guide, row_height_with_guide, Guide, GuideAlign, GUIDE_SCALE};
 mod mdw;
 pub use mdw::mdw_of;
 

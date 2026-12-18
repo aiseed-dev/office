@@ -12901,6 +12901,10 @@ mod trusted_folder_rows_tests {
             assert!(sh.phonetic_show.contains(&Pos::new(0, 0)));
             // A text with no kanji is its own reading: nothing to show
             assert!(!sh.phonetic_show.contains(&Pos::new(1, 0)));
+            // Pressed again, it hides the guide although the kana cell never showed one
+            this.run_cmd("phonetic-show", cx);
+            assert!(!this.sheet().phonetic_show.contains(&Pos::new(0, 0)));
+            this.run_cmd("phonetic-show", cx);
             // Edit suggests it too
             this.anchor = None;
             this.sheet_mut().phonetics.remove(&Pos::new(0, 0));

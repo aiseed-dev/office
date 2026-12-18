@@ -12,7 +12,7 @@ The reading comes from the cell. A cell keeps the reading when the text was type
 
 When every selected cell with text already shows its guide, the button hides them. Otherwise it shows them all.
 
-A row without a height of its own grows to hold the guide. A row with a height of its own stays as it is.
+The guide is 0.6 of the size of the text. A row without a height of its own grows by the size of the text to hold the guide, and the text stands in the lower part. A row with a height of its own stays as it is. The guide stands at the left of the cell, or as the workbook's phonetic settings say (centred, or spread over the width).
 
 == Dialog
 
@@ -20,7 +20,7 @@ There is no dialog. One Undo takes back the whole change, the readings that were
 
 If a cell has no reading and the dictionary does not know its kanji, the cell is left out and the status bar says how many. A cell with no kanji needs no guide and is left out too. Without the dictionary, only the cells that already have a reading show it.
 
-The guide is saved in an .xlsx file (the `ph` attribute of the cell and the `rPh` elements of the text). It is not printed yet.
+The guide is saved in an .xlsx file (the `ph` attribute of the cell and the `rPh` elements of the text). It is printed too, in the same place and size.
 
 == From a program
 

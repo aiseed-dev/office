@@ -59,7 +59,11 @@ impl Calc {
             self.status = ui::t!("phonetic_no_text").into();
             return;
         }
-        let all_on = cells.iter().all(|(p, _)| self.sheet().phonetic_show.contains(p));
+        // The cells that have a reading decide (a cell with nothing to show is never on)
+        let with_reading: Vec<&(Pos, String)> =
+            cells.iter().filter(|(p, _)| self.sheet().phonetics.contains_key(p)).collect();
+        let all_on = !with_reading.is_empty()
+            && with_reading.iter().all(|(p, _)| self.sheet().phonetic_show.contains(p));
         self.checkpoint();
         if all_on {
             for (p, _) in &cells {
@@ -103,7 +107,7 @@ impl Calc {
                 if !sh.row_height.contains_key(&p.row) && !rows_grown.iter().any(|(r, _)| *r == p.row) {
                     let base = sh.default_row_height.unwrap_or(book::DEFAULT_ROW_PT);
                     let pt = sh.get(*p).and_then(|c| c.fmt.size_c).map_or(11.0, |c| c as f32 / 100.0);
-                    rows_grown.push((p.row, base + pt * 0.6));
+                    rows_grown.push((p.row, book::row_height_with_guide(base, pt)));
                 }
             }
             for (r, h) in rows_grown {
@@ -188,30 +192,38 @@ fn kata_eq(reading: &str, text: &str) -> bool {
 
 impl Calc {
     /// The readings of the cells that show them, drawn small above the text of the cell
-    /// (Excel's phonetic guide). They are laid over the grid like the other overlays; a reading is
-    /// cut at the cell's edge.
+    /// (Excel's phonetic guide): at the top of the cell, over the text that stands in the lower
+    /// part of the row. They are laid over the grid like the other overlays; a reading is cut at
+    /// the cell's edge. The size and the place follow `book::phonetic_guide`, which the printer
+    /// uses too.
     pub(crate) fn phonetic_overlays(&self) -> Vec<gpui::AnyElement> {
         use gpui::{div, prelude::*, px};
         let sh = self.sheet();
         let mut out = Vec::new();
         for p in &sh.phonetic_show {
-            let Some(reading) = sh.phonetics.get(p) else { continue };
+            let Some(g) = book::phonetic_guide(sh, *p) else { continue };
             let Some(cell) = sh.get(*p) else { continue };
-            if !matches!(cell.value, Value::Text(_)) || sh.covered_by_merge(*p) {
+            if sh.covered_by_merge(*p) {
                 continue;
             }
             let Some((x, y)) = self.cell_origin_px(*p) else { continue };
             let w = self.col_px(p.col);
-            // Excel draws the guide at about half the size of the text
-            let size = crate::util::cell_font_px(cell.fmt.size_c, self.zoom) * 0.55;
-            let mut d = div().absolute().left(px(x)).top(px(y + self.zoom)).w(px(w)).h(px(size * 1.4))
+            let size = crate::util::cell_font_px(cell.fmt.size_c, self.zoom) * book::GUIDE_SCALE;
+            let mut d = div().absolute().left(px(x)).top(px(y + self.zoom)).w(px(w)).h(px(size * 1.3))
                 .overflow_hidden().flex().flex_row().text_size(px(size)).text_color(crate::view::AUTO_CELL_TEXT);
-            d = match cell.fmt.align {
-                book::HAlign::Center => d.justify_center(),
-                book::HAlign::Right => d.justify_end(),
-                _ => d.pl(px(2.0 * self.zoom)),
+            d = match g.align {
+                book::GuideAlign::Center => d.justify_center(),
+                book::GuideAlign::Distributed => d.justify_between().px(px(2.0 * self.zoom)),
+                book::GuideAlign::Left => d.pl(px(2.0 * self.zoom)),
             };
-            out.push(d.child(gpui::SharedString::from(reading.clone())).into_any_element());
+            if g.align == book::GuideAlign::Distributed {
+                for ch in g.reading.chars() {
+                    d = d.child(gpui::SharedString::from(ch.to_string()));
+                }
+            } else {
+                d = d.child(gpui::SharedString::from(g.reading.to_string()));
+            }
+            out.push(d.into_any_element());
         }
         out
     }
