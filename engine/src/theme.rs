@@ -2481,6 +2481,7 @@ impl OdfLayers {
         // The tab stops are one list; the line breaking rules are items of their own
         if !para.tabs_itta {
             para.tab_stops = if pl.tab_stops.is_empty() && !pl.tabs_stated { dp.tab_stops.clone() } else { pl.tab_stops.clone() };
+            para.tab_stops.retain(|t| !para.tab_clears.contains(&t.twips));
         }
         para.flags = para.flags.or(pl.flags).or(dp.flags);
         if para.auto_space_de.is_none() && para.auto_space_dn.is_none() {
@@ -2752,6 +2753,7 @@ fn jibun_wo_ateru(
     // (ECMA-376 17.3.1.38)
     if para.tab_stops.is_empty() {
         para.tab_stops = pl.tab_stops.clone();
+        para.tab_stops.retain(|t| !para.tab_clears.contains(&t.twips));
     }
     // **スタイルの罫線。** python-docx の型紙は、題(`Title`)の下の線を
     // スタイルに書きます。本文には1文字もありません(2026-09-03)

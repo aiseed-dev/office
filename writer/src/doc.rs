@@ -2774,6 +2774,7 @@ impl Writer {
         let tag = kind.as_tag().to_string();
         self.doc.set_body_text(self.ed.text());
         self.doc.apply_char_format(range.clone(), move |f| {
+            f.sdt_raw = None;
             f.sdt = Some(Box::new(typeset::Sdt {
                 kind,
                 alias: alias.clone(),

@@ -1489,8 +1489,9 @@ pub(super) fn ns_attrs(
     // was dropped when the docx was read again, 2026-11-04)
     let is_name = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'-';
     let tags = xml_tags(raw);
-    let mut prefixes: std::collections::BTreeSet<String> = Default::default();
+    let mut used: Vec<std::collections::BTreeSet<String>> = Vec::new();
     for t in &tags {
+        let mut here: std::collections::BTreeSet<String> = Default::default();
         let bytes = t.as_bytes();
         let mut i = 1;
         // The element name, then each attribute name before its `=`
@@ -1518,7 +1519,7 @@ pub(super) fn ns_attrs(
                 if let Some(c) = name.find(':') {
                     let after_eq = t[j..].trim_start().starts_with('=');
                     if first || after_eq {
-                        prefixes.insert(name[..c].to_string());
+                        here.insert(name[..c].to_string());
                     }
                 }
                 first = false;
@@ -1527,19 +1528,17 @@ pub(super) fn ns_attrs(
             }
             i += 1;
         }
-    }
-    // The prefixes `mc:Choice` lists in `Requires` have to be in scope (ECMA-376 Part 3, 10.1.2.1)
-    for t in &tags {
+        // The prefixes `mc:Choice` lists in `Requires` have to be in scope (ECMA-376 Part 3, 10.1.2.1)
         if t.starts_with("<mc:Choice") {
             if let Some(i) = t.find("Requires=\"") {
                 let v = &t[i + "Requires=\"".len()..];
                 for q in v[..v.find('"').unwrap_or(v.len())].split_whitespace() {
-                    prefixes.insert(q.to_string());
+                    here.insert(q.to_string());
                 }
             }
         }
+        used.push(here);
     }
-    prefixes.remove("xmlns");
     // 原文の根の要素が自分で宣言している分は出さない(二重宣言を作らない)
     let decls_in = |t: &str| -> Vec<String> {
         t.match_indices("xmlns:")
@@ -1558,17 +1557,37 @@ pub(super) fn ns_attrs(
     };
     // A prefix declared on an element inside the fragment (Word writes
     // `xmlns:adec` on the decorative marker of a group) needs nothing from
-    // us. Until 2026-09-19 such a fragment was dropped as unresolvable, and
-    // with it the page-high band of Word's resume template
-    let naka_decls: std::collections::BTreeSet<String> =
-        tags.iter().flat_map(|t| decls_in(t)).collect();
+    // us where it is in scope. Until 2026-09-19 such a fragment was dropped as
+    // unresolvable, and with it the page-high band of Word's resume template.
+    // A declaration covers the element it is on and what is inside it: a
+    // prefix used elsewhere in the fragment is still ours to declare (2026-12-19,
+    // an `mc:AlternateContent` whose Choice declares `v` and `o` on an inner
+    // element and whose Fallback uses them)
+    let mut prefixes: std::collections::BTreeSet<String> = Default::default();
+    let mut scope: Vec<Vec<String>> = Vec::new();
+    for (t, u) in tags.iter().zip(&used) {
+        if t.starts_with("</") {
+            scope.pop();
+            continue;
+        }
+        let own = decls_in(t);
+        for p in u {
+            if !own.contains(p) && !scope.iter().any(|d| d.contains(p)) {
+                prefixes.insert(p.clone());
+            }
+        }
+        if !t.ends_with("/>") {
+            scope.push(own);
+        }
+    }
+    prefixes.remove("xmlns");
     let mut out = String::new();
     for p in &prefixes {
         // `xml:` は XML の定めで**最初から結びついている**。宣言してはいけないし、
         // 解決できない接頭辞として数えてもいけない。
         // LibreOffice の数式は `<m:t xml:space="preserve">` を書くので、
         // ここで弾いていた頃は数式が丸ごと落ちていた(2026-08-10、実物で判明)
-        if p == "w" || p == "xml" || self_decls.contains(p) || naka_decls.contains(p) {
+        if p == "w" || p == "xml" || self_decls.contains(p) {
             continue; // root で宣言済み / XML の既定 / 原文が自分で宣言している
         }
         let uri = decls
@@ -1578,6 +1597,81 @@ pub(super) fn ns_attrs(
         out.push_str(&format!(" xmlns:{p}=\"{uri}\""));
     }
     Some(out)
+}
+
+/// An empty element as the file wrote it, `<w:framePr w:x="1"/>`, from its start tag
+fn element_as_written(e: &quick_xml::events::BytesStart) -> String {
+    let mut out = format!("<{}", String::from_utf8_lossy(e.name().as_ref()));
+    for a in e.attributes().flatten() {
+        out.push_str(&format!(" {}=\"{}\"", String::from_utf8_lossy(a.key.as_ref()), String::from_utf8_lossy(&a.value)));
+    }
+    out.push_str("/>");
+    out
+}
+
+/// What a content control that is open has written so far (see [`typeset::SdtRaw`])
+#[derive(Default)]
+struct SdtFrame {
+    /// Where the `w:sdt` starts in the text
+    start: usize,
+    /// A control that holds whole paragraphs: carried by the paragraphs (`Paragraph::sdt_open`);
+    /// whether a paragraph has taken its start
+    block: Option<std::sync::Arc<typeset::SdtRaw>>,
+    taken: bool,
+    /// What the control showed the app (`sdt_cur`) once its content started
+    cur: Option<Box<typeset::Sdt>>,
+    pr: Option<String>,
+    end_pr: Option<String>,
+    raw: Option<std::sync::Arc<typeset::SdtRaw>>,
+}
+
+/// The innermost content control kept for the file among the open ones
+fn cur_sdt_raw(frames: &[SdtFrame]) -> Option<std::sync::Arc<typeset::SdtRaw>> {
+    frames.iter().rev().find_map(|f| f.raw.clone())
+}
+
+/// The element that starts at `start` in `xml` (a start tag named as `e`), up to its end tag.
+/// For an element that cannot hold itself
+fn element_text<'a>(xml: &'a str, start: usize, e: &quick_xml::events::BytesStart) -> Option<&'a str> {
+    let close = format!("</{}>", String::from_utf8_lossy(e.name().as_ref()));
+    let i = xml.get(start..)?.find(&close)?;
+    xml.get(start..start + i + close.len())
+}
+
+/// Does the content control that starts `xml` hold only whole paragraphs (the content of a
+/// block-level `w:sdt`, ECMA-376 17.5.2.34), at least one? Anything else (a table, a row, a cell)
+/// is not carried by the paragraphs
+fn block_sdt_of_paragraphs(xml: &str) -> bool {
+    let mut r = Reader::from_str(xml);
+    let mut stack: Vec<Vec<u8>> = Vec::new();
+    let mut paragraphs = 0usize;
+    loop {
+        match r.read_event() {
+            Ok(ev @ (Event::Start(_) | Event::Empty(_))) => {
+                let (Event::Start(e) | Event::Empty(e)) = &ev else { return false };
+                let ln = e.local_name().as_ref().to_vec();
+                if stack.last().is_some_and(|p| p == b"sdtContent") {
+                    if !matches!(ln.as_slice(), b"p" | b"sdt" | b"bookmarkStart" | b"bookmarkEnd" | b"proofErr") {
+                        return false;
+                    }
+                    if ln == b"p" {
+                        paragraphs += 1;
+                    }
+                }
+                if matches!(ev, Event::Start(_)) {
+                    stack.push(ln);
+                }
+            }
+            Ok(Event::End(_)) => {
+                stack.pop();
+                if stack.is_empty() {
+                    return paragraphs > 0;
+                }
+            }
+            Ok(Event::Eof) | Err(_) => return false,
+            _ => {}
+        }
+    }
 }
 
 /// A picture kept in two forms: `mc:AlternateContent` (ECMA-376 Part 3, 10.1) whose `mc:Choice`
@@ -3628,6 +3722,8 @@ pub(super) fn parse_document_rels_num(
     let mut align = Align::default();
     let mut align_itta = false;
     let mut tab_stops: Vec<typeset::TabStop> = Vec::new();
+    let mut tab_clears: Vec<i32> = Vec::new();
+    let mut frame_pr: Option<String> = None;
     // 箇条書き・インデント・行間(w:numPr / w:ind / w:spacing)
     let mut list = ListKind::default();
     // 文書が決めた箇条書きの印(numbering.xml の w:lvlText)
@@ -3708,6 +3804,13 @@ pub(super) fn parse_document_rels_num(
     let mut in_sdtpr = false;
     let mut sdt_now: Option<typeset::Sdt> = None;
     let mut sdt_cur: Option<Box<typeset::Sdt>> = None;
+    // The content controls that are open, outermost first, with what each one wrote in its
+    // `w:sdtPr` and `w:sdtEndPr`, and the control kept for the file once its content starts
+    // (a control inside a paragraph only)
+    let mut sdt_frames: Vec<SdtFrame> = Vec::new();
+    let mut sdt_uid = 0u32;
+    // The content controls that hold whole paragraphs and wait for the next paragraph to carry them
+    let mut pending_sdt_open: Vec<std::sync::Arc<typeset::SdtRaw>> = Vec::new();
     let mut in_text = false;
     let mut in_rpr = false;
     // Tracked changes (ECMA-376 17.13.5). The insertion (`w:ins`, `w:moveTo`)
@@ -3901,6 +4004,8 @@ pub(super) fn parse_document_rels_num(
                               fmt = CharFormat::default(); align = Align::default();
                               align_itta = false;
                               tab_stops.clear();
+                              tab_clears.clear();
+                              frame_pr = None;
                               first_line_chars = None;
                               list = ListKind::default(); indent = 0; first_line = 0;
                               // **左の字下げ(twip)も段落ごとに戻します。** 戻さないと、
@@ -3949,6 +4054,7 @@ pub(super) fn parse_document_rels_num(
                         in_rpr = true;
                         fmt = CharFormat {
                             sdt: sdt_cur.clone(),
+                            sdt_raw: cur_sdt_raw(&sdt_frames),
                             link: cur_link.clone(),
                             link_attrs: cur_link_attrs.clone(),
                             rev: cur_ins.clone(),
@@ -4100,6 +4206,7 @@ pub(super) fn parse_document_rels_num(
                     b"framePr" if in_ppr => {
                         dropcap = matches!(attr(&e, "dropCap").as_deref(),
                             Some("drop") | Some("margin"));
+                        frame_pr = (!dropcap).then(|| element_as_written(&e));
                     }
                     // **次の段落と同じ頁に置く**(`w:keepNext`)と
                     // **1 行だけを境に残さない**(`w:widowControl`)。
@@ -4380,6 +4487,7 @@ pub(super) fn parse_document_rels_num(
                         // 決めるのは囲み(w:hyperlink)で、run の書式ではない。
                         // `w:sdt` も同じで、囲みが決めます
                         fmt.sdt = sdt_cur.clone();
+                        fmt.sdt_raw = cur_sdt_raw(&sdt_frames);
                         fmt.link = cur_link.clone();
                         fmt.link_attrs = cur_link_attrs.clone();
                         fmt.rev = cur_ins.clone();
@@ -4580,12 +4688,67 @@ pub(super) fn parse_document_rels_num(
                     // 中の run に印を付ける(中身は普通の本文として読む)
                     b"sdt" => {
                         sdt_depth += 1;
+                        sdt_frames.push(SdtFrame { start: start_pos, ..Default::default() });
                     }
-                    b"sdtPr" => in_sdtpr = true,
+                    b"sdtPr" => {
+                        in_sdtpr = true;
+                        let raw = element_text(xml, start_pos, &e).and_then(|x| carry_math(x, &ns_decls));
+                        if let Some(f) = sdt_frames.last_mut() {
+                            f.pr = raw;
+                        }
+                    }
+                    b"sdtEndPr" => {
+                        let raw = element_text(xml, start_pos, &e).and_then(|x| carry_math(x, &ns_decls));
+                        if let Some(f) = sdt_frames.last_mut() {
+                            f.end_pr = raw;
+                        }
+                    }
                     _ if in_sdtpr && sdt_pr_elem(&n, &e, &mut sdt_now) => {}
                     b"sdtContent" => {
                         // ここから中身。以後の run に欄の印が付く
                         sdt_cur = sdt_now.take().map(Box::new);
+                        if let Some(f) = sdt_frames.last_mut() {
+                            f.cur = sdt_cur.clone();
+                        }
+                        // A plain control that holds whole paragraphs goes on the paragraphs
+                        if para.is_none() {
+                            let at = sdt_frames.last().map_or(0, |f| f.start);
+                            if block_sdt_of_paragraphs(&xml[at..]) {
+                                if let Some(f) = sdt_frames.last_mut() {
+                                    if let Some(pr) = f.pr.take() {
+                                        sdt_uid += 1;
+                                        let raw = std::sync::Arc::new(typeset::SdtRaw {
+                                            uid: sdt_uid,
+                                            pr,
+                                            end_pr: f.end_pr.take(),
+                                            snapshot: sdt_cur.as_deref().cloned(),
+                                            outer: None,
+                                            block: true,
+                                        });
+                                        f.block = Some(raw.clone());
+                                        f.raw = Some(raw.clone());
+                                        pending_sdt_open.push(raw);
+                                    }
+                                }
+                            }
+                        }
+                        // A control inside a paragraph is kept as the file wrote it
+                        if para.is_some() {
+                            let outer = cur_sdt_raw(&sdt_frames);
+                            if let Some(f) = sdt_frames.last_mut() {
+                                if let Some(pr) = f.pr.take() {
+                                    sdt_uid += 1;
+                                    f.raw = Some(std::sync::Arc::new(typeset::SdtRaw {
+                                        uid: sdt_uid,
+                                        pr,
+                                        end_pr: f.end_pr.take(),
+                                        snapshot: sdt_cur.as_deref().cloned(),
+                                        outer,
+                                        block: false,
+                                    }));
+                                }
+                            }
+                        }
                     }
                     // Tracked changes the file already has. The text inside an
                     // insertion (`w:ins`) is read as body text and the text inside
@@ -4957,7 +5120,13 @@ pub(super) fn parse_document_rels_num(
                     // タブの止まる位置(`w:pPr/w:tabs` の中の `w:tab w:pos`)
                     b"tab" if in_ppr => {
                         let val = attr(&e, "val").unwrap_or_default();
-                        if val != "clear" {
+                        if val == "clear" {
+                            if let Some(v) = attr(&e, "pos").and_then(|v| v.parse::<i32>().ok()) {
+                                if !tab_clears.contains(&v) {
+                                    tab_clears.push(v);
+                                }
+                            }
+                        } else {
                             if let Some(v) = attr(&e, "pos").and_then(|v| v.parse::<i32>().ok()) {
                                 if v > 0 && !tab_stops.iter().any(|t| t.twips == v) {
                                     tab_stops.push(typeset::TabStop {
@@ -5100,6 +5269,7 @@ pub(super) fn parse_document_rels_num(
                     b"framePr" if in_ppr => {
                         dropcap = matches!(attr(&e, "dropCap").as_deref(),
                             Some("drop") | Some("margin"));
+                        frame_pr = (!dropcap).then(|| element_as_written(&e));
                     }
                     // **次の段落と同じ頁に置く**(`w:keepNext`)と
                     // **1 行だけを境に残さない**(`w:widowControl`)。
@@ -5497,6 +5667,30 @@ pub(super) fn parse_document_rels_num(
                     b"sdtPr" => in_sdtpr = false,
                     b"sdt" => {
                         sdt_depth = sdt_depth.saturating_sub(1);
+                        if let Some(f) = sdt_frames.pop() {
+                            if let Some(raw) = f.block {
+                                if f.taken {
+                                    // The last paragraph read carries the end
+                                    let last = match stack.last_mut() {
+                                        Some(b) => b.cell.last_mut(),
+                                        None => match doc.blocks.last_mut() {
+                                            Some(Block::Para(p)) => Some(p),
+                                            _ => None,
+                                        },
+                                    };
+                                    if let Some(p) = last {
+                                        p.sdt_close += 1;
+                                    }
+                                } else {
+                                    // No paragraph of it was kept: nothing to end
+                                    pending_sdt_open.retain(|r| r.uid != raw.uid);
+                                }
+                            }
+                        }
+                        // Back in the control around this one: what it showed the app
+                        if let Some(f) = sdt_frames.last() {
+                            sdt_cur = f.cur.clone();
+                        }
                         if sdt_depth == 0 {
                             sdt_cur = None;
                             sdt_now = None;
@@ -5640,7 +5834,7 @@ pub(super) fn parse_document_rels_num(
                                 auto_space_de: auto_space_de.take(),
                                 auto_space_dn: auto_space_dn.take(),
                                 flags: std::mem::take(&mut pflags),
-                                ind_itta, tabs_itta: false, border_itta: false,
+                                ind_itta, tabs_itta: false, tab_clears: std::mem::take(&mut tab_clears), frame_pr: frame_pr.take(), border_itta: false,
                                 space_before_pt,
                                 space_after_pt,
                                 auto_before: std::mem::take(&mut auto_before),
@@ -5649,6 +5843,8 @@ pub(super) fn parse_document_rels_num(
                                 after_itta: std::mem::take(&mut after_itta),
                                 tate: cell_tate,
                                 nested: None,
+                                sdt_open: std::mem::take(&mut pending_sdt_open),
+                                sdt_close: 0,
                                 style: pstyle,
                                 style_id: pstyle_id.take(),
                                 shade: shade.take(), boxed,
@@ -5682,6 +5878,7 @@ pub(super) fn parse_document_rels_num(
                             } else { runs } };
                             // ドロップキャップの枠の段落は、次の段落の頭に合流する
                             if dropcap && !p.runs.iter().all(|r| r.text.is_empty()) {
+                                pending_sdt_open = std::mem::take(&mut p.sdt_open);
                                 pending_cap = Some(p.runs);
                                 pending_cap_marks = std::mem::take(&mut p.bookmarks);
                                 pending_cap_fields = std::mem::take(&mut p.fields);
@@ -5718,6 +5915,14 @@ pub(super) fn parse_document_rels_num(
                                     cap.extend(p.runs);
                                     p.runs = cap;
                                     p.dropcap = true;
+                                }
+                                // The controls this paragraph starts have a paragraph now
+                                for o in &p.sdt_open {
+                                    for f in sdt_frames.iter_mut() {
+                                        if f.block.as_ref().is_some_and(|r| r.uid == o.uid) {
+                                            f.taken = true;
+                                        }
+                                    }
                                 }
                                 // 表のセルの中なら、そのセルへ。外なら本文へ
                                 match stack.last_mut() {

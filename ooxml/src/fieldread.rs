@@ -73,6 +73,7 @@ fn look_of(run: &Run) -> Box<Run> {
     f.link = None;
     f.link_attrs = None;
     f.sdt = None;
+    f.sdt_raw = None;
     f.field = None;
     f.merge = None;
     f.ruby = None;

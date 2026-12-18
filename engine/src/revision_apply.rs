@@ -1116,6 +1116,7 @@ fn restore_run_props(r: &mut Run, props: Option<&dyn OldProps>) -> bool {
     fmt.ruby = r.fmt.ruby.take();
     fmt.footnote = r.fmt.footnote.take();
     fmt.sdt = r.fmt.sdt.take();
+    fmt.sdt_raw = r.fmt.sdt_raw.take();
     fmt.link = r.fmt.link.take();
     fmt.link_attrs = r.fmt.link_attrs.take();
     fmt.rev = r.fmt.rev.take();

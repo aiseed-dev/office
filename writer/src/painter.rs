@@ -48,6 +48,7 @@ impl Writer {
         fmt.ruby = None;
         fmt.footnote = None;
         fmt.sdt = None;
+        fmt.sdt_raw = None;
         fmt.link = None;
         self.painter = Some(Painter {
             fmt,
@@ -85,6 +86,7 @@ impl Writer {
             n.ruby = f.ruby.take();
             n.footnote = f.footnote.take();
             n.sdt = f.sdt.take();
+            n.sdt_raw = f.sdt_raw.take();
             n.link = f.link.take();
             *f = n;
         });

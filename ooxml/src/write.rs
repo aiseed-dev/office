@@ -1077,9 +1077,11 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
                 write_para(w, &Paragraph { line_spacing: 1.0, ..Default::default() },
                      imgn, media, cmts, bmn, trkn, author, base);
             } else {
+                let saved = sdt_enter();
                 for p in &cell.paragraphs {
                     write_para(w, p, imgn, media, cmts, bmn, trkn, author, base)
                 }
+                sdt_leave(w, saved);
             }
             w.write_event(Event::End(BytesEnd::new("w:tc"))).unwrap();
             ci += cell.span();
@@ -1467,6 +1469,27 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
         cmts: &mut Vec<Comment>, bmn: &mut BmIds,
         trkn: &mut usize, author: &str, base: f32) {
         use quick_xml::events::{BytesEnd, BytesStart as BS, BytesText};
+        // The content controls of the file that hold this paragraph, around it. The ends are
+        // written only for the starts that are open (a paragraph deleted or joined since the file
+        // was read took its control's start or end with it), and what stays open is ended where
+        // the paragraphs of the body, a cell or a part end ([`sdt_leave`])
+        if !p.sdt_open.is_empty() || p.sdt_close > 0 {
+            let mut q = p.clone();
+            let open = std::mem::take(&mut q.sdt_open);
+            let close = std::mem::take(&mut q.sdt_close) as usize;
+            for r in &open {
+                let _ = w.get_mut().write_all(
+                    format!("<w:sdt>{}{}<w:sdtContent>", r.pr, r.end_pr.as_deref().unwrap_or("")).as_bytes());
+            }
+            SDT_DEPTH.with(|d| d.set(d.get() + open.len()));
+            write_para(w, &q, imgn, media, cmts, bmn, trkn, author, base);
+            let n = close.min(SDT_DEPTH.with(|d| d.get()));
+            for _ in 0..n {
+                let _ = w.get_mut().write_all(b"</w:sdtContent></w:sdt>");
+            }
+            SDT_DEPTH.with(|d| d.set(d.get() - n));
+            return;
+        }
         // The pictures of an odt have no part in the package yet
         let with_pictures = odt_pictures(p, imgn, media);
         let p = with_pictures.as_ref().unwrap_or(p);
@@ -1556,6 +1579,8 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             // 入っていないのを見て気づきました)
             || SARA.with(|c| c.get())
             || !p.tab_stops.is_empty()
+            || !p.tab_clears.is_empty()
+            || p.frame_pr.is_some()
             || p.style_id.is_some()
             // The properties below are held by the model and were written
             // only when something else made a `w:pPr` (2026-10-21, ECMA-376
@@ -1658,6 +1683,10 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             // page breaks and one page)
             if p.page_break_before && p.sect.is_none() {
                 w.write_event(Event::Empty(BS::new("w:pageBreakBefore"))).unwrap();
+            }
+            // The frame the paragraph stands in (`w:framePr`, 17.3.1.11), as the file wrote it
+            if let Some(f) = &p.frame_pr {
+                let _ = w.get_mut().write_all(f.as_bytes());
             }
             // `w:widowControl` (17.3.1.44): on is the default of Word, and a paragraph
             // that says it either way is written back as it said
@@ -1781,9 +1810,19 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             // tab to the default stops: the date of the Tokyo Hello Work
             // resume, sent to a right stop at 7655 twips, sat right after
             // the title (2026-09-23)
-            if !p.tab_stops.is_empty() {
+            if !p.tab_stops.is_empty() || !p.tab_clears.is_empty() {
                 w.write_event(Event::Start(BS::new("w:tabs"))).unwrap();
-                for t in &p.tab_stops {
+                // The stops as the paragraph lists them, then the ones it takes away
+                let mut at: Vec<(i32, Option<&typeset::TabStop>)> = p.tab_stops.iter().map(|t| (t.twips, Some(t))).collect();
+                at.extend(p.tab_clears.iter().filter(|c| !p.tab_stops.iter().any(|t| t.twips == **c)).map(|c| (*c, None)));
+                for (pos, t) in at {
+                    let Some(t) = t else {
+                        let mut e = BS::new("w:tab");
+                        e.push_attribute(("w:val", "clear"));
+                        e.push_attribute(("w:pos", pos.to_string().as_str()));
+                        w.write_event(Event::Empty(e)).unwrap();
+                        continue;
+                    };
                     let mut e = BS::new("w:tab");
                     let val = match t.kind {
                         typeset::TabKind::Left => "left",
@@ -2179,6 +2218,8 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             // anchors は宣言付きの <w:r>…</w:r> を丸ごと持っている
             let _ = w.get_mut().write_all(a.as_bytes());
         }
+        // The content controls of the file that are open (outermost first)
+        let mut raw_open: Vec<std::sync::Arc<typeset::SdtRaw>> = Vec::new();
         for run in &runs_cut {
             // The marks that fall before this run, and the hyperlink around it
             let rs = pos;
@@ -2205,6 +2246,24 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             if !run.text.is_empty() && eq_spans.iter().any(|e| e.0 <= rs && rs + run.text.len() <= e.1) {
                 pos += run.text.len();
                 continue;
+            }
+            // The content controls the file had around this run, as it wrote them
+            let sdt_want = sdt_chain(&run.fmt);
+            if raw_open.iter().map(|r| r.uid).ne(sdt_want.iter().map(|r| r.uid)) {
+                close_rev!();
+                if open_link.take().is_some() {
+                    let _ = w.get_mut().write_all(b"</w:hyperlink>");
+                }
+                let keep = raw_open.iter().zip(&sdt_want).take_while(|(a, b)| a.uid == b.uid).count();
+                while raw_open.len() > keep {
+                    raw_open.pop();
+                    let _ = w.get_mut().write_all(b"</w:sdtContent></w:sdt>");
+                }
+                for r in &sdt_want[keep..] {
+                    let _ = w.get_mut().write_all(
+                        format!("<w:sdt>{}{}<w:sdtContent>", r.pr, r.end_pr.as_deref().unwrap_or("")).as_bytes());
+                    raw_open.push(r.clone());
+                }
             }
             if open_link.is_none() {
                 if let Some((url, attrs)) = &this_link {
@@ -2309,7 +2368,9 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             if chunk.is_empty() { continue }
             let ttag = "w:t";
             // 記入欄(コンテンツコントロール)。run を w:sdt で包む
-            let sdt = run.fmt.sdt.as_deref();
+            // A control the file wrote around this run (or its paragraphs) is not written again
+            let sdt_kept = run.fmt.sdt_raw.as_ref().is_some_and(|r| run.fmt.sdt.as_deref() == r.snapshot.as_ref());
+            let sdt = run.fmt.sdt.as_deref().filter(|_| !sdt_kept);
             if let Some(sd) = sdt {
                 use typeset::SdtKind as K;
                 let mut pr = String::new();
@@ -2441,6 +2502,9 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
         if open_link.take().is_some() {
             let _ = w.get_mut().write_all(b"</w:hyperlink>");
         }
+        for _ in raw_open.drain(..) {
+            let _ = w.get_mut().write_all(b"</w:sdtContent></w:sdt>");
+        }
         // このアプリで挿した画像。部品(media・rels)は write_with が同じ番号で作る
         for im in &p.images_new {
             // A picture that was named by a path and could not be loaded has no bytes: there is
@@ -2515,17 +2579,21 @@ pub(super) fn hf_xml_media(hf: &typeset::HeadFoot, footer: bool, base: f32) -> (
             })
             .collect();
         let mut bmn = BmIds::for_paras(&paras);
+        let saved = sdt_enter();
         for b in &hf.blocks {
             match b {
                 Block::Para(p) => write_para(&mut w, p, &mut imgn, &mut media, &mut cmts, &mut bmn, &mut trkn, "", base),
                 Block::Table(t) => write_table(&mut w, t, &mut imgn, &mut media, &mut cmts, &mut bmn, &mut trkn, "", base),
             }
         }
+        sdt_leave(&mut w, saved);
     } else {
         let mut bmn = BmIds::for_paras(&hf.paragraphs);
+        let saved = sdt_enter();
         for p in &hf.paragraphs {
             write_para(&mut w, p, &mut imgn, &mut media, &mut cmts, &mut bmn, &mut trkn, "", base);
         }
+        sdt_leave(&mut w, saved);
     }
     w.write_event(Event::End(BytesEnd::new(root_name))).unwrap();
     let body = String::from_utf8(w.into_inner().into_inner()).unwrap();
@@ -2583,9 +2651,11 @@ pub(super) fn notes_xml(orig: Option<&str>, add: &[&typeset::Footnote], endnote:
         let mut w = Writer::new(Cursor::new(Vec::new()));
         let (mut imgn, mut media, mut cmts, mut trkn) = (0usize, Vec::new(), Vec::new(), 0usize);
         let mut bmn = BmIds::for_paras(&n.paragraphs);
+        let saved = sdt_enter();
         for p in &n.paragraphs {
             write_para(&mut w, p, &mut imgn, &mut media, &mut cmts, &mut bmn, &mut trkn, "", base);
         }
+        sdt_leave(&mut w, saved);
         let inner = String::from_utf8(w.into_inner().into_inner()).unwrap();
         body.push_str(&format!(
             "<w:{tag} w:id=\"{id}\">{inner}</w:{tag}>",
@@ -2650,6 +2720,45 @@ fn has_link(f: &typeset::CharFormat) -> bool {
         || f.link.as_deref().is_some_and(|u| LINKS.with(|m| m.borrow().contains_key(u)))
 }
 
+thread_local! {
+    /// How many content controls that hold paragraphs are open in the paragraphs being written
+    static SDT_DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The start of a run of paragraphs (the body, a cell, a part): none of the controls around the
+/// ones before it is open. Gives what to hand to [`sdt_leave`]
+fn sdt_enter() -> usize {
+    SDT_DEPTH.with(|d| d.replace(0))
+}
+
+/// The end of a run of paragraphs: ends the controls that are still open
+fn sdt_leave(w: &mut Writer<Cursor<Vec<u8>>>, saved: usize) {
+    let open = SDT_DEPTH.with(|d| d.replace(saved));
+    for _ in 0..open {
+        let _ = w.get_mut().write_all(b"</w:sdtContent></w:sdt>");
+    }
+}
+
+/// The content controls a run is in as the file wrote them, outermost first. Empty when the run
+/// has none, or when its field was changed since it was read (it is then written from the model)
+fn sdt_chain(f: &typeset::CharFormat) -> Vec<std::sync::Arc<typeset::SdtRaw>> {
+    let mut out = Vec::new();
+    let Some(inner) = &f.sdt_raw else { return out };
+    if f.sdt.as_deref() != inner.snapshot.as_ref() {
+        return out;
+    }
+    let mut at = Some(inner.clone());
+    while let Some(r) = at {
+        at = r.outer.clone();
+        // A control of whole paragraphs is written around them, not around the runs
+        if !r.block {
+            out.push(r);
+        }
+    }
+    out.reverse();
+    out
+}
+
 /// The key that tells a run belongs to the `w:hyperlink` that is open. Only
 /// a plain run goes into a group: one that is cut into pieces when it is
 /// written (a content control, ruby, change marks, page numbers) or written as
@@ -2660,7 +2769,7 @@ fn group_link(run: &typeset::Run, in_field: bool) -> Option<(Option<String>, Opt
     // written as plain text, so it joins the link round it
     let plain = !run.text.is_empty()
         && f.footnote.is_none() && (in_field || (f.field.is_none() && f.merge.is_none()))
-        && f.ruby.is_none() && f.sdt.is_none()
+        && f.ruby.is_none() && f.sdt.is_none() && f.sdt_raw.is_none()
         && (in_field || !run.text.chars().any(|c| matches!(c, PAGE_MARK | PAGES_MARK)));
     (plain && has_link(f)).then(|| (f.link.clone(), f.link_attrs.clone()))
 }
@@ -2699,7 +2808,7 @@ fn cut_runs(runs: &[typeset::Run], cuts: &[usize]) -> Vec<typeset::Run> {
     for r in runs {
         let len = r.text.len();
         let whole = r.fmt.footnote.is_some() || r.fmt.field.is_some() || r.fmt.merge.is_some()
-            || r.fmt.ruby.is_some() || r.fmt.sdt.is_some();
+            || r.fmt.ruby.is_some() || r.fmt.sdt.is_some() || r.fmt.sdt_raw.is_some();
         let mut at = 0usize;
         if !whole {
             for &c in cuts {
@@ -2830,6 +2939,7 @@ pub(super) fn write_document_full(doc: &Document) -> (String, Vec<std::sync::Arc
     // 文書末の sectPr には最後の区切りの値を書きます(この関数の末尾)。
     // 読む側([`section_starts`])と同じ対応です
     let mut prev_break: Option<bool> = None;
+    let sdt_saved = sdt_enter();
     for b in &doc.blocks {
         match b {
             Block::Para(p) => {
@@ -2851,6 +2961,7 @@ pub(super) fn write_document_full(doc: &Document) -> (String, Vec<std::sync::Arc
             Block::Table(t) => write_table(&mut w, t, &mut imgn, &mut media, &mut cmts, &mut bmn, &mut trkn, &author, base),
         }
     }
+    sdt_leave(&mut w, sdt_saved);
 
     // The section properties of the last section, as the file had them
     // (paper, margins, header and footer references). A reference to a header

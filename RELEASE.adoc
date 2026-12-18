@@ -56,6 +56,14 @@ These changes are in the source and come out in the next version.
 * Opening and saving a workbook with tens of thousands of SUMIFS formulas that
   read other sheets is much faster (a test file of 13.7 MB went from more than
   300 seconds to about two minutes).
+* Saving a docx keeps the content controls a file has. The placeholder
+  text, the lock, the link to a document property and the other settings
+  of a control come back as they were read, for a control inside a line
+  of text, a control around whole paragraphs, and a control inside a
+  control. A control the app changed is written from what the app holds.
+* Saving a docx keeps the tab stops a paragraph takes away from its style
+  (`clear`), and the frame a paragraph stands in (`w:framePr`) that is
+  not a drop cap.
 
 = aiseed office 0.1.0-alpha.16 and officework 0.15.0
 

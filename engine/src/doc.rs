@@ -241,6 +241,8 @@ pub struct CharFormat {
     /// 両方が同じ欄を名乗るので欄は保たれる(field・ruby と逆で、
     /// 分割で落とさない。欄の中の編集は欄の中身だから)
     pub sdt: Option<Box<Sdt>>,
+    /// The content control as the file wrote it (see [`SdtRaw`]); kept only so a save returns it
+    pub sdt_raw: Option<std::sync::Arc<SdtRaw>>,
     /// リンク先(docx の `w:hyperlink` の外部の的。URL をそのまま)。
     /// **ここ(書式)に持つのは field・ruby と同じ理由** — run の切り貼りが
     /// そのまま効く。持たないと、リンクは読みも報告もされず保存で黙って
@@ -328,6 +330,29 @@ impl LinkAttrs {
     pub fn is_empty(&self) -> bool {
         *self == LinkAttrs::default()
     }
+}
+
+/// A content control (`w:sdt`, ECMA-376 17.5.2) kept as the file wrote it: its `w:sdtPr` and
+/// `w:sdtEndPr` as XML, so a save writes back what the model has no field for (the placeholder,
+/// the data binding, the lock, the appearance). It is not a form field of the app: that is
+/// [`Sdt`], and a control with only these is not one. A run carries the innermost one; `outer`
+/// leads to the one around it. A save writes them again only while the run's `Sdt` is as it was
+/// read (`snapshot`); an edited one is written from the model
+#[derive(Debug, Clone, PartialEq)]
+pub struct SdtRaw {
+    /// Tells the controls of a paragraph apart: runs with the same one are in the same control
+    pub uid: u32,
+    /// The `w:sdtPr` element, with the namespace declarations it needs
+    pub pr: String,
+    /// The `w:sdtEndPr` element, when the file has one
+    pub end_pr: Option<String>,
+    /// What the reader made of the control as a field of the app (none for a plain one)
+    pub snapshot: Option<Sdt>,
+    /// The control around this one
+    pub outer: Option<std::sync::Arc<SdtRaw>>,
+    /// The control holds whole paragraphs and the paragraphs carry it (`Paragraph::sdt_open`); a run
+    /// has this only to say that its own `Sdt` is not to be written again around it
+    pub block: bool,
 }
 
 /// 記入欄の中身(docx の w:sdtPr)。
@@ -1058,6 +1083,12 @@ pub struct Paragraph {
     /// an empty one included, and the styles' tab stops are not put under it). `tab_stops` of a
     /// paragraph that does not state them is filled from its styles when the page is composed
     pub tabs_itta: bool,
+    /// The tab stops the paragraph removes from the ones its style gives (`w:tab w:val="clear"`,
+    /// ECMA-376 17.3.1.37), as positions in twips
+    pub tab_clears: Vec<i32>,
+    /// The `w:framePr` of a paragraph that stands in a frame (not a drop cap, which `dropcap`
+    /// holds), as the file wrote it: the model does not lay frames out, and a save returns it
+    pub frame_pr: Option<String>,
     /// **An odt paragraph states its borders and the space inside them itself** (`border` then
     /// holds all of them, none on every side included). Otherwise the styles' are put under it
     pub border_itta: bool,
@@ -1234,6 +1265,11 @@ pub struct Paragraph {
     /// 事業計画書。Word は 1 頁)。組む所([`crate::layout`])が中の表を
     /// セルの幅で組んで、その高さをセルの高さに足します
     pub nested: Option<Box<Table>>,
+    /// The content controls (`w:sdt`) that open before this paragraph and hold whole paragraphs,
+    /// outermost first, as the file wrote them, and how many of them end after it. The first and
+    /// the last paragraph of a control carry them. A save writes only the ends that have an open
+    pub sdt_open: Vec<std::sync::Arc<SdtRaw>>,
+    pub sdt_close: u32,
     /// 段落の背景色 `RRGGBB`(docx の w:shd)。見出しの背景色に使われる
     pub shade: Option<String>,
     /// 段落を枠で囲む(docx の w:pBdr)。囲みの注意書きに使われる。
