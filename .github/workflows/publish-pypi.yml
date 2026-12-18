@@ -234,6 +234,39 @@ jobs:
           name: sdist
           path: pysheet/dist
 
+  # The reading dictionary (furigana) as its own PyPI project, officework-yomi:
+  # one wheel (py3-none-any) with the data file and the licence texts, made from the
+  # Mozc dictionary by yomi.yml. Its version is the Mozc commit date
+  # (packaging/yomi/mozc.env), not the version of officework, so most releases of
+  # officework find it already on PyPI (skip-existing below).
+  yomi:
+    needs: [guard]
+    uses: ./.github/workflows/yomi.yml
+
+  publish-yomi:
+    needs: [yomi]
+    if: startsWith(github.ref, 'refs/tags/v') && !inputs.dry_run
+    runs-on: ubuntu-latest
+    # Same environment and workflow as officework. On PyPI, add a Trusted Publisher
+    # to the project officework-yomi (a "pending publisher" the first time):
+    #   PyPI Project Name : officework-yomi
+    #   Owner             : aiseed-dev
+    #   Repository name   : office
+    #   Workflow name     : publish-pypi.yml
+    #   Environment name  : pypi
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: yomi-wheel
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          packages-dir: dist
+          skip-existing: true
+
   publish:
     needs: [wheels, sdist]
     # タグを押したときだけ。手回しのときは dry_run を外したときだけ
@@ -243,10 +276,17 @@ jobs:
     permissions:
       id-token: write # Trusted Publisher(OIDC)に要る
     steps:
+      # Only the wheels and the sdist of officework: the run also holds the artifacts
+      # of the reading dictionary (yomi), which go to a project of their own
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           path: dist
+          pattern: wheels-*
           merge-multiple: true
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          path: dist
+          name: sdist
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
         with:
           packages-dir: dist

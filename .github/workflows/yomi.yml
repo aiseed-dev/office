@@ -1,0 +1,91 @@
+# Build the reading dictionary (furigana) from the Mozc dictionary and make its
+# three packages (see packaging/make-yomi.sh):
+#
+#   officework-yomi-<ver>.zip               Releases, for Mac and Windows
+#   aiseed-office-yomi_<ver>_all.deb        the apt repository (apt-repo.yml)
+#   officework_yomi-<ver>-py3-none-any.whl  PyPI officework-yomi (publish-pypi.yml)
+#
+# It is called by release.yml (zip and .deb, put on Releases) and by
+# publish-pypi.yml (the wheel), and it can be run by hand (Actions > yomi >
+# Run workflow) to see the files in the run's Artifacts.
+#
+# The Mozc commit and the version are pinned in packaging/yomi/mozc.env. Only
+# src/data/dictionary_oss of that commit is fetched. Nothing is committed to git.
+name: yomi
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: reading dictionary
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          cache-on-failure: "true"
+      - name: Fetch the Mozc dictionary at the pinned commit
+        run: |
+          . packaging/yomi/mozc.env
+          mkdir mozc && cd mozc
+          git init -q .
+          git remote add origin https://github.com/google/mozc.git
+          git sparse-checkout set --no-cone /src/data/dictionary_oss
+          git fetch -q --depth 1 --filter=blob:none origin "$MOZC_COMMIT"
+          git checkout -q FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$MOZC_COMMIT"
+          ls src/data/dictionary_oss
+          echo "MOZC_DICT_DIR=$PWD/src/data/dictionary_oss" >> "$GITHUB_ENV"
+      - name: Make the packages
+        # The generator does not need the speed of a release build of the app
+        env:
+          CARGO_PROFILE_RELEASE_LTO: "off"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+        run: |
+          cargo build -q --release -p lang --bin office-yomi-gen --bin office-yomi
+          packaging/make-yomi.sh packaging/out/yomi
+      - name: Check the packages
+        # Install each one the way a user does, and read a sentence with the file
+        run: |
+          . packaging/yomi/mozc.env
+          cd packaging/out/yomi
+          dpkg-deb -c aiseed-office-yomi_*_all.deb
+          # .deb: installed under /usr/share/officework/yomi/, found without any setting
+          sudo dpkg -i aiseed-office-yomi_*_all.deb
+          test -f /usr/share/officework/yomi/officework-yomi.bin
+          test -f /usr/share/doc/aiseed-office-yomi/copyright
+          out=$(echo 日本語を読む | "$GITHUB_WORKSPACE/target/release/office-yomi")
+          echo "deb: $out"
+          test "$out" = "にほんごをよむ"
+          sudo dpkg -r aiseed-office-yomi
+          test ! -e /usr/share/officework/yomi/officework-yomi.bin
+          # wheel: a clean venv, no index, and the path() the engine asks for
+          python3 -m venv "$RUNNER_TEMP/v"
+          "$RUNNER_TEMP/v/bin/pip" install -q --no-index officework_yomi-*.whl
+          p=$("$RUNNER_TEMP/v/bin/python" -c 'import officework_yomi; print(officework_yomi.path())')
+          test -f "$p"
+          out=$(echo 日本語を読む | OFFICEWORK_YOMI="$p" "$GITHUB_WORKSPACE/target/release/office-yomi")
+          echo "wheel: $out"
+          test "$out" = "にほんごをよむ"
+          # zip: the files the app installs from
+          unzip -l officework-yomi-"$YOMI_VERSION".zip
+          unzip -p officework-yomi-"$YOMI_VERSION".zip LICENSE-mozc-dictionary.txt | grep -q "Google Inc."
+          ls -l
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: yomi
+          path: |
+            packaging/out/yomi/*.zip
+            packaging/out/yomi/*.deb
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: yomi-wheel
+          path: packaging/out/yomi/*.whl

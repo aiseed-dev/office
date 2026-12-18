@@ -52,6 +52,12 @@ sudo apt install ./aiseed-office_<版>_amd64.deb
 alpha.14 以前を手で入れてある機械では、1回だけ
 `sudo apt install --allow-downgrades aiseed-office` が要ります。古い版の文字列のほうが新しい版より大きく並ぶためです。
 
+*ふりがなの読みの辞書は、別の部品です。* ふりがなのボタンは、打った読みが無い字の読みを Mozc の辞書で作ります。辞書が無くてもアプリは動き、辞書が必要なボタンを押したときにそう知らせます。アプリが自分でダウンロードすることはありません。
+
+* Debian と Ubuntu:`sudo apt install aiseed-office-yomi`。`aiseed-office` が Recommends にしているので、Recommends を切っていなければ、アプリと一緒に入ります。
+* macOS と Windows:同じ GitHub Releases の `officework-yomi-<版>.zip` を落とします。アプリで ファイル > 詳細設定 を開き、「読みの辞書(ふりがな)」のボタンを押して zip を選びます。すぐに使えます。Linux でも、パッケージを使わないときは同じボタンで入れられます。
+* Python:`officework` と一緒に `pip install officework-yomi` を実行します。`officework.yomi("日本語を読む")` が自分で見つけます。
+
 自分で組むときは、下の「組む」を見ます。
 
 === officework(エンジン)

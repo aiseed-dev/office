@@ -33,7 +33,11 @@ BIN="$REPO/dists/stable/main/binary-amd64"
 mkdir -p "$POOL" "$BIN"
 for f in "${FILES[@]}"; do
   v=$(dpkg-deb -f "$f" Version)
-  case "$v" in *"~"*) ;; *) echo "error: $f has Version $v (no ~)" >&2; exit 1;; esac
+  # The reading dictionary (arch all) has the version of the Mozc commit date,
+  # which has no "~" and is not a pre-release of anything
+  if [ "$(dpkg-deb -f "$f" Package)" != aiseed-office-yomi ]; then
+    case "$v" in *"~"*) ;; *) echo "error: $f has Version $v (no ~)" >&2; exit 1;; esac
+  fi
   cp "$f" "$POOL/"
 done
 

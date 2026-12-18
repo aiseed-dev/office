@@ -48,6 +48,12 @@ sudo apt install ./aiseed-office_<version>_amd64.deb
 
 The `.deb` sets up the apt repository (https://aiseed-dev.github.io/office/apt/) and its signing key. After that, `sudo apt update && sudo apt upgrade` updates the app. A machine that has alpha.14 or earlier installed by hand needs `sudo apt install --allow-downgrades aiseed-office` once, because the old version string sorts higher.
 
+*The reading dictionary (furigana) is a separate part.* The furigana buttons use the Mozc dictionary to read text that has no typed reading. The app works without it, and says so when a button needs it. The app never downloads it by itself.
+
+* Debian and Ubuntu: `sudo apt install aiseed-office-yomi`. The `aiseed-office` package recommends it, so apt installs it with the app unless recommends are turned off.
+* macOS and Windows: download `officework-yomi-<version>.zip` from the same GitHub Releases page. In the app, open File > Advanced settings, press the button of "Reading dictionary (furigana)" and choose the zip. It is used at once. Linux can use the same button when the package is not an option.
+* Python: `pip install officework-yomi` next to `officework`; `officework.yomi("日本語を読む")` finds it by itself.
+
 To build it yourself, see "Building from source" below.
 
 === officework (the engine)

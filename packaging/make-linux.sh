@@ -94,6 +94,10 @@ ln -sf "/opt/aiseed-office/aiseed-office" "$DEB/usr/bin/aiseed-office"
 # **python3 は Recommends です**(2026-09-04。同梱をやめた分)。アプリは
 # Python 無しでも動きます — 要るのはマクロと重い集計のときだけです。
 # 入っていれば、設定の「Python の場所」の一覧にも出ます
+#
+# aiseed-office-yomi is a Recommends too (2026-12-19): the reading dictionary for
+# furigana, in the same apt repository. The app runs without it; furigana then uses
+# only the readings that were typed.
 cat > "$DEB/DEBIAN/control" <<CTRL
 Package: aiseed-office
 Version: ${DEBVER}
@@ -101,7 +105,7 @@ Section: office
 Priority: optional
 Architecture: amd64
 Depends: libxkbcommon0, libxkbcommon-x11-0, libxcb1, libxcb-xkb1, libfontconfig1, bubblewrap
-Recommends: fonts-noto-cjk, python3
+Recommends: fonts-noto-cjk, python3, aiseed-office-yomi
 Maintainer: aiseed-dev <https://github.com/aiseed-dev/office>
 Description: aiseed office — 表計算と文書(Python でマクロが書ける)
  xlsx と docx を読み書きする、ネイティブの表計算とワープロ。

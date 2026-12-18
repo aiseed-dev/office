@@ -96,6 +96,21 @@ sudo apt install --allow-downgrades aiseed-office
 GitHub Pages(`/apt/`)に置きます。新しい版の `~` 入りの .deb を最大3つ載せます。
 手で作り直すときは、Actions の apt-repo を実行します。
 
+**読みの辞書(ふりがな)** は、別のパッケージ `aiseed-office-yomi`(全アーキテクチャー共通)です。
+`.github/workflows/yomi.yml` が、`packaging/yomi/mozc.env` に書いた Mozc のコミットの
+`src/data/dictionary_oss` だけを取り、`packaging/make-yomi.sh` で次の3つを作ります。
+
+- `aiseed-office-yomi_<版>_all.deb`:`/usr/share/officework/yomi/` に入ります。`app-v*` のタグで Releases に置かれ、
+  apt-repo が最新の1つを apt のリポジトリに載せます(`~` の無い版も、このパッケージだけは通します)。
+  本体の `.deb` は Recommends にします。
+- `officework-yomi-<版>.zip`:Mac と Windows 用です。Releases に置き、アプリの
+  ファイル > 詳細設定 > 読みの辞書(ふりがな)で選んで入れます。
+- `officework_yomi-<版>-py3-none-any.whl`:PyPI の `officework-yomi` です。`v*` のタグで publish-pypi.yml が出します。
+  最初の1回だけ、PyPI で `officework-yomi` に Trusted Publisher(workflow は publish-pypi.yml、environment は pypi)を登録します。
+
+版は Mozc のコミットの日付(`2026.12.15`)です。Mozc のコミットは同じで作り方だけ変えたときは、`2026.12.15.1` のように数を足します。
+手元で確かめるときは、作ってある `officework-yomi.bin` のフォルダーを `YOMI_BUILT` に渡して `packaging/make-yomi.sh <出力先>` を実行します。
+
 ## Python のマクロを試す
 
 見本は、`macro-binder` という名前のフォルダーです。中に `macros/` と `pyproject.toml` があります。

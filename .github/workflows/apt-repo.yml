@@ -46,12 +46,13 @@ jobs:
             echo "::error::packaging/apt/aiseed-office.asc (the public key) is not committed. Commit it and run the apt-repo workflow by hand."
             exit 1
           fi
-      - name: Collect the .deb files (newest 3 with a ~ version)
+      - name: Collect the .deb files (newest 3 with a ~ version, and the newest reading dictionary)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p debs work
           kept=0
+          yomi=0
           # Newest first. Drafts are not listed with a read-only token.
           for tag in $(gh release list --limit 30 --json tagName,isDraft \
                         --jq '.[] | select(.isDraft | not) | select(.tagName | startswith("app-v")) | .tagName'); do
@@ -61,6 +62,11 @@ jobs:
             for f in work/*.deb; do
               [ -e "$f" ] || continue
               v=$(dpkg-deb -f "$f" Version)
+              if [ "$(dpkg-deb -f "$f" Package)" = aiseed-office-yomi ]; then
+                # The reading dictionary: only the newest one, and it does not count as an app release
+                if [ "$yomi" -eq 0 ]; then echo "keep $tag: aiseed-office-yomi $v"; mv "$f" debs/; yomi=1; fi
+                continue
+              fi
               case "$v" in
                 *"~"*) echo "keep $tag: $v"; mv "$f" debs/; kept=$((kept+1));;
                 *) echo "skip $tag: $v (no ~, sorts wrongly)";;
@@ -70,6 +76,9 @@ jobs:
           if [ "$kept" -eq 0 ]; then
             echo "::error::No release has a .deb with a ~ version yet. Tag a release built with the new make-linux.sh first."
             exit 1
+          fi
+          if [ "$yomi" -eq 0 ]; then
+            echo "::warning::No release has the aiseed-office-yomi .deb. The app package recommends it, so apt will say it cannot find it."
           fi
       - name: Build and sign
         env:

@@ -9795,6 +9795,8 @@ Excel のふりがなは、辞書から作った物ではありません。日�
 * Linux は、apt の別のパッケージ `aiseed-office-yomi` にします。置き場所は `/usr/share/officework/yomi/` です。本体のパッケージは、このパッケージを Recommends にします。
 * Python は、PyPI の別のパッケージ `officework-yomi` にします。中身はデータのファイルと使用許諾の文だけで、`officework.yomi` が自動で見つけます。
 * Mac と Windows は、GitHub の Releases に辞書のファイルを置きます。アプリには、そのファイルを選んで入れるボタンを付けます。アプリが自分でダウンロードすることはしません。
+* Releases のファイルは zip(約 16MB)にします。xz を読む部品が Cargo.lock に無く、増やさないためです。アプリは zip と、zip から取り出した `officework-yomi.bin` の両方を受け付けます。入れる先は利用者の個人用のフォルダー(Linux は `~/.local/share/officework/yomi/`、Mac は `~/Library/Application Support/officework/yomi/`、Windows は `%APPDATA%\officework\yomi\`)で、入れた後は再起動せずに使えます。ボタンは、ファイル > 詳細設定 の「読みの辞書(ふりがな)」です。
+* 辞書の3つのパッケージの版は、Mozc のコミットの日付(`2026.12.15`)です。Mozc のコミットが同じで作り方だけ変えたときは、`2026.12.15.1` のように数を足します。版とコミットは `packaging/yomi/mozc.env` にあります。
 * 表のアプリの「ふりがなの表示/非表示」と「ふりがなの編集」は、ホームのフォントの組の「大文字小文字を変更」の右に置きます。Euro-Office にも LibreOffice の表にも無い機能なので、Excel と同じ場所にしました。
 
 == 決め: マクロ付きの形式に保存するときは VBA を残す。docx は既定で編集できる(2026-11-25 発注者)

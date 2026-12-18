@@ -6,6 +6,8 @@ These changes are in the source and come out in the next version.
 
 * Furigana (Home > Furigana) is made with the Mozc dictionary instead of the `mecab` command, so no external program is run. The dictionary is an optional add-on file (`officework-yomi.bin`, made by `office-yomi-gen`); without it the button says so. Python: `officework.yomi(text)` and `officework.yomi_parts(text)`.
 
+* The reading dictionary for furigana is now shipped: the apt package `aiseed-office-yomi` (the `aiseed-office` package recommends it), the PyPI project `officework-yomi`, and `officework-yomi-<version>.zip` on Releases for macOS and Windows. File > Advanced settings > Reading dictionary (furigana) installs the zip (or `officework-yomi.bin`) from a file you choose and uses it at once, without a restart; the app does not download it. The message of the furigana buttons says where to install it.
+
 * The reading of a cell (furigana, `rPh` in an .xlsx file) is now kept when you type Japanese: the kana typed before the conversion become the reading of the cell, as in Excel, and PHONETIC and the .xlsx save use it. Typing the text again replaces the reading; a pasted text has none. Home has two new buttons, Show phonetic guide (shows the reading small above the text of the selected cells; a cell with no reading gets one from the dictionary) and Edit phonetic guide (a box for the reading of the active cell). Printing the guide and the phonetic settings dialog are not done yet. In a document, the Ruby box starts with the dictionary's reading. A single 者 or 物 after a kanji now reads しゃ or ぶつ (確認者 かくにんしゃ).
 
 * Formats can be chosen and made in the app. An `.adoc` or `.md` document

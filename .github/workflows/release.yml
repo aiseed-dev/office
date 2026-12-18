@@ -268,11 +268,19 @@ jobs:
           name: windows
           path: "packaging/out/*setup.exe"
 
+  # The reading dictionary (furigana): a zip for Mac and Windows and a .deb for apt.
+  # Made from the Mozc dictionary by yomi.yml. Like Windows, a failure here does
+  # not stop the release: the app works without the dictionary.
+  yomi:
+    name: reading dictionary
+    if: ${{ !inputs.mac_only }}
+    uses: ./.github/workflows/yomi.yml
+
   release:
     name: Releases に置く
-    # Windows の結果は問わない。Linux と mac が揃えば置く(上の windows を見る)
+    # Windows と読みの辞書の結果は問わない。Linux と mac が揃えば置く(上の windows を見る)
     if: ${{ !inputs.mac_only && !cancelled() && needs.linux.result == 'success' && needs.macos.result == 'success' }}
-    needs: [linux, macos, windows]
+    needs: [linux, macos, windows, yomi]
     runs-on: ubuntu-latest
     permissions:
       contents: write # needed to put the files on Releases
@@ -281,6 +289,10 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: dist
+      - name: Leave the PyPI wheel of the dictionary out
+        # yomi.yml uploads the wheel as its own artifact for publish-pypi.yml;
+        # Releases get the zip and the .deb only
+        run: rm -rf dist/yomi-wheel
       - name: 名前と中身を決める
         # **タグを明に決める。** 手で回したとき(workflow_dispatch)の
         # `github.ref` は枝なので、任せると **`main` という名前の Release**
@@ -613,6 +625,7 @@ jobs:
             | Linux | `.deb`(入れる)か `.tar.gz`(展開するだけ) |
             | macOS | `.dmg` — 署名と公証つき。そのまま開けます(名前に `-unsigned` と付く物は署名前です) |
             | Windows | `setup.exe` — 入れるとスタートメニューに出ます。**管理者権限は要りません** |
+            | ふりがなの読みの辞書 | Linux は apt の `aiseed-office-yomi`(本体の `.deb` が Recommends で入れます)。macOS と Windows は `officework-yomi-*.zip` を落とし、ファイル > 詳細設定 の「読みの辞書(ふりがな)」のボタンで選びます。Python は `pip install officework-yomi` |
 
             > **Windows は「WindowsによってPCが保護されました」が出ます。**
             > まだ署名していないためです(**詳細情報 → 実行**で入ります)。
