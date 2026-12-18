@@ -583,10 +583,11 @@ pub struct Writer {
     zoom_old: f32,
     /// The left edge of each page when two pages stand side by side (the spread); empty otherwise
     page_lefts: Vec<f32>,
-    /// **合成後の段落の背景色と囲み**(本文のバイト範囲, 背景色, 囲み)。
-    /// 画面の帯はこれで描く。前は合成前の `self.doc` から拾っていたので、
-    /// テンプレートが決めた背景(註記の帯・コードの塊)が画面に出なかった
-    /// (2026-09-03、塊の見本で見つけた)。組むたびに `lay` が作り直す
+    /// The background colour and border of each paragraph after the template is applied
+    /// (byte range of the body, background colour, border). The bands on screen are drawn
+    /// from this. They used to be taken from `self.doc` before the template was applied, so
+    /// backgrounds set by the template (the note band, the code block) did not show
+    /// (2026-09-03). `lay` rebuilds this on every layout
     para_deco: Vec<(std::ops::Range<usize>, Option<String>, bool)>,
     /// 頁ごとの紙。**紙(PDF)と同じ物を使う** — 画面と印刷で食い違わない
     page_papers: Vec<paper::Paper>,
@@ -1333,10 +1334,9 @@ impl HasEditor for Writer {
             // チャット・文書の情報・ルビの入力欄。打鍵は(確定まで)文書を変えない
             return;
         }
-        // **本家の AsciiDoc の塊は編集させません**(発注者 2026-08-18
-        // 「セクションから下を Visual を編集できるというのではどうか」)。
-        // 註記やコードの塊は、意味を分かっていないまま触ると壊れます。
-        // 見せる・保存する・そのまま返すはしますが、打鍵は断ります
+        // AsciiDoc blocks carried over as source are not edited by typing (decided 2026-08-18).
+        // Notes and code blocks break when they are changed without knowing their meaning.
+        // They are shown, saved and written back as they are, but typing into them is refused
         if self.target == Target::Body && self.raw_para_at_cursor() {
             self.undo_typing();
             self.status = ui::t!(

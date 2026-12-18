@@ -18,6 +18,9 @@ English: link:RELEASE.adoc[RELEASE.adoc]
   AGPL-3.0-or-later のライセンスと無保証の文、ソースコードの場所が出ます。ボタンで、
   ライセンスの全文、アプリに含まれる部品、Rust のクレートとそのライセンスを開きます。
   どれもアプリの中にあるので、ネットワークが無くても開きます。
+* `officework.flet` の `Sheet(..., ribbon=True)` と `Doc(..., ribbon=True)` で、
+  コントロールの中にリボンを出せます(既定はリボンなし)。次の officework の公開と、
+  この版のアプリが要ります。
 
 = officework 0.14.0
 

@@ -21,6 +21,9 @@ These changes for the app are in the source and come with the next release:
   notice, the AGPL-3.0-or-later license with the no-warranty notice, and the
   source location. Buttons open the license text, the components included
   with the app and the Rust crates with their licenses, all from inside the app.
+* `officework.flet`: `Sheet(..., ribbon=True)` and `Doc(..., ribbon=True)` show
+  the ribbon inside the control (the default is no ribbon). This needs the next
+  officework release together with this app.
 
 = officework 0.14.0
 
