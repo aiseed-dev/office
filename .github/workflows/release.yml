@@ -157,6 +157,10 @@ jobs:
     name: Windows(setup.exe)
     if: ${{ !inputs.mac_only }}
     runs-on: windows-latest
+    # Windows は待たない(2026-12-18 発注者「windowsは、どうでいいです」)。
+    # polars を入れた後、Windows の試験は組む段で 1 時間を超えて止まりました。
+    # ここが止まっても落ちても、Linux と mac の物は下の release で置きます
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
@@ -259,7 +263,8 @@ jobs:
 
   release:
     name: Releases に置く
-    if: ${{ !inputs.mac_only }}
+    # Windows の結果は問わない。Linux と mac が揃えば置く(上の windows を見る)
+    if: ${{ !inputs.mac_only && !cancelled() && needs.linux.result == 'success' && needs.macos.result == 'success' }}
     needs: [linux, macos, windows]
     runs-on: ubuntu-latest
     permissions:

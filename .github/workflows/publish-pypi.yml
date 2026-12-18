@@ -94,6 +94,9 @@ jobs:
     name: wheel (${{ matrix.os }})
     needs: [guard]
     runs-on: ${{ matrix.os }}
+    # Windows の wheel が止まっても、ほかの wheel を待たせない(release.yml の windows を見る)
+    timeout-minutes: 120
+    continue-on-error: ${{ matrix.os == 'windows-latest' }}
     strategy:
       fail-fast: false
       matrix:
