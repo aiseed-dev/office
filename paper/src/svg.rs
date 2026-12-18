@@ -189,19 +189,35 @@ mod tests {
     fn an_svg_does_not_read_a_file_it_names() {
         let dir = std::env::temp_dir().join(format!("svg-nofile-paper-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        // (An SVG file: this crate's resvg draws no raster image, so a png could not show the read)
+        // Both kinds of file: an SVG, and a png (raster images are drawn when embedded)
         let path = dir.join("red.svg");
         std::fs::write(&path, RED).unwrap();
+        let png = dir.join("red.png");
+        std::fs::write(&png, red_png()).unwrap();
         let px = pixel_of(&svg_with_image(&path.to_string_lossy()));
+        let px_png = pixel_of(&svg_with_image(&png.to_string_lossy()));
         let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(px[3], 0, "the file was read");
+        assert_eq!(px[3], 0, "the svg file was read");
+        assert_eq!(px_png[3], 0, "the png file was read");
+    }
+
+    /// An 8 x 4 red png (the shape of the image box, so it fills the box)
+    fn red_png() -> Vec<u8> {
+        let img = image::RgbaImage::from_pixel(8, 4, image::Rgba([255, 0, 0, 255]));
+        let mut out = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut out, image::ImageFormat::Png).unwrap();
+        out.into_inner()
     }
 
     #[test]
     fn an_svg_still_shows_an_image_it_embeds() {
-        // (An SVG is the embedded kind used here: this crate's resvg is built without raster
-        // images, so an embedded png is never drawn, with or without this change)
         let href = format!("data:image/svg+xml;base64,{}", b64(RED));
+        assert_eq!(pixel_of(&svg_with_image(&href)), [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn an_svg_draws_a_png_it_embeds() {
+        let href = format!("data:image/png;base64,{}", b64(&red_png()));
         assert_eq!(pixel_of(&svg_with_image(&href)), [255, 0, 0, 255]);
     }
 

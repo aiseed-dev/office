@@ -1,3 +1,46 @@
+= The next aiseed office (not released yet)
+
+日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
+
+These changes are in the source and come out in the next version.
+
+* Formats can be chosen and made in the app. An `.adoc` or `.md` document
+  has only its text; its look (fonts, sizes, heading styles, paper) comes
+  from a format in the folder's `書式` folder. The format in use is shown at
+  the top of the styles in the right panel, and above the pages when an
+  `.adoc` is shown as text beside its pages. Press it to choose another
+  format of the folder or a shared one, or New format, which copies the
+  current one under a new name. Choosing writes the `:書式:` line of the
+  document (for Markdown, a `書式:` line in the front matter; none for the
+  standard format), and Ctrl+Z takes it back. File > Format lists the
+  folder's formats and makes their Web and Print versions, which HTML and PDF
+  use. The download tiles and the Print page show which format file is used.
+* File > Save as template saves the document into the folder's `テンプレート`
+  folder or the shared one (the format is copied with it there). The Home page
+  has Templates in its left list, and a Markdown tile among the New tiles.
+* Markdown uses the folder's standard format, like an `.adoc` without a
+  format name. Before, the manual said it always looked like a new document.
+* HTML export writes the document's language in `lang` (it was always `ja`).
+* An SVG picture now draws the png, jpeg, gif and webp images it embeds. A
+  picture it names by a file path is still not read.
+* In Python, `officework.doc` reads and sets a document's format
+  (`Doc.format`), lists, copies and makes Web and Print versions of formats,
+  saves HTML and PDF with the same format as the app, and splits a docx into
+  an `.adoc` text and a format (`save_adoc`).
+* File > Search a folder is now one large dialog, like a page of web search
+  results: a search box, the count of files and places, and a block for each
+  file with its name (press it to open the file), its path and lines with the
+  found words in bold. It is also in the list at the left of the Home page,
+  right below Open folder, and the Find button of the Home strip is not used
+  there. The default is a fuzzy search: several words (a space between them),
+  "phrases" and -word work, width, case, hiragana and katakana and hyphen
+  differences are ignored, and similar words such as 見積書 and 見積り書 are
+  found after the exact ones. Exact match reads the characters as they are.
+  The replace in all files is under the Replace switch of the dialog and is
+  always exact. The found words have the same yellow background as the search
+  results of Euro-Office. A macro can run the same search with
+  `officework.search(folder, "見積書 -下書き")`.
+
 = aiseed office 0.1.0-alpha.16 and officework 0.15.0
 
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
@@ -28,19 +71,6 @@ edited with the ribbon.
 * The recent files are stored and shown by their real path, with no `..` and
   no symbolic link in it. The entries of the older versions are cleaned when
   they are read.
-* File > Search a folder is now one large dialog, like a page of web search
-  results: a search box, the count of files and places, and a block for each
-  file with its name (press it to open the file), its path and lines with the
-  found words in bold. It is also in the list at the left of the Home page,
-  right below Open folder, and the Find button of the Home strip is not used
-  there. The default is a fuzzy search: several words (a space between them),
-  "phrases" and -word work, width, case, hiragana and katakana and hyphen
-  differences are ignored, and similar words such as 見積書 and 見積り書 are
-  found after the exact ones. Exact match reads the characters as they are.
-  The replace in all files is under the Replace switch of the dialog and is
-  always exact. The found words have the same yellow background as the search
-  results of Euro-Office. A macro can run the same search with
-  `officework.search(folder, "見積書 -下書き")`.
 * File > About shows the version of the app and of the engine, the copyright
   notice, the AGPL-3.0-or-later license with the no-warranty notice, and the
   source location. Buttons open the license text, the components included

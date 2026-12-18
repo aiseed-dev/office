@@ -41,8 +41,10 @@ png = { version = "0.18", optional = true }
 # SVG を作らないので、その分の依存が要りません
 wmf-core = { version = "0.1.1", default-features = false }
 # **SVG pictures are drawn as pictures** (`svg.rs`). The same package and version typst's
-# renderer (a dependency of the engine) already brings, so nothing new is built or shipped
-resvg = { version = "=0.47.0", default-features = false, features = ["text"] }
+# renderer (a dependency of the engine) already brings. `raster-images` draws the png, jpeg,
+# gif and webp pictures an SVG embeds (data: URLs); its decoders are already in Cargo.lock.
+# A picture the SVG names by a file path is still not read (svg.rs, options_without_files)
+resvg = { version = "=0.47.0", default-features = false, features = ["text", "raster-images"] }
 # The draw list handed to other drawers (Flet) as JSON (drawlist.rs)
 serde_json = "1"
 
