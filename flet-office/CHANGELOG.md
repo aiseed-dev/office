@@ -2,6 +2,12 @@
 
 日本語: [CHANGELOG.ja.md](https://github.com/aiseed-dev/office/blob/main/flet-office/CHANGELOG.ja.md)
 
+## 0.3.0a2
+
+Released together with officework 0.15.0. It still needs officework 0.14 or later, and the code of the package is the same as in 0.3.0a1.
+
+- The page on PyPI shows a picture of an app made with flet-office, and links to [What flet-office is](https://github.com/aiseed-dev/office/blob/main/docs/en/flet-office-intro.adoc), a new page that explains Flet and this package in pictures for people who have not used Flet. It also shows the two ways to put documents into a Flet app: the controls of this package, and `officework.flet` with the app's own editing (whose `Sheet` and `Doc` can show the ribbon from officework 0.15).
+
 ## 0.3.0a1
 
 Released together with officework 0.14.0, and it needs officework 0.14 or later. The code of the package is the same as in 0.2.0a2; what changes comes from the engine.

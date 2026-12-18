@@ -2,6 +2,12 @@
 
 元は英語版([CHANGELOG.md](https://github.com/aiseed-dev/office/blob/main/flet-office/CHANGELOG.md))です。こちらは日本語訳です。
 
+## 0.3.0a2
+
+officework 0.15.0 と一緒に出しました。これまでと同じく officework 0.14 以上が要ります。パッケージのコードは 0.3.0a1 と同じです。
+
+- PyPI のページに、flet-office で作ったアプリの画面の写真を載せました。新しいページ「[flet-office とは](https://github.com/aiseed-dev/office/blob/main/docs/ja/flet-office-intro.adoc)」へのリンクも載せました。このページは、Flet を使ったことのない人のために、Flet とこのパッケージを図で説明します。Flet のアプリに文書を入れる2つの方法(このパッケージの部品と、アプリの編集を使う `officework.flet`)も説明します。`officework.flet` の `Sheet` と `Doc` は、officework 0.15 からリボンを出せます。
+
 ## 0.3.0a1
 
 officework 0.14.0 と一緒に出しました。officework 0.14 以上が要ります。パッケージのコードは 0.2.0a2 と同じで、変わった内容はエンジンから来ます。
