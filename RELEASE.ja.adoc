@@ -35,11 +35,16 @@ English: link:RELEASE.adoc[RELEASE.adoc]
   使うのはこの値だけで、転送の回数、時間、大きさ、アドレスに制限があります
   (Python の手引きを見てください)。
 
-= 次の aiseed office(まだ出していません)
+= aiseed office 0.1.0-alpha.15
 
 English: link:RELEASE.adoc[RELEASE.adoc]
 
-次のアプリの変更はソースに入っていて、次のアプリの版で出ます。
+試すには、Debian と Ubuntu では、
+https://github.com/aiseed-dev/office/releases[GitHub Releases] の `.deb` を
+1 回入れます。その後は apt が更新します。エンジンは officework 0.13.2 のままです。
+flet-office 0.2.0a2 は、2026-12-17 に先に出しました(flet-office/CHANGELOG.ja.md)。
+
+0.1.0-alpha.14 の次のアプリの版です。
 
 * アプリの中から AI を外しました(2026-12-17 の決め)。文書のエージェントの
   パネル、表の左のパネルの相談、マクロの窓の AI のメニュー、詳細設定の AI の
@@ -61,18 +66,13 @@ English: link:RELEASE.adoc[RELEASE.adoc]
 * MeCab の辞書で付けたふりがなを、Ctrl+Z の 1 回で戻せるようにしました。前は戻せませんでした。
 * パスワード付きの文書の復元用の写しを、そのパスワードで暗号化して書きます。
   復元するときは、パスワードを聞きます。前は、暗号なしで書いていました。
-
-= aiseed office 0.1.0-alpha.15
-
-English: link:RELEASE.adoc[RELEASE.adoc]
-
-試すには、Debian と Ubuntu では、
-https://github.com/aiseed-dev/office/releases[GitHub Releases] の `.deb` を
-1 回入れます。その後は apt が更新します。エンジンは officework 0.13.2 のままです。
-flet-office 0.2.0a2 は、2026-12-17 に先に出しました(flet-office/CHANGELOG.ja.md)。
-
-0.1.0-alpha.14 の次のアプリの版です。
-
+* `=df(...)` の定義の右辺は、Python の polars の書き方で書き、polars で列ごとに
+  計算するようになりました。`売上[単価] * 売上[数量]` のような四則演算は、前と
+  同じに書けます。`IF` や `ROUND` などの Excel の関数は、df の中では使えません。
+  セルには、polars での書き方(`pl.when(...).then(...).otherwise(...)`、`.round(0)`)を
+  出します。累計(`.cum_sum()`)と、別の表からの引き当て(`.replace_strict(...)`)が
+  使えるようになりました。普通のシートの df で、別のシートにある大きな表の列を
+  定義できます。手引きの「列で計算する」を見てください。
 * Linux 版を、apt で入れて更新できるようにしました。`.deb` が、GitHub Pages の
   apt リポジトリ(https://aiseed-dev.github.io/office/apt/)の設定と署名の鍵を
   入れます。最初に 1 回入れた後は、`sudo apt update && sudo apt upgrade` で
