@@ -44,3 +44,17 @@ fn a_filled_table_is_written_as_an_ordinary_table() {
     assert_eq!(text(&t.rows[4][0]), "全 10 行のうち 3 行を表示しています");
     assert!(t.external.is_none(), "a docx table is an ordinary table");
 }
+
+/// The title of a table is written as a paragraph just before the table
+#[test]
+fn the_title_of_a_table_is_written_as_a_paragraph_before_it() {
+    let d = kumihan::adoc::parse("前です。\n\n.売上\n|===\n|あ |い\n\n|う |え\n|===\n\n後です。\n").unwrap();
+    let mut out = Vec::new();
+    ooxml::write(&d, std::io::Cursor::new(&mut out)).expect("write");
+    let (d2, _) = ooxml::read(std::io::Cursor::new(out)).expect("read");
+    let kinds: Vec<String> = d2.blocks.iter().map(|b| match b {
+        kumihan::Block::Para(p) => p.runs.iter().map(|r| r.text.as_str()).collect(),
+        kumihan::Block::Table(_) => "<table>".to_string(),
+    }).collect();
+    assert_eq!(kinds, ["前です。", "売上", "<table>", "後です。"]);
+}

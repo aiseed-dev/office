@@ -2090,7 +2090,25 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
     // The band (top, bottom) a wide floating table takes on the page. Text
     // goes on above it and moves below it, not beside it
     let mut ukabu_obi: Option<(f32, f32)> = None;
-    for (bi, block) in doc.blocks.iter().enumerate() {
+    // **The title of a table is laid out as a paragraph above it** (`.題` before
+    // `|===` or `table::`, kept in `Table::title`). The paragraph has the style of a
+    // block title (`塊の題`) and stays with the table's first row. It shares the block
+    // number of its table, adds nothing to the byte offsets and its lines are not body
+    // lines, so the caret and the numbering of the blocks and cells do not move.
+    // A floating table keeps no title above it (docx tables have none)
+    let ghosts: Vec<Option<Block>> = doc.blocks.iter().map(|b| match b {
+        Block::Table(t) if t.float_y_mm.is_none() => t.title.as_deref().filter(|s| !s.trim().is_empty()).map(|s| {
+            match &t.title_para {
+                Some(p) if p.runs.iter().map(|r| r.text.as_str()).collect::<String>() == s => Block::Para((**p).clone()),
+                _ => Block::Para(Paragraph::for_table_title(s)),
+            }
+        }),
+        _ => None,
+    }).collect();
+    let items: Vec<(usize, &Block)> = doc.blocks.iter().enumerate()
+        .flat_map(|(bi, b)| ghosts[bi].iter().map(move |g| (bi, g)).chain(std::iter::once((bi, b))))
+        .collect();
+    for (bi, block) in items {
         // この段落に効いている行長。節が変われば紙の幅も余白も変わるので、
         // **折り返しそのものがやり直しになる**(折る所だけの話ではない)
         let block_measure = match sect_geo.get(bi) {
@@ -3221,7 +3239,17 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                 }
                 // 次の段落の頭 = この段落のバイト数 + 改行1つ
                 let plen: usize = para.runs.iter().map(|r| r.text.len()).sum();
-                para_byte0 += plen + 1;
+                if para.is_table_title() {
+                    // Not text of the document: no offset, and the caret never enters. The
+                    // lines keep a `para0` of their own (not `usize::MAX`, which the pager
+                    // reads as "no paragraph"), so that `keep_next` holds them with the table
+                    for l in &mut sheet.lines[first_line_no..] {
+                        l.from_body = false;
+                        l.para0 = usize::MAX - 1;
+                    }
+                } else {
+                    para_byte0 += plen + 1;
+                }
                 // 節の切れ目。**この段落で節が終わる**ので、次の段落は新しい紙から。
                 // 折る側は breaks を見て頁を割り、sect_pages で用紙を引き直す
                 if let Some(sb) = &para.sect {

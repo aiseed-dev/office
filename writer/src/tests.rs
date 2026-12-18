@@ -6200,6 +6200,56 @@ mod shape_pick_tests {
         });
     }
 
+    /// The title of a table is drawn above it. It is not text of the document, so a click on it
+    /// leaves the caret where it was, and the cells and the lines after the table are mapped as
+    /// they were.
+    #[gpui::test]
+    fn the_title_of_a_table_takes_no_caret_and_moves_no_cell(cx: &mut gpui::TestAppContext) {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _cx| {
+            let para = |t: &str| kumihan::Paragraph {
+                runs: vec![kumihan::Run { text: t.into(), size_pt: Some(10.0), font: None, fmt: Default::default() }],
+                ..Default::default()
+            };
+            let mut d = Document::plain("before");
+            d.blocks.push(kumihan::Block::Table(kumihan::Table {
+                col_mm: vec![],
+                title: Some("Sales".into()),
+                rows: vec![vec![kumihan::Cellbox { paragraphs: vec![para("alpha beta")], ..Default::default() }]],
+                ..Default::default()
+            }));
+            d.blocks.push(kumihan::Block::Para(para("after")));
+            this.native = false;
+            this.view_only = false;
+            this.set_doc(d);
+            this.lay();
+            let pxmm = PX_PER_MM * this.zoom;
+            let title = this.page.lines.iter().find(|l| l.text() == "Sales").expect("the title is drawn").clone();
+            assert!(!title.from_body && title.cell.is_none());
+            let cell = this.page.lines.iter().find(|l| l.cell == Some((0, 0, 0)) && !l.cells.is_empty()).expect("the cell's line").clone();
+            assert!(title.y_mm < cell.y_mm);
+            let at = |l: &kumihan::Line, k: usize, this: &Writer| {
+                let c = &l.cells[k];
+                (28.0 + (this.pg.left_mm + c.x_mm + c.w_mm * 0.25) * pxmm, 14.0 + (l.y_mm + l.dip_mm - 1.0 - this.scroll_mm) * pxmm)
+            };
+            // a click on the cell still puts the caret in the first cell
+            let (x, y) = at(&cell, 6, this);
+            this.click_at(x, y, false);
+            let before = this.ten_ima();
+            assert_eq!(before.cell, Some((0, 0, 0)), "the cell moved");
+            assert_eq!(before.byte, 6);
+            // a click on the title does not panic, does not edit and does not enter a cell
+            let (x, y) = at(&title, 1, this);
+            this.click_at(x, y, false);
+            // (the caret goes to the nearest line of the text, as for a click on any line that is not text)
+            assert_eq!(this.ten_ima().cell, None);
+            assert_eq!(this.ed.text(), "before\nafter", "the text changed");
+            // the line after the table is the second paragraph of the text
+            let after = this.page.lines.iter().find(|l| l.from_body && l.text() == "after").expect("the line after the table").clone();
+            assert_eq!(after.byte0, "before\n".len());
+        });
+    }
+
     /// **A drag from one heading to the next takes the table between them**
     /// (2026-09-23). Both ends are in the body, and the plain body selection
     /// passed over the table.

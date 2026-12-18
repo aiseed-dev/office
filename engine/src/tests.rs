@@ -3510,6 +3510,52 @@ mod section_layout_tests {
         let _ = layout_for_test(&d);
     }
 
+    /// The title of a table (`.題` before `|===`) is drawn above the table, as a block
+    /// title is, and is not a line of the body text
+    #[test]
+    fn the_title_of_a_table_is_drawn_above_it() {
+        let d = crate::adoc::parse("前です。\n\n.売上\n|===\n|あ |い\n\n|う |え\n|===\n\n後です。\n").unwrap();
+        assert_eq!(d.tables().next().unwrap().title.as_deref(), Some("売上"));
+        // As the window and the print do, with the template's styles on it
+        let d = crate::theme::compose(&d, &crate::theme::default_theme());
+        let s = layout_for_test(&d);
+        let title = s.lines.iter().find(|l| l.text() == "売上").expect("the title is not drawn");
+        assert!(!title.from_body && title.cell.is_none() && title.para0 == usize::MAX - 1 && title.keep_next);
+        let first_row = s.lines.iter().filter(|l| l.cell == Some((0, 0, 0))).map(|l| l.y_mm).fold(f32::MAX, f32::min);
+        assert!(title.y_mm < first_row, "title {} first row {}", title.y_mm, first_row);
+        // The title looks as a block title before another block does
+        let other = layout_for_test(&crate::theme::compose(&crate::adoc::parse(".売上\n\nふつう。\n").unwrap(), &crate::theme::default_theme()));
+        let other = other.lines.iter().find(|l| l.text() == "売上").unwrap();
+        let look = |l: &Line| l.cells.iter().map(|c| (c.fmt.bold, c.size_pt, c.fmt.color.clone())).collect::<Vec<_>>();
+        assert_eq!(look(title), look(other));
+        assert!(title.cells.iter().all(|c| c.fmt.bold), "a block title is bold");
+        // The body lines and the cells are where they were: no body line holds the title and the
+        // byte offsets of the text after the table do not count it
+        let body: Vec<String> = s.lines.iter().filter(|l| l.from_body).map(|l| l.text()).collect();
+        assert_eq!(body, vec!["前です。".to_string(), "後です。".to_string()]);
+        let after = s.lines.iter().find(|l| l.text() == "後です。").unwrap();
+        assert_eq!(after.byte0, "前です。\n".len());
+        // A table without a title has no such line, and the table starts at the same place
+        let d0 = crate::adoc::parse("前です。\n\n|===\n|あ |い\n\n|う |え\n|===\n\n後です。\n").unwrap();
+        let s0 = layout_for_test(&d0);
+        let first0 = s0.lines.iter().filter(|l| l.cell == Some((0, 0, 0))).map(|l| l.y_mm).fold(f32::MAX, f32::min);
+        assert!(first_row > first0);
+        let after0 = s0.lines.iter().find(|l| l.text() == "後です。").unwrap();
+        assert_eq!(after0.byte0, after.byte0);
+    }
+
+    /// A `table::` table has its title above it too, with and without rows, and a vertical
+    /// document does not stumble on it
+    #[test]
+    fn the_title_of_an_external_table_is_drawn_above_it() {
+        let mut d = crate::adoc::parse("前です。\n\n.売上\ntable::a.parquet[]\n\n後です。\n").unwrap();
+        let s = layout_for_test(&d);
+        assert!(s.lines.iter().any(|l| l.text() == "売上" && !l.from_body));
+        d.vertical = true;
+        let s = layout_for_test(&d);
+        assert!(s.lines.iter().any(|l| l.text() == "売上"));
+    }
+
     /// 試験用に組む(フォントは実体を使う)
     fn layout_for_test(d: &Document) -> Sheet {
         let (fam, _) = crate::tests::test_family().unwrap();

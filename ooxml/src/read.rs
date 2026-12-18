@@ -5760,6 +5760,7 @@ pub(super) fn parse_document_rels_num(
                                 header_row: b.header_row,
                                 // docx の表は題を持たない
                                 title: None,
+                                title_para: None,
                                 style: b.style,
                                 look: b.look,
                                 cell_mar_mm: b.cell_mar_mm,

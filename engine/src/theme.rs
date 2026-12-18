@@ -2656,6 +2656,20 @@ fn jibun_wo_ateru(
 pub fn compose(doc: &Document, theme: &Theme) -> Document {
     let mut out = doc.clone();
     compose_page(&mut out, theme);
+    // The title of a table is drawn as a paragraph above it. It goes at the end of the blocks
+    // while the styles are put on, so that it gets the look of a block title like any paragraph,
+    // and moves into its table when that is done (the blocks keep their numbers)
+    let n_blocks = out.blocks.len();
+    let titled: Vec<usize> = out.blocks.iter().enumerate()
+        .filter(|(_, b)| matches!(b, Block::Table(t) if t.float_y_mm.is_none() && t.title.as_deref().is_some_and(|s| !s.trim().is_empty())))
+        .map(|(i, _)| i)
+        .collect();
+    for &i in &titled {
+        if let Block::Table(t) = &out.blocks[i] {
+            let p = crate::doc::Paragraph::for_table_title(t.title.as_deref().unwrap_or_default());
+            out.blocks.push(Block::Para(p));
+        }
+    }
     // An odt's paragraphs hold what they say themselves over their styles: the styles go under them
     // first, and what follows sees whole paragraphs, as it always did
     if doc.odf_source {
@@ -2985,6 +2999,12 @@ pub fn compose(doc: &Document, theme: &Theme) -> Document {
                 Block::Para(p) => fill(p),
                 Block::Table(t) => t.for_each_paragraph_mut(&mut fill),
             }
+        }
+    }
+    let made = out.blocks.split_off(n_blocks);
+    for (i, b) in titled.into_iter().zip(made) {
+        if let (Block::Table(t), Block::Para(p)) = (&mut out.blocks[i], b) {
+            t.title_para = Some(Box::new(p));
         }
     }
     out

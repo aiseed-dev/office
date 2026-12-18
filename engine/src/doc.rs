@@ -959,6 +959,10 @@ mod comment_date_tests {
     }
 }
 
+/// `raw_adoc` of the paragraph of a table's title; the paragraph is never in `Document::blocks`
+/// and never written, so the text can not meet a real line of AsciiDoc
+const TABLE_TITLE_MARK: &str = "\u{1}table-title";
+
 #[derive(Debug, Clone, Default)]
 pub struct Paragraph {
     pub runs: Vec<Run>,
@@ -1261,6 +1265,25 @@ pub struct Paragraph {
 }
 
 impl Paragraph {
+    /// The paragraph the layout draws above a titled table: the style of a block title
+    /// (`塊の題`), kept with the table's first row. It lives in `Table::title_para` only
+    pub fn for_table_title(text: &str) -> Paragraph {
+        Paragraph {
+            runs: vec![Run { text: text.to_string(), size_pt: None, font: None, fmt: CharFormat::default() }],
+            style_id: Some("塊の題".to_string()),
+            line_spacing: 1.0,
+            keep_next: Some(true),
+            raw_adoc: Some(TABLE_TITLE_MARK.to_string()),
+            ..Default::default()
+        }
+    }
+
+    /// Whether this is the paragraph of a table's title ([`Paragraph::for_table_title`]):
+    /// part of the table, not of the text (no byte offset, no caret)
+    pub fn is_table_title(&self) -> bool {
+        self.raw_adoc.as_deref() == Some(TABLE_TITLE_MARK)
+    }
+
     /// Whether the lines snap to the document grid (ECMA-376 17.3.1.32): yes
     /// unless the paragraph, its style or the default turns it off
     pub fn snaps_to_grid(&self) -> bool {
@@ -2271,6 +2294,10 @@ pub struct Table {
     /// (`=SUM(売上台帳[金額])`)。HTML では `caption`。
     /// docx は表に題を持たないので、書き出しでは落ちる
     pub title: Option<String>,
+    /// `title` as the paragraph the layout draws above the table, with the look the
+    /// template gives a block title. Only `theme::compose` fills it (in the document it
+    /// returns); without it the layout makes a plain one
+    pub title_para: Option<Box<Paragraph>>,
     /// **1行目が見出しの行か。** AsciiDoc は「1行目の後ろに空行」で表します
     /// (2026-08-18)。HTML では `thead` になります。docx から読んだ表は
     /// いまのところ false です

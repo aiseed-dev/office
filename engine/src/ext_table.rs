@@ -178,6 +178,23 @@ mod tests {
         Arc::new(t)
     }
 
+    /// The title of a filled table is drawn above its header row
+    #[test]
+    fn the_title_is_drawn_above_the_filled_rows() {
+        let mut d = crate::adoc::parse("前。\n\n.売上\ntable::a.parquet[]\n\n後。\n").unwrap();
+        fill_external_tables(&mut d, |_| Ok(data(3)));
+        let d = crate::theme::compose(&d, &crate::theme::default_theme());
+        let (fam, _) = crate::tests::test_family().unwrap();
+        let bytes = crate::font::load(fam).unwrap();
+        let m = crate::Metrics::new(&bytes).unwrap();
+        let s = crate::layout(&d, &m, &crate::Frame { measure_mm: 170.0, line_height_mm: 6.4, y0_mm: 20.0 });
+        let title = s.lines.iter().find(|l| l.text() == "売上").expect("no title line");
+        let head = s.lines.iter().filter(|l| l.cell == Some((0, 0, 0))).map(|l| l.y_mm).fold(f32::MAX, f32::min);
+        assert!(title.y_mm < head && !title.from_body && title.cell.is_none());
+        let body: Vec<String> = s.lines.iter().filter(|l| l.from_body).map(|l| l.text()).collect();
+        assert_eq!(body, vec!["前。".to_string(), "後。".to_string()]);
+    }
+
     fn doc_of(line: &str) -> Document {
         crate::adoc::parse(&format!("前。\n\n{line}\n\n後。\n")).unwrap()
     }

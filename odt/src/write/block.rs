@@ -366,6 +366,13 @@ impl W<'_> {
             match it {
                 Item::Table(t) => {
                     st.close_to(&mut out, 0);
+                    // The title of the table is a paragraph just before it, as a block title is
+                    // (a table that is left out writes nothing)
+                    if let Some(title) = t.title.as_deref().filter(|s| !s.trim().is_empty()) {
+                        if !(t.external.is_some() && t.rows.is_empty()) {
+                            out.push_str(&self.para(&kumihan::Paragraph::for_table_title(title), parent, Skip::default(), false));
+                        }
+                    }
                     out.push_str(&self.table(t));
                 }
                 Item::Para(_) | Item::Joined(_) => {

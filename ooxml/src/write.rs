@@ -525,6 +525,13 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &kumihan::Table,
     if t.external.is_some() && t.rows.is_empty() {
         return;
     }
+    // **The title of the table** (`.題` of AsciiDoc) goes in as a paragraph just before the table,
+    // as a block title is written. A table has no title element that is printed:
+    // `w:tblCaption` (ECMA-376 17.4.40) only names the table, and Word keeps it as the alternative
+    // text of the table (it is not drawn), as the reader here takes it (`Table::alt_title`)
+    if let Some(title) = t.title.as_deref().filter(|s| !s.trim().is_empty()) {
+        write_para(w, &kumihan::Paragraph::for_table_title(title), imgn, media, cmts, bmn, trkn, author, base);
+    }
     use quick_xml::events::{BytesEnd, BytesStart as BS};
     // The bookmark marks of the table at one place
     let table_marks = |w: &mut Writer<Cursor<Vec<u8>>>, bmn: &mut BmIds, at: kumihan::TableAt| {

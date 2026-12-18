@@ -2497,6 +2497,39 @@ mod tests {
         assert!(hit > 0, "見出しが行と一緒に送られる場合を 1 つも作れなかった(試験の前提が崩れた)");
     }
 
+    /// **The title of a table stays with the table's first row.** A title alone at the foot of
+    /// a page goes to the next page with the row (the title paragraph is kept with the next).
+    #[test]
+    fn the_title_of_a_table_is_never_left_alone_at_the_foot_of_a_page() {
+        let run = |t: &str| kumihan::Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() };
+        let mut moved = 0;
+        for n in 20..70 {
+            let mut d = kumihan::Document::plain(&vec!["line"; n].join("\n"));
+            let cell = kumihan::Cellbox {
+                paragraphs: vec![kumihan::Paragraph { runs: vec![run("row one")], ..Default::default() },
+                                 kumihan::Paragraph { runs: vec![run("row two")], ..Default::default() }],
+                ..Default::default()
+            };
+            d.blocks.push(kumihan::Block::Table(kumihan::Table {
+                col_mm: vec![],
+                title: Some("TableTitle".into()),
+                rows: vec![vec![cell]],
+                ..Default::default()
+            }));
+            let laid = layout_doc(&d, &DocOpts::default(), &[]).expect("composes");
+            let pn = paginate_full(&laid.sheet, Paper::from_page(&laid.page));
+            let s = &laid.sheet;
+            let text = |l: &kumihan::Line| l.cells.iter().map(|c| c.ch).collect::<String>();
+            let ti = s.lines.iter().position(|l| text(l) == "TableTitle").expect("the title is drawn");
+            let ri = s.lines.iter().position(|l| text(l) == "row one").unwrap();
+            assert_eq!(pn.pages[ti], pn.pages[ri], "{n} lines: the title is on another page than the first row");
+            if pn.pages[ti] >= 2 && pn.pages[ti - 1] != pn.pages[ti] {
+                moved += 1;
+            }
+        }
+        assert!(moved > 0, "no case where the title starts a page");
+    }
+
     /// **紙の外へ字が出ないか。** 節で紙が変わるとき、文書の紙(最後の節)で
     /// 裏返すと、向きの違うページで字が紙からはみ出す(縦297と横210で87mmずれる)。
     /// ページの大きさだけを見る試験では通ってしまうので、**中身の座標**を見る

@@ -2813,3 +2813,16 @@ fn a_filled_external_table_is_written_as_an_ordinary_table() {
     assert_eq!(text(&t.rows[3][0]), "品2");
     assert_eq!(text(&t.rows[4][0]), "全 10 行のうち 3 行を表示しています");
 }
+
+/// The title of a table is written as a paragraph just before the table
+#[test]
+fn the_title_of_a_table_is_written_as_a_paragraph_before_it() {
+    let d = kumihan::adoc::parse("前です。\n\n.売上\n|===\n|あ |い\n\n|う |え\n|===\n\n後です。\n").unwrap();
+    let bytes = super::write_bytes(&d).expect("write").0;
+    let (back, _) = super::read(std::io::Cursor::new(&bytes)).expect("reads");
+    let kinds: Vec<String> = back.blocks.iter().map(|b| match b {
+        kumihan::Block::Para(p) => p.runs.iter().map(|r| r.text.as_str()).collect(),
+        kumihan::Block::Table(_) => "<table>".to_string(),
+    }).collect();
+    assert_eq!(kinds, ["前です。", "売上", "<table>", "後です。"]);
+}

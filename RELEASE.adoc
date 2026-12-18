@@ -32,6 +32,10 @@ The engine release after 0.13.2, out together with the app 0.1.0-alpha.15.
   Saving as adoc writes the line again; saving as docx or odt writes the shown
   rows as an ordinary table. Only a file in the document's folder or under it is
   read. Before, the line was a paragraph of text.
+* The title of a table (a line such as `.売上` just before `|===` or `table::`)
+  is shown above the table on the pages and in the PDF, kept on the page of the
+  table's first row. Saving as docx or odt writes it as a paragraph just before
+  the table. Before, the title was lost.
 * Saving a document as adoc writes a paragraph whose formatting changes more
   than 1,000 times as its text only, and raises a `UserWarning`. A table with
   more than 180 rows is written as it is, with a `UserWarning`. docx and odt
