@@ -82,8 +82,11 @@ jobs:
           printf '%s\n' "$KEY" | gpg --batch --import
           packaging/make-apt-repo.sh debs site
           rm -rf "$GNUPGHOME"
-          # Check what apt will check
-          gpgv --keyring <(gpg --dearmor < site/apt/aiseed-office.asc) \
+          # Check what apt will check. gpgv needs the keyring as a real file:
+          # with <(...) it reports "no public key" even for the right key
+          # (the first run of this job failed that way, 2026-12-18)
+          gpg --dearmor < site/apt/aiseed-office.asc > "$RUNNER_TEMP/aiseed-office.gpg"
+          gpgv --keyring "$RUNNER_TEMP/aiseed-office.gpg" \
                site/apt/dists/stable/InRelease 2>&1 || {
             echo "::error::InRelease does not verify with the committed public key"; exit 1; }
       - uses: actions/configure-pages@v5
