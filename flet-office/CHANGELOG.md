@@ -2,6 +2,14 @@
 
 日本語: [CHANGELOG.ja.md](https://github.com/aiseed-dev/office/blob/main/flet-office/CHANGELOG.ja.md)
 
+## 0.3.0a1
+
+Released together with officework 0.14.0, and it needs officework 0.14 or later. The code of the package is the same as in 0.2.0a2; what changes comes from the engine.
+
+- A document whose font the machine replaces is drawn in the font the engine laid it out in. With officework 0.13 the engine's list named another font file when the layout had marked the font's name (half-width letters, bold), and every line was drawn about one point too high. A form in MS Mincho, laid out in Ume Mincho, differed from the engine's own picture in 3.65% of the pixels, and differs in 0.90% now. This was the known problem of 0.2.0a2.
+- A sheet that holds a large table (`ws.write_df(df, large_table=True)` in officework 0.14) is shown by `Sheet` as its printed pages, like any other sheet. A table of 280 rows saved as `.sheet.adoc` with its Parquet file was shown: 8 pages, and the first two differ from the engine's picture in 0.52% and 0.71% of the pixels.
+- Checked on Debian 13 in the window of Flet 1.1.0 with the engine built from the source of 0.14.0: 4 documents and 3 workbooks of government offices compared with the engine's picture (0.17% to 0.90% of the pixels), and steps 1 to 5 of the workshop with real clicks and keys.
+
 ## 0.2.0a2
 
 It needs officework 0.13 or later, as before. It was checked with officework 0.13.2.

@@ -60,7 +60,7 @@ Nothing chooses between them by the window: the program imports the one it needs
 pip install flet-office
 ----
 
-This also installs `officework` (0.13 or later) and `flet` (1.0 or later, below 2).
+This also installs `officework` (0.14 or later) and `flet` (1.0 or later, below 2).
 
 Pillow is optional.
 It is used for one thing: a picture that is stretched over a shape is cut to the shape's box.
