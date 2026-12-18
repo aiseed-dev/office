@@ -30,6 +30,7 @@ hunspell が macOS・Chrome・Adobe に入れたのは、もっと緩い免許�
 | **cfb / aes / sha1**(crate) | MIT / Apache-2.0 | `ooxml` の依存。docx の暗号化(ECMA-376 Standard)に使う |
 | **encoding_rs**(crate) | MIT / Apache-2.0 | `writer` の依存。CP932 の HTML を読むのに使う |
 | **Material Icons**(Google。Flutter の `MaterialIcons-Regular.otf`) | CC BY 4.0(`fletview/fonts/MaterialIcons_LICENSE.txt`) | `fletview/fonts/`。Flet のプログラムのアイコンを描くのに使う |
+| **Mozc の辞書**(google/mozc、`src/data/dictionary_oss`、コミット 63b631a4)。IPAdic(2.7.0)と沖縄辞書の人名・地名などを含む | Mozc の BSD の免許(下の `LICENSE`)、IPAdic の使用許諾、沖縄辞書の使用許諾。全文は `office-yomi-gen` が `LICENSE-mozc-dictionary.txt` に書き、辞書のファイルの中にも入れる | 追加で入れる部品 `officework-yomi.bin`(読みの辞書。リポジトリーには入れない)。ふりがなの読みを作るのに使う |
 | **GridCraft** の関数(ArtCraft Team と GridCraft の貢献者。`storytold/gridcraft`、コミット 11a5711) | MIT または Apache-2.0(MIT で受け取る。全文は下の節) | `book/src/calc/gc/` と `book/src/xlfn.rs`(xlsx で接頭辞 `_xlfn.` を付ける関数の名前の一覧)。回帰・検定・行列・債券の関数(LINEST・T.TEST・MMULT・PRICE など)の計算のコードと、その試験 |
 
 Apache-2.0 は GPLv3 系へ一方向に両立するので、AGPL-3.0 の本体に取り込める

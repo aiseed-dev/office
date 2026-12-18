@@ -507,7 +507,7 @@ pub(crate) mod menu_run_tests {
         });
     }
 
-    /// Furigana comes from the MeCab dictionary and nothing leaves the machine.
+    /// Furigana comes from the reading dictionary and nothing leaves the machine.
     /// A machine without the dictionary skips this test.
     #[gpui::test]
     fn furigana_works_from_the_dictionary_without_a_target(cx: &mut gpui::TestAppContext) {
@@ -1144,7 +1144,7 @@ mod footnote_undo_tests {
     }
 
     /// Furigana from the dictionary is one undo step (the readings are given here, so the
-    /// test does not need MeCab).
+    /// test does not need the reading dictionary).
     #[gpui::test]
     fn furigana_from_the_dictionary_undoes_in_one_step(cx: &mut gpui::TestAppContext) {
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
@@ -1415,7 +1415,7 @@ mod undo_coverage_tests {
     fn do_not_press(id: &str) -> bool {
         // 窓を開ける物(試験では返ってこない)。理由は menu_run_tests と同じ
         super::menu_run_tests::DIALOG.contains(&id)
-            // Runs an outside program (MeCab), so its result depends on the machine; see
+            // Needs the reading dictionary file, so its result depends on the machine; see
             // `furigana_works_from_the_dictionary_without_a_target`
             || id == "ai-furigana"
             // 外の世界に出る物

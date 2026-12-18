@@ -3084,7 +3084,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("no_trusted_folders", "Nenhuma pasta é confiável."),
     ("remove_trust", "Remover confiança"),
     ("trust_removed", "Confiança removida: {}"),
-    ("furigana_needs_mecab", "O furigana precisa do MeCab neste computador."),
+    ("furigana_needs_dictionary", "O furigana precisa do dicionário de leituras (officework-yomi), que não está instalado neste computador."),
     ("table_file_read_only", "Esta tabela é lida do arquivo {}. Ela não pode ser editada aqui. Altere os dados na planilha ou em Python."),
     ("adoc_paragraphs_text_only", "{} parágrafo(s) mudam a formatação mais de {} vezes, por isso foram gravados somente como texto. Um docx ou odt mantém a formatação."),
     ("adoc_long_tables", "Tabelas com mais de {} linhas foram gravadas como estão: {}."),

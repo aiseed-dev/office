@@ -2676,7 +2676,7 @@ impl Writer {
         out
     }
 
-    /// Puts furigana from the MeCab dictionary on the selection (on the whole
+    /// Puts furigana from the reading dictionary on the selection (on the whole
     /// body when nothing is selected). Returns false when the dictionary is
     /// not available.
     ///

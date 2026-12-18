@@ -3237,7 +3237,7 @@
  "no_trusted_folders": "没有已信任的文件夹。",
  "remove_trust": "取消信任",
  "trust_removed": "已取消信任: {}",
- "furigana_needs_mecab": "添加注音需要在此电脑上安装 MeCab。",
+ "furigana_needs_dictionary": "添加注音需要读音词典(officework-yomi),此电脑上尚未安装。",
  "table_file_read_only": "此表格读取自文件 {}。无法在此处编辑。请在电子表格或 Python 中修改其数据。",
  "adoc_paragraphs_text_only": "有 {} 个段落的格式变化超过 {} 次，因此只写入了文字。docx 和 odt 会保留格式。",
  "adoc_long_tables": "超过 {} 行的表格已按原样写入：{}。",

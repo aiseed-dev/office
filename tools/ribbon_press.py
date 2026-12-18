@@ -92,7 +92,7 @@ def ribbon_ids(pane):
 
 
 # 押さない物: ファイルの小窓を開く・外のアプリを起動する・ファイルを作る・
-# MeCab が要る・アプリを終える。押すと点検が止まるか、後片付けが要る
+# 読みの辞書が要る・アプリを終える。押すと点検が止まるか、後片付けが要る
 SKIP = {
     "open", "save", "saveas", "print", "pdf", "quit", "close", "new", "blankpage",
     "insimage", "insertimage", "text-from-file", "py-new", "py-edit", "py-line",

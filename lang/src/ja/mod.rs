@@ -2,7 +2,7 @@
 //! 以外 for 意外, because both are valid words. What can be checked without a
 //! model is checked by lists and rules: notation variants (`notation`),
 //! repeated expressions (`wording`) and okurigana (`okurigana`). Furigana
-//! candidates come from the MeCab dictionary (`dict`).
+//! candidates come from the Mozc reading dictionary (`dict`, `yomi`).
 
 pub mod aozora;
 pub mod dict;
@@ -10,6 +10,7 @@ pub mod furigana;
 pub mod notation;
 pub mod okurigana;
 pub mod wording;
+pub mod yomi;
 
 use crate::{Language, Target};
 

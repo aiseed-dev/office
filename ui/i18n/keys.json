@@ -12924,7 +12924,7 @@
   "kind": "msg"
  },
  {
-  "key": "furigana_needs_mecab",
+  "key": "furigana_needs_dictionary",
   "kind": "msg"
  },
  {

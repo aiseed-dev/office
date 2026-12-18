@@ -236,6 +236,19 @@ DISPLAY=:7 VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json \
   python3 tools/writer_sweep.py
 ----
 
+== 読みの辞書(officework-yomi.bin)
+
+ふりがなの読みは、Mozc の辞書(`dictionary_oss`)から作る 1 つのファイルで調べます。ファイルはリポジトリーに入れません(約 40MB)。作り方:
+
+----
+cargo run --release -p lang --bin office-yomi-gen -- \
+  <dictionary_oss のフォルダー> <出力のフォルダー> [Mozc のコミット]
+----
+
+出力のフォルダーに `officework-yomi.bin` と、一緒に配る免許の文 `LICENSE-mozc-dictionary.txt` ができます。免許の文はファイルの中にも入っています。この PC の元の辞書は `/mnt/hdd2/officework/mozc/63b631a4…/dictionary_oss/` で、できたファイルは `/mnt/hdd2/officework/mozc/out/` にあります。
+
+ファイルを探す順は、環境変数 `OFFICEWORK_YOMI`(ファイルかフォルダー)、実行ファイルの隣と `../share/officework/yomi/`、`/usr/share/officework/yomi/`、`~/.local/share/officework/yomi/` です。見つからないときは、ふりがなのボタンと `officework.yomi` が、辞書が無いと知らせます。コードは `lang/src/ja/yomi.rs`(ファイルの形式と探索)と `lang/src/ja/dict.rs`(ふりがなの候補)です。`office-yomi` コマンドは、1 行ずつ読みを返します(`--parts` で単語に区切って出します)。
+
 == 作業の作法
 
 * push は発注者がします。コミットまで

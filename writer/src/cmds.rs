@@ -1600,7 +1600,7 @@ impl Writer {
             }
             "ai-furigana" => {
                 if !self.furigana_by_dict() {
-                    self.status = ui::t!("furigana_needs_mecab").into();
+                    self.status = ui::t!("furigana_needs_dictionary").into();
                 }
             }
             // 表示(本家の表示タブ)。見え方だけを変える — 文書は変わらない

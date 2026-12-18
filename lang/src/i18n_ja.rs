@@ -3084,7 +3084,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("no_trusted_folders", "信用したフォルダーはありません。"),
     ("remove_trust", "信用を外す"),
     ("trust_removed", "信用を外しました: {}"),
-    ("furigana_needs_mecab", "ふりがなを付けるには、この PC に MeCab が必要です。"),
+    ("furigana_needs_dictionary", "ふりがなを付けるには、読みの辞書(officework-yomi)が必要です。この PC には入っていません。"),
     ("table_file_read_only", "この表はファイル {} から読んでいます。ここでは変更できません。データは表計算か Python で変えてください。"),
     ("adoc_paragraphs_text_only", "{} 個の段落は、書式が変わる回数が {} 回を超えているので、文字だけを書きました。docx と odt には書式も書きます。"),
     ("adoc_long_tables", "{} 行を超える表も、そのまま書きました: {}。"),

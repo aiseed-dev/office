@@ -8,13 +8,15 @@ It is in the Home tab.
 
 It adds furigana (ruby) to the selected kanji.
 
-It looks the words up in the MeCab dictionary on this computer.
-If a word has more than one reading, it chooses one from the text around it.
+It splits the text into words and reads each one with the reading dictionary (the Mozc dictionary, the file `officework-yomi.bin`), as Mozc's reconversion does.
+If a word has more than one reading, it chooses one from the text around it. Kana before and after the kanji (the お of お金, the む of 読む) get no ruby.
 
 What is inserted is not ordinary text but *ruby formatting*.
 In the body text it appears as `ruby:漢字[かんじ]`, and in docx it stays as Word ruby.
 
-If MeCab is not installed on this computer, it adds nothing and says so in the status bar.
+If the reading dictionary is not installed on this computer, it adds nothing and says so in the status bar. A kanji that the dictionary does not know gets no ruby.
+
+The dictionary is an add-on: the app works without it. Put the file in `~/.local/share/officework/yomi/` (or in the folder named by the environment variable `OFFICEWORK_YOMI`).
 
 == Dialog
 

@@ -3084,7 +3084,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("no_trusted_folders", "신뢰한 폴더가 없습니다."),
     ("remove_trust", "신뢰 해제"),
     ("trust_removed", "신뢰를 해제했습니다: {}"),
-    ("furigana_needs_mecab", "후리가나를 달려면 이 PC에 MeCab이 필요합니다."),
+    ("furigana_needs_dictionary", "후리가나를 달려면 읽기 사전(officework-yomi)이 필요합니다. 이 PC에는 설치되어 있지 않습니다."),
     ("table_file_read_only", "이 표는 파일 {}에서 읽은 것입니다. 여기에서는 편집할 수 없습니다. 데이터는 스프레드시트나 Python에서 바꾸세요."),
     ("adoc_paragraphs_text_only", "{}개 단락은 서식이 {}번을 넘게 바뀌므로 글자만 기록했습니다. docx와 odt에는 서식도 기록합니다."),
     ("adoc_long_tables", "{}행을 넘는 표도 그대로 기록했습니다: {}."),

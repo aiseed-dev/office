@@ -1,0 +1,785 @@
+//! Reverse conversion: from a text with kanji to its reading.
+//!
+//! The dictionary is the Mozc open source dictionary (`dictionary_oss`), turned
+//! into one file by `office-yomi-gen` (see [`build`]). A Viterbi search over the
+//! words found at each position of the text picks the cheapest path, with the
+//! word costs and the connection costs of Mozc. This is the reverse of Mozc's
+//! conversion, so it gets the same words and the same readings Mozc would have
+//! typed them with.
+//!
+//! File layout (all numbers little endian):
+//!
+//! ```text
+//! header (64 bytes)
+//!   0  magic "OWYOMI01"
+//!   8  u32 n_surf      number of surfaces
+//!  12  u32 n_conn      size of the connection matrix (ids 0..n_conn)
+//!  16  u32 max_chars   longest surface, in characters
+//!  20  u16 id_noun     id used for unknown words (general noun)
+//!  22  u16 id_symbol   id used for symbols and ASCII runs
+//!  24  u32 off_index   u32[n_surf]: offset of each record, in order of surface
+//!  28  u32 off_records
+//!  32  u32 off_pool    reading pool
+//!  36  u32 off_matrix  run length coded matrix
+//!  40  u32 off_meta    UTF-8 text: where the data came from
+//!  44  u32 len_meta
+//! record: u8 surface_len, surface (UTF-8), u8 n, n * entry
+//! entry : u32 reading (offset in the pool, or 0xFFFFFFFF for "the surface in
+//!         hiragana"), u16 left id, u16 right id, u16 cost
+//! pool  : u8 len, bytes (hiragana in one byte, see `pack_reading`)
+//! matrix: for each row, runs of (u16 value, LEB128 length) that add up to n_conn
+//! ```
+//!
+//! The surfaces are sorted by their UTF-8 bytes, so all words that start with
+//! the text at a position form one range that gets narrower with each character.
+
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+pub const MAGIC: &[u8; 8] = b"OWYOMI01";
+pub const FILE_NAME: &str = "officework-yomi.bin";
+const NO_POOL: u32 = 0xFFFF_FFFF;
+const HEADER: usize = 64;
+const ENTRY: usize = 10;
+
+/// Cost of one unknown kana or symbol. Higher than the usual word, so that a
+/// known word wins over a run of unknown characters.
+const COST_UNKNOWN_KANA: i32 = 7000;
+const COST_UNKNOWN_SYMBOL: i32 = 3000;
+/// An unknown kanji. Very high: any known word with a reading wins over it.
+const COST_UNKNOWN_KANJI: i32 = 30000;
+
+/// One piece of the answer. `reading` is in hiragana. For a kanji that no word
+/// covers, `known` is false and `reading` is empty.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Part {
+    pub range: Range<usize>,
+    pub reading: String,
+    pub known: bool,
+}
+
+/// One dictionary entry of a surface.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    pub reading: String,
+    pub left: u16,
+    pub right: u16,
+    pub cost: u16,
+}
+
+pub struct Yomi {
+    data: Vec<u8>,
+    conn: Vec<u16>,
+    n_surf: usize,
+    n_conn: usize,
+    max_chars: usize,
+    id_noun: u16,
+    id_symbol: u16,
+    off_index: usize,
+    off_pool: usize,
+    meta: String,
+}
+
+fn u32_at(d: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes([d[at], d[at + 1], d[at + 2], d[at + 3]])
+}
+
+fn u16_at(d: &[u8], at: usize) -> u16 {
+    u16::from_le_bytes([d[at], d[at + 1]])
+}
+
+/// Katakana to hiragana. Anything else stays.
+pub fn kata_to_hira(s: &str) -> String {
+    s.chars()
+        .map(|c| {
+            let o = c as u32;
+            if (0x30A1..=0x30F6).contains(&o) {
+                char::from_u32(o - 0x60).unwrap_or(c)
+            } else {
+                c
+            }
+        })
+        .collect()
+}
+
+fn is_kana(c: char) -> bool {
+    let o = c as u32;
+    (0x3041..=0x3096).contains(&o) || (0x30A1..=0x30FA).contains(&o) || o == 0x30FC || o == 0x309D || o == 0x309E || o == 0x30FD || o == 0x30FE
+}
+
+fn is_kanji(c: char) -> bool {
+    let o = c as u32;
+    (0x4E00..=0x9FFF).contains(&o)
+        || (0x3400..=0x4DBF).contains(&o)
+        || (0xF900..=0xFAFF).contains(&o)
+        || (0x20000..=0x2FFFF).contains(&o)
+        || o == 0x3005
+        || o == 0x3007
+}
+
+fn is_ascii_word(c: char) -> bool {
+    c.is_ascii_alphanumeric()
+}
+
+/// Reading bytes: hiragana take one byte (1..=0x56), ー one byte (0x57),
+/// ASCII `0x80 | c`, anything else `0xFF` and the code point in three bytes.
+pub fn pack_reading(s: &str, out: &mut Vec<u8>) {
+    for c in s.chars() {
+        let o = c as u32;
+        if (0x3041..=0x3096).contains(&o) {
+            out.push((o - 0x3041 + 1) as u8);
+        } else if o == 0x30FC {
+            out.push(0x57);
+        } else if o < 0x80 {
+            out.push(0x80 | o as u8);
+        } else {
+            out.push(0xFF);
+            out.extend_from_slice(&[(o >> 16) as u8, (o >> 8) as u8, o as u8]);
+        }
+    }
+}
+
+fn unpack_reading(b: &[u8]) -> String {
+    let mut s = String::with_capacity(b.len() * 3);
+    let mut i = 0;
+    while i < b.len() {
+        let x = b[i];
+        i += 1;
+        match x {
+            1..=0x56 => s.push(char::from_u32(0x3041 + x as u32 - 1).unwrap_or('?')),
+            0x57 => s.push('ー'),
+            0xFF if i + 3 <= b.len() => {
+                let o = ((b[i] as u32) << 16) | ((b[i + 1] as u32) << 8) | b[i + 2] as u32;
+                s.push(char::from_u32(o).unwrap_or('?'));
+                i += 3;
+            }
+            0x80..=0xFE => s.push((x & 0x7F) as char),
+            _ => {}
+        }
+    }
+    s
+}
+
+impl Yomi {
+    /// Reads the file at `path`.
+    pub fn open(path: &Path) -> Result<Yomi, String> {
+        let data = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        Yomi::from_bytes(data)
+    }
+
+    pub fn from_bytes(data: Vec<u8>) -> Result<Yomi, String> {
+        if data.len() < HEADER || &data[..8] != MAGIC {
+            return Err("not a reading dictionary file".into());
+        }
+        let n_surf = u32_at(&data, 8) as usize;
+        let n_conn = u32_at(&data, 12) as usize;
+        let max_chars = u32_at(&data, 16) as usize;
+        let id_noun = u16_at(&data, 20);
+        let id_symbol = u16_at(&data, 22);
+        let off_index = u32_at(&data, 24) as usize;
+        let off_pool = u32_at(&data, 32) as usize;
+        let off_matrix = u32_at(&data, 36) as usize;
+        let off_meta = u32_at(&data, 40) as usize;
+        let len_meta = u32_at(&data, 44) as usize;
+        if n_conn == 0 || off_index + 4 * n_surf > data.len() || off_pool > data.len() || off_matrix > data.len() || off_meta + len_meta > data.len() {
+            return Err("the reading dictionary file is cut short".into());
+        }
+        let conn = decode_matrix(&data[off_matrix..], n_conn)?;
+        let meta = String::from_utf8_lossy(&data[off_meta..off_meta + len_meta]).into_owned();
+        Ok(Yomi { data, conn, n_surf, n_conn, max_chars, id_noun, id_symbol, off_index, off_pool, meta })
+    }
+
+    /// Where the data came from (the Mozc commit and the licences).
+    pub fn meta(&self) -> &str {
+        &self.meta
+    }
+
+    fn record(&self, i: usize) -> usize {
+        u32_at(&self.data, self.off_index + 4 * i) as usize
+    }
+
+    fn surface_of(&self, i: usize) -> &[u8] {
+        let r = self.record(i);
+        let n = self.data[r] as usize;
+        &self.data[r + 1..r + 1 + n]
+    }
+
+    fn cost_conn(&self, prev_right: u16, next_left: u16) -> i32 {
+        let (r, l) = (prev_right as usize, next_left as usize);
+        if r < self.n_conn && l < self.n_conn {
+            self.conn[r * self.n_conn + l] as i32
+        } else {
+            0
+        }
+    }
+
+    /// The range of surfaces (indexes) between `lo` and `hi` that start with `p`.
+    fn narrow(&self, lo: usize, hi: usize, p: &[u8]) -> (usize, usize) {
+        let starts = |s: &[u8]| -> std::cmp::Ordering {
+            // Compare the surface cut to the length of `p` with `p`
+            let k = s.len().min(p.len());
+            s[..k].cmp(&p[..k]).then(if s.len() < p.len() { std::cmp::Ordering::Less } else { std::cmp::Ordering::Equal })
+        };
+        let (mut a, mut b) = (lo, hi);
+        while a < b {
+            let m = (a + b) / 2;
+            if starts(self.surface_of(m)) == std::cmp::Ordering::Less {
+                a = m + 1;
+            } else {
+                b = m;
+            }
+        }
+        let start = a;
+        let (mut a, mut b) = (start, hi);
+        while a < b {
+            let m = (a + b) / 2;
+            if starts(self.surface_of(m)) == std::cmp::Ordering::Greater {
+                b = m;
+            } else {
+                a = m + 1;
+            }
+        }
+        (start, a)
+    }
+
+    fn entries_of(&self, i: usize) -> Vec<(u32, u16, u16, u16)> {
+        let r = self.record(i);
+        let n = self.data[r] as usize;
+        let at = r + 1 + n;
+        let cnt = self.data[at] as usize;
+        (0..cnt)
+            .map(|k| {
+                let e = at + 1 + k * ENTRY;
+                (u32_at(&self.data, e), u16_at(&self.data, e + 4), u16_at(&self.data, e + 6), u16_at(&self.data, e + 8))
+            })
+            .collect()
+    }
+
+    fn reading_of(&self, surface: &str, pool: u32) -> String {
+        if pool == NO_POOL {
+            return kata_to_hira(surface);
+        }
+        let at = self.off_pool + pool as usize;
+        let n = self.data[at] as usize;
+        unpack_reading(&self.data[at + 1..at + 1 + n])
+    }
+
+    /// All entries of one surface, cheapest first.
+    pub fn lookup(&self, surface: &str) -> Vec<Entry> {
+        let (a, b) = self.narrow(0, self.n_surf, surface.as_bytes());
+        for i in a..b {
+            if self.surface_of(i) == surface.as_bytes() {
+                let mut v: Vec<Entry> = self
+                    .entries_of(i)
+                    .into_iter()
+                    .map(|(p, l, r, c)| Entry { reading: self.reading_of(surface, p), left: l, right: r, cost: c })
+                    .collect();
+                v.sort_by_key(|e| e.cost);
+                return v;
+            }
+        }
+        Vec::new()
+    }
+
+    /// Every word that starts at `text[at..]` as (end, surface index).
+    fn words_at(&self, text: &str, at: usize, out: &mut Vec<(usize, usize)>) {
+        out.clear();
+        let (mut lo, mut hi) = (0, self.n_surf);
+        let mut end = at;
+        for (k, c) in text[at..].chars().enumerate() {
+            if k >= self.max_chars {
+                break;
+            }
+            end += c.len_utf8();
+            let (a, b) = self.narrow(lo, hi, &text.as_bytes()[at..end]);
+            if a >= b {
+                break;
+            }
+            if self.surface_of(a) == &text.as_bytes()[at..end] {
+                out.push((end, a));
+            }
+            lo = a;
+            hi = b;
+        }
+    }
+
+    /// The reading of each piece of `text`, in order. The pieces cover the whole text.
+    pub fn parts(&self, text: &str) -> Vec<Part> {
+        struct Node {
+            from: usize,
+            to: usize,
+            left: u16,
+            right: u16,
+            reading: Option<String>,
+            best: i64,
+            back: usize,
+        }
+        const NONE: usize = usize::MAX;
+        let mut nodes: Vec<Node> = Vec::new();
+        // nodes that end at a byte position
+        let mut ending: Vec<Vec<usize>> = vec![Vec::new(); text.len() + 1];
+        // the begin of the text: node 0 is BOS
+        nodes.push(Node { from: 0, to: 0, left: 0, right: 0, reading: Some(String::new()), best: 0, back: NONE });
+        ending[0].push(0);
+        let mut words = Vec::new();
+        let boundaries: Vec<usize> = text.char_indices().map(|(i, _)| i).chain(std::iter::once(text.len())).collect();
+        for &at in &boundaries {
+            if at == text.len() {
+                break;
+            }
+            if ending[at].is_empty() {
+                continue;
+            }
+            let mut cand: Vec<Node> = Vec::new();
+            self.words_at(text, at, &mut words);
+            for &(end, si) in &words {
+                let surf = &text[at..end];
+                for (p, l, r, c) in self.entries_of(si) {
+                    cand.push(Node { from: at, to: end, left: l, right: r, reading: Some(self.reading_of(surf, p)), best: c as i64, back: NONE });
+                }
+            }
+            // unknown words: one kana, one ASCII run, one symbol, one kanji
+            let c = text[at..].chars().next().unwrap_or(' ');
+            let clen = c.len_utf8();
+            if is_kana(c) {
+                let s = &text[at..at + clen];
+                cand.push(Node { from: at, to: at + clen, left: self.id_noun, right: self.id_noun, reading: Some(kata_to_hira(s)), best: COST_UNKNOWN_KANA as i64, back: NONE });
+            } else if is_ascii_word(c) {
+                let mut end = at;
+                for d in text[at..].chars() {
+                    if !is_ascii_word(d) {
+                        break;
+                    }
+                    end += d.len_utf8();
+                }
+                cand.push(Node { from: at, to: end, left: self.id_symbol, right: self.id_symbol, reading: Some(text[at..end].to_string()), best: COST_UNKNOWN_SYMBOL as i64, back: NONE });
+            } else if is_kanji(c) {
+                cand.push(Node { from: at, to: at + clen, left: self.id_noun, right: self.id_noun, reading: None, best: COST_UNKNOWN_KANJI as i64, back: NONE });
+            } else {
+                let s = &text[at..at + clen];
+                cand.push(Node { from: at, to: at + clen, left: self.id_symbol, right: self.id_symbol, reading: Some(s.to_string()), best: COST_UNKNOWN_SYMBOL as i64, back: NONE });
+            }
+            for mut n in cand {
+                let mut best = i64::MAX;
+                let mut back = NONE;
+                for &p in &ending[at] {
+                    let v = nodes[p].best + self.cost_conn(nodes[p].right, n.left) as i64;
+                    if v < best {
+                        best = v;
+                        back = p;
+                    }
+                }
+                n.best += best;
+                n.back = back;
+                let id = nodes.len();
+                ending[n.to].push(id);
+                nodes.push(n);
+            }
+        }
+        // the end: connection to EOS is zero for every node, so the cheapest wins
+        let mut best = i64::MAX;
+        let mut last = NONE;
+        for &p in &ending[text.len()] {
+            if nodes[p].best < best {
+                best = nodes[p].best;
+                last = p;
+            }
+        }
+        let mut out = Vec::new();
+        let mut cur = last;
+        while cur != NONE && cur != 0 {
+            let n = &nodes[cur];
+            let known = n.reading.is_some();
+            out.push(Part { range: n.from..n.to, reading: n.reading.clone().unwrap_or_default(), known });
+            cur = n.back;
+        }
+        out.reverse();
+        // join neighbours that are both unknown kanji into one piece
+        let mut joined: Vec<Part> = Vec::new();
+        for p in out {
+            match joined.last_mut() {
+                Some(q) if !q.known && !p.known => q.range.end = p.range.end,
+                _ => joined.push(p),
+            }
+        }
+        joined
+    }
+
+    /// The size of the file in bytes.
+    pub fn size(&self) -> usize {
+        self.data.len()
+    }
+}
+
+fn decode_matrix(b: &[u8], n: usize) -> Result<Vec<u16>, String> {
+    let mut v = Vec::with_capacity(n * n);
+    let mut i = 0;
+    while v.len() < n * n {
+        if i + 3 > b.len() {
+            return Err("the connection matrix is cut short".into());
+        }
+        let val = u16_at(b, i);
+        i += 2;
+        let mut len = 0usize;
+        let mut shift = 0;
+        loop {
+            let x = *b.get(i).ok_or("the connection matrix is cut short")?;
+            i += 1;
+            len |= ((x & 0x7F) as usize) << shift;
+            shift += 7;
+            if x & 0x80 == 0 {
+                break;
+            }
+        }
+        if v.len() + len > n * n {
+            return Err("the connection matrix is broken".into());
+        }
+        v.resize(v.len() + len, val);
+    }
+    Ok(v)
+}
+
+/// Building the file. Used by `office-yomi-gen` and by the tests.
+pub mod build {
+    use super::*;
+    use std::collections::HashMap;
+
+    pub struct Builder {
+        /// surface -> entries (reading, left, right, cost)
+        words: HashMap<String, Vec<(String, u16, u16, u16)>>,
+    }
+
+    impl Default for Builder {
+        fn default() -> Self {
+            Builder::new()
+        }
+    }
+
+    impl Builder {
+        pub fn new() -> Builder {
+            Builder { words: HashMap::new() }
+        }
+
+        pub fn add(&mut self, reading: &str, left: u16, right: u16, cost: u16, surface: &str) {
+            // Surfaces of ASCII letters and digits only are read as themselves
+            if surface.is_empty() || surface.is_ascii() {
+                return;
+            }
+            self.words.entry(surface.to_string()).or_default().push((reading.to_string(), left, right, cost));
+        }
+
+        /// `matrix` has `n * n` costs, row = right id of the word before, column =
+        /// left id of the word after.
+        pub fn finish(self, matrix: &[u16], n: usize, id_noun: u16, id_symbol: u16, meta: &str) -> Result<Vec<u8>, String> {
+            if matrix.len() != n * n {
+                return Err("the connection matrix has the wrong size".into());
+            }
+            let mut keys: Vec<&String> = self.words.keys().collect();
+            keys.sort_by(|a, b| a.as_bytes().cmp(b.as_bytes()));
+            let mut max_chars = 1;
+            let mut pool: Vec<u8> = vec![0]; // offset 0 is never used
+            let mut pool_at: HashMap<Vec<u8>, u32> = HashMap::new();
+            let mut records: Vec<u8> = Vec::new();
+            let mut index: Vec<u32> = Vec::with_capacity(keys.len());
+            for k in &keys {
+                if k.len() > 255 {
+                    return Err(format!("a surface is too long: {k}"));
+                }
+                max_chars = max_chars.max(k.chars().count());
+                index.push(records.len() as u32);
+                let mut es = self.words[*k].clone();
+                es.sort_by_key(|e| e.3);
+                es.dedup();
+                es.truncate(255);
+                records.push(k.len() as u8);
+                records.extend_from_slice(k.as_bytes());
+                records.push(es.len() as u8);
+                let own = kata_to_hira(k);
+                for (reading, l, r, c) in &es {
+                    let off = if *reading == own {
+                        NO_POOL
+                    } else {
+                        let mut packed = Vec::new();
+                        pack_reading(reading, &mut packed);
+                        if packed.len() > 255 {
+                            return Err(format!("a reading is too long: {reading}"));
+                        }
+                        *pool_at.entry(packed.clone()).or_insert_with(|| {
+                            let at = pool.len() as u32;
+                            pool.push(packed.len() as u8);
+                            pool.extend_from_slice(&packed);
+                            at
+                        })
+                    };
+                    records.extend_from_slice(&off.to_le_bytes());
+                    records.extend_from_slice(&l.to_le_bytes());
+                    records.extend_from_slice(&r.to_le_bytes());
+                    records.extend_from_slice(&c.to_le_bytes());
+                }
+            }
+            let mut mat: Vec<u8> = Vec::new();
+            for row in matrix.chunks(n.max(1)) {
+                let mut i = 0;
+                while i < row.len() {
+                    let mut j = i + 1;
+                    while j < row.len() && row[j] == row[i] {
+                        j += 1;
+                    }
+                    mat.extend_from_slice(&row[i].to_le_bytes());
+                    let mut len = j - i;
+                    loop {
+                        let b = (len & 0x7F) as u8;
+                        len >>= 7;
+                        if len == 0 {
+                            mat.push(b);
+                            break;
+                        }
+                        mat.push(b | 0x80);
+                    }
+                    i = j;
+                }
+            }
+            let off_index = HEADER;
+            let off_records = off_index + 4 * index.len();
+            let off_pool = off_records + records.len();
+            let off_matrix = off_pool + pool.len();
+            let off_meta = off_matrix + mat.len();
+            let mut out = Vec::with_capacity(off_meta + meta.len());
+            out.extend_from_slice(MAGIC);
+            for v in [keys.len() as u32, n as u32, max_chars as u32] {
+                out.extend_from_slice(&v.to_le_bytes());
+            }
+            out.extend_from_slice(&id_noun.to_le_bytes());
+            out.extend_from_slice(&id_symbol.to_le_bytes());
+            for v in [off_index as u32, off_records as u32, off_pool as u32, off_matrix as u32, off_meta as u32, meta.len() as u32] {
+                out.extend_from_slice(&v.to_le_bytes());
+            }
+            out.resize(HEADER, 0);
+            // The index holds offsets inside the records section; make them absolute
+            for v in &index {
+                out.extend_from_slice(&(v + off_records as u32).to_le_bytes());
+            }
+            out.extend_from_slice(&records);
+            out.extend_from_slice(&pool);
+            out.extend_from_slice(&mat);
+            out.extend_from_slice(meta.as_bytes());
+            Ok(out)
+        }
+    }
+
+    /// Reads a Mozc `dictionary_oss` folder and returns the file. `meta` goes into the file.
+    pub fn from_mozc_dir(dir: &Path, meta: &str) -> Result<Vec<u8>, String> {
+        let err = |p: &Path, e: std::io::Error| format!("{}: {e}", p.display());
+        let mut b = Builder::new();
+        for i in 0..10 {
+            let p = dir.join(format!("dictionary{i:02}.txt"));
+            let text = std::fs::read_to_string(&p).map_err(|e| err(&p, e))?;
+            for line in text.lines() {
+                let f: Vec<&str> = line.split('\t').collect();
+                // A sixth field marks a spelling correction: not a reading
+                if f.len() != 5 {
+                    continue;
+                }
+                let (Ok(l), Ok(r), Ok(c)) = (f[1].parse::<u16>(), f[2].parse::<u16>(), f[3].parse::<u32>()) else { continue };
+                b.add(f[0], l, r, c.min(u16::MAX as u32) as u16, f[4]);
+            }
+        }
+        let p = dir.join("connection_single_column.txt");
+        let text = std::fs::read_to_string(&p).map_err(|e| err(&p, e))?;
+        let mut lines = text.lines();
+        let n: usize = lines.next().and_then(|s| s.trim().parse().ok()).ok_or("the matrix size is missing")?;
+        let matrix: Vec<u16> = lines.map(|s| s.trim().parse::<i32>().unwrap_or(0).clamp(0, u16::MAX as i32) as u16).collect();
+        let p = dir.join("id.def");
+        let defs = std::fs::read_to_string(&p).map_err(|e| err(&p, e))?;
+        let find = |pos: &str| -> Result<u16, String> {
+            defs.lines()
+                .find_map(|l| l.split_once(' ').filter(|(_, r)| *r == pos).and_then(|(i, _)| i.parse().ok()))
+                .ok_or(format!("id.def has no {pos}"))
+        };
+        let noun = find("名詞,一般,*,*,*,*,*")?;
+        let symbol = find("記号,一般,*,*,*,*,*")?;
+        b.finish(&matrix, n, noun, symbol, meta)
+    }
+}
+
+/// Where the dictionary file is looked for, in order.
+pub fn search_paths() -> Vec<PathBuf> {
+    let mut v = Vec::new();
+    if let Ok(p) = std::env::var("OFFICEWORK_YOMI") {
+        if !p.is_empty() {
+            let p = PathBuf::from(p);
+            v.push(if p.is_dir() { p.join(FILE_NAME) } else { p });
+        }
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(d) = exe.parent() {
+            v.push(d.join(FILE_NAME));
+            v.push(d.join("yomi").join(FILE_NAME));
+            // <prefix>/bin/exe and <prefix>/share/officework/yomi/
+            v.push(d.join("../share/officework/yomi").join(FILE_NAME));
+            // Mac app bundle: Contents/MacOS/exe and Contents/Resources/
+            v.push(d.join("../Resources/yomi").join(FILE_NAME));
+        }
+    }
+    v.push(PathBuf::from("/usr/share/officework/yomi").join(FILE_NAME));
+    if let Ok(x) = std::env::var("XDG_DATA_HOME") {
+        if !x.is_empty() {
+            v.push(PathBuf::from(x).join("officework/yomi").join(FILE_NAME));
+        }
+    }
+    if let Ok(h) = std::env::var("HOME") {
+        v.push(PathBuf::from(h).join(".local/share/officework/yomi").join(FILE_NAME));
+    }
+    v
+}
+
+static GLOBAL: OnceLock<Yomi> = OnceLock::new();
+
+/// The installed dictionary, loaded once. `None` if it is not installed. A missing
+/// file is looked for again at the next call, so a file put in place while the
+/// program runs (or `OFFICEWORK_YOMI` set later) is found.
+pub fn global() -> Option<&'static Yomi> {
+    if let Some(y) = GLOBAL.get() {
+        return Some(y);
+    }
+    for p in search_paths() {
+        if p.is_file() {
+            if let Ok(y) = Yomi::open(&p) {
+                return Some(GLOBAL.get_or_init(|| y));
+            }
+        }
+    }
+    None
+}
+
+/// The readings of the pieces of `text`. `None` if the dictionary is not installed.
+pub fn readings(text: &str) -> Option<Vec<Part>> {
+    global().map(|y| y.parts(text))
+}
+
+/// The reading of `text` in hiragana. Kanji that no word covers stay as they are.
+/// `None` if the dictionary is not installed.
+pub fn reading(text: &str) -> Option<String> {
+    let y = global()?;
+    let mut s = String::new();
+    for p in y.parts(text) {
+        if p.known {
+            s.push_str(&p.reading);
+        } else {
+            s.push_str(&text[p.range]);
+        }
+    }
+    Some(s)
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    /// A small dictionary built in the test. Ids: 0 BOS/EOS, 1 noun, 2 particle, 3 symbol.
+    pub(crate) fn tiny() -> Yomi {
+        let mut b = build::Builder::new();
+        // 人気: two readings, にんき is cheaper alone, ひとけ after の-less context
+        b.add("にんき", 1, 1, 3000, "人気");
+        b.add("ひとけ", 1, 1, 4000, "人気");
+        b.add("ひと", 1, 1, 3500, "人");
+        b.add("き", 1, 1, 6000, "気");
+        b.add("ろじ", 1, 1, 3000, "路地");
+        b.add("あるく", 1, 1, 2000, "歩く");
+        b.add("の", 2, 2, 100, "の");
+        b.add("を", 2, 2, 100, "を");
+        b.add("ない", 2, 2, 1500, "ない");
+        b.add("ほうこく", 1, 1, 2500, "報告");
+        b.add("しょ", 1, 1, 4000, "書");
+        b.add("ほうこくしょ", 1, 1, 2800, "報告書");
+        b.add("こーひー", 1, 1, 2000, "コーヒー");
+        let n = 4;
+        let mut m = vec![1000u16; n * n];
+        // Nothing costs to end; a particle cannot start a text
+        for r in 0..n {
+            m[r * n] = 0;
+        }
+        m[2] = 8000;
+        let bytes = b.finish(&m, n, 1, 3, "test").unwrap();
+        Yomi::from_bytes(bytes).unwrap()
+    }
+
+    fn read(y: &Yomi, t: &str) -> String {
+        y.parts(t).iter().map(|p| if p.known { p.reading.clone() } else { t[p.range.clone()].to_string() }).collect()
+    }
+
+    #[test]
+    fn picks_the_cheapest_path() {
+        let y = tiny();
+        assert_eq!(read(&y, "報告書"), "ほうこくしょ");
+        assert_eq!(read(&y, "人気のない路地を歩く"), "にんきのないろじをあるく");
+    }
+
+    #[test]
+    fn kana_ascii_and_symbols_read_as_themselves() {
+        let y = tiny();
+        assert_eq!(read(&y, "ABC123です、"), "ABC123です、");
+        // Katakana is turned into hiragana
+        assert_eq!(read(&y, "テスト"), "てすと");
+        assert_eq!(read(&y, "コーヒー"), "こーひー");
+    }
+
+    #[test]
+    fn unknown_kanji_are_marked() {
+        let y = tiny();
+        let p = y.parts("路地猫");
+        assert_eq!(p.len(), 2);
+        assert!(p[0].known && p[0].reading == "ろじ");
+        assert!(!p[1].known);
+        assert_eq!(p[1].range, "路地".len().."路地猫".len());
+        assert_eq!(p[1].reading, "");
+    }
+
+    #[test]
+    fn parts_cover_the_text_and_use_byte_ranges() {
+        let y = tiny();
+        let t = "人気の路地";
+        let p = y.parts(t);
+        assert_eq!(p.first().unwrap().range.start, 0);
+        assert_eq!(p.last().unwrap().range.end, t.len());
+        for w in p.windows(2) {
+            assert_eq!(w[0].range.end, w[1].range.start);
+        }
+    }
+
+    #[test]
+    fn lookup_lists_the_readings_cheapest_first() {
+        let y = tiny();
+        let e = y.lookup("人気");
+        assert_eq!(e.iter().map(|e| e.reading.as_str()).collect::<Vec<_>>(), vec!["にんき", "ひとけ"]);
+        assert!(y.lookup("無い").is_empty());
+    }
+
+    #[test]
+    fn reading_pack_roundtrip() {
+        for s in ["ひとけ", "こーひー", "あゔぃ", "abc", "あ・い"] {
+            let mut b = Vec::new();
+            pack_reading(s, &mut b);
+            assert_eq!(unpack_reading(&b), s);
+        }
+    }
+
+    #[test]
+    fn broken_files_are_refused() {
+        assert!(Yomi::from_bytes(vec![0; 10]).is_err());
+        let mut v = vec![0u8; 100];
+        v[..8].copy_from_slice(MAGIC);
+        assert!(Yomi::from_bytes(v).is_err());
+    }
+
+    /// With the real dictionary: skipped if it is not installed.
+    #[test]
+    fn real_dictionary_reads_a_sentence() {
+        let Some(_) = global() else {
+            eprintln!("the reading dictionary is not installed: skipped");
+            return;
+        };
+        assert_eq!(reading("日本語を読む").unwrap(), "にほんごをよむ");
+    }
+}
