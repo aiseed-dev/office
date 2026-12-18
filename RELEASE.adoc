@@ -61,7 +61,14 @@ This is the app release after 0.1.0-alpha.14.
   one with Insert > Large table or from the sheet tab menu. Opening a
   `.sheet.adoc` reads its Parquet files and saving writes them. Only the rows
   in view are drawn. Cell formats, merging, borders, comments, formulas and
-  the like are not available; sorting and filtering are not there yet.
+  the like are not available.
+* A large table can be sorted (ascending, descending and the Sort dialog) and
+  filtered (the list of values, number and text conditions, Top 10, above or
+  below average). Sorting always sorts the whole table.
+* On an ordinary sheet, you can now scroll down while a filter is on. Before,
+  the rows were always laid out from row 1 wherever the view was.
+* Reapply in the filter's ▼ panel no longer types the word "reapply" into the
+  cursor cell.
 * Clicking a file in the folder list hands only PDF, pictures, text and CSV
   to the OS. Other kinds are not handed over; the folder holding the file
   opens instead.
