@@ -2,7 +2,7 @@
 
 _日本語版(secondary): link:README.ja.adoc[README.ja.adoc]_
 
-aiseed office is an Office that modernises data and drawing.
+aiseed office is an office suite for Linux, Mac and Windows, with a word processor and a spreadsheet. Its documents and spreadsheets can be read, written and automated with Python on your own computer.
 Its engine is called officework, and the engine also installs on its own from PyPI.
 It was made by Claude distilling and combining published software — Euro-Office, LibreOffice, ONLYOFFICE, Zed, Polars, openpyxl, python-docx.
 It does not compete on the number of features: complex work is left to Python, and to an AI working from outside the app.
@@ -93,7 +93,7 @@ A macro is a `.py` file in the `macros/` folder of the document's folder. Choose
 [source,python]
 ----
 # macros/mark_done.py
-リボン = {"ラベル": "Mark done", "タブ": "マクロ"}
+ribbon = {"label": "Mark done", "tab": "Macros"}
 from officework import calc as xw
 
 r = xw.selection()          # the range selected on screen
@@ -103,7 +103,7 @@ for c in r:                 # cell by cell
 print(f"marked {len(r.value)} rows")
 ----
 
-The `リボン` line makes it a ribbon button; the other ways to run a macro, the macros for documents, and the sandbox are in the link:docs/en/macro-manual.adoc[macro manual]. The Python API is in the link:docs/en/python-manual.adoc[Python manual].
+The `ribbon` line makes it a ribbon button. The keys may also be written in Japanese (`リボン`, `ラベル`, `タブ`, `アイコン`). The other ways to run a macro, the macros for documents, and the sandbox are in the link:docs/en/macro-manual.adoc[macro manual]. The Python API is in the link:docs/en/python-manual.adoc[Python manual].
 
 === A document in a Flet app
 
@@ -134,31 +134,24 @@ To choose between flet-office and editing in the aiseed office window, read link
 * *You can change the look folder by folder, with adoc and formats.* The look of an `.adoc` document comes from a format (a `.toml` in the folder's `書式` folder). A format has a name, and a document chooses it by writing `:書式: notice` at its head. When you change a format, the documents in that folder that use it take the new look. The text does not change, and documents in other folders do not change either.
 * *Every feature works without an internet connection.* The app connects only when you choose to, for a web page or for pictures on the web. It does not check for updates or send usage data.
 
-aiseed office does what Microsoft Office (Word, Excel, PowerPoint and Outlook) does not do, though none of it is hard.
+Most people open Word and Excel files only with Microsoft Office.
+Taking only the data out for another tool, or changing only the look while the text stays, is not easy.
+A document can also carry VBA code. Microsoft now blocks macros in files from the internet by default, but the mechanism of a document that carries code remains.
 
-A Word or Excel file cannot be looked into without Microsoft Office.
-Taking just the data out for another tool, or changing just the look while the text stays, is not easy either.
-A VBA macro runs the moment the file is opened, so opening an invoice .xlsm that arrived by mail and finding a virus running is an accident that still happens today.
+aiseed office makes these things possible. Its first value is Python macros: documents and spreadsheets can be read, written and automated from Python.
 
-aiseed office is an application that makes possible what Microsoft Office cannot do.
-Its first value is Python macros: documents and spreadsheets can be read, written and automated from Python.
-Display and print are built to match Word and Excel, and odt and ods to match LibreOffice. The ODF formats come first; docx and xlsx come next.
-The look of the screens and the way editing works follow Euro-Office. Japanese is supported.
-It runs on Linux, Mac and Windows. On Windows, the document macros that run from inside the app do not run yet.
-The VBA of a macro-enabled file (.docm, .xlsm and so on) is never run. It is kept unchanged only when you save to the same kind of extension.
-All of its code is public (AGPL). People and AI alike can read it and change it freely.
-Data lives in AsciiDoc text files. They can be read without Microsoft Office, and diffs work.
-The look is separated into a format. It can be swapped without touching the text.
-Macros live in .py files. Opening a document never runs them.
-Everything can be driven from Python, and once that is true, asking an AI to automate it is easy.
-This is how aiseed office is becoming an Office that **sets data, formats, Python and AI free, each on its own**.
+* Display and print are built to match Word and Excel, and odt and ods to match LibreOffice. The ODF formats come first; docx and xlsx come next.
+* The look of the screens and the way editing works follow Euro-Office. Japanese is supported.
+* It runs on Linux, Mac and Windows. On Windows, the document macros that run from inside the app do not run yet.
+* The VBA of a macro-enabled file (.docm, .xlsm and so on) is never run. It is kept unchanged only when you save to the same kind of extension.
+* All of its code is public (AGPL). People and AI alike can read it and change it freely.
 
-The four, in a little more detail:
+It keeps data, formats, Python and AI separate, each free on its own:
 
-* *Data* — documents are AsciiDoc (`.adoc`), and spreadsheets can live in the same plain-text form (`.sheet.adoc`). xlsx / docx are read and written as delivery formats, and the older Excel 97-2003 (.xls) and Word 97-2003 (.doc) are read
-* *Formats* — the same text takes a different shape just by swapping the format
-* *Python* — drop a `.py` file and call it from a cell formula like `=double(A1)`, a ribbon button, or the macro list. Code is never stored in a workbook or a document
-* *AI* — the app has no AI inside it. The AI you choose works from outside: through the Python package and the MCP server it reads and operates the running app
+* *Data* — documents are AsciiDoc (`.adoc`), and spreadsheets can live in the same plain-text form (`.sheet.adoc`). They can be read without Microsoft Office. xlsx and docx are read and written as delivery formats, and the older Excel 97-2003 (.xls) and Word 97-2003 (.doc) are read
+* *Formats* — the look is separate from the text, so the same text takes a different shape when you swap the format
+* *Python* — macros are `.py` files, called from a cell formula, a ribbon button or the macro list. Code is never stored in a workbook or a document, and opening a document never runs it
+* *AI* — the app has no AI inside it. The AI you choose works from outside, through the Python package and the MCP server. Everything can be driven from Python, so asking an AI to automate it is easy
 
 The engine also installs on its own (`pip install officework`): it reads and writes xlsx and docx in the idiom of openpyxl, python-docx and xlwings.
 Unlike openpyxl and python-docx, the same code also calculates the formulas and saves the result as a PDF laid out as Word and Excel do, ready to print.
@@ -191,11 +184,8 @@ Reaching any other model leaves two routes.
 
 Neither is switching models on a whim.
 
-aiseed office has no AI inside it. The AI stays outside the app, and you choose it.
 Any AI that can run Python or use an MCP server will do, including a model on your own machine; then the data never leaves it.
-
-Register the MCP server and you can ask an AI to operate the running app,
-rather than handing it a file: it works on **what you have open**.
+Register the MCP server and you can ask an AI to operate the running app, rather than handing it a file: it works on what you have open.
 
 === Internal documents and AI
 
@@ -214,7 +204,7 @@ aiseed office is designed the other way around.
 *You choose, each time, what the AI gets to see.*
 
 * The AI sees only the folder and files you have open. No company-wide index is built
-* You choose which AI to connect. Pick a model on your own machine, and the data never leaves it
+* You choose which AI to connect
 
 === Python in Excel, and the VBA that stayed
 
@@ -230,7 +220,7 @@ VBA can call anything in Windows, so as long as the existing macros must keep ru
 aiseed office carries no VBA compatibility, so it could settle both at once.
 
 * Workbooks and documents never carry code. Nothing equivalent to VBA exists, so the "open = execute" accident cannot happen by construction
-* Python runs on your machine. Code lives outside the workbook as `.py` files, and the macros of a folder are used only after you have trusted that folder. On Linux the code runs in a sandbox (no network, and your home folder is hidden). macOS and Windows have no sandbox: there a macro you placed runs as ordinary Python. Called from cell formulas like `=double(A1)` or from buttons — and the data never leaves the machine
+* Python runs on your machine, and the data never leaves it. The macros of a folder are used only after you have trusted that folder. On Linux the code runs in a sandbox (no network, and your home folder is hidden). macOS and Windows have no sandbox: there a macro you placed runs as ordinary Python
 
 === "final_v2_fixed(2).xlsx" — you cannot use git
 
@@ -239,7 +229,7 @@ Who changed what, and when — all of it recorded, any old version restorable.
 With Office files it barely works: they are compressed blobs whose differences cannot be read.
 So offices around the world still manage versions by filename — "final", "fixed", "(2)" — to this day.
 
-aiseed office's documents and workbooks are plain text, so git just works.
+Documents and workbooks can be plain text, so git just works.
 This is *not a conversion* like "save as CSV" — the very file you edit is what goes into history. There is no exported copy to go stale, and no formulas flattened into values.
 There is no encoding trap either.
 Windows CSV is still code page 932 with CRLF line endings — mojibake and noisy diffs the moment it meets the git world (UTF-8 and LF) — while aiseed office files are *always UTF-8 with LF* (and files with stray CRLF still open).
@@ -250,7 +240,7 @@ And if you never install git, you lose nothing — plain-text files can join a h
 
 These are the goals. What works today is in the next section.
 
-* Open the docx and xlsx you receive with the same page count, line breaks and column widths as Word and Excel, and print them. This comes first; we check it against 288 public Japanese government forms and Word's PDF (246 match in page count as of 19 September 2026)
+* Open the docx and xlsx you receive with the same page count, line breaks and column widths as Word and Excel, and print them. This comes first; we check it against 288 public Japanese government forms and Word's PDF
 * Use Microsoft's templates as they are. Open what Word's "New" offers, edit it, print it
 * Edit government documents as they are. Open the application and notification forms ministries publish, fill them in, send them back
 * Keep the manuscript as text (AsciiDoc). Only the manuscript goes into git; the design lives in a format and stays out of git. It writes out to docx and PDF

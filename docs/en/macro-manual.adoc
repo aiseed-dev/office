@@ -32,9 +32,10 @@ To become a ribbon button, a file declares itself at the top:
 
 [source,python]
 ----
-リボン = {"ラベル": "Monthly closing", "アイコン": "py-run", "タブ": "Plugins"}
+ribbon = {"label": "Monthly closing", "icon": "py-run", "tab": "Plugins"}
 ----
 
+The keys may also be written in Japanese (`リボン`, `ラベル`, `アイコン`, `タブ`).
 The button appears after the built-in buttons on the declared tab (the order never changes day to day).
 Without a tab the button goes to the Plugins tab; when there is no such button, the Plugins tab is not shown.
 The tab can be named in English (`"Plugins"`) or in the language shown on screen. `"マクロ"` and `"Macros"` of older files lead to the Plugins tab.
@@ -88,7 +89,7 @@ tabs = "Home, Insert, Layout, Collaboration, View"
 
 * The File tab is always first, with its usual page. `tabs` lists the tabs that come after it. Tabs not listed are not shown
 * A tab name can be the English name (`Home`) or the name on screen (`ホーム`). Any other name makes a new tab
-* A new tab holds the buttons listed for it in `buttons.<tab>` and the Python buttons whose `"タブ"` declares that name (above). A Python button comes after the built-in ones
+* A new tab holds the buttons listed for it in `buttons.<tab>` and the Python buttons whose `"tab"` declares that name (above). A Python button comes after the built-in ones
 * A button is named by its id (the names in the list of all operations). A button can be taken from any tab. An unknown id is skipped
 * A tab without a `buttons.` line keeps its buttons. Without a `tabs` line every tab is shown
 * The file is read when the app starts. Restart the app after changing it
@@ -106,7 +107,7 @@ Append "(done)" to every selected cell:
 [source,python]
 ----
 # macros/mark_done.py (listed under officework.ribbon)
-リボン = {"ラベル": "Mark done", "タブ": "マクロ"}
+ribbon = {"label": "Mark done", "tab": "Macros"}
 from officework import calc as xw
 
 r = xw.selection()          # the range selected on screen
