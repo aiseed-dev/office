@@ -15,7 +15,7 @@ df = ["dep:pivot"]
 [dependencies]
 pivot = { path = "../pivot", optional = true }
 book = { path = "../book" }
-paper = { path = "../paper", features = ["e"] }
+paper = { path = "../paper", features = ["raster"] }
 # 設定の置き場は pyrun が正本(2026-08-16)。依存ゼロの std だけの機構
 pyrun = { path = "../pyrun" }
 kumihan = { path = "../engine" }

@@ -210,7 +210,7 @@ PYO3_PYTHON=$PWD/.venv/bin/python cargo build -q --release --bin aiseed-office
   `a_pivot_chart_redraws_with_its_pivot` は matplotlib を使います)。環境の問題なので、
   報告ではそう書きます。
 - 紙面の回帰テスト(`paper/tests/regression.rs`)が落ちたら、`target/regression/` の絵を見て、
-  正しいと確かめてから `REGRESSION=retake cargo test -p paper --features e --test regression`
+  正しいと確かめてから `REGRESSION=retake cargo test -p paper --features raster --test regression`
   で取り直します。
 - 生成物は手で書きません。
   - 画面の文言:`ui/i18n/<言語>.json`(15 言語)に書いて

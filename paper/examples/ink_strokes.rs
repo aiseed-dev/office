@@ -1,5 +1,5 @@
 //! 手描きの筆が紙に出るか。蛍光ペンは字の下、ペンは字の上。
-//!     cargo run -p paper --features e --example ink_strokes
+//!     cargo run -p paper --features raster --example ink_strokes
 fn main() {
     let doc = kumihan::adoc::parse(
         "= 手描きの確かめ\n\n蛍光ペンはこの行の字の下に敷きます。\n\nペンはこの行の字の上に乗ります。\n",
@@ -19,7 +19,7 @@ fn main() {
     let leaves = paper::doc_leaves_with(&sheet, page, &dress);
     let leaf = leaves.into_iter().next().expect("紙面");
     let _ = std::fs::create_dir_all("test/out");
-    let e = paper::e::egaku_with(&leaf, page.w_mm, page.h_mm, 3.0, Some(&font));
+    let e = paper::raster::egaku_with(&leaf, page.w_mm, page.h_mm, 3.0, Some(&font));
     std::fs::write("test/out/ink_strokes.png", e.png().unwrap()).unwrap();
     let f = std::fs::File::create("test/out/ink_strokes.pdf").unwrap();
     paper::pdfw::write_pages(&[leaf], page.w_mm, page.h_mm, &font, f).unwrap();

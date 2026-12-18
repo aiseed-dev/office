@@ -63,7 +63,7 @@ pub(crate) struct Preview {
     pub font_at: Vec<Vec<usize>>,
     /// For each document, its faces made ready to draw, sharing the bytes
     /// of `fonts`
-    pub faces: Vec<paper::e::Faces>,
+    pub faces: Vec<paper::raster::Faces>,
     /// The paper of a page that does not carry its own size
     pub paper: (f32, f32),
     /// The letters on the pages, line by line, to find the text a place
@@ -221,7 +221,7 @@ impl Preview {
         self.faces = self
             .font_at
             .iter()
-            .map(|m| paper::e::Faces::shared(m.iter().map(|&i| self.fonts[i].1.clone()).collect()))
+            .map(|m| paper::raster::Faces::shared(m.iter().map(|&i| self.fonts[i].1.clone()).collect()))
             .collect();
         self
     }

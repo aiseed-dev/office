@@ -7413,7 +7413,7 @@ officework を作ること自体が、多様性の側の1本を足す仕事。
   決めと同じで、作図の表も1箇所に)
 . adj は後回し — まず既定の比で形が出ることから
 
-vello は導入済みで穴は無い(paper/src/e.rs、wheel +0、GPU 版は
+vello は導入済みで穴は無い(paper/src/raster.rs、wheel +0、GPU 版は
 Android まで保留)。絵にする道は紙と同じ `zukei` を通るので、
 紙の表を直せば絵も同時に直る。
 

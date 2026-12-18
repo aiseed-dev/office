@@ -269,7 +269,7 @@ runner は GitHub が 2027 年 4 月に止めるので選びませんでした�
 * CI と同じ Python の検査(`ci.yml` と `tests.yml` の 25 個と、ほかの手引きの検査)は全部通ります。
   落ちていた 5 個は、この日に直しました(9121f50d、eeca4610)。
 * 配る crate の試験(`tests.yml` の範囲に book・odt を足した分)は 2,722 件が通り、
-  `paper --features e` も通ります。`cargo check --workspace --all-targets` も通ります。
+  `paper --features raster` も通ります。`cargo check --workspace --all-targets` も通ります。
 * clippy は、book が CI の範囲の依存として落ちていました。book と、エンジンの crate の残りの指摘を
   直しました(06e8de99)。今は CI と同じ旗で通ります。
 * 折り返しの比べ直しは、docx 184/186、縦の配置 16/16、odt 62/62 と 35/38 で、前と同じです。
@@ -629,7 +629,7 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
   テンプレートを出す(2c1bfb94)。エンジンは、書体のフォルダーが確認の画面で止まる件、adoc の
   行番号、紙の側の透かしとページの色と書体の写しと ms_pdf のダイアログを直した(2 つの
   エージェントに頼んだ分)。
-  確かめたこと: kumihan・ooxml・sheet・book・paper(`--features e`)・writer・calc・ops・pysheet の
+  確かめたこと: kumihan・ooxml・sheet・book・paper(`--features raster`)・writer・calc・ops・pysheet の
   lib の試験、tests.yml と同じ範囲の clippy に加えて calc・writer・officework の clippy、公開の
   前の文書の検査。release で組んだアプリで、データの adoc(左にコード、右に値を入れた送付状)、
   見るだけの docx、印刷するページの形の xlsx(厚労省の履歴書)を開いて画面を見た。
@@ -648,7 +648,7 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
   絵と図形の重なりと `a:fillRect` と `behindDoc` の直し。RELEASE.adoc(原本)と RELEASE.ja.adoc、
   README の版名、pysheet・calc・writer・officework の `Cargo.toml`、`web/main.py` の `VERSION`、
   `release.yml` の本文を上げた。公開の門の 6 つ、普段の検査の試験(1552 件と pysheet の lib)と
-  clippy、`paper --features e` は通った。wheel を新しい venv に入れて、`ci.yml` の見本 3 つと、
+  clippy、`paper --features raster` は通った。wheel を新しい venv に入れて、`ci.yml` の見本 3 つと、
   aiai の履歴書 2 つ・文書の様式を動かした。紹介の Web の比較の絵は、メニューの PDF が前と
   1 画素も違わず、事業のご報告は今回の変更を使っていないので撮り直していない。
   **push、`publish-pypi.yml` の dry run、タグ `v0.8.0` と `app-v0.1.0-alpha.6` は発注者。**

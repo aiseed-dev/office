@@ -7,7 +7,7 @@
 //!
 //! # 置き場について
 //!
-//! 絵にする実体は [`paper::e`] にあります(層の表で「写し先」)。
+//! 絵にする実体は [`paper::raster`] にあります(層の表で「写し先」)。
 //! `book` には置けません — `book` は依存を1つも持たない決めで、絵にするには
 //! 組み上がった紙面と描画のライブラリーが要るからです。
 //!
@@ -73,9 +73,9 @@ fn kaku(
     }
     let b = bai(dpi);
     // The faces are made ready once for all the pages, not once per page
-    let faces = paper::e::Faces::new(fonts);
+    let faces = paper::raster::Faces::new(fonts);
     for (k, (leaf, (w, h))) in leaves.iter().enumerate() {
-        let e = paper::e::egaku_faces(leaf, *w, *h, b, &faces);
+        let e = paper::raster::egaku_faces(leaf, *w, *h, b, &faces);
         let png = e.png()?;
         // **書けてから置き替えます。** 途中で落ちても元の絵が残ります
         kumihan::atomic::save(&na(to, k), |mut f| {

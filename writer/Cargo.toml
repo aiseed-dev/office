@@ -41,7 +41,7 @@ face = { path = "../face" }
 lang = { path = "../lang" }
 ooxml = { path = "../ooxml" }
 odt = { path = "../odt" }
-paper = { path = "../paper", features = ["e"] }
+paper = { path = "../paper", features = ["raster"] }
 # The page pictures go to gpui as image 0.25 frames (gpui's own version)
 image = { version = "0.25", default-features = false }
 # GPUI は crates.io に無いので、版を固定して zed から直に取る

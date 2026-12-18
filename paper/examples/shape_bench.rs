@@ -1,6 +1,6 @@
 //! **図形を絵にする速さを測る。**
 //!
-//!     cargo run --release -p paper --features e --example shape_bench
+//!     cargo run --release -p paper --features raster --example shape_bench
 //!
 //! gpui の SVG の道と比べるための、vello 側の数です。画面の側は
 //! アプリを動かして測ります(ここからは呼べません)。
@@ -36,7 +36,7 @@ fn main() {
             let mut ookisa = (0, 0);
             for _ in 0..3 {
                 let t1 = std::time::Instant::now();
-                let e = paper::e::egaku_with(&leaf, 210.0, 297.0, bai, Some(&data));
+                let e = paper::raster::egaku_with(&leaf, 210.0, 297.0, bai, Some(&data));
                 ms.push(t1.elapsed().as_secs_f64() * 1000.0);
                 ookisa = (e.w, e.h);
             }

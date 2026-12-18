@@ -1096,7 +1096,7 @@ impl Board {
 /// **図形だけの紙面を組む。** シートを通しません。
 ///
 /// 図形を1つずつ、`(図形, 左からの mm, 下からの mm)` で渡します。返るのは
-/// 紙面なので、[`crate::e`] で絵にできます。
+/// 紙面なので、[`crate::raster`] で絵にできます。
 ///
 /// 用意したのは、**同じ図形を紙と画面のどちらでも描いて比べる**ためです
 /// (2026-08-29 発注者「gpui を使うか vello を使うかはテストをして決めて
@@ -1136,7 +1136,7 @@ fn leaf(paper: Paper) -> pdfw::Leaf {
     pdfw::Leaf { size_mm: Some((paper.width_mm, paper.height_mm)), over_text: true, ..Default::default() }
 }
 
-/// **紙面を1枚だけ取り出す。** 絵にする道([`crate::e`])の入り口です。
+/// **紙面を1枚だけ取り出す。** 絵にする道([`crate::raster`])の入り口です。
 ///
 /// PDF を作るのと**同じ組み方**を通すので、絵と紙が食い違いません。
 /// 返るのは1枚目です(何枚あるかは [`sheet_leaves`] で全部取れます)。
@@ -1557,7 +1557,7 @@ fn fill_gradient(ink: &mut Ink<'_>, x: f32, y: f32, w: f32, h: f32, g: &book::Gr
 
 /// The gradient of a cell as the page it is painted on: a sheet of `w_mm` by `h_mm` with the
 /// cell's gradient filling all of it (the paper's y grows upward). The screen draws it with
-/// [`crate::e::egaku`], the same wedges the PDF has, because gpui has only a linear brush
+/// [`crate::raster::egaku`], the same wedges the PDF has, because gpui has only a linear brush
 pub fn cell_gradient_leaf(w_mm: f32, h_mm: f32, g: &book::Gradient) -> pdfw::Leaf {
     let mut leaf = pdfw::Leaf::default();
     let mut ink = Ink { leaf: &mut leaf, z: 0, clip: None };

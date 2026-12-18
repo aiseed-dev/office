@@ -1,5 +1,5 @@
 //! 影と半透明が PDF と絵で同じに出るかを、並べて見るための例。
-//!     cargo run -p paper --features e --example shadow_compare
+//!     cargo run -p paper --features raster --example shadow_compare
 fn main() {
     let (fam, _) = kumihan::font::for_document(None).expect("書体");
     let data = kumihan::font::load(fam).expect("読めない");
@@ -19,7 +19,7 @@ fn main() {
         paper::Paper::default(),
     );
     let _ = std::fs::create_dir_all("test/out");
-    let e = paper::e::egaku_with(&leaf, 210.0, 297.0, 3.0, Some(&data));
+    let e = paper::raster::egaku_with(&leaf, 210.0, 297.0, 3.0, Some(&data));
     std::fs::write("test/out/kage.png", e.png().unwrap()).unwrap();
     let f = std::fs::File::create("test/out/kage.pdf").unwrap();
     paper::pdfw::write_pages(&[leaf], 210.0, 297.0, &data, f).unwrap();

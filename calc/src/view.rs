@@ -6248,7 +6248,7 @@ pub(crate) fn zukei_png(sp: &book::SheetShape, pad: f32) -> Option<Vec<u8>> {
         &[(hitotsu, (pad + uchi) * MM, h_mm - (pad + uchi) * MM)],
         paper::Paper::hitoshii(w_mm, h_mm, 0.0 ),
     );
-    paper::e::egaku(&leaf, w_mm, h_mm, KOMAKASA / MM).png().ok()
+    paper::raster::egaku(&leaf, w_mm, h_mm, KOMAKASA / MM).png().ok()
 }
 
 /// **A cell's gradient that follows the cell (`path`), as a picture.** gpui has only a linear
@@ -6261,7 +6261,7 @@ pub(crate) fn cell_gradient_png(w_px: f32, h_px: f32, g: &book::Gradient) -> Opt
     const KOMAKASA: f32 = 2.0;
     let (w_mm, h_mm) = (w_px.max(1.0) * MM, h_px.max(1.0) * MM);
     let leaf = paper::grid::cell_gradient_leaf(w_mm, h_mm, g);
-    paper::e::egaku(&leaf, w_mm, h_mm, KOMAKASA / MM).png().ok()
+    paper::raster::egaku(&leaf, w_mm, h_mm, KOMAKASA / MM).png().ok()
 }
 
 impl Calc {

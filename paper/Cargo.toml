@@ -29,7 +29,7 @@ flate2 = "1.1.9"
 # 荷物は測りました。**vello は wheel を1バイトも増やしません** —
 # エンジンの側が絵を呼ばないので、リンカが落とします。それでも任意に
 # するのは、呼ぶ人が出たときに 90MB の `.so` が黙って太らないためです。
-# 絵が要るのはアプリと回帰検査で、そこは `--features e` で入れます。
+# 絵が要るのはアプリと回帰検査で、そこは `--features raster` で入れます。
 #
 # (`.so` が 13MB から 90MB になったのはピボットを本気で polars に
 #  繋いだ分です。骨だけのときはリンカが落としていました)
@@ -54,7 +54,7 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphic
 [features]
 default = []
 # 紙面を絵にする(画面の下絵・回帰検査・PNG 書き出し)
-e = ["dep:vello_cpu", "dep:png"]
+raster = ["dep:vello_cpu", "dep:png"]
 
 [dev-dependencies]
 ooxml = { path = "../ooxml" }
@@ -64,16 +64,16 @@ sheet = { path = "../sheet" }
 
 # 絵の見本は、絵にする係が入っているときだけ
 [[example]]
-name = "e_sample"
-required-features = ["e"]
+name = "raster_sample"
+required-features = ["raster"]
 
 [[example]]
 name = "shape_bench"
-required-features = ["e"]
+required-features = ["raster"]
 
 [[example]]
 name = "shadow_compare"
-required-features = ["e"]
+required-features = ["raster"]
 
 [[example]]
 name = "shapes_xlsx"
@@ -83,4 +83,4 @@ name = "doc_shapes"
 
 [[example]]
 name = "ink_strokes"
-required-features = ["e"]
+required-features = ["raster"]

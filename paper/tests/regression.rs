@@ -18,7 +18,7 @@
 //! # 控えの持ち方
 //!
 //! 絵そのものは置きません(バイト数が大きく、書体の版で変わります)。
-//! **指紋**([`paper::e::E::yubi`])を `paper/tests/regression.txt` に控え、
+//! **指紋**([`paper::raster::E::yubi`])を `paper/tests/regression.txt` に控え、
 //! 次から突き合わせます。
 //!
 //! 紙面1枚につき指紋を2つ取ります。
@@ -45,7 +45,7 @@
 //! # 絵を目で見たいとき
 //!
 //! ```text
-//! REGRESSION=view cargo test -p paper --features e --test regression -- --nocapture
+//! REGRESSION=view cargo test -p paper --features raster --test regression -- --nocapture
 //! ```
 //!
 //! 突き合わせずに `target/regression/` へ書き出します。
@@ -55,13 +55,13 @@
 //! 見た目を**わざと**変えたときは、控えを取り直します。
 //!
 //! ```text
-//! REGRESSION=retake cargo test -p paper --features e --test regression
+//! REGRESSION=retake cargo test -p paper --features raster --test regression
 //! ```
 //!
 //! **落ちたからといって、まず取り直さないでください。** 取り直すのは、
 //! 出た絵を見て「こちらが正しい」と決めた後です。
 
-#![cfg(feature = "e")]
+#![cfg(feature = "raster")]
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -370,8 +370,8 @@ fn the_same_paper_draws_the_same_picture() {
     for (na, leaf, ugoku) in mihon() {
         let (w, h) = leaf.size_mm.unwrap_or((210.0, 297.0));
         for (shu, e) in [
-            ("罫線", paper::e::egaku(&leaf, w, h, 3.0)),
-            ("字", paper::e::egaku_with(&leaf, w, h, 3.0, Some(&data))),
+            ("罫線", paper::raster::egaku(&leaf, w, h, 3.0)),
+            ("字", paper::raster::egaku_with(&leaf, w, h, 3.0, Some(&data))),
         ] {
             let kagi = format!("{na}/{shu}");
             let yubi = e.yubi();
@@ -416,7 +416,7 @@ fn the_same_paper_draws_the_same_picture() {
             "# 紙面の指紋(paper/tests/regression.rs が使います)\n\
              #\n\
              # **手で書き替えないでください。** 取り直すときは:\n\
-             #   REGRESSION=retake cargo test -p paper --features e --test regression\n\
+             #   REGRESSION=retake cargo test -p paper --features raster --test regression\n\
              #\n\
              # 書体の版が変わると字の形が変わり、指紋も変わります。\n\
              # そのときは出た絵を見て、正しいことを確かめてから取り直します。\n\
@@ -436,7 +436,7 @@ fn the_same_paper_draws_the_same_picture() {
         "紙面の絵が控えと違います:\n{}\n\n\
          出た絵は target/regression/ にあります。**目で見比べてください。**\n\
          こちらが正しいと決めたら、控えを取り直します:\n\
-         \u{3000}REGRESSION=retake cargo test -p paper --features e --test regression",
+         \u{3000}REGRESSION=retake cargo test -p paper --features raster --test regression",
         chigau.join("\n")
     );
 }

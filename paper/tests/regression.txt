@@ -1,7 +1,7 @@
 # 紙面の指紋(paper/tests/regression.rs が使います)
 #
 # **手で書き替えないでください。** 取り直すときは:
-#   REGRESSION=retake cargo test -p paper --features e --test regression
+#   REGRESSION=retake cargo test -p paper --features raster --test regression
 #
 # 書体の版が変わると字の形が変わり、指紋も変わります。
 # そのときは出た絵を見て、正しいことを確かめてから取り直します。

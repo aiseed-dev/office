@@ -210,7 +210,7 @@ impl Calc {
         p.image = p.leaves.get(p.page).and_then(|(leaf, paper)| {
             let (w, h) = (paper.width_mm, paper.height_mm);
             // 3 pixels to the millimetre: an A4 page is about 630 by 890
-            paper::e::egaku_with(leaf, w, h, 3.0, Some(&p.font)).png().ok()
+            paper::raster::egaku_with(leaf, w, h, 3.0, Some(&p.font)).png().ok()
         }).map(|png| std::sync::Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, png)));
     }
 

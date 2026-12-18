@@ -189,7 +189,7 @@ Linux と macOS の道(CUPS)は変えていません。
   (`Leaf` の並び、既定の紙の大きさ、書体)を、そのスレッドに置かれた受け手(`pdfw::set_page_sink`)に見せます。
   受け手が無ければ何もしません。PDF はそのまま書かれます。
 * Windows の `print_with` は、受け手を置いてから `make` を呼びます。受け手は、画面と PNG の書き出しが使う
-  `paper::e::egaku_faces` でページを画像にし(最大 600dpi)、プリンターの `HDC` に
+  `paper::raster::egaku_faces` でページを画像にし(最大 600dpi)、プリンターの `HDC` に
   `StartDoc`、`StartPage`、`StretchDIBits`、`EndPage`、`EndDoc` で送ります。書いた PDF は捨てます。
 * プリンターの一覧は `EnumPrintersW`(レベル 4、ローカルと接続)、既定は `GetDefaultPrinterW` です。
 * 用紙の大きさと向きは、各ページの大きさ(`Leaf::size_mm`、無ければ既定)から決めます。標準の用紙
@@ -201,7 +201,7 @@ Linux と macOS の道(CUPS)は変えていません。
   部数が合うためです。
 * 計算の部分(大きさ、バンド、部数の順、用紙の番号、色の並べ替え)は `paper/src/winprint.rs` の
   前半にあり、どの OS でも試験します。Win32 の呼び出しは `winprint::imp` にあり、`cfg(windows)` と
-  `e` の機能のときだけ組みます。依存は `windows-sys`(Cargo.lock に既にある 0.61)だけです。
+  `raster` の機能のときだけ組みます。依存は `windows-sys`(Cargo.lock に既にある 0.61)だけです。
 * Python の `print_out` は、Windows では `_sheet.print_pages(make, printer, copies)`(pysheet)から同じ
   `print_with` を呼びます。アプリの `print` も同じです。
 * この Linux の PC では Windows 用の確かめができません。`x86_64-pc-windows-msvc` の `cargo check` は

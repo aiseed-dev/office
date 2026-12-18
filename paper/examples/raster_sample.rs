@@ -1,5 +1,5 @@
 //! 実物の紙面を絵にして見る。
-//!     cargo run -p paper --example e_sample
+//!     cargo run -p paper --example raster_sample
 fn main() {
     // 表計算の紙面を1枚組んで、そのまま絵にします
     let mut sh = book::Sheet::new("売上");
@@ -49,7 +49,7 @@ fn main() {
     // 同じ紙面を絵に(いまは罫線と塗りだけ。字はこれから)
     let leaf = paper::grid::sheet_leaf(&bk.sheets[0], paper::Paper::default(), &setup)
         .expect("紙面");
-    let e = paper::e::egaku_with(&leaf, 210.0, 297.0, 3.0, Some(font));
+    let e = paper::raster::egaku_with(&leaf, 210.0, 297.0, 3.0, Some(font));
     std::fs::write("test/out/紙面.png", e.png().expect("PNG")).expect("書き出し");
     println!("test/out/紙面.png: {}×{} 画素 / 指紋 {}", e.w, e.h, e.yubi());
 }

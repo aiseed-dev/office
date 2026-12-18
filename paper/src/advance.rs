@@ -1,6 +1,6 @@
 //! Where each character of a text run starts along its baseline.
 //!
-//! The PNG renderer (`e::moji`) and the draw list (`drawlist`) both use this
+//! The PNG renderer (`raster::moji`) and the draw list (`drawlist`) both use this
 //! one routine, so a drawer outside this program places every character
 //! where the engine puts it in its own picture and PDF.
 

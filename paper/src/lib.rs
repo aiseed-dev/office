@@ -20,10 +20,10 @@ pub mod wmf;
 /// Text watermarks: Word's VML text path shape, placed and fitted
 pub mod watermark;
 /// 紙面を絵にする(画面の下絵・回帰検査・PNG 書き出し)。
-/// **`--features e` のときだけ**入ります — 絵にする裏(vello)は
+/// **`--features raster` のときだけ**入ります — 絵にする裏(vello)は
 /// 荷物が大きく、ファイルを触るだけの人には要らないためです
-#[cfg(feature = "e")]
-pub mod e;
+#[cfg(feature = "raster")]
+pub mod raster;
 
 use std::io::{BufWriter, Write};
 
@@ -3236,15 +3236,15 @@ impl PageSource {
     }
 }
 
-#[cfg(feature = "e")]
+#[cfg(feature = "raster")]
 impl PageSource {
     /// The faces made ready to draw this layout's pages
-    /// ([`e::egaku_faces`]), once per layout rather than once per page: the
+    /// ([`raster::egaku_faces`]), once per layout rather than once per page: the
     /// body face is shared, the run faces are copied once
-    pub fn faces(&self) -> e::Faces {
+    pub fn faces(&self) -> raster::Faces {
         let mut v = vec![self.font.clone()];
         v.extend(self.run_fonts.iter().map(|(_, b)| std::sync::Arc::new(b.clone())));
-        e::Faces::shared(v)
+        raster::Faces::shared(v)
     }
 }
 
@@ -3770,7 +3770,7 @@ pub fn doc_hf_lines<'a>(
 
 /// **文書の紙面を全部取り出す。** PDF は書きません。
 ///
-/// 絵にする道([`e`])と回帰検査の入り口です。**PDF と同じ組み方**を
+/// 絵にする道([`raster`])と回帰検査の入り口です。**PDF と同じ組み方**を
 /// 通るので、絵と紙が食い違いません。
 ///
 /// `page` は [`doc_to_sheet`] が返した紙の設定をそのまま渡します。

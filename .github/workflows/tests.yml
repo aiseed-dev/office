@@ -64,10 +64,10 @@ jobs:
         # 環境依存が残りのクレートを丸ごと隠します(2026-08-10 に踏みました)。
         # ci-test.sh 越しに回すと、落ちた試験の名前が走行ページの要約に出ます
         run: bash tools/ci-test.sh --no-fail-fast -p sheet -p kumihan -p ooxml -p lang -p paper -p sidecar -p pyrun -p ops -p face -p pysheet -p book -p pivot -p webget
-      - name: 絵にする側も回す(--features e)
+      - name: 絵にする側も回す(--features raster)
         # 既定では入りません(荷物が大きいので任意にしてあります)。
         # 付けないと絵の試験が1本も走りません
-        run: bash tools/ci-test.sh -p paper --features e
+        run: bash tools/ci-test.sh -p paper --features raster
       - name: clippy(配る物)
         # -D warnings で止めます。警告を貯めると新しい指摘が埋もれます。
         # ただし4つだけ許します。どれも正しさの話ではなく書き方の好みで、

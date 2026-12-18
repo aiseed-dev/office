@@ -39,7 +39,7 @@ gpui と Flet の間の埋め込み、aiseed office の完成です。
 == 既にある物
 
 描画一覧に当たる物は、エンジンに `paper::pdfw::Leaf` として既にあります。今は、
-これから PDF(`paper::pdfw`)、PNG(`paper::e`、vello)、表計算の画面の図形を
+これから PDF(`paper::pdfw`)、PNG(`paper::raster`、vello)、表計算の画面の図形を
 描いています。
 
 [cols="1,2,1"]
@@ -354,7 +354,7 @@ xlsx を開き直して描くと、埋めたブックの描画と同じになり
 
 作り:
 
-* 位置を計算する所は 1 つです(`paper::advance::offsets`)。PNG を描く `paper::e` と
+* 位置を計算する所は 1 つです(`paper::advance::offsets`)。PNG を描く `paper::raster` と
   描画一覧が、同じ関数を呼びます。決まりは PDF と同じで、1 字の送りは
   (書体の送り × 字の大きさ + 字間)× 横の倍率 です
 * Flet の Canvas は、字の形を横に伸ばせません。横の倍率(`scale_x`)のある文字は、

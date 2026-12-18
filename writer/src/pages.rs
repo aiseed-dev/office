@@ -1,7 +1,7 @@
 //! **The page pictures** (docs/design/display-as-picture.ja.adoc, step 2).
 //!
 //! A docx is shown as the pages the PDF prints: `paper::page_leaves` makes
-//! them from what the last layout kept (`page_src`), `paper::e` draws each
+//! them from what the last layout kept (`page_src`), `paper::raster` draws each
 //! with vello_cpu, and gpui only shows the picture. The editing marks (caret,
 //! selection, IME underline, edit marks) are still drawn by the view, over
 //! the pictures.
@@ -16,9 +16,9 @@ pub(crate) fn picture(
     w_mm: f32,
     h_mm: f32,
     bai: f32,
-    faces: &paper::e::Faces,
+    faces: &paper::raster::Faces,
 ) -> Option<Arc<gpui::RenderImage>> {
-    let e = paper::e::egaku_faces(leaf, w_mm, h_mm, bai, faces);
+    let e = paper::raster::egaku_faces(leaf, w_mm, h_mm, bai, faces);
     let mut bgra = e.rgba;
     for p in bgra.as_chunks_mut::<4>().0 {
         p.swap(0, 2);

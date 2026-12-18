@@ -45,7 +45,7 @@ pub fn parse_default(out: &str) -> Option<String> {
 
 /// Whether this build can send a PDF to a printer at all.
 pub fn available() -> bool {
-    cfg!(unix) || cfg!(all(windows, feature = "e"))
+    cfg!(unix) || cfg!(all(windows, feature = "raster"))
 }
 
 /// The arguments of `lp` for one PDF. `printer` is `None` for the system default.

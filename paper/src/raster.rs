@@ -21,7 +21,7 @@
 //!
 //! ```no_run
 //! let leaf = paper::pdfw::Leaf::default();
-//! let e = paper::e::egaku(&leaf, 210.0, 297.0, 4.0);
+//! let e = paper::raster::egaku(&leaf, 210.0, 297.0, 4.0);
 //! std::fs::write("紙.png", e.png().unwrap()).unwrap();
 //! ```
 

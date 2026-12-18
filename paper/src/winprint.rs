@@ -1,5 +1,5 @@
 //! Printing on Windows without another program: every page is drawn as a bitmap with the
-//! renderer of the screen and the PNG pages (`e`), and sent to a printer device context with
+//! renderer of the screen and the PNG pages (`raster`), and sent to a printer device context with
 //! `StartDoc`, `StartPage`, `StretchDIBits`, `EndPage` and `EndDoc`.
 //!
 //! The PDF is not read back. `pdfw::write_pages_fonts` is the one place every PDF of the app is
@@ -9,7 +9,7 @@
 //!
 //! The first half of this file is plain arithmetic (sizes, page order, bands, paper codes) and is
 //! tested on every platform. The Win32 calls are in `imp` and compile only on Windows with
-//! the `e` feature.
+//! the `raster` feature.
 
 /// The finest resolution a page is drawn at. A printer of 1200 dpi is fed a 600 dpi bitmap that
 /// `StretchDIBits` scales up; an A4 page is then 35 million pixels.
@@ -26,7 +26,7 @@ pub const BAND_ROWS: u32 = 256;
 pub struct Plan {
     /// Pixels per millimetre of the bitmap
     pub bai: f32,
-    /// Size of the bitmap in pixels (what `e::egaku_faces` makes of the page)
+    /// Size of the bitmap in pixels (what `raster::egaku_faces` makes of the page)
     pub px_w: u32,
     pub px_h: u32,
     /// The rectangle on the device, in device pixels, from the top left of the printable area.
@@ -123,15 +123,15 @@ pub fn rgba_to_bgrx(src: &[u8], dst: &mut Vec<u8>) {
     }
 }
 
-#[cfg(all(windows, feature = "e"))]
+#[cfg(all(windows, feature = "raster"))]
 pub use imp::{default_printer, printers, print_with};
 
-#[cfg(not(all(windows, feature = "e")))]
+#[cfg(not(all(windows, feature = "raster")))]
 pub fn printers() -> crate::spool::Printers {
     crate::spool::Printers::default()
 }
 
-#[cfg(not(all(windows, feature = "e")))]
+#[cfg(not(all(windows, feature = "raster")))]
 pub fn print_with(
     _dir: &std::path::Path,
     _make: impl FnOnce(&std::path::Path) -> Result<(), String>,
@@ -142,10 +142,10 @@ pub fn print_with(
     Err("printing to a printer is not available on this system; save the PDF instead".into())
 }
 
-#[cfg(all(windows, feature = "e"))]
+#[cfg(all(windows, feature = "raster"))]
 mod imp {
     use super::*;
-    use crate::e::{egaku_faces, Faces};
+    use crate::raster::{egaku_faces, Faces};
     use crate::pdfw::{set_page_sink, PageRun};
     use crate::spool::Printers;
     use std::cell::RefCell;

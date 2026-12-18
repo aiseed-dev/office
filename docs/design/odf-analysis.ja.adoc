@@ -847,7 +847,7 @@ Word と LibreOffice は、画像を文章の中のその位置に1文字とし�
 * odt は、グラデーションと同じ形と色の位置で `draw:opacity`(`loext:opacity-stop`)を `styles.xml` に書き、図形のスタイルの `draw:opacity-name` から指します。LibreOffice が、透明な色のある docx の図形を odt にするときと同じ形です。図形に沿うグラデーションは、色と同じく並びを逆にします。
 * 同じ図形の単色の塗りの透明度は `draw:opacity`(枠の背景は `style:background-transparency`)に、線の透明度は `svg:stroke-opacity` に書きます。これまでは、odt に書かず、保存の注意にも出していませんでした。
 * 確かめました。3 つの図形(不透明な2色、2色目が 20% の不透明度、緑の3色で両端が 0% と 30%)の docx を、LibreOffice の PDF にした画面と、うちが odt に書いてから LibreOffice の PDF にした画面は、同じでした。
-* 画面と PDF の描画は、色ごとの透明度を見ます。`pdfw::Grad` に `alphas`(0 から 1)を足しました。PDF は、色の影と同じ向きの灰色のグラデーションを、`/SMask`(`/Luminosity`)のソフトマスクとして、色のグラデーションを描く前に掛けます。画面(`paper/src/e.rs`)は、色ごとに `AlphaColor` の透明度を付けます。図形全体の透明度(`ShapeLook::alpha`)は、これに掛け合わせます。
+* 画面と PDF の描画は、色ごとの透明度を見ます。`pdfw::Grad` に `alphas`(0 から 1)を足しました。PDF は、色の影と同じ向きの灰色のグラデーションを、`/SMask`(`/Luminosity`)のソフトマスクとして、色のグラデーションを描く前に掛けます。画面(`paper/src/raster.rs`)は、色ごとに `AlphaColor` の透明度を付けます。図形全体の透明度(`ShapeLook::alpha`)は、これに掛け合わせます。
 * docx の図形の透明度は、これまで図形の中でいちばん先の `a:alpha` を全体の透明度にしていました。グラデーションの色の透明度が全体にも掛かるので、塗りの色の `a:alpha`(塗りがグラデーションなら読まない)、塗りが無ければ線の `a:alpha` だけを読みます。
 * odt の図形の `draw:opacity`(塗り)と `svg:stroke-opacity`(線)を読みます。これまでは読まず、半透明の図形が不透明に出ていました。DrawingML の `a:srgbClr` の中の `a:alpha` にして、docx と同じ道で描きます。
 * 確かめました。docx の3つの図形(`/mnt/hdd2/officework/odtw/grad/grad.docx`)の PDF は、LibreOffice の PDF と同じ見え方です。半透明の塗りと線の odt(`/mnt/hdd2/officework/odtw/alpha/a.odt`)も、塗りの濃さは同じです。線は、うちは辺ごとに引くので、角で重なる所が少し濃く出ます。
@@ -1226,7 +1226,7 @@ xlsx の `gradientFill type="path"` は、PDF では 1 色でした。LibreOffic
 
 ===== xlsx のセルの放射状のグラデーション(画面)
 
-* 画面の `path` のセルは、紙(PDF)と同じ、焦点から出る長方形の輪で描きます。`paper::grid::cell_gradient_leaf` が、PDF と同じ 4 つのくさび形を作り、`paper::e::egaku`(図形を描く vello_cpu の処理)が画素にして、セルの下地の上、文字の下に置きます。図形の放射状のグラデーション(`b42c3eb4`)と同じ仕組みです。絵はセルの大きさごとに覚えます。
+* 画面の `path` のセルは、紙(PDF)と同じ、焦点から出る長方形の輪で描きます。`paper::grid::cell_gradient_leaf` が、PDF と同じ 4 つのくさび形を作り、`paper::raster::egaku`(図形を描く vello_cpu の処理)が画素にして、セルの下地の上、文字の下に置きます。図形の放射状のグラデーション(`b42c3eb4`)と同じ仕組みです。絵はセルの大きさごとに覚えます。
 * 確かめました(`/mnt/hdd2/officework/odtw/appchk6/t.xlsx`、`cell_grad.png`)。焦点が真ん中のセルは、真ん中が赤で、辺に向かって青になります。焦点が左上の角のセルは、斜めの境で、2 つの軸の色が合います。
 * 試験:`paper` の `a_path_gradient_of_a_cell_is_painted_from_its_focus`。
 
@@ -1235,7 +1235,7 @@ xlsx の `gradientFill type="path"` は、PDF では 1 色でした。LibreOffic
 * `tools/odt_write_compare.py --chunk 1` を、`from-docx`、`lo`、`tmpl` の 168 個と `odt/testdata` の 13 個に掛けました。元と同じ(same)は 119 個です。同じだったのに違いが出たものは、ありません。
 * `7e53ee0d` は、ページ数 2/2、行数 15/15、文字の違い 0 に戻りました(22:52 と同じ。位置の違いは 3)。
 * 前の回(168 個)と比べて変わったのは、`7e53ee0d` だけです。`odt/testdata` の 13 個は今回から入れたので、前と比べていません。そのうち `header-table`(ヘッダーに表がある odt)は、行数が 7/2 で違います。ヘッダーの表のセルが空のまま書かれ、本文の表の行が「This text」に変わっています。今回の変更の前からの違いか、確かめていません。
-* 試験:`book`、`kumihan`、`ooxml`、`odt`、`sheet`、`writer`、`paper`(`--features e`、`regression` を含む)は全部通りました。`calc` の失敗は、matplotlib と scipy が無い環境の 5 件だけです。
+* 試験:`book`、`kumihan`、`ooxml`、`odt`、`sheet`、`writer`、`paper`(`--features raster`、`regression` を含む)は全部通りました。`calc` の失敗は、matplotlib と scipy が無い環境の 5 件だけです。
 
 ==== docx と xlsx の保存の報告、セルの値、枠の中の画像、SVG(2026-11-05)
 
@@ -1291,7 +1291,7 @@ docx と xlsx に書いた SVG と EMF の画像(`asvg:svgBlip`、`image/x-emf`)
 
 * `tools/odt_write_compare.py --chunk 1` を、`from-docx`、`lo`、`tmpl`、`odt/testdata` の 182 個に掛けました。元と同じ(same)は 119 個で、前の回(`/mnt/hdd2/officework/odtw/cmp_final.txt`)と同じ個数です。同じだったのに違いが出たものは、ありません。
 * 変わったのは `header-table` と `fdo60842` です。行数が 7/2 から 7/7 になり、文字の違いが 7 から 6 になりました(残りは地域の書式です)。
-* 試験:`book`、`ooxml`、`odt`、`sheet`、`writer`、`paper`(`--features e`、`regression` を含む)、`pysheet` は全部通りました。`calc` の失敗は、matplotlib と scipy が無い環境の 5 件だけです。
+* 試験:`book`、`ooxml`、`odt`、`sheet`、`writer`、`paper`(`--features raster`、`regression` を含む)、`pysheet` は全部通りました。`calc` の失敗は、matplotlib と scipy が無い環境の 5 件だけです。
 
 ==== docx と odt の書き出しの総点検、数と日付の地域の書式(2026-11-05)
 
@@ -1424,7 +1424,7 @@ odt のセルの値を、セルのスタイルの数の書式で出すとき、�
 
 * `tools/odt_write_compare.py --chunk 1` を、`from-docx`、`lo`、`tmpl`、`odt/testdata` の 181 個に掛けました(`/mnt/hdd2/officework/odtw/cmp_final2.txt`)。元と同じ(same)は 119 個で、前の回(`/mnt/hdd2/officework/odtw/cmp_final.txt`)と同じ個数です。同じだったのに違いが出たものは、ありません。
 * 前の回と結果が変わったのは `header-table` と `fdo60842` の 2 つです。行数が 7/2 から 7/7 になり、文字の違いが 7 から 0 になりました。残りは、表の左端の位置が約 21pt 違うことです(位置の違い 7)。
-* 試験:`ooxml`、`odt`、`book`、`writer`、`paper`(`--features e`、`regression` を含む)、`pysheet`(Python の試験を含む)は全部通りました。`calc` の失敗は、matplotlib と scipy が無い環境の 5 件だけです。`cargo check --workspace --all-targets` も通りました。
+* 試験:`ooxml`、`odt`、`book`、`writer`、`paper`(`--features raster`、`regression` を含む)、`pysheet`(Python の試験を含む)は全部通りました。`calc` の失敗は、matplotlib と scipy が無い環境の 5 件だけです。`cargo check --workspace --all-targets` も通りました。
 * `.venv` の `officework` は、手元のコードから入れ直しました(`maturin develop --release`)。このとき Linux で `pysheet/test_doc.py` を直接動かすと、様式の差し込みの試験(`draw_list` に「電話」の欄が出ない)が落ちます。この回の変更に関係しない所で、`cargo test -p pysheet` では通ります。原因は調べていません。
 * 残っていること:docx の `w:footnotePr` などは、注がある文書にだけ書きます。手描きの線は、アプリの保存だけが docx に書きます(Python の `Doc` には手描きの線がありません)。ods と xlsx の数の地域の書式、月名と曜日名の地域の言葉、`header-table` の表の左端の位置は、まだ直していません。
 
@@ -1470,7 +1470,7 @@ Word に非表示のセクションはありません。文字を隠す要素は
 ===== この回の確かめた結果(2026-11-05 その 2)
 
 * `tools/odt_write_compare.py --chunk 1` を、`from-docx`、`lo`、`tmpl`、`odt/testdata` の 181 個に掛けました(`/mnt/hdd2/officework/odtw/cmp_final3.txt`)。元と同じ(same)は 121 個で、前の回(`/mnt/hdd2/officework/odtw/cmp_final2.txt`)の 119 個から 2 個増えました(`fdo60842` と `header-table`)。同じだったのに違いが出たものは、ありません。結果が変わったのは、この 2 個と `incorrectsum`(字の違いが 16 から 15)だけです。
-* 試験:`odt`、`book`、`sheet`、`ooxml`、`writer`、`paper`(`--features e`、`regression` を含む)、`pysheet`(Python の試験を含む)は全部通りました。`calc` の失敗は、matplotlib と scipy が無い環境の 5 件だけです(作業用の HOME で走らせました)。`cargo check --workspace --all-targets` も通りました。
+* 試験:`odt`、`book`、`sheet`、`ooxml`、`writer`、`paper`(`--features raster`、`regression` を含む)、`pysheet`(Python の試験を含む)は全部通りました。`calc` の失敗は、matplotlib と scipy が無い環境の 5 件だけです(作業用の HOME で走らせました)。`cargo check --workspace --all-targets` も通りました。
 * 残っていること:ods と xlsx の区切りを Excel で確かめること(Mac の Excel が要ります)。表に無い言語の月名と曜日名。表の計算式のセル(`table:formula`)は、LibreOffice が開くたびに計算し直す値を、このアプリは持たないこと。表のタイトルと説明は、LibreOffice が読み書きしないので、LibreOffice では確かめていないこと。
 
 === odt の欧文と和文の間の空き、ハイフンでの改行、表の計算式(2026-11-05 その 3)
@@ -1537,7 +1537,7 @@ LibreOffice は、Writer の表の計算式を、レイアウトのときに計�
 
 ==== この回の確かめた結果(2026-11-05 その 3)
 
-* 試験:`kumihan`(533)、`odt`(155)、`paper --features e --test regression` は全部通りました。`cargo check --workspace --all-targets` も通りました。
+* 試験:`kumihan`(533)、`odt`(155)、`paper --features raster --test regression` は全部通りました。`cargo check --workspace --all-targets` も通りました。
 * `tools/corpus_round_odf.py --kind odt`(168 個が比べられました。1 個は LibreOffice が開けません):直す前と後で、行の位置の違いの数が変わった文書は `incorrectsum` の 1 個だけで、6 件から 0 件に減りました。増えた文書はありません。読み手に見える違いの一覧では、「字が無い」が 55 から 54 文書、「数字・日付」が 13 から 12 文書に減り、ほかは同じです。`odt/testdata` の 13 個は、直した後の結果だけを取りました(同じ物は 4 個)。
 * `tools/odt_write_compare.py --chunk 1`(181 個):元と同じは 121 個から 122 個に増えました(`incorrectsum` が同じになりました)。同じだったのに違いが出たものは、ありません。
 
@@ -1567,7 +1567,7 @@ LibreOffice は、Writer の表の計算式を、レイアウトのときに計�
 
 ==== 確かめた結果
 
-* 試験:`kumihan`(535)、`odt`、`paper`の追加分、`paper --features e --test regression`、`cargo check --workspace --all-targets` は全部通りました。
+* 試験:`kumihan`(535)、`odt`、`paper`の追加分、`paper --features raster --test regression`、`cargo check --workspace --all-targets` は全部通りました。
 * 無い書体 `Zzyzx` の 42 通り(系統 7 × ピッチ 3 × 言語 2)は、LibreOffice と同じ書体になりました。名前のある 18 種類 × 系統 × 言語、宣言なしも同じです。
 * docx の `回覧`、`開催通知`、`議事録`、`操作手順書`、`送付状` は、変更の前後の PDF が 1 バイトも違いません。
 * `tools/odt_write_compare.py --chunk 1`(181 個):元と同じは 122 個のままです。
@@ -1673,7 +1673,7 @@ docx は変えていません。`回覧`、`開催通知`、`議事録`、`操�
 
 ==== 確かめた結果
 
-* 試験:`kumihan`(537)、`odt`(158)、`paper --features e --test regression`、`cargo check --workspace --all-targets` は全部通りました。regression の絵は変わっていません。
+* 試験:`kumihan`(537)、`odt`(158)、`paper --features raster --test regression`、`cargo check --workspace --all-targets` は全部通りました。regression の絵は変わっていません。
 * 違いの件数:4815 件から 4794 件になり、違いのある文書は 110 個から 107 個になりました。減った文書は 12 個(`tdf75221`、`1907b7c8`、`fdo37606`、`ooo32780-1`、`tdf100033_2` など)で、増えた文書はありません。
 
 ==== 残っていること

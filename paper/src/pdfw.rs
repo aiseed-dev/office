@@ -2651,7 +2651,7 @@ pub fn text_spots(sheet: &kumihan::Sheet, paper: crate::Paper, wants: &[(String,
 
 /// **紙面だけを組む。** PDF は書きません。
 ///
-/// 絵にする道([`crate::e`])と回帰検査の入り口です。書く所と組む所を
+/// 絵にする道([`crate::raster`])と回帰検査の入り口です。書く所と組む所を
 /// 分けてあるので、**紙と絵が同じ紙面から出ます**。
 /// 返りは (紙面の並び, 載らなかった物の報せ)。
 pub fn sheet_leaves_with<F: Fn(usize) -> Vec<kumihan::Line>>(
