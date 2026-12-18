@@ -178,7 +178,7 @@ b = sheet.Book.fill(form, data)
 == 描画一覧
 
 `draw_list()` は、ページを辞書で返します。ほかの仕組み(Flet の Canvas など)で描くときと、欄の位置を知るときに使います。
-`version` は `0.1` です。0.x の間は形が変わることがあります。
+`version` は `0.2` です。0.x の間は形が変わることがあります。
 
 [source,json]
 ----

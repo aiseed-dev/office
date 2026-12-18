@@ -178,7 +178,7 @@ b = sheet.Book.fill(form, data)
 == The draw list
 
 `draw_list()` returns the pages as a dictionary, to draw them elsewhere — a Flet canvas, for one — and to know where the fields are.
-Its `version` is `0.1`; the shape may change while it is 0.x.
+Its `version` is `0.2`; the shape may change while it is 0.x.
 
 [source,json]
 ----
