@@ -40,6 +40,10 @@ These changes are in the source and come out in the next version.
   always exact. The found words have the same yellow background as the search
   results of Euro-Office. A macro can run the same search with
   `officework.search(folder, "見積書 -下書き")`.
+* Saving a docx no longer draws a picture twice. A picture that the file keeps
+  in two forms (`mc:AlternateContent`, the drawing and its older copy) is
+  written back as one element, and a picture of an embedded object is not
+  copied beside itself.
 
 = aiseed office 0.1.0-alpha.16 and officework 0.15.0
 

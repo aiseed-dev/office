@@ -712,18 +712,30 @@ impl Paragraph {
             matches!((get("cx"), get("cy")), (Some(cx), Some(cy)) if (cx - w).abs() < 0.01 && (cy - h).abs() < 0.01)
         };
         let rank = self.images[..s.1].iter().filter(|o| o.shape.is_none() && o.off != usize::MAX && same_size(o, im)).count();
-        self.anchors
-            .iter()
-            .enumerate()
-            .filter(|(_, a)| a.contains("<wp:inline") && a.contains("<pic:pic") && same(a, im.w_mm, im.h_mm))
-            .nth(rank)
-            .map(|(i, _)| i)
+        let find = |tag: &str| {
+            self.anchors
+                .iter()
+                .enumerate()
+                .filter(|(_, a)| a.contains(tag) && (a.contains("<pic:pic") || a.contains("<a:blip")) && same(a, im.w_mm, im.h_mm))
+                .nth(rank)
+                .map(|(i, _)| i)
+        };
+        // A floating picture in a table cell stands in its line like an inline one (`wp:anchor`)
+        find("<wp:inline").or_else(|| find("<wp:anchor"))
     }
 
     /// The pictures of the file that stand in the line and that no anchor draws: the pictures an
     /// odt anchors as a character (a docx keeps the drawing of each one in `anchors`). A docx
     /// written from the model has to make their drawings. Indexes into `images`
     pub fn unanchored_inline_pictures(&self) -> Vec<usize> {
+        // A picture of a docx that is a VML picture (`w:pict` or `w:object` with `v:imagedata`) has
+        // its drawing in `anchors` too, but no `wp:inline` to match by size: one per such anchor
+        // is not unanchored (a save made a second, DrawingML copy of each one)
+        let vml = self
+            .anchors
+            .iter()
+            .filter(|a| a.contains("<v:imagedata") && !a.contains("<pic:pic"))
+            .count();
         self.inline_slots()
             .into_iter()
             .filter(|s| !s.0)
@@ -732,6 +744,7 @@ impl Paragraph {
                 im.shape.is_none() && im.tex.is_none() && !im.bytes.is_empty() && self.anchor_of_slot(*s).is_none()
             })
             .map(|s| s.1)
+            .skip(vml)
             .collect()
     }
 

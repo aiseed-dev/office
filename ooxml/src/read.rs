@@ -1528,6 +1528,17 @@ pub(super) fn ns_attrs(
             i += 1;
         }
     }
+    // The prefixes `mc:Choice` lists in `Requires` have to be in scope (ECMA-376 Part 3, 10.1.2.1)
+    for t in &tags {
+        if t.starts_with("<mc:Choice") {
+            if let Some(i) = t.find("Requires=\"") {
+                let v = &t[i + "Requires=\"".len()..];
+                for q in v[..v.find('"').unwrap_or(v.len())].split_whitespace() {
+                    prefixes.insert(q.to_string());
+                }
+            }
+        }
+    }
     prefixes.remove("xmlns");
     // 原文の根の要素が自分で宣言している分は出さない(二重宣言を作らない)
     let decls_in = |t: &str| -> Vec<String> {
@@ -1567,6 +1578,68 @@ pub(super) fn ns_attrs(
         out.push_str(&format!(" xmlns:{p}=\"{uri}\""));
     }
     Some(out)
+}
+
+/// A picture kept in two forms: `mc:AlternateContent` (ECMA-376 Part 3, 10.1) whose `mc:Choice`
+/// and `mc:Fallback` each hold exactly one `w:drawing`, `w:pict` or `w:object`. `xml` starts at the
+/// opening tag. Returns the length of the whole element, the inside of the first Choice and the
+/// inside of the first Fallback; `None` for any other content (text runs, properties), which the
+/// reader goes on to read as it always did
+fn picture_alt_parts(xml: &str) -> Option<(usize, String, Option<String>)> {
+    let mut r = Reader::from_str(xml);
+    let mut depth = 0usize;
+    let mut kids = 0usize;
+    let mut inner_start = 0usize;
+    let mut is_choice = false;
+    let (mut choice, mut fallback) = (None::<String>, None::<String>);
+    loop {
+        let before = r.buffer_position() as usize;
+        match r.read_event().ok()? {
+            Event::Start(e) => {
+                let ln = e.local_name();
+                match depth {
+                    0 if ln.as_ref() != b"AlternateContent" => return None,
+                    1 => {
+                        is_choice = match ln.as_ref() {
+                            b"Choice" => true,
+                            b"Fallback" => false,
+                            _ => return None,
+                        };
+                        inner_start = r.buffer_position() as usize;
+                        kids = 0;
+                    }
+                    2 => {
+                        kids += 1;
+                        if kids > 1 || !matches!(ln.as_ref(), b"drawing" | b"pict" | b"object") {
+                            return None;
+                        }
+                    }
+                    _ => {}
+                }
+                depth += 1;
+            }
+            Event::Empty(_) if (1..=2).contains(&depth) => return None,
+            Event::Text(t) if depth == 2 && !t.iter().all(|b| b.is_ascii_whitespace()) => return None,
+            Event::End(_) => {
+                depth = depth.checked_sub(1)?;
+                if depth == 1 {
+                    let inner = xml[inner_start..before].trim().to_string();
+                    if kids != 1 {
+                        return None;
+                    }
+                    if is_choice {
+                        choice.get_or_insert(inner);
+                    } else {
+                        fallback.get_or_insert(inner);
+                    }
+                } else if depth == 0 {
+                    return Some((r.buffer_position() as usize, choice?, fallback));
+                }
+            }
+            Event::Eof => return None,
+            _ => {}
+        }
+    }
 }
 
 /// 原文が使う接頭辞(`wp14:` など)の宣言を付けた `<w:r>` に包む。
@@ -4440,21 +4513,37 @@ pub(super) fn parse_document_rels_num(
                             last_pos = end;
                         }
                     }
-                    b"drawing" | b"pict" | b"object" => {
+                    // A picture kept in two forms (`mc:AlternateContent`, ECMA-376 Part 3,
+                    // 10.1): the whole element is one anchor, so a save writes it back as it
+                    // was read, never the drawing and the VML as two siblings (they were drawn twice)
+                    b"drawing" | b"pict" | b"object" | b"AlternateContent"
+                        if n.as_slice() != b"AlternateContent" || picture_alt_parts(&xml[start_pos..]).is_some() =>
+                    {
                         // **理解はしないが、捨てない。** 原文を丸ごと控えて保存で返す。
                         // 部分木は読み飛ばす — 中の a:t(図形の文字)を本文に
                         // 混ぜないため(以前はここから本文へ漏れていた)
+                        let alt = (n.as_slice() == b"AlternateContent")
+                            .then(|| picture_alt_parts(&xml[start_pos..]))
+                            .flatten();
                         let name = e.name().to_owned();
                         if r.read_to_end_into(name, &mut Vec::new()).is_ok() {
                             let end = r.buffer_position() as usize;
-                            let raw = &xml[start_pos..end];
+                            let whole = &xml[start_pos..end];
+                            // What is drawn from: the Choice, else the Fallback
+                            let shown: Vec<&str> = match &alt {
+                                Some((_, c, f)) => std::iter::once(c.as_str()).chain(f.as_deref()).collect(),
+                                None => vec![whole],
+                            };
+                            let raw = whole;
                             // 原文が使う接頭辞の宣言を、包む run に付ける。
                             // 付けないと保存した XML が「未宣言の接頭辞」で壊れる
                             // 表示用: 画像の実体と大きさが分かれば拾う
                             // SmartArt with a drawing part: the shapes Word laid out, shown from
                             // a display copy (the original is what a save writes)
-                            let diagram = diagram_image(raw, media);
-                            if let Some(mut im) = diagram.or_else(|| image_of_in(raw, media, stack.is_empty())) {
+                            let shown_image = shown.iter().find_map(|sh| {
+                                diagram_image(sh, media).or_else(|| image_of_in(sh, media, stack.is_empty()))
+                            });
+                            if let Some(mut im) = shown_image {
                                 // **字の中のどこに居るか**を覚えます。
                                 // 段落の頭に在る絵は行の中に置きます
                                 // (a floating picture keeps usize::MAX: it has no place in the text)
@@ -4466,7 +4555,7 @@ pub(super) fn parse_document_rels_num(
                                 images.push(im);
                             }
                             // a group draws several pictures in one drawing
-                            images.extend(group_pictures(raw, media));
+                            images.extend(group_pictures(shown[0], media));
                             match wrap_with_ns(raw, &ns_decls) {
                                 Some(wrapped) => {
                                     // where in the text a floating drawing stands (Word counts a

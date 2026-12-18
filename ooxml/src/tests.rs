@@ -5579,3 +5579,55 @@ mod even_odd_headers {
         assert!(rep.notes.iter().any(|n| n.contains("ドロップキャップ")), "{:?}", rep.notes);
     }
 }
+
+/// `mc:AlternateContent` (ECMA-376 Part 3, 10.1 Markup Compatibility, `Choice` and `Fallback`):
+/// the file holds one picture in two forms, and a save keeps it as one element
+#[cfg(test)]
+mod alternate_content_tests {
+    const W: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup""#;
+
+    fn doc_xml(run: &str) -> String {
+        format!(r#"<w:document {W}><w:body><w:p><w:r><w:t>前</w:t></w:r>{run}<w:r><w:t>後</w:t></w:r></w:p></w:body></w:document>"#)
+    }
+
+    const ALT: &str = concat!(
+        r#"<w:r><mc:AlternateContent><mc:Choice Requires="wpg"><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1">"#,
+        r#"<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>"#,
+        r#"<wp:extent cx="3600000" cy="3600000"/><wp:wrapNone/><wp:docPr id="1" name="bg"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="bg"/><pic:cNvPicPr/></pic:nvPicPr>"#,
+        r#"<pic:blipFill><a:blip r:embed="rId10"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="3600000" cy="3600000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice>"#,
+        r##"<mc:Fallback><w:pict><v:shape id="p1" type="#_x0000_t75" style="position:absolute;width:283pt;height:283pt"><v:imagedata r:id="rId10"/></v:shape></w:pict></mc:Fallback></mc:AlternateContent></w:r>"##,
+    );
+
+    /// A picture written with its fallback is one picture: the drawing and the VML are inside
+    /// one `mc:AlternateContent`, never two siblings (Word and LibreOffice draw both)
+    #[test]
+    fn a_picture_with_a_fallback_is_written_as_one_alternate_content() {
+        let (doc, _) = crate::parse_document_xml(&doc_xml(ALT));
+        let out = crate::write_document_xml(&doc);
+        assert_eq!(out.matches("<mc:AlternateContent").count(), 1, "{out}");
+        assert_eq!(out.matches("<mc:Choice").count(), 1, "{out}");
+        assert_eq!(out.matches("<mc:Fallback").count(), 1, "{out}");
+        assert_eq!(out.matches("<w:drawing").count(), 1, "{out}");
+        assert_eq!(out.matches("<w:pict").count(), 1, "{out}");
+        // The prefix `Requires` names is declared in scope
+        assert!(out.contains("xmlns:wpg="), "{out}");
+        // The saved file reads again to the same single picture
+        let (doc2, _) = crate::parse_document_xml(&out);
+        assert_eq!(doc2.paragraphs().next().unwrap().anchors.len(), 1);
+        assert_eq!(crate::write_document_xml(&doc2).matches("<w:drawing").count(), 1);
+        assert_eq!(doc2.body_text(), "前後");
+    }
+    /// A VML picture (`w:object` with `v:imagedata`) is written back as it was read, and no
+    /// second, DrawingML copy of its picture is added beside it
+    #[test]
+    fn a_vml_picture_gets_no_second_copy_on_save() {
+        let obj = r##"<w:r><w:object w:dxaOrig="2000" w:dyaOrig="1000"><v:shape id="s1" type="#_x0000_t75" style="width:100pt;height:50pt"><v:imagedata r:id="rId7"/></v:shape></w:object></w:r>"##;
+        let mut media = std::collections::BTreeMap::new();
+        media.insert("rId7".to_string(), std::sync::Arc::new(vec![0x89, b'P', b'N', b'G', 1, 2, 3]));
+        let (doc, _) = crate::parse_document_with(&doc_xml(obj), &media);
+        assert_eq!(doc.paragraphs().next().unwrap().images.len(), 1, "the picture is not read");
+        let out = crate::write_document_xml(&doc);
+        assert_eq!(out.matches("<w:object").count(), 1, "{out}");
+        assert_eq!(out.matches("<wp:inline").count(), 0, "a second copy: {out}");
+    }
+}
