@@ -1,3 +1,3 @@
 = Word / Excel との違い(移動しました)
 
-この頁は link:docx-xlsx-differences.adoc[docx-xlsx-differences.adoc] に移りました。
+このページは link:docx-xlsx-differences.adoc[docx-xlsx-differences.adoc] に移りました。
