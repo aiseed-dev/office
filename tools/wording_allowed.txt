@@ -1,4 +1,4 @@
-# 使う言葉の表。tools/kotoba_list.py --make が作ります(手で直さない)。
+# 使う言葉の表。tools/wording_list.py --make が作ります(手で直さない)。
 # Excel と Word の用語(ribbon_ja / funcs)と、役所の docx 512 枚の本文から。
 場合	1479
 記載	1081

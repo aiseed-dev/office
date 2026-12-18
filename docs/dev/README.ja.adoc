@@ -216,7 +216,7 @@ Linux と macOS の道(CUPS)は変えていません。
 
 |`cargo test --workspace` |単体と結合の全部(エンジンの共有の型を触ったら `cargo check --workspace --all-targets` も)
 |`python flet-office/tests/test_draw.py` |flet-office の窓を開かない試験(`PYTHONPATH=flet-office/src`。Flet と officework の入った Python で)
-|`python3 tools/kotoba_list.py` |言葉づかい(普通の日本語に無い言葉の一覧。合否は出ない)
+|`python3 tools/wording_list.py` |言葉づかい(普通の日本語に無い言葉の一覧。合否は出ない)
 |`python3 tools/manual_internal_note_check.py` |利用者文書に内輪の注記が無いか
 |`python3 tools/command_docs.py` |コマンドの手引きの枚数と状態の印
 |`python3 tools/api_coverage.py` |対応表と実物のずれ

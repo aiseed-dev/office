@@ -6,9 +6,9 @@
 言葉を避けるだけで通り、新しい比喩を作れば止められません。この道具は逆で、
 **「使う言葉」の側**から見ます。
 
-    python3 tools/kotoba_list.py              # 一覧を出す(合否は出しません)
-    python3 tools/kotoba_list.py --top 40     # 多い順に 40 語だけ
-    python3 tools/kotoba_list.py --make       # 使う言葉の表を作り直す(要 docx の集め)
+    python3 tools/wording_list.py              # 一覧を出す(合否は出しません)
+    python3 tools/wording_list.py --top 40     # 多い順に 40 語だけ
+    python3 tools/wording_list.py --make       # 使う言葉の表を作り直す(要 docx の集め)
 
 「使う言葉」は3つを合わせた物です。
 
@@ -16,9 +16,9 @@
    関数の説明)
 2. 役所が公開している docx の本文(/mnt/hdd2/officework/cmp/corpus/ と corpus2/。
    500 枚ほど。普通の日本語の見本として使います)
-3. tools/kotoba_tsukau_tsuika.txt(発注者が「これは使う」と決めた言葉。1行1語)
+3. tools/wording_allowed_extra.txt(発注者が「これは使う」と決めた言葉。1行1語)
 
-1 と 2 から作った表は tools/kotoba_tsukau.txt に置きます(`--make` で作り直す)。
+1 と 2 から作った表は tools/wording_allowed.txt に置きます(`--make` で作り直す)。
 docx の集めが無い機械でも、表があれば回せます。
 
 言葉の切り出しは形態素解析を使わず、形で取ります(mecab などを入れなくても
@@ -27,7 +27,7 @@ docx の集めが無い機械でも、表があれば回せます。
 (「の殻を」「の耳に」の形)です。
 
 一覧は多い順で、出てくる場所を 1 つ添えます。**合否は出しません**。読んで、
-言い換えるか、tools/kotoba_tsukau_tsuika.txt に足すかを人が決めます。
+言い換えるか、tools/wording_allowed_extra.txt に足すかを人が決めます。
 
 形で取るので、送り仮名の前の漢字がくっつくことがあります(「実装済み」が
 「実装済」で出る)。読み飛ばしてください。辞書を使わない代わりです。
@@ -43,8 +43,8 @@ import zipfile
 import owdata
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-TSUKAU = ROOT / "tools" / "kotoba_tsukau.txt"
-TSUIKA = ROOT / "tools" / "kotoba_tsukau_tsuika.txt"
+TSUKAU = ROOT / "tools" / "wording_allowed.txt"
+TSUIKA = ROOT / "tools" / "wording_allowed_extra.txt"
 CORPUS = [
     owdata.cmp("corpus"),
     owdata.cmp("corpus2"),
@@ -171,7 +171,7 @@ def make_table():
     if n_docx == 0:
         sys.exit("docx の集めが見つかりません(/mnt/hdd2/officework/cmp/corpus/)。--make はそこで回してください")
     with TSUKAU.open("w", encoding="utf-8") as f:
-        f.write("# 使う言葉の表。tools/kotoba_list.py --make が作ります(手で直さない)。\n")
+        f.write("# 使う言葉の表。tools/wording_list.py --make が作ります(手で直さない)。\n")
         f.write(f"# Excel と Word の用語(ribbon_ja / funcs)と、役所の docx {n_docx} 枚の本文から。\n")
         for w, c in sorted(counter.items(), key=lambda x: (-x[1], x[0])):
             f.write(f"{w}\t{c}\n")
@@ -221,7 +221,7 @@ def main():
         rows = rows[: a.top]
     print(f"文書 {n_files} 枚。使う言葉の表({len(known)} 語)に無い言葉が {len(count)} 語"
           f"(出す物 {len(rows)} 語)。合否ではありません。読んで、言い換えるか"
-          f" tools/kotoba_tsukau_tsuika.txt に足すかを決めてください。\n")
+          f" tools/wording_allowed_extra.txt に足すかを決めてください。\n")
     for w, c in rows:
         rel, n, line = where[w]
         shown = w[2:] + "(1字)" if w.startswith("1:") else w
