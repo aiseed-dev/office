@@ -2209,7 +2209,7 @@ impl Calc {
     }
 
     /// **Typesets an equation and floats it on the sheet as an image.** The typesetting is
-    /// done by the engine (kumihan::suushiki, typst + mitex), not by Python (2026-09-02).
+    /// done by the engine (kumihan::math, typst + mitex), not by Python (2026-09-02).
     /// If it cannot be typeset, the reason is shown in the status bar.
     pub(crate) fn insert_equation(&mut self, tex: String, cx: &mut Context<Self>) {
         let at = self.cursor;
@@ -2218,7 +2218,7 @@ impl Calc {
             let font = kumihan::font::for_document(None)
                 .ok()
                 .and_then(|(f, _)| kumihan::font::load(f).ok());
-            kumihan::suushiki::kumu(&tex, 11.0, font.as_deref())
+            kumihan::math::kumu(&tex, 11.0, font.as_deref())
         });
         cx.spawn(async move |this, cx| {
             let r = task.await;

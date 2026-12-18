@@ -7742,11 +7742,11 @@ Python を同梱し、pyrun の find_python は同梱を見ない。mac と Wind
 
 済んだ物(コミット 0a6e4033 と 3070bc8f):
 
-* `engine/src/suushiki.rs` — `kumu(tex, size_pt, 文書の書体のバイト列)` が PNG と mm の寸法を返す。
+* `engine/src/math.rs` — `kumu(tex, size_pt, 文書の書体のバイト列)` が PNG と mm の寸法を返す。
   `kumu_iro`(色つき)と `kumu_svg`(SVG)もある。括弧の釣り合いと `\begin`/`\end` の対は
   `tashikameru` で先に断る。試験は同じファイルの中(6本)。目で見る用の example は
   `cargo run -p kumihan --example math -- '\frac{a}{b}' 出力.png`
-* 同梱物は `engine/suushiki/`(数式の書体 1 つ・mitex の typst 側の定義 3 ファイル・ライセンス)。
+* 同梱物は `engine/math/`(数式の書体 1 つ・mitex の typst 側の定義 3 ファイル・ライセンス)。
   `.gitignore` の `assets/` に当たらない置き場にしてある
 * writer(`py::kumu_suushiki`)と calc(`insert_equation`)はエンジンを呼ぶ。EQ_PY は消した。
   `officework.tex` は同じ関数名のまま `_sheet.suushiki_png / suushiki_svg` を呼ぶ

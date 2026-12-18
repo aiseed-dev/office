@@ -10,9 +10,9 @@
 //!    空の分母で組むので、先に断ります
 //! 2. mitex が LaTeX を typst の数式に変えます(`\frac{a}{b}` → `frac(a, b)`)。
 //!    `\sqrt` や `\text{}` や行列は mitex の typst 側の定義に頼るので、その
-//!    3ファイル(assets/suushiki/mitex、Apache-2.0)を埋め込んで一緒に渡します
+//!    3ファイル(assets/math/mitex、Apache-2.0)を埋め込んで一緒に渡します
 //! 3. typst が組み、絵にします。数式の書体は New Computer Modern Math
-//!    (assets/suushiki、GUST Font License)を埋め込み、数式の中の日本語の
+//!    (assets/math、GUST Font License)を埋め込み、数式の中の日本語の
 //!    ために文書の書体を後ろに並べます。typst は数式の書体を show ルールで
 //!    決めるので、`#set text(font:)` では効きません(実際に豆腐になりました)
 //!
@@ -104,7 +104,7 @@ pub fn kumu_svg(tex: &str, size_pt: f32, moji_font: Option<&[u8]>, color: Option
     imp::kumu(tex, size_pt, moji_font, color, true).map(|(svg, _, _)| String::from_utf8_lossy(&svg).into_owned())
 }
 
-#[cfg(feature = "suushiki")]
+#[cfg(feature = "math")]
 mod imp {
     use std::collections::HashMap;
     use typst::diag::{FileError, FileResult};
@@ -114,11 +114,11 @@ mod imp {
     use typst::utils::LazyHash;
     use typst::{Library, LibraryExt, World};
 
-    const MATH_FONT: &[u8] = include_bytes!("../suushiki/NewCMMath-Book.otf");
+    const MATH_FONT: &[u8] = include_bytes!("../math/NewCMMath-Book.otf");
     const MITEX_FILES: &[(&str, &str)] = &[
-        ("/specs/mod.typ", include_str!("../suushiki/mitex/mod.typ")),
-        ("/specs/prelude.typ", include_str!("../suushiki/mitex/prelude.typ")),
-        ("/specs/latex/standard.typ", include_str!("../suushiki/mitex/latex/standard.typ")),
+        ("/specs/mod.typ", include_str!("../math/mitex/mod.typ")),
+        ("/specs/prelude.typ", include_str!("../math/mitex/prelude.typ")),
+        ("/specs/latex/standard.typ", include_str!("../math/mitex/latex/standard.typ")),
     ];
     /// 1pt を何画素で描くか
     const GASO_PER_PT: f64 = 4.0;
@@ -237,14 +237,14 @@ mod imp {
     }
 }
 
-#[cfg(not(feature = "suushiki"))]
+#[cfg(not(feature = "math"))]
 mod imp {
     pub(super) fn kumu(_tex: &str, _size_pt: f32, _moji_font: Option<&[u8]>, _color: Option<&str>, _svg: bool) -> Result<(Vec<u8>, f32, f32), String> {
-        Err("数式を組む部品(suushiki)が入っていません".into())
+        Err("数式を組む部品(math)が入っていません".into())
     }
 }
 
-#[cfg(all(test, feature = "suushiki"))]
+#[cfg(all(test, feature = "math"))]
 mod tests {
     use super::*;
 

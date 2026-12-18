@@ -1028,16 +1028,16 @@ mod subtotal_tests {
 mod equation_tests {
     use crate::*;
 
-    /// 方程式はエンジン(kumihan::suushiki)が組む。ここは calc の側の
+    /// 方程式はエンジン(kumihan::math)が組む。ここは calc の側の
     /// 確かめだけ: 組めた絵の寸法が画面の画素に写り、壊れた式は断られる
     #[test]
     fn equations_are_typeset_by_the_engine() {
-        let k = kumihan::suushiki::kumu(r"\frac{a}{b}+\sqrt{x^2+1}", 11.0, None).unwrap();
+        let k = kumihan::math::kumu(r"\frac{a}{b}+\sqrt{x^2+1}", 11.0, None).unwrap();
         assert!(k.png.starts_with(&[0x89, b'P', b'N', b'G']), "PNG が出ていない");
         let (w, h) = image_px(&k.png).expect("大きさが読めない");
         assert!(w > 40 && h > 20, "清書が小さすぎる: {w}x{h}");
         // 読めない式は黙って白紙にせず、ちゃんと失敗する
-        assert!(kumihan::suushiki::kumu(r"\frac{a", 11.0, None).is_err(), "壊れた式が通ってしまった");
+        assert!(kumihan::math::kumu(r"\frac{a", 11.0, None).is_err(), "壊れた式が通ってしまった");
     }
 }
 

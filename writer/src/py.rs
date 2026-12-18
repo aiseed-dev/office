@@ -45,7 +45,7 @@ pub(crate) fn kumu_suushiki(tex: &str, size_pt: f32, font: Option<&str>) -> Resu
     let bytes = kumihan::font::for_document(font)
         .ok()
         .and_then(|(f, _)| kumihan::font::load(f).ok());
-    let k = kumihan::suushiki::kumu(tex, size_pt, bytes.as_deref())?;
+    let k = kumihan::math::kumu(tex, size_pt, bytes.as_deref())?;
     Ok((k.png, k.w_mm, k.h_mm))
 }
 

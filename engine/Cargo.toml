@@ -27,9 +27,9 @@ typst-svg = { version = "=0.15.1", optional = true }
 mitex = { version = "0.2.4", optional = true }
 
 [features]
-default = ["suushiki"]
-# 数式を組む。外すと `suushiki::kumu` は「部品が入っていない」と断ります
-suushiki = ["dep:typst", "dep:typst-render", "dep:typst-layout", "dep:typst-svg", "dep:mitex"]
+default = ["math"]
+# 数式を組む。外すと `math::kumu` は「部品が入っていない」と断ります
+math = ["dep:typst", "dep:typst-render", "dep:typst-layout", "dep:typst-svg", "dep:mitex"]
 
 [dev-dependencies]
 printpdf = "0.7"    # 検証用のPDF印字(examples)。エンジン本体は依存しない

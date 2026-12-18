@@ -4400,7 +4400,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                         let moji = kumihan::font::for_document(None)
                             .ok()
                             .and_then(|(f, _)| kumihan::font::load(f).ok());
-                        match kumihan::suushiki::kumu(&tex, 11.0, moji.as_deref()) {
+                        match kumihan::math::kumu(&tex, 11.0, moji.as_deref()) {
                             Ok(k) => sh.images.push(book::SheetImage {
                                 at,
                                 dx_px: ox_emu as f32 / 9525.0,

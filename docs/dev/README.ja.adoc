@@ -19,7 +19,7 @@
 |crate |行数の目安 |受け持ち
 
 |`book` |1.2万 |**どのエンジンの持ち物でもない共通の置き場**。ブックの模型(ブック・シート・セル・値)と式の計算
-|`engine`(kumihan) |1.9万 |**adoc のエンジン**。文書の模型・組版(禁則・ルビ・字幅)・adoc と HTML の読み書き。数式(LaTeX → 絵)も `suushiki` がここで組む(typst + mitex。書体と mitex の定義は `engine/suushiki/` に同梱)
+|`engine`(kumihan) |1.9万 |**adoc のエンジン**。文書の模型・組版(禁則・ルビ・字幅)・adoc と HTML の読み書き。数式(LaTeX → 絵)も `math` がここで組む(typst + mitex。書体と mitex の定義は `engine/math/` に同梱)
 |`sheet` |1.0万 |**xlsx の交換だけ**(`styles.xml` と `theme1.xml` も中)。UI 非依存
 |`ooxml` |0.7万 |**docx の交換だけ**。**原本を持ち越して、変えた所だけ書き戻す**
 |`odt` |0.6万 |**odt の交換だけ**(2026-11-04 から読み書きの両方)。読み込みはスタイルを解いて段落と文字に持たせ、書き出しはそれを段落ごと、文字ごとの自動スタイルにして書く(`odt/src/write/`)。書けなかったものは `WriteReport` で返す

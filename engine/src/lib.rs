@@ -67,10 +67,10 @@ mod md_tests;
 /// Pours data into a template (the heart of forms)
 pub mod fill;
 /// 数式を組む(LaTeX → PNG)。typst + mitex
-pub mod suushiki;
+pub mod math;
 
 /// **OMML(docx と xlsx の数式)を LaTeX に読む。**
-/// 組むのは [`suushiki`] なので、読んだ物はそのまま紙に出せます
+/// 組むのは [`math`] なので、読んだ物はそのまま紙に出せます
 pub mod omml;
 pub use edit::Editor;
 

@@ -1581,7 +1581,7 @@ mod tests {
     #[test]
     fn a_face_no_text_uses_is_left_out() {
         let ja = font();
-        let math = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../engine/suushiki/NewCMMath-Book.otf"))
+        let math = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../engine/math/NewCMMath-Book.otf"))
             .expect("数式の書体が無い");
         let pages = vec![Leaf {
             pieces: vec![Piece { text: "ab".into(), font: 1, size_pt: 10.5, ..Default::default() }],
@@ -1603,7 +1603,7 @@ mod tests {
     fn a_glyph_missing_from_the_named_font_is_collected_for_the_first_font() {
         let ja = font();
         // 数式の書体(同梱)。仮名も漢字も持たない
-        let math = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../engine/suushiki/NewCMMath-Book.otf"))
+        let math = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../engine/math/NewCMMath-Book.otf"))
             .expect("数式の書体が無い");
         let faces = vec![
             ttf_parser::Face::parse(&ja, 0).unwrap(),

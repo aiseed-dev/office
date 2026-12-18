@@ -1247,7 +1247,7 @@ out = meta + "\x1e" + "\x1e".join("\x1f".join(row) for row in rows)
 sys.stdout.buffer.write(out.encode("utf-8"))
 "#;
 
-// 方程式の台本(EQ_PY)は無くなった。数式はエンジン(kumihan::suushiki、
+// 方程式の台本(EQ_PY)は無くなった。数式はエンジン(kumihan::math、
 // typst + mitex)が組む(2026-09-02)
 
 /// 図形のスクリプト(matplotlib)。指図は `{"kind": prstGeom の名前, "out": 出力}`。

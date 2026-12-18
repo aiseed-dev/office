@@ -3890,7 +3890,7 @@ pub fn compose_doc(doc: &kumihan::Document, theme: Option<&kumihan::theme::Theme
         let moji = kumihan::font::for_document(na.as_deref())
             .ok()
             .and_then(|(f, _)| kumihan::font::load(f).ok());
-        kumihan::suushiki::kumu_bunsho(&mut d, moji.as_deref());
+        kumihan::math::kumu_bunsho(&mut d, moji.as_deref());
     }
     // **SVG pictures are drawn as pictures** (the document keeps the SVG)
     svg::rasterize_document(&mut d);

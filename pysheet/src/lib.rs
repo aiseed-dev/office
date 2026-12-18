@@ -3269,7 +3269,7 @@ fn suushiki_png<'py>(
     let bytes = kumihan::font::for_document(font)
         .ok()
         .and_then(|(f, _)| kumihan::font::load(f).ok());
-    let k = kumihan::suushiki::kumu_iro(tex, size_pt, bytes.as_deref(), color)
+    let k = kumihan::math::kumu_iro(tex, size_pt, bytes.as_deref(), color)
         .map_err(PyValueError::new_err)?;
     Ok((pyo3::types::PyBytes::new(py, &k.png), k.w_mm, k.h_mm))
 }
@@ -3281,7 +3281,7 @@ fn suushiki_svg(tex: &str, size_pt: f32, color: Option<&str>, font: Option<&str>
     let bytes = kumihan::font::for_document(font)
         .ok()
         .and_then(|(f, _)| kumihan::font::load(f).ok());
-    kumihan::suushiki::kumu_svg(tex, size_pt, bytes.as_deref(), color).map_err(PyValueError::new_err)
+    kumihan::math::kumu_svg(tex, size_pt, bytes.as_deref(), color).map_err(PyValueError::new_err)
 }
 
 

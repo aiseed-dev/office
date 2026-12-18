@@ -1,6 +1,6 @@
 # 数式を組むための同梱物
 
-`engine/src/suushiki.rs` が埋め込みます。
+`engine/src/math.rs` が埋め込みます。
 
 - `NewCMMath-Book.otf` — 数式の書体(New Computer Modern Math)。
   GUST Font License(`NewCMMath-LICENSE.txt`)。typst-assets 0.15.1 から写しました。
