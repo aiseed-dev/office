@@ -3307,5 +3307,14 @@
  "fmt_book_kept": "Định dạng hiện là \"{}\". Thư mục không có tệp cho nó nên giao diện được giữ nguyên",
  "fmt_book_no_file": "Thư mục này không có tệp định dạng tên \"{}\"",
  "fmt_book_made": "Đã tạo định dạng \"{}\" từ \"{}\" ({}) và dùng cho sổ làm việc này",
- "fmt_book_note": "Định dạng quy định độ rộng cột, chiều cao hàng, định dạng ô và thiết lập trang của sổ làm việc lưu dạng .sheet.adoc. Chọn một định dạng sẽ đổi giao diện ngay, và Hoàn tác sẽ đưa lại như cũ. Sổ làm việc ghi tên định dạng ở những dòng đầu."
+ "fmt_book_note": "Định dạng quy định độ rộng cột, chiều cao hàng, định dạng ô và thiết lập trang của sổ làm việc lưu dạng .sheet.adoc. Chọn một định dạng sẽ đổi giao diện ngay, và Hoàn tác sẽ đưa lại như cũ. Sổ làm việc ghi tên định dạng ở những dòng đầu.",
+ "phonetic_show": "Hiện hướng dẫn phiên âm",
+ "phonetic_edit": "Sửa hướng dẫn phiên âm",
+ "phonetic_edit_label": "Hướng dẫn phiên âm",
+ "phonetic_set": "Hướng dẫn phiên âm của {} nay là \"{}\".",
+ "phonetic_cleared": "Đã xóa hướng dẫn phiên âm của {}.",
+ "phonetic_shown": "Hướng dẫn phiên âm hiện ở {} ô.",
+ "phonetic_hidden": "Hướng dẫn phiên âm đã ẩn ở {} ô.",
+ "phonetic_no_text": "Hãy chọn một ô có chứa văn bản.",
+ "phonetic_skipped": "Đã bỏ qua {} ô: các ô này không có cách đọc và từ điển không biết chúng."
 }

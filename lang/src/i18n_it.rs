@@ -3155,4 +3155,13 @@ pub const TABLE: &[(&str, &str)] = &[
     ("fmt_book_no_file", "Questa cartella non ha un file di formato chiamato «{}»"),
     ("fmt_book_made", "Il formato «{}» è stato creato da «{}» ({}) e usato per questa cartella di lavoro"),
     ("fmt_book_note", "Un formato stabilisce larghezze delle colonne, altezze delle righe, formati delle celle e impostazione della pagina di una cartella di lavoro salvata come .sheet.adoc. Sceglierne uno cambia subito l’aspetto e Annulla lo ripristina. La cartella di lavoro indica il formato nelle prime righe."),
+    ("phonetic_show", "Mostra guida fonetica"),
+    ("phonetic_edit", "Modifica guida fonetica"),
+    ("phonetic_edit_label", "Guida fonetica"),
+    ("phonetic_set", "La guida fonetica di {} è ora «{}»."),
+    ("phonetic_cleared", "La guida fonetica di {} è stata rimossa."),
+    ("phonetic_shown", "La guida fonetica è mostrata in {} celle."),
+    ("phonetic_hidden", "La guida fonetica è nascosta in {} celle."),
+    ("phonetic_no_text", "Selezionare una cella che contiene testo."),
+    ("phonetic_skipped", "{} celle sono state escluse: non hanno una lettura e il dizionario non le conosce."),
 ];

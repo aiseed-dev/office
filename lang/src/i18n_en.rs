@@ -3155,4 +3155,13 @@ pub const TABLE: &[(&str, &str)] = &[
     ("fmt_book_no_file", "This folder has no format file named \"{}\""),
     ("fmt_book_made", "Made the format \"{}\" from \"{}\" ({}) and used it for this workbook"),
     ("fmt_book_note", "A format sets the column widths, row heights, cell formats and page setup of a workbook saved as .sheet.adoc. Choosing one changes the look at once, and Undo takes it back. The workbook names its format in its first lines."),
+    ("phonetic_show", "Show phonetic guide"),
+    ("phonetic_edit", "Edit phonetic guide"),
+    ("phonetic_edit_label", "Phonetic guide"),
+    ("phonetic_set", "The phonetic guide of {} is now \"{}\"."),
+    ("phonetic_cleared", "The phonetic guide of {} is removed."),
+    ("phonetic_shown", "The phonetic guide shows on {} cells."),
+    ("phonetic_hidden", "The phonetic guide is hidden on {} cells."),
+    ("phonetic_no_text", "Select a cell that holds text."),
+    ("phonetic_skipped", "{} cells were left out: they have no reading, and the dictionary does not know them."),
 ];

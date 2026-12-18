@@ -8436,4 +8436,20 @@ mod external_table_tests {
         });
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[gpui::test]
+    fn the_ruby_box_starts_with_the_dictionarys_reading(cx: &mut gpui::TestAppContext) {
+        let Some(_) = lang::ja::yomi::global() else {
+            eprintln!("the reading dictionary is not installed: skipped");
+            return;
+        };
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, cx| {
+            this.set_doc(Document::plain("確認者"));
+            this.ed.select_all();
+            this.run_cmd("ruby", cx);
+            assert!(this.rb_open);
+            assert_eq!(this.rb_ed.text(), "かくにんしゃ");
+        });
+    }
 }

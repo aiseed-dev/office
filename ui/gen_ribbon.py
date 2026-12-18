@@ -774,6 +774,10 @@ EXTRA_CMDS = {
         # (The checkbox button was added here by hand; the template has its slot now.)
         # コピー・切り取り・貼り付けは、本家ではタブの外(全タブ共通の場所)。
         # Excel と同じくホームの先頭に置く
+        # Excel's Show or Hide Phonetic Guide and Edit Phonetic Guide (2026-12-19; not in
+        # Euro-Office). They borrow the icon of Ruby
+        ("Home", 'changecase', "phonetic-show", "Show phonetic guide", "ruby", "t"),
+        ("Home", 'phonetic-show', "phonetic-edit", "Edit phonetic guide", "ruby", "c"),
         ("Home", None, "copy", "Copy", "copy", "c"),
         ("Home", 'copy', "cut", "Cut", "cut", "c"),
         ("Home", 'cut', "paste", "Paste", "paste", "c"),

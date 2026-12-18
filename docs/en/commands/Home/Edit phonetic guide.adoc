@@ -1,0 +1,24 @@
+= Edit phonetic guide
+
+It is in the Home tab, in a spreadsheet.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It opens a box with the reading (furigana) of the active cell, so that you can correct it. The reading is the one that the PHONETIC function returns and that an .xlsx file saves.
+
+== Dialog
+
+The box has one field, *Phonetic guide*.
+
+* The field starts with the reading the cell has. A cell with no reading starts with the one from the reading dictionary (officework-yomi); a kanji it cannot read stays as it is. Without the dictionary the field is empty.
+* *OK* sets the reading in katakana as you wrote it. An empty field removes the reading.
+* The button works on a cell with text. In any other cell the status bar says to select a cell that holds text, and no box opens. It does not work on a protected cell or a large table.
+* One Undo takes the change back.
+
+The kana you type through a Japanese input method are kept as the reading without this box. Typing the text again replaces the reading, and a text that is put in by pasting has none.
+
+== From a program
+
+There is no dedicated call.

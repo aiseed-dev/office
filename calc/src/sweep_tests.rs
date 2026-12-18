@@ -598,6 +598,7 @@ fn every_entry_of_every_context_menu_runs(cx: &mut gpui::TestAppContext) {
 /// Dialog buttons that open nothing here: (id, reason).
 const DIALOG_NEEDS: &[(&str, &str)] = &[
     ("td-resize", "needs the cursor in a table"),
+    ("phonetic-edit", "needs a cell with text"),
     ("co-chat", "needs a workbook that has been saved (the chat is a file beside it)"),
 ];
 

@@ -3155,4 +3155,13 @@ pub const TABLE: &[(&str, &str)] = &[
     ("fmt_book_no_file", "Bu klasörde \"{}\" adlı bir biçim dosyası yok"),
     ("fmt_book_made", "\"{}\" biçimi \"{}\" ({}) temel alınarak oluşturuldu ve bu çalışma kitabında kullanıldı"),
     ("fmt_book_note", "Bir biçim, .sheet.adoc olarak kaydedilmiş çalışma kitabının sütun genişliklerini, satır yüksekliklerini, hücre biçimlerini ve sayfa yapısını belirler. Biri seçilince görünüm hemen değişir, Geri Al onu geri getirir. Çalışma kitabı biçimini ilk satırlarında belirtir."),
+    ("phonetic_show", "Fonetik kılavuzu göster"),
+    ("phonetic_edit", "Fonetik kılavuzu düzenle"),
+    ("phonetic_edit_label", "Fonetik kılavuz"),
+    ("phonetic_set", "{} için fonetik kılavuz artık \"{}\"."),
+    ("phonetic_cleared", "{} için fonetik kılavuz kaldırıldı."),
+    ("phonetic_shown", "Fonetik kılavuz {} hücrede gösteriliyor."),
+    ("phonetic_hidden", "Fonetik kılavuz {} hücrede gizlendi."),
+    ("phonetic_no_text", "Metin içeren bir hücre seçin."),
+    ("phonetic_skipped", "{} hücre atlandı: okunuşları yok ve sözlük bunları tanımıyor."),
 ];

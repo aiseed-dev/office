@@ -12840,4 +12840,72 @@ mod trusted_folder_rows_tests {
             assert!(this.sheet().phonetics.get(&a1).is_none(), "an old reading stayed with a new text");
         });
     }
+
+    #[gpui::test]
+    fn the_phonetic_guide_is_shown_edited_and_undone_in_one_step(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            let a1 = Pos::parse("A1").unwrap();
+            start_typing_over(this, "A1");
+            type_converted(this, &["さいとう", "斎藤"], "斎藤");
+            assert!(this.commit());
+            this.cursor = a1;
+            this.anchor = None;
+            // Show: the cell has its typed reading, so no dictionary is needed
+            this.run_cmd("phonetic-show", cx);
+            assert!(this.sheet().phonetic_show.contains(&a1));
+            assert!(this.is_on("phonetic-show"));
+            assert!(this.sheet().row_height.contains_key(&0), "the row does not grow for the guide");
+            // Hide, then one Undo brings it back
+            this.run_cmd("phonetic-show", cx);
+            assert!(!this.sheet().phonetic_show.contains(&a1));
+            this.undo_sheet();
+            assert!(this.sheet().phonetic_show.contains(&a1));
+            // Edit: the box starts with the reading and OK replaces it
+            this.run_cmd("phonetic-edit", cx);
+            let (kind, ed) = this.prompt.as_ref().unwrap();
+            assert_eq!(*kind, "phonetic-edit");
+            assert_eq!(ed.text(), "サイトウ");
+            this.prompt = None;
+            this.finish_phonetic_edit("サイゴウ");
+            assert_eq!(this.sheet().phonetics.get(&a1).map(|s| s.as_str()), Some("サイゴウ"));
+            this.undo_sheet();
+            assert_eq!(this.sheet().phonetics.get(&a1).map(|s| s.as_str()), Some("サイトウ"));
+            // An empty reading removes it
+            this.finish_phonetic_edit("");
+            assert!(this.sheet().phonetics.get(&a1).is_none());
+            // A cell with no text opens no box
+            this.cursor = Pos::parse("C3").unwrap();
+            this.sync_input();
+            this.run_cmd("phonetic-edit", cx);
+            assert!(this.prompt.is_none());
+        });
+    }
+
+    #[gpui::test]
+    fn a_cell_without_a_reading_gets_the_dictionarys_when_it_shows_the_guide(cx: &mut gpui::TestAppContext) {
+        let Some(_) = lang::ja::yomi::global() else {
+            eprintln!("the reading dictionary is not installed: skipped");
+            return;
+        };
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            this.book.sheets[0].set(Pos::new(0, 0), book::Cell::input("確認者"));
+            this.book.sheets[0].set(Pos::new(1, 0), book::Cell::input("かな"));
+            this.cursor = Pos::new(0, 0);
+            this.anchor = Some(Pos::new(1, 0));
+            this.sync_input();
+            this.run_cmd("phonetic-show", cx);
+            let sh = this.sheet();
+            assert_eq!(sh.phonetics.get(&Pos::new(0, 0)).map(|s| s.as_str()), Some("カクニンシャ"));
+            assert!(sh.phonetic_show.contains(&Pos::new(0, 0)));
+            // A text with no kanji is its own reading: nothing to show
+            assert!(!sh.phonetic_show.contains(&Pos::new(1, 0)));
+            // Edit suggests it too
+            this.anchor = None;
+            this.sheet_mut().phonetics.remove(&Pos::new(0, 0));
+            this.run_cmd("phonetic-edit", cx);
+            assert_eq!(this.prompt.as_ref().unwrap().1.text(), "カクニンシャ");
+        });
+    }
 }

@@ -144,6 +144,7 @@ impl Calc {
         "pageorient", "pagesize", "pagemargins", "printarea",
         "inschart", "insimage", "inshyperlink", "replace",
         "changecase", "format", "cell-format", "fontname", "fontsize",
+        "phonetic-show", "phonetic-edit",
         "fn-datetime", "fn-lookup", "fn-financial", "fn-more",
         "scale", "pagebreak", "fit-pages", "printarea-add", "show-breaks", "printtitles", "print-gridlines", "print-headings",
         "data-from-text", "text-column", "goal-seek", "data-external-links",
@@ -386,7 +387,7 @@ impl Calc {
         "insert-function", "cell-format", "data-validation", "custom-sort",
         "python", "prot-encrypt", "co-chat", "instext", "insequation",
         "td-resize", "subtotal", "datatable", "forecast",
-        "co-addcomment", "text-column", "goal-seek", "inshyperlink", "large-table",
+        "co-addcomment", "text-column", "goal-seek", "inshyperlink", "large-table", "phonetic-edit",
     ];
 
     /// シートの保護中でも通す操作(見るだけ・保存・保護の操作そのもの)
@@ -1097,6 +1098,8 @@ impl Calc {
             "open" => self.open_dialog(cx),
             // The sheet that is shown becomes a large table, or (when it is one) gets
             // another file name
+            "phonetic-show" => self.phonetic_show_cmd(),
+            "phonetic-edit" => self.phonetic_edit_cmd(),
             "large-table" => {
                 let i = self.active;
                 self.open_large_dialog(i);

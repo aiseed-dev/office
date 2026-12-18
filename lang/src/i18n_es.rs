@@ -3155,4 +3155,13 @@ pub const TABLE: &[(&str, &str)] = &[
     ("fmt_book_no_file", "Esta carpeta no tiene un archivo de formato llamado «{}»"),
     ("fmt_book_made", "Se creó el formato «{}» a partir de «{}» ({}) y se usa en este libro"),
     ("fmt_book_note", "Un formato define los anchos de columna, las alturas de fila, los formatos de celda y la configuración de página de un libro guardado como .sheet.adoc. Al elegir uno, el aspecto cambia al instante y Deshacer lo revierte. El libro indica su formato en las primeras líneas."),
+    ("phonetic_show", "Mostrar guía fonética"),
+    ("phonetic_edit", "Editar guía fonética"),
+    ("phonetic_edit_label", "Guía fonética"),
+    ("phonetic_set", "La guía fonética de {} es ahora «{}»."),
+    ("phonetic_cleared", "Se quitó la guía fonética de {}."),
+    ("phonetic_shown", "La guía fonética se muestra en {} celdas."),
+    ("phonetic_hidden", "La guía fonética está oculta en {} celdas."),
+    ("phonetic_no_text", "Seleccione una celda que contenga texto."),
+    ("phonetic_skipped", "Se omitieron {} celdas: no tienen lectura y el diccionario no las conoce."),
 ];

@@ -152,7 +152,7 @@ pub fn target_of(id: &str) -> Target {
     const CELL: &[&str] = &[
         "fillparag", "top", "middle", "bottom", "wrap", "text-orient", "merge", "format", "currency",
         "percents", "comma", "digit-dec", "digit-inc", "cell-ins", "cell-del", "cell-format",
-        "condformat", "cell-styles", "clear", "cell-lock",
+        "condformat", "cell-styles", "clear", "cell-lock", "phonetic-show", "phonetic-edit",
     ];
     const SHEET: &[&str] = &[
         "sum", "fill-num", "defname", "sort-desc", "sort-asc", "setfilter", "clear-filter", "table-tpl",
@@ -749,6 +749,10 @@ pub const CALC: &[Tab] = &[
         c("incfont", "Increment font size", "incfont"),
         c("decfont", "Decrement font size", "decfont"),
         c("changecase", "Change case", "changecase"),
+        // Not in Euro-Office (Excel's Show or Hide Phonetic Guide and Edit Phonetic Guide);
+        // they borrow the icon of Ruby
+        t("phonetic-show", "Show phonetic guide", "ruby"),
+        c("phonetic-edit", "Edit phonetic guide", "ruby"),
         c("bold", "Bold", "bold"),
         c("italic", "Italic", "italic"),
         c("underline", "Underline", "underline"),

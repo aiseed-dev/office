@@ -131,6 +131,8 @@ impl Calc {
             // 分割している間は押された形(2026-08-21 の D群)
             "split" => self.split.is_some(),
             "darkmode" => self.dark,
+            // The active cell shows its phonetic guide
+            "phonetic-show" => self.sheet().phonetic_show.contains(&self.cursor),
             _ => false,
         }
     }

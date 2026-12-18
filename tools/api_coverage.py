@@ -174,6 +174,8 @@ MICHI = {
     "superscript": ('', 'r.font.superscript', ''),
     "subscript": ('', 'r.font.subscript', 'c.font = Font(vertAlign=…)'),
     "ruby": ('', '', ''),
+    "phonetic-show": ('', '', ''),
+    "phonetic-edit": ('', '', ''),
     "fillparag": ('c.fill', '', 'c.fill = PatternFill(…)'),
     # **文書とセルで掛かる相手が違います。** writer は段落を枠で囲み
     # (p.boxed)、calc はセルに線を引きます。段落の枠にはまだ呼び方が

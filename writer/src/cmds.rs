@@ -496,7 +496,21 @@ impl Writer {
                     return;
                 }
                 self.rb_range = sel.clone();
-                let cur = self.doc.char_format_at(sel).ruby.unwrap_or_default();
+                let mut cur = self.doc.char_format_at(sel.clone()).ruby.unwrap_or_default();
+                // No reading yet: the Mozc dictionary gives the first guess (hiragana). A document
+                // does not keep the kana typed through the IME, as Word does not, so there is
+                // no typed reading to offer here. A guess with a kanji it cannot read is not made
+                if cur.is_empty() {
+                    if let (Some(y), Some(t)) = (lang::ja::yomi::global(), self.ed.text().get(sel.clone())) {
+                        let parts = y.parts(t);
+                        if !parts.is_empty() && parts.iter().all(|p| p.known) {
+                            let r: String = parts.iter().map(|p| p.reading.as_str()).collect();
+                            if r != t {
+                                cur = r;
+                            }
+                        }
+                    }
+                }
                 self.rb_ed = Editor::new(&cur);
                 self.find_open = false;
                 self.hf_edit = None;

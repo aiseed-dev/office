@@ -3307,5 +3307,14 @@
  "fmt_book_kept": "O formato é agora \"{}\". A pasta não tem um ficheiro para ele, por isso o aspeto não muda",
  "fmt_book_no_file": "Esta pasta não tem um ficheiro de formato chamado \"{}\"",
  "fmt_book_made": "O formato \"{}\" foi criado a partir de \"{}\" ({}) e usado neste livro",
- "fmt_book_note": "Um formato define as larguras das colunas, as alturas das linhas, os formatos das células e a configuração da página de um livro guardado como .sheet.adoc. Escolher um altera o aspeto de imediato, e Anular repõe-no. O livro indica o formato nas primeiras linhas."
+ "fmt_book_note": "Um formato define as larguras das colunas, as alturas das linhas, os formatos das células e a configuração da página de um livro guardado como .sheet.adoc. Escolher um altera o aspeto de imediato, e Anular repõe-no. O livro indica o formato nas primeiras linhas.",
+ "phonetic_show": "Mostrar guia fonético",
+ "phonetic_edit": "Editar guia fonético",
+ "phonetic_edit_label": "Guia fonético",
+ "phonetic_set": "O guia fonético de {} é agora \"{}\".",
+ "phonetic_cleared": "O guia fonético de {} foi removido.",
+ "phonetic_shown": "O guia fonético é mostrado em {} células.",
+ "phonetic_hidden": "O guia fonético está oculto em {} células.",
+ "phonetic_no_text": "Selecione uma célula que contenha texto.",
+ "phonetic_skipped": "{} células foram omitidas: não têm leitura e o dicionário não as conhece."
 }

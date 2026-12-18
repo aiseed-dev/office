@@ -3155,4 +3155,13 @@ pub const TABLE: &[(&str, &str)] = &[
     ("fmt_book_no_file", "Ce dossier n’a pas de fichier de format nommé « {} »"),
     ("fmt_book_made", "Le format « {} » a été créé à partir de « {} » ({}) et s’applique à ce classeur"),
     ("fmt_book_note", "Un format définit les largeurs de colonne, les hauteurs de ligne, les formats de cellule et la mise en page d’un classeur enregistré en .sheet.adoc. Le choisir change l’aspect aussitôt, et Annuler le rétablit. Le classeur nomme son format dans ses premières lignes."),
+    ("phonetic_show", "Afficher le guide phonétique"),
+    ("phonetic_edit", "Modifier le guide phonétique"),
+    ("phonetic_edit_label", "Guide phonétique"),
+    ("phonetic_set", "Le guide phonétique de {} est maintenant « {} »."),
+    ("phonetic_cleared", "Le guide phonétique de {} a été supprimé."),
+    ("phonetic_shown", "Le guide phonétique s'affiche dans {} cellules."),
+    ("phonetic_hidden", "Le guide phonétique est masqué dans {} cellules."),
+    ("phonetic_no_text", "Sélectionnez une cellule qui contient du texte."),
+    ("phonetic_skipped", "{} cellules ont été ignorées : elles n'ont pas de lecture et le dictionnaire ne les connaît pas."),
 ];

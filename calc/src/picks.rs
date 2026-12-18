@@ -5352,6 +5352,7 @@ impl Calc {
                     ui::t!("workbook_info_recorded_goes").into();
             }
             "large-table" => self.finish_large_dialog(&text),
+            "phonetic-edit" => self.finish_phonetic_edit(&text),
             "table-resize" => {
                 let p = self.cursor;
                 let Some(i) = self.sheet().tables.iter().position(|t| t.contains(p)) else {

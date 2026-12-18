@@ -3155,4 +3155,13 @@ pub const TABLE: &[(&str, &str)] = &[
     ("fmt_book_no_file", "Folder ini tidak punya berkas format bernama \"{}\""),
     ("fmt_book_made", "Format \"{}\" dibuat dari \"{}\" ({}) dan dipakai untuk buku kerja ini"),
     ("fmt_book_note", "Format menentukan lebar kolom, tinggi baris, format sel, dan pengaturan halaman buku kerja yang disimpan sebagai .sheet.adoc. Memilih format langsung mengubah tampilan, dan Urungkan mengembalikannya. Buku kerja menyebut formatnya di baris-baris pertama."),
+    ("phonetic_show", "Tampilkan panduan fonetik"),
+    ("phonetic_edit", "Edit panduan fonetik"),
+    ("phonetic_edit_label", "Panduan fonetik"),
+    ("phonetic_set", "Panduan fonetik {} sekarang \"{}\"."),
+    ("phonetic_cleared", "Panduan fonetik {} dihapus."),
+    ("phonetic_shown", "Panduan fonetik ditampilkan di {} sel."),
+    ("phonetic_hidden", "Panduan fonetik disembunyikan di {} sel."),
+    ("phonetic_no_text", "Pilih sel yang berisi teks."),
+    ("phonetic_skipped", "{} sel dilewati: tidak punya bacaan dan kamus tidak mengenalinya."),
 ];

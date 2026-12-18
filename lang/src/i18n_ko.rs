@@ -3155,4 +3155,13 @@ pub const TABLE: &[(&str, &str)] = &[
     ("fmt_book_no_file", "이 폴더에 \"{}\" 서식 파일이 없습니다"),
     ("fmt_book_made", "\"{}\" 서식을 \"{}\"({})에서 만들어 이 통합 문서에 적용했습니다"),
     ("fmt_book_note", "서식은 .sheet.adoc으로 저장한 통합 문서의 열 너비, 행 높이, 셀 서식, 페이지 설정을 정합니다. 서식을 선택하면 바로 모양이 바뀌며 실행 취소로 되돌릴 수 있습니다. 통합 문서는 처음 몇 줄에 사용하는 서식 이름을 적습니다."),
+    ("phonetic_show", "윗주 표시"),
+    ("phonetic_edit", "윗주 편집"),
+    ("phonetic_edit_label", "윗주"),
+    ("phonetic_set", "{}의 윗주를 \"{}\"(으)로 바꿨습니다."),
+    ("phonetic_cleared", "{}의 윗주를 지웠습니다."),
+    ("phonetic_shown", "{}개 셀에 윗주를 표시합니다."),
+    ("phonetic_hidden", "{}개 셀의 윗주를 숨겼습니다."),
+    ("phonetic_no_text", "텍스트가 들어 있는 셀을 선택하세요."),
+    ("phonetic_skipped", "{}개 셀은 읽기가 없고 사전에도 없어서 제외했습니다."),
 ];

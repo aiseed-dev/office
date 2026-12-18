@@ -1,0 +1,27 @@
+= Show phonetic guide
+
+It is in the Home tab, in a spreadsheet.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It shows the reading (furigana) of the text above the text in the selected cells, or hides it. The reading is drawn in small letters at the top of the cell. The cell with a guide is also called the cell that shows its phonetic guide.
+
+The reading comes from the cell. A cell keeps the reading when the text was typed through a Japanese input method (the kana typed before the conversion), and when the workbook came from an .xlsx file that holds one. A cell with no reading gets one from the reading dictionary (officework-yomi). The reading is written in katakana.
+
+When every selected cell with text already shows its guide, the button hides them. Otherwise it shows them all.
+
+A row without a height of its own grows to hold the guide. A row with a height of its own stays as it is.
+
+== Dialog
+
+There is no dialog. One Undo takes back the whole change, the readings that were added and the heights of the rows.
+
+If a cell has no reading and the dictionary does not know its kanji, the cell is left out and the status bar says how many. A cell with no kanji needs no guide and is left out too. Without the dictionary, only the cells that already have a reading show it.
+
+The guide is saved in an .xlsx file (the `ph` attribute of the cell and the `rPh` elements of the text). It is not printed yet.
+
+== From a program
+
+There is no dedicated call.

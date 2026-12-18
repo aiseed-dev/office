@@ -3307,5 +3307,14 @@
  "fmt_book_kept": "格式已改為「{}」。資料夾裡沒有它的檔案,所以外觀維持不變",
  "fmt_book_no_file": "這個資料夾裡沒有名為「{}」的格式檔",
  "fmt_book_made": "已由「{}」建立格式「{}」({}),並用於這個活頁簿",
- "fmt_book_note": "格式決定以 .sheet.adoc 儲存的活頁簿的欄寬、列高、儲存格格式和頁面設定。選取後外觀立即改變,可用復原還原。活頁簿會在最前面幾行寫下使用的格式名稱。"
+ "fmt_book_note": "格式決定以 .sheet.adoc 儲存的活頁簿的欄寬、列高、儲存格格式和頁面設定。選取後外觀立即改變,可用復原還原。活頁簿會在最前面幾行寫下使用的格式名稱。",
+ "phonetic_show": "顯示注音標示",
+ "phonetic_edit": "編輯注音標示",
+ "phonetic_edit_label": "注音標示",
+ "phonetic_set": "{} 的注音標示已改為「{}」。",
+ "phonetic_cleared": "已刪除 {} 的注音標示。",
+ "phonetic_shown": "已在 {} 個儲存格顯示注音標示。",
+ "phonetic_hidden": "已在 {} 個儲存格隱藏注音標示。",
+ "phonetic_no_text": "請選取含有文字的儲存格。",
+ "phonetic_skipped": "有 {} 個儲存格被略過:它們沒有讀音,字典中也沒有。"
 }

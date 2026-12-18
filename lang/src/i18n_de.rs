@@ -3155,4 +3155,13 @@ pub const TABLE: &[(&str, &str)] = &[
     ("fmt_book_no_file", "Dieser Ordner hat keine Formatdatei namens „{}“"),
     ("fmt_book_made", "Das Format „{}“ wurde aus „{}“ ({}) erstellt und für diese Arbeitsmappe verwendet"),
     ("fmt_book_note", "Ein Format bestimmt Spaltenbreiten, Zeilenhöhen, Zellformate und Seiteneinrichtung einer als .sheet.adoc gespeicherten Arbeitsmappe. Die Auswahl ändert das Aussehen sofort, Rückgängig macht sie rückgängig. Die Arbeitsmappe nennt ihr Format in den ersten Zeilen."),
+    ("phonetic_show", "Phonetische Schreibweise anzeigen"),
+    ("phonetic_edit", "Phonetische Schreibweise bearbeiten"),
+    ("phonetic_edit_label", "Phonetische Schreibweise"),
+    ("phonetic_set", "Die phonetische Schreibweise von {} ist jetzt „{}“."),
+    ("phonetic_cleared", "Die phonetische Schreibweise von {} wurde entfernt."),
+    ("phonetic_shown", "Die phonetische Schreibweise wird in {} Zellen angezeigt."),
+    ("phonetic_hidden", "Die phonetische Schreibweise ist in {} Zellen ausgeblendet."),
+    ("phonetic_no_text", "Wählen Sie eine Zelle mit Text aus."),
+    ("phonetic_skipped", "{} Zellen wurden ausgelassen: Sie haben keine Lesung, und das Wörterbuch kennt sie nicht."),
 ];

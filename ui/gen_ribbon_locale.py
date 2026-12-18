@@ -387,6 +387,9 @@ OVERRIDES = {
         "Terminal": "Terminal",
         # The large table of the Insert tab (2026-12-17, not in Euro-Office)
         "Large table": "Large table",
+        # Excel's phonetic guide buttons of the Home tab (2026-12-19, not in Euro-Office)
+        "Show phonetic guide": "Show phonetic guide",
+        "Edit phonetic guide": "Edit phonetic guide",
         # **セルの中の文字を回すボタン**(2026-08-21)。本家の日本語は
         # ページの向きと同じ「印刷の向き」で、押すまで区別できませんでした。
         # 日本語を Excel の「方向」にしたので、訳は本家の

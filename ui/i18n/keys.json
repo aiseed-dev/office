@@ -13206,5 +13206,41 @@
  {
   "key": "fmt_book_note",
   "kind": "msg"
+ },
+ {
+  "key": "phonetic_show",
+  "kind": "msg"
+ },
+ {
+  "key": "phonetic_edit",
+  "kind": "msg"
+ },
+ {
+  "key": "phonetic_edit_label",
+  "kind": "msg"
+ },
+ {
+  "key": "phonetic_set",
+  "kind": "msg"
+ },
+ {
+  "key": "phonetic_cleared",
+  "kind": "msg"
+ },
+ {
+  "key": "phonetic_shown",
+  "kind": "msg"
+ },
+ {
+  "key": "phonetic_hidden",
+  "kind": "msg"
+ },
+ {
+  "key": "phonetic_no_text",
+  "kind": "msg"
+ },
+ {
+  "key": "phonetic_skipped",
+  "kind": "msg"
  }
 ]

@@ -14,6 +14,9 @@ fn eo_caption(id: &str) -> Option<&'static str> {
         "instable" => ui::t!("cap_instable"),
         // Not in Euro-Office (2026-12-17): the caption is the button's own name
         "large-table" => ui::t!("large_table"),
+        // Not in Euro-Office (2026-12-19): Excel's Show or Hide Phonetic Guide
+        "phonetic-show" => ui::t!("phonetic_show"),
+        "phonetic-edit" => ui::t!("phonetic_edit"),
         "insimage" => ui::t!("cap_insimage"),
         "insshape" => ui::t!("cap_insshape"),
         "inscheckbox" => ui::t!("cap_inscheckbox"),
@@ -1122,7 +1125,7 @@ impl Render for Calc {
         let cell_editing = self.editing() || self.edit_armed;
         const EDIT_LOCKED: &[&str] = &[
             "copystyle", "fillparag", "borders", "top", "middle", "bottom", "wrap", "text-orient",
-            "align-left", "align-center", "align-right", "align-just", "merge", "direction",
+            "phonetic-show", "phonetic-edit", "align-left", "align-center", "align-right", "align-just", "merge", "direction",
             "sort-desc", "sort-asc", "setfilter", "clear-filter", "format", "currency", "percents",
             "comma", "digit-dec", "digit-inc", "cell-ins", "cell-del", "cell-format", "condformat",
             "table-tpl", "cell-styles", "instable", "large-table", "insimage", "insshape", "inscheckbox",
@@ -1375,7 +1378,7 @@ impl Render for Calc {
             const HOME_GROUPS: &[HG] = &[
                 HG::Pair(&["copy", "cut"], &["paste", "copystyle"]),
                 HG::Pair(
-                    &["fontname", "fontsize", "incfont", "decfont", "changecase"],
+                    &["fontname", "fontsize", "incfont", "decfont", "changecase", "phonetic-show", "phonetic-edit"],
                     &["bold", "italic", "underline", "strikeout", "subscript", "fontcolor",
                       "fillparag", "borders"],
                 ),
@@ -2835,6 +2838,9 @@ impl Render for Calc {
             }
         }
         // The editor box of the cell being edited: grows to the right, then wraps and grows down
+        for ov in self.phonetic_overlays() {
+            grid = grid.relative().child(ov);
+        }
         for ov in self.ref_color_overlays() {
             grid = grid.relative().child(ov);
         }
@@ -4469,6 +4475,7 @@ impl Render for Calc {
                 "pw-set2" => ui::t!("encryption_2_2_same").to_string(),
                 "sheet-rename" => ui::t!("rename_sheet").to_string(),
                 "large-table" => ui::t!("large_table_file_label").to_string(),
+                "phonetic-edit" => ui::t!("phonetic_edit_label").to_string(),
                 "sort-by" => ui::t!("sort_criteria_strongest_first").to_string(),
                 "numfmt-custom" => ui::t!("number_format_code_e").to_string(),
                 "border-color-rgb" => ui::t!("line_colour_6_hex").to_string(),
@@ -4522,6 +4529,7 @@ impl Render for Calc {
                 "col-width" => ui::t!("ctx_custom_col").into(),
                 "sheet-rename" => ui::t!("tabm_rename").into(),
                 "large-table" => ui::t!("large_table").into(),
+                "phonetic-edit" => ui::t!("phonetic_edit").into(),
                 "name" | "name-range" => ui::t!("define_name").into(),
                 "link" | "link-text" => ui::t!("hyperlink_menu").into(),
                 _ => SharedString::from(title.clone()),
