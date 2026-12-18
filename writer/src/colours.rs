@@ -72,8 +72,8 @@ impl Writer {
         spec.recent = &self.recent_colours;
         spec.selected = now.as_deref();
         let w = us * ui::palette::WIDTH;
-        let x = bx.min((self.view_w_px - w - 8.0).max(0.0));
-        let (up, at, _) = ui::combo::pop_place(by, by + bh, us * ui::palette::height(&spec), self.view_h_px);
+        let x = bx.min((self.room().0 - w - 8.0).max(0.0));
+        let (up, at, _) = ui::combo::pop_place(by, by + bh, us * ui::palette::height(&spec), self.room().1);
         let pal = ui::palette::palette("pick-palette", &spec, &c, us, cx, move |this: &mut Writer, pick, cx| {
             this.palette_pick(kind, pick);
             cx.notify();

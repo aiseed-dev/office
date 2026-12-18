@@ -37,6 +37,7 @@ struct SheetProps {
     show_grid: bool,
     zoom: f32,
     history: bool,
+    ribbon: bool,
 }
 
 impl SheetProps {
@@ -50,6 +51,7 @@ impl SheetProps {
             show_grid: c.get_bool("show_grid").unwrap_or(true),
             zoom: c.get_f64("zoom").unwrap_or(1.0) as f32,
             history: c.get_bool("history").unwrap_or(true),
+            ribbon: c.get_bool("ribbon").unwrap_or(false),
         }
     }
 }
@@ -61,6 +63,7 @@ struct DocProps {
     read_only: bool,
     pages: bool,
     history: bool,
+    ribbon: bool,
 }
 
 impl DocProps {
@@ -70,6 +73,7 @@ impl DocProps {
             read_only: c.get_bool("read_only").unwrap_or(false),
             pages: c.get_bool("pages").unwrap_or(true),
             history: c.get_bool("history").unwrap_or(true),
+            ribbon: c.get_bool("ribbon").unwrap_or(false),
         }
     }
 }
@@ -213,6 +217,7 @@ impl FletView {
                 zoom: now.zoom,
                 watch: now.watch.clone(),
                 history: now.history,
+                ribbon: now.ribbon,
             };
             let reopen = before.as_ref().map(|b| (&b.src, &b.sheet)) != Some((&now.src, &now.sheet));
             let sheet_only = reopen && before.as_ref().is_some_and(|b| b.src == now.src);
@@ -251,7 +256,7 @@ impl FletView {
         if before.as_ref() == Some(&now) {
             return;
         }
-        let opts = writer::PartOptions { read_only: now.read_only, pages: now.pages, history: now.history };
+        let opts = writer::PartOptions { read_only: now.read_only, pages: now.pages, history: now.history, ribbon: now.ribbon };
         let reopen = before.as_ref().map(|b| &b.src) != Some(&now.src);
         let result = writer.update(cx, |w, cx| {
             let r = if reopen { w.part_open(now.src.as_deref().map(Path::new)) } else { Ok(()) };

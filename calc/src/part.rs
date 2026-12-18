@@ -30,11 +30,15 @@ pub struct PartOptions {
     /// True: a save writes the previous version under `.jo-history/<file name>/`
     /// next to the file (`ops::history`, up to 9 versions). False: it does not.
     pub history: bool,
+    /// True: the ribbon's tab row and the ribbon stand above the grid (without
+    /// the title row and the File tab, which the program owns). False: the
+    /// grid only.
+    pub ribbon: bool,
 }
 
 impl Default for PartOptions {
     fn default() -> Self {
-        PartOptions { read_only: false, show_headers: true, show_grid: true, zoom: 1.0, watch: None, history: true }
+        PartOptions { read_only: false, show_headers: true, show_grid: true, zoom: 1.0, watch: None, history: true, ribbon: false }
     }
 }
 
@@ -71,6 +75,8 @@ pub(crate) struct Part {
     pub(crate) read_only: bool,
     /// Whether a save keeps the previous version (`PartOptions::history`)
     pub(crate) history: bool,
+    /// Whether the ribbon is drawn above the grid (`PartOptions::ribbon`)
+    pub(crate) ribbon: bool,
     /// What the last save warns about (empty: nothing). Information only:
     /// the save is done either way.
     pub(crate) save_warnings: Vec<String>,
@@ -114,6 +120,7 @@ impl Calc {
         self.part = Some(Part {
             read_only: false,
             history: true,
+            ribbon: false,
             save_warnings: Vec::new(),
             watch: None,
             snap: HashMap::new(),
@@ -146,13 +153,55 @@ impl Calc {
         let watch_changed = p.watch != watch;
         p.read_only = o.read_only;
         p.history = o.history;
+        p.ribbon = o.ribbon;
         p.watch = watch;
         // The same switch as View > Headings in the application
         self.show_headers = o.show_headers;
         self.gridlines = o.show_grid;
         self.zoom = o.zoom.clamp(0.1, 5.0);
+        if o.ribbon {
+            self.part_leave_file_tab();
+        }
         if watch_changed {
             self.part_rebase();
+        }
+    }
+
+    /// The ribbon is drawn above the grid (the tab row and the ribbon, no title row)
+    pub(crate) fn part_ribbon(&self) -> bool {
+        self.part.as_ref().is_some_and(|p| p.ribbon)
+    }
+
+    /// Where the grid's pane stands for what is drawn at the view's root (drop-downs,
+    /// menus): (x, y, width, height) of the room, all in the root's coordinates.
+    /// `pane_box` and the buttons' places are the window's; a part's root starts
+    /// where the control does, so with a ribbon the root's origin is taken off and
+    /// the room is the control's (ribbon and grid). Otherwise the pane's place and
+    /// the window's size, as before.
+    pub(crate) fn root_pane(&self) -> (f32, f32, f32, f32) {
+        let (px, py, pw, ph) = self.pane_box.get();
+        if self.part_ribbon() && pw > 0.0 && ph > 0.0 {
+            let (ox, oy) = self.root_origin.get();
+            (px - ox, py - oy, px - ox + pw, py - oy + ph)
+        } else {
+            (px, py, self.view_w_px, self.view_h_px)
+        }
+    }
+
+    /// The width the ribbon's buttons are fitted into: the control's for a part with a
+    /// ribbon (`view_w_px` is the grid's pane there, which a side panel narrows),
+    /// otherwise the window's
+    pub(crate) fn ribbon_room_w(&self) -> f32 {
+        let w = self.root_w.get();
+        if self.part_ribbon() && w > 0.0 { w } else { self.view_w_px }
+    }
+
+    /// A part with a ribbon has no File tab (the program owns opening, saving
+    /// and printing): if tab 0 is selected, go back to the tab before it (Home
+    /// at the start)
+    pub(crate) fn part_leave_file_tab(&mut self) {
+        if self.part_ribbon() && self.tab == 0 {
+            self.tab = self.prev_tab.max(1);
         }
     }
 
@@ -321,6 +370,26 @@ mod tests {
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         c.update(cx, |this, _| this.enter_part());
         c
+    }
+
+    /// The ribbon is off by default; with it on the File tab is never selected
+    #[gpui::test]
+    fn a_part_with_a_ribbon_never_shows_the_file_tab(cx: &mut gpui::TestAppContext) {
+        let c = part(cx);
+        c.update(cx, |this, _| {
+            assert!(!this.part_ribbon(), "off by default");
+            this.part_options(&PartOptions::default());
+            assert!(!this.part_ribbon());
+            this.part_options(&PartOptions { ribbon: true, ..Default::default() });
+            assert!(this.part_ribbon());
+            assert_eq!(this.ribbon_tab(), 1, "the first tab is Home");
+            this.set_ribbon_tab(0);
+            assert_ne!(this.ribbon_tab(), 0, "no File tab in a part");
+            this.print_open();
+            assert_ne!(this.ribbon_tab(), 0, "Print does not open the File page");
+            this.part_options(&PartOptions::default());
+            assert!(!this.part_ribbon());
+        });
     }
 
     /// A typed value is reported as the cell it went into, once

@@ -1473,8 +1473,11 @@ impl Writer {
             rail = rail.child(btn("rf-style", "styles", ui::t!("styles_edit_template").to_string(), self.rp_tab == 2, true)
                 .on_click(cx.listener(|t, _, _, cx| { t.rp_commit(); t.rp_folded = !t.rp_folded && t.rp_tab == 2; t.rp_tab = 2; cx.notify() })));
         }
-        rail = rail.child(btn("rf-files", "py-folder", ui::t!("files_what_folder").to_string(), self.rp_tab == 3, true)
-            .on_click(cx.listener(|t, _, _, cx| { t.rp_commit(); t.rp_folded = !t.rp_folded && t.rp_tab == 3; t.rp_tab = 3; cx.notify() })));
+        // Not in a part: the program that holds the control owns the files
+        if self.part.is_none() {
+            rail = rail.child(btn("rf-files", "py-folder", ui::t!("files_what_folder").to_string(), self.rp_tab == 3, true)
+                .on_click(cx.listener(|t, _, _, cx| { t.rp_commit(); t.rp_folded = !t.rp_folded && t.rp_tab == 3; t.rp_tab = 3; cx.notify() })));
+        }
         rail
     }
 

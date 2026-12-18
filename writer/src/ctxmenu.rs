@@ -688,7 +688,7 @@ impl Writer {
             ]),
         ];
         let w = ui::menu::width(&items, us);
-        let x = bx.min((self.view_w_px - w - 28.0).max(0.0));
+        let x = bx.min((self.room().0 - w - 28.0).max(0.0));
         let m = ui::menu::menu(
             "pagebreak-menu",
             &items,

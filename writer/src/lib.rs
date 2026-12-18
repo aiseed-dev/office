@@ -365,6 +365,11 @@ pub struct Writer {
     /// The page pane as last laid out (x, y, width, height); a part takes its
     /// size from it
     pub(crate) pane_box: std::cell::Cell<(f32, f32, f32, f32)>,
+    /// The view's root as last drawn (x, y, width, height, in the window's
+    /// coordinates). A part with a ribbon starts where its control does, not at the
+    /// window's top-left corner: the places of the ribbon's buttons are noted
+    /// relative to it, and the room of drop-downs and dialogs is its size.
+    pub(crate) root_box: std::rc::Rc<std::cell::Cell<(f32, f32, f32, f32)>>,
     /// The candidate window position the platform was last told about (None
     /// while the view has no keyboard focus). It is told again only when the
     /// caret moves, the view gets the keyboard, or the user clicks: asking
@@ -969,6 +974,7 @@ impl Writer {
     pub fn set_ribbon_tab(&mut self, i: usize) {
         if i < ribbon::writer_tabs().len() {
             self.tab = i;
+            self.part_leave_file_tab();
         }
     }
 

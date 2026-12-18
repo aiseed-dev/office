@@ -143,6 +143,7 @@ impl Calc {
     pub fn set_ribbon_tab(&mut self, i: usize) {
         if i < ui::ribbon::calc_tabs().len() {
             self.tab = i;
+            self.part_leave_file_tab();
         }
     }
 
@@ -416,6 +417,7 @@ impl Calc {
             menu_rib: None,
             menu_rib_at: (0.0, 0.0),
             root_origin: Default::default(),
+            root_w: Default::default(),
             slicers: Vec::new(),
             slicer_sel: 0,
             slicer_cfg: false,

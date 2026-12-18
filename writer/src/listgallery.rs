@@ -109,8 +109,8 @@ impl Writer {
         let width = cols as f32 * tile + (cols as f32 - 1.0) * GAP + 2.0 * PAD;
         let rows = ids.len().div_ceil(cols);
         let want_h = rows as f32 * (tile + GAP) + 2.0 * PAD + 20.0;
-        let (up, at, max_h) = ui::combo::pop_place(by, by + bh, want_h * us, self.view_h_px);
-        let x = ui::combo::pop_x_w(bx - 3.0, self.view_w_px, width * us);
+        let (up, at, max_h) = ui::combo::pop_place(by, by + bh, want_h * us, self.room().1);
+        let x = ui::combo::pop_x_w(bx - 3.0, self.room().0, width * us);
         let mut grid = div().flex().flex_row().flex_wrap().gap(px(us * GAP)).w(px(us * (width - 2.0 * PAD)));
         for id in ids {
             let on = Some(id) == now;
@@ -180,8 +180,8 @@ impl Writer {
         let c = ui::theme::chrome(self.dark, ui::theme::App::Doc);
         let (bx, by, _bw, bh) = self.btn_box.borrow().get("toc").copied().unwrap_or((16.0, 8.0, 0.0, 0.0));
         let width = 272.0;
-        let (up, at, max_h) = ui::combo::pop_place(by, by + bh, 290.0 * us, self.view_h_px);
-        let x = ui::combo::pop_x_w(bx - 3.0, self.view_w_px, width * us);
+        let (up, at, max_h) = ui::combo::pop_place(by, by + bh, 290.0 * us, self.room().1);
+        let x = ui::combo::pop_x_w(bx - 3.0, self.room().0, width * us);
         let has = self.doc.paragraphs().any(|p| matches!(p.style, ParaStyle::Toc(_)));
         let mut panel = div().id("toc-gallery").absolute().left(px(x)).w(px(us * width)).max_h(px(max_h)).overflow_y_scroll().occlude()
             .p(px(us * 12.0)).flex().flex_col().gap(px(us * 6.0))

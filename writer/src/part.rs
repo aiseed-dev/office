@@ -28,11 +28,15 @@ pub struct PartOptions {
     /// True: a save writes the previous version under `.jo-history/<file name>/`
     /// next to the file (`ops::history`, up to 9 versions). False: it does not.
     pub history: bool,
+    /// True: the ribbon's tab row and the ribbon stand above the pages (without
+    /// the title row and the File tab, which the program owns). False: the
+    /// pages only.
+    pub ribbon: bool,
 }
 
 impl Default for PartOptions {
     fn default() -> Self {
-        PartOptions { read_only: false, pages: true, history: true }
+        PartOptions { read_only: false, pages: true, history: true, ribbon: false }
     }
 }
 
@@ -42,6 +46,8 @@ pub(crate) struct Part {
     pub(crate) pages: bool,
     /// Whether a save keeps the previous version (`PartOptions::history`)
     pub(crate) history: bool,
+    /// Whether the ribbon is drawn above the pages (`PartOptions::ribbon`)
+    pub(crate) ribbon: bool,
     /// What the last save reported as not kept (empty: nothing was lost, or
     /// no save yet). Information only: the save is done either way.
     pub(crate) save_warnings: Vec<String>,
@@ -72,7 +78,7 @@ impl Writer {
         self.code_open = false;
         // The rulers are an application's chrome
         self.ruler = false;
-        self.part = Some(Part { read_only: false, pages: true, history: true, save_warnings: Vec::new(), gen_seen: 0, changed_at: None, hash: 0, notice: None });
+        self.part = Some(Part { read_only: false, pages: true, history: true, ribbon: false, save_warnings: Vec::new(), gen_seen: 0, changed_at: None, hash: 0, notice: None });
         self.part_rebase();
     }
 
@@ -83,6 +89,15 @@ impl Writer {
         p.read_only = o.read_only;
         p.pages = o.pages;
         p.history = o.history;
+        let ribbon_was = p.ribbon;
+        p.ribbon = o.ribbon;
+        if o.ribbon {
+            self.part_leave_file_tab();
+            if !ribbon_was {
+                // The right panel starts folded (its icons stay), so the pages keep the room
+                self.rp_folded = true;
+            }
+        }
         if was != o.pages {
             // The pages are laid out again for the other form
             self.lay();
@@ -116,6 +131,32 @@ impl Writer {
         }
         self.part_rebase();
         Ok(())
+    }
+
+    /// The ribbon is drawn above the pages (the tab row and the ribbon, no title row)
+    pub(crate) fn part_ribbon(&self) -> bool {
+        self.part.as_ref().is_some_and(|p| p.ribbon)
+    }
+
+    /// A part with a ribbon has no File tab (the program owns opening, saving
+    /// and printing): if tab 0 is selected, go back to the tab before it (Home
+    /// at the start)
+    pub(crate) fn part_leave_file_tab(&mut self) {
+        if self.part_ribbon() && self.tab == 0 {
+            self.tab = self.prev_tab.max(1);
+        }
+    }
+
+    /// The size of the room that drop-downs and dialogs stand in, which are drawn at the
+    /// view's root: the control's own room for a part with a ribbon (as last drawn),
+    /// otherwise the window's size
+    pub(crate) fn room(&self) -> (f32, f32) {
+        let (_, _, w, h) = self.root_box.get();
+        if self.part_ribbon() && w > 0.0 && h > 0.0 {
+            (w, h)
+        } else {
+            (self.view_w_px, self.view_h_px)
+        }
     }
 
     /// The view is read only
@@ -302,6 +343,27 @@ mod tests {
         w
     }
 
+    /// The ribbon is off by default; with it on the File tab is never selected
+    #[gpui::test]
+    fn a_part_with_a_ribbon_never_shows_the_file_tab(cx: &mut gpui::TestAppContext) {
+        let w = part(cx);
+        w.update(cx, |this, cx| {
+            assert!(!this.part_ribbon(), "off by default");
+            this.part_options(&PartOptions::default());
+            assert!(!this.part_ribbon());
+            this.part_options(&PartOptions { ribbon: true, ..PartOptions::default() });
+            assert!(this.part_ribbon());
+            assert_eq!(this.tab, 1, "the first tab is Home");
+            assert!(this.rp_folded, "the right panel starts folded");
+            this.set_ribbon_tab(0);
+            assert_ne!(this.tab, 0, "no File tab in a part");
+            this.print_page_open(cx);
+            assert_ne!(this.tab, 0, "Print does not open the File page");
+            this.part_options(&PartOptions::default());
+            assert!(!this.part_ribbon());
+        });
+    }
+
     /// AsciiDoc goes in as one undo step and comes out as it was written
     #[gpui::test]
     fn the_text_goes_in_and_out_as_asciidoc(cx: &mut gpui::TestAppContext) {
@@ -415,7 +477,7 @@ mod tests {
     fn a_read_only_part_refuses_typing(cx: &mut gpui::TestAppContext) {
         let w = part(cx);
         w.update(cx, |this, _| {
-            this.part_options(&PartOptions { read_only: true, pages: true, history: true });
+            this.part_options(&PartOptions { read_only: true, pages: true, history: true, ribbon: false });
             assert!(this.typing_blocked(false), "typing is not blocked");
             this.part_set_adoc("= 題\n\n本文\n").unwrap();
             assert!(this.part_get_adoc().contains("本文"));
@@ -441,7 +503,7 @@ mod tests {
         std::fs::copy(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../sample/報告書.docx"), &src).unwrap();
         let w = part(cx);
         w.update(cx, |this, cx| {
-            this.part_options(&PartOptions { read_only: false, pages: true, history: true });
+            this.part_options(&PartOptions { read_only: false, pages: true, history: true, ribbon: false });
             this.part_open(Some(&src)).unwrap();
             assert!(!this.view_only, "a docx in a part with read_only=False is view only");
             assert!(!this.typing_blocked(false));
@@ -464,7 +526,7 @@ mod tests {
             assert_ne!(this.status.to_string(), ui::t!("docx_view_only"), "a command was refused");
             assert!(this.dirty, "the command changed nothing");
             // The same docx with read_only=True is refused as before
-            this.part_options(&PartOptions { read_only: true, pages: true, history: true });
+            this.part_options(&PartOptions { read_only: true, pages: true, history: true, ribbon: false });
             let now = this.doc.body_text();
             ui::handler::replace(this, None, "漢");
             assert_eq!(this.doc.body_text(), now, "typing changed a read-only part");
@@ -500,7 +562,7 @@ mod tests {
             // recorded and the next file is tried
             let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             w.update(cx, |this, _| {
-                this.part_options(&PartOptions { read_only: false, pages: true, history: true });
+                this.part_options(&PartOptions { read_only: false, pages: true, history: true, ribbon: false });
                 let r = this.part_open(Some(&saved));
                 let mut status = format!("open: {r:?}");
                 if r.is_ok() {
@@ -591,7 +653,7 @@ mod tests {
         docx_with_a_tracked_change(&src);
         let w = part(cx);
         w.update(cx, |this, _| {
-            this.part_options(&PartOptions { read_only: false, pages: true, history: true });
+            this.part_options(&PartOptions { read_only: false, pages: true, history: true, ribbon: false });
             this.part_open(Some(&src)).unwrap();
             assert!(this.doc.tracked_changes, "the changes were not noticed");
             // The text is the accepted view: the inserted text is in the body

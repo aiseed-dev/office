@@ -111,11 +111,12 @@ impl Calc {
                     }
                     cx.notify()
                 })))
-            .child(ui::sidestrip::button("rs-files", "py-folder", &ui::t!("files_what_folder"), open && now == 2, true, &c, s)
+            // Not in a part: the program that holds the control owns the files
+            .children(self.part.is_none().then(|| ui::sidestrip::button("rs-files", "py-folder", &ui::t!("files_what_folder"), open && now == 2, true, &c, s)
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.right_icon(RightFace::Files);
                     cx.notify()
-                })));
+                }))));
         (left.into_any_element(), right.into_any_element())
     }
 }

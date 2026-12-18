@@ -192,10 +192,10 @@ impl Calc {
                 + (groups.len().saturating_sub(1)) as f32 * GROUP_GAP
                 + rows as f32 * TILE
                 + (rows.saturating_sub(groups.len())) as f32 * TILE_GAP);
-        let (pane_x, pane_y, _, _) = self.pane_box.get();
+        let (pane_x, pane_y, room_w, room_h) = self.root_pane();
         let w = us * PANEL_W;
-        let wx = (vx + pane_x).min(self.view_w_px - w - 8.0).max(0.0);
-        let (up, at, _) = pop_place(self.pop_top.get() + pane_y, vy + pane_y, want_h, self.view_h_px);
+        let wx = (vx + pane_x).min(room_w - w - 8.0).max(0.0);
+        let (up, at, _) = pop_place(self.pop_top.get() + pane_y, vy + pane_y, want_h, room_h);
         let on_row = if self.pick_kbd { self.pick_sel } else { usize::MAX };
         let mut body = div()
             .flex()

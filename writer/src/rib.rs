@@ -129,9 +129,14 @@ impl Writer {
     /// A mark that records where the button is, so that its drop-down list opens under it
     fn rb_mark(&self, id: &'static str) -> gpui::Canvas<()> {
         let rec = self.btn_box.clone();
+        // The drop-downs are drawn at the root: a part with a ribbon does not start at the
+        // window's top-left corner, so its buttons are noted relative to its root
+        let root = self.root_box.clone();
+        let rel = self.part_ribbon();
         gpui::canvas(
             move |b: gpui::Bounds<gpui::Pixels>, _, _| {
-                rec.borrow_mut().insert(id, (f32::from(b.origin.x), f32::from(b.origin.y), f32::from(b.size.width), f32::from(b.size.height)));
+                let (ox, oy) = if rel { let r = root.get(); (r.0, r.1) } else { (0.0, 0.0) };
+                rec.borrow_mut().insert(id, (f32::from(b.origin.x) - ox, f32::from(b.origin.y) - oy, f32::from(b.size.width), f32::from(b.size.height)));
             },
             |_, _: (), _, _| {},
         )

@@ -817,7 +817,10 @@ impl Render for Calc {
                 || (!tb.cmds.iter().any(|c| c.ready && Calc::HANDLED.contains(&c.id))
                     && ribbon::user_cmds_for(ribbon::App::Calc, i).is_empty())
         };
-        // 開いていたタブの文脈が消えたら、前のタブへ戻る(本家と同じ挙動)
+        // A part with a ribbon has no File tab
+        let part_ribbon = part && self.part_ribbon();
+        self.part_leave_file_tab();
+        // When the context of the open tab is gone, go back to the tab before it (as Euro-Office does)
         if ctx_hidden(self.tab) {
             self.tab = if ctx_hidden(self.prev_tab) {
                 1 // ホーム
@@ -871,7 +874,8 @@ impl Render for Calc {
                 ctx_bg: chrome.header_bg,
             },
             self.btn_box.clone(),
-            ctx_hidden,
+            // The File tab is left out of a part's tab row
+            |i| ctx_hidden(i) || (part_ribbon && i == 0),
             |i| {
                 // 文脈タブ(ピボット・表のデザイン)は色を付けて目に留める —
                 // 出たり消えたりする物は、出た瞬間に分からないと意味がない
@@ -1357,7 +1361,7 @@ impl Render for Calc {
             const NOT_ON_HOME: &[&str] = &["cell-styles"];
             // Large buttons lose their captions from the right before groups go to the more
             // panel (Euro-Office's narrow steps); the closure only builds, it changes nothing
-            let avail = self.view_w_px - us * 32.0 + us * ui::ribbonw::TRAIL_W;
+            let avail = self.ribbon_room_w() - us * 32.0 + us * ui::ribbonw::TRAIL_W;
             let groups = ui::ribbonw::build_fitting(avail, || {
             let mut used: std::collections::HashSet<&str> = NOT_ON_HOME.iter().copied().collect();
             let mut groups: Vec<ui::ribbonw::Group> = Vec::new();
@@ -1489,7 +1493,7 @@ impl Render for Calc {
         {
             // Groups end at each separator; they go to the shared card, and those that do
             // not fit move into its "more" panel. A group's width is the sum of its buttons'
-            let avail = self.view_w_px - us * 32.0 + us * ui::ribbonw::TRAIL_W;
+            let avail = self.ribbon_room_w() - us * 32.0 + us * ui::ribbonw::TRAIL_W;
             // "§" in a table row ends the buttons Euro-Office has: the buttons after it are
             // this program's own and give way first (they go to the more panel before any
             // Euro-Office group loses its caption)
@@ -1677,7 +1681,7 @@ impl Render for Calc {
             // The other tabs (the context tabs and the user's Python buttons): one group
             // of buttons, in the shared card. The macro buttons stand last, whatever order the
             // merged table has them in (Euro-Office's View tab ends with them)
-            let avail = self.view_w_px - us * 32.0 + us * ui::ribbonw::TRAIL_W;
+            let avail = self.ribbon_room_w() - us * 32.0 + us * ui::ribbonw::TRAIL_W;
             let groups = ui::ribbonw::build_fitting(avail, || {
             let is_macro = |c: &&ribbon::Cmd| matches!(c.id, "macros" | "macros-record" | "macros-pause");
             let all: Vec<&ribbon::Cmd> = items.iter().copied().collect();
@@ -1730,15 +1734,15 @@ impl Render for Calc {
         }
         let bar = if self.tab == 0 || (!self.show_toolbar && !self.tb_peek) {
             // The File page has no ribbon buttons (Euro-Office); a collapsed ribbon shows the tabs only
-            div().flex().flex_col().child(top).child(tabs)
+            div().flex().flex_col().children((!part).then_some(top)).child(tabs)
         } else if !self.show_toolbar {
             // Collapsed ribbon opened by a tab: drawn over the sheet, as Euro-Office does
-            div().flex().flex_col().child(top).child(tabs)
+            div().flex().flex_col().children((!part).then_some(top)).child(tabs)
                 .child(div().relative().w_full().h(px(0.0)).child(gpui::deferred(
                     div().absolute().top_0().left_0().w_full().occlude()
                         .child(ui::theme::ribbon_card(cmds, &chrome, us))).with_priority(2)))
         } else {
-            div().flex().flex_col().child(top).child(tabs)
+            div().flex().flex_col().children((!part).then_some(top)).child(tabs)
                 .child(ui::theme::ribbon_card(cmds, &chrome, us))
         };
 
@@ -5396,11 +5400,11 @@ impl Render for Calc {
         let border_palette = self.border_pal.map(|(vx, vy)| {
             let items = self.border_menu_items();
             // The menu is placed at the root, in the window's coordinates
-            let (pane_x, pane_y, _, _) = self.pane_box.get();
+            let (pane_x, pane_y, room_w, room_h) = self.root_pane();
             let want_h = ui::menu::height(&items, us);
-            let wx = (vx + pane_x).min((self.view_w_px - ui::menu::width(&items, us) - 8.0).max(0.0)).max(0.0);
+            let wx = (vx + pane_x).min((room_w - ui::menu::width(&items, us) - 8.0).max(0.0)).max(0.0);
             let (up, at, _) =
-                pop_place(self.pop_top.get() + pane_y, vy + pane_y, want_h, self.view_h_px);
+                pop_place(self.pop_top.get() + pane_y, vy + pane_y, want_h, room_h);
             let el = ui::menu::menu_in("bordermenu", &items, self.border_sub, &chrome, us, cx,
                 |this: &mut Calc, id, _, cx| {
                     this.border_pal_pick(id, cx);
@@ -5412,14 +5416,14 @@ impl Render for Calc {
                         this.border_sub = next;
                         cx.notify();
                     }
-                }, wx, self.view_w_px);
+                }, wx, room_w);
             let at_y = if up { div().absolute().left(px(wx)).bottom(px(at)) } else { div().absolute().left(px(wx)).top(px(at)) };
             at_y.child(el).into_any_element()
         });
 
-        // 左右のパネル(2026-08-15)。格子の面に重ねる
-        let (left_panel, right_panel) = if part { (None, None) } else { self.panels(window, cx) };
-        let (strip_l, strip_r) = if part || self.tab == 0 {
+        // The left and right panels (2026-08-15)
+        let (left_panel, right_panel) = if part && !part_ribbon { (None, None) } else { self.panels(window, cx) };
+        let (strip_l, strip_r) = if (part && !part_ribbon) || self.tab == 0 {
             (None, None)
         } else {
             let (l, r) = self.side_strips(cx);
@@ -5469,11 +5473,10 @@ impl Render for Calc {
             // 狭いと読めず、大きさの一覧は広いと間が抜ける)
             let btn_w = self.pop_btn_w.get();
             let note_w = if self.pick_note.is_some() { 300.0 } else { 120.0 };
-            // **一覧は窓の根に置く**(2026-08-15)。前は格子の面の中にいて
-            // `overflow_hidden` に切られるため、リボンから開くと必ず面の
-            // 上端に出ていた(数式バーを挟んだ 80px 下)。根へ移したので、
-            // ここで面の原点を足して窓の座標に直す
-            let (pane_x, pane_y, _, _) = self.pane_box.get();
+            // The list is placed at the view's root (2026-08-15). Inside the grid's pane it was
+            // cut by `overflow_hidden`, so a list opened from the ribbon came out at the pane's
+            // top edge. At the root, the pane's origin is added to get the root's coordinates.
+            let (pane_x, pane_y, room_w, room_h) = self.root_pane();
             let wx = (vx + pane_x).max(0.0);
             // 上下どちらへ開くか。中身の高さは項の数から見積もる —
             // ぴったりでなくてよい(決めるのは向きだけで、あふれは中で送る)
@@ -5482,11 +5485,11 @@ impl Render for Calc {
                 + if self.pick_note.is_some() { us * 28.0 } else { 0.0 }
                 + 12.0;
             let (up, at, max_h) =
-                pop_place(self.pop_top.get() + pane_y, vy + pane_y, want_h, self.view_h_px);
+                pop_place(self.pop_top.get() + pane_y, vy + pane_y, want_h, room_h);
             let max_h = if matches!(self.pick_kind, "font" | "size") { max_h.min(us * 400.0) } else { max_h };
-            // 幅は「窓に残っている幅」でも頭打ちにする — 真下に出したまま
-            // 右端からはみ出さないため(前は左へ寄せて逃げていた)
-            let room_w = (self.view_w_px - wx - 8.0).max(POP_MIN_W);
+            // The width is also limited to the room left at the right, so that the list stays
+            // right below its button and does not run past the right edge
+            let room_w = (room_w - wx - 8.0).max(POP_MIN_W);
             // Euro-Office's font list is 325 px wide at least (Toolbar.js menuStyle) and the
             // size list 55 px; a list scrolls past 400 px (`.scrollable-menu`)
             let width = if self.pick_kind == "font" {
@@ -5684,7 +5687,7 @@ impl Render for Calc {
         let rib_menu = self.menu_rib.map(|_| {
             let (mx, my) = self.menu_rib_at;
             let items = self.entries_to_items(&self.rib_menu_entries());
-            let mx = mx.min((self.view_w_px - ui::menu::width(&items, us) - 8.0).max(0.0));
+            let mx = mx.min((self.root_pane().2 - ui::menu::width(&items, us) - 8.0).max(0.0));
             let el = ui::menu::menu_in("ribmenu", &items, self.menu_sub, &chrome, us, cx,
                 |this: &mut Calc, id, window, cx| {
                     this.menu_action(id, window, cx);
@@ -5828,7 +5831,7 @@ impl Render for Calc {
             ;
         let root = Calc::key_handlers(root, cx);
         root
-            .children((!part).then_some(bar))
+            .children((!part || part_ribbon).then_some(bar))
             // 左右のパネルは**場所を取る**(重ねない)。格子が細くなるだけで
             // 行番号も A 列も隠れない(2026-08-15 実機 — 重ねたら A・B 列が
             // 消え、右は面の overflow_hidden に切られて出てこなかった)
@@ -6109,8 +6112,10 @@ impl Render for Calc {
             .children(self.symbol_menu_view(&chrome, us, cx))
             .child({
                 let origin = self.root_origin.clone();
+                let root_w = self.root_w.clone();
                 gpui::canvas(move |b: gpui::Bounds<gpui::Pixels>, _, _| {
                     origin.set((f32::from(b.origin.x), f32::from(b.origin.y)));
+                    root_w.set(f32::from(b.size.width));
                 }, |_, _: (), _, _| {}).absolute().size_full()
             })
             // The macros dialog goes over the whole window

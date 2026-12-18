@@ -192,6 +192,11 @@ class Sheet(ft.LayoutControl):
     next to the file (up to 9 versions), as the application does. False: a save
     writes no `.jo-history` folder. Applies to `save()` and to Ctrl+S."""
 
+    ribbon: bool = False
+    """True: the ribbon (its tab row and its buttons) stands above the grid, inside
+    the control's own room. There is no title row and no File tab: opening, saving
+    and printing stay with your program. False: the grid only."""
+
     on_change: Optional[ft.ControlEventHandler["Sheet"]] = None
     """A value in `watch` was confirmed. `e.data` is the changed range as text
     ("C5", or "B2:D9" after a paste). One event per confirmed edit."""
@@ -327,6 +332,11 @@ class Doc(ft.LayoutControl):
     """True: a save writes the version before it under `.jo-history/<file name>/`
     next to the file (up to 9 versions), as the application does. False: a save
     writes no `.jo-history` folder. Applies to `save()` and to Ctrl+S."""
+
+    ribbon: bool = False
+    """True: the ribbon (its tab row and its buttons) stands above the pages, inside
+    the control's own room. There is no title row and no File tab: opening, saving
+    and printing stay with your program. False: the pages only."""
 
     on_change: Optional[ft.ControlEventHandler["Doc"]] = None
     """About a second after typing stopped. No data."""

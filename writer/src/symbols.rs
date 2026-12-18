@@ -224,7 +224,7 @@ impl Writer {
         let us = self.ui_scale;
         let menu = (self.open_list == Some("inssymbol")).then(|| {
             let (bx, by, _bw, bh) = self.btn_box.borrow().get("inssymbol").copied().unwrap_or((16.0, 8.0, 0.0, 0.0));
-            let x = ui::combo::pop_x_w(bx, self.view_w_px, us * 170.0);
+            let x = ui::combo::pop_x_w(bx, self.room().0, us * 170.0);
             div().absolute().left(px(x)).top(px(by + bh)).child(ui::symboldlg::quick_menu(&self.sym_quick, &c, us, cx))
         });
         if let Some(w) = self.sym.as_mut() {
@@ -241,8 +241,8 @@ impl Writer {
             let (dx, dy) = w.dlg.pos;
             let ww = us * w.dlg.w;
             let wh = us * w.dlg.h;
-            let left = ((self.view_w_px - ww) / 2.0 + dx).max(0.0);
-            let top = ((self.view_h_px - wh) / 2.0 + dy).max(0.0);
+            let left = ((self.room().0 - ww) / 2.0 + dx).max(0.0);
+            let top = ((self.room().1 - wh) / 2.0 + dy).max(0.0);
             div().absolute().left(px(left)).top(px(top)).child(ui::symboldlg::window(&args, cx))
         });
         (win, menu)

@@ -333,6 +333,9 @@ pub struct Calc {
     /// Where the view's own top-left corner is in the window (the shell draws its tab bar
     /// above); set while drawing.
     pub(crate) root_origin: std::rc::Rc<std::cell::Cell<(f32, f32)>>,
+    /// The width of the view's root as last drawn. A part with a ribbon fits the ribbon's
+    /// buttons into it (the control's width), not into the grid's pane.
+    pub(crate) root_w: std::rc::Rc<std::cell::Cell<f32>>,
     /// スライサー(列の値を押して絞る板)。**見え方だけ** —
     /// 絞り込みと同じで、保存される中身は変わらない。
     ///

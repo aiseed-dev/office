@@ -59,10 +59,14 @@ impl Render for Writer {
         }
         // 画面の倍率(紙のミリは変えず、画素への写像だけ変える)
         let pxmm = PX_PER_MM * self.zoom;
-        self.win_wh.set((
-            f32::from(window.viewport_size().width),
-            f32::from(window.viewport_size().height),
-        ));
+        // A part with a ribbon stands in its control's room (the ribbon's width follows it)
+        let part_ribbon = part && self.part_ribbon();
+        let (_, _, rw, rh) = self.root_box.get();
+        self.win_wh.set(if part_ribbon && rw > 0.0 && rh > 0.0 {
+            (rw, rh)
+        } else {
+            (f32::from(window.viewport_size().width), f32::from(window.viewport_size().height))
+        });
         // **点検の道具へ、ボタンの場所を渡す。** 環境変数が無ければ何もしない
         self.dump_ui();
         // Give back to the GPU the page pictures no longer shown (gpui keeps
@@ -167,8 +171,12 @@ impl Render for Writer {
                 None
             }
         };
-        // 押せるボタンが無い段(文脈タブも)は隠す。開いていた段が消えたらホームへ
-        let hidden_tabs: Vec<bool> = (0..ribbon::tabs().len()).map(|i| self.tab_hidden_now(i)).collect();
+        // A tab with no button that can be pressed (a contextual tab too) is hidden. When the
+        // open tab goes away, Home is shown.
+        // A part with a ribbon has no File tab: it is left out of the row
+        self.part_leave_file_tab();
+        let hidden_tabs: Vec<bool> =
+            (0..ribbon::tabs().len()).map(|i| self.tab_hidden_now(i) || (part_ribbon && i == 0)).collect();
         if hidden_tabs.get(self.tab).copied().unwrap_or(false) {
             self.tab = 1;
         }
@@ -255,11 +263,11 @@ impl Render for Writer {
             self.ribbon_card(groups, user, avail, dlg_open, &chrome, cx)
         };
         let bar = if self.tab == 0 || !self.show_toolbar {
-            // ファイルのページ(本家の File メニュー)と、畳んだツールバーは
-            // リボンのボタンを持たない(タブは残る — 押せば中身へ行ける)
-            div().flex().flex_col().child(top).child(tabs)
+            // The File page (Euro-Office's File menu) and a collapsed ribbon have no ribbon
+            // buttons. The tabs stay, and a tab opens its buttons.
+            div().flex().flex_col().children((!part).then_some(top)).child(tabs)
         } else {
-            div().flex().flex_col().child(top).child(tabs)
+            div().flex().flex_col().children((!part).then_some(top)).child(tabs)
                 .child(ui::theme::ribbon_card(div().px(px(us * 6.0)).child(cmds), &chrome, us))
         };
 
@@ -1597,7 +1605,7 @@ impl Render for Writer {
         let root = Writer::key_handlers(root, cx);
         root
             // (the key handlers are added by `Writer::key_handlers`)
-            .children((!part).then_some(bar))
+            .children((!part || part_ribbon).then_some(bar))
             // **ファイルのタブはリボンのすぐ下**(Zed と同じ位置)
             .children(files_bar.filter(|_| !part))
             .child(if let Some(fp) = filepage {
@@ -1757,10 +1765,10 @@ impl Render for Writer {
                     .children(menu);
                 let area = self.doc_area(viewport, (cx_mm, cy_mm), &chrome, cx);
                 div().flex_1().overflow_hidden().flex().flex_row()
-                .children(nav_panel.filter(|_| !part))
+                .children(nav_panel.filter(|_| !part || (part_ribbon && self.nav_open)))
                 .child(area)
                 .children(code_pane.filter(|_| !part))
-                .children(rp_panel.filter(|_| !part))
+                .children(rp_panel.filter(|_| !part || part_ribbon))
             })
             // 端末のパネル(表示 > ターミナル)。本文の下、文書のタブの上
             .children((self.terminal_open && !part).then(|| {
@@ -1800,11 +1808,20 @@ impl Render for Writer {
                     &look,
                     us,
                     self.font_name.clone(),
-                    (f32::from(window.viewport_size().width), f32::from(window.viewport_size().height)),
+                    if part_ribbon { self.win_wh.get() } else {
+                        (f32::from(window.viewport_size().width), f32::from(window.viewport_size().height))
+                    },
                     cx,
                     |v: &mut Writer, a, cx| v.macro_act(a, cx),
                 )
             }))
+            // Notes where the root is (a part's root starts where its control does)
+            .child({
+                let root_box = self.root_box.clone();
+                gpui::canvas(move |b: gpui::Bounds<gpui::Pixels>, _, _| {
+                    root_box.set((f32::from(b.origin.x), f32::from(b.origin.y), f32::from(b.size.width), f32::from(b.size.height)));
+                }, |_, _: (), _, _| {}).absolute().size_full()
+            })
             .children(if part { Vec::new() } else { ui::resize_edges(window) })
     }
 }

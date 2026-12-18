@@ -6176,11 +6176,11 @@ impl Calc {
                 more: ui::t!("pal_more_colours").into(),
             },
         };
-        let (pane_x, pane_y, _, _) = self.pane_box.get();
+        let (pane_x, pane_y, room_w, room_h) = self.root_pane();
         let w = us * ui::palette::WIDTH;
-        let wx = (vx + pane_x).min(self.view_w_px - w - 8.0).max(0.0);
+        let wx = (vx + pane_x).min(room_w - w - 8.0).max(0.0);
         let (up, at, _) =
-            pop_place(self.pop_top.get() + pane_y, vy + pane_y, us * ui::palette::height(&spec), self.view_h_px);
+            pop_place(self.pop_top.get() + pane_y, vy + pane_y, us * ui::palette::height(&spec), room_h);
         let pal = ui::palette::palette("pick-palette", &spec, c, us, cx, move |this: &mut Calc, pick, cx| {
             let key = match pick {
                 ui::palette::Pick::Top => top_key.to_string(),

@@ -1035,6 +1035,8 @@ impl Writer {
         if self.tab != 0 {
             self.prev_tab = self.tab.max(1);
             self.tab = 0;
+            // A part with a ribbon has no File page
+            self.part_leave_file_tab();
         }
         self.file_menu_click("f-print", cx);
     }

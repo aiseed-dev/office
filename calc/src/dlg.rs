@@ -111,7 +111,11 @@ impl Calc {
     /// Call at the start of the render: the dialogs of this frame are centred in the window.
     pub(crate) fn set_dialog_shift(&self) {
         let (px0, py0, pw, ph) = self.pane_box.get();
-        let shift = if pw > 0.0 && ph > 0.0 && self.view_w_px > 0.0 && self.view_h_px > 0.0 {
+        // A part with a ribbon: the layer is the grid's pane and the control is the window,
+        // so the dialog stands in the middle of the pane
+        let shift = if self.part_ribbon() {
+            (0.0, 0.0)
+        } else if pw > 0.0 && ph > 0.0 && self.view_w_px > 0.0 && self.view_h_px > 0.0 {
             (self.view_w_px / 2.0 - (px0 + pw / 2.0), self.view_h_px / 2.0 - (py0 + ph / 2.0))
         } else {
             (0.0, 0.0)

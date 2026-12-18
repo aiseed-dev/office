@@ -99,6 +99,7 @@ The values are not kept in properties.
 |`show_headers` |Show row numbers and column letters |`True`
 |`show_grid` |Show grid lines |`True`
 |`zoom` |Magnification |`1.0`
+|`ribbon` |Show the ribbon above the sheet, inside the control. See "The ribbon" below. |`False`
 |`history` |When saving, keep the version before it in `.jo-history/<file name>/` next to the file (up to 9 versions). With `False`, a save does not create a `.jo-history` folder. It applies to `save` and to Ctrl+S. |`True`
 |===
 
@@ -109,6 +110,23 @@ When the file or the sheet does not exist, the control shows a red box with the 
 
 In a Column or on the page, a `Sheet` with neither `expand` nor `height` is 240 high.
 Give it `expand=True` or a `height` to choose its size.
+
+=== The ribbon
+
+[source,python]
+----
+grid = Sheet(src="ledger.xlsx", ribbon=True, expand=True)
+----
+
+With `ribbon=True`, the tabs of the ribbon and its buttons are shown at the top of the control.
+The sheet takes the room below them.
+The buttons work on the sheet as they do in aiseed office.
+
+* There is no File tab and no title row. Your program opens and saves the file (`src`, `save`).
+* The formula bar, the sheet tabs and the status bar are not shown.
+* A narrow strip of buttons stands at each side of the sheet. The left strip has Find and Comments. The right strip has Cell settings, Shape settings, Image settings and Table settings. A button opens its panel inside the control. The same button closes it.
+* When the control is narrow, the buttons that do not fit are under More.
+* With `read_only=True`, the ribbon is still shown. A button that would change the sheet changes nothing.
 
 === Events
 
@@ -199,6 +217,7 @@ run(main)
 |`src` |The file to open (docx, odt or adoc). A relative path is made absolute from the working folder of the program. |none (an empty document)
 |`read_only` |Refuse typing by the user. `set_adoc` from the program still works. |`False`
 |`pages` |`True`: sheets of paper one above the other. `False`: one continuous page. |`True`
+|`ribbon` |Show the ribbon above the pages, inside the control. See "The ribbon" below. |`False`
 |`history` |When saving, keep the version before it in `.jo-history/<file name>/` next to the file (up to 9 versions). With `False`, a save does not create a `.jo-history` folder. It applies to `save` and to Ctrl+S. |`True`
 |===
 
@@ -207,6 +226,21 @@ A `Doc` with neither `expand` nor `height` in a Column or on the page is also 24
 The ruler is not shown.
 When the paper is wider than the control, the page is reduced to fit the width.
 It is not enlarged beyond 100 %.
+
+=== The ribbon
+
+[source,python]
+----
+doc = Doc(src="report.docx", ribbon=True, expand=True)
+----
+
+With `ribbon=True`, the tabs of the ribbon and its buttons are shown at the top of the control.
+The pages take the room below them.
+The buttons work on the document as they do in aiseed office.
+
+* There is no File tab and no title row. Your program opens and saves the file (`src`, `save`).
+* The icons of the right panel stand at the right side: the settings of the paragraph, the table, the image, the shape and the chart. An icon opens its panel inside the control. The same icon closes it.
+* When the control is narrow, the buttons that do not fit are under More.
 
 === Events
 

@@ -1624,8 +1624,8 @@ impl Writer {
         let (bx, by, bw, bh) = self.btn_box.borrow().get(btn).copied().unwrap_or((16.0, 8.0, 0.0, 0.0));
         let want_h = items.iter().map(|(_, l)| if kind == "fontname" { 28.0 } else { 26.0 } + 14.0 * l.matches('\n').count() as f32).sum::<f32>()
             + if kind == "fontname" { 40.0 } else { 0.0 } + 12.0;
-        let (up, at, max_h) = ui::combo::pop_place(by, by + bh, want_h, self.view_h_px);
-        let x = ui::combo::pop_x(bx, self.view_w_px);
+        let (up, at, max_h) = ui::combo::pop_place(by, by + bh, want_h, self.room().1);
+        let x = ui::combo::pop_x(bx, self.room().0);
         let widths = match kind {
             "fontname" => ui::picklist::Width::Range(200.0, ui::combo::POP_W),
             "fontsize" => ui::picklist::Width::Range(bw.max(48.0), 96.0),

@@ -624,6 +624,8 @@ impl Calc {
     pub(crate) fn press_option(&mut self, id: &str, cx: &mut Context<Self>) {
         self.prev_tab = self.tab.max(1);
         self.tab = 0;
+        // A part with a ribbon has no File page
+        self.part_leave_file_tab();
         self.file_view = 2;
         if !id.is_empty() {
             self.option_click(id, cx);
