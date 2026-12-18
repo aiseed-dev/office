@@ -41,7 +41,10 @@ def build(online: bool) -> str:
     if not online:
         cmd.append("--offline")
     cmd += ["-p", "aiseed-office", "-e", "normal", "--target", "all",
-            "--prefix", "none", "--format", "{p}|{l}"]
+            "--prefix", "none", "--format", "{p}|{l}",
+            # CI sets CARGO_TERM_COLOR=always, which colours the " (*)" mark of a crate
+            # already shown, so the mark would not be stripped below
+            "--color", "never"]
     r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
     if r.returncode != 0:
         if os.environ.get("GITHUB_ACTIONS"):
