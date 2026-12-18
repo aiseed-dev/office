@@ -54,7 +54,8 @@ English: link:RELEASE.adoc[RELEASE.adoc]
 試すには、Debian と Ubuntu では、
 https://github.com/aiseed-dev/office/releases[GitHub Releases] の `.deb` を
 1 回入れます。その後は apt が更新します。エンジンは officework 0.14.0 です。
-flet-office 0.2.0a2 は、2026-12-17 に先に出しました(flet-office/CHANGELOG.ja.md)。
+flet-office 0.2.0a2 は、2026-12-17 に先に出しました。flet-office 0.3.0a1(officework 0.14 以降が要ります)は、
+officework 0.14.0 が PyPI に出た後に出します(flet-office/CHANGELOG.ja.md)。
 
 0.1.0-alpha.14 の次のアプリの版です。
 
@@ -81,6 +82,9 @@ flet-office 0.2.0a2 は、2026-12-17 に先に出しました(flet-office/CHANGE
   表示しています」と出します(`rows=500` や `rows=all` で変えられます。20,000 行
   までです)。この表は、文書の画面では直せません。docx と odt に保存すると、
   出した行を普通の表として書きます。
+* 表の題(`|===` や `table::` の直前の `.売上` のような行)を、ページと PDF で表の
+  上に出すようにしました。題は、表の 1 行目と同じページに置きます。docx と odt に
+  保存すると、表の直前の段落として書きます。前は、表の題が消えていました。
 * 文書を adoc に保存するとき、書式が変わる回数が 1,000 回を超える段落は、文字
   だけを書いて、状態行で知らせます。180 行を超える表は、そのまま書いて知らせます。
 * フォルダーの一覧でクリックしたファイルのうち、OS に渡すのは PDF・画像・

@@ -57,7 +57,9 @@ The engine release after 0.13.2, out together with the app 0.1.0-alpha.15.
 To try it: on Debian and Ubuntu, install the `.deb` from
 https://github.com/aiseed-dev/office/releases[GitHub Releases] once; after
 that, apt updates it. The engine is officework 0.14.0. flet-office
-0.2.0a2 came out first, on 2026-12-17 (see flet-office/CHANGELOG.md).
+0.2.0a2 came out first, on 2026-12-17. flet-office 0.3.0a1, which needs
+officework 0.14 or later, comes out once officework 0.14.0 is on PyPI (see
+flet-office/CHANGELOG.md).
 
 This is the app release after 0.1.0-alpha.14.
 
@@ -86,6 +88,10 @@ This is the app release after 0.1.0-alpha.14.
   12,345 rows" under them (change it with `rows=500` or `rows=all`, up to
   20,000 rows). The table cannot be edited in the document view. Saving to
   docx or odt writes the rows shown as an ordinary table.
+* The title of a table (a line such as `.売上` just before `|===` or
+  `table::`) is shown above the table on the pages and in the PDF, kept on
+  the page of the table's first row. Saving as docx or odt writes it as a
+  paragraph just before the table. Before, the title was lost.
 * When a document is saved as adoc, a paragraph whose formatting changes more
   than 1,000 times is written as plain text, and the status line says so. A
   table of more than 180 rows is written as it is, and the status line says
