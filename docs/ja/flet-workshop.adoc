@@ -98,9 +98,9 @@ python kakunin.py
 
 ----
 OK  Python 3.13.5(3.10 以上)
-OK  officework 0.13.2
+OK  officework 0.14.0
 OK  flet 1.1.4
-OK  flet-office 0.2.0a2
+OK  flet-office 0.3.0a1
 OK  様式を PDF にできます(1 ページ、30,762 バイト)
 OK  様式を描く書体: 梅P明朝
 --- 第6回
@@ -390,13 +390,12 @@ aiseed office が見つからないとき、`run` は入手先を表示して、
 
 どの回も、GNOME のデスクトップの Debian 13 で、開いたウィンドウで、実際のクリックとキーで動かしました。
 
-* 環境は、「準備」のコマンドの `python3 -m venv .venv` から後のとおりに作りました。Python 3.13 と、PyPI から入れた officework 0.13.2、Flet 1.1.4、flet-office 0.2.0a2、polars 2.2.0 です。
-* 第6回は、ソースから組んだ aiseed office を、`OFFICEWORK_AISEED_OFFICE` で知らせて動かしました。
+* 環境は、「準備」のコマンドの `python3 -m venv .venv` から後のとおりに作りました。Python 3.13 と、PyPI から入れた officework 0.14.0、Flet 1.1.4、flet-office 0.3.0a1、polars 2.2.0 です。
+* 第6回は、.deb から入れた aiseed office 0.1.0-alpha.15 で動かしました。`run` は、`OFFICEWORK_AISEED_OFFICE` が無くてもアプリを見つけました。
 * 第2回と第3回の「やってみる」と、第3回の警告は、動かしました。
 
 確かめていない内容は、次のとおりです。
 
 * 入れたばかりの Debian。確かめた機械には、`apt` の行のパッケージがすでに入っていました。
-* .deb から入れた aiseed office。
 * 受ける人のいる研修。
 * Windows と macOS。
