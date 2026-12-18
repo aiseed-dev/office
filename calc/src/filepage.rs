@@ -50,7 +50,7 @@ impl Calc {
         let gray = if self.dark { ch.text3 } else { rgb(0xB6BDC4) };
         let fg = if self.dark { ch.text } else { rgb(0x444B52) };
         let dim = if self.dark { ch.text2 } else { rgb(0x66707A) };
-        let mut pane = div().id("file-pane").flex_1().overflow_y_scroll()
+        let mut pane = div().id("file-pane").flex_1().min_w_0().overflow_y_scroll()
             .bg(page_bg).p_8()
             .flex().flex_col().gap_3().text_size(px(us * 12.5)).text_color(fg);
         if self.file_view == 2 {

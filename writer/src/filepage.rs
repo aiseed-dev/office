@@ -59,7 +59,7 @@ impl Writer {
         }
         let total_pages = self.page_offsets.len().max(1);
         let nchars = self.doc.body_text().chars().filter(|c| !c.is_whitespace()).count();
-        let mut pane = div().flex_1().bg(th_cmd_bg).p_8()
+        let mut pane = div().flex_1().min_w_0().bg(th_cmd_bg).p_8()
             .flex().flex_col().gap_3().text_size(px(us * 12.5))
             .text_color(th_top_fg);
         if self.file_view == 7 {
