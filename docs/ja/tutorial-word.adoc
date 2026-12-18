@@ -5,7 +5,7 @@ _元は英語版(link:../en/tutorial-word.adoc[tutorial-word.adoc])です。こ�
 コードを打てば、そのまま動きます。このページのコードは test/ の受け入れ試験と
 同じ物なので、動かなくなったら、検査が先に気づきます。
 
-officework の書き味は python-docx と同じです。違いは import の1行だけ:
+officework の書き方は python-docx と同じです。違いは import の1行だけ:
 
 [source,python]
 ----
@@ -111,7 +111,7 @@ d.save("看板のお知らせ.docx")
   高さは元の縦横の比で決まります
 . *表の罫線は `style = "Table Grid"`*。格子が引かれます。
   何も言わなければ線の無い表です
-. *用紙と余白は節(section)の物*。`d.sections[0].page_width =
+. *用紙と余白は節(section)の設定*。`d.sections[0].page_width =
   doc.Mm(210)` のように mm で。`d.add_section()` で節を増やせば、
   途中から別の用紙の設定にできます
 
