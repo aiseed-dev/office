@@ -73,8 +73,13 @@ pub fn page<V: gpui::Render>(look: &crate::filemenu::PaneLook, cx: &mut gpui::Co
         .child(line(crate::tf!("about_source", SOURCE_URL).to_string(), 12.0, fg))
         .child(div().h(px(s * 8.0)));
     let mut row = div().flex().flex_row().flex_wrap().gap(px(s * 8.0));
-    for (n, key) in [(1u8, "about_btn_license"), (2, "about_btn_notice"), (3, "about_btn_crates")] {
-        let label = if open == n { crate::t!("about_btn_hide") } else { crate::tr(key) };
+    // The keys are written out with t! so that the i18n check sees them in use
+    for (n, shown) in [
+        (1u8, crate::t!("about_btn_license")),
+        (2, crate::t!("about_btn_notice")),
+        (3, crate::t!("about_btn_crates")),
+    ] {
+        let label = if open == n { crate::t!("about_btn_hide") } else { shown };
         row = row.child(
             div()
                 .id(SharedString::from(format!("about-btn-{n}")))

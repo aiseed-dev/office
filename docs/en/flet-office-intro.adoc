@@ -107,7 +107,7 @@ def main(page: ft.Page):
 ft.run(main)
 ----
 
-`請求書の様式.xlsx` is the form of the picture at the top. It is in the folder `sample/flet_kenshu` of the repository.
+`請求書の様式.xlsx` is the form of the picture at the top. It is in the folder `sample/flet_workshop` of the repository.
 
 == What it is for, and what it is not for
 

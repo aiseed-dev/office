@@ -107,7 +107,7 @@ def main(page: ft.Page):
 ft.run(main)
 ----
 
-`請求書の様式.xlsx` は、最初の図の様式です。リポジトリーのフォルダー `sample/flet_kenshu` にあります。
+`請求書の様式.xlsx` は、最初の図の様式です。リポジトリーのフォルダー `sample/flet_workshop` にあります。
 
 == 向いている用途と、向いていない用途
 

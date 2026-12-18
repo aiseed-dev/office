@@ -682,6 +682,8 @@ HOKA_UGOKU = {
     # 実装したのに手引きが「未実装」と出ていました
     "フォルダーを開く",
     "詳細設定",
+    # File > About (`f-about` in ui/src/filemenu.rs, the page is ui/src/about.rs)
+    "バージョン情報",
     # Help and Feature request are grey (`.grey()` in writer/src/cmds.rs) and are not listed.
     # New from template works since 2026-12-13 (`f-tpl` in writer/src/cmds.rs and the
     # file pages of writer and calc, `new_from_template`)
