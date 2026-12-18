@@ -98,6 +98,7 @@ package" in link:python-manual.adoc[the Python manual].
 |Formatting defaults |書式の標準 |✅ |Doc(lang=…) / d.font |d.styles["Normal"].font |—
 |Open file location |ファイルの場所を開く | |— |— |—
 |Advanced settings |詳細設定 | |— |— |—
+|About |バージョン情報 | |— |— |—
 |Help |ヘルプ | |— |— |—
 |Feature request |機能のリクエスト | |— |— |—
 |===

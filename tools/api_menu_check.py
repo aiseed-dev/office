@@ -120,6 +120,7 @@ FILE_MAP = {
     "f-place": "×(画面。Python は os が持つ)",
     "f-quit": "×(画面)",
     "f-opts": "×(アプリの設定)",
+    "f-about": "×(画面)",
     "f-help": "×(画面)",
     "f-req": "×(画面)",
 }

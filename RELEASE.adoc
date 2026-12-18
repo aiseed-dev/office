@@ -16,6 +16,10 @@ These changes for the app are in the source and come with the next release:
   chosen. It opens the same folder search as File > Search a folder, at the
   left of the page, and searches the folder of the files panel. Load opens
   the chosen hit as a new tab.
+* File > About shows the version of the app and of the engine, the copyright
+  notice, the AGPL-3.0-or-later license with the no-warranty notice, and the
+  source location. Buttons open the license text, the components included
+  with the app and the Rust crates with their licenses, all from inside the app.
 
 = officework 0.14.0
 

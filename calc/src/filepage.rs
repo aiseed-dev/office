@@ -144,6 +144,11 @@ impl Calc {
                     .child(ui::t!("opens_document_chosen_hit"))));
             pane = pane.child(ui::foldersearch::peek_box(&look, &self.fd_peek, None, 100.0));
             }
+        } else if self.file_view == 9 {
+            // File > About: one page for the document and the workbook (ui::about)
+            let look = ui::filemenu::PaneLook { fg, dim, hover: item_bg, scale: us };
+            pane = pane.child(ui::filemenu::pane_title(&look, ui::t!("about")));
+            pane = pane.child(ui::about::page(&look, cx));
         } else if self.file_view == 8 {
             // File > New from template: the templates of the folder being worked in and of the
             // user's templates folder. A choice opens a new untitled workbook from it

@@ -64,7 +64,7 @@ impl Item {
 pub trait FileScreen: crate::appcmd::Screen {
     /// 「‹ 戻る」— ファイルのページに来る前の段へ
     fn tab_to_prev(&mut self);
-    /// 右に出す面を替える(0=詳細情報 1=最近開いた 2=詳細設定 3=フォルダから探す)
+    /// 右に出す面を替える(0=詳細情報 1=最近開いた 2=詳細設定 3=フォルダから探す 9=バージョン情報)
     fn set_file_view(&mut self, v: u8);
     /// いま開いているファイルの道
     fn opened(&self) -> Option<std::path::PathBuf>;
@@ -134,6 +134,12 @@ pub fn run(s: &mut impl FileScreen, id: &str) -> bool {
         }
         "f-opts" => {
             s.set_file_view(2);
+            true
+        }
+        // About: the version, the copyright, the license and the components (ui::about)
+        "f-about" => {
+            crate::about::reset();
+            s.set_file_view(9);
             true
         }
         "f-find" => {

@@ -3250,5 +3250,16 @@
  "furigana_needs_mecab": "加上注音需要在此電腦上安裝 MeCab。",
  "table_file_read_only": "此表格讀取自檔案 {}。無法在此處編輯。請在試算表或 Python 中修改其資料。",
  "adoc_paragraphs_text_only": "有 {} 個段落的格式變化超過 {} 次，因此只寫入了文字。docx 和 odt 會保留格式。",
- "adoc_long_tables": "超過 {} 列的表格已依原樣寫入：{}。"
+ "adoc_long_tables": "超過 {} 列的表格已依原樣寫入：{}。",
+ "about": "關於",
+ "about_version": "版本 {}",
+ "about_engine": "引擎: officework {}",
+ "about_licensed": "本程式是自由軟體,依據 GNU Affero General Public License 第 3 版或(由您選擇的)任何更新版本(AGPL-3.0-or-later)授權。您可以依該授權條款重新散布及修改本程式。",
+ "about_warranty": "散布本程式是希望它有用,但不提供任何擔保,包括對適銷性或特定用途適用性的默示擔保。",
+ "about_source": "原始碼: {}",
+ "about_btn_license": "顯示授權全文",
+ "about_btn_notice": "顯示本程式包含的元件及其授權",
+ "about_btn_crates": "顯示 Rust crate 及其授權",
+ "about_btn_hide": "關閉",
+ "about_third_party": "第三方元件"
 }

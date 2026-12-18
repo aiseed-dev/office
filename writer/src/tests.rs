@@ -3952,10 +3952,10 @@ mod file_menu_tests {
                 "f-save", "f-saveas", "f-export", "f-print", "f-protect",
                 "f-info", "f-quit",
                 "f-folder", "f-url", "f-find", "f-recover", "f-merge", "f-html", "f-distill", "f-style", "f-place",
-                "f-opts", "f-help", "f-req",
+                "f-opts", "f-about", "f-help", "f-req",
             ]);
             let below: Vec<&str> = items.iter().filter(|i| i.tail).map(|i| i.id).collect();
-            assert_eq!(below, vec!["f-opts", "f-help", "f-req"]);
+            assert_eq!(below, vec!["f-opts", "f-about", "f-help", "f-req"]);
         });
     }
 
@@ -3968,7 +3968,7 @@ mod file_menu_tests {
             let prose: Vec<&str> = this.file_menu().iter().map(|i| i.id).collect();
             for id in ["f-back", "f-new", "f-tpl", "f-open", "f-recent", "f-find",
                        "f-save", "f-saveas", "f-print", "f-html", "f-protect",
-                       "f-info", "f-place", "f-quit", "f-opts", "f-help", "f-req"] {
+                       "f-info", "f-place", "f-quit", "f-opts", "f-about", "f-help", "f-req"] {
                 assert!(prose.contains(&id), "共通のはずの {id} が無い");
             }
         });

@@ -98,6 +98,7 @@ Install `fonts-noto-cjk` or `fonts-ipaexfont`, or set `OFFICE_FONT=…`.
 The window frame follows the desktop-app convention. *Row 1*: save, print, undo, redo, and the document name (unsaved changes show a `*`; this row is also the window drag handle). *Row 2*: tabs on a white strip (the current tab is underlined; the 🔍 at the right edge is find & replace). *Bottom edge*: the status bar — page n/m, character count (character, not word, count — matching how Japanese documents are measured), status messages, proofreading, zoom.
 
 * *The File tab is a full-page view* — a menu on the left (New, Open, Open URL, 12 recent files, Save, Save As, Print, Protect, Properties, Open file location, Quit) and "Document info" on the right (statistics plus docx properties = author, title, and so on; click a field and type — it goes into docProps and is visible in Word)
+* *File > About* shows the name and version of the app and of the engine, the copyright notice, that the program is free software under the AGPL-3.0-or-later and comes without warranty, and where the source code is. Three buttons open the full license text, the components included with the program and their licenses, and the Rust crates and their licenses. All three texts are inside the app, so they open without a network.
 * *Left panel* (View tab): headings / comments / search — click to jump
 * *Right panel* (View tab): settings board for character, paragraph, and page — the buttons are the same actions as the ribbon; active toggles are tinted
 

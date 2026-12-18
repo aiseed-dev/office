@@ -4670,6 +4670,7 @@ impl Calc {
             I::new("f-place", ui::t!("open_file_location")),
             I::new("f-quit", ui::t!("quit")).gap(),
             I::new("f-opts", ui::t!("advanced_settings")).tail().on(self.file_view == 2),
+            I::new("f-about", ui::t!("about")).tail().on(self.file_view == 9),
             I::new("f-help", ui::t!("help")).grey().tail(),
             I::new("f-req", ui::t!("feature_request")).grey().tail(),
         ]

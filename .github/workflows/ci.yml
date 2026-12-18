@@ -114,6 +114,13 @@ jobs:
       # 値・画面の文言は、tests.yml の「アプリと文書が揃っているか」へ
       # 移しました。アプリをまだ配っていないからです(2026-09-03)。
       # AsciiDoc の書き方の表と `face` の依存も、同じ理由で向こうです。
+      - name: 「バージョン情報」の部品の一覧が古くなっていないか
+        # About ページに入れる Rust のクレートとライセンスの一覧
+        # (ui/src/third_party.txt)は、tools/third_party.py が cargo tree から
+        # 作る。依存を変えた回に一覧だけが古くなるのを止める。落ちたら
+        # python3 tools/third_party.py で書き直してコミット。CI にはクレートが
+        # まだ無いので --online で取る
+        run: python3 tools/third_party.py --check --online
       - name: 利用者向けの文書に内輪の注記が無いか
         # **書いている本人には内輪に見えません。** 決めた経緯を覚えている
         # うちは、その注記が親切に見えます。使う人は経緯を知らないので、

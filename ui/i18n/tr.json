@@ -3250,5 +3250,16 @@
  "furigana_needs_mecab": "Furigana için bu bilgisayarda MeCab gerekir.",
  "table_file_read_only": "Bu tablo {} dosyasından okunuyor. Burada düzenlenemez. Verilerini e-tabloda veya Python'da değiştirin.",
  "adoc_paragraphs_text_only": "{} paragraf {} defadan fazla biçim değiştirdiği için yalnızca metin olarak yazıldı. docx veya odt biçimi korur.",
- "adoc_long_tables": "{} satırdan uzun tablolar olduğu gibi yazıldı: {}."
+ "adoc_long_tables": "{} satırdan uzun tablolar olduğu gibi yazıldı: {}.",
+ "about": "Hakkında",
+ "about_version": "Versiyon {}",
+ "about_engine": "Motor: officework {}",
+ "about_licensed": "Bu program özgür yazılımdır; GNU Affero General Public License'ın 3. sürümü veya (tercihinize göre) sonraki herhangi bir sürümü (AGPL-3.0-or-later) kapsamında lisanslanmıştır. Bu lisansın koşulları altında yeniden dağıtabilir ve değiştirebilirsiniz.",
+ "about_warranty": "Bu program yararlı olması umuduyla dağıtılmaktadır, ancak HİÇBİR GARANTİ VERMEZ; TİCARİ DEĞER veya BELİRLİ BİR AMACA UYGUNLUK konusunda zımni garanti de dahil.",
+ "about_source": "Kaynak kod: {}",
+ "about_btn_license": "Lisans metnini göster",
+ "about_btn_notice": "Bu programa dahil edilen bileşenleri ve lisanslarını göster",
+ "about_btn_crates": "Rust crate'lerini ve lisanslarını göster",
+ "about_btn_hide": "Kapat",
+ "about_third_party": "Üçüncü taraf bileşenler"
 }

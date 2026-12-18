@@ -50,6 +50,8 @@ A file that would use up the memory of the machine is not opened. An `.xlsx` or 
 The window frame follows the desktop-app convention. *Row 1*: save, print, undo, redo, and the workbook name (unsaved changes show `*`; drag this row to move the window). *Row 2*: tabs on a white strip (current tab has a green underline; 🔍 at the right edge is find & replace).
 The button band is a single row of icon buttons like the original (major buttons are labeled; hovering shows the name in the status bar; only Home has two rows). *The File tab is a full-page view* — a menu on the left (New, Open, Recent, Save, Save As, Print, Protect, Properties, Open file location, Quit) and "Workbook info" on the right (statistics plus xlsx properties = author, title, etc. *Click a field, type, Enter to record* — saved into docProps, visible in Excel). "Recent" keeps 12 entries.
 
+*File > About* shows the name and version of the app and of the engine, the copyright notice, that the program is free software under the AGPL-3.0-or-later and comes without warranty, and where the source code is. Three buttons open the full license text, the components included with the program and their licenses, and the Rust crates and their licenses. All three texts are inside the app, so they open without a network.
+
 *Any number of authors can be written.*
 Add them one at a time with "+ Add an author" and remove one with the × to the right of its name.
 In the xlsx they become one field joined with `;`, as Excel writes it.

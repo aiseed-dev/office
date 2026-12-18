@@ -30,6 +30,7 @@ _元は英語版(link:../../en/commands/README.adoc[README.adoc])です。こち
 * link:ファイル/書式の標準.adoc[書式の標準]
 * link:ファイル/ファイルの場所を開く.adoc[ファイルの場所を開く]
 * link:ファイル/詳細設定.adoc[詳細設定]
+* link:ファイル/バージョン情報.adoc[バージョン情報]
 * link:ファイル/ヘルプ.adoc[ヘルプ]
 * link:ファイル/機能のリクエスト.adoc[機能のリクエスト]
 
@@ -156,6 +157,7 @@ _元は英語版(link:../../en/commands/README.adoc[README.adoc])です。こち
 * link:挿入/記号を挿入.adoc[記号を挿入]
 * link:挿入/コンテンツコントロールの挿入.adoc[コンテンツコントロールの挿入]
 * link:挿入/ピボットテーブルを挿入.adoc[ピボットテーブルを挿入]
+* link:挿入/大きな表.adoc[大きな表]
 * link:挿入/チェックボックス.adoc[チェックボックス]
 * link:挿入/推奨チャートを挿入.adoc[推奨チャートを挿入]
 * link:挿入/スパークラインを挿入する.adoc[スパークラインを挿入する]
@@ -327,4 +329,5 @@ _元は英語版(link:../../en/commands/README.adoc[README.adoc])です。こち
 * link:シート見出しの右クリック/非表示.adoc[非表示]
 * link:シート見出しの右クリック/保護する.adoc[保護する]
 * link:シート見出しの右クリック/シート見出しの色.adoc[シート見出しの色]
+* link:シート見出しの右クリック/大きな表.adoc[大きな表]
 

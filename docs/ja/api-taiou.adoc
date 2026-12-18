@@ -91,6 +91,7 @@ def 大文字にする(段落):
 |Formatting defaults |link:commands/ファイル/書式の標準.adoc[書式の標準] |✅ |Doc(lang=…) / d.font |d.styles["Normal"].font |—
 |Open file location |link:commands/ファイル/ファイルの場所を開く.adoc[ファイルの場所を開く] | |— |— |—
 |Advanced settings |link:commands/ファイル/詳細設定.adoc[詳細設定] | |— |— |—
+|About |link:commands/ファイル/バージョン情報.adoc[バージョン情報] | |— |— |—
 |Help |link:commands/ファイル/ヘルプ.adoc[ヘルプ] | |— |— |—
 |Feature request |link:commands/ファイル/機能のリクエスト.adoc[機能のリクエスト] | |— |— |—
 |===

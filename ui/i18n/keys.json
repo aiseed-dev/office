@@ -12978,5 +12978,49 @@
  {
   "key": "adoc_long_tables",
   "kind": "msg"
+ },
+ {
+  "key": "about",
+  "kind": "msg"
+ },
+ {
+  "key": "about_version",
+  "kind": "msg"
+ },
+ {
+  "key": "about_engine",
+  "kind": "msg"
+ },
+ {
+  "key": "about_licensed",
+  "kind": "msg"
+ },
+ {
+  "key": "about_warranty",
+  "kind": "msg"
+ },
+ {
+  "key": "about_source",
+  "kind": "msg"
+ },
+ {
+  "key": "about_btn_license",
+  "kind": "msg"
+ },
+ {
+  "key": "about_btn_notice",
+  "kind": "msg"
+ },
+ {
+  "key": "about_btn_crates",
+  "kind": "msg"
+ },
+ {
+  "key": "about_btn_hide",
+  "kind": "msg"
+ },
+ {
+  "key": "about_third_party",
+  "kind": "msg"
  }
 ]

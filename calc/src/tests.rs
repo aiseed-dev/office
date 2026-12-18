@@ -8969,14 +8969,14 @@ mod file_menu_tests {
                 "f-save", "f-saveas", "f-print", "f-csv", "f-html",
                 // **形を選んで書き出す1つの入り口**(2026-08-25)
                 "f-export", "f-protect",
-                "f-info", "f-place", "f-quit", "f-opts", "f-help", "f-req",
+                "f-info", "f-place", "f-quit", "f-opts", "f-about", "f-help", "f-req",
             ]);
             // 押せないのは3つ(まだ無い物)
             let grey: Vec<&str> = items.iter().filter(|i| !i.ready).map(|i| i.id).collect();
             assert_eq!(grey, vec!["f-help", "f-req"]);
             // 下へ寄せるのは3つ
             let below: Vec<&str> = items.iter().filter(|i| i.tail).map(|i| i.id).collect();
-            assert_eq!(below, vec!["f-opts", "f-help", "f-req"]);
+            assert_eq!(below, vec!["f-opts", "f-about", "f-help", "f-req"]);
         });
     }
 

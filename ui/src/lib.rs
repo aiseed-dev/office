@@ -22,6 +22,8 @@ pub mod appcmd;
 /// リボンのタブの行(文章と表で1本)
 /// ファイルのページの項目(表で持つ。段8 の1)
 pub mod filemenu;
+/// The About page of the File menu (version, copyright, license, third-party components)
+pub mod about;
 /// フォルダの中身の一覧(文章と表で1本)
 pub mod filelist;
 pub mod foldersearch;

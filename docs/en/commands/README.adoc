@@ -30,6 +30,7 @@ When the same button is in two tabs, it has one page. Both tabs link to that pag
 * link:File/Formatting defaults.adoc[Formatting defaults]
 * link:File/Open file location.adoc[Open file location]
 * link:File/Advanced settings.adoc[Advanced settings]
+* link:File/About.adoc[About]
 * link:File/Help.adoc[Help]
 * link:File/Feature request.adoc[Feature request]
 
@@ -156,6 +157,7 @@ When the same button is in two tabs, it has one page. Both tabs link to that pag
 * link:Insert/Insert symbol.adoc[Insert symbol]
 * link:Insert/Insert content controls.adoc[Insert content controls]
 * link:Insert/Insert Pivot Table.adoc[Insert Pivot Table]
+* link:Insert/Large table.adoc[Large table]
 * link:Insert/Checkbox.adoc[Checkbox]
 * link:Insert/Insert recommended chart.adoc[Insert recommended chart]
 * link:Insert/Insert sparkline.adoc[Insert sparkline]
@@ -327,4 +329,5 @@ When the same button is in two tabs, it has one page. Both tabs link to that pag
 * link:Sheet tab right-click/Hidden.adoc[Hidden]
 * link:Sheet tab right-click/Protect.adoc[Protect]
 * link:Sheet tab right-click/Tab colour.adoc[Tab colour]
+* link:Sheet tab right-click/Large table.adoc[Large table]
 

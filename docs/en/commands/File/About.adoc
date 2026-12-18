@@ -1,0 +1,25 @@
+= About
+
+It is in the File tab.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It shows the name and version of the app (aiseed office) and of the engine (officework), the copyright notice, that the program is free software under the AGPL-3.0-or-later and comes without warranty, and where the source code is.
+
+Three buttons open a text under them. The same button again closes it.
+
+* The license text: the full AGPL-3.0.
+* The components included with the program and their licenses (the file NOTICE.md).
+* The Rust crates the program is built from, with the license of each.
+
+All three texts are inside the app, so they open without a network.
+
+== Dialog
+
+(No dialog opens.)
+
+== From a program
+
+(Not available.)

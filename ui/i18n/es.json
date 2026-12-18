@@ -3250,5 +3250,16 @@
  "furigana_needs_mecab": "Furigana necesita MeCab en este equipo.",
  "table_file_read_only": "Esta tabla se lee del archivo {}. No se puede editar aquí. Cambie sus datos en la hoja de cálculo o en Python.",
  "adoc_paragraphs_text_only": "{} párrafo(s) cambian de formato más de {} veces, así que se escribieron solo como texto. Un docx o un odt conserva el formato.",
- "adoc_long_tables": "Las tablas de más de {} filas se escribieron tal cual: {}."
+ "adoc_long_tables": "Las tablas de más de {} filas se escribieron tal cual: {}.",
+ "about": "Acerca de",
+ "about_version": "Versión {}",
+ "about_engine": "Motor: officework {}",
+ "about_licensed": "Este programa es software libre, con licencia GNU Affero General Public License, versión 3 o (a su elección) cualquier versión posterior (AGPL-3.0-or-later). Puede redistribuirlo y modificarlo según los términos de esa licencia.",
+ "about_warranty": "Este programa se distribuye con la esperanza de que sea útil, pero SIN NINGUNA GARANTÍA; ni siquiera la garantía implícita de COMERCIABILIDAD o IDONEIDAD PARA UN PROPÓSITO PARTICULAR.",
+ "about_source": "Código fuente: {}",
+ "about_btn_license": "Mostrar el texto de la licencia",
+ "about_btn_notice": "Mostrar los componentes incluidos en este programa y sus licencias",
+ "about_btn_crates": "Mostrar los crates de Rust y sus licencias",
+ "about_btn_hide": "Cerrar",
+ "about_third_party": "Componentes de terceros"
 }

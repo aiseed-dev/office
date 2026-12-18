@@ -3250,5 +3250,16 @@
  "furigana_needs_mecab": "Furigana memerlukan MeCab di komputer ini.",
  "table_file_read_only": "Tabel ini dibaca dari file {}. Tabel ini tidak dapat diedit di sini. Ubah datanya di spreadsheet atau di Python.",
  "adoc_paragraphs_text_only": "{} paragraf berganti format lebih dari {} kali, sehingga hanya ditulis sebagai teks. File docx atau odt mempertahankan formatnya.",
- "adoc_long_tables": "Tabel dengan lebih dari {} baris ditulis apa adanya: {}."
+ "adoc_long_tables": "Tabel dengan lebih dari {} baris ditulis apa adanya: {}.",
+ "about": "Tentang",
+ "about_version": "Versi {}",
+ "about_engine": "Mesin: officework {}",
+ "about_licensed": "Program ini adalah perangkat lunak bebas, dilisensikan di bawah GNU Affero General Public License, versi 3 atau (sesuai pilihan Anda) versi yang lebih baru (AGPL-3.0-or-later). Anda dapat mendistribusikan ulang dan mengubahnya sesuai ketentuan lisensi tersebut.",
+ "about_warranty": "Program ini didistribusikan dengan harapan akan bermanfaat, tetapi TANPA JAMINAN APA PUN; bahkan tanpa jaminan tersirat tentang KELAYAKAN DIPERJUALBELIKAN atau KESESUAIAN UNTUK TUJUAN TERTENTU.",
+ "about_source": "Kode sumber: {}",
+ "about_btn_license": "Tampilkan teks lisensi",
+ "about_btn_notice": "Tampilkan komponen yang disertakan dalam program ini beserta lisensinya",
+ "about_btn_crates": "Tampilkan crate Rust beserta lisensinya",
+ "about_btn_hide": "Tutup",
+ "about_third_party": "Komponen pihak ketiga"
 }
