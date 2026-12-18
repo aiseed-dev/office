@@ -81,10 +81,10 @@ The package is Python only and needs no app. It is an alpha, checked on Linux an
 . Start aiseed office. The Home page opens.
 . Press *Open Folder* at the left (or in the middle of the page, until a folder is chosen) and choose the folder you work in. The *Project panel* at the right of the Home page lists the files of that folder. Click a file to open it in a tab. The next start shows the same folder.
 . To make a new file, press one of the four tiles under *Create new*: *Document* (ADOC), *Word document* (DOCX), *Spreadsheet* (ADOC) or *Excel workbook* (XLSX). The first and the third make aiseed office's own text files (`.adoc` and `.sheet.adoc`). The Word document and the Excel workbook start in the compatible mode, and the first Save proposes `.docx` or `.xlsx`.
-. To find text in the files of the folder, press *Find* in the strip at the left. It opens the same search as File > Search a folder. Choose a hit and press Load to open its file in a new tab.
+. To find text in the files of the folder, press *Find* in the strip at the left. It opens the same search as File > Search a folder. Choose a hit and press *Load* to open its file in a new tab.
 . Save with Save on the File tab. The tabs you have open come back at the next start.
 
-This walk-through was written from the code and the manuals, and was not run on a screen for this page. The details are in the link:docs/en/writer-manual.adoc[writer manual] and the link:docs/en/calc-manual.adoc[calc manual].
+The details are in the link:docs/en/writer-manual.adoc[writer manual] and the link:docs/en/calc-manual.adoc[calc manual].
 
 === A macro in Python
 
