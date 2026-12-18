@@ -298,5 +298,5 @@ import polars as pl
 
 == 関連する手引き
 
-* link:functions.adoc[関数の一覧] — 数式で使える関数
-* link:python-manual.adoc[Python の手引き] — プログラムから読み書きする
+* link:functions.adoc[関数の一覧]: 数式で使える関数
+* link:python-manual.adoc[Python の手引き]: プログラムから読み書きする

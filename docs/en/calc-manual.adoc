@@ -721,14 +721,16 @@ Both are closed.
 A .py you were given goes *into the folder first*, then you pick it from the list. *That extra step is the gate* — read it before you put it there.
 It is plain Python; reading it tells you what it does.
 
-Three paths run Python:
+Four ways run Python:
 
 [cols="1,1"]
 |===
-|Path |What runs
+|Way |What runs
 
-|Macros > List, and `@name(...)` in a cell |*only .py from the folder*
+|Macros > List, `@name(...)` in a cell, and the macro buttons in the ribbon |*only .py from the folder* (`officework.plugins` and `officework.ribbon`)
+|A cell formula `=name(...)` |*only the functions the folder declares* (`officework.funcs`)
 |Data > Python (typing) |*what you just typed*; no file is read
+|Terminal (View tab) |*what you type in the shell*
 |===
 
 Every one starts with a person choosing, typing, or pressing. *Workbooks never carry code* — opening one never runs anything.
