@@ -26,8 +26,17 @@ release:
   (`.cum_sum()`) and lookups in another table (`.replace_strict(...)`) now
   work. A `df` on an ordinary sheet can define a column of a large table on
   another sheet. See the manual "Calculating by column".
-* A `table::` line in a text document is kept when the document is saved as
-  adoc, and left out of docx and odt. Before, it was a paragraph of text.
+* A `table::売上.parquet[]` line in a text document shows the table of that
+  Parquet file. `Doc.open` reads the file and puts the header and the first 200
+  rows in the table, with a last row that says how many rows the file has
+  (`rows=500` or `rows=all` in the brackets changes the number, up to 20,000).
+  Saving as adoc writes the line again; saving as docx or odt writes the shown
+  rows as an ordinary table. Only a file in the document's folder or under it is
+  read. Before, the line was a paragraph of text.
+* Saving a document as adoc writes a paragraph whose formatting changes more
+  than 1,000 times as its text only, and raises a `UserWarning`. A table with
+  more than 180 rows is written as it is, with a `UserWarning`. docx and odt
+  keep everything.
 * The draw list of a document names the font file that the layout used. Before,
   a run whose font had a width or weight mark named the machine's default face,
   so flet-office drew a document in MS Mincho about one point too high.

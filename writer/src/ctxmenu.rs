@@ -419,6 +419,9 @@ impl Writer {
     /// other rows span the new columns, the other cells of the row are merged down), so that what
     /// is saved as gridSpan and vMerge (odt: spans) keeps the table as it was
     pub(crate) fn cell_split_to(&mut self, c: usize, r: usize) {
+        if self.refuse_external_table() {
+            return;
+        }
         let Some((_, row, col)) = self.rp_table_pub().map(|(t, r, c)| (t.rows.len(), r, c)) else { return };
         let (max_c, max_r) = self.cell_split_limits();
         let (c, r) = (c.clamp(1, max_c), r.clamp(1, max_r));

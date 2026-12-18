@@ -725,6 +725,29 @@ pub fn load_sheet_file(sheet: &mut Sheet, dir: &Path, date1904: bool) -> Vec<Str
     report
 }
 
+/// Reads the Parquet file that a `table::` line of a text document names, under `dir` (the
+/// folder of the document), and gives its data. The message of an `Err` is for the person
+/// to read, and it is what the table shows in place of its rows.
+///
+/// The path has the same checks as the file of a sheet ([`book::check_data_path`], a path that
+/// leaves `dir` also through a link is refused) and the file has the same limits
+/// ([`Limits::default`]).
+pub fn load_data_table(dir: &Path, path: &str, date1904: bool) -> Result<DataTable, String> {
+    let target = resolve_under(dir, path, false).map_err(|e| format!("{path}: {e}"))?;
+    let meta = match std::fs::metadata(&target) {
+        Ok(m) if m.is_file() => m,
+        Ok(_) => return Err(format!("ファイルではありません: {path}")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(format!("ファイルがありません: {path}")),
+        Err(e) => return Err(format!("{path}: 開けません: {e}")),
+    };
+    let limit = Limits::default().expanded_bytes;
+    if meta.len() > limit {
+        return Err(format!("{path}: {}", too_big(limit)));
+    }
+    let bytes = std::fs::read(&target).map_err(|e| format!("{path}: 読めません: {e}"))?;
+    read(&bytes, date1904).map_err(|e| format!("{path}: {e}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1784,6 +1807,21 @@ mod sheet_file_tests {
         let mut u = columns_only("f.parquet");
         assert_eq!(load_sheet_file(&mut u, &work, false).len(), 1);
         assert!(save_sheet_file(&sheet("f.parquet", false), &work, false).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_table_file_of_a_document_is_read_inside_its_folder_only() {
+        let dir = temp_dir("doctable");
+        assert_eq!(save_sheet_file(&sheet("data/売上.parquet", false), &dir, false), Ok(true));
+        let d = load_data_table(&dir, "data/売上.parquet", false).unwrap();
+        assert_eq!((d.rows(), d.cols()), (2, 3));
+        assert_eq!(load_data_table(&dir, "data/無い.parquet", false).err().as_deref(), Some("ファイルがありません: data/無い.parquet"));
+        for bad in ["../x.parquet", "/etc/x.parquet", "x.txt", "https://e/x.parquet"] {
+            assert!(load_data_table(&dir, bad, false).is_err(), "{bad}");
+        }
+        std::fs::write(dir.join("broken.parquet"), b"not parquet at all").unwrap();
+        assert!(load_data_table(&dir, "broken.parquet", false).unwrap_err().starts_with("broken.parquet: "));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

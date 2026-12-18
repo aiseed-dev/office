@@ -549,9 +549,10 @@ fn span(c: &Cellbox) -> usize {
 
 impl W<'_> {
     pub(crate) fn table(&mut self, t: &Table) -> String {
-        // A table kept in another file has no rows, and a table without rows is not valid ODF.
-        // Writing it as a text document is step 9 of docs/sekkei/ookii-hyou.ja.adoc.
-        if t.external.is_some() {
+        // A table kept in another file has no rows until a caller fills it with the rows that the
+        // screen shows (`kumihan::fill_external_tables`); those are written as an ordinary table.
+        // One that is not filled is left out, since a table without rows is not valid ODF.
+        if t.external.is_some() && t.rows.is_empty() {
             return String::new();
         }
         let doc = self.doc;

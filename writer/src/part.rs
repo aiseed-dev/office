@@ -131,7 +131,11 @@ impl Writer {
 
     /// Replaces the document with this AsciiDoc text. One undo step.
     pub fn part_set_adoc(&mut self, text: &str) -> Result<(), String> {
-        let (doc, notes) = kumihan::adoc::parse_full(&text.replace("\r\n", "\n"))?;
+        let (mut doc, mut notes) = kumihan::adoc::parse_full(&text.replace("\r\n", "\n"))?;
+        // The rows of a `table::` table are read from the folder of the file, when it has one
+        if let Some(p) = self.path.clone() {
+            notes.extend(crate::exttable::fill(std::slice::from_mut(&mut doc), &p));
+        }
         self.acted = false;
         self.checkpoint(false);
         self.target = Target::Body;

@@ -519,9 +519,10 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &kumihan::Table,
         imgn: &mut usize, media: &mut Vec<std::sync::Arc<Vec<u8>>>,
         cmts: &mut Vec<Comment>, bmn: &mut BmIds,
         trkn: &mut usize, author: &str, base: f32) {
-    // A table kept in another file has no rows, and a `w:tbl` without `w:tr` is not valid.
-    // Writing it as a text document is step 9 of docs/sekkei/ookii-hyou.ja.adoc.
-    if t.external.is_some() {
+    // A table kept in another file has no rows until a caller fills it with the rows that the
+    // screen shows (`kumihan::fill_external_tables`); those are written as an ordinary table.
+    // One that is not filled is left out, since a `w:tbl` without `w:tr` is not valid.
+    if t.external.is_some() && t.rows.is_empty() {
         return;
     }
     use quick_xml::events::{BytesEnd, BytesStart as BS};

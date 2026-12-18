@@ -544,8 +544,9 @@ impl Writer {
     /// What the other thread needs to make the pages of the text now
     pub(crate) fn job_now(&self) -> Result<Job, String> {
         let text = self.doc.body_text();
-        let (docs, notes) = kumihan::adoc::parse_many_full(&text).map_err(|e| e.to_string())?;
+        let (mut docs, mut notes) = kumihan::adoc::parse_many_full(&text).map_err(|e| e.to_string())?;
         let path = self.format_lookup_path();
+        notes.extend(crate::exttable::fill(&mut docs, &path));
         let fill = fill_of(&docs, &text, &path);
         let (theme, _, _) = if fill.is_some() {
             (kumihan::theme::default_theme(), None, String::new())
@@ -609,8 +610,10 @@ impl Writer {
     pub(crate) fn as_parsed<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> Result<R, String> {
         self.flush_target();
         let text = self.doc.body_text();
-        let (docs, _) = kumihan::adoc::parse_many_full(&text).map_err(|e| e.to_string())?;
+        let (mut docs, _) = kumihan::adoc::parse_many_full(&text).map_err(|e| e.to_string())?;
         let path = self.format_lookup_path();
+        // A docx or an odt made from the text has the rows that the pages show
+        crate::exttable::fill(&mut docs, &path);
         let (theme, tmpl_path, _) = self.load_template(docs.first().and_then(|d| d.format_name()), &path);
         let first = docs.first().cloned().unwrap_or_default();
         let target = self.target;

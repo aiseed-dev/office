@@ -3093,4 +3093,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("remove_trust", "Remover confiança"),
     ("trust_removed", "Confiança removida: {}"),
     ("furigana_needs_mecab", "O furigana precisa do MeCab neste computador."),
+    ("table_file_read_only", "Esta tabela é lida do ficheiro {}. Não pode ser editada aqui. Altere os dados na folha de cálculo ou em Python."),
+    ("adoc_paragraphs_text_only", "{} parágrafo(s) mudam a formatação mais de {} vezes, por isso foram escritos apenas como texto. Um docx ou odt mantém a formatação."),
+    ("adoc_long_tables", "As tabelas com mais de {} linhas foram escritas tal como estão: {}."),
 ];

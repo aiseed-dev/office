@@ -583,3 +583,89 @@ with tempfile.TemporaryDirectory() as td:
         check("xl/vbaProject.bin" not in z.namelist(), "xlsm saved as xlsx carried the project")
         check("macroEnabled" not in z.read("[Content_Types].xml").decode(), "xlsx got the macro-enabled type")
 print("vba kept for xlsm: ok")
+
+# --- A `table::` table in a text document (docs/sekkei/ookii-hyou.ja.adoc, step 9) ------------
+# The Parquet file is made by saving a large-table sheet; the document names it and opens with
+# its rows. Saving as adoc writes the line only, and a long paragraph or table warns.
+import warnings
+from officework import doc as office_doc
+
+with tempfile.TemporaryDirectory() as td:
+    wb = office_sheet.Book()
+    ws = wb[0]
+    ws.title = "売上"
+    ws["A1"], ws["B1"] = "品名", "金額"
+    for r in range(2, 302):
+        ws.cell(r, 1, f"品{r - 1}")
+        ws.cell(r, 2, (r - 1) * 1000)
+        ws.cell(r, 2).number_format = "#,##0"
+    ws.to_large_table()
+    ws.large_table_file = "売上.parquet"
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        wb.save(os.path.join(td, "決算.sheet.adoc"))
+    check(os.path.exists(os.path.join(td, "売上.parquet")), "the Parquet file was not written")
+
+    src = "= 報告\n\n前の文です。\n\ntable::売上.parquet[]\n\n後の文です。\n"
+    path = os.path.join(td, "報告.adoc")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(src)
+    d = office_doc.Doc.open(path)
+    check(d.adoc() == src, f"the text of a table:: document changed: {d.adoc()!r}")
+    check(not d.unsupported, f"unsupported: {d.unsupported}")
+    out_docx = os.path.join(td, "報告.docx")
+    d.save(out_docx)
+    import zipfile
+    with zipfile.ZipFile(out_docx) as z:
+        x = z.read("word/document.xml").decode("utf-8")
+    check(x.count("<w:tr>") + x.count("<w:tr ") == 202, f"rows of the docx table: {x.count('<w:tr')}")
+    check("全 300 行のうち 200 行を表示しています" in x, "the line that says how many rows are shown is not in the docx")
+    # The file holds no number formats (they are in the `[.columns]` table of a .sheet.adoc), so
+    # a number shows as General does
+    check(">1000<" in x and ">200000<" in x and ">201000<" not in x, "the values of the rows")
+    # Saving as adoc writes the line only
+    out_adoc = os.path.join(td, "out.adoc")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        d.save(out_adoc)
+    with open(out_adoc, encoding="utf-8") as f:
+        check(f.read() == src, "saving as adoc wrote more than the table:: line")
+
+    # rows=all, and a file that is not there
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(src.replace("[]", "[rows=all]"))
+    x = os.path.join(td, "all.docx")
+    office_doc.Doc.open(path).save(x)
+    with zipfile.ZipFile(x) as z:
+        y = z.read("word/document.xml").decode("utf-8")
+    check(y.count("<w:tr>") + y.count("<w:tr ") == 301 and "を表示しています" not in y, "rows=all")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(src.replace("売上.parquet", "無い.parquet"))
+    d = office_doc.Doc.open(path)
+    check(any("ファイルがありません: 無い.parquet" in n for n, _ in d.unsupported), f"the open report: {d.unsupported}")
+    d.save(os.path.join(td, "none.docx"))
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(src.replace("売上.parquet", "../売上.parquet"))
+    d = office_doc.Doc.open(path)
+    check(len(d.unsupported) == 1, f"a path outside the folder: {d.unsupported}")
+
+    # A paragraph whose formatting changes more than 1,000 times, and a table of more than 180 rows
+    many = "".join(("*a*" if i % 2 else "b") + " " for i in range(1100))
+    long_table = "|===\n|番号 |品\n\n" + "".join(f"|{i} |x\n" for i in range(181)) + "|===\n"
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(f"= 報告\n\n{many}\n\n{long_table}")
+    d = office_doc.Doc.open(path)
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        d.save(os.path.join(td, "long.adoc"))
+    msgs = [str(m.message) for m in w if issubclass(m.category, UserWarning)]
+    check(len(msgs) == 2, f"two warnings were expected: {msgs}")
+    check(any("文字だけ" in m for m in msgs) and any("181 行" in m for m in msgs), f"warnings: {msgs}")
+    # A short document does not warn
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("= 報告\n\n本文です。\n")
+    d = office_doc.Doc.open(path)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        d.save(os.path.join(td, "short.adoc"))
+print("table:: in a text document: ok")

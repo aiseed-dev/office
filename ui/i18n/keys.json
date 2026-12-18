@@ -12958,5 +12958,17 @@
  {
   "key": "furigana_needs_mecab",
   "kind": "msg"
+ },
+ {
+  "key": "table_file_read_only",
+  "kind": "msg"
+ },
+ {
+  "key": "adoc_paragraphs_text_only",
+  "kind": "msg"
+ },
+ {
+  "key": "adoc_long_tables",
+  "kind": "msg"
  }
 ]

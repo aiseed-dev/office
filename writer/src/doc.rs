@@ -522,6 +522,40 @@ impl Writer {
         Some((table, row, col, rows, cols))
     }
 
+    /// Is the caret in a cell of a table that is read from a file (`table::`)? The cells of such
+    /// a table are shown and never edited: its data is changed in the spreadsheet or in Python.
+    pub(crate) fn in_external_table(&self) -> bool {
+        match self.target {
+            Target::Cell { table, .. } => crate::exttable::is_external(&self.doc, table),
+            Target::Body => false,
+        }
+    }
+
+    /// Says in the status bar that the table at this number is read from a file and not
+    /// edited here
+    pub(crate) fn say_table_read_only(&mut self, table: usize) {
+        let file = self
+            .doc
+            .tables()
+            .nth(table)
+            .and_then(|t| t.external.as_ref())
+            .map(|e| e.target.clone())
+            .unwrap_or_default();
+        self.status = ui::tf!("table_file_read_only", file).into();
+    }
+
+    /// When the caret is in a table that is read from a file: says why it is not edited and
+    /// returns true. The table commands and the formatting commands start with this.
+    pub(crate) fn refuse_external_table(&mut self) -> bool {
+        match self.target {
+            Target::Cell { table, .. } if crate::exttable::is_external(&self.doc, table) => {
+                self.say_table_read_only(table);
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// 表の中の空のセル1つ(行や列を足すときの中身)
     fn empty_cell() -> kumihan::Cellbox {
         kumihan::Cellbox {
@@ -544,6 +578,9 @@ impl Writer {
     /// 3×3 を末尾に置く「表の挿入」しか無く、**行の足し方が無かった** —
     /// 帳票は必ず行が増えるので、これが無いと表は使い物にならない
     pub(crate) fn table_add_row(&mut self, below: bool) {
+        if self.refuse_external_table() {
+            return;
+        }
         let Some((ti, row, _, _, cols)) = self.cursor_table() else { return };
         self.checkpoint(false);
         self.flush_target();
@@ -565,6 +602,9 @@ impl Writer {
 
     /// 列を足す(`right` なら右、でなければ左)。列幅の表も一緒に伸ばす
     pub(crate) fn table_add_col(&mut self, right: bool) {
+        if self.refuse_external_table() {
+            return;
+        }
         let Some((ti, _, col, _, _)) = self.cursor_table() else { return };
         self.checkpoint(false);
         self.flush_target();
@@ -593,6 +633,9 @@ impl Writer {
 
     /// いまの行を消す。**最後の1行は消さない**(表が消えるのは別の操作)
     pub(crate) fn table_del_row(&mut self) {
+        if self.refuse_external_table() {
+            return;
+        }
         let Some((ti, row, _, rows, _)) = self.cursor_table() else { return };
         if rows <= 1 {
             self.status = ui::t!("last_row_cannot_deleted").into();
@@ -617,6 +660,9 @@ impl Writer {
 
     /// いまの列を消す。**最後の1列は消さない**
     pub(crate) fn table_del_col(&mut self) {
+        if self.refuse_external_table() {
+            return;
+        }
         let Some((ti, row, col, _, cols)) = self.cursor_table() else { return };
         if cols <= 1 {
             self.status = ui::t!("last_column_cannot_deleted").into();
@@ -3030,6 +3076,13 @@ impl Writer {
         self.pg = self.tmpl.page.unwrap_or_default();
         let mut doc = doc;
         self.load_text_pictures(&mut doc, p);
+        // The rows of the `table::` tables come from their Parquet files; what could not be
+        // read goes to the notes, as a picture that could not be loaded does
+        let mut table_notes = crate::exttable::fill(std::slice::from_mut(&mut doc), p);
+        if n_sheets > 1 {
+            table_notes.extend(crate::exttable::fill(&mut docs_of[1..], p));
+        }
+        self.notes.extend(table_notes.into_iter().map(SharedString::from));
         self.set_doc(doc);
         // 2枚目からは控えへ。0 番は置き場(いま `doc` にあります)
         if n_sheets > 1 {
@@ -4156,7 +4209,7 @@ impl Writer {
                         );
                     } else {
                         match self.save_adoc_to(&adoc_at) {
-                            Ok(()) => {
+                            Ok(_) => {
                                 self.dirty = false;
                                 Self::note_recent(&adoc_at);
                                 says = format!(
@@ -4802,7 +4855,10 @@ impl Writer {
         Ok(sheet)
     }
 
-    pub(crate) fn save_adoc_to(&mut self, p: &std::path::Path) -> Result<(), String> {
+    /// Writes the document as `.adoc`. Returns what the save should tell the person: the
+    /// paragraphs that were written as text only and the long tables
+    /// ([`kumihan::adoc::WriteNotes`]).
+    pub(crate) fn save_adoc_to(&mut self, p: &std::path::Path) -> Result<kumihan::adoc::WriteNotes, String> {
         self.flush_target();
         // **筆は先に絵にします。** 画像の名前付けより前にやらないと、
         // 作った絵が名前の無い画像として二重に扱われます
@@ -4823,12 +4879,38 @@ impl Writer {
         }
         // **文書が何枚も入っていれば、全部書きます**(2026-08-19)。
         // いま見ている物を控えへ戻した並びを渡します
-        let text = if self.docs.len() > 1 {
-            kumihan::adoc::write_many(&self.docs_for_save())
+        let (text, notes) = if self.docs.len() > 1 {
+            kumihan::adoc::write_many_with_notes(&self.docs_for_save())
         } else {
-            kumihan::adoc::write(&self.doc)
+            kumihan::adoc::write_with_notes(&self.doc)
         };
-        std::fs::write(p, text).map_err(|e| e.to_string())
+        std::fs::write(p, text).map_err(|e| e.to_string())?;
+        Ok(notes)
+    }
+
+    /// The sentence the status bar adds after a save as `.adoc` that wrote a paragraph as text
+    /// only or kept a long table as it is. Empty when there is nothing to say.
+    pub(crate) fn adoc_save_notice(notes: &kumihan::adoc::WriteNotes) -> String {
+        let mut says: Vec<String> = Vec::new();
+        if notes.text_only_paragraphs > 0 {
+            says.push(
+                ui::tf!(
+                    "adoc_paragraphs_text_only",
+                    notes.text_only_paragraphs,
+                    kumihan::adoc::MAX_FORMAT_CHANGES
+                )
+                .to_string(),
+            );
+        }
+        if !notes.long_tables.is_empty() {
+            let list: Vec<String> = notes
+                .long_tables
+                .iter()
+                .map(|(t, n)| if t.is_empty() { n.to_string() } else { format!("{t}({n})") })
+                .collect();
+            says.push(ui::tf!("adoc_long_tables", kumihan::adoc::WARN_TABLE_ROWS, list.join(", ")).to_string());
+        }
+        says.join(" ")
     }
 
     /// The bytes of an autorecover copy: the adoc text, wrapped with the document
@@ -5225,7 +5307,7 @@ impl Writer {
             // **消える物を先に数えます。** 書いた後では、何が消えたか分かりません
             let dropping = kumihan::adoc::dropped(&self.doc);
             match self.save_adoc_to(&p) {
-                Ok(()) => {
+                Ok(notes) => {
                     self.path = Some(p.clone());
                     self.native = true;
                     self.dirty = false;
@@ -5255,6 +5337,11 @@ impl Writer {
                         ui::tf!("saved_cannot_kept_format",
                                 name, dropping.join("・")).into()
                     };
+                    // A paragraph written as text only, or a long table, is said as well
+                    let notice = Self::adoc_save_notice(&notes);
+                    if !notice.is_empty() {
+                        self.status = format!("{} {notice}", self.status).into();
+                    }
                 }
                 Err(e) => self.status = ui::tf!("cant_save", e).into(),
             }

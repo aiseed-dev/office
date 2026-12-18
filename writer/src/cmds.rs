@@ -381,6 +381,12 @@ impl Writer {
             self.status = self.protection_message().into();
             return;
         }
+        // In a table that is read from a file only what looks at the document is run, as
+        // under the protection against editing
+        if self.in_external_table() && !READONLY_OK.contains(&id) {
+            self.refuse_external_table();
+            return;
+        }
         // The text of an .adoc takes only what works on text: a table, a
         // picture or a look put on it would be lost on saving (src/code.rs).
         // Keys such as Ctrl+B come here as well as the buttons

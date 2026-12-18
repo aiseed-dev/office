@@ -3093,4 +3093,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("remove_trust", "Cabut kepercayaan"),
     ("trust_removed", "Kepercayaan dicabut: {}"),
     ("furigana_needs_mecab", "Furigana memerlukan MeCab di komputer ini."),
+    ("table_file_read_only", "Tabel ini dibaca dari file {}. Tabel ini tidak dapat diedit di sini. Ubah datanya di spreadsheet atau di Python."),
+    ("adoc_paragraphs_text_only", "{} paragraf berganti format lebih dari {} kali, sehingga hanya ditulis sebagai teks. File docx atau odt mempertahankan formatnya."),
+    ("adoc_long_tables", "Tabel dengan lebih dari {} baris ditulis apa adanya: {}."),
 ];

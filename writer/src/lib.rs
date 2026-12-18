@@ -1339,6 +1339,18 @@ impl HasEditor for Writer {
             .into();
             return;
         }
+        // **A table read from a file (`table::`) is not edited.** What was typed, deleted or
+        // pasted in its cells is taken back, and the reason is said
+        if self.in_external_table()
+            && self.hf_edit.is_none()
+            && !self.wm_edit
+            && !self.cmt_edit
+            && !self.bm_open
+        {
+            self.undo_typing();
+            self.refuse_external_table();
+            return;
+        }
         // 本文を打っているときは、どこを打ったかと、そこが記入欄かを見る
         let body_edit = self.target == Target::Body
             && self.hf_edit.is_none()
@@ -1766,6 +1778,7 @@ pub use keys::bind_ui_scale_keys_with;
 /// 受け口(JSON 1行)。`officework` からも捌き手を呼びます
 pub mod rpc;
 mod text;
+mod exttable;
 mod pages;
 mod code;
 /// The document as a part of another program's window (Flet's `OfficeworkDoc`)

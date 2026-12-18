@@ -333,6 +333,21 @@ fn load_pictures(py: Python<'_>, doc: &mut kumihan::Document, path: &str, from: 
     notes
 }
 
+/// Reads the Parquet files of the `table::` tables of a text document into their tables
+/// ([`kumihan::fill_external_tables`]). The folder is the folder of the document. What could not
+/// be read is returned, one thing per line.
+fn fill_tables(doc: &mut kumihan::Document, path: &str) -> Vec<String> {
+    let dir = std::path::Path::new(path).parent().unwrap_or(std::path::Path::new("."));
+    let dir = if dir.as_os_str().is_empty() { std::path::Path::new(".") } else { dir };
+    kumihan::fill_external_tables(doc, |e| pivot::parquet::load_data_table(dir, &e.target, false).map(Arc::new))
+}
+
+/// Raises one `UserWarning` (the call of the user is two frames up, past the Python wrapper)
+fn warn_user(py: Python<'_>, msg: &str) -> PyResult<()> {
+    let msg = std::ffi::CString::new(msg.replace('\0', " ")).unwrap_or_default();
+    PyErr::warn(py, &py.get_type::<pyo3::exceptions::PyUserWarning>(), &msg, 3)
+}
+
 #[pymethods]
 impl PyDoc {
     /// 空の文書。
@@ -411,11 +426,14 @@ impl PyDoc {
                 .map_err(|e| PyIOError::new_err(format!("{path}: adoc として読めない: {e}")))?;
             // Pictures the text names are loaded as the argument `images` says (the network only for "web")
             let pics = load_pictures(py, &mut doc, path, from);
+            // The rows of the `table::` tables are read from their Parquet files, which are
+            // looked for in the folder of the document and under it only
+            let tables = fill_tables(&mut doc, path);
             return Ok(PyDoc {
                 inner: Arc::new(Mutex::new(Inner {
                     doc,
                     original: None,
-                    unsupported: notes.into_iter().map(|n| { let k = ledger_count(&n); (n, k) }).chain(pics.into_iter().map(|n| (n, 1))).collect(),
+                    unsupported: notes.into_iter().map(|n| { let k = ledger_count(&n); (n, k) }).chain(pics.into_iter().chain(tables).map(|n| (n, 1))).collect(),
                     made_from: None,
                     odt_source: false,
                 })),
@@ -575,13 +593,41 @@ impl PyDoc {
     /// 拡張子が `.pdf` なら紙に、`.png` なら絵になります。`dpi` は絵の
     /// 細かさで、既定は 150 です(`.png` のときだけ効きます)。
     #[pyo3(signature = (path, dpi = None))]
-    fn save(&self, path: &str, dpi: Option<f32>) -> PyResult<()> {
+    fn save(&self, py: Python<'_>, path: &str, dpi: Option<f32>) -> PyResult<()> {
         let mut g = lock(&self.inner)?;
         // **`.adoc` は本文をそのまま字で**(2026-09-04)。docx から開いた物も
-        // adoc で保存できる(蒸留の出口の1つ)
+        // adoc で保存できる(蒸留の出口の1つ)。git で差分を読める大きさを超える物は、
+        // 書いたうえで警告する(docs/sekkei/ookii-hyou.ja.adoc)
         if is_adoc(path) {
-            return std::fs::write(path, kumihan::adoc::write(&g.doc))
-                .map_err(|e| PyIOError::new_err(format!("{path}: 書けない: {e}")));
+            let (text, notes) = kumihan::adoc::write_with_notes(&g.doc);
+            drop(g);
+            std::fs::write(path, text).map_err(|e| PyIOError::new_err(format!("{path}: 書けない: {e}")))?;
+            if notes.text_only_paragraphs > 0 {
+                warn_user(
+                    py,
+                    &format!(
+                        "{} 個の段落は、書式が変わる回数が {} 回を超えているので、文字だけを書きました。docx と odt には書式も書きます。",
+                        notes.text_only_paragraphs,
+                        kumihan::adoc::MAX_FORMAT_CHANGES
+                    ),
+                )?;
+            }
+            if !notes.long_tables.is_empty() {
+                let list: Vec<String> = notes
+                    .long_tables
+                    .iter()
+                    .map(|(t, n)| if t.is_empty() { format!("{n} 行") } else { format!("{t}({n} 行)") })
+                    .collect();
+                warn_user(
+                    py,
+                    &format!(
+                        "次の表は {} 行を超えています: {}。adoc に書く表は、git で差分を読めるように、200 行までを目安にしています。大きな表は、Parquet のファイルに分けて table:: の行で指せます。",
+                        kumihan::adoc::WARN_TABLE_ROWS,
+                        list.join("、")
+                    ),
+                )?;
+            }
+            return Ok(());
         }
         // **`.md` is Markdown**: what Markdown cannot hold is added to `unsupported`, as for an
         // odt. A picture with no file name is written next to the text (`images/図1.png`)

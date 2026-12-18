@@ -227,6 +227,9 @@ impl Writer {
 
     /// 編集中のセルの段落へ書式を掛ける(セルは短いので丸ごと掛ける)。
     pub(crate) fn each_cell_para(&mut self, f: impl Fn(&mut kumihan::Paragraph)) {
+        if self.refuse_external_table() {
+            return;
+        }
         self.checkpoint(false); // 表のセルの段落
         let Target::Cell { table, row, col } = self.target else { return };
         self.flush_target();
@@ -248,6 +251,9 @@ impl Writer {
     /// **いまのセルそのもの**(揃え・塗り・結合)を直す。表の外では何もしない。
     /// リボンの的の順で、表の画面のセルの操作が文章の表でも効く形(2026-09-04)
     pub(crate) fn cell(&mut self, f: impl Fn(&mut kumihan::Cellbox)) {
+        if self.refuse_external_table() {
+            return;
+        }
         let Target::Cell { table, row, col } = self.target else { return };
         self.checkpoint(false);
         self.flush_target();
@@ -271,6 +277,9 @@ impl Writer {
     /// **編集先が本文かセルかで掛け先が違う。** セル編集中に本文へ掛けると、
     /// set_body_text がセルの文章で本文を上書きしてしまう。
     pub(crate) fn toggle(&mut self, f: impl Fn(&mut kumihan::CharFormat)) {
+        if self.refuse_external_table() {
+            return;
+        }
         // 書式は**文書を直に変える**ので、平文の取り消しでは戻らない。
         // 変える前に控える(太字・斜体・下線・取り消し線・上下付きが同じ道)
         self.checkpoint(false);
@@ -292,6 +301,9 @@ impl Writer {
 
     /// 選んでいる段落の性質を変える。
     pub(crate) fn para(&mut self, f: impl Fn(&mut kumihan::Paragraph)) {
+        if self.refuse_external_table() {
+            return;
+        }
         self.checkpoint(false); // 段落の性質(揃え・箇条書き・字下げ・行間)
         if self.protected() {
             self.status =

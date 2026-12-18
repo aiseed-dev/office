@@ -30,6 +30,7 @@
 //! - [`grid`] 式が表に求める面5つ
 
 pub mod adoc;
+pub mod ext_table;
 pub mod cellalign;
 pub mod anchor_edit;
 pub use anchor_edit::{InlineDest, odf_group_id, drawing_info, edited_anchor, group_children, edited_child, ChildEdit, ChildInfo, DrawingEdit, DrawingInfo, InlineInfo};
@@ -87,6 +88,7 @@ pub use bookmark::*;
 pub use field::*;
 pub use field_update::*;
 pub use doc::*;
+pub use ext_table::fill_external_tables;
 pub use layout::*;
 pub use list_preset::*;
 pub use revision_apply::{ChangeInfo, ChangeKind, OldProps, Place, Resolved, RevAction, RevScope};

@@ -8354,3 +8354,133 @@ mod trusted_folder_rows_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+/// A `table::` line in a text document (docs/sekkei/ookii-hyou.ja.adoc, step 9): the rows come
+/// from the Parquet file when the document is opened, the table is not edited, and saving as
+/// `.adoc` writes the line again
+#[cfg(test)]
+mod external_table_tests {
+    use crate::*;
+    use book::{ColumnSpec, ColumnValues, DataTable};
+
+    fn parquet(dir: &std::path::Path, name: &str, rows: usize) {
+        let t = DataTable::from_columns(vec![
+            ColumnSpec::new("品名", ColumnValues::Text((0..rows).map(|i| Some(format!("品{i}"))).collect())),
+            ColumnSpec::new("数量", ColumnValues::Number((0..rows).map(|i| Some(i as f64)).collect())),
+        ])
+        .unwrap();
+        let mut out = Vec::new();
+        pivot::parquet::write(&t, false, &mut out).unwrap();
+        std::fs::write(dir.join(name), out).unwrap();
+    }
+
+    fn text(c: &kumihan::Cellbox) -> String {
+        c.paragraphs.iter().flat_map(|p| p.runs.iter().map(|r| r.text.clone())).collect()
+    }
+
+    #[gpui::test]
+    fn the_rows_are_read_and_not_edited_and_saving_writes_the_line(cx: &mut gpui::TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("ow-ext-table-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        parquet(&dir, "売上.parquet", 300);
+        let src = "= 報告\n\n前の文です。\n\ntable::売上.parquet[]\n\n後の文です。\n";
+        let path = dir.join("報告.adoc");
+        std::fs::write(&path, src).unwrap();
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _cx| {
+            this.open(path.clone());
+            assert!(this.notes.is_empty(), "{:?}", this.notes);
+            let t = this.doc.tables().next().expect("no table");
+            assert_eq!(t.rows.len(), 202, "the header, 200 rows and the line");
+            assert_eq!(text(&t.rows[0][1]), "数量");
+            assert_eq!(text(&t.rows[201][0]), "全 300 行のうち 200 行を表示しています");
+            // Typing in a cell is taken back, and the status bar says why
+            this.switch_target(Target::Cell { table: 0, row: 1, col: 0 });
+            ui::handler::replace(this, None, "字");
+            let t = this.doc.tables().next().unwrap();
+            assert_eq!(text(&t.rows[1][0]), "品0", "typing changed the table");
+            assert_eq!(this.ed.text(), "品0");
+            assert_eq!(this.status.to_string(), ui::tf!("table_file_read_only", "売上.parquet"));
+            // Rows and columns are not added or deleted, and the formatting is refused
+            this.status = Default::default();
+            this.table_add_row(true);
+            this.table_add_col(true);
+            this.table_del_row();
+            this.table_del_col();
+            this.toggle(|f| f.bold = true);
+            let t = this.doc.tables().next().unwrap();
+            assert_eq!((t.rows.len(), t.rows[1].len()), (202, 2));
+            assert!(!t.rows[1][0].paragraphs[0].runs.iter().any(|r| r.fmt.bold));
+            assert_eq!(this.status.to_string(), ui::tf!("table_file_read_only", "売上.parquet"));
+            // Saving as adoc writes the line and not the rows; the Parquet file is as it was
+            let before = std::fs::read(dir.join("売上.parquet")).unwrap();
+            let out = dir.join("出力.adoc");
+            this.save_adoc_to(&out).expect("save");
+            assert_eq!(std::fs::read_to_string(&out).unwrap(), src);
+            assert_eq!(std::fs::read(dir.join("売上.parquet")).unwrap(), before);
+            // The document opened beside its text has pages that show the rows too
+            this.code_open = true;
+            this.open(path.clone());
+            assert!(this.code.is_some(), "not opened as text");
+            let pv = crate::code::make_pages(this.job_now().expect("parses")).expect("pages");
+            let words: String = pv.pages.iter().flat_map(|(l, _)| l.pieces.iter().map(|p| p.text.as_str())).collect();
+            assert!(words.contains("品199") && !words.contains("品200"), "the rows are not on the pages");
+            assert!(words.contains("全300行のうち200行を表示しています") || words.contains("300"), "{words}");
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[gpui::test]
+    fn a_missing_file_is_one_row_and_a_note(cx: &mut gpui::TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("ow-ext-missing-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("報告.adoc");
+        std::fs::write(&path, "= 報告\n\ntable::無い.parquet[]\n").unwrap();
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _cx| {
+            this.open(path.clone());
+            let t = this.doc.tables().next().expect("no table");
+            assert_eq!(t.rows.len(), 1);
+            assert_eq!(text(&t.rows[0][0]), "ファイルがありません: 無い.parquet");
+            assert!(this.notes.iter().any(|n| n.contains("ファイルがありません: 無い.parquet")), "{:?}", this.notes);
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A paragraph of too many format changes is saved as text and the status bar says it; a
+    /// long table is said too
+    #[gpui::test]
+    fn saving_says_what_was_written_as_text_or_kept_long(cx: &mut gpui::TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("ow-ext-long-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let many: String = (0..1100).map(|i| if i % 2 == 1 { "*a* ".to_string() } else { "b ".to_string() }).collect();
+        let mut table = String::from("|===\n|番号 |品\n\n");
+        for i in 0..181 {
+            table.push_str(&format!("|{i} |x\n"));
+        }
+        table.push_str("|===\n");
+        let a = dir.join("長い.adoc");
+        std::fs::write(&a, format!("= 報告\n\n{many}\n\n{table}")).unwrap();
+        let b = dir.join("短い.adoc");
+        std::fs::write(&b, "= 報告\n\n本文です。\n").unwrap();
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _cx| {
+            this.open(a.clone());
+            let out = dir.join("out.adoc");
+            this.save_to(out.clone());
+            let want = Writer::adoc_save_notice(&kumihan::adoc::WriteNotes {
+                text_only_paragraphs: 1,
+                long_tables: vec![(String::new(), 181)],
+            });
+            assert!(!want.is_empty() && this.status.contains(&want), "{}", this.status);
+            assert!(!std::fs::read_to_string(&out).unwrap().contains("*a*"), "the formatting was written");
+            this.open(b.clone());
+            this.save_to(dir.join("out2.adoc"));
+            assert!(!this.status.contains(&want), "{}", this.status);
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

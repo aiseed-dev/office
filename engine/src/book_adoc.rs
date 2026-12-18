@@ -225,7 +225,7 @@ fn to_doc(book: &Book) -> Document {
         if let (true, Some(f)) = (external, &s.data_file) {
             d.blocks.push(Block::Table(Table {
                 title: (!s.name.is_empty()).then(|| s.name.clone()),
-                external: Some(ExternalTable { target: f.path.clone(), attrs: f.attrs.clone() }),
+                external: Some(ExternalTable { target: f.path.clone(), attrs: f.attrs.clone(), ..Default::default() }),
                 ..Default::default()
             }));
         } else {

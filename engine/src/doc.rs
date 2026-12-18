@@ -2121,6 +2121,12 @@ pub struct ExternalTable {
     pub target: String,
     /// What is between `[` and `]`, as written
     pub attrs: String,
+    /// How many data rows the file has, once the table is filled
+    /// ([`crate::fill_external_tables`]); 0 until then
+    pub total_rows: usize,
+    /// How many data rows the filled `Table::rows` show (the header row and the note row
+    /// are not counted); 0 until the table is filled, or when the file could not be read
+    pub shown_rows: usize,
 }
 
 /// 罫線の表。日本の事務様式の本体。
@@ -2128,7 +2134,9 @@ pub struct ExternalTable {
 pub struct Table {
     pub rows: Vec<Vec<Cellbox>>,
     /// A table kept in another file, as a `table::target[attrs]` line names it
-    /// (a large table of a workbook). Such a table has no rows.
+    /// (a large table of a workbook). Such a table has no rows until a caller reads the
+    /// file and fills them ([`crate::fill_external_tables`]); the rows are what the screen,
+    /// the PDF, a docx and an odt show, and `adoc::write` does not write them.
     pub external: Option<ExternalTable>,
     /// **Tracked changes of the table, its rows and cells** (`w:tblPrChange`,
     /// `w:trPr/w:ins`, `w:cellDel` ..., ECMA-376 17.13.5): what the file said

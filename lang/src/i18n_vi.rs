@@ -3093,4 +3093,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("remove_trust", "Bỏ tin cậy"),
     ("trust_removed", "Đã bỏ tin cậy: {}"),
     ("furigana_needs_mecab", "Furigana cần MeCab trên máy tính này."),
+    ("table_file_read_only", "Bảng này được đọc từ tệp {}. Không thể sửa ở đây. Hãy đổi dữ liệu trong bảng tính hoặc trong Python."),
+    ("adoc_paragraphs_text_only", "{} đoạn văn đổi định dạng hơn {} lần nên chỉ được ghi dưới dạng văn bản. Tệp docx hoặc odt vẫn giữ định dạng."),
+    ("adoc_long_tables", "Các bảng có hơn {} hàng được ghi nguyên trạng: {}."),
 ];

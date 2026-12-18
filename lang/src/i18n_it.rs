@@ -3093,4 +3093,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("remove_trust", "Rimuovi l’attendibilità"),
     ("trust_removed", "Attendibilità rimossa: {}"),
     ("furigana_needs_mecab", "Per i furigana serve MeCab su questo computer."),
+    ("table_file_read_only", "Questa tabella è letta dal file {}. Non si può modificare qui. Cambia i dati nel foglio di calcolo o in Python."),
+    ("adoc_paragraphs_text_only", "{} paragrafo/i cambiano formattazione più di {} volte, quindi sono stati scritti solo come testo. Un docx o un odt mantiene la formattazione."),
+    ("adoc_long_tables", "Le tabelle di più di {} righe sono state scritte così come sono: {}."),
 ];

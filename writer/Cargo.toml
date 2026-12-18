@@ -29,6 +29,8 @@ kumihan = { path = "../engine" }
 # The only code that fetches a picture of a document from the web (the setting "web")
 webget = { path = "../webget" }
 book = { path = "../book" }
+# Reads the Parquet file of a `table::` table of a text document
+pivot = { path = "../pivot" }
 sheet = { path = "../sheet" }
 ui = { path = "../ui" }
 pyrun = { path = "../pyrun" }

@@ -3245,5 +3245,8 @@
  "no_trusted_folders": "Aucun dossier n’est approuvé.",
  "remove_trust": "Retirer la confiance",
  "trust_removed": "Confiance retirée : {}",
- "furigana_needs_mecab": "Les furigana nécessitent MeCab sur cet ordinateur."
+ "furigana_needs_mecab": "Les furigana nécessitent MeCab sur cet ordinateur.",
+ "table_file_read_only": "Ce tableau est lu depuis le fichier {}. Il ne peut pas être modifié ici. Modifiez ses données dans le tableur ou en Python.",
+ "adoc_paragraphs_text_only": "{} paragraphe(s) changent de mise en forme plus de {} fois et ont donc été écrits en texte seul. Un docx ou un odt garde la mise en forme.",
+ "adoc_long_tables": "Les tableaux de plus de {} lignes ont été écrits tels quels : {}."
 }

@@ -54,6 +54,58 @@ pub fn is_format_key(k: &str) -> bool {
 /// docx をそのまま通すと、本文に直に付いた書式は落ちる(書式を別ファイルへ
 /// 移すのは distill の仕事)
 pub fn write(doc: &Document) -> String {
+    write_with_notes(doc).0
+}
+
+/// The most times the formatting of a paragraph may change for the paragraph to be written
+/// with its formatting. A paragraph of more changes is written as its text only.
+///
+/// What counts as a change: two runs that follow each other and have a different
+/// [`CharFormat`] (`runs[i].fmt != runs[i - 1].fmt`), so a paragraph of 1,001 runs that
+/// alternate between two formats has 1,000 changes and keeps its formatting, and one of 1,002
+/// runs has 1,001 and loses it. The limit is for a git diff that a person can read
+/// (docs/sekkei/ookii-hyou.ja.adoc) and it stops the slow writing of a paragraph of a hundred
+/// thousand marks. A docx and an odt are not written through this and keep the formatting.
+pub const MAX_FORMAT_CHANGES: usize = 1000;
+
+/// An ordinary table with more data rows than this still goes into the text as it is, and
+/// [`WriteNotes::long_tables`] says so (the same number as `book_adoc::WARN_ROWS`)
+pub const WARN_TABLE_ROWS: usize = 180;
+
+/// What a save as AsciiDoc did that the person should be told ([`write_with_notes`])
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct WriteNotes {
+    /// How many paragraphs were written as their text only, because their formatting changed
+    /// more than [`MAX_FORMAT_CHANGES`] times
+    pub text_only_paragraphs: usize,
+    /// The tables written with more than [`WARN_TABLE_ROWS`] data rows: the title of the
+    /// table (empty when it has none) and the number of its data rows. A `table::` table is
+    /// not in the list.
+    pub long_tables: Vec<(String, usize)>,
+}
+
+thread_local! {
+    /// The notes of the `write_with_notes` that is running, and the paragraphs it has
+    /// counted (by the address of their runs, since a paragraph is looked at more than once)
+    static WRITING: std::cell::RefCell<(WriteNotes, std::collections::HashSet<usize>)> =
+        std::cell::RefCell::new(Default::default());
+}
+
+/// [`write`], and what the save should say: the paragraphs that were written as text only
+/// and the long tables. The text is the same as `write` gives.
+pub fn write_with_notes(doc: &Document) -> (String, WriteNotes) {
+    WRITING.with(|w| *w.borrow_mut() = Default::default());
+    let out = write_body(doc);
+    let notes = WRITING.with(|w| std::mem::take(&mut *w.borrow_mut()).0);
+    (out, notes)
+}
+
+/// How many times the formatting changes along the runs of a paragraph
+fn format_changes(runs: &[Run]) -> usize {
+    runs.windows(2).filter(|w| w[0].fmt != w[1].fmt).count()
+}
+
+fn write_body(doc: &Document) -> String {
     let mut out = String::new();
     // 頭(題名と属性)。**属性は読んだ順に返します** — 並べ替えると、
     // 書いた人の差分が「全部変わった」に見えます
@@ -419,6 +471,23 @@ fn split_sentences(s: &str) -> Vec<String> {
 /// この run の**次に来る字**(囲みの外の字を見るため)
 /// run の並び → インラインの印つきの1行
 pub(crate) fn runs_text(runs: &[Run], doc: &Document) -> String {
+    if runs.len() > MAX_FORMAT_CHANGES && format_changes(runs) > MAX_FORMAT_CHANGES {
+        // Too many changes for a diff to be read: the text only, in one run
+        let key = runs.as_ptr() as usize;
+        WRITING.with(|w| {
+            let mut w = w.borrow_mut();
+            if w.1.insert(key) {
+                w.0.text_only_paragraphs += 1;
+            }
+        });
+        let text: String = runs.iter().map(|r| r.text.as_str()).collect();
+        let plain = [Run { text, size_pt: None, font: None, fmt: CharFormat::default() }];
+        return runs_text_marked(&plain, doc);
+    }
+    runs_text_marked(runs, doc)
+}
+
+fn runs_text_marked(runs: &[Run], doc: &Document) -> String {
     #[derive(Clone, Copy, PartialEq, Debug)]
     enum Span {
         Bold,
@@ -787,7 +856,8 @@ fn write_table(out: &mut String, t: &Table, doc: &Document) {
     // 中身が次の行へ続くので、桁の数を `[cols=]` で先に言っておかないと
     // 読む側が行の切れ目を見誤ります(隣のセルが次の行へ落ちました)
     // 原文のまま返すセル(読んだ時の字のまま)は、元の形で書かれるので数えません
-    let has_many_paras = t.rows.iter().flatten().filter(|c| !cell_raw_is_fresh(c)).any(|c| {
+    // (The rows of a `table::` table are for showing; none of them is written)
+    let has_many_paras = t.external.is_none() && t.rows.iter().flatten().filter(|c| !cell_raw_is_fresh(c)).any(|c| {
         c.paragraphs.len() > 1
             || c.paragraphs.iter().any(|p| p.runs.iter().any(|r| r.text.contains('\n')))
     });
@@ -815,6 +885,10 @@ fn write_table(out: &mut String, t: &Table, doc: &Document) {
     if let Some(ext) = &t.external {
         out.push_str(&format!("table::{}[{}]\n\n", ext.target, ext.attrs));
         return;
+    }
+    let data_rows = t.rows.len().saturating_sub(usize::from(t.header_row));
+    if data_rows > WARN_TABLE_ROWS {
+        WRITING.with(|w| w.borrow_mut().0.long_tables.push((t.title.clone().unwrap_or_default(), data_rows)));
     }
     out.push_str("|===\n");
     // **原文の控えがあり、セルが1つも直されていなければ、原文をそのまま返す**
@@ -2078,12 +2152,19 @@ fn shift_lines(msg: &str, off: usize) -> String {
 /// **名前の無い文書には番号で名前を付けます**(`文書 2`)。名前が無いと
 /// 読み直したときに切れ目が分からず、画面のタブにも出せないためです。
 pub fn write_many(docs: &[Document]) -> String {
-    if docs.len() <= 1 {
-        return docs.first().map(write).unwrap_or_default();
-    }
+    write_many_with_notes(docs).0
+}
+
+/// [`write_many`], with what the save should say ([`write_with_notes`]), for all the documents
+pub fn write_many_with_notes(docs: &[Document]) -> (String, WriteNotes) {
+    WRITING.with(|w| *w.borrow_mut() = Default::default());
     let mut out = String::new();
     for (i, d) in docs.iter().enumerate() {
-        let mut s = write(d);
+        let mut s = write_body(d);
+        if docs.len() <= 1 {
+            out = s;
+            break;
+        }
         if !has_heading(d) {
             s = format!("= 文書 {}\n{}", i + 1, s);
         }
@@ -2094,7 +2175,8 @@ pub fn write_many(docs: &[Document]) -> String {
         out.push_str(s.trim_end());
         out.push_str("\n\n");
     }
-    out
+    let notes = WRITING.with(|w| std::mem::take(&mut *w.borrow_mut()).0);
+    (out, notes)
 }
 
 /// 文書の切れ目に付ける印。本家の「節ではない見出し」の書き方です。
@@ -2777,7 +2859,7 @@ fn parse_with_ledger(src: &str) -> Result<(Document, Ledger), String> {
             let (target, attrs) = split_macro_target(rest)
                 .ok_or_else(|| format!("{} 行目: table:: の形が読めません", file_line(ln)))?;
             let mut t = Table {
-                external: Some(ExternalTable { target: target.to_string(), attrs: attrs.to_string() }),
+                external: Some(ExternalTable { target: target.to_string(), attrs: attrs.to_string(), ..Default::default() }),
                 ..Default::default()
             };
             if let Some(Block::Para(prev)) = doc.blocks.last() {
@@ -3697,6 +3779,67 @@ mod tests {
         assert!(!notes.iter().any(|n| n.contains("題")), "the title was reported as unread: {notes:?}");
         round_trip(src);
         assert!(parse("table::a.parquet\n").is_err());
+    }
+
+    /// A paragraph whose formatting changes more than 1,000 times is written as its text.
+    #[test]
+    fn a_paragraph_with_too_many_format_changes_is_written_as_text() {
+        let para = |changes: usize| {
+            let runs = (0..=changes)
+                .map(|i| Run {
+                    text: format!("{}", i % 10),
+                    size_pt: None,
+                    font: None,
+                    fmt: CharFormat { bold: i % 2 == 1, ..Default::default() },
+                })
+                .collect();
+            let mut d = Document::default();
+            d.blocks.push(Block::Para(Paragraph { runs, line_spacing: 1.0, ..Default::default() }));
+            d
+        };
+        // 1,000 changes keep their formatting
+        let (text, notes) = write_with_notes(&para(MAX_FORMAT_CHANGES));
+        assert!(text.contains("*1*"), "{}", &text[..text.len().min(200)]);
+        assert_eq!(notes, WriteNotes::default());
+        // 1,001 do not: the text only, and it is counted once
+        let (text, notes) = write_with_notes(&para(MAX_FORMAT_CHANGES + 1));
+        assert!(!text.contains('*'), "{}", &text[..text.len().min(200)]);
+        assert_eq!(notes.text_only_paragraphs, 1);
+        let digits: String = (0..=MAX_FORMAT_CHANGES + 1).map(|i| char::from(b'0' + (i % 10) as u8)).collect();
+        assert_eq!(text.trim_end(), digits);
+        // `write` gives the same text
+        assert_eq!(write(&para(MAX_FORMAT_CHANGES + 1)), text);
+        // a cell of a table is a paragraph too
+        let mut d = para(MAX_FORMAT_CHANGES + 1);
+        let Some(Block::Para(p)) = d.blocks.pop() else { unreachable!() };
+        let mut cell = Cellbox::default();
+        cell.paragraphs.push(p);
+        d.blocks.push(Block::Table(Table { rows: vec![vec![cell]], ..Default::default() }));
+        let (_, notes) = write_with_notes(&d);
+        assert_eq!(notes.text_only_paragraphs, 1);
+    }
+
+    /// An ordinary table of more than 180 data rows is written as it is, and the save says so.
+    #[test]
+    fn a_long_table_is_written_and_reported() {
+        let table = |n: usize| {
+            let mut s = String::from(".台帳\n|===\n|番号 |品名\n\n");
+            for i in 0..n {
+                s.push_str(&format!("|{i} |品\n"));
+            }
+            s.push_str("|===\n");
+            s
+        };
+        let (d, _) = parse_full(&table(WARN_TABLE_ROWS)).unwrap();
+        assert!(write_with_notes(&d).1.long_tables.is_empty());
+        let src = table(WARN_TABLE_ROWS + 1);
+        let (d, _) = parse_full(&src).unwrap();
+        let (text, notes) = write_with_notes(&d);
+        assert_eq!(notes.long_tables, vec![("台帳".to_string(), WARN_TABLE_ROWS + 1)]);
+        assert_eq!(text, src);
+        // a `table::` table is not a long table
+        let (d, _) = parse_full("table::a.parquet[]\n").unwrap();
+        assert!(write_with_notes(&d).1.long_tables.is_empty());
     }
 
     /// **節ごとの用紙**(2026-09-02 発注者。asciidoctor-pdf の書き方に合わせた)。

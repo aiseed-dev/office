@@ -3093,4 +3093,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("remove_trust", "Vertrauen entziehen"),
     ("trust_removed", "Vertrauen entzogen: {}"),
     ("furigana_needs_mecab", "Für Furigana wird MeCab auf diesem Computer benötigt."),
+    ("table_file_read_only", "Diese Tabelle wird aus der Datei {} gelesen. Sie kann hier nicht bearbeitet werden. Ändern Sie die Daten in der Tabellenkalkulation oder in Python."),
+    ("adoc_paragraphs_text_only", "{} Absatz/Absätze wechseln mehr als {} Mal die Formatierung und wurden daher nur als Text geschrieben. Eine docx- oder odt-Datei behält die Formatierung."),
+    ("adoc_long_tables", "Tabellen mit mehr als {} Zeilen wurden unverändert geschrieben: {}."),
 ];

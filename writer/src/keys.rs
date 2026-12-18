@@ -2946,6 +2946,12 @@ impl Writer {
     /// One step of Undo brings it all back
     pub(crate) fn hirosa_kesu(&mut self) {
         let Some(h) = self.hani() else { return };
+        // A table that is read from a file is not edited: nothing of the selection goes
+        let touched = h.cells.iter().map(|c| c.0).chain(h.rows.iter().map(|r| r.0)).find(|&t| crate::exttable::is_external(&self.doc, t));
+        if let Some(t) = touched {
+            self.say_table_read_only(t);
+            return;
+        }
         self.checkpoint(false);
         self.flush_target();
         // a block of cells: empty them

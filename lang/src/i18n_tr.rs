@@ -3093,4 +3093,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("remove_trust", "Güveni kaldır"),
     ("trust_removed", "Güven kaldırıldı: {}"),
     ("furigana_needs_mecab", "Furigana için bu bilgisayarda MeCab gerekir."),
+    ("table_file_read_only", "Bu tablo {} dosyasından okunuyor. Burada düzenlenemez. Verilerini e-tabloda veya Python'da değiştirin."),
+    ("adoc_paragraphs_text_only", "{} paragraf {} defadan fazla biçim değiştirdiği için yalnızca metin olarak yazıldı. docx veya odt biçimi korur."),
+    ("adoc_long_tables", "{} satırdan uzun tablolar olduğu gibi yazıldı: {}."),
 ];

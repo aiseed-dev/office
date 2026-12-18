@@ -2786,3 +2786,30 @@ fn an_ott_is_the_text_template_type_and_reads_back_as_the_same_document() {
     // An .odt written next is the document type again
     assert_eq!(part(&super::write_bytes(&d).unwrap().0, "mimetype"), "application/vnd.oasis.opendocument.text");
 }
+
+#[test]
+fn a_filled_external_table_is_written_as_an_ordinary_table() {
+    use book::{ColumnSpec, ColumnValues, DataTable};
+    let mut d = kumihan::adoc::parse("前です。\n\ntable::a.parquet[rows=3]\n\n後です。\n").unwrap();
+    // A table that is not filled is left out
+    let bare = super::write_bytes(&d).expect("write").0;
+    let (back, _) = super::read(std::io::Cursor::new(&bare)).expect("reads");
+    assert!(back.tables().next().is_none());
+    let data = DataTable::from_columns(vec![
+        ColumnSpec::new("品名", ColumnValues::Text((0..10).map(|i| Some(format!("品{i}"))).collect())),
+        ColumnSpec::new("数量", ColumnValues::Number((0..10).map(|i| Some(i as f64)).collect())),
+    ])
+    .unwrap();
+    let data = std::sync::Arc::new(data);
+    kumihan::fill_external_tables(&mut d, |_| Ok(data.clone()));
+    let bytes = super::write_bytes(&d).expect("write").0;
+    let (back, _) = super::read(std::io::Cursor::new(&bytes)).expect("reads");
+    let t = back.tables().next().expect("the table is written");
+    assert_eq!(t.rows.len(), 5);
+    let text = |c: &kumihan::Cellbox| -> String {
+        c.paragraphs.iter().flat_map(|p| p.runs.iter().map(|r| r.text.clone())).collect()
+    };
+    assert_eq!(text(&t.rows[0][1]), "数量");
+    assert_eq!(text(&t.rows[3][0]), "品2");
+    assert_eq!(text(&t.rows[4][0]), "全 10 行のうち 3 行を表示しています");
+}
