@@ -463,7 +463,7 @@ VALUE_TAGS = {
     "trPr": ["gridBefore", "gridAfter", "wBefore", "wAfter", "cantSplit"],
     "tcPr": ["textDirection", "hideMark", "noWrap", "tcFitText"],
     "pPr": ["keepNext", "keepLines", "widowControl", "snapToGrid", "autoSpaceDE", "autoSpaceDN", "kinsoku",
-            "wordWrap", "overflowPunct", "topLinePunct", "bidi", "spacing", "ind", "jc", "pageBreakBefore",
+            "wordWrap", "overflowPunct", "topLinePunct", "bidi", "jc", "pageBreakBefore",
             "contextualSpacing"],
     "numPr": ["ilvl", "numId"],
     "pBdr": ["top", "left", "bottom", "right", "between", "bar"],
@@ -527,6 +527,83 @@ def value_losses(out, report):
             tot[t][1] += n
             tot[t][2] += 1
     return {t: v for t, v in sorted(tot.items())}
+
+
+# w:ind and w:spacing are compared paragraph by paragraph and attribute by attribute, not as whole elements
+# (2026-12-19): a saved file may write the same indent with other attributes (`w:start` for `w:left`, the
+# default `w:lineRule="auto"`, an empty element dropped), and that is not a change. What is reported is
+# an attribute of the original that the saved paragraph lacks or has with another value (a change Word
+# would show), and, apart, an attribute the saved paragraph states that the original did not (the value
+# is the one the model resolved; it differs from what the style gives only when the paragraph moved)
+IND_ALIAS = {"start": "left", "end": "right", "startChars": "leftChars", "endChars": "rightChars"}
+
+
+def para_values(path):
+    """{part: [(ind attributes, spacing attributes) of each paragraph in document order]}"""
+    out = {}
+    for n, v in read_zip(path).items():
+        if n.startswith("word/") and n.endswith(".xml") and any(k in n for k in KINDS):
+            try:
+                root = ET.fromstring(v)
+            except ET.ParseError:
+                continue
+            rows = []
+            for p in root.iter(W + "p"):
+                ppr = p.find(W + "pPr")
+                ind, sp = None, None
+                if ppr is not None:
+                    e = ppr.find(W + "ind")
+                    if e is not None:
+                        ind = {}
+                        for k, val in e.attrib.items():
+                            k = k.split("}")[-1]
+                            ind[IND_ALIAS.get(k, k)] = val
+                    e = ppr.find(W + "spacing")
+                    if e is not None:
+                        sp = {k.split("}")[-1]: val for k, val in e.attrib.items()}
+                        if "line" in sp:
+                            sp.setdefault("lineRule", "auto")
+                rows.append((ind, sp))
+            out[n] = rows
+    return out
+
+
+def ind_spacing_changes(orig, saved):
+    """{"ind": [paragraphs compared, changed, added], "spacing": [...]} for one file, where changed
+    counts the paragraphs with an attribute lost or with another value, added those that gained one"""
+    a, b = para_values(orig), para_values(saved)
+    res = {"ind": [0, 0, 0], "spacing": [0, 0, 0]}
+    for n, ra in a.items():
+        rb = b.get(n)
+        if rb is None or len(rb) != len(ra):
+            continue
+        for (ia, sa), (ib, sb) in zip(ra, rb):
+            for key, x, y in (("ind", ia, ib), ("spacing", sa, sb)):
+                if x is None and y is None:
+                    continue
+                r = res[key]
+                r[0] += 1
+                x, y = x or {}, y or {}
+                if any(y.get(k) != v for k, v in x.items()):
+                    r[1] += 1
+                elif any(k not in x for k in y):
+                    r[2] += 1
+    return res
+
+
+def ind_spacing_report(out, report):
+    tot = {"ind": [0, 0, 0, 0], "spacing": [0, 0, 0, 0]}
+    for x in report:
+        if "error" in x or x.get("refused"):
+            continue
+        d = os.path.join(out, x["dir"])
+        r = ind_spacing_changes(os.path.join(d, "orig.docx"), os.path.join(d, "saved.docx"))
+        for k, (n, c, ad) in r.items():
+            tot[k][0] += n
+            tot[k][1] += c
+            tot[k][2] += ad
+            tot[k][3] += c > 0
+    return tot
 
 
 def bookmark_cover(path):
@@ -862,6 +939,9 @@ def main():
     pen = pen_losses(out, report)
     for t, (n, miss, files) in value_losses(out, report).items():
         print(f"value {t:28} {n:7} in the originals, {miss:6} not found as such in the saved files, in {files} files")
+    for k, (n, c, ad, files) in ind_spacing_report(out, report).items():
+        print(f"paragraph {k:8} {n:7} in the originals, {c:6} with an attribute lost or changed (in {files} files), "
+              f"{ad:6} with an attribute added")
     print("files with at least one of the lost items above:", len(set().union(*cat.values())) if cat else 0)
     b = bookmark_report(out, report)
     print(f"bookmarks: {b['marks']} in {b['files']} files; lost {b['lost']}, covering other text {b['changed']}; "
