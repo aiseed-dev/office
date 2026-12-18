@@ -1,9 +1,8 @@
-= The next officework (not released yet)
+= officework 0.14.0
 
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
 
-These changes for Python are in the source and come with the next engine
-release:
+The engine release after 0.13.2, out together with the app 0.1.0-alpha.15.
 
 * `ws.write_df(df, large_table=True)` makes a large-table sheet, which keeps
   the data as columns instead of cells. `ws.is_large_table`,
@@ -53,7 +52,7 @@ release:
 
 To try it: on Debian and Ubuntu, install the `.deb` from
 https://github.com/aiseed-dev/office/releases[GitHub Releases] once; after
-that, apt updates it. The engine stays at officework 0.13.2. flet-office
+that, apt updates it. The engine is officework 0.14.0. flet-office
 0.2.0a2 came out first, on 2026-12-17 (see flet-office/CHANGELOG.md).
 
 This is the app release after 0.1.0-alpha.14.
@@ -78,6 +77,15 @@ This is the app release after 0.1.0-alpha.14.
   the rows were always laid out from row 1 wherever the view was.
 * Reapply in the filter's ▼ panel no longer types the word "reapply" into the
   cursor cell.
+* A line `table::sales.parquet[]` in a document shows the table of that
+  Parquet file: the header and the first 200 rows, with "Showing 200 of
+  12,345 rows" under them (change it with `rows=500` or `rows=all`, up to
+  20,000 rows). The table cannot be edited in the document view. Saving to
+  docx or odt writes the rows shown as an ordinary table.
+* When a document is saved as adoc, a paragraph whose formatting changes more
+  than 1,000 times is written as plain text, and the status line says so. A
+  table of more than 180 rows is written as it is, and the status line says
+  so.
 * Clicking a file in the folder list hands only PDF, pictures, text and CSV
   to the OS. Other kinds are not handed over; the folder holding the file
   opens instead.

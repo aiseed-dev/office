@@ -4,7 +4,7 @@
 *設計と決定事項の正本は link:SEKKEI.adoc[SEKKEI.adoc]* — まずそちらを読むこと。
 ここには SEKKEI に書かない「進め方の作法」と「直近の状態」だけを書く。
 
-== 2026-12-18: アプリから AI を外しました。alpha.15 は今の main から出します
+== 2026-12-18: アプリから AI を外しました。alpha.15 と officework 0.14.0 を今の main から出します
 
 発注者の決めで、アプリの中で AI のモデルを呼ぶ機能を全部外しました(1ae234f8、Mythos。
 docs/sekkei/anzen.ja.adoc の決め 7)。AI は、アプリの外から、MCP のサーバーと Python の
@@ -14,6 +14,10 @@ docs/sekkei/anzen.ja.adoc の決め 7)。AI は、アプリの外から、MCP �
 alpha.15 は、初めは ad2b0129 で切る予定でした。その後の物(AI を外したこと、大きな表のアプリ、
 セキュリティの直し 49c6089d・2d322612・811fb5ab)も push されたので、全部を alpha.15 に入れます。
 RELEASE の「次の aiseed office」の節は、alpha.15 の節に合わせました。
+発注者の決めで、大きな表の作る順の 9 段目(c34cb1f2)まで待ち、エンジンの officework 0.14.0 も
+同時に出します。`write_df` の引数の名前は `large_table` のままです(2026-12-18 発注者)。
+タグは `app-v0.1.0-alpha.15` と `v0.14.0` で、発注者が打ちます。flet-office 0.3.0a1(officework>=0.14)は、
+0.14.0 が PyPI に出た後に Flet-Office担当が出します。
 flet-office 0.2.0a2 は、アプリより先に出ました。
 
 == 2026-12-17: アプリを 0.1.0-alpha.15 に上げました

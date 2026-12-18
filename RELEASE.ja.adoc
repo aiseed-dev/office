@@ -1,8 +1,8 @@
-= 次の officework(まだ出していません)
+= officework 0.14.0
 
 English: link:RELEASE.adoc[RELEASE.adoc]
 
-次の Python の変更はソースに入っていて、次のエンジンの版で出ます。
+0.13.2 の次のエンジンの版です。アプリの 0.1.0-alpha.15 と一緒に出します。
 
 * `ws.write_df(df, large_table=True)` で、表をセルではなく列のまま持つ
   「大きな表のシート」を作れます。`ws.is_large_table`、`ws.to_large_table()`、
@@ -49,7 +49,7 @@ English: link:RELEASE.adoc[RELEASE.adoc]
 
 試すには、Debian と Ubuntu では、
 https://github.com/aiseed-dev/office/releases[GitHub Releases] の `.deb` を
-1 回入れます。その後は apt が更新します。エンジンは officework 0.13.2 のままです。
+1 回入れます。その後は apt が更新します。エンジンは officework 0.14.0 です。
 flet-office 0.2.0a2 は、2026-12-17 に先に出しました(flet-office/CHANGELOG.ja.md)。
 
 0.1.0-alpha.14 の次のアプリの版です。
@@ -72,6 +72,13 @@ flet-office 0.2.0a2 は、2026-12-17 に先に出しました(flet-office/CHANGE
   画面の位置にかかわらず、いつも 1 行目から行を並べていました。
 * フィルターの ▼ のパネルの「再適用」で、カーソルのセルに reapply という
   文字が入る不具合を直しました。
+* 文書に `table::売上.parquet[]` の 1 行を書くと、その Parquet のファイルの表を
+  出します。見出しと先頭の 200 行を出し、その下に「全 12,345 行のうち 200 行を
+  表示しています」と出します(`rows=500` や `rows=all` で変えられます。20,000 行
+  までです)。この表は、文書の画面では直せません。docx と odt に保存すると、
+  出した行を普通の表として書きます。
+* 文書を adoc に保存するとき、書式が変わる回数が 1,000 回を超える段落は、文字
+  だけを書いて、状態行で知らせます。180 行を超える表は、そのまま書いて知らせます。
 * フォルダーの一覧でクリックしたファイルのうち、OS に渡すのは PDF・画像・
   テキスト・CSV だけにしました。ほかの種類は渡さず、そのファイルのある
   フォルダーを開きます。
