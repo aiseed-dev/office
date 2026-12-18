@@ -67,6 +67,14 @@ pub trait Grid {
         None
     }
 
+    /// The values of the rectangle `a`..`z` (rows in order, then columns), when the grid keeps
+    /// them ready. A grid that is only read from during a calculation can: many formulas ask
+    /// for the same range of another sheet, and building it cell by cell each time dominates
+    /// the calculation. `None` means the caller reads the cells itself.
+    fn range_ready(&self, _a: Pos, _z: Pos) -> Option<Vec<Value>> {
+        None
+    }
+
     /// The table kept in columns, when this is the sheet of a large table.
     /// `=df(...)` reads such a table straight from its columns.
     fn data(&self) -> Option<&crate::DataTable> {

@@ -361,6 +361,11 @@ pub(super) fn cmp_values(op: &str, lhs: &Value, rhs: &Value) -> bool {
 /// `whole` が true なら文字列全体が合うか、false なら先頭の一部が合えば
 /// よい(SEARCH が使います)。
 pub(super) fn wild_match(pat: &str, text: &str, whole: bool) -> bool {
+    // No wildcard and a whole-text match: a case-insensitive comparison without allocating
+    // (the criteria functions call this once per cell of a range)
+    if whole && !has_wildcard(pat) {
+        return pat.chars().flat_map(char::to_lowercase).eq(text.chars().flat_map(char::to_lowercase));
+    }
     let p: Vec<char> = pat.to_lowercase().chars().collect();
     let t: Vec<char> = text.to_lowercase().chars().collect();
     fn go(p: &[char], t: &[char], whole: bool) -> bool {
@@ -389,55 +394,101 @@ pub(super) fn has_wildcard(s: &str) -> bool {
 /// `"<>りんご"` のような否定、`"り*"` のようなワイルドカードです。
 /// 大文字と小文字は区別しません。
 pub(super) fn matches_cond(v: &Value, cond: &Value) -> bool {
-    // セルの数。数のセルと、数として読める文字のセルだけが数です
-    let cell_num = |v: &Value| -> Option<f64> {
-        match v {
-            Value::Number(n) => Some(*n),
-            Value::Zoned { serial, .. } => Some(*serial),
-            Value::Text(t) => t.trim().parse::<f64>().ok(),
-            _ => None,
-        }
-    };
-    match cond {
-        Value::Number(n) => {
-            cell_num(v).is_some_and(|x| cmp_num(x, *n) == std::cmp::Ordering::Equal)
-        }
-        Value::Zoned { serial, .. } => {
-            cell_num(v).is_some_and(|x| cmp_num(x, *serial) == std::cmp::Ordering::Equal)
-        }
-        Value::Bool(b) => matches!(v, Value::Bool(x) if x == b),
-        Value::Empty => v.display().is_empty(),
-        Value::Text(s) => {
-            let t = s.trim();
-            // **記号の長い順に見る**(">=" を ">" と読み違えない)
-            let (op, rest) = [">=", "<=", "<>", ">", "<", "="]
-                .iter()
-                .find_map(|op| t.strip_prefix(op).map(|r| (*op, r.trim())))
-                .unwrap_or(("=", t));
-            if let Ok(n) = rest.parse::<f64>() {
-                // 数との比較。比べ方は式の中と同じ1本(cmp_num)。
-                // `<>` は数でないセル(文字・空)も「違う」ので数えます
-                return match cell_num(v) {
-                    Some(x) => ord_holds(op, cmp_num(x, n)),
-                    None => op == "<>",
+    Cond::new(cond).matches(v)
+}
+
+/// A criterion of SUMIF and COUNTIF read once, so that testing the cells of a range does not
+/// read it again for every cell ([`matches_cond`] is `Cond::new(cond).matches(v)`)
+pub(super) enum Cond {
+    Number(f64),
+    Bool(bool),
+    /// An empty criterion: matches the cells that show nothing
+    Blank,
+    Error,
+    /// A criterion of text: the operator, what follows it, and what that is as a number or a
+    /// logical value when it reads as one
+    Text { op: &'static str, rest: String, num: Option<f64>, flag: Option<bool> },
+}
+
+impl Cond {
+    pub(super) fn new(cond: &Value) -> Cond {
+        match cond {
+            Value::Number(n) => Cond::Number(*n),
+            Value::Zoned { serial, .. } => Cond::Number(*serial),
+            Value::Bool(b) => Cond::Bool(*b),
+            Value::Empty => Cond::Blank,
+            Value::Error(_) => Cond::Error,
+            Value::Text(s) => {
+                let t = s.trim();
+                // **記号の長い順に見る**(">=" を ">" と読み違えない)
+                let (op, rest) = [">=", "<=", "<>", ">", "<", "="]
+                    .iter()
+                    .find_map(|op| t.strip_prefix(op).map(|r| (*op, r.trim())))
+                    .unwrap_or(("=", t));
+                let flag = if rest.eq_ignore_ascii_case("true") {
+                    Some(true)
+                } else if rest.eq_ignore_ascii_case("false") {
+                    Some(false)
+                } else {
+                    None
                 };
-            }
-            if rest.eq_ignore_ascii_case("true") || rest.eq_ignore_ascii_case("false") {
-                let want = rest.eq_ignore_ascii_case("true");
-                let is = matches!(v, Value::Bool(x) if *x == want);
-                return if op == "<>" { !is } else { is };
-            }
-            let text = v.display();
-            match op {
-                // `"="` だけ・空の条件は空のセルに合う。`"<>"` だけは空でないセル
-                "=" => wild_match(rest, &text, true),
-                "<>" => !wild_match(rest, &text, true),
-                // 文字の大小は文字のセルだけを見る(Excel と同じ)
-                _ => matches!(v, Value::Text(_))
-                    && ord_holds(op, text.to_lowercase().cmp(&rest.to_lowercase())),
+                Cond::Text { op, rest: rest.to_string(), num: rest.parse::<f64>().ok(), flag }
             }
         }
-        Value::Error(_) => false,
+    }
+
+    pub(super) fn matches(&self, v: &Value) -> bool {
+        // セルの数。数のセルと、数として読める文字のセルだけが数です
+        let cell_num = |v: &Value| -> Option<f64> {
+            match v {
+                Value::Number(n) => Some(*n),
+                Value::Zoned { serial, .. } => Some(*serial),
+                Value::Text(t) => t.trim().parse::<f64>().ok(),
+                _ => None,
+            }
+        };
+        match self {
+            Cond::Number(n) => cell_num(v).is_some_and(|x| cmp_num(x, *n) == std::cmp::Ordering::Equal),
+            Cond::Bool(b) => matches!(v, Value::Bool(x) if x == b),
+            Cond::Blank => match v {
+                Value::Empty => true,
+                Value::Text(t) => t.is_empty(),
+                other => other.display().is_empty(),
+            },
+            Cond::Error => false,
+            Cond::Text { op, rest, num, flag } => {
+                let op = *op;
+                if let Some(n) = num {
+                    // 数との比較。比べ方は式の中と同じ1本(cmp_num)。
+                    // `<>` は数でないセル(文字・空)も「違う」ので数えます
+                    return match cell_num(v) {
+                        Some(x) => ord_holds(op, cmp_num(x, *n)),
+                        None => op == "<>",
+                    };
+                }
+                if let Some(want) = flag {
+                    let is = matches!(v, Value::Bool(x) if x == want);
+                    return if op == "<>" { !is } else { is };
+                }
+                // A text cell is read in place (`display` would copy it for every cell of a range)
+                let shown;
+                let text: &str = match v {
+                    Value::Text(t) => t,
+                    _ => {
+                        shown = v.display();
+                        &shown
+                    }
+                };
+                match op {
+                    // `"="` だけ・空の条件は空のセルに合う。`"<>"` だけは空でないセル
+                    "=" => wild_match(rest, text, true),
+                    "<>" => !wild_match(rest, text, true),
+                    // 文字の大小は文字のセルだけを見る(Excel と同じ)
+                    _ => matches!(v, Value::Text(_))
+                        && ord_holds(op, text.to_lowercase().cmp(&rest.to_lowercase())),
+                }
+            }
+        }
     }
 }
 
@@ -1763,8 +1814,9 @@ pub(super) fn call(name: &str, args: Vec<Arg>, date1904: bool) -> Result<Value, 
             {
                 return Ok(Value::Error("#VALUE!".into()));
             }
+            let conds: Vec<Cond> = pairs.chunks(2).map(|c| Cond::new(&c[1].first())).collect();
             let hit = |i: usize| {
-                pairs.chunks(2).all(|c| matches_cond(&c[0].values()[i], &c[1].first()))
+                pairs.chunks(2).zip(&conds).all(|(c, cond)| cond.matches(&c[0].values()[i]))
             };
             let picked: Vec<f64> = (0..n)
                 .filter(|i| hit(*i))
@@ -1801,8 +1853,9 @@ pub(super) fn call(name: &str, args: Vec<Arg>, date1904: bool) -> Result<Value, 
             {
                 return Ok(e.clone());
             }
+            let cond_m = Cond::new(&cond);
             let picked: Vec<f64> = (0..rng.len())
-                .filter(|i| matches_cond(&rng[*i], &cond))
+                .filter(|i| cond_m.matches(&rng[*i]))
                 .map(|i| tgt[i].as_number())
                 .collect();
             return Ok(if name == "SUMIF" {
@@ -2402,7 +2455,8 @@ pub(super) fn call(name: &str, args: Vec<Arg>, date1904: bool) -> Result<Value, 
             // arguments would take the last value of a criteria range
             let cond = args.get(1).map(|g| g.first()).unwrap_or(Value::Empty);
             let rng = args.first().map(|g| g.values()).unwrap_or(&[]);
-            let n = rng.iter().filter(|v| matches_cond(v, &cond)).count();
+            let cond_m = Cond::new(&cond);
+            let n = rng.iter().filter(|v| cond_m.matches(v)).count();
             Value::Number(n as f64)
         }
         "PRODUCT" => Value::Number(nums(&a).iter().product()),

@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::grid::Grid;
-use crate::{Cell, Pos, Sheet, Value};
+use crate::{Cell, Pos, Sheet, TableDef, Value};
 
 use super::funcs::*;
 use super::parse::*;
@@ -290,7 +290,11 @@ fn recalc_book_inner(book: &mut crate::Book, target: usize, follow: bool) -> boo
             let (left, rest) = book.sheets.split_at_mut(target);
             let (tgt, right) = rest.split_first_mut().expect("上で確かめた");
             // `&Sheet` から `&dyn Grid` へ — 式の計算が見る面だけに絞る
-            let others: Vec<&dyn Grid> = left.iter().map(|s| s as &dyn Grid).chain(right.iter().map(|s| s as &dyn Grid)).collect();
+            // Each other sheet's extent is taken once here: a reference to another sheet asks for
+            // it, and scanning every cell of the sheet per reference made a recalculation of
+            // tens of thousands of cross-sheet SUMIFS take minutes.
+            let held: Vec<WithExtent> = left.iter().chain(right.iter()).map(WithExtent::new).collect();
+            let others: Vec<&dyn Grid> = held.iter().map(|s| s as &dyn Grid).collect();
             match iter {
                 Some((count, delta)) => {
                     // 反復計算: 循環は前回の値で埋めて、変化が delta 以下に
@@ -326,16 +330,96 @@ fn recalc_book_inner(book: &mut crate::Book, target: usize, follow: bool) -> boo
     wrote
 }
 
+/// A sheet read by the formulas of another sheet, with its extent taken once
+struct WithExtent<'a> {
+    sheet: &'a Sheet,
+    extent: (u32, u32),
+    /// The ranges of this sheet that formulas of another sheet have asked for, read once
+    ranges: std::cell::RefCell<HashMap<(u32, u32, u32, u32), std::rc::Rc<Vec<Value>>>>,
+}
+
+impl<'a> WithExtent<'a> {
+    fn new(sheet: &'a Sheet) -> Self {
+        WithExtent { sheet, extent: sheet.extent(), ranges: Default::default() }
+    }
+}
+
+impl Grid for WithExtent<'_> {
+    fn name(&self) -> &str {
+        Grid::name(self.sheet)
+    }
+    fn value(&self, p: Pos) -> Value {
+        Grid::value(self.sheet, p)
+    }
+    fn row_hidden(&self, row: u32) -> bool {
+        Grid::row_hidden(self.sheet, row)
+    }
+    fn extent(&self) -> (u32, u32) {
+        self.extent
+    }
+    fn any_row_hidden(&self) -> bool {
+        Grid::any_row_hidden(self.sheet)
+    }
+    fn row_filtered(&self, row: u32) -> bool {
+        Grid::row_filtered(self.sheet, row)
+    }
+    fn any_row_filtered(&self) -> bool {
+        Grid::any_row_filtered(self.sheet)
+    }
+    fn tables(&self) -> &[TableDef] {
+        Grid::tables(self.sheet)
+    }
+    fn phonetic(&self, p: Pos) -> Option<&str> {
+        Grid::phonetic(self.sheet, p)
+    }
+    fn data(&self) -> Option<&crate::DataTable> {
+        Grid::data(self.sheet)
+    }
+    fn range_ready(&self, a: Pos, z: Pos) -> Option<Vec<Value>> {
+        let key = (a.row.min(z.row), a.col.min(z.col), a.row.max(z.row), a.col.max(z.col));
+        let ready = self
+            .ranges
+            .borrow_mut()
+            .entry(key)
+            .or_insert_with(|| {
+                let mut vals = Vec::with_capacity(((key.2 - key.0 + 1) as usize).saturating_mul((key.3 - key.1 + 1) as usize).min(1 << 22));
+                for r in key.0..=key.2 {
+                    for c in key.1..=key.3 {
+                        vals.push(Grid::value(self.sheet, Pos::new(r, c)));
+                    }
+                }
+                std::rc::Rc::new(vals)
+            })
+            .clone();
+        Some((*ready).clone())
+    }
+}
+
 /// 全シートの再計算。別のシートへの間接参照があるときは、
 /// 参照の先が新しくなるようもう1周する
 pub fn recalc_all(book: &mut crate::Book) {
-    // 直書きの `Sheet2!A1` も INDIRECT と同じく別シートを見るので、
-    // `!` を含む式があれば2周する(参照の先が新しくなってから写すため)
-    let cross = book.sheets.iter().any(|s| {
+    // A second round is needed when a formula can read a value that a later sheet calculates:
+    // INDIRECT (the sheet it reads is not known before it is calculated), or a direct
+    // reference (`Sheet2!A1`) to a later sheet that has formulas of its own. A reference to a
+    // sheet that has none, or to an earlier sheet, reads what is final in the first round.
+    let has_formulas: Vec<bool> = book.sheets.iter().map(|s| s.cells.values().any(|c| c.formula.is_some())).collect();
+    let later_names: Vec<Vec<String>> = (0..book.sheets.len())
+        .map(|i| {
+            (i + 1..book.sheets.len())
+                .filter(|&j| has_formulas[j])
+                .map(|j| book.sheets[j].name.to_ascii_uppercase())
+                .collect()
+        })
+        .collect();
+    let cross = book.sheets.iter().enumerate().any(|(i, s)| {
         s.cells.values().any(|c| {
             c.formula
                 .as_ref()
-                .map(|f| f.to_ascii_uppercase().contains("INDIRECT") || f.contains('!'))
+                .map(|f| {
+                    let u = f.to_ascii_uppercase();
+                    u.contains("INDIRECT")
+                        || (u.contains('!') && later_names[i].iter().any(|n| u.contains(&format!("{n}!")) || u.contains(&format!("{n}'!"))))
+                })
                 .unwrap_or(false)
         })
     });
@@ -823,6 +907,19 @@ pub(super) fn recalc_pass_iter(
                 }
                 sheet.cells.insert(p, Cell { formula: None, value: v, fmt: Default::default() });
             }
+        }
+    }
+    // A one-cell dynamic array read from a file (`t="array"` with `cm`, ECMA-376 18.3.1.40 and
+    // the XLDAPR metadata) calculates here as an ordinary formula, so the pass above does not
+    // find it. Its mark stays while the cell still holds a formula, or a save would write
+    // it as a plain formula (Excel 365 then adds the implicit intersection `@`).
+    for (o, (h, w)) in sheet.spills.iter() {
+        if (*h, *w) == (1, 1)
+            && !new_spills.contains_key(o)
+            && !sheet.cse.contains_key(o)
+            && sheet.cells.get(o).is_some_and(|c| c.formula.is_some())
+        {
+            new_spills.insert(*o, (1, 1));
         }
     }
     if sheet.spills != new_spills {

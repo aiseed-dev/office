@@ -1085,6 +1085,9 @@ pub struct Sheet {
     /// 隠しシート(xlsx の workbook.xml の sheet state="hidden")。
     /// 隠しても中身も式も生きている — 見えなくなるだけ
     pub hidden: bool,
+    /// The sheet is hidden so that the Unhide list does not show it (`state="veryHidden"`,
+    /// ECMA-376 18.18.68 ST_SheetState). Only read from a file; it counts while `hidden` is set
+    pub very_hidden: bool,
     /// シート見出し(タブ)の色(xlsx の sheetPr > tabColor の rgb="FFRRGGBB")。
     /// 読んだ値をそのまま持ち、保存でそのまま返す。theme 指定の色は
     /// 拾えない(そのときは色なし)
@@ -1274,6 +1277,12 @@ pub struct Sheet {
     /// セルのふりがな(xlsx の rPh)。**日本語の xlsx の宝** — 欧米の実装が
     /// 落としがちなので、読んで持ち、保存で書き戻す。PHONETIC 関数が読む
     pub phonetics: BTreeMap<Pos, String>,
+    /// Which characters each part of a cell's reading covers, as the file wrote the `<rPh>`
+    /// elements (`sb-eb` for each, joined by commas: "0-2,2-3"). A save writes the reading with
+    /// the same parts. Not shown anywhere; only for cells read from a file
+    pub phonetic_seg: BTreeMap<Pos, String>,
+    /// The cells that show their reading above the text (`<c ph="1">`)
+    pub phonetic_show: std::collections::BTreeSet<Pos>,
     /// セルの中の飾り(richtext)。読みで `<r>` を解いて持ち、画面と紙が
     /// **描くときに見る**ための別表。保存はここから書かない — 原文の
     /// 持ち越し(xlsx::write の共有文字列)のままで、adoc にも持ち込まない

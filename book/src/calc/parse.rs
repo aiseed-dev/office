@@ -619,6 +619,20 @@ impl<'a> P<'a> {
             return Ok(out);
         }
         loop {
+            // A range of another sheet that is a whole argument (`Raw!A:A`) becomes the argument
+            // as it is: going through rows would copy every value twice more, and a criteria
+            // function over tens of thousands of such calls spends its time there
+            if let (Some(Tok::Sheet(name, a, z)), Some(Tok::Comma | Tok::RParen)) = (self.t.get(self.i), self.t.get(self.i + 1)) {
+                if let RefAns::Rect(cols, vals) = self.sheet_ans(name, *a, *z) {
+                    self.i += 1;
+                    out.push(Arg::Rect(cols, vals));
+                    match self.next() {
+                        Some(Tok::Comma) => continue,
+                        Some(Tok::RParen) => break,
+                        _ => return Err("引数の括弧が閉じていません".into()),
+                    }
+                }
+            }
             let v = {
                 let mut ap = AP { p: self };
                 ap.expr()?
@@ -700,6 +714,9 @@ impl<'a> P<'a> {
             Some(other) => {
                 let (a, z) = clamp_span(other.extent(), a, z);
                 let cols = a.col.abs_diff(z.col) + 1;
+                if let Some(vals) = other.range_ready(a, z) {
+                    return RefAns::Rect(cols, vals);
+                }
                 let mut vals = Vec::new();
                 for r in a.row.min(z.row)..=a.row.max(z.row) {
                     for c in a.col.min(z.col)..=a.col.max(z.col) {

@@ -1399,6 +1399,27 @@ mod dan5_tests {
         assert_eq!(alone.value(Pos::parse("A1").unwrap()), Value::Error("#REF!".into()));
     }
 
+    /// A direct reference to a later sheet that has formulas of its own reads the value that
+    /// sheet calculates (that takes a second round); references to a sheet without formulas
+    /// and to an earlier sheet are final in the first
+    #[test]
+    fn direct_references_to_other_sheets_read_the_calculated_values() {
+        let mut book = crate::Book::new();
+        book.sheets[0] = sheet_with(&[("A1", "=SUMIFS(後!B1:B3,後!A1:A3,\"a\")"), ("A2", "=前!A1*2"), ("A3", "=後!C1")]);
+        book.sheets[0].name = "中".into();
+        let mut before = sheet_with(&[("A1", "21")]);
+        before.name = "前".into();
+        let mut after = sheet_with(&[("A1", "a"), ("A2", "b"), ("A3", "a"), ("B1", "=1+1"), ("B2", "5"), ("B3", "=B1*10"), ("C1", "=B3+1")]);
+        after.name = "後".into();
+        book.sheets.insert(0, before);
+        book.sheets.push(after);
+        recalc_all(&mut book);
+        let v = |a1: &str| book.sheets[1].value(Pos::parse(a1).unwrap());
+        assert_eq!(v("A1"), Value::Number(22.0));
+        assert_eq!(v("A2"), Value::Number(42.0));
+        assert_eq!(v("A3"), Value::Number(21.0));
+    }
+
     #[test]
     fn three_argument_sumif_indirecting_to_another_sheet() {
         // 実物の xlsx で出た形。条件範囲と合計範囲が別々に INDIRECT で来る
