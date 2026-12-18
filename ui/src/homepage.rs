@@ -195,6 +195,44 @@ fn tile(c: &Chrome, s: f32, id: impl Into<gpui::ElementId>, sheet: bool, badge_t
         .child(div().max_w(px(s * (TILE - 16.0))).whitespace_nowrap().overflow_hidden().child(label))
 }
 
+/// The tiles of a template list, as Euro-Office's File > New shows them: a blank document (or
+/// spreadsheet, `blank_sheet`) first, then one tile for every template. Home and the File page of
+/// both editors draw them with this. `on` gets `None` for the blank tile and `Some(i)` for the
+/// `i`-th template of `list`. The tile ids are `<id>-blank` and `<id>-<i>`.
+pub fn template_tiles<V: 'static>(
+    c: &Chrome,
+    s: f32,
+    list: &[PathBuf],
+    blank_sheet: bool,
+    id: &'static str,
+    cx: &mut Context<V>,
+    on: impl Fn(&mut V, Option<usize>, &mut Context<V>) + 'static,
+) -> Div {
+    let on: std::rc::Rc<dyn Fn(&mut V, Option<usize>, &mut Context<V>)> = std::rc::Rc::new(on);
+    let press = |d: Stateful<Div>, pick: Option<usize>, cx: &mut Context<V>| {
+        let on = on.clone();
+        d.cursor_pointer().on_click(cx.listener(move |v, _, _, cx| {
+            on(v, pick, cx);
+            cx.notify();
+        }))
+    };
+    let label = if blank_sheet { crate::t!("home_blank_sheet") } else { crate::t!("home_blank_doc") };
+    let mut tiles = div().flex().flex_row().flex_wrap().gap(px(s * 32.0)).child(press(
+        tile(c, s, SharedString::from(format!("{id}-blank")), blank_sheet, "ADOC", label.into()),
+        None,
+        cx,
+    ));
+    for (i, p) in list.iter().enumerate() {
+        let stem = p.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let sheet = p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+            crate::template::SHEET.iter().any(|x| e.eq_ignore_ascii_case(x))
+        });
+        let t = tile(c, s, SharedString::from(format!("{id}-{i}")), sheet, badge_of(p), stem.into());
+        tiles = tiles.child(press(t, Some(i), cx));
+    }
+    tiles
+}
+
 /// The badge of a template tile: its extension in capitals
 fn badge_of(p: &Path) -> String {
     p.extension().map(|e| e.to_string_lossy().to_uppercase()).unwrap_or_default()
@@ -255,7 +293,7 @@ pub fn page<V: 'static>(
             &on,
         ))
         .child(pressed(
-            side_item(c, s, "home-side-templates", data.templates.is_some(), svg_icon("fm-new", s * 18.0, c.text), crate::t!("home_templates").into()),
+            side_item(c, s, "home-side-templates", data.templates.is_some(), svg_icon("home-templates", s * 18.0, c.text), crate::t!("home_templates").into()),
             Act::ShowTemplates,
             cx,
             &on,
@@ -305,20 +343,11 @@ pub fn page<V: 'static>(
 
     if let Some(list) = data.templates {
         // The Templates view: a blank document first, then the templates, as tiles
-        let mut tiles = div().flex().flex_row().flex_wrap().gap(px(s * 32.0)).child(pressed(
-            tile(c, s, "home-tpl-blank", false, "ADOC", crate::t!("home_blank_doc").into()),
-            Act::NewDoc,
-            cx,
-            &on,
-        ));
-        for (i, p) in list.iter().enumerate() {
-            let stem = p.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-            let sheet = p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
-                crate::template::SHEET.iter().any(|x| e.eq_ignore_ascii_case(x))
-            });
-            let t = tile(c, s, SharedString::from(format!("home-tpl-{i}")), sheet, badge_of(p), stem.into());
-            tiles = tiles.child(pressed(t, Act::Template(i), cx, &on));
-        }
+        let on2 = on.clone();
+        let tiles = template_tiles(c, s, list, false, "home-tpl", cx, move |v: &mut V, pick, cx| match pick {
+            None => on2(v, Act::NewDoc, cx),
+            Some(i) => on2(v, Act::Template(i), cx),
+        });
         main = main
             .child(div().mb(px(s * 12.0)).text_size(px(s * 14.0)).font_weight(gpui::FontWeight::BOLD).text_color(c.text).child(crate::t!("home_templates")))
             .child(tiles);

@@ -3134,6 +3134,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("home_new_md", "Markdown 文書"),
     ("home_templates", "テンプレート"),
     ("home_blank_doc", "空の文書"),
+    ("home_blank_sheet", "空のスプレッドシート"),
     ("fs_summary", "{} 件のファイル、{} か所"),
     ("fs_more_hits", "ほかに {} か所"),
     ("fs_fewer", "表示を減らす"),

@@ -3134,6 +3134,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("home_new_md", "Markdown 文档"),
     ("home_templates", "模板"),
     ("home_blank_doc", "空白文档"),
+    ("home_blank_sheet", "空白电子表格"),
     ("fs_summary", "{} 个文件,{} 处"),
     ("fs_more_hits", "另外还有 {} 处"),
     ("fs_fewer", "显示较少"),

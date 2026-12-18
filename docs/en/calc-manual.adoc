@@ -33,7 +33,7 @@ page too. "Open folder" chooses a folder, and the next start shows that folder. 
 remembered, the app asks for one when it starts. When you start it
 with a file name, that file opens in a tab. Closing the last tab brings back the Home page. The
 Home page is always one click away at the left end of the tab bar ("aiseed office").
-"Templates" in the list at the left of the Home page shows the templates as tiles: "Blank document" first, then the templates of the `テンプレート` folder of the folder shown in the panel and of the `テンプレート` folder of the settings folder. A tile opens a new unnamed document made from the template (see link:commands/File/New from template.adoc[New from template]).
+"Templates" in the list at the left of the Home page shows the templates as tiles: "Blank document" first, then the templates of the `テンプレート` folder of the folder shown in the panel and of the `テンプレート` folder of the settings folder. A tile opens a new unnamed document made from the template (see link:commands/File/New from template.adoc[New from template]). File > New from template shows the same tiles.
 
 Once a folder is chosen, the files of the folder are listed in the panel at the right of the Home page.
 "Search a folder" in the list at the left, right below "Open folder", opens the large search dialog of File > Search a folder.

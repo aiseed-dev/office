@@ -97,6 +97,7 @@ pub static ICONS: &[(&str, &[u8])] = &[
     ("formula", include_bytes!("../icons/formula.svg")),
     ("goal-seek", include_bytes!("../icons/goal-seek.svg")),
     ("highlight", include_bytes!("../icons/highlight.svg")),
+    ("home-templates", include_bytes!("../icons/home-templates.svg")),
     ("hyphenation", include_bytes!("../icons/hyphenation.svg")),
     ("img-align", include_bytes!("../icons/img-align.svg")),
     ("img-group", include_bytes!("../icons/img-group.svg")),

@@ -3134,6 +3134,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("home_new_md", "Markdown 문서"),
     ("home_templates", "서식 파일"),
     ("home_blank_doc", "빈 문서"),
+    ("home_blank_sheet", "빈 스프레드시트"),
     ("fs_summary", "파일 {}개, {}곳"),
     ("fs_more_hits", "{}곳 더"),
     ("fs_fewer", "적게 보기"),

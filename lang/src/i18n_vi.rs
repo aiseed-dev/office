@@ -3134,6 +3134,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("home_new_md", "Tài liệu Markdown"),
     ("home_templates", "Mẫu"),
     ("home_blank_doc", "Tài liệu trống"),
+    ("home_blank_sheet", "Bảng tính trống"),
     ("fs_summary", "{} tệp, {} chỗ"),
     ("fs_more_hits", "Thêm {} chỗ"),
     ("fs_fewer", "Hiện ít hơn"),

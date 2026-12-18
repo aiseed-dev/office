@@ -33,13 +33,14 @@ If there are unsaved changes, a message at the bottom of the screen asks you to 
 
 == Dialog
 
-No dialog opens. The list of templates appears on the right side of the File page.
+No dialog opens. The templates appear on the right side of the File page as tiles, the same as the tiles of "Templates" on the Home page. The first tile is a blank document (a blank spreadsheet in the spreadsheet screen), and one tile follows for each template. The badge on a tile shows the file type.
 
 [cols="1,2"]
 |===
 |Item |What it does
 
-|Name and location |One template per row. When you select it, a new document (a new workbook) with the contents opens
+|Blank document (Blank spreadsheet) |The first tile. A new unnamed document (workbook) opens
+|Template tile |One tile for each template, with its name below. When you press it, a new document (a new workbook) with the contents opens
 |(When the list is empty) |"There are no templates." appears
 |===
 

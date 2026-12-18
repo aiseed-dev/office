@@ -77,15 +77,21 @@ impl Calc {
             };
             pane = pane.child(ui::filemenu::pane_title(&look, ui::t!("new_template")));
             let list = self.template_list();
+            let tc = ui::theme::chrome(self.dark, ui::theme::App::Sheet);
+            let picks = list.clone();
+            pane = pane.child(ui::homepage::template_tiles(&tc, us, &list, true, "file-tpl", cx, move |this: &mut Calc, pick, cx| {
+                match pick {
+                    None => {
+                        if this.new_book() {
+                            this.tab = this.prev_tab;
+                        }
+                    }
+                    Some(i) => this.new_from_template(picks[i].clone()),
+                }
+                cx.notify()
+            }));
             if list.is_empty() {
                 pane = pane.child(ui::filemenu::empty_note(&look, ui::t!("no_templates")));
-            }
-            for (i, q) in list.into_iter().enumerate() {
-                pane = pane.child(ui::filemenu::recent_row(&look, i, &q)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.new_from_template(q.clone());
-                        cx.notify()
-                    })));
             }
         } else if self.file_view == 1 {
             // **最近開いたの面は ui::filemenu の1本**(段8 の3)。
