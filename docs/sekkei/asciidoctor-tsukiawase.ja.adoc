@@ -133,7 +133,7 @@ runs: [ bold "a few strong words" ]
 
 === 数えた
 
-本家の Quotes 96 本(1つの試験に入力が2つある物は分けた)を `engine/tests/honke_inline.rs` に写しました。
+本家の Quotes 96 本(1つの試験に入力が2つある物は分けた)を `engine/tests/upstream_inline.rs` に写しました。
 期待する答えは、本家を実際に動かして取りました(`Asciidoctor.convert(入力, doctype: :inline)`)。
 
 [cols="3,>1"]
@@ -350,9 +350,9 @@ writer は原稿の編集画面なので、`{名前}` は差し込みの穴と�
 === 記録の道具
 
 本家の試験(`lists_test.rb` など)は nokogiri が要るので、そのままでは読めない。
-`tools/honke_stub/` に nokogiri と rouge の代わり(空の部品)を置き、
-`tools/honke_record.rb` が試験を走らせながら convert に渡った入力だけを JSON に記録する。
-検査は見ない(多くは落ちる)。`tools/honke_blocks.py` がその入力を
+`tools/upstream_stub/` に nokogiri と rouge の代わり(空の部品)を置き、
+`tools/upstream_record.rb` が試験を走らせながら convert に渡った入力だけを JSON に記録する。
+検査は見ない(多くは落ちる)。`tools/upstream_blocks.py` がその入力を
 `cargo run --example roundtrip`(読んで書き戻す)に通し、元と往復の字を本家で組んだ
 HTML を比べる(第3歩の比べ方)。opts の付いた呼び出しは数えない。
 
@@ -462,7 +462,7 @@ HTML を比べる(第3歩の比べ方)。opts の付いた呼び出しは数え�
 
 === 176 枚を同じ比べ方で
 
-`python3 tools/honke_blocks.py --dir vendor/asciidoctor` で、試験の記録と同じ
+`python3 tools/upstream_blocks.py --dir vendor/asciidoctor` で、試験の記録と同じ
 比べ方(本家で組んだ HTML が同じか)を本家の頁でも数えられる。UTF-8 で読めない
 4 枚を除く 172 枚のうち、**158 枚が同じ**(第3歩の記録は 114、この歩の途中で 129)、
 107 枚が1バイトも変わらない。残り 14 枚は行の中のリンクと属性の参照の継ぎ目、

@@ -1,5 +1,5 @@
 //! **Python の台本と答えが合うか。** 同じ指図で両方を回して見比べる。
-//!     cargo run -q -p pivot --example kurabe
+//!     cargo run -q -p pivot --example compare
 fn main() {
     let head = ["支店", "月", "品名", "金額"].map(String::from).to_vec();
     let body: Vec<Vec<String>> = [
@@ -50,7 +50,7 @@ fn python(head: &[String], body: &[Vec<String>], extra: &str) -> Vec<String> {
     let spec = format!(
         r#"{{"headers":[{}],"rows":[{}],{extra},"value":"金額","agg":"sum","totals":true,"blank_rows":false,"compact":true,"hide":[],"group":[],"show_as":"","sort":"","vfilter":null,"subtotal_label":"{{}} 小計","grand_label":"総計"}}"#,
         h.join(","), r.join(","));
-    let dir = std::env::temp_dir().join("pivot-kurabe");
+    let dir = std::env::temp_dir().join("pivot-compare");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("spec.json"), spec).unwrap();
     std::fs::write(dir.join("p.py"), pyrun::PIVOT_PY).unwrap();

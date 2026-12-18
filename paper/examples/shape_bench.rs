@@ -1,6 +1,6 @@
 //! **図形を絵にする速さを測る。**
 //!
-//!     cargo run --release -p paper --features e --example zukei_hakaru
+//!     cargo run --release -p paper --features e --example shape_bench
 //!
 //! gpui の SVG の道と比べるための、vello 側の数です。画面の側は
 //! アプリを動かして測ります(ここからは呼べません)。

@@ -1,6 +1,6 @@
-//! **ピボットをブックへ置く道(apply)の試験。** run の11本(shukei.rs)の
+//! **ピボットをブックへ置く道(apply)の試験。** run の11本(aggregate.rs)の
 //! 続きで、book への結線 — 置く・太字・広さの控え・置き直しの消し込み —
-//! を見る。期待値は shukei.rs と同じ8行の手の検算。
+//! を見る。期待値は aggregate.rs と同じ8行の手の検算。
 
 use book::{Book, Cell, Pos, Value};
 

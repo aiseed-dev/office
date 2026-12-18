@@ -1,9 +1,9 @@
 # 本家 asciidoctor の試験を走らせて、convert に渡った入力だけを記録する。
-#   ruby tools/honke_record.rb vendor/asciidoctor/test/lists_test.rb 出力.json
+#   ruby tools/upstream_record.rb vendor/asciidoctor/test/lists_test.rb 出力.json
 # 検査そのものは見ない(nokogiri の代わりを差し込むので、多くは落ちる)。
 # 記録するのは 試験の名前・呼んだ helper・入力・opts の鍵。
 require 'json'
-$LOAD_PATH.unshift File.expand_path('honke_stub', __dir__)
+$LOAD_PATH.unshift File.expand_path('upstream_stub', __dir__)
 $LOAD_PATH.unshift File.expand_path('../vendor/asciidoctor/lib', __dir__)
 $LOAD_PATH.unshift File.expand_path('../vendor/asciidoctor/test', __dir__)
 test_file, out = ARGV

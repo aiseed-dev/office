@@ -1,7 +1,7 @@
 //! 本文 + 様式のテンプレート → セルの表を組んで見る
 fn main() {
     let mut a = std::env::args().skip(1);
-    let adoc = a.next().expect("使い方: masume <adoc> <toml>");
+    let adoc = a.next().expect("使い方: form_table <adoc> <toml>");
     let toml = a.next().expect("toml");
     let (mut doc, _) = kumihan::adoc::parse_full(&std::fs::read_to_string(&adoc).unwrap()).unwrap();
     let th = kumihan::theme::parse(&std::fs::read_to_string(&toml).unwrap()).unwrap();

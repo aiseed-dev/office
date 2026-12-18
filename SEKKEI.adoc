@@ -1886,7 +1886,7 @@ A〜C と並走で、小さい物から。ピボットのデータソース変�
 
 === E. 掃除(小さいが放置しない)
 
-. [.line-through]#*`kumihan` の clippy 2件*# **済**(f949093)。直す側で決めた。**数えたら2件ではなく3件**で、3件目は `ooxml/examples/hakaru.rs` にあった — 例は `--all-targets` にしか出ないので数え落としやすい
+. [.line-through]#*`kumihan` の clippy 2件*# **済**(f949093)。直す側で決めた。**数えたら2件ではなく3件**で、3件目は `ooxml/examples/split_size.rs` にあった — 例は `--all-targets` にしか出ないので数え落としやすい
 . [.line-through]#*段の試験の `#[ignore]` を外す。*# **済**(2026-08-21)。4本とも外れ、`face` は 62 本が並走します。やったことは3つ。
 
 * 環境変数から言語を決める試験を `lang::i18n` へ移した。控えを直に触れるのはあそこだけなので、順番に頼らずに書ける。**この節の試験は錠で直列にする** — 控えも `OFFICE_LANG` もプロセスで1つなので、同時に走ると取り合う
@@ -6143,7 +6143,7 @@ link:docs/sekkei/agent.ja.adoc[agent.ja.adoc](エージェント)と
 4. 描きの1点を tr を通す形に直す(スラッグ札の英語混じりも同時に
    直る)
 5. 実機で ja と en の両方の右クリックを見てから報告。門番2つ
-   (t_table_check・i18n_soroi)が緑なこと
+   (t_table_check・i18n_consistency)が緑なこと
 
 ==== 試験全体の見直し(2026-08-31 発注者「作り直して」)
 
@@ -6604,7 +6604,7 @@ OOXML を見ると、`w:trPr` は `w:trHeight w:val="8637"` だけで、`cantSpl
   (leftChars=200 / left=777 で、Word の位置は 777 twip)。文字数だけの docx は
   10.5pt で解く(2026-08-30 の「文字数を優先」を取り消し)
 - (道具)`tools/corpus_round.py` に比べる対象から外す一覧(`hazusu`)を置いた。
-  厚労省 002517302 は Word の PDF 自体が普通でない。`gyou_probe` は
+  厚労省 002517302 は Word の PDF 自体が普通でない。`line_probe` は
   `HABA=1` で探す行の字ごとの送りも出す
 - (回帰試験)`paper/tests/kaiki.txt` の表計算・図形の罫線の指紋を取り直した。
   Opus の作業者が表計算の紙面(`paper::grid`)を Excel に合わせた分。絵を見て
@@ -7745,7 +7745,7 @@ Python を同梱し、pyrun の find_python は同梱を見ない。mac と Wind
 * `engine/src/suushiki.rs` — `kumu(tex, size_pt, 文書の書体のバイト列)` が PNG と mm の寸法を返す。
   `kumu_iro`(色つき)と `kumu_svg`(SVG)もある。括弧の釣り合いと `\begin`/`\end` の対は
   `tashikameru` で先に断る。試験は同じファイルの中(6本)。目で見る用の example は
-  `cargo run -p kumihan --example suushiki -- '\frac{a}{b}' 出力.png`
+  `cargo run -p kumihan --example math -- '\frac{a}{b}' 出力.png`
 * 同梱物は `engine/suushiki/`(数式の書体 1 つ・mitex の typst 側の定義 3 ファイル・ライセンス)。
   `.gitignore` の `assets/` に当たらない置き場にしてある
 * writer(`py::kumu_suushiki`)と calc(`insert_equation`)はエンジンを呼ぶ。EQ_PY は消した。
@@ -8109,7 +8109,7 @@ genkou-manual は両方にまたがるので、**Python から4つの形で出�
 
 *症状:* 画面の字が一つも出ない。アイコンと枠は出る。カーソルも出る。ローカルで組んだ `target/release/officework` も同じで、`.dmg` の問題ではありません。
 
-*調べ方:* 小さな窓を出す例(`officework/examples/moji.rs`)を書いて、gpui の書体の様子を標準エラーに出しました。機械の書体が 11 個しか見えず(gpui の落ち先の名前だけ)、`.SystemUIFont` も Helvetica もヒラギノも全部 `FontId(1)` に落ちていました。字の幅は出るのに描かれない状態です。
+*調べ方:* 小さな窓を出す例(`officework/examples/glyph_check.rs`)を書いて、gpui の書体の様子を標準エラーに出しました。機械の書体が 11 個しか見えず(gpui の落ち先の名前だけ)、`.SystemUIFont` も Helvetica もヒラギノも全部 `FontId(1)` に落ちていました。字の幅は出るのに描かれない状態です。
 
 *原因:* gpui の Mac 側(gpui_macos)は、`font-kit` の機能を付けないと機械の書体を一つも見つけません。Zed 本体は `gpui` の既定の機能で `font-kit` を付けていますが、うちは `gpui_platform` を `wayland` と `x11` だけで使っていました。Linux はそれで動くので、気づきませんでした。Mac の画面は今まで誰も目で確かめていませんでした(前に撮った screencapture は権限が無く真っ黒でした)。
 
@@ -8135,7 +8135,7 @@ genkou-manual は両方にまたがるので、**Python から4つの形で出�
 
 * 割り当ての表を Mac で ⌘ にするか(`secondary-` にすると Linux / Windows は Ctrl のまま、Mac は ⌘)。手引きの表の生成(tools/keys_doc.py)に「secondary」の見せ方を足す必要があります。
 * Windows の言語の判定(環境変数が無いときに OS の設定を見る)。
-* Mac の画面の点検は、`cargo run --release -p officework --example moji` で字が出ることを見てから、本体を `screencapture -x` で撮って目で見ます(ターミナルに画面収録の許可が要ります)。
+* Mac の画面の点検は、`cargo run --release -p officework --example glyph_check` で字が出ることを見てから、本体を `screencapture -x` で撮って目で見ます(ターミナルに画面収録の許可が要ります)。
 
 == 言葉づかいの検査を「使う言葉」の側にした(2026-09-18 発注者)
 

@@ -2,8 +2,8 @@
 """Judge the round trip (read and write back) on upstream's test inputs, using
 upstream's HTML.
 
-    ruby tools/honke_record.rb vendor/asciidoctor/test/lists_test.rb lists.json
-    python3 tools/honke_blocks.py lists.json [--show N] [--bin path]
+    ruby tools/upstream_record.rb vendor/asciidoctor/test/lists_test.rb lists.json
+    python3 tools/upstream_blocks.py lists.json [--show N] [--bin path]
 
 For each input it compares the HTML upstream produces from the original with the HTML
 upstream produces from the text we have round-tripped. Outside `<pre>`, a run of

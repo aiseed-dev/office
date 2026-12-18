@@ -1,7 +1,7 @@
 //! "Press everything" sweeps of the calc, beyond the ribbon buttons: every entry of every list,
 //! gallery and menu a button opens, every entry of the context menus, every dialog, and every
 //! page of the File menu (the owner asked for these on 2026-12-13). The writer has the same
-//! sweeps in `writer/src/zen_tests.rs`.
+//! sweeps in `writer/src/sweep_tests.rs`.
 //!
 //! Each sweep is one test, so a failure names the entry (label and id). The entries come from
 //! the data the screen draws (`pick`, `rib_menu_entries`, `ctx_menu_entries`,

@@ -4,7 +4,7 @@
 //! 複雑さを改善するのでは」。言い分ではなく数で答えるための道具です。
 //!
 //! ```bash
-//! cargo run -p ooxml --example hakaru -- sample/writer/04_月次報告.docx
+//! cargo run -p ooxml --example split_size -- sample/writer/04_月次報告.docx
 //! ```
 //!
 //! 出すのは、docx の部品の数と要素の数、分けた後の本文とテンプレートの
@@ -14,7 +14,7 @@
 fn main() {
     let mut args = std::env::args().skip(1);
     let Some(path) = args.next() else {
-        eprintln!("使い方: cargo run -p ooxml --example hakaru -- <docx>");
+        eprintln!("使い方: cargo run -p ooxml --example split_size -- <docx>");
         std::process::exit(2);
     };
     let bytes = std::fs::read(&path).expect("読めません");

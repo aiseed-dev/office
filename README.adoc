@@ -470,7 +470,7 @@ OFFICE_LANG=en ./target/release/aiseed-office      # temporary override
 Every phrase is translated in every language, and a language with missing phrases is never registered.
 
 The exact number is deliberately not written here: it only grows, so writing it down means writing something that goes stale.
-The guarantee lives in `cargo test` instead (`lang/tests/i18n_soroi.rs`), which checks on every run that English has no untranslated phrase, that no dead translations remain, and that every table carries the same keys.
+The guarantee lives in `cargo test` instead (`lang/tests/i18n_consistency.rs`), which checks on every run that English has no untranslated phrase, that no dead translations remain, and that every table carries the same keys.
 It used to be a script someone had to remember to run, so nobody ran it and 173 phrases went missing.
 
 There is also a settings page: File > Advanced settings shows the current language, font and Python path, and cycles through the languages (the screen switches the moment you pick one).

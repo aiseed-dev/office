@@ -68,19 +68,19 @@ name = "e_sample"
 required-features = ["e"]
 
 [[example]]
-name = "zukei_hakaru"
+name = "shape_bench"
 required-features = ["e"]
 
 [[example]]
-name = "kage_kurabe"
+name = "shadow_compare"
 required-features = ["e"]
 
 [[example]]
-name = "zukei_xlsx"
+name = "shapes_xlsx"
 
 [[example]]
-name = "doc_zukei"
+name = "doc_shapes"
 
 [[example]]
-name = "fude"
+name = "ink_strokes"
 required-features = ["e"]

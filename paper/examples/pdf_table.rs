@@ -1,5 +1,5 @@
 //! 表計算の PDF を実物で見るための見本。
-//! `cargo run -p paper --example pdf_hyou` で test/out に落ちます。
+//! `cargo run -p paper --example pdf_table` で test/out に落ちます。
 use book::{Cell, Pos, Value};
 
 fn main() {

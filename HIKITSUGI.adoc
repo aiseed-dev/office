@@ -188,8 +188,8 @@ README の見直しでは、MS Office に無い次の特徴を先頭に置きま
 
 確かめるための仕組みを2つ足しました。
 
-* 全部のボタン・一覧の項目・右クリックのメニュー・ダイアログを押す試験です(`cargo test -p writer --lib zen_tests`、
-  `-p calc --lib zen_tests`)。どの試験も通っていないボタンがあると落ちます。
+* 全部のボタン・一覧の項目・右クリックのメニュー・ダイアログを押す試験です(`cargo test -p writer --lib sweep_tests`、
+  `-p calc --lib sweep_tests`)。どの試験も通っていないボタンがあると落ちます。
 * 画面の確認です(`tools/gamen_kaiki.py`)。writer と calc の 114 画面を撮り、前回と変わった画面だけを出します。
   使い方は `.claude/skills/app-check/SKILL.md` にあります。
 
@@ -679,7 +679,7 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
   「はじめに」の Mac / Windows の節を直した。**Mac の画面はターミナルの
   `screencapture -x` で撮って目で見る**(画面収録の許可が要る。無いと真っ黒の絵になる。
   2026-09-09 まではそれで「見た」つもりになっていた)。字が出るかだけなら
-  `cargo run --release -p aiseed-office --example moji`。alpha.3 を出すときは、この直しが
+  `cargo run --release -p aiseed-office --example glyph_check`。alpha.3 を出すときは、この直しが
   入った `.dmg` を発注者が入れて確かめてから。残り: 割り当てを Mac で ⌘ にするか
   (`secondary-`)、Windows の言語の判定
 * **2026-09-09 の夜: 0.1.0-alpha.2 を出す用意ができている。** officework / calc / writer の
@@ -690,7 +690,7 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
 * **2026-09-09 の続き(再開後)。** docx の Word 比較は続き30 の 9〜12 回目(SEKKEI)。
   頁数の一致は 288 枚のうち 243。確かめ方は Python エンジンを組み直さずに
   `cargo run --release -p paper --example docx_pdf -- 元.docx 出.pdf` と
-  `--example gyou_probe -- 元.docx 探す字` で行い、Word の PDF は
+  `--example line_probe -- 元.docx 探す字` で行い、Word の PDF は
   ~/Documents/officework-cmp/corpus/*.ms.pdf と pdfplumber で並べる。
   2026-09-19: 一致は 258(SEKKEI 続き30 の 15 回目。罫線の太さを行に足す・表の前後の位置・
   縦結合の高さの配り方)。原因は推測せず OOXML と Word の PDF の罫線の位置で突き止める(発注者)。次に見る物: 浮かぶ表のうち用紙や余白に対する位置の物
@@ -733,7 +733,7 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
 
 * *CI が走らせる試験も同じ6つ足らずしかない*(2026-08-10 に数えた):
 
-      cargo test --no-fail-fast -p sheet -p kumihan -p ooxml -p lang -p paper つまり *calc の 137 本・writer・ui の試験は CI で一度も走らない。*「ready の嘘は wiring\_tests が落とす」という方針が拠っている当の``wiring_tests`` が、手元でしか走っていない。おそらく GPUI の連結に系のライブラリが要る(`.linklibs` の細工)のが理由で、*意図した除外かもしれない* — だが結果として、押しても何も起きないボタンを CI は止めない。`.github/` は別の持ち場なので、直すなら声を掛けてから。`lang/tests/i18n_soroi.rs`(文言の門番)は lang なので**走っている** 「検査はあるが、検査が見ている場所が本番とずれている」— 同じ日に4度踏んだ型(キーの嘘・文言の門番・clippy の範囲・試験の範囲)
+      cargo test --no-fail-fast -p sheet -p kumihan -p ooxml -p lang -p paper つまり *calc の 137 本・writer・ui の試験は CI で一度も走らない。*「ready の嘘は wiring\_tests が落とす」という方針が拠っている当の``wiring_tests`` が、手元でしか走っていない。おそらく GPUI の連結に系のライブラリが要る(`.linklibs` の細工)のが理由で、*意図した除外かもしれない* — だが結果として、押しても何も起きないボタンを CI は止めない。`.github/` は別の持ち場なので、直すなら声を掛けてから。`lang/tests/i18n_consistency.rs`(文言の門番)は lang なので**走っている** 「検査はあるが、検査が見ている場所が本番とずれている」— 同じ日に4度踏んだ型(キーの嘘・文言の門番・clippy の範囲・試験の範囲)
 
 * 原因は推測で直さず、`vendor/zed/crates/gpui` のソースで裏を取る
 * **コミットは英語**で「何を・なぜ」(2026-08-10 発注者。GitHub で最初に読まれるため)。*設計・注釈・試験名は日本語のまま* — 中の作業の言語で、外の人が最初に読む物ではない。2026-08-09 までの履歴は日本語だが揃えない。設計判断と踏んだ穴は SEKKEI.adoc(部屋割りの先)に追記
@@ -754,7 +754,7 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
 * wheel には同梱しない。組んだ HTML は安定してから Web へ(発注者 2026-09-03)
 
 Fable(このセッション)は adoc の塊と一覧の作業を続けます。触るのは engine/src と
-engine/tests・engine/examples・tools/honke_*・docs/sekkei/asciidoctor-tsukiawase.ja.adoc です。
+engine/tests・engine/examples・tools/upstream_*・docs/sekkei/asciidoctor-tsukiawase.ja.adoc です。
 pysheet・CI・packaging・ooxml には触りません。
 
 == Opus への依頼(2026-09-04): 一本化を早く — リボン1本 → 段6の残り → 段8 → writer のパネル → 段11
@@ -1029,10 +1029,10 @@ GNOME のスクリーンショット D-Bus は拒否される。
 * *A-2 済*(70379ce)。`face::folder::as_sheet_adoc` を足した — `kind_of` の逆向きで、保存の名前を `名前.sheet.adoc` に揃える。**種類を決めるのが1箇所なら、種類に合う名前を作るのも1箇所**。試験は「名前の作り方」と「作った名前を `kind_of` が表と読むこと」の2本を対で置いた
 * *A-3 済*(b1c3a4a)。画面から押した持ち替えと受け口の `open` の*両方*で断る。writer は*開いている全部のタブ*を見る(持ち替えは画面ごと作り直すので裏のタブも消える)。受け口から断ったときも状態行に出す
 * *A-5 済*。上の A-3 の実機確認の最後が表 → 文章の持ち替えで、そこで一緒に見えた
-* *E-1 済*(f949093)。**「2件」ではなく3件あった** — 3件目は `ooxml/examples/hakaru.rs`。例は `--all-targets` にだけ出るので数え落としやすい
+* *E-1 済*(f949093)。**「2件」ではなく3件あった** — 3件目は `ooxml/examples/split_size.rs`。例は `--all-targets` にだけ出るので数え落としやすい
 
 * *A-1 済*(f54401b)。引数 → 前回のフォルダ → 選んでもらう、の順。`Writer::show_folder` はファイルを開かず一覧を出すだけ。開いたファイルのフォルダを覚えるので「前回のフォルダ」が自然に育つ
-* *文言の門番の穴を塞いだ*(同じ回)。`ui/gen_i18n.py` と `lang/tests/i18n_soroi.rs` が `calc/src` `writer/src` `ui/src` の3つしか見ておらず、**後からできた `officework` と `face` が目の外**だった。face の札(フォルダ・文書・見た目・様式)が 13 言語で日本語のまま出ていた。「部屋が増えたら足すのではなく glob で」と書いてあったのに、*クレートが増えたときに同じ穴が開いていた*
+* *文言の門番の穴を塞いだ*(同じ回)。`ui/gen_i18n.py` と `lang/tests/i18n_consistency.rs` が `calc/src` `writer/src` `ui/src` の3つしか見ておらず、**後からできた `officework` と `face` が目の外**だった。face の札(フォルダ・文書・見た目・様式)が 13 言語で日本語のまま出ていた。「部屋が増えたら足すのではなく glob で」と書いてあったのに、*クレートが増えたときに同じ穴が開いていた*
 
 *次に着手するなら A-4*(ファイルのタブを officework の持ち物に)。その次が A-6(配布)。
 

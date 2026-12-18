@@ -2,14 +2,14 @@
 //! 行の y を並べて、どこで折れ方や送りが変わるかを見るための物です。
 //!
 //! ```text
-//! cargo run --release -p paper --example gyou_probe -- 元.docx 探す字 [前後の行数]
+//! cargo run --release -p paper --example line_probe -- 元.docx 探す字 [前後の行数]
 //! ```
 //!
 //! 「探す字」を含む最初の行の前後を、y(mm)・x(mm)・セル番号(表番号, 行, 列。
 //! 中の表は `n` 付き)・字で出します。改ページの位置(`breaks`)も先頭に出します
 fn main() -> Result<(), String> {
     let mut a = std::env::args().skip(1);
-    let moto = a.next().ok_or("使い方: gyou_probe <docx> <探す字> [前後の行数]")?;
+    let moto = a.next().ok_or("使い方: line_probe <docx> <探す字> [前後の行数]")?;
     let key = a.next().unwrap_or_default();
     let n: usize = a.next().and_then(|v| v.parse().ok()).unwrap_or(60);
     let f = std::fs::File::open(&moto).map_err(|e| e.to_string())?;

@@ -1,5 +1,5 @@
 //! 実機で見くらべるための xlsx を作る。
-//!     cargo run -p paper --example zukei_xlsx -- /path/to/out.xlsx
+//!     cargo run -p paper --example shapes_xlsx -- /path/to/out.xlsx
 fn main() {
     let to = std::env::args().nth(1).expect("出す先");
     let mut b = book::Book::new();

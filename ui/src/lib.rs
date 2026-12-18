@@ -115,7 +115,7 @@ macro_rules! tf {
 /// **`text` と印を付ける**のも同じ理由の続きで、字下げだけの塊は
 /// doc-test として組み立てられ、`…` が読めずに落ちる(2026-08-10)。
 ///
-/// 鍵の取り出し(ui/gen_i18n.py と lang/tests/i18n_soroi.rs)は
+/// 鍵の取り出し(ui/gen_i18n.py と lang/tests/i18n_consistency.rs)は
 /// `ui::t!`・`ui::tf!` と並べてこの形も見る。**片方だけ直すと門番が
 /// 「使われていない訳」と言い出す** — 走査を足すときは必ず両方。
 #[macro_export]

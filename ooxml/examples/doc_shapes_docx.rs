@@ -1,5 +1,5 @@
 //! 図形の入った docx を書く(実物で確かめるため)。
-//!     cargo run -p ooxml --example doc_zukei_docx -- out.docx
+//!     cargo run -p ooxml --example doc_shapes_docx -- out.docx
 fn main() {
     let to = std::env::args().nth(1).expect("出す先");
     let mut doc = kumihan::adoc::parse("= 図形の入った文書\n\n本文です。\n").expect("読めない");

@@ -98,16 +98,16 @@ def keys_from(path):
     src = strip_tests(src)
     # `face` は `ui` に依存しない(絵を描かない層)ので、`lang::i18n::tr(…)` と
     # 直に呼ぶ。前置きを揃えてから走査する — 揃えないと face の札が
-    # 見えないままになる。**lang/tests/i18n_soroi.rs の走査と揃えること**
+    # 見えないままになる。**lang/tests/i18n_consistency.rs の走査と揃えること**
     # **`trf` を先に**(`tr(` を先に直すと `trf(` は素通りする)
     src = src.replace("lang::i18n::trf(", "ui::tf!(")
     src = src.replace("lang::i18n::tr(", "ui::t!(")
     out = []
     # `ui::item!("…")` は一覧の項の鍵(訳すのは見出しだけ)。t!/tf! と同じ鍵。
-    # **lang/tests/i18n_soroi.rs の走査と揃えること** — 片方だけ知っていると、
+    # **lang/tests/i18n_consistency.rs の走査と揃えること** — 片方だけ知っていると、
     # 生きている訳を「使われていない」と数えて消せと言い出す(2026-08-10 の一敗)
     # `crate::t!` は ui クレート自身の中の書き方(自分を ui:: と呼べない)。
-    # lang/tests/i18n_soroi.rs の走査と揃えること(あちらは置き換えで実装)
+    # lang/tests/i18n_consistency.rs の走査と揃えること(あちらは置き換えで実装)
     for m in re.finditer(r"(?:ui|crate)::(?:tf?|item)!\(\s*", src):
         j = m.end()
         if j < len(src) and src[j] == '"':

@@ -73,7 +73,7 @@ NOTE: 2026-08-26 に手順を見直しました。機械に取りこぼしが3�
 . `tools/flip_i18n.py --go` でコードの鍵を書き替え、gen_lang で
   15 言語(ja を含む)を再生成
 . **`lang/tests/` の 26 か所を手で始末する。** 機械は数えて言うだけです。
-  `chuunyuu.rs` の「開く」は本物の鍵なので裏返す。`i18n_soroi.rs` の
+  `injection.rs` の「開く」は本物の鍵なので裏返す。`i18n_consistency.rs` の
   「上の句」「試験だけの句」などは**走査の試験のための作り物の字**で、
   裏返すと試験そのものが壊れる — 触らない
 . **assert の書き替え。** 表の完全一致分は mapping で機械置換。
@@ -89,7 +89,7 @@ NOTE: 2026-08-26 に手順を見直しました。機械に取りこぼしが3�
 `ui/gen_i18n.py`・`ui/gen_lang.py`・`tools/i18n_edit.py`・
 `tools/i18n_remap.py`・`tools/i18n_same_word_check.py`・
 `tools/t_table_check.py`・`tools/status_translation_check.py`・
-`lang/tests/i18n_soroi.rs`
+`lang/tests/i18n_consistency.rs`
 
 `face/src/ribbon.rs` のラベルを読む道具::
 `tools/command_docs.py`・`tools/api_coverage.py`・`tools/api_menu_check.py`・
@@ -133,7 +133,7 @@ ja ロケール+材料の訳から生成する(gen_ribbon.py / gen_lang.py は
 == 注意
 
 * 段ごとに `cargo test --workspace` と i18n の見張り
-  (i18n_soroi・ribbon_locale_check・i18n_same_word_check)を緑にしてから
+  (i18n_consistency・ribbon_locale_check・i18n_same_word_check)を緑にしてから
   コミット
 * 実機の文言確認は隔離画面で(:0 で押さない — tools/writer_sweep.py の頭)
 * マクロの「リボン = {"ラベル": …}」の日本語キーは**利用者の書く物**なので

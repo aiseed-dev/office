@@ -1,6 +1,6 @@
 //! **Mac で字が描かれるかを確かめる小さな窓**(2026-09-10)。
 //!
-//!     cargo run --release -p officework --example moji
+//!     cargo run --release -p officework --example glyph_check
 //!
 //! 6 秒で自分から終わります。標準エラーに、機械の書体の数と、5 つの書体名が
 //! どの書体に決まったかを出します。alpha.2 で字が一つも出なかったとき、

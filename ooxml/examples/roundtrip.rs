@@ -1,6 +1,6 @@
 //! K3 の実物検証: 実在の docx を読み、紙面に組み、docx として書き戻す。
 //!
-//!   cargo run -p ooxml --example kanki -- 入力.docx 出力.docx [紙面.pdf]
+//!   cargo run -p ooxml --example roundtrip -- 入力.docx 出力.docx [紙面.pdf]
 //!
 //! 読めなかったものは必ず標準エラーに出す(黙って落とさない)。
 
@@ -24,7 +24,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (src, dst) = match (a.next(), a.next()) {
         (Some(s), Some(d)) => (s, d),
         _ => {
-            eprintln!("使い方: kanki 入力.docx 出力.docx [紙面.pdf]");
+            eprintln!("使い方: roundtrip 入力.docx 出力.docx [紙面.pdf]");
             std::process::exit(2);
         }
     };

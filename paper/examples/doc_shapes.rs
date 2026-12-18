@@ -1,5 +1,5 @@
 //! 文書に貼り付く図形が紙に出るか。
-//!     cargo run -p paper --example doc_zukei
+//!     cargo run -p paper --example doc_shapes
 fn main() {
     let doc0 = kumihan::adoc::parse("= 図形の入った文書\n\n本文です。図形は本文の上に置きます。\n")
         .expect("読めない");
@@ -23,8 +23,8 @@ fn main() {
         hako("rightArrow", "9BBB59", "6E8B3D", 25.0, 120.0, 0.0, None, false),
         hako("diamond", "8064A2", "403152", 80.0, 120.0, 20.0, None, false),
     ];
-    let f = std::fs::File::create("test/out/doc_zukei.pdf").expect("作れない");
+    let f = std::fs::File::create("test/out/doc_shapes.pdf").expect("作れない");
     let _ = std::fs::create_dir_all("test/out");
     paper::doc_to_pdf(&doc, None, f).expect("PDF が出ない");
-    println!("test/out/doc_zukei.pdf");
+    println!("test/out/doc_shapes.pdf");
 }
