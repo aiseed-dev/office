@@ -115,6 +115,12 @@ jobs:
   core-windows:
     name: cargo test (Windows)
     runs-on: windows-latest
+    # polars を入れた後(c43ea58d)、組む段で 1 時間を超えて止まりました
+    # (2026-12-18、出力なし)。debug の情報を行の表だけにして、Linux と揃えます。
+    # 止まったときに 6 時間待たないよう、上限も付けます
+    timeout-minutes: 90
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
