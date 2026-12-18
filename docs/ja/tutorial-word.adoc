@@ -1,4 +1,4 @@
-= 実例で覚える — Python で Word 文書を作る
+= 実例で覚える: Python で Word 文書を作る
 
 _元は英語版(link:../en/tutorial-word.adoc[tutorial-word.adoc])です。こちらは日本語訳です。_
 
