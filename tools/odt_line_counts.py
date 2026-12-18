@@ -25,7 +25,7 @@ against LibreOffice's PDF (`compare` of tools/ms_compare.py).
   NAME (the first 40 each) instead of only counting.
 
 The differences are all kinds `compare` knows (line missing, y, x, letter x,
-colour ...), as in the rounds of docs/design/odf-bunseki.ja.adoc.
+colour ...), as in the rounds of docs/design/odf-analysis.ja.adoc.
 """
 import argparse
 import glob

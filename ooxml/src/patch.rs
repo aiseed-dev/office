@@ -1,4 +1,4 @@
-//! **Filling a Word template in place** (docs/design/sashikomi.ja.adoc).
+//! **Filling a Word template in place** (docs/design/template-merge.ja.adoc).
 //!
 //! A template made in Word holds more than the model reads back, so the
 //! filled document is not written again from the model. In the body, the

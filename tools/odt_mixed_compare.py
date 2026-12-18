@@ -12,7 +12,7 @@ LibreOffice (`tools/lo_pdf.py`, its own profile) and one with officework
 Needs `pdftotext` and the font Noto Serif CJK JP.
 
 Why this exists: the line breaking of ODF follows LibreOffice
-(docs/design/odf-bunseki.ja.adoc). `tools/odt_kinsoku_compare.py` tests the
+(docs/design/odf-analysis.ja.adoc). `tools/odt_kinsoku_compare.py` tests the
 kinsoku lists with Japanese text only; this one tests what happens next to
 Latin letters, digits and signs: the space between Japanese and Latin text
 (`style:text-autospace`) and the break after a hyphen.

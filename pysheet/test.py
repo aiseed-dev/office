@@ -584,7 +584,7 @@ with tempfile.TemporaryDirectory() as td:
         check("macroEnabled" not in z.read("[Content_Types].xml").decode(), "xlsx got the macro-enabled type")
 print("vba kept for xlsm: ok")
 
-# --- A `table::` table in a text document (docs/design/ookii-hyou.ja.adoc, step 9) ------------
+# --- A `table::` table in a text document (docs/design/large-table.ja.adoc, step 9) ------------
 # The Parquet file is made by saving a large-table sheet; the document names it and opens with
 # its rows. Saving as adoc writes the line only, and a long paragraph or table warns.
 import warnings

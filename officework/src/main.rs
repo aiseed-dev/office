@@ -131,7 +131,7 @@ fn table_by_name(p: &std::path::Path, xlsx_view_only: bool) -> bool {
         .map(|n| ui::folder::kind_of(&n.to_string_lossy()))
         .is_some_and(|k| k.is_sheet());
     // By default an xlsx opens on the spreadsheet screen for editing
-    // (docs/design/sashikomi.ja.adoc, "画面"). `xlsx_view_only = "1"` in
+    // (docs/design/template-merge.ja.adoc, "画面"). `xlsx_view_only = "1"` in
     // settings.toml opens it on the document screen, as the pages it prints
     let xlsx = p
         .extension()

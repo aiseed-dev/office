@@ -3207,7 +3207,7 @@ pub fn doc_pages(doc: &kumihan::Document, theme: Option<&kumihan::theme::Theme>)
 ///
 /// The document screen keeps one of these from its last layout and makes its
 /// pages from it with [`page_leaves`], so the screen shows the same pages the
-/// PDF prints (docs/design/hyouji-e.ja.adoc). The faces are shared or moved,
+/// PDF prints (docs/design/display-as-picture.ja.adoc). The faces are shared or moved,
 /// not copied: a layout runs on every keystroke
 #[derive(Clone, Default)]
 pub struct PageSource {

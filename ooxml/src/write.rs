@@ -3709,7 +3709,7 @@ fn is_vba_part(name: &str) -> bool {
 }
 
 /// The notes for what the model holds and the docx has no element for. The audit that
-/// lists every field of the model against the writer is in `docs/design/odf-bunseki.ja.adoc`
+/// lists every field of the model against the writer is in `docs/design/odf-analysis.ja.adoc`
 fn unwritten_notes(doc: &Document) -> Vec<String> {
     let mut notes = Vec::new();
     if !doc.macro_parts.is_empty() && !book::macros::keep_vba() {

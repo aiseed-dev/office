@@ -1,4 +1,4 @@
-//! **A large table kept in a Parquet file** (docs/design/ookii-hyou.ja.adoc,
+//! **A large table kept in a Parquet file** (docs/design/large-table.ja.adoc,
 //! step 3, 2026-12-17).
 //!
 //! [`write`] puts a [`DataTable`] into a Parquet file; [`read`] makes one from

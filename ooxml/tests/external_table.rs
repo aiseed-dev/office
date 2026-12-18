@@ -1,5 +1,5 @@
 //! A text document with a `table::` line (a table kept in another file, step 9 of
-//! docs/design/ookii-hyou.ja.adoc) is written as docx without a table that has no rows.
+//! docs/design/large-table.ja.adoc) is written as docx without a table that has no rows.
 
 #[test]
 fn a_document_with_a_table_macro_line_is_written_as_docx() {

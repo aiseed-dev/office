@@ -4,7 +4,7 @@
 //! a document. It is used only when the user chose "web" for where pictures are loaded from
 //! (`kumihan::adoc::ImageFrom::Web`); the engine itself has no network code.
 //!
-//! The rules (the design record is docs/design/anzen.ja.adoc, decision 6):
+//! The rules (the design record is docs/design/safety.ja.adoc, decision 6):
 //!
 //! * only the schemes `http` and `https`; no user name in the address
 //! * at most [`MAX_REDIRECTS`] redirects, each one followed here (not by the HTTP library) so

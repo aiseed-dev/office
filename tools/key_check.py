@@ -2,7 +2,7 @@
 """Press keyboard shortcuts in the running app and check that they work.
 
 Until now there was no test that caught a shortcut which only looked wired up
-(design/sugata.ja.md). The key bindings live in ui while the handlers live in
+(design/appearance.ja.md). The key bindings live in ui while the handlers live in
 each app, so you can add a `KeyBinding`, forget `on_action`, and neither the
 unit tests nor wiring_tests will say anything. On 2026-08-10 seven shortcuts
 were added, all seven were missing their handlers, and they were almost

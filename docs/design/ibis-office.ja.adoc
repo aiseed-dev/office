@@ -41,7 +41,7 @@
 * ibis は Mac の Office に合わせています。コードの注記に「Excel for Mac」「Word for Mac」が
   約 50 行あり、Windows の Office は 2 行です。正解の PDF も Mac の Office で作っています。
 * officework は、Windows 11 の Word・Excel(Microsoft 365、16.0.20430)に合わせています
-  (winvm-tsukiawase.ja.adoc)。日本の役所や会社の文書は、多くが Windows で作られます。
+  (winvm-comparison.ja.adoc)。日本の役所や会社の文書は、多くが Windows で作られます。
 
 同じことについての値は、次のとおりです。ibis のファイルの場所は、リポジトリの `crates/` からのパスで書きます。
 
@@ -151,13 +151,13 @@
 == ibis の方が進んでいる所
 
 * pptx を開いて、編集して、保存できます。
-* 表計算の表の見出しのセルに、フィルターのボタン(▼)を出します(collabora-gamen.ja.adoc にも
+* 表計算の表の見出しのセルに、フィルターのボタン(▼)を出します(collabora-screens.ja.adoc にも
   書いた違いです)。
 * ステータスバーに、選んだセルの平均・データの個数・合計を出します。
 * 開く速さと PDF にする速さを測って公開しています(Mac の M2 Pro。150 ページの docx を
   0.45 秒で開くなど)。officework は、同じ文書での速さを測っていません。
 * 和文と英字・数字の間の空きを、行末では取り除きます。officework は行末の空きも行の長さに
-  数えるので、Word より 1 字早く折れることがあります(winvm-tsukiawase.ja.adoc の
+  数えるので、Word より 1 字早く折れることがあります(winvm-comparison.ja.adoc の
   「残っていること」)。
 
 == officework にあって ibis に無いもの

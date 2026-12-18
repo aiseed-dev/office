@@ -1,4 +1,4 @@
-//! **An .adoc beside its pages** (docs/design/hyouji-e.ja.adoc, step 6).
+//! **An .adoc beside its pages** (docs/design/display-as-picture.ja.adoc, step 6).
 //!
 //! The text of an .adoc is what the author writes, so it is edited as it
 //! is: the left side is the writer's own editing surface holding the file's
@@ -334,7 +334,7 @@ pub(crate) struct Job {
 }
 
 /// **A template made in Word or Excel that an .adoc of data names**
-/// (`:template: 送付状.docx`; docs/design/sashikomi.ja.adoc). The text is the
+/// (`:template: 送付状.docx`; docs/design/template-merge.ja.adoc). The text is the
 /// data: its tables of names and values fill the template, and the pages
 /// show the filled template
 pub(crate) struct Fill {
@@ -701,7 +701,7 @@ impl Writer {
     }
 
     /// **A workbook shown as the pages it prints** (docs/design/
-    /// sashikomi.ja.adoc, "画面"): an xlsx opens to be looked at, not edited.
+    /// template-merge.ja.adoc, "画面"): an xlsx opens to be looked at, not edited.
     /// The pages are laid out as its PDF is, once, and shown as pictures
     pub(crate) fn open_book_pages(&mut self, p: &std::path::Path, bytes: Vec<u8>) {
         let pages = read_book(p, bytes).and_then(|(mut b, _)| {

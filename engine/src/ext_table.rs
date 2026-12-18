@@ -1,5 +1,5 @@
 //! **Filling the `table::` tables of a text document** (step 9 of
-//! docs/design/ookii-hyou.ja.adoc).
+//! docs/design/large-table.ja.adoc).
 //!
 //! `table::売上.parquet[]` names a table whose rows are in a Parquet file. `adoc::parse` reads
 //! the line only, so the table has no rows. A caller that opens the document for the screen,

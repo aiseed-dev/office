@@ -579,7 +579,7 @@ impl Render for Writer {
                 .border_1().border_color(chrome.page_border));
         }
 
-        // **The page pictures** (docs/design/hyouji-e.ja.adoc). A docx is shown
+        // **The page pictures** (docs/design/display-as-picture.ja.adoc). A docx is shown
         // as the pages the PDF prints; what the page draws itself is skipped
         // below, and the editing marks are drawn over the pictures.
         let pics = self.pictures_ready();

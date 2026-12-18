@@ -2,7 +2,7 @@
 
 この木を直す人(AI を含む)のための冊子です。**いまの真実だけ**を書きます。
 経緯と検討は link:../../SEKKEI.adoc[SEKKEI.adoc] に、書き方の決まりは
-`.claude/skills/manual/SKILL.md` と link:../design/manual-kakikata.ja.adoc[書き方の手引き]にあります。
+`.claude/skills/manual/SKILL.md` と link:../design/manual-writing.ja.adoc[書き方の手引き]にあります。
 
 開発の流れは1本です:
 **決める → 利用者マニュアルの頁に書く(未実装の印)→ 実装 →
@@ -135,19 +135,19 @@ face / ui / ops → エンジン(engine / sheet / ooxml / lang)。
   開いているフォルダーで、ファイルの置き場として使う(サンドボックスに見せる・
   `OFFICEWORK_BINDER`)。`pyproject.toml` の宣言を読む・フォルダーの `.venv` を使う・
   フォルダーを `sys.path` に足す所は、`pyrun::trusted_work_dir()` を使う。
-  信用の一覧は `pyrun::trust` が持つ(`docs/design/anzen.ja.adoc` の決め 1)。
+  信用の一覧は `pyrun::trust` が持つ(`docs/design/safety.ja.adoc` の決め 1)。
   試験では `pyrun::trust::trust_in_memory` を使い、一覧のファイルは書かない
 * **マクロには、専用のソケットを渡す。** アプリが動かすマクロは、`ops::MacroSock` の
   ソケットでアプリと話す。使えるコマンドは `ops::MACRO_VERBS` の一覧にある物だけで、
   対象はマクロを動かしたブックか文書だけになる。ソケットのコマンドを新しく足したときは、
   そのコマンドがそのブックか文書だけを読み書きして、ファイルのパスを取らないなら、
-  一覧に足す。そうでなければ足さない(`docs/design/anzen.ja.adoc` の決め 3)
+  一覧に足す。そうでなければ足さない(`docs/design/safety.ja.adoc` の決め 3)
 * **受け取ったファイルを読む所には、上限を付ける。** zip を開いたら、部品を読む前に
   `sheet::zip_guard`(ooxml の中では `ooxml::zipguard::zip_guard`)を呼ぶ。展開した大きさの
   合計が `book::zipguard::EXPANDED_LIMIT` を超えるファイルを断る。入れ子を再帰で読む所には、
   深さの上限を付ける(数式は `MAX_FORMULA_DEPTH`、odt の XML は `odt::xml::MAX_DEPTH`、
   Markdown は `kumihan::md::MAX_DEPTH`)。ファイルに書いてある回数だけ繰り返す所にも、
-  上限を付ける(`docs/design/anzen.ja.adoc` の「決めが要らない直し」の 8)
+  上限を付ける(`docs/design/safety.ja.adoc` の「決めが要らない直し」の 8)
 * **Parquet のファイルは `pivot::parquet::read` で読む。** polars の `ParquetReader` を、受け取ったファイルに
   直接使わない。polars は、ファイルに書いてある大きさと個数をそのまま信じる。8 バイトの管理情報で
   プロセスが終了し、ページの見出しに書いた大きさのメモリーを取る(2026-12-17 に polars 0.55.2 で
@@ -252,7 +252,7 @@ DISPLAY=:7 VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json \
 |場所 |何があるか
 
 |`docs/ja/` `docs/en/` |利用者マニュアル(仕様の正本)
-|`docs/design/` |検討と経緯(dialog-parameters の台帳・ayumi など)
+|`docs/design/` |検討と経緯(dialog-parameters の台帳・history など)
 |`tools/` |検査と生成の道具(それぞれの頭に使い方)
 |`packaging/` |配布(deb / dmg / setup.exe / Flatpak / アイコン)
 |`flet-office/` |Flet のアプリに置く部品(Python だけのパッケージ。上の「flet-office」)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build and start ONLYOFFICE Desktop Editors with the Japanese line-breaking patches.
 
-The patches in docs/design/euro-office-nihongo/patches change only sdkjs, the
+The patches in docs/design/euro-office-japanese/patches change only sdkjs, the
 editor engine. This script applies them to ONLYOFFICE's sdkjs at the tag of
 the desktop release, builds the word editor, and puts the result into an
 unpacked Linux package (onlyoffice-desktopeditors-x64.tar.xz).
@@ -47,7 +47,7 @@ PKG = ROOT / "vendor/onlyoffice-desktop"
 APP = PKG / "opt/onlyoffice/desktopeditors"
 WORD = APP / "editors/sdkjs/word"
 ORIG = PKG / "orig-sdkjs-word"
-PATCHES = ROOT / "docs/design/euro-office-nihongo/patches"
+PATCHES = ROOT / "docs/design/euro-office-japanese/patches"
 BRANCH = "ja-line-break"
 
 

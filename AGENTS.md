@@ -132,7 +132,7 @@ Word のヘルプが使う言葉を選びます。
 エージェントのパネル、AI の宛先の設定、AI のふりがな、AI の校正は、アプリから外します。
 外の AI は、Python の officework とアプリのソケットでアプリを操作します。
 ふりがなと校正を AI にさせる機能は、flet-office で作るアプリの側に作ります。
-経緯と外す物の一覧は、`docs/design/anzen.ja.adoc` の「決め 7」にあります。
+経緯と外す物の一覧は、`docs/design/safety.ja.adoc` の「決め 7」にあります。
 
 - 第一の目標は、ODF(odt と ods)の対応です(2026-10-02 発注者)。LibreOffice の
   ソースと試験を読んで Rust に写し、LibreOffice と同じに表示・印刷します。

@@ -236,7 +236,7 @@ pub fn fill_in(form: &Book, data_book: &Book, dir: Option<&std::path::Path>) -> 
     fill_choices(form, data_book, dir).0
 }
 
-/// **Values put in by cell** (docs/design/sashikomi.ja.adoc): a template
+/// **Values put in by cell** (docs/design/template-merge.ja.adoc): a template
 /// made in Excel needs no marks. An item of a two-column table of the data
 /// named with an address (`B5`, `履歴書!D9`) or with a defined name of the
 /// form (`氏名`, ECMA-376 Part 1 18.2.5) puts its value in that cell, which
@@ -865,7 +865,7 @@ mod tests {
     use super::*;
 
     /// **An Excel template takes values by address and by defined name**
-    /// (docs/design/sashikomi.ja.adoc): an item of a two-column table named
+    /// (docs/design/template-merge.ja.adoc): an item of a two-column table named
     /// `B5`, `履歴書!D9` or a defined name puts its value in that cell, which
     /// keeps its format; the value goes in as the data holds it (a number
     /// as a number), and an item that is neither is left for the marks

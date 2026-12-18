@@ -18,7 +18,7 @@ documents comes first.
 LibreOffice's PDFs are made once and kept (`--redo-lo` makes them again);
 ours are made every time, since the point is to run this after a fix. The
 PDFs depend on the LibreOffice version, which `lo_pdf.py` prints at its start.
-`docs/design/odf-bunseki.ja.adoc` has what the first rounds found.
+`docs/design/odf-analysis.ja.adoc` has what the first rounds found.
 
 Kinds of difference that are a matter of faces and not of the document (the
 weight and the kind of a Japanese face) are left out of the summary, since

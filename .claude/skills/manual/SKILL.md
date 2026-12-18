@@ -7,7 +7,7 @@ description: マニュアル(docs/ の手引き・docs/ja/commands/ のコマン
 
 管理するのは**利用者向けの冊子の日本語と英語の対**だけ
 (docs/ja/ と docs/en/)。英語版が原本、日本語版が訳です。
-文体・構成の型・例の作法は docs/design/manual-kakikata.ja.adoc
+文体・構成の型・例の作法は docs/design/manual-writing.ja.adoc
 (書き方の手引き)にある — 新しい頁や冊子を書く前に読む。
 
 **仕様はマニュアルだけに書きます。** 実装は

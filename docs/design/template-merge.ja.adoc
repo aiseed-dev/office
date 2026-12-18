@@ -1,4 +1,4 @@
-= Word と Excel のテンプレートへの差し込み(sashikomi)
+= Word と Excel のテンプレートへの差し込み(template-merge)
 
 作る側の資料です。検討と決めたことを書きます。作った後の「いまの真実」は
 link:../dev/README.ja.adoc[開発者マニュアル]と利用者向けの手引きに移します。

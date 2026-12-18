@@ -597,7 +597,7 @@ impl PyDoc {
         let mut g = lock(&self.inner)?;
         // **`.adoc` は本文をそのまま字で**(2026-09-04)。docx から開いた物も
         // adoc で保存できる(蒸留の出口の1つ)。git で差分を読める大きさを超える物は、
-        // 書いたうえで警告する(docs/design/ookii-hyou.ja.adoc)
+        // 書いたうえで警告する(docs/design/large-table.ja.adoc)
         if is_adoc(path) {
             let (text, notes) = kumihan::adoc::write_with_notes(&g.doc);
             drop(g);

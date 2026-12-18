@@ -11,7 +11,7 @@ Euro-Office(github.com/Euro-Office)に issue を出すための下調べです
   Euro-Office には配布用の版が無いためです。比べる相手は LibreOffice 24.2 です。
 * 同じ所が Euro-Office にもあるかは、コードで確かめました。
   sdkjs は c06027b、web-apps は 91f0f979、core は main の 25ea5148 です。
-* 試した文書は `euro-office-nihongo/` にあります。`make_files.py` で作り直せます。
+* 試した文書は `euro-office-japanese/` にあります。`make_files.py` で作り直せます。
 * Word と Excel の結果は、この機械に無いので見ていません。
   「Word では」「Excel では」と書いた所は、出す前に Mac で確かめます。
 
@@ -62,7 +62,7 @@ x2t で docx から内部の形式を通して docx に戻して確かめまし�
 === 直したもの(2026-10-06)
 
 行の折り返しが一番困ると発注者から聞いたので(2026-10-06)、sdkjs を直しました。
-直しは `euro-office-nihongo/patches/` に 3 つのパッチとして置きました。
+直しは `euro-office-japanese/patches/` に 3 つのパッチとして置きました。
 vendor/sdkjs のブランチ `ja-line-break` にも同じコミットがあります。
 
 . 仮名の間で行を折れるようにしました。ONLYOFFICE に出ている PR(sdkjs#4885)と同じ直しです。
@@ -221,7 +221,7 @@ AGPL-3.0 の LICENSE と NOTICE を入れました。手を入れた実行ファ
 === 直したもの(2026-10-06)
 
 表のセルの縦書き(`tbRl`)と、図形の縦書き(`eaVert`)で、日本語の字を立てるようにしました。
-4 つ目のパッチです(`euro-office-nihongo/patches/0004-…`)。
+4 つ目のパッチです(`euro-office-japanese/patches/0004-…`)。
 
 * Word は、日本語の縦書きを `tbRl` と書きます(Microsoft の注 MS-OE376 2.18.100 と、
   Microsoft の回答。`tbRlV` は別の用途に使われています)。
@@ -254,7 +254,7 @@ AGPL-3.0 の LICENSE と NOTICE を入れました。手を入れた実行ファ
   `[$-411]` の無い `aaa` は、ブックの言語に従います(英語なら Tue)。
 === 直したもの:和暦(2026-10-08)
 
-5 つ目のパッチです(`euro-office-nihongo/patches/0005-…`、発注者「和暦と曜日から順番に直して」)。
+5 つ目のパッチです(`euro-office-japanese/patches/0005-…`、発注者「和暦と曜日から順番に直して」)。
 
 * 規約で確かめました。ECMA-376 Part 1 の 18.8.31(numFmts)の「International Considerations」に、
   ja-jp での `g`(元号の頭文字)・`gg`(元号の 1 字目)・`ggg`(元号)・`e`(元号の年)・
@@ -377,7 +377,7 @@ Mac の Excel 16.113.4 に印刷させて確かめました(`~/Documents/officew
 
 === 直したもの:日本語の関数(2026-10-08)
 
-6 つ目のパッチです(`euro-office-nihongo/patches/0006-…`)。
+6 つ目のパッチです(`euro-office-japanese/patches/0006-…`)。
 
 * ASC(18.17.7.11)と JIS(18.17.7.187):規約の例は ASC("エクセル") = ｴｸｾﾙ、JIS("ｴｸｾﾙ") = エクセル です。
   全角の英数字・記号・スペース・片仮名を半角にし、その逆をします。濁点の付いた字は、全角の 1 字と半角の 2 字で変わります。

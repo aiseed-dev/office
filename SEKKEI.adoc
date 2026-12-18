@@ -118,7 +118,7 @@ ____
 
 * *エンジン*(`pip install officework`)が主役 — xlsx / docx を書式ごと壊さずに読み書きし、openpyxl・python-docx・xlwings の書き味を継ぐ(0.2.0 の「三つの顔」がこの線)
 * *writer と calc は、自動化の結果を見ながら整える面* — 人が確かめ、手で仕上げ、起動中のブックを Python から直に操る相手にもなる(ops の言葉は Python もアプリも同じ意味で使う)
-* ayumi の目標「移行の壁を消す」との関係: 壁の最大の物は VBA と手作業の帳票運用で、その置き換えの答えが Python 自動化。だから「ブックはコードを運ばない・コードは .py」も、この目的の形そのもの
+* history の目標「移行の壁を消す」との関係: 壁の最大の物は VBA と手作業の帳票運用で、その置き換えの答えが Python 自動化。だから「ブックはコードを運ばない・コードは .py」も、この目的の形そのもの
 
 *第二: Office から Python を利用する*(Office → Python)。
 セルの式が plugins の Python 関数を呼び(`=倍(A1)`、2次元はスピル)、パネルの `@名前` が手続きを回し、グラフ・ピボットのボタンの裏で matplotlib・polars が働く — Python in Calc の側。
@@ -395,9 +395,9 @@ MPL-2.0 / Apache-2.0 / MIT / LGPL からは片道で取り込める。
 |link:docs/design/calc.ja.adoc[docs/design/calc.ja.adoc] |calc: 5つの直し・本家ガイド突き合わせ(台帳の使い方)・calc/src の部屋割り
 |link:docs/design/writer.ja.adoc[docs/design/writer.ja.adoc] |writer: 編集モデル(run)・挿入系・変更履歴・HTML・灰色ゼロ・保護
 |link:docs/design/python.ja.adoc[docs/design/python.ja.adoc] |Python: ブックはコードを運ばない(2026-08-09)・plugins と UDF・officework 連携(部屋の中に経緯ごと残る)
-|link:docs/design/nihongo.ja.adoc[docs/design/nihongo.ja.adoc] |日本語: なぜ作るか・校正・辞書・K4(縦書き/ルビ/均等割付)・右横書き
-|link:docs/design/sugata.ja.adoc[docs/design/sugata.ja.adoc] |姿(UI): リボン・画面の組み立て・テーマ色・設定・罫線の直交モデル
-|link:docs/design/ayumi.ja.adoc[docs/design/ayumi.ja.adoc] |歩みと商い: 目標・里程標・名前と免許・製品名・配布・e-shop・同類との距離
+|link:docs/design/japanese.ja.adoc[docs/design/japanese.ja.adoc] |日本語: なぜ作るか・校正・辞書・K4(縦書き/ルビ/均等割付)・右横書き
+|link:docs/design/appearance.ja.adoc[docs/design/appearance.ja.adoc] |姿(UI): リボン・画面の組み立て・テーマ色・設定・罫線の直交モデル
+|link:docs/design/history.ja.adoc[docs/design/history.ja.adoc] |歩みと商い: 目標・里程標・名前と免許・製品名・配布・e-shop・同類との距離
 |link:docs/design/pyoffice.ja.adoc[docs/design/pyoffice.ja.adoc] |pyoffice: genoffice に officework エンジンを載せる(読み・計算まで。書きはやらない)
 |link:docs/design/builder.ja.adoc[docs/design/builder.ja.adoc] |builder(4本目): セルの模型で Web/アプリ — *作らないと改めた(2026-08-13)。Web は用紙の選択へ*
 |===
@@ -8191,7 +8191,7 @@ Word と Excel に合わせるのは、ファイルの読み書きと印刷(docx
 
 順番の決めです。受け取った docx と xlsx を開いたとき、画面の見え方と印刷(PDF)が、相手の手元の Word と Excel と同じであること。これが他の何より先です。発注者「これだと素人でもチェックできる」。同じファイルを Word と officework で開いて並べれば、専門の知識が無くても合っているかが分かる、という目標の立て方です。画面の作り(リボンやダイアログ)は Euro-Office に合わせたままで、新しい機能を足す前に、この一致を上げます。
 
-*基準:* 役所の様式 288 枚(docx)と xlsx の集めで、Word・Excel の PDF と頁数・行の位置・字送りを比べる(SEKKEI 続き30、docs/design/excel-tsukiawase.ja.adoc)。頁数の一致は 2026-09-19 で 246 / 288。
+*基準:* 役所の様式 288 枚(docx)と xlsx の集めで、Word・Excel の PDF と頁数・行の位置・字送りを比べる(SEKKEI 続き30、docs/design/excel-comparison.ja.adoc)。頁数の一致は 2026-09-19 で 246 / 288。
 
 *表示も同じにする*とは、画面の行の折れ方・行送り・表の列幅が印刷と同じで、印刷が Word と同じなら画面も同じ、ということです。画面は kumihan の同じレイアウトで描いているので、印刷を合わせれば画面も合います。画面だけがずれる所(描画の書体・ズーム)は別に見ます。
 
@@ -8594,7 +8594,7 @@ Word と Excel に合わせるのは、ファイルの読み書きと印刷(docx
 
 == 渡し物: AI 革命は下から(2026-09-20 発注者「この点をまとめて。作業は website の新しく作る Opus にさせましょう」)
 
-2026-09-19〜20 の主張 13〜17 と例を、docs/design/ai-kakumei-shita-kara.ja.adoc に 1 枚でまとめた。Web サイト(連載)に足す章は、Web サイト用の Opus のセッションが書く。まとめの末尾に、書き方・確かめる物・触らない物を書いた。
+2026-09-19〜20 の主張 13〜17 と例を、docs/design/ai-revolution-from-below.ja.adoc に 1 枚でまとめた。Web サイト(連載)に足す章は、Web サイト用の Opus のセッションが書く。まとめの末尾に、書き方・確かめる物・触らない物を書いた。
 
 発注者(同日)「Claude がここまで進化したということは、officework を開発するだけの能力を持ったということでは」(Anthropic の 2026-09-16 の発表: Cowork とチャットの統合、Claude Docs・Slides・Design)。17 番目の主張の証拠に足した。officework との対は、中心が持つ形(Claude Docs)と自分の側で持つ形(officework)、新しい文書を作る物と受け取った様式を同じに開いて返す物。officework そのものが「能力を持った」の証拠。
 
@@ -8622,7 +8622,7 @@ Word と Excel に合わせるのは、ファイルの読み書きと印刷(docx
 
 発注者(同日)「Windows を消した Debian の上で…、どこでも動作するから、こういうのは必要ないでしょう」。「なぜ作ったか」の最後の段落を消した(紹介ページ、README 日本語・英語)。officework は Mac・Windows・Linux で動くので、Debian の話は理由に入れない。手元で開いて確かめた。
 
-発注者(同日)「Microsoft のテンプレートを見本にしない、これはおかしい。テンプレートが使えるというのは大きい」。指示(docs/design/mihon-hokoku-shiji.ja.adoc)を直した。紹介ページの対は 3 種類: 1 つ目は Word のテンプレート(写真の無い物、窓ごと写す、添え書き、ファイルは置かない。Microsoft の permissions の決まりの中で)、2 つ目は絵の入った自分の文書、3 つ目は役所の様式。docs/sns.ja.adoc の決め 3 も「1 つだけ」から「大きな売りなので、この形で出す」に直した。
+発注者(同日)「Microsoft のテンプレートを見本にしない、これはおかしい。テンプレートが使えるというのは大きい」。指示(docs/design/sample-report-instructions.ja.adoc)を直した。紹介ページの対は 3 種類: 1 つ目は Word のテンプレート(写真の無い物、窓ごと写す、添え書き、ファイルは置かない。Microsoft の permissions の決まりの中で)、2 つ目は絵の入った自分の文書、3 つ目は役所の様式。docs/sns.ja.adoc の決め 3 も「1 つだけ」から「大きな売りなので、この形で出す」に直した。
 
 発注者(同日)「写しは宣伝に使ってよい。これは、逆利用ですが、大丈夫ですか」。確かめた: Microsoft の permissions は広告・Web での写しを許し、競合や比較を禁じる文は無い(条件: 悪く言わない、推薦を匂わせない、添え書き、手を加えない、切り出さない、第三者の物なし)。Word の側の写しはこの中。aiseed office の側の写しは Microsoft のテンプレートの再現で、決まりの外(書面の同意が要る)。指示に 3 つ足した: 表と字だけの物を選ぶ、Microsoft に書面で同意を求める(返事まで載せない)、添え書きと言い方は決まりのとおり。判断は発注者。
 
@@ -8640,7 +8640,7 @@ Word と Excel に合わせるのは、ファイルの読み書きと印刷(docx
 
 発注者「日本向けには、Microsoft のテンプレートが使えること、官庁の文書の編集でも使えること。この二つをアピールすべきです」。
 
-*やったこと:* 紹介ページと README(日本語・英語)の「持つようにする機能」に 2 項目を足した(Microsoft のテンプレートがそのまま使える、官庁の文書をそのまま編集できる)。指示(docs/design/mihon-hokoku-shiji.ja.adoc)の対を、1 つ目 Word のテンプレート、2 つ目 官庁の文書(国の省庁の、誰でも名前を知っている様式。物品借用願のようなマイナーな物は使わない)、3 つ目 事業のご報告(一致していれば)にした。官庁の様式は公開の物なので docx のダウンロードも置く。docs/sns.ja.adoc の相手の表(日本の中小企業と顧問)にも、訴える 2 つを書いた。紹介ページは手元で開いて確かめた。
+*やったこと:* 紹介ページと README(日本語・英語)の「持つようにする機能」に 2 項目を足した(Microsoft のテンプレートがそのまま使える、官庁の文書をそのまま編集できる)。指示(docs/design/sample-report-instructions.ja.adoc)の対を、1 つ目 Word のテンプレート、2 つ目 官庁の文書(国の省庁の、誰でも名前を知っている様式。物品借用願のようなマイナーな物は使わない)、3 つ目 事業のご報告(一致していれば)にした。官庁の様式は公開の物なので docx のダウンロードも置く。docs/sns.ja.adoc の相手の表(日本の中小企業と顧問)にも、訴える 2 つを書いた。紹介ページは手元で開いて確かめた。
 
 発注者(同日)「3 つ目は事業のご報告、これは Claude が作った物にしろ。特に、adoc 形式を読んで綺麗に印刷できるようにしろ。adoc 形式でないと git が有効に使えない」。指示の 3 つ目を、Claude が AsciiDoc で書いた原稿(事業のご報告.adoc と .tmpl.adoc)にし、見せ方を「左に adoc の原稿、右に aiseed office で刷った紙」にした。adoc の読み込みと組版で足りない物を直すのがこの項目の本体(仕様は docs/ja/genkou-manual.adoc)。紹介ページと README(日本語・英語)の「持つようにする機能」に「原稿は文字(AsciiDoc)で持てる。git で差分が取れ、見た目はテンプレートに分かれ、docx と PDF に書き出せる」を足した。紹介ページは、ブラウザのパネルが隠れていて画面を撮れなかった。サーバーにエラーは無く、足したのは同じ一覧の 1 項目。
 
@@ -8685,7 +8685,7 @@ Word と Excel に合わせるのは、ファイルの読み書きと印刷(docx
 
 発注者(同日)「運用になれば、Claude Pro で大丈夫。必要になれば 1 か月だけ Max にする。エージェントとしては使わないので、定額で十分」。1 枚の「要る物」の AI の利用料を、この言葉で直した。
 
-発注者(同日)「https://aiseed.dev/ai-native-ways/software/ これをどう修正するかの簡単なまとめを作れ」。docs/design/rensai-shusei-matome.ja.adoc に 6 項目でまとめた(表紙で 1 番目、自立編の頭に「AI の PC」の章、各章を AI が実行できる仕様書に、転換編に「AI 革命は下から」、2-05 に adoc の話、書き方)。作業は Web サイト用の Opus のセッション。
+発注者(同日)「https://aiseed.dev/ai-native-ways/software/ これをどう修正するかの簡単なまとめを作れ」。docs/design/series-revision-summary.ja.adoc に 6 項目でまとめた(表紙で 1 番目、自立編の頭に「AI の PC」の章、各章を AI が実行できる仕様書に、転換編に「AI 革命は下から」、2-05 に adoc の話、書き方)。作業は Web サイト用の Opus のセッション。
 
 == 行グリッドの切り上げの境目を測った(2026-09-20)
 
@@ -8993,7 +8993,7 @@ zh-TW が 1 件ありました。
 
 発注者「履歴書作成はこう言う手順でやるのがいいと思いませんか。スキルやプラグインにできませんか。もう履歴書は、サービスとして作るよりも、汎用 AI に作らせた方がいい」「設計書として作成して、実装は Opus Mac に任せたい」。
 
-設計は docs/design/rirekisho-zairyou.ja.adoc。作る物は 3 つ(スキル、貼る手順、変換のスクリプト)。出す形は、決まっている履歴書.sheet.adoc と、新しい職務経歴書.adoc(案)と、手元だけの材料.adoc。Claude の提案 3 つ(伏せる名前を選ぶ、年月を人が確かめる、1 件ずつ人が確かめる)は、発注者の決め待ちとして分けて書いた。
+設計は docs/design/resume-material.ja.adoc。作る物は 3 つ(スキル、貼る手順、変換のスクリプト)。出す形は、決まっている履歴書.sheet.adoc と、新しい職務経歴書.adoc(案)と、手元だけの材料.adoc。Claude の提案 3 つ(伏せる名前を選ぶ、年月を人が確かめる、1 件ずつ人が確かめる)は、発注者の決め待ちとして分けて書いた。
 
 (同日)Opus Mac からの知らせ: 履歴書の材料のスキルは新しいリポジトリ aiai で作る(発注者の決め)。書類ごとの物(様式・スキル)は officework から分けて aiai に移す。aiai は CC BY、officework は PyPI から使う。起業支援(履歴書、Web サイトの作り方、開業の申請書)の置き場にする方向。設計書の置き場の節に書き足した。「足す手順(案)」の 3 つは、まだ発注者の決め待ち。
 
@@ -9007,7 +9007,7 @@ aiseed office を早く出すため、表示は完全に近く、編集は限定
 gpui の画面に GPU の描き手を差し込むのは、差し込む口ができるまで待つ。
 
 変更が大きいので、ブランチ `hyouji-e` で進める。検討、測った速さ、段取りは
-link:docs/design/hyouji-e.ja.adoc[docs/design/hyouji-e.ja.adoc] にある。
+link:docs/design/display-as-picture.ja.adoc[docs/design/display-as-picture.ja.adoc] にある。
 
 == 決め: ODF を先にする(2026-10-02 発注者)
 
@@ -9254,7 +9254,7 @@ Claude が案を出し、発注者が「その案で進めて」と決めまし�
 * writer のコメントの返信と解決。writer のコメントは段落に1つです(2026-08-03 の決め)。docx に返信と解決を書く仕組み(`commentsExtended`)は ECMA-376 ではなく、Microsoft 独自の仕様です。calc には返信と解決がすでにあります。
 * グラフの右パネル。グラフは Python(matplotlib)で描いた絵で、細かい直しは Python のマクロで行います。
 
-いま Euro-Office と違うボタンとメニューの全部は、link:docs/design/euro-office-chigai.ja.adoc[docs/design/euro-office-chigai.ja.adoc] にあります。
+いま Euro-Office と違うボタンとメニューの全部は、link:docs/design/euro-office-differences.ja.adoc[docs/design/euro-office-differences.ja.adoc] にあります。
 
 === 起動したときのホーム画面とフォルダー(2026-12-13 発注者)
 
@@ -9272,7 +9272,7 @@ Claude が案を出し、発注者が「その案で進めて」と決めまし�
 
 == 決め: xlsx と xls も既定で編集できる(2026-12-14 発注者)
 
-2026-09-30 の差し込みの画面の決め(`docs/design/sashikomi.ja.adoc`「画面」)から、xlsx と xls はページの絵で見せるだけで開いていました。
+2026-09-30 の差し込みの画面の決め(`docs/design/template-merge.ja.adoc`「画面」)から、xlsx と xls はページの絵で見せるだけで開いていました。
 docx は 2026-11-25 に、既定で編集できる形に変えています。xlsx は `xlsx_edit = "1"` を書いたときだけ calc で開きました。
 
 発注者は、xlsx と xls も既定で calc で編集できる形で開くと決めました。次の版で行います。
@@ -9689,7 +9689,7 @@ docx を直して保存したとき、うちのデータの形に無い部分が
 
 docx の保存の直しの 4 段目(フィールド)の後、5 段目(コンテンツコントロール)の前に行います。同じファイル(ooxml の読み書きと文書のデータの形)を触るので、1 つずつ順に進めます。
 
-1 回目は 2026-10-31 に済みました。データの形、画面と印刷、編集の規則、数字、残っていることは link:docs/design/henkou-rireki.ja.adoc[設計書]にあります。保存を断るのをやめました。
+1 回目は 2026-10-31 に済みました。データの形、画面と印刷、編集の規則、数字、残っていることは link:docs/design/change-history.ja.adoc[設計書]にあります。保存を断るのをやめました。
 
 2 回目は 2026-11-04 に済みました。承諾・拒否と表示モードは、発注者の決め(2026-11-04。編集の動きは Euro-Office に合わせる)に従い、Euro-Office の動きに合わせました。種類ごとの意味、残したもの(表・行・セル・節の書式の変更の拒否など)は、設計書の「承諾と拒否(2回目)」にあります。
 
@@ -9735,7 +9735,7 @@ ja-office-fixes の表の縦書きの直し(0004)は、表のセルと図形だ�
 
 2026-12-11 に、全体をセキュリティの面から調べました。受け取ったフォルダーを開いて使うと、そのフォルダーの Python が動く場面がありました。「開く=実行しない」が守られていませんでした。
 
-発注者は、次の 4 つを決めました。調べた結果と、決めの中身と、直す順は link:docs/design/anzen.ja.adoc[docs/design/anzen.ja.adoc] にあります。
+発注者は、次の 4 つを決めました。調べた結果と、決めの中身と、直す順は link:docs/design/safety.ja.adoc[docs/design/safety.ja.adoc] にあります。
 
 * フォルダーごとに 1 回、利用者が「信用する」と決めます。決めるまで、そのフォルダーの `pyproject.toml`・`.py`・`.venv` を使いません。文書と表は、今までどおり開いて表示します。開くときに質問は出しません。
 * Python を探す順から、起動した場所の `.venv` を外します。フォルダーの `.venv` は、信用済みのときだけ使います。
@@ -9789,7 +9789,7 @@ officework では `engine/src/layout.rs` の `picture_line` と `picture_text_li
 
 2026-12-17 に、数式が 10 万個続くシートの再計算でアプリが落ちる問題を直しました。発注者の言葉は「大きな表は、データを別に持つべきでしょう」「文書で記号が多い場合も同じですね」「adoc 形式のメリットは git が使えることでしょう」です。
 
-大きい表を Parquet に持つことと、adoc に `table::売上.parquet[]` と書くことは、2026-08-18 と 2026-09-04 に決まっていました。今回は、上限と、外に出す場面を決めました。確かめた数と、作るときの案と、作る順は link:docs/design/ookii-hyou.ja.adoc[docs/design/ookii-hyou.ja.adoc] にあります。
+大きい表を Parquet に持つことと、adoc に `table::売上.parquet[]` と書くことは、2026-08-18 と 2026-09-04 に決まっていました。今回は、上限と、外に出す場面を決めました。確かめた数と、作るときの案と、作る順は link:docs/design/large-table.ja.adoc[docs/design/large-table.ja.adoc] にあります。
 
 * xlsx と ods を開いて、同じ形式で保存する間は、表を外に出しません。外に出すのは、`.sheet.adoc` に保存するときと、利用者がコマンドで選んだときです。セルごとの書式を保つためです。
 * `.sheet.adoc` と `.adoc` に書く表は、200 行を目安にします。行の数で自動に大きな表には変えません。180 行を超えたら警告を出し、セルのまま書きます。大きな表になるのは、利用者が選んだときだけです(同じ日の 2 回目の決め。最初は「超えた表は Parquet に書き、表の形でなければ adoc に保存しない」でした)。

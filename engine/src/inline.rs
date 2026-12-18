@@ -7,7 +7,7 @@
 //! [`Run`] の並びへ直します。
 //!
 //! 突き合わせの表と、本家の約束を普通の言葉で書いたものは
-//! `docs/design/asciidoctor-tsukiawase.ja.adoc` にあります。
+//! `docs/design/asciidoctor-comparison.ja.adoc` にあります。
 //!
 //! # 読むときの順(本家と同じ)
 //!

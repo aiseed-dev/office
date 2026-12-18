@@ -50,7 +50,7 @@ pub fn write(book: &Book) -> String {
 ///
 /// The adoc keeps tables to about 200 rows so that git diffs stay readable. Past this many
 /// rows a save warns once and still writes cells. A sheet becomes a large table only when
-/// the user chooses (docs/design/ookii-hyou.ja.adoc).
+/// the user chooses (docs/design/large-table.ja.adoc).
 pub const WARN_ROWS: u32 = 180;
 
 /// The ordinary sheets (not large tables) that have more than [`WARN_ROWS`] used rows, with

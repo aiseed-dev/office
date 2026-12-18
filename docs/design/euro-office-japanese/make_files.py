@@ -1,7 +1,7 @@
 """Write the small documents that show how Euro-Office (and ONLYOFFICE,
 whose x2t was used to check them) handles Japanese.
 
-    .venv/bin/python docs/design/euro-office-nihongo/make_files.py docs/design/euro-office-nihongo
+    .venv/bin/python docs/design/euro-office-japanese/make_files.py docs/design/euro-office-japanese
 
 The docx files use IPAex Mincho at 10.5pt on a line exactly 40
 full-width characters wide (420pt), so where a line breaks can be read

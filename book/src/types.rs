@@ -326,7 +326,7 @@ pub enum HAlign {
     CenterContinuous,
     /// 均等割付(xlsx の `distributed`)。文字をセルの幅いっぱいに
     /// 散らして並べる。**日本語の帳票では姓名や項目名の幅を揃えるのに使う**
-    /// (nihongo.ja.md の K4)。文書側の `engine::Align::Distribute` と同じ考え
+    /// (japanese.ja.md の K4)。文書側の `engine::Align::Distribute` と同じ考え
     Distribute,
 }
 
@@ -1312,7 +1312,7 @@ pub struct Sheet {
     /// **黙って違う値になる**(#VALUE! か、掛け算の1組だけの合計)。
     /// 古い帳票にはよく入っているので、読めることが乗り換えの条件になる。
     pub cse: std::collections::BTreeMap<Pos, (u32, u32)>,
-    /// **A large table kept in columns** (docs/design/ookii-hyou.ja.adoc).
+    /// **A large table kept in columns** (docs/design/large-table.ja.adoc).
     /// When it is `Some`, the sheet is a large-table sheet: row 0 is the
     /// header, rows 1 and on are the data, and the sheet has no cells.
     /// It is an `Arc` because sheets are cloned (undo); change it through
@@ -1762,7 +1762,7 @@ pub struct SheetShape {
     /// The name the file gives the shape (xlsx `xdr:cNvPr/@name`, the name
     /// Excel shows in its name box). A template made in Excel names its
     /// photo box `写真`, and filling takes it as that field
-    /// (docs/design/sashikomi.ja.adoc)
+    /// (docs/design/template-merge.ja.adoc)
     pub name: Option<String>,
     /// Place in the drawing's stacking order: the position of the anchor in
     /// the drawing part, the first at the bottom (ECMA-376 Part 1 §20.5.2.35:

@@ -12,7 +12,7 @@ ODF の読み書きを作るとき、LibreOffice と並べて Euro-Office core
 
 ここの問題は ods と xlsx の変換の問題なので、出しません(2026-10-06 発注者
 「変換の問題であれば、興味はないので投稿はしない」)。出すのは日本語に関わる問題で、
-調べた記録は `euro-office-nihongo.ja.adoc` にあります。
+調べた記録は `euro-office-japanese.ja.adoc` にあります。
 
 各項目には、どう確かめたかを書きます。
 

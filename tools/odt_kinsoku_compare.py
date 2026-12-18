@@ -12,7 +12,7 @@ characters in each line. The text of both PDFs is the same, so the same line
 lengths mean the same breaks. Needs `pdftotext` and the font Noto Serif CJK JP.
 
 Why this exists: the lists of ODF's kinsoku were copied from LibreOffice's
-`ja_JP.xml` and checked this way (docs/design/odf-bunseki.ja.adoc, 2026-11-03).
+`ja_JP.xml` and checked this way (docs/design/odf-analysis.ja.adoc, 2026-11-03).
 Characters that LibreOffice draws with another glyph (U+2011) and Latin letters
 and digits (the space between them and Japanese text is counted differently at
 the end of a line) are known to differ.

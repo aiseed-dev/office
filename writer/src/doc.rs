@@ -95,7 +95,7 @@ pub(crate) struct Look {
     /// Lay out by the document's own sections, as the PDF does: page 1 on
     /// the first section's paper and pushed by its header, not `pg` (the
     /// last section's). A docx is shown this way so the screen's pages are
-    /// the PDF's (docs/design/hyouji-e.ja.adoc)
+    /// the PDF's (docs/design/display-as-picture.ja.adoc)
     pub sections: bool,
 }
 

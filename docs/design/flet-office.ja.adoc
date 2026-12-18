@@ -357,7 +357,7 @@ Flet 1.1.4、Windows と Mac。
 
 |回した字のブック(45 度、90 度、下向き 45 度、縦に積む字、太字の 30 度) |0.11%
 |縦書きの手紙(`sample/writer/02_縦書きの手紙.docx`。ふりがなあり) |0.17%
-|縦書きの節(`docs/design/euro-office-nihongo/04-vertical-section.docx`) |0.04%
+|縦書きの節(`docs/design/euro-office-japanese/04-vertical-section.docx`) |0.04%
 |縦書きのテキストボックス(同 `12-vertical-textbox.docx`) |0.01%
 |縦書きのセル(同 `05-vertical-cell.docx`) |0.01%
 |===

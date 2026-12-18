@@ -1,4 +1,4 @@
-//! The list of folders the user trusted (docs/design/anzen.ja.adoc, decision 1).
+//! The list of folders the user trusted (docs/design/safety.ja.adoc, decision 1).
 //!
 //! A folder is used as data (documents, files a macro writes) without trust.
 //! It is used as code (its `pyproject.toml` declarations, its `.venv`, itself on

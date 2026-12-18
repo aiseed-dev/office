@@ -64,7 +64,7 @@ pub fn write(doc: &Document) -> String {
 /// [`CharFormat`] (`runs[i].fmt != runs[i - 1].fmt`), so a paragraph of 1,001 runs that
 /// alternate between two formats has 1,000 changes and keeps its formatting, and one of 1,002
 /// runs has 1,001 and loses it. The limit is for a git diff that a person can read
-/// (docs/design/ookii-hyou.ja.adoc) and it stops the slow writing of a paragraph of a hundred
+/// (docs/design/large-table.ja.adoc) and it stops the slow writing of a paragraph of a hundred
 /// thousand marks. A docx and an odt are not written through this and keep the formatting.
 pub const MAX_FORMAT_CHANGES: usize = 1000;
 

@@ -1005,7 +1005,7 @@ pub fn python_candidates() -> Vec<PathBuf> {
 /// Whether matplotlib is there is known by running it (status says so).
 ///
 /// The open folder's `.venv` is used only for a trusted folder
-/// (docs/design/anzen.ja.adoc, decision 2). The `.venv` of the current
+/// (docs/design/safety.ja.adoc, decision 2). The `.venv` of the current
 /// directory is not looked at: a folder the app was started in is not the
 /// user's choice.
 ///
@@ -2229,7 +2229,7 @@ mod cage_tests {
     fn the_folder_venv_wins() {
         // The `.venv` of the open folder comes first among the venvs, as in an
         // editor, so JupyterLab, the editor and aiseed-office use the same Python.
-        // Only a trusted folder counts (docs/design/anzen.ja.adoc, decision 2).
+        // Only a trusted folder counts (docs/design/safety.ja.adoc, decision 2).
         let _g = super::WORKDIR_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let d = std::env::temp_dir().join(format!("owtest-workdir-{}", std::process::id()));
         let bin = if cfg!(windows) { d.join(".venv/Scripts") } else { d.join(".venv/bin") };

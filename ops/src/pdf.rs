@@ -52,7 +52,7 @@ pub fn book(b: &book::Book, to: &Path) -> Result<u32, String> {
 
 /// **The pages of a book as its PDF prints them**, with the fonts they name
 /// by number and the first sheet's paper (width, height in mm): for a
-/// screen that shows a workbook as its pages (docs/design/sashikomi.ja.adoc)
+/// screen that shows a workbook as its pages (docs/design/template-merge.ja.adoc)
 #[allow(clippy::type_complexity)]
 pub fn book_pages(b: &book::Book) -> Result<(Vec<paper::pdfw::Leaf>, Vec<(String, Vec<u8>)>, (f32, f32)), String> {
     let sheets = printed_sheets(b)?;

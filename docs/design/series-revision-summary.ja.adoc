@@ -1,7 +1,7 @@
 = 連載「AI ネイティブな仕事の作法 — ソフトウェア開発編」の直し方(まとめ)
 
 2026-09-20 の話し合いから。作業は Web サイト用の Opus のセッションがやる。
-元の文書: docs/design/ai-kakumei-shita-kara.ja.adoc(主張のまとめ)、
+元の文書: docs/design/ai-revolution-from-below.ja.adoc(主張のまとめ)、
 docs/articles/ai-server.ja.adoc(会社の人への 1 枚)。
 
 == 1. 表紙で 1 番目にする
@@ -38,7 +38,7 @@ AI のいるサーバーで「2-03 を読んで、そのとおりにやって」
 
 == 4. 転換編に「AI 革命は下から」の章を足す
 
-docs/design/ai-kakumei-shita-kara.ja.adoc の 18 の主張を、発注者の一人称で、
+docs/design/ai-revolution-from-below.ja.adoc の 18 の主張を、発注者の一人称で、
 その順で 1 章にする。現場を本来の姿に戻す、情シスは要らず現場に人を増やす、
 部署から始める、稟議なしでできる所から、上からは必ず失敗する、ウクライナの
 例(侵攻を受けて守っている側であることを書く)、経営者には細かな問題を見る

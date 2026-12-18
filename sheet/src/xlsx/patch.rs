@@ -1,4 +1,4 @@
-//! **Filling an Excel template in place** (docs/design/sashikomi.ja.adoc).
+//! **Filling an Excel template in place** (docs/design/template-merge.ja.adoc).
 //!
 //! A template made in Excel holds more than the model reads back, so the
 //! filled file is not written again from the model: the cells that change

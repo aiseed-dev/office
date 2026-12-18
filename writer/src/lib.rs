@@ -298,7 +298,7 @@ pub struct Writer {
     /// screen; the last layout's copy goes into `page_src`
     page_flat: Option<kumihan::Sheet>,
     /// What the screen's page pictures and the PDF are made from, kept by the
-    /// last layout (`paper::page_leaves`, docs/design/hyouji-e.ja.adoc)
+    /// last layout (`paper::page_leaves`, docs/design/display-as-picture.ja.adoc)
     pub(crate) page_src: Option<paper::PageSource>,
     /// The page the last layout used (the first section's, for a docx)
     laid_page: kumihan::PageSetup,
