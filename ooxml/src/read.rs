@@ -2,7 +2,7 @@
 
 use std::io::{Read, Seek};
 
-use kumihan::{Align, Block, Cellbox, CharFormat, Comment, Document, ListKind, ParaStyle,
+use typeset::{Align, Block, Cellbox, CharFormat, Comment, Document, ListKind, ParaStyle,
               Paragraph, RefField, Run, Stroke, Table, VMerge, PAGES_MARK, PAGE_MARK};
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
@@ -93,8 +93,8 @@ fn flag_in(body: &str, tag: &str) -> Option<bool> {
 
 /// The paragraph flags of a block of XML text: the `w:pPr` of a style or of
 /// `w:pPrDefault`
-fn flags_in(body: &str) -> kumihan::ParaFlags {
-    kumihan::ParaFlags {
+fn flags_in(body: &str) -> typeset::ParaFlags {
+    typeset::ParaFlags {
         kinsoku: flag_in(body, "w:kinsoku"),
         word_wrap: flag_in(body, "w:wordWrap"),
         overflow_punct: flag_in(body, "w:overflowPunct"),
@@ -110,7 +110,7 @@ fn flags_in(body: &str) -> kumihan::ParaFlags {
 /// `w:overflowPunct` 17.3.1.21, `w:topLinePunct` 17.3.1.43, `w:bidi` 17.3.1.6
 /// of a paragraph; `w:rtl` 17.3.2.30, `w:fitText` 17.3.2.14 and
 /// `w:eastAsianLayout` 17.3.2.10 of a run
-fn para_run_extras(e: &BytesStart, name: &[u8], flags: &mut kumihan::ParaFlags, fmt: &mut CharFormat,
+fn para_run_extras(e: &BytesStart, name: &[u8], flags: &mut typeset::ParaFlags, fmt: &mut CharFormat,
                    in_ppr: bool, in_rpr: bool) {
     if in_ppr && !in_rpr {
         match name {
@@ -119,7 +119,7 @@ fn para_run_extras(e: &BytesStart, name: &[u8], flags: &mut kumihan::ParaFlags, 
             b"overflowPunct" => flags.overflow_punct = Some(on(e)),
             b"topLinePunct" => flags.top_line_punct = Some(on(e)),
             b"bidi" => flags.bidi = Some(on(e)),
-            b"textDirection" => flags.text_dir = attr(e, "val").and_then(|v| kumihan::TextDir::from_docx(&v)),
+            b"textDirection" => flags.text_dir = attr(e, "val").and_then(|v| typeset::TextDir::from_docx(&v)),
             _ => {}
         }
     }
@@ -134,7 +134,7 @@ fn para_run_extras(e: &BytesStart, name: &[u8], flags: &mut kumihan::ParaFlags, 
             b"fitText" => {
                 // `w:val` is the width in twips; without it there is nothing to fit to
                 if let Some(w) = attr(e, "val").and_then(|v| v.parse::<f32>().ok()) {
-                    fmt.fit_text = Some(kumihan::FitText {
+                    fmt.fit_text = Some(typeset::FitText {
                         width_twips: w.round() as i32,
                         id: attr(e, "id").and_then(|v| v.parse().ok()),
                     });
@@ -142,7 +142,7 @@ fn para_run_extras(e: &BytesStart, name: &[u8], flags: &mut kumihan::ParaFlags, 
             }
             b"eastAsianLayout" => {
                 let onoff = |k: &str| attr(e, k).map(|v| !matches!(v.as_str(), "0" | "false" | "off" | "none"));
-                fmt.east_asian = Some(kumihan::EastAsianLayout {
+                fmt.east_asian = Some(typeset::EastAsianLayout {
                     id: attr(e, "id").and_then(|v| v.parse().ok()),
                     // The attribute values of ST_OnOff; an unknown word such as
                     // `lines` that a file may carry counts as on
@@ -181,14 +181,14 @@ pub(super) fn attr(e: &BytesStart, want: &str) -> Option<String> {
 
 /// The pen of a border element (CT_Border, ECMA-376 17.18.2): `w:val`, `w:sz`,
 /// `w:space` and `w:color`
-pub(super) fn border_pen(e: &BytesStart) -> Option<kumihan::BorderPen> {
-    kumihan::BorderPen::parse_theme(
+pub(super) fn border_pen(e: &BytesStart) -> Option<typeset::BorderPen> {
+    typeset::BorderPen::parse_theme(
         &attr(e, "val")?, attr(e, "sz").as_deref(), attr(e, "space").as_deref(), attr(e, "color").as_deref(),
         attr(e, "themeColor").as_deref(), attr(e, "themeTint").as_deref(), attr(e, "themeShade").as_deref())
 }
 
 /// The same for a block of XML text, from the start of the element to the `>`
-fn border_pen_in(seg: &str) -> Option<kumihan::BorderPen> {
+fn border_pen_in(seg: &str) -> Option<typeset::BorderPen> {
     let get = |k: &str| {
         let pat = format!("{k}=\"");
         seg.find(&pat).and_then(|i| {
@@ -196,7 +196,7 @@ fn border_pen_in(seg: &str) -> Option<kumihan::BorderPen> {
             seg[s..].find('"').map(|e| seg[s..s + e].to_string())
         })
     };
-    kumihan::BorderPen::parse_theme(
+    typeset::BorderPen::parse_theme(
         &get("w:val")?, get("w:sz").as_deref(), get("w:space").as_deref(), get("w:color").as_deref(),
         get("w:themeColor").as_deref(), get("w:themeTint").as_deref(), get("w:themeShade").as_deref())
 }
@@ -336,10 +336,10 @@ fn package_has_tracked_changes<R: Read + Seek>(zip: &mut zip::ZipArchive<R>) -> 
 /// The attributes of a `w:tblpPr` (ECMA-376 17.4.57) as the file states them.
 /// A value the schema does not know (ST_VAnchor, ST_HAnchor, ST_XAlign,
 /// ST_YAlign) is taken as not stated.
-fn float_pos_of(e: &BytesStart) -> kumihan::FloatPos {
+fn float_pos_of(e: &BytesStart) -> typeset::FloatPos {
     let tw = |k: &str| attr(e, k).and_then(|v| v.trim().parse::<i32>().ok());
     let one_of = |k: &str, ok: &[&str]| attr(e, k).filter(|v| ok.contains(&v.as_str()));
-    kumihan::FloatPos {
+    typeset::FloatPos {
         left_from_text: tw("leftFromText"),
         right_from_text: tw("rightFromText"),
         top_from_text: tw("topFromText"),
@@ -493,7 +493,7 @@ pub fn read<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
 
     // 脚注・文末脚注の中身。**紙面に出すためだけに読む** —
     // 保存は部品を原本のまま持ち越すので、ここを書き戻しには使わない
-    let mut notes: Vec<kumihan::Footnote> = Vec::new();
+    let mut notes: Vec<typeset::Footnote> = Vec::new();
     let mut note_ids: Vec<(String, bool)> = Vec::new();
     for (part, endnote) in [("word/footnotes.xml", false), ("word/endnotes.xml", true)] {
         let mut nxml = String::new();
@@ -543,7 +543,7 @@ pub fn read<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
             let Some(e) = pxml[s0..].find(&close) else { return String::new() };
             unesc(&pxml[s0..s0 + e])
         };
-        doc.props = kumihan::CoreProps {
+        doc.props = typeset::CoreProps {
             creator: field("dc:creator"),
             title: field("dc:title"),
             keywords: field("cp:keywords"),
@@ -558,9 +558,9 @@ pub fn read<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
     // (Word も LibreOffice もそうする。模型側の既定は算用数字なので、
     //  文末脚注ぶんはここで入れ直す)
     doc.footnote_fmt = note_num_fmt(&sxml, "footnotePr")
-        .unwrap_or(kumihan::NoteNumFmt::Decimal);
+        .unwrap_or(typeset::NoteNumFmt::Decimal);
     doc.endnote_fmt = note_num_fmt(&sxml, "endnotePr")
-        .unwrap_or(kumihan::NoteNumFmt::LowerRoman);
+        .unwrap_or(typeset::NoteNumFmt::LowerRoman);
     if let Some(i) = sxml.find("<w:autoHyphenation") {
         let head = &sxml[i..(i + 60).min(sxml.len())];
         doc.hyphenate = !(head.contains("w:val=\"0\"") || head.contains("w:val=\"false\""));
@@ -647,14 +647,14 @@ pub fn read<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
         }
         // **節ごとのヘッダー・フッターと、先頭頁だけ別の物**(2026-09-09)。
         // 部品を読む手順は上と同じなので、閉包にまとめて使い回す
-        let mut yomu = |rid: &str, rep: &mut Report| -> Option<kumihan::HeadFoot> {
+        let mut yomu = |rid: &str, rep: &mut Report| -> Option<typeset::HeadFoot> {
             let target = targets.get(rid)?;
             let part = format!("word/{}", target.trim_start_matches('/').trim_start_matches("word/"));
             let mut hxml = String::new();
             zip.by_name(&part).ok()?.read_to_string(&mut hxml).ok()?;
             let hmedia = part_media(&mut zip, &part, &media);
             let (hdoc, hrep) = parse_document_with(&hxml, &hmedia);
-            let mut hf = kumihan::HeadFoot { part: Some(part), ..Default::default() };
+            let mut hf = typeset::HeadFoot { part: Some(part), ..Default::default() };
             (hf.anchors, hf.anchor_para) = hf_anchors_of(&hdoc);
             hf.paragraphs = hdoc.paragraphs().cloned().collect();
             if hf.paragraphs.is_empty() {
@@ -670,7 +670,7 @@ pub fn read<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
             // 19.65pt line (`w:spacing w:line="276"` from `w:docDefaults`)
             hf.blocks = hdoc.blocks.clone();
             if hf.blocks.is_empty() {
-                hf.blocks.push(kumihan::Block::Para(Paragraph::default()));
+                hf.blocks.push(typeset::Block::Para(Paragraph::default()));
             }
             for (n, k) in hrep.unsupported {
                 for _ in 0..k {
@@ -701,7 +701,7 @@ pub fn read<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
             })
             .collect();
         for (j, raw) in owari {
-            let mut hf = kumihan::SectionHf {
+            let mut hf = typeset::SectionHf {
                 title_pg: raw.contains("<w:titlePg"),
                 page_start: page_start_of(&raw),
                 ..Default::default()
@@ -736,12 +736,12 @@ pub fn read<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
         // with no reference of their own, and pages 2 and 3 came out with
         // no header at all (2026-09-21).
         {
-            let mut mae_h: Option<kumihan::HeadFoot> = None;
-            let mut mae_f: Option<kumihan::HeadFoot> = None;
-            let mut mae_fh: Option<kumihan::HeadFoot> = None;
-            let mut mae_ff: Option<kumihan::HeadFoot> = None;
-            let mut mae_eh: Option<kumihan::HeadFoot> = None;
-            let mut mae_ef: Option<kumihan::HeadFoot> = None;
+            let mut mae_h: Option<typeset::HeadFoot> = None;
+            let mut mae_f: Option<typeset::HeadFoot> = None;
+            let mut mae_fh: Option<typeset::HeadFoot> = None;
+            let mut mae_ff: Option<typeset::HeadFoot> = None;
+            let mut mae_eh: Option<typeset::HeadFoot> = None;
+            let mut mae_ef: Option<typeset::HeadFoot> = None;
             for hf in doc.sect_hf.values_mut() {
                 // The even page parts follow the same chain (17.10.5, 17.10.2)
                 match (&hf.even_header, mae_eh.clone()) {
@@ -911,7 +911,7 @@ pub fn read<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
                 // complex script text
                 if let Some(t) = tag(rp, "<w:lang ") {
                     let get = |k: &str| zoku(&t, k).and_then(|v| lang_tag(&v));
-                    doc.lang_default = kumihan::DocLang {
+                    doc.lang_default = typeset::DocLang {
                         val: get("w:val"),
                         east_asia: get("w:eastAsia"),
                         bidi: get("w:bidi"),
@@ -937,7 +937,7 @@ pub fn read<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
                 // The default indents (`w:ind`, ECMA-376 17.3.1.12)
                 if let Some(t) = tag(pp, "<w:ind") {
                     let v = |k: &str| zoku(&t, k).and_then(|v| v.parse::<i32>().ok());
-                    doc.ind_default = kumihan::StyleParaLook {
+                    doc.ind_default = typeset::StyleParaLook {
                         left_twips: v("w:left").or_else(|| v("w:start")),
                         right_twips: v("w:right").or_else(|| v("w:end")),
                         first_line_twips: v("w:firstLine").or_else(|| v("w:hanging").map(|h| -h)),
@@ -947,16 +947,16 @@ pub fn read<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
                 // The line breaking rules and the direction of the default
                 // paragraph (`w:kinsoku`, `w:wordWrap`, `w:overflowPunct`, ...)
                 let fl = flags_in(pp);
-                if fl != kumihan::ParaFlags::default() {
+                if fl != typeset::ParaFlags::default() {
                     doc.ind_default.flags = fl;
                 }
                 // 揃え(`w:jc`)。Word の入場券の型紙は中央寄せと言います
                 if let Some(t) = tag(pp, "<w:jc ") {
                     doc.align = match zoku(&t, "w:val").as_deref() {
-                        Some("center") => Some(kumihan::Align::Center),
-                        Some("right") | Some("end") => Some(kumihan::Align::Right),
-                        Some("both") => Some(kumihan::Align::Justify),
-                        Some("distribute") => Some(kumihan::Align::Distribute),
+                        Some("center") => Some(typeset::Align::Center),
+                        Some("right") | Some("end") => Some(typeset::Align::Right),
+                        Some("both") => Some(typeset::Align::Justify),
+                        Some("distribute") => Some(typeset::Align::Distribute),
                         _ => None,
                     };
                 }
@@ -1067,7 +1067,7 @@ pub fn read<R: Read + Seek>(src: R) -> Result<(Document, Report), String> {
         }
     }
     // **読みでは run を繋ぎません**(2026-09-01)。原文の分かれ目は
-    // 原文の情報です。繋ぐのは編集の側([`kumihan::Document::heal_runs`])。
+    // 原文の情報です。繋ぐのは編集の側([`typeset::Document::heal_runs`])。
     Ok((doc, rep))
 }
 
@@ -1082,7 +1082,7 @@ pub(super) struct TblBuild {
     /// 表のスタイルの名前(w:tblStyle)。定義は持たない — 名前を運ぶだけ
     style: Option<String>,
     /// 表スタイルのどの条件を効かせるか(`w:tblLook`)
-    look: kumihan::TblLook,
+    look: typeset::TblLook,
     /// セルの中の余白(`w:tblCellMar`。mm。上右下左)
     cell_mar_mm: Option<[f32; 4]>,
     /// 表の置き方(tblPr の w:jc)
@@ -1097,7 +1097,7 @@ pub(super) struct TblBuild {
     row_keep: Vec<bool>,
     /// 罫線の指定(w:tblBorders)。**書いてなければ None** で、
     /// そのときは今までどおり四方に引きます
-    borders: Option<kumihan::TableBorders>,
+    borders: Option<typeset::TableBorders>,
     /// 表の幅を本文の幅の割合で言うとき(`w:tblW w:type="pct"`)の%
     width_pct: Option<f32>,
     /// The width `w:tblW w:type="dxa"` asks for (mm)
@@ -1107,15 +1107,15 @@ pub(super) struct TblBuild {
     ind_twips: Option<f32>,
     /// 浮かぶ表(`w:tblpPr`)の縦のずれ(mm)。無ければ普通の表
     float_y: Option<f32>,
-    float_x: Option<kumihan::FloatX>,
+    float_x: Option<typeset::FloatX>,
     /// The attributes of `w:tblpPr` as stated, and `w:tblOverlap`
-    float_pos: Option<kumihan::FloatPos>,
+    float_pos: Option<typeset::FloatPos>,
     /// `w:tblOverlap w:val="never"` (it may come before or after `w:tblpPr`)
     overlap_never: bool,
     /// 見出しの行(`w:trPr/w:tblHeader`)が最初の行に付いていたか
     header_row: bool,
     /// `w:tblW` as stated (17.4.63)
-    width_stated: Option<kumihan::StatedWidth>,
+    width_stated: Option<typeset::StatedWidth>,
     /// `w:tblCaption` (17.4.40) and `w:tblDescription` (17.4.46)
     alt_title: Option<String>,
     alt_descr: Option<String>,
@@ -1128,9 +1128,9 @@ pub(super) struct TblBuild {
     /// The same for the row being read
     row_x: RowX,
     /// The bookmark marks that sit in the table outside every paragraph
-    marks: Vec<kumihan::TableMark>,
+    marks: Vec<typeset::TableMark>,
     /// Tracked changes of the table, its rows and cells (17.13.5)
-    revs: Vec<kumihan::TableRev>,
+    revs: Vec<typeset::TableRev>,
     /// How many `w:tc` of the row being read have begun, and the number of
     /// the one being read (among the `w:tc` of its row)
     tc_no: usize,
@@ -1150,7 +1150,7 @@ pub(super) struct TblBuild {
 /// Cell properties read by [`table_extras`]
 #[derive(Default)]
 pub(super) struct CellX {
-    text_dir: Option<kumihan::TextDir>,
+    text_dir: Option<typeset::TextDir>,
     hide_mark: bool,
     no_wrap: Option<bool>,
 }
@@ -1158,8 +1158,8 @@ pub(super) struct CellX {
 /// Row properties read by [`table_extras`]
 #[derive(Default)]
 pub(super) struct RowX {
-    w_before: Option<kumihan::StatedWidth>,
-    w_after: Option<kumihan::StatedWidth>,
+    w_before: Option<typeset::StatedWidth>,
+    w_after: Option<typeset::StatedWidth>,
 }
 
 /// **Table properties that come in the same way from a start tag and from an
@@ -1173,17 +1173,17 @@ fn table_extras(e: &BytesStart, name: &[u8], b: &mut TblBuild, in_tblpr: bool, i
         b"tblDescription" if in_tblpr => b.alt_descr = attr(e, "val"),
         b"bidiVisual" if in_tblpr => b.bidi_visual = on(e),
         b"tblW" if in_tblpr => {
-            b.width_stated = Some(kumihan::StatedWidth::from_docx(
+            b.width_stated = Some(typeset::StatedWidth::from_docx(
                 attr(e, "type").as_deref(), attr(e, "w").as_deref()));
         }
-        b"wBefore" => b.row_x.w_before = Some(kumihan::StatedWidth::from_docx(
+        b"wBefore" => b.row_x.w_before = Some(typeset::StatedWidth::from_docx(
             attr(e, "type").as_deref(), attr(e, "w").as_deref())),
-        b"wAfter" => b.row_x.w_after = Some(kumihan::StatedWidth::from_docx(
+        b"wAfter" => b.row_x.w_after = Some(typeset::StatedWidth::from_docx(
             attr(e, "type").as_deref(), attr(e, "w").as_deref())),
         b"hideMark" if in_tcpr => b.cell_x.hide_mark = on(e),
         b"noWrap" if in_tcpr => b.cell_x.no_wrap = Some(on(e)),
         b"textDirection" if in_tcpr => {
-            b.cell_x.text_dir = attr(e, "val").and_then(|v| kumihan::TextDir::from_docx(&v));
+            b.cell_x.text_dir = attr(e, "val").and_then(|v| typeset::TextDir::from_docx(&v));
         }
         _ => {}
     }
@@ -1192,8 +1192,8 @@ fn table_extras(e: &BytesStart, name: &[u8], b: &mut TblBuild, in_tblpr: bool, i
 /// The attributes of a `w:hyperlink` other than the relationship
 /// (ECMA-376 17.16.22): `w:anchor`, `w:docLocation`, `w:tooltip`, `w:history`,
 /// `w:tgtFrame`. `None` when it states none of them
-fn link_attrs(e: &BytesStart) -> Option<Box<kumihan::LinkAttrs>> {
-    let a = kumihan::LinkAttrs {
+fn link_attrs(e: &BytesStart) -> Option<Box<typeset::LinkAttrs>> {
+    let a = typeset::LinkAttrs {
         anchor: attr(e, "anchor"),
         doc_location: attr(e, "docLocation"),
         tooltip: attr(e, "tooltip"),
@@ -1206,25 +1206,25 @@ fn link_attrs(e: &BytesStart) -> Option<Box<kumihan::LinkAttrs>> {
 /// The bookmark mark an element makes (`w:bookmarkStart` 17.13.6.2 and
 /// `w:bookmarkEnd` 17.13.6.1), not placed yet. A start without a name is
 /// left out (the name is required)
-fn bookmark_mark(e: &BytesStart, start: bool) -> Option<kumihan::BookmarkMark> {
+fn bookmark_mark(e: &BytesStart, start: bool) -> Option<typeset::BookmarkMark> {
     let name = if start { attr(e, "name").filter(|n| !n.is_empty())? } else { String::new() };
-    Some(kumihan::BookmarkMark {
+    Some(typeset::BookmarkMark {
         start,
         id: attr(e, "id").unwrap_or_default(),
         name,
         off: 0,
-        place: kumihan::MarkPlace::In,
+        place: typeset::MarkPlace::In,
         col_first: if start { attr(e, "colFirst").and_then(|v| v.parse().ok()) } else { None },
         col_last: if start { attr(e, "colLast").and_then(|v| v.parse().ok()) } else { None },
-        displaced: attr(e, "displacedByCustomXml").and_then(|v| kumihan::Displaced::from_docx(&v)),
-        kind: kumihan::RangeKind::Bookmark,
+        displaced: attr(e, "displacedByCustomXml").and_then(|v| typeset::Displaced::from_docx(&v)),
+        kind: typeset::RangeKind::Bookmark,
     })
 }
 
 /// The range mark of a tracked change an element makes (`w:moveFromRangeStart`
 /// and the others of ECMA-376 17.13.5.4 to 17.13.5.12): a mark that stands in
 /// the text as a bookmark's does. `None` for any other element
-fn range_mark(e: &BytesStart, name: &[u8]) -> Option<kumihan::BookmarkMark> {
+fn range_mark(e: &BytesStart, name: &[u8]) -> Option<typeset::BookmarkMark> {
     const TAGS: [&str; 6] = [
         "moveFromRange", "moveToRange", "customXmlInsRange", "customXmlDelRange",
         "customXmlMoveFromRange", "customXmlMoveToRange",
@@ -1239,16 +1239,16 @@ fn range_mark(e: &BytesStart, name: &[u8]) -> Option<kumihan::BookmarkMark> {
     if !TAGS.contains(&tag.as_str()) {
         return None;
     }
-    Some(kumihan::BookmarkMark {
+    Some(typeset::BookmarkMark {
         start,
         id: format!("{tag}:{}", attr(e, "id").unwrap_or_default()),
         name: if start { attr(e, "name").unwrap_or_default() } else { String::new() },
         off: 0,
-        place: kumihan::MarkPlace::In,
+        place: typeset::MarkPlace::In,
         col_first: if start { attr(e, "colFirst").and_then(|v| v.parse().ok()) } else { None },
         col_last: if start { attr(e, "colLast").and_then(|v| v.parse().ok()) } else { None },
-        displaced: attr(e, "displacedByCustomXml").and_then(|v| kumihan::Displaced::from_docx(&v)),
-        kind: kumihan::RangeKind::Revision {
+        displaced: attr(e, "displacedByCustomXml").and_then(|v| typeset::Displaced::from_docx(&v)),
+        kind: typeset::RangeKind::Revision {
             tag,
             author: if start { attr(e, "author").map(|a| unesc(&a)).unwrap_or_default() } else { String::new() },
             date: if start { attr(e, "date").map(|a| unesc(&a)) } else { None },
@@ -1262,16 +1262,16 @@ fn range_mark(e: &BytesStart, name: &[u8]) -> Option<kumihan::BookmarkMark> {
 /// properties go with the character format, the paragraph, or the table that is
 /// being read
 fn put_revision(
-    rev: kumihan::Revision,
+    rev: typeset::Revision,
     in_ppr: bool,
     in_rpr: bool,
     in_numpr: bool,
     in_trpr: bool,
     fmt: &mut CharFormat,
-    para_rev: &mut kumihan::ParaRev,
+    para_rev: &mut typeset::ParaRev,
     stack: &mut [TblBuild],
 ) {
-    use kumihan::{RevKind as K, TableRev, TableRevAt as At};
+    use typeset::{RevKind as K, TableRev, TableRevAt as At};
     let row = stack.last().map_or(0, |b| b.rows.len());
     let cell = stack.last().map_or(0, |b| b.cell_no);
     let at = match rev.kind {
@@ -1319,43 +1319,43 @@ fn put_revision(
 /// mark before it, a table likewise; at the end of a cell or the document
 /// it goes after the last block ([`pending_to_last`]).
 fn place_mark(
-    mut m: kumihan::BookmarkMark,
+    mut m: typeset::BookmarkMark,
     para: &Option<Vec<Run>>,
-    para_marks: &mut Vec<kumihan::BookmarkMark>,
-    pending: &mut Vec<kumihan::BookmarkMark>,
+    para_marks: &mut Vec<typeset::BookmarkMark>,
+    pending: &mut Vec<typeset::BookmarkMark>,
     stack: &mut [TblBuild],
 ) {
     if let Some(runs) = para {
         m.off = runs.iter().map(|r| r.text.len()).sum();
-        m.place = kumihan::MarkPlace::In;
+        m.place = typeset::MarkPlace::In;
         para_marks.push(m);
         return;
     }
     if let Some(b) = stack.last_mut() {
         if b.in_row && !b.in_cell {
-            b.marks.push(kumihan::TableMark { at: kumihan::TableAt::Cell(b.rows.len(), b.row.len()), mark: m });
+            b.marks.push(typeset::TableMark { at: typeset::TableAt::Cell(b.rows.len(), b.row.len()), mark: m });
             return;
         }
         if !b.in_row {
-            b.marks.push(kumihan::TableMark { at: kumihan::TableAt::Row(b.rows.len()), mark: m });
+            b.marks.push(typeset::TableMark { at: typeset::TableAt::Row(b.rows.len()), mark: m });
             return;
         }
     }
-    m.place = kumihan::MarkPlace::Before;
+    m.place = typeset::MarkPlace::Before;
     pending.push(m);
 }
 
 /// The marks that waited at the end of a run of blocks go after its last
 /// paragraph. When there is none the marks cannot be kept (a cell with no
 /// paragraph is not valid)
-fn pending_to_last(paras: &mut [Paragraph], pending: &mut Vec<kumihan::BookmarkMark>) {
+fn pending_to_last(paras: &mut [Paragraph], pending: &mut Vec<typeset::BookmarkMark>) {
     let Some(p) = paras.last_mut() else {
         pending.clear();
         return;
     };
     let len = p.text_len();
     for mut m in pending.drain(..) {
-        m.place = kumihan::MarkPlace::After;
+        m.place = typeset::MarkPlace::After;
         m.off = len;
         p.bookmarks.push(m);
     }
@@ -1369,7 +1369,7 @@ pub(super) struct SavedCell {
     vmerge: VMerge,
     valign: Option<book::VAlign>,
     shade: Option<Option<String>>,
-    borders: kumihan::CellBorders,
+    borders: typeset::CellBorders,
     mar: Option<[f32; 4]>,
     fit: bool,
     tate: bool,
@@ -1387,7 +1387,7 @@ pub(super) struct SavedCell {
 /// `None` = 文書の既定の和文の書体)、半角だけの run は欧文の書体にします。
 /// `w:hint="eastAsia"` の run は半角も和文の書体です
 pub(super) fn erabu_font(text: &str, ea: &Option<String>, latin: &Option<String>, hint_ea: bool) -> Option<String> {
-    let wabun = hint_ea || kumihan::font::east_asian_text(text, hint_ea);
+    let wabun = hint_ea || typeset::font::east_asian_text(text, hint_ea);
     if wabun {
         ea.clone()
     } else {
@@ -1402,13 +1402,13 @@ pub(super) fn kiru_moji(text: &str, ea: &Option<String>, latin: &Option<String>,
     // Which face a character takes follows the block it is in, not whether
     // it is ASCII (ECMA-376 17.3.2.26). EN DASH is a High ANSI character,
     // so ` – December` stays in one Latin piece (2026-09-21)
-    let wa_of = |c: char| kumihan::font::east_asian_slot(c, hint_ea);
+    let wa_of = |c: char| typeset::font::east_asian_slot(c, hint_ea);
     let wabun_all = hint_ea || latin.is_none() || latin == ea;
     let hitotsu = text.chars().all(wa_of) || !text.chars().any(wa_of);
     if wabun_all || hitotsu {
         return vec![(text.to_string(), hint_ea || text.chars().any(wa_of))];
     }
-    kumihan::font::split_by_slot(text, hint_ea)
+    typeset::font::split_by_slot(text, hint_ea)
 }
 
 /// twip → mm(1twip = 1/20pt)
@@ -1579,7 +1579,7 @@ pub(super) fn wrap_with_ns(raw: &str, decls: &std::collections::BTreeMap<String,
 }
 
 /// The drawings of a header or footer part with the index of the paragraph that holds each.
-fn hf_anchors_of(hdoc: &kumihan::Document) -> (Vec<String>, Vec<usize>) {
+fn hf_anchors_of(hdoc: &typeset::Document) -> (Vec<String>, Vec<usize>) {
     let (mut anchors, mut paras) = (Vec::new(), Vec::new());
     for (k, p) in hdoc.paragraphs().enumerate() {
         for a in p.anchors.iter().filter(|a| a.contains("<w:drawing") || a.contains("<w:pict")) {
@@ -1629,7 +1629,7 @@ pub(super) const TEX_SIRUSI: &str = "officework:tex:";
 pub(super) fn group_pictures(
     raw: &str,
     media: &std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>>,
-) -> Vec<kumihan::InlineImage> {
+) -> Vec<typeset::InlineImage> {
     let mut out = Vec::new();
     if !raw.contains("<wpg:wgp") || !raw.contains("<wp:anchor") || !raw.contains("<wp:wrapNone") {
         return out;
@@ -1665,7 +1665,7 @@ pub(super) fn group_pictures(
                 })
                 .unwrap_or(0.0)
         };
-        out.push(kumihan::InlineImage {
+        out.push(typeset::InlineImage {
             bytes,
             w_mm: emu("cx") / 36000.0,
             h_mm: emu("cy") / 36000.0,
@@ -1737,7 +1737,7 @@ fn inline_group_pictures(
 /// anchor on the paper side (`off == usize::MAX`, no bytes). `None` for any other drawing
 /// The vertical `wp:effectExtent` of an inline drawing (ECMA-376 20.4.2.6) as the way it
 /// stands in its line; the default when it has none or the drawing floats
-pub(super) fn effect_valign(raw: &str) -> kumihan::ImgVAlign {
+pub(super) fn effect_valign(raw: &str) -> typeset::ImgVAlign {
     if !raw.contains("<wp:inline") {
         return Default::default();
     }
@@ -1746,7 +1746,7 @@ pub(super) fn effect_valign(raw: &str) -> kumihan::ImgVAlign {
     let emu = |k: &str| attr_str_opt(head, k).and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0).max(0.0) / 36000.0;
     let (top_mm, bottom_mm) = (emu("t"), emu("b"));
     if top_mm > 0.0 || bottom_mm > 0.0 {
-        kumihan::ImgVAlign::Effect { top_mm, bottom_mm }
+        typeset::ImgVAlign::Effect { top_mm, bottom_mm }
     } else {
         Default::default()
     }
@@ -1755,7 +1755,7 @@ pub(super) fn effect_valign(raw: &str) -> kumihan::ImgVAlign {
 pub(super) fn diagram_image(
     raw: &str,
     media: &std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>>,
-) -> Option<kumihan::InlineImage> {
+) -> Option<typeset::InlineImage> {
     let dm = super::diagram::diagram_data_id(raw)?;
     let dsp = String::from_utf8(media.get(&dm)?.to_vec()).ok()?;
     let disp = super::diagram::diagram_display(raw, &dsp)?;
@@ -1764,7 +1764,7 @@ pub(super) fn diagram_image(
     let emu = |k: &str| attr_str_opt(head, k).and_then(|v| v.parse::<f32>().ok());
     let (w_mm, h_mm) = (emu("cx")? / 36000.0, emu("cy")? / 36000.0);
     let floating = raw.contains("<wp:anchor");
-    Some(kumihan::InlineImage {
+    Some(typeset::InlineImage {
         bytes: std::sync::Arc::new(Vec::new()),
         w_mm,
         h_mm,
@@ -1789,7 +1789,7 @@ pub(super) fn wraps_text(raw: &str) -> bool {
 pub(super) fn image_of(
     raw: &str,
     media: &std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>>,
-) -> Option<kumihan::InlineImage> {
+) -> Option<typeset::InlineImage> {
     image_of_in(raw, media, true)
 }
 
@@ -1799,7 +1799,7 @@ pub(super) fn image_of_in(
     raw: &str,
     media: &std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>>,
     in_body: bool,
-) -> Option<kumihan::InlineImage> {
+) -> Option<typeset::InlineImage> {
     let grab = |pat: &str| -> Option<String> {
         let i = raw.find(pat)? + pat.len();
         let end = raw[i..].find('"')? + i;
@@ -1825,7 +1825,7 @@ pub(super) fn image_of_in(
     // page-sized background picture in a cell that way
     //
     // A picture that wraps text (`wrapSquare`, `wrapTight`, `wrapThrough`, `wrapTopAndBottom`)
-    // floats in the body too: the layout wraps the lines around it ([`kumihan::wrap`]) and the
+    // floats in the body too: the layout wraps the lines around it ([`typeset::wrap`]) and the
     // paper side places it by its anchor. In a table cell it stays in the line as before
     if raw.contains("<wp:anchor") && (raw.contains("<wp:wrapNone") || (in_body && wraps_text(raw))) {
         // A floating picture keeps its bytes and its anchor XML; the paper
@@ -1845,7 +1845,7 @@ pub(super) fn image_of_in(
             let bytes = media.get(&rid)?.clone();
             let cx: f32 = grab("cx=\"")?.parse().ok()?;
             let cy: f32 = grab("cy=\"")?.parse().ok()?;
-            return Some(kumihan::InlineImage {
+            return Some(typeset::InlineImage {
                 bytes,
                 w_mm: cx / 36000.0,
                 h_mm: cy / 36000.0,
@@ -1865,7 +1865,7 @@ pub(super) fn image_of_in(
     if raw.contains("<wp:inline") && raw.contains("<wpg:wgp") {
         let cx: f32 = grab("cx=\"")?.parse().ok()?;
         let cy: f32 = grab("cy=\"")?.parse().ok()?;
-        return Some(kumihan::InlineImage {
+        return Some(typeset::InlineImage {
             bytes: std::sync::Arc::new(Vec::new()),
             w_mm: cx / 36000.0,
             h_mm: cy / 36000.0,
@@ -1893,7 +1893,7 @@ pub(super) fn image_of_in(
             }
             let cx: f32 = grab("cx=\"")?.parse().ok()?;
             let cy: f32 = grab("cy=\"")?.parse().ok()?;
-            return Some(kumihan::InlineImage {
+            return Some(typeset::InlineImage {
                 bytes: std::sync::Arc::new(Vec::new()),
                 w_mm: cx / 36000.0,
                 h_mm: cy / 36000.0,
@@ -1931,7 +1931,7 @@ pub(super) fn image_of_in(
     let tex = grab("descr=\"")
         .filter(|d| d.starts_with(TEX_SIRUSI))
         .map(|d| unesc(&d[TEX_SIRUSI.len()..]));
-    Some(kumihan::InlineImage { bytes, w_mm: cx / 36000.0, h_mm: cy / 36000.0, tex, src: None,
+    Some(typeset::InlineImage { bytes, w_mm: cx / 36000.0, h_mm: cy / 36000.0, tex, src: None,
         off: 0, shape: None, fill: fill_rect_of(raw), parts: Vec::new(), valign: effect_valign(raw) })
 }
 
@@ -1970,7 +1970,7 @@ fn edge_shares(raw: &str, tag_name: &str) -> Option<[f32; 4]> {
 }
 
 /// sectPr から用紙の寸法を読む(twip → mm)。
-pub(super) fn parse_sect(raw: &str) -> kumihan::PageSetup {
+pub(super) fn parse_sect(raw: &str) -> typeset::PageSetup {
     let g = |el: &str, at: &str| -> Option<f32> {
         let i = raw.find(el)?;
         let head = &raw[i..(i + 200).min(raw.len())];
@@ -1979,7 +1979,7 @@ pub(super) fn parse_sect(raw: &str) -> kumihan::PageSetup {
         let e = head[s..].find('"')? + s;
         head[s..e].parse::<f32>().ok().map(twip_mm)
     };
-    let d = kumihan::PageSetup::default();
+    let d = typeset::PageSetup::default();
     // 段組み(w:cols w:num)。twip ではなく数なので g は使わない
     let cols = raw
         .find("<w:cols")
@@ -1994,7 +1994,7 @@ pub(super) fn parse_sect(raw: &str) -> kumihan::PageSetup {
     // 負の余白は「紙の端からその距離で固定」(絶対値で持ち、印を立てる)
     let top = g("<w:pgMar", "w:top").unwrap_or(d.top_mm);
     let bottom = g("<w:pgMar", "w:bottom").unwrap_or(d.bottom_mm);
-    kumihan::PageSetup {
+    typeset::PageSetup {
         w_mm: g("<w:pgSz", "w:w").unwrap_or(d.w_mm),
         h_mm: g("<w:pgSz", "w:h").unwrap_or(d.h_mm),
         left_mm: g("<w:pgMar", "w:left").unwrap_or(d.left_mm),
@@ -2022,7 +2022,7 @@ pub(super) fn parse_sect(raw: &str) -> kumihan::PageSetup {
 /// **The page borders** (`w:pgBorders`, ECMA-376 17.6.10): the four sides with `w:val`,
 /// `w:sz` (eighths of a point; points for an art border), `w:space` (points), `w:color`,
 /// `w:shadow` and `w:frame`, and `w:offsetFrom`, `w:zOrder` and `w:display` of the element
-fn page_borders_of(sect: &str) -> Option<kumihan::PageBorders> {
+fn page_borders_of(sect: &str) -> Option<typeset::PageBorders> {
     let i = sect.find("<w:pgBorders")?;
     let end = sect[i..].find("</w:pgBorders>").map_or(sect.len(), |e| i + e);
     let body = &sect[i..end];
@@ -2033,13 +2033,13 @@ fn page_borders_of(sect: &str) -> Option<kumihan::PageBorders> {
         Some(tag[s..e].to_string())
     };
     let head = &body[..body.find('>').unwrap_or(body.len())];
-    let mut out = kumihan::PageBorders {
+    let mut out = typeset::PageBorders {
         from_text: attr(head, "w:offsetFrom").as_deref() == Some("text"),
         back: attr(head, "w:zOrder").as_deref() == Some("back"),
         display: match attr(head, "w:display").as_deref() {
-            Some("firstPage") => kumihan::BorderDisplay::FirstPage,
-            Some("notFirstPage") => kumihan::BorderDisplay::NotFirstPage,
-            _ => kumihan::BorderDisplay::AllPages,
+            Some("firstPage") => typeset::BorderDisplay::FirstPage,
+            Some("notFirstPage") => typeset::BorderDisplay::NotFirstPage,
+            _ => typeset::BorderDisplay::AllPages,
         },
         ..Default::default()
     };
@@ -2053,7 +2053,7 @@ fn page_borders_of(sect: &str) -> Option<kumihan::PageBorders> {
         }
         let (kind, art) = border_kind(&val);
         let sz = attr(tag, "w:sz").and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0);
-        out.sides[n] = Some(kumihan::PageBorder {
+        out.sides[n] = Some(typeset::PageBorder {
             kind,
             art,
             width_pt: if art { sz } else { sz / 8.0 }.max(0.25),
@@ -2073,8 +2073,8 @@ fn page_borders_of(sect: &str) -> Option<kumihan::PageBorders> {
 
 /// The line kind of a border's `w:val` (ECMA-376 17.18.2) and whether it is an art border
 /// (a picture name). The kinds that are not one plain line are drawn as the nearest plain one
-fn border_kind(val: &str) -> (kumihan::BorderKind, bool) {
-    use kumihan::BorderKind as K;
+fn border_kind(val: &str) -> (typeset::BorderKind, bool) {
+    use typeset::BorderKind as K;
     match val {
         "single" | "thick" | "wave" | "doubleWave" | "inset" | "outset" | "threeDEmboss"
         | "threeDEngrave" => (K::Solid, false),
@@ -2092,16 +2092,16 @@ fn border_kind(val: &str) -> (kumihan::BorderKind, bool) {
 
 /// **The format of the section's page numbers** (`w:pgNumType w:fmt`,
 /// ECMA-376 17.6.12). Without it they are decimal
-fn page_fmt_of(sect: &str) -> kumihan::NoteNumFmt {
-    let Some(i) = sect.find("<w:pgNumType") else { return kumihan::NoteNumFmt::Decimal };
-    let Some(e) = sect[i..].find('>').map(|e| i + e) else { return kumihan::NoteNumFmt::Decimal };
+fn page_fmt_of(sect: &str) -> typeset::NoteNumFmt {
+    let Some(i) = sect.find("<w:pgNumType") else { return typeset::NoteNumFmt::Decimal };
+    let Some(e) = sect[i..].find('>').map(|e| i + e) else { return typeset::NoteNumFmt::Decimal };
     let tag = &sect[i..e];
     match tag.find("w:fmt=\"").map(|k| k + 7) {
         Some(k) => match tag[k..].find('"') {
-            Some(q) => kumihan::NoteNumFmt::from_docx(&tag[k..k + q]),
-            None => kumihan::NoteNumFmt::Decimal,
+            Some(q) => typeset::NoteNumFmt::from_docx(&tag[k..k + q]),
+            None => typeset::NoteNumFmt::Decimal,
         },
-        None => kumihan::NoteNumFmt::Decimal,
+        None => typeset::NoteNumFmt::Decimal,
     }
 }
 
@@ -2148,7 +2148,7 @@ fn grid_pitch_pt(raw: &str) -> f32 {
 /// `settings.xml` の `w:footnotePr` / `w:endnotePr` から番号の書式を引く。
 /// **その札の中の** `w:numFmt` だけを見る — 文書には他にも `w:numFmt` が
 /// あるので、札の範囲を切らずに探すと隣の設定を拾う
-fn note_num_fmt(sxml: &str, tag: &str) -> Option<kumihan::NoteNumFmt> {
+fn note_num_fmt(sxml: &str, tag: &str) -> Option<typeset::NoteNumFmt> {
     let open = format!("<w:{tag}>");
     let close = format!("</w:{tag}>");
     let s0 = sxml.find(&open)? + open.len();
@@ -2157,7 +2157,7 @@ fn note_num_fmt(sxml: &str, tag: &str) -> Option<kumihan::NoteNumFmt> {
     let k = "<w:numFmt w:val=\"";
     let v0 = seg.find(k)? + k.len();
     let v1 = seg[v0..].find('"')? + v0;
-    Some(kumihan::NoteNumFmt::from_docx(&seg[v0..v1]))
+    Some(typeset::NoteNumFmt::from_docx(&seg[v0..v1]))
 }
 
 /// `word/footnotes.xml`(`endnotes.xml`)から脚注の中身を読む。
@@ -2172,7 +2172,7 @@ pub(super) fn parse_notes(
     xml: &str,
     endnote: bool,
     media: &std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>>,
-) -> (Vec<kumihan::Footnote>, Vec<String>) {
+) -> (Vec<typeset::Footnote>, Vec<String>) {
     let mut out = Vec::new();
     let mut taken: Vec<String> = Vec::new();
     // 根の開き札(名前空間の宣言つき)。包み直すときにそのまま使う
@@ -2218,7 +2218,7 @@ pub(super) fn parse_notes(
                 let wrapped = format!(
                     "<w:document{decls}><w:body>{inner}</w:body></w:document>");
                 let (d, _) = parse_document_with(&wrapped, media);
-                out.push(kumihan::Footnote {
+                out.push(typeset::Footnote {
                     id,
                     endnote,
                     paragraphs: d.paragraphs().cloned().collect(),
@@ -2257,7 +2257,7 @@ pub(super) fn note_mark(
     match para.as_mut() {
         Some(p) => {
             let mut f = fmt.clone();
-            f.footnote = Some(kumihan::FootnoteRef { id, endnote });
+            f.footnote = Some(typeset::FootnoteRef { id, endnote });
             p.push(Run { text: String::new(), size_pt, font: font.clone(), fmt: f });
             rep.note("脚注・文末脚注の印(本文には出ないが、保存で残る)");
         }
@@ -2747,7 +2747,7 @@ pub(super) fn theme_face(theme: &str, major: bool, script: Option<&str>, east_as
     None
 }
 
-pub(super) fn parse_styles(xml: &str) -> Vec<kumihan::StyleInfo> {
+pub(super) fn parse_styles(xml: &str) -> Vec<typeset::StyleInfo> {
     parse_styles_num(xml, &Default::default(), &Default::default())
 }
 
@@ -2758,18 +2758,18 @@ pub(super) fn parse_styles(xml: &str) -> Vec<kumihan::StyleInfo> {
 /// 書かないので、これを読まないと箇条書きがただの段落になります(2026-09-03)
 pub(super) fn parse_styles_num(
     xml: &str,
-    shirushi: &std::collections::BTreeMap<(u32, u8), (String, bool, MarkLook, kumihan::ListNumFmt)>,
+    shirushi: &std::collections::BTreeMap<(u32, u8), (String, bool, MarkLook, typeset::ListNumFmt)>,
     // The indent of every numbering level ([`num_indents`]), for a style that
     // names a `w:numPr` and no `w:ind` of its own
     sagari: &std::collections::BTreeMap<(u32, u8), (i32, i32, bool)>,
-) -> Vec<kumihan::StyleInfo> {
+) -> Vec<typeset::StyleInfo> {
     /// スタイルの `w:rPr` と `w:pPr` から見た目を読む。**読むだけ**です。
 /// スタイルの段落の見た目(`w:pPr` の中)。読めない物は「言わない」のまま
 fn style_para(
     body: &str,
-    shirushi: &std::collections::BTreeMap<(u32, u8), (String, bool, MarkLook, kumihan::ListNumFmt)>,
+    shirushi: &std::collections::BTreeMap<(u32, u8), (String, bool, MarkLook, typeset::ListNumFmt)>,
     sagari: &std::collections::BTreeMap<(u32, u8), (i32, i32, bool)>,
-) -> kumihan::StyleParaLook {
+) -> typeset::StyleParaLook {
     let val = |tag: &str| -> Option<String> {
         let t = format!("<{tag}");
         body.find(&t).map(|n| {
@@ -2827,7 +2827,7 @@ fn style_para(
             &body[n..e]
         })
         .unwrap_or("");
-    kumihan::StyleParaLook {
+    typeset::StyleParaLook {
         align: val("w:jc").as_deref().and_then(align_of),
         space_before_pt: spacing("w:before"),
         space_after_pt: spacing("w:after"),
@@ -2857,9 +2857,9 @@ fn style_para(
         // **箇条書き。** `w:numPr` の `w:numId` を印の表で引きます
         list: num_of(body).map(|n| {
             match shirushi.get(&(n, 0)) {
-                Some((_, kazu, _, _)) => if *kazu { kumihan::ListKind::Number } else { kumihan::ListKind::Bullet },
+                Some((_, kazu, _, _)) => if *kazu { typeset::ListKind::Number } else { typeset::ListKind::Bullet },
                 // 表が無い docx は numId の決め打ち(本文の側と同じ約束)
-                None => if n == 2 { kumihan::ListKind::Number } else { kumihan::ListKind::Bullet },
+                None => if n == 2 { typeset::ListKind::Number } else { typeset::ListKind::Bullet },
             }
         }),
         list_text: num_of(body).and_then(|n| shirushi.get(&(n, 0)).map(|(t, _, _, _)| t.clone())),
@@ -2907,8 +2907,8 @@ fn style_para(
 /// python-docx の `add_table(style=…)` は本文に色も罫線も書きません。
 /// 全部ここにあります。`w:tblStylePr` が条件ごとの書式で、`w:type` が
 /// `firstRow`(見出し行)・`band1Horz`(1行おきの帯)などです(2026-09-03)。
-fn table_style(body: &str) -> kumihan::TableStyleLook {
-    let mut t = kumihan::TableStyleLook::default();
+fn table_style(body: &str) -> typeset::TableStyleLook {
+    let mut t = typeset::TableStyleLook::default();
     // 条件つきの塊を先に切り分けます。残りが表全体の分です
     let mut zentai = String::new();
     let mut at = 0usize;
@@ -2960,8 +2960,8 @@ fn table_style(body: &str) -> kumihan::TableStyleLook {
 }
 
 /// 条件1つ分の書式(塗り・太字・字の色)
-fn table_cond(blk: &str) -> kumihan::TableCond {
-    let mut c = kumihan::TableCond::default();
+fn table_cond(blk: &str) -> typeset::TableCond {
+    let mut c = typeset::TableCond::default();
     // 段落の書式。`w:pPr` の中だけを見ます
     if let Some(k) = blk.find("<w:pPr>") {
         let e = blk[k..].find("</w:pPr>").map(|e| k + e).unwrap_or(blk.len());
@@ -3003,7 +3003,7 @@ fn table_cond(blk: &str) -> kumihan::TableCond {
     if let Some(k) = blk.find("<w:tcBorders>") {
         let e = blk[k..].find("</w:tcBorders>").map(|e| k + e).unwrap_or(blk.len());
         let naka = &blk[k..e];
-        let mut b = kumihan::CellBorders::default();
+        let mut b = typeset::CellBorders::default();
         let mut atta = false;
         for (na, set) in [("top", 0usize), ("left", 1), ("bottom", 2), ("right", 3)] {
             let pat = format!("<w:{na} ");
@@ -3021,7 +3021,7 @@ fn table_cond(blk: &str) -> kumihan::TableCond {
             let pt = sz / 8.0 * (2 * hon - 1) as f32;
             let iro = Some(attr_of(seg, "w:color"))
                 .filter(|v| v != "auto")
-                .and_then(|v| kumihan::hex3(&v));
+                .and_then(|v| typeset::hex3(&v));
             atta = true;
             b.pens[set] = border_pen_in(seg);
             match set {
@@ -3057,11 +3057,11 @@ fn cell_mar(body: &str) -> Option<[f32; 4]> {
 }
 
 /// スタイルの `w:tblBorders`(辺だけ)
-fn tbl_borders(body: &str) -> Option<kumihan::TableBorders> {
+fn tbl_borders(body: &str) -> Option<typeset::TableBorders> {
     let k = body.find("<w:tblBorders>")?;
     let e = body[k..].find("</w:tblBorders>").map(|e| k + e)?;
     let naka = &body[k..e];
-    let mut b = kumihan::TableBorders::nashi();
+    let mut b = typeset::TableBorders::nashi();
     for (tag, at) in [
         ("<w:top", 0u8), ("<w:left", 1), ("<w:bottom", 2), ("<w:right", 3),
         ("<w:insideH", 4), ("<w:insideV", 5),
@@ -3111,11 +3111,11 @@ fn num_of(body: &str) -> Option<u32> {
 /// layout does not do yet. Reading them as left stops pushed the page
 /// numbers of a table of contents to the right and added a page to seven
 /// JST documents (2026-09-21). `clear` removes a stop and is skipped too.
-fn tabs_of(body: &str) -> Vec<kumihan::TabStop> {
+fn tabs_of(body: &str) -> Vec<typeset::TabStop> {
     let Some(n) = body.find("<w:tabs") else { return Vec::new() };
     let owari = body[n..].find("</w:tabs>").map(|e| n + e).unwrap_or(body.len());
     let naka = &body[n..owari];
-    let mut out: Vec<kumihan::TabStop> = Vec::new();
+    let mut out: Vec<typeset::TabStop> = Vec::new();
     let mut i = 0;
     while let Some(k) = naka[i..].find("<w:tab ") {
         let s = i + k;
@@ -3129,10 +3129,10 @@ fn tabs_of(body: &str) -> Vec<kumihan::TabStop> {
         if val != "clear" {
             if let Ok(v) = attr_of(&naka[s..e], "w:pos").parse::<i32>() {
                 if v > 0 && !out.iter().any(|t| t.twips == v) {
-                    out.push(kumihan::TabStop {
+                    out.push(typeset::TabStop {
                         twips: v,
-                        kind: kumihan::TabStop::kind_of(&val),
-                        leader: kumihan::TabStop::leader_of(&attr_of(&naka[s..e], "w:leader")),
+                        kind: typeset::TabStop::kind_of(&val),
+                        leader: typeset::TabStop::leader_of(&attr_of(&naka[s..e], "w:leader")),
                     });
                 }
             }
@@ -3143,11 +3143,11 @@ fn tabs_of(body: &str) -> Vec<kumihan::TabStop> {
     out
 }
 
-fn pbdr_of(body: &str) -> Option<kumihan::ParaBorder> {
+fn pbdr_of(body: &str) -> Option<typeset::ParaBorder> {
     let n = body.find("<w:pBdr")?;
     let owari = body[n..].find("</w:pBdr>").map(|e| n + e).unwrap_or(body.len());
     let naka = &body[n..owari];
-    let mut b = kumihan::ParaBorder::default();
+    let mut b = typeset::ParaBorder::default();
     for (tag, at) in [
         ("<w:top", 0u8), ("<w:bottom", 1), ("<w:left", 2), ("<w:right", 3), ("<w:between", 4),
     ] {
@@ -3197,18 +3197,18 @@ fn ind(body: &str, key: &str) -> Option<f32> {
 }
 
 /// `w:jc` の値を揃えへ
-fn align_of(v: &str) -> Option<kumihan::Align> {
+fn align_of(v: &str) -> Option<typeset::Align> {
     Some(match v {
-        "left" | "start" => kumihan::Align::Left,
-        "center" => kumihan::Align::Center,
-        "right" | "end" => kumihan::Align::Right,
-        "both" | "distribute" => kumihan::Align::Justify,
+        "left" | "start" => typeset::Align::Left,
+        "center" => typeset::Align::Center,
+        "right" | "end" => typeset::Align::Right,
+        "both" | "distribute" => typeset::Align::Justify,
         _ => return None,
     })
 }
 
-fn style_look(body: &str) -> kumihan::StyleLook {
-    let mut l = kumihan::StyleLook::default();
+fn style_look(body: &str) -> typeset::StyleLook {
+    let mut l = typeset::StyleLook::default();
     // 三択を守ります。`<w:b/>` は入、`<w:b w:val="0"/>` は切、無ければ言わない
     //
     // **同じ字で始まる別の名前を飛ばして、次を探します**(2026-09-03)。
@@ -3351,7 +3351,7 @@ fn attr_of(hay: &str, key: &str) -> String {
                     Some(v) => !matches!(v.as_str(), "0" | "false"),
                 }
             };
-            out.push(kumihan::StyleInfo {
+            out.push(typeset::StyleInfo {
                 id,
                 name,
                 kind,
@@ -3412,9 +3412,9 @@ pub fn parse_document_with(
 pub(super) fn sdt_pr_elem(
     name: &[u8],
     e: &quick_xml::events::BytesStart,
-    sd: &mut Option<kumihan::Sdt>,
+    sd: &mut Option<typeset::Sdt>,
 ) -> bool {
-    use kumihan::SdtKind as K;
+    use typeset::SdtKind as K;
     match name {
         b"alias" => {
             if let Some(v) = attr(e, "val") {
@@ -3473,7 +3473,7 @@ pub(super) fn parse_document_num(
     xml: &str,
     media: &std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>>,
     cmts: &std::collections::BTreeMap<String, Comment>,
-    shirushi: &std::collections::BTreeMap<(u32, u8), (String, bool, MarkLook, kumihan::ListNumFmt)>,
+    shirushi: &std::collections::BTreeMap<(u32, u8), (String, bool, MarkLook, typeset::ListNumFmt)>,
 ) -> (Document, Report) {
     parse_document_rels_num(xml, media, cmts, &Default::default(), shirushi, &Default::default())
 }
@@ -3484,7 +3484,7 @@ pub(super) fn parse_document_rels_num(
     media: &std::collections::BTreeMap<String, std::sync::Arc<Vec<u8>>>,
     cmts: &std::collections::BTreeMap<String, Comment>,
     targets: &std::collections::BTreeMap<String, String>,
-    shirushi: &std::collections::BTreeMap<(u32, u8), (String, bool, MarkLook, kumihan::ListNumFmt)>,
+    shirushi: &std::collections::BTreeMap<(u32, u8), (String, bool, MarkLook, typeset::ListNumFmt)>,
     sagari: &std::collections::BTreeMap<(u32, u8), (i32, i32, bool)>,
 ) -> (Document, Report) {
     // **BOM をここで外します。** quick-xml は位置を BOM の後ろから数えるのに、
@@ -3520,7 +3520,7 @@ pub(super) fn parse_document_rels_num(
     // どの囲みの中に居るかを覚えてから読みます(2026-08-30)
     let mut in_tbl_borders = false;
     let mut in_tc_borders = false;
-    let mut cell_borders = kumihan::CellBorders::default();
+    let mut cell_borders = typeset::CellBorders::default();
     // **セルだけの余白**(`w:tcPr/w:tcMar`。mm。上右下左)。
     // 罫線と同じ辺の名前で来るので、どの囲みの中かを覚えて読みます
     let mut in_tc_mar = false;
@@ -3554,7 +3554,7 @@ pub(super) fn parse_document_rels_num(
     let mut fmt = CharFormat::default();
     let mut align = Align::default();
     let mut align_itta = false;
-    let mut tab_stops: Vec<kumihan::TabStop> = Vec::new();
+    let mut tab_stops: Vec<typeset::TabStop> = Vec::new();
     // 箇条書き・インデント・行間(w:numPr / w:ind / w:spacing)
     let mut list = ListKind::default();
     // 文書が決めた箇条書きの印(numbering.xml の w:lvlText)
@@ -3570,7 +3570,7 @@ pub(super) fn parse_document_rels_num(
     let mut list_no_tab = false; // w:lvl の w:suff が space か nothing
     let mut list_color: Option<String> = None; // w:lvl の w:rPr の w:color(印だけの色)
     let mut list_size_pt: Option<f32> = None; // and its w:sz
-    let mut list_fmt: Option<kumihan::ListNumFmt> = None; // w:numFmt(番号の形)
+    let mut list_fmt: Option<typeset::ListNumFmt> = None; // w:numFmt(番号の形)
     let mut line_spacing = 0.0f32;
     let mut line_itta = false;
     let mut line_pt: Option<(f32, bool)> = None;
@@ -3578,7 +3578,7 @@ pub(super) fn parse_document_rels_num(
     // w:pPr's w:autoSpaceDE / w:autoSpaceDN (None: not said)
     let (mut auto_space_de, mut auto_space_dn): (Option<bool>, Option<bool>) = (None, None);
     // w:pPr's w:kinsoku, w:wordWrap, w:overflowPunct, w:topLinePunct and w:bidi
-    let mut pflags = kumihan::ParaFlags::default();
+    let mut pflags = typeset::ParaFlags::default();
     let mut ind_itta = false; // 段落自身が w:ind を言ったか
     let mut space_before_pt = 0.0f32;
     let mut space_after_pt = 0.0f32;
@@ -3599,7 +3599,7 @@ pub(super) fn parse_document_rels_num(
     let mut shade: Option<String> = None;
     let mut boxed = false;
     let mut in_pbdr = false;
-    let mut para_border = kumihan::ParaBorder::default();
+    let mut para_border = typeset::ParaBorder::default();
     // 段落の役割(w:pStyle / w:outlineLvl)
     let mut pstyle = ParaStyle::Body;
     let mut pstyle_id: Option<String> = None;
@@ -3611,10 +3611,10 @@ pub(super) fn parse_document_rels_num(
     let mut para_comments: Vec<Comment> = Vec::new();
     // The bookmark marks of this paragraph, and the ones that sit between blocks
     // and wait for the block after them ([`place_mark`])
-    let mut para_marks: Vec<kumihan::BookmarkMark> = Vec::new();
-    let mut pending_marks: Vec<kumihan::BookmarkMark> = Vec::new();
+    let mut para_marks: Vec<typeset::BookmarkMark> = Vec::new();
+    let mut pending_marks: Vec<typeset::BookmarkMark> = Vec::new();
     // The marks of the paragraph that holds a drop cap, until it joins the next one
-    let mut pending_cap_marks: Vec<kumihan::BookmarkMark> = Vec::new();
+    let mut pending_cap_marks: Vec<typeset::BookmarkMark> = Vec::new();
     // ドロップキャップ。Word は「枠の段落(頭の1字)+本文の段落」に割るので、
     // 枠の段落を控えて次の段落の頭に合流させる
     let mut dropcap = false;
@@ -3623,9 +3623,9 @@ pub(super) fn parse_document_rels_num(
     let mut anchors: Vec<String> = Vec::new();
     let mut anchor_offs: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     // この段落で終わる節(w:pPr の中の w:sectPr)。段落を閉じるとき渡す
-    let mut para_sect: Option<kumihan::SectionBreak> = None;
+    let mut para_sect: Option<typeset::SectionBreak> = None;
     // 表示できる画像(r:embed と wp:extent が読めたもの)
-    let mut images: Vec<kumihan::InlineImage> = Vec::new();
+    let mut images: Vec<typeset::InlineImage> = Vec::new();
     // 原本の root が宣言している名前空間。持ち越す原文の接頭辞をこれで包む
     let mut ns_decls: std::collections::BTreeMap<String, String> = Default::default();
     let mut in_ppr = false;
@@ -3633,8 +3633,8 @@ pub(super) fn parse_document_rels_num(
     // 記入欄(w:sdt)。sdtPr を読んで控え、sdtContent の中の run に付ける
     let mut sdt_depth = 0usize;
     let mut in_sdtpr = false;
-    let mut sdt_now: Option<kumihan::Sdt> = None;
-    let mut sdt_cur: Option<Box<kumihan::Sdt>> = None;
+    let mut sdt_now: Option<typeset::Sdt> = None;
+    let mut sdt_cur: Option<Box<typeset::Sdt>> = None;
     let mut in_text = false;
     let mut in_rpr = false;
     // Tracked changes (ECMA-376 17.13.5). The insertion (`w:ins`, `w:moveTo`)
@@ -3642,14 +3642,14 @@ pub(super) fn parse_document_rels_num(
     // (`None` for an element that holds no runs); the changes of the
     // paragraph that are not in its runs; and the contexts that tell where a
     // revision element belongs
-    let mut cur_ins: Option<std::sync::Arc<kumihan::Revision>> = None;
-    let mut ins_stack: Vec<Option<Option<std::sync::Arc<kumihan::Revision>>>> = Vec::new();
-    let mut para_rev = kumihan::ParaRev::default();
+    let mut cur_ins: Option<std::sync::Arc<typeset::Revision>> = None;
+    let mut ins_stack: Vec<Option<Option<std::sync::Arc<typeset::Revision>>>> = Vec::new();
+    let mut para_rev = typeset::ParaRev::default();
     let mut in_numpr = false;
     let mut in_trpr = false;
     let mut cur_link: Option<String> = None;
     // The rest of the enclosing `w:hyperlink` (ECMA-376 17.16.22)
-    let mut cur_link_attrs: Option<Box<kumihan::LinkAttrs>> = None;
+    let mut cur_link_attrs: Option<Box<typeset::LinkAttrs>> = None;
     let mut cur = String::new();
     // フィールド(w:fldChar / w:instrText)。PAGE は印、REF は参照の run になる
     let mut in_instr = false;
@@ -3657,10 +3657,10 @@ pub(super) fn parse_document_rels_num(
     // the marks of the paragraph being read. **Inside a `TOC` field's result**
     // (17.16.5.68) Word works the field out again when it prints, so the
     // paragraphs in there are marked and the character style their runs name
-    // is left out of the layout ([`kumihan::Paragraph::toc`])
+    // is left out of the layout ([`typeset::Paragraph::toc`])
     let mut fr = super::fieldread::FieldReader::default();
-    let mut para_fields: Vec<kumihan::FieldMark> = Vec::new();
-    let mut pending_cap_fields: Vec<kumihan::FieldMark> = Vec::new();
+    let mut para_fields: Vec<typeset::FieldMark> = Vec::new();
+    let mut pending_cap_fields: Vec<typeset::FieldMark> = Vec::new();
 
     let mut buf = Vec::new();
     // 直前のイベントの終わり位置(原文の切り出しに使う)
@@ -3689,8 +3689,8 @@ pub(super) fn parse_document_rels_num(
                             pending_to_last(std::slice::from_mut(p), &mut pending_marks)
                         }
                         Some(Block::Table(t)) => {
-                            t.marks.extend(pending_marks.drain(..).map(|mark| kumihan::TableMark {
-                                at: kumihan::TableAt::After,
+                            t.marks.extend(pending_marks.drain(..).map(|mark| typeset::TableMark {
+                                at: typeset::TableAt::After,
                                 mark,
                             }));
                         }
@@ -3753,14 +3753,14 @@ pub(super) fn parse_document_rels_num(
                             cell_vmerge = VMerge::None;
                             cell_valign = None;
                             cell_shade = None;
-                            cell_borders = kumihan::CellBorders::default();
+                            cell_borders = typeset::CellBorders::default();
                             cell_mar = None;
                             cell_fit = false;
                             cell_tate = false;
                         }
                         let mut nb = TblBuild::default();
-                        nb.marks.extend(pending_marks.drain(..).map(|mark| kumihan::TableMark {
-                            at: kumihan::TableAt::Before,
+                        nb.marks.extend(pending_marks.drain(..).map(|mark| typeset::TableMark {
+                            at: typeset::TableAt::Before,
                             mark,
                         }));
                         stack.push(nb)
@@ -3769,7 +3769,7 @@ pub(super) fn parse_document_rels_num(
                         in_tbl_borders = true;
                         // 書いてある辺だけ引きます。まず全部消してから足します
                         if let Some(b) = stack.last_mut() {
-                            b.borders = Some(kumihan::TableBorders::nashi());
+                            b.borders = Some(typeset::TableBorders::nashi());
                         }
                     }
                     b"tcPr" => in_tcpr = true,
@@ -3846,7 +3846,7 @@ pub(super) fn parse_document_rels_num(
                               line_pt = None;
                               no_grid = None;
                               (auto_space_de, auto_space_dn) = (None, None);
-                              pflags = kumihan::ParaFlags::default();
+                              pflags = typeset::ParaFlags::default();
                               ind_itta = false;
                               space_before_pt = 0.0;
                               space_after_pt = 0.0;
@@ -3865,10 +3865,10 @@ pub(super) fn parse_document_rels_num(
                               contextual = None;
                               widow_control = None;
                               shade = None; boxed = false;
-                              para_border = kumihan::ParaBorder::default();
+                              para_border = typeset::ParaBorder::default();
                               pstyle = ParaStyle::Body; pstyle_id = None; ilvl = 0; ilvl_seen = false;
                               para_comments.clear();
-                              para_rev = kumihan::ParaRev::default();
+                              para_rev = typeset::ParaRev::default();
                               // The marks that waited between blocks sit before this paragraph
                               para_marks = std::mem::take(&mut pending_marks);
                               dropcap = false; }
@@ -4135,7 +4135,7 @@ pub(super) fn parse_document_rels_num(
                         space_before_pt = twips("before").unwrap_or(0.0).max(0.0);
                         space_after_pt = twips("after").unwrap_or(0.0).max(0.0);
                         // 「自動」の空き。値は Word が決める(段落の側の `w:before`
-                        // は使われない)。kumihan::Paragraph::auto_before を見てください
+                        // は使われない)。typeset::Paragraph::auto_before を見てください
                         auto_before = attr(&e, "beforeAutospacing").map(|v| on_str(&v));
                         auto_after = attr(&e, "afterAutospacing").map(|v| on_str(&v));
                         before_itta = attr(&e, "before").is_some();
@@ -4156,7 +4156,7 @@ pub(super) fn parse_document_rels_num(
                     // 見出し行や帯を出すかは表ごとに選べます(2026-09-03)
                     b"tblLook" if in_tblpr => if let Some(b) = stack.last_mut() {
                         let on = |k: &str| attr(&e, k).as_deref() == Some("1");
-                        b.look = kumihan::TblLook {
+                        b.look = typeset::TblLook {
                             first_row: on("firstRow"),
                             last_row: on("lastRow"),
                             first_col: on("firstColumn"),
@@ -4181,12 +4181,12 @@ pub(super) fn parse_document_rels_num(
                         b.float_y = Some(if text { twip_mm(y) } else { 0.0 });
                         // 横の位置。`tblpXSpec`(左・中央・右)か `tblpX`(twip)
                         b.float_x = match attr(&e, "tblpXSpec").as_deref() {
-                            Some("center") => Some(kumihan::FloatX::Center),
-                            Some("right") | Some("outside") => Some(kumihan::FloatX::Right),
-                            Some("left") | Some("inside") => Some(kumihan::FloatX::Left),
+                            Some("center") => Some(typeset::FloatX::Center),
+                            Some("right") | Some("outside") => Some(typeset::FloatX::Right),
+                            Some("left") | Some("inside") => Some(typeset::FloatX::Left),
                             _ => attr(&e, "tblpX")
                                 .and_then(|v| v.parse::<f32>().ok())
-                                .map(|x| kumihan::FloatX::At(twip_mm(x).max(0.0))),
+                                .map(|x| typeset::FloatX::At(twip_mm(x).max(0.0))),
                         };
                     },
                     // **The table's preferred width** (`w:tblW`, ECMA-376
@@ -4232,7 +4232,7 @@ pub(super) fn parse_document_rels_num(
                     }
                     // **セルの縦書き**(`w:textDirection` が tbRl / tbRlV)
                     b"textDirection" if in_tcpr => {
-                        cell_tate = attr(&e, "val").and_then(|v| kumihan::TextDir::from_docx(&v)).is_some_and(|d| d.is_tate());
+                        cell_tate = attr(&e, "val").and_then(|v| typeset::TextDir::from_docx(&v)).is_some_and(|d| d.is_tate());
                     }
                     // **セルの斜線**(`w:tl2br` は左上から右下、`w:tr2bl` は
                     // 左下から右上)。記入しない欄に引きます
@@ -4374,7 +4374,7 @@ pub(super) fn parse_document_rels_num(
                                 // 始め方」なので、この区切りの後で改ページするかは
                                 // 1つ後の sectPr を読まないと分かりません。
                                 // 本文を読み終えてから [`section_starts`] で埋めます
-                                para_sect = Some(kumihan::SectionBreak {
+                                para_sect = Some(typeset::SectionBreak {
                                     raw: raw.to_string(),
                                     page: parse_sect(raw),
                                     continuous: false,
@@ -4407,11 +4407,11 @@ pub(super) fn parse_document_rels_num(
                             // 別に、組める形にした物を段落に置きます。こちらは
                             // LaTeX を typst で組めるので、これで数式が絵として
                             // 出ます(bytes は空のまま — 組むのは表示する側)
-                            if let Some(tex) = kumihan::omml::to_latex(raw) {
+                            if let Some(tex) = typeset::omml::to_latex(raw) {
                                 let off = para.as_ref().map_or(0, |ps: &Vec<Run>| {
                                     ps.iter().map(|r| r.text.len()).sum::<usize>()
                                 }) + cur.len();
-                                images.push(kumihan::InlineImage {
+                                images.push(typeset::InlineImage {
                                     bytes: std::sync::Arc::new(Vec::new()),
                                     w_mm: 0.0,
                                     h_mm: 0.0,
@@ -4511,10 +4511,10 @@ pub(super) fn parse_document_rels_num(
                     // as it was, and the runs the layout draws)
                     b"ins" | b"moveTo" | b"del" | b"moveFrom" => {
                         let kind = match n.as_slice() {
-                            b"ins" => kumihan::RevKind::Ins,
-                            b"moveTo" => kumihan::RevKind::MoveTo,
-                            b"del" => kumihan::RevKind::Del,
-                            _ => kumihan::RevKind::MoveFrom,
+                            b"ins" => typeset::RevKind::Ins,
+                            b"moveTo" => typeset::RevKind::MoveTo,
+                            b"del" => typeset::RevKind::Del,
+                            _ => typeset::RevKind::MoveFrom,
                         };
                         let holds_none = (in_ppr && in_rpr) || in_numpr || in_trpr;
                         if holds_none {
@@ -4536,7 +4536,7 @@ pub(super) fn parse_document_rels_num(
                                     Some(ps) => {
                                         let off = ps.iter().map(|r| r.text.len()).sum::<usize>();
                                         let rev = super::revision::revision_of(&e, kind, String::new(), String::new());
-                                        para_rev.deleted.push(kumihan::DelSpan {
+                                        para_rev.deleted.push(typeset::DelSpan {
                                             off,
                                             rev: std::sync::Arc::new(rev),
                                             outer: cur_ins.clone(),
@@ -4555,7 +4555,7 @@ pub(super) fn parse_document_rels_num(
                     b"rPrChange" | b"pPrChange" | b"tblPrChange" | b"tblPrExChange" | b"tblGridChange"
                     | b"trPrChange" | b"tcPrChange" | b"cellIns" | b"cellDel" | b"cellMerge"
                     | b"numberingChange" => {
-                        let kind = kumihan::RevKind::from_tag(std::str::from_utf8(&n).unwrap_or("")).unwrap();
+                        let kind = typeset::RevKind::from_tag(std::str::from_utf8(&n).unwrap_or("")).unwrap();
                         let name = e.name().to_owned();
                         let (mut inner, mut xmlns) = (String::new(), String::new());
                         if r.read_to_end_into(name, &mut Vec::new()).is_ok() {
@@ -4706,7 +4706,7 @@ pub(super) fn parse_document_rels_num(
                         let hiku = !matches!(attr(&e, "val").as_deref(), Some("nil") | Some("none"));
                         if in_tbl_borders {
                             if let Some(b) = stack.last_mut() {
-                                let bd = b.borders.get_or_insert_with(kumihan::TableBorders::nashi);
+                                let bd = b.borders.get_or_insert_with(typeset::TableBorders::nashi);
                                 let i = match n.as_slice() {
                                     b"top" => { bd.top = hiku; 0 }
                                     b"left" => { bd.left = hiku; 1 }
@@ -4729,7 +4729,7 @@ pub(super) fn parse_document_rels_num(
                                     bd.pt[i] = sz / 8.0 * hon;
                                     bd.rgb[i] = attr(&e, "color")
                                         .filter(|v| v != "auto")
-                                        .and_then(|v| kumihan::hex3(&v));
+                                        .and_then(|v| typeset::hex3(&v));
                                 }
                             }
                         } else {
@@ -4751,7 +4751,7 @@ pub(super) fn parse_document_rels_num(
                             // `auto` is black
                             let iro = attr(&e, "color")
                                 .filter(|v| v != "auto")
-                                .and_then(|v| kumihan::hex3(&v));
+                                .and_then(|v| typeset::hex3(&v));
                             let pen = border_pen(&e);
                             match n.as_slice() {
                                 b"top" => {
@@ -4871,10 +4871,10 @@ pub(super) fn parse_document_rels_num(
                         if val != "clear" {
                             if let Some(v) = attr(&e, "pos").and_then(|v| v.parse::<i32>().ok()) {
                                 if v > 0 && !tab_stops.iter().any(|t| t.twips == v) {
-                                    tab_stops.push(kumihan::TabStop {
+                                    tab_stops.push(typeset::TabStop {
                                         twips: v,
-                                        kind: kumihan::TabStop::kind_of(&val),
-                                        leader: kumihan::TabStop::leader_of(
+                                        kind: typeset::TabStop::kind_of(&val),
+                                        leader: typeset::TabStop::leader_of(
                                             &attr(&e, "leader").unwrap_or_default(),
                                         ),
                                     });
@@ -5116,7 +5116,7 @@ pub(super) fn parse_document_rels_num(
                         space_before_pt = twips("before").unwrap_or(0.0).max(0.0);
                         space_after_pt = twips("after").unwrap_or(0.0).max(0.0);
                         // 「自動」の空き。値は Word が決める(段落の側の `w:before`
-                        // は使われない)。kumihan::Paragraph::auto_before を見てください
+                        // は使われない)。typeset::Paragraph::auto_before を見てください
                         auto_before = attr(&e, "beforeAutospacing").map(|v| on_str(&v));
                         auto_after = attr(&e, "afterAutospacing").map(|v| on_str(&v));
                         before_itta = attr(&e, "before").is_some();
@@ -5137,7 +5137,7 @@ pub(super) fn parse_document_rels_num(
                     // 見出し行や帯を出すかは表ごとに選べます(2026-09-03)
                     b"tblLook" if in_tblpr => if let Some(b) = stack.last_mut() {
                         let on = |k: &str| attr(&e, k).as_deref() == Some("1");
-                        b.look = kumihan::TblLook {
+                        b.look = typeset::TblLook {
                             first_row: on("firstRow"),
                             last_row: on("lastRow"),
                             first_col: on("firstColumn"),
@@ -5162,12 +5162,12 @@ pub(super) fn parse_document_rels_num(
                         b.float_y = Some(if text { twip_mm(y) } else { 0.0 });
                         // 横の位置。`tblpXSpec`(左・中央・右)か `tblpX`(twip)
                         b.float_x = match attr(&e, "tblpXSpec").as_deref() {
-                            Some("center") => Some(kumihan::FloatX::Center),
-                            Some("right") | Some("outside") => Some(kumihan::FloatX::Right),
-                            Some("left") | Some("inside") => Some(kumihan::FloatX::Left),
+                            Some("center") => Some(typeset::FloatX::Center),
+                            Some("right") | Some("outside") => Some(typeset::FloatX::Right),
+                            Some("left") | Some("inside") => Some(typeset::FloatX::Left),
                             _ => attr(&e, "tblpX")
                                 .and_then(|v| v.parse::<f32>().ok())
-                                .map(|x| kumihan::FloatX::At(twip_mm(x).max(0.0))),
+                                .map(|x| typeset::FloatX::At(twip_mm(x).max(0.0))),
                         };
                     },
                     // **The table's preferred width** (`w:tblW`, ECMA-376
@@ -5213,7 +5213,7 @@ pub(super) fn parse_document_rels_num(
                     }
                     // **セルの縦書き**(`w:textDirection` が tbRl / tbRlV)
                     b"textDirection" if in_tcpr => {
-                        cell_tate = attr(&e, "val").and_then(|v| kumihan::TextDir::from_docx(&v)).is_some_and(|d| d.is_tate());
+                        cell_tate = attr(&e, "val").and_then(|v| typeset::TextDir::from_docx(&v)).is_some_and(|d| d.is_tate());
                     }
                     // **セルの斜線**(`w:tl2br` は左上から右下、`w:tr2bl` は
                     // 左下から右上)。記入しない欄に引きます
@@ -5331,12 +5331,12 @@ pub(super) fn parse_document_rels_num(
                     // Tracked changes as empty elements: the mark of a paragraph, of a
                     // row, of numbering; a cell's; the range marks
                     b"ins" | b"moveTo" | b"del" | b"moveFrom" if (in_ppr && in_rpr) || in_numpr || in_trpr => {
-                        let kind = kumihan::RevKind::from_tag(std::str::from_utf8(&n).unwrap_or("")).unwrap();
+                        let kind = typeset::RevKind::from_tag(std::str::from_utf8(&n).unwrap_or("")).unwrap();
                         let rev = super::revision::revision_of(&e, kind, String::new(), String::new());
                         put_revision(rev, in_ppr, in_rpr, in_numpr, in_trpr, &mut fmt, &mut para_rev, &mut stack);
                     }
                     b"cellIns" | b"cellDel" | b"cellMerge" | b"numberingChange" => {
-                        let kind = kumihan::RevKind::from_tag(std::str::from_utf8(&n).unwrap_or("")).unwrap();
+                        let kind = typeset::RevKind::from_tag(std::str::from_utf8(&n).unwrap_or("")).unwrap();
                         let rev = super::revision::revision_of(&e, kind, String::new(), String::new());
                         put_revision(rev, in_ppr, in_rpr, in_numpr, in_trpr, &mut fmt, &mut para_rev, &mut stack);
                     }
@@ -5531,7 +5531,7 @@ pub(super) fn parse_document_rels_num(
                                 page_break_before, keep_next, keep_lines, contextual_spacing: contextual, mark: None, widow_control, list,
                                 // 深さ: w:ind(直接指定)が無ければ w:ilvl から
                                 indent: indent.max(ilvl),
-                                list_level: ilvl_seen.then(|| kumihan::ListLevel { level: ilvl, indent_at_read: indent.max(ilvl) }),
+                                list_level: ilvl_seen.then(|| typeset::ListLevel { level: ilvl, indent_at_read: indent.max(ilvl) }),
                                 left_twips,
                                 right_twips,
                                 list_id: if list == ListKind::None { None } else { list_id },
@@ -5608,8 +5608,8 @@ pub(super) fn parse_document_rels_num(
                                     let cap_len: usize = cap.iter().map(|r| r.text.len()).sum();
                                     for m in &mut p.bookmarks {
                                         m.off += cap_len;
-                                        if m.off != 0 && m.place == kumihan::MarkPlace::Before {
-                                            m.place = kumihan::MarkPlace::In;
+                                        if m.off != 0 && m.place == typeset::MarkPlace::Before {
+                                            m.place = typeset::MarkPlace::In;
                                         }
                                     }
                                     for d in &mut p.rev.deleted {
@@ -5674,7 +5674,7 @@ pub(super) fn parse_document_rels_num(
                         cell_span = 0;
                         cell_vmerge = VMerge::None;
                         cell_valign = None;
-                        cell_borders = kumihan::CellBorders::default();
+                        cell_borders = typeset::CellBorders::default();
                         cell_fit = false;
                         cell_tate = false;
                     },
@@ -5694,18 +5694,18 @@ pub(super) fn parse_document_rels_num(
                         row_header = false;
                         let mut row = std::mem::take(&mut b.row);
                         // 頭と尻の空の格子は、罫線の無い空のセルで埋める
-                        // The cell is marked ([`kumihan::RowPad`]) so that saving
+                        // The cell is marked ([`typeset::RowPad`]) so that saving
                         // writes `w:gridBefore` / `w:gridAfter` and the preferred
                         // widths `w:wBefore` / `w:wAfter` (17.4.15, 17.4.14, 17.4.86,
                         // 17.4.85) instead of a cell
                         let row_x = std::mem::take(&mut b.row_x);
-                        let kara = |n: u8, after: bool, w: Option<kumihan::StatedWidth>| Cellbox {
+                        let kara = |n: u8, after: bool, w: Option<typeset::StatedWidth>| Cellbox {
                             col_span: n,
-                            borders: kumihan::CellBorders {
+                            borders: typeset::CellBorders {
                                 top: Some(false), left: Some(false), bottom: Some(false), right: Some(false),
                                 ..Default::default()
                             },
-                            row_pad: Some(kumihan::RowPad { after, w }),
+                            row_pad: Some(typeset::RowPad { after, w }),
                             odf_formula: None,
                             odf_valued: false,
                             ..Default::default()
@@ -5739,10 +5739,10 @@ pub(super) fn parse_document_rels_num(
                                 // の表の決めで、docx には合いません
                                 // (2026-08-30)。スタイルが言っていれば
                                 // 後で [`hyou_no_kei`] が上書きします
-                                borders: b.borders.unwrap_or_else(kumihan::TableBorders::nashi),
+                                borders: b.borders.unwrap_or_else(typeset::TableBorders::nashi),
                                 style_borders_unset: b.borders.is_none(),
                                 // Filled in by [`hyou_no_kei`] when the style has borders
-                                read_borders: b.borders.is_none().then(kumihan::TableBorders::nashi),
+                                read_borders: b.borders.is_none().then(typeset::TableBorders::nashi),
                                 col_mm: b.col_mm,
                                 width_mm: b.width_mm,
                                 // どの行にも指定が無ければ、持たないのと同じ
@@ -5836,7 +5836,7 @@ pub(super) fn parse_document_rels_num(
 ///
 /// docx の `w:type`(nextPage・continuous など)は、その sectPr で終わる
 /// 節の始め方です。Word も python-docx もそう読みます。
-/// 模型の [`kumihan::SectionBreak::continuous`] は「この区切りで改ページ
+/// 模型の [`typeset::SectionBreak::continuous`] は「この区切りで改ページ
 /// しないか」、つまり次の節の始め方です。
 /// そのため、区切りの値は1つ後の sectPr(次の区切りか、文書末の sectPr)の
 /// `w:type` から取ります。
@@ -5877,7 +5877,7 @@ pub(super) fn section_starts(doc: &mut Document) {
 ///
 /// 名前 `joshape…p{page}` が読み戻しの鍵です(ページ番号も名前で持ちます —
 /// XML の座標はページの中の位置しか持てないため)。
-pub fn shape_anchor_xml(sp: &kumihan::DocShape, id: usize) -> String {
+pub fn shape_anchor_xml(sp: &typeset::DocShape, id: usize) -> String {
     let (w, h) = (sp.w_mm.max(0.5), sp.h_mm.max(0.5));
     let (cx, cy) = (emu(w), emu(h));
     let look = &sp.look;
@@ -6048,7 +6048,7 @@ pub fn doc_shape_kind_lost(look: &book::SheetShape) -> bool {
 }
 
 /// [`shape_anchor_xml`] を、段落の控え(anchors)にそのまま置ける形で返す
-pub fn shape_anchor_run(sp: &kumihan::DocShape, id: usize) -> String {
+pub fn shape_anchor_run(sp: &typeset::DocShape, id: usize) -> String {
     let inner = shape_anchor_xml(sp, id);
     wrap_with_ns(&inner, &Default::default()).unwrap_or(inner)
 }
@@ -6059,7 +6059,7 @@ pub fn shape_anchor_run(sp: &kumihan::DocShape, id: usize) -> String {
 /// (17.15.1.59 / 17.15.1.58), which replace the default lists of their
 /// language. The engine knows no language per run, so only the lists for
 /// Japanese (`ja`, `ja-JP`) are taken.
-pub(super) fn kinsoku_rules_in(settings: &str) -> kumihan::KinsokuRules {
+pub(super) fn kinsoku_rules_in(settings: &str) -> typeset::KinsokuRules {
     // The start tag of the first `<w:name …>` and the attribute `w:key` in it
     fn tags<'a>(xml: &'a str, name: &str) -> Vec<&'a str> {
         let open = format!("<w:{name}");
@@ -6089,7 +6089,7 @@ pub(super) fn kinsoku_rules_in(settings: &str) -> kumihan::KinsokuRules {
             .filter(|t| attr_in(t, "w:lang").is_none_or(|l| l.to_ascii_lowercase().starts_with("ja")))
             .find_map(|t| attr_in(t, "w:val"))
     };
-    kumihan::KinsokuRules {
+    typeset::KinsokuRules {
         strict: tags(settings, "strictFirstAndLastChars").first().is_some_and(|t| {
             !matches!(attr_in(t, "w:val").as_deref(), Some("0" | "false" | "off"))
         }),
@@ -6126,7 +6126,7 @@ fn tblind_wo_naosu(doc: &mut Document, sxml: &str) {
     if mode >= 15 {
         // Nothing is taken off, and saving must put nothing back
         for b in &mut doc.blocks {
-            if let kumihan::Block::Table(t) = b {
+            if let typeset::Block::Table(t) = b {
                 t.indent_shift_mm = Some(0.0);
             }
         }
@@ -6135,7 +6135,7 @@ fn tblind_wo_naosu(doc: &mut Document, sxml: &str) {
     // Word の既定のセルの左余白は 108twip(1.9mm)です
     const KITEI: f32 = 108.0 * 25.4 / 1440.0;
     for b in &mut doc.blocks {
-        let kumihan::Block::Table(t) = b else { continue };
+        let typeset::Block::Table(t) = b else { continue };
         // A table without `w:tblInd` hangs out of the margin by its left cell margin as well
         // (Word's PDF of hyoshojo_tate_a4, mode 14, 2026-12-15: the cell text of a table of
         // 13776 twips in a 14000 twip text area starts at the margin less the cell margin)
@@ -6163,14 +6163,14 @@ fn tblind_wo_naosu(doc: &mut Document, sxml: &str) {
 /// スタイル任せで、そのスタイルが「下と横内線だけ」でした。読まないと
 /// 枠だらけになります。
 fn hyou_no_kei(doc: &mut Document, styxml: &str) {
-    fn kei_of(styxml: &str, id: &str) -> Option<kumihan::TableBorders> {
+    fn kei_of(styxml: &str, id: &str) -> Option<typeset::TableBorders> {
         let i = styxml.find(&format!("w:styleId=\"{id}\""))?;
         let j = styxml[i..].find("</w:style>").map(|e| i + e)?;
         let seg = &styxml[i..j];
         let bi = seg.find("<w:tblBorders>")?;
         let be = seg[bi..].find("</w:tblBorders>").map(|e| bi + e)?;
         let naka = &seg[bi..be];
-        let mut bd = kumihan::TableBorders::nashi();
+        let mut bd = typeset::TableBorders::nashi();
         for (tag, at) in [
             ("<w:top", &mut bd.top), ("<w:left", &mut bd.left),
             ("<w:bottom", &mut bd.bottom), ("<w:right", &mut bd.right),
@@ -6208,7 +6208,7 @@ fn hyou_no_kei(doc: &mut Document, styxml: &str) {
 /// `wps:wsp` は名前が違うので手を付けず、原本のまま持ち越します —
 /// 読めない物を半端に読むより、そのまま返す方が壊しません。
 pub(super) fn extract_shapes(doc: &mut Document) {
-    let mut deta: Vec<kumihan::DocShape> = Vec::new();
+    let mut deta: Vec<typeset::DocShape> = Vec::new();
     for b in &mut doc.blocks {
         let Block::Para(p) = b else { continue };
         let mut i = 0;
@@ -6236,7 +6236,7 @@ pub(super) fn extract_shapes(doc: &mut Document) {
                 i += 1;
                 continue;
             };
-            deta.push(kumihan::DocShape { page, x_mm, y_mm, w_mm: w, h_mm: h, look: sp, z: 0 });
+            deta.push(typeset::DocShape { page, x_mm, y_mm, w_mm: w, h_mm: h, look: sp, z: 0 });
             p.anchors.remove(i);
         }
     }
@@ -6353,7 +6353,7 @@ fn kigou_wo_naosu(txt: &str, shotai: &str) -> String {
 ///
 /// 返るのは `(numId, 段) → (印, 番号か)` です。印は `w:lvlText` の字で、
 /// `○` や `(%1)` のような書き方をしています。`%1` はその段の番号で、
-/// 置き替えるのは組む所です([`kumihan::Paragraph::marker`])。
+/// 置き替えるのは組む所です([`typeset::Paragraph::marker`])。
 ///
 /// docx は2段構えで、`w:num` が `numId` を `abstractNumId` に結び付け、
 /// 本体の `w:abstractNum` が段ごとの印を持ちます。**両方引かないと**
@@ -6427,7 +6427,7 @@ pub(crate) struct MarkLook {
     pub size_pt: Option<f32>,
 }
 
-pub(crate) fn num_markers(xml: &str) -> std::collections::BTreeMap<(u32, u8), (String, bool, MarkLook, kumihan::ListNumFmt)> {
+pub(crate) fn num_markers(xml: &str) -> std::collections::BTreeMap<(u32, u8), (String, bool, MarkLook, typeset::ListNumFmt)> {
     let mut out = std::collections::BTreeMap::new();
     if xml.is_empty() {
         return out;
@@ -6438,7 +6438,7 @@ pub(crate) fn num_markers(xml: &str) -> std::collections::BTreeMap<(u32, u8), (S
         seg[i..].find('"').map(|e| seg[i..i + e].to_string())
     };
     // 本体: abstractNumId → 段ごとの (印, 番号か, 印の色)
-    let mut honnin: std::collections::BTreeMap<u32, Vec<(u8, String, bool, MarkLook, kumihan::ListNumFmt)>> = Default::default();
+    let mut honnin: std::collections::BTreeMap<u32, Vec<(u8, String, bool, MarkLook, typeset::ListNumFmt)>> = Default::default();
     let mut rest = xml;
     while let Some(i) = rest.find("<w:abstractNum ") {
         let owari = rest[i..].find("</w:abstractNum>").map(|e| i + e).unwrap_or(rest.len());
@@ -6485,7 +6485,7 @@ pub(crate) fn num_markers(xml: &str) -> std::collections::BTreeMap<(u32, u8), (S
                     // 「箇条書きか番号か」に潰していたので、Word の事業計画の
                     // 型紙 e22e6b47 の目次(`upperRoman`)が I. ではなく
                     // 1. と出ていました(2026-09-21)
-                    let katachi = kumihan::ListNumFmt::of(&fmt);
+                    let katachi = typeset::ListNumFmt::of(&fmt);
                     // **The size of the mark** (`w:lvl/w:rPr/w:sz`, half-points)
                     let ookisa = one
                         .find("<w:rPr>")
@@ -7357,8 +7357,8 @@ fn txbx_text(naka: &str) -> String {
         let mut kaita = false;
         let field_mark = |instr: &str| -> Option<char> {
             match instr.split_whitespace().next()? {
-                "PAGE" => Some(kumihan::PAGE_MARK),
-                "NUMPAGES" | "SECTIONPAGES" => Some(kumihan::PAGES_MARK),
+                "PAGE" => Some(typeset::PAGE_MARK),
+                "NUMPAGES" | "SECTIONPAGES" => Some(typeset::PAGES_MARK),
                 _ => None,
             }
         };
@@ -7439,7 +7439,7 @@ fn txbx_text(naka: &str) -> String {
 /// `atLeast` と `exact` は twips の**高さそのもの**なので、pt に直して
 /// そのまま持ちます。`exact` は組の2つめが `true` です。
 ///
-/// 前はこの2つも 1行の高さ(`kumihan::LINE_MM`)で割って倍率にしていました。
+/// 前はこの2つも 1行の高さ(`typeset::LINE_MM`)で割って倍率にしていました。
 /// 行の高さが 6.4mm の決め打ちだったので割れましたが、書体から出すように
 /// 変えたので割れません(2026-09-01)。
 fn gyou_bairitsu(line: Option<f32>, rule: Option<String>) -> (f32, Option<(f32, bool)>) {

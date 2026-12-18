@@ -28,7 +28,7 @@ pub(crate) fn test_font() -> Vec<u8> {
     // depend on the process-wide language. It must not take `lang_lock` here:
     // a test that holds the lock and calls this function while another thread
     // is inside this initializer waiting for the lock is a deadlock. A
-    // multi-crate `cargo test -p kumihan -p ooxml -p writer` hung that way for
+    // multi-crate `cargo test -p typeset -p ooxml -p writer` hung that way for
     // 13 hours (2026-11-04): 19 threads waited on this OnceLock and the
     // initializer waited on the lock held by one of them.
     static FONT: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();

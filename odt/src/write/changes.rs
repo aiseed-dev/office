@@ -21,7 +21,7 @@
 use std::fmt::Write as _;
 use std::sync::Arc;
 
-use kumihan::{Paragraph, RevKind, Revision, Run};
+use typeset::{Paragraph, RevKind, Revision, Run};
 
 use super::block::Item;
 use super::text::Skip;

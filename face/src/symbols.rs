@@ -1,7 +1,7 @@
 //! The model of Euro-Office's "Symbol" window (`SymbolTableDialog.js`), shared by writer and
 //! calc: which codes the grid lists, the selection and the keys that move it, the recent and the
 //! quick lists, and the 17 special characters. It draws nothing and reads no font: the host
-//! passes the codes of the chosen font (`kumihan::font::codepoints`) to [`SymbolDlg::set_font`].
+//! passes the codes of the chosen font (`typeset::font::codepoints`) to [`SymbolDlg::set_font`].
 //! The drawing is `ui::symboldlg`.
 
 use crate::unicode_blocks::BLOCKS;

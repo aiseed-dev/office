@@ -1,6 +1,6 @@
 //! 紙面を紙へ写す — 印刷と PDF 出力。
 //!
-//! **組版はやり直さない。** 画面に出しているのと同じ [`kumihan::Sheet`] を、
+//! **組版はやり直さない。** 画面に出しているのと同じ [`typeset::Sheet`] を、
 //! 座標そのままで PDF の面に置く。だから**画面と紙が必ず一致する**
 //! (別々に組み直すと、そこで食い違いが生まれる)。
 //!
@@ -27,7 +27,7 @@ pub mod raster;
 
 use std::io::{BufWriter, Write};
 
-use kumihan::{CharFormat, Sheet};
+use typeset::{CharFormat, Sheet};
 use printpdf::*;
 
 /// ページ全体の飾り(色・透かし)。文書の設定から来る。
@@ -38,10 +38,10 @@ pub struct PageDress {
     /// 透かし(斜めの薄い字)
     pub watermark: Option<String>,
     /// 手描きの線(ページ固定)。蛍光ペンは文字の下、ペンは上に描く
-    pub ink: Vec<kumihan::Stroke>,
+    pub ink: Vec<typeset::Stroke>,
     /// **ページに貼り付く図形。** 形を作るのは表を刷るときと同じ
     /// [`grid`] の1本なので、文書と表で図形の形が食い違いません
-    pub shapes: Vec<kumihan::DocShape>,
+    pub shapes: Vec<typeset::DocShape>,
     /// The list of faces, in the order the pages' text pieces number them
     /// (the names of [`resolve_run_fonts`], the body face first). A shape's
     /// text names its face; without the list every shape is drawn in the
@@ -92,7 +92,7 @@ impl Paper {
     /// 内閣府の告知書(左右 25mm・上下 30mm)で、**2頁目から本文が
     /// 25mm の高さで始まり**、1頁に2行余分に入っていました。13頁の文書が
     /// 11頁になります。
-    pub fn from_page(pg: &kumihan::PageSetup) -> Paper {
+    pub fn from_page(pg: &typeset::PageSetup) -> Paper {
         Paper {
             width_mm: pg.w_mm,
             height_mm: pg.h_mm,
@@ -124,10 +124,10 @@ pub fn to_pdf<W: Write>(
 ///
 /// `page_decor(k)` は k ページ目(1始まり)に置く行 — ヘッダー・フッター。
 /// 行の y はページ上端からの mm、x は左余白からの mm
-/// ([`kumihan::layout_hf`] がこの形で返す)。
+/// ([`typeset::layout_hf`] がこの形で返す)。
 /// ページ番号は組む側が字にして寄越すので、ここでは**置くだけ**。
 /// `dress` はページの色と透かし。画面と同じものを紙にも出す。
-pub fn to_pdf_with<W: Write, F: Fn(usize) -> Vec<kumihan::Line>>(
+pub fn to_pdf_with<W: Write, F: Fn(usize) -> Vec<typeset::Line>>(
     sheet: &Sheet,
     font_data: &[u8],
     paper: Paper,
@@ -153,7 +153,7 @@ pub fn to_pdf_with<W: Write, F: Fn(usize) -> Vec<kumihan::Line>>(
         .map_err(|e| e.to_string())?;
     let l = doc.get_page(page).get_layer(layer);
     // ページの色と透かし。文字より先に敷き、文字の色(fill)は黒へ戻す
-    let ink_polyline = |l: &PdfLayerReference, st: &kumihan::Stroke| {
+    let ink_polyline = |l: &PdfLayerReference, st: &typeset::Stroke| {
         if st.points.len() < 2 {
             return;
         }
@@ -625,7 +625,7 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
         // box's top, BASE_UP_MM above the line's y): (top, bottom)
         let gazou_hako: Option<(f32, f32)> = gazou_soko
             .iter()
-            .filter(|(_, t)| (t - (line.y_mm - kumihan::BASE_UP_MM)).abs() < 0.6)
+            .filter(|(_, t)| (t - (line.y_mm - typeset::BASE_UP_MM)).abs() < 0.6)
             .fold(None, |m: Option<(f32, f32)>, (b, t)| {
                 Some(m.map_or((*t, *b), |(mt, mb)| (mt.min(*t), mb.max(*b))))
             });
@@ -910,7 +910,7 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
             // its body section and the 6pt above every `Heading 2` that
             // opens a page of its own; without them our text sat 8pt and
             // 6pt high (2026-09-22)
-            let mut atama = hako.map(|(a, _)| a).or(tall_top).map(|a| a + kumihan::BASE_UP_MM).unwrap_or(line.y_mm);
+            let mut atama = hako.map(|(a, _)| a).or(tall_top).map(|a| a + typeset::BASE_UP_MM).unwrap_or(line.y_mm);
             // **The space belongs to the paragraph that starts the page**,
             // which is the line pulled down to keep a paragraph whole when
             // there is one, not the line whose overflow broke the page
@@ -940,14 +940,14 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
                 num_now = number;
                 if j + 1 < n_pages {
                     let zure = tsukaeru * (n_pages - 1 - j) as f32;
-                    offsets.push(atama - next.top_mm - kumihan::BASE_UP_MM - zure);
+                    offsets.push(atama - next.top_mm - typeset::BASE_UP_MM - zure);
                     header_h.push(0.0);
                     papers.push(next);
                     starts.push(atama - zure);
                     notes.push(Vec::new());
                 }
             }
-            offsets.push(atama - next.top_mm - kumihan::BASE_UP_MM - repeat - mae);
+            offsets.push(atama - next.top_mm - typeset::BASE_UP_MM - repeat - mae);
             header_h.push(repeat);
             papers.push(next);
             // **The page starts at the highest thing that moved to it**, not
@@ -986,7 +986,7 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
 /// An ODF line that holds a picture and no text, with the picture's bottom on the line's y (the
 /// picture stands on the baseline). Where a picture is placed another way (its top on the baseline,
 /// say) the layout does not give the line's bottom, and this is false
-fn picture_alone(sheet: &Sheet, line: &kumihan::Line) -> bool {
+fn picture_alone(sheet: &Sheet, line: &typeset::Line) -> bool {
     sheet.odf_source
         && line.cells.is_empty()
         && sheet
@@ -1000,9 +1000,9 @@ fn picture_alone(sheet: &Sheet, line: &kumihan::Line) -> bool {
 /// How far below `y_mm` a line needs room on the page (mm). A docx line keeps 0.28 em of its
 /// largest size, a line with no glyph the size of a line box. An odt line is measured by the
 /// face (see the body)
-fn foot_mm(sheet: &Sheet, line: &kumihan::Line) -> f32 {
+fn foot_mm(sheet: &Sheet, line: &typeset::Line) -> f32 {
     let ji = line.cells.iter().map(|c| c.size_pt).fold(0.0f32, f32::max);
-    let pad_of = |line: &kumihan::Line| {
+    let pad_of = |line: &typeset::Line| {
         line.cell
             .and_then(|(t, r, c)| sheet.cell_boxes.iter().find(|b| b.table == t && b.row == r && b.col == c))
             .map_or(0.0, |b| b.pad_below_mm)
@@ -1028,7 +1028,7 @@ fn foot_mm(sheet: &Sheet, line: &kumihan::Line) -> f32 {
         .iter()
         .map(|c| {
             let face = c.font.as_deref().or(sheet.base_font.as_deref());
-            let em = kumihan::font::ashi_em(face).unwrap_or(0.28);
+            let em = typeset::font::ashi_em(face).unwrap_or(0.28);
             em * c.size_pt * 25.4 / 72.0
         })
         .fold(0.0f32, f32::max);
@@ -1044,7 +1044,7 @@ fn empty_foot_mm(odf_cell: bool) -> f32 {
     if odf_cell {
         12.0 * 0.28 * 25.4 / 72.0
     } else {
-        kumihan::LINE_MM - kumihan::BASE_UP_MM
+        typeset::LINE_MM - typeset::BASE_UP_MM
     }
 }
 
@@ -1080,16 +1080,16 @@ mod tests {
     /// brochure, whose empty cells stayed behind)
     #[test]
     fn an_empty_cell_moves_with_its_row() {
-        let para = |t: &str| kumihan::Paragraph {
-            runs: vec![kumihan::Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }],
+        let para = |t: &str| typeset::Paragraph {
+            runs: vec![typeset::Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }],
             ..Default::default()
         };
-        let mut d = kumihan::Document::default();
+        let mut d = typeset::Document::default();
         for _ in 0..34 {
             d.push_para(para("本文です。"));
         }
-        let cell = |t: &str| kumihan::Cellbox { paragraphs: vec![para(t)], ..Default::default() };
-        d.blocks.push(kumihan::Block::Table(kumihan::Table {
+        let cell = |t: &str| typeset::Cellbox { paragraphs: vec![para(t)], ..Default::default() };
+        d.blocks.push(typeset::Block::Table(typeset::Table {
             col_mm: vec![40.0, 40.0],
             rows: vec![vec![cell(""), cell("字")]],
             row_mm: vec![45.0],
@@ -1138,22 +1138,22 @@ mod tests {
     /// A table in a document with `n_before` plain lines in front of it, laid out and paginated;
     /// the result is the page of every line of every cell, as (cell, text, page)
     fn rows_on_pages(odf: bool, n_before: usize, keep: bool, cells: &[(usize, Option<f32>)]) -> Vec<(usize, String, usize)> {
-        let para = |t: &str, size: Option<f32>| kumihan::Paragraph {
-            runs: vec![kumihan::Run { text: t.into(), size_pt: size, font: None, fmt: Default::default() }],
+        let para = |t: &str, size: Option<f32>| typeset::Paragraph {
+            runs: vec![typeset::Run { text: t.into(), size_pt: size, font: None, fmt: Default::default() }],
             ..Default::default()
         };
-        let mut d = kumihan::Document::default();
+        let mut d = typeset::Document::default();
         d.odf_source = odf;
         d.font = Some("Liberation Serif".into());
         for _ in 0..n_before {
             d.push_para(para("body", None));
         }
         // Each cell is (number of lines, size of its first line)
-        let cellbox = |c: usize, n: usize, size: Option<f32>| kumihan::Cellbox {
+        let cellbox = |c: usize, n: usize, size: Option<f32>| typeset::Cellbox {
             paragraphs: (0..n).map(|i| para(&format!("c{c}l{i}"), if i == 0 { size } else { None })).collect(),
             ..Default::default()
         };
-        d.blocks.push(kumihan::Block::Table(kumihan::Table {
+        d.blocks.push(typeset::Block::Table(typeset::Table {
             col_mm: vec![40.0; cells.len()],
             rows: vec![cells.iter().enumerate().map(|(c, (n, sz))| cellbox(c, *n, *sz)).collect()],
             row_mm: vec![0.0],
@@ -1180,11 +1180,11 @@ mod tests {
         let one = rows_on_pages(true, 0, false, &[(1, None)]);
         assert_eq!(one[0].2, 1);
         // The page holds `per_page` plain lines (found by laying out, not assumed)
-        let mut d = kumihan::Document::default();
+        let mut d = typeset::Document::default();
         d.font = Some("Liberation Serif".into());
         for _ in 0..200 {
-            d.push_para(kumihan::Paragraph {
-                runs: vec![kumihan::Run { text: "body".into(), size_pt: None, font: None, fmt: Default::default() }],
+            d.push_para(typeset::Paragraph {
+                runs: vec![typeset::Run { text: "body".into(), size_pt: None, font: None, fmt: Default::default() }],
                 ..Default::default()
             });
         }
@@ -1249,18 +1249,18 @@ mod tests {
 
     /// An ODF table of one row, laid out and paginated: the page of every line of text, as
     /// (cell, text, page). `row` sets the row's `keep` and fixed height (mm, 0 for none)
-    fn odf_row_pages(n_before: usize, keep: bool, fixed_mm: f32, cells: Vec<kumihan::Cellbox>) -> Vec<(usize, String, usize)> {
-        let mut d = kumihan::Document::default();
+    fn odf_row_pages(n_before: usize, keep: bool, fixed_mm: f32, cells: Vec<typeset::Cellbox>) -> Vec<(usize, String, usize)> {
+        let mut d = typeset::Document::default();
         d.odf_source = true;
         // A named face: a line's box comes from the face's ascent and descent
         d.font = Some("Liberation Serif".into());
         for _ in 0..n_before {
-            d.push_para(kumihan::Paragraph {
-                runs: vec![kumihan::Run { text: "body".into(), size_pt: None, font: None, fmt: Default::default() }],
+            d.push_para(typeset::Paragraph {
+                runs: vec![typeset::Run { text: "body".into(), size_pt: None, font: None, fmt: Default::default() }],
                 ..Default::default()
             });
         }
-        d.blocks.push(kumihan::Block::Table(kumihan::Table {
+        d.blocks.push(typeset::Block::Table(typeset::Table {
             col_mm: vec![40.0; cells.len()],
             rows: vec![cells],
             row_mm: vec![fixed_mm],
@@ -1282,27 +1282,27 @@ mod tests {
         out
     }
 
-    fn text_cell(c: usize, lines: usize, first_pt: Option<f32>) -> kumihan::Cellbox {
-        let para = |t: String, size: Option<f32>| kumihan::Paragraph {
-            runs: vec![kumihan::Run { text: t, size_pt: size, font: None, fmt: Default::default() }],
+    fn text_cell(c: usize, lines: usize, first_pt: Option<f32>) -> typeset::Cellbox {
+        let para = |t: String, size: Option<f32>| typeset::Paragraph {
+            runs: vec![typeset::Run { text: t, size_pt: size, font: None, fmt: Default::default() }],
             ..Default::default()
         };
-        kumihan::Cellbox {
+        typeset::Cellbox {
             paragraphs: (0..lines).map(|i| para(format!("c{c}l{i}"), if i == 0 { first_pt } else { None })).collect(),
             ..Default::default()
         }
     }
 
     /// A cell that starts with a picture alone in its line (`mm` high), then `lines` lines of text
-    fn picture_cell(c: usize, mm: f32, lines: usize) -> kumihan::Cellbox {
+    fn picture_cell(c: usize, mm: f32, lines: usize) -> typeset::Cellbox {
         let img = ::image::RgbImage::from_pixel(4, 4, ::image::Rgb([200, 30, 30]));
         let mut buf = std::io::Cursor::new(Vec::new());
         ::image::DynamicImage::ImageRgb8(img).write_to(&mut buf, ::image::ImageFormat::Png).unwrap();
         let mut cell = text_cell(c, lines, None);
         cell.paragraphs.insert(
             0,
-            kumihan::Paragraph {
-                images: vec![kumihan::InlineImage {
+            typeset::Paragraph {
+                images: vec![typeset::InlineImage {
                     shape: None,
                     bytes: std::sync::Arc::new(buf.into_inner()),
                     w_mm: mm,
@@ -1367,19 +1367,19 @@ mod tests {
     #[test]
     fn the_print_works_a_ref_out_and_leaves_the_title() {
         let field = |prefix: &str, instr: &str| {
-            let mut p = kumihan::Paragraph {
-                runs: vec![kumihan::Run { text: format!("{prefix}STALE"), size_pt: None, font: None, fmt: Default::default() }],
+            let mut p = typeset::Paragraph {
+                runs: vec![typeset::Run { text: format!("{prefix}STALE"), size_pt: None, font: None, fmt: Default::default() }],
                 ..Default::default()
             };
             p.add_field(instr, prefix.len(), prefix.len() + 5);
             p
         };
-        let mut target = kumihan::Paragraph {
-            runs: vec![kumihan::Run { text: "the target".into(), size_pt: None, font: None, fmt: Default::default() }],
+        let mut target = typeset::Paragraph {
+            runs: vec![typeset::Run { text: "the target".into(), size_pt: None, font: None, fmt: Default::default() }],
             ..Default::default()
         };
         target.add_bookmark("target");
-        let mut d = kumihan::Document::default();
+        let mut d = typeset::Document::default();
         d.props.title = "Real Title".into();
         d.push_para(field("REF: ", " REF target \\h "));
         d.push_para(field("TITLE: ", " TITLE "));
@@ -1396,7 +1396,7 @@ mod tests {
     /// `a:fontRef`; a colour of its own wins
     #[test]
     fn shape_text_takes_the_font_colour_of_its_style() {
-        let mut d = kumihan::Document::plain("x");
+        let mut d = typeset::Document::plain("x");
         d.theme_colors = ["000000", "FFFFFF", "44546A", "E7E6E6", "4472C4", "ED7D31", "A5A5A5", "FFC000",
                           "5B9BD5", "70AD47", "0563C1", "954F72"].iter().map(|c| c.to_string()).collect();
         let xml = |rpr: &str| format!(
@@ -1417,16 +1417,16 @@ mod tests {
     fn ascii_shape_text_takes_the_latin_default_face() {
         let xml = |t: &str| format!(
             r#"<wp:anchor><wp:extent cx="100" cy="100"/><a:graphic><a:graphicData><wps:wsp><wps:spPr><a:prstGeom prst="rect"/></wps:spPr><wps:txbx><w:txbxContent><w:p><w:r><w:t>{t}</w:t></w:r></w:p></w:txbxContent></wps:txbx></wps:wsp></a:graphicData></a:graphic></wp:anchor>"#);
-        let mut d = kumihan::Document::plain("x");
+        let mut d = typeset::Document::plain("x");
         d.font = Some("MS Mincho".into());
         d.font_latin = Some("Microsoft Sans Serif".into());
         // The default style names only the East Asian face, as `Normal` does
         // in Word's business report
-        d.styles.push(kumihan::StyleInfo {
+        d.styles.push(typeset::StyleInfo {
             id: "Normal".into(),
             kind: "paragraph".into(),
             default: true,
-            look: kumihan::StyleLook { font: Some("Meiryo UI".into()), ..Default::default() },
+            look: typeset::StyleLook { font: Some("Meiryo UI".into()), ..Default::default() },
             ..Default::default()
         });
         let face = |t: &str| {
@@ -1445,15 +1445,15 @@ mod tests {
     /// Microsoft Sans Serif and the body in MS Mincho)
     #[test]
     fn a_footer_is_drawn_in_the_latin_default_face() {
-        let mut d = kumihan::Document::plain("本文");
+        let mut d = typeset::Document::plain("本文");
         d.font = Some("MS Mincho".into());
         d.font_latin = Some("Microsoft Sans Serif".into());
-        d.footer = kumihan::HeadFoot {
-            paragraphs: kumihan::Document::plain("www").paragraphs().cloned().collect(),
+        d.footer = typeset::HeadFoot {
+            paragraphs: typeset::Document::plain("www").paragraphs().cloned().collect(),
             ..Default::default()
         };
-        let body = kumihan::font::for_document(Some("MS Mincho")).unwrap().0.name.clone();
-        let latin = kumihan::font::for_document(Some("Microsoft Sans Serif")).unwrap().0.name.clone();
+        let body = typeset::font::for_document(Some("MS Mincho")).unwrap().0.name.clone();
+        let latin = typeset::font::for_document(Some("Microsoft Sans Serif")).unwrap().0.name.clone();
         let p = doc_pages(&d, None).expect("not laid out");
         let piece = p.leaves[0].pieces.iter().find(|x| x.text == "w").expect("the footer is not drawn");
         let drawn = p.fonts.get(piece.font as usize).map(|(n, _)| n.clone()).unwrap_or_default();
@@ -1470,7 +1470,7 @@ mod tests {
     fn anchors_are_drawn_in_the_order_of_their_relative_height() {
         let one = |rh: u64, behind: u8| format!(
             r#"<w:drawing><wp:anchor relativeHeight="{rh}" behindDoc="{behind}"><wp:extent cx="10" cy="10"/><a:graphic><a:graphicData><wps:wsp><wps:spPr><a:prstGeom prst="rect"/></wps:spPr></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing>"#);
-        let page = kumihan::PageSetup::default();
+        let page = typeset::PageSetup::default();
         let z = |x: String| split_anchors_z(&x, &page)[0].1;
         let (photo, panel) = (z(one(251667456, 1)), z(one(251669504, 1)));
         assert!(panel > photo, "the higher one is not above: {panel} {photo}");
@@ -1484,11 +1484,11 @@ mod tests {
     /// there (the cover of Word's business report, 2026-10-16)
     #[test]
     fn a_shape_stays_on_its_paragraphs_page_before_a_page_break() {
-        let para = |t: &str| kumihan::Paragraph {
-            runs: vec![kumihan::Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }],
+        let para = |t: &str| typeset::Paragraph {
+            runs: vec![typeset::Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }],
             ..Default::default()
         };
-        let mut d = kumihan::Document::default();
+        let mut d = typeset::Document::default();
         for _ in 0..28 {
             d.push_para(para("本文です。"));
         }
@@ -1528,12 +1528,12 @@ mod tests {
         let inline = format!(r#"<w:drawing><wp:inline><wp:extent cx="3600000" cy="900000"/><wp:docPr id="1" name="d"/>{graphic}</wp:inline></w:drawing>"#);
         let image = |raw: &str, off: usize| {
             let shape = ooxml::diagram_display(raw, DSP).expect("no display copy");
-            kumihan::InlineImage { bytes: std::sync::Arc::new(Vec::new()), w_mm: 100.0, h_mm: 25.0, tex: None, src: None, off, shape: Some(shape), fill: None, parts: Vec::new(), valign: Default::default() }
+            typeset::InlineImage { bytes: std::sync::Arc::new(Vec::new()), w_mm: 100.0, h_mm: 25.0, tex: None, src: None, off, shape: Some(shape), fill: None, parts: Vec::new(), valign: Default::default() }
         };
-        let doc_with = |raw: &str, img: Option<kumihan::InlineImage>| {
-            let mut d = kumihan::Document::default();
-            let mut p = kumihan::Paragraph {
-                runs: vec![kumihan::Run { text: "x".into(), size_pt: None, font: None, fmt: Default::default() }],
+        let doc_with = |raw: &str, img: Option<typeset::InlineImage>| {
+            let mut d = typeset::Document::default();
+            let mut p = typeset::Paragraph {
+                runs: vec![typeset::Run { text: "x".into(), size_pt: None, font: None, fmt: Default::default() }],
                 ..Default::default()
             };
             p.anchors.push(raw.into());
@@ -1541,7 +1541,7 @@ mod tests {
             d.push_para(p);
             d
         };
-        let drawn = |d: &kumihan::Document| {
+        let drawn = |d: &typeset::Document| {
             let (sheet, page, _) = doc_to_sheet(d, None).expect("not laid out");
             foreign_shapes(d, &sheet, page)
         };
@@ -1581,10 +1581,10 @@ mod tests {
         let graphic = r#"<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/diagram"><dgm:relIds r:dm="rId7" r:lo="rId8" r:qs="rId9" r:cs="rId10"/></a:graphicData></a:graphic>"#;
         let inline = format!(r#"<w:drawing><wp:inline><wp:extent cx="3600000" cy="900000"/><wp:docPr id="1" name="d"/>{graphic}</wp:inline></w:drawing>"#);
         let shape = ooxml::diagram_display(&inline, DSP).expect("no display copy");
-        let mut d = kumihan::Document::default();
-        let mut p = kumihan::Paragraph::default();
+        let mut d = typeset::Document::default();
+        let mut p = typeset::Paragraph::default();
         p.anchors.push(inline.clone());
-        p.images.push(kumihan::InlineImage { bytes: std::sync::Arc::new(Vec::new()), w_mm: 100.0, h_mm: 25.0, tex: None, src: None, off: 0, shape: Some(shape), fill: None, parts: Vec::new(), valign: Default::default() });
+        p.images.push(typeset::InlineImage { bytes: std::sync::Arc::new(Vec::new()), w_mm: 100.0, h_mm: 25.0, tex: None, src: None, off: 0, shape: Some(shape), fill: None, parts: Vec::new(), valign: Default::default() });
         d.push_para(p);
         let (sheet, page, _) = doc_to_sheet(&d, None).expect("not laid out");
         let looks: Vec<(Option<String>, Option<String>)> = sheet
@@ -1606,9 +1606,9 @@ mod tests {
     #[test]
     fn a_vml_text_art_is_drawn_as_plain_letters_in_its_box() {
         let pict = r##"<w:r><w:pict><v:shapetype id="_x0000_t136" o:spt="136"><v:textpath on="t" fitshape="t"/></v:shapetype><v:shape id="s1" type="#_x0000_t136" style="position:absolute;margin-left:1in;margin-top:640pt;width:3in;height:36pt;mso-position-horizontal:absolute;mso-position-horizontal-relative:page;mso-position-vertical:absolute;mso-position-vertical-relative:page"><v:textpath style="font-family:&quot;MS Gothic&quot;;font-weight:bold" string="ワードアート"/></v:shape></w:pict></w:r>"##;
-        let mut d = kumihan::Document::default();
-        let mut p = kumihan::Paragraph {
-            runs: vec![kumihan::Run { text: "本文".into(), size_pt: None, font: None, fmt: Default::default() }],
+        let mut d = typeset::Document::default();
+        let mut p = typeset::Paragraph {
+            runs: vec![typeset::Run { text: "本文".into(), size_pt: None, font: None, fmt: Default::default() }],
             ..Default::default()
         };
         p.anchors.push(pict.into());
@@ -1638,16 +1638,16 @@ mod tests {
     #[test]
     fn an_inline_drawing_that_does_not_fit_beside_a_floating_smartart_moves_below_it() {
         let float = r#"<w:drawing><wp:anchor distT="0" distB="0" distL="114300" distR="114300"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>3806190</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>758825</wp:posOffset></wp:positionV><wp:extent cx="2540000" cy="1143000"/><wp:effectExtent l="38100" t="0" r="50800" b="0"/><wp:wrapSquare wrapText="bothSides"/><wp:docPr id="1" name="f"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/diagram"><dgm:relIds r:dm="rId4"/></a:graphicData></a:graphic></wp:anchor></w:drawing>"#;
-        let inline_of = |w_mm: f32| kumihan::InlineImage { bytes: std::sync::Arc::new(Vec::new()), w_mm, h_mm: 35.0, tex: None, src: None, off: 0, shape: Some("<x/>".into()), fill: None, parts: Vec::new(), valign: Default::default() };
+        let inline_of = |w_mm: f32| typeset::InlineImage { bytes: std::sync::Arc::new(Vec::new()), w_mm, h_mm: 35.0, tex: None, src: None, off: 0, shape: Some("<x/>".into()), fill: None, parts: Vec::new(), valign: Default::default() };
         let laid = |w_mm: f32| {
-            let mut d = kumihan::Document::default();
-            let mut p = kumihan::Paragraph {
-                runs: vec![kumihan::Run { text: "SmartArt".into(), size_pt: None, font: None, fmt: Default::default() }],
+            let mut d = typeset::Document::default();
+            let mut p = typeset::Paragraph {
+                runs: vec![typeset::Run { text: "SmartArt".into(), size_pt: None, font: None, fmt: Default::default() }],
                 ..Default::default()
             };
             p.anchors.push(float.into());
             d.push_para(p);
-            let mut q = kumihan::Paragraph::default();
+            let mut q = typeset::Paragraph::default();
             q.images.push(inline_of(w_mm));
             d.push_para(q);
             let (sheet, _, _) = doc_to_sheet(&d, None).expect("not laid out");
@@ -1656,7 +1656,7 @@ mod tests {
         };
         // the float's box: from 59.75 pt under its line, 90 pt high, no effect below
         let (top, y) = laid(127.0);
-        let bottom = y - kumihan::BASE_UP_MM + (59.75 + 90.0) * 25.4 / 72.0;
+        let bottom = y - typeset::BASE_UP_MM + (59.75 + 90.0) * 25.4 / 72.0;
         assert!((top - bottom).abs() < 0.05, "the drawing is at {top} mm, the float ends at {bottom} mm");
         // 60 mm wide: it ends before the float's left edge (299.7 - 3 - 9 pt = 101 mm), so it stays
         let (top, y) = laid(60.0);
@@ -1670,26 +1670,26 @@ mod tests {
     #[test]
     fn text_lines_beside_a_floating_smartart_are_set_left_of_it() {
         let float = r#"<w:drawing><wp:anchor distT="0" distB="0" distL="114300" distR="114300"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>3806190</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="2540000" cy="1143000"/><wp:effectExtent l="38100" t="0" r="50800" b="0"/><wp:wrapSquare wrapText="bothSides"/><wp:docPr id="1" name="f"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/diagram"><dgm:relIds r:dm="rId4"/></a:graphicData></a:graphic></wp:anchor></w:drawing>"#;
-        let mut d = kumihan::Document::default();
-        let mut p = kumihan::Paragraph {
-            runs: vec![kumihan::Run { text: "あいうえおかきくけこさしすせそたちつてと".repeat(30), size_pt: None, font: None, fmt: Default::default() }],
+        let mut d = typeset::Document::default();
+        let mut p = typeset::Paragraph {
+            runs: vec![typeset::Run { text: "あいうえおかきくけこさしすせそたちつてと".repeat(30), size_pt: None, font: None, fmt: Default::default() }],
             ..Default::default()
         };
         p.anchors.push(float.into());
         d.push_para(p);
         let (sheet, _, _) = doc_to_sheet(&d, None).expect("not laid out");
         let (_, _, y0) = sheet.anchors_at[0];
-        let top = y0 - kumihan::BASE_UP_MM;
+        let top = y0 - typeset::BASE_UP_MM;
         let bottom = top + 90.0 * 25.4 / 72.0;
         // the float's left edge: 299.7 pt, less the effect extent 3 pt and distL 9 pt
         let edge = (299.7 - 3.0 - 9.0) * 25.4 / 72.0;
-        let right = |l: &kumihan::Line| l.cells.iter().map(|c| c.x_mm + c.w_mm).fold(0.0f32, f32::max);
-        let beside: Vec<&kumihan::Line> = sheet.lines.iter().filter(|l| l.y_mm - kumihan::BASE_UP_MM + 0.01 < bottom && !l.cells.is_empty()).collect();
+        let right = |l: &typeset::Line| l.cells.iter().map(|c| c.x_mm + c.w_mm).fold(0.0f32, f32::max);
+        let beside: Vec<&typeset::Line> = sheet.lines.iter().filter(|l| l.y_mm - typeset::BASE_UP_MM + 0.01 < bottom && !l.cells.is_empty()).collect();
         assert!(beside.len() >= 4, "{} lines beside the float", beside.len());
         for l in &beside {
             assert!(right(l) <= edge + 0.2, "a line reaches {} mm, the float starts at {edge} mm", right(l));
         }
-        let below = sheet.lines.iter().find(|l| l.y_mm - kumihan::BASE_UP_MM > bottom + 0.1).expect("a line below the float");
+        let below = sheet.lines.iter().find(|l| l.y_mm - typeset::BASE_UP_MM > bottom + 0.1).expect("a line below the float");
         assert!(right(below) > edge + 20.0, "the line below reaches only {} mm", right(below));
     }
 
@@ -1698,8 +1698,8 @@ mod tests {
     /// on its first page (ECMA-376 17.15.1.35), for the shapes as for the text
     #[test]
     fn the_shapes_of_the_header_follow_the_printed_number() {
-        let para = |t: &str| kumihan::Paragraph {
-            runs: vec![kumihan::Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }],
+        let para = |t: &str| typeset::Paragraph {
+            runs: vec![typeset::Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }],
             ..Default::default()
         };
         let shape = |rgb: &str| format!(r#"<w:drawing><wp:anchor><wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH>
@@ -1709,16 +1709,16 @@ mod tests {
         let hf = |rgb: &str| {
             let mut p = para("頭");
             p.anchors.push(shape(rgb));
-            kumihan::HeadFoot { paragraphs: vec![p], anchors: vec![shape(rgb)], ..Default::default() }
+            typeset::HeadFoot { paragraphs: vec![p], anchors: vec![shape(rgb)], ..Default::default() }
         };
-        let mut d = kumihan::Document::default();
+        let mut d = typeset::Document::default();
         for _ in 0..120 {
             d.push_para(para("本文です。"));
         }
         d.header = hf("FF0000");
         d.even_odd = true;
         d.even_header = Some(hf("0000FF"));
-        let colours = |d: &kumihan::Document| -> Vec<(usize, Option<String>)> {
+        let colours = |d: &typeset::Document| -> Vec<(usize, Option<String>)> {
             let (sheet, page, _) = doc_to_sheet(d, None).expect("not laid out");
             let mut v: Vec<(usize, Option<String>)> = foreign_shapes(d, &sheet, page)
                 .into_iter()
@@ -1750,12 +1750,12 @@ mod tests {
 
     /// The top of the rectangle of [`aligned_box`] on the page, and the top of its paragraph's
     /// first line (page mm), for a document of `lines` lines in which the third paragraph has it
-    fn aligned_box_at(from: &str, al: &str, odf: bool, at: Option<usize>) -> (f32, f32, kumihan::Sheet) {
-        let mut d = kumihan::Document::default();
+    fn aligned_box_at(from: &str, al: &str, odf: bool, at: Option<usize>) -> (f32, f32, typeset::Sheet) {
+        let mut d = typeset::Document::default();
         d.odf_source = odf;
         for k in 0..3 {
-            let mut p = kumihan::Paragraph {
-                runs: vec![kumihan::Run { text: "あいうえおかきくけこさしすせそたちつてと".repeat(if k == 1 { 12 } else { 1 }), size_pt: None, font: None, fmt: Default::default() }],
+            let mut p = typeset::Paragraph {
+                runs: vec![typeset::Run { text: "あいうえおかきくけこさしすせそたちつてと".repeat(if k == 1 { 12 } else { 1 }), size_pt: None, font: None, fmt: Default::default() }],
                 ..Default::default()
             };
             if k == 1 {
@@ -1771,7 +1771,7 @@ mod tests {
         let shapes = foreign_shapes(&d, &sheet, page);
         assert_eq!(shapes.len(), 1);
         let (_, _, y) = sheet.anchors_at[0];
-        (shapes[0].y_mm, y - kumihan::BASE_UP_MM, sheet)
+        (shapes[0].y_mm, y - typeset::BASE_UP_MM, sheet)
     }
 
     /// Word 16.0 (2026-12-11, `valign_paragraph_*`): the alignment of a drawing counted from its
@@ -1827,10 +1827,10 @@ mod tests {
     #[test]
     fn a_shape_that_does_not_fit_moves_to_the_next_page() {
         // 錨の段落を紙の下の方に置くため、本文を長くします
-        let mut d = kumihan::Document::default();
+        let mut d = typeset::Document::default();
         for _ in 0..40 {
-            d.push_para(kumihan::Paragraph {
-                runs: vec![kumihan::Run {
+            d.push_para(typeset::Paragraph {
+                runs: vec![typeset::Run {
                     text: "本文です。".into(),
                     size_pt: None,
                     font: None,
@@ -1845,7 +1845,7 @@ mod tests {
 <wp:extent cx="1800000" cy="720000"/><a:graphic><a:graphicData><wps:wsp><wps:spPr>
 <a:prstGeom prst="rect"/></wps:spPr><wps:txbx><w:txbxContent><w:p><w:r><w:t>窓口</w:t></w:r></w:p></w:txbxContent></wps:txbx>
 </wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing>"#;
-        if let Some(kumihan::Block::Para(p)) = d.blocks.last_mut() {
+        if let Some(typeset::Block::Para(p)) = d.blocks.last_mut() {
             p.anchors.push(a.into());
         }
         let (sheet, page, _) = doc_to_sheet(&d, None).expect("組めない");
@@ -1857,7 +1857,7 @@ mod tests {
             page.h_mm, v[0].y_mm, v[0].h_mm
         );
     }
-    use kumihan::{font, layout, Align, Document, Frame, Metrics};
+    use typeset::{font, layout, Align, Document, Frame, Metrics};
 
     use super::*;
 
@@ -1891,10 +1891,10 @@ mod tests {
         let m = Metrics::new(&data).unwrap();
         let d = Document::plain("一行だけ");
         let s = layout(&d, &m, &Frame { measure_mm: 170.0, line_height_mm: 6.4, y0_mm: 24.0});
-        let page = kumihan::PageSetup::default();
+        let page = typeset::PageSetup::default();
         assert_eq!(doc_leaves(&s, page).len(), 1);
         let mut dress = PageDress::default();
-        dress.shapes.push(kumihan::DocShape { page: 2, x_mm: 20.0, y_mm: 20.0, w_mm: 50.0, h_mm: 20.0, look: Default::default(), z: 0 });
+        dress.shapes.push(typeset::DocShape { page: 2, x_mm: 20.0, y_mm: 20.0, w_mm: 50.0, h_mm: 20.0, look: Default::default(), z: 0 });
         let leaves = doc_leaves_with(&s, page, &dress);
         assert_eq!(leaves.len(), 3, "箱の頁まで紙が足されていない: {}", leaves.len());
     }
@@ -1903,16 +1903,16 @@ mod tests {
     /// as Word draws it; a face with its own bold keeps that face's widths
     #[test]
     fn a_thickened_bold_letter_advances_further() {
-        let run = |font: &str| kumihan::Run {
+        let run = |font: &str| typeset::Run {
             text: "山田 花子".into(),
             size_pt: Some(18.0),
             font: Some(font.into()),
-            fmt: kumihan::CharFormat { bold: true, ..Default::default() },
+            fmt: typeset::CharFormat { bold: true, ..Default::default() },
         };
-        let mut d = kumihan::Document::plain("");
-        d.push_para(kumihan::Paragraph { runs: vec![run("Hiragino Sans W3"), run("Arial")], ..Default::default() });
+        let mut d = typeset::Document::plain("");
+        d.push_para(typeset::Paragraph { runs: vec![run("Hiragino Sans W3"), run("Arial")], ..Default::default() });
         // Only where this machine has Hiragino itself
-        let hiragino = kumihan::font::for_document(Some("Hiragino Sans W3"))
+        let hiragino = typeset::font::for_document(Some("Hiragino Sans W3"))
             .is_ok_and(|(f, _)| f.name.contains("Hiragino") || f.name.contains("ヒラギノ"));
         resolve_run_fonts(&mut d);
         let runs = &d.paragraphs().last().unwrap().runs;
@@ -1924,15 +1924,15 @@ mod tests {
             assert_eq!(runs[2].text, "花子");
             assert!((runs[2].fmt.spacing_pt - 0.36).abs() < 1e-4);
         }
-        if kumihan::font::face_for_weight("Arial", true, false).is_some() {
+        if typeset::font::face_for_weight("Arial", true, false).is_some() {
             assert_eq!(runs.last().unwrap().fmt.spacing_pt, 0.0);
         }
         // A full-width space keeps its width as well (Word for Mac, measured
         // 2026-09-30: 36.00pt at 36pt, the kana beside it 36.72pt)
-        let mut d = kumihan::Document::plain("");
+        let mut d = typeset::Document::plain("");
         let mut r = run("Hiragino Sans W3");
         r.text = "あ\u{3000}\u{3000}い".into();
-        d.push_para(kumihan::Paragraph { runs: vec![r], ..Default::default() });
+        d.push_para(typeset::Paragraph { runs: vec![r], ..Default::default() });
         resolve_run_fonts(&mut d);
         let runs = &d.paragraphs().last().unwrap().runs;
         if hiragino {
@@ -1954,10 +1954,10 @@ mod tests {
             r#"<wps:wsp><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="50"/></a:xfrm><a:prstGeom prst="rect"/></wps:spPr></wps:wsp>"#,
             r#"<wps:wsp><wps:spPr><a:xfrm><a:off x="0" y="50"/><a:ext cx="100" cy="50"/></a:xfrm><a:prstGeom prst="rect"/></wps:spPr></wps:wsp>"#,
             r#"</wpg:wgp></a:graphicData></a:graphic></wp:inline>"#);
-        let d = kumihan::Document::plain("x");
-        let mut sheet = kumihan::Sheet::default();
+        let d = typeset::Document::plain("x");
+        let mut sheet = typeset::Sheet::default();
         sheet.inline_shapes.push((xml.to_string(), [10.0, 20.0, 10.0, 10.0]));
-        let page = kumihan::PageSetup::default();
+        let page = typeset::PageSetup::default();
         let v = foreign_shapes(&d, &sheet, page);
         assert_eq!(v.len(), 2, "children drawn: {}", v.len());
         assert!((v[1].y_mm - v[0].y_mm - 5.0).abs() < 0.01, "{} {}", v[0].y_mm, v[1].y_mm);
@@ -1978,7 +1978,7 @@ mod tests {
             r#"</wpg:wgp></a:graphicData></a:graphic>"#,
             r#"<wp14:sizeRelH relativeFrom="page"><wp14:pctWidth>100000</wp14:pctWidth></wp14:sizeRelH>"#,
             r#"</wp:anchor></w:drawing>"#);
-        let page = kumihan::PageSetup::default();
+        let page = typeset::PageSetup::default();
         let parts = split_anchors(a, &page);
         let f = ooxml::foreign_shape(&parts[0]).expect("child not read");
         // 100mm wide on paper as wide as the page: the child is half the
@@ -2008,7 +2008,7 @@ mod tests {
     #[test]
     fn a_pictures_turn_is_read() {
         let a = r#"<wp:anchor><pic:pic><pic:blipFill/><pic:spPr bwMode="auto"><a:xfrm rot="10800000" flipV="1"><a:off x="0" y="0"/><a:ext cx="10" cy="10"/></a:xfrm></pic:spPr></pic:pic></wp:anchor>"#;
-        assert_eq!(pic_turn(a), kumihan::Turn { deg: 180.0, flip_h: false, flip_v: true });
+        assert_eq!(pic_turn(a), typeset::Turn { deg: 180.0, flip_h: false, flip_v: true });
         assert!(pic_turn("<wp:anchor><pic:pic><pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/></a:xfrm></pic:spPr></pic:pic></wp:anchor>").is_none());
     }
 
@@ -2029,7 +2029,7 @@ mod tests {
         assert_eq!(anchor_page(&pg, 150.0), (0, 0.0));
         let (k, soko) = anchor_page(&pg, 198.6);
         assert_eq!(k, 1, "the paragraph below the text area stayed on page 1");
-        assert!((198.6 - soko - kumihan::BASE_UP_MM - 12.7).abs() < 0.01, "not at the top of page 2: {soko}");
+        assert!((198.6 - soko - typeset::BASE_UP_MM - 12.7).abs() < 0.01, "not at the top of page 2: {soko}");
     }
 
     /// A group placed by alignment (`wp:align` right of the page) opens into
@@ -2038,7 +2038,7 @@ mod tests {
     /// Word's thank-you card)
     #[test]
     fn a_group_aligned_to_the_right_opens_by_distance() {
-        let page = kumihan::PageSetup { w_mm: 297.0, ..Default::default() };
+        let page = typeset::PageSetup { w_mm: 297.0, ..Default::default() };
         let a = concat!(
             r#"<w:drawing><wp:anchor behindDoc="1"><wp:positionH relativeFrom="page"><wp:align>right</wp:align></wp:positionH>"#,
             r#"<wp:positionV relativeFrom="paragraph"><wp:posOffset>-457200</wp:posOffset></wp:positionV><wp:extent cx="3600000" cy="1800000"/>"#,
@@ -2073,7 +2073,7 @@ mod tests {
             r#"<wps:wsp><wps:spPr><a:xfrm><a:off x="0" y="100"/><a:ext cx="3600000" cy="360000"/></a:xfrm><a:prstGeom prst="rect"/></wps:spPr><wps:txbx><w:txbxContent><w:p><w:r><w:t>甲</w:t></w:r></w:p></w:txbxContent></wps:txbx></wps:wsp>"#,
             r#"<wps:wsp><wps:spPr><a:xfrm><a:off x="3600000" y="720100"/><a:ext cx="3600000" cy="360000"/></a:xfrm><a:prstGeom prst="rect"/></wps:spPr><wps:txbx><w:txbxContent><w:p><w:r><w:t>乙</w:t></w:r></w:p></w:txbxContent></wps:txbx></wps:wsp>"#,
             r#"</wpg:wgp></a:graphicData></a:graphic></wp:anchor></w:drawing>"#);
-        let parts = split_anchors(a, &kumihan::PageSetup::default());
+        let parts = split_anchors(a, &typeset::PageSetup::default());
         assert_eq!(parts.len(), 2, "子が 2 つに開いていない: {}", parts.len());
         let f: Vec<_> = parts.iter().map(|p| ooxml::foreign_shape(p).expect("子が読めない")).collect();
         assert_eq!(f[0].look.text.as_deref(), Some("甲"));
@@ -2093,11 +2093,11 @@ mod tests {
             r#"<wp:extent cx="720000" cy="360000"/><wp:docPr id="1" name="{}"/>"#,
             r#"<wps:wsp><wps:spPr><a:prstGeom prst="rect"/></wps:spPr><wps:txbx><w:txbxContent><w:p><w:r><w:t>{}</w:t></w:r></w:p></w:txbxContent></wps:txbx></wps:wsp></wp:anchor></w:drawing>"#), name, name);
         let raw = format!("<w:r>{}{}{}</w:r>", one("一"), one("二"), one("三"));
-        let parts = split_anchors(&raw, &kumihan::PageSetup::default());
+        let parts = split_anchors(&raw, &typeset::PageSetup::default());
         assert_eq!(parts.len(), 3, "3 つに切れていない: {}", parts.len());
         let texts: Vec<Option<String>> = parts.iter().map(|p| ooxml::foreign_shape(p).and_then(|f| f.look.text)).collect();
         assert_eq!(texts, vec![Some("一".into()), Some("二".into()), Some("三".into())]);
-        assert_eq!(split_anchors("<w:pict>x</w:pict>", &kumihan::PageSetup::default()).len(), 1, "wp: の無い控えはそのまま");
+        assert_eq!(split_anchors("<w:pict>x</w:pict>", &typeset::PageSetup::default()).len(), 1, "wp: の無い控えはそのまま");
     }
 
     /// **節ごとにヘッダーが替わる**(2026-09-09)。JST の計画書は 13 の節が別々の
@@ -2105,7 +2105,7 @@ mod tests {
     /// 先頭頁に「先頭頁だけ」の物(無ければ空)を出す
     #[test]
     fn each_section_gets_its_own_header() {
-        use kumihan::{Block, HeadFoot, PageSetup, Paragraph, Run, SectionHf};
+        use typeset::{Block, HeadFoot, PageSetup, Paragraph, Run, SectionHf};
         let (fam, _) = font::for_document(None).unwrap();
         let data = font::load(fam).unwrap();
         let m = Metrics::new(&data).unwrap();
@@ -2118,7 +2118,7 @@ mod tests {
         let hf = |t: &str| HeadFoot { paragraphs: vec![para(t)], ..Default::default() };
         let owari = |t: &str| {
             let mut p = para(t);
-            p.sect = Some(kumihan::SectionBreak { raw: String::new(), page: paper, continuous: false });
+            p.sect = Some(typeset::SectionBreak { raw: String::new(), page: paper, continuous: false });
             Block::Para(p)
         };
         let mut d = Document {
@@ -2140,7 +2140,7 @@ mod tests {
         // The labels of the header while it is edited: the number of the section (there are
         // three), and "first page" for the first page of the section that has its own
         let pn = paginate_full(&s, Paper::from_page(&paper));
-        let kinds = page_hf_kinds(&d, &s, &pn.starts, kumihan::NoteNumFmt::Decimal);
+        let kinds = page_hf_kinds(&d, &s, &pn.starts, typeset::NoteNumFmt::Decimal);
         assert_eq!(kinds.len(), 3);
         assert_eq!(kinds.iter().map(|k| k.section).collect::<Vec<_>>(), vec![Some(1), Some(2), Some(3)]);
         assert_eq!(kinds.iter().map(|k| k.first).collect::<Vec<_>>(), vec![false, true, false]);
@@ -2151,7 +2151,7 @@ mod tests {
     /// counts, so page 2 is even
     #[test]
     fn even_pages_show_the_even_header() {
-        use kumihan::{HeadFoot, PageSetup, Paragraph, Run};
+        use typeset::{HeadFoot, PageSetup, Paragraph, Run};
         let (fam, _) = font::for_document(None).unwrap();
         let data = font::load(fam).unwrap();
         let m = Metrics::new(&data).unwrap();
@@ -2174,7 +2174,7 @@ mod tests {
         let lines = doc_hf_lines(&d, &data, &s, paper).unwrap();
         let text = |k: usize| -> String { lines(k).iter().map(|l| l.text()).collect::<Vec<_>>().join("|") };
         assert_eq!((text(1), text(2), text(3)), ("奇".into(), "偶".into(), "奇".into()));
-        let kinds = page_hf_kinds(&d, &s, &pn.starts, kumihan::NoteNumFmt::Decimal);
+        let kinds = page_hf_kinds(&d, &s, &pn.starts, typeset::NoteNumFmt::Decimal);
         assert_eq!(kinds[0].even, Some(false));
         assert_eq!(kinds[1].even, Some(true));
         assert_eq!(kinds[1].part, HfPart::Even);
@@ -2185,7 +2185,7 @@ mod tests {
         let lines = doc_hf_lines(&d2, &data, &s, paper).unwrap();
         let text = |k: usize| -> String { lines(k).iter().map(|l| l.text()).collect::<Vec<_>>().join("|") };
         assert_eq!((text(1), text(2), text(3)), ("頭".into(), "偶".into(), "奇".into()));
-        let kinds = page_hf_kinds(&d2, &s, &pn.starts, kumihan::NoteNumFmt::Decimal);
+        let kinds = page_hf_kinds(&d2, &s, &pn.starts, typeset::NoteNumFmt::Decimal);
         assert_eq!((kinds[0].first, kinds[0].even), (true, None));
         // The off setting shows the default header on every page, whatever the even part holds
         let mut d3 = d.clone();
@@ -2199,7 +2199,7 @@ mod tests {
     /// paragraphs is what the shape is pushed down by.
     #[test]
     fn paragraphs_above_a_header_anchor_push_it_down() {
-        use kumihan::{HeadFoot, Paragraph, Run};
+        use typeset::{HeadFoot, Paragraph, Run};
         let para = Paragraph {
             runs: vec![Run { text: "見出し".into(), size_pt: None, font: None, fmt: Default::default() }],
             line_spacing: 1.0,
@@ -2218,7 +2218,7 @@ mod tests {
     /// decides which is which, also where a section restarts the numbering
     #[test]
     fn a_taller_even_header_pushes_only_the_even_pages() {
-        use kumihan::{HeadFoot, Paragraph, Run};
+        use typeset::{HeadFoot, Paragraph, Run};
         let para = |t: &str| Paragraph {
             runs: vec![Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }],
             line_spacing: 1.0,
@@ -2255,7 +2255,7 @@ mod tests {
 
     #[test]
     fn paper_size_changes_per_section() {
-        use kumihan::{Block, PageSetup, Paragraph, Run};
+        use typeset::{Block, PageSetup, Paragraph, Run};
         let (fam, _) = font::for_document(None).unwrap();
         let data = font::load(fam).unwrap();
         let m = Metrics::new(&data).unwrap();
@@ -2265,7 +2265,7 @@ mod tests {
         let tab = |t: &str, sect: Option<PageSetup>| Block::Para(Paragraph {
             runs: vec![Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }],
             line_spacing: 1.0,
-            sect: sect.map(|page| kumihan::SectionBreak {
+            sect: sect.map(|page| typeset::SectionBreak {
                 raw: String::new(), page, continuous: false }),
             ..Default::default()
         });
@@ -2303,7 +2303,7 @@ mod tests {
     /// template b1c069f4 (2026-10-21)
     #[test]
     fn a_continuous_section_that_restarts_numbers_the_page_it_starts_in() {
-        use kumihan::{Block, NoteNumFmt, PageSetup, Paragraph, Run, SectionHf};
+        use typeset::{Block, NoteNumFmt, PageSetup, Paragraph, Run, SectionHf};
         let (fam, _) = font::for_document(None).unwrap();
         let data = font::load(fam).unwrap();
         let m = Metrics::new(&data).unwrap();
@@ -2313,7 +2313,7 @@ mod tests {
         let para = |t: &str, sect: Option<(PageSetup, bool)>| Block::Para(Paragraph {
             runs: vec![Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }],
             line_spacing: 1.0,
-            sect: sect.map(|(page, continuous)| kumihan::SectionBreak { raw: String::new(), page, continuous }),
+            sect: sect.map(|(page, continuous)| typeset::SectionBreak { raw: String::new(), page, continuous }),
             ..Default::default()
         });
         let mut d = Document {
@@ -2344,14 +2344,14 @@ mod tests {
     /// the document itself keeps the result it had
     #[test]
     fn a_date_field_is_worked_out_again_when_printed() {
-        use kumihan::{Block, Paragraph, Run};
+        use typeset::{Block, Paragraph, Run};
         let mut p = Paragraph {
             runs: vec![Run { text: "2000".into(), size_pt: None, font: None, fmt: Default::default() }],
             ..Default::default()
         };
         p.add_field(r#" DATE \@ "yyyy" "#, 0, 4);
         let d = Document { blocks: vec![Block::Para(p)], ..Default::default() };
-        let year = kumihan::FieldTime::now().year.to_string();
+        let year = typeset::FieldTime::now().year.to_string();
         let (shown, _, _) = doc_laid(&d, None).unwrap();
         assert_eq!(shown.body_text(), year);
         assert_eq!(d.body_text(), "2000", "the file's own result is not touched");
@@ -2377,12 +2377,12 @@ mod tests {
     /// (2026-09-23).
     #[test]
     fn a_three_line_paragraph_moves_whole_rather_than_leave_one_line() {
-        let run = |t: &str| kumihan::Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() };
+        let run = |t: &str| typeset::Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() };
         let nagai = "word ".repeat(45);
         let mut moved = 0;
         for n in 20..80 {
-            let mut d = kumihan::Document::plain(&vec!["line"; n].join("\n"));
-            d.blocks.push(kumihan::Block::Para(kumihan::Paragraph { runs: vec![run(&nagai)], ..Default::default() }));
+            let mut d = typeset::Document::plain(&vec!["line"; n].join("\n"));
+            d.blocks.push(typeset::Block::Para(typeset::Paragraph { runs: vec![run(&nagai)], ..Default::default() }));
             let laid = layout_doc(&d, &DocOpts::default(), &[]).expect("組めない");
             let pn = paginate_full(&laid.sheet, Paper::from_page(&laid.page));
             let s = &laid.sheet;
@@ -2408,11 +2408,11 @@ mod tests {
     /// let the paragraph split between its lines
     #[test]
     fn keep_lines_keeps_a_paragraph_on_one_page() {
-        let run = |t: &str| kumihan::Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() };
+        let run = |t: &str| typeset::Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() };
         let nagai = "word ".repeat(45);
         let pages_of = |n: usize, keep: Option<bool>| {
-            let mut d = kumihan::Document::plain(&vec!["line"; n].join("\n"));
-            d.blocks.push(kumihan::Block::Para(kumihan::Paragraph {
+            let mut d = typeset::Document::plain(&vec!["line"; n].join("\n"));
+            d.blocks.push(typeset::Block::Para(typeset::Paragraph {
                 runs: vec![run(&nagai)],
                 widow_control: Some(false),
                 keep_lines: keep,
@@ -2455,22 +2455,22 @@ mod tests {
     /// ▶ を前の頁のフッターの下に描いていました(2026-09-23)。
     #[test]
     fn a_heading_kept_with_the_next_row_starts_the_new_page() {
-        let run = |t: &str| kumihan::Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() };
+        let run = |t: &str| typeset::Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() };
         let mut hit = 0;
         for n in 20..70 {
-            let mut d = kumihan::Document::plain(&vec!["line"; n].join("\n"));
-            d.blocks.push(kumihan::Block::Para(kumihan::Paragraph {
+            let mut d = typeset::Document::plain(&vec!["line"; n].join("\n"));
+            d.blocks.push(typeset::Block::Para(typeset::Paragraph {
                 runs: vec![run("Heading")],
                 keep_next: Some(true),
                 ..Default::default()
             }));
-            let cell = kumihan::Cellbox {
-                paragraphs: vec![kumihan::Paragraph { runs: vec![run("row one")], ..Default::default() },
-                                 kumihan::Paragraph { runs: vec![run("row two")], ..Default::default() },
-                                 kumihan::Paragraph { runs: vec![run("row three")], ..Default::default() }],
+            let cell = typeset::Cellbox {
+                paragraphs: vec![typeset::Paragraph { runs: vec![run("row one")], ..Default::default() },
+                                 typeset::Paragraph { runs: vec![run("row two")], ..Default::default() },
+                                 typeset::Paragraph { runs: vec![run("row three")], ..Default::default() }],
                 ..Default::default()
             };
-            d.blocks.push(kumihan::Block::Table(kumihan::Table {
+            d.blocks.push(typeset::Block::Table(typeset::Table {
                 col_mm: vec![],
                 rows: vec![vec![cell]],
                 ..Default::default()
@@ -2501,16 +2501,16 @@ mod tests {
     /// a page goes to the next page with the row (the title paragraph is kept with the next).
     #[test]
     fn the_title_of_a_table_is_never_left_alone_at_the_foot_of_a_page() {
-        let run = |t: &str| kumihan::Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() };
+        let run = |t: &str| typeset::Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() };
         let mut moved = 0;
         for n in 20..70 {
-            let mut d = kumihan::Document::plain(&vec!["line"; n].join("\n"));
-            let cell = kumihan::Cellbox {
-                paragraphs: vec![kumihan::Paragraph { runs: vec![run("row one")], ..Default::default() },
-                                 kumihan::Paragraph { runs: vec![run("row two")], ..Default::default() }],
+            let mut d = typeset::Document::plain(&vec!["line"; n].join("\n"));
+            let cell = typeset::Cellbox {
+                paragraphs: vec![typeset::Paragraph { runs: vec![run("row one")], ..Default::default() },
+                                 typeset::Paragraph { runs: vec![run("row two")], ..Default::default() }],
                 ..Default::default()
             };
-            d.blocks.push(kumihan::Block::Table(kumihan::Table {
+            d.blocks.push(typeset::Block::Table(typeset::Table {
                 col_mm: vec![],
                 title: Some("TableTitle".into()),
                 rows: vec![vec![cell]],
@@ -2519,7 +2519,7 @@ mod tests {
             let laid = layout_doc(&d, &DocOpts::default(), &[]).expect("composes");
             let pn = paginate_full(&laid.sheet, Paper::from_page(&laid.page));
             let s = &laid.sheet;
-            let text = |l: &kumihan::Line| l.cells.iter().map(|c| c.ch).collect::<String>();
+            let text = |l: &typeset::Line| l.cells.iter().map(|c| c.ch).collect::<String>();
             let ti = s.lines.iter().position(|l| text(l) == "TableTitle").expect("the title is drawn");
             let ri = s.lines.iter().position(|l| text(l) == "row one").unwrap();
             assert_eq!(pn.pages[ti], pn.pages[ri], "{n} lines: the title is on another page than the first row");
@@ -2535,7 +2535,7 @@ mod tests {
     /// ページの大きさだけを見る試験では通ってしまうので、**中身の座標**を見る
     #[test]
     fn text_stays_inside_paper_across_sections() {
-        use kumihan::{Block, PageSetup, Paragraph, Run};
+        use typeset::{Block, PageSetup, Paragraph, Run};
         let (fam, _) = font::for_document(None).unwrap();
         let data = font::load(fam).unwrap();
         let m = Metrics::new(&data).unwrap();
@@ -2545,7 +2545,7 @@ mod tests {
         let tab = |t: &str, sect: Option<PageSetup>| Block::Para(Paragraph {
             runs: vec![Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }],
             line_spacing: 1.0,
-            sect: sect.map(|page| kumihan::SectionBreak {
+            sect: sect.map(|page| typeset::SectionBreak {
                 raw: String::new(), page, continuous: false }),
             ..Default::default()
         });
@@ -2583,7 +2583,7 @@ mod tests {
     /// 最後の節の紙で刷られる。実物の2節 docx を PDF まで通して見つけた
     #[test]
     fn first_page_uses_the_first_sections_paper() {
-        use kumihan::{Block, PageSetup, Paragraph, Run};
+        use typeset::{Block, PageSetup, Paragraph, Run};
         let (fam, _) = font::for_document(None).unwrap();
         let data = font::load(fam).unwrap();
         let m = Metrics::new(&data).unwrap();
@@ -2593,7 +2593,7 @@ mod tests {
         let tab = |t: &str, sect: Option<PageSetup>| Block::Para(Paragraph {
             runs: vec![Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }],
             line_spacing: 1.0,
-            sect: sect.map(|page| kumihan::SectionBreak {
+            sect: sect.map(|page| typeset::SectionBreak {
                 raw: String::new(), page, continuous: false }),
             ..Default::default()
         });
@@ -2631,7 +2631,7 @@ mod tests {
     /// 2行余分に入っていました。13頁の文書が 11頁になります。
     #[test]
     fn every_page_starts_at_the_top_margin() {
-        let pg = kumihan::PageSetup {
+        let pg = typeset::PageSetup {
             w_mm: 210.0, h_mm: 297.0,
             left_mm: 25.0, right_mm: 25.0, top_mm: 30.0, bottom_mm: 30.0,
             columns: 1, line_pitch_pt: 0.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None };
@@ -2643,8 +2643,8 @@ mod tests {
         let d = Document::plain(&"いろはにほへとちりぬるを。".repeat(400));
         let s = layout(&d, &m, &Frame {
             measure_mm: pg.column_measure_mm(),
-            line_height_mm: kumihan::LINE_MM,
-            y0_mm: pg.top_mm + kumihan::BASE_UP_MM
+            line_height_mm: typeset::LINE_MM,
+            y0_mm: pg.top_mm + typeset::BASE_UP_MM
         });
         let pg2 = paginate_full(&s, Paper::from_page(&pg));
         assert!(pg2.offsets.len() >= 3, "頁が足りず試験にならない");
@@ -2659,7 +2659,7 @@ mod tests {
                     "{} 頁目の頭が1頁目とずれた: {y} / {}", k + 1, atama[0]);
         }
         // その高さは**上の余白**(左の 25mm ではない)
-        assert!((atama[0] - (pg.top_mm + kumihan::BASE_UP_MM)).abs() < 0.05,
+        assert!((atama[0] - (pg.top_mm + typeset::BASE_UP_MM)).abs() < 0.05,
                 "頭が上の余白から始まっていない: {}", atama[0]);
     }
 
@@ -2679,7 +2679,7 @@ mod tests {
     /// 「どの頁も同じ高さ」の近似はここで必ず外れる
     #[test]
     fn image_and_border_pagination_matches_the_text_across_sections() {
-        use kumihan::{Block, PageSetup, Paragraph, Run};
+        use typeset::{Block, PageSetup, Paragraph, Run};
         let (fam, _) = font::for_document(None).unwrap();
         let data = font::load(fam).unwrap();
         let m = Metrics::new(&data).unwrap();
@@ -2689,7 +2689,7 @@ mod tests {
         let tab = |t: &str, sect: Option<PageSetup>| Block::Para(Paragraph {
             runs: vec![Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }],
             line_spacing: 1.0,
-            sect: sect.map(|page| kumihan::SectionBreak {
+            sect: sect.map(|page| typeset::SectionBreak {
                 raw: String::new(), page, continuous: false }),
             ..Default::default()
         });
@@ -2752,7 +2752,7 @@ mod tests {
 
 #[cfg(test)]
 mod page_tests {
-    use kumihan::{font, layout, Document, Frame, Metrics};
+    use typeset::{font, layout, Document, Frame, Metrics};
 
     use super::*;
 
@@ -2792,7 +2792,7 @@ mod page_tests {
 
 #[cfg(test)]
 mod hf_tests {
-    use kumihan::{font, layout, layout_hf, Document, Frame, HeadFoot, Metrics, PageSetup,
+    use typeset::{font, layout, layout_hf, Document, Frame, HeadFoot, Metrics, PageSetup,
                   PAGE_MARK};
 
     use super::*;
@@ -2840,7 +2840,7 @@ mod hf_tests {
         };
         let mut buf = Vec::new();
         to_pdf_with(&s, &data, Paper::default(), &PageDress::default(),
-            |k| layout_hf(&hf, &m, &pg, 6.4, k, 9, true, kumihan::DEFAULT_PT), &mut buf).unwrap();
+            |k| layout_hf(&hf, &m, &pg, 6.4, k, 9, true, typeset::DEFAULT_PT), &mut buf).unwrap();
         assert_eq!(&buf[..5], b"%PDF-");
         // ページ数は本文で決まる(飾りで増えない)
         let hay = String::from_utf8_lossy(&buf).to_string();
@@ -2853,7 +2853,7 @@ mod hf_tests {
 
 #[cfg(test)]
 mod break_tests {
-    use kumihan::{font, layout, Block, Document, Frame, Metrics};
+    use typeset::{font, layout, Block, Document, Frame, Metrics};
 
     use super::*;
 
@@ -2914,7 +2914,7 @@ mod break_tests {
 
 #[cfg(test)]
 mod image_tests {
-    use kumihan::{font, layout, Document, Frame, InlineImage, Metrics};
+    use typeset::{font, layout, Document, Frame, InlineImage, Metrics};
 
     use super::*;
 
@@ -2933,8 +2933,8 @@ mod image_tests {
     /// next page's range (the logo of the cover of Word's business report)
     #[test]
     fn a_floating_picture_keeps_its_paragraphs_page() {
-        let para = |t: &str| kumihan::Paragraph {
-            runs: vec![kumihan::Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }],
+        let para = |t: &str| typeset::Paragraph {
+            runs: vec![typeset::Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }],
             ..Default::default()
         };
         let mut d = Document::default();
@@ -2962,7 +2962,7 @@ mod image_tests {
         let data = font::load(fam).unwrap();
         let m = Metrics::new(&data).unwrap();
         let mut d = Document::plain("写真の前\n写真の後");
-        if let kumihan::Block::Para(p) = &mut d.blocks[0] {
+        if let typeset::Block::Para(p) = &mut d.blocks[0] {
             p.images.push(InlineImage { shape: None,
                 bytes: std::sync::Arc::new(png()),
                 w_mm: 40.0,
@@ -2990,7 +2990,7 @@ mod image_tests {
         let data = font::load(fam).unwrap();
         let m = Metrics::new(&data).unwrap();
         let mut d = Document::plain("本文");
-        if let kumihan::Block::Para(p) = &mut d.blocks[0] {
+        if let typeset::Block::Para(p) = &mut d.blocks[0] {
             p.images.push(InlineImage { shape: None,
                 bytes: std::sync::Arc::new(b"not an image".to_vec()),
                 w_mm: 40.0,
@@ -3014,7 +3014,7 @@ mod image_tests {
 #[cfg(test)]
 mod footnote_area_tests {
     use super::*;
-    use kumihan::{font, layout, Block, CharFormat, Document, FootnoteRef, Footnote,
+    use typeset::{font, layout, Block, CharFormat, Document, FootnoteRef, Footnote,
                   Frame, Metrics, Paragraph, Run};
 
     fn build(d: &Document) -> Sheet {
@@ -3142,8 +3142,8 @@ mod footnote_area_tests {
 
 /// 試験のための読み(adoc → 文書)。**本体では使いません**
 #[cfg(test)]
-pub(crate) fn super_parse(src: &str) -> kumihan::Document {
-    kumihan::adoc::parse(src).expect("読めない")
+pub(crate) fn super_parse(src: &str) -> typeset::Document {
+    typeset::adoc::parse(src).expect("読めない")
 }
 
 /// **文書から PDF を1手で作る**(2026-08-27 発注者「エンジンで pdf を
@@ -3160,13 +3160,13 @@ pub(crate) fn super_parse(src: &str) -> kumihan::Document {
 /// # 例
 ///
 /// ```no_run
-/// let doc = kumihan::adoc::parse("= 題\n\n本文です。\n").unwrap();
+/// let doc = typeset::adoc::parse("= 題\n\n本文です。\n").unwrap();
 /// let f = std::fs::File::create("out.pdf").unwrap();
 /// paper::doc_to_pdf(&doc, None, f).unwrap();
 /// ```
 pub fn doc_to_pdf<W: Write>(
-    doc: &kumihan::Document,
-    theme: Option<&kumihan::theme::Theme>,
+    doc: &typeset::Document,
+    theme: Option<&typeset::theme::Theme>,
     out: W,
 ) -> Result<(), String> {
     // The same pages as the draw list ([`doc_pages`]): pictures, shapes that
@@ -3184,7 +3184,7 @@ pub struct DocPages {
     /// The fonts the pages' text names by number
     pub fonts: Vec<(String, Vec<u8>)>,
     /// The laid-out lines, to ask where text went ([`pdfw::text_spots`])
-    pub sheet: kumihan::Sheet,
+    pub sheet: typeset::Sheet,
     pub paper: Paper,
 }
 
@@ -3192,7 +3192,7 @@ pub struct DocPages {
 /// to a page, other programs' text boxes (kept as their original text, so
 /// placed here), headers and footers laid out as on screen (2026-09-08).
 /// [`doc_to_pdf`] writes these same pages.
-pub fn doc_pages(doc: &kumihan::Document, theme: Option<&kumihan::theme::Theme>) -> Result<DocPages, String> {
+pub fn doc_pages(doc: &typeset::Document, theme: Option<&typeset::theme::Theme>) -> Result<DocPages, String> {
     let (d, laid, fonts) = doc_laid(doc, theme)?;
     let (mut sheet, page) = (laid.sheet, laid.page);
     let names: Vec<&str> = fonts.iter().map(|(n, _)| n.as_str()).collect();
@@ -3211,9 +3211,9 @@ pub fn doc_pages(doc: &kumihan::Document, theme: Option<&kumihan::theme::Theme>)
 /// not copied: a layout runs on every keystroke
 #[derive(Clone, Default)]
 pub struct PageSource {
-    pub doc: kumihan::Document,
-    pub sheet: kumihan::Sheet,
-    pub page: kumihan::PageSetup,
+    pub doc: typeset::Document,
+    pub sheet: typeset::Sheet,
+    pub page: typeset::PageSetup,
     pub family: String,
     pub font: std::sync::Arc<Vec<u8>>,
     pub run_fonts: Vec<(String, Vec<u8>)>,
@@ -3265,9 +3265,9 @@ pub fn page_leaves(src: &PageSource) -> Result<Vec<pdfw::Leaf>, String> {
 /// drawings, headers and footers, then the pages themselves. The one routine
 /// behind the PDF, the PNG and the screen's page pictures
 fn leaves_of(
-    d: &kumihan::Document,
-    sheet: &mut kumihan::Sheet,
-    page: kumihan::PageSetup,
+    d: &typeset::Document,
+    sheet: &mut typeset::Sheet,
+    page: typeset::PageSetup,
     names: &[&str],
     font: &[u8],
 ) -> Result<Vec<pdfw::Leaf>, String> {
@@ -3283,7 +3283,7 @@ fn leaves_of(
     // the page once it is made
     let hf_sheets = doc_hf_sheets(d, font, sheet, page)?;
     let n_pages = paginate_full(sheet, Paper::from_page(&page)).offsets.len().max(1);
-    let mut hf_draw: Vec<(usize, kumihan::Sheet, kumihan::PageSetup)> = Vec::new();
+    let mut hf_draw: Vec<(usize, typeset::Sheet, typeset::PageSetup)> = Vec::new();
     let mut bangou: Vec<(String, usize)> = Vec::new();
     for k in 0..n_pages {
         let (head, foot, pg, printed, total) = hf_sheets(k + 1);
@@ -3301,8 +3301,8 @@ fn leaves_of(
     // the shape is on
     for sh in &mut shapes {
         if let (Some(t), Some((n, total))) = (sh.look.text.as_mut(), bangou.get(sh.page)) {
-            if t.contains(kumihan::PAGE_MARK) || t.contains(kumihan::PAGES_MARK) {
-                *t = t.replace(kumihan::PAGE_MARK, n).replace(kumihan::PAGES_MARK, &total.to_string());
+            if t.contains(typeset::PAGE_MARK) || t.contains(typeset::PAGES_MARK) {
+                *t = t.replace(typeset::PAGE_MARK, n).replace(typeset::PAGES_MARK, &total.to_string());
             }
         }
     }
@@ -3362,7 +3362,7 @@ fn leaves_of(
 
 /// **頁ごとのヘッダーとフッターの行を組む閉包。** `k` は 1 始まりの頁。
 /// 総頁は紙と同じ折り方([`paginate_full`])で数えます。画面の
-/// `refresh_hf` と同じ関数([`kumihan::layout_hf`])を同じ物差しで呼ぶので、
+/// `refresh_hf` と同じ関数([`typeset::layout_hf`])を同じ物差しで呼ぶので、
 /// 頭と足の位置は画面と紙で同じになります(2026-09-08)。
 /// **Fill in the page a cross reference points at** (`PAGEREF`, ECMA-376
 /// 17.16.5.45).
@@ -3376,15 +3376,15 @@ fn leaves_of(
 /// Returns true when a number changed, so the caller lays the document out
 /// again with the new text.
 fn fill_page_refs(
-    d: &mut kumihan::Document,
-    sheet: &kumihan::Sheet,
+    d: &mut typeset::Document,
+    sheet: &typeset::Sheet,
     pn: &Pagination,
     printed: &[String],
 ) -> bool {
     let labels = bookmark_page_labels(d, sheet, pn, printed);
     let mut kawatta = false;
     for b in d.blocks.iter_mut() {
-        let kumihan::Block::Para(p) = b else { continue };
+        let typeset::Block::Para(p) = b else { continue };
         for r in p.runs.iter_mut() {
             let Some(f) = r.fmt.field.as_ref().filter(|f| f.page) else { continue };
             let Some(moji) = labels.get(&f.name) else { continue };
@@ -3401,8 +3401,8 @@ fn fill_page_refs(
 /// shows), by the bookmark's name. `printed` holds the number of every page in
 /// its format ([`page_numbers`]).
 fn bookmark_page_labels(
-    d: &kumihan::Document,
-    sheet: &kumihan::Sheet,
+    d: &typeset::Document,
+    sheet: &typeset::Sheet,
     pn: &Pagination,
     printed: &[String],
 ) -> std::collections::BTreeMap<String, String> {
@@ -3411,7 +3411,7 @@ fn bookmark_page_labels(
     let mut shiori: std::collections::BTreeMap<String, usize> = Default::default();
     let mut at = 0usize;
     for b in &d.blocks {
-        let kumihan::Block::Para(p) = b else { continue };
+        let typeset::Block::Para(p) = b else { continue };
         let len = p.text_len();
         // A mark that stands between two paragraphs (the `_Toc` anchor of a heading
         // is written so) is at the head of the paragraph it is before, or at the end
@@ -3463,15 +3463,15 @@ fn bookmark_page_labels(
 /// prints 1 on the third sheet where the count says 3 (2026-09-22).
 ///
 /// `starts` is the height where each page starts; `num_sects`
-/// ([`kumihan::Sheet::num_sects`]) is empty for a document of one section,
+/// ([`typeset::Sheet::num_sects`]) is empty for a document of one section,
 /// whose first page takes `w:start` of the body's section.
 pub fn page_numbers(
-    doc: &kumihan::Document,
-    num_sects: &[kumihan::NumSect],
+    doc: &typeset::Document,
+    num_sects: &[typeset::NumSect],
     starts: &[f32],
     total: usize,
-    default_fmt: kumihan::NoteNumFmt,
-) -> Vec<(usize, kumihan::NoteNumFmt)> {
+    default_fmt: typeset::NoteNumFmt,
+) -> Vec<(usize, typeset::NoteNumFmt)> {
     // The page each section starts in. One that begins a page of its own is in
     // the first page whose first line is at or after the break (`starts` is the
     // place of each page's first line, a little below the break); one that goes
@@ -3512,34 +3512,34 @@ pub fn page_numbers(
 }
 
 pub fn doc_hf_pairs<'a>(
-    doc: &'a kumihan::Document,
+    doc: &'a typeset::Document,
     font: &'a [u8],
-    sheet: &kumihan::Sheet,
-    page: kumihan::PageSetup,
-) -> Result<impl Fn(usize) -> (Vec<kumihan::Line>, Vec<kumihan::Line>) + 'a, String> {
+    sheet: &typeset::Sheet,
+    page: typeset::PageSetup,
+) -> Result<impl Fn(usize) -> (Vec<typeset::Line>, Vec<typeset::Line>) + 'a, String> {
     doc_hf_with(doc, font, sheet, page, move |head, foot, pg, k, total, m, base_pt| {
         (
-            kumihan::layout_hf_with(head, m, pg, kumihan::LINE_MM, k, total, false, base_pt, Some(doc)),
-            kumihan::layout_hf_with(foot, m, pg, kumihan::LINE_MM, k, total, true, base_pt, Some(doc)),
+            typeset::layout_hf_with(head, m, pg, typeset::LINE_MM, k, total, false, base_pt, Some(doc)),
+            typeset::layout_hf_with(foot, m, pg, typeset::LINE_MM, k, total, true, base_pt, Some(doc)),
         )
     })
 }
 
 /// The header and the footer of page `k` (from 1) laid out with all they
-/// draw ([`kumihan::layout_hf_sheet`]), with the page's setup, its printed
+/// draw ([`typeset::layout_hf_sheet`]), with the page's setup, its printed
 /// number and the page count; `None` for a part without blocks, whose
 /// lines are all it draws
 #[allow(clippy::type_complexity)]
 pub fn doc_hf_sheets<'a>(
-    doc: &'a kumihan::Document,
+    doc: &'a typeset::Document,
     font: &'a [u8],
-    sheet: &kumihan::Sheet,
-    page: kumihan::PageSetup,
-) -> Result<impl Fn(usize) -> (Option<kumihan::Sheet>, Option<kumihan::Sheet>, kumihan::PageSetup, usize, usize) + 'a, String> {
+    sheet: &typeset::Sheet,
+    page: typeset::PageSetup,
+) -> Result<impl Fn(usize) -> (Option<typeset::Sheet>, Option<typeset::Sheet>, typeset::PageSetup, usize, usize) + 'a, String> {
     doc_hf_with(doc, font, sheet, page, move |head, foot, pg, k, total, m, base_pt| {
         (
-            kumihan::layout_hf_sheet(head, m, pg, k, total, false, base_pt, Some(doc)),
-            kumihan::layout_hf_sheet(foot, m, pg, k, total, true, base_pt, Some(doc)),
+            typeset::layout_hf_sheet(head, m, pg, k, total, false, base_pt, Some(doc)),
+            typeset::layout_hf_sheet(foot, m, pg, k, total, true, base_pt, Some(doc)),
             *pg,
             k,
             total,
@@ -3556,8 +3556,8 @@ pub fn doc_hf_sheets<'a>(
 /// Japanese face and drawn letter-spaced. Each face is listed under the name
 /// the run carries; the plain face goes first because the layout does not
 /// tell bold from plain when it looks a name up.
-fn hf_measure_fonts(doc: &kumihan::Document) -> Vec<(String, Vec<u8>)> {
-    let mut wanted = kumihan::hf_faces(doc);
+fn hf_measure_fonts(doc: &typeset::Document) -> Vec<(String, Vec<u8>)> {
+    let mut wanted = typeset::hf_faces(doc);
     wanted.sort_by_key(|(_, b, i)| *b || *i);
     let mut out: Vec<(String, Vec<u8>)> = Vec::new();
     for (name, bold, italic) in wanted {
@@ -3567,10 +3567,10 @@ fn hf_measure_fonts(doc: &kumihan::Document) -> Vec<(String, Vec<u8>)> {
         let Some((hon, resolved, _)) = face_pick(&name, bold, italic, doc.balance_sbcs) else { continue };
         // A face measured at a fixed half-width pitch keeps the document's own face
         // for measuring, as before
-        if kumihan::font::split_hankaku(&resolved).1.is_some() {
+        if typeset::font::split_hankaku(&resolved).1.is_some() {
             continue;
         }
-        if let Ok(bytes) = kumihan::font::load(hon) {
+        if let Ok(bytes) = typeset::font::load(hon) {
             out.push((name, bytes));
         }
     }
@@ -3582,13 +3582,13 @@ fn hf_measure_fonts(doc: &kumihan::Document) -> Vec<(String, Vec<u8>)> {
 /// printed number, the page count, the metrics and the base size
 #[allow(clippy::type_complexity)]
 fn doc_hf_with<'a, T>(
-    doc: &'a kumihan::Document,
+    doc: &'a typeset::Document,
     font: &'a [u8],
-    sheet: &kumihan::Sheet,
-    page: kumihan::PageSetup,
-    f: impl Fn(&kumihan::HeadFoot, &kumihan::HeadFoot, &kumihan::PageSetup, usize, usize, &kumihan::Metrics, f32) -> T + 'a,
+    sheet: &typeset::Sheet,
+    page: typeset::PageSetup,
+    f: impl Fn(&typeset::HeadFoot, &typeset::HeadFoot, &typeset::PageSetup, usize, usize, &typeset::Metrics, f32) -> T + 'a,
 ) -> Result<impl Fn(usize) -> T + 'a, String> {
-    kumihan::Metrics::new(font)?;
+    typeset::Metrics::new(font)?;
     let run_fonts = hf_measure_fonts(doc);
     let pn = paginate_full(sheet, Paper::from_page(&page));
     let total = pn.offsets.len().max(1);
@@ -3634,12 +3634,12 @@ fn doc_hf_with<'a, T>(
         let (head, foot) = hf_of_part(doc, sect, part);
         // (Parsing a face reads its table directory only, so this is made for
         // each page rather than held beside the faces it borrows)
-        let m = kumihan::Metrics::with_fonts(font, &run_fonts).expect("the main face was parsed above");
+        let m = typeset::Metrics::with_fonts(font, &run_fonts).expect("the main face was parsed above");
         f(head, foot, &pg, k, total, &m, base_pt)
     })
 }
 
-pub use kumihan::HfPart;
+pub use typeset::HfPart;
 
 /// The part a page shows. `atama` is whether the page is the first of its section and `printed`
 /// its printed number (counted from the number the section starts at, ECMA-376 17.15.1.35). The
@@ -3658,12 +3658,12 @@ pub fn hf_part_of(title_pg: bool, even_odd: bool, atama: bool, printed: usize) -
 /// document). A missing first-page or even-page part is empty
 /// (ECMA-376 17.10.5: a blank part is made when nothing is inherited)
 pub fn hf_of_part<'a>(
-    doc: &'a kumihan::Document,
-    sect: Option<&'a kumihan::SectionHf>,
+    doc: &'a typeset::Document,
+    sect: Option<&'a typeset::SectionHf>,
     part: HfPart,
-) -> (&'a kumihan::HeadFoot, &'a kumihan::HeadFoot) {
-    static KARA: std::sync::OnceLock<kumihan::HeadFoot> = std::sync::OnceLock::new();
-    let kara = KARA.get_or_init(kumihan::HeadFoot::default);
+) -> (&'a typeset::HeadFoot, &'a typeset::HeadFoot) {
+    static KARA: std::sync::OnceLock<typeset::HeadFoot> = std::sync::OnceLock::new();
+    let kara = KARA.get_or_init(typeset::HeadFoot::default);
     let (h, f, fh, ff, eh, ef) = match sect {
         Some(s) => (&s.header, &s.footer, &s.first_header, &s.first_footer, &s.even_header, &s.even_footer),
         None => (&doc.header, &doc.footer, &doc.first_header, &doc.first_footer, &doc.even_header, &doc.even_footer),
@@ -3690,7 +3690,7 @@ pub struct HfKind {
     pub even: Option<bool>,
     /// Which part the page shows
     pub part: HfPart,
-    /// The key in [`kumihan::Document::sect_hf`] of the page's section, when it has a part of its
+    /// The key in [`typeset::Document::sect_hf`] of the page's section, when it has a part of its
     /// own (`None`: the part the document itself holds)
     pub key: Option<usize>,
     /// The number the page prints (counted from the number its section starts at). The pages
@@ -3699,7 +3699,7 @@ pub struct HfKind {
 }
 
 impl HfKind {
-    /// Whether the page shows `part` of the section whose key in [`kumihan::Document::sect_hf`]
+    /// Whether the page shows `part` of the section whose key in [`typeset::Document::sect_hf`]
     /// is `key` (`None`: the part the document itself holds). The single rule that tells which
     /// part a page shows is [`hf_part_of`]; this asks its answer
     pub fn shows(&self, key: Option<usize>, part: HfPart) -> bool {
@@ -3715,7 +3715,7 @@ impl HfKind {
 
 /// The [`HfKind`] of every page. `starts` is the top of each page in the roll, as
 /// [`paginate_full`] gives it
-pub fn page_hf_kinds(doc: &kumihan::Document, sheet: &kumihan::Sheet, starts: &[f32], page_fmt: kumihan::NoteNumFmt) -> Vec<HfKind> {
+pub fn page_hf_kinds(doc: &typeset::Document, sheet: &typeset::Sheet, starts: &[f32], page_fmt: typeset::NoteNumFmt) -> Vec<HfKind> {
     let sect_ys: Vec<f32> = sheet.sect_pages.iter().map(|(at, _)| *at).collect();
     let sect_of = |k: usize| -> Option<usize> {
         let y = starts.get(k).copied().unwrap_or(f32::NEG_INFINITY);
@@ -3755,11 +3755,11 @@ pub fn page_hf_kinds(doc: &kumihan::Document, sheet: &kumihan::Sheet, starts: &[
 /// [`doc_hf_pairs`] の、頭と足を 1 本に繋いだ形。PDF の `page_decor` が
 /// この形を取ります
 pub fn doc_hf_lines<'a>(
-    doc: &'a kumihan::Document,
+    doc: &'a typeset::Document,
     font: &'a [u8],
-    sheet: &kumihan::Sheet,
-    page: kumihan::PageSetup,
-) -> Result<impl Fn(usize) -> Vec<kumihan::Line> + 'a, String> {
+    sheet: &typeset::Sheet,
+    page: typeset::PageSetup,
+) -> Result<impl Fn(usize) -> Vec<typeset::Line> + 'a, String> {
     let futatsu = doc_hf_pairs(doc, font, sheet, page)?;
     Ok(move |k: usize| {
         let (mut head, foot) = futatsu(k);
@@ -3774,14 +3774,14 @@ pub fn doc_hf_lines<'a>(
 /// 通るので、絵と紙が食い違いません。
 ///
 /// `page` は [`doc_to_sheet`] が返した紙の設定をそのまま渡します。
-pub fn doc_leaves(sheet: &kumihan::Sheet, page: kumihan::PageSetup) -> Vec<pdfw::Leaf> {
+pub fn doc_leaves(sheet: &typeset::Sheet, page: typeset::PageSetup) -> Vec<pdfw::Leaf> {
     doc_leaves_with(sheet, page, &PageDress::default())
 }
 
 /// 紙の飾り(透かし・ページに貼り付く図形)も渡して紙面を組む
 pub fn doc_leaves_with(
-    sheet: &kumihan::Sheet,
-    page: kumihan::PageSetup,
+    sheet: &typeset::Sheet,
+    page: typeset::PageSetup,
     dress: &PageDress,
 ) -> Vec<pdfw::Leaf> {
     let paper = Paper::from_page(&page);
@@ -3792,8 +3792,8 @@ pub fn doc_leaves_with(
 /// [`doc_leaves_with`] の、run の書体の番号を付ける形(PNG が書体を何本も
 /// 持てるように。2026-09-08)
 pub fn doc_leaves_fonts(
-    sheet: &kumihan::Sheet,
-    page: kumihan::PageSetup,
+    sheet: &typeset::Sheet,
+    page: typeset::PageSetup,
     dress: &PageDress,
     fonts: &[(String, Vec<u8>)],
 ) -> Vec<pdfw::Leaf> {
@@ -3804,7 +3804,7 @@ pub fn doc_leaves_fonts(
 }
 
 /// 文書の紙面を1枚だけ取り出す。`k` は0から数えた頁です
-pub fn doc_leaf(sheet: &kumihan::Sheet, page: kumihan::PageSetup, k: usize) -> Option<pdfw::Leaf> {
+pub fn doc_leaf(sheet: &typeset::Sheet, page: typeset::PageSetup, k: usize) -> Option<pdfw::Leaf> {
     doc_leaves(sheet, page).into_iter().nth(k)
 }
 
@@ -3813,8 +3813,8 @@ pub fn doc_leaf(sheet: &kumihan::Sheet, page: kumihan::PageSetup, k: usize) -> O
 /// `None`) and laid out as the paper does, with the numbers of its sections
 /// (`w:pgNumType`, ECMA-376 17.6.12)
 pub fn page_labels(
-    doc: &kumihan::Document,
-    theme: Option<&kumihan::theme::Theme>,
+    doc: &typeset::Document,
+    theme: Option<&typeset::theme::Theme>,
 ) -> Result<std::collections::BTreeMap<String, String>, String> {
     let mut composed = compose_doc(doc, theme);
     let run_fonts = resolve_run_fonts(&mut composed);
@@ -3826,9 +3826,9 @@ pub fn page_labels(
 ///
 /// 返りは(組んだ紙面, 紙の設定, 書体の実体)。
 pub fn doc_to_sheet(
-    doc: &kumihan::Document,
-    theme: Option<&kumihan::theme::Theme>,
-) -> Result<(kumihan::Sheet, kumihan::PageSetup, Vec<u8>), String> {
+    doc: &typeset::Document,
+    theme: Option<&typeset::theme::Theme>,
+) -> Result<(typeset::Sheet, typeset::PageSetup, Vec<u8>), String> {
     let (_d, laid, _fonts) = doc_laid(doc, theme)?;
     Ok((laid.sheet, laid.page, laid.font))
 }
@@ -3837,9 +3837,9 @@ pub fn doc_to_sheet(
 /// 埋める書体の一覧)。書体の1本目は既定(測った物)で、run の書体が続く。
 /// PDF と PNG はこれを通り、画面(writer)は同じ3つを自分の順で呼ぶ
 pub fn doc_laid(
-    doc: &kumihan::Document,
-    theme: Option<&kumihan::theme::Theme>,
-) -> Result<(kumihan::Document, LaidDoc, Vec<(String, Vec<u8>)>), String> {
+    doc: &typeset::Document,
+    theme: Option<&typeset::theme::Theme>,
+) -> Result<(typeset::Document, LaidDoc, Vec<(String, Vec<u8>)>), String> {
     let mut d = compose_doc(doc, theme);
     // **The fields that need no layout are worked out again**, as Word does
     // when it prints: the date and the time are today's, the sequence numbers
@@ -3849,7 +3849,7 @@ pub fn doc_laid(
     // printed `STALE` for a `TITLE` whose document title was another (2026-11-04).
     // This is on the printed copy only; the screen shows the results the file
     // holds, so the text it edits keeps its length
-    d.update_fields_for_print(&kumihan::FieldTime::now());
+    d.update_fields_for_print(&typeset::FieldTime::now());
     let mut fonts = resolve_run_fonts(&mut d);
     let laid = layout_doc(&d, &DocOpts::default(), &fonts)?;
     fonts.insert(0, (laid.family.clone(), laid.font.clone()));
@@ -3867,13 +3867,13 @@ pub fn font_index_of(fonts: &[(String, Vec<u8>)]) -> impl Fn(Option<&str>) -> u8
 /// 画面(writer)も紙(PDF / PNG)もここを通ります(2026-09-08 発注者
 /// 「画面と PDF はできるだけ共通ルーチンを使って」)。返りは表示用の写しで、
 /// 元の文書は触りません
-pub fn compose_doc(doc: &kumihan::Document, theme: Option<&kumihan::theme::Theme>) -> kumihan::Document {
+pub fn compose_doc(doc: &typeset::Document, theme: Option<&typeset::theme::Theme>) -> typeset::Document {
     // **見た目はテンプレートが決めます。** 渡されなければ同梱の既定です
     let fallback;
     let t = match theme {
         Some(t) => t,
         None => {
-            fallback = kumihan::theme::default_theme();
+            fallback = typeset::theme::default_theme();
             &fallback
         }
     };
@@ -3881,16 +3881,16 @@ pub fn compose_doc(doc: &kumihan::Document, theme: Option<&kumihan::theme::Theme
     // `compose_page` は紙の設定と飾りだけで、段落にスタイルを着せません。
     // 間違えると註記の帯も見出しの背景も出ません(2026-08-27 に実物で
     // 気づいた — 試験は緑でした)
-    let mut d = kumihan::theme::compose(doc, t);
+    let mut d = typeset::theme::compose(doc, t);
     // **数式を絵にします。** docx の数式(OMML)は読むときに LaTeX へ直して
     // 置いてあるだけなので、ここで組まないと紙に何も出ません。
     // 中の日本語のために、文書の書体のファイルを渡します
     {
         let na = d.font.clone().or_else(|| t.font.clone());
-        let moji = kumihan::font::for_document(na.as_deref())
+        let moji = typeset::font::for_document(na.as_deref())
             .ok()
-            .and_then(|(f, _)| kumihan::font::load(f).ok());
-        kumihan::math::kumu_bunsho(&mut d, moji.as_deref());
+            .and_then(|(f, _)| typeset::font::load(f).ok());
+        typeset::math::kumu_bunsho(&mut d, moji.as_deref());
     }
     // **SVG pictures are drawn as pictures** (the document keeps the SVG)
     svg::rasterize_document(&mut d);
@@ -3906,22 +3906,22 @@ fn face_pick(
     bold: bool,
     italic: bool,
     balance: bool,
-) -> Option<(&'static kumihan::font::Family, String, bool)> {
-    let (fam, _) = kumihan::font::for_document(Some(name)).ok()?;
+) -> Option<(&'static typeset::font::Family, String, bool)> {
+    let (fam, _) = typeset::font::for_document(Some(name)).ok()?;
     // その太さ・傾きの顔があれば、その顔で測り、その顔を埋めます
-    let kao = kumihan::font::face_for_weight(&fam.name, bold, italic);
+    let kao = typeset::font::face_for_weight(&fam.name, bold, italic);
     let hon = kao.unwrap_or(fam);
     // 字送りの合う書体が無ければ、名前に半角の送りの印を付けて登録する
     // (`Metrics` が半角を 0.5em で測る。描く側は印を外して描く)。
     // The compat flag balanceSingleByteDoubleByteWidth does the same
     // for any East Asian font: Word advances ASCII by 0.5em there
-    let em = kumihan::font::hankaku_em(name).or(if balance && fam.japanese { Some(0.5) } else { None });
+    let em = typeset::font::hankaku_em(name).or(if balance && fam.japanese { Some(0.5) } else { None });
     let resolved = match kao {
-        Some(_) => kumihan::font::weight_name(&fam.name, bold, italic),
+        Some(_) => typeset::font::weight_name(&fam.name, bold, italic),
         None => fam.name.clone(),
     };
     let resolved = match em {
-        Some(em) => kumihan::font::hankaku_name(&resolved, em),
+        Some(em) => typeset::font::hankaku_name(&resolved, em),
         None => resolved,
     };
     // Bold with no bold face: the outline is thickened
@@ -3930,7 +3930,7 @@ fn face_pick(
 }
 
 /// **A face an odt names and this machine lacks is changed to the face LibreOffice draws it
-/// in** (2026-11-05): [`kumihan::font::odf_stand_in`] picks it by the family type and the pitch
+/// in** (2026-11-05): [`typeset::font::odf_stand_in`] picks it by the family type and the pitch
 /// the document declares for the face and by the language of the run. The copy being printed or
 /// shown takes the name of that face, so that its widths and its line height are measured where
 /// the letters are drawn, as the face of any other run is; the document that is saved keeps the
@@ -3938,7 +3938,7 @@ fn face_pick(
 /// the Asian language, and a run of Western letters those of the Western slot (2026-11-11:
 /// LibreOffice 25.2.3.2 draws a missing `ＭＳ Ｐ明朝` and `ＭＳ ゴシック` in the Noto CJK faces,
 /// with line heights of 15.2pt at 10.5pt, where the Ume faces gave 13.6pt).
-fn odf_stand_ins(d: &mut kumihan::Document) {
+fn odf_stand_ins(d: &mut typeset::Document) {
     use std::collections::HashMap;
     if d.odf_fonts.is_empty() {
         return;
@@ -3948,18 +3948,18 @@ fn odf_stand_ins(d: &mut kumihan::Document) {
     let mut swap = |name: &mut Option<String>, text: &str, lang: Option<&String>, asian_mark: bool| {
         let Some(n) = name.clone() else { return };
         // A run with no text (the mark of an empty paragraph) has the slot its mark was read in
-        let ea = if text.is_empty() { asian_mark } else { kumihan::font::east_asian_text(text, false) };
+        let ea = if text.is_empty() { asian_mark } else { typeset::font::east_asian_text(text, false) };
         let hit = cache.entry((n.clone(), lang.cloned(), ea)).or_insert_with(|| {
             let decl = decls.iter().find(|f| f.family == n && f.asian == ea)?;
             // An East Asian run that states no language is set as Japanese
             let lang = lang.map(|l| l.as_str()).or(if ea { Some("ja-JP") } else { None });
-            kumihan::font::odf_stand_in(&n, &decl.generic, &decl.pitch, lang).map(|f| f.name.clone())
+            typeset::font::odf_stand_in(&n, &decl.generic, &decl.pitch, lang).map(|f| f.name.clone())
         });
         if let Some(h) = hit {
             *name = Some(h.clone());
         }
     };
-    let mut para = |p: &mut kumihan::Paragraph| {
+    let mut para = |p: &mut typeset::Paragraph| {
         for r in p.runs.iter_mut() {
             let lang = r.fmt.lang.clone();
             let asian = r.fmt.itta.asian;
@@ -3975,16 +3975,16 @@ fn odf_stand_ins(d: &mut kumihan::Document) {
             swap(&mut dc.font, "A", lang.as_ref(), false);
         }
     };
-    let blocks = |bs: &mut Vec<kumihan::Block>, para: &mut dyn FnMut(&mut kumihan::Paragraph)| {
+    let blocks = |bs: &mut Vec<typeset::Block>, para: &mut dyn FnMut(&mut typeset::Paragraph)| {
         for b in bs.iter_mut() {
             match b {
-                kumihan::Block::Para(p) => para(p),
-                kumihan::Block::Table(t) => t.for_each_paragraph_mut(para),
+                typeset::Block::Para(p) => para(p),
+                typeset::Block::Table(t) => t.for_each_paragraph_mut(para),
             }
         }
     };
     blocks(&mut d.blocks, &mut para);
-    let part = |h: &mut kumihan::HeadFoot, para: &mut dyn FnMut(&mut kumihan::Paragraph)| {
+    let part = |h: &mut typeset::HeadFoot, para: &mut dyn FnMut(&mut typeset::Paragraph)| {
         h.paragraphs.iter_mut().for_each(&mut *para);
         blocks(&mut h.blocks, para);
     };
@@ -4010,10 +4010,10 @@ fn odf_stand_ins(d: &mut kumihan::Document) {
 /// often has neither, so the box was not drawn on the screen or in the PDF. Here the item is
 /// rewritten in the printing copy: a first run holds the box in a face that has it, and the text
 /// follows, so that the layout finds no marks left to change.
-fn task_marks(d: &mut kumihan::Document) {
-    let Some(face) = kumihan::font::symbol_face() else { return };
-    let mut one = |p: &mut kumihan::Paragraph| {
-        let Some((mark, body, depth)) = kumihan::task_list(p) else { return };
+fn task_marks(d: &mut typeset::Document) {
+    let Some(face) = typeset::font::symbol_face() else { return };
+    let mut one = |p: &mut typeset::Paragraph| {
+        let Some((mark, body, depth)) = typeset::task_list(p) else { return };
         let mut rest = body.as_str();
         for r in p.runs.iter_mut() {
             let n = r.text.len().min(rest.len());
@@ -4023,23 +4023,23 @@ fn task_marks(d: &mut kumihan::Document) {
         let mut fmt = p.runs.first().map(|r| r.fmt.clone()).unwrap_or_default();
         fmt.bold = false;
         fmt.italic = false;
-        p.runs.insert(0, kumihan::Run { text: mark.to_string(), size_pt: p.runs.first().and_then(|r| r.size_pt), font: Some(face.to_string()), fmt });
+        p.runs.insert(0, typeset::Run { text: mark.to_string(), size_pt: p.runs.first().and_then(|r| r.size_pt), font: Some(face.to_string()), fmt });
         p.indent = depth;
     };
     for b in d.blocks.iter_mut() {
         match b {
-            kumihan::Block::Para(p) => one(p),
-            kumihan::Block::Table(t) => t.for_each_paragraph_mut(&mut one),
+            typeset::Block::Para(p) => one(p),
+            typeset::Block::Table(t) => t.for_each_paragraph_mut(&mut one),
         }
     }
 }
 
 /// **run が名乗った書体を、この機械にある書体の名前に解決します**(2026-09-08)。
-/// 置き替えの決め方は kumihan::font の1か所(`for_document`)で、画面はその
+/// 置き替えの決め方は typeset::font の1か所(`for_document`)で、画面はその
 /// 名前で描き、紙はその名前の書体を埋めます。前は画面が gpui に選ばせ、紙は
 /// 1本で出していて、同じ文書が別の書体になっていました。
 /// 返りは解決した書体(名前, 実体)の一覧(重複なし。文書の既定の書体は含まない)
-pub fn resolve_run_fonts(d: &mut kumihan::Document) -> Vec<(String, Vec<u8>)> {
+pub fn resolve_run_fonts(d: &mut typeset::Document) -> Vec<(String, Vec<u8>)> {
     use std::collections::BTreeMap;
     if d.odf_source {
         odf_stand_ins(d);
@@ -4057,12 +4057,12 @@ pub fn resolve_run_fonts(d: &mut kumihan::Document) -> Vec<(String, Vec<u8>)> {
     let balance = d.balance_sbcs;
     let base = d.base_pt();
     // Returns the extra advance (pt) of a thickened bold letter, 0 otherwise
-    let mut fix = |r: &mut kumihan::Run| -> f32 {
+    let mut fix = |r: &mut typeset::Run| -> f32 {
         let Some(name) = r.font.clone() else { return 0.0 };
         let (futoi, nanameta) = (r.fmt.bold, r.fmt.italic);
         let hit = cache.entry((name.clone(), futoi, nanameta)).or_insert_with(|| {
             let (hon, resolved, thickened) = face_pick(&name, futoi, nanameta, balance)?;
-            let bytes = kumihan::font::load(hon).ok()?;
+            let bytes = typeset::font::load(hon).ok()?;
             Some((resolved, bytes, thickened))
         });
         if let Some((resolved, bytes, thickened)) = hit {
@@ -4089,7 +4089,7 @@ pub fn resolve_run_fonts(d: &mut kumihan::Document) -> Vec<(String, Vec<u8>)> {
     // The extra advance is laid out as character spacing on this printing
     // copy, so the saved document keeps what it said. A run is cut at its
     // spaces, half-width and full-width, so that they keep their own width
-    let mut widen = |p: &mut kumihan::Paragraph| {
+    let mut widen = |p: &mut typeset::Paragraph| {
         let mut runs = Vec::with_capacity(p.runs.len());
         for mut r in std::mem::take(&mut p.runs) {
             let extra = fix(&mut r);
@@ -4100,7 +4100,7 @@ pub fn resolve_run_fonts(d: &mut kumihan::Document) -> Vec<(String, Vec<u8>)> {
             let space = |c: char| c == ' ' || c == '\u{3000}';
             let mut from = 0;
             let text = r.text.clone();
-            let mut cut = |to: usize, is_space: bool, runs: &mut Vec<kumihan::Run>| {
+            let mut cut = |to: usize, is_space: bool, runs: &mut Vec<typeset::Run>| {
                 if to > from {
                     let mut piece = r.clone();
                     piece.text = text[from..to].to_string();
@@ -4125,7 +4125,7 @@ pub fn resolve_run_fonts(d: &mut kumihan::Document) -> Vec<(String, Vec<u8>)> {
         // The face of the capital of an odt's drop cap, from its character style, is resolved
         // like the face of a run
         if let Some(st) = p.dropcap_odf.as_mut().and_then(|d| d.style.as_mut()) {
-            let mut tmp = kumihan::Run { text: String::new(), size_pt: None, font: st.font.clone(), fmt: st.fmt.clone() };
+            let mut tmp = typeset::Run { text: String::new(), size_pt: None, font: st.font.clone(), fmt: st.fmt.clone() };
             fix(&mut tmp);
             st.font = tmp.font;
         }
@@ -4152,13 +4152,13 @@ pub fn resolve_run_fonts(d: &mut kumihan::Document) -> Vec<(String, Vec<u8>)> {
         });
     }
     let kitei_latin = d.font_latin.clone();
-    let ateru = |p: &mut kumihan::Paragraph| {
+    let ateru = |p: &mut typeset::Paragraph| {
         // A run with no face of its own and both kinds of character is cut
         // into East Asian and Latin pieces, as the reader cuts a run that
         // names its faces (ECMA-376 17.3.2.26: the face follows the
         // character's block). This is the layout copy, so the saved runs
         // stay whole
-        kumihan::cut_mixed_runs(p);
+        typeset::cut_mixed_runs(p);
         let (ea, latin) = hyou.get(&p.style_id).cloned().unwrap_or((None, None));
         for r in p.runs.iter_mut() {
             if r.font.is_some() || r.text.is_empty() {
@@ -4168,7 +4168,7 @@ pub fn resolve_run_fonts(d: &mut kumihan::Document) -> Vec<(String, Vec<u8>)> {
             // face; the rest take its `w:ascii` / `w:hAnsi` one, else the
             // document's own Latin default (`docDefaults`), not the East
             // Asian default that `doc.font` holds
-            if kumihan::font::east_asian_text(&r.text, false) {
+            if typeset::font::east_asian_text(&r.text, false) {
                 r.font = ea.clone();
             } else {
                 r.font = latin.clone().or_else(|| kitei_latin.clone());
@@ -4177,14 +4177,14 @@ pub fn resolve_run_fonts(d: &mut kumihan::Document) -> Vec<(String, Vec<u8>)> {
     };
     for b in d.blocks.iter_mut() {
         match b {
-            kumihan::Block::Para(p) => ateru(p),
-            kumihan::Block::Table(t) => t.for_each_paragraph_mut(&mut |p| ateru(p)),
+            typeset::Block::Para(p) => ateru(p),
+            typeset::Block::Table(t) => t.for_each_paragraph_mut(&mut |p| ateru(p)),
         }
     }
     for b in d.blocks.iter_mut() {
         match b {
-            kumihan::Block::Para(p) => widen(p),
-            kumihan::Block::Table(t) => t.for_each_paragraph_mut(&mut |p| widen(p)),
+            typeset::Block::Para(p) => widen(p),
+            typeset::Block::Table(t) => t.for_each_paragraph_mut(&mut |p| widen(p)),
         }
     }
     // **The faces of the headers, footers and shapes are put in the list as
@@ -4194,12 +4194,12 @@ pub fn resolve_run_fonts(d: &mut kumihan::Document) -> Vec<(String, Vec<u8>)> {
     // document's Latin default) and were printed in the Mincho face
     // (2026-10-17). `leaves_of` turns each name into the same entry by
     // [`face_pick`].
-    let mut wanted = kumihan::hf_faces(d);
+    let mut wanted = typeset::hf_faces(d);
     wanted.extend(shape_faces(d));
     for (name, bold, italic) in wanted {
         if let Some((hon, resolved, _)) = face_pick(&name, bold, italic, balance) {
             if !out.iter().any(|(n, _)| *n == resolved) {
-                if let Ok(bytes) = kumihan::font::load(hon) {
+                if let Ok(bytes) = typeset::font::load(hon) {
                     out.push((resolved, bytes));
                 }
             }
@@ -4211,10 +4211,10 @@ pub fn resolve_run_fonts(d: &mut kumihan::Document) -> Vec<(String, Vec<u8>)> {
 /// The faces the text of the document's shapes names, as (name, bold,
 /// italic): the floating and inline shapes of the body, of table cells and of
 /// the headers and footers, read the way `foreign_shapes` reads them
-fn shape_faces(d: &kumihan::Document) -> Vec<(String, bool, bool)> {
+fn shape_faces(d: &typeset::Document) -> Vec<(String, bool, bool)> {
     let page = d.page.unwrap_or_default();
     let mut xmls: Vec<String> = Vec::new();
-    let from_para = |p: &kumihan::Paragraph, v: &mut Vec<String>| {
+    let from_para = |p: &typeset::Paragraph, v: &mut Vec<String>| {
         for a in &p.anchors {
             v.extend(split_anchors(a, &page));
         }
@@ -4222,11 +4222,11 @@ fn shape_faces(d: &kumihan::Document) -> Vec<(String, bool, bool)> {
     };
     for b in &d.blocks {
         match b {
-            kumihan::Block::Para(p) => from_para(p, &mut xmls),
-            kumihan::Block::Table(t) => t.all_paragraphs().into_iter().for_each(|p| from_para(p, &mut xmls)),
+            typeset::Block::Para(p) => from_para(p, &mut xmls),
+            typeset::Block::Table(t) => t.all_paragraphs().into_iter().for_each(|p| from_para(p, &mut xmls)),
         }
     }
-    let mut parts: Vec<&kumihan::HeadFoot> = vec![&d.header, &d.footer];
+    let mut parts: Vec<&typeset::HeadFoot> = vec![&d.header, &d.footer];
     parts.extend(d.first_header.iter().chain(d.first_footer.iter()));
     parts.extend(d.even_header.iter().chain(d.even_footer.iter()));
     for h in d.sect_hf.values() {
@@ -4243,8 +4243,8 @@ fn shape_faces(d: &kumihan::Document) -> Vec<(String, bool, bool)> {
         }
         for b in &hf.blocks {
             match b {
-                kumihan::Block::Para(p) => from_para(p, &mut xmls),
-                kumihan::Block::Table(t) => t.all_paragraphs().into_iter().for_each(|p| from_para(p, &mut xmls)),
+                typeset::Block::Para(p) => from_para(p, &mut xmls),
+                typeset::Block::Table(t) => t.all_paragraphs().into_iter().for_each(|p| from_para(p, &mut xmls)),
             }
         }
     }
@@ -4273,7 +4273,7 @@ pub struct DocOpts {
     /// 行長を紙からでなく、これにする(画面の「横幅 = 可変」)
     pub measure_mm: Option<f32>,
     /// 紙の設定を文書のものでなく、これにする(画面が持っている用紙)
-    pub page: Option<kumihan::PageSetup>,
+    pub page: Option<typeset::PageSetup>,
     /// 頁や段に折らない(画面の「区切り = なし」。1本の流れ)
     pub endless: bool,
     /// Work out the page number printed on the page of every bookmark
@@ -4283,8 +4283,8 @@ pub struct DocOpts {
 
 /// 組んだ結果
 pub struct LaidDoc {
-    pub sheet: kumihan::Sheet,
-    pub page: kumihan::PageSetup,
+    pub sheet: typeset::Sheet,
+    pub page: typeset::PageSetup,
     /// 測るのに使った書体の実体(画面の Metrics もこれから作る)
     pub font: Vec<u8>,
     pub family: String,
@@ -4297,25 +4297,25 @@ pub struct LaidDoc {
 /// **文書を組む本体。** 書体を選び、行に組み、縦書き・段組みは紙の座標へ折る。
 /// 画面も PDF も PNG もここ1つ(writer の `Look::lay_once` と PDF の
 /// `doc_to_sheet` に同じ手順が2つあったのを寄せた。2026-09-08)
-pub fn layout_doc(d: &kumihan::Document, opts: &DocOpts, run_fonts: &[(String, Vec<u8>)]) -> Result<LaidDoc, String> {
+pub fn layout_doc(d: &typeset::Document, opts: &DocOpts, run_fonts: &[(String, Vec<u8>)]) -> Result<LaidDoc, String> {
     // 書体は**文書が名乗った物**が先(合成でテンプレートの物が入っている)。
     // 文中の字も渡します — 選んだ書体がその字を持っていないと、
     // PDF ではその字だけ消え、画面では幅を測り違えます(2026-08-30・2026-09-08)。
     //
     // **名乗らなければ本文の書体(明朝・セリフ)です**(2026-08-31)。
     let want = d.font.clone().or_else(|| {
-        kumihan::font::default_generic(
-            &kumihan::font::default_language(),
-            kumihan::font::Generic::Serif,
+        typeset::font::default_generic(
+            &typeset::font::default_language(),
+            typeset::font::Generic::Serif,
         )
         .map(|f| f.name.clone())
     });
-    let (family, _) = kumihan::font::for_text(want.as_deref(), d.chars())?;
-    let bytes = kumihan::font::load(family)?;
+    let (family, _) = typeset::font::for_text(want.as_deref(), d.chars())?;
+    let bytes = typeset::font::load(family)?;
     // run の書体でも測る(`resolve_run_fonts` が解決した名前と実体)
-    let mut m = kumihan::Metrics::with_fonts(&bytes, run_fonts)?;
+    let mut m = typeset::Metrics::with_fonts(&bytes, run_fonts)?;
     // 主の書体がＭＳ 明朝などで、字送りの合う書体が無い機械なら、半角を 0.5em で測る
-    m.set_hankaku(want.as_deref().and_then(kumihan::font::hankaku_em));
+    m.set_hankaku(want.as_deref().and_then(typeset::font::hankaku_em));
 
     let mut page = opts.page.or(d.page).unwrap_or_default();
     // **1 頁目は最初の節の用紙で始める**(2026-09-09)。`d.page` は最後の節
@@ -4323,7 +4323,7 @@ pub fn layout_doc(d: &kumihan::Document, opts: &DocOpts, run_fonts: &[(String, V
     // 最後の節の余白から始まっていた(法務局の記載例は最初の節の上余白が
     // 10mm、最後の節が 21mm で、1 頁目の字が全部 31pt 下にあった)
     if opts.page.is_none() {
-        if let Some(first) = kumihan::section_geometry(d).first() {
+        if let Some(first) = typeset::section_geometry(d).first() {
             page = *first;
         }
     }
@@ -4342,14 +4342,14 @@ pub fn layout_doc(d: &kumihan::Document, opts: &DocOpts, run_fonts: &[(String, V
     let sty = hf_style_fn(d);
     let raw = page;
     // An odt's header or footer is measured with the styles under its paragraphs
-    let push = |hf: &kumihan::HeadFoot, pg: &kumihan::PageSetup, footer: bool| -> f32 {
+    let push = |hf: &typeset::HeadFoot, pg: &typeset::PageSetup, footer: bool| -> f32 {
         if d.vertical {
             return if footer { pg.bottom_mm } else { pg.top_mm };
         }
         if d.odf_source && !hf.blocks.is_empty() {
-            kumihan::hf_push_mm(&kumihan::hf_composed(hf, base_pt, d), pg, d.font.as_deref(), d.font_latin.as_deref(), base_pt, footer, &sty)
+            typeset::hf_push_mm(&typeset::hf_composed(hf, base_pt, d), pg, d.font.as_deref(), d.font_latin.as_deref(), base_pt, footer, &sty)
         } else {
-            kumihan::hf_push_mm(hf, pg, d.font.as_deref(), d.font_latin.as_deref(), base_pt, footer, &sty)
+            typeset::hf_push_mm(hf, pg, d.font.as_deref(), d.font_latin.as_deref(), base_pt, footer, &sty)
         }
     };
     // **Page 1 is pushed by the first section's header, not the last one's.**
@@ -4363,8 +4363,8 @@ pub fn layout_doc(d: &kumihan::Document, opts: &DocOpts, run_fonts: &[(String, V
     // the `Header` style at `w:sz w:val="22"`), while the last section names
     // neither. We started page 1 at the plain 18pt margin instead of Word's
     // 20.1pt, and the whole page sat 2.1pt high (2026-09-20)
-    let kara = kumihan::HeadFoot::default();
-    let sect0 = if opts.page.is_none() { kumihan::section_hf_at(d, 0) } else { None };
+    let kara = typeset::HeadFoot::default();
+    let sect0 = if opts.page.is_none() { typeset::section_hf_at(d, 0) } else { None };
     let (hd, ft) = match &sect0 {
         Some(s) => (&s.header, &s.footer),
         None => (&d.header, &d.footer),
@@ -4390,22 +4390,22 @@ pub fn layout_doc(d: &kumihan::Document, opts: &DocOpts, run_fonts: &[(String, V
         page.even_bottom_mm = Some(push(ef.unwrap_or(&kara), &raw, true));
     }
     // **行送りはエンジンの1つを見ます**(画面と紙と PDF で同じ)
-    let line_mm = kumihan::LINE_MM;
-    let y0 = page.top_mm + kumihan::BASE_UP_MM;
-    let kumu = |doc: &kumihan::Document| -> kumihan::Sheet {
+    let line_mm = typeset::LINE_MM;
+    let y0 = page.top_mm + typeset::BASE_UP_MM;
+    let kumu = |doc: &typeset::Document| -> typeset::Sheet {
         let mut sheet;
         if doc.vertical {
             // Vertical: lay out at the usable height of the paper, then fold into columns
             let measure = (page.h_mm - page.top_mm - page.bottom_mm).max(20.0);
-            sheet = kumihan::layout(doc, &m, &kumihan::Frame { measure_mm: measure, line_height_mm: line_mm, y0_mm: y0});
+            sheet = typeset::layout(doc, &m, &typeset::Frame { measure_mm: measure, line_height_mm: line_mm, y0_mm: y0});
             if !opts.endless {
-                kumihan::fold_vertical(&mut sheet, &page, y0, line_mm);
+                typeset::fold_vertical(&mut sheet, &page, y0, line_mm);
             }
         } else {
             let measure = opts.measure_mm.unwrap_or_else(|| page.column_measure_mm());
-            sheet = kumihan::layout(doc, &m, &kumihan::Frame { measure_mm: measure, line_height_mm: line_mm, y0_mm: y0});
+            sheet = typeset::layout(doc, &m, &typeset::Frame { measure_mm: measure, line_height_mm: line_mm, y0_mm: y0});
             if !opts.endless {
-                kumihan::fold_columns(&mut sheet, &page, y0);
+                typeset::fold_columns(&mut sheet, &page, y0);
             }
         }
         sheet
@@ -4417,7 +4417,7 @@ pub fn layout_doc(d: &kumihan::Document, opts: &DocOpts, run_fonts: &[(String, V
     // the ones from whenever it was last printed. Laying the document out
     // once gives the pages, and the second pass carries the new numbers
     let page_ref = d.blocks.iter().any(|b| match b {
-        kumihan::Block::Para(p) => p.runs.iter().any(|r| r.fmt.field.as_ref().is_some_and(|f| f.page)),
+        typeset::Block::Para(p) => p.runs.iter().any(|r| r.fmt.field.as_ref().is_some_and(|f| f.page)),
         _ => false,
     });
     let mut page_labels = std::collections::BTreeMap::new();
@@ -4472,12 +4472,12 @@ mod doc_pdf_tests {
     /// printed copy takes the name; the document keeps its own. A docx goes the old way
     #[test]
     fn an_absent_odt_face_takes_the_stand_in_of_its_declaration() {
-        let decl = |g: &str, p: &str| kumihan::FontDecl { family: "Zzyzx Absent".into(), asian: false, generic: g.into(), pitch: p.into() };
+        let decl = |g: &str, p: &str| typeset::FontDecl { family: "Zzyzx Absent".into(), asian: false, generic: g.into(), pitch: p.into() };
         let make = |g: &str, p: &str, lang: Option<&str>, odf: bool| {
-            let mut d = kumihan::Document::plain("The quick brown fox");
+            let mut d = typeset::Document::plain("The quick brown fox");
             d.odf_source = odf;
             d.odf_fonts = vec![decl(g, p)];
-            if let kumihan::Block::Para(para) = &mut d.blocks[0] {
+            if let typeset::Block::Para(para) = &mut d.blocks[0] {
                 for r in para.runs.iter_mut() {
                     r.font = Some("Zzyzx Absent".into());
                     r.fmt.lang = lang.map(String::from);
@@ -4485,12 +4485,12 @@ mod doc_pdf_tests {
             }
             d
         };
-        let face_of = |d: &kumihan::Document| match &d.blocks[0] {
-            kumihan::Block::Para(p) => p.runs[0].font.clone(),
+        let face_of = |d: &typeset::Document| match &d.blocks[0] {
+            typeset::Block::Para(p) => p.runs[0].font.clone(),
             _ => None,
         };
         for (g, p, lang) in [("roman", "", None), ("swiss", "", None), ("roman", "fixed", None), ("swiss", "", Some("ja-JP")), ("roman", "", Some("ja-JP"))] {
-            let want = kumihan::font::odf_stand_in("Zzyzx Absent", g, p, lang).map(|f| f.name.clone());
+            let want = typeset::font::odf_stand_in("Zzyzx Absent", g, p, lang).map(|f| f.name.clone());
             let doc = make(g, p, lang, true);
             let mut copy = doc.clone();
             let fonts = super::resolve_run_fonts(&mut copy);
@@ -4522,12 +4522,12 @@ mod doc_pdf_tests {
     /// face. Only the layout copy is cut; the document keeps one run.
     #[test]
     fn a_mixed_run_takes_the_latin_face_for_latin_words() {
-        let mut doc = kumihan::Document::plain("本文の段落です。This is a body paragraph. 日本語です。");
+        let mut doc = typeset::Document::plain("本文の段落です。This is a body paragraph. 日本語です。");
         doc.font = Some("ＭＳ 明朝".into());
         doc.font_latin = Some("Cambria".into());
         let mut copy = doc.clone();
         super::resolve_run_fonts(&mut copy);
-        let kumihan::Block::Para(p) = &copy.blocks[0] else { panic!("no paragraph") };
+        let typeset::Block::Para(p) = &copy.blocks[0] else { panic!("no paragraph") };
         let texts: Vec<_> = p.runs.iter().map(|r| r.text.as_str()).collect();
         assert_eq!(texts.concat(), "本文の段落です。This is a body paragraph. 日本語です。");
         let latin = p.runs.iter().find(|r| r.text.starts_with("This")).expect("no Latin piece");
@@ -4535,7 +4535,7 @@ mod doc_pdf_tests {
         assert_ne!(latin.font, jp.font, "Latin and Japanese share a face: {texts:?}");
         assert!(latin.font.as_deref().is_some_and(|f| !f.contains("明朝")), "{:?}", latin.font);
         // The document being saved keeps its single run
-        let kumihan::Block::Para(o) = &doc.blocks[0] else { panic!() };
+        let typeset::Block::Para(o) = &doc.blocks[0] else { panic!() };
         assert_eq!(o.runs.len(), 1);
     }
 
@@ -4546,22 +4546,22 @@ mod doc_pdf_tests {
     /// while the document was composed.
     #[test]
     fn a_heading_draws_its_latin_words_in_the_styles_latin_face() {
-        let mut doc = kumihan::Document::plain("Heading 1 見出し1");
+        let mut doc = typeset::Document::plain("Heading 1 見出し1");
         doc.font = Some("ＭＳ 明朝".into());
         doc.font_latin = Some("Cambria".into());
-        let mut st = kumihan::StyleInfo::default();
+        let mut st = typeset::StyleInfo::default();
         st.id = "Heading1".into();
         st.name = "heading 1".into();
         st.kind = "paragraph".into();
         st.look.font = Some("ＭＳ ゴシック".into());
         st.look.font_latin = Some("Calibri".into());
         doc.styles.push(st);
-        if let kumihan::Block::Para(p) = &mut doc.blocks[0] {
+        if let typeset::Block::Para(p) = &mut doc.blocks[0] {
             p.style_id = Some("Heading1".into());
         }
         let mut copy = super::compose_doc(&doc, None);
         let fonts = super::resolve_run_fonts(&mut copy);
-        let kumihan::Block::Para(p) = &copy.blocks[0] else { panic!("no paragraph") };
+        let typeset::Block::Para(p) = &copy.blocks[0] else { panic!("no paragraph") };
         let latin = p.runs.iter().find(|r| r.text.starts_with("Heading")).expect("no Latin piece");
         let jp = p.runs.iter().find(|r| r.text.starts_with('見')).expect("no Japanese piece");
         assert_ne!(latin.font, jp.font, "{:?}", p.runs.iter().map(|r| (&r.text, &r.font)).collect::<Vec<_>>());
@@ -4569,7 +4569,7 @@ mod doc_pdf_tests {
         // Without Carlito or Calibri on the machine (a CI runner has neither),
         // the Latin piece cannot be drawn in that face; the difference from the
         // Japanese piece checked above is all that can be asserted then.
-        if kumihan::font::resolve("Carlito").is_none() && kumihan::font::resolve("Calibri").is_none() {
+        if typeset::font::resolve("Carlito").is_none() && typeset::font::resolve("Calibri").is_none() {
             eprintln!("Carlito and Calibri are not installed; the face name is not compared");
             return;
         }
@@ -4584,18 +4584,18 @@ mod doc_pdf_tests {
     /// letter-spaced. The advance of each letter must be Caladea's.
     #[test]
     fn a_header_run_is_measured_in_the_face_it_is_drawn_in() {
-        let mut doc = kumihan::Document::plain("Body");
+        let mut doc = typeset::Document::plain("Body");
         doc.font = Some("ＭＳ 明朝".into());
         doc.font_latin = Some("Cambria".into());
-        let mut p = kumihan::Paragraph::default();
-        p.runs.push(kumihan::Run { text: "Header text".into(), size_pt: Some(11.0), font: Some("Cambria".into()), fmt: Default::default() });
+        let mut p = typeset::Paragraph::default();
+        p.runs.push(typeset::Run { text: "Header text".into(), size_pt: Some(11.0), font: Some("Cambria".into()), fmt: Default::default() });
         doc.header.paragraphs.push(p);
         let (d, laid, fonts) = super::doc_laid(&doc, None).expect("not laid out");
         let Some((_, caladea)) = fonts.iter().find(|(n, _)| n == "Caladea") else {
             eprintln!("Caladea is not installed; nothing to compare");
             return;
         };
-        let m = kumihan::Metrics::new(caladea).expect("Caladea not parsed");
+        let m = typeset::Metrics::new(caladea).expect("Caladea not parsed");
         let lines = super::doc_hf_lines(&d, &laid.font, &laid.sheet, laid.page).expect("no header lines")(1);
         let cells: Vec<_> = lines.iter().flat_map(|l| l.cells.iter()).filter(|c| c.ch != ' ' || true).collect();
         let text: String = cells.iter().map(|c| c.ch).collect();
@@ -4612,7 +4612,7 @@ mod doc_pdf_tests {
     /// carried no colour, so only the writer's own PDF was painted
     #[test]
     fn a_docx_page_colour_reaches_the_pages() {
-        let mut doc = kumihan::Document::plain("一頁目\n本文です。");
+        let mut doc = typeset::Document::plain("一頁目\n本文です。");
         doc.page_color = Some("FFF2CC".into());
         let mut buf = std::io::Cursor::new(Vec::new());
         ooxml::write(&doc, &mut buf).expect("docx not written");
@@ -4641,14 +4641,14 @@ mod doc_pdf_tests {
         let leaves = super::page_leaves(&src).expect("no pages");
         assert!(leaves.iter().all(|l| l.bg == Some((0.0, 0.5, 1.0))));
         // And a document without one stays white
-        let plain = super::doc_pages(&kumihan::Document::plain("本文"), None).expect("no pages");
+        let plain = super::doc_pages(&typeset::Document::plain("本文"), None).expect("no pages");
         assert!(plain.leaves.iter().all(|l| l.bg.is_none()));
     }
 
     /// **文書から PDF が1手で出る。**
     #[test]
     fn a_document_becomes_a_pdf_in_one_step() {
-        let doc = kumihan::adoc::parse("= 四月の売上\n\n本文です。\n\n== まとめ\n\n終わり。\n")
+        let doc = typeset::adoc::parse("= 四月の売上\n\n本文です。\n\n== まとめ\n\n終わり。\n")
             .expect("読めない");
         let mut buf = Vec::new();
         super::doc_to_pdf(&doc, None, std::io::Cursor::new(&mut buf)).expect("PDF が出ない");
@@ -4663,14 +4663,14 @@ mod doc_pdf_tests {
     /// 同じ文書は明朝で出るので、**同じ文書が形式で違う顔**になっていました。
     #[test]
     fn the_body_is_set_in_a_serif_face() {
-        let _lock = kumihan::font::lang_lock();
-        kumihan::font::set_default_language("ja");
-        let doc = kumihan::adoc::parse("= 見本\n\n本文です。\n").expect("読めない");
+        let _lock = typeset::font::lang_lock();
+        typeset::font::set_default_language("ja");
+        let doc = typeset::adoc::parse("= 見本\n\n本文です。\n").expect("読めない");
         let (_sheet, _page, bytes) =
             crate::doc_to_sheet(&doc, None).expect("組めない");
-        let serif = kumihan::font::default_generic("ja", kumihan::font::Generic::Serif)
+        let serif = typeset::font::default_generic("ja", typeset::font::Generic::Serif)
             .expect("この機械に明朝がありません");
-        let hoshii = kumihan::font::load(serif).expect("読めない");
+        let hoshii = typeset::font::load(serif).expect("読めない");
         assert_eq!(
             bytes.len(),
             hoshii.len(),
@@ -4682,7 +4682,7 @@ mod doc_pdf_tests {
     /// 空の文書でも落ちない(紙が1枚出る)
     #[test]
     fn an_empty_document_still_makes_a_page() {
-        let doc = kumihan::Document::default();
+        let doc = typeset::Document::default();
         let mut buf = Vec::new();
         super::doc_to_pdf(&doc, None, std::io::Cursor::new(&mut buf)).expect("PDF が出ない");
         assert!(buf.starts_with(b"%PDF"));
@@ -4784,13 +4784,13 @@ impl GroupXf {
 
 /// How a floating picture is turned: the `a:xfrm` of its `pic:spPr`
 /// (ECMA-376 20.1.7.6; `rot` in 60000ths of a degree, clockwise)
-fn pic_turn(part: &str) -> kumihan::Turn {
-    let Some(i) = part.find("<pic:spPr") else { return kumihan::Turn::default() };
+fn pic_turn(part: &str) -> typeset::Turn {
+    let Some(i) = part.find("<pic:spPr") else { return typeset::Turn::default() };
     let sp = &part[i..];
-    let Some(j) = sp.find("<a:xfrm") else { return kumihan::Turn::default() };
+    let Some(j) = sp.find("<a:xfrm") else { return typeset::Turn::default() };
     let head = &sp[j..sp[j..].find('>').map(|e| j + e).unwrap_or(sp.len())];
     let on = |k: &str| head.contains(&format!("{k}=\"1\"")) || head.contains(&format!("{k}=\"true\""));
-    kumihan::Turn {
+    typeset::Turn {
         deg: xf_num(sp, "<a:xfrm", "rot").map(|v| v / 60_000.0).unwrap_or(0.0),
         flip_h: on("flipH"),
         flip_v: on("flipV"),
@@ -4896,7 +4896,7 @@ fn group_leaves<'a>(body: &'a str, xf: &GroupXf, out: &mut Vec<GroupKo<'a>>) {
 /// outer group's child coordinates, and its `a:chOff` / `a:chExt` name its
 /// own. Reading only the outermost group put the two tickets of Word's
 /// "Scroll banner every day card" on top of each other (2026-09-20)
-fn open_group(anchor: &str, page: &kumihan::PageSetup) -> Option<Vec<String>> {
+fn open_group(anchor: &str, page: &typeset::PageSetup) -> Option<Vec<String>> {
     let gi = anchor.find("<wpg:wgp")?;
     let head_end = anchor.find("<a:graphic")?;
     let head = &anchor[..head_end];
@@ -4979,7 +4979,7 @@ fn anchor_pos_span(head: &str, name: &str) -> Option<(usize, usize)> {
 /// `wp:posOffset` after `wp:positionH`, which for a group aligned to the
 /// right of the page was the vertical one: every child of the background of
 /// Word's thank-you card went to the right edge of the page (2026-10-17)
-fn anchor_pos_emu(head: &str, name: &str, size_mm: f32, page: &kumihan::PageSetup, tate: bool) -> Option<f32> {
+fn anchor_pos_emu(head: &str, name: &str, size_mm: f32, page: &typeset::PageSetup, tate: bool) -> Option<f32> {
     let (s, e) = anchor_pos_span(head, name)?;
     let naka = &head[s..e];
     let tag_text = |tag: &str| -> Option<&str> {
@@ -5017,7 +5017,7 @@ fn set_anchor_pos(h: &mut String, name: &str, v: f32) {
 
 /// 控えの原文を `<wp:anchor>` / `<wp:inline>` ごとに切る。1 つも無ければ原文のまま
 /// (VML の `w:pict` などは読み手がそのまま見る)。グループは子ごとに開く
-pub(crate) fn split_anchors(a: &str, page: &kumihan::PageSetup) -> Vec<String> {
+pub(crate) fn split_anchors(a: &str, page: &typeset::PageSetup) -> Vec<String> {
     split_anchors_z(a, page).into_iter().map(|(x, _)| x).collect()
 }
 
@@ -5030,7 +5030,7 @@ pub(crate) fn split_anchors(a: &str, page: &kumihan::PageSetup) -> Vec<String> {
 /// picture of the same group, and the picture hid them (2026-09-20).
 /// Anchors behind the text count from [`BEHIND`], and those in front of it
 /// from [`pdfw::FRONT`], above the body's 0 (the body's fills and text).
-pub(crate) fn split_anchors_z(a: &str, page: &kumihan::PageSetup) -> Vec<(String, i32)> {
+pub(crate) fn split_anchors_z(a: &str, page: &typeset::PageSetup) -> Vec<(String, i32)> {
     let mut out = Vec::new();
     for x in split_anchors_1(a) {
         // An anchor behind the text (`behindDoc="1"`) goes under everything
@@ -5072,7 +5072,7 @@ fn anchor_page(pg: &Pagination, y: f32) -> (usize, f32) {
     let off = pg.offsets.get(k).copied().unwrap_or(0.0);
     if let (Some(p), Some(next)) = (pg.papers.get(k), pg.papers.get(k + 1)) {
         if y - off > p.height_mm - p.bottom_mm + 0.01 {
-            return (k + 1, y - next.top_mm - kumihan::BASE_UP_MM);
+            return (k + 1, y - next.top_mm - typeset::BASE_UP_MM);
         }
     }
     (k, off)
@@ -5158,7 +5158,7 @@ fn anchor_place(
     zure: f32,
     yose: Option<&str>,
     ookisa: f32,
-    page: &kumihan::PageSetup,
+    page: &typeset::PageSetup,
     tate: bool,
     kono: f32,
     migi_page: bool,
@@ -5188,13 +5188,13 @@ fn align_in(align: &str, room: f32, h: f32) -> f32 {
 ///   the page (it may stand in the bottom margin).
 #[allow(clippy::too_many_arguments)]
 fn anchor_y(
-    sheet: &kumihan::Sheet,
+    sheet: &typeset::Sheet,
     a: &str,
     from: &str,
     zure: f32,
     yose: Option<&str>,
     ookisa: f32,
-    page: &kumihan::PageSetup,
+    page: &typeset::PageSetup,
     y_para: f32,
     migi_page: bool,
 ) -> f32 {
@@ -5234,7 +5234,7 @@ fn anchor_place_x(
     zure: f32,
     yose: Option<&str>,
     ookisa: f32,
-    page: &kumihan::PageSetup,
+    page: &typeset::PageSetup,
     kono: f32,
     migi_page: bool,
     kono_x: f32,
@@ -5256,7 +5256,7 @@ fn anchor_place_at(
     zure: f32,
     yose: Option<&str>,
     ookisa: f32,
-    page: &kumihan::PageSetup,
+    page: &typeset::PageSetup,
     tate: bool,
     kono: f32,
     migi_page: bool,
@@ -5325,7 +5325,7 @@ fn anchor_place_at(
 fn anchor_size(
     pct: Option<&(String, f32)>,
     kitei: f32,
-    page: &kumihan::PageSetup,
+    page: &typeset::PageSetup,
     tate: bool,
 ) -> f32 {
     let Some((from, wari)) = pct else { return kitei };
@@ -5334,7 +5334,7 @@ fn anchor_size(
 
 /// The width (or, `tate`, the height) of the base an anchored shape's size
 /// or position share counts from
-fn anchor_extent(from: &str, page: &kumihan::PageSetup, tate: bool) -> f32 {
+fn anchor_extent(from: &str, page: &typeset::PageSetup, tate: bool) -> f32 {
     if tate {
         match from {
             "page" => page.h_mm,
@@ -5354,7 +5354,7 @@ fn anchor_extent(from: &str, page: &kumihan::PageSetup, tate: bool) -> f32 {
 
 /// An anchored shape's offset from its base (mm): its share of the base
 /// when it gives one (`wp14:pctPosHOffset`), else its distance
-fn anchor_offset(from: &str, zure: f32, wari: Option<f32>, page: &kumihan::PageSetup, tate: bool) -> f32 {
+fn anchor_offset(from: &str, zure: f32, wari: Option<f32>, page: &typeset::PageSetup, tate: bool) -> f32 {
     wari.map(|w| anchor_extent(from, page, tate) * w).unwrap_or(zure)
 }
 
@@ -5403,7 +5403,7 @@ pub(crate) fn stretch([x, y, w, h]: [f32; 4], fill: Option<[f32; 4]>) -> ([f32; 
 /// Place the floating pictures (`wp:anchor` with `wp:wrapNone`, kept by
 /// the reader with `off == usize::MAX` and their anchor XML in `shape`) by
 /// their anchors, into `sheet.float_images` (2026-09-20)
-pub fn anchored_pictures(doc: &kumihan::Document, sheet: &mut kumihan::Sheet, page: kumihan::PageSetup) {
+pub fn anchored_pictures(doc: &typeset::Document, sheet: &mut typeset::Sheet, page: typeset::PageSetup) {
     let pg = paginate_full(sheet, Paper::from_page(&page));
     // The page by the first line each page starts with ([`Pagination::page_at`]):
     // `offsets` overlaps the foot of the page before, and a paragraph near the
@@ -5411,7 +5411,7 @@ pub fn anchored_pictures(doc: &kumihan::Document, sheet: &mut kumihan::Sheet, pa
     // page. The cover of Word's business report anchors its red panel and
     // photo there, and they came out on page 2 (2026-10-16)
     let kami_no = |y: f32| -> (usize, f32) { anchor_page(&pg, y) };
-    let mut pictures: Vec<&kumihan::InlineImage> = Vec::new();
+    let mut pictures: Vec<&typeset::InlineImage> = Vec::new();
     for p in doc.paragraphs() {
         pictures.extend(p.images.iter().filter(|im| im.off == usize::MAX && im.shape.is_some()));
     }
@@ -5429,7 +5429,7 @@ pub fn anchored_pictures(doc: &kumihan::Document, sheet: &mut kumihan::Sheet, pa
     }
     for (a, x_para, y_sheet) in &sheet.anchors_at {
         let (kami0, soko) = kami_no(*y_sheet);
-        let y_para = y_sheet - soko - kumihan::BASE_UP_MM - sheet.anchor_keep.get(a).copied().unwrap_or(0.0);
+        let y_para = y_sheet - soko - typeset::BASE_UP_MM - sheet.anchor_keep.get(a).copied().unwrap_or(0.0);
         let x_moto = page.left_mm + x_para;
         for (part, z) in split_anchors_z(a, &page) {
             // A shape filled with a picture (`a:blipFill` in `wps:spPr`,
@@ -5456,7 +5456,7 @@ pub fn anchored_pictures(doc: &kumihan::Document, sheet: &mut kumihan::Sheet, pa
             let y = anchor_y(sheet, a, &f.v_from, anchor_offset(&f.v_from, f.y_mm, f.y_pct, &page, true), f.v_align.as_deref(), h_mm, &page, y_para, migi);
             // sheet coordinates: x from the left margin, y continuous over pages
             let (at, clip) = fill_rect(&part, [x - page.left_mm, y + soko, w_mm, h_mm]);
-            out.push(kumihan::FloatImage {
+            out.push(typeset::FloatImage {
                 bytes: im.bytes.clone(), rect: at, z, clip, turn: pic_turn(&part), page: Some(kami0),
             });
         }
@@ -5478,11 +5478,11 @@ pub fn anchored_pictures(doc: &kumihan::Document, sheet: &mut kumihan::Sheet, pa
 /// top edge of the page (ECMA-376 17.6.11); the footer's paragraph starts
 /// `w:pgMar w:footer` above the bottom edge.
 fn hf_pictures(
-    doc: &kumihan::Document,
+    doc: &typeset::Document,
     pg: &Pagination,
     kinds: &[HfKind],
-    page: kumihan::PageSetup,
-    out: &mut Vec<kumihan::FloatImage>,
+    page: typeset::PageSetup,
+    out: &mut Vec<typeset::FloatImage>,
 ) {
     let kami_kazu = pg.offsets.len().max(1);
     // **The parts that hold pictures**, each with the section it belongs to (the key in
@@ -5492,7 +5492,7 @@ fn hf_pictures(
     // even pages by their printed number). With one section the parts live on the document, not
     // in `doc.sect_hf`: the full-page photo of Word's business report 7e53ee0d is a `pic:pic`
     // in the first page's header (2026-09-21)
-    let mut parts: Vec<(&kumihan::HeadFoot, bool, Option<usize>, HfPart)> = Vec::new();
+    let mut parts: Vec<(&typeset::HeadFoot, bool, Option<usize>, HfPart)> = Vec::new();
     for (hf, footer, part) in [
         (Some(&doc.header), false, HfPart::Default), (Some(&doc.footer), true, HfPart::Default),
         (doc.first_header.as_ref(), false, HfPart::First), (doc.first_footer.as_ref(), true, HfPart::First),
@@ -5517,7 +5517,7 @@ fn hf_pictures(
         if hf.anchors.is_empty() {
             continue;
         }
-        let pictures: Vec<&kumihan::InlineImage> = hf
+        let pictures: Vec<&typeset::InlineImage> = hf
             .paragraphs
             .iter()
             .flat_map(|p| p.images.iter())
@@ -5556,7 +5556,7 @@ fn hf_pictures(
                     let y = anchor_place(&f.v_from, anchor_offset(&f.v_from, f.y_mm, f.y_pct, &page, true), f.v_align.as_deref(), h_mm, &page, true, kono, migi);
                     let soko = pg.offsets.get(k).copied().unwrap_or(0.0);
                     let (at, clip) = fill_rect(&part, [x - page.left_mm, y + soko, w_mm, h_mm]);
-                    out.push(kumihan::FloatImage {
+                    out.push(typeset::FloatImage {
                         bytes: im.bytes.clone(), rect: at, z, clip, turn: pic_turn(&part), page: Some(k),
                     });
                 }
@@ -5577,7 +5577,7 @@ fn hf_pictures(
 ///
 /// The style the first `w:pStyle` of the box names applies, the same way
 /// the reader takes the first `w:sz` of the box.
-fn shape_text_style(doc: &kumihan::Document, xml: &str, font_ref: Option<&str>, look: &mut book::SheetShape) {
+fn shape_text_style(doc: &typeset::Document, xml: &str, font_ref: Option<&str>, look: &mut book::SheetShape) {
     if look.text.is_none() {
         return;
     }
@@ -5613,7 +5613,7 @@ fn shape_text_style(doc: &kumihan::Document, xml: &str, font_ref: Option<&str>, 
             let wabun = look
                 .text
                 .as_deref()
-                .is_some_and(|t| kumihan::font::east_asian_text(t, false));
+                .is_some_and(|t| typeset::font::east_asian_text(t, false));
             tf.font = if wabun { lk.font.clone() } else { latin_of_style(doc, lk.font_latin.clone(), lk.font.clone()) };
         }
         tf.bold |= lk.bold.unwrap_or(false);
@@ -5625,10 +5625,10 @@ fn shape_text_style(doc: &kumihan::Document, xml: &str, font_ref: Option<&str>, 
         }
         if tf.align == book::HAlign::General {
             tf.align = match pl.align {
-                Some(kumihan::Align::Center) => book::HAlign::Center,
-                Some(kumihan::Align::Right) => book::HAlign::Right,
-                Some(kumihan::Align::Justify) => book::HAlign::Justify,
-                Some(kumihan::Align::Distribute) => book::HAlign::Distribute,
+                Some(typeset::Align::Center) => book::HAlign::Center,
+                Some(typeset::Align::Right) => book::HAlign::Right,
+                Some(typeset::Align::Justify) => book::HAlign::Justify,
+                Some(typeset::Align::Distribute) => book::HAlign::Distribute,
                 _ => book::HAlign::General,
             };
         }
@@ -5639,17 +5639,17 @@ fn shape_text_style(doc: &kumihan::Document, xml: &str, font_ref: Option<&str>, 
         let wabun = look
             .text
             .as_deref()
-            .is_some_and(|t| kumihan::font::east_asian_text(t, false));
+            .is_some_and(|t| typeset::font::east_asian_text(t, false));
         look.text_fmt.font = if wabun { None } else { doc.font_latin.clone() };
     }
     // The document default (`w:docDefaults/w:pPrDefault/w:jc`) is the last
     // layer, as it is for a body paragraph
     if look.text_fmt.align == book::HAlign::General {
         look.text_fmt.align = match doc.align {
-            Some(kumihan::Align::Center) => book::HAlign::Center,
-            Some(kumihan::Align::Right) => book::HAlign::Right,
-            Some(kumihan::Align::Justify) => book::HAlign::Justify,
-            Some(kumihan::Align::Distribute) => book::HAlign::Distribute,
+            Some(typeset::Align::Center) => book::HAlign::Center,
+            Some(typeset::Align::Right) => book::HAlign::Right,
+            Some(typeset::Align::Justify) => book::HAlign::Justify,
+            Some(typeset::Align::Distribute) => book::HAlign::Distribute,
             _ => book::HAlign::General,
         };
     }
@@ -5670,14 +5670,14 @@ fn shape_text_style(doc: &kumihan::Document, xml: &str, font_ref: Option<&str>, 
 /// the header box of Word's business report was drawn in the substitute of
 /// MS Mincho, the `w:eastAsia` default, where Word draws Microsoft Sans
 /// Serif (2026-10-17)
-fn latin_of_style(doc: &kumihan::Document, latin: Option<String>, ea: Option<String>) -> Option<String> {
+fn latin_of_style(doc: &typeset::Document, latin: Option<String>, ea: Option<String>) -> Option<String> {
     latin.or_else(|| doc.font_latin.clone()).or(ea)
 }
 
 /// The display copies of the floating SmartArt of the document (made by the reader from the
 /// drawing parts Word saved; see `ooxml::diagram_display`), body and table cells
-fn diagram_copies(doc: &kumihan::Document) -> Vec<&str> {
-    let mut paras: Vec<&kumihan::Paragraph> = doc.paragraphs().collect();
+fn diagram_copies(doc: &typeset::Document) -> Vec<&str> {
+    let mut paras: Vec<&typeset::Paragraph> = doc.paragraphs().collect();
     for t in doc.tables() {
         paras.extend(t.all_paragraphs());
     }
@@ -5694,7 +5694,7 @@ fn diagram_copies(doc: &kumihan::Document) -> Vec<&str> {
 /// line spacing with `w:basedOn` followed and the document defaults
 /// (`w:docDefaults/w:pPrDefault`) under them. A paragraph that names no style takes the
 /// default paragraph style.
-fn hf_style_fn(d: &kumihan::Document) -> impl Fn(Option<&str>) -> kumihan::HfStyle + '_ {
+fn hf_style_fn(d: &typeset::Document) -> impl Fn(Option<&str>) -> typeset::HfStyle + '_ {
     let kitei_id = d
         .styles
         .iter()
@@ -5711,14 +5711,14 @@ fn hf_style_fn(d: &kumihan::Document) -> impl Fn(Option<&str>) -> kumihan::HfSty
         if para.line_spacing.is_none() && para.line_pt.is_none() {
             para.line_spacing = d.line_spacing;
         }
-        kumihan::HfStyle { size_pt: d.style_pt(id), para, odf: d.odf_source }
+        typeset::HfStyle { size_pt: d.style_pt(id), para, odf: d.odf_source }
     }
 }
 
 /// The height (mm) of the first `n` paragraphs of a header part: where its `n`-th paragraph
 /// starts below the first one. A shape anchored `relativeFrom="paragraph"` counts from its own
 /// paragraph (ECMA-376 20.4.2.11 `wp:positionV`), so the paragraphs above it push it down.
-fn hf_paras_above_mm(doc: &kumihan::Document, hf: &kumihan::HeadFoot, n: usize) -> f32 {
+fn hf_paras_above_mm(doc: &typeset::Document, hf: &typeset::HeadFoot, n: usize) -> f32 {
     if n == 0 {
         return 0.0;
     }
@@ -5729,7 +5729,7 @@ fn hf_paras_above_mm(doc: &kumihan::Document, hf: &kumihan::HeadFoot, n: usize) 
         let mut seen = 0;
         let mut keep = 0;
         for (i, b) in cut.blocks.iter().enumerate() {
-            if matches!(b, kumihan::Block::Para(_)) {
+            if matches!(b, typeset::Block::Para(_)) {
                 if seen == n {
                     break;
                 }
@@ -5743,21 +5743,21 @@ fn hf_paras_above_mm(doc: &kumihan::Document, hf: &kumihan::HeadFoot, n: usize) 
         return 0.0;
     }
     // Measure with no margin, no header distance and no gap: what is left is the height
-    let pg = kumihan::PageSetup { top_mm: 0.0, header_mm: 0.0, header_gap_mm: 0.0, top_fixed: false, ..Default::default() };
+    let pg = typeset::PageSetup { top_mm: 0.0, header_mm: 0.0, header_gap_mm: 0.0, top_fixed: false, ..Default::default() };
     let base_pt = doc.style_pt(None).unwrap_or(doc.base_pt());
-    kumihan::hf_push_mm(&cut, &pg, doc.font.as_deref(), doc.font_latin.as_deref(), base_pt, false, &hf_style_fn(doc))
+    typeset::hf_push_mm(&cut, &pg, doc.font.as_deref(), doc.font_latin.as_deref(), base_pt, false, &hf_style_fn(doc))
 }
 
 pub fn foreign_shapes(
-    doc: &kumihan::Document,
-    sheet: &kumihan::Sheet,
-    page: kumihan::PageSetup,
-) -> Vec<kumihan::DocShape> {
+    doc: &typeset::Document,
+    sheet: &typeset::Sheet,
+    page: typeset::PageSetup,
+) -> Vec<typeset::DocShape> {
     let pg = paginate_full(
         sheet,
         Paper::from_page(&page),
     );
-    let mut out: Vec<kumihan::DocShape> = Vec::new();
+    let mut out: Vec<typeset::DocShape> = Vec::new();
     let kami_kazu = pg.offsets.len().max(1);
     // the page a sheet y falls on, and where that page starts
     // The page by the first line each page starts with ([`Pagination::page_at`]):
@@ -5838,7 +5838,7 @@ pub fn foreign_shapes(
                                      w_mm, &page, false, y_para, migi);
                 let y = anchor_place(&f.v_from, anchor_offset(&f.v_from, f.y_mm, f.y_pct, &page, true), f.v_align.as_deref(),
                                      h_mm, &page, true, y_para, migi);
-                out.push(kumihan::DocShape {
+                out.push(typeset::DocShape {
                     page: k,
                     x_mm: x + f.dx_mm,
                     y_mm: y + f.dy_mm,
@@ -5859,7 +5859,7 @@ pub fn foreign_shapes(
         let (kami0, soko) = kami_no(*y_sheet);
         // `paragraph` counts from the top of the paragraph's first line
         // box; the recorded y is BASE_UP_MM below that (the line's y_mm)
-        let y_para = y_sheet - soko - kumihan::BASE_UP_MM - sheet.anchor_keep.get(a).copied().unwrap_or(0.0);
+        let y_para = y_sheet - soko - typeset::BASE_UP_MM - sheet.anchor_keep.get(a).copied().unwrap_or(0.0);
         let x_moto = page.left_mm + x_para;
         // A floating SmartArt is drawn from the shapes Word laid out: its graphic is
         // swapped for the group of shapes the reader made from the drawing part
@@ -5891,10 +5891,10 @@ pub fn foreign_shapes(
                     let em = if f.look.text_fmt.upright && sheet.vertical {
                         1.714
                     } else {
-                        kumihan::font::okuri_em(f.look.text_fmt.font.as_deref()).unwrap_or(1.292)
+                        typeset::font::okuri_em(f.look.text_fmt.font.as_deref()).unwrap_or(1.292)
                     };
                     let sizen = pt * em * 25.4 / 72.0;
-                    let masu = kumihan::grid_up(sizen, page.line_pitch_pt);
+                    let masu = typeset::grid_up(sizen, page.line_pitch_pt);
                     f.look.text_fmt.line_pt = Some(masu * 72.0 / 25.4);
                     // (upright text runs its lines down the box: the extra pitch is across, not a top inset)
                     if !f.look.text_fmt.upright {
@@ -5930,7 +5930,7 @@ pub fn foreign_shapes(
                     kami += 1;
                     nogare += 1;
                 }
-                out.push(kumihan::DocShape {
+                out.push(typeset::DocShape {
                     page: kami,
                     x_mm: x,
                     y_mm: y,
@@ -5955,7 +5955,7 @@ pub fn foreign_shapes(
 }
 
 /// **Where a drawing that stands on a paragraph is drawn**: a `wp:anchor` of the body or of a
-/// table cell, a picture, a text box or a shape (the drawings of [`kumihan::Document::drawings`]).
+/// table cell, a picture, a text box or a shape (the drawings of [`typeset::Document::drawings`]).
 /// The screen picks, drags and deletes drawings by these boxes.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DrawingBox {
@@ -5963,8 +5963,8 @@ pub struct DrawingBox {
     /// (x from the text area, y from the top of the roll) and the fields about the page and
     /// the origin are 0
     pub kind: BoxKind,
-    /// The number of the drawing in [`kumihan::Document::drawings`] (of
-    /// [`kumihan::Document::inline_drawings`] for an inline one)
+    /// The number of the drawing in [`typeset::Document::drawings`] (of
+    /// [`typeset::Document::inline_drawings`] for an inline one)
     pub index: usize,
     /// The page it is on (from 0), and its place on that page (mm from the top left of the paper)
     pub page: usize,
@@ -6000,7 +6000,7 @@ pub enum BoxKind {
 /// pages that show it (the first page shows its own part when the document has one). The
 /// drawings stand on every page, so there is a box on each. Only the default part of a document
 /// of one section is given: with sections, the parts of the sections are not
-pub fn hf_drawing_boxes(doc: &kumihan::Document, page: kumihan::PageSetup, kinds: &[HfKind], footer: bool) -> Vec<DrawingBox> {
+pub fn hf_drawing_boxes(doc: &typeset::Document, page: typeset::PageSetup, kinds: &[HfKind], footer: bool) -> Vec<DrawingBox> {
     if !doc.sect_hf.is_empty() {
         return Vec::new();
     }
@@ -6032,9 +6032,9 @@ pub fn hf_drawing_boxes(doc: &kumihan::Document, page: kumihan::PageSetup, kinds
 
 /// The boxes of the inline drawings (pictures, shapes and groups that stand in the line), from
 /// where the layout put them: x from the text area, y from the top of the roll, as the sheet
-/// has them. The number is that of [`kumihan::Document::inline_drawings`]. One the layout did
+/// has them. The number is that of [`typeset::Document::inline_drawings`]. One the layout did
 /// not place has no box
-pub fn inline_boxes(doc: &kumihan::Document, sheet: &kumihan::Sheet) -> Vec<DrawingBox> {
+pub fn inline_boxes(doc: &typeset::Document, sheet: &typeset::Sheet) -> Vec<DrawingBox> {
     let mut used_img = vec![false; sheet.images.len()];
     let mut used_shape = vec![false; sheet.inline_shapes.len()];
     let mut out = Vec::new();
@@ -6055,10 +6055,10 @@ pub fn inline_boxes(doc: &kumihan::Document, sheet: &kumihan::Sheet) -> Vec<Draw
     out
 }
 
-/// The boxes of the drawings of the body, in the order of [`kumihan::Document::drawings`]. A
+/// The boxes of the drawings of the body, in the order of [`typeset::Document::drawings`]. A
 /// drawing that is not drawn (its paragraph is not on a page, a shape the reader cannot size)
 /// has no box
-pub fn drawing_boxes(doc: &kumihan::Document, sheet: &kumihan::Sheet, page: kumihan::PageSetup) -> Vec<DrawingBox> {
+pub fn drawing_boxes(doc: &typeset::Document, sheet: &typeset::Sheet, page: typeset::PageSetup) -> Vec<DrawingBox> {
     let pg = paginate_full(sheet, Paper::from_page(&page));
     let kinds = page_hf_kinds(doc, sheet, &pg.starts, page.page_fmt);
     let kami_kazu = pg.offsets.len().max(1);
@@ -6069,7 +6069,7 @@ pub fn drawing_boxes(doc: &kumihan::Document, sheet: &kumihan::Sheet, page: kumi
         let Some(index) = (0..mine.len()).find(|&i| !taken[i] && mine[i] == *a) else { continue };
         taken[index] = true;
         let (kami0, soko) = anchor_page(&pg, *y_sheet);
-        let y_para = y_sheet - soko - kumihan::BASE_UP_MM - sheet.anchor_keep.get(a).copied().unwrap_or(0.0);
+        let y_para = y_sheet - soko - typeset::BASE_UP_MM - sheet.anchor_keep.get(a).copied().unwrap_or(0.0);
         let x_moto = page.left_mm + x_para;
         let Some(f) = ooxml::foreign_shape_with(a, &doc.theme_colors, &doc.theme_line_pt) else { continue };
         let migi = kinds.get(kami0).copied().unwrap_or_default().left_hand();
@@ -6107,13 +6107,13 @@ pub fn drawing_boxes(doc: &kumihan::Document, sheet: &kumihan::Sheet, page: kumi
 /// group) placed in the box `[x, top, w, h]` the layout gave it, on page
 /// `kami` whose sheet y starts at `soko`
 fn inline_shape_parts(
-    doc: &kumihan::Document,
+    doc: &typeset::Document,
     xml: &str,
     [x, top, w, h]: [f32; 4],
-    page: &kumihan::PageSetup,
+    page: &typeset::PageSetup,
     kami: usize,
     soko: f32,
-) -> Vec<kumihan::DocShape> {
+) -> Vec<typeset::DocShape> {
     let mut out = Vec::new();
     // A group of pictures only has no shape to draw: its pictures are
     // in `sheet.images`
@@ -6132,7 +6132,7 @@ fn inline_shape_parts(
     let one = kora.len() == 1;
     for f in kora {
         let (w_mm, h_mm) = if one { (w, h) } else { (f.w_mm * sx, f.h_mm * sy) };
-        out.push(kumihan::DocShape {
+        out.push(typeset::DocShape {
             page: kami,
             x_mm: page.left_mm + x + f.dx_mm * sx,
             y_mm: top - soko + f.dy_mm * sy,
@@ -6146,9 +6146,9 @@ fn inline_shape_parts(
 }
 
 pub fn page_head_paras(
-    doc: &kumihan::Document,
-    sheet: &kumihan::Sheet,
-    page: kumihan::PageSetup,
+    doc: &typeset::Document,
+    sheet: &typeset::Sheet,
+    page: typeset::PageSetup,
 ) -> (std::collections::BTreeMap<usize, usize>, Vec<usize>) {
     let (pages, _) = paginate(
         sheet,
@@ -6173,7 +6173,7 @@ pub fn page_head_paras(
         .blocks
         .iter()
         .enumerate()
-        .filter(|(_, b)| matches!(b, kumihan::Block::Para(_)))
+        .filter(|(_, b)| matches!(b, typeset::Block::Para(_)))
         .map(|(i, _)| i)
         .collect();
     (page_para, para_block_idx)
@@ -6186,14 +6186,14 @@ pub fn page_head_paras(
 ///
 /// 組み上がりが要るので、ここ(paper)に置いています。ooxml は組む所を
 /// 知りません。
-pub fn doc_with_shapes(doc: &kumihan::Document) -> kumihan::Document {
+pub fn doc_with_shapes(doc: &typeset::Document) -> typeset::Document {
     if doc.shapes.is_empty() {
         return doc.clone();
     }
     let Ok((sheet, page, _)) = doc_to_sheet(doc, None) else { return doc.clone() };
     let (page_para, para_block) = page_head_paras(doc, &sheet, page);
     let mut out = doc.clone();
-    let mut nokori: Vec<kumihan::DocShape> = Vec::new();
+    let mut nokori: Vec<typeset::DocShape> = Vec::new();
     for (i, sp) in doc.shapes.iter().enumerate() {
         let saki = page_para
             .get(&sp.page)
@@ -6204,7 +6204,7 @@ pub fn doc_with_shapes(doc: &kumihan::Document) -> kumihan::Document {
             nokori.push(sp.clone());
             continue;
         };
-        if let Some(kumihan::Block::Para(p)) = out.blocks.get_mut(bi) {
+        if let Some(typeset::Block::Para(p)) = out.blocks.get_mut(bi) {
             p.anchors.push(ooxml::shape_anchor_run(sp, 9000 + i));
         } else {
             nokori.push(sp.clone());
@@ -6224,7 +6224,7 @@ mod tbrl_anchor_tests {
     /// left margin
     #[test]
     fn a_column_offset_on_a_vertical_page_counts_from_the_right_edge() {
-        let page = kumihan::PageSetup::default();
+        let page = typeset::PageSetup::default();
         let right_edge = 200.0;
         let from = |v, f: &str, z| anchor_place_x(v, f, z, None, 30.0, &page, 0.0, false, right_edge);
         assert!((from(true, "column", -4.0) - 196.0).abs() < 1e-3);
@@ -6241,7 +6241,7 @@ mod drawing_box_tests {
     /// An anchor of a shape that is not one of ours (the name does not start with `joshape`), at
     /// `x` from the page and `y` from its paragraph
     fn anchor(x: f32, y: f32, w: f32, h: f32) -> String {
-        let sp = kumihan::DocShape {
+        let sp = typeset::DocShape {
             page: 0,
             x_mm: x,
             y_mm: y,
@@ -6255,16 +6255,16 @@ mod drawing_box_tests {
             .replace(r#"<wp:positionV relativeFrom="page">"#, r#"<wp:positionV relativeFrom="paragraph">"#)
     }
 
-    fn laid(d: &kumihan::Document) -> (kumihan::Sheet, kumihan::PageSetup) {
+    fn laid(d: &typeset::Document) -> (typeset::Sheet, typeset::PageSetup) {
         let (sheet, page, _) = crate::doc_to_sheet(d, None).expect("layout");
         (sheet, page)
     }
 
     #[test]
     fn a_drawing_has_a_box_where_its_anchor_puts_it() {
-        let mut d = kumihan::Document::plain("one\ntwo\nthree");
+        let mut d = typeset::Document::plain("one\ntwo\nthree");
         for (bi, (x, y)) in [(0, (30.0, 5.0)), (2, (40.0, 8.0))] {
-            if let kumihan::Block::Para(p) = &mut d.blocks[bi] {
+            if let typeset::Block::Para(p) = &mut d.blocks[bi] {
                 p.anchors.push(anchor(x, y, 20.0, 10.0));
             }
         }
@@ -6284,8 +6284,8 @@ mod drawing_box_tests {
 
     #[test]
     fn an_aligned_drawing_has_an_origin_without_the_alignment() {
-        let mut d = kumihan::Document::plain("one");
-        if let kumihan::Block::Para(p) = &mut d.blocks[0] {
+        let mut d = typeset::Document::plain("one");
+        if let typeset::Block::Para(p) = &mut d.blocks[0] {
             p.anchors.push(anchor(0.0, 0.0, 20.0, 10.0).replace("<wp:posOffset>0</wp:posOffset></wp:positionH>", "<wp:align>center</wp:align></wp:positionH>"));
         }
         let (sheet, page) = laid(&d);

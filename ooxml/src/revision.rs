@@ -1,8 +1,8 @@
 //! **Reading and writing tracked changes** (ECMA-376 17.13.5, "Revisions").
 //!
-//! The model is in `kumihan::revision`. This is the part that knows the
+//! The model is in `typeset::revision`. This is the part that knows the
 //! file: how a `w:ins`, a `w:del`, a `w:pPrChange` and the others are read
-//! into [`kumihan::Revision`]s and written back. Every revision element has
+//! into [`typeset::Revision`]s and written back. Every revision element has
 //! the attributes `w:id`, `w:author` and `w:date` (`CT_TrackChange`,
 //! 17.13.5); `w:id` is written again from a counter so that the numbers in a
 //! saved file are always unique, and everything else is written as it was
@@ -10,7 +10,7 @@
 
 use std::cell::RefCell;
 
-use kumihan::{CharFormat, RevKind, Revision, Run};
+use typeset::{CharFormat, RevKind, Revision, Run};
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
 
@@ -132,7 +132,7 @@ pub(super) fn deleted_runs(raw: &str) -> Vec<Run> {
             return;
         }
         let t = std::mem::take(text);
-        let font = if kumihan::font::east_asian_text(&t, false) {
+        let font = if typeset::font::east_asian_text(&t, false) {
             ea.clone().or_else(|| latin.clone())
         } else {
             latin.clone().or_else(|| ea.clone())
@@ -255,7 +255,7 @@ pub(super) fn renumber_raw(raw: &str, id: usize) -> String {
 // ---------------------------------------------------------------- old properties
 
 /// **The old properties of a change of properties, read from the XML the file
-/// had** (`kumihan::OldProps`). The properties are read by the reader of the
+/// had** (`typeset::OldProps`). The properties are read by the reader of the
 /// document: a one-paragraph document is made around them and read, so that
 /// they mean what they mean in a file
 #[derive(Debug, Clone, Copy, Default)]
@@ -263,7 +263,7 @@ pub struct DocxProps;
 
 const W_NS: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
-fn one_paragraph(body: &str, xmlns: &str) -> Option<kumihan::Paragraph> {
+fn one_paragraph(body: &str, xmlns: &str) -> Option<typeset::Paragraph> {
     let xml = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="{W_NS}"{xmlns}><w:body>{body}</w:body></w:document>"#
     );
@@ -272,14 +272,14 @@ fn one_paragraph(body: &str, xmlns: &str) -> Option<kumihan::Paragraph> {
     p
 }
 
-impl kumihan::OldProps for DocxProps {
+impl typeset::OldProps for DocxProps {
     fn run(&self, rpr: &str, xmlns: &str) -> Option<(Option<f32>, Option<String>, CharFormat)> {
         let p = one_paragraph(&format!("<w:p><w:r>{rpr}<w:t>x</w:t></w:r></w:p>"), xmlns)?;
         let r = p.runs.into_iter().find(|r| r.text == "x")?;
         Some((r.size_pt, r.font, r.fmt))
     }
 
-    fn para(&self, ppr: &str, xmlns: &str) -> Option<kumihan::Paragraph> {
+    fn para(&self, ppr: &str, xmlns: &str) -> Option<typeset::Paragraph> {
         let mut p = one_paragraph(&format!("<w:p>{ppr}<w:r><w:t>x</w:t></w:r></w:p>"), xmlns)?;
         p.runs.clear();
         Some(p)

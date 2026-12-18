@@ -111,7 +111,7 @@ fn ink_cut(face: &ttf_parser::Face, offs: &crate::advance::Offsets, size: f64, t
 /// listed; a text's `font` is the index in `fonts`.
 pub fn pages(pages: &[Leaf], size_mm: (f32, f32), fonts: &[FontFile]) -> Value {
     // `index` names the face in the file. The bytes are often that one face
-    // already: `kumihan::font::load` cuts it out of a collection. Read that
+    // already: `typeset::font::load` cuts it out of a collection. Read that
     // way first, since a collection's face 0 is another font; the index is
     // for bytes that are still the whole collection
     let faces: Vec<ttf_parser::Face> = fonts
@@ -288,7 +288,7 @@ pub fn pages(pages: &[Leaf], size_mm: (f32, f32), fonts: &[FontFile]) -> Value {
             items.push(t);
             // Underline and strike-through as lines, placed as the PDF does
             let (ul_at, ul_w) = crate::pdfw::underline_em(faces.get(fi));
-            for (on, at, w) in [(p.underline, ul_at, ul_w), (p.strike, kumihan::STRIKE_EM, 0.05)] {
+            for (on, at, w) in [(p.underline, ul_at, ul_w), (p.strike, typeset::STRIKE_EM, 0.05)] {
                 if !on || p.w_mm <= 0.0 {
                     continue;
                 }
@@ -327,8 +327,8 @@ mod tests {
     /// stretched and turned as the PDF draws it
     #[test]
     fn the_watermark_lies_under_the_body() {
-        let (fam, _) = kumihan::font::for_text(None, "見本".chars()).expect("face");
-        let data = kumihan::font::load(fam).expect("not loaded");
+        let (fam, _) = typeset::font::for_text(None, "見本".chars()).expect("face");
+        let data = typeset::font::load(fam).expect("not loaded");
         let page = Leaf {
             size_mm: Some((210.0, 297.0)),
             bg: Some((1.0, 1.0, 1.0)),
@@ -351,8 +351,8 @@ mod tests {
     /// Each text item gives where its characters start
     #[test]
     fn a_text_gives_the_start_of_each_character() {
-        let (fam, _) = kumihan::font::for_text(None, "見本".chars()).expect("face");
-        let data = kumihan::font::load(fam).expect("not loaded");
+        let (fam, _) = typeset::font::for_text(None, "見本".chars()).expect("face");
+        let data = typeset::font::load(fam).expect("not loaded");
         let fonts = [FontFile { name: "f".into(), file: String::new(), index: 0, data }];
         let at = |tc: f32| {
             let page = Leaf {
@@ -378,10 +378,10 @@ mod tests {
     /// list reads those bytes as face 0 and still gives `xs`
     #[test]
     fn a_face_cut_out_of_a_collection_is_read() {
-        let (fam, _) = kumihan::font::for_text(None, "見本".chars()).expect("face");
-        let mut data = kumihan::font::load(fam).expect("not loaded");
+        let (fam, _) = typeset::font::for_text(None, "見本".chars()).expect("face");
+        let mut data = typeset::font::load(fam).expect("not loaded");
         if ttf_parser::fonts_in_collection(&data).is_some() {
-            data = kumihan::font::face_bytes(&data, fam.index).expect("one face");
+            data = typeset::font::face_bytes(&data, fam.index).expect("one face");
         }
         let fonts = [FontFile { name: "f".into(), file: "c.ttc".into(), index: 2, data }];
         let page = Leaf {
@@ -396,8 +396,8 @@ mod tests {
 
     /// A one-piece page with a clip box, for the clip tests
     fn clipped(rot: f32, clip: [f32; 4]) -> Value {
-        let (fam, _) = kumihan::font::for_text(None, "見本".chars()).expect("face");
-        let data = kumihan::font::load(fam).expect("not loaded");
+        let (fam, _) = typeset::font::for_text(None, "見本".chars()).expect("face");
+        let data = typeset::font::load(fam).expect("not loaded");
         let fonts = [FontFile { name: "f".into(), file: String::new(), index: 0, data }];
         let page = Leaf {
             size_mm: Some((210.0, 297.0)),
@@ -427,8 +427,8 @@ mod tests {
 
     #[test]
     fn a_text_outside_its_clip_is_not_listed() {
-        let (fam, _) = kumihan::font::for_text(None, "見本".chars()).expect("face");
-        let data = kumihan::font::load(fam).expect("not loaded");
+        let (fam, _) = typeset::font::for_text(None, "見本".chars()).expect("face");
+        let data = typeset::font::load(fam).expect("not loaded");
         let fonts = [FontFile { name: "f".into(), file: String::new(), index: 0, data }];
         let piece = |y_mm: f32| Piece { x_mm: 50.0, y_mm, w_mm: 21.0, size_pt: 20.0, text: "見本字".into(), underline: true,
                                         clip: Some([40.0, 90.0, 60.0, 30.0]), ..Default::default() };

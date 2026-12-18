@@ -2,9 +2,9 @@
 //!     cargo run -p ooxml --example doc_shapes_docx -- out.docx
 fn main() {
     let to = std::env::args().nth(1).expect("出す先");
-    let mut doc = kumihan::adoc::parse("= 図形の入った文書\n\n本文です。\n").expect("読めない");
+    let mut doc = typeset::adoc::parse("= 図形の入った文書\n\n本文です。\n").expect("読めない");
     let hako = |kind: &str, fill: &str, x: f32, y: f32, text: Option<&str>, shadow: bool| {
-        kumihan::DocShape {
+        typeset::DocShape {
             page: 0, x_mm: x, y_mm: y, w_mm: 40.0, h_mm: 25.0,
             look: book::SheetShape {
                 kind: kind.into(), fill: Some(fill.into()), line: Some("2E5A87".into()),

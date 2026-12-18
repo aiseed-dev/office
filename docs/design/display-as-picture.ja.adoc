@@ -47,10 +47,10 @@ link:../dev/README.ja.adoc[開発者マニュアル]に移します。
 == いまの文書の画面(2026-09-27 に調べた姿)
 
 * **組む。** `Writer::lay`(writer/src/doc.rs)が `paper::compose_doc` と
-  `paper::layout_doc` で組み、`self.page`(`kumihan::Sheet`)にします。印刷の
+  `paper::layout_doc` で組み、`self.page`(`typeset::Sheet`)にします。印刷の
   `paper::doc_laid` と同じ組版ですが、紙の決め方が違います。画面は `self.pg` を 1 枚だけ
   渡し、印刷は節ごとの紙(`section_geometry`)を使います
-* **積む。** `refresh_hf` が `kumihan::fold_print`(または見開きの `fold_pages`)で、
+* **積む。** `refresh_hf` が `typeset::fold_print`(または見開きの `fold_pages`)で、
   `self.page` の行・罫線・画像の y を、紙を縦に積んだ位置へ書き換えます
 * **描く。** 紙、帯と画像、塗り、罫線、字、ヘッダー、脚注、テキストボックス、図形を、
   すべて gpui の要素として 1 つの紙の要素の中に置きます。見えない頁も毎回置きます

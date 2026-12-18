@@ -317,7 +317,7 @@ impl Writer {
         d.n.insert("d-sub", f.subscript as u8 as f32);
         d.n.insert("d-caps", f.caps as u8 as f32);
         d.n.insert("d-cs", f.spacing_pt);
-        d.n.insert("d-tabdef", kumihan::TAB_TWIPS as f32 / CM_TW);
+        d.n.insert("d-tabdef", typeset::TAB_TWIPS as f32 / CM_TW);
         d.n.insert("d-tabpos", 1.25);
         d.tabs = p
             .tab_stops
@@ -326,10 +326,10 @@ impl Writer {
                 (
                     t.twips as f32 / CM_TW,
                     match t.kind {
-                        kumihan::TabKind::Left => 0,
-                        kumihan::TabKind::Center => 1,
-                        kumihan::TabKind::Right => 2,
-                        kumihan::TabKind::Decimal => 3,
+                        typeset::TabKind::Left => 0,
+                        typeset::TabKind::Center => 1,
+                        typeset::TabKind::Right => 2,
+                        typeset::TabKind::Decimal => 3,
                     },
                     LEADERS.iter().position(|l| *l == t.leader).unwrap_or(0) as u8,
                 )
@@ -412,10 +412,10 @@ impl Writer {
     }
 
     /// The page setup of the section the caret is in
-    fn page_at_caret(&self) -> kumihan::PageSetup {
+    fn page_at_caret(&self) -> typeset::PageSetup {
         let (pi, _) = self.cursor_para();
         if let Some(k) = self.section_end_block(pi) {
-            if let kumihan::Block::Para(p) = &self.doc.blocks[k] {
+            if let typeset::Block::Para(p) = &self.doc.blocks[k] {
                 if let Some(sb) = p.sect.as_ref() {
                     return sb.page;
                 }
@@ -541,16 +541,16 @@ impl Writer {
         let bw = BORDER_W.get(n("d-bw") as usize).copied().unwrap_or(0.5);
         let fill = d.col.get("d-fill").copied().flatten();
         let (strike, sup, sub, caps, cs) = (n("d-strike") > 0.5, n("d-sup") > 0.5, n("d-sub") > 0.5, n("d-caps") > 0.5, n("d-cs"));
-        let tabs: Vec<kumihan::TabStop> = d
+        let tabs: Vec<typeset::TabStop> = d
             .tabs
             .iter()
-            .map(|(pos, al, lead)| kumihan::TabStop {
+            .map(|(pos, al, lead)| typeset::TabStop {
                 twips: (pos * CM_TW).round() as i32,
                 kind: match al {
-                    1 => kumihan::TabKind::Center,
-                    2 => kumihan::TabKind::Right,
-                    3 => kumihan::TabKind::Decimal,
-                    _ => kumihan::TabKind::Left,
+                    1 => typeset::TabKind::Center,
+                    2 => typeset::TabKind::Right,
+                    3 => typeset::TabKind::Decimal,
+                    _ => typeset::TabKind::Left,
                 },
                 leader: LEADERS.get(*lead as usize).copied().flatten(),
             })
@@ -590,7 +590,7 @@ impl Writer {
             p.keep_next = Some(keepnext);
             p.keep_lines = Some(keeplines);
             let any = sides.0 || sides.1 || sides.2 || sides.3;
-            p.border = kumihan::ParaBorder {
+            p.border = typeset::ParaBorder {
                 top: sides.0,
                 bottom: sides.1,
                 left: sides.2,
@@ -646,7 +646,7 @@ impl Writer {
         self.doc.set_body_text(self.ed.text());
         let link = (!internal).then_some(url);
         let attrs = {
-            let a = kumihan::LinkAttrs {
+            let a = typeset::LinkAttrs {
                 anchor: internal.then_some(anchor),
                 tooltip: (!tip.is_empty()).then_some(tip),
                 ..Default::default()
@@ -899,7 +899,7 @@ impl Writer {
                 // The outline level follows the heading level of the style; Euro-Office greys the
                 // box for a paragraph that is not a heading
                 let level = match self.rp_para().map(|p| p.style) {
-                    Some(kumihan::ParaStyle::Heading(n)) => format!("{} {}", ui::t!("dlg_level"), n),
+                    Some(typeset::ParaStyle::Heading(n)) => format!("{} {}", ui::t!("dlg_level"), n),
                     _ => ui::t!("dlg_basic_text").to_string(),
                 };
                 let outline = div().h(px(us * 22.0)).px(px(us * 8.0)).flex().items_center().justify_between()

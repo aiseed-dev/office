@@ -12,7 +12,7 @@
 //!     d.replace("旧社名", "新社名")
 //!     d.save("out.docx")
 //!
-//! **`kumihan::Document` をそのまま見せない。** あれは組版の模型で、
+//! **`typeset::Document` をそのまま見せない。** あれは組版の模型で、
 //! `Run.size_pt` や `CharFormat` まで Python に出すと細かすぎる。
 //! ここで見せるのは 文書 / 段落 / 表・行・セル の薄い層だけ。
 
@@ -22,7 +22,7 @@ use pyo3::exceptions::{PyIOError, PyIndexError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
-use kumihan::{Block, CharFormat, Document, Paragraph, Run};
+use typeset::{Block, CharFormat, Document, Paragraph, Run};
 
 /// 文書の中身。Doc / Paragraph / Table が同じ物を見るために1枚挟む
 /// (pysheet の `Inner` と同じ作り)。
@@ -119,7 +119,7 @@ impl Inner {
         }
     }
 
-    fn table(&self, block: usize) -> Option<&kumihan::Table> {
+    fn table(&self, block: usize) -> Option<&typeset::Table> {
         match self.doc.blocks.get(block)? {
             Block::Table(t) => Some(t),
             _ => None,
@@ -167,7 +167,7 @@ fn para_text(p: &Paragraph) -> String {
 
 /// ページ番号の印を読める字に直す。
 ///
-/// kumihan はページ番号を私用領域の1字(`PAGE_MARK` = U+E000、総ページ数は
+/// typeset はページ番号を私用領域の1字(`PAGE_MARK` = U+E000、総ページ数は
 /// U+E001)で持ち、組むときに実際の番号にする。**Python へその字をそのまま
 /// 出さない** — 見ても意味が分からず、比べる相手も持っていない。
 /// `#`(ページ番号)と `##`(総ページ数)に置く。
@@ -176,20 +176,20 @@ fn para_text(p: &Paragraph) -> String {
 /// あちらは `text` の代入や `replace` で書き戻す口があり、読んだ字と
 /// 中の字が食い違うと「読んだままを戻したら壊れた」が起きるため。
 fn marks_to_text(s: &str) -> String {
-    s.replace(kumihan::PAGES_MARK, "##").replace(kumihan::PAGE_MARK, "#")
+    s.replace(typeset::PAGES_MARK, "##").replace(typeset::PAGE_MARK, "#")
 }
 
 /// [`marks_to_text`] の逆。**`##` を先に見ます** — `#` から先に直すと
 /// `##` が `#` 2つになり、総ページ数がページ番号2つに化けます。
 fn text_to_marks(s: &str) -> String {
-    s.replace("##", &kumihan::PAGES_MARK.to_string())
-        .replace('#', &kumihan::PAGE_MARK.to_string())
+    s.replace("##", &typeset::PAGES_MARK.to_string())
+        .replace('#', &typeset::PAGE_MARK.to_string())
 }
 
 /// 段落の字を丸ごと入れ替える。**段落の性質(見出し・寄せ・箇条書き・字下げ・
 /// しおり・図・アンカー)はそのまま**で、run だけを1本に置き換える。
 ///
-/// 書式は**先頭 run のものを継ぐ**。これは kumihan の `set_paras_text`
+/// 書式は**先頭 run のものを継ぐ**。これは typeset の `set_paras_text`
 /// (writer がセルとヘッダーの編集で使っている規則)と同じ — Python から
 /// 触ったときと writer で打ったときで結果が変わらないようにする。
 /// 継ぐ物には `CharFormat` を丸ごと含む(記入欄 `sdt` も継ぐ)。
@@ -210,7 +210,7 @@ fn set_para_text(p: &mut Paragraph, text: &str) {
 /// run の並びから、名前つき記入欄のまとまりを拾う → (名前, 始まり, 終わり)。
 /// 記入欄(w:sdt)は fmt.sdt を持つ**連続した run** で、同じ欄の run は
 /// 同じ中身の Sdt を指す。名前(w:tag)が空の欄は「名前で引く」対象にならない
-fn sdt_groups(runs: &[kumihan::Run]) -> Vec<(String, usize, usize)> {
+fn sdt_groups(runs: &[typeset::Run]) -> Vec<(String, usize, usize)> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < runs.len() {
@@ -289,8 +289,8 @@ fn replace_in_runs(runs: &mut [Run], old: &str, new: &str) -> usize {
 
 /// 空のセル(空の段落を1つ持つ)。docx のセルは段落無しでは立たないので、
 /// 表を組むとき・行や列を足すときはこれを敷く。
-fn empty_cell() -> kumihan::Cellbox {
-    kumihan::Cellbox {
+fn empty_cell() -> typeset::Cellbox {
+    typeset::Cellbox {
         paragraphs: vec![Paragraph { line_spacing: 1.0, ..Default::default() }],
         ..Default::default()
     }
@@ -317,29 +317,29 @@ struct PyDoc {
 /// Loads the pictures a `.md` or `.adoc` file names, from where `from` allows; the return value
 /// lists the ones that could not be loaded (and why).
 ///
-/// With [`kumihan::adoc::ImageFrom::Web`] the `http://` and `https://` pictures are fetched here
+/// With [`typeset::adoc::ImageFrom::Web`] the `http://` and `https://` pictures are fetched here
 /// (Python waits, at most 60 seconds for all of them, with the GIL released) by the `webget`
 /// crate, with the same limits as in the window of the writer.
-fn load_pictures(py: Python<'_>, doc: &mut kumihan::Document, path: &str, from: kumihan::adoc::ImageFrom) -> Vec<String> {
+fn load_pictures(py: Python<'_>, doc: &mut typeset::Document, path: &str, from: typeset::adoc::ImageFrom) -> Vec<String> {
     let dir = std::path::Path::new(path).parent().map(|d| d.to_path_buf()).unwrap_or_default();
-    let mut notes = kumihan::adoc::load_images(doc, &dir, 160.0, None, from);
-    if from == kumihan::adoc::ImageFrom::Web {
-        let urls = kumihan::adoc::pending_web_urls(doc);
+    let mut notes = typeset::adoc::load_images(doc, &dir, 160.0, None, from);
+    if from == typeset::adoc::ImageFrom::Web {
+        let urls = typeset::adoc::pending_web_urls(doc);
         if !urls.is_empty() {
             let got = py.detach(|| webget::fetch_all(&urls, webget::TOTAL_TIMEOUT));
-            notes.extend(kumihan::adoc::fill_web_images(doc, &got, 160.0, None));
+            notes.extend(typeset::adoc::fill_web_images(doc, &got, 160.0, None));
         }
     }
     notes
 }
 
 /// Reads the Parquet files of the `table::` tables of a text document into their tables
-/// ([`kumihan::fill_external_tables`]). The folder is the folder of the document. What could not
+/// ([`typeset::fill_external_tables`]). The folder is the folder of the document. What could not
 /// be read is returned, one thing per line.
-fn fill_tables(doc: &mut kumihan::Document, path: &str) -> Vec<String> {
+fn fill_tables(doc: &mut typeset::Document, path: &str) -> Vec<String> {
     let dir = std::path::Path::new(path).parent().unwrap_or(std::path::Path::new("."));
     let dir = if dir.as_os_str().is_empty() { std::path::Path::new(".") } else { dir };
-    kumihan::fill_external_tables(doc, |e| pivot::parquet::load_data_table(dir, &e.target, false).map(Arc::new))
+    typeset::fill_external_tables(doc, |e| pivot::parquet::load_data_table(dir, &e.target, false).map(Arc::new))
 }
 
 /// Raises one `UserWarning` (the call of the user is two frames up, past the Python wrapper)
@@ -364,19 +364,19 @@ impl PyDoc {
         //
         // 出どころは同梱の既定のテンプレートです(2026-08-27)。前は
         // 4つ決め打ちで、実際に書かれる 23 個と食い違っていました
-        doc.styles.push(kumihan::StyleInfo {
+        doc.styles.push(typeset::StyleInfo {
             id: "Normal".into(),
             name: "Normal".into(),
             kind: "paragraph".into(),
             look: Default::default(),
             ..Default::default()
         });
-        for d in &kumihan::theme::default_theme().styles {
+        for d in &typeset::theme::default_theme().styles {
             if d.name == "本文" {
                 continue;
             }
             let (id, name) = ooxml::style_names(&d.name);
-            doc.styles.push(kumihan::StyleInfo {
+            doc.styles.push(typeset::StyleInfo {
                 id,
                 name,
                 kind: "paragraph".into(),
@@ -410,8 +410,8 @@ impl PyDoc {
     fn open(py: Python<'_>, path: &str, lang: Option<&str>, images: Option<&str>) -> PyResult<PyDoc> {
         crate::kotoba(lang);
         let from = match images {
-            None => kumihan::adoc::ImageFrom::default(),
-            Some(w) => kumihan::adoc::ImageFrom::parse(w).ok_or_else(|| {
+            None => typeset::adoc::ImageFrom::default(),
+            Some(w) => typeset::adoc::ImageFrom::parse(w).ok_or_else(|| {
                 PyValueError::new_err(format!("images は \"folder\"・\"computer\"・\"network\"・\"web\" のどれか: {w}"))
             })?,
         };
@@ -422,7 +422,7 @@ impl PyDoc {
         if is_adoc(path) {
             let src = String::from_utf8(bytes)
                 .map_err(|e| PyIOError::new_err(format!("{path}: UTF-8 として読めない: {e}")))?;
-            let (mut doc, notes) = kumihan::adoc::parse_full(&src)
+            let (mut doc, notes) = typeset::adoc::parse_full(&src)
                 .map_err(|e| PyIOError::new_err(format!("{path}: adoc として読めない: {e}")))?;
             // Pictures the text names are loaded as the argument `images` says (the network only for "web")
             let pics = load_pictures(py, &mut doc, path, from);
@@ -444,7 +444,7 @@ impl PyDoc {
         if is_md(path) {
             let src = String::from_utf8(bytes)
                 .map_err(|e| PyIOError::new_err(format!("{path}: UTF-8 として読めない: {e}")))?;
-            let mut doc = kumihan::md::read(&src);
+            let mut doc = typeset::md::read(&src);
             let pics = load_pictures(py, &mut doc, path, from);
             return Ok(PyDoc {
                 inner: Arc::new(Mutex::new(Inner {
@@ -577,11 +577,11 @@ impl PyDoc {
         values: std::collections::BTreeMap<String, String>,
         rows: Option<std::collections::BTreeMap<String, Vec<std::collections::BTreeMap<String, String>>>>,
     ) -> PyResult<String> {
-        let mut d = kumihan::fill::Data { values, rows: rows.unwrap_or_default() };
+        let mut d = typeset::fill::Data { values, rows: rows.unwrap_or_default() };
         // 数でも文字でも受けたいので、値はここまでで文字にしてもらう
         let _ = &mut d;
         let mut g = lock(&self.inner)?;
-        let (out, rep) = kumihan::fill::fill(&g.doc, &d);
+        let (out, rep) = typeset::fill::fill(&g.doc, &d);
         g.doc = out;
         Ok(rep.summary())
     }
@@ -599,7 +599,7 @@ impl PyDoc {
         // adoc で保存できる(蒸留の出口の1つ)。git で差分を読める大きさを超える物は、
         // 書いたうえで警告する(docs/design/large-table.ja.adoc)
         if is_adoc(path) {
-            let (text, notes) = kumihan::adoc::write_with_notes(&g.doc);
+            let (text, notes) = typeset::adoc::write_with_notes(&g.doc);
             drop(g);
             std::fs::write(path, text).map_err(|e| PyIOError::new_err(format!("{path}: 書けない: {e}")))?;
             if notes.text_only_paragraphs > 0 {
@@ -608,7 +608,7 @@ impl PyDoc {
                     &format!(
                         "{} 個の段落は、書式が変わる回数が {} 回を超えているので、文字だけを書きました。docx と odt には書式も書きます。",
                         notes.text_only_paragraphs,
-                        kumihan::adoc::MAX_FORMAT_CHANGES
+                        typeset::adoc::MAX_FORMAT_CHANGES
                     ),
                 )?;
             }
@@ -622,7 +622,7 @@ impl PyDoc {
                     py,
                     &format!(
                         "次の表は {} 行を超えています: {}。adoc に書く表は、git で差分を読めるように、200 行までを目安にしています。大きな表は、Parquet のファイルに分けて table:: の行で指せます。",
-                        kumihan::adoc::WARN_TABLE_ROWS,
+                        typeset::adoc::WARN_TABLE_ROWS,
                         list.join("、")
                     ),
                 )?;
@@ -633,14 +633,14 @@ impl PyDoc {
         // odt. A picture with no file name is written next to the text (`images/図1.png`)
         if is_md(path) {
             let dir = std::path::Path::new(path).parent().unwrap_or(std::path::Path::new("."));
-            for (rel, bytes) in kumihan::adoc::assign_image_paths(&mut g.doc) {
+            for (rel, bytes) in typeset::adoc::assign_image_paths(&mut g.doc) {
                 let to = dir.join(&rel);
                 if let Some(d) = to.parent() {
                     std::fs::create_dir_all(d).map_err(|e| PyIOError::new_err(format!("{path}: 書けない: {e}")))?;
                 }
                 std::fs::write(&to, bytes.as_slice()).map_err(|e| PyIOError::new_err(format!("{path}: 書けない: {e}")))?;
             }
-            let (text, lost) = kumihan::md::write(&g.doc);
+            let (text, lost) = typeset::md::write(&g.doc);
             std::fs::write(path, text).map_err(|e| PyIOError::new_err(format!("{path}: 書けない: {e}")))?;
             for n in lost {
                 match g.unsupported.iter_mut().find(|(k, _)| *k == n) {
@@ -682,7 +682,7 @@ impl PyDoc {
             let doc = if g.odt_source {
                 g.doc.clone()
             } else {
-                kumihan::theme::compose(&g.doc, &kumihan::theme::default_theme())
+                typeset::theme::compose(&g.doc, &typeset::theme::default_theme())
             };
             let mut buf = std::io::Cursor::new(Vec::new());
             // An `.ott` is written as the template type
@@ -736,18 +736,18 @@ impl PyDoc {
     // ── ブロックの語彙(2026-09-04。docs/design/agent.ja.adoc「Python の文書 API も
     // ブロックに」)。エージェントの道具・MCP の `doc_*`・writer の受け口と同じ名前で、
     // ブロック(段落・見出し・表)の番号で AsciiDoc の字を読み書きする。実体は
-    // kumihan::blocks ──
+    // typeset::blocks ──
 
     /// 文書全体を AsciiDoc の字で
     fn adoc(&self) -> PyResult<String> {
         let g = lock(&self.inner)?;
-        Ok(kumihan::adoc::write(&g.doc))
+        Ok(typeset::adoc::write(&g.doc))
     }
 
     /// 地図: 題と見出しの一覧 `[(番号, 段, 字), …]`。段は題が 0、`==` が 1
     fn outline(&self) -> PyResult<Vec<(usize, u8, String)>> {
         let g = lock(&self.inner)?;
-        Ok(kumihan::blocks::outline(&g.doc).into_iter().map(|h| (h.index, h.level, h.text)).collect())
+        Ok(typeset::blocks::outline(&g.doc).into_iter().map(|h| (h.index, h.level, h.text)).collect())
     }
 
     /// ブロックの数
@@ -760,7 +760,7 @@ impl PyDoc {
     #[pyo3(signature = (start, end = None))]
     fn blocks(&self, start: usize, end: Option<usize>) -> PyResult<Vec<(usize, String, String)>> {
         let g = lock(&self.inner)?;
-        kumihan::blocks::read(&g.doc, start, end.unwrap_or(start))
+        typeset::blocks::read(&g.doc, start, end.unwrap_or(start))
             .map(|v| v.into_iter().map(|b| (b.index, b.stamp, b.adoc)).collect())
             .map_err(PyValueError::new_err)
     }
@@ -770,34 +770,34 @@ impl PyDoc {
     #[pyo3(signature = (start, end, adoc, stamps = None))]
     fn replace_blocks(&self, start: usize, end: usize, adoc: &str, stamps: Option<Vec<String>>) -> PyResult<usize> {
         let mut g = lock(&self.inner)?;
-        kumihan::blocks::replace(&mut g.doc, start, end, adoc, stamps.as_deref()).map_err(PyValueError::new_err)
+        typeset::blocks::replace(&mut g.doc, start, end, adoc, stamps.as_deref()).map_err(PyValueError::new_err)
     }
 
     /// ブロック `at` の前に断片を差し込む。`at` が数と同じなら末尾。返りは入れた数
     fn insert_blocks(&self, at: usize, adoc: &str) -> PyResult<usize> {
         let mut g = lock(&self.inner)?;
-        kumihan::blocks::insert(&mut g.doc, at, adoc).map_err(PyValueError::new_err)
+        typeset::blocks::insert(&mut g.doc, at, adoc).map_err(PyValueError::new_err)
     }
 
     /// ブロック `start`〜`end` を消す。返りは消した数
     #[pyo3(signature = (start, end = None, stamps = None))]
     fn delete_blocks(&self, start: usize, end: Option<usize>, stamps: Option<Vec<String>>) -> PyResult<usize> {
         let mut g = lock(&self.inner)?;
-        kumihan::blocks::delete(&mut g.doc, start, end.unwrap_or(start), stamps.as_deref())
+        typeset::blocks::delete(&mut g.doc, start, end.unwrap_or(start), stamps.as_deref())
             .map_err(PyValueError::new_err)
     }
 
     /// ブロック `start`〜`end` に書式を付ける。`props` は `[(名前, 字), …]`
-    /// (`kumihan::blocks::FORMAT_KEYS`。空の字は指定を外す)。返りは付けた数
+    /// (`typeset::blocks::FORMAT_KEYS`。空の字は指定を外す)。返りは付けた数
     fn format_blocks(&self, start: usize, end: usize, props: Vec<(String, String)>) -> PyResult<usize> {
         let mut g = lock(&self.inner)?;
-        kumihan::blocks::format(&mut g.doc, start, end, &props).map_err(PyValueError::new_err)
+        typeset::blocks::format(&mut g.doc, start, end, &props).map_err(PyValueError::new_err)
     }
 
     /// 字を含むブロック `[(番号, 前後の字), …]`
     fn find_blocks(&self, text: &str) -> PyResult<Vec<(usize, String)>> {
         let g = lock(&self.inner)?;
-        Ok(kumihan::blocks::find(&g.doc, text))
+        Ok(typeset::blocks::find(&g.doc, text))
     }
 
     /// **ページ数。** PDF と同じ組み方で紙面を組んで数えます(PDF は
@@ -837,7 +837,7 @@ impl PyDoc {
         let mut n = g.doc.refresh_fields(|name, page| {
             if page { labels.get(name).cloned() } else { texts.get(name).cloned() }
         });
-        n += g.doc.update_fields(&kumihan::FieldTime::now());
+        n += g.doc.update_fields(&typeset::FieldTime::now());
         Ok(n)
     }
 
@@ -860,11 +860,11 @@ impl PyDoc {
     /// Accept (`accept` true) or reject every tracked change. Returns
     /// `(done, left)`: the changes dealt with, and the changes that were left
     /// as they are because the model cannot do them (see
-    /// `kumihan::revision_apply`).
+    /// `typeset::revision_apply`).
     fn resolve_all_changes(&self, accept: bool) -> PyResult<(usize, usize)> {
         let mut g = lock(&self.inner)?;
-        let action = if accept { kumihan::RevAction::Accept } else { kumihan::RevAction::Reject };
-        let r = g.doc.resolve_changes(action, &kumihan::RevScope::All, Some(&ooxml::DocxProps));
+        let action = if accept { typeset::RevAction::Accept } else { typeset::RevAction::Reject };
+        let r = g.doc.resolve_changes(action, &typeset::RevScope::All, Some(&ooxml::DocxProps));
         Ok((r.done, r.skipped))
     }
 
@@ -875,8 +875,8 @@ impl PyDoc {
         if index >= g.doc.tracked_changes().len() {
             return Err(PyValueError::new_err(format!("変更 {index} はありません")));
         }
-        let action = if accept { kumihan::RevAction::Accept } else { kumihan::RevAction::Reject };
-        let r = g.doc.resolve_changes(action, &kumihan::RevScope::Change(index), Some(&ooxml::DocxProps));
+        let action = if accept { typeset::RevAction::Accept } else { typeset::RevAction::Reject };
+        let r = g.doc.resolve_changes(action, &typeset::RevScope::Change(index), Some(&ooxml::DocxProps));
         Ok((r.done, r.skipped))
     }
 
@@ -1030,28 +1030,28 @@ impl PyDoc {
     /// ([`marks_to_text`])。改行があれば段落が分かれます。
     #[getter]
     fn header(&self) -> PyResult<String> {
-        Ok(marks_to_text(&kumihan::paras_text(&lock(&self.inner)?.doc.header.paragraphs)))
+        Ok(marks_to_text(&typeset::paras_text(&lock(&self.inner)?.doc.header.paragraphs)))
     }
 
     #[setter]
     fn set_header(&self, text: &str) -> PyResult<()> {
         let mut g = lock(&self.inner)?;
         let t = text_to_marks(text);
-        kumihan::set_paras_text(&mut g.doc.header.paragraphs, &t);
+        typeset::set_paras_text(&mut g.doc.header.paragraphs, &t);
         Ok(())
     }
 
     /// フッターの字。ヘッダーと同じくページ番号は `#`。
     #[getter]
     fn footer(&self) -> PyResult<String> {
-        Ok(marks_to_text(&kumihan::paras_text(&lock(&self.inner)?.doc.footer.paragraphs)))
+        Ok(marks_to_text(&typeset::paras_text(&lock(&self.inner)?.doc.footer.paragraphs)))
     }
 
     #[setter]
     fn set_footer(&self, text: &str) -> PyResult<()> {
         let mut g = lock(&self.inner)?;
         let t = text_to_marks(text);
-        kumihan::set_paras_text(&mut g.doc.footer.paragraphs, &t);
+        typeset::set_paras_text(&mut g.doc.footer.paragraphs, &t);
         Ok(())
     }
 
@@ -1354,11 +1354,11 @@ impl PyDoc {
         {
             return Err(PyValueError::new_err(format!("スタイル「{name}」は既にあります")));
         }
-        g.doc.styles_new.push(kumihan::StyleInfo {
+        g.doc.styles_new.push(typeset::StyleInfo {
             id,
             name: name.to_string(),
             kind: kind.to_string(),
-            look: kumihan::StyleLook {
+            look: typeset::StyleLook {
                 bold, italic, underline, strike,
                 size_pt: size, color, font, fill, font_latin: None,
                 // fields the engine added later (caps, theme fonts) keep
@@ -1415,10 +1415,10 @@ impl PyDoc {
             }
             let align = match align {
                 None => None,
-                Some("left") => Some(kumihan::Align::Left),
-                Some("center") => Some(kumihan::Align::Center),
-                Some("right") => Some(kumihan::Align::Right),
-                Some("justify") => Some(kumihan::Align::Justify),
+                Some("left") => Some(typeset::Align::Left),
+                Some("center") => Some(typeset::Align::Center),
+                Some("right") => Some(typeset::Align::Right),
+                Some("justify") => Some(typeset::Align::Justify),
                 Some(a) => {
                     return Err(PyValueError::new_err(format!(
                         "align は left / center / right / justify: {a:?}"
@@ -1426,7 +1426,7 @@ impl PyDoc {
                 }
             };
             // The same change the app's `set_style` makes
-            s.apply_edit(&kumihan::StyleEdit {
+            s.apply_edit(&typeset::StyleEdit {
                 align,
                 space_before_pt: space_before,
                 space_after_pt: space_after,
@@ -1572,7 +1572,7 @@ impl PyDoc {
         // 印を付けます。文書末の sectPr にも w:type を書くのは、Word が
         // 節の始め方をその節の sectPr から読むためです
         let raw = set_sect_continuous(&raw, continuous);
-        let brk = kumihan::SectionBreak { raw: raw.clone(), page, continuous };
+        let brk = typeset::SectionBreak { raw: raw.clone(), page, continuous };
         g.doc.blocks.push(Block::Para(Paragraph {
             line_spacing: 1.0,
             sect: Some(brk),
@@ -1609,7 +1609,7 @@ impl PyDoc {
         let (data, w_mm, h_mm) = read_picture(image, width_mm, height_mm)?;
         let mut g = lock(&self.inner)?;
         let mut p = Paragraph { line_spacing: 1.0, ..Default::default() };
-        p.images_new.push(kumihan::InlineImage {
+        p.images_new.push(typeset::InlineImage {
             bytes: std::sync::Arc::new(data),
             w_mm,
             h_mm,
@@ -1655,9 +1655,9 @@ impl PyDoc {
         let mut p = Paragraph {
             line_spacing: 1.0,
             style: if level == 0 {
-                kumihan::ParaStyle::Title
+                typeset::ParaStyle::Title
             } else {
-                kumihan::ParaStyle::Heading(level)
+                typeset::ParaStyle::Heading(level)
             },
             ..Default::default()
         };
@@ -1708,7 +1708,7 @@ impl PyDoc {
             return Err(PyValueError::new_err("図形の幅と高さは正の数で"));
         }
         let mut g = lock(&self.inner)?;
-        g.doc.shapes.push(kumihan::DocShape {
+        g.doc.shapes.push(typeset::DocShape {
             page,
             x_mm: x,
             y_mm: y,
@@ -1741,7 +1741,7 @@ impl PyDoc {
             return Err(PyValueError::new_err("表は1行1列から"));
         }
         let mut g = lock(&self.inner)?;
-        let t = kumihan::Table {
+        let t = typeset::Table {
             rows: (0..rows).map(|_| (0..cols).map(|_| empty_cell()).collect()).collect(),
             col_mm: Vec::new(),
             ..Default::default()
@@ -1838,7 +1838,7 @@ fn set_sect_continuous(raw: &str, continuous: bool) -> String {
 /// 幅と高さを直に書き替えたときも `w:orient` を揃えます。前は
 /// `orientation` を使ったときしか札が付かず、`page_width` で横長にすると
 /// Word の「ページ設定」が縦のままでした(2026-08-30)。
-fn muki_wo_soroeru(raw: &str, p: &kumihan::PageSetup) -> String {
+fn muki_wo_soroeru(raw: &str, p: &typeset::PageSetup) -> String {
     let muki = if p.w_mm > p.h_mm { "landscape" } else { "portrait" };
     patch_sect_text(raw, "w:pgSz", "w:orient", muki)
 }
@@ -1853,7 +1853,7 @@ struct PySection {
 
 impl PySection {
     /// (節の PageSetup を読む)。途中の節は段落の sect、最後は文書の page
-    fn page(&self) -> PyResult<kumihan::PageSetup> {
+    fn page(&self) -> PyResult<typeset::PageSetup> {
         let g = lock(&self.inner)?;
         let mids = g.section_blocks();
         if self.idx < mids.len() {
@@ -1869,7 +1869,7 @@ impl PySection {
     }
 
     /// 節の PageSetup と sectPr の原文を一緒に書き替える
-    fn mutate(&self, f: impl FnOnce(&mut kumihan::PageSetup, &mut String)) -> PyResult<()> {
+    fn mutate(&self, f: impl FnOnce(&mut typeset::PageSetup, &mut String)) -> PyResult<()> {
         let mut g = lock(&self.inner)?;
         let mids = g.section_blocks();
         if self.idx < mids.len() {
@@ -2132,7 +2132,7 @@ impl PyCoreProps {
 #[pyclass(name = "Comment", module = "officework.doc", skip_from_py_object)]
 #[derive(Clone)]
 struct PyComment {
-    c: kumihan::Comment,
+    c: typeset::Comment,
 }
 
 #[pymethods]
@@ -2465,7 +2465,7 @@ impl PyParagraph {
             PyIndexError::new_err("この段落はもう文書に無い(文書の形が変わった)")
         })?;
         Ok(match p.style {
-            kumihan::ParaStyle::Body => match &p.style_id {
+            typeset::ParaStyle::Body => match &p.style_id {
                 Some(id) => g
                     .doc
                     .styles
@@ -2476,13 +2476,13 @@ impl PyParagraph {
                     .unwrap_or_else(|| id.clone()),
                 None => "body".to_string(),
             },
-            kumihan::ParaStyle::Title => "title".to_string(),
-            kumihan::ParaStyle::Heading(n) => format!("heading{n}"),
-            kumihan::ParaStyle::Toc(n) => format!("toc{n}"),
-            kumihan::ParaStyle::Tof => "tof".to_string(),
+            typeset::ParaStyle::Title => "title".to_string(),
+            typeset::ParaStyle::Heading(n) => format!("heading{n}"),
+            typeset::ParaStyle::Toc(n) => format!("toc{n}"),
+            typeset::ParaStyle::Tof => "tof".to_string(),
             // 引用(AsciiDoc の `____`)。**下の set_style が受ける綴りと
             // 同じ物を返す** — 読んで書き戻したら元に戻ること
-            kumihan::ParaStyle::Quote => "quote".to_string(),
+            typeset::ParaStyle::Quote => "quote".to_string(),
         })
     }
 
@@ -2501,14 +2501,14 @@ impl PyParagraph {
                 .filter(|n| (1..=9).contains(n))
         };
         let role = match v.as_str() {
-            "body" | "normal" | "標準" => Some(kumihan::ParaStyle::Body),
-            "title" | "表題" => Some(kumihan::ParaStyle::Title),
-            "quote" | "引用" => Some(kumihan::ParaStyle::Quote),
-            "tof" | "図表目次" => Some(kumihan::ParaStyle::Tof),
+            "body" | "normal" | "標準" => Some(typeset::ParaStyle::Body),
+            "title" | "表題" => Some(typeset::ParaStyle::Title),
+            "quote" | "引用" => Some(typeset::ParaStyle::Quote),
+            "tof" | "図表目次" => Some(typeset::ParaStyle::Tof),
             _ => dan("heading")
                 .or_else(|| dan("見出し"))
-                .map(kumihan::ParaStyle::Heading)
-                .or_else(|| dan("toc").or_else(|| dan("目次")).map(kumihan::ParaStyle::Toc)),
+                .map(typeset::ParaStyle::Heading)
+                .or_else(|| dan("toc").or_else(|| dan("目次")).map(typeset::ParaStyle::Toc)),
         };
         // 箇条書きと番号付きは日本語の名前でも受けます(手引きがこの
         // 書き方です)。Word の組み込みスタイルの名前に直してから探します
@@ -2534,8 +2534,8 @@ impl PyParagraph {
                 // **Word が使ったときに作る組み込みスタイル**なら、ここで
                 // 作ります(List Bullet など)。Word と同じ振る舞いです
                 let found = found.or_else(|| {
-                    kumihan::latent_style(value).map(|(id, name)| {
-                        g.doc.styles_new.push(kumihan::StyleInfo {
+                    typeset::latent_style(value).map(|(id, name)| {
+                        g.doc.styles_new.push(typeset::StyleInfo {
                             id: id.to_string(),
                             name: name.to_string(),
                             kind: "paragraph".into(),
@@ -2545,7 +2545,7 @@ impl PyParagraph {
                     })
                 });
                 match found {
-                    Some(id) => (kumihan::ParaStyle::Body, Some(id)),
+                    Some(id) => (typeset::ParaStyle::Body, Some(id)),
                     None => {
                         return Err(PyValueError::new_err(format!(
                             "スタイル「{value}」が styles に無い(add_style で作ってから)"
@@ -2564,9 +2564,9 @@ impl PyParagraph {
         if let Some(id) = style_id.as_deref() {
             let v = id.to_ascii_lowercase();
             if v.starts_with("listbullet") {
-                p.list = kumihan::ListKind::Bullet;
+                p.list = typeset::ListKind::Bullet;
             } else if v.starts_with("listnumber") || v.starts_with("listparagraph") {
-                p.list = kumihan::ListKind::Number;
+                p.list = typeset::ListKind::Number;
             }
         }
         p.style_id = style_id;
@@ -2579,7 +2579,7 @@ impl PyParagraph {
     #[getter]
     fn align(&self) -> PyResult<Option<String>> {
         self.with(|p| {
-            (p.align_itta || p.align != kumihan::Align::Left)
+            (p.align_itta || p.align != typeset::Align::Left)
                 .then(|| align_word(p.align).to_string())
         })
     }
@@ -2587,11 +2587,11 @@ impl PyParagraph {
     #[setter]
     fn set_align(&self, value: &str) -> PyResult<()> {
         let a = match value {
-            "left" => kumihan::Align::Left,
-            "center" => kumihan::Align::Center,
-            "right" => kumihan::Align::Right,
-            "justify" => kumihan::Align::Justify,
-            "distribute" => kumihan::Align::Distribute,
+            "left" => typeset::Align::Left,
+            "center" => typeset::Align::Center,
+            "right" => typeset::Align::Right,
+            "justify" => typeset::Align::Justify,
+            "distribute" => typeset::Align::Distribute,
             _ => {
                 return Err(PyValueError::new_err(format!(
                     "寄せは left / center / right / justify / distribute: {value:?}"
@@ -2773,14 +2773,14 @@ impl PyParagraph {
                     }
                     d.call_method1("strftime", ("%Y-%m-%dT%H:%M:%S",))?.extract::<String>()?
                 };
-                if kumihan::Comment::parse_date(&s).is_none() {
+                if typeset::Comment::parse_date(&s).is_none() {
                     return Err(PyValueError::new_err(format!("The date of a comment is a datetime or an ISO 8601 string: {s:?}")));
                 }
                 s
             }
         };
         self.with_mut(|p| {
-            p.comments.push(kumihan::Comment {
+            p.comments.push(typeset::Comment {
                 author: author.to_string(),
                 text: text.to_string(),
                 date: Some(date),
@@ -2856,7 +2856,7 @@ impl PyRun {
         let p = g.para_mut(&self.loc).ok_or_else(|| {
             PyIndexError::new_err("この段落はもう文書に無い")
         })?;
-        p.images_new.push(kumihan::InlineImage {
+        p.images_new.push(typeset::InlineImage {
             bytes: std::sync::Arc::new(data),
             w_mm,
             h_mm,
@@ -3062,8 +3062,8 @@ impl PyRun {
                 // **Word が使ったときに作る文字スタイル**なら、ここで作ります
                 // (`Subtitle Char` など)。段落のスタイルと同じ作法です
                 let found = found.or_else(|| {
-                    kumihan::latent_style(v).map(|(id, name)| {
-                        g.doc.styles_new.push(kumihan::StyleInfo {
+                    typeset::latent_style(v).map(|(id, name)| {
+                        g.doc.styles_new.push(typeset::StyleInfo {
                             id: id.to_string(),
                             name: name.to_string(),
                             kind: "character".into(),
@@ -3254,7 +3254,7 @@ impl PyTable {
             Some(t) => t
                 .rows
                 .iter()
-                .map(|r| r.iter().map(|c| kumihan::paras_text(&c.paragraphs)).collect())
+                .map(|r| r.iter().map(|c| typeset::paras_text(&c.paragraphs)).collect())
                 .collect(),
             None => Vec::new(),
         })
@@ -3317,8 +3317,8 @@ impl PyTable {
         let g = lock(&self.inner)?;
         Ok(g.table(self.block).and_then(|t| t.align).map(|a| {
             match a {
-                kumihan::Align::Center => "center",
-                kumihan::Align::Right => "right",
+                typeset::Align::Center => "center",
+                typeset::Align::Right => "right",
                 _ => "left",
             }
             .to_string()
@@ -3329,9 +3329,9 @@ impl PyTable {
     fn set_alignment(&self, value: Option<&str>) -> PyResult<()> {
         let a = match value {
             None => None,
-            Some("left") => Some(kumihan::Align::Left),
-            Some("center") => Some(kumihan::Align::Center),
-            Some("right") => Some(kumihan::Align::Right),
+            Some("left") => Some(typeset::Align::Left),
+            Some("center") => Some(typeset::Align::Center),
+            Some("right") => Some(typeset::Align::Right),
             Some(v) => {
                 return Err(PyValueError::new_err(format!(
                     "表の置き方は left / center / right(か None): {v:?}"
@@ -3519,10 +3519,10 @@ impl PyCell {
             t.rows[r0][c0].col_span = haba;
         } else {
             // 縦に結ぶ。先頭が Start、続きが Continue
-            t.rows[r0][c0].v_merge = kumihan::VMerge::Start;
+            t.rows[r0][c0].v_merge = typeset::VMerge::Start;
             for r in (r0 + 1)..=r1 {
-                t.rows[r][c0] = kumihan::Cellbox {
-                    v_merge: kumihan::VMerge::Continue,
+                t.rows[r][c0] = typeset::Cellbox {
+                    v_merge: typeset::VMerge::Continue,
                     ..Default::default()
                 };
             }
@@ -3609,12 +3609,12 @@ impl PyCell {
     /// セルの字(段落を改行で繋いだもの)。
     #[getter]
     fn text(&self) -> PyResult<String> {
-        self.paras(|ps| kumihan::paras_text(ps))
+        self.paras(|ps| typeset::paras_text(ps))
     }
 
     /// セルの字を入れ替える。改行があれば段落が分かれる。
     /// 段落と同じ規則で、**同じ位置の段落の書式を継ぐ**
-    /// (kumihan の `set_paras_text` — writer のセル編集と同じ)。
+    /// (typeset の `set_paras_text` — writer のセル編集と同じ)。
     #[setter]
     fn set_text(&self, text: &str) -> PyResult<()> {
         let mut g = lock(&self.inner)?;
@@ -3625,7 +3625,7 @@ impl PyCell {
             _ => None,
         }
         .ok_or_else(|| PyIndexError::new_err("このセルはもう文書に無い"))?;
-        kumihan::set_paras_text(&mut cell.paragraphs, text);
+        typeset::set_paras_text(&mut cell.paragraphs, text);
         Ok(())
     }
 
@@ -3700,23 +3700,23 @@ fn read_picture(
 
 /// 揃えの言い換え。**1箇所で決めます** — 段落とスタイルで綴りがずれると、
 /// 同じ物が別の名前で返ります
-fn align_word(a: kumihan::Align) -> &'static str {
+fn align_word(a: typeset::Align) -> &'static str {
     match a {
-        kumihan::Align::Left => "left",
-        kumihan::Align::Center => "center",
-        kumihan::Align::Right => "right",
-        kumihan::Align::Justify => "justify",
-        kumihan::Align::Distribute => "distribute",
+        typeset::Align::Left => "left",
+        typeset::Align::Center => "center",
+        typeset::Align::Right => "right",
+        typeset::Align::Justify => "justify",
+        typeset::Align::Distribute => "distribute",
     }
 }
 
-fn align_of(v: &str) -> Option<kumihan::Align> {
+fn align_of(v: &str) -> Option<typeset::Align> {
     Some(match v {
-        "left" => kumihan::Align::Left,
-        "center" => kumihan::Align::Center,
-        "right" => kumihan::Align::Right,
-        "justify" | "both" => kumihan::Align::Justify,
-        "distribute" => kumihan::Align::Distribute,
+        "left" => typeset::Align::Left,
+        "center" => typeset::Align::Center,
+        "right" => typeset::Align::Right,
+        "justify" | "both" => typeset::Align::Justify,
+        "distribute" => typeset::Align::Distribute,
         _ => return None,
     })
 }
@@ -3763,14 +3763,14 @@ mod tests {
     fn assigning_text_inherits_the_first_runs_format() {
         let mut p = Paragraph {
             runs: vec![run("見出し", true), run("つづき", false)],
-            align: kumihan::Align::Center,
+            align: typeset::Align::Center,
             ..Default::default()
         };
         set_para_text(&mut p, "差し替え");
         assert_eq!(p.runs.len(), 1, "run は1本にまとまる");
         assert_eq!(p.runs[0].text, "差し替え");
         assert!(p.runs[0].fmt.bold, "先頭 run の太字を継ぐ");
-        assert_eq!(p.align, kumihan::Align::Center, "段落の性質は据え置き");
+        assert_eq!(p.align, typeset::Align::Center, "段落の性質は据え置き");
     }
 
     #[test]
@@ -3827,7 +3827,7 @@ mod tests {
     #[test]
     fn the_page_number_field_reads_as_text() {
         // 私用領域の字をそのまま Python へ出さない
-        let s = format!("- {} / {} -", kumihan::PAGE_MARK, kumihan::PAGES_MARK);
+        let s = format!("- {} / {} -", typeset::PAGE_MARK, typeset::PAGES_MARK);
         assert_eq!(marks_to_text(&s), "- # / ## -");
         assert_eq!(marks_to_text("印の無い字"), "印の無い字");
     }
@@ -3843,13 +3843,13 @@ mod tests {
     #[test]
     fn form_fields_are_found_by_name() {
         let sdt = |tag: &str| {
-            Some(Box::new(kumihan::Sdt { tag: tag.into(), ..Default::default() }))
+            Some(Box::new(typeset::Sdt { tag: tag.into(), ..Default::default() }))
         };
-        let run = |text: &str, s: Option<Box<kumihan::Sdt>>| kumihan::Run {
+        let run = |text: &str, s: Option<Box<typeset::Sdt>>| typeset::Run {
             text: text.into(),
             size_pt: Some(10.5),
             font: None,
-            fmt: kumihan::CharFormat { sdt: s, ..Default::default() },
+            fmt: typeset::CharFormat { sdt: s, ..Default::default() },
         };
         let runs = vec![
             run("前置き ", None),

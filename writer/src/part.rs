@@ -126,12 +126,12 @@ impl Writer {
     /// The document as AsciiDoc
     pub fn part_get_adoc(&mut self) -> String {
         self.flush_target();
-        kumihan::adoc::write(&self.doc)
+        typeset::adoc::write(&self.doc)
     }
 
     /// Replaces the document with this AsciiDoc text. One undo step.
     pub fn part_set_adoc(&mut self, text: &str) -> Result<(), String> {
-        let (mut doc, mut notes) = kumihan::adoc::parse_full(&text.replace("\r\n", "\n"))?;
+        let (mut doc, mut notes) = typeset::adoc::parse_full(&text.replace("\r\n", "\n"))?;
         // The rows of a `table::` table are read from the folder of the file, when it has one
         if let Some(p) = self.path.clone() {
             notes.extend(crate::exttable::fill(std::slice::from_mut(&mut doc), &p));
@@ -194,7 +194,7 @@ impl Writer {
     /// but not what was typed into it, so the text of every run of a field is
     /// added, in the body and in the table cells
     fn part_hash(&self) -> u64 {
-        let mut text = kumihan::adoc::write(&self.doc);
+        let mut text = typeset::adoc::write(&self.doc);
         let tables = self.doc.tables().flat_map(|t| t.all_paragraphs());
         for p in self.doc.paragraphs().chain(tables) {
             for r in p.runs.iter().filter(|r| r.fmt.sdt.is_some()) {
@@ -345,8 +345,8 @@ mod tests {
     fn form() -> Document {
         let mut doc = Document::plain("氏名: 未記入\n末尾の段落。");
         doc.apply_char_format(8..17, |f| {
-            f.sdt = Some(Box::new(kumihan::Sdt {
-                kind: kumihan::SdtKind::Text,
+            f.sdt = Some(Box::new(typeset::Sdt {
+                kind: typeset::SdtKind::Text,
                 alias: "氏名".into(),
                 tag: "氏名".into(),
                 items: Vec::new(),

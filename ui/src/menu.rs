@@ -335,7 +335,7 @@ fn sample_row(content: Div, last: bool) -> Div {
     div().flex_1().w_full().when(!last, |d| d.border_b_1()).border_color(gpui::rgb(0x808080)).child(content)
 }
 
-/// The picture of an icon of an icon set (`kumihan::look::icon_polys`) in a square of `size` px,
+/// The picture of an icon of an icon set (`typeset::look::icon_polys`) in a square of `size` px,
 /// painted in the colour `rgb` (RRGGBB).
 pub fn icon_poly(glyph: &str, rgb: u32, size: f32) -> Div {
     let glyph: SharedString = glyph.to_string().into();
@@ -343,7 +343,7 @@ pub fn icon_poly(glyph: &str, rgb: u32, size: f32) -> Div {
         gpui::canvas(
             |_, _, _| {},
             move |b: gpui::Bounds<gpui::Pixels>, _, window, _| {
-                for poly in kumihan::look::icon_polys(&glyph) {
+                for poly in typeset::look::icon_polys(&glyph) {
                     let mut p = gpui::PathBuilder::fill();
                     for (i, (x, y)) in poly.iter().enumerate() {
                         let pt = gpui::point(b.origin.x + b.size.width * *x, b.origin.y + b.size.height * *y);

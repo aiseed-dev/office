@@ -935,7 +935,7 @@ mod table_design_tests {
         s.set(Pos::new(1, 1), Cell::input("100"));
         s.set(Pos::new(2, 0), Cell::input("乙"));
         s.set(Pos::new(2, 1), Cell::input("50"));
-        kumihan::tabledesign::add_total_row(&mut s, Pos::new(0, 0), Pos::new(2, 1));
+        typeset::tabledesign::add_total_row(&mut s, Pos::new(0, 0), Pos::new(2, 1));
         recalc(&mut s);
         let label = s.get(Pos::new(3, 0)).unwrap();
         assert_eq!(label.value.display(), "合計", "文字の列の先頭は札");
@@ -956,7 +956,7 @@ mod table_design_tests {
         for (r, v) in [(0, "10"), (1, "20")] {
             s.set(Pos::new(r, 0), Cell::input(v));
         }
-        kumihan::tabledesign::add_total_row(&mut s, Pos::new(0, 0), Pos::new(1, 0));
+        typeset::tabledesign::add_total_row(&mut s, Pos::new(0, 0), Pos::new(1, 0));
         recalc(&mut s);
         let sum = s.get(Pos::new(2, 0)).unwrap();
         assert_eq!(sum.formula.as_deref(), Some("SUBTOTAL(109,A1:A2)"));
@@ -1028,16 +1028,16 @@ mod subtotal_tests {
 mod equation_tests {
     use crate::*;
 
-    /// 方程式はエンジン(kumihan::math)が組む。ここは calc の側の
+    /// 方程式はエンジン(typeset::math)が組む。ここは calc の側の
     /// 確かめだけ: 組めた絵の寸法が画面の画素に写り、壊れた式は断られる
     #[test]
     fn equations_are_typeset_by_the_engine() {
-        let k = kumihan::math::kumu(r"\frac{a}{b}+\sqrt{x^2+1}", 11.0, None).unwrap();
+        let k = typeset::math::kumu(r"\frac{a}{b}+\sqrt{x^2+1}", 11.0, None).unwrap();
         assert!(k.png.starts_with(&[0x89, b'P', b'N', b'G']), "PNG が出ていない");
         let (w, h) = image_px(&k.png).expect("大きさが読めない");
         assert!(w > 40 && h > 20, "清書が小さすぎる: {w}x{h}");
         // 読めない式は黙って白紙にせず、ちゃんと失敗する
-        assert!(kumihan::math::kumu(r"\frac{a", 11.0, None).is_err(), "壊れた式が通ってしまった");
+        assert!(typeset::math::kumu(r"\frac{a", 11.0, None).is_err(), "壊れた式が通ってしまった");
     }
 }
 
@@ -4711,7 +4711,7 @@ mod udf_tests {
     fn typing_a_header_grows_the_row(cx: &mut gpui::TestAppContext) {
         // 2026-08-09 発注者:「## 等 h1, h2, h3 の指定をした場合は、セルの高さも
         // 変更して。あらかじめ書式を決めておくといいですね」
-        // 大きさの表は kumihan::cellmark::HEADINGS が正(画面の文字と同じ所を見る)
+        // 大きさの表は typeset::cellmark::HEADINGS が正(画面の文字と同じ所を見る)
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         c.update(cx, |this, _cx| {
             // A row without a height of its own stands at the sheet's
@@ -4742,7 +4742,7 @@ mod udf_tests {
                 "見出しの段で高さが並んでいない: {heights:?}"
             );
             // 既定のとおりか(画面の文字と同じ所を見ていること)
-            assert!((heights[0] - base * kumihan::cellmark::DEFAULT_HEADINGS[0].scale).abs() < 0.01);
+            assert!((heights[0] - base * typeset::cellmark::DEFAULT_HEADINGS[0].scale).abs() < 0.01);
 
             // **型紙が正**: ブックに名前付きスタイル「見出し 1」があれば
             // そちらが勝つ(2026-08-09 発注者「テンプレートに設定できませんか?」)
@@ -9633,7 +9633,7 @@ mod print_page_tests {
 
     #[gpui::test]
     fn the_print_page_fields_set_pages_titles_and_the_print_area(cx: &mut gpui::TestAppContext) {
-        use kumihan::Editor;
+        use typeset::Editor;
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         c.update(cx, |this, cx| {
             for r in 0..150u32 {
@@ -11992,7 +11992,7 @@ mod large_table_tests {
         let p = dir.join("n.sheet.adoc");
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         c.update(cx, |this, _| {
-            let rows = kumihan::book_adoc::WARN_ROWS;
+            let rows = typeset::book_adoc::WARN_ROWS;
             for r in 0..rows {
                 this.book.sheets[0].set(Pos::new(r, 0), Cell::input("x"));
             }

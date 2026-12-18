@@ -545,8 +545,8 @@ impl Calc {
     /// 意味が無いので、口の無い操作は残さない(下の rec_cmd が None を返す)
     /// 表の飾りの**次の姿**(入っていれば切る)。カーソルの居る表の旗を見る
     /// — 表が無ければ「掛ける」から始める(押して何も起きないより素直)
-    pub(crate) fn td_next(&self, what: kumihan::tabledesign::Deco) -> bool {
-        use kumihan::tabledesign::Deco;
+    pub(crate) fn td_next(&self, what: typeset::tabledesign::Deco) -> bool {
+        use typeset::tabledesign::Deco;
         let p = self.cursor;
         let Some(t) = self.sheet().tables.iter().find(|t| t.contains(p)) else {
             return true;
@@ -572,7 +572,7 @@ impl Calc {
             // **Python に無い口**を書いていた — 記録は残るのに走らなかった
             // 表のデザイン。**掛けた後の姿を書く**(入切なので)
             "td-header" | "td-band-row" | "td-band-col" | "td-first" | "td-last" => {
-                use kumihan::tabledesign::Deco;
+                use typeset::tabledesign::Deco;
                 let what = match id {
                     "td-header" => Deco::Header,
                     "td-band-row" => Deco::BandRow,
@@ -958,10 +958,10 @@ impl Calc {
             return false;
         }
         let text = self.input.text().to_string();
-        if kumihan::adoc::is_formula_cell(&text) {
+        if typeset::adoc::is_formula_cell(&text) {
             return false;
         }
-        let (at, rep, select) = kumihan::cellmark::toggle_wrap(&text, sel, open, close);
+        let (at, rep, select) = typeset::cellmark::toggle_wrap(&text, sel, open, close);
         // 置き換える範囲を選び直してから挿す(Editor の insert は選択を置き換える)
         self.input.move_to(at.start, false);
         self.input.move_to(at.end, true);
@@ -1832,7 +1832,7 @@ impl Calc {
             "fontname" => {
                 // (鍵=画面に出す名前, 副名=英語名)。絞り込みは両方を見る。
                 // 副名が同じでも鍵は画面の文言ではない — 訳したら別の書体を指す
-                let all = kumihan::font::list();
+                let all = typeset::font::list();
                 let mut vals: Vec<(String, String)> = Vec::new();
                 // 頭に「最近使った書体」— recent_symbols と同じ運び。案内の行を挟む
                 let recent: Vec<String> = self
@@ -2699,7 +2699,7 @@ impl Calc {
                 let p = self.cursor;
                 self.checkpoint();
                 let theme = self.book.theme.clone();
-                match kumihan::tabledesign::to_range_keeping_look(&mut self.book.sheets[self.active], p, &theme) {
+                match typeset::tabledesign::to_range_keeping_look(&mut self.book.sheets[self.active], p, &theme) {
                     None => {
                         self.status =
                             ui::t!("put_cursor_inside_table").into();
@@ -3198,14 +3198,14 @@ impl Calc {
             // (掛けた書式・式が帳面に残るだけ。切り替え式に見せない。
             // まとめて掛けるなら挿入タブの「表の挿入」)
             "td-header" | "td-band-row" | "td-band-col" | "td-first" | "td-last" => {
-                // **実装は kumihan::tabledesign**(2026-08-16 に移した)。画面と
+                // **実装は typeset::tabledesign**(2026-08-16 に移した)。画面と
                 // Python の口が同じ所を呼ぶので、記録した行はそのまま走る
                 let what = match id {
-                    "td-header" => kumihan::tabledesign::Deco::Header,
-                    "td-band-row" => kumihan::tabledesign::Deco::BandRow,
-                    "td-band-col" => kumihan::tabledesign::Deco::BandCol,
-                    "td-first" => kumihan::tabledesign::Deco::FirstCol,
-                    _ => kumihan::tabledesign::Deco::LastCol,
+                    "td-header" => typeset::tabledesign::Deco::Header,
+                    "td-band-row" => typeset::tabledesign::Deco::BandRow,
+                    "td-band-col" => typeset::tabledesign::Deco::BandCol,
+                    "td-first" => typeset::tabledesign::Deco::FirstCol,
+                    _ => typeset::tabledesign::Deco::LastCol,
                 };
                 self.commit();
                 let in_table = self.anchor.is_none().then(|| self.sheet().tables.iter().position(|t| t.contains(self.cursor))).flatten();
@@ -3217,11 +3217,11 @@ impl Calc {
                     let on = self.td_next(what);
                     let t = &mut self.book.sheets[self.active].tables[i];
                     match what {
-                        kumihan::tabledesign::Deco::Header => t.header = on,
-                        kumihan::tabledesign::Deco::BandRow => t.banded_rows = on,
-                        kumihan::tabledesign::Deco::BandCol => t.banded_cols = on,
-                        kumihan::tabledesign::Deco::FirstCol => t.first_col = on,
-                        kumihan::tabledesign::Deco::LastCol => t.last_col = on,
+                        typeset::tabledesign::Deco::Header => t.header = on,
+                        typeset::tabledesign::Deco::BandRow => t.banded_rows = on,
+                        typeset::tabledesign::Deco::BandCol => t.banded_cols = on,
+                        typeset::tabledesign::Deco::FirstCol => t.first_col = on,
+                        typeset::tabledesign::Deco::LastCol => t.last_col = on,
                     }
                     let name = t.name.clone();
                     self.dirty = true;
@@ -3238,7 +3238,7 @@ impl Calc {
                     self.checkpoint();
                     let (a, b) = self.sel_rect();
                     let on = self.td_next(what);
-                    kumihan::tabledesign::deco(&mut self.book.sheets[self.active], a, b, what, on);
+                    typeset::tabledesign::deco(&mut self.book.sheets[self.active], a, b, what, on);
                     self.dirty = true;
                     // 文に差し込む字も画面の文言 — 訳さないと日本語だけ混じる
                     let what_ja = match id {
@@ -3271,7 +3271,7 @@ impl Calc {
                         let sh = self.sheet_mut();
                         // What the row holds is kept in the table, so that showing the row
                         // again puts it back
-                        let keep = kumihan::tabledesign::total_row_contents(sh, &t);
+                        let keep = typeset::tabledesign::total_row_contents(sh, &t);
                         for c in t.a.col..=t.b.col {
                             sh.cells.remove(&Pos::new(t.b.row, c));
                         }
@@ -3284,11 +3284,11 @@ impl Calc {
                         self.status = ui::tf!("table_flag_off", t.name, label).into();
                     } else {
                         let from = if t.header { Pos::new(t.a.row, t.a.col) } else { t.a };
-                        if kumihan::tabledesign::below_used(self.sheet(), from, t.b) {
+                        if typeset::tabledesign::below_used(self.sheet(), from, t.b) {
                             self.status = ui::t!("row_just_below_occupied").into();
                         } else {
                             self.checkpoint();
-                            kumihan::tabledesign::add_total_row_with(
+                            typeset::tabledesign::add_total_row_with(
                                 &mut self.book.sheets[self.active], t.a, t.b, ui::t!("table_total_label"), &t.total_keep);
                             recalc_book(&mut self.book, self.active);
                             self.dirty = true;
@@ -3300,12 +3300,12 @@ impl Calc {
                     self.status = ui::t!("select_table_range_total").into();
                 } else {
                     let (a, b) = self.sel_rect();
-                    if kumihan::tabledesign::below_used(self.sheet(), a, b) {
+                    if typeset::tabledesign::below_used(self.sheet(), a, b) {
                         self.status =
                             ui::t!("row_just_below_occupied").into();
                     } else {
                         self.checkpoint();
-                        kumihan::tabledesign::add_total_row_with(
+                        typeset::tabledesign::add_total_row_with(
                             &mut self.book.sheets[self.active], a, b, ui::t!("table_total_label"), &[]);
                         recalc_book(&mut self.book, self.active);
                         self.dirty = true;
@@ -4608,14 +4608,14 @@ impl Calc {
                         if t.is_empty() {
                             continue;
                         }
-                        let md = kumihan::cellmark::parse(&t);
+                        let md = typeset::cellmark::parse(&t);
                         let scale = match &md {
                             Some(l) if cell.fmt.wrap => {
-                                kumihan::cellmark::wanted_height_pt(l, 15.0, &named) / 15.0
+                                typeset::cellmark::wanted_height_pt(l, 15.0, &named) / 15.0
                             }
                             Some(l) => l
                                 .iter()
-                                .map(|x| kumihan::cellmark::line_scale(x, &named))
+                                .map(|x| typeset::cellmark::line_scale(x, &named))
                                 .fold(1.0, f32::max),
                             None => 1.0,
                         };

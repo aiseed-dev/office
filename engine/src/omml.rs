@@ -1,7 +1,7 @@
 //! **OMML を LaTeX に変える。**
 //!
 //! docx と xlsx の数式は OMML(`m:oMath`)で書いてあります。こちらは
-//! LaTeX を組める([`kumihan::math`])ので、読むときに LaTeX へ直せば
+//! LaTeX を組める([`typeset::math`])ので、読むときに LaTeX へ直せば
 //! 数式が絵として出て、開き直しても直せます(2026-09-02 の決め。
 //! SEKKEI「数式は Rust で組み、OMML も読む」)。
 //!

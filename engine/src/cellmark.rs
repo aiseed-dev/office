@@ -231,7 +231,7 @@ fn block_of(raw: &str) -> (Block, &str) {
     let t = raw.trim_start();
 
     // 見出し: `=` の数(1〜3)。**後ろの空白が要る** — `=SUM(A1)` は式で、
-    // 見出しではありません(`kumihan::adoc::is_formula_cell` と同じ決め)
+    // 見出しではありません(`typeset::adoc::is_formula_cell` と同じ決め)
     let equals = t.chars().take_while(|c| *c == '=').count();
     if (1..=3).contains(&equals) {
         if let Some(r) = t[equals..].strip_prefix(' ') {

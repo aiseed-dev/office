@@ -1,9 +1,9 @@
-//! K0 の目視検証: kumihan が組んだ紙面を、座標そのままに A4 PDF へ写す。
+//! K0 の目視検証: typeset が組んだ紙面を、座標そのままに A4 PDF へ写す。
 //! 画面もこれと同じことをする(別の面に写すだけ)。
 //!
-//!   cargo run -p kumihan --example page -- 出力.pdf
+//!   cargo run -p typeset --example page -- 出力.pdf
 
-use kumihan::{layout, Block, Document, Frame, Metrics, Paragraph, Run};
+use typeset::{layout, Block, Document, Frame, Metrics, Paragraph, Run};
 use printpdf::*;
 use std::fs::File;
 use std::io::BufWriter;
@@ -14,8 +14,8 @@ const MARGIN: f32 = 20.0;
 fn font_data() -> &'static [u8] {
     static FONT: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
     FONT.get_or_init(|| {
-        let (fam, _) = kumihan::font::for_document(None).expect("日本語フォントが要る");
-        kumihan::font::load(fam).expect("読めない")
+        let (fam, _) = typeset::font::for_document(None).expect("日本語フォントが要る");
+        typeset::font::load(fam).expect("読めない")
     })
 }
 
@@ -48,7 +48,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Block::Para(Paragraph { toc: false, list_off: false, style_id: None, raw_adoc: None, list_text: None, list_id: None, list_no_tab: false, list_color: None, list_size_pt: None, list_gap_pt: 0.0, list_font: None, list_bold: false, outline_num: false, list_fmt: None, no_grid: None, auto_space_de: None, auto_space_dn: None, flags: Default::default(), keep_lines: None, contextual_spacing: None, mark: None, list_level: None, ind_itta: false, tabs_itta: false, border_itta: false, auto_before: None, auto_after: None, before_itta: false, after_itta: false, tate: false, nested: None, space_before_pt: 0.0, space_after_pt: 0.0,  align: Default::default(), style: Default::default(), comments: Vec::new(), bookmarks: Vec::new(), fields: Vec::new(), rev: Default::default(), dropcap: false, dropcap_odf: None, anchor_offs: Default::default(), anchors: Vec::new(), sect: None,
                     images: Vec::new(), page_break_before: false, keep_next: None, widow_control: None,
                     list: Default::default(), indent: 0, left_twips: 0, right_twips: 0, first_line_twips: 0, first_line_chars: None, align_itta: false, tab_stops: Vec::new(), line_spacing: 1.0, line_itta: false, line_pt: None, shade: None, boxed: false, border: Default::default(), images_new: Vec::new(), runs: vec![Run { font: None, fmt: Default::default(), text:
-                "この紙面は kumihan が実フォントの字幅で組んだ座標を、そのまま PDF に\
+                "この紙面は typeset が実フォントの字幅で組んだ座標を、そのまま PDF に\
                  写したものです。行頭に句読点(、や。)や閉じ括弧が来ないこと、\
                  行末に開き括弧(「や()が残らないこと、英単語 Rust や TypeScript が\
                  行の途中で割れないことを、テストと目視の両方で確かめます。".into(),
@@ -65,7 +65,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let frame = Frame { measure_mm: 210.0 - 2.0 * MARGIN, line_height_mm: 6.4, y0_mm: 24.0};
     let sheet = layout(&doc, &m, &frame);
 
-    let (pdf, page, layer) = PdfDocument::new("kumihan K0", Mm(210.0), Mm(297.0), "L1");
+    let (pdf, page, layer) = PdfDocument::new("typeset K0", Mm(210.0), Mm(297.0), "L1");
     let font = pdf.add_external_font(std::io::Cursor::new(font_data()))?;
     let l = pdf.get_page(page).get_layer(layer);
 

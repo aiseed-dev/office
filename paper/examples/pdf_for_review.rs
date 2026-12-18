@@ -29,7 +29,7 @@ NOTE: 単価は税抜きです。註記の帯が紙に出るかを見ます。
 来ないよう追い出し、行末に開き括弧(が残らないようにします。欧文の
 word も語の途中では切りません。
 ";
-    let doc = kumihan::adoc::parse(src).expect("読めない");
+    let doc = typeset::adoc::parse(src).expect("読めない");
     let (sheet, page, bytes) = paper::doc_to_sheet(&doc, None).expect("組めない");
     let pp = paper::Paper::from_page(&page);
 

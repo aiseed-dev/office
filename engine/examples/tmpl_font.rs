@@ -4,10 +4,10 @@
 //! 使います。書体が `None` なのは、テンプレートが名指しせず、テーマ
 //! (`ooxml::theme::fonts`)が言語から選ぶためです。
 //!
-//! `cargo run --example tmpl_font -p kumihan`
+//! `cargo run --example tmpl_font -p typeset`
 
 fn main() {
-    let t = kumihan::theme::default_theme();
+    let t = typeset::theme::default_theme();
     println!("既定テンプレートの [文書] の書体: {:?}", t.font);
     println!("既定テンプレートの [文書] の大きさ: {:?}", t.size_pt);
     println!("言語ごとの [文書]: {} 件", t.lang_docs.len());

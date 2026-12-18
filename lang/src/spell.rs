@@ -23,7 +23,7 @@ use std::collections::HashSet;
 const BUILTIN_NAMES: &[&str] = &[
     "radeon", "amd", "rocm", "vllm", "gpu", "cpu", "vram", "kanji", "kana",
     "hiragana", "katakana", "furigana", "romaji", "docx", "xlsx", "ooxml",
-    "hunspell", "aozora", "kotoba", "kumihan", "rust", "cargo", "gpui",
+    "hunspell", "aozora", "kotoba", "typeset", "rust", "cargo", "gpui",
     "utf", "json", "http", "https", "api", "ssh", "linux", "wayland",
 ];
 

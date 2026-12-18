@@ -45,8 +45,8 @@ mod tests {
     use super::*;
 
     fn with_face(text: &str, f: impl FnOnce(&Face)) {
-        let (fam, _) = kumihan::font::for_text(None, text.chars()).expect("face");
-        let data = kumihan::font::load(fam).expect("not loaded");
+        let (fam, _) = typeset::font::for_text(None, text.chars()).expect("face");
+        let data = typeset::font::load(fam).expect("not loaded");
         let face = Face::parse(&data, 0).expect("parse");
         f(&face);
     }

@@ -64,8 +64,8 @@ impl Place {
     /// relative to the line as the line's top, centre and bottom; `from-top`
     /// is an offset from the baseline in both. `char` is read like `baseline`
     /// (checked on LibreOffice 25.2's PDF)
-    pub fn char_valign(&self) -> kumihan::ImgVAlign {
-        use kumihan::ImgVAlign as V;
+    pub fn char_valign(&self) -> typeset::ImgVAlign {
+        use typeset::ImgVAlign as V;
         let line = self.vrel == "line";
         match self.vpos.as_str() {
             "from-top" => V::FromBaseline(self.y_mm),

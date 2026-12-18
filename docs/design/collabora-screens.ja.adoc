@@ -80,7 +80,7 @@ flatpak run --user --nosocket=wayland --socket=x11 \
   図形だけを描き、字を描きません。Excel は字を描きます。
 * データバー:Collabora は、色から白へのグラデーションで描きます。officework の画面は
   単色で描いていたので、紙と同じ描き方に直しました。内側へのずらし(1.9pt)と長さは、
-  画面と紙が同じ値を使います(`kumihan::look::BAR_INSET_PT` と `bar_share`)。
+  画面と紙が同じ値を使います(`typeset::look::BAR_INSET_PT` と `bar_share`)。
 * データバーの長さ:officework は OOXML の既定(最小 10%、最大 90%)で描きます。
   Collabora は、最小の値の棒を 0 近くまで縮めます。
 * 表の見出しのボタン:Collabora は、表の見出しのセルにオートフィルターのボタン(▼)を

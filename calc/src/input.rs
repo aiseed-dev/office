@@ -1856,7 +1856,7 @@ impl Calc {
     /// 結合の実体。kind: 中央/横方向/結合だけ
     ///
     /// 呑まれるセルの中身の扱い(消す・空の左上へ移す)は家の作法として
-    /// `Sheet::merge`(kumihan::book::ops)にある — Python(pysheet)から
+    /// `Sheet::merge`(typeset::book::ops)にある — Python(pysheet)から
     /// 結合しても同じ結果になるように、2026-08-12 に共有クレートへ移した。
     /// 消すのは Ctrl+Z(この checkpoint)で戻せる — だから確認も出さない。
     /// 横方向は行ごとが1つの結合なので、行ごとに同じ扱い

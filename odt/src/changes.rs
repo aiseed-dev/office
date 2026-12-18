@@ -1,5 +1,5 @@
 //! Tracked changes of an odt (ODF 1.3 part 3, 5.5) read into the revisions of
-//! the document model (`kumihan::revision`), the ones a docx's `w:ins`,
+//! the document model (`typeset::revision`), the ones a docx's `w:ins`,
 //! `w:del` and `w:rPrChange` become. Display, accepting and rejecting, the
 //! display modes and the Python API then work on them without knowing where
 //! the file came from.
@@ -31,7 +31,7 @@
 
 use std::collections::HashMap;
 
-use kumihan::{Block, CharFormat, DelSpan, Document, Paragraph, RevKind, Revision, Run};
+use typeset::{Block, CharFormat, DelSpan, Document, Paragraph, RevKind, Revision, Run};
 use std::sync::Arc;
 
 use crate::xml::{Kid, Node};

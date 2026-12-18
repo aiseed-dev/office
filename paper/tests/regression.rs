@@ -93,7 +93,7 @@ fn mihon() -> Vec<(&'static str, paper::pdfw::Leaf, bool)> {
     // The language decides the column widths of a book whose default font
     // has no name (`book::unnamed_digit_em`); name it, so every machine
     // draws the same pictures
-    kumihan::font::set_default_language("ja");
+    typeset::font::set_default_language("ja");
     let mut out = Vec::new();
 
     // ① 表計算。罫線・帯・縞・行番号・ヘッダーとフッター
@@ -161,7 +161,7 @@ NOTE: 単価は税抜きです。
 本文は *太字* と普通の字が混ざります。日本語の行組みは JIS X 4051 の
 禁則で折ります。行頭に「。」や「、」が来ないよう追い出します。
 ";
-    if let Ok(doc) = kumihan::adoc::parse(adoc) {
+    if let Ok(doc) = typeset::adoc::parse(adoc) {
         if let Ok((sheet, page, _bytes)) = paper::doc_to_sheet(&doc, None) {
             if let Some(leaf) = paper::doc_leaf(&sheet, page, 0) {
                 // 行の折り返しが字幅で決まるので、書体で形が動きます
@@ -346,8 +346,8 @@ fn the_same_paper_draws_the_same_picture() {
     let torinaosu = sasi == "retake";
     // **目で見たいとき。** 突き合わせずに絵だけ書き出します
     let miru = sasi == "view";
-    let (fam, _) = kumihan::font::for_document(None).expect("日本語の書体が要る");
-    let data = kumihan::font::load(fam).expect("書体が読めない");
+    let (fam, _) = typeset::font::for_document(None).expect("日本語の書体が要る");
+    let data = typeset::font::load(fam).expect("書体が読めない");
     let shirushi = shotai_shirushi(&fam.name, &data);
 
     let mae = hikae();

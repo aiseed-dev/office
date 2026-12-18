@@ -239,7 +239,7 @@ ui/Cargo.toml が zed-industries/zed の git 依存)、本家合わせの相手�
 *zed の editor クレートは借りない。* 16 万行あって project / lsp / workspace / multi\_buffer / dap / rpc を引き連れてくる — zed をほぼ丸ごと持ち込むことになる。
 借りるのは GPUI まで。
 
-*編集の芯は kumihan::Editor*(engine/src/edit.rs)。
+*編集の芯は typeset::Editor*(engine/src/edit.rs)。
 セル入力・数式バー・writer の本文が既にこれを使っている。
 足すのは**論理行の勘定と見せ方**だけ(行番号・上下の行・Home/End・字下げ・色分け)。
 
@@ -1235,7 +1235,7 @@ adoc の表の見出し・式の中の名前・parquet の列の名前が、3つ
 |`=` |ただの字
 |===
 
-見分ける決めは `kumihan::adoc::is_formula_cell` の**1つだけ**を見る。
+見分ける決めは `typeset::adoc::is_formula_cell` の**1つだけ**を見る。
 打ち込み・`.adoc` の読み書き・文書の表の計算が、全部これを通る。
 
 *失う物。* Excel 風の `= 1+2`(`=` の後ろに空白を置いた式)は式ではなく字になる。
@@ -1243,9 +1243,9 @@ adoc の表の見出し・式の中の名前・parquet の列の名前が、3つ
 === 置き場
 
 `sheet` は独立した crate で、いまは zip と quick-xml しか使っていない。
-adoc の表の読み書きは engine(`kumihan::adoc`)に1つあるので、*二重に書かない*。
-`sheet` に `kumihan` を足して `sheet/src/adoc.rs` に置く。
-輪にはならない(kumihan は sheet を知らない)。
+adoc の表の読み書きは engine(`typeset::adoc`)に1つあるので、*二重に書かない*。
+`sheet` に `typeset` を足して `sheet/src/adoc.rs` に置く。
+輪にはならない(typeset は sheet を知らない)。
 
 == GridCraft から関数を取り込む(2026-11-25)
 
@@ -1529,10 +1529,10 @@ ECMA-376 の 18.18.40(ST_HorizontalAlignment)は、justify を「折り返した
 
 Euro-Office のセルエディターは、フォーカスの有無で 2 つの状態を持ちます。打ち始めた直後はフォーカスが無く、矢印キーは入力を終えて隣のセルへ移ります。F2・ダブルクリック・エディターの中のクリックでフォーカスが付き、矢印キーはカーソルを動かし、上下キーは行の間を動きます(`vendor/sdkjs/cell/view/CellEditorView.js` の `hasFocus`)。calc の `edit_enter` がこの 2 つを分けます。数式(`=` で始まる字)は、参照を入れられる場所(`=`・演算子・カンマ・開き括弧の直後)で、打ち始めのあとの矢印キーが参照を指します(`pick_by_key`。Shift で範囲)。それ以外の場所と、F2 のあと(編集の状態)では、矢印キーがカーソルを動かします。
 
-セルの入力欄と数式バーは、`calc/src/celledit.rs` の同じ `Layout` で描きます。行の切り方は紙と同じ `kumihan::cellalign::break_lines`、行の間隔は紙と同じ `paper::grid::masu_hiraki_mm` と書体の行の高さです。キャレットの位置・クリック・上下キー・変換候補の窓の位置は、この `Layout` を見ます。
+セルの入力欄と数式バーは、`calc/src/celledit.rs` の同じ `Layout` で描きます。行の切り方は紙と同じ `typeset::cellalign::break_lines`、行の間隔は紙と同じ `paper::grid::masu_hiraki_mm` と書体の行の高さです。キャレットの位置・クリック・上下キー・変換候補の窓の位置は、この `Layout` を見ます。
 
 編集中の字の配置は、Euro-Office の `CellEditorView.js` に合わせます。`_updateTextAlign` は、セルの配置を使い、両端揃えと数式のときは左にします。標準の配置は、セルの値から決めます(文字は左、論理値とエラーは中央、数値は右。`Range.getAlignHorizontalByValue`)。`_expandWidth` は、左揃えなら右へ、右揃えなら左へ、中央揃えなら両側へ入力欄を広げます。calc は `celledit.rs` の `edit_align` と `cell_editor_overlay` で同じにしています。
 
 カーソルの点滅は、Euro-Office の既定(500 ミリ秒)ではなく writer と同じ 530 ミリ秒です(Windows の既定と同じ間隔)。字・カーソル・選択が変わった次の 1 回は点滅を止めて出したままにします。環境変数 `OFFICEWORK_NO_BLINK` で点滅を止められます。
 
-ダブルクリックの語は、writer と同じ規則です(`kumihan::edit::word_span`。英数字・ひらがな・カタカナ・漢字・記号の変わり目で切る)。回転した字の絵は、セルの書体を紙と同じ方法(`kumihan::font`)で選んで描きます(`paper::svg::png_of_font`)。
+ダブルクリックの語は、writer と同じ規則です(`typeset::edit::word_span`。英数字・ひらがな・カタカナ・漢字・記号の変わり目で切る)。回転した字の絵は、セルの書体を紙と同じ方法(`typeset::font`)で選んで描きます(`paper::svg::png_of_font`)。

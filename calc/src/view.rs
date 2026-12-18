@@ -482,7 +482,7 @@ impl Calc {
     /// replaced within its family, as for the PDF), and a note that it has to
     /// be registered with GPUI; see [`Calc::fonts_want`].
     pub(crate) fn screen_family(&self, name: &str) -> Option<SharedString> {
-        let (fam, _) = kumihan::font::for_document(Some(name)).ok()?;
+        let (fam, _) = typeset::font::for_document(Some(name)).ok()?;
         if !self.fonts_added.borrow().contains(&fam.name) {
             let mut want = self.fonts_want.borrow_mut();
             if !want.contains(&fam.name) {
@@ -492,7 +492,7 @@ impl Calc {
         // The window system groups faces by the typographic family name, so
         // that is the name to ask for (as the writer does); a face's own name
         // such as "ＭＳ Ｐ明朝" can find no family
-        let kazoku = kumihan::font::screen_face(&fam.name, false, false)
+        let kazoku = typeset::font::screen_face(&fam.name, false, false)
             .map(|(k, _)| k.to_string())
             .unwrap_or_else(|| fam.name.clone());
         Some(SharedString::from(kazoku))
@@ -502,7 +502,7 @@ impl Calc {
     /// with no format takes fewer digits (`book::hyoujun_no_kouho`); one that
     /// still does not fit becomes a row of `#`, as many as fit. The `#` is as
     /// wide as Excel's face makes it where that is known, as on paper
-    /// (`kumihan::font::hash_em_face`). `col_px` is the column's width; the
+    /// (`typeset::font::hash_em_face`). `col_px` is the column's width; the
     /// box keeps 2 pixels clear on each side and a pixel for the grid line, so
     /// a number is shown only when it can be seen whole.
     /// The width in pixels of `t` in the font and size of the cell format `f`, measured with
@@ -531,9 +531,9 @@ impl Calc {
     }
 
     /// A justified or distributed text: each line is spread over `avail_px` by the routine
-    /// the paper uses (`kumihan::cellalign`); the lines break where left-aligned text breaks.
+    /// the paper uses (`typeset::cellalign`); the lines break where left-aligned text breaks.
     pub(crate) fn spread_block(&self, window: &Window, f: &book::CellFormat, text: &str, avail_px: f32) -> gpui::AnyElement {
-        use kumihan::cellalign::{break_lines, spread_for, spread_line};
+        use typeset::cellalign::{break_lines, spread_for, spread_line};
         let size = cell_font_px(f.size_c, self.zoom);
         let width = |c: char| self.text_width(window, f, &c.to_string());
         let lines = break_lines(text, avail_px, width);
@@ -578,11 +578,11 @@ impl Calc {
         out
     }
 
-    /// A wrapped text: the lines break where the paper breaks them (`kumihan::cellalign::break_lines`)
+    /// A wrapped text: the lines break where the paper breaks them (`typeset::cellalign::break_lines`)
     /// and step by the pitch the paper uses (`paper::grid::masu_hiraki_mm`: Windows Excel steps
     /// the size plus 1.2pt), so a wrapped cell looks as it prints.
     pub(crate) fn wrap_block(&self, window: &Window, f: &book::CellFormat, text: &str, avail_px: f32, is_num: bool) -> gpui::AnyElement {
-        use kumihan::cellalign::break_lines;
+        use typeset::cellalign::break_lines;
         // The font's own line height (as the paper takes it) with the paper's line step rule
         let pitch_px = self.cell_line_px(f);
         let width = |c: char| self.text_width(window, f, &c.to_string());
@@ -603,9 +603,9 @@ impl Calc {
     }
 
     /// Stacked vertical text (`textRotation=255`): each character at the place
-    /// `kumihan::cellalign::tate_layout` gives, the same as on the paper.
+    /// `typeset::cellalign::tate_layout` gives, the same as on the paper.
     pub(crate) fn tate_block(&self, f: &book::CellFormat, text: &str, w_px: f32, h_px: f32) -> Vec<gpui::AnyElement> {
-        use kumihan::cellalign::{Side, tate_layout};
+        use typeset::cellalign::{Side, tate_layout};
         let k = self.zoom * 96.0 / 72.0; // px per point
         let size_pt = f.size_c.map_or(11.0, |c| c as f32 / 100.0);
         let h_side = match f.align {
@@ -645,7 +645,7 @@ impl Calc {
         }
         let named = f.font.clone().or_else(|| self.book.default_font.as_ref().map(|(n, _)| n.clone())).unwrap_or_default();
         let named = if named.is_empty() && book::unnamed_digit_em() > 0.55 { "游ゴシック".to_string() } else { named };
-        let one = kumihan::font::hash_em_face(&named, f.bold).map(|em| em * size).unwrap_or_else(|| width("#"));
+        let one = typeset::font::hash_em_face(&named, f.bold).map(|em| em * size).unwrap_or_else(|| width("#"));
         // The `#` fill the width Excel gives text: the column less 2 pixels on
         // each side, as on paper (`paper::grid::MASU_PAD_MM`)
         "#".repeat(if one > 0.0 { ((col_px - 4.0) / one).floor().max(1.0) as usize } else { 1 })
@@ -661,10 +661,10 @@ impl Calc {
             if !added.insert(name.clone()) {
                 continue;
             }
-            for f in kumihan::font::faces(&name) {
+            for f in typeset::font::faces(&name) {
                 let key = format!("{}#{}", f.path.display(), f.index);
                 if added.insert(key) {
-                    if let Ok(b) = kumihan::font::load(f) {
+                    if let Ok(b) = typeset::font::load(f) {
                         bytes.push(std::borrow::Cow::Owned(b));
                     }
                 }
@@ -1970,9 +1970,9 @@ impl Render for Calc {
                     // マークダウンとして描くセルは、印を外した後の長さで幅を測る
                     // (`**太字**` の 4 文字ぶん広く見積もらない)。カーソルの
                     // セルは打ち直せるように生の文字のまま
-                    let md = kumihan::cellmark::parse(&t1);
+                    let md = typeset::cellmark::parse(&t1);
                     let measured = match &md {
-                        Some(l) => kumihan::cellmark::plain(l),
+                        Some(l) => typeset::cellmark::plain(l),
                         None => t1.clone(),
                     };
                     let size = cell_font_px(f.size_c, self.zoom);
@@ -2349,9 +2349,9 @@ impl Render for Calc {
                     r: 1.0, g: 1.0, b: 1.0, a: 1.0,
                 });
                 // 条件付き書式。**付けた条件は画面に出す**(出ないなら飾り)
-                // **当てはめは kumihan::look の1本**(紙も同じ関数を通る)。
+                // **当てはめは typeset::look の1本**(紙も同じ関数を通る)。
                 // ここは決まった答えを GPUI の形に写すだけ
-                let ck = kumihan::look::resolve_cond(&cond_prep, p, &v);
+                let ck = typeset::look::resolve_cond(&cond_prep, p, &v);
                 if let Some(f) = &ck.fill {
                     base = hex(f);
                 }
@@ -2428,12 +2428,12 @@ impl Render for Calc {
                 }
                 // A data bar, under the text (the children after it draw on
                 // top). It is drawn as the paper draws it: in from the cell's
-                // left edge, top and bottom by `kumihan::look::BAR_INSET_PT`,
+                // left edge, top and bottom by `typeset::look::BAR_INSET_PT`,
                 // and from its colour on the left to white on the right
                 let (bar_lens, bar_solid) = (ck.bar_lens, ck.bar_solid);
                 if let Some((t, bc)) = cond_bar {
-                    let inset = kumihan::look::BAR_INSET_PT as f32 * 96.0 / 72.0 * self.zoom;
-                    let bw = (self.col_px(c) * kumihan::look::bar_share_in(t as f64, bar_lens) as f32 - inset).max(0.0);
+                    let inset = typeset::look::BAR_INSET_PT as f32 * 96.0 / 72.0 * self.zoom;
+                    let bw = (self.col_px(c) * typeset::look::bar_share_in(t as f64, bar_lens) as f32 - inset).max(0.0);
                     let white = gpui::Rgba { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
                     d = d.relative().child(
                         div().absolute().left(px(inset)).top(px(inset)).bottom(px(inset))
@@ -2770,7 +2770,7 @@ impl Render for Calc {
                     let blk = self.spread_block(window, &f, &shown, self.col_px(c) - 4.0 * self.zoom);
                     row = row.child(d.justify_start().child(blk));
                 } else if let Some(md) = (!sel && !is_num && !is_err)
-                    .then(|| kumihan::cellmark::parse(&shown))
+                    .then(|| typeset::cellmark::parse(&shown))
                     .flatten()
                 {
                     // 文字列のセルはマークダウンとして描く(セルが持つのは平文の
@@ -6132,16 +6132,16 @@ impl Render for Calc {
 }
 
 /// マークダウンとして読んだセルの中身を描く。
-/// **セルが持つのは平文のまま** — ここは見せ方だけ(kumihan::cellmark の口上を参照)。
+/// **セルが持つのは平文のまま** — ここは見せ方だけ(typeset::cellmark の口上を参照)。
 /// 一行なら横に並べ、複数行(見出し・箇条書き)なら縦に積む。
 pub(crate) fn md_body(
-    lines: &[kumihan::cellmark::Line],
+    lines: &[typeset::cellmark::Line],
     zoom: f32,
     wrap: bool,
     named: &[(String, Option<u32>, book::CellFormat)],
 ) -> gpui::AnyElement {
     use gpui::prelude::*;
-    use kumihan::cellmark::Block;
+    use typeset::cellmark::Block;
     let mut col = div().flex().flex_col().items_start();
     for l in lines {
         let mut line = div().flex().flex_row().items_baseline();
@@ -6151,7 +6151,7 @@ pub(crate) fn md_body(
         match l.block {
             // 見出しの大きさは cellmark::HEADINGS が正(行の高さも同じ表を見る)
             Block::Heading(n) => {
-                if let Some(h) = kumihan::cellmark::heading_of(named, n) {
+                if let Some(h) = typeset::cellmark::heading_of(named, n) {
                     line = line.text_size(px(zoom * 12.5 * h.scale));
                     if h.bold {
                         line = line.font_weight(gpui::FontWeight::BOLD);
@@ -6560,14 +6560,14 @@ impl Calc {
     }
 }
 
-/// The icon of an icon-set rule: the polygons of `kumihan::look::icon_polys`, painted in the
+/// The icon of an icon-set rule: the polygons of `typeset::look::icon_polys`, painted in the
 /// colour of the level in a square as high as the text. The paper draws the same polygons.
 fn cond_icon_element(glyph: &'static str, colour: gpui::Rgba, size: f32) -> gpui::Div {
     div().w(px(size)).h(px(size)).flex_none().child(
         gpui::canvas(
             |_, _, _| {},
             move |b: gpui::Bounds<gpui::Pixels>, _, window, _| {
-                for poly in kumihan::look::icon_polys(glyph) {
+                for poly in typeset::look::icon_polys(glyph) {
                     let mut p = gpui::PathBuilder::fill();
                     for (i, (x, y)) in poly.iter().enumerate() {
                         let pt = gpui::point(

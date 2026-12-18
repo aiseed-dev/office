@@ -5,7 +5,7 @@ fn main() {
         src.push_str(&format!("|品目{i} |{} |{}\n", i * 3, i * 120));
     }
     src.push_str("|===\n");
-    let doc = kumihan::adoc::parse(&src).expect("読めない");
+    let doc = typeset::adoc::parse(&src).expect("読めない");
     let (sheet, page, bytes) = paper::doc_to_sheet(&doc, None).expect("組めない");
     let pp = paper::Paper::from_page(&page);
     let mut out = Vec::new();

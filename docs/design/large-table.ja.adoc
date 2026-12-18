@@ -465,7 +465,7 @@ table::決算-売上.parquet[]
 * 読むのは `pivot::parquet::read` です(開発者マニュアルの決まり)。メモリーに読む前に、ファイルの大きさを確かめます。
 * Parquet のファイルが無いときも、ブックは開きます。そのシートは空にして、ファイルが無いことを報告します。そのまま保存しても、`table::` の行は残し、空の Parquet は書きません。Parquet は git に載せないので、ファイルが無い場合は普通に起こります。
 * 保存では、先に Parquet を書き、最後に `.sheet.adoc` を書きます。途中で失敗しても、前の `.sheet.adoc` が残るためです。
-* `kumihan`(`engine/`)は `pivot` に依存していません。そのため、`kumihan::book_adoc` は `table::` の行だけを読み書きし、Parquet のファイルは保存する側(`pysheet` の `save` と、アプリの `calc/src/io.rs`)が書きます。画像のファイル(`kumihan::book_meta::image_files`)と同じ形です。
+* `typeset`(`engine/`)は `pivot` に依存していません。そのため、`typeset::book_adoc` は `table::` の行だけを読み書きし、Parquet のファイルは保存する側(`pysheet` の `save` と、アプリの `calc/src/io.rs`)が書きます。画像のファイル(`typeset::book_meta::image_files`)と同じ形です。
 * `engine/src/holes.rs` の `data` は、今は「持たない」です。`table::` の行を作ったら、「持つ」に変えて、往復のテストに入れます。
 * アプリの画面は、まだ大きな表のシートを表示できません(作る順の 5)。そのため、アプリの保存は、5 を作るまで今のまま(セルで書く)にします。4 で作るのは、エンジンと Python(`save` と `open`)までです。
 
@@ -475,9 +475,9 @@ table::決算-売上.parquet[]
 作ったのはエンジンと Python までです。
 
 * `book`: シートに `data_file`(Parquet のパス、`[` と `]` の中の文字、開いたときに読めなかった印)を足しました。パスを確かめる `book::check_data_path` と、初めの名前を作る `book::default_data_path` があります。`to_cells()` で普通のシートに戻すと、`data_file` は消えます。シートの名前を変えても、`data_file` は変わりません。
-* `kumihan::adoc`: `table::パス[属性]` の行を、行の無い表(`Table` の `external`)として読み書きします。前の行の題と `[.役割]` は、その表の物です。
-* `kumihan::book_adoc`: `data_file` のある大きな表のシートは、`table::` の行と `[.columns]` の表で書きます。`data_file` の無い大きな表のシートは、今までどおりセルで書きます。読むときは、`[.columns]` から列のそろった 0 行の表を作ります。Parquet を読むのは呼ぶ側です。
-* `kumihan::book_adoc` の `assign_data_files` が、保存の前に初めの名前を付けて、パスを確かめます。2 つのシートが同じファイルを指していると、保存をやめて理由を出します。`long_sheets` は、180 行(`WARN_ROWS`)を超える普通のシートを返します。
+* `typeset::adoc`: `table::パス[属性]` の行を、行の無い表(`Table` の `external`)として読み書きします。前の行の題と `[.役割]` は、その表の物です。
+* `typeset::book_adoc`: `data_file` のある大きな表のシートは、`table::` の行と `[.columns]` の表で書きます。`data_file` の無い大きな表のシートは、今までどおりセルで書きます。読むときは、`[.columns]` から列のそろった 0 行の表を作ります。Parquet を読むのは呼ぶ側です。
+* `typeset::book_adoc` の `assign_data_files` が、保存の前に初めの名前を付けて、パスを確かめます。2 つのシートが同じファイルを指していると、保存をやめて理由を出します。`long_sheets` は、180 行(`WARN_ROWS`)を超える普通のシートを返します。
 * `pivot::parquet`: `save_sheet_file` と `load_sheet_file` が、シートのファイルを読み書きします。書くときは、一時ファイルに書いてから名前を変えます。読むときは、ファイルの大きさを先に確かめます。どちらも、文書のフォルダーの外を指すパスを断ります。シンボリックリンクでフォルダーの外に出るものも断ります。
 * 読むときは、列の名前と型は Parquet のファイルのとおりにします。表示形式は `[.columns]` の物を使います。2 つで列が合わないときは、報告に出します。
 * Python: `save` は、Parquet を先に書き、`.sheet.adoc` を最後に書きます。180 行を超える普通のシートがあると、`UserWarning` を 1 回出します。`open` は、Parquet を読んでから再計算します。読めなかったことは `b.unsupported` に出ます。
@@ -492,7 +492,7 @@ table::決算-売上.parquet[]
 
 確かめたこと(この PC):
 
-* `cargo test` を `book`・`kumihan`・`pivot`・`ooxml`・`odt`・`sheet`・`pysheet` の全体で回し、終了コードは全部 0 でした。`cargo check --workspace --all-targets` も 0 でした。
+* `cargo test` を `book`・`typeset`・`pivot`・`ooxml`・`odt`・`sheet`・`pysheet` の全体で回し、終了コードは全部 0 でした。`cargo check --workspace --all-targets` も 0 でした。
 * `maturin develop --release` で入れ直し、手引きの例を動かしました。`.venv` には polars が無いので、別の `.venv` の polars 2.0.0(Python 3.13)から、入れ直した officework を読み込んで動かしました。
 ** 保存すると、`決算-売上.parquet` ができました。開き直すと、値と、別のシートの `=SUM(売上[数量])` が戻りました。
 ** `data/売上.parquet` を選ぶと、下のフォルダーに書きました。シートの名前を変えて保存し直しても、パスは変わりませんでした。
@@ -528,7 +528,7 @@ table::決算-売上.parquet[]
 
 確かめたこと(この PC):
 
-* `cargo test` を `calc`・`book`・`ops`・`kumihan`・`face`・`lang`・`pivot` の全体で回しました。`calc` は 443 件が通り、落ちたのは `.venv` に matplotlib と scipy が無いために落ちる、前からの 2 件だけでした。ほかは終了コードが 0 でした。`cargo check --workspace --all-targets` も 0 でした。
+* `cargo test` を `calc`・`book`・`ops`・`typeset`・`face`・`lang`・`pivot` の全体で回しました。`calc` は 443 件が通り、落ちたのは `.venv` に matplotlib と scipy が無いために落ちる、前からの 2 件だけでした。ほかは終了コードが 0 でした。`cargo check --workspace --all-targets` も 0 でした。
 * リリースのアプリを、見えない画面(`tools/nested_display.py`)と作業用の HOME で起動し、5,000 行の大きな表のある `.sheet.adoc` を開きました。
 ** 表が描かれ、書式のボタンと結合とテーブルとピボットテーブルのボタンが灰色になりました。
 ** API で数値の列に 100 を入れると、別のシートの `=SUM(売上[数量])` が 44,985 から 45,084 になりました。文字を入れると、理由を出して断りました。
@@ -639,7 +639,7 @@ docx と odt に全部の行を書く案もありましたが、発注者は「d
 
 === 9 で作った物(2026-12-18)
 
-* `engine/src/ext_table.rs` の `kumihan::fill_external_tables` が、`table::` の表に、見出しの行、先頭の行、断りの行を入れます。Parquet を読むのは、呼ぶ側が渡す関数です。エンジンは `pivot` に依存しないためです。
+* `engine/src/ext_table.rs` の `typeset::fill_external_tables` が、`table::` の表に、見出しの行、先頭の行、断りの行を入れます。Parquet を読むのは、呼ぶ側が渡す関数です。エンジンは `pivot` に依存しないためです。
 * Parquet を読むのは `pivot::parquet::load_data_table` です。`.sheet.adoc` と同じ、パスの確かめと上限を使います。
 * 表を入れるのは、次の所です。
 ** Python の `Doc.open`。読めなかったファイルは `unsupported` に並びます。
@@ -663,7 +663,7 @@ docx と odt に全部の行を書く案もありましたが、発注者は「d
 
 確かめたこと:
 
-* `cargo test` を kumihan、ooxml、odt、pivot、writer、pysheet で回し、workspace の check も通りました。
+* `cargo test` を typeset、ooxml、odt、pivot、writer、pysheet で回し、workspace の check も通りました。
 * 100 万行の Parquet を指す `報告.adoc` を、リリース用に組んだアプリで、見えない画面で開きました。
 ** コードとページを並べる画面と、ページの上で直す画面の両方で、`rows=5` の表は 5 行と「全 1,000,000 行のうち 5 行を表示しています」、`rows` の無い表は 200 行が出ました。
 ** 無いファイルは、表に「ファイルがありません: 無い.parquet」と出て、開いたときの知らせにも出ました。
@@ -683,7 +683,7 @@ docx と odt に全部の行を書く案もありましたが、発注者は「d
 作る順の 4 からは、別のセッションが作ります。この文書に無いことで、知っておくことを書きます。
 
 * Python の引数の名前 `large_table` は、作った側が選んだ名前です。2026-12-18 に、発注者がこの名前のままにすると決めました。
-* テストは、crate の全体を回します。`cargo test -p kumihan --lib book` のように名前で絞ると、`holes_tests` が回りません。2026-12-17 に、これで GitHub の試験を 1 つ落としました(b24f79f6 で直しました)。
+* テストは、crate の全体を回します。`cargo test -p typeset --lib book` のように名前で絞ると、`holes_tests` が回りません。2026-12-17 に、これで GitHub の試験を 1 つ落としました(b24f79f6 で直しました)。
 * `Sheet` や `Book` に `pub` の持ち物を足したら、`engine/src/holes.rs` の一覧に足します。
 * `pysheet/officework/_sheet.abi3.so` は、作る順の 4 の後で 96,877,320 バイトです。
 * ダウンロードの許可は、2026-12-17 の 5 つの crate で終わりです。ほかに要るときは、名前と出所と大きさを言って、発注者の許可を得ます。

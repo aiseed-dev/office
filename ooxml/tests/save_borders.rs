@@ -27,11 +27,11 @@ fn docx(body: &str, styles: &str) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
-fn read(src: &[u8]) -> kumihan::Document {
+fn read(src: &[u8]) -> typeset::Document {
     ooxml::read(Cursor::new(src)).expect("not read").0
 }
 
-fn saved_xml(doc: &kumihan::Document) -> String {
+fn saved_xml(doc: &typeset::Document) -> String {
     let mut out = Vec::new();
     ooxml::write(doc, Cursor::new(&mut out)).expect("not written");
     let mut z = zip::ZipArchive::new(Cursor::new(&out)).unwrap();
@@ -46,9 +46,9 @@ fn cell_doc(borders: &str) -> Vec<u8> {
         "")
 }
 
-fn first_cell(doc: &kumihan::Document) -> &kumihan::Cellbox {
+fn first_cell(doc: &typeset::Document) -> &typeset::Cellbox {
     doc.blocks.iter().find_map(|b| match b {
-        kumihan::Block::Table(t) => Some(&t.rows[0][0]),
+        typeset::Block::Table(t) => Some(&t.rows[0][0]),
         _ => None,
     }).unwrap()
 }
@@ -90,7 +90,7 @@ fn the_pen_of_every_side_of_a_cell_comes_back_as_it_was() {
 fn a_side_that_was_changed_is_written_from_the_fields() {
     let doc = read(&cell_doc(r#"<w:left w:val="dotted" w:sz="12" w:space="0" w:color="0000FF"/>"#));
     let mut doc = doc;
-    if let kumihan::Block::Table(t) = &mut doc.blocks[0] {
+    if let typeset::Block::Table(t) = &mut doc.blocks[0] {
         // Someone makes the left edge 2pt wide
         t.rows[0][0].borders.left_pt = 2.0;
     }
@@ -104,10 +104,10 @@ fn a_cell_edge_is_drawn_with_the_width_and_the_colour_it_states() {
     let doc = read(&cell_doc(concat!(
         r#"<w:left w:val="single" w:sz="24" w:color="FF0000"/>"#,
         r#"<w:right w:val="double" w:sz="4" w:color="auto"/>"#)));
-    let (fam, _) = kumihan::font::for_document(None).unwrap();
-    let data = kumihan::font::load(fam).unwrap();
-    let m = kumihan::Metrics::new(&data).unwrap();
-    let s = kumihan::layout(&doc, &m, &kumihan::Frame { measure_mm: 100.0, line_height_mm: 6.0, y0_mm: 20.0 });
+    let (fam, _) = typeset::font::for_document(None).unwrap();
+    let data = typeset::font::load(fam).unwrap();
+    let m = typeset::Metrics::new(&data).unwrap();
+    let s = typeset::layout(&doc, &m, &typeset::Frame { measure_mm: 100.0, line_height_mm: 6.0, y0_mm: 20.0 });
     let tate: Vec<_> = s.rules.iter().filter(|r| (r.at[0] - r.at[2]).abs() < 1e-4).collect();
     // The left edge: one 3pt red line; the right edge: two thin lines side by side
     assert!(tate.iter().any(|r| (r.pt - 3.0).abs() < 1e-3 && r.rgb == Some([255, 0, 0])), "{tate:?}");
@@ -130,14 +130,14 @@ fn the_sides_of_a_paragraph_border_keep_their_pens_none_included() {
         r#"<w:left w:val="none"/>"#,
         r#"<w:bottom w:val="dashed" w:sz="8" w:space="4" w:color="auto"/></w:pBdr>"#)), "{xml}");
     // The edge is drawn with its own pen
-    let (fam, _) = kumihan::font::for_document(None).unwrap();
-    let data = kumihan::font::load(fam).unwrap();
-    let m = kumihan::Metrics::new(&data).unwrap();
-    let s = kumihan::layout(&doc, &m, &kumihan::Frame { measure_mm: 100.0, line_height_mm: 6.0, y0_mm: 20.0 });
+    let (fam, _) = typeset::font::for_document(None).unwrap();
+    let data = typeset::font::load(fam).unwrap();
+    let m = typeset::Metrics::new(&data).unwrap();
+    let s = typeset::layout(&doc, &m, &typeset::Frame { measure_mm: 100.0, line_height_mm: 6.0, y0_mm: 20.0 });
     assert!(s.rules.iter().any(|r| (r.pt - 1.5).abs() < 1e-3 && r.rgb == Some([192, 0, 0])), "{:?}", s.rules);
     // Changing the width of the border writes it from the fields
     let mut doc = doc;
-    if let kumihan::Block::Para(p) = &mut doc.blocks[0] {
+    if let typeset::Block::Para(p) = &mut doc.blocks[0] {
         p.border.w_pt = 2.0;
     }
     let xml = saved_xml(&doc);
@@ -152,7 +152,7 @@ fn a_paragraph_that_says_none_on_every_side_cancels_the_border_of_its_style() {
         r#"<w:p><w:pPr><w:pStyle w:val="H"/><w:pBdr><w:bottom w:val="none"/></w:pBdr></w:pPr><w:r><w:t>none</w:t></w:r></w:p>"#,
     ), styles);
     let doc = read(&src);
-    let d = kumihan::theme::compose(&doc, &kumihan::theme::default_theme());
+    let d = typeset::theme::compose(&doc, &typeset::theme::default_theme());
     let b = |t: &str| d.paragraphs().find(|p| p.runs.iter().any(|r| r.text == t)).unwrap().border;
     assert!(b("border").bottom);
     assert!(!b("none").aru(), "the style's border came back");

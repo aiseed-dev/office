@@ -13,7 +13,7 @@ fn font_files(b: &book::Book) -> Result<Vec<(String, paper::drawlist::FontFile)>
     Ok(crate::pdf::book_fonts(b)?
         .into_iter()
         .filter_map(|(na, fam)| {
-            let data = kumihan::font::load(fam).ok()?;
+            let data = typeset::font::load(fam).ok()?;
             Some((na, paper::drawlist::FontFile {
                 name: fam.name.clone(),
                 file: fam.path.display().to_string(),
@@ -182,9 +182,9 @@ pub fn form(form: &book::Book, data: &book::Book, filled: &book::Book) -> Result
 /// Where a stretch of a filled document stands, in the counting the layout
 /// uses: a body paragraph by its place in the body text, a table cell by
 /// its table number and the bytes of the cell's text.
-fn text_at(doc: &kumihan::Document, at: &kumihan::fill::DocAt) -> Option<paper::pdfw::TextAt> {
-    use kumihan::Block;
-    let para_len = |p: &kumihan::Paragraph| p.runs.iter().map(|r| r.text.len()).sum::<usize>();
+fn text_at(doc: &typeset::Document, at: &typeset::fill::DocAt) -> Option<paper::pdfw::TextAt> {
+    use typeset::Block;
+    let para_len = |p: &typeset::Paragraph| p.runs.iter().map(|r| r.text.len()).sum::<usize>();
     match at.cell {
         None => {
             let para0: usize = doc.blocks[..at.block]
@@ -209,8 +209,8 @@ fn text_at(doc: &kumihan::Document, at: &kumihan::fill::DocAt) -> Option<paper::
 /// **A document form filled from data, with the chosen options circled**
 /// (the document side of [`fill_form`]). The circles are shapes that stick
 /// to their page, placed where the layout set the chosen chars.
-pub fn fill_doc_form(form: &kumihan::Document, data: &book::Book) -> Result<kumihan::fill::FormFill, String> {
-    let mut f = kumihan::fill::fill_form(form, data);
+pub fn fill_doc_form(form: &typeset::Document, data: &book::Book) -> Result<typeset::fill::FormFill, String> {
+    let mut f = typeset::fill::fill_form(form, data);
     if f.chosen.is_empty() {
         return Ok(f);
     }
@@ -224,7 +224,7 @@ pub fn fill_doc_form(form: &kumihan::Document, data: &book::Book) -> Result<kumi
     for (page, s) in paper::pdfw::text_spots(&pages.sheet, pages.paper, &wants) {
         let h = pages.leaves.get(page).and_then(|l| l.size_mm).map(|(_, h)| h).unwrap_or(pages.paper.height_mm);
         let (pad_x, pad_y) = (s.h_mm * 0.3, s.h_mm * 0.15);
-        f.doc.shapes.push(kumihan::DocShape {
+        f.doc.shapes.push(typeset::DocShape {
             page,
             x_mm: s.x_mm - pad_x,
             y_mm: h - (s.y_mm + s.h_mm) - pad_y,
@@ -247,7 +247,7 @@ pub fn fill_doc_form(form: &kumihan::Document, data: &book::Book) -> Result<kumi
 /// and with the advance of its half-width letters (`#hankaku=0.5`).
 fn marked_face(name: &str) -> (&str, bool, bool) {
     let weight = name
-        .split_once(kumihan::font::WEIGHT_MARK)
+        .split_once(typeset::font::WEIGHT_MARK)
         .map(|(_, rest)| rest.split('#').next().unwrap_or(""));
     let (bold, italic) = match weight {
         Some("bold") => (true, false),
@@ -255,7 +255,7 @@ fn marked_face(name: &str) -> (&str, bool, bool) {
         Some("bolditalic") => (true, true),
         _ => (false, false),
     };
-    (kumihan::font::plain_name(name), bold, italic)
+    (typeset::font::plain_name(name), bold, italic)
 }
 
 /// The fonts of a laid-out document for the draw list: each name the text
@@ -271,8 +271,8 @@ fn doc_font_files(fonts: &[(String, Vec<u8>)]) -> Vec<paper::drawlist::FontFile>
         .iter()
         .map(|(na, data)| {
             let (plain, bold, italic) = marked_face(na);
-            let fam = kumihan::font::face_for_weight(plain, bold, italic)
-                .or_else(|| kumihan::font::for_document(Some(plain)).ok().map(|(f, _)| f));
+            let fam = typeset::font::face_for_weight(plain, bold, italic)
+                .or_else(|| typeset::font::for_document(Some(plain)).ok().map(|(f, _)| f));
             paper::drawlist::FontFile {
                 name: fam.map(|f| f.name.clone()).unwrap_or_else(|| na.clone()),
                 file: fam.map(|f| f.path.display().to_string()).unwrap_or_default(),
@@ -284,7 +284,7 @@ fn doc_font_files(fonts: &[(String, Vec<u8>)]) -> Vec<paper::drawlist::FontFile>
 }
 
 /// **A document's pages as a draw list**, with no fields.
-pub fn doc(d: &kumihan::Document) -> Result<Value, String> {
+pub fn doc(d: &typeset::Document) -> Result<Value, String> {
     let p = paper::doc_pages(d, None)?;
     let mut v = paper::drawlist::pages(&p.leaves, (p.paper.width_mm, p.paper.height_mm), &doc_font_files(&p.fonts));
     for page in v["pages"].as_array_mut().into_iter().flatten() {
@@ -299,8 +299,8 @@ pub fn doc(d: &kumihan::Document) -> Result<Value, String> {
 /// data item, its rectangle the box of the answers' chars on each page (an
 /// empty answer, the char after it). `filled` is what [`fill_doc_form`]
 /// made from `form` and `data`.
-pub fn doc_form(form: &kumihan::Document, data: &book::Book, filled: &kumihan::Document) -> Result<Value, String> {
-    let f = kumihan::fill::fill_form(form, data);
+pub fn doc_form(form: &typeset::Document, data: &book::Book, filled: &typeset::Document) -> Result<Value, String> {
+    let f = typeset::fill::fill_form(form, data);
     let answers = book::form::Data::new(data);
     // The data items, in the order the form first names them
     let mut items: Vec<(String, book::form::Kind, Vec<String>)> = Vec::new();

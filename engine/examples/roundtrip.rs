@@ -4,9 +4,9 @@ use std::io::{Read, Write};
 fn main() {
     let mut src = String::new();
     std::io::stdin().read_to_string(&mut src).expect("読めない");
-    match kumihan::adoc::parse(&src) {
+    match typeset::adoc::parse(&src) {
         Ok(doc) => {
-            std::io::stdout().write_all(kumihan::adoc::write(&doc).as_bytes()).unwrap();
+            std::io::stdout().write_all(typeset::adoc::write(&doc).as_bytes()).unwrap();
         }
         Err(e) => {
             eprintln!("{e}");

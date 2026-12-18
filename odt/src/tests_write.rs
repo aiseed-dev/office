@@ -1,12 +1,12 @@
 //! The writer: what is written is read back as the same model.
 
-use kumihan::Document;
+use typeset::Document;
 
 /// What the reader makes of the same text may be cut into runs in another
 /// way: runs of one format are one run, a paragraph with one empty run has none,
 /// and a table that states no width has the width of its columns
-fn norm_para(p: &mut kumihan::Paragraph) {
-    let mut out: Vec<kumihan::Run> = Vec::new();
+fn norm_para(p: &mut typeset::Paragraph) {
+    let mut out: Vec<typeset::Run> = Vec::new();
     for r in std::mem::take(&mut p.runs) {
         match out.last_mut() {
             Some(l) if l.size_pt == r.size_pt && l.font == r.font && l.fmt == r.fmt && l.fmt.footnote.is_none() => l.text.push_str(&r.text),
@@ -61,7 +61,7 @@ fn fuzzy_anchor(a: &str) -> String {
     o
 }
 
-fn norm_table(t: &mut kumihan::Table) {
+fn norm_table(t: &mut typeset::Table) {
     let sum: f32 = t.col_mm.iter().sum();
     if t.width_mm.is_some_and(|w| (w - sum).abs() < 0.2) {
         t.width_mm = None;
@@ -75,8 +75,8 @@ fn norm(d: &Document) -> Document {
     let mut d = d.clone();
     for b in d.blocks.iter_mut() {
         match b {
-            kumihan::Block::Para(p) => norm_para(p),
-            kumihan::Block::Table(t) => norm_table(t),
+            typeset::Block::Para(p) => norm_para(p),
+            typeset::Block::Table(t) => norm_table(t),
         }
     }
     let (mut fh, mut ff) = (d.first_header.take(), d.first_footer.take());
@@ -85,8 +85,8 @@ fn norm(d: &Document) -> Document {
         h.paragraphs.iter_mut().for_each(norm_para);
         for b in h.blocks.iter_mut() {
             match b {
-                kumihan::Block::Para(p) => norm_para(p),
-                kumihan::Block::Table(t) => norm_table(t),
+                typeset::Block::Para(p) => norm_para(p),
+                typeset::Block::Table(t) => norm_table(t),
             }
         }
     }
@@ -264,9 +264,9 @@ fn the_left_pages_header_and_footer_come_back_the_same() {
     let (a, b, _) = round(&src);
     for d in [&a, &b] {
         assert!(d.even_odd);
-        assert_eq!(kumihan::paras_text(&d.header.paragraphs), "Right header");
-        assert_eq!(kumihan::paras_text(&d.even_header.as_ref().expect("left header").paragraphs), "Left header (even)");
-        assert_eq!(kumihan::paras_text(&d.even_footer.as_ref().expect("left footer").paragraphs), "Left footer (even)");
+        assert_eq!(typeset::paras_text(&d.header.paragraphs), "Right header");
+        assert_eq!(typeset::paras_text(&d.even_header.as_ref().expect("left header").paragraphs), "Left header (even)");
+        assert_eq!(typeset::paras_text(&d.even_footer.as_ref().expect("left footer").paragraphs), "Left footer (even)");
     }
 }
 
@@ -283,7 +283,7 @@ fn dump_tables() {
     let Ok(f) = std::env::var("ODT_DUMP") else { return };
     let (d, _) = super::read(std::io::BufReader::new(std::fs::File::open(f).unwrap())).unwrap();
     for b in &d.blocks {
-        if let kumihan::Block::Table(t) = b {
+        if let typeset::Block::Table(t) = b {
             println!("table cols {:?}", t.col_mm);
             for r in &t.rows {
                 println!("  {:?}", r.iter().map(|c| (c.col_span, format!("{:?}", c.v_merge))).collect::<Vec<_>>());
@@ -406,9 +406,9 @@ fn a_table_comes_back_with_spans_borders_and_row_heights() {
     );
     let (b, _) = again(&d);
     assert_same(&d, &b);
-    let kumihan::Block::Table(t) = &b.blocks[0] else { panic!("no table") };
+    let typeset::Block::Table(t) = &b.blocks[0] else { panic!("no table") };
     assert_eq!(t.rows[0][0].col_span, 2);
-    assert_eq!(t.rows[0][1].v_merge, kumihan::VMerge::Start);
+    assert_eq!(t.rows[0][1].v_merge, typeset::VMerge::Start);
     assert!(t.header_row);
 }
 
@@ -446,11 +446,11 @@ fn the_lists_of_forbidden_characters_go_to_settings_when_they_are_not_libreoffic
 fn a_picture_in_the_line_comes_back_with_its_data_and_size() {
     let mut d = built("<text:p>a</text:p>", "", "");
     let png = std::sync::Arc::new(vec![0x89, b'P', b'N', b'G', 1, 2, 3]);
-    if let kumihan::Block::Para(p) = &mut d.blocks[0] {
-        p.images.push(kumihan::InlineImage { bytes: png.clone(), shape: None, w_mm: 30.0, h_mm: 20.0, tex: None, src: None, off: 1, fill: None, parts: Vec::new(), valign: Default::default() });
+    if let typeset::Block::Para(p) = &mut d.blocks[0] {
+        p.images.push(typeset::InlineImage { bytes: png.clone(), shape: None, w_mm: 30.0, h_mm: 20.0, tex: None, src: None, off: 1, fill: None, parts: Vec::new(), valign: Default::default() });
     }
     let (b, bytes) = again(&d);
-    let kumihan::Block::Para(p) = &b.blocks[0] else { panic!() };
+    let typeset::Block::Para(p) = &b.blocks[0] else { panic!() };
     assert_eq!(p.images.len(), 1);
     assert_eq!(*p.images[0].bytes, *png);
     assert_eq!((p.images[0].w_mm, p.images[0].h_mm), (30.0, 20.0));
@@ -468,9 +468,9 @@ fn bookmarks_comments_and_ruby_come_back() {
     assert!(rep.notes.is_empty(), "{:?}", rep.notes);
     let (b, bytes) = again(&d);
     assert_same(&d, &b);
-    let kumihan::Block::Para(p) = &b.blocks[0] else { panic!() };
+    let typeset::Block::Para(p) = &b.blocks[0] else { panic!() };
     assert_eq!(p.bookmarks.iter().filter(|m| m.start).count(), 2);
-    let kumihan::Block::Para(q) = &b.blocks[1] else { panic!() };
+    let typeset::Block::Para(q) = &b.blocks[1] else { panic!() };
     assert_eq!(q.comments.len(), 1);
     assert_eq!(q.comments[0].text, "First line\nSecond line");
     assert_eq!(q.comments[0].date.as_deref(), Some("2014-02-18T17:40:26"));
@@ -486,20 +486,20 @@ fn bookmarks_comments_and_ruby_come_back() {
 #[test]
 fn a_comment_date_with_z_is_written_without_it() {
     let mut d = built("<text:p>x</text:p>", "", "");
-    if let kumihan::Block::Para(p) = &mut d.blocks[0] {
-        p.comments.push(kumihan::Comment { author: "A".into(), text: "t".into(), date: Some("2024-12-17T10:45:00Z".into()), initials: None });
+    if let typeset::Block::Para(p) = &mut d.blocks[0] {
+        p.comments.push(typeset::Comment { author: "A".into(), text: "t".into(), date: Some("2024-12-17T10:45:00Z".into()), initials: None });
     }
     let (b, bytes) = again(&d);
     assert!(part(&bytes, "content.xml").contains("<dc:date>2024-12-17T10:45:00</dc:date>"));
-    let kumihan::Block::Para(p) = &b.blocks[0] else { panic!() };
+    let typeset::Block::Para(p) = &b.blocks[0] else { panic!() };
     assert_eq!(p.comments[0].date.as_deref(), Some("2024-12-17T10:45:00"));
 }
 
 #[test]
 fn a_bookmark_with_one_mark_is_not_written() {
     let mut d = built("<text:p>x</text:p>", "", "");
-    if let kumihan::Block::Para(p) = &mut d.blocks[0] {
-        let [s, _] = kumihan::BookmarkMark::pair("alone", 1);
+    if let typeset::Block::Para(p) = &mut d.blocks[0] {
+        let [s, _] = typeset::BookmarkMark::pair("alone", 1);
         p.bookmarks.push(s);
     }
     let (_, bytes) = again(&d);
@@ -513,7 +513,7 @@ fn text_autospace_none_comes_back() {
         r##"<style:style style:name="P" style:family="paragraph"><style:paragraph-properties style:text-autospace="none"/></style:style>"##,
         "",
     );
-    let kumihan::Block::Para(p) = &d.blocks[0] else { panic!() };
+    let typeset::Block::Para(p) = &d.blocks[0] else { panic!() };
     assert_eq!((p.auto_space_de, p.auto_space_dn), (Some(false), Some(false)));
     let (b, bytes) = again(&d);
     assert_same(&d, &b);
@@ -529,7 +529,7 @@ fn tab_stops_count_from_the_margin_in_the_model_and_the_settings_say_so() {
     let body = r#"<text:p text:style-name="P">A<text:tab/>B</text:p>"#;
     let auto = r##"<style:style style:name="P" style:family="paragraph"><style:paragraph-properties fo:margin-left="2cm"><style:tab-stops><style:tab-stop style:position="5cm"/></style:tab-stops></style:paragraph-properties></style:style>"##;
     let d = built(body, auto, "");
-    let kumihan::Block::Para(p) = &d.blocks[0] else { panic!() };
+    let typeset::Block::Para(p) = &d.blocks[0] else { panic!() };
     assert_eq!(p.tab_stops[0].twips, 2835 + 1134, "7cm from the margin");
     let (b, bytes) = again(&d);
     assert_same(&d, &b);
@@ -540,7 +540,7 @@ fn tab_stops_count_from_the_margin_in_the_model_and_the_settings_say_so() {
     );
     let settings = r##"<office:document-settings><office:settings><config:config-item-set config:name="ooo:configuration-settings"><config:config-item config:name="TabsRelativeToIndent" config:type="boolean">false</config:config-item></config:config-item-set></office:settings></office:document-settings>"##;
     let (d, _) = super::parse_with_settings(&content, "<x/>", "", settings);
-    let kumihan::Block::Para(p) = &d.blocks[0] else { panic!() };
+    let typeset::Block::Para(p) = &d.blocks[0] else { panic!() };
     assert_eq!(p.tab_stops[0].twips, 2835);
 }
 
@@ -568,7 +568,7 @@ fn the_space_between_paragraphs_adds_up_unless_the_file_says_it_does_not() {
 fn the_automatic_colour_of_a_style_stops_the_colour_it_inherits() {
     let styles = r##"<style:style style:name="Red" style:family="paragraph"><style:text-properties fo:color="#ff0000"/></style:style><style:style style:name="Auto" style:family="paragraph" style:parent-style-name="Red"><style:text-properties style:use-window-font-color="true"/></style:style><style:style style:name="Blue" style:family="paragraph" style:parent-style-name="Auto"><style:text-properties fo:color="#0000ff"/></style:style>"##;
     let d = built(r#"<text:p text:style-name="Red">a</text:p><text:p text:style-name="Auto">b</text:p><text:p text:style-name="Blue">c</text:p>"#, "", styles);
-    let flat = kumihan::theme::flatten_odf(&d);
+    let flat = typeset::theme::flatten_odf(&d);
     let ps = paras_of(&flat);
     let colour = |i: usize| ps[i].runs[0].fmt.color.clone();
     assert_eq!(colour(0).as_deref(), Some("FF0000"));
@@ -600,13 +600,13 @@ fn double_lines_and_the_width_of_each_side_of_a_cell_come_back() {
         r##"<style:style style:name="X" style:family="table-cell"><style:table-cell-properties fo:border="0.039cm double #000000" style:border-line-width="0.002cm 0.035cm 0.002cm" fo:border-left="2pt solid #ff0000" fo:border-right="0.5pt solid #0000ff"/></style:style>"##,
         "",
     );
-    let kumihan::Block::Table(t) = &d.blocks[0] else { panic!("no table") };
+    let typeset::Block::Table(t) = &d.blocks[0] else { panic!("no table") };
     let b = t.rows[0][0].borders;
     assert_eq!((b.top_lines, b.bottom_lines, b.left_lines, b.right_lines), (2, 2, 1, 1));
     assert!((b.top_pt - 0.039 * 28.3465).abs() < 0.02, "{}", b.top_pt);
     assert_eq!((b.left_pt, b.right_pt), (2.0, 0.5));
     let (back, bytes) = again(&d);
-    let kumihan::Block::Table(t2) = &back.blocks[0] else { panic!("no table") };
+    let typeset::Block::Table(t2) = &back.blocks[0] else { panic!("no table") };
     let c = t2.rows[0][0].borders;
     assert_eq!((c.top_lines, c.left_lines, c.right_lines), (2, 1, 1));
     assert!((c.top_pt - b.top_pt).abs() < 0.02 && (c.left_pt - 2.0).abs() < 0.01 && (c.right_pt - 0.5).abs() < 0.01);
@@ -621,19 +621,19 @@ fn a_heading_with_no_style_takes_libreoffices_built_in_heading_and_keeps_it_when
     let d = built(r#"<text:h text:outline-level="2">Two</text:h><text:p text:style-name="Title">T</text:p>"#, "", "");
     // (The built-in styles are carried with the file's, and the paragraphs stand on them)
     assert!(d.styles.iter().any(|s| s.id == "Heading_20_2" && s.odf.is_some()));
-    let flat = kumihan::theme::flatten_odf(&d);
-    let kumihan::Block::Para(h) = &flat.blocks[0] else { panic!("no paragraph") };
+    let flat = typeset::theme::flatten_odf(&d);
+    let typeset::Block::Para(h) = &flat.blocks[0] else { panic!("no paragraph") };
     assert!((h.space_before_pt - 10.0).abs() < 0.05 && (h.space_after_pt - 6.0).abs() < 0.05, "{} {}", h.space_before_pt, h.space_after_pt);
     assert_eq!(h.runs[0].size_pt, Some(16.0));
     assert!(h.runs[0].fmt.bold);
-    let kumihan::Block::Para(t) = &flat.blocks[1] else { panic!("no paragraph") };
-    assert_eq!((t.runs[0].size_pt, t.align), (Some(28.0), kumihan::Align::Center));
+    let typeset::Block::Para(t) = &flat.blocks[1] else { panic!("no paragraph") };
+    assert_eq!((t.runs[0].size_pt, t.align), (Some(28.0), typeset::Align::Center));
     let (b, _) = again(&d);
     assert_same(&d, &b);
     // A heading the file does define wins as a whole
     let d = built(r#"<text:h text:outline-level="1">One</text:h>"#, "", r#"<style:style style:name="Heading_20_1" style:family="paragraph"><style:text-properties fo:font-size="30pt"/></style:style>"#);
-    let flat = kumihan::theme::flatten_odf(&d);
-    let kumihan::Block::Para(h) = &flat.blocks[0] else { panic!("no paragraph") };
+    let flat = typeset::theme::flatten_odf(&d);
+    let typeset::Block::Para(h) = &flat.blocks[0] else { panic!("no paragraph") };
     assert_eq!((h.runs[0].size_pt, h.space_before_pt), (Some(30.0), 0.0));
 }
 
@@ -645,7 +645,7 @@ fn dates_times_and_input_fields_are_kept_as_fields_and_written_back() {
         "",
         styles,
     );
-    let kumihan::Block::Para(p) = &d.blocks[0] else { panic!("no paragraph") };
+    let typeset::Block::Para(p) = &d.blocks[0] else { panic!("no paragraph") };
     let spans = p.field_spans();
     assert_eq!(spans.len(), 3, "{:?}", p.fields);
     assert!(spans[0].instr.contains("DATE") && spans[0].instr.contains("MMMM d, yyyy") && spans[0].locked);
@@ -657,7 +657,7 @@ fn dates_times_and_input_fields_are_kept_as_fields_and_written_back() {
     assert!(c.contains(r#"text:date-value="2025-12-09T00:00:00" text:fixed="true">December 9, 2025</text:date>"#), "{c}");
     assert!(c.contains("<text:time ") && c.contains(r#"<text:text-input text:description="Name">Dear X</text:text-input>"#));
     assert!(c.contains("<number:date-style") && c.contains("<number:time-style"));
-    let kumihan::Block::Para(q) = &b.blocks[0] else { panic!("no paragraph") };
+    let typeset::Block::Para(q) = &b.blocks[0] else { panic!("no paragraph") };
     assert_eq!(q.field_spans().len(), 3);
     assert_same(&d, &b);
 }
@@ -666,8 +666,8 @@ fn dates_times_and_input_fields_are_kept_as_fields_and_written_back() {
 fn a_date_that_is_not_fixed_shows_now_as_libreoffice_does() {
     let styles = r##"<number:date-style style:name="D1" xmlns:number="n"><number:year number:style="long"/><number:text>-</number:text><number:month number:style="long"/><number:text>-</number:text><number:day number:style="long"/></number:date-style>"##;
     let d = built(r##"<text:p><text:date style:data-style-name="D1" text:date-value="2001-02-03T00:00:00" text:fixed="false">2001-02-03</text:date></text:p>"##, "", styles);
-    let kumihan::Block::Para(p) = &d.blocks[0] else { panic!("no paragraph") };
-    let now = kumihan::FieldTime::now();
+    let typeset::Block::Para(p) = &d.blocks[0] else { panic!("no paragraph") };
+    let now = typeset::FieldTime::now();
     let shown: String = p.runs.iter().map(|r| r.text.as_str()).collect();
     assert_eq!(shown, format!("{:04}-{:02}-{:02}", now.year, now.month, now.day));
     assert!(!p.field_spans()[0].locked);
@@ -679,7 +679,7 @@ fn master_pages_are_sections_with_their_own_page_header_and_footer_and_come_back
     let styles = r##"<office:document-styles><office:automatic-styles><style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" fo:margin-top="2cm" fo:margin-bottom="2cm" fo:margin-left="2cm" fo:margin-right="2cm"/></style:page-layout><style:page-layout style:name="pm2"><style:page-layout-properties fo:page-width="29.7cm" fo:page-height="21cm" fo:margin-top="1cm" fo:margin-bottom="1cm" fo:margin-left="3cm" fo:margin-right="3cm"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="One" style:page-layout-name="pm1"><style:header><text:p>Head one</text:p></style:header></style:master-page><style:master-page style:name="Two" style:page-layout-name="pm2"><style:footer><text:p>Foot two</text:p></style:footer></style:master-page></office:master-styles></office:document-styles>"##;
     let (d, _) = super::parse(content, styles, "");
     // The paragraph before the second master page ends the first section
-    let kumihan::Block::Para(b) = &d.blocks[1] else { panic!("no paragraph") };
+    let typeset::Block::Para(b) = &d.blocks[1] else { panic!("no paragraph") };
     let sb = b.sect.as_ref().expect("the first section ends at B");
     assert_eq!((sb.page.w_mm, sb.page.left_mm), (210.0, 20.0));
     assert!(!sb.continuous);
@@ -691,7 +691,7 @@ fn master_pages_are_sections_with_their_own_page_header_and_footer_and_come_back
     assert!(d.header.paragraphs.is_empty() && d.footer.paragraphs.len() == 1);
     assert_eq!(d.page_start, Some(5));
     let (back, bytes) = again(&d);
-    let kumihan::Block::Para(b2) = &back.blocks[1] else { panic!("no paragraph") };
+    let typeset::Block::Para(b2) = &back.blocks[1] else { panic!("no paragraph") };
     assert_eq!(b2.sect.as_ref().map(|s| (s.page.w_mm, s.page.left_mm)), Some((210.0, 20.0)));
     assert_eq!(back.sect_hf.get(&1).map(|h| h.header.paragraphs.len()), Some(1));
     assert_eq!(back.page.map(|p| (p.w_mm, p.left_mm)), Some((297.0, 30.0)));
@@ -728,14 +728,14 @@ fn variables_show_their_value_in_a_header_and_are_written_back_as_fields() {
     let styles = r##"<office:document-styles><office:automatic-styles><number:date-style style:name="N1" xmlns:number="n"><number:day/><number:text>/</number:text><number:month/><number:text>/</number:text><number:year number:style="long"/></number:date-style><style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" fo:margin-top="2cm" fo:margin-bottom="2cm" fo:margin-left="2cm" fo:margin-right="2cm"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1"><style:header><text:p><text:variable-get style:data-style-name="N1" office:value-type="date" text:name="Rdate"/> / <text:variable-get office:value-type="string" text:name="Grp"/> / <text:user-field-get text:name="Who"/></text:p></style:header></style:master-page></office:master-styles></office:document-styles>"##;
     let content = r##"<office:document-content><office:body><office:text><text:variable-decls><text:variable-decl office:value-type="date" text:name="Rdate"/><text:variable-decl office:value-type="string" text:name="Grp"/></text:variable-decls><text:user-field-decls><text:user-field-decl office:value-type="string" office:string-value="Yamada" text:name="Who"/></text:user-field-decls><text:p>body<text:variable-set office:date-value="2016-10-05T00:00:00.0Z" office:value-type="date" text:name="Rdate" text:formula="ooow:Date(2016;10;05)" text:display="none"/><text:variable-set office:string-value="2014-01" office:value-type="string" text:name="Grp" text:display="none"/></text:p><text:p>later<text:variable-set office:string-value="2014-02" office:value-type="string" text:name="Grp" text:display="none"/> then <text:variable-get office:value-type="string" text:name="Grp"/></text:p></office:text></office:body></office:document-content>"##;
     let (d, _) = super::parse(content, styles, "");
-    let shown = |p: &kumihan::Paragraph| p.runs.iter().map(|r| r.text.as_str()).collect::<String>();
+    let shown = |p: &typeset::Paragraph| p.runs.iter().map(|r| r.text.as_str()).collect::<String>();
     // The header shows the first value of the variable; the text shows the value at its place
     assert_eq!(shown(&d.header.paragraphs[0]), "5/10/2016 / 2014-01 / Yamada");
-    let kumihan::Block::Para(second) = &d.blocks[1] else { panic!("no paragraph") };
+    let typeset::Block::Para(second) = &d.blocks[1] else { panic!("no paragraph") };
     assert_eq!(shown(second), "later then 2014-02");
     let (back, bytes) = again(&d);
     assert_eq!(shown(&back.header.paragraphs[0]), "5/10/2016 / 2014-01 / Yamada");
-    let kumihan::Block::Para(second) = &back.blocks[1] else { panic!("no paragraph") };
+    let typeset::Block::Para(second) = &back.blocks[1] else { panic!("no paragraph") };
     assert_eq!(shown(second), "later then 2014-02");
     let c = part(&bytes, "content.xml");
     assert!(c.contains(r#"<text:variable-decl office:value-type="date" text:name="Rdate"/>"#), "{c}");
@@ -758,7 +758,7 @@ fn a_page_break_before_a_table_goes_through_an_odt() {
     let styles = r##"<office:document-styles><office:automatic-styles><style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" fo:margin-top="2cm" fo:margin-bottom="2cm" fo:margin-left="2cm" fo:margin-right="2cm"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1"/></office:master-styles></office:document-styles>"##;
     let content = format!(r##"<office:document-content><office:automatic-styles>{auto}</office:automatic-styles><office:body><office:text>{body}</office:text></office:body></office:document-content>"##);
     let (d, _) = super::parse(&content, styles, "");
-    let kinds: Vec<&str> = d.blocks.iter().map(|b| match b { kumihan::Block::Table(_) => "table", kumihan::Block::Para(p) if p.page_break_before => "break", _ => "para" }).collect();
+    let kinds: Vec<&str> = d.blocks.iter().map(|b| match b { typeset::Block::Table(_) => "table", typeset::Block::Para(p) if p.page_break_before => "break", _ => "para" }).collect();
     assert_eq!(kinds, ["table", "break", "table", "break", "table"]);
     let (back, bytes) = again(&d);
     let c = part(&bytes, "content.xml");
@@ -778,7 +778,7 @@ fn hidden_sections_are_not_shown_and_are_written_back_where_they_were() {
         "",
         "",
     );
-    let shown: Vec<String> = d.blocks.iter().filter_map(|b| if let kumihan::Block::Para(p) = b { Some(p.runs.iter().map(|r| r.text.as_str()).collect::<String>()) } else { None }).collect();
+    let shown: Vec<String> = d.blocks.iter().filter_map(|b| if let typeset::Block::Para(p) = b { Some(p.runs.iter().map(|r| r.text.as_str()).collect::<String>()) } else { None }).collect();
     assert_eq!(shown, ["before", "middle", "shown two", "after"]);
     assert_eq!(d.hidden_sections.len(), 2);
     assert_eq!((d.hidden_sections[0].at, d.hidden_sections[0].name.as_str()), (1, "S1"));
@@ -815,11 +815,11 @@ fn the_writing_mode_of_a_paragraph_comes_back() {
         "",
     );
     let flags = |d: &Document, i: usize| match &d.blocks[i] {
-        kumihan::Block::Para(p) => (p.flags.bidi, p.flags.text_dir),
+        typeset::Block::Para(p) => (p.flags.bidi, p.flags.text_dir),
         _ => panic!("no paragraph"),
     };
     assert_eq!(flags(&d, 0), (Some(true), None));
-    assert_eq!(flags(&d, 1), (None, Some(kumihan::TextDir::TbRl)));
+    assert_eq!(flags(&d, 1), (None, Some(typeset::TextDir::TbRl)));
     assert_eq!(flags(&d, 2), (None, None));
     let (b, _) = again(&d);
     assert_eq!((flags(&b, 0), flags(&b, 1), flags(&b, 2)), (flags(&d, 0), flags(&d, 1), flags(&d, 2)));
@@ -862,14 +862,14 @@ fn an_empty_paragraph_keeps_the_size_of_its_mark_and_the_style_says_it_too() {
         styles,
         "",
     );
-    let size = |d: &Document, i: usize| match &kumihan::theme::compose(d, &kumihan::theme::default_theme()).blocks[i] {
-        kumihan::Block::Para(p) => p.runs.first().and_then(|r| r.size_pt),
+    let size = |d: &Document, i: usize| match &typeset::theme::compose(d, &typeset::theme::default_theme()).blocks[i] {
+        typeset::Block::Para(p) => p.runs.first().and_then(|r| r.size_pt),
         _ => None,
     };
     // The mark gives the size; with no mark of its own the paragraph style does (the paragraph
     // holds nothing of it: the style is put under it)
     assert_eq!((size(&d, 0), size(&d, 1)), (Some(5.0), Some(18.0)));
-    assert!(matches!(&d.blocks[1], kumihan::Block::Para(p) if p.runs[0].size_pt.is_none()));
+    assert!(matches!(&d.blocks[1], typeset::Block::Para(p) if p.runs[0].size_pt.is_none()));
     let (b, bytes) = again(&d);
     assert_eq!((size(&b, 0), size(&b, 1)), (Some(5.0), Some(18.0)));
     let c = part(&bytes, "content.xml");
@@ -889,11 +889,11 @@ fn the_declaration_of_a_face_its_language_and_kerning_come_back() {
         "",
     );
     assert_eq!(d.kern, Some(0.0));
-    let kumihan::Block::Para(p) = &d.blocks[0] else { panic!("no paragraph") };
+    let typeset::Block::Para(p) = &d.blocks[0] else { panic!("no paragraph") };
     assert_eq!(p.runs[0].fmt.lang.as_deref(), Some("ja-JP"));
     assert_eq!(p.runs[1].fmt.lang, None);
     let (b, bytes) = again(&d);
-    let kumihan::Block::Para(q) = &b.blocks[0] else { panic!("no paragraph") };
+    let typeset::Block::Para(q) = &b.blocks[0] else { panic!("no paragraph") };
     assert_eq!(q.runs[0].fmt.lang.as_deref(), Some("ja-JP"));
     let c = part(&bytes, "content.xml");
     assert!(c.contains(r#"fo:language="ja" fo:country="JP""#), "{c}");
@@ -925,7 +925,7 @@ fn a_declaration_with_a_pitch_or_no_family_type_is_kept_and_written_back_as_it_w
     assert_eq!(find("Plain", false), Some(("", "")));
     assert_eq!(find("Mincho", true), Some(("roman", "variable")));
     // The face of the run is the name the file gave, not a stand-in
-    let kumihan::Block::Para(p) = &d.blocks[0] else { panic!("no paragraph") };
+    let typeset::Block::Para(p) = &d.blocks[0] else { panic!("no paragraph") };
     assert_eq!(p.runs.last().and_then(|r| r.font.as_deref()), Some("Plain"));
     let (_, bytes) = again(&d);
     let s = part(&bytes, "styles.xml");
@@ -941,14 +941,14 @@ fn a_table_keeps_its_relative_width_and_its_place_at_the_right() {
         "",
         "",
     );
-    let kumihan::Block::Table(t1) = &d.blocks[0] else { panic!("no table") };
-    let kumihan::Block::Table(t2) = &d.blocks[2] else { panic!("no table") };
+    let typeset::Block::Table(t1) = &d.blocks[0] else { panic!("no table") };
+    let typeset::Block::Table(t2) = &d.blocks[2] else { panic!("no table") };
     assert_eq!((t1.rel_width_pct, t1.width_pct), (Some(100.0), None));
-    assert_eq!(t2.align, Some(kumihan::Align::Right));
+    assert_eq!(t2.align, Some(typeset::Align::Right));
     let (b, bytes) = again(&d);
     let c = part(&bytes, "content.xml");
     assert!(c.contains(r#"style:rel-width="100%""#) && c.contains(r#"table:align="right""#), "{c}");
-    let kumihan::Block::Table(u) = &b.blocks[0] else { panic!("no table") };
+    let typeset::Block::Table(u) = &b.blocks[0] else { panic!("no table") };
     assert_eq!(u.rel_width_pct, Some(100.0));
 }
 
@@ -959,7 +959,7 @@ fn a_frame_with_an_svg_and_a_png_is_one_picture_and_the_png_is_shown() {
     media.insert("Pictures/a.svg".to_string(), std::sync::Arc::new(b"<svg/>".to_vec()));
     media.insert("Pictures/a.png".to_string(), std::sync::Arc::new(b"png".to_vec()));
     let (d, _) = super::parse_with(content, "<office:document-styles/>", "", "", media);
-    let kumihan::Block::Para(p) = &d.blocks[0] else { panic!("no paragraph") };
+    let typeset::Block::Para(p) = &d.blocks[0] else { panic!("no paragraph") };
     assert_eq!(p.images.len(), 1);
     assert_eq!(p.images[0].bytes.as_slice(), b"png");
 }
@@ -974,10 +974,10 @@ fn a_picture_anchored_as_a_character_reads_its_vertical_position() {
         let mut media = std::collections::BTreeMap::new();
         media.insert("Pictures/a.png".to_string(), std::sync::Arc::new(b"png".to_vec()));
         let (d, _) = super::parse_with(&content, "<office:document-styles/>", "", "", media);
-        let kumihan::Block::Para(p) = &d.blocks[0] else { panic!("no paragraph") };
+        let typeset::Block::Para(p) = &d.blocks[0] else { panic!("no paragraph") };
         p.images[0].valign
     };
-    use kumihan::ImgVAlign as V;
+    use typeset::ImgVAlign as V;
     assert_eq!(body("top", "baseline", ""), V::Baseline);
     assert_eq!(body("middle", "baseline", ""), V::BaselineMiddle);
     assert_eq!(body("bottom", "char", ""), V::BaselineBottom);
@@ -990,16 +990,16 @@ fn a_picture_anchored_as_a_character_reads_its_vertical_position() {
 #[test]
 fn the_vertical_position_of_a_picture_in_the_line_is_written_back() {
     let mut d = built("<text:p>ab</text:p>", "", "");
-    let kumihan::Block::Para(p) = &mut d.blocks[0] else { panic!("no paragraph") };
-    p.images.push(kumihan::InlineImage {
+    let typeset::Block::Para(p) = &mut d.blocks[0] else { panic!("no paragraph") };
+    p.images.push(typeset::InlineImage {
         bytes: std::sync::Arc::new(b"png".to_vec()), shape: None, w_mm: 20.0, h_mm: 10.0, tex: None, src: None,
-        off: 1, fill: None, parts: Vec::new(), valign: kumihan::ImgVAlign::LineMiddle,
+        off: 1, fill: None, parts: Vec::new(), valign: typeset::ImgVAlign::LineMiddle,
     });
     let (b, bytes) = again(&d);
     let content = part(&bytes, "content.xml");
     assert!(content.contains(r#"style:vertical-pos="middle" style:vertical-rel="line""#), "{content}");
-    let kumihan::Block::Para(p) = &b.blocks[0] else { panic!("no paragraph") };
-    assert_eq!(p.images[0].valign, kumihan::ImgVAlign::LineMiddle);
+    let typeset::Block::Para(p) = &b.blocks[0] else { panic!("no paragraph") };
+    assert_eq!(p.images[0].valign, typeset::ImgVAlign::LineMiddle);
 }
 
 #[test]
@@ -1010,7 +1010,7 @@ fn the_indents_of_a_list_in_the_old_mode_win_over_the_margin_of_the_paragraph() 
         r##"<office:styles><text:list-style style:name="L"><text:list-level-style-bullet text:level="1" text:bullet-char="o"><style:list-level-properties text:space-before="1.69cm" text:min-label-width="0.5cm"/></text:list-level-style-bullet></text:list-style></office:styles>"##,
         "",
     );
-    let kumihan::Block::Para(p) = &d.blocks[0] else { panic!("no paragraph") };
+    let typeset::Block::Para(p) = &d.blocks[0] else { panic!("no paragraph") };
     // 1.69cm + 0.5cm to the text, and the label starts 0.5cm before it
     assert!((p.left_twips - 1242).abs() <= 2 && (p.first_line_twips + 283).abs() <= 2, "{} {}", p.left_twips, p.first_line_twips);
 }
@@ -1042,13 +1042,13 @@ fn the_built_in_styles_an_odt_does_not_define_are_defined_from_the_built_in_ones
     assert!(c.contains(r#"<text:h text:style-name="Heading_20_1""#), "{c}");
 }
 
-fn paras_of(d: &Document) -> Vec<&kumihan::Paragraph> {
-    d.blocks.iter().filter_map(|b| if let kumihan::Block::Para(p) = b { Some(p) } else { None }).collect()
+fn paras_of(d: &Document) -> Vec<&typeset::Paragraph> {
+    d.blocks.iter().filter_map(|b| if let typeset::Block::Para(p) = b { Some(p) } else { None }).collect()
 }
 
 /// The spaces above and below each paragraph after the layout's own resolving
 fn spaces(d: &Document) -> Vec<(f32, f32)> {
-    let c = kumihan::theme::compose(d, &kumihan::theme::default_theme());
+    let c = typeset::theme::compose(d, &typeset::theme::default_theme());
     paras_of(&c).iter().map(|p| (p.space_before_pt, p.space_after_pt)).collect()
 }
 
@@ -1057,7 +1057,7 @@ const INFO: &str = r#"<style:style style:name="Info" style:family="paragraph"><s
 #[test]
 fn contextual_spacing_stays_a_property_of_the_paragraph() {
     let d = built(r#"<text:p text:style-name="Info">a</text:p><text:p text:style-name="Info">b</text:p><text:p>c</text:p>"#, "", INFO);
-    let flat = kumihan::theme::flatten_odf(&d);
+    let flat = typeset::theme::flatten_odf(&d);
     let paras = paras_of(&flat);
     // The model keeps the spaces (in its style), the property and the named style it is compared by
     assert_eq!((paras[0].space_before_pt, paras[0].space_after_pt), (6.0, 6.0));
@@ -1105,10 +1105,10 @@ fn contextual_spacing_goes_through_an_odt_and_follows_an_edit() {
     // An edit between the two: a paragraph of the other kind breaks the run of one style, and
     // the space comes back; a paragraph of the same style (Enter in a, which copies it) closes up
     let mut plain = b.clone();
-    let mut other = kumihan::Paragraph::default();
+    let mut other = typeset::Paragraph::default();
     other.space_before_pt = 6.0;
     other.space_after_pt = 6.0;
-    plain.blocks.insert(1, kumihan::Block::Para(other));
+    plain.blocks.insert(1, typeset::Block::Para(other));
     assert_eq!(spaces(&plain), [(6.0, 6.0), (6.0, 6.0), (6.0, 6.0)]);
     let mut same = b.clone();
     let copy = same.blocks[0].clone();
@@ -1153,7 +1153,7 @@ fn libreoffice_cuts_the_space_above_only_when_both_paragraphs_have_the_property(
         let mut d = d.clone();
         d.odf_source = odf;
         for (i, on) in [a, b].into_iter().enumerate() {
-            if let kumihan::Block::Para(p) = &mut d.blocks[i] {
+            if let typeset::Block::Para(p) = &mut d.blocks[i] {
                 p.contextual_spacing = on.then_some(true);
             }
         }
@@ -1187,7 +1187,7 @@ fn a_list_that_continues_the_numbering_is_the_same_list() {
     let styles = r#"<text:list-style style:name="N"><text:list-level-style-number text:level="1" style:num-format="I" style:num-suffix="."/></text:list-style>"#;
     let body = r#"<text:list text:style-name="N"><text:list-item><text:p>a</text:p></text:list-item></text:list><text:p>x</text:p><text:list text:continue-numbering="true" text:style-name="N"><text:list-item><text:p>b</text:p></text:list-item></text:list><text:list text:style-name="N"><text:list-item><text:p>c</text:p></text:list-item></text:list>"#;
     let d = from_parts(body, "", &format!("<office:styles>{styles}</office:styles>"), "");
-    let ids: Vec<Option<u32>> = d.blocks.iter().filter_map(|b| if let kumihan::Block::Para(p) = b { Some(p.list_id) } else { None }).collect();
+    let ids: Vec<Option<u32>> = d.blocks.iter().filter_map(|b| if let typeset::Block::Para(p) = b { Some(p.list_id) } else { None }).collect();
     assert_eq!(ids[0], ids[2], "{ids:?}");
     assert_ne!(ids[0], ids[3], "{ids:?}");
 }
@@ -1204,7 +1204,7 @@ fn a_list_that_continues_another_by_its_id_is_the_same_list() {
         item("one"), item("x"), item("two"), item("y"), item("three"), item("again")
     );
     let d = from_parts(&body, "", &format!("<office:styles>{styles}</office:styles>"), "");
-    let ids: Vec<Option<u32>> = d.blocks.iter().filter_map(|b| if let kumihan::Block::Para(p) = b { Some(p.list_id) } else { None }).collect();
+    let ids: Vec<Option<u32>> = d.blocks.iter().filter_map(|b| if let typeset::Block::Para(p) = b { Some(p.list_id) } else { None }).collect();
     assert_eq!(ids[0], ids[2], "{ids:?}");
     assert_eq!(ids[0], ids[4], "{ids:?}");
     assert_eq!(ids[1], ids[3], "{ids:?}");
@@ -1214,7 +1214,7 @@ fn a_list_that_continues_another_by_its_id_is_the_same_list() {
     let (back, bytes) = again(&d);
     let content = part(&bytes, "content.xml");
     assert_eq!(content.matches("text:continue-list=").count(), 3, "{content}");
-    let ids2: Vec<Option<u32>> = back.blocks.iter().filter_map(|b| if let kumihan::Block::Para(p) = b { Some(p.list_id) } else { None }).collect();
+    let ids2: Vec<Option<u32>> = back.blocks.iter().filter_map(|b| if let typeset::Block::Para(p) = b { Some(p.list_id) } else { None }).collect();
     assert_eq!(ids2[0], ids2[2], "{ids2:?}");
     assert_eq!(ids2[0], ids2[4], "{ids2:?}");
     assert_ne!(ids2[0], ids2[5], "{ids2:?}");
@@ -1225,9 +1225,9 @@ fn the_format_of_the_page_numbers_comes_back() {
     let styles = r##"<office:document-styles><office:automatic-styles><style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" style:num-format="i" fo:margin-top="1cm" fo:margin-bottom="1cm" fo:margin-left="2cm" fo:margin-right="2cm"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1"/></office:master-styles></office:document-styles>"##;
     let content = r##"<office:document-content><office:body><office:text><text:p>x</text:p></office:text></office:body></office:document-content>"##;
     let (d, _) = super::parse(content, styles, "");
-    assert_eq!(d.page.expect("page").page_fmt, kumihan::NoteNumFmt::LowerRoman);
+    assert_eq!(d.page.expect("page").page_fmt, typeset::NoteNumFmt::LowerRoman);
     let (b, bytes) = again(&d);
-    assert_eq!(b.page.expect("page").page_fmt, kumihan::NoteNumFmt::LowerRoman);
+    assert_eq!(b.page.expect("page").page_fmt, typeset::NoteNumFmt::LowerRoman);
     assert!(part(&bytes, "styles.xml").contains(r#"style:num-format="i""#));
 }
 
@@ -1262,7 +1262,7 @@ fn a_model_from_a_docx_gets_the_options_libreoffice_gives_a_docx() {
 fn a_shape_made_from_a_drawingml_preset_keeps_its_fill() {
     let content = r##"<office:document-content xmlns:office="o" xmlns:text="t" xmlns:draw="d" xmlns:svg="v"><office:automatic-styles><style:style style:name="g" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#fdfaec" draw:stroke="none"/></style:style></office:automatic-styles><office:body><office:text><text:p><draw:custom-shape text:anchor-type="char" draw:style-name="g" svg:width="5cm" svg:height="5cm"><draw:enhanced-geometry draw:type="ooxml-rect"/></draw:custom-shape></text:p></office:text></office:body></office:document-content>"##;
     let (d, _) = super::parse(content, "<office:document-styles/>", "");
-    let kumihan::Block::Para(p) = &d.blocks[0] else { panic!("no paragraph") };
+    let typeset::Block::Para(p) = &d.blocks[0] else { panic!("no paragraph") };
     assert!(p.anchors.iter().any(|a| a.contains(r#"<a:srgbClr val="FDFAEC"/>"#)), "{:?}", p.anchors);
 }
 
@@ -1288,10 +1288,10 @@ fn the_least_space_after_a_mark_of_an_old_mode_list_comes_back() {
         r##"<office:styles><text:list-style style:name="L"><text:list-level-style-number text:level="1" style:num-format="1"><style:list-level-properties text:space-before="1cm" text:min-label-width="0.5cm" text:min-label-distance="0.3cm"/></text:list-level-style-number></text:list-style></office:styles>"##,
         "",
     );
-    let kumihan::Block::Para(p) = &d.blocks[0] else { panic!("no paragraph") };
+    let typeset::Block::Para(p) = &d.blocks[0] else { panic!("no paragraph") };
     assert!((p.list_gap_pt - 8.504).abs() < 0.01, "{}", p.list_gap_pt);
     let (b, bytes) = again(&d);
-    let kumihan::Block::Para(q) = &b.blocks[0] else { panic!("no paragraph") };
+    let typeset::Block::Para(q) = &b.blocks[0] else { panic!("no paragraph") };
     assert!((q.list_gap_pt - p.list_gap_pt).abs() < 0.05, "{}", q.list_gap_pt);
     assert!((q.left_twips - p.left_twips).abs() <= 2 && (q.first_line_twips - p.first_line_twips).abs() <= 2);
     assert!(part(&bytes, "content.xml").contains("text:min-label-distance="));
@@ -1305,12 +1305,12 @@ fn the_face_of_a_list_mark_comes_back() {
         r##"<office:styles><style:style style:name="Sym" style:family="text"><style:text-properties fo:font-weight="bold" fo:color="#107082"/></style:style><text:list-style style:name="L"><text:list-level-style-bullet text:level="1" text:style-name="Sym" text:bullet-char="o"><style:list-level-properties text:space-before="1cm" text:min-label-width="0.5cm"/><style:text-properties style:font-name="Symbol"/></text:list-level-style-bullet></text:list-style></office:styles>"##,
         "",
     );
-    let kumihan::Block::Para(p) = &d.blocks[0] else { panic!("no paragraph") };
+    let typeset::Block::Para(p) = &d.blocks[0] else { panic!("no paragraph") };
     assert_eq!(p.list_font.as_deref(), Some("Symbol"));
     assert!(p.list_bold);
     assert_eq!(p.list_color.as_deref(), Some("107082"));
     let (b, _) = again(&d);
-    let kumihan::Block::Para(q) = &b.blocks[0] else { panic!("no paragraph") };
+    let typeset::Block::Para(q) = &b.blocks[0] else { panic!("no paragraph") };
     assert_eq!((q.list_font.as_deref(), q.list_bold, q.list_color.as_deref()), (Some("Symbol"), true, Some("107082")));
 }
 
@@ -1321,7 +1321,7 @@ fn the_shapes_of_a_group_stand_where_the_group_says() {
     let content = r##"<office:document-content xmlns:office="o" xmlns:text="t" xmlns:draw="d" xmlns:svg="v"><office:automatic-styles><style:style style:name="grp" style:family="graphic"><style:graphic-properties style:wrap="run-through" style:run-through="background" style:horizontal-pos="from-left" style:horizontal-rel="paragraph" style:vertical-pos="from-top" style:vertical-rel="paragraph"/></style:style><style:style style:name="sh" style:family="graphic" style:parent-style-name="Frame"><style:graphic-properties draw:fill="solid" draw:fill-color="#faf4ee"/></style:style></office:automatic-styles><office:body><office:text><text:p><draw:g text:anchor-type="char" draw:style-name="grp"><draw:custom-shape draw:style-name="sh" svg:x="1cm" svg:y="2cm" svg:width="3cm" svg:height="1cm"><draw:enhanced-geometry draw:type="ooxml-roundRect"/></draw:custom-shape></draw:g></text:p></office:text></office:body></office:document-content>"##;
     let styles = r##"<office:document-styles><office:styles><style:style style:name="Frame" style:family="graphic"><style:graphic-properties style:wrap="parallel" style:horizontal-pos="center" style:horizontal-rel="paragraph" style:vertical-pos="top" style:vertical-rel="paragraph"/></style:style></office:styles></office:document-styles>"##;
     let (d, _) = super::parse(content, styles, "");
-    let kumihan::Block::Para(p) = &d.blocks[0] else { panic!("no paragraph") };
+    let typeset::Block::Para(p) = &d.blocks[0] else { panic!("no paragraph") };
     let a = p.anchors.first().expect("anchor");
     assert!(a.contains("<wp:wrapNone/>") && a.contains(r#"behindDoc="1""#), "{a}");
     assert!(a.contains("<wp:posOffset>360000</wp:posOffset>") && a.contains("<wp:posOffset>720000</wp:posOffset>"), "{a}");
@@ -1337,7 +1337,7 @@ fn a_cell_past_the_last_declared_column_is_not_part_of_the_table() {
         "",
         "",
     );
-    let kumihan::Block::Table(t) = &d.blocks[0] else { panic!("no table") };
+    let typeset::Block::Table(t) = &d.blocks[0] else { panic!("no table") };
     assert_eq!(t.col_mm.len(), 2);
     assert_eq!(t.rows[0].len(), 2);
 }
@@ -1456,8 +1456,8 @@ fn the_empty_line_of_a_file_of_word_is_measured_in_the_east_asian_size() {
     // from a Word file; its empty lines then follow the East Asian size (checked in LibreOffice 25.2)
     let styles = r#"<office:styles><style:default-style style:family="paragraph"><style:text-properties fo:font-size="11pt" style:font-size-asian="18pt" style:language-asian="ja" style:country-asian="JP"/></style:default-style></office:styles>"#;
     let on = r#"<office:document-settings><office:settings><config:config-item-set config:name="ooo:configuration-settings"><config:config-item config:name="ApplyParagraphMarkFormatToEmptyLineAtEndOfParagraph" config:type="boolean">true</config:config-item></config:config-item-set></office:settings></office:document-settings>"#;
-    let size = |d: &Document| match &kumihan::theme::compose(d, &kumihan::theme::default_theme()).blocks[0] {
-        kumihan::Block::Para(p) => p.runs[0].size_pt,
+    let size = |d: &Document| match &typeset::theme::compose(d, &typeset::theme::default_theme()).blocks[0] {
+        typeset::Block::Para(p) => p.runs[0].size_pt,
         _ => None,
     };
     assert_eq!(size(&from_parts("<text:p/>", "", styles, on)), Some(18.0));
@@ -1471,19 +1471,19 @@ fn the_mark_of_a_paragraph_with_text_goes_through_an_odt() {
     let on = r#"<office:document-settings><office:settings><config:config-item-set config:name="ooo:configuration-settings"><config:config-item config:name="ApplyParagraphMarkFormatToEmptyLineAtEndOfParagraph" config:type="boolean">true</config:config-item></config:config-item-set></office:settings></office:document-settings>"#;
     let auto = r#"<style:style style:name="T9" style:family="text"><style:text-properties fo:font-size="30pt"/></style:style>"#;
     let d = from_parts(r#"<text:p loext:marker-style-name="T9">text</text:p><text:p>plain</text:p>"#, auto, "", on);
-    let marks: Vec<Option<f32>> = d.blocks.iter().filter_map(|b| if let kumihan::Block::Para(p) = b { Some(p.mark.as_ref().and_then(|m| m.size_pt)) } else { None }).collect();
+    let marks: Vec<Option<f32>> = d.blocks.iter().filter_map(|b| if let typeset::Block::Para(p) = b { Some(p.mark.as_ref().and_then(|m| m.size_pt)) } else { None }).collect();
     assert_eq!(marks[0], Some(30.0));
     let (b, bytes) = again(&d);
     assert!(part(&bytes, "content.xml").contains("loext:marker-style-name"));
-    let back: Vec<Option<f32>> = b.blocks.iter().filter_map(|b| if let kumihan::Block::Para(p) = b { Some(p.mark.as_ref().and_then(|m| m.size_pt)) } else { None }).collect();
+    let back: Vec<Option<f32>> = b.blocks.iter().filter_map(|b| if let typeset::Block::Para(p) = b { Some(p.mark.as_ref().and_then(|m| m.size_pt)) } else { None }).collect();
     assert_eq!(back[0], Some(30.0));
     // The text's own runs do not get the size
-    if let kumihan::Block::Para(p) = &b.blocks[0] {
+    if let typeset::Block::Para(p) = &b.blocks[0] {
         assert!(p.runs.iter().all(|r| r.size_pt != Some(30.0)));
     }
     // Without the option of Word the mark is not held
     let off = from_parts(r#"<text:p loext:marker-style-name="T9">text</text:p>"#, auto, "", "");
-    assert!(matches!(&off.blocks[0], kumihan::Block::Para(p) if p.mark.is_none()));
+    assert!(matches!(&off.blocks[0], typeset::Block::Para(p) if p.mark.is_none()));
 }
 
 #[test]
@@ -1497,7 +1497,7 @@ fn a_list_item_with_no_mark_whose_level_sets_the_size_keeps_no_mark() {
         format!(r#"<text:list-style style:name="N"><text:list-level-style-number text:level="1" style:num-format="1"><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" fo:text-indent="-18pt" fo:margin-left="36pt"/></style:list-level-properties>{text}</text:list-level-style-number></text:list-style>"#)
     };
     let mark_of = |d: &Document| match &d.blocks[0] {
-        kumihan::Block::Para(p) => p.mark.as_ref().and_then(|m| m.size_pt),
+        typeset::Block::Para(p) => p.mark.as_ref().and_then(|m| m.size_pt),
         _ => None,
     };
     let body = r#"<text:list text:style-name="N"><text:list-item><text:p>item</text:p></text:list-item></text:list>"#;
@@ -1520,7 +1520,7 @@ fn the_indents_of_a_list_level_win_over_the_indent_a_style_has_further_up() {
     let styles = r#"<office:styles><style:style style:name="Standard" style:family="paragraph"><style:paragraph-properties fo:margin-left="10pt" fo:text-indent="25pt"/></style:style><style:style style:name="Item" style:family="paragraph" style:parent-style-name="Standard"/><style:style style:name="Own" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-left="5pt"/></style:style><text:list-style style:name="N"><text:list-level-style-number text:level="1" style:num-format="1"><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" fo:text-indent="-18pt" fo:margin-left="36pt"/></style:list-level-properties></text:list-level-style-number></text:list-style></office:styles>"#;
     let item = |style: &str| format!(r#"<text:list text:style-name="N"><text:list-item><text:p text:style-name="{style}">item</text:p></text:list-item></text:list>"#);
     let indents = |style: &str| match &from_parts(&item(style), "", styles, "").blocks[0] {
-        kumihan::Block::Para(p) => (p.left_twips, p.first_line_twips),
+        typeset::Block::Para(p) => (p.left_twips, p.first_line_twips),
         _ => (0, 0),
     };
     assert_eq!(indents("Item"), (720, -360));
@@ -1535,7 +1535,7 @@ fn a_shape_in_the_line_makes_the_line_as_high_as_it_is() {
     let styles = r#"<office:styles><style:default-style style:family="paragraph"><style:text-properties fo:font-size="10pt"/></style:default-style></office:styles>"#;
     let shape = |h: &str| format!(r#"<text:p>a<draw:g text:anchor-type="as-char"><draw:custom-shape svg:width="1cm" svg:height="{h}" svg:x="0cm" svg:y="0cm"><draw:enhanced-geometry draw:type="ellipse"/></draw:custom-shape></draw:g></text:p>"#);
     let line = |body: &str| match &from_parts(body, "", styles, "").blocks[0] {
-        kumihan::Block::Para(p) => p.line_pt,
+        typeset::Block::Para(p) => p.line_pt,
         _ => None,
     };
     let tall = line(&shape("2cm")).expect("a line height");
@@ -1544,11 +1544,11 @@ fn a_shape_in_the_line_makes_the_line_as_high_as_it_is() {
     // In a cell that spans rows the height is shared among the rows, as LibreOffice does
     let cell = format!(r#"<table:table><table:table-column/><table:table-row><table:table-cell table:number-rows-spanned="2">{}</table:table-cell></table:table-row><table:table-row><table:covered-table-cell/></table:table-row></table:table>"#, shape("2cm"));
     let d = from_parts(&cell, "", styles, "");
-    let kumihan::Block::Table(t) = &d.blocks[0] else { panic!("no table") };
+    let typeset::Block::Table(t) = &d.blocks[0] else { panic!("no table") };
     assert_eq!(t.rows[0][0].paragraphs[0].line_pt, None);
     // The line height is written back, so the shape keeps its line when the file is saved
     let (b, _) = again(&from_parts(&shape("2cm"), "", styles, ""));
-    assert!(matches!(&b.blocks[0], kumihan::Block::Para(p) if p.line_pt.is_some_and(|l| l.0 > 50.0)));
+    assert!(matches!(&b.blocks[0], typeset::Block::Para(p) if p.line_pt.is_some_and(|l| l.0 > 50.0)));
 }
 
 #[test]
@@ -1569,7 +1569,7 @@ fn an_empty_heading_of_a_style_of_the_file_is_not_written_under_heading_n() {
     let styles = r#"<style:style style:name="Subtitle" style:family="paragraph"><style:paragraph-properties fo:margin-top="0pt"/></style:style><style:style style:name="Heading_20_1" style:family="paragraph" style:default-outline-level="1"/>"#;
     let body = r#"<text:h text:style-name="Subtitle" text:outline-level="2"/><text:h text:style-name="Heading_20_1" text:outline-level="1"/><text:h text:style-name="Subtitle" text:outline-level="2">text</text:h>"#;
     let d = built(body, "", styles);
-    let ids: Vec<Option<&str>> = d.blocks.iter().filter_map(|b| if let kumihan::Block::Para(p) = b { Some(p.style_id.as_deref()) } else { None }).collect();
+    let ids: Vec<Option<&str>> = d.blocks.iter().filter_map(|b| if let typeset::Block::Para(p) = b { Some(p.style_id.as_deref()) } else { None }).collect();
     assert_eq!(ids, [Some("Subtitle"), None, Some("Subtitle")]);
     let (_, bytes) = again(&d);
     let c = part(&bytes, "content.xml");
@@ -1666,10 +1666,10 @@ fn a_paragraph_that_turns_off_what_its_style_says_says_so() {
     let auto = r#"<style:style style:name="P1" style:family="paragraph" style:parent-style-name="Loud"><style:paragraph-properties fo:text-align="start" fo:keep-with-next="auto"/><style:text-properties fo:font-weight="normal" fo:font-style="normal" style:use-window-font-color="true"/></style:style>"#;
     let d = built(r#"<text:p text:style-name="P1">quiet</text:p><text:p text:style-name="Loud">loud</text:p>"#, auto, styles);
     // (The paragraphs hold what they say over their style; the style is put under them)
-    let flat = kumihan::theme::flatten_odf(&d);
+    let flat = typeset::theme::flatten_odf(&d);
     let ps = paras_of(&flat);
-    assert!(!ps[0].runs[0].fmt.bold && !ps[0].runs[0].fmt.italic && ps[0].align == kumihan::Align::Left);
-    assert!(ps[1].runs[0].fmt.bold && ps[1].runs[0].fmt.italic && ps[1].align == kumihan::Align::Center);
+    assert!(!ps[0].runs[0].fmt.bold && !ps[0].runs[0].fmt.italic && ps[0].align == typeset::Align::Left);
+    assert!(ps[1].runs[0].fmt.bold && ps[1].runs[0].fmt.italic && ps[1].align == typeset::Align::Center);
     // The first one turns off what its style says: it states so; the second says nothing itself
     assert!(paras_of(&d)[0].runs[0].fmt.itta.bold && paras_of(&d)[0].runs[0].fmt.itta.italic);
     assert!(!paras_of(&d)[1].runs[0].fmt.itta.bold && !paras_of(&d)[1].runs[0].fmt.bold && !paras_of(&d)[1].align_itta);
@@ -1695,7 +1695,7 @@ fn a_style_is_defined_once_and_the_paragraphs_only_name_it() {
 // ---- the styles of a docx --------------------------------------------------------------
 
 fn docx_model() -> Document {
-    use kumihan::{Align, Block, CharFormat, Paragraph, Run, StyleInfo, StyleLook, StyleParaLook};
+    use typeset::{Align, Block, CharFormat, Paragraph, Run, StyleInfo, StyleLook, StyleParaLook};
     let mut d = Document::default();
     d.size_pt = Some(11.0);
     d.font_latin = Some("Calibri".into());
@@ -1728,7 +1728,7 @@ fn docx_model() -> Document {
         ..Default::default()
     };
     let mut h = para("Heading1", "Title", CharFormat { bold: true, ..Default::default() });
-    h.style = kumihan::ParaStyle::Heading(1);
+    h.style = typeset::ParaStyle::Heading(1);
     h.runs[0].size_pt = Some(16.0);
     h.runs[0].fmt.color = Some("365F91".into());
     h.space_before_pt = 24.0;
@@ -1789,14 +1789,14 @@ fn a_named_style_that_is_edited_changes_its_paragraphs_on_the_page_and_in_the_sa
         assert_eq!(s.para.line_spacing, Some(1.2));
         assert_eq!(s.look.size_pt, Some(11.0));
         s.para.space_after_pt = Some(20.0);
-        s.para.align = Some(kumihan::Align::Center);
+        s.para.align = Some(typeset::Align::Center);
         s.para.left_twips = Some(600);
         s.look.size_pt = Some(14.0);
         s.look.bold = Some(true);
         s.look.color = Some("112233".into());
     }
-    let on_page = |d: &Document| -> Vec<(f32, kumihan::Align, i32, Option<f32>, bool, Option<String>)> {
-        let c = kumihan::theme::compose(d, &kumihan::theme::default_theme());
+    let on_page = |d: &Document| -> Vec<(f32, typeset::Align, i32, Option<f32>, bool, Option<String>)> {
+        let c = typeset::theme::compose(d, &typeset::theme::default_theme());
         paras_of(&c).iter().map(|p| (p.space_after_pt, p.align, p.left_twips, p.runs[0].size_pt, p.runs[0].fmt.bold, p.runs[0].fmt.color.clone())).collect()
     };
     let now = on_page(&d);
@@ -1806,7 +1806,7 @@ fn a_named_style_that_is_edited_changes_its_paragraphs_on_the_page_and_in_the_sa
     // (and the space below, which it only has from the style, follows the edit)
     for k in 1..4 {
         assert_eq!(now[k].0, 20.0, "paragraph {k}");
-        assert_eq!(now[k].1, kumihan::Align::Center, "paragraph {k}");
+        assert_eq!(now[k].1, typeset::Align::Center, "paragraph {k}");
         assert_eq!(now[k].2, 600, "paragraph {k}");
         assert_eq!(now[k].3, Some(14.0), "paragraph {k}");
         assert!(now[k].4, "paragraph {k}");
@@ -1815,7 +1815,7 @@ fn a_named_style_that_is_edited_changes_its_paragraphs_on_the_page_and_in_the_sa
     assert_eq!(now[3].5.as_deref(), Some("00AA00"));
     assert_eq!(now[1].5.as_deref(), Some("112233"));
     assert_eq!(now[2].5.as_deref(), Some("112233"));
-    let c = kumihan::theme::compose(&d, &kumihan::theme::default_theme());
+    let c = typeset::theme::compose(&d, &typeset::theme::default_theme());
     assert_eq!(paras_of(&c)[1].runs[1].fmt.color.as_deref(), Some("AA0000"), "the strong run keeps the colour of its character style");
     // Saved: the definition of the style has the new values; the paragraphs do not repeat them
     let (b, bytes) = again(&d);
@@ -1862,17 +1862,17 @@ fn the_tab_stops_of_a_style_reach_its_paragraphs_and_the_paragraph_that_lists_it
     // The paragraphs on the style hold no list; the one that lists its own holds all of it
     let ps = paras_of(&d);
     assert!(ps[0].tab_stops.is_empty() && !ps[0].tabs_itta);
-    assert!(ps[2].tabs_itta && ps[2].tab_stops.len() == 1 && ps[2].tab_stops[0].kind == kumihan::TabKind::Right);
-    let on_page = |d: &Document| -> Vec<Vec<(i32, kumihan::TabKind)>> {
-        let c = kumihan::theme::compose(d, &kumihan::theme::default_theme());
+    assert!(ps[2].tabs_itta && ps[2].tab_stops.len() == 1 && ps[2].tab_stops[0].kind == typeset::TabKind::Right);
+    let on_page = |d: &Document| -> Vec<Vec<(i32, typeset::TabKind)>> {
+        let c = typeset::theme::compose(d, &typeset::theme::default_theme());
         paras_of(&c).iter().map(|p| p.tab_stops.iter().map(|t| (t.twips, t.kind)).collect()).collect()
     };
-    assert_eq!(on_page(&d)[0], vec![(2835, kumihan::TabKind::Left)]);
+    assert_eq!(on_page(&d)[0], vec![(2835, typeset::TabKind::Left)]);
     assert_eq!(on_page(&d)[2][0].0, 4535);
     // Edited: the stop moves for the two, the third keeps its own
-    d.styles.iter_mut().find(|s| s.id == "Base").unwrap().para.tab_stops = vec![kumihan::TabStop { twips: 3000, kind: kumihan::TabKind::Center, leader: Some('.') }];
+    d.styles.iter_mut().find(|s| s.id == "Base").unwrap().para.tab_stops = vec![typeset::TabStop { twips: 3000, kind: typeset::TabKind::Center, leader: Some('.') }];
     let now = on_page(&d);
-    assert_eq!(now[0], vec![(3000, kumihan::TabKind::Center)]);
+    assert_eq!(now[0], vec![(3000, typeset::TabKind::Center)]);
     assert_eq!(now[1], now[0]);
     assert_eq!(now[2][0].0, 4535);
     let (b, bytes) = again(&d);
@@ -1890,7 +1890,7 @@ fn the_line_breaking_rules_of_a_style_reach_its_paragraphs_and_a_paragraph_can_s
         r#"<style:paragraph-properties style:line-break="strict" style:text-autospace="ideograph-alpha"/>"#,
     );
     let flags = |d: &Document| -> Vec<(Option<bool>, Option<bool>, Option<bool>)> {
-        let c = kumihan::theme::compose(d, &kumihan::theme::default_theme());
+        let c = typeset::theme::compose(d, &typeset::theme::default_theme());
         paras_of(&c).iter().map(|p| (p.flags.kinsoku, p.flags.overflow_punct, p.auto_space_de)).collect()
     };
     assert_eq!(paras_of(&d)[0].flags.kinsoku, None);
@@ -1913,14 +1913,14 @@ fn the_borders_of_a_style_reach_its_paragraphs_and_a_paragraph_that_says_none_ke
         r#"<style:paragraph-properties fo:border="none"/>"#,
     );
     let on_page = |d: &Document| -> Vec<(bool, bool, f32)> {
-        let c = kumihan::theme::compose(d, &kumihan::theme::default_theme());
+        let c = typeset::theme::compose(d, &typeset::theme::default_theme());
         paras_of(&c).iter().map(|p| (p.border.bottom, p.border.top, p.border.space_pt)).collect()
     };
     assert!(!paras_of(&d)[0].border.aru() && !paras_of(&d)[0].border_itta);
     assert!(paras_of(&d)[2].border_itta);
     assert_eq!(on_page(&d), vec![(true, false, 2.0), (true, false, 2.0), (false, false, 0.0)]);
     // Edited: all four sides, 3pt inside; the paragraph that says none still says none
-    let b4 = kumihan::ParaBorder { top: true, bottom: true, left: true, right: true, w_pt: 2.0, space_pt: 3.0, ..Default::default() };
+    let b4 = typeset::ParaBorder { top: true, bottom: true, left: true, right: true, w_pt: 2.0, space_pt: 3.0, ..Default::default() };
     d.styles.iter_mut().find(|s| s.id == "Base").unwrap().para.border = Some(b4);
     let now = on_page(&d);
     assert_eq!(now, vec![(true, true, 3.0), (true, true, 3.0), (false, false, 0.0)]);
@@ -1938,7 +1938,7 @@ fn the_language_of_a_style_reaches_its_runs_and_a_run_can_say_the_default() {
     let auto = r##"<style:style style:name="T1" style:family="text"><style:text-properties fo:language="en" fo:country="US"/></style:style>"##;
     let mut d = built(r#"<text:p text:style-name="Base">a<text:span text:style-name="T1">b</text:span>字</text:p>"#, auto, styles);
     let langs = |d: &Document| -> Vec<Option<String>> {
-        let c = kumihan::theme::compose(d, &kumihan::theme::default_theme());
+        let c = typeset::theme::compose(d, &typeset::theme::default_theme());
         paras_of(&c)[0].runs.iter().map(|r| r.fmt.lang.clone()).collect()
     };
     // The first run takes the style's; the second says American English over it (the default is held
@@ -1966,14 +1966,14 @@ fn a_line_height_stated_by_the_nearer_style_replaces_the_one_of_the_farther_styl
     // single spaced under a parent of 200%)
     let styles = r##"<style:style style:name="Parent" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:line-height="200%"/></style:style><style:style style:name="Child" style:family="paragraph" style:parent-style-name="Parent"><style:paragraph-properties style:line-height-at-least="0.5cm"/></style:style>"##;
     let d = built(r#"<text:p text:style-name="Parent">a</text:p><text:p text:style-name="Child">b</text:p>"#, "", styles);
-    let c = kumihan::theme::compose(&d, &kumihan::theme::default_theme());
+    let c = typeset::theme::compose(&d, &typeset::theme::default_theme());
     let ps = paras_of(&c);
     assert_eq!((ps[0].line_spacing, ps[0].line_pt), (2.0, None));
     assert_eq!(ps[1].line_spacing, 0.0);
     assert!(matches!(ps[1].line_pt, Some((v, false)) if (v - 14.17).abs() < 0.01), "{:?}", ps[1].line_pt);
     // and the file written says it as it was
     let (b, _) = again(&d);
-    let c = kumihan::theme::compose(&b, &kumihan::theme::default_theme());
+    let c = typeset::theme::compose(&b, &typeset::theme::default_theme());
     assert_eq!(paras_of(&c)[1].line_pt.map(|p| p.1), Some(false));
 }
 
@@ -2122,7 +2122,7 @@ fn attr_of_elem(c: &str, elem: &str, attr: &str) -> String {
 fn the_opacity_of_a_shape_is_read_for_the_fill_and_the_line() {
     let styles = MOVABLE_STYLES.replace(r#"draw:fill="solid""#, r#"draw:opacity="40%" draw:fill="solid""#).replace(r#"draw:stroke="solid""#, r#"svg:stroke-opacity="75%" draw:stroke="solid""#);
     let d = built(MOVABLE, &styles, "");
-    let kumihan::Block::Para(p) = &d.blocks[1] else { panic!("no paragraph") };
+    let typeset::Block::Para(p) = &d.blocks[1] else { panic!("no paragraph") };
     let xml = &p.anchors[0];
     assert!(xml.contains(r#"<a:srgbClr val="FF0000"><a:alpha val="40000"/>"#), "{xml}");
     assert!(xml.contains(r#"<a:alpha val="75000"/></a:srgbClr></a:solidFill></a:ln>"#), "{xml}");
@@ -2144,7 +2144,7 @@ fn a_shape_that_is_not_edited_is_written_as_the_file_had_it() {
 fn a_shape_that_is_moved_resized_or_given_new_text_is_written_from_the_model() {
     let mut d = built(MOVABLE, MOVABLE_STYLES, "");
     assert_eq!(d.drawings().len(), 2);
-    let e = kumihan::DrawingEdit { x_mm: Some(50.0), y_mm: Some(70.0), w_mm: Some(60.0), h_mm: Some(15.0), text: Some("new words".into()) };
+    let e = typeset::DrawingEdit { x_mm: Some(50.0), y_mm: Some(70.0), w_mm: Some(60.0), h_mm: Some(15.0), text: Some("new words".into()) };
     assert!(d.edit_drawing(0, &e));
     let (b, bytes) = again(&d);
     let c = part(&bytes, "content.xml");
@@ -2169,7 +2169,7 @@ fn a_shape_that_is_moved_resized_or_given_new_text_is_written_from_the_model() {
 #[test]
 fn a_line_that_is_moved_is_written_with_its_new_ends_and_a_deleted_shape_is_not_written() {
     let mut d = built(MOVABLE, MOVABLE_STYLES, "");
-    assert!(d.edit_drawing(1, &kumihan::DrawingEdit { x_mm: Some(10.0), y_mm: Some(20.0), ..Default::default() }));
+    assert!(d.edit_drawing(1, &typeset::DrawingEdit { x_mm: Some(10.0), y_mm: Some(20.0), ..Default::default() }));
     let (_, bytes) = again(&d);
     let c = part(&bytes, "content.xml");
     assert_eq!((attr_of_elem(&c, "draw:line", "svg:x1").as_str(), attr_of_elem(&c, "draw:line", "svg:x2").as_str()), ("10mm", "50mm"), "{c}");
@@ -2186,7 +2186,7 @@ fn a_line_that_is_moved_is_written_with_its_new_ends_and_a_deleted_shape_is_not_
 fn the_fill_the_order_and_the_wrap_of_a_shape_come_from_the_model_when_they_were_edited() {
     let mut d = built(MOVABLE, MOVABLE_STYLES, "");
     for b in d.blocks.iter_mut() {
-        if let kumihan::Block::Para(p) = b {
+        if let typeset::Block::Para(p) = b {
             for a in p.anchors.iter_mut().filter(|a| a.contains("<wps:wsp")) {
                 *a = a.replace(r#"<a:srgbClr val="FF0000"/>"#, r#"<a:srgbClr val="00FF00"/>"#).replace(r#"relativeHeight="251658243""#, r#"relativeHeight="251658250""#).replace("<wp:wrapNone/>", "<wp:wrapTopAndBottom/>");
             }
@@ -2207,7 +2207,7 @@ fn the_fill_the_order_and_the_wrap_of_a_shape_come_from_the_model_when_they_were
 fn a_shape_of_a_group_that_is_moved_stays_in_its_group() {
     let body = r##"<text:p><draw:g text:anchor-type="char" draw:name="G"><draw:custom-shape draw:name="a" draw:style-name="sh" svg:x="1cm" svg:y="1cm" svg:width="2cm" svg:height="2cm"><draw:enhanced-geometry draw:type="ooxml-rect"/></draw:custom-shape><draw:custom-shape draw:name="b" draw:style-name="sh" svg:x="5cm" svg:y="1cm" svg:width="2cm" svg:height="2cm"><draw:enhanced-geometry draw:type="ooxml-rect"/></draw:custom-shape></draw:g></text:p>"##;
     let mut d = built(body, MOVABLE_STYLES, "");
-    assert!(d.edit_drawing(1, &kumihan::DrawingEdit { x_mm: Some(80.0), ..Default::default() }));
+    assert!(d.edit_drawing(1, &typeset::DrawingEdit { x_mm: Some(80.0), ..Default::default() }));
     let (_, bytes) = again(&d);
     let c = part(&bytes, "content.xml");
     let g = &c[c.find("<draw:g ").expect("group")..c.find("</draw:g>").expect("end")];
@@ -2224,7 +2224,7 @@ fn the_shapes_of_an_odt_group_know_each_other() {
     assert_eq!(d.drawing_group(2), vec![2]);
     // and the group is still known once a shape was moved
     let mut d = d;
-    assert!(d.edit_drawing(1, &kumihan::DrawingEdit { x_mm: Some(80.0), ..Default::default() }));
+    assert!(d.edit_drawing(1, &typeset::DrawingEdit { x_mm: Some(80.0), ..Default::default() }));
     assert_eq!(d.drawing_group(0), vec![0, 1]);
 }
 
@@ -2232,7 +2232,7 @@ fn the_shapes_of_an_odt_group_know_each_other() {
 fn a_group_moved_to_another_paragraph_is_written_there_as_a_group() {
     let body = r##"<text:p>x<draw:g text:anchor-type="char" draw:name="G"><draw:custom-shape draw:name="a" draw:style-name="sh" svg:x="1cm" svg:y="1cm" svg:width="2cm" svg:height="2cm"><draw:enhanced-geometry draw:type="ooxml-rect"/></draw:custom-shape><draw:custom-shape draw:name="b" draw:style-name="sh" svg:x="5cm" svg:y="1cm" svg:width="2cm" svg:height="2cm"><draw:enhanced-geometry draw:type="ooxml-rect"/></draw:custom-shape></draw:g></text:p><text:p>y</text:p>"##;
     let mut d = built(body, MOVABLE_STYLES, "");
-    assert_eq!(d.move_drawings_to(&[0, 1], kumihan::InlineDest::Block(1), 0), Some(vec![0, 1]));
+    assert_eq!(d.move_drawings_to(&[0, 1], typeset::InlineDest::Block(1), 0), Some(vec![0, 1]));
     assert_eq!(d.drawing_group(0), vec![0, 1]);
     let (b, bytes) = again(&d);
     let c = part(&bytes, "content.xml");
@@ -2284,7 +2284,7 @@ fn the_theme_colours_of_a_graphic_style_come_back() {
     // A fill that is set again takes the theme colour away
     let mut d = d;
     for blk in d.blocks.iter_mut() {
-        if let kumihan::Block::Para(p) = blk {
+        if let typeset::Block::Para(p) = blk {
             for a in p.anchors.iter_mut() {
                 *a = a.replace(r#"val="4472C4""#, r#"val="123456""#);
             }
@@ -2311,8 +2311,8 @@ fn the_height_a_shape_in_the_line_gives_the_paragraph_is_not_written_as_a_line_h
 /// the content, and what the writer says it could not write
 fn page_shape_odt(look: book::SheetShape, x: f32, y: f32, w: f32, h: f32) -> (String, Vec<String>) {
     let mut d = Document::plain("x");
-    let sp = kumihan::DocShape { page: 0, x_mm: x, y_mm: y, w_mm: w, h_mm: h, look, z: 0 };
-    if let Some(kumihan::Block::Para(p)) = d.blocks.get_mut(0) {
+    let sp = typeset::DocShape { page: 0, x_mm: x, y_mm: y, w_mm: w, h_mm: h, look, z: 0 };
+    if let Some(typeset::Block::Para(p)) = d.blocks.get_mut(0) {
         p.anchors.push(ooxml::shape_anchor_run(&sp, 9000));
     }
     let (bytes, rep) = super::write_bytes(&d).expect("write");
@@ -2442,7 +2442,7 @@ fn the_transparency_of_a_gradient_a_fill_and_a_line_is_written() {
     assert!(c.contains(r#"draw:opacity-name="OwOpacity1""#), "{c}");
     assert!(notes.is_empty(), "{notes:?}");
     let mut d = Document::plain("x");
-    let sp = kumihan::DocShape { page: 0, x_mm: 1.0, y_mm: 2.0, w_mm: 30.0, h_mm: 20.0, look, z: 0 };
+    let sp = typeset::DocShape { page: 0, x_mm: 1.0, y_mm: 2.0, w_mm: 30.0, h_mm: 20.0, look, z: 0 };
     let mut round = sp.clone();
     round.look.fill_grad = Some(book::Gradient { center: None,
         degree_c: 0,
@@ -2450,7 +2450,7 @@ fn the_transparency_of_a_gradient_a_fill_and_a_line_is_written() {
         path: Some("circle".into()),
         alphas: vec![100_000, 0],
     });
-    if let Some(kumihan::Block::Para(p)) = d.blocks.get_mut(0) {
+    if let Some(typeset::Block::Para(p)) = d.blocks.get_mut(0) {
         p.anchors.push(ooxml::shape_anchor_run(&sp, 9000));
         p.anchors.push(ooxml::shape_anchor_run(&round, 9001));
     }
@@ -2469,8 +2469,8 @@ fn the_transparency_of_a_gradient_a_fill_and_a_line_is_written() {
     look.fill = Some("FF0000".into());
     look.alpha = 0.25;
     let mut doc = Document::plain("x");
-    let sp = kumihan::DocShape { page: 0, x_mm: 1.0, y_mm: 2.0, w_mm: 30.0, h_mm: 20.0, look, z: 0 };
-    if let Some(kumihan::Block::Para(p)) = doc.blocks.get_mut(0) {
+    let sp = typeset::DocShape { page: 0, x_mm: 1.0, y_mm: 2.0, w_mm: 30.0, h_mm: 20.0, look, z: 0 };
+    if let Some(typeset::Block::Para(p)) = doc.blocks.get_mut(0) {
         p.anchors.push(ooxml::shape_anchor_run(&sp, 9000));
     }
     let (bytes, _) = super::write_bytes(&doc).expect("write");
@@ -2481,8 +2481,8 @@ fn the_transparency_of_a_gradient_a_fill_and_a_line_is_written() {
 #[test]
 fn a_shape_of_a_geometry_that_odt_cannot_hold_is_said_in_the_notes() {
     let mut d = Document::plain("x");
-    let sp = kumihan::DocShape { page: 0, x_mm: 20.0, y_mm: 30.0, w_mm: 40.0, h_mm: 20.0, look: look_of("rect"), z: 0 };
-    if let Some(kumihan::Block::Para(p)) = d.blocks.get_mut(0) {
+    let sp = typeset::DocShape { page: 0, x_mm: 20.0, y_mm: 30.0, w_mm: 40.0, h_mm: 20.0, look: look_of("rect"), z: 0 };
+    if let Some(typeset::Block::Para(p)) = d.blocks.get_mut(0) {
         p.anchors.push(ooxml::shape_anchor_run(&sp, 9000).replace(r#"prst="rect""#, r#"prst="noSuchKind""#));
     }
     let (bytes, rep) = super::write_bytes(&d).expect("write");
@@ -2508,9 +2508,9 @@ fn a_gradient_fill_of_a_page_shape_is_written_as_a_gradient() {
     assert!(notes.is_empty(), "{notes:?}");
     // The definition stands in styles.xml, the stops as LibreOffice writes them
     let mut d = Document::plain("x");
-    let sp = kumihan::DocShape { page: 0, x_mm: 1.0, y_mm: 2.0, w_mm: 30.0, h_mm: 20.0, look: grad(0, &[(0, "FF0000"), (300, "00FF00"), (1000, "0000FF")], None), z: 0 };
-    let sp2 = kumihan::DocShape { look: grad(0, &[(0, "FFFF00"), (1000, "800000")], Some("circle")), ..sp.clone() };
-    if let Some(kumihan::Block::Para(p)) = d.blocks.get_mut(0) {
+    let sp = typeset::DocShape { page: 0, x_mm: 1.0, y_mm: 2.0, w_mm: 30.0, h_mm: 20.0, look: grad(0, &[(0, "FF0000"), (300, "00FF00"), (1000, "0000FF")], None), z: 0 };
+    let sp2 = typeset::DocShape { look: grad(0, &[(0, "FFFF00"), (1000, "800000")], Some("circle")), ..sp.clone() };
+    if let Some(typeset::Block::Para(p)) = d.blocks.get_mut(0) {
         p.anchors.push(ooxml::shape_anchor_run(&sp, 9000));
         p.anchors.push(ooxml::shape_anchor_run(&sp2, 9001));
     }
@@ -2530,10 +2530,10 @@ fn a_gradient_fill_of_a_page_shape_is_written_as_a_gradient() {
 /// letter wide by LibreOffice, and the 事業のご報告 sample went from two pages to three
 #[test]
 fn a_table_of_columns_without_a_width_shares_the_text_width() {
-    let cell = |t: &str| kumihan::Cellbox { paragraphs: vec![kumihan::Paragraph { runs: vec![kumihan::Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }], ..Default::default() }], ..Default::default() };
-    let t = kumihan::Table { col_mm: vec![0.0; 4], rows: vec![vec![cell("a"), cell("b"), cell("c"), cell("d")]], ..Default::default() };
-    let mut d = kumihan::Document::plain("x");
-    d.blocks.push(kumihan::Block::Table(t));
+    let cell = |t: &str| typeset::Cellbox { paragraphs: vec![typeset::Paragraph { runs: vec![typeset::Run { text: t.into(), size_pt: None, font: None, fmt: Default::default() }], ..Default::default() }], ..Default::default() };
+    let t = typeset::Table { col_mm: vec![0.0; 4], rows: vec![vec![cell("a"), cell("b"), cell("c"), cell("d")]], ..Default::default() };
+    let mut d = typeset::Document::plain("x");
+    d.blocks.push(typeset::Block::Table(t));
     let (_, bytes) = again(&d);
     let content = part(&bytes, "content.xml");
     assert!(!content.contains(r#"style:column-width="0mm""#), "{content}");
@@ -2572,15 +2572,15 @@ fn the_character_style_of_a_drop_cap_comes_back() {
 #[test]
 fn the_mark_of_a_list_level_is_a_named_character_style() {
     let mut d = Document::plain("one");
-    if let Some(kumihan::Block::Para(p)) = d.blocks.get_mut(0) {
-        p.list = kumihan::ListKind::Number;
-        p.list_fmt = Some(kumihan::ListNumFmt::UpperRoman);
+    if let Some(typeset::Block::Para(p)) = d.blocks.get_mut(0) {
+        p.list = typeset::ListKind::Number;
+        p.list_fmt = Some(typeset::ListNumFmt::UpperRoman);
         p.list_size_pt = Some(10.0);
         p.list_bold = true;
     }
     let mut b = Document::plain("two");
-    if let Some(kumihan::Block::Para(p)) = b.blocks.get_mut(0) {
-        p.list = kumihan::ListKind::Bullet;
+    if let Some(typeset::Block::Para(p)) = b.blocks.get_mut(0) {
+        p.list = typeset::ListKind::Bullet;
         p.list_size_pt = Some(20.0);
         p.list_color = Some("ED377A".into());
         p.list_font = Some("Symbol".into());
@@ -2640,10 +2640,10 @@ fn a_cover_frame_that_holds_a_table_with_a_picture_and_a_text_box_stays_a_frame(
 fn the_language_the_hyphenation_and_the_link_attributes_of_a_docx_are_written() {
     let mut d = Document::plain("see here");
     d.hyphenate = true;
-    d.lang_default = kumihan::DocLang { val: Some("de-DE".into()), east_asia: Some("ja-JP".into()), bidi: None };
-    if let Some(kumihan::Block::Para(p)) = d.blocks.get_mut(0) {
+    d.lang_default = typeset::DocLang { val: Some("de-DE".into()), east_asia: Some("ja-JP".into()), bidi: None };
+    if let Some(typeset::Block::Para(p)) = d.blocks.get_mut(0) {
         p.runs[0].fmt.link = Some("https://example.com/a".into());
-        p.runs[0].fmt.link_attrs = Some(Box::new(kumihan::LinkAttrs {
+        p.runs[0].fmt.link_attrs = Some(Box::new(typeset::LinkAttrs {
             tooltip: Some("a tip".into()),
             tgt_frame: Some("_blank".into()),
             doc_location: Some("part2".into()),
@@ -2665,16 +2665,16 @@ fn the_language_the_hyphenation_and_the_link_attributes_of_a_docx_are_written() 
 fn the_alt_text_of_a_table_the_diagonals_of_a_cell_and_the_read_only_protection_are_written() {
     let mut d = Document::plain("x");
     d.protection = Some("readOnly".into());
-    let mut cell = kumihan::Cellbox::default();
-    cell.paragraphs.push(kumihan::Paragraph::default());
+    let mut cell = typeset::Cellbox::default();
+    cell.paragraphs.push(typeset::Paragraph::default());
     cell.borders.diag_down = true;
     cell.borders.diag_up = true;
-    let mut t = kumihan::Table::default();
+    let mut t = typeset::Table::default();
     t.alt_title = Some("title & co".into());
     t.alt_descr = Some("what it shows".into());
     t.rows = vec![vec![cell]];
     t.col_mm = vec![30.0];
-    d.blocks.push(kumihan::Block::Table(t));
+    d.blocks.push(typeset::Block::Table(t));
     let (bytes, rep) = super::write_bytes(&d).expect("write");
     assert!(rep.notes.is_empty(), "{:?}", rep.notes);
     let c = part(&bytes, "content.xml");
@@ -2706,9 +2706,9 @@ fn the_formula_of_a_table_cell_is_written_back_with_its_value() {
     // the value is what the formula gives now; a faulty formula keeps its text
     assert!(c.contains(r#"office:value-type="float" office:value="5" table:formula="ooow:sum &lt;A1:B1&gt;""#), "{c}");
     assert!(c.contains(r#"table:formula="ooow:&lt;A1&gt;/0""#), "{c}");
-    let kumihan::Block::Table(t) = &b.blocks[0] else { panic!("a table") };
+    let typeset::Block::Table(t) = &b.blocks[0] else { panic!("a table") };
     assert_eq!(t.rows[1][0].odf_formula.as_deref(), Some("ooow:sum <A1:B1>"));
-    assert_eq!(kumihan::paras_text(&t.rows[1][0].paragraphs), "5");
+    assert_eq!(typeset::paras_text(&t.rows[1][0].paragraphs), "5");
     assert_eq!(t.rows[0][0].odf_formula, None);
 }
 
@@ -2749,11 +2749,11 @@ fn the_rows_that_stay_whole_and_the_fixed_heights_come_back_the_same() {
         r#"<table:table table:name="T"><table:table-column/><table:table-row table:style-name="K">{cell}</table:table-row><table:table-row table:style-name="E">{cell}</table:table-row><table:table-row table:style-name="M">{cell}</table:table-row><table:table-row table:style-name="B">{cell}</table:table-row><table:table-row>{cell}</table:table-row></table:table>"#
     );
     let d = built(&table, rows, "");
-    let kumihan::Block::Table(t) = &d.blocks[0] else { panic!("not a table") };
+    let typeset::Block::Table(t) = &d.blocks[0] else { panic!("not a table") };
     assert_eq!(t.row_keep, vec![true, false, false, true, false]);
     assert_eq!(t.row_exact, vec![false, true, false, true, false]);
     let (back, bytes) = again(&d);
-    let kumihan::Block::Table(u) = &back.blocks[0] else { panic!("not a table") };
+    let typeset::Block::Table(u) = &back.blocks[0] else { panic!("not a table") };
     assert_eq!(u.row_keep, t.row_keep);
     assert_eq!(u.row_exact, t.row_exact);
     assert_eq!(u.row_mm.len(), t.row_mm.len());
@@ -2790,7 +2790,7 @@ fn an_ott_is_the_text_template_type_and_reads_back_as_the_same_document() {
 #[test]
 fn a_filled_external_table_is_written_as_an_ordinary_table() {
     use book::{ColumnSpec, ColumnValues, DataTable};
-    let mut d = kumihan::adoc::parse("前です。\n\ntable::a.parquet[rows=3]\n\n後です。\n").unwrap();
+    let mut d = typeset::adoc::parse("前です。\n\ntable::a.parquet[rows=3]\n\n後です。\n").unwrap();
     // A table that is not filled is left out
     let bare = super::write_bytes(&d).expect("write").0;
     let (back, _) = super::read(std::io::Cursor::new(&bare)).expect("reads");
@@ -2801,12 +2801,12 @@ fn a_filled_external_table_is_written_as_an_ordinary_table() {
     ])
     .unwrap();
     let data = std::sync::Arc::new(data);
-    kumihan::fill_external_tables(&mut d, |_| Ok(data.clone()));
+    typeset::fill_external_tables(&mut d, |_| Ok(data.clone()));
     let bytes = super::write_bytes(&d).expect("write").0;
     let (back, _) = super::read(std::io::Cursor::new(&bytes)).expect("reads");
     let t = back.tables().next().expect("the table is written");
     assert_eq!(t.rows.len(), 5);
-    let text = |c: &kumihan::Cellbox| -> String {
+    let text = |c: &typeset::Cellbox| -> String {
         c.paragraphs.iter().flat_map(|p| p.runs.iter().map(|r| r.text.clone())).collect()
     };
     assert_eq!(text(&t.rows[0][1]), "数量");
@@ -2817,12 +2817,12 @@ fn a_filled_external_table_is_written_as_an_ordinary_table() {
 /// The title of a table is written as a paragraph just before the table
 #[test]
 fn the_title_of_a_table_is_written_as_a_paragraph_before_it() {
-    let d = kumihan::adoc::parse("前です。\n\n.売上\n|===\n|あ |い\n\n|う |え\n|===\n\n後です。\n").unwrap();
+    let d = typeset::adoc::parse("前です。\n\n.売上\n|===\n|あ |い\n\n|う |え\n|===\n\n後です。\n").unwrap();
     let bytes = super::write_bytes(&d).expect("write").0;
     let (back, _) = super::read(std::io::Cursor::new(&bytes)).expect("reads");
     let kinds: Vec<String> = back.blocks.iter().map(|b| match b {
-        kumihan::Block::Para(p) => p.runs.iter().map(|r| r.text.as_str()).collect(),
-        kumihan::Block::Table(_) => "<table>".to_string(),
+        typeset::Block::Para(p) => p.runs.iter().map(|r| r.text.as_str()).collect(),
+        typeset::Block::Table(_) => "<table>".to_string(),
     }).collect();
     assert_eq!(kinds, ["前です。", "売上", "<table>", "後です。"]);
 }

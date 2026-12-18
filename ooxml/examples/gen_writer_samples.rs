@@ -5,7 +5,7 @@
 // **うちのモデルで書く。** ルビ・縦書き・記入欄・均等割付は python-docx では
 // 素直に書けないので、gen_docs.py(python-docx 側)とは別に用意する。
 // サンプルは生成物 — 直すのはこのファイル。
-use kumihan::{
+use typeset::{
     Align, Block, CharFormat, Comment, Document, HeadFoot, ListKind, PageSetup,
     Paragraph, ParaStyle, Run, Sdt, SdtKind, Table, Cellbox, PAGE_MARK,
 };
@@ -79,7 +79,7 @@ fn save(name: &str, doc: &Document) {
 }
 
 // ---- 1. 日本語の組版(ルビ・均等割付・禁則・段組み・ドロップキャップ) ----
-fn kumihan_sample() -> Document {
+fn typeset_sample() -> Document {
     let mut d = Document::plain("");
     d.blocks.clear();
     d.props.title = "日本語の組版".into();
@@ -307,7 +307,7 @@ fn houkoku_sample() -> Document {
 
     d.blocks.push(Block::Para(heading(2, "概況")));
     d.blocks.push(Block::Para(Paragraph {
-        bookmarks: kumihan::BookmarkMark::pair("概況", usize::MAX).to_vec(),
+        bookmarks: typeset::BookmarkMark::pair("概況", usize::MAX).to_vec(),
         ..p("受注は3件、見積提出は5件。8月は資材の手配が山になる見込みです。\
              参考資料 > 相互参照 で、この段落を「概況」として参照できます。")
     }));
@@ -391,7 +391,7 @@ fn dougu_sample() -> Document {
 
     d.blocks.push(Block::Para(heading(2, "参考資料の的")));
     d.blocks.push(Block::Para(Paragraph {
-        bookmarks: kumihan::BookmarkMark::pair("的", usize::MAX).to_vec(),
+        bookmarks: typeset::BookmarkMark::pair("的", usize::MAX).to_vec(),
         ..p("この段落には「的」というしおりが付いています — 相互参照の             行き先として使えます。参考資料 > 目次 と 図表目次 もこの紙で試せます。")
     }));
     d.blocks.push(Block::Para(Paragraph {
@@ -430,7 +430,7 @@ fn main() {
     a4.right_mm = 25.0;
 
     for (name, mut doc) in [
-        ("01_日本語の組版.docx", kumihan_sample()),
+        ("01_日本語の組版.docx", typeset_sample()),
         ("02_縦書きの手紙.docx", tategaki_sample()),
         ("03_申込書.docx", moushikomi_sample()),
         ("04_月次報告.docx", houkoku_sample()),

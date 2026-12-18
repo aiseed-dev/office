@@ -63,7 +63,7 @@ jobs:
         # --no-fail-fast。既定だと最初に落ちた試験で打ち切るので、1件の
         # 環境依存が残りのクレートを丸ごと隠します(2026-08-10 に踏みました)。
         # ci-test.sh 越しに回すと、落ちた試験の名前が走行ページの要約に出ます
-        run: bash tools/ci-test.sh --no-fail-fast -p sheet -p kumihan -p ooxml -p lang -p paper -p sidecar -p pyrun -p ops -p face -p pysheet -p book -p pivot -p webget
+        run: bash tools/ci-test.sh --no-fail-fast -p sheet -p typeset -p ooxml -p lang -p paper -p sidecar -p pyrun -p ops -p face -p pysheet -p book -p pivot -p webget
       - name: 絵にする側も回す(--features raster)
         # 既定では入りません(荷物が大きいので任意にしてあります)。
         # 付けないと絵の試験が1本も走りません
@@ -76,7 +76,7 @@ jobs:
         #   field_reassign_with_default           試験の下ごしらえ
         #   needless_range_loop                   同じ添字で複数の配列を歩く
         run: |
-          bash tools/ci-clippy.sh -p sheet -p kumihan -p ooxml -p lang -p paper -p sidecar -p pyrun -p ops -p face -p pysheet -p webget --all-targets -- \
+          bash tools/ci-clippy.sh -p sheet -p typeset -p ooxml -p lang -p paper -p sidecar -p pyrun -p ops -p face -p pysheet -p webget --all-targets -- \
             -D warnings \
             -A clippy::too_many_arguments \
             -A clippy::type_complexity \
@@ -110,7 +110,7 @@ jobs:
       - name: 試験
         env:
           OFFICE_FONT_DIR: ${{ runner.temp }}/jpfonts
-        run: bash tools/ci-test.sh --no-fail-fast -p sheet -p kumihan -p ooxml -p lang -p paper -p sidecar -p pyrun -p ops -p pysheet
+        run: bash tools/ci-test.sh --no-fail-fast -p sheet -p typeset -p ooxml -p lang -p paper -p sidecar -p pyrun -p ops -p pysheet
 
   core-windows:
     name: cargo test (Windows)
@@ -142,7 +142,7 @@ jobs:
         shell: bash
         env:
           OFFICE_FONT_DIR: ${{ runner.temp }}/jpfonts
-        run: bash tools/ci-test.sh --no-fail-fast -p sheet -p kumihan -p ooxml -p lang -p paper -p sidecar -p pyrun -p ops
+        run: bash tools/ci-test.sh --no-fail-fast -p sheet -p typeset -p ooxml -p lang -p paper -p sidecar -p pyrun -p ops
 
   # flet-office(Flet の部品。Python だけのパッケージ)の、窓を開かない試験。
   #

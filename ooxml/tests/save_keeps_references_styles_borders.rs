@@ -34,7 +34,7 @@ fn base_parts(document: String, rels: String) -> Vec<(&'static str, String)> {
     ]
 }
 
-fn save(doc: &kumihan::Document, src: &[u8]) -> Vec<u8> {
+fn save(doc: &typeset::Document, src: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     ooxml::write_with(doc, Some(Cursor::new(src)), Cursor::new(&mut out)).expect("not written");
     out
@@ -226,7 +226,7 @@ fn a_cell_border_keeps_its_line_count_width_and_colour() {
     assert!(xml.contains(r#"<w:right w:val="nil"/>"#), "{xml}");
     // The model after a second read is the one before
     let (back, _) = ooxml::read(Cursor::new(&saved)).expect("not read again");
-    let cb = |d: &kumihan::Document| d.tables().next().unwrap().rows[0][0].borders;
+    let cb = |d: &typeset::Document| d.tables().next().unwrap().rows[0][0].borders;
     assert_eq!(cb(&doc), cb(&back));
 }
 
@@ -241,7 +241,7 @@ fn a_cell_border_with_no_colour_is_written_auto() {
     let xml = part(&save(&doc, &src), "word/document.xml").unwrap();
     assert!(xml.contains(r#"<w:bottom w:val="single" w:sz="8"/>"#), "{xml}");
     // A side made from the fields of the model has no pen to give, and says `auto`
-    if let Some(kumihan::Block::Table(t)) = doc.blocks.iter_mut().find(|b| matches!(b, kumihan::Block::Table(_))) {
+    if let Some(typeset::Block::Table(t)) = doc.blocks.iter_mut().find(|b| matches!(b, typeset::Block::Table(_))) {
         t.rows[0][0].borders.pens = [None; 6];
     }
     let xml = part(&save(&doc, &src), "word/document.xml").unwrap();
@@ -279,9 +279,9 @@ fn table_doc(tbl_pr: &str) -> (Vec<u8>, String) {
     (package(&parts), styles)
 }
 
-fn first_table(doc: &mut kumihan::Document) -> &mut kumihan::Table {
+fn first_table(doc: &mut typeset::Document) -> &mut typeset::Table {
     match &mut doc.blocks[0] {
-        kumihan::Block::Table(t) => t,
+        typeset::Block::Table(t) => t,
         _ => panic!("not a table"),
     }
 }
@@ -338,9 +338,9 @@ fn an_edited_border_of_a_table_that_took_the_style_s_is_written() {
 
 #[test]
 fn a_table_made_by_the_app_is_written_with_its_borders() {
-    let mut doc = kumihan::Document::default();
-    let cell = kumihan::Cellbox::default();
-    doc.blocks.push(kumihan::Block::Table(kumihan::Table { rows: vec![vec![cell]], ..Default::default() }));
+    let mut doc = typeset::Document::default();
+    let cell = typeset::Cellbox::default();
+    doc.blocks.push(typeset::Block::Table(typeset::Table { rows: vec![vec![cell]], ..Default::default() }));
     let mut out = Vec::new();
     ooxml::write(&doc, Cursor::new(&mut out)).unwrap();
     let xml = part(&out, "word/document.xml").unwrap();

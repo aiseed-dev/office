@@ -438,7 +438,7 @@ impl Writer {
             for p in self.doc.paragraphs() {
                 let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
                 for m in p.bookmarks.iter().filter(|m| m.start && m.is_bookmark()) {
-                    let pos = if m.place == kumihan::MarkPlace::After { at + len + 1 } else { at + m.off.min(len) };
+                    let pos = if m.place == typeset::MarkPlace::After { at + len + 1 } else { at + m.off.min(len) };
                     items.push((m.name.clone(), pos));
                 }
                 at += len + 1;
@@ -835,7 +835,7 @@ impl Writer {
                     .as_ref()
                     .and_then(|p| {
                         p.style_id.clone().or_else(|| {
-                            kumihan::theme::Theme::role_name(p.style).map(|s| s.to_string())
+                            typeset::theme::Theme::role_name(p.style).map(|s| s.to_string())
                         })
                     })
                     .unwrap_or_else(|| ui::t!("body").to_string());
@@ -930,9 +930,9 @@ impl Writer {
                 }
                 if let Some(a) = def.align {
                     w.push(match a {
-                        kumihan::Align::Left => ui::t!("left"),
-                        kumihan::Align::Center => ui::t!("centered"),
-                        kumihan::Align::Right => ui::t!("right"),
+                        typeset::Align::Left => ui::t!("left"),
+                        typeset::Align::Center => ui::t!("centered"),
+                        typeset::Align::Right => ui::t!("right"),
                         _ => ui::t!("justify"),
                     }.to_string());
                 }
@@ -975,14 +975,14 @@ impl Writer {
                         cx.listener(|t, _, _, cx| { t.toggle_style_flag("underline"); cx.notify() }))));
                 d = d.child(head(ui::t!("alignment")));
                 d = d.child(row()
-                    .child(flag("st-left", ui::t!("left").into(), def.align == Some(kumihan::Align::Left)).on_click(
-                        cx.listener(|t, _, _, cx| { t.set_style_align(kumihan::Align::Left); cx.notify() })))
-                    .child(flag("st-center", ui::t!("centered").into(), def.align == Some(kumihan::Align::Center)).on_click(
-                        cx.listener(|t, _, _, cx| { t.set_style_align(kumihan::Align::Center); cx.notify() })))
-                    .child(flag("st-right", ui::t!("right").into(), def.align == Some(kumihan::Align::Right)).on_click(
-                        cx.listener(|t, _, _, cx| { t.set_style_align(kumihan::Align::Right); cx.notify() })))
-                    .child(flag("st-justify", ui::t!("justify").into(), def.align == Some(kumihan::Align::Justify)).on_click(
-                        cx.listener(|t, _, _, cx| { t.set_style_align(kumihan::Align::Justify); cx.notify() }))));
+                    .child(flag("st-left", ui::t!("left").into(), def.align == Some(typeset::Align::Left)).on_click(
+                        cx.listener(|t, _, _, cx| { t.set_style_align(typeset::Align::Left); cx.notify() })))
+                    .child(flag("st-center", ui::t!("centered").into(), def.align == Some(typeset::Align::Center)).on_click(
+                        cx.listener(|t, _, _, cx| { t.set_style_align(typeset::Align::Center); cx.notify() })))
+                    .child(flag("st-right", ui::t!("right").into(), def.align == Some(typeset::Align::Right)).on_click(
+                        cx.listener(|t, _, _, cx| { t.set_style_align(typeset::Align::Right); cx.notify() })))
+                    .child(flag("st-justify", ui::t!("justify").into(), def.align == Some(typeset::Align::Justify)).on_click(
+                        cx.listener(|t, _, _, cx| { t.set_style_align(typeset::Align::Justify); cx.notify() }))));
                 d = d.child(row()
                     .child(btn(self, "st-ls-wider", ui::t!("line_spacing_wider").into()).on_click(
                         cx.listener(|t, _, _, cx| { t.tweak_style_line_spacing(1); cx.notify() })))
@@ -1486,8 +1486,8 @@ impl Writer {
                 // **画面の言語の字が組める書体だけ**(2026-08-26)。前は
                 // 日本語で決め打っていたので、韓国語の画面ではハングルの
                 // 出ない書体ばかりが並んでいました
-                let script = kumihan::font::script_of(ui::language());
-                kumihan::font::list()
+                let script = typeset::font::script_of(ui::language());
+                typeset::font::list()
                     .iter()
                     .filter(|f| f.covers(script) && f.regular)
                     .map(|f| f.name.clone())
@@ -1499,7 +1499,7 @@ impl Writer {
                 // 並びは共通の表+この文書の標準(テンプレートの大きさ。既定 10.5)。
                 // 前は writer 独自の12個で、+/−(共通の表を辿る)と食い違って
                 // いました — 一覧で 10.5 を選べるのに + を押すと 11 に飛びました
-                let std = self.doc.size_pt.unwrap_or(kumihan::DEFAULT_PT);
+                let std = self.doc.size_pt.unwrap_or(typeset::DEFAULT_PT);
                 ui::combo::sizes_with(Some(std))
                     .into_iter()
                     .map(|pt| (pt.to_string(), ui::combo::size_label(pt)))
@@ -1817,5 +1817,5 @@ fn font_draws_its_name(name: &str) -> bool {
     if !name.chars().any(|c| c.is_ascii_alphabetic()) {
         return true;
     }
-    kumihan::font::list().iter().find(|f| f.name == name).is_none_or(|f| f.latin)
+    typeset::font::list().iter().find(|f| f.name == name).is_none_or(|f| f.latin)
 }

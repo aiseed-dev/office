@@ -32,11 +32,11 @@ fn docx_sect(body: &str, sect: &str) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
-fn read(src: &[u8]) -> kumihan::Document {
+fn read(src: &[u8]) -> typeset::Document {
     ooxml::read(Cursor::new(src)).expect("not read").0
 }
 
-fn save(doc: &kumihan::Document, src: &[u8]) -> String {
+fn save(doc: &typeset::Document, src: &[u8]) -> String {
     let mut out = Vec::new();
     ooxml::write_with(doc, Some(Cursor::new(src)), Cursor::new(&mut out)).expect("not written");
     let mut z = zip::ZipArchive::new(Cursor::new(out)).unwrap();
@@ -45,9 +45,9 @@ fn save(doc: &kumihan::Document, src: &[u8]) -> String {
     s
 }
 
-fn table(doc: &kumihan::Document) -> &kumihan::Table {
+fn table(doc: &typeset::Document) -> &typeset::Table {
     doc.blocks.iter().find_map(|b| match b {
-        kumihan::Block::Table(t) => Some(t),
+        typeset::Block::Table(t) => Some(t),
         _ => None,
     }).expect("no table")
 }
@@ -62,7 +62,7 @@ fn tbl(tblpr: &str, rows: &str) -> String {
 
 /// Round trip: read the package, save it, read the result; returns the saved
 /// XML and the table read back
-fn round(body: &str) -> (String, kumihan::Document) {
+fn round(body: &str) -> (String, typeset::Document) {
     let src = docx(body);
     let doc = read(&src);
     let xml = save(&doc, &src);
@@ -131,10 +131,10 @@ fn hide_mark_and_text_direction_of_a_cell_are_written_in_order() {
         cell("d", ""));
     let (xml, again) = round(&tbl("", &rows));
     let c = &table(&again).rows[0];
-    assert_eq!(c[0].text_dir, Some(kumihan::TextDir::LrTb));
-    assert_eq!(c[1].text_dir, Some(kumihan::TextDir::TbRlV));
+    assert_eq!(c[0].text_dir, Some(typeset::TextDir::LrTb));
+    assert_eq!(c[1].text_dir, Some(typeset::TextDir::TbRlV));
     // Strict `rl` is Transitional `tbRl` (Part 4, 14.11.7); it is written in the Transitional name
-    assert_eq!(c[2].text_dir, Some(kumihan::TextDir::TbRl));
+    assert_eq!(c[2].text_dir, Some(typeset::TextDir::TbRl));
     assert_eq!(c[3].text_dir, None);
     assert!(c[0].hide_mark && c[1].hide_mark && !c[2].hide_mark && !c[3].hide_mark);
     // Vertical text is stacked top to bottom; a stated horizontal direction is not
@@ -170,11 +170,11 @@ fn a_pad_cell_that_got_text_is_written_as_a_cell() {
     let rows = format!(r#"<w:tr><w:trPr><w:gridAfter w:val="1"/></w:trPr>{}{}</w:tr>"#, cell("a", ""), cell("b", ""));
     let src = docx(&tbl("", &rows));
     let mut doc = read(&src);
-    if let kumihan::Block::Table(t) = &mut doc.blocks[0] {
+    if let typeset::Block::Table(t) = &mut doc.blocks[0] {
         let pad = t.rows[0].last_mut().unwrap();
         assert!(pad.row_pad.is_some());
-        pad.paragraphs.push(kumihan::Paragraph {
-            runs: vec![kumihan::Run { text: "typed".into(), size_pt: None, font: None, fmt: Default::default() }],
+        pad.paragraphs.push(typeset::Paragraph {
+            runs: vec![typeset::Run { text: "typed".into(), size_pt: None, font: None, fmt: Default::default() }],
             ..Default::default()
         });
     }

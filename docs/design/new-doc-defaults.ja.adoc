@@ -27,7 +27,7 @@
 . **言語が日本語のときは、テーマの書体を BIZ UD 系にする**
   (発注者 2026-08-26)。本文(minor)= BIZ UDPゴシック、
   見出し(major)も BIZ UD 系。他の言語のときは
-  `kumihan::font::set_default_language` の既定に従う —
+  `typeset::font::set_default_language` の既定に従う —
   「標準フォントは OS と言語で変える」(ui/src/lib.rs の決め)と1本の道
 . docProps に個人名を入れない(教師のファイルには作成者名が入っている —
   写さない)

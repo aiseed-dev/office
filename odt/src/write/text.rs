@@ -12,7 +12,7 @@
 use std::fmt::Write as _;
 use std::rc::Rc;
 
-use kumihan::{
+use typeset::{
     BorderPen, FootnoteRef, ListKind, ParaStyle, Paragraph, PenColor, Run, TabKind, TextDir, PAGES_MARK, PAGE_MARK,
 };
 
@@ -52,7 +52,7 @@ fn highlight(name: &str) -> Option<String> {
 
 /// The border of one side as `fo:border-*` says it
 fn pen_border(pen: &BorderPen, w_default: f32) -> Option<String> {
-    let name = *kumihan::BORDER_STYLES.get(pen.style as usize)?;
+    let name = *typeset::BORDER_STYLES.get(pen.style as usize)?;
     if matches!(name, "nil" | "none") {
         return Some("none".into());
     }
@@ -254,7 +254,7 @@ fn over(attrs: Attrs, base: &[(String, String)], reset: fn(&str) -> Option<(&'st
 }
 
 /// The attributes of the borders of a paragraph and the room inside them
-pub(crate) fn border_attrs(b: &kumihan::ParaBorder) -> Attrs {
+pub(crate) fn border_attrs(b: &typeset::ParaBorder) -> Attrs {
     let mut a: Attrs = Vec::new();
     if let Some(pens) = b.pens_to_write() {
         for (k, side) in ["top", "left", "bottom", "right"].iter().enumerate() {
@@ -275,7 +275,7 @@ pub(crate) fn border_attrs(b: &kumihan::ParaBorder) -> Attrs {
 }
 
 /// The `style:tab-stops` element of a list of tab stops (nothing for an empty list)
-pub(crate) fn tab_stops_xml(stops: &[kumihan::TabStop]) -> String {
+pub(crate) fn tab_stops_xml(stops: &[typeset::TabStop]) -> String {
     let mut tabs = String::new();
     if !stops.is_empty() {
         tabs.push_str("<style:tab-stops>");
@@ -314,7 +314,7 @@ impl W<'_> {
         let mut a: Attrs = Vec::new();
         let mut put = |k: &str, v: String| a.push((k.to_string(), v));
         // Alignment
-        if p.align_itta || p.align != kumihan::Align::Left {
+        if p.align_itta || p.align != typeset::Align::Left {
             put("fo:text-align", text_align(p.align).to_string());
         }
         // Indents
@@ -650,7 +650,7 @@ impl W<'_> {
             if matches!(c, ' ' | '\t' | '\n') {
                 continue;
             }
-            if kumihan::font::east_asian_slot(c, false) {
+            if typeset::font::east_asian_slot(c, false) {
                 asian = true;
             } else {
                 latin = true;
@@ -992,7 +992,7 @@ impl W<'_> {
             if runs.len() != 1 {
                 continue;
             }
-            let f = kumihan::FieldInstr::parse(&sp.instr);
+            let f = typeset::FieldInstr::parse(&sp.instr);
             let shown = p.text_between(sp.from, sp.to);
             match f.name.as_str() {
                 "DATE" | "TIME" => {
@@ -1004,7 +1004,7 @@ impl W<'_> {
                     let (key, pic2) = (format!("number|{time}|{pic}"), pic.to_string());
                     let style = self.raw_auto(key, "N", |name| crate::datefmt::style_of(name, &pic2, time).unwrap_or_default());
                     // A fixed date states its date; one that is not fixed states now
-                    let now = kumihan::FieldTime::now();
+                    let now = typeset::FieldTime::now();
                     let stamp = format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}", now.year, now.month, now.day, now.hour, now.minute, now.second);
                     let value = if sp.locked {
                         if time {
@@ -1047,7 +1047,7 @@ impl W<'_> {
     /// The element of a variable that is set (`SET`), a variable shown (`DOCVARIABLE`) or a user
     /// field shown (`DOCPROPERTY`), as the reader keeps them (see `Conv::variable`): the opening
     /// and the closing tag. `shown` is the text it shows; a setting that shows nothing is `None`
-    fn variable_tags(&mut self, f: &kumihan::FieldInstr, shown: Option<&str>) -> Option<(String, String)> {
+    fn variable_tags(&mut self, f: &typeset::FieldInstr, shown: Option<&str>) -> Option<(String, String)> {
         let name = f.args.first()?.clone();
         let kind = f.arg_of("t").unwrap_or("string").to_string();
         let style = match f.arg_of("@") {
@@ -1232,7 +1232,7 @@ impl W<'_> {
         // A variable that is set and shows nothing stands where it is set
         for sp in p.field_spans() {
             if sp.depth == 0 && (!sp.has_result || sp.from >= sp.to) {
-                let f = kumihan::FieldInstr::parse(&sp.instr);
+                let f = typeset::FieldInstr::parse(&sp.instr);
                 if f.name == "SET" {
                     if let Some((open, _)) = self.variable_tags(&f, None) {
                         ev.push((sp.from, format!("{}</text:variable-set>", open)));
@@ -1268,7 +1268,7 @@ impl W<'_> {
     /// is a `text:bookmark`; one that has only one of its marks is not written
     fn bookmark_events(&mut self, p: &Paragraph) -> Vec<(usize, String)> {
         let len = p.text_len();
-        let marks: Vec<&kumihan::BookmarkMark> = p.bookmarks.iter().filter(|m| m.is_bookmark() && self.bookmarks.contains_key(&m.id)).collect();
+        let marks: Vec<&typeset::BookmarkMark> = p.bookmarks.iter().filter(|m| m.is_bookmark() && self.bookmarks.contains_key(&m.id)).collect();
         let mut out = Vec::new();
         let mut i = 0;
         while i < marks.len() {

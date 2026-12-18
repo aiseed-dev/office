@@ -4,7 +4,7 @@ version = "0.0.1"
 edition.workspace = true
 license.workspace = true
 
-# sheet と kumihan(エンジンの層)だけ。「動いているアプリ」の都合
+# sheet と typeset(エンジンの層)だけ。「動いているアプリ」の都合
 # (undo の節目・状態行・画面)は Host trait の向こう側 — 実装が calc なら
 # 生きた表、pysheet ならファイル。gpui は絶対に入れない
 [features]
@@ -18,7 +18,7 @@ book = { path = "../book" }
 paper = { path = "../paper", features = ["raster"] }
 # 設定の置き場は pyrun が正本(2026-08-16)。依存ゼロの std だけの機構
 pyrun = { path = "../pyrun" }
-kumihan = { path = "../engine" }
+typeset = { path = "../engine" }
 # 署名の鍵(calc と writer が同じ鍵を使う)
 ed25519-dalek = { version = "2", default-features = false, features = ["std", "fast"] }
 # 鍵の種にする OS の乱数。**Windows に /dev/urandom は無い**(2026-08-17、

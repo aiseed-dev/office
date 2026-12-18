@@ -13,7 +13,7 @@ use gpui::{
     div, prelude::*, px, App, Bounds, Context, ElementInputHandler, Entity, EntityInputHandler,
     EventEmitter, FocusHandle, Focusable, Rgba, SharedString, Stateful, UTF16Selection, Window,
 };
-use kumihan::Editor;
+use typeset::Editor;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 

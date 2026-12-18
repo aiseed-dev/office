@@ -42,10 +42,10 @@ pub(crate) fn suushiki_no_kumi_kata() -> String {
 /// 数式の中の日本語をその書体で出すために渡す。
 /// 組めなければ**理由をそのまま**返す(黙って何も起きない、をしない)。
 pub(crate) fn kumu_suushiki(tex: &str, size_pt: f32, font: Option<&str>) -> Result<(Vec<u8>, f32, f32), String> {
-    let bytes = kumihan::font::for_document(font)
+    let bytes = typeset::font::for_document(font)
         .ok()
-        .and_then(|(f, _)| kumihan::font::load(f).ok());
-    let k = kumihan::math::kumu(tex, size_pt, bytes.as_deref())?;
+        .and_then(|(f, _)| typeset::font::load(f).ok());
+    let k = typeset::math::kumu(tex, size_pt, bytes.as_deref())?;
     Ok((k.png, k.w_mm, k.h_mm))
 }
 

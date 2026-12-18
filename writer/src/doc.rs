@@ -88,9 +88,9 @@ pub(crate) fn is_plain_ext(e: &str) -> bool {
 /// 改ページの印を足しながら**何度も組み直す**ので、その間 `self` の側は
 /// 書ける形でなければならない(2026-08-17)。
 pub(crate) struct Look {
-    pub pg: kumihan::PageSetup,
+    pub pg: typeset::PageSetup,
     pub vertical: bool,
-    pub group: kumihan::theme::Setting,
+    pub group: typeset::theme::Setting,
     pub view_w_px: f32,
     /// Lay out by the document's own sections, as the PDF does: page 1 on
     /// the first section's paper and pushed by its header, not `pg` (the
@@ -221,7 +221,7 @@ impl Writer {
             yosomono: Vec::new(),
             page_flat: None,
             page_src: None,
-            laid_page: kumihan::PageSetup::default(),
+            laid_page: typeset::PageSetup::default(),
             layout_gen: 0,
             pic_gen: 0,
             pic_ink: (0, 0),
@@ -239,7 +239,7 @@ impl Writer {
             wc_open: false,
             tbl_hover: (0, 0),
             font_bytes: std::sync::Arc::new(font_data().to_vec()),
-            pg: kumihan::PageSetup::default(),
+            pg: typeset::PageSetup::default(),
             btn_box: Default::default(),
             ui_dump_last: Default::default(),
             rp_drawn: Default::default(),
@@ -265,7 +265,7 @@ impl Writer {
             shown_src: None,
             style_new: None,
             style_ed: Editor::new(""),
-            tmpl: kumihan::theme::default_theme(),
+            tmpl: typeset::theme::default_theme(),
             tmpl_path: None, // 同梱の既定を着ている
             find_open: false,
             find_focus: false,
@@ -275,7 +275,7 @@ impl Writer {
             hf_edit: None,
             hf_ed: Editor::new(""),
             hf_page: 0,
-            hf_slot: (None, kumihan::HfPart::Default),
+            hf_slot: (None, typeset::HfPart::Default),
             pick_sel: 0,
             pick_kbd: false,
             find_replaced: None,
@@ -360,7 +360,7 @@ impl Writer {
             multipage: false,
             sd_open: false,
             sd_ed: Editor::new(""),
-            sd_kind: kumihan::SdtKind::Text,
+            sd_kind: typeset::SdtKind::Text,
             sd_naming: false,
             quit_ask: false,
             fmt_ask: None,
@@ -425,7 +425,7 @@ impl Writer {
             header_lines: Vec::new(),
             hf_kinds: Vec::new(),
             footer_lines: Vec::new(),
-            font_name: kumihan::font::for_document(None)
+            font_name: typeset::font::for_document(None)
                 .map(|(f, _)| SharedString::from(f.name.clone()))
                 .unwrap_or_else(|_| "sans-serif".into()),
             proof: Vec::new(),
@@ -443,7 +443,7 @@ impl Writer {
                 // ことになります。最初から分けて書けば、その作業が要りません。
                 // 受け取った docx は今までどおり開けます。
                 w.native = true;
-                w.tmpl = kumihan::theme::default_theme();
+                w.tmpl = typeset::theme::default_theme();
                 w.set_doc(Document::plain(
                     "ここに打てます。日本語入力(IME)もそのまま使えます。\n\
                      Ctrl+S で保存、Ctrl+O で開く。書式は名前を付けて使います。",
@@ -495,11 +495,11 @@ impl Writer {
             Target::Body => self.doc.set_body_text(self.ed.text()),
             Target::Cell { table, row, col } => {
                 let text = self.ed.text().to_string();
-                if let Some(kumihan::Block::Table(tb)) = self
+                if let Some(typeset::Block::Table(tb)) = self
                     .doc
                     .blocks
                     .iter_mut()
-                    .filter(|b| matches!(b, kumihan::Block::Table(_)))
+                    .filter(|b| matches!(b, typeset::Block::Table(_)))
                     .nth(table)
                 {
                     if let Some(cell) = tb.rows.get_mut(row).and_then(|r| r.get_mut(col)) {
@@ -557,10 +557,10 @@ impl Writer {
     }
 
     /// 表の中の空のセル1つ(行や列を足すときの中身)
-    fn empty_cell() -> kumihan::Cellbox {
-        kumihan::Cellbox {
-            paragraphs: vec![kumihan::Paragraph {
-                runs: vec![kumihan::Run {
+    fn empty_cell() -> typeset::Cellbox {
+        typeset::Cellbox {
+            paragraphs: vec![typeset::Paragraph {
+                runs: vec![typeset::Run {
                     text: String::new(),
                     size_pt: None,
                     font: None,
@@ -712,12 +712,12 @@ impl Writer {
     }
 
     /// 表を番号で引く(本文の流れの中の何番目の表か)
-    pub(crate) fn table_mut(&mut self, i: usize) -> Option<&mut kumihan::Table> {
+    pub(crate) fn table_mut(&mut self, i: usize) -> Option<&mut typeset::Table> {
         self.doc
             .blocks
             .iter_mut()
             .filter_map(|b| match b {
-                kumihan::Block::Table(t) => Some(t),
+                typeset::Block::Table(t) => Some(t),
                 _ => None,
             })
             .nth(i)
@@ -754,9 +754,9 @@ impl Writer {
     }
 
     /// The paper of each page, for the fold that stacks the pages.
-    fn fold_papers(&self) -> Vec<kumihan::PageSetup> {
+    fn fold_papers(&self) -> Vec<typeset::PageSetup> {
         self.page_papers.iter()
-            .map(|q| kumihan::PageSetup {
+            .map(|q| typeset::PageSetup {
                 w_mm: q.width_mm, h_mm: q.height_mm,
                 left_mm: q.margin_mm, right_mm: q.margin_mm,
                 top_mm: self.pg.top_mm, bottom_mm: self.pg.bottom_mm,
@@ -831,7 +831,7 @@ impl Writer {
         let papers = self.fold_papers();
         let page_now = old.iter().rposition(|t| self.scroll_mm >= *t - 0.01).unwrap_or(0);
         let inner = self.scroll_mm - old[page_now];
-        let new = kumihan::fold_print(&mut self.page, &papers, &old, &starts, want);
+        let new = typeset::fold_print(&mut self.page, &papers, &old, &starts, want);
         self.scroll_mm = new.get(page_now).copied().unwrap_or(0.0) + inner;
         self.page_tops = new;
         self.fold_gap_mm = want;
@@ -860,10 +860,10 @@ impl Writer {
         // 着せないのは前からの決め)。PDF と PNG も同じ関数を通るので、画面だけが
         // 素通しで行が重なる(2026-09-08 の朝の不具合)はもう起きない
         let default_theme;
-        let theme: &kumihan::theme::Theme = if self.native {
+        let theme: &typeset::theme::Theme = if self.native {
             &self.tmpl
         } else {
-            default_theme = kumihan::theme::default_theme();
+            default_theme = typeset::theme::default_theme();
             &default_theme
         };
         let mut composed = paper::compose_doc(&self.doc, Some(theme));
@@ -871,7 +871,7 @@ impl Writer {
         // `項目:: 値` as it is, so cells do not leak into the body when you save.
         // Items with no match and cells left empty are taken here for the status bar.
         self.form_notes = if self.native {
-            kumihan::theme::apply_forms(&mut composed, &self.tmpl)
+            typeset::theme::apply_forms(&mut composed, &self.tmpl)
         } else {
             Vec::new()
         };
@@ -882,13 +882,13 @@ impl Writer {
             ops::table::fill_with(&mut composed, ui::calc_iter_setting());
         }
         // run の書体を、この機械にある名前に解決する(画面はその名前で描き、
-        // PDF はその名前の書体を埋める — 決め方は kumihan::font の1か所)
+        // PDF はその名前の書体を埋める — 決め方は typeset::font の1か所)
         // The text of an .adoc is shown in a fixed-width face, flowing to
         // the width of its pane (src/code.rs). Only the laid-out copy
         // carries the face; the file keeps its characters
         if self.code.is_some() {
             for b in &mut composed.blocks {
-                if let kumihan::Block::Para(para) = b {
+                if let typeset::Block::Para(para) = b {
                     para.align = Default::default();
                     for r in &mut para.runs {
                         r.font = Some(MONO.into());
@@ -919,7 +919,7 @@ impl Writer {
         self.dress_hf = (deco.header.clone(), deco.footer.clone());
         // The styles the header and the footer are laid out against, the
         // same ones the paper side passes (see `hf_moto`)
-        self.hf_moto = kumihan::Document {
+        self.hf_moto = typeset::Document {
             size_pt: deco.size_pt,
             styles: deco.styles.clone(),
             styles_new: deco.styles_new.clone(),
@@ -1010,9 +1010,9 @@ impl Writer {
     /// How the screen lays the document out: the template's way for an
     /// .adoc on its pages, one flowing column for an .adoc's text, and
     /// pages for everything else
-    pub(crate) fn setting(&self) -> kumihan::theme::Setting {
+    pub(crate) fn setting(&self) -> typeset::theme::Setting {
         if self.code.is_some() {
-            kumihan::theme::Setting { fluid: true, br: kumihan::theme::Break::None, keep: false }
+            typeset::theme::Setting { fluid: true, br: typeset::theme::Break::None, keep: false }
         } else if self.native {
             self.tmpl.setting
         } else {
@@ -1033,10 +1033,10 @@ impl Writer {
         let mut want: Vec<(String, Vec<u8>)> = Vec::new();
         let names = run_fonts
             .iter()
-            .map(|(n, _)| kumihan::font::plain_name(n).to_string())
+            .map(|(n, _)| typeset::font::plain_name(n).to_string())
             .chain(std::iter::once(self.font_name.to_string()));
         for name in names {
-            let faces = kumihan::font::faces(&name);
+            let faces = typeset::font::faces(&name);
             if faces.is_empty() {
                 // The family is not on this machine under that name. Keep the
                 // bytes the layout handed back, as before
@@ -1052,7 +1052,7 @@ impl Writer {
                 if self.fonts_added.contains(&key) || want.iter().any(|(k, _)| *k == key) {
                     continue;
                 }
-                if let Ok(b) = kumihan::font::load(f) {
+                if let Ok(b) = typeset::font::load(f) {
                     want.push((key, b));
                 }
             }
@@ -1265,7 +1265,7 @@ impl Writer {
             return;
         }
         let (page, y) = self.page_of_roll(y_roll);
-        self.ink_cur = Some(kumihan::Stroke {
+        self.ink_cur = Some(typeset::Stroke {
             page,
             highlighter: tool == 1,
             points: vec![(x, y)],
@@ -1307,7 +1307,7 @@ impl Writer {
     /// 消しゴム。なぞった近く(3mm)に点を持つ筆を丸ごと消す。
     pub(crate) fn ink_erase(&mut self, x: f32, y_roll: f32) {
         let (page, y) = self.page_of_roll(y_roll);
-        let near = |st: &kumihan::Stroke| {
+        let near = |st: &typeset::Stroke| {
             st.page == page
                 && st.points.iter().any(|(sx, sy)| (sx - x).abs() < 3.0 && (sy - y).abs() < 3.0)
         };
@@ -1371,7 +1371,7 @@ impl Writer {
             .blocks
             .iter()
             .enumerate()
-            .filter(|(_, b)| matches!(b, kumihan::Block::Para(_)))
+            .filter(|(_, b)| matches!(b, typeset::Block::Para(_)))
             .map(|(i, _)| i)
             .collect();
         (page_para, para_block_idx)
@@ -1381,14 +1381,14 @@ impl Writer {
     /// フッター・透かし・ページの色・縦書き)を写しに入れます。段落の書式は
     /// 入れません — そちらは `styles.xml` が持ちます
     /// (`ooxml::write_with_theme` と対になっています)。
-    pub(crate) fn doc_for_save(&self, tmpl: Option<&kumihan::theme::Theme>) -> Document {
+    pub(crate) fn doc_for_save(&self, tmpl: Option<&typeset::theme::Theme>) -> Document {
         // Also while a mode that only shows the document is on: the file is the
         // real document
         let mut doc = self.real_doc().clone();
         if let Some(th) = tmpl {
-            kumihan::theme::compose_page(&mut doc, th);
+            typeset::theme::compose_page(&mut doc, th);
             // **様式(セル)は docx にも出します。** 画面と同じ表になります
-            kumihan::theme::apply_forms(&mut doc, th);
+            typeset::theme::apply_forms(&mut doc, th);
         }
         // A docx keeps the result a field has until the user updates it (F9 or
         // "Update field", as in Euro-Office): saving does not work a
@@ -1432,7 +1432,7 @@ impl Writer {
         for (i, st) in ink.iter().enumerate() {
             let pi = page_para.get(&st.page).copied().unwrap_or(0);
             let Some(bi) = para_block_idx.get(pi).copied() else { continue };
-            if let Some(kumihan::Block::Para(p)) = doc.blocks.get_mut(bi) {
+            if let Some(typeset::Block::Para(p)) = doc.blocks.get_mut(bi) {
                 p.anchors.push(ooxml::ink_anchor_run(st, 9001 + i));
             }
         }
@@ -1464,7 +1464,7 @@ impl Writer {
         // pages' own are set when the parts are taller (`paper::doc_laid`). `self.pg` holds
         // the margins of the file alone, so the body of the even pages stood under the header
         // of the even pages in the spread (2026-11-04)
-        let pushed = kumihan::PageSetup {
+        let pushed = typeset::PageSetup {
             top_mm: self.laid_page.top_mm,
             bottom_mm: self.laid_page.bottom_mm,
             first_top_mm: self.laid_page.first_top_mm,
@@ -1476,7 +1476,7 @@ impl Writer {
         let pn = paper::paginate_full(&self.page, paper::Paper::from_page(&pushed));
         // **頁ごとのヘッダー・フッターは、紙と同じ関数から受け取ります。**
         // 折る前の紙面で引きます(折った後は頁の数え方が変わるため)
-        let hf: Vec<(Vec<kumihan::Line>, Vec<kumihan::Line>)> = {
+        let hf: Vec<(Vec<typeset::Line>, Vec<typeset::Line>)> = {
             let kazu = pn.offsets.len().max(1);
             match paper::doc_hf_pairs(&self.hf_moto, &self.font_bytes, &self.page, self.pg) {
                 Ok(f) => (1..=kazu).map(f).collect(),
@@ -1497,7 +1497,7 @@ impl Writer {
             let offs = self.page_offsets.clone();
             let sts = self.page_starts.clone();
             let papers = self.fold_papers();
-            kumihan::fold_print(&mut self.page, &papers, &offs, &sts, self.fold_gap_mm)
+            typeset::fold_print(&mut self.page, &papers, &offs, &sts, self.fold_gap_mm)
         } else {
             vec![0.0]
         };
@@ -1511,7 +1511,7 @@ impl Writer {
         if self.multipage && !self.page.vertical {
             let offs = self.page_offsets.clone();
             let sts = self.page_starts.clone();
-            let corners = kumihan::fold_pages(&mut self.page, &self.pg, &offs, &sts, 2, self.fold_gap_mm);
+            let corners = typeset::fold_pages(&mut self.page, &self.pg, &offs, &sts, 2, self.fold_gap_mm);
             self.page_tops = corners.iter().map(|c| c.1).collect();
             self.page_lefts = corners.iter().map(|c| c.0).collect();
         }
@@ -1568,7 +1568,7 @@ impl Writer {
             self.status = ui::tf!("contains_table_version_cant", which).into();
             return;
         }
-        let text = kumihan::paras_text(&hf.paragraphs);
+        let text = typeset::paras_text(&hf.paragraphs);
         self.find_open = false;
         self.hf_edit = Some(footer);
         self.hf_slot = slot;
@@ -1583,7 +1583,7 @@ impl Writer {
     /// Say in the status bar which header or footer is being edited: the label of the page that
     /// holds the caret, and "shared by all pages" only when the document has one part for all
     pub(crate) fn hf_status(&mut self, footer: bool) {
-        let shared = self.hf_kinds.iter().all(|k| k.part == kumihan::HfPart::Default && k.even.is_none() && k.section.is_none());
+        let shared = self.hf_kinds.iter().all(|k| k.part == typeset::HfPart::Default && k.even.is_none() && k.section.is_none());
         if shared {
             let which = if footer { ui::t!("footer") } else { ui::t!("header") };
             self.status = ui::tf!("editing_shared_all_pages", which).into();
@@ -1672,7 +1672,7 @@ impl Writer {
         let kind = self.hf_kinds.get(k).copied().unwrap_or_default();
         if (kind.key, kind.part) != self.hf_slot {
             self.hf_slot = (kind.key, kind.part);
-            let text = kumihan::paras_text(&self.doc.hf_part_mut(kind.key, kind.part, footer).paragraphs);
+            let text = typeset::paras_text(&self.doc.hf_part_mut(kind.key, kind.part, footer).paragraphs);
             self.hf_ed = Editor::new(&text);
         }
         self.hf_page = k;
@@ -1735,9 +1735,9 @@ impl Writer {
         // 欧文の書体だと、名前どおりに取った書体に日本語の字が無く、字の幅を
         // 半分ほどに測って行が右へはみ出していました(PDF は前から
         // `for_text` で組める書体に換えていました)
-        match kumihan::font::for_text(wanted.as_deref(), self.doc.chars()) {
+        match typeset::font::for_text(wanted.as_deref(), self.doc.chars()) {
             Ok((fam, exact)) => {
-                if let Ok(b) = kumihan::font::load(fam) {
+                if let Ok(b) = typeset::font::load(fam) {
                     self.font_bytes = std::sync::Arc::new(b);
                     self.font_name = SharedString::from(fam.name.clone());
                 }
@@ -2014,7 +2014,7 @@ impl Writer {
         self.encrypt_pw = None;
         self.notes = Vec::new();
         self.target = Target::Body;
-        self.pg = kumihan::PageSetup::default();
+        self.pg = typeset::PageSetup::default();
         self.code = None;
         self.view_only = false;
         self.set_doc(Document::plain(""));
@@ -2187,7 +2187,7 @@ impl Writer {
         match crate::py::kumu_suushiki(&tex, size, self.doc.font.as_deref()) {
             Ok((bytes, w_mm, h_mm)) => {
                 self.checkpoint(false);
-                let im = kumihan::InlineImage { shape: None,
+                let im = typeset::InlineImage { shape: None,
                     bytes: std::sync::Arc::new(bytes),
                     w_mm,
                     h_mm,
@@ -2593,7 +2593,7 @@ impl Writer {
                 t.into_owned()
             }
         };
-        let (doc, notes, forms, links) = kumihan::html::parse_full(&text);
+        let (doc, notes, forms, links) = typeset::html::parse_full(&text);
         self.html_forms = forms;
         self.html_links = links;
         self.fm_field = None;
@@ -2607,7 +2607,7 @@ impl Writer {
         self.release_lock();
         self.locked_by = None;
         self.notes = notes.into_iter().map(SharedString::from).collect();
-        self.pg = kumihan::PageSetup::default();
+        self.pg = typeset::PageSetup::default();
         self.set_doc(doc);
         self.adopt_font();
         self.relayout_keep();
@@ -2643,7 +2643,7 @@ impl Writer {
     /// The names of the named fill-in fields of the document (no repeats, in order of appearance).
     pub(crate) fn sdt_names(&self) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
-        let mut push = |sd: &kumihan::Sdt| {
+        let mut push = |sd: &typeset::Sdt| {
             if !sd.tag.is_empty() && sd.tag != sd.kind.as_tag() && !out.contains(&sd.tag)
             {
                 out.push(sd.tag.clone());
@@ -2738,8 +2738,8 @@ impl Writer {
 
     /// 記入欄(コンテンツコントロール)を挿す。選択があればそれを欄にし、
     /// 無ければ空欄の字を置いて欄にする。**中は普通に打てる**(欄は保たれる)
-    pub(crate) fn insert_sdt(&mut self, kind: kumihan::SdtKind, items: Vec<String>) {
-        use kumihan::SdtKind as K;
+    pub(crate) fn insert_sdt(&mut self, kind: typeset::SdtKind, items: Vec<String>) {
+        use typeset::SdtKind as K;
         self.switch_target(Target::Body);
         let sel = self.ed.selection();
         // 欄の初期の中身(選択があればその字)
@@ -2770,7 +2770,7 @@ impl Writer {
         let tag = kind.as_tag().to_string();
         self.doc.set_body_text(self.ed.text());
         self.doc.apply_char_format(range.clone(), move |f| {
-            f.sdt = Some(Box::new(kumihan::Sdt {
+            f.sdt = Some(Box::new(typeset::Sdt {
                 kind,
                 alias: alias.clone(),
                 tag: tag.clone(),
@@ -2785,7 +2785,7 @@ impl Writer {
     }
 
     /// いる場所の記入欄(あれば)
-    pub(crate) fn sdt_at(&self) -> Option<kumihan::Sdt> {
+    pub(crate) fn sdt_at(&self) -> Option<typeset::Sdt> {
         self.doc
             .char_format_at(self.ed.selection())
             .sdt
@@ -2890,7 +2890,7 @@ impl Writer {
         let mut at = 0usize;
         for p in self.doc.paragraphs() {
             let text: String = p.runs.iter().map(|r| r.text.as_str()).collect();
-            if let kumihan::ParaStyle::Heading(n) = p.style {
+            if let typeset::ParaStyle::Heading(n) = p.style {
                 out.push((n, text.clone(), at));
             }
             at += text.len() + 1;
@@ -3005,7 +3005,7 @@ impl Writer {
         // 書体は run に持たせる — 保存は素の文字なので、この書式は
         // 画面と PDF にだけ効き、ファイルには残らない
         for b in &mut doc.blocks {
-            if let kumihan::Block::Para(para) = b {
+            if let typeset::Block::Para(para) = b {
                 for r in &mut para.runs {
                     r.font = Some(MONO.into());
                     r.size_pt = Some(10.0);
@@ -3014,7 +3014,7 @@ impl Writer {
         }
         // 紙は横向き(A4 を寝かせる)。長い行が折り返しにくい。
         // 余白も詰める — コードは端まで使う
-        self.pg = kumihan::PageSetup {
+        self.pg = typeset::PageSetup {
             w_mm: 297.0, h_mm: 210.0,
             left_mm: 12.0, right_mm: 12.0, top_mm: 12.0, bottom_mm: 12.0,
             columns: 1, line_pitch_pt: 0.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None };
@@ -3058,7 +3058,7 @@ impl Writer {
         }
         // **1つのファイルに文書が何枚も入っていることがあります**
         // (同時に送る請求書の原稿など。2026-08-19)。`= 題` で切れています
-        let (mut docs_of, ledger) = match kumihan::adoc::parse_many_full(&text) {
+        let (mut docs_of, ledger) = match typeset::adoc::parse_many_full(&text) {
             Ok(d) => d,
             Err(e) => {
                 // **読めない所は言う。** 黙って本文に化けさせない
@@ -3095,7 +3095,7 @@ impl Writer {
         self.set_doc(doc);
         // 2枚目からは控えへ。0 番は置き場(いま `doc` にあります)
         if n_sheets > 1 {
-            docs_of[0] = kumihan::Document::default();
+            docs_of[0] = typeset::Document::default();
             self.docs = std::mem::take(&mut docs_of);
         } else {
             self.docs.clear();
@@ -3152,7 +3152,7 @@ impl Writer {
     /// With the setting "web" the pictures named by `http://` or `https://` addresses are left
     /// waiting and a job is noted in `web_job`; [`Writer::web_start`] fetches them in the
     /// background after the document is on the screen, so opening never waits for the network.
-    fn load_text_pictures(&mut self, doc: &mut kumihan::Document, p: &std::path::Path) {
+    fn load_text_pictures(&mut self, doc: &mut typeset::Document, p: &std::path::Path) {
         // Another window may have changed the setting since this one read it
         if !cfg!(test) {
             self.image_from = ui::image_from();
@@ -3164,14 +3164,14 @@ impl Writer {
             refused.set(refused.get() + n);
             png
         });
-        for n in kumihan::adoc::load_images(doc, &dir, self.pg.measure_mm(), Some(&svg), self.image_from) {
+        for n in typeset::adoc::load_images(doc, &dir, self.pg.measure_mm(), Some(&svg), self.image_from) {
             self.notes.push(SharedString::from(n));
         }
         if refused.get() > 0 {
             self.notes.push(ui::t!("svg_external_refused").into());
         }
-        if self.image_from == kumihan::adoc::ImageFrom::Web {
-            let urls = kumihan::adoc::pending_web_urls(doc);
+        if self.image_from == typeset::adoc::ImageFrom::Web {
+            let urls = typeset::adoc::pending_web_urls(doc);
             if !urls.is_empty() {
                 // The number of the file is not known yet: the caller puts it in place
                 // (`web_job_stamp`) when it counts the file as opened
@@ -3226,9 +3226,9 @@ impl Writer {
         // The text being edited goes into the document first, so the fill and the next layout
         // work on the same paragraphs
         self.flush_target();
-        let notes = kumihan::adoc::fill_web_images(&mut self.doc, got, measure, Some(&svg));
+        let notes = typeset::adoc::fill_web_images(&mut self.doc, got, measure, Some(&svg));
         for s in self.undo_stack.iter_mut().chain(self.redo_stack.iter_mut()) {
-            kumihan::adoc::fill_web_images(&mut s.doc, got, measure, Some(&svg));
+            typeset::adoc::fill_web_images(&mut s.doc, got, measure, Some(&svg));
         }
         for n in notes {
             self.notes.push(SharedString::from(n));
@@ -3244,7 +3244,7 @@ impl Writer {
     /// none of its own. Saving writes Markdown again (`save_md`).
     pub(crate) fn open_md(&mut self, p: &std::path::Path, bytes: &[u8]) {
         let text = String::from_utf8_lossy(bytes).replace("\r\n", "\n");
-        let mut doc = kumihan::md::read(&text);
+        let mut doc = typeset::md::read(&text);
         self.target = Target::Body;
         self.hf_edit = None;
         self.track = false;
@@ -3280,7 +3280,7 @@ impl Writer {
     /// 組むのはエンジン(typst)です。**画面に出すためだけ**なので、
     /// 文書が汚れた印は立てません — 保存で本文に入るのは原文の側です。
     pub(crate) fn render_formulas(&mut self) -> usize {
-        let size = self.doc.size_pt.unwrap_or(kumihan::DEFAULT_PT);
+        let size = self.doc.size_pt.unwrap_or(typeset::DEFAULT_PT);
         let mut cannot_typeset = 0usize;
         let mut laid_out = false;
         let font = self.doc.font.clone();
@@ -3316,11 +3316,11 @@ impl Writer {
     /// The standard of this machine (`~/.config/aiseed-office/書式/標準.toml`) if there is one,
     /// else the built-in default. The name is returned too: saying "the built-in default" in
     /// the status line while a standard the person chose is in effect would be a lie.
-    fn std_template() -> (kumihan::theme::Theme, String) {
-        if kumihan::theme::find_standard(&ui::settings::dir()).is_some() {
+    fn std_template() -> (typeset::theme::Theme, String) {
+        if typeset::theme::find_standard(&ui::settings::dir()).is_some() {
             (Self::user_theme(), ui::t!("computers_defaults").to_string())
         } else {
-            (kumihan::theme::default_theme(), ui::t!("built_default").to_string())
+            (typeset::theme::default_theme(), ui::t!("built_default").to_string())
         }
     }
 
@@ -3334,12 +3334,12 @@ impl Writer {
         // too: the folder the template is in (`書式/` of it), after the working folder
         let beside_template = || {
             let d = self.shown_src.as_deref().filter(|_| self.path.is_none())?.parent()?;
-            kumihan::theme::find_in_folder(d, name, None)
+            typeset::theme::find_in_folder(d, name, None)
         };
         dir
-            .and_then(|d| kumihan::theme::find_in_folder(d, name, None))
+            .and_then(|d| typeset::theme::find_in_folder(d, name, None))
             .or_else(beside_template)
-            .or_else(|| name.and_then(|n| kumihan::theme::find_shared(&config, n, None)))
+            .or_else(|| name.and_then(|n| typeset::theme::find_shared(&config, n, None)))
     }
 
     /// Finds and reads the format of a document. Returns (the format, where it was read from,
@@ -3363,14 +3363,14 @@ impl Writer {
         &self,
         name: Option<&str>,
         doc_path: &std::path::Path,
-    ) -> (kumihan::theme::Theme, Option<PathBuf>, String) {
+    ) -> (typeset::theme::Theme, Option<PathBuf>, String) {
         let dir = doc_path.parent();
         let found = self.find_format(name, doc_path);
         if let Some(at) = found {
             if let Ok(src) = std::fs::read_to_string(&at) {
-                return match kumihan::theme::parse(&src) {
+                return match typeset::theme::parse(&src) {
                     Ok(th) => (
-                        kumihan::theme::merge(th.for_current_language(), Self::user_theme()),
+                        typeset::theme::merge(th.for_current_language(), Self::user_theme()),
                         Some(at.clone()),
                         at.display().to_string(),
                     ),
@@ -3433,7 +3433,7 @@ impl Writer {
     /// file has, also when this machine draws it in a stand-in), else the face the layout measures
     /// with
     pub(crate) fn font_now(&self) -> String {
-        let named = |f: String| Some(kumihan::font::plain_name(&f).to_string()).filter(|f| !f.is_empty());
+        let named = |f: String| Some(typeset::font::plain_name(&f).to_string()).filter(|f| !f.is_empty());
         let sel = self.ed.selection();
         // A run that names its face wins
         if let Some(f) = self.doc.font_at(sel.clone()).and_then(named) {
@@ -3447,7 +3447,7 @@ impl Writer {
         let c = text.get(..at).and_then(|t| t.chars().next_back()).filter(|c| *c != '\n')
             .or_else(|| text.get(at..).and_then(|t| t.chars().next()));
         let style = self.doc.para_at(sel).and_then(|p| p.style_id.clone());
-        let face = if c.is_some_and(|c| !kumihan::font::east_asian_slot(c, false)) {
+        let face = if c.is_some_and(|c| !typeset::font::east_asian_slot(c, false)) {
             self.doc.style_font_latin(style.as_deref()).or_else(|| self.doc.font_latin.clone())
         } else {
             self.doc.style_font(style.as_deref()).or_else(|| self.doc.font.clone())
@@ -3472,8 +3472,8 @@ impl Writer {
         from_style.unwrap_or_else(|| self.base_pt())
     }
 
-    pub(crate) fn user_theme() -> kumihan::theme::Theme {
-        kumihan::theme::user_theme(&ui::settings::dir())
+    pub(crate) fn user_theme() -> typeset::theme::Theme {
+        typeset::theme::user_theme(&ui::settings::dir())
     }
 
     /// **Sets the standard font of this machine.**
@@ -3489,13 +3489,13 @@ impl Writer {
     /// moved to the new place by this write.
     pub(crate) fn set_user_font(&mut self, font_of: &str) {
         let store_dir = ui::settings::dir();
-        let at = kumihan::theme::standard_file(&store_dir);
-        let from = kumihan::theme::find_standard(&store_dir)
+        let at = typeset::theme::standard_file(&store_dir);
+        let from = typeset::theme::find_standard(&store_dir)
             .and_then(|p| std::fs::read_to_string(p).ok())
             .unwrap_or_default();
         let section = format!("文書.{}", ui::language());
-        let fresh = kumihan::theme::put(&from, &section, "書体", &format!("\"{font_of}\""));
-        if let Err(e) = std::fs::create_dir_all(store_dir.join(kumihan::theme::FORMAT_DIR))
+        let fresh = typeset::theme::put(&from, &section, "書体", &format!("\"{font_of}\""));
+        if let Err(e) = std::fs::create_dir_all(store_dir.join(typeset::theme::FORMAT_DIR))
             .and_then(|_| std::fs::write(&at, fresh))
         {
             self.status = ui::tf!("cant_write", e).into();
@@ -3529,7 +3529,7 @@ impl Writer {
         .into();
     }
 
-    pub(crate) fn template_for(&self, purpose_of: &str) -> (kumihan::theme::Theme, Option<String>) {
+    pub(crate) fn template_for(&self, purpose_of: &str) -> (typeset::theme::Theme, Option<String>) {
         let now = || (self.tmpl.clone(), None);
         if !self.native {
             // 互換の文書(docx)には型紙がない。既定で出す
@@ -3550,17 +3550,17 @@ impl Writer {
         // document without a name `書式/標準-印刷.toml`, or the old `テンプレート-印刷.toml`),
         // in the folder, then in the shared folder
         let name = self.doc.format_name();
-        let Some(at) = kumihan::theme::find_in_folder(&dir, name, Some(purpose_of)).or_else(|| {
-            name.and_then(|n| kumihan::theme::find_shared(&ui::settings::dir(), n, Some(purpose_of)))
+        let Some(at) = typeset::theme::find_in_folder(&dir, name, Some(purpose_of)).or_else(|| {
+            name.and_then(|n| typeset::theme::find_shared(&ui::settings::dir(), n, Some(purpose_of)))
         }) else {
             return now();
         };
         let Ok(src) = std::fs::read_to_string(&at) else { return now() };
-        match kumihan::theme::parse(&src) {
+        match typeset::theme::parse(&src) {
             // **The standard of this machine is laid under it.** What the format does not say
             // is filled in by the format the person always uses
             Ok(th) => (
-                kumihan::theme::merge(th.for_current_language(), Self::user_theme()),
+                typeset::theme::merge(th.for_current_language(), Self::user_theme()),
                 Some(at.display().to_string()),
             ),
             // **A broken one does not fall back silently.** The caller says which was used
@@ -3576,7 +3576,7 @@ impl Writer {
     /// 目次が「3ページ」と言うのに紙の3ページに無い、が起きないためです。
     ///
     /// 返りは(紙面, 用紙, 使ったファイル)。
-    pub(crate) fn print_layout(&self) -> Option<(Page, kumihan::PageSetup, String)> {
+    pub(crate) fn print_layout(&self) -> Option<(Page, typeset::PageSetup, String)> {
         // The purpose is part of the file name (`標準-印刷.toml`). It is a value of the
         // document's format, so it stays Japanese
         let (th, used) = self.template_for("印刷");
@@ -3612,25 +3612,25 @@ impl Writer {
             // The folder the worn format came from (a file in `書式/` belongs to the folder
             // above it)
             let from = self.tmpl_path.as_deref().and_then(|p| p.parent()).map(|d| {
-                if d.file_name().is_some_and(|f| f == kumihan::theme::FORMAT_DIR) {
+                if d.file_name().is_some_and(|f| f == typeset::theme::FORMAT_DIR) {
                     d.parent().unwrap_or(d)
                 } else {
                     d
                 }
             });
-            match kumihan::theme::put_copy(dir, n, &ui::settings::dir(), from) {
+            match typeset::theme::put_copy(dir, n, &ui::settings::dir(), from) {
                 Ok(made) => copied = made.into_iter().next(),
                 Err(e) => {
                     self.notes.push(SharedString::from(ui::tf!("cant_write_template", e).to_string()));
                 }
             }
         }
-        let at = kumihan::theme::find_in_folder(dir, name.as_deref(), None)?;
+        let at = typeset::theme::find_in_folder(dir, name.as_deref(), None)?;
         if self.tmpl_path.as_deref() == Some(at.as_path()) {
             return None; // already worn
         }
-        let th = kumihan::theme::read_theme(&at)?;
-        self.tmpl = kumihan::theme::merge(th.for_current_language(), Self::user_theme());
+        let th = typeset::theme::read_theme(&at)?;
+        self.tmpl = typeset::theme::merge(th.for_current_language(), Self::user_theme());
         self.tmpl_path = Some(at.clone());
         self.pg = self.tmpl.page.unwrap_or(self.pg);
         self.relayout_keep();
@@ -3760,7 +3760,7 @@ impl Writer {
             scroll_mm: self.scroll_mm,
             native: self.native,
             odt_source: self.odt_source,
-            tmpl: std::mem::replace(&mut self.tmpl, kumihan::theme::default_theme()),
+            tmpl: std::mem::replace(&mut self.tmpl, typeset::theme::default_theme()),
             tmpl_path: self.tmpl_path.take(),
             notes: std::mem::take(&mut self.notes),
             code: self.code.take(),
@@ -4098,7 +4098,7 @@ impl Writer {
         self.switch_target(Target::Body);
         self.flush_target();
         self.checkpoint(false);
-        let (doc, th, rep) = kumihan::distill::distill(&self.doc);
+        let (doc, th, rep) = typeset::distill::distill(&self.doc);
         self.tmpl = th;
         self.native = true;
         // The name of the format comes from the name of the document. A name the folder
@@ -4114,7 +4114,7 @@ impl Writer {
             Some(d) => {
                 let mut n = base.clone();
                 let mut i = 2;
-                while kumihan::theme::format_file(d, &n, None).exists() {
+                while typeset::theme::format_file(d, &n, None).exists() {
                     n = format!("{base}-{i}");
                     i += 1;
                 }
@@ -4150,15 +4150,15 @@ impl Writer {
         // not found. The format is written complete (the standard of this machine is laid
         // under it), so it decides the look by itself.
         if let Some(docx_at) = self.path.clone() {
-            let toml_at = kumihan::theme::format_file(
+            let toml_at = typeset::theme::format_file(
                 docx_at.parent().unwrap_or(std::path::Path::new(".")),
                 &name,
                 None,
             );
             let adoc_at = docx_at.with_extension("adoc");
-            let complete = kumihan::theme::complete(self.tmpl.clone(), &ui::settings::dir());
+            let complete = typeset::theme::complete(self.tmpl.clone(), &ui::settings::dir());
             match std::fs::create_dir_all(toml_at.parent().unwrap_or(std::path::Path::new(".")))
-                .and_then(|_| std::fs::write(&toml_at, kumihan::theme::write(&complete)))
+                .and_then(|_| std::fs::write(&toml_at, typeset::theme::write(&complete)))
             {
                 Ok(()) => {
                     self.tmpl_path = Some(toml_at.clone());
@@ -4168,7 +4168,7 @@ impl Writer {
                     self.path = Some(adoc_at.clone());
                     let toml_name = format!(
                         "{}/{}",
-                        kumihan::theme::FORMAT_DIR,
+                        typeset::theme::FORMAT_DIR,
                         toml_at.file_name().unwrap_or_default().to_string_lossy()
                     );
                     let adoc_name = adoc_at.file_name().unwrap_or_default().to_string_lossy().to_string();
@@ -4308,20 +4308,20 @@ impl Writer {
             return Err(ui::t!("not_file_yet_save_first").to_string());
         };
         let config = ui::settings::dir();
-        let user_at = kumihan::theme::find_standard(&config);
-        let target = kumihan::theme::write_target(
+        let user_at = typeset::theme::find_standard(&config);
+        let target = typeset::theme::write_target(
             &dir,
             self.doc.format_name(),
             self.tmpl_path.as_deref(),
             user_at.as_deref(),
         );
-        kumihan::theme::rewrite(&target, &config, f)?;
+        typeset::theme::rewrite(&target, &config, f)?;
         let copied = match &target.origin {
-            kumihan::theme::Origin::InPlace => None,
-            kumihan::theme::Origin::CopyOf(p) => Some(
+            typeset::theme::Origin::InPlace => None,
+            typeset::theme::Origin::CopyOf(p) => Some(
                 ui::tf!("made_copy_for_document", target.at.display(), p.display()).to_string(),
             ),
-            kumihan::theme::Origin::CopyOfBuiltIn => Some(
+            typeset::theme::Origin::CopyOfBuiltIn => Some(
                 ui::tf!("made_copy_for_document", target.at.display(), ui::t!("built_default"))
                     .to_string(),
             ),
@@ -4339,7 +4339,7 @@ impl Writer {
             .and_then(|p| {
                 p.style_id
                     .clone()
-                    .or_else(|| kumihan::theme::Theme::role_name(p.style).map(|s| s.to_string()))
+                    .or_else(|| typeset::theme::Theme::role_name(p.style).map(|s| s.to_string()))
             })
             .unwrap_or_else(|| "本文".to_string())
     }
@@ -4378,21 +4378,21 @@ impl Writer {
     }
 
     /// テンプレートが持っているスタイルの定義。無ければ名前だけの空の定義です。
-    fn style_def_now(&self, name: &str) -> kumihan::theme::StyleDef {
+    fn style_def_now(&self, name: &str) -> typeset::theme::StyleDef {
         self.tmpl
             .style(name)
             .cloned()
-            .unwrap_or_else(|| kumihan::theme::StyleDef { name: name.to_string(), ..Default::default() })
+            .unwrap_or_else(|| typeset::theme::StyleDef { name: name.to_string(), ..Default::default() })
     }
 
     /// **Edits a style definition and writes it to the template** (right panel).
     ///
     /// What changes is the template, so every place using that style changes at once.
     /// When a copy is made, the status bar says so.
-    pub(crate) fn edit_style(&mut self, name: &str, f: impl FnOnce(&mut kumihan::theme::StyleDef)) {
+    pub(crate) fn edit_style(&mut self, name: &str, f: impl FnOnce(&mut typeset::theme::StyleDef)) {
         let mut def = self.style_def_now(name);
         f(&mut def);
-        match self.edit_template(|src| kumihan::theme::put_style(src, &def)) {
+        match self.edit_template(|src| typeset::theme::put_style(src, &def)) {
             Ok((at, copied)) => {
                 let mut says = ui::tf!("style_written_to", name.to_string(), at.display()).to_string();
                 if let Some(c) = copied {
@@ -4429,7 +4429,7 @@ impl Writer {
     }
 
     /// 揃えを決める(右パネル)。
-    pub(crate) fn set_style_align(&mut self, a: kumihan::Align) {
+    pub(crate) fn set_style_align(&mut self, a: typeset::Align) {
         let name = self.wearing_style();
         self.edit_style(&name, |d| d.align = Some(a));
     }
@@ -4501,7 +4501,7 @@ impl Writer {
             self.status = ui::tf!("role_style_cannot_rename", wearing).into();
             return;
         }
-        self.style_new = Some(kumihan::theme::StyleDef { name: wearing.clone(), ..Default::default() });
+        self.style_new = Some(typeset::theme::StyleDef { name: wearing.clone(), ..Default::default() });
         self.style_ed = Editor::new(&wearing);
         self.find_open = false;
         self.status = ui::tf!("rename_style_give_new_name", wearing).into();
@@ -4544,8 +4544,8 @@ impl Writer {
             self.relayout_keep();
             ui::t!("format_template").to_string()
         } else {
-            let def = kumihan::theme::StyleDef { name: name.clone(), ..pending };
-            match self.edit_template(|src| kumihan::theme::put_style(src, &def)) {
+            let def = typeset::theme::StyleDef { name: name.clone(), ..pending };
+            match self.edit_template(|src| typeset::theme::put_style(src, &def)) {
                 Ok((at, copied)) => {
                     let mut says = ui::tf!("style_written_to", name.clone(), at.display()).to_string();
                     if let Some(c) = copied {
@@ -4578,12 +4578,12 @@ impl Writer {
             return;
         }
         let (old_section, new_section) =
-            (kumihan::theme::style_section(from), kumihan::theme::style_section(to));
+            (typeset::theme::style_section(from), typeset::theme::style_section(to));
         let (f, t) = (from.to_string(), to.to_string());
         // テンプレートに節が無いときも本文の名指しだけは変えます
         let had_def = self.tmpl.style(from).is_some();
         let written = if had_def {
-            self.edit_template(|src| kumihan::theme::rename_section(src, &old_section, &new_section))
+            self.edit_template(|src| typeset::theme::rename_section(src, &old_section, &new_section))
         } else {
             Ok((PathBuf::new(), None))
         };
@@ -4625,7 +4625,7 @@ impl Writer {
         let sel = self.ed.selection();
         if sel.start == sel.end {
             self.doc.apply_para(sel, |p| {
-                p.style = kumihan::ParaStyle::Body;
+                p.style = typeset::ParaStyle::Body;
                 p.style_id = None;
             });
         } else {
@@ -4645,9 +4645,9 @@ impl Writer {
         self.flush_target();
         let sel = self.ed.selection();
         let role = match name {
-            "本文" => Some(kumihan::ParaStyle::Body),
-            "表題" => Some(kumihan::ParaStyle::Title),
-            "引用" => Some(kumihan::ParaStyle::Quote),
+            "本文" => Some(typeset::ParaStyle::Body),
+            "表題" => Some(typeset::ParaStyle::Title),
+            "引用" => Some(typeset::ParaStyle::Quote),
             _ => None,
         };
         let n = name.to_string();
@@ -4657,7 +4657,7 @@ impl Writer {
                 p.style_id = None;
             }
             None => {
-                p.style = kumihan::ParaStyle::Body;
+                p.style = typeset::ParaStyle::Body;
                 p.style_id = Some(n.clone());
             }
         });
@@ -4677,14 +4677,14 @@ impl Writer {
         self.flush_target();
         let sel = self.ed.selection();
         let role = match name {
-            "本文" => Some(kumihan::ParaStyle::Body),
-            "表題" => Some(kumihan::ParaStyle::Title),
-            "見出し1" => Some(kumihan::ParaStyle::Heading(1)),
-            "見出し2" => Some(kumihan::ParaStyle::Heading(2)),
-            "見出し3" => Some(kumihan::ParaStyle::Heading(3)),
-            "見出し4" => Some(kumihan::ParaStyle::Heading(4)),
-            "見出し5" => Some(kumihan::ParaStyle::Heading(5)),
-            "引用" => Some(kumihan::ParaStyle::Quote),
+            "本文" => Some(typeset::ParaStyle::Body),
+            "表題" => Some(typeset::ParaStyle::Title),
+            "見出し1" => Some(typeset::ParaStyle::Heading(1)),
+            "見出し2" => Some(typeset::ParaStyle::Heading(2)),
+            "見出し3" => Some(typeset::ParaStyle::Heading(3)),
+            "見出し4" => Some(typeset::ParaStyle::Heading(4)),
+            "見出し5" => Some(typeset::ParaStyle::Heading(5)),
+            "引用" => Some(typeset::ParaStyle::Quote),
             _ => None,
         };
         let n = name.to_string();
@@ -4721,10 +4721,10 @@ impl Writer {
     pub(crate) fn purpose_template_error(&self, purpose_of: &str) -> Option<String> {
         let dir = self.template_dir()?;
         let name = self.doc.format_name();
-        let at = kumihan::theme::find_in_folder(&dir, name, Some(purpose_of))?;
+        let at = typeset::theme::find_in_folder(&dir, name, Some(purpose_of))?;
         let src = std::fs::read_to_string(&at).ok()?;
-        let fallback = format!("{}.toml", name.unwrap_or(kumihan::theme::STANDARD));
-        kumihan::theme::parse(&src)
+        let fallback = format!("{}.toml", name.unwrap_or(typeset::theme::STANDARD));
+        typeset::theme::parse(&src)
             .err()
             .map(|e| ui::tf!("not_read_used", at.display(), fallback, e).to_string())
     }
@@ -4748,7 +4748,7 @@ impl Writer {
         }
         let (_, para_block_idx) = self.page_head_paras(&self.doc.clone());
         // ページごとにまとめる。線の順は引いた順のまま
-        let mut per_page: std::collections::BTreeMap<usize, Vec<kumihan::Stroke>> =
+        let mut per_page: std::collections::BTreeMap<usize, Vec<typeset::Stroke>> =
             Default::default();
         for st in std::mem::take(&mut self.doc.ink) {
             per_page.entry(st.page).or_default().push(st);
@@ -4756,7 +4756,7 @@ impl Writer {
         // すでに使われている名前を避ける
         let mut used: Vec<String> = Vec::new();
         for b in &self.doc.blocks {
-            if let kumihan::Block::Para(p) = b {
+            if let typeset::Block::Para(p) = b {
                 for im in p.images.iter().chain(p.images_new.iter()) {
                     if let Some(s) = &im.src {
                         used.push(s.clone());
@@ -4767,8 +4767,8 @@ impl Writer {
         // **後ろのページから入れます。** 前から入れるとブロックの番号がずれます
         let mut sheet = 0usize;
         for (page, strokes) in per_page.iter().rev() {
-            let refs: Vec<&kumihan::Stroke> = strokes.iter().collect();
-            let Some((svg, w_mm, h_mm)) = kumihan::strokes_to_svg(&refs) else { continue };
+            let refs: Vec<&typeset::Stroke> = strokes.iter().collect();
+            let Some((svg, w_mm, h_mm)) = typeset::strokes_to_svg(&refs) else { continue };
             // 画面に出すための写し(SVG のままでは gpui が描けません)
             let png = match ui::svg_to_png(svg.as_bytes(), 3.0) {
                 Ok((png, _, _)) => png,
@@ -4788,7 +4788,7 @@ impl Writer {
                 std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
             }
             std::fs::write(&to, svg.as_bytes()).map_err(|e| e.to_string())?;
-            let im = kumihan::InlineImage { shape: None,
+            let im = typeset::InlineImage { shape: None,
                 bytes: std::sync::Arc::new(png),
                 w_mm,
                 h_mm,
@@ -4798,7 +4798,7 @@ impl Writer {
                 fill: None,
                 parts: Vec::new(), valign: Default::default(),
             };
-            let para = kumihan::Block::Para(kumihan::Paragraph {
+            let para = typeset::Block::Para(typeset::Paragraph {
                 images_new: vec![im],
                 ..Default::default()
             });
@@ -4828,8 +4828,8 @@ impl Writer {
 
     /// Writes the document as `.adoc`. Returns what the save should tell the person: the
     /// paragraphs that were written as text only and the long tables
-    /// ([`kumihan::adoc::WriteNotes`]).
-    pub(crate) fn save_adoc_to(&mut self, p: &std::path::Path) -> Result<kumihan::adoc::WriteNotes, String> {
+    /// ([`typeset::adoc::WriteNotes`]).
+    pub(crate) fn save_adoc_to(&mut self, p: &std::path::Path) -> Result<typeset::adoc::WriteNotes, String> {
         self.flush_target();
         // **筆は先に絵にします。** 画像の名前付けより前にやらないと、
         // 作った絵が名前の無い画像として二重に扱われます
@@ -4839,7 +4839,7 @@ impl Writer {
         // `image::径路[]`, so an image with no path (one that came from docx, or was
         // inserted from the screen) cannot be written. We name them and put them
         // next to the body.
-        let image = kumihan::adoc::assign_image_paths(&mut self.doc);
+        let image = typeset::adoc::assign_image_paths(&mut self.doc);
         let dir = p.parent().unwrap_or(std::path::Path::new("."));
         for (rel, bytes) in &image {
             let to = dir.join(rel);
@@ -4851,9 +4851,9 @@ impl Writer {
         // **文書が何枚も入っていれば、全部書きます**(2026-08-19)。
         // いま見ている物を控えへ戻した並びを渡します
         let (text, notes) = if self.docs.len() > 1 {
-            kumihan::adoc::write_many_with_notes(&self.docs_for_save())
+            typeset::adoc::write_many_with_notes(&self.docs_for_save())
         } else {
-            kumihan::adoc::write_with_notes(&self.doc)
+            typeset::adoc::write_with_notes(&self.doc)
         };
         std::fs::write(p, text).map_err(|e| e.to_string())?;
         Ok(notes)
@@ -4861,14 +4861,14 @@ impl Writer {
 
     /// The sentence the status bar adds after a save as `.adoc` that wrote a paragraph as text
     /// only or kept a long table as it is. Empty when there is nothing to say.
-    pub(crate) fn adoc_save_notice(notes: &kumihan::adoc::WriteNotes) -> String {
+    pub(crate) fn adoc_save_notice(notes: &typeset::adoc::WriteNotes) -> String {
         let mut says: Vec<String> = Vec::new();
         if notes.text_only_paragraphs > 0 {
             says.push(
                 ui::tf!(
                     "adoc_paragraphs_text_only",
                     notes.text_only_paragraphs,
-                    kumihan::adoc::MAX_FORMAT_CHANGES
+                    typeset::adoc::MAX_FORMAT_CHANGES
                 )
                 .to_string(),
             );
@@ -4879,7 +4879,7 @@ impl Writer {
                 .iter()
                 .map(|(t, n)| if t.is_empty() { n.to_string() } else { format!("{t}({n})") })
                 .collect();
-            says.push(ui::tf!("adoc_long_tables", kumihan::adoc::WARN_TABLE_ROWS, list.join(", ")).to_string());
+            says.push(ui::tf!("adoc_long_tables", typeset::adoc::WARN_TABLE_ROWS, list.join(", ")).to_string());
         }
         says.join(" ")
     }
@@ -4981,13 +4981,13 @@ impl Writer {
     /// home page does: the same editor, not native, so the first Save proposes `.docx`
     pub fn make_docx(&mut self) {
         self.native = false;
-        self.tmpl = kumihan::theme::default_theme();
+        self.tmpl = typeset::theme::default_theme();
         self.dirty = false;
     }
 
     /// The tail of opening a docx or a .doc: put the document read on screen. `legacy` is a
     /// .doc, which keeps no path and no lock
-    fn open_read(&mut self, p: PathBuf, read: Result<(kumihan::Document, ooxml::Report), String>, legacy: bool) {
+    fn open_read(&mut self, p: PathBuf, read: Result<(typeset::Document, ooxml::Report), String>, legacy: bool) {
         self.target = Target::Body;
         // **docx を開いたら docx の扱いに戻します。** 新しい文書は adoc 形式で
         // 始まるので、ここで戻さないと docx を開いても adoc のままになり、
@@ -5136,7 +5136,7 @@ impl Writer {
         let (tmpl, tmpl_at) = if self.native { self.template_for("docx") } else { (self.tmpl.clone(), None) };
         let mut doc_out = self.doc_for_save(if self.native { Some(&tmpl) } else { None });
         if !self.odt_source {
-            doc_out = kumihan::theme::compose(&doc_out, &tmpl);
+            doc_out = typeset::theme::compose(&doc_out, &tmpl);
         }
         // The shapes that stand on a page (drawn here, or read from a docx) are put on the first
         // paragraph of their page as anchors, the form the odt writer writes them from
@@ -5151,7 +5151,7 @@ impl Writer {
         let mut report = None;
         // The target decides the type written: an `.ott` is the template type
         let target = book::macros::TargetGuard::new(&p);
-        let saved = kumihan::atomic::save(&p, |f| {
+        let saved = typeset::atomic::save(&p, |f| {
             report = Some(odt::write_with(&doc_out, std::io::BufWriter::new(f), &opts)?);
             Ok(())
         });
@@ -5200,7 +5200,7 @@ impl Writer {
                 return;
             }
         }
-        for (rel, bytes) in kumihan::adoc::assign_image_paths(&mut self.doc) {
+        for (rel, bytes) in typeset::adoc::assign_image_paths(&mut self.doc) {
             let to = dir.join(&rel);
             let r = to
                 .parent()
@@ -5211,11 +5211,11 @@ impl Writer {
                 return;
             }
         }
-        let (text, lost) = kumihan::md::write(&self.doc);
+        let (text, lost) = typeset::md::write(&self.doc);
         if p.exists() {
             self.keep_version(&p);
         }
-        let saved = kumihan::atomic::save(&p, |mut f| {
+        let saved = typeset::atomic::save(&p, |mut f| {
             use std::io::Write as _;
             f.write_all(text.as_bytes()).map_err(|e| e.to_string())
         });
@@ -5299,7 +5299,7 @@ impl Writer {
         // 見た目はテンプレートが持っているので、書くものは何も無い
         if p.extension().and_then(|e| e.to_str()).is_some_and(is_native_ext) {
             // **消える物を先に数えます。** 書いた後では、何が消えたか分かりません
-            let dropping = kumihan::adoc::dropped(&self.doc);
+            let dropping = typeset::adoc::dropped(&self.doc);
             match self.save_adoc_to(&p) {
                 Ok(notes) => {
                     self.path = Some(p.clone());
@@ -5412,13 +5412,13 @@ impl Writer {
                     ooxml::crypt::encrypt(&plain, &pw)
                 })
                 .and_then(|enc| {
-                    kumihan::atomic::save(&p, |mut f| {
+                    typeset::atomic::save(&p, |mut f| {
                         use std::io::Write as _;
                         f.write_all(&enc).map_err(|e| e.to_string())
                     })
                 })
         } else {
-            kumihan::atomic::save(&p, |f| {
+            typeset::atomic::save(&p, |f| {
                 report = Some(ooxml::write_with_report(
                     &doc_out, original, docx_tmpl.as_ref(), std::io::BufWriter::new(f))?);
                 Ok(())
@@ -5506,7 +5506,7 @@ fn other_pattern(dir: &std::path::Path) -> Option<String> {
 /// again. Saving does it on a copy; the review commands do it on the document
 /// itself, and then the recording starts again from the text as it is
 pub(crate) fn apply_recorded(doc: &mut Document, base: &[String]) {
-    use kumihan::{RevKind, Revision};
+    use typeset::{RevKind, Revision};
     let cur: Vec<String> = doc.paragraphs().map(para_text).collect();
     let (marks, deleted) = track_diff(base, &cur);
     // The author is the name set in the app (never the computer's user name), and the date is
@@ -5518,7 +5518,7 @@ pub(crate) fn apply_recorded(doc: &mut Document, base: &[String]) {
     let rev = |kind| Revision::new(kind, &author, date.clone(), no);
     let mut pi = 0usize;
     for b in &mut doc.blocks {
-        let kumihan::Block::Para(p) = b else { continue };
+        let typeset::Block::Para(p) = b else { continue };
         let mark = marks.get(pi).copied().unwrap_or(PMark::Same);
         match mark {
             PMark::Same => {}
@@ -5534,7 +5534,7 @@ pub(crate) fn apply_recorded(doc: &mut Document, base: &[String]) {
                     p.mark_inserted(pre.len(), pre.len() + ins.len(), &rev(RevKind::Ins));
                 }
                 if !del.is_empty() {
-                    let look = p.runs.first().cloned().unwrap_or(kumihan::Run {
+                    let look = p.runs.first().cloned().unwrap_or(typeset::Run {
                         text: String::new(), size_pt: None, font: None, fmt: Default::default(),
                     });
                     p.push_deleted(pre.len(), rev(RevKind::Del), &del, &look);
@@ -5546,22 +5546,22 @@ pub(crate) fn apply_recorded(doc: &mut Document, base: &[String]) {
     // A paragraph that is gone is put where it was, with all its text and
     // its mark deleted
     let pbi: Vec<usize> = doc.blocks.iter().enumerate()
-        .filter(|(_, b)| matches!(b, kumihan::Block::Para(_)))
+        .filter(|(_, b)| matches!(b, typeset::Block::Para(_)))
         .map(|(i, _)| i)
         .collect();
     let mut dels = deleted.clone();
     dels.sort_by_key(|(at, _)| *at);
     for (at, bi) in dels.into_iter().rev() {
         let pos = pbi.get(at).copied().unwrap_or(doc.blocks.len());
-        let mut p = kumihan::Paragraph {
+        let mut p = typeset::Paragraph {
             line_spacing: 1.0,
-            runs: vec![kumihan::Run { text: String::new(), size_pt: None, font: None, fmt: Default::default() }],
+            runs: vec![typeset::Run { text: String::new(), size_pt: None, font: None, fmt: Default::default() }],
             ..Default::default()
         };
         let look = p.runs[0].clone();
         p.push_deleted(0, rev(RevKind::Del), &base[bi], &look);
         p.rev.mark.push(rev(RevKind::Del));
-        doc.insert_block(pos, kumihan::Block::Para(p));
+        doc.insert_block(pos, typeset::Block::Para(p));
     }
 }
 

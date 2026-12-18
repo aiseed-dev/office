@@ -295,7 +295,7 @@ pub(crate) fn copy_sheet_name(book: &Book, base: &str) -> String {
 }
 
 // 改名の参照書き換え(rename_refs_in / rename_sheet_refs)は 2026-08-12 に
-// kumihan::book::refs へ**純移動**した — Python(pysheet)の改名でも式が
+// typeset::book::refs へ**純移動**した — Python(pysheet)の改名でも式が
 // 追随するように。呼び側(picks.rs・tests.rs)の名前が変わらないよう再輸出する
 #[allow(unused_imports)] // rename_refs_in は tests.rs だけが使う
 pub(crate) use book::{rename_refs_in, rename_sheet_refs};
@@ -1140,7 +1140,7 @@ pub(crate) fn currencies() -> Vec<(&'static str, &'static str, &'static str, usi
 
 /// 通貨の書式コードを組む。**記号は帳票のお金、並びは読む人の言語。**
 ///
-/// `pattern` は `kumihan::datetime_names` の `currency_pattern`
+/// `pattern` は `typeset::datetime_names` の `currency_pattern`
 /// (0=記号n / 1=n記号 / 2=記号␣n / 3=n␣記号)。独語は 3 なので
 /// `#,##0.00 "€"`、日本語は 0 なので `"¥"#,##0` になる。
 ///
@@ -1355,7 +1355,7 @@ pub(crate) fn border_kind_label(key: &str) -> String {
 }
 
 /// 保護中に許す操作の見出し。**中身は sheet 側**
-/// ([`kumihan::book::ProtectAllow::items`])— sheet は zip と quick-xml しか
+/// ([`typeset::book::ProtectAllow::items`])— sheet は zip と quick-xml しか
 /// 要らない器なので、訳は**出す側のここ**で当てる。日本語の名前がそのまま鍵
 /// (入切の照合は sheet に渡る)。並びが食い違わないことは tests.rs が見張る
 pub(crate) fn protect_allows() -> Vec<(&'static str, &'static str)> {
@@ -1398,7 +1398,7 @@ pub(crate) fn protect_allow_summary(a: &book::ProtectAllow) -> String {
     }
 }
 
-/// 配色(テーマ色の組)の見出し。**中身は sheet 側**([`kumihan::book::theme::SCHEMES`])。
+/// 配色(テーマ色の組)の見出し。**中身は sheet 側**([`typeset::book::theme::SCHEMES`])。
 /// 鍵はそちらの名前そのもの。並びが食い違わないことは tests.rs が見張る
 pub(crate) fn color_schemes() -> Vec<(&'static str, &'static str)> {
     vec![
@@ -2098,7 +2098,7 @@ pub(crate) fn slicer_items(
 
 /// 図形ギャラリー(台帳 第2便の [中]、2026-08-13)。
 ///
-/// **分類は本家の並び。** 載せるのは `kumihan::book::can_draw` が
+/// **分類は本家の並び。** 載せるのは `typeset::book::can_draw` が
 /// 「その形として描ける」と答えるものだけ — できないものを、
 /// できるように見せない(`cube` や `heart` を並べれば、四角が置かれる)。
 /// 組は (鍵=日本語, 見出し)。**引き当ては鍵**で、見出しだけが画面の言語になる。

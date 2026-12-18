@@ -5,7 +5,7 @@
 //! `soffice --headless --convert-to doc`. The tests read both and compare what the two readers
 //! return.
 
-use kumihan::*;
+use typeset::*;
 use std::io::{Cursor, Read, Seek, Write};
 
 const NAMES: [&str; 11] = [

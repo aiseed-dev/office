@@ -403,7 +403,7 @@ impl Calc {
             fonts_want: Default::default(),
             fonts_added: Default::default(),
             fonts_key: None,
-            font_name: kumihan::font::for_document(None)
+            font_name: typeset::font::for_document(None)
                 .map(|(fam, _)| gpui::SharedString::from(fam.name.clone()))
                 .unwrap_or_else(|_| "Noto Sans JP".into()),
             pen_style: book::BStyle::default(),
@@ -3124,7 +3124,7 @@ impl Calc {
     }
 
     /// 見出し(`# `)を打ったセルの行を、その大きさに合うまで**広げる**。
-    /// 大きさの表は `kumihan::cellmark::HEADINGS` が正(画面の文字と同じ所を見る)。
+    /// 大きさの表は `typeset::cellmark::HEADINGS` が正(画面の文字と同じ所を見る)。
     /// **狭めはしない** — 手で決めた行の高さを打ち直しで壊さないため
     /// (見出しを消したら、行の高さは手で戻す)。
     pub(crate) fn fit_row_to_cellmark(&mut self, at: Pos) {
@@ -3138,8 +3138,8 @@ impl Calc {
         else {
             return;
         };
-        let Some(md) = kumihan::cellmark::parse(&text) else { return };
-        if !md.iter().any(|l| matches!(l.block, kumihan::cellmark::Block::Heading(_))) {
+        let Some(md) = typeset::cellmark::parse(&text) else { return };
+        if !md.iter().any(|l| matches!(l.block, typeset::cellmark::Block::Heading(_))) {
             return; // 見出しが無ければ高さは触らない
         }
         // 折り返しの無いセルは1行に畳んで描くので、要るのは一番高い行のぶんだけ
@@ -3150,10 +3150,10 @@ impl Calc {
         let base = self.sheet().default_row_height.unwrap_or(book::DEFAULT_ROW_PT);
         let named = self.book.named_styles.clone();
         let want = if wrap {
-            kumihan::cellmark::wanted_height_pt(&md, base, &named)
+            typeset::cellmark::wanted_height_pt(&md, base, &named)
         } else {
             md.iter()
-                .map(|l| kumihan::cellmark::line_scale(l, &named))
+                .map(|l| typeset::cellmark::line_scale(l, &named))
                 .fold(1.0, f32::max)
                 * base
         };

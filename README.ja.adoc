@@ -457,7 +457,7 @@ $ echo '{"cmd":"ping"}' | nc -q 1 -U $XDG_RUNTIME_DIR/aiseed-office/aiseed-offic
 == 構成
 
 ----
-engine/     kumihan — 組版の核(行組み・禁則・字幅・ページ上の座標)
+engine/     typeset — 組版の核(行組み・禁則・字幅・ページ上の座標)
 ooxml/      docx の読み書き
 sheet/      xlsx の読み書き、式の計算、書式(styles.xml)
 ops/        ブックの操作の命令と、それを受ける API(開く・読む・書く — Python もアプリも同じ意味で使う)

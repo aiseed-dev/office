@@ -856,13 +856,13 @@ pub fn handle(h: &mut impl Host, line: &str) -> String {
             format!("{{\"ok\":true,\"tables\":{}}}", J::A(items).to_json())
         }
         // 表のデザイン(見出し行の色・縞模様・最初と最後の列)。**画面のボタンと
-        // 同じ実装**(kumihan::tabledesign)を呼ぶ — 記録した行がそのまま走る
+        // 同じ実装**(typeset::tabledesign)を呼ぶ — 記録した行がそのまま走る
         "table_style" => {
             let (si, a, b) = match target(h, &o) {
                 Ok(t) => t,
                 Err(e) => return e,
             };
-            let Some(what) = o.str("what").and_then(|s| kumihan::tabledesign::Deco::from_name(&s))
+            let Some(what) = o.str("what").and_then(|s| typeset::tabledesign::Deco::from_name(&s))
             else {
                 return err("what は header / band_row / band_col / first_col / last_col のどれか");
             };
@@ -872,7 +872,7 @@ pub fn handle(h: &mut impl Host, line: &str) -> String {
             let on = o.bool("on").unwrap_or(true);
             h.settle();
             h.mark_once();
-            let n = kumihan::tabledesign::deco(&mut h.book_mut().sheets[si], a, b, what, on);
+            let n = typeset::tabledesign::deco(&mut h.book_mut().sheets[si], a, b, what, on);
             h.mark_dirty();
             h.wrote(n);
             format!("{{\"ok\":true,\"cells\":{n}}}")
@@ -886,12 +886,12 @@ pub fn handle(h: &mut impl Host, line: &str) -> String {
             if h.book().sheets[si].protected {
                 return err("シートが保護されています");
             }
-            if kumihan::tabledesign::below_used(&h.book().sheets[si], a, b) {
+            if typeset::tabledesign::below_used(&h.book().sheets[si], a, b) {
                 return err("すぐ下の行に中身があります(空けてから — 黙って上書きしません)");
             }
             h.settle();
             h.mark_once();
-            let n = kumihan::tabledesign::add_total_row(&mut h.book_mut().sheets[si], a, b);
+            let n = typeset::tabledesign::add_total_row(&mut h.book_mut().sheets[si], a, b);
             h.mark_dirty();
             h.wrote(n);
             format!("{{\"ok\":true,\"cells\":{n}}}")
@@ -904,7 +904,7 @@ pub fn handle(h: &mut impl Host, line: &str) -> String {
             };
             h.settle();
             h.mark_once();
-            match kumihan::tabledesign::to_range(&mut h.book_mut().sheets[si], a) {
+            match typeset::tabledesign::to_range(&mut h.book_mut().sheets[si], a) {
                 None => err("そこに表はありません"),
                 Some(name) => {
                     h.mark_dirty();
@@ -1400,7 +1400,7 @@ pub fn handle(h: &mut impl Host, line: &str) -> String {
             );
             format!("{{\"ok\":true,\"merges\":{}}}", pairs.to_json())
         }
-        // 結合する(家の作法 — アプリの結合と同じ kumihan::book の merge)
+        // 結合する(家の作法 — アプリの結合と同じ typeset::book の merge)
         "merge" => {
             let (si, a, b) = match target(h, &o) {
                 Ok(t) => t,
@@ -1867,8 +1867,8 @@ pub fn try_font_data() -> Result<&'static [u8], String> {
     static FONT: std::sync::OnceLock<Result<Vec<u8>, String>> = std::sync::OnceLock::new();
     FONT.get_or_init(|| {
         // 文書が書体を指定していればそれを、無ければ機械にある日本語フォントを
-        let (fam, _) = kumihan::font::for_document(None)?;
-        kumihan::font::load(fam)
+        let (fam, _) = typeset::font::for_document(None)?;
+        typeset::font::load(fam)
     })
     .as_deref()
     .map_err(|e| {
@@ -1887,12 +1887,12 @@ pub fn try_font_data() -> Result<&'static [u8], String> {
 /// (2026-09-08、Excel の PDF と並べて見つけた。5枚とも)。文書の PDF は
 /// 前から字を見て選んでいる(`paper::layout_doc`)ので、表も同じにします
 pub fn font_for_book(b: &book::Book) -> Result<Vec<u8>, String> {
-    kumihan::font::load(book_family(b)?)
+    typeset::font::load(book_family(b)?)
 }
 
 /// ブックの字が全部組める書体の家族(名前を引くのに使う)。ブックが標準の
 /// 書体を名指ししていればそれを先に(字が組めるなら、そのまま)
-pub fn book_family(b: &book::Book) -> Result<&'static kumihan::font::Family, String> {
+pub fn book_family(b: &book::Book) -> Result<&'static typeset::font::Family, String> {
     let text: String = b
         .sheets
         .iter()
@@ -1904,7 +1904,7 @@ pub fn book_family(b: &book::Book) -> Result<&'static kumihan::font::Family, Str
         })
         .collect();
     let want = b.default_font.as_ref().map(|(n, _)| n.as_str()).filter(|n| !n.is_empty());
-    let (fam, _) = kumihan::font::for_text(want, text.chars())?;
+    let (fam, _) = typeset::font::for_text(want, text.chars())?;
     Ok(fam)
 }
 
@@ -2295,7 +2295,7 @@ pub fn sign(path: &Path) -> Result<String, SignErr> {
         to_hex(key.verifying_key().as_bytes()),
         to_hex(&sig.to_bytes())
     );
-    kumihan::atomic::save(&sp, |mut f| {
+    typeset::atomic::save(&sp, |mut f| {
         use std::io::Write as _;
         f.write_all(txt.as_bytes()).map_err(|e| e.to_string())
     })

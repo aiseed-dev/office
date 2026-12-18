@@ -1,6 +1,6 @@
-use kumihan::Block;
+use typeset::Block;
 
-fn doc(body: &str, auto: &str) -> kumihan::Document {
+fn doc(body: &str, auto: &str) -> typeset::Document {
     let content = format!(
         r##"<office:document-content xmlns:office="o" xmlns:text="t" xmlns:style="s" xmlns:fo="f" xmlns:table="tb"><office:automatic-styles>{auto}</office:automatic-styles><office:body><office:text>{body}</office:text></office:body></office:document-content>"##
     );
@@ -9,7 +9,7 @@ fn doc(body: &str, auto: &str) -> kumihan::Document {
 }
 
 /// A body with the report of the reading
-fn doc_report(body: &str) -> (kumihan::Document, super::Report) {
+fn doc_report(body: &str) -> (typeset::Document, super::Report) {
     let content = format!(
         r##"<office:document-content><office:body><office:text>{body}</office:text></office:body></office:document-content>"##
     );
@@ -28,7 +28,7 @@ fn paragraphs_runs_and_spaces() {
     assert!(p.runs.iter().any(|r| r.text == "bold" && r.fmt.bold));
     // The size comes from the default style: the run does not say it itself
     assert_eq!(p.runs[0].size_pt, None);
-    let flat = kumihan::theme::flatten_odf(&d);
+    let flat = typeset::theme::flatten_odf(&d);
     let Block::Para(p) = &flat.blocks[0] else { panic!("not a paragraph") };
     assert_eq!(p.runs[0].size_pt, Some(12.0));
 }
@@ -39,9 +39,9 @@ fn a_list_gives_its_marks_and_indents() {
         let content = r##"<office:document-content><office:automatic-styles><text:list-style style:name="L1"><text:list-level-style-number text:level="1" style:num-format="1" style:num-suffix="."><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment fo:margin-left="1cm" fo:text-indent="-0.5cm"/></style:list-level-properties></text:list-level-style-number></text:list-style></office:automatic-styles><office:body><office:text><text:list text:style-name="L1"><text:list-item><text:p>one</text:p></text:list-item><text:list-item><text:p>two</text:p></text:list-item></text:list></office:text></office:body></office:document-content>"##;
         super::parse(content, "<x/>", "").0
     };
-    let paras: Vec<&kumihan::Paragraph> = d.blocks.iter().filter_map(|b| if let Block::Para(p) = b { Some(p) } else { None }).collect();
+    let paras: Vec<&typeset::Paragraph> = d.blocks.iter().filter_map(|b| if let Block::Para(p) = b { Some(p) } else { None }).collect();
     assert_eq!(paras.len(), 2);
-    assert_eq!(paras[0].list, kumihan::ListKind::Number);
+    assert_eq!(paras[0].list, typeset::ListKind::Number);
     assert_eq!(paras[0].list_text.as_deref(), Some("%1."));
     assert_eq!(paras[0].list_id, paras[1].list_id);
     assert_eq!((paras[0].left_twips, paras[0].first_line_twips), (567, -283));
@@ -99,7 +99,7 @@ fn the_page_and_its_header_come_from_the_master_page() {
     assert!((pg.top_mm - 15.0).abs() < 0.01, "{}", pg.top_mm);
     assert_eq!(pg.header_mm, 10.0);
     let Block::Para(h) = &d.header.blocks[0] else { panic!("no header") };
-    assert!(h.runs.iter().any(|r| r.text.contains(kumihan::PAGE_MARK)));
+    assert!(h.runs.iter().any(|r| r.text.contains(typeset::PAGE_MARK)));
 }
 
 #[test]
@@ -110,7 +110,7 @@ fn a_footnote_is_a_mark_in_the_text_and_a_note_of_the_document() {
     );
     assert_eq!(d.footnotes.len(), 1);
     assert!(!d.footnotes[0].endnote);
-    assert_eq!(kumihan::paras_text(&d.footnotes[0].paragraphs), "The note.");
+    assert_eq!(typeset::paras_text(&d.footnotes[0].paragraphs), "The note.");
     let Block::Para(p) = &d.blocks[0] else { panic!("not a paragraph") };
     let mark = p.runs.iter().find_map(|r| r.fmt.footnote.clone()).expect("no mark");
     assert_eq!(mark.id, d.footnotes[0].id);
@@ -121,10 +121,10 @@ fn a_master_page_with_a_left_header_keeps_one_for_the_even_pages() {
     let styles = r##"<office:document-styles><office:automatic-styles><style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1"><style:header><text:p>right</text:p></style:header><style:header-left><text:p>left</text:p></style:header-left><style:footer><text:p>foot</text:p></style:footer></style:master-page></office:master-styles></office:document-styles>"##;
     let d = super::parse("<office:document-content><office:body><office:text><text:p>x</text:p></office:text></office:body></office:document-content>", styles, "").0;
     assert!(d.even_odd);
-    assert_eq!(kumihan::paras_text(&d.header.paragraphs), "right");
-    assert_eq!(kumihan::paras_text(&d.even_header.as_ref().expect("left header").paragraphs), "left");
+    assert_eq!(typeset::paras_text(&d.header.paragraphs), "right");
+    assert_eq!(typeset::paras_text(&d.even_header.as_ref().expect("left header").paragraphs), "left");
     // The footer has no part of its own for the left pages: they share it
-    assert_eq!(kumihan::paras_text(&d.even_footer.as_ref().expect("shared footer").paragraphs), "foot");
+    assert_eq!(typeset::paras_text(&d.even_footer.as_ref().expect("shared footer").paragraphs), "foot");
     // A master page with none of them keeps the same header for every page
     let plain = styles.replace("<style:header-left><text:p>left</text:p></style:header-left>", "");
     let d = super::parse("<office:document-content><office:body><office:text><text:p>x</text:p></office:text></office:body></office:document-content>", &plain, "").0;
@@ -137,15 +137,15 @@ fn the_first_page_has_its_own_header_and_a_paragraph_its_borders() {
     let content = r##"<office:document-content><office:automatic-styles><style:style style:name="B" style:family="paragraph"><style:paragraph-properties fo:border-bottom="1pt solid #000000" fo:padding="2pt"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="B">x</text:p></office:text></office:body></office:document-content>"##;
     let d = super::parse(content, styles, "").0;
     assert!(d.title_pg);
-    assert_eq!(kumihan::paras_text(&d.first_header.as_ref().expect("first").paragraphs), "first");
-    assert_eq!(kumihan::paras_text(&d.header.paragraphs), "every");
+    assert_eq!(typeset::paras_text(&d.first_header.as_ref().expect("first").paragraphs), "first");
+    assert_eq!(typeset::paras_text(&d.header.paragraphs), "every");
     assert_eq!(d.page_color.as_deref(), Some("FFFFE0"));
     let Block::Para(p) = &d.blocks[0] else { panic!("not a paragraph") };
     assert!(p.border.bottom && !p.border.top);
     assert_eq!(p.border.w_pt, 1.0);
 }
 
-fn first_para(d: &kumihan::Document) -> &kumihan::Paragraph {
+fn first_para(d: &typeset::Document) -> &typeset::Paragraph {
     d.blocks.iter().find_map(|b| if let Block::Para(p) = b { Some(p) } else { None }).expect("a paragraph")
 }
 
@@ -153,7 +153,7 @@ fn first_para(d: &kumihan::Document) -> &kumihan::Paragraph {
 fn line_break_and_punctuation_wrap_are_read() {
     let auto = r#"<style:style style:name="S" style:family="paragraph"><style:paragraph-properties style:line-break="strict" style:punctuation-wrap="hanging"/></style:style><style:style style:name="N" style:family="paragraph"><style:paragraph-properties style:line-break="normal" style:punctuation-wrap="simple"/></style:style><style:style style:name="Q" style:family="paragraph"/>"#;
     let d = doc(r#"<text:p text:style-name="S">a</text:p><text:p text:style-name="N">b</text:p><text:p text:style-name="Q">c</text:p>"#, auto);
-    let ps: Vec<&kumihan::Paragraph> = d.blocks.iter().filter_map(|b| if let Block::Para(p) = b { Some(p) } else { None }).collect();
+    let ps: Vec<&typeset::Paragraph> = d.blocks.iter().filter_map(|b| if let Block::Para(p) = b { Some(p) } else { None }).collect();
     assert_eq!((ps[0].flags.kinsoku, ps[0].flags.overflow_punct), (Some(true), Some(true)));
     assert_eq!((ps[1].flags.kinsoku, ps[1].flags.overflow_punct), (Some(false), Some(false)));
     // left out: LibreOffice's strict and hanging, which the layout takes when nothing is stated
@@ -168,7 +168,7 @@ fn the_default_style_can_state_the_line_break() {
     let d = super::parse(content, styles, "").0;
     // (The paragraph holds only what it states over its styles; the default style is put under it)
     assert_eq!((first_para(&d).flags.kinsoku, first_para(&d).flags.overflow_punct), (None, None));
-    let flat = kumihan::theme::flatten_odf(&d);
+    let flat = typeset::theme::flatten_odf(&d);
     let p = first_para(&flat);
     assert_eq!((p.flags.kinsoku, p.flags.overflow_punct), (Some(false), Some(false)));
 }
@@ -176,7 +176,7 @@ fn the_default_style_can_state_the_line_break() {
 #[test]
 fn odf_text_takes_libreoffices_japanese_lists() {
     let d = doc("<text:p>x</text:p>", "");
-    assert_eq!(d.kinsoku_rules, kumihan::KinsokuRules::odf());
+    assert_eq!(d.kinsoku_rules, typeset::KinsokuRules::odf());
     assert!(d.kinsoku_rules.bars_start('ー') && !d.kinsoku_rules.bars_start('〜'));
 }
 
@@ -192,7 +192,7 @@ fn entry(lang: &str, country: &str, begin: &str, end: &str) -> String {
     )
 }
 
-fn with_settings(settings: &str) -> kumihan::Document {
+fn with_settings(settings: &str) -> typeset::Document {
     let content = r##"<office:document-content xmlns:office="o" xmlns:text="t"><office:body><office:text><text:p>x</text:p></office:text></office:body></office:document-content>"##;
     super::parse_with_settings(content, "<x/>", "", settings).0
 }
@@ -214,7 +214,7 @@ fn the_documents_own_forbidden_characters_replace_the_lists() {
     // an entry of another language, or with no country, is not used
     for e in [entry("zh", "CN", "あ", "い"), entry("ja", "", "あ", "い")] {
         let d = with_settings(&settings(&e));
-        assert_eq!(d.kinsoku_rules, kumihan::KinsokuRules::odf());
+        assert_eq!(d.kinsoku_rules, typeset::KinsokuRules::odf());
     }
     // the ja-JP entry is found among others
     let d = with_settings(&settings(&format!("{}{}", entry("zh", "CN", "x", "y"), entry("ja", "JP", "あ", "い"))));
@@ -224,7 +224,7 @@ fn the_documents_own_forbidden_characters_replace_the_lists() {
 // ---- tracked changes (ODF 1.3 part 3, 5.5) -----------------------------------------
 
 mod tracked {
-    use kumihan::{Block, Document, Paragraph, RevKind};
+    use typeset::{Block, Document, Paragraph, RevKind};
 
     fn lo(name: &str) -> (Document, super::super::Report) {
         let bytes: &[u8] = match name {
@@ -247,7 +247,7 @@ mod tracked {
         let mut out = String::new();
         let mut at = 0usize;
         let mut spans = p.rev.deleted.iter().peekable();
-        let put_spans = |out: &mut String, at: usize, spans: &mut std::iter::Peekable<std::slice::Iter<kumihan::DelSpan>>| {
+        let put_spans = |out: &mut String, at: usize, spans: &mut std::iter::Peekable<std::slice::Iter<typeset::DelSpan>>| {
             while let Some(d) = spans.next_if(|d| d.off <= at) {
                 let outer = d.outer.as_ref().map(|o| format!("(ins {})", o.author)).unwrap_or_default();
                 out.push_str(&format!("{{-{}{}:{}-}}", outer, d.rev.author, d.text()));
@@ -315,13 +315,13 @@ mod tracked {
         out
     }
 
-    fn accepted(mut d: Document) -> (Vec<String>, kumihan::Resolved) {
-        let r = d.resolve_changes(kumihan::RevAction::Accept, &kumihan::RevScope::All, None);
+    fn accepted(mut d: Document) -> (Vec<String>, typeset::Resolved) {
+        let r = d.resolve_changes(typeset::RevAction::Accept, &typeset::RevScope::All, None);
         (text(&d), r)
     }
 
-    fn rejected(mut d: Document) -> (Vec<String>, kumihan::Resolved) {
-        let r = d.resolve_changes(kumihan::RevAction::Reject, &kumihan::RevScope::All, None);
+    fn rejected(mut d: Document) -> (Vec<String>, typeset::Resolved) {
+        let r = d.resolve_changes(typeset::RevAction::Reject, &typeset::RevScope::All, None);
         (text(&d), r)
     }
 
@@ -413,11 +413,11 @@ mod tracked {
         assert_eq!(list[0].kind.name(), "text_format");
         // Accepting drops the record; rejecting cannot, an odt keeps no old properties
         let mut a = lo("format").0;
-        let r = a.resolve_changes(kumihan::RevAction::Accept, &kumihan::RevScope::All, None);
+        let r = a.resolve_changes(typeset::RevAction::Accept, &typeset::RevScope::All, None);
         assert_eq!((r.done, r.skipped), (1, 0));
         assert!(a.tracked_changes().is_empty());
         let mut j = lo("format").0;
-        let r = j.resolve_changes(kumihan::RevAction::Reject, &kumihan::RevScope::All, None);
+        let r = j.resolve_changes(typeset::RevAction::Reject, &typeset::RevScope::All, None);
         assert_eq!((r.done, r.skipped), (0, 1));
         assert_eq!(j.tracked_changes().len(), 1);
     }
@@ -485,9 +485,9 @@ mod tracked {
         assert_eq!(underlined, [" and red"]);
         // One colour for each author, as the engine numbers them
         let colour = |t: &str| shown.iter().find(|(r, _)| r.text == t).and_then(|(r, _)| r.fmt.color.clone());
-        assert_eq!(colour(" and red"), Some(kumihan::REV_PALETTE[0].to_string()));
-        assert_eq!(colour("quick "), Some(kumihan::REV_PALETTE[1].to_string()));
-        assert_eq!(colour("jumps o"), Some(kumihan::REV_PALETTE[0].to_string()));
+        assert_eq!(colour(" and red"), Some(typeset::REV_PALETTE[0].to_string()));
+        assert_eq!(colour("quick "), Some(typeset::REV_PALETTE[1].to_string()));
+        assert_eq!(colour("jumps o"), Some(typeset::REV_PALETTE[0].to_string()));
     }
 
     /// Saving an odt writes a docx; the changes must come through it
@@ -525,7 +525,7 @@ fn style_drop_cap_is_read_and_written_back() {
     let d = super::parse(content, "<office:document-styles/>", "").0;
     let ps: Vec<_> = d.paragraphs().collect();
     assert!(ps[0].dropcap);
-    assert_eq!(ps[0].dropcap_odf, Some(kumihan::DropCapOdf { lines: 3, length: 2, distance_mm: 1.5, style: None }));
+    assert_eq!(ps[0].dropcap_odf, Some(typeset::DropCapOdf { lines: 3, length: 2, distance_mm: 1.5, style: None }));
     // A style of one line has no drop cap
     assert!(!ps[1].dropcap && ps[1].dropcap_odf.is_none());
 }
@@ -561,13 +561,13 @@ const THREE_MASTERS_CONTENT: &str = r##"<office:document-content><office:automat
 
 /// The text of the header or footer parts of every section of a document: for each section the
 /// default, first-page and even-page parts, as the pages show them
-fn hf_summary(d: &kumihan::Document) -> Vec<String> {
-    let t = |h: &kumihan::HeadFoot| kumihan::paras_text(&h.paragraphs);
-    let o = |h: &Option<kumihan::HeadFoot>| h.as_ref().map(|h| kumihan::paras_text(&h.paragraphs)).unwrap_or_default();
+fn hf_summary(d: &typeset::Document) -> Vec<String> {
+    let t = |h: &typeset::HeadFoot| typeset::paras_text(&h.paragraphs);
+    let o = |h: &Option<typeset::HeadFoot>| h.as_ref().map(|h| typeset::paras_text(&h.paragraphs)).unwrap_or_default();
     // What the pages show: the first-page parts only with `title_pg`, the even-page parts
     // only when the odd and even pages differ (otherwise the even pages show the default parts)
-    let one = |h: &kumihan::HeadFoot, f: &kumihan::HeadFoot, fh: &Option<kumihan::HeadFoot>, ff: &Option<kumihan::HeadFoot>,
-               eh: &Option<kumihan::HeadFoot>, ef: &Option<kumihan::HeadFoot>, title_pg: bool, even_odd: bool| {
+    let one = |h: &typeset::HeadFoot, f: &typeset::HeadFoot, fh: &Option<typeset::HeadFoot>, ff: &Option<typeset::HeadFoot>,
+               eh: &Option<typeset::HeadFoot>, ef: &Option<typeset::HeadFoot>, title_pg: bool, even_odd: bool| {
         let (fh, ff) = if title_pg { (o(fh), o(ff)) } else { Default::default() };
         let (eh, ef) = if even_odd { (o(eh), o(ef)) } else { (t(h), t(f)) };
         format!("{}|{}|{}|{}|{}|{}|{}", t(h), t(f), fh, ff, eh, ef, title_pg)
@@ -617,9 +617,9 @@ fn a_section_without_a_header_gets_an_empty_part_in_the_docx() {
     ooxml::write(&d, &mut out).expect("written");
     let (back, _) = ooxml::read(std::io::Cursor::new(out.into_inner())).expect("read back");
     let second = back.sect_hf.values().nth(1).expect("the second section");
-    assert_eq!(kumihan::paras_text(&second.header.paragraphs), "");
-    assert_eq!(kumihan::paras_text(&second.footer.paragraphs), "");
-    assert!(!second.even_odd || kumihan::paras_text(&second.even_header.as_ref().map_or(vec![], |h| h.paragraphs.clone())).is_empty());
+    assert_eq!(typeset::paras_text(&second.header.paragraphs), "");
+    assert_eq!(typeset::paras_text(&second.footer.paragraphs), "");
+    assert!(!second.even_odd || typeset::paras_text(&second.even_header.as_ref().map_or(vec![], |h| h.paragraphs.clone())).is_empty());
 }
 
 /// The shapes of an odt saved as a docx are read back as shapes, at the place the odt gave them.
@@ -629,14 +629,14 @@ fn a_section_without_a_header_gets_an_empty_part_in_the_docx() {
 fn an_odt_with_shapes_saved_as_a_docx_reads_its_shapes_back() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata").join("gradient-fill.odt");
     let (d, _) = super::read(std::io::BufReader::new(std::fs::File::open(path).unwrap())).expect("odt");
-    let anchors_of = |d: &kumihan::Document| -> Vec<String> {
+    let anchors_of = |d: &typeset::Document| -> Vec<String> {
         d.blocks
             .iter()
             .filter_map(|b| if let Block::Para(p) = b { Some(p) } else { None })
             .flat_map(|p| p.anchors.iter().cloned())
             .collect()
     };
-    let places = |d: &kumihan::Document| -> Vec<(String, i32, i32, i32, i32)> {
+    let places = |d: &typeset::Document| -> Vec<(String, i32, i32, i32, i32)> {
         anchors_of(d)
             .iter()
             .flat_map(|a| ooxml::foreign_shapes_in(a, &d.theme_colors, &d.theme_line_pt))
@@ -651,7 +651,7 @@ fn an_odt_with_shapes_saved_as_a_docx_reads_its_shapes_back() {
     assert_eq!(places(&back), before);
 }
 
-fn odt_as_docx_zip(name: &str) -> (kumihan::Document, zip::ZipArchive<std::io::Cursor<Vec<u8>>>) {
+fn odt_as_docx_zip(name: &str) -> (typeset::Document, zip::ZipArchive<std::io::Cursor<Vec<u8>>>) {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata").join(name);
     let (d, _) = super::read(std::io::BufReader::new(std::fs::File::open(path).unwrap())).expect("odt");
     let mut out = std::io::Cursor::new(Vec::new());
@@ -697,7 +697,7 @@ fn the_pictures_of_an_odt_body_are_written_into_the_docx() {
     assert_eq!(pictures, 0, "the picture is in the header only");
     // A picture in a paragraph of the body
     let mut d = d;
-    let im = kumihan::InlineImage {
+    let im = typeset::InlineImage {
         bytes: std::sync::Arc::new(vec![0x89, b'P', b'N', b'G', 0, 0, 0, 0]),
         w_mm: 10.0,
         h_mm: 5.0,
@@ -709,7 +709,7 @@ fn the_pictures_of_an_odt_body_are_written_into_the_docx() {
         parts: Vec::new(),
         valign: Default::default(),
     };
-    let Block::Para(mut p) = kumihan::Document::plain("abcdef").blocks.remove(0) else { panic!("a paragraph") };
+    let Block::Para(mut p) = typeset::Document::plain("abcdef").blocks.remove(0) else { panic!("a paragraph") };
     p.images.push(im);
     d.blocks.push(Block::Para(p));
     let mut out = std::io::Cursor::new(Vec::new());
@@ -741,8 +741,8 @@ fn picture_samples() -> Vec<(&'static str, &'static str, Vec<u8>)> {
     ]
 }
 
-fn picture_in_line(bytes: &[u8]) -> kumihan::InlineImage {
-    kumihan::InlineImage {
+fn picture_in_line(bytes: &[u8]) -> typeset::InlineImage {
+    typeset::InlineImage {
         bytes: std::sync::Arc::new(bytes.to_vec()),
         w_mm: 10.0,
         h_mm: 5.0,
@@ -756,7 +756,7 @@ fn picture_in_line(bytes: &[u8]) -> kumihan::InlineImage {
     }
 }
 
-fn docx_zip_of(d: &kumihan::Document) -> zip::ZipArchive<std::io::Cursor<Vec<u8>>> {
+fn docx_zip_of(d: &typeset::Document) -> zip::ZipArchive<std::io::Cursor<Vec<u8>>> {
     let mut out = std::io::Cursor::new(Vec::new());
     ooxml::write(d, &mut out).expect("written");
     zip::ZipArchive::new(std::io::Cursor::new(out.into_inner())).unwrap()
@@ -797,7 +797,7 @@ fn assert_docx_holds_picture(z: &mut zip::ZipArchive<std::io::Cursor<Vec<u8>>>, 
 #[test]
 fn every_picture_format_is_written_into_the_docx() {
     for (ext, mime, bytes) in picture_samples() {
-        let mut d = kumihan::Document::plain("abcdef");
+        let mut d = typeset::Document::plain("abcdef");
         let Block::Para(p) = &mut d.blocks[0] else { panic!("a paragraph") };
         p.images.push(picture_in_line(&bytes));
         let mut z = docx_zip_of(&d);
@@ -824,7 +824,7 @@ fn a_picture_of_a_header_of_any_format_is_written_into_the_docx() {
         let (mut d, _) = super::read(std::io::BufReader::new(std::fs::File::open(path).unwrap())).expect("odt");
         let arc = std::sync::Arc::new(bytes.clone());
         let mut changed = 0;
-        let mut set = |p: &mut kumihan::Paragraph| {
+        let mut set = |p: &mut typeset::Paragraph| {
             for im in p.images.iter_mut() {
                 // (the drawing names the picture by the bytes, so it is changed with them)
                 im.bytes = arc.clone();
@@ -847,7 +847,7 @@ fn a_picture_of_a_header_of_any_format_is_written_into_the_docx() {
 #[test]
 fn every_picture_format_is_written_into_the_odt() {
     for (ext, mime, bytes) in picture_samples() {
-        let mut d = kumihan::Document::plain("abcdef");
+        let mut d = typeset::Document::plain("abcdef");
         let Block::Para(p) = &mut d.blocks[0] else { panic!("a paragraph") };
         p.images.push(picture_in_line(&bytes));
         let (out, _) = super::write_bytes(&d).expect("odt");
@@ -875,7 +875,7 @@ fn a_table_cell_with_a_value_shows_the_value() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/header-table.odt");
     let (d, _) = super::read(std::io::BufReader::new(std::fs::File::open(path).unwrap())).expect("odt");
     let Some(Block::Table(t)) = d.blocks.first() else { panic!("a table") };
-    let shown: Vec<String> = t.rows[0].iter().map(|c| kumihan::paras_text(&c.paragraphs)).collect();
+    let shown: Vec<String> = t.rows[0].iter().map(|c| typeset::paras_text(&c.paragraphs)).collect();
     // (the styles are fr-LU: the short date of the language, and a space between the thousands)
     assert_eq!(shown[1], "18/02/2012", "{shown:?}");
     assert_eq!(shown[2], "USD", "{shown:?}");
@@ -895,8 +895,8 @@ fn the_value_of_a_table_cell_takes_the_format_and_the_look_of_its_cell_style() {
     let (d, _) = super::parse(&content, "<office:document-styles/>", "");
     let Some(Block::Table(t)) = d.blocks.first() else { panic!("a table") };
     let p = &t.rows[0][0].paragraphs[0];
-    assert_eq!(kumihan::paras_text(&t.rows[0][0].paragraphs), "2,580 €");
-    assert_eq!(p.align, kumihan::Align::Right);
+    assert_eq!(typeset::paras_text(&t.rows[0][0].paragraphs), "2,580 €");
+    assert_eq!(p.align, typeset::Align::Right);
     assert_eq!(p.runs[0].size_pt, Some(12.0));
     assert!(p.runs[0].fmt.bold);
 }
@@ -931,7 +931,7 @@ fn a_data_style_with_a_locale_shows_its_separators_and_date_order() {
     );
     let (d, _) = super::parse_with(&content, "<office:document-styles/>", "", "", Default::default());
     let Some(Block::Table(t)) = d.blocks.first() else { panic!("a table") };
-    let shown: Vec<String> = t.rows[0].iter().map(|c| kumihan::paras_text(&c.paragraphs)).collect();
+    let shown: Vec<String> = t.rows[0].iter().map(|c| typeset::paras_text(&c.paragraphs)).collect();
     // For each locale: the number, the short date of the language, a date with its own items
     let want = [
         ["1\u{a0}234\u{a0}567,89", "18/02/2012", "18/02/2012"],
@@ -970,7 +970,7 @@ fn a_formula_cell_of_a_table_shows_the_value_of_its_formula() {
     );
     let (d, _) = super::parse(&content, "<office:document-styles/>", "");
     let Some(Block::Table(t)) = d.blocks.first() else { panic!("a table") };
-    let shown = |r: usize, c: usize| kumihan::paras_text(&t.rows[r][c].paragraphs);
+    let shown = |r: usize, c: usize| typeset::paras_text(&t.rows[r][c].paragraphs);
     // the sum of the boxes C1 and A2 (2580 - 1302); C1 is the cell after the column span
     assert_eq!(shown(2, 0), "1,278 €");
     // no number format: at most two decimals
@@ -988,11 +988,11 @@ fn headings_take_their_numbers_from_the_outline_style() {
     let styles = r##"<office:document-styles><office:styles><text:outline-style style:name="Outline"><text:outline-level-style text:level="1" style:num-format="I" style:num-suffix=". "><style:list-level-properties/></text:outline-level-style><text:outline-level-style text:level="2" style:num-format="1" style:num-suffix=". "><style:list-level-properties/></text:outline-level-style><text:outline-level-style text:level="3" style:num-format="a" style:num-suffix=") " text:display-levels="1"><style:list-level-properties/></text:outline-level-style></text:outline-style></office:styles></office:document-styles>"##;
     let d = super::parse(content, styles, "").0;
     assert_eq!(d.outline_num.len(), 3);
-    assert_eq!(d.outline_num[2].fmt, Some(kumihan::ListNumFmt::LowerLetter));
-    let paras: Vec<&kumihan::Paragraph> = d.blocks.iter().filter_map(|b| if let Block::Para(p) = b { Some(p) } else { None }).collect();
+    assert_eq!(d.outline_num[2].fmt, Some(typeset::ListNumFmt::LowerLetter));
+    let paras: Vec<&typeset::Paragraph> = d.blocks.iter().filter_map(|b| if let Block::Para(p) = b { Some(p) } else { None }).collect();
     assert!(paras.iter().all(|p| p.outline_num));
     // The number of a level from the counts of the levels (the layout keeps the counts)
-    let label = |counts: [u32; 10], lv| kumihan::outline_label(&d.outline_num, &counts, lv).unwrap();
+    let label = |counts: [u32; 10], lv| typeset::outline_label(&d.outline_num, &counts, lv).unwrap();
     assert_eq!(label([2, 0, 0, 0, 0, 0, 0, 0, 0, 0], 1), "II. ");
     assert_eq!(label([2, 1, 0, 0, 0, 0, 0, 0, 0, 0], 2), "1. ");
     assert_eq!(label([2, 1, 3, 0, 0, 0, 0, 0, 0, 0], 3), "c) ");
@@ -1000,21 +1000,21 @@ fn headings_take_their_numbers_from_the_outline_style() {
 
 #[test]
 fn an_outline_level_shows_the_levels_it_displays_and_its_start_value() {
-    use kumihan::{ListNumFmt, OutlineLevel};
+    use typeset::{ListNumFmt, OutlineLevel};
     let level = |display_levels, start, fmt, suffix: &str| OutlineLevel { fmt: Some(fmt), suffix: suffix.into(), display_levels, start, ..Default::default() };
     let levels = vec![level(1, 1, ListNumFmt::Decimal, "."), level(2, 1, ListNumFmt::UpperLetter, "."), level(3, 5, ListNumFmt::LowerRoman, ")")];
     // Each displayed level in its own format, joined by a dot, with the suffix of the level
-    assert_eq!(kumihan::outline_label(&levels, &[2, 3, 4, 0, 0, 0, 0, 0, 0, 0], 3).as_deref(), Some("2.C.iv)"));
+    assert_eq!(typeset::outline_label(&levels, &[2, 3, 4, 0, 0, 0, 0, 0, 0, 0], 3).as_deref(), Some("2.C.iv)"));
     // A level not used yet counts as its first (LibreOffice: a level 2 heading under no level 1
     // one shows 1.A.)
-    assert_eq!(kumihan::outline_label(&levels, &[0, 1, 0, 0, 0, 0, 0, 0, 0, 0], 2).as_deref(), Some("1.A."));
+    assert_eq!(typeset::outline_label(&levels, &[0, 1, 0, 0, 0, 0, 0, 0, 0, 0], 2).as_deref(), Some("1.A."));
     // A level with no format shows no number
     let mut none = levels.clone();
     none[0].fmt = None;
-    assert_eq!(kumihan::outline_label(&none, &[1, 0, 0, 0, 0, 0, 0, 0, 0, 0], 1), None);
+    assert_eq!(typeset::outline_label(&none, &[1, 0, 0, 0, 0, 0, 0, 0, 0, 0], 1), None);
     // `loext:num-list-format` wins when the file has it
     none[1].format = Some("[%1%/%2%]".into());
-    assert_eq!(kumihan::outline_label(&none, &[1, 2, 0, 0, 0, 0, 0, 0, 0, 0], 2).as_deref(), Some("[1/B]"));
+    assert_eq!(typeset::outline_label(&none, &[1, 2, 0, 0, 0, 0, 0, 0, 0, 0], 2).as_deref(), Some("[1/B]"));
 }
 
 /// A paragraph of a table cell that names no style takes the text properties of the cell's style

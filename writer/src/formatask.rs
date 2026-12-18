@@ -56,7 +56,7 @@ impl Writer {
     /// the head is read from it.
     pub(crate) fn format_name_now(&self) -> Option<String> {
         if self.code.is_some() {
-            let (docs, _) = kumihan::adoc::parse_many_full(&self.doc.body_text()).ok()?;
+            let (docs, _) = typeset::adoc::parse_many_full(&self.doc.body_text()).ok()?;
             return docs.first()?.format_name().map(str::to_string);
         }
         self.doc.format_name().map(str::to_string)
@@ -77,8 +77,8 @@ impl Writer {
         }
         let (name, source) = self.format_source_now()?;
         let dir = p.parent()?;
-        let at = kumihan::theme::find_in_folder(dir, Some(&name), None)?;
-        if at == source || kumihan::theme::same_look(&source, &at, &ui::settings::dir()) {
+        let at = typeset::theme::find_in_folder(dir, Some(&name), None)?;
+        if at == source || typeset::theme::same_look(&source, &at, &ui::settings::dir()) {
             return None;
         }
         Some(FormatAsk { path: p.to_path_buf(), name, source, at })
@@ -113,8 +113,8 @@ impl Writer {
             return;
         }
         let Some(dir) = ask.path.parent() else { return };
-        let new_name = kumihan::theme::free_name(dir, &ask.name);
-        if let Err(e) = kumihan::theme::put_copy_as(dir, &new_name, &ask.source, &ui::settings::dir()) {
+        let new_name = typeset::theme::free_name(dir, &ask.name);
+        if let Err(e) = typeset::theme::put_copy_as(dir, &new_name, &ask.source, &ui::settings::dir()) {
             self.status = ui::tf!("cant_write_template", e).into();
             return;
         }
@@ -152,9 +152,9 @@ impl Writer {
     pub(crate) fn copy_format_after_text_save(&mut self, p: &std::path::Path, source: Option<(String, PathBuf)>) {
         let (Some((name, file)), Some(dir)) = (source, p.parent()) else { return };
         let side = file.parent().map(|d| {
-            if d.file_name().is_some_and(|f| f == kumihan::theme::FORMAT_DIR) { d.parent().unwrap_or(d) } else { d }
+            if d.file_name().is_some_and(|f| f == typeset::theme::FORMAT_DIR) { d.parent().unwrap_or(d) } else { d }
         });
-        if let Err(e) = kumihan::theme::put_copy(dir, &name, &ui::settings::dir(), side) {
+        if let Err(e) = typeset::theme::put_copy(dir, &name, &ui::settings::dir(), side) {
             self.notes.push(SharedString::from(ui::tf!("cant_write_template", e).to_string()));
         }
     }

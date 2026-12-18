@@ -71,7 +71,7 @@
    全部外した(docs/design/safety.ja.adoc の決め 7)ので、中からホストの claude を
    呼ぶこと(`flatpak-spawn --host`)はない
 6. ホストのフォント: Flatpak は /run/host/fonts に見せてくる。
-   kumihan::font の解決がそこを拾えるか(書体は名指ししない方針なので、
+   typeset::font の解決がそこを拾えるか(書体は名指ししない方針なので、
    fontconfig が通れば素通りのはず — 実機で見る)
 7. Flathub 申請の残り: アイコン(scalable SVG)、metainfo の screenshots、
    summary/description の磨き、OARS の回答

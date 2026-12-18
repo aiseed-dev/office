@@ -3,13 +3,13 @@
 //! 同時に送る請求書の原稿をまとめて置く使い方です。切れ目は `= 題` で、
 //! 新しい印は足していません。
 
-use kumihan::adoc;
+use typeset::adoc;
 
-fn title(d: &kumihan::Document) -> String {
+fn title(d: &typeset::Document) -> String {
     d.props.title.clone()
 }
 
-fn body(d: &kumihan::Document) -> String {
+fn body(d: &typeset::Document) -> String {
     d.body_text()
 }
 
@@ -140,16 +140,16 @@ fn splits_even_without_a_mark() {
 fn mixed_prose_and_table_sections_round_trip() {
     let src = ":doctype: book\n\n[discrete]\n= 報告書\n\n本文です。\n\n\
 [discrete]\n= 売上台帳\n\n|===\n|品名 |数\n\n|ボールペン |12\n|===\n";
-    let docs = kumihan::adoc::parse_many(src).expect("読めない");
+    let docs = typeset::adoc::parse_many(src).expect("読めない");
     assert_eq!(docs.len(), 2, "節が2つに分かれない");
     assert_eq!(docs[0].tables().count(), 0, "文章の節に表がある");
     assert_eq!(docs[1].tables().count(), 1, "表の節に表がない");
 
-    let back = kumihan::adoc::write_many(&docs);
+    let back = typeset::adoc::write_many(&docs);
     assert!(back.contains("ボールペン"), "表が消えた");
     assert!(back.contains("本文です。"), "本文が消えた");
     assert_eq!(
-        kumihan::adoc::parse_many(&back).unwrap().len(),
+        typeset::adoc::parse_many(&back).unwrap().len(),
         2,
         "往復で節の数が変わった"
     );

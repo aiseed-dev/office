@@ -43,7 +43,7 @@ pub struct Args<'a> {
 
 /// The families the font combo lists: one entry per name, a regular face, sorted without case
 pub fn font_names() -> Vec<String> {
-    let mut v: Vec<String> = kumihan::font::list().iter().filter(|f| f.regular).map(|f| f.name.clone()).collect();
+    let mut v: Vec<String> = typeset::font::list().iter().filter(|f| f.regular).map(|f| f.name.clone()).collect();
     v.sort_by_key(|n| n.to_lowercase());
     v.dedup();
     v
@@ -51,7 +51,7 @@ pub fn font_names() -> Vec<String> {
 
 /// The cmap codes of a font by its name
 pub fn codes_of(name: &str) -> Vec<u32> {
-    kumihan::font::resolve(name).map(|f| kumihan::font::codepoints(f).to_vec()).unwrap_or_default()
+    typeset::font::resolve(name).map(|f| typeset::font::codepoints(f).to_vec()).unwrap_or_default()
 }
 
 /// The font the window starts with: the latest symbol's font, else Cambria Math, Asana-Math,
@@ -62,7 +62,7 @@ pub fn initial_font(recents: &[face::symbols::Recent], fonts: &[String]) -> Stri
     }
     let has = |n: &str| fonts.iter().any(|f| f == n);
     if crate::language() == "ja" {
-        if let Some(f) = kumihan::font::default_family("ja") {
+        if let Some(f) = typeset::font::default_family("ja") {
             return f.name.clone();
         }
     }

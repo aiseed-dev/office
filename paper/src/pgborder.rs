@@ -12,7 +12,7 @@
 //! * `frame` and `shadow` are read but not drawn.
 
 use crate::pdfw::{Leaf, Rule};
-use kumihan::{BorderDisplay, BorderKind, PageBorder, PageBorders, PageSetup};
+use typeset::{BorderDisplay, BorderKind, PageBorder, PageBorders, PageSetup};
 
 const MM: f32 = 25.4 / 72.0;
 

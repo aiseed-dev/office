@@ -19,7 +19,7 @@
 //! Divider, Container and Card (`boxes.rs`), Checkbox, Switch, Radio and
 //! RadioGroup with the keyboard moving between them (`form.rs`), VerticalDivider
 //! and ListTile (`tile.rs`), Dropdown (`dropdown.rs`), DataTable (`table.rs`),
-//! Markdown (`markdown.rs`, the parser is `kumihan::md`) and DatePicker (`date_picker.rs`),
+//! Markdown (`markdown.rs`, the parser is `typeset::md`) and DatePicker (`date_picker.rs`),
 //! which opens in the modal layer of `dialog.rs`.
 
 use std::collections::HashMap;
@@ -32,7 +32,7 @@ use gpui::{
     FocusHandle, FontWeight, KeyDownEvent, SharedString, UTF16Selection, Window, WindowBounds, WindowOptions,
 };
 use gpui_platform::application;
-use kumihan::Editor;
+use typeset::Editor;
 use ui::{handler, HasEditor};
 
 mod boxes;
@@ -118,12 +118,12 @@ const TEXT_LINE: f32 = 1.43;
 /// name gpui knows it by.
 #[cfg(target_os = "linux")]
 struct LineFonts {
-    chain: Vec<(String, kumihan::font::MetricFace)>,
+    chain: Vec<(String, typeset::font::MetricFace)>,
     /// Whether `chain[i]` has a static face (not an instance of a variable font)
     /// for the weights from semibold up. gpui cannot draw a weight of a variable
     /// font, so a family without such a face draws bold text in regular weight.
     bold: Vec<bool>,
-    fallback: Option<(String, kumihan::font::MetricFace)>,
+    fallback: Option<(String, typeset::font::MetricFace)>,
 }
 
 /// Whether a font file is a variable font (it has an `fvar` table)
@@ -140,7 +140,7 @@ fn is_variable_font(path: &std::path::Path, index: u32) -> bool {
 /// Whether a family has a static face of semibold or heavier
 #[cfg(target_os = "linux")]
 fn has_static_bold(name: &str) -> bool {
-    kumihan::font::faces(name).iter().any(|f| f.weight >= 600 && !f.italic && !is_variable_font(&f.path, f.index))
+    typeset::font::faces(name).iter().any(|f| f.weight >= 600 && !f.italic && !is_variable_font(&f.path, f.index))
 }
 
 #[cfg(target_os = "linux")]
@@ -148,10 +148,10 @@ fn line_fonts() -> &'static LineFonts {
     static FONTS: std::sync::OnceLock<LineFonts> = std::sync::OnceLock::new();
     FONTS.get_or_init(|| {
         const CHAIN: [&str; 7] = ["Roboto", "Ubuntu", "Adwaita Sans", "Cantarell", "DejaVu Sans", "Liberation Sans", "Arial"];
-        let open = |f: &kumihan::font::Family| kumihan::font::MetricFace::open(f).map(|m| (f.ascii.clone(), m));
-        let chain: Vec<_> = CHAIN.iter().filter_map(|n| kumihan::font::resolve(n)).filter_map(open).collect();
+        let open = |f: &typeset::font::Family| typeset::font::MetricFace::open(f).map(|m| (f.ascii.clone(), m));
+        let chain: Vec<_> = CHAIN.iter().filter_map(|n| typeset::font::resolve(n)).filter_map(open).collect();
         let bold = chain.iter().map(|(n, _)| has_static_bold(n)).collect();
-        let fallback = kumihan::font::fallback().and_then(open);
+        let fallback = typeset::font::fallback().and_then(open);
         LineFonts { chain, bold, fallback }
     })
 }

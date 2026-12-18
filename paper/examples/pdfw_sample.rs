@@ -1,7 +1,7 @@
 //! 新しい書き手で1枚出す(いまの道と大きさを見比べる用)。
 fn main() {
-    let f = kumihan::font::default_family("ja").expect("書体");
-    let bytes = kumihan::font::load(f).expect("読めない");
+    let f = typeset::font::default_family("ja").expect("書体");
+    let bytes = typeset::font::load(f).expect("読めない");
     let pages = vec![vec![
         paper::pdfw::Piece { x_mm: 20.0, y_mm: 270.0, size_pt: 18.0, text: "四月の売上".into(), ..Default::default() },
         paper::pdfw::Piece { x_mm: 20.0, y_mm: 255.0, size_pt: 10.5,

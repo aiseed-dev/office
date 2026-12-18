@@ -1178,9 +1178,9 @@ CI はサイドカーを**組んで lint はしていたが、試験は走らせ
 * 組み方: crate-type に staticlib / cdylib。iOS は .a を焼き込み、Android は .so を積む。的の検査(aarch64-linux-android / aarch64-apple-iosで cargo check)は CI の核の仕事に入れた
 * 実測: 関数の橋越しに sample/見積書.xlsx が開ける(ffi\_tests)。cdylib の書き出し記号も nm で4つ確認済み
 
-*どれだけ持っていけるか(2026-08-13 実測 — 全クレートを両方の的でcargo check)*: sheet 20,734 / kumihan 6,091 / ooxml 6,369 / paper 2,456 / ops 1,694 / sidecar 2,114 = *約39,500行がそのまま組める*。
+*どれだけ持っていけるか(2026-08-13 実測 — 全クレートを両方の的でcargo check)*: sheet 20,734 / typeset 6,091 / ooxml 6,369 / paper 2,456 / ops 1,694 / sidecar 2,114 = *約39,500行がそのまま組める*。
 読み書き・計算(188関数)・組版・PDF・橋、つまり画面以外の全部。
-文書の表示はkumihan の紙面(mm 座標のセル)をそのまま描けばよく、paper が PDF に写すのと同じ座標 — 「画面と紙の一致」がスマホでも自動で成る。
+文書の表示はtypeset の紙面(mm 座標のセル)をそのまま描けばよく、paper が PDF に写すのと同じ座標 — 「画面と紙の一致」がスマホでも自動で成る。
 *lang(26,285行)だけ赤* — ai の rustls(ring)が NDK を要る。
 台帳の「lang から fs/網を追い出す(ai を feature へ)」がそのまま解で、スマホ対応がこの工事の優先度を上げた。
 

@@ -8,7 +8,7 @@
 //! 本家と答えが違う物は `DIFFERS` に理由を付けて記録し、うちの答えを
 //! 固定します。写さなかった物と違う理由の一覧は
 //! `docs/design/asciidoctor-comparison.ja.adoc` にあります。
-use kumihan::adoc;
+use typeset::adoc;
 
 mod common;
 use common::{first_runs, sig};

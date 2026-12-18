@@ -1,7 +1,7 @@
 //! **Review: accepting and rejecting tracked changes, the display modes**
 //! (the review commands of Euro-Office's Collaboration tab; 2026-11-04).
 //!
-//! The rules for each kind of change are in `kumihan::revision_apply`. This is
+//! The rules for each kind of change are in `typeset::revision_apply`. This is
 //! the part of the app: the commands, the current change, the caret, one undo
 //! step per command, and the four display modes.
 //!
@@ -26,7 +26,7 @@
 //!   changes the file had.
 
 use crate::*;
-use kumihan::{ChangeInfo, Place, RevAction, RevScope};
+use typeset::{ChangeInfo, Place, RevAction, RevScope};
 
 /// The four display modes of Euro-Office's review tab
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]

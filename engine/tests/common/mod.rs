@@ -1,5 +1,5 @@
 //! 本家の試験を写した試験に共通の道具
-use kumihan::{Document, Run};
+use typeset::{Document, Run};
 
 /// run の並びを本家の HTML と同じ形にする。
 ///

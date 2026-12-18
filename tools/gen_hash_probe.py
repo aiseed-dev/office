@@ -2,7 +2,7 @@
 """How wide Excel's `#` is in each face: probes and analysis.
 
 A number that does not fit its cell is printed as a row of `#`, and how many
-fit depends on the width of `#` in the face (bold is wider). `kumihan::font::
+fit depends on the width of `#` in the face (bold is wider). `typeset::font::
 hash_em_face` holds the widths measured: Yu Gothic regular 0.587 em (Excel
 16.0.20430, 2026-10-13). The bold face and the other fonts are measured here.
 

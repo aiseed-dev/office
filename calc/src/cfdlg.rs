@@ -208,7 +208,7 @@ pub(crate) fn gallery_groups(kind: &str) -> Vec<ui::menu::GalleryGroup> {
                     let k = CondKind::icon_count(name) as usize;
                     // The lowest icon first, as Euro-Office's pictures
                     let glyphs = (0..k).map(|j| {
-                        let (g, c) = kumihan::look::icon_of(name, j as f64 / (k - 1) as f64);
+                        let (g, c) = typeset::look::icon_of(name, j as f64 / (k - 1) as f64);
                         (g.into(), u32::from_str_radix(c, 16).unwrap_or(0))
                     }).collect();
                     n += 1;
@@ -1167,7 +1167,7 @@ impl Calc {
             for i in (0..k).rev() {
                 // The highest icon is the one of the last point; a reversed set swaps the glyphs
                 let t = if d.look.opts.reverse { 1.0 - i as f64 / (k - 1) as f64 } else { i as f64 / (k - 1) as f64 };
-                let (glyph, gc) = kumihan::look::icon_of(name, t);
+                let (glyph, gc) = typeset::look::icon_of(name, t);
                 let text = if i == k - 1 {
                     ui::t!("cfe_icon_when_last").to_string()
                 } else if i == 0 {

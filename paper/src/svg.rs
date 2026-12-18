@@ -17,8 +17,8 @@ const MAX_SIDE: f32 = 3000.0;
 fn fonts() -> Option<(Arc<usvg::fontdb::Database>, String)> {
     static DB: std::sync::OnceLock<Option<(Arc<usvg::fontdb::Database>, String)>> = std::sync::OnceLock::new();
     DB.get_or_init(|| {
-        let fam = kumihan::font::default_family("ja")?;
-        let bytes = kumihan::font::load(fam).ok()?;
+        let fam = typeset::font::default_family("ja")?;
+        let bytes = typeset::font::load(fam).ok()?;
         let mut db = usvg::fontdb::Database::new();
         db.load_font_data(bytes);
         let name = db.faces().next()?.families.first()?.0.clone();
@@ -38,15 +38,15 @@ fn fonts_of(name: Option<&str>, bold: bool, italic: bool) -> Option<(Arc<usvg::f
         return hit.clone();
     }
     let built = (|| {
-        let (fam, _) = kumihan::font::for_document(name).ok()?;
-        let fam = kumihan::font::face_for_weight(&fam.name, bold, italic).unwrap_or(fam);
+        let (fam, _) = typeset::font::for_document(name).ok()?;
+        let fam = typeset::font::face_for_weight(&fam.name, bold, italic).unwrap_or(fam);
         let mut db = usvg::fontdb::Database::new();
-        db.load_font_data(kumihan::font::load(fam).ok()?);
+        db.load_font_data(typeset::font::load(fam).ok()?);
         let chosen = db.faces().find(|f| f.index == fam.index).or_else(|| db.faces().next())?;
         let family = chosen.families.first()?.0.clone();
         // The default face stands in for what the chosen one has no glyph for
-        if let Some(def) = kumihan::font::default_family("ja").filter(|d| d.path != fam.path) {
-            if let Ok(bytes) = kumihan::font::load(def) {
+        if let Some(def) = typeset::font::default_family("ja").filter(|d| d.path != fam.path) {
+            if let Ok(bytes) = typeset::font::load(def) {
                 db.load_font_data(bytes);
             }
         }
@@ -110,7 +110,7 @@ pub fn png_of_font(data: &[u8], w_mm: f32, h_mm: f32, font: Option<(&str, bool, 
     Some(out)
 }
 
-fn paragraph(p: &mut kumihan::Paragraph, done: &mut std::collections::HashMap<(usize, u32, u32), Option<Arc<Vec<u8>>>>) {
+fn paragraph(p: &mut typeset::Paragraph, done: &mut std::collections::HashMap<(usize, u32, u32), Option<Arc<Vec<u8>>>>) {
     for im in p.images.iter_mut().chain(p.images_new.iter_mut()) {
         if !book::image_format::is_svg(&im.bytes) {
             continue;
@@ -126,20 +126,20 @@ fn paragraph(p: &mut kumihan::Paragraph, done: &mut std::collections::HashMap<(u
 
 /// Turn the SVG pictures of a document (the body, the tables, the headers and the footers) into
 /// png pictures. Called on the copy the layout and the print take
-pub fn rasterize_document(d: &mut kumihan::Document) {
+pub fn rasterize_document(d: &mut typeset::Document) {
     let mut done = Default::default();
     for b in &mut d.blocks {
         match b {
-            kumihan::Block::Para(p) => {
+            typeset::Block::Para(p) => {
                 paragraph(p, &mut done);
                 if let Some(t) = p.nested.as_deref_mut() {
                     t.for_each_paragraph_mut(&mut |p| paragraph(p, &mut done));
                 }
             }
-            kumihan::Block::Table(t) => t.for_each_paragraph_mut(&mut |p| paragraph(p, &mut done)),
+            typeset::Block::Table(t) => t.for_each_paragraph_mut(&mut |p| paragraph(p, &mut done)),
         }
     }
-    let part = |h: &mut kumihan::HeadFoot, done: &mut _| {
+    let part = |h: &mut typeset::HeadFoot, done: &mut _| {
         for p in &mut h.paragraphs {
             paragraph(p, done);
         }
@@ -216,19 +216,19 @@ mod tests {
 
     #[test]
     fn the_svg_pictures_of_a_document_become_png_in_its_copy() {
-        let mut d = kumihan::Document::plain("x");
-        let im = |bytes: &[u8]| kumihan::InlineImage {
+        let mut d = typeset::Document::plain("x");
+        let im = |bytes: &[u8]| typeset::InlineImage {
             shape: None, bytes: Arc::new(bytes.to_vec()), w_mm: 20.0, h_mm: 10.0, tex: None, src: None, off: 0,
             fill: None, parts: Vec::new(), valign: Default::default(),
         };
-        if let kumihan::Block::Para(p) = &mut d.blocks[0] {
+        if let typeset::Block::Para(p) = &mut d.blocks[0] {
             p.images.push(im(RED));
         }
-        d.header.paragraphs.push(kumihan::Paragraph { images: vec![im(RED)], ..Default::default() });
+        d.header.paragraphs.push(typeset::Paragraph { images: vec![im(RED)], ..Default::default() });
         let mut copy = d.clone();
         rasterize_document(&mut copy);
-        let first = |d: &kumihan::Document| match &d.blocks[0] {
-            kumihan::Block::Para(p) => p.images[0].bytes.clone(),
+        let first = |d: &typeset::Document| match &d.blocks[0] {
+            typeset::Block::Para(p) => p.images[0].bytes.clone(),
             _ => unreachable!(),
         };
         assert!(book::image_format(&first(&copy)) == Some(book::image_format::PNG));

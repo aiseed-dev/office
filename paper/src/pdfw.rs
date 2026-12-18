@@ -326,7 +326,7 @@ pub fn write_pages<W: std::io::Write>(
 /// Times New Roman's 3.92, 3.60 for Century's 3.60). It places East Asian
 /// faces otherwise with no rule found (Hiragino Sans W3 3.60 for 2.70, Yu
 /// Gothic 6.00 for 3.60), and the face's figures were chosen for them too
-/// (2026-09-29). A face without them keeps [`kumihan::UNDERLINE_EM`] and
+/// (2026-09-29). A face without them keeps [`typeset::UNDERLINE_EM`] and
 /// a twentieth of the size
 pub(crate) fn underline_em(face: Option<&ttf_parser::Face>) -> (f32, f32) {
     face.and_then(|f| {
@@ -337,7 +337,7 @@ pub(crate) fn underline_em(face: Option<&ttf_parser::Face>) -> (f32, f32) {
             (m.position as f32 / em - t / 2.0, t)
         })
     })
-    .unwrap_or((kumihan::UNDERLINE_EM, 0.05))
+    .unwrap_or((typeset::UNDERLINE_EM, 0.05))
 }
 
 pub(crate) fn face_for(text: &str, want: u8, faces: &[ttf_parser::Face]) -> usize {
@@ -884,7 +884,7 @@ pub fn write_pages_fonts<W: std::io::Write>(
                 c.end_text();
                 // 下線と取り消し線。**字の下に引く線**なので、字を書いた後に
                 let (ul_at, ul_w) = underline_em(faces.get(fi));
-                for (on, at, w) in [(p.underline, ul_at, ul_w), (p.strike, kumihan::STRIKE_EM, 0.05)] {
+                for (on, at, w) in [(p.underline, ul_at, ul_w), (p.strike, typeset::STRIKE_EM, 0.05)] {
                     if !on || p.w_mm <= 0.0 {
                         continue;
                     }
@@ -1419,7 +1419,7 @@ mod tests {
     /// stands where the layout put it and not at the face's own advance
     #[test]
     fn a_kerned_letter_ends_its_stretch_of_text() {
-        let doc = kumihan::adoc::parse("ABCD\n").expect("not read");
+        let doc = typeset::adoc::parse("ABCD\n").expect("not read");
         let (mut sheet, page, _) = crate::doc_to_sheet(&doc, None).expect("not laid out");
         let line = sheet.lines.iter_mut().find(|l| l.cells.len() == 4).expect("no line");
         line.cells[1].kern_mm = -0.1;
@@ -1435,18 +1435,18 @@ mod tests {
     fn a_turned_picture_is_drawn_about_its_centre() {
         let at = |m: [f32; 6], x: f32, y: f32| (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]);
         // The box (10, 20, 40, 30) turns about its centre (30, 35)
-        let none = turn_matrix(30.0, 35.0, kumihan::Turn::default());
+        let none = turn_matrix(30.0, 35.0, typeset::Turn::default());
         assert_eq!(at(none, 10.0, 20.0), (10.0, 20.0));
-        let half = turn_matrix(30.0, 35.0, kumihan::Turn { deg: 180.0, ..Default::default() });
+        let half = turn_matrix(30.0, 35.0, typeset::Turn { deg: 180.0, ..Default::default() });
         let (x, y) = at(half, 10.0, 20.0);
         assert!((x - 50.0).abs() < 1e-3 && (y - 50.0).abs() < 1e-3, "{x} {y}");
         // A flip mirrors left and right inside the same box
-        let fh = turn_matrix(30.0, 35.0, kumihan::Turn { flip_h: true, ..Default::default() });
+        let fh = turn_matrix(30.0, 35.0, typeset::Turn { flip_h: true, ..Default::default() });
         let (x, y) = at(fh, 10.0, 20.0);
         assert!((x - 50.0).abs() < 1e-3 && (y - 20.0).abs() < 1e-3, "{x} {y}");
         // A quarter turn clockwise on the page (y up in PDF) takes the
         // centre's left neighbour to above the centre
-        let q = turn_matrix(0.0, 0.0, kumihan::Turn { deg: 90.0, ..Default::default() });
+        let q = turn_matrix(0.0, 0.0, typeset::Turn { deg: 90.0, ..Default::default() });
         let (x, y) = at(q, -1.0, 0.0);
         assert!(x.abs() < 1e-3 && (y - 1.0).abs() < 1e-3, "{x} {y}");
     }
@@ -1510,7 +1510,7 @@ mod tests {
         // The top of the line is at underlinePosition, so the centre is half
         // the thickness below it
         assert!((at + w / 2.0 - m.position as f32 / em).abs() < 1e-6, "{at} {w}");
-        assert_eq!(underline_em(None), (kumihan::UNDERLINE_EM, 0.05));
+        assert_eq!(underline_em(None), (typeset::UNDERLINE_EM, 0.05));
     }
 
     /// The colour names of `ST_HighlightColor` (ECMA-376 17.18.40) and
@@ -1528,8 +1528,8 @@ mod tests {
     use super::*;
 
     fn font() -> Vec<u8> {
-        let f = kumihan::font::default_family("ja").expect("書体が無い");
-        kumihan::font::load(f).expect("読めない")
+        let f = typeset::font::default_family("ja").expect("書体が無い");
+        typeset::font::load(f).expect("読めない")
     }
 
     /// **使った字だけ埋まる。** 書体は 20MB でも、1枚物は小さく収まります
@@ -1559,7 +1559,7 @@ mod tests {
     /// a later stretch of the same line stands to the right of an earlier one
     #[test]
     fn a_stretch_of_document_text_is_found_on_its_page() {
-        let d = kumihan::adoc::parse("一行目の文です。\n\n氏名　山田 太郎　電話\n").expect("読めない");
+        let d = typeset::adoc::parse("一行目の文です。\n\n氏名　山田 太郎　電話\n").expect("読めない");
         let p = crate::doc_pages(&d, None).expect("組めない");
         let second = "一行目の文です。".len() + 1;
         let name = "氏名　".len();
@@ -1626,7 +1626,7 @@ mod tests {
     #[test]
     fn the_same_page_comes_out_far_smaller() {
         let src = "= 四月の売上\n\n本文です。\n\n|===\n|品名 |金額\n\n|ペン |1,200\n|===\n";
-        let doc = kumihan::adoc::parse(src).expect("読めない");
+        let doc = typeset::adoc::parse(src).expect("読めない");
         let (sheet, page, bytes) = crate::doc_to_sheet(&doc, None).expect("組めない");
         let pp = crate::Paper::from_page(&page);
         let mut old = Vec::new();
@@ -1705,7 +1705,7 @@ mod tests {
     /// **読めない絵は数えて返す。** 黙って落としません
     #[test]
     fn a_broken_picture_is_counted_not_dropped() {
-        let mut sheet = kumihan::Sheet::default();
+        let mut sheet = typeset::Sheet::default();
         sheet.images.push((std::sync::Arc::new(vec![0u8, 1, 2, 3]), [10.0, 10.0, 20.0, 20.0], None));
         let pp = crate::Paper::hitoshii(210.0, 297.0, 20.0);
         let mut out = Vec::new();
@@ -1717,7 +1717,7 @@ mod tests {
     /// **ヘッダーと透かしと紙の色が出る。** 差し替えに要る飾りです
     #[test]
     fn the_page_dress_and_the_header_reach_the_paper() {
-        let doc = kumihan::adoc::parse("= 題\n\n本文です。\n").expect("読めない");
+        let doc = typeset::adoc::parse("= 題\n\n本文です。\n").expect("読めない");
         let (sheet, page, bytes) = crate::doc_to_sheet(&doc, None).expect("組めない");
         let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
         let dress = crate::PageDress {
@@ -1727,18 +1727,18 @@ mod tests {
         };
         // ヘッダーの行を1つ作って渡します(組む側が字にして寄越す約束)
         let hf = |_k: usize| {
-            vec![kumihan::Line {
+            vec![typeset::Line {
                 y_mm: 12.0,
                 cells: "第1頁"
                     .chars()
                     .enumerate()
-                    .map(|(i, ch)| kumihan::Cell { kern_mm: 0.0,
+                    .map(|(i, ch)| typeset::Cell { kern_mm: 0.0,
                         ch,
                         x_mm: 20.0 + i as f32 * 3.5,
                         w_mm: 3.5,
                         size_pt: 9.0,
                         off: 0,
-                        fmt: kumihan::CharFormat::default(),
+                        fmt: typeset::CharFormat::default(),
                         font: None,
                     })
                     .collect(),
@@ -1776,9 +1776,9 @@ mod tests {
     /// (2026-08-29。それまでは数えるだけでした)
     #[test]
     fn pen_strokes_land_on_the_paper() {
-        let sheet = kumihan::Sheet::default();
+        let sheet = typeset::Sheet::default();
         let pp = crate::Paper::hitoshii(210.0, 297.0, 20.0);
-        let fude = |hl: bool| kumihan::Stroke {
+        let fude = |hl: bool| typeset::Stroke {
             page: 0,
             highlighter: hl,
             points: vec![(20.0, 40.0), (60.0, 40.0), (100.0, 45.0)],
@@ -1804,7 +1804,7 @@ mod tests {
     /// **縦書きが横に組まれない。** 1字ずつ列に置きます
     #[test]
     fn vertical_writing_is_not_laid_out_sideways() {
-        let doc = kumihan::adoc::parse("= 題\n\n本文です。\n").expect("読めない");
+        let doc = typeset::adoc::parse("= 題\n\n本文です。\n").expect("読めない");
         let (mut sheet, page, bytes) = crate::doc_to_sheet(&doc, None).expect("組めない");
         sheet.vertical = true;
         sheet.vert_x = sheet.lines.iter().enumerate().map(|(i, _)| 180.0 - i as f32 * 8.0).collect();
@@ -1832,7 +1832,7 @@ mod tests {
     /// left margin is not added again), centred in the column, and has no baseline drop
     #[test]
     fn a_vertical_glyph_is_centred_in_its_column_without_the_margin_added_again() {
-        let doc = kumihan::adoc::parse("= 題\n\n本文です。\n").expect("parse");
+        let doc = typeset::adoc::parse("= 題\n\n本文です。\n").expect("parse");
         let (mut sheet, page, _) = crate::doc_to_sheet(&doc, None).expect("layout");
         sheet.vertical = true;
         for l in &mut sheet.lines {
@@ -1858,7 +1858,7 @@ mod tests {
     #[test]
     fn the_paper_changes_per_section() {
         let src = "= 縦の節\n\n本文です。\n\n[.landscape]\n== 横の節\n\n横の本文です。\n";
-        let doc = kumihan::adoc::parse(src).expect("読めない");
+        let doc = typeset::adoc::parse(src).expect("読めない");
         let (sheet, page, bytes) = crate::doc_to_sheet(&doc, None).expect("組めない");
         let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
         let mut out = Vec::new();
@@ -1951,7 +1951,7 @@ mod tests {
     /// 置く命令の座標そのものを突き合わせます。
     #[test]
     fn the_glyphs_land_where_the_old_road_puts_them() {
-        let doc = kumihan::adoc::parse("= 題\n\n本文です。\n").expect("読めない");
+        let doc = typeset::adoc::parse("= 題\n\n本文です。\n").expect("読めない");
         let (sheet, page, bytes) = crate::doc_to_sheet(&doc, None).expect("組めない");
         let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
         let mut out = Vec::new();
@@ -1980,7 +1980,7 @@ mod tests {
     /// 試験は全部緑でした。**書いた物を見ないと分かりません。**
     #[test]
     fn bold_reaches_the_body_text() {
-        let doc = kumihan::adoc::parse("= 題\n\n*太い字*と普通の字。\n").expect("読めない");
+        let doc = typeset::adoc::parse("= 題\n\n*太い字*と普通の字。\n").expect("読めない");
         let (sheet, page, bytes) = crate::doc_to_sheet(&doc, None).expect("組めない");
         let pp = crate::Paper::hitoshii(page.w_mm, page.h_mm, page.left_mm);
         let mut out = Vec::new();
@@ -1999,13 +1999,13 @@ mod tests {
         //
         // この文書で太字になるのは題だけです。本文の `*太い字*` は
         // AsciiDoc の読み手がまだ太字にしないので、ここには出ません
-        let t = kumihan::theme::default_theme();
-        let d = kumihan::theme::compose(&doc, &t);
+        let t = typeset::theme::default_theme();
+        let d = typeset::theme::compose(&doc, &t);
         let hoshii: Vec<f32> = d
             .paragraphs()
             .flat_map(|p| p.runs.iter())
             .filter(|r| r.fmt.bold)
-            .map(|r| r.size_pt.unwrap_or(kumihan::DEFAULT_PT) / 30.0)
+            .map(|r| r.size_pt.unwrap_or(typeset::DEFAULT_PT) / 30.0)
             .collect();
         assert!(!hoshii.is_empty(), "組んだ文書に太字が1つも無い");
         let futosa: Vec<f32> = body
@@ -2478,12 +2478,12 @@ pub struct Image {
     /// 20.1.8.30)
     pub clip: Option<[f32; 4]>,
     /// How the picture is turned about the centre of its box
-    pub turn: kumihan::Turn,
+    pub turn: typeset::Turn,
 }
 
 /// The matrix that mirrors and then turns the page clockwise by `turn.deg`
 /// about the point (cx, cy) (pt, PDF space)
-fn turn_matrix(cx: f32, cy: f32, turn: kumihan::Turn) -> [f32; 6] {
+fn turn_matrix(cx: f32, cy: f32, turn: typeset::Turn) -> [f32; 6] {
     let (sx, sy) = (if turn.flip_h { -1.0 } else { 1.0 }, if turn.flip_v { -1.0 } else { 1.0 });
     // Clockwise on the page is the negative angle in PDF space (y up)
     let f = (-turn.deg).to_radians();
@@ -2500,7 +2500,7 @@ fn turn_matrix(cx: f32, cy: f32, turn: kumihan::Turn) -> [f32; 6] {
 /// 画像と透かしとペンの筆はまだ載りません(次の段)。載らない物は
 /// **数えて返します**(黙って落としません)。
 pub fn sheet_to_pdf<W: std::io::Write>(
-    sheet: &kumihan::Sheet,
+    sheet: &typeset::Sheet,
     font_data: &[u8],
     paper: crate::Paper,
     out: W,
@@ -2511,10 +2511,10 @@ pub fn sheet_to_pdf<W: std::io::Write>(
 /// **紙面を PDF にする(ページごとの飾りつき)。**
 ///
 /// `page_decor(k)` は k ページ目(1始まり)に置く行 — ヘッダーとフッターです。
-/// `kumihan::layout_hf` がこの形で返します。ページ番号は組む側が字にして
+/// `typeset::layout_hf` がこの形で返します。ページ番号は組む側が字にして
 /// 寄越すので、ここでは**置くだけ**です([`crate::to_pdf_with`] と同じ約束)。
-pub fn sheet_to_pdf_with<W: std::io::Write, F: Fn(usize) -> Vec<kumihan::Line>>(
-    sheet: &kumihan::Sheet,
+pub fn sheet_to_pdf_with<W: std::io::Write, F: Fn(usize) -> Vec<typeset::Line>>(
+    sheet: &typeset::Sheet,
     font_data: &[u8],
     paper: crate::Paper,
     dress: &crate::PageDress,
@@ -2529,8 +2529,8 @@ pub fn sheet_to_pdf_with<W: std::io::Write, F: Fn(usize) -> Vec<kumihan::Line>>(
 /// **書体を何本でも埋める形**(2026-09-08。文書も表と同じに)。`fonts` の
 /// 1本目が既定で、run が名乗った書体(セルの `font`)は名前で引いて、その
 /// 番号の書体で出します。名前が無ければ既定
-pub fn sheet_to_pdf_fonts<W: std::io::Write, F: Fn(usize) -> Vec<kumihan::Line>>(
-    sheet: &kumihan::Sheet,
+pub fn sheet_to_pdf_fonts<W: std::io::Write, F: Fn(usize) -> Vec<typeset::Line>>(
+    sheet: &typeset::Sheet,
     fonts: &[(String, Vec<u8>)],
     paper: crate::Paper,
     dress: &crate::PageDress,
@@ -2548,7 +2548,7 @@ pub fn sheet_to_pdf_fonts<W: std::io::Write, F: Fn(usize) -> Vec<kumihan::Line>>
 }
 
 /// A stretch of a laid-out document's text: in a body paragraph (its
-/// place in the body text, [`kumihan::Line::para0`]) or in a table cell
+/// place in the body text, [`typeset::Line::para0`]) or in a table cell
 /// (table, row, column; the byte place in the cell's text, its paragraphs
 /// joined by line breaks), from byte `from` to byte `to`.
 #[derive(Debug, Clone, PartialEq)]
@@ -2563,7 +2563,7 @@ pub enum TextAt {
 /// answer) gets a box one em wide where it would start. Returns (page,
 /// spot) for each wanted stretch found; a stretch over two pages gives one
 /// per page.
-pub fn text_spots(sheet: &kumihan::Sheet, paper: crate::Paper, wants: &[(String, TextAt)]) -> Vec<(usize, Spot)> {
+pub fn text_spots(sheet: &typeset::Sheet, paper: crate::Paper, wants: &[(String, TextAt)]) -> Vec<(usize, Spot)> {
     let full = crate::paginate_full(sheet, paper);
     let paper_of = |k: usize| full.papers.get(k).copied().unwrap_or(paper);
     let mut out: Vec<(usize, Spot)> = Vec::new();
@@ -2582,7 +2582,7 @@ pub fn text_spots(sheet: &kumihan::Sheet, paper: crate::Paper, wants: &[(String,
         let min_off = body.iter().map(|c| c.off).min().unwrap_or(0);
         for (wi, (key, at)) in wants.iter().enumerate() {
             // the byte place of each char in the stretch's own counting
-            let hit = |c: &kumihan::Cell| -> bool {
+            let hit = |c: &typeset::Cell| -> bool {
                 match *at {
                     TextAt::Body { para0, from, to } => {
                         line.from_body && line.para0 == para0 && c.off >= from && c.off < to.max(from + 1)
@@ -2615,7 +2615,7 @@ pub fn text_spots(sheet: &kumihan::Sheet, paper: crate::Paper, wants: &[(String,
                         TextAt::Cell { from, .. } => from,
                     };
                     // the last char of this line that stands before the place
-                    let before = |c: &&kumihan::Cell| match *at {
+                    let before = |c: &&typeset::Cell| match *at {
                         TextAt::Body { .. } => c.off < from,
                         TextAt::Cell { .. } => line.byte0 - min_off + c.off < from,
                     };
@@ -2654,8 +2654,8 @@ pub fn text_spots(sheet: &kumihan::Sheet, paper: crate::Paper, wants: &[(String,
 /// 絵にする道([`crate::raster`])と回帰検査の入り口です。書く所と組む所を
 /// 分けてあるので、**紙と絵が同じ紙面から出ます**。
 /// 返りは (紙面の並び, 載らなかった物の報せ)。
-pub fn sheet_leaves_with<F: Fn(usize) -> Vec<kumihan::Line>>(
-    sheet: &kumihan::Sheet,
+pub fn sheet_leaves_with<F: Fn(usize) -> Vec<typeset::Line>>(
+    sheet: &typeset::Sheet,
     paper: crate::Paper,
     dress: &crate::PageDress,
     page_decor: F,
@@ -2664,8 +2664,8 @@ pub fn sheet_leaves_with<F: Fn(usize) -> Vec<kumihan::Line>>(
 }
 
 /// [`sheet_leaves_with`] の、セルの書体の名前から埋める書体の番号を引く形
-pub fn sheet_leaves_fonts<F: Fn(usize) -> Vec<kumihan::Line>>(
-    sheet: &kumihan::Sheet,
+pub fn sheet_leaves_fonts<F: Fn(usize) -> Vec<typeset::Line>>(
+    sheet: &typeset::Sheet,
     paper: crate::Paper,
     dress: &crate::PageDress,
     page_decor: F,
@@ -2677,14 +2677,14 @@ pub fn sheet_leaves_fonts<F: Fn(usize) -> Vec<kumihan::Line>>(
 /// [`sheet_leaves_fonts`] with the watermark's shape (`None`:
 /// [`crate::watermark::Vml::ours`]) and the page setup of a document of one
 /// section (the paper alone does not know the right margin)
-pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<kumihan::Line>>(
-    sheet: &kumihan::Sheet,
+pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<typeset::Line>>(
+    sheet: &typeset::Sheet,
     paper: crate::Paper,
     dress: &crate::PageDress,
     page_decor: F,
     font_of: &dyn Fn(Option<&str>) -> u8,
     wm: Option<&crate::watermark::Vml>,
-    setup: Option<kumihan::PageSetup>,
+    setup: Option<typeset::PageSetup>,
 ) -> (Vec<Leaf>, Vec<String>) {
     // **紙面の x は左余白からの距離**です。紙の左端からではありません。
     // 足さないと字が左端に寄ります(2026-08-27 に pdftotext -bbox で
@@ -2812,7 +2812,7 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<kumihan::Line>>(
                     && (r.tc_pt - c.fmt.spacing_pt).abs() < 0.001
                     && (r.tz - c.fmt.w_pct).abs() < 0.001
                     // A raised or lowered letter sits on its own baseline
-                    && (r.y_mm - (y + kumihan::raised_rise_mm(&c.fmt, c.size_pt))).abs() < 0.001
+                    && (r.y_mm - (y + typeset::raised_rise_mm(&c.fmt, c.size_pt))).abs() < 0.001
                     // **字が続いている所だけ繋ぎます**(2026-09-03)。
                     //
                     // 繋いだまとまりは1つの文字列として描くので、字の位置は
@@ -2837,8 +2837,8 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<kumihan::Line>>(
                     }
                     run = Some(Piece { z: 0,
                         x_mm: mx + c.x_mm,
-                        // Superscript up, subscript down (`kumihan::raised_rise_mm`)
-                        y_mm: y + kumihan::raised_rise_mm(&c.fmt, c.size_pt),
+                        // Superscript up, subscript down (`typeset::raised_rise_mm`)
+                        y_mm: y + typeset::raised_rise_mm(&c.fmt, c.size_pt),
                         size_pt: c.size_pt,
                         text: c.ch.to_string(),
                         color: c.fmt.color.clone(),
@@ -2876,7 +2876,7 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<kumihan::Line>>(
     let kubun = |y: f32| -> usize {
         let mut k = 0usize;
         for (i, off) in offsets.iter().enumerate() {
-            let ue = off + paper_of(i).top_mm - kumihan::BASE_UP_MM;
+            let ue = off + paper_of(i).top_mm - typeset::BASE_UP_MM;
             if ue <= y {
                 k = i;
             }
@@ -2916,7 +2916,7 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<kumihan::Line>>(
     // その空いた所に1頁目の見出しの行を写します。
     for &t in &sheet.header_tables {
         // その表の見出しの行(行 0)と、その表が載っている頁
-        let mut head: Vec<&kumihan::Line> = Vec::new();
+        let mut head: Vec<&typeset::Line> = Vec::new();
         let mut on: Vec<usize> = Vec::new();
         let mut first = usize::MAX;
         for (i, line) in sheet.lines.iter().enumerate() {
@@ -2955,11 +2955,11 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<kumihan::Line>>(
                         // 見出しが上の余白へ出ていました。
                         //
                         // `line.y_mm` はベースラインなので、本文の1行目と
-                        // 同じだけ([`kumihan::BASE_UP_MM`])下げます。
+                        // 同じだけ([`typeset::BASE_UP_MM`])下げます。
                         // 足さないと、繰り返した見出しが空けた場所の
                         // 1行ぶん上に出ます(2026-09-03)
                         y_mm: pp.height_mm
-                            - (pp.top_mm + kumihan::BASE_UP_MM + (line.y_mm - base)),
+                            - (pp.top_mm + typeset::BASE_UP_MM + (line.y_mm - base)),
                         size_pt: c.size_pt,
                         text: c.ch.to_string(),
                         color: c.fmt.color.clone(),
@@ -3028,7 +3028,7 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<kumihan::Line>>(
             // An inline picture stretched to its fill rectangle is drawn
             // there and cut to its box; the box decides its page
             let (at, clip) = crate::stretch(*a, *f);
-            (d, at, 0i32, true, clip, *a, kumihan::Turn::default(), None)
+            (d, at, 0i32, true, clip, *a, typeset::Turn::default(), None)
         })
         .chain(sheet.float_images.iter().map(|f| (&f.bytes, f.rect, f.z, false, f.clip, f.clip.unwrap_or(f.rect), f.turn, f.page)));
     for (data, at, z, nagare, clip, place, turn, kami) in hairetsu {
@@ -3115,7 +3115,7 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<kumihan::Line>>(
             // The page's own setup: its section's, the document's, or one
             // made from the paper with the right margin as the left
             let pp = paper_of(k);
-            let pg = starts.get(k).and_then(|y| sheet.setup_at(*y)).or(setup).unwrap_or(kumihan::PageSetup {
+            let pg = starts.get(k).and_then(|y| sheet.setup_at(*y)).or(setup).unwrap_or(typeset::PageSetup {
                 w_mm: pp.width_mm,
                 h_mm: pp.height_mm,
                 left_mm: pp.margin_mm,
@@ -3176,7 +3176,7 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<kumihan::Line>>(
     if !dress.shapes.is_empty() {
         for (k, leaf) in pages.iter_mut().enumerate() {
             let h = leaf.size_mm.map(|(_, h)| h).unwrap_or(paper.height_mm);
-            let kono: Vec<kumihan::DocShape> =
+            let kono: Vec<typeset::DocShape> =
                 dress.shapes.iter().filter(|s| s.page == k).cloned().collect();
             if !kono.is_empty() {
                 crate::grid::doc_shapes(leaf, &kono, h, &dress.fonts);
@@ -3189,7 +3189,7 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<kumihan::Line>>(
 /// **Handwritten strokes onto the pages** (`Stroke::page` counts from 0).
 /// The highlighter goes under the letters (`rules`), the pen over them
 /// (`rules_top`). `height_mm` is the paper for a page without its own size
-pub fn put_ink(pages: &mut [Leaf], ink: &[kumihan::Stroke], height_mm: f32) {
+pub fn put_ink(pages: &mut [Leaf], ink: &[typeset::Stroke], height_mm: f32) {
     for (k, leaf) in pages.iter_mut().enumerate() {
         let h = leaf.size_mm.map(|(_, h)| h).unwrap_or(height_mm);
         for st in ink.iter().filter(|s| s.page == k) {
@@ -3219,8 +3219,8 @@ pub fn put_ink(pages: &mut [Leaf], ink: &[kumihan::Stroke], height_mm: f32) {
 /// **Put what a header or footer table draws besides its lines on a page**:
 /// the fills and rules of its cells and its pictures. `hf` is in page
 /// coordinates (x from the left margin, y from the top of the paper), as
-/// [`kumihan::layout_hf_sheet`] gives it. They go under the page's text
-pub(crate) fn hf_onto(leaf: &mut Leaf, hf: &kumihan::Sheet, pg: &kumihan::PageSetup) {
+/// [`typeset::layout_hf_sheet`] gives it. They go under the page's text
+pub(crate) fn hf_onto(leaf: &mut Leaf, hf: &typeset::Sheet, pg: &typeset::PageSetup) {
     let (left, h) = (pg.left_mm, pg.h_mm);
     for (at, color) in &hf.fills {
         leaf.fills.push(Fill {

@@ -224,7 +224,7 @@ README の見直しでは、MS Office に無い次の特徴を先頭に置きま
 * calc の図形と画像は拡大率に合わせて描きます。xlsx から読んだ画像も選んで動かせます。
 * リボンの幅、アイコン、ダイアログ、詳細設定、情報のページを Euro-Office に合わせました。
 
-`cargo check --workspace --all-targets` は通ります。sheet・ui・face・kumihan・odt・writer・paper の
+`cargo check --workspace --all-targets` は通ります。sheet・ui・face・typeset・odt・writer・paper の
 試験は通ります。calc の試験は、`.venv` に matplotlib と scipy が無いための 2 件だけが落ちます。
 odt の突き合わせは 3463 から 3401 に減りました。折り返しの比べ直しは 97/100 で前と同じです。
 
@@ -629,7 +629,7 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
   テンプレートを出す(2c1bfb94)。エンジンは、書体のフォルダーが確認の画面で止まる件、adoc の
   行番号、紙の側の透かしとページの色と書体の写しと ms_pdf のダイアログを直した(2 つの
   エージェントに頼んだ分)。
-  確かめたこと: kumihan・ooxml・sheet・book・paper(`--features raster`)・writer・calc・ops・pysheet の
+  確かめたこと: typeset・ooxml・sheet・book・paper(`--features raster`)・writer・calc・ops・pysheet の
   lib の試験、tests.yml と同じ範囲の clippy に加えて calc・writer・officework の clippy、公開の
   前の文書の検査。release で組んだアプリで、データの adoc(左にコード、右に値を入れた送付状)、
   見るだけの docx、印刷するページの形の xlsx(厚労省の履歴書)を開いて画面を見た。
@@ -724,7 +724,7 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
 * 発注者は実機で GUI を触り、日本語で不具合を報告する。*1報告 = 原因究明 → 修正 → `cargo test --workspace` 緑 → clippy 緑 → `cargo build --release` → コミット*、の回転。発注者は``./target/release/{writer,calc}`` を直接起動して確かめるので、*release の組み直しを忘れると「直っていない」と見える*
 * **コミット前に clippy を回す。`cargo test` が通っても CI は落ちる。**CI は `--all-targets` で回すので、*試験の中の未使用 import* のような``cargo test`` が見ない物で赤になる(2026-08-10、条件付き書式の直しで試験に `CondLook` の未使用 import を残し、CI を全部赤にした。別のセッションに拾わせてしまった)。手元で走らせる形はこれ:
 
-      cargo clippy -p sheet -p kumihan -p ooxml -p lang -p paper -p sidecar -p pyrun -p ops -p face -p pysheet \\ --all-targets -- -D warnings -A clippy::too\_many\_arguments \\ -A clippy::type\_complexity -A clippy::field\_reassign\_with\_default \\ -A clippy::needless\_range\_loop
+      cargo clippy -p sheet -p typeset -p ooxml -p lang -p paper -p sidecar -p pyrun -p ops -p face -p pysheet \\ --all-targets -- -D warnings -A clippy::too\_many\_arguments \\ -A clippy::type\_complexity -A clippy::field\_reassign\_with\_default \\ -A clippy::needless\_range\_loop
       cargo clippy -p calc -p writer -p ui -p aiseed-office \\ --all-targets -- (同じ旗)
 
 *旗を落とさないこと。* 4つの `-A` を付けずに回すと、CI が見ていない指摘まで拾います。2026-08-22 に旗なしで回し、engine・paper・sheet・writer に不要な書き換えを広げました。
@@ -733,7 +733,7 @@ Word 16.0(ビルド 20625)と LibreOffice 26.8.3.1 で測って直しました�
 
 * *CI が走らせる試験も同じ6つ足らずしかない*(2026-08-10 に数えた):
 
-      cargo test --no-fail-fast -p sheet -p kumihan -p ooxml -p lang -p paper つまり *calc の 137 本・writer・ui の試験は CI で一度も走らない。*「ready の嘘は wiring\_tests が落とす」という方針が拠っている当の``wiring_tests`` が、手元でしか走っていない。おそらく GPUI の連結に系のライブラリが要る(`.linklibs` の細工)のが理由で、*意図した除外かもしれない* — だが結果として、押しても何も起きないボタンを CI は止めない。`.github/` は別の持ち場なので、直すなら声を掛けてから。`lang/tests/i18n_consistency.rs`(文言の門番)は lang なので**走っている** 「検査はあるが、検査が見ている場所が本番とずれている」— 同じ日に4度踏んだ型(キーの嘘・文言の門番・clippy の範囲・試験の範囲)
+      cargo test --no-fail-fast -p sheet -p typeset -p ooxml -p lang -p paper つまり *calc の 137 本・writer・ui の試験は CI で一度も走らない。*「ready の嘘は wiring\_tests が落とす」という方針が拠っている当の``wiring_tests`` が、手元でしか走っていない。おそらく GPUI の連結に系のライブラリが要る(`.linklibs` の細工)のが理由で、*意図した除外かもしれない* — だが結果として、押しても何も起きないボタンを CI は止めない。`.github/` は別の持ち場なので、直すなら声を掛けてから。`lang/tests/i18n_consistency.rs`(文言の門番)は lang なので**走っている** 「検査はあるが、検査が見ている場所が本番とずれている」— 同じ日に4度踏んだ型(キーの嘘・文言の門番・clippy の範囲・試験の範囲)
 
 * 原因は推測で直さず、`vendor/zed/crates/gpui` のソースで裏を取る
 * **コミットは英語**で「何を・なぜ」(2026-08-10 発注者。GitHub で最初に読まれるため)。*設計・注釈・試験名は日本語のまま* — 中の作業の言語で、外の人が最初に読む物ではない。2026-08-09 までの履歴は日本語だが揃えない。設計判断と踏んだ穴は SEKKEI.adoc(部屋割りの先)に追記
@@ -806,7 +806,7 @@ Fable が触るので、Opus はそこを触らない。** それ以外の write
   ume-pgo4(梅Pゴシック)。出所は Debian の fonts-horai-umefont 670-5(梅フォントの
   ライセンス)。ＭＳ 明朝・ＭＳ ゴシックの代替に当たり、半角 95 字が 0.5em で Word と
   同じ字送りになる。**入れていない機械のための代替**はエンジンにある
-  (`kumihan::font::hankaku_em`: ヒラギノで描きつつ半角だけ 0.5em で組む)。
+  (`typeset::font::hankaku_em`: ヒラギノで描きつつ半角だけ 0.5em で組む)。
   利用者向けの説明は from-excel と writer-manual の「困ったとき」「印刷」に書いた
 * **Word と Excel がこの Mac にある(16.112)。** 比べる道具は `tools/ms_pdf.py`
   (Word / Excel で PDF に)・`tools/ms_compare.py`(2つの PDF の行と位置を比べる)・
@@ -917,7 +917,7 @@ GNOME のスクリーンショット D-Bus は拒否される。
 == 実装の注意
 
 * 保存は `write_with(原本)` が基本(xlsx / docx とも)。原本を渡さないと図形・スタイル等の部品が消える
-* *engine の共有の型に手を入れたら ``cargo check --workspace --all-targets``を1回。20秒で済む。* `kumihan::Paragraph` や `InlineImage` に性質を足す・`ParaStyle` に枝を足すと、全指定 literal と網羅 match が**離れた crate**で割れる(engine/examples/page.rs、ooxml と paper の試験、pysheet)。 2026-08-17 に実際に踏んだ: 2026-08-16 の `InlineImage.src` と``ParaStyle::Quote`` で *pysheet と paper が 15 commit のあいだ組めなくなっていた*。手元では触った crate だけを試験していたので気付かず、CI は赤いまま誰も見ていなかった。*「全部の試験は回さない」は正しいが、workspace の check は試験ではない* — 別物として毎回やる。編集の持ち越しは *run 粒度の splice*(SEKKEI「writer の編集モデル」)—段落の性質も run の境も、編集で流されない
+* *engine の共有の型に手を入れたら ``cargo check --workspace --all-targets``を1回。20秒で済む。* `typeset::Paragraph` や `InlineImage` に性質を足す・`ParaStyle` に枝を足すと、全指定 literal と網羅 match が**離れた crate**で割れる(engine/examples/page.rs、ooxml と paper の試験、pysheet)。 2026-08-17 に実際に踏んだ: 2026-08-16 の `InlineImage.src` と``ParaStyle::Quote`` で *pysheet と paper が 15 commit のあいだ組めなくなっていた*。手元では触った crate だけを試験していたので気付かず、CI は赤いまま誰も見ていなかった。*「全部の試験は回さない」は正しいが、workspace の check は試験ではない* — 別物として毎回やる。編集の持ち越しは *run 粒度の splice*(SEKKEI「writer の編集モデル」)—段落の性質も run の境も、編集で流されない
 * calc の編集判定は `editing()`(数式バーとセルの保存内容の差)。「バーが空か」で分岐してはいけない(バーには常にセルの中身が写る)
 
 == 次の仕事: 本家ガイドとの突き合わせ点検(発注者確定 2026-08-06)
@@ -1268,7 +1268,7 @@ writer のボタンは10個(宛先・要約・書き直す・敬語・やさし�
 **writer の HTML(発注者確定 2026-08-04)— 閲覧・記入・公開 Web まで済み。
 **設計の正本は SEKKEI「writer の HTML — JS なしの閲覧と記入」。
 
-* *できていること*: `kumihan::html`(自作の部分集合パーサ。約400行)で .html を文書として開く — 見出し・段落・書式・箇条書き・表・HTML のruby(うちのルビへ)・title(文書の情報)・実体参照。p/li/tr/td の閉じ忘れは癒す。*script は丸ごと読み飛ばす(JS は実行しない)*。文字コードは UTF-8 → CP932(encoding\_rs)。form は記入のパネルで書いてGET/POST(urlencoded)、答えの HTML をまた読む。リンクのパネルから辿れる。http と https の両方(rustls)、転送(3xx)も5回まで追う。*網の線引き*: 読みは公開 Web まで広く、*書き(送信)は開いた起点だけ*。Cookie は持たない。保存は docx(HTML 書き出しは作らない)
+* *できていること*: `typeset::html`(自作の部分集合パーサ。約400行)で .html を文書として開く — 見出し・段落・書式・箇条書き・表・HTML のruby(うちのルビへ)・title(文書の情報)・実体参照。p/li/tr/td の閉じ忘れは癒す。*script は丸ごと読み飛ばす(JS は実行しない)*。文字コードは UTF-8 → CP932(encoding\_rs)。form は記入のパネルで書いてGET/POST(urlencoded)、答えの HTML をまた読む。リンクのパネルから辿れる。http と https の両方(rustls)、転送(3xx)も5回まで追う。*網の線引き*: 読みは公開 Web まで広く、*書き(送信)は開いた起点だけ*。Cookie は持たない。保存は docx(HTML 書き出しは作らない)
 * *見立ては当たった*(発注者「それほど難しくない」— 同意していた): HTML→モデルの写像はほぼ1対1(h1〜h3=Heading、p=Body、table=w:tbl、ul/ol=箇条書き、b/i/u=CharFormat)で、*モデルに乗れば画面・PDF・docx 保存はタダで付いてきた*。html5ever も要らなかった
 * *受入試験*: sample/html の11件(閉じ忘れ・CP932・宣言なし CP932・js・form を含む)と sample/catalog\_server.py(注文書 form 22欄の抽出とPOST の往復・リンク辿り)で実地確認済み
 * *残る仕事(writer 担当へ)*: ①**ページに載った Python をサンドボックスで回す**(`<script type="py">` 等。発注者確定「Pyodide / PyScript もやる」のwriter 側の含意。**明示の操作でだけ**動かし、開く=実行は不変。実装は calc の run\_python\_inner 一族がそのまま使える。約束するのは「サンドボックスで回すこと」と「form 束縛(記入欄の名前→値の辞書を渡し、返った値を紙面に書き戻す)」だけ — *PyScript の API 互換は目標にしない*(発注者「こだわらない」)。DOM は持ち込まない) ②本文中の記入欄の直接編集(いまはパネル)③ページ内の別ホストの画像・CSS
@@ -1288,14 +1288,14 @@ fold\_vertical が行を右からの列へ写す。
 
 *記入欄の「名前」とマクロの fill(2026-08-05 発注者「記入項目に名前を付ける、これがフォームの作り方」)*: フォームタブに「名前」ボタン(11個目)—カーソルの欄の w:alias/w:tag をパネルで打ち替える。
 マクロの前置きにfill(名前, 値)/fill\_one(writer の macro\_script)— w:tag で欄を引いて記入、無い名前は例外で断る。
-独自種類の印とは「jo:email:名前」に合成(kumihan::split\_tag と ooxml が対)。
+独自種類の印とは「jo:email:名前」に合成(typeset::split\_tag と ooxml が対)。
 台本の作法は SEKKEI の記入欄の節。
 2026-08-05 続き(発注者「基幹現代化への対応 1〜2 を形にして」):前置きに extract(名前)=値を読む と fields()=(名前, 値) の一覧 を追加。
 fill=出口 / extract・fields=入口 の対(SEKKEI の記入欄の節)。
 
 2026-08-05 さらに(発注者の docxtpl 提案 →「すすめて」): *雛形の車線を追加*。
 前置きに render(辞書)= docxtpl の {{名前}} / {%tr %} 差し込み、tpl\_fields()= 差し込み口の一覧。
-ooxml::read の出口に kumihan::heal\_runs (同書式の細切れ run を読みで繋ぐ — モデルの衛生+雛形の {{ }} の保険)。
+ooxml::read の出口に typeset::heal\_runs (同書式の細切れ run を読みで繋ぐ — モデルの衛生+雛形の {{ }} の保険)。
 docxtpl 0.20.2 を .venv に追加(薄い包み。
 止まっても自前で持てる規模)。
 実測: run 分断3種(同書式・太字違い・波括弧の途中)は docxtpl が自力で繋いだ。
@@ -1521,7 +1521,7 @@ calc の暗号化保存は encrypt\_agile へ切り替え(AES-256。
 === できていること
 
 * 入力のフォーム(`test/out/flet/app_form.py`)は本物の Flet と同じ並び(`test/out/flet/form4.png`)。`resize` が Python に届くことは確認済み
-* TextField は `kumihan::Editor` + `ui::handler`(calc と同じ道)なので IME も受ける作り。ただし下の 2 の理由で打鍵は未確認
+* TextField は `typeset::Editor` + `ui::handler`(calc と同じ道)なので IME も受ける作り。ただし下の 2 の理由で打鍵は未確認
 
 === 残り(優先順)
 

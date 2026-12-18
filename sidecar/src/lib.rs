@@ -299,7 +299,7 @@ fn dispatch(
                 Err(e) => fail(&rid, "io_error", &e),
             }
         }
-        // Calculation (step 2 of "How we proceed" in the design). kumihan::calc
+        // Calculation (step 2 of "How we proceed" in the design). typeset::calc
         // answers instead of ironcalc. The request arrives with a path rather
         // than a session, because the other side is built that way, so we keep
         // a separate resident workbook for calculation and avoid reopening the

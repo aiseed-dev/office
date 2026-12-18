@@ -1,4 +1,4 @@
-//! Text documents of ODF (odt) read into kumihan's document model.
+//! Text documents of ODF (odt) read into typeset's document model.
 //!
 //! The model is the docx reader's: paragraphs with their own indents and
 //! spacing, runs with their own face, size and look, tables, one page setup,
@@ -33,7 +33,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Seek};
 use std::sync::Arc;
 
-use kumihan::{
+use typeset::{
     Align, Block, CharFormat, Cellbox, Document, Footnote, FootnoteRef, HeadFoot, InlineImage, ListKind, ListNumFmt, OutlineLevel, PageSetup, Paragraph,
     ParaStyle, Run, TabKind, TabStop, Table, VMerge, PAGES_MARK, PAGE_MARK,
 };
@@ -249,7 +249,7 @@ fn draw_resources(styles: &Node) -> BTreeMap<(String, String), Node> {
 
 /// The drawing resources of `styles.xml` (`office:styles`): gradients, hatches, fill images, line
 /// ends and dashes, which the graphic styles of shapes name, and the default style of shapes
-fn draw_defs(styles: &Node, media: &BTreeMap<String, Arc<Vec<u8>>>) -> Vec<kumihan::OdfDrawDef> {
+fn draw_defs(styles: &Node, media: &BTreeMap<String, Arc<Vec<u8>>>) -> Vec<typeset::OdfDrawDef> {
     let Some(office_styles) = styles.child("office:document-styles").unwrap_or(styles).child("office:styles") else {
         return Vec::new();
     };
@@ -271,7 +271,7 @@ fn draw_defs(styles: &Node, media: &BTreeMap<String, Arc<Vec<u8>>>) -> Vec<kumih
                     }
                 }
             }
-            kumihan::OdfDrawDef { xml: n.to_xml(), picture }
+            typeset::OdfDrawDef { xml: n.to_xml(), picture }
         })
         .collect()
 }
@@ -290,7 +290,7 @@ fn parse_with(content: &str, styles: &str, meta: &str, settings: &str, media: BT
     for xml in [styles_src, content_src] {
         c.data_codes.extend(sheet::ods::parse_data_styles(xml));
     }
-    c.doc.kinsoku_rules = kumihan::KinsokuRules::odf();
+    c.doc.kinsoku_rules = typeset::KinsokuRules::odf();
     c.media = media;
     c.draw_res = draw_resources(&styles);
     let settings = xml::parse(settings);
@@ -317,7 +317,7 @@ fn parse_with(content: &str, styles: &str, meta: &str, settings: &str, media: BT
         .fonts
         .take()
         .into_iter()
-        .map(|((family, asian), (generic, pitch))| kumihan::FontDecl { family, asian, generic, pitch })
+        .map(|((family, asian), (generic, pitch))| typeset::FontDecl { family, asian, generic, pitch })
         .collect();
     (c.doc, c.rep)
 }
@@ -595,7 +595,7 @@ impl Conv {
                         if ctx.top {
                             let mut inner = Vec::new();
                             self.blocks(c, &Ctx { top: false, ..ctx.clone() }, &mut inner);
-                            self.doc.hidden_sections.push(kumihan::HiddenSection {
+                            self.doc.hidden_sections.push(typeset::HiddenSection {
                                 at: out.len(),
                                 name: c.attr("text:name").unwrap_or_default().to_string(),
                                 display: display.to_string(),
@@ -1013,8 +1013,8 @@ impl Conv {
         // itself; the model holds it so that saving writes it back
         match pp.get("style:writing-mode").map(String::as_str) {
             Some("rl-tb") | Some("rl") => p.flags.bidi = Some(true),
-            Some("tb-rl") | Some("tb") => p.flags.text_dir = Some(kumihan::TextDir::TbRl),
-            Some("tb-lr") => p.flags.text_dir = Some(kumihan::TextDir::TbLrV),
+            Some("tb-rl") | Some("tb") => p.flags.text_dir = Some(typeset::TextDir::TbRl),
+            Some("tb-lr") => p.flags.text_dir = Some(typeset::TextDir::TbLrV),
             _ => {}
         }
         if pp.get("fo:break-before").map(String::as_str) == Some("page") {
@@ -1048,10 +1048,10 @@ impl Conv {
             // The character style of the capital: its format and face apply to the capital only
             let style = pp.get("style:drop-cap-style-name").map(|name| {
                 let tp = self.span_props(name);
-                kumihan::DropCapStyle { name: name.clone(), fmt: self.char_fmt(&tp, false), font: self.face(&tp, false) }
+                typeset::DropCapStyle { name: name.clone(), fmt: self.char_fmt(&tp, false), font: self.face(&tp, false) }
             });
             p.dropcap = true;
-            p.dropcap_odf = Some(kumihan::DropCapOdf { lines: lines.min(9), length, distance_mm, style });
+            p.dropcap_odf = Some(typeset::DropCapOdf { lines: lines.min(9), length, distance_mm, style });
         }
     }
 
@@ -1253,7 +1253,7 @@ impl Conv {
                             .find_map(|n| c.child(n).map(plain_text))
                             .map(|d| d.trim().to_string())
                             .filter(|d| !d.is_empty());
-                        col.comments.push(kumihan::Comment { author, text, date, initials });
+                        col.comments.push(typeset::Comment { author, text, date, initials });
                     }
                     "text:soft-page-break" | "text:ruby-text" | "office:annotation-end" => {}
                     "text:reference-mark" | "text:reference-mark-start" | "text:reference-mark-end" => {
@@ -1303,7 +1303,7 @@ impl Conv {
                 match picture {
                     Some(pic) => {
                         if !fixed {
-                            shown = kumihan::date_picture(&pic, &kumihan::FieldTime::now());
+                            shown = typeset::date_picture(&pic, &typeset::FieldTime::now());
                         }
                         Some(format!(" {} \\@ \"{}\" ", if name == "text:time" { "TIME" } else { "DATE" }, pic.replace('"', "")))
                     }
@@ -1321,7 +1321,7 @@ impl Conv {
         if let Some(instr) = instr {
             self.next_id += 1;
             let id = format!("odt{}", self.next_id);
-            let mut marks = kumihan::FieldMark::field(&id, &instr, from, to - from);
+            let mut marks = typeset::FieldMark::field(&id, &instr, from, to - from);
             marks[0].locked = fixed;
             marks[0].simple = false;
             col.fields.extend(marks);
@@ -1380,7 +1380,7 @@ impl Conv {
         let to = col.len();
         self.next_id += 1;
         let id = format!("odt{}", self.next_id);
-        let mut marks = kumihan::FieldMark::field(&id, &instr, from, to - from).to_vec();
+        let mut marks = typeset::FieldMark::field(&id, &instr, from, to - from).to_vec();
         if to == from {
             marks.remove(1);
         }
@@ -1908,7 +1908,7 @@ impl Conv {
     fn table(&mut self, n: &Node, ctx: &Ctx) -> Option<Table> {
         let sname = n.attr("table:style-name").unwrap_or_default();
         let tprops = self.st.props("table", sname, "table");
-        let mut t = Table { borders: kumihan::TableBorders::nashi(), ..Default::default() };
+        let mut t = Table { borders: typeset::TableBorders::nashi(), ..Default::default() };
         // The width: stated, or a share of the room, or all of it
         let avail = if ctx.avail_mm > 0.0 { ctx.avail_mm } else { 170.0 };
         let table_w = match (tprops.get("style:width").and_then(|v| len_mm(v)), tprops.get("style:rel-width")) {
@@ -2160,7 +2160,7 @@ impl Conv {
                     _ => datefmt::picture_of(node)?,
                 };
                 let t = datefmt::time_of_iso(v)?;
-                Some(kumihan::date_picture(&pic, &t))
+                Some(typeset::date_picture(&pic, &t))
             }
             "float" | "percentage" | "currency" => {
                 let v: f64 = n.attr("office:value")?.parse().ok()?;
@@ -2214,9 +2214,9 @@ impl Conv {
             tblcalc::Out::Number(v) if n.attr("table:style-name").and_then(|s| self.st.find("table-cell", s, |st| st.data_style.clone())).is_some() => self.number_shown(n, v),
             tblcalc::Out::Number(v) => self.number_shown(n, (v * 100.0).round() / 100.0),
         });
-        if worked.is_some() || matches!(kind, "string" | "float" | "percentage" | "currency" | "date" | "time") || kumihan::paras_text(&cb.paragraphs).trim().is_empty() {
+        if worked.is_some() || matches!(kind, "string" | "float" | "percentage" | "currency" | "date" | "time") || typeset::paras_text(&cb.paragraphs).trim().is_empty() {
             if let Some(shown) = worked.or_else(|| self.value_shown(n)) {
-                kumihan::set_paras_text(&mut cb.paragraphs, &shown);
+                typeset::set_paras_text(&mut cb.paragraphs, &shown);
                 // The text of a value takes the character properties of the cell style where the
                 // run states none (the size and the weight of a table that came from a spreadsheet)
                 {
@@ -2269,7 +2269,7 @@ impl Conv {
             let w = cp.get(&format!("style:border-line-width-{k}")).or_else(|| cp.get("style:border-line-width"));
             Some(border_edge(v, w.map(String::as_str)))
         };
-        let mut b = kumihan::CellBorders::default();
+        let mut b = typeset::CellBorders::default();
         if let Some(e) = side("top") {
             (b.top, b.top_pt, b.top_lines, b.top_rgb) = (Some(e.on), e.pt, e.lines, e.rgb);
         }
@@ -2351,11 +2351,11 @@ impl Conv {
             }
             let seg = &segs[k].1;
             if let Block::Para(p) = &mut self.doc.blocks[end] {
-                p.sect = Some(kumihan::SectionBreak { raw: String::new(), page: seg.page, continuous: false });
+                p.sect = Some(typeset::SectionBreak { raw: String::new(), page: seg.page, continuous: false });
             }
             self.doc.sect_hf.insert(
                 end,
-                kumihan::SectionHf {
+                typeset::SectionHf {
                     header: seg.header.clone(),
                     footer: seg.footer.clone(),
                     first_header: seg.first_header.clone(),
@@ -2413,11 +2413,11 @@ impl Conv {
         let (mt, mb, ml, mr) = (mm("fo:margin-top"), mm("fo:margin-bottom"), mm("fo:margin-left"), mm("fo:margin-right"));
         // The format of the page numbers of this page style (`style:num-format`)
         pg.page_fmt = match l.props.get("style:num-format").map(String::as_str) {
-            Some("i") => kumihan::NoteNumFmt::LowerRoman,
-            Some("I") => kumihan::NoteNumFmt::UpperRoman,
-            Some("a") => kumihan::NoteNumFmt::LowerLetter,
-            Some("A") => kumihan::NoteNumFmt::UpperLetter,
-            _ => kumihan::NoteNumFmt::Decimal,
+            Some("i") => typeset::NoteNumFmt::LowerRoman,
+            Some("I") => typeset::NoteNumFmt::UpperRoman,
+            Some("a") => typeset::NoteNumFmt::LowerLetter,
+            Some("A") => typeset::NoteNumFmt::UpperLetter,
+            _ => typeset::NoteNumFmt::Decimal,
         };
         pg.left_mm = ml.unwrap_or(pg.left_mm);
         pg.right_mm = mr.unwrap_or(pg.right_mm);
@@ -2540,13 +2540,13 @@ impl Conv {
 /// The borders and the room inside them that a set of paragraph properties states: each side,
 /// one width and the room between text and line. `None` when it states none of them (a style
 /// that states `fo:border="none"` states a border of no side)
-pub(crate) fn border_of_props(pp: &Props) -> Option<kumihan::ParaBorder> {
+pub(crate) fn border_of_props(pp: &Props) -> Option<typeset::ParaBorder> {
     let stated = pp.keys().any(|k| k == "fo:border" || k == "fo:padding" || k.starts_with("fo:border-") && !k.contains("width") || k.starts_with("fo:padding-"));
     if !stated {
         return None;
     }
     let side = |k: &str| pp.get(&format!("fo:border-{k}")).or_else(|| pp.get("fo:border")).map(|v| border_of(v));
-    let mut bd = kumihan::ParaBorder::default();
+    let mut bd = typeset::ParaBorder::default();
     for (k, flag) in [("top", 0), ("bottom", 1), ("left", 2), ("right", 3)] {
         if let Some((on, w, _)) = side(k) {
             if on {
@@ -2626,7 +2626,7 @@ impl Conv {
 
     /// The named paragraph, character and list styles of the file, as the model carries them
     /// (`StyleInfo::odf`)
-    fn carried_styles(&self) -> Vec<kumihan::StyleInfo> {
+    fn carried_styles(&self) -> Vec<typeset::StyleInfo> {
         let mut out = Vec::new();
         for key in &self.st.named_order {
             let (family, name) = key;
@@ -2639,7 +2639,7 @@ impl Conv {
             };
             let display = node.attr("style:display-name").map(str::to_string).unwrap_or_else(|| decode_name(name));
             let (look, para) = if kind == "numbering" { Default::default() } else { self.style_looks(family, name) };
-            out.push(kumihan::StyleInfo {
+            out.push(typeset::StyleInfo {
                 id: name.clone(),
                 name: display,
                 kind: kind.into(),
@@ -2648,7 +2648,7 @@ impl Conv {
                 based_on: node.attr("style:parent-style-name").filter(|v| !v.is_empty()).map(str::to_string),
                 next: node.attr("style:next-style-name").filter(|v| !v.is_empty()).map(str::to_string),
                 outline: node.attr("style:default-outline-level").and_then(|v| v.parse::<u8>().ok()).filter(|v| (1..=9).contains(v)),
-                odf: Some(kumihan::OdfStyleDef { xml: self.portable_xml(node, family, name), read_look: look, read_para: para }),
+                odf: Some(typeset::OdfStyleDef { xml: self.portable_xml(node, family, name), read_look: look, read_para: para }),
                 ..Default::default()
             });
         }
@@ -2662,7 +2662,7 @@ impl Conv {
             let (Some(node), Some(st)) = (self.st.pool_nodes.get(&key), self.st.style("paragraph", &name)) else { continue };
             let display = node.attr("style:display-name").map(str::to_string).unwrap_or_else(|| decode_name(&name));
             let (look, para) = self.style_looks("paragraph", &name);
-            out.push(kumihan::StyleInfo {
+            out.push(typeset::StyleInfo {
                 id: name.clone(),
                 name: display,
                 kind: "paragraph".into(),
@@ -2671,7 +2671,7 @@ impl Conv {
                 based_on: st.parent.clone().filter(|v| !v.is_empty()),
                 next: st.next.clone().filter(|v| !v.is_empty()),
                 outline: st.outline.filter(|v| (1..=9).contains(v)),
-                odf: Some(kumihan::OdfStyleDef { xml: self.portable_xml(node, "paragraph", &name), read_look: look, read_para: para }),
+                odf: Some(typeset::OdfStyleDef { xml: self.portable_xml(node, "paragraph", &name), read_look: look, read_para: para }),
                 ..Default::default()
             });
         }
@@ -2679,7 +2679,7 @@ impl Conv {
     }
 
     /// The element of a named style in a form that any odt can take it in (see
-    /// `kumihan::OdfStyleDef`)
+    /// `typeset::OdfStyleDef`)
     fn portable_xml(&self, node: &Node, family: &str, name: &str) -> String {
         // (The writer declares the namespaces it uses; attributes and elements of others, such as
         // LibreOffice's revision marks `officeooo:rsid`, are not carried)
@@ -2779,7 +2779,7 @@ pub(crate) const BOX_PICTURE: &str = "<!--odt-box-picture ";
 fn show_value(kind: &str, value: &str, pic: Option<&str>, cache: &str) -> String {
     match (kind, pic) {
         ("date" | "time", Some(p)) => match datefmt::time_of_iso(value) {
-            Some(t) => kumihan::date_picture(p, &t),
+            Some(t) => typeset::date_picture(p, &t),
             None => cache.to_string(),
         },
         ("string", _) => value.to_string(),
@@ -2866,11 +2866,11 @@ struct Collector {
     /// spaces at its start and end are kept
     fragment: bool,
     /// The bookmarks with the byte of the text they stand at
-    marks: Vec<(usize, kumihan::BookmarkMark)>,
+    marks: Vec<(usize, typeset::BookmarkMark)>,
     /// The comments (`office:annotation`) of the paragraph
-    comments: Vec<kumihan::Comment>,
+    comments: Vec<typeset::Comment>,
     /// The marks of the fields (a date, a time, an input field)
-    fields: Vec<kumihan::FieldMark>,
+    fields: Vec<typeset::FieldMark>,
     /// The height (mm) of the tallest shape that stands in the line (`as-char`): the line is at
     /// least as high
     shape_in_line_mm: f32,
@@ -2889,16 +2889,16 @@ impl Collector {
     /// A bookmark: `text:bookmark` is a start and an end in one place
     fn bookmark(&mut self, tag: &str, name: &str) {
         let at = self.len();
-        let mark = |start: bool| kumihan::BookmarkMark {
+        let mark = |start: bool| typeset::BookmarkMark {
             start,
             id: name.to_string(),
             name: if start { name.to_string() } else { String::new() },
             off: at,
-            place: kumihan::MarkPlace::In,
+            place: typeset::MarkPlace::In,
             col_first: None,
             col_last: None,
             displaced: None,
-            kind: kumihan::RangeKind::Bookmark,
+            kind: typeset::RangeKind::Bookmark,
         };
         if tag != "text:bookmark-end" {
             self.marks.push((at, mark(true)));
@@ -2993,7 +2993,7 @@ impl Collector {
 fn split_script(t: &str) -> Vec<(String, bool)> {
     let mut out: Vec<(String, bool)> = Vec::new();
     for ch in t.chars() {
-        let asian = kumihan::font::east_asian_slot(ch, false);
+        let asian = typeset::font::east_asian_slot(ch, false);
         let neutral = matches!(ch, ' ' | '\t' | '\n');
         match out.last_mut() {
             Some((s, a)) if *a == asian || neutral => s.push(ch),

@@ -1,11 +1,11 @@
 //! The galleries behind the bullet, numbering and multilevel list buttons, as Euro-Office draws
 //! them (`DE.Views.Toolbar`: a `DataView` of tiles under a title, the tile of the current list
 //! outlined), and the table of contents gallery of the References tab. The presets are in
-//! `kumihan::list_preset` (the library of Euro-Office); this file draws their tiles and applies
+//! `typeset::list_preset` (the library of Euro-Office); this file draws their tiles and applies
 //! the one that is picked.
 
 use crate::*;
-use kumihan::{ListKind, ParaStyle, PresetKind};
+use typeset::{ListKind, ParaStyle, PresetKind};
 
 /// Bullet tiles are 42 px square, the other tiles 82 px; 6 px lie between tiles and 12 px
 /// between the panel's edge and the tiles
@@ -35,12 +35,12 @@ impl Writer {
     pub(crate) fn gallery_items(kind: &str) -> Vec<(String, String)> {
         let Some((pk, _, _)) = Self::gallery_shape(kind) else { return Vec::new() };
         std::iter::once(("0".to_string(), ui::t!("none").to_string()))
-            .chain(kumihan::presets_of(pk).map(|p| (p.id.to_string(), Self::gallery_tip(p))))
+            .chain(typeset::presets_of(pk).map(|p| (p.id.to_string(), Self::gallery_tip(p))))
             .collect()
     }
 
     /// The tooltip of a tile: Euro-Office names the bullets only
-    fn gallery_tip(p: &kumihan::ListPreset) -> String {
+    fn gallery_tip(p: &typeset::ListPreset) -> String {
         if p.kind != PresetKind::Bullet {
             return String::new();
         }
@@ -65,7 +65,7 @@ impl Writer {
         if p.list == ListKind::None {
             return Some(0);
         }
-        p.list_preset_id().filter(|id| kumihan::preset(*id).is_some_and(|q| q.kind == pk))
+        p.list_preset_id().filter(|id| typeset::preset(*id).is_some_and(|q| q.kind == pk))
     }
 
     /// The title above the tiles
@@ -80,7 +80,7 @@ impl Writer {
 
     /// The lines a tile shows: for each of three rows its level, the mark, and a note (the
     /// heading a level is tied to)
-    fn gallery_rows(p: &kumihan::ListPreset) -> Vec<(usize, String, Option<String>)> {
+    fn gallery_rows(p: &typeset::ListPreset) -> Vec<(usize, String, Option<String>)> {
         (0..3)
             .map(|row| {
                 // A one-level preset shows its first three numbers, a multilevel one its first
@@ -104,7 +104,7 @@ impl Writer {
         let (pk, cols, tile) = Self::gallery_shape(kind).unwrap_or((PresetKind::Bullet, 3, BULLET_TILE));
         let btn = kind.strip_prefix("sp-").unwrap_or(kind);
         let (bx, by, _bw, bh) = self.btn_box.borrow().get(btn).copied().unwrap_or((16.0, 8.0, 0.0, 0.0));
-        let ids: Vec<u8> = std::iter::once(0).chain(kumihan::presets_of(pk).map(|p| p.id)).collect();
+        let ids: Vec<u8> = std::iter::once(0).chain(typeset::presets_of(pk).map(|p| p.id)).collect();
         let now = self.gallery_current(pk);
         let width = cols as f32 * tile + (cols as f32 - 1.0) * GAP + 2.0 * PAD;
         let rows = ids.len().div_ceil(cols);
@@ -115,7 +115,7 @@ impl Writer {
         for id in ids {
             let on = Some(id) == now;
             let hover = c.hover;
-            let label = kumihan::preset(id).map(Self::gallery_tip).unwrap_or_default();
+            let label = typeset::preset(id).map(Self::gallery_tip).unwrap_or_default();
             let mut t = div()
                 .id(SharedString::from(format!("{kind}-tile-{id}")))
                 .w(px(us * tile)).h(px(us * tile)).flex_none().overflow_hidden()
@@ -131,7 +131,7 @@ impl Writer {
             if !label.is_empty() {
                 t = t.tooltip(move |_, cx| cx.new(|_| crate::view::Tip(label.clone().into(), us)).into());
             }
-            t = match kumihan::preset(id) {
+            t = match typeset::preset(id) {
                 None => t.flex().items_center().justify_center().text_size(px(us * if pk == PresetKind::Bullet { 11.0 } else { 14.0 }))
                     .text_color(crate::dk::lc(0x333333)).child(ui::t!("none")),
                 Some(p) if p.kind == PresetKind::Bullet => {
@@ -248,7 +248,7 @@ impl Writer {
     pub(crate) fn choose_gallery(&mut self, kind: &str, key: &str) {
         let Some((pk, _, _)) = Self::gallery_shape(kind) else { return };
         let id: u8 = key.parse().unwrap_or(0);
-        match kumihan::preset(id).filter(|p| p.kind == pk) {
+        match typeset::preset(id).filter(|p| p.kind == pk) {
             None => self.remove_list(),
             Some(p) => self.apply_list_preset(p),
         }
@@ -270,7 +270,7 @@ impl Writer {
     /// Make the paragraphs of the selection items of the list a preset gives. A bullet and a
     /// number keep their mark in the paragraph (`list_text`, `list_fmt`, `list_font`), a
     /// multilevel preset is named by the paragraph's `list_id`
-    pub(crate) fn apply_list_preset(&mut self, p: &'static kumihan::ListPreset) {
+    pub(crate) fn apply_list_preset(&mut self, p: &'static typeset::ListPreset) {
         match p.kind {
             PresetKind::Bullet => {
                 let l = p.level(0);
@@ -293,8 +293,8 @@ impl Writer {
                 });
             }
             PresetKind::Multi => {
-                let list_id = kumihan::preset_list_id(p.id, self.gallery_instance(p.id));
-                let set = move |q: &mut kumihan::Paragraph| {
+                let list_id = typeset::preset_list_id(p.id, self.gallery_instance(p.id));
+                let set = move |q: &mut typeset::Paragraph| {
                     clear_list_mark(q);
                     q.list_id = Some(list_id);
                     // The indent of the level is the preset's, not the paragraph's own
@@ -334,17 +334,17 @@ impl Writer {
         }
         let first = self.doc.para_range(self.ed.selection()).start;
         let above = first.checked_sub(1).and_then(|i| self.doc.paragraphs().nth(i));
-        if let Some((pr, inst)) = above.and_then(|q| q.list_id).and_then(kumihan::preset_of_list_id) {
+        if let Some((pr, inst)) = above.and_then(|q| q.list_id).and_then(typeset::preset_of_list_id) {
             if pr.id == id && self.target == Target::Body {
                 return inst;
             }
         }
-        1 + self.doc.paragraphs().filter_map(|q| q.list_id.and_then(kumihan::preset_of_list_id)).map(|(_, i)| i).max().unwrap_or(0)
+        1 + self.doc.paragraphs().filter_map(|q| q.list_id.and_then(typeset::preset_of_list_id)).map(|(_, i)| i).max().unwrap_or(0)
     }
 }
 
 /// Forget the mark a paragraph had, so that the one a preset gives is not mixed with it
-fn clear_list_mark(p: &mut kumihan::Paragraph) {
+fn clear_list_mark(p: &mut typeset::Paragraph) {
     p.list_text = None;
     p.list_fmt = None;
     p.list_id = None;

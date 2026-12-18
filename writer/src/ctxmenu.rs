@@ -286,8 +286,8 @@ impl Writer {
     fn cell_direction(&self) -> u8 {
         let Some((t, row, col)) = self.rp_table_pub() else { return 0 };
         match t.rows.get(row).and_then(|r| r.get(col)).and_then(|c| c.text_dir) {
-            Some(kumihan::TextDir::TbRl) | Some(kumihan::TextDir::TbRlV) => 1,
-            Some(kumihan::TextDir::BtLr) => 2,
+            Some(typeset::TextDir::TbRl) | Some(typeset::TextDir::TbRlV) => 1,
+            Some(typeset::TextDir::BtLr) => 2,
             _ => 0,
         }
     }
@@ -301,11 +301,11 @@ impl Writer {
             return None;
         }
         let tb = self.doc.tables().nth(t)?;
-        let span = |c: &kumihan::Cellbox| c.col_span.max(1) as usize;
+        let span = |c: &typeset::Cellbox| c.col_span.max(1) as usize;
         let (mut start, mut width) = (None, None);
         for r in r0..=r1 {
             let row = tb.rows.get(r)?;
-            if c1 >= row.len() || row[c0..=c1].iter().any(|c| c.v_merge != kumihan::VMerge::None || c.row_pad.is_some()) {
+            if c1 >= row.len() || row[c0..=c1].iter().any(|c| c.v_merge != typeset::VMerge::None || c.row_pad.is_some()) {
                 return None;
             }
             let (before, wide) = (row[..c0].iter().map(span).sum::<usize>(), row[c0..=c1].iter().map(span).sum::<usize>());
@@ -328,10 +328,10 @@ impl Writer {
         let table = self.merge_rect().map(|m| m.0).unwrap_or(0);
         self.hirosa = None;
         self.table_edit_pub(move |t| {
-            let text_of = |c: &kumihan::Cellbox| -> Vec<kumihan::Paragraph> {
+            let text_of = |c: &typeset::Cellbox| -> Vec<typeset::Paragraph> {
                 c.paragraphs.iter().filter(|p| !p.runs.iter().all(|r| r.text.is_empty())).cloned().collect()
             };
-            let mut gathered: Vec<kumihan::Paragraph> = Vec::new();
+            let mut gathered: Vec<typeset::Paragraph> = Vec::new();
             for r in r0..=r1 {
                 let row = &mut t.rows[r];
                 let sum: u8 = row[c0..=c1].iter().map(|c| c.col_span.max(1)).sum();
@@ -343,22 +343,22 @@ impl Writer {
                 row.drain(c0 + 1..=c1);
                 row[c0].col_span = sum;
                 if r > r0 {
-                    row[c0].v_merge = kumihan::VMerge::Continue;
-                    row[c0].paragraphs = vec![kumihan::Paragraph {
-                        runs: vec![kumihan::Run { text: String::new(), size_pt: None, font: None, fmt: Default::default() }],
+                    row[c0].v_merge = typeset::VMerge::Continue;
+                    row[c0].paragraphs = vec![typeset::Paragraph {
+                        runs: vec![typeset::Run { text: String::new(), size_pt: None, font: None, fmt: Default::default() }],
                         ..Default::default()
                     }];
                 }
             }
             let first = &mut t.rows[r0][c0];
             if r1 > r0 {
-                first.v_merge = kumihan::VMerge::Start;
+                first.v_merge = typeset::VMerge::Start;
             }
             first.paragraphs.retain(|p| !p.runs.iter().all(|r| r.text.is_empty()));
             first.paragraphs.extend(gathered);
             if first.paragraphs.is_empty() {
-                first.paragraphs.push(kumihan::Paragraph {
-                    runs: vec![kumihan::Run { text: String::new(), size_pt: None, font: None, fmt: Default::default() }],
+                first.paragraphs.push(typeset::Paragraph {
+                    runs: vec![typeset::Run { text: String::new(), size_pt: None, font: None, fmt: Default::default() }],
                     ..Default::default()
                 });
             }
@@ -389,8 +389,8 @@ impl Writer {
 
     /// Whether the table has no merged cell, no vertical merge and no padding cell: a grid in
     /// which a cell can be split without touching what is merged
-    fn table_is_plain(t: &kumihan::Table) -> bool {
-        t.rows.iter().all(|r| r.iter().all(|c| c.col_span <= 1 && c.v_merge == kumihan::VMerge::None && c.row_pad.is_none()))
+    fn table_is_plain(t: &typeset::Table) -> bool {
+        t.rows.iter().all(|r| r.iter().all(|c| c.col_span <= 1 && c.v_merge == typeset::VMerge::None && c.row_pad.is_none()))
     }
 
     /// "Split cell..." is offered for any one cell of a table that has no merged cells, and for a
@@ -400,7 +400,7 @@ impl Writer {
     pub(crate) fn cell_can_split(&self) -> bool {
         let Some((t, row, col)) = self.rp_table_pub() else { return false };
         let Some(c) = t.rows.get(row).and_then(|r| r.get(col)) else { return false };
-        c.row_pad.is_none() && c.v_merge == kumihan::VMerge::None && (c.col_span > 1 || Self::table_is_plain(t))
+        c.row_pad.is_none() && c.v_merge == typeset::VMerge::None && (c.col_span > 1 || Self::table_is_plain(t))
     }
 
     /// The most columns and rows the split window offers for the cell: a merged cell splits along
@@ -429,10 +429,10 @@ impl Writer {
             return;
         }
         self.table_edit_pub(move |t| {
-            let blank = |from: &kumihan::Cellbox| {
+            let blank = |from: &typeset::Cellbox| {
                 let mut n = from.clone();
-                n.paragraphs = vec![kumihan::Paragraph {
-                    runs: vec![kumihan::Run { text: String::new(), size_pt: None, font: None, fmt: Default::default() }],
+                n.paragraphs = vec![typeset::Paragraph {
+                    runs: vec![typeset::Run { text: String::new(), size_pt: None, font: None, fmt: Default::default() }],
                     ..Default::default()
                 }];
                 n
@@ -477,13 +477,13 @@ impl Writer {
             if r > 1 {
                 let base = t.rows[row].clone();
                 for cell in t.rows[row].iter_mut().enumerate().filter(|(i, _)| *i < col || *i >= col + c).map(|(_, x)| x) {
-                    cell.v_merge = kumihan::VMerge::Start;
+                    cell.v_merge = typeset::VMerge::Start;
                 }
                 for k in 1..r {
-                    let fresh: Vec<kumihan::Cellbox> = base.iter().enumerate().map(|(i, x)| {
+                    let fresh: Vec<typeset::Cellbox> = base.iter().enumerate().map(|(i, x)| {
                         let mut n = blank(x);
                         if i < col || i >= col + c {
-                            n.v_merge = kumihan::VMerge::Continue;
+                            n.v_merge = typeset::VMerge::Continue;
                         }
                         n
                     }).collect();
@@ -520,7 +520,7 @@ impl Writer {
         let mut seen_old: Option<Option<u32>> = None;
         let mut n = 0usize;
         for b in self.doc.blocks.iter_mut() {
-            let kumihan::Block::Para(p) = b else { continue };
+            let typeset::Block::Para(p) = b else { continue };
             if n == pi {
                 seen_old = Some(p.list_id);
                 p.list_id = Some(next_id);
@@ -547,7 +547,7 @@ impl Writer {
         let mut old: Option<Option<u32>> = None;
         let mut n = 0usize;
         for b in self.doc.blocks.iter_mut() {
-            let kumihan::Block::Para(p) = b else { continue };
+            let typeset::Block::Para(p) = b else { continue };
             if n == pi {
                 old = Some(p.list_id);
                 p.list_id = Some(id);
@@ -615,9 +615,9 @@ impl Writer {
                 p.align = Align::Justify;
                 p.align_itta = true;
             }),
-            "cell-dir-h" => self.cell(|c| c.text_dir = Some(kumihan::TextDir::LrTb)),
-            "cell-dir-90" => self.cell(|c| c.text_dir = Some(kumihan::TextDir::TbRl)),
-            "cell-dir-270" => self.cell(|c| c.text_dir = Some(kumihan::TextDir::BtLr)),
+            "cell-dir-h" => self.cell(|c| c.text_dir = Some(typeset::TextDir::LrTb)),
+            "cell-dir-90" => self.cell(|c| c.text_dir = Some(typeset::TextDir::TbRl)),
+            "cell-dir-270" => self.cell(|c| c.text_dir = Some(typeset::TextDir::BtLr)),
             "table-caption" => self.table_caption(),
             "table-adv" => self.dlg_open_table(),
             "img-adv" => self.dlg_open_image(),

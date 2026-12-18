@@ -1,7 +1,7 @@
 //! 編集の結線が「実際に使える」ことの検査。
 //! 打つ → 保存 → 読み直す、を UI 抜きで通す(GPUI から呼ばれるのと同じ道)。
 
-use kumihan::{Document, Editor};
+use typeset::{Document, Editor};
 use ui::{handler, HasEditor};
 
 struct Doc {

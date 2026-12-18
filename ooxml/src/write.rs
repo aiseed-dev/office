@@ -2,7 +2,7 @@
 
 use std::io::{Cursor, Read, Seek, Write};
 
-use kumihan::{Align, Block, Comment, Document, ListKind, ParaStyle,
+use typeset::{Align, Block, Comment, Document, ListKind, ParaStyle,
               Paragraph, VMerge, PAGES_MARK, PAGE_MARK};
 use quick_xml::events::Event;
 use quick_xml::Writer;
@@ -58,7 +58,7 @@ pub(super) fn iso_from_unix(secs: u64) -> String {
 /// 決め打ちでした。アメリカ英語のときだけレターになります — 同梱の
 /// テンプレートの `[文書.en-us]` がそう言っています。
 pub(super) fn default_sect() -> String {
-    let p = kumihan::theme::default_theme().page.unwrap_or_default();
+    let p = typeset::theme::default_theme().page.unwrap_or_default();
     sect_xml(&p)
 }
 
@@ -72,7 +72,7 @@ pub(super) fn default_sect() -> String {
 ///
 /// 横長のときは `w:orient="landscape"` も書きます。Word の「印刷の向き」は
 /// 縦横の寸法ではなくこの印を見ます。
-pub fn sect_xml(p: &kumihan::PageSetup) -> String {
+pub fn sect_xml(p: &typeset::PageSetup) -> String {
     let tw = |mm: f32| (mm * 1440.0 / 25.4).round() as i64;
     let muki = if p.w_mm > p.h_mm { r#" w:orient="landscape""# } else { "" };
     format!(
@@ -206,7 +206,7 @@ fn latin_lang_tag(lang: &str) -> &'static str {
 /// 本文の側には見た目を焼き付けません — HTML の書き出しが本文と CSS に
 /// 分かれるのと同じ形で、docx でも本文と styles.xml に分かれます。
 /// 受け取った人は Word のスタイルの一覧から見た目を変えられます。
-fn styles_from_theme(theme: &kumihan::theme::Theme, lang_default: &kumihan::DocLang) -> String {
+fn styles_from_theme(theme: &typeset::theme::Theme, lang_default: &typeset::DocLang) -> String {
     let mut s = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w:styles xmlns:w=\"{W_NS}\">"
     );
@@ -238,7 +238,7 @@ fn styles_from_theme(theme: &kumihan::theme::Theme, lang_default: &kumihan::DocL
     }
     // カーニングと言語。**教師(Word の空)が持っている物**で、無いと
     // 日本語の組みが本家と揃いません
-    let lang = kumihan::font::default_language();
+    let lang = typeset::font::default_language();
     // A document that has a default language of its own (a docx read earlier) keeps it; a
     // new one takes the language of the screen
     let val = lang_default.val.clone().unwrap_or_else(|| latin_lang_tag(&lang).to_string());
@@ -281,12 +281,12 @@ fn styles_from_theme(theme: &kumihan::theme::Theme, lang_default: &kumihan::DocL
             esc(&name),
         ));
         // **見出しの前後の空きは、テンプレートが言っていなければ組版の既定を書く**
-        // (`kumihan::layout::space_before_mm`: 前は基準の 0.9 倍、2 以下は 0.7 倍、
+        // (`typeset::layout::space_before_mm`: 前は基準の 0.9 倍、2 以下は 0.7 倍、
         // 後は 0.25 倍)。書かないと Word は空き 0 で組み、見出しの位置が
         // 10pt ほどこちらと違う(2026-09-08、Word と並べて見つけた)
         let mut d2 = d.clone();
         if let Some(n) = lvl {
-            let base = theme.size_pt.unwrap_or(kumihan::DEFAULT_PT);
+            let base = theme.size_pt.unwrap_or(typeset::DEFAULT_PT);
             if d2.space_before_pt <= 0.0 {
                 d2.space_before_pt = base * if n == 0 { 0.9 } else { 0.7 };
             }
@@ -314,9 +314,9 @@ fn styles_from_theme(theme: &kumihan::theme::Theme, lang_default: &kumihan::DocL
     // テンプレートが何も言っていないスタイルなので中身は空 — 名乗りだけです
     // **見出しの前後の空きも書きます**(2026-09-08、Word と並べて見つけた)。
     // 組版は見出しの前に基準の 0.9 倍(2以下は 0.7 倍)、後に 0.25 倍の空きを
-    // 置きます(`kumihan::layout::space_before_mm`)。スタイルに書かないと、
+    // 置きます(`typeset::layout::space_before_mm`)。スタイルに書かないと、
     // Word は空き 0 で組むので、同じ文書の見出しの位置が 10pt ほど違いました
-    let base_pt = theme.size_pt.unwrap_or(kumihan::DEFAULT_PT);
+    let base_pt = theme.size_pt.unwrap_or(typeset::DEFAULT_PT);
     let twips = |r: f32| (base_pt * r * 20.0).round() as i64;
     for (id, name, lvl) in [
         ("Title", "Title", None),
@@ -346,7 +346,7 @@ fn styles_from_theme(theme: &kumihan::theme::Theme, lang_default: &kumihan::DocL
 }
 
 /// スタイル1つの中身(`w:pPr` と `w:rPr`)。並びはスキーマの順
-fn style_body_xml(d: &kumihan::theme::StyleDef, outline: Option<u8>) -> String {
+fn style_body_xml(d: &typeset::theme::StyleDef, outline: Option<u8>) -> String {
     let mut p = String::new();
     if let Some(sh) = &d.shade {
         p.push_str(&format!(
@@ -441,26 +441,26 @@ pub(super) struct BmIds {
 impl BmIds {
     pub(super) fn for_blocks(blocks: &[Block]) -> BmIds {
         BmIds {
-            complete: kumihan::complete_ids(blocks),
-            fields: kumihan::complete_field_ids(blocks),
+            complete: typeset::complete_ids(blocks),
+            fields: typeset::complete_field_ids(blocks),
             ..Default::default()
         }
     }
     pub(super) fn for_paras(paras: &[Paragraph]) -> BmIds {
         BmIds {
-            complete: kumihan::complete_ids_of_paras(paras),
-            fields: kumihan::complete_field_ids_of_paras(paras),
+            complete: typeset::complete_ids_of_paras(paras),
+            fields: typeset::complete_field_ids_of_paras(paras),
             ..Default::default()
         }
     }
 
     /// The XML of a mark, or nothing when its partner is missing
-    pub(super) fn xml(&mut self, m: &kumihan::BookmarkMark) -> String {
+    pub(super) fn xml(&mut self, m: &typeset::BookmarkMark) -> String {
         let mut out = String::new();
         // The range marks of tracked changes (17.13.5) are written with their own tags
         let (start_tag, end_tag) = match &m.kind {
-            kumihan::RangeKind::Bookmark => ("bookmarkStart".to_string(), "bookmarkEnd".to_string()),
-            kumihan::RangeKind::Revision { tag, .. } => (format!("{tag}Start"), format!("{tag}End")),
+            typeset::RangeKind::Bookmark => ("bookmarkStart".to_string(), "bookmarkEnd".to_string()),
+            typeset::RangeKind::Revision { tag, .. } => (format!("{tag}Start"), format!("{tag}End")),
         };
         if m.start {
             if !self.complete.contains(&m.id) {
@@ -472,7 +472,7 @@ impl BmIds {
             if m.is_bookmark() || !m.name.is_empty() {
                 out.push_str(&format!(r#" w:name="{}""#, esc(&m.name)));
             }
-            if let kumihan::RangeKind::Revision { author, date, .. } = &m.kind {
+            if let typeset::RangeKind::Revision { author, date, .. } = &m.kind {
                 if !author.is_empty() {
                     out.push_str(&format!(r#" w:author="{}""#, esc(author)));
                 }
@@ -500,7 +500,7 @@ impl BmIds {
     }
 
     /// Write the marks that are in `ms`
-    fn write_all<'a>(&mut self, w: &mut Writer<Cursor<Vec<u8>>>, ms: impl IntoIterator<Item = &'a kumihan::BookmarkMark>) {
+    fn write_all<'a>(&mut self, w: &mut Writer<Cursor<Vec<u8>>>, ms: impl IntoIterator<Item = &'a typeset::BookmarkMark>) {
         for m in ms {
             let x = self.xml(m);
             let _ = w.get_mut().write_all(x.as_bytes());
@@ -515,12 +515,12 @@ impl BmIds {
 /// **表を1つ書く。** 本文の表も、セルの中の表([`Paragraph::nested`])も
 /// これで書きます(2026-09-09)。段落を書く [`write_para`] と互いに呼び合います
 #[allow(clippy::too_many_arguments)]
-pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &kumihan::Table,
+pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
         imgn: &mut usize, media: &mut Vec<std::sync::Arc<Vec<u8>>>,
         cmts: &mut Vec<Comment>, bmn: &mut BmIds,
         trkn: &mut usize, author: &str, base: f32) {
     // A table kept in another file has no rows until a caller fills it with the rows that the
-    // screen shows (`kumihan::fill_external_tables`); those are written as an ordinary table.
+    // screen shows (`typeset::fill_external_tables`); those are written as an ordinary table.
     // One that is not filled is left out, since a `w:tbl` without `w:tr` is not valid.
     if t.external.is_some() && t.rows.is_empty() {
         return;
@@ -530,14 +530,14 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &kumihan::Table,
     // `w:tblCaption` (ECMA-376 17.4.40) only names the table, and Word keeps it as the alternative
     // text of the table (it is not drawn), as the reader here takes it (`Table::alt_title`)
     if let Some(title) = t.title.as_deref().filter(|s| !s.trim().is_empty()) {
-        write_para(w, &kumihan::Paragraph::for_table_title(title), imgn, media, cmts, bmn, trkn, author, base);
+        write_para(w, &typeset::Paragraph::for_table_title(title), imgn, media, cmts, bmn, trkn, author, base);
     }
     use quick_xml::events::{BytesEnd, BytesStart as BS};
     // The bookmark marks of the table at one place
-    let table_marks = |w: &mut Writer<Cursor<Vec<u8>>>, bmn: &mut BmIds, at: kumihan::TableAt| {
+    let table_marks = |w: &mut Writer<Cursor<Vec<u8>>>, bmn: &mut BmIds, at: typeset::TableAt| {
         bmn.write_all(w, t.marks.iter().filter(|m| m.at == at).map(|m| &m.mark));
     };
-    table_marks(w, bmn, kumihan::TableAt::Before);
+    table_marks(w, bmn, typeset::TableAt::Before);
     w.write_event(Event::Start(BS::new("w:tbl"))).unwrap();
     // 罫線(事務様式は罫線が見えないと様式にならない)
     w.write_event(Event::Start(BS::new("w:tblPr"))).unwrap();
@@ -729,7 +729,7 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &kumihan::Table,
         }
     }
     // The properties before the change (`w:tblPrChange`, 17.13.5.34), last in CT_TblPr
-    for r in t.revs_at(kumihan::TableRevAt::Table) {
+    for r in t.revs_at(typeset::TableRevAt::Table) {
         let x = super::revision::element_xml(r, super::revision::next_id());
         let _ = w.get_mut().write_all(x.as_bytes());
     }
@@ -758,19 +758,19 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &kumihan::Table,
         }
     }
     // The grid before the change (`w:tblGridChange`, 17.13.5.33), last in CT_TblGrid
-    for r in t.revs_at(kumihan::TableRevAt::Grid) {
+    for r in t.revs_at(typeset::TableRevAt::Grid) {
         let x = super::revision::element_xml(r, super::revision::next_id());
         let _ = w.get_mut().write_all(x.as_bytes());
     }
     w.write_event(Event::End(BytesEnd::new("w:tblGrid"))).unwrap();
     for (ri, row) in t.rows.iter().enumerate() {
-        table_marks(w, bmn, kumihan::TableAt::Row(ri));
+        table_marks(w, bmn, typeset::TableAt::Row(ri));
         w.write_event(Event::Start(BS::new("w:tr"))).unwrap();
         // `w:tblPrExChange` (17.13.5.35): the exceptions of the row are not held,
         // only the change
-        if t.revs_at(kumihan::TableRevAt::RowEx(ri)).next().is_some() {
+        if t.revs_at(typeset::TableRevAt::RowEx(ri)).next().is_some() {
             let mut x = String::from("<w:tblPrEx>");
-            for r in t.revs_at(kumihan::TableRevAt::RowEx(ri)) {
+            for r in t.revs_at(typeset::TableRevAt::RowEx(ri)) {
                 x.push_str(&super::revision::element_xml(r, super::revision::next_id()));
             }
             x.push_str("</w:tblPrEx>");
@@ -784,18 +784,18 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &kumihan::Table,
         // written as cells (17.4.15, 17.4.14) unless something was typed in
         // them. A pad that is not at its end of the row (a cell was added
         // beside it) stays a cell
-        let kara = |c: &kumihan::Cellbox| c.paragraphs.iter().all(|p| {
+        let kara = |c: &typeset::Cellbox| c.paragraphs.iter().all(|p| {
             p.runs.iter().all(|r| r.text.is_empty()) && p.images.is_empty() && p.images_new.is_empty()
                 && p.anchors.is_empty() && p.nested.is_none()
         });
-        let pad_before = row.first().filter(|c| matches!(c.row_pad, Some(kumihan::RowPad { after: false, .. })) && kara(c))
+        let pad_before = row.first().filter(|c| matches!(c.row_pad, Some(typeset::RowPad { after: false, .. })) && kara(c))
             .map(|c| (c.span(), c.row_pad.and_then(|p| p.w)));
         let pad_after = (row.len() > usize::from(pad_before.is_some()))
             .then(|| row.last()).flatten()
-            .filter(|c| matches!(c.row_pad, Some(kumihan::RowPad { after: true, .. })) && kara(c))
+            .filter(|c| matches!(c.row_pad, Some(typeset::RowPad { after: true, .. })) && kara(c))
             .map(|c| (c.span(), c.row_pad.and_then(|p| p.w)));
         let keep_row = t.row_keep.get(ri).copied().unwrap_or(false);
-        let row_revs: Vec<&kumihan::Revision> = t.revs_at(kumihan::TableRevAt::Row(ri)).collect();
+        let row_revs: Vec<&typeset::Revision> = t.revs_at(typeset::TableRevAt::Row(ri)).collect();
         if h > 0.0 || midashi || keep_row || pad_before.is_some() || pad_after.is_some() || !row_revs.is_empty() {
             w.write_event(Event::Start(BS::new("w:trPr"))).unwrap();
             // The order of Word: gridBefore, gridAfter, wBefore, wAfter,
@@ -856,7 +856,7 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &kumihan::Table,
                 ci += cell.span();
                 continue;
             }
-            table_marks(w, bmn, kumihan::TableAt::Cell(ri, written));
+            table_marks(w, bmn, typeset::TableAt::Cell(ri, written));
             written += 1;
             w.write_event(Event::Start(BS::new("w:tc"))).unwrap();
             // セル結合を返す(読んだものを捨てると様式の枠が壊れる)
@@ -868,7 +868,7 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &kumihan::Table,
                 .sum();
             let cb = cell.borders;
             // The diagonals: the model holds on or off; the pen of the file is kept
-            // while it agrees ([`kumihan::CellBorders::pen_to_write`])
+            // while it agrees ([`typeset::CellBorders::pen_to_write`])
             let diag_pens = [cb.pen_to_write(4), cb.pen_to_write(5)];
             let naname = cb.diag_down || cb.diag_up || diag_pens.iter().any(|p| p.is_some());
             // The edges the cell names itself (`w:tcBorders`, ECMA-376
@@ -885,7 +885,7 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &kumihan::Table,
                 ("right", cb.right, cb.right_pt, cb.right_lines, cb.right_rgb),
             ];
             let kei = hen.iter().any(|(_, v, ..)| v.is_some());
-            let cell_revs: Vec<&kumihan::Revision> = t.revs_at(kumihan::TableRevAt::Cell(ri, written - 1)).collect();
+            let cell_revs: Vec<&typeset::Revision> = t.revs_at(typeset::TableRevAt::Cell(ri, written - 1)).collect();
             if cell.col_span > 1
                 || !cell_revs.is_empty()
                 || cell.v_merge != VMerge::None
@@ -969,7 +969,7 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &kumihan::Table,
                     // A side whose pen the file stated and the model still agrees
                     // with is written as the file had it (a dotted line, a wide
                     // edge); the others from the fields of the model
-                    let pen_el = |w: &mut quick_xml::Writer<_>, na: &str, pen: kumihan::BorderPen| {
+                    let pen_el = |w: &mut quick_xml::Writer<_>, na: &str, pen: typeset::BorderPen| {
                         let tag = format!("w:{na}");
                         let mut e = BS::new(tag.as_str());
                         for (k, v) in pen.attrs() {
@@ -1084,20 +1084,20 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &kumihan::Table,
             w.write_event(Event::End(BytesEnd::new("w:tc"))).unwrap();
             ci += cell.span();
         }
-        table_marks(w, bmn, kumihan::TableAt::Cell(ri, written));
+        table_marks(w, bmn, typeset::TableAt::Cell(ri, written));
         w.write_event(Event::End(BytesEnd::new("w:tr"))).unwrap();
     }
-    table_marks(w, bmn, kumihan::TableAt::Row(t.rows.len()));
+    table_marks(w, bmn, typeset::TableAt::Row(t.rows.len()));
     w.write_event(Event::End(BytesEnd::new("w:tbl"))).unwrap();
-    table_marks(w, bmn, kumihan::TableAt::After);
+    table_marks(w, bmn, typeset::TableAt::After);
 }
 
 /// A mark of the paragraph: a bookmark or a field
 enum Mk<'a> {
-    Bm(&'a kumihan::BookmarkMark),
-    Fld(&'a kumihan::FieldMark),
+    Bm(&'a typeset::BookmarkMark),
+    Fld(&'a typeset::FieldMark),
     /// Deleted content of a tracked change
-    Del(&'a kumihan::DelSpan),
+    Del(&'a typeset::DelSpan),
     /// The drawing of a picture that stands in the line, written where the picture stands in
     /// the text (a run of `w:drawing`, as the paragraph holds it)
     Draw(&'a str),
@@ -1107,7 +1107,7 @@ enum Mk<'a> {
 /// 17.13.5.22); the insertion it is in, if any, is the writer's business. A
 /// span read from a file is written as it was read, with a new `w:id`; a span
 /// the app recorded is written from its runs
-fn del_span_xml(d: &kumihan::DelSpan) -> String {
+fn del_span_xml(d: &typeset::DelSpan) -> String {
     use super::revision::{close_tag, next_id, open_tag, renumber_raw};
     let mut x = String::new();
     let id = next_id();
@@ -1116,7 +1116,7 @@ fn del_span_xml(d: &kumihan::DelSpan) -> String {
         None => {
             x.push_str(&open_tag(&d.rev, id));
             for run in &d.runs {
-                x.push_str(&deleted_run_xml(run, d.rev.kind == kumihan::RevKind::Del));
+                x.push_str(&deleted_run_xml(run, d.rev.kind == typeset::RevKind::Del));
             }
             x.push_str(&close_tag(&d.rev));
         }
@@ -1126,7 +1126,7 @@ fn del_span_xml(d: &kumihan::DelSpan) -> String {
 
 /// One run of deleted content: text goes in `w:delText` in a deletion
 /// (17.3.3.7) and in `w:t` in a move
-fn deleted_run_xml(run: &kumihan::Run, deletion: bool) -> String {
+fn deleted_run_xml(run: &typeset::Run, deletion: bool) -> String {
     use quick_xml::events::BytesStart as BS;
     let mut w = Writer::new(Cursor::new(Vec::new()));
     w.write_event(Event::Start(BS::new("w:r"))).unwrap();
@@ -1153,7 +1153,7 @@ fn deleted_run_xml(run: &kumihan::Run, deletion: bool) -> String {
 }
 
 /// A run that carries a field mark, with the properties the mark had
-fn marker_run(look: &Option<Box<kumihan::Run>>, body: &str) -> String {
+fn marker_run(look: &Option<Box<typeset::Run>>, body: &str) -> String {
     use quick_xml::events::BytesStart as BS;
     let mut w = Writer::new(Cursor::new(Vec::new()));
     w.write_event(Event::Start(BS::new("w:r"))).unwrap();
@@ -1173,13 +1173,13 @@ fn marker_run(look: &Option<Box<kumihan::Run>>, body: &str) -> String {
 /// field as `w:fldSimple`. `eq` is the instruction of an `EQ \o\ad` field
 /// with no result and where its text lies, written in the instruction runs
 fn field_mark_xml(
-    m: &kumihan::FieldMark,
+    m: &typeset::FieldMark,
     simple: bool,
-    eq: Option<(&kumihan::EqDistribute, usize, usize)>,
-    runs: &[kumihan::Run],
+    eq: Option<(&typeset::EqDistribute, usize, usize)>,
+    runs: &[typeset::Run],
     starts: &[usize],
 ) -> String {
-    let flags = |m: &kumihan::FieldMark| {
+    let flags = |m: &typeset::FieldMark| {
         let mut f = String::new();
         if m.locked {
             f.push_str(r#" w:fldLock="1""#);
@@ -1189,7 +1189,7 @@ fn field_mark_xml(
         }
         f
     };
-    use kumihan::FieldPart as P;
+    use typeset::FieldPart as P;
     match m.part {
         P::Begin if simple => format!(
             r#"<w:fldSimple w:instr="{}"{}>"#,
@@ -1210,16 +1210,16 @@ fn field_mark_xml(
                     // instruction, one instruction run for each run of the text
                     out.push_str(&marker_run(&m.look,
                         &format!(r#"<w:instrText xml:space="preserve">{}</w:instrText>"#, esc(&e.head))));
-                    let mut last: Option<&kumihan::Run> = None;
+                    let mut last: Option<&typeset::Run> = None;
                     for (r, s) in runs.iter().zip(starts) {
                         if *s >= from && s + r.text.len() <= to && !r.text.is_empty() {
-                            out.push_str(&marker_run(&Some(Box::new(kumihan::Run { text: String::new(), ..r.clone() })),
+                            out.push_str(&marker_run(&Some(Box::new(typeset::Run { text: String::new(), ..r.clone() })),
                                 &format!(r#"<w:instrText xml:space="preserve">{}</w:instrText>"#,
-                                    esc(&kumihan::escape_eq(&r.text)))));
+                                    esc(&typeset::escape_eq(&r.text)))));
                             last = Some(r);
                         }
                     }
-                    let look = last.map(|r| Box::new(kumihan::Run { text: String::new(), ..r.clone() })).or_else(|| m.look.clone());
+                    let look = last.map(|r| Box::new(typeset::Run { text: String::new(), ..r.clone() })).or_else(|| m.look.clone());
                     out.push_str(&marker_run(&look,
                         &format!(r#"<w:instrText xml:space="preserve">{}</w:instrText>"#, esc(&e.tail))));
                 }
@@ -1235,7 +1235,7 @@ fn field_mark_xml(
 
 /// **The run properties of a run** (`w:rPr`). One function for the runs of the text and
 /// for the runs that carry a field mark
-pub(super) fn write_rpr(w: &mut Writer<Cursor<Vec<u8>>>, run: &kumihan::Run) {
+pub(super) fn write_rpr(w: &mut Writer<Cursor<Vec<u8>>>, run: &typeset::Run) {
     use quick_xml::events::{BytesEnd, BytesStart as BS};
     w.write_event(Event::Start(BS::new("w:rPr"))).unwrap();
     // Character style: the name that was read is written back as it is (first in
@@ -1473,9 +1473,9 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
         // **セルの中の表**を持つ段落は、表そのものを書きます
         if let Some(t) = p.nested.as_deref() {
             // The marks of the paragraph go around the table
-            bmn.write_all(w, p.bookmarks.iter().filter(|m| m.place != kumihan::MarkPlace::After));
+            bmn.write_all(w, p.bookmarks.iter().filter(|m| m.place != typeset::MarkPlace::After));
             write_table(w, t, imgn, media, cmts, bmn, trkn, author, base);
-            bmn.write_all(w, p.bookmarks.iter().filter(|m| m.place == kumihan::MarkPlace::After));
+            bmn.write_all(w, p.bookmarks.iter().filter(|m| m.place == typeset::MarkPlace::After));
             return;
         }
         // ドロップキャップは Word の作法どおり
@@ -1530,7 +1530,7 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             }
         }
         // The marks outside the paragraph, before it
-        bmn.write_all(w, p.bookmarks.iter().filter(|m| m.place == kumihan::MarkPlace::Before));
+        bmn.write_all(w, p.bookmarks.iter().filter(|m| m.place == typeset::MarkPlace::Before));
         w.write_event(Event::Start(BS::new("w:p"))).unwrap();
         // 段落の性質。既定のものは書かない — 余計な指定を増やさない
         let has_ppr = p.align != Align::Left
@@ -1583,7 +1583,7 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             || p.after_itta
             || p.auto_space_de.is_some()
             || p.auto_space_dn.is_some()
-            || p.flags != kumihan::ParaFlags::default()
+            || p.flags != typeset::ParaFlags::default()
             || p.list_off
             // Tracked changes of the paragraph (ECMA-376 17.13.5): the state of its
             // mark, the old properties, numbering that was changed
@@ -1689,7 +1689,7 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
                 // numbering it was read from; else the two this writer makes
                 let orig = ORIG_NUM.with(|c| c.get());
                 let nid = match p.list_id {
-                    Some(n) if orig && kumihan::preset_of_list_id(n).is_none() => n.to_string(),
+                    Some(n) if orig && typeset::preset_of_list_id(n).is_none() => n.to_string(),
                     _ => match ListSpec::of(p, orig) {
                         Some(spec) => spec_num_id(list_spec_index(spec), orig).to_string(),
                         None => (if p.list == ListKind::Number { "2" } else { "1" }).to_string(),
@@ -1728,7 +1728,7 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             let sides = if p.border.aru() || p.border.stated() {
                 Some(p.border)
             } else if p.boxed {
-                Some(kumihan::ParaBorder { space_pt: 4.0, w_pt: 0.5, ..kumihan::ParaBorder::kakomi() })
+                Some(typeset::ParaBorder { space_pt: 4.0, w_pt: 0.5, ..typeset::ParaBorder::kakomi() })
             } else {
                 None
             };
@@ -1786,10 +1786,10 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
                 for t in &p.tab_stops {
                     let mut e = BS::new("w:tab");
                     let val = match t.kind {
-                        kumihan::TabKind::Left => "left",
-                        kumihan::TabKind::Center => "center",
-                        kumihan::TabKind::Right => "right",
-                        kumihan::TabKind::Decimal => "decimal",
+                        typeset::TabKind::Left => "left",
+                        typeset::TabKind::Center => "center",
+                        typeset::TabKind::Right => "right",
+                        typeset::TabKind::Decimal => "decimal",
                     };
                     e.push_attribute(("w:val", val));
                     if let Some(l) = t.leader {
@@ -1869,7 +1869,7 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             // 「1.5倍」という指定そのものが消え、開き直すと別の数になります
             // (2026-08-29 に往復の試験が落ちて気づきました)
             let gyou_tw = (SARA.with(|c| c.get()) && !has_line_spacing).then(|| {
-                let lh = kumihan::LINE_MM * p.spacing() * kumihan::head_scale_of(p.style);
+                let lh = typeset::LINE_MM * p.spacing() * typeset::head_scale_of(p.style);
                 (lh * 72.0 * 20.0 / 25.4).round() as u32
             });
             if has_line_spacing || p.line_itta || before > 0 || after > 0 || gyou_tw.is_some()
@@ -1915,7 +1915,7 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             // `w:ind` as well would count it twice. A list of the original package keeps the
             // indent step as it was written
             let own_def = p.list != ListKind::None
-                && !(ORIG_NUM.with(|c| c.get()) && p.list_id.is_some_and(|n| kumihan::preset_of_list_id(n).is_none()));
+                && !(ORIG_NUM.with(|c| c.get()) && p.list_id.is_some_and(|n| typeset::preset_of_list_id(n).is_none()));
             let indent_step = if own_def { 0 } else { p.indent };
             if indent_step > 0 || p.left_twips != 0 || p.right_twips != 0 || p.first_line_twips != 0
                 || p.first_line_chars.is_some() || p.ind_itta
@@ -2035,10 +2035,10 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
         // list. At one offset a bookmark start comes first, then the field
         // marks in their own order, then the bookmark ends
         let spans = p.field_spans();
-        let spans: Vec<kumihan::FieldSpan> = spans.into_iter().filter(|s| bmn.fields.contains(&s.id)).collect();
+        let spans: Vec<typeset::FieldSpan> = spans.into_iter().filter(|s| bmn.fields.contains(&s.id)).collect();
         // A simple field is written as `w:fldSimple` when the paragraph has no
         // hyperlink (the element would have to cross its boundary)
-        let linked_span = |s: &kumihan::FieldSpan| -> bool {
+        let linked_span = |s: &typeset::FieldSpan| -> bool {
             let mut at = 0usize;
             p.runs.iter().any(|r| {
                 let (a, b) = (at, at + r.text.len());
@@ -2051,15 +2051,15 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             .map(|s| s.id.as_str())
             .collect();
         // `EQ \o\ad(text, pad)` with no result: the text is in the instruction
-        let eq_spans: Vec<(usize, usize, kumihan::EqDistribute, &str)> = spans.iter()
+        let eq_spans: Vec<(usize, usize, typeset::EqDistribute, &str)> = spans.iter()
             .filter(|s| !s.has_result)
-            .filter_map(|s| kumihan::EqDistribute::parse(&s.instr).map(|e| (s.from, s.to, e, s.id.as_str())))
+            .filter_map(|s| typeset::EqDistribute::parse(&s.instr).map(|e| (s.from, s.to, e, s.id.as_str())))
             .collect();
         let covered = |a: usize, b: usize| -> bool {
             spans.iter().any(|s| s.has_result && s.from <= a && b <= s.to)
         };
         let mut in_marks: Vec<(usize, u8, Mk)> = Vec::new();
-        for m in p.bookmarks.iter().filter(|m| m.place == kumihan::MarkPlace::In) {
+        for m in p.bookmarks.iter().filter(|m| m.place == typeset::MarkPlace::In) {
             in_marks.push((m.off.min(text_len), if m.start { 1 } else { 3 }, Mk::Bm(m)));
         }
         // The end of a field that has text comes before a bookmark that starts
@@ -2069,7 +2069,7 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             .map(|s| s.id.as_str())
             .collect();
         for m in p.fields.iter().filter(|m| bmn.fields.contains(&m.id)) {
-            let rank = if m.part == kumihan::FieldPart::End && !collapsed.contains(m.id.as_str()) { 0 } else { 1 };
+            let rank = if m.part == typeset::FieldPart::End && !collapsed.contains(m.id.as_str()) { 0 } else { 1 };
             in_marks.push((m.off.min(text_len), rank + 1, Mk::Fld(m)));
         }
         // Deleted content (a tracked change) stands where it was, after the field marks
@@ -2099,7 +2099,7 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
                 Mk::Del(_) => String::new(),
                 Mk::Draw(a) => a.to_string(),
                 Mk::Fld(f) => {
-                    let eq = (f.part == kumihan::FieldPart::Begin)
+                    let eq = (f.part == typeset::FieldPart::Begin)
                         .then(|| eq_spans.iter().find(|e| e.3 == f.id))
                         .flatten();
                     field_mark_xml(f, simple_ids.contains(f.id.as_str()), eq.map(|e| (&e.2, e.0, e.1)),
@@ -2112,7 +2112,7 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
         // another with the same revision go into one element. It is closed
         // before anything that cannot stand inside it (a hyperlink, a field
         // mark, a deletion)
-        let mut open_rev: Option<std::sync::Arc<kumihan::Revision>> = None;
+        let mut open_rev: Option<std::sync::Arc<typeset::Revision>> = None;
         macro_rules! close_rev {
             () => {
                 if let Some(r) = open_rev.take() {
@@ -2155,7 +2155,7 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
         }
         // The hyperlink that is open: runs that follow one another with the same
         // target go into one `w:hyperlink`
-        let mut open_link: Option<(Option<String>, Option<Box<kumihan::LinkAttrs>>)> = None;
+        let mut open_link: Option<(Option<String>, Option<Box<typeset::LinkAttrs>>)> = None;
         let mut pos = 0usize;
         // 段落のコメント。範囲は段落まるごと(段落単位の粒度)。
         // 番号は文書を通しで振り、comments.xml 側と同じ順で並ぶ
@@ -2188,7 +2188,7 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             if open_link != this_link {
                 close_rev!();
                 while mi < in_marks.len() && in_marks[mi].0 <= pos
-                    && matches!(&in_marks[mi].2, Mk::Fld(f) if f.part == kumihan::FieldPart::End)
+                    && matches!(&in_marks[mi].2, Mk::Fld(f) if f.part == typeset::FieldPart::End)
                 {
                     flush_mark!(&in_marks[mi].2);
                     mi += 1;
@@ -2311,7 +2311,7 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             // 記入欄(コンテンツコントロール)。run を w:sdt で包む
             let sdt = run.fmt.sdt.as_deref();
             if let Some(sd) = sdt {
-                use kumihan::SdtKind as K;
+                use typeset::SdtKind as K;
                 let mut pr = String::new();
                 if !sd.alias.is_empty() {
                     pr.push_str(&format!(r#"<w:alias w:val="{}"/>"#, esc(&sd.alias)));
@@ -2433,7 +2433,7 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             }
         }
         // The end of a field that ends with the last run stays in the hyperlink
-        while mi < in_marks.len() && matches!(&in_marks[mi].2, Mk::Fld(f) if f.part == kumihan::FieldPart::End) {
+        while mi < in_marks.len() && matches!(&in_marks[mi].2, Mk::Fld(f) if f.part == typeset::FieldPart::End) {
             flush_mark!(&in_marks[mi].2);
             mi += 1;
         }
@@ -2477,11 +2477,11 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             mi += 1;
         }
         w.write_event(Event::End(BytesEnd::new("w:p"))).unwrap();
-        bmn.write_all(w, p.bookmarks.iter().filter(|m| m.place == kumihan::MarkPlace::After));
+        bmn.write_all(w, p.bookmarks.iter().filter(|m| m.place == typeset::MarkPlace::After));
 }
 
 /// ヘッダー・フッターの部品(headerN.xml / footerN.xml)の中身を作る。
-pub(super) fn hf_xml(hf: &kumihan::HeadFoot, footer: bool, base: f32) -> String {
+pub(super) fn hf_xml(hf: &typeset::HeadFoot, footer: bool, base: f32) -> String {
     hf_xml_media(hf, footer, base).0
 }
 
@@ -2489,13 +2489,13 @@ pub(super) fn hf_xml(hf: &kumihan::HeadFoot, footer: bool, base: f32) -> String 
 /// added here) keeps its tables in `blocks`, and `paragraphs` has only the paragraphs at the top
 /// level. Such a part is written from its blocks. A part read from a docx is written from its
 /// paragraphs, as before (its blocks stand for the table that the part carries as it was read).
-pub(super) fn hf_from_blocks(hf: &kumihan::HeadFoot) -> bool {
+pub(super) fn hf_from_blocks(hf: &typeset::HeadFoot) -> bool {
     hf.part.is_none() && !hf.blocks.is_empty()
 }
 
 /// [`hf_xml`] and the pictures the part holds (an odt's), numbered `rIdJO1`... in the relationships
 /// of the part itself
-pub(super) fn hf_xml_media(hf: &kumihan::HeadFoot, footer: bool, base: f32) -> (String, Vec<std::sync::Arc<Vec<u8>>>) {
+pub(super) fn hf_xml_media(hf: &typeset::HeadFoot, footer: bool, base: f32) -> (String, Vec<std::sync::Arc<Vec<u8>>>) {
     use quick_xml::events::{BytesEnd, BytesStart as BS};
     let root_name = if footer { "w:ftr" } else { "w:hdr" };
     let mut w = Writer::new(Cursor::new(Vec::new()));
@@ -2575,7 +2575,7 @@ pub(super) fn strip_odf_marks(s: String) -> String {
 ///
 /// 原本が無いときだけ、仕切り線ごと新しく作る — Word は
 /// `separator` と `continuationSeparator` が無いと注を出さない。
-pub(super) fn notes_xml(orig: Option<&str>, add: &[&kumihan::Footnote], endnote: bool, base: f32) -> String {
+pub(super) fn notes_xml(orig: Option<&str>, add: &[&typeset::Footnote], endnote: bool, base: f32) -> String {
     let tag = if endnote { "endnote" } else { "footnote" };
     let root = format!("w:{tag}s");
     let mut body = String::new();
@@ -2645,7 +2645,7 @@ pub(super) fn collect_links(doc: &Document) -> Vec<String> {
 
 /// Whether a run is written inside a `w:hyperlink`: it names a target the
 /// relationships have, or it has an anchor or other attributes of its own
-fn has_link(f: &kumihan::CharFormat) -> bool {
+fn has_link(f: &typeset::CharFormat) -> bool {
     f.link_attrs.is_some()
         || f.link.as_deref().is_some_and(|u| LINKS.with(|m| m.borrow().contains_key(u)))
 }
@@ -2654,7 +2654,7 @@ fn has_link(f: &kumihan::CharFormat) -> bool {
 /// a plain run goes into a group: one that is cut into pieces when it is
 /// written (a content control, ruby, change marks, page numbers) or written as
 /// a field keeps a `w:hyperlink` of its own
-fn group_link(run: &kumihan::Run, in_field: bool) -> Option<(Option<String>, Option<Box<kumihan::LinkAttrs>>)> {
+fn group_link(run: &typeset::Run, in_field: bool) -> Option<(Option<String>, Option<Box<typeset::LinkAttrs>>)> {
     let f = &run.fmt;
     // A run inside a field that was read (a page number, a cross reference) is
     // written as plain text, so it joins the link round it
@@ -2667,7 +2667,7 @@ fn group_link(run: &kumihan::Run, in_field: bool) -> Option<(Option<String>, Opt
 
 /// The start tag of a `w:hyperlink` (ECMA-376 17.16.22): the relationship of
 /// an external target, and the attributes the file stated
-fn link_open(url: Option<&str>, attrs: Option<&kumihan::LinkAttrs>) -> String {
+fn link_open(url: Option<&str>, attrs: Option<&typeset::LinkAttrs>) -> String {
     let mut o = String::from("<w:hyperlink");
     if let Some(i) = url.and_then(|u| LINKS.with(|m| m.borrow().get(u).copied())) {
         o.push_str(&format!(r#" r:id="{}""#, link_rid(i)));
@@ -2690,7 +2690,7 @@ fn link_open(url: Option<&str>, attrs: Option<&kumihan::LinkAttrs>) -> String {
 /// The runs of a paragraph cut at the given byte offsets of its text. A run
 /// that cannot be cut (a note mark, a field, a content control, ruby) stays
 /// whole, and an offset inside it is left for the next run
-fn cut_runs(runs: &[kumihan::Run], cuts: &[usize]) -> Vec<kumihan::Run> {
+fn cut_runs(runs: &[typeset::Run], cuts: &[usize]) -> Vec<typeset::Run> {
     if cuts.is_empty() {
         return runs.to_vec();
     }
@@ -2711,12 +2711,12 @@ fn cut_runs(runs: &[kumihan::Run], cuts: &[usize]) -> Vec<kumihan::Run> {
                     k -= 1;
                 }
                 if k > at {
-                    out.push(kumihan::Run { text: r.text[at..k].to_string(), ..r.clone() });
+                    out.push(typeset::Run { text: r.text[at..k].to_string(), ..r.clone() });
                     at = k;
                 }
             }
         }
-        out.push(kumihan::Run { text: r.text[at..].to_string(), ..r.clone() });
+        out.push(typeset::Run { text: r.text[at..].to_string(), ..r.clone() });
         pos += len;
     }
     out
@@ -2836,7 +2836,7 @@ pub(super) fn write_document_full(doc: &Document) -> (String, Vec<std::sync::Arc
                 match (&p.sect, prev_break) {
                     (Some(sb), Some(c)) => {
                         let mut q = p.clone();
-                        q.sect = Some(kumihan::SectionBreak {
+                        q.sect = Some(typeset::SectionBreak {
                             raw: sect_with_start(&sb.raw, c),
                             ..sb.clone()
                         });
@@ -2963,7 +2963,7 @@ pub(crate) fn numbering_xml() -> String {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ListSpec {
     number: bool,
-    fmt: Option<kumihan::ListNumFmt>,
+    fmt: Option<typeset::ListNumFmt>,
     text: Option<String>,
     color: Option<String>,
     /// Half-points
@@ -2980,10 +2980,10 @@ impl ListSpec {
     /// makes a definition of every paragraph (a numbering part that has other lists in it has no
     /// default definition to name)
     pub(crate) fn of(p: &Paragraph, always: bool) -> Option<ListSpec> {
-        let preset = p.list_id.filter(|n| kumihan::preset_of_list_id(*n).is_some());
+        let preset = p.list_id.filter(|n| typeset::preset_of_list_id(*n).is_some());
         let spec = ListSpec {
             number: p.list == ListKind::Number,
-            fmt: p.list_fmt.filter(|f| *f != kumihan::ListNumFmt::Decimal),
+            fmt: p.list_fmt.filter(|f| *f != typeset::ListNumFmt::Decimal),
             text: p.list_text.clone().filter(|t| !t.is_empty()),
             color: p.list_color.clone(),
             size: p.list_size_pt.map(|v| (v * 2.0).round() as u32),
@@ -3010,8 +3010,8 @@ fn list_spec_index(spec: ListSpec) -> usize {
     })
 }
 
-fn num_fmt_name(f: kumihan::ListNumFmt) -> &'static str {
-    use kumihan::ListNumFmt as F;
+fn num_fmt_name(f: typeset::ListNumFmt) -> &'static str {
+    use typeset::ListNumFmt as F;
     match f {
         F::Decimal => "decimal",
         F::DecimalZero => "decimalZero",
@@ -3049,7 +3049,7 @@ fn symbol_bullet(text: &str, font: Option<&str>) -> (String, Option<String>) {
 
 /// The `w:abstractNum` of a multilevel preset of the gallery (ECMA-376 17.9.1): nine levels, each
 /// with the mark, the indent and the alignment the preset gives
-fn preset_abstract_xml(aid: u32, preset: &kumihan::ListPreset) -> String {
+fn preset_abstract_xml(aid: u32, preset: &typeset::ListPreset) -> String {
     let mut s = format!(r#"<w:abstractNum w:abstractNumId="{aid}"><w:multiLevelType w:val="multilevel"/>"#);
     for lv in 0..9usize {
         let d = preset.level(lv);
@@ -3061,9 +3061,9 @@ fn preset_abstract_xml(aid: u32, preset: &kumihan::ListPreset) -> String {
             num_fmt_name(d.fmt)
         };
         let suff = match d.suff {
-            kumihan::Suff::Tab => "",
-            kumihan::Suff::Space => r#"<w:suff w:val="space"/>"#,
-            kumihan::Suff::Nothing => r#"<w:suff w:val="nothing"/>"#,
+            typeset::Suff::Tab => "",
+            typeset::Suff::Space => r#"<w:suff w:val="space"/>"#,
+            typeset::Suff::Nothing => r#"<w:suff w:val="nothing"/>"#,
         };
         let rpr = d.font.map_or(String::new(), |f| {
             format!(r#"<w:rPr><w:rFonts w:ascii="{f}" w:hAnsi="{f}" w:eastAsia="{f}" w:cs="{f}" w:hint="default"/></w:rPr>"#)
@@ -3084,7 +3084,7 @@ fn preset_abstract_xml(aid: u32, preset: &kumihan::ListPreset) -> String {
 
 /// The `w:abstractNum` of a list that states its own mark
 fn spec_abstract_xml(aid: u32, spec: &ListSpec) -> String {
-    if let Some((preset, _)) = spec.preset.and_then(kumihan::preset_of_list_id) {
+    if let Some((preset, _)) = spec.preset.and_then(typeset::preset_of_list_id) {
         return preset_abstract_xml(aid, preset);
     }
     let mut s = format!(r#"<w:abstractNum w:abstractNumId="{aid}">"#);
@@ -3275,17 +3275,17 @@ fn add_picture(imgn: &mut usize, media: &mut Vec<std::sync::Arc<Vec<u8>>>, bytes
 /// **`w:pPr` は1つにまとめます。** 塗りと揃えを別々の `w:pPr` に書くと
 /// Word が後ろの1つしか見ません。
 fn style_look_xml_with(
-    l: &kumihan::StyleLook,
-    pl: &kumihan::StyleParaLook,
+    l: &typeset::StyleLook,
+    pl: &typeset::StyleParaLook,
 ) -> String {
     let mut ppr = String::new();
     if let Some(a) = pl.align {
         let v = match a {
-            kumihan::Align::Left => "left",
-            kumihan::Align::Center => "center",
-            kumihan::Align::Right => "right",
-            kumihan::Align::Justify => "both",
-            kumihan::Align::Distribute => "distribute",
+            typeset::Align::Left => "left",
+            typeset::Align::Center => "center",
+            typeset::Align::Right => "right",
+            typeset::Align::Justify => "both",
+            typeset::Align::Distribute => "distribute",
         };
         ppr.push_str(&format!(r#"<w:jc w:val="{v}"/>"#));
     }
@@ -3383,7 +3383,7 @@ fn style_look_xml_with(
 /// スタイル定義の性質を XML に。**順は schema のとおり** —
 /// `w:name` の次が `w:basedOn`、その後ろに一覧まわりの旗が並びます。
 /// 順を崩すと Word が開けません。
-fn style_props_xml(s: &kumihan::StyleInfo) -> String {
+fn style_props_xml(s: &typeset::StyleInfo) -> String {
     let mut out = String::new();
     if let Some(b) = &s.based_on {
         out.push_str(&format!(r#"<w:basedOn w:val="{}"/>"#, esc(b)));
@@ -3508,13 +3508,13 @@ fn without_odt_style_names(doc: &Document) -> Document {
     };
     for b in &mut d.blocks {
         match b {
-            kumihan::Block::Para(p) => {
+            typeset::Block::Para(p) => {
                 strip(p);
                 if let Some(t) = p.nested.as_deref_mut() {
                     t.for_each_paragraph_mut(&mut strip);
                 }
             }
-            kumihan::Block::Table(t) => t.for_each_paragraph_mut(&mut strip),
+            typeset::Block::Table(t) => t.for_each_paragraph_mut(&mut strip),
         }
     }
     for h in [Some(&mut d.header), Some(&mut d.footer), d.first_header.as_mut(), d.first_footer.as_mut()].into_iter().flatten() {
@@ -3545,16 +3545,16 @@ fn without_odt_style_names(doc: &Document) -> Document {
 /// stay. `w:rPr` is never touched. The children of the style are put in the
 /// order of CT_Style (ECMA-376 17.7.4.17) and those of `w:pPr` in the order of
 /// CT_PPrGeneral (17.3.1.26), so `w:rsid` and `w:next` stay before `w:pPr`.
-fn patch_style_props(xml: &str, doc: &Document, before: Option<&[kumihan::StyleInfo]>) -> String {
+fn patch_style_props(xml: &str, doc: &Document, before: Option<&[typeset::StyleInfo]>) -> String {
     let reread;
-    let moto: &[kumihan::StyleInfo] = match before {
+    let moto: &[typeset::StyleInfo] = match before {
         Some(b) => b,
         None => {
             reread = crate::read::parse_styles(xml);
             &reread
         }
     };
-    let kawatta: Vec<&kumihan::StyleInfo> = doc
+    let kawatta: Vec<&typeset::StyleInfo> = doc
         .styles
         .iter()
         .filter(|s| {
@@ -3606,7 +3606,7 @@ fn patch_style_props(xml: &str, doc: &Document, before: Option<&[kumihan::StyleI
                 ppr.retain(|(n, _)| !matches!(n.as_str(), "w:jc" | "w:spacing" | "w:ind" | "w:shd"));
                 kids.remove(k);
             }
-            let mi = style_look_xml_with(&kumihan::StyleLook::default(), &s.para);
+            let mi = style_look_xml_with(&typeset::StyleLook::default(), &s.para);
             if !mi.is_empty() {
                 let (Some(a), Some(b)) = (mi.find('>'), mi.rfind("</w:pPr>")) else { continue };
                 let Some(c) = split_children(&mi[a + 1..b]) else { continue };
@@ -3662,7 +3662,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
 pub fn write_with_theme<R: Read + Seek, W: Write + Seek>(
     doc: &Document,
     original: Option<R>,
-    theme: Option<&kumihan::theme::Theme>,
+    theme: Option<&typeset::theme::Theme>,
     dst: W,
 ) -> Result<(), String> {
     write_with_report(doc, original, theme, dst).map(|_| ())
@@ -3685,7 +3685,7 @@ thread_local! {
 pub fn write_with_report<R: Read + Seek, W: Write + Seek>(
     doc: &Document,
     original: Option<R>,
-    theme: Option<&kumihan::theme::Theme>,
+    theme: Option<&typeset::theme::Theme>,
     dst: W,
 ) -> Result<WriteReport, String> {
     UNKNOWN_PICTURE.with(|c| c.set(false));
@@ -3735,7 +3735,7 @@ fn unwritten_notes(doc: &Document) -> Vec<String> {
     // The character style of a drop cap: the face, weight and slant are written
     let cap_more = doc.paragraphs().any(|p| {
         p.dropcap_odf.as_ref().and_then(|d| d.style.as_ref()).is_some_and(|c| {
-            kumihan::CharFormat { bold: false, italic: false, ..c.fmt.clone() } != kumihan::CharFormat::default()
+            typeset::CharFormat { bold: false, italic: false, ..c.fmt.clone() } != typeset::CharFormat::default()
         })
     });
     if cap_more {
@@ -3747,14 +3747,14 @@ fn unwritten_notes(doc: &Document) -> Vec<String> {
 fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
     doc: &Document,
     original: Option<R>,
-    theme: Option<&kumihan::theme::Theme>,
+    theme: Option<&typeset::theme::Theme>,
     dst: W,
 ) -> Result<(), String> {
     let without_odt_names;
     let doc = if doc.odf_source && doc.styles.iter().any(|s| s.odf.is_some()) {
         // (The paragraphs and runs of an odt hold only what they say over their styles; the
         // styles go into them first, since the docx has none of the odt's)
-        without_odt_names = without_odt_style_names(&kumihan::theme::flatten_odf(doc));
+        without_odt_names = without_odt_style_names(&typeset::theme::flatten_odf(doc));
         &without_odt_names
     } else {
         doc
@@ -3773,7 +3773,7 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
         r.seek(std::io::SeekFrom::Start(0)).ok()?;
         d
     });
-    let unchanged = |a: &kumihan::HeadFoot, b: &kumihan::HeadFoot, footer: bool, base: f32| {
+    let unchanged = |a: &typeset::HeadFoot, b: &typeset::HeadFoot, footer: bool, base: f32| {
         a.part == b.part && a.anchors == b.anchors && hf_xml(a, footer, base) == hf_xml(b, footer, base)
     };
     let keep_hdr = before.as_ref().is_some_and(|o| {
@@ -3871,7 +3871,7 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
     }
     // The pictures of the parts made here (an odt's): by the part's name
     let mut hf_media: Vec<(String, Vec<std::sync::Arc<Vec<u8>>>)> = Vec::new();
-    let mut part_of = |hf: &kumihan::HeadFoot, footer: bool, name: String, base: f32| -> (String, String) {
+    let mut part_of = |hf: &typeset::HeadFoot, footer: bool, name: String, base: f32| -> (String, String) {
         let (xml, media) = hf_xml_media(hf, footer, base);
         if !media.is_empty() {
             hf_media.push((name.clone(), media));
@@ -3891,7 +3891,7 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
     let mut extra: Vec<(String, String)> = Vec::new();
     if let Some(o) = before.as_ref() {
         let base = doc.base_pt();
-        let mut pairs: Vec<(&kumihan::HeadFoot, &kumihan::HeadFoot, bool)> = Vec::new();
+        let mut pairs: Vec<(&typeset::HeadFoot, &typeset::HeadFoot, bool)> = Vec::new();
         for (a, b, f) in [
             (&doc.first_header, &o.first_header, false),
             (&doc.first_footer, &o.first_footer, true),
@@ -3931,9 +3931,9 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
 
     // このアプリで足した注。**あるときだけ**部品を書き直す
     // (無ければ原本の部品がそのまま持ち越される = 今までどおり)
-    let notes_add: Vec<&kumihan::Footnote> =
+    let notes_add: Vec<&typeset::Footnote> =
         doc.footnotes.iter().filter(|n| n.added && !n.endnote).collect();
-    let ends_add: Vec<&kumihan::Footnote> =
+    let ends_add: Vec<&typeset::Footnote> =
         doc.footnotes.iter().filter(|n| n.added && n.endnote).collect();
     let mut orig_notes: Option<String> = None;
     let mut orig_ends: Option<String> = None;
@@ -4285,7 +4285,7 @@ fn write_with_theme_inner<R: Read + Seek, W: Write + Seek>(
         let t = match theme {
             Some(t) => t,
             None => {
-                fallback = kumihan::theme::default_theme();
+                fallback = typeset::theme::default_theme();
                 &fallback
             }
         };

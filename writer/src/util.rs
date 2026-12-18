@@ -6,13 +6,13 @@
 pub(crate) use ops::{font_data, hex, image_px};
 
 /// セルの文章(段落を \n で繋いだもの)。
-pub(crate) fn cell_text(c: &kumihan::Cellbox) -> String {
-    kumihan::paras_text(&c.paragraphs)
+pub(crate) fn cell_text(c: &typeset::Cellbox) -> String {
+    typeset::paras_text(&c.paragraphs)
 }
 
 /// セルへ文章を戻す。段落ごとの書式は同じ位置から引き継ぐ(本文と同じ規則)。
-pub(crate) fn set_cell_text(c: &mut kumihan::Cellbox, text: &str) {
-    kumihan::set_paras_text(&mut c.paragraphs, text);
+pub(crate) fn set_cell_text(c: &mut typeset::Cellbox, text: &str) {
+    typeset::set_paras_text(&mut c.paragraphs, text);
 }
 
 /// 変更履歴: 現在の段落の記(そのまま/新規/変更)。
@@ -114,7 +114,7 @@ pub(crate) fn split_diff(old: &str, new: &str) -> (String, String, String, Strin
 }
 
 /// 段落の本文(ランを繋いだもの)。
-pub(crate) fn para_text(p: &kumihan::Paragraph) -> String {
+pub(crate) fn para_text(p: &typeset::Paragraph) -> String {
     p.runs.iter().map(|r| r.text.as_str()).collect()
 }
 
@@ -123,7 +123,7 @@ pub(crate) fn para_text(p: &kumihan::Paragraph) -> String {
 /// 英数の連なり・ひらがな・カタカナ・漢字・記号の境を語の境とみなす。IME や
 /// エディタの通り相場)。
 pub(crate) fn char_class(c: char) -> u8 {
-    kumihan::edit::char_class(c)
+    typeset::edit::char_class(c)
 }
 
 /// 語の境へ(forward なら次の語の頭、そうでなければ前の語の頭)。バイト位置。

@@ -18,7 +18,7 @@ mod stsh;
 use std::io::{Cursor, Read, Seek, Write};
 
 use bin::*;
-use kumihan::Document;
+use typeset::Document;
 
 use crate::Report;
 

@@ -717,7 +717,7 @@ mod tests {
 
     #[test]
     fn whole_document_round_trips() {
-        let d = kumihan::Document::plain("暗号化の検査");
+        let d = typeset::Document::plain("暗号化の検査");
         let mut plain = Vec::new();
         crate::write(&d, std::io::Cursor::new(&mut plain)).unwrap();
         let enc = encrypt(&plain, "かぎ").unwrap();

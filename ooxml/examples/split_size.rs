@@ -42,9 +42,9 @@ fn main() {
 
     // ---- 分けた側 ----
     let (doc, _rep) = ooxml::read(std::io::Cursor::new(bytes)).expect("docx が読めません");
-    let (body, kind_of, r) = kumihan::distill::distill(&doc);
-    let adoc = kumihan::adoc::write(&body);
-    let toml = kumihan::theme::write(&kind_of);
+    let (body, kind_of, r) = typeset::distill::distill(&doc);
+    let adoc = typeset::adoc::write(&body);
+    let toml = typeset::theme::write(&kind_of);
 
     println!("== {path}");
     println!("docx: {} 個の部品、{} 個の XML の要素、{} バイト",
@@ -75,7 +75,7 @@ fn hakaru_html(path: &str, bytes: &[u8]) {
              src.matches("<span").count(),
              src.matches("<o:p>").count());
 
-    let (doc, unreadable) = kumihan::html::parse(&src);
+    let (doc, unreadable) = typeset::html::parse(&src);
     let paras = doc.paragraphs().count();
     let table = doc.tables().count();
     let text: usize = doc.body_text().chars().count();
@@ -84,14 +84,14 @@ fn hakaru_html(path: &str, bytes: &[u8]) {
         println!("      読めなかったもの: {}", unreadable.join("・"));
     }
 
-    let (body, kind_of, r) = kumihan::distill::distill(&doc);
-    let adoc = kumihan::adoc::write(&body);
-    let toml = kumihan::theme::write(&kind_of);
+    let (body, kind_of, r) = typeset::distill::distill(&doc);
+    let adoc = typeset::adoc::write(&body);
+    let toml = typeset::theme::write(&kind_of);
     println!("分けた後: 本文 {} 行 / {} 字、書式 {} 行(スタイル {} 個)、落ちた所 {}",
              adoc.lines().count(), adoc.chars().count(),
              toml.lines().count(), kind_of.styles.len(), r.dropped);
 
-    let page = kumihan::html_write::page(&body, &kind_of);
+    let page = typeset::html_write::page(&body, &kind_of);
     println!("書き直した HTML: {} 行 / {} 字(元の {:.0}%)",
              page.html.lines().count(), page.html.chars().count(),
              page.html.chars().count() as f32 / src.chars().count() as f32 * 100.0);

@@ -1474,7 +1474,7 @@ mod preset_shape_tests {
 /// **`=` の後ろに空白があれば式にしない**(2026-08-19 発注者確定)。
 ///
 /// `= 大` はセルの見出し(`cellmark`)で、`=SUM(A1)` は式。決めは
-/// `kumihan::adoc::is_formula_cell` の1つだけを見る — 打ち込みと
+/// `typeset::adoc::is_formula_cell` の1つだけを見る — 打ち込みと
 /// `.adoc` の読み書きで**同じ字が同じ意味**になる
 #[cfg(test)]
 #[allow(non_snake_case)]

@@ -31,8 +31,8 @@
 判断の目安:
 
 * `book` / `sheet` / `ooxml` / `paper` / `pysheet` — 配る物です。赤なら止めます
-* `kumihan` のうち、行組み・字幅・紙面の座標 — 配る物です。赤なら止めます
-* `kumihan` のうち、AsciiDoc の読み書き(`adoc.rs` / `inline.rs` /
+* `typeset` のうち、行組み・字幅・紙面の座標 — 配る物です。赤なら止めます
+* `typeset` のうち、AsciiDoc の読み書き(`adoc.rs` / `inline.rs` /
   `html_write.rs`)— **まだ配っていません**。赤でも止めません
 * `calc` / `writer` / `ui` / `officework` — アプリはまだ配っていません。
   赤でも止めませんが、次の版で直します
@@ -73,9 +73,9 @@ wheel が組めて、手引きの見本がそのまま動くかは `ci.yml` の
 
 [source,console]
 ----
-$ bash tools/ci-test.sh --no-fail-fast -p sheet -p kumihan -p ooxml -p lang \
+$ bash tools/ci-test.sh --no-fail-fast -p sheet -p typeset -p ooxml -p lang \
     -p paper -p sidecar -p pyrun -p ops -p face -p pysheet -p book -p pivot
-$ bash tools/ci-clippy.sh -p sheet -p kumihan -p ooxml -p lang -p paper \
+$ bash tools/ci-clippy.sh -p sheet -p typeset -p ooxml -p lang -p paper \
     -p sidecar -p pyrun -p ops -p face -p pysheet --all-targets -- \
     -D warnings -A clippy::too_many_arguments -A clippy::type_complexity \
     -A clippy::field_reassign_with_default -A clippy::needless_range_loop

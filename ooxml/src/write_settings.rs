@@ -7,7 +7,7 @@
 //! An element is put in only when the settings do not say what the model says, at the place
 //! the schema gives it (ECMA-376 17.15.1.78 `CT_Settings`, and `CT_Compat` for the flags).
 
-use kumihan::{Document, NoteNumFmt};
+use typeset::{Document, NoteNumFmt};
 
 use crate::read::esc;
 

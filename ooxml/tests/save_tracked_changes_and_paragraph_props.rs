@@ -53,7 +53,7 @@ fn docx(body: &str, extra: Vec<(&'static str, String)>) -> Vec<u8> {
     package(&parts)
 }
 
-fn save(doc: &kumihan::Document, src: &[u8]) -> Vec<u8> {
+fn save(doc: &typeset::Document, src: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     ooxml::write_with(doc, Some(Cursor::new(src)), Cursor::new(&mut out)).expect("not written");
     out
@@ -67,7 +67,7 @@ fn part(zip: &[u8], name: &str) -> Option<String> {
     Some(s)
 }
 
-fn read(src: &[u8]) -> kumihan::Document {
+fn read(src: &[u8]) -> typeset::Document {
     ooxml::read(Cursor::new(src)).expect("not read").0
 }
 
@@ -200,7 +200,7 @@ fn the_flag_is_kept_by_a_copy_and_is_not_set_by_other_formats() {
     let doc = read(&src);
     assert!(doc.clone().tracked_changes);
     // A document made from text has none
-    let (from_text, _) = kumihan::adoc::parse_full("text\n").unwrap();
+    let (from_text, _) = typeset::adoc::parse_full("text\n").unwrap();
     assert!(!from_text.tracked_changes);
 }
 
@@ -464,7 +464,7 @@ fn an_explicit_off_cancels_the_style_and_is_written_back() {
                (Some(false), Some(false), Some(false), Some(false)));
     assert_eq!((ps[1].keep_next, ps[1].keep_lines, ps[1].no_grid, ps[1].contextual_spacing), (None, None, None, None));
     // The composed copy has the paragraph's own off over the style's on, and the style's on where the paragraph says nothing
-    let d = kumihan::theme::compose(&doc, &kumihan::theme::default_theme());
+    let d = typeset::theme::compose(&doc, &typeset::theme::default_theme());
     let c: Vec<_> = d.paragraphs().collect();
     assert_eq!((c[0].keep_next, c[0].keep_lines, c[0].no_grid), (Some(false), Some(false), Some(false)));
     assert_eq!((c[1].keep_next, c[1].keep_lines, c[1].no_grid), (Some(true), Some(true), Some(true)));
@@ -499,7 +499,7 @@ fn a_stated_single_line_spacing_is_written_but_a_new_paragraphs_default_is_not()
     assert_eq!(xml.matches("w:lineRule").count(), 1, "{xml}");
     // A paragraph made by the program has line_spacing 1.0 and has not stated it
     let mut d2 = read(&docx(r#"<w:p><w:r><w:t>x</w:t></w:r></w:p>"#, vec![]));
-    if let kumihan::Block::Para(p) = &mut d2.blocks[0] {
+    if let typeset::Block::Para(p) = &mut d2.blocks[0] {
         p.line_spacing = 1.0;
         p.space_after_pt = 6.0;
     }
@@ -521,7 +521,7 @@ fn the_list_level_is_written_as_stated_not_as_the_indent() {
     assert_eq!(p.list_level.map(|l| l.level), Some(0));
     assert!(doc_xml(&save(&doc, &src)).contains(r#"<w:ilvl w:val="0"/>"#));
     // The indent changed since: the level follows it
-    if let kumihan::Block::Para(p) = &mut doc.blocks[0] {
+    if let typeset::Block::Para(p) = &mut doc.blocks[0] {
         p.indent = 1;
     }
     assert!(doc_xml(&save(&doc, &src)).contains(r#"<w:ilvl w:val="1"/>"#));

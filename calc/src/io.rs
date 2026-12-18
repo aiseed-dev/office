@@ -404,7 +404,7 @@ impl Calc {
                 return;
             }
         };
-        match kumihan::book_adoc::parse(&src) {
+        match typeset::book_adoc::parse(&src) {
             Ok((mut book, report)) => {
                 let mut notes: Vec<SharedString> =
                     report.iter().map(|r| SharedString::from(r.clone())).collect();
@@ -426,13 +426,13 @@ impl Calc {
                 //
                 // **当てたことは言います。** 開いただけで列の幅が変わるので、
                 // 黙っていると「なぜこの幅なのか」が分かりません
-                if let Some(tp) = kumihan::book_adoc::look_file(&src, &p) {
+                if let Some(tp) = typeset::book_adoc::look_file(&src, &p) {
                     match std::fs::read_to_string(&tp)
                         .map_err(|e| e.to_string())
-                        .and_then(|t| kumihan::booktmpl::parse(&t))
+                        .and_then(|t| typeset::booktmpl::parse(&t))
                     {
                         Ok(theme) => {
-                            kumihan::booktmpl::apply(&theme, &mut book);
+                            typeset::booktmpl::apply(&theme, &mut book);
                             notes.push(SharedString::from(ui::tf!(
                                 "applied_layout_template",
                                 tp.file_name().unwrap_or_default().to_string_lossy()
@@ -580,12 +580,12 @@ impl Calc {
     /// *見た目が何も無いときも作りません。* 空のテンプレートを置いても
     /// フォルダが散らかるだけです。
     fn look_into_template(&self, book: &std::path::Path) -> Option<String> {
-        let theme = kumihan::booktmpl::from_book(&self.book);
+        let theme = typeset::booktmpl::from_book(&self.book);
         if theme.is_empty() {
             return None;
         }
         let src = std::fs::read_to_string(book).unwrap_or_default();
-        if let Some(tp) = kumihan::book_adoc::look_file(&src, book).filter(|t| t.is_file()) {
+        if let Some(tp) = typeset::book_adoc::look_file(&src, book).filter(|t| t.is_file()) {
             return Some(
                 ui::tf!(
                     "column_widths_page_setup",
@@ -596,15 +596,15 @@ impl Calc {
         }
         // A text that names a format gets that format's file; else the standard of the folder
         let dir = book.parent().unwrap_or(std::path::Path::new("."));
-        let tp = match kumihan::book_adoc::format_of(&src) {
-            Some(n) => dir.join(kumihan::theme::FORMAT_DIR).join(format!("{n}.tmpl.adoc")),
-            None => kumihan::booktmpl::default_path(book),
+        let tp = match typeset::book_adoc::format_of(&src) {
+            Some(n) => dir.join(typeset::theme::FORMAT_DIR).join(format!("{n}.tmpl.adoc")),
+            None => typeset::booktmpl::default_path(book),
         };
         if let Some(d) = tp.parent() {
             let _ = std::fs::create_dir_all(d);
         }
-        let src = kumihan::booktmpl::write(&theme);
-        match kumihan::atomic::save(&tp, |mut f| {
+        let src = typeset::booktmpl::write(&theme);
+        match typeset::atomic::save(&tp, |mut f| {
             use std::io::Write as _;
             f.write_all(src.as_bytes()).map_err(|e| e.to_string())
         }) {
@@ -1568,8 +1568,8 @@ impl Calc {
     #[cfg_attr(not(unix), allow(dead_code))]
     pub(crate) fn write_book_pdf(&mut self, p: &std::path::Path) -> Result<String, String> {
         let opts = self.pdf_opts.take().unwrap_or_default();
-        let (fam, exact) = kumihan::font::for_document(None).map_err(|e| e.to_string())?;
-        let data = kumihan::font::load(fam).map_err(|e| e.to_string())?;
+        let (fam, exact) = typeset::font::for_document(None).map_err(|e| e.to_string())?;
+        let data = typeset::font::load(fam).map_err(|e| e.to_string())?;
         let prev = self.active;
         let mut jobs: Vec<(&book::Sheet, paper::Paper, paper::grid::PrintSetup)> = Vec::new();
         // 紙と余白は**シートごと**に効く(1冊に縦と横が混ざってよい)。
@@ -1620,14 +1620,14 @@ impl Calc {
     }
 
     pub(crate) fn write_pdf(&mut self, p: &std::path::Path) {
-        let (fam, exact) = match kumihan::font::for_document(None) {
+        let (fam, exact) = match typeset::font::for_document(None) {
             Ok(x) => x,
             Err(e) => {
                 self.status = ui::tf!("cant_write_pdf", e).into();
                 return;
             }
         };
-        let data = match kumihan::font::load(fam) {
+        let data = match typeset::font::load(fam) {
             Ok(d) => d,
             Err(e) => {
                 self.status = ui::tf!("cant_write_pdf", e).into();
@@ -1681,7 +1681,7 @@ impl Calc {
             )),
         }
         let mut clipped = 0u32;
-        let r = kumihan::atomic::save(p, |f| {
+        let r = typeset::atomic::save(p, |f| {
             paper::grid::sheet_to_pdf_pages(
                 &self.book.sheets[self.active],
                 &data,
@@ -1824,7 +1824,7 @@ impl Calc {
         let saved = if as_ods {
             let (bytes, rep) = sheet::ods::write(&self.book);
             ods_left_out = rep.left_out;
-            kumihan::atomic::save(&p, |mut f| {
+            typeset::atomic::save(&p, |mut f| {
                 use std::io::Write as _;
                 f.write_all(&bytes).map_err(|e| e.to_string())
             })
@@ -1841,8 +1841,8 @@ impl Calc {
             } else {
                 // **ブックの正本を `.adoc` で書く**(2026-08-19)。値は書かず、
                 // 式のまま出します。載らない物は下で帳簿に出します
-                let src = kumihan::book_adoc::write(&self.book);
-                kumihan::atomic::save(&p, |mut f| {
+                let src = typeset::book_adoc::write(&self.book);
+                typeset::atomic::save(&p, |mut f| {
                     use std::io::Write as _;
                     f.write_all(src.as_bytes()).map_err(|e| e.to_string())
                 })
@@ -1858,13 +1858,13 @@ impl Calc {
                     ooxml::crypt::encrypt_agile(&plain, &pw)
                 })
                 .and_then(|enc| {
-                    kumihan::atomic::save(&p, |mut f| {
+                    typeset::atomic::save(&p, |mut f| {
                         use std::io::Write as _;
                         f.write_all(&enc).map_err(|e| e.to_string())
                     })
                 })
         } else {
-            kumihan::atomic::save(&p, |f| {
+            typeset::atomic::save(&p, |f| {
                 xlsx_left_out =
                     sheet::xlsx::write_with_report(&self.book, original, std::io::BufWriter::new(f))?.notes;
                 Ok(())
@@ -1914,7 +1914,7 @@ impl Calc {
                 // **載らなかった物を黙って落とさない。** 帳簿に出します
                 if as_text {
                     self.notes =
-                        kumihan::book_adoc::write_report(&self.book).into_iter().map(SharedString::from).collect();
+                        typeset::book_adoc::write_report(&self.book).into_iter().map(SharedString::from).collect();
                     // **見た目の行き先を作ります**(E群)。`.adoc` のブックは
                     // 意味だけを持つので、列の幅・行の高さ・用紙はここで
                     // テンプレートへ出します。出さないと、保存して開き直す

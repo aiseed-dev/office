@@ -32,7 +32,7 @@ TARGET=x86_64-pc-windows-msvc
 # 組みます)。ここで見るのは `#[cfg(unix)]` の付け忘れで、それは
 # `ops` まででほぼ捕まります — Windows を壊した実例2件はどちらも
 # `ops` でした(2026-08-12 と 2026-08-28)。
-CRATES=(-p book -p kumihan -p sheet -p ooxml -p paper -p ops)
+CRATES=(-p book -p typeset -p sheet -p ooxml -p paper -p ops)
 
 if ! rustup target list --installed | grep -q "^$TARGET$"; then
   echo "Windows の的を足します($TARGET)"

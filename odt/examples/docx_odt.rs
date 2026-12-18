@@ -13,7 +13,7 @@ fn main() -> Result<(), String> {
     };
     let f = std::fs::File::open(&src).map_err(|e| e.to_string())?;
     let (doc, _) = ooxml::read(std::io::BufReader::new(f))?;
-    let doc = kumihan::theme::compose(&doc, &kumihan::theme::default_theme());
+    let doc = typeset::theme::compose(&doc, &typeset::theme::default_theme());
     let g = std::fs::File::create(&dst).map_err(|e| e.to_string())?;
     let rep = odt::write(&doc, g)?;
     for n in &rep.notes {

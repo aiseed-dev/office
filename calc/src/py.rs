@@ -753,7 +753,7 @@ impl Calc {
         let dir = workdir("chart");
         let _ = std::fs::create_dir_all(&dir);
         let out = dir.join("chart.png");
-        let font = kumihan::font::for_document(None)
+        let font = typeset::font::for_document(None)
             .ok()
             .map(|(fam, _)| fam.path.to_string_lossy().to_string())
             .unwrap_or_default();
@@ -2209,16 +2209,16 @@ impl Calc {
     }
 
     /// **Typesets an equation and floats it on the sheet as an image.** The typesetting is
-    /// done by the engine (kumihan::math, typst + mitex), not by Python (2026-09-02).
+    /// done by the engine (typeset::math, typst + mitex), not by Python (2026-09-02).
     /// If it cannot be typeset, the reason is shown in the status bar.
     pub(crate) fn insert_equation(&mut self, tex: String, cx: &mut Context<Self>) {
         let at = self.cursor;
         self.status = ui::t!("typesetting").into();
         let task = cx.background_executor().spawn(async move {
-            let font = kumihan::font::for_document(None)
+            let font = typeset::font::for_document(None)
                 .ok()
-                .and_then(|(f, _)| kumihan::font::load(f).ok());
-            kumihan::math::kumu(&tex, 11.0, font.as_deref())
+                .and_then(|(f, _)| typeset::font::load(f).ok());
+            typeset::math::kumu(&tex, 11.0, font.as_deref())
         });
         cx.spawn(async move |this, cx| {
             let r = task.await;

@@ -7,15 +7,15 @@
 use std::fs::File;
 use std::io::BufWriter;
 
-use kumihan::{layout, Frame, Metrics};
+use typeset::{layout, Frame, Metrics};
 
 
 /// 本文のフォント。同梱せず、システムから探す
 fn font_data() -> &'static [u8] {
     static FONT: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
     FONT.get_or_init(|| {
-        let (fam, _) = kumihan::font::for_document(None).expect("日本語フォントが要る");
-        kumihan::font::load(fam).expect("読めない")
+        let (fam, _) = typeset::font::for_document(None).expect("日本語フォントが要る");
+        typeset::font::load(fam).expect("読めない")
     })
 }
 

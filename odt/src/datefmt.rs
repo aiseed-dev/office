@@ -1,6 +1,6 @@
 //! Date and time formats: ODF's `number:date-style` and `number:time-style`
 //! on one side, the picture of a `DATE` or `TIME` field (ECMA-376 17.16.4.1,
-//! the form [`kumihan::date_picture`] works out) on the other.
+//! the form [`typeset::date_picture`] works out) on the other.
 //!
 //! A format that has no picture here (a quarter, an era, a format that
 //! depends on the language) gives `None`; the field is then not kept as a
@@ -216,7 +216,7 @@ pub fn time_of(picture: &str, text: &str) -> Option<String> {
 
 /// A date or time value of a file (`2016-10-05T00:00:00.0Z`, `2016-10-05`, `PT13H05M`) as a moment.
 /// A time takes today's date, as it does where it is shown
-pub fn time_of_iso(v: &str) -> Option<kumihan::FieldTime> {
+pub fn time_of_iso(v: &str) -> Option<typeset::FieldTime> {
     let v = v.trim();
     if let Some(rest) = v.strip_prefix("PT") {
         let (mut h, mut m, mut s, mut num) = (0u32, 0u32, 0u32, String::new());
@@ -232,7 +232,7 @@ pub fn time_of_iso(v: &str) -> Option<kumihan::FieldTime> {
                 num.clear();
             }
         }
-        let mut t = kumihan::FieldTime::now();
+        let mut t = typeset::FieldTime::now();
         (t.hour, t.minute, t.second) = (h, m, s);
         return Some(t);
     }
@@ -250,5 +250,5 @@ pub fn time_of_iso(v: &str) -> Option<kumihan::FieldTime> {
     let doy = (153 * (if mo > 2 { mo - 3 } else { mo + 9 }) + 2) / 5 + da - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     let days = era * 146097 + doe - 719468;
-    Some(kumihan::FieldTime::from_local_secs(days * 86400 + hh * 3600 + mi * 60 + ss))
+    Some(typeset::FieldTime::from_local_secs(days * 86400 + hh * 3600 + mi * 60 + ss))
 }

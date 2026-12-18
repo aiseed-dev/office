@@ -7,7 +7,7 @@
 //! element, so that it wins over what the element said: its attributes are replaced (or taken
 //! out, when the model no longer states the property).
 
-use kumihan::{StyleInfo, StyleLook, StyleParaLook};
+use typeset::{StyleInfo, StyleLook, StyleParaLook};
 
 use super::{hex, pt, text_align, twips};
 use crate::xml::{self, Kid, Node};

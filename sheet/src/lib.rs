@@ -2,7 +2,7 @@
 //!
 //! This crate reads and writes xlsx and reads ods (2026-08-26, SEKKEI
 //! "エンジンは3つに分ける"; ods added 2026-10-02, "決め: ODF を先にする").
-//! The cell model, formula calculation and `.adoc` live in `kumihan`, and
+//! The cell model, formula calculation and `.adoc` live in `typeset`, and
 //! this crate does not re-export them, so it never looks as if a file format
 //! owned the model.
 //!

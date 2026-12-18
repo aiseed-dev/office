@@ -445,9 +445,9 @@ mod tests {
     /// copied as it was, and names the data lacks are said
     #[test]
     fn only_the_parts_with_marks_change() {
-        let mut d = kumihan::Document::plain("氏名: {氏名}\n電話: {電話}");
-        d.header.paragraphs = vec![kumihan::Paragraph {
-            runs: vec![kumihan::Run { text: "社外秘".into(), size_pt: None, font: None, fmt: Default::default() }],
+        let mut d = typeset::Document::plain("氏名: {氏名}\n電話: {電話}");
+        d.header.paragraphs = vec![typeset::Paragraph {
+            runs: vec![typeset::Run { text: "社外秘".into(), size_pt: None, font: None, fmt: Default::default() }],
             ..Default::default()
         }];
         let mut src = Cursor::new(Vec::new());

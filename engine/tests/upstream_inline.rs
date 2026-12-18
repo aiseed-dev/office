@@ -12,7 +12,7 @@
 //!
 //! 写さなかった試験と、うちの答えが本家と違う所は、
 //! `docs/design/asciidoctor-comparison.ja.adoc` に書いてあります。
-use kumihan::adoc;
+use typeset::adoc;
 
 mod common;
 use common::{first_runs, sig};

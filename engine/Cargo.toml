@@ -1,5 +1,5 @@
 [package]
-name = "kumihan"    # 組版エンジン — Japanese-Office の心臓。UIにもPDFにも依存しない
+name = "typeset"    # 組版エンジン — Japanese-Office の心臓。UIにもPDFにも依存しない
 version = "0.0.1"
 edition.workspace = true
 license.workspace = true

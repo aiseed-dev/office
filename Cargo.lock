@@ -174,12 +174,12 @@ dependencies = [
  "fletview",
  "gpui",
  "gpui_platform",
- "kumihan",
  "ops",
  "pivot",
  "pyrun",
  "regex",
  "rfd",
+ "typeset",
  "ui",
  "writer",
 ]
@@ -1101,7 +1101,6 @@ dependencies = [
  "face",
  "gpui",
  "gpui_platform",
- "kumihan",
  "lang",
  "odt",
  "ooxml",
@@ -1112,6 +1111,7 @@ dependencies = [
  "rfd",
  "sheet",
  "term",
+ "typeset",
  "ui",
  "winresource",
 ]
@@ -4287,24 +4287,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
-name = "kumihan"
-version = "0.0.1"
-dependencies = [
- "book",
- "hyphenation",
- "mitex",
- "printpdf",
- "quick-xml 0.36.2",
- "toml_edit 0.25.13+spec-1.1.0",
- "ttf-parser 0.20.0",
- "typst",
- "typst-layout",
- "typst-render",
- "typst-svg",
- "unicode-linebreak",
-]
-
-[[package]]
 name = "kurbo"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5395,10 +5377,10 @@ version = "0.0.1"
 dependencies = [
  "book",
  "face",
- "kumihan",
  "ooxml",
  "quick-xml 0.36.2",
  "sheet",
+ "typeset",
  "zip",
 ]
 
@@ -5452,12 +5434,12 @@ dependencies = [
  "cfb",
  "face",
  "getrandom 0.3.4",
- "kumihan",
  "printpdf",
  "quick-xml 0.36.2",
  "sha1",
  "sha2 0.10.9",
  "sheet",
+ "typeset",
  "zip",
 ]
 
@@ -5484,12 +5466,12 @@ dependencies = [
  "book",
  "ed25519-dalek",
  "getrandom 0.3.4",
- "kumihan",
  "libc",
  "paper",
  "pivot",
  "pyrun",
  "sheet",
+ "typeset",
 ]
 
 [[package]]
@@ -5566,7 +5548,6 @@ dependencies = [
  "book",
  "flate2",
  "image 0.24.9",
- "kumihan",
  "odt",
  "ooxml",
  "ops",
@@ -5578,6 +5559,7 @@ dependencies = [
  "sheet",
  "subsetter",
  "ttf-parser 0.25.1",
+ "typeset",
  "vello_cpu 0.2.0",
  "windows-sys 0.61.2",
  "wmf-core",
@@ -6914,7 +6896,6 @@ name = "pysheet"
 version = "0.14.0"
 dependencies = [
  "book",
- "kumihan",
  "odt",
  "ooxml",
  "ops",
@@ -6924,6 +6905,7 @@ dependencies = [
  "pyo3",
  "pyo3-build-config",
  "sheet",
+ "typeset",
  "webget",
 ]
 
@@ -8205,8 +8187,8 @@ dependencies = [
  "cfb",
  "encoding_rs",
  "flate2",
- "kumihan",
  "quick-xml 0.36.2",
+ "typeset",
  "zip",
 ]
 
@@ -8227,10 +8209,10 @@ name = "sidecar"
 version = "0.0.1"
 dependencies = [
  "book",
- "kumihan",
  "quick-xml 0.36.2",
  "serde_json",
  "sheet",
+ "typeset",
  "zip",
 ]
 
@@ -9455,6 +9437,24 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
+name = "typeset"
+version = "0.0.1"
+dependencies = [
+ "book",
+ "hyphenation",
+ "mitex",
+ "printpdf",
+ "quick-xml 0.36.2",
+ "toml_edit 0.25.13+spec-1.1.0",
+ "ttf-parser 0.20.0",
+ "typst",
+ "typst-layout",
+ "typst-render",
+ "typst-svg",
+ "unicode-linebreak",
+]
+
+[[package]]
 name = "typst"
 version = "0.15.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9777,13 +9777,13 @@ dependencies = [
  "book",
  "face",
  "gpui",
- "kumihan",
  "lang",
  "odt",
  "ooxml",
  "pyrun",
  "resvg 0.48.1",
  "sheet",
+ "typeset",
 ]
 
 [[package]]
@@ -11423,7 +11423,6 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "image 0.25.10",
- "kumihan",
  "lang",
  "odt",
  "ooxml",
@@ -11435,6 +11434,7 @@ dependencies = [
  "rustls",
  "sheet",
  "term",
+ "typeset",
  "ui",
  "webget",
  "webpki-roots 0.26.11",

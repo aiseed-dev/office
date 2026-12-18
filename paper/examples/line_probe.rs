@@ -22,26 +22,26 @@ fn main() -> Result<(), String> {
         println!("header paras={} blocks={} anchors={} / footer blocks={} anchors={} / first_footer blocks={:?}",
             doc.header.paragraphs.len(), doc.header.blocks.len(), doc.header.anchors.len(),
             doc.footer.blocks.len(), doc.footer.anchors.len(), doc.first_footer.as_ref().map(|f| (f.paragraphs.len(), f.blocks.len())));
-        match kumihan::font::resolve(&name) {
-            Some(f) => println!("font {name:?} -> {:?} index {} ({}) okuri={:?} agari={:?}", f.path, f.index, f.name, kumihan::font::okuri_em(Some(&name)), kumihan::font::agari_em(Some(&name))),
+        match typeset::font::resolve(&name) {
+            Some(f) => println!("font {name:?} -> {:?} index {} ({}) okuri={:?} agari={:?}", f.path, f.index, f.name, typeset::font::okuri_em(Some(&name)), typeset::font::agari_em(Some(&name))),
             None => println!("font {name:?} -> none; substitute {:?}",
-                kumihan::font::substitute(&name).map(|f| (f.path.clone(), f.index))),
+                typeset::font::substitute(&name).map(|f| (f.path.clone(), f.index))),
         }
     }
     // RUNS=1: print the paragraphs of every table with their style, the
     // size and font the style resolves to, every run, and the images
     if std::env::var("RUNS").is_ok() {
         // the same document after the theme is composed, as paper prints it
-        let d2 = kumihan::theme::compose(&doc, &kumihan::theme::Theme::default());
+        let d2 = typeset::theme::compose(&doc, &typeset::theme::Theme::default());
         for (ti, b) in d2.blocks.iter().enumerate() {
-            if let kumihan::Block::Para(p) = b {
+            if let typeset::Block::Para(p) = b {
                 println!("body {ti} style={:?} before={} after={} line_spacing={} line_pt={:?} runs={} font0={:?} pt0={:?} images={} anchors={}",
                     p.style_id, p.space_before_pt, p.space_after_pt, p.line_spacing, p.line_pt, p.runs.len(),
                     p.runs.first().and_then(|r| r.font.clone()), p.runs.first().and_then(|r| r.size_pt), p.images.len(), p.anchors.len());
             }
         }
         for (ti, b) in d2.blocks.iter().enumerate() {
-            if let kumihan::Block::Table(t) = b {
+            if let typeset::Block::Table(t) = b {
                 for (ri, row) in t.rows.iter().enumerate() {
                     for (ci, c) in row.iter().enumerate() {
                         for p in &c.paragraphs {
@@ -61,7 +61,7 @@ fn main() -> Result<(), String> {
     // TABLE=1: print every table's grid and cells as read from the docx
     if std::env::var("TABLE").is_ok() {
         for (ti, b) in doc.blocks.iter().enumerate() {
-            if let kumihan::Block::Table(t) = b {
+            if let typeset::Block::Table(t) = b {
                 let mm: Vec<String> = t.col_mm.iter().map(|w| format!("{w:.1}")).collect();
                 println!("table {ti}: cols {} = [{}] fixed={}", t.col_mm.len(), mm.join(" "), t.fixed_layout);
                 for (ri, r) in t.rows.iter().enumerate() {
@@ -69,7 +69,7 @@ fn main() -> Result<(), String> {
                         let txt: String = c.paragraphs.iter().flat_map(|p| p.runs.iter())
                             .map(|run| run.text.as_str()).collect::<String>().chars().take(8).collect();
                         format!("{}{}:{txt:?}", c.span(), match c.v_merge {
-                            kumihan::VMerge::None => "", kumihan::VMerge::Start => "S", kumihan::VMerge::Continue => "C" })
+                            typeset::VMerge::None => "", typeset::VMerge::Start => "S", typeset::VMerge::Continue => "C" })
                     }).collect();
                     println!("  row {ri:2} spans={:2} | {}", r.iter().map(|c| c.span()).sum::<usize>(), cells.join(" "));
                 }
@@ -98,9 +98,9 @@ fn main() -> Result<(), String> {
     // ANCHORS=1: floating drawings as read, as placed, and as shapes
     if std::env::var("ANCHORS").is_ok() {
         for (ti, b) in doc.blocks.iter().enumerate() {
-            let paras: Vec<&kumihan::Paragraph> = match b {
-                kumihan::Block::Para(p) => vec![p],
-                kumihan::Block::Table(t) => t.all_paragraphs(),
+            let paras: Vec<&typeset::Paragraph> = match b {
+                typeset::Block::Para(p) => vec![p],
+                typeset::Block::Table(t) => t.all_paragraphs(),
             };
             for p in paras {
                 for a in &p.anchors {

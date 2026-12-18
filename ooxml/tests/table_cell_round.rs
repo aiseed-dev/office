@@ -9,12 +9,12 @@
 //! (空白だけの段落が空の段落になる等)は許します。
 
 /// セルの字を並べる(表の中だけ)
-fn cell_text(d: &kumihan::Document) -> Vec<String> {
+fn cell_text(d: &typeset::Document) -> Vec<String> {
     d.blocks
         .iter()
-        .filter_map(|b| if let kumihan::Block::Table(t) = b { Some(t) } else { None })
+        .filter_map(|b| if let typeset::Block::Table(t) = b { Some(t) } else { None })
         .flat_map(|t| t.rows.iter().flatten())
-        .map(|c| kumihan::paras_text(&c.paragraphs))
+        .map(|c| typeset::paras_text(&c.paragraphs))
         .collect()
 }
 
@@ -45,8 +45,8 @@ fn real_table_cells_round_trip_through_adoc() {
         for p in ps {
             let Ok(bytes) = std::fs::read(&p) else { continue };
             let Ok((doc, _)) = ooxml::read(std::io::Cursor::new(bytes)) else { continue };
-            let src = kumihan::adoc::write(&doc);
-            let back = kumihan::adoc::parse(&src).expect("書いた adoc が読めない");
+            let src = typeset::adoc::write(&doc);
+            let back = typeset::adoc::parse(&src).expect("書いた adoc が読めない");
             volume += 1;
             let name = p.file_name().unwrap().to_string_lossy().to_string();
             for (a, b) in cell_text(&doc).iter().zip(cell_text(&back).iter()) {

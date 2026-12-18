@@ -246,7 +246,7 @@ fn finish(book: &mut Book) {
             if name.is_empty() {
                 return Some(pt * book::unnamed_digit_em());
             }
-            kumihan::font::digit_em_named(name).map(|em| em * pt)
+            typeset::font::digit_em_named(name).map(|em| em * pt)
         })
         .unwrap_or(book::DEFAULT_CELL_PT * book::unnamed_digit_em());
     book.set_col_basis(book::Platform::Windows, digit_pt);

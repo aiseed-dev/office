@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 use std::sync::Arc;
 
-use kumihan::{InlineImage, Paragraph};
+use typeset::{InlineImage, Paragraph};
 
 use crate::anchor;
 use crate::xml::Node;
@@ -45,7 +45,7 @@ impl W<'_> {
             return None;
         }
         let path = self.picture(&img.bytes);
-        use kumihan::ImgVAlign as V;
+        use typeset::ImgVAlign as V;
         // The same pairs LibreOffice writes for each place in the line
         let (pos, rel, y_attr) = match img.valign {
             V::Baseline | V::Effect { .. } => ("top", "baseline", String::new()),

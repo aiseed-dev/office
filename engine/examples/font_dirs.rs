@@ -1,13 +1,13 @@
 //! 書体をどこから拾っているかを出す。
 //!
-//!     cargo run -p kumihan --example font_dirs
-//!     cargo run -p kumihan --example font_dirs -- IPA   # 名前で絞る
+//!     cargo run -p typeset --example font_dirs
+//!     cargo run -p typeset --example font_dirs -- IPA   # 名前で絞る
 //!
 //! fontconfig の `fc-list` と突き合わせるための道具です
 //! (2026-08-28 発注者「書体の置き場が決め打ちというのはおかしい」)。
 fn main() {
     let sagasu = std::env::args().nth(1);
-    let fams = kumihan::font::list();
+    let fams = typeset::font::list();
     if let Some(w) = sagasu {
         for f in fams.iter().filter(|f| f.name.contains(&w) || f.ascii.contains(&w)) {
             println!("{}  {}", f.name, f.path.display());

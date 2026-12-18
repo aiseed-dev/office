@@ -12,7 +12,7 @@ It has no window, so it runs anywhere: in the applications, in `pip install offi
 
 |xlsx: reading, writing, formulas, cell formats |`sheet`
 |docx: reading and writing |`ooxml`
-|line breaking, kinsoku, metrics, page coordinates |`engine` (kumihan)
+|line breaking, kinsoku, metrics, page coordinates |`engine` (typeset)
 |putting a page onto paper |`paper`
 |===
 

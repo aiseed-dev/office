@@ -11,7 +11,7 @@ _元は英語版(link:engine.adoc[engine.adoc])です。こちらは日本語訳
 
 |xlsx の読み書き・式・書式 |`sheet`
 |docx の読み書き |`ooxml`
-|行組み・禁則・字幅・紙面の座標 |`engine`(kumihan)
+|行組み・禁則・字幅・紙面の座標 |`engine`(typeset)
 |紙面を紙へ写す |`paper`
 |===
 

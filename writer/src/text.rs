@@ -60,7 +60,7 @@ impl Writer {
         // 段落(改行で区切った範囲)
         let ps = text[..pos].rfind('\n').map(|i| i + 1).unwrap_or(0);
         let pe = text[pos..].find('\n').map(|i| pos + i).unwrap_or(text.len());
-        let lines: Vec<&kumihan::Line> = self
+        let lines: Vec<&typeset::Line> = self
             .page
             .lines
             .iter()
@@ -115,7 +115,7 @@ impl Writer {
             Target::Body => None,
             Target::Cell { table, row, col } => Some((table, row, col)),
         };
-        let lines: Vec<&kumihan::Line> = self
+        let lines: Vec<&typeset::Line> = self
             .page
             .lines
             .iter()
@@ -226,18 +226,18 @@ impl Writer {
     }
 
     /// 編集中のセルの段落へ書式を掛ける(セルは短いので丸ごと掛ける)。
-    pub(crate) fn each_cell_para(&mut self, f: impl Fn(&mut kumihan::Paragraph)) {
+    pub(crate) fn each_cell_para(&mut self, f: impl Fn(&mut typeset::Paragraph)) {
         if self.refuse_external_table() {
             return;
         }
         self.checkpoint(false); // 表のセルの段落
         let Target::Cell { table, row, col } = self.target else { return };
         self.flush_target();
-        if let Some(kumihan::Block::Table(tb)) = self
+        if let Some(typeset::Block::Table(tb)) = self
             .doc
             .blocks
             .iter_mut()
-            .filter(|b| matches!(b, kumihan::Block::Table(_)))
+            .filter(|b| matches!(b, typeset::Block::Table(_)))
             .nth(table)
         {
             if let Some(cell) = tb.rows.get_mut(row).and_then(|r| r.get_mut(col)) {
@@ -250,18 +250,18 @@ impl Writer {
 
     /// **いまのセルそのもの**(揃え・塗り・結合)を直す。表の外では何もしない。
     /// リボンの的の順で、表の画面のセルの操作が文章の表でも効く形(2026-09-04)
-    pub(crate) fn cell(&mut self, f: impl Fn(&mut kumihan::Cellbox)) {
+    pub(crate) fn cell(&mut self, f: impl Fn(&mut typeset::Cellbox)) {
         if self.refuse_external_table() {
             return;
         }
         let Target::Cell { table, row, col } = self.target else { return };
         self.checkpoint(false);
         self.flush_target();
-        if let Some(kumihan::Block::Table(tb)) = self
+        if let Some(typeset::Block::Table(tb)) = self
             .doc
             .blocks
             .iter_mut()
-            .filter(|b| matches!(b, kumihan::Block::Table(_)))
+            .filter(|b| matches!(b, typeset::Block::Table(_)))
             .nth(table)
         {
             if let Some(cell) = tb.rows.get_mut(row).and_then(|r| r.get_mut(col)) {
@@ -276,7 +276,7 @@ impl Writer {
     ///
     /// **編集先が本文かセルかで掛け先が違う。** セル編集中に本文へ掛けると、
     /// set_body_text がセルの文章で本文を上書きしてしまう。
-    pub(crate) fn toggle(&mut self, f: impl Fn(&mut kumihan::CharFormat)) {
+    pub(crate) fn toggle(&mut self, f: impl Fn(&mut typeset::CharFormat)) {
         if self.refuse_external_table() {
             return;
         }
@@ -300,7 +300,7 @@ impl Writer {
     }
 
     /// 選んでいる段落の性質を変える。
-    pub(crate) fn para(&mut self, f: impl Fn(&mut kumihan::Paragraph)) {
+    pub(crate) fn para(&mut self, f: impl Fn(&mut typeset::Paragraph)) {
         if self.refuse_external_table() {
             return;
         }
@@ -448,7 +448,7 @@ impl Writer {
     /// CSV the detail rows grow to match the number of rows in the CSV.
     pub(crate) fn merge_csv(&mut self, cx: &mut Context<Self>) {
         self.flush_target();
-        let gs = kumihan::fill::groups(&self.doc);
+        let gs = typeset::fill::groups(&self.doc);
         if gs.is_empty() {
             self.status = ui::t!(
                 "nothing_merge_into_write"
@@ -478,7 +478,7 @@ impl Writer {
 
     /// CSV を読んで差し込みます。**元に戻せます**(節目を控えてから変えます)。
     pub(crate) fn merge_from(&mut self, path: &std::path::Path) {
-        let Some(group) = kumihan::fill::groups(&self.doc).into_iter().next() else { return };
+        let Some(group) = typeset::fill::groups(&self.doc).into_iter().next() else { return };
         let src = match std::fs::read_to_string(path) {
             Ok(s) => s,
             Err(e) => {
@@ -487,8 +487,8 @@ impl Writer {
             }
         };
         self.checkpoint(false);
-        let data = kumihan::fill::from_csv(&src, &group);
-        let (out, rep) = kumihan::fill::fill(&self.doc, &data);
+        let data = typeset::fill::from_csv(&src, &group);
+        let (out, rep) = typeset::fill::fill(&self.doc, &data);
         self.doc = out;
         self.ed = Editor::new(&self.doc.body_text());
         self.dirty = true;
@@ -535,7 +535,7 @@ impl Writer {
         // for the document, `書式/名前-web.toml`). Without it, the format worn now. A
         // compatible document (docx) has no format, so it gets the default
         let (th, used) = self.template_for("web");
-        let page = kumihan::html_write::page(&self.doc, &th);
+        let page = typeset::html_write::page(&self.doc, &th);
         if let Err(e) = std::fs::write(path, &page.html) {
             self.status = ui::tf!("cant_export", e).into();
             return;
@@ -633,12 +633,12 @@ impl Writer {
     /// あれば、その節(区切りの段落までの節)の用紙を変えます。無ければ
     /// 文書末の節で、それは文書の用紙(`self.pg` / `doc.page`)です。
     /// 節が1つの文書では、今までどおり文書全体に効きます(2026-09-02)
-    pub(crate) fn set_page(&mut self, f: impl Fn(&mut kumihan::PageSetup)) {
+    pub(crate) fn set_page(&mut self, f: impl Fn(&mut typeset::PageSetup)) {
         self.checkpoint(false); // 用紙の設定
         let (pi, _) = self.cursor_para();
         if let Some(k) = self.section_end_block(pi) {
-            let mut pg = kumihan::PageSetup::default();
-            if let kumihan::Block::Para(p) = &mut self.doc.blocks[k] {
+            let mut pg = typeset::PageSetup::default();
+            if let typeset::Block::Para(p) = &mut self.doc.blocks[k] {
                 if let Some(sb) = p.sect.as_mut() {
                     pg = sb.page;
                     f(&mut pg);
@@ -667,7 +667,7 @@ impl Writer {
         let mut seen = 0usize;
         let mut start = None;
         for (i, b) in self.doc.blocks.iter().enumerate() {
-            if let kumihan::Block::Para(_) = b {
+            if let typeset::Block::Para(_) = b {
                 if seen == pi {
                     start = Some(i);
                     break;
@@ -678,15 +678,15 @@ impl Writer {
         let start = start?;
         self.doc.blocks[start..]
             .iter()
-            .position(|b| matches!(b, kumihan::Block::Para(p) if p.sect.is_some()))
+            .position(|b| matches!(b, typeset::Block::Para(p) if p.sect.is_some()))
             .map(|k| start + k)
     }
 
     /// 段落の通し番号 `pi` が入っている節の用紙
-    fn section_page_of(&self, pi: usize) -> kumihan::PageSetup {
+    fn section_page_of(&self, pi: usize) -> typeset::PageSetup {
         match self.section_end_block(pi) {
             Some(k) => match &self.doc.blocks[k] {
-                kumihan::Block::Para(p) => p.sect.as_ref().map(|s| s.page).unwrap_or(self.pg),
+                typeset::Block::Para(p) => p.sect.as_ref().map(|s| s.page).unwrap_or(self.pg),
                 _ => self.pg,
             },
             None => self.pg,
@@ -696,7 +696,7 @@ impl Writer {
     /// **sectPr の原文を、用紙の値で作り替える。** 原文があっても、寸法だけは
     /// こちらが決めた値で作り替える。ヘッダーの参照などは残したいので、
     /// pgSz/pgMar/cols 以外は原文から引き継ぐ。原文が無ければ寸法だけ
-    fn sect_raw_with(raw: Option<&str>, pg: &kumihan::PageSetup) -> String {
+    fn sect_raw_with(raw: Option<&str>, pg: &typeset::PageSetup) -> String {
         let tw = |mm: f32| -> i64 { (mm * 20.0 * 72.0 / 25.4).round() as i64 };
         let landscape = pg.w_mm > pg.h_mm;
         let rest = raw
@@ -820,22 +820,22 @@ impl Writer {
         self.checkpoint(false); // 節の区切り
         let (pi, b0) = self.cursor_para();
         let page = self.section_page_of(pi);
-        let brk = kumihan::SectionBreak { raw: ooxml::sect_xml(&page), page, continuous };
+        let brk = typeset::SectionBreak { raw: ooxml::sect_xml(&page), page, continuous };
         // 1つ前の段落に付ける。段落の通し番号 pi の blocks の位置を引く
         let mut seen = 0usize;
         let mut bi = None;
         for (i, b) in self.doc.blocks.iter().enumerate() {
-            if let kumihan::Block::Para(_) = b {
+            if let typeset::Block::Para(_) = b {
                 if seen == pi { bi = Some(i); break; }
                 seen += 1;
             }
         }
         let prev_para = bi
             .and_then(|i| i.checked_sub(1))
-            .filter(|&i| matches!(&self.doc.blocks[i], kumihan::Block::Para(p) if p.sect.is_none()));
+            .filter(|&i| matches!(&self.doc.blocks[i], typeset::Block::Para(p) if p.sect.is_none()));
         match prev_para {
             Some(i) => {
-                if let kumihan::Block::Para(p) = &mut self.doc.blocks[i] {
+                if let typeset::Block::Para(p) = &mut self.doc.blocks[i] {
                     p.sect = Some(brk);
                 }
             }
@@ -920,10 +920,10 @@ impl Writer {
     /// leaves out
     pub(crate) fn print_page_labels(&self) -> std::collections::BTreeMap<String, String> {
         let default_theme;
-        let theme: &kumihan::theme::Theme = if self.native {
+        let theme: &typeset::theme::Theme = if self.native {
             &self.tmpl
         } else {
-            default_theme = kumihan::theme::default_theme();
+            default_theme = typeset::theme::default_theme();
             &default_theme
         };
         paper::page_labels(&self.doc, Some(theme)).unwrap_or_default()
@@ -941,7 +941,7 @@ impl Writer {
         handler::replace(self, None, &val);
         self.doc.apply_field(
             start..start + val.len(),
-            Some(kumihan::RefField { name: name.to_string(), page }),
+            Some(typeset::RefField { name: name.to_string(), page }),
         );
         self.relayout_keep();
         self.status = ui::tf!("reference_inserted_editing_inside", name, if page { ui::t!("page_number") } else { ui::t!("bookmark_text") })
@@ -989,7 +989,7 @@ impl Writer {
         let mut spans: Vec<(usize, usize, bool)> = Vec::new();
         for p in self.doc.paragraphs() {
             let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
-            spans.push((at, at + len, p.toc || matches!(p.style, kumihan::ParaStyle::Toc(_))));
+            spans.push((at, at + len, p.toc || matches!(p.style, typeset::ParaStyle::Toc(_))));
             at += len + 1;
         }
         let touches = |s: &(usize, usize, bool), a: usize, b: usize| !(s.1 < a || b < s.0);
@@ -1064,7 +1064,7 @@ impl Writer {
             }
             first.map_or(0..0, |f| f..last + 1)
         });
-        n += self.doc.update_fields_in(&kumihan::FieldTime::now(), paras);
+        n += self.doc.update_fields_in(&typeset::FieldTime::now(), paras);
         if n == 0 {
             self.status = ui::t!("fields_up_to_date").into();
             return;
@@ -1104,7 +1104,7 @@ impl Writer {
         let (pi, _) = self.cursor_para();
         let mut i = 0usize;
         for b in &mut self.doc.blocks {
-            if let kumihan::Block::Para(p) = b {
+            if let typeset::Block::Para(p) = b {
                 if i == pi {
                     p.add_bookmark(&name);
                     break;
@@ -1128,7 +1128,7 @@ impl Writer {
         let bake = !self.native;
         let (pt, bold) = match n {
             1..=5 => {
-                let th = kumihan::theme::default_theme();
+                let th = typeset::theme::default_theme();
                 let def = th.style(&format!("見出し{n}"));
                 (def.and_then(|d| d.size_pt), def.map(|d| d.bold).unwrap_or(true))
             }
@@ -1138,9 +1138,9 @@ impl Writer {
         };
         self.para(move |p| {
             p.style = if n == 0 {
-                kumihan::ParaStyle::Body
+                typeset::ParaStyle::Body
             } else {
-                kumihan::ParaStyle::Heading(n)
+                typeset::ParaStyle::Heading(n)
             };
         });
         if bake {
@@ -1213,7 +1213,7 @@ impl Writer {
     /// entries as links to the headings with no page number. An update keeps the style the
     /// table has.
     pub(crate) fn make_toc(&mut self) {
-        let links = self.doc.paragraphs().find(|p| matches!(p.style, kumihan::ParaStyle::Toc(_)))
+        let links = self.doc.paragraphs().find(|p| matches!(p.style, typeset::ParaStyle::Toc(_)))
             .is_some_and(|p| p.runs.first().is_some_and(|r| r.fmt.link_attrs.as_ref().is_some_and(|a| a.anchor.is_some())));
         self.make_toc_style(links);
     }
@@ -1228,7 +1228,7 @@ impl Writer {
         let mut at = 0usize;
         for p in self.doc.paragraphs() {
             let text: String = p.runs.iter().map(|r| r.text.as_str()).collect();
-            if let kumihan::ParaStyle::Heading(n) = p.style {
+            if let typeset::ParaStyle::Heading(n) = p.style {
                 heads.push((n, text.clone(), at));
             }
             at += text.len() + 1;
@@ -1248,25 +1248,25 @@ impl Writer {
         // The entries as links jump to a bookmark of the heading (`w:hyperlink w:anchor`,
         // 17.16.22): the `_Toc` bookmark the heading has, else a new one
         let anchors: Vec<String> = if links { self.toc_anchors(&heads) } else { Vec::new() };
-        let toc_paras: Vec<kumihan::Paragraph> = heads
+        let toc_paras: Vec<typeset::Paragraph> = heads
             .iter()
             .enumerate()
             .map(|(i, (n, t, b))| {
                 let mut p = if links {
-                    let fmt = kumihan::CharFormat {
+                    let fmt = typeset::CharFormat {
                         color: Some("0000FF".into()),
                         underline: true,
-                        link_attrs: Some(Box::new(kumihan::LinkAttrs { anchor: anchors.get(i).cloned(), ..Default::default() })),
+                        link_attrs: Some(Box::new(typeset::LinkAttrs { anchor: anchors.get(i).cloned(), ..Default::default() })),
                         ..Default::default()
                     };
-                    kumihan::Paragraph {
-                        style: kumihan::ParaStyle::Toc(*n),
+                    typeset::Paragraph {
+                        style: typeset::ParaStyle::Toc(*n),
                         line_spacing: 1.0,
-                        runs: vec![kumihan::Run { text: t.clone(), size_pt: None, font: None, fmt }],
+                        runs: vec![typeset::Run { text: t.clone(), size_pt: None, font: None, fmt }],
                         ..Default::default()
                     }
                 } else {
-                    leader_para(kumihan::ParaStyle::Toc(*n), format!("{t}\t{}", page_of(*b)), stop_tw)
+                    leader_para(typeset::ParaStyle::Toc(*n), format!("{t}\t{}", page_of(*b)), stop_tw)
                 };
                 // Word's TOC 2 and below step in by 240 twips a level
                 p.left_twips = 240 * (*n as i32 - 1);
@@ -1276,7 +1276,7 @@ impl Writer {
             .collect();
         let count = toc_paras.len();
         let replaced =
-            self.splice_marked(|st| matches!(st, kumihan::ParaStyle::Toc(_)), toc_paras);
+            self.splice_marked(|st| matches!(st, typeset::ParaStyle::Toc(_)), toc_paras);
         self.status = if replaced {
             ui::tf!("table_contents_updated_entries", count).into()
         } else {
@@ -1328,7 +1328,7 @@ impl Writer {
         self.checkpoint(false);
         self.switch_target(Target::Body);
         self.flush_target();
-        let is_toc = |p: &kumihan::Paragraph| p.toc || matches!(p.style, kumihan::ParaStyle::Toc(_));
+        let is_toc = |p: &typeset::Paragraph| p.toc || matches!(p.style, typeset::ParaStyle::Toc(_));
         let mut metas: Vec<(usize, usize, bool)> = Vec::new();
         let mut at = 0usize;
         for p in self.doc.paragraphs() {
@@ -1358,7 +1358,7 @@ impl Writer {
             .blocks
             .iter()
             .enumerate()
-            .filter(|(_, b)| matches!(b, kumihan::Block::Para(_)))
+            .filter(|(_, b)| matches!(b, typeset::Block::Para(_)))
             .map(|(i, _)| i)
             .collect();
         let (b0, _, _) = metas[st];
@@ -1369,7 +1369,7 @@ impl Writer {
             self.ed.move_to(b0, false);
             self.ed.move_to(b1 + l1, true);
             self.ed.insert("");
-            self.doc.splice_blocks(para_block_idx[st]..para_block_idx[en] + 1, vec![kumihan::Block::Para(Default::default())]);
+            self.doc.splice_blocks(para_block_idx[st]..para_block_idx[en] + 1, vec![typeset::Block::Para(Default::default())]);
         } else {
             // The line break that follows the entries goes with them (or the one before, when
             // they are the last paragraphs)
@@ -1391,16 +1391,16 @@ impl Writer {
     /// (段落番号ベース)がずれる。返り値: 置き換えたか。
     pub(crate) fn splice_marked(
         &mut self,
-        is_mark: impl Fn(kumihan::ParaStyle) -> bool,
-        paras: Vec<kumihan::Paragraph>,
+        is_mark: impl Fn(typeset::ParaStyle) -> bool,
+        paras: Vec<typeset::Paragraph>,
     ) -> bool {
         let text: String = paras
             .iter()
             .map(|p| p.runs.iter().map(|r| r.text.as_str()).collect::<String>())
             .collect::<Vec<_>>()
             .join("\n");
-        let blocks: Vec<kumihan::Block> =
-            paras.into_iter().map(kumihan::Block::Para).collect();
+        let blocks: Vec<typeset::Block> =
+            paras.into_iter().map(typeset::Block::Para).collect();
         let mut para_meta: Vec<(usize, usize, bool)> = Vec::new();
         let mut at = 0usize;
         for p in self.doc.paragraphs() {
@@ -1413,7 +1413,7 @@ impl Writer {
             .blocks
             .iter()
             .enumerate()
-            .filter(|(_, b)| matches!(b, kumihan::Block::Para(_)))
+            .filter(|(_, b)| matches!(b, typeset::Block::Para(_)))
             .map(|(i, _)| i)
             .collect();
         let old = para_meta.iter().position(|(_, _, t)| *t).map(|st| {
@@ -1465,7 +1465,7 @@ impl Writer {
         for p in self.doc.paragraphs() {
             let t: String = p.runs.iter().map(|r| r.text.as_str()).collect();
             let tt = t.trim();
-            if p.style != kumihan::ParaStyle::Tof {
+            if p.style != typeset::ParaStyle::Tof {
                 if let Some(rest) = tt.strip_prefix(head) {
                     if rest.split_whitespace().next().is_some_and(|w| w.parse::<usize>().is_ok()) {
                         items.push((tt.to_string(), at));
@@ -1481,12 +1481,12 @@ impl Writer {
         }
         let page_of = self.page_label_of_byte();
         let stop_tw = (self.pg.measure_mm() * 72.0 * 20.0 / 25.4).round() as i32;
-        let paras: Vec<kumihan::Paragraph> = items
+        let paras: Vec<typeset::Paragraph> = items
             .iter()
-            .map(|(t, b)| leader_para(kumihan::ParaStyle::Tof, format!("{t}\t{}", page_of(*b)), stop_tw))
+            .map(|(t, b)| leader_para(typeset::ParaStyle::Tof, format!("{t}\t{}", page_of(*b)), stop_tw))
             .collect();
         let n = paras.len();
-        let replaced = self.splice_marked(|st| st == kumihan::ParaStyle::Tof, paras);
+        let replaced = self.splice_marked(|st| st == typeset::ParaStyle::Tof, paras);
         self.status = if replaced {
             ui::tf!("table_figures_updated_entries", n).into()
         } else {
@@ -1616,7 +1616,7 @@ mod cell_target_tests {
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         w.update(cx, |this, cx| {
             this.native = false;
-            let d = kumihan::adoc::parse("本文。\n\n|===\n|a |b\n|c |d\n|===\n").unwrap();
+            let d = typeset::adoc::parse("本文。\n\n|===\n|a |b\n|c |d\n|===\n").unwrap();
             this.set_doc(d);
             // 表の外: セルの的が無いので押せない
             let top = ui::ribbon::skeleton().iter().flat_map(|t| t.cmds).find(|c| c.id == "top").copied().unwrap();
@@ -1659,7 +1659,7 @@ mod cell_target_tests {
 /// empty paragraph selects nothing. Selecting the break made `Doc::run_from` see a start
 /// position one before the next paragraph.
 pub(crate) fn word_span(t: &str, pos: usize) -> Option<(usize, usize)> {
-    kumihan::edit::word_span(t, pos)
+    typeset::edit::word_span(t, pos)
 }
 
 #[cfg(test)]
@@ -1692,14 +1692,14 @@ mod word_span_tests {
 
 /// A table of contents or figures entry: `text` holds the entry, a tab and the page number, and
 /// a right tab stop with a dot leader at `stop_tw` twips puts the number at the right margin.
-fn leader_para(style: kumihan::ParaStyle, text: String, stop_tw: i32) -> kumihan::Paragraph {
-    kumihan::Paragraph {
+fn leader_para(style: typeset::ParaStyle, text: String, stop_tw: i32) -> typeset::Paragraph {
+    typeset::Paragraph {
         style,
         line_spacing: 1.0,
-        runs: vec![kumihan::Run { text, size_pt: None, font: None, fmt: Default::default() }],
-        tab_stops: vec![kumihan::TabStop {
+        runs: vec![typeset::Run { text, size_pt: None, font: None, fmt: Default::default() }],
+        tab_stops: vec![typeset::TabStop {
             twips: stop_tw,
-            kind: kumihan::TabKind::Right,
+            kind: typeset::TabKind::Right,
             leader: Some('.'),
         }],
         tabs_itta: true,

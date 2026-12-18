@@ -102,11 +102,11 @@ fn run_entry(this: &mut Writer, b: &Path, name: &str, secs: u64) -> (bool, Strin
 }
 
 /// A document of three paragraphs, the first of which has a field named 氏名
-fn form() -> kumihan::Document {
-    let mut doc = kumihan::Document::plain("氏名: 未記入\n受注は3件。\n末尾の段落。");
+fn form() -> typeset::Document {
+    let mut doc = typeset::Document::plain("氏名: 未記入\n受注は3件。\n末尾の段落。");
     doc.apply_char_format(8..17, |f| {
-        f.sdt = Some(Box::new(kumihan::Sdt {
-            kind: kumihan::SdtKind::Text,
+        f.sdt = Some(Box::new(typeset::Sdt {
+            kind: typeset::SdtKind::Text,
             alias: "氏名".into(),
             tag: "氏名".into(),
             items: Vec::new(),
@@ -115,7 +115,7 @@ fn form() -> kumihan::Document {
     doc
 }
 
-fn write_file(doc: &kumihan::Document, p: &Path) {
+fn write_file(doc: &typeset::Document, p: &Path) {
     if p.extension().is_some_and(|e| e == "odt") {
         let f = std::fs::File::create(p).unwrap();
         odt::write_with(doc, std::io::BufWriter::new(f), &odt::WriteOptions::default()).unwrap();
@@ -170,7 +170,7 @@ fn replace_insert_fill(ext: &str, cx: &mut gpui::TestAppContext) {
         assert_eq!(this.undo_stack.len(), before + 1, "the run is one step of Ctrl+Z");
         // It is saved as the file it was, with the change in it
         this.save_to(file.clone());
-        let back: kumihan::Document = if ext == "odt" {
+        let back: typeset::Document = if ext == "odt" {
             odt::read(std::fs::File::open(&file).unwrap()).unwrap().0
         } else {
             ooxml::read(std::fs::File::open(&file).unwrap()).unwrap().0
@@ -219,7 +219,7 @@ fn a_macro_of_the_blocks_runs_unchanged_on_a_file_and_on_the_open_document(cx: &
         this.open(file.clone());
         let (ok, out, err) = run_entry(this, &b, "編集", 60);
         assert!(ok, "{out}\n{err}");
-        let live = kumihan::adoc::write(&this.doc);
+        let live = typeset::adoc::write(&this.doc);
         assert_eq!(live.trim(), from_file, "the file and the open document differ");
     });
     let _ = std::fs::remove_dir_all(&b);
@@ -409,7 +409,7 @@ fn a_recording_replayed_on_a_copy_gives_the_same_document(cx: &mut gpui::TestApp
         let r = crate::rpc::handle(this, r#"{"cmd":"replace_blocks","from":2,"to":2,"adoc":"== 末尾の見出し\n"}"#);
         assert!(r.contains("\"replaced\":1"), "{r}");
         let script = this.rec_stop().expect("it was recording");
-        (script, kumihan::adoc::write(&this.doc))
+        (script, typeset::adoc::write(&this.doc))
     });
     assert!(script.contains("def main():") && script.contains("writer.Doc.attach()"), "{script}");
     assert!(script.contains("d.fill(\"氏名\", \"山田太郎\")"), "the field is written as a fill: {script}");
@@ -427,7 +427,7 @@ fn a_recording_replayed_on_a_copy_gives_the_same_document(cx: &mut gpui::TestApp
         this.open(copy.clone());
         let (ok, out, err) = run_entry(this, &b, "記録", 60);
         assert!(ok, "the recording did not run:\n{script}\n{out}\n{err}");
-        assert_eq!(kumihan::adoc::write(&this.doc), want, "the copy is not the same document\n{script}");
+        assert_eq!(typeset::adoc::write(&this.doc), want, "the copy is not the same document\n{script}");
         assert_eq!(this.doc.tables().count(), 1);
         assert!(this.doc.body_text().contains("山田太郎"));
         assert_eq!(this.undo_stack.len(), 1, "the replay is one step");
@@ -461,7 +461,7 @@ fn a_look_that_asciidoc_cannot_say_is_recorded_and_replays(cx: &mut gpui::TestAp
         this.run_cmd("fontcolor", cx);
         this.run_cmd("align-center", cx);
         let script = this.rec_stop().expect("it was recording");
-        let want: Vec<_> = (0..this.doc.blocks.len()).filter_map(|i| kumihan::blocks::look_of(&this.doc, i)).collect();
+        let want: Vec<_> = (0..this.doc.blocks.len()).filter_map(|i| typeset::blocks::look_of(&this.doc, i)).collect();
         (script, want)
     });
     assert!(script.contains("d.format_blocks(") && script.contains("color=\"C00000\"") && script.contains("align=\"center\""), "{script}");
@@ -477,7 +477,7 @@ fn a_look_that_asciidoc_cannot_say_is_recorded_and_replays(cx: &mut gpui::TestAp
         this.open(copy.clone());
         let (ok, out, err) = run_entry(this, &b, "記録", 60);
         assert!(ok, "the recording did not run:\n{script}\n{out}\n{err}");
-        let got: Vec<_> = (0..this.doc.blocks.len()).filter_map(|i| kumihan::blocks::look_of(&this.doc, i)).collect();
+        let got: Vec<_> = (0..this.doc.blocks.len()).filter_map(|i| typeset::blocks::look_of(&this.doc, i)).collect();
         assert_eq!(got, want, "the copy does not have the same look\n{script}");
     });
     let _ = std::fs::remove_dir_all(&b);

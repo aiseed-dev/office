@@ -31,7 +31,7 @@ fn kerning_comes_from_the_run_the_style_and_the_default() {
     ));
     let (doc, _) = ooxml::read(Cursor::new(&src)).expect("not read");
     assert_eq!(doc.kern, Some(1.0));
-    let d = kumihan::theme::compose(&doc, &kumihan::theme::default_theme());
+    let d = typeset::theme::compose(&doc, &typeset::theme::default_theme());
     let kern = |t: &str| d.paragraphs().flat_map(|p| p.runs.iter()).find(|r| r.text == t).unwrap().fmt.kern;
     assert_eq!(kern("既定"), Some(1.0), "the document default");
     assert_eq!(kern("見出し"), Some(14.0), "the paragraph style");

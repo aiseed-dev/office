@@ -3,7 +3,7 @@
 //! `table::売上.parquet[]` names a Parquet file in the folder of the document (or under it).
 //! The text of the document does not hold the rows. When the document is opened, shown as
 //! pages or turned into another format, the file is read and the first rows are put in the
-//! table (`kumihan::fill_external_tables`). The rows are for showing: saving as `.adoc`
+//! table (`typeset::fill_external_tables`). The rows are for showing: saving as `.adoc`
 //! writes the line again and never the rows.
 
 use std::path::{Path, PathBuf};
@@ -51,20 +51,20 @@ fn load(dir: &Path, rel: &str) -> Result<Arc<book::DataTable>, String> {
 
 /// Reads the files of the `table::` tables of the documents that the text `file` holds, and
 /// puts their rows in the tables. Returns what could not be read, one thing per line.
-pub(crate) fn fill(docs: &mut [kumihan::Document], file: &Path) -> Vec<String> {
+pub(crate) fn fill(docs: &mut [typeset::Document], file: &Path) -> Vec<String> {
     let dir = match file.parent() {
         Some(d) if !d.as_os_str().is_empty() => d,
         _ => Path::new("."),
     };
     let mut notes = Vec::new();
     for d in docs.iter_mut() {
-        notes.extend(kumihan::fill_external_tables(d, |e| load(dir, &e.target)));
+        notes.extend(typeset::fill_external_tables(d, |e| load(dir, &e.target)));
     }
     notes
 }
 
 /// Is the table at this number (counted among the tables of the document) one that is read
 /// from a file? Its cells are not edited.
-pub(crate) fn is_external(doc: &kumihan::Document, table: usize) -> bool {
+pub(crate) fn is_external(doc: &typeset::Document, table: usize) -> bool {
     doc.tables().nth(table).is_some_and(|t| t.external.is_some())
 }

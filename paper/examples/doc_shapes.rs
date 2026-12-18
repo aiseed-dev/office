@@ -1,11 +1,11 @@
 //! 文書に貼り付く図形が紙に出るか。
 //!     cargo run -p paper --example doc_shapes
 fn main() {
-    let doc0 = kumihan::adoc::parse("= 図形の入った文書\n\n本文です。図形は本文の上に置きます。\n")
+    let doc0 = typeset::adoc::parse("= 図形の入った文書\n\n本文です。図形は本文の上に置きます。\n")
         .expect("読めない");
     let mut doc = doc0;
     let hako = |kind: &str, fill: &str, line: &str, x: f32, y: f32,
-                rot: f32, text: Option<&str>, shadow: bool| kumihan::DocShape {
+                rot: f32, text: Option<&str>, shadow: bool| typeset::DocShape {
         page: 0, x_mm: x, y_mm: y, w_mm: 40.0, h_mm: 25.0,
         look: book::SheetShape {
             kind: kind.into(),

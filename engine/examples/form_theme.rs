@@ -2,7 +2,7 @@
 fn main() {
     let p = std::env::args().nth(1).expect("toml");
     let src = std::fs::read_to_string(&p).unwrap();
-    match kumihan::theme::parse(&src) {
+    match typeset::theme::parse(&src) {
         Ok(th) => {
             for f in &th.forms {
                 println!("様式「{}」", f.name);
@@ -10,7 +10,7 @@ fn main() {
                     println!("  {} 行目: セル={:?} 幅={:?}", i + 1, r.cells, r.widths);
                 }
             }
-            print!("--- 書き戻し ---\n{}", kumihan::theme::write(&th));
+            print!("--- 書き戻し ---\n{}", typeset::theme::write(&th));
         }
         Err(e) => println!("読めません: {e}"),
     }

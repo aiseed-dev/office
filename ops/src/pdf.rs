@@ -24,12 +24,12 @@ use std::path::Path;
 /// 既定)。行の高さも段組みもエンジンの1つを見るので、**画面で開いた紙面と
 /// 同じ物**が出ます。
 pub fn doc(
-    d: &kumihan::Document,
-    theme: Option<&kumihan::theme::Theme>,
+    d: &typeset::Document,
+    theme: Option<&typeset::theme::Theme>,
     to: &Path,
 ) -> Result<(), String> {
     // **書けてから置き替えます。** 途中で落ちても元の PDF が残ります
-    kumihan::atomic::save(to, |f| paper::doc_to_pdf(d, theme, f))
+    typeset::atomic::save(to, |f| paper::doc_to_pdf(d, theme, f))
 }
 
 /// **ブックを1つの PDF にする。** 頁番号はブック通しです。
@@ -40,10 +40,10 @@ pub fn book(b: &book::Book, to: &Path) -> Result<u32, String> {
     let sheets = printed_sheets(b)?;
     let fonts: Vec<(String, Vec<u8>)> = book_fonts(b)?
         .into_iter()
-        .filter_map(|(na, fam)| kumihan::font::load(fam).ok().map(|d| (na, d)))
+        .filter_map(|(na, fam)| typeset::font::load(fam).ok().map(|d| (na, d)))
         .collect();
     let mut cut = 0;
-    kumihan::atomic::save(to, |f| {
+    typeset::atomic::save(to, |f| {
         cut = paper::grid::book_to_pdf_fonts(&sheets, &fonts, f)?;
         Ok(())
     })?;
@@ -58,7 +58,7 @@ pub fn book_pages(b: &book::Book) -> Result<(Vec<paper::pdfw::Leaf>, Vec<(String
     let sheets = printed_sheets(b)?;
     let fonts: Vec<(String, Vec<u8>)> = book_fonts(b)?
         .into_iter()
-        .filter_map(|(na, fam)| kumihan::font::load(fam).ok().map(|d| (na, d)))
+        .filter_map(|(na, fam)| typeset::font::load(fam).ok().map(|d| (na, d)))
         .collect();
     let leaves = paper::grid::book_leaves_fonts(&sheets, &fonts, &[])?;
     let first = sheets[0].1;
@@ -88,11 +88,11 @@ pub(crate) fn printed_sheets(
 /// face lacks.
 pub(crate) fn book_fonts(
     b: &book::Book,
-) -> Result<Vec<(String, &'static kumihan::font::Family)>, String> {
+) -> Result<Vec<(String, &'static typeset::font::Family)>, String> {
     // **セルが名指しした書体を集めて渡します**(2026-08-31。Fable の指摘2)。
     // 前は1本しか埋められず、明朝のセルもゴシックのセルも同じ書体で出ていました。
     // 機械に無い書体は置き替えます(`for_document` が系統を保ちます)
-    let mut fonts: Vec<(String, &'static kumihan::font::Family)> =
+    let mut fonts: Vec<(String, &'static typeset::font::Family)> =
         vec![("".into(), crate::book_family(b)?)];
     // The default font may be one that cannot set the book's Japanese
     // (Cambria is replaced by Caladea, which has no kana). The first face is
@@ -100,7 +100,7 @@ pub(crate) fn book_fonts(
     // face as LibreOffice draws them: "M-2026-001" in Caladea beside the
     // Japanese in another face (2026-10-17)
     if let Some((want, _)) = b.default_font.as_ref().filter(|(n, _)| !n.is_empty()) {
-        if let Ok((named, _)) = kumihan::font::for_document(Some(want)) {
+        if let Ok((named, _)) = typeset::font::for_document(Some(want)) {
             if named.name != fonts[0].1.name {
                 fonts.push((paper::grid::HANKAKU_SIRUSI.to_string(), named));
             }
@@ -116,13 +116,13 @@ pub(crate) fn book_fonts(
             if !mita.insert(na.clone()) {
                 continue;
             }
-            if let Ok((fam, _)) = kumihan::font::for_document(Some(&na)) {
+            if let Ok((fam, _)) = typeset::font::for_document(Some(&na)) {
                 fonts.push((na.clone(), fam));
             }
             // **半角だけ別の書体で組む書体**(ＭＳ Ｐ明朝など)は、もう1本
             // 足します(2026-08-31 発注者)。名前の後ろに印を付けて分けます —
             // 紙の側がその印で引きます
-            if let Some(fam) = kumihan::font::hankaku_no_kae(&na) {
+            if let Some(fam) = typeset::font::hankaku_no_kae(&na) {
                 fonts.push((format!("{na}{}", paper::grid::HANKAKU_SIRUSI), fam));
             }
         }
@@ -202,7 +202,7 @@ mod tests {
     /// **アプリが動いていなくても文書が PDF になる。**
     #[test]
     fn a_document_becomes_a_pdf_without_the_app() {
-        let d = kumihan::adoc::parse("= 請求書\n\n合計は 1,200 円です。\n").expect("読めない");
+        let d = typeset::adoc::parse("= 請求書\n\n合計は 1,200 円です。\n").expect("読めない");
         let to = std::env::temp_dir().join("ops_pdf_doc.pdf");
         super::doc(&d, None, &to).expect("PDF が出ない");
         let bytes = std::fs::read(&to).expect("置けていない");

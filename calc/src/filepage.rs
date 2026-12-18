@@ -7,7 +7,7 @@
 use crate::Calc;
 use gpui::{div, prelude::*, px, rgb, Context, SharedString};
 use crate::io::lock_identity;
-use kumihan::Editor;
+use typeset::Editor;
 
 impl Calc {
     /// ファイルのページの右側を組む。

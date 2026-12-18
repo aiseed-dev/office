@@ -32,7 +32,7 @@ paper = { path = "../paper", features = ["raster"] }
 ooxml = { path = "../ooxml" }
 odt = { path = "../odt" }  # the folder-wide replace patches ods files
 ed25519-dalek = { version = "2", default-features = false, features = ["std", "fast"] }
-kumihan = { path = "../engine" }
+typeset = { path = "../engine" }
 ui = { path = "../ui" }
 # 絵を描かない物(関数の表・リボンの表・キー)。gpui を持たない
 face = { path = "../face" }

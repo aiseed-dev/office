@@ -25,7 +25,7 @@ webpki-roots = "0.26"
 encoding_rs = "0.8"
 # デジタル署名(隣の .sig への添え書き。Ed25519)
 ed25519-dalek = { version = "2", default-features = false, features = ["std", "fast"] }
-kumihan = { path = "../engine" }
+typeset = { path = "../engine" }
 # The only code that fetches a picture of a document from the web (the setting "web")
 webget = { path = "../webget" }
 book = { path = "../book" }

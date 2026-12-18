@@ -78,7 +78,7 @@ fn kaku(
         let e = paper::raster::egaku_faces(leaf, *w, *h, b, &faces);
         let png = e.png()?;
         // **書けてから置き替えます。** 途中で落ちても元の絵が残ります
-        kumihan::atomic::save(&na(to, k), |mut f| {
+        typeset::atomic::save(&na(to, k), |mut f| {
             std::io::Write::write_all(&mut f, &png).map_err(|e| e.to_string())
         })?;
     }
@@ -90,8 +90,8 @@ fn kaku(
 /// テンプレートを渡すと見た目を合成してから組みます(渡さなければ同梱の
 /// 既定)。`dpi` は細かさで、[`DPI`] が既定です。
 pub fn doc(
-    d: &kumihan::Document,
-    theme: Option<&kumihan::theme::Theme>,
+    d: &typeset::Document,
+    theme: Option<&typeset::theme::Theme>,
     to: &Path,
     dpi: f32,
 ) -> Result<usize, String> {
@@ -125,7 +125,7 @@ pub fn book(b: &book::Book, to: &Path, dpi: f32) -> Result<usize, String> {
     let sheets = crate::pdf::printed_sheets(b)?;
     let fonts: Vec<(String, Vec<u8>)> = crate::pdf::book_fonts(b)?
         .into_iter()
-        .filter_map(|(na, fam)| kumihan::font::load(fam).ok().map(|d| (na, d)))
+        .filter_map(|(na, fam)| typeset::font::load(fam).ok().map(|d| (na, d)))
         .collect();
     let leaves: Vec<(paper::pdfw::Leaf, (f32, f32))> = paper::grid::book_leaves_fonts(&sheets, &fonts, &[])?
         .into_iter()
@@ -150,7 +150,7 @@ mod tests {
     /// **アプリが動いていなくても文書が PNG になる。**
     #[test]
     fn a_document_becomes_a_png_without_the_app() {
-        let d = kumihan::adoc::parse("= 請求書\n\n合計は 1,200 円です。\n").expect("読めない");
+        let d = typeset::adoc::parse("= 請求書\n\n合計は 1,200 円です。\n").expect("読めない");
         let to = okiba("ops_png_doc.png");
         let n = super::doc(&d, None, &to, super::DPI).expect("PNG が出ない");
         assert_eq!(n, 1, "1頁のはずが {n} 枚");
@@ -183,7 +183,7 @@ mod tests {
         for i in 1..=400 {
             honbun.push_str(&format!("{i} 行目の本文です。ここは頁を溢れさせるための字です。\n\n"));
         }
-        let d = kumihan::adoc::parse(&honbun).expect("読めない");
+        let d = typeset::adoc::parse(&honbun).expect("読めない");
         let to = okiba("ops_png_many.png");
         let n = super::doc(&d, None, &to, 50.0).expect("PNG が出ない");
         assert!(n > 1, "1枚しか出ていない(頁が溢れていない)");
@@ -208,7 +208,7 @@ mod tests {
     /// 細かさが桁違いなら断る。**下も上も**見ます
     #[test]
     fn a_bad_dpi_is_refused() {
-        let d = kumihan::adoc::parse("= 題\n\n本文。\n").expect("読めない");
+        let d = typeset::adoc::parse("= 題\n\n本文。\n").expect("読めない");
         let to = okiba("ops_png_dpi.png");
         for warui in [0.0, -100.0, f32::NAN, super::DPI_MAX + 1.0, 100_000.0] {
             assert!(super::doc(&d, None, &to, warui).is_err(), "{warui} を受けてしまった");

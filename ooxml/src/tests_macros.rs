@@ -69,7 +69,7 @@ fn project_of(bytes: &[u8]) -> Option<Vec<u8>> {
     Some(v)
 }
 
-fn save_as(doc: &kumihan::Document, original: Option<Vec<u8>>, path: &str) -> (Vec<u8>, crate::WriteReport) {
+fn save_as(doc: &typeset::Document, original: Option<Vec<u8>>, path: &str) -> (Vec<u8>, crate::WriteReport) {
     let mut out = Cursor::new(Vec::new());
     let rep = book::macros::with_target(std::path::Path::new(path), || match original {
         Some(b) => crate::write_with_report(doc, Some(Cursor::new(b)), None, &mut out),

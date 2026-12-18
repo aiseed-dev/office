@@ -144,10 +144,10 @@ impl Writer {
             .iter()
             .map(|t| {
                 let kind = match t.kind {
-                    kumihan::TabKind::Left => ui::ruler::TabKind::Left,
-                    kumihan::TabKind::Center => ui::ruler::TabKind::Center,
-                    kumihan::TabKind::Right => ui::ruler::TabKind::Right,
-                    kumihan::TabKind::Decimal => ui::ruler::TabKind::Decimal,
+                    typeset::TabKind::Left => ui::ruler::TabKind::Left,
+                    typeset::TabKind::Center => ui::ruler::TabKind::Center,
+                    typeset::TabKind::Right => ui::ruler::TabKind::Right,
+                    typeset::TabKind::Decimal => ui::ruler::TabKind::Decimal,
                 };
                 (t.twips as f32 * TWIP_MM, kind)
             })

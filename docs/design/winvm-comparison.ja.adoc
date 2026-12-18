@@ -35,7 +35,7 @@ xlsx は Excel に合わせました。
 
 |上付き・下付きが PDF で小さくならず、上げ下げもされなかった
 |§17.3.2.42 vertAlign は「小さくして上げ下げする」だけで、量が無い
-|Word に合わせる(下の表)。画面と紙は同じ関数(`kumihan::raised_size_pt` と `raised_rise_mm`)で組む
+|Word に合わせる(下の表)。画面と紙は同じ関数(`typeset::raised_size_pt` と `raised_rise_mm`)で組む
 
 |数字・欧文と和文の間に、Word は空きを入れていた
 |§17.3.1.2 autoSpaceDE と §17.3.1.3 autoSpaceDN は既定で入れるが、量が無い
@@ -88,7 +88,7 @@ xlsx は、出勤簿と棚卸表で違いが無くなりました。
 
 |データバーが紙に出なかった
 |§18.3.1.28 dataBar:長さは minLength + 位置 ×(maxLength − minLength)、既定は 10% と 90%
-|紙にもグラデーションで描く。長さの求め方は画面と紙で同じ(`kumihan::look::bar_share`)
+|紙にもグラデーションで描く。長さの求め方は画面と紙で同じ(`typeset::look::bar_share`)
 
 |組み込みの表のスタイルの色が出なかった
 |§18.8.40 tableStyleElement に当てる順。定義は ECMA-376 の presetTableStyles.xml

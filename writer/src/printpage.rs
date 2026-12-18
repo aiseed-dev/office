@@ -239,17 +239,17 @@ impl Writer {
         let mut copy = self.doc.clone();
         let mut at = 0usize;
         copy.blocks.retain(|b| match b {
-            kumihan::Block::Para(_) => {
+            typeset::Block::Para(_) => {
                 at += 1;
                 at - 1 >= first && at - 1 <= last
             }
-            kumihan::Block::Table(_) => false,
+            typeset::Block::Table(_) => false,
         });
         let path = pyrun::private_tmp().join("aiseed-office-print-selection.pdf");
         let made = paper::doc_pages(&copy, None).and_then(|mut pages| {
             paper::pdfw::put_ink(&mut pages.leaves, &copy.ink, pages.paper.height_mm);
             let fonts: Vec<&[u8]> = pages.fonts.iter().map(|(_, b)| b.as_slice()).collect();
-            kumihan::atomic::save(&path, |f| {
+            typeset::atomic::save(&path, |f| {
                 paper::pdfw::write_pages_fonts(&pages.leaves, pages.paper.width_mm, pages.paper.height_mm, &fonts, std::io::BufWriter::new(f))
             })
         });
@@ -531,7 +531,7 @@ mod tests {
     /// A new document keeps the paper and margins it had before Euro-Office's lists came in
     #[test]
     fn a_new_document_is_a4_with_its_own_margins() {
-        let pg = kumihan::PageSetup::default();
+        let pg = typeset::PageSetup::default();
         assert_eq!((pg.w_mm, pg.h_mm), (210.0, 297.0));
         assert_eq!((pg.top_mm, pg.left_mm, pg.bottom_mm, pg.right_mm), (20.0, 20.0, 20.0, 20.0));
     }

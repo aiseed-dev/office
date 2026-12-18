@@ -311,8 +311,8 @@ App クラスは作らない(下記)。
 |✔ rows |ある |ほかに shape / values(polars 直行)が既にあり、これは相手に**無い**上位分
 |✔ cell(r,c) / row\_cells / column\_cells / columns |互換層 |rows[r].cells[c] から。結合で行の列数が違うとき column\_cells は無い行を飛ばす(長方形しか持てない本家に、この場合の定義が無い)
 |✔ add\_row / add\_column |足す |明細行の継ぎ足し。実務の定番(済 2026-08-12。add\_column の width は python-docx と同じ EMU を受けて mm に直す。等分の表に幅つきの列は形が決まらないので正直に断る)
-|✔ style / alignment / autofit |足す(書式) |表のスタイル・配置・幅の自動調整 — 書式の一件(*済 2026-08-12 夜*: kumihan の Table に style(*名前だけ運ぶ* — 定義は styles.xml の持ち物で、持たない主義のまま)・align・fixed\_layout の欄、ooxml が tblPr の tblStyle / jc / tblLayout を読み書き。本家の enum・スタイルの物("Table Grid" は styleId "TableGrid" に寄せる)も受ける。適合は両方向)
-|table\_direction |作らない |右→左の表(アラビア語系の bidi)— このソフトの的の外。日本語の右横書き・縦書きは kumihan の側で扱う
+|✔ style / alignment / autofit |足す(書式) |表のスタイル・配置・幅の自動調整 — 書式の一件(*済 2026-08-12 夜*: typeset の Table に style(*名前だけ運ぶ* — 定義は styles.xml の持ち物で、持たない主義のまま)・align・fixed\_layout の欄、ooxml が tblPr の tblStyle / jc / tblLayout を読み書き。本家の enum・スタイルの物("Table Grid" は styleId "TableGrid" に寄せる)も受ける。適合は両方向)
+|table\_direction |作らない |右→左の表(アラビア語系の bidi)— このソフトの的の外。日本語の右横書き・縦書きは typeset の側で扱う
 |part / table |要らない |
 |===
 
@@ -360,7 +360,7 @@ shibutan-bloomers.com の連載(python-docx 第1〜3回・openpyxl 第2〜3回)�
 |`Section.start_type` が読めない |add\_section は済みだが、読む側の属性が無い |読みを張る(new\_page / continuous)
 |スタイル定義の属性(base\_style・hidden・quick\_style・priority・locked)が無い |第3回の題材そのもの |「宣言だけの最小定義」をどこまで広げるか — 決めてから
 |書体の名指しが PDF に効くのは文書ぜんたいの `d.font` だけ |run 単位の `font.name` と表の `Font(name=…)` は docx には入るが、PDF は Noto のまま |run・セルの書体名を PDF の組む所へ届ける(0.5.0b2 の直しの続き)
-|セルの中の richtext(1つのセルの一部だけ赤い太字、の類 — openpyxl 3.1 の CellRichText)を持たない。読みは字だけに均され、**触っていないセルでも保存で飾りが消える**(0.5.0b2 で実際に動かして確認) |様式の注意書き(一部だけ赤)は実務にある |模型のセルの字の値に run の並びを持たせる(kumihan の段落が run を持つのと同じ形)。Python は CellRichText / TextBlock / InlineFont の顔で読み書き
+|セルの中の richtext(1つのセルの一部だけ赤い太字、の類 — openpyxl 3.1 の CellRichText)を持たない。読みは字だけに均され、**触っていないセルでも保存で飾りが消える**(0.5.0b2 で実際に動かして確認) |様式の注意書き(一部だけ赤)は実務にある |模型のセルの字の値に run の並びを持たせる(typeset の段落が run を持つのと同じ形)。Python は CellRichText / TextBlock / InlineFont の顔で読み書き
 |===
 
 採取の道具: link:../tools/compat_inventory.py[tools/compat_inventory.py]。

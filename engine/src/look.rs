@@ -1,5 +1,5 @@
 //! **表のセルの見えを決める1本。** SEKKEI「層は6つ」の表で、
-//! 「見え」の層は紙面側が `kumihan::layout`、**格子側は無い**と書いてあった
+//! 「見え」の層は紙面側が `typeset::layout`、**格子側は無い**と書いてあった
 //! 穴がここ。画面(`calc/src/view.rs`)と紙(`paper/src/grid.rs`)は
 //! どちらもこの関数を通し、**同じ規則で同じ答え**を得る。
 //!
@@ -17,7 +17,7 @@ use book::Pos;
 
 /// 条件付き書式が、あるセル1つについて決めたこと。
 ///
-/// 飾りが `Option<bool>` なのは [`kumihan::book::CondLook`] と同じ三択だから —
+/// 飾りが `Option<bool>` なのは [`typeset::book::CondLook`] と同じ三択だから —
 /// **`None` は「触らない」**(セル自身の書式のまま)で、`Some(false)` だけが外す。
 /// `bool` に潰すと、元から太字のセルが規則に当たった途端に細くなる。
 #[derive(Debug, Clone, Default, PartialEq)]

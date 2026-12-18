@@ -153,7 +153,7 @@ pub(crate) fn border_glyph(look: &Look, edges: [bool; 6]) -> gpui::Div {
 
 impl Writer {
     /// The paragraph the panel shows: the one at the cursor in the body, or the first of the cell
-    pub(crate) fn rp_para(&self) -> Option<kumihan::Paragraph> {
+    pub(crate) fn rp_para(&self) -> Option<typeset::Paragraph> {
         match self.target {
             Target::Body => {
                 let (pi, _) = self.cursor_para();
@@ -170,15 +170,15 @@ impl Writer {
     }
 
     /// The table of the cursor's cell
-    pub(crate) fn rp_table_pub(&self) -> Option<(&kumihan::Table, usize, usize)> {
+    pub(crate) fn rp_table_pub(&self) -> Option<(&typeset::Table, usize, usize)> {
         self.rp_table()
     }
 
-    pub(crate) fn table_edit_pub(&mut self, f: impl Fn(&mut kumihan::Table)) {
+    pub(crate) fn table_edit_pub(&mut self, f: impl Fn(&mut typeset::Table)) {
         self.table_edit(f);
     }
 
-    pub(crate) fn rp_table(&self) -> Option<(&kumihan::Table, usize, usize)> {
+    pub(crate) fn rp_table(&self) -> Option<(&typeset::Table, usize, usize)> {
         let (ti, row, col, _, _) = self.cursor_table()?;
         self.doc.tables().nth(ti).map(|t| (t, row, col))
     }
@@ -276,7 +276,7 @@ impl Writer {
     /// **The line spacing that is in effect for the paragraph**: its own, else its style's
     /// (with the styles it is based on), else the document's default. Returns the exact or
     /// at-least height when there is one, and the multiple otherwise.
-    pub(crate) fn rp_line_eff(&self, p: &kumihan::Paragraph) -> (Option<(f32, bool)>, f32) {
+    pub(crate) fn rp_line_eff(&self, p: &typeset::Paragraph) -> (Option<(f32, bool)>, f32) {
         if p.line_pt.is_some() || p.line_itta {
             return (p.line_pt, p.spacing());
         }
@@ -290,7 +290,7 @@ impl Writer {
 
     /// **The spacing before and after that is in effect for the paragraph** (pt): its own, else
     /// its style's (with the styles it is based on), else the document's default after-spacing.
-    pub(crate) fn rp_space_eff(&self, p: &kumihan::Paragraph) -> (f32, f32) {
+    pub(crate) fn rp_space_eff(&self, p: &typeset::Paragraph) -> (f32, f32) {
         let chain = p.style_id.as_deref().and_then(|id| self.doc.style_chain(id)).map(|(_, pl)| pl);
         let before = if p.space_before_pt > 0.0 || p.before_itta {
             p.space_before_pt
@@ -307,7 +307,7 @@ impl Writer {
 
     /// **The indents in effect** in twips: left, right and the first line (negative: hanging).
     /// What the paragraph does not state comes from its style.
-    pub(crate) fn rp_indent_eff(&self, p: &kumihan::Paragraph) -> (f32, f32, f32) {
+    pub(crate) fn rp_indent_eff(&self, p: &typeset::Paragraph) -> (f32, f32, f32) {
         let chain = p.style_id.as_deref().and_then(|id| self.doc.style_chain(id)).map(|(_, pl)| pl);
         let mut left = left_tw(p);
         let mut right = p.right_twips as f32;
@@ -326,7 +326,7 @@ impl Writer {
         (left, right, first)
     }
 
-    pub(crate) fn rp_line_rule(p: &kumihan::Paragraph) -> u8 {
+    pub(crate) fn rp_line_rule(p: &typeset::Paragraph) -> u8 {
         match p.line_pt {
             Some((_, true)) => 2,
             Some((_, false)) => 1,
@@ -335,7 +335,7 @@ impl Writer {
     }
 
     /// The first line rule of the paragraph: 0 none, 1 first line, 2 hanging
-    pub(crate) fn rp_special_rule(p: &kumihan::Paragraph) -> u8 {
+    pub(crate) fn rp_special_rule(p: &typeset::Paragraph) -> u8 {
         let tw = first_line_tw(p);
         if tw > 0.5 {
             1
@@ -558,7 +558,7 @@ impl Writer {
     }
 
     /// A change of a table property, with a step of undo
-    pub(crate) fn table_edit(&mut self, f: impl Fn(&mut kumihan::Table)) {
+    pub(crate) fn table_edit(&mut self, f: impl Fn(&mut typeset::Table)) {
         let Some((ti, _, _, _, _)) = self.cursor_table() else { return };
         self.checkpoint(false);
         self.flush_target();
@@ -577,7 +577,7 @@ impl Writer {
         let mut n = 0;
         let mut at = None;
         for (i, b) in self.doc.blocks.iter().enumerate() {
-            if matches!(b, kumihan::Block::Table(_)) {
+            if matches!(b, typeset::Block::Table(_)) {
                 if n == ti {
                     at = Some(i);
                     break;
@@ -805,7 +805,7 @@ impl Writer {
         };
         let (top, left, bottom, right) = (cur("top"), cur("left"), cur("bottom"), cur("right"));
         self.cell(move |c| {
-            let set = |c: &mut kumihan::Cellbox, t: Option<bool>, l: Option<bool>, bo: Option<bool>, r: Option<bool>| {
+            let set = |c: &mut typeset::Cellbox, t: Option<bool>, l: Option<bool>, bo: Option<bool>, r: Option<bool>| {
                 if t.is_some() {
                     c.borders.top = t;
                 }
@@ -1516,7 +1516,7 @@ impl Writer {
 }
 
 /// The indent on the left of a paragraph in twips: the stated one, else the steps of the level
-pub(crate) fn left_tw(p: &kumihan::Paragraph) -> f32 {
+pub(crate) fn left_tw(p: &typeset::Paragraph) -> f32 {
     if p.left_twips != 0 {
         p.left_twips as f32
     } else {
@@ -1526,7 +1526,7 @@ pub(crate) fn left_tw(p: &kumihan::Paragraph) -> f32 {
 
 /// The first line indent in twips (negative for a hanging indent); a count in characters is
 /// taken at the size of the paragraph's first run
-pub(crate) fn first_line_tw(p: &kumihan::Paragraph) -> f32 {
+pub(crate) fn first_line_tw(p: &typeset::Paragraph) -> f32 {
     if let Some(ch) = p.first_line_chars {
         let pt = p.runs.first().and_then(|r| r.size_pt).unwrap_or(10.5);
         return ch / 100.0 * pt * 20.0;

@@ -5,7 +5,7 @@
 
 use std::io::{Cursor, Read, Write};
 
-use kumihan::{ChangeKind, RevAction, RevScope};
+use typeset::{ChangeKind, RevAction, RevScope};
 
 const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const D: &str = r#"w:author="Aki" w:date="2026-10-30T09:00:00Z""#;
@@ -26,12 +26,12 @@ fn package(body: &str) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
-fn read(body: &str) -> (kumihan::Document, Vec<u8>) {
+fn read(body: &str) -> (typeset::Document, Vec<u8>) {
     let src = package(body);
     (ooxml::read(Cursor::new(&src)).expect("not read").0, src)
 }
 
-fn saved_xml(doc: &kumihan::Document, src: &[u8]) -> String {
+fn saved_xml(doc: &typeset::Document, src: &[u8]) -> String {
     let mut out = Vec::new();
     ooxml::write_with(doc, Some(Cursor::new(src)), Cursor::new(&mut out)).expect("not written");
     let mut z = zip::ZipArchive::new(Cursor::new(out)).unwrap();
@@ -40,11 +40,11 @@ fn saved_xml(doc: &kumihan::Document, src: &[u8]) -> String {
     s
 }
 
-fn texts(doc: &kumihan::Document) -> Vec<String> {
+fn texts(doc: &typeset::Document) -> Vec<String> {
     doc.paragraphs().map(|p| p.runs.iter().map(|r| r.text.as_str()).collect()).collect()
 }
 
-fn resolve(doc: &mut kumihan::Document, a: RevAction, s: &RevScope) -> kumihan::Resolved {
+fn resolve(doc: &mut typeset::Document, a: RevAction, s: &RevScope) -> typeset::Resolved {
     doc.resolve_changes(a, s, Some(&ooxml::DocxProps))
 }
 
@@ -101,20 +101,20 @@ fn one_change_at_a_time_by_its_index() {
 fn a_selection_picks_what_it_covers_and_a_caret_the_change_it_touches() {
     let (mut doc, _) = read(TEXT);
     // "Before " is 7 bytes, "new" is 7..10
-    let sel = kumihan::Place { cell: None, start: 7, end: 10 };
+    let sel = typeset::Place { cell: None, start: 7, end: 10 };
     let r = resolve(&mut doc, RevAction::Accept, &RevScope::Range(sel));
     assert_eq!(r.done, 1);
     let list = doc.tracked_changes();
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].kind, ChangeKind::Deletion);
     // A caret at the offset of the deletion
-    let caret = kumihan::Place { cell: None, start: 10, end: 10 };
+    let caret = typeset::Place { cell: None, start: 10, end: 10 };
     let r = resolve(&mut doc, RevAction::Reject, &RevScope::Range(caret));
     assert_eq!(r.done, 1);
     assert_eq!(texts(&doc), ["Before newold after."]);
     // A caret away from every change does nothing
     let (mut doc, _) = read(TEXT);
-    let away = kumihan::Place { cell: None, start: 2, end: 2 };
+    let away = typeset::Place { cell: None, start: 2, end: 2 };
     assert_eq!(resolve(&mut doc, RevAction::Accept, &RevScope::Range(away)).done, 0);
 }
 
@@ -149,7 +149,7 @@ fn a_deleted_paragraph_mark_joins_the_paragraph_to_the_next() {
     // Accepting joins; the joined paragraph has the properties of the second
     resolve(&mut doc, RevAction::Accept, &RevScope::All);
     assert_eq!(texts(&doc), ["one two"]);
-    assert_eq!(doc.paragraphs().next().unwrap().align, kumihan::Align::Center);
+    assert_eq!(doc.paragraphs().next().unwrap().align, typeset::Align::Center);
 }
 
 #[test]
@@ -209,12 +209,12 @@ fn a_change_of_paragraph_properties_is_kept_or_undone() {
     let (mut acc, _) = read(&body);
     let (mut rej, src) = read(&body);
     resolve(&mut acc, RevAction::Accept, &RevScope::All);
-    assert_eq!(acc.paragraphs().next().unwrap().align, kumihan::Align::Center);
+    assert_eq!(acc.paragraphs().next().unwrap().align, typeset::Align::Center);
     assert!(!acc.has_tracked_changes());
     let r = resolve(&mut rej, RevAction::Reject, &RevScope::All);
     assert_eq!((r.done, r.skipped), (1, 0));
     let p = rej.paragraphs().next().unwrap();
-    assert_eq!(p.align, kumihan::Align::Right);
+    assert_eq!(p.align, typeset::Align::Right);
     assert_eq!(texts(&rej), ["text"]);
     let xml = saved_xml(&rej, &src);
     assert!(!xml.contains("pPrChange") && xml.contains(r#"w:jc w:val="right""#), "{xml}");
@@ -251,7 +251,7 @@ fn rows_and_cells_of_a_table() {
         r#"<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>a</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>b</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:trPr><w:ins w:id="1" {D}/></w:trPr><w:tc><w:p><w:ins w:id="2" {D}><w:r><w:t>new1</w:t></w:r></w:ins></w:p></w:tc><w:tc><w:p><w:ins w:id="3" {D}><w:r><w:t>new2</w:t></w:r></w:ins></w:p></w:tc></w:tr><w:tr><w:trPr><w:del w:id="4" {D}/></w:trPr><w:tc><w:p><w:del w:id="5" {D}><w:r><w:delText>x</w:delText></w:r></w:del></w:p></w:tc><w:tc><w:p><w:r><w:t>y</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/>"#
     );
     let (doc, src) = read(&body);
-    let rows = |d: &kumihan::Document| d.tables().next().unwrap().rows.len();
+    let rows = |d: &typeset::Document| d.tables().next().unwrap().rows.len();
     assert_eq!(rows(&doc), 3);
     let mut acc = doc.clone();
     resolve(&mut acc, RevAction::Accept, &RevScope::All);
@@ -319,10 +319,10 @@ fn the_views_of_the_document_leave_it_alone() {
 fn the_next_change_does_not_wrap_around() {
     let (doc, _) = read(TEXT);
     let n = doc.tracked_changes().len();
-    assert_eq!(doc.neighbour_change(None, &kumihan::Place { cell: None, start: 0, end: 0 }, true), Some(0));
-    assert_eq!(doc.neighbour_change(Some(0), &kumihan::Place { cell: None, start: 0, end: 0 }, true), Some(1));
-    assert_eq!(doc.neighbour_change(Some(n - 1), &kumihan::Place { cell: None, start: 0, end: 0 }, true), Some(n - 1));
-    assert_eq!(doc.neighbour_change(Some(0), &kumihan::Place { cell: None, start: 0, end: 0 }, false), Some(0));
+    assert_eq!(doc.neighbour_change(None, &typeset::Place { cell: None, start: 0, end: 0 }, true), Some(0));
+    assert_eq!(doc.neighbour_change(Some(0), &typeset::Place { cell: None, start: 0, end: 0 }, true), Some(1));
+    assert_eq!(doc.neighbour_change(Some(n - 1), &typeset::Place { cell: None, start: 0, end: 0 }, true), Some(n - 1));
+    assert_eq!(doc.neighbour_change(Some(0), &typeset::Place { cell: None, start: 0, end: 0 }, false), Some(0));
 }
 
 #[test]

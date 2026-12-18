@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-kumihan = { path = "../engine" }
+typeset = { path = "../engine" }
 # 絵を描かない物(リボンの表・14言語の札・キー・設定)。gpui を持たない
 face = { path = "../face" }
 lang = { path = "../lang" }

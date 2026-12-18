@@ -13,7 +13,7 @@
 //! spacing) is written as `format_blocks`, when it is the same through a whole block.
 
 use crate::*;
-use kumihan::{adoc, blocks, Document};
+use typeset::{adoc, blocks, Document};
 
 /// What the recorder keeps while it records
 pub(crate) struct Recording {

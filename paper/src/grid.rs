@@ -588,7 +588,7 @@ const HEAD_GREY: (f32, f32, f32) = (0.4, 0.44, 0.48);
 
 /// **描く先。** 紙1枚を受け持ちます。
 ///
-/// 表計算は紙面(`kumihan::Sheet`)を通らず、その場で描いています。
+/// 表計算は紙面(`typeset::Sheet`)を通らず、その場で描いています。
 /// 描く所はそのままにして、置く先だけをここに集めました
 /// (2026-08-27 発注者「行番号と列番号もセルと同じ」)。
 /// How many of each drawn thing a page holds, so that what is drawn after
@@ -877,7 +877,7 @@ const MS_ONAJI_TAKASA: &[(&str, &str)] = &[
 
 /// **書体の名前から、1行の高さ(em)を引きます。**
 ///
-/// [`kumihan::font::okuri_em`] を呼びますが、ＭＳ の「Ｐ」つきの名前は
+/// [`typeset::font::okuri_em`] を呼びますが、ＭＳ の「Ｐ」つきの名前は
 /// [`MS_ONAJI_TAKASA`] で「Ｐ」の無い名前に読み替えてから渡します。
 /// 組版が持っている表には「Ｐ」の無い名前しか無く、「Ｐ」つきの名前は
 /// 表を外れて、この機械の置き替え先(梅明朝など)の寸法 1.0em に
@@ -890,7 +890,7 @@ fn okuri_em_na(na: Option<&str>) -> Option<f32> {
         .iter()
         .find(|(p, _)| p.split_whitespace().collect::<String>() == tsumeta)
         .map(|(_, m)| *m);
-    kumihan::font::okuri_em(Some(yomikae.unwrap_or(na)))
+    typeset::font::okuri_em(Some(yomikae.unwrap_or(na)))
 }
 
 /// The line step of a cell font in em (its ascent plus descent), the value the paper
@@ -958,7 +958,7 @@ impl Habakei {
             })
             .collect();
         // **行送りは原本の書体の名前で引きます**(2026-09-01 発注者)。
-        // docx の道([`kumihan::font::okuri_em`])と同じ1本にします。
+        // docx の道([`typeset::font::okuri_em`])と同じ1本にします。
         // 表に無ければ、この機械にある置き替え先そのものから出します
         // (LibreOffice も実物の書体から取ります — `editeng` の
         // `FormatterFontMetric`)
@@ -1106,7 +1106,7 @@ impl Board {
 ///
 /// `y_mm` は紙の**上から**の mm(文書の図形はそう持ちます)。紙面は下からの
 /// mm なので、ここで裏返します。
-pub(crate) fn doc_shapes(leaf: &mut pdfw::Leaf, shapes: &[kumihan::DocShape], h_mm: f32, fonts: &[String]) {
+pub(crate) fn doc_shapes(leaf: &mut pdfw::Leaf, shapes: &[typeset::DocShape], h_mm: f32, fonts: &[String]) {
     let mut l1 = Ink { leaf, z: 0, clip: None };
     for sp in shapes {
         l1.z = sp.z;
@@ -1172,9 +1172,9 @@ pub fn sheet_leaves_fonts(
     let data: Vec<Vec<u8>> = fonts
         .iter()
         .map(|n| {
-            kumihan::font::for_document(Some(n))
+            typeset::font::for_document(Some(n))
                 .ok()
-                .and_then(|(fam, _)| kumihan::font::load(fam).ok())
+                .and_then(|(fam, _)| typeset::font::load(fam).ok())
                 .unwrap_or_default()
         })
         .collect();
@@ -2106,10 +2106,10 @@ fn draw_sheet(
                 tl.apply(&mut tfmt);
             }
 
-            // 塗りと文字色。**条件付き書式の当てはめは kumihan::look の1本** —
+            // 塗りと文字色。**条件付き書式の当てはめは typeset::look の1本** —
             // 画面(calc/src/view.rs)も同じ関数を通るので、答えは必ず揃う。
             // ここは決まった答えを紙の形に写すだけ
-            let ck = kumihan::look::resolve_cond(cond_prep, p, &cell.value);
+            let ck = typeset::look::resolve_cond(cond_prep, p, &cell.value);
             let fill = ck.fill.clone().or_else(|| tfmt.fill.clone());
             let colour = ck.color.clone().or_else(|| tfmt.color.clone());
             // **None は「触らない」**(セル自身の書式のまま)
@@ -2172,14 +2172,14 @@ fn draw_sheet(
                 ink.fill(fx, y_top - ma_h, fw, ma_h, c);
             }
             // **A data bar** (ECMA-376 18.3.1.28: "a gradated data bar", its
-            // length `kumihan::look::bar_share` of the cell's width), under the
-            // borders and the text. Excel draws it `kumihan::look::BAR_INSET_PT`
+            // length `typeset::look::bar_share` of the cell's width), under the
+            // borders and the text. Excel draws it `typeset::look::BAR_INSET_PT`
             // in from the cell's left edge, top and bottom, and from its colour
             // on the left to white on the right (Excel 16.0.20430, 2026-10-13)
             if let (false, Some((t, c))) = (ghost, ck.bar.as_ref()) {
                 if let Some(rgb) = hex_rgb(c) {
-                    let inset = (kumihan::look::BAR_INSET_PT * 25.4 / 72.0) as f32;
-                    let len = (cw * kumihan::look::bar_share_in(*t, ck.bar_lens) as f32 - inset).max(0.0);
+                    let inset = (typeset::look::BAR_INSET_PT * 25.4 / 72.0) as f32;
+                    let len = (cw * typeset::look::bar_share_in(*t, ck.bar_lens) as f32 - inset).max(0.0);
                     let (x0, x1) = (x + inset, x + inset + len);
                     let (yb, yt) = (y_top - rh + inset, y_top - inset);
                     if len > 0.0 && yt > yb {
@@ -2193,7 +2193,7 @@ fn draw_sheet(
                 }
             }
 
-            // **An icon of an icon set**: the polygons of `kumihan::look::icon_polys`, the
+            // **An icon of an icon set**: the polygons of `typeset::look::icon_polys`, the
             // same the screen paints, in a square as high as the cell's text at the left
             // edge of the cell. The text keeps clear of it (`icon_mm`, used below).
             let icon_mm = if ck.icon.is_some() && !ghost {
@@ -2205,7 +2205,7 @@ fn draw_sheet(
             if let (false, Some((glyph, c))) = (ghost, ck.icon) {
                 if let Some(rgb) = hex_rgb(c) {
                     let (ix, iy) = (x + MASU_PAD_MM, y_top - (rh + icon_mm) / 2.0);
-                    for poly in kumihan::look::icon_polys(glyph) {
+                    for poly in typeset::look::icon_polys(glyph) {
                         // The paper's y runs up, the polygons' y runs down
                         let pts = poly.iter().map(|&(u, v)| (ix + u * icon_mm, iy + (1.0 - v) * icon_mm)).collect();
                         ink.poly_a(pts, rgb, 1.0);
@@ -2458,12 +2458,12 @@ fn draw_sheet(
                 }
                 // いちばん短い形でも入らなければ、入らないと知らせます
                 // The `#` is as wide as in Excel's face when it is known
-                // (`kumihan::font::hash_em_named`); a cell without a font is
+                // (`typeset::font::hash_em_named`); a cell without a font is
                 // in the book's, and a book without one is set by Excel in
                 // its default (Yu Gothic in Japanese)
                 let na = cell.fmt.font.as_deref().unwrap_or(default_font);
                 let na = if na.is_empty() && book::unnamed_digit_em() > 0.55 { "游ゴシック" } else { na };
-                let hitotsu = kumihan::font::hash_em_face(na, bold)
+                let hitotsu = typeset::font::hash_em_face(na, bold)
                     .map(|em| em * pt * 25.4 / 72.0)
                     .unwrap_or_else(|| haba.ji_mm(ji_fno(fno_cell, '#') as usize, '#', pt));
                 if haba_cell(&shown, pt) > naka && hitotsu > 0.0 {
@@ -2492,9 +2492,9 @@ fn draw_sheet(
             //
             // 1字ずつ改行を入れて、いまの複数行の仕組みに乗せます
             if cell.fmt.rotation == Some(255) {
-                // The shared layout (`kumihan::cellalign::tate_layout`) gives each
+                // The shared layout (`typeset::cellalign::tate_layout`) gives each
                 // character's place; the screen draws from the same routine
-                use kumihan::cellalign::{Side, tate_layout};
+                use typeset::cellalign::{Side, tate_layout};
                 let k = 25.4 / 72.0; // mm per point
                 let h_side = match cell.fmt.align {
                     HAlign::Left => Side::Start,
@@ -2510,7 +2510,7 @@ fn draw_sheet(
                 let glyphs = tate_layout(&shown, pt, ma_w / k, ma_h / k, h_side, v_side, cell.fmt.wrap);
                 let c = colour.as_deref().and_then(hex_rgb).unwrap_or((0.0, 0.0, 0.0));
                 let em_mm = pt * k;
-                let agari = kumihan::cellalign::EM_ASCENT;
+                let agari = typeset::cellalign::EM_ASCENT;
                 let c0 = ink.clip.unwrap_or(page_clip);
                 ink.clip = Some([c0[0], y_top - ma_h, c0[2], ma_h]);
                 for g in glyphs {
@@ -2824,12 +2824,12 @@ fn draw_sheet(
                 // Fable の指摘5)。役所の表は「清 酒」「合成清酒」のように
                 // 区分の列を割り付けます。前は左に詰めていました
                 let last = gi_line + 1 >= gyou.len() || starts.get(gi_line + 1).copied().unwrap_or(true);
-                let how = kumihan::cellalign::spread_for(
+                let how = typeset::cellalign::spread_for(
                     matches!(cell.fmt.align, HAlign::Distribute),
                     matches!(cell.fmt.align, HAlign::Justify),
                     last,
                 );
-                if how != kumihan::cellalign::Spread::None {
+                if how != typeset::cellalign::Spread::None {
                     // Justified and distributed lines: the shared routine gives each
                     // character's place (the same one the screen uses)
                     let mut flat: Vec<(char, u8, f32, f32, RunLook)> = Vec::new();
@@ -2842,7 +2842,7 @@ fn draw_sheet(
                     let chars: Vec<char> = flat.iter().map(|f| f.0).collect();
                     let widths: Vec<f32> =
                         flat.iter().map(|f| haba.ji_mm(f.1 as usize, f.0, f.2)).collect();
-                    let xs = kumihan::cellalign::spread_line(&chars, &widths, naka, how);
+                    let xs = typeset::cellalign::spread_line(&chars, &widths, naka, how);
                     for (i, (ch, f1, rp, rz, lk)) in flat.iter().enumerate() {
                         let wx = tx + xs[i];
                         hakaru(wx, widths[i], ty + *rz, *rp, ci);
@@ -3650,7 +3650,7 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
                 let (il, ir, it, ib) = sp.text_fmt.ins_mm;
                 let len = (h - it - ib).max(adv);
                 let per_col = ((len / adv + 1e-3).floor() as usize).max(1);
-                let em = kumihan::font::okuri_em(sp.text_fmt.font.as_deref()).unwrap_or(1.25);
+                let em = typeset::font::okuri_em(sp.text_fmt.font.as_deref()).unwrap_or(1.25);
                 let pitch = match sp.text_fmt.line_pt {
                     Some(v) => v * scale * 25.4 / 72.0,
                     None => em_mm * em,
@@ -3696,7 +3696,7 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
                                 i = j;
                                 continue;
                             }
-                            let c = kumihan::vertical_form(chunk[i]);
+                            let c = typeset::vertical_form(chunk[i]);
                             if c != ' ' && c != '\u{3000}' {
                                 let ty = y_top - it - start - step * i as f32 - em_mm * agari;
                                 l1.text_font(&c.to_string(), pt, cx - em_mm / 2.0, ty, iro,
@@ -3764,7 +3764,7 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
             // 実物の書体から取り、割合は使いません(`editeng` の
             // `FormatterFontMetric`: `GetHeight() = nMaxAscent + nMaxDescent`)。
             // 前は字の 1.25 倍という根拠のない割合でした(2026-09-01 発注者)
-            let em = kumihan::font::okuri_em(sp.text_fmt.font.as_deref()).unwrap_or(1.25);
+            let em = typeset::font::okuri_em(sp.text_fmt.font.as_deref()).unwrap_or(1.25);
             let takasa = match sp.text_fmt.line_pt {
                 Some(v) => v * scale * 25.4 / 72.0,
                 None => pt * 25.4 / 72.0 * em,
@@ -3781,7 +3781,7 @@ fn zukei(l1: &mut Ink, sp: &book::SheetShape, x: f32, y_top: f32, scale: f32, fo
             // **1行目のベースラインは書体の上がりの所**です。前は字の
             // 0.9 倍という割合で、内閣府の調査票の担当欄が元より 6pt 下に
             // 出ていました(2026-09-01 発注者)
-            let agari = kumihan::font::agari_em(sp.text_fmt.font.as_deref())
+            let agari = typeset::font::agari_em(sp.text_fmt.font.as_deref())
                 .filter(|e| *e > 0.0 && *e <= em)
                 .unwrap_or(0.9);
             // **字の色は箱が言います**(`w:color`、または名乗った段落
@@ -3818,8 +3818,8 @@ mod tests {
             g.set(Pos::new(r, 0), Cell { formula: None, value: Value::Text(format!("行{r}")), fmt: Default::default() });
         }
         g.header = Some("&Cヘッダー".into());
-        let (fam, _) = kumihan::font::for_document(None).unwrap();
-        let data = kumihan::font::load(fam).unwrap();
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
         let setup = PrintSetup::default();
         let (leaves, _) = sheet_leaves_font(&g, &data, Paper::default(), &setup);
         let mut pdf = Vec::new();
@@ -3865,8 +3865,8 @@ mod tests {
                 cells.set(Pos::new(r as u32 + 1, c as u32), Cell { formula: None, value: v.clone(), fmt });
             }
         }
-        let (fam, _) = kumihan::font::for_document(None).unwrap();
-        let data = kumihan::font::load(fam).unwrap();
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
         let setup = PrintSetup::default();
         let pieces = |ls: &[pdfw::Leaf]| -> Vec<Vec<(String, i32, i32)>> {
             ls.iter()
@@ -3916,7 +3916,7 @@ mod tests {
             });
         }
         // 書体の名前だけを渡します(実体はどれも同じで構いません)
-        let d = kumihan::font::load(kumihan::font::for_text(None, "あ".chars()).unwrap().0).unwrap();
+        let d = typeset::font::load(typeset::font::for_text(None, "あ".chars()).unwrap().0).unwrap();
         let fonts: Vec<(String, Vec<u8>)> = ["", "明朝", "ゴシック"]
             .iter().map(|n| (n.to_string(), d.clone())).collect();
         let setup = PrintSetup::default();
@@ -4117,8 +4117,8 @@ mod tests {
 
     #[test]
     fn form_becomes_pdf() {
-        let (fam, _) = kumihan::font::for_document(None).unwrap();
-        let data = kumihan::font::load(fam).unwrap();
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
         let mut buf = Vec::new();
         sheet_to_pdf(&grid(), &data, Paper::default(), &PrintSetup::default(), &mut buf).unwrap();
         assert_eq!(&buf[..5], b"%PDF-");
@@ -4127,8 +4127,8 @@ mod tests {
 
     #[test]
     fn many_rows_span_pages() {
-        let (fam, _) = kumihan::font::for_document(None).unwrap();
-        let data = kumihan::font::load(fam).unwrap();
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
         let mut s = Grid { name: "長い".into(), ..Default::default() };
         for r in 0..80 {
             s.set(Pos::new(r, 0), Cell {
@@ -4145,8 +4145,8 @@ mod tests {
 
     #[test]
     fn fill_and_font_color_reach_paper() {
-        let (fam, _) = kumihan::font::for_document(None).unwrap();
-        let data = kumihan::font::load(fam).unwrap();
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
         let mut s = grid();
         // 塗りが無ければ長方形(re)は1つも描かれない
         let mut plain = Vec::new();
@@ -4170,8 +4170,8 @@ mod tests {
 
     #[test]
     fn conditional_format_reaches_paper() {
-        let (fam, _) = kumihan::font::for_document(None).unwrap();
-        let data = kumihan::font::load(fam).unwrap();
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
         let mut s = grid(); // B2 = 1200(塗りの指定なし)
         s.cond.push(book::CondRule {
             range: (Pos::parse("B2").unwrap(), Pos::parse("B2").unwrap()),
@@ -4193,8 +4193,8 @@ mod tests {
     /// inside the cell; with showValue="0" the number is not printed but the icon is.
     #[test]
     fn an_icon_set_prints_its_icons() {
-        let (fam, _) = kumihan::font::for_document(None).unwrap();
-        let data = kumihan::font::load(fam).unwrap();
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
         let mut s = Grid { name: "icons".into(), ..Default::default() };
         for r in 0..3u32 {
             s.set(Pos::new(r, 0), Cell { formula: None, value: Value::Number((r * 50) as f64), fmt: Default::default() });
@@ -4250,8 +4250,8 @@ mod tests {
 
     #[test]
     fn wide_table_pages_sideways() {
-        let (fam, _) = kumihan::font::for_document(None).unwrap();
-        let data = kumihan::font::load(fam).unwrap();
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
         let mut s = Grid { name: "広い".into(), ..Default::default() };
         // 40mm × 10列 = 400mm は A4 縦(使える幅 170mm)に入り切らない
         for c in 0..10 {
@@ -4275,8 +4275,8 @@ mod tests {
     fn screen_breaks_match_sheet_count() {
         // **画面の破線と紙の割りつけを別々に書かない**ための縛り。
         // 切れ目の数から出した枚数が、実際に刷った枚数と一致すること
-        let (fam, _) = kumihan::font::for_document(None).unwrap();
-        let data = kumihan::font::load(fam).unwrap();
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
         let mut s = Grid { name: "枚数".into(), ..Default::default() };
         for r in 0..120u32 {
             for c in 0..8u32 {
@@ -4308,8 +4308,8 @@ mod tests {
     /// 字の置き場(Tm の6番目 = y)が、中身の高さの余りの半分だけ下がります。
     #[test]
     fn a_short_sheet_sits_in_the_middle_of_the_paper() {
-        let (fam, _) = kumihan::font::for_document(None).unwrap();
-        let data = kumihan::font::load(fam).unwrap();
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
         let mut s = Grid { name: "中央".into(), ..Default::default() };
         for r in 0..3u32 {
             s.set(Pos::new(r, 0), Cell {
@@ -4334,8 +4334,8 @@ mod tests {
 
     #[test]
     fn each_print_area_on_its_own_paper() {
-        let (fam, _) = kumihan::font::for_document(None).unwrap();
-        let data = kumihan::font::load(fam).unwrap();
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
         let mut s = Grid { name: "2域".into(), ..Default::default() };
         for r in 0..10 {
             s.set(Pos::new(r, 0), Cell {
@@ -4375,8 +4375,8 @@ mod tests {
 
     #[test]
     fn fit_to_paper_leaves_no_cut_columns() {
-        let (fam, _) = kumihan::font::for_document(None).unwrap();
-        let data = kumihan::font::load(fam).unwrap();
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
         let mut s = Grid { name: "広い".into(), ..Default::default() };
         // 1列 200mm × 3列 — A4 縦(使える幅 170mm)には割っても入らない
         for c in 0..3 {
@@ -4398,8 +4398,8 @@ mod tests {
 
     #[test]
     fn fit_to_paper_shrinks_only() {
-        let (fam, _) = kumihan::font::for_document(None).unwrap();
-        let data = kumihan::font::load(fam).unwrap();
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
         let mk = |fit: bool| {
             let mut s = Grid { name: "小さい".into(), ..Default::default() };
             s.set(Pos::new(0, 0), Cell {
@@ -4418,8 +4418,8 @@ mod tests {
 
     #[test]
     fn vertical_page_break_splits_the_band() {
-        let (fam, _) = kumihan::font::for_document(None).unwrap();
-        let data = kumihan::font::load(fam).unwrap();
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
         let mut s = Grid { name: "区切り".into(), ..Default::default() };
         // 3列。ぜんぶ紙に入る幅なので、放っておけば1枚
         for c in 0..3 {
@@ -4443,8 +4443,8 @@ mod tests {
 
     #[test]
     fn column_wider_than_paper_is_reported_cut() {
-        let (fam, _) = kumihan::font::for_document(None).unwrap();
-        let data = kumihan::font::load(fam).unwrap();
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
         let mut s = Grid { name: "極太".into(), ..Default::default() };
         // 1列で 200mm — A4 縦の使える幅(170mm)より広く、割りようが無い
         s.set(Pos::new(0, 0), Cell {
@@ -4460,8 +4460,8 @@ mod tests {
 
     #[test]
     fn an_empty_sheet_does_not_panic() {
-        let (fam, _) = kumihan::font::for_document(None).unwrap();
-        let data = kumihan::font::load(fam).unwrap();
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
         let mut buf = Vec::new();
         sheet_to_pdf(&Grid { name: "空".into(), ..Default::default() },
                      &data, Paper::default(), &PrintSetup::default(), &mut buf).unwrap();
@@ -4493,8 +4493,8 @@ mod print_setup_tests {
 
     #[test]
     fn only_the_print_area_is_printed() {
-        let (fam, _) = kumihan::font::for_document(None).unwrap();
-        let data = kumihan::font::load(fam).unwrap();
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
         let s = long_sheet();
         // 全域は複数ページ、先頭5行の印刷範囲なら1ページ
         let mut all = Vec::new();
@@ -4515,8 +4515,8 @@ mod print_setup_tests {
 
     #[test]
     fn wider_margins_need_more_paper() {
-        let (fam, _) = kumihan::font::for_document(None).unwrap();
-        let data = kumihan::font::load(fam).unwrap();
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
         let s = long_sheet();
         let mut narrow = Vec::new();
         sheet_to_pdf(&s, &data, Paper::default(),
@@ -4554,8 +4554,8 @@ mod print_extras_tests {
 
     #[test]
     fn page_break_splits_paper() {
-        let (fam, _) = kumihan::font::for_document(None).unwrap();
-        let data = kumihan::font::load(fam).unwrap();
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
         let mut s = long_sheet(); // 30行 = 既定では1ページに収まる
         let mut one = Vec::new();
         sheet_to_pdf(&s, &data, Paper::default(), &PrintSetup::default(), &mut one).unwrap();
@@ -4570,8 +4570,8 @@ mod print_extras_tests {
     /// pages (MHLW 001823803, Excel 2026-12-15: one page)
     #[test]
     fn fit_to_pages_ignores_manual_breaks() {
-        let (fam, _) = kumihan::font::for_document(None).unwrap();
-        let data = kumihan::font::load(fam).unwrap();
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
         let mut s = long_sheet();
         s.row_breaks = vec![10, 20];
         s.fit_to_w = Some(1);
@@ -4589,8 +4589,8 @@ mod print_extras_tests {
     /// A sheet with nothing on it has no page when another sheet has
     #[test]
     fn an_empty_sheet_has_no_page_in_a_book() {
-        let (fam, _) = kumihan::font::for_document(None).unwrap();
-        let data = kumihan::font::load(fam).unwrap();
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
         let full = long_sheet();
         let empty = Grid { name: "empty".into(), ..Default::default() };
         let p = Paper::default();
@@ -4607,8 +4607,8 @@ mod print_extras_tests {
 
     #[test]
     fn scaling_changes_rows_per_page() {
-        let (fam, _) = kumihan::font::for_document(None).unwrap();
-        let data = kumihan::font::load(fam).unwrap();
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
         let mut s = Grid { name: "s".into(), ..Default::default() };
         for r in 0..80 {
             s.set(Pos::new(r, 0), Cell {
@@ -4629,8 +4629,8 @@ mod print_extras_tests {
     /// まっさらのまま1枚出ていました(2026-09-01)。
     #[test]
     fn a_page_with_nothing_on_it_is_not_printed() {
-        let (fam, _) = kumihan::font::for_document(None).unwrap();
-        let data = kumihan::font::load(fam).unwrap();
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
         let mut s = Grid { name: "s".into(), ..Default::default() };
         // 横に広く(紙2枚ぶん)、縦にも長く(紙2枚ぶん)。ただし
         // **下の方の行は左の列にしか字が無い**
@@ -4671,8 +4671,8 @@ mod print_extras_tests {
 
     #[test]
     fn title_rows_appear_on_page_two() {
-        let (fam, _) = kumihan::font::for_document(None).unwrap();
-        let data = kumihan::font::load(fam).unwrap();
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
         let mut s = long_sheet();
         s.print_title_rows = Some((0, 0));
         s.row_breaks = vec![15];
@@ -4747,8 +4747,8 @@ mod print_extras_tests {
     /// 同じ表でも紙が増える。差し込みが描画だけの飾りになっていないこと
     #[test]
     fn title_columns_narrow_the_body() {
-        let (fam, _) = kumihan::font::for_document(None).unwrap();
-        let data = kumihan::font::load(fam).unwrap();
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
         let mut s = Grid { name: "広い".into(), ..Default::default() };
         // 40mm × 12列。A4 縦の使える幅 170mm には4列ずつ = 3枚
         for c in 0..12u32 {
@@ -4810,8 +4810,8 @@ mod print_extras_tests {
     /// **ブックを1つの PDF に。** 頁はブック通しで数える(2026-08-13)
     #[test]
     fn book_pdf_bundles_every_sheet() {
-        let (fam, _) = kumihan::font::for_document(None).unwrap();
-        let data = kumihan::font::load(fam).unwrap();
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
         let a = long_sheet();
         let mut b = Grid { name: "短い".into(), ..Default::default() };
         b.set(Pos::new(0, 0), Cell {
@@ -4839,8 +4839,8 @@ mod print_extras_tests {
 
     #[test]
     fn book_page_numbers_are_continuous() {
-        let (fam, _) = kumihan::font::for_document(None).unwrap();
-        let data = kumihan::font::load(fam).unwrap();
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
         // 2枚目のフッターに「&P / &N」— ブック通しなら 2枚目は 1 ではない
         let a = long_sheet();
         let mut b = Grid { name: "後".into(), ..Default::default() };
@@ -5461,9 +5461,9 @@ mod zukei_tests {
     /// 2割ひらきすぎでした。
     #[test]
     fn the_line_advance_comes_from_the_font() {
-        let d = kumihan::font::for_document(None)
+        let d = typeset::font::for_document(None)
             .ok()
-            .and_then(|(f, _)| kumihan::font::load(f).ok())
+            .and_then(|(f, _)| typeset::font::load(f).ok())
             .expect("書体が無い");
         let ji: std::collections::BTreeSet<char> = "あ".chars().collect();
         let h = Habakei::new(std::slice::from_ref(&d), &[], &ji);

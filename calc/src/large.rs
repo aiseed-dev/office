@@ -50,7 +50,7 @@ impl Calc {
     /// extensions, or the name of an untitled workbook that was never saved
     pub(crate) fn large_stem(&self) -> String {
         match &self.path {
-            Some(p) => kumihan::book_adoc::book_stem(p),
+            Some(p) => typeset::book_adoc::book_stem(p),
             None => ui::t!("untitled_workbook").to_string(),
         }
     }
@@ -161,7 +161,7 @@ impl Calc {
             if s.data.is_some() || self.long_warned.contains(&s.name) {
                 continue;
             }
-            if s.extent().0 > kumihan::book_adoc::WARN_ROWS {
+            if s.extent().0 > typeset::book_adoc::WARN_ROWS {
                 names.push(s.name.clone());
             }
         }
@@ -169,7 +169,7 @@ impl Calc {
             return;
         }
         self.long_warned.extend(names.iter().cloned());
-        self.status = ui::tf!("long_sheet_notice", names.join(", "), kumihan::book_adoc::WARN_ROWS).into();
+        self.status = ui::tf!("long_sheet_notice", names.join(", "), typeset::book_adoc::WARN_ROWS).into();
     }
 
     /// Reads the Parquet files that the large-table sheets of a just-opened `.sheet.adoc`
@@ -195,8 +195,8 @@ impl Calc {
     /// default file names are given, then each large table goes to its Parquet file. An
     /// error stops the save with nothing else written.
     pub(crate) fn save_data_files(&mut self, p: &Path) -> Result<(), String> {
-        let stem = kumihan::book_adoc::book_stem(p);
-        kumihan::book_adoc::assign_data_files(&mut self.book, &stem)?;
+        let stem = typeset::book_adoc::book_stem(p);
+        typeset::book_adoc::assign_data_files(&mut self.book, &stem)?;
         let dir = match p.parent() {
             Some(d) if !d.as_os_str().is_empty() => d,
             _ => Path::new("."),
@@ -212,12 +212,12 @@ impl Calc {
     /// rows, as one line for the status bar. It is not put in the notes, whose heading says
     /// what this version skipped: a long sheet is saved in full.
     pub(crate) fn long_sheets_after_save(&mut self) -> Option<String> {
-        let long = kumihan::book_adoc::long_sheets(&self.book);
+        let long = typeset::book_adoc::long_sheets(&self.book);
         if long.is_empty() {
             return None;
         }
         let names: Vec<String> = long.into_iter().map(|(n, _)| n).collect();
-        Some(ui::tf!("long_sheet_save_notice", names.join(", "), kumihan::book_adoc::WARN_ROWS).to_string())
+        Some(ui::tf!("long_sheet_save_notice", names.join(", "), typeset::book_adoc::WARN_ROWS).to_string())
     }
 
     // ---- editing the cells of a large table (the shown sheet is one)

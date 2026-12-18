@@ -176,10 +176,10 @@ fn a_large_table_sheet_is_saved_as_ods_like_cells() {
 fn a_large_table_sheet_is_saved_as_adoc_like_cells() {
     let data = with_data();
     let cells = with_cells();
-    let a = kumihan::book_adoc::write(&data);
-    let b = kumihan::book_adoc::write(&cells);
+    let a = typeset::book_adoc::write(&data);
+    let b = typeset::book_adoc::write(&cells);
     assert_eq!(a, b);
-    let (mut back, _) = kumihan::book_adoc::parse(&a).expect("read");
+    let (mut back, _) = typeset::book_adoc::parse(&a).expect("read");
     recalc_all(&mut back);
     let big = back.sheets.iter().find(|s| s.name == "売上").expect("sheet");
     assert!(big.data.is_none());
@@ -188,8 +188,8 @@ fn a_large_table_sheet_is_saved_as_adoc_like_cells() {
     assert_eq!(big.value(p("D3")), Value::Bool(false));
     assert_eq!(back.sheets[0].value(p("A1")), n(800.5));
     // The look is made from the column formats
-    let look = kumihan::booktmpl::from_book(&data);
-    let from_cells = kumihan::booktmpl::from_book(&cells);
+    let look = typeset::booktmpl::from_book(&data);
+    let from_cells = typeset::booktmpl::from_book(&cells);
     assert_eq!(look, from_cells);
 }
 
@@ -198,7 +198,7 @@ fn the_book_itself_keeps_its_table_after_saving() {
     let data = with_data();
     let _ = through_xlsx(&data);
     let _ = through_ods(&data);
-    let _ = kumihan::book_adoc::write(&data);
+    let _ = typeset::book_adoc::write(&data);
     assert!(data.sheets[1].data.is_some());
     assert!(data.sheets[1].cells.is_empty());
 }

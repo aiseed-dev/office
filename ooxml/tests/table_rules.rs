@@ -6,7 +6,7 @@
 //!
 //! 幅・インデント・見出しの行・セルの余白・斜線・均等割り付けの6つです。
 
-fn hyou(naka: &str) -> kumihan::Table {
+fn hyou(naka: &str) -> typeset::Table {
     let xml = format!(
         r#"<?xml version="1.0"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
@@ -15,7 +15,7 @@ fn hyou(naka: &str) -> kumihan::Table {
     let (doc, _) = ooxml::parse_document_xml(&xml);
     doc.blocks
         .into_iter()
-        .find_map(|b| if let kumihan::Block::Table(t) = b { Some(t) } else { None })
+        .find_map(|b| if let typeset::Block::Table(t) = b { Some(t) } else { None })
         .expect("表が読めていない")
 }
 
@@ -156,15 +156,15 @@ fn the_diagonal_reaches_the_page() {
             "斜め"
         )
     ));
-    let mut doc = kumihan::Document::default();
-    doc.blocks.push(kumihan::Block::Table(t));
-    let fam = kumihan::font::for_document(None).expect("日本語の書体が要る").0;
+    let mut doc = typeset::Document::default();
+    doc.blocks.push(typeset::Block::Table(t));
+    let fam = typeset::font::for_document(None).expect("日本語の書体が要る").0;
     let data = std::fs::read(&fam.path).expect("書体が読めない");
-    let m = kumihan::Metrics::new(&data).unwrap();
-    let sheet = kumihan::layout(
+    let m = typeset::Metrics::new(&data).unwrap();
+    let sheet = typeset::layout(
         &doc,
         &m,
-        &kumihan::Frame { measure_mm: 100.0, line_height_mm: 6.0, y0_mm: 20.0},
+        &typeset::Frame { measure_mm: 100.0, line_height_mm: 6.0, y0_mm: 20.0},
     );
     let naname = sheet
         .rules
@@ -183,15 +183,15 @@ fn the_spread_text_reaches_the_page() {
         tc("<w:tcFitText/>", "氏名")
     ));
     assert!(t.rows[0][0].fit_text);
-    let mut doc = kumihan::Document::default();
-    doc.blocks.push(kumihan::Block::Table(t));
-    let fam = kumihan::font::for_document(None).expect("日本語の書体が要る").0;
+    let mut doc = typeset::Document::default();
+    doc.blocks.push(typeset::Block::Table(t));
+    let fam = typeset::font::for_document(None).expect("日本語の書体が要る").0;
     let data = std::fs::read(&fam.path).expect("書体が読めない");
-    let m = kumihan::Metrics::new(&data).unwrap();
-    let sheet = kumihan::layout(
+    let m = typeset::Metrics::new(&data).unwrap();
+    let sheet = typeset::layout(
         &doc,
         &m,
-        &kumihan::Frame { measure_mm: 100.0, line_height_mm: 6.0, y0_mm: 20.0},
+        &typeset::Frame { measure_mm: 100.0, line_height_mm: 6.0, y0_mm: 20.0},
     );
     let line = sheet.lines.first().expect("字が無い");
     let hi: Vec<f32> = line.cells.iter().map(|c| c.x_mm).collect();
@@ -203,17 +203,17 @@ fn the_spread_text_reaches_the_page() {
 /// **保存で落とさない。** 読んだ決まりは書き出しても残ります
 #[test]
 fn the_table_rules_survive_a_save() {
-    let mut t = kumihan::Table {
+    let mut t = typeset::Table {
         width_pct: Some(100.0),
         header_row: true,
         cell_mar_mm: Some([0.0, 1.9, 0.0, 1.9]),
         col_mm: vec![40.0, 40.0],
         ..Default::default()
     };
-    let hitotsu = |ji: &str| kumihan::Cellbox {
-        paragraphs: vec![kumihan::Paragraph {
+    let hitotsu = |ji: &str| typeset::Cellbox {
+        paragraphs: vec![typeset::Paragraph {
             line_spacing: 1.0,
-            runs: vec![kumihan::Run {
+            runs: vec![typeset::Run {
                 text: ji.to_string(),
                 size_pt: None,
                 font: None,
@@ -236,13 +236,13 @@ fn the_table_rules_survive_a_save() {
     t.rows.push(vec![midashi, naname]);
     t.rows.push(vec![hiroi, kubaru]);
 
-    let mut doc = kumihan::Document::default();
-    doc.blocks.push(kumihan::Block::Table(t));
+    let mut doc = typeset::Document::default();
+    doc.blocks.push(typeset::Block::Table(t));
     let mut buf = std::io::Cursor::new(Vec::new());
     ooxml::write(&doc, &mut buf).expect("書けない");
     buf.set_position(0);
     let (modori, _) = ooxml::read(buf).expect("読めない");
-    let kumihan::Block::Table(t2) = &modori.blocks[0] else { panic!("表が返らない") };
+    let typeset::Block::Table(t2) = &modori.blocks[0] else { panic!("表が返らない") };
 
     assert_eq!(t2.width_pct, Some(100.0), "幅の割合が消えた");
     assert!(t2.header_row, "見出しの行が消えた");

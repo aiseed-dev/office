@@ -22,15 +22,15 @@ pub(crate) enum Drag {
     MarginLeft,
     MarginRight,
     /// A tab stop (its type and leader) and the other tab stops of the paragraph
-    Tab { stop: kumihan::TabStop, rest: Vec<kumihan::TabStop> },
+    Tab { stop: typeset::TabStop, rest: Vec<typeset::TabStop> },
 }
 
-fn from_ui_kind(k: ui::ruler::TabKind) -> kumihan::TabKind {
+fn from_ui_kind(k: ui::ruler::TabKind) -> typeset::TabKind {
     match k {
-        ui::ruler::TabKind::Left => kumihan::TabKind::Left,
-        ui::ruler::TabKind::Center => kumihan::TabKind::Center,
-        ui::ruler::TabKind::Right => kumihan::TabKind::Right,
-        ui::ruler::TabKind::Decimal => kumihan::TabKind::Decimal,
+        ui::ruler::TabKind::Left => typeset::TabKind::Left,
+        ui::ruler::TabKind::Center => typeset::TabKind::Center,
+        ui::ruler::TabKind::Right => typeset::TabKind::Right,
+        ui::ruler::TabKind::Decimal => typeset::TabKind::Decimal,
     }
 }
 
@@ -82,7 +82,7 @@ impl Writer {
                 Drag::Tab { stop, rest }
             }
             Hit::Band => Drag::Tab {
-                stop: kumihan::TabStop { twips: 0, kind: from_ui_kind(self.ruler_tab), leader: None },
+                stop: typeset::TabStop { twips: 0, kind: from_ui_kind(self.ruler_tab), leader: None },
                 rest: p.tab_stops.clone(),
             },
             Hit::Nothing => return,
@@ -161,7 +161,7 @@ impl Writer {
                 let off = y < -6.0 * s || y > ui::ruler::STRIP * s + 10.0 * s;
                 let mut list = rest;
                 if !off {
-                    list.push(kumihan::TabStop { twips: from_margin_tw(x).max(0), ..stop });
+                    list.push(typeset::TabStop { twips: from_margin_tw(x).max(0), ..stop });
                     list.sort_by_key(|t| t.twips);
                 }
                 self.para(move |p| {
@@ -238,7 +238,7 @@ mod tests {
             this.ruler_up();
             let p = this.rp_para().unwrap();
             assert_eq!(p.tab_stops.len(), 1);
-            assert_eq!(p.tab_stops[0].kind, kumihan::TabKind::Right);
+            assert_eq!(p.tab_stops[0].kind, typeset::TabKind::Right);
             assert!((p.tab_stops[0].twips as f32 - 50.0 / (25.4 / 1440.0)).abs() < 12.0);
             // take the stop and pull it up out of the ruler
             this.ruler_down(x, 12.0, 1);

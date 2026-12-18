@@ -70,9 +70,9 @@ jobs:
       # 落ちていた所を書き残します。数式(typst)が `stacker` と `psm` を
       # 連れてきました。この2つは C のコードを対象 OS 向けに翻訳するので、
       # C の道具が要ります。この段は Linux の runner に翻訳器だけを入れて
-      # 安く見る所だったので、`kumihan` を引く `sidecar` はここでは組めません
+      # 安く見る所だったので、`typeset` を引く `sidecar` はここでは組めません
       # (2026-09-03 に手元で同じ命令を回して確かめました)。
-      # `face` と `lang` は `kumihan` を引かないので、そのまま組めます。
+      # `face` と `lang` は `typeset` を引かないので、そのまま組めます。
       #
       # C の道具のある機械は wheels-mobile.yml です(Android は NDK の clang、
       # iOS は macOS の runner)。**そちらで組めるかどうかは、まだ確かめて

@@ -13,8 +13,8 @@ fn main() {
         .expect("PNG");
     let data = std::sync::Arc::new(png.into_inner());
 
-    let f = kumihan::font::default_family("ja").expect("書体");
-    let bytes = kumihan::font::load(f).expect("読めない");
+    let f = typeset::font::default_family("ja").expect("書体");
+    let bytes = typeset::font::load(f).expect("読めない");
     let leaf = paper::pdfw::Leaf {
         pieces: vec![paper::pdfw::Piece {
             x_mm: 20.0, y_mm: 270.0, size_pt: 14.0, w_mm: 40.0,

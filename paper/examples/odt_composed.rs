@@ -10,7 +10,7 @@
 //! property (in the paragraph or in the style) shows up here only when the printed result
 //! changes.
 
-use kumihan::{Block, Document, Paragraph};
+use typeset::{Block, Document, Paragraph};
 
 fn para(out: &mut String, tag: &str, p: &Paragraph) {
     use std::fmt::Write;

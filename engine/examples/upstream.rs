@@ -19,14 +19,14 @@ fn main() {
     let mut ledger: std::collections::BTreeMap<String, usize> = Default::default();
     for f in &files {
         let Ok(src) = std::fs::read_to_string(f) else { continue };
-        match kumihan::adoc::parse_full(&src) {
+        match typeset::adoc::parse_full(&src) {
             Err(_) => note_div += 1,
             Ok((doc, notes)) => {
                 for n in notes {
                     let name = n.split(" ×").next().unwrap_or(&n).to_string();
                     *ledger.entry(name).or_default() += 1;
                 }
-                if kumihan::adoc::write(&doc) == src { same += 1 } else { changed += 1 }
+                if typeset::adoc::write(&doc) == src { same += 1 } else { changed += 1 }
             }
         }
     }

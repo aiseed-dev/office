@@ -10,7 +10,7 @@
 //! 書式を分ける", 2026-12-14). It holds the content only and names the format it uses with
 //! `:書式: 名前`. It is listed for the text apps (`PLAIN_TEXT`) and only from a `テンプレート`
 //! folder, because an `.adoc` anywhere else is a document. This module is not the formats
-//! (`書式/名前.toml`, the look of the `.adoc` of a folder; see `kumihan::theme`).
+//! (`書式/名前.toml`, the look of the `.adoc` of a folder; see `typeset::theme`).
 
 use std::path::{Path, PathBuf};
 

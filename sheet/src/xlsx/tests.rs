@@ -3830,7 +3830,7 @@ mod script_roundtrip_tests {
             }
         }
         b.sheets[0].tables.push(book::TableDef { name: "表1".into(), a: Pos::new(0, 0), b: Pos::new(2, 2), ..Default::default() });
-        kumihan::tabledesign::add_total_row(&mut b.sheets[0], Pos::new(0, 0), Pos::new(2, 2));
+        typeset::tabledesign::add_total_row(&mut b.sheets[0], Pos::new(0, 0), Pos::new(2, 2));
         let mut buf = Cursor::new(Vec::new());
         write(&b, &mut buf).expect("write");
         let mut z = zip::ZipArchive::new(Cursor::new(buf.get_ref().clone())).unwrap();
@@ -4579,7 +4579,7 @@ mod sheet_rid {
     }
 }
 
-/// 計算の結果が xlsx を往復するか。**式そのものの試験は kumihan の側**に
+/// 計算の結果が xlsx を往復するか。**式そのものの試験は typeset の側**に
 /// あります(2026-08-26、エンジンを3つに分けたとき)。ここに置くのは
 /// 「計算で出来た物が保存で残るか」だけです。
 #[cfg(test)]

@@ -8,11 +8,11 @@ use crate::*;
 /// What the painter carries
 #[derive(Clone, Debug)]
 pub(crate) struct Painter {
-    fmt: kumihan::CharFormat,
+    fmt: typeset::CharFormat,
     size: Option<f32>,
     font: Option<String>,
     /// The paragraph the format was copied from, when a whole paragraph was the source
-    para: Option<kumihan::Paragraph>,
+    para: Option<typeset::Paragraph>,
     /// Where the copy was taken: that selection itself is not a target
     from: std::ops::Range<usize>,
     /// Kept on for several uses (the button pressed twice quickly)
@@ -190,8 +190,8 @@ mod tests {
                 this.painter_apply();
                 assert!(this.painter.is_some(), "stays on");
             }
-            assert_eq!(this.doc.paragraphs().nth(1).unwrap().align, kumihan::Align::Center);
-            assert_eq!(this.doc.paragraphs().nth(2).unwrap().align, kumihan::Align::Center);
+            assert_eq!(this.doc.paragraphs().nth(1).unwrap().align, typeset::Align::Center);
+            assert_eq!(this.doc.paragraphs().nth(2).unwrap().align, typeset::Align::Center);
         });
     }
 }

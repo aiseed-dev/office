@@ -3,7 +3,7 @@
 //! A named style holds what it states in `StyleInfo::look` and `StyleInfo::para`, with the
 //! style it is based on in `based_on`, and the default style in `Document::odf_default`. A
 //! paragraph or a run holds only what its own automatic style says over the named styles it
-//! stands on; `kumihan::theme::compose` puts the styles under it (style, then paragraph, as for
+//! stands on; `typeset::theme::compose` puts the styles under it (style, then paragraph, as for
 //! a docx), so an edited style reaches every paragraph that stands on it.
 //!
 //! What is held in the layers: of a paragraph the alignment, the space above and below, the line
@@ -16,7 +16,7 @@
 //! whose named style the file does not define (LibreOffice's built-in ones) holds everything.
 
 use super::*;
-use kumihan::{StyleLook, StyleParaLook};
+use typeset::{StyleLook, StyleParaLook};
 
 impl Conv {
     /// The look a set of text properties states, for the styles

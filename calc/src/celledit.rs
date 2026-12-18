@@ -1,7 +1,7 @@
 //! The text editor box of a cell and of the formula bar.
 //!
 //! Both draw the text being edited with the same routine: the lines come from
-//! `kumihan::cellalign::break_lines` (the rule the paper breaks a cell's text by), the line
+//! `typeset::cellalign::break_lines` (the rule the paper breaks a cell's text by), the line
 //! step is the font's own (`paper::grid`'s `masu_hiraki_mm`), and the caret, the selection and
 //! the marked (not yet converted) text of an input method are drawn from one [`Layout`].
 //! The layout is kept from the last frame so that a click, the Up and Down keys and the
@@ -48,7 +48,7 @@ impl Layout {
             }
             Some(a) => {
                 let mut at = 0;
-                for ln in kumihan::cellalign::break_lines(text, a, |c| width(c)) {
+                for ln in typeset::cellalign::break_lines(text, a, |c| width(c)) {
                     lines.push(at..at + ln.text.len());
                     at += ln.text.len();
                     if ln.last {

@@ -574,7 +574,7 @@ DataFrame は msgpack に入れず、Arrow の IPC(stream の形)のバイト列
 * Page(`bgcolor`)、View(`padding`・`spacing`・揃え)、Column / Row(`spacing`・`alignment`・
   交差軸の揃え・`tight`・`scroll`)、Text(`value`・`size`・`weight`・`italic`・`color`・`bgcolor`・
   `text_align`・`no_wrap`)、Button(`content`・`color`・`bgcolor`・`disabled`。`click` を送る)、
-  TextField(`label`・`hint_text`・`password`・`read_only`・`value`。エンジンの `kumihan::Editor` で
+  TextField(`label`・`hint_text`・`password`・`read_only`・`value`。エンジンの `typeset::Editor` で
   編集し、`ui::handler` 経由で IME を受ける。`change`(値つき)・`submit`(値つき)・`focus` を
   送り、値を UPDATE_CONTROL_PROPS で Python に写す)。
 * 共通: `width`・`height`・`expand`(親が Column / Row / View のとき)・`opacity`・`visible`・
@@ -650,7 +650,7 @@ DataFrame は msgpack に入れず、Arrow の IPC(stream の形)のバイト列
   「行 一」は約 20.76 で、本物は 21 になる。24 では約 35.59 で、本物は 36 になる。
   `officework/src/flet.rs` の `mixed_line_height` がこれを計算する。起動後の最初の Text で、
   候補のうち入っている書体と代わりの書体を探し、hhea の ascent と descent を読んで保存する
-  (`kumihan::font::MetricFace`)。書体の名前と数字はコードに書かず、Flutter の候補の一覧だけを
+  (`typeset::font::MetricFace`)。書体の名前と数字はコードに書かず、Flutter の候補の一覧だけを
   写した。Text の字ごとに、候補で最初にその字を持つ書体を探し、無ければ代わりの書体にする。
   使う書体が 2 つ以上のときだけ、行の高さを計算した値にする。折り返した Text は、全部の行が
   同じ高さになる。本物と並べて、14 の「行 一」の行(21)、`app_list.py` の行の間隔(29)、
@@ -814,7 +814,7 @@ DataFrame は msgpack に入れず、Arrow の IPC(stream の形)のバイト列
   整数なら int、小数なら float で返ります。
 * `read_df`・`write_df` は `pivot::arrow` で表と Arrow を行き来し、バイト列を通り道で運びます。
   `write_df` は `set` と同じく、保護中のシートには書かず、1 手で戻せます。
-* `Doc.get_adoc` は `kumihan::adoc::write`、`set_adoc` は `adoc::parse_full` で文書を置き替えます
+* `Doc.get_adoc` は `typeset::adoc::write`、`set_adoc` は `adoc::parse_full` で文書を置き替えます
   (1 手で戻せます)。`save` は、パスが無ければ開いたファイルに保存します。
 * `read_only` は、Sheet ではシートの保護と同じ道(セルのロックの判定)で、Doc では文書の
   保護(読み取り専用)と同じ道で打鍵を断ります。Python からの `set`・`set_adoc` は通ります。
@@ -1230,7 +1230,7 @@ LibreOffice と ONLYOFFICE の試験用のファイル、発注者の手元の�
   変わりません。`tools/pdf_eval.py` の違いは「罫線が無い」が 28 個から 27 個になった(段落の罫線の色が
   出た 1 枚)だけで、悪くなった文書はありません。`tools/ms_compare.py` の違いの合計は 6,624 件のまま
   です。紙面の回帰試験(`paper/tests/regression.rs`)は通ります。
-* `cargo test -p ooxml -p writer -p kumihan -p paper`、`pysheet` の試験、`cargo check --workspace --all-targets`
+* `cargo test -p ooxml -p writer -p typeset -p paper`、`pysheet` の試験、`cargo check --workspace --all-targets`
   は通ります。
 
 発注者の決めが要ることが 1 つあります。

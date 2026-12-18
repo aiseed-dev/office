@@ -23,7 +23,7 @@
 
 use crate::pyedit::{colorize, tok_color, PyEdit};
 use gpui::{div, prelude::*, px, rgb, AnyElement, Context, Rgba, SharedString};
-use kumihan::Editor;
+use typeset::Editor;
 use pyrun::entry::{self, Entry};
 use std::path::PathBuf;
 

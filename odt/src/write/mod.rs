@@ -36,7 +36,7 @@ use std::io::{Seek, Write};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use kumihan::{Document, Footnote};
+use typeset::{Document, Footnote};
 
 /// What was left out when a document was written
 #[derive(Debug, Default, Clone)]
@@ -280,7 +280,7 @@ impl<'a> W<'a> {
         for_each_para(doc, &mut |p| {
             // The instructions of a docx field that ODF has no field for; a date, a time and an
             // input field are written as fields, the page numbers as the marks of the page
-            fields |= p.field_spans().iter().any(|f| !matches!(kumihan::FieldInstr::parse(&f.instr).name.as_str(), "DATE" | "TIME" | "FILLIN" | "PAGE" | "NUMPAGES"));
+            fields |= p.field_spans().iter().any(|f| !matches!(typeset::FieldInstr::parse(&f.instr).name.as_str(), "DATE" | "TIME" | "FILLIN" | "PAGE" | "NUMPAGES"));
             pchange |= p.rev.ppr_change.is_some() || p.rev.mark_rpr_change.is_some() || !p.rev.num.is_empty();
             for r in &p.runs {
                 east |= r.fmt.east_asian.is_some();
@@ -293,7 +293,7 @@ impl<'a> W<'a> {
             }
         });
         for b in &doc.blocks {
-            if let kumihan::Block::Table(t) = b {
+            if let typeset::Block::Table(t) = b {
                 tchange |= !t.revs.is_empty();
                 float |= t.float_pos.is_some();
             }
@@ -325,7 +325,7 @@ impl<'a> W<'a> {
     pub fn font(&mut self, name: &str, asian: bool) -> String {
         let find = |asian: bool| self.doc.odf_fonts.iter().find(|f| f.family == name && f.asian == asian);
         let (mine, other) = (find(asian), find(!asian));
-        let kind = |f: Option<&kumihan::FontDecl>| f.map(|f| (f.generic.clone(), f.pitch.clone())).unwrap_or_default();
+        let kind = |f: Option<&typeset::FontDecl>| f.map(|f| (f.generic.clone(), f.pitch.clone())).unwrap_or_default();
         let decl = match (mine, other) {
             (Some(m), Some(o)) if asian && !m.generic.is_empty() && !o.generic.is_empty() && (m.generic != o.generic || m.pitch != o.pitch) => format!("{name}1"),
             _ => name.to_string(),
@@ -370,25 +370,25 @@ pub struct Options {
 }
 
 /// Every paragraph of the document: the body, the cells, the notes, the headers and footers
-fn for_each_para(doc: &Document, f: &mut dyn FnMut(&kumihan::Paragraph)) {
-    fn table(t: &kumihan::Table, f: &mut dyn FnMut(&kumihan::Paragraph)) {
+fn for_each_para(doc: &Document, f: &mut dyn FnMut(&typeset::Paragraph)) {
+    fn table(t: &typeset::Table, f: &mut dyn FnMut(&typeset::Paragraph)) {
         for c in t.rows.iter().flatten() {
             for p in &c.paragraphs {
                 para(p, f);
             }
         }
     }
-    fn para(p: &kumihan::Paragraph, f: &mut dyn FnMut(&kumihan::Paragraph)) {
+    fn para(p: &typeset::Paragraph, f: &mut dyn FnMut(&typeset::Paragraph)) {
         f(p);
         if let Some(t) = &p.nested {
             table(t, f);
         }
     }
-    fn blocks(b: &[kumihan::Block], f: &mut dyn FnMut(&kumihan::Paragraph)) {
+    fn blocks(b: &[typeset::Block], f: &mut dyn FnMut(&typeset::Paragraph)) {
         for b in b {
             match b {
-                kumihan::Block::Para(p) => para(p, f),
-                kumihan::Block::Table(t) => table(t, f),
+                typeset::Block::Para(p) => para(p, f),
+                typeset::Block::Table(t) => table(t, f),
             }
         }
     }
@@ -406,7 +406,7 @@ fn for_each_para(doc: &Document, f: &mut dyn FnMut(&kumihan::Paragraph)) {
 fn bookmark_names(doc: &Document) -> HashMap<String, String> {
     let mut starts: HashMap<String, String> = HashMap::new();
     let mut ends: BTreeSet<String> = BTreeSet::new();
-    fn walk_para(p: &kumihan::Paragraph, starts: &mut HashMap<String, String>, ends: &mut BTreeSet<String>) {
+    fn walk_para(p: &typeset::Paragraph, starts: &mut HashMap<String, String>, ends: &mut BTreeSet<String>) {
         for m in p.bookmarks.iter().filter(|m| m.is_bookmark()) {
             if m.start {
                 starts.insert(m.id.clone(), m.name.clone());
@@ -418,16 +418,16 @@ fn bookmark_names(doc: &Document) -> HashMap<String, String> {
             walk_table(t, starts, ends);
         }
     }
-    fn walk_table(t: &kumihan::Table, starts: &mut HashMap<String, String>, ends: &mut BTreeSet<String>) {
+    fn walk_table(t: &typeset::Table, starts: &mut HashMap<String, String>, ends: &mut BTreeSet<String>) {
         for c in t.rows.iter().flatten() {
             c.paragraphs.iter().for_each(|p| walk_para(p, starts, ends));
         }
     }
-    fn walk_blocks(b: &[kumihan::Block], starts: &mut HashMap<String, String>, ends: &mut BTreeSet<String>) {
+    fn walk_blocks(b: &[typeset::Block], starts: &mut HashMap<String, String>, ends: &mut BTreeSet<String>) {
         for b in b {
             match b {
-                kumihan::Block::Para(p) => walk_para(p, starts, ends),
-                kumihan::Block::Table(t) => walk_table(t, starts, ends),
+                typeset::Block::Para(p) => walk_para(p, starts, ends),
+                typeset::Block::Table(t) => walk_table(t, starts, ends),
             }
         }
     }
@@ -459,9 +459,9 @@ pub(crate) fn value_attr(kind: &str) -> &'static str {
 fn variables_of(doc: &Document) -> (BTreeMap<String, String>, BTreeMap<String, (String, String)>) {
     let mut vars = BTreeMap::new();
     let mut users = BTreeMap::new();
-    let mut para = |p: &kumihan::Paragraph| {
-        for m in p.fields.iter().filter(|m| m.part == kumihan::FieldPart::Begin) {
-            let f = kumihan::FieldInstr::parse(&m.instr);
+    let mut para = |p: &typeset::Paragraph| {
+        for m in p.fields.iter().filter(|m| m.part == typeset::FieldPart::Begin) {
+            let f = typeset::FieldInstr::parse(&m.instr);
             let (Some(name), kind) = (f.args.first().cloned(), f.arg_of("t").unwrap_or("string").to_string()) else { continue };
             match f.name.as_str() {
                 "SET" | "DOCVARIABLE" => {
@@ -474,20 +474,20 @@ fn variables_of(doc: &Document) -> (BTreeMap<String, String>, BTreeMap<String, (
             }
         }
     };
-    fn blocks(b: &[kumihan::Block], para: &mut dyn FnMut(&kumihan::Paragraph)) {
+    fn blocks(b: &[typeset::Block], para: &mut dyn FnMut(&typeset::Paragraph)) {
         for b in b {
             match b {
-                kumihan::Block::Para(p) => {
+                typeset::Block::Para(p) => {
                     para(p);
                     if let Some(t) = &p.nested {
                         table(t, para);
                     }
                 }
-                kumihan::Block::Table(t) => table(t, para),
+                typeset::Block::Table(t) => table(t, para),
             }
         }
     }
-    fn table(t: &kumihan::Table, para: &mut dyn FnMut(&kumihan::Paragraph)) {
+    fn table(t: &typeset::Table, para: &mut dyn FnMut(&typeset::Paragraph)) {
         for c in t.rows.iter().flatten() {
             for p in &c.paragraphs {
                 para(p);
@@ -498,7 +498,7 @@ fn variables_of(doc: &Document) -> (BTreeMap<String, String>, BTreeMap<String, (
         }
     }
     blocks(&doc.blocks, &mut para);
-    let mut parts: Vec<&kumihan::HeadFoot> = vec![&doc.header, &doc.footer];
+    let mut parts: Vec<&typeset::HeadFoot> = vec![&doc.header, &doc.footer];
     parts.extend(doc.first_header.iter().chain(doc.first_footer.iter()));
     parts.extend(doc.even_header.iter().chain(doc.even_footer.iter()));
     for h in doc.sect_hf.values() {
@@ -914,17 +914,17 @@ fn named_styles(have: &BTreeSet<(&'static str, String)>, from_odt: bool, used: &
     s
 }
 
-pub(super) fn note_format(f: kumihan::NoteNumFmt) -> &'static str {
+pub(super) fn note_format(f: typeset::NoteNumFmt) -> &'static str {
     match f {
-        kumihan::NoteNumFmt::Decimal => "1",
-        kumihan::NoteNumFmt::LowerRoman => "i",
-        kumihan::NoteNumFmt::UpperRoman => "I",
-        kumihan::NoteNumFmt::LowerLetter => "a",
-        kumihan::NoteNumFmt::UpperLetter => "A",
+        typeset::NoteNumFmt::Decimal => "1",
+        typeset::NoteNumFmt::LowerRoman => "i",
+        typeset::NoteNumFmt::UpperRoman => "I",
+        typeset::NoteNumFmt::LowerLetter => "a",
+        typeset::NoteNumFmt::UpperLetter => "A",
     }
 }
 
-fn notes_configuration(doc: &Document, has: (bool, bool), styles: &[kumihan::StyleInfo]) -> String {
+fn notes_configuration(doc: &Document, has: (bool, bool), styles: &[typeset::StyleInfo]) -> String {
     // The styles of the marks and of the anchors of the notes: a document read from an odt names
     // those that its file defines or that it needs (LibreOffice makes any other it is told of)
     let named = |class: &str, which: &str, needed: bool| {
@@ -1171,7 +1171,7 @@ fn settings_xml(doc: &Document) -> String {
     if doc.protection.as_deref() == Some("readOnly") {
         s.push_str(r#"<config:config-item config:name="LoadReadonly" config:type="boolean">true</config:config-item>"#);
     }
-    let odf = kumihan::KinsokuRules::odf();
+    let odf = typeset::KinsokuRules::odf();
     let r = &doc.kinsoku_rules;
     if (r.no_start.is_some() || r.no_end.is_some()) && (r.no_start != odf.no_start || r.no_end != odf.no_end) {
         let begin = r.no_start.clone().or(odf.no_start.clone()).unwrap_or_default();
@@ -1236,12 +1236,12 @@ pub(crate) fn hex(c: &str) -> String {
     format!("#{}", c.trim_start_matches('#').to_ascii_lowercase())
 }
 
-pub(crate) fn text_align(a: kumihan::Align) -> &'static str {
+pub(crate) fn text_align(a: typeset::Align) -> &'static str {
     match a {
-        kumihan::Align::Left => "start",
-        kumihan::Align::Center => "center",
-        kumihan::Align::Right => "end",
-        kumihan::Align::Justify | kumihan::Align::Distribute => "justify",
+        typeset::Align::Left => "start",
+        typeset::Align::Center => "center",
+        typeset::Align::Right => "end",
+        typeset::Align::Justify | typeset::Align::Distribute => "justify",
     }
 }
 

@@ -10,7 +10,7 @@
 
 use std::fmt::Write as _;
 
-use kumihan::{HeadFoot, PageSetup};
+use typeset::{HeadFoot, PageSetup};
 
 use super::block::{items_of_blocks, items_of_paras};
 use super::{hex, mm, W};
@@ -41,11 +41,11 @@ pub(super) struct Sec {
 /// (`odt::page_setup`): the file has no such paragraph, the table is directly followed by the
 /// paragraph or table that starts the next master page. It is not written, so that the file keeps
 /// the blocks it had
-pub(super) fn is_section_stub(doc: &kumihan::Document, i: usize) -> bool {
-    let Some(kumihan::Block::Para(p)) = doc.blocks.get(i) else { return false };
+pub(super) fn is_section_stub(doc: &typeset::Document, i: usize) -> bool {
+    let Some(typeset::Block::Para(p)) = doc.blocks.get(i) else { return false };
     doc.odf_source
         && i > 0
-        && matches!(doc.blocks[i - 1], kumihan::Block::Table(_))
+        && matches!(doc.blocks[i - 1], typeset::Block::Table(_))
         && p.sect.as_ref().is_some_and(|s| s.raw.is_empty())
         && p.line_pt == Some((1.0, true))
         && p.runs.len() == 1
@@ -57,12 +57,12 @@ pub(super) fn is_section_stub(doc: &kumihan::Document, i: usize) -> bool {
 /// (`Paragraph::sect`) has the page and, in `Document::sect_hf`, the header and
 /// footer of the section; the last section is the document's own. A section
 /// that has no header and footer of its own takes the document's
-pub(super) fn sections(doc: &kumihan::Document) -> Vec<Sec> {
+pub(super) fn sections(doc: &typeset::Document) -> Vec<Sec> {
     let ends: Vec<usize> = doc
         .blocks
         .iter()
         .enumerate()
-        .filter(|(i, b)| matches!(b, kumihan::Block::Para(p) if p.sect.is_some()) && i + 1 < doc.blocks.len())
+        .filter(|(i, b)| matches!(b, typeset::Block::Para(p) if p.sect.is_some()) && i + 1 < doc.blocks.len())
         .map(|(i, _)| i)
         .collect();
     let mut out = Vec::new();
@@ -72,14 +72,14 @@ pub(super) fn sections(doc: &kumihan::Document) -> Vec<Sec> {
     // group gives the page and the header and footer
     let mut group: Option<usize> = None;
     for &e in &ends {
-        let Some(kumihan::Block::Para(p)) = doc.blocks.get(e) else { continue };
+        let Some(typeset::Block::Para(p)) = doc.blocks.get(e) else { continue };
         let sb = p.sect.as_ref().expect("a section break");
         let first = *group.get_or_insert(e);
         if sb.continuous {
             continue;
         }
         group = None;
-        let Some(kumihan::Block::Para(pf)) = doc.blocks.get(first) else { continue };
+        let Some(typeset::Block::Para(pf)) = doc.blocks.get(first) else { continue };
         let page = pf.sect.as_ref().map_or(sb.page, |s| s.page);
         let hf = doc.sect_hf.get(&first);
         out.push(Sec {
@@ -198,7 +198,7 @@ impl W<'_> {
         a.push_str(r#" style:footnote-max-height="0mm""#);
         let mut inner = String::new();
         if pg.cols() > 1 {
-            let _ = write!(inner, r#"<style:columns fo:column-count="{}" fo:column-gap="{}"/>"#, pg.cols(), mm(kumihan::COLUMN_GAP_MM));
+            let _ = write!(inner, r#"<style:columns fo:column-count="{}" fo:column-gap="{}"/>"#, pg.cols(), mm(typeset::COLUMN_GAP_MM));
         }
         inner.push_str(concat!(
             r##"<style:footnote-sep style:width="0.018cm" style:distance-before="0.1cm" style:distance-after="0.1cm" "##,

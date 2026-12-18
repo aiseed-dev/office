@@ -177,7 +177,7 @@
   7 条 (b) の追加の条件)。
 * 外からの貢献(プルリクエスト)は、貢献者のライセンスの同意書ができるまで受け付けていません。
 * officework は AGPL-3.0-or-later です。
-* ibis のコードに、officework の名前(officework、aiseed、kumihan)はありませんでした。
+* ibis のコードに、officework の名前(officework、aiseed、typeset)はありませんでした。
 * ibis のコードを officework に入れるかどうかは、決めていません。入れると、上の表示の条件が
   付きます。
 

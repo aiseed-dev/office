@@ -1,4 +1,4 @@
-//! 入力の結線 — kumihan の編集モデル(Editor)と GPUI の入力系をつなぐ。
+//! 入力の結線 — typeset の編集モデル(Editor)と GPUI の入力系をつなぐ。
 //!
 //! writer も calc もここを共有する。**編集できることがこのソフトの存在理由**なので、
 //! 入力の道は1本にして、両方のアプリで同じ挙動にする。
@@ -62,7 +62,7 @@ pub use lang::i18n::{language, language_label, languages, tr, tr_dyn, trf};
 
 /// **言語を、文言とエンジンの両方に効かせる。**
 ///
-/// エンジン(kumihan)は標準の書体と大きさを言語で選びますが、設定
+/// エンジン(typeset)は標準の書体と大きさを言語で選びますが、設定
 /// ファイルは読みません — 画面にも設定にも依存しないのがあのクレートの
 /// 決まりだからです。なので、知っている側からここで入れます
 /// (2026-08-26 発注者「標準フォントは、os と言語によって変えないと
@@ -72,7 +72,7 @@ pub use lang::i18n::{language, language_label, languages, tr, tr_dyn, trf};
 /// 変わって、書体と大きさは前の言語のままになります。
 pub fn set_language(tag: &str) -> bool {
     let ok = lang::i18n::set_language(tag);
-    kumihan::font::set_default_language(language());
+    typeset::font::set_default_language(language());
     ok
 }
 
@@ -81,7 +81,7 @@ pub fn set_language(tag: &str) -> bool {
 /// [`set_language`] を通らずに言語が決まる道(環境変数 OFFICE_LANG と
 /// settings.toml)があるので、選び直さなくても効くようにします。
 pub fn init_language() {
-    kumihan::font::set_default_language(language());
+    typeset::font::set_default_language(language());
 }
 
 /// 画面の文言(そのままの文)。ja の文が鍵 — ja では何も変わらない
@@ -312,7 +312,7 @@ pub fn icon(name: &str, size: f32, c: &theme::Chrome) -> gpui::AnyElement {
         gpui::svg().path(SharedString::from(format!("icons/{name}.svg"))).size(px(size)).flex_none().text_color(ink).into_any_element()
     }
 }
-use kumihan::Editor;
+use typeset::Editor;
 
 /// The most pixels `svg_to_png` draws on a side
 const MAX_PNG_SIDE: u32 = 4096;
@@ -673,11 +673,11 @@ pub fn calc_iter_setting() -> Option<(u32, f64)> {
 /// Where pictures that an `.adoc` or `.md` names are loaded from (`settings.toml` `image_from`:
 /// `folder`, `computer` or `network`). Missing or unknown: `computer`. Tests of this crate get
 /// the default without reading the settings of the developer.
-pub fn image_from() -> kumihan::adoc::ImageFrom {
+pub fn image_from() -> typeset::adoc::ImageFrom {
     if cfg!(test) {
         return Default::default();
     }
-    settings::get("image_from").and_then(|v| kumihan::adoc::ImageFrom::parse(&v)).unwrap_or_default()
+    settings::get("image_from").and_then(|v| typeset::adoc::ImageFrom::parse(&v)).unwrap_or_default()
 }
 
 /// 反復計算を入切する。`persist` は呼ぶ側が `!cfg!(test)` を渡します。
@@ -728,7 +728,7 @@ pub fn comment_author() -> String {
 /// (`2026/12/05 9:05` in Japanese, `12/5/26, 9:05 AM` in English). An empty
 /// string when the value cannot be read.
 pub fn comment_date(stored: &str) -> String {
-    match kumihan::Comment::parse_date(stored) {
+    match typeset::Comment::parse_date(stored) {
         Some(w) => format_comment_date(crate::t!("cmt_date_fmt"), crate::t!("cmt_ampm"), w),
         None => String::new(),
     }

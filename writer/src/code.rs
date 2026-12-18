@@ -324,8 +324,8 @@ pub(crate) fn code_on_open() -> bool {
 
 /// Everything the other thread needs to make the pages
 pub(crate) struct Job {
-    docs: Vec<kumihan::Document>,
-    pub(crate) theme: kumihan::theme::Theme,
+    docs: Vec<typeset::Document>,
+    pub(crate) theme: typeset::theme::Theme,
     iter: Option<(u32, f64)>,
     notes: Vec<String>,
     /// A template to fill with the text as data, in place of laying the
@@ -360,7 +360,7 @@ fn is_book_name(name: &str) -> bool {
 }
 
 /// The template to fill when the first document names a docx or an xlsx
-fn fill_of(docs: &[kumihan::Document], text: &str, path: &std::path::Path) -> Option<Fill> {
+fn fill_of(docs: &[typeset::Document], text: &str, path: &std::path::Path) -> Option<Fill> {
     let name = docs.first()?.template.as_deref()?;
     let lower = name.to_ascii_lowercase();
     if !(lower.ends_with(".docx") || is_book_name(name)) {
@@ -374,7 +374,7 @@ fn fill_of(docs: &[kumihan::Document], text: &str, path: &std::path::Path) -> Op
 /// reports: names the data lacks, or what could not be put in
 fn fill_bytes(f: &Fill) -> Result<(Vec<u8>, Vec<String>), String> {
     let bytes = std::fs::read(&f.template).map_err(|e| format!("{}: {e}", f.template.display()))?;
-    let (data, _) = kumihan::book_adoc::parse(&f.text)?;
+    let (data, _) = typeset::book_adoc::parse(&f.text)?;
     if is_book_name(&f.template.to_string_lossy()) {
         sheet::xlsx::patch::fill_template(&bytes, &data, Some(&f.dir))
     } else {
@@ -428,7 +428,7 @@ fn preview_of(leaves: Vec<paper::pdfw::Leaf>, fonts: Vec<(String, Vec<u8>)>, pap
 /// Write pages made by [`make_pages`] to a PDF: each letter is pointed at
 /// its face in the one list of the file's fonts, and the strokes drawn by
 /// hand (`ink`) go on the pages of their document
-fn write_preview(pv: Preview, ink: Option<(usize, &[kumihan::Stroke])>, p: &std::path::Path) -> Result<(), String> {
+fn write_preview(pv: Preview, ink: Option<(usize, &[typeset::Stroke])>, p: &std::path::Path) -> Result<(), String> {
     if pv.fonts.len() > 256 {
         return Err(ui::tf!("code_too_many_fonts", pv.fonts.len()).to_string());
     }
@@ -448,7 +448,7 @@ fn write_preview(pv: Preview, ink: Option<(usize, &[kumihan::Stroke])>, p: &std:
             paper::pdfw::put_ink(&mut leaves[a..=b], strokes, pv.paper.1);
         }
     }
-    kumihan::atomic::save(p, |f| {
+    typeset::atomic::save(p, |f| {
         paper::pdfw::write_pages_fonts(&leaves, pv.paper.0, pv.paper.1, &fonts, std::io::BufWriter::new(f))
     })
 }
@@ -467,7 +467,7 @@ pub(crate) fn make_pages(job: Job) -> Result<Preview, String> {
         // The same steps as the writer's layout of an .adoc and the PDF:
         // the template, the forms, the table formulas, then the fonts
         let mut composed = paper::compose_doc(doc, Some(&job.theme));
-        kumihan::theme::apply_forms(&mut composed, &job.theme);
+        typeset::theme::apply_forms(&mut composed, &job.theme);
         if ops::table::has_formula(&composed) {
             ops::table::fill_with(&mut composed, job.iter);
         }
@@ -521,14 +521,14 @@ impl Writer {
         self.doc_at = 0;
         // Nothing of the file before stays: its look, its template and the
         // lock someone else held on it
-        self.tmpl = kumihan::theme::default_theme();
+        self.tmpl = typeset::theme::default_theme();
         self.tmpl_path = None;
         self.locked_by = None;
         self.opened += 1;
         self.view_only = false;
         let id = VIEWS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.code = Some(CodeView { id, edits: 1, final_nl: true, ..Default::default() });
-        self.pg = kumihan::PageSetup {
+        self.pg = typeset::PageSetup {
             left_mm: 6.0,
             right_mm: 6.0,
             top_mm: 6.0,
@@ -544,12 +544,12 @@ impl Writer {
     /// What the other thread needs to make the pages of the text now
     pub(crate) fn job_now(&self) -> Result<Job, String> {
         let text = self.doc.body_text();
-        let (mut docs, mut notes) = kumihan::adoc::parse_many_full(&text).map_err(|e| e.to_string())?;
+        let (mut docs, mut notes) = typeset::adoc::parse_many_full(&text).map_err(|e| e.to_string())?;
         let path = self.format_lookup_path();
         notes.extend(crate::exttable::fill(&mut docs, &path));
         let fill = fill_of(&docs, &text, &path);
         let (theme, _, _) = if fill.is_some() {
-            (kumihan::theme::default_theme(), None, String::new())
+            (typeset::theme::default_theme(), None, String::new())
         } else {
             self.load_template(docs.first().and_then(|d| d.format_name()), &path)
         };
@@ -567,7 +567,7 @@ impl Writer {
             return None;
         }
         Some(fill_bytes(&f).and_then(|(bytes, _)| {
-            kumihan::atomic::save(p, |mut out| {
+            typeset::atomic::save(p, |mut out| {
                 use std::io::Write as _;
                 out.write_all(&bytes).map_err(|e| e.to_string())
             })
@@ -598,9 +598,9 @@ impl Writer {
         if self.code.is_some() {
             self.file_text()
         } else if self.docs.len() > 1 {
-            kumihan::adoc::write_many(&self.docs_for_save())
+            typeset::adoc::write_many(&self.docs_for_save())
         } else {
-            kumihan::adoc::write(&self.doc)
+            typeset::adoc::write(&self.doc)
         }
     }
 
@@ -610,7 +610,7 @@ impl Writer {
     pub(crate) fn as_parsed<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> Result<R, String> {
         self.flush_target();
         let text = self.doc.body_text();
-        let (mut docs, _) = kumihan::adoc::parse_many_full(&text).map_err(|e| e.to_string())?;
+        let (mut docs, _) = typeset::adoc::parse_many_full(&text).map_err(|e| e.to_string())?;
         let path = self.format_lookup_path();
         // A docx or an odt made from the text has the rows that the pages show
         crate::exttable::fill(&mut docs, &path);
@@ -679,7 +679,7 @@ impl Writer {
         let mut pages = paper::doc_pages(&self.doc, None)?;
         paper::pdfw::put_ink(&mut pages.leaves, &self.doc.ink, pages.paper.height_mm);
         let fonts: Vec<&[u8]> = pages.fonts.iter().map(|(_, b)| b.as_slice()).collect();
-        kumihan::atomic::save(p, |f| {
+        typeset::atomic::save(p, |f| {
             paper::pdfw::write_pages_fonts(
                 &pages.leaves,
                 pages.paper.width_mm,

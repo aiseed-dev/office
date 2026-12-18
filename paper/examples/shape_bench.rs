@@ -5,8 +5,8 @@
 //! gpui の SVG の道と比べるための、vello 側の数です。画面の側は
 //! アプリを動かして測ります(ここからは呼べません)。
 fn main() {
-    let (fam, _) = kumihan::font::for_document(None).expect("書体");
-    let data = kumihan::font::load(fam).expect("読めない");
+    let (fam, _) = typeset::font::for_document(None).expect("書体");
+    let data = typeset::font::load(fam).expect("読めない");
     let kinds = ["rect", "roundRect", "ellipse", "rightArrow", "diamond", "line"];
     for n in [10usize, 100, 500] {
         let shapes: Vec<_> = (0..n)

@@ -534,8 +534,8 @@ mod tests {
         use crate::pdfw::{set_page_sink, write_pages, Leaf};
         use std::cell::RefCell;
         use std::rc::Rc;
-        let f = kumihan::font::default_family("ja").expect("no face");
-        let font = kumihan::font::load(f).expect("face unreadable");
+        let f = typeset::font::default_family("ja").expect("no face");
+        let font = typeset::font::load(f).expect("face unreadable");
         let seen = Rc::new(RefCell::new(Vec::new()));
         let s2 = seen.clone();
         let guard = set_page_sink(move |run| s2.borrow_mut().push((run.pages.len(), run.w_mm, run.h_mm)));

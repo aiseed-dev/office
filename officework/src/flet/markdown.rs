@@ -21,7 +21,7 @@
 //!   1px lines in outline, and a medium-weight header that is centred unless the
 //!   column says otherwise.
 //!
-//! The syntax comes from `kumihan::md` and the extension set (`extension_set`).
+//! The syntax comes from `typeset::md` and the extension set (`extension_set`).
 //! A tap on a link sends `tap_link` with the address; the address is not opened.
 //!
 //! Read: `value`, `extension_set`, `soft_line_break`, `on_tap_link`, and from
@@ -32,7 +32,7 @@
 //! `latex_*`, `image_error_content`, `auto_follow_links` and the other fields of
 //! the style sheet. An image is drawn as its alt text.
 
-use kumihan::md::{self, Align, Block, Ext, Inline};
+use typeset::md::{self, Align, Block, Ext, Inline};
 use super::*;
 use fletview::Prop;
 use std::rc::Rc;
@@ -76,7 +76,7 @@ fn mono_family() -> Option<String> {
         .get_or_init(|| {
             ["Noto Sans Mono CJK JP", "Noto Sans Mono", "DejaVu Sans Mono", "Liberation Mono", "Menlo", "Consolas", "Courier New"]
                 .iter()
-                .find_map(|n| kumihan::font::resolve(n).map(|f| f.ascii.clone()))
+                .find_map(|n| typeset::font::resolve(n).map(|f| f.ascii.clone()))
         })
         .clone()
 }

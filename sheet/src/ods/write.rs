@@ -1648,7 +1648,7 @@ fn font_names(font: &str) -> String {
 /// one, otherwise from its name (a font named in CJK characters is taken
 /// to have them, as the system's substitute for it would)
 fn has_cjk(font: &str) -> bool {
-    match kumihan::font::resolve(font) {
+    match typeset::font::resolve(font) {
         Some(f) => f.japanese || f.han || f.hangul,
         None => !font.is_ascii(),
     }

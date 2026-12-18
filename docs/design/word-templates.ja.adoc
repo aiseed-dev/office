@@ -197,7 +197,7 @@ Word はまだ終了して開き直されていないので、Word の PDF は 1
 
 === 数
 
-* 単体試験は 710 件すべて通りました(kumihan、ooxml、paper)。
+* 単体試験は 710 件すべて通りました(typeset、ooxml、paper)。
 * 役所の様式の頁数は 288 本中 260 本が一致しました。直す前の基準は 287 本中 258 本です。
   同じファイルで見ると 4 本増えて 2 本減りました。
 * テンプレートは 156 個すべてうちで刷れました。Word の PDF がある 25 個のうち、
@@ -384,7 +384,7 @@ Word は図形のまとまりの飾りの印に `xmlns:adec` を書きます。�
 
 === 数
 
-* 単体試験は kumihan、ooxml、paper、writer のすべてが通りました。writer の
+* 単体試験は typeset、ooxml、paper、writer のすべてが通りました。writer の
   試験を 1 件直しました。2026-09-11 に下線が直に効くようになったとき、新規文書の
   試験が下線でスタイルの一覧が開くことを確かめたままでした。見た目だけのボタン
   (文字色)に入れ替えました。
@@ -1138,7 +1138,7 @@ Word の頁数は 1 で、うちも 1 です。直した所は 5 つです。
 「ASCII かどうか」で分けていたので、EN DASH(U+2013)の入った run 全部が
 Normal スタイルの `w:eastAsia="Arial"` に寄り、Word が Calibri で組む
 `March 20XX – December 20XX` を Arial で組んでいました。ブロックの表は
-`kumihan::font::east_asian_slot` に入れました。
+`typeset::font::east_asian_slot` に入れました。
 
 2 つめはスタイルの `w:ind w:right` です(ECMA-376 17.3.1.12)。本文の
 段落からは読んでいましたが、スタイルからは読んでいませんでした。この型紙は

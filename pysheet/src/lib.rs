@@ -227,7 +227,7 @@ fn time_frac(v: &Bound<'_, PyAny>) -> PyResult<f64> {
 /// 作ると、**後から開いたほうの言語で両方とも保存されます**。
 pub(crate) fn kotoba(lang: Option<&str>) {
     if let Some(t) = lang {
-        kumihan::font::set_default_language(&book::lang::decide(Some(t)));
+        typeset::font::set_default_language(&book::lang::decide(Some(t)));
     }
 }
 
@@ -294,7 +294,7 @@ impl PyBook {
         // its look (the format it names with `:書式:`, the standard of its folder, or the
         // old lone `.tmpl.adoc` of its folder)
         if path.to_ascii_lowercase().ends_with(".adoc") {
-            let (mut book, report) = kumihan::book_adoc::open(std::path::Path::new(path))
+            let (mut book, report) = typeset::book_adoc::open(std::path::Path::new(path))
                 .map_err(|e| PyIOError::new_err(format!("{path}: adoc として読めない: {e}")))?;
             // A large table keeps its data in a Parquet file next to the text; read it
             // before the recalculation. What could not be read is reported like the
@@ -442,7 +442,7 @@ impl PyBook {
         if std::path::Path::new(path).extension().is_some_and(|e| e.eq_ignore_ascii_case("adoc")) {
             // The warning is raised after the lock is let go, so a warning handler
             // that uses the book cannot block
-            let long = kumihan::book_adoc::long_sheets(&g.book);
+            let long = typeset::book_adoc::long_sheets(&g.book);
             let r = save_adoc(&mut g, path, attributes);
             drop(g);
             r?;
@@ -450,7 +450,7 @@ impl PyBook {
                 let list: Vec<String> = long.iter().map(|(n, r)| format!("{n}({r} 行)")).collect();
                 let msg = format!(
                     "次のシートは {} 行を超えています: {}。adoc に書く表は、git で差分を読めるように、200 行までを目安にしています。大きな表に変えると(ws.to_large_table())、データを Parquet のファイルに書きます。",
-                    kumihan::book_adoc::WARN_ROWS,
+                    typeset::book_adoc::WARN_ROWS,
                     list.join("、")
                 );
                 let msg = std::ffi::CString::new(msg.replace('\0', " ")).unwrap_or_default();
@@ -538,7 +538,7 @@ impl PyBook {
     // setup) as a format file, `書式/name.tmpl.adoc` (the folder is made when missing)
     fn save_look(&self, path: &str) -> PyResult<()> {
         let g = lock(&self.inner)?;
-        let src = kumihan::booktmpl::write(&kumihan::booktmpl::from_book(&g.book));
+        let src = typeset::booktmpl::write(&typeset::booktmpl::from_book(&g.book));
         if let Some(d) = std::path::Path::new(path).parent().filter(|d| !d.as_os_str().is_empty()) {
             std::fs::create_dir_all(d).map_err(|e| PyIOError::new_err(format!("{path}: 書けない: {e}")))?;
         }
@@ -905,20 +905,20 @@ const NOT_FOR_LARGE_TABLE: &str = "大きな表のシートでは、この操作
 列幅・行の高さ・印刷の設定です。セルごとの書式、結合、コメント、リンク、数式が要るときは、\
 to_cells() で普通のシートに戻してください。";
 
-/// Saves the book as `.adoc` (kumihan::book_adoc): cells, formulas, merges and marks; the
+/// Saves the book as `.adoc` (typeset::book_adoc): cells, formulas, merges and marks; the
 /// look goes to a template (save_look). `attributes` are written under the title as
 /// `:name: value`. A large table's data goes to its Parquet file first, so a failure
 /// leaves the old text as it was; the text is written last.
 fn save_adoc(g: &mut Inner, path: &str, attributes: Option<Vec<(String, String)>>) -> PyResult<()> {
     let dir = std::path::Path::new(path).parent().unwrap_or(std::path::Path::new("."));
     let dir = if dir.as_os_str().is_empty() { std::path::Path::new(".") } else { dir };
-    let stem = kumihan::book_adoc::book_stem(std::path::Path::new(path));
-    kumihan::book_adoc::assign_data_files(&mut g.book, &stem).map_err(PyValueError::new_err)?;
+    let stem = typeset::book_adoc::book_stem(std::path::Path::new(path));
+    typeset::book_adoc::assign_data_files(&mut g.book, &stem).map_err(PyValueError::new_err)?;
     let d1904 = g.book.date1904;
     for s in &g.book.sheets {
         pivot::parquet::save_sheet_file(s, dir, d1904).map_err(PyIOError::new_err)?;
     }
-    let mut src = kumihan::book_adoc::write(&g.book);
+    let mut src = typeset::book_adoc::write(&g.book);
     let head: String = attributes.unwrap_or_default().iter().map(|(k, v)| format!(":{k}: {v}\n")).collect();
     if !head.is_empty() {
         match src.find('\n') {
@@ -928,7 +928,7 @@ fn save_adoc(g: &mut Inner, path: &str, attributes: Option<Vec<(String, String)>
         }
     }
     // Pictures go to files next to it (images/…), as the app saves them
-    for (file, data) in kumihan::book_meta::image_files(&g.book) {
+    for (file, data) in typeset::book_meta::image_files(&g.book) {
         let to = dir.join(&file);
         if let Some(p) = to.parent() {
             std::fs::create_dir_all(p).map_err(|e| PyIOError::new_err(format!("{}: 作れない: {e}", p.display())))?;
@@ -960,7 +960,7 @@ impl PySheet {
     }
 
     /// 改名。**式の参照(`古い名前!A1`)と名前の定義も追随する** — アプリの
-    /// 改名と同じ作法(kumihan::book::rename_sheet_refs)。文字列の中
+    /// 改名と同じ作法(typeset::book::rename_sheet_refs)。文字列の中
     /// (INDIRECT("古!A1") 等)は書き換えない — あれは data であって参照ではない。
     #[setter]
     fn set_name(&self, value: &str) -> PyResult<()> {
@@ -1246,7 +1246,7 @@ impl PySheet {
     }
 
     /// セルを結合する("A1:B2")。アプリの「結合だけ」と同じ家の作法
-    /// (kumihan::book::ops の Sheet::merge): 重なる結合は先に外れ、左上が
+    /// (typeset::book::ops の Sheet::merge): 重なる結合は先に外れ、左上が
     /// 空なら読み順で最初の中身が**書式ごと**左上へ移り、左上以外の中身は
     /// 消える(書式は残る)— 残すと見えない値が SUM に効いて帳票が嘘をつく。
     /// 揃えは触らない。
@@ -3266,10 +3266,10 @@ fn suushiki_png<'py>(
     color: Option<&str>,
     font: Option<&str>,
 ) -> PyResult<(Bound<'py, pyo3::types::PyBytes>, f32, f32)> {
-    let bytes = kumihan::font::for_document(font)
+    let bytes = typeset::font::for_document(font)
         .ok()
-        .and_then(|(f, _)| kumihan::font::load(f).ok());
-    let k = kumihan::math::kumu_iro(tex, size_pt, bytes.as_deref(), color)
+        .and_then(|(f, _)| typeset::font::load(f).ok());
+    let k = typeset::math::kumu_iro(tex, size_pt, bytes.as_deref(), color)
         .map_err(PyValueError::new_err)?;
     Ok((pyo3::types::PyBytes::new(py, &k.png), k.w_mm, k.h_mm))
 }
@@ -3278,10 +3278,10 @@ fn suushiki_png<'py>(
 #[pyfunction]
 #[pyo3(signature = (tex, size_pt = 11.0, color = None, font = None))]
 fn suushiki_svg(tex: &str, size_pt: f32, color: Option<&str>, font: Option<&str>) -> PyResult<String> {
-    let bytes = kumihan::font::for_document(font)
+    let bytes = typeset::font::for_document(font)
         .ok()
-        .and_then(|(f, _)| kumihan::font::load(f).ok());
-    kumihan::math::kumu_svg(tex, size_pt, bytes.as_deref(), color).map_err(PyValueError::new_err)
+        .and_then(|(f, _)| typeset::font::load(f).ok());
+    typeset::math::kumu_svg(tex, size_pt, bytes.as_deref(), color).map_err(PyValueError::new_err)
 }
 
 

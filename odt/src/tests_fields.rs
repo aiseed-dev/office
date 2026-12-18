@@ -71,6 +71,6 @@ fn the_fields_of_an_odt_are_listed_and_filled() {
 
 #[test]
 fn a_document_that_is_not_an_odt_has_none() {
-    let mut d = kumihan::Document::default();
+    let mut d = typeset::Document::default();
     assert!(d.odf_fields().is_empty() && d.odf_fill("氏名", "x") == 0);
 }

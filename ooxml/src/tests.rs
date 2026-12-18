@@ -14,7 +14,7 @@ mod round {
     fn a_paragraphs_own_indent_is_marked_even_when_zero() {
         let xml = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:pStyle w:val="a3"/><w:ind w:leftChars="0"/></w:pPr><w:r><w:t>甲</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val="a3"/></w:pPr><w:r><w:t>乙</w:t></w:r></w:p></w:body></w:document>"#;
         let (d, _) = crate::read::parse_document_xml(xml);
-        let ps: Vec<&kumihan::Paragraph> = d.paragraphs().collect();
+        let ps: Vec<&typeset::Paragraph> = d.paragraphs().collect();
         assert!(ps[0].ind_itta && ps[0].left_twips == 0, "0 の指定が印にならない");
         assert!(!ps[1].ind_itta, "言っていない段落に印が付いた");
     }
@@ -55,7 +55,7 @@ mod round {
         assert_eq!(hyou.get(&(1, 0)), Some(&(420, 420, false)), "段の字下げが引けない: {hyou:?}");
         let xml = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>建築物の名称</w:t></w:r></w:p><w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr><w:ind w:left="840" w:hanging="210"/></w:pPr><w:r><w:t>自分で言う</w:t></w:r></w:p></w:body></w:document>"#;
         let (d, _) = crate::read::parse_document_rels_num(xml, &Default::default(), &Default::default(), &Default::default(), &crate::read::num_markers(num), &hyou);
-        let ps: Vec<&kumihan::Paragraph> = d.paragraphs().collect();
+        let ps: Vec<&typeset::Paragraph> = d.paragraphs().collect();
         assert_eq!((ps[0].left_twips, ps[0].first_line_twips), (420, -420), "段の字下げが段落に当たらない");
         assert_eq!((ps[1].left_twips, ps[1].first_line_twips), (840, -210), "段落自身の w:ind が負けた");
     }
@@ -67,13 +67,13 @@ mod round {
     fn numbering_removed_by_num_id_zero_is_read_and_written_back() {
         let xml = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:pStyle w:val="TipTextBullet"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr></w:pPr><w:r><w:t>Cash</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val="TipTextBullet"/></w:pPr><w:r><w:t>Petty</w:t></w:r></w:p></w:body></w:document>"#;
         let (d, _) = crate::read::parse_document_xml(xml);
-        let ps: Vec<&kumihan::Paragraph> = d.paragraphs().collect();
+        let ps: Vec<&typeset::Paragraph> = d.paragraphs().collect();
         assert!(ps[0].list_off, "numId 0 を読んでいない");
         assert!(!ps[1].list_off, "numPr の無い段落まで番号を外した");
         let mut out = Vec::new();
         crate::write(&d, std::io::Cursor::new(&mut out)).expect("書けない");
         let (d2, _) = crate::read(std::io::Cursor::new(out)).expect("読み直せない");
-        let ps2: Vec<&kumihan::Paragraph> = d2.paragraphs().collect();
+        let ps2: Vec<&typeset::Paragraph> = d2.paragraphs().collect();
         assert!(ps2[0].list_off, "保存で numId 0 が消えた");
         assert!(!ps2[1].list_off);
     }
@@ -182,7 +182,7 @@ mod round {
     fn a_nested_table_keeps_the_outer_cell_span() {
         let xml = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblGrid><w:gridCol w:w="1000"/><w:gridCol w:w="1000"/><w:gridCol w:w="1000"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="600"/></w:trPr><w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/><w:gridSpan w:val="3"/></w:tcPr><w:p><w:r><w:t>外</w:t></w:r></w:p><w:tbl><w:tblGrid><w:gridCol w:w="500"/><w:gridCol w:w="500"/></w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>内1</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>内2</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:t>後</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:tc><w:p><w:r><w:t>甲</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>乙</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>丙</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>"#;
         let (d, _) = crate::read::parse_document_xml(xml);
-        let ts: Vec<&kumihan::Table> = d.tables().collect();
+        let ts: Vec<&typeset::Table> = d.tables().collect();
         assert_eq!(ts.len(), 1, "外側の表が 1 つだけ残るはず(中の表は外側のセルの中へ): {}", ts.len());
         let t = ts[0];
         assert_eq!(t.rows.len(), 2, "外側の行が落ちた");
@@ -226,9 +226,9 @@ mod round {
     fn the_page_number_format_of_a_section_is_read() {
         let sect = |n: &str| format!(r#"<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>{n}</w:sectPr>"#);
         let f = |n: &str| crate::read::parse_sect(&sect(n)).page_fmt;
-        assert_eq!(f(r#"<w:pgNumType w:fmt="lowerRoman" w:start="1"/>"#), kumihan::NoteNumFmt::LowerRoman);
-        assert_eq!(f(r#"<w:pgNumType w:start="1"/>"#), kumihan::NoteNumFmt::Decimal);
-        assert_eq!(f(""), kumihan::NoteNumFmt::Decimal);
+        assert_eq!(f(r#"<w:pgNumType w:fmt="lowerRoman" w:start="1"/>"#), typeset::NoteNumFmt::LowerRoman);
+        assert_eq!(f(r#"<w:pgNumType w:start="1"/>"#), typeset::NoteNumFmt::Decimal);
+        assert_eq!(f(""), typeset::NoteNumFmt::Decimal);
     }
 
     /// The page borders of a section (`w:pgBorders`, ECMA-376 17.6.10)
@@ -242,9 +242,9 @@ mod round {
         .borders
         .unwrap();
         assert!(b.from_text && b.back);
-        assert_eq!(b.display, kumihan::BorderDisplay::FirstPage);
+        assert_eq!(b.display, typeset::BorderDisplay::FirstPage);
         let t = b.sides[0].unwrap();
-        assert_eq!((t.kind, t.art, t.width_pt, t.space_pt, t.rgb), (kumihan::BorderKind::Double, false, 0.75, 4.0, Some((255, 0, 0))));
+        assert_eq!((t.kind, t.art, t.width_pt, t.space_pt, t.rgb), (typeset::BorderKind::Double, false, 0.75, 4.0, Some((255, 0, 0))));
         // an art border: `w:sz` is in points
         let l = b.sides[1].unwrap();
         assert!(l.art && l.width_pt == 24.0 && l.rgb == Some((0xB0, 0x8A, 0x2E)));
@@ -289,7 +289,7 @@ mod round {
 
         let xml = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:snapToGrid w:val="0"/><w:rPr><w:snapToGrid w:val="0"/></w:rPr></w:pPr><w:r><w:t>外す</w:t></w:r></w:p><w:p><w:pPr><w:rPr><w:snapToGrid w:val="0"/></w:rPr></w:pPr><w:r><w:t>字だけ</w:t></w:r></w:p><w:sectPr><w:docGrid w:type="lines" w:linePitch="360"/></w:sectPr></w:body></w:document>"#;
         let (d, _) = crate::read::parse_document_xml(xml);
-        let ps: Vec<&kumihan::Paragraph> = d.paragraphs().collect();
+        let ps: Vec<&typeset::Paragraph> = d.paragraphs().collect();
         assert!(ps[0].no_grid == Some(true), "段落の snapToGrid=0 が読めていない");
         assert!(ps[1].no_grid != Some(true), "run の snapToGrid を段落の物と取り違えた");
         assert!((d.page.unwrap().line_pitch_pt - 18.0).abs() < 0.01, "文書の用紙に行送りが無い");
@@ -322,19 +322,19 @@ mod round {
 <w:num w:numId="9"><w:abstractNumId w:val="5"/></w:num>
 </w:numbering>"#;
         let hyou = crate::read::num_markers(num);
-        assert_eq!(hyou.get(&(7, 0)), Some(&("○".to_string(), false, crate::read::MarkLook::default(), kumihan::ListNumFmt::Decimal)), "行頭文字が引けない");
-        assert_eq!(hyou.get(&(9, 0)), Some(&("(%1)".to_string(), true, crate::read::MarkLook::default(), kumihan::ListNumFmt::Decimal)), "番号の印が引けない");
+        assert_eq!(hyou.get(&(7, 0)), Some(&("○".to_string(), false, crate::read::MarkLook::default(), typeset::ListNumFmt::Decimal)), "行頭文字が引けない");
+        assert_eq!(hyou.get(&(9, 0)), Some(&("(%1)".to_string(), true, crate::read::MarkLook::default(), typeset::ListNumFmt::Decimal)), "番号の印が引けない");
         assert!(!hyou.contains_key(&(8, 0)), "無い numId に印が出た");
         // 印の `%1` は、その段の番号に置き替わります
-        let mut p = kumihan::Paragraph { list: kumihan::ListKind::Number, ..Default::default() };
+        let mut p = typeset::Paragraph { list: typeset::ListKind::Number, ..Default::default() };
         p.list_text = Some("(%1)".into());
         assert_eq!(p.marker(2).as_deref(), Some("(3)"), "番号が入らない");
-        p.list = kumihan::ListKind::Bullet;
+        p.list = typeset::ListKind::Bullet;
         p.list_text = Some("○".into());
         assert_eq!(p.marker(0).as_deref(), Some("○"), "印がそのまま出ない");
     }
     use super::*;
-    use kumihan::{Block, Cellbox, Document, Paragraph, Run, Table};
+    use typeset::{Block, Cellbox, Document, Paragraph, Run, Table};
 
     fn para(s: &str) -> Paragraph {
         Paragraph { toc: false, list_off: false, style_id: None, raw_adoc: None, list_text: None, list_id: None, list_no_tab: false, list_color: None, list_size_pt: None, list_gap_pt: 0.0, list_font: None, list_bold: false, outline_num: false, list_fmt: None, no_grid: None, auto_space_de: None, auto_space_dn: None, flags: Default::default(), keep_lines: None, contextual_spacing: None, mark: None, list_level: None, ind_itta: false, tabs_itta: false, border_itta: false, auto_before: None, auto_after: None, before_itta: false, after_itta: false, tate: false, nested: None, space_before_pt: 0.0, space_after_pt: 0.0,  align: Default::default(), style: Default::default(), comments: Vec::new(), bookmarks: Vec::new(), fields: Vec::new(), rev: Default::default(), dropcap: false, dropcap_odf: None, anchor_offs: Default::default(), anchors: Vec::new(), sect: None,
@@ -505,9 +505,9 @@ mod round {
         let mut head = cell("会社概要");
         head.col_span = 2;
         let mut vstart = cell("所在地");
-        vstart.v_merge = kumihan::VMerge::Start;
+        vstart.v_merge = typeset::VMerge::Start;
         let mut vcont = Cellbox::default();
-        vcont.v_merge = kumihan::VMerge::Continue;
+        vcont.v_merge = typeset::VMerge::Continue;
         let d = Document { macro_parts: Vec::new(), hidden_sections: Default::default(), odf_compat: None, odf_source: false, odf_fonts: Vec::new(), outline_num: Vec::new(), odf_draw_defs: Vec::new(), font_east_stated: false, lang_asian: None, lang_default: Default::default(), odf_default: Default::default(), ind_default: Default::default(), align: None, no_html_auto_space: false, kern: None, page_start: None, wrap_trail_spaces: false, kinsoku_rules: Default::default(), balance_sbcs: false, font_latin: None, color: None, size_pt: None, theme_colors: Vec::new(), theme_line_pt: Vec::new(), space_after_pt: None, line_spacing: None, note_ids_taken: Vec::new(), template: None, attrs: Vec::new(), styles: Vec::new(), styles_new: Vec::new(),  footnote_fmt: Default::default(), endnote_fmt: Default::default(), font: None, page: None, sect_raw: None, footnotes: Vec::new(), header: Default::default(), footer: Default::default(), page_color: None, watermark: None, ink: Vec::new(), shapes: Vec::new(), track_author: None, hyphenate: false, compress_punct: false, sect_hf: Default::default(), title_pg: false, first_header: None, first_footer: None, even_odd: false, even_header: None, even_footer: None, protection: None, props: Default::default(), vertical: false, tracked_changes: false, blocks: vec![
             Block::Table(Table { col_mm: vec![], rows: vec![
                 vec![head],
@@ -521,11 +521,11 @@ mod round {
         assert!(rep.is_lossless(), "未対応: {:?}", rep.unsupported);
         let t: Vec<&Table> = back.tables().collect();
         assert_eq!(t[0].rows[0][0].col_span, 2, "gridSpan が往復しない");
-        assert_eq!(t[0].rows[1][0].v_merge, kumihan::VMerge::Start,
+        assert_eq!(t[0].rows[1][0].v_merge, typeset::VMerge::Start,
             "vMerge の始まりが往復しない");
-        assert_eq!(t[0].rows[2][0].v_merge, kumihan::VMerge::Continue,
+        assert_eq!(t[0].rows[2][0].v_merge, typeset::VMerge::Continue,
             "vMerge の続きが往復しない");
-        assert_eq!(t[0].rows[1][1].v_merge, kumihan::VMerge::None,
+        assert_eq!(t[0].rows[1][1].v_merge, typeset::VMerge::None,
             "結合していないセルに結合が付いた");
     }
 
@@ -559,7 +559,7 @@ mod round {
 
 #[cfg(test)]
 mod font_tests {
-    use kumihan::{Block, Document, Paragraph, Run};
+    use typeset::{Block, Document, Paragraph, Run};
 
     #[test]
     fn font_name_round_trips() {
@@ -606,7 +606,7 @@ mod font_tests {
 
 #[cfg(test)]
 mod fmt_tests {
-    use kumihan::{Align, Block, CharFormat, Document, Paragraph, Run};
+    use typeset::{Align, Block, CharFormat, Document, Paragraph, Run};
 
     fn run(text: &str, fmt: CharFormat) -> Run {
         Run { text: text.into(), size_pt: Some(10.5), font: None, fmt }
@@ -654,10 +654,10 @@ mod fmt_tests {
     #[test]
     fn the_list_id_round_trips() {
         let mut a = Paragraph { runs: vec![run("一", CharFormat::default())], ..Default::default() };
-        a.list = kumihan::ListKind::Number;
+        a.list = typeset::ListKind::Number;
         let b = Paragraph { runs: vec![run("説明", CharFormat::default())], ..Default::default() };
         let mut c = Paragraph { runs: vec![run("二", CharFormat::default())], ..Default::default() };
-        c.list = kumihan::ListKind::Number;
+        c.list = typeset::ListKind::Number;
         let doc = Document { blocks: vec![Block::Para(a), Block::Para(b), Block::Para(c)], ..Default::default() };
         let back = roundtrip(&doc);
         let ps: Vec<&Paragraph> = back.paragraphs().collect();
@@ -672,7 +672,7 @@ mod fmt_tests {
         // 「言った」印も立ちます(2026-09-01)
         let f = CharFormat {
             bold: true, italic: true, underline: true,
-            itta: kumihan::Itta { bold: true, italic: true, underline: true, strike: false, color: false, whole: false, asian: false },
+            itta: typeset::Itta { bold: true, italic: true, underline: true, strike: false, color: false, whole: false, asian: false },
             ..Default::default()
         };
         let d = Document { macro_parts: Vec::new(), hidden_sections: Default::default(), odf_compat: None, odf_source: false, odf_fonts: Vec::new(), outline_num: Vec::new(), odf_draw_defs: Vec::new(), font_east_stated: false, lang_asian: None, lang_default: Default::default(), odf_default: Default::default(), ind_default: Default::default(), align: None, shapes: Vec::new(), no_html_auto_space: false, kern: None, page_start: None, wrap_trail_spaces: false, kinsoku_rules: Default::default(), balance_sbcs: false, font_latin: None, color: None, size_pt: None, theme_colors: Vec::new(), theme_line_pt: Vec::new(), space_after_pt: None, line_spacing: None, note_ids_taken: Vec::new(), template: None, attrs: Vec::new(), styles: Vec::new(), styles_new: Vec::new(),  footnote_fmt: Default::default(), endnote_fmt: Default::default(), footnotes: Vec::new(),
@@ -691,7 +691,7 @@ mod fmt_tests {
     fn strikethrough_and_font_color_round_trip() {
         let f = CharFormat {
             strike: true, color: Some("FF0000".into()),
-            itta: kumihan::Itta { strike: true, color: true, ..Default::default() },
+            itta: typeset::Itta { strike: true, color: true, ..Default::default() },
             ..Default::default()
         };
         let d = Document { macro_parts: Vec::new(), hidden_sections: Default::default(), odf_compat: None, odf_source: false, odf_fonts: Vec::new(), outline_num: Vec::new(), odf_draw_defs: Vec::new(), font_east_stated: false, lang_asian: None, lang_default: Default::default(), odf_default: Default::default(), ind_default: Default::default(), align: None, shapes: Vec::new(), no_html_auto_space: false, kern: None, page_start: None, wrap_trail_spaces: false, kinsoku_rules: Default::default(), balance_sbcs: false, font_latin: None, color: None, size_pt: None, theme_colors: Vec::new(), theme_line_pt: Vec::new(), space_after_pt: None, line_spacing: None, note_ids_taken: Vec::new(), template: None, attrs: Vec::new(), styles: Vec::new(), styles_new: Vec::new(),  footnote_fmt: Default::default(), endnote_fmt: Default::default(), footnotes: Vec::new(),
@@ -758,7 +758,7 @@ mod fmt_tests {
 
 #[cfg(test)]
 mod para_tests {
-    use kumihan::{Align, Block, Document, ListKind, Paragraph, Run};
+    use typeset::{Align, Block, Document, ListKind, Paragraph, Run};
 
     fn para(list: ListKind, indent: u8, spacing: f32) -> Paragraph {
         Paragraph { toc: false, list_off: false, style_id: None, raw_adoc: None, list_text: None, list_id: None, list_no_tab: false, list_color: None, list_size_pt: None, list_gap_pt: 0.0, list_font: None, list_bold: false, outline_num: false, list_fmt: None, no_grid: None, auto_space_de: None, auto_space_dn: None, flags: Default::default(), keep_lines: None, contextual_spacing: None, mark: None, list_level: None, ind_itta: false, tabs_itta: false, border_itta: false, auto_before: None, auto_after: None, before_itta: false, after_itta: false, tate: false, nested: None, line_pt: None, line_itta: false, first_line_chars: None, align_itta: false, tab_stops: Vec::new(), space_before_pt: 0.0, space_after_pt: 0.0,  style: Default::default(), comments: Vec::new(), bookmarks: Vec::new(), fields: Vec::new(), rev: Default::default(), dropcap: false, dropcap_odf: None, anchor_offs: Default::default(), sect: None,
@@ -1073,7 +1073,7 @@ mod para_tests {
     /// `extract_shapes` が名前とページ番号ごと読むので、二重になります
     #[test]
     fn our_own_shapes_are_not_read_as_foreign() {
-        let sp = kumihan::DocShape {
+        let sp = typeset::DocShape {
             page: 1, x_mm: 20.0, y_mm: 30.0, w_mm: 40.0, h_mm: 25.0,
             look: book::SheetShape { kind: "rect".into(), ..Default::default() },
             z: 0,
@@ -1101,7 +1101,7 @@ mod para_tests {
             <w:tc><w:p><w:r><w:t>値</w:t></w:r></w:p></w:tc></w:tr>
             </w:tbl></w:body></w:document>"#;
         let (doc, _) = crate::parse_document_xml(xml);
-        let kumihan::Block::Table(t) = &doc.blocks[0] else { panic!("表でない") };
+        let typeset::Block::Table(t) = &doc.blocks[0] else { panic!("表でない") };
         let b = t.borders;
         assert!(b.bottom && b.inside_h, "書いてある辺が落ちた");
         assert!(!b.top && !b.left && !b.right && !b.inside_v,
@@ -1117,8 +1117,8 @@ mod para_tests {
             <w:tr><w:tc><w:p><w:r><w:t>あ</w:t></w:r></w:p></w:tc></w:tr>
             </w:tbl></w:body></w:document>"#;
         let (doc, _) = crate::parse_document_xml(xml);
-        let kumihan::Block::Table(t) = &doc.blocks[0] else { panic!("表でない") };
-        assert_eq!(t.borders, kumihan::TableBorders::nashi(), "四方に引いている");
+        let typeset::Block::Table(t) = &doc.blocks[0] else { panic!("表でない") };
+        assert_eq!(t.borders, typeset::TableBorders::nashi(), "四方に引いている");
         assert!(t.style_borders_unset, "スタイルから補う印が付いていない");
     }
 
@@ -1173,7 +1173,7 @@ mod para_tests {
 
 #[cfg(test)]
 mod break_round {
-    use kumihan::{Block, Document, Paragraph, Run};
+    use typeset::{Block, Document, Paragraph, Run};
 
     #[test]
     fn the_page_break_spec_round_trips() {
@@ -1298,7 +1298,7 @@ mod row_height_tests {
 }
 
 mod preserve_tests {
-    use kumihan::Document;
+    use typeset::Document;
     use std::io::{Cursor, Read, Write};
 
     /// スタイルと画像もどきの部品を持つ docx を作る
@@ -1476,7 +1476,7 @@ mod anchor_tests {
             </w:p></w:tc></w:tr></w:tbl>
         </w:body></w:document>"#;
         let (doc, _) = crate::parse_document_xml(xml);
-        let t: Vec<&kumihan::Table> = doc.tables().collect();
+        let t: Vec<&typeset::Table> = doc.tables().collect();
         let cell_para = &t[0].rows[0][0].paragraphs[0];
         assert_eq!(cell_para.anchors.len(), 1,
             "表のセルの中で数式を控えていない: {:?}", cell_para.anchors);
@@ -1578,7 +1578,7 @@ mod anchor_tests {
 
 #[cfg(test)]
 mod vertalign_tests {
-    use kumihan::{Align, Block, CharFormat, Document, Paragraph, Run};
+    use typeset::{Align, Block, CharFormat, Document, Paragraph, Run};
 
     fn doc_with(fmt: CharFormat) -> Document {
         Document { macro_parts: Vec::new(), hidden_sections: Default::default(), odf_compat: None, odf_source: false, odf_fonts: Vec::new(), outline_num: Vec::new(), odf_draw_defs: Vec::new(), font_east_stated: false, lang_asian: None, lang_default: Default::default(), odf_default: Default::default(), ind_default: Default::default(), align: None, shapes: Vec::new(), no_html_auto_space: false, kern: None, page_start: None, wrap_trail_spaces: false, kinsoku_rules: Default::default(), balance_sbcs: false, font_latin: None, color: None, size_pt: None, theme_colors: Vec::new(), theme_line_pt: Vec::new(), space_after_pt: None, line_spacing: None, note_ids_taken: Vec::new(), template: None, attrs: Vec::new(), styles: Vec::new(), styles_new: Vec::new(),  footnote_fmt: Default::default(), endnote_fmt: Default::default(), footnotes: Vec::new(),
@@ -1689,7 +1689,7 @@ mod sect_tests {
 <w:p><w:r><w:t>後</w:t></w:r></w:p>
 <w:sectPr>{last}<w:pgSz w:w="11906" w:h="16838"/></w:sectPr>
 </w:body></w:document>"#);
-        let read_list = |mid: &str, last: &str| -> kumihan::SectionBreak {
+        let read_list = |mid: &str, last: &str| -> typeset::SectionBreak {
             let (d, _) = parse_document_xml(&xml(mid, last));
             let p = d.paragraphs().next().unwrap();
             p.sect.clone().unwrap()
@@ -1754,15 +1754,15 @@ mod sect_tests {
         // 模型で「2つ目の節は続き」と作り、docx に書いて読み直す。
         // 書く側は continuous を2つ目の節の sectPr(=文書末)に付け、
         // 読む側はそれを1つ目の区切りに写す
-        use kumihan::{Block, Document, Paragraph, Run};
+        use typeset::{Block, Document, Paragraph, Run};
         let para = |s: &str| Paragraph {
             line_spacing: 1.0,
             runs: vec![Run { text: s.into(), size_pt: Some(10.5), font: None, fmt: Default::default() }],
             ..Default::default()
         };
-        let page = kumihan::PageSetup::default();
+        let page = typeset::PageSetup::default();
         let mut first = para("1節");
-        first.sect = Some(kumihan::SectionBreak {
+        first.sect = Some(typeset::SectionBreak {
             raw: crate::sect_xml(&page), page, continuous: true,
         });
         let d = Document {
@@ -1877,7 +1877,7 @@ mod sect_tests {
 #[cfg(test)]
 mod shade_tests {
     use super::*;
-    use kumihan::{Block, Document, Paragraph, Run};
+    use typeset::{Block, Document, Paragraph, Run};
 
     #[test]
     fn paragraph_shading_and_border_round_trip() {
@@ -1905,7 +1905,7 @@ mod shade_tests {
 #[cfg(test)]
 mod bookmark_model_tests {
     use super::*;
-    use kumihan::{Block, Document};
+    use typeset::{Block, Document};
 
     #[test]
     fn bookmark_names_round_trip() {
@@ -1929,7 +1929,7 @@ mod bookmark_model_tests {
 #[cfg(test)]
 mod ref_field_round_tests {
     use super::*;
-    use kumihan::{Document, RefField};
+    use typeset::{Document, RefField};
 
     #[test]
     fn cross_references_round_trip() {
@@ -1990,7 +1990,7 @@ mod merge_field_tests {
         <w:fldSimple w:instr=" MERGEFIELD &quot;住 所&quot; "><w:r><w:t>«住 所»</w:t></w:r></w:fldSimple>
     </w:p></w:body></w:document>"#;
 
-    fn merges(doc: &kumihan::Document) -> Vec<(String, String)> {
+    fn merges(doc: &typeset::Document) -> Vec<(String, String)> {
         doc.paragraphs()
             .flat_map(|p| p.runs.iter())
             .filter_map(|r| r.fmt.merge.clone().map(|m| (m, r.text.clone())))
@@ -2024,7 +2024,7 @@ mod merge_field_tests {
 #[cfg(test)]
 mod partial_fmt_tests {
     use super::*;
-    use kumihan::Document;
+    use typeset::Document;
 
     #[test]
     fn partial_formatting_round_trips() {
@@ -2056,7 +2056,7 @@ mod partial_fmt_tests {
 #[cfg(test)]
 mod vertical_round_tests {
     use super::*;
-    use kumihan::Document;
+    use typeset::Document;
 
     #[test]
     fn the_vertical_writing_flag_round_trips_and_clears() {
@@ -2077,7 +2077,7 @@ mod vertical_round_tests {
 #[cfg(test)]
 mod sdt_round_tests {
     use super::*;
-    use kumihan::{Document, Sdt, SdtKind};
+    use typeset::{Document, Sdt, SdtKind};
 
     #[test]
     fn form_fields_round_trip() {
@@ -2174,7 +2174,7 @@ mod sdt_round_tests {
 #[cfg(test)]
 mod ruby_round_tests {
     use super::*;
-    use kumihan::Document;
+    use typeset::Document;
 
     #[test]
     fn ruby_round_trips() {
@@ -2206,7 +2206,7 @@ mod ruby_round_tests {
 #[cfg(test)]
 mod props_round_tests {
     use super::*;
-    use kumihan::Document;
+    use typeset::Document;
 
     #[test]
     fn document_properties_round_trip_and_clear_when_emptied() {
@@ -2232,7 +2232,7 @@ mod props_round_tests {
 #[cfg(test)]
 mod protection_round_tests {
     use super::*;
-    use kumihan::Document;
+    use typeset::Document;
 
     #[test]
     fn document_protection_round_trips_and_clears_when_removed() {
@@ -2253,7 +2253,7 @@ mod protection_round_tests {
 #[cfg(test)]
 mod hyphenate_round_tests {
     use super::*;
-    use kumihan::Document;
+    use typeset::Document;
 
     #[test]
     fn the_hyphenation_flag_round_trips() {
@@ -2277,7 +2277,7 @@ mod hyphenate_round_tests {
 #[cfg(test)]
 mod dropcap_round_tests {
     use super::*;
-    use kumihan::{Block, Document};
+    use typeset::{Block, Document};
 
     #[test]
     fn drop_caps_round_trip() {
@@ -2309,7 +2309,7 @@ mod dropcap_round_tests {
 #[cfg(test)]
 mod track_write_tests {
     use super::*;
-    use kumihan::{Document, RevKind, Revision};
+    use typeset::{Document, RevKind, Revision};
 
     /// The changes the app records (an insertion and a deletion by one author)
     /// are written as `w:ins` and `w:del` with the author and the date, and
@@ -2319,7 +2319,7 @@ mod track_write_tests {
         let mut d = Document::plain("防火ドアの仕様");
         let ins = Revision::new(RevKind::Ins, "検査", Some("2026-10-31T01:02:03Z".into()), 0);
         let del = Revision::new(RevKind::Del, "検査", Some("2026-10-31T01:02:03Z".into()), 0);
-        if let kumihan::Block::Para(p) = &mut d.blocks[0] {
+        if let typeset::Block::Para(p) = &mut d.blocks[0] {
             p.mark_inserted("防火".len(), "防火ドア".len(), &ins);
             let look = p.runs[0].clone();
             p.push_deleted("防火".len(), del, "戸", &look);
@@ -2331,7 +2331,7 @@ mod track_write_tests {
         // Read again: the text is the accepted view, and the changes are held
         let (back, _) = parse_document_xml(&out);
         assert_eq!(back.body_text(), "防火ドアの仕様");
-        let kumihan::Block::Para(p) = &back.blocks[0] else { panic!() };
+        let typeset::Block::Para(p) = &back.blocks[0] else { panic!() };
         assert_eq!(p.rev.deleted.len(), 1);
         assert_eq!(p.rev.deleted[0].text(), "戸");
         assert_eq!(p.rev.deleted[0].off, "防火".len());
@@ -2342,7 +2342,7 @@ mod track_write_tests {
 #[cfg(test)]
 mod ink_tests {
     use super::*;
-    use kumihan::{Block, Document, Stroke};
+    use typeset::{Block, Document, Stroke};
 
     #[test]
     fn pen_strokes_round_trip() {
@@ -2384,7 +2384,7 @@ mod ink_tests {
 #[cfg(test)]
 mod watermark_tests {
     use super::*;
-    use kumihan::Document;
+    use typeset::Document;
 
     #[test]
     fn the_watermark_round_trips_without_duplicating() {
@@ -2425,7 +2425,7 @@ mod watermark_tests {
 #[cfg(test)]
 mod comment_tests {
     use super::*;
-    use kumihan::{Block, Comment, Document};
+    use typeset::{Block, Comment, Document};
 
     #[test]
     fn paragraph_comments_round_trip() {
@@ -2569,7 +2569,7 @@ mod comment_tests {
 #[cfg(test)]
 mod page_color_tests {
     use super::*;
-    use kumihan::Document;
+    use typeset::Document;
 
     #[test]
     fn page_color_round_trips_with_its_setting() {
@@ -2651,7 +2651,7 @@ mod bookmark_tests {
 #[cfg(test)]
 mod list_level_tests {
     use super::*;
-    use kumihan::{Block, Document, ListKind};
+    use typeset::{Block, Document, ListKind};
 
     #[test]
     fn list_depth_round_trips() {
@@ -2689,7 +2689,7 @@ mod list_level_tests {
             <w:tc><w:p><w:r><w:t>値</w:t></w:r></w:p></w:tc></w:tr>
             </w:tbl></w:body></w:document>"#;
         let (doc, _) = parse_document_xml(xml);
-        let kumihan::Block::Table(t) = &doc.blocks[0] else { panic!("表でない") };
+        let typeset::Block::Table(t) = &doc.blocks[0] else { panic!("表でない") };
         let b = t.borders;
         assert!(b.bottom && b.inside_h, "書いてある辺が落ちた");
         assert!(!b.top && !b.left && !b.right && !b.inside_v,
@@ -2705,8 +2705,8 @@ mod list_level_tests {
             <w:tr><w:tc><w:p><w:r><w:t>あ</w:t></w:r></w:p></w:tc></w:tr>
             </w:tbl></w:body></w:document>"#;
         let (doc, _) = parse_document_xml(xml);
-        let kumihan::Block::Table(t) = &doc.blocks[0] else { panic!("表でない") };
-        assert_eq!(t.borders, kumihan::TableBorders::nashi(), "四方に引いている");
+        let typeset::Block::Table(t) = &doc.blocks[0] else { panic!("表でない") };
+        assert_eq!(t.borders, typeset::TableBorders::nashi(), "四方に引いている");
         assert!(t.style_borders_unset, "スタイルから補う印が付いていない");
     }
 
@@ -2764,7 +2764,7 @@ mod list_level_tests {
 #[cfg(test)]
 mod style_tests {
     use super::*;
-    use kumihan::{Block, Document, ParaStyle};
+    use typeset::{Block, Document, ParaStyle};
 
     #[test]
     fn headings_and_toc_lines_round_trip() {
@@ -2799,7 +2799,7 @@ mod style_tests {
 #[cfg(test)]
 mod hf_tests {
     use super::*;
-    use kumihan::{Align, Document, Paragraph, Run, PAGE_MARK};
+    use typeset::{Align, Document, Paragraph, Run, PAGE_MARK};
 
     fn para(s: &str) -> Paragraph {
         Paragraph { style: Default::default(), comments: Vec::new(), bookmarks: Vec::new(), fields: Vec::new(), rev: Default::default(), dropcap: false, dropcap_odf: None, anchor_offs: Default::default(), sect: None,
@@ -2822,9 +2822,9 @@ mod hf_tests {
         buf.set_position(0);
         let (back, rep) = read(buf).expect("読めない");
         assert!(rep.is_lossless(), "未対応: {:?}", rep.unsupported);
-        assert_eq!(kumihan::paras_text(&back.header.paragraphs), "社外秘",
+        assert_eq!(typeset::paras_text(&back.header.paragraphs), "社外秘",
             "ヘッダーが往復しない");
-        let ftxt = kumihan::paras_text(&back.footer.paragraphs);
+        let ftxt = typeset::paras_text(&back.footer.paragraphs);
         assert!(ftxt.contains(PAGE_MARK), "ページ番号の印が消えた: {ftxt:?}");
         assert_eq!(back.footer.paragraphs[0].align, Align::Center,
             "フッターの揃えが消えた");
@@ -2870,7 +2870,7 @@ mod hf_tests {
 
     #[test]
     fn the_page_count_field_round_trips() {
-        use kumihan::PAGES_MARK;
+        use typeset::PAGES_MARK;
         let mut d = Document::plain("本文");
         d.footer.paragraphs = vec![para(&format!("{PAGE_MARK} / {PAGES_MARK}"))];
         let mut buf = Cursor::new(Vec::new());
@@ -2878,7 +2878,7 @@ mod hf_tests {
         buf.set_position(0);
         let (back, rep) = read(buf).expect("読めない");
         assert!(rep.is_lossless(), "未対応: {:?}", rep.unsupported);
-        let t = kumihan::paras_text(&back.footer.paragraphs);
+        let t = typeset::paras_text(&back.footer.paragraphs);
         assert!(t.contains(PAGE_MARK) && t.contains(PAGES_MARK),
             "印が往復しない: {t:?}");
     }
@@ -2919,7 +2919,7 @@ mod hf_tests {
             d.blocks
                 .iter()
                 .map(|b| match b {
-                    kumihan::Block::Para(p) => p.images.len(),
+                    typeset::Block::Para(p) => p.images.len(),
                     _ => 0,
                 })
                 .sum()
@@ -2954,8 +2954,8 @@ mod hf_tests {
             r#"<w:hdr xmlns:w="x"><w:p><w:r><w:t>旧いヘッダー</w:t></w:r></w:p></w:hdr>"#.as_bytes());
         let (mut doc, _) = crate::read(Cursor::new(&src)).unwrap();
         assert_eq!(doc.header.part.as_deref(), Some("word/header1.xml"));
-        assert_eq!(kumihan::paras_text(&doc.header.paragraphs), "旧いヘッダー");
-        kumihan::set_paras_text(&mut doc.header.paragraphs, "新しいヘッダー");
+        assert_eq!(typeset::paras_text(&doc.header.paragraphs), "旧いヘッダー");
+        typeset::set_paras_text(&mut doc.header.paragraphs, "新しいヘッダー");
         let mut out = Vec::new();
         crate::write_with(&doc, Some(Cursor::new(&src)), Cursor::new(&mut out)).unwrap();
         let z = zip::ZipArchive::new(Cursor::new(&out)).unwrap();
@@ -2974,7 +2974,7 @@ mod hf_tests {
         z.by_name("word/_rels/document.xml.rels").unwrap().read_to_string(&mut rels).unwrap();
         assert!(!rels.contains("rIdJOhdr"), "原本の参照に重ねて足した: {rels}");
         let (back, _) = crate::read(Cursor::new(&out)).unwrap();
-        assert_eq!(kumihan::paras_text(&back.header.paragraphs), "新しいヘッダー",
+        assert_eq!(typeset::paras_text(&back.header.paragraphs), "新しいヘッダー",
             "読み直すと消えている");
     }
 
@@ -2986,7 +2986,7 @@ mod hf_tests {
         let (doc, rep) = crate::read(Cursor::new(&src)).unwrap();
         assert!(doc.header.paragraphs.is_empty(), "編集できない部品を編集の対象にした");
         // It is printed all the same: its table is kept for the layout
-        assert!(matches!(doc.header.blocks.first(), Some(kumihan::Block::Table(_))), "the header's table is not kept for printing");
+        assert!(matches!(doc.header.blocks.first(), Some(typeset::Block::Table(_))), "the header's table is not kept for printing");
         assert!(rep.unsupported.iter().any(|(n, _)| n.contains("ヘッダーの表")),
             "黙って隠した: {:?}", rep.unsupported);
         let mut out = Vec::new();
@@ -3008,7 +3008,7 @@ mod hf_tests {
         let (mut doc, _) = crate::read(Cursor::new(&src)).unwrap();
         assert!(!doc.header.paragraphs.is_empty(), "the header is not read");
         // The body changes, the header does not
-        if let Some(kumihan::Block::Para(p)) = doc.blocks.first_mut() {
+        if let Some(typeset::Block::Para(p)) = doc.blocks.first_mut() {
             p.runs = vec![Run { text: "山田 花子".into(), size_pt: None, font: None, fmt: Default::default() }];
         }
         let mut out = Vec::new();
@@ -3022,7 +3022,7 @@ mod hf_tests {
         let mut out = Vec::new();
         crate::write_with(&doc, Some(Cursor::new(&src)), Cursor::new(&mut out)).unwrap();
         let (back, _) = crate::read(Cursor::new(&out)).unwrap();
-        assert_eq!(kumihan::paras_text(&back.header.paragraphs), "部外秘");
+        assert_eq!(typeset::paras_text(&back.header.paragraphs), "部外秘");
     }
 
     /// **A relationship the original has is not added again**, however its
@@ -3076,14 +3076,14 @@ mod hf_tests {
         z.by_name("word/_rels/document.xml.rels").unwrap().read_to_string(&mut rels).unwrap();
         assert_eq!(rels.matches("rIdJOftr").count(), 1, "関係が二重: {rels}");
         let (back, _) = crate::read(Cursor::new(&second)).unwrap();
-        assert!(kumihan::paras_text(&back.footer.paragraphs).contains(PAGE_MARK));
+        assert!(typeset::paras_text(&back.footer.paragraphs).contains(PAGE_MARK));
     }
 }
 
 #[cfg(test)]
 mod image_insert_tests {
     use super::*;
-    use kumihan::{Block, Document, InlineImage, Paragraph, Run};
+    use typeset::{Block, Document, InlineImage, Paragraph, Run};
 
     fn png_bytes() -> Vec<u8> {
         // 中身は問わない(読み書きは実体を素通しする)。頭のPNG印だけ本物
@@ -3222,7 +3222,7 @@ mod image_insert_tests {
             r#"<w:fldSimple w:instr=" NUMPAGES "><w:r><w:t>9</w:t></w:r></w:fldSimple></w:p></w:txbxContent></wps:txbx></wps:wsp></a:graphicData></a:graphic></wp:anchor>"#,
         );
         let f = crate::foreign_shape(a).expect("not read");
-        assert_eq!(f.look.text, Some(format!("p. {} / {}", kumihan::PAGE_MARK, kumihan::PAGES_MARK)));
+        assert_eq!(f.look.text, Some(format!("p. {} / {}", typeset::PAGE_MARK, typeset::PAGES_MARK)));
     }
 
     /// A floating rectangle filled with a picture, alone in its anchor, is a
@@ -3504,7 +3504,7 @@ mod footnote_report_tests {
 #[cfg(test)]
 mod note_fmt_tests {
 
-    fn fmt(settings: &str) -> (kumihan::NoteNumFmt, kumihan::NoteNumFmt) {
+    fn fmt(settings: &str) -> (typeset::NoteNumFmt, typeset::NoteNumFmt) {
         use std::io::{Cursor, Write};
         let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
         let o: zip::write::FileOptions<'_, ()> = Default::default();
@@ -3528,8 +3528,8 @@ mod note_fmt_tests {
     #[test]
     fn silent_settings_make_endnotes_roman() {
         let (f, e) = fmt("");
-        assert_eq!(f, kumihan::NoteNumFmt::Decimal);
-        assert_eq!(e, kumihan::NoteNumFmt::LowerRoman, "文末脚注の既定が算用数字になっている");
+        assert_eq!(f, typeset::NoteNumFmt::Decimal);
+        assert_eq!(e, typeset::NoteNumFmt::LowerRoman, "文末脚注の既定が算用数字になっている");
     }
 
     /// 実物(both-notes.docx)がこの形で書いていた
@@ -3539,8 +3539,8 @@ mod note_fmt_tests {
             r#"<w:footnotePr><w:numFmt w:val="decimal"/></w:footnotePr>"#,
             r#"<w:endnotePr><w:numFmt w:val="lowerRoman"/></w:endnotePr>"#,
         ));
-        assert_eq!(f, kumihan::NoteNumFmt::Decimal);
-        assert_eq!(e, kumihan::NoteNumFmt::LowerRoman);
+        assert_eq!(f, typeset::NoteNumFmt::Decimal);
+        assert_eq!(e, typeset::NoteNumFmt::LowerRoman);
     }
 
     /// **札の中の numFmt だけを見る。** 文書には他にも numFmt があるので、
@@ -3551,8 +3551,8 @@ mod note_fmt_tests {
             r#"<w:footnotePr><w:numFmt w:val="upperLetter"/></w:footnotePr>"#,
             r#"<w:endnotePr><w:numFmt w:val="decimal"/></w:endnotePr>"#,
         ));
-        assert_eq!(f, kumihan::NoteNumFmt::UpperLetter, "脚注が隣を拾った");
-        assert_eq!(e, kumihan::NoteNumFmt::Decimal, "文末脚注が隣を拾った");
+        assert_eq!(f, typeset::NoteNumFmt::UpperLetter, "脚注が隣を拾った");
+        assert_eq!(e, typeset::NoteNumFmt::Decimal, "文末脚注が隣を拾った");
     }
 }
 
@@ -3598,18 +3598,18 @@ mod add_note_tests {
     fn adding_a_footnote_to_a_document_without_notes_creates_the_parts() {
         let src = plain_docx();
         let (mut doc, _) = crate::read(Cursor::new(&src)).unwrap();
-        let body = kumihan::Paragraph {
-            runs: vec![kumihan::Run { text: "足した脚注の文章。".into(), size_pt: Some(9.0),
+        let body = typeset::Paragraph {
+            runs: vec![typeset::Run { text: "足した脚注の文章。".into(), size_pt: Some(9.0),
                                       font: None, fmt: Default::default() }],
             line_spacing: 1.0,
             ..Default::default()
         };
         let fr = doc.add_footnote(false, vec![body]);
         // 本文の末尾に印を置く
-        if let Some(kumihan::Block::Para(p)) = doc.blocks.last_mut() {
-            p.runs.push(kumihan::Run {
+        if let Some(typeset::Block::Para(p)) = doc.blocks.last_mut() {
+            p.runs.push(typeset::Run {
                 text: String::new(), size_pt: Some(10.5), font: None,
-                fmt: kumihan::CharFormat { footnote: Some(fr.clone()), ..Default::default() },
+                fmt: typeset::CharFormat { footnote: Some(fr.clone()), ..Default::default() },
             });
         }
         let mut out = Vec::new();
@@ -3667,8 +3667,8 @@ mod add_note_tests {
 
         let (mut doc, _) = crate::read(Cursor::new(&src)).unwrap();
         assert_eq!(doc.footnotes.len(), 1, "もとの注が読めていない");
-        let fr = doc.add_footnote(false, vec![kumihan::Paragraph {
-            runs: vec![kumihan::Run { text: "あとから足した".into(), size_pt: Some(9.0),
+        let fr = doc.add_footnote(false, vec![typeset::Paragraph {
+            runs: vec![typeset::Run { text: "あとから足した".into(), size_pt: Some(9.0),
                                       font: None, fmt: Default::default() }],
             line_spacing: 1.0,
             ..Default::default()
@@ -3707,7 +3707,7 @@ mod add_note_tests {
 #[cfg(test)]
 mod through_template {
     use super::*;
-    use kumihan::{Block, Document, Paragraph, ParaStyle, Run};
+    use typeset::{Block, Document, Paragraph, ParaStyle, Run};
 
     fn heading_doc() -> Document {
         let mut d = Document::plain("本文です");
@@ -3726,7 +3726,7 @@ mod through_template {
         d
     }
 
-    fn write_out(th: Option<&kumihan::theme::Theme>) -> Vec<u8> {
+    fn write_out(th: Option<&typeset::theme::Theme>) -> Vec<u8> {
         let mut out = Vec::new();
         crate::write_with_theme(&heading_doc(), None::<Cursor<Vec<u8>>>, th,
                                 Cursor::new(&mut out)).unwrap();
@@ -3743,7 +3743,7 @@ mod through_template {
 
     #[test]
     fn the_heading_look_goes_into_the_style_definition() {
-        let th = kumihan::theme::default_theme();
+        let th = typeset::theme::default_theme();
         let s = parts(&write_out(Some(&th)), "word/styles.xml").unwrap();
         // 既定のテンプレートの「見出し1」は 16pt の太字
         assert!(s.contains(r#"w:styleId="Heading1""#), "見出し1 が Heading1 にならない: {s}");
@@ -3755,7 +3755,7 @@ mod through_template {
 
     #[test]
     fn the_user_name_becomes_the_style_name() {
-        let th = kumihan::theme::default_theme();
+        let th = typeset::theme::default_theme();
         let s = parts(&write_out(Some(&th)), "word/styles.xml").unwrap();
         // 「註記」は本家 AsciiDoc の書き方。役割の固定名ではないので日本語のまま
         assert!(s.contains(r#"w:styleId="註記""#), "註記 が styleId にならない: {s}");
@@ -3764,7 +3764,7 @@ mod through_template {
 
     #[test]
     fn the_look_is_not_baked_into_the_body() {
-        let th = kumihan::theme::default_theme();
+        let th = typeset::theme::default_theme();
         let d = parts(&write_out(Some(&th)), "word/document.xml").unwrap();
         // 見出しは pStyle で名乗るだけ。大きさも太字も本文の側には出さない
         assert!(d.contains(r#"w:val="Heading1""#), "pStyle が無い: {d}");
@@ -3780,7 +3780,7 @@ mod through_template {
         // **言語を名乗ります。** 下で 10.5pt と ja-JP を直に見ているので、
         // 機械の設定まかせだと、言語を設定していない機械で落ちます
         // (2026-08-30 から、どれも無ければ en です)
-        kumihan::font::set_default_language("ja");
+        typeset::font::set_default_language("ja");
         let s = parts(&write_out(None), "word/styles.xml").unwrap();
         assert!(s.contains(r#"w:styleId="Heading1""#), "見出しが無い: {s}");
         assert!(s.contains("註記"), "同梱の既定のスタイルが入らない: {s}");
@@ -3798,7 +3798,7 @@ mod through_template {
     /// Word も OnlyOffice もテーマ参照で書いていて、そちらが正しい形でした。
     #[test]
     fn the_three_roles_have_their_own_fonts() {
-        kumihan::font::set_default_language("ja");
+        typeset::font::set_default_language("ja");
         let out = write_out(None);
         let s = parts(&out, "word/styles.xml").unwrap();
         let t = parts(&out, "word/theme/theme1.xml").expect("テーマの部品が無い");
@@ -3835,7 +3835,7 @@ mod through_template {
     /// Without the Mincho's Windows name in it, Word set the body in Yu Gothic.
     #[test]
     fn a_new_document_has_a_font_table_with_the_other_names() {
-        kumihan::font::set_default_language("ja");
+        typeset::font::set_default_language("ja");
         let out = write_out(None);
         let f = parts(&out, "word/fontTable.xml").expect("no font table");
         assert!(f.contains(r#"<w:altName w:val="BIZ UDP明朝 Medium"/>"#), "{f}");
@@ -3860,7 +3860,7 @@ mod through_template {
     /// the zip and the save failed (2026-10-12)
     #[test]
     fn a_template_replaces_the_original_styles_and_theme() {
-        kumihan::font::set_default_language("ja");
+        typeset::font::set_default_language("ja");
         let first = write_out(None);
         // Rename the styles part, as the Cabinet Office's document_4 has it
         let mut z = zip::ZipArchive::new(Cursor::new(first)).unwrap();
@@ -3881,7 +3881,7 @@ mod through_template {
         }
         let mut out = Vec::new();
         crate::write_with_theme(&heading_doc(), Some(Cursor::new(orig)),
-                                Some(&kumihan::theme::default_theme()),
+                                Some(&typeset::theme::default_theme()),
                                 Cursor::new(&mut out)).expect("the save failed");
         let names: Vec<String> = {
             let z = zip::ZipArchive::new(Cursor::new(out.clone())).unwrap();
@@ -3901,8 +3901,8 @@ mod through_template {
     /// back; a style's is inherited by a paragraph that does not say
     #[test]
     fn auto_space_is_read_inherited_and_written_back() {
-        let mut d = kumihan::Document::plain("2026年8月");
-        if let Some(kumihan::Block::Para(p)) = d.blocks.first_mut() {
+        let mut d = typeset::Document::plain("2026年8月");
+        if let Some(typeset::Block::Para(p)) = d.blocks.first_mut() {
             p.auto_space_de = Some(false);
             p.auto_space_dn = Some(false);
         }
@@ -3925,8 +3925,8 @@ mod through_template {
         // **言語を名乗ります。** 用紙は言語で変わります(2026-08-30 から
         // アメリカ英語はレター)。名乗らないと、言語を替える試験と並んだ
         // ときだけ落ちます
-        let _lock = kumihan::font::lang_lock();
-        kumihan::font::set_default_language("ja");
+        let _lock = typeset::font::lang_lock();
+        typeset::font::set_default_language("ja");
         let d = parts(&write_out(None), "word/document.xml").unwrap();
         assert!(d.contains(r#"<w:pgSz w:w="11906" w:h="16838"/>"#), "A4 が入らない: {d}");
         // 余白 20mm = 1134 twip。教師(Word の空)の 25.4mm ではなく、
@@ -3937,7 +3937,7 @@ mod through_template {
     /// 渡したテンプレートは、同梱の既定より強い
     #[test]
     fn a_given_template_wins_over_the_bundled_one() {
-        let mut th = kumihan::theme::default_theme();
+        let mut th = typeset::theme::default_theme();
         th.font = Some("ＭＳ 明朝".into());
         let s = parts(&write_out(Some(&th)), "word/styles.xml").unwrap();
         assert!(s.contains("ＭＳ 明朝"), "渡した書体が入らない: {s}");
@@ -4015,9 +4015,9 @@ mod default_font_tests {
         );
         let (mut doc, _) = crate::read(Cursor::new(&docx_with_body(styles, &body))).unwrap();
         // 2026-11-04 is a Wednesday
-        let now = kumihan::FieldTime { year: 2026, month: 11, day: 4, hour: 9, minute: 0, second: 0, weekday: 3 };
+        let now = typeset::FieldTime { year: 2026, month: 11, day: 4, hour: 9, minute: 0, second: 0, weekday: 3 };
         doc.update_fields(&now);
-        let kumihan::Block::Para(p) = &doc.blocks[0] else { panic!() };
+        let typeset::Block::Para(p) = &doc.blocks[0] else { panic!() };
         let sp = p.field_spans();
         p.text_between(sp[0].from, sp[0].to)
     }
@@ -4206,7 +4206,7 @@ mod default_font_tests {
 mod own_style_look {
     use std::io::Cursor;
 
-    fn write_out(doc: &kumihan::Document) -> Vec<u8> {
+    fn write_out(doc: &typeset::Document) -> Vec<u8> {
         let mut buf = Cursor::new(Vec::new());
         crate::write(doc, &mut buf).expect("書けない");
         buf.into_inner()
@@ -4220,9 +4220,9 @@ mod own_style_look {
         s
     }
 
-    fn made(look: kumihan::StyleLook) -> String {
-        let mut d = kumihan::Document::default();
-        d.styles_new.push(kumihan::StyleInfo {
+    fn made(look: typeset::StyleLook) -> String {
+        let mut d = typeset::Document::default();
+        d.styles_new.push(typeset::StyleInfo {
             id: "注記".into(),
             name: "注記".into(),
             kind: "paragraph".into(),
@@ -4240,7 +4240,7 @@ mod own_style_look {
 
     #[test]
     fn a_style_carries_its_look() {
-        let s = made(kumihan::StyleLook {
+        let s = made(typeset::StyleLook {
             bold: Some(true),
             color: Some("9C2B2B".into()),
             size_pt: Some(9.0),
@@ -4258,10 +4258,10 @@ mod own_style_look {
     /// から受け継ぐという意味です。`false` は「わざわざ切る」で別の意味です。
     #[test]
     fn saying_nothing_is_not_the_same_as_saying_off() {
-        let quiet = body_of(&made(kumihan::StyleLook::default()));
+        let quiet = body_of(&made(typeset::StyleLook::default()));
         assert!(!quiet.contains("<w:rPr>"), "何も言っていないのに rPr が出た: {quiet}");
 
-        let off = body_of(&made(kumihan::StyleLook { bold: Some(false), ..Default::default() }));
+        let off = body_of(&made(typeset::StyleLook { bold: Some(false), ..Default::default() }));
         assert!(off.contains(r#"<w:b w:val="0"/>"#), "切ったことが書かれない: {off}");
     }
 }
@@ -4272,8 +4272,8 @@ mod own_style_look {
 /// ないと、開いて直して保存するたびに形が痩せます。
 #[test]
 fn shapes_survive_a_round_trip() {
-    let mut doc = kumihan::adoc::parse("= 題\n\n本文です。\n").expect("読めない");
-    doc.shapes = vec![kumihan::DocShape {
+    let mut doc = typeset::adoc::parse("= 題\n\n本文です。\n").expect("読めない");
+    doc.shapes = vec![typeset::DocShape {
         page: 0,
         x_mm: 25.0,
         y_mm: 80.0,
@@ -4294,7 +4294,7 @@ fn shapes_survive_a_round_trip() {
     }];
     // 保存の前に、そのページの段落へ結び付けます(paper がやる仕事です)。
     // ここでは1ページ目なので、1つ目の段落へ手で入れます
-    if let Some(kumihan::Block::Para(p)) = doc.blocks.first_mut() {
+    if let Some(typeset::Block::Para(p)) = doc.blocks.first_mut() {
         p.anchors.push(crate::shape_anchor_run(&doc.shapes[0].clone(), 9000));
     }
     let motto = doc.shapes[0].clone();
@@ -4326,7 +4326,7 @@ fn shapes_survive_a_round_trip() {
 #[cfg(test)]
 mod check_field_tests {
     use super::*;
-    use kumihan::{Document, Sdt, SdtKind};
+    use typeset::{Document, Sdt, SdtKind};
 
     fn doc_with(kind: SdtKind, text: &str) -> Document {
         let mut d = Document::plain(&format!("同意: {text}"));
@@ -4413,14 +4413,14 @@ mod track_date_tests {
             "<m:oMath><m:f><m:num>{}{}{}</m:num><m:den>{}</m:den></m:f></m:oMath>",
             m_r("a"), m_r("+"), m_r("b"), m_r("c")
         );
-        assert_eq!(kumihan::omml::to_latex(&x).as_deref(), Some("\\frac{a+b}{c}"));
+        assert_eq!(typeset::omml::to_latex(&x).as_deref(), Some("\\frac{a+b}{c}"));
 
         // 上付き a^2。1文字は中括弧で包まない
         let x = format!(
             "<m:oMath><m:sSup><m:e>{}</m:e><m:sup>{}</m:sup></m:sSup></m:oMath>",
             m_r("a"), m_r("2")
         );
-        assert_eq!(kumihan::omml::to_latex(&x).as_deref(), Some("a^2"));
+        assert_eq!(typeset::omml::to_latex(&x).as_deref(), Some("a^2"));
     }
 
     #[test]
@@ -4430,7 +4430,7 @@ mod track_date_tests {
             "<m:oMath><m:nary><m:naryPr><m:chr m:val=\"∑\"/></m:naryPr><m:sub>{}{}{}</m:sub><m:sup>{}</m:sup><m:e>{}</m:e></m:nary></m:oMath>",
             m_r("i"), m_r("="), m_r("1"), m_r("n"), m_r("i")
         );
-        assert_eq!(kumihan::omml::to_latex(&x).as_deref(), Some("\\sum_{i=1}^ni"));
+        assert_eq!(typeset::omml::to_latex(&x).as_deref(), Some("\\sum_{i=1}^ni"));
     }
 
     #[test]
@@ -4440,7 +4440,7 @@ mod track_date_tests {
             m_r("a"), m_r("b")
         );
         assert_eq!(
-            kumihan::omml::to_latex(&x).as_deref(),
+            typeset::omml::to_latex(&x).as_deref(),
             Some("\\left( \\frac{a}{b} \\right)")
         );
     }
@@ -4454,7 +4454,7 @@ mod track_date_tests {
             m_r("lim"), m_r("x"), m_r("→"), m_r("0"), m_r("f")
         );
         assert_eq!(
-            kumihan::omml::to_latex(&x).as_deref(),
+            typeset::omml::to_latex(&x).as_deref(),
             Some("\\lim_{x\\to 0} f")
         );
     }
@@ -4466,11 +4466,11 @@ mod track_date_tests {
             r#"<m:oMath><m:r><m:rPr><m:lit/><m:nor/></m:rPr><w:rPr><w:rFonts w:ascii="Cambria Math"/></w:rPr><m:t xml:space="preserve">面積</m:t></m:r>{}</m:oMath>"#,
             m_r("=")
         );
-        assert_eq!(kumihan::omml::to_latex(&x).as_deref(), Some("\\text{面積}="));
+        assert_eq!(typeset::omml::to_latex(&x).as_deref(), Some("\\text{面積}="));
 
         // 印が無い日本語も組めないので `\text{}` へ。続く分はまとめる
         let x = format!("<m:oMath>{}</m:oMath>", m_r("面積"));
-        assert_eq!(kumihan::omml::to_latex(&x).as_deref(), Some("\\text{面積}"));
+        assert_eq!(typeset::omml::to_latex(&x).as_deref(), Some("\\text{面積}"));
     }
 
     /// 読んだ docx の段落に、組める形(LaTeX)の数式が載る
@@ -4546,7 +4546,7 @@ mod bookmark_place_tests {
     }
 
     /// The `word/document.xml` a document is saved as
-    fn saved_xml(d: &kumihan::Document) -> String {
+    fn saved_xml(d: &typeset::Document) -> String {
         let mut buf = Cursor::new(Vec::new());
         crate::write(d, &mut buf).expect("write");
         let mut z = zip::ZipArchive::new(Cursor::new(buf.into_inner())).unwrap();
@@ -4556,7 +4556,7 @@ mod bookmark_place_tests {
     }
 
     /// Reads a body, saves it, reads the saved XML again
-    fn round(body: &str) -> (kumihan::Document, String, kumihan::Document) {
+    fn round(body: &str) -> (typeset::Document, String, typeset::Document) {
         let (d, _) = crate::read::parse_document_xml(&wrap(body));
         let xml = saved_xml(&d);
         let (d2, _) = crate::read::parse_document_xml(&xml);
@@ -4615,7 +4615,7 @@ mod bookmark_place_tests {
         (done, order)
     }
 
-    fn check(body: &str, want: &[(&str, &str)]) -> (kumihan::Document, String) {
+    fn check(body: &str, want: &[(&str, &str)]) -> (typeset::Document, String) {
         let (d, xml, d2) = round(body);
         let (before, order0) = coverage(&wrap(body));
         let (after, order1) = coverage(&xml);
@@ -4638,14 +4638,14 @@ mod bookmark_place_tests {
         let (d, _) = check(body, &[("mid", "cd")]);
         let p = d.paragraphs().next().unwrap();
         // The marks stand at bytes 2 and 4, inside the paragraph
-        let m: Vec<(bool, usize, kumihan::MarkPlace)> = p.bookmarks.iter().map(|m| (m.start, m.off, m.place)).collect();
-        assert_eq!(m, vec![(true, 2, kumihan::MarkPlace::In), (false, 4, kumihan::MarkPlace::In)]);
+        let m: Vec<(bool, usize, typeset::MarkPlace)> = p.bookmarks.iter().map(|m| (m.start, m.off, m.place)).collect();
+        assert_eq!(m, vec![(true, 2, typeset::MarkPlace::In), (false, 4, typeset::MarkPlace::In)]);
     }
 
     #[test]
     fn a_bookmark_inside_one_run_is_cut_out_of_it() {
         // The mark is in the middle of a run's text: it is made by the app, not by a file
-        let mut d = kumihan::Document::plain("abcdef");
+        let mut d = typeset::Document::plain("abcdef");
         assert!(d.add_bookmark_range("mid", 2, 4));
         let xml = saved_xml(&d);
         let (cov, _) = coverage(&xml);
@@ -4662,9 +4662,9 @@ mod bookmark_place_tests {
         assert!(xml.contains("</w:p><w:bookmarkEnd w:id=\"1\"/>"), "{xml}");
         // The start is before the first paragraph, and the end, which waited for
         // the block after it, is before the second
-        let ps: Vec<&kumihan::Paragraph> = d.paragraphs().collect();
-        assert_eq!((ps[0].bookmarks[0].start, ps[0].bookmarks[0].place), (true, kumihan::MarkPlace::Before));
-        assert_eq!((ps[1].bookmarks[0].start, ps[1].bookmarks[0].place), (false, kumihan::MarkPlace::Before));
+        let ps: Vec<&typeset::Paragraph> = d.paragraphs().collect();
+        assert_eq!((ps[0].bookmarks[0].start, ps[0].bookmarks[0].place), (true, typeset::MarkPlace::Before));
+        assert_eq!((ps[1].bookmarks[0].start, ps[1].bookmarks[0].place), (false, typeset::MarkPlace::Before));
     }
 
     #[test]
@@ -4713,8 +4713,8 @@ mod bookmark_place_tests {
         let (d, xml) = check(&body, &[("cellstart", "あ\nい\nう\nえ\n"), ("_GoBack", "")]);
         let t = d.tables().next().unwrap();
         assert_eq!(t.marks.len(), 3, "{:?}", t.marks);
-        assert!(t.marks.iter().any(|m| m.at == kumihan::TableAt::Cell(0, 2) && m.mark.name == "_GoBack"));
-        assert!(t.marks.iter().any(|m| m.at == kumihan::TableAt::Row(2) && !m.mark.start));
+        assert!(t.marks.iter().any(|m| m.at == typeset::TableAt::Cell(0, 2) && m.mark.name == "_GoBack"));
+        assert!(t.marks.iter().any(|m| m.at == typeset::TableAt::Row(2) && !m.mark.start));
         assert!(xml.contains("</w:tc><w:bookmarkStart"), "{xml}");
     }
 
@@ -4790,7 +4790,7 @@ mod bookmark_place_tests {
 #[cfg(test)]
 mod field_tests {
     use super::*;
-    use kumihan::{Block, FieldPart};
+    use typeset::{Block, FieldPart};
 
     const W: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main""#;
 
@@ -4799,7 +4799,7 @@ mod field_tests {
     }
 
     /// Read, write, read again; the XML that was written comes back too
-    fn round(body: &str) -> (kumihan::Document, String, kumihan::Document) {
+    fn round(body: &str) -> (typeset::Document, String, typeset::Document) {
         let (d, _) = parse_document_xml(&doc_of(body));
         let out = write_document_xml(&d);
         let (d2, _) = parse_document_xml(&out);
@@ -4922,7 +4922,7 @@ mod field_tests {
               <w:r><w:fldChar w:fldCharType="end"/></w:r></w:hyperlink></w:p>
             <w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>"#;
         let (d, out, d2) = round(body);
-        let paras: Vec<&kumihan::Paragraph> = d.paragraphs().collect();
+        let paras: Vec<&typeset::Paragraph> = d.paragraphs().collect();
         assert_eq!(paras.len(), 3);
         assert!(paras[0].toc && paras[1].toc && !paras[2].toc, "the paragraphs of the result are marked");
         assert_eq!(paras[0].fields.iter().filter(|m| m.part == FieldPart::Begin).count(), 2);
@@ -4985,7 +4985,7 @@ mod field_tests {
             <w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>"#;
         let (d, out, _) = round(body);
         let Block::Para(p) = &d.blocks[0] else { panic!() };
-        assert!(p.runs.iter().any(|r| r.text.contains(kumihan::PAGE_MARK)), "page is the page number");
+        assert!(p.runs.iter().any(|r| r.text.contains(typeset::PAGE_MARK)), "page is the page number");
         assert_eq!(instrs(&out), vec![" page ".to_string()]);
     }
 
@@ -5018,16 +5018,16 @@ mod field_tests {
 /// A page shape written as DrawingML keeps its kind (nothing is turned into a rectangle)
 #[cfg(test)]
 mod doc_shape_kind_tests {
-    fn sp(kind: &str, f: impl Fn(&mut book::SheetShape)) -> kumihan::DocShape {
+    fn sp(kind: &str, f: impl Fn(&mut book::SheetShape)) -> typeset::DocShape {
         let mut look = book::SheetShape { kind: kind.into(), fill: Some("99CCFF".into()), line: Some("0000FF".into()), ..Default::default() };
         f(&mut look);
-        kumihan::DocShape { page: 0, x_mm: 20.0, y_mm: 30.0, w_mm: 40.0, h_mm: 20.0, look, z: 0 }
+        typeset::DocShape { page: 0, x_mm: 20.0, y_mm: 30.0, w_mm: 40.0, h_mm: 20.0, look, z: 0 }
     }
 
     /// The shape as a docx holds it, read back by the reader
-    fn through_docx(d: &kumihan::DocShape) -> kumihan::DocShape {
-        let mut doc = kumihan::Document::plain("x");
-        if let Some(kumihan::Block::Para(p)) = doc.blocks.get_mut(0) {
+    fn through_docx(d: &typeset::DocShape) -> typeset::DocShape {
+        let mut doc = typeset::Document::plain("x");
+        if let Some(typeset::Block::Para(p)) = doc.blocks.get_mut(0) {
             p.anchors.push(crate::shape_anchor_run(d, 1));
         }
         let mut buf = std::io::Cursor::new(Vec::new());
@@ -5077,8 +5077,8 @@ mod doc_shape_kind_tests {
         assert!(crate::shape_anchor_xml(&d, 1).contains(r#"<a:path path="circle">"#));
         assert_eq!(through_docx(&d).look.fill_grad.and_then(|g| g.path).as_deref(), Some("circle"));
         // A mark of the odt reader is not written into a docx
-        let mut doc = kumihan::Document::plain("x");
-        if let Some(kumihan::Block::Para(p)) = doc.blocks.get_mut(0) {
+        let mut doc = typeset::Document::plain("x");
+        if let Some(typeset::Block::Para(p)) = doc.blocks.get_mut(0) {
             p.anchors.push(crate::shape_anchor_run(&d, 1).replace(r#"<a:path path="circle">"#, r#"<a:path path="circle" odf="radial">"#));
         }
         let mut buf = std::io::Cursor::new(Vec::new());
@@ -5157,11 +5157,11 @@ mod doc_shape_kind_tests {
 mod inline_picture_place_tests {
     #[test]
     fn a_picture_in_the_line_is_written_in_its_place_in_the_text() {
-        let mut doc = kumihan::Document::plain("one two");
+        let mut doc = typeset::Document::plain("one two");
         let pic = r#"<w:r><w:drawing><wp:inline><wp:extent cx="360000" cy="360000"/><wp:docPr id="1" name="p"/><a:graphic><a:graphicData><pic:pic><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="360000" cy="360000"/></a:xfrm></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"#;
-        if let Some(kumihan::Block::Para(p)) = doc.blocks.get_mut(0) {
+        if let Some(typeset::Block::Para(p)) = doc.blocks.get_mut(0) {
             p.anchors.push(pic.to_string());
-            p.images.push(kumihan::InlineImage { shape: None, bytes: std::sync::Arc::new(vec![1]), w_mm: 10.0, h_mm: 10.0, tex: None, src: None, off: 3, fill: None, parts: Vec::new(), valign: Default::default() });
+            p.images.push(typeset::InlineImage { shape: None, bytes: std::sync::Arc::new(vec![1]), w_mm: 10.0, h_mm: 10.0, tex: None, src: None, off: 3, fill: None, parts: Vec::new(), valign: Default::default() });
         }
         let mut buf = std::io::Cursor::new(Vec::new());
         crate::write(&doc, &mut buf).expect("write");
@@ -5214,8 +5214,8 @@ mod even_odd_headers {
     fn the_even_header_is_read_when_the_setting_is_on() {
         let (d, _) = crate::read(Cursor::new(docx("<w:evenAndOddHeaders/>"))).expect("docx");
         assert!(d.even_odd);
-        assert_eq!(kumihan::paras_text(&d.header.paragraphs), "odd head");
-        assert_eq!(kumihan::paras_text(&d.even_header.as_ref().expect("even header").paragraphs), "even head");
+        assert_eq!(typeset::paras_text(&d.header.paragraphs), "odd head");
+        assert_eq!(typeset::paras_text(&d.even_header.as_ref().expect("even header").paragraphs), "even head");
         // The footer names no even part: the pages show a blank one (17.10.2)
         assert!(d.even_footer.is_none());
     }
@@ -5231,13 +5231,13 @@ mod even_odd_headers {
     #[test]
     fn an_edited_even_header_goes_back_to_its_own_part() {
         let (mut d, _) = crate::read(Cursor::new(docx("<w:evenAndOddHeaders/>"))).expect("docx");
-        kumihan::set_paras_text(&mut d.even_header.as_mut().expect("even").paragraphs, "even changed");
+        typeset::set_paras_text(&mut d.even_header.as_mut().expect("even").paragraphs, "even changed");
         let mut out = Cursor::new(Vec::new());
         crate::write_with(&d, Some(Cursor::new(docx("<w:evenAndOddHeaders/>"))), &mut out).expect("written");
         let (back, _) = crate::read(Cursor::new(out.into_inner())).expect("reread");
         assert!(back.even_odd);
-        assert_eq!(kumihan::paras_text(&back.even_header.as_ref().expect("even").paragraphs), "even changed");
-        assert_eq!(kumihan::paras_text(&back.header.paragraphs), "odd head");
+        assert_eq!(typeset::paras_text(&back.even_header.as_ref().expect("even").paragraphs), "even changed");
+        assert_eq!(typeset::paras_text(&back.header.paragraphs), "odd head");
     }
 
     /// A picture whose format cannot be told is kept as a part Word cannot open: the report says
@@ -5245,10 +5245,10 @@ mod even_odd_headers {
     #[test]
     fn a_picture_of_an_unknown_format_is_reported_when_the_docx_is_written() {
         let pic = |bytes: Vec<u8>| {
-            let mut p = kumihan::Paragraph { line_spacing: 1.0, ..Default::default() };
-            p.images_new.push(kumihan::InlineImage { shape: None, bytes: std::sync::Arc::new(bytes), w_mm: 10.0, h_mm: 10.0,
+            let mut p = typeset::Paragraph { line_spacing: 1.0, ..Default::default() };
+            p.images_new.push(typeset::InlineImage { shape: None, bytes: std::sync::Arc::new(bytes), w_mm: 10.0, h_mm: 10.0,
                 tex: None, src: None, off: 0, fill: None, parts: Vec::new(), valign: Default::default() });
-            kumihan::Document { blocks: vec![kumihan::Block::Para(p)], ..Default::default() }
+            typeset::Document { blocks: vec![typeset::Block::Para(p)], ..Default::default() }
         };
         let mut buf = Cursor::new(Vec::new());
         let rep = crate::write_with_report(&pic(vec![1, 2, 3]), None::<Cursor<Vec<u8>>>, None, &mut buf).expect("write");
@@ -5258,11 +5258,11 @@ mod even_odd_headers {
         assert!(rep.notes.is_empty(), "{:?}", rep.notes);
     }
 
-    fn plain_para(text: &str) -> kumihan::Paragraph {
-        kumihan::Paragraph { line_spacing: 1.0, runs: vec![kumihan::Run { text: text.to_string(), size_pt: None, font: None, fmt: kumihan::CharFormat::default() }], ..Default::default() }
+    fn plain_para(text: &str) -> typeset::Paragraph {
+        typeset::Paragraph { line_spacing: 1.0, runs: vec![typeset::Run { text: text.to_string(), size_pt: None, font: None, fmt: typeset::CharFormat::default() }], ..Default::default() }
     }
 
-    fn written_parts(doc: &kumihan::Document) -> (crate::WriteReport, std::collections::BTreeMap<String, String>, kumihan::Document) {
+    fn written_parts(doc: &typeset::Document) -> (crate::WriteReport, std::collections::BTreeMap<String, String>, typeset::Document) {
         use std::io::Read;
         let mut buf = Cursor::new(Vec::new());
         let wrote = crate::write_with_report(doc, None::<Cursor<Vec<u8>>>, None, &mut buf).expect("written");
@@ -5287,25 +5287,25 @@ mod even_odd_headers {
     /// or end a line, and the compatibility flags
     #[test]
     fn the_settings_of_the_model_are_written_for_a_docx_made_new() {
-        let doc = kumihan::Document {
-            blocks: vec![kumihan::Block::Para(plain_para("本文"))],
-            footnote_fmt: kumihan::NoteNumFmt::UpperRoman,
-            endnote_fmt: kumihan::NoteNumFmt::Decimal,
+        let doc = typeset::Document {
+            blocks: vec![typeset::Block::Para(plain_para("本文"))],
+            footnote_fmt: typeset::NoteNumFmt::UpperRoman,
+            endnote_fmt: typeset::NoteNumFmt::Decimal,
             footnotes: vec![
-                kumihan::Footnote { id: "1".into(), endnote: false, ..Default::default() },
-                kumihan::Footnote { id: "2".into(), endnote: true, ..Default::default() },
+                typeset::Footnote { id: "1".into(), endnote: false, ..Default::default() },
+                typeset::Footnote { id: "2".into(), endnote: true, ..Default::default() },
             ],
             compress_punct: true,
             balance_sbcs: true,
             wrap_trail_spaces: true,
             no_html_auto_space: true,
-            kinsoku_rules: kumihan::KinsokuRules { strict: true, no_start: Some("、。".into()), no_end: Some("（「".into()), ..Default::default() },
+            kinsoku_rules: typeset::KinsokuRules { strict: true, no_start: Some("、。".into()), no_end: Some("（「".into()), ..Default::default() },
             ..Default::default()
         };
         let (_, parts, back) = written_parts(&doc);
         let st = parts.get("word/settings.xml").expect("a settings part");
-        assert_eq!(back.footnote_fmt, kumihan::NoteNumFmt::UpperRoman, "{st}");
-        assert_eq!(back.endnote_fmt, kumihan::NoteNumFmt::Decimal, "{st}");
+        assert_eq!(back.footnote_fmt, typeset::NoteNumFmt::UpperRoman, "{st}");
+        assert_eq!(back.endnote_fmt, typeset::NoteNumFmt::Decimal, "{st}");
         assert!(back.compress_punct && back.balance_sbcs && back.wrap_trail_spaces && back.no_html_auto_space, "{st}");
         assert_eq!(back.kinsoku_rules.no_start.as_deref(), Some("、。"));
         assert_eq!(back.kinsoku_rules.no_end.as_deref(), Some("（「"));
@@ -5327,15 +5327,15 @@ mod even_odd_headers {
     /// defaults makes no settings part
     #[test]
     fn settings_that_say_it_already_are_left_as_they_are() {
-        let doc = kumihan::Document { blocks: vec![kumihan::Block::Para(plain_para("本文"))], ..Default::default() };
+        let doc = typeset::Document { blocks: vec![typeset::Block::Para(plain_para("本文"))], ..Default::default() };
         let (_, parts, _) = written_parts(&doc);
         assert!(!parts.contains_key("word/settings.xml"), "settings made for nothing");
         let st = r#"<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:characterSpacingControl w:val="compressPunctuation"/><w:compat><w:wrapTrailSpaces/></w:compat></w:settings>"#;
-        let d = kumihan::Document { compress_punct: true, wrap_trail_spaces: true, ..Default::default() };
+        let d = typeset::Document { compress_punct: true, wrap_trail_spaces: true, ..Default::default() };
         assert_eq!(crate::write_settings::with_model(st, &d), st);
         // A flag added to a `w:compat` that has others goes in its place
         let st2 = r#"<w:settings xmlns:w="x"><w:compat><w:noLeading/><w:wrapTrailSpaces/><w:useFELayout/></w:compat></w:settings>"#;
-        let d = kumihan::Document { balance_sbcs: true, wrap_trail_spaces: true, no_html_auto_space: true, ..Default::default() };
+        let d = typeset::Document { balance_sbcs: true, wrap_trail_spaces: true, no_html_auto_space: true, ..Default::default() };
         let out = crate::write_settings::with_model(st2, &d);
         let at = |t: &str| out.find(t).unwrap_or_else(|| panic!("{t} in {out}"));
         assert!(at("<w:noLeading/>") < at("<w:balanceSingleByteDoubleByteWidth/>"));
@@ -5347,9 +5347,9 @@ mod even_odd_headers {
     /// a docx made from a model, and read back
     #[test]
     fn the_grid_and_fixed_margins_are_written_in_a_made_section() {
-        let mut doc = kumihan::Document { blocks: vec![kumihan::Block::Para(plain_para("本文"))], ..Default::default() };
+        let mut doc = typeset::Document { blocks: vec![typeset::Block::Para(plain_para("本文"))], ..Default::default() };
         doc.header.paragraphs = vec![plain_para("head")];
-        doc.page = Some(kumihan::PageSetup { line_pitch_pt: 18.0, char_grid: true, char_space_pt: 1.5, top_fixed: true, ..Default::default() });
+        doc.page = Some(typeset::PageSetup { line_pitch_pt: 18.0, char_grid: true, char_space_pt: 1.5, top_fixed: true, ..Default::default() });
         let (_, parts, back) = written_parts(&doc);
         let x = parts.get("word/document.xml").unwrap();
         assert!(x.contains(r#"<w:docGrid w:type="linesAndChars" w:linePitch="360" w:charSpace="6144"/>"#), "{x}");
@@ -5363,18 +5363,18 @@ mod even_odd_headers {
     #[test]
     fn a_list_with_its_own_mark_gets_its_own_numbering() {
         let mut a = plain_para("一");
-        a.list = kumihan::ListKind::Bullet;
+        a.list = typeset::ListKind::Bullet;
         a.list_text = Some("○".into());
         a.list_color = Some("FF0000".into());
         a.list_size_pt = Some(14.0);
         a.list_bold = true;
         let mut b = plain_para("二");
-        b.list = kumihan::ListKind::Number;
-        b.list_fmt = Some(kumihan::ListNumFmt::UpperRoman);
+        b.list = typeset::ListKind::Number;
+        b.list_fmt = Some(typeset::ListNumFmt::UpperRoman);
         b.list_text = Some("(%1)".into());
         let mut c = plain_para("三");
-        c.list = kumihan::ListKind::Bullet;
-        let doc = kumihan::Document { blocks: vec![a, b, c].into_iter().map(kumihan::Block::Para).collect(), ..Default::default() };
+        c.list = typeset::ListKind::Bullet;
+        let doc = typeset::Document { blocks: vec![a, b, c].into_iter().map(typeset::Block::Para).collect(), ..Default::default() };
         let (_, parts, back) = written_parts(&doc);
         let n = parts.get("word/numbering.xml").expect("numbering");
         assert!(n.contains(r#"<w:abstractNum w:abstractNumId="3">"#) && n.contains(r#"<w:abstractNum w:abstractNumId="4">"#), "{n}");
@@ -5385,29 +5385,29 @@ mod even_odd_headers {
         let ps: Vec<_> = back.paragraphs().collect();
         assert_eq!(ps[0].list_text.as_deref(), Some("○"));
         assert_eq!(ps[0].list_color.as_deref(), Some("FF0000"));
-        assert_eq!(ps[1].list_fmt, Some(kumihan::ListNumFmt::UpperRoman));
+        assert_eq!(ps[1].list_fmt, Some(typeset::ListNumFmt::UpperRoman));
         assert_eq!(ps[1].marker(0).as_deref(), Some("(I)"));
     }
 
     /// The paragraph a preset of the gallery makes of an item: the one-level presets keep their
     /// mark in the paragraph, the multilevel ones name the preset in `list_id`
-    fn preset_para(text: &str, preset: &kumihan::ListPreset, instance: u32) -> kumihan::Paragraph {
+    fn preset_para(text: &str, preset: &typeset::ListPreset, instance: u32) -> typeset::Paragraph {
         let mut p = plain_para(text);
         let l0 = preset.level(0);
         match preset.kind {
-            kumihan::PresetKind::Bullet => {
-                p.list = kumihan::ListKind::Bullet;
+            typeset::PresetKind::Bullet => {
+                p.list = typeset::ListKind::Bullet;
                 p.list_text = Some(l0.text.to_string());
                 p.list_font = l0.screen_font().map(str::to_string);
             }
-            kumihan::PresetKind::Number => {
-                p.list = kumihan::ListKind::Number;
+            typeset::PresetKind::Number => {
+                p.list = typeset::ListKind::Number;
                 p.list_fmt = Some(l0.fmt);
                 p.list_text = Some(l0.text.to_string());
             }
-            kumihan::PresetKind::Multi => {
-                p.list = kumihan::ListKind::Number;
-                p.list_id = Some(kumihan::preset_list_id(preset.id, instance));
+            typeset::PresetKind::Multi => {
+                p.list = typeset::ListKind::Number;
+                p.list_id = Some(typeset::preset_list_id(preset.id, instance));
             }
         }
         p
@@ -5418,8 +5418,8 @@ mod even_odd_headers {
     /// private-use code of the face. The mark is read back as the character it looks like
     #[test]
     fn every_bullet_of_the_gallery_is_written_with_its_text_and_face() {
-        for preset in kumihan::presets_of(kumihan::PresetKind::Bullet) {
-            let doc = kumihan::Document { blocks: vec![kumihan::Block::Para(preset_para("項目", preset, 0))], ..Default::default() };
+        for preset in typeset::presets_of(typeset::PresetKind::Bullet) {
+            let doc = typeset::Document { blocks: vec![typeset::Block::Para(preset_para("項目", preset, 0))], ..Default::default() };
             let (_, parts, back) = written_parts(&doc);
             let n = parts.get("word/numbering.xml").expect("numbering");
             let l0 = preset.level(0);
@@ -5428,7 +5428,7 @@ mod even_odd_headers {
             assert!(lvl0.contains(&format!(r#"<w:lvlText w:val="{}"/>"#, l0.file_text)), "{} {lvl0}", preset.id);
             assert!(lvl0.contains(&format!(r#"w:ascii="{}""#, l0.font.unwrap())), "{} {lvl0}", preset.id);
             let ps: Vec<_> = back.paragraphs().collect();
-            assert_eq!(ps[0].list, kumihan::ListKind::Bullet);
+            assert_eq!(ps[0].list, typeset::ListKind::Bullet);
             assert_eq!(ps[0].list_text.as_deref(), Some(l0.text), "preset {}", preset.id);
             assert_eq!(ps[0].list_preset_id(), Some(preset.id), "the tile of the read list");
         }
@@ -5438,9 +5438,9 @@ mod even_odd_headers {
     /// `w:lvlText` of Euro-Office's library, and read back as the same list
     #[test]
     fn every_number_of_the_gallery_is_written_with_its_format_and_text() {
-        for preset in kumihan::presets_of(kumihan::PresetKind::Number) {
-            let doc = kumihan::Document {
-                blocks: vec![preset_para("一", preset, 0), preset_para("二", preset, 0)].into_iter().map(kumihan::Block::Para).collect(),
+        for preset in typeset::presets_of(typeset::PresetKind::Number) {
+            let doc = typeset::Document {
+                blocks: vec![preset_para("一", preset, 0), preset_para("二", preset, 0)].into_iter().map(typeset::Block::Para).collect(),
                 ..Default::default()
             };
             let (_, parts, back) = written_parts(&doc);
@@ -5448,10 +5448,10 @@ mod even_odd_headers {
             let l0 = preset.level(0);
             let lvl0 = n.split(r#"<w:abstractNum w:abstractNumId="3">"#).nth(1).and_then(|x| x.split("</w:lvl>").next()).expect("level 0");
             let fmt = match l0.fmt {
-                kumihan::ListNumFmt::UpperLetter => "upperLetter",
-                kumihan::ListNumFmt::LowerLetter => "lowerLetter",
-                kumihan::ListNumFmt::UpperRoman => "upperRoman",
-                kumihan::ListNumFmt::LowerRoman => "lowerRoman",
+                typeset::ListNumFmt::UpperLetter => "upperLetter",
+                typeset::ListNumFmt::LowerLetter => "lowerLetter",
+                typeset::ListNumFmt::UpperRoman => "upperRoman",
+                typeset::ListNumFmt::LowerRoman => "lowerRoman",
                 _ => "decimal",
             };
             assert!(lvl0.contains(&format!(r#"<w:numFmt w:val="{fmt}"/>"#)), "{} {lvl0}", preset.id);
@@ -5468,11 +5468,11 @@ mod even_odd_headers {
     /// the alignment of each (17.9.1, 17.9.3, 17.9.7, 17.9.23). Two applications are two lists
     #[test]
     fn a_multilevel_preset_is_written_as_a_nine_level_definition() {
-        for preset in kumihan::presets_of(kumihan::PresetKind::Multi) {
+        for preset in typeset::presets_of(typeset::PresetKind::Multi) {
             let mut b = preset_para("下", preset, 0);
             b.indent = 1;
-            let doc = kumihan::Document {
-                blocks: vec![preset_para("上", preset, 0), b, preset_para("別", preset, 1)].into_iter().map(kumihan::Block::Para).collect(),
+            let doc = typeset::Document {
+                blocks: vec![preset_para("上", preset, 0), b, preset_para("別", preset, 1)].into_iter().map(typeset::Block::Para).collect(),
                 ..Default::default()
             };
             let (_, parts, _back) = written_parts(&doc);
@@ -5501,19 +5501,19 @@ mod even_odd_headers {
     #[test]
     fn the_lists_of_the_gallery_are_added_to_the_numbering_the_package_has() {
         let mut a = plain_para("元");
-        a.list = kumihan::ListKind::Bullet;
+        a.list = typeset::ListKind::Bullet;
         a.list_text = Some("○".into());
-        let doc = kumihan::Document { blocks: vec![kumihan::Block::Para(a)], ..Default::default() };
+        let doc = typeset::Document { blocks: vec![typeset::Block::Para(a)], ..Default::default() };
         let mut buf = Cursor::new(Vec::new());
         crate::write_with_report(&doc, None::<Cursor<Vec<u8>>>, None, &mut buf).expect("first");
         let orig = buf.into_inner();
         let (mut back, _) = crate::read(Cursor::new(orig.clone())).expect("read");
         let old_id = back.paragraphs().next().unwrap().list_id;
-        let multi = kumihan::presets_of(kumihan::PresetKind::Multi).next().unwrap();
-        let bullet = kumihan::presets_of(kumihan::PresetKind::Bullet).nth(2).unwrap();
+        let multi = typeset::presets_of(typeset::PresetKind::Multi).next().unwrap();
+        let bullet = typeset::presets_of(typeset::PresetKind::Bullet).nth(2).unwrap();
         let mut blocks = back.blocks.clone();
-        blocks.push(kumihan::Block::Para(preset_para("新1", multi, 0)));
-        blocks.push(kumihan::Block::Para(preset_para("新2", bullet, 0)));
+        blocks.push(typeset::Block::Para(preset_para("新1", multi, 0)));
+        blocks.push(typeset::Block::Para(preset_para("新2", bullet, 0)));
         back.blocks = blocks;
         let mut out = Cursor::new(Vec::new());
         crate::write_with_report(&back, Some(Cursor::new(orig)), None, &mut out).expect("second");
@@ -5541,11 +5541,11 @@ mod even_odd_headers {
     fn a_drop_cap_of_an_odt_keeps_lines_letters_and_distance() {
         let mut p = plain_para("桜の花が咲く");
         p.dropcap = true;
-        p.dropcap_odf = Some(kumihan::DropCapOdf {
+        p.dropcap_odf = Some(typeset::DropCapOdf {
             lines: 3, length: 2, distance_mm: 2.0,
-            style: Some(kumihan::DropCapStyle { name: "Cap".into(), fmt: kumihan::CharFormat { bold: true, ..Default::default() }, font: Some("Mincho".into()) }),
+            style: Some(typeset::DropCapStyle { name: "Cap".into(), fmt: typeset::CharFormat { bold: true, ..Default::default() }, font: Some("Mincho".into()) }),
         });
-        let doc = kumihan::Document { blocks: vec![kumihan::Block::Para(p)], ..Default::default() };
+        let doc = typeset::Document { blocks: vec![typeset::Block::Para(p)], ..Default::default() };
         let (rep, parts, _) = written_parts(&doc);
         let x = parts.get("word/document.xml").unwrap();
         assert!(x.contains(r#"w:dropCap="drop" w:lines="3" w:hSpace="113""#), "{x}");
@@ -5558,23 +5558,23 @@ mod even_odd_headers {
     /// apart from the other text, the format of a drop cap's style beyond its face and weight
     #[test]
     fn what_the_docx_cannot_hold_is_reported() {
-        let doc = kumihan::Document {
-            blocks: vec![kumihan::Block::Para(plain_para("本文"))],
-            hidden_sections: vec![kumihan::HiddenSection { name: "S".into(), display: "none".into(), ..Default::default() }],
+        let doc = typeset::Document {
+            blocks: vec![typeset::Block::Para(plain_para("本文"))],
+            hidden_sections: vec![typeset::HiddenSection { name: "S".into(), display: "none".into(), ..Default::default() }],
             ..Default::default()
         };
         let (rep, _, _) = written_parts(&doc);
         assert!(rep.notes.iter().any(|n| n.contains("非表示のセクション") && n.contains("保存で失われる")), "{:?}", rep.notes);
-        let mut st = kumihan::StyleInfo { id: "a".into(), name: "a".into(), kind: "paragraph".into(), ..Default::default() };
+        let mut st = typeset::StyleInfo { id: "a".into(), name: "a".into(), kind: "paragraph".into(), ..Default::default() };
         st.look.size_pt = Some(10.5);
         st.look.size_asian_pt = Some(12.0);
-        let doc = kumihan::Document { blocks: vec![kumihan::Block::Para(plain_para("本文"))], styles: vec![st], ..Default::default() };
+        let doc = typeset::Document { blocks: vec![typeset::Block::Para(plain_para("本文"))], styles: vec![st], ..Default::default() };
         let (rep, _, _) = written_parts(&doc);
         assert!(rep.notes.iter().any(|n| n.contains("和文だけ別")), "{:?}", rep.notes);
         let mut p = plain_para("桜");
         p.dropcap = true;
-        p.dropcap_odf = Some(kumihan::DropCapOdf { lines: 2, length: 1, distance_mm: 0.0, style: Some(kumihan::DropCapStyle { name: "C".into(), fmt: kumihan::CharFormat { underline: true, ..Default::default() }, font: None }) });
-        let doc = kumihan::Document { blocks: vec![kumihan::Block::Para(p)], ..Default::default() };
+        p.dropcap_odf = Some(typeset::DropCapOdf { lines: 2, length: 1, distance_mm: 0.0, style: Some(typeset::DropCapStyle { name: "C".into(), fmt: typeset::CharFormat { underline: true, ..Default::default() }, font: None }) });
+        let doc = typeset::Document { blocks: vec![typeset::Block::Para(p)], ..Default::default() };
         let (rep, _, _) = written_parts(&doc);
         assert!(rep.notes.iter().any(|n| n.contains("ドロップキャップ")), "{:?}", rep.notes);
     }

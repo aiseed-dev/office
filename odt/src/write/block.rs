@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use kumihan::{Align, Block, Cellbox, ListKind, ListNumFmt, Paragraph, Table, VMerge};
+use typeset::{Align, Block, Cellbox, ListKind, ListNumFmt, Paragraph, Table, VMerge};
 
 use super::text::Skip;
 use super::{esc, hex, mm, pt, trim, twips, W};
@@ -370,7 +370,7 @@ impl W<'_> {
                     // (a table that is left out writes nothing)
                     if let Some(title) = t.title.as_deref().filter(|s| !s.trim().is_empty()) {
                         if !(t.external.is_some() && t.rows.is_empty()) {
-                            out.push_str(&self.para(&kumihan::Paragraph::for_table_title(title), parent, Skip::default(), false));
+                            out.push_str(&self.para(&typeset::Paragraph::for_table_title(title), parent, Skip::default(), false));
                         }
                     }
                     out.push_str(&self.table(t));
@@ -463,7 +463,7 @@ impl W<'_> {
     }
 
     /// A section that is not shown
-    fn hidden_section(&mut self, h: &kumihan::HiddenSection) -> String {
+    fn hidden_section(&mut self, h: &typeset::HiddenSection) -> String {
         let style = self.auto_style("section", "Sect", None, "", r#"<style:section-properties style:editable="false"/>"#);
         let inner = self.items(items_of_blocks(&h.blocks), "Standard");
         let mut x = format!(r#"<text:section text:style-name="{style}" text:name="{}""#, esc(&h.name));
@@ -491,7 +491,7 @@ impl W<'_> {
             }
             // The hidden sections stand where they were (not before the first block of a
             // section that names a master page: the page starts there)
-            let mut at: Vec<(usize, &kumihan::HiddenSection)> = doc
+            let mut at: Vec<(usize, &typeset::HiddenSection)> = doc
                 .hidden_sections
                 .iter()
                 .filter(|h| (h.at >= sec.start && h.at < sec.end) || (k + 1 == secs.len() && h.at >= sec.end))
@@ -557,7 +557,7 @@ fn span(c: &Cellbox) -> usize {
 impl W<'_> {
     pub(crate) fn table(&mut self, t: &Table) -> String {
         // A table kept in another file has no rows until a caller fills it with the rows that the
-        // screen shows (`kumihan::fill_external_tables`); those are written as an ordinary table.
+        // screen shows (`typeset::fill_external_tables`); those are written as an ordinary table.
         // One that is not filled is left out, since a table without rows is not valid ODF.
         if t.external.is_some() && t.rows.is_empty() {
             return String::new();
@@ -667,7 +667,7 @@ impl W<'_> {
         // as a value would show differently, and written as text it counts as 0 in a sum (the
         // total of currency cells in `incorrectsum` came out as 0)
         let keep_formulas = t.rows.iter().flatten().all(|c| {
-            let text = kumihan::paras_text(&c.paragraphs);
+            let text = typeset::paras_text(&c.paragraphs);
             !c.odf_valued || plain_float(text.trim()).is_some() || (c.odf_formula.is_some() && text.starts_with("** "))
         });
         for (ri, row) in t.rows.iter().enumerate() {
@@ -822,7 +822,7 @@ impl W<'_> {
         // shows (what the formula gave), so a reader that does not work formulas out still sees it
         let formula = c.odf_formula.as_deref().filter(|f| !f.is_empty() && keep_formulas);
         let number = formula.and_then(|_| {
-            let text = kumihan::paras_text(&c.paragraphs);
+            let text = typeset::paras_text(&c.paragraphs);
             // Only a plain number (`1,278.5`, `-3`); a currency or a locale with other separators
             // is not read, and the cell then holds the text
             let t = text.trim();
@@ -837,7 +837,7 @@ impl W<'_> {
         });
         // In a table whose formulas are kept, a cell that shows a plain number is written as a
         // number, so that the formulas work on it (a string cell counts as 0 in a sum)
-        let operand = if keep_formulas && formula.is_none() { plain_float(kumihan::paras_text(&c.paragraphs).trim()) } else { None };
+        let operand = if keep_formulas && formula.is_none() { plain_float(typeset::paras_text(&c.paragraphs).trim()) } else { None };
         let mut x = match number.or(operand) {
             Some(v) => format!(r#"<table:table-cell table:style-name="{style}" office:value-type="float" office:value="{v}""#),
             None => format!(r#"<table:table-cell table:style-name="{style}" office:value-type="string""#),

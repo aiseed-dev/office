@@ -357,7 +357,7 @@ impl Writer {
         let orig = std::mem::take(&mut self.cmt_orig);
         let mut i = 0usize;
         for b in &mut self.doc.blocks {
-            if let kumihan::Block::Para(p) = b {
+            if let typeset::Block::Para(p) = b {
                 if i == pi {
                     p.comments = orig;
                     break;
@@ -568,7 +568,7 @@ impl Writer {
                     w_mm *= k;
                     h_mm *= k;
                 }
-                let im = kumihan::InlineImage { shape: None,
+                let im = typeset::InlineImage { shape: None,
                     bytes: std::sync::Arc::new(bytes),
                     w_mm,
                     h_mm,
@@ -2702,7 +2702,7 @@ pub(crate) fn shape_spec(kind: &str, out: &str) -> String {
 /// this, not with a fixed distance from `y_mm`, so a heading drawn low in a
 /// tall line and 9pt lines set close together are both hit where they are
 /// drawn (2026-09-23)
-pub(crate) fn line_naka_mm(line: &kumihan::Line) -> f32 {
+pub(crate) fn line_naka_mm(line: &typeset::Line) -> f32 {
     let pt = line.cells.iter().map(|c| c.size_pt).fold(0.0f32, f32::max);
     let pt = if pt > 0.0 { pt } else { crate::SIZE_PT };
     line.y_mm + line.dip_mm - pt * 0.35 * 25.4 / 72.0
@@ -2712,7 +2712,7 @@ pub(crate) fn line_naka_mm(line: &kumihan::Line) -> f32 {
 /// the distance from the middle of its letters, plus a quarter of how far the
 /// point lies left or right of the letters. Cells side by side in a row stand
 /// at the same height, and the second part picks the one under the pointer
-fn ten_kyori(l: &kumihan::Line, x_mm: f32, y_mm: f32) -> f32 {
+fn ten_kyori(l: &typeset::Line, x_mm: f32, y_mm: f32) -> f32 {
     let body = l.body_cells();
     let (hidari, migi) = match (body.first(), body.last()) {
         (Some(a), Some(b)) => (a.x_mm, b.x_mm + b.w_mm),
@@ -2724,7 +2724,7 @@ fn ten_kyori(l: &kumihan::Line, x_mm: f32, y_mm: f32) -> f32 {
 
 /// The byte of a line's text nearest `x_mm` (from the text area's left),
 /// counted in the whole text the line belongs to, the way a click counts it
-fn byte_in_line(line: &kumihan::Line, x_mm: f32) -> usize {
+fn byte_in_line(line: &typeset::Line, x_mm: f32) -> usize {
     let body = line.body_cells();
     let base = body.iter().map(|c| c.off).min().unwrap_or(0);
     let mut byte = line.byte0;
@@ -2778,7 +2778,7 @@ impl Writer {
     /// The line a point stands in (index into `page.lines`)
     fn ten_no_gyou(&self, t: &Ten) -> Option<usize> {
         let lines = &self.page.lines;
-        let onaji = |l: &kumihan::Line| match t.cell {
+        let onaji = |l: &typeset::Line| match t.cell {
             None => l.from_body,
             Some(id) => l.cell == Some(id),
         };
@@ -2795,8 +2795,8 @@ impl Writer {
         let mut out = Vec::new();
         for b in &self.doc.blocks {
             match b {
-                kumihan::Block::Para(p) => at += p.runs.iter().map(|r| r.text.len()).sum::<usize>() + 1,
-                kumihan::Block::Table(_) => out.push(at),
+                typeset::Block::Para(p) => at += p.runs.iter().map(|r| r.text.len()).sum::<usize>() + 1,
+                typeset::Block::Table(_) => out.push(at),
             }
         }
         out
@@ -2904,7 +2904,7 @@ impl Writer {
         let mut ti = 0usize;
         for b in &self.doc.blocks {
             match b {
-                kumihan::Block::Para(p) => {
+                typeset::Block::Para(p) => {
                     let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
                     let (a, z) = (at.max(h.body.start), (at + len).min(h.body.end));
                     let naka = at >= h.body.start && at + len <= h.body.end && h.body.start < h.body.end;
@@ -2920,7 +2920,7 @@ impl Writer {
                     }
                     at += len + 1;
                 }
-                kumihan::Block::Table(tb) => {
+                typeset::Block::Table(tb) => {
                     for (r, row) in tb.rows.iter().enumerate() {
                         let cells: Vec<String> = row
                             .iter()
@@ -2980,9 +2980,9 @@ impl Writer {
                 if let Some(nokoru) = tb.rows.get(r1 + 1).cloned() {
                     for (c, cell) in nokoru.iter().enumerate() {
                         let ue = if r0 > 0 { tb.rows[r0 - 1].get(c).map(|x| x.v_merge) } else { None };
-                        let hajime_ga_kieru = !matches!(ue, Some(kumihan::VMerge::Start | kumihan::VMerge::Continue));
-                        if cell.v_merge == kumihan::VMerge::Continue && hajime_ga_kieru {
-                            tb.rows[r1 + 1][c].v_merge = kumihan::VMerge::Start;
+                        let hajime_ga_kieru = !matches!(ue, Some(typeset::VMerge::Start | typeset::VMerge::Continue));
+                        if cell.v_merge == typeset::VMerge::Continue && hajime_ga_kieru {
+                            tb.rows[r1 + 1][c].v_merge = typeset::VMerge::Start;
                         }
                     }
                 }
@@ -3009,7 +3009,7 @@ impl Writer {
                 .blocks
                 .iter()
                 .enumerate()
-                .filter(|(_, b)| matches!(b, kumihan::Block::Table(_)))
+                .filter(|(_, b)| matches!(b, typeset::Block::Table(_)))
                 .nth(t)
                 .map(|(i, _)| i)
             {

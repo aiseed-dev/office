@@ -333,7 +333,7 @@ impl Writer {
             return true;
         };
         let oy = self.page_offsets.get(b.page).copied().unwrap_or(b.page as f32 * self.pg.h_mm);
-        let mut e = kumihan::DrawingEdit {
+        let mut e = typeset::DrawingEdit {
             x_mm: Some(rect[0] - b.origin_x_mm),
             y_mm: Some(rect[1] - (b.origin_y_mm + oy)),
             ..Default::default()
@@ -352,7 +352,7 @@ impl Writer {
     /// The paragraph a drawing that is carried goes to, and the byte in it: the cell under the
     /// pointer, or else the paragraph of the body at the top of the drawing (as Word anchors a
     /// drawing to the paragraph nearest its top). The byte only tells the paragraph of a cell
-    fn drop_place(&self, d: &DrawDrag, rect: [f32; 4]) -> Option<(kumihan::InlineDest, usize)> {
+    fn drop_place(&self, d: &DrawDrag, rect: [f32; 4]) -> Option<(typeset::InlineDest, usize)> {
         let pb = self.page_box();
         let (x, y) = d.now;
         // Only a pointer inside the box of a cell is on the cell (a point beside a short line of
@@ -361,12 +361,12 @@ impl Writer {
         if in_cell {
             if let Some(t) = self.ten_at(pb.px_x(x + self.left_at(y)), pb.px_y(y)) {
                 if let Some((table, row, col)) = t.cell {
-                    return Some((kumihan::InlineDest::Cell { table, row, col }, t.byte));
+                    return Some((typeset::InlineDest::Cell { table, row, col }, t.byte));
                 }
             }
         }
         let (_, para_block) = self.page_head_paras(&self.doc);
-        para_block.get(self.para_at_y(rect[1])).map(|b| (kumihan::InlineDest::Block(*b), 0))
+        para_block.get(self.para_at_y(rect[1])).map(|b| (typeset::InlineDest::Block(*b), 0))
     }
 
     /// A picked odt group is let go: every shape of it moves by what the pointer moved, or, with a
@@ -408,7 +408,7 @@ impl Writer {
         for (&i, (nx, ny, nw, nh)) in members.iter().zip(goals) {
             let Some(b) = self.box_of((paper::BoxKind::Anchor, i)).cloned() else { continue };
             let oy = self.page_offsets.get(b.page).copied().unwrap_or(b.page as f32 * self.pg.h_mm);
-            let mut e = kumihan::DrawingEdit {
+            let mut e = typeset::DrawingEdit {
                 x_mm: Some(nx - b.origin_x_mm),
                 y_mm: Some(ny - (b.origin_y_mm + oy)),
                 ..Default::default()
@@ -447,7 +447,7 @@ impl Writer {
     fn hf_drop(&mut self, d: &DrawDrag, footer: bool, rect: [f32; 4]) -> bool {
         let Some(b) = self.box_of((d.kind, d.index)).cloned() else { return false };
         let oy = self.page_offsets.get(b.page).copied().unwrap_or(b.page as f32 * self.pg.h_mm);
-        let mut e = kumihan::DrawingEdit {
+        let mut e = typeset::DrawingEdit {
             x_mm: Some(rect[0] - b.origin_x_mm),
             y_mm: Some(rect[1] - (b.origin_y_mm + oy)),
             ..Default::default()
@@ -473,12 +473,12 @@ impl Writer {
     fn child_drop(&mut self, d: &DrawDrag, n: usize, rect: [f32; 4]) -> bool {
         let Some(group) = self.box_of((paper::BoxKind::Anchor, d.index)).cloned() else { return false };
         let anchors = self.doc.drawing_anchors();
-        let Some(info) = anchors.get(d.index).and_then(|a| kumihan::drawing_info(a)) else { return false };
-        let Some(c) = anchors.get(d.index).map(|a| kumihan::group_children(a)).and_then(|v| v.get(n).cloned()) else { return false };
+        let Some(info) = anchors.get(d.index).and_then(|a| typeset::drawing_info(a)) else { return false };
+        let Some(c) = anchors.get(d.index).map(|a| typeset::group_children(a)).and_then(|v| v.get(n).cloned()) else { return false };
         let k = if group.w_mm > 0.0 { info.w_mm / group.w_mm } else { 1.0 };
         let ky = if group.h_mm > 0.0 { info.h_mm / group.h_mm } else { 1.0 };
         let [sx, sy, sw, sh] = d.start;
-        let mut e = kumihan::ChildEdit { dx_mm: Some(c.dx_mm + (rect[0] - sx) * k), dy_mm: Some(c.dy_mm + (rect[1] - sy) * ky), ..Default::default() };
+        let mut e = typeset::ChildEdit { dx_mm: Some(c.dx_mm + (rect[0] - sx) * k), dy_mm: Some(c.dy_mm + (rect[1] - sy) * ky), ..Default::default() };
         if d.grab != DrawGrab::Move {
             e.w_mm = Some(c.w_mm * rect[2] / sw.max(0.001));
             e.h_mm = Some(c.h_mm * rect[3] / sh.max(0.001));
@@ -518,7 +518,7 @@ impl Writer {
         // The place: a paragraph of the body (its block and the byte in it) or a cell (the byte
         // of the cell's text)
         let (dest, off) = match t.cell {
-            Some((table, row, col)) => (kumihan::InlineDest::Cell { table, row, col }, t.byte),
+            Some((table, row, col)) => (typeset::InlineDest::Cell { table, row, col }, t.byte),
             None => {
                 let (_, para_block) = self.page_head_paras(&self.doc);
                 let mut starts: Vec<usize> = Vec::new();
@@ -532,7 +532,7 @@ impl Writer {
                 if self.doc.inline_home(d.index) == Some(block) && self.doc.inline_drawings().get(d.index).is_some_and(|i| i.off == off) {
                     return false;
                 }
-                (kumihan::InlineDest::Block(block), off)
+                (typeset::InlineDest::Block(block), off)
             }
         };
         self.drawing_checkpoint();
@@ -605,12 +605,12 @@ pub(crate) fn child_boxes(anchors: &[String], boxes: &[paper::DrawingBox]) -> Ve
     let mut out = Vec::new();
     for b in boxes.iter().filter(|b| b.kind == paper::BoxKind::Anchor) {
         let Some(a) = anchors.get(b.index) else { continue };
-        let Some(info) = kumihan::drawing_info(a) else { continue };
+        let Some(info) = typeset::drawing_info(a) else { continue };
         if info.w_mm <= 0.0 || info.h_mm <= 0.0 {
             continue;
         }
         let (kx, ky) = (b.w_mm / info.w_mm, b.h_mm / info.h_mm);
-        for (n, c) in kumihan::group_children(a).iter().enumerate() {
+        for (n, c) in typeset::group_children(a).iter().enumerate() {
             out.push(paper::DrawingBox {
                 kind: paper::BoxKind::Child(n),
                 index: b.index,

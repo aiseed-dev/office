@@ -407,7 +407,7 @@ fn moji(
         }
         // Underline and strikethrough, the width of the piece
         let (ul_at, ul_w) = crate::pdfw::underline_em(faces.get(fi).and_then(|f| f.as_ref()));
-        for (on, at, w) in [(p.underline, ul_at, ul_w), (p.strike, kumihan::STRIKE_EM, 0.05)] {
+        for (on, at, w) in [(p.underline, ul_at, ul_w), (p.strike, typeset::STRIKE_EM, 0.05)] {
             if !on || p.w_mm <= 0.0 {
                 continue;
             }
@@ -959,8 +959,8 @@ mod tests {
         // **透かしの字が組める書体を選びます。** 既定の言語は機械の設定に
         // よるので(2026-08-30 から en が落ち先)、`for_document(None)` だと
         // 言語を設定していない機械で仮名の無い書体が返り、何も描かれません
-        let (fam, _) = kumihan::font::for_text(None, "見本".chars()).expect("書体");
-        let data = kumihan::font::load(fam).expect("読めない");
+        let (fam, _) = typeset::font::for_text(None, "見本".chars()).expect("書体");
+        let data = typeset::font::load(fam).expect("読めない");
         let ari = egaku_with(&leaf, 210.0, 297.0, 2.0, Some(&data));
         assert_ne!(nashi.yubi(), ari.yubi(), "透かしが描かれていない");
         // 書体が無ければ紙は白のまま
@@ -972,8 +972,8 @@ mod tests {
     /// header is drawn before the body)
     #[test]
     fn the_watermark_lies_under_the_body() {
-        let (fam, _) = kumihan::font::for_text(None, "見本".chars()).expect("書体");
-        let data = kumihan::font::load(fam).expect("読めない");
+        let (fam, _) = typeset::font::for_text(None, "見本".chars()).expect("書体");
+        let data = typeset::font::load(fam).expect("読めない");
         let look = crate::watermark::Look {
             w_mm: 180.0,
             h_mm: 90.0,
@@ -1033,8 +1033,8 @@ mod tests {
     /// once ([`Faces`]) draw the same picture as the bytes passed each time
     #[test]
     fn only_the_faces_in_use_are_made_ready() {
-        let (fam, _) = kumihan::font::for_text(None, "あ".chars()).expect("書体");
-        let data = kumihan::font::load(fam).expect("読めない");
+        let (fam, _) = typeset::font::for_text(None, "あ".chars()).expect("書体");
+        let data = typeset::font::load(fam).expect("読めない");
         let mut leaf = Leaf { bg: Some((1.0, 1.0, 1.0)), ..Default::default() };
         leaf.pieces.push(crate::pdfw::Piece {
             x_mm: 5.0,
@@ -1067,8 +1067,8 @@ mod tests {
     #[test]
     fn glyphs_appear_only_when_a_font_is_given() {
         // 出す字が組める書体を選びます(上の透かしの試験と同じ理由)
-        let (fam, _) = kumihan::font::for_text(None, "あ".chars()).expect("書体");
-        let data = kumihan::font::load(fam).expect("読めない");
+        let (fam, _) = typeset::font::for_text(None, "あ".chars()).expect("書体");
+        let data = typeset::font::load(fam).expect("読めない");
         let mut leaf = Leaf { bg: Some((1.0, 1.0, 1.0)), ..Default::default() };
         leaf.pieces.push(crate::pdfw::Piece {
             x_mm: 5.0,
@@ -1088,8 +1088,8 @@ mod tests {
     }
 
     fn ja_font() -> Vec<u8> {
-        let (fam, _) = kumihan::font::for_text(None, "あ".chars()).expect("書体");
-        kumihan::font::load(fam).expect("読めない")
+        let (fam, _) = typeset::font::for_text(None, "あ".chars()).expect("書体");
+        typeset::font::load(fam).expect("読めない")
     }
 
     /// Dark pixels in a box of the picture (mm from the top left)
@@ -1122,8 +1122,8 @@ mod tests {
         // Past the letter (7mm wide), where only a line can be
         let (x0, x1) = (20.0, 34.0);
         let h = 20.0 * 25.4 / 72.0;
-        let under_y = 20.0 - (10.0 + h * kumihan::UNDERLINE_EM);
-        let strike_y = 20.0 - (10.0 + h * kumihan::STRIKE_EM);
+        let under_y = 20.0 - (10.0 + h * typeset::UNDERLINE_EM);
+        let strike_y = 20.0 - (10.0 + h * typeset::STRIKE_EM);
         let plain = egaku_with(&piece(false, false), 40.0, 20.0, 4.0, Some(&data));
         let lined = egaku_with(&piece(true, true), 40.0, 20.0, 4.0, Some(&data));
         assert_eq!(ink_in(&plain, 4.0, x0, x1, 0.0, 20.0), 0);
@@ -1161,8 +1161,8 @@ mod tests {
     fn a_letter_the_face_lacks_comes_from_the_first_face() {
         let ja = ja_font();
         // A face on this machine without kana; none found, nothing to test
-        let Some(latin) = kumihan::font::list().iter().find_map(|f| {
-            let d = kumihan::font::load(f).ok()?;
+        let Some(latin) = typeset::font::list().iter().find_map(|f| {
+            let d = typeset::font::load(f).ok()?;
             let face = ttf_parser::Face::parse(&d, 0).ok()?;
             (face.glyph_index('A').is_some() && face.glyph_index('あ').is_none()).then_some(d)
         }) else {

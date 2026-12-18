@@ -1589,7 +1589,7 @@ mod tests {
             o.search.clone().expect("the panel is made")
         });
         panel.update(cx, |p, _| {
-            p.term = kumihan::Editor::new("注文書");
+            p.term = typeset::Editor::new("注文書");
             p.search();
             assert_eq!(p.hits.len(), 1, "{}", p.status);
             assert!(p.hits[0].path.ends_with("乙.md"));

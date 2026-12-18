@@ -133,7 +133,7 @@ Excel は欄いっぱいに並べる
 発注者の決め(2026-10-18):LibreOffice の `sw` を取って、読み込みから進めます。
 `vendor/libreoffice` に、`sw/source/filter/xml`、`sw/inc`、`sw/qa/extras/odfimport` を足しました(sparse checkout、約 7MB)。
 
-作ったのは `odt` crate です。content.xml・styles.xml・meta.xml を、docx の読み込みと同じ文書の型(`kumihan::Document`)に
+作ったのは `odt` crate です。content.xml・styles.xml・meta.xml を、docx の読み込みと同じ文書の型(`typeset::Document`)に
 入れます。odt はほとんどをスタイルに書くので、読み込みの時にスタイルの継承を解いて(既定のスタイル、親、自分の順。
 % の字の大きさは親の大きさに対する割合)、段落と run に結果を直に持たせます。
 
@@ -815,7 +815,7 @@ docx から書いた odt も同じ原因で、`kiteihinagata` は 39 ページ�
 
 段落の先頭にない行の中の画像(docx の `wp:inline`、odt の `text:anchor-type="as-char"`)は、これまで段落の下に描いていました。
 Word と LibreOffice は、画像を文章の中のその位置に1文字として置きます。
-画面も紙も同じ `kumihan` のレイアウト(`engine/src/layout.rs`)で組むので、直した所は1か所です。
+画面も紙も同じ `typeset` のレイアウト(`engine/src/layout.rs`)で組むので、直した所は1か所です。
 
 * 画像の幅は、画像の直前の字の送りに足します(`inline_widths`)。字間の自動の空きや `w:fitText` と同じで、`Cell::kern_mm` にも入れるので、画像の後ろで画面と PDF が字の連なりを切ります。行の折り返しは、画像の幅を含めて決まります。
 * 画像は、直前の字の右端に置きます。同じ字の後ろに複数あるときは、並べて置きます(`put_mid_images`)。
@@ -1117,12 +1117,12 @@ LibreOffice で、docx から作った odt を読んで書き直した odt を�
 ** グラデーションの odt(`/mnt/hdd2/officework/odtw/appchk4/pg.odt`)を開くと、radial、ellipsoid、square、rectangular、中心を動かした 2 つが、LibreOffice の PDF と同じ形で出ました(`/mnt/hdd2/officework/odtw/appchk4/pg_odt.png`)。
 * 確かめられなかったこと:
 ** 実際のマウスとキーボードの入力は、外から送れないので試していません。
-** 「複数ページ」(見開き)の表示は、頁を並べる別の処理(`kumihan::fold_pages`)を使います。偶数頁用のヘッダーの文書では、2 頁目のヘッダーが 1 頁目の下に出て、本文は右の頁の上から始まります(`/mnt/hdd2/officework/odtw/appchk4/hh2_multi.png`)。今回の変更の前からか、後からかは確かめていません。次の「複数ページ(見開き)のヘッダーと、頁を作る用紙」で直しました。
+** 「複数ページ」(見開き)の表示は、頁を並べる別の処理(`typeset::fold_pages`)を使います。偶数頁用のヘッダーの文書では、2 頁目のヘッダーが 1 頁目の下に出て、本文は右の頁の上から始まります(`/mnt/hdd2/officework/odtw/appchk4/hh2_multi.png`)。今回の変更の前からか、後からかは確かめていません。次の「複数ページ(見開き)のヘッダーと、頁を作る用紙」で直しました。
 ** odt から書いた docx(`pg.docx`)は、図形が出ませんでした(`wp:wrapTopAndBottom` の図形を docx の読み込みが置かないためと見ていましたが、原因は別でした)。次の「odt から書いた docx の図形が出なかった原因」で直しました。
 
 ==== 試験が止まったままになる原因(2026-11-04)
 
-`cargo test -q -p kumihan -p ooxml -p writer` で動かした kumihan の試験が、13 時間止まったままになりました。
+`cargo test -q -p typeset -p ooxml -p writer` で動かした typeset の試験が、13 時間止まったままになりました。
 止まった試験の実行ファイルを調べると、50 のスレッドがすべて待っていました。待っている場所は、`/proc/<pid>/syscall` の待ち先のアドレスを、実行ファイルのシンボルと突き合わせて分かりました。
 
 * 19 のスレッドは、`tests.rs` の `test_font` が持つ `OnceLock`(試験で使う書体を 1 回だけ選んで読む仕組み)が終わるのを待っていました。
@@ -1163,7 +1163,7 @@ odt から docx を書くと、次のものが書かれず、何も言われま�
 
 「複数ページ」で、偶数頁用のヘッダーが 1 頁目の下に出て、2 頁目の本文は右の頁の上から始まっていました(`/mnt/hdd2/officework/odtw/appchk4/hh2_multi.png`)。原因は 2 つでした。
 
-* ヘッダーとフッターの行は、紙面に入っていない物で、頁ごとの紙の上端(`page_tops`)に足して描きます。見開きでは `page_tops` が 1 つしかなく、2 頁目からは折る前の巻物の位置(`page_offsets`)で描いていました。直し:`kumihan::fold_pages` が、折った後の各頁の角(x と y)を返します。画面は `page_tops` と、新しい `page_lefts` に入れ、ヘッダーとフッターをその頁の角に描きます。
+* ヘッダーとフッターの行は、紙面に入っていない物で、頁ごとの紙の上端(`page_tops`)に足して描きます。見開きでは `page_tops` が 1 つしかなく、2 頁目からは折る前の巻物の位置(`page_offsets`)で描いていました。直し:`typeset::fold_pages` が、折った後の各頁の角(x と y)を返します。画面は `page_tops` と、新しい `page_lefts` に入れ、ヘッダーとフッターをその頁の角に描きます。
 * 画面の頁割り(`refresh_hf`)は、ファイルの余白だけの用紙(`self.pg`)で頁を割っていました。偶数頁用のヘッダーが高いときの本文の頭は、組む所(`paper::doc_laid`)が決めた用紙(`laid_page`)にあります。頁割りの用紙の上と下、先頭頁用、偶数頁用を、`laid_page` の物に替えました。紙(PDF)と同じ用紙で割るので、偶数頁の本文は、高いヘッダーの下から始まります。
 * 確かめました(デバッグ版、見えない別の画面、アプリの API で操作)。偶数頁用のヘッダーが 8 行の docx(`/mnt/hdd2/officework/odtw/appchk5/hh2.docx`)の「複数ページ」で、1 頁目は 1 行のヘッダーの下に 41 行、右の 2 頁目は、8 行のヘッダーが右の頁の上にあり、その下から 42 行目から 34 行が出ます(`/mnt/hdd2/officework/odtw/appchk5/multi2.png`)。1 頁ずつの表示(`single2.png`)は変わりません。
 * 試験:`writer` の `each_page_of_the_spread_has_its_own_header_at_its_own_corner`。
@@ -1235,7 +1235,7 @@ xlsx の `gradientFill type="path"` は、PDF では 1 色でした。LibreOffic
 * `tools/odt_write_compare.py --chunk 1` を、`from-docx`、`lo`、`tmpl` の 168 個と `odt/testdata` の 13 個に掛けました。元と同じ(same)は 119 個です。同じだったのに違いが出たものは、ありません。
 * `7e53ee0d` は、ページ数 2/2、行数 15/15、文字の違い 0 に戻りました(22:52 と同じ。位置の違いは 3)。
 * 前の回(168 個)と比べて変わったのは、`7e53ee0d` だけです。`odt/testdata` の 13 個は今回から入れたので、前と比べていません。そのうち `header-table`(ヘッダーに表がある odt)は、行数が 7/2 で違います。ヘッダーの表のセルが空のまま書かれ、本文の表の行が「This text」に変わっています。今回の変更の前からの違いか、確かめていません。
-* 試験:`book`、`kumihan`、`ooxml`、`odt`、`sheet`、`writer`、`paper`(`--features raster`、`regression` を含む)は全部通りました。`calc` の失敗は、matplotlib と scipy が無い環境の 5 件だけです。
+* 試験:`book`、`typeset`、`ooxml`、`odt`、`sheet`、`writer`、`paper`(`--features raster`、`regression` を含む)は全部通りました。`calc` の失敗は、matplotlib と scipy が無い環境の 5 件だけです。
 
 ==== docx と xlsx の保存の報告、セルの値、枠の中の画像、SVG(2026-11-05)
 
@@ -1359,7 +1359,7 @@ docx と xlsx に書いた SVG と EMF の画像(`asvg:svgBlip`、`image/x-emf`)
 |模型の欄 |理由
 
 |`Document::theme_colors`、`theme_line_pt`、`note_ids_taken`、`font_latin`、`font_east_stated`、`ind_default`
-|docx から読んだ物の控えです。docx の部品(`theme1.xml`、`styles.xml` の `w:docDefaults`、`footnotes.xml`)が元のまま残ります。新しく作る文書では、テーマと既定の書体が `kumihan::theme` から入ります
+|docx から読んだ物の控えです。docx の部品(`theme1.xml`、`styles.xml` の `w:docDefaults`、`footnotes.xml`)が元のまま残ります。新しく作る文書では、テーマと既定の書体が `typeset::theme` から入ります
 
 |`tracked_changes`、`Paragraph::toc`、`tabs_itta`、`border_itta`、`list_off`、`tate`
 |読んだときの印です。値そのもの(変更履歴、目次の段落、タブの位置、罫線、番号の打ち消し、縦書きのセル)は別の欄から書かれています
@@ -1537,7 +1537,7 @@ LibreOffice は、Writer の表の計算式を、レイアウトのときに計�
 
 ==== この回の確かめた結果(2026-11-05 その 3)
 
-* 試験:`kumihan`(533)、`odt`(155)、`paper --features raster --test regression` は全部通りました。`cargo check --workspace --all-targets` も通りました。
+* 試験:`typeset`(533)、`odt`(155)、`paper --features raster --test regression` は全部通りました。`cargo check --workspace --all-targets` も通りました。
 * `tools/corpus_round_odf.py --kind odt`(168 個が比べられました。1 個は LibreOffice が開けません):直す前と後で、行の位置の違いの数が変わった文書は `incorrectsum` の 1 個だけで、6 件から 0 件に減りました。増えた文書はありません。読み手に見える違いの一覧では、「字が無い」が 55 から 54 文書、「数字・日付」が 13 から 12 文書に減り、ほかは同じです。`odt/testdata` の 13 個は、直した後の結果だけを取りました(同じ物は 4 個)。
 * `tools/odt_write_compare.py --chunk 1`(181 個):元と同じは 121 個から 122 個に増えました(`incorrectsum` が同じになりました)。同じだったのに違いが出たものは、ありません。
 
@@ -1559,7 +1559,7 @@ LibreOffice は、Writer の表の計算式を、レイアウトのときに計�
 
 ==== 直したこと
 
-* `kumihan::font::odf_stand_in` が、名前・系統・ピッチ・言語から置き換える書体を決めます。候補の並びは OS ごとにあり、Linux の欧文は DejaVu が先頭です。
+* `typeset::font::odf_stand_in` が、名前・系統・ピッチ・言語から置き換える書体を決めます。候補の並びは OS ごとにあり、Linux の欧文は DejaVu が先頭です。
 * odt を読むときに、系統が無い宣言(ピッチだけの宣言、何も書いていない宣言)も覚えるようにしました。保存するときの書き出しは、前と同じです。
 * `paper::resolve_run_fonts` が、odt のときだけ、無い書体の run を置き換え先の書体の名前にします。画面も紙も、ここを通ります。表示用の写しだけを変えるので、保存する odt には元の書体の名前が残ります。測る書体と描く書体が同じなので、幅と行の高さも置き換え先の書体で決まります。
 * docx と xlsx の道は変えていません。
@@ -1567,7 +1567,7 @@ LibreOffice は、Writer の表の計算式を、レイアウトのときに計�
 
 ==== 確かめた結果
 
-* 試験:`kumihan`(535)、`odt`、`paper`の追加分、`paper --features raster --test regression`、`cargo check --workspace --all-targets` は全部通りました。
+* 試験:`typeset`(535)、`odt`、`paper`の追加分、`paper --features raster --test regression`、`cargo check --workspace --all-targets` は全部通りました。
 * 無い書体 `Zzyzx` の 42 通り(系統 7 × ピッチ 3 × 言語 2)は、LibreOffice と同じ書体になりました。名前のある 18 種類 × 系統 × 言語、宣言なしも同じです。
 * docx の `回覧`、`開催通知`、`議事録`、`操作手順書`、`送付状` は、変更の前後の PDF が 1 バイトも違いません。
 * `tools/odt_write_compare.py --chunk 1`(181 個):元と同じは 122 個のままです。
@@ -1673,7 +1673,7 @@ docx は変えていません。`回覧`、`開催通知`、`議事録`、`操�
 
 ==== 確かめた結果
 
-* 試験:`kumihan`(537)、`odt`(158)、`paper --features raster --test regression`、`cargo check --workspace --all-targets` は全部通りました。regression の絵は変わっていません。
+* 試験:`typeset`(537)、`odt`(158)、`paper --features raster --test regression`、`cargo check --workspace --all-targets` は全部通りました。regression の絵は変わっていません。
 * 違いの件数:4815 件から 4794 件になり、違いのある文書は 110 個から 107 個になりました。減った文書は 12 個(`tdf75221`、`1907b7c8`、`fdo37606`、`ooo32780-1`、`tdf100033_2` など)で、増えた文書はありません。
 
 ==== 残っていること

@@ -22,7 +22,7 @@ face = { path = "../face" }
 # The client side of Flet's protocol (aiseed office as a Flet program's window)
 fletview = { path = "../fletview" }
 # The editing core (cursor, selection, undo, IME) for a Flet TextField
-kumihan = { path = "../engine" }
+typeset = { path = "../engine" }
 # The cells and the table <-> Arrow conversion, for a Flet Sheet's DataFrames
 book = { path = "../book" }
 pivot = { path = "../pivot" }

@@ -29,7 +29,7 @@ ooxml = { path = "../ooxml" }
 # odt (ODF text documents): read into the same model; saved as docx, pdf, png or adoc
 odt = { path = "../odt" }
 paper = { path = "../paper" }
-kumihan = { path = "../engine" }
+typeset = { path = "../engine" }
 # The only code that fetches a picture of a document from the web (the setting "web")
 webget = { path = "../webget" }
 pyo3 = { version = "0.29", features = ["abi3-py310"] }

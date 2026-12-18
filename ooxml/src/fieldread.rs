@@ -2,7 +2,7 @@
 //!
 //! A complex field is a run of `w:fldChar` and `w:instrText` runs (`begin`,
 //! the instruction, `separate`, the result, `end`); a simple field is a
-//! `w:fldSimple`. Both give the same thing here: a [`kumihan::FieldMark`]
+//! `w:fldSimple`. Both give the same thing here: a [`typeset::FieldMark`]
 //! for each of the three places, the result as the ordinary runs it is, and,
 //! for the kinds the layout works out itself (the page number, a cross
 //! reference, a mail merge field), the run the model has long had for them.
@@ -12,7 +12,7 @@
 //! [`FieldReader::hiding`] whether the text it has is the result of a field
 //! that the model replaces.
 
-use kumihan::{CharFormat, EqDistribute, FieldMark, FieldPart, Run};
+use typeset::{CharFormat, EqDistribute, FieldMark, FieldPart, Run};
 
 use super::read::{field_mark, merge_instr, ref_instr, unesc};
 

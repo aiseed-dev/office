@@ -1,7 +1,7 @@
 //! **文書の中の表で、セル関数を使う**(SEKKEI「エンジンの統一」3段目)。
 //!
 //! writer の表のセルに `=SUM(B2:B4)` と書くと、その答えが出ます。
-//! 計算するのは calc と同じエンジン(`kumihan::calc`)です。**式の言葉は
+//! 計算するのは calc と同じエンジン(`typeset::calc`)です。**式の言葉は
 //! 表計算と文章で同じ**で、覚え直す物はありません。
 //!
 //! *式は消しません。* セルに残るのはあくまで `=SUM(…)` の字で、答えは
@@ -9,14 +9,14 @@
 //! 開き直せばまた計算されます。**元の字が正本**です。
 //!
 //! *計算は calc と同じ道を通します。* 文書の表をいったんシートに写して
-//! `kumihan::calc::recalc` に渡し、答えを読み戻します。**式の順番の解決も、
+//! `typeset::calc::recalc` に渡し、答えを読み戻します。**式の順番の解決も、
 //! 循環参照の検出も、書き直しません** — 別に書けば、同じ式が calc と
 //! writer で違う答えを出す形になります。
 //!
-//! ここに置いたのは、`kumihan`(文書)と `sheet`(計算)の両方を知って
+//! ここに置いたのは、`typeset`(文書)と `sheet`(計算)の両方を知って
 //! いるのが `ops` だけだからです。2つのクレートは互いを知りません。
 
-use kumihan::Table;
+use typeset::Table;
 use book::TableDef;
 use book::{Book, Cell, Pos, Sheet, Value};
 use book::calc::recalc_book;
@@ -62,13 +62,13 @@ pub fn display_with(t: &Table, iter: Option<(u32, f64)>) -> Vec<Vec<String>> {
 /// 文書の中に**式の入った表**があるか。
 ///
 /// 写しを作る前の見極めに使います(式が無ければ写しも計算も要りません)。
-pub fn has_formula(doc: &kumihan::Document) -> bool {
+pub fn has_formula(doc: &typeset::Document) -> bool {
     doc.blocks.iter().any(|b| match b {
-        kumihan::Block::Table(t) => t
+        typeset::Block::Table(t) => t
             .rows
             .iter()
             .flatten()
-            .any(|c| kumihan::adoc::is_formula_cell(&kumihan::paras_text(&c.paragraphs))),
+            .any(|c| typeset::adoc::is_formula_cell(&typeset::paras_text(&c.paragraphs))),
         _ => false,
     })
 }
@@ -80,24 +80,24 @@ pub fn has_formula(doc: &kumihan::Document) -> bool {
 ///
 /// 式でないセルは触りません。太字などの書式を持ったセルを、答えの字で
 /// 塗り潰さないためです。
-pub fn fill(doc: &mut kumihan::Document) -> usize {
+pub fn fill(doc: &mut typeset::Document) -> usize {
     fill_with(doc, None)
 }
 
 /// 写しに答えを入れる(反復計算の設定つき)。
-pub fn fill_with(doc: &mut kumihan::Document, iter: Option<(u32, f64)>) -> usize {
+pub fn fill_with(doc: &mut typeset::Document, iter: Option<(u32, f64)>) -> usize {
     let mut fixed = 0;
     for b in doc.blocks.iter_mut() {
-        let kumihan::Block::Table(t) = b else { continue };
+        let typeset::Block::Table(t) = b else { continue };
         let value = values_with(t, iter);
         for (r, row) in t.rows.iter_mut().enumerate() {
             // 格子の桁。結合したセルはそのぶん進みます
             let mut c = 0usize;
             for cell in row.iter_mut() {
                 let widths = cell.span();
-                if kumihan::adoc::is_formula_cell(&kumihan::paras_text(&cell.paragraphs)) {
+                if typeset::adoc::is_formula_cell(&typeset::paras_text(&cell.paragraphs)) {
                     if let Some(v) = value.get(r).and_then(|x| x.get(c)) {
-                        kumihan::set_paras_text(&mut cell.paragraphs, &v.display());
+                        typeset::set_paras_text(&mut cell.paragraphs, &v.display());
                         fixed += 1;
                     }
                 }
@@ -148,7 +148,7 @@ fn to_sheet_with(t: &Table, text: &[Vec<String>], iter: Option<(u32, f64)>) -> S
 #[allow(non_snake_case)]
 mod tests {
     use super::*;
-    use kumihan::{Cellbox, Document, Table};
+    use typeset::{Cellbox, Document, Table};
 
     /// **反復計算が文書の表でも効く**(2026-08-20 発注者「双方でできるように
     /// したいです」)。
@@ -176,18 +176,18 @@ mod tests {
     /// 配ったファイルは循環参照の印**という食い違いが出ていました
     #[test]
     fn iteration_works_on_the_copy_path() {
-        let mut d = kumihan::Document::default();
-        d.blocks.push(kumihan::Block::Table(table("", false, &[&["=B1+1", "=A1"]])));
+        let mut d = typeset::Document::default();
+        d.blocks.push(typeset::Block::Table(table("", false, &[&["=B1+1", "=A1"]])));
         let mut repeat = d.clone();
         fill_with(&mut repeat, Some((100, 1e-9)));
-        let kumihan::Block::Table(t) = &repeat.blocks[0] else { panic!() };
-        let out = kumihan::paras_text(&t.rows[0][0].paragraphs);
+        let typeset::Block::Table(t) = &repeat.blocks[0] else { panic!() };
+        let out = typeset::paras_text(&t.rows[0][0].paragraphs);
         assert!(!out.contains('#'), "写しの道に反復が効いていない: {out:?}");
         // 設定なしはいままでどおり印
         let mut plain = d.clone();
         fill_with(&mut plain, None);
-        let kumihan::Block::Table(t) = &plain.blocks[0] else { panic!() };
-        assert!(kumihan::paras_text(&t.rows[0][0].paragraphs).contains('#'), "既定が変わった");
+        let typeset::Block::Table(t) = &plain.blocks[0] else { panic!() };
+        assert!(typeset::paras_text(&t.rows[0][0].paragraphs).contains('#'), "既定が変わった");
     }
 
     /// **設定を渡さない道は今までどおり。** 既定で反復しないのは
@@ -293,7 +293,7 @@ mod tests {
 #[allow(non_snake_case)]
 mod answer_into_copy {
     use super::*;
-    use kumihan::{Block, Cellbox, Document, Table};
+    use typeset::{Block, Cellbox, Document, Table};
 
     fn doc() -> Document {
         let cell = |s: &str| Cellbox {
@@ -326,10 +326,10 @@ mod answer_into_copy {
         let mut d = doc();
         assert_eq!(fill(&mut d), 1, "直したセルの数が合わない");
         let t = d.blocks.iter().find_map(|b| if let Block::Table(t) = b { Some(t) } else { None }).unwrap();
-        assert_eq!(kumihan::paras_text(&t.rows[3][1].paragraphs), "2000");
+        assert_eq!(typeset::paras_text(&t.rows[3][1].paragraphs), "2000");
         // 式でないセルはそのまま
-        assert_eq!(kumihan::paras_text(&t.rows[1][1].paragraphs), "1200");
-        assert_eq!(kumihan::paras_text(&t.rows[0][0].paragraphs), "品名");
+        assert_eq!(typeset::paras_text(&t.rows[1][1].paragraphs), "1200");
+        assert_eq!(typeset::paras_text(&t.rows[0][0].paragraphs), "品名");
     }
 
     /// **元の文書は式のまま。** 差し替えるのは写しだけ
@@ -339,6 +339,6 @@ mod answer_into_copy {
         let mut copy = from.clone();
         fill(&mut copy);
         let t = from.blocks.iter().find_map(|b| if let Block::Table(t) = b { Some(t) } else { None }).unwrap();
-        assert_eq!(kumihan::paras_text(&t.rows[3][1].paragraphs), "=SUM(B2:B3)", "元まで書き替えた");
+        assert_eq!(typeset::paras_text(&t.rows[3][1].paragraphs), "=SUM(B2:B3)", "元まで書き替えた");
     }
 }

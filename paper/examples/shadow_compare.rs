@@ -1,8 +1,8 @@
 //! 影と半透明が PDF と絵で同じに出るかを、並べて見るための例。
 //!     cargo run -p paper --features raster --example shadow_compare
 fn main() {
-    let (fam, _) = kumihan::font::for_document(None).expect("書体");
-    let data = kumihan::font::load(fam).expect("読めない");
+    let (fam, _) = typeset::font::for_document(None).expect("書体");
+    let data = typeset::font::load(fam).expect("読めない");
     let hako = |kind: &str, fill: &str, line: &str, alpha: f32, shadow: bool| {
         book::SheetShape {
             at: book::Pos::new(0, 0), width_px: 110.0, height_px: 70.0,

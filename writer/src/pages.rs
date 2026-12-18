@@ -87,7 +87,7 @@ impl Writer {
             });
         }
         let fonts = src.font_bytes();
-        Some(kumihan::atomic::save(p, |f| {
+        Some(typeset::atomic::save(p, |f| {
             paper::pdfw::write_pages_fonts(
                 &leaves,
                 whole.width_mm,

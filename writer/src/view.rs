@@ -401,7 +401,7 @@ impl Render for Writer {
                     let mut words = 0usize;
                     let mut in_word = false;
                     for c in text.chars() {
-                        let cjk = kumihan::font::east_asian_slot(c, true) && !c.is_ascii();
+                        let cjk = typeset::font::east_asian_slot(c, true) && !c.is_ascii();
                         if cjk {
                             words += 1;
                             in_word = false;
@@ -1065,8 +1065,8 @@ impl Render for Writer {
                     let spt = c0.size_pt * 96.0 / 72.0 * self.zoom;
                     // A superscript or subscript letter is already set smaller
                     // by the layout; it is moved by the same amount as on
-                    // paper (`kumihan::raised_rise_mm`)
-                    let stop = (line.y_mm + line.dip_mm - kumihan::raised_rise_mm(f, c0.size_pt)) * pxmm
+                    // paper (`typeset::raised_rise_mm`)
+                    let stop = (line.y_mm + line.dip_mm - typeset::raised_rise_mm(f, c0.size_pt)) * pxmm
                         - spt * 0.88;
                     // 記入欄(コンテンツコントロール)は薄い箱で囲む。
                     // 「ここは書き込む場所」と分かるように(Word の作法)
@@ -1118,8 +1118,8 @@ impl Render for Writer {
                     // 下線・取り消し線は連なりごとに引く(gpui の text に無い)
                     // 位置は紙と同じ定数(ベースラインは `stop` から 0.88 字下)
                     for (on, dy) in [
-                        (f.underline, spt * (0.88 - kumihan::UNDERLINE_EM + HALF_LEADING)),
-                        (f.strike, spt * (0.88 - kumihan::STRIKE_EM + HALF_LEADING)),
+                        (f.underline, spt * (0.88 - typeset::UNDERLINE_EM + HALF_LEADING)),
+                        (f.strike, spt * (0.88 - typeset::STRIKE_EM + HALF_LEADING)),
                     ] {
                         if on {
                             paper = paper.child(div().absolute()
@@ -1506,7 +1506,7 @@ impl Render for Writer {
             // Strokes already made are in the page pictures when those are drawn; only the one being
             // drawn is put over them
             let in_pictures = self.pictures_on() && self.pic_leaves.is_some();
-            let made: &[kumihan::Stroke] = if in_pictures { &[] } else { &self.doc.ink };
+            let made: &[typeset::Stroke] = if in_pictures { &[] } else { &self.doc.ink };
             for st in made.iter().chain(self.ink_cur.iter()) {
                 let oy = self
                     .page_offsets
@@ -1822,7 +1822,7 @@ impl Writer {
     /// was drawn in a heavy fallback face (2026-09-21).
     fn screen_face(&self, name: Option<&str>, bold: bool, italic: bool) -> (SharedString, gpui::FontWeight) {
         let futosa = |w: u16| gpui::FontWeight(w as f32);
-        match name.and_then(|n| kumihan::font::screen_face(n, bold, italic)) {
+        match name.and_then(|n| typeset::font::screen_face(n, bold, italic)) {
             // A family with no bold face of its own still has to look bold:
             // the window system thickens the outline, as it did before the
             // weight was asked for
@@ -1832,7 +1832,7 @@ impl Writer {
             }
             None => {
                 let kazoku = name
-                    .map(|n| SharedString::from(kumihan::font::plain_name(n).to_string()))
+                    .map(|n| SharedString::from(typeset::font::plain_name(n).to_string()))
                     .unwrap_or_else(|| self.font_name.clone());
                 let omosa = if bold { gpui::FontWeight::BOLD } else { gpui::FontWeight::NORMAL };
                 (kazoku, omosa)
@@ -2212,9 +2212,9 @@ impl gpui::Element for InputSink {
 /// w:val="-20"`), and the screen drew "Executive summary" 17pt wider than
 /// the layout, so a selection covering the whole word stopped at "summa"
 /// (2026-09-23)
-pub(crate) fn tsuranari_no_owari(cells: &[kumihan::Cell], i: usize) -> usize {
+pub(crate) fn tsuranari_no_owari(cells: &[typeset::Cell], i: usize) -> usize {
     let c0 = &cells[i];
-    let jibun = |c: &kumihan::Cell| c.fmt.spacing_pt != 0.0 || (c.fmt.w_pct != 0.0 && c.fmt.w_pct != 100.0);
+    let jibun = |c: &typeset::Cell| c.fmt.spacing_pt != 0.0 || (c.fmt.w_pct != 0.0 && c.fmt.w_pct != 100.0);
     if jibun(c0) {
         return i + 1;
     }

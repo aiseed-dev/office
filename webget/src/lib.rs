@@ -2,7 +2,7 @@
 //!
 //! This is the only place in the workspace that opens a network connection for a picture of
 //! a document. It is used only when the user chose "web" for where pictures are loaded from
-//! (`kumihan::adoc::ImageFrom::Web`); the engine itself has no network code.
+//! (`typeset::adoc::ImageFrom::Web`); the engine itself has no network code.
 //!
 //! The rules (the design record is docs/design/safety.ja.adoc, decision 6):
 //!

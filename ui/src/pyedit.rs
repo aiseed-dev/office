@@ -7,7 +7,7 @@
 //! 「どこから開くか・保存したら何をするか」はアプリ側が決める
 //! (calc なら保存でセルの関数が計算し直る)。
 //!
-//! **編集の芯は `kumihan::Editor`**(セル入力・数式バー・writer の本文と
+//! **編集の芯は `typeset::Editor`**(セル入力・数式バー・writer の本文と
 //! 同じ物) — カーソル・選択・undo・IME はそこにある。ここが足すのは
 //! **論理行の勘定と見せ方**だけ(行番号・行の上下・Home/End・字下げ・色分け)。
 //!
@@ -17,7 +17,7 @@
 
 // `panel` が中で `gpui::prelude::*` を引くので、飾りの trait はここに要らない
 use gpui::rgb;
-use kumihan::Editor;
+use typeset::Editor;
 use std::cell::Cell;
 use std::rc::Rc;
 

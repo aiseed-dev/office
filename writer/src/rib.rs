@@ -344,8 +344,8 @@ impl Writer {
         // The thumbnail uses the installed face that stands for the style's font, so that
         // bold and italic find a face
         let installed = |f: &str, bold: bool| -> Option<gpui::SharedString> {
-            let (fam, _) = kumihan::font::for_document(Some(f)).ok()?;
-            let has_bold = kumihan::font::faces(&fam.name).iter().any(|x| x.bold);
+            let (fam, _) = typeset::font::for_document(Some(f)).ok()?;
+            let has_bold = typeset::font::faces(&fam.name).iter().any(|x| x.bold);
             if bold && !has_bold {
                 // The screen cannot make a face bold: a family with a bold face stands in
                 if let Some(a) = ui::uifont::ui_family() {
@@ -451,9 +451,9 @@ impl Writer {
     fn style_now(&self) -> String {
         let Some(p) = self.rp_para() else { return "r0".into() };
         match p.style {
-            kumihan::ParaStyle::Heading(n) if n <= 5 => return format!("r{n}"),
-            kumihan::ParaStyle::Title => return "rt".into(),
-            kumihan::ParaStyle::Quote => return "rq".into(),
+            typeset::ParaStyle::Heading(n) if n <= 5 => return format!("r{n}"),
+            typeset::ParaStyle::Title => return "rt".into(),
+            typeset::ParaStyle::Quote => return "rq".into(),
             _ => {}
         }
         match p.style_id {
@@ -512,10 +512,10 @@ impl Writer {
                         let mut done = self.thumb_fonts.borrow_mut();
                         let mut add = Vec::new();
                         for name in looks.iter().filter_map(|l| l.font.as_ref()) {
-                            for f in kumihan::font::faces(name) {
+                            for f in typeset::font::faces(name) {
                                 let key = format!("{}#{}", f.path.display(), f.index);
                                 if done.insert(key) {
-                                    if let Ok(b) = kumihan::font::load(f) {
+                                    if let Ok(b) = typeset::font::load(f) {
                                         add.push(std::borrow::Cow::Owned(b));
                                     }
                                 }

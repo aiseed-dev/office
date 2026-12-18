@@ -3,12 +3,12 @@ name = "odt"      # 文章の ODF(odt)の読み込み。LibreOffice の xmloff �
 version = "0.0.1"
 edition.workspace = true
 license.workspace = true
-description = "ODF text documents (odt) into kumihan's document model. What cannot be read is reported, not dropped"
+description = "ODF text documents (odt) into typeset's document model. What cannot be read is reported, not dropped"
 
 [dependencies]
 book = { path = "../book" }
 sheet = { path = "../sheet" }  # the format codes of the number styles of a cell
-kumihan = { path = "../engine" }
+typeset = { path = "../engine" }
 ooxml = { path = "../ooxml" }  # the text of a box is handed on as WordprocessingML
 face = { path = "../face" }  # folder-wide replace: the plan and the matching
 zip = { version = "2", default-features = false, features = ["deflate"] }

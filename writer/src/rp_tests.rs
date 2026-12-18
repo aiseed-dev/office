@@ -4,12 +4,12 @@
 use crate::*;
 
 fn with_text(this: &mut Writer, text: &str) {
-    this.doc = kumihan::Document::plain(text);
+    this.doc = typeset::Document::plain(text);
     this.ed = Editor::new(&this.doc.body_text());
     this.relayout();
 }
 
-fn para0(this: &Writer) -> kumihan::Paragraph {
+fn para0(this: &Writer) -> typeset::Paragraph {
     this.doc.paragraphs().next().cloned().expect("a paragraph")
 }
 
@@ -154,7 +154,7 @@ fn the_paragraph_dialog_writes_every_tab(cx: &mut gpui::TestAppContext) {
         assert!(p.runs[0].fmt.strike);
         assert!((p.runs[0].fmt.spacing_pt - 1.0).abs() < 0.001);
         assert_eq!(p.tab_stops.len(), 2);
-        assert_eq!(p.tab_stops[1].kind, kumihan::TabKind::Right);
+        assert_eq!(p.tab_stops[1].kind, typeset::TabKind::Right);
         assert!(p.tabs_itta);
         // Open again: the values come back
         this.dlg_open_para();
@@ -203,7 +203,7 @@ fn start_new_list_and_continue_numbering(cx: &mut gpui::TestAppContext) {
         with_text(this, "a\nb\nc\nd");
         let mut n = 0;
         for b in this.doc.blocks.iter_mut() {
-            if let kumihan::Block::Para(p) = b {
+            if let typeset::Block::Para(p) = b {
                 p.list = ListKind::Number;
                 p.list_id = Some(1);
                 n += 1;
@@ -259,9 +259,9 @@ fn the_context_menu_follows_what_is_under_the_pointer(cx: &mut gpui::TestAppCont
         assert_eq!(t.rows.len(), rows0 + 1);
         assert_eq!(t.rows[0].len(), cols0 + 1);
         assert_eq!(t.rows[2][0].col_span, 2, "the cell of the other row spans the new columns");
-        assert_eq!(t.rows[0][2].v_merge, kumihan::VMerge::Start);
-        assert_eq!(t.rows[1][2].v_merge, kumihan::VMerge::Continue);
-        let grid = |r: &Vec<kumihan::Cellbox>| r.iter().map(|c| c.col_span.max(1) as usize).sum::<usize>();
+        assert_eq!(t.rows[0][2].v_merge, typeset::VMerge::Start);
+        assert_eq!(t.rows[1][2].v_merge, typeset::VMerge::Continue);
+        let grid = |r: &Vec<typeset::Cellbox>| r.iter().map(|c| c.col_span.max(1) as usize).sum::<usize>();
         assert!(t.rows.iter().all(|r| grid(r) == grid(&t.rows[0])), "the grid must stay rectangular");
         // The split survives a save as docx (gridSpan, vMerge)
         let mut buf = std::io::Cursor::new(Vec::new());
@@ -269,7 +269,7 @@ fn the_context_menu_follows_what_is_under_the_pointer(cx: &mut gpui::TestAppCont
         buf.set_position(0);
         let (back, _) = ooxml::read(buf).expect("read");
         let b = back.tables().next().unwrap();
-        let shape = |t: &kumihan::Table| t.rows.iter().map(|r| r.iter().map(|c| (c.col_span.max(1), c.v_merge)).collect::<Vec<_>>()).collect::<Vec<_>>();
+        let shape = |t: &typeset::Table| t.rows.iter().map(|r| r.iter().map(|c| (c.col_span.max(1), c.v_merge)).collect::<Vec<_>>()).collect::<Vec<_>>();
         assert_eq!(shape(b), shape(t), "the split table changes on a round trip");
     });
 }

@@ -20,7 +20,7 @@ pub(crate) use gpui::{
     WindowBounds, WindowOptions,
 };
 pub(crate) use gpui_platform::application;
-pub(crate) use kumihan::Editor;
+pub(crate) use typeset::Editor;
 
 pub(crate) use book::{Borders, CellFormat, HAlign};
 pub(crate) use book::{Book, Cell, Pos, Value};

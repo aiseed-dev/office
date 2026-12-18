@@ -21,7 +21,7 @@
 //! 教師(Word の空)の XML は写しません。`fontScheme` の形と、
 //! `majorHAnsi` / `minorEastAsia` という参照の名前だけを借ります。
 
-use kumihan::font::{default_language, script_of, Generic, Script};
+use typeset::font::{default_language, script_of, Generic, Script};
 
 /// テーマの名前。Word の既定は "Office"
 const NAME: &str = "officework";
@@ -29,7 +29,7 @@ const NAME: &str = "officework";
 /// **役ごとの書体を決める。**(ラテン文字, 日本語などの字)を major・minor で。
 ///
 /// 日本語は BIZ UD 系です(2026-08-26 発注者)。他の言語は
-/// `kumihan::font` の候補の先頭を使います — 「標準フォントは OS と言語で
+/// `typeset::font` の候補の先頭を使います — 「標準フォントは OS と言語で
 /// 変える」と1本の道です。
 pub fn fonts() -> (String, String) {
     let lang = default_language();
@@ -38,7 +38,7 @@ pub fn fonts() -> (String, String) {
         return ("BIZ UDPゴシック".into(), "BIZ UDP明朝".into());
     }
     let pick = |g: Generic| {
-        kumihan::font::default_generic(&lang, g)
+        typeset::font::default_generic(&lang, g)
             .map(|f| f.name.clone())
             .unwrap_or_else(|| match g {
                 Generic::SansSerif => "Arial".into(),
@@ -373,7 +373,7 @@ mod tests {
 
     #[test]
     fn the_title_is_gothic_and_the_body_is_mincho() {
-        kumihan::font::set_default_language("ja");
+        typeset::font::set_default_language("ja");
         let (major, minor) = fonts();
         assert!(major.contains("ゴシック"), "タイトルがゴシックでない: {major}");
         assert!(minor.contains("明朝"), "本文が明朝でない: {minor}");
@@ -381,7 +381,7 @@ mod tests {
 
     #[test]
     fn the_theme_names_both_roles() {
-        kumihan::font::set_default_language("ja");
+        typeset::font::set_default_language("ja");
         let x = xml();
         assert!(x.contains("<a:majorFont>"), "major が無い");
         assert!(x.contains("<a:minorFont>"), "minor が無い");
@@ -391,7 +391,7 @@ mod tests {
 
     #[test]
     fn the_font_table_gives_word_the_windows_name_of_the_mincho() {
-        kumihan::font::set_default_language("ja");
+        typeset::font::set_default_language("ja");
         let x = font_table_xml();
         assert!(x.contains(r#"<w:font w:name="BIZ UDP明朝"><w:altName w:val="BIZ UDP明朝 Medium"/></w:font>"#), "{x}");
         // The Gothic has the same name on both, so it has no other name

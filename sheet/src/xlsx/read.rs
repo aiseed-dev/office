@@ -850,7 +850,7 @@ pub(super) enum DrawKind {
     /// which names the laid-out result. It is not a chart.
     SmartArt(String),
     /// **数式**(テキストボックスの中の OMML)。中身は LaTeX に直した原文で、
-    /// 絵にするのは受け手です。docx と同じ道([`kumihan::omml`])を通ります
+    /// 絵にするのは受け手です。docx と同じ道([`typeset::omml`])を通ります
     Math(String),
 }
 
@@ -1551,7 +1551,7 @@ pub(super) fn parse_drawing_anchors_spans(
                     if r.read_to_end_into(name, &mut Vec::new()).is_ok() {
                         last_pos = r.buffer_position() as usize;
                         if math.is_none() {
-                            math = kumihan::omml::to_latex(&xml[start_pos..last_pos]);
+                            math = typeset::omml::to_latex(&xml[start_pos..last_pos]);
                         }
                         fallback_wo_tobasu = true;
                     }
@@ -3092,7 +3092,7 @@ pub fn read_with<R: Read + Seek>(src: R, opts: &ReadOptions) -> Result<(Book, Re
             if name.is_empty() {
                 return Some(pt * book::unnamed_digit_em());
             }
-            kumihan::font::digit_em_named(name).map(|em| em * pt)
+            typeset::font::digit_em_named(name).map(|em| em * pt)
         })
         .unwrap_or(book::DEFAULT_CELL_PT * book::unnamed_digit_em());
     book.set_col_basis(opts.platform, digit_pt);
@@ -4397,10 +4397,10 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                     // 保存では原本の drawing が持ち越されるので、Excel へ
                     // 返したときも数式のままです
                     DrawKind::Math(tex) => {
-                        let moji = kumihan::font::for_document(None)
+                        let moji = typeset::font::for_document(None)
                             .ok()
-                            .and_then(|(f, _)| kumihan::font::load(f).ok());
-                        match kumihan::math::kumu(&tex, 11.0, moji.as_deref()) {
+                            .and_then(|(f, _)| typeset::font::load(f).ok());
+                        match typeset::math::kumu(&tex, 11.0, moji.as_deref()) {
                             Ok(k) => sh.images.push(book::SheetImage {
                                 at,
                                 dx_px: ox_emu as f32 / 9525.0,

@@ -8,7 +8,7 @@
 
 use std::collections::HashSet;
 
-use kumihan::{Block, Document, HeadFoot, NoteNumFmt, PageSetup, Paragraph, SectionHf};
+use typeset::{Block, Document, HeadFoot, NoteNumFmt, PageSetup, Paragraph, SectionHf};
 
 use crate::read::hf_ref_of;
 
@@ -74,8 +74,8 @@ pub(super) fn sect_xml_full(p: &PageSetup, title_pg: bool, page_start: Option<i3
     let tw = |mm: f32| (mm * 1440.0 / 25.4).round() as i64;
     let orient = if p.w_mm > p.h_mm { r#" w:orient="landscape""# } else { "" };
     // The defaults are the 851 and 992 twips that Word writes
-    let hdr = if (p.header_mm - kumihan::HEADER_MM).abs() < 0.01 { 851 } else { tw(p.header_mm) };
-    let ftr = if (p.footer_mm - kumihan::FOOTER_MM).abs() < 0.01 { 992 } else { tw(p.footer_mm) };
+    let hdr = if (p.header_mm - typeset::HEADER_MM).abs() < 0.01 { 851 } else { tw(p.header_mm) };
+    let ftr = if (p.footer_mm - typeset::FOOTER_MM).abs() < 0.01 { 992 } else { tw(p.footer_mm) };
     // A margin that is fixed (the file gave it negative) is written negative again, which Word
     // reads as the distance from the edge of the paper whatever the header is (ECMA-376 17.6.11)
     let (top, bottom) = (

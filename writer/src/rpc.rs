@@ -338,7 +338,7 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
         // 集めるだけです。埋まらない穴はそのまま残る作りなので、これで
         // 全部の名前が出ます。返ってきた文書は捨てます
         "merge_fields" => {
-            let (_, rep) = kumihan::fill::fill(&w.doc, &kumihan::fill::Data::new());
+            let (_, rep) = typeset::fill::fill(&w.doc, &typeset::fill::Data::new());
             let name: Vec<String> = rep.unknown.iter().map(|n| q(n)).collect();
             ok(&format!("\"merge_fields\":[{}]", name.join(",")))
         }
@@ -365,10 +365,10 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
             let (Some(name), Some(value)) = (o.str("name"), o.str("value")) else {
                 return ops::err("name と value が要ります");
             };
-            let mut d = kumihan::fill::Data::new();
+            let mut d = typeset::fill::Data::new();
             d.set(&name, value);
             w.checkpoint(false);
-            let (doc, rep) = kumihan::fill::fill(&w.doc, &d);
+            let (doc, rep) = typeset::fill::fill(&w.doc, &d);
             w.doc = doc;
             w.ed = Editor::new(&w.doc.body_text());
             w.dirty = true;
@@ -401,14 +401,14 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
                 return ops::err("その名前のスタイルがありません");
             };
             w.checkpoint(false);
-            let mut e = kumihan::StyleEdit {
+            let mut e = typeset::StyleEdit {
                 space_before_pt: o.num("space_before").map(|v| v as f32),
                 space_after_pt: o.num("space_after").map(|v| v as f32),
                 align: o.str("align").map(|a| match a.as_str() {
-                    "center" => kumihan::Align::Center,
-                    "right" => kumihan::Align::Right,
-                    "justify" => kumihan::Align::Justify,
-                    _ => kumihan::Align::Left,
+                    "center" => typeset::Align::Center,
+                    "right" => typeset::Align::Right,
+                    "justify" => typeset::Align::Justify,
+                    _ => typeset::Align::Left,
                 }),
                 size_pt: o.num("size").map(|v| v as f32),
                 bold: o.bool("bold"),
@@ -419,17 +419,17 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
             // One tab stop, in pt from the margin: "tab":300 (left), with "tab_kind":"right" and so on
             if let Some(pos) = o.num("tab") {
                 let kind = match o.str("tab_kind").as_deref() {
-                    Some("center") => kumihan::TabKind::Center,
-                    Some("right") => kumihan::TabKind::Right,
-                    Some("decimal") => kumihan::TabKind::Decimal,
-                    _ => kumihan::TabKind::Left,
+                    Some("center") => typeset::TabKind::Center,
+                    Some("right") => typeset::TabKind::Right,
+                    Some("decimal") => typeset::TabKind::Decimal,
+                    _ => typeset::TabKind::Left,
                 };
-                e.tab_stops = Some(vec![kumihan::TabStop { twips: (pos * 20.0).round() as i32, kind, leader: o.str("tab_leader").and_then(|l| l.chars().next()) }]);
+                e.tab_stops = Some(vec![typeset::TabStop { twips: (pos * 20.0).round() as i32, kind, leader: o.str("tab_leader").and_then(|l| l.chars().next()) }]);
             }
             // A box around the paragraphs of the style: "border":true (with "border_width" and
             // "border_space" in pt), or "border":false to take it away
             if let Some(on) = o.bool("border") {
-                e.border = Some(on.then(|| kumihan::ParaBorder {
+                e.border = Some(on.then(|| typeset::ParaBorder {
                     top: true,
                     bottom: true,
                     left: true,
@@ -466,9 +466,9 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
         }
         // ── ブロックの語彙(2026-09-04。docs/design/agent.ja.adoc「writer にも同じパネル」)──
         // 本文の丸ごとではなく、ブロックの番号で AsciiDoc の字を読み書きする。
-        // エージェント・Python・MCP が同じ名前で呼ぶ。実体は kumihan::blocks
+        // エージェント・Python・MCP が同じ名前で呼ぶ。実体は typeset::blocks
         // The whole document as AsciiDoc (what `officework.doc` calls `adoc()`)
-        "adoc" => ok(&format!("\"adoc\":{}", q(&kumihan::adoc::write(&w.doc)))),
+        "adoc" => ok(&format!("\"adoc\":{}", q(&typeset::adoc::write(&w.doc)))),
         // **A group of edits is one step of Ctrl+Z.** `macro_begin` opens it (it
         // takes no checkpoint itself: a macro that changes nothing leaves no step),
         // the first edit takes the checkpoint, and `macro_end` closes it
@@ -493,7 +493,7 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
             }
         }
         "outline" => {
-            let items: Vec<String> = kumihan::blocks::outline(&w.doc)
+            let items: Vec<String> = typeset::blocks::outline(&w.doc)
                 .iter()
                 .map(|h| format!("{{\"index\":{},\"level\":{},\"text\":{}}}", h.index, h.level, q(&h.text)))
                 .collect();
@@ -504,7 +504,7 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
                 Ok(r) => r,
                 Err(e) => return ops::err(&e),
             };
-            match kumihan::blocks::read(&w.doc, from, to) {
+            match typeset::blocks::read(&w.doc, from, to) {
                 Ok(v) => {
                     let items: Vec<String> = v
                         .iter()
@@ -523,10 +523,10 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
             let Some(src) = o.str("adoc") else { return ops::err("adoc がありません") };
             let stamps = stamps_of(&o);
             one_step(w, |w| {
-                kumihan::blocks::replace(&mut w.doc, from, to, &src, stamps.as_deref()).map(|n| format!("\"replaced\":{n}"))
+                typeset::blocks::replace(&mut w.doc, from, to, &src, stamps.as_deref()).map(|n| format!("\"replaced\":{n}"))
             })
         }
-        // The look of whole blocks: the names of `kumihan::blocks::FORMAT_KEYS`, each as text
+        // The look of whole blocks: the names of `typeset::blocks::FORMAT_KEYS`, each as text
         // (an empty text takes the setting away)
         "format_blocks" => {
             let (from, to) = match range_of(&o, w.doc.blocks.len()) {
@@ -534,16 +534,16 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
                 Err(e) => return ops::err(&e),
             };
             let props: Vec<(String, String)> =
-                kumihan::blocks::FORMAT_KEYS.iter().filter_map(|k| o.str(k).map(|v| (k.to_string(), v))).collect();
+                typeset::blocks::FORMAT_KEYS.iter().filter_map(|k| o.str(k).map(|v| (k.to_string(), v))).collect();
             if props.is_empty() {
-                return ops::err(&format!("書式がありません({})", kumihan::blocks::FORMAT_KEYS.join(", ")));
+                return ops::err(&format!("書式がありません({})", typeset::blocks::FORMAT_KEYS.join(", ")));
             }
-            one_step(w, |w| kumihan::blocks::format(&mut w.doc, from, to, &props).map(|n| format!("\"formatted\":{n}")))
+            one_step(w, |w| typeset::blocks::format(&mut w.doc, from, to, &props).map(|n| format!("\"formatted\":{n}")))
         }
         "insert_blocks" => {
             let Some(at) = o.num("at") else { return ops::err("at がありません") };
             let Some(src) = o.str("adoc") else { return ops::err("adoc がありません") };
-            one_step(w, |w| kumihan::blocks::insert(&mut w.doc, at as usize, &src).map(|n| format!("\"inserted\":{n}")))
+            one_step(w, |w| typeset::blocks::insert(&mut w.doc, at as usize, &src).map(|n| format!("\"inserted\":{n}")))
         }
         "delete_blocks" => {
             let (from, to) = match range_of(&o, w.doc.blocks.len()) {
@@ -551,7 +551,7 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
                 Err(e) => return ops::err(&e),
             };
             let stamps = stamps_of(&o);
-            one_step(w, |w| kumihan::blocks::delete(&mut w.doc, from, to, stamps.as_deref()).map(|n| format!("\"deleted\":{n}")))
+            one_step(w, |w| typeset::blocks::delete(&mut w.doc, from, to, stamps.as_deref()).map(|n| format!("\"deleted\":{n}")))
         }
         "drawings" => {
             let items: Vec<String> = w
@@ -575,7 +575,7 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
         }
         "edit_drawing" => {
             let Some(index) = o.num("index") else { return ops::err("index がありません") };
-            let e = kumihan::DrawingEdit {
+            let e = typeset::DrawingEdit {
                 x_mm: o.num("x_mm").map(|v| v as f32),
                 y_mm: o.num("y_mm").map(|v| v as f32),
                 w_mm: o.num("w_mm").map(|v| v as f32),
@@ -627,7 +627,7 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
         }
         "find" => {
             let Some(text) = o.str("text") else { return ops::err("text がありません") };
-            let hits: Vec<String> = kumihan::blocks::find(&w.doc, &text)
+            let hits: Vec<String> = typeset::blocks::find(&w.doc, &text)
                 .iter()
                 .map(|(i, around)| format!("{{\"index\":{i},\"around\":{}}}", q(around)))
                 .collect();
@@ -785,7 +785,7 @@ mod tests {
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         w.update(cx, |this, _| {
             this.native = false;
-            let d = kumihan::adoc::parse("= 報告\n\n== 概況\n\n受注は3件。\n\n== 予定\n\n8月に着手。\n").unwrap();
+            let d = typeset::adoc::parse("= 報告\n\n== 概況\n\n受注は3件。\n\n== 予定\n\n8月に着手。\n").unwrap();
             this.set_doc(d);
             let r = crate::rpc::handle(this, r#"{"cmd":"outline"}"#);
             assert!(r.contains("\"count\":5") && r.contains("\"text\":\"予定\""), "地図が出ない: {r}");
@@ -822,7 +822,7 @@ mod tests {
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         w.update(cx, |this, _| {
             this.native = false;
-            let d = kumihan::adoc::parse("= 報告\n\n== 概況\n\n受注は3件。\n\n== 予定\n\n8月に着手。\n").unwrap();
+            let d = typeset::adoc::parse("= 報告\n\n== 概況\n\n受注は3件。\n\n== 予定\n\n8月に着手。\n").unwrap();
             this.set_doc(d);
             let before = this.undo_stack.len();
             let first = this.doc.body_text();
@@ -862,7 +862,7 @@ mod tests {
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         w.update(cx, |this, _| {
             this.native = false;
-            let d = kumihan::adoc::parse("= 報告\n\n== 概況\n\n受注は3件。\n").unwrap();
+            let d = typeset::adoc::parse("= 報告\n\n== 概況\n\n受注は3件。\n").unwrap();
             this.set_doc(d);
             this.view_only = true;
             for cmd in [r#"{"cmd":"outline"}"#, r#"{"cmd":"read_blocks","from":2}"#, r#"{"cmd":"find","text":"受注"}"#, r#"{"cmd":"adoc"}"#, r#"{"cmd":"fields"}"#, r#"{"cmd":"macro_begin"}"#] {
@@ -892,7 +892,7 @@ mod tests {
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         w.update(cx, |this, _| {
             this.native = false;
-            this.set_doc(kumihan::adoc::parse("一行目。\n\n二行目。\n\n三行目。\n").unwrap());
+            this.set_doc(typeset::adoc::parse("一行目。\n\n二行目。\n\n三行目。\n").unwrap());
             this.track = true;
             this.track_base = Some(this.doc.paragraphs().map(|p| p.runs.iter().map(|r| r.text.as_str()).collect::<String>()).collect());
             crate::rpc::handle(this, r#"{"cmd":"macro_begin"}"#);
@@ -916,7 +916,7 @@ mod tests {
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         w.update(cx, |this, _| {
             this.native = false;
-            this.set_doc(kumihan::adoc::parse("= 報告\n\n本文です。\n").unwrap());
+            this.set_doc(typeset::adoc::parse("= 報告\n\n本文です。\n").unwrap());
             let dir = std::env::temp_dir().join(format!("jo-export-{}", std::process::id()));
             let _ = std::fs::create_dir_all(&dir);
             let (path, dirty) = (this.path.clone(), this.dirty);
@@ -941,7 +941,7 @@ mod tests {
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         w.update(cx, |this, _| {
             this.native = false;
-            this.set_doc(kumihan::Document::plain("（計画様式１）\n研究"));
+            this.set_doc(typeset::Document::plain("（計画様式１）\n研究"));
             let r = crate::rpc::handle(this, r#"{"cmd":"select","from":1,"to":5}"#);
             assert_eq!(r, "{\"ok\":true}");
             let sel = this.ed.selection();

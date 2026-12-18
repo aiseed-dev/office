@@ -11,7 +11,7 @@
 
 use std::rc::Rc;
 
-use kumihan::{CharFormat, Paragraph, Run, StyleInfo, StyleLook, StyleParaLook};
+use typeset::{CharFormat, Paragraph, Run, StyleInfo, StyleLook, StyleParaLook};
 
 use super::text::{Attrs, ParaBase, RunBase, Skip};
 use super::{esc, W};
@@ -112,7 +112,7 @@ impl W<'_> {
         if let Some(id) = &p.style_id {
             return self.docx_find(id, "paragraph");
         }
-        if let kumihan::ParaStyle::Heading(n) = p.style {
+        if let typeset::ParaStyle::Heading(n) = p.style {
             let want = format!("heading {n}");
             if let Some(s) = self.all_styles().find(|s| s.kind == "paragraph" && s.name.eq_ignore_ascii_case(&want)) {
                 return Some(s);

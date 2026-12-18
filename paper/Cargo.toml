@@ -8,7 +8,7 @@ license.workspace = true
 # (engine の設計: 画面も紙も、同じ紙面を別の面に写す)
 [dependencies]
 book = { path = "../book" }
-kumihan = { path = "../engine" }
+typeset = { path = "../engine" }
 ooxml = { path = "../ooxml" }
 printpdf = { version = "0.7", features = ["embedded_images"] }
 # 画像の復号(printpdf の embedded_images が使うのと同じ crate)

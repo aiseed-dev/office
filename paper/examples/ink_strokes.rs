@@ -1,11 +1,11 @@
 //! 手描きの筆が紙に出るか。蛍光ペンは字の下、ペンは字の上。
 //!     cargo run -p paper --features raster --example ink_strokes
 fn main() {
-    let doc = kumihan::adoc::parse(
+    let doc = typeset::adoc::parse(
         "= 手描きの確かめ\n\n蛍光ペンはこの行の字の下に敷きます。\n\nペンはこの行の字の上に乗ります。\n",
     ).expect("読めない");
     let (sheet, page, font) = paper::doc_to_sheet(&doc, None).expect("組めない");
-    let hiku = |y: f32, hl: bool| kumihan::Stroke {
+    let hiku = |y: f32, hl: bool| typeset::Stroke {
         page: 0, highlighter: hl,
         points: (0..40).map(|i| {
             let x = 22.0 + i as f32 * 3.5;

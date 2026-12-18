@@ -436,7 +436,7 @@ All verified on a real machine.
 == Layout
 
 ----
-engine/     kumihan — typesetting core (line breaking, kinsoku, glyph widths, page geometry)
+engine/     typeset — typesetting core (line breaking, kinsoku, glyph widths, page geometry)
 ooxml/      docx reading and writing
 sheet/      xlsx reading and writing, formula engine, styles (styles.xml)
 ops/        the verbs of a workbook and the sockets (open, read, write — same meaning for Python and the app)

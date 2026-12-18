@@ -30,7 +30,7 @@ fn a_run_that_says_auto_is_not_coloured_by_its_character_style() {
         r#"<w:p><w:r><w:rPr><w:rStyle w:val="ad"/></w:rPr><w:t>[番地]</w:t></w:r></w:p>"#,
     ));
     let (doc, _) = ooxml::read(Cursor::new(&src)).expect("not read");
-    let d = kumihan::theme::compose(&doc, &kumihan::theme::default_theme());
+    let d = typeset::theme::compose(&doc, &typeset::theme::default_theme());
     let colour = |t: &str| {
         d.paragraphs()
             .flat_map(|p| p.runs.iter())

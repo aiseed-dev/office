@@ -10,7 +10,7 @@
 use crate::{Document, Target, Writer};
 use gpui::{div, prelude::*, px, rgb, Context, SharedString};
 use crate::io::lock_identity;
-use kumihan::Editor;
+use typeset::Editor;
 
 impl Writer {
     /// ファイルのページの右側を組む。
@@ -237,23 +237,23 @@ impl Writer {
             // **重ねる前の姿を読みます。** 重ねた後を見せると、下の段の
             // 言い分が上の段の言い分に見えて、どこを直せばよいのかが
             // かえって分からなくなります(この画面で一度そうなりました)。
-            let user_place = kumihan::theme::find_standard(&ui::settings::dir())
-                .unwrap_or_else(|| kumihan::theme::standard_file(&ui::settings::dir()));
-            let user = kumihan::theme::read_theme(&user_place);
+            let user_place = typeset::theme::find_standard(&ui::settings::dir())
+                .unwrap_or_else(|| typeset::theme::standard_file(&ui::settings::dir()));
+            let user = typeset::theme::read_theme(&user_place);
             let folder_place = self
                 .tmpl_path
                 .clone()
                 .or_else(|| {
                     self.folder()
-                        .map(|d| kumihan::theme::format_file(&d, kumihan::theme::STANDARD, None))
+                        .map(|d| typeset::theme::format_file(&d, typeset::theme::STANDARD, None))
                 });
-            let folder = folder_place.as_deref().and_then(kumihan::theme::read_theme);
+            let folder = folder_place.as_deref().and_then(typeset::theme::read_theme);
             // **書体と大きさは言語で変わります**(2026-08-26 発注者)。
             // その段が `[文書.en]` のような言語ごとの分を持っているときは、
             // いまの言語の分を出します — 出さないと、画面の数字と
             // ファイルの中身が食い違って見えます
             let lang = ui::language();
-            let notes = |th: Option<&kumihan::theme::Theme>| -> Option<String> {
+            let notes = |th: Option<&typeset::theme::Theme>| -> Option<String> {
                 let th = th?.for_language(lang);
                 match (th.font, th.size_pt) {
                     (Some(f), Some(s)) => Some(format!("{f} {s}pt")),
@@ -541,10 +541,10 @@ impl Writer {
                         }),
             // Where pictures of an `.adoc` or `.md` are loaded from. Only here: calc does not load them
             OptRow::one(ui::t!("image_from"), "set-image-from", match self.image_from {
-                kumihan::adoc::ImageFrom::Folder => ui::t!("image_from_folder"),
-                kumihan::adoc::ImageFrom::Computer => ui::t!("image_from_computer"),
-                kumihan::adoc::ImageFrom::Network => ui::t!("image_from_network"),
-                kumihan::adoc::ImageFrom::Web => ui::t!("image_from_web"),
+                typeset::adoc::ImageFrom::Folder => ui::t!("image_from_folder"),
+                typeset::adoc::ImageFrom::Computer => ui::t!("image_from_computer"),
+                typeset::adoc::ImageFrom::Network => ui::t!("image_from_network"),
+                typeset::adoc::ImageFrom::Web => ui::t!("image_from_web"),
             }),
             // **使う Python は人が選べます**(2026-09-04 発注者「自由に環境が
             // 選択できるのがいい」)。同梱はやめたので、機械にある物か、
@@ -618,7 +618,7 @@ impl Writer {
             }
             // folder -> computer -> network -> web -> folder. It applies to the documents opened afterwards
             "set-image-from" => {
-                use kumihan::adoc::ImageFrom::*;
+                use typeset::adoc::ImageFrom::*;
                 self.image_from = match self.image_from {
                     Folder => Computer,
                     Computer => Network,

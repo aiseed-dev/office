@@ -7,7 +7,7 @@
 //! writes `5`, `水` and `午前` for `MMM`, `ddd` and `am/pm` there) and nothing for an `en`
 //! line (`May`, `Wed`, `AM`).
 
-use kumihan::{date_picture_in, FieldTime};
+use typeset::{date_picture_in, FieldTime};
 
 /// Days since 1970-01-01 of a civil date (Howard Hinnant's algorithm)
 fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {

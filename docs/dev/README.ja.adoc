@@ -19,7 +19,7 @@
 |crate |行数の目安 |受け持ち
 
 |`book` |1.2万 |**どのエンジンの持ち物でもない共通の置き場**。ブックの模型(ブック・シート・セル・値)と式の計算
-|`engine`(kumihan) |1.9万 |**adoc のエンジン**。文書の模型・組版(禁則・ルビ・字幅)・adoc と HTML の読み書き。数式(LaTeX → 絵)も `math` がここで組む(typst + mitex。書体と mitex の定義は `engine/math/` に同梱)
+|`engine`(typeset) |1.9万 |**adoc のエンジン**。文書の模型・組版(禁則・ルビ・字幅)・adoc と HTML の読み書き。数式(LaTeX → 絵)も `math` がここで組む(typst + mitex。書体と mitex の定義は `engine/math/` に同梱)
 |`sheet` |1.0万 |**xlsx の交換だけ**(`styles.xml` と `theme1.xml` も中)。UI 非依存
 |`ooxml` |0.7万 |**docx の交換だけ**。**原本を持ち越して、変えた所だけ書き戻す**
 |`odt` |0.6万 |**odt の交換だけ**(2026-11-04 から読み書きの両方)。読み込みはスタイルを解いて段落と文字に持たせ、書き出しはそれを段落ごと、文字ごとの自動スタイルにして書く(`odt/src/write/`)。書けなかったものは `WriteReport` で返す
@@ -28,7 +28,7 @@
 |`paper` |0.2万 |紙面を紙へ — 印刷と PDF。`paper::spool` は OS のプリンターの一覧と送信を受け持つ。Linux と macOS は `lpstat` と `lp`(CUPS)、Windows は `paper::spool::winprint`(下の「印刷(Windows)」)
 |`pyrun` |0.2万 |Python 実行の機構(calc と writer が共に使う)。サンドボックスもここ
 |`face` |1.2万 |**持ち運べる層** — リボンの定義・アイコン・コンボの計算。絵を描かない
-|`ui` |0.3万 |kumihan の編集モデルと GPUI の入力系の結線。一覧(picklist)もここ
+|`ui` |0.3万 |typeset の編集モデルと GPUI の入力系の結線。一覧(picklist)もここ
 |`writer` |1.7万 |文書の画面(gpui)
 |`calc` |3.7万 |表計算の画面(gpui)
 |`officework` |0.1万 |calc と writer を**1つの窓のタブ**に束ねるアプリ。起動はここ。フォルダーの名前は officework のままで、Cargo のパッケージと実行ファイルの名前は `aiseed-office`
@@ -43,7 +43,7 @@ face / ui / ops → エンジン(engine / sheet / ooxml / lang)。
 エンジンから画面へ向かう依存はありません。
 
 **エンジンは3つです**(2026-08-26。SEKKEI「エンジンは3つに分ける」)。
-`kumihan` が adoc、`sheet` が xlsx、`ooxml` が docx を受け持ちます。
+`typeset` が adoc、`sheet` が xlsx、`ooxml` が docx を受け持ちます。
 ブックの模型と式の計算は `book` にあり、**どのエンジンの持ち物でも
 ありません** — 3つとも `book` に依存し、開く・保存の境でこの模型と
 行き来します。`sheet` を呼ぶ所は全部 `sheet::xlsx` です。
@@ -146,7 +146,7 @@ face / ui / ops → エンジン(engine / sheet / ooxml / lang)。
   `sheet::zip_guard`(ooxml の中では `ooxml::zipguard::zip_guard`)を呼ぶ。展開した大きさの
   合計が `book::zipguard::EXPANDED_LIMIT` を超えるファイルを断る。入れ子を再帰で読む所には、
   深さの上限を付ける(数式は `MAX_FORMULA_DEPTH`、odt の XML は `odt::xml::MAX_DEPTH`、
-  Markdown は `kumihan::md::MAX_DEPTH`)。ファイルに書いてある回数だけ繰り返す所にも、
+  Markdown は `typeset::md::MAX_DEPTH`)。ファイルに書いてある回数だけ繰り返す所にも、
   上限を付ける(`docs/design/safety.ja.adoc` の「決めが要らない直し」の 8)
 * **Parquet のファイルは `pivot::parquet::read` で読む。** polars の `ParquetReader` を、受け取ったファイルに
   直接使わない。polars は、ファイルに書いてある大きさと個数をそのまま信じる。8 バイトの管理情報で
@@ -155,7 +155,7 @@ face / ui / ops → エンジン(engine / sheet / ooxml / lang)。
   polars の中の panic は、エラーにして返す。上限は `pivot::parquet::Limits` にある
 * **書式とテンプレートは別の物。** 書式は見た目で、名前を持ち、文書のフォルダーの `書式/名前.toml`
   (表のブックは `書式/名前.tmpl.adoc`)に置く。文書は頭の `:書式: 名前` で選び、無ければ `書式/標準.toml`、
-  それも無ければ同梱の既定を使う。探し方と写しの作り方は `kumihan::theme`
+  それも無ければ同梱の既定を使う。探し方と写しの作り方は `typeset::theme`
   (`find_in_folder`・`find_shared`・`put_copy`・`write_target`)の1か所にあり、writer と calc はそれを呼ぶ。
   文書が見るのは自分のフォルダーの書式だけで、共通の書式(`~/.config/aiseed-office/書式/`)は
   保存のときに写しをフォルダーへ置く(それだけで見た目が決まる形に書く)。

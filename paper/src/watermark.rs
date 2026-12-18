@@ -165,7 +165,7 @@ impl Vml {
     }
 
     /// Puts the box on a page of this setup
-    pub fn place(&self, page: &kumihan::PageSetup) -> Look {
+    pub fn place(&self, page: &typeset::PageSetup) -> Look {
         let pt = 25.4 / 72.0;
         let (w, h) = (self.w_pt * pt, self.h_pt * pt);
         let span = |from: From, down: bool| -> (f32, f32) {
@@ -295,7 +295,7 @@ pub(crate) fn fit(look: &Look, text: &str, face: &ttf_parser::Face) -> Option<Fi
 /// reader keeps the text in `Document::watermark` and the shape's own XML
 /// among the header's drawings (`HeadFoot::anchors`); a document this
 /// program made has no shape there, and [`Vml::ours`] is used
-pub fn vml_of(doc: &kumihan::Document) -> Option<Vml> {
+pub fn vml_of(doc: &typeset::Document) -> Option<Vml> {
     let hfs = std::iter::once(&doc.header).chain(doc.first_header.as_ref());
     for hf in hfs {
         let raw = hf.anchors.iter().chain(hf.paragraphs.iter().flat_map(|p| p.anchors.iter()));
@@ -405,8 +405,8 @@ mod tests {
     /// The shape Word writes for Design > Watermark (silver, half opacity)
     const WORD: &str = r##"<w:pict><v:shapetype id="_x0000_t136" coordsize="21600,21600" o:spt="136" adj="10800" path="m@7,l@8,m@5,21600l@6,21600e"><v:path textpathok="t" o:connecttype="custom"/><v:textpath on="t" fitshape="t"/></v:shapetype><v:shape id="PowerPlusWaterMarkObject1" o:spid="_x0000_s2049" type="#_x0000_t136" style="position:absolute;margin-left:0;margin-top:0;width:424.5pt;height:141.5pt;rotation:315;z-index:-251657216;mso-position-horizontal:center;mso-position-horizontal-relative:margin;mso-position-vertical:center;mso-position-vertical-relative:margin" o:allowincell="f" fillcolor="silver" stroked="f"><v:fill opacity=".5"/><v:textpath style="font-family:&quot;游明朝&quot;;font-size:1pt" string="社外秘"/></v:shape></w:pict>"##;
 
-    fn a4() -> kumihan::PageSetup {
-        kumihan::PageSetup {
+    fn a4() -> typeset::PageSetup {
+        typeset::PageSetup {
             w_mm: 210.0,
             h_mm: 297.0,
             left_mm: 30.0,
@@ -470,8 +470,8 @@ mod tests {
     /// PDF showed, and the text is turned about the box's centre
     #[test]
     fn the_text_fills_the_box_less_the_insets() {
-        let (fam, _) = kumihan::font::for_text(None, "見本".chars()).expect("face");
-        let data = kumihan::font::load(fam).expect("not loaded");
+        let (fam, _) = typeset::font::for_text(None, "見本".chars()).expect("face");
+        let data = typeset::font::load(fam).expect("not loaded");
         let face = ttf_parser::Face::parse(&data, 0).expect("not a face");
         let mut look = Vml::ours().place(&a4());
         look.rotation = 0.0;
@@ -507,7 +507,7 @@ mod tests {
 
     #[test]
     fn a_watermark_in_the_header_is_found() {
-        let mut d = kumihan::Document::plain("本文");
+        let mut d = typeset::Document::plain("本文");
         assert!(vml_of(&d).is_none());
         d.header.anchors.push(WORD.into());
         assert_eq!(vml_of(&d).map(|v| v.w_pt), Some(424.5));

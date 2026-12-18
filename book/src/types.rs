@@ -981,14 +981,14 @@ pub fn unnamed_digit_em() -> f32 {
     *DECIDED.get_or_init(|| excel_default_digit_em(&crate::lang::decide(None)))
 }
 
-/// Set [`unnamed_digit_em`] (kumihan does so when the language is set)
+/// Set [`unnamed_digit_em`] (typeset does so when the language is set)
 pub fn set_unnamed_digit_em(em: f32) {
     UNNAMED_DIGIT_EM.store(em.to_bits(), std::sync::atomic::Ordering::Relaxed);
 }
 
 /// The digit width (em) of Excel's default font for a language tag
 pub fn excel_default_digit_em(lang: &str) -> f32 {
-    // Yu Gothic's digit, as `kumihan::font` measures it (DIGIT_EM)
+    // Yu Gothic's digit, as `typeset::font` measures it (DIGIT_EM)
     if lang.split(['-', '_']).next() == Some("ja") { 0.5562 } else { 0.5 }
 }
 

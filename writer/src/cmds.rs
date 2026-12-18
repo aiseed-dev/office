@@ -641,7 +641,7 @@ impl Writer {
                     p.border = Default::default();
                     p.boxed = false;
                 } else {
-                    p.border = kumihan::ParaBorder { w_pt: 0.5, space_pt: 0.0, ..kumihan::ParaBorder::kakomi() };
+                    p.border = typeset::ParaBorder { w_pt: 0.5, space_pt: 0.0, ..typeset::ParaBorder::kakomi() };
                     p.boxed = true;
                 }
                 p.border_itta = true;
@@ -779,9 +779,9 @@ impl Writer {
             // 表で組むのが日本の事務の通り相場(SEKKEI)
             "instext" => {
                 self.checkpoint(false); // テキストボックス
-                let empty = kumihan::Cellbox {
-                    paragraphs: vec![kumihan::Paragraph {
-                        runs: vec![kumihan::Run {
+                let empty = typeset::Cellbox {
+                    paragraphs: vec![typeset::Paragraph {
+                        runs: vec![typeset::Run {
                             text: String::new(),
                             size_pt: None,
                             font: None,
@@ -792,7 +792,7 @@ impl Writer {
                     ..Default::default()
                 };
                 self.flush_target();
-                self.doc.blocks.push(kumihan::Block::Table(kumihan::Table {
+                self.doc.blocks.push(typeset::Block::Table(typeset::Table {
                     col_mm: vec![80.0],
                     rows: vec![vec![empty]],
                     ..Default::default()
@@ -840,9 +840,9 @@ impl Writer {
             }
             "instable-go" => {
                 self.checkpoint(false); // 表
-                let empty = || kumihan::Cellbox {
-                    paragraphs: vec![kumihan::Paragraph {
-                        runs: vec![kumihan::Run {
+                let empty = || typeset::Cellbox {
+                    paragraphs: vec![typeset::Paragraph {
+                        runs: vec![typeset::Run {
                             text: String::new(),
                             size_pt: None,
                             font: None,
@@ -854,7 +854,7 @@ impl Writer {
                 };
                 self.flush_target();
                 let (line, row_box) = self.table_size;
-                self.doc.blocks.push(kumihan::Block::Table(kumihan::Table {
+                self.doc.blocks.push(typeset::Block::Table(typeset::Table {
                     col_mm: vec![],
                     rows: (0..line).map(|_| (0..row_box).map(|_| empty()).collect()).collect(),
                     ..Default::default()
@@ -901,8 +901,8 @@ impl Writer {
                     Target::Cell { .. } => Default::default(),
                 };
                 let next = match now {
-                    kumihan::ParaStyle::Heading(n) if n < 3 => n + 1,
-                    kumihan::ParaStyle::Heading(_) => 0,
+                    typeset::ParaStyle::Heading(n) if n < 3 => n + 1,
+                    typeset::ParaStyle::Heading(_) => 0,
                     _ => 1,
                 };
                 self.set_para_style(next);
@@ -992,9 +992,9 @@ impl Writer {
                 }
                 if self.hf_edit.is_some() {
                     let (mark, what) = if id == "pagenum" {
-                        (kumihan::PAGE_MARK, ui::t!("page_number"))
+                        (typeset::PAGE_MARK, ui::t!("page_number"))
                     } else {
-                        (kumihan::PAGES_MARK, ui::t!("page_count"))
+                        (typeset::PAGES_MARK, ui::t!("page_count"))
                     };
                     self.hf_ed.insert(&mark.to_string());
                     self.on_edited();
@@ -1115,13 +1115,13 @@ impl Writer {
                     .blocks
                     .iter()
                     .enumerate()
-                    .filter(|(_, b)| matches!(b, kumihan::Block::Para(_)))
+                    .filter(|(_, b)| matches!(b, typeset::Block::Para(_)))
                     .map(|(i, _)| i)
                     .collect();
-                let cap = kumihan::Paragraph {
+                let cap = typeset::Paragraph {
                     align: Align::Center,
                     line_spacing: 1.0,
-                    runs: vec![kumihan::Run {
+                    runs: vec![typeset::Run {
                         text: label.clone(),
                         size_pt: None,
                         font: None,
@@ -1129,7 +1129,7 @@ impl Writer {
                     }],
                     ..Default::default()
                 };
-                self.doc.insert_block(para_block_idx[pi] + 1, kumihan::Block::Para(cap));
+                self.doc.insert_block(para_block_idx[pi] + 1, typeset::Block::Para(cap));
                 self.dirty = true;
                 self.relayout();
                 self.follow_caret();
@@ -1222,7 +1222,7 @@ impl Writer {
                 let mut removed = 0usize;
                 let mut i = 0usize;
                 for b in &mut self.doc.blocks {
-                    if let kumihan::Block::Para(p) = b {
+                    if let typeset::Block::Para(p) = b {
                         if i == pi {
                             removed = p.comments.len();
                             p.comments.clear();
@@ -1437,7 +1437,7 @@ impl Writer {
             "controls" | "form-text" | "form-image" | "form-email" | "form-phone"
             | "form-complex" | "form-signature" | "form-date" => {
                 self.checkpoint(false); // 記入欄
-                use kumihan::SdtKind as K;
+                use typeset::SdtKind as K;
                 let kind = match id {
                     "form-image" => K::Picture,
                     "form-email" => K::Email,
@@ -1462,9 +1462,9 @@ impl Writer {
                     return;
                 }
                 let kind = if id == "form-radio" {
-                    kumihan::SdtKind::Radio
+                    typeset::SdtKind::Radio
                 } else {
-                    kumihan::SdtKind::Checkbox
+                    typeset::SdtKind::Checkbox
                 };
                 // 選んでいなければ ☐ を置いて、それを欄にする
                 if self.ed.selection().is_empty() {
@@ -1516,9 +1516,9 @@ impl Writer {
                     return;
                 }
                 self.sd_kind = if id == "form-combo" {
-                    kumihan::SdtKind::Combo
+                    typeset::SdtKind::Combo
                 } else {
-                    kumihan::SdtKind::Dropdown
+                    typeset::SdtKind::Dropdown
                 };
                 self.sd_ed = Editor::new("");
                 self.sd_open = true;
@@ -1570,7 +1570,7 @@ impl Writer {
                 let mut ranges: Vec<std::ops::Range<usize>> = Vec::new();
                 for p in self.doc.paragraphs() {
                     let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
-                    if matches!(p.style, kumihan::ParaStyle::Heading(_)) && len > 0 {
+                    if matches!(p.style, typeset::ParaStyle::Heading(_)) && len > 0 {
                         ranges.push(at..at + len);
                     }
                     at += len + 1;
@@ -1871,7 +1871,7 @@ impl Writer {
                     .iter_mut()
                     .find(|f| f.id == fr.id && f.endnote == fr.endnote)
                 {
-                    kumihan::set_paras_text(&mut f.paragraphs, "");
+                    typeset::set_paras_text(&mut f.paragraphs, "");
                 }
                 self.ed = Editor::new(&self.doc.body_text());
                 let len = self.ed.text().len();
@@ -1897,7 +1897,7 @@ impl Writer {
         let Some(f) = self.doc.footnotes.iter_mut().find(|f| f.id == id && !f.endnote) else {
             return ui::t!("no_footnote_found").to_string();
         };
-        kumihan::set_paras_text(&mut f.paragraphs, text);
+        typeset::set_paras_text(&mut f.paragraphs, text);
         self.dirty = true;
         self.relayout_keep();
         if text.is_empty() {
@@ -1929,16 +1929,16 @@ impl Writer {
             .blocks
             .iter()
             .enumerate()
-            .filter(|(_, b)| matches!(b, kumihan::Block::Table(_)))
+            .filter(|(_, b)| matches!(b, typeset::Block::Table(_)))
             .nth(ti)
             .map(|(i, _)| i)
         else {
             return;
         };
-        let cap = kumihan::Paragraph {
+        let cap = typeset::Paragraph {
             align: Align::Center,
             line_spacing: 1.0,
-            runs: vec![kumihan::Run {
+            runs: vec![typeset::Run {
                 text: label.clone(),
                 size_pt: None,
                 font: None,
@@ -1946,12 +1946,12 @@ impl Writer {
             }],
             ..Default::default()
         };
-        self.doc.insert_block(bi + 1, kumihan::Block::Para(cap));
+        self.doc.insert_block(bi + 1, typeset::Block::Para(cap));
         // 差した段落の頭の位置(前にある段落の字の数から)
         let at: usize = self.doc.blocks[..bi + 1]
             .iter()
             .filter_map(|b| match b {
-                kumihan::Block::Para(p) => Some(p.runs.iter().map(|r| r.text.len()).sum::<usize>() + 1),
+                typeset::Block::Para(p) => Some(p.runs.iter().map(|r| r.text.len()).sum::<usize>() + 1),
                 _ => None,
             })
             .sum();
@@ -1968,8 +1968,8 @@ impl Writer {
 /// 表からグラフの指図(JSON)を組む。1列目が項目名、2列目からが系列。
 /// 先頭行の2列目以降が数でなければ見出し行(系列の名前)。
 /// 数が1つも無ければ None
-pub(crate) fn chart_spec(table: &kumihan::Table, font: &str, out: &str) -> Option<String> {
-    let text = |c: &kumihan::Cellbox| cell_text(c).trim().to_string();
+pub(crate) fn chart_spec(table: &typeset::Table, font: &str, out: &str) -> Option<String> {
+    let text = |c: &typeset::Cellbox| cell_text(c).trim().to_string();
     let num = |t: &str| t.replace([',', '，'], "").trim_end_matches('%').trim().parse::<f64>().ok();
     let rows: Vec<Vec<String>> = table
         .rows
@@ -2032,7 +2032,7 @@ impl Writer {
         self.flush_target();
         let dir = pyrun::cage_work_dir("chart");
         let out = dir.join("chart.png");
-        let font = kumihan::font::for_document(None)
+        let font = typeset::font::for_document(None)
             .ok()
             .map(|(fam, _)| fam.path.to_string_lossy().to_string())
             .unwrap_or_default();
@@ -2127,7 +2127,7 @@ impl Writer {
         };
         let line = matches!(kind, "line" | "straightConnector1");
         let accent = self.doc.theme_colors.get(4).cloned().unwrap_or_else(|| "4472C4".to_string());
-        let sp = kumihan::DocShape {
+        let sp = typeset::DocShape {
             page,
             x_mm,
             y_mm,

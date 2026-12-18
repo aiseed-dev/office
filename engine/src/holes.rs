@@ -322,7 +322,7 @@ pub fn filled_sheet(name: &str) -> Sheet {
 
 /// **往復で戻らなかった持ち物を、行き先ごとにまとめて日本語で出す。**
 ///
-/// 作業の順を決めるための一覧です。`cargo test -p kumihan -- --nocapture
+/// 作業の順を決めるための一覧です。`cargo test -p typeset -- --nocapture
 /// holes_count` で読めます。
 pub fn report() -> String {
     let holes = round_trip_holes();

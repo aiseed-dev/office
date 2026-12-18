@@ -26,11 +26,11 @@ fn docx(body: &str, styles: &str) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
-fn read(src: &[u8]) -> kumihan::Document {
+fn read(src: &[u8]) -> typeset::Document {
     ooxml::read(Cursor::new(src)).expect("not read").0
 }
 
-fn saved_xml(doc: &kumihan::Document) -> String {
+fn saved_xml(doc: &typeset::Document) -> String {
     let mut out = Vec::new();
     ooxml::write(doc, Cursor::new(&mut out)).expect("not written");
     let mut z = zip::ZipArchive::new(Cursor::new(&out)).unwrap();
@@ -48,11 +48,11 @@ fn the_flags_of_a_paragraph_are_written_back_with_their_values_in_order() {
     ), "");
     let doc = read(&src);
     let ps: Vec<_> = doc.paragraphs().collect();
-    assert_eq!(ps[0].flags, kumihan::ParaFlags {
+    assert_eq!(ps[0].flags, typeset::ParaFlags {
         kinsoku: Some(false), word_wrap: Some(false), overflow_punct: Some(false),
-        top_line_punct: Some(true), bidi: Some(true), text_dir: Some(kumihan::TextDir::TbRl) });
-    assert_eq!(ps[1].flags, kumihan::ParaFlags { kinsoku: Some(true), bidi: Some(false), ..Default::default() });
-    assert_eq!(ps[2].flags, kumihan::ParaFlags::default());
+        top_line_punct: Some(true), bidi: Some(true), text_dir: Some(typeset::TextDir::TbRl) });
+    assert_eq!(ps[1].flags, typeset::ParaFlags { kinsoku: Some(true), bidi: Some(false), ..Default::default() });
+    assert_eq!(ps[2].flags, typeset::ParaFlags::default());
     let xml = saved_xml(&doc);
     assert!(xml.contains(concat!(
         r#"<w:kinsoku w:val="0"/><w:wordWrap w:val="0"/><w:overflowPunct w:val="0"/>"#,
@@ -82,12 +82,12 @@ fn the_style_and_the_default_give_the_flags_to_a_paragraph_that_states_none() {
         r#"<w:style w:type="paragraph" w:styleId="s"><w:name w:val="S"/><w:basedOn w:val="a"/><w:pPr><w:kinsoku w:val="0"/></w:pPr></w:style>"#,
     ));
     let doc = read(&src);
-    let d = kumihan::theme::compose(&doc, &kumihan::theme::default_theme());
+    let d = typeset::theme::compose(&doc, &typeset::theme::default_theme());
     let flags = |t: &str| d.paragraphs().find(|p| p.runs.iter().any(|r| r.text == t)).unwrap().flags;
     // Normal: overflowPunct off; the default: wordWrap off
-    assert_eq!(flags("default"), kumihan::ParaFlags { overflow_punct: Some(false), word_wrap: Some(false), ..Default::default() });
+    assert_eq!(flags("default"), typeset::ParaFlags { overflow_punct: Some(false), word_wrap: Some(false), ..Default::default() });
     // S is based on Normal: its own kinsoku off, Normal's overflowPunct off
-    assert_eq!(flags("style"), kumihan::ParaFlags { kinsoku: Some(false), overflow_punct: Some(false), word_wrap: Some(false), ..Default::default() });
+    assert_eq!(flags("style"), typeset::ParaFlags { kinsoku: Some(false), overflow_punct: Some(false), word_wrap: Some(false), ..Default::default() });
     // The paragraph's own value wins over the style's
     assert_eq!(flags("own").kinsoku, Some(true));
     // Saving writes only what the paragraph itself stated
@@ -108,7 +108,7 @@ fn fit_text_rtl_and_east_asian_layout_of_a_run_are_written_back_after_the_size()
     let doc = read(&src);
     let p = doc.paragraphs().next().unwrap();
     let f = |i: usize| &p.runs[i].fmt;
-    assert_eq!(f(0).fit_text, Some(kumihan::FitText { width_twips: 1300, id: Some(-917168896) }));
+    assert_eq!(f(0).fit_text, Some(typeset::FitText { width_twips: 1300, id: Some(-917168896) }));
     assert_eq!(f(1).fit_text, f(0).fit_text);
     assert!(f(2).rtl && f(2).fit_text.is_none());
     assert_eq!(f(3).east_asian.as_ref().map(|e| (e.combine, e.combine_brackets.as_deref(), e.id)),

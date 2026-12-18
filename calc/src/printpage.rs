@@ -9,7 +9,7 @@
 
 use crate::*;
 use gpui::{div, prelude::*, px, Context, SharedString};
-use kumihan::Editor;
+use typeset::Editor;
 
 /// What the Print button prints.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -163,7 +163,7 @@ impl Calc {
     /// Makes the pages again (after the range or the page setup changed) and draws the page.
     pub(crate) fn print_rebuild(&mut self) {
         let Some(range) = self.print.as_ref().map(|p| p.range) else { return };
-        let font = match kumihan::font::for_document(None).and_then(|(fam, _)| kumihan::font::load(fam)) {
+        let font = match typeset::font::for_document(None).and_then(|(fam, _)| typeset::font::load(fam)) {
             Ok(d) => d,
             Err(e) => {
                 if let Some(p) = self.print.as_mut() {

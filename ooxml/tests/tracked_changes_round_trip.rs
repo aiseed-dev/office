@@ -54,11 +54,11 @@ fn docx(body: &str) -> Vec<u8> {
     docx_with(body, r#"<w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr>"#, vec![])
 }
 
-fn read(src: &[u8]) -> kumihan::Document {
+fn read(src: &[u8]) -> typeset::Document {
     ooxml::read(Cursor::new(src)).expect("not read").0
 }
 
-fn save(doc: &kumihan::Document, src: &[u8]) -> Vec<u8> {
+fn save(doc: &typeset::Document, src: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     ooxml::write_with(doc, Some(Cursor::new(src)), Cursor::new(&mut out)).expect("not written");
     out
@@ -107,7 +107,7 @@ fn revision_tags(xml: &str) -> Vec<String> {
 /// Read the package, save it, and check that the saved document.xml holds
 /// the same revision elements as the original, and that reading the saved
 /// file gives the same again
-fn round_trip(name: &str, src: &[u8]) -> (kumihan::Document, Vec<u8>) {
+fn round_trip(name: &str, src: &[u8]) -> (typeset::Document, Vec<u8>) {
     let doc = read(src);
     assert!(doc.tracked_changes, "{name}: not flagged");
     let saved = save(&doc, src);
@@ -134,11 +134,11 @@ fn inserted_text_is_text_and_is_written_in_one_element() {
     ));
     let (doc, saved) = round_trip("ins", &src);
     assert_eq!(doc.body_text(), "before new text after");
-    let kumihan::Block::Para(p) = &doc.blocks[0] else { panic!() };
+    let typeset::Block::Para(p) = &doc.blocks[0] else { panic!() };
     let inserted: Vec<_> = p.runs.iter().filter(|r| r.fmt.rev.is_some()).map(|r| r.text.as_str()).collect();
     assert_eq!(inserted, ["new", " text"]);
     let rev = p.runs[1].fmt.rev.as_ref().unwrap();
-    assert_eq!((rev.author.as_str(), rev.date.as_deref(), rev.kind), ("Aki", Some("2026-10-30T09:00:00Z"), kumihan::RevKind::Ins));
+    assert_eq!((rev.author.as_str(), rev.date.as_deref(), rev.kind), ("Aki", Some("2026-10-30T09:00:00Z"), typeset::RevKind::Ins));
     // Both runs are in one `w:ins`
     let xml = part(&saved, "word/document.xml").unwrap();
     assert_eq!(xml.matches("<w:ins ").count(), 1, "{xml}");
@@ -151,7 +151,7 @@ fn deleted_text_is_held_at_its_place_and_is_not_part_of_the_text() {
     ));
     let (doc, saved) = round_trip("del", &src);
     assert_eq!(doc.body_text(), "abcdef");
-    let kumihan::Block::Para(p) = &doc.blocks[0] else { panic!() };
+    let typeset::Block::Para(p) = &doc.blocks[0] else { panic!() };
     assert_eq!(p.rev.deleted.len(), 1);
     let d = &p.rev.deleted[0];
     assert_eq!(d.off, 3);
@@ -170,7 +170,7 @@ fn an_insertion_that_was_deleted_by_someone_else_is_nested() {
     ));
     let (doc, saved) = round_trip("ins>del", &src);
     assert_eq!(doc.body_text(), "astay");
-    let kumihan::Block::Para(p) = &doc.blocks[0] else { panic!() };
+    let typeset::Block::Para(p) = &doc.blocks[0] else { panic!() };
     assert_eq!(p.rev.deleted[0].outer.as_ref().unwrap().author, "Aki");
     let xml = part(&saved, "word/document.xml").unwrap();
     let i = xml.find("<w:ins ").unwrap();
@@ -186,8 +186,8 @@ fn a_move_is_kept_with_its_range_marks() {
     let (doc, saved) = round_trip("move", &src);
     // The text is moved: only the destination has it
     assert_eq!(doc.body_text(), "x\nmoved");
-    let kumihan::Block::Para(p) = &doc.blocks[0] else { panic!() };
-    assert_eq!(p.rev.deleted[0].rev.kind, kumihan::RevKind::MoveFrom);
+    let typeset::Block::Para(p) = &doc.blocks[0] else { panic!() };
+    assert_eq!(p.rev.deleted[0].rev.kind, typeset::RevKind::MoveFrom);
     let xml = part(&saved, "word/document.xml").unwrap();
     // The moved text is in `w:t` (not `w:delText`)
     assert!(xml.contains("<w:moveFrom "), "{xml}");
@@ -201,7 +201,7 @@ fn formatting_changes_keep_the_old_properties() {
         r#"<w:p><w:pPr><w:jc w:val="center"/><w:pPrChange w:id="1" {D}><w:pPr><w:jc w:val="left"/><w:spacing w:before="120"/></w:pPr></w:pPrChange></w:pPr><w:r><w:rPr><w:b/><w:rPrChange w:id="2" {D}><w:rPr><w:i/></w:rPr></w:rPrChange></w:rPr><w:t>x</w:t></w:r></w:p>"#
     ));
     let (doc, saved) = round_trip("pPrChange rPrChange", &src);
-    let kumihan::Block::Para(p) = &doc.blocks[0] else { panic!() };
+    let typeset::Block::Para(p) = &doc.blocks[0] else { panic!() };
     assert!(p.rev.ppr_change.as_ref().unwrap().inner.contains("w:spacing"));
     assert!(p.runs[0].fmt.rpr_change.as_ref().unwrap().inner.contains("<w:i/>"));
     assert!(p.runs[0].fmt.bold);
@@ -219,8 +219,8 @@ fn the_state_of_a_paragraph_mark_and_numbering_are_kept() {
     ));
     let (doc, saved) = round_trip("paragraph mark", &src);
     let ps: Vec<_> = doc.paragraphs().collect();
-    assert_eq!(ps[0].rev.mark[0].kind, kumihan::RevKind::Ins);
-    assert_eq!(ps[1].rev.mark[0].kind, kumihan::RevKind::Del);
+    assert_eq!(ps[0].rev.mark[0].kind, typeset::RevKind::Ins);
+    assert_eq!(ps[1].rev.mark[0].kind, typeset::RevKind::Del);
     assert_eq!(ps[2].rev.num.len(), 2);
     let xml = part(&saved, "word/document.xml").unwrap();
     assert!(xml.contains(r#"w:original="%1.""#), "{xml}");
@@ -236,7 +236,7 @@ fn tables_keep_their_changes() {
     let (doc, saved) = round_trip("table", &src);
     let t = doc.tables().next().unwrap();
     assert_eq!(t.revs.len(), 9, "{:?}", t.revs.iter().map(|r| (r.at, r.rev.kind)).collect::<Vec<_>>());
-    use kumihan::{RevKind as K, TableRevAt as At};
+    use typeset::{RevKind as K, TableRevAt as At};
     let has = |at, kind| t.revs.iter().any(|r| r.at == at && r.rev.kind == kind);
     assert!(has(At::Table, K::TblPrChange));
     assert!(has(At::Grid, K::TblGridChange));
@@ -341,7 +341,7 @@ fn the_authors_get_their_colours_in_the_order_they_appear() {
         r#"<w:p><w:ins w:id="1" w:author="First" w:date="2026-01-01T00:00:00Z"><w:r><w:t>a</w:t></w:r></w:ins><w:ins w:id="2" w:author="Second" w:date="2026-01-01T00:00:00Z"><w:r><w:t>b</w:t></w:r></w:ins><w:ins w:id="3" w:author="First" w:date="2026-01-01T00:00:00Z"><w:r><w:t>c</w:t></w:r></w:ins></w:p>"#
     );
     let doc = read(&src);
-    let kumihan::Block::Para(p) = &doc.blocks[0] else { panic!() };
+    let typeset::Block::Para(p) = &doc.blocks[0] else { panic!() };
     let no: Vec<usize> = p.runs.iter().map(|r| r.fmt.rev.as_ref().unwrap().author_no).collect();
     assert_eq!(no, [0, 1, 0]);
     assert_eq!(doc.rev_authors(), ["First", "Second"]);

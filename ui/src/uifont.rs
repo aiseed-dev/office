@@ -63,11 +63,11 @@ pub fn choose(lang: &str, os: Os, has_bold: impl Fn(&str) -> bool) -> Option<&'s
 /// The installed family name for this machine's screen text in the UI language, or `None`
 /// when no candidate is installed with a bold face (the caller keeps what it used before).
 pub fn screen_family(lang: &str) -> Option<String> {
-    choose(lang, Os::current(), |n| match kumihan::font::for_document(Some(n)) {
-        Ok((f, true)) => kumihan::font::faces(&f.name).iter().any(|x| x.bold),
+    choose(lang, Os::current(), |n| match typeset::font::for_document(Some(n)) {
+        Ok((f, true)) => typeset::font::faces(&f.name).iter().any(|x| x.bold),
         _ => false,
     })
-    .and_then(|n| kumihan::font::for_document(Some(n)).ok())
+    .and_then(|n| typeset::font::for_document(Some(n)).ok())
     .map(|(f, _)| f.name.clone())
 }
 

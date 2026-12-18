@@ -111,7 +111,7 @@ Flet には機械が読める型録があり(`get_api`)、**「見つからな�
 |===
 |基本 |officework にある物 |Flet で言うと
 
-|*文章* |段落・ラン・文字書式(`kumihan`) |`Text` `Markdown` `Divider`
+|*文章* |段落・ラン・文字書式(`typeset`) |`Text` `Markdown` `Divider`
 |*フォーム* |記入欄(writer のコンテンツコントロール)、入力規則とチェックボックス(calc)、`html.rs` の `Form` / `Field` |`TextField` `Dropdown` `Checkbox` `RadioGroup` `Switch` `DatePicker` `Button`
 |*データの表示* |セル・表・結合・書式(`sheet`) |`DataTable` `ListView` `ListTile`
 |(入れ物) |紙面の格子 |`Column` `Row` `Container` `Card`
@@ -120,7 +120,7 @@ Flet には機械が読める型録があり(`get_api`)、**「見つからな�
 *20 前後*。
 これなら覚えられるし、*表と突き合わせられる*。
 
-*上から削るのではなく、下から積む。* 選び方をそう置くと、最初の版で新しい模型がほとんど要らない — 文章は `kumihan`、データは `sheet`、フォームは `html.rs` の `Form` が既にある。
+*上から削るのではなく、下から積む。* 選び方をそう置くと、最初の版で新しい模型がほとんど要らない — 文章は `typeset`、データは `sheet`、フォームは `html.rs` の `Form` が既にある。
 
 業務のアプリは、たいてい**説明の文章・入力のフォーム・一覧の表**の3つでできている。
 「基本」と言われたのは、そういう意味だと受け取った。
@@ -247,5 +247,5 @@ SEKKEI「層は6つ」の写し先の欄がこれ。
 
 *先に calc と writer を完成させる。* builder はそのあと。
 
-理由は書かなくても分かるが、1つだけ記しておく — *builder は``kumihan`` と `sheet` の上に立つ*。
+理由は書かなくても分かるが、1つだけ記しておく — *builder は``typeset`` と `sheet` の上に立つ*。
 土台が揺れている間に上物を建てると、どちらの都合で直したのか分からなくなる。

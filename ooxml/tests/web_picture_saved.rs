@@ -1,5 +1,5 @@
 //! A picture that a text document names by an `https://` address and that was fetched for it
-//! (`kumihan::adoc::fill_web_images`) is carried in a docx, like a picture read from a file.
+//! (`typeset::adoc::fill_web_images`) is carried in a docx, like a picture read from a file.
 //! A picture that was not fetched has no bytes and nothing is written for it.
 
 use std::io::{Cursor, Read};
@@ -26,7 +26,7 @@ fn media(docx: &[u8]) -> Vec<(String, Vec<u8>)> {
     out
 }
 
-fn save(doc: &kumihan::Document) -> Vec<u8> {
+fn save(doc: &typeset::Document) -> Vec<u8> {
     let mut buf = Cursor::new(Vec::new());
     ooxml::write(doc, &mut buf).unwrap();
     buf.into_inner()
@@ -34,10 +34,10 @@ fn save(doc: &kumihan::Document) -> Vec<u8> {
 
 #[test]
 fn a_fetched_web_picture_is_written_into_the_docx() {
-    let mut doc = kumihan::adoc::parse("image::https://example.com/a.png[A]\n\nimage::https://example.com/gone.png[B]\n").unwrap();
+    let mut doc = typeset::adoc::parse("image::https://example.com/a.png[A]\n\nimage::https://example.com/gone.png[B]\n").unwrap();
     let dir = std::env::temp_dir();
-    kumihan::adoc::load_images(&mut doc, &dir, 150.0, None, kumihan::adoc::ImageFrom::Web);
-    assert_eq!(kumihan::adoc::pending_web_urls(&doc).len(), 2);
+    typeset::adoc::load_images(&mut doc, &dir, 150.0, None, typeset::adoc::ImageFrom::Web);
+    assert_eq!(typeset::adoc::pending_web_urls(&doc).len(), 2);
 
     // Before it is fetched nothing is embedded
     assert!(media(&save(&doc)).is_empty());
@@ -45,7 +45,7 @@ fn a_fetched_web_picture_is_written_into_the_docx() {
     let mut got = std::collections::HashMap::new();
     got.insert("https://example.com/a.png".to_string(), Ok(png()));
     got.insert("https://example.com/gone.png".to_string(), Err("サーバーの答えが 200 ではありません(404)".to_string()));
-    let notes = kumihan::adoc::fill_web_images(&mut doc, &got, 150.0, None);
+    let notes = typeset::adoc::fill_web_images(&mut doc, &got, 150.0, None);
     assert_eq!(notes.len(), 1, "{notes:?}");
 
     let files = media(&save(&doc));
@@ -54,6 +54,6 @@ fn a_fetched_web_picture_is_written_into_the_docx() {
     assert!(files[0].0.ends_with(".png"), "{}", files[0].0);
 
     // The text formats keep the address as it was written
-    let text = kumihan::adoc::write(&doc);
+    let text = typeset::adoc::write(&doc);
     assert!(text.contains("image::https://example.com/a.png[A]"), "{text}");
 }

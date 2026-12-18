@@ -1,7 +1,7 @@
 //! writer — docx互換のワープロ。calc とは**別のソフト**。
 //!
 //! 一つの巨大なスイートにしない。文書は writer、表計算は calc。
-//! 共有するのは書式(docx/xlsx)と核(kumihan)、そして入力の結線(ui)だけ。
+//! 共有するのは書式(docx/xlsx)と核(typeset)、そして入力の結線(ui)だけ。
 //!
 //! **マクロは無い。** 文書の中に実行コードを置かないので、
 //! 「開く=実行」という攻撃経路が最初から存在しない。
@@ -21,7 +21,7 @@ pub(crate) use gpui::{
     WindowBounds, WindowOptions,
 };
 pub(crate) use gpui_platform::application;
-pub(crate) use kumihan::{Align, Document, Editor, ListKind, Metrics, Sheet as Page};
+pub(crate) use typeset::{Align, Document, Editor, ListKind, Metrics, Sheet as Page};
 pub(crate) use ui::{handler, ribbon, HasEditor};
 
 /// 画面の 1mm。**96dpi 固定**(機械の実 dpi は読まない — 発注者確定
@@ -65,7 +65,7 @@ pub(crate) fn table_caption_head() -> &'static str {
 const HALF_LEADING: f32 = 0.309; // (1.618 - 1) / 2
 const SIZE_PT: f32 = 10.5;
 /// **行の高さはエンジンが決めます**(画面と紙と PDF で1つ)
-use kumihan::LINE_MM;
+use typeset::LINE_MM;
 
 /// いま編集しているもの。本文か、表のセルか。
 /// **A point in the document on the screen**: which text (the body, or one
@@ -241,7 +241,7 @@ pub struct Writer {
     ruler_unit: ui::ruler::Unit,
     /// Where pictures of an `.adoc` or `.md` are loaded from (settings.toml `image_from`); read
     /// at start, changed on the Advanced settings page, used for documents opened afterwards
-    image_from: kumihan::adoc::ImageFrom,
+    image_from: typeset::adoc::ImageFrom,
     /// The web pictures of the document just opened that wait to be fetched: the value of
     /// `opened` it belongs to, and the addresses. `web_start` takes it (see src/doc.rs)
     pub(crate) web_job: Option<(u64, Vec<String>)>,
@@ -293,15 +293,15 @@ pub struct Writer {
     /// Shapes the document carries in its docx (floating and inline
     /// drawings), placed by the paper side after the layout; drawn like
     /// `doc.shapes` but never picked or edited (2026-09-20)
-    yosomono: Vec<kumihan::DocShape>,
+    yosomono: Vec<typeset::DocShape>,
     /// The sheet as laid out, before `refresh_hf` stacks the pages for the
     /// screen; the last layout's copy goes into `page_src`
-    page_flat: Option<kumihan::Sheet>,
+    page_flat: Option<typeset::Sheet>,
     /// What the screen's page pictures and the PDF are made from, kept by the
     /// last layout (`paper::page_leaves`, docs/design/display-as-picture.ja.adoc)
     pub(crate) page_src: Option<paper::PageSource>,
     /// The page the last layout used (the first section's, for a docx)
-    laid_page: kumihan::PageSetup,
+    laid_page: typeset::PageSetup,
     /// Counts layouts, so the page pictures know when to be made again
     layout_gen: u64,
     /// The pages and their pictures made for `pic_gen` (src/pages.rs)
@@ -343,7 +343,7 @@ pub struct Writer {
     /// 組版に使うフォントの実体。**文書の書体に従う**(開くたびに引き直す)
     font_bytes: std::sync::Arc<Vec<u8>>,
     /// 用紙。**文書の設定に従う**(既定 A4・余白20mm)
-    pg: kumihan::PageSetup,
+    pg: typeset::PageSetup,
     /// **リボンのボタンの場所**(id → 窓の中の x, y, 幅, 高さ)。描くたびに書く。
     ///
     /// 使い道は**実機の点検だけ**(tools/writer_shot.py)。calc には rpc の
@@ -408,7 +408,7 @@ pub struct Writer {
     /// `theme::compose` で流し込む(画面は常に「本文×テンプレート」)。
     /// 互換の文書では使わない。**配色の `theme` とは別物** — あちらは
     /// 画面の明暗で、こちらは文書の見た目の元
-    tmpl: kumihan::theme::Theme,
+    tmpl: typeset::theme::Theme,
     /// **いまのテンプレートを読んだ場所。** None は同梱の既定。
     ///
     /// 書式を直したときに、配られたテンプレートを書き替えたのか、この文書
@@ -433,7 +433,7 @@ pub struct Writer {
     hf_page: usize,
     /// The part that `hf_ed` edits: the key of the section in `Document::sect_hf` (none: the
     /// document's own) and which part of it
-    hf_slot: (Option<usize>, kumihan::HfPart),
+    hf_slot: (Option<usize>, typeset::HfPart),
     /// コメントのパネル(開いている間、打鍵はここに入る)と、付け先の段落番号
     /// **名乗りを打っている最中か**(詳細設定の「コメントの名乗り」)。
     /// 器は `settings.toml` の `user_name` で、表と同じ
@@ -443,7 +443,7 @@ pub struct Writer {
     cmt_ed: Editor,
     cmt_para: usize,
     /// The comments of that paragraph as they were when the card opened (Cancel puts them back)
-    cmt_orig: Vec<kumihan::Comment>,
+    cmt_orig: Vec<typeset::Comment>,
     /// The time the comment card was opened (a local wall clock); the card shows it under the
     /// name while a new comment has no date yet
     cmt_opened: String,
@@ -457,7 +457,7 @@ pub struct Writer {
     /// 見た目を直に変える操作を遮り、「この見た目に名前を付ける」へ
     /// 誘導する。中身は(掛けたい見た目, 名前の欄)。
     /// Word の失敗を設計で防ぐ要 — 直接書式より**楽な道が名前を付ける道**
-    style_new: Option<kumihan::theme::StyleDef>,
+    style_new: Option<typeset::theme::StyleDef>,
     style_ed: Editor,
     /// バージョン履歴のパネル(上書き保存のたびに残る控えの一覧)
     hist_open: bool,
@@ -543,7 +543,7 @@ pub struct Writer {
     file_field: Option<u8>,
     prop_ed: Editor,
     /// HTML の記入(form)。開いた HTML の欄と、送り先の起点
-    html_forms: Vec<kumihan::html::Form>,
+    html_forms: Vec<typeset::html::Form>,
     html_links: Vec<(String, String)>,
     html_origin: Option<String>,
     /// 相対リンクを解く土台(開いた URL そのもの)
@@ -588,7 +588,7 @@ pub struct Writer {
     /// **合成の写しから取ったページの飾り**(ヘッダー, フッター)。
     /// テンプレートが持つ物と、文書が持つ物(docx 由来)の合成の結果。
     /// `doc` は意味だけのままなので、飾りはここを見る(2026-08-18)
-    dress_hf: (kumihan::HeadFoot, kumihan::HeadFoot),
+    dress_hf: (typeset::HeadFoot, typeset::HeadFoot),
     /// **The styles a header or footer is laid out against.**
     ///
     /// A header's paragraphs name the document's styles, and the style
@@ -598,13 +598,13 @@ pub struct Writer {
     /// came out in lower case where Word prints capitals (2026-09-21).
     /// Only what the layout reads is kept, not the whole copy: the styles,
     /// and the parts themselves with the sections that name them
-    hf_moto: kumihan::Document,
+    hf_moto: typeset::Document,
     /// 同じく(透かし, ページの色)
     dress_page: (Option<String>, Option<String>),
     /// 記入欄の選択肢を聞くパネル(コンボ・ドロップダウンを挿すとき)
     sd_open: bool,
     sd_ed: Editor,
-    sd_kind: kumihan::SdtKind,
+    sd_kind: typeset::SdtKind,
     /// パネルが「選択肢」でなく「記入欄の名前」を聞いている
     sd_naming: bool,
     /// 終了確認のパネル(未保存の変更があるときに出る。窓の中の中央)
@@ -677,9 +677,9 @@ pub struct Writer {
     /// 描画の道具(0=ペン 1=蛍光ペン 2=消しゴム)。Some の間はマウスが筆
     tool: Option<u8>,
     /// 書きかけの筆
-    ink_cur: Option<kumihan::Stroke>,
+    ink_cur: Option<typeset::Stroke>,
     /// 筆の取り消しの控え(1操作 = 1枚)
-    ink_undo: Vec<Vec<kumihan::Stroke>>,
+    ink_undo: Vec<Vec<typeset::Stroke>>,
     /// How many images the ink strokes became in the last adoc save (to say in the
     /// status bar)
     ink_svg_count: usize,
@@ -739,7 +739,7 @@ pub struct Writer {
     /// the selection it left (see `review.rs`)
     review_mode: review::ReviewMode,
     review_stash: Option<Box<review::ReviewStash>>,
-    review_cur: Option<(usize, kumihan::Place)>,
+    review_cur: Option<(usize, typeset::Place)>,
     /// 自分が置いた排他ロック(.~lock.名前#)。閉じるときに外す
     my_lock: Option<PathBuf>,
     /// The template (.dotx) an untitled document was made from: its parts (styles, theme,
@@ -754,8 +754,8 @@ pub struct Writer {
     /// 足に 1 回ずつ描いていたので、2 頁目から先は頭も足も出ず、1 頁目には
     /// 先頭頁用ではなく既定の部品が出ていました(2026-09-21 発注者)。
     /// 紙と同じ [`paper::doc_hf_pairs`] から受け取ります
-    header_lines: Vec<Vec<kumihan::Line>>,
-    footer_lines: Vec<Vec<kumihan::Line>>,
+    header_lines: Vec<Vec<typeset::Line>>,
+    footer_lines: Vec<Vec<typeset::Line>>,
     /// What each page's header and footer are (section number, first page), for their labels
     hf_kinds: Vec<paper::HfKind>,
     /// 校正の指摘(レビュー > 校正)。English by the dictionary, Japanese by the notation rules
@@ -814,11 +814,11 @@ impl Writer {
             "toc-update" => self
                 .doc
                 .paragraphs()
-                .any(|p| matches!(p.style, kumihan::ParaStyle::Toc(_))),
+                .any(|p| matches!(p.style, typeset::ParaStyle::Toc(_))),
             "tof-update" => self
                 .doc
                 .paragraphs()
-                .any(|p| p.style == kumihan::ParaStyle::Tof),
+                .any(|p| p.style == typeset::ParaStyle::Tof),
             // Controls that Euro-Office locks by what is selected (see `selection_allows`)
             "img-movefrwd" | "img-movebkwd" | "img-align" | "img-group" | "shapes-merge" | "linespace"
             | "borders" | "dropcap" | "instable" | "pagebreak" | "blankpage" | "datetime" | "fn-datetime"
@@ -1112,7 +1112,7 @@ impl Writer {
 
     /// 打った所(打つ前の文書の位置)にある記入欄。
     /// その位置の直前の字と、その位置の字のどちらかが欄なら、欄の中と見ます
-    pub(crate) fn field_at_edit(&self, at: usize) -> Option<kumihan::Sdt> {
+    pub(crate) fn field_at_edit(&self, at: usize) -> Option<typeset::Sdt> {
         let old = self.doc.body_text();
         let at = at.min(old.len());
         let next = old[at..].chars().next().map(|c| at + c.len_utf8());
@@ -1124,7 +1124,7 @@ impl Writer {
     }
 
     /// カーソルの記入欄(あれば)。`sdt_at` と同じですが、欄の頭でも当たります
-    pub(crate) fn field_here(&self) -> Option<kumihan::Sdt> {
+    pub(crate) fn field_here(&self) -> Option<typeset::Sdt> {
         if self.target != Target::Body {
             return None;
         }
@@ -1135,7 +1135,7 @@ impl Writer {
     /// カーソルの前後の1字を見て入れ替えます
     pub(crate) fn toggle_check(&mut self) -> bool {
         let Some(sd) = self.field_here() else { return false };
-        if !matches!(sd.kind, kumihan::SdtKind::Checkbox | kumihan::SdtKind::Radio) {
+        if !matches!(sd.kind, typeset::SdtKind::Checkbox | typeset::SdtKind::Radio) {
             return false;
         }
         let text = self.ed.text().to_string();
@@ -1371,7 +1371,7 @@ impl HasEditor for Writer {
                 new.len() == old_len + 1 && new[edit_at..].starts_with(' ')
             };
             if typed_space
-                && matches!(sd.kind, kumihan::SdtKind::Checkbox | kumihan::SdtKind::Radio)
+                && matches!(sd.kind, typeset::SdtKind::Checkbox | typeset::SdtKind::Radio)
                 && !matches!(self.prot_mode(), Some("readOnly") | Some("comments"))
             {
                 self.undo_typing();
@@ -1396,7 +1396,7 @@ impl HasEditor for Writer {
             return;
         }
         // ドロップダウンは選ぶだけの欄。打ち足しは入れない
-        if field.as_ref().is_some_and(|sd| sd.kind == kumihan::SdtKind::Dropdown) {
+        if field.as_ref().is_some_and(|sd| sd.kind == typeset::SdtKind::Dropdown) {
             self.undo_typing();
             self.status = ui::t!("dropdown_pick_only").into();
             return;
@@ -1406,11 +1406,11 @@ impl HasEditor for Writer {
             let text = self.hf_ed.text().to_string();
             let (key, part) = self.hf_slot;
             let hf = self.doc.hf_part_mut(key, part, footer);
-            kumihan::set_paras_text(&mut hf.paragraphs, &text);
+            typeset::set_paras_text(&mut hf.paragraphs, &text);
             // A part laid out from its blocks (a part read from a file keeps them) follows the
             // paragraphs; a part with a table has no paragraphs and cannot be edited here
             if !hf.blocks.is_empty() {
-                hf.blocks = hf.paragraphs.iter().cloned().map(kumihan::Block::Para).collect();
+                hf.blocks = hf.paragraphs.iter().cloned().map(typeset::Block::Para).collect();
             }
             // The pages are laid out from the copy `lay` made of the parts, so it takes the edit too
             let edited = hf.clone();
@@ -1442,7 +1442,7 @@ impl HasEditor for Writer {
             let pi = self.cmt_para;
             let mut i = 0usize;
             for b in &mut self.doc.blocks {
-                if let kumihan::Block::Para(p) = b {
+                if let typeset::Block::Para(p) = b {
                     if i == pi {
                         if text.is_empty() {
                             if !p.comments.is_empty() {
@@ -1451,7 +1451,7 @@ impl HasEditor for Writer {
                         } else if let Some(c) = p.comments.first_mut() {
                             c.text = text.clone();
                         } else {
-                            p.comments.push(kumihan::Comment {
+                            p.comments.push(typeset::Comment {
                                 author,
                                 text: text.clone(),
                                 date: Some(book::tz::local_now().1),
@@ -1494,14 +1494,14 @@ pub(crate) struct OpenFile {
     /// The document was read from an odt (or written as one): its paragraphs and runs hold
     /// what the odt said, so an odt is written from them as they are
     odt_source: bool,
-    tmpl: kumihan::theme::Theme,
+    tmpl: typeset::theme::Theme,
     tmpl_path: Option<PathBuf>,
     notes: Vec<SharedString>,
     /// The split view of an .adoc edited as its text, and the paper its
     /// text is laid out on: without them, going back to the tab would save
     /// the text through the AsciiDoc writer and break it
     code: Option<code::CodeView>,
-    pg: kumihan::PageSetup,
+    pg: typeset::PageSetup,
     view_only: bool,
 }
 
@@ -1519,11 +1519,11 @@ impl Default for OpenFile {
             scroll_mm: 0.0,
             native: false,
             odt_source: false,
-            tmpl: kumihan::theme::default_theme(),
+            tmpl: typeset::theme::default_theme(),
             tmpl_path: None,
             notes: Vec::new(),
             code: None,
-            pg: kumihan::PageSetup::default(),
+            pg: typeset::PageSetup::default(),
             view_only: false,
         }
     }

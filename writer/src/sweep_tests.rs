@@ -467,7 +467,7 @@ fn prepare_scene(this: &mut Writer, scene: Scene, cx: &mut gpui::Context<Writer>
             this.draw_sel = Some((paper::BoxKind::Inline, 0));
         }
         Scene::Shape => {
-            this.doc.shapes = vec![kumihan::DocShape {
+            this.doc.shapes = vec![typeset::DocShape {
                 page: 0,
                 x_mm: 25.0,
                 y_mm: 60.0,
