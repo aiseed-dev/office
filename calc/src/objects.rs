@@ -718,6 +718,10 @@ impl Calc {
         if r <= a.row || r > b.row {
             return true;
         }
+        if self.is_large() {
+            // The rows the filter hides were worked out for the whole table when it changed
+            return !self.sheet().filter_hidden.contains(&r);
+        }
         for (col, hide) in &f.hide {
             let v = crate::filtio::filter_text(self.sheet().get(Pos::new(r, *col)), self.book.date1904);
             if hide.contains(&v) {
@@ -741,8 +745,13 @@ impl Calc {
     /// 解かれるため、古い集合が残らないように)。
     pub(crate) fn sync_filter_hidden(&mut self) {
         let mut set = std::collections::BTreeSet::new();
-        if let Some(f) = &self.auto_filter {
-            if !f.hide.is_empty() || !f.conds.is_empty() {
+        let mut kept: Vec<u32> = Vec::new();
+        *self.filter_vals_cache.borrow_mut() = None;
+        if self.filter_active() {
+            if self.is_large() {
+                // polars works out the rows; no cell is read
+                (set, kept) = self.large_filter_rows();
+            } else if let Some(f) = &self.auto_filter {
                 for r in (f.range.0.row + 1)..=f.range.1.row {
                     if !self.filter_keeps(r) {
                         set.insert(r);
@@ -750,6 +759,7 @@ impl Calc {
                 }
             }
         }
+        self.large_kept = kept;
         let active = self.active;
         // A sheet that is not shown keeps the rows its own filter hides (the file's, or the
         // ones the screen stored when the sheet was left)
@@ -758,9 +768,11 @@ impl Calc {
             if i == active { s.filter_hidden != set } else { !keeps(s) && !s.filter_hidden.is_empty() }
         });
         if changed {
+            // The set of a large table can hold a million rows: it is moved, not copied
+            let mut set = Some(set);
             for (i, s) in self.book.sheets.iter_mut().enumerate() {
                 if i == active {
-                    s.filter_hidden = set.clone()
+                    s.filter_hidden = set.take().unwrap_or_default()
                 } else if !keeps(s) {
                     s.filter_hidden.clear()
                 }
@@ -768,6 +780,26 @@ impl Calc {
             book::calc::recalc_book(&mut self.book, active);
         }
         self.store_filter();
+        self.clamp_view_to_filter();
+    }
+
+    /// A filter that leaves nothing at or below the top row of the window would show an empty
+    /// grid: the window goes back to the top then.
+    fn clamp_view_to_filter(&mut self) {
+        if !self.filter_active() || self.view.row == 0 {
+            return;
+        }
+        let start = self.view.row;
+        let any = if self.is_large() {
+            self.large_kept.last().is_some_and(|r| *r >= start)
+        } else {
+            let (rows, _) = self.sheet().extent();
+            let last = self.auto_filter.as_ref().map(|f| f.range.1.row + 1).unwrap_or(0);
+            (start..rows.max(last)).any(|r| self.filter_keeps(r))
+        };
+        if !any {
+            self.view.row = 0;
+        }
     }
 
     /// 絞り込みが実際に効いているか(どれかの列で値を隠している)
@@ -782,6 +814,11 @@ impl Calc {
         }
         let (a, b) = self.auto_filter.as_ref()?.range;
         let total = b.row - a.row;
+        if self.is_large() {
+            // The hidden rows are all inside the table: no pass over the rows at every redraw
+            let hidden = self.sheet().filter_hidden.len() as u32;
+            return Some((total, total.saturating_sub(hidden)));
+        }
         let shown = ((a.row + 1)..=b.row).filter(|r| self.filter_keeps(*r)).count() as u32;
         Some((total, shown))
     }
@@ -790,6 +827,9 @@ impl Calc {
     /// この列の値を数える(Excel の作法)。1,000 種で切り、切ったら true
     pub(crate) fn filter_values(&self, col: u32) -> (Vec<(String, usize)>, bool) {
         let Some(f) = &self.auto_filter else { return (Vec::new(), false) };
+        if self.is_large() {
+            return self.large_filter_values(col);
+        }
         let (a, b) = f.range;
         let mut counts: std::collections::BTreeMap<String, usize> = Default::default();
         // The number behind a text that is shown (a date is listed by its date, not as text)
@@ -825,19 +865,30 @@ impl Calc {
             }
             *counts.entry(v).or_default() += 1;
         }
-        let cut = counts.len() > 1000;
-        let mut v: Vec<(String, usize)> = counts.into_iter().take(1000).collect();
-        // Euro-Office lists numbers by value, not as text (4, 7, 9, 10, 12, ...)
-        let nums: Option<Vec<f64>> = v.iter()
-            .map(|(k, _)| if k.is_empty() { Some(f64::NEG_INFINITY) } else { values.get(k).copied().or_else(|| k.replace(',', "").parse().ok()) })
-            .collect();
-        if let Some(n) = nums {
-            let mut idx: Vec<usize> = (0..v.len()).collect();
-            idx.sort_by(|a, b| n[*a].total_cmp(&n[*b]));
-            v = idx.into_iter().map(|i| v[i].clone()).collect();
-        }
-        (v, cut)
+        list_kinds(counts, &values, 1000)
     }
+}
+
+/// The kinds of value of the filter window: the first `max` of `counts` (cut when there are
+/// more, which is the second answer), numbers in the order of their value. `values` holds the
+/// number behind a text that stands for a number.
+pub(crate) fn list_kinds(
+    counts: std::collections::BTreeMap<String, usize>,
+    values: &std::collections::BTreeMap<String, f64>,
+    max: usize,
+) -> (Vec<(String, usize)>, bool) {
+    let cut = counts.len() > max;
+    let mut v: Vec<(String, usize)> = counts.into_iter().take(max).collect();
+    // Euro-Office lists numbers by value, not as text (4, 7, 9, 10, 12, ...)
+    let nums: Option<Vec<f64>> = v.iter()
+        .map(|(k, _)| if k.is_empty() { Some(f64::NEG_INFINITY) } else { values.get(k).copied().or_else(|| k.replace(',', "").parse().ok()) })
+        .collect();
+    if let Some(n) = nums {
+        let mut idx: Vec<usize> = (0..v.len()).collect();
+        idx.sort_by(|a, b| n[*a].total_cmp(&n[*b]));
+        v = idx.into_iter().map(|i| v[i].clone()).collect();
+    }
+    (v, cut)
 }
 
 impl Calc {

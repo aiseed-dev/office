@@ -3235,7 +3235,6 @@
  "svg_external_refused": "SVG 引用其他檔案中的圖片，不會讀取。",
  "large_table_outside": "所選位置在大型表格之外。",
  "large_table_clear_header": "大型表格的標題無法清除。每一欄都需要名稱。",
- "large_table_sort_later": "大型表格目前無法使用排序和篩選。",
  "large_table_no_insert_above_header": "大型表格的標題在第 1 列。不能在它上方插入列。",
  "large_table_no_delete_header": "大型表格的標題列無法刪除。",
  "large_table_cells_shift": "大型表格不能透過移動其他儲存格來插入或刪除儲存格。請使用整列或整欄。",

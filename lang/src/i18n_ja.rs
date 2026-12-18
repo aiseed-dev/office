@@ -3082,7 +3082,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("svg_external_refused", "SVG の中の外のファイルの画像は読みません"),
     ("large_table_outside", "選んだ場所は、大きな表の外です。"),
     ("large_table_clear_header", "大きな表の見出しは、消せません。列には名前が必要です。"),
-    ("large_table_sort_later", "大きな表の並べ替えとフィルターは、まだ使えません。"),
     ("large_table_no_insert_above_header", "大きな表の 1 行目は見出しです。見出しの上には、行を挿入できません。"),
     ("large_table_no_delete_header", "大きな表の見出しの行は、削除できません。"),
     ("large_table_cells_shift", "大きな表では、ほかのセルを動かしてセルを挿入・削除することはできません。行全体か列全体で行ってください。"),

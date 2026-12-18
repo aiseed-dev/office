@@ -3235,7 +3235,6 @@
  "svg_external_refused": "No se cargan las imágenes que un SVG toma de otros archivos.",
  "large_table_outside": "El lugar seleccionado está fuera de la tabla grande.",
  "large_table_clear_header": "El encabezado de una tabla grande no se puede borrar. Una columna necesita un nombre.",
- "large_table_sort_later": "Ordenar y filtrar aún no están disponibles en una tabla grande.",
  "large_table_no_insert_above_header": "El encabezado de una tabla grande está en la fila 1. No se pueden insertar filas encima.",
  "large_table_no_delete_header": "La fila de encabezado de una tabla grande no se puede eliminar.",
  "large_table_cells_shift": "En una tabla grande no se pueden insertar ni eliminar celdas desplazando otras celdas. Use filas o columnas completas.",

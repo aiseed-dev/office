@@ -966,3 +966,184 @@ fn inserting_and_removing_lines_of_a_large_table_moves_heights_and_widths() {
     assert_eq!(s.row_height.get(&3), Some(&30.0));
     assert_eq!(s.extent().0, 5);
 }
+
+// ---- sorting the rows, and the helpers of the filter (polars)
+
+/// 6 rows: a text, a number and a logical column, with empties and a text that differs
+/// only by case. The last column numbers the rows so that the order can be read back.
+#[cfg(feature = "polars")]
+fn sortable() -> DataTable {
+    DataTable::from_rows(
+        ["名前", "点", "済", "行"],
+        &[
+            vec![t("b"), n(2.0), Value::Bool(true), n(0.0)],
+            vec![t("A"), n(1.0), Value::Bool(false), n(1.0)],
+            vec![Value::Empty, n(2.0), Value::Empty, n(2.0)],
+            vec![t("a"), Value::Empty, Value::Bool(true), n(3.0)],
+            vec![t("B"), n(1.0), Value::Bool(false), n(4.0)],
+            vec![t("c"), n(3.0), Value::Bool(true), n(5.0)],
+        ],
+    )
+    .unwrap()
+}
+
+/// The numbers of the last column, which say where each row came from
+#[cfg(feature = "polars")]
+fn origin(d: &DataTable) -> Vec<f64> {
+    (0..d.rows()).map(|r| if let Value::Number(x) = d.value(r, 3) { x } else { f64::NAN }).collect()
+}
+
+#[cfg(feature = "polars")]
+#[test]
+fn sorting_a_number_column_moves_whole_rows_and_puts_empties_last_both_ways() {
+    let mut d = sortable();
+    assert_eq!(d.sort_rows(&[(1, true)], false), Ok(true));
+    // 1, 1, 2, 2, 3, empty; equal numbers keep their order
+    assert_eq!(origin(&d), vec![1.0, 4.0, 0.0, 2.0, 5.0, 3.0]);
+    assert_eq!(d.value(0, 0), t("A"));
+    assert_eq!(d.value(5, 0), t("a"));
+    assert_eq!(d.rows(), 6);
+    let mut d = sortable();
+    assert_eq!(d.sort_rows(&[(1, false)], false), Ok(true));
+    // 3, 2, 2, 1, 1, empty: the empty one is still last, and equal rows keep their order
+    assert_eq!(origin(&d), vec![5.0, 0.0, 2.0, 1.0, 4.0, 3.0]);
+}
+
+#[cfg(feature = "polars")]
+#[test]
+fn texts_sort_without_case_by_default_and_with_case_when_asked() {
+    let mut d = sortable();
+    d.sort_rows(&[(0, true)], false).unwrap();
+    // A and a are equal, B and b are equal; the empty one is last
+    assert_eq!(origin(&d), vec![1.0, 3.0, 0.0, 4.0, 5.0, 2.0]);
+    let mut d = sortable();
+    d.sort_rows(&[(0, true)], true).unwrap();
+    // Capitals come before small letters
+    assert_eq!(origin(&d), vec![1.0, 4.0, 3.0, 0.0, 5.0, 2.0]);
+    let mut d = sortable();
+    d.sort_rows(&[(0, false)], false).unwrap();
+    assert_eq!(origin(&d), vec![5.0, 0.0, 4.0, 1.0, 3.0, 2.0]);
+}
+
+#[cfg(feature = "polars")]
+#[test]
+fn two_keys_sort_the_second_inside_the_first() {
+    let mut d = sortable();
+    // By the number up, then by the text down
+    d.sort_rows(&[(1, true), (0, false)], false).unwrap();
+    // 1: A (row 1), B (row 4) -> down gives B then A; 2: b (row 0), empty (row 2); 3; empty
+    assert_eq!(origin(&d), vec![4.0, 1.0, 0.0, 2.0, 5.0, 3.0]);
+    // The same column twice is allowed (the second level only breaks no ties)
+    let mut d = sortable();
+    assert_eq!(d.sort_rows(&[(1, true), (1, false)], false), Ok(true));
+    assert_eq!(origin(&d), vec![1.0, 4.0, 0.0, 2.0, 5.0, 3.0]);
+}
+
+#[cfg(feature = "polars")]
+#[test]
+fn a_logical_column_sorts_false_before_true_and_empties_last() {
+    let mut d = sortable();
+    d.sort_rows(&[(2, true)], false).unwrap();
+    assert_eq!(origin(&d), vec![1.0, 4.0, 0.0, 3.0, 5.0, 2.0]);
+    let mut d = sortable();
+    d.sort_rows(&[(2, false)], false).unwrap();
+    assert_eq!(origin(&d), vec![0.0, 3.0, 5.0, 1.0, 4.0, 2.0]);
+}
+
+#[cfg(feature = "polars")]
+#[test]
+fn sorting_says_whether_the_order_changed_and_refuses_a_column_that_is_not_there() {
+    let mut d = sortable();
+    assert_eq!(d.sort_rows(&[(3, true)], false), Ok(false)); // already in order
+    assert!(d.sort_rows(&[(9, true)], false).is_err());
+    assert_eq!(d.sort_rows(&[], false), Ok(false));
+    // A table of one row, or none, is in order
+    let mut one = DataTable::from_rows(["a"], &[vec![n(1.0)]]).unwrap();
+    assert_eq!(one.sort_rows(&[(0, true)], false), Ok(false));
+    let mut none = DataTable::from_rows(["a"], &[]).unwrap();
+    assert_eq!(none.sort_rows(&[(0, true)], false), Ok(false));
+    // The formats stay with their columns
+    let mut s = sample();
+    s.sort_rows(&[(1, true)], false).unwrap();
+    assert_eq!(s.format(2).unwrap().number_format.as_deref(), Some("yyyy/m/d"));
+    assert_eq!(s.value(0, 0), t("りんご"));
+    assert_eq!(s.value(3, 1), Value::Empty);
+}
+
+#[cfg(feature = "polars")]
+fn sorted_counts(mut v: Vec<(Value, usize)>) -> Vec<(String, usize)> {
+    let mut out: Vec<(String, usize)> = v.drain(..).map(|(x, k)| (format!("{x:?}"), k)).collect();
+    out.sort();
+    out
+}
+
+#[cfg(feature = "polars")]
+#[test]
+fn the_distinct_values_of_a_column_come_with_their_counts() {
+    let d = sortable();
+    let c = d.distinct_counts(0, None).unwrap();
+    assert_eq!(c.len(), 6); // b, A, empty, a, B, c are all different
+    assert!(c.contains(&(Value::Empty, 1)));
+    let c = d.distinct_counts(1, None).unwrap();
+    assert_eq!(c.len(), 4);
+    assert!(c.contains(&(n(2.0), 2)));
+    assert!(c.contains(&(n(1.0), 2)));
+    assert!(c.contains(&(Value::Empty, 1)));
+    let c = d.distinct_counts(2, None).unwrap();
+    assert!(c.contains(&(Value::Bool(true), 3)));
+    assert!(c.contains(&(Value::Bool(false), 2)));
+    assert!(c.contains(&(Value::Empty, 1)));
+    // Only the rows that are marked
+    let mask = [true, true, false, false, true, true];
+    let c = d.distinct_counts(1, Some(&mask)).unwrap();
+    assert_eq!(
+        sorted_counts(c),
+        sorted_counts(vec![(n(2.0), 1), (n(1.0), 2), (n(3.0), 1)])
+    );
+    assert!(d.distinct_counts(1, Some(&mask[..2])).is_err());
+    assert!(d.distinct_counts(9, None).is_err());
+}
+
+#[cfg(feature = "polars")]
+#[test]
+fn the_rows_of_a_set_of_values_are_marked() {
+    let d = sortable();
+    assert_eq!(d.rows_in(1, &[n(2.0), n(3.0)]).unwrap(), vec![true, false, true, false, false, true]);
+    assert_eq!(d.rows_in(1, &[Value::Empty]).unwrap(), vec![false, false, false, true, false, false]);
+    assert_eq!(d.rows_in(0, &[t("a"), t("c")]).unwrap(), vec![false, false, false, true, false, true]);
+    assert_eq!(d.rows_in(2, &[Value::Bool(false), Value::Empty]).unwrap(), vec![false, true, true, false, true, false]);
+    // Nothing kept: nothing marked. A value of another kind matches nothing
+    assert_eq!(d.rows_in(0, &[]).unwrap(), vec![false; 6]);
+    assert_eq!(d.rows_in(0, &[n(1.0)]).unwrap(), vec![false; 6]);
+    assert!(d.rows_in(9, &[]).is_err());
+}
+
+#[cfg(feature = "polars")]
+#[test]
+fn a_million_rows_sort_and_count_in_a_moment() {
+    let rows = 1_000_000usize;
+    let nums: Vec<Option<f64>> = (0..rows).map(|i| Some(((i * 7919) % 1000) as f64)).collect();
+    let texts: Vec<Option<String>> = (0..rows).map(|i| Some(format!("t{}", (i * 31) % 500))).collect();
+    let mut d = DataTable::from_columns(vec![
+        ColumnSpec::new("n", ColumnValues::Number(nums)),
+        ColumnSpec::new("t", ColumnValues::Text(texts)),
+    ])
+    .unwrap();
+    let c = d.distinct_counts(0, None).unwrap();
+    assert_eq!(c.len(), 1000);
+    assert_eq!(c.iter().map(|(_, k)| k).sum::<usize>(), rows);
+    let m = d.rows_in(1, &[t("t1")]).unwrap();
+    assert_eq!(m.iter().filter(|b| **b).count(), 2000);
+    assert_eq!(d.sort_rows(&[(0, true), (1, false)], false), Ok(true));
+    assert_eq!(d.value(0, 0), n(0.0));
+    assert_eq!(d.value(rows - 1, 0), n(999.0));
+}
+
+#[cfg(not(feature = "polars"))]
+#[test]
+fn without_polars_sorting_and_the_filter_helpers_refuse() {
+    let mut d = sample();
+    assert!(d.sort_rows(&[(1, true)], false).unwrap_err().contains("polars"));
+    assert!(d.distinct_counts(0, None).unwrap_err().contains("polars"));
+    assert!(d.rows_in(0, &[]).unwrap_err().contains("polars"));
+}

@@ -30,6 +30,8 @@ impl Calc {
             let mut bytes = 0usize;
             for h in self.undo_stack.iter().flatten() {
                 if let crate::Hikae::Marugoto(_, sh) = h {
+                    // The rows a filter hides are kept with the sheet (about 8 bytes each)
+                    bytes += sh.filter_hidden.len() * 8;
                     if let Some(d) = &sh.data {
                         if seen.insert(std::sync::Arc::as_ptr(d) as usize) {
                             bytes += d.heap_bytes();
@@ -233,6 +235,8 @@ impl Calc {
     /// Calculates again after a large table changed. Other sheets read the table by its
     /// name (`売上[金額]`), so every sheet is calculated, not only the shown one.
     pub(crate) fn large_recalc(&mut self) {
+        // A filter on the shown table covers the table as it is now (rows may have moved)
+        self.large_refresh_filter();
         if self.auto_calc {
             book::calc::recalc_all(&mut self.book);
         }
@@ -644,15 +648,5 @@ impl Calc {
         });
         self.dirty = true;
         self.sync_input();
-    }
-
-    /// Sort and filter belong to a later step (the sort and the filter of a large table are done by
-    /// polars). On a large table they say so and do nothing. Returns whether it refused.
-    pub(crate) fn large_sort_refused(&mut self) -> bool {
-        if !self.is_large() {
-            return false;
-        }
-        self.status = ui::t!("large_table_sort_later").into();
-        true
     }
 }

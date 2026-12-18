@@ -3082,7 +3082,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("svg_external_refused", "Hình ảnh mà SVG lấy từ các tệp khác sẽ không được tải."),
     ("large_table_outside", "Vị trí đã chọn nằm ngoài bảng lớn."),
     ("large_table_clear_header", "Không thể xóa tiêu đề của bảng lớn. Mỗi cột cần có tên."),
-    ("large_table_sort_later", "Sắp xếp và lọc chưa dùng được trên bảng lớn."),
     ("large_table_no_insert_above_header", "Tiêu đề của bảng lớn nằm ở hàng 1. Không thể chèn hàng phía trên nó."),
     ("large_table_no_delete_header", "Không thể xóa hàng tiêu đề của bảng lớn."),
     ("large_table_cells_shift", "Trên bảng lớn, không thể chèn hoặc xóa ô bằng cách dịch chuyển các ô khác. Hãy dùng cả hàng hoặc cả cột."),

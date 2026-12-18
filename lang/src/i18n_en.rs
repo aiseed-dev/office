@@ -3082,7 +3082,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("svg_external_refused", "Pictures that an SVG takes from other files are not loaded."),
     ("large_table_outside", "The selected place is outside the large table."),
     ("large_table_clear_header", "The header of a large table cannot be cleared. A column needs a name."),
-    ("large_table_sort_later", "Sort and filter are not available on a large table yet."),
     ("large_table_no_insert_above_header", "A large table has its header in row 1. Rows cannot be inserted above it."),
     ("large_table_no_delete_header", "The header row of a large table cannot be deleted."),
     ("large_table_cells_shift", "On a large table, cells cannot be inserted or deleted by shifting other cells. Use whole rows or whole columns."),

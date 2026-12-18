@@ -422,13 +422,8 @@ impl Calc {
         "fn-math", "fn-text", "fn-logical", "fn-recent", "fn-datetime", "fn-lookup",
         "fn-financial", "fn-more", "flash-fill", "scenario", "subtotal", "text-column",
         "rem-duplicates", "goal-seek", "forecast", "datatable", "pivot-insert", "py-line",
-    ];
-
-    /// Sort and filter on a large table are a later step (8 of the plan): they refuse with
-    /// their own reason.
-    pub(crate) const LARGE_SORT_LATER: &'static [&'static str] = &[
-        "sort-asc", "sort-desc", "sortasc", "sortdesc", "custom-sort", "sort-custom", "sort-fill-top",
-        "sort-font-top", "setfilter", "clear-filter", "filter-set", "filter-clear", "reapply", "insslicer",
+        // No cell colours to sort by, and slicers are not built for a large table
+        "sort-fill-top", "sort-font-top", "insslicer",
     ];
 
     /// Does a large-table sheet refuse this command? True for [`Self::LARGE_LOCKED`] and for
@@ -1089,11 +1084,6 @@ impl Calc {
             cx.notify();
             return;
         }
-        if self.sheet().data.is_some() && Self::LARGE_SORT_LATER.contains(&id) {
-            self.status = ui::t!("large_table_sort_later").into();
-            cx.notify();
-            return;
-        }
         if Self::PIVOT_LOCKED.contains(&id) && self.pivot_at(self.cursor).is_some() {
             self.status =
                 ui::t!("not_available_pivot_table").into();
@@ -1558,7 +1548,8 @@ impl Calc {
                     self.filter_panel = None;
                     self.status = ui::t!("filter_range_removed").into();
                 } else {
-                    let (a, b) = if self.anchor.is_some() {
+                    // The filter of a large table covers the whole table, whatever is selected
+                    let (a, b) = if self.anchor.is_some() && !self.is_large() {
                         self.sel_rect()
                     } else {
                         let (rows, cols) = self.sheet().extent();

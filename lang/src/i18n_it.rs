@@ -3082,7 +3082,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("svg_external_refused", "Le immagini che un SVG prende da altri file non vengono caricate."),
     ("large_table_outside", "La posizione selezionata è fuori dalla tabella grande."),
     ("large_table_clear_header", "L'intestazione di una tabella grande non può essere cancellata. Una colonna ha bisogno di un nome."),
-    ("large_table_sort_later", "Ordinamento e filtro non sono ancora disponibili in una tabella grande."),
     ("large_table_no_insert_above_header", "L'intestazione di una tabella grande è nella riga 1. Non si possono inserire righe sopra di essa."),
     ("large_table_no_delete_header", "La riga di intestazione di una tabella grande non può essere eliminata."),
     ("large_table_cells_shift", "In una tabella grande non si possono inserire o eliminare celle spostando altre celle. Usare righe o colonne intere."),

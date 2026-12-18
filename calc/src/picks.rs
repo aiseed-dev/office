@@ -2126,7 +2126,8 @@ impl Calc {
             // (オートフィルタの1操作。▼で選び直せる)
             "filter-set" => {
                 let p = self.cursor;
-                let v = self.sheet().get(p).map(|c| c.value.display()).unwrap_or_default();
+                // The text the value list shows for the cell (a number with its format)
+                let v = crate::filtio::filter_text(self.shown_cell(p).as_deref(), self.book.date1904);
                 if self.auto_filter.is_none() {
                     self.run_cmd("setfilter", cx);
                 }
@@ -2148,14 +2149,7 @@ impl Calc {
             }
             "filter-clear" => self.run_cmd("clear-filter", cx),
             "numfmt-more" => self.open_numfmt(),
-            "reapply" => {
-                // Values are looked at as they are, so only the numbers of Top 10 and the
-                // average need working out again; then the rows that show are counted
-                self.filter_reapply();
-                if let Some((total, shown)) = self.filter_counts() {
-                    self.status = ui::tf!("filter_reapplied_rows_shown", total, shown).into();
-                }
-            }
+            "reapply" => self.filter_reapply_now(),
             // セル単位のシフト(挿入・削除)。リボンの一覧と同じ処理
             "inscell-right" | "inscell-down" | "delcell-left" | "delcell-up" => {
                 self.run_cmd(id, cx)
@@ -3847,6 +3841,15 @@ impl Calc {
             f.conds.remove(&col);
         }
         self.filter_note();
+    }
+
+    /// Reapply: values are looked at as they are, so only the numbers of Top 10 and the average
+    /// need working out again; then the rows that show are counted
+    pub(crate) fn filter_reapply_now(&mut self) {
+        self.filter_reapply();
+        if let Some((total, shown)) = self.filter_counts() {
+            self.status = ui::tf!("filter_reapplied_rows_shown", total, shown).into();
+        }
     }
 
     /// After every filtering operation, says in the status bar how many rows are now visible

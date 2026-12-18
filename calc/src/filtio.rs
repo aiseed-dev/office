@@ -108,8 +108,15 @@ impl Calc {
             if let Some(hide) = f.hide.get(&col) {
                 let mut shown: Vec<String> = Vec::new();
                 let mut blank = false;
-                for r in (a.row + 1)..=b.row {
-                    let v = filter_text(self.book.sheets[active].get(Pos::new(r, col)), self.book.date1904);
+                // A large table has no cells: its values are listed once for each kind
+                let texts: Vec<String> = if self.book.sheets[active].data.is_some() {
+                    Self::large_distinct_texts(&self.book.sheets[active], col, self.book.date1904)
+                } else {
+                    (a.row + 1..=b.row)
+                        .map(|r| filter_text(self.book.sheets[active].get(Pos::new(r, col)), self.book.date1904))
+                        .collect()
+                };
+                for v in texts {
                     if hide.contains(&v) {
                         continue;
                     }
@@ -183,8 +190,12 @@ impl Calc {
             match &c.crit {
                 FilterCrit::Values { shown, blank } => {
                     let mut hide: std::collections::BTreeSet<String> = Default::default();
-                    for r in (m.a.row + 1)..=m.b.row {
-                        let v = filter_text(sh.get(Pos::new(r, c.col)), self.book.date1904);
+                    let texts: Vec<String> = if sh.data.is_some() {
+                        Self::large_distinct_texts(sh, c.col, self.book.date1904)
+                    } else {
+                        (m.a.row + 1..=m.b.row).map(|r| filter_text(sh.get(Pos::new(r, c.col)), self.book.date1904)).collect()
+                    };
+                    for v in texts {
                         let keep = if v.is_empty() { *blank } else { shown.iter().any(|s| same_value(s, &v)) };
                         if !keep {
                             hide.insert(v);
@@ -209,7 +220,12 @@ impl Calc {
                 k.prepare(&nums);
             }
         }
-        self.sync_filter_hidden();
+        if self.is_large() {
+            // The filter covers the whole table as it is now
+            self.large_refresh_filter();
+        } else {
+            self.sync_filter_hidden();
+        }
     }
 }
 

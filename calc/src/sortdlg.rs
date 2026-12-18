@@ -151,10 +151,8 @@ impl Calc {
     /// Opens the Sort window on the table (the sheet's used range, its first row being the
     /// headings, as `sort_by_columns` takes it).
     pub(crate) fn open_sort_dlg(&mut self) {
-        if self.large_sort_refused() {
-            return;
-        }
-        if self.sort_range_empty() {
+        // A large table has no cells to look at; its first row is always the headings
+        if !self.is_large() && self.sort_range_empty() {
             return;
         }
         let (rows, cols) = self.sheet().extent();
@@ -168,6 +166,9 @@ impl Calc {
     }
 
     fn sort_heads(&self, header: bool) -> Vec<String> {
+        if let Some(d) = &self.sheet().data {
+            return d.names().map(str::to_string).collect();
+        }
         let (_, cols) = self.sheet().extent();
         (0..cols)
             .map(|c| {
@@ -195,6 +196,9 @@ impl Calc {
 
     /// OK: sorts by the levels, the heading row staying where it is.
     pub(crate) fn sort_dlg_ok(&mut self) {
+        if self.is_large() {
+            return self.large_sort_dlg_ok();
+        }
         let Some(d) = self.sort_dlg.take() else { return };
         self.checkpoint();
         for l in d.levels.iter().rev() {
@@ -225,6 +229,34 @@ impl Calc {
         self.status = ui::tf!("sorted_header_row_kept", names.join(" → ")).into();
     }
 
+    /// OK on a large table: the whole table is sorted by the levels (polars), the first level
+    /// strongest, the headings staying. Colours and left to right are refused and the window
+    /// stays open, since a large table has neither cell colours nor rows to sort across.
+    fn large_sort_dlg_ok(&mut self) {
+        let Some(d) = self.sort_dlg.take() else { return };
+        if d.by_row || d.levels.iter().any(|l| l.on != On::Values) {
+            self.sort_dlg = Some(d);
+            return self.large_refuse();
+        }
+        let keys: Vec<(u32, bool)> = d.levels.iter().map(|l| (l.col, l.asc)).collect();
+        if !self.large_sort(&keys, d.case_sensitive) {
+            return;
+        }
+        self.note_sort(
+            d.levels.iter().map(|l| book::SortKey { index: l.col, desc: !l.asc }).collect(),
+            d.case_sensitive,
+            false,
+        );
+        let names: Vec<String> = d
+            .levels
+            .iter()
+            .map(|l| {
+                format!("{} {}", d.heads[l.col as usize], if l.asc { ui::t!("ascending") } else { ui::t!("descending") })
+            })
+            .collect();
+        self.status = ui::tf!("sorted_header_row_kept", names.join(" → ")).into();
+    }
+
     /// Esc: closes the open list, else the window.
     pub(crate) fn sort_dlg_esc(&mut self) {
         match self.sort_dlg.as_mut() {
@@ -240,6 +272,7 @@ impl Calc {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let d = self.sort_dlg.as_ref()?;
+        let large = self.is_large();
         let chrome = *chrome;
         let close_x = div().id("sd-x").on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, _, _, cx| {
             cx.stop_propagation();
@@ -357,6 +390,8 @@ impl Calc {
             let l = &d.levels[i];
             let (items, sel, x, w): (Vec<(String, String)>, usize, f32, f32) = match which {
                 0 => (d.heads.iter().enumerate().map(|(k, h)| (k.to_string(), h.clone())).collect(), l.col as usize, 132.0, 126.0),
+                // A large table has no cell colours: only the values can be sorted on
+                1 if self.is_large() => (vec![("0".into(), ui::t!("sd_values").to_string())], 0, 270.0, 126.0),
                 1 => (vec![
                     ("0".into(), ui::t!("sd_values").to_string()),
                     ("1".into(), ui::t!("sd_cell_color").to_string()),
@@ -412,7 +447,9 @@ impl Calc {
                         .child(tools)
                         .child(list)
                         .children(d.options.then(|| div().flex().flex_row().gap(px(us * 16.0)).mt(px(us * 8.0))
-                            .child(ui::ribbonw::check_box("sd-head", ui::t!("sd_headers"), d.header, false, &chrome, us, cx, |this, on, _| {
+                            // On a large table the first row is always the headings, and rows
+                            // cannot be sorted across: those two options are not offered
+                            .children((!large).then(|| ui::ribbonw::check_box("sd-head", ui::t!("sd_headers"), d.header, false, &chrome, us, cx, |this, on, _| {
                                 if let Some(d) = this.sort_dlg.as_mut() {
                                     d.header = on;
                                 }
@@ -420,17 +457,17 @@ impl Calc {
                                 if let Some(d) = this.sort_dlg.as_mut() {
                                     d.heads = heads;
                                 }
-                            }))
+                            })))
                             .child(ui::ribbonw::check_box("sd-case", ui::t!("lp_case"), d.case_sensitive, false, &chrome, us, cx, |this, on, _| {
                                 if let Some(d) = this.sort_dlg.as_mut() {
                                     d.case_sensitive = on;
                                 }
                             }))
-                            .child(ui::ribbonw::check_box("sd-ltr", ui::t!("sd_left_to_right"), d.by_row, false, &chrome, us, cx, |this, on, _| {
+                            .children((!large).then(|| ui::ribbonw::check_box("sd-ltr", ui::t!("sd_left_to_right"), d.by_row, false, &chrome, us, cx, |this, on, _| {
                                 if let Some(d) = this.sort_dlg.as_mut() {
                                     d.by_row = on;
                                 }
-                            })))))
+                            }))))))
                     .child(crate::dlg::footer(us, ok, cancel))
                     .children(overlay))
                 .into_any_element(),

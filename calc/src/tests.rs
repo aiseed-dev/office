@@ -12345,34 +12345,399 @@ mod large_table_tests {
         });
     }
 
+    // ---- sort and filter (step 8 of the plan)
+
+    /// The rows of the big sample: a text with empties, a number with empties, a logical value
+    fn big_rows() -> Vec<Vec<Value>> {
+        (0..30usize)
+            .map(|i| {
+                let kind = if i % 11 == 5 { Value::Empty } else { Value::Text(["東", "西", "南", "北"][i % 4].into()) };
+                let amount = if i % 7 == 3 { Value::Empty } else { Value::Number(((i * 37) % 100) as f64 + 1.0) };
+                vec![kind, amount, Value::Bool(i % 3 == 0)]
+            })
+            .collect()
+    }
+
+    /// Makes sheet 0 a large table of the 30 rows of [`big_rows`]; the cursor is on 金額
+    fn big(this: &mut Calc) {
+        let mut d = book::DataTable::from_rows(["区分", "金額", "済"], &big_rows()).unwrap();
+        d.set_format(1, CellFormat { number_format: Some("#,##0".into()), ..Default::default() }).unwrap();
+        this.book.sheets[0].name = "売上".into();
+        this.book.sheets[0].set_data(d);
+        book::calc::recalc_all(&mut this.book);
+        this.cursor = Pos::new(1, 1);
+        this.sync_input();
+    }
+
+    /// The data rows as the sheet shows them now
+    fn shown_rows(this: &Calc) -> Vec<Vec<Value>> {
+        (1..this.sheet().extent().0).map(|r| (0..3).map(|c| value_at(this, r, c)).collect()).collect()
+    }
+
+    fn num(v: &Value) -> Option<f64> {
+        if let Value::Number(x) = v { Some(*x) } else { None }
+    }
+
+    /// A stable sort of `rows` by the column, empties last in both directions
+    fn sorted_by(mut rows: Vec<Vec<Value>>, col: usize, asc: bool) -> Vec<Vec<Value>> {
+        use std::cmp::Ordering::*;
+        rows.sort_by(|a, b| match (&a[col], &b[col]) {
+            (Value::Empty, Value::Empty) => Equal,
+            (Value::Empty, _) => Greater,
+            (_, Value::Empty) => Less,
+            (Value::Number(x), Value::Number(y)) => if asc { x.partial_cmp(y).unwrap() } else { y.partial_cmp(x).unwrap() },
+            (Value::Text(x), Value::Text(y)) => if asc { x.cmp(y) } else { y.cmp(x) },
+            _ => Equal,
+        });
+        rows
+    }
+
     #[gpui::test]
-    fn sort_and_filter_are_refused_with_their_own_reason(cx: &mut gpui::TestAppContext) {
+    fn sorting_a_column_sorts_the_whole_table_empties_last_and_undoes_in_one_step(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _cx| {
+            big(this);
+            let rows = big_rows();
+            let steps = this.undo_stack.len();
+            // Ascending, on the column of the cursor; a selection of more cells is not asked about
+            this.anchor = Some(Pos::new(3, 1));
+            this.sort_active(true);
+            assert!(this.pick.is_none(), "no question about the selection");
+            assert_eq!(shown_rows(this), sorted_by(rows.clone(), 1, true));
+            assert_eq!(value_at(this, 0, 0), Value::Text("区分".into()), "the header stays");
+            assert_eq!(value_at(this, 30, 1), Value::Empty, "empties are last");
+            assert_eq!(this.sheet().extent().0, 31);
+            assert!(this.dirty);
+            assert_eq!(this.undo_stack.len(), steps + 1, "one undo step");
+            // Descending: the empties are still last
+            this.anchor = None;
+            this.sort_col(1, false);
+            assert_eq!(shown_rows(this), sorted_by(rows.clone(), 1, false));
+            assert_eq!(value_at(this, 30, 1), Value::Empty);
+            assert_eq!(value_at(this, 1, 1), Value::Number(100.0));
+            assert_eq!(this.undo_stack.len(), steps + 2);
+            // One undo gives the step before; the second gives the table as it was
+            this.undo_now();
+            assert_eq!(shown_rows(this), sorted_by(rows.clone(), 1, true));
+            this.undo_now();
+            assert_eq!(shown_rows(this), rows);
+            this.redo_now();
+            assert_eq!(shown_rows(this), sorted_by(rows.clone(), 1, true));
+            // A text column: the other columns move with it, and the sort is stable
+            this.sort_col(0, true);
+            assert_eq!(shown_rows(this), sorted_by(sorted_by(rows, 1, true), 0, true));
+            // The same order comes from the ribbon's id
+            assert_eq!(value_at(this, 30, 0), Value::Empty);
+        });
+    }
+
+    #[gpui::test]
+    fn the_sort_dialog_sorts_a_large_table_by_two_levels(cx: &mut gpui::TestAppContext) {
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         c.update(cx, |this, cx| {
-            fill(this);
-            make_large(this, "a.parquet", cx);
-            this.cursor = Pos::new(1, 1);
-            this.sync_input();
-            for id in ["sort-asc", "sort-desc", "custom-sort", "setfilter", "clear-filter", "insslicer"] {
+            big(this);
+            let rows = big_rows();
+            this.run_cmd("custom-sort", cx);
+            let d = this.sort_dlg.as_ref().expect("the window opens on a large table");
+            assert_eq!(d.heads, vec!["区分", "金額", "済"], "the columns are named by the header row");
+            assert!(d.header);
+            // The kind up, then the amount down
+            let lv = |col, asc| crate::sortdlg::Level { col, asc, on: crate::sortdlg::On::Values, color: None };
+            this.sort_dlg.as_mut().unwrap().levels = vec![lv(0, true), lv(1, false)];
+            let steps = this.undo_stack.len();
+            this.sort_dlg_ok();
+            assert!(this.sort_dlg.is_none());
+            assert_eq!(shown_rows(this), sorted_by(sorted_by(rows.clone(), 1, false), 0, true));
+            assert_eq!(this.undo_stack.len(), steps + 1);
+            assert_eq!(this.status.to_string(), ui::tf!("sorted_header_row_kept", "区分 ↑ → 金額 ↓").to_string().replace("↑", &ui::t!("ascending")).replace("↓", &ui::t!("descending")));
+            this.undo_now();
+            assert_eq!(shown_rows(this), rows);
+        });
+    }
+
+    #[gpui::test]
+    fn sort_by_colour_and_left_to_right_are_refused_on_a_large_table(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            big(this);
+            let rows = big_rows();
+            let refused = ui::t!("not_available_large_table");
+            for id in ["sort-fill-top", "sort-font-top", "insslicer"] {
+                assert!(Calc::large_locked(id), "{id} is dimmed on the ribbon");
                 this.status = "".into();
                 let edits = this.edits;
                 this.run_cmd(id, cx);
-                assert_eq!(this.status.to_string(), ui::t!("large_table_sort_later"), "{id}");
+                assert_eq!(this.status.to_string(), refused, "{id}");
                 assert_eq!(this.edits, edits, "{id}");
             }
-            // The paths that do not go through run_cmd
-            for f in [0, 1, 2] {
-                this.status = "".into();
-                match f {
-                    0 => this.sort_active(true),
-                    1 => this.sort_col(1, false),
-                    _ => this.open_sort_dlg(),
-                }
-                assert_eq!(this.status.to_string(), ui::t!("large_table_sort_later"));
+            this.status = "".into();
+            this.sort_color_top(true);
+            assert_eq!(this.status.to_string(), refused);
+            // The filter window's colour items
+            this.run_cmd("setfilter", cx);
+            this.status = "".into();
+            this.filter_sort_color(1, true, Some("FF0000".into()));
+            assert_eq!(this.status.to_string(), refused);
+            this.status = "".into();
+            this.filter_set_cond(1, crate::filt::Cond::Color { font: false, rgb: Some("FF0000".into()) });
+            assert_eq!(this.status.to_string(), refused);
+            assert!(!this.filter_active());
+            assert_eq!(this.filter_colors(1), (vec![], vec![]));
+            // The dialog stays open on a colour level and on left to right
+            this.run_cmd("custom-sort", cx);
+            this.sort_dlg.as_mut().unwrap().levels[0].on = crate::sortdlg::On::CellColor;
+            this.status = "".into();
+            this.sort_dlg_ok();
+            assert_eq!(this.status.to_string(), refused);
+            assert!(this.sort_dlg.is_some());
+            this.sort_dlg.as_mut().unwrap().levels[0].on = crate::sortdlg::On::Values;
+            this.sort_dlg.as_mut().unwrap().by_row = true;
+            this.status = "".into();
+            this.sort_dlg_ok();
+            assert_eq!(this.status.to_string(), refused);
+            assert!(this.sort_dlg.is_some());
+            assert_eq!(shown_rows(this), rows, "nothing moved");
+        });
+    }
+
+    /// The kept rows' text for a filter that hides the texts in `hide`
+    fn rows_without(hide: &[&str]) -> Vec<u32> {
+        big_rows()
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| match &r[0] {
+                Value::Text(t) => !hide.contains(&t.as_str()),
+                _ => !hide.contains(&""),
+            })
+            .map(|(i, _)| i as u32 + 1)
+            .collect()
+    }
+
+    #[gpui::test]
+    fn the_value_list_counts_the_values_and_hiding_one_hides_its_rows(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            big(this);
+            this.run_cmd("setfilter", cx);
+            let f = this.auto_filter.as_ref().expect("the filter is on");
+            assert_eq!(f.range, (Pos::new(0, 0), Pos::new(30, 2)), "the whole table, whatever is selected");
+            assert!(!this.filter_active());
+            assert_eq!(this.filter_counts(), None);
+            // The list of the kind column: each text with its rows, the empty ones as ""
+            let (vals, cut) = this.filter_values(0);
+            assert!(!cut);
+            let count = |t: &str| vals.iter().find(|(v, _)| v == t).map(|(_, n)| *n);
+            for t in ["東", "西", "南", "北", ""] {
+                let want = big_rows().iter().filter(|r| match &r[0] { Value::Text(x) => x == t, _ => t.is_empty() }).count();
+                assert_eq!(count(t), Some(want), "{t}");
             }
-            assert!(this.sort_dlg.is_none());
-            assert_eq!(value_at(this, 1, 1), Value::Number(1200.0));
+            assert_eq!(vals.iter().map(|(_, n)| n).sum::<usize>(), 30);
+            // The number column is listed with the format of the column, by value
+            let (nums, _) = this.filter_values(1);
+            assert_eq!(nums.first().map(|(v, _)| v.as_str()), Some(""), "the empty value comes first");
+            assert!(nums.iter().any(|(v, _)| v == "38"));
+            // Hide one value
+            this.filter_toggle_value(0, "東");
+            let keep = rows_without(&["東"]);
+            assert!(this.filter_active());
+            let mut want_visible: Vec<u32> = vec![0];
+            want_visible.extend(&keep);
+            assert_eq!(this.visible_rows(), want_visible[..this.visible_rows().len()].to_vec());
+            assert_eq!(this.sheet().filter_hidden.len(), 30 - keep.len());
+            assert_eq!(this.sheet().filter_hidden.iter().copied().collect::<Vec<_>>(), (1..=30u32).filter(|r| !keep.contains(r)).collect::<Vec<_>>());
+            assert!((1..=30u32).all(|r| this.filter_keeps(r) == keep.contains(&r)));
+            assert_eq!(this.filter_counts(), Some((30, keep.len() as u32)));
+            assert_eq!(this.status.to_string(), ui::tf!("filtering_rows_shown_display", 30, keep.len()).to_string());
+            assert!(!this.filter_keeps(1) || keep.contains(&1));
+            // The list of another column counts only the rows that stay
+            let (nums, _) = this.filter_values(1);
+            assert_eq!(nums.iter().map(|(_, n)| n).sum::<usize>(), keep.len());
+            // The list of the same column is not narrowed by its own filter
+            let (vals, _) = this.filter_values(0);
+            assert_eq!(vals.iter().map(|(_, n)| n).sum::<usize>(), 30);
+            // The empty ones can be hidden too
+            this.filter_toggle_value(0, "");
+            let keep2 = rows_without(&["東", ""]);
+            assert_eq!(this.filter_counts(), Some((30, keep2.len() as u32)));
+            // Clearing the filter shows all rows
+            this.run_cmd("clear-filter", cx);
             assert!(this.auto_filter.is_none());
+            assert!(this.sheet().filter_hidden.is_empty());
+            assert_eq!(this.filter_counts(), None);
+            assert_eq!(this.visible_rows(), (0..this.visible_rows().len() as u32).collect::<Vec<_>>());
+        });
+    }
+
+    #[gpui::test]
+    fn a_custom_condition_top_10_and_the_average_filter_a_large_table(cx: &mut gpui::TestAppContext) {
+        use crate::filt::{Cond, Op};
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            big(this);
+            let amounts: Vec<Option<f64>> = big_rows().iter().map(|r| num(&r[1])).collect();
+            let rows_where = |f: &dyn Fn(f64) -> bool| -> Vec<u32> {
+                amounts.iter().enumerate().filter(|(_, a)| a.is_some_and(f)).map(|(i, _)| i as u32 + 1).collect()
+            };
+            let hidden_of = |this: &Calc| -> Vec<u32> { this.sheet().filter_hidden.iter().copied().collect() };
+            this.run_cmd("setfilter", cx);
+            // Greater than 50 (an empty value is not greater than anything)
+            this.filter_set_cond(1, Cond::Custom { a: (Op::Gt, "50".into()), b: None, and: true });
+            let keep = rows_where(&|x| x > 50.0);
+            let hidden: Vec<u32> = (1..=30).filter(|r| !keep.contains(r)).collect();
+            assert_eq!(hidden_of(this), hidden);
+            assert_eq!(this.filter_counts(), Some((30, keep.len() as u32)));
+            // Between 20 and 40, joined by and
+            this.filter_set_cond(1, Cond::Custom { a: (Op::Ge, "20".into()), b: Some((Op::Le, "40".into())), and: true });
+            let keep = rows_where(&|x| (20.0..=40.0).contains(&x));
+            assert_eq!(this.filter_counts(), Some((30, keep.len() as u32)));
+            // A text condition on the kind column keeps what the other column keeps too
+            this.filter_set_cond(0, Cond::Custom { a: (Op::Contains, "西".into()), b: None, and: true });
+            let both: Vec<u32> = keep.iter().copied().filter(|r| matches!(&big_rows()[*r as usize - 1][0], Value::Text(t) if t == "西")).collect();
+            assert_eq!(this.filter_counts(), Some((30, both.len() as u32)));
+            this.filter_clear_col(0);
+            // Top 10: the 5 highest (the rows that tie with the fifth stay)
+            this.filter_set_cond(1, Cond::Top10 { top: true, count: 5, percent: false, edge: None });
+            let mut sorted: Vec<f64> = amounts.iter().flatten().copied().collect();
+            sorted.sort_by(|a, b| a.total_cmp(b));
+            let edge = sorted[sorted.len() - 5];
+            let keep = rows_where(&|x| x >= edge);
+            assert_eq!(this.filter_counts(), Some((30, keep.len() as u32)));
+            assert!(keep.len() >= 5);
+            // Below average
+            this.filter_set_cond(1, Cond::Average { above: false, mean: None });
+            let mean = sorted.iter().sum::<f64>() / sorted.len() as f64;
+            let keep = rows_where(&|x| x < mean);
+            assert_eq!(this.filter_counts(), Some((30, keep.len() as u32)));
+            // Reapply says how many rows show
+            this.filter_reapply_now();
+            assert_eq!(this.status.to_string(), ui::tf!("filter_reapplied_rows_shown", 30, keep.len()).to_string());
+            // The number filter menu opens the window with the numbers of the column
+            this.filter_kind_pick(1, "gt");
+            assert!(this.form.is_some());
+        });
+    }
+
+    #[gpui::test]
+    fn a_sort_keeps_the_filter_and_applies_it_again(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            big(this);
+            this.run_cmd("setfilter", cx);
+            this.filter_toggle_value(0, "東");
+            this.sort_col(1, true);
+            assert!(this.filter_active());
+            // The hidden rows are the rows of the new order whose kind is 東
+            let want: Vec<u32> = (1..=30u32).filter(|r| value_at(this, *r, 0) == Value::Text("東".into())).collect();
+            assert_eq!(this.sheet().filter_hidden.iter().copied().collect::<Vec<_>>(), want);
+            assert_eq!(this.filter_counts(), Some((30, 30 - want.len() as u32)));
+            // Undoing the sort puts the rows back, and the filter follows
+            this.undo_now();
+            assert_eq!(shown_rows(this), big_rows());
+            let want: Vec<u32> = (1..=30u32).filter(|r| value_at(this, *r, 0) == Value::Text("東".into())).collect();
+            assert_eq!(this.sheet().filter_hidden.iter().copied().collect::<Vec<_>>(), want);
+            // A row put in at the top of the data is a row of the filter too
+            this.cursor = Pos::new(2, 0);
+            assert!(this.large_line_cmd(true, true), "{}", this.status);
+            assert_eq!(this.auto_filter.as_ref().unwrap().range.1.row, 31);
+            assert_eq!(this.filter_counts().map(|(t, _)| t), Some(31));
+        });
+    }
+
+    #[gpui::test]
+    fn the_window_scrolls_over_the_rows_a_filter_keeps(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            big(this);
+            this.view_h_px = 160.0;
+            this.run_cmd("setfilter", cx);
+            this.filter_toggle_value(0, "東");
+            this.filter_toggle_value(0, "西");
+            let keep = rows_without(&["東", "西"]);
+            let fit = this.rows_fit() as usize;
+            assert!(fit < keep.len(), "the test needs more rows than the window has");
+            // From the top: the header, then the first kept rows
+            let top = this.visible_rows();
+            assert_eq!(top[0], 0);
+            assert_eq!(top[1..], keep[..top.len() - 1]);
+            // Scrolled to row 10: the kept rows from there on
+            this.view = Pos::new(10, 0);
+            let rows = this.visible_rows();
+            let first = keep.iter().position(|r| *r >= 10).unwrap();
+            assert_eq!(rows, keep[first..(first + fit).min(keep.len())].to_vec());
+            // With a frozen header row the header stays in front
+            this.frozen = Some(Pos::new(1, 0));
+            let rows = this.visible_rows();
+            assert_eq!(rows[0], 0);
+            assert_eq!(rows[1..], keep[first..(first + fit - 1).min(keep.len())]);
+            // Scrolled past the last kept row: nothing is shown after the frozen row
+            this.frozen = None;
+            this.view = Pos::new(31, 0);
+            assert!(this.visible_rows().is_empty());
+            // A filter that is put on again brings the window back to the top
+            this.filter_toggle_value(0, "南");
+            assert_eq!(this.view.row, 0);
+        });
+    }
+
+    /// Timing of a table of a million rows (run it by name: `cargo test -p calc --release
+    /// -- --ignored a_million_rows`)
+    #[gpui::test]
+    #[ignore]
+    fn a_million_rows_sort_and_filter_in_a_moment(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            let n = 1_000_000usize;
+            let kinds: Vec<Option<String>> = (0..n).map(|i| Some(format!("k{}", (i * 31) % 400))).collect();
+            let nums: Vec<Option<f64>> = (0..n).map(|i| if i % 50 == 0 { None } else { Some(((i * 7919) % 100_000) as f64) }).collect();
+            let d = book::DataTable::from_columns(vec![
+                book::ColumnSpec::new("kind", book::ColumnValues::Text(kinds)),
+                book::ColumnSpec::new("n", book::ColumnValues::Number(nums)),
+            ])
+            .unwrap();
+            this.book.sheets[0].set_data(d);
+            this.view_h_px = 600.0;
+            let t = std::time::Instant::now();
+            this.sort_col(1, true);
+            eprintln!("sort 1 key: {:?}", t.elapsed());
+            let t = std::time::Instant::now();
+            this.run_cmd("setfilter", cx);
+            eprintln!("filter on: {:?}", t.elapsed());
+            let t = std::time::Instant::now();
+            let (vals, cut) = this.filter_values(0);
+            eprintln!("value list ({} kinds, cut {cut}): {:?}", vals.len(), t.elapsed());
+            let t = std::time::Instant::now();
+            this.filter_toggle_value(0, "k1");
+            eprintln!("hide one value: {:?}", t.elapsed());
+            let t = std::time::Instant::now();
+            this.filter_set_cond(1, crate::filt::Cond::Top10 { top: true, count: 10, percent: false, edge: None });
+            eprintln!("top 10: {:?} ({:?})", t.elapsed(), this.filter_counts());
+            let t = std::time::Instant::now();
+            for _ in 0..1000 {
+                this.visible_rows();
+            }
+            eprintln!("visible_rows x1000: {:?}", t.elapsed());
+            this.run_cmd("clear-filter", cx);
+        });
+    }
+
+    #[gpui::test]
+    fn an_ordinary_sheet_scrolls_while_filtered_too(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            let s = &mut this.book.sheets[0];
+            s.set(Pos::new(0, 0), Cell::input("kind"));
+            for r in 1..=30u32 {
+                s.set(Pos::new(r, 0), Cell::input(["a", "b", "c"][r as usize % 3]));
+            }
+            this.view_h_px = 160.0;
+            this.cursor = Pos::new(0, 0);
+            this.run_cmd("setfilter", cx);
+            this.filter_toggle_value(0, "a");
+            let keep: Vec<u32> = (1..=30u32).filter(|r| r % 3 != 0).collect();
+            let fit = this.rows_fit() as usize;
+            this.view = Pos::new(10, 0);
+            let first = keep.iter().position(|r| *r >= 10).unwrap();
+            assert_eq!(this.visible_rows(), keep[first..(first + fit).min(keep.len())].to_vec());
         });
     }
 

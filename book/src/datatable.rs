@@ -27,6 +27,8 @@ use std::sync::Arc;
 
 use crate::{Book, Cell, CellFormat, Pos, Sheet, TableDef, Value};
 
+mod rows;
+
 /// What a column holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ColumnKind {

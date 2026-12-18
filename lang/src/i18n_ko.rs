@@ -3082,7 +3082,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("svg_external_refused", "SVG가 다른 파일에서 가져오는 이미지는 읽지 않습니다."),
     ("large_table_outside", "선택한 위치가 큰 표의 바깥입니다."),
     ("large_table_clear_header", "큰 표의 머리글은 지울 수 없습니다. 열에는 이름이 필요합니다."),
-    ("large_table_sort_later", "큰 표에서는 아직 정렬과 필터를 사용할 수 없습니다."),
     ("large_table_no_insert_above_header", "큰 표의 머리글은 1행에 있습니다. 그 위에는 행을 삽입할 수 없습니다."),
     ("large_table_no_delete_header", "큰 표의 머리글 행은 삭제할 수 없습니다."),
     ("large_table_cells_shift", "큰 표에서는 다른 셀을 밀어서 셀을 삽입하거나 삭제할 수 없습니다. 행 전체나 열 전체를 사용하세요."),

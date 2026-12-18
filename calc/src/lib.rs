@@ -66,6 +66,7 @@ mod panels;
 mod sidebar;
 mod search;
 mod large;
+mod largefilt;
 mod filepage;
 mod view;
 mod rib;
@@ -564,6 +565,14 @@ pub struct Calc {
     /// 変わらず、閉じれば消える。範囲の1行目が見出しで、列ごとに
     /// 「隠す値」を持つ(map に無い列は素通し)
     auto_filter: Option<AutoFilter>,
+    /// The rows that a filter on a large table keeps (the header row 0 and the data rows),
+    /// in order. The grid scrolls over this list, so that it never walks all the rows of the
+    /// table. Worked out with the hidden rows by `sync_filter_hidden`; empty when the shown
+    /// sheet is not a large table.
+    large_kept: Vec<u32>,
+    /// The value list of the open filter window on a large table: (column, list, cut). It is
+    /// counted once, not at every redraw, and dropped when the table or the filter changes.
+    filter_vals_cache: std::cell::RefCell<Option<(u32, (Vec<(String, usize)>, bool))>>,
     /// 開いている▼のパネル(列, 値の検索)。Esc で閉じる
     filter_panel: Option<(u32, Editor)>,
     /// 「データの入力規則」のパネル(本家の3タブのダイアログの形)

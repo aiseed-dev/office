@@ -3082,7 +3082,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("svg_external_refused", "SVG 引用其他文件中的图片，不会读取。"),
     ("large_table_outside", "所选位置在大表之外。"),
     ("large_table_clear_header", "大表的标题不能清除。每一列都需要名称。"),
-    ("large_table_sort_later", "大表暂时不能使用排序和筛选。"),
     ("large_table_no_insert_above_header", "大表的标题在第 1 行。不能在它上方插入行。"),
     ("large_table_no_delete_header", "大表的标题行不能删除。"),
     ("large_table_cells_shift", "大表不能通过移动其他单元格来插入或删除单元格。请使用整行或整列。"),

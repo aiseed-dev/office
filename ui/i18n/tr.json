@@ -3235,7 +3235,6 @@
  "svg_external_refused": "Bir SVG'nin başka dosyalardan aldığı görseller yüklenmez.",
  "large_table_outside": "Seçilen yer büyük tablonun dışında.",
  "large_table_clear_header": "Büyük tablonun başlığı silinemez. Bir sütunun adı olmalıdır.",
- "large_table_sort_later": "Sıralama ve filtre büyük tabloda henüz kullanılamıyor.",
  "large_table_no_insert_above_header": "Büyük tablonun başlığı 1. satırdadır. Üstüne satır eklenemez.",
  "large_table_no_delete_header": "Büyük tablonun başlık satırı silinemez.",
  "large_table_cells_shift": "Büyük tabloda, diğer hücreler kaydırılarak hücre eklenemez veya silinemez. Satırların veya sütunların tamamını kullanın.",

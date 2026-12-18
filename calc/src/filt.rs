@@ -189,6 +189,9 @@ impl Calc {
     /// The numbers of a column of the filtered range, for Top 10 and the average.
     pub(crate) fn filter_numbers(&self, col: u32) -> Vec<f64> {
         let Some(f) = &self.auto_filter else { return vec![] };
+        if self.is_large() {
+            return self.large_numbers(col);
+        }
         ((f.range.0.row + 1)..=f.range.1.row)
             .filter_map(|r| number_of(self.sheet().get(Pos::new(r, col))))
             .collect()
@@ -196,6 +199,9 @@ impl Calc {
 
     /// Puts a kind on a column (the values hidden by checks of that column are dropped).
     pub(crate) fn filter_set_cond(&mut self, col: u32, mut cond: Cond) {
+        if self.is_large() && matches!(cond, Cond::Color { .. }) {
+            return self.large_refuse();
+        }
         let nums = self.filter_numbers(col);
         cond.prepare(&nums);
         let Some(f) = &mut self.auto_filter else { return };
@@ -226,6 +232,10 @@ impl Calc {
     /// heading). `None` stands for cells without the colour.
     pub(crate) fn filter_colors(&self, col: u32) -> (Vec<Option<String>>, Vec<Option<String>>) {
         let Some(f) = &self.auto_filter else { return (vec![], vec![]) };
+        // A large table has no cell colours: the colour items are not offered
+        if self.is_large() {
+            return (vec![], vec![]);
+        }
         let (mut fills, mut fonts): (Vec<Option<String>>, Vec<Option<String>>) = (vec![], vec![]);
         for r in (f.range.0.row + 1)..=f.range.1.row {
             let c = self.sheet().get(Pos::new(r, col));
@@ -250,6 +260,9 @@ impl Calc {
             self.filter_sub = 0;
             return;
         };
+        if self.is_large() {
+            return self.large_refuse();
+        }
         self.commit();
         self.checkpoint();
         self.book.sheets[self.active].sort_color_top(col, use_fill, &target, true);

@@ -3082,7 +3082,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("svg_external_refused", "Bilder, die ein SVG aus anderen Dateien holt, werden nicht geladen."),
     ("large_table_outside", "Die ausgewählte Stelle liegt außerhalb der großen Tabelle."),
     ("large_table_clear_header", "Die Überschrift einer großen Tabelle kann nicht gelöscht werden. Eine Spalte braucht einen Namen."),
-    ("large_table_sort_later", "Sortieren und Filtern sind für eine große Tabelle noch nicht verfügbar."),
     ("large_table_no_insert_above_header", "Die Überschrift einer großen Tabelle steht in Zeile 1. Darüber können keine Zeilen eingefügt werden."),
     ("large_table_no_delete_header", "Die Überschriftenzeile einer großen Tabelle kann nicht gelöscht werden."),
     ("large_table_cells_shift", "In einer großen Tabelle können Zellen nicht durch Verschieben anderer Zellen eingefügt oder gelöscht werden. Verwenden Sie ganze Zeilen oder Spalten."),

@@ -506,6 +506,8 @@ impl Calc {
             split: None,
             split_view: Pos::new(0, 0),
             auto_filter: None,
+            large_kept: Vec::new(),
+            filter_vals_cache: std::cell::RefCell::new(None),
             filter_panel: None,
             dv_dlg: None,
             ui_scale: ui::ui_scale(),
@@ -1547,15 +1549,25 @@ impl Calc {
         let hidden = &self.sheet().row_hidden;
         let fit = self.rows_fit();
         if self.filter_active() {
-            // 絞り込み中は頭から詰めて見せる(範囲の後ろの行も続けて出す)
+            // The rows that stay, from the top row of the window on (the window scrolls over
+            // them; the frozen or split rows come first, as without a filter). The rows after
+            // the range follow, but the empty rows below the data are not shown.
             let (rows, _) = self.sheet().extent();
             let last = self.auto_filter.as_ref().map(|f| f.range.1.row + 1).unwrap_or(0);
-            return (0..rows.max(last))
-                .filter(|r| {
-                    !hidden.contains(r) && self.filter_keeps(*r) && self.slicer_keeps(*r)
-                })
-                .take(fit as usize)
-                .collect();
+            let end = rows.max(last);
+            let keeps = |r: u32| !hidden.contains(&r) && self.filter_keeps(r) && self.slicer_keeps(r);
+            let (f, s) = self.top_band().unwrap_or((0, 0));
+            let mut out: Vec<u32> = (s..s + f.min(fit)).filter(|r| *r < end && keeps(*r)).collect();
+            let start = if s == 0 { self.view.row.max(f) } else { self.view.row };
+            let room = (fit as usize).saturating_sub(out.len());
+            if self.is_large() {
+                // The kept rows of a large table are listed: no walk over a million rows
+                let i = self.large_kept.partition_point(|r| *r < start);
+                out.extend(self.large_kept[i..].iter().copied().filter(|r| keeps(*r)).take(room));
+            } else {
+                out.extend((start..end).filter(|r| keeps(*r)).take(room));
+            }
+            return out;
         }
         if self.slicers.iter().any(|sl| !sl.sel.is_empty()) {
             // スライサーで絞る: 見出し+選んだ値の行(絞り込みと同じ流儀)
@@ -2707,8 +2719,10 @@ impl Calc {
     /// メニューの項目を実行する。
     /// いまの列で並べ替え(右クリックとリボンの昇順/降順が同じ道)
     pub(crate) fn sort_active(&mut self, asc: bool) {
-        if self.large_sort_refused() {
-            return;
+        // A large table is always sorted whole, by the column of the cursor: the question
+        // about the selection is not asked
+        if self.is_large() {
+            return self.sort_col(self.cursor.col, asc);
         }
         if self.sort_range_empty() {
             return;
@@ -2769,8 +2783,9 @@ impl Calc {
 
     /// カーソルのセルの色(塗り/文字色)を上に集める並べ替え
     pub(crate) fn sort_color_top(&mut self, use_fill: bool) {
-        if self.large_sort_refused() {
-            return;
+        // A large table has no cell colours
+        if self.is_large() {
+            return self.large_refuse();
         }
         let fmt = self.sheet().get(self.cursor).map(|c| c.fmt.clone()).unwrap_or_default();
         let Some(target) = (if use_fill { fmt.fill } else { fmt.color }) else {
@@ -2797,7 +2812,13 @@ impl Calc {
 
     /// 指定の列で並べ替え(▼のパネルの昇順/降順もここに来る)
     pub(crate) fn sort_col(&mut self, c: u32, asc: bool) {
-        if self.large_sort_refused() {
+        if self.is_large() {
+            // polars sorts the whole table (the header stays, empties go last, one undo step)
+            if self.large_sort(&[(c, asc)], false) {
+                self.note_sort(vec![book::SortKey { index: c, desc: !asc }], false, false);
+                self.status = ui::tf!("sorted_column_order", Pos::new(0, c).a1().trim_end_matches('1'), if asc { ui::t!("ascending") } else { ui::t!("descending") })
+                    .into();
+            }
             return;
         }
         self.commit();

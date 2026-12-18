@@ -3047,7 +3047,7 @@ impl Render for Calc {
                         .when(self.filter_active(), |d| d.on_mouse_down(gpui::MouseButton::Left, cx.listener(
                             |this, _, _, cx| {
                                 cx.stop_propagation();
-                                this.apply_pick("reapply", cx);
+                                this.filter_reapply_now();
                                 cx.notify();
                             }))));
                 panel = panel.child(right);
