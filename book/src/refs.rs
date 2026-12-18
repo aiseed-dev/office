@@ -15,18 +15,34 @@ use super::types::*;
 pub fn shift_refs(formula: &str, at: u32, delta: i64, is_row: bool) -> String {
     let ch: Vec<char> = formula.chars().collect();
     let mut out = String::new();
+    // A df is written in polars syntax: `'...'` is a string too, and a word after
+    // a `.` is a method or a type (`pl.Int64`), never a cell
+    let df = crate::calc::is_df_formula(formula);
     let mut i = 0;
     while i < ch.len() {
         // 文字列の中の A1 らしきものは触らない
-        if ch[i] == '"' {
-            out.push('"');
+        if ch[i] == '"' || (df && ch[i] == '\'') {
+            let quote = ch[i];
+            out.push(quote);
             i += 1;
             while i < ch.len() {
                 out.push(ch[i]);
-                if ch[i] == '"' {
+                if df && ch[i] == '\\' && i + 1 < ch.len() {
+                    out.push(ch[i + 1]);
+                    i += 2;
+                    continue;
+                }
+                if ch[i] == quote {
                     i += 1;
                     break;
                 }
+                i += 1;
+            }
+            continue;
+        }
+        if df && i > 0 && ch[i - 1] == '.' && (ch[i].is_alphanumeric() || ch[i] == '_') {
+            while i < ch.len() && (ch[i].is_alphanumeric() || ch[i] == '_') {
+                out.push(ch[i]);
                 i += 1;
             }
             continue;

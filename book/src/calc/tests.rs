@@ -2732,8 +2732,9 @@ mod reference_union_tests {
     }
 }
 
-/// `=df(...)` — 列の定義(docs/ja/df-manual.adoc の見積書の例)。
-#[cfg(test)]
+/// `=df(...)` — column definitions, written in polars syntax and computed
+/// with Rust polars (docs/en/df-manual.adoc).
+#[cfg(all(test, feature = "polars"))]
 mod df_tests {
     use super::*;
     use crate::{Cell, TableDef};
@@ -2768,24 +2769,27 @@ mod df_tests {
     fn t(s: &Sheet, a1: &str) -> String {
         v(s, a1).display()
     }
+    fn n(x: f64) -> Value {
+        Value::Number(x)
+    }
 
     #[test]
     fn a_column_is_defined_once_and_fills_every_row() {
         let mut s = quotation();
         put(&mut s, "F1", "=df(売上[金額] = 売上[単価] * 売上[数量])");
         recalc(&mut s);
-        // 列が右端に足され、見出しは列の名前
+        // The column is added at the right end; its header is the name
         assert_eq!(t(&s, "D1"), "金額");
-        assert_eq!(s.tables[0].b, Pos::parse("D4").unwrap(), "表が1列広がる");
-        assert_eq!(v(&s, "D2"), Value::Number(12600.0));
-        assert_eq!(v(&s, "D3"), Value::Number(17800.0));
-        assert_eq!(v(&s, "D4"), Value::Number(9000.0));
-        // セルに見せる物は定義した列の名前
+        assert_eq!(s.tables[0].b, Pos::parse("D4").unwrap(), "the table grows by a column");
+        assert_eq!(v(&s, "D2"), n(12600.0));
+        assert_eq!(v(&s, "D3"), n(17800.0));
+        assert_eq!(v(&s, "D4"), n(9000.0));
+        // The cell shows the name of the defined column
         assert_eq!(t(&s, "F1"), "売上[金額]");
-        // 普通の式から定義した列を読める
+        // An ordinary formula reads the defined column
         put(&mut s, "F2", "=SUM(売上[金額])");
         recalc(&mut s);
-        assert_eq!(v(&s, "F2"), Value::Number(39400.0));
+        assert_eq!(v(&s, "F2"), n(39400.0));
     }
 
     #[test]
@@ -2793,38 +2797,49 @@ mod df_tests {
         let mut s = quotation();
         put(&mut s, "F1", "=df(売上[金額] = 売上[単価] * 売上[数量])");
         recalc(&mut s);
-        // 行を足して表を広げれば、次の再計算で埋まる
+        // A row added and the table widened: the next recalculation fills it
         put(&mut s, "A5", "封筒");
         put(&mut s, "B5", "12");
         put(&mut s, "C5", "100");
         s.tables[0].b = Pos::parse("D5").unwrap();
         recalc(&mut s);
-        assert_eq!(v(&s, "D5"), Value::Number(1200.0));
+        assert_eq!(v(&s, "D5"), n(1200.0));
     }
 
     #[test]
-    fn several_definitions_and_a_name() {
+    fn several_definitions_and_a_constant() {
         let mut s = quotation();
         put(&mut s, "F1", "=df(税率 = 0.1, 売上[金額] = 売上[単価] * 売上[数量], 売上[税額] = 売上[金額] * 税率)");
         recalc(&mut s);
         assert_eq!(t(&s, "D1"), "金額");
         assert_eq!(t(&s, "E1"), "税額");
-        assert_eq!(v(&s, "E2"), Value::Number(1260.0));
-        assert_eq!(v(&s, "E3"), Value::Number(1780.0));
-        assert_eq!(v(&s, "E4"), Value::Number(900.0));
-        assert_eq!(t(&s, "F1"), "売上[金額], 売上[税額]", "名前は列ではないので見せない");
+        assert_eq!(v(&s, "E2"), n(1260.0));
+        assert_eq!(v(&s, "E3"), n(1780.0));
+        assert_eq!(v(&s, "E4"), n(900.0));
+        assert_eq!(t(&s, "F1"), "売上[金額], 売上[税額]", "a constant is not a column, so it is not shown");
+    }
+
+    #[test]
+    fn a_constant_reads_a_defined_name_and_a_cell() {
+        let mut s = quotation();
+        s.names.push(crate::DefinedName::new("割引", "H1"));
+        put(&mut s, "H1", "0.5");
+        put(&mut s, "H2", "100");
+        put(&mut s, "F1", "=df(基準 = h2 + 1, 売上[x] = 売上[単価] * 割引 + 基準)");
+        recalc(&mut s);
+        assert_eq!(v(&s, "D2"), n(420.0 * 0.5 + 101.0));
     }
 
     #[test]
     fn the_order_comes_from_the_dependencies_not_the_text() {
         let mut s = quotation();
-        // 税額を先に、金額を後に書く。別のセルに分けても同じ
+        // The tax is written first and the amount after it, in another cell
         put(&mut s, "F1", "=df(売上[税額] = 売上[金額] * 0.1)");
         put(&mut s, "F2", "=df(売上[金額] = 売上[単価] * 売上[数量])");
         recalc(&mut s);
-        assert_eq!(v(&s, "D2"), Value::Number(12600.0));
+        assert_eq!(v(&s, "D2"), n(12600.0));
         assert_eq!(t(&s, "E1"), "税額");
-        assert_eq!(v(&s, "E2"), Value::Number(1260.0));
+        assert_eq!(v(&s, "E2"), n(1260.0));
         assert_eq!(t(&s, "F1"), "売上[税額]");
         assert_eq!(t(&s, "F2"), "売上[金額]");
     }
@@ -2838,9 +2853,9 @@ mod df_tests {
         s.tables[0].b = Pos::parse("D4").unwrap();
         put(&mut s, "F1", "=df(売上[金額] = 売上[単価] * 売上[数量])");
         recalc(&mut s);
-        assert_eq!(s.tables[0].b, Pos::parse("D4").unwrap(), "列は増えない");
-        assert_eq!(v(&s, "D2"), Value::Number(12600.0));
-        assert_eq!(v(&s, "D3"), Value::Number(17800.0), "その列にあった数式も定義の値になる");
+        assert_eq!(s.tables[0].b, Pos::parse("D4").unwrap(), "the table does not grow");
+        assert_eq!(v(&s, "D2"), n(12600.0));
+        assert_eq!(v(&s, "D3"), n(17800.0), "a formula that was in the column gives way to the definition");
         assert_eq!(s.get(Pos::parse("D3").unwrap()).unwrap().formula, None);
     }
 
@@ -2853,7 +2868,7 @@ mod df_tests {
         let e = Value::Error("売上[金額] を2回定義しています(F1 と F3)".into());
         assert_eq!(v(&s, "F1"), e);
         assert_eq!(v(&s, "F3"), e);
-        assert_eq!(v(&s, "D1"), Value::Empty, "どちらも使わない");
+        assert_eq!(v(&s, "D1"), Value::Empty, "neither is used");
     }
 
     #[test]
@@ -2869,16 +2884,37 @@ mod df_tests {
     }
 
     #[test]
-    fn what_is_not_settled_yet_is_refused_with_its_reason() {
+    fn an_excel_function_is_refused_with_how_to_write_it() {
         let mut s = quotation();
         put(&mut s, "F1", "=df(売上[累計] = SUM(売上[単価]))");
+        put(&mut s, "F2", "=df(売上[x] = IF(売上[単価] > 1, 1, 2))");
+        put(&mut s, "F3", "=df(売上[y] = 売上[単価] = 1)");
+        put(&mut s, "F4", "=df(売上[z] = 売上[単価] ^ 2)");
         recalc(&mut s);
-        assert_eq!(v(&s, "F1"), Value::Error("df の中の集計はまだ使えません(売上[累計] の SUM)".into()));
+        assert_eq!(
+            v(&s, "F1"),
+            Value::Error("df の中では Excel の関数 SUM は使えません。列.sum() と書きます".into())
+        );
+        assert_eq!(
+            v(&s, "F2"),
+            Value::Error("df の中では Excel の関数 IF は使えません。pl.when(条件).then(値).otherwise(値) と書きます".into())
+        );
+        assert_eq!(v(&s, "F3"), Value::Error("等しいかどうかは == と書きます".into()));
+        assert_eq!(v(&s, "F4"), Value::Error("べき乗は ** と書きます".into()));
+        assert_eq!(v(&s, "D1"), Value::Empty);
+    }
+
+    #[test]
+    fn a_column_of_another_table_is_only_for_lookups() {
+        let mut s = quotation();
         s.tables.push(TableDef { name: "科目表".into(), a: Pos::parse("H1").unwrap(), b: Pos::parse("H3").unwrap(), header: true, ..Default::default() });
         put(&mut s, "H1", "名前");
         put(&mut s, "F2", "=df(売上[科目名] = 科目表[名前])");
         recalc(&mut s);
-        assert_eq!(v(&s, "F2"), Value::Error("別の表の列はまだ引けません(科目表[名前])".into()));
+        assert_eq!(
+            v(&s, "F2"),
+            Value::Error("別の表の列は、.replace_strict(...) か .is_in(...) の中でだけ使えます(科目表[名前])".into())
+        );
     }
 
     #[test]
@@ -2886,9 +2922,11 @@ mod df_tests {
         let mut s = quotation();
         put(&mut s, "F1", "=df(仕入[金額] = 仕入[単価])");
         put(&mut s, "F2", "=df(売上[金額] = 売上[原価] * 2)");
+        put(&mut s, "F3", "=df(売上[x] = 無い * 2)");
         recalc(&mut s);
         assert_eq!(v(&s, "F1"), Value::Error("表 仕入 が見つかりません".into()));
         assert_eq!(v(&s, "F2"), Value::Error("売上[原価] が見つかりません".into()));
+        assert_eq!(v(&s, "F3"), Value::Error("名前 無い が見つかりません".into()));
     }
 
     #[test]
@@ -2902,13 +2940,206 @@ mod df_tests {
 
     #[test]
     fn a_column_that_reads_formula_cells_settles() {
-        // 単価の列が別のセルの式なら、df はその答えを読む(何周かして落ち着く)
+        // The unit price column is a formula of another cell: the df reads its answer
+        // (it takes a pass or two to settle)
         let mut s = quotation();
         put(&mut s, "B2", "=H1*2");
         put(&mut s, "H1", "210");
         put(&mut s, "F1", "=df(売上[金額] = 売上[単価] * 売上[数量])");
         recalc(&mut s);
-        assert_eq!(v(&s, "D2"), Value::Number(12600.0));
+        assert_eq!(v(&s, "D2"), n(12600.0));
+    }
+
+    #[test]
+    fn when_then_otherwise_round_and_a_running_total() {
+        let mut s = quotation();
+        put(
+            &mut s,
+            "K1",
+            "=df(売上[区分] = pl.when(売上[単価] > 1000).then('高').when(売上[単価] > 300).then('中').otherwise('低'), \
+             売上[半額] = (売上[単価] / 8).round(0), 売上[累計] = 売上[数量].cum_sum())",
+        );
+        recalc(&mut s);
+        assert_eq!(t(&s, "D2"), "中");
+        assert_eq!(t(&s, "D3"), "高");
+        assert_eq!(t(&s, "D4"), "低");
+        // half to even, as Python polars: 420 / 8 = 52.5 -> 52, 180 / 8 = 22.5 -> 22
+        assert_eq!(v(&s, "E2"), n(52.0));
+        assert_eq!(v(&s, "E4"), n(22.0));
+        assert_eq!(v(&s, "E3"), n(1112.0));
+        assert_eq!(t(&s, "K1"), "売上[区分], 売上[半額], 売上[累計]");
+        assert_eq!(v(&s, "F2"), n(30.0));
+        assert_eq!(v(&s, "F3"), n(32.0));
+        assert_eq!(v(&s, "F4"), n(82.0));
+    }
+
+    #[test]
+    fn rounding_half_away_from_zero_is_the_excel_way() {
+        let mut s = quotation();
+        put(&mut s, "F1", "=df(売上[a] = (売上[単価] / 8).round(0, mode=\"half_away_from_zero\"))");
+        recalc(&mut s);
+        assert_eq!(v(&s, "D2"), n(53.0));
+        assert_eq!(v(&s, "D4"), n(23.0));
+    }
+
+    #[test]
+    fn an_aggregate_is_broadcast_to_every_row() {
+        let mut s = quotation();
+        put(&mut s, "F1", "=df(売上[合計] = 売上[数量].sum(), 売上[割合] = 売上[数量] / 売上[合計])");
+        recalc(&mut s);
+        assert_eq!(v(&s, "D2"), n(82.0));
+        assert_eq!(v(&s, "D4"), n(82.0));
+        assert_eq!(v(&s, "E3"), n(2.0 / 82.0));
+    }
+
+    #[test]
+    fn string_methods() {
+        let mut s = quotation();
+        put(&mut s, "K1", "=df(売上[頭] = 売上[品名].str.slice(0, 2), 売上[字数] = 売上[品名].str.len_chars(), 売上[大] = 売上[品名].str.to_uppercase())");
+        recalc(&mut s);
+        assert_eq!(t(&s, "D2"), "A4");
+        assert_eq!(t(&s, "D3"), "トナ");
+        assert_eq!(v(&s, "E3"), n(3.0));
+        assert_eq!(t(&s, "F2"), "A4 コピー用紙");
+        assert_eq!(t(&s, "K1"), "売上[頭], 売上[字数], 売上[大]");
+    }
+
+    #[test]
+    fn text_is_searched_and_replaced_by_pattern_or_literally() {
+        let mut s = quotation();
+        put(&mut s, "K1", "=df(売上[紙] = 売上[品名].str.contains('用紙'), 売上[英] = 売上[品名].str.contains('^[A-Z]'), 売上[置] = 売上[品名].str.replace('[0-9]', '#'), 売上[点] = 売上[品名].str.replace_all('.', '-', literal=True))");
+        recalc(&mut s);
+        assert_eq!(t(&s, "K1"), "売上[紙], 売上[英], 売上[置], 売上[点]");
+        assert_eq!(v(&s, "D2"), Value::Bool(true));
+        assert_eq!(v(&s, "D3"), Value::Bool(false));
+        assert_eq!(v(&s, "E2"), Value::Bool(true));
+        assert_eq!(v(&s, "E3"), Value::Bool(false));
+        assert_eq!(t(&s, "F2"), "A# コピー用紙");
+        assert_eq!(t(&s, "G3"), "トナー");
+    }
+
+    #[test]
+    fn a_date_serial_is_read_as_a_date() {
+        let mut s = quotation();
+        // 46000 is 2025-12-09 in the 1900 system
+        put(&mut s, "B2", "46000");
+        put(&mut s, "B3", "46023");
+        put(&mut s, "K1", "=df(売上[年] = 売上[単価].dt.year(), 売上[月] = 売上[単価].dt.month(), 売上[曜日] = 売上[単価].dt.weekday())");
+        recalc(&mut s);
+        assert_eq!(v(&s, "D2"), n(2025.0));
+        assert_eq!(v(&s, "E2"), n(12.0));
+        assert_eq!(v(&s, "F2"), n(2.0), "Tuesday is 2, Monday is 1");
+        assert_eq!(v(&s, "D3"), n(2026.0));
+        assert_eq!(v(&s, "E3"), n(1.0));
+    }
+
+    #[test]
+    fn a_date_result_is_a_serial_number_with_a_date_format() {
+        let mut s = quotation();
+        put(&mut s, "B2", "46000");
+        put(&mut s, "F1", "=df(売上[日] = 売上[単価].cast(pl.Float64))");
+        recalc(&mut s);
+        assert_eq!(v(&s, "D2"), n(46000.0));
+        // A date made by the polars cast: days since 1970 turn back into serial numbers
+        put(&mut s, "F2", "=df(売上[日付] = pl.lit(20000).cast(pl.Int32).cast(pl.Date))");
+        recalc(&mut s);
+        assert_eq!(v(&s, "E2"), n(20000.0 + 25569.0));
+        assert_eq!(
+            s.get(Pos::parse("E2").unwrap()).unwrap().fmt.number_format.as_deref(),
+            Some("yyyy-mm-dd")
+        );
+    }
+
+    #[test]
+    fn replace_strict_reads_another_table_of_the_sheet() {
+        let mut s = quotation();
+        put(&mut s, "H1", "品名");
+        put(&mut s, "I1", "科目");
+        put(&mut s, "H2", "トナー");
+        put(&mut s, "I2", "消耗品費");
+        put(&mut s, "H3", "ファイル");
+        put(&mut s, "I3", "事務用品費");
+        put(&mut s, "H4", "A4 コピー用紙");
+        put(&mut s, "I4", "用紙代");
+        s.tables.push(TableDef { name: "科目表".into(), a: Pos::parse("H1").unwrap(), b: Pos::parse("I4").unwrap(), header: true, ..Default::default() });
+        put(&mut s, "F1", "=df(売上[科目] = 売上[品名].replace_strict(科目表[品名], 科目表[科目]))");
+        recalc(&mut s);
+        assert_eq!(t(&s, "D2"), "用紙代");
+        assert_eq!(t(&s, "D3"), "消耗品費");
+        assert_eq!(t(&s, "D4"), "事務用品費");
+        // A key that is not in the other table is an error of polars, shown on the cell
+        put(&mut s, "A5", "封筒");
+        s.tables[0].b = Pos::parse("D5").unwrap();
+        recalc(&mut s);
+        let e = v(&s, "F1");
+        assert!(matches!(&e, Value::Error(m) if m.starts_with("売上[科目] の計算でエラーになりました: ")), "{e:?}");
+        // with a default it works
+        put(&mut s, "F1", "=df(売上[科目] = 売上[品名].replace_strict(科目表[品名], 科目表[科目], default='その他'))");
+        recalc(&mut s);
+        assert_eq!(t(&s, "D5"), "その他");
+    }
+
+    #[test]
+    fn is_in_with_a_list_and_with_a_column() {
+        let mut s = quotation();
+        put(&mut s, "F1", "=df(売上[安い] = 売上[単価].is_in([180, 420]))");
+        recalc(&mut s);
+        assert_eq!(v(&s, "D2"), Value::Bool(true));
+        assert_eq!(v(&s, "D3"), Value::Bool(false));
+        assert_eq!(v(&s, "D4"), Value::Bool(true));
+        put(&mut s, "H1", "単価");
+        put(&mut s, "H2", "8900");
+        s.tables.push(TableDef { name: "高値".into(), a: Pos::parse("H1").unwrap(), b: Pos::parse("H2").unwrap(), header: true, ..Default::default() });
+        put(&mut s, "F2", "=df(売上[高い] = 売上[単価].is_in(高値[単価]))");
+        recalc(&mut s);
+        assert_eq!(v(&s, "E2"), Value::Bool(false));
+        assert_eq!(v(&s, "E3"), Value::Bool(true));
+    }
+
+    #[test]
+    fn dividing_by_zero_is_div_0() {
+        let mut s = quotation();
+        put(&mut s, "C3", "0");
+        put(&mut s, "F1", "=df(売上[割] = 売上[単価] / 売上[数量])");
+        recalc(&mut s);
+        assert_eq!(v(&s, "D2"), n(14.0));
+        assert_eq!(v(&s, "D3"), Value::Error("#DIV/0!".into()));
+    }
+
+    #[test]
+    fn an_error_of_polars_is_shown_on_the_df_cell() {
+        let mut s = quotation();
+        // A text with a number
+        put(&mut s, "F1", "=df(売上[x] = 売上[品名] * 売上[単価])");
+        recalc(&mut s);
+        let e = v(&s, "F1");
+        assert!(matches!(&e, Value::Error(m) if m.starts_with("売上[x] の計算でエラーになりました: ")), "{e:?}");
+        assert_eq!(v(&s, "D1"), Value::Empty, "nothing is written");
+    }
+
+    #[test]
+    fn what_polars_cannot_do_here_is_refused() {
+        let mut s = quotation();
+        put(&mut s, "F1", "=df(売上[x] = 売上[単価].rolling_mean(2))");
+        recalc(&mut s);
+        assert_eq!(v(&s, "F1"), Value::Error("df で使えない操作です(.rolling_mean)".into()));
+    }
+
+    #[test]
+    fn a_df_with_other_text_after_it_is_an_ordinary_formula() {
+        let mut s = quotation();
+        put(&mut s, "F1", "=df(税率 = 1) + 1");
+        recalc(&mut s);
+        assert!(matches!(v(&s, "F1"), Value::Error(_)));
+    }
+
+    #[test]
+    fn a_polars_type_is_not_shifted_as_a_cell() {
+        // Inserting a row above row 1 must not turn `pl.Int64` into `pl.Int65`
+        let f = "=df(売上[x] = 売上[単価].cast(pl.Int64) + B2 + 'B2')";
+        assert_eq!(crate::shift_refs(f, 0, 1, true), "=df(売上[x] = 売上[単価].cast(pl.Int64) + B3 + 'B2')");
+        // An ordinary formula is shifted as before
+        assert_eq!(crate::shift_refs("=A1+B2", 0, 1, true), "=A2+B3");
     }
 }
 
@@ -3129,10 +3360,13 @@ mod deep_nesting {
 #[cfg(test)]
 mod long_chains {
     use super::*;
-    use crate::{Cell, TableDef};
+    use crate::Cell;
+    #[cfg(feature = "polars")]
+    use crate::TableDef;
 
     const BIG: u32 = 200_000;
     const N: u32 = 100_000;
+    #[cfg(feature = "polars")]
     const COLS: u32 = 2_000;
 
     fn on_8mb<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
@@ -3270,6 +3504,7 @@ mod long_chains {
         assert!(!last.is_empty());
     }
 
+    #[cfg(feature = "polars")]
     fn sales_with_a_row() -> Sheet {
         let mut s = Sheet::new("Sheet1");
         s.set(Pos::parse("A1").unwrap(), Cell::input("単価"));
@@ -3284,6 +3519,7 @@ mod long_chains {
         s
     }
 
+    #[cfg(feature = "polars")]
     fn df_names_chain(n: u32) -> Value {
         on_8mb(move || {
             let mut s = sales_with_a_row();
@@ -3301,12 +3537,14 @@ mod long_chains {
     /// Names in one `=df(...)`, each using the previous one. The calculation
     /// of the names grows with the square of their number, so the regular test
     /// uses 20,000 and the 100,000 case is kept below as an ignored test.
+    #[cfg(feature = "polars")]
     #[test]
     fn df_names_that_each_use_the_previous_one() {
         let shown = df_names_chain(20_000);
         assert!(!matches!(shown, Value::Error(_)), "{:?}", shown.display());
     }
 
+    #[cfg(feature = "polars")]
     #[test]
     #[ignore]
     fn df_100000_names_that_each_use_the_previous_one() {
@@ -3319,6 +3557,7 @@ mod long_chains {
     /// them: every new column makes the table wider and the work grows with
     /// the square of the width (100,000 columns take longer than ten minutes),
     /// so the depth of the walk itself is tested with the names above.
+    #[cfg(feature = "polars")]
     #[test]
     fn df_columns_that_each_use_the_previous_one() {
         let shown = on_8mb(|| {

@@ -66,6 +66,12 @@ pub trait Grid {
     fn phonetic(&self, _p: Pos) -> Option<&str> {
         None
     }
+
+    /// The table kept in columns, when this is the sheet of a large table.
+    /// `=df(...)` reads such a table straight from its columns.
+    fn data(&self) -> Option<&crate::DataTable> {
+        None
+    }
 }
 
 impl Grid for Sheet {
@@ -96,5 +102,8 @@ impl Grid for Sheet {
     }
     fn phonetic(&self, p: Pos) -> Option<&str> {
         self.phonetics.get(&p).map(|s| s.as_str())
+    }
+    fn data(&self) -> Option<&crate::DataTable> {
+        self.data.as_deref()
     }
 }

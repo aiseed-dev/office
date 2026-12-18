@@ -1,183 +1,185 @@
-//! **`=df(...)` — 列の定義。** 数式を1つのセルではなく、表の列に属させます。
+//! **`=df(...)` — column definitions.** A formula that belongs to a column of a
+//! table instead of to one cell.
 //!
-//! 書き方は `=df(売上[金額] = 売上[単価] * 売上[数量], 税率 = 0.1, ...)` です。
-//! 左辺が `表[列]` なら、その列の各行をその数式で埋めます。列が無ければ
-//! 表の右端に足します。左辺が名前だけなら、その df の中で使える定数です。
+//! `=df(売上[金額] = 売上[単価] * 売上[数量], 税率 = 0.1, ...)`. When the left
+//! side is `表[列]`, the definition fills every row of that column; a column
+//! that is not there yet is added at the right end of the table. When the left
+//! side is a plain name, it is a constant that the other definitions of the
+//! same df cell can use.
 //!
-//! 定義はシートのどのセルに書いても構いません。再計算のたびに、まず
-//! シート中の df を集め、依存の順に列を埋めてから、普通の数式を計算します
-//! (`run.rs` の `recalc_pass_iter` の最初で呼びます)。
+//! The right side is written the way polars is written in Python and is
+//! computed with Rust polars, one column at a time (SEKKEI "df is computed with
+//! Rust polars"). The text is read by `df_syntax.rs` and computed by
+//! `df_eval.rs`; this file collects the definitions, orders them by what they
+//! read and writes the results back.
 //!
-//! セルに見せる物は、定義した列の名前です(`売上[金額], 売上[税額]`)。
-//! 値は表の側に入ります。
+//! A df cell may be written anywhere on the sheet. At every recalculation the
+//! definitions of the sheet are collected first and the columns are filled in
+//! the order they depend on each other; then the ordinary formulas are
+//! calculated (`recalc_pass_iter` in `run.rs` calls [`apply`] first).
 //!
-//! 手引きは docs/ja/df-manual.adoc です。今回は断る物が2つあります。
-//! 右辺の集計(`SUM(売上[金額])` のような累計)と、別の表の列の引き当てです。
+//! The cell shows the names of the columns it defines (`売上[金額], 売上[税額]`),
+//! or why a definition could not be used. The values go to the table.
+//!
+//! Where the table is:
+//!
+//! - an ordinary table of the same sheet: the cells of the column are replaced
+//!   by values (a new column is appended at the right end of the table);
+//! - a large table (`Sheet::data`) of another sheet: the column is queued here
+//!   and `recalc_book` writes it into the table after the sheet is calculated;
+//! - an ordinary table of another sheet: refused.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use crate::grid::Grid;
-use crate::{Cell, Pos, Sheet, Value};
+use crate::{Pos, Sheet, Value};
 
-use super::parse::*;
+pub use super::df_syntax::is_df_formula;
+use super::df_syntax::{parse_df, Ast, Lhs};
 
-/// 定義の左辺。
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-enum Lhs {
-    /// `表[列]`
-    Column { table: String, col: String },
-    /// 名前だけ(その df の中の定数)
-    Name(String),
+/// A column computed for a large table of another sheet, waiting to be written.
+#[cfg(feature = "polars")]
+pub(super) struct Queued {
+    table: String,
+    col: String,
+    values: crate::ColumnValues,
+    is_date: bool,
 }
 
-impl Lhs {
-    fn text(&self) -> String {
-        match self {
-            Lhs::Column { table, col } => format!("{table}[{col}]"),
-            Lhs::Name(n) => n.clone(),
+#[cfg(feature = "polars")]
+thread_local! {
+    static QUEUE: std::cell::RefCell<Vec<Queued>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Forget the columns queued before (a recalculation starts clean).
+pub(super) fn clear_queue() {
+    #[cfg(feature = "polars")]
+    QUEUE.with(|q| q.borrow_mut().clear());
+}
+
+/// Write the queued columns into the large tables of the book. Returns
+/// whether any table changed.
+pub(super) fn flush_queue(book: &mut crate::Book) -> bool {
+    #[cfg(feature = "polars")]
+    {
+        let items: Vec<Queued> = QUEUE.with(|q| std::mem::take(&mut *q.borrow_mut()));
+        let mut changed = false;
+        for q in items {
+            let Some(sheet) = book.sheets.iter_mut().find(|s| s.data.is_some() && s.name == q.table) else {
+                continue;
+            };
+            if sheet.data.as_ref().is_some_and(|d| d.column_is(&q.col, &q.values)) {
+                continue;
+            }
+            let r = sheet.edit_data(|d| {
+                // A date column gets the date format, unless it has a format already
+                let fmt = q.is_date.then(|| crate::CellFormat {
+                    number_format: Some("yyyy-mm-dd".into()),
+                    ..Default::default()
+                });
+                let fmt = fmt.filter(|_| {
+                    d.col_index(&q.col).and_then(|i| d.format(i)).is_none_or(|f| f.number_format.is_none())
+                });
+                d.set_column(&q.col, q.values.clone(), fmt)
+            });
+            changed |= r.unwrap_or(false);
         }
+        changed
+    }
+    #[cfg(not(feature = "polars"))]
+    {
+        let _ = book;
+        false
     }
 }
 
-/// 定義1つ。
+/// Does this sheet have a df cell that names this table (`売上[`)?
+pub(super) fn names_table(sheet: &Sheet, table: &str) -> bool {
+    let needle = format!("{table}[");
+    sheet
+        .cells
+        .values()
+        .any(|c| c.formula.as_ref().is_some_and(|f| is_df_formula(f) && f.contains(&needle)))
+}
+
+/// One definition.
+#[cfg_attr(not(feature = "polars"), allow(dead_code))]
 struct Def {
-    /// この定義を書いたセル
+    /// The cell that holds it
     at: Pos,
     lhs: Lhs,
-    /// 右辺の字句
-    rhs: Vec<Tok>,
+    rhs: Result<Ast, String>,
+    /// The columns the right side reads: (table, column)
+    refs: Vec<(String, String)>,
+    /// The names the right side uses
+    idents: Vec<String>,
 }
 
-/// この式は `=df(...)` のセルか。`df(` が単独で立っていて、括弧が
-/// 最後で閉じることを見ます(`=df(...)+1` のような複合式は df ではありません)。
-pub fn is_df_formula(f: &str) -> bool {
-    let Ok(toks) = lex(f) else { return false };
-    if !matches!(toks.first(), Some(Tok::Name(n)) if n == "DF") {
-        return false;
-    }
-    if !matches!(toks.get(1), Some(Tok::LParen)) {
-        return false;
-    }
-    let mut depth = 0i32;
-    for (i, t) in toks.iter().enumerate().skip(1) {
-        match t {
-            Tok::LParen => depth += 1,
-            Tok::RParen => {
-                depth -= 1;
-                if depth == 0 {
-                    return i + 1 == toks.len();
-                }
+/// The columns and names a right side uses. `own` is the table of the left side.
+/// A column of another table outside `.replace_strict(...)`, `.replace(...)` and
+/// `.is_in(...)` is an error.
+#[cfg(feature = "polars")]
+fn collect_refs(
+    a: &Ast,
+    own: &str,
+    in_lookup: bool,
+    refs: &mut Vec<(String, String)>,
+    idents: &mut Vec<String>,
+) -> Result<(), String> {
+    match a {
+        Ast::Col { table, col } => {
+            let tb = table.as_deref().unwrap_or(own);
+            if tb != own && !in_lookup {
+                return Err(format!(
+                    "別の表の列は、.replace_strict(...) か .is_in(...) の中でだけ使えます({tb}[{col}])"
+                ));
             }
-            _ => {}
+            refs.push((tb.to_string(), col.clone()));
         }
-    }
-    false
-}
-
-/// 右辺に書けない集計の関数。行ごとの値でなく列の全部を見る物です。
-/// 「df の中の集計」はまだ決まっていないので、今回は断ります。
-const AGGREGATES: &[&str] = &[
-    "SUM", "AVERAGE", "COUNT", "COUNTA", "COUNTBLANK", "MIN", "MAX", "MEDIAN", "MODE",
-    "PRODUCT", "SUMPRODUCT", "SUMIF", "SUMIFS", "COUNTIF", "COUNTIFS", "AVERAGEIF",
-    "AVERAGEIFS", "MINIFS", "MAXIFS", "LARGE", "SMALL", "RANK", "RANK.EQ", "RANK.AVG",
-    "STDEV", "STDEVP", "STDEV.S", "STDEV.P", "VAR", "VARP", "VAR.S", "VAR.P",
-    "SUBTOTAL", "AGGREGATE", "PERCENTILE", "QUARTILE", "SUMSQ", "AVERAGEA", "MAXA", "MINA",
-];
-
-/// `=df(...)` の中身を定義に割る。字句の並びは `DF ( … )` で、
-/// 定義は一番外の `,` で区切ります。
-fn parse_defs(at: Pos, toks: &[Tok]) -> Result<Vec<Def>, String> {
-    // `DF (` と最後の `)` を外す
-    let inner = &toks[2..toks.len() - 1];
-    let mut pieces: Vec<&[Tok]> = Vec::new();
-    let mut depth = 0i32;
-    let mut start = 0;
-    for (i, t) in inner.iter().enumerate() {
-        match t {
-            Tok::LParen | Tok::LBrace => depth += 1,
-            Tok::RParen | Tok::RBrace => depth -= 1,
-            Tok::Comma if depth == 0 => {
-                pieces.push(&inner[start..i]);
-                start = i + 1;
+        Ast::Ident(n) => idents.push(n.clone()),
+        Ast::List(v) => {
+            for x in v {
+                collect_refs(x, own, in_lookup, refs, idents)?;
             }
-            _ => {}
         }
-    }
-    pieces.push(&inner[start..]);
-    let mut defs = Vec::new();
-    for piece in pieces {
-        let lhs = match piece.first() {
-            Some(Tok::Table(Some(t), c, false)) => Lhs::Column { table: t.clone(), col: c.clone() },
-            Some(Tok::Table(None, _, _)) => {
-                return Err("df の左辺には表の名前が要ります(売上[金額] のように書きます)".into())
+        Ast::Unary(_, x) => collect_refs(x, own, in_lookup, refs, idents)?,
+        Ast::Bin(_, x, y) => {
+            collect_refs(x, own, in_lookup, refs, idents)?;
+            collect_refs(y, own, in_lookup, refs, idents)?;
+        }
+        Ast::When { branches, otherwise } => {
+            for (c, v) in branches {
+                collect_refs(c, own, in_lookup, refs, idents)?;
+                collect_refs(v, own, in_lookup, refs, idents)?;
             }
-            Some(Tok::Table(Some(_), _, true)) => {
-                return Err("df の左辺に @ は書けません(売上[金額] のように書きます)".into())
+            if let Some(o) = otherwise {
+                collect_refs(o, own, in_lookup, refs, idents)?;
             }
-            Some(Tok::Name(n)) if n != "TRUE" && n != "FALSE" => Lhs::Name(n.clone()),
-            _ => return Err("df の定義は「表[列] = 数式」か「名前 = 数式」の形で書きます".into()),
-        };
-        if !matches!(piece.get(1), Some(Tok::Cmp(op)) if op == "=") {
-            return Err(format!("{} の後ろに = が要ります", lhs.text()));
         }
-        let rhs = &piece[2..];
-        if rhs.is_empty() {
-            return Err(format!("{} の右辺が空です", lhs.text()));
+        Ast::Call { recv, ns, name, args, kwargs } => {
+            collect_refs(recv, own, in_lookup, refs, idents)?;
+            let lookup = in_lookup || ns.is_none() && matches!(name.as_str(), "replace_strict" | "replace" | "is_in");
+            for x in args {
+                collect_refs(x, own, lookup, refs, idents)?;
+            }
+            for (_, x) in kwargs {
+                collect_refs(x, own, lookup, refs, idents)?;
+            }
         }
-        defs.push(Def { at, lhs, rhs: rhs.to_vec() });
+        Ast::Num(_) | Ast::Str(_) | Ast::Bool(_) | Ast::Null | Ast::Dtype(_) => {}
     }
-    Ok(defs)
+    Ok(())
 }
 
-/// 右辺が呼んでいる関数の名前(`名前(` の形の物だけ)。
-fn called_names(rhs: &[Tok]) -> Vec<&str> {
-    rhs.windows(2)
-        .filter_map(|w| match (&w[0], &w[1]) {
-            (Tok::Name(n), Tok::LParen) => Some(n.as_str()),
-            _ => None,
-        })
-        .collect()
+/// The cell's name, with the letters of the column taken from the address.
+#[cfg(feature = "polars")]
+fn column_letters(c: u32) -> String {
+    Pos::new(0, c).a1().chars().filter(|ch| ch.is_ascii_alphabetic()).collect()
 }
 
-/// 右辺に出てくる名前(関数の呼び出しでない物)。
-fn used_names(rhs: &[Tok]) -> Vec<&str> {
-    (0..rhs.len())
-        .filter_map(|i| match &rhs[i] {
-            Tok::Name(n) if !matches!(rhs.get(i + 1), Some(Tok::LParen)) => Some(n.as_str()),
-            _ => None,
-        })
-        .collect()
-}
-
-/// シートの名前の定義(`単価` = `B2` のような物)を、右辺の字句に置き換える。
-/// df の中で定義した名前は置き換えない(df の名前が先)。
-fn expand_sheet_names(rhs: &mut [Tok], sheet: &Sheet, df_names: &HashSet<String>) {
-    if sheet.names.is_empty() {
-        return;
-    }
-    for i in 0..rhs.len() {
-        let Tok::Name(n) = &rhs[i] else { continue };
-        if matches!(rhs.get(i + 1), Some(Tok::LParen)) || df_names.contains(n) {
-            continue;
-        }
-        let Some(d) = sheet.names.iter().find(|d| d.name.to_ascii_uppercase() == *n) else { continue };
-        let tok = match d.range.split_once(':') {
-            Some((a, z)) => Pos::parse(a).zip(Pos::parse(z)).map(|(a, z)| Tok::Range(a, z)),
-            None => Pos::parse(&d.range).map(Tok::Ref),
-        };
-        if let Some(t) = tok {
-            rhs[i] = t;
-        }
-    }
-}
-
-/// 表の見出しの列を引く(見出しの字で)。
-fn header_col(sheet: &Sheet, t: &crate::TableDef, col: &str) -> Option<u32> {
-    (t.a.col..=t.b.col).find(|c| sheet.value(Pos::new(t.a.row, *c)).display() == col)
-}
-
-/// シートの df を全部集めて、依存の順に列を埋める。
-/// 返りは「値が動いたか」。df のセルそのものの値もここで置きます。
+/// Collect the df of the sheet and fill the columns in the order they depend on
+/// each other. Returns whether a value moved. The value of the df cell itself
+/// is put here too.
 pub(super) fn apply(
     sheet: &mut Sheet,
     others: &[&dyn Grid],
@@ -185,7 +187,8 @@ pub(super) fn apply(
     book_path: &str,
     date1904: bool,
 ) -> bool {
-    // df のセルを集める(位置の順で — 文言に出す場所が安定するように)
+    let _ = (sheet_at, book_path);
+    // The df cells, in the order of their places (so the places in messages are stable)
     let mut cells: Vec<(Pos, String)> = sheet
         .cells
         .iter()
@@ -196,29 +199,64 @@ pub(super) fn apply(
         return false;
     }
 
-    // セルごとのエラー(最初の1つをセルに見せる)
+    // The error of each cell (the first one is shown)
     let mut errors: HashMap<Pos, String> = HashMap::new();
     let note = |errors: &mut HashMap<Pos, String>, at: Pos, msg: String| {
         errors.entry(at).or_insert(msg);
     };
 
-    // 1. 読む
+    // 1. Read
     let mut defs: Vec<Def> = Vec::new();
     for (p, f) in &cells {
-        let toks = match lex(f) {
-            Ok(t) => t,
-            Err(e) => {
-                note(&mut errors, *p, e);
-                continue;
-            }
-        };
-        match parse_defs(*p, &toks) {
-            Ok(ds) => defs.extend(ds),
+        match parse_df(f) {
+            Ok(ds) => defs.extend(ds.into_iter().map(|d| Def {
+                at: *p,
+                lhs: d.lhs,
+                rhs: d.rhs,
+                refs: Vec::new(),
+                idents: Vec::new(),
+            })),
             Err(e) => note(&mut errors, *p, e),
         }
     }
 
-    // 2. 二重の定義。列はシート全体で1つ、名前は同じ df の中で1つ
+    #[cfg(not(feature = "polars"))]
+    {
+        let _ = (&defs, others, date1904);
+        let mut changed = false;
+        for (p, _) in &cells {
+            let v = Value::Error("この版では df を計算できません(polars が入っていません)".into());
+            if let Some(c) = sheet.cells.get_mut(p) {
+                if c.value != v {
+                    c.value = v;
+                    changed = true;
+                }
+            }
+        }
+        changed
+    }
+    #[cfg(feature = "polars")]
+    fill(sheet, others, date1904, &cells, defs, errors)
+}
+
+#[cfg(feature = "polars")]
+fn fill(
+    sheet: &mut Sheet,
+    others: &[&dyn Grid],
+    date1904: bool,
+    cells: &[(Pos, String)],
+    mut defs: Vec<Def>,
+    mut errors: HashMap<Pos, String>,
+) -> bool {
+    use std::collections::HashSet;
+
+    use super::df_eval::{values_of_column, DfErr, Engine, Where};
+    let note = |errors: &mut HashMap<Pos, String>, at: Pos, msg: String| {
+        errors.entry(at).or_insert(msg);
+    };
+    let mut engine = Engine::new(date1904);
+
+    // 2. Defined twice. A column is one for the whole sheet; a name is one for its df cell
     let mut seen: HashMap<(Option<Pos>, Lhs), Pos> = HashMap::new();
     let mut dead: HashSet<usize> = HashSet::new();
     for (i, d) in defs.iter().enumerate() {
@@ -232,7 +270,7 @@ pub(super) fn apply(
                 note(&mut errors, *first, msg.clone());
                 note(&mut errors, d.at, msg);
                 dead.insert(i);
-                // 先の方も使わない
+                // The first one is not used either
                 if let Some(j) = defs.iter().position(|e| e.at == *first && e.lhs == d.lhs) {
                     dead.insert(j);
                 }
@@ -243,7 +281,7 @@ pub(super) fn apply(
         }
     }
 
-    // 3. 右辺を確かめる(表と列があるか、断る物を書いていないか)
+    // 3. Check the right sides: the tables and columns exist, nothing refused is written
     let defined_cols: HashSet<(String, String)> = defs
         .iter()
         .filter_map(|d| match &d.lhs {
@@ -251,100 +289,104 @@ pub(super) fn apply(
             Lhs::Name(_) => None,
         })
         .collect();
-    let df_names: HashMap<Pos, HashSet<String>> = defs.iter().fold(HashMap::new(), |mut m, d| {
-        if let Lhs::Name(n) = &d.lhs {
-            m.entry(d.at).or_default().insert(n.clone());
-        }
-        m
-    });
-    let empty = HashSet::new();
     for (i, d) in defs.iter_mut().enumerate() {
         if dead.contains(&i) {
             continue;
         }
-        expand_sheet_names(&mut d.rhs, sheet, df_names.get(&d.at).unwrap_or(&empty));
         let mut fail = |msg: String| {
             note(&mut errors, d.at, msg);
             dead.insert(i);
         };
-        if let Some(agg) = called_names(&d.rhs).iter().find(|n| AGGREGATES.contains(n)) {
-            fail(format!("df の中の集計はまだ使えません({} の {})", d.lhs.text(), agg));
+        let rhs = match &d.rhs {
+            Ok(r) => r,
+            Err(e) => {
+                fail(e.clone());
+                continue;
+            }
+        };
+        let own = match &d.lhs {
+            Lhs::Column { table, .. } => table.as_str(),
+            Lhs::Name(_) => "",
+        };
+        let (mut refs, mut idents) = (Vec::new(), Vec::new());
+        if let Err(e) = collect_refs(rhs, own, false, &mut refs, &mut idents) {
+            fail(e);
             continue;
         }
         match &d.lhs {
-            Lhs::Column { table, col: _ } => {
-                let Some(t) = sheet.tables.iter().find(|t| t.name == *table) else {
-                    // A table of another sheet (a large table is a sheet of its own)
-                    // cannot be filled from here
-                    if others.iter().any(|g| g.tables().iter().any(|t| t.name == *table)) {
-                        fail(format!("表 {table} は別のシートにあります。df は、同じシートにある表の列だけを計算できます"));
-                    } else {
+            Lhs::Column { table, .. } => {
+                match engine.kind(sheet, others, table) {
+                    None => {
                         fail(format!("表 {table} が見つかりません"));
+                        continue;
                     }
-                    continue;
-                };
-                if !t.header {
-                    fail(format!("表 {table} に見出しの行が無いので、列を名前で引けません"));
-                    continue;
+                    Some((Where::OtherOrdinary, _)) => {
+                        fail(format!(
+                            "表 {table} は別のシートにあります。df は、同じシートの表と、大きな表の列を計算できます"
+                        ));
+                        continue;
+                    }
+                    Some((Where::Own, t)) if !t.header => {
+                        fail(format!("表 {table} に見出しの行が無いので、列を名前で引けません"));
+                        continue;
+                    }
+                    Some(_) => {}
                 }
                 let mut bad = None;
-                for tok in &d.rhs {
-                    let Tok::Table(tb, c, _) = tok else { continue };
-                    let tb = tb.as_deref().unwrap_or(table);
-                    if tb != table {
-                        bad = Some(format!("別の表の列はまだ引けません({}[{}])", tb, c));
+                for (tb, c) in &refs {
+                    if engine.kind(sheet, others, tb).is_none() {
+                        bad = Some(format!("表 {tb} が見つかりません"));
                         break;
                     }
-                    if header_col(sheet, t, c).is_none() && !defined_cols.contains(&(tb.to_string(), c.clone())) {
-                        bad = Some(format!("{}[{}] が見つかりません", tb, c));
+                    if !engine.has_column(sheet, others, tb, c) && !defined_cols.contains(&(tb.clone(), c.clone())) {
+                        bad = Some(format!("{tb}[{c}] が見つかりません"));
                         break;
                     }
                 }
                 if let Some(msg) = bad {
                     fail(msg);
+                    continue;
                 }
             }
             Lhs::Name(n) => {
-                if d.rhs.iter().any(|t| matches!(t, Tok::Table(..))) {
+                if !refs.is_empty() {
                     fail(format!("名前 {n} の右辺には列を書けません(列の定義は 表[列] = 数式 と書きます)"));
+                    continue;
                 }
             }
         }
+        d.refs = refs;
+        d.idents = idents;
     }
 
-    // 4. 依存の順。列は (表, 列) で、名前は (セル, 名前) で引く
+    // 4. The order. A column is found by (table, column), a name by (cell, name)
     let key_of = |d: &Def| -> (Option<Pos>, Lhs) {
         match &d.lhs {
             Lhs::Column { .. } => (None, d.lhs.clone()),
             Lhs::Name(_) => (Some(d.at), d.lhs.clone()),
         }
     };
-    // エラーになった定義も引けるようにしておく(それを使う定義を
-    // 5 で見つけて断るため)
+    // The definitions that failed are in the index too, so that the ones that
+    // use them can be found and refused in 5
     let index: HashMap<(Option<Pos>, Lhs), usize> =
         defs.iter().enumerate().map(|(i, d)| (key_of(d), i)).collect();
-    let deps_of = |d: &Def| -> Vec<usize> {
-        let mut out = Vec::new();
-        let own_table = match &d.lhs {
-            Lhs::Column { table, .. } => Some(table.as_str()),
-            Lhs::Name(_) => None,
-        };
-        for tok in &d.rhs {
-            if let Tok::Table(tb, c, _) = tok {
-                let tb = tb.as_deref().or(own_table).unwrap_or_default();
-                let k = (None, Lhs::Column { table: tb.to_string(), col: c.clone() });
-                if let Some(j) = index.get(&k) {
+    let deps: Vec<Vec<usize>> = defs
+        .iter()
+        .map(|d| {
+            let mut out = Vec::new();
+            for (tb, c) in &d.refs {
+                if let Some(j) = index.get(&(None, Lhs::Column { table: tb.clone(), col: c.clone() })) {
                     out.push(*j);
                 }
             }
-        }
-        for n in used_names(&d.rhs) {
-            if let Some(j) = index.get(&(Some(d.at), Lhs::Name(n.to_string()))) {
-                out.push(*j);
+            for n in &d.idents {
+                if let Some(j) = index.get(&(Some(d.at), Lhs::Name(n.clone()))) {
+                    out.push(*j);
+                }
             }
-        }
-        out
-    };
+            out
+        })
+        .collect();
     // Order the definitions depth first. 0 = not visited, 1 = being visited
     // (coming back to it is a loop), 2 = done.
     let mut state = vec![0u8; defs.len()];
@@ -355,18 +397,18 @@ pub(super) fn apply(
     fn visit(
         i: usize,
         defs: &[Def],
-        deps_of: &dyn Fn(&Def) -> Vec<usize>,
+        deps: &[Vec<usize>],
         state: &mut [u8],
         order: &mut Vec<usize>,
         stack: &mut Vec<usize>,
         dead: &mut HashSet<usize>,
         errors: &mut HashMap<Pos, String>,
     ) {
-        // A depth-first walk on a stack of frames (definition, its dependencies,
-        // the next one to visit) on the heap. Definitions that each use the
+        // A depth-first walk on a stack of frames (definition, the next
+        // dependency to visit) on the heap. Definitions that each use the
         // previous one can be as many as the file holds, so the walk must not
         // use one level of the thread's stack per definition.
-        let mut frames: Vec<(usize, Vec<usize>, usize)> = Vec::new();
+        let mut frames: Vec<(usize, usize)> = Vec::new();
         let mut pending = Some(i);
         loop {
             if let Some(i) = pending.take() {
@@ -386,16 +428,16 @@ pub(super) fn apply(
                 } else {
                     state[i] = 1;
                     stack.push(i);
-                    frames.push((i, deps_of(&defs[i]), 0));
+                    frames.push((i, 0));
                 }
             }
             let Some(top) = frames.last_mut() else { break };
-            if top.2 < top.1.len() {
-                pending = Some(top.1[top.2]);
-                top.2 += 1;
+            if top.1 < deps[top.0].len() {
+                pending = Some(deps[top.0][top.1]);
+                top.1 += 1;
                 continue;
             }
-            let (i, _, _) = frames.pop().expect("just looked at it");
+            let (i, _) = frames.pop().expect("just looked at it");
             stack.pop();
             state[i] = 2;
             if !dead.contains(&i) {
@@ -404,78 +446,124 @@ pub(super) fn apply(
         }
     }
     for i in 0..defs.len() {
-        visit(i, &defs, &deps_of, &mut state, &mut order, &mut stack, &mut dead, &mut errors);
+        visit(i, &defs, &deps, &mut state, &mut order, &mut stack, &mut dead, &mut errors);
     }
 
-    // 5. 順に埋める。エラーになった定義を使う定義も使わない
+    // 5. Fill in order. A definition that uses a failed one is not used either
     let mut changed = false;
-    let mut names: HashMap<Pos, Vec<(String, Value)>> = HashMap::new();
+    let mut consts: HashMap<Pos, HashMap<String, Value>> = HashMap::new();
     for i in order {
-        let d = &defs[i];
         if dead.contains(&i) {
             continue;
         }
-        if let Some(j) = deps_of(d).into_iter().find(|j| dead.contains(j)) {
-            note(&mut errors, d.at, format!("{} は、エラーになった {} を使っています", d.lhs.text(), defs[j].lhs.text()));
+        let d = &defs[i];
+        if let Some(j) = deps[i].iter().find(|j| dead.contains(j)) {
+            note(&mut errors, d.at, format!("{} は、エラーになった {} を使っています", d.lhs.text(), defs[*j].lhs.text()));
             dead.insert(i);
             continue;
         }
+        let Ok(rhs) = &d.rhs else { continue };
+        let lets = consts.get(&d.at);
+        let failed = |e: DfErr| match e {
+            DfErr::Static(m) => m,
+            DfErr::Polars(m) => format!("{} の計算でエラーになりました: {m}", d.lhs.text()),
+        };
         match &d.lhs {
-            Lhs::Name(n) => {
-                let lets = names.get(&d.at).cloned().unwrap_or_default();
-                let v = eval_row(sheet, others, sheet_at, book_path, date1904, &d.rhs, d.at, lets, None);
-                names.entry(d.at).or_default().push((n.clone(), v));
-            }
-            Lhs::Column { table, col } => {
-                let ti = sheet.tables.iter().position(|t| t.name == *table).expect("3 で確かめた");
-                let t = sheet.tables[ti].clone();
-                // 列が無ければ右端に足す。足す先が空いていなければ断る
-                let c = match header_col(sheet, &t, col) {
-                    Some(c) => c,
-                    None => {
-                        let c = t.b.col + 1;
-                        let taken = (t.a.row..=t.b.row).any(|r| {
-                            sheet.cells.get(&Pos::new(r, c)).map(|x| x.formula.is_some() || !x.value.is_empty()).unwrap_or(false)
-                        });
-                        if taken {
-                            // 列の名前(A・B・…)は番地から数字を外して作る
-                            let letters: String = Pos::new(0, c).a1().chars().filter(|ch| ch.is_ascii_alphabetic()).collect();
-                            note(&mut errors, d.at, format!("{} を足す場所({letters} 列)が空いていません", d.lhs.text()));
-                            dead.insert(i);
-                            continue;
-                        }
-                        let head = Pos::new(t.a.row, c);
-                        let fmt = sheet.cells.get(&head).map(|x| x.fmt.clone()).unwrap_or_default();
-                        sheet.set(head, Cell { formula: None, value: Value::Text(col.clone()), fmt });
-                        sheet.tables[ti].b.col = c;
-                        changed = true;
-                        c
-                    }
-                };
-                let r0 = t.a.row + 1;
-                let r1 = if t.totals { t.b.row.saturating_sub(1) } else { t.b.row };
-                let lets = names.get(&d.at).cloned().unwrap_or_default();
-                let mut out: Vec<(Pos, Value)> = Vec::new();
-                for r in r0..=r1 {
-                    let at = Pos::new(r, c);
-                    let v = eval_row(sheet, others, sheet_at, book_path, date1904, &d.rhs, at, lets.clone(), Some(table));
-                    out.push((at, v));
+            Lhs::Name(n) => match engine.run_const(sheet, others, rhs, lets) {
+                Ok(v) => {
+                    consts.entry(d.at).or_default().insert(n.clone(), v);
                 }
-                for (p, v) in out {
-                    let old = sheet.cells.get(&p);
-                    if old.map(|x| x.formula.is_none() && x.value == v).unwrap_or(v.is_empty()) {
-                        continue;
+                Err(e) => {
+                    note(&mut errors, d.at, failed(e));
+                    dead.insert(i);
+                }
+            },
+            Lhs::Column { table, col } => {
+                let Some((place, _)) = engine.kind(sheet, others, table) else { continue };
+                match place {
+                    Where::Own => {
+                        // The table as it is now: earlier definitions may have widened it
+                        let ti = sheet.tables.iter().position(|x| x.name == *table).expect("found above");
+                        let t = sheet.tables[ti].clone();
+                        // An existing column, or a new one at the right end. A new one needs
+                        // free cells.
+                        let found = (t.a.col..=t.b.col)
+                            .find(|c| sheet.value(Pos::new(t.a.row, *c)).display() == *col);
+                        let c = found.unwrap_or(t.b.col + 1);
+                        if found.is_none() {
+                            let taken = (t.a.row..=t.b.row).any(|r| {
+                                sheet
+                                    .cells
+                                    .get(&Pos::new(r, c))
+                                    .map(|x| x.formula.is_some() || !x.value.is_empty())
+                                    .unwrap_or(false)
+                            });
+                            if taken {
+                                note(
+                                    &mut errors,
+                                    d.at,
+                                    format!("{} を足す場所({} 列)が空いていません", d.lhs.text(), column_letters(c)),
+                                );
+                                dead.insert(i);
+                                continue;
+                            }
+                        }
+                        let comp = match engine.run_column(sheet, others, table, rhs, lets) {
+                            Ok(c) => c,
+                            Err(e) => {
+                                note(&mut errors, d.at, failed(e));
+                                dead.insert(i);
+                                continue;
+                            }
+                        };
+                        if found.is_none() {
+                            let head = Pos::new(t.a.row, c);
+                            let fmt = sheet.cells.get(&head).map(|x| x.fmt.clone()).unwrap_or_default();
+                            sheet.set(head, crate::Cell { formula: None, value: Value::Text(col.clone()), fmt });
+                            sheet.tables[ti].b.col = c;
+                            changed = true;
+                        }
+                        let r0 = t.a.row + 1;
+                        for (k, v) in values_of_column(&comp.values).into_iter().enumerate() {
+                            let p = Pos::new(r0 + k as u32, c);
+                            let old = sheet.cells.get(&p);
+                            if old.map(|x| x.formula.is_none() && x.value == v).unwrap_or(v.is_empty()) {
+                                continue;
+                            }
+                            let mut fmt = old.map(|x| x.fmt.clone()).unwrap_or_default();
+                            if comp.is_date && old.is_none() {
+                                fmt.number_format = Some("yyyy-mm-dd".into());
+                            }
+                            sheet.set(p, crate::Cell { formula: None, value: v, fmt });
+                            changed = true;
+                        }
+                        engine.store(table, col, &comp.values);
                     }
-                    let fmt = old.map(|x| x.fmt.clone()).unwrap_or_default();
-                    sheet.set(p, Cell { formula: None, value: v, fmt });
-                    changed = true;
+                    Where::OtherLarge => {
+                        let comp = match engine.run_column(sheet, others, table, rhs, lets) {
+                            Ok(c) => c,
+                            Err(e) => {
+                                note(&mut errors, d.at, failed(e));
+                                dead.insert(i);
+                                continue;
+                            }
+                        };
+                        engine.store(table, col, &comp.values);
+                        QUEUE.with(|q| {
+                            let mut q = q.borrow_mut();
+                            q.retain(|x| !(x.table == *table && x.col == *col));
+                            q.push(Queued { table: table.clone(), col: col.clone(), values: comp.values, is_date: comp.is_date });
+                        });
+                    }
+                    // Refused in 3
+                    Where::OtherOrdinary => {}
                 }
             }
         }
     }
 
-    // 6. df のセルに見せる物。エラーがあればその文言、無ければ定義した列の名前
-    for (p, _) in &cells {
+    // 6. What the df cell shows: the message when there is one, else the names of the defined columns
+    for (p, _) in cells {
         let v = match errors.get(p) {
             Some(e) => Value::Error(e.clone()),
             None => {
@@ -500,45 +588,4 @@ pub(super) fn apply(
         }
     }
     changed
-}
-
-/// 右辺を1行ぶん計算する。`own_table` があれば、その表の列の参照は
-/// 「いまの行の同じ列」として読む(`売上[単価]` が行ごとの値になる)。
-#[allow(clippy::too_many_arguments)]
-fn eval_row(
-    sheet: &Sheet,
-    others: &[&dyn Grid],
-    sheet_at: usize,
-    book_path: &str,
-    date1904: bool,
-    rhs: &[Tok],
-    at: Pos,
-    lets: Vec<(String, Value)>,
-    own_table: Option<&str>,
-) -> Value {
-    let toks: Vec<Tok> = rhs
-        .iter()
-        .map(|t| match (t, own_table) {
-            (Tok::Table(_, c, _), Some(tb)) => Tok::Table(Some(tb.to_string()), c.clone(), true),
-            _ => t.clone(),
-        })
-        .collect();
-    let resolved = HashMap::new();
-    let mut p = P {
-        t: &toks,
-        i: 0,
-        sheet,
-        resolved: &resolved,
-        at,
-        others,
-        sheet_at,
-        skip_hidden: Default::default(),
-        lets,
-        book_path,
-        date1904,
-    };
-    match p.expr() {
-        Ok(v) if p.i == toks.len() => v,
-        _ => Value::Error("#ERROR!".into()),
-    }
 }

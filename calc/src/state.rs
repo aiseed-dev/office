@@ -3025,7 +3025,9 @@ impl Calc {
         let fmt = self.shown_cell(cur).map(|c| c.fmt.clone()).unwrap_or_default();
         let old = self.shown_cell(cur).map(|c| c.into_owned());
         // Euro-Office writes function names and references in upper case
-        let text = if text.starts_with('=') { upcase_formula(&text) } else { text };
+        // A `=df(...)` is written in polars syntax, where case matters (`pl.when`,
+        // `.cum_sum()`), so it stays as typed
+        let text = if text.starts_with('=') && !book::calc::is_df_formula(&text) { upcase_formula(&text) } else { text };
         let mut cell = Cell::input(&text);
         // A number the way a person typing it means it (dates, times, percents, yen, era
         // dates, full-width digits); `book::calc::typed` has the rules

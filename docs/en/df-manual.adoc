@@ -52,9 +52,16 @@ The left side names the table and the column that is being defined. The
 right side is the formula for that column. Inside the formula you refer to
 other columns of the same table by the same `<table>[<column>]` form.
 
+The right side is written the way Python polars writes an expression, not
+the way a cell formula is written. Arithmetic looks the same in both, so
+`Sales[Price] * Sales[Quantity]` is a polars expression too. Conditions,
+rounding and the other operations are written as polars methods, such as
+`Sales[Amount].round(0)`. The section "What a formula can hold" lists them.
+
 You can put the formula in any cell of the sheet. The left side already
 names the table, so the definition reads the same wherever it sits. The
-table is a table object on that sheet (one made with Format as Table).
+table is a table object on that sheet (one made with Format as Table), or
+a large table on another sheet (see "Large tables").
 
 The cell you wrote it in shows the names of the columns it defines. It
 shows `Sales[Amount]`, or `Sales[Amount], Sales[Tax]` when two columns are
@@ -76,9 +83,9 @@ This is why the formula can sit anywhere. A cell formula that reaches out
 and overwrites a distant table would be hard to find later. A definition
 belongs to the column it names.
 
-The square bracket form is Excel's structured reference, so it is written
-the way you already know. The one difference is that putting it on the
-left of the equals sign defines the column.
+The square bracket form is Excel's structured reference, so the columns
+are written the way you already know. Putting one on the left of the
+equals sign defines the column.
 
 == Several definitions at once
 
@@ -132,6 +139,13 @@ column and the column letter that is not free.
 a column that failed for one of the reasons above is not used either. The
 message names that column.
 
+*An Excel function.* A cell formula function such as `IF` or `ROUND` is
+refused. The message says how to write the same thing in polars.
+
+*Something polars cannot calculate.* If polars stops with an error, for
+example when text and a number are added together, the message gives the
+column and the first line of the polars message.
+
 Error messages name columns, not cell addresses. `Sales[Amount]` is the
 thing you wrote, so it is the thing the message talks about. Only the
 message for a double definition also gives the two cell addresses, so you
@@ -146,20 +160,102 @@ The messages are in Japanese. These are the forms they take:
 |Defined twice |`売上[金額] を2回定義しています(F1 と F3)`
 |Loop |`定義が循環しています(売上[金額] → 売上[税額] → 売上[金額])`
 |No such table |`表 仕入 が見つかりません`
-|The table is on another sheet |`表 仕入 は別のシートにあります。df は、同じシートにある表の列だけを計算できます`
+|An ordinary table on another sheet |`表 仕入 は別のシートにあります。df は、同じシートの表と、大きな表の列を計算できます`
 |No such column |`売上[原価] が見つかりません`
 |No room for the column |`売上[金額] を足す場所(D 列)が空いていません`
 |Uses a failed column |`売上[税額] は、エラーになった 売上[金額] を使っています`
 |Table has no header row |`表 売上 に見出しの行が無いので、列を名前で引けません`
 |A column written for a name |`名前 税率 の右辺には列を書けません(列の定義は 表[列] = 数式 と書きます)`
+|An Excel function |`df の中では Excel の関数 IF は使えません。pl.when(条件).then(値).otherwise(値) と書きます`
+|A single `=` in the formula |`等しいかどうかは == と書きます`
+|`^` in the formula |`べき乗は ** と書きます`
+|An operation df does not have |`df で使えない操作です(.rolling_mean)`
+|A name that is not defined |`名前 単価 が見つかりません`
+|Another table's column outside a lookup |`別の表の列は、.replace_strict(...) か .is_in(...) の中でだけ使えます(科目表[名前])`
+|polars stopped with an error |`売上[金額] の計算でエラーになりました: <the polars message>`
 |===
 
 == What a formula can hold
 
-The right side takes the same things as an ordinary cell formula: numbers,
-text, cell references, functions, and columns of the same table. A column
-of the same table is read as the value in the current row. `Sales[Price]`
-is the price in row 2 while row 2 is being worked out.
+The right side is a polars expression. These are the parts it can hold.
+
+*Values.* Numbers (`12`, `0.5`, `1e3`), text in double or single quotes
+(`"Tokyo"`, `'Tokyo'`), `True`, `False` and `None` (no value).
+
+*Columns.* `Sales[Price]` is the Price column of the same table. It is
+read as a whole column, so `Sales[Price] * Sales[Quantity]` multiplies
+row by row. `pl.col("Price")` means the same column.
+
+*Names.* A name defined in the same `df` (`TaxRate = 0.1`), a defined name
+of the sheet that points at one cell, or a cell reference such as `B1` or
+`$B$1`. Each is one value, used in every row.
+
+*Operators.* `+ - * /`, `//` (division rounded down), `%` (remainder),
+`**` (power), the comparisons `== != < <= > >=`, and `&` (and), `|` (or)
+and `~` (not) for conditions. As in Python, comparisons bind more loosely
+than `&` and `|`, so write `(Sales[Quantity] > 10) & (Sales[Price] < 500)`
+with the parentheses. Text is joined with `+`.
+
+*Conditions.* `pl.when(condition).then(value).otherwise(value)`. More
+`.when(...).then(...)` pairs can follow the first one. Without
+`.otherwise(...)`, the rows that match no condition have no value.
+
+*Methods.* Written after a column or another expression, such as
+`Sales[Amount].round(0)`.
+
+[cols="1,2"]
+|===
+|Kind |Methods
+
+|Summaries (the same value in every row)
+|`sum()` `mean()` `min()` `max()` `median()` `count()` `len()` `first()` `last()` `std()` `var()` `n_unique()`
+
+|Running totals
+|`cum_sum()` `cum_max()` `cum_min()` `cum_prod()` `cum_count()`; `reverse=True` runs from the bottom
+
+|Numbers
+|`round(digits)` `floor()` `ceil()` `abs()` `sqrt()` `exp()` `log(base)` `sign()` `pow(x)` `clip(low, high)`
+
+|Missing values
+|`fill_null(value)` `is_null()` `is_not_null()` `fill_nan(value)`
+
+|Types
+|`cast(pl.Int64)`; also `pl.Int32`, `pl.Float64`, `pl.String`, `pl.Boolean`, `pl.Date`
+
+|Membership and lookup
+|`is_in(values)` `is_between(low, high)` `replace(old, new)` `replace_strict(old, new, default=value)`
+
+|Rows around
+|`diff(n)` `shift(n)` `rank()`
+
+|Text (`.str.`)
+|`len_chars()` `to_uppercase()` `to_lowercase()` `strip_chars()` `slice(start, length)` `contains(pattern, literal=True)` `starts_with(text)` `ends_with(text)` `replace(pattern, text)` `replace_all(pattern, text)` `zfill(width)` `pad_start(width, character)`
+
+|Dates (`.dt.`)
+|`year()` `month()` `day()` `weekday()` `ordinal_day()` `quarter()` `strftime(format)`
+|===
+
+`round` rounds a half to the even number, as polars does: `2.5` becomes
+`2`. Write `round(0, mode="half_away_from_zero")` for the rounding of
+Excel's `ROUND`, where `2.5` becomes `3`.
+
+A date in a cell is a serial number, as in Excel. A `.dt.` method reads it
+as a date. A result that is a date is written back as a serial number, and
+a new column of dates is shown as `yyyy-mm-dd`.
+
+*How cell values are read.* An empty cell has no value (polars `null`),
+not zero, so `Sales[Price] * Sales[Quantity]` is empty in a row where the
+quantity is empty. Write `Sales[Quantity].fill_null(0)` to count it as
+zero. A cell with an error value is read as empty. A column that mixes
+numbers and text is read as text.
+
+*How results are written.* Division by zero gives `#DIV/0!`. A result
+that is not a number gives `#NUM!`. A summary such as `sum()` puts the
+same value in every row.
+
+Excel functions such as `IF`, `ROUND` and `SUM` cannot be used inside
+`df`. The message says how to write each one in polars, for example
+`pl.when(condition).then(value).otherwise(value)` for `IF`.
 
 `df` shows the names of the columns it defined in its cell. The result of
 `df` cannot be passed to another function.
@@ -193,19 +289,42 @@ definitions, and the order they run in comes from the dependencies alone.
 That is the spreadsheet's own way of recalculating, widened from cells to
 columns and names.
 
-== Two things not available yet
+== Running totals and lookups
 
-Neither can be used yet. Writing them is refused with an error message.
+*A running total.* A ledger has a balance column, which is the running
+total of the amounts above it.
 
-*Running totals inside a formula.* A ledger has a balance column, which is
-the running total of the amounts above it. A summary function such as `SUM` or `AVERAGE` on the right side is refused
-with `df の中の集計はまだ使えません(売上[累計] の SUM)`.
+    =df(Ledger[Balance] = Ledger[Amount].cum_sum())
 
-*Looking a value up in another table.* Writing
-`Journal[AccountName] = Accounts[Name]` needs a rule for which key joins
-the two tables. There is no way to write that rule yet. A column of a table
-other than the one on the left side is refused with
-`別の表の列はまだ引けません(科目表[名前])`.
+*Looking a value up in another table.* `replace_strict` takes the keys
+and the values from the other table. Each account number in the journal
+is replaced by the name with the same number in the accounts table.
+
+    =df(Journal[AccountName] = Journal[Account].replace_strict(Accounts[Number], Accounts[Name]))
+
+A number that is not in the accounts table stops the calculation with an
+error. Give `default=` to use a value instead, such as
+`replace_strict(Accounts[Number], Accounts[Name], default="unknown")`.
+The other table can be on the same sheet or a large table on another
+sheet. A column of another table can only be written inside
+`replace_strict`, `replace` and `is_in`.
+
+== Large tables
+
+A `df` written on an ordinary sheet can define a column of a large table
+on another sheet.
+
+    =df(Sales[Tax] = Sales[Amount] * 0.1)
+
+Here `Sales` is the large table on the sheet named Sales. The column is
+added to the large table, or filled if it is already there, and it is
+saved in the table's Parquet file like the other columns. When a value of
+the large table changes, the column is calculated again.
+
+A column of a large table holds no error values. A row where the result
+would be `#DIV/0!` or `#NUM!` is left empty.
+
+A `df` cannot define a column of an ordinary table on another sheet.
 
 == Related manuals
 

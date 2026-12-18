@@ -13,6 +13,17 @@ chrono-tz = "0.10"
 iana-time-zone = "0.1"
 # Password hashes of sheet and workbook protection (ECMA-376 18.3.1.85)
 sha2 = "0.10"
+# `=df(...)` computes its columns with polars (SEKKEI "df is computed with
+# Rust polars", 2026-09-02). Optional so that lang and pyrun, and through them
+# face (built for Android and iOS), stay without it; they turn the default off.
+polars = { version = "0.55", optional = true, default-features = false, features = [
+    "lazy", "dtype-full", "cum_agg", "round_series", "strings", "replace", "is_in",
+    "abs", "temporal", "log", "concat_str", "string_pad", "is_between", "diff", "rank",
+    "sign", "trigonometry", "mode", "fused", "regex",
+] }
+
+[features]
+default = ["polars"]
 
 [dev-dependencies]
 quick-xml = "0.36"  # 図形の SVG が本当に読める形かを試験で確かめる

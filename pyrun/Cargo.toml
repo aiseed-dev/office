@@ -9,7 +9,7 @@ license.workspace = true
 # Wanting to add something here is a sign that it is not the work of pyrun.
 [dependencies]
 # 設定の置き場は book に1本(言語もそこから読むため。2026-08-30)
-book = { path = "../book" }
+book = { path = "../book", default-features = false }
 # Reads and edits the entry-points tables of a binder's pyproject.toml. Already in
 # the workspace (engine); `display` writes the file back with its layout kept.
 toml_edit = { version = "0.25.13", default-features = false, features = ["parse", "display"] }

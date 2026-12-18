@@ -11,7 +11,7 @@ license.workspace = true
 # Where the settings folder is (`config_dir`). pyrun has no dependencies
 pyrun = { path = "../pyrun" }
 # 言語の決め方は book に1本(環境変数 → 設定 → OS → en)。2026-08-30
-book = { path = "../book" }
+book = { path = "../book", default-features = false }
 
 # 単体で使える校正の道具。hunspell と同じように、誰でもパイプで通せる形にする
 [[bin]]

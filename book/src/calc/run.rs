@@ -262,33 +262,68 @@ pub fn recalc(sheet: &mut Sheet) {
 /// ブックの1枚を、**他のシートを見ながら**再計算する
 /// (INDIRECT("別の表!A1") はこの道でだけ解ける)。
 pub fn recalc_book(book: &mut crate::Book, target: usize) {
+    recalc_book_inner(book, target, true);
+}
+
+/// The same as [`recalc_book`]; the result tells whether a `=df(...)` wrote a
+/// column into a large table of another sheet and changed it.
+///
+/// `follow` is for the sheet of a large table: the ordinary sheets whose df
+/// cells name the table are calculated too, so that editing the table updates
+/// its computed columns. That is one step and does not go further.
+fn recalc_book_inner(book: &mut crate::Book, target: usize, follow: bool) -> bool {
     if target >= book.sheets.len() {
-        return;
+        return false;
     }
+    super::df::clear_queue();
     let iter = book.calc_iter;
     // シートを借り分ける前に写しておく(借用が重なるため)
     let path = book.path.clone();
     let d1904 = book.date1904;
     // NOW() and TODAY() read the workbook's time zone while it is calculated
     let _zone = crate::tz::CalcZone::set(&book.time_zone);
-    let (left, rest) = book.sheets.split_at_mut(target);
-    let (tgt, right) = rest.split_first_mut().expect("上で確かめた");
-    // `&Sheet` から `&dyn Grid` へ — 式の計算が見る面だけに絞る
-    let others: Vec<&dyn Grid> = left.iter().map(|s| s as &dyn Grid).chain(right.iter().map(|s| s as &dyn Grid)).collect();
-    match iter {
-        Some((count, delta)) => {
-            // 反復計算: 循環は前回の値で埋めて、変化が delta 以下に
-            // 落ち着くまで(上限 count 回)回す — Excel と同じ枠組み
-            for _ in 0..count.max(1) {
-                let (changed, maxd) = recalc_pass_iter(tgt, &others, target, true, &path, d1904);
-                if !changed || maxd <= delta {
-                    break;
+    let mut wrote = false;
+    // Twice at most: the second time reads the columns that a df wrote to a
+    // large table in the first
+    for round in 0..2 {
+        {
+            let (left, rest) = book.sheets.split_at_mut(target);
+            let (tgt, right) = rest.split_first_mut().expect("上で確かめた");
+            // `&Sheet` から `&dyn Grid` へ — 式の計算が見る面だけに絞る
+            let others: Vec<&dyn Grid> = left.iter().map(|s| s as &dyn Grid).chain(right.iter().map(|s| s as &dyn Grid)).collect();
+            match iter {
+                Some((count, delta)) => {
+                    // 反復計算: 循環は前回の値で埋めて、変化が delta 以下に
+                    // 落ち着くまで(上限 count 回)回す — Excel と同じ枠組み
+                    for _ in 0..count.max(1) {
+                        let (changed, maxd) = recalc_pass_iter(tgt, &others, target, true, &path, d1904);
+                        if !changed || maxd <= delta {
+                            break;
+                        }
+                    }
+                    stamp_py(tgt);
                 }
+                None => recalc_impl(tgt, &others, target, &path, d1904),
             }
-            stamp_py(tgt);
         }
-        None => recalc_impl(tgt, &others, target, &path, d1904),
+        if !super::df::flush_queue(book) {
+            break;
+        }
+        wrote = true;
+        if round == 1 {
+            break;
+        }
     }
+    if follow && book.sheets[target].data.is_some() {
+        // Editing the large table: the sheets whose df cells name it
+        let name = book.sheets[target].name.clone();
+        for i in 0..book.sheets.len() {
+            if i != target && book.sheets[i].data.is_none() && super::df::names_table(&book.sheets[i], &name) {
+                wrote |= recalc_book_inner(book, i, false);
+            }
+        }
+    }
+    wrote
 }
 
 /// 全シートの再計算。別のシートへの間接参照があるときは、
@@ -304,10 +339,20 @@ pub fn recalc_all(book: &mut crate::Book) {
                 .unwrap_or(false)
         })
     });
-    for _ in 0..if cross { 2 } else { 1 } {
+    let mut rounds = if cross { 2 } else { 1 };
+    let mut r = 0;
+    while r < rounds {
+        let mut wrote = false;
         for i in 0..book.sheets.len() {
-            recalc_book(book, i);
+            // The sheets that read a large table are all calculated in this loop
+            wrote |= recalc_book_inner(book, i, false);
         }
+        // A df wrote a column into a large table of another sheet: the sheets
+        // that read it have to see it, so there is one more round
+        if wrote && r + 1 == rounds && rounds < 3 {
+            rounds += 1;
+        }
+        r += 1;
     }
 }
 

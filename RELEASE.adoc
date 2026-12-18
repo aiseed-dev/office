@@ -18,6 +18,14 @@ release:
   as cells.
 * Saving as `.sheet.adoc` raises one `UserWarning` when an ordinary sheet has
   more than 180 rows. The sheet is still written as cells.
+* The right side of a `=df(...)` definition is now written in Python polars
+  syntax and calculated with polars, column by column. Arithmetic such as
+  `Sales[Price] * Sales[Quantity]` is written as before. Excel functions such
+  as `IF` and `ROUND` are refused inside `df`, with the polars way to write
+  them (`pl.when(...).then(...).otherwise(...)`, `.round(0)`). Running totals
+  (`.cum_sum()`) and lookups in another table (`.replace_strict(...)`) now
+  work. A `df` on an ordinary sheet can define a column of a large table on
+  another sheet. See the manual "Calculating by column".
 * A `table::` line in a text document is kept when the document is saved as
   adoc, and left out of docx and odt. Before, it was a paragraph of text.
 * The draw list of a document names the font file that the layout used. Before,

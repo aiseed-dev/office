@@ -16,13 +16,16 @@
 //! - [`parse`] 字句と構文。式を読んで、その場で畳む
 //! - [`funcs`] 関数の library。`SUM` から動的配列まで
 //! - [`run`] 再計算の駆動。依存・順序・スピル・循環の検出・UDF
-//! - [`df`] `=df(...)` の列の定義。再計算の前に表の列を埋める
+//! - [`df`] `=df(...)` の列の定義。再計算の前に表の列を埋める(読む所は df_syntax、polars で計算する所は df_eval)
 //!
 //! 外から見える名前はここに集めてある。呼ぶ側は `kumihan::calc::…` のまま。
 
 /// Custom functions written in Rust (what VBA's Function is to Excel)
 pub mod custom;
 mod df;
+#[cfg(feature = "polars")]
+mod df_eval;
+mod df_syntax;
 pub mod funcs;
 /// Worksheet functions taken from GridCraft (MIT OR Apache-2.0)
 mod gc;

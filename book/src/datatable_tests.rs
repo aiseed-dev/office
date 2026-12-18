@@ -572,22 +572,120 @@ fn recalculating_a_large_table_sheet_writes_nothing() {
     assert_eq!(b.sheets[1].value(p("B2")), n(100.0));
 }
 
+#[cfg(feature = "polars")]
 #[test]
-fn df_naming_a_table_on_a_large_table_sheet_is_an_error_and_writes_nothing() {
+fn a_df_on_an_ordinary_sheet_defines_a_column_of_a_large_table() {
     let mut b = book_with_table();
-    calc(&mut b, &[("A1", "=df(売上[税額] = 売上[金額] * 0.1)")]);
-    assert_eq!(got(&b, "A1"), "表 売上 は別のシートにあります。df は、同じシートにある表の列だけを計算できます");
+    calc(&mut b, &[("A1", "=df(売上[税額] = 売上[金額] * 0.1)"), ("A2", "=SUM(売上[税額])")]);
+    assert_eq!(got(&b, "A1"), "売上[税額]");
+    // The column is appended to the table of the other sheet, with its values
+    let d = b.sheets[1].data.as_ref().unwrap();
+    assert_eq!((d.rows(), d.cols()), (4, 5));
+    assert_eq!(d.name(4), Some("税額"));
+    assert_eq!(d.kind(4), Some(ColumnKind::Number));
+    let want = [Some(10.0), None, Some(30.0), Some(40.0)];
+    for (r, w) in want.iter().enumerate() {
+        match (d.value(r, 4), w) {
+            (Value::Number(x), Some(w)) => assert!((x - w).abs() < 1e-9, "row {r}: {x}"),
+            (Value::Empty, None) => {}
+            (v, w) => panic!("row {r}: {v:?} {w:?}"),
+        }
+    }
+    // The large-table sheet still has no cells, and its table grew by a column
     assert!(b.sheets[1].cells.is_empty());
-    assert_eq!(b.sheets[1].data.as_ref().unwrap().cols(), 4);
-    assert_eq!(b.sheets[1].tables[0].b, p("D5"));
-    // The same with the table on the own sheet, reading the large table
+    assert_eq!(b.sheets[1].tables[0].b, p("E5"));
+    // A formula on the first sheet reads the new column (after recalc_all)
+    assert_eq!(got(&b, "A2"), "80");
+
+    // Editing a value of the large table and calculating that sheet updates the column
+    b.sheets[1].set_checked(p("B2"), Cell::input("1000")).unwrap();
+    recalc_book(&mut b, 1);
+    let d = b.sheets[1].data.as_ref().unwrap();
+    assert_eq!(d.value(0, 4), Value::Number(100.0));
+    assert_eq!(got(&b, "A2"), "170");
+    // Calculating again changes nothing
+    recalc_all(&mut b);
+    assert_eq!(b.sheets[1].data.as_ref().unwrap().value(0, 4), Value::Number(100.0));
+}
+
+#[cfg(feature = "polars")]
+#[test]
+fn a_df_replaces_an_existing_column_of_a_large_table_and_may_change_its_kind() {
+    let mut b = book_with_table();
+    calc(&mut b, &[("A1", "=df(売上[品名] = 売上[金額] > 150)")]);
+    let d = b.sheets[1].data.as_ref().unwrap();
+    assert_eq!((d.rows(), d.cols()), (4, 4));
+    assert_eq!(d.kind(0), Some(ColumnKind::Logical));
+    assert_eq!(d.value(0, 0), Value::Bool(false));
+    assert_eq!(d.value(2, 0), Value::Bool(true));
+    assert_eq!(d.value(1, 0), Value::Empty);
+}
+
+#[cfg(feature = "polars")]
+#[test]
+fn a_df_looks_up_a_large_table_with_replace_strict_and_dates() {
+    let mut b = book_with_table();
+    b.sheets[0].set(p("A5"), Cell::input("品名"));
+    b.sheets[0].set(p("B5"), Cell::input("区分"));
+    b.sheets[0].set(p("A6"), Cell::input("りんご"));
+    b.sheets[0].set(p("B6"), Cell::input("果物"));
+    b.sheets[0].set(p("A7"), Cell::input("みかん"));
+    b.sheets[0].set(p("B7"), Cell::input("柑橘"));
+    b.sheets[0].tables.push(TableDef { name: "区分表".into(), a: p("A5"), b: p("B7"), header: true, ..Default::default() });
+    calc(
+        &mut b,
+        &[
+            ("D1", "=df(売上[区分] = 売上[品名].fill_null('なし').replace_strict(区分表[品名], 区分表[区分], default='他'))"),
+            ("D2", "=df(売上[年] = 売上[日付].dt.year())"),
+        ],
+    );
+    assert_eq!(got(&b, "D1"), "売上[区分]");
+    let d = b.sheets[1].data.as_ref().unwrap();
+    let c = d.col_index("区分").unwrap();
+    assert_eq!(d.value(0, c), t("果物"));
+    assert_eq!(d.value(1, c), t("柑橘"));
+    assert_eq!(d.value(3, c), t("他"));
+    let c = d.col_index("年").unwrap();
+    assert_eq!(d.value(0, c), n(2025.0));
+}
+
+#[test]
+fn a_df_cannot_define_a_column_of_an_ordinary_table_on_another_sheet() {
+    let mut b = Book::new();
+    b.sheets[0] = Sheet::new("集計");
+    let mut other = Sheet::new("別");
+    other.set(p("A1"), Cell::input("数量"));
+    other.set(p("A2"), Cell::input("2"));
+    other.tables.push(TableDef { name: "小".into(), a: p("A1"), b: p("A2"), header: true, ..Default::default() });
+    b.sheets.push(other);
+    calc(&mut b, &[("A1", "=df(小[倍] = 小[数量] * 2)")]);
+    #[cfg(feature = "polars")]
+    assert_eq!(
+        got(&b, "A1"),
+        "表 小 は別のシートにあります。df は、同じシートの表と、大きな表の列を計算できます"
+    );
+    assert!(b.sheets[1].cells.get(&p("B1")).is_none());
+}
+
+#[cfg(feature = "polars")]
+#[test]
+fn a_column_of_a_large_table_is_only_for_lookups_in_an_own_table() {
     let mut b = book_with_table();
     b.sheets[0].set(p("A1"), Cell::input("数量"));
     b.sheets[0].set(p("A2"), Cell::input("2"));
-    b.sheets[0].tables.push(TableDef { name: "小".into(), a: p("A1"), b: p("A2"), ..Default::default() });
+    b.sheets[0].tables.push(TableDef { name: "小".into(), a: p("A1"), b: p("A2"), header: true, ..Default::default() });
     calc(&mut b, &[("C1", "=df(小[倍] = 売上[金額] * 2)")]);
-    assert!(got(&b, "C1").contains("別の表の列はまだ引けません"), "{}", got(&b, "C1"));
+    assert!(got(&b, "C1").contains("別の表の列は"), "{}", got(&b, "C1"));
     assert!(b.sheets[1].cells.is_empty());
+    assert_eq!(b.sheets[1].data.as_ref().unwrap().cols(), 4);
+}
+
+#[cfg(not(feature = "polars"))]
+#[test]
+fn a_df_says_when_polars_is_missing() {
+    let mut b = book_with_table();
+    calc(&mut b, &[("A1", "=df(売上[税額] = 売上[金額] * 0.1)")]);
+    assert_eq!(got(&b, "A1"), "この版では df を計算できません(polars が入っていません)");
 }
 
 // ---- memory and time

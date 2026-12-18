@@ -244,6 +244,45 @@ pub struct DataTable {
     rows: usize,
 }
 
+/// The store for column values. A number that is not finite is empty (NaN).
+fn store_of(values: ColumnValues) -> Store {
+    match values {
+        ColumnValues::Number(v) => {
+            Store::Number(v.into_iter().map(|x| x.filter(|n| n.is_finite()).unwrap_or(f64::NAN)).collect())
+        }
+        ColumnValues::Text(v) => {
+            let mut t = TextStore { codes: Vec::with_capacity(v.len()), ..Default::default() };
+            for x in v {
+                let c = match x {
+                    Some(s) => t.intern(&s),
+                    None => 0,
+                };
+                t.codes.push(c);
+            }
+            Store::Text(t)
+        }
+        ColumnValues::Logical(v) => Store::Logical(v.into_iter().map(|x| x.map_or(0u8, |b| if b { 2 } else { 1 })).collect()),
+    }
+}
+
+/// Do two stores hold the same values (texts compared by their words)?
+fn same_store(a: &Store, b: &Store) -> bool {
+    match (a, b) {
+        (Store::Number(x), Store::Number(y)) => {
+            x.len() == y.len() && x.iter().zip(y).all(|(p, q)| p == q || (p.is_nan() && q.is_nan()))
+        }
+        (Store::Logical(x), Store::Logical(y)) => x == y,
+        (Store::Text(x), Store::Text(y)) => {
+            fn word(t: &TextStore, c: u32) -> Option<&str> {
+                if c == 0 { None } else { Some(&*t.words[c as usize - 1]) }
+            }
+            x.codes.len() == y.codes.len()
+                && x.codes.iter().zip(&y.codes).all(|(p, q)| word(x, *p) == word(y, *q))
+        }
+        _ => false,
+    }
+}
+
 fn check_names<'a>(names: impl Iterator<Item = &'a str>) -> Result<(), String> {
     let mut seen: HashMap<&str, usize> = HashMap::new();
     for (i, n) in names.enumerate() {
@@ -483,6 +522,48 @@ impl DataTable {
             }
         }
         Ok(())
+    }
+
+    /// Replace the column with this name, or append it when there is none
+    /// (`=df(...)` writes its columns here). The kind of the column may change.
+    /// An existing column keeps its format unless `fmt` is given. A number that
+    /// is not finite (NaN, infinity) becomes empty. Returns whether anything
+    /// changed. The values must be as many as the rows.
+    pub fn set_column(&mut self, name: &str, values: ColumnValues, fmt: Option<CellFormat>) -> Result<bool, String> {
+        if name.is_empty() {
+            return Err("列の名前が空です。".into());
+        }
+        if values.len() != self.rows {
+            return Err(format!("列「{name}」は {} 行ですが、表は {} 行です。", values.len(), self.rows));
+        }
+        let store = store_of(values);
+        match self.cols.iter().position(|c| c.name == name) {
+            Some(i) => {
+                let c = &mut self.cols[i];
+                let mut changed = !same_store(&c.store, &store);
+                if changed {
+                    c.store = store;
+                }
+                if let Some(f) = fmt {
+                    if c.fmt != f {
+                        c.fmt = f;
+                        changed = true;
+                    }
+                }
+                Ok(changed)
+            }
+            None => {
+                self.cols.push(Column { name: name.to_string(), fmt: fmt.unwrap_or_default(), store });
+                Ok(true)
+            }
+        }
+    }
+
+    /// Does the column with this name already hold exactly these values (the
+    /// test of [`DataTable::set_column`] without the write)?
+    pub fn column_is(&self, name: &str, values: &ColumnValues) -> bool {
+        let Some(c) = self.cols.iter().find(|c| c.name == name) else { return false };
+        values.len() == self.rows && same_store(&c.store, &store_of(values.clone()))
     }
 
     /// Give a column another name (not empty, not the name of another column).
