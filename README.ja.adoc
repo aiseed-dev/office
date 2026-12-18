@@ -7,6 +7,136 @@ aiseed office は、データと描画を現代化した Office です。
 Euro-Office・LibreOffice・ONLYOFFICE・Zed・Polars・openpyxl・python-docx という公開されているソフトウェアを、Claude が蒸留して組み合わせて作りました。
 機能の数では勝負しません。複雑なことは、Python と、アプリの外で動く AI にやらせます。
 
+== 入れ方
+
+製品は3つあります。どれも、それだけで入れられます。
+エンジンだけが要る人に、画面のアプリを持たせないためです。
+
+* *aiseed office* は、デスクトップ版のアプリです。writer(文書)と calc(スプレッドシート)の2つの編集画面があります。
+* *officework* は、PyPI にあるエンジンです。Python から docx と xlsx を読み書きし、計算し、印刷し、動いているアプリを操ります。
+* *flet-office* は、PyPI にある Flet アプリ用の部品です。Flet の窓に、文書とブックを表示し、フォームに書き込めるようにします。
+
+=== aiseed office(デスクトップ版のアプリ)
+
+アプリは https://github.com/aiseed-dev/office/releases[GitHub の Releases] にあります。
+下の表から、使うパソコンに合うファイルを選びます。
+エンジンを先に入れてあれば、そのまま繋がって動きます。
+
+[NOTE]
+====
+*Linux で画面を使うときだけ、機械の側に要る物があります*:
+`sudo apt install libxkbcommon0 libxkbcommon-x11-0 libxcb1 libxcb-xkb1 libfontconfig1 fonts-noto-cjk`
+足りなければ `aiseed-office` がその場で名前を挙げて教えます。
+Mac と Windows では、ほかに入れる物はありません。エンジンだけならどの機械でも要りません。
+====
+
+どのファイルにも Python 3.14 が入っています。
+
+[cols="1,1,1"]
+|===
+| |ファイル |注意
+
+|Linux |`.deb`、または展開するだけの `.tar.gz` |上の注にある、システムのライブラリが要ります
+|macOS |`.dmg` |署名と公証つきで出しています(alpha.2 で通しを確かめました)
+|Windows |`setup.exe` |管理者権限なしで入ります。署名はまだなので SmartScreen が出ます(*詳細情報 → 実行*)。落ち着いたら Microsoft ストアから
+|===
+
+*Debian と Ubuntu では、apt で入れて apt で更新します。* GitHub Releases の `.deb` を取り、最初に1回だけ入れます。
+
+----
+sudo apt install ./aiseed-office_<版>_amd64.deb
+----
+
+`.deb` が apt のリポジトリ(https://aiseed-dev.github.io/office/apt/)と署名の鍵を設定します。
+その後は `sudo apt update && sudo apt upgrade` でアプリが更新されます。
+alpha.14 以前を手で入れてある機械では、1回だけ
+`sudo apt install --allow-downgrades aiseed-office` が要ります。古い版の文字列のほうが新しい版より大きく並ぶためです。
+
+自分で組むときは、下の「組む」を見ます。
+
+=== officework(エンジン)
+
+[source,console]
+----
+$ pip install officework      # 画面以外はすべて(30 MB のダウンロード)
+----
+
+**エンジンの最新の版は 0.14.0 です。まだ壊れている所がたくさんあります。**
+分かっている不足は link:RELEASE.ja.adoc[リリースノート] にあります。
+壊れた所は https://github.com/aiseed-dev/office/issues[Issues] で教えてください。
+
+xlsx / docx を読み書きする所までは、これだけで足ります。
+動いているアプリを Python から操る仕組みと、AI に操作させる MCP サーバーも同じパッケージに入っています。
+
+=== flet-office(Flet アプリ用の部品)
+
+[source,console]
+----
+$ pip install flet-office      # officework 0.14 以降が要ります。officework と Flet も一緒に入ります
+----
+
+このパッケージは Python だけででき、アプリは要りません。アルファ版で、Linux と Windows 11 で確かめました。
+
+
+== 使い方
+
+=== アプリ
+
+. aiseed office を起動します。ホームが開きます。
+. 左の *フォルダーを開く* を押して(フォルダーを選ぶまでは、ページの中ほどにも同じボタンがあります)、作業するフォルダーを選びます。ホームの右の *プロジェクトパネル* に、そのフォルダーのファイルが並びます。ファイルを押すと、タブで開きます。次に起動したときも、同じフォルダーが出ます。
+. 新しいファイルを作るときは、*新規作成* の4つのタイルから選びます。*ドキュメント*(ADOC)、*Word 文書*(DOCX)、*スプレッドシート*(ADOC)、*Excel ブック*(XLSX)です。ドキュメントとスプレッドシートは、aiseed office 独自のテキストファイル(`.adoc` と `.sheet.adoc`)を作ります。Word 文書と Excel ブックは互換のモードで始まり、最初の保存で `.docx` か `.xlsx` を提案します。
+. フォルダーのファイルから文字を探すときは、左の帯の *検索* を押します。ファイル > フォルダーから探す と同じ検索が開きます。見つかった所を選んで「読み込む」を押すと、そのファイルが新しいタブで開きます。
+. 保存は、ファイルタブの「保存」で行います。開いていたタブは、次の起動のときに戻ります。
+
+この手順は、コードと手引きから書きました。このページのために画面で動かして確かめたものではありません。
+詳しくは link:docs/ja/writer-manual.adoc[writer の手引き] と link:docs/ja/calc-manual.adoc[calc の手引き] にあります。
+
+=== Python のマクロ
+
+マクロは、文書のフォルダーの `macros/` に置いた `.py` ファイルです。
+*フォルダーを開く* でそのフォルダーを選び、右下の通知の「このフォルダーを信用する」を押します(フォルダーのマクロは、信用してから使えます)。
+表示 > マクロ の「マクロを追加」を使うと、`pyproject.toml` の記述も書かれます。
+次のマクロは、スプレッドシートで選んだすべてのセルに「(done)」を付けます。
+
+[source,python]
+----
+# macros/mark_done.py
+リボン = {"ラベル": "Mark done", "タブ": "マクロ"}
+from officework import calc as xw
+
+r = xw.selection()          # 画面で選んでいる範囲
+for c in r:                 # セルごとに
+    if c.value:
+        c.value = f"{c.value} (done)"
+print(f"marked {len(r.value)} rows")
+----
+
+`リボン` の行は、このマクロをリボンのボタンにします。
+ほかの動かし方、文書のマクロ、サンドボックスは link:docs/ja/macro-manual.adoc[マクロの手引き] にあります。
+Python の API は link:docs/ja/python-manual.adoc[Python の手引き] にあります。
+
+=== Flet アプリの中の文書
+
+`Doc` は文書のページを印刷と同じに表示し、`Sheet` はブックのページを表示します。`Form` はデータでフォームを埋め、利用者が欄に書き込めるようにします。
+
+[source,python]
+----
+import flet as ft
+from flet_office import Doc, Sheet, Form
+
+def main(page: ft.Page):
+    page.scroll = ft.ScrollMode.AUTO
+    page.add(Doc("notice.docx", zoom=1.2))
+    page.add(Sheet("report.xlsx"))
+    page.add(Form("resume.xlsx", "data.xlsx", on_change=lambda name, value: print(name, value)))
+
+ft.run(main)
+----
+
+flet-office と aiseed office の窓での編集のどちらを使うかは、先に link:docs/ja/flet-start.adoc[flet-start] で決めます。
+部品の説明は link:docs/ja/flet-office-manual.adoc[flet-office の手引き] に、そのまま動く例2つは link:flet-office/examples[flet-office/examples] にあります。
+
+
 == Microsoft Office に無いこと
 
 * *Python が手元のパソコンで動きます。* マクロ、`=倍(A1)` のようなセルの関数、リボンのボタンは、開いたフォルダーの `.venv` の Python で動きます。計算のためにデータをクラウドへ送りません。Excel の Python は、Microsoft のクラウドで動きます。
@@ -172,62 +302,6 @@ Office のソフトは、次の理由で、いまは作れるようになりま�
 手続きなら `@名前` で実行、関数なら `=倍(A1)` のような普通の式でセルから呼べます(関数名は日本語でもかまいません)。
 詳しくは link:docs/ja/calc-manual.adoc[calc の手引き]。
 
-== 手に入れる
-
-**エンジンとアプリは別々に配ります。** エンジンだけを使う人(Python から帳票を扱う人)が、アプリまで入れなくて済むようにするためです。
-
-*エンジンは PyPI から。*
-
-[source,console]
-----
-$ pip install officework      # 画面以外の一式が入ります(30MB)
-----
-
-**エンジンのいまの版は 0.14.0 です。まだ直っていない所が多くあります。**
-分かっている穴は link:RELEASE.ja.adoc[リリースノート]に書いてあります。
-壊れている所は https://github.com/aiseed-dev/office/issues[issue] へ
-書いてください。
-
-xlsx / docx を読み書きする所までは、これだけで足ります。
-動いているアプリを Python から操る仕組みと、AI に操作させる MCP サーバーも同じパッケージに入っています。
-
-*デスクトップ版のアプリ(aiseed office)は、https://github.com/aiseed-dev/office/releases[GitHub の Releases] にあります。*
-下の表から、使うパソコンに合うファイルを選びます。
-エンジンを先に入れてあれば、そのまま繋がって動きます。
-
-[NOTE]
-====
-*Linux で画面を使うときだけ、機械の側に要る物があります*:
-`sudo apt install libxkbcommon0 libxkbcommon-x11-0 libxcb1 libxcb-xkb1 libfontconfig1 fonts-noto-cjk`
-足りなければ `aiseed-office` がその場で名前を挙げて教えます。
-Mac と Windows では、ほかに入れる物はありません。エンジンだけならどの機械でも要りません。
-====
-
-どのファイルにも Python 3.14 が入っています。
-
-[cols="1,1,1"]
-|===
-| |ファイル |注意
-
-|Linux |`.deb`、または展開するだけの `.tar.gz` |上の注にある、システムのライブラリが要ります
-|macOS |`.dmg` |署名と公証つきで出しています(alpha.2 で通しを確かめました)
-|Windows |`setup.exe` |管理者権限なしで入ります。署名はまだなので SmartScreen が出ます(*詳細情報 → 実行*)。落ち着いたら Microsoft ストアから
-|===
-
-*Debian と Ubuntu では、apt で入れて apt で更新します。* GitHub Releases の `.deb` を取り、最初に1回だけ入れます。
-
-----
-sudo apt install ./aiseed-office_<版>_amd64.deb
-----
-
-`.deb` が apt のリポジトリ(https://aiseed-dev.github.io/office/apt/)と署名の鍵を設定します。
-その後は `sudo apt update && sudo apt upgrade` でアプリが更新されます。
-alpha.14 以前を手で入れてある機械では、1回だけ
-`sudo apt install --allow-downgrades aiseed-office` が要ります。古い版の文字列のほうが新しい版より大きく並ぶためです。
-
-
-*ソースから組む* — 下の「組む」へ。
-
 == 自分で足した物の置き場
 
 足したパッケージと設定は、この1つのフォルダーに入ります。マクロは、文書のフォルダーに置きます。
@@ -326,15 +400,7 @@ AI に渡すのは表と文書を扱う決まった命令だけで、任意の�
 12 あるコマンドのすべてを officework が処理します(保存と `.xls` の取り込みも含みます)。
 手順と「何を差し替えて、何を差し替えていないか」はlink:docs/engine.ja.adoc[エンジンの説明]へ。
 
-*https://flet.dev[Flet] のアプリの部品にもなります。* 別のパッケージ `flet-office` に、コントロールが 3 つあります。`Doc` は文書のページを、`Sheet` はブックを印刷したときのページを、`Form` はデータで埋めた様式を表示します。様式の欄には、利用者が書き込めます。
-Flet 自身のウィンドウに、エンジンが印刷用に組んだ位置で描くので、画面と PDF が同じになります。パッケージは Python だけで書いてあり、アプリは要りません。
-
-[source,console]
-----
-$ pip install flet-office      # officework と Flet も一緒に入ります
-----
-
-使い方はlink:docs/ja/flet-office-manual.adoc[flet-office の手引き]に、そのまま動く見本はlink:flet-office/examples[flet-office/examples]にあります。いまはアルファ版で、Linux と Windows 11 で確かめました。
+*https://flet.dev[Flet] のアプリの部品にもなります。* flet-office の入れ方と使い方は、先頭の「入れ方」と「使い方」、および link:docs/ja/flet-office-manual.adoc[flet-office の手引き] にあります。
 
 受け取った xlsx / docx を開いて書き戻すときは、変えた所だけを書き替える方針です。読めなかった部品は、分かる範囲で `unsupported` の一覧に出します。
 
@@ -429,7 +495,7 @@ OFFICE_LANG=en ./target/release/aiseed-office      # 一時的な上書き
 訳の数は、増え続けるのでここには書きません。代わりに `cargo test` の中に検査があり(`lang/tests/i18n_soroi.rs`)、英語に未訳が無いこと・使われなくなった訳が残っていないこと・**どの言語の表も同じキーを持つこと**を毎回確かめます。
 前はこの検査を手で実行する決まりで、だれも実行しなかったため、未訳が173句まで溜まっていました。
 
-設定ページもあります: ファイル > 詳細設定 で、いまの言語・書体・校正の宛先・Python の経路が見え、言語を順に切り替えられます(選んだその場で画面が切り替わります)。
+設定ページもあります: ファイル > 詳細設定 で、いまの言語・書体・Python の経路が見え、言語を順に切り替えられます(選んだその場で画面が切り替わります)。
 
 標準のリボンの語は Euro-Office 本家の訳から、残りの文言は Claude による機械翻訳で、言語ごとに Microsoft Office の用語に合わせてあります。
 en と ja は目を通してあります —*ほかの言語は、母語話者の校閲を歓迎します。*
@@ -447,11 +513,6 @@ python3 ui/gen_lang.py --check    # 登録済み全言語を検査
 言語ごとの違い(組版・校正のやり方)は `lang` クレートの `Language` にまとめてあります。
 新しい言語を足すときは、これを1つ実装します。
 
-== ライセンス
-
-*AGPL-3.0-or-later*(`LICENSE`)。
-同梱・派生しているものの由来は `NOTICE.md`。
-
 == いまの進み
 
 リボンのボタンにグレー表示はありません。並んでいるボタンは、どちらの画面も全部動きます。
@@ -460,3 +521,11 @@ python3 ui/gen_lang.py --check    # 登録済み全言語を検査
 このことは、push のたびにリボンの表と照らし合わせて確かめています(`tools/gray_claim_check.py`)。
 
 設計と判断の記録は `SEKKEI.adoc`、経緯と残件は `HIKITSUGI.adoc`、試せる見本は``sample/``(手引きから辿れます)。
+
+== ライセンス
+
+*AGPL-3.0-or-later*(`LICENSE`)。
+
+© 2026 Yasuhiro Niji
+
+同梱・派生しているものの由来は `NOTICE.md`。

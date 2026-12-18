@@ -7,6 +7,125 @@ Its engine is called officework, and the engine also installs on its own from Py
 It was made by Claude distilling and combining published software — Euro-Office, LibreOffice, ONLYOFFICE, Zed, Polars, openpyxl, python-docx.
 It does not compete on the number of features: complex work is left to Python, and to an AI working from outside the app.
 
+== Install
+
+There are three products, and each one installs on its own.
+Someone who only needs the engine should not have to carry a GUI.
+
+* *aiseed office* is the desktop app, with the editors writer (documents) and calc (spreadsheets).
+* *officework* is the engine, on PyPI. It reads, writes, calculates and prints docx and xlsx from Python, and drives a running app.
+* *flet-office* is a set of controls for Flet apps, on PyPI. It shows documents and workbooks, and fills forms, in a Flet window.
+
+=== aiseed office (the desktop app)
+
+The app is on https://github.com/aiseed-dev/office/releases[GitHub Releases]. Choose the file for your machine from the table below. If the engine is already installed, the two connect as they are.
+
+[NOTE]
+====
+*On Linux, the screen needs a few system libraries* — pip cannot install
+those: `sudo apt install libxkbcommon0 libxkbcommon-x11-0 libxcb1
+libxcb-xkb1 libfontconfig1 fonts-noto-cjk`. If any are missing,
+`aiseed-office` names them instead of failing silently.
+macOS and Windows need nothing extra, and the engine alone needs nothing anywhere.
+====
+
+Each file bundles Python 3.14:
+
+[cols="1,1,1"]
+|===
+| |file |notes
+
+|Linux |`.deb`, or `.tar.gz` to just unpack |needs the system libraries in the note above
+|macOS |`.dmg` |signed and notarized (checked end to end with alpha.2)
+|Windows |`setup.exe` |installs without administrator rights. Unsigned, so SmartScreen will ask — _More info → Run anyway_. A Microsoft Store listing is meant to replace that
+|===
+
+*On Debian and Ubuntu, install with apt and update with apt.* Download the `.deb` from GitHub Releases and install it once:
+
+----
+sudo apt install ./aiseed-office_<version>_amd64.deb
+----
+
+The `.deb` sets up the apt repository (https://aiseed-dev.github.io/office/apt/) and its signing key. After that, `sudo apt update && sudo apt upgrade` updates the app. A machine that has alpha.14 or earlier installed by hand needs `sudo apt install --allow-downgrades aiseed-office` once, because the old version string sorts higher.
+
+To build it yourself, see "Building from source" below.
+
+=== officework (the engine)
+
+[source,console]
+----
+$ pip install officework      # everything except the GUI (a 30 MB download)
+----
+
+**The current engine release is 0.14.0, and plenty in it is still broken.** The gaps
+we know about are listed in the link:RELEASE.adoc[release notes]. Please
+report what breaks at
+https://github.com/aiseed-dev/office/issues[the issues].
+
+That is enough to read and write xlsx and docx. Driving a running app from Python, and the MCP server that lets an AI do the same, are in the same package.
+
+=== flet-office (controls for Flet apps)
+
+[source,console]
+----
+$ pip install flet-office      # needs officework 0.14 or later, and installs it and Flet with it
+----
+
+The package is Python only and needs no app. It is an alpha, checked on Linux and Windows 11.
+
+
+== Getting started
+
+=== The app
+
+. Start aiseed office. The Home page opens.
+. Press *Open Folder* at the left (or in the middle of the page, until a folder is chosen) and choose the folder you work in. The *Project panel* at the right of the Home page lists the files of that folder. Click a file to open it in a tab. The next start shows the same folder.
+. To make a new file, press one of the four tiles under *Create new*: *Document* (ADOC), *Word document* (DOCX), *Spreadsheet* (ADOC) or *Excel workbook* (XLSX). The first and the third make aiseed office's own text files (`.adoc` and `.sheet.adoc`). The Word document and the Excel workbook start in the compatible mode, and the first Save proposes `.docx` or `.xlsx`.
+. To find text in the files of the folder, press *Find* in the strip at the left. It opens the same search as File > Search a folder. Choose a hit and press Load to open its file in a new tab.
+. Save with Save on the File tab. The tabs you have open come back at the next start.
+
+This walk-through was written from the code and the manuals, and was not run on a screen for this page. The details are in the link:docs/en/writer-manual.adoc[writer manual] and the link:docs/en/calc-manual.adoc[calc manual].
+
+=== A macro in Python
+
+A macro is a `.py` file in the `macros/` folder of the document's folder. Choose the folder with *Open Folder*, and press *Trust this folder* in the notice at the lower right (the macros of a folder are used only after you trust it). View > Macros > Add macro writes the `pyproject.toml` entry for you. This one adds "(done)" to every selected cell of a spreadsheet:
+
+[source,python]
+----
+# macros/mark_done.py
+リボン = {"ラベル": "Mark done", "タブ": "マクロ"}
+from officework import calc as xw
+
+r = xw.selection()          # the range selected on screen
+for c in r:                 # cell by cell
+    if c.value:
+        c.value = f"{c.value} (done)"
+print(f"marked {len(r.value)} rows")
+----
+
+The `リボン` line makes it a ribbon button; the other ways to run a macro, the macros for documents, and the sandbox are in the link:docs/en/macro-manual.adoc[macro manual]. The Python API is in the link:docs/en/python-manual.adoc[Python manual].
+
+=== A document in a Flet app
+
+`Doc` shows the pages of a document as they print, `Sheet` the pages of a workbook, and `Form` fills a form from data and lets the user write into its fields:
+
+[source,python]
+----
+import flet as ft
+from flet_office import Doc, Sheet, Form
+
+def main(page: ft.Page):
+    page.scroll = ft.ScrollMode.AUTO
+    page.add(Doc("notice.docx", zoom=1.2))
+    page.add(Sheet("report.xlsx"))
+    page.add(Form("resume.xlsx", "data.xlsx", on_change=lambda name, value: print(name, value)))
+
+ft.run(main)
+----
+
+To choose between flet-office and editing in the aiseed office window, read link:docs/en/flet-start.adoc[flet-start] first. The controls are described in the link:docs/en/flet-office-manual.adoc[flet-office manual], and two examples that run as they are are in link:flet-office/examples[flet-office/examples].
+
+
 == What Microsoft Office does not have
 
 * *Python runs on your own computer.* Macros, cell functions such as `=double(A1)` and ribbon buttons run with the Python in the `.venv` of the folder you opened. No data is sent to a cloud to compute. Python in Excel runs in Microsoft's cloud.
@@ -165,56 +284,6 @@ The ribbon layout follows Euro-Office, so people who switch don't have to relear
 Procedures and user functions go in the document's folder (declared in `pyproject.toml`); run a procedure with `@name`, and call a function from a cell like any other (`=double(A1)`).
 See the link:docs/en/calc-manual.adoc[calc manual].
 
-== Getting it
-
-*The engine and the screen are shipped separately.* Someone who only needs the engine — driving forms from Python — should not have to carry a GUI.
-
-*The engine comes from PyPI.*
-
-[source,console]
-----
-$ pip install officework      # everything except the GUI (a 30 MB download)
-----
-
-**The current engine release is 0.14.0, and plenty in it is still broken.** The gaps
-we know about are listed in the link:RELEASE.adoc[release notes]. Please
-report what breaks at
-https://github.com/aiseed-dev/office/issues[the issues].
-
-That is enough to read and write xlsx and docx. Driving a running app from Python, and the MCP server that lets an AI do the same, are in the same package.
-
-*The desktop app (aiseed office) is on https://github.com/aiseed-dev/office/releases[GitHub Releases].* Choose the file for your machine from the table below. If the engine is already installed, the two connect as they are.
-
-[NOTE]
-====
-*On Linux, the screen needs a few system libraries* — pip cannot install
-those: `sudo apt install libxkbcommon0 libxkbcommon-x11-0 libxcb1
-libxcb-xkb1 libfontconfig1 fonts-noto-cjk`. If any are missing,
-`aiseed-office` names them instead of failing silently.
-macOS and Windows need nothing extra, and the engine alone needs nothing anywhere.
-====
-
-Each file bundles Python 3.14:
-
-[cols="1,1,1"]
-|===
-| |file |notes
-
-|Linux |`.deb`, or `.tar.gz` to just unpack |needs the system libraries in the note above
-|macOS |`.dmg` |signed and notarized (checked end to end with alpha.2)
-|Windows |`setup.exe` |installs without administrator rights. Unsigned, so SmartScreen will ask — _More info → Run anyway_. A Microsoft Store listing is meant to replace that
-|===
-
-*On Debian and Ubuntu, install with apt and update with apt.* Download the `.deb` from GitHub Releases and install it once:
-
-----
-sudo apt install ./aiseed-office_<version>_amd64.deb
-----
-
-The `.deb` sets up the apt repository (https://aiseed-dev.github.io/office/apt/) and its signing key. After that, `sudo apt update && sudo apt upgrade` updates the app. A machine that has alpha.14 or earlier installed by hand needs `sudo apt install --allow-downgrades aiseed-office` once, because the old version string sorts higher.
-
-*From source* — see below.
-
 == Where your own files live
 
 One folder holds the packages and settings you add. Macros live in the document's folder.
@@ -310,15 +379,7 @@ Since 2026-08-10 the engine can stand in for the xlsx helper inside https://gith
 All twelve commands are officework's, including saving and `.xls` import; genoffice still decides what a save should change.
 See link:docs/engine.adoc[the engine page] for the recipe and for exactly what is and is not replaced.
 
-*It also becomes parts of a https://flet.dev[Flet] app.* A separate package, `flet-office`, has three controls: `Doc` shows the pages of a document, `Sheet` the printed pages of a workbook, and `Form` a form filled from data, whose fields the user writes into.
-They are drawn in Flet's own window at the positions the engine laid out for printing, so the screen and the PDF agree. The package is Python only and needs no app.
-
-[source,console]
-----
-$ pip install flet-office      # installs officework and Flet with it
-----
-
-See the link:docs/en/flet-office-manual.adoc[flet-office manual] and the two examples in link:flet-office/examples[flet-office/examples]. It is an alpha, checked on Linux and Windows 11.
+*It also becomes parts of a https://flet.dev[Flet] app.* Install and usage of `flet-office` are in "Install" and "Getting started" at the top, and in the link:docs/en/flet-office-manual.adoc[flet-office manual].
 
 When you open a received xlsx or docx and write it back, the engine's policy is to rewrite only what you changed. Parts it recognises as unreadable are listed in `unsupported`, as far as it can tell.
 
@@ -412,7 +473,7 @@ The exact number is deliberately not written here: it only grows, so writing it 
 The guarantee lives in `cargo test` instead (`lang/tests/i18n_soroi.rs`), which checks on every run that English has no untranslated phrase, that no dead translations remain, and that every table carries the same keys.
 It used to be a script someone had to remember to run, so nobody ran it and 173 phrases went missing.
 
-There is also a settings page: File > Advanced settings shows the current language, font, proofreading endpoint, and Python path, and cycles through the languages (the screen switches the moment you pick one).
+There is also a settings page: File > Advanced settings shows the current language, font and Python path, and cycles through the languages (the screen switches the moment you pick one).
 
 Standard ribbon labels come from Euro-Office's own locale files; the remaining phrases were machine-translated (by Claude, within the flat-rate subscription) following Microsoft Office terminology per language. en and ja are reviewed; *review by native speakers of the other languages is very welcome.*
 
@@ -428,11 +489,6 @@ python3 ui/gen_lang.py --check    # verify all registered languages
 
 Per-language logic (line breaking, proofing) is contained in `Language` in the `lang` crate; implementing one trait is enough.
 
-== License
-
-*AGPL-3.0-or-later* (`LICENSE`).
-Origins of bundled and derived material are listed in `NOTICE.md`.
-
 == Status
 
 Ribbon buttons: *nothing is grayed out* — every button on both ribbons does something when pressed.
@@ -441,3 +497,11 @@ When an unfinished command ships, it appears grayed rather than pretending to wo
 This claim is checked against the ribbon tables on every push (`tools/gray_claim_check.py`).
 
 Design decisions are recorded in `SEKKEI.adoc` (Japanese), history and open items in `HIKITSUGI.adoc` (Japanese), and there are ready-to-open samples in `sample/`.
+
+== License
+
+*AGPL-3.0-or-later* (`LICENSE`).
+
+© 2026 Yasuhiro Niji
+
+Origins of bundled and derived material are listed in `NOTICE.md`.
