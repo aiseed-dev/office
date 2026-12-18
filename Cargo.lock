@@ -9774,13 +9774,16 @@ dependencies = [
 name = "ui"
 version = "0.0.1"
 dependencies = [
+ "book",
  "face",
  "gpui",
  "kumihan",
  "lang",
+ "odt",
  "ooxml",
  "pyrun",
  "resvg 0.48.1",
+ "sheet",
 ]
 
 [[package]]

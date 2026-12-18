@@ -3655,31 +3655,9 @@ impl Writer {
         self.fd_busy = true;
         self.fd_at = None;
         self.fd_peek.clear();
-        // **docx の本文を渡す。** 読めない物は None を返して face に任せる
-        let extract = |p: &std::path::Path| -> Option<String> {
-            let e = p.extension().and_then(|x| x.to_str())?.to_ascii_lowercase();
-            // The formats that only the replace knew (odt, xlsx, ods) are read the way the
-            // replace reads them, so that the search finds every file the replace changes
-            if e != "docx" && e != "doc" {
-                return odt::replace::text_of(p);
-            }
-            let bytes = std::fs::read(p).ok()?;
-            let (doc, _) = if e == "doc" {
-                ooxml::word97::read(std::io::Cursor::new(bytes)).ok()?
-            } else {
-                ooxml::read(std::io::Cursor::new(bytes)).ok()?
-            };
-            Some(doc.body_text())
-        };
-        let q = ui::search::Query {
-            term: term.clone(),
-            glob: self.fd_glob.text().to_string(),
-            case: false,
-            max_files: 4000,
-            max_hits: 3000,
-            extract: &extract,
-        };
-        let (hits, tally) = ui::search::walk(&dir, &q);
+        // The text of docx, odt and the rest comes from ui::foldersearch (the same as the home page)
+        let (hits, tally) =
+            ui::foldersearch::run(&dir, &term, self.fd_glob.text(), &ui::foldersearch::extract_doc);
         self.fd_hits = hits;
         self.fd_tally = tally;
         self.fd_busy = false;
@@ -4008,23 +3986,7 @@ impl Writer {
         let Some(f) = self.fd_hits.get(fi) else { return };
         let Some(h) = f.hits.get(hi) else { return };
         self.fd_at = Some((fi, hi));
-        // 前後を見せる(SFIND の下の窓と同じ役)。読めなければ当たりの行だけ
-        let body = std::fs::read_to_string(&f.path).ok();
-        self.fd_peek = match body {
-            Some(b) => {
-                let lines: Vec<&str> = b.split('\n').collect();
-                let i = (h.line as usize).saturating_sub(1);
-                let from = i.saturating_sub(6);
-                let to = (i + 7).min(lines.len());
-                lines[from..to]
-                    .iter()
-                    .enumerate()
-                    .map(|(k, l)| format!("{:05} {l}", from + k + 1))
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            }
-            None => format!("{:05} {}", h.line, h.text),
-        };
+        self.fd_peek = ui::foldersearch::peek_text(&f.path, h.line, &h.text);
         self.status = ui::tf!(
             "line_load_below_opens",
             f.path.file_name().unwrap_or_default().to_string_lossy().to_string(),

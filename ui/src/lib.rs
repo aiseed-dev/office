@@ -24,6 +24,7 @@ pub mod appcmd;
 pub mod filemenu;
 /// フォルダの中身の一覧(文章と表で1本)
 pub mod filelist;
+pub mod foldersearch;
 pub mod tabrow;
 /// Colours and sizes of the window chrome (Euro-Office's themes)
 pub mod theme;

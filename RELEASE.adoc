@@ -12,6 +12,10 @@ These changes for the app are in the source and come with the next release:
 * The recent files are stored and shown by their real path, with no `..` and
   no symbolic link in it. The entries of the older versions are cleaned when
   they are read.
+* On the Home page, the Find button of the left strip works once a folder is
+  chosen. It opens the same folder search as File > Search a folder, at the
+  left of the page, and searches the folder of the files panel. Load opens
+  the chosen hit as a new tab.
 
 = officework 0.14.0
 

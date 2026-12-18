@@ -119,57 +119,16 @@ impl Writer {
                     |t: &mut Writer, _cx| t.fd_plan = None,
                 ));
             } else {
-            // 当たりの一覧(ファイルごとに見出し + 行番号つきの行)
-            let mut list = div().id("fd-list")
-                .flex_none().h(px(us * 320.0)).overflow_y_scroll()
-                .p_2().rounded_sm().bg(crate::dk::lc(0xFFFFFF))
-                .border_1().border_color(th_cmd_border)
-                .flex().flex_col().gap_0p5().text_size(px(us * 12.0));
-            if self.fd_hits.is_empty() {
-                list = list.child(div().text_color(th_status)
-                    .child(ui::t!("nothing_searched_yet")));
-            }
+            // The list of hits (a heading for each file and a row for each hit), drawn by ui
+            let look = ui::foldersearch::Look {
+                fg: th_top_fg, dim: th_status, accent: th_btn, hover: th_btn_hover,
+                edge: th_cmd_border, bg: crate::dk::lc(0xFFFFFF), scale: us,
+            };
             self.fd_box.borrow_mut().clear();
-            for (fi, f) in self.fd_hits.iter().enumerate() {
-                list = list.child(div().mt_1().text_color(th_btn)
-                    .child(SharedString::from(format!(
-                        "{}   {}   {}",
-                        f.path.file_name().unwrap_or_default().to_string_lossy(),
-                        ui::search::human_size(f.size),
-                        f.path.parent().map(|d| d.display().to_string()).unwrap_or_default()
-                    ))));
-                for (hi, h) in f.hits.iter().enumerate() {
-                    let on = self.fd_at == Some((fi, hi));
-                    // 長い行は縮める(一覧が横に流れない)
-                    let line: String = h.text.chars().take(120).collect();
-                    let rec = self.fd_box.clone();
-                    list = list.child(div()
-                        .id(SharedString::from(format!("fd-h-{fi}-{hi}")))
-                        .relative()
-                        .child(gpui::canvas(
-                            move |b: gpui::Bounds<gpui::Pixels>, _, _| {
-                                rec.borrow_mut().push((
-                                    fi,
-                                    hi,
-                                    f32::from(b.origin.x),
-                                    f32::from(b.origin.y),
-                                    f32::from(b.size.width),
-                                    f32::from(b.size.height),
-                                ));
-                            },
-                            |_, _: (), _, _| {},
-                        ).absolute().size_full())
-                        .px_1().rounded_sm().cursor_pointer()
-                        .bg(if on { th_btn_hover } else { gpui::transparent_black().into() })
-                        .hover(move |s| s.bg(th_btn_hover))
-                        .whitespace_nowrap().overflow_hidden()
-                        .child(SharedString::from(format!("{:05} {line}", h.line)))
-                        .on_click(cx.listener(move |t, _, _, cx| {
-                            t.find_peek(fi, hi);
-                            cx.notify()
-                        })));
-                }
-            }
+            let list = ui::foldersearch::hit_list(
+                &look, &self.fd_hits, self.fd_at, Some(320.0), Some(self.fd_box.clone()), cx,
+                |t: &mut Writer, fi, hi, _| t.find_peek(fi, hi),
+            );
             pane = pane.child(list);
             // **下の窓と「読み込み」**(発注者 2026-08-17
             // 「下に読み込みボタンを置くのはどうか」)。見て、これだと
@@ -179,16 +138,7 @@ impl Writer {
                     cx.listener(|t, _, _, cx| { t.find_load(); cx.notify() })))
                 .child(div().text_size(px(us * 11.5)).text_color(th_status)
                     .child(ui::t!("opens_document_chosen_hit"))));
-            pane = pane.child(div().id("fd-peek")
-                .flex_1().min_h(px(us * 120.0)).overflow_y_scroll()
-                .p_2().rounded_sm().bg(crate::dk::lc(0xFFFFFF))
-                .border_1().border_color(th_cmd_border)
-                .text_size(px(us * 12.0)).font_family(crate::doc::MONO)
-                .child(SharedString::from(if self.fd_peek.is_empty() {
-                    ui::t!("pick_hit_surroundings_appear").to_string()
-                } else {
-                    self.fd_peek.clone()
-                })));
+            pane = pane.child(ui::foldersearch::peek_box(&look, &self.fd_peek, Some(crate::doc::MONO), 120.0));
             }
         } else if self.file_view == 7 {
             // "Download as": one tile for each format the document can be written in, as

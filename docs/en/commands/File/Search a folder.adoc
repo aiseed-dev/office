@@ -13,6 +13,9 @@ Besides text files, it also searches the contents of docx, odt, xlsx and ods fil
 The right side of the File page changes to a search screen.
 When you type the words to search for and press Enter, the files and lines that were found are listed.
 
+On the Home page, the Find button of the strip at the left opens the same search at the left of the page once a folder is chosen. It searches the folder listed in the panel at the right.
+Pressing a hit shows the lines around it, and "Load" opens the file in a new tab. Replacing in all the files is not on the Home page.
+
 **Searching inside one file is done with link:../Home/Replace.adoc[Replace].**
 This one searches across folders.
 

@@ -129,54 +129,20 @@ impl Calc {
                     |t: &mut Calc, _cx| t.fd_plan = None,
                 ));
             } else {
-            let mut list = div().id("fd-list")
-                .flex_none().h(px(us * 300.0)).overflow_y_scroll()
-                .p_2().rounded_sm().bg(page_bg)
-                .border_1().border_color(edge)
-                .flex().flex_col().gap_0p5().text_size(px(us * 12.0));
-            if self.fd_hits.is_empty() {
-                list = list.child(div().text_color(dim).child(ui::t!("nothing_searched_yet")));
-            }
-            for (fi, f) in self.fd_hits.iter().enumerate() {
-                list = list.child(div().mt_1().text_color(rgb(0x1B6E3C))
-                    .child(SharedString::from(format!(
-                        "{}   {}   {}",
-                        f.path.file_name().unwrap_or_default().to_string_lossy(),
-                        ui::search::human_size(f.size),
-                        f.path.parent().map(|d| d.display().to_string()).unwrap_or_default()
-                    ))));
-                for (hi, h) in f.hits.iter().enumerate() {
-                    let on = self.fd_at == Some((fi, hi));
-                    let line: String = h.text.chars().take(120).collect();
-                    list = list.child(div()
-                        .id(SharedString::from(format!("fd-h-{fi}-{hi}")))
-                        .px_1().rounded_sm().cursor_pointer()
-                        .bg(if on { rgb(0xEAF5EE) } else { gpui::transparent_black().into() })
-                        .hover(|s| s.bg(rgb(0xEAF5EE)))
-                        .whitespace_nowrap().overflow_hidden()
-                        .child(SharedString::from(format!("{:05} {line}", h.line)))
-                        .on_click(cx.listener(move |t: &mut Calc, _, _, cx| {
-                            t.find_peek(fi, hi);
-                            cx.notify()
-                        })));
-                }
-            }
+            let look = ui::foldersearch::Look {
+                fg, dim, accent: rgb(0x1B6E3C), hover: rgb(0xEAF5EE), edge, bg: page_bg, scale: us,
+            };
+            let list = ui::foldersearch::hit_list(
+                &look, &self.fd_hits, self.fd_at, Some(300.0), None, cx,
+                |t: &mut Calc, fi, hi, _| t.find_peek(fi, hi),
+            );
             pane = pane.child(list);
             pane = pane.child(div().flex().flex_row().items_center().gap_2()
                 .child(push_btn("fd-load", ui::t!("load").into()).on_click(
                     cx.listener(|t: &mut Calc, _, _, cx| { t.find_load(cx); cx.notify() })))
                 .child(div().text_size(px(us * 11.5)).text_color(dim)
                     .child(ui::t!("opens_document_chosen_hit"))));
-            pane = pane.child(div().id("fd-peek")
-                .flex_1().min_h(px(us * 100.0)).overflow_y_scroll()
-                .p_2().rounded_sm().bg(page_bg)
-                .border_1().border_color(edge)
-                .text_size(px(us * 12.0))
-                .child(SharedString::from(if self.fd_peek.is_empty() {
-                    ui::t!("pick_hit_surroundings_appear").to_string()
-                } else {
-                    self.fd_peek.clone()
-                })));
+            pane = pane.child(ui::foldersearch::peek_box(&look, &self.fd_peek, None, 100.0));
             }
         } else if self.file_view == 8 {
             // File > New from template: the templates of the folder being worked in and of the

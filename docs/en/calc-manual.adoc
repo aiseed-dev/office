@@ -34,6 +34,11 @@ remembered, the app asks for one when it starts. When you start it
 with a file name, that file opens in a tab. Closing the last tab brings back the Home page. The
 Home page is always one click away at the left end of the tab bar ("aiseed office").
 
+Once a folder is chosen, the files of the folder are listed in the panel at the right of the Home page, and the Find button
+of the strip at the left works. It opens the same folder search as File > Search a folder, at the left of the Home page, and
+it searches the folder of the panel: the search text, the file pattern, the hits and the lines around the chosen hit.
+"Load" opens the file of the chosen hit in a new tab. The button again closes the search. The replace in all files is only on the File page.
+
 A file the app cannot open itself is handed to the program the system has chosen for it when you click it in the files of the folder. This is done only for a PDF, a picture (`png`, `jpg`, `jpeg`, `gif`, `webp`, `bmp`, `tif`, `tiff`; not `svg`), a text file (`txt`, `md`, `log`) and a CSV or TSV file (`csv`, `tsv`). The extension is compared without regard to case. Any other file (for example `.sh`, `.desktop`, `.deb`, `.AppImage`, `.exe`, `.py`, `.html`, `.svg`, or a file without an extension) is not opened: the status bar says that the file is not opened, with its extension, and the folder that holds the file is opened instead.
 
 Without a Japanese font the app won't start (install `fonts-noto-cjk` or `fonts-ipaexfont`, or set `OFFICE_FONT=/path/to/font.ttf`).

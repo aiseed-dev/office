@@ -13,6 +13,9 @@ pyrun = { path = "../pyrun" }
 # GPUI は crates.io に無いので、版を固定して zed から直に取る
 gpui = { git = "https://github.com/zed-industries/zed", rev = "5e1fd392f67e27fa1da91bad43eef7db1a5dec23" }
 resvg = "0.48.1"
-
-[dev-dependencies]
+# The text of docx, odt and workbooks for the search in a folder (ui::foldersearch)
 ooxml = { path = "../ooxml" }
+odt = { path = "../odt" }
+sheet = { path = "../sheet" }
+book = { path = "../book" }
+

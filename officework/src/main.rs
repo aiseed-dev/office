@@ -290,6 +290,10 @@ struct Office {
     listing: (Vec<ui::folder::Entry>, usize),
     /// Whether the files panel of the home page is open
     files_open: bool,
+    /// The search in the chosen folder (the search button of the left strip): the panel is made
+    /// when it is first opened and kept, so that the hits stay while it is closed
+    search: Option<gpui::Entity<ui::foldersearch::FolderSearch>>,
+    search_open: bool,
     /// 次に描くときに焦点を移すか(受け口には `Window` が無いため)
     move_focus: bool,
     /// **編集画面が変わったら描き直すための見張り**(統合の段8。2026-09-04)。
@@ -308,6 +312,8 @@ impl Office {
             home: true,
             folder: None,
             files_open: false,
+            search: None,
+            search_open: false,
             recent: Vec::new(),
             listing: (Vec::new(), 0),
             move_focus: false,
@@ -391,6 +397,34 @@ impl Office {
         cx.notify();
     }
 
+    /// The search button of the home page: opens the search in the chosen folder at the left,
+    /// or closes it. With no folder chosen there is nothing to search and nothing happens.
+    fn toggle_search(&mut self, cx: &mut Context<Self>) {
+        if self.search_open {
+            self.search_open = false;
+            return;
+        }
+        let Some(dir) = self.folder.clone() else { return };
+        let panel = match self.search.clone() {
+            Some(p) => p,
+            None => {
+                let p = cx.new(|cx| ui::foldersearch::FolderSearch::new(cx));
+                // The Load button of the panel opens the file as a tab
+                self.subs.push(cx.subscribe(&p, |this, _, ev: &ui::foldersearch::SearchEvent, cx| {
+                    let ui::foldersearch::SearchEvent::Open(path) = ev;
+                    this.open_in_tab(path.clone(), cx);
+                }));
+                self.search = Some(p.clone());
+                p
+            }
+        };
+        panel.update(cx, |p, _| {
+            p.set_dir(Some(&dir));
+            p.want_focus();
+        });
+        self.search_open = true;
+    }
+
     /// What a press on the home page asks for.
     fn home_act(&mut self, act: ui::homepage::Act, cx: &mut Context<Self>) {
         use ui::homepage::Act;
@@ -432,6 +466,7 @@ impl Office {
                 }
             }
             Act::ToggleFiles => self.files_open = !self.files_open,
+            Act::ToggleSearch => self.toggle_search(cx),
             Act::FolderUp => {
                 if let Some(up) = self.folder.as_deref().and_then(|d| d.parent()).map(|d| d.to_path_buf()) {
                     self.choose_folder(up);
@@ -840,6 +875,10 @@ impl Office {
                     self.home_act(ui::homepage::Act::ToggleFiles, cx);
                     return "{\"ok\":true}".into();
                 }
+                if o.str("cmd").as_deref() == Some("press") && o.str("id").as_deref() == Some("ls-find") {
+                    self.home_act(ui::homepage::Act::ToggleSearch, cx);
+                    return "{\"ok\":true}".into();
+                }
             }
         }
         // **`open` はタブとして開きます**(段2)。名前で行き先の画面が
@@ -1077,12 +1116,24 @@ impl Render for Office {
             // 編集画面は埋め込みのとき自分では組まないので、ここで組まないと
             // 何も出ません
             .child(if self.home {
+                // The panel searches the folder the home page lists, and takes its colours
+                let search = match (&self.search, self.search_open, self.folder.as_deref()) {
+                    (Some(p), true, Some(dir)) => {
+                        p.update(cx, |p, _| {
+                            p.set_dir(Some(dir));
+                            p.set_look(chrome, times);
+                        });
+                        Some(p.clone().into())
+                    }
+                    _ => None,
+                };
                 let data = ui::homepage::Data {
                     recent: &self.recent,
                     folder: self.folder.as_deref(),
                     entries: &self.listing.0,
                     rest: self.listing.1,
                     files_open: self.files_open,
+                    search,
                 };
                 ui::homepage::page(&chrome, times, &data, cx, |this: &mut Office, act, cx| this.home_act(act, cx))
                     .into_any_element()
@@ -1502,10 +1553,57 @@ mod tests {
                     // Native dialogs: not pressed here
                     Act::OpenLocal | Act::OpenFolder => true,
                     Act::ToggleFiles => o.files_open,
+                    Act::ToggleSearch => o.search_open,
                 };
                 assert!(opened, "{act:?} did not do what it says (tabs {}, home {})", o.tabs.len(), o.home);
             });
         }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The search button of the home page: with a folder chosen it opens the search panel,
+    /// the panel finds a word inside a file of the folder, and Load opens the hit as a tab.
+    /// With no folder chosen the button does nothing.
+    #[gpui::test]
+    fn the_home_page_search_finds_a_word_in_the_folder_and_opens_the_hit(cx: &mut gpui::TestAppContext) {
+        use ui::homepage::Act;
+        let d = std::env::temp_dir().join(format!("jo-homefind-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("甲.md"), "# 甲\n\n関係のない本文\n").unwrap();
+        std::fs::write(d.join("乙.md"), "# 乙\n\n注文書の控えです\n").unwrap();
+        // No folder: nothing opens
+        let none = cx.update(|cx| cx.new(|cx| Office::new(Start::Empty, cx)));
+        none.update(cx, |o, cx| o.home_act(Act::ToggleSearch, cx));
+        none.read_with(cx, |o, _| assert!(!o.search_open && o.search.is_none()));
+        // A folder: the panel opens, searches that folder and shows the hit
+        let office = cx.update(|cx| {
+            cx.new(|cx| {
+                let mut o = Office::new(Start::Empty, cx);
+                o.folder = Some(d.clone());
+                o
+            })
+        });
+        office.update(cx, |o, cx| o.home_act(Act::ToggleSearch, cx));
+        let panel = office.read_with(cx, |o, _| {
+            assert!(o.search_open);
+            o.search.clone().expect("the panel is made")
+        });
+        panel.update(cx, |p, _| {
+            p.term = kumihan::Editor::new("注文書");
+            p.search();
+            assert_eq!(p.hits.len(), 1, "{}", p.status);
+            assert!(p.hits[0].path.ends_with("乙.md"));
+            p.choose(0, 0);
+            assert!(p.peek.contains("注文書"), "{}", p.peek);
+        });
+        // Load asks the app to open the file, and it opens as a tab
+        panel.update(cx, |p, cx| p.load(cx));
+        cx.run_until_parked();
+        office.read_with(cx, |o, _| assert!(o.tabs.len() == 1 && !o.home, "the hit did not open"));
+        // The button again closes the panel (and keeps the hits)
+        office.update(cx, |o, cx| o.go_home(cx));
+        office.update(cx, |o, cx| o.home_act(Act::ToggleSearch, cx));
+        office.read_with(cx, |o, _| assert!(!o.search_open));
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -1580,6 +1678,8 @@ mod tests {
                 home: false,
                 folder: None,
                 files_open: false,
+                search: None,
+                search_open: false,
                 recent: Vec::new(),
                 listing: (Vec::new(), 0),
                 move_focus: false,
@@ -1623,6 +1723,8 @@ mod tests {
                 home: false,
                 folder: None,
                 files_open: false,
+                search: None,
+                search_open: false,
                 recent: Vec::new(),
                 listing: (Vec::new(), 0),
                 move_focus: false,
