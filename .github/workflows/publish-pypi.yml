@@ -203,8 +203,14 @@ jobs:
           # 2026-09-02 に数式の組版(typst)がエンジンに入り、Linux の
           # .so が 78MB になりました。mac の universal2 はその倍近くになる
           # ので、上限を 170MB に上げます
+          # v0.14.0 (2026-12-18): polars' lazy engine came in for df and large
+          # tables, and macOS is now built with thin LTO (see the env above),
+          # so the macOS universal2 wheel has its own, higher limit
+          import sys
+          limit = 260_000_000 if sys.platform == "darwin" else 170_000_000
           size = sum(f.stat().st_size for f in ne.rglob("*") if f.is_file())
-          assert size < 170_000_000, f"荷物が大きすぎます({size/1e6:.0f}MB)"
+          print(f"荷物 {size/1e6:.1f}MB(上限 {limit/1e6:.0f}MB)")
+          assert size < limit, f"荷物が大きすぎます({size/1e6:.0f}MB)"
           print(f"荷物 {size/1e6:.1f}MB")
           PYEOF
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
