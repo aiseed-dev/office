@@ -12596,7 +12596,15 @@
   "kind": "msg"
  },
  {
+  "key": "home_new_docx",
+  "kind": "msg"
+ },
+ {
   "key": "home_new_sheet",
+  "kind": "msg"
+ },
+ {
+  "key": "home_new_xlsx",
   "kind": "msg"
  },
  {

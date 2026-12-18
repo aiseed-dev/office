@@ -2071,14 +2071,23 @@ impl Writer {
     /// 名前を付けて保存(いつでもダイアログ。別のスレッド — rfd は同期)
     pub(crate) fn save_as(&mut self, cx: &mut Context<Self>) {
         let proposal = self.save_proposal();
+        let docx_first = self.is_new_docx();
         let ask = cx.background_executor().spawn(async move {
             let mut d = rfd::FileDialog::new();
             if let Some((dir, name)) = proposal {
                 d = d.set_directory(dir).set_file_name(&name);
+            } else if docx_first {
+                d = d.set_file_name(format!("{}.docx", ui::t!("untitled_document")));
             }
-            d.add_filter(ui::t!("officework_document"), &["adoc"])
-                .add_filter(ui::t!("word_document"), &["docx"])
-                .add_filter(ui::t!("odt_document"), &["odt"])
+            // A new Word document proposes .docx: its filter comes first
+            if docx_first {
+                d = d.add_filter(ui::t!("word_document"), &["docx"])
+                    .add_filter(ui::t!("officework_document"), &["adoc"]);
+            } else {
+                d = d.add_filter(ui::t!("officework_document"), &["adoc"])
+                    .add_filter(ui::t!("word_document"), &["docx"]);
+            }
+            d.add_filter(ui::t!("odt_document"), &["odt"])
                 // The template types, labelled as Euro-Office labels them in its Save as list
                 .add_filter("DOTX", &["dotx"])
                 .add_filter("OTT", &["ott"])
@@ -5000,6 +5009,20 @@ impl Writer {
         Some((src.parent()?.to_path_buf(), format!("{stem}.docx")))
     }
 
+    /// A document that has no file yet and is handled as a docx (made by the Word document tile
+    /// of the home page): Save proposes `.docx`
+    pub(crate) fn is_new_docx(&self) -> bool {
+        self.path.is_none() && !self.native && self.code.is_none() && !self.odt_source
+    }
+
+    /// Makes this untitled document a compatible (docx) one, as the Word document tile of the
+    /// home page does: the same editor, not native, so the first Save proposes `.docx`
+    pub fn make_docx(&mut self) {
+        self.native = false;
+        self.tmpl = kumihan::theme::default_theme();
+        self.dirty = false;
+    }
+
     /// The tail of opening a docx or a .doc: put the document read on screen. `legacy` is a
     /// .doc, which keeps no path and no lock
     fn open_read(&mut self, p: PathBuf, read: Result<(kumihan::Document, ooxml::Report), String>, legacy: bool) {
@@ -5087,14 +5110,23 @@ impl Writer {
             .into();
         }
         let proposal = self.save_proposal();
+        let docx_first = self.is_new_docx();
         let ask = cx.background_executor().spawn(async move {
             let mut d = rfd::FileDialog::new();
             if let Some((dir, name)) = proposal {
                 d = d.set_directory(dir).set_file_name(&name);
+            } else if docx_first {
+                d = d.set_file_name(format!("{}.docx", ui::t!("untitled_document")));
             }
-            d.add_filter(ui::t!("officework_document"), &["adoc"])
-                .add_filter(ui::t!("word_document"), &["docx"])
-                .add_filter(ui::t!("odt_document"), &["odt"])
+            // A new Word document proposes .docx: its filter comes first
+            if docx_first {
+                d = d.add_filter(ui::t!("word_document"), &["docx"])
+                    .add_filter(ui::t!("officework_document"), &["adoc"]);
+            } else {
+                d = d.add_filter(ui::t!("officework_document"), &["adoc"])
+                    .add_filter(ui::t!("word_document"), &["docx"]);
+            }
+            d.add_filter(ui::t!("odt_document"), &["odt"])
                 // The template types, labelled as Euro-Office labels them in its Save as list
                 .add_filter("DOTX", &["dotx"])
                 .add_filter("OTT", &["ott"])

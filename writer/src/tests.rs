@@ -2826,6 +2826,19 @@ mod marker_tests {
         });
     }
 
+    /// The Word document tile of the home page: an untitled document in the compatible mode,
+    /// whose Save proposes a .docx
+    #[gpui::test]
+    fn a_new_word_document_is_a_docx_document(cx: &mut gpui::TestAppContext) {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _| {
+            assert!(this.native && !this.is_new_docx(), "a new document is adoc");
+            this.make_docx();
+            assert!(!this.native && this.is_new_docx());
+            assert!(this.path.is_none() && !this.dirty);
+        });
+    }
+
     /// 互換(docx)では今までどおり直に掛かる — 封じるのはネイティブだけ
     #[gpui::test]
     fn direct_formatting_still_works_in_a_compatibility_document(cx: &mut gpui::TestAppContext) {

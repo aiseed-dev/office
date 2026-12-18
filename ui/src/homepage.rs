@@ -20,8 +20,14 @@ use std::path::{Path, PathBuf};
 /// What a press on the page asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Act {
+    /// A native (adoc) document
     NewDoc,
+    /// A workbook that saves as `.sheet.adoc`
     NewSheet,
+    /// A Word document: the compatible mode, Save proposes `.docx`
+    NewDocx,
+    /// An Excel workbook: Save proposes `.xlsx`
+    NewXlsx,
     /// The file dialog
     OpenLocal,
     /// The folder dialog
@@ -116,7 +122,7 @@ fn svg_icon(name: &str, size: f32, color: gpui::Rgba) -> gpui::Svg {
 }
 
 /// One tile that creates a document: the page picture with its badge, and the label.
-fn tile(c: &Chrome, s: f32, id: &'static str, sheet: bool, label: SharedString) -> Stateful<Div> {
+fn tile(c: &Chrome, s: f32, id: &'static str, sheet: bool, badge_text: &'static str, label: SharedString) -> Stateful<Div> {
     let (hover, pane) = (c.pressed, c.hover);
     let badge = gpui::rgb(if sheet { BADGE_SHEET } else { BADGE_DOC });
     let line = gpui::rgb(if sheet { 0xc9e3bd } else { 0xb9d3e6 });
@@ -171,7 +177,7 @@ fn tile(c: &Chrome, s: f32, id: &'static str, sheet: bool, label: SharedString) 
                 .text_size(px(s * 15.0))
                 .font_weight(gpui::FontWeight::BOLD)
                 .text_color(gpui::rgb(0xffffff))
-                .child(if sheet { "XLSX" } else { "DOCX" }),
+                .child(badge_text),
         )
         .child(label)
 }
@@ -241,9 +247,12 @@ pub fn page<V: 'static>(
     let tiles = div()
         .flex()
         .flex_row()
+        .flex_wrap()
         .gap(px(s * 32.0))
-        .child(pressed(tile(c, s, "home-new-doc", false, crate::t!("home_new_doc").into()), Act::NewDoc, cx, &on))
-        .child(pressed(tile(c, s, "home-new-sheet", true, crate::t!("home_new_sheet").into()), Act::NewSheet, cx, &on));
+        .child(pressed(tile(c, s, "home-new-doc", false, "ADOC", crate::t!("home_new_doc").into()), Act::NewDoc, cx, &on))
+        .child(pressed(tile(c, s, "home-new-docx", false, "DOCX", crate::t!("home_new_docx").into()), Act::NewDocx, cx, &on))
+        .child(pressed(tile(c, s, "home-new-sheet", true, "ADOC", crate::t!("home_new_sheet").into()), Act::NewSheet, cx, &on))
+        .child(pressed(tile(c, s, "home-new-xlsx", true, "XLSX", crate::t!("home_new_xlsx").into()), Act::NewXlsx, cx, &on));
 
     let mut main = div()
         .id("home-main")

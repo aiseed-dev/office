@@ -438,6 +438,7 @@ impl Calc {
             pw_first: None,
             salvaged: false,
             save_hint: None,
+            want_xlsx: false,
             shown_src: None,
             chart_dest: None,
             repair_pend: None,

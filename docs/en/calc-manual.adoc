@@ -27,7 +27,8 @@ Three promises:
 ----
 
 When it starts, the Home page is shown. "Document" and "Spreadsheet" open a new document or
-spreadsheet in a new tab. The recent files and the files of the remembered folder open from the
+spreadsheet in a new tab, in the aiseed office format (`.adoc` and `.sheet.adoc`). "Word document" and
+"Excel workbook" open a new one that is saved as `.docx` and `.xlsx`. The recent files and the files of the remembered folder open from the
 page too. "Open folder" chooses a folder, and the next start shows that folder. When no folder is
 remembered, the app asks for one when it starts. When you start it
 with a file name, that file opens in a tab. Closing the last tab brings back the Home page. The

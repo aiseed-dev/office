@@ -101,7 +101,7 @@ Euro-Office also has a presentation editor, a PDF editor and a drawing editor. T
 |Not available.
 
 |Start page: templates, cloud, settings, about, presentation and PDF entries and the drop area
-|The Home page has the Document and Spreadsheet buttons, the recent files and the remembered folder.
+|The Home page has the Document, Word document, Spreadsheet and Excel workbook buttons, the recent files and the remembered folder.
 
 |Presentation, PDF and drawing editors
 |Not available.

@@ -8672,6 +8672,17 @@ mod adoc_open_and_save {
     }
 
     /// 載らない物は**黙って落とさず**、帳簿に出す
+    /// The Excel workbook tile of the home page: an untitled workbook whose Save proposes .xlsx
+    #[gpui::test]
+    fn a_new_excel_workbook_proposes_xlsx(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _| {
+            assert!(!this.is_new_xlsx(), "a new workbook is adoc");
+            this.make_xlsx();
+            assert!(this.is_new_xlsx() && this.path.is_none());
+        });
+    }
+
     #[gpui::test]
     fn what_does_not_fit_is_logged(cx: &mut gpui::TestAppContext) {
         let dir = std::env::temp_dir().join(format!("jo-adoc2-{}", std::process::id()));

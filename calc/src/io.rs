@@ -65,6 +65,18 @@ impl Calc {
         self.shown_src = None;
     }
 
+    /// Whether the workbook has no file yet and came from the Excel workbook tile of the home
+    /// page: Save proposes `.xlsx`
+    pub(crate) fn is_new_xlsx(&self) -> bool {
+        self.path.is_none() && self.want_xlsx
+    }
+
+    /// Makes this workbook one whose first Save proposes `.xlsx` (the Excel workbook tile of the
+    /// home page). The workbook itself is the same
+    pub fn make_xlsx(&mut self) {
+        self.want_xlsx = true;
+    }
+
     /// The name Save and Save As propose for a workbook read from an .xls: the same name
     /// with `.xlsx`, in the folder of the .xls
     pub(crate) fn save_proposal(&self) -> Option<(PathBuf, String)> {
@@ -1065,16 +1077,26 @@ impl Calc {
     /// 名前を付けて保存(いつでもダイアログ。別のスレッド — rfd は同期)
     pub(crate) fn save_as(&mut self, cx: &mut Context<Self>) {
         let proposal = self.save_proposal();
+        let xlsx_first = self.is_new_xlsx();
         let ask = cx.background_executor().spawn(async move {
             let mut d = rfd::FileDialog::new();
             if let Some((dir, name)) = proposal {
                 d = d.set_directory(dir).set_file_name(&name);
+            } else if xlsx_first {
+                d = d.set_file_name(format!("{}.xlsx", ui::t!("untitled_workbook")));
             }
-            d
+            // A new Excel workbook proposes .xlsx: its filter comes first
+            if xlsx_first {
+                d = d.add_filter("Excelブック", &["xlsx"]);
+            }
+            d = d
                 // **ブックの正本(AsciiDoc)を先頭に。** 窓が既定で選ぶのが
                 // ここなので、並びがそのまま既定の形になる
-                .add_filter("officework のブック", &["adoc"])
-                .add_filter("Excelブック", &["xlsx"])
+                .add_filter("officework のブック", &["adoc"]);
+            if !xlsx_first {
+                d = d.add_filter("Excelブック", &["xlsx"]);
+            }
+            d
                 .add_filter("OpenDocument スプレッドシート", &["ods"])
                 // The template types, labelled as Euro-Office labels them in its Save as
                 // list. Their content is the same as the xlsx and the ods; opening one makes
@@ -1087,12 +1109,16 @@ impl Calc {
         cx.spawn(async move |this, cx| {
             let r = ask.await;
             let _ = this.update(cx, |this, cx| {
-                if let Some(p) = r {
+                if let Some(mut p) = r {
+                    // A name typed without an extension in a new Excel workbook is an .xlsx
+                    if xlsx_first && p.extension().is_none() {
+                        p.set_extension("xlsx");
+                    }
                     let typed_name = p.file_name().and_then(|s| s.to_str()).unwrap_or("").to_string();
                     // **拡張子を打たなかったら正本(`.sheet.adoc`)。**
                     // 前は `.xlsx` に落ちていて、名前の決め(2026-08-18)と
                     // 食い違っていた
-                    let as_text = p.extension().is_none()
+                    let as_text = (p.extension().is_none() && !xlsx_first)
                         || p.extension().is_some_and(|e| e.eq_ignore_ascii_case("adoc"));
                     if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("csv")) {
                         this.write_csv(&p);

@@ -403,6 +403,16 @@ impl Office {
                 let pane = Pane::Sheet(table_to_make(None, cx));
                 self.add_tab(pane, cx);
             }
+            Act::NewDocx => {
+                let d = doc_to_make(None, cx);
+                d.update(cx, |d, _| d.make_docx());
+                self.add_tab(Pane::Doc(d), cx);
+            }
+            Act::NewXlsx => {
+                let t = table_to_make(None, cx);
+                t.update(cx, |t, _| t.make_xlsx());
+                self.add_tab(Pane::Sheet(t), cx);
+            }
             Act::OpenLocal => self.window_to_open(cx),
             Act::OpenFolder => self.ask_folder(cx),
             Act::Recent(i) => {
@@ -1472,7 +1482,7 @@ mod tests {
         let office = fresh(cx);
         let entries = office.read_with(cx, |o, _| o.listing.0.len());
         assert!(entries >= 3, "the folder listing has {entries} entries");
-        let mut acts = vec![Act::NewDoc, Act::NewSheet, Act::Recent(0), Act::FolderUp];
+        let mut acts = vec![Act::NewDoc, Act::NewSheet, Act::NewDocx, Act::NewXlsx, Act::Recent(0), Act::FolderUp];
         acts.extend((0..entries).map(Act::Entry));
         for act in acts {
             let office = fresh(cx);
@@ -1481,8 +1491,8 @@ mod tests {
             office.update(cx, |o, cx| o.home_act(act, cx));
             office.read_with(cx, |o, _| {
                 let opened = match act {
-                    Act::NewDoc => o.tabs.len() == 1 && matches!(o.tabs[0], Pane::Doc(_)),
-                    Act::NewSheet => o.tabs.len() == 1 && matches!(o.tabs[0], Pane::Sheet(_)),
+                    Act::NewDoc | Act::NewDocx => o.tabs.len() == 1 && matches!(o.tabs[0], Pane::Doc(_)),
+                    Act::NewSheet | Act::NewXlsx => o.tabs.len() == 1 && matches!(o.tabs[0], Pane::Sheet(_)),
                     Act::Recent(_) => o.tabs.len() == 1 && !o.home,
                     Act::Entry(_) if folder_entry => {
                         o.tabs.is_empty() && o.home && o.folder.as_deref() == Some(sub.as_path())

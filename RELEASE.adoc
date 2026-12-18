@@ -1,3 +1,18 @@
+= The next aiseed office (not released yet)
+
+日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
+
+These changes for the app are in the source and come with the next release:
+
+* The Home page has four tiles to create a new file: Document (ADOC),
+  Word document (DOCX), Spreadsheet (ADOC) and Excel workbook (XLSX). The
+  badges said DOCX and XLSX on the first two before, though they made `.adoc`
+  files. The Word document and the Excel workbook start in the compatible
+  mode, and the first Save proposes `.docx` or `.xlsx`.
+* The recent files are stored and shown by their real path, with no `..` and
+  no symbolic link in it. The entries of the older versions are cleaned when
+  they are read.
+
 = officework 0.14.0
 
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
