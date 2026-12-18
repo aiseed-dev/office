@@ -3329,18 +3329,17 @@ impl Writer {
     /// at `doc_path` sees: its own folder first, then (for an untitled document made from a
     /// template) the folder of the template, then the shared folder.
     pub(crate) fn find_format(&self, name: Option<&str>, doc_path: &std::path::Path) -> Option<PathBuf> {
-        let config = ui::settings::dir();
-        let dir = doc_path.parent();
-        // An untitled document made from a template may find its format beside that template
-        // too: the folder the template is in (`書式/` of it), after the working folder
-        let beside_template = || {
-            let d = self.shown_src.as_deref().filter(|_| self.path.is_none())?.parent()?;
-            typeset::theme::find_in_folder(d, name, None)
-        };
-        dir
-            .and_then(|d| typeset::theme::find_in_folder(d, name, None))
-            .or_else(beside_template)
-            .or_else(|| name.and_then(|n| typeset::theme::find_shared(&config, n, None)))
+        let dirs = self.format_dirs(doc_path);
+        typeset::theme::find_format(&dirs_ref(&dirs), name, None, &ui::settings::dir())
+    }
+
+    /// The folders a document looks for its format in: its own folder, and (for an untitled
+    /// document made from a template) the folder of the template (`書式/` of it)
+    fn format_dirs(&self, doc_path: &std::path::Path) -> Vec<PathBuf> {
+        let mut v: Vec<PathBuf> = doc_path.parent().map(|d| d.to_path_buf()).into_iter().collect();
+        let beside = self.shown_src.as_deref().filter(|_| self.path.is_none()).and_then(|p| p.parent());
+        v.extend(beside.map(|d| d.to_path_buf()));
+        v
     }
 
     /// Finds and reads the format of a document. Returns (the format, where it was read from,
@@ -3366,28 +3365,22 @@ impl Writer {
         doc_path: &std::path::Path,
     ) -> (typeset::theme::Theme, Option<PathBuf>, String) {
         let dir = doc_path.parent();
-        let found = self.find_format(name, doc_path);
-        if let Some(at) = found {
-            if let Ok(src) = std::fs::read_to_string(&at) {
-                return match typeset::theme::parse(&src) {
-                    Ok(th) => (
-                        typeset::theme::merge(th.for_current_language(), Self::user_theme()),
-                        Some(at.clone()),
-                        at.display().to_string(),
-                    ),
-                    // **A broken format does not fall back to the default silently**: without
-                    // saying what is wrong there is no clue for fixing it
-                    Err(e) => {
-                        let (th, std_name) = Self::std_template();
-                        (
-                            th,
-                            None,
-                            ui::tf!("not_read_used", at.display().to_string(), std_name, e)
-                                .to_string(),
-                        )
-                    }
-                };
+        let dirs = self.format_dirs(doc_path);
+        match typeset::theme::lookup(&dirs_ref(&dirs), name, None, &ui::settings::dir()) {
+            typeset::theme::Lookup::Found { theme, at } => {
+                return (*theme, Some(at.clone()), at.display().to_string());
             }
+            // **A broken format does not fall back to the default silently**: without
+            // saying what is wrong there is no clue for fixing it
+            typeset::theme::Lookup::Broken { at, error } => {
+                let (th, std_name) = Self::std_template();
+                return (
+                    th,
+                    None,
+                    ui::tf!("not_read_used", at.display().to_string(), std_name, error).to_string(),
+                );
+            }
+            typeset::theme::Lookup::Missing => {}
         }
         let (th, std_name) = Self::std_template();
         match name {
@@ -3549,23 +3542,12 @@ impl Writer {
         };
         // The purpose variant of the format the document names (`書式/名前-印刷.toml`; for a
         // document without a name `書式/標準-印刷.toml`, or the old `テンプレート-印刷.toml`),
-        // in the folder, then in the shared folder
-        let name = self.doc.format_name();
-        let Some(at) = typeset::theme::find_in_folder(&dir, name, Some(purpose_of)).or_else(|| {
-            name.and_then(|n| typeset::theme::find_shared(&ui::settings::dir(), n, Some(purpose_of)))
-        }) else {
-            return now();
-        };
-        let Ok(src) = std::fs::read_to_string(&at) else { return now() };
-        match typeset::theme::parse(&src) {
-            // **The standard of this machine is laid under it.** What the format does not say
-            // is filled in by the format the person always uses
-            Ok(th) => (
-                typeset::theme::merge(th.for_current_language(), Self::user_theme()),
-                Some(at.display().to_string()),
-            ),
+        // in the folder, then in the shared folder. The standard of this machine is laid under
+        // it, not the format itself
+        match typeset::theme::lookup(&[dir.as_path()], self.doc.format_name(), Some(purpose_of), &ui::settings::dir()) {
+            typeset::theme::Lookup::Found { theme, at } => (*theme, Some(at.display().to_string())),
             // **A broken one does not fall back silently.** The caller says which was used
-            Err(_) => now(),
+            _ => now(),
         }
     }
 
@@ -5592,4 +5574,9 @@ pub(crate) fn hf_label_text(footer: bool, first: bool, even: Option<bool>, secti
 pub(crate) fn parse_margins(t: &str) -> Option<[f32; 4]> {
     let v: Vec<f32> = t.split(',').filter_map(|p| p.trim().parse().ok()).collect();
     <[f32; 4]>::try_from(v).ok().filter(|m| m.iter().all(|x| x.is_finite() && *x >= 0.0))
+}
+
+/// Borrows a list of folders as the slices the engine's lookup takes
+fn dirs_ref(v: &[PathBuf]) -> Vec<&std::path::Path> {
+    v.iter().map(|p| p.as_path()).collect()
 }

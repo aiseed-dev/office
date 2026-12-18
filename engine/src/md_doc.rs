@@ -39,6 +39,10 @@ pub fn read(src: &str) -> Document {
                     if k == "title" {
                         r.doc.props.title = unquote(&v);
                     }
+                    // The name of the format, as `:書式:` is in AsciiDoc (the old keys too)
+                    if crate::adoc::is_format_key(&k) && !unquote(&v).is_empty() {
+                        r.doc.template = Some(unquote(&v));
+                    }
                     r.doc.attrs.push((k, v));
                 }
                 FrontEntry::Opaque(raw) => r.doc.attrs.push((OPAQUE.to_string(), raw)),
@@ -49,6 +53,57 @@ pub fn read(src: &str) -> Document {
     r.blocks(&parsed.blocks, 0, &mut out);
     r.doc.blocks = out;
     r.doc
+}
+
+/// **Sets or clears the name of the format** in the front matter (`書式: 通知文`).
+///
+/// - `Some(name)`: the line `書式: name` replaces the line that names the format (any of the
+///   keys `書式`, `template`, `テンプレート`) or is added at the end of the front matter; a
+///   document without front matter gets one.
+/// - `None`: the line is removed, and the whole front matter when nothing else is left in it.
+///   Front matter is never added for no name (a file without a name uses the standard format of
+///   its folder).
+///
+/// The other entries stay as they are.
+pub fn set_format(doc: &mut Document, name: Option<&str>) {
+    let is_name = |k: &str| crate::adoc::is_format_key(k);
+    match name {
+        Some(n) => {
+            let value = quote_value(n);
+            if !doc.attrs.iter().any(|(k, _)| k == FRONT) {
+                doc.attrs.insert(0, (FRONT.to_string(), String::new()));
+            }
+            let mut placed = false;
+            let mut kept: Vec<(String, String)> = Vec::new();
+            for (k, v) in std::mem::take(&mut doc.attrs) {
+                if is_name(&k) {
+                    if !placed {
+                        placed = true;
+                        kept.push(("書式".to_string(), value.clone()));
+                    }
+                } else {
+                    kept.push((k, v));
+                }
+            }
+            if !placed {
+                kept.push(("書式".to_string(), value));
+            }
+            doc.attrs = kept;
+            doc.template = Some(n.to_string());
+        }
+        None => {
+            doc.attrs.retain(|(k, _)| !is_name(k));
+            doc.template = None;
+            // Nothing left but the marker (and blank lines of the block): no front matter
+            let empty = doc
+                .attrs
+                .iter()
+                .all(|(k, v)| k == FRONT || (k == OPAQUE && v.trim().is_empty()));
+            if empty && doc.props.title.is_empty() {
+                doc.attrs.clear();
+            }
+        }
+    }
 }
 
 /// The key of the attribute that marks a document read from a file with front matter

@@ -1053,6 +1053,21 @@ fn build(doc: &Document) -> (String, Ctx) {
     (o, ctx)
 }
 
+/// The language of the document for `<html lang>`: the `:lang:` attribute of the head (or `lang:`
+/// in Markdown front matter), else the default language of a docx, and `ja` only when the
+/// document says none.
+fn language_tag(doc: &Document) -> String {
+    let attr = doc
+        .attrs
+        .iter()
+        .find(|(k, _)| k == "lang" || k == "language")
+        .map(|(_, v)| v.trim().trim_matches(['"', '\'']).to_string());
+    attr.filter(|v| !v.is_empty())
+        .or_else(|| doc.lang_default.val.clone())
+        .or_else(|| doc.lang_default.east_asia.clone())
+        .unwrap_or_else(|| "ja".to_string())
+}
+
 /// 文書とテンプレート → 1枚の HTML(CSS は `<style>` に入れます)。
 ///
 /// テンプレートに `[送り先]` があり、文書に記入欄があれば、本文ごと
@@ -1066,9 +1081,10 @@ pub fn page(doc: &Document, th: &Theme) -> Page {
     };
     let (inner, ctx) = build(doc);
     let html = format!(
-        "<!DOCTYPE html>\n<html lang=\"ja\">\n<head>\n<meta charset=\"utf-8\">\n\
+        "<!DOCTYPE html>\n<html lang=\"{}\">\n<head>\n<meta charset=\"utf-8\">\n\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
          <title>{}</title>\n<style>\n{css}</style>\n</head>\n<body>\n{}</body>\n</html>\n",
+        esc(&language_tag(doc)),
         esc(&title),
         wrap_form(inner, doc, th)
     );

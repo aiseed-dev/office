@@ -64,6 +64,8 @@ pub mod md;
 mod md_doc;
 #[cfg(test)]
 mod md_tests;
+#[cfg(test)]
+mod format_tests;
 /// Pours data into a template (the heart of forms)
 pub mod fill;
 /// 数式を組む(LaTeX → PNG)。typst + mitex

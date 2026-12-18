@@ -49,6 +49,39 @@ pub fn is_format_key(k: &str) -> bool {
     k == "書式" || k == "template" || k == "テンプレート"
 }
 
+/// **Sets or clears the name of the format** in the head of the text (`:書式: 通知文`).
+///
+/// `Some(name)` replaces the line that names the format (under any of its keys, which is
+/// written `:書式:` from then on) or puts the line first in the head's attributes. `None`
+/// removes the line, so the document uses the standard format of its folder.
+pub fn set_format(doc: &mut crate::Document, name: Option<&str>) {
+    match name {
+        Some(n) => {
+            let mut placed = false;
+            let mut kept: Vec<(String, String)> = Vec::new();
+            for (k, v) in std::mem::take(&mut doc.attrs) {
+                if is_format_key(&k) {
+                    if !placed {
+                        placed = true;
+                        kept.push(("書式".to_string(), n.to_string()));
+                    }
+                } else {
+                    kept.push((k, v));
+                }
+            }
+            if !placed {
+                kept.insert(0, ("書式".to_string(), n.to_string()));
+            }
+            doc.attrs = kept;
+            doc.template = Some(n.to_string());
+        }
+        None => {
+            doc.attrs.retain(|(k, _)| !is_format_key(k));
+            doc.template = None;
+        }
+    }
+}
+
 /// 模型 → AsciiDoc(正規形)。**意味だけを書く** — 見た目の欄
 /// (size_pt・font・色…)は見ない。ネイティブ文書では常に空のはずで、
 /// docx をそのまま通すと、本文に直に付いた書式は落ちる(書式を別ファイルへ

@@ -995,6 +995,268 @@ pub fn put_copy_as(
     Ok(made)
 }
 
+/// The settings folder of this machine (`~/.config/aiseed-office`), where the shared formats
+/// (`書式/`) and the standard of this machine live. One definition for the app and Python.
+pub fn config_dir() -> std::path::PathBuf {
+    book::lang::settings_path()
+        .parent()
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("."))
+}
+
+/// What the search for the format file of a document found
+#[derive(Debug, Clone)]
+pub enum Lookup {
+    /// The file was found and read. The theme has the standard of this machine laid under it
+    /// (what the format does not say is filled in by the format the person always uses).
+    Found { theme: Box<Theme>, at: std::path::PathBuf },
+    /// The file was found but could not be read or parsed. It does not fall back silently:
+    /// the caller says what is wrong
+    Broken { at: std::path::PathBuf, error: String },
+    /// No file
+    Missing,
+}
+
+/// The format file a document sees, for the name it gives (`None`: no name) and the purpose
+/// (`None`, `"web"`, `"印刷"`, `"docx"`).
+///
+/// **A document sees only the formats of its own folder.** The search goes through `dirs` in
+/// order (the folder of the document; for a new document made from a template, the folder of
+/// the template too), and only then the shared folder (`<config>/書式/`, then the old
+/// `<config>/templates/`), which is searched for a name only.
+pub fn find_format(
+    dirs: &[&std::path::Path],
+    name: Option<&str>,
+    purpose: Option<&str>,
+    config_dir: &std::path::Path,
+) -> Option<std::path::PathBuf> {
+    dirs.iter()
+        .find_map(|d| find_in_folder(d, name, purpose))
+        .or_else(|| name.and_then(|n| find_shared(config_dir, n, purpose)))
+}
+
+/// Finds the format file (see [`find_format`]) and reads it
+pub fn lookup(
+    dirs: &[&std::path::Path],
+    name: Option<&str>,
+    purpose: Option<&str>,
+    config_dir: &std::path::Path,
+) -> Lookup {
+    let Some(at) = find_format(dirs, name, purpose, config_dir) else { return Lookup::Missing };
+    let src = match std::fs::read_to_string(&at) {
+        Ok(s) => s,
+        // A file that cannot be read is treated as not found, as the app always did
+        Err(_) => return Lookup::Missing,
+    };
+    match parse(&src) {
+        Ok(th) => Lookup::Found { theme: Box::new(merge(th.for_current_language(), user_theme(config_dir))), at },
+        Err(error) => Lookup::Broken { at, error },
+    }
+}
+
+/// **The one lookup of the format of a document** (the app and `officework.doc` both call it).
+///
+/// `folder` is the folder of the document, `name` the name in its head (`:書式:`), `purpose`
+/// `None` for the format itself or `"web"`, `"印刷"`, `"docx"` for the variant used when the
+/// document is written to that kind of file. Returns the theme and the file it was read from.
+///
+/// - Without a purpose: the format `書式/<name>.toml` of the folder (`書式/標準.toml` without a
+///   name), then the shared one. When none is found, or it is broken, the standard of this
+///   machine and then the built-in default; the file is `None`.
+/// - With a purpose: the variant (`書式/<name>-<purpose>.toml`), found the same way. **A variant
+///   does not lie over its base format**: it is laid over the standard of this machine only, so
+///   it says the whole look by itself. When there is no variant (or it is broken), the result is
+///   what the format itself gives and the file is `None`.
+pub fn resolve(
+    folder: Option<&std::path::Path>,
+    name: Option<&str>,
+    purpose: Option<&str>,
+) -> (Theme, Option<std::path::PathBuf>) {
+    resolve_in(&folder.into_iter().collect::<Vec<_>>(), name, purpose, &config_dir())
+}
+
+/// [`resolve`] with the folders to search and the settings folder given
+pub fn resolve_in(
+    dirs: &[&std::path::Path],
+    name: Option<&str>,
+    purpose: Option<&str>,
+    config_dir: &std::path::Path,
+) -> (Theme, Option<std::path::PathBuf>) {
+    if purpose.is_some() {
+        if let Lookup::Found { theme, at } = lookup(dirs, name, purpose, config_dir) {
+            return (*theme, Some(at));
+        }
+        let (th, _) = resolve_in(dirs, name, None, config_dir);
+        return (th, None);
+    }
+    match lookup(dirs, name, None, config_dir) {
+        Lookup::Found { theme, at } => (*theme, Some(at)),
+        _ => (user_theme(config_dir), None),
+    }
+}
+
+/// The purposes of the variants of a format that are written beside it
+const VARIANTS: [&str; 3] = ["web", "印刷", "docx"];
+
+/// The base name of a format file (`通知文` for `通知文.toml`), or `None` for a variant
+/// (`通知文-web.toml`, `-印刷`, `-docx`) and for a file that is not a format
+fn base_name(file: &std::path::Path) -> Option<String> {
+    if file.extension().and_then(|e| e.to_str()) != Some("toml") {
+        return None;
+    }
+    let stem = file.file_stem()?.to_str()?;
+    if stem.starts_with('.') || VARIANTS.iter().any(|v| stem.ends_with(&format!("-{v}"))) {
+        return None;
+    }
+    Some(stem.to_string())
+}
+
+fn names_in(dir: &std::path::Path) -> Vec<String> {
+    let mut v: Vec<String> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.path().is_file())
+        .filter_map(|e| base_name(&e.path()))
+        .collect();
+    v.sort_by_key(|n| n.to_lowercase());
+    v
+}
+
+/// The names of the formats of a folder (`<folder>/書式/*.toml`), without the variants.
+/// `標準` comes first **always**: a document without a name uses it, and the folder
+/// that has no such file uses the standard of this machine.
+pub fn folder_format_names(folder: &std::path::Path) -> Vec<String> {
+    let mut v = names_in(&folder.join(FORMAT_DIR));
+    v.retain(|n| n != STANDARD);
+    v.insert(0, STANDARD.to_string());
+    v
+}
+
+/// The names of the shared formats (`<config>/書式/`, and the old `<config>/templates/`),
+/// without the variants. `標準` is first when the machine has a standard file.
+pub fn shared_format_names() -> Vec<String> {
+    shared_format_names_in(&config_dir())
+}
+
+/// [`shared_format_names`] with the settings folder given
+pub fn shared_format_names_in(config_dir: &std::path::Path) -> Vec<String> {
+    let mut v = names_in(&config_dir.join(FORMAT_DIR));
+    for n in names_in(&config_dir.join("templates")) {
+        if !v.contains(&n) {
+            v.push(n);
+        }
+    }
+    v.sort_by_key(|n| (n != STANDARD, n.to_lowercase()));
+    v
+}
+
+/// The purposes of the variants that exist for the format `name` in a folder, in the order
+/// `web`, `印刷`, `docx`
+pub fn format_variants(folder: &std::path::Path, name: &str) -> Vec<String> {
+    VARIANTS
+        .iter()
+        .filter(|p| find_in_folder(folder, Some(name), Some(p)).is_some())
+        .map(|p| p.to_string())
+        .collect()
+}
+
+/// Makes the variant of the format `name` for `purpose` (`"web"` or `"印刷"`) in
+/// `<folder>/書式/`. Returns the file written; an existing variant is an error and nothing is
+/// overwritten.
+///
+/// The base format (the folder's, else the shared one, else the standard of this machine) is
+/// copied as a file that says the whole look by itself (see [`complete`]), because a variant
+/// does not lie over its base. The web variant also says `[組み方] 横幅 = "可変"`: the width
+/// follows the window.
+pub fn make_variant(
+    folder: &std::path::Path,
+    name: &str,
+    purpose: &str,
+) -> Result<std::path::PathBuf, String> {
+    make_variant_in(folder, name, purpose, &config_dir())
+}
+
+/// [`make_variant`] with the settings folder given
+pub fn make_variant_in(
+    folder: &std::path::Path,
+    name: &str,
+    purpose: &str,
+    config_dir: &std::path::Path,
+) -> Result<std::path::PathBuf, String> {
+    let purpose = match purpose {
+        "web" => "web",
+        "印刷" | "print" => "印刷",
+        other => return Err(format!("unknown purpose of a format: {other} (web or 印刷)")),
+    };
+    check_name(name)?;
+    let at = format_file(folder, name, Some(purpose));
+    if at.exists() {
+        return Err(format!("{} exists already", at.display()));
+    }
+    let base = find_format(&[folder], Some(name), None, config_dir);
+    let top = match base {
+        Some(p) => {
+            let src = std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+            parse(&src).map_err(|e| format!("{}: {e}", p.display()))?
+        }
+        // `標準` with no file in the folder has the standard of this machine; another name
+        // that is not found has nothing to copy
+        None if name == STANDARD => Theme::default(),
+        None => return Err(format!("no format named {name}")),
+    };
+    let mut th = complete(top, config_dir);
+    if purpose == "web" {
+        th.setting.fluid = true;
+    }
+    std::fs::create_dir_all(folder.join(FORMAT_DIR)).map_err(|e| e.to_string())?;
+    std::fs::write(&at, write(&th)).map_err(|e| e.to_string())?;
+    Ok(at)
+}
+
+/// Copies the format `from` (the folder's, else the shared one) to `<folder>/書式/<to>.toml`
+/// with its variants. The copy says the whole look by itself. Returns the files written.
+/// A name that exists already is an error and nothing is overwritten.
+pub fn copy_format(folder: &std::path::Path, from: &str, to: &str) -> Result<Vec<std::path::PathBuf>, String> {
+    copy_format_in(folder, from, to, &config_dir())
+}
+
+/// [`copy_format`] with the settings folder given
+pub fn copy_format_in(
+    folder: &std::path::Path,
+    from: &str,
+    to: &str,
+    config_dir: &std::path::Path,
+) -> Result<Vec<std::path::PathBuf>, String> {
+    check_name(to)?;
+    if find_in_folder(folder, Some(to), None).is_some() || format_file(folder, to, None).exists() {
+        return Err(format!("a format named {to} exists already"));
+    }
+    match find_format(&[folder], Some(from), None, config_dir) {
+        Some(src) => put_copy_as(folder, to, &src, config_dir),
+        None if from == STANDARD => {
+            // The standard of this machine (or the built-in default) as a file of the folder
+            let at = format_file(folder, to, None);
+            std::fs::create_dir_all(folder.join(FORMAT_DIR)).map_err(|e| e.to_string())?;
+            std::fs::write(&at, write(&complete(Theme::default(), config_dir))).map_err(|e| e.to_string())?;
+            Ok(vec![at])
+        }
+        None => Err(format!("no format named {from}")),
+    }
+}
+
+/// A format name is a file name: it must not be empty or have a path in it
+fn check_name(name: &str) -> Result<(), String> {
+    let bad = name.trim().is_empty()
+        || name != name.trim()
+        || name.starts_with('.')
+        || name.contains(['/', '\\', ':', '\0']);
+    if bad {
+        return Err(format!("not a name for a format: {name:?}"));
+    }
+    Ok(())
+}
+
 /// The standard format of this machine; the built-in default when there is none.
 ///
 /// **It does not stop when the file is broken.** The file is written by hand, and an app that

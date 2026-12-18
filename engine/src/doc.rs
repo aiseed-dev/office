@@ -2663,6 +2663,18 @@ impl Document {
         (!file).then_some(n)
     }
 
+    /// Sets (`Some`) or clears (`None`) the name of the format the document uses. It is the
+    /// `:書式:` line of the head for AsciiDoc and the `書式:` line of the front matter for
+    /// Markdown (`markdown`). Clearing the name of a Markdown file removes its front matter when
+    /// nothing else is in it, and a Markdown file never gets front matter for no name.
+    pub fn set_format_name(&mut self, name: Option<&str>, markdown: bool) {
+        if markdown {
+            crate::md::set_format(self, name);
+        } else {
+            crate::adoc::set_format(self, name);
+        }
+    }
+
     /// The header or footer of `part` in the section whose key in [`Document::sect_hf`] is `key`
     /// (`None`: the part the document itself holds), made when the section has none yet
     pub fn hf_part_mut(&mut self, key: Option<usize>, part: HfPart, footer: bool) -> &mut HeadFoot {
