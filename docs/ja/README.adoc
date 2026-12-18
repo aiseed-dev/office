@@ -56,7 +56,7 @@ _元は英語版(link:../en/README.adoc[README.adoc])です。こちらは日本
 |link:docx-xlsx-tono-chigai.adoc[Word / Excel との違い](link:../en/docx-xlsx-tono-chigai.adoc[English])
 |Word / Excel と何が同じで何が違うか、1枚で |✅
 
-|link:euro-office-tono-chigai.adoc[Euro-Office との違い](link:../en/euro-office-tono-chigai.adoc[English])
+|link:euro-office-differences.adoc[Euro-Office との違い](link:../en/euro-office-differences.adoc[English])
 |Euro-Office とメニューやボタンが違う所と、代わりにすること |
 
 |link:api-taiou.adoc[対応表](link:../en/api-taiou.adoc[English])

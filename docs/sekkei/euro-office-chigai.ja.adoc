@@ -1,6 +1,6 @@
 = Euro-Office 9.3.8 との違いの一覧(作る側)
 
-利用者向けの頁は `docs/ja/euro-office-tono-chigai.adoc`(英語の原本は `docs/en/euro-office-tono-chigai.adoc`)です。
+利用者向けの頁は `docs/ja/euro-office-differences.adoc`(英語の原本は `docs/en/euro-office-differences.adoc`)です。
 この文書は、同じ一覧に理由・日付・コミット・決めの出どころを足した物です。
 
 製品の方針は「画面の見た目と編集の動きは Euro-Office と同じにする」です(2026-11-24 発注者)。

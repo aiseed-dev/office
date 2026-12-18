@@ -1,6 +1,6 @@
 = Euro-Office との違い
 
-_元は英語版(link:../en/euro-office-tono-chigai.adoc[euro-office-tono-chigai.adoc])です。こちらは日本語訳です。_
+_元は英語版(link:../en/euro-office-differences.adoc[euro-office-differences.adoc])です。こちらは日本語訳です。_
 
 Euro-Office を使ったことがある方へ。aiseed office は、画面の見た目とボタンの動きを Euro-Office に合わせています。
 タブ、ボタンの並び、ダイアログ、一覧は、Euro-Office と同じ配置です。

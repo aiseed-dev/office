@@ -170,7 +170,7 @@ ws.add_table(...)                             # tables — =SUM(Items[Amount]) c
 wb.add_named_style(...)                       # named cell styles are carried too
 ----
 
-Data validation, defined names, outline groups, pictures (`add_image`), headers/footers (down to odd/even/first pages), the 1904 date system, and `move_range` (references follow the move) all work the same way. *The canonical list of what exists* is link:../pysheet-gokan.ja.adoc[pysheet-gokan.ja.adoc], a working record kept in Japanese (every item with a verdict and a reason).
+Data validation, defined names, outline groups, pictures (`add_image`), headers/footers (down to odd/even/first pages), the 1904 date system, and `move_range` (references follow the move) all work the same way. *The canonical list of what exists* is link:../pysheet-compat.ja.adoc[pysheet-compat.ja.adoc], a working record kept in Japanese (every item with a verdict and a reason).
 
 === Running an openpyxl program as it is — `officework.openpyxl`
 
@@ -228,7 +228,7 @@ Paragraphs also carry `clear` / `iter_inner_content`. *A Run is a live handle re
 After `p.text = ...` or `replace` reshuffles the runs, re-fetch from `p.runs`.
 
 The writing side is complete too — `d.add_heading(text, level)` (1–3; we do not carry level 0 = Title, and say so), `d.add_paragraph(text, style=)`, `d.add_picture`, `d.add_section()`, `d.add_table(rows, cols)`, `d.styles.add_style`, `p.add_comment(text, author="", date=None)` (paragraph-level; `date` is a `datetime`, an ISO 8601 string, or `None` for now in local time), `p.comments` and `d.comments` (`Comment` objects with `.author`, `.text`, `.date` as a local `datetime`, and `.initials`; they also unpack as `(author, text)`), and `d.core_properties`.
-The full inventory with verdicts and reasons is in link:../pysheet-gokan.ja.adoc[pysheet-gokan.ja.adoc], a working record kept in Japanese.
+The full inventory with verdicts and reasons is in link:../pysheet-compat.ja.adoc[pysheet-compat.ja.adoc], a working record kept in Japanese.
 
 == The `officework.sheet` API
 
@@ -887,7 +887,7 @@ It is a table to look things up in, so it is kept apart.
 == Writing in the xlwings vocabulary
 
 You don't have to throw away your existing code or the vocabulary in your head.
-The policy is *copy the API and the tests, never the implementation* (docs/sekkei/python.ja.adoc); the inventory is link:../pysheet-gokan.ja.adoc[docs/pysheet-gokan.ja.adoc], a working record kept in Japanese, holding the core members of the three libraries, judged one by one (what works, what we will build, what we won't and why).
+The policy is *copy the API and the tests, never the implementation* (docs/sekkei/python.ja.adoc); the inventory is link:../pysheet-compat.ja.adoc[docs/pysheet-compat.ja.adoc], a working record kept in Japanese, holding the core members of the three libraries, judged one by one (what works, what we will build, what we won't and why).
 Everything below works today and was measured on this machine.
 
 And the two things the originals can't give you — untouched formatting and recalculation — come along whichever vocabulary you write in.

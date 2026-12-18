@@ -2,7 +2,7 @@
 
 2026-09-20 の話し合いから。作業は Web サイト用の Opus のセッションがやる。
 元の文書: docs/sekkei/ai-kakumei-shita-kara.ja.adoc(主張のまとめ)、
-docs/articles/ai-ni-makaseru-server.ja.adoc(会社の人への 1 枚)。
+docs/articles/ai-server.ja.adoc(会社の人への 1 枚)。
 
 == 1. 表紙で 1 番目にする
 

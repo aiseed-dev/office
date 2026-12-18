@@ -81,7 +81,7 @@ Excel の書き方と同じです。
 「最近開いた」には12件が残ります。
 
 タブの並びは Euro-Office と同じです。
-Euro-Office と違うメニューとボタンは、link:euro-office-tono-chigai.adoc[Euro-Office との違い]にまとめました。
+Euro-Office と違うメニューとボタンは、link:euro-office-differences.adoc[Euro-Office との違い]にまとめました。
 ファイル・ホーム・挿入・描画・レイアウト・数式・データ・ピボットテーブル・表のデザイン・共同編集・保護・表示・マクロの13です。
 このうちマクロは、Euro-Office では「プラグイン」という名前です。
 

@@ -18,7 +18,7 @@
 と `officework.doc` を**同じ .so に同居させる**ためにこうしてある(利用者に
 2つ入れさせない)。この階はそれを包む純 Python の互換層で、python-docx の
 口(cell / row_cells / clear / iter_inner_content 等)を足す
-(台帳: docs/pysheet-gokan.ja.md)。エンジンには手を入れない。
+(台帳: docs/pysheet-compat.ja.md)。エンジンには手を入れない。
 """
 
 import os as _os

@@ -363,5 +363,5 @@ shibutan-bloomers.com の連載(python-docx 第1〜3回・openpyxl 第2〜3回)�
 |セルの中の richtext(1つのセルの一部だけ赤い太字、の類 — openpyxl 3.1 の CellRichText)を持たない。読みは字だけに均され、**触っていないセルでも保存で飾りが消える**(0.5.0b2 で実際に動かして確認) |様式の注意書き(一部だけ赤)は実務にある |模型のセルの字の値に run の並びを持たせる(kumihan の段落が run を持つのと同じ形)。Python は CellRichText / TextBlock / InlineFont の顔で読み書き
 |===
 
-採取の道具: link:../tools/gokan_inventory.py[tools/gokan\_inventory.py]。
-再採取は `.venv/bin/python tools/gokan_inventory.py inventory.json `(3つが .venv に入っている前提)。
+採取の道具: link:../tools/compat_inventory.py[tools/compat_inventory.py]。
+再採取は `.venv/bin/python tools/compat_inventory.py inventory.json `(3つが .venv に入っている前提)。

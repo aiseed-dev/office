@@ -287,7 +287,7 @@ Flet の版を上げたら index.html を写し直す必要があるので、Fle
 
 === WSL を使う人向けの記事を知らせる投稿
 
-記事(docs/articles/wsl-no-gyaku.ja.adoc)を Qiita に出した日に、X に出します。
+記事(docs/articles/wsl-reverse.ja.adoc)を Qiita に出した日に、X に出します。
 
 日本語:
 
@@ -448,7 +448,7 @@ Flet の会は開発者向けです。普通の人(中小企業の事務の人�
 * Flet の会: 1 回目は「Flet を動かす環境を作る」(Windows の人は Debian に載せ替え)、2 回目から「自分の業務の画面を 1 枚作る」。officework の話はしない
 * 普通の人の会: 「自分の様式を持ってきて、同じに開いて、刷る」だけの会。コードは出さない。持ってきた docx / xlsx を Word と aiseed office で並べて、「ここが違う」をその場で言ってもらう。テスターの募集と同じ物になり、差があった様式は集めに入れる(本人が認めた物だけ)。入るのに要る物はアカウント無し、インストーラー 1 つ、自分のファイル
 
-最初の 15 分は「Windows に aiseed office を入れて、自分の様式を開く」です。Python も端末も使いません(2026-09-20 発注者「Python を使うのも面倒」)。配る 1 枚は docs/articles/windows-yoshiki-onaji.ja.adoc です。Python と AI の道は Debian の側にあります。入れた PC を 1 台持ち込んで同じ様式が同じに開く所を見せ、docs/articles/pc-wo-debian-ni.ja.adoc を渡します。Windows の 1 枚は配る前に発注者の Windows で 1 度通します。Debian の方は 2026-09-20 に通しました。
+最初の 15 分は「Windows に aiseed office を入れて、自分の様式を開く」です。Python も端末も使いません(2026-09-20 発注者「Python を使うのも面倒」)。配る 1 枚は docs/articles/windows-same-forms.ja.adoc です。Python と AI の道は Debian の側にあります。入れた PC を 1 台持ち込んで同じ様式が同じに開く所を見せ、docs/articles/old-pc-to-debian.ja.adoc を渡します。Windows の 1 枚は配る前に発注者の Windows で 1 度通します。Debian の方は 2026-09-20 に通しました。
 
 普通の人の会は、Flet の会の 1 回目が終わってから、同じ形(connpass と Discord か、対面)で 1 回目を出します。
 
@@ -489,7 +489,7 @@ Flet の会は開発者向けです。普通の人(中小企業の事務の人�
 * Mac: python.org の Python か `brew install python`、`python3 -m venv ~/venv`、`~/venv/bin/pip install flet`、`flet run` で見本が動く所まで
 * Linux(Debian、Ubuntu): `sudo apt install python3-venv`、venv、`pip install flet`、`flet run`。組む人は `sudo apt install clang cmake ninja-build pkg-config libgtk-3-dev`
 * どの道でも最後に `pip install flet-mcp` を入れ、使っている AI の道具(Claude Code、Cursor など)に登録する。AI がその版の Flet の書き方を引けるようになり、古い書き方を出さなくなる(Flet 0.86 から公式の MCP)
-* Windows: PC を Debian にする(Debian の 1 枚 docs/articles/pc-wo-debian-ni.ja.adoc の順)。発注者が自分の Debian の PC で画面共有して見せる。その場でやる人は、消す前に書類の写しを取り、Debian 13 の USB を作って入れる。見てから後でやる人は、それでよい。Windows は GNOME Boxes の中に入れる(これは会の後でよい)
+* Windows: PC を Debian にする(Debian の 1 枚 docs/articles/old-pc-to-debian.ja.adoc の順)。発注者が自分の Debian の PC で画面共有して見せる。その場でやる人は、消す前に書類の写しを取り、Debian 13 の USB を作って入れる。見てから後でやる人は、それでよい。Windows は GNOME Boxes の中に入れる(これは会の後でよい)
 +
 見本は、項目を 1 つ打ち込んで一覧に足す Python 1 枚(20 行)。動いたら、その場で AI に 1 か所変えさせて、直る所まで見る
 . 動かし続ける(5 分)。版は止めずに保守する(Flet 1.0 で `page.launch_url` が消えて直した記録。flet-mcp を入れていれば、AI がその版の API を引くので、この種の壊れ方は減る)。次の回は、この環境の上で自分の業務の画面を 1 枚作る
@@ -636,7 +636,7 @@ X で集めるのは、次の 3 つです。フォロワーの数は目的にし
 . 汎用の物を作っても評価されない。評価されるのは、既存が埋めない隙間と、自分だけが知っている業務(2026-09-20 発注者「汎用的なすでにいいものが天気予報は存在する。だから、汎用的なものを作っても評価されない」)。証拠: flet-printing(Flet に無かった印刷を 1 つ足した)と、役所の様式の比較(Word でしか開けなかった物が同じに出る)
 . ソフトウェアの中は AI に任せる。人は外に出て、答えの無い所で答えを決める(2026-09-20 発注者「それ以上、ソフトウェアの世界に閉じこもるな。その世界は AI が得意な世界」)。証拠: 様式は使う人からもらう決め、勉強会は参加者の業務の 1 枚を作る、3 段目の「人が決める」
 . 普通の人を AI から遠ざけているのは Windows ではなく、手元に無いデータ(Microsoft 365、SaaS、クラウド)と動かせないコード。ファイルは手元にある。だから docx と xlsx が入口(2026-09-20 発注者「普通の人に参加してほしい」「AI を遠ざけているのは、Windows, Microsoft 365, SaaS, Cloud ではないか」)。証拠: アカウント無しで、setup.exe 1 つで、自分の様式が同じに開く
-. 現場でソフトウェアの開発もできるようにする最初の 1 歩は、Windows を消すこと。WSL の逆。Debian が土台で、Windows が客(2026-09-20 発注者「Windows PC を Debian にして、Windows は仮想環境で動かす」「WSL の逆にしてしまう」「Windows を消すこと。Windows に PocketBase をインストールするのは、大変です」)。Debian なら PocketBase も Python も 1 行で入り、残りは AI が教えてくれる。Windows に PocketBase、Stalwart、Jitsi(またはそれらと同等の物)を入れて運用するのはほぼ不可能(2026-09-20 発注者)。理由は、動かし続ける土台が無いこと: cron が無い、systemd が無い、apt が無い、certbot の自動更新が無い、更新で勝手に再起動する。Jitsi は Linux の Docker Compose でしか配られていない。入れるだけならできる物(PocketBase は 1 つの実行ファイル)も、動かし続ける所で止まる。それに利用規約上もできない(2026-09-20 発注者)。Windows 10 / 11 のライセンス条項は、サーバーとして使うこと(商用のホスティング、複数の利用者に同時に使わせること)を認めておらず、接続できる機器も 20 台まで。組織の一式を Windows の PC で動かすのは、技術の前に条項に触れる。Windows Server ならできるが、その料金は今となっては常識はずれの高額(2026-09-20 発注者)。本体はコア数で課金され(16 コア単位)、そこに接続する人ごとの CAL が乗る。同じ仕事を Debian は無料でやり、入れ方と運用は AI が教えてくれる時代に、この差を払う理由が無い。Docker Desktop も一定の規模以上の企業では有料。Debian にはこの条項が無い。連載の自立編は全部 Linux の手順で書かれていて、Windows を消すのは好みではなく、連載を使う前提。 WSL ではこの 4 つ(割り込み、土台の無さ、利用規約、料金)のどれも消えない。土台が Windows のままだから。Debian を本体にすると、全部が一度に消える(2026-09-20 発注者「WSL を使うのではなくて Debian を本体にすることで解決することが多い」)。そもそも WSL は不要(2026-09-20 発注者)。WSL は Windows を土台にしたまま Linux を使うための工夫で、土台を Debian にすれば工夫ごと要らない。 Debian + Windows の仮想環境は簡単に作れる(2026-09-20 に発注者が通した。詰まる所は無かった)。もう開発系の人であれば Windows を使うメリットは無い。そもそも Web でしか開発していない(2026-09-20 発注者)。Web の開発の道具(ブラウザ、ターミナル、エディター、Python、Node、Docker)は全部 Linux の物で、Windows が足す物が無い。 開発者で Windows のネイティブアプリを作っている人は少数(2026-09-20 発注者)。その少数も、C# で作れば Windows 専用になるが、Flet なら同じコードが Mac・Windows・Linux・Web・モバイルの全部で動く(2026-09-20 発注者)。だから、ネイティブアプリを作っていた人も Flet に替えれば、Windows を土台にする理由が無い。 なおかつ AI は Flet の方が得意で、Flet には MCP がある(2026-09-20 発注者)。flet-mcp(Flet 0.86 から公式)は、入っている版の Flet の API・例・アイコン・CLI を AI がその場で引ける仕組みで、AI が古い書き方を出す問題をほぼ無くす。C# の画面(WinForms、WPF)には、これに当たる物が無い。データとコードは土台の側、Windows は必要な時だけ開く箱で、写しを取って戻せる。証拠: docs/articles/pc-wo-debian-ni.ja.adoc と、Debian で同じ様式が同じに開く写真
+. 現場でソフトウェアの開発もできるようにする最初の 1 歩は、Windows を消すこと。WSL の逆。Debian が土台で、Windows が客(2026-09-20 発注者「Windows PC を Debian にして、Windows は仮想環境で動かす」「WSL の逆にしてしまう」「Windows を消すこと。Windows に PocketBase をインストールするのは、大変です」)。Debian なら PocketBase も Python も 1 行で入り、残りは AI が教えてくれる。Windows に PocketBase、Stalwart、Jitsi(またはそれらと同等の物)を入れて運用するのはほぼ不可能(2026-09-20 発注者)。理由は、動かし続ける土台が無いこと: cron が無い、systemd が無い、apt が無い、certbot の自動更新が無い、更新で勝手に再起動する。Jitsi は Linux の Docker Compose でしか配られていない。入れるだけならできる物(PocketBase は 1 つの実行ファイル)も、動かし続ける所で止まる。それに利用規約上もできない(2026-09-20 発注者)。Windows 10 / 11 のライセンス条項は、サーバーとして使うこと(商用のホスティング、複数の利用者に同時に使わせること)を認めておらず、接続できる機器も 20 台まで。組織の一式を Windows の PC で動かすのは、技術の前に条項に触れる。Windows Server ならできるが、その料金は今となっては常識はずれの高額(2026-09-20 発注者)。本体はコア数で課金され(16 コア単位)、そこに接続する人ごとの CAL が乗る。同じ仕事を Debian は無料でやり、入れ方と運用は AI が教えてくれる時代に、この差を払う理由が無い。Docker Desktop も一定の規模以上の企業では有料。Debian にはこの条項が無い。連載の自立編は全部 Linux の手順で書かれていて、Windows を消すのは好みではなく、連載を使う前提。 WSL ではこの 4 つ(割り込み、土台の無さ、利用規約、料金)のどれも消えない。土台が Windows のままだから。Debian を本体にすると、全部が一度に消える(2026-09-20 発注者「WSL を使うのではなくて Debian を本体にすることで解決することが多い」)。そもそも WSL は不要(2026-09-20 発注者)。WSL は Windows を土台にしたまま Linux を使うための工夫で、土台を Debian にすれば工夫ごと要らない。 Debian + Windows の仮想環境は簡単に作れる(2026-09-20 に発注者が通した。詰まる所は無かった)。もう開発系の人であれば Windows を使うメリットは無い。そもそも Web でしか開発していない(2026-09-20 発注者)。Web の開発の道具(ブラウザ、ターミナル、エディター、Python、Node、Docker)は全部 Linux の物で、Windows が足す物が無い。 開発者で Windows のネイティブアプリを作っている人は少数(2026-09-20 発注者)。その少数も、C# で作れば Windows 専用になるが、Flet なら同じコードが Mac・Windows・Linux・Web・モバイルの全部で動く(2026-09-20 発注者)。だから、ネイティブアプリを作っていた人も Flet に替えれば、Windows を土台にする理由が無い。 なおかつ AI は Flet の方が得意で、Flet には MCP がある(2026-09-20 発注者)。flet-mcp(Flet 0.86 から公式)は、入っている版の Flet の API・例・アイコン・CLI を AI がその場で引ける仕組みで、AI が古い書き方を出す問題をほぼ無くす。C# の画面(WinForms、WPF)には、これに当たる物が無い。データとコードは土台の側、Windows は必要な時だけ開く箱で、写しを取って戻せる。証拠: docs/articles/old-pc-to-debian.ja.adoc と、Debian で同じ様式が同じに開く写真
 . AI を主に使うなら、OS の画面は邪魔。要るのは、様式を見る画面と、刷る画面と、打ち込む画面の 3 つだけ(2026-09-20 発注者「AI をメインに使うのであれば、Windows の GUI は邪魔でしかない」)。AI は文字とファイルと命令で仕事をし、通知・Store・Copilot の誘いは全部割り込み。証拠: Debian の上で、ターミナル(Claude Code)と officework と Flet の 1 枚だけで様式の仕事が回っている写真
 . AI 時代とは、普通の人がこういう道具の一式(自前の文書・メール・会議・コードの置き場・認証・自分の AI)を使えるようになること(2026-09-20 発注者「AI 時代は、むしろこういうのが使えるようになることでは」https://aiseed.dev/ai-native-ways/software/)。連載の締めの 1 行「道具を AI 時代に合わせれば、自分は AI 時代の自由人になる」がそのまま主張。 裏の面: 中心にいる側(政権)が AI を持てば、監視と検閲と宣伝に使う。アメリカやロシアの現状を見ると、政権側は抑圧にしか使えない(2026-09-20 発注者)。だから、AI は下(現場、部署、個人)が自分の側で持つ物で、連載の自立編 2-11(自前の AI を据える。ローカルの LLM、「制御は手元に、能力は借りる」)がその形。AI そのものにも癖がある: どちらの側かを言わない中立の書き方に流れる(この日、ウクライナの例で実際に起きた)。事実を書かせ、自分の側で動く AI を使う。証拠: 連載の各章と、Debian の 1 枚が「文書を取り戻す」の入口になっていること
 . Microsoft 365 を逆転する(2026-09-20 発注者「ここで Microsoft 365 を逆転できませんか。Copilot を無理やりつけてくるので」)。Microsoft 365 は AI が要らない人にも Copilot を付けて、その分の料金を取る。2026 年 7 月 1 日から法人向けの基本の料金に Copilot Chat が入って値上げ(E3 が 36 ドルから 39 ドル、E5 が 57 から 60)、個人向けは Copilot 入りが既定で、無しの Classic は自分で探して選ぶ。officework は「AI が必要でない場所で使うための Office」で、要らない所には何も付けず、要るときだけ自分で選んだ AI を繋ぐ。対の形: 向こうは全員に AI を付けて全員から取る、こちらは要る人だけが自分で繋ぐ。証拠: Microsoft の価格表(日付を付けて)、officework の「なぜ作ったか」
@@ -673,7 +673,7 @@ Word と Excel のファイルも同じ形です。形式は公開されてい�
 | 月 | やること
 
 | 2026 年 9 月(残り)
-| アカウントを作る。固定の投稿と写真の投稿を出す。Discord の #日本語 に最初の投稿。勉強会(10 月 7 日)の告知を connpass と X に出す。**WSL を使う人向けの記事**(docs/articles/wsl-no-gyaku.ja.adoc)を、手元で通してから Qiita に出し、X で知らせる。これが最初の「考え方」の投稿
+| アカウントを作る。固定の投稿と写真の投稿を出す。Discord の #日本語 に最初の投稿。勉強会(10 月 7 日)の告知を connpass と X に出す。**WSL を使う人向けの記事**(docs/articles/wsl-reverse.ja.adoc)を、手元で通してから Qiita に出し、X で知らせる。これが最初の「考え方」の投稿
 
 | 10 月
 | 勉強会(7 日)。その録画と分かったことを投稿。ハッカソン(見積書と請求書のエージェント)の出来を投稿。PyCon JP の発表への感想と、発表者への連絡。Word のテンプレート(英語版)の比較の結果が出始めたら、英語の写真の投稿に切り替える

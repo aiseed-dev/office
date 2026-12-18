@@ -66,7 +66,7 @@ ____
 *AI を式から呼ばない決め*(python.ja.adoc)も、根は同じである。
 *式は手元で、決まった答えを返す。* 外へ出て行って、揺れる答えを持ち帰る物は、式に入れない。
 
-詳しい経緯は link:docs/articles/excel-python-sonogo-2026.ja.adoc[記事の草稿]に発注者の一人称で書いてある。
+詳しい経緯は link:docs/articles/excel-python-afterwards-2026.ja.adoc[記事の草稿]に発注者の一人称で書いてある。
 
 == 分けたら、アプリと Web に繋がった(2026-08-18 発注者)
 
@@ -125,7 +125,7 @@ ____
 
 *出自*: 発注者が 2018-12-24 に書いた記事「https://qiita.com/yniji/items/b38bc312e860027108ac[ExcelにPythonが搭載?その後 — xlwings を使おう]」。
 Microsoft の「Excel に Python」は実現せず、記事は xlwings で**「Excel から Python を利用する」ことを「メインの使い方」**と呼び、マクロと UDF(動的配列で複数セルへ)を勧めた。
-officework はその答え合わせ — 8年後に自分の calc へ本搭載した(python.ja.adoc「UDF とスピル」、続編は docs/articles/excel-python-sonogo-2026.ja.adoc)。
+officework はその答え合わせ — 8年後に自分の calc へ本搭載した(python.ja.adoc「UDF とスピル」、続編は docs/articles/excel-python-afterwards-2026.ja.adoc)。
 
 以下の各節(2本のアプリ・ネイティブファースト…)は目的ではなく**手段の決め**として読む。
 
@@ -338,7 +338,7 @@ MPL-2.0 / Apache-2.0 / MIT / LGPL からは片道で取り込める。
 教師を1つ増やすときは、**免許と「その相手から何を取るか」を先にここへ書いてから**手を付ける。
 
 *相手は1つずつ*(調査の並列出しは 2026-08-07 に空回りした)。
-0番は ONLYOFFICE(vendor 済・台帳 guide-tsukiawase-2 が既にこの機械)、1番は LibreOffice(手元に 24.2.7.2、corpus\_make.py が既に第2の書き手)。
+0番は ONLYOFFICE(vendor 済・台帳 guide-comparison-2 が既にこの機械)、1番は LibreOffice(手元に 24.2.7.2、corpus\_make.py が既に第2の書き手)。
 関数はいますぐ数えられる — vendor の一覧 485 対 うちの 188(実装済みで一覧に無い物が約30)。
 物差し tools/funcs\_gap.py は**エンジン作成の車線に渡した**(2026-08-12 発注者 — この車線は先に「操作の言葉を1本に」の段Aをやる。
 共有の関数の置き場が無くて窓の修正を ui に押し込んだ、が合図)。
@@ -408,7 +408,7 @@ MPL-2.0 / Apache-2.0 / MIT / LGPL からは片道で取り込める。
 . 節の頭に**日付と誰の決定か**(発注者確定 / 発注者報告 / 当方の見立て)
 . 決定を覆すときは古い節を消さず「↑を狭めた/改めた(日付)」で上書きの節を足す — 経緯ごと残す(Python の節がその型)
 . 探すときは `grep -rn "語" SEKKEI.adoc docs/sekkei/` — 正本はここと部屋で全部(枚数は書かない — 部屋は増える。実際 7枚と書いた2日後に pyoffice とbuilder が増えた)
-. 実装の在庫(何ができていないか)は台帳link:docs/guide-tsukiawase-2.ja.adoc[docs/guide-tsukiawase-2.ja.adoc]、使い方は**マニュアル**(docs/\*-manual.ja.md — 管理の規則は .claude/skills/manual/SKILL.md)。設計(なぜ)・在庫(どこまで)・使い方(どうやる)の三帳簿を混ぜない
+. 実装の在庫(何ができていないか)は台帳link:docs/guide-comparison-2.ja.adoc[docs/guide-comparison-2.ja.adoc]、使い方は**マニュアル**(docs/\*-manual.ja.md — 管理の規則は .claude/skills/manual/SKILL.md)。設計(なぜ)・在庫(どこまで)・使い方(どうやる)の三帳簿を混ぜない
 . **方針を廃止する回で、`tools/sunset_check.py` の表にも語を足す。**使い方の帳簿(README・マニュアル)は「できることだけ書く」ので、廃止語が現在形で残っていたら CI が落ちる。設計の部屋は対象外(経緯を残す場所)。この検査は表に載せた語しか見ない — 載せ忘れた廃止は永久に緑で通るから、この規則で塞ぐ(README の「ブックに載せられます」が9日間残った 2026-08-12 の反省)
 
 == エンジンの統一 — 表を1つにする(2026-08-18 発注者)
@@ -4381,9 +4381,9 @@ numberFormat…全部 None)。読み損ないではなく、読む口がまだ�
 
 docs/README の「三帳簿(設計・在庫・使い方)」の見取り図を取り下げます。
 管理の対象は**利用者向けの冊子の日英の対**だけです。設計(SEKKEI)と
-台帳(guide-tsukiawase-2)は作る側の資料で、マニュアルの管理の外に置きます。
+台帳(guide-comparison-2)は作る側の資料で、マニュアルの管理の外に置きます。
 
-* ファイルの場所は動かしません — 台帳や pysheet-gokan には PyPI の README
+* ファイルの場所は動かしません — 台帳や pysheet-compat には PyPI の README
   など**公開済みのリンク**が刺さっています(移すと切れる)
 * 英語版が無い冊子: genkou-manual・api-taiou・docx-xlsx-tono-chigai・
   commands/(169枚)。この順に揃えていきます(原稿作成ソフトが1番の
@@ -7611,7 +7611,7 @@ writer-manual・python-manual・functions.adoc は、ずっと検査の外にあ
 df-manual.adoc を対象に足したこと(0件を確かめた)。
 
 残りは対象を `docs/ja/*.adoc` まで広げる作業で、いま広げると既存の冊子の
-41件で検査が赤くなる(pysheet-gokan 28・from-pokemaru 10 ほか。
+41件で検査が赤くなる(pysheet-compat 28・from-marketplace 10 ほか。
 mac-signing の8件は暗号の鍵なので除外が要る)。並行して動いている
 セッションの検査も赤くするので、**広げる前に直すか、広げてから直すかを
 発注者に決めてもらう**。
@@ -7621,14 +7621,14 @@ mac-signing の8件は暗号の鍵なので除外が要る)。並行して動い
 発注者の指示「検査を書くのではなくて、読みやすくなるように修正して」。
 対象を広げる前に、見つかっていた41件を手で直した(4e945640)。
 
-直した4冊+2枚: pysheet-gokan(橋→接続・語彙→コマンド・名乗り→宣言・
+直した4冊+2枚: pysheet-compat(橋→接続・語彙→コマンド・名乗り→宣言・
 口→API・札→参照・畑→欄・実測→実際に動かして、など30件余り)、
-from-pokemaru(台本→スクリプト・正本→原本など8件)、
+from-marketplace(台本→スクリプト・正本→原本など8件)、
 python-manual(実測1件)、corpus(錨→基準)、corpus-docx(物差し→
 確認方法)。検査に出ない「橋」「畑」も、読んで見つけた分は同時に直した。
 
 直さなかった10件は正しい言葉: mac-signing の「鍵」8件は暗号の鍵
-(CLAUDE.md の「暗号の鍵はそのまま」)、from-pokemaru の「温度帯」
+(CLAUDE.md の「暗号の鍵はそのまま」)、from-marketplace の「温度帯」
 2件は冷蔵・冷凍の温度帯で、農産物の文書の本物の言葉。
 
 検査の対象はまだ docs 直下+名指しの数枚のまま。広げるなら、上の
@@ -8030,8 +8030,8 @@ link:docs/sekkei/drawlist.ja.adoc[描画一覧・Flet の部品・PDF と xlsx �
 === いま
 
 docs/ には 3 種類が混ざっている。利用者向けの冊子(日英の対)、作る側の資料
-(SEKKEI・docs/sekkei・guide-tsukiawase-2・corpus・pysheet-gokan・mac-signing・
-release-tejun)、開発者マニュアル(docs/dev)。利用者向けの冊子の中にも、
+(SEKKEI・docs/sekkei・guide-comparison-2・corpus・pysheet-compat・mac-signing・
+release-procedure)、開発者マニュアル(docs/dev)。利用者向けの冊子の中にも、
 アプリ(writer / calc の画面)が無いと使えない物と、`pip install officework` だけで
 使える物がある。PyPI の頁(pysheet/README.md)は GitHub の docs/ の径路にリンクを
 刺している。2026-08-26 の決め「ファイルの場所は動かさない」はそのまま。
@@ -8059,8 +8059,8 @@ templates/README・sample/README・genkou-manual の画面の部分
 |画面(リボン・パネル・ボタン)が無いと意味が無い。アプリの配り物に付く
 
 |作る側の物
-|SEKKEI・docs/sekkei・docs/dev・guide-tsukiawase-2・corpus・pysheet-gokan・
-mac-signing・release-tejun・docs/articles・docs/engine(genoffice との関係)
+|SEKKEI・docs/sekkei・docs/dev・guide-comparison-2・corpus・pysheet-compat・
+mac-signing・release-procedure・docs/articles・docs/engine(genoffice との関係)
 |公開の対象ではない(リポジトリで読む)
 |===
 
@@ -8087,7 +8087,7 @@ genkou-manual は両方にまたがるので、**Python から4つの形で出�
   pysheet/README.md のリンク先が一覧の中にあり、一覧の冊子に画面の言葉が
   無いことを見る。落ちたら理由を言う
 . publish-pypi.yml の guard の段にその検査を足す(wheel の中身の検査と同じ所)
-. release-tejun.ja.adoc に「エンジンの文書の検査が緑」を1段足す
+. release-procedure.ja.adoc に「エンジンの文書の検査が緑」を1段足す
 . docs/ja/README.adoc と docs/en/README.adoc の一覧に「エンジンだけで使える」の
   印(列)を付ける。利用者が pip だけで足りるかを一目で分かるように
 . tutorial の2冊は受け入れ試験(test/)と同じコードなので、公開のたびに試験が回る。
@@ -8458,7 +8458,7 @@ Word と Excel に合わせるのは、ファイルの読み書きと印刷(docx
 
 *決め:* 普通の人の会の最初の 30 分を「Python を入れる」にする。Debian は入れた PC を持ち込んで見せ、手順を 1 枚で渡す。手引きを 2 枚 docs/ja に書く(Windows の手順は発注者の Windows で 1 度通してもらう)。
 
-発注者(同日)「Windows PC を Debian にして、Windows は仮想環境で動かす」。docs/articles/pc-wo-debian-ni.ja.adoc に「7. Windows は仮想環境で」を足した(GNOME Boxes、Microsoft の Windows 11 の ISO、メモリ 4GB・ディスク 64GB、プロダクトキーは先に控える、USB の機器は Boxes から渡す、BIOS の仮想化の有効)。「Windows でしか動く物があるなら今の PC を残す」はやめ、PC は 1 台のままにした。Boxes で Windows 11 が動くことは、Debian の PC で通すときに確かめる。
+発注者(同日)「Windows PC を Debian にして、Windows は仮想環境で動かす」。docs/articles/old-pc-to-debian.ja.adoc に「7. Windows は仮想環境で」を足した(GNOME Boxes、Microsoft の Windows 11 の ISO、メモリ 4GB・ディスク 64GB、プロダクトキーは先に控える、USB の機器は Boxes から渡す、BIOS の仮想化の有効)。「Windows でしか動く物があるなら今の PC を残す」はやめ、PC は 1 台のままにした。Boxes で Windows 11 が動くことは、Debian の PC で通すときに確かめる。
 
 発注者(同日)「gnome よりも Free 系がいいのでは」。軽くて余計な物の無いデスクトップの意味に取り、Debian の 1 枚のデスクトップを GNOME から Xfce に替えた(Windows と同じ形、軽い、何年も変わらない。officework は X11、Flet と Boxes は GTK なので Xfce でそのまま動く)。LXQt は日本語入力の設定が 1 手多いので普通の人には Xfce。FreeBSD の意味なら、officework は Linux 向けにしか組んでいないので土台は Debian のまま。
 
@@ -8468,11 +8468,11 @@ Word と Excel に合わせるのは、ファイルの読み書きと印刷(docx
 
 発注者「まず、WSL を使っている人向けに、この話をしたらどうですか」。
 
-*決め:* 「WSL の逆」(Debian が土台、Windows は Boxes の中、Word と Excel は officework で同じに開く)を、WSL を使う開発者に最初に出す。もう半分 Linux で仕事をしている人なので、一番近い相手。Qiita の記事の草稿を docs/articles/wsl-no-gyaku.ja.adoc に書いた(「実際にやった手順」は手元で通してから埋める)。X の相手の表と 9 月の予定と投稿の下書きを docs/sns.ja.adoc に足した。
+*決め:* 「WSL の逆」(Debian が土台、Windows は Boxes の中、Word と Excel は officework で同じに開く)を、WSL を使う開発者に最初に出す。もう半分 Linux で仕事をしている人なので、一番近い相手。Qiita の記事の草稿を docs/articles/wsl-reverse.ja.adoc に書いた(「実際にやった手順」は手元で通してから埋める)。X の相手の表と 9 月の予定と投稿の下書きを docs/sns.ja.adoc に足した。
 
-発注者(同日)「簡単にできました」— Debian 13 + GNOME Boxes + Windows 11 を手元で通した。詰まる所は無かった。記事(docs/articles/wsl-no-gyaku.ja.adoc)の「実際にやった手順」を、やった順で埋めた。残りは機種・メモリ・Boxes に渡した量・認証の扱い・かかった時間と、Debian で様式が同じに開く写真 1 枚。これがそろえば記事は出せる。
+発注者(同日)「簡単にできました」— Debian 13 + GNOME Boxes + Windows 11 を手元で通した。詰まる所は無かった。記事(docs/articles/wsl-reverse.ja.adoc)の「実際にやった手順」を、やった順で埋めた。残りは機種・メモリ・Boxes に渡した量・認証の扱い・かかった時間と、Debian で様式が同じに開く写真 1 枚。これがそろえば記事は出せる。
 
-発注者(同日)「Python を使うのも面倒」。Windows の 1 枚から Python を外した。docs/articles/windows-yoshiki-onaji.ja.adoc(setup.exe を入れる、ファイル > 開く、ファイル > 印刷で PDF、Word・Excel と並べて頁数・折れ方・列幅を見る、違えば Issues)。15 分、端末なし。Python と AI の道は Debian の 1 枚の側に置く。普通の人の会の最初の 15 分もこれにした。
+発注者(同日)「Python を使うのも面倒」。Windows の 1 枚から Python を外した。docs/articles/windows-same-forms.ja.adoc(setup.exe を入れる、ファイル > 開く、ファイル > 印刷で PDF、Word・Excel と並べて頁数・折れ方・列幅を見る、違えば Issues)。15 分、端末なし。Python と AI の道は Debian の 1 枚の側に置く。普通の人の会の最初の 15 分もこれにした。
 
 == 決め: 国内向けの行き先は連載「AI ネイティブな仕事の作法」(2026-09-20 発注者)
 
@@ -8522,7 +8522,7 @@ Word と Excel に合わせるのは、ファイルの読み書きと印刷(docx
 
 発注者(同日)「そもそも WSL は不要」。記事の頭と 11 番目の主張に足した。WSL は Windows を土台にしたまま Linux を使う工夫で、土台を Debian にすれば工夫ごと要らない。
 
-発注者(同日)「最初から書き直せ」。WSL 向けの記事(docs/articles/wsl-no-gyaku.ja.adoc)を継ぎ足しをやめて書き直した。題は「そもそも WSL は要らない — Debian を本体にして、Windows は箱の中で動かす」。順は、WSL では消えないこと 4 つ(割り込み、動かし続ける土台、利用規約、料金)→「でも Word と Excel が」→ Windows は箱の中で → 実際にやった手順({n} は発注者が埋める)→ 向かない人 → この先(連載)→ まとめ。
+発注者(同日)「最初から書き直せ」。WSL 向けの記事(docs/articles/wsl-reverse.ja.adoc)を継ぎ足しをやめて書き直した。題は「そもそも WSL は要らない — Debian を本体にして、Windows は箱の中で動かす」。順は、WSL では消えないこと 4 つ(割り込み、動かし続ける土台、利用規約、料金)→「でも Word と Excel が」→ Windows は箱の中で → 実際にやった手順({n} は発注者が埋める)→ 向かない人 → この先(連載)→ まとめ。
 
 発注者(同日)「『でも Word と Excel が』の問題は、すでに消えている。Windows を消すときに必要なこと」。Windows を箱に残すなら Word と Excel もその中で動くので、「Linux で同じに開かない」は問題ではない。記事のその節を「Windows を消すときに要ること」(写し、プロダクトキー、箱に入れる物の一覧、メモリとディスク、Wi-Fi とプリンター、半日)に書き換えた。officework の役は「様式の仕事を箱を開けずに Debian の側でやる」(必要ではなく、AI と Python と cron に届く便利)。Debian の 1 枚の頭と、投稿の下書きの同じ言い回しも直した。
 
@@ -8679,7 +8679,7 @@ Word と Excel に合わせるのは、ファイルの読み書きと印刷(docx
 
 発注者(同日)「これでは、意味不明。普通の人にはわからない」「この案で入れておいて、自分で修正する」。「なぜ作ったか」を普通の言葉の案(docx・xlsx・adoc の語を使わず「Word や Excel のファイル」、adoc の話は「持つようにする機能」に任せる)に入れ替えた(紹介ページ、README 日本語・英語)。発注者が自分で直す。パネルが隠れていて画面は撮れなかった。サーバーにエラーは無い。
 
-発注者(同日)「この方針を会社の人に説明してあげれば、いいのでは」。今日決めたサーバーの方針(1 台で兼用、GNOME は動かしたまま、AI にルート、初期化で戻らない物だけ人が持つ、公開の側と AI の側を分ける、要る物 3 つ)を、会社の人向けの 1 枚にした。docs/articles/ai-ni-makaseru-server.ja.adoc。
+発注者(同日)「この方針を会社の人に説明してあげれば、いいのでは」。今日決めたサーバーの方針(1 台で兼用、GNOME は動かしたまま、AI にルート、初期化で戻らない物だけ人が持つ、公開の側と AI の側を分ける、要る物 3 つ)を、会社の人向けの 1 枚にした。docs/articles/ai-server.ja.adoc。
 
 発注者(同日)「これで完全に SIer や情報システム部門が必要なくなる。AI は一つだけでなくて、複数入れればいいわけで。これも SIer 対策と同じ」。1 枚に「AI は 1 つだけでなく、複数入れます。1 社に頼らないのは、SIer に頼らないのと同じ考えです」を足した。
 
@@ -9061,7 +9061,7 @@ LibreOffice の docx の読み込み(`oox`、`writerfilter`)と、Word と同じ
 この決めで、次の文書の書き方が古くなります。
 
 * AGENTS.md の「目標と判断の基準」にある、第一の目標
-* docs/guide-tsukiawase-2.ja.adoc で、ODS などの形式を「独自の割り切り」とした行
+* docs/guide-comparison-2.ja.adoc で、ODS などの形式を「独自の割り切り」とした行
 * from-excel(ja/en)の ODS の行に書いた、後回しにする理由(作ったときに直します)
 
 

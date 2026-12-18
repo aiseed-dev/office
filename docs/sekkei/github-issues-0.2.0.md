@@ -46,7 +46,7 @@
 本文:
 
 ```
-本家ガイドとの突き合わせ台帳(docs/guide-tsukiawase-2.ja.adoc)の残り13件。
+本家ガイドとの突き合わせ台帳(docs/guide-comparison-2.ja.adoc)の残り13件。
 
 - 進め方は SEKKEI「残りの実施方針」の D群のとおり
   (1件 = 原因究明 → 修正 → 試験 → コミット)

@@ -15,7 +15,7 @@ Inside it is Rust (officework._sheet). It **keeps the original as the source of
 truth and writes back only what changed**, so borders, merged cells, column widths
 and shapes are not broken, and formulas are **recalculated on the spot**. Those
 two points are what openpyxl does not have. This layer is pure Python and does
-not touch the engine (tracking list: docs/pysheet-gokan.ja.md).
+not touch the engine (tracking list: docs/pysheet-compat.ja.md).
 
 The differences from openpyxl, stated plainly:
 
@@ -148,7 +148,7 @@ class Border:
                  diagonal=None, **_rest):
         if getattr(diagonal, "style", None) is not None:
             raise NotImplementedError(
-                "斜めの罫線はまだエンジンに無い(台帳: docs/pysheet-gokan.ja.md)"
+                "斜めの罫線はまだエンジンに無い(台帳: docs/pysheet-compat.ja.md)"
             )
         self.left = left
         self.right = right

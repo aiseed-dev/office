@@ -1,6 +1,6 @@
 = How this differs from Euro-Office
 
-_日本語版(secondary): link:../ja/euro-office-tono-chigai.adoc[euro-office-tono-chigai.adoc]_
+_日本語版(secondary): link:../ja/euro-office-differences.adoc[euro-office-differences.adoc]_
 
 For people who know Euro-Office. aiseed office follows Euro-Office for the look of the screens and for how the buttons work.
 The tabs, the order of the buttons, the dialogs and the lists are laid out as in Euro-Office.

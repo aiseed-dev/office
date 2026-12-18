@@ -61,7 +61,7 @@ def tsui(paths: list) -> list:
 # あります」と断って案内する分**です(在庫台帳など)。読者を公開しない物へ
 # 黙って送るのとは違うので、ここに名前を書いて許します
 SOTO_DEMO_II = {
-    "docs/pysheet-gokan.ja.adoc",   # 互換の在庫台帳。README が「in the repo」と断る
+    "docs/pysheet-compat.ja.adoc",   # 互換の在庫台帳。README が「in the repo」と断る
 }
 
 

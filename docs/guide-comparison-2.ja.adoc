@@ -25,7 +25,7 @@ ONLYOFFICE 公式ガイドの残り約50節を、テーマ16組×Sonnet の調�
 # 項目を並べる。**記録の節は数えない** — 誤検出の記録や道具の節にも
 # 「- 」で始まる行があり、混ぜると数が5倍に膨らむ
 import re
-lines = open("docs/guide-tsukiawase-2.ja.adoc", encoding="utf-8").read().split("\n")
+lines = open("docs/guide-comparison-2.ja.adoc", encoding="utf-8").read().split("\n")
 SKIP = ("## 検証で落ちた", "## 第4便", "## pyoffice", "## 他人の xlsx",
         "## 第5便", "## 門番の食い違い", "## いま残っているもの")
 sect = ""

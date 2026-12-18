@@ -92,9 +92,9 @@ ruby -I vendor/asciidoctor/lib vendor/asciidoctor/bin/asciidoctor -o /dev/null <
 ## 置き場の地図
 
 - 設計(なぜ)は SEKKEI.adoc と docs/sekkei/。実装の在庫は
-  docs/guide-tsukiawase-2.ja.adoc。どちらも作る側の資料で、利用者向けの
+  docs/guide-comparison-2.ja.adoc。どちらも作る側の資料で、利用者向けの
   一覧(docs/ja/README.adoc)には載せない
-- docs/ に残っている corpus・engine・pysheet-gokan・mac-signing も作る側の物。
+- docs/ に残っている corpus・engine・pysheet-compat・mac-signing も作る側の物。
   **ファイルの場所は動かさない** — PyPI の README など公開済みのリンクが
   刺さっている
 - docs/articles/ は公開用の書き物で、この決まりは掛からない。その時点の

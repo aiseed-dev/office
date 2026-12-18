@@ -396,7 +396,7 @@ docx の pyo3 は `_sheet` の**副モジュール**として同じ .so に入�
 
 やり方:
 
-* *互換台帳* link:../pysheet-gokan.ja.adoc[docs/pysheet-gokan.ja.adoc] に3つの中核クラスの公開メンバー全量(324)を並べ、1つずつ「ある/互換層/足す/要らない/作らない」を判定した。在庫台帳なので、消し込みは行頭 ✔(guide-tsukiawase-2 と同じ作法)
+* *互換台帳* link:../pysheet-compat.ja.adoc[docs/pysheet-compat.ja.adoc] に3つの中核クラスの公開メンバー全量(324)を並べ、1つずつ「ある/互換層/足す/要らない/作らない」を判定した。在庫台帳なので、消し込みは行頭 ✔(guide-comparison-2 と同じ作法)
 * *名前の差は互換層で吸収* — pysheet/officework/_.py に薄い写像を書く。エンジン(Rust)に手を入れるのは、機能そのものが無いときだけ_
 * *挙動の蒸留はテストの移植* — 3つのテストから実務部分を pysheet/tests/ に移植して officework に対して回す(適合テスト)。「上位互換」を名乗る根拠(*実測で形が変わった 2026-08-13*: 本家のテストは配り物に入っていない — openpyxl は sdist にも無い。代わりに python-docx の**受け入れ仕様**`features/*.feature` 67本を的に test\_shiyou.py を起こし、openpyxl の側は**本家を実際に動かして結果を突き合わせる** test\_gokan.py がその役(試験を写すより強い — 実物の xlsx で照合する)。出所は NOTICE.md)
 

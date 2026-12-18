@@ -6,7 +6,7 @@
 #
 # ここは test_doc.py(うちの口が動くか)とは役目が違う。**本家の定義に
 # 照らして合っているか**だけを見る。合っていない所は台帳に穴として残す
-# (docs/pysheet-gokan.ja.md の「本家の定義とずれている所」)。
+# (docs/pysheet-compat.ja.md の「本家の定義とずれている所」)。
 #
 # 手で回すなら:
 #   .venv/bin/python pysheet/test_shiyou.py

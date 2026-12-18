@@ -399,7 +399,7 @@ def application_form():
     c.alignment = Alignment(horizontal="right", vertical="top")
     ws.merge_cells("F16:F18")
     stamp = ws.cell(16, 6)
-    # 斜めの罫線はエンジンに無い(docs/pysheet-gokan.ja.md の台帳)。四辺だけ引く。
+    # 斜めの罫線はエンジンに無い(docs/pysheet-compat.ja.md の台帳)。四辺だけ引く。
     # 参照の側(openpyxl)は斜線も引くので、開いて比べるときはここが違って見える
     stamp.border = Border(top=THIN, bottom=THIN, left=THIN, right=THIN)
     ws.cell(16, 3).value = "斜線の枠は事務局が使います"
