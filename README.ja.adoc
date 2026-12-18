@@ -136,6 +136,32 @@ flet-office と aiseed office の窓での編集のどちらを使うかは、�
 部品の説明は link:docs/ja/flet-office-manual.adoc[flet-office の手引き] に、そのまま動く例2つは link:flet-office/examples[flet-office/examples] にあります。
 
 
+=== Flet のプログラムの中で編集する(officework.flet)
+
+`officework.flet` を使うと、利用者はプログラムの中で表計算や文書を編集できます。プログラムは aiseed office の窓で動くので、aiseed office を入れてから `pip install officework flet polars` を実行します。次の例は、受注の一覧と合計を出します。利用者がセルを変えると、合計が変わります。
+
+[source,python]
+----
+import flet as ft
+from officework.flet import Sheet, run
+
+def main(page: ft.Page):
+    total = ft.Text()
+
+    async def refresh(e):
+        df = await grid.read_df()          # polars の DataFrame。最初の行が列の名前です
+        total.value = f"Total: {(df['Quantity'] * df['Price']).sum():,.0f}"
+        page.update()
+
+    grid = Sheet(src="orders.xlsx", expand=True, on_change=refresh)
+    page.add(total, grid)
+
+run(main)                                  # ft.run(main) の代わりです
+----
+
+シートは aiseed office の表計算です。数式、元に戻す操作、キーの操作は、aiseed office と同じです。文書も `Doc` で同じように置けます。プログラムは、`get_adoc` で本文を読みます。そのまま動く例は `sample/flet_sheet/main.py` で、説明は link:docs/ja/flet-start.adoc[flet-start] にあります。
+
+
 == Microsoft Office に無いこと
 
 * *Python が手元のパソコンで動きます。* マクロ、`=倍(A1)` のようなセルの関数、リボンのボタンは、開いたフォルダーの `.venv` の Python で動きます。計算のためにデータをクラウドへ送りません。Excel の Python は、Microsoft のクラウドで動きます。

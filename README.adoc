@@ -126,6 +126,32 @@ ft.run(main)
 To choose between flet-office and editing in the aiseed office window, read link:docs/en/flet-start.adoc[flet-start] first. The controls are described in the link:docs/en/flet-office-manual.adoc[flet-office manual], and two examples that run as they are are in link:flet-office/examples[flet-office/examples].
 
 
+=== Editing in a Flet program (officework.flet)
+
+With `officework.flet`, the user edits a spreadsheet or a document inside the program. The program runs in the aiseed office window, so aiseed office must be installed, and then `pip install officework flet polars`. This one shows a list of orders and the total, and the total changes when the user changes a cell:
+
+[source,python]
+----
+import flet as ft
+from officework.flet import Sheet, run
+
+def main(page: ft.Page):
+    total = ft.Text()
+
+    async def refresh(e):
+        df = await grid.read_df()          # a polars DataFrame; the first row names the columns
+        total.value = f"Total: {(df['Quantity'] * df['Price']).sum():,.0f}"
+        page.update()
+
+    grid = Sheet(src="orders.xlsx", expand=True, on_change=refresh)
+    page.add(total, grid)
+
+run(main)                                  # in place of ft.run(main)
+----
+
+The grid is the spreadsheet of aiseed office, with its formulas, undo and keys. A document is placed in the same way, with `Doc`, and the program reads its text with `get_adoc`. The sample that runs as it is is `sample/flet_sheet/main.py`; it is explained in link:docs/en/flet-start.adoc[flet-start].
+
+
 == What Microsoft Office does not have
 
 * *Python runs on your own computer.* Macros, cell functions such as `=double(A1)` and ribbon buttons run with the Python in the `.venv` of the folder you opened. No data is sent to a cloud to compute. Python in Excel runs in Microsoft's cloud.
