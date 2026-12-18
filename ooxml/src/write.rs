@@ -919,8 +919,17 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
                     let mut e = BS::new("w:tcW");
                     let tw = (cw * 1440.0 / 25.4).round().max(1.0) as u32;
                     let tw = tw.to_string();
-                    e.push_attribute(("w:w", tw.as_str()));
-                    e.push_attribute(("w:type", "dxa"));
+                    // The width the file stated, while the grid gives the cell the width it gave then
+                    match cell.tcw.filter(|(_, at)| *at == tw.parse::<i32>().unwrap_or(-1)) {
+                        Some((s, _)) => {
+                            e.push_attribute(("w:w", s.w.to_string().as_str()));
+                            e.push_attribute(("w:type", s.type_name()));
+                        }
+                        None => {
+                            e.push_attribute(("w:w", tw.as_str()));
+                            e.push_attribute(("w:type", "dxa"));
+                        }
+                    }
                     w.write_event(Event::Empty(e)).unwrap();
                 }
                 if cell.col_span > 1 {
@@ -1014,8 +1023,19 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
                 // (2026-09-23)
                 if cell.shade.is_some() || cell.shade_itta {
                     let mut e = BS::new("w:shd");
-                    e.push_attribute(("w:val", "clear"));
-                    e.push_attribute(("w:color", "auto"));
+                    // The pattern and the theme fill of the file, while the fill is the one it stated
+                    let kept = cell.shade_kept.as_ref().filter(|k| k.at == cell.shade);
+                    if let Some(k) = kept {
+                        for (n, v) in &k.attrs {
+                            e.push_attribute((n.as_str(), v.as_str()));
+                        }
+                    }
+                    if !kept.is_some_and(|k| k.attrs.iter().any(|(n, _)| n == "w:val")) {
+                        e.push_attribute(("w:val", "clear"));
+                    }
+                    if !kept.is_some_and(|k| k.attrs.iter().any(|(n, _)| n == "w:color")) {
+                        e.push_attribute(("w:color", "auto"));
+                    }
                     e.push_attribute(("w:fill", cell.shade.as_deref().unwrap_or("auto")));
                     w.write_event(Event::Empty(e)).unwrap();
                 }
@@ -1348,6 +1368,12 @@ pub(super) fn write_rpr(w: &mut Writer<Cursor<Vec<u8>>>, run: &typeset::Run) {
     if let Some(c) = run.fmt.color.as_deref().or(run.fmt.itta.color.then_some("auto")) {
         let mut col = BS::new("w:color");
         col.push_attribute(("w:val", c));
+        // The theme colour of the file, while the colour is the one it stated
+        if let Some(k) = run.fmt.color_kept.as_ref().filter(|k| k.at == run.fmt.color) {
+            for (n, v) in &k.attrs {
+                col.push_attribute((n.as_str(), v.as_str()));
+            }
+        }
         w.write_event(Event::Empty(col)).unwrap();
     }
     // Letter spacing (`w:spacing`, 1/20 pt) and the horizontal scale (`w:w`, %),
@@ -1528,6 +1554,21 @@ fn odt_pictures(
 }
 
 #[allow(clippy::too_many_arguments)]
+/// The mark's run properties without the face and the size (`w:rFonts`, `w:sz`, `w:szCs`)
+fn strip_mark_face(x: &str) -> String {
+    let mut out = String::new();
+    let mut rest = x;
+    while let Some(i) = rest.find('<') {
+        let e = rest[i..].find("/>").map_or(rest.len(), |k| i + k + 2);
+        let el = &rest[i..e];
+        if !(el.starts_with("<w:rFonts ") || el.starts_with("<w:sz ") || el.starts_with("<w:szCs ")) {
+            out.push_str(el);
+        }
+        rest = &rest[e..];
+    }
+    out
+}
+
 pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
         imgn: &mut usize, media: &mut Vec<std::sync::Arc<Vec<u8>>>,
         cmts: &mut Vec<Comment>, bmn: &mut BmIds,
@@ -1677,6 +1718,7 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             // Tracked changes of the paragraph (ECMA-376 17.13.5): the state of its
             // mark, the old properties, numbering that was changed
             || !p.rev.mark.is_empty()
+            || p.rev.mark_rpr.as_ref().is_some_and(|m| !m.xml.is_empty())
             || p.rev.mark_rpr_change.is_some()
             || p.rev.ppr_change.is_some()
             || !p.rev.num.is_empty()
@@ -2120,23 +2162,37 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             // The mark of an empty paragraph gives its line its height (17.3.1.29): the face and
             // the size of its empty run stand there, where a reader looks for them
             let empty_run = p.runs.iter().all(|r| r.text.is_empty()).then(|| p.runs.first()).flatten();
-            if let (Some(r), true, true) = (empty_run, p.rev.mark.is_empty(), p.rev.mark_rpr_change.is_none()) {
-                if r.font.is_some() || r.size_pt.is_some() {
-                    let mut x = String::from("<w:rPr>");
+            // The mark's own run properties as the file wrote them. An empty paragraph whose face
+            // or size the app has changed since is written from its run: the face and the size of
+            // the file are put away, the rest stays
+            let mut mark_x = String::new();
+            if let Some(m) = &p.rev.mark_rpr {
+                mark_x = m.xml.clone();
+                if let Some(r) = empty_run {
+                    if r.font != m.font_at || r.size_pt != m.size_at {
+                        mark_x = strip_mark_face(&mark_x);
+                    }
+                }
+            }
+            let mark_face_kept = ["<w:rFonts ", "<w:sz "].iter().any(|t| mark_x.contains(t));
+            if let Some(r) = empty_run {
+                if (r.font.is_some() || r.size_pt.is_some()) && !mark_face_kept {
                     if let Some(f) = &r.font {
-                        x.push_str(&format!(r#"<w:rFonts w:ascii="{f}" w:hAnsi="{f}" w:eastAsia="{f}" w:cs="{f}"/>"#, f = esc(f)));
+                        mark_x.push_str(&format!(r#"<w:rFonts w:ascii="{f}" w:hAnsi="{f}" w:eastAsia="{f}" w:cs="{f}"/>"#, f = esc(f)));
                     }
                     if let Some(sz) = r.size_pt {
                         let half = (sz * 2.0).round() as i32;
-                        x.push_str(&format!(r#"<w:sz w:val="{half}"/><w:szCs w:val="{half}"/>"#));
+                        mark_x.push_str(&format!(r#"<w:sz w:val="{half}"/><w:szCs w:val="{half}"/>"#));
                     }
-                    x.push_str("</w:rPr>");
-                    let _ = w.get_mut().write_all(x.as_bytes());
                 }
             }
-            if !p.rev.mark.is_empty() || p.rev.mark_rpr_change.is_some() {
+            if !mark_x.is_empty() || !p.rev.mark.is_empty() || p.rev.mark_rpr_change.is_some() {
                 let mut x = String::from("<w:rPr>");
-                for r in p.rev.mark.iter().chain(p.rev.mark_rpr_change.iter()) {
+                for r in p.rev.mark.iter() {
+                    x.push_str(&super::revision::element_xml(r, super::revision::next_id()));
+                }
+                x.push_str(&mark_x);
+                for r in p.rev.mark_rpr_change.iter() {
                     x.push_str(&super::revision::element_xml(r, super::revision::next_id()));
                 }
                 x.push_str("</w:rPr>");
@@ -2563,6 +2619,16 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
                 // タブは要素(w:tab)。w:t の中に生のタブを書くと Word が潰す
                 for (j, part) in seg.split('\t').enumerate() {
                     if j > 0 { w.write_event(Event::Empty(BS::new("w:tab"))).unwrap(); }
+                    // The characters of a `w:sym` run are written as symbols again
+                    if let Some(face) = &run.fmt.sym_font {
+                        for c in part.chars() {
+                            let mut e = BS::new("w:sym");
+                            e.push_attribute(("w:font", face.as_str()));
+                            e.push_attribute(("w:char", format!("{:04X}", c as u32).as_str()));
+                            w.write_event(Event::Empty(e)).unwrap();
+                        }
+                        continue;
+                    }
                     // U+2011 is the non-breaking hyphen: an element, as Word writes it
                     for (k, piece) in part.split('\u{2011}').enumerate() {
                         if k > 0 { w.write_event(Event::Empty(BS::new("w:noBreakHyphen"))).unwrap(); }

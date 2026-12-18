@@ -5974,7 +5974,8 @@ mod run_snap_tests {
         let p = doc.paragraphs().next().unwrap();
         assert!(p.runs[0].fmt.no_snap && !p.runs[1].fmt.no_snap, "{:?}", p.runs);
         let out = crate::write_document_xml(&doc);
-        assert_eq!(out.matches("<w:snapToGrid w:val=\"0\"/>").count(), 1, "{out}");
+        // The run's and the paragraph mark's
+        assert_eq!(out.matches("<w:snapToGrid w:val=\"0\"/>").count(), 2, "{out}");
         let (doc2, _) = crate::parse_document_xml(&out);
         assert!(doc2.paragraphs().next().unwrap().runs[0].fmt.no_snap);
     }
@@ -5992,5 +5993,210 @@ mod font_hint_tests {
         let (doc2, _) = crate::parse_document_xml(&out);
         let p = doc2.paragraphs().next().unwrap();
         assert!(p.runs[0].fmt.hint_ea && !p.runs.last().unwrap().fmt.hint_ea, "{:?}", p.runs);
+    }
+}
+
+#[cfg(test)]
+mod save_loss_round3_tests {
+    const NS: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main""#;
+    fn rt(body: &str) -> String {
+        let x = format!(r#"<w:document {NS}><w:body>{body}</w:body></w:document>"#);
+        let (doc, _) = crate::parse_document_xml(&x);
+        crate::write_document_xml(&doc)
+    }
+
+    #[test]
+    fn widow_control_in_an_empty_cell_paragraph_is_kept() {
+        let out = rt(r#"<w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:widowControl/><w:jc w:val="left"/><w:rPr><w:sz w:val="18"/></w:rPr></w:pPr></w:p></w:tc></w:tr></w:tbl><w:p><w:pPr><w:widowControl/></w:pPr></w:p><w:p><w:pPr><w:widowControl w:val="0"/></w:pPr><w:r><w:t>x</w:t></w:r></w:p><w:p><w:pPr><w:widowControl/><w:jc w:val="left"/><w:rPr><w:rFonts w:asciiTheme="majorEastAsia" w:hAnsiTheme="majorEastAsia" w:cstheme="minorBidi"/><w:sz w:val="20"/></w:rPr></w:pPr></w:p><w:p><w:pPr><w:widowControl/><w:snapToGrid w:val="0"/><w:jc w:val="left"/><w:rPr><w:szCs w:val="22"/></w:rPr></w:pPr></w:p>"#);
+        assert_eq!(out.matches("<w:widowControl").count(), 5, "{out}");
+        assert_eq!(out.matches("<w:snapToGrid").count(), 1, "{out}");
+    }
+}
+
+/// Round trip of the docx files of a list (`OW_RT_LIST`, one path a line) into `OW_RT_DIR/<n>.docx`,
+/// to look at what the writer keeps without the whole app; run with `--ignored`
+#[cfg(test)]
+#[test]
+#[ignore]
+fn roundtrip_list_for_a_look() {
+    let (Ok(l), Ok(d)) = (std::env::var("OW_RT_LIST"), std::env::var("OW_RT_DIR")) else { return };
+    std::fs::create_dir_all(&d).unwrap();
+    for (n, i) in std::fs::read_to_string(l).unwrap().lines().filter(|l| !l.trim().is_empty()).enumerate() {
+        let Ok(f) = std::fs::File::open(i) else { continue };
+        let Ok((doc, _)) = crate::read(f) else { continue };
+        let dst = std::fs::File::create(format!("{d}/{n:03}.docx")).unwrap();
+        let _ = crate::write_with(&doc, Some(std::fs::File::open(i).unwrap()), dst);
+    }
+}
+
+#[cfg(test)]
+mod mark_rpr_tests {
+    const NS: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main""#;
+    fn rt(body: &str) -> String {
+        let x = format!(r#"<w:document {NS}><w:body>{body}</w:body></w:document>"#);
+        let (doc, _) = crate::parse_document_xml(&x);
+        crate::write_document_xml(&doc)
+    }
+
+    /// The paragraph mark's run properties (`w:pPr/w:rPr`, ECMA-376 17.3.1.29) are written again
+    #[test]
+    fn the_run_properties_of_a_paragraph_mark_are_kept() {
+        let out = rt(r#"<w:p><w:pPr><w:rPr><w:snapToGrid w:val="0"/><w:b/><w:color w:val="FF0000" w:themeColor="accent1"/></w:rPr></w:pPr><w:r><w:t>x</w:t></w:r></w:p><w:p><w:pPr><w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/><w:sz w:val="16"/><w:i/></w:rPr></w:pPr></w:p>"#);
+        assert!(out.contains(r#"<w:rPr><w:snapToGrid w:val="0"/><w:b/><w:color w:val="FF0000" w:themeColor="accent1"/></w:rPr></w:pPr>"#), "{out}");
+        assert!(out.contains(r#"<w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/><w:sz w:val="16"/><w:i/></w:rPr></w:pPr>"#), "{out}");
+        assert_eq!(out.matches("<w:rFonts").count(), 1, "{out}");
+    }
+
+    /// A change of the run properties of a paragraph is not the paragraph mark's
+    #[test]
+    fn a_change_record_inside_the_mark_is_not_taken_for_its_properties() {
+        let out = rt(r#"<w:p><w:pPr><w:rPr><w:b/><w:rPrChange w:id="1" w:author="a" w:date="2026-01-01T00:00:00Z"><w:rPr><w:snapToGrid w:val="0"/></w:rPr></w:rPrChange></w:rPr></w:pPr><w:r><w:t>x</w:t></w:r></w:p>"#);
+        assert_eq!(out.matches("<w:snapToGrid").count(), 1, "{out}");
+        assert_eq!(out.matches("<w:b/>").count(), 1, "{out}");
+    }
+}
+
+#[cfg(test)]
+mod eq_field_tests {
+    /// `EQ \o\ad(\s\up11(ruby),base)` of a phonetic guide is written back as it was read
+    #[test]
+    fn an_eq_field_with_a_switch_in_its_argument_is_written_back_as_it_is() {
+        let x = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>戸籍の</w:t></w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>eq \o\ad(\s\up11(</w:instrText></w:r><w:r><w:rPr><w:sz w:val="12"/></w:rPr><w:instrText>ふひょう</w:instrText></w:r><w:r><w:instrText>),附票)</w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r><w:r><w:t>の写し</w:t></w:r></w:p></w:body></w:document>"#;
+        let (doc, _) = crate::parse_document_xml(x);
+        let out = crate::write_document_xml(&doc);
+        let instr: String = out.split("<w:instrText").skip(1).map(|r| r.split_once('>').unwrap().1.split("</w:instrText>").next().unwrap()).collect();
+        assert_eq!(instr, r"eq \o\ad(\s\up11(ふひょう),附票)", "{out}");
+    }
+}
+
+#[cfg(test)]
+mod theme_colour_tests {
+    const NS: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main""#;
+    fn read(body: &str) -> typeset::Document {
+        crate::parse_document_xml(&format!(r#"<w:document {NS}><w:body>{body}</w:body></w:document>"#)).0
+    }
+
+    /// A run keeps its theme colour (ECMA-376 17.3.2.6) until the app changes the colour
+    #[test]
+    fn a_theme_colour_of_a_run_is_kept_while_its_colour_is_unchanged() {
+        let mut doc = read(r#"<w:p><w:r><w:rPr><w:color w:val="984806" w:themeColor="accent6" w:themeShade="80"/></w:rPr><w:t>a</w:t></w:r><w:r><w:rPr><w:color w:val="auto" w:themeColor="text1"/></w:rPr><w:t>b</w:t></w:r><w:r><w:rPr><w:color w:val="FF0000"/></w:rPr><w:t>c</w:t></w:r></w:p>"#);
+        let out = crate::write_document_xml(&doc);
+        assert!(out.contains(r#"<w:color w:val="984806" w:themeColor="accent6" w:themeShade="80"/>"#), "{out}");
+        assert!(out.contains(r#"<w:color w:val="auto" w:themeColor="text1"/>"#), "{out}");
+        assert!(out.contains(r#"<w:color w:val="FF0000"/>"#), "{out}");
+        // The app sets another colour: the theme goes
+        for b in doc.blocks.iter_mut() {
+            if let typeset::Block::Para(p) = b {
+                for r in p.runs.iter_mut() {
+                    if r.text == "a" {
+                        r.fmt.color = Some("00FF00".into());
+                    }
+                }
+            }
+        }
+        let out = crate::write_document_xml(&doc);
+        assert!(out.contains(r#"<w:color w:val="00FF00"/>"#), "{out}");
+        assert_eq!(out.matches("themeColor").count(), 1, "{out}");
+    }
+
+    /// A cell keeps the theme fill and the pattern of its `w:shd` (17.4.33)
+    #[test]
+    fn a_cell_keeps_its_theme_fill_and_pattern() {
+        let out = {
+            let doc = read(r#"<w:tbl><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="DBE5F1" w:themeFill="accent1" w:themeFillTint="33"/></w:tcPr><w:p/></w:tc><w:tc><w:tcPr><w:shd w:val="pct25" w:color="000000" w:fill="auto"/></w:tcPr><w:p/></w:tc><w:tc><w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="FFFF00"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl>"#);
+            crate::write_document_xml(&doc)
+        };
+        assert!(out.contains(r#"<w:shd w:val="clear" w:color="auto" w:themeFill="accent1" w:themeFillTint="33" w:fill="DBE5F1"/>"#), "{out}");
+        assert!(out.contains(r#"<w:shd w:val="pct25" w:color="000000" w:fill="auto"/>"#), "{out}");
+        assert!(out.contains(r#"<w:shd w:val="clear" w:color="auto" w:fill="FFFF00"/>"#), "{out}");
+    }
+}
+
+#[cfg(test)]
+mod sym_tests {
+    /// A symbol (`w:sym`, ECMA-376 17.3.3.30) is read as its character and written again
+    #[test]
+    fn a_symbol_is_kept() {
+        let x = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>a</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:sym w:font="Symbol" w:char="F0D6"/></w:r></w:p></w:body></w:document>"#;
+        let (doc, _) = crate::parse_document_xml(x);
+        let p = doc.paragraphs().next().unwrap();
+        assert!(p.runs.iter().any(|r| r.text == "\u{F0D6}" && r.fmt.sym_font.as_deref() == Some("Symbol")), "{:?}", p.runs);
+        let out = crate::write_document_xml(&doc);
+        assert_eq!(out.matches(r#"<w:sym w:font="Symbol" w:char="F0D6"/>"#).count(), 1, "{out}");
+        assert!(!out.contains('\u{F0D6}'), "{out}");
+    }
+}
+
+#[cfg(test)]
+mod block_sdt_tests {
+    const NS: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main""#;
+    fn rt(body: &str) -> String {
+        let x = format!(r#"<w:document {NS}><w:body>{body}</w:body></w:document>"#);
+        let (doc, _) = crate::parse_document_xml(&x);
+        crate::write_document_xml(&doc)
+    }
+
+    /// A control around paragraphs is kept when its first paragraph stands in a frame (17.3.1.11)
+    #[test]
+    fn a_table_of_contents_control_with_a_framed_first_paragraph_is_kept() {
+        let out = rt(r#"<w:sdt><w:sdtPr><w:id w:val="5"/><w:docPartObj><w:docPartGallery w:val="Table of Contents"/><w:docPartUnique/></w:docPartObj></w:sdtPr><w:sdtContent><w:p><w:pPr><w:pStyle w:val="a9"/><w:framePr w:wrap="around" w:y="1279"/></w:pPr><w:r><w:t>目次</w:t></w:r></w:p><w:p><w:r><w:t>章</w:t></w:r></w:p></w:sdtContent></w:sdt>"#);
+        assert_eq!(out.matches("<w:sdt>").count(), 1, "{out}");
+        assert!(out.contains("Table of Contents"), "{out}");
+    }
+}
+
+#[cfg(test)]
+#[test]
+#[ignore]
+fn sdt_file_for_a_look() {
+    let Ok(i) = std::env::var("OW_XML_IN") else { return };
+    let (doc, _) = crate::parse_document_xml(&std::fs::read_to_string(i).unwrap());
+    println!("{}", crate::write_document_xml(&doc));
+}
+
+#[cfg(test)]
+mod block_sdt_inline_tests {
+    /// A control around paragraphs is kept when a paragraph of it holds a control of its own (17.5.2.34)
+    #[test]
+    fn a_block_control_with_a_control_inside_a_paragraph_is_kept() {
+        let x = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:sdt><w:sdtPr><w:id w:val="1"/><w:docPartObj><w:docPartGallery w:val="Table of Contents"/></w:docPartObj></w:sdtPr><w:sdtContent><w:p><w:sdt><w:sdtPr><w:id w:val="2"/><w:temporary/></w:sdtPr><w:sdtContent><w:r><w:t>in</w:t></w:r></w:sdtContent></w:sdt><w:r><w:t>1</w:t></w:r></w:p></w:sdtContent></w:sdt></w:body></w:document>"#;
+        let (doc, _) = crate::parse_document_xml(x);
+        let out = crate::write_document_xml(&doc);
+        assert_eq!(out.matches("<w:sdt>").count(), 2, "{out}");
+        assert!(out.contains("Table of Contents"), "{out}");
+    }
+}
+
+#[cfg(test)]
+mod cell_width_tests {
+    /// The preferred width of a cell (`w:tcW`, ECMA-376 17.4.72) is written as the file stated it
+    /// while the grid still gives the cell the width it gave then
+    #[test]
+    fn a_stated_cell_width_is_written_back_while_the_grid_is_unchanged() {
+        let x = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="2920"/><w:gridCol w:w="5824"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="2721" w:type="dxa"/></w:tcPr><w:p/></w:tc><w:tc><w:tcPr><w:tcW w:w="5428" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl></w:body></w:document>"#;
+        let (mut doc, _) = crate::parse_document_xml(x);
+        let out = crate::write_document_xml(&doc);
+        assert!(out.contains(r#"<w:tcW w:w="2721" w:type="dxa"/>"#) && out.contains(r#"<w:tcW w:w="5428" w:type="dxa"/>"#), "{out}");
+        // The app changes a column: the width comes from the grid
+        for b in doc.blocks.iter_mut() {
+            if let typeset::Block::Table(t) = b {
+                t.col_mm[0] += 10.0;
+            }
+        }
+        let out = crate::write_document_xml(&doc);
+        assert!(!out.contains(r#"<w:tcW w:w="2721""#), "{out}");
+        assert!(out.contains(r#"<w:tcW w:w="5428" w:type="dxa"/>"#), "{out}");
+    }
+}
+
+#[cfg(test)]
+mod line_multiple_tests {
+    /// A line spacing of 7.2 lines (`w:line="1733"`, auto) is not cut at 5 lines (ECMA-376 17.3.1.33)
+    #[test]
+    fn a_large_line_multiple_is_kept() {
+        let x = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:spacing w:line="1733" w:lineRule="auto"/></w:pPr><w:r><w:t>x</w:t></w:r></w:p></w:body></w:document>"#;
+        let (doc, _) = crate::parse_document_xml(x);
+        let out = crate::write_document_xml(&doc);
+        assert!(out.contains(r#"w:line="1733""#), "{out}");
     }
 }

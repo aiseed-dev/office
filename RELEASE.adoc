@@ -78,6 +78,20 @@ These changes are in the source and come out in the next version.
   changes how a line with brackets and spaces breaks. A footer or header that
   the file already had is no longer named by a relationship that is not
   there.
+* Saving a docx keeps "widow and orphan control" of a paragraph that is only a
+  page break, the paragraph mark's own character settings (including "do not
+  snap to the grid", bold and colour), the theme colour of a run and the theme
+  fill and pattern of a table cell while the colour is not changed in the app,
+  the width a cell states (`w:tcW`) while the table's columns are not changed,
+  and the symbols (`w:sym`) of a run. Before, a symbol was dropped, and a
+  content control that held a symbol only was dropped with it.
+* Saving a docx keeps a content control around paragraphs when one of those
+  paragraphs holds a content control of its own (a table of contents).
+* An `EQ \o\ad` field whose first argument holds a switch such as `\s\up11`
+  (a phonetic guide over a word) is saved as it was written. Before, the
+  backslashes were moved and the field text changed.
+* A line spacing of more than 5 lines (`w:line="1733"` with `w:lineRule="auto"`)
+  is no longer cut to 5 lines; a certificate that LibreOffice lays out on two pages came out on one.
 
 = aiseed office 0.1.0-alpha.16 and officework 0.15.0
 

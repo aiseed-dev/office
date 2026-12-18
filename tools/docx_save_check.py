@@ -178,7 +178,9 @@ LOSS_TAGS = {
     "floating table": ["w:tblpPr", "w:tblOverlap"],
     "bookmark": ["w:bookmarkStart"], "gridAfter": ["w:gridAfter"], "cantSplit": ["w:cantSplit"],
     "hideMark": ["w:hideMark"], "jp typography flags": ["w:kinsoku", "w:wordWrap", "w:overflowPunct"],
-    "field dropped": ["w:fldChar", "w:instrText"], "hyperlink": ["w:hyperlink"],
+    # `w:instrText` is not counted: a save joins the pieces of an instruction into one element
+    # (the fields analysis below compares the instructions themselves)
+    "field dropped": ["w:fldChar"], "hyperlink": ["w:hyperlink"],
     "keepNext": ["w:keepNext"], "textDirection": ["w:textDirection"], "rtl": ["w:bidi", "w:rtl"],
     "fitText": ["w:fitText", "w:eastAsianLayout"], "tracked change": ["w:ins", "w:del", "w:rPrChange"],
     # paragraph properties the model holds (2026-10-21)

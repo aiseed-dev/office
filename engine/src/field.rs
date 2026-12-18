@@ -573,6 +573,16 @@ impl EqDistribute {
         if close < comma {
             return None;
         }
+        // A backslash that escapes something other than the four characters of `escape_eq` is a
+        // switch of EQ inside the argument (`\s\up11(ruby)`): the argument is not plain text, so
+        // the field is kept as the instruction it is
+        let arg = &rest[..comma];
+        let mut chars = arg.chars();
+        while let Some(c) = chars.next() {
+            if c == '\\' && !matches!(chars.next(), Some(',' | '(' | ')' | '\\')) {
+                return None;
+            }
+        }
         let lead = instr.len() - t.len();
         Some(EqDistribute {
             head: format!("{}{}", &instr[..lead], &t[..open + 1]),

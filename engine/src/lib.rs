@@ -94,7 +94,7 @@ pub use ext_table::fill_external_tables;
 pub use layout::*;
 pub use list_preset::*;
 pub use revision_apply::{ChangeInfo, ChangeKind, OldProps, Place, Resolved, RevAction, RevScope};
-pub use revision::{DelSpan, ParaRev, RevKind, Revision, TableRev, TableRevAt, REV_MOVE_COLOUR, REV_PALETTE};
+pub use revision::{DelSpan, MarkRpr, ParaRev, RevKind, Revision, TableRev, TableRevAt, REV_MOVE_COLOUR, REV_PALETTE};
 
 #[cfg(test)]
 mod holes_tests;

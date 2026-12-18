@@ -229,9 +229,24 @@ impl DelSpan {
     }
 }
 
+/// What a paragraph mark says about itself in `w:pPr/w:rPr` (ECMA-376 17.3.1.29), besides its
+/// tracked changes: the elements as the file wrote them. They number a list item the way the mark
+/// is formatted and give an empty paragraph its line, so a save writes them again. `font_at` and
+/// `size_at` are the face and the size the empty run of the paragraph had when the file was read:
+/// when the app has changed them, they are written from the run and the ones here are put away
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MarkRpr {
+    pub xml: String,
+    pub font_at: Option<String>,
+    pub size_at: Option<f32>,
+}
+
 /// **The tracked changes a paragraph holds besides the ones in its runs**
 #[derive(Debug, Clone, Default)]
 pub struct ParaRev {
+    /// The properties of the paragraph mark (see [`MarkRpr`]). Not a revision: it is here because
+    /// the mark's `w:rPr` is where the revisions of the mark are written, too
+    pub mark_rpr: Option<Box<MarkRpr>>,
     /// Deleted content, ordered by `off`
     pub deleted: Vec<DelSpan>,
     /// The paragraph mark was inserted, deleted or moved: the `w:ins`,

@@ -1161,6 +1161,7 @@ pub(super) struct CellX {
     text_dir: Option<typeset::TextDir>,
     hide_mark: bool,
     no_wrap: Option<bool>,
+    w: Option<typeset::StatedWidth>,
 }
 
 /// Row properties read by [`table_extras`]
@@ -1187,6 +1188,8 @@ fn table_extras(e: &BytesStart, name: &[u8], b: &mut TblBuild, in_tblpr: bool, i
         b"wBefore" => b.row_x.w_before = Some(typeset::StatedWidth::from_docx(
             attr(e, "type").as_deref(), attr(e, "w").as_deref())),
         b"wAfter" => b.row_x.w_after = Some(typeset::StatedWidth::from_docx(
+            attr(e, "type").as_deref(), attr(e, "w").as_deref())),
+        b"tcW" if in_tcpr => b.cell_x.w = Some(typeset::StatedWidth::from_docx(
             attr(e, "type").as_deref(), attr(e, "w").as_deref())),
         b"hideMark" if in_tcpr => b.cell_x.hide_mark = on(e),
         b"noWrap" if in_tcpr => b.cell_x.no_wrap = Some(on(e)),
@@ -1377,6 +1380,7 @@ pub(super) struct SavedCell {
     vmerge: VMerge,
     valign: Option<book::VAlign>,
     shade: Option<Option<String>>,
+    shade_kept: Option<Box<typeset::KeptAttrs>>,
     borders: typeset::CellBorders,
     mar: Option<[f32; 4]>,
     fit: bool,
@@ -1638,6 +1642,37 @@ fn element_as_written(e: &quick_xml::events::BytesStart) -> String {
     out
 }
 
+/// The attributes of `e` named in `names` (local names, ECMA-376 17.3.2.6, 17.18.78), with the
+/// colour the element stated (`at`), when there is any to keep
+fn kept_attrs(e: &BytesStart, names: &[&str], at: Option<String>) -> Option<Box<typeset::KeptAttrs>> {
+    let attrs: Vec<(String, String)> = e.attributes().flatten()
+        .filter_map(|a| {
+            let k = String::from_utf8_lossy(a.key.as_ref()).to_string();
+            let l = k.rsplit(':').next().unwrap_or(&k).to_string();
+            names.contains(&l.as_str()).then(|| (format!("w:{l}"), String::from_utf8_lossy(&a.value).to_string()))
+        })
+        .collect();
+    (!attrs.is_empty()).then(|| Box::new(typeset::KeptAttrs { attrs, at }))
+}
+
+/// What of a `w:shd` is kept besides its fill: all but `w:fill` when the element is not the plain
+/// `w:val="clear" w:color="auto"` (a theme fill, a pattern)
+fn kept_shd(e: &BytesStart, at: Option<String>) -> Option<Box<typeset::KeptAttrs>> {
+    let mut k = kept_attrs(e, &["val", "color", "themeColor", "themeFill", "themeTint", "themeShade", "themeFillTint", "themeFillShade"], at)?;
+    let plain = k.attrs.iter().all(|(n, v)| matches!((n.as_str(), v.as_str()), ("w:val", "clear") | ("w:color", "auto")));
+    if plain { None } else { k.attrs.sort_by_key(|(n, _)| n != "w:val"); Some(k) }
+}
+
+/// A child of the paragraph mark's `w:rPr` (`w:pPr/w:rPr`) is kept as the file wrote it, except the
+/// tracked changes of the mark (`w:ins`, `w:del`, `w:moveFrom`, `w:moveTo`: they have their own place,
+/// 17.13.5.16) and what is not in the `w:` namespace
+fn keep_mark_rpr(e: &BytesStart, name: &[u8], rev: &mut typeset::ParaRev) {
+    if matches!(name, b"ins" | b"del" | b"moveFrom" | b"moveTo" | b"rPrChange" | b"rPr") || !e.name().as_ref().starts_with(b"w:") {
+        return;
+    }
+    rev.mark_rpr.get_or_insert_with(Default::default).xml.push_str(&element_as_written(e));
+}
+
 /// What a content control that is open has written so far (see [`typeset::SdtRaw`])
 #[derive(Default)]
 struct SdtFrame {
@@ -1705,7 +1740,9 @@ fn block_sdt_of_paragraphs(xml: &str) -> bool {
             Ok(ev @ (Event::Start(_) | Event::Empty(_))) => {
                 let (Event::Start(e) | Event::Empty(e)) = &ev else { return false };
                 let ln = e.local_name().as_ref().to_vec();
-                if stack.last().is_some_and(|p| p == b"sdtContent") {
+                // Only the children of the control's own content count: a control inside a paragraph
+                // holds runs
+                if stack.len() == 2 && stack.last().is_some_and(|p| p == b"sdtContent") {
                     if !matches!(ln.as_slice(), b"p" | b"sdt" | b"bookmarkStart" | b"bookmarkEnd" | b"proofErr") {
                         return false;
                     }
@@ -3737,6 +3774,7 @@ pub(super) fn parse_document_rels_num(
     // when it states no fill (`w:fill="auto"`), which a table style's band
     // must not paint over (ECMA-376 17.4.33, 17.7.2)
     let mut cell_shade: Option<Option<String>> = None;
+    let mut cell_shade_kept: Option<Box<typeset::KeptAttrs>> = None;
     let mut in_tcpr = false;
     // **罫線の辺の名前は余白にも出ます**(w:tcMar の w:top など)。
     // どの囲みの中に居るかを覚えてから読みます(2026-08-30)
@@ -3871,6 +3909,8 @@ pub(super) fn parse_document_rels_num(
     let mut pending_cell_sdt: Vec<std::sync::Arc<typeset::SdtRaw>> = Vec::new();
     let mut in_text = false;
     let mut in_rpr = false;
+    // Inside a `w:rPrChange` or `w:pPrChange` of a paragraph: its inner properties are not the mark's
+    let mut in_mark_chg = false;
     // Tracked changes (ECMA-376 17.13.5). The insertion (`w:ins`, `w:moveTo`)
     // the runs being read are in; what came before it, for each open element
     // (`None` for an element that holds no runs); the changes of the
@@ -3939,6 +3979,12 @@ pub(super) fn parse_document_rels_num(
                     table_extras(&e, &n, b, in_tblpr, in_tcpr);
                 }
                 para_run_extras(&e, &n, &mut pflags, &mut fmt, in_ppr, in_rpr);
+                if in_ppr && matches!(n.as_slice(), b"rPrChange" | b"pPrChange") {
+                    in_mark_chg = true;
+                }
+                if in_ppr && in_rpr && !in_mark_chg {
+                    keep_mark_rpr(&e, &n, &mut para_rev);
+                }
                 match n.as_slice() {
                     // hdr / ftr はヘッダー・フッターの部品を読むときの root
                     b"document" | b"hdr" | b"ftr" => {
@@ -3960,6 +4006,7 @@ pub(super) fn parse_document_rels_num(
                                 vmerge: cell_vmerge,
                                 valign: cell_valign,
                                 shade: cell_shade.clone(),
+                                shade_kept: cell_shade_kept.clone(),
                                 borders: cell_borders,
                                 mar: cell_mar,
                                 fit: cell_fit,
@@ -3987,6 +4034,7 @@ pub(super) fn parse_document_rels_num(
                             cell_vmerge = VMerge::None;
                             cell_valign = None;
                             cell_shade = None;
+                            cell_shade_kept = None;
                             cell_borders = typeset::CellBorders::default();
                             cell_mar = None;
                             cell_fit = false;
@@ -4017,6 +4065,7 @@ pub(super) fn parse_document_rels_num(
                     b"shd" if in_tcpr => {
                         cell_shade = Some(attr(&e, "fill")
                             .filter(|v| !v.is_empty() && v != "auto"));
+                        cell_shade_kept = kept_shd(&e, cell_shade.clone().flatten());
                     }
                     b"gridCol" => if let Some(b) = stack.last_mut() {
                         // ECMA-376 Part 1, 17.4.16: an omitted `w` is a width
@@ -4137,6 +4186,15 @@ pub(super) fn parse_document_rels_num(
                         }
                     }
                     // A non-breaking hyphen is an element (ECMA-376 17.3.3.18), read as U+2011
+                    // A symbol of a font (`w:sym`, 17.3.3.30): the character `w:char` in the font `w:font`
+                    b"sym" if !in_ppr && !in_rpr => if let Some(p) = para.as_mut() {
+                        let ch = attr(&e, "char").and_then(|h| u32::from_str_radix(h.trim(), 16).ok()).and_then(char::from_u32);
+                        if let (Some(ch), Some(face)) = (ch, attr(&e, "font").filter(|f| !f.is_empty())) {
+                            let mut f = fmt.clone();
+                            f.sym_font = Some(face.clone());
+                            p.push(Run { text: ch.to_string(), size_pt, font: Some(face), fmt: f });
+                        }
+                    },
                     b"noBreakHyphen" if !in_ppr && !in_rpr => if let Some(p) = para.as_mut() {
                         p.push(Run { text: "\u{2011}".into(), size_pt, font: font.clone(), fmt: fmt.clone() }) },
                     b"sz" if in_rpr => {
@@ -4195,6 +4253,7 @@ pub(super) fn parse_document_rels_num(
                     b"color" if in_rpr => {
                         fmt.color = attr(&e, "val").filter(|v| !v.is_empty() && v != "auto");
                         fmt.itta.color = true;
+                        fmt.color_kept = kept_attrs(&e, &["themeColor", "themeTint", "themeShade"], fmt.color.clone());
                     }
                     // Font kerning from this size up (half-points, 17.3.2.19)
                     b"kern" if in_rpr => {
@@ -5018,6 +5077,9 @@ pub(super) fn parse_document_rels_num(
                     table_extras(&e, &n, b, in_tblpr, in_tcpr);
                 }
                 para_run_extras(&e, &n, &mut pflags, &mut fmt, in_ppr, in_rpr);
+                if in_ppr && in_rpr && !in_mark_chg {
+                    keep_mark_rpr(&e, &n, &mut para_rev);
+                }
                 match n.as_slice() {
                     // 記入欄の設定は空要素で来る(<w:alias w:val="…"/> 等)
                     _ if in_sdtpr && sdt_pr_elem(&n, &e, &mut sdt_now) => {}
@@ -5235,6 +5297,15 @@ pub(super) fn parse_document_rels_num(
                             }
                         }
                     }
+                    // A symbol of a font (`w:sym`, 17.3.3.30): the character `w:char` in the font `w:font`
+                    b"sym" if !in_ppr && !in_rpr => if let Some(p) = para.as_mut() {
+                        let ch = attr(&e, "char").and_then(|h| u32::from_str_radix(h.trim(), 16).ok()).and_then(char::from_u32);
+                        if let (Some(ch), Some(face)) = (ch, attr(&e, "font").filter(|f| !f.is_empty())) {
+                            let mut f = fmt.clone();
+                            f.sym_font = Some(face.clone());
+                            p.push(Run { text: ch.to_string(), size_pt, font: Some(face), fmt: f });
+                        }
+                    },
                     b"noBreakHyphen" if !in_ppr && !in_rpr => if let Some(p) = para.as_mut() {
                         p.push(Run { text: "\u{2011}".into(), size_pt, font: font.clone(), fmt: fmt.clone() }) },
                     b"tab" if !in_ppr => if let Some(p) = para.as_mut() {
@@ -5294,6 +5365,7 @@ pub(super) fn parse_document_rels_num(
                     b"color" if in_rpr => {
                         fmt.color = attr(&e, "val").filter(|v| !v.is_empty() && v != "auto");
                         fmt.itta.color = true;
+                        fmt.color_kept = kept_attrs(&e, &["themeColor", "themeTint", "themeShade"], fmt.color.clone());
                     }
                     // Font kerning from this size up (half-points, 17.3.2.19)
                     b"kern" if in_rpr => {
@@ -5596,6 +5668,7 @@ pub(super) fn parse_document_rels_num(
                     b"shd" if in_tcpr => {
                         cell_shade = Some(attr(&e, "fill")
                             .filter(|v| !v.is_empty() && v != "auto"));
+                        cell_shade_kept = kept_shd(&e, cell_shade.clone().flatten());
                     }
                     // 段落の背景色。fill が色(auto 以外)のときだけ
                     b"shd" if in_ppr => {
@@ -5764,6 +5837,9 @@ pub(super) fn parse_document_rels_num(
             }
             Ok(Event::End(e)) => {
                 let n = local(e.name().as_ref()).to_vec();
+                if matches!(n.as_slice(), b"rPrChange" | b"pPrChange") {
+                    in_mark_chg = false;
+                }
                 match n.as_slice() {
                     b"sdtPr" => in_sdtpr = false,
                     b"sdt" => {
@@ -5923,7 +5999,8 @@ pub(super) fn parse_document_rels_num(
                                 keep_next = None;
                                 keep_lines = None;
                                 contextual = None;
-                                widow_control = None;
+                                // `widow_control` stays: one line has nothing to keep apart, and the
+                                // file said it (17.3.1.44)
                                 tsugi_kaipeji = true;
                             }
                             br_kara = false;
@@ -5999,6 +6076,10 @@ pub(super) fn parse_document_rels_num(
                                     vec![Run { text: String::new(), size_pt, font: font.clone(), fmt: Default::default() }]
                                 }
                             } else { runs } };
+                            if let Some(m) = p.rev.mark_rpr.as_mut() {
+                                m.font_at = p.runs.first().and_then(|r| r.font.clone());
+                                m.size_at = p.runs.first().and_then(|r| r.size_pt);
+                            }
                             // ドロップキャップの枠の段落は、次の段落の頭に合流する
                             if dropcap && !p.runs.iter().all(|r| r.text.is_empty()) {
                                 pending_sdt_open = std::mem::take(&mut p.sdt_open);
@@ -6079,11 +6160,13 @@ pub(super) fn parse_document_rels_num(
                             valign_itta: cell_valign.is_some(),
                             shade_itta: cell_shade.is_some(),
                             shade: cell_shade.take().flatten(),
+                            shade_kept: cell_shade_kept.take(),
                             mar_mm: cell_mar.take(),
                             fit_text: cell_fit,
                             text_dir: std::mem::take(&mut b.cell_x.text_dir),
                             hide_mark: std::mem::take(&mut b.cell_x.hide_mark),
                             no_wrap: std::mem::take(&mut b.cell_x.no_wrap),
+                            tcw: std::mem::take(&mut b.cell_x.w).map(|w| (w, 0)),
                             row_pad: None,
                             odf_formula: None,
                             odf_valued: false,
@@ -6219,6 +6302,18 @@ pub(super) fn parse_document_rels_num(
                                     f
                                 }),
                             };
+                            let mut tb = tb;
+                            // The width the grid gives each cell that stated one
+                            for row in &mut tb.rows {
+                                let mut ci = 0usize;
+                                for cell in row.iter_mut() {
+                                    let mm: f32 = (0..cell.span()).filter_map(|k| tb.col_mm.get(ci + k)).sum();
+                                    if let Some(t) = cell.tcw.as_mut() {
+                                        t.1 = (mm * 1440.0 / 25.4).round().max(1.0) as i32;
+                                    }
+                                    ci += cell.span();
+                                }
+                            }
                             if stack.is_empty() {
                                 doc.blocks.push(Block::Table(tb));
                             } else if let Some(outer) = stack.last_mut() {
@@ -6235,6 +6330,7 @@ pub(super) fn parse_document_rels_num(
                                     cell_vmerge = sv.vmerge;
                                     cell_valign = sv.valign;
                                     cell_shade = sv.shade;
+                                    cell_shade_kept = sv.shade_kept;
                                     cell_borders = sv.borders;
                                     cell_mar = sv.mar;
                                     cell_fit = sv.fit;
@@ -7877,6 +7973,8 @@ fn gyou_bairitsu(line: Option<f32>, rule: Option<String>) -> (f32, Option<(f32, 
     match rule.as_deref() {
         Some("atLeast") => (0.0, Some((v / 20.0, false))),
         Some("exact") => (0.0, Some((v / 20.0, true))),
-        _ => ((v / 240.0).clamp(0.5, 5.0), None),
+        // A multiple has no upper limit in ECMA-376 17.3.1.33; Word's own limit is 132 lines. 5 lines
+        // cut a 7.2 line spacing (`w:line="1733"`) of a certificate, which then took a page less
+        _ => ((v / 240.0).clamp(0.5, 132.0), None),
     }
 }

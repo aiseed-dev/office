@@ -6206,6 +6206,8 @@ mod field_model_tests {
         // An escaped comma stays in the text
         let e2 = EqDistribute::parse("EQ \\o\\ad(あ\\,い,　　)").unwrap();
         assert_eq!(e2.text, "あ,い");
+        // A phonetic guide with a switch inside its argument is no plain text
+        assert!(EqDistribute::parse("eq \\o\\ad(\\s\\up11(ふひょう),附票)").is_none());
         // Other EQ forms are not this one
         assert!(EqDistribute::parse("eq \\f(1,2)").is_none());
         assert!(EqDistribute::parse(" PAGE ").is_none());

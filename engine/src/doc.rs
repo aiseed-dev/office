@@ -204,6 +204,17 @@ impl Itta {
 /// 文字の書式。**docx の `w:rPr` に対応する。**
 ///
 /// 既定(全部 false・色なし)が普通の本文。`Default` で作れば何も付きません。
+/// Attributes of `w:color` or `w:shd` that the app does not model (`w:themeColor`, `w:themeTint`,
+/// `w:themeShade`, `w:themeFill`, the pattern of a shading ...), kept as the file wrote them
+/// (names with the `w:` prefix). `at` is the colour the element stated when the file was read: the
+/// attributes are written again only while the colour is still that one, so a colour the app has
+/// changed does not keep the theme colour it was before
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct KeptAttrs {
+    pub attrs: Vec<(String, String)>,
+    pub at: Option<String>,
+}
+
 /// What a run says for its complex script text (Arabic, Hebrew, Thai ...), as the file wrote it. The
 /// size and weight follow the run's own when the app changes those: `size_at`, `bold_at` and
 /// `italic_at` are what the run's `w:sz`, `w:b` and `w:i` were when the file was read
@@ -236,6 +247,12 @@ pub struct CharFormat {
     /// The complex script properties of the run (`w:rFonts w:cs`, `w:szCs`, `w:bCs`, `w:iCs`, ECMA-376
     /// 17.3.2.26, 17.3.2.39, 17.3.2.2, 17.3.2.17). Read and written back; the layout does not use them
     pub cs: Option<Box<CsProps>>,
+    /// `w:themeColor`, `w:themeTint` and `w:themeShade` of the run's `w:color` (ECMA-376 17.3.2.6).
+    /// Read and written back while the colour is unchanged; the layout uses `w:val`
+    pub color_kept: Option<Box<KeptAttrs>>,
+    /// The run's text is symbols of a font (`w:sym`, ECMA-376 17.3.3.30): the font's name. The text
+    /// holds the characters (`w:char`, usually U+F020 to U+F0FF) and a save writes `w:sym` for them
+    pub sym_font: Option<String>,
     /// The run says its ambiguous characters are East Asian (`w:rFonts w:hint="eastAsia"`, ECMA-376
     /// 17.3.2.26): the face of a space or a bracket in it is the East Asian one, so its width and the
     /// breaks of its line follow. Read and written back
@@ -1391,7 +1408,7 @@ impl Paragraph {
 
     /// 行間の倍率。0 や負が入っていても壊れない値を返す。
     pub fn spacing(&self) -> f32 {
-        if self.line_spacing <= 0.0 { 1.0 } else { self.line_spacing.clamp(0.5, 5.0) }
+        if self.line_spacing <= 0.0 { 1.0 } else { self.line_spacing.clamp(0.5, 132.0) }
     }
 
     /// 箇条書きの頭に付く印。組版のときに本文の前へ置く。
@@ -1933,6 +1950,13 @@ pub struct Cellbox {
     pub odf_valued: bool,
     /// The content controls the file wrote around this cell or its row
     pub sdt: CellSdt,
+    /// The theme fill and the pattern of the cell's `w:shd` (ECMA-376 17.4.33, 17.18.78), kept as
+    /// the file wrote them while the fill is unchanged
+    pub shade_kept: Option<Box<KeptAttrs>>,
+    /// The preferred width the file stated for the cell (`w:tcW`, ECMA-376 17.4.72) and the width in
+    /// twips the grid gave it when the file was read. The stated width is written again while the
+    /// grid still gives that width; the layout uses the grid
+    pub tcw: Option<(StatedWidth, i32)>,
 }
 
 /// **表スタイルのどの条件を効かせるか**(docx の `w:tblLook`)。
@@ -2228,6 +2252,8 @@ impl Default for Cellbox {
             odf_formula: None,
             odf_valued: false,
             sdt: CellSdt::default(),
+            shade_kept: None,
+            tcw: None,
         }
     }
 }
