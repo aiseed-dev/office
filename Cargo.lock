@@ -165,7 +165,7 @@ dependencies = [
 
 [[package]]
 name = "aiseed-office"
-version = "0.1.0-alpha.15"
+version = "0.1.0-alpha.16"
 dependencies = [
  "book",
  "calc",
@@ -6893,7 +6893,7 @@ dependencies = [
 
 [[package]]
 name = "pysheet"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "book",
  "odt",

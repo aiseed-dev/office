@@ -4,6 +4,16 @@
 *設計と決定事項の正本は link:DESIGN.adoc[DESIGN.adoc]* — まずそちらを読むこと。
 ここには DESIGN に書かない「進め方の作法」と「直近の状態」だけを書く。
 
+== 2026-12-18: alpha.16(最後のアルファ版)、officework 0.15.0、flet-office 0.3.0a2 を出します
+
+発注者の決めで、alpha.16 を最後のアルファ版にします。構成はほぼ固まったので、次からはベータ版です。
+一番の変更は Flet です。`officework.flet` の `Sheet` と `Doc` が `ribbon=True` でリボンを出します(33d69567)。
+ほかに、ホームの4つのタイルと検索、ファイル > バージョン情報(AGPL の表示)、スタイルの名前の「塊」→「ブロック」
+(古い名前も読みます)、マニュアルの言葉の見直し、ローマ字の名前の英語化(docs/design、DESIGN.adoc、
+HANDOVER.adoc、crate の typeset など)を入れました。flet-office の作業は、Flet-Office担当から管理者に引き継ぎました
+(メモリーの flet-office-tantou.md)。flet-office 0.3.0a2 は README だけの版で、コードは 0.3.0a1 と同じです。
+タグは `app-v0.1.0-alpha.16`、`v0.15.0`、`flet-office-v0.3.0a2` で、発注者が打ちます。
+
 == 2026-12-18: アプリから AI を外しました。alpha.15 と officework 0.14.0 を今の main から出します
 
 発注者の決めで、アプリの中で AI のモデルを呼ぶ機能を全部外しました(1ae234f8、Mythos。

@@ -1,9 +1,26 @@
-= The next aiseed office (not released yet)
+= aiseed office 0.1.0-alpha.16 and officework 0.15.0
 
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
 
-These changes for the app are in the source and come with the next release:
+The app release after 0.1.0-alpha.15, out together with officework 0.15.0
+and flet-office 0.3.0a2 (see flet-office/CHANGELOG.md). On Debian and Ubuntu,
+a machine that installed alpha.15 gets this version with `sudo apt update &&
+sudo apt upgrade`.
 
+This is the last alpha. The releases after it are betas.
+
+The main change is Flet: documents and spreadsheets in a Flet app can now be
+edited with the ribbon.
+
+* Flet apps can now show the ribbon. In `officework.flet`, `Sheet(...,
+  ribbon=True)` and `Doc(..., ribbon=True)` show the ribbon's tab row and the
+  ribbon inside the control, so a Flet app can offer the same editing as the
+  app's window (the default is no ribbon). Panels that ribbon buttons open are
+  drawn inside the control. This needs officework 0.15.0 and this app.
+* A new page, "What flet-office is" (docs/en/flet-office-intro.adoc), explains
+  Flet and the two ways to put documents into a Flet app, in pictures, for
+  people who have not used Flet: the controls of flet-office, and
+  `officework.flet` with the app's own editing.
 * The built-in paragraph styles that had 塊 in their names now say ブロック (for example コードブロック, ブロックの区切り, サイドバー). Formats, documents and templates that use the old names are still read, and their look is kept; saving uses the new names.
 * The Home page has four tiles to create a new file: Document (ADOC),
   Word document (DOCX), Spreadsheet (ADOC) and Excel workbook (XLSX). The
@@ -21,9 +38,11 @@ These changes for the app are in the source and come with the next release:
   notice, the AGPL-3.0-or-later license with the no-warranty notice, and the
   source location. Buttons open the license text, the components included
   with the app and the Rust crates with their licenses, all from inside the app.
-* `officework.flet`: `Sheet(..., ribbon=True)` and `Doc(..., ribbon=True)` show
-  the ribbon inside the control (the default is no ribbon). This needs the next
-  officework release together with this app.
+* The user manuals were reviewed for plain wording, and the remaining
+  romaji file names became English. Three manuals moved: api-taiou is now
+  api-coverage, docx-xlsx-tono-chigai is docx-xlsx-differences and
+  genkou-manual is manuscript-manual; the old addresses show a page that
+  links to the new one.
 
 = officework 0.14.0
 
