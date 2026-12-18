@@ -260,6 +260,10 @@ pub struct CharFormat {
     /// 17.3.2.26): the face of a space or a bracket in it is the East Asian one, so its width and the
     /// breaks of its line follow. Read and written back
     pub hint_ea: bool,
+    /// Every slot of the run's `w:rFonts` as the file wrote it (`w:ascii`, `w:hAnsi`, `w:eastAsia`,
+    /// `w:cs`, their theme names and `w:hint`), for a save to write them again while the run's face
+    /// is still one of the faces read. A run holds one face, so the others would be lost
+    pub fonts_kept: Option<Box<KeptAttrs>>,
     /// 上付き(x²)・下付き(H₂O)。docx の w:vertAlign
     pub superscript: bool,
     pub subscript: bool,
@@ -329,6 +333,9 @@ pub struct CharFormat {
     /// face that is not installed by the language, and a Western text in `ja` takes a Japanese
     /// face, which has other widths than the Western stand-in. Only an odt carries it
     pub lang: Option<String>,
+    /// `w:lang w:eastAsia` and `w:lang w:bidi` of the run (ECMA-376 17.3.2.20) as the file wrote
+    /// them. Read and written back; the layout does not use them
+    pub lang_kept: Option<Box<KeptAttrs>>,
     /// **文字の横倍率**(%。docx の `w:rPr/w:w`。0 は無指定 = 100%)。
     /// 「文字の幅を 150% にする」の指定で、官公庁の様式 288 枚のうち 68 枚が
     /// 持つ。字送りをこの倍率で伸縮し、PDF は字形も横に伸縮する(`Tz`)。

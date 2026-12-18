@@ -6338,3 +6338,58 @@ mod small_line_multiple_tests {
         assert!(out.contains(r#"w:line="24""#), "{out}");
     }
 }
+
+#[cfg(test)]
+mod round5_tests {
+    const NS: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main""#;
+    fn rt(body: &str) -> String {
+        let x = format!(r#"<w:document {NS}><w:body>{body}</w:body></w:document>"#);
+        let (doc, _) = crate::parse_document_xml(&x);
+        crate::write_document_xml(&doc)
+    }
+
+    /// A run with `w:hint="eastAsia"` and no `w:eastAsia` keeps all its font slots on saving, and
+    /// its Latin text keeps the Latin face (ECMA-376 17.3.2.26)
+    #[test]
+    fn all_font_slots_of_a_run_are_kept() {
+        let body = r#"<w:p><w:r><w:rPr><w:rFonts w:ascii="Meiryo UI" w:hAnsi="Meiryo UI" w:hint="eastAsia"/></w:rPr><w:t>ABC 123</w:t></w:r></w:p><w:p><w:r><w:rPr><w:rFonts w:asciiTheme="minorHAnsi" w:eastAsiaTheme="minorEastAsia" w:hAnsiTheme="minorHAnsi" w:cstheme="minorBidi"/></w:rPr><w:t>x</w:t></w:r></w:p><w:p><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="MS Mincho" w:cs="Times New Roman"/></w:rPr><w:t>y</w:t></w:r></w:p>"#;
+        let x = format!(r#"<w:document {NS}><w:body>{body}</w:body></w:document>"#);
+        let (doc, _) = crate::parse_document_xml(&x);
+        let p = doc.paragraphs().next().unwrap();
+        assert_eq!(p.runs[0].font.as_deref(), Some("Meiryo UI"), "{:?}", p.runs);
+        let out = crate::write_document_xml(&doc);
+        for a in [r#"w:ascii="Meiryo UI""#, r#"w:hAnsi="Meiryo UI""#, r#"w:hint="eastAsia""#, r#"w:asciiTheme="minorHAnsi""#,
+                  r#"w:eastAsiaTheme="minorEastAsia""#, r#"w:cstheme="minorBidi""#, r#"w:cs="Times New Roman""#, r#"w:eastAsia="MS Mincho""#] {
+            assert!(out.contains(a), "{a} {out}");
+        }
+    }
+
+    /// The runs of a saved run whose face the app changed follow the app's way of writing
+    #[test]
+    fn a_changed_face_replaces_the_kept_slots() {
+        let x = format!(r#"<w:document {NS}><w:body><w:p><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="MS Mincho"/></w:rPr><w:t>y</w:t></w:r></w:p></w:body></w:document>"#);
+        let (mut doc, _) = crate::parse_document_xml(&x);
+        for b in doc.blocks.iter_mut() {
+            if let typeset::Block::Para(p) = b { for r in p.runs.iter_mut() { r.font = Some("Georgia".into()); } }
+        }
+        let out = crate::write_document_xml(&doc);
+        assert!(out.contains(r#"w:ascii="Georgia""#) && !out.contains("Arial") && !out.contains("MS Mincho"), "{out}");
+    }
+
+    /// `w:lang w:eastAsia` and `w:bidi` of a run are written again
+    #[test]
+    fn the_other_languages_of_a_run_are_kept() {
+        let out = rt(r#"<w:p><w:r><w:rPr><w:lang w:val="en-US" w:eastAsia="ja-JP" w:bidi="ar-SA"/></w:rPr><w:t>x</w:t></w:r></w:p>"#);
+        assert!(out.contains(r#"w:eastAsia="ja-JP""#) && out.contains(r#"w:bidi="ar-SA""#), "{out}");
+    }
+
+    /// An empty `<w:ind/>` says nothing, so the style's indent stays
+    #[test]
+    fn an_empty_indent_leaves_the_style_alone() {
+        let x = format!(r#"<w:document {NS}><w:body><w:p><w:pPr><w:ind/></w:pPr><w:r><w:t>a</w:t></w:r></w:p><w:p><w:pPr><w:ind w:left="0"/></w:pPr><w:r><w:t>b</w:t></w:r></w:p></w:body></w:document>"#);
+        let (d, _) = crate::parse_document_xml(&x);
+        let ps: Vec<&typeset::Paragraph> = d.paragraphs().collect();
+        assert!(!ps[0].ind_itta, "an empty w:ind counted as a zero indent");
+        assert!(ps[1].ind_itta);
+    }
+}

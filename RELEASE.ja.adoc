@@ -4,8 +4,6 @@ English: link:RELEASE.adoc[RELEASE.adoc]
 
 次のアプリの変更はソースに入っていて、次の版で出ます。
 
-* ふりがな(ホーム > ふりがな)を、`mecab` のコマンドではなく Mozc の辞書で作るようにしました。外のプログラムは動かしません。辞書は追加で入れるファイル(`officework-yomi.bin`。`office-yomi-gen` で作ります)で、無いときはボタンがそう知らせます。Python では `officework.yomi(text)` と `officework.yomi_parts(text)` が使えます。
-
 * 書式を、アプリの中で選んで作れるようになりました。`.adoc` と `.md` の文書には
   本文だけがあり、見た目(書体、大きさ、見出しのスタイル、用紙)は、フォルダーの
   `書式` フォルダーの書式で決まります。使っている書式は、右パネルのスタイルの一番上と、
@@ -97,6 +95,14 @@ English: link:RELEASE.adoc[RELEASE.adoc]
   行の高さの規則(`w:hRule`)を書いていない行は、保存しても書きません(前は `atLeast` を
   足していました)。表の余白(`w:tblCellMar`)は、ファイルが書いた辺だけを書きます。
   `w:tblInd` を書いていない表に、保存で `w:tblInd` を足すことがなくなりました。
+* docx を保存しても、文字のフォントの指定(`w:ascii`、`w:hAnsi`、`w:eastAsia`、`w:cs`、
+  それぞれのテーマの名前、`w:hint`)が、アプリでフォントを変えていなければそのまま残ります。
+  前は、`w:hint="eastAsia"` があって `w:eastAsia` が無い文字は、欧文のフォント(Meiryo UI など)が
+  消えて、Word で英数字が既定のフォントで表示されていました。このような文字の英数字は、
+  画面でも欧文のフォントで表示します。
+* docx を保存しても、文字の言語(`w:lang`)の `w:eastAsia` と `w:bidi` が残ります。
+* 段落の `<w:ind/>`(属性が 1 つも無いもの)は、何も指定していないものとして読みます。
+  字下げが 0 になるのではなく、スタイルの字下げで表示します。
 
 = aiseed office 0.1.0-alpha.16 と officework 0.15.0
 

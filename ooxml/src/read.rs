@@ -149,6 +149,9 @@ fn para_run_extras(e: &BytesStart, name: &[u8], flags: &mut typeset::ParaFlags, 
             // is kept too: it overrides the default language of the document or of a style
             b"lang" => {
                 fmt.lang = attr(e, "val").and_then(|v| lang_tag(&v));
+                // The East Asian and the complex script languages are not used by the layout;
+                // they are written again as they were
+                fmt.lang_kept = kept_attrs(e, &["val", "eastAsia", "bidi"], None);
             }
             b"fitText" => {
                 // `w:val` is the width in twips; without it there is nothing to fit to
@@ -1448,10 +1451,13 @@ pub(super) fn kiru_moji(text: &str, ea: &Option<String>, latin: &Option<String>,
     // it is ASCII (ECMA-376 17.3.2.26). EN DASH is a High ANSI character,
     // so ` – December` stays in one Latin piece (2026-09-21)
     let wa_of = |c: char| typeset::font::east_asian_slot(c, hint_ea);
-    let wabun_all = hint_ea || latin.is_none() || latin == ea;
+    // The hint only moves the ambiguous characters to the East Asian slot; ASCII stays in the
+    // ASCII slot (17.3.2.26), so a run with `w:hint="eastAsia"` and no `w:eastAsia` keeps its
+    // Latin face for its Latin text
+    let wabun_all = latin.is_none() || latin == ea;
     let hitotsu = text.chars().all(wa_of) || !text.chars().any(wa_of);
     if wabun_all || hitotsu {
-        return vec![(text.to_string(), hint_ea || text.chars().any(wa_of))];
+        return vec![(text.to_string(), text.chars().any(wa_of))];
     }
     typeset::font::split_by_slot(text, hint_ea)
 }
@@ -1678,6 +1684,21 @@ fn element_as_written(e: &quick_xml::events::BytesStart) -> String {
 
 /// The attributes of `e` named in `names` (local names, ECMA-376 17.3.2.6, 17.18.78), with the
 /// colour the element stated (`at`), when there is any to keep
+/// True when a `w:ind` says anything. An empty `<w:ind/>` says nothing (ECMA-376 17.3.1.12: every
+/// attribute is optional and an absent one leaves the style's value), so the paragraph keeps the
+/// indent of its style instead of an explicit zero
+fn ind_states_something(e: &BytesStart) -> bool {
+    e.attributes().flatten().any(|a| {
+        let k = String::from_utf8_lossy(a.key.as_ref()).to_string();
+        matches!(k.rsplit(':').next().unwrap_or(""),
+            "left" | "leftChars" | "start" | "startChars" | "right" | "rightChars" | "end" | "endChars"
+            | "firstLine" | "firstLineChars" | "hanging" | "hangingChars")
+    })
+}
+
+/// Every slot of `w:rFonts` (ECMA-376 17.3.2.26): the four font names, their theme names and the hint
+const RFONTS_ATTRS: &[&str] = &["hint", "ascii", "hAnsi", "eastAsia", "cs", "asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme"];
+
 fn kept_attrs(e: &BytesStart, names: &[&str], at: Option<String>) -> Option<Box<typeset::KeptAttrs>> {
     let attrs: Vec<(String, String)> = e.attributes().flatten()
         .filter_map(|a| {
@@ -4258,7 +4279,13 @@ pub(super) fn parse_document_rels_num(
                             .or_else(|| attr(&e, "hAnsi"))
                             .filter(|s| !s.is_empty());
                         hint_ea = attr(&e, "hint").as_deref() == Some("eastAsia");
+                        // ASCII text takes `w:ascii` only (17.3.2.26); a run with the hint and with
+                        // `w:hAnsi` alone has no face of its own for it
+                        if hint_ea && font_ea.is_none() && attr(&e, "ascii").filter(|s| !s.is_empty()).is_none() {
+                            font_latin = None;
+                        }
                         fmt.hint_ea = hint_ea;
+                        fmt.fonts_kept = kept_attrs(&e, RFONTS_ATTRS, None);
                         if let Some(c) = attr(&e, "cs").filter(|s| !s.is_empty()) {
                             fmt.cs.get_or_insert_with(Default::default).font = Some(c);
                         }
@@ -4382,7 +4409,7 @@ pub(super) fn parse_document_rels_num(
                         page_break_before = on(&e);
                     }
                     b"ind" if in_ppr => {
-                        ind_itta = true;
+                        ind_itta = ind_states_something(&e);
                         // twip。1段 = 全角2文字 = 10.5pt×2 ≒ 420twip
                         indent = attr(&e, "left")
                             .and_then(|v| v.parse::<f32>().ok())
@@ -5383,7 +5410,13 @@ pub(super) fn parse_document_rels_num(
                             .or_else(|| attr(&e, "hAnsi"))
                             .filter(|s| !s.is_empty());
                         hint_ea = attr(&e, "hint").as_deref() == Some("eastAsia");
+                        // ASCII text takes `w:ascii` only (17.3.2.26); a run with the hint and with
+                        // `w:hAnsi` alone has no face of its own for it
+                        if hint_ea && font_ea.is_none() && attr(&e, "ascii").filter(|s| !s.is_empty()).is_none() {
+                            font_latin = None;
+                        }
                         fmt.hint_ea = hint_ea;
+                        fmt.fonts_kept = kept_attrs(&e, RFONTS_ATTRS, None);
                         if let Some(c) = attr(&e, "cs").filter(|s| !s.is_empty()) {
                             fmt.cs.get_or_insert_with(Default::default).font = Some(c);
                         }
@@ -5507,7 +5540,7 @@ pub(super) fn parse_document_rels_num(
                         page_break_before = on(&e);
                     }
                     b"ind" if in_ppr => {
-                        ind_itta = true;
+                        ind_itta = ind_states_something(&e);
                         // twip。1段 = 全角2文字 = 10.5pt×2 ≒ 420twip
                         indent = attr(&e, "left")
                             .and_then(|v| v.parse::<f32>().ok())

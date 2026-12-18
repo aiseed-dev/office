@@ -1330,7 +1330,20 @@ pub(super) fn write_rpr(w: &mut Writer<Cursor<Vec<u8>>>, run: &typeset::Run) {
     // For Japanese the face is `eastAsia`; the same name goes into ascii and
     // hAnsi too, or Word draws the Latin letters and digits in another face
     let cs_font = run.fmt.cs.as_deref().and_then(|c| c.font.as_deref());
-    if run.font.is_some() || run.fmt.hint_ea || cs_font.is_some() {
+    let rfonts_kept = run.fmt.fonts_kept.as_ref().filter(|k| {
+        let get = |n: &str| k.attrs.iter().find(|(a, _)| a == n).map(|(_, v)| v.as_str()).filter(|v| !v.is_empty());
+        match run.font.as_deref() {
+            None => true,
+            Some(f) => [get("w:eastAsia"), get("w:ascii"), get("w:hAnsi")].contains(&Some(f)),
+        }
+    });
+    if let Some(k) = rfonts_kept {
+        let mut rf = BS::new("w:rFonts");
+        for (n, v) in &k.attrs {
+            rf.push_attribute((n.as_str(), v.as_str()));
+        }
+        w.write_event(Event::Empty(rf)).unwrap();
+    } else if run.font.is_some() || run.fmt.hint_ea || cs_font.is_some() {
         let mut rf = BS::new("w:rFonts");
         if let Some(f) = &run.font {
             rf.push_attribute(("w:ascii", f.as_str()));
@@ -1466,9 +1479,19 @@ pub(super) fn write_rpr(w: &mut Writer<Cursor<Vec<u8>>>, run: &typeset::Run) {
         w.write_event(Event::Empty(BS::new("w:rtl"))).unwrap();
     }
     // The language of the Western text (`w:lang`, 17.3.2.20), before `w:eastAsianLayout`
-    if let Some(l) = &run.fmt.lang {
+    if run.fmt.lang.is_some() || run.fmt.lang_kept.is_some() {
         let mut e = BS::new("w:lang");
-        e.push_attribute(("w:val", l.as_str()));
+        if let Some(l) = &run.fmt.lang {
+            e.push_attribute(("w:val", l.as_str()));
+        }
+        if let Some(k) = &run.fmt.lang_kept {
+            for (n, v) in &k.attrs {
+                if n == "w:val" && run.fmt.lang.is_some() {
+                    continue;
+                }
+                e.push_attribute((n.as_str(), v.as_str()));
+            }
+        }
         w.write_event(Event::Empty(e)).unwrap();
     }
     if let Some(ea) = &run.fmt.east_asian {
@@ -1737,7 +1760,7 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             || p.widow_control.is_some()
             || p.no_grid.is_some()
             || p.align_itta
-            || p.ind_itta
+            || p.ind_itta || p.ind_chars.is_some()
             || p.left_twips != 0
             || p.right_twips != 0
             || p.first_line_chars.is_some()
@@ -2137,7 +2160,7 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
                 && !(ORIG_NUM.with(|c| c.get()) && p.list_id.is_some_and(|n| typeset::preset_of_list_id(n).is_none()));
             let indent_step = if own_def { 0 } else { p.indent };
             if indent_step > 0 || p.left_twips != 0 || p.right_twips != 0 || p.first_line_twips != 0
-                || p.first_line_chars.is_some() || p.ind_itta
+                || p.first_line_chars.is_some() || p.ind_itta || p.ind_chars.is_some()
             {
                 let mut ind = BS::new("w:ind");
                 // The twips as they were read (2026-08-30). Rounded to steps
