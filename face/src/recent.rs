@@ -36,8 +36,9 @@ pub fn note_at(dir: &Path, p: &Path) {
         let _ = std::fs::create_dir_all(dir);
     }
     let mut list = read_list(&rf);
-    let me = p.to_string_lossy().to_string();
-    list.retain(|x| *x != me);
+    let me = clean(p).to_string_lossy().to_string();
+    // Entries written by older versions may hold `..` or a symlink: compare them cleaned
+    list.retain(|x| clean(Path::new(x)) != Path::new(&me));
     list.insert(0, me);
     list.truncate(CAP);
     let _ = std::fs::write(&rf, list.join("\n"));
@@ -52,7 +53,47 @@ pub fn list() -> Vec<PathBuf> {
 /// 置き場を指して読む(試験はこちら)。
 pub fn list_at(dir: &Path) -> Vec<PathBuf> {
     inherit(dir);
-    read_list(&dir.join("recent.txt")).into_iter().map(PathBuf::from).filter(|p| p.exists()).collect()
+    let mut out: Vec<PathBuf> = Vec::new();
+    for l in read_list(&dir.join("recent.txt")) {
+        let p = clean(Path::new(&l));
+        // Entries that become equal after cleaning are listed once, at the newer place
+        if p.exists() && !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    out
+}
+
+/// The path as it is stored and shown: absolute, with no `.` or `..` and no symlink. A file
+/// that does not exist cannot be resolved by the file system, so its folder is resolved when
+/// that exists, and `..` is folded away by reading the path alone otherwise.
+pub fn clean(p: &Path) -> PathBuf {
+    if let Ok(c) = std::fs::canonicalize(p) {
+        return c;
+    }
+    let lexical = lexical_clean(p);
+    if let (Some(dir), Some(name)) = (lexical.parent(), lexical.file_name()) {
+        if let Ok(d) = std::fs::canonicalize(dir) {
+            return d.join(name);
+        }
+    }
+    lexical
+}
+
+fn lexical_clean(p: &Path) -> PathBuf {
+    use std::path::Component;
+    let abs = if p.is_absolute() { p.to_path_buf() } else { std::env::current_dir().map(|d| d.join(p)).unwrap_or_else(|_| p.to_path_buf()) };
+    let mut out = PathBuf::new();
+    for c in abs.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
 }
 
 fn read_list(p: &Path) -> Vec<String> {
@@ -105,7 +146,34 @@ mod tests {
         let d = std::env::temp_dir().join(format!("face-recent-{name}"));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
-        d
+        // Stored paths are canonical, so compare with the canonical folder
+        std::fs::canonicalize(&d).unwrap()
+    }
+
+    /// A path with `..` or through a symlink is stored and listed by its real path, and the
+    /// entries that become equal are listed once
+    #[test]
+    fn paths_are_stored_and_listed_clean() {
+        let d = test_dir("clean");
+        let real = d.join("real");
+        std::fs::create_dir_all(real.join("sub")).unwrap();
+        let f = real.join("a.adoc");
+        std::fs::write(&f, "= a\n").unwrap();
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&real, d.join("link")).unwrap();
+            note_at(&d, &d.join("link/a.adoc"));
+        }
+        note_at(&d, &real.join("sub/../a.adoc"));
+        assert_eq!(list_at(&d), vec![f.clone()]);
+        assert_eq!(std::fs::read_to_string(d.join("recent.txt")).unwrap(), f.display().to_string());
+        // Old entries written by an earlier version are cleaned when read
+        let old = format!("{}\n{}\n{}", real.join("sub/../a.adoc").display(), d.join("link/a.adoc").display(), d.join("real/./a.adoc").display());
+        std::fs::write(d.join("recent.txt"), old).unwrap();
+        assert_eq!(list_at(&d), vec![f.clone()]);
+        // A file that does not exist is cleaned without the file system
+        assert_eq!(clean(&real.join("sub/../none.adoc")), real.join("none.adoc"));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
