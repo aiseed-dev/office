@@ -502,6 +502,8 @@ impl Writer {
             // フォルダの `.venv` です(いちばん上)
             OptRow::one(ui::t!("python_location"), "set-python",
                         pyrun::find_python().display().to_string()),
+            // The reading dictionary for furigana; Mac and Windows get it from a file
+            ui::filemenu::yomi_row(),
         ];
         // The read-only rows come from `ui::env_rows`. The first one has a space before it
         rows.extend(ui::env_rows(&lock_identity()).into_iter().enumerate().map(|(i, (k, v))| {
@@ -619,6 +621,26 @@ impl Writer {
                     }
                 }
                 self.py_picking = None;
+            }
+            // Choose the reading dictionary file (a zip or officework-yomi.bin) and install it.
+            // `rfd` blocks, so the dialog is opened on another thread
+            ui::filemenu::YOMI_ID => {
+                let ask = cx.background_executor().spawn(async {
+                    rfd::FileDialog::new()
+                        .set_title(ui::t!("yomi_pick_title"))
+                        .add_filter("officework-yomi", &["zip", "bin"])
+                        .pick_file()
+                });
+                cx.spawn(async move |this, cx| {
+                    let r = ask.await;
+                    let _ = this.update(cx, |this, cx| {
+                        if let Some(p) = r {
+                            this.status = ui::filemenu::yomi_install(&p).into();
+                        }
+                        cx.notify();
+                    });
+                })
+                .detach();
             }
             // 見るだけの行は押せません(押せる物だけが id を持ちます)
             _ => {}

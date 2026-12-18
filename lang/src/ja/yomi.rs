@@ -35,7 +35,7 @@
 
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::Mutex;
 
 pub const MAGIC: &[u8; 8] = b"OWYOMI01";
 pub const FILE_NAME: &str = "officework-yomi.bin";
@@ -628,6 +628,24 @@ pub mod build {
     }
 }
 
+/// The folder of the current user where [`install_from`] puts the dictionary:
+/// `$XDG_DATA_HOME/officework/yomi` or `~/.local/share/officework/yomi` on Linux,
+/// `~/Library/Application Support/officework/yomi` on a Mac and
+/// `%APPDATA%\officework\yomi` on Windows.
+pub fn user_dir() -> Option<PathBuf> {
+    let var = |n: &str| std::env::var(n).ok().filter(|v| !v.is_empty());
+    if cfg!(target_os = "windows") {
+        return var("APPDATA").map(|a| PathBuf::from(a).join("officework").join("yomi"));
+    }
+    if cfg!(target_os = "macos") {
+        return var("HOME").map(|h| PathBuf::from(h).join("Library/Application Support/officework/yomi"));
+    }
+    if let Some(x) = var("XDG_DATA_HOME") {
+        return Some(PathBuf::from(x).join("officework/yomi"));
+    }
+    var("HOME").map(|h| PathBuf::from(h).join(".local/share/officework/yomi"))
+}
+
 /// Where the dictionary file is looked for, in order.
 pub fn search_paths() -> Vec<PathBuf> {
     let mut v = Vec::new();
@@ -648,10 +666,10 @@ pub fn search_paths() -> Vec<PathBuf> {
         }
     }
     v.push(PathBuf::from("/usr/share/officework/yomi").join(FILE_NAME));
-    if let Ok(x) = std::env::var("XDG_DATA_HOME") {
-        if !x.is_empty() {
-            v.push(PathBuf::from(x).join("officework/yomi").join(FILE_NAME));
-        }
+    // The folder of the user: the same place on every OS as `user_dir`, and on
+    // Linux also the two the package of a distribution may use
+    if let Some(d) = user_dir() {
+        v.push(d.join(FILE_NAME));
     }
     if let Ok(h) = std::env::var("HOME") {
         v.push(PathBuf::from(h).join(".local/share/officework/yomi").join(FILE_NAME));
@@ -659,23 +677,100 @@ pub fn search_paths() -> Vec<PathBuf> {
     v
 }
 
-static GLOBAL: OnceLock<Yomi> = OnceLock::new();
+/// The loaded dictionary. Kept for the life of the program (a replaced one is
+/// leaked: it is 40 MB and replacing it happens once, when the user installs).
+static GLOBAL: Mutex<Option<&'static Yomi>> = Mutex::new(None);
 
 /// The installed dictionary, loaded once. `None` if it is not installed. A missing
 /// file is looked for again at the next call, so a file put in place while the
 /// program runs (or `OFFICEWORK_YOMI` set later) is found.
 pub fn global() -> Option<&'static Yomi> {
-    if let Some(y) = GLOBAL.get() {
+    let mut g = GLOBAL.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(y) = *g {
         return Some(y);
     }
     for p in search_paths() {
         if p.is_file() {
             if let Ok(y) = Yomi::open(&p) {
-                return Some(GLOBAL.get_or_init(|| y));
+                let y: &'static Yomi = Box::leak(Box::new(y));
+                *g = Some(y);
+                return Some(y);
             }
         }
     }
     None
+}
+
+/// Forget the loaded dictionary and load again from the first place that has
+/// one. Used after the user installs a new file.
+pub fn reload() -> Option<&'static Yomi> {
+    *GLOBAL.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    global()
+}
+
+/// The largest file taken from an archive. The real file is about 40 MB.
+const MAX_FILE: u64 = 400 * 1024 * 1024;
+
+/// Put the dictionary the user chose into `dir`. `src` is either the file
+/// itself (`officework-yomi.bin`) or a zip that holds it (and the licence text,
+/// which is copied next to it). The header is checked before anything is
+/// written, and the file is put in place under a temporary name first, so a
+/// broken download does not replace a good dictionary. Returns the new path.
+pub fn install_into(src: &Path, dir: &Path) -> Result<PathBuf, String> {
+    use std::io::Read;
+    let fail = |e: &dyn std::fmt::Display| format!("{}: {e}", src.display());
+    let raw = std::fs::read(src).map_err(|e| fail(&e))?;
+    let (data, licence) = if raw.starts_with(MAGIC) {
+        (raw, None)
+    } else if raw.starts_with(b"PK") {
+        let mut z = zip::ZipArchive::new(std::io::Cursor::new(raw)).map_err(|e| fail(&e))?;
+        let mut data = None;
+        let mut licence = None;
+        for i in 0..z.len() {
+            let mut f = z.by_index(i).map_err(|e| fail(&e))?;
+            let name = f.name().rsplit('/').next().unwrap_or("").to_string();
+            if f.is_dir() || f.size() > MAX_FILE {
+                continue;
+            }
+            let mut buf = Vec::with_capacity(f.size() as usize);
+            if name == FILE_NAME {
+                f.by_ref().take(MAX_FILE).read_to_end(&mut buf).map_err(|e| fail(&e))?;
+                data = Some(buf);
+            } else if name.starts_with("LICENSE") && name.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) {
+                f.by_ref().take(MAX_FILE).read_to_end(&mut buf).map_err(|e| fail(&e))?;
+                licence = Some((name, buf));
+            }
+        }
+        (data.ok_or_else(|| fail(&format!("the zip has no {FILE_NAME}")))?, licence)
+    } else {
+        return Err(fail(&"not a reading dictionary (officework-yomi) file"));
+    };
+    // The same check the program makes when it loads the file
+    Yomi::from_bytes(data.clone()).map_err(|e| fail(&e))?;
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let dest = dir.join(FILE_NAME);
+    let tmp = dir.join(format!("{FILE_NAME}.part"));
+    std::fs::write(&tmp, &data).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    std::fs::rename(&tmp, &dest).map_err(|e| format!("{}: {e}", dest.display()))?;
+    if let Some((name, text)) = licence {
+        // Only a plain file name, never a path out of the folder
+        let _ = std::fs::write(dir.join(name), text);
+    }
+    Ok(dest)
+}
+
+/// [`install_into`] the folder of the user ([`user_dir`]), then load it (see
+/// [`reload`]), so that it is used without a restart. Returns the new path.
+pub fn install_from(src: &Path) -> Result<PathBuf, String> {
+    let dir = user_dir().ok_or("the folder of the user is not known (HOME is not set)")?;
+    let dest = install_into(src, &dir)?;
+    reload();
+    Ok(dest)
+}
+
+/// Whether a dictionary file is in one of the places (cheap: no file is read).
+pub fn is_installed() -> bool {
+    search_paths().iter().any(|p| p.is_file())
 }
 
 /// The readings of the pieces of `text`. `None` if the dictionary is not installed.
@@ -704,6 +799,10 @@ pub(crate) mod tests {
 
     /// A small dictionary built in the test. Ids: 0 BOS/EOS, 1 noun, 2 particle, 3 symbol.
     pub(crate) fn tiny() -> Yomi {
+        Yomi::from_bytes(tiny_bytes()).unwrap()
+    }
+
+    pub(crate) fn tiny_bytes() -> Vec<u8> {
         let mut b = build::Builder::new();
         // 人気: two readings, にんき is cheaper alone, ひとけ after の-less context
         b.add("にんき", 1, 1, 3000, "人気");
@@ -733,8 +832,7 @@ pub(crate) mod tests {
             m[r * n] = 0;
         }
         m[2] = 8000;
-        let bytes = b.finish(&m, n, 1, 3, "test").unwrap();
-        Yomi::from_bytes(bytes).unwrap()
+        b.finish(&m, n, 1, 3, "test").unwrap()
     }
 
     fn read(y: &Yomi, t: &str) -> String {
@@ -813,6 +911,67 @@ pub(crate) mod tests {
         let mut v = vec![0u8; 100];
         v[..8].copy_from_slice(MAGIC);
         assert!(Yomi::from_bytes(v).is_err());
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("yomi-install-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn zip_of(path: &Path, files: &[(&str, &[u8])]) {
+        use std::io::Write;
+        let mut z = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+        for (n, b) in files {
+            z.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(b).unwrap();
+        }
+        z.finish().unwrap();
+    }
+
+    #[test]
+    fn installs_a_plain_file() {
+        let d = scratch("plain");
+        let src = d.join("chosen.bin");
+        std::fs::write(&src, tiny_bytes()).unwrap();
+        let dest = install_into(&src, &d.join("out/yomi")).unwrap();
+        assert_eq!(dest, d.join("out/yomi").join(FILE_NAME));
+        assert_eq!(Yomi::open(&dest).unwrap().meta(), "test");
+        assert!(!d.join("out/yomi").join(format!("{FILE_NAME}.part")).exists());
+    }
+
+    #[test]
+    fn installs_from_a_zip_with_the_licence() {
+        let d = scratch("zip");
+        let src = d.join("officework-yomi-2026.12.15.zip");
+        zip_of(&src, &[("pkg/officework-yomi.bin", &tiny_bytes()), ("pkg/LICENSE-mozc-dictionary.txt", b"licence"), ("pkg/../LICENSE\\..\\x", b"no")]);
+        let out = d.join("out");
+        install_into(&src, &out).unwrap();
+        assert!(Yomi::open(&out.join(FILE_NAME)).is_ok());
+        assert_eq!(std::fs::read(out.join("LICENSE-mozc-dictionary.txt")).unwrap(), b"licence");
+        assert_eq!(std::fs::read_dir(&out).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn a_broken_file_keeps_the_dictionary_that_is_there() {
+        let d = scratch("broken");
+        let good = d.join("good.bin");
+        std::fs::write(&good, tiny_bytes()).unwrap();
+        let out = d.join("out");
+        install_into(&good, &out).unwrap();
+        let before = std::fs::read(out.join(FILE_NAME)).unwrap();
+        // Not a dictionary, a zip without the file, a cut file
+        let text = d.join("a.txt");
+        std::fs::write(&text, "hello").unwrap();
+        let empty = d.join("empty.zip");
+        zip_of(&empty, &[("readme.txt", b"x")]);
+        let cut = d.join("cut.bin");
+        std::fs::write(&cut, &tiny_bytes()[..80]).unwrap();
+        for bad in [&text, &empty, &cut, &d.join("missing.bin")] {
+            assert!(install_into(bad, &out).is_err(), "{}", bad.display());
+        }
+        assert_eq!(std::fs::read(out.join(FILE_NAME)).unwrap(), before);
     }
 
     /// With the real dictionary: skipped if it is not installed.

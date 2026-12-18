@@ -672,6 +672,7 @@ const OPTION_SKIP: &[(&str, &str)] = &[
     ("set-lang", "changes the language of the whole process, which other tests read"),
     ("set-python", "starts the Pythons of the machine to find their versions"),
     ("python:", "sets the Python of the whole process"),
+    ("set-yomi", "opens a native file dialog"),
 ];
 
 #[derive(Default)]

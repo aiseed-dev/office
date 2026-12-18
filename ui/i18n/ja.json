@@ -3237,7 +3237,7 @@
  "no_trusted_folders": "信用したフォルダーはありません。",
  "remove_trust": "信用を外す",
  "trust_removed": "信用を外しました: {}",
- "furigana_needs_dictionary": "ふりがなを付けるには、読みの辞書(officework-yomi)が必要です。この PC には入っていません。",
+ "furigana_needs_dictionary": "ふりがなを付けるには、読みの辞書(officework-yomi)が必要です。この PC には入っていません。ファイル > 詳細設定 の「読みの辞書(ふりがな)」で、ファイルから入れられます。",
  "table_file_read_only": "この表はファイル {} から読んでいます。ここでは変更できません。データは表計算か Python で変えてください。",
  "adoc_paragraphs_text_only": "{} 個の段落は、書式が変わる回数が {} 回を超えているので、文字だけを書きました。docx と odt には書式も書きます。",
  "adoc_long_tables": "{} 行を超える表も、そのまま書きました: {}。",
@@ -3316,5 +3316,11 @@
  "phonetic_shown": "{} 個のセルにふりがなを表示します。",
  "phonetic_hidden": "{} 個のセルのふりがなを非表示にしました。",
  "phonetic_no_text": "文字が入っているセルを選んでください。",
- "phonetic_skipped": "{} 個のセルは、読みが無く辞書にも無いため対象から外しました。"
+ "phonetic_skipped": "{} 個のセルは、読みが無く辞書にも無いため対象から外しました。",
+ "yomi_dictionary": "読みの辞書(ふりがな)",
+ "yomi_installed": "入っています。ファイルから入れ替えるには押します",
+ "yomi_not_installed": "入っていません。ファイルから入れるには押します",
+ "yomi_pick_title": "読みの辞書のファイル(officework-yomi の zip か .bin)を選んでください",
+ "yomi_install_done": "読みの辞書を入れました({})。",
+ "yomi_install_failed": "読みの辞書を入れられません: {}"
 }

@@ -13242,5 +13242,29 @@
  {
   "key": "phonetic_skipped",
   "kind": "msg"
+ },
+ {
+  "key": "yomi_dictionary",
+  "kind": "msg"
+ },
+ {
+  "key": "yomi_installed",
+  "kind": "msg"
+ },
+ {
+  "key": "yomi_not_installed",
+  "kind": "msg"
+ },
+ {
+  "key": "yomi_pick_title",
+  "kind": "msg"
+ },
+ {
+  "key": "yomi_install_done",
+  "kind": "msg"
+ },
+ {
+  "key": "yomi_install_failed",
+  "kind": "msg"
  }
 ]

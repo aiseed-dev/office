@@ -509,6 +509,27 @@ pub fn untrust_click(id: &str) -> Option<(std::path::PathBuf, Result<(), String>
     Some((dir, r))
 }
 
+/// The id of the button of the reading dictionary row of the Advanced settings.
+pub const YOMI_ID: &str = "set-yomi";
+
+/// The row of the Advanced settings for the reading dictionary (furigana): it says
+/// whether the dictionary is installed, and the button chooses a file to install.
+/// The app opens the file dialog when [`YOMI_ID`] is pressed and gives the chosen
+/// file to [`yomi_install`].
+pub fn yomi_row() -> OptRow {
+    let text = if lang::ja::yomi::is_installed() { crate::t!("yomi_installed") } else { crate::t!("yomi_not_installed") };
+    OptRow::one(crate::t!("yomi_dictionary"), YOMI_ID, text.to_string())
+}
+
+/// Install the file the user chose as the reading dictionary and say what happened
+/// (the text for the status bar). It is used at once, without a restart.
+pub fn yomi_install(path: &std::path::Path) -> String {
+    match lang::ja::yomi::install_from(path) {
+        Ok(dest) => crate::tf!("yomi_install_done", dest.display().to_string()).to_string(),
+        Err(e) => crate::tf!("yomi_install_failed", e).to_string(),
+    }
+}
+
 /// **詳細設定の1行**(見出しと、その右に並ぶ物)。
 #[derive(Clone, Debug, PartialEq)]
 pub struct OptRow {

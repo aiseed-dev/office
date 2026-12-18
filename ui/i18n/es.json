@@ -3237,7 +3237,7 @@
  "no_trusted_folders": "No se confía en ninguna carpeta.",
  "remove_trust": "Quitar la confianza",
  "trust_removed": "Confianza retirada: {}",
- "furigana_needs_dictionary": "Furigana necesita el diccionario de lecturas (officework-yomi), que no está instalado en este equipo.",
+ "furigana_needs_dictionary": "Furigana necesita el diccionario de lecturas (officework-yomi), que no está instalado en este equipo. Puede instalarlo desde un archivo en Archivo > Configuración avanzada > Diccionario de lecturas (furigana).",
  "table_file_read_only": "Esta tabla se lee del archivo {}. No se puede editar aquí. Cambie sus datos en la hoja de cálculo o en Python.",
  "adoc_paragraphs_text_only": "{} párrafo(s) cambian de formato más de {} veces, así que se escribieron solo como texto. Un docx o un odt conserva el formato.",
  "adoc_long_tables": "Las tablas de más de {} filas se escribieron tal cual: {}.",
@@ -3316,5 +3316,11 @@
  "phonetic_shown": "La guía fonética se muestra en {} celdas.",
  "phonetic_hidden": "La guía fonética está oculta en {} celdas.",
  "phonetic_no_text": "Seleccione una celda que contenga texto.",
- "phonetic_skipped": "Se omitieron {} celdas: no tienen lectura y el diccionario no las conoce."
+ "phonetic_skipped": "Se omitieron {} celdas: no tienen lectura y el diccionario no las conoce.",
+ "yomi_dictionary": "Diccionario de lecturas (furigana)",
+ "yomi_installed": "Instalado. Pulse para reemplazarlo desde un archivo",
+ "yomi_not_installed": "No instalado. Pulse para instalarlo desde un archivo",
+ "yomi_pick_title": "Elija el archivo del diccionario de lecturas (zip o .bin de officework-yomi)",
+ "yomi_install_done": "El diccionario de lecturas está instalado ({}).",
+ "yomi_install_failed": "No se puede instalar el diccionario de lecturas: {}"
 }

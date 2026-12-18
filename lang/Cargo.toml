@@ -13,6 +13,9 @@ pyrun = { path = "../pyrun" }
 # 言語の決め方は book に1本(環境変数 → 設定 → OS → en)。2026-08-30
 book = { path = "../book", default-features = false }
 
+# Unpacks the reading dictionary the user chooses (a zip made by CI)
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
 # 単体で使える校正の道具。hunspell と同じように、誰でもパイプで通せる形にする
 [[bin]]
 name = "office-spell"
