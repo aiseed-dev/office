@@ -289,8 +289,7 @@ fn name_value(sheet: &Sheet, consts: Option<&HashMap<String, Value>>, n: &str) -
     }
     let letters = n.chars().filter(|c| c.is_ascii_alphabetic()).count();
     let shaped = n.chars().all(|c| c.is_ascii_alphanumeric() || c == '$')
-        && letters >= 1
-        && letters <= 3
+        && (1..=3).contains(&letters)
         && n.chars().filter(|c| c.is_ascii_digit()).count() <= 7;
     if shaped {
         return Pos::parse(n).map(|p| sheet.value(p));
