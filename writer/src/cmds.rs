@@ -1562,6 +1562,13 @@ impl Writer {
                     (ui::t!("ink_grey_paper"), "2E3338", Some("F2F2F0")),
                 ];
                 self.flush_target();
+                // An `.adoc` keeps the look in its format: the colours are written there
+                if self.native {
+                    self.theme = (self.theme + 1) % themes.len();
+                    let (name, head, paper) = themes[self.theme];
+                    self.status = self.write_colour_scheme(name, head, paper).into();
+                    return;
+                }
                 self.checkpoint(false);
                 self.theme = (self.theme + 1) % themes.len();
                 let (name, head, paper) = themes[self.theme];
@@ -1742,7 +1749,9 @@ impl Writer {
                 let i = I::new("f-distill", ui::t!("convert_adoc_split_text"));
                 if self.native { i.grey() } else { i }
             },
-            I::new("f-style", ui::t!("formatting_defaults")).on(self.file_view == 5),
+            I::new("f-style", ui::t!("fmt_page_title")).on(self.file_view == 5),
+            // **Save as template** (LibreOffice's name): the text and the name of its format
+            I::new("f-savetpl", ui::t!("save_as_template")),
             I::new("f-place", ui::t!("open_file_location")),
             I::new("f-opts", ui::t!("advanced_settings")).tail().on(self.file_view == 2),
             I::new("f-about", ui::t!("about")).tail().on(self.file_view == 9),
@@ -1771,6 +1780,10 @@ impl Writer {
                     ui::t!("type_url_press_enter").into();
             }
             "f-style" => self.file_view = 5,
+            "f-savetpl" => {
+                self.tab = self.prev_tab;
+                self.tpl_save_start();
+            }
             // Euro-Office opens the print page (settings and the preview); the PDF is written from there
             "f-print" => {
                 self.file_view = 6;

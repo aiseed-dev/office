@@ -3240,9 +3240,9 @@ impl Writer {
         self.lay();
     }
 
-    /// Open a Markdown file (`.md`) as a document. The look is the new document's (the template
-    /// of the folder, or the one that comes with the program), as for an `.adoc`: Markdown has
-    /// none of its own. Saving writes Markdown again (`save_md`).
+    /// Open a Markdown file (`.md`) as a document. The look is the format the front matter names
+    /// (`書式: 通知文`), or the `標準` of the folder, as for an `.adoc`: Markdown has none of its
+    /// own. Saving writes Markdown again (`save_md`).
     pub(crate) fn open_md(&mut self, p: &std::path::Path, bytes: &[u8]) {
         let text = String::from_utf8_lossy(bytes).replace("\r\n", "\n");
         let mut doc = typeset::md::read(&text);
@@ -3253,7 +3253,8 @@ impl Writer {
         self.encrypt_pw = None;
         self.notes.clear();
         self.native = true;
-        let (tmpl, tmpl_path, _) = self.load_template(None, p);
+        // The front matter names the format (`書式: 通知文`); without a name the folder's `標準`
+        let (tmpl, tmpl_path, _) = self.load_template(doc.format_name(), p);
         self.tmpl = tmpl;
         self.tmpl_path = tmpl_path;
         self.pg = self.tmpl.page.unwrap_or_default();
@@ -4250,7 +4251,7 @@ impl Writer {
     /// テンプレートを書く先のフォルダ。開いている文書の隣です。
     ///
     /// まだ保存していない文書には隣が無いので、開いている綴りを使います。
-    fn template_dir(&self) -> Option<PathBuf> {
+    pub(crate) fn template_dir(&self) -> Option<PathBuf> {
         self.path
             .as_ref()
             .and_then(|p| p.parent().map(|d| d.to_path_buf()))
@@ -4261,8 +4262,8 @@ impl Writer {
     ///
     /// テンプレートを書いた後に呼びます。書いた字がそのまま画面に効く
     /// ことを、読み直しで確かめる形です。
-    fn reload_template(&mut self) {
-        let Some(path) = self.format_lookup_path_opt() else { return };
+    pub(crate) fn reload_template(&mut self) {
+        let path = self.format_lookup_path();
         let (th, tp, _) = self.load_template(self.doc.format_name(), &path);
         self.tmpl = th;
         self.tmpl_path = tp;
@@ -4280,7 +4281,7 @@ impl Writer {
     ///
     /// 返りは、写しを作ったときにその旨を言う字です。書けなかったときは
     /// Err で理由を返します。書けたときは読み直して画面に効かせます。
-    fn edit_template(
+    pub(crate) fn edit_template(
         &mut self,
         f: impl FnOnce(&str) -> String,
     ) -> Result<(PathBuf, Option<String>), String> {
@@ -4361,7 +4362,7 @@ impl Writer {
     }
 
     /// テンプレートが持っているスタイルの定義。無ければ名前だけの空の定義です。
-    fn style_def_now(&self, name: &str) -> typeset::theme::StyleDef {
+    pub(crate) fn style_def_now(&self, name: &str) -> typeset::theme::StyleDef {
         self.tmpl
             .style(name)
             .cloned()
@@ -4384,6 +4385,41 @@ impl Writer {
                 self.status = says.into();
             }
             Err(e) => self.status = ui::tf!("cant_write_template", e).into(),
+        }
+    }
+
+    /// **Layout > Colors for an `.adoc`**: the colour of the headings (`見出し1` to `見出し5`)
+    /// and the colour of the page go into the format, because the text of an `.adoc` has no
+    /// place for a colour painted on a heading. `head` is `RRGGBB`; the default text colour
+    /// (`1B1B1B`) takes the colour away. Returns what to say.
+    pub(crate) fn write_colour_scheme(&mut self, name: &str, head: &str, paper: Option<&str>) -> String {
+        let heads: Vec<typeset::theme::StyleDef> = (1..=5)
+            .map(|n| {
+                let mut d = self.style_def_now(&format!("見出し{n}"));
+                d.color = (head != "1B1B1B").then(|| head.to_string());
+                d
+            })
+            .collect();
+        let paper = paper.map(str::to_string);
+        let r = self.edit_template(|src| {
+            let mut s = src.to_string();
+            for d in &heads {
+                s = typeset::theme::put_style(&s, d);
+            }
+            match &paper {
+                Some(c) => typeset::theme::put(&s, "ページ", "ページの色", &format!("{c:?}")),
+                None => typeset::theme::drop_key(&s, "ページ", "ページの色"),
+            }
+        });
+        match r {
+            Ok((at, copied)) => {
+                let mut says = ui::tf!("colour_scheme_written_format", name, at.display()).to_string();
+                if let Some(c) = copied {
+                    says = format!("{says}。{c}");
+                }
+                says
+            }
+            Err(e) => ui::tf!("cant_write_template", e).to_string(),
         }
     }
 
@@ -5195,6 +5231,9 @@ impl Writer {
             }
         }
         let (text, lost) = typeset::md::write(&self.doc);
+        // The format the document sees now, read before the path changes (the copy into the
+        // folder saved to is made after the save, as for an `.adoc`)
+        let fmt_source = self.format_source_now();
         if p.exists() {
             self.keep_version(&p);
         }
@@ -5220,6 +5259,16 @@ impl Writer {
                     self.path = Some(p.clone());
                     self.dirty = false;
                     self.drop_recover();
+                    // The folder saved to gets a copy of the format the document names, and the
+                    // document wears the format of that folder
+                    if self.native {
+                        if let Some(at) = self.adopt_folder_template(&p) {
+                            let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
+                            self.status = ui::tf!("saved_uses_folders_format", name, at).into();
+                        }
+                    }
+                } else {
+                    self.copy_format_after_text_save(&p, fmt_source);
                 }
                 Self::note_recent(&p);
             }

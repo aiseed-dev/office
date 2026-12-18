@@ -1,0 +1,84 @@
+= Format
+
+It is on the File page.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It shows the format the document uses and the formats of this folder.
+A format is the file that decides the look of a document (`書式/name.toml`).
+
+At the top, the formats of this folder are listed.
+
+[cols="1,2"]
+|===
+|Column |What it shows
+
+|Check |It is on the format that the open document uses
+|Name |The name of the format. The first is "標準" (the standard), which is listed even when the folder has no `書式/標準.toml`
+|Formats for a purpose |When the format has a Web one (`name-web.toml`) and a print one (`name-印刷.toml`), their names are shown
+|Buttons |"Make the Web one" and "Make the print one". They appear only for a purpose that has no format yet
+|===
+
+"Make the Web one" and "Make the print one" make a copy of the format.
+A format for a purpose does not lie over its format, so the copy is written in the form that decides the whole look by itself.
+The Web one also gets the setting that makes the width follow the window (`横幅 = "可変"` in `[組み方]`).
+You cannot edit the content of the made format on this page. Edit the file.
+The Web one is used when you write HTML, and the print one when you write a PDF and when you print.
+When there is none, the format itself is used.
+
+To switch the format or to make a new one, use "Format" at the top of
+link:../Right panel/Styles.adoc[Styles] in the right panel.
+This page has no rename and no delete for a format,
+because the other documents of the folder would no longer find it.
+
+For a document that has no folder yet (not saved, and no folder open),
+it says "Open a folder or save the document, and the formats of its folder are listed here."
+
+Below that, it shows where the font and size are decided.
+Three levels are listed from the top, and the lower the level, the stronger it takes effect.
+
+[cols="1,2"]
+|===
+|Level |Where it is decided
+
+|This document |The font the open document holds
+|This folder (このフォルダー) |The format in the same folder as the document (`書式/標準.toml`; if the top of the body has `:書式: name`, then `書式/name.toml`)
+|This computer (この機械の自分) |`~/.config/aiseed-office/書式/標準.toml`
+|===
+
+A level that is not set anywhere shows "Not specified".
+Below that, the font and size actually in use as the result of stacking the three levels are also shown.
+
+When you click "Choose the default font for this computer", you can set the third level.
+
+The default body size differs by language. For details, see "Language and default formatting" in the
+link:../../python-manual.adoc[Python manual].
+
+== Dialog
+
+(No dialog opens. It appears inside the File page.)
+
+== From a program
+
+[source,python]
+----
+from officework import doc, writer
+
+doc.formats("報告")                       # {"標準": [], "通知文": ["web", "print"]}
+doc.make_variant("報告", "通知文", "web")  # the same as "Make the Web one"
+d = doc.Doc.open("報告/通知.adoc")
+d.format = "通知文"                       # switch the format (an .md writes it in the front matter)
+d = writer.Doc.attach()                   # on the open document
+d.format                                  # the name of the format in use (None when it names none)
+----
+
+With other libraries, you write it like this.
+
+[cols="1,2"]
+|===
+|Library |How to write it
+
+|python-docx |`d.styles["Normal"].font`
+|===

@@ -86,9 +86,33 @@ class Doc:
         """Save the document where it is (the same as Ctrl+S)."""
         _call("save")
 
+    @property
+    def format(self):
+        """The name of the format the open document uses, or None when it names none (it
+        then uses the ``標準`` of its folder). Assign a name to change it, like choosing
+        it in the list of the right panel; ``None`` or ``"標準"`` takes the name away.
+        One step of Undo. Only an ``.adoc`` or an ``.md`` can be changed::
+
+            d = writer.Doc.attach()
+            d.format = "通知文"
+        """
+        return _call("format").get("format")
+
+    @format.setter
+    def format(self, name):
+        _call("set_format", name="" if name is None else str(name))
+
+    @property
+    def format_file(self):
+        """The path of the file the format is read from, or None when none is (the
+        built-in default is used)."""
+        return _call("format").get("file")
+
     def export(self, path):
-        """Write a copy as ``.pdf``, ``.docx``, ``.odt``, ``.md`` or ``.adoc`` (the format
-        is the extension). The open document stays as it is: its name, its place and
+        """Write a copy as ``.pdf``, ``.html``, ``.docx``, ``.odt``, ``.md`` or ``.adoc`` (the
+        format is the extension). The ``.html`` and the ``.pdf`` of an ``.adoc`` or an ``.md`` use
+        the format files of the document (``名前-web.toml`` for the Web page, ``名前-印刷.toml`` for
+        the PDF when they exist). The open document stays as it is: its name, its place and
         its unsaved changes do not move. A document that is only shown can be exported."""
         _call("export", out=os.path.abspath(os.fspath(path)))
 

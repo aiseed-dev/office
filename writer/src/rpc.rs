@@ -161,7 +161,7 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
     if w.view_only
         && matches!(
             cmd.as_str(),
-            "set_text" | "fill_field" | "fill_one" | "fill_fields" | "replace_blocks" | "insert_blocks" | "format_blocks"
+            "set_text" | "set_format" | "fill_field" | "fill_one" | "fill_fields" | "replace_blocks" | "insert_blocks" | "format_blocks"
                 | "delete_blocks" | "save" | "edit_drawing" | "delete_drawing" | "drag"
                 | "delete_picked"
         )
@@ -172,7 +172,7 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
     if w.review_locked()
         && matches!(
             cmd.as_str(),
-            "set_text" | "fill_field" | "fill_one" | "fill_fields" | "replace_blocks" | "insert_blocks" | "format_blocks"
+            "set_text" | "set_format" | "fill_field" | "fill_one" | "fill_fields" | "replace_blocks" | "insert_blocks" | "format_blocks"
                 | "delete_blocks" | "edit_drawing" | "delete_drawing" | "drag"
                 | "delete_picked"
         )
@@ -492,6 +492,28 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
                 Err(e) => ops::err(&e),
             }
         }
+        // The format the document uses (the name in its head; null when it names none, and
+        // the document uses the `標準` of its folder), and the file it is read from
+        "format" => {
+            let name = w.format_name_now();
+            let file = w.tmpl_path.as_ref().map(|p| p.display().to_string());
+            let shown = |v: &Option<String>| v.as_ref().map(|s| q(s)).unwrap_or_else(|| "null".into());
+            ok(&format!("\"format\":{},\"file\":{}", shown(&name), shown(&file)))
+        }
+        // Switches the format (`標準` or an empty name: no name). One step of Ctrl+Z
+        "set_format" => {
+            let Some(name) = o.str("name") else { return ops::err("name がありません") };
+            let name = name.trim().to_string();
+            let name = if name.is_empty() { crate::format_ui::STANDARD_NAME.to_string() } else { name };
+            if !w.native {
+                return ops::err("書式を選べるのは adoc と md の文書だけです");
+            }
+            if w.code.is_some() {
+                return ops::err("テキスト表示では書式を選べません");
+            }
+            w.fmt_choose(&name);
+            ok("")
+        }
         "outline" => {
             let items: Vec<String> = typeset::blocks::outline(&w.doc)
                 .iter()
@@ -735,14 +757,17 @@ impl Writer {
             return Err("the path is the document's own file (use save)".into());
         }
         let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-        if !["pdf", "docx", "odt", "md", "adoc"].contains(&ext.as_str()) {
-            return Err(format!("cannot export to .{ext} (pdf, docx, odt, md, adoc)"));
+        if !["pdf", "html", "docx", "odt", "md", "adoc"].contains(&ext.as_str()) {
+            return Err(format!("cannot export to .{ext} (pdf, html, docx, odt, md, adoc)"));
         }
         self.flush_target();
         let stamp = |p: &std::path::Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
         let before = stamp(&p);
         if ext == "pdf" {
             self.write_pdf(&p);
+        } else if ext == "html" {
+            // The Web page, with the Web variant of the format when there is one
+            self.write_html(&p);
         } else {
             let (path, dirty, odt_source, view_only) =
                 (self.path.clone(), self.dirty, self.odt_source, self.view_only);

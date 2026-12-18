@@ -688,6 +688,8 @@ HOKA_UGOKU = {
     # New from template works since 2026-12-13 (`f-tpl` in writer/src/cmds.rs and the
     # file pages of writer and calc, `new_from_template`)
     "テンプレートから作成",
+    # Save as template (`f-savetpl` in writer/src/cmds.rs, writer/src/format_ui.rs)
+    "テンプレートとして保存",
     "Web の形で書き出す(HTML)", "adoc 形式にする(本文と書式を分ける)", "保護する",
     # 右クリックとシート見出し
     "返信を追加",                       # calc/src/view.rs の comment-reply
@@ -747,7 +749,8 @@ FILE_MICHI = {
     "f-protect": ('', '', 'wb.security'),
     "f-distill": ('', '', ''),
     # 言語と既定の書体・大きさを見せるページ(writer/src/filepage.rs)
-    "f-style": ('Doc(lang=…) / d.font', 'd.styles["Normal"].font', ''),
+    "f-style": ('d.format / doc.formats(フォルダー) / doc.make_variant(…)', 'd.styles["Normal"].font', ''),
+    "f-savetpl": ('d.save("テンプレート/名前.adoc")', '', ''),
     "f-info": ('d.core_properties', 'd.core_properties', 'wb.properties'),
     "f-place": ('', '', ''),
     "f-quit": ('', '', ''),

@@ -37,6 +37,14 @@ A document section does not need xlsx, and a spreadsheet section does not need d
 
 When you choose a format, the app next asks where to save.
 
+Under the `html` and `pdf` tiles, one line shows the format file that the export uses.
+For example, under `html` it says "Format used: 書式/通知文-web.toml".
+When the format for that purpose (`name-web.toml`, `name-印刷.toml`) does not exist, it shows the file of the format itself
+as in "書式/name.toml(Web 用はありません)", which says there is no Web variant. When there is no format file, the built-in default is used.
+There is no box to choose another format when you write the file. To change it, switch the format of the document with
+"Format" in link:../Right panel/Styles.adoc[Styles] of the right panel.
+`html` uses the Web format and `pdf` uses the print format.
+
 `.adoc` does not appear here. It belongs to *Save* (it is this app's original format).
 
 == From a program

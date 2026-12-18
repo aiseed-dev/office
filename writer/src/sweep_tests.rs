@@ -797,7 +797,10 @@ const CTX_UNREACHED: &[(&str, &str)] = &[
 ];
 
 /// Dialog kinds the sweeps do not open: (kind, reason).
-const DLG_UNREACHED: &[(&str, &str)] = &[];
+const DLG_UNREACHED: &[(&str, &str)] = &[
+    ("NewFormat", "opened from the list of formats of the right panel; format_ui.rs tests it"),
+    ("SaveTemplate", "opened from the File page; format_ui.rs tests it"),
+];
 
 /// Fails to compile when a dialog kind is added, so that the list below is looked at.
 fn all_dlg_kinds() -> Vec<&'static str> {
@@ -812,9 +815,11 @@ fn all_dlg_kinds() -> Vec<&'static str> {
             PageSize => "PageSize",
             PageMargins => "PageMargins",
             SplitCells => "SplitCells",
+            NewFormat => "NewFormat",
+            SaveTemplate => "SaveTemplate",
         }
     }
-    [ParaAdv, Hyperlink, TableAdv, ImageAdv, Colour, PageSize, PageMargins, SplitCells].map(name).to_vec()
+    [ParaAdv, Hyperlink, TableAdv, ImageAdv, Colour, PageSize, PageMargins, SplitCells, NewFormat, SaveTemplate].map(name).to_vec()
 }
 
 /// The strings `open_list` is set to in the sources: `open_list = ... Some("x")` and

@@ -95,7 +95,8 @@ package" in link:python-manual.adoc[the Python manual].
 |Merge data (CSV) |データを差し込む(CSV) |✅ |mcp.doc_merge_fields() / mcp.doc_fill(1行分) |— |—
 |Export for the web (HTML) |Web の形で書き出す(HTML) | |— |— |—
 |Convert to adoc (split text and formatting) |adoc 形式にする(本文と書式を分ける) | |— |— |—
-|Formatting defaults |書式の標準 |✅ |Doc(lang=…) / d.font |d.styles["Normal"].font |—
+|Format |書式 |✅ |d.format / doc.formats(フォルダー) / doc.make_variant(…) |d.styles["Normal"].font |—
+|Save as template |テンプレートとして保存 |✅ |d.save("テンプレート/名前.adoc") |— |—
 |Open file location |ファイルの場所を開く | |— |— |—
 |Advanced settings |詳細設定 | |— |— |—
 |About |バージョン情報 | |— |— |—

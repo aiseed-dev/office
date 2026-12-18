@@ -6,7 +6,25 @@ It is in the right panel. Press the third button from the top in the column of b
 
 == What it does
 
-It chooses the style of the current paragraph.
+It chooses the style of the current paragraph, and the format of the document.
+
+At the very top, the "Format" box shows the format the document uses, such as "通知文" (a document that names none uses "標準").
+When there is no format file, a note under it says so, for example "There is no format file. The built-in default is used."
+Press the box to open the list of formats.
+
+[cols="1,2"]
+|===
+|Row of the list |What it does
+
+|The formats of this folder |The one in use has a check, and "標準" is first. Choosing one rewrites the head line of the document (`:書式:` for an adoc, `書式:` in the front matter for Markdown), reads the format again and applies it to the screen. Choosing "標準" removes the line. Markdown gets front matter only when you choose something other than "標準". Undo (Ctrl+Z) takes back both the name and the look
+|(below the line) Shared formats |The formats in `~/.config/aiseed-office/書式/` that this folder does not have under the same name. Choosing one puts a copy into the `書式` folder of this folder when you save. When the folder you save into has a format of the same name with another look, the same question as in link:../File/Save As.adoc[Save As] is asked
+|New format… |The window "Create new format" opens. Type a "Name" and press OK: the format in use is copied under that name and the document uses it. When this folder has that name already, the window says so and OK cannot be pressed
+|===
+
+There is no rename and no delete for a format, because the other documents of the folder would no longer find it.
+In the text view (the code screen), the format cannot be chosen. Rewrite the `:書式:` line at the top yourself.
+
+Below that, the choice of the style follows.
 
 At the top it shows "Styles. Edits the format", and below it
 the style that applies now, such as "This paragraph: body".

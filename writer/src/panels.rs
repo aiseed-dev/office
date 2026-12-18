@@ -831,6 +831,10 @@ impl Writer {
             // いまの段落が着ているスタイルと、テンプレートの一覧を出す。
             // 押すと着替え、直すとテンプレートが変わって**同じスタイルの所が
             // 一度に変わる** — ライブ合成の効き目がここに出る
+                // **The format in use** is the first row: it is the one place that says
+                // which format the look of this document comes from, and it changes it
+                let look_fmt = self.rp_look(dk);
+                d = d.child(self.fmt_row(cx, &look_fmt));
                 let wearing = para
                     .as_ref()
                     .and_then(|p| {

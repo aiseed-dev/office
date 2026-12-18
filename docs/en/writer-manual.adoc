@@ -683,6 +683,34 @@ A document sees only the formats of its own folder.
 When you change a format, only the documents of that folder change.
 Last year's folder, and a document you already handed in, keep their look.
 
+==== Choosing and making a format on the screen
+
+The format in use is shown in the "Format" box at the top of the styles in the right panel.
+It is also in the "Format" row of File > Info.
+
+* **Choose.** Press the "Format" box to open the list: the formats of this folder ("標準" first), a line, the shared formats, and "New format…". Choosing one rewrites the head line of the document and reads the look again. Choosing "標準" removes the line. Undo (Ctrl+Z) takes it back.
+* **Make.** "New format…" asks for a name, copies the format in use under it, and the document uses the copy. When the name exists, nothing is made.
+* **For the Web and for paper.** "Make the Web one" and "Make the print one" on File > Format copy the format. HTML uses the Web one; PDF and printing use the print one. The line under the HTML and PDF tiles of File > Download As, and the print page, show the format file that is used.
+* **There is no rename and no delete on the screen.** The other documents of the folder would no longer find the format.
+
+Markdown (`.md`) follows the same rules.
+The name of the format goes in the front matter at the head of the file.
+
+[source,markdown]
+----
+---
+書式: notice
+---
+
+# Notice
+----
+
+A Markdown file with no name uses `書式/標準.toml` of the folder.
+The front matter is added only when you choose something other than "標準" on the screen. Choosing "標準" again removes the line (and the whole front matter when nothing else is in it).
+The copy of the format and the question when you save into another folder are the same as for an adoc.
+
+Layout > Change colour theme does not paint the text of an adoc document; it writes the heading colours and the page colour into the format.
+
 ==== Handed-out formats and shared formats
 
 A format that was handed out, or one you want in every folder, goes in `~/.config/aiseed-office/書式/`.
@@ -741,6 +769,11 @@ Until it is saved, the document takes the look from the folder it will be saved 
 When that folder has no such format, the format is looked for beside the template, and then in `~/.config/aiseed-office/書式/`.
 Saving puts a copy of the format into the `書式` folder of the folder you save into.
 When that folder already has a format of the same name with a different look, you are asked which one to use (see "When the folder already has a format of the same name").
+
+File > Save as template saves the open document as a template.
+It goes to "This folder" (`テンプレート/name.adoc`, or `name.md` for a Markdown document) or to "Shared" (`~/.config/aiseed-office/テンプレート/`).
+The name of the format the document uses goes in with it. For "Shared", the format file is copied to `~/.config/aiseed-office/書式/` too.
+When that folder already has another format of the same name, nothing is saved.
 
 Word, Excel and ODF templates (`.dotx`, `.xltx`, `.ott`, `.ots`) hold the content and the look in one file.
 Opening one makes a new document.

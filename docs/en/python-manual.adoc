@@ -1309,6 +1309,7 @@ for i, level, text in d.outline():    # the map: where to look in a long documen
 i = d.find_blocks("old name")[0][0]
 d.replace_blocks(i, i, "New name Ltd.")   # only that block changes
 d.fill("rep.name", "New name Ltd.")   # named fields beat label-hunting — see the manual
+d.format = "通知文"                   # switch the format (the same as the list of the right panel; Ctrl+Z undoes it)
 ----
 
 Only the addressed blocks change; the rest (formatting, pictures, fields, tracked changes) stays as it is.

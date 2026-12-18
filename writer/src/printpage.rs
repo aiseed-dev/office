@@ -444,6 +444,10 @@ impl Writer {
             .child(boxed(self, "pp-orient", orient.to_string(), 150.0, cx))
             .child(label(ui::t!("pp_margins")))
             .child(boxed(self, "pp-margins", margins, 248.0, cx))
+            // The format file of paper that the PDF uses
+            .child(label(ui::t!("fmt_label")))
+            .child(div().w(px(us * 248.0)).mb(px(us * 16.0)).text_size(px(us * 11.0)).text_color(c.text)
+                .child(SharedString::from(self.fmt_use_line("印刷"))))
             .child(ui::controls::link("pp-system", ui::t!("pp_system"), &c).mb(px(us * 9.0)).text_size(px(us * 11.0))
                 .on_click(cx.listener(|t, _, _, cx| {
                     t.print_system();

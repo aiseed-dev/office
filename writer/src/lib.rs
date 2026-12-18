@@ -1633,7 +1633,12 @@ impl Writer {
             cursor: self.ed.cursor(),
             target: self.target,
         };
+        let format_was = self.doc.format_name().map(str::to_string);
         self.doc = s.doc;
+        // A change of the format is undone with the text: the format is read again
+        if self.doc.format_name().map(str::to_string) != format_was {
+            self.reload_template();
+        }
         self.ed = Editor::new(&s.text);
         let len = self.ed.text().len();
         self.ed.move_to(s.cursor.min(len), false);
@@ -1759,6 +1764,7 @@ mod util;
 pub(crate) use util::*;
 mod filepage;
 mod formatask;
+mod format_ui;
 mod msgbox;
 pub(crate) use msgbox::MsgYes;
 mod view;

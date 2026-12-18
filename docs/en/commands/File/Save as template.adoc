@@ -1,0 +1,53 @@
+= Save as template
+
+It is on the File page.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It saves the open document as a template.
+The content is written in the form of the document itself: an adoc document as adoc, a Markdown document as Markdown.
+The name of the format the document uses (`:書式:` for an adoc, `書式:` in the front matter for Markdown) goes in with it.
+The open file does not change.
+
+The saved template is listed in link:New from template.adoc[New from template].
+
+== Dialog
+
+The window "Save as template" opens.
+
+[cols="1,2"]
+|===
+|Item |What it does
+
+|Name |The name of the template. You need not type `.adoc` or `.md`. When it is empty, OK cannot be pressed. `/` and `\` cannot be used
+|Place |Choose "This folder" or "Shared". The default is "This folder"
+|===
+
+[cols="1,2"]
+|===
+|Place |Where it is written
+
+|This folder |`テンプレート/name.adoc` of the folder you are working in (`name.md` for a Markdown document). The folder is made when it does not exist
+|Shared |`テンプレート/name.adoc` of the settings folder (`~/.config/aiseed-office/テンプレート/` on Linux and Mac). Every folder can choose it
+|===
+
+* When a template of the same name exists, nothing is written and it says "… exists already. Use another name."
+* When you save to "Shared", the format file the document uses is also copied to the shared formats (`~/.config/aiseed-office/書式/name.toml`), so that the format is found in another folder.
+  When the shared formats have another format of the same name, nothing is written and it says why. Switch to a format with another name and save again.
+  A document that names no format (it uses "標準") copies no format.
+* Pictures are not written out. For a document with pictures, only the references to them go in.
+
+== From a program
+
+It is a plain adoc file, so `save` is enough.
+
+[source,python]
+----
+from officework import doc
+
+d = doc.Doc.open("通知.adoc")
+d.format = "通知文"
+d.save("報告/テンプレート/お知らせ.adoc")
+----

@@ -242,7 +242,8 @@ Block numbers count from 0 in reading order; a table is one block. AsciiDoc is t
 |`fill(name, value)` |writes into *every* field of that name (forms repeat fields on page 2). Returns how many; stops with `KeyError` when there is no such field
 |`merge_fields()`, `render(dict)` |the `{{placeholder}}` places of the body that are not filled, and filling them from a dict
 |`save()` |saves the document where it is
-|`export(path)` |writes a copy as `.pdf`, `.docx`, `.odt`, `.md` or `.adoc`. The open document keeps its name and its unsaved changes
+|`export(path)` |writes a copy as `.pdf`, `.html`, `.docx`, `.odt`, `.md` or `.adoc`. The `.html` and the `.pdf` use the format files of the document (`name-web.toml`, `name-印刷.toml`). The open document keeps its name and its unsaved changes
+|`format`, `format_file` |the name of the format the document uses (None when it names none) and the file it is read from. `d.format = "通知文"` switches the format (the same as choosing it in the list of the right panel; one Ctrl+Z). `None` or `"標準"` removes the name. For an adoc and a Markdown document only
 |`path`, `name`, `read_only`, `dirty` |where the document is (None while unsaved), whether it is only shown, whether it has unsaved changes
 |`undo_group()` |`with d.undo_group():` makes what is inside one Ctrl+Z, for a macro that is run from a notebook. A macro run from the app is already one
 |===

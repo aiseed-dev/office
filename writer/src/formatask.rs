@@ -13,7 +13,7 @@
 //!   document of the folder.
 
 use super::*;
-use crate::doc::is_native_ext;
+use crate::doc::{is_md_ext, is_native_ext};
 
 /// A save that waits for the answer to the question above
 #[derive(Clone, Debug)]
@@ -71,7 +71,7 @@ impl Writer {
 
     /// The question to ask before saving to `p`, if one is due
     pub(crate) fn format_conflict(&self, p: &std::path::Path) -> Option<FormatAsk> {
-        let native = p.extension().and_then(|e| e.to_str()).is_some_and(is_native_ext);
+        let native = p.extension().and_then(|e| e.to_str()).is_some_and(|e| is_native_ext(e) || is_md_ext(e));
         if !native || !(self.native || self.code.is_some()) {
             return None;
         }
@@ -118,7 +118,8 @@ impl Writer {
             self.status = ui::tf!("cant_write_template", e).into();
             return;
         }
-        self.rename_format(&new_name);
+        let md = ask.path.extension().and_then(|e| e.to_str()).is_some_and(is_md_ext);
+        self.rename_format(&new_name, md);
         self.save_to_now(ask.path.clone());
         // The save says what it did; the copy is told after it
         if self.path.as_deref() == Some(ask.path.as_path()) {
@@ -128,8 +129,9 @@ impl Writer {
     }
 
     /// Makes the document name another format: the `:書式:` line of the text, or the name the
-    /// document holds
-    fn rename_format(&mut self, new_name: &str) {
+    /// document holds (`markdown`: the line of the front matter of the Markdown file it is saved
+    /// as)
+    fn rename_format(&mut self, new_name: &str, markdown: bool) {
         if self.code.is_some() {
             self.flush_target();
             let text = self.doc.body_text();
@@ -142,7 +144,7 @@ impl Writer {
                 self.relayout_keep();
             }
         } else {
-            self.doc.template = Some(new_name.to_string());
+            self.doc.set_format_name(Some(new_name), markdown);
             self.dirty = true;
         }
     }

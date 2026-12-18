@@ -13022,5 +13022,137 @@
  {
   "key": "about_third_party",
   "kind": "msg"
+ },
+ {
+  "key": "fmt_page_title",
+  "kind": "msg"
+ },
+ {
+  "key": "save_as_template",
+  "kind": "msg"
+ },
+ {
+  "key": "colour_scheme_written_format",
+  "kind": "msg"
+ },
+ {
+  "key": "fmt_builtin_name",
+  "kind": "msg"
+ },
+ {
+  "key": "fmt_label",
+  "kind": "msg"
+ },
+ {
+  "key": "fmt_note_machine",
+  "kind": "msg"
+ },
+ {
+  "key": "fmt_note_builtin",
+  "kind": "msg"
+ },
+ {
+  "key": "fmt_note_shared",
+  "kind": "msg"
+ },
+ {
+  "key": "fmt_shared_dir",
+  "kind": "msg"
+ },
+ {
+  "key": "fmt_line_none",
+  "kind": "msg"
+ },
+ {
+  "key": "fmt_line_uses",
+  "kind": "msg"
+ },
+ {
+  "key": "fmt_variant_web",
+  "kind": "msg"
+ },
+ {
+  "key": "fmt_variant_print",
+  "kind": "msg"
+ },
+ {
+  "key": "fmt_line_no_variant",
+  "kind": "msg"
+ },
+ {
+  "key": "fmt_line_builtin",
+  "kind": "msg"
+ },
+ {
+  "key": "fmt_new_item",
+  "kind": "msg"
+ },
+ {
+  "key": "fmt_text_view",
+  "kind": "msg"
+ },
+ {
+  "key": "fmt_chosen",
+  "kind": "msg"
+ },
+ {
+  "key": "fmt_exists",
+  "kind": "msg"
+ },
+ {
+  "key": "fmt_made",
+  "kind": "msg"
+ },
+ {
+  "key": "fmt_variant_made",
+  "kind": "msg"
+ },
+ {
+  "key": "fmt_page_no_folder",
+  "kind": "msg"
+ },
+ {
+  "key": "fmt_make_web",
+  "kind": "msg"
+ },
+ {
+  "key": "fmt_make_print",
+  "kind": "msg"
+ },
+ {
+  "key": "fmt_name_label",
+  "kind": "msg"
+ },
+ {
+  "key": "fmt_new_title",
+  "kind": "msg"
+ },
+ {
+  "key": "tpl_place",
+  "kind": "msg"
+ },
+ {
+  "key": "tpl_here",
+  "kind": "msg"
+ },
+ {
+  "key": "tpl_shared",
+  "kind": "msg"
+ },
+ {
+  "key": "tpl_bad_name",
+  "kind": "msg"
+ },
+ {
+  "key": "tpl_exists",
+  "kind": "msg"
+ },
+ {
+  "key": "tpl_format_clash",
+  "kind": "msg"
+ },
+ {
+  "key": "tpl_saved",
+  "kind": "msg"
  }
 ]

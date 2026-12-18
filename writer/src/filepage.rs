@@ -155,11 +155,19 @@ impl Writer {
                 ("dl-md", "MD", ui::t!("markdown_md")),
                 ("dl-text", "TXT", ui::t!("plain_text_txt")),
             ] {
-                tiles = tiles.child(div().id(id).w(px(us * 130.0)).h(px(us * 110.0)).flex().flex_col().items_center().justify_center().gap(px(us * 8.0))
+                // Under the HTML and the PDF: the format file the export will use
+                let line = match id {
+                    "dl-html" => Some(self.fmt_use_line("web")),
+                    "dl-pdf" => Some(self.fmt_use_line("印刷")),
+                    _ => None,
+                };
+                tiles = tiles.child(div().w(px(us * 130.0)).flex().flex_col().items_center().gap(px(us * 4.0))
+                    .child(div().id(id).w(px(us * 130.0)).h(px(us * 110.0)).flex().flex_col().items_center().justify_center().gap(px(us * 8.0))
                     .rounded(px(us * 6.0)).border_1().border_color(th_cmd_border).cursor_pointer().hover(move |s| s.bg(item_bg))
                     .child(div().text_size(px(us * 22.0)).font_weight(gpui::FontWeight::BOLD).text_color(th_btn).child(ext))
                     .child(div().px(px(us * 8.0)).text_size(px(us * 11.0)).text_color(th_top_fg).child(label))
-                    .on_click(cx.listener(move |t, _, _, cx| { t.file_menu_click(id, cx); cx.notify() })));
+                    .on_click(cx.listener(move |t, _, _, cx| { t.file_menu_click(id, cx); cx.notify() })))
+                    .children(line.map(|l| div().w_full().px(px(us * 4.0)).text_size(px(us * 10.0)).text_color(th_status).child(SharedString::from(l)))));
             }
             pane = pane.child(tiles);
         } else if self.file_view == 2 {
@@ -274,8 +282,15 @@ impl Writer {
                         .child(SharedString::from(
                             place.unwrap_or_else(|| ui::t!("not_created_yet").to_string()))))
             };
+            // The formats of the folder come first: which one is in use, which variants
+            // (Web, paper) exist, and the buttons that make the missing ones
             pane = pane
-                .child(div().text_size(px(us * 16.0))
+                .child(div().text_size(px(us * 16.0)).font_weight(gpui::FontWeight::BOLD)
+                    .child(ui::t!("fmt_page_title")))
+                .child(self.fmt_page_list(cx, th_top_fg, th_status, th_btn, th_btn_hover, th_cmd_border))
+                .child(div().h(px(us * 10.0)));
+            pane = pane
+                .child(div().text_size(px(us * 14.0))
                     .font_weight(gpui::FontWeight::BOLD)
                     .child(ui::t!("formatting_defaults")))
                 .child(div().text_color(th_status)
@@ -389,6 +404,11 @@ impl Writer {
             pane = pane.child(title(ui::t!("fm_general")));
             if let Some(dir) = self.path.as_ref().and_then(|p| p.parent()) {
                 pane = pane.child(row(ui::t!("fm_location").into(), SharedString::from(dir.display().to_string())));
+            }
+            // The format the look comes from (a text document only: a docx has its own styles)
+            if self.native {
+                let at = self.tmpl_path.as_deref().map(|p| self.fmt_file_label(p)).unwrap_or_else(|| ui::t!("fmt_builtin_name").to_string());
+                pane = pane.child(row(ui::t!("fmt_label").into(), SharedString::from(format!("{} ({at})", self.fmt_name()))));
             }
             let meta = self.path.as_ref().and_then(|p| std::fs::metadata(p).ok());
             let stamp = |t: Option<std::time::SystemTime>| -> Option<SharedString> {

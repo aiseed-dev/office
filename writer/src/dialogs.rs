@@ -26,6 +26,10 @@ pub(crate) enum DlgKind {
     PageSize,
     PageMargins,
     SplitCells,
+    /// Create a new format (a copy of the one in use)
+    NewFormat,
+    /// Save as template
+    SaveTemplate,
 }
 
 /// A dialog that is open and the values it holds
@@ -45,7 +49,7 @@ pub(crate) struct Dlg {
 }
 
 impl Dlg {
-    fn new(kind: DlgKind) -> Self {
+    pub(crate) fn new(kind: DlgKind) -> Self {
         Dlg { kind, tab: 0, n: HashMap::new(), s: HashMap::new(), col: HashMap::new(), tabs: Vec::new(), tab_sel: None, colour_target: None }
     }
 
@@ -480,6 +484,11 @@ impl Writer {
 
     pub(crate) fn dlg_ok(&mut self) {
         self.rp_commit();
+        // A name that is empty or taken keeps the window open (Enter must not skip the check
+        // that greys OK)
+        if self.dlg.as_ref().is_some_and(|d| matches!(d.kind, DlgKind::NewFormat | DlgKind::SaveTemplate)) && !self.dlg_can_ok() {
+            return;
+        }
         let Some(d) = self.dlg.take() else { return };
         self.rp_combo = None;
         match d.kind {
@@ -496,6 +505,11 @@ impl Writer {
                 });
             }
             DlgKind::SplitCells => self.cell_split_to(d.n["d-sc"] as usize, d.n["d-sr"] as usize),
+            DlgKind::NewFormat => self.fmt_new_apply(d.s.get("s-fname").map(String::as_str).unwrap_or("")),
+            DlgKind::SaveTemplate => self.tpl_save_apply(
+                d.s.get("s-tname").map(String::as_str).unwrap_or(""),
+                d.n.get("d-tplace").copied().unwrap_or(0.0) > 0.5,
+            ),
             DlgKind::PageMargins => {
                 let m = |k: &str| r2(d.n[k] * 10.0);
                 let (top, bottom, left, right) = (m("d-gt"), m("d-gb"), m("d-gl"), m("d-gr"));
@@ -802,6 +816,11 @@ impl Writer {
                 !typed.trim().is_empty()
             }
             DlgKind::PageMargins => self.margins_error().is_none(),
+            DlgKind::NewFormat => {
+                let typed = self.dlg_typed("s-fname");
+                !typed.trim().is_empty() && !self.fmt_name_taken(&typed)
+            }
+            DlgKind::SaveTemplate => !self.dlg_typed("s-tname").trim().is_empty(),
             _ => true,
         }
     }
@@ -869,6 +888,8 @@ impl Writer {
             DlgKind::PageSize => self.dlg_pagesize_window(cx, &look),
             DlgKind::PageMargins => self.dlg_margins_window(cx, &look),
             DlgKind::SplitCells => self.dlg_split_window(cx, &look),
+            DlgKind::NewFormat => self.dlg_new_format_window(cx, &look),
+            DlgKind::SaveTemplate => self.dlg_template_window(cx, &look),
         };
         let _ = us;
         let base = div().absolute().inset_0()

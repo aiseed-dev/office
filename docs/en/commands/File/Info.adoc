@@ -8,6 +8,8 @@ It is in the File tab.
 
 You can view and edit the author, title, keywords and so on. When you save, they are visible in Word and Excel too.
 
+The "Format" row of the general part shows the name of the format the document uses and the file it is read from (for an adoc and a Markdown document only; when there is no format file it says "built-in default"). Switch the format in link:../Right panel/Styles.adoc[Styles] of the right panel.
+
 == Dialog
 
 (No dialog opens.)
