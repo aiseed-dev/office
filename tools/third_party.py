@@ -13,6 +13,7 @@ repository are left out; they are the program itself.
 Runs offline by default (the crates must already be in the cargo cache).
 Pass --online on a machine that has not fetched them yet (CI).
 """
+import os
 import re
 import subprocess
 import sys
@@ -43,6 +44,8 @@ def build(online: bool) -> str:
             "--prefix", "none", "--format", "{p}|{l}"]
     r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
     if r.returncode != 0:
+        if os.environ.get("GITHUB_ACTIONS"):
+            print("::error::cargo tree failed: " + " | ".join(r.stderr.strip().splitlines()[-6:]))
         sys.exit("cargo tree failed:\n" + r.stderr)
     seen = {}
     for line in r.stdout.splitlines():
@@ -67,6 +70,16 @@ def main() -> int:
     if "--check" in args:
         if not OUT.exists() or OUT.read_text(encoding="utf-8") != text:
             print("ui/src/third_party.txt is stale: run python3 tools/third_party.py")
+            # Show what differs. On GitHub the step log needs a sign-in, but an
+            # ::error:: line becomes an annotation that anyone can read
+            import difflib
+            old = OUT.read_text(encoding="utf-8").splitlines() if OUT.exists() else []
+            diff = [d for d in difflib.unified_diff(old, text.splitlines(), "committed", "built", n=0, lineterm="")
+                    if d[:1] in "+-" and d[:3] not in ("+++", "---")]
+            for d in diff[:40]:
+                print(d)
+            if os.environ.get("GITHUB_ACTIONS"):
+                print("::error::third_party.txt differs (" + str(len(diff)) + " lines): " + " | ".join(diff[:12]))
             return 1
         print("third_party.txt is up to date")
         return 0
