@@ -19,6 +19,7 @@
 mod arrow;
 mod doc;
 mod folder;
+mod yomi;
 mod ndarray;
 
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -3423,6 +3424,7 @@ fn allow_from(names: &[String]) -> PyResult<book::ProtectAllow> {
                         "許す操作に「{n}」はありません。使えるのは {}",
                         all.join(" / ")
                     )));
+    yomi::register(m)?;
                 }
             }
         }

@@ -148,7 +148,7 @@ fn a_form_can_be_inserted_from_python() {
     // test_compat.py は互換層の適合検査 — openpyxl / python-docx が居る環境では
     // 本家と結果を突き合わせ、居なければその節を飛ばしたと言って通る。
     // test_spec.py は**本家の受け入れ仕様から起こした検査**(本家が居なくても回る)
-    for script in ["test.py", "test_doc.py", "test_compat.py", "test_spec.py", "test_tex.py", "test_search.py", "test_flet.py", "test_macro.py", "test_print.py", "test_large_table.py", "test_large_table_adoc.py"] {
+    for script in ["test.py", "test_doc.py", "test_compat.py", "test_spec.py", "test_tex.py", "test_search.py", "test_flet.py", "test_macro.py", "test_print.py", "test_large_table.py", "test_large_table_adoc.py", "test_book_format.py", "test_yomi.py"] {
         std::fs::copy(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(script),
             stage.join(script),

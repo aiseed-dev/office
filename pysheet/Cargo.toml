@@ -30,6 +30,8 @@ ooxml = { path = "../ooxml" }
 odt = { path = "../odt" }
 # The folder search (officework.search) runs the same code as the app's dialog
 face = { path = "../face" }
+# The reading dictionary (officework.yomi)
+lang = { path = "../lang" }
 paper = { path = "../paper" }
 typeset = { path = "../engine" }
 # The only code that fetches a picture of a document from the web (the setting "web")

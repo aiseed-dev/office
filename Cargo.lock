@@ -6898,6 +6898,7 @@ version = "0.15.0"
 dependencies = [
  "book",
  "face",
+ "lang",
  "odt",
  "ooxml",
  "ops",

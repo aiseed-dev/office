@@ -55,6 +55,8 @@ try:
     from .sheet import Workbook, load_workbook  # noqa: F401
     # The folder search of the app's dialog "Search a folder"
     from ._search import search  # noqa: F401
+    # The readings of a Japanese text (the Mozc dictionary, an add-on)
+    from ._yomi import yomi, yomi_parts  # noqa: F401
     _sheet_error = None
 except Exception as e:  # pragma: no cover
     # **名前を作らない** — None を入れると from officework import sheet が
@@ -65,7 +67,8 @@ except Exception as e:  # pragma: no cover
 def __getattr__(name):
     # sheet も doc も同じ拡張(_sheet.so)の中にいるので、読めない理由は1つ
     if name in ("sheet", "doc", "shared", "enum", "Document",
-                "styles", "utils", "Workbook", "load_workbook", "search"):
+                "styles", "utils", "Workbook", "load_workbook", "search",
+                "yomi", "yomi_parts"):
         raise ImportError(
             "officework のエンジン(_sheet)が読めません: {!r}".format(_sheet_error)
         ) from _sheet_error
