@@ -751,8 +751,9 @@ def integrity(path):
                 if full not in z:
                     bad.append(f"{n}: target {t} is not in the zip")
     ct = z.get("[Content_Types].xml", b"").decode("utf8", "replace")
-    defaults = set(re.findall(r'<Default\s+Extension="([^"]+)"', ct))
-    overrides = set(re.findall(r'<Override\s+PartName="/([^"]+)"', ct))
+    # The attributes come in any order and with any spacing
+    defaults = set(re.findall(r'<Default\b[^>]*?\bExtension="([^"]+)"', ct))
+    overrides = set(re.findall(r'<Override\b[^>]*?\bPartName="/([^"]+)"', ct))
     for n in z:
         if n != "[Content_Types].xml" and n not in overrides and n.rsplit(".", 1)[-1].lower() not in {d.lower() for d in defaults}:
             bad.append(f"no content type: {n}")
