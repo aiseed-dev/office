@@ -801,7 +801,7 @@ def main():
     report = []
     for d in sorted(os.listdir(out)):
         dd = os.path.join(out, d)
-        if not re.fullmatch(r"\d{3}", d) or not os.path.exists(os.path.join(dd, "saved.docx")):
+        if not re.fullmatch(r"\d{3,}", d) or not os.path.exists(os.path.join(dd, "saved.docx")):
             continue
         src = open(os.path.join(dd, "src.txt")).read()
         status = open(os.path.join(dd, "status.txt")).read()
