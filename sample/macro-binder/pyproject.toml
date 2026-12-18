@@ -1,0 +1,10 @@
+[project]
+name = "zeikomi-sample"
+version = "0.1.0"
+requires-python = ">=3.9"
+
+[project.entry-points."officework.funcs"]
+"税込" = "macros.税込:税込"
+"税抜" = "macros.税込:税抜"
+"税額" = "macros.税込:税額"
+"合計" = "macros.税込:合計"

@@ -1,9 +1,9 @@
 # 注文書.xlsx の手続き「更新」—
 # 品番マスタの写し(H〜J 列)をサーバーの正本と入れ替える。
 #
-# 据え付け(1機械1回): 中身を確かめてから
-#   ~/.config/aiseed-office/plugins/更新.py
-# へ写す。以後、注文書を開いて データ > Python のパネルで「@更新」
+# 据え付け: 中身を確かめてから、ブックと同じフォルダーの macros/更新.py へ置き、
+# pyproject.toml の officework.plugins に書く(templates/ が同じ形の見本)。
+# 以後、注文書を開いて データ > Python のパネルで「@更新」
 URL = "http://127.0.0.1:8765/catalog.csv"
 
 import csv

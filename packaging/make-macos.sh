@@ -123,9 +123,9 @@ PLIST
 # 使う Python は利用者が選びます: 設定の「Python の場所」→ 開いている
 # フォルダの `.venv` → `python3`(`pyrun::find_python` の順)。
 
-cp -r sample/plugins "$DIST/"
+cp -r sample/macro-binder "$DIST/"
 # 組んだ跡(`__pycache__`)は配りません
-find "$DIST/plugins" -name __pycache__ -type d -exec rm -rf {} + 2>/dev/null || true
+find "$DIST/macro-binder" -name __pycache__ -type d -exec rm -rf {} + 2>/dev/null || true
 cp packaging/README.ja.md "$DIST/はじめに.md"
 
 # ---- 4. 署名・公証 ----------------------------------------------------------

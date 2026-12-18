@@ -517,9 +517,9 @@ fn chumon() -> Book {
 const CHUMON_KOSHIN: &str = r#"# 注文書.xlsx の手続き「更新」—
 # 品番マスタの写し(H〜J 列)をサーバーの正本と入れ替える。
 #
-# 据え付け(1機械1回): 中身を確かめてから
-#   ~/.config/aiseed-office/plugins/更新.py
-# へ写す。以後、注文書を開いて データ > Python のパネルで「@更新」
+# 据え付け: 中身を確かめてから、ブックと同じフォルダーの macros/更新.py へ置き、
+# pyproject.toml の officework.plugins に書く(templates/ が同じ形の見本)。
+# 以後、注文書を開いて データ > Python のパネルで「@更新」
 URL = "http://127.0.0.1:8765/catalog.csv"
 
 import csv
@@ -553,9 +553,9 @@ def 更新する():
 const CHUMON_SOSHIN: &str = r#"# 注文書.xlsx の手続き「送信」—
 # 注文行(品番と数量の入った行)をサーバーへ送る。
 #
-# 据え付け(1機械1回): 中身を確かめてから
-#   ~/.config/aiseed-office/plugins/送信.py
-# へ写す。以後、注文書を開いて データ > Python のパネルで「@送信」
+# 据え付け: 中身を確かめてから、ブックと同じフォルダーの macros/送信.py へ置き、
+# pyproject.toml の officework.plugins に書く(templates/ が同じ形の見本)。
+# 以後、注文書を開いて データ > Python のパネルで「@送信」
 URL = "http://127.0.0.1:8765/order"
 
 import json
@@ -563,8 +563,8 @@ import urllib.request
 
 # **開いている calc に繋ぎます。** `@送信` で呼ぶ手続きは別のプロセスで
 # 走るので、`s` や `b` は最初から入っていません(入っているのは
-# データ > Python の1行の欄だけです)。同じ置き場の `plugins/天気.py` と
-# 同じ形で繋ぎます
+# データ > Python の1行の欄だけです)。
+# `templates/macros/取り込み.py` と同じ形で繋ぎます
 from officework import calc as xw
 
 
@@ -631,9 +631,8 @@ fn juchu() -> Book {
 const JUCHU_TORIKOMI: &str = r#"# 受注台帳.xlsx の手続き「取り込み」—
 # 店(catalog_server)に溜まった注文を台帳へ追記する。
 #
-# 据え付け(1機械1回): 中身を確かめてから
-#   ~/.config/aiseed-office/plugins/取り込み.py
-# へ写す(templates/ の問い合わせ台帳の取り込みと同名 — 同じ機械で両方
+# 据え付け: 中身を確かめてから、ブックと同じフォルダーの macros/取り込み.py へ置き、
+# pyproject.toml の officework.plugins に書く(templates/ の問い合わせ台帳の取り込みと同名 — 同じ機械で両方
 # 使うなら、どちらかを別名で置く。@名前 はファイル名がそのまま)。
 # 以後、台帳を開いて データ > Python のパネルで「@取り込み」
 # 取込済の件数(K2)を控えているので、新しい注文だけが入る。

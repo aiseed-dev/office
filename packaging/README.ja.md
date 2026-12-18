@@ -10,7 +10,7 @@ Finder で見つからないときは、Spotlight(⌘ + スペース)で「aisee
 
 終了は ⌘Q か、メニューバーの「aiseed office」→「終了」です。窓を閉じても終わります。
 
-Python のマクロは、この `.dmg` の `plugins` フォルダの見本を `~/.config/aiseed-office/plugins/` にコピーして、aiseed office を開き直します(下の「Python のマクロを試す」)。
+Python のマクロの見本は、この `.dmg` の `macro-binder` フォルダにあります。aiseed office でそのフォルダを開いて、信用します(下の「Python のマクロを試す」)。
 
 ## Windows で入れる(setup.exe)
 
@@ -30,7 +30,7 @@ packaging/make-linux.sh            # tar.gz と .deb
 
 | 形 | 大きさ | 中身 |
 |---|---|---|
-| tar.gz | 47MB | aiseed office・見本の .py・手引き4冊 |
+| tar.gz | 47MB | aiseed office・見本のマクロのフォルダー・手引き4冊 |
 | .deb | 34MB | 同じ物を /opt/aiseed-office へ。`aiseed-office` で起動 |
 
 ### 試す
@@ -98,15 +98,13 @@ GitHub Pages(`/apt/`)に置きます。新しい版の `~` 入りの .deb を最
 
 ## Python のマクロを試す
 
-見本を置き場にコピーして、aiseed office を開き直します。
+見本は、`macro-binder` という名前のフォルダーです。中に `macros/` と `pyproject.toml` があります。
+場所は、tar.gz では `share/aiseed-office/macro-binder`、.deb では `/opt/aiseed-office/share/aiseed-office/macro-binder` です。
 
-```
-mkdir -p ~/.config/aiseed-office/plugins
-cp share/aiseed-office/plugins/*.py ~/.config/aiseed-office/plugins/     # tar.gz の場合
-cp /opt/aiseed-office/share/aiseed-office/plugins/*.py ~/.config/aiseed-office/plugins/   # .deb の場合
-```
-
-セルに打ってみてください:
+1. このフォルダーを、自分の作業場所へコピーします。
+2. aiseed office の「フォルダーを開く」で、コピーしたフォルダーを開きます。
+3. 右下の案内の「このフォルダーを信用する」を押します。信用するまで、マクロは使われません。
+4. 新しいブックのセルに打ってみてください。
 
 ```
 =税込(1000)          → 1100
@@ -155,12 +153,9 @@ sudo apparmor_parser -r -T -W /etc/apparmor.d/aiseed-office
 **中身は何も制限しません。** 名前空間を作れるようにするだけで、
 守るのはサンドボックスの側です(Chrome や Electron のアプリも同じ形の
 プロファイルを置いています)。
-`~/.config/aiseed-office/plugins/` に `.py` を置くだけで、`def` の名前がそのまま
-セルの関数になります(日本語の名前も使えます)。
-
-天気予報(`@天気`)の見本もありますが、こちらは
-手続きなので aiseed office の中から呼びます(詳しくは
-`share/aiseed-office/plugins/README.ja.adoc`)。
+関数は、フォルダーの `macros/` に .py を置き、`pyproject.toml` に書きます。
+`def` の名前をセルの関数にできます(日本語の名前も使えます)。
+詳しくは、`macro-binder/README.md` と手引き(`macro-manual`)を見てください。
 
 ## 動かないとき
 
@@ -170,8 +165,9 @@ sudo apparmor_parser -r -T -W /etc/apparmor.d/aiseed-office
   入れてください
 - **字が豆腐(□)になる** — 日本語のフォントが要ります:
   `sudo apt install fonts-noto-cjk`
-- **セルの関数が `#PY?` のまま** — 置き場を確かめてください
-  (`~/.config/aiseed-office/plugins/*.py`)。置いた後は aiseed office を開き直します
+- **セルの関数が `#PY?` のまま** — そのフォルダーを「フォルダーを開く」で開いて、
+  「このフォルダーを信用する」を押したか確かめてください。
+  `pyproject.toml` に関数が書いてあるかも見てください
 - **画面が小さすぎる** — 設定 → ディスプレイ → 拡大/縮小(200% など)。
   字だけ大きくする設定(GNOME の文字倍率・Tweaks のフォント)は使わないで
   ください — 箱が置いていかれて崩れます

@@ -1,9 +1,9 @@
 # 注文書.xlsx の手続き「送信」—
 # 注文行(品番と数量の入った行)をサーバーへ送る。
 #
-# 据え付け(1機械1回): 中身を確かめてから
-#   ~/.config/aiseed-office/plugins/送信.py
-# へ写す。以後、注文書を開いて データ > Python のパネルで「@送信」
+# 据え付け: 中身を確かめてから、ブックと同じフォルダーの macros/送信.py へ置き、
+# pyproject.toml の officework.plugins に書く(templates/ が同じ形の見本)。
+# 以後、注文書を開いて データ > Python のパネルで「@送信」
 URL = "http://127.0.0.1:8765/order"
 
 import json
@@ -11,8 +11,8 @@ import urllib.request
 
 # **開いている calc に繋ぎます。** `@送信` で呼ぶ手続きは別のプロセスで
 # 走るので、`s` や `b` は最初から入っていません(入っているのは
-# データ > Python の1行の欄だけです)。同じ置き場の `plugins/天気.py` と
-# 同じ形で繋ぎます
+# データ > Python の1行の欄だけです)。
+# `templates/macros/取り込み.py` と同じ形で繋ぎます
 from officework import calc as xw
 
 

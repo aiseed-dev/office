@@ -48,10 +48,10 @@ mkdir -p "$OUT/$NAME"/{bin,share/aiseed-office}
 # **配るのは aiseed-office 1本**(2026-08-19 発注者確定。SEKKEI 段11)。
 # calc と writer の単体は開発と試験の道具として残しますが、包みません
 cp target/release/aiseed-office "$OUT/$NAME/bin/"
-cp -r sample/plugins "$OUT/$NAME/share/aiseed-office/"
+cp -r sample/macro-binder "$OUT/$NAME/share/aiseed-office/"
 # **組んだ跡は配りません。** `__pycache__` は走らせた機械の物で、
 # 配る意味がないうえ、別の版の Python では読めません
-find "$OUT/$NAME/share/aiseed-office/plugins" -name __pycache__ -type d -exec rm -rf {} + 2>/dev/null || true
+find "$OUT/$NAME/share/aiseed-office/macro-binder" -name __pycache__ -type d -exec rm -rf {} + 2>/dev/null || true
 # **手引きは docs/ja の adoc です**(2026-09-04 に直しました)。
 # 前は `docs/calc-manual.ja.md` という**もう無い径路**を見ていて、
 # `|| true` が付いていたので**黙って手引き無しの包み**が出来ていました
@@ -105,8 +105,8 @@ Recommends: fonts-noto-cjk, python3
 Maintainer: aiseed-dev <https://github.com/aiseed-dev/office>
 Description: aiseed office — 表計算と文書(Python でマクロが書ける)
  xlsx と docx を読み書きする、ネイティブの表計算とワープロ。
- .py を ~/.config/aiseed-office/funcs に置くと、セルから日本語の関数として
- 呼べます。ブックはコードを運ばないので「開く=実行」がありません。
+ フォルダーの macros/ に .py を置いて pyproject.toml に書くと、セルから日本語の
+ 関数として呼べます。ブックはコードを運ばないので「開く=実行」がありません。
 CTRL
 # ---- apt repository: key and source, so that apt upgrade updates the app ----
 #
