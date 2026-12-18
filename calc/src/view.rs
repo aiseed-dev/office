@@ -134,7 +134,12 @@ impl EntityInputHandler for Calc {
     fn marked_text_range(&self, _w: &mut Window, _cx: &mut Context<Self>) -> Option<Range<usize>> {
         handler::marked_range_utf16(self)
     }
-    fn unmark_text(&mut self, _w: &mut Window, _cx: &mut Context<Self>) { handler::unmark(self) }
+    fn unmark_text(&mut self, _w: &mut Window, _cx: &mut Context<Self>) {
+        if self.typing_in_cell() {
+            self.typed_commit(None);
+        }
+        handler::unmark(self)
+    }
     fn replace_text_in_range(&mut self, r: Option<Range<usize>>, text: &str,
                              _w: &mut Window, cx: &mut Context<Self>) {
         // 空白キーはチェックボックス(Bool のセル)の切替。打ちかけ・パネル・
@@ -193,6 +198,7 @@ impl EntityInputHandler for Calc {
             && handler::marked_range_utf16(self).is_none()
         {
             self.input = Editor::new("");
+            self.typed_begin(false);
             self.edit_armed = true;
             // Typed over: the arrow keys end the entry until F2 or a click gives the
             // editor the focus (Euro-Office)
@@ -201,7 +207,7 @@ impl EntityInputHandler for Calc {
             // 字の入り先は選択の起点(Excel のアクティブセル)
             self.edit_at_origin();
         }
-        handler::replace(self, r, text);
+        self.ime_replace(r, text);
         cx.notify();
     }
     fn replace_and_mark_text_in_range(&mut self, r: Option<Range<usize>>, text: &str,
@@ -227,12 +233,13 @@ impl EntityInputHandler for Calc {
             && handler::marked_range_utf16(self).is_none()
         {
             self.input = Editor::new("");
+            self.typed_begin(false);
             self.edit_armed = true;
             self.edit_enter = true;
             self.bar_edit = false;
             self.edit_at_origin();
         }
-        handler::replace_and_mark(self, r, text, sel);
+        self.ime_replace_and_mark(r, text, sel);
         cx.notify();
     }
     fn bounds_for_range(&mut self, _r: Range<usize>, bounds: Bounds<gpui::Pixels>,
@@ -250,6 +257,35 @@ impl EntityInputHandler for Calc {
 }
 
 impl Calc {
+    /// A text came from the IME or the keyboard. The marked text it ends is noted for the
+    /// reading of the cell
+    pub(crate) fn ime_replace(&mut self, r: Option<Range<usize>>, text: &str) {
+        if self.typing_in_cell() {
+            if handler::marked_range_utf16(self).is_some() {
+                self.typed_commit(Some(text));
+            } else if !text.is_empty() {
+                self.typed.plain(text);
+            }
+        }
+        handler::replace(self, r, text);
+    }
+
+    /// Whether the keys go to the editor of the cell (not to a dialog or a field)
+    fn typing_in_cell(&mut self) -> bool {
+        let keys = self.editor() as *mut Editor as usize;
+        let cell = &mut self.input as *mut Editor as usize;
+        keys == cell
+    }
+
+    /// The IME shows marked text
+    pub(crate) fn ime_replace_and_mark(&mut self, r: Option<Range<usize>>, text: &str,
+                                       sel: Option<Range<usize>>) {
+        if self.typing_in_cell() {
+            self.typed.mark(text);
+        }
+        handler::replace_and_mark(self, r, text, sel);
+    }
+
     /// The candidate window goes under the left edge of the selected cell.
     /// The rectangle is that left edge, one pixel wide: X11 puts the window at
     /// the rectangle's bottom right corner, and macOS under it. `bounds` is the

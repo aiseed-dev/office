@@ -454,6 +454,8 @@ pub struct Calc {
     /// entry and move to the next cell. F2, a double click, a click in the editor or in the
     /// formula bar give the editor the focus: the arrow keys then move the caret
     edit_enter: bool,
+    /// What the IME typed into the cell being edited, for the reading (furigana) of the cell
+    typed: lang::ja::typed::Typed,
     /// The reference put in by the arrow keys while a formula is typed: the cell the pick
     /// started at, the cell it stands at now and the text range of the reference. It is valid
     /// only while the caret sits at the end of that range and the text there is the reference

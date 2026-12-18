@@ -473,6 +473,7 @@ impl Calc {
             view_h_px: 0.0,
             edit_armed: false,
             edit_enter: false,
+            typed: Default::default(),
             ref_kb: None,
             edit_drag: 0,
             caret_on: true,
@@ -792,6 +793,7 @@ impl Calc {
             s = format!("{{{s}}}");
         }
         self.input = Editor::new(&s);
+        self.typed_begin(true);
         self.edit_armed = false; // セルを移った=編集は仕切り直し
         self.edit_enter = false;
         self.bar_edit = false;
@@ -2936,6 +2938,45 @@ impl Calc {
         }
     }
 
+    /// A new entry into a cell begins. `keep` holds the text the cell has (and its reading);
+    /// typed over, nothing is kept.
+    pub(crate) fn typed_begin(&mut self, keep: bool) {
+        let at = self.active_cell();
+        let base = if keep && !self.input.text().starts_with('=') {
+            self.sheet().phonetics.get(&at).map(|r| (self.input.text().to_string(), r.clone()))
+        } else {
+            None
+        };
+        self.typed.begin(base.as_ref().map(|(t, r)| (t.as_str(), r.as_str())));
+    }
+
+    /// The marked text of the IME became text
+    pub(crate) fn typed_commit(&mut self, text: Option<&str>) {
+        self.typed.commit(text);
+    }
+
+    /// The reading (furigana) of the cell at `at` after its text became `text`: what was typed
+    /// through the IME. Applied to the sheet; the cell without one has none.
+    /// Returns whether the readings of the cell changed.
+    fn set_typed_reading(&mut self, at: Pos, reading: Option<String>) -> bool {
+        let sh = self.sheet_mut();
+        let old = sh.phonetics.get(&at).cloned();
+        if old == reading {
+            return false;
+        }
+        match reading {
+            Some(r) => {
+                sh.phonetics.insert(at, r);
+            }
+            None => {
+                sh.phonetics.remove(&at);
+            }
+        }
+        // Parts of the old reading do not fit the new one
+        sh.phonetic_seg.remove(&at);
+        true
+    }
+
     pub(crate) fn commit(&mut self) -> bool {
         // **仕舞うときにも数学オートコレクトを掛ける。** Enter は区切りの
         // 打鍵ではないので、これが無いと「\alpha と打って Enter」— いちばん
@@ -2958,7 +2999,24 @@ impl Calc {
         }
         // 変わっていなければ何もしない(移動のたびに履歴が積まれるのを防ぐ)
         let now = self.edit_text(cur);
+        // The reading typed through the IME (Excel keeps it as the phonetic guide of the cell)
+        let typed_reading = if text.starts_with('=') || text.starts_with('\'') {
+            None
+        } else {
+            self.typed.reading_of(&text)
+        };
         if now == text {
+            // The same text typed again with a reading the cell did not have
+            if typed_reading.is_some()
+                && self.sheet().phonetics.get(&cur) != typed_reading.as_ref()
+                && self.sheet().data.is_none()
+                && !self.cell_locked(cur)
+                && self.sheet().cse_anchor(cur).is_none()
+            {
+                self.checkpoint();
+                self.set_typed_reading(cur, typed_reading);
+                self.dirty = true;
+            }
             return true;
         }
         // **配列数式の一部は書き換えさせない**(Excel と同じ)。
@@ -3105,9 +3163,17 @@ impl Calc {
             self.clip_range = None;
             return true;
         }
-        self.checkpoint_cells(cur, cur);
+        // The reading is kept for a text cell only. A change of the readings is undone with the
+        // whole sheet, since the one-cell undo does not hold them
+        let reading = if matches!(cell.value, Value::Text(_)) && cell.formula.is_none() { typed_reading } else { None };
+        if reading.is_some() || self.sheet().phonetics.contains_key(&cur) {
+            self.checkpoint();
+        } else {
+            self.checkpoint_cells(cur, cur);
+        }
         self.rec_set(cur, &text);
         self.sheet_mut().set(cur, cell);
+        self.set_typed_reading(cur, reading);
         self.fit_row_to_cellmark(cur);
         // 計算方法が手動なら待たされない(F9 / Shift+F9 で手回し)。
         // 今までは常に再計算していて「手動」が効いていなかった

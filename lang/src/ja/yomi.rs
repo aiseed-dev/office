@@ -50,6 +50,10 @@ const COST_UNKNOWN_SYMBOL: i32 = 3000;
 /// An unknown kanji. Very high: any known word with a reading wins over it.
 const COST_UNKNOWN_KANJI: i32 = 30000;
 
+/// Single kanji and the reading they take after a kanji (`者` is しゃ in 確認者, もの in 若者
+/// and 働き者, which the dictionary has as words of their own)
+const AFTER_KANJI: &[(&str, &str)] = &[("者", "しゃ"), ("物", "ぶつ")];
+
 /// One piece of the answer. `reading` is in hiragana. For a kanji that no word
 /// covers, `known` is false and `reading` is empty.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -103,12 +107,12 @@ pub fn kata_to_hira(s: &str) -> String {
         .collect()
 }
 
-fn is_kana(c: char) -> bool {
+pub(crate) fn is_kana(c: char) -> bool {
     let o = c as u32;
     (0x3041..=0x3096).contains(&o) || (0x30A1..=0x30FA).contains(&o) || o == 0x30FC || o == 0x309D || o == 0x309E || o == 0x30FD || o == 0x30FE
 }
 
-fn is_kanji(c: char) -> bool {
+pub(crate) fn is_kanji(c: char) -> bool {
     let o = c as u32;
     (0x4E00..=0x9FFF).contains(&o)
         || (0x3400..=0x4DBF).contains(&o)
@@ -203,6 +207,11 @@ impl Yomi {
         let r = self.record(i);
         let n = self.data[r] as usize;
         &self.data[r + 1..r + 1 + n]
+    }
+
+    /// The cost of a word with right id `prev_right` followed by one with left id `next_left`.
+    pub fn connection_cost(&self, prev_right: u16, next_left: u16) -> i32 {
+        self.cost_conn(prev_right, next_left)
     }
 
     fn cost_conn(&self, prev_right: u16, next_left: u16) -> i32 {
@@ -335,8 +344,24 @@ impl Yomi {
             self.words_at(text, at, &mut words);
             for &(end, si) in &words {
                 let surf = &text[at..end];
+                let first = cand.len();
                 for (p, l, r, c) in self.entries_of(si) {
                     cand.push(Node { from: at, to: end, left: l, right: r, reading: Some(self.reading_of(surf, p)), best: c as i64, back: NONE });
+                }
+                // A single kanji that follows a kanji reads as a Sino-Japanese word
+                // (確認者 かくにんしゃ), though the dictionary also has the native reading (もの)
+                // at nearly the same cost for it as a suffix
+                if let Some((_, on)) = AFTER_KANJI.iter().find(|(k, _)| *k == surf) {
+                    if text[..at].chars().next_back().is_some_and(is_kanji)
+                        && cand[first..].iter().any(|n| n.reading.as_deref() == Some(*on))
+                    {
+                        let mut i = first;
+                        cand.retain(|n| {
+                            let keep = i < first || n.reading.as_deref() == Some(*on);
+                            i += 1;
+                            keep
+                        });
+                    }
                 }
             }
             // unknown words: one kana, one ASCII run, one symbol, one kanji
@@ -694,6 +719,13 @@ pub(crate) mod tests {
         b.add("しょ", 1, 1, 4000, "書");
         b.add("ほうこくしょ", 1, 1, 2800, "報告書");
         b.add("こーひー", 1, 1, 2000, "コーヒー");
+        b.add("かくにん", 1, 1, 2500, "確認");
+        b.add("もの", 1, 1, 340, "者");
+        b.add("しゃ", 1, 1, 350, "者");
+        b.add("わかもの", 1, 1, 3000, "若者");
+        b.add("わか", 1, 1, 3000, "若");
+        b.add("もの", 1, 1, 340, "物");
+        b.add("ぶつ", 1, 1, 400, "物");
         let n = 4;
         let mut m = vec![1000u16; n * n];
         // Nothing costs to end; a particle cannot start a text
@@ -723,6 +755,16 @@ pub(crate) mod tests {
         // Katakana is turned into hiragana
         assert_eq!(read(&y, "テスト"), "てすと");
         assert_eq!(read(&y, "コーヒー"), "こーひー");
+    }
+
+    #[test]
+    fn a_single_kanji_after_a_kanji_takes_its_sino_japanese_reading() {
+        let y = tiny();
+        assert_eq!(read(&y, "確認者"), "かくにんしゃ");
+        // As a word of its own, or after a kana, it stays native
+        assert_eq!(read(&y, "若者"), "わかもの");
+        assert_eq!(read(&y, "の者"), "のもの");
+        assert_eq!(read(&y, "者"), "もの");
     }
 
     #[test]

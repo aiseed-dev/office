@@ -12757,4 +12757,87 @@ mod trusted_folder_rows_tests {
         });
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// Types a text the way an IME does: the kana marked, the converted text marked, then
+    /// committed (a gpui window is not needed: these are what the input handler calls)
+    fn type_converted(this: &mut Calc, steps: &[&str], commit: &str) {
+        for m in steps {
+            this.ime_replace_and_mark(None, m, None);
+        }
+        this.ime_replace(None, commit);
+    }
+
+    fn start_typing_over(this: &mut Calc, at: &str) {
+        this.cursor = Pos::parse(at).unwrap();
+        this.sync_input();
+        this.input = Editor::new("");
+        this.typed_begin(false);
+        this.edit_armed = true;
+    }
+
+    #[gpui::test]
+    fn the_kana_typed_before_conversion_becomes_the_reading_of_the_cell(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _| {
+            start_typing_over(this, "A1");
+            type_converted(this, &["さ", "さい", "さいと", "さいとう", "斎藤"], "斎藤");
+            assert_eq!(this.input.text(), "斎藤");
+            assert!(this.commit());
+            let a1 = Pos::parse("A1").unwrap();
+            assert_eq!(this.sheet().phonetics.get(&a1).map(|s| s.as_str()), Some("サイトウ"));
+            // Kana and ASCII typed around the converted text read as themselves
+            start_typing_over(this, "A2");
+            this.ime_replace(None, "No.");
+            type_converted(this, &["さいとう", "斎藤"], "斎藤");
+            type_converted(this, &["さん"], "さん");
+            assert!(this.commit());
+            let a2 = Pos::parse("A2").unwrap();
+            assert_eq!(this.sheet().phonetics.get(&a2).map(|s| s.as_str()), Some("No.サイトウサン"));
+            // A text without kanji needs none
+            start_typing_over(this, "A3");
+            type_converted(this, &["さいとう"], "さいとう");
+            assert!(this.commit());
+            assert!(this.sheet().phonetics.get(&Pos::parse("A3").unwrap()).is_none());
+            // The function reads it
+            start_typing_over(this, "B1");
+            this.input.insert("=PHONETIC(A1)");
+            assert!(this.commit());
+            assert_eq!(
+                this.sheet().get(Pos::parse("B1").unwrap()).map(|c| c.value.clone()),
+                Some(Value::Text("サイトウ".into()))
+            );
+            // One Ctrl+Z takes the reading back with the text
+            this.cursor = a1;
+            start_typing_over(this, "A1");
+            type_converted(this, &["わたなべ", "渡辺"], "渡辺");
+            assert!(this.commit());
+            assert_eq!(this.sheet().phonetics.get(&a1).map(|s| s.as_str()), Some("ワタナベ"));
+            this.undo_sheet();
+            assert_eq!(this.sheet().phonetics.get(&a1).map(|s| s.as_str()), Some("サイトウ"));
+        });
+    }
+
+    #[gpui::test]
+    fn typing_again_replaces_the_reading_and_a_paste_has_none(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _| {
+            let a1 = Pos::parse("A1").unwrap();
+            start_typing_over(this, "A1");
+            type_converted(this, &["さいとう", "斎藤"], "斎藤");
+            assert!(this.commit());
+            // Editing in the cell keeps the reading while the kanji stay
+            this.cursor = a1;
+            this.sync_input();
+            this.input.move_to(this.input.text().len(), false);
+            this.edit_armed = true;
+            type_converted(this, &["さん"], "さん");
+            assert!(this.commit());
+            assert_eq!(this.sheet().phonetics.get(&a1).map(|s| s.as_str()), Some("サイトウサン"));
+            // A text that is put in without the IME has no reading
+            start_typing_over(this, "A1");
+            this.input.insert("渡辺");
+            assert!(this.commit());
+            assert!(this.sheet().phonetics.get(&a1).is_none(), "an old reading stayed with a new text");
+        });
+    }
 }

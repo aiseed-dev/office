@@ -9,6 +9,7 @@ pub mod dict;
 pub mod furigana;
 pub mod notation;
 pub mod okurigana;
+pub mod typed;
 pub mod wording;
 pub mod yomi;
 
