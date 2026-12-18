@@ -1387,6 +1387,15 @@ fn process_table(t: &mut Table, path: &mut Path, ctx: &mut Ctx) -> bool {
             if r < t.row_keep.len() {
                 t.row_keep.remove(r);
             }
+            if r < t.row_jc.len() {
+                t.row_jc.remove(r);
+            }
+            if r < t.row_hrule.len() {
+                t.row_hrule.remove(r);
+            }
+            if r < t.row_pr_ex.len() {
+                t.row_pr_ex.remove(r);
+            }
             t.marks_row_removed(r);
         }
     }

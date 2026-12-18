@@ -261,6 +261,13 @@ pub struct ParaRev {
     pub ppr_change: Option<Revision>,
     /// `w:numPr/w:numberingChange` and `w:numPr/w:ins` (17.13.5.27, 17.9.17)
     pub num: Vec<Revision>,
+    /// The `w:beforeLines` and `w:afterLines` of `w:spacing` (17.3.1.33), kept as the file wrote them
+    /// (`at` is the space before and after in twips, see `spacing_key` of the reader): they are
+    /// written again while the space is still that. Not a revision either
+    pub spacing_lines: Option<Box<crate::doc::KeptAttrs>>,
+    /// The theme fill and the pattern of the paragraph's `w:shd` (17.3.1.31), kept like
+    /// [`crate::doc::Cellbox::shade_kept`]; `at` is the fill the element stated
+    pub shd_kept: Option<Box<crate::doc::KeptAttrs>>,
 }
 
 impl ParaRev {

@@ -92,6 +92,24 @@ These changes are in the source and come out in the next version.
   backslashes were moved and the field text changed.
 * A line spacing of more than 5 lines (`w:line="1733"` with `w:lineRule="auto"`)
   is no longer cut to 5 lines; a certificate that LibreOffice lays out on two pages came out on one.
+* Saving a docx no longer changes the numbers of a paragraph's indents. A hanging
+  indent and a right indent that the file states in twips and in characters keep the
+  twips Word wrote. A `<w:ind/>` with no attribute stays as it is, and is not turned
+  into a 0 that puts away the indent of the style. The lines before and after a
+  paragraph (`w:beforeLines`, `w:afterLines`) are kept while the space is not changed
+  in the app.
+* Saving a docx also keeps the vertical text position of a paragraph (`w:textAlignment`),
+  "adjust right indent" (`w:adjustRightInd`), "no automatic hyphenation" and "no line
+  numbers", the theme colour and the pattern of a paragraph's shading, the shading of a
+  run (`w:shd`), the shading of a whole table, the alignment of a row (`w:jc` in
+  `w:trPr`) and a table indent (`w:tblInd`) of 0.
+* A paragraph with a line spacing under half a line (`w:line="24"` is 0.1 line) is
+  saved as the file wrote it and is not raised to half a line.
+* Saving a docx keeps the exceptions a row makes to the table (`w:tblPrEx`, such as the
+  cell margins of that row), which were dropped; a form that LibreOffice lays out on three
+  pages came out on two. A row height whose rule (`w:hRule`) the file left out is saved
+  without one (`atLeast` was added). The table cell margins (`w:tblCellMar`) are written for
+  the sides the file named only, and a table that has no `w:tblInd` is no longer given one.
 
 = aiseed office 0.1.0-alpha.16 and officework 0.15.0
 

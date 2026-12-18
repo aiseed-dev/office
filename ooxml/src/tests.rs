@@ -6200,3 +6200,141 @@ mod line_multiple_tests {
         assert!(out.contains(r#"w:line="1733""#), "{out}");
     }
 }
+
+#[cfg(test)]
+mod value_keep_tests {
+    const W: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main""#;
+
+    fn xml(body: &str) -> String {
+        format!(r#"<w:document {W}><w:body>{body}</w:body></w:document>"#)
+    }
+
+    fn para(ppr: &str) -> String {
+        xml(&format!(r#"<w:p><w:pPr>{ppr}</w:pPr><w:r><w:t>字</w:t></w:r></w:p>"#))
+    }
+
+    fn saved(x: &str) -> String {
+        let (doc, _) = crate::parse_document_xml(x);
+        crate::write_document_xml(&doc)
+    }
+
+    /// When the file states both the twips and the characters, the twips are the position Word
+    /// worked out and are kept as they were (a hanging indent of 240 next to 100 hundredths
+    /// of a character, a right indent of 441 next to 210)
+    #[test]
+    fn indent_twips_beat_the_characters_on_every_side() {
+        let out = saved(&para(r#"<w:ind w:left="240" w:right="441" w:rightChars="210" w:hanging="240" w:hangingChars="100"/>"#));
+        for a in [r#"w:left="240""#, r#"w:right="441""#, r#"w:rightChars="210""#, r#"w:hanging="240""#, r#"w:hangingChars="100""#] {
+            assert!(out.contains(a), "{a} is changed: {out}");
+        }
+    }
+
+    /// `<w:ind/>` says nothing, and it is not turned into a 0 that puts the style's indent away
+    #[test]
+    fn an_empty_indent_stays_empty() {
+        let out = saved(&para(r#"<w:ind/>"#));
+        assert!(out.contains("<w:ind/>") && !out.contains(r#"w:firstLine="0""#), "{out}");
+    }
+
+    /// `w:beforeLines` and `w:afterLines` stay while the space is unchanged, and go with a space the
+    /// app changed (Word takes the lines over the twips)
+    #[test]
+    fn spacing_in_lines_is_written_back_while_the_space_is_unchanged() {
+        let x = para(r#"<w:spacing w:before="148" w:beforeLines="100" w:after="74" w:afterLines="50" w:line="318" w:lineRule="exact"/>"#);
+        let out = saved(&x);
+        assert!(out.contains(r#"w:beforeLines="100""#) && out.contains(r#"w:afterLines="50""#), "{out}");
+        let (mut doc, _) = crate::parse_document_xml(&x);
+        for b in doc.blocks.iter_mut() {
+            if let typeset::Block::Para(p) = b {
+                p.space_before_pt = 12.0;
+            }
+        }
+        let out = crate::write_document_xml(&doc);
+        assert!(out.contains(r#"w:before="240""#) && !out.contains("Lines"), "{out}");
+    }
+
+    /// The theme fill and the pattern of a paragraph's `w:shd`, also one with no fill of its own
+    #[test]
+    fn a_paragraph_shading_keeps_its_theme_fill() {
+        let out = saved(&para(r#"<w:shd w:val="clear" w:color="auto" w:fill="D9D9D9" w:themeFill="background1" w:themeFillShade="D9"/>"#));
+        assert!(out.contains(r#"w:themeFill="background1""#) && out.contains(r#"w:themeFillShade="D9""#) && out.contains(r#"w:fill="D9D9D9""#), "{out}");
+        let out = saved(&para(r#"<w:shd w:val="clear" w:color="auto" w:fill="auto" w:themeFill="accent1"/>"#));
+        assert!(out.contains(r#"w:themeFill="accent1""#), "{out}");
+    }
+
+    /// The flags the app does not use are written again, in the order of CT_PPrBase
+    #[test]
+    fn paragraph_flags_the_app_does_not_use_are_written_back() {
+        let out = saved(&para(concat!(
+            r#"<w:suppressLineNumbers w:val="false"/><w:suppressAutoHyphens w:val="0"/><w:adjustRightInd w:val="0"/>"#,
+            r#"<w:jc w:val="center"/><w:textAlignment w:val="baseline"/>"#)));
+        assert!(out.contains(
+            r#"<w:suppressLineNumbers w:val="0"/><w:suppressAutoHyphens w:val="0"/><w:adjustRightInd w:val="0"/>"#), "{out}");
+        assert!(out.contains(r#"<w:jc w:val="center"/><w:textAlignment w:val="baseline"/>"#), "{out}");
+    }
+
+    /// A row height whose rule the file left out is `auto` (17.4.80) and is not written as `atLeast`
+    #[test]
+    fn a_row_height_rule_is_written_as_the_file_stated_it() {
+        let row = |h: &str| format!(r#"<w:tr><w:trPr><w:trHeight {h}/></w:trPr><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr>"#);
+        let out = saved(&xml(&format!(
+            r#"<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>{}{}{}{}</w:tbl><w:p/>"#,
+            row(r#"w:val="5760""#), row(r#"w:val="5760" w:hRule="auto""#),
+            row(r#"w:val="5760" w:hRule="atLeast""#), row(r#"w:val="5760" w:hRule="exact""#))));
+        assert_eq!(out.matches(r#"<w:trHeight w:val="5760"/>"#).count(), 1, "{out}");
+        assert_eq!(out.matches(r#"w:hRule="auto""#).count(), 1, "{out}");
+        assert_eq!(out.matches(r#"w:hRule="atLeast""#).count(), 1, "{out}");
+        assert_eq!(out.matches(r#"w:hRule="exact""#).count(), 1, "{out}");
+    }
+
+    /// The exceptions a row makes to the table's properties (`w:tblPrEx`, 17.4.61) come back as the
+    /// first child of the row
+    #[test]
+    fn the_exceptions_of_a_row_are_written_back() {
+        let out = saved(&xml(concat!(
+            r#"<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>"#,
+            r#"<w:tr><w:tblPrEx><w:tblCellMar><w:top w:w="576" w:type="dxa"/><w:left w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPrEx>"#,
+            r#"<w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#)));
+        assert!(out.contains(r#"<w:tr><w:tblPrEx><w:tblCellMar><w:top w:w="576" w:type="dxa"/><w:left w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPrEx><w:trPr>"#), "{out}");
+        assert_eq!(out.matches("<w:tblPrEx>").count(), 1, "{out}");
+    }
+
+    /// Only the sides of `w:tblCellMar` the file named are written: the others come from the style
+    #[test]
+    fn table_cell_margins_keep_the_sides_the_file_named() {
+        let out = saved(&xml(concat!(
+            r#"<w:tbl><w:tblPr><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr>"#,
+            r#"<w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>"#,
+            r#"<w:tr><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#)));
+        assert!(out.contains(r#"<w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar>"#), "{out}");
+    }
+
+    /// The shading of a table, the alignment of a row, a table indent of 0 and the shading of a run
+    #[test]
+    fn table_row_and_run_properties_are_written_back() {
+        let out = saved(&xml(concat!(
+            r#"<w:tbl><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="FFFFFF" w:themeFill="background1"/></w:tblPr>"#,
+            r#"<w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>"#,
+            r#"<w:tr><w:trPr><w:jc w:val="center"/></w:trPr><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr>"#,
+            r#"<w:p><w:r><w:rPr><w:shd w:val="clear" w:color="auto" w:fill="FFFF00"/></w:rPr><w:t>字</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/>"#)));
+        assert!(out.contains(r#"<w:tblInd w:w="0" w:type="dxa"/>"#), "{out}");
+        assert!(out.contains(r#"<w:shd w:val="clear" w:color="auto" w:fill="FFFFFF" w:themeFill="background1"/>"#), "{out}");
+        assert!(out.contains(r#"<w:trPr><w:jc w:val="center"/></w:trPr>"#), "{out}");
+        assert!(out.contains(r#"<w:rPr><w:shd w:val="clear" w:color="auto" w:fill="FFFF00"/></w:rPr>"#), "{out}");
+        // The shading of the table stands before the layout and the margins (CT_TblPrBase)
+        let tbl = &out[out.find("<w:tblPr>").unwrap()..out.find("</w:tblPr>").unwrap()];
+        assert!(tbl.find("w:tblInd").unwrap() < tbl.find("w:shd").unwrap(), "{tbl}");
+    }
+}
+
+#[cfg(test)]
+mod small_line_multiple_tests {
+    /// A line spacing under half a line (`w:line="24"` is 0.1 line) is kept as the file wrote it
+    #[test]
+    fn a_small_line_multiple_is_not_raised() {
+        let x = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:spacing w:line="24" w:lineRule="auto"/></w:pPr><w:r><w:t>字</w:t></w:r></w:p></w:body></w:document>"#;
+        let (doc, _) = crate::parse_document_xml(x);
+        let out = crate::write_document_xml(&doc);
+        assert!(out.contains(r#"w:line="24""#), "{out}");
+    }
+}

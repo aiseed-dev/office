@@ -101,6 +101,11 @@ fn flags_in(body: &str) -> typeset::ParaFlags {
         top_line_punct: flag_in(body, "w:topLinePunct"),
         bidi: flag_in(body, "w:bidi"),
         text_dir: None,
+        // Not read from styles: they are kept for the paragraphs that state them
+        adjust_right_ind: None,
+        suppress_hyphens: None,
+        suppress_line_numbers: None,
+        text_align: None,
     }
 }
 
@@ -120,12 +125,18 @@ fn para_run_extras(e: &BytesStart, name: &[u8], flags: &mut typeset::ParaFlags, 
             b"topLinePunct" => flags.top_line_punct = Some(on(e)),
             b"bidi" => flags.bidi = Some(on(e)),
             b"textDirection" => flags.text_dir = attr(e, "val").and_then(|v| typeset::TextDir::from_docx(&v)),
+            b"adjustRightInd" => flags.adjust_right_ind = Some(on(e)),
+            b"suppressAutoHyphens" => flags.suppress_hyphens = Some(on(e)),
+            b"suppressLineNumbers" => flags.suppress_line_numbers = Some(on(e)),
+            b"textAlignment" => flags.text_align = attr(e, "val").and_then(|v| typeset::TextAlign::from_docx(&v)),
             _ => {}
         }
     }
     if in_rpr {
         match name {
             b"rtl" => fmt.rtl = on(e),
+            // The run's own shading (17.3.2.32); the paragraph mark's is kept with the mark
+            b"shd" if !in_ppr => fmt.shd = Some(element_as_written(e).into()),
             // The complex script size and weight (17.3.2.39, 17.3.2.2, 17.3.2.17)
             b"szCs" => {
                 if let Some(h) = attr(e, "val").and_then(|v| v.parse::<u32>().ok()) {
@@ -1093,8 +1104,14 @@ pub(super) struct TblBuild {
     look: typeset::TblLook,
     /// セルの中の余白(`w:tblCellMar`。mm。上右下左)
     cell_mar_mm: Option<[f32; 4]>,
+    cell_mar_sides: u8,
     /// 表の置き方(tblPr の w:jc)
     align: Option<Align>,
+    /// `w:tblPr/w:shd` as written, and the `w:trPr/w:jc` of each row (`Table::row_jc`)
+    shd_raw: Option<String>,
+    row_jc: Vec<Option<Align>>,
+    row_hrule: Vec<u8>,
+    row_pr_ex: Vec<String>,
     /// 列幅の固定(w:tblLayout type="fixed")
     fixed_layout: bool,
     /// 行の高さ(mm)。w:trPr の w:trHeight から
@@ -1167,6 +1184,12 @@ pub(super) struct CellX {
 /// Row properties read by [`table_extras`]
 #[derive(Default)]
 pub(super) struct RowX {
+    jc: Option<Align>,
+    /// `w:tblPrEx` as written (see `Table::row_pr_ex`), and where it started in the text
+    pr_ex: String,
+    pr_ex_at: Option<usize>,
+    /// See `Table::row_hrule`
+    hrule: u8,
     w_before: Option<typeset::StatedWidth>,
     w_after: Option<typeset::StatedWidth>,
 }
@@ -1176,8 +1199,18 @@ pub(super) struct RowX {
 /// `w:tblCaption` 17.4.40, `w:tblDescription` 17.4.46, `w:bidiVisual` 17.4.1,
 /// `w:tblW` 17.4.63 as stated, `w:wBefore` 17.4.86, `w:wAfter` 17.4.85,
 /// `w:hideMark` 17.4.21, `w:noWrap` 17.4.29 and `w:textDirection` 17.4.72 of a cell
-fn table_extras(e: &BytesStart, name: &[u8], b: &mut TblBuild, in_tblpr: bool, in_tcpr: bool) {
+fn table_extras(e: &BytesStart, name: &[u8], b: &mut TblBuild, in_tblpr: bool, in_tcpr: bool, in_trpr: bool) {
     match name {
+        // The table's own shading (17.4.33) and the alignment of a row (17.4.79), kept as written
+        b"shd" if in_tblpr => b.shd_raw = Some(element_as_written(e)),
+        b"jc" if in_trpr => b.row_x.jc = attr(e, "val").map(|v| Align::from_docx(&v)),
+        b"trHeight" if in_trpr => {
+            b.row_x.hrule = match attr(e, "hRule").as_deref() {
+                None => 1,
+                Some("auto") => 2,
+                _ => 0,
+            };
+        }
         b"tblCaption" if in_tblpr => b.alt_title = attr(e, "val"),
         b"tblDescription" if in_tblpr => b.alt_descr = attr(e, "val"),
         b"bidiVisual" if in_tblpr => b.bidi_visual = on(e),
@@ -1626,9 +1659,10 @@ fn ind_chars_of(e: &quick_xml::events::BytesStart, left: i32, right: i32, first:
             attr(e, "right").is_some_and(|v| v == "0"),
             attr(e, "firstLine").is_some_and(|v| v == "0") || attr(e, "hanging").is_some_and(|v| v == "0"),
         ],
+        bare: e.attributes().next().is_none(),
         at: [left, right, first],
     };
-    (c.left.is_some() || c.right.is_some() || c.first_line.is_some() || c.hanging.is_some() || c.zero.contains(&true))
+    (c.left.is_some() || c.right.is_some() || c.first_line.is_some() || c.hanging.is_some() || c.zero.contains(&true) || c.bare)
         .then(|| Box::new(c))
 }
 
@@ -1653,6 +1687,12 @@ fn kept_attrs(e: &BytesStart, names: &[&str], at: Option<String>) -> Option<Box<
         })
         .collect();
     (!attrs.is_empty()).then(|| Box::new(typeset::KeptAttrs { attrs, at }))
+}
+
+/// The key a paragraph's `w:beforeLines` and `w:afterLines` are kept with: the space before and after
+/// in twips. They are written again only while the space is still what it was when the file was read
+pub(super) fn spacing_key(before_pt: f32, after_pt: f32) -> String {
+    format!("{}:{}", (before_pt * 20.0).round() as i64, (after_pt * 20.0).round() as i64)
 }
 
 /// What of a `w:shd` is kept besides its fill: all but `w:fill` when the element is not the plain
@@ -3976,7 +4016,7 @@ pub(super) fn parse_document_rels_num(
             Ok(Event::Start(e)) => {
                 let n = local(e.name().as_ref()).to_vec();
                 if let Some(b) = stack.last_mut() {
-                    table_extras(&e, &n, b, in_tblpr, in_tcpr);
+                    table_extras(&e, &n, b, in_tblpr, in_tcpr, in_trpr);
                 }
                 para_run_extras(&e, &n, &mut pflags, &mut fmt, in_ppr, in_rpr);
                 if in_ppr && matches!(n.as_slice(), b"rPrChange" | b"pPrChange") {
@@ -4370,11 +4410,13 @@ pub(super) fn parse_document_rels_num(
                             })
                             .unwrap_or(0);
                         // 右のインデント(`w:right` / `w:rightChars`)。行長を縮める
-                        right_twips = attr(&e, "rightChars")
+                        right_twips = attr(&e, "right")
                             .and_then(|v| v.parse::<f32>().ok())
-                            .map(|v| (v / 100.0 * 210.0) as i32)
+                            .map(|v| v as i32)
                             .or_else(|| {
-                                attr(&e, "right").and_then(|v| v.parse::<f32>().ok()).map(|v| v as i32)
+                                attr(&e, "rightChars")
+                                    .and_then(|v| v.parse::<f32>().ok())
+                                    .map(|v| (v / 100.0 * 210.0) as i32)
                             })
                             .unwrap_or(0);
                         // 1行目の字下げは twip のまま(段落を触っても落とさない —
@@ -4408,13 +4450,13 @@ pub(super) fn parse_document_rels_num(
                         first_line = attr(&e, "firstLine")
                             .and_then(|v| v.parse::<f32>().ok())
                             .map(|v| v as i32)
-                            .or_else(|| ji("firstLineChars"))
-                            .or_else(|| ji("hangingChars").map(|v| -v))
                             .or_else(|| {
                                 attr(&e, "hanging")
                                     .and_then(|v| v.parse::<f32>().ok())
                                     .map(|v| -(v as i32))
                             })
+                            .or_else(|| ji("firstLineChars"))
+                            .or_else(|| ji("hangingChars").map(|v| -v))
                             .unwrap_or(0);
                         ind_chars = ind_chars_of(&e, left_twips, right_twips, first_line);
                     }
@@ -4444,6 +4486,8 @@ pub(super) fn parse_document_rels_num(
                         auto_after = attr(&e, "afterAutospacing").map(|v| on_str(&v));
                         before_itta = attr(&e, "before").is_some();
                         after_itta = attr(&e, "after").is_some();
+                        // `w:beforeLines` and `w:afterLines` (17.3.1.33), kept for the save
+                        para_rev.spacing_lines = kept_attrs(&e, &["beforeLines", "afterLines"], Some(spacing_key(space_before_pt, space_after_pt)));
                     }
                     b"jc" if in_ppr => {
                         align_itta = true;
@@ -4551,9 +4595,10 @@ pub(super) fn parse_document_rels_num(
                         }
                     }
                     // 段落の背景色。fill が色(auto 以外)のときだけ
-                    b"shd" if in_ppr => {
+                    b"shd" if in_ppr && !in_rpr => {
                         shade = attr(&e, "fill")
                             .filter(|v| !v.is_empty() && v != "auto");
+                        para_rev.shd_kept = kept_shd(&e, shade.clone());
                     }
                     // 段落の囲み枠。辺の別は持たない(あれば囲みとみなす)
                     // **囲みは辺が1つでも引かれて初めて囲みです。** 空の
@@ -4656,6 +4701,13 @@ pub(super) fn parse_document_rels_num(
                         // `atLeast` は下限
                         row_exact = attr(&e, "hRule").as_deref() == Some("exact");
                     },
+                    // The exceptions of a row to the table's properties (`w:tblPrEx`, 17.4.61), kept
+                    // as written: where it starts here, and the text taken at its end
+                    b"tblPrEx" if stack.last().is_some_and(|b| b.in_row) => {
+                        if let Some(b) = stack.last_mut() {
+                            b.row_x.pr_ex_at = Some(start_pos);
+                        }
+                    }
                     b"sectPr" => {
                         // 節の設定。用紙・余白のほか、ヘッダーの参照も入っている。
                         // **理解はしないが捨てない**(捨てると保存で用紙設定と
@@ -5074,7 +5126,7 @@ pub(super) fn parse_document_rels_num(
             Ok(Event::Empty(e)) => {
                 let n = local(e.name().as_ref()).to_vec();
                 if let Some(b) = stack.last_mut() {
-                    table_extras(&e, &n, b, in_tblpr, in_tcpr);
+                    table_extras(&e, &n, b, in_tblpr, in_tcpr, in_trpr);
                 }
                 para_run_extras(&e, &n, &mut pflags, &mut fmt, in_ppr, in_rpr);
                 if in_ppr && in_rpr && !in_mark_chg {
@@ -5107,6 +5159,7 @@ pub(super) fn parse_document_rels_num(
                             cell_mar.get_or_insert([f32::NAN; 4])[at] = mm;
                         } else if let Some(b) = stack.last_mut() {
                             b.cell_mar_mm.get_or_insert([0.0; 4])[at] = mm;
+                            b.cell_mar_sides |= 1 << at;
                         }
                     }
                     b"top" | b"left" | b"bottom" | b"right" | b"insideH" | b"insideV"
@@ -5482,11 +5535,13 @@ pub(super) fn parse_document_rels_num(
                             })
                             .unwrap_or(0);
                         // 右のインデント(`w:right` / `w:rightChars`)。行長を縮める
-                        right_twips = attr(&e, "rightChars")
+                        right_twips = attr(&e, "right")
                             .and_then(|v| v.parse::<f32>().ok())
-                            .map(|v| (v / 100.0 * 210.0) as i32)
+                            .map(|v| v as i32)
                             .or_else(|| {
-                                attr(&e, "right").and_then(|v| v.parse::<f32>().ok()).map(|v| v as i32)
+                                attr(&e, "rightChars")
+                                    .and_then(|v| v.parse::<f32>().ok())
+                                    .map(|v| (v / 100.0 * 210.0) as i32)
                             })
                             .unwrap_or(0);
                         // 1行目の字下げは twip のまま(段落を触っても落とさない —
@@ -5520,13 +5575,13 @@ pub(super) fn parse_document_rels_num(
                         first_line = attr(&e, "firstLine")
                             .and_then(|v| v.parse::<f32>().ok())
                             .map(|v| v as i32)
-                            .or_else(|| ji("firstLineChars"))
-                            .or_else(|| ji("hangingChars").map(|v| -v))
                             .or_else(|| {
                                 attr(&e, "hanging")
                                     .and_then(|v| v.parse::<f32>().ok())
                                     .map(|v| -(v as i32))
                             })
+                            .or_else(|| ji("firstLineChars"))
+                            .or_else(|| ji("hangingChars").map(|v| -v))
                             .unwrap_or(0);
                         ind_chars = ind_chars_of(&e, left_twips, right_twips, first_line);
                     }
@@ -5553,6 +5608,8 @@ pub(super) fn parse_document_rels_num(
                         auto_after = attr(&e, "afterAutospacing").map(|v| on_str(&v));
                         before_itta = attr(&e, "before").is_some();
                         after_itta = attr(&e, "after").is_some();
+                        // `w:beforeLines` and `w:afterLines` (17.3.1.33), kept for the save
+                        para_rev.spacing_lines = kept_attrs(&e, &["beforeLines", "afterLines"], Some(spacing_key(space_before_pt, space_after_pt)));
                     }
                     b"jc" if in_ppr => {
                         align_itta = true;
@@ -5671,9 +5728,10 @@ pub(super) fn parse_document_rels_num(
                         cell_shade_kept = kept_shd(&e, cell_shade.clone().flatten());
                     }
                     // 段落の背景色。fill が色(auto 以外)のときだけ
-                    b"shd" if in_ppr => {
+                    b"shd" if in_ppr && !in_rpr => {
                         shade = attr(&e, "fill")
                             .filter(|v| !v.is_empty() && v != "auto");
+                        para_rev.shd_kept = kept_shd(&e, shade.clone());
                     }
                     // 段落の囲み枠。辺の別は持たない(あれば囲みとみなす)
                     // **囲みは辺が1つでも引かれて初めて囲みです。** 空の
@@ -5969,6 +6027,11 @@ pub(super) fn parse_document_rels_num(
                     b"pBdr" => in_pbdr = false,
                     b"numPr" => in_numpr = false,
                     b"trPr" => in_trpr = false,
+                    b"tblPrEx" => if let Some(b) = stack.last_mut() {
+                        if let Some(at) = b.row_x.pr_ex_at.take() {
+                            b.row_x.pr_ex = xml[at..r.buffer_position() as usize].to_string();
+                        }
+                    },
                     // The end of an element that held runs of an insertion, or none
                     b"ins" | b"del" | b"moveFrom" | b"moveTo" => {
                         if let Some(Some(prev)) = ins_stack.pop() {
@@ -6210,6 +6273,9 @@ pub(super) fn parse_document_rels_num(
                         // widths `w:wBefore` / `w:wAfter` (17.4.15, 17.4.14, 17.4.86,
                         // 17.4.85) instead of a cell
                         let row_x = std::mem::take(&mut b.row_x);
+                        b.row_jc.push(row_x.jc);
+                        b.row_hrule.push(row_x.hrule);
+                        b.row_pr_ex.push(row_x.pr_ex.clone());
                         let kara = |n: u8, after: bool, w: Option<typeset::StatedWidth>| Cellbox {
                             col_span: n,
                             borders: typeset::CellBorders {
@@ -6264,6 +6330,11 @@ pub(super) fn parse_document_rels_num(
                                 },
                                 row_exact: if b.row_exact.iter().any(|x| *x) { b.row_exact } else { Vec::new() },
                                 row_keep: if b.row_keep.iter().any(|x| *x) { b.row_keep } else { Vec::new() },
+                                shd_raw: b.shd_raw,
+                                ind_stated: b.ind_twips.is_some(),
+                                row_jc: if b.row_jc.iter().any(|x| x.is_some()) { b.row_jc } else { Vec::new() },
+                                row_hrule: if b.row_hrule.iter().any(|x| *x != 0) { b.row_hrule } else { Vec::new() },
+                                row_pr_ex: if b.row_pr_ex.iter().any(|x| !x.is_empty()) { b.row_pr_ex } else { Vec::new() },
                                 // 役割は `.sheet.adoc` の印なので docx には無い
                                 role: None,
                                 // docx は幅を mm で持つので、割合は空のまま
@@ -6275,6 +6346,7 @@ pub(super) fn parse_document_rels_num(
                                 style: b.style,
                                 look: b.look,
                                 cell_mar_mm: b.cell_mar_mm,
+                                cell_mar_sides: b.cell_mar_sides,
                                 align: b.align,
                                 fixed_layout: b.fixed_layout,
                                 width_pct: b.width_pct,
@@ -7975,6 +8047,8 @@ fn gyou_bairitsu(line: Option<f32>, rule: Option<String>) -> (f32, Option<(f32, 
         Some("exact") => (0.0, Some((v / 20.0, true))),
         // A multiple has no upper limit in ECMA-376 17.3.1.33; Word's own limit is 132 lines. 5 lines
         // cut a 7.2 line spacing (`w:line="1733"`) of a certificate, which then took a page less
-        _ => ((v / 240.0).clamp(0.5, 132.0), None),
+        // and its lower limit is 0.06 lines (the Multiple box says "between 0.06 and 132 lines");
+        // a 0.1 line spacing (`w:line="24"`) was raised to 0.5 line and saved as 120
+        _ => ((v / 240.0).clamp(if v > 0.0 { 0.06 } else { 0.5 }, 132.0), None),
     }
 }

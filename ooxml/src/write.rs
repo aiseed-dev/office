@@ -618,7 +618,9 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
     // 引いてあるので、返すときは足し直します(古い測り方に戻す)
     // A `w:tblInd` that the reader took the cell margin off and left nothing (the text
     // started at the margin, the border 108 twips outside it) is written back too
-    if t.indent_mm.abs() > 0.01 || t.indent_shift_mm.is_some_and(|v| v.abs() > 0.01) {
+    // (and one the file stated as 0, which puts away the indent of the table's style); a table
+    // that stated none is saved without one while the indent is what it was read as
+    if t.indent_mm.abs() > 0.01 || t.indent_shift_mm.is_some_and(|v| v.abs() > 0.01) || t.ind_stated {
         // What the reader took off, when it took anything or nothing; else the
         // left margin of the first cell, as the older Word measured it
         let hidari = t.indent_shift_mm.unwrap_or_else(|| {
@@ -630,12 +632,14 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
                 .or_else(|| t.cell_mar_mm.map(|m| m[3]))
                 .unwrap_or(108.0 * 25.4 / 1440.0)
         });
-        let mut e = BS::new("w:tblInd");
         let tw = ((t.indent_mm + hidari) * 1440.0 / 25.4).round() as i64;
-        let tw = tw.to_string();
-        e.push_attribute(("w:w", tw.as_str()));
-        e.push_attribute(("w:type", "dxa"));
-        w.write_event(Event::Empty(e)).unwrap();
+        if tw != 0 || t.ind_stated {
+            let mut e = BS::new("w:tblInd");
+            let tw = tw.to_string();
+            e.push_attribute(("w:w", tw.as_str()));
+            e.push_attribute(("w:type", "dxa"));
+            w.write_event(Event::Empty(e)).unwrap();
+        }
     }
     // **読んだ辺をそのまま返します**(2026-08-30)。前は必ず
     // 6辺とも書いていたので、下線だけの様式を開いて保存すると
@@ -673,6 +677,10 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
     }
     w.write_event(Event::End(BytesEnd::new("w:tblBorders"))).unwrap();
     }
+    // The table's own shading (`w:shd`, 17.4.33), between `w:tblBorders` and `w:tblLayout`
+    if let Some(x) = &t.shd_raw {
+        let _ = w.get_mut().write_all(x.as_bytes());
+    }
     // 列幅の固定。既定(autofit)は書かない — docx の既定と同じ
     if t.fixed_layout {
         let mut e = BS::new("w:tblLayout");
@@ -682,7 +690,13 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
     // **表のセルの余白**(`w:tblCellMar`)
     if let Some(m) = t.cell_mar_mm {
         w.write_event(Event::Start(BS::new("w:tblCellMar"))).unwrap();
-        for (na, mm) in [("top", m[0]), ("left", m[3]), ("bottom", m[2]), ("right", m[1])] {
+        // Only the sides the file named, when it is known which they were
+        let sides = if t.cell_mar_sides == 0 { 0x0F } else { t.cell_mar_sides };
+        for (bit, na, mm) in [(0, "top", m[0]), (3, "left", m[3]), (2, "bottom", m[2]), (1, "right", m[1])] {
+            // (a side the app has set since is no 0 any more, and is written)
+            if sides & (1 << bit) == 0 && mm.abs() < 0.001 {
+                continue;
+            }
             let tag = format!("w:{na}");
             let mut e = BS::new(tag.as_str());
             let tw = ((mm * 1440.0 / 25.4).round() as i64).max(0).to_string();
@@ -783,6 +797,9 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
             }
             x.push_str("</w:tblPrEx>");
             let _ = w.get_mut().write_all(x.as_bytes());
+        } else if let Some(x) = t.row_pr_ex.get(ri).filter(|x| !x.is_empty()) {
+            // The exceptions of the row as the file wrote them (17.4.61), the first child of `w:tr`
+            let _ = w.get_mut().write_all(x.as_bytes());
         }
         // 行の高さ。0 は「中身なり」なので何も書きません
         let h = t.row_mm.get(ri).copied().unwrap_or(0.0);
@@ -804,7 +821,8 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
             .map(|c| (c.span(), c.row_pad.and_then(|p| p.w)));
         let keep_row = t.row_keep.get(ri).copied().unwrap_or(false);
         let row_revs: Vec<&typeset::Revision> = t.revs_at(typeset::TableRevAt::Row(ri)).collect();
-        if h > 0.0 || midashi || keep_row || pad_before.is_some() || pad_after.is_some() || !row_revs.is_empty() {
+        let row_jc = t.row_jc.get(ri).copied().flatten();
+        if h > 0.0 || midashi || keep_row || row_jc.is_some() || pad_before.is_some() || pad_after.is_some() || !row_revs.is_empty() {
             w.write_event(Event::Start(BS::new("w:trPr"))).unwrap();
             // The order of Word: gridBefore, gridAfter, wBefore, wAfter,
             // cantSplit, trHeight, tblHeader (CT_TrPrBase is a choice, so any
@@ -824,6 +842,12 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
                     w.write_event(Event::Empty(e)).unwrap();
                 }
             }
+            // The alignment the row stated (`w:jc`, 17.4.79)
+            if let Some(a) = row_jc {
+                let mut e = BS::new("w:jc");
+                e.push_attribute(("w:val", a.as_docx()));
+                w.write_event(Event::Empty(e)).unwrap();
+            }
             // A row that cannot split across pages (`w:cantSplit`, 17.4.6)
             if keep_row {
                 w.write_event(Event::Empty(BS::new("w:cantSplit"))).unwrap();
@@ -840,7 +864,13 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
                 // 4.3pt 固定の行が中身なりの 25.1pt に伸び、本文が 21pt
                 // 下がって 1 頁が 2 頁になっていました(2026-09-21 発注者)
                 let kotei = t.row_exact.get(ri).copied().unwrap_or(false);
-                e.push_attribute(("w:hRule", if kotei { "exact" } else { "atLeast" }));
+                // The rule as the file stated it while the row is not fixed: an omitted rule is
+                // `auto` (17.4.80), not `atLeast`
+                match (kotei, t.row_hrule.get(ri).copied().unwrap_or(0)) {
+                    (false, 1) => {}
+                    (false, 2) => e.push_attribute(("w:hRule", "auto")),
+                    _ => e.push_attribute(("w:hRule", if kotei { "exact" } else { "atLeast" })),
+                }
                 w.write_event(Event::Empty(e)).unwrap();
             }
             // 並びは CT_TrPr のとおり trHeight の後です
@@ -1416,6 +1446,10 @@ pub(super) fn write_rpr(w: &mut Writer<Cursor<Vec<u8>>>, run: &typeset::Run) {
         e.push_attribute(("w:val", h.to_string().as_str()));
         w.write_event(Event::Empty(e)).unwrap();
     }
+    // The run's own shading (`w:shd`, 17.3.2.32), before `w:fitText`
+    if let Some(x) = &run.fmt.shd {
+        let _ = w.get_mut().write_all(x.as_bytes());
+    }
     // The run fit into a width (`w:fitText`, ECMA-376 17.3.2.14), the
     // run in a right-to-left script (`w:rtl`, 17.3.2.30) and the East
     // Asian typography (`w:eastAsianLayout`, 17.3.2.10), in the order
@@ -1668,6 +1702,8 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             || p.first_line_twips != 0
             || (p.spacing() - 1.0).abs() > 0.001
             || p.shade.is_some()
+            || p.rev.shd_kept.is_some()
+            || p.rev.spacing_lines.is_some()
             || p.boxed
             // 節の区切りだけを持つ段落もある(区切り用の空段落)。
             // ここを足し忘れると pPr ごと書かれず、**区切りが黙って消える**
@@ -1855,6 +1891,12 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
                 let _ = w.get_mut().write_all(num_rev_xml.as_bytes());
                 w.write_event(Event::End(BytesEnd::new("w:numPr"))).unwrap();
             }
+            // `w:suppressLineNumbers` (17.3.1.19), after `w:numPr`
+            if let Some(v) = p.flags.suppress_line_numbers {
+                let mut e = BS::new("w:suppressLineNumbers");
+                e.push_attribute(("w:val", if v { "1" } else { "0" }));
+                w.write_event(Event::Empty(e)).unwrap();
+            }
             // Paragraph borders (`w:pBdr`, 17.3.1.24): the pens the file stated
             // while the model agrees with them; else the sides the model holds
             // with its one width and one space, each `single` and `auto`. A
@@ -1903,11 +1945,22 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
                 w.write_event(Event::End(BytesEnd::new("w:pBdr"))).unwrap();
             }
             // Background colour (`w:shd`, 17.3.1.31)
-            if let Some(c) = &p.shade {
+            // The pattern and the theme fill of the file stay while the fill is the one it stated
+            let shd_kept = p.rev.shd_kept.as_ref().filter(|k| k.at == p.shade);
+            if p.shade.is_some() || shd_kept.is_some() {
                 let mut sh = BS::new("w:shd");
-                sh.push_attribute(("w:val", "clear"));
-                sh.push_attribute(("w:color", "auto"));
-                sh.push_attribute(("w:fill", c.as_str()));
+                if let Some(k) = shd_kept {
+                    for (n, v) in &k.attrs {
+                        sh.push_attribute((n.as_str(), v.as_str()));
+                    }
+                }
+                if !shd_kept.is_some_and(|k| k.attrs.iter().any(|(n, _)| n == "w:val")) {
+                    sh.push_attribute(("w:val", "clear"));
+                }
+                if !shd_kept.is_some_and(|k| k.attrs.iter().any(|(n, _)| n == "w:color")) {
+                    sh.push_attribute(("w:color", "auto"));
+                }
+                sh.push_attribute(("w:fill", p.shade.as_deref().unwrap_or("auto")));
                 w.write_event(Event::Empty(sh)).unwrap();
             }
             // **The paragraph's own tab stops** (`w:tabs`, ECMA-376 17.3.1.38),
@@ -1951,6 +2004,12 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
                 }
                 w.write_event(Event::End(BytesEnd::new("w:tabs"))).unwrap();
             }
+            // `w:suppressAutoHyphens` (17.3.1.34), after `w:tabs`
+            if let Some(v) = p.flags.suppress_hyphens {
+                let mut e = BS::new("w:suppressAutoHyphens");
+                e.push_attribute(("w:val", if v { "1" } else { "0" }));
+                w.write_event(Event::Empty(e)).unwrap();
+            }
             // The line breaking rules (ECMA-376 17.3.1.16 `w:kinsoku`, 17.3.1.45
             // `w:wordWrap`, 17.3.1.21 `w:overflowPunct`, 17.3.1.43
             // `w:topLinePunct`), in the order of CT_PPrBase: after `w:tabs`
@@ -1981,6 +2040,12 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             // `w:autoSpaceDN` and before `w:snapToGrid`
             if let Some(v) = p.flags.bidi {
                 let mut e = BS::new("w:bidi");
+                e.push_attribute(("w:val", if v { "1" } else { "0" }));
+                w.write_event(Event::Empty(e)).unwrap();
+            }
+            // `w:adjustRightInd` (17.3.1.1), after `w:bidi`
+            if let Some(v) = p.flags.adjust_right_ind {
+                let mut e = BS::new("w:adjustRightInd");
                 e.push_attribute(("w:val", if v { "1" } else { "0" }));
                 w.write_event(Event::Empty(e)).unwrap();
             }
@@ -2019,7 +2084,7 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             });
             if has_line_spacing || p.line_itta || before > 0 || after > 0 || gyou_tw.is_some()
                 || p.line_pt.is_some() || p.before_itta || p.after_itta
-                || p.auto_before.is_some() || p.auto_after.is_some()
+                || p.auto_before.is_some() || p.auto_after.is_some() || p.rev.spacing_lines.is_some()
             {
                 let mut sp = BS::new("w:spacing");
                 // A `w:before` or `w:after` of 0 the paragraph stated takes away the
@@ -2029,6 +2094,15 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
                 }
                 if after > 0 || p.after_itta {
                     sp.push_attribute(("w:after", after.to_string().as_str()));
+                }
+                // `w:beforeLines` and `w:afterLines` of the file (17.3.1.33), while the space is the one
+                // it had when the file was read
+                if let Some(k) = p.rev.spacing_lines.as_ref()
+                    .filter(|k| k.at.as_deref() == Some(spacing_key(p.space_before_pt, p.space_after_pt).as_str()))
+                {
+                    for (n, v) in &k.attrs {
+                        sp.push_attribute((n.as_str(), v.as_str()));
+                    }
                 }
                 // Word's "automatic" space (17.3.1.33 beforeAutospacing and
                 // afterAutospacing), in the three states the model holds
@@ -2123,7 +2197,9 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
                 // The paragraph said `w:ind` and every value is 0: say so, or the
                 // style's indent comes back (the model drops the style's whole
                 // indent for a paragraph that states one)
-                if ind.attributes().next().is_none() {
+                // An element the file wrote with no attribute at all stays so: stating 0
+                // would put away the indent of the style, which Word keeps
+                if ind.attributes().next().is_none() && !chars.is_some_and(|c| c.bare) {
                     ind.push_attribute(("w:left", "0"));
                     ind.push_attribute(("w:firstLine", "0"));
                 }
@@ -2147,6 +2223,12 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             if let Some(d) = p.flags.text_dir {
                 let mut e = BS::new("w:textDirection");
                 e.push_attribute(("w:val", d.as_docx()));
+                w.write_event(Event::Empty(e)).unwrap();
+            }
+            // `w:textAlignment` (17.3.1.39), after `w:textDirection`
+            if let Some(v) = p.flags.text_align {
+                let mut e = BS::new("w:textAlignment");
+                e.push_attribute(("w:val", v.as_docx()));
                 w.write_event(Event::Empty(e)).unwrap();
             }
             // 見出しの階層。スタイル定義(styles.xml)が無い文書でも

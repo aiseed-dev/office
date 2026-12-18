@@ -50,7 +50,8 @@ fn the_flags_of_a_paragraph_are_written_back_with_their_values_in_order() {
     let ps: Vec<_> = doc.paragraphs().collect();
     assert_eq!(ps[0].flags, typeset::ParaFlags {
         kinsoku: Some(false), word_wrap: Some(false), overflow_punct: Some(false),
-        top_line_punct: Some(true), bidi: Some(true), text_dir: Some(typeset::TextDir::TbRl) });
+        top_line_punct: Some(true), bidi: Some(true), text_dir: Some(typeset::TextDir::TbRl),
+        ..Default::default() });
     assert_eq!(ps[1].flags, typeset::ParaFlags { kinsoku: Some(true), bidi: Some(false), ..Default::default() });
     assert_eq!(ps[2].flags, typeset::ParaFlags::default());
     let xml = saved_xml(&doc);

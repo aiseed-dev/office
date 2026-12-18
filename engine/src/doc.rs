@@ -250,6 +250,9 @@ pub struct CharFormat {
     /// `w:themeColor`, `w:themeTint` and `w:themeShade` of the run's `w:color` (ECMA-376 17.3.2.6).
     /// Read and written back while the colour is unchanged; the layout uses `w:val`
     pub color_kept: Option<Box<KeptAttrs>>,
+    /// The run's own `w:shd` (17.3.2.32) as the file wrote it, for a save to write it again. The
+    /// app neither shows nor changes it
+    pub shd: Option<std::sync::Arc<str>>,
     /// The run's text is symbols of a font (`w:sym`, ECMA-376 17.3.3.30): the font's name. The text
     /// holds the characters (`w:char`, usually U+F020 to U+F0FF) and a save writes `w:sym` for them
     pub sym_font: Option<String>,
@@ -416,6 +419,9 @@ pub struct IndChars {
     /// The file states the left, the right and the first line indent as 0 (`w:left="0"`), which
     /// puts away what the paragraph's style gives; the twips alone cannot tell it from "not stated"
     pub zero: [bool; 3],
+    /// The element has no attribute (`<w:ind/>`), which leaves every indent to the style; it is
+    /// written again as it was
+    pub bare: bool,
     /// `left_twips`, `right_twips` and `first_line_twips` when the file was read
     pub at: [i32; 3],
 }
@@ -1408,7 +1414,7 @@ impl Paragraph {
 
     /// 行間の倍率。0 や負が入っていても壊れない値を返す。
     pub fn spacing(&self) -> f32 {
-        if self.line_spacing <= 0.0 { 1.0 } else { self.line_spacing.clamp(0.5, 132.0) }
+        if self.line_spacing <= 0.0 { 1.0 } else { self.line_spacing.clamp(0.06, 132.0) }
     }
 
     /// 箇条書きの頭に付く印。組版のときに本文の前へ置く。
@@ -1489,6 +1495,49 @@ pub struct ParaFlags {
     /// `w:textDirection` of the paragraph (17.3.1.41): the flow of its lines.
     /// Held and written back; the layout does not act on it
     pub text_dir: Option<TextDir>,
+    /// `w:adjustRightInd` (17.3.1.1): adjust the right indent to the document grid. Held and
+    /// written back; the layout does not act on it
+    pub adjust_right_ind: Option<bool>,
+    /// `w:suppressAutoHyphens` (17.3.1.34) and `w:suppressLineNumbers` (17.3.1.19). Held and
+    /// written back
+    pub suppress_hyphens: Option<bool>,
+    pub suppress_line_numbers: Option<bool>,
+    /// `w:textAlignment` (17.3.1.39): where the characters of a line sit vertically when they differ
+    /// in size. Held and written back
+    pub text_align: Option<TextAlign>,
+}
+
+/// The values of `w:textAlignment` (17.18.91)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextAlign {
+    Top,
+    Center,
+    Baseline,
+    Bottom,
+    Auto,
+}
+
+impl TextAlign {
+    pub fn from_docx(v: &str) -> Option<TextAlign> {
+        Some(match v {
+            "top" => TextAlign::Top,
+            "center" => TextAlign::Center,
+            "baseline" => TextAlign::Baseline,
+            "bottom" => TextAlign::Bottom,
+            "auto" => TextAlign::Auto,
+            _ => return None,
+        })
+    }
+
+    pub fn as_docx(self) -> &'static str {
+        match self {
+            TextAlign::Top => "top",
+            TextAlign::Center => "center",
+            TextAlign::Baseline => "baseline",
+            TextAlign::Bottom => "bottom",
+            TextAlign::Auto => "auto",
+        }
+    }
 }
 
 impl ParaFlags {
@@ -1502,6 +1551,10 @@ impl ParaFlags {
             top_line_punct: self.top_line_punct.or(under.top_line_punct),
             bidi: self.bidi.or(under.bidi),
             text_dir: self.text_dir.or(under.text_dir),
+            adjust_right_ind: self.adjust_right_ind.or(under.adjust_right_ind),
+            suppress_hyphens: self.suppress_hyphens.or(under.suppress_hyphens),
+            suppress_line_numbers: self.suppress_line_numbers.or(under.suppress_line_numbers),
+            text_align: self.text_align.or(under.text_align),
         }
     }
 
@@ -2284,6 +2337,28 @@ pub struct ExternalTable {
 #[derive(Debug, Clone, Default)]
 pub struct Table {
     pub rows: Vec<Vec<Cellbox>>,
+    /// The table's own `w:tblPr/w:shd` (17.4.33) as the file wrote it, for a save to write it again
+    pub shd_raw: Option<String>,
+    /// The sides of the table's `w:tblCellMar` the file named (bit 0 top, 1 right, 2 bottom, 3 left);
+    /// 0 when it named none or the margins did not come from the file. A save writes only these
+    /// sides, as the others come from the table's style
+    pub cell_mar_sides: u8,
+    /// The file stated `w:tblInd` for this table (also 0), which a save writes again; a table
+    /// without it is saved without it
+    pub ind_stated: bool,
+    /// The alignment a row states itself (`w:trPr/w:jc`, 17.4.79), by row; empty when no row does.
+    /// A save writes it again; the layout does not act on it
+    pub row_jc: Vec<Option<Align>>,
+    /// How a row's `w:trHeight` stated its rule (`w:hRule`, 17.4.80), by row: 1 the attribute was
+    /// omitted, 2 it said `auto`, 0 anything else (the model's `row_exact` says which). Empty when
+    /// every row is 0. A save writes the rule as the file stated it while the row is not fixed;
+    /// writing `atLeast` for an omitted rule (which the standard reads as `auto`) took LibreOffice
+    /// a page more
+    pub row_hrule: Vec<u8>,
+    /// The `w:tblPrEx` of each row (17.4.61, table-level exceptions: cell margins, borders, width of
+    /// this row) as the file wrote it, by row; empty when no row has one. A save writes it again as
+    /// the first child of the row; the layout does not act on it
+    pub row_pr_ex: Vec<String>,
     /// A table kept in another file, as a `table::target[attrs]` line names it
     /// (a large table of a workbook). Such a table has no rows until a caller reads the
     /// file and fills them ([`crate::fill_external_tables`]); the rows are what the screen,

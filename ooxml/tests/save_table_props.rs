@@ -229,11 +229,8 @@ fn the_table_indent_comes_back_as_it_was_in_both_measures() {
         let src = with_settings(&tbl(&pr, &format!("<w:tr>{}</w:tr>", cell("a", ""))), compat);
         let doc = read(&src);
         let xml = save(&doc, &src);
-        if tbl_ind == 0 {
-            assert!(!xml.contains("<w:tblInd"), "{compat:?} {xml}");
-        } else {
-            assert!(xml.contains(&format!(r#"<w:tblInd w:w="{tbl_ind}" w:type="dxa"/>"#)), "{compat:?} {tbl_ind}: {xml}");
-        }
+        // A 0 the file states is written too: it puts away the indent of the table's style
+        assert!(xml.contains(&format!(r#"<w:tblInd w:w="{tbl_ind}" w:type="dxa"/>"#)), "{compat:?} {tbl_ind}: {xml}");
         // The same again after another read and save
         let again = {
             let mut out = Vec::new();
@@ -242,8 +239,16 @@ fn the_table_indent_comes_back_as_it_was_in_both_measures() {
         };
         let xml2 = save(&read(&again), &src);
         assert_eq!(xml.contains("tblInd"), xml2.contains("tblInd"));
-        if tbl_ind != 0 {
-            assert!(xml2.contains(&format!(r#"<w:tblInd w:w="{tbl_ind}" w:type="dxa"/>"#)), "{compat:?}: {xml2}");
-        }
+        assert!(xml2.contains(&format!(r#"<w:tblInd w:w="{tbl_ind}" w:type="dxa"/>"#)), "{compat:?}: {xml2}");
+    }
+}
+
+/// A table that states no `w:tblInd` is saved without one, in both ways Word measures it
+#[test]
+fn a_table_without_an_indent_is_saved_without_one() {
+    for compat in [Some(15), Some(12), None] {
+        let src = with_settings(&tbl("", &format!("<w:tr>{}</w:tr>", cell("a", ""))), compat);
+        let xml = save(&read(&src), &src);
+        assert!(!xml.contains("<w:tblInd"), "{compat:?} {xml}");
     }
 }
