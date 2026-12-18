@@ -1,0 +1,12 @@
+[project]
+name = "daicho-templates"
+version = "0.1.0"
+requires-python = ">=3.9"
+
+[project.entry-points."officework.funcs"]
+"状態集計" = "macros.台帳の関数:状態集計"
+"要発注" = "macros.台帳の関数:要発注"
+"実働" = "macros.台帳の関数:実働"
+
+[project.entry-points."officework.plugins"]
+"取り込み" = "macros.取り込み:main"

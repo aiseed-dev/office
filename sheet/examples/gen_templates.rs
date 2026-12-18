@@ -4,7 +4,7 @@
 //!
 //! 帳票+関数(=PY の UDF)+運用を xlsx に詰めて templates/ に吐く。
 //! 手続きはブックに載せない(2026-08-08 発注者確定: ファイルを実行の
-//! 起点にしない)— 隣の .py として吐き、plugins への据え付けは README が案内。
+//! 起点にしない)— macros/ の .py と pyproject.toml として吐く(使い方は README)。
 //! テンプレートは生成物 — 直すのはこのファイル。
 
 use book::{Borders, Validation};
@@ -55,13 +55,11 @@ fn inquiries() -> Book {
     b
 }
 
-/// 問い合わせ台帳の手続き。ブックには載せず、隣の .py として配る
-/// (据え付けは README — 中身を確かめて plugins へ、が取り込みの門)。
-/// 関数(UDF)は**ブックに入れない**。隣の .py に置き、使う人が
-/// `~/.config/aiseed-office/plugins/` に据え付ける(1機械1回)。
+/// 台帳の関数。ブックには載せず、隣の `macros/` の .py として配る
+/// (呼び方は `pyproject.toml` の `officework.funcs`)。
 /// **データとプログラムを1つのファイルにしない**(2026-08-09 確定)
-const KANSU_PY: &str = r#"# 台帳テンプレ集の関数(UDF)。
-# ~/.config/aiseed-office/plugins/台帳の関数.py に置くと、式から呼べます。
+const KANSU_PY: &str = r#"# 台帳テンプレ集の関数。pyproject.toml の officework.funcs に登録してあるので、
+# このフォルダーを信用すると、式から呼べます。
 #   =状態集計(E2:E501) / =要発注(A2:D100) / =実働(C2, D2)
 # 引数が変われば裏で計算し直します(押すボタンはありません)。
 
@@ -88,28 +86,58 @@ def 実働(a, b):
     return round((m(b) - m(a) - 60) / 60, 2)
 "#;
 
-const INQUIRIES_TORIKOMI: &str = r#"# 問い合わせ台帳.xlsx の手続き「取り込み」—
-# フォームの受信箱(CSV を返す URL)から新着を台帳へ追記する。
+/// 問い合わせ台帳の手続き「取り込み」。`officework.plugins` に登録して、
+/// 表示タブの「マクロ」のダイアログから選んで動かす。
+const INQUIRIES_TORIKOMI: &str = r#"# 問い合わせ台帳.xlsx の手続き「取り込み」。
+# フォームの受信箱(CSV)から、新着を台帳の下へ書き足します。
+# pyproject.toml の officework.plugins に登録してあります。
+# 表示タブの「マクロ」のダイアログで「取り込み」を選んで動かします。
 #
-# 据え付け(1機械1回): 中身を確かめてから
-#   ~/.config/aiseed-office/plugins/取り込み.py
-# へ写す。以後、台帳を開いて データ > Python のパネルで「@取り込み net」
-# (網ありサンドボックス — 許可はその場の操作だけで、ブックには保存されない)。
-# URL を自分のフォームのものに書き換えて使う。
-URL = "http://127.0.0.1:8000/inbox.csv"
+# SOURCE には、CSV を返す URL か、このフォルダーに置いた CSV の名前を書きます。
+# Linux ではマクロからネットに出られないので、CSV を保存して名前を書いてください。
+import csv
+import io
+import os
 
-import urllib.request, csv, io
-raw = urllib.request.urlopen(URL, timeout=5).read()
-rows = list(csv.DictReader(io.StringIO(raw.decode("utf-8"))))
-base = len([r for r in s.values() if any(v is not None and v != "" for v in r)])
-for i, r in enumerate(rows):
-    n = base + 1 + i
-    s[f"A{n}"] = r.get("received", "")
-    s[f"B{n}"] = r.get("name", "")
-    s[f"C{n}"] = r.get("email", "")
-    s[f"D{n}"] = r.get("body", "")
-    s[f"E{n}"] = "未対応"
-print(f"{len(rows)} 件を取り込みました")
+from officework import calc as xw
+
+SOURCE = "inbox.csv"
+
+
+def main():
+    if SOURCE.startswith("http"):
+        import urllib.request
+        raw = urllib.request.urlopen(SOURCE, timeout=5).read()
+    else:
+        folder = os.environ.get("OFFICEWORK_BINDER") or os.getcwd()
+        with open(os.path.join(folder, SOURCE), "rb") as f:
+            raw = f.read()
+    rows = list(csv.DictReader(io.StringIO(raw.decode("utf-8"))))
+    s = xw.Book.caller().sheets.active
+    last = s.used_range.last_cell.row   # 最後の行(1 起点)
+    for i, r in enumerate(rows):
+        n = last + 1 + i
+        s[f"A{n}"].value = r.get("received", "")
+        s[f"B{n}"].value = r.get("name", "")
+        s[f"C{n}"].value = r.get("email", "")
+        s[f"D{n}"].value = r.get("body", "")
+        s[f"E{n}"].value = "未対応"
+    print(f"{len(rows)} 件を取り込みました")
+"#;
+
+/// 綴りの宣言。何をどのグループに出すかはここに書く。
+const PYPROJECT: &str = r#"[project]
+name = "daicho-templates"
+version = "0.1.0"
+requires-python = ">=3.9"
+
+[project.entry-points."officework.funcs"]
+"状態集計" = "macros.台帳の関数:状態集計"
+"要発注" = "macros.台帳の関数:要発注"
+"実働" = "macros.台帳の関数:実働"
+
+[project.entry-points."officework.plugins"]
+"取り込み" = "macros.取り込み:main"
 "#;
 
 fn inventory() -> Book {
@@ -166,10 +194,14 @@ fn main() {
     save(&inquiries(), "templates/問い合わせ台帳.xlsx");
     save(&inventory(), "templates/在庫台帳.xlsx");
     save(&timesheet(), "templates/勤怠表.xlsx");
-    std::fs::write("templates/取り込み.py", INQUIRIES_TORIKOMI).expect("書けない");
-    println!("書いた: templates/取り込み.py");
-    std::fs::write("templates/台帳の関数.py", KANSU_PY).expect("書けない");
-    println!("書いた: templates/台帳の関数.py");
+    std::fs::create_dir_all("templates/macros").expect("templates/macros/");
+    std::fs::write("templates/pyproject.toml", PYPROJECT).expect("書けない");
+    println!("書いた: templates/pyproject.toml");
+    std::fs::write("templates/macros/__init__.py", "").expect("書けない");
+    std::fs::write("templates/macros/取り込み.py", INQUIRIES_TORIKOMI).expect("書けない");
+    println!("書いた: templates/macros/取り込み.py");
+    std::fs::write("templates/macros/台帳の関数.py", KANSU_PY).expect("書けない");
+    println!("書いた: templates/macros/台帳の関数.py");
     // 読み戻して壊れていないことを確かめる(黙って配らない)
     for p in ["templates/問い合わせ台帳.xlsx", "templates/在庫台帳.xlsx", "templates/勤怠表.xlsx"] {
         let f = std::fs::File::open(p).expect("開けない");
