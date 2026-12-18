@@ -486,7 +486,7 @@ Take a copy of an odt that matters before you open it.
 
 === A Markdown file is opened to be edited and saved as Markdown
 
-An `.md` file opens as a document, with its pages shown as they print, and you edit it on those pages. It is read in GitHub's way of writing Markdown. Markdown has no look of its own, so the document looks like a new one.
+An `.md` file opens as a document, with its pages shown as they print, and you edit it on those pages. It is read in GitHub's way of writing Markdown. Markdown has no look of its own, so the document looks as the format `標準` of its folder gives (`書式/標準.toml`; without one, the standard of this machine). To use another format, name it in the front matter, the lines at the top of the file between two `---` lines: `書式: 通知文`. A Markdown file without a name never gets front matter when it is saved.
 
 [cols="1,3"]
 |===

@@ -677,7 +677,7 @@ d.save("again.md")           # Markdown again; what it could not hold is in d.un
 
 What Markdown cannot say (colour, font and size of characters, paragraph alignment and spacing, headers and footers, shapes, comments, tracked changes, merged cells) is not written, and each kind is added to `d.unsupported` — nothing is dropped without being listed. A picture that has no file of its own is written next to the Markdown file in `images/`.
 
-Pictures that a `.md` or an `.adoc` names by a path (`![a](img/x.png)`, `image::img/x.png[]`) are loaded from the folder of the file, so a docx saved from it holds them. A picture that cannot be loaded (a missing file, a refused place, or an address that starts with `http://` or `https://` when `images="web"` is not given) is listed in `d.unsupported`. The argument `images=` of `Doc.open` says where the pictures may come from: `"folder"` reads only the folder of the file and below it, `"computer"` (the default) also reads a path with `..` or a full path, `"network"` also reads a path of the form `\\server\share\photo.png`, and `"web"` also fetches pictures whose address starts with `http://` or `https://`. Another word raises `ValueError`. Only ordinary files up to 256 MB are read from the computer, whatever the argument. For a file you did not write, `Doc.open("report.md", images="folder")` loads no picture from outside its folder. A block of front matter at the top of a `.md` is read as information of the document (`title` is the document title) and written back by `save("….md")`.
+Pictures that a `.md` or an `.adoc` names by a path (`![a](img/x.png)`, `image::img/x.png[]`) are loaded from the folder of the file, so a docx saved from it holds them. A picture that cannot be loaded (a missing file, a refused place, or an address that starts with `http://` or `https://` when `images="web"` is not given) is listed in `d.unsupported`. The argument `images=` of `Doc.open` says where the pictures may come from: `"folder"` reads only the folder of the file and below it, `"computer"` (the default) also reads a path with `..` or a full path, `"network"` also reads a path of the form `\\server\share\photo.png`, and `"web"` also fetches pictures whose address starts with `http://` or `https://`. Another word raises `ValueError`. Only ordinary files up to 256 MB are read from the computer, whatever the argument. For a file you did not write, `Doc.open("report.md", images="folder")` loads no picture from outside its folder. A block of front matter at the top of a `.md` is read as information of the document (`title` is the document title; `書式` is the name of its format, see "Formats" below) and written back by `save("….md")`.
 
 A `table::売上.parquet[]` line in an `.adoc` is filled from that Parquet file when the document is opened: the header and the first 200 rows (`rows=500` or `rows=all` in the brackets changes this, up to 20,000), and a last row that says how many rows the file has. Only a file in the folder of the document or a folder under it is read. A file that cannot be read is listed in `d.unsupported`. Saving as `.adoc` writes the line again and leaves the file alone; saving as docx or odt writes the shown rows as an ordinary table. Saving as `.adoc` raises a `UserWarning` when a paragraph is written as its text only (its formatting changes more than 1,000 times) and when a table has more than 180 rows.
 
@@ -805,9 +805,49 @@ Section paper and margins are written into the docx as well.
 Every section — mid-document and final — carries its paper size, all four margins, and the orientation flag (`w:orient`).
 Save the same document as docx and open it in LibreOffice: page 1 is A4 and page 2 is 254 x 180 mm.
 
-One limit, as of this version:
+=== Formats — the look of an `.adoc` or `.md`
 
-* `save("x.pdf")` always lays out with the built-in default format (the body size follows the document language). The folder's `書式/標準.toml` has no effect on this path
+An `.adoc` or `.md` document has no look of its own. The look is a *format*: a file `書式/<name>.toml` in the folder of the document. A document names its format in its head (`:書式: 通知文` in an `.adoc`; `書式: 通知文` in the front matter of an `.md`). A document without a name uses `書式/標準.toml` of its folder, and then the standard of this machine.
+
+[source,python]
+----
+d = doc.Doc.open("notice.adoc")
+d.format                           # None, or the name in the head ("通知文")
+d.format = "通知文"                 # writes :書式: 通知文 to the head on the next save
+d.format = None                    # removes the name; the folder's 標準 is used again
+d.save("notice.html")              # the web variant 書式/通知文-web.toml, if there is one
+d.save("notice.pdf")               # the print variant 書式/通知文-印刷.toml, if there is one
+----
+
+* `save("x.html")` writes one page of HTML with the look as CSS. The pictures are written beside it. `<html lang>` is the `:lang:` of the head (`lang:` in the front matter of an `.md`); a document that says no language gets `ja`.
+* `save("x.html")` and `save("x.pdf")` look for the format as the app does: in the folder of the file that was opened (the folder of the file being written, for a document that was not opened from a file), then in the shared formats of this machine (`~/.config/aiseed-office/書式/`). **A variant does not lie over its format**: `名前-web.toml` and `名前-印刷.toml` are laid over the standard of this machine only, so each says the whole look. When there is no variant, the format itself is used. A docx or odt (a document that names no format) has its own look; `save("x.pdf")` lays it out with the built-in default format, and `save("x.html")` with the standard of this machine.
+* For an `.md`, `d.format = "名前"` writes `書式: 名前` into the front matter and keeps the other lines. `d.format = None` removes the line, and the whole front matter when nothing else is in it. A Markdown file never gets front matter for no name.
+* The old keys `:template:` and `:テンプレート:` (and `template:` in front matter) are read as the name too. They are written as `書式` when the name is set.
+
+The formats of a folder are listed and made with four functions of `officework.doc`:
+
+[source,python]
+----
+doc.formats("reports")                        # {"標準": [], "通知文": ["web", "print"]}
+doc.shared_formats()                          # the names of the formats shared on this machine
+doc.copy_format("reports", "通知文", "報告書")  # a new format from a copy; returns the files written
+doc.make_variant("reports", "通知文", "web")   # reports/書式/通知文-web.toml, with the width "可変"
+doc.make_variant("reports", "通知文", "print") # reports/書式/通知文-印刷.toml
+----
+
+* `formats(folder)` lists the formats of `<folder>/書式/`, without the variants, as a dict from the name to the variants that exist (`"web"`, `"print"`, `"docx"`). `"標準"` is first, always.
+* `copy_format(folder, src, dst)` copies the format `src` of the folder (or a shared one) to `dst`, with its variants. The copy is a file that says the whole look; it does not depend on the shared file it came from. A name that exists already raises `ValueError` and nothing is overwritten. There is no function to rename or delete a format: another document of the folder would no longer find it.
+* `make_variant(folder, name, purpose)` makes the variant `"web"` or `"print"` of a format by copying it into a file that says the whole look; the web one also has the width follow the window (`[組み方] 横幅 = "可変"`). It returns the path. An existing variant raises `ValueError`.
+
+A docx can be split into the text and its format, as File > "Make it an adoc (separate the body and the format)" of the app does:
+
+[source,python]
+----
+d = doc.Doc.open("notice.docx")
+d.save_adoc("notice.adoc")         # writes notice.adoc and 書式/notice.toml; returns the path of the toml
+----
+
+`save_adoc` names the format after the file (`notice`; `notice-2` when the folder has a format of that name, so no other document changes its look) and writes `:書式: notice` into the text. The pictures are written beside the text.
 
 === Language and default formatting
 
@@ -852,7 +892,7 @@ If the font named in the file is present, it is used; otherwise the machine's st
 Paper starts as A4 with 20 mm margins in every language; change it per section if you need to.
 
 The file that changes the defaults themselves is `~/.config/aiseed-office/書式/標準.toml` (this machine's standard; the old `~/.config/aiseed-office/テンプレート.toml` is read too).
-The app reads it; Python's `save("x.pdf")` path *does not read it yet*. This is the same limit as the second item below.
+The app reads it, and so do `save("x.pdf")` and `save("x.html")` of an `.adoc` or `.md` document. A docx or odt saved to PDF with `save("x.pdf")` is laid out with the built-in default format (see "Formats" above).
 When a named font is not installed on the machine, the engine substitutes the machine's standard font rather than raising an error, judging only the family — mincho-like names go to the standard mincho, gothic to gothic, monospace to monospace.
 
 The chosen font may still lack characters the document uses; the English default font has no kana, for example. In that case the engine picks a font that covers every character in the document, keeping the same family (serif stays serif).
