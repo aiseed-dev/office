@@ -97,6 +97,12 @@ jobs:
     # Windows の wheel が止まっても、ほかの wheel を待たせない(release.yml の windows を見る)
     timeout-minutes: 120
     continue-on-error: ${{ matrix.os == 'windows-latest' }}
+    # On the macOS runner (the least memory of the three), fat LTO with one
+    # codegen unit took over 100 minutes once polars came in (v0.14.0, 2026-12-18;
+    # alpha.14 took 22). Thin LTO and 16 units on macOS only.
+    env:
+      CARGO_PROFILE_RELEASE_LTO: ${{ matrix.os == 'macos-latest' && 'thin' || 'fat' }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ matrix.os == 'macos-latest' && '16' || '1' }}
     strategy:
       fail-fast: false
       matrix:

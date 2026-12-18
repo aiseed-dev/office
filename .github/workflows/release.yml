@@ -112,6 +112,13 @@ jobs:
   macos:
     name: macOS(.dmg)
     runs-on: macos-latest
+    # Fat LTO with one codegen unit took over 100 minutes here once polars came
+    # in (alpha.15, 2026-12-18; alpha.14 took 22). The macOS runner has the least
+    # memory of the three. Thin LTO and 16 units on macOS only, and a limit.
+    timeout-minutes: 120
+    env:
+      CARGO_PROFILE_RELEASE_LTO: thin
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
