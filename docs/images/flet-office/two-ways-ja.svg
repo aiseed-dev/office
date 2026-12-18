@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 410" width="880" height="410" font-family="'Noto Sans CJK JP', 'Noto Sans', 'Hiragino Sans', 'Yu Gothic', 'Meiryo', sans-serif" font-size="14">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#445"/></marker></defs>
+<rect width="880" height="410" fill="#ffffff"/>
+<text x="220" y="30" font-size="15" font-weight="bold" fill="#1a1f2b" text-anchor="middle">flet-office: Python の側に足す</text>
+<rect x="15" y="46" width="410" height="150" rx="8" fill="#fafbfd" stroke="#445" stroke-width="1.5"/>
+<text x="29" y="68" font-size="13" font-weight="bold" fill="#333" text-anchor="start">Python の側(あなたのプログラム)</text>
+<rect x="29" y="80" width="116" height="100" rx="6" fill="#eef3fb" stroke="#9aa7bd" stroke-width="1.5"/>
+<text x="87" y="135" font-size="12" font-weight="normal" fill="#1a1f2b" text-anchor="middle">Flet のコントロール</text>
+<rect x="155" y="80" width="112" height="100" rx="6" fill="#fff8e1" stroke="#c9a227" stroke-width="2.2"/>
+<text x="211" y="122" font-size="14" font-weight="bold" fill="#1a1f2b" text-anchor="middle">flet-office</text>
+<text x="211" y="142" font-size="11" font-weight="normal" fill="#1a1f2b" text-anchor="middle" font-family="'DejaVu Sans Mono', 'Noto Sans Mono', Consolas, monospace">Doc、Sheet、Form</text>
+<rect x="291" y="80" width="122" height="100" rx="6" fill="#e8f3ea" stroke="#6a9" stroke-width="1.5"/>
+<text x="352" y="114" font-size="11" font-weight="bold" fill="#1a1f2b" text-anchor="middle">officework のエンジン</text>
+<text x="352" y="136" font-size="11" font-weight="normal" fill="#1a1f2b" text-anchor="middle">ページを組み、</text>
+<text x="352" y="153" font-size="11" font-weight="normal" fill="#1a1f2b" text-anchor="middle">描画の一覧を渡す</text>
+<line x1="289" y1="130" x2="269" y2="130" stroke="#445" stroke-width="1.8" marker-end="url(#a)"/>
+<line x1="135" y1="198" x2="135" y2="256" stroke="#445" stroke-width="1.8" marker-end="url(#a)"/>
+<line x1="211" y1="256" x2="211" y2="198" stroke="#445" stroke-width="1.8" marker-end="url(#a)"/>
+<text x="127" y="232" font-size="11" font-weight="normal" fill="#445" text-anchor="end">コントロールと設定</text>
+<text x="219" y="232" font-size="11" font-weight="normal" fill="#445" text-anchor="start">クリックとキー</text>
+<text x="173" y="232" font-size="11" font-weight="bold" fill="#445" text-anchor="middle">ソケット</text>
+<rect x="15" y="258" width="410" height="132" rx="8" fill="#fafbfd" stroke="#445" stroke-width="1.5"/>
+<text x="29" y="280" font-size="13" font-weight="bold" fill="#333" text-anchor="start">画面の側: Flet の普通のプログラム(Flutter)</text>
+<rect x="29" y="292" width="150" height="84" rx="6" fill="#eef3fb" stroke="#9aa7bd" stroke-width="1.5"/>
+<text x="104" y="338" font-size="11" font-weight="normal" fill="#1a1f2b" text-anchor="middle">コントロールを描く</text>
+<rect x="189" y="292" width="222" height="84" rx="6" fill="#ffffff" stroke="#888" stroke-width="1.5"/>
+<rect x="201" y="302" width="48" height="64" fill="#ffffff" stroke="#888"/>
+<line x1="207" y1="313" x2="243" y2="313" stroke="#aab" stroke-width="2"/>
+<line x1="207" y1="323" x2="243" y2="323" stroke="#aab" stroke-width="2"/>
+<line x1="207" y1="333" x2="243" y2="333" stroke="#aab" stroke-width="2"/>
+<line x1="207" y1="343" x2="243" y2="343" stroke="#aab" stroke-width="2"/>
+<line x1="207" y1="353" x2="231" y2="353" stroke="#aab" stroke-width="2"/>
+<text x="259" y="320" font-size="11" font-weight="normal" fill="#1a1f2b" text-anchor="start">ページは、Flet の</text>
+<text x="259" y="338" font-size="11" font-weight="normal" fill="#1a1f2b" text-anchor="start">Canvas に描いた図形。</text>
+<text x="259" y="356" font-size="11" font-weight="normal" fill="#1a1f2b" text-anchor="start">書けるのは様式の欄だけ</text>
+<text x="660" y="30" font-size="15" font-weight="bold" fill="#1a1f2b" text-anchor="middle">officework.flet: 画面の側を替える</text>
+<rect x="455" y="46" width="410" height="150" rx="8" fill="#fafbfd" stroke="#445" stroke-width="1.5"/>
+<text x="469" y="68" font-size="13" font-weight="bold" fill="#333" text-anchor="start">Python の側(あなたのプログラム)</text>
+<rect x="469" y="80" width="116" height="100" rx="6" fill="#eef3fb" stroke="#9aa7bd" stroke-width="1.5"/>
+<text x="527" y="135" font-size="12" font-weight="normal" fill="#1a1f2b" text-anchor="middle">Flet のコントロール</text>
+<rect x="595" y="80" width="150" height="100" rx="6" fill="#eef3fb" stroke="#9aa7bd" stroke-width="1.5"/>
+<text x="670" y="122" font-size="14" font-weight="bold" fill="#1a1f2b" text-anchor="middle">officework.flet</text>
+<text x="670" y="142" font-size="11" font-weight="normal" fill="#1a1f2b" text-anchor="middle" font-family="'DejaVu Sans Mono', 'Noto Sans Mono', Consolas, monospace">Sheet、Doc</text>
+<line x1="575" y1="198" x2="575" y2="256" stroke="#445" stroke-width="1.8" marker-end="url(#a)"/>
+<line x1="651" y1="256" x2="651" y2="198" stroke="#445" stroke-width="1.8" marker-end="url(#a)"/>
+<text x="567" y="232" font-size="11" font-weight="normal" fill="#445" text-anchor="end">コントロールと設定</text>
+<text x="659" y="232" font-size="11" font-weight="normal" fill="#445" text-anchor="start">クリックとキー</text>
+<text x="613" y="232" font-size="11" font-weight="bold" fill="#445" text-anchor="middle">ソケット</text>
+<line x1="785" y1="200" x2="785" y2="256" stroke="#445" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#a)"/>
+<line x1="785" y1="254" x2="785" y2="198" stroke="#445" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#a)"/>
+<text x="793" y="226" font-size="10" font-weight="normal" fill="#445" text-anchor="start">DataFrame</text>
+<text x="793" y="240" font-size="10" font-weight="normal" fill="#445" text-anchor="start">(Arrow)</text>
+<rect x="455" y="258" width="410" height="132" rx="8" fill="#fff8e1" stroke="#c9a227" stroke-width="2.2"/>
+<text x="469" y="280" font-size="13" font-weight="bold" fill="#333" text-anchor="start">画面の側: aiseed office</text>
+<rect x="469" y="292" width="150" height="84" rx="6" fill="#eef3fb" stroke="#9aa7bd" stroke-width="1.5"/>
+<text x="544" y="338" font-size="11" font-weight="normal" fill="#1a1f2b" text-anchor="middle">コントロールを自分で描く</text>
+<rect x="629" y="292" width="222" height="84" rx="6" fill="#ffffff" stroke="#888" stroke-width="1.5"/>
+<rect x="641" y="302" width="48" height="64" fill="#ffffff" stroke="#888"/>
+<line x1="647" y1="313" x2="683" y2="313" stroke="#aab" stroke-width="2"/>
+<line x1="647" y1="323" x2="683" y2="323" stroke="#aab" stroke-width="2"/>
+<line x1="647" y1="333" x2="683" y2="333" stroke="#aab" stroke-width="2"/>
+<line x1="647" y1="343" x2="683" y2="343" stroke="#aab" stroke-width="2"/>
+<line x1="647" y1="353" x2="671" y2="353" stroke="#aab" stroke-width="2"/>
+<text x="699" y="320" font-size="11" font-weight="normal" fill="#1a1f2b" text-anchor="start">Sheet と Doc は、</text>
+<text x="699" y="338" font-size="11" font-weight="normal" fill="#1a1f2b" text-anchor="start">aiseed office の編集画面。</text>
+<text x="699" y="356" font-size="11" font-weight="normal" fill="#1a1f2b" text-anchor="start">セルと本文を編集できる</text>
+</svg>

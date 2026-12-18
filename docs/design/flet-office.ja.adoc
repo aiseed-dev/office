@@ -658,3 +658,16 @@ asciidoctor では組んでいません(この PC に ruby がありません)�
 
 `flet-office/README.md` にも、アプリの画面と、このページへのリンクを足しました。
 PyPI のページに出るのは、次に flet-office を出すときです。
+
+=== 2 つの方法の仕組みの節(2026-12-18)
+
+発注者に、flet-office と `officework.flet` が Flet でどう動いているかを聞かれて説明しました。
+その説明が利用者向けの手引きにまとまっていなかったので、発注者の指示(「足す」)で、
+紹介のページに「2 つの方法の仕組み」の節を足しました。
+
+書いた事: Flet のプログラムは Python の側と画面の側に分かれ、ソケットでつながっていること。
+flet-office は Python の側にコントロールを足し、`officework.flet` は画面の側を aiseed office に
+替えること。編集できるかどうかと、aiseed office が要るかどうかは、この違いから来ること。
+
+図は `docs/images/flet-office/two-ways-en.svg` と `two-ways-ja.svg` です。変わる側に色を付けました。
+ブラウザーで 2 枚とも表示して、文字のはみ出しが無いことを見ました。
