@@ -24,62 +24,7 @@ use std::path::{Path, PathBuf};
 pub const MAX_FILES: usize = 4000;
 pub const MAX_HITS: usize = 3000;
 
-/// The text of a word-processor file: docx and doc through ooxml, the rest as the folder-wide
-/// replace reads them, so that the search finds every file the replace changes.
-pub fn extract_doc(p: &Path) -> Option<String> {
-    let e = p.extension().and_then(|x| x.to_str())?.to_ascii_lowercase();
-    if e != "docx" && e != "doc" {
-        return odt::replace::text_of(p);
-    }
-    let bytes = std::fs::read(p).ok()?;
-    let (doc, _) = if e == "doc" {
-        ooxml::word97::read(std::io::Cursor::new(bytes)).ok()?
-    } else {
-        ooxml::read(std::io::Cursor::new(bytes)).ok()?
-    };
-    Some(doc.body_text())
-}
-
-/// The text of a workbook, one line for each row of a sheet (so that the line number of a hit
-/// is near the row of the cell). Other files (docx, odt) are read as the replace reads them.
-pub fn extract_sheet(p: &Path) -> Option<String> {
-    let e = p.extension().and_then(|x| x.to_str())?.to_ascii_lowercase();
-    let f = std::fs::File::open(p).ok()?;
-    let f = std::io::BufReader::new(f);
-    let book = match e.as_str() {
-        "xlsx" => sheet::xlsx::read(f).ok()?.0,
-        "xls" => sheet::xls::read(f).ok()?.0,
-        "ods" => sheet::ods::read(f).ok()?.0,
-        _ => return odt::replace::text_of(p),
-    };
-    let mut out = String::new();
-    for sh in &book.sheets {
-        out.push_str(&format!("[{}]\n", sh.name));
-        let (rows, cols) = sh.extent();
-        for r in 0..rows {
-            let mut line = String::new();
-            for c in 0..cols {
-                let v = sh.get(book::Pos::new(r, c)).map(|x| x.value.display()).unwrap_or_default();
-                if !line.is_empty() {
-                    line.push('\t');
-                }
-                line.push_str(&v);
-            }
-            out.push_str(line.trim_end());
-            out.push('\n');
-        }
-    }
-    Some(out)
-}
-
-/// A workbook is read as cells, any other file as a document.
-pub fn extract_any(p: &Path) -> Option<String> {
-    let e = p.extension().and_then(|x| x.to_str()).map(|x| x.to_ascii_lowercase());
-    match e.as_deref() {
-        Some("xlsx" | "xls" | "ods") => extract_sheet(p),
-        _ => extract_doc(p),
-    }
-}
+pub use odt::foldertext::{extract_any, extract_doc, extract_sheet};
 
 /// Walks the folder with the limits above.
 pub fn run(
@@ -657,6 +602,9 @@ impl gpui::Render for FolderSearchDialog {
                     let style = gpui::HighlightStyle {
                         font_weight: Some(gpui::FontWeight::BOLD),
                         color: Some(c.text.into()),
+                        // The colour Euro-Office paints behind every search result: rgba(255,200,0)
+                        // at half opacity (sdkjs word/Drawing/HtmlPage.js)
+                        background_color: Some(gpui::rgba(0xFFC80080).into()),
                         ..Default::default()
                     };
                     let (path, at) = (f.path.clone(), h.at);

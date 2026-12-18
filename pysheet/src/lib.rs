@@ -18,6 +18,7 @@
 
 mod arrow;
 mod doc;
+mod folder;
 mod ndarray;
 
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -3369,6 +3370,7 @@ fn _sheet(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // docx の束縛。**同じ .so に同居させる** — maturin が組む拡張は1つなので、
     // 副モジュールとして建て、officework/_doc.py が `officework.doc` の名前で受ける
     doc::register(m)?;
+    folder::register(m)?;
     Ok(())
 }
 

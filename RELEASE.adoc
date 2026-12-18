@@ -38,7 +38,9 @@ edited with the ribbon.
   differences are ignored, and similar words such as 見積書 and 見積り書 are
   found after the exact ones. Exact match reads the characters as they are.
   The replace in all files is under the Replace switch of the dialog and is
-  always exact.
+  always exact. The found words have the same yellow background as the search
+  results of Euro-Office. A macro can run the same search with
+  `officework.search(folder, "見積書 -下書き")`.
 * File > About shows the version of the app and of the engine, the copyright
   notice, the AGPL-3.0-or-later license with the no-warranty notice, and the
   source location. Buttons open the license text, the components included

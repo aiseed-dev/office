@@ -25,6 +25,8 @@ out to the network.
 For spreadsheets, use `from officework import calc as xw` (Book / Range in the
 xlwings style). For documents, use `from officework import writer`
 (`writer.Doc.attach()`; the block names of `officework.doc`).
+To search the files of a folder as the app's dialog does, use
+`officework.search(folder, "見積書 -下書き")`.
 """
 
 import json
@@ -51,6 +53,8 @@ try:
     from . import styles  # noqa: F401
     from . import utils  # noqa: F401
     from .sheet import Workbook, load_workbook  # noqa: F401
+    # The folder search of the app's dialog "Search a folder"
+    from ._search import search  # noqa: F401
     _sheet_error = None
 except Exception as e:  # pragma: no cover
     # **名前を作らない** — None を入れると from officework import sheet が
@@ -61,7 +65,7 @@ except Exception as e:  # pragma: no cover
 def __getattr__(name):
     # sheet も doc も同じ拡張(_sheet.so)の中にいるので、読めない理由は1つ
     if name in ("sheet", "doc", "shared", "enum", "Document",
-                "styles", "utils", "Workbook", "load_workbook"):
+                "styles", "utils", "Workbook", "load_workbook", "search"):
         raise ImportError(
             "officework のエンジン(_sheet)が読めません: {!r}".format(_sheet_error)
         ) from _sheet_error

@@ -28,6 +28,8 @@ pivot = { path = "../pivot" }
 ooxml = { path = "../ooxml" }
 # odt (ODF text documents): read into the same model; saved as docx, pdf, png or adoc
 odt = { path = "../odt" }
+# The folder search (officework.search) runs the same code as the app's dialog
+face = { path = "../face" }
 paper = { path = "../paper" }
 typeset = { path = "../engine" }
 # The only code that fetches a picture of a document from the web (the setting "web")

@@ -19,6 +19,7 @@ mod anchor;
 mod changes;
 mod cond;
 mod datefmt;
+pub mod foldertext;
 mod layers;
 mod pool;
 pub mod replace;

@@ -1262,6 +1262,43 @@ jinja2 で組むのは、プログラムです。
 
 docx のテンプレートに jinja2 を使いたいときは、`docxtpl` がそのまま使えます。
 
+== フォルダーの中のファイルを探す(officework.search)
+
+`officework.search` は、aiseed office のダイアログ「フォルダーから探す」と同じ検索を、マクロから使うための関数です。
+テキストファイルのほか、docx、doc、odt、xlsx、xls、ods の中の文字も探します。
+結果は、ダイアログに出る順に並んで返ります。
+
+[source,python]
+----
+import os
+import officework
+
+found = officework.search(os.path.expanduser("~/work/projects"),
+                          "見積書 -下書き", files="*.docx;*.xlsx", limit=20)
+for f in found:                          # 当たりの良い順
+    print(f.name, f.near)                # f.path, f.size, f.modified, f.hits もあります
+    for h in f.hits:
+        print("  ", h.line, h.highlighted())   # 見つかった語を [ ] で囲んだ行
+print(found.looked, found.hits, found.cut)     # 読んだファイル数、見つかった行数、上限で止めたか
+----
+
+[cols="1,3"]
+|===
+|引数 |意味
+
+|`folder` |探すフォルダー。その下のフォルダーも探します。隠しフォルダーは探しません。無いフォルダーを渡すと `NotADirectoryError` になります
+|`query` |空白で区切った語(すべてを含むファイルだけが出ます)、`"句"`、`-語`(その語を含むファイルを除きます)
+|`fuzzy` |`True`(既定)は、全角と半角、ひらがなとカタカナ、ハイフンの違いを無視し、送り仮名の違いも近い一致として数え、当たりの良い順に並べます。`False` は、文字がそのまま同じものだけを探します
+|`case` |`True` にすると、大文字と小文字を区別します。既定は `False` です
+|`files` |探すファイルの名前。`"*.docx;*.xlsx"` の形です。既定は、アプリが読めるすべてのファイルです
+|`limit` |返すファイルの最大数。既定は、すべてです
+|===
+
+結果の1件には、`path`、`name`、`size`、`modified`(1970 年からの秒数)、`near`(どれかの語が近い一致だけだったか)、`hits` があります。
+`hits` の1件には、`line`(1 から数えた行)、`text`(行の全部)、`spans`(`text` の中で見つかった語の場所。文字の数えでの始まりと終わり)、`near` があります。
+返ったリストには、`looked`、`unread`(読めなかったファイル数)、`hits`、`cut` があります。上限(4000 ファイル、3000 行)で止めた検索を、最後まで探したものと取り違えないためです。
+「すべてのファイルで置換」には、この検索は使いません。置換は、いつも文字がそのまま同じものだけを対象にします。
+
 == 数式を組む(officework.tex)
 
 数式は、LaTeX で受けて画像に組みます。

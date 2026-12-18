@@ -1179,6 +1179,42 @@ Loops, conditions and filters are written in jinja2's own syntax, so there is no
 The screen's Merge data (CSV) handles `{名前}` templates only.
 A jinja2 template looks like plain text on the screen, and the program does the merging.
 For a docx template, `docxtpl` can be used as it is.
+== Searching the files of a folder (officework.search)
+
+`officework.search` is the search of the dialog "Search a folder" in aiseed office, for macros.
+It reads the text of docx, doc, odt, xlsx, xls and ods files as well as plain text files, and returns the files in the order the dialog lists them.
+
+[source,python]
+----
+import os
+import officework
+
+found = officework.search(os.path.expanduser("~/work/projects"),
+                          "見積書 -下書き", files="*.docx;*.xlsx", limit=20)
+for f in found:                          # the best match first
+    print(f.name, f.near)                # f.path, f.size, f.modified, f.hits
+    for h in f.hits:
+        print("  ", h.line, h.highlighted())   # the line with [the found words]
+print(found.looked, found.hits, found.cut)     # files read, lines found, stopped at a limit
+----
+
+[cols="1,3"]
+|===
+|Argument |Meaning
+
+|`folder` |The folder to search. The folders under it are searched too; hidden folders are not. A folder that is not there raises `NotADirectoryError`
+|`query` |Words separated by spaces (a file must hold all of them), `"a phrase"`, and `-word` (leave out the files that hold it)
+|`fuzzy` |`True` (default): differences of letter width, hiragana and katakana, and hyphens are ignored, a word with okurigana put in or left out is a near match, and the files are ranked. `False`: the characters must be the same
+|`case` |`True` tells upper and lower case apart. Default `False`
+|`files` |The file names to search, such as `"*.docx;*.xlsx"`. Default: all files the app can read
+|`limit` |The largest number of files returned. Default: all
+|===
+
+Each result has `path`, `name`, `size`, `modified` (seconds since 1970), `near` (some word matched only as a near match) and `hits`.
+Each hit has `line` (from 1), `text` (the whole line), `spans` (the places of the found words in `text`, as character offsets) and `near`.
+The list has `looked`, `unread` (files that could not be read), `hits` and `cut`, so that a search that stopped at a limit (4000 files, 3000 lines) is never taken for a complete one.
+The replace in all files does not have this search: it always takes the characters as they are.
+
 == Typesetting equations (officework.tex)
 
 Equations are *taken as LaTeX and typeset into a picture*.

@@ -6897,6 +6897,7 @@ name = "pysheet"
 version = "0.15.0"
 dependencies = [
  "book",
+ "face",
  "odt",
  "ooxml",
  "ops",
