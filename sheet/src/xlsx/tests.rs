@@ -6327,4 +6327,19 @@ check this</t></r></text></comment></commentList></comments>"#);
         assert!(sh.contains(r#"<c r="B1" cm="1"><f t="array" ref="B1">"#), "{sh}");
         assert!(text_of(&out, "xl/metadata.xml").is_some());
     }
+
+    /// A styles.xml that is not well-formed (no space between attributes) is not carried to the
+    /// saved file as it is
+    #[test]
+    fn a_styles_part_that_is_not_well_formed_is_not_carried() {
+        let src = one_sheet(DATA, FONTS, &[]);
+        let styles = String::from_utf8(zip_part(&src, "xl/styles.xml")).unwrap();
+        let bad = styles.replacen("<xf ", "<xf a=\"1\"b=\"2\" ", 1);
+        assert_ne!(bad, styles);
+        let src = replace_part(&src, "xl/styles.xml", bad.as_bytes());
+        let (_, out) = save(&src);
+        let out_styles = text_of(&out, "xl/styles.xml").unwrap();
+        assert!(!out_styles.contains("b=\"2\""), "{out_styles}");
+        assert!(super::super::write::well_formed_for_test(out_styles.as_bytes()));
+    }
 }

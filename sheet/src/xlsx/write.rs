@@ -107,6 +107,46 @@ fn remove_overrides(ct: &str, drop: impl Fn(&str) -> bool) -> String {
     out
 }
 
+/// Whether `bytes` is well-formed XML (the parts that are carried as they are must be)
+fn well_formed(bytes: &[u8]) -> bool {
+    let mut r = Reader::from_reader(bytes);
+    let mut buf = Vec::new();
+    loop {
+        match r.read_event_into(&mut buf) {
+            Ok(Event::Eof) => return true,
+            Err(_) => return false,
+            // The attributes are read only when asked for
+            Ok(Event::Start(e) | Event::Empty(e)) => {
+                if e.attributes().any(|a| a.is_err()) {
+                    return false;
+                }
+                // The parser does not require a space between two attributes
+                let raw: &[u8] = e.as_ref();
+                let mut quote = 0u8;
+                for w in raw.windows(2) {
+                    if quote == 0 {
+                        if w[0] == b'"' || w[0] == b'\'' {
+                            quote = w[0];
+                        }
+                    } else if w[0] == quote {
+                        quote = 0;
+                        if !w[1].is_ascii_whitespace() && w[1] != b'/' {
+                            return false;
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        buf.clear();
+    }
+}
+
+#[cfg(test)]
+pub(super) fn well_formed_for_test(bytes: &[u8]) -> bool {
+    well_formed(bytes)
+}
+
 /// The inner XML of the top-level `dxfs` of a styles.xml and the number of `dxf` in it
 /// (ECMA-376 18.8.15). `x14:dxfs` of an `extLst` is not matched.
 fn original_dxfs(styles: &str) -> (String, usize) {
@@ -1609,7 +1649,12 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 if name == "xl/styles.xml" {
                     // 原本の書式表は**据え置き合成の土台**として持つ
                     // (作り直すと、読みで拾えない書式が消える — 発注者 2026-08-06)
-                    orig_styles = Some(String::from_utf8_lossy(&buf).to_string());
+                    // A styles.xml that is not well-formed XML (an older version of this
+                    // app wrote one without the space between attributes) is not carried:
+                    // the styles are built again from the cells, so the saved file is valid
+                    if well_formed(&buf) {
+                        orig_styles = Some(String::from_utf8_lossy(&buf).to_string());
+                    }
                     continue;
                 }
                 if name.starts_with("xl/tables/") {
