@@ -457,7 +457,8 @@ impl Render for Writer {
                         } else {
                             "xlsx"
                         }
-                    } else if self.path.as_ref().and_then(|q| q.extension()).is_some_and(|e| e.eq_ignore_ascii_case("md")) {
+                    } else if self.fmt_is_md() {
+                        // Also a new Markdown document that has no file yet
                         "md"
                     } else if self.native || self.code.is_some() {
                         "adoc"
