@@ -1,5 +1,5 @@
 //! Words that the notice on official documents asks to write in kana
-//! (「公用文作成の考え方」, 令和4年1月7日 内閣官房長官通知, and the older
+//! (「公用文作成の考え方」, the Council for Cultural Affairs proposal of 2022-01-07, made known by the Chief Cabinet Secretary notice of 2022-01-11, and the older
 //! 「公用文における漢字使用等について」). The notice is a government text, so it
 //! may be the source of the list (decision 3 of `docs/design/japanese.ja.adoc`).
 //!
