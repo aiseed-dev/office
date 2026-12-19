@@ -654,6 +654,42 @@ mod sort_tests {
     }
 
     #[gpui::test]
+    fn sorting_uses_the_furigana_and_undoes_in_one_step(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _cx| {
+            let rows = [("氏名", ""), ("田中", "タナカ"), ("鈴木", "スズキ"), ("伊藤", "イトウ")];
+            for (i, (name, reading)) in rows.iter().enumerate() {
+                let at = Pos::new(i as u32, 0);
+                this.cursor = at;
+                this.sync_input();
+                this.input.select_all();
+                this.input.insert(name);
+                assert!(this.commit());
+                if !reading.is_empty() {
+                    this.sheet_mut().phonetics.insert(at, reading.to_string());
+                }
+            }
+            this.cursor = Pos::new(1, 0);
+            this.sync_input();
+            let names = |this: &Calc| -> Vec<String> { (1..4).map(|r| this.sheet().value(Pos::new(r, 0)).display()).collect() };
+            // A to Z uses the furigana: イトウ スズキ タナカ (by the characters it is 伊 田 鈴)
+            this.sort_col(0, true);
+            assert_eq!(names(this), ["伊藤", "鈴木", "田中"]);
+            assert_eq!(this.sheet().phonetics.get(&Pos::new(2, 0)).map(String::as_str), Some("スズキ"));
+            this.undo_sheet();
+            assert_eq!(names(this), ["田中", "鈴木", "伊藤"], "one undo goes back");
+            assert_eq!(this.sheet().phonetics.get(&Pos::new(1, 0)).map(String::as_str), Some("タナカ"));
+            // The Sort window has the option on; with it off the characters decide
+            this.open_sort_dlg();
+            assert!(this.sort_dlg.as_ref().unwrap().phonetic);
+            this.sort_dlg.as_mut().unwrap().phonetic = false;
+            this.sort_dlg_ok();
+            assert_eq!(names(this), ["伊藤", "田中", "鈴木"]);
+            assert_eq!(this.sheet().phonetics.get(&Pos::new(3, 0)).map(String::as_str), Some("スズキ"));
+        });
+    }
+
+    #[gpui::test]
     fn sorts_by_several_keys(cx: &mut gpui::TestAppContext) {
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         c.update(cx, |this, cx| {

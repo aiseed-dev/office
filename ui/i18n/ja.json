@@ -2663,6 +2663,7 @@
  "hf_saved": "ヘッダーとフッターを保存しました。",
  "sd_options": "設定",
  "sd_left_to_right": "左から右に並べ替え",
+ "sd_use_furigana": "ふりがなを使う",
  "ps_formulas": "数式",
  "ps_colwidths": "列幅",
  "ps_formulas_numfmt": "数式と数値書式",

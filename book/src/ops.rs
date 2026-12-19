@@ -330,16 +330,25 @@ impl Sheet {
     /// 複数の基準で並べ替える(基準は左から順に強い。sort_by は安定)。
     /// (列, 昇順か)の並び。見出し(header)は据え置く
     pub fn sort_by_columns(&mut self, keys: &[(u32, bool)], header: bool) {
-        self.sort_with(keys, header, false, false);
+        self.sort_with(keys, header, false, false, true);
     }
 
     /// Sorts with the options of Euro-Office's Sort Options window: `case_sensitive` tells
     /// "a" from "A" (off, text is compared without regard to case, as Excel does), and `by_row`
     /// sorts left to right: the keys are rows then, and whole columns move (the first column
-    /// stays when `header`).
-    pub fn sort_with(&mut self, keys: &[(u32, bool)], header: bool, case_sensitive: bool, by_row: bool) {
+    /// stays when `header`). `phonetic` is Excel's "use the phonetic guide": in a key column that
+    /// has readings, texts are ordered by their readings in dictionary order (the cells without a
+    /// reading by their own text). The readings move with their cells.
+    pub fn sort_with(
+        &mut self,
+        keys: &[(u32, bool)],
+        header: bool,
+        case_sensitive: bool,
+        by_row: bool,
+        phonetic: bool,
+    ) {
         if by_row {
-            return self.sort_left_to_right(keys, header, case_sensitive);
+            return self.sort_left_to_right(keys, header, case_sensitive, phonetic);
         }
         let (rows, cols) = self.extent();
         if rows == 0 || keys.is_empty() { return }
@@ -348,43 +357,15 @@ impl Sheet {
         if last_row < first {
             return;
         }
-        // 行をまるごと取り出す
-        let mut rows: Vec<(u32, Vec<(u32, Cell)>)> = Vec::new();
-        for r in first..=last_row {
-            let cells: Vec<(u32, Cell)> = (0..=last_col)
-                .filter_map(|c| self.cells.get(&Pos { row: r, col: c }).map(|x| (c, x.clone())))
-                .collect();
-            rows.push((r, cells));
-        }
-        rows.sort_by(|a, b| {
-            let key = |v: &Vec<(u32, Cell)>, col: u32| {
-                v.iter().find(|(c, _)| *c == col).map(|(_, x)| x.value.clone())
-            };
-            for (col, asc) in keys {
-                let o = cmp_value_case(&key(&a.1, *col), &key(&b.1, *col), case_sensitive);
-                let o = if *asc { o } else { o.reverse() };
-                if o != std::cmp::Ordering::Equal {
-                    return o;
-                }
-            }
-            std::cmp::Ordering::Equal
-        });
-        // 置き直す
-        for r in first..=last_row {
-            for c in 0..=last_col {
-                self.cells.remove(&Pos { row: r, col: c });
-            }
-        }
-        for (i, (_, cells)) in rows.into_iter().enumerate() {
-            let r = first + i as u32;
-            for (c, cell) in cells {
-                self.cells.insert(Pos { row: r, col: c }, cell);
-            }
+        let mut bands: Vec<Band> = (first..=last_row).map(|r| self.take_row_band(r, 0, last_col)).collect();
+        sort_bands(&mut bands, keys, case_sensitive, phonetic);
+        for (i, band) in bands.into_iter().enumerate() {
+            self.put_row_band(first + i as u32, band);
         }
     }
 
     /// The same sort turned on its side: the columns move, ordered by the values of the key rows.
-    fn sort_left_to_right(&mut self, keys: &[(u32, bool)], header: bool, case_sensitive: bool) {
+    fn sort_left_to_right(&mut self, keys: &[(u32, bool)], header: bool, case_sensitive: bool, phonetic: bool) {
         let (rows, cols) = self.extent();
         if cols == 0 || keys.is_empty() {
             return;
@@ -394,36 +375,78 @@ impl Sheet {
         if last_col < first {
             return;
         }
-        let mut cs: Vec<Vec<(u32, Cell)>> = (first..=last_col)
-            .map(|c| {
-                (0..=last_row)
-                    .filter_map(|r| self.cells.get(&Pos { row: r, col: c }).map(|x| (r, x.clone())))
-                    .collect()
-            })
-            .collect();
-        cs.sort_by(|a, b| {
-            let key = |v: &Vec<(u32, Cell)>, row: u32| {
-                v.iter().find(|(r, _)| *r == row).map(|(_, x)| x.value.clone())
-            };
-            for (row, asc) in keys {
-                let o = cmp_value_case(&key(a, *row), &key(b, *row), case_sensitive);
-                let o = if *asc { o } else { o.reverse() };
-                if o != std::cmp::Ordering::Equal {
-                    return o;
-                }
+        let mut bands: Vec<Band> = (first..=last_col).map(|c| self.take_col_band(c, 0, last_row)).collect();
+        sort_bands(&mut bands, keys, case_sensitive, phonetic);
+        for (i, band) in bands.into_iter().enumerate() {
+            self.put_col_band(first + i as u32, band);
+        }
+    }
+
+    /// Takes the cells (and their readings) of row `r`, columns `c0..=c1`, out of the sheet.
+    fn take_row_band(&mut self, r: u32, c0: u32, c1: u32) -> Band {
+        let mut band = Band::default();
+        for c in c0..=c1 {
+            let p = Pos { row: r, col: c };
+            if let Some(cell) = self.cells.remove(&p) {
+                band.cells.push((c, cell));
             }
-            std::cmp::Ordering::Equal
-        });
-        for c in first..=last_col {
-            for r in 0..=last_row {
-                self.cells.remove(&Pos { row: r, col: c });
+            if let Some(ph) = self.ph_take(p) {
+                band.ph.push((c, ph));
             }
         }
-        for (i, cells) in cs.into_iter().enumerate() {
-            let c = first + i as u32;
-            for (r, cell) in cells {
-                self.cells.insert(Pos { row: r, col: c }, cell);
+        band
+    }
+
+    /// Takes the cells (and their readings) of column `c`, rows `r0..=r1`, out of the sheet.
+    fn take_col_band(&mut self, c: u32, r0: u32, r1: u32) -> Band {
+        let mut band = Band::default();
+        for r in r0..=r1 {
+            let p = Pos { row: r, col: c };
+            if let Some(cell) = self.cells.remove(&p) {
+                band.cells.push((r, cell));
             }
+            if let Some(ph) = self.ph_take(p) {
+                band.ph.push((r, ph));
+            }
+        }
+        band
+    }
+
+    fn put_row_band(&mut self, r: u32, band: Band) {
+        for (c, cell) in band.cells {
+            self.cells.insert(Pos { row: r, col: c }, cell);
+        }
+        for (c, ph) in band.ph {
+            self.ph_put(Pos { row: r, col: c }, ph);
+        }
+    }
+
+    fn put_col_band(&mut self, c: u32, band: Band) {
+        for (r, cell) in band.cells {
+            self.cells.insert(Pos { row: r, col: c }, cell);
+        }
+        for (r, ph) in band.ph {
+            self.ph_put(Pos { row: r, col: c }, ph);
+        }
+    }
+
+    /// Takes the phonetic guide of a cell (reading, its parts, whether it shows) out of the sheet.
+    fn ph_take(&mut self, p: Pos) -> Option<PhData> {
+        let reading = self.phonetics.remove(&p);
+        let parts = self.phonetic_seg.remove(&p);
+        let show = self.phonetic_show.remove(&p);
+        (reading.is_some() || parts.is_some() || show).then_some((reading, parts, show))
+    }
+
+    fn ph_put(&mut self, p: Pos, (reading, parts, show): PhData) {
+        if let Some(r) = reading {
+            self.phonetics.insert(p, r);
+        }
+        if let Some(s) = parts {
+            self.phonetic_seg.insert(p, s);
+        }
+        if show {
+            self.phonetic_show.insert(p);
         }
     }
 
@@ -436,69 +459,31 @@ impl Sheet {
         let (last_row, last_col) = (rows - 1, cols.saturating_sub(1));
         let first = if header { 1 } else { 0 };
         if last_row < first { return }
-        let mut rows: Vec<Vec<(u32, Cell)>> = Vec::new();
-        for r in first..=last_row {
-            rows.push(
-                (0..=last_col)
-                    .filter_map(|c| self.cells.get(&Pos { row: r, col: c }).map(|x| (c, x.clone())))
-                    .collect(),
-            );
-        }
-        rows.sort_by_key(|cells| {
-            let hit = cells.iter().find(|(c, _)| *c == col).map(|(_, x)| {
+        let mut bands: Vec<Band> = (first..=last_row).map(|r| self.take_row_band(r, 0, last_col)).collect();
+        bands.sort_by_key(|band| {
+            let hit = band.cells.iter().find(|(c, _)| *c == col).map(|(_, x)| {
                 let got = if use_fill { x.fmt.fill.as_deref() } else { x.fmt.color.as_deref() };
                 got.is_some_and(|v| v.eq_ignore_ascii_case(target))
             });
             if hit.unwrap_or(false) { 0u8 } else { 1 }
         });
-        for r in first..=last_row {
-            for c in 0..=last_col {
-                self.cells.remove(&Pos { row: r, col: c });
-            }
-        }
-        for (i, cells) in rows.into_iter().enumerate() {
-            let r = first + i as u32;
-            for (c, cell) in cells {
-                self.cells.insert(Pos { row: r, col: c }, cell);
-            }
+        for (i, band) in bands.into_iter().enumerate() {
+            self.put_row_band(first + i as u32, band);
         }
     }
 
     /// 選んだ範囲**だけ**を並べ替える(範囲の外の列は動かさない)。
     /// 本家の「現在選択されているセルのみの並べ替え」— 隣のデータと
     /// 行がずれるのは承知の上で使う形。見出しは仮定しない
-    pub fn sort_range(&mut self, a: Pos, b: Pos, key_col: u32, ascending: bool) {
+    pub fn sort_range(&mut self, a: Pos, b: Pos, key_col: u32, ascending: bool, phonetic: bool) {
         if a.row >= b.row {
             return; // 1行なら並べ替えるものが無い
         }
         let key_col = key_col.clamp(a.col, b.col);
-        // 範囲の行を(範囲の列だけ)取り出す
-        let mut rows: Vec<Vec<(u32, Cell)>> = (a.row..=b.row)
-            .map(|r| {
-                (a.col..=b.col)
-                    .filter_map(|c| {
-                        self.cells.get(&Pos { row: r, col: c }).map(|x| (c, x.clone()))
-                    })
-                    .collect()
-            })
-            .collect();
-        rows.sort_by(|x, y| {
-            let key = |v: &Vec<(u32, Cell)>| {
-                v.iter().find(|(c, _)| *c == key_col).map(|(_, x)| x.value.clone())
-            };
-            let o = cmp_value(&key(x), &key(y));
-            if ascending { o } else { o.reverse() }
-        });
-        for r in a.row..=b.row {
-            for c in a.col..=b.col {
-                self.cells.remove(&Pos { row: r, col: c });
-            }
-        }
-        for (i, cells) in rows.into_iter().enumerate() {
-            let r = a.row + i as u32;
-            for (c, cell) in cells {
-                self.cells.insert(Pos { row: r, col: c }, cell);
-            }
+        let mut bands: Vec<Band> = (a.row..=b.row).map(|r| self.take_row_band(r, a.col, b.col)).collect();
+        sort_bands(&mut bands, &[(key_col, ascending)], true, phonetic);
+        for (i, band) in bands.into_iter().enumerate() {
+            self.put_row_band(a.row + i as u32, band);
         }
     }
 
@@ -557,12 +542,73 @@ impl Sheet {
     }
 }
 
-/// 並べ替えの比較。**数は数として、文字は文字として。空は最後。**
-pub(super) fn cmp_value(a: &Option<Value>, b: &Option<Value>) -> std::cmp::Ordering {
-    cmp_value_case(a, b, true)
+/// The phonetic guide of a cell: its reading, the parts of the reading, and whether it shows
+type PhData = (Option<String>, Option<String>, bool);
+
+/// A row (or, sorting left to right, a column) that moves as a whole in a sort: the cells with
+/// their place across the band, and the phonetic guides of those cells.
+#[derive(Default)]
+struct Band {
+    cells: Vec<(u32, Cell)>,
+    ph: Vec<(u32, PhData)>,
 }
 
-/// [`cmp_value`] with the case of text counting (`case_sensitive`) or not.
+impl Band {
+    fn value(&self, at: u32) -> Option<Value> {
+        self.cells.iter().find(|(c, _)| *c == at).map(|(_, x)| x.value.clone())
+    }
+
+    /// The reading of a text cell, when it has one
+    fn reading(&self, at: u32) -> Option<&str> {
+        let text = self.cells.iter().any(|(c, x)| *c == at && matches!(x.value, Value::Text(_)));
+        let ph = self.ph.iter().find(|(c, _)| *c == at)?;
+        ph.1 .0.as_deref().filter(|r| text && !r.is_empty())
+    }
+}
+
+/// Sorts bands by `keys` (the place across the band, and whether ascending), the first key the
+/// strongest. The order of bands that are equal stays. With `phonetic`, a key that has a reading
+/// in any band orders its texts as kana (the reading, else the text) for all the bands.
+fn sort_bands(bands: &mut Vec<Band>, keys: &[(u32, bool)], case_sensitive: bool, phonetic: bool) {
+    use crate::kana_order::{kana_key, KanaKey};
+    let by_reading: Vec<bool> = keys
+        .iter()
+        .map(|(at, _)| phonetic && bands.iter().any(|b| b.reading(*at).is_some()))
+        .collect();
+    let values: Vec<Vec<Option<Value>>> = bands.iter().map(|b| keys.iter().map(|(at, _)| b.value(*at)).collect()).collect();
+    let kana: Vec<Vec<Option<KanaKey>>> = bands
+        .iter()
+        .zip(&values)
+        .map(|(b, vals)| {
+            keys.iter()
+                .enumerate()
+                .map(|(i, (at, _))| match (&vals[i], by_reading[i]) {
+                    (Some(Value::Text(t)), true) => Some(kana_key(b.reading(*at).unwrap_or(t), !case_sensitive)),
+                    _ => None,
+                })
+                .collect()
+        })
+        .collect();
+    let mut order: Vec<usize> = (0..bands.len()).collect();
+    order.sort_by(|&x, &y| {
+        for (i, (_, asc)) in keys.iter().enumerate() {
+            let o = match (&kana[x][i], &kana[y][i]) {
+                (Some(p), Some(q)) => p.cmp(q),
+                _ => cmp_value_case(&values[x][i], &values[y][i], case_sensitive),
+            };
+            let o = if *asc { o } else { o.reverse() };
+            if o != std::cmp::Ordering::Equal {
+                return o;
+            }
+        }
+        std::cmp::Ordering::Equal
+    });
+    let mut taken: Vec<Option<Band>> = std::mem::take(bands).into_iter().map(Some).collect();
+    *bands = order.into_iter().filter_map(|i| taken[i].take()).collect();
+}
+
+/// 並べ替えの比較。**数は数として、文字は文字として。空は最後。**
+/// Text counts with its case when `case_sensitive`, else without regard to case.
 pub(super) fn cmp_value_case(a: &Option<Value>, b: &Option<Value>, case_sensitive: bool) -> std::cmp::Ordering {
     use std::cmp::Ordering;
     let rank = |v: &Option<Value>| match v {

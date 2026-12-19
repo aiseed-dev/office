@@ -53,6 +53,7 @@ pub use image_format::{image_format, ImageFormat};
 pub mod row_fit;
 /// How many pixels wide Excel counts a digit of a font
 mod phonetic;
+pub mod kana_order;
 pub use phonetic::{guide as phonetic_guide, row_height_with_guide, Guide, GuideAlign, GUIDE_SCALE};
 mod mdw;
 pub use mdw::mdw_of;

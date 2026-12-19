@@ -2512,6 +2512,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("hf_saved", "Header and footer saved."),
     ("sd_options", "選項"),
     ("sd_left_to_right", "由左至右排序"),
+    ("sd_use_furigana", "使用振假名"),
     ("ps_formulas", "公式"),
     ("ps_colwidths", "欄寬"),
     ("ps_formulas_numfmt", "公式與數字格式"),

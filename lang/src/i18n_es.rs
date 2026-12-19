@@ -2512,6 +2512,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("hf_saved", "Header and footer saved."),
     ("sd_options", "Opciones"),
     ("sd_left_to_right", "Ordenar de izquierda a derecha"),
+    ("sd_use_furigana", "Usar furigana"),
     ("ps_formulas", "Fórmulas "),
     ("ps_colwidths", "Anchos de columna"),
     ("ps_formulas_numfmt", "Fórmulas y formatos de número"),

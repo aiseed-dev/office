@@ -2512,6 +2512,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("hf_saved", "Header and footer saved."),
     ("sd_options", "옵션"),
     ("sd_left_to_right", "왼쪽에서 오른쪽으로 정렬"),
+    ("sd_use_furigana", "후리가나 사용"),
     ("ps_formulas", "수식"),
     ("ps_colwidths", "열 너비"),
     ("ps_formulas_numfmt", "수식 및 숫자 형식"),

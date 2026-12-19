@@ -2512,6 +2512,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("hf_saved", "Header and footer saved."),
     ("sd_options", "Seçenekler"),
     ("sd_left_to_right", "Soldan sağa sırala"),
+    ("sd_use_furigana", "Furigana kullan"),
     ("ps_formulas", "Formüller"),
     ("ps_colwidths", "Sütun genişlikleri"),
     ("ps_formulas_numfmt", "Formüller ve sayı biçimleri"),

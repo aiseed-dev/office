@@ -1552,11 +1552,11 @@ mod number_locale_tests {
         }
         let col = |s: &Sheet| (1..5).map(|r| s.get(Pos::new(r, 0)).unwrap().value.display()).collect::<Vec<_>>();
         let mut t = s.clone();
-        t.sort_with(&[(0, true)], true, false, false);
+        t.sort_with(&[(0, true)], true, false, false, false);
         // Without regard to case the equal ones keep their order: b A a B -> A a b B
         assert_eq!(col(&t), ["A", "a", "b", "B"]);
         let mut t = s.clone();
-        t.sort_with(&[(0, true)], true, true, false);
+        t.sort_with(&[(0, true)], true, true, false, false);
         assert_eq!(col(&t), ["A", "B", "a", "b"]);
         // Left to right: the first column stays, the others go by row 0 ... here row 1
         let mut w = Sheet::default();
@@ -1564,9 +1564,72 @@ mod number_locale_tests {
             text(&mut w, 0, c as u32, h);
             text(&mut w, 1, c as u32, v);
         }
-        w.sort_with(&[(1, true)], true, false, true);
+        w.sort_with(&[(1, true)], true, false, true, false);
         let heads: Vec<String> = (0..4).map(|c| w.get(Pos::new(0, c)).unwrap().value.display()).collect();
         assert_eq!(heads, ["h", "c1", "c2", "c3"]);
+    }
+
+    /// A sort that uses the phonetic guide: texts go by their readings, in dictionary order, and
+    /// the readings stay with their cells.
+    #[test]
+    fn sort_uses_the_phonetic_guide() {
+        use crate::{Cell, Pos, Sheet};
+        let mut s = Sheet::default();
+        s.set(Pos::new(0, 0), Cell::input("氏名"));
+        s.set(Pos::new(0, 1), Cell::input("No"));
+        // By code the kanji go 加 安 斎 渡; by the readings アンドウ, サイトウ, ワタナベ
+        let rows = [("渡辺", "ワタナベ"), ("斎藤", "サイトウ"), ("安藤", "アンドウ"), ("加藤", "")];
+        for (i, (name, reading)) in rows.iter().enumerate() {
+            let r = i as u32 + 1;
+            s.set(Pos::new(r, 0), Cell::input(name));
+            s.set(Pos::new(r, 1), Cell::input(&r.to_string()));
+            if !reading.is_empty() {
+                s.phonetics.insert(Pos::new(r, 0), reading.to_string());
+                s.phonetic_show.insert(Pos::new(r, 0));
+            }
+        }
+        let names = |s: &Sheet| (1..5).map(|r| s.get(Pos::new(r, 0)).unwrap().value.display()).collect::<Vec<_>>();
+        let nos = |s: &Sheet| (1..5).map(|r| s.get(Pos::new(r, 1)).unwrap().value.display()).collect::<Vec<_>>();
+        // 加藤 has no reading: its own text counts, and kanji come after kana
+        let mut t = s.clone();
+        t.sort_by_column(0, true, true);
+        assert_eq!(names(&t), ["安藤", "斎藤", "渡辺", "加藤"]);
+        assert_eq!(nos(&t), ["3", "2", "1", "4"]);
+        // The readings moved with their cells, and so did the "shown" marks
+        assert_eq!(t.phonetics.get(&Pos::new(1, 0)).map(String::as_str), Some("アンドウ"));
+        assert_eq!(t.phonetics.get(&Pos::new(3, 0)).map(String::as_str), Some("ワタナベ"));
+        assert!(t.phonetics.get(&Pos::new(4, 0)).is_none());
+        assert!(t.phonetic_show.contains(&Pos::new(2, 0)) && !t.phonetic_show.contains(&Pos::new(4, 0)));
+        // Descending is the same order turned round
+        let mut t = s.clone();
+        t.sort_by_columns(&[(0, false)], true);
+        assert_eq!(names(&t), ["加藤", "渡辺", "斎藤", "安藤"]);
+        // Without the guide: by the text, as before (and the readings still move)
+        let mut t = s.clone();
+        t.sort_with(&[(0, true)], true, false, false, false);
+        assert_eq!(names(&t), ["加藤", "安藤", "斎藤", "渡辺"]);
+        assert_eq!(t.phonetics.get(&Pos::new(2, 0)).map(String::as_str), Some("アンドウ"));
+        // A column with no reading at all is not touched by the option: the text decides
+        let mut u = Sheet::default();
+        for (i, w) in ["がか", "かか", "かが"].iter().enumerate() {
+            u.set(Pos::new(i as u32, 0), Cell::input(w));
+        }
+        let mut v = u.clone();
+        v.sort_with(&[(0, true)], false, false, false, true);
+        let col: Vec<String> = (0..3).map(|r| v.get(Pos::new(r, 0)).unwrap().value.display()).collect();
+        assert_eq!(col, ["かか", "かが", "がか"]);
+        // By code かき comes before がか; in dictionary order が か comes first
+        let mut x = Sheet::default();
+        for (i, w) in ["かき", "がか"].iter().enumerate() {
+            x.set(Pos::new(i as u32, 0), Cell::input(w));
+            x.phonetics.insert(Pos::new(i as u32, 0), w.to_string());
+        }
+        let mut y = x.clone();
+        x.sort_with(&[(0, true)], false, false, false, true);
+        let col = |s: &Sheet| (0..2).map(|r| s.get(Pos::new(r, 0)).unwrap().value.display()).collect::<Vec<_>>();
+        assert_eq!(col(&x), ["がか", "かき"]);
+        y.sort_with(&[(0, true)], false, false, false, false);
+        assert_eq!(col(&y), ["かき", "がか"]);
     }
 
     /// The rule types that have a type of their own are decided by the values of the range.

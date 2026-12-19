@@ -1,3 +1,11 @@
+= The next aiseed office (not released yet)
+
+日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
+
+These changes are in the source and come out in the next version.
+
+* Sort uses furigana, as Excel does. The Sort window has a new option, Use furigana, on by default; the A to Z and Z to A buttons and the sort of the filter use it too. In a column where cells have a reading (the furigana that an .xlsx file keeps, or the one Show phonetic guide makes), texts are ordered by their readings in the order of the syllabary (あいうえお, かきくけこ ...), so 安藤, 斎藤 and 渡辺 come in that order whatever the codes of the characters are. Voiced and small kana follow the plain ones (か, が, き; つ, っ), hiragana equals katakana, and the long vowel mark counts as the vowel before it. A cell with no reading goes by its own text, after the kana. The readings now move with their cells when rows or columns are sorted; before, they stayed where they were. Turn the option off to sort by the characters. The order of the kana follows JIS X 4061; it has not yet been compared with Excel's own order.
+
 = aiseed office 0.1.0-alpha.17 and officework 0.16.0
 
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]

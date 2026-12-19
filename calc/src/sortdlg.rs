@@ -45,6 +45,8 @@ pub(crate) struct SortDlg {
     /// The Sort Options: case counts, and the sort goes left to right
     pub(crate) case_sensitive: bool,
     pub(crate) by_row: bool,
+    /// Order texts by their phonetic guide (furigana), as Excel does by default
+    pub(crate) phonetic: bool,
     /// The options are shown under the list
     pub(crate) options: bool,
     /// What Tab has reached: 0..6 the buttons above the list (New, Copy, Settings, up, down,
@@ -162,7 +164,7 @@ impl Calc {
         }
         let first = self.cursor.col.min(cols.saturating_sub(1));
         let heads = self.sort_heads(true);
-        self.sort_dlg = Some(SortDlg { heads, levels: vec![Level::new(first)], sel: 0, header: true, menu: None, case_sensitive: false, by_row: false, options: false, focus: NO_FOCUS });
+        self.sort_dlg = Some(SortDlg { heads, levels: vec![Level::new(first)], sel: 0, header: true, menu: None, case_sensitive: false, by_row: false, phonetic: true, options: false, focus: NO_FOCUS });
     }
 
     fn sort_heads(&self, header: bool) -> Vec<String> {
@@ -204,7 +206,7 @@ impl Calc {
         for l in d.levels.iter().rev() {
             let sheet = &mut self.book.sheets[self.active];
             match (l.on, &l.color) {
-                (On::Values, _) => sheet.sort_with(&[(l.col, l.asc)], d.header, d.case_sensitive, d.by_row),
+                (On::Values, _) => sheet.sort_with(&[(l.col, l.asc)], d.header, d.case_sensitive, d.by_row, d.phonetic),
                 (on, Some(c)) => sheet.sort_color_top(l.col, on == On::CellColor, c, d.header),
                 (_, None) => {}
             }
@@ -463,6 +465,11 @@ impl Calc {
                                     d.case_sensitive = on;
                                 }
                             }))
+                            .children((!large).then(|| ui::ribbonw::check_box("sd-furigana", ui::t!("sd_use_furigana"), d.phonetic, false, &chrome, us, cx, |this, on, _| {
+                                if let Some(d) = this.sort_dlg.as_mut() {
+                                    d.phonetic = on;
+                                }
+                            })))
                             .children((!large).then(|| ui::ribbonw::check_box("sd-ltr", ui::t!("sd_left_to_right"), d.by_row, false, &chrome, us, cx, |this, on, _| {
                                 if let Some(d) = this.sort_dlg.as_mut() {
                                     d.by_row = on;

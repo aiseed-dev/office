@@ -17,7 +17,9 @@ link:../Home/Sort descending.adoc[Sort descending] are quicker.
 
 == Dialog
 
-You choose the heading to sort by.
+You choose the heading to sort by. The Options button above the list shows four check boxes: the first row is a heading, *Case sensitive*, *Use furigana* and *Sort left to right*.
+
+*Use furigana* is on by default. In a column where cells have a reading (the furigana of Home > Show phonetic guide, or the one an .xlsx file keeps), the texts are ordered by their readings in the order of the syllabary, with voiced and small kana after the plain ones (か, が, き) and hiragana equal to katakana. A cell with no reading goes by its own text, after the kana. The readings move with their cells. Turn it off to order by the characters.
 
 == From a program
 

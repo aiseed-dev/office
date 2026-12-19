@@ -2769,7 +2769,7 @@ impl Calc {
     pub(crate) fn sort_range_now(&mut self, a: Pos, b: Pos, asc: bool) {
         self.commit();
         self.checkpoint();
-        self.book.sheets[self.active].sort_range(a, b, self.cursor.col, asc);
+        self.book.sheets[self.active].sort_range(a, b, self.cursor.col, asc, true);
         self.dirty = true;
         recalc_book(&mut self.book, self.active);
         self.sync_input(); // 古い控えの書き戻しを防ぐ(sort_col と同じ)

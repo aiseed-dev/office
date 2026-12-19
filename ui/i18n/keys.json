@@ -10636,6 +10636,10 @@
   "kind": "msg"
  },
  {
+  "key": "sd_use_furigana",
+  "kind": "msg"
+ },
+ {
   "key": "ps_formulas",
   "kind": "msg"
  },
