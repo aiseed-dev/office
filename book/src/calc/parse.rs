@@ -119,6 +119,20 @@ fn table_item(b: &[char], i: usize) -> Option<(String, usize)> {
     None // not closed
 }
 
+/// The column a structured reference names. The text between the brackets is the heading as
+/// it is, spaces included (ECMA-376 18.5.1.1 `tableColumn@name`). When no heading is equal, a
+/// heading is taken that is equal after trimming both, so a reference typed with stray
+/// spaces in an older workbook keeps working
+fn find_column(
+    cols: std::ops::RangeInclusive<u32>,
+    head: impl Fn(u32) -> String,
+    name: &str,
+) -> Option<u32> {
+    cols.clone()
+        .find(|c| head(*c) == name)
+        .or_else(|| cols.into_iter().find(|c| head(*c).trim() == name.trim()))
+}
+
 /// The rows a `#…` item names, as a `TBL_*` mask
 fn table_keyword(item: &str) -> Option<u8> {
     Some(match item.trim().to_ascii_lowercase().as_str() {
@@ -165,15 +179,17 @@ pub(super) fn lex_table_ref(b: &[char], i: usize) -> Option<(Tok, usize)> {
                 }
                 rows |= m;
             } else {
-                let item = item.trim().to_string();
-                if item.is_empty() || item.starts_with('#') || cols.len() >= 2 {
+                // The text inside the brackets is the column name as it is, spaces included
+                if item.trim().is_empty() || item.trim().starts_with('#') || cols.len() >= 2 {
                     return None;
                 }
                 cols.push(item);
                 if b.get(k) == Some(&':') {
                     let (second, next) = table_item(b, k + 1)?;
-                    let second = second.trim().to_string();
-                    if second.is_empty() || second.starts_with('#') || table_keyword(&second).is_some() {
+                    if second.trim().is_empty()
+                        || second.trim().starts_with('#')
+                        || table_keyword(&second).is_some()
+                    {
                         return None;
                     }
                     cols.push(second);
@@ -221,7 +237,7 @@ pub(super) fn lex_table_ref(b: &[char], i: usize) -> Option<(Tok, usize)> {
         if b.get(k) != Some(&']') || col.trim().is_empty() || col.trim().starts_with('#') {
             return None;
         }
-        return Some((Tok::Table(tbl, col.trim().to_string(), true), k + 1));
+        return Some((Tok::Table(tbl, col, true), k + 1));
     }
     // The body is read up to `]`
     let (inner, k) = table_item(b, open)?;
@@ -230,8 +246,8 @@ pub(super) fn lex_table_ref(b: &[char], i: usize) -> Option<(Tok, usize)> {
         return Some((Tok::TableX(tbl, table_keyword(&inner)?, None, None), k));
     }
     let this_row = inner.starts_with('@');
-    let col = inner.trim_start_matches('@').trim().to_string();
-    if col.is_empty() {
+    let col = inner.strip_prefix('@').unwrap_or(&inner).to_string();
+    if col.trim().is_empty() {
         return None;
     }
     Some((Tok::Table(tbl, col, this_row), k))
@@ -900,7 +916,8 @@ impl<'a> P<'a> {
         // 見出しの字で列を引く。**中身の無いセルは空文字**なので、
         // `value` の答えをそのまま比べれば足ります(`Value::Empty` の
         // `display` は空文字です)
-        let c = (t.a.col..=t.b.col).find(|c| self.sheet.value(Pos::new(t.a.row, *c)).display() == col)?;
+        let head = |c: u32| self.sheet.value(Pos::new(t.a.row, c)).display();
+        let c = find_column(t.a.col..=t.b.col, head, col)?;
         if this_row {
             // いまの行の同じ列。表の外や見出しの行なら引けない
             if self.at.row <= t.a.row || self.at.row > t.b.row {
@@ -946,7 +963,7 @@ impl<'a> P<'a> {
             if !t.header {
                 return None; // no heading, no name to find a column by
             }
-            (t.a.col..=t.b.col).find(|c| head(*c) == name)
+            find_column(t.a.col..=t.b.col, head, name)
         };
         let (c0, c1) = match (first, last) {
             (None, _) => (t.a.col, t.b.col),

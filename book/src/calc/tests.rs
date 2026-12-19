@@ -1940,6 +1940,29 @@ mod table_ref_tests {
         assert_eq!(at(&mut s, "F9", "=SUM(売上表[[#Data],[#This Row],[金額]])"), Value::Error("#ERROR!".into()));
     }
 
+    /// The spaces inside the brackets belong to the column name: a heading may end in spaces
+    #[test]
+    fn spaces_at_the_end_of_a_column_name_are_part_of_it() {
+        let mut s = with_table(false);
+        s.set(Pos::parse("D1").unwrap(), Cell::input("年間  "));
+        s.set(Pos::parse("D2").unwrap(), Cell::input("1200"));
+        s.set(Pos::parse("D3").unwrap(), Cell::input("2400"));
+        s.set(Pos::parse("D4").unwrap(), Cell::input("0"));
+        s.tables[0].b = Pos::parse("D4").unwrap();
+        assert_eq!(at(&mut s, "G2", "=売上表[[#This Row],[年間  ]]/12"), Value::Number(100.0));
+        assert_eq!(at(&mut s, "G3", "=SUBTOTAL(109,売上表[[年間  ]])"), Value::Number(3600.0));
+        assert_eq!(at(&mut s, "G4", "=SUM(売上表[年間  ])"), Value::Number(3600.0));
+        assert_eq!(at(&mut s, "H2", "=売上表[@[年間  ]]"), Value::Number(1200.0));
+        // A reference typed without the spaces still finds the heading when none is equal
+        assert_eq!(at(&mut s, "G5", "=SUM(売上表[年間])"), Value::Number(3600.0));
+        // The exact heading wins over one that differs only by spaces
+        s.set(Pos::parse("E1").unwrap(), Cell::input("年間"));
+        s.set(Pos::parse("E2").unwrap(), Cell::input("5"));
+        s.tables[0].b = Pos::parse("E4").unwrap();
+        assert_eq!(at(&mut s, "G6", "=SUM(売上表[年間])"), Value::Number(5.0));
+        assert_eq!(at(&mut s, "G7", "=SUM(売上表[年間  ])"), Value::Number(3600.0));
+    }
+
     /// A column name with a space or a mark in it, and with an escaped bracket
     #[test]
     fn a_column_name_with_marks_is_read() {
