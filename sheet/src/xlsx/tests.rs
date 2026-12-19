@@ -6448,7 +6448,7 @@ mod chart_read_tests {
 
     #[test]
     fn a_chart_type_that_is_not_drawn_is_still_reported() {
-        let (b, rep) = read(Cursor::new(xlsx_with_chart("radarChart"))).unwrap();
+        let (b, rep) = read(Cursor::new(xlsx_with_chart("stockChart"))).unwrap();
         assert!(rep.unsupported.iter().any(|(w, _)| w.contains("グラフ")), "{:?}", rep.unsupported);
         assert!(b.sheets[0].shapes.is_empty());
     }

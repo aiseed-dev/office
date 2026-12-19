@@ -12,10 +12,14 @@
 //! - pie and doughnut charts (`c:pieChart`, `c:doughnutChart`; `c:holeSize`,
 //!   `c:firstSliceAng`, `c:varyColors`, `c:dPt`)
 //! - scatter charts (`c:scatterChart`; lines and markers)
+//! - radar charts (`c:radarChart`; standard, marker and filled) and bubble charts
+//!   (`c:bubbleChart`; the size as area or width, `c:bubbleScale`)
 //!
-//! Bar charts may be combined with line and area charts that share their axes. Other
-//! chart types, and charts with a second value axis next to a bar, a pie or a scatter
-//! chart, return `None`, and the caller reports the chart as not shown.
+//! Bar charts may be combined with line and area charts that share their axes, and
+//! groups may sit on a second pair of axes (also horizontal bars). Other chart types
+//! (stock, surface, 3-D, of-pie), and charts that mix a pie, a scatter, a radar or a
+//! bubble chart with another group, return `None`, and the caller reports the chart as
+//! not shown. A data label may show the text of a cell range (`c15:datalabelsRange`).
 //!
 //! The values come from the caches of the series (`c:numCache`, `c:strCache`,
 //! 21.2.2.122, 21.2.2.200), which hold the values the chart was saved with.
@@ -65,6 +69,8 @@ enum Kind {
     Pie,
     Doughnut,
     Scatter,
+    Radar,
+    Bubble,
 }
 
 /// Data labels of a series or of a chart group (`c:dLbls`, 21.2.2.49)
@@ -78,11 +84,17 @@ struct DLbls {
     sep: Option<String>,
     pos: Option<String>,
     fmt: Option<String>,
+    /// `c15:showDataLabelsRange`: the label shows the text of a cell range
+    range: bool,
+    /// `c:showBubbleSize`
+    size: bool,
+    /// The fill of the label boxes (`c:dLbls/c:spPr`, 21.2.2.49)
+    fill: Option<String>,
 }
 
 impl DLbls {
     fn shown(&self) -> bool {
-        !self.delete && (self.val || self.cat || self.ser || self.pct)
+        !self.delete && (self.val || self.cat || self.ser || self.pct || self.range || self.size)
     }
 }
 
@@ -110,6 +122,12 @@ struct Group {
     pair: usize,
     /// `c:smooth` of the chart group, the default of its series
     smooth: Option<bool>,
+    /// 21.2.2.21 bubbleScale, percent of the default size; default 100
+    bubble_scale: f64,
+    /// 21.2.2.201 sizeRepresents is `w`: the size is the width of a bubble (default `area`)
+    size_is_width: bool,
+    /// 21.2.2.184 showNegBubbles
+    show_neg: bool,
 }
 
 impl Group {
@@ -128,6 +146,9 @@ impl Group {
             ax_ids: Vec::new(),
             pair: 0,
             smooth: None,
+            bubble_scale: 100.0,
+            size_is_width: false,
+            show_neg: false,
         }
     }
     fn stacked(&self) -> bool {
@@ -163,6 +184,12 @@ struct Series {
     no_fill: bool,
     /// Error bars (`c:errBars`, 21.2.2.58) along the value axis
     err: Option<ErrBars>,
+    /// The cached texts of the cell range of the data labels (`c15:dlblRangeCache`)
+    lbl_range: Pts,
+    /// Bubble sizes (`c:bubbleSize`)
+    size: Pts,
+    /// Opacity (0..1) of the series fill, from `a:alpha`
+    alpha: Option<f32>,
 }
 
 /// The error bars of a series: `kind` is plus, minus or both; `val_type` percentage or
@@ -263,6 +290,7 @@ enum Target {
     ErrBar,
     MarkerFill,
     Frame { ln: bool },
+    LabelFill,
     Text,
     TitleText { run: bool },
     LegendText,
@@ -314,7 +342,15 @@ fn apply_color(t: &Pending, p: &mut Parsed, cur: &mut Option<Series>, dpt: &mut 
     match t.target {
         Target::Ser { ln } => {
             if let Some(s) = cur.as_mut() {
-                let fill_pref = p.groups.get(s.group).is_some_and(|g| matches!(g.kind, Kind::Area | Kind::Bar | Kind::Pie | Kind::Doughnut));
+                let fill_pref = p.groups.get(s.group).is_some_and(|g| {
+                    matches!(g.kind, Kind::Area | Kind::Bar | Kind::Pie | Kind::Doughnut | Kind::Bubble)
+                        || (g.kind == Kind::Radar && g.style == "filled")
+                });
+                if !ln {
+                    if let Some((_, a)) = t.mods.iter().find(|m| m.0 == "alpha") {
+                        s.alpha = Some(a.clamp(0.0, 1.0));
+                    }
+                }
                 if ln {
                     s.line_color = Some(c.clone());
                 }
@@ -342,6 +378,11 @@ fn apply_color(t: &Pending, p: &mut Parsed, cur: &mut Option<Series>, dpt: &mut 
         }
         Target::Frame { ln } => {
             if ln { p.frame_line = Some(c) } else { p.frame_fill = Some(c) }
+        }
+        Target::LabelFill => {
+            if let Some(d) = dl_mut(cur, p) {
+                d.fill = Some(c);
+            }
         }
         Target::Text => p.text_color = Some(c),
         Target::TitleText { run } => {
@@ -415,18 +456,21 @@ fn parse(xml: &str, theme: &[String]) -> Parsed {
                     }
                 }
                 match n {
-                    b"lineChart" | b"areaChart" | b"barChart" | b"pieChart" | b"doughnutChart" | b"scatterChart" => {
+                    b"lineChart" | b"areaChart" | b"barChart" | b"pieChart" | b"doughnutChart" | b"scatterChart" | b"radarChart"
+                    | b"bubbleChart" => {
                         let kind = match n {
                             b"lineChart" => Kind::Line,
                             b"areaChart" => Kind::Area,
                             b"barChart" => Kind::Bar,
                             b"pieChart" => Kind::Pie,
                             b"doughnutChart" => Kind::Doughnut,
+                            b"radarChart" => Kind::Radar,
+                            b"bubbleChart" => Kind::Bubble,
                             _ => Kind::Scatter,
                         };
                         p.groups.push(Group::new(kind));
                     }
-                    b"bar3DChart" | b"pie3DChart" | b"bubbleChart" | b"radarChart" | b"stockChart"
+                    b"bar3DChart" | b"pie3DChart" | b"stockChart"
                     | b"surfaceChart" | b"surface3DChart" | b"line3DChart" | b"area3DChart"
                     | b"ofPieChart" => p.other_type = true,
                     b"grouping" if !in_ser => {
@@ -465,7 +509,23 @@ fn parse(xml: &str, theme: &[String]) -> Parsed {
                             g.vary = Some(on(&e));
                         }
                     }
-                    b"scatterStyle" if !in_ser => {
+                    b"bubbleScale" if !in_ser => {
+                        if let Some(g) = p.groups.last_mut() {
+                            g.bubble_scale = num_attr(&e, "val").unwrap_or(100.0).clamp(0.0, 300.0);
+                        }
+                    }
+                    b"sizeRepresents" if !in_ser => {
+                        if let Some(g) = p.groups.last_mut() {
+                            g.size_is_width = attr(&e, "val").as_deref() == Some("w");
+                        }
+                    }
+                    b"showNegBubbles" if !in_ser => {
+                        let v = on(&e);
+                        if let Some(g) = p.groups.last_mut() {
+                            g.show_neg = v;
+                        }
+                    }
+                    b"scatterStyle" | b"radarStyle" if !in_ser => {
                         if let Some(g) = p.groups.last_mut() {
                             g.style = attr(&e, "val").unwrap_or_default();
                         }
@@ -505,6 +565,14 @@ fn parse(xml: &str, theme: &[String]) -> Parsed {
                     b"showSerName" if in_dl => {
                         let v = on(&e);
                         if let Some(d) = dl_mut(&mut cur, &mut p) { d.ser = v }
+                    }
+                    b"showDataLabelsRange" if in_dl => {
+                        let v = on(&e);
+                        if let Some(d) = dl_mut(&mut cur, &mut p) { d.range = v }
+                    }
+                    b"showBubbleSize" if in_dl => {
+                        let v = on(&e);
+                        if let Some(d) = dl_mut(&mut cur, &mut p) { d.size = v }
                     }
                     b"showPercent" if in_dl => {
                         let v = on(&e);
@@ -621,7 +689,11 @@ fn parse(xml: &str, theme: &[String]) -> Parsed {
                     b"ptCount" => {
                         let c = attr(&e, "val").and_then(|v| v.parse().ok()).unwrap_or(0);
                         if let Some(s) = cur.as_mut() {
-                            if has(b"val") || has(b"yVal") {
+                            if has(b"dlblRangeCache") {
+                                s.lbl_range.count = c
+                            } else if has(b"bubbleSize") {
+                                s.size.count = c
+                            } else if has(b"val") || has(b"yVal") {
                                 s.val.count = c
                             } else if has(b"xVal") {
                                 s.x.count = c
@@ -639,7 +711,11 @@ fn parse(xml: &str, theme: &[String]) -> Parsed {
                         let solid = parent == b"solidFill";
                         let in_sppr = has(b"spPr");
                         let in_ln = has(b"ln");
-                        let target = if cur.is_some() {
+                        let label_fill = solid && in_sppr && !in_ln && has(b"dLbls") && !has(b"dLbl") && !has(b"errBars")
+                            && !has(b"trendline") && !has(b"marker") && !has(b"txPr") && !has(b"tx");
+                        let target = if label_fill {
+                            Target::LabelFill
+                        } else if cur.is_some() {
                             if solid && in_sppr && in_ln && has(b"errBars") && !has(b"trendline") {
                                 Target::ErrBar
                             } else if !solid || !in_sppr || has(b"tx") || has(b"dLbls") || has(b"errBars") || has(b"trendline") {
@@ -740,6 +816,8 @@ fn parse(xml: &str, theme: &[String]) -> Parsed {
                         }
                     }
                 } else if path.last().is_some_and(|x| x == b"separator") && path.iter().any(|x| x == b"dLbls") && !path.iter().any(|x| x == b"dLbl") {
+                    // A line break of the file (CR LF) is one line break (XML 1.0, 2.11)
+                    let s = s.replace("\r\n", "\n").replace('\r', "\n");
                     if let Some(d) = dl_mut(&mut cur, &mut p) {
                         d.sep = Some(s);
                     }
@@ -758,12 +836,18 @@ fn parse(xml: &str, theme: &[String]) -> Parsed {
                         in_pt = false;
                         if let Some(s) = cur.as_mut() {
                             let in_tx = path.iter().any(|x| x == b"tx");
+                            let in_range = path.iter().any(|x| x == b"dlblRangeCache");
+                            let in_size = path.iter().any(|x| x == b"bubbleSize");
                             let in_cat = path.iter().any(|x| x == b"cat");
                             let in_val = path.iter().any(|x| x == b"val" || x == b"yVal");
                             let in_x = path.iter().any(|x| x == b"xVal");
                             let t = std::mem::take(&mut text);
                             if in_tx {
                                 s.name = t;
+                            } else if in_range {
+                                s.lbl_range.pts.push((pt_idx, t));
+                            } else if in_size {
+                                s.size.pts.push((pt_idx, t));
                             } else if in_cat {
                                 s.cat.pts.push((pt_idx, t));
                             } else if in_val {
@@ -824,7 +908,7 @@ fn resolve_axes(p: &mut Parsed) {
     let mut found: Vec<(usize, usize)> = Vec::new();
     let mut ok = true;
     for g in &p.groups {
-        if matches!(g.kind, Kind::Pie | Kind::Doughnut | Kind::Scatter) {
+        if matches!(g.kind, Kind::Pie | Kind::Doughnut | Kind::Scatter | Kind::Radar | Kind::Bubble) {
             continue;
         }
         let ids: Vec<usize> = g.ax_ids.iter().filter_map(|&i| find(i, p)).collect();
@@ -978,17 +1062,13 @@ pub(super) fn read_chart(xml: &str, theme: &[String]) -> Option<Parsed> {
     if p.other_type || p.groups.is_empty() || p.series.is_empty() {
         return None;
     }
-    let lone = p.groups.iter().any(|g| matches!(g.kind, Kind::Pie | Kind::Doughnut | Kind::Scatter));
+    let lone = p.groups.iter().any(|g| matches!(g.kind, Kind::Pie | Kind::Doughnut | Kind::Scatter | Kind::Radar | Kind::Bubble));
     if lone && p.groups.len() > 1 {
         return None;
     }
     // A second value axis that the groups do not name by their axis ids is not drawn:
     // bars on it would sit on the wrong scale
     if p.groups.iter().any(|g| g.kind == Kind::Bar) && p.n_val_ax > 1 && p.pairs.len() < 2 {
-        return None;
-    }
-    // Horizontal bars with a second pair of axes are not drawn
-    if p.pairs.len() > 1 && p.groups.iter().any(|g| g.kind == Kind::Bar && g.horiz) {
         return None;
     }
     Some(p)
@@ -1100,9 +1180,26 @@ fn draw_legend(out: &mut Vec<SheetShape>, p: &Parsed, names: &[String], colors: 
     }
 }
 
+/// What a data label can show about one point
+#[derive(Clone, Copy)]
+struct LblPt<'a> {
+    ser: &'a str,
+    cat: &'a str,
+    v: f64,
+    share: Option<f64>,
+    range: Option<&'a str>,
+    /// The size of a bubble
+    size: Option<f64>,
+}
+
 /// The text of one data label, or `None` when it shows nothing
-fn dl_text(dl: &DLbls, ser: &str, cat: &str, v: f64, share: Option<f64>, code: Option<&str>) -> Option<String> {
+fn dl_text(dl: &DLbls, pt: &LblPt, code: Option<&str>) -> Option<String> {
+    let LblPt { ser, cat, v, share, range, size } = *pt;
     let mut parts: Vec<String> = Vec::new();
+    // The text of the cell range comes first
+    if let (true, Some(r)) = (dl.range, range) {
+        parts.push(r.to_string());
+    }
     if dl.ser {
         parts.push(ser.to_string());
     }
@@ -1117,8 +1214,16 @@ fn dl_text(dl: &DLbls, ser: &str, cat: &str, v: f64, share: Option<f64>, code: O
             parts.push(format!("{:.0}%", s * 100.0));
         }
     }
+    if let (true, Some(z)) = (dl.size, size) {
+        parts.push(fmt_num(z, None));
+    }
     // The separator is the one the file names, else "; "
     (!parts.is_empty()).then(|| parts.join(dl.sep.as_deref().unwrap_or("; ")))
+}
+
+/// The text of the cell range of the data labels at point `i` (`c15:dlblRangeCache`)
+fn range_text(s: &Series, i: usize) -> Option<&str> {
+    s.lbl_range.pts.iter().find(|p| p.0 == i).map(|p| p.1.as_str())
 }
 
 /// The data labels of series `i`, if it shows any
@@ -1149,7 +1254,8 @@ pub(super) fn draw_parsed(p: &Parsed, w: f32, h: f32) -> Vec<SheetShape> {
     out.push(frame);
     match p.groups[0].kind {
         Kind::Pie | Kind::Doughnut => draw_pie(p, &mut out, w, h),
-        Kind::Scatter => draw_scatter(p, &mut out, w, h),
+        Kind::Scatter | Kind::Bubble => draw_scatter(p, &mut out, w, h),
+        Kind::Radar => draw_radar(p, &mut out, w, h),
         _ => draw_cartesian(p, &mut out, w, h),
     }
     out
@@ -1322,7 +1428,9 @@ fn draw_cartesian(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
         // The categories: dates on a date axis, else texts
         let cats = ks.iter().map(|&k| &p.series[k]).find(|s| !s.cat.pts.is_empty()).map(|s| s.cat.clone()).unwrap_or_default();
         let cat_num: Vec<Option<f64>> = if cats.pts.is_empty() { Vec::new() } else { cats.num() };
-        let dates = pa.date && !has_bar && cat_num.len() == n_cat && cat_num.iter().all(|c| c.is_some());
+        // A date axis places a point at its date; a point with no date (a blank cell at the
+        // end of the range) has no place and no value
+        let dates = pa.date && !has_bar && cat_num.len() == n_cat && cat_num.iter().flatten().count() >= 2;
         let cat_code = if cax.linked || cax.fmt.is_none() { cats.fmt.clone() } else { cax.fmt.clone() };
         let cat_labels = cat_texts(&cats, cat_code.as_deref(), n_cat);
         let (c0, c1) = if dates {
@@ -1343,7 +1451,7 @@ fn draw_cartesian(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
     if np == 2 {
         let side = |a: &Axis| match a.crosses.as_deref() {
             Some("max") => true,
-            Some("at") | None => a.pos == "r",
+            Some("at") | None => a.pos == if horiz { "t" } else { "r" },
             _ => false,
         };
         right_side[0] = side(vax(0));
@@ -1379,15 +1487,20 @@ fn draw_cartesian(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
         10.0 + (0..np).filter(|&q| !right_side[q] && !vax(q).deleted).map(|q| sc[q].tick_w + 4.0).fold(0.0, f32::max)
     };
     let mut top = if p.title.is_some() { 30.0 } else { 12.0 };
+    // Horizontal bars: a value axis on the far side (the secondary one) has its labels at the top
+    let far = |q: usize| right_side[q] && !vax(q).deleted;
     let mut bottom = if horiz {
-        if vax(0).deleted { 10.0 } else { 10.0 + val_pt0 * PX_PER_PT * 1.4 }
+        if (0..np).any(|q| !right_side[q] && !vax(q).deleted) { 10.0 + val_pt0 * PX_PER_PT * 1.4 } else { 10.0 }
     } else if cat_q.is_none() {
         10.0
     } else {
         10.0 + cat_pt * PX_PER_PT * 1.4
     };
     // The labels of a value axis on the right: 6 px from the plot, then the text
-    let mut right = 14.0_f32.max((0..np).filter(|&q| right_side[q] && !vax(q).deleted).map(|q| sc[q].tick_w + 4.0 + 6.0 + 8.0).fold(0.0, f32::max));
+    let mut right = if horiz { 14.0 } else { 14.0_f32.max((0..np).filter(|&q| right_side[q] && !vax(q).deleted).map(|q| sc[q].tick_w + 4.0 + 6.0 + 8.0).fold(0.0, f32::max)) };
+    if horiz && (0..np).any(far) {
+        top += 4.0 + val_pt0 * PX_PER_PT * 1.4;
+    }
     let lg = legend_layout(&names, w);
     let (ls, lt, lr, lb) = legend_space(p, &lg);
     top += lt;
@@ -1426,7 +1539,9 @@ fn draw_cartesian(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
                 }
                 if !va.deleted {
                     let bw = text_w(txt, val_pt) + 10.0;
-                    out.push(label(txt, c - bw / 2.0, pb + 4.0, bw, val_pt * PX_PER_PT * 1.4, book::HAlign::Center, val_pt, val_ink));
+                    let lh = val_pt * PX_PER_PT * 1.4;
+                    let ly = if right_side[q] { pt_ - 4.0 - lh } else { pb + 4.0 };
+                    out.push(label(txt, c - bw / 2.0, ly, bw, lh, book::HAlign::Center, val_pt, val_ink));
                 }
             } else {
                 if va.grid {
@@ -1655,7 +1770,7 @@ fn draw_cartesian(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
         for i in 0..n_cat {
             let Some(v) = vals[k][i] else { continue };
             let share = if g.percent() { Some(bands[k][i].1 - bands[k][i].0) } else { None };
-            let Some(txt) = dl_text(dl, &ser, &sc[q].cat_labels[i], v, share, code.as_deref()) else { continue };
+            let Some(txt) = dl_text(dl, &LblPt { ser: &ser, cat: &sc[q].cat_labels[i], v, share, range: range_text(s, i), size: None }, code.as_deref()) else { continue };
             let (b0, b1) = bands[k][i];
             let lh = pt * PX_PER_PT * 1.4;
             let bw = text_w(&txt, pt) + 8.0;
@@ -1669,8 +1784,11 @@ fn draw_cartesian(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
             // clustered bar, inside for a stacked one; others sit above the point
             let pos = dl.pos.as_deref().unwrap_or(if g.kind != Kind::Bar { "t" } else if g.stacked() { "ctr" } else { "outEnd" });
             let neg = v < 0.0;
-            let end = vmap(q, if neg { b0 } else { b1 });
-            let basev = vmap(q, if neg { b1 } else { b0 });
+            // The end of the bar is the side away from the axis: a clustered bar below it
+            // is (0, value), a stacked one (value below, the stack above)
+            let (lo, hi) = (b0.min(b1), b0.max(b1));
+            let end = vmap(q, if neg { lo } else { hi });
+            let basev = vmap(q, if neg { hi } else { lo });
             let dir = if horiz { if neg { -1.0 } else { 1.0 } } else if neg { 1.0 } else { -1.0 };
             let half = if horiz { bw / 2.0 } else { lh / 2.0 };
             let along = match pos {
@@ -1683,8 +1801,9 @@ fn draw_cartesian(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
             let inside = matches!(pos, "ctr" | "inEnd" | "inBase");
             let (cx, cy) = if horiz { (along, c) } else { (c, along) };
             let fill = if g.kind == Kind::Bar { bar_color(p, k, i, p.series.iter().filter(|r| r.group == s.group).count() == 1) } else { "FFFFFF".into() };
-            let col = if inside { contrast(&fill) } else { text_color };
+            let col = if let Some(f) = &dl.fill { contrast(f) } else if inside { contrast(&fill) } else { text_color };
             let mut l = centred_label(&txt, cx, cy, pt, col);
+            l.fill = dl.fill.clone();
             l.width_px = bw;
             l.dx_px = cx - bw / 2.0;
             out.push(l);
@@ -1834,7 +1953,7 @@ fn draw_pie(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
                 let code = dl.fmt.clone().or_else(|| s.val.fmt.clone());
                 let ser = if s.name.is_empty() { format!("Series{}", k + 1) } else { s.name.clone() };
                 let cat = cats.get(i).cloned().unwrap_or_default();
-                if let Some(txt) = dl_text(dl, &ser, &cat, s.val.num().get(i).copied().flatten().unwrap_or(0.0), Some(v / total), code.as_deref()) {
+                if let Some(txt) = dl_text(dl, &LblPt { ser: &ser, cat: &cat, v: s.val.num().get(i).copied().flatten().unwrap_or(0.0), share: Some(v / total), range: range_text(s, i), size: None }, code.as_deref()) {
                     let mid = ((a0 + a1) / 2.0).to_radians();
                     let pt = 9.0;
                     let lw = text_w(&txt, pt) + 8.0;
@@ -1842,9 +1961,188 @@ fn draw_pie(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
                     let rr = if doughnut { (ro + rin) / 2.0 } else if want_out { ro + 8.0 + lw.min(60.0) / 2.0 } else { ro * 0.65 };
                     let (lx, ly) = (cx + rr * mid.sin() as f32, cy - rr * mid.cos() as f32);
                     let col = if want_out { ink(p) } else { contrast(&fill) };
-                    out.push(centred_label(&txt, lx, ly, pt, col));
+                    let mut l = centred_label(&txt, lx, ly, pt, col);
+                    l.fill = dl.fill.clone();
+                    out.push(l);
                 }
             }
+        }
+    }
+    draw_legend(out, p, &names, &colors, &lg, w, h, (pt_ + pb) / 2.0);
+}
+
+/// Radar charts: the categories are spokes from the centre, clockwise from the top, and a
+/// value is its distance from the centre (21.2.2.153 `radarChart`, 21.2.2.154 `radarStyle`)
+fn draw_radar(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
+    let text_color = ink(p);
+    let g = &p.groups[0];
+    let (va, ca) = (&p.val_ax, &p.cat_ax);
+    let n = p.series.iter().map(|s| s.val.num().len()).max().unwrap_or(0);
+    if n < 3 {
+        return;
+    }
+    let vals: Vec<Vec<Option<f64>>> = p
+        .series
+        .iter()
+        .map(|s| {
+            let mut v = s.val.num();
+            v.resize(n, None);
+            v
+        })
+        .collect();
+    let (mut lo, mut hi) = (f64::MAX, f64::MIN);
+    for v in vals.iter().flatten().flatten() {
+        lo = lo.min(*v);
+        hi = hi.max(*v);
+    }
+    if lo > hi {
+        return;
+    }
+    // The value axis starts at 0 unless a value is below it
+    let (mut d0, mut d1, step) = nice(lo.min(0.0), hi.max(0.0), 5);
+    if let Some(m) = va.min {
+        d0 = m;
+    }
+    if let Some(m) = va.max {
+        d1 = m;
+    }
+    if d1 <= d0 {
+        d1 = d0 + 1.0;
+    }
+    let first_fmt = p.series.first().and_then(|s| s.val.fmt.clone());
+    let code = if va.linked || va.fmt.is_none() { first_fmt } else { va.fmt.clone() };
+    let ticks = ticks_of(d0, d1, step);
+    let cats = p.series.iter().find(|s| !s.cat.pts.is_empty()).map(|s| s.cat.clone()).unwrap_or_default();
+    let cat_code = if ca.linked || ca.fmt.is_none() { cats.fmt.clone() } else { ca.fmt.clone() };
+    let cat_labels = cat_texts(&cats, cat_code.as_deref(), n);
+    let (cat_pt, val_pt) = (ca.pt.unwrap_or(9.0), va.pt.unwrap_or(9.0));
+    let names: Vec<String> = p.series.iter().enumerate().map(|(i, s)| if s.name.is_empty() { format!("Series{}", i + 1) } else { s.name.clone() }).collect();
+    let colors: Vec<String> = (0..p.series.len()).map(|i| series_color(p, i)).collect();
+    let lg = legend_layout(&names, w);
+    let (ls, lt, lr, lb) = legend_space(p, &lg);
+    let top = if p.title.is_some() { 30.0 } else { 12.0 } + lt;
+    let (pl, pt_, pr, pb) = (10.0 + ls, top, w - 10.0 - lr, h - 10.0 - lb);
+    draw_title(p, out, w);
+    if pr - pl < 20.0 || pb - pt_ < 20.0 {
+        return;
+    }
+    // Room for the category labels around the web
+    let lh = cat_pt * PX_PER_PT * 1.4;
+    let widest = if ca.deleted { 0.0 } else { cat_labels.iter().map(|s| text_w(s, cat_pt)).fold(0.0, f32::max).min((pr - pl) * 0.25) + 8.0 };
+    let (mx, my) = if ca.deleted { (6.0, 6.0) } else { (widest + 6.0, lh + 6.0) };
+    let (cx, cy) = ((pl + pr) / 2.0, (pt_ + pb) / 2.0);
+    let r = ((pr - pl) / 2.0 - mx).min((pb - pt_) / 2.0 - my);
+    if r < 10.0 {
+        return;
+    }
+    let dir = |i: usize| -> (f32, f32) {
+        let a = i as f32 / n as f32 * std::f32::consts::TAU;
+        (a.sin(), -a.cos())
+    };
+    let radius = |v: f64| -> f32 { (((v - d0) / (d1 - d0)) as f32).clamp(0.0, 1.0) * r };
+    let web = |rr: f32| -> Vec<(f32, f32)> {
+        let mut pts: Vec<(f32, f32)> = (0..n).map(|i| (cx + rr * dir(i).0, cy + rr * dir(i).1)).collect();
+        pts.push(pts[0]);
+        pts
+    };
+    // Grid: one polygon for each tick of the value axis, and a spoke for each category
+    if va.grid {
+        for t in ticks.iter().filter(|t| **t > d0) {
+            if let Some(sp) = path(&web(radius(*t)), Some(grid_col(va)), None, 0.5) {
+                out.push(sp);
+            }
+        }
+    }
+    if ca.line {
+        for i in 0..n {
+            out.push(seg(cx, cy, cx + r * dir(i).0, cy + r * dir(i).1, grid_col(va), 0.5));
+        }
+    }
+    // The series: a filled radar fills the polygon, the others draw its outline
+    for (k, s) in p.series.iter().enumerate() {
+        let color = colors[k].as_str();
+        let pts: Vec<(f32, f32)> = (0..n)
+            .map(|i| {
+                let rr = radius(vals[k][i].unwrap_or(0.0_f64.clamp(d0, d1)));
+                (cx + rr * dir(i).0, cy + rr * dir(i).1)
+            })
+            .collect();
+        let mut closed = pts.clone();
+        closed.push(pts[0]);
+        let lw = s.line_w_pt.unwrap_or(1.8 * 72.0 / 96.0);
+        if g.style == "filled" {
+            if let (false, Some(mut sp)) = (s.no_fill, path(&closed, None, Some(color), 0.0)) {
+                sp.alpha = s.alpha.unwrap_or(1.0);
+                out.push(sp);
+            }
+            if let (false, Some(l)) = (s.no_line, s.line_color.as_deref()) {
+                if let Some(sp) = path(&closed, Some(l), None, lw) {
+                    out.push(sp);
+                }
+            }
+        } else if !s.no_line {
+            if let Some(sp) = path(&closed, Some(color), None, lw) {
+                out.push(sp);
+            }
+        }
+        let sym = match s.symbol.as_deref() {
+            Some("none") => None,
+            Some("auto") => Some(AUTO_SYMBOLS[k % AUTO_SYMBOLS.len()]),
+            Some(o) => Some(o),
+            None if g.style == "marker" => Some(AUTO_SYMBOLS[k % AUTO_SYMBOLS.len()]),
+            None => None,
+        };
+        if let Some(sym) = sym {
+            let size = s.marker_size.unwrap_or(5.0) * PX_PER_PT;
+            let mc = s.marker_fill.clone().unwrap_or_else(|| color.to_string());
+            for (i, (x, y)) in pts.iter().enumerate() {
+                if vals[k][i].is_some() {
+                    marker(out, sym, *x, *y, size, &mc);
+                }
+            }
+        }
+    }
+    // The value axis runs up the first spoke, with its labels on the left of it
+    if !va.deleted {
+        for t in &ticks {
+            let txt = fmt_num(*t, code.as_deref());
+            let y = cy - radius(*t);
+            let bw = text_w(&txt, val_pt) + 8.0;
+            let ink_v = va.color.as_deref().unwrap_or(text_color);
+            out.push(label(&txt, cx - 4.0 - bw, y - val_pt * PX_PER_PT * 0.7, bw, val_pt * PX_PER_PT * 1.4, book::HAlign::Right, val_pt, ink_v));
+        }
+    }
+    // Category labels outside the web
+    if !ca.deleted {
+        let ink_c = ca.color.as_deref().unwrap_or(text_color);
+        for (i, t) in cat_labels.iter().enumerate().take(n) {
+            let (dx, dy) = dir(i);
+            let (px, py) = (cx + (r + 6.0) * dx, cy + (r + 6.0) * dy);
+            let bw = text_w(t, cat_pt) + 8.0;
+            let (bx, al) = if dx > 0.3 {
+                (px, book::HAlign::Left)
+            } else if dx < -0.3 {
+                (px - bw, book::HAlign::Right)
+            } else {
+                (px - bw / 2.0, book::HAlign::Center)
+            };
+            // Above the top spoke, below the bottom ones, level with the side ones
+            let by = if dy < -0.3 { py - lh } else if dy > 0.3 { py } else { py - lh / 2.0 };
+            out.push(label(t, bx, by, bw, lh, al, cat_pt, ink_c));
+        }
+    }
+    // Data labels at the points
+    for (k, s) in p.series.iter().enumerate() {
+        let Some(dl) = eff_dl(p, k) else { continue };
+        let lcode = dl.fmt.clone().or_else(|| s.val.fmt.clone()).or_else(|| code.clone());
+        for i in 0..n {
+            let Some(v) = vals[k][i] else { continue };
+            let pt = LblPt { ser: &names[k], cat: &cat_labels[i], v, share: None, range: range_text(s, i), size: None };
+            let Some(txt) = dl_text(dl, &pt, lcode.as_deref()) else { continue };
+            let rr = radius(v) + 10.0;
+            let mut l = centred_label(&txt, cx + rr * dir(i).0, cy + rr * dir(i).1, 9.0, text_color);
+            l.fill = dl.fill.clone();
+            out.push(l);
         }
     }
     draw_legend(out, p, &names, &colors, &lg, w, h, (pt_ + pb) / 2.0);
@@ -2000,8 +2298,74 @@ fn draw_scatter(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
         let x = xm(0.0_f64.clamp(x0, x1));
         out.push(seg(x, pt_, x, pb, "D9D9D9", 0.8));
     }
+    // Bubbles: the largest one is a quarter of the shorter side of the plot at a scale of
+    // 100% (not given by ECMA-376, which only names the scale; 21.2.2.21)
+    let bubble_size = |s: &Series, i: usize| -> Option<f64> {
+        if s.size.pts.is_empty() {
+            return Some(1.0);
+        }
+        s.size.num().get(i).copied().flatten()
+    };
+    let max_size = if g.kind == Kind::Bubble {
+        let mut m = 0.0_f64;
+        for (k, s) in p.series.iter().enumerate() {
+            for i in 0..data[k].len() {
+                if let Some(z) = bubble_size(s, i).filter(|z| *z > 0.0 || (g.show_neg && *z != 0.0)) {
+                    m = m.max(z.abs());
+                }
+            }
+        }
+        m
+    } else {
+        0.0
+    };
+    let d_max = 0.25 * (pr - pl).min(pb - pt_) * (g.bubble_scale / 100.0) as f32;
     for (k, s) in p.series.iter().enumerate() {
         let color = colors[k].as_str();
+        if g.kind == Kind::Bubble {
+            if max_size <= 0.0 {
+                continue;
+            }
+            for (i, (px, py)) in data[k].iter().enumerate() {
+                let (Some(x), Some(y)) = (px, py) else { continue };
+                let Some(z) = bubble_size(s, i).filter(|z| *z != 0.0 && (*z > 0.0 || g.show_neg)) else { continue };
+                let rel = z.abs() / max_size;
+                let d = d_max * (if g.size_is_width { rel } else { rel.sqrt() }) as f32;
+                let (cx, cy) = (xm(*x), ym(*y));
+                let mut sp = shape("ellipse", cx - d / 2.0, cy - d / 2.0, d, d);
+                // A negative bubble is white with the outline of the series
+                sp.fill = Some(if z < 0.0 { "FFFFFF".into() } else { color.to_string() });
+                sp.alpha = if z < 0.0 { 1.0 } else { s.alpha.unwrap_or(1.0) };
+                let ln = if z < 0.0 { Some(color.to_string()) } else if s.no_line { None } else { s.line_color.clone() };
+                if let Some(l) = ln {
+                    sp.line = Some(l);
+                    sp.line_w = s.line_w_pt.unwrap_or(0.75);
+                    sp.line_alpha = Some(1.0);
+                }
+                out.push(sp);
+                if let Some(dl) = eff_dl(p, k) {
+                    let code = dl.fmt.clone().or_else(|| y_code.clone());
+                    let xt = fmt_num(*x, x_code.as_deref());
+                    let pt = LblPt { ser: &names[k], cat: &xt, v: *y, share: None, range: range_text(s, i), size: Some(z) };
+                    if let Some(txt) = dl_text(dl, &pt, code.as_deref()) {
+                        let (lw_, lh_) = (text_w(&txt, 9.0) + 8.0, 9.0 * PX_PER_PT * 1.4);
+                        // The default position of a bubble label is to the right
+                        let (lx, ly) = match dl.pos.as_deref().unwrap_or("r") {
+                            "ctr" => (cx, cy),
+                            "l" => (cx - d / 2.0 - lw_ / 2.0, cy),
+                            "t" => (cx, cy - d / 2.0 - lh_ / 2.0),
+                            "b" => (cx, cy + d / 2.0 + lh_ / 2.0),
+                            _ => (cx + d / 2.0 + lw_ / 2.0, cy),
+                        };
+                        let col = if dl.pos.as_deref() == Some("ctr") { contrast(color) } else { text_color };
+                        let mut l = centred_label(&txt, lx, ly, 9.0, col);
+                        l.fill = dl.fill.clone();
+                        out.push(l);
+                    }
+                }
+            }
+            continue;
+        }
         let lw = s.line_w_pt.unwrap_or(1.8 * 72.0 / 96.0);
         // `c:scatterStyle` is a hint: the series' own line and marker settings win
         let line_on = !s.no_line && !matches!(g.style.as_str(), "marker" | "none") || (s.line_w_pt.is_some() && !s.no_line);
@@ -2048,10 +2412,15 @@ fn draw_scatter(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
         }
         if let Some(dl) = eff_dl(p, k) {
             let code = dl.fmt.clone().or_else(|| y_code.clone());
-            for (px, py) in &data[k] {
+            for (i, (px, py)) in data[k].iter().enumerate() {
                 let (Some(x), Some(y)) = (px, py) else { continue };
-                if let Some(txt) = dl_text(dl, &names[k], "", *y, None, code.as_deref()) {
-                    out.push(centred_label(&txt, xm(*x), ym(*y) - 10.0, 9.0, text_color));
+                // The category name of a scatter label is the X value
+                let xt = fmt_num(*x, x_code.as_deref());
+                let pt = LblPt { ser: &names[k], cat: &xt, v: *y, share: None, range: range_text(s, i), size: None };
+                if let Some(txt) = dl_text(dl, &pt, code.as_deref()) {
+                    let mut l = centred_label(&txt, xm(*x), ym(*y) - 10.0, 9.0, text_color);
+                    l.fill = dl.fill.clone();
+                    out.push(l);
                 }
             }
         }
@@ -2133,9 +2502,243 @@ mod tests {
         assert!(l.width_px >= 42.0, "{}", l.width_px);
     }
 
+    /// A radar chart with two series of four values
+    fn radar_chart(style: &str, ser_extra: &str) -> String {
+        let ser = |i: usize, vals: [f64; 4]| {
+            let v: String = vals.iter().enumerate().map(|(k, x)| format!("<c:pt idx=\"{k}\"><c:v>{x}</c:v></c:pt>")).collect();
+            format!(
+                "<c:ser><c:idx val=\"{i}\"/><c:order val=\"{i}\"/><c:tx><c:v>S{i}</c:v></c:tx>{ser_extra}\
+                 <c:cat><c:strRef><c:f>S!$A$2:$A$5</c:f><c:strCache><c:ptCount val=\"4\"/><c:pt idx=\"0\"><c:v>North</c:v></c:pt><c:pt idx=\"1\"><c:v>East</c:v></c:pt><c:pt idx=\"2\"><c:v>South</c:v></c:pt><c:pt idx=\"3\"><c:v>West</c:v></c:pt></c:strCache></c:strRef></c:cat>\
+                 <c:val><c:numRef><c:f>S!$B$2:$B$5</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val=\"4\"/>{v}</c:numCache></c:numRef></c:val></c:ser>")
+        };
+        format!(
+            "<c:chartSpace xmlns:c=\"c\" xmlns:a=\"a\"><c:chart><c:plotArea><c:radarChart><c:radarStyle val=\"{style}\"/><c:varyColors val=\"0\"/>{}{}<c:axId val=\"1\"/><c:axId val=\"2\"/></c:radarChart>\
+             <c:catAx><c:axId val=\"1\"/><c:delete val=\"0\"/></c:catAx><c:valAx><c:axId val=\"2\"/><c:delete val=\"0\"/><c:majorGridlines/></c:valAx></c:plotArea><c:legend><c:legendPos val=\"b\"/></c:legend></c:chart></c:chartSpace>",
+            ser(0, [10.0, 20.0, 30.0, 40.0]), ser(1, [40.0, 30.0, 20.0, 10.0]))
+    }
+
+    #[test]
+    fn a_radar_chart_draws_a_web_and_a_polygon_for_each_series() {
+        let ln = "<c:spPr><a:ln w=\"28575\"><a:solidFill><a:srgbClr val=\"AA0000\"/></a:solidFill></a:ln></c:spPr>";
+        let shapes = draw(&radar_chart("standard", ln), 480.0, 300.0, &[]).expect("drawn");
+        // The web (4 ticks above 0) and the two series are closed paths of 5 points
+        let polys: Vec<&SheetShape> = shapes.iter().filter(|s| s.kind == "path").collect();
+        assert_eq!(polys.len(), 4 + 2);
+        assert!(polys.iter().all(|s| s.points.len() == 5));
+        let series: Vec<&&SheetShape> = polys.iter().filter(|s| s.line.as_deref() == Some("AA0000")).collect();
+        assert_eq!(series.len(), 2);
+        // The top spoke holds the largest value of 40 (the axis ends at 40): the first series
+        // reaches only a quarter of the way up there, the second all the way
+        let (a, b) = (series[0], series[1]);
+        assert!(b.height_px > a.height_px || a.height_px > 0.0);
+        // Value labels up the first spoke and the categories around the web
+        for t in ["0", "10", "40", "North", "East", "South", "West"] {
+            assert!(shapes.iter().any(|s| s.text.as_deref() == Some(t)), "{t}");
+        }
+        let at = |t: &str| shapes.iter().find(|s| s.text.as_deref() == Some(t)).map(|s| (s.dx_px, s.dy_px)).expect(t);
+        // Clockwise from the top: North above, East to the right, South below, West to the left
+        let (n, e, so, wst) = (at("North"), at("East"), at("South"), at("West"));
+        assert!(n.1 < e.1 && e.1 < so.1 && n.1 < wst.1 && e.0 > n.0 && wst.0 < n.0);
+        // Markers only when the style or the series asks
+        assert!(!shapes.iter().any(|s| s.kind == "diamond" || s.kind == "square"));
+        let m = draw(&radar_chart("marker", ""), 480.0, 300.0, &[]).expect("drawn");
+        assert!(m.iter().filter(|s| s.kind == "diamond").count() == 4);
+    }
+
+    #[test]
+    fn a_filled_radar_chart_fills_the_polygon_with_the_fill_of_the_series() {
+        let fill = "<c:spPr><a:solidFill><a:srgbClr val=\"00AA00\"><a:alpha val=\"50000\"/></a:srgbClr></a:solidFill></c:spPr>";
+        let shapes = draw(&radar_chart("filled", fill), 480.0, 300.0, &[]).expect("drawn");
+        let filled: Vec<&SheetShape> = shapes.iter().filter(|s| s.kind == "path" && s.fill.as_deref() == Some("00AA00")).collect();
+        assert_eq!(filled.len(), 2);
+        assert!((filled[0].alpha - 0.5).abs() < 1e-3);
+    }
+
+    /// A bubble chart: x, y and the size of three bubbles
+    fn bubble_chart(sizes: [f64; 3], extra: &str, ser_extra: &str) -> String {
+        let pts = |vals: [f64; 3]| -> String { vals.iter().enumerate().map(|(i, v)| format!("<c:pt idx=\"{i}\"><c:v>{v}</c:v></c:pt>")).collect() };
+        format!(
+            "<c:chartSpace xmlns:c=\"c\" xmlns:a=\"a\"><c:chart><c:plotArea><c:bubbleChart><c:varyColors val=\"0\"/>\
+             <c:ser><c:idx val=\"0\"/><c:order val=\"0\"/><c:tx><c:v>B</c:v></c:tx><c:spPr><a:solidFill><a:srgbClr val=\"4472C4\"><a:alpha val=\"75000\"/></a:srgbClr></a:solidFill></c:spPr>{ser_extra}\
+             <c:xVal><c:numRef><c:f>S!$A$2</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val=\"3\"/>{}</c:numCache></c:numRef></c:xVal>\
+             <c:yVal><c:numRef><c:f>S!$B$2</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val=\"3\"/>{}</c:numCache></c:numRef></c:yVal>\
+             <c:bubbleSize><c:numRef><c:f>S!$C$2</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val=\"3\"/>{}</c:numCache></c:numRef></c:bubbleSize></c:ser>\
+             {extra}<c:axId val=\"1\"/><c:axId val=\"2\"/></c:bubbleChart>\
+             <c:valAx><c:axId val=\"1\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"b\"/></c:valAx>\
+             <c:valAx><c:axId val=\"2\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"l\"/><c:majorGridlines/></c:valAx></c:plotArea></c:chart></c:chartSpace>",
+            pts([1.0, 2.0, 3.0]), pts([10.0, 30.0, 20.0]), pts(sizes))
+    }
+
+    fn bubbles(shapes: &[SheetShape]) -> Vec<&SheetShape> {
+        shapes.iter().filter(|s| s.kind == "ellipse").collect()
+    }
+
+    #[test]
+    fn a_bubble_chart_draws_a_circle_at_each_point_with_the_area_of_its_size() {
+        let shapes = draw(&bubble_chart([1.0, 4.0, 9.0], "", ""), 480.0, 300.0, &[]).expect("drawn");
+        let b = bubbles(&shapes);
+        assert_eq!(b.len(), 3);
+        // The area follows the size: diameters 1 : 2 : 3, the largest a quarter of the plot's short side
+        assert!((b[1].width_px / b[0].width_px - 2.0).abs() < 0.01);
+        assert!((b[2].width_px / b[0].width_px - 3.0).abs() < 0.01);
+        assert!(b[2].width_px > 40.0 && b[2].width_px < 75.0, "{}", b[2].width_px);
+        assert_eq!(b[0].width_px, b[0].height_px);
+        // x grows to the right and y up
+        assert!(b[0].dx_px < b[1].dx_px && b[1].dx_px < b[2].dx_px);
+        assert!(b[1].dy_px < b[2].dy_px && b[2].dy_px < b[0].dy_px);
+        // The fill of the series with its opacity
+        assert_eq!(b[0].fill.as_deref(), Some("4472C4"));
+        assert!((b[0].alpha - 0.75).abs() < 1e-3);
+    }
+
+    #[test]
+    fn the_scale_and_the_meaning_of_the_size_of_bubbles_are_read() {
+        let base = draw(&bubble_chart([1.0, 4.0, 9.0], "", ""), 480.0, 300.0, &[]).expect("drawn");
+        let big = draw(&bubble_chart([1.0, 4.0, 9.0], "<c:bubbleScale val=\"50\"/>", ""), 480.0, 300.0, &[]).expect("drawn");
+        assert!((bubbles(&big)[2].width_px / bubbles(&base)[2].width_px - 0.5).abs() < 0.01);
+        // The size as the width: diameters 1 : 4 : 9
+        let w = draw(&bubble_chart([1.0, 4.0, 9.0], "<c:sizeRepresents val=\"w\"/>", ""), 480.0, 300.0, &[]).expect("drawn");
+        assert!((bubbles(&w)[2].width_px / bubbles(&w)[0].width_px - 9.0).abs() < 0.05);
+    }
+
+    #[test]
+    fn negative_bubbles_show_only_when_the_file_asks() {
+        let hidden = draw(&bubble_chart([1.0, -4.0, 9.0], "", ""), 480.0, 300.0, &[]).expect("drawn");
+        assert_eq!(bubbles(&hidden).len(), 2);
+        let shown = draw(&bubble_chart([1.0, -4.0, 9.0], "<c:showNegBubbles val=\"1\"/>", ""), 480.0, 300.0, &[]).expect("drawn");
+        let b = bubbles(&shown);
+        assert_eq!(b.len(), 3);
+        // White with the outline of the series
+        assert_eq!(b[1].fill.as_deref(), Some("FFFFFF"));
+        assert_eq!(b[1].line.as_deref(), Some("4472C4"));
+    }
+
+    #[test]
+    fn bubble_labels_show_the_size_the_x_value_and_the_cells_text() {
+        let dl = "<c:dLbls><c:showLegendKey val=\"0\"/><c:showVal val=\"0\"/><c:showCatName val=\"1\"/><c:showSerName val=\"0\"/><c:showPercent val=\"0\"/><c:showBubbleSize val=\"1\"/></c:dLbls>";
+        let shapes = draw(&bubble_chart([1.0, 4.0, 9.0], "", dl), 480.0, 300.0, &[]).expect("drawn");
+        // The category name of a bubble is its X value
+        for t in ["1; 1", "2; 4", "3; 9"] {
+            assert!(shapes.iter().any(|s| s.text.as_deref() == Some(t)), "{t}");
+        }
+    }
+
+    #[test]
+    fn the_text_of_a_cell_range_is_the_label_of_a_point() {
+        let dl = "<c:dLbls><c:showLegendKey val=\"0\"/><c:showVal val=\"0\"/><c:showCatName val=\"0\"/><c:showSerName val=\"0\"/><c:showPercent val=\"0\"/><c:showBubbleSize val=\"0\"/>\
+                  <c:extLst><c:ext uri=\"{CE6537A1-D6FC-4f65-9D91-7224C49458BB}\"><c15:showDataLabelsRange val=\"1\"/></c:ext></c:extLst></c:dLbls>";
+        let cache = "<c:extLst><c:ext uri=\"{02D57815-91ED-43cb-92C2-25804820EDAC}\"><c15:datalabelsRange><c15:f>S!$D$2:$D$4</c15:f><c15:dlblRangeCache><c:ptCount val=\"3\"/>\
+                     <c:pt idx=\"0\"><c:v>Alpha</c:v></c:pt><c:pt idx=\"1\"><c:v>Beta</c:v></c:pt><c:pt idx=\"2\"><c:v>Gamma</c:v></c:pt></c15:dlblRangeCache></c15:datalabelsRange></c:ext></c:extLst>";
+        // A column chart: the labels of the first series
+        let x = bar_chart("col", "clustered", "").replacen("<c:cat>", &format!("{dl}<c:cat>"), 1).replacen("</c:ser>", &format!("{cache}</c:ser>"), 1);
+        let shapes = draw(&x, 480.0, 300.0, &[]).expect("drawn");
+        for t in ["Alpha", "Beta", "Gamma"] {
+            assert_eq!(shapes.iter().filter(|s| s.text.as_deref() == Some(t)).count(), 1, "{t}");
+        }
+        // With the value as well, the text of the cells comes first
+        let both = x.replace("<c:showVal val=\"0\"/>", "<c:showVal val=\"1\"/>");
+        let shapes = draw(&both, 480.0, 300.0, &[]).expect("drawn");
+        assert!(shapes.iter().any(|s| s.text.as_deref() == Some("Alpha; 10")));
+        // Without the flag, the cache shows nothing
+        let off = x.replace("<c15:showDataLabelsRange val=\"1\"/>", "<c15:showDataLabelsRange val=\"0\"/>");
+        assert!(!draw(&off, 480.0, 300.0, &[]).expect("drawn").iter().any(|s| s.text.as_deref() == Some("Alpha")));
+    }
+
+    /// Horizontal bars: the first series on the first pair of axes, the second on a pair
+    /// whose value axis is at the top
+    fn bars_with_a_second_value_axis(sec_extra: &str) -> String {
+        let ser = |i: usize, c: &str, vals: [f64; 3]| {
+            let v: String = vals.iter().enumerate().map(|(k, x)| format!("<c:pt idx=\"{k}\"><c:v>{x}</c:v></c:pt>")).collect();
+            format!(
+                "<c:ser><c:idx val=\"{i}\"/><c:order val=\"{i}\"/><c:tx><c:v>S{i}</c:v></c:tx><c:spPr><a:solidFill><a:srgbClr val=\"{c}\"/></a:solidFill></c:spPr>\
+                 <c:cat><c:strRef><c:f>S!$A$2:$A$4</c:f><c:strCache><c:ptCount val=\"3\"/><c:pt idx=\"0\"><c:v>Mon</c:v></c:pt><c:pt idx=\"1\"><c:v>Tue</c:v></c:pt><c:pt idx=\"2\"><c:v>Wed</c:v></c:pt></c:strCache></c:strRef></c:cat>\
+                 <c:val><c:numRef><c:f>S!$B$2:$B$4</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val=\"3\"/>{v}</c:numCache></c:numRef></c:val></c:ser>")
+        };
+        format!(
+            "<c:chartSpace xmlns:c=\"c\" xmlns:a=\"a\"><c:chart><c:plotArea>\
+             <c:barChart><c:barDir val=\"bar\"/><c:grouping val=\"clustered\"/>{}<c:axId val=\"1\"/><c:axId val=\"2\"/></c:barChart>\
+             <c:barChart><c:barDir val=\"bar\"/><c:grouping val=\"clustered\"/>{}<c:axId val=\"3\"/><c:axId val=\"4\"/></c:barChart>\
+             <c:catAx><c:axId val=\"1\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"l\"/><c:crossAx val=\"2\"/></c:catAx>\
+             <c:valAx><c:axId val=\"2\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"b\"/><c:majorGridlines/><c:crossAx val=\"1\"/></c:valAx>\
+             <c:valAx><c:axId val=\"4\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"t\"/><c:numFmt formatCode=\"0&quot;x&quot;\" sourceLinked=\"0\"/><c:crossAx val=\"3\"/><c:crosses val=\"max\"/>{sec_extra}</c:valAx>\
+             <c:catAx><c:axId val=\"3\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"1\"/><c:axPos val=\"l\"/><c:crossAx val=\"4\"/></c:catAx>\
+             </c:plotArea></c:chart></c:chartSpace>",
+            ser(0, "4472C4", [10.0, 20.0, 30.0]), ser(1, "ED7D31", [100.0, 200.0, 300.0]))
+    }
+
+    #[test]
+    fn horizontal_bars_on_a_second_value_axis_have_their_own_scale_and_labels_at_the_top() {
+        let x = bars_with_a_second_value_axis("");
+        let p = read_chart(&x, &[]).expect("drawn");
+        assert_eq!(p.pairs.len(), 2);
+        let shapes = draw_parsed(&p, 480.0, 300.0);
+        // The longest bar of each series (30 of 0..30, 300 of 0..300) reaches the same x
+        let end = |c: &str| shapes.iter().filter(|s| s.kind == "rect" && s.fill.as_deref() == Some(c) && s.width_px > 9.0).map(|s| s.dx_px + s.width_px).fold(0.0, f32::max);
+        assert!((end("4472C4") - end("ED7D31")).abs() < 1.5, "{} {}", end("4472C4"), end("ED7D31"));
+        // The labels of the first axis are below the plot, those of the second above it
+        let at = |t: &str| shapes.iter().find(|s| s.text.as_deref() == Some(t)).map(|s| s.dy_px).unwrap_or_else(|| panic!("{t}: {:?}", shapes.iter().filter_map(|s| s.text.clone()).collect::<Vec<_>>()));
+        assert!(at("30") > 200.0, "{}", at("30"));
+        assert!(at("300x") < 30.0, "{}", at("300x"));
+        // The category labels are written once
+        assert_eq!(shapes.iter().filter(|s| s.text.as_deref() == Some("Mon")).count(), 1);
+        // A deleted second axis shows nothing at the top
+        let del = bars_with_a_second_value_axis("").replace("<c:valAx><c:axId val=\"4\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/>", "<c:valAx><c:axId val=\"4\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"1\"/>");
+        assert!(!draw(&del, 480.0, 300.0, &[]).expect("drawn").iter().any(|s| s.text.as_deref() == Some("300x")));
+    }
+
+    #[test]
+    fn the_fill_of_the_label_boxes_is_read() {
+        let dl = "<c:dLbls><c:spPr><a:solidFill><a:srgbClr val=\"F2F2F2\"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr><c:showLegendKey val=\"0\"/><c:showVal val=\"1\"/><c:showCatName val=\"0\"/><c:showSerName val=\"0\"/><c:showPercent val=\"0\"/></c:dLbls>";
+        let x = bar_chart("col", "clustered", "").replacen("<c:cat>", &format!("{dl}<c:cat>"), 1);
+        let shapes = draw(&x, 480.0, 300.0, &[]).expect("drawn");
+        // The labels of the first series (10, 20, 30) have the fill, the axis labels do not
+        let boxes: Vec<&SheetShape> = shapes.iter().filter(|s| s.text.is_some() && s.fill.as_deref() == Some("F2F2F2")).collect();
+        assert_eq!(boxes.len(), 3);
+        // The series' own fill stays that of the bars
+        assert!(shapes.iter().any(|s| s.kind == "rect" && s.fill.as_deref() == Some("4472C4") && s.text.is_none()));
+    }
+
+    #[test]
+    fn the_label_of_a_negative_bar_is_beyond_its_end_not_at_the_axis() {
+        // The second series is 5, 15, -10: the label of -10 is below the bar, the labels of
+        // the positive ones above
+        let dl = "<c:dLbls><c:dLblPos val=\"outEnd\"/><c:showLegendKey val=\"0\"/><c:showVal val=\"1\"/><c:showCatName val=\"0\"/><c:showSerName val=\"0\"/><c:showPercent val=\"0\"/></c:dLbls>";
+        let x = bar_chart("col", "clustered", "").replacen("</c:barChart>", &format!("{dl}</c:barChart>"), 1);
+        let shapes = draw(&x, 480.0, 300.0, &[]).expect("drawn");
+        let bar = |c: &str| rects(&shapes, c);
+        // The third bar of the second series hangs below the axis
+        let neg = bar("ED7D31").into_iter().max_by(|a, b| (a.1 + a.3).total_cmp(&(b.1 + b.3))).expect("a bar");
+        // (the axis has a tick labelled -10 as well: take the label above the bar)
+        let label = shapes.iter().find(|s| s.text.as_deref() == Some("-10") && s.dx_px + s.width_px / 2.0 > neg.0).expect("label of -10");
+        assert!(label.dy_px >= neg.1 + neg.3 - 1.0, "label at {} bar ends at {}", label.dy_px, neg.1 + neg.3);
+        // The label of 30 is above the top of its bar
+        let top30 = bar("4472C4").into_iter().map(|b| b.1).fold(f32::MAX, f32::min);
+        let l30 = shapes.iter().filter(|s| s.text.as_deref() == Some("30") && s.dx_px > 60.0).map(|s| s.dy_px + s.height_px).fold(f32::MAX, f32::min);
+        assert!(l30 <= top30 + 1.0, "{l30} {top30}");
+    }
+
+    #[test]
+    fn a_date_axis_with_blank_points_at_the_end_still_places_the_dates_by_value() {
+        // Dates 1, 2 and 3 days apart in a range that holds two more cells (blank)
+        let x = chart("lineChart", "standard", 3).replace("<c:ptCount val=\"3\"/>", "<c:ptCount val=\"5\"/>").replace("<c:v>43832</c:v>", "<c:v>43833</c:v>").replace("<c:v>43833</c:v></c:pt></c:numCache>", "<c:v>43834</c:v></c:pt></c:numCache>");
+        let shapes = draw(&x, 480.0, 300.0, &[]).expect("drawn");
+        let line = shapes.iter().find(|s| s.kind == "path" && s.line.as_deref() == Some("4472C4")).expect("line");
+        // Three points at the days 0, 2 and 3 of 3: the second one at two thirds, not in the middle
+        assert_eq!(line.points.len(), 3);
+        assert!((line.points[1].at.0 - 2.0 / 3.0).abs() < 0.01, "{}", line.points[1].at.0);
+    }
+
+    #[test]
+    fn a_label_separator_that_is_a_line_break_is_one_line_break() {
+        let x = pie_chart("pieChart", "<c:dLbls><c:showVal val=\"1\"/><c:showCatName val=\"1\"/><c:separator>\r\n</c:separator></c:dLbls>", &[3.0, 1.0]);
+        let shapes = draw(&x, 480.0, 300.0, &[]).expect("drawn");
+        let l = shapes.iter().filter_map(|s| s.text.as_deref()).find(|t| t.contains('3') && t.contains('\n')).expect("a two-line label");
+        assert!(!l.contains('\r'), "{l:?}");
+    }
+
     #[test]
     fn other_chart_types_are_not_drawn() {
-        for kind in ["radarChart", "bubbleChart", "stockChart", "surfaceChart", "bar3DChart", "pie3DChart"] {
+        for kind in ["stockChart", "surfaceChart", "bar3DChart", "pie3DChart"] {
             let x = chart("lineChart", "standard", 3).replace("lineChart", kind);
             assert!(draw(&x, 480.0, 300.0, &[]).is_none(), "{kind}");
         }
