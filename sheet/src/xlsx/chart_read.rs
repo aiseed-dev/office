@@ -104,6 +104,12 @@ struct Group {
     vary: Option<bool>,
     style: String,
     dl: Option<DLbls>,
+    /// The `c:axId` pair of the group (category or date axis, value axis)
+    ax_ids: Vec<u32>,
+    /// 0 for the primary axes, 1 when the group sits on the secondary value axis
+    pair: usize,
+    /// `c:smooth` of the chart group, the default of its series
+    smooth: Option<bool>,
 }
 
 impl Group {
@@ -119,6 +125,9 @@ impl Group {
             vary: None,
             style: String::new(),
             dl: None,
+            ax_ids: Vec::new(),
+            pair: 0,
+            smooth: None,
         }
     }
     fn stacked(&self) -> bool {
@@ -148,10 +157,45 @@ struct Series {
     marker_size: Option<f32>,
     marker_fill: Option<String>,
     dl: Option<DLbls>,
+    /// `c:smooth` of the series (21.2.2.194): a curve through the points
+    smooth: Option<bool>,
+    /// The shape properties say `a:noFill`: the bars or the area are not drawn
+    no_fill: bool,
+    /// Error bars (`c:errBars`, 21.2.2.58) along the value axis
+    err: Option<ErrBars>,
 }
 
-#[derive(Default)]
+/// The error bars of a series: `kind` is plus, minus or both; `val_type` percentage or
+/// fixedVal (the others need data that is not in the series)
+#[derive(Default, Clone)]
+struct ErrBars {
+    kind: String,
+    val_type: String,
+    val: f64,
+    along_x: bool,
+    no_cap: bool,
+    color: Option<String>,
+    w_pt: f32,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+enum AxKind {
+    #[default]
+    Cat,
+    Date,
+    Val,
+}
+
+#[derive(Default, Clone)]
 struct Axis {
+    kind: AxKind,
+    /// `c:axId` and `c:crossAx` (21.2.2.9, 21.2.2.36)
+    id: Option<u32>,
+    cross_ax: Option<u32>,
+    /// `c:crosses` (21.2.2.33): where this axis crosses its perpendicular axis
+    crosses: Option<String>,
+    /// `c:crossBetween` is midCat (the points sit on the tick marks)
+    mid_cat: bool,
     deleted: bool,
     fmt: Option<String>,
     linked: bool,
@@ -168,6 +212,15 @@ struct Axis {
     grid_color: Option<String>,
 }
 
+/// A category (or date) axis and the value axis that crosses it
+#[derive(Clone, Copy)]
+struct AxPair {
+    cat: usize,
+    val: usize,
+    date: bool,
+    mid_cat: bool,
+}
+
 #[derive(Default)]
 pub(super) struct Parsed {
     groups: Vec<Group>,
@@ -175,12 +228,17 @@ pub(super) struct Parsed {
     series: Vec<Series>,
     date_ax: bool,
     mid_cat: bool,
+    /// Every axis of the plot area, in the order of the file
+    axes: Vec<Axis>,
+    /// The first category (or date) axis and the first two value axes. A scatter
+    /// chart's two axes are the two value axes.
     cat_ax: Axis,
     val_ax: Axis,
-    /// The second value axis (a scatter chart's y axis, or a secondary axis)
     val_ax2: Axis,
-    scratch_ax: Axis,
     n_val_ax: usize,
+    /// The axes the chart groups sit on: the primary pair, and the secondary pair when
+    /// the groups name two pairs of axes (indexes into `axes`)
+    pairs: Vec<AxPair>,
     legend: Option<String>,
     frame_fill: Option<String>,
     frame_line: Option<String>,
@@ -202,6 +260,7 @@ pub(super) struct Parsed {
 enum Target {
     Ser { ln: bool },
     Dpt,
+    ErrBar,
     MarkerFill,
     Frame { ln: bool },
     Text,
@@ -222,13 +281,13 @@ fn is_clr_mod(n: &[u8]) -> bool {
     matches!(n, b"lumMod" | b"lumOff" | b"shade" | b"tint" | b"satMod" | b"alpha" | b"alphaMod" | b"hueMod")
 }
 
+/// The axis `ax` (1-based index into the axes of the file)
 fn axis_mut(p: &mut Parsed, ax: u8) -> &mut Axis {
-    match ax {
-        1 => &mut p.cat_ax,
-        2 => &mut p.val_ax,
-        3 => &mut p.val_ax2,
-        _ => &mut p.scratch_ax,
-    }
+    &mut p.axes[ax as usize - 1]
+}
+
+fn new_axis(kind: AxKind) -> Axis {
+    Axis { kind, line: true, ..Default::default() }
 }
 
 fn on(e: &BytesStart) -> bool {
@@ -271,6 +330,11 @@ fn apply_color(t: &Pending, p: &mut Parsed, cur: &mut Option<Series>, dpt: &mut 
                 d.1 = Some(c);
             }
         }
+        Target::ErrBar => {
+            if let Some(e) = cur.as_mut().and_then(|s| s.err.as_mut()) {
+                e.color = Some(c);
+            }
+        }
         Target::MarkerFill => {
             if let Some(s) = cur.as_mut() {
                 s.marker_fill = Some(c);
@@ -304,9 +368,6 @@ fn parse(xml: &str, theme: &[String]) -> Parsed {
     } else {
         PALETTE.iter().map(|s| s.to_string()).collect()
     };
-    p.cat_ax.line = true;
-    p.val_ax.line = true;
-    p.val_ax2.line = true;
     let mut r = Reader::from_str(xml);
     r.config_mut().trim_text(false);
     let mut path: Vec<Vec<u8>> = Vec::new();
@@ -319,7 +380,6 @@ fn parse(xml: &str, theme: &[String]) -> Parsed {
     // Which axis the current element belongs to: 0 none, 1 category, 2 first value
     // axis, 3 second value axis, 4 any other axis
     let mut ax = 0u8;
-    let mut seen_cat = false;
     let mut title_text = String::new();
     loop {
         let ev = r.read_event();
@@ -468,17 +528,49 @@ fn parse(xml: &str, theme: &[String]) -> Parsed {
                             s.marker_size = attr(&e, "val").and_then(|v| v.parse().ok());
                         }
                     }
-                    b"dateAx" => {
-                        ax = 1;
-                        p.date_ax = true;
+                    b"dateAx" | b"catAx" | b"valAx" => {
+                        let kind = match n {
+                            b"dateAx" => AxKind::Date,
+                            b"catAx" => AxKind::Cat,
+                            _ => AxKind::Val,
+                        };
+                        p.axes.push(new_axis(kind));
+                        ax = p.axes.len().min(255) as u8;
                     }
-                    b"catAx" => {
-                        ax = if seen_cat { 4 } else { 1 };
-                        seen_cat = true;
+                    b"axId" if ax != 0 => {
+                        let v = attr(&e, "val").and_then(|v| v.parse().ok());
+                        axis_mut(&mut p, ax).id = v;
                     }
-                    b"valAx" => {
-                        p.n_val_ax += 1;
-                        ax = if p.n_val_ax == 1 { 2 } else if p.n_val_ax == 2 { 3 } else { 4 };
+                    b"axId" if !in_ser => {
+                        if let (Some(g), Some(v)) = (p.groups.last_mut(), attr(&e, "val").and_then(|v| v.parse().ok())) {
+                            g.ax_ids.push(v);
+                        }
+                    }
+                    b"crossAx" if ax != 0 => {
+                        let v = attr(&e, "val").and_then(|v| v.parse().ok());
+                        axis_mut(&mut p, ax).cross_ax = v;
+                    }
+                    b"crosses" if ax != 0 => {
+                        let v = attr(&e, "val");
+                        axis_mut(&mut p, ax).crosses = v;
+                    }
+                    b"crossesAt" if ax != 0 => {
+                        // The value is in the units of the axis that is crossed; only the
+                        // side of the plot is used, and that comes from `c:axPos`
+                        let a = axis_mut(&mut p, ax);
+                        a.crosses = Some("at".into());
+                    }
+                    b"smooth" if in_ser => {
+                        let v = on(&e);
+                        if let Some(s) = cur.as_mut() {
+                            s.smooth = Some(v);
+                        }
+                    }
+                    b"smooth" if ax == 0 => {
+                        let v = on(&e);
+                        if let Some(g) = p.groups.last_mut() {
+                            g.smooth = Some(v);
+                        }
                     }
                     b"delete" if ax != 0 => {
                         let d = on(&e);
@@ -515,7 +607,10 @@ fn parse(xml: &str, theme: &[String]) -> Parsed {
                         let sz = attr(&e, "sz").and_then(|v| v.parse::<f32>().ok()).map(|v| v / 100.0);
                         axis_mut(&mut p, ax).pt = sz;
                     }
-                    b"crossBetween" if ax == 2 => p.mid_cat = attr(&e, "val").as_deref() == Some("midCat"),
+                    b"crossBetween" if ax != 0 => {
+                        let v = attr(&e, "val").as_deref() == Some("midCat");
+                        axis_mut(&mut p, ax).mid_cat = v;
+                    }
                     b"legendPos" => p.legend = Some(attr(&e, "val").unwrap_or_else(|| "r".into())),
                     b"legend" if p.legend.is_none() => p.legend = Some("r".into()),
                     b"pt" => {
@@ -545,7 +640,9 @@ fn parse(xml: &str, theme: &[String]) -> Parsed {
                         let in_sppr = has(b"spPr");
                         let in_ln = has(b"ln");
                         let target = if cur.is_some() {
-                            if !solid || !in_sppr || has(b"tx") || has(b"dLbls") || has(b"errBars") || has(b"trendline") {
+                            if solid && in_sppr && in_ln && has(b"errBars") && !has(b"trendline") {
+                                Target::ErrBar
+                            } else if !solid || !in_sppr || has(b"tx") || has(b"dLbls") || has(b"errBars") || has(b"trendline") {
                                 Target::None
                             } else if has(b"dPt") {
                                 if in_ln { Target::None } else { Target::Dpt }
@@ -576,9 +673,30 @@ fn parse(xml: &str, theme: &[String]) -> Parsed {
                             pend = Some(Pending { base, mods: Vec::new(), target });
                         }
                     }
+                    b"ln" if in_ser && parent == b"spPr" && has(b"errBars") => {
+                        if let (Some(e), Some(w)) = (cur.as_mut().and_then(|s| s.err.as_mut()), attr(&e, "w").and_then(|v| v.parse::<f32>().ok())) {
+                            e.w_pt = w / 12700.0;
+                        }
+                    }
                     b"ln" if in_ser && parent == b"spPr" && !has(b"marker") && !has(b"dPt") && !has(b"dLbls") => {
                         if let (Some(s), Some(w)) = (cur.as_mut(), attr(&e, "w").and_then(|v| v.parse::<f32>().ok())) {
                             s.line_w_pt = Some(w / 12700.0);
+                        }
+                    }
+                    b"errBars" if in_ser => {
+                        if let Some(s) = cur.as_mut() {
+                            s.err = Some(ErrBars { kind: "both".into(), val_type: String::new(), w_pt: 0.75, ..Default::default() });
+                        }
+                    }
+                    b"errBarType" | b"errValType" | b"errDir" | b"noEndCap" | b"val" if in_ser && has(b"errBars") && parent == b"errBars" => {
+                        if let Some(er) = cur.as_mut().and_then(|s| s.err.as_mut()) {
+                            match n {
+                                b"errBarType" => er.kind = attr(&e, "val").unwrap_or_default(),
+                                b"errValType" => er.val_type = attr(&e, "val").unwrap_or_default(),
+                                b"errDir" => er.along_x = attr(&e, "val").as_deref() == Some("x"),
+                                b"noEndCap" => er.no_cap = on(&e),
+                                _ => er.val = num_attr(&e, "val").unwrap_or(0.0),
+                            }
                         }
                     }
                     b"title" if !in_ser && ax == 0 => title_text.clear(),
@@ -592,9 +710,12 @@ fn parse(xml: &str, theme: &[String]) -> Parsed {
                     }
                 }
                 if n == b"noFill" && cur.is_some() && parent == b"ln" && path.iter().rev().nth(1).is_some_and(|x| x == b"spPr")
-                    && !has(b"marker") && !has(b"dPt") && !has(b"dLbls")
+                    && !has(b"marker") && !has(b"dPt") && !has(b"dLbls") && !has(b"errBars")
                 {
                     if let Some(s) = cur.as_mut() { s.no_line = true }
+                }
+                if n == b"noFill" && cur.is_some() && parent == b"spPr" && !has(b"marker") && !has(b"dPt") && !has(b"dLbls") && !has(b"errBars") {
+                    if let Some(s) = cur.as_mut() { s.no_fill = true }
                 }
                 // A self-closing element has no end event to pop the path
                 if !is_empty {
@@ -673,7 +794,74 @@ fn parse(xml: &str, theme: &[String]) -> Parsed {
             _ => {}
         }
     }
+    resolve_axes(&mut p);
     p
+}
+
+/// The value axis a group sits on is the one its second `c:axId` names, and the
+/// category axis the other one. When the groups name two such pairs, the pair whose value
+/// axis crosses at the maximum (21.2.2.33, on the right) is the secondary one; else the
+/// pair that comes second in the file. Anything else is one pair of axes.
+fn resolve_axes(p: &mut Parsed) {
+    // Charts that name no axes still have one pair
+    if !p.axes.iter().any(|a| a.kind != AxKind::Val) {
+        p.axes.push(new_axis(AxKind::Cat));
+    }
+    if !p.axes.iter().any(|a| a.kind == AxKind::Val) {
+        p.axes.push(new_axis(AxKind::Val));
+    }
+    let first = |k: AxKind, p: &Parsed| p.axes.iter().position(|a| a.kind == k || (k == AxKind::Cat && a.kind == AxKind::Date));
+    let vals: Vec<usize> = (0..p.axes.len()).filter(|&i| p.axes[i].kind == AxKind::Val).collect();
+    p.n_val_ax = vals.len();
+    p.date_ax = p.axes.iter().any(|a| a.kind == AxKind::Date);
+    let cat0 = first(AxKind::Cat, p);
+    p.cat_ax = cat0.map(|i| p.axes[i].clone()).unwrap_or_else(|| new_axis(AxKind::Cat));
+    p.val_ax = vals.first().map(|&i| p.axes[i].clone()).unwrap_or_else(|| new_axis(AxKind::Val));
+    p.val_ax2 = vals.get(1).map(|&i| p.axes[i].clone()).unwrap_or_else(|| new_axis(AxKind::Val));
+    p.mid_cat = vals.first().is_some_and(|&i| p.axes[i].mid_cat);
+    // The pair of axes of each group
+    let find = |id: u32, p: &Parsed| p.axes.iter().position(|a| a.id == Some(id));
+    let mut found: Vec<(usize, usize)> = Vec::new();
+    let mut ok = true;
+    for g in &p.groups {
+        if matches!(g.kind, Kind::Pie | Kind::Doughnut | Kind::Scatter) {
+            continue;
+        }
+        let ids: Vec<usize> = g.ax_ids.iter().filter_map(|&i| find(i, p)).collect();
+        let cat = ids.iter().copied().find(|&i| p.axes[i].kind != AxKind::Val);
+        let val = ids.iter().copied().find(|&i| p.axes[i].kind == AxKind::Val);
+        match (cat, val) {
+            (Some(c), Some(v)) => {
+                if !found.contains(&(c, v)) {
+                    found.push((c, v));
+                }
+            }
+            _ => ok = false,
+        }
+    }
+    let one = AxPair { cat: cat0.unwrap_or(0), val: vals.first().copied().unwrap_or(0), date: p.date_ax, mid_cat: p.mid_cat };
+    if !ok || found.len() != 2 || cat0.is_none() || vals.is_empty() {
+        p.pairs = vec![one];
+        return;
+    }
+    // Which pair is secondary: the one whose value axis crosses at the maximum
+    let at_max = |i: usize, p: &Parsed| p.axes[i].crosses.as_deref() == Some("max");
+    let sec = match (at_max(found[0].1, p), at_max(found[1].1, p)) {
+        (true, false) => 0,
+        _ => {
+            // The pair whose value axis comes second in the file
+            if found[0].1 < found[1].1 { 1 } else { 0 }
+        }
+    };
+    let order = [found[1 - sec], found[sec]];
+    p.pairs = order
+        .iter()
+        .map(|&(c, v)| AxPair { cat: c, val: v, date: p.axes[c].kind == AxKind::Date, mid_cat: p.axes[v].mid_cat })
+        .collect();
+    for g in p.groups.iter_mut() {
+        let ids: Vec<usize> = g.ax_ids.iter().filter_map(|&i| p.axes.iter().position(|a| a.id == Some(i))).collect();
+        g.pair = if ids.iter().any(|&i| i == order[1].1) { 1 } else { 0 };
+    }
 }
 
 fn scheme_index(n: &str) -> Option<usize> {
@@ -794,8 +982,13 @@ pub(super) fn read_chart(xml: &str, theme: &[String]) -> Option<Parsed> {
     if lone && p.groups.len() > 1 {
         return None;
     }
-    // A second value axis is not drawn: bars on it would sit on the wrong scale
-    if p.groups.iter().any(|g| g.kind == Kind::Bar) && p.n_val_ax > 1 {
+    // A second value axis that the groups do not name by their axis ids is not drawn:
+    // bars on it would sit on the wrong scale
+    if p.groups.iter().any(|g| g.kind == Kind::Bar) && p.n_val_ax > 1 && p.pairs.len() < 2 {
+        return None;
+    }
+    // Horizontal bars with a second pair of axes are not drawn
+    if p.pairs.len() > 1 && p.groups.iter().any(|g| g.kind == Kind::Bar && g.horiz) {
         return None;
     }
     Some(p)
@@ -968,32 +1161,83 @@ fn draw_title(p: &Parsed, out: &mut Vec<SheetShape>, w: f32) {
     }
 }
 
-/// Line, area and bar charts: a category axis and a value axis
+/// What one pair of axes needs to place the points of its series
+struct PairScale {
+    /// Number of categories
+    n: usize,
+    d0: f64,
+    d1: f64,
+    ticks: Vec<f64>,
+    tick_text: Vec<String>,
+    /// The widest tick label of the value axis, in px
+    tick_w: f32,
+    /// The number format of the value axis
+    code: Option<String>,
+    dates: bool,
+    c0: f64,
+    c1: f64,
+    cat_num: Vec<Option<f64>>,
+    cat_code: Option<String>,
+    cat_labels: Vec<String>,
+    /// The points sit between the tick marks (bars, or `c:crossBetween` between)
+    between: bool,
+    has_bar: bool,
+}
+
+/// A curve through `pts`: a uniform Catmull-Rom spline (21.2.2.194 names Catmull-Rom
+/// splines but gives no parameters), sampled eight times between two points. The
+/// first and last points are doubled so that the curve ends on them.
+fn smooth_run(pts: &[(f32, f32)]) -> Vec<(f32, f32)> {
+    if pts.len() < 3 {
+        return pts.to_vec();
+    }
+    let mut out = Vec::with_capacity(pts.len() * 8);
+    let at = |i: isize| pts[i.clamp(0, pts.len() as isize - 1) as usize];
+    for i in 0..pts.len() as isize - 1 {
+        let (p0, p1, p2, p3) = (at(i - 1), at(i), at(i + 1), at(i + 2));
+        for s in 0..8 {
+            let t = s as f32 / 8.0;
+            let (t2, t3) = (t * t, t * t * t);
+            let f = |a: f32, b: f32, c: f32, d: f32| {
+                0.5 * (2.0 * b + (c - a) * t + (2.0 * a - 5.0 * b + 4.0 * c - d) * t2 + (3.0 * b - a - 3.0 * c + d) * t3)
+            };
+            out.push((f(p0.0, p1.0, p2.0, p3.0), f(p0.1, p1.1, p2.1, p3.1)));
+        }
+    }
+    out.push(pts[pts.len() - 1]);
+    out
+}
+
+/// Line, area and bar charts: a category axis and a value axis, and a second pair of
+/// axes when some groups sit on the secondary value axis
 fn draw_cartesian(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
     let text_color = ink(p);
-    let val_ink = p.val_ax.color.as_deref().unwrap_or(text_color);
-    let cat_ink = p.cat_ax.color.as_deref().unwrap_or(text_color);
-    let n_cat = p.series.iter().map(|s| s.val.num().len()).max().unwrap_or(0);
-    if n_cat == 0 {
+    let np = p.pairs.len();
+    let pair_of = |k: usize| p.groups[p.series[k].group].pair;
+    let n_cats: Vec<usize> = (0..np)
+        .map(|q| (0..p.series.len()).filter(|&k| pair_of(k) == q).map(|k| p.series[k].val.num().len()).max().unwrap_or(0))
+        .collect();
+    if n_cats.iter().all(|&n| n == 0) {
         return;
     }
-    let has_bar = p.groups.iter().any(|g| g.kind == Kind::Bar);
-    let any_area = p.groups.iter().any(|g| g.kind == Kind::Area);
+    let n_cats: Vec<usize> = n_cats.into_iter().map(|n| n.max(1)).collect();
     let horiz = p.groups.iter().any(|g| g.kind == Kind::Bar && g.horiz);
     // ── values by series, stacked as the grouping asks ────────────────
     let vals: Vec<Vec<Option<f64>>> = p
         .series
         .iter()
-        .map(|s| {
+        .enumerate()
+        .map(|(k, s)| {
             let mut v = s.val.num();
-            v.resize(n_cat, None);
+            v.resize(n_cats[pair_of(k)], None);
             v
         })
         .collect();
     // (lower, upper) of each series at each category
-    let mut bands: Vec<Vec<(f64, f64)>> = vec![vec![(0.0, 0.0); n_cat]; vals.len()];
+    let mut bands: Vec<Vec<(f64, f64)>> = (0..vals.len()).map(|k| vec![(0.0, 0.0); n_cats[pair_of(k)]]).collect();
     for (gi, g) in p.groups.iter().enumerate() {
         let ks: Vec<usize> = (0..vals.len()).filter(|&k| p.series[k].group == gi).collect();
+        let n_cat = ks.first().map(|&k| n_cats[pair_of(k)]).unwrap_or(0);
         if g.stacked() {
             for i in 0..n_cat {
                 let total: f64 = ks.iter().map(|&k| vals[k][i].unwrap_or(0.0).abs()).sum();
@@ -1025,86 +1269,125 @@ fn draw_cartesian(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
             }
         }
     }
-    let percent = p.groups.iter().any(|g| g.percent());
-    let (mut lo, mut hi) = (f64::MAX, f64::MIN);
-    for (k, b) in bands.iter().enumerate() {
-        let stacked = p.groups[p.series[k].group].stacked();
-        for (i, x) in b.iter().enumerate() {
-            if vals[k][i].is_some() || stacked {
-                lo = lo.min(x.1).min(x.0);
-                hi = hi.max(x.1).max(x.0);
+    // ── one scale for each pair of axes ──────────────────────────────
+    let mut sc: Vec<PairScale> = Vec::new();
+    for q in 0..np {
+        let n_cat = n_cats[q];
+        let pa = p.pairs[q];
+        let (cax, vax) = (&p.axes[pa.cat], &p.axes[pa.val]);
+        let ks: Vec<usize> = (0..p.series.len()).filter(|&k| pair_of(k) == q).collect();
+        let has_bar = ks.iter().any(|&k| p.groups[p.series[k].group].kind == Kind::Bar);
+        let any_area = ks.iter().any(|&k| p.groups[p.series[k].group].kind == Kind::Area);
+        let percent = p.groups.iter().any(|g| g.pair == q && g.percent());
+        let (mut lo, mut hi) = (f64::MAX, f64::MIN);
+        for &k in &ks {
+            let stacked = p.groups[p.series[k].group].stacked();
+            for (i, x) in bands[k].iter().enumerate() {
+                if vals[k][i].is_some() || stacked {
+                    lo = lo.min(x.1).min(x.0);
+                    hi = hi.max(x.1).max(x.0);
+                }
             }
         }
-    }
-    if lo > hi {
-        lo = 0.0;
-        hi = 1.0;
-    }
-    // The axis starts at 0 unless a value is below it
-    let lo = if any_area || has_bar || lo > 0.0 { lo.min(0.0) } else { lo };
-    let hi = if any_area || has_bar { hi.max(0.0) } else { hi };
-    let (mut d0, mut d1, step) = if percent {
-        (0.0, 1.0, 0.2)
-    } else {
-        nice(lo, hi, 5)
-    };
-    if let Some(m) = p.val_ax.min {
-        d0 = m;
-    }
-    if let Some(m) = p.val_ax.max {
-        d1 = m;
-    }
-    if d1 <= d0 {
-        d1 = d0 + 1.0;
-    }
-    // ── labels and the room they take ─────────────────────────────────
-    let val_code = if percent {
-        // A percent stacked chart counts in percent whatever the cells hold
-        p.val_ax.fmt.clone().filter(|c| c.contains('%')).or_else(|| Some("0%".into()))
-    } else if p.val_ax.linked || p.val_ax.fmt.is_none() {
-        p.series.first().and_then(|s| s.val.fmt.clone())
-    } else {
-        p.val_ax.fmt.clone()
-    };
-    let ticks = ticks_of(d0, d1, step);
-    let val_pt = p.val_ax.pt.unwrap_or(9.0);
-    let cat_pt = p.cat_ax.pt.unwrap_or(9.0);
-    let tick_text: Vec<String> = ticks.iter().map(|v| fmt_num(*v, val_code.as_deref())).collect();
-    // The categories: dates on a date axis, else texts
-    let cats = p.series.iter().find(|s| !s.cat.pts.is_empty()).map(|s| s.cat.clone()).unwrap_or_default();
-    let cat_num: Vec<Option<f64>> = if cats.pts.is_empty() { Vec::new() } else { cats.num() };
-    let dates = p.date_ax && !has_bar && cat_num.len() == n_cat && cat_num.iter().all(|c| c.is_some());
-    let cat_code = if p.cat_ax.linked || p.cat_ax.fmt.is_none() { cats.fmt.clone() } else { p.cat_ax.fmt.clone() };
-    let cat_labels = cat_texts(&cats, cat_code.as_deref(), n_cat);
-
-    let left = if horiz {
-        if p.cat_ax.deleted { 10.0 } else {
-            10.0 + (cat_labels.iter().map(|s| text_w(s, cat_pt)).fold(0.0, f32::max) + 4.0).min(w * 0.3)
+        if lo > hi {
+            lo = 0.0;
+            hi = 1.0;
         }
-    } else if p.val_ax.deleted {
-        10.0
-    } else {
-        10.0 + tick_text.iter().map(|s| text_w(s, val_pt)).fold(0.0, f32::max) + 4.0
-    };
-    let mut top = if p.title.is_some() { 30.0 } else { 12.0 };
-    let mut bottom = if horiz {
-        if p.val_ax.deleted { 10.0 } else { 10.0 + val_pt * PX_PER_PT * 1.4 }
-    } else if p.cat_ax.deleted {
-        10.0
-    } else {
-        10.0 + cat_pt * PX_PER_PT * 1.4
-    };
-    let mut right = 14.0;
-    // A single bar series with varied colours lists the categories in the legend
+        // The axis starts at 0 unless a value is below it
+        let lo = if any_area || has_bar || lo > 0.0 { lo.min(0.0) } else { lo };
+        let hi = if any_area || has_bar { hi.max(0.0) } else { hi };
+        let (mut d0, mut d1, step) = if percent { (0.0, 1.0, 0.2) } else { nice(lo, hi, 5) };
+        if let Some(m) = vax.min {
+            d0 = m;
+        }
+        if let Some(m) = vax.max {
+            d1 = m;
+        }
+        if d1 <= d0 {
+            d1 = d0 + 1.0;
+        }
+        let first_fmt = ks.first().and_then(|&k| p.series[k].val.fmt.clone());
+        let code = if percent {
+            // A percent stacked chart counts in percent whatever the cells hold
+            vax.fmt.clone().filter(|c| c.contains('%')).or_else(|| Some("0%".into()))
+        } else if vax.linked || vax.fmt.is_none() {
+            first_fmt
+        } else {
+            vax.fmt.clone()
+        };
+        let ticks = ticks_of(d0, d1, step);
+        let val_pt = vax.pt.unwrap_or(9.0);
+        let tick_text: Vec<String> = ticks.iter().map(|v| fmt_num(*v, code.as_deref())).collect();
+        let tick_w = tick_text.iter().map(|s| text_w(s, val_pt)).fold(0.0, f32::max);
+        // The categories: dates on a date axis, else texts
+        let cats = ks.iter().map(|&k| &p.series[k]).find(|s| !s.cat.pts.is_empty()).map(|s| s.cat.clone()).unwrap_or_default();
+        let cat_num: Vec<Option<f64>> = if cats.pts.is_empty() { Vec::new() } else { cats.num() };
+        let dates = pa.date && !has_bar && cat_num.len() == n_cat && cat_num.iter().all(|c| c.is_some());
+        let cat_code = if cax.linked || cax.fmt.is_none() { cats.fmt.clone() } else { cax.fmt.clone() };
+        let cat_labels = cat_texts(&cats, cat_code.as_deref(), n_cat);
+        let (c0, c1) = if dates {
+            let v: Vec<f64> = cat_num.iter().flatten().copied().collect();
+            (v.iter().cloned().fold(f64::MAX, f64::min), v.iter().cloned().fold(f64::MIN, f64::max))
+        } else {
+            (0.0, 0.0)
+        };
+        let between = !dates && (has_bar || (!pa.mid_cat && !any_area));
+        sc.push(PairScale { n: n_cat, d0, d1, ticks, tick_text, tick_w, code, dates, c0, c1, cat_num, cat_code, cat_labels, between, has_bar });
+    }
+    let cax = |q: usize| &p.axes[p.pairs[q].cat];
+    let vax = |q: usize| &p.axes[p.pairs[q].val];
+    // The value axis of a second pair is on the right (it crosses at the maximum,
+    // 21.2.2.33; `c:crossesAt` and no `c:crosses` leave it to `c:axPos`, 21.2.2.10).
+    // Two value axes on the same side would overlap, so the second one goes across.
+    let mut right_side = vec![false; np];
+    if np == 2 {
+        let side = |a: &Axis| match a.crosses.as_deref() {
+            Some("max") => true,
+            Some("at") | None => a.pos == "r",
+            _ => false,
+        };
+        right_side[0] = side(vax(0));
+        right_side[1] = side(vax(1));
+        if right_side[0] == right_side[1] {
+            right_side[1] = !right_side[0];
+        }
+    }
+    // The category axis that is shown: the first one that is not deleted (the secondary
+    // category axis is deleted in the files of Excel)
+    let cat_q = (0..np).find(|&q| !cax(q).deleted);
+    let cat_pt = cat_q.map(|q| cax(q).pt.unwrap_or(9.0)).unwrap_or(9.0);
+    let cat_ink = cat_q.and_then(|q| cax(q).color.as_deref()).unwrap_or(text_color);
+    // by_point: legend of the categories
     let by_point = single_series_by_point(p);
+    let n_cat0 = sc[0].n;
     let (names, colors): (Vec<String>, Vec<String>) = if by_point {
-        (cat_labels.clone(), (0..n_cat).map(|i| point_color(p, 0, i)).collect())
+        (sc[0].cat_labels.clone(), (0..n_cat0).map(|i| point_color(p, 0, i)).collect())
     } else {
         (
             p.series.iter().enumerate().map(|(i, s)| if s.name.is_empty() { format!("Series{}", i + 1) } else { s.name.clone() }).collect(),
             (0..p.series.len()).map(|i| series_color(p, i)).collect(),
         )
     };
+    // ── the room the labels take ─────────────────────────────────────
+    let val_pt0 = vax(0).pt.unwrap_or(9.0);
+    let left = if horiz {
+        if cax(0).deleted { 10.0 } else {
+            let cp = cax(0).pt.unwrap_or(9.0);
+            10.0 + (sc[0].cat_labels.iter().map(|s| text_w(s, cp)).fold(0.0, f32::max) + 4.0).min(w * 0.3)
+        }
+    } else {
+        10.0 + (0..np).filter(|&q| !right_side[q] && !vax(q).deleted).map(|q| sc[q].tick_w + 4.0).fold(0.0, f32::max)
+    };
+    let mut top = if p.title.is_some() { 30.0 } else { 12.0 };
+    let mut bottom = if horiz {
+        if vax(0).deleted { 10.0 } else { 10.0 + val_pt0 * PX_PER_PT * 1.4 }
+    } else if cat_q.is_none() {
+        10.0
+    } else {
+        10.0 + cat_pt * PX_PER_PT * 1.4
+    };
+    // The labels of a value axis on the right: 6 px from the plot, then the text
+    let mut right = 14.0_f32.max((0..np).filter(|&q| right_side[q] && !vax(q).deleted).map(|q| sc[q].tick_w + 4.0 + 6.0 + 8.0).fold(0.0, f32::max));
     let lg = legend_layout(&names, w);
     let (ls, lt, lr, lb) = legend_space(p, &lg);
     top += lt;
@@ -1117,64 +1400,68 @@ fn draw_cartesian(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
     }
     // The value axis maps to y (columns, lines) or x (bars); a category slot
     // `u..u+1` maps to x or y the other way round
-    let vmap = |v: f64| -> f32 {
-        let t = ((v - d0) / (d1 - d0)) as f32;
+    let vmap = |q: usize, v: f64| -> f32 {
+        let t = ((v - sc[q].d0) / (sc[q].d1 - sc[q].d0)) as f32;
         if horiz { pl + t * (pr - pl) } else { pb - t * (pb - pt_) }
     };
-    let rev = p.cat_ax.reversed;
-    let cmap = |u: f32| -> f32 {
-        let t = u / n_cat as f32;
-        let t = if rev { 1.0 - t } else { t };
+    let cmap = |q: usize, u: f32| -> f32 {
+        let t = u / sc[q].n as f32;
+        let t = if cax(q).reversed { 1.0 - t } else { t };
         if horiz { pb - t * (pb - pt_) } else { pl + t * (pr - pl) }
     };
-    let base = 0.0_f64.clamp(d0, d1);
+    let base = |q: usize| 0.0_f64.clamp(sc[q].d0, sc[q].d1);
 
     // ── title ────────────────────────────────────────────────────────
     draw_title(p, out, w);
-    // ── grid, value axis ─────────────────────────────────────────────
-    for (v, txt) in ticks.iter().zip(&tick_text) {
-        let c = vmap(*v);
-        if horiz {
-            if p.val_ax.grid {
-                out.push(seg(c, pt_, c, pb, grid_col(&p.val_ax), 0.5));
-            }
-            if !p.val_ax.deleted {
-                let bw = text_w(txt, val_pt) + 10.0;
-                out.push(label(txt, c - bw / 2.0, pb + 4.0, bw, val_pt * PX_PER_PT * 1.4, book::HAlign::Center, val_pt, val_ink));
-            }
-        } else {
-            if p.val_ax.grid {
-                out.push(seg(pl, c, pr, c, grid_col(&p.val_ax), 0.5));
-            }
-            if !p.val_ax.deleted {
-                out.push(label(txt, 0.0, c - val_pt * PX_PER_PT * 0.7, pl - 6.0, val_pt * PX_PER_PT * 1.4, book::HAlign::Right, val_pt, val_ink));
+    // ── grid, value axes ─────────────────────────────────────────────
+    for q in 0..np {
+        let (va, s) = (vax(q), &sc[q]);
+        let val_pt = va.pt.unwrap_or(9.0);
+        let val_ink = va.color.as_deref().unwrap_or(text_color);
+        for (v, txt) in s.ticks.iter().zip(&s.tick_text) {
+            let c = vmap(q, *v);
+            if horiz {
+                if va.grid {
+                    out.push(seg(c, pt_, c, pb, grid_col(va), 0.5));
+                }
+                if !va.deleted {
+                    let bw = text_w(txt, val_pt) + 10.0;
+                    out.push(label(txt, c - bw / 2.0, pb + 4.0, bw, val_pt * PX_PER_PT * 1.4, book::HAlign::Center, val_pt, val_ink));
+                }
+            } else {
+                if va.grid {
+                    out.push(seg(pl, c, pr, c, grid_col(va), 0.5));
+                }
+                if !va.deleted {
+                    let lh = val_pt * PX_PER_PT * 1.4;
+                    if right_side[q] {
+                        out.push(label(txt, pr + 6.0, c - val_pt * PX_PER_PT * 0.7, s.tick_w + 4.0, lh, book::HAlign::Left, val_pt, val_ink));
+                    } else {
+                        out.push(label(txt, 0.0, c - val_pt * PX_PER_PT * 0.7, pl - 6.0, lh, book::HAlign::Right, val_pt, val_ink));
+                    }
+                }
             }
         }
     }
-    if !p.cat_ax.deleted && p.cat_ax.line {
+    if let Some(q) = cat_q.filter(|&q| cax(q).line) {
         if horiz {
-            let x = vmap(base);
+            let x = vmap(q, base(q));
             out.push(seg(x, pt_, x, pb, "D9D9D9", 0.8));
         } else {
-            let y = if has_bar { vmap(base) } else { pb };
+            let y = if sc[q].has_bar { vmap(q, base(q)) } else { pb };
             out.push(seg(pl, y, pr, y, "D9D9D9", 0.8));
         }
     }
     // ── category positions ───────────────────────────────────────────
-    let (c0, c1) = if dates {
-        let v: Vec<f64> = cat_num.iter().flatten().copied().collect();
-        (v.iter().cloned().fold(f64::MAX, f64::min), v.iter().cloned().fold(f64::MIN, f64::max))
-    } else {
-        (0.0, 0.0)
-    };
-    let between = !dates && (has_bar || (!p.mid_cat && !any_area));
-    let x_of = |i: usize| -> f32 {
-        if dates {
-            let v = cat_num[i].unwrap_or(c0);
-            let t = if c1 > c0 { ((v - c0) / (c1 - c0)) as f32 } else { 0.5 };
+    let x_of = |q: usize, i: usize| -> f32 {
+        let s = &sc[q];
+        let (n_cat, rev) = (s.n, cax(q).reversed);
+        if s.dates {
+            let v = s.cat_num[i].unwrap_or(s.c0);
+            let t = if s.c1 > s.c0 { ((v - s.c0) / (s.c1 - s.c0)) as f32 } else { 0.5 };
             pl + t * (pr - pl)
-        } else if between {
-            cmap(i as f32 + 0.5)
+        } else if s.between {
+            cmap(q, i as f32 + 0.5)
         } else if n_cat > 1 {
             let j = if rev { n_cat - 1 - i } else { i };
             pl + j as f32 / (n_cat - 1) as f32 * (pr - pl)
@@ -1183,27 +1470,29 @@ fn draw_cartesian(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
         }
     };
     // ── category axis labels ─────────────────────────────────────────
-    if !p.cat_ax.deleted {
+    if let Some(q) = cat_q {
+        let s = &sc[q];
+        let n_cat = s.n;
         let lh = cat_pt * PX_PER_PT * 1.4;
         if horiz {
             let room = (pb - pt_) / n_cat as f32;
             let every = ((lh / room).ceil() as usize).max(1);
-            for (i, t) in cat_labels.iter().enumerate().step_by(every) {
-                let y = cmap(i as f32 + 0.5);
+            for (i, t) in s.cat_labels.iter().enumerate().step_by(every) {
+                let y = cmap(q, i as f32 + 0.5);
                 out.push(label(t, 0.0, y - lh / 2.0, pl - 6.0, lh, book::HAlign::Right, cat_pt, cat_ink));
             }
-        } else if dates {
+        } else if s.dates {
             // Whole days: a step of 1, 7, 14, 30, 61, 91, 182 or 365 days (times 2 or 5)
             // that leaves about six labels
             let ly = pb + 4.0;
-            let span = c1 - c0;
+            let span = s.c1 - s.c0;
             let want = span / 6.0;
             let unit = [1.0, 7.0, 14.0, 30.0, 61.0, 91.0, 182.0, 365.0, 730.0, 1826.0, 3652.0]
                 .iter().copied().find(|u| *u >= want).unwrap_or(3652.0);
-            let mut v = c0;
-            while v <= c1 + 1e-9 {
-                let x = pl + ((v - c0) / (c1 - c0).max(1.0)) as f32 * (pr - pl);
-                let txt = fmt_num(v, cat_code.as_deref());
+            let mut v = s.c0;
+            while v <= s.c1 + 1e-9 {
+                let x = pl + ((v - s.c0) / (s.c1 - s.c0).max(1.0)) as f32 * (pr - pl);
+                let txt = fmt_num(v, s.cat_code.as_deref());
                 let bw = text_w(&txt, cat_pt) + 10.0;
                 let (bx, al) = if x - bw / 2.0 < 0.0 { (0.0, book::HAlign::Left) }
                     else if x + bw / 2.0 > w { (w - bw, book::HAlign::Right) }
@@ -1213,11 +1502,11 @@ fn draw_cartesian(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
             }
         } else {
             let ly = pb + 4.0;
-            let widest = cat_labels.iter().map(|s| text_w(s, cat_pt)).fold(0.0, f32::max) + 8.0;
+            let widest = s.cat_labels.iter().map(|s| text_w(s, cat_pt)).fold(0.0, f32::max) + 8.0;
             let room = (pr - pl) / n_cat as f32;
             let every = ((widest / room).ceil() as usize).max(1);
-            for (i, t) in cat_labels.iter().enumerate().step_by(every) {
-                let x = x_of(i);
+            for (i, t) in s.cat_labels.iter().enumerate().step_by(every) {
+                let x = x_of(q, i);
                 out.push(label(t, x - widest / 2.0, ly, widest, lh, book::HAlign::Center, cat_pt, cat_ink));
             }
         }
@@ -1229,21 +1518,24 @@ fn draw_cartesian(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
             if g.kind != pass {
                 continue;
             }
+            let q = g.pair;
+            let n_cat = sc[q].n;
+            let (d0, d1) = (sc[q].d0, sc[q].d1);
             let color = series_color(p, k);
             let lw = s.line_w_pt.map(|w| w * 96.0 / 72.0).unwrap_or(1.8);
             // `line_w` of a shape is in pt
             let lw = lw * 72.0 / 96.0;
             match pass {
                 Kind::Area => {
-                    let upper: Vec<(f32, f32)> = (0..n_cat).map(|i| (x_of(i), vmap(bands[k][i].1))).collect();
+                    let upper: Vec<(f32, f32)> = (0..n_cat).map(|i| (x_of(q, i), vmap(q, bands[k][i].1))).collect();
                     let mut poly = upper.clone();
                     if g.stacked() {
-                        poly.extend((0..n_cat).rev().map(|i| (x_of(i), vmap(bands[k][i].0))));
+                        poly.extend((0..n_cat).rev().map(|i| (x_of(q, i), vmap(q, bands[k][i].0))));
                     } else {
-                        poly.push((x_of(n_cat - 1), vmap(0.0_f64.max(d0))));
-                        poly.push((x_of(0), vmap(0.0_f64.max(d0))));
+                        poly.push((x_of(q, n_cat - 1), vmap(q, 0.0_f64.max(d0))));
+                        poly.push((x_of(q, 0), vmap(q, 0.0_f64.max(d0))));
                     }
-                    if let Some(sp) = path(&poly, None, Some(&color), 0.0) {
+                    if let (false, Some(sp)) = (s.no_fill, path(&poly, None, Some(&color), 0.0)) {
                         out.push(sp);
                     }
                     if !s.no_line && s.line_w_pt.is_some() {
@@ -1253,7 +1545,7 @@ fn draw_cartesian(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
                     }
                 }
                 Kind::Bar => {
-                    let ks: Vec<usize> = (0..p.series.len()).filter(|&q| p.series[q].group == s.group).collect();
+                    let ks: Vec<usize> = (0..p.series.len()).filter(|&r| p.series[r].group == s.group).collect();
                     for i in 0..n_cat {
                         if vals[k][i].is_none() {
                             continue;
@@ -1261,11 +1553,11 @@ fn draw_cartesian(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
                         let (b0, b1) = bands[k][i];
                         let (v0, v1) = (b0.clamp(d0, d1), b1.clamp(d0, d1));
                         let (u0, u1) = bar_span(p, k, i);
-                        let (a0, a1) = (cmap(u0), cmap(u1));
+                        let (a0, a1) = (cmap(q, u0), cmap(q, u1));
                         let (c_lo, c_hi) = (a0.min(a1).round(), a0.max(a1).round().max(a0.min(a1).round() + 1.0));
                         // Whole pixels: a box whose top and height are rounded separately by the drawing
                         // would otherwise end a pixel off
-                        let (e0, e1) = (vmap(v0).round(), vmap(v1).round());
+                        let (e0, e1) = (vmap(q, v0).round(), vmap(q, v1).round());
                         let (e_lo, e_hi) = (e0.min(e1), e0.max(e1));
                         let (x, y, bw_px, bh_px) = if horiz {
                             (e_lo, c_lo, e_hi - e_lo, c_hi - c_lo)
@@ -1273,35 +1565,79 @@ fn draw_cartesian(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
                             (c_lo, e_lo, c_hi - c_lo, e_hi - e_lo)
                         };
                         let mut r = shape("rect", x, y, bw_px.max(0.5), bh_px.max(0.5));
-                        r.fill = Some(bar_color(p, k, i, ks.len() == 1));
+                        // A bar with `a:noFill` is only its outline, if it has one (a data point with its own
+                        // colour is still filled)
+                        r.fill = if s.no_fill && !s.dpts.iter().any(|d| d.0 == i) { None } else { Some(bar_color(p, k, i, ks.len() == 1)) };
                         if let Some(l) = &s.line_color {
                             if !s.no_line && s.line_w_pt.is_some() {
                                 r.line = Some(l.clone());
                                 r.line_w = s.line_w_pt.unwrap_or(0.75);
                             }
                         }
-                        out.push(r);
+                        if r.fill.is_some() || r.line.is_some() {
+                            out.push(r);
+                        }
                     }
                 }
                 _ => {
                     if horiz {
                         continue;
                     }
+                    let smooth = s.smooth.or(g.smooth).unwrap_or(false);
+                    let emit = |run: &[(f32, f32)], out: &mut Vec<SheetShape>| {
+                        // A line with `a:ln` `a:noFill` is not drawn (its markers may be)
+                        if s.no_line {
+                            return;
+                        }
+                        let pts = if smooth { smooth_run(run) } else { run.to_vec() };
+                        if let Some(sp) = path(&pts, Some(&color), None, lw) {
+                            out.push(sp);
+                        }
+                    };
                     // A gap in the values breaks the line (`c:dispBlanksAs` gap, the default)
                     let mut run: Vec<(f32, f32)> = Vec::new();
                     for i in 0..n_cat {
                         match vals[k][i] {
-                            Some(_) => run.push((x_of(i), vmap(bands[k][i].1))),
+                            Some(_) => run.push((x_of(q, i), vmap(q, bands[k][i].1))),
                             None => {
-                                if let Some(sp) = path(&run, Some(&color), None, lw) {
-                                    out.push(sp);
-                                }
+                                emit(&run, out);
                                 run.clear();
                             }
                         }
                     }
-                    if let Some(sp) = path(&run, Some(&color), None, lw) {
-                        out.push(sp);
+                    emit(&run, out);
+                    // Markers that the series names (a series without `c:marker` has none here)
+                    if let Some(sym) = s.symbol.as_deref().filter(|y| *y != "none") {
+                        let sym = if sym == "auto" { AUTO_SYMBOLS[k % AUTO_SYMBOLS.len()] } else { sym };
+                        let size = s.marker_size.unwrap_or(5.0) * PX_PER_PT;
+                        let mc = s.marker_fill.clone().unwrap_or_else(|| color.clone());
+                        for i in 0..n_cat {
+                            if vals[k][i].is_some() {
+                                marker(out, sym, x_of(q, i), vmap(q, bands[k][i].1), size, &mc);
+                            }
+                        }
+                    }
+                }
+            }
+            // Error bars along the value axis: the part of the value they run over is
+            // a share of the value itself (percentage) or a fixed amount
+            if let (Some(er), false) = (&s.err, horiz) {
+                if matches!(er.val_type.as_str(), "percentage" | "fixedVal") && !er.along_x && matches!(pass, Kind::Bar | Kind::Line) {
+                    let ec = er.color.clone().unwrap_or_else(|| "595959".into());
+                    for i in 0..n_cat {
+                        let Some(v) = vals[k][i] else { continue };
+                        let amt = if er.val_type == "percentage" { v * er.val / 100.0 } else { er.val };
+                        let cx = if g.kind == Kind::Bar { let (u0, u1) = bar_span(p, k, i); cmap(q, (u0 + u1) / 2.0) } else { x_of(q, i) };
+                        let mut ends: Vec<f64> = Vec::new();
+                        if er.kind != "minus" { ends.push(v + amt.abs() * if er.val_type == "percentage" { v.signum() } else { 1.0 }) }
+                        if er.kind != "plus" { ends.push(v - amt.abs() * if er.val_type == "percentage" { v.signum() } else { 1.0 }) }
+                        for e in ends {
+                            let (y0, y1) = (vmap(q, v), vmap(q, e));
+                            out.push(seg(cx, y0, cx, y1, &ec, er.w_pt.max(0.5)));
+                            if !er.no_cap {
+                                out.push(seg(cx - 3.0, y1, cx + 3.0, y1, &ec, er.w_pt.max(0.5)));
+                            }
+                        }
                     }
                 }
             }
@@ -1311,28 +1647,30 @@ fn draw_cartesian(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
     for (k, s) in p.series.iter().enumerate() {
         let Some(dl) = eff_dl(p, k) else { continue };
         let g = &p.groups[s.group];
-        let code = dl.fmt.clone().or_else(|| s.val.fmt.clone()).or_else(|| val_code.clone());
+        let q = g.pair;
+        let n_cat = sc[q].n;
+        let code = dl.fmt.clone().or_else(|| s.val.fmt.clone()).or_else(|| sc[q].code.clone());
         let ser = if s.name.is_empty() { format!("Series{}", k + 1) } else { s.name.clone() };
         let pt = 9.0;
         for i in 0..n_cat {
             let Some(v) = vals[k][i] else { continue };
             let share = if g.percent() { Some(bands[k][i].1 - bands[k][i].0) } else { None };
-            let Some(txt) = dl_text(dl, &ser, &cat_labels[i], v, share, code.as_deref()) else { continue };
+            let Some(txt) = dl_text(dl, &ser, &sc[q].cat_labels[i], v, share, code.as_deref()) else { continue };
             let (b0, b1) = bands[k][i];
             let lh = pt * PX_PER_PT * 1.4;
             let bw = text_w(&txt, pt) + 8.0;
             let c = if g.kind == Kind::Bar {
                 let (u0, u1) = bar_span(p, k, i);
-                cmap((u0 + u1) / 2.0)
+                cmap(q, (u0 + u1) / 2.0)
             } else {
-                x_of(i)
+                x_of(q, i)
             };
             // The centre of the label in value direction. Bars: outside the end for a
             // clustered bar, inside for a stacked one; others sit above the point
             let pos = dl.pos.as_deref().unwrap_or(if g.kind != Kind::Bar { "t" } else if g.stacked() { "ctr" } else { "outEnd" });
             let neg = v < 0.0;
-            let end = vmap(if neg { b0 } else { b1 });
-            let basev = vmap(if neg { b1 } else { b0 });
+            let end = vmap(q, if neg { b0 } else { b1 });
+            let basev = vmap(q, if neg { b1 } else { b0 });
             let dir = if horiz { if neg { -1.0 } else { 1.0 } } else if neg { 1.0 } else { -1.0 };
             let half = if horiz { bw / 2.0 } else { lh / 2.0 };
             let along = match pos {
@@ -1344,7 +1682,7 @@ fn draw_cartesian(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
             };
             let inside = matches!(pos, "ctr" | "inEnd" | "inBase");
             let (cx, cy) = if horiz { (along, c) } else { (c, along) };
-            let fill = if g.kind == Kind::Bar { bar_color(p, k, i, p.series.iter().filter(|q| q.group == s.group).count() == 1) } else { "FFFFFF".into() };
+            let fill = if g.kind == Kind::Bar { bar_color(p, k, i, p.series.iter().filter(|r| r.group == s.group).count() == 1) } else { "FFFFFF".into() };
             let col = if inside { contrast(&fill) } else { text_color };
             let mut l = centred_label(&txt, cx, cy, pt, col);
             l.width_px = bw;
@@ -1679,21 +2017,25 @@ fn draw_scatter(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
             Some(o) => Some(o),
         };
         if line_on {
+            // The series' own `c:smooth` wins; without one the style `smooth` asks for it
+            let smooth = s.smooth.unwrap_or(matches!(g.style.as_str(), "smooth" | "smoothMarker"));
+            let emit = |run: &[(f32, f32)], out: &mut Vec<SheetShape>| {
+                let pts = if smooth { smooth_run(run) } else { run.to_vec() };
+                if let Some(sp) = path(&pts, Some(color), None, lw) {
+                    out.push(sp);
+                }
+            };
             let mut run: Vec<(f32, f32)> = Vec::new();
             for (px, py) in &data[k] {
                 match (px, py) {
                     (Some(x), Some(y)) => run.push((xm(*x), ym(*y))),
                     _ => {
-                        if let Some(sp) = path(&run, Some(color), None, lw) {
-                            out.push(sp);
-                        }
+                        emit(&run, out);
                         run.clear();
                     }
                 }
             }
-            if let Some(sp) = path(&run, Some(color), None, lw) {
-                out.push(sp);
-            }
+            emit(&run, out);
         }
         if let Some(sym) = sym {
             let size = s.marker_size.unwrap_or(5.0) * PX_PER_PT;
@@ -2017,6 +2359,129 @@ mod tests {
         let l = shapes.iter().find(|s| s.kind == "path" && s.line.as_deref() == Some("112233")).expect("line");
         assert_eq!(l.points.len(), 3);
         assert_eq!(rects(&shapes, "4472C4").len(), 3);
+    }
+
+    /// Columns on the primary axes (ids 1, 2) and a line on the secondary axes (ids 3, 4):
+    /// the secondary value axis crosses at the maximum, on the right
+    fn column_and_secondary_line(sec_val: &str, line_extra: &str) -> String {
+        let line = format!("<c:lineChart><c:grouping val=\"standard\"/><c:ser><c:idx val=\"2\"/><c:order val=\"2\"/><c:spPr><a:ln w=\"19050\"><a:solidFill><a:srgbClr val=\"112233\"/></a:solidFill></a:ln></c:spPr>{line_extra}<c:val><c:numRef><c:numCache><c:formatCode>0.0%</c:formatCode><c:ptCount val=\"3\"/><c:pt idx=\"0\"><c:v>1</c:v></c:pt><c:pt idx=\"1\"><c:v>2</c:v></c:pt><c:pt idx=\"2\"><c:v>3</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser><c:axId val=\"3\"/><c:axId val=\"4\"/></c:lineChart>");
+        let x = bar_chart("col", "clustered", "<c:axId val=\"1\"/><c:axId val=\"2\"/>").replace("</c:barChart>", &format!("</c:barChart>{line}"));
+        x.replace("<c:catAx><c:axId val=\"1\"/><c:delete val=\"0\"/></c:catAx>", "<c:catAx><c:axId val=\"1\"/><c:delete val=\"0\"/><c:crossAx val=\"2\"/></c:catAx>")
+            .replace("</c:plotArea>", &format!(
+                "<c:valAx><c:axId val=\"4\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling>{sec_val}<c:axPos val=\"r\"/><c:numFmt formatCode=\"0.0%\" sourceLinked=\"0\"/><c:crossAx val=\"3\"/><c:crosses val=\"max\"/></c:valAx>\
+                 <c:catAx><c:axId val=\"3\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"1\"/><c:axPos val=\"b\"/><c:crossAx val=\"4\"/></c:catAx></c:plotArea>"))
+    }
+
+    #[test]
+    fn a_line_on_the_secondary_axis_has_its_own_scale_and_labels_on_the_right() {
+        let x = column_and_secondary_line("<c:delete val=\"0\"/>", "");
+        let p = read_chart(&x, &[]).expect("drawn");
+        assert_eq!(p.pairs.len(), 2);
+        assert_eq!(p.groups.iter().map(|g| g.pair).collect::<Vec<_>>(), vec![0, 1]);
+        let shapes = draw_parsed(&p, 480.0, 300.0);
+        // The tallest column (30 of 0..30) and the highest point of the line (3 of 0..3)
+        // both reach the top of the plot
+        let top_col = shapes.iter().filter(|s| s.kind == "rect" && s.fill.as_deref() == Some("4472C4") && s.width_px > 9.0).map(|s| s.dy_px).fold(f32::MAX, f32::min);
+        let line = shapes.iter().find(|s| s.kind == "path" && s.line.as_deref() == Some("112233")).expect("line");
+        assert_eq!(line.points.len(), 3);
+        assert!((line.dy_px - top_col).abs() < 1.5, "{} vs {}", line.dy_px, top_col);
+        // Labels of the first axis on the left, those of the second on the right, whole
+        let at = |t: &str| shapes.iter().find(|s| s.text.as_deref() == Some(t)).map(|s| (s.dx_px, s.width_px)).expect(t);
+        let (lx, lw) = at("30");
+        assert!(lx + lw < 100.0);
+        let (rx, rw) = at("300.0%");
+        assert!(rx > 380.0 && rx + rw <= 480.0, "{rx} {rw}");
+        assert!(rw >= text_w("300.0%", 9.0));
+        // No label of the deleted category axis of the second pair
+        assert_eq!(shapes.iter().filter(|s| s.text.as_deref() == Some("Mon")).count(), 1);
+    }
+
+    #[test]
+    fn a_deleted_secondary_value_axis_shows_no_labels_and_takes_no_room() {
+        let x = column_and_secondary_line("<c:delete val=\"1\"/>", "");
+        let shapes = draw(&x, 480.0, 300.0, &[]).expect("drawn");
+        assert!(!shapes.iter().any(|s| s.text.as_deref() == Some("300.0%")));
+        let line = shapes.iter().find(|s| s.kind == "path" && s.line.as_deref() == Some("112233")).expect("line");
+        // The plot reaches further right than with labels on that side
+        let with = draw(&column_and_secondary_line("<c:delete val=\"0\"/>", ""), 480.0, 300.0, &[]).expect("drawn");
+        let with = with.iter().find(|s| s.kind == "path" && s.line.as_deref() == Some("112233")).expect("line");
+        assert!(line.dx_px + line.width_px > with.dx_px + with.width_px + 20.0);
+    }
+
+    #[test]
+    fn bars_on_the_secondary_pair_and_the_line_on_the_first_are_each_on_their_own_scale() {
+        // As the files of Excel often are: the bar chart comes first in the plot area
+        // but its value axis is the one on the right
+        let line = "<c:lineChart><c:grouping val=\"standard\"/><c:ser><c:idx val=\"0\"/><c:order val=\"0\"/><c:val><c:numRef><c:numCache><c:ptCount val=\"3\"/><c:pt idx=\"0\"><c:v>100</c:v></c:pt><c:pt idx=\"1\"><c:v>200</c:v></c:pt><c:pt idx=\"2\"><c:v>300</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser><c:axId val=\"1\"/><c:axId val=\"2\"/></c:lineChart>";
+        let x = bar_chart("col", "clustered", "<c:axId val=\"3\"/><c:axId val=\"4\"/>")
+            .replace("</c:barChart>", &format!("</c:barChart>{line}"))
+            .replace("<c:valAx><c:axId val=\"2\"/><c:delete val=\"0\"/><c:majorGridlines/></c:valAx>",
+                "<c:valAx><c:axId val=\"2\"/><c:delete val=\"0\"/><c:axPos val=\"l\"/><c:crosses val=\"autoZero\"/></c:valAx>\
+                 <c:valAx><c:axId val=\"4\"/><c:delete val=\"0\"/><c:axPos val=\"r\"/><c:crosses val=\"max\"/></c:valAx>\
+                 <c:catAx><c:axId val=\"3\"/><c:delete val=\"1\"/></c:catAx>");
+        let p = read_chart(&x, &[]).expect("drawn");
+        assert_eq!(p.groups.iter().map(|g| g.pair).collect::<Vec<_>>(), vec![1, 0]);
+        let shapes = draw_parsed(&p, 480.0, 300.0);
+        // 300 is the top of the left axis, 30 the top of the right one
+        let t = |s: &str| shapes.iter().find(|q| q.text.as_deref() == Some(s)).map(|q| q.dx_px).expect(s);
+        assert!(t("300") < 100.0 && t("30") > 380.0);
+    }
+
+    #[test]
+    fn the_secondary_axis_may_name_its_side_by_axpos_when_it_crosses_at_a_value() {
+        let x = column_and_secondary_line("<c:delete val=\"0\"/>", "").replace("<c:crosses val=\"max\"/>", "<c:crossesAt val=\"3\"/>");
+        let shapes = draw(&x, 480.0, 300.0, &[]).expect("drawn");
+        assert!(shapes.iter().find(|s| s.text.as_deref() == Some("300.0%")).is_some_and(|s| s.dx_px > 380.0));
+    }
+
+    #[test]
+    fn smooth_lines_run_through_their_points_as_a_curve() {
+        let plain = column_and_secondary_line("<c:delete val=\"0\"/>", "<c:smooth val=\"0\"/>");
+        let a = draw(&plain, 480.0, 300.0, &[]).expect("drawn");
+        let smooth = column_and_secondary_line("<c:delete val=\"0\"/>", "").replace("</c:val></c:ser><c:axId val=\"3\"/>", "</c:val><c:smooth val=\"1\"/></c:ser><c:axId val=\"3\"/>");
+        let b = draw(&smooth, 480.0, 300.0, &[]).expect("drawn");
+        let line = |v: &[SheetShape]| v.iter().find(|s| s.kind == "path" && s.line.as_deref() == Some("112233")).cloned().expect("line");
+        let (la, lb) = (line(&a), line(&b));
+        assert_eq!(la.points.len(), 3);
+        assert!(lb.points.len() > 10);
+        // Same ends, and the curve stays in the box of its points
+        assert!((la.dx_px - lb.dx_px).abs() < 0.01 && (la.width_px - lb.width_px).abs() < 0.01);
+        let first = lb.points.first().expect("point").at;
+        let last = lb.points.last().expect("point").at;
+        assert!(first.0.abs() < 1e-4 && (last.0 - 1.0).abs() < 1e-4);
+        assert!((first.1 - la.points[0].at.1).abs() < 0.05);
+        // A line of one run through a straight row of points stays straight
+        let pts = [(0.0, 0.0), (10.0, 10.0), (20.0, 20.0), (30.0, 30.0)];
+        assert!(smooth_run(&pts).iter().all(|p| (p.0 - p.1).abs() < 1e-3));
+    }
+
+    #[test]
+    fn a_smooth_scatter_series_is_a_curve() {
+        let plain = draw(&scatter_chart("lineMarker", ""), 480.0, 300.0, &[]).expect("drawn");
+        let smooth = draw(&scatter_chart("smoothMarker", ""), 480.0, 300.0, &[]).expect("drawn");
+        let n = |v: &[SheetShape]| v.iter().filter(|s| s.kind == "path").map(|s| s.points.len()).max().unwrap_or(0);
+        assert_eq!(n(&plain), 4);
+        assert!(n(&smooth) > 20);
+        let off = draw(&scatter_chart("smoothMarker", "<c:smooth val=\"0\"/>"), 480.0, 300.0, &[]).expect("drawn");
+        assert_eq!(n(&off), 4);
+    }
+
+    #[test]
+    fn a_timeline_of_hidden_bars_with_error_bars_and_a_line_with_only_markers() {
+        // Hidden columns whose minus error bars (100 %) are the stems, and a line that
+        // has no line, only square markers
+        let x = column_and_secondary_line("<c:delete val=\"1\"/>", "")
+            .replace("<c:spPr><a:solidFill><a:srgbClr val=\"4472C4\"/></a:solidFill></c:spPr>", "<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr><c:errBars><c:errBarType val=\"minus\"/><c:errValType val=\"percentage\"/><c:noEndCap val=\"1\"/><c:val val=\"100\"/><c:spPr><a:ln w=\"15875\"><a:solidFill><a:srgbClr val=\"808080\"/></a:solidFill></a:ln></c:spPr></c:errBars>")
+            .replace("<c:spPr><a:ln w=\"19050\"><a:solidFill><a:srgbClr val=\"112233\"/></a:solidFill></a:ln></c:spPr>", "<c:spPr><a:ln w=\"19050\"><a:noFill/></a:ln></c:spPr><c:marker><c:symbol val=\"square\"/><c:size val=\"7\"/><c:spPr><a:solidFill><a:srgbClr val=\"00AAAA\"/></a:solidFill></c:spPr></c:marker>");
+        let shapes = draw(&x, 480.0, 300.0, &[]).expect("drawn");
+        // No column fill, no line, but the stems and the markers
+        assert!(rects(&shapes, "4472C4").is_empty());
+        assert!(!shapes.iter().any(|s| s.kind == "path"));
+        let markers = shapes.iter().filter(|s| s.kind == "rect" && s.fill.as_deref() == Some("00AAAA")).count();
+        assert_eq!(markers, 3);
+        // One stem for each of the first series' three columns (the second series has none)
+        let stems = shapes.iter().filter(|s| s.kind == "rect" && s.fill.as_deref() == Some("808080")).count();
+        assert_eq!(stems, 3);
     }
 
     #[test]
