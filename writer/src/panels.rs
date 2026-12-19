@@ -1419,7 +1419,11 @@ impl Writer {
         let proof_panel = if self.proof.is_empty() && self.proof_msg.is_empty() {
             None
         } else {
-            let mut d = div().absolute().right(px(us * 16.0)).bottom(px(us * 16.0)).w(px(us * 300.0))
+            // The panel stands in a column that spans the pane, so that it shrinks with a
+            // narrow pane (the text beside the pages of an .adoc) and scrolls when its
+            // list is taller than the pane, instead of being cut off at the edges
+            let mut d = div().id("proof-panel").flex_shrink(1.0).min_w(px(0.0)).max_h_full().overflow_y_scroll()
+                .w(px(us * 300.0))
                 .p_3().rounded_md().bg(crate::dk::lc(0xFFFFFF))
                 .border_1().border_color(crate::dk::lc(0xC6CDD3))
                 .child(div().text_size(px(us * 11.5)).font_weight(gpui::FontWeight::BOLD)
@@ -1438,7 +1442,8 @@ impl Writer {
                     .child(SharedString::from(
                         ui::tf!("from_to_pair", n.found, cand, n.kind.label(), tool))));
             }
-            Some(d)
+            Some(div().absolute().left(px(us * 16.0)).right(px(us * 16.0)).top(px(us * 16.0)).bottom(px(us * 16.0))
+                .flex().flex_row().justify_end().items_end().child(d))
         };
 
         Panels {
