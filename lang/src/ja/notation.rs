@@ -264,6 +264,12 @@ pub struct Mixture {
 
 /// 文書の中で表記が混ざっている語を探す。**辞書もモデルも要らない。**
 pub fn mixtures(text: &str) -> Vec<Mixture> {
+    mixtures_opt(text, true)
+}
+
+/// `use_list`: also drop the pairs of [`KANGO`]. The reading dictionary does that
+/// better (置換 is read ちかん and 置き換え おきかえ), so `findings_with` passes false.
+fn mixtures_opt(text: &str, use_list: bool) -> Vec<Mixture> {
     use std::collections::BTreeMap;
     let mut by: BTreeMap<String, Vec<Word>> = BTreeMap::new();
     for w in words(text) {
@@ -290,7 +296,7 @@ pub fn mixtures(text: &str) -> Vec<Mixture> {
             continue;
         }
         // 送り仮名の無い形が音読みの熟語なら、和語との衝突(置換/置き換え)
-        if forms.iter().any(|w| KANGO.contains(&w.surface.as_str())) {
+        if use_list && forms.iter().any(|w| KANGO.contains(&w.surface.as_str())) {
             continue;
         }
         // 複合動詞の目印(内側の送り仮名)か、全員が語尾を持つこと。
@@ -315,8 +321,30 @@ pub fn mixtures(text: &str) -> Vec<Mixture> {
 /// 「同じ文書の中の別の書き方」で、直す先ではない —
 /// 対称に並べることで「どちらが正しい」と言っていないことが目に見える。
 pub fn findings(text: &str) -> Vec<Finding> {
+    findings_with(text, None)
+}
+
+/// The same with the reading dictionary: the forms of one mixture must be read
+/// the same way, so 置換 (ちかん) and 置き換え (おきかえ) are two words and not a
+/// mixture. Without the dictionary the hand list [`KANGO`] does this.
+pub fn findings_with(text: &str, y: Option<&crate::ja::yomi::Yomi>) -> Vec<Finding> {
     let mut out = Vec::new();
-    for m in mixtures(text) {
+    let mixtures = match y {
+        Some(y) => {
+            let read = |s: &str| -> String {
+                y.parts(s).iter().map(|p| if p.known { p.reading.clone() } else { s[p.range.clone()].to_string() }).collect()
+            };
+            mixtures_opt(text, false)
+                .into_iter()
+                .filter(|m| {
+                    let first = read(&m.forms[0].0);
+                    m.forms.iter().all(|(s, _)| read(s) == first)
+                })
+                .collect()
+        }
+        None => mixtures(text),
+    };
+    for m in mixtures {
         for (surface, at) in &m.forms {
             out.push(Finding {
                 kind: Kind::Notation,
@@ -451,6 +479,16 @@ mod tests {
                 assert_ne!(w, &bad, "和語が漢語の一覧に入っている: {bad}");
             }
         }
+    }
+
+    #[test]
+    fn the_reading_dictionary_separates_words_that_are_read_differently() {
+        // 置換 (ちかん) and 置き換え (おきかえ) have the same skeleton but are two words;
+        // 問合せ and 問い合わせ are read the same
+        let y = crate::ja::morph::tests::dict();
+        let f = findings_with("置換を行う。置き換えを行う。問合せ。問い合わせ。", Some(y));
+        let found: Vec<&str> = f.iter().map(|x| x.found.as_str()).collect();
+        assert_eq!(found, ["問合せ", "問い合わせ"], "{f:?}");
     }
 
     #[test]

@@ -15,7 +15,7 @@
 //! could not be checked is carried back in `Report::skipped`.
 
 use crate::ja::yomi::{self, Yomi};
-use crate::ja::{grammar, kokuyo, morph, notation, okurigana, wording};
+use crate::ja::{grammar, kokuyo, morph, notation, okurigana, variants, wording};
 use crate::spell::{self, Dictionary};
 
 /// The kind of a finding.
@@ -201,8 +201,9 @@ impl Checker {
 
         if lang == spell::Lang::Japanese {
             let y = self.reading_dictionary();
-            // Notation variants are found from the document alone
-            r.findings.extend(notation::findings(text));
+            // Notation variants are found from the document alone. With the reading
+            // dictionary a pair that is read differently (置換/置き換え) is dropped
+            r.findings.extend(notation::findings_with(text, y));
             // Repeated expressions come from a finite list. They are not called
             // mistakes; a rewording is offered
             r.findings.extend(wording::findings(text));
@@ -213,6 +214,17 @@ impl Checker {
                     if let Some(toks) = morph::tokens(y, text) {
                         if self.is_on(Kind::Kokuyo) {
                             r.findings.extend(kokuyo::findings(&toks));
+                        }
+                        // The same word in kanji here and in kana there. A word that the
+                        // shape check or the kana check points at already is left out
+                        if self.is_on(Kind::Notation) {
+                            let taken: Vec<(usize, usize)> = r
+                                .findings
+                                .iter()
+                                .filter(|f| matches!(f.kind, Kind::Notation | Kind::Kokuyo))
+                                .filter_map(|f| f.at.map(|a| (a, a + f.found.chars().count())))
+                                .collect();
+                            r.findings.extend(variants::findings(&toks, &taken));
                         }
                         if self.is_on(Kind::Grammar) {
                             r.findings.extend(grammar::findings(y, &toks));

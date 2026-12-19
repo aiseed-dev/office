@@ -13,6 +13,7 @@ pub mod morph;
 pub mod notation;
 pub mod okurigana;
 pub mod typed;
+pub mod variants;
 pub mod wording;
 pub mod yomi;
 
