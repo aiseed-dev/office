@@ -131,12 +131,11 @@ with tempfile.TemporaryDirectory() as d:
         s2 = build(ow.Sheet(sheet.Book()))
         check(s2._inner.src.endswith(".xlsx") and os.path.exists(s2._inner.src), "an engine object is saved for the window")
         check(ow.Sheet()._inner is None and build(ow.Sheet())._inner.src is None, "no src: an empty sheet")
-        # a form shows as the filled document or sheet, not edited
+        # a form is drawn as pages in the aiseed office window too, and its fields can be written
         fm = build(ow.Form(fp, dp))
-        check(isinstance(fm._inner, ow._EmbeddedSheet) and fm._inner.read_only and os.path.exists(fm._inner.src),
-              "Form shows the filled sheet in the aiseed office window")
-        check(not fm._draw_list() is None, "the filled form is still available")
-        fm.reload()  # does nothing in this window, and does not fail
+        check(fm._inner is None and fm.page_count == 1, "Form is drawn as pages in the aiseed office window")
+        check(not fm._draw_list() is None, "the filled form is available")
+        fm.reload()
     finally:
         ow._IN_WINDOW = False
 

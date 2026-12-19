@@ -16,9 +16,11 @@
 
 The three controls are the same ones that `flet_office` gives. A control decides
 which window it is in when it is placed (`in_window()`): in the aiseed office
-window (`run`) it is the editable grid or document of that window; in Flet's own
-window (`ft.run`) it draws the pages as they print, and a form's fields can be
-written. They are made in `_flet_view.py`; the controls of the aiseed office
+window (`run`) a Sheet or a Doc is the editable grid or document of that window;
+in Flet's own window (`ft.run`) it draws the pages as they print. A Form draws
+its pages with Flet's `Stack` and `Canvas` in both windows (the aiseed office
+window draws those two), and its fields can be written in both. They are made in
+`_flet_view.py`; the controls of the aiseed office
 window are `_EmbeddedSheet` and `_EmbeddedDoc` below, whose wire names (`_c`)
 are `OfficeworkSheet` and `OfficeworkDoc`. The Flet client from the Flutter
 project does not know those two and shows "OfficeworkSheet (not supported)",

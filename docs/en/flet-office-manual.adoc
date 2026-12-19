@@ -27,7 +27,7 @@ aiseed office does not have to be installed.
 
 `Doc`, `Sheet` and `Form` are also the controls of `officework.flet`: `from flet_office import Doc, Sheet, Form` and `from officework.flet import Doc, Sheet, Form` give the same classes.
 A control looks at the window when it is placed on the page.
-When the program is started with `run` of `officework.flet` (the window is aiseed office), `Doc` and `Sheet` are the spreadsheet and the document of aiseed office, which the user edits, and `Form` shows the filled form without writing into the data.
+When the program is started with `run` of `officework.flet` (the window is aiseed office), `Doc` and `Sheet` are the spreadsheet and the document of aiseed office, which the user edits, and `Form` is drawn as pages, with the pale-blue fields, as in Flet's own window, and the user writes into its fields there too (aiseed office draws Flet's `Stack` and `Canvas`, which the pages are made of).
 How to use them there is in link:flet-manual.adoc[Running Flet programs in aiseed office].
 The same program can be started in either window.
 

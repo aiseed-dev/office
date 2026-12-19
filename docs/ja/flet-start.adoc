@@ -49,9 +49,9 @@ Flet を使ったことがない人は、先に link:flet-office-intro.adoc[flet
 
 同じプログラムを、どちらのウィンドウでも動かせます。`ft.run(main)` で始めるか、`run(main)` で始めるかだけが違います。
 片方のウィンドウでしか効かない引数は、もう片方では受け取って、何もしません。
-`read_only`、`history`、`ribbon`、`watch`、各種のイベントは、aiseed office のウィンドウでだけ効きます。`scroll`、`spacing`、様式の `on_change(name, value)` は、Flet 自身のウィンドウでだけ効きます。
+`Sheet` と `Doc` の `read_only`、`history`、`ribbon`、`watch`、各種のイベントは、aiseed office のウィンドウでだけ効きます。`Sheet` と `Doc` の `scroll`、`spacing` は、Flet 自身のウィンドウでだけ効きます。
 `get` や `read_df` など aiseed office のウィンドウのメソッドを Flet 自身のウィンドウで呼ぶと、`RuntimeError` になります。
-aiseed office のウィンドウの `Form` は、埋めた様式を表示します。データには書き込みません。
+`Form` は、どちらのウィンドウでも同じに描かれます(aiseed office は Flet の `Stack` と `Canvas` を描きます)。薄い青の欄のあるページが出て、欄を押すと入力欄が開き、値を書き込むと `on_change(name, value)` が呼ばれます。
 各コントロールの引数とメソッドは、2 つの手引きにあります。
 
 文書を見せるプログラムや、様式を埋めて PDF にするプログラムは、Flet 自身のウィンドウで動かします。

@@ -213,7 +213,9 @@ impl FletView {
             d = d.shadow(shadow);
         }
         if c.has_event("click") {
-            d = d.cursor_pointer().on_click(cx.listener(move |this, _ev, _window, cx| {
+            // The press belongs to this box, not to a control under it (a GestureDetector
+            // over the page, when the box is a row of a list that opens over the page)
+            d = d.cursor_pointer().on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation()).on_click(cx.listener(move |this, _ev, _window, cx| {
                 cx.stop_propagation();
                 this.event(id, "click", Value::Nil);
             }));

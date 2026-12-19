@@ -21,6 +21,10 @@
 //! and ListTile (`tile.rs`), Dropdown (`dropdown.rs`), DataTable (`table.rs`),
 //! Markdown (`markdown.rs`, the parser is `typeset::md`) and DatePicker (`date_picker.rs`),
 //! which opens in the modal layer of `dialog.rs`.
+//!
+//! Step 6 (2026-12-19) added Stack, GestureDetector and KeyboardListener (`stack.rs`),
+//! Canvas (`canvas.rs`) and the FilePicker service, which a `Form` of `officework.flet`
+//! needs to be drawn as pages in this window the way it is in Flet's own.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -36,6 +40,7 @@ use typeset::Editor;
 use ui::{handler, HasEditor};
 
 mod boxes;
+mod canvas;
 mod date_picker;
 mod dialog;
 mod dropdown;
@@ -45,6 +50,7 @@ mod markdown;
 mod palette;
 mod parts;
 mod scroll;
+mod stack;
 mod table;
 mod tile;
 
@@ -518,6 +524,16 @@ struct FletView {
     dialog_focus_pending: bool,
     /// The parsed text of each Markdown control (markdown.rs)
     md_cache: markdown::Cache,
+    /// The fonts the page registered: Flet's name and the name gpui knows
+    /// the font by (canvas.rs), and the file each was read from
+    font_names: canvas::FontNames,
+    font_loaded: HashMap<String, String>,
+    /// The pictures of Canvas shapes, decoded
+    pictures: canvas::Pictures,
+    /// Where each GestureDetector was last drawn (stack.rs)
+    origins: std::cell::RefCell<HashMap<ControlId, std::rc::Rc<std::cell::Cell<gpui::Point<gpui::Pixels>>>>>,
+    /// Whether Shift was last reported to a KeyboardListener as down
+    shift_sent: std::cell::Cell<bool>,
     /// The last bytes that arrived on each data channel
     data_in: HashMap<u32, Vec<u8>>,
     /// The id of the next data channel (unique over the connection)
@@ -557,6 +573,11 @@ impl FletView {
             date_picker: None,
             dialog_focus_pending: false,
             md_cache: Default::default(),
+            font_names: Default::default(),
+            font_loaded: HashMap::new(),
+            pictures: Default::default(),
+            origins: Default::default(),
+            shift_sent: std::cell::Cell::new(false),
             data_in: HashMap::new(),
             next_channel: 1,
             caret: Default::default(),
@@ -623,7 +644,7 @@ impl FletView {
                     Incoming::Invoke(req) => {
                         // The Sheet and the Doc answer their own methods; for any
                         // other control say so rather than let Python wait
-                        if !self.invoke_part(req, cx) && !self.invoke_field(req, cx) && !self.invoke_scroll(req, cx) {
+                        if !self.invoke_part(req, cx) && !self.invoke_field(req, cx) && !self.invoke_scroll(req, cx) && !self.invoke_picker(req) {
                             if let Some(s) = &self.sender {
                                 let _ = s.invoke_result(req, Value::Nil, Some(format!("{} は未対応です", req.name)));
                             }
@@ -646,6 +667,7 @@ impl FletView {
         if let Some(t) = self.tree.root.and_then(|r| self.tree.get(r)).and_then(|p| p.get_str("title")) {
             self.title = t.to_string();
         }
+        self.sync_fonts(cx);
         self.sync_toggles(cx);
         self.sync_fields(cx);
         self.sync_parts(cx);
@@ -748,6 +770,10 @@ impl FletView {
             "Radio" => self.radio(c, cx),
             "RadioGroup" => self.radio_group(c, parent, cx),
             "OfficeworkSheet" | "OfficeworkDoc" => self.part_element(c, parent, cx),
+            "Stack" => self.stack(c, cx),
+            "Canvas" => self.canvas(c, parent, cx),
+            "GestureDetector" => self.gesture(c, parent, cx),
+            "KeyboardListener" => self.key_listener(c, parent, cx),
             other => div()
                 .px_2()
                 .py_1()
@@ -776,6 +802,9 @@ impl FletView {
             // A Sheet or a Doc with a `width` is that wide, not the room offered
             "OfficeworkSheet" | "OfficeworkDoc" => c.get_f64("width").is_none(),
             "Row" => !tight,
+            // A Canvas with an infinite width (`expand`) fills the room
+            "Canvas" => c.get_f64("width").is_some_and(|w| !w.is_finite()),
+            "GestureDetector" | "KeyboardListener" => self.tree.child(c.id, "content").and_then(|k| self.tree.get(k)).is_some_and(|k| self.wants_full_width(k)),
             // 300 wide unless it expands (`textfield.dart`)
             "TextField" => expand_of(c).is_some(),
             "Column" => self.tree.children(c.id, "controls").iter().any(|k| self.tree.get(*k).is_some_and(|k| self.wants_full_width(k))),
@@ -796,6 +825,8 @@ impl FletView {
             // The same for `height`: a Row of Sheets 200 high is 200 high
             "OfficeworkSheet" | "OfficeworkDoc" => c.get_f64("height").is_none(),
             "Column" => !tight,
+            "Canvas" => c.get_f64("height").is_some_and(|h| !h.is_finite()),
+            "GestureDetector" | "KeyboardListener" => self.tree.child(c.id, "content").and_then(|k| self.tree.get(k)).is_some_and(|k| self.wants_full_height(k)),
             "Row" => self.tree.children(c.id, "controls").iter().any(|k| self.tree.get(*k).is_some_and(|k| self.wants_full_height(k))),
             _ => false,
         }
@@ -826,10 +857,10 @@ impl FletView {
         if parent.bounds_height() && self.wants_full_height(c) {
             d = d.h_full();
         }
-        if let Some(w) = c.get_f64("width") {
+        if let Some(w) = c.get_f64("width").filter(|w| w.is_finite()) {
             d = d.w(px(w as f32 + m[1] + m[3])).flex_shrink_0();
         }
-        if let Some(h) = c.get_f64("height") {
+        if let Some(h) = c.get_f64("height").filter(|h| h.is_finite()) {
             d = d.h(px(h as f32 + m[0] + m[2])).flex_shrink_0();
         }
         if parent.expand_axis().is_some() {

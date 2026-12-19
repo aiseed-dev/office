@@ -26,6 +26,9 @@ typeset = { path = "../engine" }
 # The cells and the table <-> Arrow conversion, for a Flet Sheet's DataFrames
 book = { path = "../book" }
 pivot = { path = "../pivot" }
+# The name of a font file and the pictures of a Canvas (both already in the lock file)
+ttf-parser = "0.20"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 # The pattern of a TextField's `input_filter` (already in the lock file)
 regex = "1"
 # The date of a DatePicker is a date-time in UTC in Flet's protocol; the dialog shows the local date

@@ -14,7 +14,7 @@ It draws the Flet controls listed under "Controls that are drawn" below, and it 
 
 * `Sheet`, a spreadsheet (xlsx, ods, csv), which the user edits
 * `Doc`, a document (docx, odt, adoc), which the user edits
-* `Form`, a form filled from data, which is shown but not edited here
+* `Form`, a form filled from data, drawn as pages with fields that the user writes into
 
 These are the same `Doc`, `Sheet` and `Form` that the `flet-office` package gives (link:flet-office-manual.adoc[flet-office]).
 A control looks at the window when it is placed on the page.
@@ -22,7 +22,8 @@ In the window of this booklet (a program started with `run`) it is the editable 
 The same program started with Flet's own `ft.run` shows the pages as they print, and the user can write into the fields of a `Form`.
 The wire names that aiseed office draws are `OfficeworkSheet` and `OfficeworkDoc`, which a `Sheet` and a `Doc` hold when they are in this window.
 Flet's own window does not know these two, so the controls never send them to it.
-An argument that works in Flet's own window only (`scroll`, `spacing` of the pages, `show_fields`, the `on_change(name, value)` of `Form`) is accepted and ignored here.
+A `Form` is not replaced by an editing screen: it is drawn with `Stack` and `Canvas`, as in Flet's own window, so all its arguments work here too.
+An argument of a `Sheet` or a `Doc` that works in Flet's own window only (`scroll`, `spacing` of the pages) is accepted and ignored here.
 
 The window must be installed on the machine: aiseed office, from the releases page of the project (a .deb or Flatpak for Linux, a .dmg for macOS, a setup.exe for Windows).
 `pip install officework` alone does not install it.
@@ -342,9 +343,11 @@ aiseed office draws these Flet controls:
 
 * Page and View (`padding`, `spacing`, `scroll`, `bgcolor`, `vertical_alignment`, `horizontal_alignment`)
 * Layout: Column, Row, Container, Card, ListView, Divider, VerticalDivider
+* Stack (children placed by `left`, `top`, `right`, `bottom`; `alignment` and `fit` are not used) and `flet.canvas.Canvas` (Rect, Line, Oval, Circle, Arc, Path, Text, Image and Fill)
+* GestureDetector (`on_tap_down`, `on_tap_up`, `on_tap`, `on_double_tap`, `on_secondary_tap_down`) and KeyboardListener (`on_key_down`, `on_key_up`)
 * Text and Markdown
 * Icon, and Button with `icon` or `content`
-* Input: TextField, Checkbox, Switch, Radio and RadioGroup, Dropdown, DatePicker
+* Input: TextField, Checkbox, Switch, Radio and RadioGroup, Dropdown, DatePicker, FilePicker (`pick_files`)
 * Lists and tables: ListTile, DataTable
 * The controls of this booklet: Sheet, Doc and Form
 
@@ -376,6 +379,7 @@ Everything not listed here was compared with Flet's own window and looks the sam
 * Markdown does not load images. The alternative text is shown in place of an image.
 * A DataTable that is wider than its parent runs past the edge. Flet's window narrows the columns.
 * A `Container` with `ink`, `image`, `blur` or `animate`, and a gradient with three colors or more, are drawn without that part. A three-color gradient uses the first and the last color.
+* Canvas: gradients, blend modes, stroke caps and joins, the clip of a path and the rotation of a text are not drawn (a rotated text is drawn straight); a text is drawn in the typeface that `page.fonts` registers for its `font_family`, and in the page's typeface when there is none.
 * AlertDialog, TimePicker, BottomSheet and other dialogs, and the controls not listed above, are not drawn.
 
 == Which systems were checked

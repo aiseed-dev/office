@@ -49,9 +49,9 @@ Each control looks at the window when it is placed on the page, and works as fol
 
 The same program runs in both windows: start it with `ft.run(main)` or with `run(main)`.
 An argument that works in one window only is accepted and ignored in the other.
-`read_only`, `history`, `ribbon`, `watch` and the events work in the aiseed office window only; `scroll`, `spacing` and the form's `on_change(name, value)` work in Flet's own window only.
+`read_only`, `history`, `ribbon`, `watch` and the events of `Sheet` and `Doc` work in the aiseed office window only; `scroll` and `spacing` of a `Sheet` or a `Doc` work in Flet's own window only.
 A method of the aiseed office window, such as `get` or `read_df`, raises `RuntimeError` in Flet's own window.
-A `Form` in the aiseed office window shows the filled form and does not write into the data.
+A `Form` is drawn the same way in both windows (aiseed office draws Flet's `Stack` and `Canvas`): the pages with pale-blue fields, a click on a field opens an editor, and `on_change(name, value)` is called when a value is written.
 The arguments and methods of each control are in the two manuals.
 
 Use Flet's own window when the program shows a document, or fills a form and makes a PDF of it.

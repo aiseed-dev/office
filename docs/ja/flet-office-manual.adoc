@@ -27,7 +27,7 @@ aiseed office を入れておく必要はありません。
 
 `Doc`、`Sheet`、`Form` は、`officework.flet` のコントロールでもあります。`from flet_office import Doc, Sheet, Form` と `from officework.flet import Doc, Sheet, Form` は、同じクラスを出します。
 コントロールは、ページに置かれたときにウィンドウを確かめます。
-プログラムを `officework.flet` の `run` で始めたとき(ウィンドウは aiseed office)、`Doc` と `Sheet` は aiseed office の表計算と文書になり、利用者が編集できます。`Form` は、埋めた様式を表示し、データには書き込みません。
+プログラムを `officework.flet` の `run` で始めたとき(ウィンドウは aiseed office)、`Doc` と `Sheet` は aiseed office の表計算と文書になり、利用者が編集できます。`Form` は、Flet 自身のウィンドウと同じに、薄い青の欄のあるページとして描かれ、そこでも利用者が欄に書き込めます(ページは Flet の `Stack` と `Canvas` でできていて、aiseed office はこの 2 つを描きます)。
 そこでの使い方は、link:flet-manual.adoc[Flet のプログラムを aiseed office で動かす] にあります。
 同じプログラムを、どちらのウィンドウでも始められます。
 

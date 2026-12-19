@@ -9837,6 +9837,13 @@ Excel のふりがなは、辞書から作った物ではありません。日�
 * `Sheet` と `Doc` は、aiseed office のウィンドウでは、これまでどおり編集画面を埋め込みます。
 * `Stack` と `Canvas` は、`Form` のためだけでなく、利用者のプログラムが直接使っても描けるようにします。
 
+実装(2026-12-19):
+
+* `officework/src/flet/stack.rs` が `Stack`・`GestureDetector`・`KeyboardListener` と `FilePicker` の `pick_files` を、`officework/src/flet/canvas.rs` が `Canvas` を描きます。`Canvas` は Rect、Line、Oval、Circle、Arc、Path、Text、Image、Fill を描きます。描かないのは、グラデーション、重ね方、線の端と角の形、パスの切り抜き、文字の回転です。
+* `Stack` の子は、1 つのセルのグリッドに入れて、大きい子に合わせた大きさにします。`left`・`top`・`right`・`bottom` のある子は、その位置に置きます。
+* 文字の書体は、ページの `fonts` にある書体のファイルを読み込み、ファイルの中の家族名で描きます。
+* Python 側は、`Form` だけ `_EMBEDS = False` にして、どちらのウィンドウでも同じ描き方をします。記入済みの結果を見るだけの形は、やめました。
+
 == 決め: .adoc の標準はビジュアル編集にし、コードとページを切り替えるボタンを置く(2026-12-19 発注者)
 
 発注者「ビジュアル編集を標準にして、切り替えボタンも置いて」。

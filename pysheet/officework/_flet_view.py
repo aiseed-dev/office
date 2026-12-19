@@ -247,16 +247,23 @@ class _Pages(ft.Column):
         # A file that cannot be read fails here, where the program can
         # catch it, and not later when the control goes on the page. Not
         # needed in the aiseed office window, which opens the file itself.
-        if _open_now and not _in_window():
+        if _open_now and not self._embeds():
             self._engine()
 
     # --- the two windows ---
 
+    # Whether the control holds the aiseed office window's own editing screen there.
+    # A Form does not: it is drawn as pages in both windows.
+    _EMBEDS = True
+
+    def _embeds(self):
+        return self._EMBEDS and _in_window()
+
     def build(self):
-        """Decides the window: in the aiseed office window the control holds the
-        embedded control and draws nothing itself."""
+        """Decides the window: in the aiseed office window a Sheet or a Doc holds
+        the embedded control and draws nothing itself."""
         super().build()
-        if _in_window():
+        if self._embeds():
             self._inner = self._embedded()
             self.controls = [self._inner]
 
@@ -745,11 +752,12 @@ class Form(_Pages):
     A text that is not a date is not written: the box stays open and shows
     the example.
 
-    The fields can be written in Flet's own window. In the aiseed office window
-    the control shows the filled form as a document (docx) or a sheet (xlsx) that
-    is not edited: a value written there does not go into the data, and
-    `on_change`, `show_fields` and `spacing` have no effect.
+    The same control in both windows: it draws the pages with Flet's `Stack` and
+    `Canvas`, which the aiseed office window draws too, and the fields can be
+    written in either.
     """
+
+    _EMBEDS = False
 
     def __init__(self, form, data, on_change=None, show_fields=True, zoom=1.0, spacing=16, **kwargs):
         super().__init__(form, zoom=zoom, spacing=spacing, _open_now=False, **kwargs)
@@ -767,16 +775,7 @@ class Form(_Pages):
         self._dialog = None  # the calendar that is open, if any
         self._choosing = False  # a file dialog is open
         self._file_picker = None
-        if not _in_window():
-            self._engine()
-
-    def _embedded(self):
-        from . import flet
-        from officework import doc
-        filled = self._engine()
-        path = self._saved_copy(filled)
-        cls = flet._EmbeddedDoc if isinstance(filled, doc.Doc) else flet._EmbeddedSheet
-        return cls(src=path, read_only=True, **self._layout())
+        self._engine()
 
     # --- engine side ---
 

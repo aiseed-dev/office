@@ -1631,7 +1631,7 @@ impl FletView {
         let own_width = c.get_f64("width").is_some() || expand_of(c).is_some();
         let mut field = div().flex().flex_col().flex_shrink_0().child(d);
         let has_icon = c.get("icon").is_some_and(|p| !matches!(p, Prop::Value(Value::Nil)));
-        field = if own_width || has_icon { field.w_full() } else { field.w(px(300.0)) };
+        field = if own_width || has_icon { field.w_full() } else { field.w(px(300.0)).max_w_full() };
         if below_left.is_some() || counter.is_some() {
             let sub_ink = if disabled { dim(0.38) } else { soft };
             let left_ink = if has_error { gpui::rgb(k.error) } else if disabled { dim(0.38) } else { soft };
