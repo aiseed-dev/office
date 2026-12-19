@@ -542,6 +542,28 @@ mod format_tests {
     }
 
     #[test]
+    fn escaped_and_quoted_symbols_are_text() {
+        // ECMA-376 18.8.31: a `\` or a quoted string shows the characters as they are
+        assert_eq!(f(300.0, "0\\%"), "300%");
+        assert_eq!(f(300.0, "0\"%\""), "300%");
+        assert_eq!(f(0.25, "0%"), "25%");
+        assert_eq!(f(5.0, "0\"E+\""), "5E+");
+        assert_eq!(f(5.0, "0\\E\\+"), "5E+");
+        assert_eq!(f(12.0, "0\".\""), "12.");
+        assert_eq!(f(12.0, "0\\."), "12.");
+        assert_eq!(f(7.0, "\"0\"0"), "07");
+        assert_eq!(f(1234.0, "#,##0\\,"), "1,234,");
+    }
+
+    #[test]
+    fn a_custom_general_code_is_general() {
+        // LibreOffice writes numFmtId 164 with formatCode="General"; it showed `General80`
+        assert_eq!(f(80.0, "General"), "80");
+        assert_eq!(f(0.5, "general"), "0.5");
+        assert_eq!(f(1234.5, "[$-409]General"), "1234.5");
+    }
+
+    #[test]
     fn currency_format() {
         assert_eq!(f(1200.0, "¥#,##0"), "¥1,200");
     }

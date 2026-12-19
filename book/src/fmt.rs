@@ -160,10 +160,17 @@ pub fn format_value_plain(v: &Value, code: Option<&str>, date1904: bool) -> Stri
     if code.trim() == "@" {
         return v.display();
     }
+    // `General` written as a custom code (LibreOffice writes `<numFmt numFmtId="164"
+    // formatCode="General"/>` for its default style) is the General format (18.8.30), not text
+    // to put around the digits
+    if code.trim().eq_ignore_ascii_case("general") {
+        return v.display();
+    }
 
     // 指数(0.00E+00 の形)。仮数の小数桁は書式の `.00` から数える
-    if let Some(epos) = code.to_uppercase().find("E+") {
-        let dec = code[..epos]
+    let bare_code = structural(code);
+    if let Some(epos) = bare_code.to_uppercase().find("E+") {
+        let dec = bare_code[..epos]
             .rsplit_once('.')
             .map(|(_, d)| d.chars().take_while(|c| *c == '0' || *c == '#').count())
             .unwrap_or(0);
@@ -181,11 +188,13 @@ pub fn format_value_plain(v: &Value, code: Option<&str>, date1904: bool) -> Stri
         return s;
     }
 
-    let percent = code.contains('%');
+    // Only a `%`, `,` or `.` that is not quoted or escaped is a format symbol; `0\%` and
+    // `0"%"` show a literal percent sign and do not scale (ECMA-376 18.8.31)
+    let percent = bare_code.contains('%');
     let n = if percent { n * 100.0 } else { *n };
-    let comma = code.contains(',');
+    let comma = bare_code.contains(',');
     // 小数点以下の桁数は書式の `.000` から数える
-    let dec = code
+    let dec = bare_code
         .rsplit_once('.')
         .map(|(_, d)| d.chars().take_while(|c| *c == '0' || *c == '#').count())
         .unwrap_or(0);
@@ -202,7 +211,7 @@ pub fn format_value_plain(v: &Value, code: Option<&str>, date1904: bool) -> Stri
     // 番号の欄が 0001 でなく 1 で並んでいた。詰めるのは**桁区切りの前**
     // (Excel も `00,000` で 1234 → `01,234`)
     let int = {
-        let sect0 = code.split(';').next().unwrap_or(code);
+        let sect0 = bare_code.split(';').next().unwrap_or(&bare_code);
         let intpat = sect0.split_once('.').map(|(i, _)| i).unwrap_or(sect0);
         let zeros = intpat.chars().filter(|c| *c == '0').count();
         if int.len() < zeros {
@@ -225,7 +234,6 @@ pub fn format_value_plain(v: &Value, code: Option<&str>, date1904: bool) -> Stri
     let sect = hu_sect
         .or(zero_sect)
         .unwrap_or_else(|| sects.first().copied().unwrap_or(code));
-    let core_of = |c: char| c == '#' || c == '0' || c == '?';
     if sects.len() >= 2 {
         if sect.trim().eq_ignore_ascii_case("general") {
             return v.display();
@@ -235,18 +243,18 @@ pub fn format_value_plain(v: &Value, code: Option<&str>, date1904: bool) -> Stri
         if sect.trim().is_empty() {
             return String::new();
         }
-        if !sect.chars().any(core_of) {
+        if core_range(sect).is_none() {
             return affix(sect);
         }
     }
     // A zero section with no `0` place shows no digit: each `?` is a blank
     // (`_ "¥"* "-"??_` of the accounting format is "¥ -", not "¥-0.00")
-    if zero_sect.is_some() && !sect.contains('0') {
-        let (head, mid, tail) = match (sect.find(core_of), sect.rfind(core_of)) {
-            (Some(a), Some(b)) => (&sect[..a], &sect[a..=b], &sect[b + 1..]),
+    if zero_sect.is_some() && !structural(sect).contains('0') {
+        let (head, mid, tail) = match core_range(sect) {
+            Some((a, b)) => (&sect[..a], &sect[a..b], &sect[b..]),
             _ => (sect, "", ""),
         };
-        let blanks = mid.chars().filter(|c| *c == '?').count();
+        let blanks = structural(mid).chars().filter(|c| *c == '?').count();
         return format!("{}{}{}{}", bracket_sym, affix(head), " ".repeat(blanks), affix(tail));
     }
     if let Some(f) = format_fraction(n, sect, hu_sect.is_none()) {
@@ -262,9 +270,8 @@ pub fn format_value_plain(v: &Value, code: Option<&str>, date1904: bool) -> Stri
     // どちらも実際の綴りで、**前しか読まないと独・仏・西・伊・葡・露・越の
     // 記号が落ちる**(14言語のうち7つがこの並び。2026-08-10 に踏んだ)。
     // 数の芯(# 0 ?)の前と後ろを、それぞれ字として出す
-    let core = |c: char| c == '#' || c == '0' || c == '?';
-    let (head, tail) = match (sect.find(core), sect.rfind(core)) {
-        (Some(a), Some(b)) => (&sect[..a], &sect[b + 1..]),
+    let (head, tail) = match core_range(sect) {
+        Some((a, b)) => (&sect[..a], &sect[b..]),
         _ => (sect, ""),
     };
     out.push_str(&bracket_sym);
@@ -368,6 +375,57 @@ fn format_fraction(n: f64, sect: &str, sign: bool) -> Option<String> {
     Some(out)
 }
 
+/// The code with every literal removed: quoted text, a character after `\\`, and the
+/// width characters after `_` and `*`. What is left is what the format reads as symbols
+/// (`%`, `,`, `.`, `E+`, the digit places)
+pub(super) fn structural(s: &str) -> String {
+    let mut out = String::new();
+    let mut it = s.chars();
+    while let Some(c) = it.next() {
+        match c {
+            '"' => {
+                for q in it.by_ref() {
+                    if q == '"' {
+                        break;
+                    }
+                }
+            }
+            '\\' | '_' | '*' => {
+                it.next();
+            }
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// The byte range from the first to the end of the last digit place (`#`, `0`, `?`) of a
+/// section, not counting a quoted or escaped one
+fn core_range(sect: &str) -> Option<(usize, usize)> {
+    let (mut first, mut last) = (None, 0);
+    let mut it = sect.char_indices();
+    while let Some((i, c)) = it.next() {
+        match c {
+            '"' => {
+                for (_, q) in it.by_ref() {
+                    if q == '"' {
+                        break;
+                    }
+                }
+            }
+            '\\' | '_' | '*' => {
+                it.next();
+            }
+            '#' | '0' | '?' => {
+                first.get_or_insert(i);
+                last = i + 1;
+            }
+            _ => {}
+        }
+    }
+    first.map(|a| (a, last))
+}
+
 /// 数の前後に付く字を出す。引用と `\` の逃げを読み、`_x`(x の幅だけ空ける)と
 /// `*x`(x で埋める)は**何も出さない** — 幅の調整で、字ではない。
 /// `,` と `.` は数の側が出すので落とす
@@ -392,6 +450,7 @@ pub(super) fn affix(s: &str) -> String {
             '_' | '*' => {
                 it.next();
             }
+            // A bare separator is drawn by the number; a quoted or escaped one is text
             ',' | '.' => {}
             _ => out.push(c),
         }
@@ -431,15 +490,7 @@ pub(super) fn format_date(n: f64, code: &str, elapsed: Option<char>, lcid: Optio
         }
         &code[..cut]
     };
-    let mut bare = String::new();
-    let mut quoted = false;
-    for c in code.chars() {
-        match c {
-            '"' => quoted = !quoted,
-            _ if !quoted => bare.push(c.to_ascii_lowercase()),
-            _ => {}
-        }
-    }
+    let bare = structural(code).to_ascii_lowercase();
     if bare.contains('#') || bare.contains('0') {
         return None;
     }
