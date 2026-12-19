@@ -1318,6 +1318,45 @@ fn field_mark_xml(
 pub(super) fn write_rpr(w: &mut Writer<Cursor<Vec<u8>>>, run: &typeset::Run) {
     use quick_xml::events::{BytesEnd, BytesStart as BS};
     w.write_event(Event::Start(BS::new("w:rPr"))).unwrap();
+    // The run properties kept as written (`rpr_raw`) go in the order of CT_RPr (17.3.2.28): each
+    // is written before the first property that follows it. One that the app has since set (a
+    // letter spacing, a highlight, spell checking off, capitals) is not written twice
+    let raws: Vec<(usize, &str)> = {
+        const ORDER: &[&str] = &["rStyle", "rFonts", "b", "bCs", "i", "iCs", "caps", "smallCaps", "strike",
+            "dstrike", "outline", "shadow", "emboss", "imprint", "noProof", "snapToGrid", "vanish", "webHidden",
+            "color", "spacing", "w", "kern", "position", "sz", "szCs", "highlight", "u", "effect", "bdr", "shd",
+            "fitText", "vertAlign", "rtl", "cs", "em", "lang", "eastAsianLayout", "specVanish", "oMath"];
+        let mut v: Vec<(usize, &str)> = run.fmt.rpr_raw.as_deref().map(|l| l.iter().filter(|(n, _)| {
+            match n.as_str() {
+                "w:spacing" => run.fmt.spacing_pt.abs() <= 0.001,
+                "w:highlight" => run.fmt.highlight.is_none(),
+                "w:noProof" => !run.fmt.no_proof,
+                "w:caps" => !run.fmt.caps,
+                _ => true,
+            }
+        }).map(|(n, x)| (n.strip_prefix("w:").and_then(|l| ORDER.iter().position(|o| *o == l)).unwrap_or(100), x.as_str())).collect()).unwrap_or_default();
+        v.sort_by_key(|(r, _)| *r);
+        v
+    };
+    let rank = |n: &str| -> usize {
+        const ORDER: &[&str] = &["noProof", "webHidden", "spacing", "position", "bdr"];
+        match n { "noProof" => 14, "webHidden" => 17, "spacing" => 19, "position" => 22, "bdr" => 28, _ => ORDER.len() }
+    };
+    let mut ri = 0usize;
+    macro_rules! flush_raw {
+        (< $below:expr) => {
+            while ri < raws.len() && raws[ri].0 < $below {
+                let _ = w.get_mut().write_all(raws[ri].1.as_bytes());
+                ri += 1;
+            }
+        };
+        (<= $upto:expr) => {
+            while ri < raws.len() && raws[ri].0 <= $upto {
+                let _ = w.get_mut().write_all(raws[ri].1.as_bytes());
+                ri += 1;
+            }
+        };
+    }
     // Character style: the name that was read is written back as it is (first in
     // rPr by the schema). The definition belongs to styles.xml and is not dropped
     // (2026-08-12)
@@ -1386,6 +1425,7 @@ pub(super) fn write_rpr(w: &mut Writer<Cursor<Vec<u8>>>, run: &typeset::Run) {
         }
     }
     // In the order of CT_RPr: `w:noProof`, `w:snapToGrid`, then `w:webHidden`
+    flush_raw!(< rank("noProof"));
     if run.fmt.no_proof {
         w.write_event(Event::Empty(BS::new("w:noProof"))).unwrap();
     }
@@ -1394,12 +1434,19 @@ pub(super) fn write_rpr(w: &mut Writer<Cursor<Vec<u8>>>, run: &typeset::Run) {
         g.push_attribute(("w:val", "0"));
         w.write_event(Event::Empty(g)).unwrap();
     }
+    flush_raw!(< rank("webHidden"));
     if run.fmt.web_hidden {
         w.write_event(Event::Empty(BS::new("w:webHidden"))).unwrap();
     }
     if run.fmt.underline || run.fmt.itta.underline {
         let mut u = BS::new("w:u");
-        u.push_attribute(("w:val", if run.fmt.underline { "single" } else { "none" }));
+        match run.fmt.u_kept.as_deref().filter(|_| run.fmt.underline) {
+            // What the file stated: the line style, its colour and theme colour
+            Some(k) => for (n, v) in &k.attrs {
+                u.push_attribute((n.as_str(), v.as_str()));
+            },
+            None => u.push_attribute(("w:val", if run.fmt.underline { "single" } else { "none" })),
+        }
         w.write_event(Event::Empty(u)).unwrap();
     }
     if run.fmt.superscript || run.fmt.subscript {
@@ -1428,6 +1475,7 @@ pub(super) fn write_rpr(w: &mut Writer<Cursor<Vec<u8>>>, run: &typeset::Run) {
     }
     // Letter spacing (`w:spacing`, 1/20 pt) and the horizontal scale (`w:w`, %),
     // as they were read
+    flush_raw!(<= rank("spacing"));
     if run.fmt.spacing_pt.abs() > 0.001 {
         let mut sp = BS::new("w:spacing");
         sp.push_attribute(("w:val", ((run.fmt.spacing_pt * 20.0).round() as i64).to_string().as_str()));
@@ -1445,6 +1493,7 @@ pub(super) fn write_rpr(w: &mut Writer<Cursor<Vec<u8>>>, run: &typeset::Run) {
         kn.push_attribute(("w:val", ((k * 2.0).round() as i64).to_string().as_str()));
         w.write_event(Event::Empty(kn)).unwrap();
     }
+    flush_raw!(<= rank("position"));
     // `w:sz` is written only for a run that states a size. Writing it always
     // would turn "unstated" (follow the document default) into "10.5pt" on
     // every round trip (found against python-docx, 2026-08-13)
@@ -1466,6 +1515,7 @@ pub(super) fn write_rpr(w: &mut Writer<Cursor<Vec<u8>>>, run: &typeset::Run) {
         e.push_attribute(("w:val", h.to_string().as_str()));
         w.write_event(Event::Empty(e)).unwrap();
     }
+    flush_raw!(<= 28);
     // The run's own shading (`w:shd`, 17.3.2.32), before `w:fitText`
     if let Some(x) = &run.fmt.shd {
         let _ = w.get_mut().write_all(x.as_bytes());
@@ -1516,6 +1566,7 @@ pub(super) fn write_rpr(w: &mut Writer<Cursor<Vec<u8>>>, run: &typeset::Run) {
         }
         w.write_event(Event::Empty(e)).unwrap();
     }
+    flush_raw!(<= usize::MAX);
     // The old properties of a reformatted run (`w:rPrChange`, 17.13.5.31), the
     // last child of `w:rPr`
     // (An odt's format change has no old properties, and a `w:rPrChange` needs

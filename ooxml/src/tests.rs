@@ -6068,7 +6068,8 @@ mod run_flags_tests {
     fn no_proof_and_web_hidden_are_kept() {
         let out = rt(r#"<w:p><w:r><w:rPr><w:noProof/><w:webHidden/><w:color w:val="FF0000"/></w:rPr><w:t>x</w:t></w:r><w:r><w:rPr><w:noProof w:val="0"/></w:rPr><w:t>y</w:t></w:r></w:p>"#);
         assert!(out.contains(r#"<w:rPr><w:noProof/><w:webHidden/><w:color w:val="FF0000"/></w:rPr>"#), "{out}");
-        assert_eq!(out.matches("<w:noProof").count(), 1, "{out}");
+        // The second run says "off" on purpose, which a style may override: written as read
+        assert!(out.contains(r#"<w:rPr><w:noProof w:val="0"/></w:rPr>"#), "{out}");
     }
 
     /// An empty run (run properties and nothing else) is not written: it has no content for the
@@ -6078,6 +6079,36 @@ mod run_flags_tests {
         let out = rt(r#"<w:p><w:bookmarkStart w:id="1" w:name="m"/><w:r><w:rPr><w:rtl/><w:snapToGrid w:val="0"/></w:rPr></w:r><w:bookmarkEnd w:id="1"/><w:r><w:t>x</w:t></w:r></w:p>"#);
         assert!(out.contains(r#"w:name="m""#) && out.contains("<w:t"), "{out}");
         assert!(!out.contains("<w:rtl"), "{out}");
+    }
+}
+
+#[cfg(test)]
+mod rpr_raw_tests {
+    const NS: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml""#;
+    fn rt(body: &str) -> String {
+        let x = format!(r#"<w:document {NS}><w:body>{body}</w:body></w:document>"#);
+        crate::write_document_xml(&crate::parse_document_xml(&x).0)
+    }
+
+    /// The colour of an underline, and its theme colour, are written again (ECMA-376 17.3.2.40)
+    #[test]
+    fn an_underline_keeps_its_colour() {
+        let out = rt(r#"<w:p><w:r><w:rPr><w:u w:val="double" w:color="FF0000" w:themeColor="accent2" w:themeShade="BF"/></w:rPr><w:t>x</w:t></w:r></w:p>"#);
+        assert!(out.contains(r#"<w:u w:val="double" w:color="FF0000" w:themeColor="accent2" w:themeShade="BF"/>"#), "{out}");
+    }
+
+    /// Explicit values that override a style, and properties with no field, are written as read
+    #[test]
+    fn explicit_off_values_and_unmodelled_properties_are_kept() {
+        let out = rt(r#"<w:p><w:r><w:rPr><w:caps w:val="0"/><w:smallCaps w:val="0"/><w:noProof w:val="0"/><w:spacing w:val="0"/><w:position w:val="9"/><w:highlight w:val="none"/><w:bdr w:val="single" w:sz="4" w:space="0" w:color="auto"/><w:cs/><w14:ligatures w14:val="none"/></w:rPr><w:t>x</w:t></w:r></w:p>"#);
+        let want = [r#"<w:caps w:val="0"/>"#, r#"<w:smallCaps w:val="0"/>"#, r#"<w:noProof w:val="0"/>"#, r#"<w:spacing w:val="0"/>"#,
+            r#"<w:position w:val="9"/>"#, r#"<w:highlight w:val="none"/>"#, r#"<w:bdr w:val="single" w:sz="4" w:space="0" w:color="auto"/>"#,
+            r#"<w:cs/>"#, r#"<w14:ligatures w14:val="none"/>"#];
+        let mut at = 0;
+        for x in want {
+            let i = out[at..].find(x).unwrap_or_else(|| panic!("{x} not found in order in {out}"));
+            at += i + x.len();
+        }
     }
 }
 

@@ -255,6 +255,14 @@ pub struct CharFormat {
     pub no_snap: bool,
     /// `w:noProof` (ECMA-376 17.3.2.21): the text is not checked for spelling and grammar
     pub no_proof: bool,
+    /// The attributes `w:u` stated (`w:val`, `w:color`, `w:themeColor`, `w:themeTint`,
+    /// `w:themeShade`, ECMA-376 17.3.2.40), written again while the run is underlined
+    pub u_kept: Option<Box<KeptAttrs>>,
+    /// Run properties kept as the file wrote them, with their local names: the ones with no field
+    /// here (`w:position`, `w:bdr`, `w:smallCaps`, `w14:ligatures` ...) and explicit "off" values
+    /// that override a style (`w:spacing w:val="0"`, `w:highlight w:val="none"`, `w:noProof
+    /// w:val="0"`, `w:caps w:val="0"`, ECMA-376 17.7.2: direct formatting wins)
+    pub rpr_raw: Option<std::sync::Arc<Vec<(String, String)>>>,
     /// `w:webHidden` (17.3.2.44): the text is hidden in a web page view
     pub web_hidden: bool,
     /// The complex script properties of the run (`w:rFonts w:cs`, `w:szCs`, `w:bCs`, `w:iCs`, ECMA-376

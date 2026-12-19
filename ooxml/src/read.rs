@@ -1699,6 +1699,30 @@ fn ind_states_something(e: &BytesStart) -> bool {
 /// Every slot of `w:rFonts` (ECMA-376 17.3.2.26): the four font names, their theme names and the hint
 const RFONTS_ATTRS: &[&str] = &["hint", "ascii", "hAnsi", "eastAsia", "cs", "asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme"];
 
+/// Run properties kept as written (see [`typeset::CharFormat::rpr_raw`]): the ones the model has no
+/// field for, and an explicit off value, which overrides a style's (ECMA-376 17.7.2)
+fn rpr_raw_wanted(e: &BytesStart) -> bool {
+    let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
+    let val = attr(e, "val");
+    let off = matches!(val.as_deref(), Some("0" | "false" | "off"));
+    match name.as_str() {
+        "w:position" | "w:bdr" | "w:smallCaps" | "w:dstrike" | "w:outline" | "w:shadow" | "w:emboss"
+        | "w:imprint" | "w:effect" | "w:em" | "w:cs" => true,
+        "w:noProof" | "w:caps" => off,
+        "w:spacing" => val.as_deref().and_then(|v| v.parse::<f32>().ok()) == Some(0.0),
+        "w:highlight" => val.as_deref() == Some("none"),
+        "w14:ligatures" | "w14:numForm" | "w14:numSpacing" | "w14:cntxtAlts" => true,
+        _ => false,
+    }
+}
+
+fn keep_rpr_raw(fmt: &mut typeset::CharFormat, e: &BytesStart) {
+    let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
+    let list = std::sync::Arc::make_mut(fmt.rpr_raw.get_or_insert_with(Default::default));
+    list.retain(|(n, _)| *n != name);
+    list.push((name, element_as_written(e)));
+}
+
 fn kept_attrs(e: &BytesStart, names: &[&str], at: Option<String>) -> Option<Box<typeset::KeptAttrs>> {
     let attrs: Vec<(String, String)> = e.attributes().flatten()
         .filter_map(|a| {
@@ -4311,6 +4335,9 @@ pub(super) fn parse_document_rels_num(
                     b"u" if in_rpr => {
                         fmt.underline = attr(&e, "val").as_deref() != Some("none");
                         fmt.itta.underline = true;
+                        // A plain single line is what the model writes by itself
+                        fmt.u_kept = kept_attrs(&e, &["val", "color", "themeColor", "themeTint", "themeShade"], None)
+                            .filter(|k| k.attrs.iter().any(|(n, v)| !(n == "w:val" && v == "single")));
                     }
                     b"strike" if in_rpr => { fmt.strike = on(&e); fmt.itta.strike = true }
                     b"caps" if in_rpr => fmt.caps = on(&e),
@@ -5453,11 +5480,15 @@ pub(super) fn parse_document_rels_num(
                     // **要素が在ったこと自体も覚えます**(2026-09-01)。
                     // 「言わない」と「切ると言った」は別で、前者はスタイルから
                     // 受け継ぎ、後者はスタイルを打ち消します
+                    _ if in_rpr && !in_ppr && rpr_raw_wanted(&e) => keep_rpr_raw(&mut fmt, &e),
                     b"b" if in_rpr => { fmt.bold = on(&e); fmt.itta.bold = true }
                     b"i" if in_rpr => { fmt.italic = on(&e); fmt.itta.italic = true }
                     b"u" if in_rpr => {
                         fmt.underline = attr(&e, "val").as_deref() != Some("none");
                         fmt.itta.underline = true;
+                        // A plain single line is what the model writes by itself
+                        fmt.u_kept = kept_attrs(&e, &["val", "color", "themeColor", "themeTint", "themeShade"], None)
+                            .filter(|k| k.attrs.iter().any(|(n, v)| !(n == "w:val" && v == "single")));
                     }
                     b"strike" if in_rpr => { fmt.strike = on(&e); fmt.itta.strike = true }
                     b"caps" if in_rpr => fmt.caps = on(&e),
