@@ -1204,6 +1204,9 @@ pub struct Paragraph {
     /// The `w:framePr` of a paragraph that stands in a frame (not a drop cap, which `dropcap`
     /// holds), as the file wrote it: the model does not lay frames out, and a save returns it
     pub frame_pr: Option<String>,
+    /// `w:pPr/w:cnfStyle` (ECMA-376 17.3.1.8) as the file wrote it: the table style's conditional
+    /// formatting the paragraph was last laid out with. Written again
+    pub cnf_style: Option<String>,
     /// **An odt paragraph states its borders and the space inside them itself** (`border` then
     /// holds all of them, none on every side included). Otherwise the styles' are put under it
     pub border_itta: bool,
@@ -2016,6 +2019,8 @@ pub struct Cellbox {
     /// ECMA-376 17.4.21). Only the printing characters of this cell decide
     /// the height of the row
     pub hide_mark: bool,
+    /// `w:tcPr/w:cnfStyle` (17.4.7) as the file wrote it. Written again
+    pub cnf_style: Option<String>,
     /// **Do not wrap the content of the cell** (`w:tcPr/w:noWrap`, ECMA-376
     /// 17.4.29). It matters only to the auto-fit algorithm of the table
     /// (the cell is never narrower than its content), and the layout takes
@@ -2331,6 +2336,7 @@ impl Default for Cellbox {
             fit_text: false,
             text_dir: None,
             hide_mark: false,
+            cnf_style: None,
             no_wrap: None,
             row_pad: None,
             odf_formula: None,
@@ -2390,6 +2396,10 @@ pub struct Table {
     /// this row) as the file wrote it, by row; empty when no row has one. A save writes it again as
     /// the first child of the row; the layout does not act on it
     pub row_pr_ex: Vec<String>,
+    /// The `w:trPr` children the model has no field for, as the file wrote them, by row: the
+    /// conditional formatting mark (`w:cnfStyle`, 17.4.7) and an explicit `w:cantSplit w:val="0"`
+    /// (17.4.6), which overrides a table style. Empty when no row has one. A save writes them again
+    pub row_pr_raw: Vec<String>,
     /// A table kept in another file, as a `table::target[attrs]` line names it
     /// (a large table of a workbook). Such a table has no rows until a caller reads the
     /// file and fills them ([`crate::fill_external_tables`]); the rows are what the screen,

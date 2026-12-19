@@ -1396,6 +1396,9 @@ fn process_table(t: &mut Table, path: &mut Path, ctx: &mut Ctx) -> bool {
             if r < t.row_pr_ex.len() {
                 t.row_pr_ex.remove(r);
             }
+            if r < t.row_pr_raw.len() {
+                t.row_pr_raw.remove(r);
+            }
             t.marks_row_removed(r);
         }
     }

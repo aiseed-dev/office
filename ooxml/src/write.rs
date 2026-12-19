@@ -822,7 +822,19 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
         let keep_row = t.row_keep.get(ri).copied().unwrap_or(false);
         let row_revs: Vec<&typeset::Revision> = t.revs_at(typeset::TableRevAt::Row(ri)).collect();
         let row_jc = t.row_jc.get(ri).copied().flatten();
-        if h > 0.0 || midashi || keep_row || row_jc.is_some() || pad_before.is_some() || pad_after.is_some() || !row_revs.is_empty() {
+        // What the row's `w:trPr` held that the model has no field for: `w:cnfStyle` and an explicit
+        // `w:cantSplit w:val="0"` (not written beside the model's own `w:cantSplit`)
+        let row_raw = t.row_pr_raw.get(ri).map(|x| {
+            let mut x = x.clone();
+            if keep_row {
+                while let Some(i) = x.find("<w:cantSplit") {
+                    let j = x[i..].find("/>").map_or(x.len(), |j| i + j + 2);
+                    x.replace_range(i..j, "");
+                }
+            }
+            x
+        }).filter(|x| !x.is_empty());
+        if row_raw.is_some() || h > 0.0 || midashi || keep_row || row_jc.is_some() || pad_before.is_some() || pad_after.is_some() || !row_revs.is_empty() {
             w.write_event(Event::Start(BS::new("w:trPr"))).unwrap();
             // The order of Word: gridBefore, gridAfter, wBefore, wAfter,
             // cantSplit, trHeight, tblHeader (CT_TrPrBase is a choice, so any
@@ -841,6 +853,9 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
                     e.push_attribute(("w:type", sw.type_name()));
                     w.write_event(Event::Empty(e)).unwrap();
                 }
+            }
+            if let Some(x) = &row_raw {
+                let _ = w.get_mut().write_all(x.as_bytes());
             }
             // The alignment the row stated (`w:jc`, 17.4.79)
             if let Some(a) = row_jc {
@@ -940,11 +955,16 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
                 || cell.fit_text
                 || cell.text_dir.is_some()
                 || cell.hide_mark
+                || cell.cnf_style.is_some()
                 || cell.no_wrap.is_some()
                 || cell.shade.is_some()
                 || cell.shade_itta
             {
                 w.write_event(Event::Start(BS::new("w:tcPr"))).unwrap();
+                // The conditional formatting mark the file wrote (`w:cnfStyle`, 17.4.7), first in CT_TcPrBase
+                if let Some(x) = &cell.cnf_style {
+                    let _ = w.get_mut().write_all(x.as_bytes());
+                }
                 if cw > 0.0 {
                     let mut e = BS::new("w:tcW");
                     let tw = (cw * 1440.0 / 25.4).round().max(1.0) as u32;
@@ -1803,6 +1823,7 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             || !p.tab_stops.is_empty()
             || !p.tab_clears.is_empty()
             || p.frame_pr.is_some()
+            || p.cnf_style.is_some()
             || p.style_id.is_some()
             // The properties below are held by the model and were written
             // only when something else made a `w:pPr` (2026-10-21, ECMA-376
@@ -2318,6 +2339,10 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
                 let mut ol = BS::new("w:outlineLvl");
                 ol.push_attribute(("w:val", (n - 1).to_string().as_str()));
                 w.write_event(Event::Empty(ol)).unwrap();
+            }
+            // The conditional formatting mark of the file (`w:cnfStyle`, 17.3.1.8), the last of CT_PPrBase
+            if let Some(x) = &p.cnf_style {
+                let _ = w.get_mut().write_all(x.as_bytes());
             }
             // The state of the paragraph mark (`w:pPr/w:rPr`, CT_ParaRPr 17.13.5.16:
             // `w:ins`, `w:del`, `w:moveFrom`, `w:moveTo`, then `w:rPrChange`).

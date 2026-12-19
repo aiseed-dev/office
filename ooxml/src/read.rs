@@ -1115,6 +1115,7 @@ pub(super) struct TblBuild {
     row_jc: Vec<Option<Align>>,
     row_hrule: Vec<u8>,
     row_pr_ex: Vec<String>,
+    row_pr_raw: Vec<String>,
     /// 列幅の固定(w:tblLayout type="fixed")
     fixed_layout: bool,
     /// 行の高さ(mm)。w:trPr の w:trHeight から
@@ -1182,6 +1183,7 @@ pub(super) struct CellX {
     hide_mark: bool,
     no_wrap: Option<bool>,
     w: Option<typeset::StatedWidth>,
+    cnf_style: Option<String>,
 }
 
 /// Row properties read by [`table_extras`]
@@ -1191,6 +1193,8 @@ pub(super) struct RowX {
     /// `w:tblPrEx` as written (see `Table::row_pr_ex`), and where it started in the text
     pr_ex: String,
     pr_ex_at: Option<usize>,
+    /// `w:cnfStyle` and `w:cantSplit w:val="0"` as written (see `Table::row_pr_raw`)
+    raw: String,
     /// See `Table::row_hrule`
     hrule: u8,
     w_before: Option<typeset::StatedWidth>,
@@ -1227,6 +1231,10 @@ fn table_extras(e: &BytesStart, name: &[u8], b: &mut TblBuild, in_tblpr: bool, i
             attr(e, "type").as_deref(), attr(e, "w").as_deref())),
         b"tcW" if in_tcpr => b.cell_x.w = Some(typeset::StatedWidth::from_docx(
             attr(e, "type").as_deref(), attr(e, "w").as_deref())),
+        b"cnfStyle" if in_trpr => b.row_x.raw.push_str(&element_as_written(e)),
+        b"cnfStyle" if in_tcpr => b.cell_x.cnf_style = Some(element_as_written(e)),
+        // An explicit "no" overrides the table style's (17.7.2); a plain `w:cantSplit` is `row_keep`
+        b"cantSplit" if in_trpr && !on(e) => b.row_x.raw.push_str(&element_as_written(e)),
         b"hideMark" if in_tcpr => b.cell_x.hide_mark = on(e),
         b"noWrap" if in_tcpr => b.cell_x.no_wrap = Some(on(e)),
         b"textDirection" if in_tcpr => {
@@ -1712,15 +1720,27 @@ fn rpr_raw_wanted(e: &BytesStart) -> bool {
         "w:spacing" => val.as_deref().and_then(|v| v.parse::<f32>().ok()) == Some(0.0),
         "w:highlight" => val.as_deref() == Some("none"),
         "w14:ligatures" | "w14:numForm" | "w14:numSpacing" | "w14:cntxtAlts" => true,
-        _ => false,
+        _ => w14_text_effect(&name),
     }
+}
+
+/// The text effects of `w:rPr` that Word 2010 added (MS-DOCX 2.6.2.x, `w14:` namespace): an outline,
+/// a fill, a shadow, a reflection, a glow, a 3-D scene and 3-D properties. They have children, so
+/// they are kept as the whole element
+fn w14_text_effect(qname: &str) -> bool {
+    matches!(qname, "w14:textOutline" | "w14:textFill" | "w14:shadow" | "w14:reflection" | "w14:glow"
+        | "w14:scene3d" | "w14:props3d")
 }
 
 fn keep_rpr_raw(fmt: &mut typeset::CharFormat, e: &BytesStart) {
     let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
+    keep_rpr_raw_text(fmt, name, element_as_written(e));
+}
+
+fn keep_rpr_raw_text(fmt: &mut typeset::CharFormat, name: String, text: String) {
     let list = std::sync::Arc::make_mut(fmt.rpr_raw.get_or_insert_with(Default::default));
     list.retain(|(n, _)| *n != name);
-    list.push((name, element_as_written(e)));
+    list.push((name, text));
 }
 
 fn kept_attrs(e: &BytesStart, names: &[&str], at: Option<String>) -> Option<Box<typeset::KeptAttrs>> {
@@ -3902,6 +3922,10 @@ pub(super) fn parse_document_rels_num(
     let mut tab_stops: Vec<typeset::TabStop> = Vec::new();
     let mut tab_clears: Vec<i32> = Vec::new();
     let mut frame_pr: Option<String> = None;
+    // `w:pPr/w:cnfStyle` as written (17.3.1.8)
+    let mut cnf_style: Option<String> = None;
+    // A text effect of the run properties that is open (`w14:textOutline` ...): where it began
+    let mut w14_open: Option<(usize, String)> = None;
     let mut ind_chars: Option<Box<typeset::IndChars>> = None;
     // 箇条書き・インデント・行間(w:numPr / w:ind / w:spacing)
     let mut list = ListKind::default();
@@ -4064,10 +4088,19 @@ pub(super) fn parse_document_rels_num(
             }
             Ok(Event::Start(e)) => {
                 let n = local(e.name().as_ref()).to_vec();
+                if in_rpr && !in_ppr && w14_open.is_none() {
+                    let q = String::from_utf8_lossy(e.name().as_ref()).to_string();
+                    if w14_text_effect(&q) {
+                        w14_open = Some((start_pos, q));
+                    }
+                }
                 if let Some(b) = stack.last_mut() {
                     table_extras(&e, &n, b, in_tblpr, in_tcpr, in_trpr);
                 }
                 para_run_extras(&e, &n, &mut pflags, &mut fmt, in_ppr, in_rpr);
+                if in_ppr && !in_rpr && !in_mark_chg && n.as_slice() == b"cnfStyle" {
+                    cnf_style = Some(element_as_written(&e));
+                }
                 if in_ppr && matches!(n.as_slice(), b"rPrChange" | b"pPrChange") {
                     in_mark_chg = true;
                 }
@@ -5209,6 +5242,9 @@ pub(super) fn parse_document_rels_num(
                     table_extras(&e, &n, b, in_tblpr, in_tcpr, in_trpr);
                 }
                 para_run_extras(&e, &n, &mut pflags, &mut fmt, in_ppr, in_rpr);
+                if in_ppr && !in_rpr && !in_mark_chg && n.as_slice() == b"cnfStyle" {
+                    cnf_style = Some(element_as_written(&e));
+                }
                 if in_ppr && in_rpr && !in_mark_chg {
                     keep_mark_rpr(&e, &n, &mut para_rev);
                 }
@@ -5987,6 +6023,11 @@ pub(super) fn parse_document_rels_num(
             }
             Ok(Event::End(e)) => {
                 let n = local(e.name().as_ref()).to_vec();
+                if w14_open.as_ref().is_some_and(|(_, q)| q.as_bytes() == e.name().as_ref()) {
+                    if let Some((from, q)) = w14_open.take() {
+                        keep_rpr_raw_text(&mut fmt, q, xml[from..last_pos].to_string());
+                    }
+                }
                 if matches!(n.as_slice(), b"rPrChange" | b"pPrChange") {
                     in_mark_chg = false;
                 }
@@ -6195,7 +6236,7 @@ pub(super) fn parse_document_rels_num(
                                 auto_space_de: auto_space_de.take(),
                                 auto_space_dn: auto_space_dn.take(),
                                 flags: std::mem::take(&mut pflags),
-                                ind_itta, ind_chars: ind_chars.take(), tabs_itta: false, tab_clears: std::mem::take(&mut tab_clears), frame_pr: frame_pr.take(), border_itta: false,
+                                ind_itta, ind_chars: ind_chars.take(), tabs_itta: false, tab_clears: std::mem::take(&mut tab_clears), frame_pr: frame_pr.take(), cnf_style: cnf_style.take(), border_itta: false,
                                 space_before_pt,
                                 space_after_pt,
                                 auto_before: std::mem::take(&mut auto_before),
@@ -6326,6 +6367,7 @@ pub(super) fn parse_document_rels_num(
                             fit_text: cell_fit,
                             text_dir: std::mem::take(&mut b.cell_x.text_dir),
                             hide_mark: std::mem::take(&mut b.cell_x.hide_mark),
+                            cnf_style: std::mem::take(&mut b.cell_x.cnf_style),
                             no_wrap: std::mem::take(&mut b.cell_x.no_wrap),
                             tcw: std::mem::take(&mut b.cell_x.w).map(|w| (w, 0)),
                             row_pad: None,
@@ -6374,6 +6416,7 @@ pub(super) fn parse_document_rels_num(
                         b.row_jc.push(row_x.jc);
                         b.row_hrule.push(row_x.hrule);
                         b.row_pr_ex.push(row_x.pr_ex.clone());
+                        b.row_pr_raw.push(row_x.raw.clone());
                         let kara = |n: u8, after: bool, w: Option<typeset::StatedWidth>| Cellbox {
                             col_span: n,
                             borders: typeset::CellBorders {
@@ -6433,6 +6476,7 @@ pub(super) fn parse_document_rels_num(
                                 row_jc: if b.row_jc.iter().any(|x| x.is_some()) { b.row_jc } else { Vec::new() },
                                 row_hrule: if b.row_hrule.iter().any(|x| *x != 0) { b.row_hrule } else { Vec::new() },
                                 row_pr_ex: if b.row_pr_ex.iter().any(|x| !x.is_empty()) { b.row_pr_ex } else { Vec::new() },
+                                row_pr_raw: if b.row_pr_raw.iter().any(|x| !x.is_empty()) { b.row_pr_raw } else { Vec::new() },
                                 // 役割は `.sheet.adoc` の印なので docx には無い
                                 role: None,
                                 // docx は幅を mm で持つので、割合は空のまま
