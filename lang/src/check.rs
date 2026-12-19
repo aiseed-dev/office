@@ -15,7 +15,7 @@
 //! could not be checked is carried back in `Report::skipped`.
 
 use crate::ja::yomi::{self, Yomi};
-use crate::ja::{kokuyo, morph, notation, okurigana, wording};
+use crate::ja::{grammar, kokuyo, morph, notation, okurigana, wording};
 use crate::spell::{self, Dictionary};
 
 /// The kind of a finding.
@@ -213,6 +213,9 @@ impl Checker {
                     if let Some(toks) = morph::tokens(y, text) {
                         if self.is_on(Kind::Kokuyo) {
                             r.findings.extend(kokuyo::findings(&toks));
+                        }
+                        if self.is_on(Kind::Grammar) {
+                            r.findings.extend(grammar::findings(y, &toks));
                         }
                     }
                 }
