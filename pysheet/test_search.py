@@ -6,6 +6,7 @@
 import os
 import sys
 import tempfile
+from pathlib import Path
 
 import officework
 from officework import Document, Workbook
@@ -39,7 +40,9 @@ wb.active["A1"] = "見積書"
 wb.active["B1"] = "金額"
 wb.save(os.path.join(d, "台帳.xlsx"))
 
-rel = lambda r: os.path.relpath(r.path, d)
+# The path relative to the folder, with "/" on every OS. Both sides are resolved
+# first: on macOS the temporary folder is a link (/var -> /private/var).
+rel = lambda r: Path(os.path.realpath(r.path)).relative_to(os.path.realpath(d)).as_posix()
 
 # Words, the file name first, and the documents' contents are read
 r = officework.search(d, "見積書")
