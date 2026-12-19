@@ -721,6 +721,8 @@ pub const WRITER: &[Tab] = &[
         t("show-statusbar", "Status Bar", "show-statusbar"),
         t("show-left", "Left Panel", "show-left"),
         t("show-right", "Right Panel", "show-right"),
+        // Not in Euro-Office: the text of an .adoc beside its pages
+        t("code-view", "Text and pages", "split"),
         c("macros", "Macros", "macros"),
         // The recorder of the document: the writer records block operations
         c("macros-record", "Record macro", "macros-record"),

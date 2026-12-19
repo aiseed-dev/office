@@ -408,6 +408,7 @@ def 大文字にする(段落):
 |image:../../face/icons/show-statusbar.svg[,16,16] Status Bar |ステータスバー |❌ |ステータスバーの出し入れです |— |—
 |image:../../face/icons/show-left.svg[,16,16] Left Panel |link:commands/表示/左パネル.adoc[左パネル] | |— |— |—
 |image:../../face/icons/show-right.svg[,16,16] Right Panel |link:commands/表示/右パネル.adoc[右パネル] | |— |— |—
+|image:../../face/icons/split.svg[,16,16] Text and pages |link:commands/表示/コードとページ.adoc[コードとページ] | |— |— |—
 |image:../../face/icons/macros.svg[,16,16] Macros |link:commands/表示/マクロ.adoc[マクロ] | |— |— |—
 |image:../../face/icons/macros-record.svg[,16,16] Record macro |link:commands/表示/マクロを記録する.adoc[マクロを記録する] | |— |— |—
 |image:../../face/icons/macros-pause.svg[,16,16] Pause recording |link:commands/表示/記録を一時停止する.adoc[記録を一時停止する] | |— |— |—

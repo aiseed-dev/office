@@ -3326,5 +3326,12 @@
  "yomi_install_failed": "読みの辞書を入れられません: {}",
  "proof_kokuyo": "日本語:公用文で仮名で書く語を知らせる",
  "proof_grammar": "日本語:ら抜き言葉と助詞の重なりを知らせる",
- "proof_conversion": "日本語:変換の確認(以外と意外など。誤って指摘することが多い)"
+ "proof_conversion": "日本語:変換の確認(以外と意外など。誤って指摘することが多い)",
+ "code_view": "コードとページ",
+ "sb_page_view": "ページ",
+ "sb_page_view_tip": "ページの上で直す({})",
+ "sb_code_view_tip": "コードとページを並べて直す({})",
+ "code_view_now_text": "コードとページの形にしました。元に戻す操作は、ここからやり直しになります。",
+ "code_view_now_page": "ページの上で直す形にしました。元に戻す操作は、ここからやり直しになります。",
+ "code_view_adoc_only": ".adoc の文書だけにある表示です。"
 }

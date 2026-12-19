@@ -3326,5 +3326,12 @@
  "yomi_install_failed": "Das Lesewörterbuch kann nicht installiert werden: {}",
  "proof_kokuyo": "Japanisch: Wörter vorschlagen, die Behördentexte in Kana schreiben",
  "proof_grammar": "Japanisch: Verben ohne ら und doppelt geschriebene Partikeln prüfen",
- "proof_conversion": "Japanisch: Homophone wie 以外 und 意外 bestätigen (oft falsch)"
+ "proof_conversion": "Japanisch: Homophone wie 以外 und 意外 bestätigen (oft falsch)",
+ "code_view": "Text und Seiten",
+ "sb_page_view": "Seite",
+ "sb_page_view_tip": "Auf der Seite bearbeiten ({})",
+ "sb_code_view_tip": "Text neben den Seiten bearbeiten ({})",
+ "code_view_now_text": "Jetzt Text und Seiten. Rückgängig beginnt hier neu.",
+ "code_view_now_page": "Jetzt Bearbeitung auf der Seite. Rückgängig beginnt hier neu.",
+ "code_view_adoc_only": "Diese Ansicht gibt es nur für .adoc-Dateien."
 }

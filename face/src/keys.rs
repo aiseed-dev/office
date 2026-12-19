@@ -144,6 +144,8 @@ pub const KEYS_WRITER: &[(&str, &str)] = &[
     ("ctrl-alt-r", "InsRegistered"),
     ("ctrl-alt-t", "InsTrademark"),
     ("ctrl-alt-.", "InsEllipsis"),
+    // Not in Euro-Office or Word: Ctrl+Alt+Shift+P switches an .adoc between the page and its text
+    ("ctrl-alt-shift-p", "ToggleCodeView"),
 ];
 
 /// アプリの既定の表(共通+アプリ固有)。マニュアル生成の道具も

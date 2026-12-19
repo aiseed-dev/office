@@ -921,6 +921,10 @@ impl Writer {
         if self.view_only && !Self::VIEW_OK.contains(&cmd.id) {
             return false;
         }
+        // The view switch is for an .adoc
+        if cmd.id == "code-view" && !self.can_switch_code_view() {
+            return false;
+        }
         // Pause is for a recording that is going on
         if cmd.id == "macros-pause" && self.rec.is_none() {
             return false;

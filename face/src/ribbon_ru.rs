@@ -248,6 +248,7 @@ pub const WORDS: &[(&str, &str)] = &[
     ("Table of figures", "Список иллюстраций"),
     ("Terminal", "Терминал"),
     ("Text Field", "Текстовое поле"),
+    ("Text and pages", "Текст и страницы"),
     ("Text direction", "Направление текста"),
     ("Text from File", "Текст из файла"),
     ("Text functions", "Текстовые"),

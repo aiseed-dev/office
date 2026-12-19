@@ -249,6 +249,7 @@ pub const WORDS: &[(&str, &str)] = &[
     ("Table of figures", "図表"),
     ("Terminal", "ターミナル"),
     ("Text Field", "テキストフィールド"),
+    ("Text and pages", "コードとページ"),
     ("Text direction", "テキスト方向"),
     ("Text from File", "ファイルからのテキスト"),
     ("Text functions", "文字列操作"),

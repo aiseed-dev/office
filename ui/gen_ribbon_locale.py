@@ -388,6 +388,8 @@ OVERRIDES = {
         # The large table of the Insert tab (2026-12-17, not in Euro-Office)
         "Large table": "Large table",
         # Excel's phonetic guide buttons of the Home tab (2026-12-19, not in Euro-Office)
+        # The .adoc view switch of the View tab (2026-12-19, not in Euro-Office)
+        "Text and pages": "Text and pages",
         "Show phonetic guide": "Show phonetic guide",
         "Edit phonetic guide": "Edit phonetic guide",
         # **セルの中の文字を回すボタン**(2026-08-21)。本家の日本語は

@@ -244,6 +244,7 @@ pub const WORDS: &[(&str, &str)] = &[
     ("Table of figures", "Indice delle figure"),
     ("Terminal", "Terminale"),
     ("Text Field", "‎Campo di testo‎"),
+    ("Text and pages", "Testo e pagine"),
     ("Text direction", "Direzione del testo"),
     ("Text from File", "Testo da file"),
     ("Text functions", "Testo"),

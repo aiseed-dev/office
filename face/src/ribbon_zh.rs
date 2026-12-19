@@ -250,6 +250,7 @@ pub const WORDS: &[(&str, &str)] = &[
     ("Table of figures", "图表目录"),
     ("Terminal", "终端"),
     ("Text Field", "文本字段"),
+    ("Text and pages", "文本和页面"),
     ("Text direction", "文字方向"),
     ("Text from File", "来自文件的文本"),
     ("Text functions", "文本"),

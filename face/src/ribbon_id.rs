@@ -232,6 +232,7 @@ pub const WORDS: &[(&str, &str)] = &[
     ("Table of contents", "Daftar Isi"),
     ("Table of figures", "Daftar gambar"),
     ("Text Field", "Ruas Teks"),
+    ("Text and pages", "Teks dan halaman"),
     ("Text direction", "Arah teks"),
     ("Text from File", "Teks dari Berkas"),
     ("Text functions", "Teks"),

@@ -487,6 +487,31 @@ impl Render for Writer {
                 this.run_cmd("multipage", cx);
                 cx.notify()
             })))
+            // The view switch of an .adoc, like the view buttons of Word's status bar
+            .when(self.can_switch_code_view(), |d| {
+                let key = "Ctrl+Alt+Shift+P";
+                let on_code = self.code.is_some();
+                let btn = |id: &'static str, label: SharedString, tip: SharedString, on: bool| {
+                    div().id(id)
+                        .tooltip(move |_, cx| cx.new(|_| Tip(tip.clone(), us)).into())
+                        .h(px(us * 24.0)).px(px(us * 8.0)).flex().items_center().justify_center()
+                        .rounded(px(us * 3.0)).cursor_pointer().whitespace_nowrap()
+                        .when(on, |d| d.bg(chrome.pressed))
+                        .hover(move |s| s.bg(th_qa_hover))
+                        .child(label)
+                };
+                d.child(div().flex().flex_row().items_center().gap(px(us * 2.0))
+                    .child(btn("sb-view-page", ui::t!("sb_page_view").into(), ui::tf!("sb_page_view_tip", key).into(), !on_code)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if this.code.is_some() { this.run_cmd("code-view", cx); }
+                            cx.notify()
+                        })))
+                    .child(btn("sb-view-code", ui::t!("code_view").into(), ui::tf!("sb_code_view_tip", key).into(), on_code)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if this.code.is_none() { this.run_cmd("code-view", cx); }
+                            cx.notify()
+                        }))))
+            })
             .child(ui::zoom::control(
                 "sb-zoomc",
                 (self.zoom * 100.0).round() as u32,
@@ -2364,5 +2389,6 @@ impl Writer {
             .on_action(cx.listener(Writer::do_ins_registered))
             .on_action(cx.listener(Writer::do_ins_trademark))
             .on_action(cx.listener(Writer::do_ins_ellipsis))
+            .on_action(cx.listener(Writer::do_toggle_code_view))
     }
 }

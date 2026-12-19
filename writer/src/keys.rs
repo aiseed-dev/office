@@ -478,7 +478,7 @@ impl Writer {
         "colorschemas",
         "ai-furigana",
         "nav", "fit-page", "fit-width", "zoom100", "multipage", "printview",
-        "show-toolbar", "show-statusbar", "show-left", "show-right", "terminal",
+        "show-toolbar", "show-statusbar", "show-left", "show-right", "terminal", "code-view",
         "incfont", "decfont", "markers", "numbering",
         "incoffset", "decoffset", "linespace", "pagebreak", "hf-menu",
         "instable", "inssymbol", "replace", "changecase", "blankpage",
@@ -1871,6 +1871,11 @@ impl Writer {
     }
     pub(crate) fn do_ins_trademark(&mut self, _: &ui::InsTrademark, _: &mut Window, cx: &mut Context<Self>) {
         self.symbol_insert(0x2122, "", false);
+        cx.notify();
+    }
+    /// Ctrl+Alt+Shift+P: the same switch as the View tab button
+    pub(crate) fn do_toggle_code_view(&mut self, _: &ui::ToggleCodeView, _: &mut Window, cx: &mut Context<Self>) {
+        self.run_cmd("code-view", cx);
         cx.notify();
     }
     pub(crate) fn do_ins_ellipsis(&mut self, _: &ui::InsEllipsis, _: &mut Window, cx: &mut Context<Self>) {

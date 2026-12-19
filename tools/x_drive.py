@@ -15,7 +15,7 @@ def fl(t=0.15): x11.XFlush(d); time.sleep(t)
 def move(x,y): xt.XTestFakeMotionEvent(d,-1,x,y,0); fl(0.12)
 def kc(name): return x11.XKeysymToKeycode(d, x11.XStringToKeysym(name.encode()))
 def mods(ms, down):
-    for m in ms: xt.XTestFakeKeyEvent(d, kc({'shift':'Shift_L','ctrl':'Control_L'}[m]), 1 if down else 0, 0)
+    for m in ms: xt.XTestFakeKeyEvent(d, kc({'shift':'Shift_L','ctrl':'Control_L','alt':'Alt_L'}[m]), 1 if down else 0, 0)
     fl(0.05)
 def btn(n, down): xt.XTestFakeButtonEvent(d, n, 1 if down else 0, 0); fl(0.06)
 def click(x,y,ms=()):

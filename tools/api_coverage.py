@@ -245,6 +245,7 @@ MICHI = {
     "ruler": ("", "", ""),
     "nav": ("", "", ""),
     "split": ("", "", ""),
+    "code-view": ("", "", ""),
     "printview": ("", "", ""),
     "view-normal": ("", "", ""),
     "view-pagebreak": ("", "", ""),

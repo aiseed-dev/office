@@ -754,6 +754,7 @@ const VIEW: &[LItem] = &[
     // Buttons of this program that Euro-Office does not have
     ("‖", None), ("[", None), ("ui-bigger", None), ("ui-smaller", None), ("]", None),
     ("terminal", Some("ターミナル")),
+    ("code-view", Some("コードとページ")),
     ("‖", None), ("macros", Some("マクロ")), ("[", None), ("+macros-record", None), ("+macros-pause", None), ("]", None),
 ];
 

@@ -1047,6 +1047,7 @@ impl Writer {
                 };
             }
             "ruler" => self.ruler = !self.ruler,
+            "code-view" => self.switch_code_view(),
             // ダークモード。**紙は白いまま**(画面と紙の一致)。周りだけ暗くする
             // ダークモード。**紙は白いまま**(画面と紙の一致)。周りだけ暗くする。
             // 判断と控えは ui::toggle_dark の1本(表と共通) — 前は控えて

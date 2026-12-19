@@ -285,6 +285,7 @@ _元は英語版(link:../../en/commands/README.adoc[README.adoc])です。こち
 * link:表示/ターミナル.adoc[ターミナル]
 * link:表示/左パネル.adoc[左パネル]
 * link:表示/右パネル.adoc[右パネル]
+* link:表示/コードとページ.adoc[コードとページ]
 * link:表示/マクロ.adoc[マクロ]
 * link:表示/マクロを記録する.adoc[マクロを記録する]
 * link:表示/記録を一時停止する.adoc[記録を一時停止する]

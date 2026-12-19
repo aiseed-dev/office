@@ -243,6 +243,7 @@ pub const WORDS: &[(&str, &str)] = &[
     ("Table of contents", "Índice remissivo"),
     ("Table of figures", "Índice de ilustrações"),
     ("Text Field", "Campo de texto"),
+    ("Text and pages", "Texto e páginas"),
     ("Text direction", "Direção do texto"),
     ("Text from File", "Texto de um ficheiro"),
     ("Text functions", "Texto"),

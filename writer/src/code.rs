@@ -8,8 +8,10 @@
 //! forms, table formulas) and drawn as pictures. The pages are made again
 //! on another thread a moment after the typing stops.
 //!
-//! `adoc_code = "0"` in settings.toml opens an .adoc the older way (edited
-//! on its pages).
+//! An .adoc opens on its pages (visual editing) unless `adoc_code = "1"` is
+//! in settings.toml. The View tab button, the buttons of the status bar and
+//! Ctrl+Alt+Shift+P switch the open document between the two, and the last
+//! choice is written back to that setting.
 
 use crate::*;
 use std::sync::Arc;
@@ -49,7 +51,7 @@ pub(crate) const CODE_OK: &[&str] = &[
     "open", "save", "undo", "redo", "selectall", "pdf", "replace", "spell", "wordcount",
     "copy", "cut", "paste", "zoom", "zoom-in", "zoom-out", "zoom100", "fit-page", "fit-width",
     "darkmode", "ui-bigger", "ui-smaller", "show-toolbar", "show-statusbar", "show-left",
-    "show-right", "nav", "terminal", "ruler", "hidenchars", "macros",
+    "show-right", "nav", "terminal", "ruler", "hidenchars", "macros", "code-view",
 ];
 
 /// The pages made from the text at one moment
@@ -319,7 +321,13 @@ pub(crate) struct CodeView {
 
 /// Whether .adoc files open beside their pages
 pub(crate) fn code_on_open() -> bool {
-    ui::settings::get("adoc_code").is_none_or(|v| v.trim() != "0")
+    code_setting_is_on(ui::settings::get("adoc_code").as_deref())
+}
+
+/// `"1"` is the text beside its pages; anything else, or nothing, is visual editing
+/// (an old `adoc_code = "0"` means visual editing as well)
+pub(crate) fn code_setting_is_on(v: Option<&str>) -> bool {
+    v.is_some_and(|v| v.trim() == "1")
 }
 
 /// Everything the other thread needs to make the pages
@@ -526,6 +534,11 @@ impl Writer {
         self.locked_by = None;
         self.opened += 1;
         self.view_only = false;
+        // The layout of the text does not make headers and footers; those of the pages
+        // shown before (when switching from visual editing) must not be drawn on it
+        self.header_lines.clear();
+        self.footer_lines.clear();
+        self.hf_kinds.clear();
         let id = VIEWS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.code = Some(CodeView { id, edits: 1, final_nl: true, ..Default::default() });
         self.pg = typeset::PageSetup {
@@ -539,6 +552,54 @@ impl Writer {
         self.adopt_font();
         self.path = Some(p.to_path_buf());
         self.dirty = false;
+    }
+
+    /// Whether the open document is an .adoc that can change its view: one opened
+    /// on its pages or as text (a .md, a docx or a workbook cannot)
+    pub(crate) fn can_switch_code_view(&self) -> bool {
+        self.part.is_none()
+            && (self.code.is_some() || self.native)
+            && self.path.as_deref().is_some_and(|p| {
+                p.extension().and_then(|e| e.to_str()).is_some_and(crate::doc::is_native_ext)
+                    && !p.to_string_lossy().to_lowercase().ends_with(".sheet.adoc")
+            })
+    }
+
+    /// Switches the open .adoc between editing on its pages and the text beside
+    /// its pages, in place. The text that saving writes is what the other view is
+    /// made from, so no edit is lost; the steps to undo start again. The file is
+    /// not written and the unsaved mark stays as it was.
+    pub(crate) fn switch_code_view(&mut self) {
+        if !self.can_switch_code_view() {
+            self.status = ui::t!("code_view_adoc_only").into();
+            return;
+        }
+        self.flush_target();
+        let Some(p) = self.path.clone() else { return };
+        let to_code = self.code.is_none();
+        let text = self.adoc_text();
+        let (dirty, lock, was_code_open) = (self.dirty, self.locked_by.clone(), self.code_open);
+        let was = self.code.take();
+        let opened = self.opened;
+        self.code_open = to_code;
+        self.open_adoc(&p, text.as_bytes());
+        if self.opened == opened {
+            // The text could not be read as a document: stay where we were
+            self.code_open = was_code_open;
+            self.code = was;
+            return;
+        }
+        self.after_open(opened, was);
+        self.dirty = dirty;
+        self.locked_by = lock;
+        if !cfg!(test) {
+            ui::settings::set("adoc_code", if to_code { "1" } else { "0" });
+        }
+        self.status = if to_code {
+            ui::t!("code_view_now_text").into()
+        } else {
+            ui::t!("code_view_now_page").into()
+        };
     }
 
     /// What the other thread needs to make the pages of the text now

@@ -3326,5 +3326,12 @@
  "yomi_install_failed": "읽기 사전을 설치할 수 없습니다: {}",
  "proof_kokuyo": "일본어: 공문서에서 가나로 쓰는 단어를 알려 줍니다",
  "proof_grammar": "일본어: ら가 빠진 동사와 두 번 쓴 조사를 알려 줍니다",
- "proof_conversion": "일본어: 以外와 意外 같은 동음이의어 확인(틀리는 경우가 많음)"
+ "proof_conversion": "일본어: 以外와 意外 같은 동음이의어 확인(틀리는 경우가 많음)",
+ "code_view": "텍스트와 페이지",
+ "sb_page_view": "페이지",
+ "sb_page_view_tip": "페이지에서 편집 ({})",
+ "sb_code_view_tip": "페이지 옆에서 텍스트 편집 ({})",
+ "code_view_now_text": "이제 텍스트와 페이지입니다. 실행 취소는 여기서부터 다시 시작합니다.",
+ "code_view_now_page": "이제 페이지에서 편집합니다. 실행 취소는 여기서부터 다시 시작합니다.",
+ "code_view_adoc_only": "이 보기는 .adoc 파일에만 있습니다."
 }

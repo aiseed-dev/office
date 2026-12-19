@@ -764,6 +764,9 @@ EXTRA_CMDS = {
         # Euro-Office's View tab ends with the Macros button (btnMacros in ViewTab.js),
         # the record button (Stop while recording) and the pause button
         ("View", 'show-right', "macros", "Macros", "macros", "c"),
+        # The .adoc view switch (2026-12-19; not in Euro-Office): the text beside its pages, as
+        # a toggle. It borrows the icon of the split window
+        ("View", 'show-right', "code-view", "Text and pages", "split", "t"),
         ("View", 'macros', "macros-record", "Record macro", "macros-record", "c"),
         ("View", 'macros-record', "macros-pause", "Pause recording", "macros-pause", "c"),
         # The Header & Footer drop-down (edit / remove header and footer) was added to the Insert

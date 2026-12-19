@@ -3174,4 +3174,11 @@ pub const TABLE: &[(&str, &str)] = &[
     ("proof_kokuyo", "Giapponese: suggerisci il kana per le parole che i documenti ufficiali scrivono in kana"),
     ("proof_grammar", "Giapponese: controlla i verbi senza ら e le particelle scritte due volte"),
     ("proof_conversion", "Giapponese: conferma gli omofoni come 以外 e 意外 (spesso errato)"),
+    ("code_view", "Testo e pagine"),
+    ("sb_page_view", "Pagina"),
+    ("sb_page_view_tip", "Modifica nella pagina ({})"),
+    ("sb_code_view_tip", "Modifica il testo accanto alle pagine ({})"),
+    ("code_view_now_text", "Ora testo e pagine. Annulla ricomincia da qui."),
+    ("code_view_now_page", "Ora si modifica nella pagina. Annulla ricomincia da qui."),
+    ("code_view_adoc_only", "Questa visualizzazione esiste solo per i file .adoc."),
 ];

@@ -415,6 +415,7 @@ package" in link:python-manual.adoc[the Python manual].
 |image:../../face/icons/show-statusbar.svg[,16,16] Status Bar |ステータスバー |❌ |ステータスバーの出し入れです |— |—
 |image:../../face/icons/show-left.svg[,16,16] Left Panel |左パネル | |— |— |—
 |image:../../face/icons/show-right.svg[,16,16] Right Panel |右パネル | |— |— |—
+|image:../../face/icons/split.svg[,16,16] Text and pages |コードとページ | |— |— |—
 |image:../../face/icons/macros.svg[,16,16] Macros |マクロ | |— |— |—
 |image:../../face/icons/macros-record.svg[,16,16] Record macro |マクロを記録する | |— |— |—
 |image:../../face/icons/macros-pause.svg[,16,16] Pause recording |記録を一時停止する | |— |— |—

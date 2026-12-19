@@ -2398,7 +2398,7 @@ impl Writer {
 
     /// What follows an open: when another file is in place the steps to undo and
     /// the split view of the file before go; else the split view stays.
-    fn after_open(&mut self, opened: u64, was: Option<crate::code::CodeView>) {
+    pub(crate) fn after_open(&mut self, opened: u64, was: Option<crate::code::CodeView>) {
         if self.opened != opened {
             // The steps to undo belong to the file before
             self.undo_stack.clear();
@@ -2861,6 +2861,7 @@ impl Writer {
             "show-toolbar" => self.show_toolbar,
             "show-statusbar" => self.show_statusbar,
             "multipage" => self.multipage,
+            "code-view" => self.code.is_some(),
             "show-right" => self.rp_open,
             "ruler" => self.ruler,
             "copystyle" => self.painter.is_some(),

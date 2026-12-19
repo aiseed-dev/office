@@ -3326,5 +3326,12 @@
  "yomi_install_failed": "Kamus bacaan tidak dapat dipasang: {}",
  "proof_kokuyo": "Bahasa Jepang: sarankan kana untuk kata yang ditulis dengan kana dalam dokumen resmi",
  "proof_grammar": "Bahasa Jepang: periksa kata kerja tanpa ら dan partikel yang ditulis dua kali",
- "proof_conversion": "Bahasa Jepang: konfirmasi homofon seperti 以外 dan 意外 (sering salah)"
+ "proof_conversion": "Bahasa Jepang: konfirmasi homofon seperti 以外 dan 意外 (sering salah)",
+ "code_view": "Teks dan halaman",
+ "sb_page_view": "Halaman",
+ "sb_page_view_tip": "Edit di halaman ({})",
+ "sb_code_view_tip": "Edit teks di samping halamannya ({})",
+ "code_view_now_text": "Sekarang teks dan halaman. Urungkan dimulai lagi dari sini.",
+ "code_view_now_page": "Sekarang mengedit di halaman. Urungkan dimulai lagi dari sini.",
+ "code_view_adoc_only": "Tampilan ini hanya ada untuk berkas .adoc."
 }

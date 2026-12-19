@@ -3174,4 +3174,11 @@ pub const TABLE: &[(&str, &str)] = &[
     ("proof_kokuyo", "Tiếng Nhật: gợi ý kana cho các từ mà văn bản chính thức viết bằng kana"),
     ("proof_grammar", "Tiếng Nhật: kiểm tra động từ bị rớt ら và trợ từ viết hai lần"),
     ("proof_conversion", "Tiếng Nhật: xác nhận từ đồng âm như 以外 và 意外 (thường sai)"),
+    ("code_view", "Văn bản và trang"),
+    ("sb_page_view", "Trang"),
+    ("sb_page_view_tip", "Chỉnh sửa trên trang ({})"),
+    ("sb_code_view_tip", "Chỉnh sửa văn bản bên cạnh các trang ({})"),
+    ("code_view_now_text", "Đang hiện văn bản và trang. Hoàn tác bắt đầu lại từ đây."),
+    ("code_view_now_page", "Đang chỉnh sửa trên trang. Hoàn tác bắt đầu lại từ đây."),
+    ("code_view_adoc_only", "Chế độ xem này chỉ có cho tệp .adoc."),
 ];

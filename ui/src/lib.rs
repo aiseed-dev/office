@@ -877,6 +877,9 @@ actions!(
         /// Euro-Office's shortcuts of the special characters. **Only writer has a receiver**
         InsEmDash, InsEnDash, InsNbHyphen, InsNbSpace, InsCopyright, InsRegistered,
         InsTrademark, InsEllipsis,
+        /// Switches an .adoc between editing on the page and the text beside its
+        /// pages. **Only writer has a receiver**
+        ToggleCodeView,
     ]
 );
 
@@ -962,7 +965,7 @@ fn make_binding(key: &str, name: &str, context: &'static str) -> Option<KeyBindi
         FillRight, Jump, ToggleFilter, MakeTable, AddComment, AlignLeft,
         AlignCenter, AlignRight, AlignJustify, PageBreak, FontBigger,
         FontSmaller, InsEmDash, InsEnDash, InsNbHyphen, InsNbSpace, InsCopyright,
-        InsRegistered, InsTrademark, InsEllipsis,
+        InsRegistered, InsTrademark, InsEllipsis, ToggleCodeView,
     );
     None
 }

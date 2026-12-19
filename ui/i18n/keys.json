@@ -13282,5 +13282,33 @@
  {
   "key": "proof_conversion",
   "kind": "msg"
+ },
+ {
+  "key": "code_view",
+  "kind": "msg"
+ },
+ {
+  "key": "sb_page_view",
+  "kind": "msg"
+ },
+ {
+  "key": "sb_page_view_tip",
+  "kind": "msg"
+ },
+ {
+  "key": "sb_code_view_tip",
+  "kind": "msg"
+ },
+ {
+  "key": "code_view_now_text",
+  "kind": "msg"
+ },
+ {
+  "key": "code_view_now_page",
+  "kind": "msg"
+ },
+ {
+  "key": "code_view_adoc_only",
+  "kind": "msg"
  }
 ]

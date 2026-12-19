@@ -285,6 +285,7 @@ When the same button is in two tabs, it has one page. Both tabs link to that pag
 * link:View/Terminal.adoc[Terminal]
 * link:View/Left Panel.adoc[Left Panel]
 * link:View/Right Panel.adoc[Right Panel]
+* link:View/Text and pages.adoc[Text and pages]
 * link:View/Macros.adoc[Macros]
 * link:View/Record macro.adoc[Record macro]
 * link:View/Pause recording.adoc[Pause recording]

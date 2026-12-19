@@ -250,6 +250,7 @@ pub const WORDS: &[(&str, &str)] = &[
     ("Table of figures", "그림 목차"),
     ("Terminal", "터미널"),
     ("Text Field", "텍스트 필드"),
+    ("Text and pages", "텍스트와 페이지"),
     ("Text direction", "텍스트 방향"),
     ("Text from File", "파일에서 텍스트 삽입"),
     ("Text functions", "텍스트"),

@@ -244,6 +244,7 @@ pub const WORDS: &[(&str, &str)] = &[
     ("Table of contents", "İçindekiler Tablosu"),
     ("Table of figures", "Şekiller tablosu"),
     ("Text Field", "Metin Alanı"),
+    ("Text and pages", "Metin ve sayfalar"),
     ("Text direction", "Metin yönü"),
     ("Text from File", "Dosyadan metin"),
     ("Text functions", "Metin"),

@@ -3174,4 +3174,11 @@ pub const TABLE: &[(&str, &str)] = &[
     ("proof_kokuyo", "日語:提示公文中應寫成假名的詞"),
     ("proof_grammar", "日語:提示省略「ら」的動詞和重複的助詞"),
     ("proof_conversion", "日語:確認同音詞,如「以外」和「意外」(常有誤報)"),
+    ("code_view", "文字和頁面"),
+    ("sb_page_view", "頁面"),
+    ("sb_page_view_tip", "在頁面上編輯({})"),
+    ("sb_code_view_tip", "在頁面旁編輯文字({})"),
+    ("code_view_now_text", "現在是文字和頁面。復原從這裡重新開始。"),
+    ("code_view_now_page", "現在在頁面上編輯。復原從這裡重新開始。"),
+    ("code_view_adoc_only", "只有 .adoc 檔案有此檢視。"),
 ];

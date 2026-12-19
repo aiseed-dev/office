@@ -6482,6 +6482,65 @@ mod shape_pick_tests {
         });
     }
 
+    /// **An .adoc opens on its pages unless the setting says "1"; the switch
+    /// goes both ways and keeps what was typed** (src/code.rs)
+    #[gpui::test]
+    fn an_adoc_switches_between_its_pages_and_its_text_keeping_the_edits(cx: &mut gpui::TestAppContext) {
+        assert!(!crate::code::code_setting_is_on(None));
+        assert!(!crate::code::code_setting_is_on(Some("0")));
+        assert!(!crate::code::code_setting_is_on(Some("")));
+        assert!(crate::code::code_setting_is_on(Some("1")));
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _cx| {
+            let dir = std::env::temp_dir().join(format!("ow-code-switch-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let src = dir.join("s.adoc");
+            std::fs::write(&src, "= 申請書\n\n== 目的\n\n本文です。\n").unwrap();
+            // The tests start with the setting off: visual editing
+            assert!(!this.code_open);
+            this.open(src.clone());
+            assert!(this.code.is_none() && this.native, "{}", this.status);
+            assert!(this.can_switch_code_view());
+            assert!(!this.toggled("code-view"));
+            // Type on the page, then go to the text
+            this.ed.insert("追記。");
+            this.doc.set_body_text(this.ed.text());
+            this.dirty = true;
+            this.switch_code_view();
+            assert!(this.code.is_some() && !this.native, "{}", this.status);
+            assert!(this.toggled("code-view"));
+            assert!(this.dirty, "the unsaved mark stays");
+            assert!(this.ed.text().contains("追記。"), "{}", this.ed.text());
+            assert!(this.ed.text().contains("== 目的"), "the text is what saving writes");
+            // Edit the text, then go back to the page
+            let fixed = this.ed.text().replace("目的", "趣旨");
+            this.ed = Editor::new(&fixed);
+            this.doc.set_body_text(this.ed.text());
+            this.switch_code_view();
+            assert!(this.code.is_none() && this.native, "{}", this.status);
+            assert!(this.dirty);
+            assert!(this.doc.body_text().contains("追記。"));
+            assert!(this.doc.body_text().contains("趣旨"), "{}", this.doc.body_text());
+            // The choice is the session's: a second file opens as the last view
+            this.switch_code_view();
+            this.open(src.clone());
+            assert!(this.code.is_some(), "the last choice is kept");
+            // A docx and a Markdown file have no such view
+            this.open(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../sample/報告書.docx"));
+            assert!(!this.can_switch_code_view());
+            this.switch_code_view();
+            assert_eq!(this.status.to_string(), ui::t!("code_view_adoc_only"));
+            let md = dir.join("m.md");
+            std::fs::write(&md, "# 見出し\n\n本文。\n").unwrap();
+            this.open(md);
+            assert!(!this.can_switch_code_view());
+            // The ribbon button and the status bar buttons follow
+            let cmd = this.rb_cmd("code-view").expect("the View tab has the button");
+            assert!(!this.usable_here(&cmd));
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
+
     /// **The text of an .adoc is still saved as text after going to another
     /// tab and back, after a file that cannot be opened, and after writing
     /// a docx from it** (the 2026-09-29 review). Each of these once left the

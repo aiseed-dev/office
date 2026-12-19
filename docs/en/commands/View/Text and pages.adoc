@@ -1,0 +1,22 @@
+= Text and pages
+
+It is in the View tab. The same switch is in the status bar at the right, next to the zoom (the buttons *Page* and *Text and pages*), and on the keyboard as Ctrl+Alt+Shift+P.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It switches the open `.adoc` between editing on its pages and editing its text beside its pages. The button is pressed while the text is shown. Press it again to go back to the pages.
+
+It works for an `.adoc` only. For a docx, an odt, a Markdown file or a document that has not been saved, it is grey.
+
+* To the text: the characters that saving would write appear on the left, and the pages they make on the right.
+* To the pages: the document is made from the characters, as when the file is opened (the format, the template and the forms are read again).
+* What you typed is kept either way, and the unsaved mark stays as it was. Undo starts again from the switch, and the status bar says so. The caret is not carried over.
+* The last choice is written to the setting `adoc_code` in settings.toml (`"1"` is the text and its pages, anything else is the pages), and the next `.adoc` opens in that view.
+
+On the pages, saving writes the text again from the document, so comments and the way blank lines are put may change. To keep every character as you wrote it, edit in Text and pages.
+
+== Dialog
+
+(No dialog opens.)

@@ -3326,5 +3326,12 @@
  "yomi_install_failed": "Can't install the reading dictionary: {}",
  "proof_kokuyo": "Japanese: suggest kana for words that official documents write in kana",
  "proof_grammar": "Japanese: check verbs that drop ら and particles written twice",
- "proof_conversion": "Japanese: confirm homophones such as 以外 and 意外 (often wrong)"
+ "proof_conversion": "Japanese: confirm homophones such as 以外 and 意外 (often wrong)",
+ "code_view": "Text and pages",
+ "sb_page_view": "Page",
+ "sb_page_view_tip": "Edit on the page ({})",
+ "sb_code_view_tip": "Edit the text beside its pages ({})",
+ "code_view_now_text": "Now the text and its pages. Undo starts again from here.",
+ "code_view_now_page": "Now editing on the page. Undo starts again from here.",
+ "code_view_adoc_only": "Only an .adoc file has this view."
 }

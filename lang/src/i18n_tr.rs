@@ -3174,4 +3174,11 @@ pub const TABLE: &[(&str, &str)] = &[
     ("proof_kokuyo", "Japonca: resmî belgelerde kana ile yazılan sözcükler için kana öner"),
     ("proof_grammar", "Japonca: ら düşmüş fiilleri ve iki kez yazılmış edatları denetle"),
     ("proof_conversion", "Japonca: 以外 ve 意外 gibi eş sesli sözcükleri doğrula (çoğu zaman yanlış)"),
+    ("code_view", "Metin ve sayfalar"),
+    ("sb_page_view", "Sayfa"),
+    ("sb_page_view_tip", "Sayfada düzenle ({})"),
+    ("sb_code_view_tip", "Metni sayfalarının yanında düzenle ({})"),
+    ("code_view_now_text", "Şimdi metin ve sayfalar. Geri alma buradan yeniden başlar."),
+    ("code_view_now_page", "Şimdi sayfada düzenleniyor. Geri alma buradan yeniden başlar."),
+    ("code_view_adoc_only", "Bu görünüm yalnızca .adoc dosyaları için vardır."),
 ];

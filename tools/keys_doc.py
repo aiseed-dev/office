@@ -120,6 +120,7 @@ DESC = {
     "InsRegistered": ("登録商標マークを入れる", "Insert registered sign"),
     "InsTrademark": ("商標マークを入れる", "Insert trademark sign"),
     "InsEllipsis": ("省略記号を入れる", "Insert ellipsis"),
+    "ToggleCodeView": ("`.adoc` の表示を、ページの上で直す形とコードとページを並べる形で切り替える", "Switch an .adoc between editing on the page and the text beside its pages"),
 }
 
 # 見せる鍵の書き方(GPUI の綴りのまま出さない)

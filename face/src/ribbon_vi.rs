@@ -243,6 +243,7 @@ pub const WORDS: &[(&str, &str)] = &[
     ("Table of contents", "Mục lục"),
     ("Table of figures", "Mục lục hình/bảng"),
     ("Text Field", "Trường văn bản"),
+    ("Text and pages", "Văn bản và trang"),
     ("Text direction", "Hướng văn bản"),
     ("Text from File", "Văn bản từ tệp"),
     ("Text functions", "Văn bản"),
