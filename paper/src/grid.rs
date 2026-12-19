@@ -5750,6 +5750,34 @@ mod zukei_tests {
             "角丸が四角のまま: 角丸 {} 点 / 四角 {} 点", ten(&kado), ten(&shikaku));
     }
 
+    /// A line shape is printed exactly between its end points, level and upright ones
+    /// included, and a flip turns it about the centre of its box
+    #[test]
+    fn a_line_shape_is_printed_between_its_end_points() {
+        let ends = |w: f32, h: f32, fh: bool, fv: bool| -> Vec<(f32, f32)> {
+            let mut sp = hako("line");
+            sp.width_px = w;
+            sp.height_px = h;
+            sp.flip_h = fh;
+            sp.flip_v = fv;
+            let leaf = shapes_leaf(&[(sp, 20.0, 200.0)], Paper::default());
+            let mut v: Vec<(f32, f32)> = leaf.rules.iter().flat_map(|r| [(r.x1_mm, r.y1_mm), (r.x2_mm, r.y2_mm)]).collect();
+            v.extend(leaf.polys.iter().flat_map(|p| p.points.iter().copied()));
+            v
+        };
+        let mm = 25.4 / 96.0;
+        let level = ends(330.0, 0.0, false, false);
+        let (lo, hi) = (level.iter().map(|p| p.0).fold(f32::MAX, f32::min), level.iter().map(|p| p.0).fold(f32::MIN, f32::max));
+        assert!(level.iter().all(|p| (p.1 - level[0].1).abs() < 1e-4), "{level:?}");
+        assert!((hi - lo - 330.0 * mm).abs() < 1e-3, "{level:?}");
+        let upright = ends(0.0, 100.0, false, false);
+        assert!(upright.iter().all(|p| (p.0 - upright[0].0).abs() < 1e-4), "{upright:?}");
+        // A flip exchanges the corners the line joins
+        let (a, b) = (ends(80.0, 40.0, false, false), ends(80.0, 40.0, false, true));
+        let (ay, by) = (a.iter().map(|p| p.1).collect::<Vec<_>>(), b.iter().map(|p| p.1).collect::<Vec<_>>());
+        assert!((ay[0] - by[1]).abs() < 1e-3 && (ay[1] - by[0]).abs() < 1e-3, "{a:?} {b:?}");
+    }
+
     /// **画面と紙が同じ図形を知っている。** 片方だけが描ける種類があると、
     /// 見比べたときに食い違います(角丸がそれでした)
     #[test]

@@ -6292,9 +6292,19 @@ pub(crate) fn zukei_png(sp: &book::SheetShape, pad: f32) -> Option<Vec<u8>> {
     hitotsu.dy_px = 0.0;
     hitotsu.width_px = (sp.width_px.max(4.0) - uchi * 2.0).max(1.0);
     hitotsu.height_px = (sp.height_px.max(4.0) - uchi * 2.0).max(1.0);
+    let (mut ox, mut oy) = (pad + uchi, pad + uchi);
+    if sp.kind == "line" {
+        // A line is drawn exactly between its end points, centred in the
+        // floored canvas, with no inset (as `SheetShape::to_svg` does)
+        let (cw, ch) = (sp.width_px.max(4.0), sp.height_px.max(4.0));
+        hitotsu.width_px = sp.width_px.max(0.0);
+        hitotsu.height_px = sp.height_px.max(0.0);
+        ox = pad + (cw - hitotsu.width_px) / 2.0;
+        oy = pad + (ch - hitotsu.height_px) / 2.0;
+    }
     // `y_top` は紙の下からの mm で、図形の上の端です
     let leaf = paper::grid::shapes_leaf(
-        &[(hitotsu, (pad + uchi) * MM, h_mm - (pad + uchi) * MM)],
+        &[(hitotsu, ox * MM, h_mm - oy * MM)],
         paper::Paper::hitoshii(w_mm, h_mm, 0.0 ),
     );
     paper::raster::egaku(&leaf, w_mm, h_mm, KOMAKASA / MM).png().ok()

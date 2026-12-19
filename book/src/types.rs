@@ -1886,6 +1886,12 @@ impl SheetShape {
         if self.shadow {
             p += 6.0;
         }
+        // A line has no area, so its box is only the floor of 4 px. The pen
+        // is drawn exactly between the end points and half of its width goes
+        // outside that box.
+        if self.kind == "line" {
+            p += (self.line_w * 4.0 / 3.0).max(0.5) / 2.0;
+        }
         p.ceil()
     }
 
@@ -2009,7 +2015,21 @@ impl SheetShape {
                 w / 2.0,
                 h / 2.0
             ),
-            "line" => format!(r#"<line x1="{x0}" y1="{y0}" x2="{x1}" y2="{y1}" {style}/>"#),
+            "line" => {
+                // **Exactly between the end points** (ECMA-376 20.1.9.18
+                // prst="line" runs from the top left to the bottom right
+                // of the box; flips are applied around the box centre).
+                // The canvas is floored to 4 px, so the real extent is
+                // centred in it. Drawing corner to corner of the floored
+                // box (and inset by half the pen) tilted a level line.
+                let (rw, rh) = (self.width_px.max(0.0), self.height_px.max(0.0));
+                let (lx0, ly0) = ((w - rw) / 2.0, (h - rh) / 2.0);
+                format!(
+                    r#"<line x1="{lx0}" y1="{ly0}" x2="{}" y2="{}" {style}/>"#,
+                    lx0 + rw,
+                    ly0 + rh
+                )
+            }
             // 手描きの線(ペン=細い / 蛍光ペン=太くて薄い)も同じ折れ線
             // 縦棒・勝ち負けのスパークライン: base(底)から先端まで棒を立てる。
             // 勝ち負けは負(先端が底より下)を赤に

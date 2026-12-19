@@ -1032,6 +1032,50 @@ mod shape_tests {
         assert_eq!(dash_units("solid"), None);
     }
 
+    /// The numbers of the `<line>` element of a shape's SVG: x1, y1, x2, y2
+    fn line_ends(sh: &SheetShape) -> [f32; 4] {
+        let svg = sh.to_svg();
+        let at = svg.find("<line ").unwrap_or_else(|| panic!("{svg}"));
+        let el = &svg[at..svg[at..].find("/>").unwrap() + at];
+        let get = |k: &str| -> f32 {
+            let i = el.find(&format!(" {k}=\"")).unwrap() + k.len() + 3;
+            el[i..].split('"').next().unwrap().parse().unwrap()
+        };
+        [get("x1"), get("y1"), get("x2"), get("y2")]
+    }
+
+    /// A straight line shape is drawn exactly between its end points: a level line is level
+    /// even when its box is thinner than the 4 px floor of the canvas, and an upright one is
+    /// upright. The end points are the real box (no inset), centred in the floored canvas
+    #[test]
+    fn a_line_shape_is_drawn_between_its_end_points() {
+        let line = |w: f32, h: f32| SheetShape {
+            width_px: w,
+            height_px: h,
+            kind: "line".into(),
+            line: Some("000000".into()),
+            line_w: 0.75,
+            ..Default::default()
+        };
+        let [x1, y1, x2, y2] = line_ends(&line(330.0, 0.001));
+        assert!((y1 - y2).abs() < 0.01, "a level line is tilted: {y1} {y2}");
+        assert_eq!((x2 - x1, x1), (330.0, 0.0));
+        let [x1, y1, x2, y2] = line_ends(&line(0.0, 120.0));
+        assert_eq!(x1, x2, "an upright line is tilted");
+        assert_eq!(y2 - y1, 120.0);
+        // A diagonal keeps its full extent; the pen's half width is outside the box
+        let [x1, y1, x2, y2] = line_ends(&line(80.0, 40.0));
+        assert_eq!([x1, y1, x2, y2], [0.0, 0.0, 80.0, 40.0]);
+        assert!(line(80.0, 40.0).pad() >= 1.0);
+        // A flip turns the box about its centre, so the end points stay in the canvas
+        let mut f = line(80.0, 40.0);
+        f.flip_v = true;
+        assert_eq!(line_ends(&f), [0.0, 0.0, 80.0, 40.0]);
+        assert!(f.to_svg().contains("scale(1 -1)"));
+        f.flip_h = true;
+        assert!(f.to_svg().contains("scale(-1 -1)"));
+    }
+
     /// A path with no fill is an open line (a line of a chart): it is not closed back to
     /// its first point; a filled path is closed
     #[test]
