@@ -14,7 +14,8 @@
 //! A check that could not run must never be reported as "no findings". What
 //! could not be checked is carried back in `Report::skipped`.
 
-use crate::ja::{notation, okurigana, wording};
+use crate::ja::yomi::{self, Yomi};
+use crate::ja::{kokuyo, morph, notation, okurigana, wording};
 use crate::spell::{self, Dictionary};
 
 /// The kind of a finding.
@@ -28,6 +29,14 @@ pub enum Kind {
     Okurigana,
     /// Repeated expressions and the like
     Wording,
+    /// A word that the notice on official documents asks to write in kana
+    Kokuyo,
+    /// A string of kanji that is not a word (a possible wrong character)
+    Typo,
+    /// Grammar: a ra-dropped verb, a particle written twice
+    Grammar,
+    /// A homophone that may have been converted wrongly (以外/意外)
+    Conversion,
 }
 
 impl Kind {
@@ -37,7 +46,42 @@ impl Kind {
             Kind::Notation => "表記ゆれ",
             Kind::Okurigana => "送り仮名",
             Kind::Wording => "言い回し",
+            Kind::Kokuyo => "公用文",
+            Kind::Typo => "誤字の候補",
+            Kind::Grammar => "文法",
+            Kind::Conversion => "変換の確認",
         }
+    }
+}
+
+impl Kind {
+    /// The kinds the panel lists, in the order of the panel.
+    pub const ALL: [Kind; 8] =
+        [Kind::UnknownWord, Kind::Notation, Kind::Okurigana, Kind::Wording, Kind::Kokuyo, Kind::Typo, Kind::Grammar, Kind::Conversion];
+
+    /// The name that settings and the command line use for the kind.
+    pub fn key(self) -> &'static str {
+        match self {
+            Kind::UnknownWord => "unknown",
+            Kind::Notation => "notation",
+            Kind::Okurigana => "okurigana",
+            Kind::Wording => "wording",
+            Kind::Kokuyo => "kokuyo",
+            Kind::Typo => "typo",
+            Kind::Grammar => "grammar",
+            Kind::Conversion => "conversion",
+        }
+    }
+
+    pub fn from_key(s: &str) -> Option<Kind> {
+        Kind::ALL.into_iter().find(|k| k.key() == s)
+    }
+
+    /// Whether the kind is switched on before the user chooses. The kinds that
+    /// need the reading dictionary and may be wrong about a word the dictionary
+    /// does not have start switched off when they were measured to misfire.
+    pub fn default_on(self) -> bool {
+        !matches!(self, Kind::Conversion | Kind::Typo)
     }
 }
 
@@ -91,6 +135,12 @@ impl Report {
 pub struct Checker {
     pub dict: Option<Dictionary>,
     pub dict_problem: Option<String>,
+    /// The reading dictionary for the Japanese rules that need a part of
+    /// speech. `None` uses the installed one (`yomi::global`) if `yomi_global`
+    pub yomi: Option<&'static Yomi>,
+    pub yomi_global: bool,
+    /// The kinds the user switched off
+    pub off: Vec<Kind>,
 }
 
 impl Default for Checker {
@@ -99,11 +149,29 @@ impl Default for Checker {
             Ok(d) => (Some(d), None),
             Err(e) => (None, Some(e)),
         };
-        Self { dict, dict_problem }
+        let off = Kind::ALL.into_iter().filter(|k| !k.default_on()).collect();
+        Self { dict, dict_problem, yomi: None, yomi_global: true, off }
     }
 }
 
 impl Checker {
+    /// Whether the kind is switched on.
+    pub fn is_on(&self, k: Kind) -> bool {
+        !self.off.contains(&k)
+    }
+
+    /// Switches a kind on or off.
+    pub fn set_on(&mut self, k: Kind, on: bool) {
+        self.off.retain(|x| *x != k);
+        if !on {
+            self.off.push(k);
+        }
+    }
+
+    fn reading_dictionary(&self) -> Option<&'static Yomi> {
+        self.yomi.or_else(|| if self.yomi_global { yomi::global() } else { None })
+    }
+
     /// Checks the text. Each language gets its tool, and a mixed text gets both.
     pub fn check(&self, text: &str) -> Report {
         let mut r = Report::default();
@@ -132,6 +200,7 @@ impl Checker {
         }
 
         if lang == spell::Lang::Japanese {
+            let y = self.reading_dictionary();
             // Notation variants are found from the document alone
             r.findings.extend(notation::findings(text));
             // Repeated expressions come from a finite list. They are not called
@@ -139,7 +208,19 @@ impl Checker {
             r.findings.extend(wording::findings(text));
             // Okurigana follows the Cabinet notice. An allowed form is not a mistake
             r.findings.extend(okurigana::findings(text));
+            match y {
+                Some(y) if y.has_pos() => {
+                    if let Some(toks) = morph::tokens(y, text) {
+                        if self.is_on(Kind::Kokuyo) {
+                            r.findings.extend(kokuyo::findings(&toks));
+                        }
+                    }
+                }
+                Some(_) => r.skipped.push("日本語の品詞(読みの辞書が古い形です。入れ直してください)".into()),
+                None => r.skipped.push("日本語の仮名書き・文法(読みの辞書が入っていません)".into()),
+            }
         }
+        r.findings.retain(|f| self.is_on(f.kind));
 
         r.findings.sort_by_key(|f| f.at.unwrap_or(usize::MAX));
         r
@@ -154,6 +235,9 @@ mod tests {
         Checker {
             dict: Some(Dictionary::from_list("the\nreceive\ndocument\nis\nhere\n")),
             dict_problem: None,
+            yomi: Some(crate::ja::morph::tests::dict()),
+            yomi_global: false,
+            off: Vec::new(),
         }
     }
 
@@ -214,7 +298,7 @@ mod tests {
 
     #[test]
     fn missing_dict_is_reported() {
-        let c = Checker { dict: None, dict_problem: Some("辞書が見つかりません".into()) };
+        let c = Checker { dict: None, dict_problem: Some("辞書が見つかりません".into()), yomi: None, yomi_global: false, off: Vec::new() };
         let r = c.check("the documnt");
         assert!(!r.may_say_clean(), "no findings was claimed without a dictionary");
         assert!(r.skipped.iter().any(|s| s.contains("英語")), "{:?}", r.skipped);

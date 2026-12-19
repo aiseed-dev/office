@@ -23,11 +23,17 @@
 //!  36  u32 off_matrix  run length coded matrix
 //!  40  u32 off_meta    UTF-8 text: where the data came from
 //!  44  u32 len_meta
+//!  48  u32 off_defs    UTF-8 text: the part of speech of each id, one line per id
+//!                      (Mozc id.def, `id part,of,speech,...`). 0 in older files
+//!  52  u32 len_defs
 //! record: u8 surface_len, surface (UTF-8), u8 n, n * entry
 //! entry : u32 reading (offset in the pool, or 0xFFFFFFFF for "the surface in
 //!         hiragana"), u16 left id, u16 right id, u16 cost
 //! pool  : u8 len, bytes (hiragana in one byte, see `pack_reading`)
 //! matrix: for each row, runs of (u16 value, LEB128 length) that add up to n_conn
+//!
+//! The magic stays `OWYOMI01`: the part of speech table sits after the old
+//! sections and an older file without it is read as before (`has_pos` is false).
 //! ```
 //!
 //! The surfaces are sorted by their UTF-8 bytes, so all words that start with
@@ -61,6 +67,9 @@ pub struct Part {
     pub range: Range<usize>,
     pub reading: String,
     pub known: bool,
+    /// The left and right ids of the chosen word (see [`Yomi::pos`])
+    pub left: u16,
+    pub right: u16,
 }
 
 /// One dictionary entry of a surface.
@@ -83,6 +92,8 @@ pub struct Yomi {
     off_index: usize,
     off_pool: usize,
     meta: String,
+    /// The part of speech of each id (empty if the file has none)
+    defs: Vec<String>,
 }
 
 fn u32_at(d: &[u8], at: usize) -> u32 {
@@ -191,7 +202,34 @@ impl Yomi {
         }
         let conn = decode_matrix(&data[off_matrix..], n_conn)?;
         let meta = String::from_utf8_lossy(&data[off_meta..off_meta + len_meta]).into_owned();
-        Ok(Yomi { data, conn, n_surf, n_conn, max_chars, id_noun, id_symbol, off_index, off_pool, meta })
+        let off_defs = u32_at(&data, 48) as usize;
+        let len_defs = u32_at(&data, 52) as usize;
+        let mut defs: Vec<String> = Vec::new();
+        if off_defs > 0 && off_defs + len_defs <= data.len() {
+            for line in String::from_utf8_lossy(&data[off_defs..off_defs + len_defs]).lines() {
+                if let Some((i, pos)) = line.split_once(' ') {
+                    if let Ok(i) = i.parse::<usize>() {
+                        if defs.len() <= i {
+                            defs.resize(i + 1, String::new());
+                        }
+                        defs[i] = pos.to_string();
+                    }
+                }
+            }
+        }
+        Ok(Yomi { data, conn, n_surf, n_conn, max_chars, id_noun, id_symbol, off_index, off_pool, meta, defs })
+    }
+
+    /// Whether the file knows the part of speech of its ids.
+    pub fn has_pos(&self) -> bool {
+        !self.defs.is_empty()
+    }
+
+    /// The part of speech of an id as Mozc writes it: `名詞,非自立,一般,*,*,*,こと`
+    /// (part of speech, three subdivisions, conjugation type, conjugation form,
+    /// base form). Empty if the file has no table or the id is unknown.
+    pub fn pos(&self, id: u16) -> &str {
+        self.defs.get(id as usize).map(String::as_str).unwrap_or("")
     }
 
     /// Where the data came from (the Mozc commit and the licences).
@@ -416,7 +454,7 @@ impl Yomi {
         while cur != NONE && cur != 0 {
             let n = &nodes[cur];
             let known = n.reading.is_some();
-            out.push(Part { range: n.from..n.to, reading: n.reading.clone().unwrap_or_default(), known });
+            out.push(Part { range: n.from..n.to, reading: n.reading.clone().unwrap_or_default(), known, left: n.left, right: n.right });
             cur = n.back;
         }
         out.reverse();
@@ -473,6 +511,8 @@ pub mod build {
     pub struct Builder {
         /// surface -> entries (reading, left, right, cost)
         words: HashMap<String, Vec<(String, u16, u16, u16)>>,
+        /// The text of the part of speech table (`id.def`)
+        defs: String,
     }
 
     impl Default for Builder {
@@ -483,7 +523,7 @@ pub mod build {
 
     impl Builder {
         pub fn new() -> Builder {
-            Builder { words: HashMap::new() }
+            Builder { words: HashMap::new(), defs: String::new() }
         }
 
         pub fn add(&mut self, reading: &str, left: u16, right: u16, cost: u16, surface: &str) {
@@ -492,6 +532,11 @@ pub mod build {
                 return;
             }
             self.words.entry(surface.to_string()).or_default().push((reading.to_string(), left, right, cost));
+        }
+
+        /// The part of speech of each id: Mozc `id.def` text, one `id part,of,speech` line each.
+        pub fn set_pos_table(&mut self, defs: &str) {
+            self.defs = defs.to_string();
         }
 
         /// `matrix` has `n * n` costs, row = right id of the word before, column =
@@ -570,7 +615,8 @@ pub mod build {
             let off_pool = off_records + records.len();
             let off_matrix = off_pool + pool.len();
             let off_meta = off_matrix + mat.len();
-            let mut out = Vec::with_capacity(off_meta + meta.len());
+            let off_defs = off_meta + meta.len();
+            let mut out = Vec::with_capacity(off_defs + self.defs.len());
             out.extend_from_slice(MAGIC);
             for v in [keys.len() as u32, n as u32, max_chars as u32] {
                 out.extend_from_slice(&v.to_le_bytes());
@@ -580,6 +626,9 @@ pub mod build {
             for v in [off_index as u32, off_records as u32, off_pool as u32, off_matrix as u32, off_meta as u32, meta.len() as u32] {
                 out.extend_from_slice(&v.to_le_bytes());
             }
+            let (od, ld) = if self.defs.is_empty() { (0u32, 0u32) } else { (off_defs as u32, self.defs.len() as u32) };
+            out.extend_from_slice(&od.to_le_bytes());
+            out.extend_from_slice(&ld.to_le_bytes());
             out.resize(HEADER, 0);
             // The index holds offsets inside the records section; make them absolute
             for v in &index {
@@ -589,6 +638,7 @@ pub mod build {
             out.extend_from_slice(&pool);
             out.extend_from_slice(&mat);
             out.extend_from_slice(meta.as_bytes());
+            out.extend_from_slice(self.defs.as_bytes());
             Ok(out)
         }
     }
@@ -624,6 +674,7 @@ pub mod build {
         };
         let noun = find("名詞,一般,*,*,*,*,*")?;
         let symbol = find("記号,一般,*,*,*,*,*")?;
+        b.set_pos_table(&defs);
         b.finish(&matrix, n, noun, symbol, meta)
     }
 }
@@ -982,5 +1033,19 @@ pub(crate) mod tests {
             return;
         };
         assert_eq!(reading("日本語を読む").unwrap(), "にほんごをよむ");
+    }
+
+    #[test]
+    fn real_dictionary_knows_the_part_of_speech() {
+        let Some(y) = global() else {
+            eprintln!("the reading dictionary is not installed: skipped");
+            return;
+        };
+        if !y.has_pos() {
+            eprintln!("the installed file has no part of speech table (an older one): skipped");
+            return;
+        }
+        let p = y.parts("事を行う");
+        assert!(y.pos(p[0].left).starts_with("名詞,非自立"), "{}", y.pos(p[0].left));
     }
 }

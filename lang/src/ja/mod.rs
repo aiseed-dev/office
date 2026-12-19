@@ -7,6 +7,8 @@
 pub mod aozora;
 pub mod dict;
 pub mod furigana;
+pub mod kokuyo;
+pub mod morph;
 pub mod notation;
 pub mod okurigana;
 pub mod typed;
