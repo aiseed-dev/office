@@ -28,10 +28,84 @@ fn follows(t: &Tok) -> bool {
     }
 }
 
+/// The u-row kana of an e-row kana: め → む. 読め is the potential stem of 読む.
+fn u_row(c: char) -> Option<char> {
+    Some(match c {
+        'え' => 'う',
+        'け' => 'く',
+        'げ' => 'ぐ',
+        'せ' => 'す',
+        'て' => 'つ',
+        'ね' => 'ぬ',
+        'べ' => 'ぶ',
+        'め' => 'む',
+        'れ' => 'る',
+        _ => return None,
+    })
+}
+
+/// How much cheaper the verb of the five-step type must be than the one-step verb
+/// that is spelled like its potential (読む 2140 and 読める 3063; 入る and 入れる are
+/// near, and 入れる is a verb of its own, so 入れれる stays with the ら抜き rule).
+const POTENTIAL_MARGIN: u16 = 600;
+
+/// True when the verb `t` (ending in an e-row kana) is the potential of a verb of the
+/// five-step type that the dictionary has, and that verb is the commoner word:
+/// 読め of 読む, 書け of 書く, 話せ of 話す. 食べ is not (食ぶ is not a verb of today).
+/// For 読めれる the suffix れる is then the extra one, and 読める is the word meant.
+fn is_godan_potential(y: &Yomi, t: &Tok) -> bool {
+    let Some(last) = t.surface.chars().last() else { return false };
+    let Some(u) = u_row(last) else { return false };
+    if !t.reading.ends_with(last) {
+        return false;
+    }
+    let cut = |s: &str| format!("{}{}", &s[..s.len() - last.len_utf8()], u);
+    let (surface, reading) = (cut(t.surface), cut(&t.reading));
+    // 行け is read ゆけ here but 行く is cheapest as いく: when the dictionary has already
+    // said that the word is a form of a five-step verb, the reading is not compared
+    let any_reading = t.pos.conj_type().starts_with("五段");
+    let godan = y
+        .lookup(&surface)
+        .iter()
+        .filter(|e| (any_reading || e.reading == reading) && crate::ja::morph::Pos::parse(y.pos(e.left)).is("動詞", "自立") && crate::ja::morph::Pos::parse(y.pos(e.left)).conj_type().starts_with("五段"))
+        .map(|e| e.cost)
+        .min();
+    let Some(godan) = godan else { return false };
+    let own = y
+        .lookup(&format!("{}る", t.surface))
+        .iter()
+        .filter(|e| e.reading == format!("{}る", t.reading))
+        .map(|e| e.cost)
+        .min()
+        .unwrap_or(u16::MAX);
+    own.saturating_sub(godan) >= POTENTIAL_MARGIN
+}
+
 pub fn findings(y: &Yomi, toks: &[Tok]) -> Vec<Finding> {
     let mut out = Vec::new();
     for i in 0..toks.len() {
         let t = &toks[i];
+        // 読め + れる: the potential of a five-step verb (読む, 書く, 行く) with the suffix れる
+        // once more. The word meant is 読める, so the suffix is taken away, not changed to られる.
+        if t.pos.major() == "動詞" {
+            let ends_e = t.surface.chars().last().is_some_and(|c| u_row(c).is_some());
+            let potential = ends_e
+                && ((t.pos.conj_type().starts_with("五段") && t.pos.conj_form() == "仮定形" && is_godan_potential(y, t))
+                    || (t.pos.is("動詞", "自立") && t.pos.conj_type() == "一段" && matches!(t.pos.conj_form(), "未然形" | "連用形") && is_godan_potential(y, t)));
+            if let Some(n) = toks.get(i + 1).filter(|n| potential && n.pos.is("動詞", "接尾") && n.pos.base() == "れる" && n.surface.starts_with('れ') && n.at == t.end) {
+                let follow = toks.get(i + 2).filter(|f| f.at == n.end && follows(f));
+                let cand = match (n.surface, follow) {
+                    ("れる", _) => Some(format!("{}る", t.surface)),
+                    (_, Some(f)) => Some(format!("{}{}", t.surface, f.surface)),
+                    _ => None,
+                };
+                if let Some(cand) = cand {
+                    let found = format!("{}{}{}", t.surface, n.surface, follow.filter(|_| n.surface != "れる").map_or("", |f| f.surface));
+                    out.push(grammar(found, cand, t.at));
+                    continue;
+                }
+            }
+        }
         // 食べ + れる
         if t.pos.is("動詞", "自立")
             && t.pos.conj_type() == "一段"
@@ -114,6 +188,19 @@ mod tests {
     fn a_dropped_ra_is_found_as_a_verb_and_the_suffix() {
         assert_eq!(run("食べれる"), vec![("食べれる".to_string(), "食べられる".to_string())]);
         assert_eq!(run("食べれない"), vec![("食べれない".to_string(), "食べられない".to_string())]);
+    }
+
+    #[test]
+    fn an_extra_re_after_a_potential_is_taken_away() {
+        assert_eq!(run("読めれる"), vec![("読めれる".to_string(), "読める".to_string())]);
+        assert_eq!(run("読めれない"), vec![("読めれない".to_string(), "読めない".to_string())]);
+    }
+
+    #[test]
+    fn words_that_end_in_re_of_their_own_are_not_found() {
+        for w in ["読める", "入れる", "晴れる", "忘れる", "流れる"] {
+            assert!(run(w).is_empty(), "{w}");
+        }
     }
 
     #[test]
