@@ -164,6 +164,8 @@ struct Axis {
     pos: String,
     /// The colour of its labels (`c:txPr`)
     color: Option<String>,
+    /// The colour of its major grid lines
+    grid_color: Option<String>,
 }
 
 #[derive(Default)]
@@ -206,6 +208,7 @@ enum Target {
     TitleText { run: bool },
     LegendText,
     AxisText(u8),
+    Grid(u8),
     None,
 }
 
@@ -289,6 +292,7 @@ fn apply_color(t: &Pending, p: &mut Parsed, cur: &mut Option<Series>, dpt: &mut 
         }
         Target::LegendText => p.legend_color = Some(c),
         Target::AxisText(a) => axis_mut(p, a).color = Some(c),
+        Target::Grid(a) => axis_mut(p, a).grid_color = Some(c),
         Target::None => {}
     }
 }
@@ -561,6 +565,8 @@ fn parse(xml: &str, theme: &[String]) -> Parsed {
                             Target::TitleText { run: has(b"rPr") }
                         } else if ax == 0 && solid && has(b"legend") && has(b"txPr") {
                             Target::LegendText
+                        } else if ax != 0 && solid && has(b"majorGridlines") && has(b"ln") {
+                            Target::Grid(ax)
                         } else if ax != 0 && solid && has(b"txPr") && has(b"defRPr") {
                             Target::AxisText(ax)
                         } else {
@@ -711,6 +717,22 @@ fn label(text: &str, x: f32, y: f32, w: f32, h: f32, align: book::HAlign, pt: f3
 }
 
 fn seg(x1: f32, y1: f32, x2: f32, y2: f32, color: &str, w: f32) -> SheetShape {
+    // A level or upright line is a thin filled rectangle: a `line` shape with a box of
+    // 0.001 px is drawn slightly slanted on screen
+    let t = (w * PX_PER_PT).max(0.5);
+    // On a quarter pixel, so that equal positions stay equal when a box is added up
+    let q = |v: f32| (v * 4.0).round() / 4.0;
+    let (x1, y1, x2, y2) = (q(x1), q(y1), q(x2), q(y2));
+    if (y1 - y2).abs() < 1e-3 {
+        let mut s = shape("rect", x1.min(x2), y1 - t / 2.0, (x2 - x1).abs(), t);
+        s.fill = Some(color.into());
+        return s;
+    }
+    if (x1 - x2).abs() < 1e-3 {
+        let mut s = shape("rect", x1 - t / 2.0, y1.min(y2), t, (y2 - y1).abs());
+        s.fill = Some(color.into());
+        return s;
+    }
     let mut s = shape("line", x1.min(x2), y1.min(y2), (x2 - x1).abs().max(0.001), (y2 - y1).abs().max(0.001));
     s.line = Some(color.into());
     s.line_w = w;
@@ -777,6 +799,10 @@ pub(super) fn read_chart(xml: &str, theme: &[String]) -> Option<Parsed> {
         return None;
     }
     Some(p)
+}
+
+fn grid_col(a: &Axis) -> &str {
+    a.grid_color.as_deref().unwrap_or("D9D9D9")
 }
 
 /// The colour of the text of the chart
@@ -1110,7 +1136,7 @@ fn draw_cartesian(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
         let c = vmap(*v);
         if horiz {
             if p.val_ax.grid {
-                out.push(seg(c, pt_, c, pb, "D9D9D9", 0.5));
+                out.push(seg(c, pt_, c, pb, grid_col(&p.val_ax), 0.5));
             }
             if !p.val_ax.deleted {
                 let bw = text_w(txt, val_pt) + 10.0;
@@ -1118,7 +1144,7 @@ fn draw_cartesian(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
             }
         } else {
             if p.val_ax.grid {
-                out.push(seg(pl, c, pr, c, "D9D9D9", 0.5));
+                out.push(seg(pl, c, pr, c, grid_col(&p.val_ax), 0.5));
             }
             if !p.val_ax.deleted {
                 out.push(label(txt, 0.0, c - val_pt * PX_PER_PT * 0.7, pl - 6.0, val_pt * PX_PER_PT * 1.4, book::HAlign::Right, val_pt, val_ink));
@@ -1236,8 +1262,10 @@ fn draw_cartesian(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
                         let (v0, v1) = (b0.clamp(d0, d1), b1.clamp(d0, d1));
                         let (u0, u1) = bar_span(p, k, i);
                         let (a0, a1) = (cmap(u0), cmap(u1));
-                        let (c_lo, c_hi) = (a0.min(a1), a0.max(a1));
-                        let (e0, e1) = (vmap(v0), vmap(v1));
+                        let (c_lo, c_hi) = (a0.min(a1).round(), a0.max(a1).round().max(a0.min(a1).round() + 1.0));
+                        // Whole pixels: a box whose top and height are rounded separately by the drawing
+                        // would otherwise end a pixel off
+                        let (e0, e1) = (vmap(v0).round(), vmap(v1).round());
                         let (e_lo, e_hi) = (e0.min(e1), e0.max(e1));
                         let (x, y, bw_px, bh_px) = if horiz {
                             (e_lo, c_lo, e_hi - e_lo, c_hi - c_lo)
@@ -1609,7 +1637,7 @@ fn draw_scatter(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
     for (v, txt) in yt.iter().zip(&yt_text) {
         let y = ym(*v);
         if ya.grid {
-            out.push(seg(pl, y, pr, y, "D9D9D9", 0.5));
+            out.push(seg(pl, y, pr, y, grid_col(ya), 0.5));
         }
         if !ya.deleted {
             out.push(label(txt, 0.0, y - y_pt * PX_PER_PT * 0.7, pl - 6.0, y_pt * PX_PER_PT * 1.4, book::HAlign::Right, y_pt, y_ink));
@@ -1618,7 +1646,7 @@ fn draw_scatter(p: &Parsed, out: &mut Vec<SheetShape>, w: f32, h: f32) {
     for (v, txt) in xt.iter().zip(&xt_text) {
         let x = xm(*v);
         if xa.grid {
-            out.push(seg(x, pt_, x, pb, "D9D9D9", 0.5));
+            out.push(seg(x, pt_, x, pb, grid_col(xa), 0.5));
         }
         if !xa.deleted {
             let bw = text_w(txt, x_pt) + 10.0;
@@ -1798,16 +1826,16 @@ mod tests {
         let b = rects(&shapes, "ED7D31");
         assert_eq!((a.len(), b.len()), (3, 3));
         // Same width; the second series starts where the first ends (overlap 0)
-        assert!((a[0].2 - b[0].2).abs() < 0.01);
-        assert!((a[0].0 + a[0].2 - b[0].0).abs() < 0.01, "{:?} {:?}", a[0], b[0]);
+        assert!((a[0].2 - b[0].2).abs() < 1.5);
+        assert!((a[0].0 + a[0].2 - b[0].0).abs() < 1.5, "{:?} {:?}", a[0], b[0]);
         // Gap 100% of a bar: a slot holds 2 bars and 1 bar of gap
         let slot = a[1].0 - a[0].0;
-        assert!((slot - a[0].2 * 3.0).abs() < 0.05, "slot {slot} bar {}", a[0].2);
+        assert!((slot - a[0].2 * 3.0).abs() < 2.5, "slot {slot} bar {}", a[0].2);
         // Columns rise from the axis: 30 is taller than 10
         assert!(a[2].3 > a[0].3);
         // The negative value of the second series hangs below the axis
         let axis_y = a[0].1 + a[0].3;
-        assert!(b[2].1 >= axis_y - 0.01, "{:?} axis {axis_y}", b[2]);
+        assert!(b[2].1 >= axis_y - 1.5, "{:?} axis {axis_y}", b[2]);
         assert!(shapes.iter().any(|s| s.text.as_deref() == Some("Tue")));
         assert!(shapes.iter().any(|s| s.text.as_deref() == Some("S1")));
     }
@@ -1817,9 +1845,9 @@ mod tests {
         let shapes = draw(&bar_chart("col", "clustered", "<c:gapWidth val=\"0\"/><c:overlap val=\"100\"/>"), 480.0, 300.0, &[]).expect("drawn");
         let a = rects(&shapes, "4472C4");
         let b = rects(&shapes, "ED7D31");
-        assert!((a[0].0 - b[0].0).abs() < 0.01 && (a[0].2 - b[0].2).abs() < 0.01);
+        assert!((a[0].0 - b[0].0).abs() < 1.5 && (a[0].2 - b[0].2).abs() < 1.5);
         // No gap: the bar fills its slot
-        assert!((a[1].0 - a[0].0 - a[0].2).abs() < 0.05);
+        assert!((a[1].0 - a[0].0 - a[0].2).abs() < 2.5);
     }
 
     #[test]
@@ -1828,8 +1856,8 @@ mod tests {
         let a = rects(&shapes, "4472C4");
         let b = rects(&shapes, "ED7D31");
         // The second series sits on the first: its bottom is the first one's top
-        assert!((b[0].1 + b[0].3 - a[0].1).abs() < 0.01, "{:?} {:?}", a[0], b[0]);
-        assert!((a[0].0 - b[0].0).abs() < 0.01);
+        assert!((b[0].1 + b[0].3 - a[0].1).abs() < 1.5, "{:?} {:?}", a[0], b[0]);
+        assert!((a[0].0 - b[0].0).abs() < 1.5);
         let x = bar_chart("col", "percentStacked", "").replace("<c:valAx><c:axId val=\"2\"/>", "<c:valAx><c:axId val=\"2\"/><c:numFmt formatCode=\"0%\" sourceLinked=\"0\"/>").replace("-10.0", "10.0").replace("<c:v>-10</c:v>", "<c:v>10</c:v>");
         let shapes = draw(&x, 480.0, 300.0, &[]).expect("drawn");
         assert!(shapes.iter().any(|s| s.text.as_deref() == Some("100%")));
@@ -1837,7 +1865,7 @@ mod tests {
         let b = rects(&shapes, "ED7D31");
         // Every column reaches 100%: the same top for all
         let top = |r: &(f32, f32, f32, f32), q: &(f32, f32, f32, f32)| (r.1.min(q.1) - a[0].1.min(b[0].1)).abs();
-        assert!(top(&a[1], &b[1]) < 0.5, "{:?} {:?}", a, b);
+        assert!(top(&a[1], &b[1]) < 1.5, "{:?} {:?}", a, b);
     }
 
     #[test]
@@ -2049,5 +2077,16 @@ mod tests {
         let shapes = draw(&x, 480.0, 300.0, &[]).expect("drawn");
         let t = shapes.iter().find(|s| s.text.as_deref() == Some("Header")).expect("title");
         assert_eq!(t.text_fmt.color.as_deref(), Some("AA0000"));
+    }
+    #[test]
+    fn grid_lines_are_level_and_bars_share_one_baseline() {
+        let x = bar_chart("col", "clustered", "").replace("<c:majorGridlines/>", "<c:majorGridlines><c:spPr><a:ln><a:solidFill><a:srgbClr val=\"333333\"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>");
+        let shapes = draw(&x, 481.3, 301.7, &[]).expect("drawn");
+        // No grid line is a sloped `line` shape: all are thin rectangles in the colour of the file
+        assert!(!shapes.iter().any(|s| s.kind == "line"));
+        let grid: Vec<_> = shapes.iter().filter(|s| s.fill.as_deref() == Some("333333")).collect();
+        assert!(grid.len() >= 3 && grid.iter().all(|g| g.height_px < 2.0 && g.width_px > 100.0));
+        let bottoms: Vec<f32> = shapes.iter().filter(|s| s.fill.as_deref() == Some("4472C4") && s.width_px > 9.0).map(|s| s.dy_px + s.height_px).collect();
+        assert!(bottoms.windows(2).all(|w| w[0] == w[1]), "{bottoms:?}");
     }
 }
