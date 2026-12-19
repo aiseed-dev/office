@@ -3970,6 +3970,10 @@ pub(super) fn parse_document_rels_num(
     let mut pending_cell_sdt: Vec<std::sync::Arc<typeset::SdtRaw>> = Vec::new();
     let mut in_text = false;
     let mut in_rpr = false;
+    // The run's own `w:rPr` as written (ECMA-376 17.3.2.28), put back around a drawing the run holds
+    let mut rpr_from = 0usize;
+    let mut rpr_depth = 0usize;
+    let mut run_rpr_xml = String::new();
     // Inside a `w:rPrChange` or `w:pPrChange` of a paragraph: its inner properties are not the mark's
     let mut in_mark_chg = false;
     // Tracked changes (ECMA-376 17.13.5). The insertion (`w:ins`, `w:moveTo`)
@@ -4220,6 +4224,12 @@ pub(super) fn parse_document_rels_num(
                               para_marks = std::mem::take(&mut pending_marks);
                               dropcap = false; }
                     b"rPr" => {
+                        if !in_ppr {
+                            if rpr_depth == 0 {
+                                rpr_from = start_pos;
+                            }
+                            rpr_depth += 1;
+                        }
                         in_rpr = true;
                         fmt = CharFormat {
                             sdt: sdt_cur.clone(),
@@ -4305,6 +4315,8 @@ pub(super) fn parse_document_rels_num(
                     b"strike" if in_rpr => { fmt.strike = on(&e); fmt.itta.strike = true }
                     b"caps" if in_rpr => fmt.caps = on(&e),
                     b"snapToGrid" if in_rpr && !in_ppr => fmt.no_snap = !on(&e),
+                    b"noProof" if in_rpr && !in_ppr => fmt.no_proof = on(&e),
+                    b"webHidden" if in_rpr && !in_ppr => fmt.web_hidden = on(&e),
                     // **字間**(`w:rPr` の `w:spacing`。1/20 pt)。段落の
                     // `w:spacing`(行の高さ)とは別物なので、`in_rpr` で分けます
                     b"spacing" if in_rpr => {
@@ -4674,6 +4686,8 @@ pub(super) fn parse_document_rels_num(
                         // `<w:rStyle w:val="Bold"/>` to its first run
                         // alone, and we drew the whole paragraph bold
                         // (2026-09-21 発注者)
+                        run_rpr_xml.clear();
+                        rpr_depth = 0;
                         size_pt = None;
                         font = None;
                         font_ea = None;
@@ -4867,7 +4881,7 @@ pub(super) fn parse_document_rels_num(
                             }
                             // a group draws several pictures in one drawing
                             images.extend(group_pictures(shown[0], media));
-                            match wrap_with_ns(raw, &ns_decls).map(|x| sdt_around(x, &sdt_frames)) {
+                            match wrap_with_ns(&format!("{run_rpr_xml}{raw}"), &ns_decls).map(|x| sdt_around(x, &sdt_frames)) {
                                 Some(wrapped) => {
                                     // where in the text a floating drawing stands (Word counts a
                                     // vertical position from the line that holds it)
@@ -5115,6 +5129,18 @@ pub(super) fn parse_document_rels_num(
                             if !base.is_empty() {
                                 if let Some(p) = para.as_mut() {
                                     let mut f2 = fmt.clone();
+                                    // `w:rubyPr` and the `w:rt` run's `w:rPr`, as written
+                                    let between = |a: &str, b: &str, from: &str| -> String {
+                                        match (from.find(a), from.find(b)) {
+                                            (Some(i), Some(j)) if j > i => from[i..j + b.len()].to_string(),
+                                            _ => String::new(),
+                                        }
+                                    };
+                                    let rt_part = slice("rt");
+                                    let pr = between("<w:rubyPr", "</w:rubyPr>", raw);
+                                    let rt_rpr = between("<w:rPr", "</w:rPr>", rt_part);
+                                    f2.ruby_kept = (!rt.is_empty() && !pr.is_empty())
+                                        .then(|| Box::new(typeset::RubyKept { text: rt.clone(), pr, rt_rpr }));
                                     f2.ruby = (!rt.is_empty()).then_some(rt);
                                     p.push(Run {
                                         text: base,
@@ -5436,6 +5462,8 @@ pub(super) fn parse_document_rels_num(
                     b"strike" if in_rpr => { fmt.strike = on(&e); fmt.itta.strike = true }
                     b"caps" if in_rpr => fmt.caps = on(&e),
                     b"snapToGrid" if in_rpr && !in_ppr => fmt.no_snap = !on(&e),
+                    b"noProof" if in_rpr && !in_ppr => fmt.no_proof = on(&e),
+                    b"webHidden" if in_rpr && !in_ppr => fmt.web_hidden = on(&e),
                     // **字間**(`w:rPr` の `w:spacing`。1/20 pt)。段落の
                     // `w:spacing`(行の高さ)とは別物なので、`in_rpr` で分けます
                     b"spacing" if in_rpr => {
@@ -6024,6 +6052,12 @@ pub(super) fn parse_document_rels_num(
                         fr.end(&mut para, &mut para_fields, &look);
                     }
                     b"rPr" => {
+                        if !in_ppr && rpr_depth > 0 {
+                            rpr_depth -= 1;
+                            if rpr_depth == 0 {
+                                run_rpr_xml = xml[rpr_from..last_pos].to_string();
+                            }
+                        }
                         in_rpr = false;
                         // What the run's own size and weight were next to its complex script ones
                         if let Some(c) = fmt.cs.as_mut() {

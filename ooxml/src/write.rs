@@ -1385,10 +1385,17 @@ pub(super) fn write_rpr(w: &mut Writer<Cursor<Vec<u8>>>, run: &typeset::Run) {
             w.write_event(Event::Empty(t)).unwrap();
         }
     }
+    // In the order of CT_RPr: `w:noProof`, `w:snapToGrid`, then `w:webHidden`
+    if run.fmt.no_proof {
+        w.write_event(Event::Empty(BS::new("w:noProof"))).unwrap();
+    }
     if run.fmt.no_snap {
         let mut g = BS::new("w:snapToGrid");
         g.push_attribute(("w:val", "0"));
         w.write_event(Event::Empty(g)).unwrap();
+    }
+    if run.fmt.web_hidden {
+        w.write_event(Event::Empty(BS::new("w:webHidden"))).unwrap();
     }
     if run.fmt.underline || run.fmt.itta.underline {
         let mut u = BS::new("w:u");
@@ -2475,6 +2482,9 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
         }
         // The content controls of the file that are open (outermost first)
         let mut raw_open: Vec<std::sync::Arc<typeset::SdtRaw>> = Vec::new();
+        // A run with run properties and no content is not written. Properties apply to what a run
+        // holds (ECMA-376 17.3.2), so an empty one draws nothing and changes no line; the marks
+        // (bookmarks, ranges) and fields that stood beside it are kept on their own.
         for run in &runs_cut {
             // The marks that fall before this run, and the hyperlink around it
             let rs = pos;
@@ -2694,6 +2704,14 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
                 let hps = rpt.round() as i32; // 半分の大きさ(半ポイント)
                 let base_sz = (rpt * 2.0).round() as i32;
                 let raise = (rpt * 2.0 * 0.9).round() as i32;
+                // What the file wrote (the `w:rubyPr` and the `w:rt` run's properties) goes back
+                // while the ruby text is the one it went with
+                if let Some(k) = run.fmt.ruby_kept.as_deref().filter(|k| k.text == rt) {
+                    let _ = w.get_mut().write_all(format!(
+                        r#"<w:r><w:ruby>{}<w:rt><w:r>{}<w:t xml:space="preserve">{}</w:t></w:r></w:rt><w:rubyBase>"#,
+                        k.pr, k.rt_rpr, esc(rt)
+                    ).as_bytes());
+                } else {
                 let _ = w.get_mut().write_all(format!(
                     concat!(
                         // w:ruby は run の中(ECMA-376 §17.3.3.25 — 親は w:r)。
@@ -2708,6 +2726,7 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
                     ),
                     hps = hps, raise = raise, base = base_sz, rt = esc(rt)
                 ).as_bytes());
+                }
             }
             // リンク。**読んだ的をそのまま返す** — 包まないと、開いて保存
             // しただけでリンクが黙って消える(2026-08-13 に踏んだ)

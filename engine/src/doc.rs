@@ -215,6 +215,15 @@ pub struct KeptAttrs {
     pub at: Option<String>,
 }
 
+/// The `w:rubyPr` element and the `w:rt` run's `w:rPr` of a ruby, as the file wrote them, with the
+/// ruby text they went with
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RubyKept {
+    pub text: String,
+    pub pr: String,
+    pub rt_rpr: String,
+}
+
 /// What a run says for its complex script text (Arabic, Hebrew, Thai ...), as the file wrote it. The
 /// size and weight follow the run's own when the app changes those: `size_at`, `bold_at` and
 /// `italic_at` are what the run's `w:sz`, `w:b` and `w:i` were when the file was read
@@ -244,6 +253,10 @@ pub struct CharFormat {
     /// The run does not snap to the document grid (`w:snapToGrid w:val="0"` in `w:rPr`, ECMA-376
     /// 17.3.2.34). Read and written back; the layout does not use it
     pub no_snap: bool,
+    /// `w:noProof` (ECMA-376 17.3.2.21): the text is not checked for spelling and grammar
+    pub no_proof: bool,
+    /// `w:webHidden` (17.3.2.44): the text is hidden in a web page view
+    pub web_hidden: bool,
     /// The complex script properties of the run (`w:rFonts w:cs`, `w:szCs`, `w:bCs`, `w:iCs`, ECMA-376
     /// 17.3.2.26, 17.3.2.39, 17.3.2.2, 17.3.2.17). Read and written back; the layout does not use them
     pub cs: Option<Box<CsProps>>,
@@ -282,6 +295,9 @@ pub struct CharFormat {
     /// ルビ(ふりがな)。この run の字の上に半分の大きさで振る。
     /// field と同じ理由でここに持つ — run の切り貼りが面倒を見てくれる
     pub ruby: Option<String>,
+    /// What the file wrote around that ruby text (`w:rubyPr`, ECMA-376 17.3.3.26, and the
+    /// run properties of the `w:rt` run), written again while the ruby text is unchanged
+    pub ruby_kept: Option<Box<RubyKept>>,
     /// 脚注・文末脚注の印。**位置が意味そのもの**なので、段落の控え
     /// (anchors)ではなく run に持つ — どの語に付いた注かが変わると困る。
     /// field・ruby と同じ持ち場で、run の切り貼りがそのまま効く。

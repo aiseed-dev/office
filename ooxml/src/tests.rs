@@ -6030,6 +6030,58 @@ fn roundtrip_list_for_a_look() {
 }
 
 #[cfg(test)]
+mod drawing_run_rpr_tests {
+    /// A run that holds only a drawing keeps its own run properties (ECMA-376 17.3.2.28)
+    #[test]
+    fn a_drawing_run_keeps_its_run_properties() {
+        let x = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><w:body><w:p><w:r><w:rPr><w:noProof/><w:lang w:val="en-US"/></w:rPr><w:drawing><wp:inline><wp:extent cx="914400" cy="914400"/><wp:docPr id="1" name="x"/><a:graphic/></wp:inline></w:drawing></w:r></w:p></w:body></w:document>"#;
+        let (doc, _) = crate::parse_document_xml(x);
+        let out = crate::write_document_xml(&doc);
+        assert!(out.contains(r#"<w:rPr><w:noProof/><w:lang w:val="en-US"/></w:rPr><w:drawing>"#), "{out}");
+        assert_eq!(out.matches("<w:drawing>").count(), 1, "{out}");
+    }
+}
+
+#[cfg(test)]
+mod ruby_kept_tests {
+    /// The `w:rubyPr` and the run properties of the ruby text are written back as read
+    #[test]
+    fn a_ruby_keeps_its_alignment_and_fonts() {
+        let x = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:ruby><w:rubyPr><w:rubyAlign w:val="distributeSpace"/><w:hps w:val="11"/><w:hpsRaise w:val="20"/><w:hpsBaseText w:val="22"/><w:lid w:val="ja-JP"/></w:rubyPr><w:rt><w:r><w:rPr><w:rFonts w:ascii="ＭＳ 明朝" w:eastAsia="ＭＳ 明朝" w:hAnsi="ＭＳ 明朝"/><w:sz w:val="11"/></w:rPr><w:t>ふりがな</w:t></w:r></w:rt><w:rubyBase><w:r><w:t>氏名</w:t></w:r></w:rubyBase></w:ruby></w:r></w:p></w:body></w:document>"#;
+        let (doc, _) = crate::parse_document_xml(x);
+        let out = crate::write_document_xml(&doc);
+        assert!(out.contains(r#"<w:rubyAlign w:val="distributeSpace"/>"#), "{out}");
+        assert!(out.contains(r#"<w:rPr><w:rFonts w:ascii="ＭＳ 明朝" w:eastAsia="ＭＳ 明朝" w:hAnsi="ＭＳ 明朝"/><w:sz w:val="11"/></w:rPr><w:t xml:space="preserve">ふりがな</w:t>"#), "{out}");
+    }
+}
+
+#[cfg(test)]
+mod run_flags_tests {
+    const NS: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main""#;
+    fn rt(body: &str) -> String {
+        let x = format!(r#"<w:document {NS}><w:body>{body}</w:body></w:document>"#);
+        crate::write_document_xml(&crate::parse_document_xml(&x).0)
+    }
+
+    /// `w:noProof` and `w:webHidden` of a run are written again, in the order of CT_RPr
+    #[test]
+    fn no_proof_and_web_hidden_are_kept() {
+        let out = rt(r#"<w:p><w:r><w:rPr><w:noProof/><w:webHidden/><w:color w:val="FF0000"/></w:rPr><w:t>x</w:t></w:r><w:r><w:rPr><w:noProof w:val="0"/></w:rPr><w:t>y</w:t></w:r></w:p>"#);
+        assert!(out.contains(r#"<w:rPr><w:noProof/><w:webHidden/><w:color w:val="FF0000"/></w:rPr>"#), "{out}");
+        assert_eq!(out.matches("<w:noProof").count(), 1, "{out}");
+    }
+
+    /// An empty run (run properties and nothing else) is not written: it has no content for the
+    /// properties to apply to (ECMA-376 17.3.2), while a bookmark next to it stays
+    #[test]
+    fn an_empty_run_is_dropped_and_its_bookmark_stays() {
+        let out = rt(r#"<w:p><w:bookmarkStart w:id="1" w:name="m"/><w:r><w:rPr><w:rtl/><w:snapToGrid w:val="0"/></w:rPr></w:r><w:bookmarkEnd w:id="1"/><w:r><w:t>x</w:t></w:r></w:p>"#);
+        assert!(out.contains(r#"w:name="m""#) && out.contains("<w:t"), "{out}");
+        assert!(!out.contains("<w:rtl"), "{out}");
+    }
+}
+
+#[cfg(test)]
 mod mark_rpr_tests {
     const NS: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main""#;
     fn rt(body: &str) -> String {
