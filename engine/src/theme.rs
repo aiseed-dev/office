@@ -1273,6 +1273,9 @@ pub fn user_theme(config_dir: &std::path::Path) -> Theme {
 
 /// 2つのテンプレートを重ねる。**上が言っていないことだけ下から取ります**。
 pub fn merge(mut top: Theme, below: Theme) -> Theme {
+    // What the upper level says for every language beats what the lower level says for one
+    // language: folded to any language, the upper level's value must win
+    let (says_font, says_size, says_page) = (top.font.is_some(), top.size_pt.is_some(), top.page.is_some());
     if top.font.is_none() {
         top.font = below.font;
     }
@@ -1291,9 +1294,21 @@ pub fn merge(mut top: Theme, below: Theme) -> Theme {
     if top.watermark.is_none() {
         top.watermark = below.watermark;
     }
-    // 言語ごとの分も**札で重ねます**。上に同じ札があればそちらが勝ち、
-    // 上が書体だけ言っているなら大きさは下から取ります
-    for (tag, d) in below.lang_docs {
+    // The per-language parts are stacked by tag. The upper part of the same tag wins; when it
+    // only says the font, the size comes from below
+    for (tag, mut d) in below.lang_docs {
+        if says_font {
+            d.font = None;
+        }
+        if says_size {
+            d.size_pt = None;
+        }
+        if says_page {
+            d.paper_mm = None;
+        }
+        if d.font.is_none() && d.size_pt.is_none() && d.paper_mm.is_none() {
+            continue;
+        }
         match top.lang_docs.iter_mut().find(|(t, _)| *t == tag) {
             Some((_, u)) => {
                 if u.font.is_none() {

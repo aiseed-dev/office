@@ -272,3 +272,15 @@ fn the_name_is_set_in_the_text_of_an_adoc_without_touching_the_rest() {
     // Not in the body
     assert_eq!(set("= 題\n\n:書式: 本文の中\n", None), "= 題\n\n:書式: 本文の中\n");
 }
+
+#[test]
+fn what_an_upper_level_says_for_every_language_beats_a_lower_level_for_one() {
+    let top = theme::parse("[文書]\n大きさ = 20\n").unwrap();
+    let below = theme::parse("[文書]\n大きさ = 10.5\n[文書.en-us]\n大きさ = 11\n[文書.ko]\n書体 = \"X\"\n").unwrap();
+    let th = theme::merge(top, below);
+    for lang in ["en-us", "ja", "ko"] {
+        assert_eq!(th.for_language(lang).size_pt, Some(20.0), "{lang}");
+    }
+    // A part of one language that says something the upper level does not say is kept
+    assert_eq!(th.for_language("ko").font.as_deref(), Some("X"));
+}
