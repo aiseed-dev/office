@@ -4206,7 +4206,8 @@ impl Render for Calc {
                 if f.italic { d = d.italic(); }
                 if f.underline { d = d.underline(); }
                 if f.strike { d = d.line_through(); }
-                d = d.text_color(f.color.as_deref().map(hex).unwrap_or(hex("1B1B1B")));
+                // A font with no colour is automatic (ECMA-376 18.8.22): black, as in a single cell
+                d = d.text_color(f.color.as_deref().map(hex).unwrap_or(AUTO_CELL_TEXT));
                 if let Some(name) = self.eff_font(&f) {
                     if let Some(fam) = self.screen_family(&name) {
                         d = d.font_family(fam);
