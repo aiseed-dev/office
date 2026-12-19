@@ -10,13 +10,13 @@ use gpui::{
 };
 use std::cell::Cell;
 use std::rc::Rc;
-use ui::theme::Chrome;
+use crate::theme::Chrome;
 
 const WIDTH: f32 = 9.0;
 const MIN_THUMB: f32 = 20.0;
 
-pub(crate) struct ThinBar {
-    pub(crate) handle: ScrollHandle,
+pub struct ThinBar {
+    pub handle: ScrollHandle,
     /// Where the pointer is inside the thumb while it is held (px from the thumb's top).
     grab: Cell<Option<f32>>,
     /// The sizes of the last drawing: a change asks for another drawing.
@@ -26,18 +26,18 @@ pub(crate) struct ThinBar {
 }
 
 impl ThinBar {
-    pub(crate) fn new() -> Rc<ThinBar> {
+    pub fn new() -> Rc<ThinBar> {
         Rc::new(ThinBar { handle: ScrollHandle::new(), grab: Cell::new(None), seen: Cell::new((0.0, 0.0)), last: Cell::new(None) })
     }
 
     /// Back to the top (a list that opens again starts at its top).
-    pub(crate) fn reset(&self) {
+    pub fn reset(&self) {
         self.last.set(None);
         self.handle.set_offset(point(px(0.0), px(0.0)));
     }
 
     /// Scrolls the list so that row `ix` is in view, once per change of the selected row or of `tag` (the list's contents).
-    pub(crate) fn keep_in_view(&self, ix: usize, tag: u64) {
+    pub fn keep_in_view(&self, ix: usize, tag: u64) {
         if self.last.get() != Some((ix, tag)) {
             self.last.set(Some((ix, tag)));
             self.handle.scroll_to_item(ix);
@@ -60,7 +60,7 @@ impl ThinBar {
         (track, len, start)
     }
 
-    pub(crate) fn element(self: &Rc<Self>, id: &str, c: &Chrome, us: f32) -> AnyElement {
+    pub fn element(self: &Rc<Self>, id: &str, c: &Chrome, us: f32) -> AnyElement {
         let (view, max, _) = self.metrics();
         let me = self.clone();
         let me2 = self.clone();

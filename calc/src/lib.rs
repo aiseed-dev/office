@@ -40,7 +40,6 @@ pub(crate) use face::funcs;
 pub(crate) use face::funcs_tables;
 mod celledit;
 mod util;
-mod thinbar;
 mod popups;
 mod msgbox;
 pub(crate) use msgbox::MsgYes;
@@ -274,10 +273,10 @@ pub struct Calc {
     /// State of the grid's scroll bars (ui::scrollbar).
     pub(crate) vbar: Rc<ui::scrollbar::BarState>,
     /// The thin scroll bars of the value list of the filter window and of the Insert function list
-    pub(crate) thin_filter: Rc<thinbar::ThinBar>,
-    pub(crate) thin_fn: Rc<thinbar::ThinBar>,
+    pub(crate) thin_filter: Rc<ui::thinbar::ThinBar>,
+    pub(crate) thin_fn: Rc<ui::thinbar::ThinBar>,
     /// The function list while typing a formula
-    pub(crate) thin_ac: Rc<thinbar::ThinBar>,
+    pub(crate) thin_ac: Rc<ui::thinbar::ThinBar>,
     pub(crate) hbar: Rc<ui::scrollbar::BarState>,
     /// The list of zooms of the status bar is open.
     pub(crate) zoom_open: bool,

@@ -34,6 +34,7 @@ pub mod theme;
 pub mod uifont;
 /// Scroll bars as Euro-Office draws them
 pub mod scrollbar;
+pub mod thinbar;
 /// The rulers of the document editor
 pub mod ruler;
 /// Small drawn glyphs of the chrome (check, arrows, window buttons, tab icons)

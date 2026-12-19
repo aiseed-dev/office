@@ -258,6 +258,11 @@ pub struct SideLook {
     pub scale: f32,
 }
 
+thread_local! {
+    /// The scroll state of the left column; the window has one File menu at a time
+    static SIDE_BAR: std::rc::Rc<crate::thinbar::ThinBar> = crate::thinbar::ThinBar::new();
+}
+
 /// 場所の控え(点検の道具が座標を当てずに押せるように)。
 pub type Boxes =
     std::rc::Rc<std::cell::RefCell<std::collections::HashMap<&'static str, (f32, f32, f32, f32)>>>;
@@ -286,6 +291,7 @@ pub fn sidebar<V: gpui::Render>(
     // 15 px above and 24 px below the items
     // The items keep their height; when the window is too short the main list scrolls and the
     // pinned items stay in view
+    let bar = SIDE_BAR.with(|b| b.clone());
     let mut sb = div()
         .id("file-side-list")
         .w_full()
@@ -380,7 +386,16 @@ pub fn sidebar<V: gpui::Render>(
         .border_color(look.border)
         .flex()
         .flex_col()
-        .child(div().id("file-side-scroll").flex_1().min_h(px(0.0)).overflow_y_scroll().child(sb))
+        // The main list scrolls with Euro-Office's thin rail (`alwaysVisibleY` of the Scroller of
+        // `.panel-menu`): drawn while the list does not fit
+        .child(
+            div().flex_1().min_h(px(0.0)).relative()
+                .child(
+                    div().id("file-side-scroll").size_full().overflow_y_scroll()
+                        .track_scroll(&bar.handle).child(sb),
+                )
+                .child(bar.element("file-side-bar", &crate::theme::chrome(crate::theme::is_dark(), crate::theme::App::Doc), s)),
+        )
         .child(tail_box)
 }
 
