@@ -1,6 +1,6 @@
 //! Words that the notice on official documents asks to write in kana
 //! (「公用文作成の考え方」, the Council for Cultural Affairs proposal of 2022-01-07, made known by the Chief Cabinet Secretary notice of 2022-01-11, and the older
-//! 「公用文における漢字使用等について」). The notice is a government text, so it
+//! 「公用文における漢字使用等について」, which it refers to). The notice is a government text, so it
 //! may be the source of the list (decision 3 of `docs/design/japanese.ja.adoc`).
 //!
 //! A word is written in kana when it is used as a formal noun, a conjunction,
@@ -56,46 +56,70 @@ const fn verb(surface: &'static str, reading: &'static str, pos: &'static str) -
     Row { surface, prefix: true, reading, pos, need: Need::Any }
 }
 
-/// The list. Every row is a word of the notice; what the notice leaves to the
-/// writer is not here.
+/// The list. Every row is a word of the notice, with the part of it that says so
+/// (Ⅰ-1-(3) is 「常用漢字表に使える漢字があっても仮名で書く場合」; ア to エ are its items).
+/// What the notice leaves to the writer is not here: item オ (及び, 又は, 御, 余り, 既に,
+/// 直ちに ... "may be kana where the reader needs it") and the words it keeps in kanji
+/// (動作を表す行く, 具体的な事・物・所, 有無, 更なる). 行く itself is not listed: the dictionary cannot tell 行っている (いっている) from 行っている (おこなっている).
 const TABLE: &[Row] = &[
-    // Formal nouns
+    // Ⅰ-1-(3)-ア, formal nouns. A word with a concrete thing behind it stays in kanji,
+    // so 所 and 物 need a clause before them
     n("事", "こと", Need::Any),
     n("時", "とき", Need::Any),
     n("為", "ため", Need::Any),
-    n("筈", "はず", Need::Any),
     n("訳", "わけ", Need::Any),
     n("通り", "とおり", Need::Any),
     n("内", "うち", Need::Any),
-    n("外", "ほか", Need::Any),
-    n("他", "ほか", Need::NotBefore("の")),
+    n("中", "うち", Need::Any),
     n("故", "ゆえ", Need::Any),
     n("所", "ところ", Need::Clause),
     n("物", "もの", Need::Clause),
-    // Conjunctions and adverbs. 又は, 及び, 並びに and 若しくは stay in kanji
-    any("又", "また"),
-    any("且つ", "かつ"),
-    any("但し", "ただし"),
-    any("所が", "ところが"),
-    any("所で", "ところで"),
-    any("故に", "ゆえに"),
-    any("就いては", "ついては"),
-    any("追って", "おって"),
-    // Particles and auxiliary words
-    particle("位", "ぐらい"),
+    // Ⅰ-1-(3)-ア, particles and auxiliary words
     particle("位", "くらい"),
-    particle("丈", "だけ"),
+    particle("位", "ぐらい"),
     particle("程", "ほど"),
     particle("様", "よう"),
+    // Ⅰ-1-(3)-ア (助動詞) and ウ (形容詞): 無い
     Row { surface: "無い", prefix: false, reading: "ない", pos: "形容詞", need: Need::Any },
-    // Verbs
+    // Ⅰ-1-(3)-ア, an auxiliary use of a verb or an adjective (the notice keeps kanji for the real
+    // action: 街へ行く, 賞状を頂く). The dictionary marks the auxiliary use as 非自立
+    verb("来", "", "動詞,非自立"),
+    verb("見", "", "動詞,非自立"),
+    verb("下さ", "くださ", "動詞,非自立"),
+    verb("頂", "いただ", "動詞,非自立"),
+    verb("欲", "ほ", "形容詞,非自立"),
+    verb("良", "よ", "形容詞,非自立"),
+    // Ⅰ-1-(3)-ア, words whose kanji has lost its meaning, and 当て字・熟字訓
+    verb("有難う", "ありがとう", ""),
+    any("流石", "さすが"),
+    any("煙草", "たばこ"),
+    any("一寸", "ちょっと"),
+    any("普段", "ふだん"),
+    any("滅多", "めった"),
+    verb("素晴らしい", "すばらしい", ""),
+    // Ⅰ-1-(3)-イ, conjunctions that are written in kana (又 only as a conjunction; 又は, 及び,
+    // 並びに, 若しくは stay in kanji, and so does the adverb 更に)
+    Row { surface: "又", prefix: false, reading: "また", pos: "接続詞", need: Need::Any },
+    Row { surface: "更に", prefix: false, reading: "さらに", pos: "接続詞", need: Need::Any },
+    Row { surface: "従って", prefix: false, reading: "したがって", pos: "接続詞", need: Need::Any },
+    any("所が", "ところが"),
+    any("所で", "ところで"),
+    // Ⅰ-1-(3)-ウ, verbs and adverbs
     verb("有", "あ", "動詞"),
     verb("在", "あ", "動詞"),
     verb("居", "い", "動詞"),
     verb("出来", "でき", "動詞"),
-    verb("下さ", "ください", "動詞,非自立"),
-    verb("下さ", "くださ", "動詞,非自立"),
-    verb("頂", "いただ", "動詞,非自立"),
+    any("色々", "いろいろ"),
+    any("概ね", "おおむね"),
+    any("沢山", "たくさん"),
+    any("丁度", "ちょうど"),
+    any("余程", "よほど"),
+    // Ⅰ-1-(3)-エ, kana after the laws
+    any("虞", "おそれ"),
+    any("且つ", "かつ"),
+    any("但し", "ただし"),
+    n("他", "ほか", Need::NotBefore("の")),
+    n("外", "ほか", Need::Any),
 ];
 
 fn pos_matches(want: &str, t: &Tok) -> bool {
