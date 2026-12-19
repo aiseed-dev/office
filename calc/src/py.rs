@@ -444,28 +444,57 @@ static PLUGINS_SEEN: std::sync::Mutex<Option<Vec<(PathBuf, u64, std::time::Syste
 pub(crate) fn refresh_udfs_if_changed() -> bool {
     let now = pyrun::entry::shape(pyrun::trusted_work_dir().as_deref());
     let Ok(mut last) = PLUGINS_SEEN.lock() else { return false };
-    if last.as_ref() == Some(&now) {
+    let (first, changed) = note_plugins(&mut last, now);
+    drop(last);
+    if first {
+        // The first look only builds the table and records what it saw: a book that was
+        // opened before it is not calculated again for that (see `start_udf_watch`)
+        refresh_udfs();
         return false;
     }
-    *last = Some(now);
-    drop(last);
-    refresh_udfs();
-    true
+    if changed {
+        refresh_udfs();
+    }
+    changed
+}
+
+/// Records what the binder looks like now. Returns (this is the first look, it changed since
+/// the last look). The first look is not a change: nothing was calculated with another table.
+fn note_plugins(
+    last: &mut Option<Vec<(PathBuf, u64, std::time::SystemTime)>>,
+    now: Vec<(PathBuf, u64, std::time::SystemTime)>,
+) -> (bool, bool) {
+    match last {
+        None => {
+            *last = Some(now);
+            (true, false)
+        }
+        Some(l) if *l == now => (false, false),
+        Some(l) => {
+            *l = now;
+            (false, true)
+        }
+    }
 }
 
 /// UDF の見張り。200ms ごとに (1) plugins が変わっていないか
 /// (2) 引数が変わっていないか を見て、要れば裏で計算し直す。
 pub(crate) fn start_udf_watch(view: gpui::Entity<Calc>, cx: &mut gpui::App) {
     cx.spawn(async move |cx| {
+        let mut first = true;
         loop {
             cx.background_executor()
                 .timer(std::time::Duration::from_millis(200))
                 .await;
+            let first_look = std::mem::replace(&mut first, false);
             view.update(cx, |calc, cx| {
+                // The first look is not a change; a book opened before it that calls a
+                // function of the table is calculated once now that the table exists
+                let changed = refresh_udfs_if_changed();
                 // plugins が変われば、式の見え方(どれが UDF か)も、関数の
                 // 中身も変わる。**指紋を捨てて計算し直させる** — 引数が同じ
                 // ままでも、関数の中身が変わっていれば答えは変わるため
-                if refresh_udfs_if_changed() {
+                if changed || (first_look && calc.has_udf_cells()) {
                     calc.after_udfs_changed();
                     cx.notify();
                 }
@@ -504,8 +533,18 @@ impl Calc {
     /// of functions changed. The fingerprints go, so that a function whose body
     /// changed is run even when its arguments did not.
     pub(crate) fn after_udfs_changed(&mut self) {
-        book::calc::recalc_all(&mut self.book);
+        // Only a book with a formula that calls a function of the table can change
+        if self.has_udf_cells() {
+            book::calc::recalc_all(&mut self.book);
+        }
         self.udf_stamp.clear();
+    }
+
+    /// Whether some formula calls a function of the table (`=集計(A1:B9)`).
+    pub(crate) fn has_udf_cells(&self) -> bool {
+        self.book.sheets.iter().any(|sh| {
+            sh.cells.values().any(|c| c.formula.as_ref().is_some_and(|f| book::calc::is_py_formula(f)))
+        })
     }
 
     /// The notice "the macros of this folder are stopped": the folder to show it
@@ -2546,5 +2585,27 @@ mod chart_tests {
         for t in ["東京", "A", "12345", "", "りんご"] {
             assert!(!looks_like_time_label(t), "{t}");
         }
+    }
+}
+
+#[cfg(test)]
+mod plugins_seen_tests {
+    use super::note_plugins;
+    use std::path::PathBuf;
+    use std::time::SystemTime;
+
+    #[test]
+    fn the_first_look_is_not_a_change() {
+        let a = vec![(PathBuf::from("a.py"), 1u64, SystemTime::UNIX_EPOCH)];
+        let mut b = a.clone();
+        b[0].1 = 2;
+        let mut last = None;
+        // First look: recorded, reported as the first, not as a change
+        assert_eq!(note_plugins(&mut last, a.clone()), (true, false));
+        // The same again: nothing
+        assert_eq!(note_plugins(&mut last, a), (false, false));
+        // A different binder is a change, once
+        assert_eq!(note_plugins(&mut last, b.clone()), (false, true));
+        assert_eq!(note_plugins(&mut last, b), (false, false));
     }
 }
