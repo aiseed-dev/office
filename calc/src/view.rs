@@ -1174,6 +1174,7 @@ impl Render for Calc {
                     || match cmd.id {
                         "paste" => opens("paste-menu"),
                         "sum" => opens("sum-menu"),
+                        "phonetic-show" => opens("phonetic-menu"),
                         _ => false,
                     });
             ui::ribbonw::set_open_menu(open_here.then(|| key.to_string()));
@@ -1262,6 +1263,9 @@ impl Render for Calc {
             let split_menu = match cmd.id {
                 "paste" => Some("paste-menu"),
                 "sum" => Some("sum-menu"),
+                // The phonetic guide button shows or hides; the arrow lists show/hide, edit and
+                // the settings window (Excel)
+                "phonetic-show" => Some("phonetic-menu"),
                 // The font colour and fill colour buttons apply the last colour; the arrow
                 // opens the palette. They carry a bar of that colour (Euro-Office)
                 "fontcolor" | "fillparag" => Some(cid),
@@ -1378,7 +1382,7 @@ impl Render for Calc {
             const HOME_GROUPS: &[HG] = &[
                 HG::Pair(&["copy", "cut"], &["paste", "copystyle"]),
                 HG::Pair(
-                    &["fontname", "fontsize", "incfont", "decfont", "changecase", "phonetic-show", "phonetic-edit"],
+                    &["fontname", "fontsize", "incfont", "decfont", "changecase", "phonetic-show"],
                     &["bold", "italic", "underline", "strikeout", "subscript", "fontcolor",
                       "fillparag", "borders"],
                 ),

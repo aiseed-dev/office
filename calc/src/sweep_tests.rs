@@ -202,7 +202,7 @@ fn dialog_probe(
 /// under that id (the ribbon draws them from a different id: see `mk_btn_ex` in view.rs).
 const EXTRA_OPENERS: &[&str] = &[
     "format-menu", "paste-menu", "sum-menu", "fill-menu", "dir-menu", "margins-menu", "orient-menu",
-    "size-menu", "area-menu", "chart-menu", "names-menu", "condformat",
+    "size-menu", "area-menu", "chart-menu", "names-menu", "condformat", "phonetic-menu",
     // Commands that only the context menus and the status bar use
     "datefmt", "numfmt", "zoom-menu",
     // Lists that a click on a part of the window opens (the name stands for the method):

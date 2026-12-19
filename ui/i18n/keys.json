@@ -13310,5 +13310,93 @@
  {
   "key": "code_view_adoc_only",
   "kind": "msg"
+ },
+ {
+  "key": "phonetic_settings",
+  "kind": "msg"
+ },
+ {
+  "key": "phonetic_settings_menu",
+  "kind": "msg"
+ },
+ {
+  "key": "phonetic_settings_applied",
+  "kind": "msg"
+ },
+ {
+  "key": "phd_tab_phonetic",
+  "kind": "msg"
+ },
+ {
+  "key": "phd_tab_font",
+  "kind": "msg"
+ },
+ {
+  "key": "phd_type",
+  "kind": "msg"
+ },
+ {
+  "key": "phd_hiragana",
+  "kind": "msg"
+ },
+ {
+  "key": "phd_full_katakana",
+  "kind": "msg"
+ },
+ {
+  "key": "phd_half_katakana",
+  "kind": "msg"
+ },
+ {
+  "key": "phd_align",
+  "kind": "msg"
+ },
+ {
+  "key": "phd_align_general",
+  "kind": "msg"
+ },
+ {
+  "key": "phd_align_left",
+  "kind": "msg"
+ },
+ {
+  "key": "phd_align_center",
+  "kind": "msg"
+ },
+ {
+  "key": "phd_align_distributed",
+  "kind": "msg"
+ },
+ {
+  "key": "phd_font_name",
+  "kind": "msg"
+ },
+ {
+  "key": "phd_font_style",
+  "kind": "msg"
+ },
+ {
+  "key": "phd_font_size",
+  "kind": "msg"
+ },
+ {
+  "key": "phd_font_color",
+  "kind": "msg"
+ },
+ {
+  "key": "phd_style_regular",
+  "kind": "msg"
+ },
+ {
+  "key": "phd_style_italic",
+  "kind": "msg"
+ },
+ {
+  "key": "phd_style_bold",
+  "kind": "msg"
+ },
+ {
+  "key": "phd_style_bold_italic",
+  "kind": "msg"
  }
 ]

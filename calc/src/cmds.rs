@@ -144,7 +144,7 @@ impl Calc {
         "pageorient", "pagesize", "pagemargins", "printarea",
         "inschart", "insimage", "inshyperlink", "replace",
         "changecase", "format", "cell-format", "fontname", "fontsize",
-        "phonetic-show", "phonetic-edit",
+        "phonetic-show", "phonetic-edit", "phonetic-menu", "phonetic-dlg",
         "fn-datetime", "fn-lookup", "fn-financial", "fn-more",
         "scale", "pagebreak", "fit-pages", "printarea-add", "show-breaks", "printtitles", "print-gridlines", "print-headings",
         "data-from-text", "text-column", "goal-seek", "data-external-links",
@@ -1103,6 +1103,7 @@ impl Calc {
             // another file name
             "phonetic-show" => self.phonetic_show_cmd(),
             "phonetic-edit" => self.phonetic_edit_cmd(),
+            "phonetic-dlg" => self.open_phonetic_dlg(),
             "large-table" => {
                 let i = self.active;
                 self.open_large_dialog(i);
@@ -4009,7 +4010,7 @@ impl Calc {
             }
             // The Home tab's large Format button (Euro-Office: rows, columns and sheet
             // options). It opens under the button; "cell-format" is the dialog's own command
-            "format-menu" | "paste-menu" | "sum-menu" | "fill-menu" | "dir-menu" | "condformat" => {
+            "format-menu" | "paste-menu" | "sum-menu" | "fill-menu" | "dir-menu" | "phonetic-menu" | "condformat" => {
                 self.commit();
                 // Under the button, in the window's coordinates
                 self.menu_rib_at = self
@@ -4018,6 +4019,7 @@ impl Calc {
                     .get(match id {
                         "paste-menu" => "paste",
                         "sum-menu" => "sum",
+                        "phonetic-menu" => "phonetic-show",
                         _ => id,
                     })
                     .map(|b| (b.0, b.1 + b.3))
@@ -4030,6 +4032,7 @@ impl Calc {
                     "sum-menu" => "sum-menu",
                     "fill-menu" => "fill-menu",
                     "dir-menu" => "dir-menu",
+                    "phonetic-menu" => "phonetic-menu",
                     "condformat" => "cond-menu",
                     _ => "format-menu",
                 });

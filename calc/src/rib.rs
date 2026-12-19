@@ -200,6 +200,12 @@ impl Calc {
                 ("fill-up", ui::t!("fill_up"), "", true, false),
                 ("fill-left", ui::t!("fill_lt"), "", true, false),
             ],
+            // Excel's Phonetic Guide button: show or hide, edit, and the settings window
+            Some("phonetic-menu") => vec![
+                ("phonetic-show", ui::t!("phonetic_show"), "", true, false),
+                ("phonetic-edit", ui::t!("phonetic_edit"), "", true, false),
+                ("phonetic-dlg", ui::t!("phonetic_settings_menu"), "", true, false),
+            ],
             // Euro-Office's text direction menu (it also has Context, which calc lacks)
             Some("dir-menu") => vec![
                 ("dir-ltr", ui::t!("dir_ltr"), "", true, false),

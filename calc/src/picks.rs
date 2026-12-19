@@ -2078,6 +2078,7 @@ impl Calc {
                 self.open_sort_dlg();
             }
             "ps-dialog" => self.open_paste_special(),
+            "phonetic-show" | "phonetic-edit" | "phonetic-dlg" => self.run_cmd(id, cx),
             // One of the twelve kinds of the Paste Special window, pasted at once
             id if id.starts_with("ps-w") => {
                 if let Ok(k) = id["ps-w".len()..].parse::<usize>() {

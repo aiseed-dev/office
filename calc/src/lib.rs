@@ -66,6 +66,7 @@ mod sidebar;
 mod search;
 mod large;
 mod phonetic;
+mod phoneticdlg;
 mod largefilt;
 mod filepage;
 mod view;

@@ -4664,7 +4664,7 @@ mod calc_round {
         let l2 = back.sheets[0].phonetic_look.get(&a2).expect("A2 keeps its settings");
         assert_eq!((l2.kind, l2.align), (book::PhoneticType::HalfKatakana, book::GuideAlign::Distributed));
         assert!(l2.font.is_none());
-        assert!(back.sheets[0].phonetic_look.get(&Pos::parse("A3").unwrap()).is_none());
+        assert!(!back.sheets[0].phonetic_look.contains_key(&Pos::parse("A3").unwrap()));
         // A second save keeps the font once
         let again = roundtrip(&back);
         assert_eq!(again.sheets[0].phonetic_look.get(&a1), back.sheets[0].phonetic_look.get(&a1));

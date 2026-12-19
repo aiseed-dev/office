@@ -137,6 +137,23 @@ pub struct Guide<'a> {
 }
 
 impl Guide<'_> {
+    /// The characters of the guide as it is spread: a half-width voiced mark stays with the
+    /// character before it (ﾀﾞ is one)
+    pub fn clusters(&self) -> Vec<&str> {
+        let mut out: Vec<&str> = Vec::new();
+        let mut start = 0;
+        for (i, c) in self.text.char_indices() {
+            if i > 0 && !matches!(c, 'ﾞ' | 'ﾟ') {
+                out.push(&self.text[start..i]);
+                start = i;
+            }
+        }
+        if start < self.text.len() {
+            out.push(&self.text[start..]);
+        }
+        out
+    }
+
     /// The size of the guide (points) over a text of `text_pt`
     pub fn size_pt(&self, text_pt: f32) -> f32 {
         self.font.and_then(|f| f.size_pt).unwrap_or(text_pt * GUIDE_SCALE)
@@ -301,6 +318,14 @@ mod tests {
         assert_eq!(half, "ｶﾞｷﾞｸﾞｹﾞｺﾞｻﾞｼﾞｽﾞｾﾞｿﾞﾀﾞﾁﾞﾂﾞﾃﾞﾄﾞﾊﾞﾋﾞﾌﾞﾍﾞﾎﾞﾊﾟﾋﾟﾌﾟﾍﾟﾎﾟｳﾞｯｬｭｮｰ､｡｢｣･ｦﾝ");
         assert_eq!(to_full_kata(&half), full);
         assert_eq!(to_hira("ガッコウ"), "がっこう");
+    }
+
+    #[test]
+    fn a_voiced_mark_stays_with_its_character_when_the_guide_is_spread() {
+        let g = Guide { text: "ｶﾞｷﾞ ﾊﾟ".into(), align: GuideAlign::Distributed, font: None };
+        assert_eq!(g.clusters(), vec!["ｶﾞ", "ｷﾞ", " ", "ﾊﾟ"]);
+        let g = Guide { text: "サイトウ".into(), align: GuideAlign::Distributed, font: None };
+        assert_eq!(g.clusters().len(), 4);
     }
 
     #[test]

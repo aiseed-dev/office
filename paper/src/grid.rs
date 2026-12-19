@@ -2816,15 +2816,16 @@ fn draw_sheet(
                 let saved = ink.clip;
                 ink.clip = Some([c0[0], soko, c0[2], ma_h]);
                 match gd.align {
-                    book::GuideAlign::Distributed if gd.text.chars().count() > 1 => {
-                        let n = gd.text.chars().count();
+                    book::GuideAlign::Distributed if gd.clusters().len() > 1 => {
+                        let parts = gd.clusters();
+                        let n = parts.len();
                         let room = (ma_w - 2.0 * MASU_PAD_MM).max(gw);
-                        let widths: Vec<f32> = gd.text.chars().map(|ch| haba.ji_mm(gno as usize, ch, gpt)).collect();
+                        let widths: Vec<f32> = parts.iter().map(|t| haba.mm(gno as usize, t, gpt)).collect();
                         let used: f32 = widths.iter().sum();
                         let gap = (room - used) / (n as f32 - 1.0);
                         let mut gx0 = x + MASU_PAD_MM;
-                        for (ch, w1) in gd.text.chars().zip(widths) {
-                            ink.text_kazari(&ch.to_string(), gpt, gx0, base_y, gc, gbold, gno, w1, false, false, 0.0, gitalic);
+                        for (t, w1) in parts.into_iter().zip(widths) {
+                            ink.text_kazari(t, gpt, gx0, base_y, gc, gbold, gno, w1, false, false, 0.0, gitalic);
                             gx0 += w1 + gap;
                         }
                     }
@@ -4025,6 +4026,31 @@ mod tests {
         let guide = v.iter().find(|x| x.0.contains("サイトウ")).expect("the guide is not printed");
         assert!((guide.1 - 6.0).abs() < 0.01, "size {}", guide.1);
         assert!(guide.2 > text.2 + 1.0, "the guide is not above the text: {} {}", guide.2, text.2);
+    }
+
+    /// The phonetic settings of a cell decide the characters and the size of the printed guide
+    #[test]
+    fn the_printed_guide_follows_the_phonetic_settings() {
+        use book::{GuideAlign, GuideFont, PhoneticLook, PhoneticType, Pos};
+        let mut g = Grid { name: "見本".into(), ..Default::default() };
+        g.set_col_xlsx(0, 20.0, &book::ColBasis::default());
+        let p = Pos::new(0, 0);
+        g.set(p, Cell { formula: None, value: Value::Text("斎藤".into()),
+                        fmt: CellFormat { size_c: Some(1000), ..Default::default() } });
+        g.row_height.insert(0, book::row_height_with_guide(12.0, 10.0));
+        g.phonetics.insert(p, "サイトウ".into());
+        g.phonetic_show.insert(p);
+        g.phonetic_look.insert(p, PhoneticLook {
+            kind: PhoneticType::Hiragana,
+            align: GuideAlign::Center,
+            font: Some(GuideFont { size_pt: Some(8.0), ..Default::default() }),
+            font_id: None,
+        });
+        let ls = sheet_leaves(&g, Paper::default(), &PrintSetup::default()).unwrap();
+        let pieces: Vec<_> = ls.iter().flat_map(|l| l.pieces.iter()).collect();
+        let guide = pieces.iter().find(|x| x.text.contains("さいとう")).expect("the guide is printed in hiragana");
+        assert!((guide.size_pt - 8.0).abs() < 0.01, "size {}", guide.size_pt);
+        assert!(!pieces.iter().any(|x| x.text.contains("サイトウ")));
     }
 
     /// **セルの中で飾りが変わっても、その大きさで描く。**

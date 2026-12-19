@@ -25,7 +25,7 @@ pub(crate) fn suggest(text: &str) -> Option<(String, bool)> {
 
 impl Calc {
     /// The cells with text in the selection, in order
-    fn text_cells_in_selection(&self) -> Vec<(Pos, String)> {
+    pub(crate) fn text_cells_in_selection(&self) -> Vec<(Pos, String)> {
         let (a, b) = self.sel_rect();
         let mut v = Vec::new();
         for (p, c) in self.sheet().cells.range(a..=b) {
@@ -232,7 +232,7 @@ impl Calc {
                 _ => d.pl(px(2.0 * self.zoom)),
             };
             if g.align == book::GuideAlign::Distributed {
-                for ch in g.text.chars() {
+                for ch in g.clusters() {
                     d = d.child(gpui::SharedString::from(ch.to_string()));
                 }
             } else {
