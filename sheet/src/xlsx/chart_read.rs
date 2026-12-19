@@ -20,6 +20,9 @@ use quick_xml::Reader;
 use super::read::{attr, local};
 
 /// Default series colours when a series names none (Office accent order)
+/// Pixels (96 dpi) in a point; label boxes are sized from the text in px
+const PX_PER_PT: f32 = 96.0 / 72.0;
+
 const PALETTE: [&str; 6] = ["4472C4", "ED7D31", "A5A5A5", "FFC000", "5B9BD5", "70AD47"];
 
 #[derive(Default, Clone)]
@@ -458,9 +461,9 @@ pub(super) fn draw_parsed(p: &Parsed, w: f32, h: f32) -> Vec<SheetShape> {
     let cat_pt = p.cat_ax.pt.unwrap_or(9.0);
     let tick_text: Vec<String> = ticks.iter().map(|v| fmt_num(*v, val_code.as_deref())).collect();
     let widest = tick_text.iter().map(|s| s.chars().count()).max().unwrap_or(1) as f32;
-    let left = if p.val_ax.deleted { 10.0 } else { 8.0 + widest * val_pt * 0.62 };
+    let left = if p.val_ax.deleted { 10.0 } else { 10.0 + widest * val_pt * PX_PER_PT * 0.6 };
     let mut top = if p.title.is_some() { 30.0 } else { 12.0 };
-    let mut bottom = if p.cat_ax.deleted { 10.0 } else { 8.0 + cat_pt * 1.6 };
+    let mut bottom = if p.cat_ax.deleted { 10.0 } else { 10.0 + cat_pt * PX_PER_PT * 1.4 };
     let mut right = 14.0;
     let legend_pt = 9.0;
     let names: Vec<String> = p.series.iter().enumerate()
@@ -469,10 +472,27 @@ pub(super) fn draw_parsed(p: &Parsed, w: f32, h: f32) -> Vec<SheetShape> {
     let colors: Vec<String> = p.series.iter().enumerate()
         .map(|(i, s)| s.color.clone().unwrap_or_else(|| PALETTE[i % PALETTE.len()].to_string()))
         .collect();
-    let legend_w = names.iter().map(|s| s.chars().count()).max().unwrap_or(1) as f32 * legend_pt * 0.62 + 26.0;
+    let legend_w = names.iter().map(|s| s.chars().count()).max().unwrap_or(1) as f32 * legend_pt * PX_PER_PT * 0.6 + 26.0;
+    // Rows of a legend above or below the plot: the entries wrap at the chart's width
+    let rows: Vec<Vec<usize>> = {
+        let item = |s: &String| s.chars().count() as f32 * legend_pt * PX_PER_PT * 0.6 + 24.0;
+        let mut rows: Vec<Vec<usize>> = vec![Vec::new()];
+        let mut used = 0.0;
+        for (i, nm) in names.iter().enumerate() {
+            let wi = item(nm);
+            if used + wi > w - 8.0 && !rows.last().is_some_and(|r| r.is_empty()) {
+                rows.push(Vec::new());
+                used = 0.0;
+            }
+            used += wi;
+            rows.last_mut().expect("a row").push(i);
+        }
+        rows
+    };
+    let legend_h = 6.0 + rows.len() as f32 * 18.0;
     match p.legend.as_deref() {
-        Some("b") => bottom += 22.0,
-        Some("t") => top += 22.0,
+        Some("b") => bottom += legend_h,
+        Some("t") => top += legend_h,
         Some("l") => {}
         Some(_) => right += legend_w,
         None => {}
@@ -495,7 +515,7 @@ pub(super) fn draw_parsed(p: &Parsed, w: f32, h: f32) -> Vec<SheetShape> {
             out.push(seg(pl, y, pr, y, "D9D9D9", 0.5));
         }
         if !p.val_ax.deleted {
-            out.push(label(txt, 0.0, y - val_pt * 0.8, pl - 6.0, val_pt * 1.6, book::HAlign::Right, val_pt, text_color));
+            out.push(label(txt, 0.0, y - val_pt * PX_PER_PT * 0.7, pl - 6.0, val_pt * PX_PER_PT * 1.4, book::HAlign::Right, val_pt, text_color));
         }
     }
     if !p.cat_ax.deleted && p.cat_ax.line {
@@ -529,7 +549,7 @@ pub(super) fn draw_parsed(p: &Parsed, w: f32, h: f32) -> Vec<SheetShape> {
     if !p.cat_ax.deleted {
         let code = if p.cat_ax.linked || p.cat_ax.fmt.is_none() { cats.fmt.clone() } else { p.cat_ax.fmt.clone() };
         let ly = pb + 4.0;
-        let lh = cat_pt * 1.5;
+        let lh = cat_pt * PX_PER_PT * 1.4;
         if dates {
             // Whole days: a step of 1, 7, 14, 30, 61, 91, 182 or 365 days (times 2 or 5)
             // that leaves about six labels
@@ -541,7 +561,7 @@ pub(super) fn draw_parsed(p: &Parsed, w: f32, h: f32) -> Vec<SheetShape> {
             while v <= c1 + 1e-9 {
                 let x = pl + ((v - c0) / (c1 - c0).max(1.0)) as f32 * (pr - pl);
                 let txt = fmt_num(v, code.as_deref());
-                let bw = txt.chars().count() as f32 * cat_pt * 0.7 + 8.0;
+                let bw = txt.chars().count() as f32 * cat_pt * PX_PER_PT * 0.6 + 10.0;
                 let (bx, al) = if x - bw / 2.0 < 0.0 { (0.0, book::HAlign::Left) }
                     else if x + bw / 2.0 > w { (w - bw, book::HAlign::Right) }
                     else { (x - bw / 2.0, book::HAlign::Center) };
@@ -558,7 +578,7 @@ pub(super) fn draw_parsed(p: &Parsed, w: f32, h: f32) -> Vec<SheetShape> {
                     None => (i + 1).to_string(),
                 })
                 .collect();
-            let widest = labels.iter().map(|s| s.chars().count()).max().unwrap_or(1) as f32 * cat_pt * 0.62 + 6.0;
+            let widest = labels.iter().map(|s| s.chars().count()).max().unwrap_or(1) as f32 * cat_pt * PX_PER_PT * 0.6 + 8.0;
             let room = (pr - pl) / n_cat as f32;
             let every = ((widest / room).ceil() as usize).max(1);
             for (i, t) in labels.iter().enumerate().step_by(every) {
@@ -611,18 +631,20 @@ pub(super) fn draw_parsed(p: &Parsed, w: f32, h: f32) -> Vec<SheetShape> {
     }
     // ── legend ───────────────────────────────────────────────────────
     if let Some(pos) = p.legend.as_deref() {
-        let item_w: Vec<f32> = names.iter().map(|s| s.chars().count() as f32 * legend_pt * 0.62 + 24.0).collect();
+        let item_w: Vec<f32> = names.iter().map(|s| s.chars().count() as f32 * legend_pt * PX_PER_PT * 0.6 + 24.0).collect();
         match pos {
             "b" | "t" => {
-                let y = if pos == "b" { h - 20.0 } else { 28.0 };
-                let total: f32 = item_w.iter().sum();
-                let mut x = ((w - total) / 2.0).max(4.0);
-                for (i, nm) in names.iter().enumerate() {
-                    let mut sw = shape("rect", x, y + 4.0, 8.0, 8.0);
-                    sw.fill = Some(colors[i].clone());
-                    out.push(sw);
-                    out.push(label(nm, x + 12.0, y, item_w[i] - 12.0, 16.0, book::HAlign::Left, legend_pt, text_color));
-                    x += item_w[i];
+                for (r, row) in rows.iter().enumerate() {
+                    let y = if pos == "b" { h - legend_h + 3.0 + r as f32 * 18.0 } else { 28.0 + r as f32 * 18.0 };
+                    let total: f32 = row.iter().map(|&i| item_w[i]).sum();
+                    let mut x = ((w - total) / 2.0).max(4.0);
+                    for &i in row {
+                        let mut sw = shape("rect", x, y + 4.0, 8.0, 8.0);
+                        sw.fill = Some(colors[i].clone());
+                        out.push(sw);
+                        out.push(label(&names[i], x + 12.0, y, item_w[i] - 12.0, 16.0, book::HAlign::Left, legend_pt, text_color));
+                        x += item_w[i];
+                    }
                 }
             }
             _ => {
@@ -701,6 +723,18 @@ mod tests {
         let first_top = areas[0].dy_px;
         let second_top = areas[1].dy_px;
         assert!(second_top <= first_top);
+    }
+
+    /// A label box is as wide as its text (the size is in points, the box in px), so a
+    /// value such as 300,000 is not cut or wrapped
+    #[test]
+    fn a_value_label_box_holds_its_text() {
+        let x = chart("lineChart", "standard", 5);
+        let big = x.replace("<c:v>10</c:v>", "<c:v>300000</c:v>");
+        let shapes = draw(&big, 480.0, 300.0, &[]).expect("drawn");
+        let l = shapes.iter().find(|s| s.text.as_deref().is_some_and(|t| t.contains(',') && t.len() >= 7)).expect("a label with a thousands separator");
+        // 7 characters at 9pt (12px): at least 7 * 12 * 0.5
+        assert!(l.width_px >= 42.0, "{}", l.width_px);
     }
 
     #[test]
