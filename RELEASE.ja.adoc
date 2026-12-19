@@ -1,8 +1,8 @@
-= 次の aiseed office(まだ出していません)
+= aiseed office 0.1.0-alpha.17 と officework 0.16.0
 
 English: link:RELEASE.adoc[RELEASE.adoc]
 
-次のアプリの変更はソースに入っていて、次の版で出ます。
+0.1.0-alpha.16 の次のアプリの版です。officework 0.16.0 と、読みの辞書 officework-yomi 2026.12.15 と一緒に出します。これが最後のアルファ版で、次からはベータ版です。Debian と Ubuntu で alpha.16 を入れた機械は、`sudo apt update && sudo apt upgrade` でこの版になります。
 
 主な変更は4つです。文書と `.sheet.adoc` のブックの書式を、アプリの中で選んで作れるようになりました。ふりがなを、Mozc の辞書と、打ったときの読みで作るようになりました。ファイル > フォルダーから探す が、Web の検索のように使えるようになりました。docx と xlsx を保存したとき、読んだ内容がずっと多く残るようになりました。
 

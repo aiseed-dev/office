@@ -1,8 +1,8 @@
-= The next aiseed office (not released yet)
+= aiseed office 0.1.0-alpha.17 and officework 0.16.0
 
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
 
-These changes are in the source and come out in the next version.
+The app version after 0.1.0-alpha.16, released with officework 0.16.0 and the reading dictionary officework-yomi 2026.12.15. This is the last alpha; the next versions are betas. On Debian and Ubuntu, a machine with alpha.16 gets this version with `sudo apt update && sudo apt upgrade`.
 
 The main changes are four. Formats can be chosen and made in the app, for documents and for `.sheet.adoc` workbooks. Furigana is made with the Mozc dictionary and from what you type. File > Search a folder works like a web search. Saving a docx or an xlsx keeps much more of what was read.
 
