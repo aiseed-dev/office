@@ -6448,15 +6448,29 @@ mod chart_read_tests {
 
     #[test]
     fn a_chart_type_that_is_not_drawn_is_still_reported() {
-        let (b, rep) = read(Cursor::new(xlsx_with_chart("barChart"))).unwrap();
+        let (b, rep) = read(Cursor::new(xlsx_with_chart("radarChart"))).unwrap();
         assert!(rep.unsupported.iter().any(|(w, _)| w.contains("グラフ")), "{:?}", rep.unsupported);
         assert!(b.sheets[0].shapes.is_empty());
+    }
+
+    #[test]
+    fn a_column_chart_is_read_into_bars() {
+        let (b, rep) = read(Cursor::new(xlsx_with_chart("barChart"))).unwrap();
+        assert!(!rep.unsupported.iter().any(|(w, _)| w.contains("グラフ")), "{:?}", rep.unsupported);
+        let bars = b.sheets[0].shapes.iter().filter(|s| s.kind == "rect" && s.fill.as_deref() == Some("4472C4")).count();
+        assert_eq!(bars, 5);
     }
 
     /// The shapes are display copies: a save writes the original frame and chart part once
     #[test]
     fn a_save_keeps_the_original_chart() {
-        let src = xlsx_with_chart("lineChart");
+        for kind in ["lineChart", "barChart"] {
+            a_save_keeps_the_original(kind);
+        }
+    }
+
+    fn a_save_keeps_the_original(kind: &str) {
+        let src = xlsx_with_chart(kind);
         let (book, _) = read(Cursor::new(&src)).unwrap();
         let mut out = Vec::new();
         crate::xlsx::write_with(&book, Some(Cursor::new(&src)), Cursor::new(&mut out)).unwrap();
@@ -6466,7 +6480,7 @@ mod chart_read_tests {
             z.by_name(n).unwrap_or_else(|_| panic!("no part {n}")).read_to_string(&mut s).unwrap();
             s
         };
-        assert_eq!(get("xl/charts/chart1.xml"), chart_part("lineChart"));
+        assert_eq!(get("xl/charts/chart1.xml"), chart_part(kind));
         let d = get("xl/drawings/drawing1.xml");
         assert_eq!(d.matches("<xdr:graphicFrame").count(), 1, "{d}");
         assert!(!d.contains("<xdr:sp>") && !d.contains("<xdr:sp "), "the display shapes were written: {d}");
