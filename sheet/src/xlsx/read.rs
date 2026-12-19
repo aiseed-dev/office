@@ -2676,16 +2676,30 @@ pub(super) fn parse_sheet(xml: &str, shared: &[String], rubies: &[Option<String>
                 }
                 b"row" => row_height(&e, &mut sh),
                 b"c" => {
-                    pos = attr(&e, "r").and_then(|s| Pos::parse(&s));
+                    // The four attributes are taken in one pass (the first of each name counts)
+                    let (mut a_r, mut a_t, mut a_ph, mut a_s) = (None, None, None, None);
+                    for a in e.attributes().flatten() {
+                        let slot = match local(a.key.as_ref()) {
+                            b"r" => &mut a_r,
+                            b"t" => &mut a_t,
+                            b"ph" => &mut a_ph,
+                            b"s" => &mut a_s,
+                            _ => continue,
+                        };
+                        if slot.is_none() {
+                            *slot = Some(String::from_utf8_lossy(&a.value).to_string());
+                        }
+                    }
+                    pos = a_r.and_then(|s| Pos::parse(&s));
                     saw_cell(&mut sh, pos);
-                    ty = attr(&e, "t").unwrap_or_default();
-                    if let (Some(p), Some(ph)) = (pos, attr(&e, "ph")) {
+                    ty = a_t.unwrap_or_default();
+                    if let (Some(p), Some(ph)) = (pos, a_ph) {
                         if ph == "1" || ph == "true" {
                             sh.phonetic_show.insert(p);
                         }
                     }
                     // s は styles.xml の cellXfs の索引。書式はそちらにある
-                    style = attr(&e, "s").and_then(|s| s.parse::<usize>().ok());
+                    style = a_s.and_then(|s| s.parse::<usize>().ok());
                     v.clear(); f.clear();
                     f_si = None;
                     f_child_si = None;
@@ -3533,6 +3547,15 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
         if let Ok(mut f) = zip.by_name(path) { let _ = f.read_to_string(&mut s); }
         let name = names.get(i).cloned().unwrap_or_else(|| format!("Sheet{}", i + 1));
         let mut sh = parse_sheet(&s, &shared, &rubies, &shared_run_list, &styles, &name, &mut rep);
+        // The sheet without its cells: the elements below are outside `sheetData`, and the
+        // cells (nearly all of a large sheet) need not be scanned for them again
+        let rest: std::borrow::Cow<str> = match (s.find("<sheetData"), s.rfind("</sheetData>")) {
+            (Some(a), Some(z)) if a < z => {
+                let z = z + "</sheetData>".len();
+                std::borrow::Cow::Owned(format!("{}{}", &s[..a], &s[z..]))
+            }
+            _ => std::borrow::Cow::Borrowed(s.as_str()),
+        };
         sh.hidden = hiddens.get(i).copied().unwrap_or(false);
         sh.very_hidden = very_hiddens.get(i).copied().unwrap_or(false);
         sh.chartsheet = path.starts_with("xl/chartsheets/");
@@ -3577,9 +3600,9 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
             }
             sh.page_setup_pr.retain(|(k, _)| k != "fitToPage");
         }
-        if let Some(a) = s.find("<dataConsolidate") {
-            let z = element_end(&s, a, "dataConsolidate");
-            sh.data_consolidate = Some(strip_rev_attrs(&s[a..z]));
+        if let Some(a) = rest.find("<dataConsolidate") {
+            let z = element_end(&rest, a, "dataConsolidate");
+            sh.data_consolidate = Some(strip_rev_attrs(&rest[a..z]));
         }
         if let Some(a) = s.find("<sheetView ") {
             let z = element_end(&s, a, "sheetView");
@@ -3607,15 +3630,15 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
             }
         }
         // The `ignoredErrors` element is kept as written
-        if let Some(a) = s.find("<ignoredErrors") {
-            if let Some(z) = s[a..].find("</ignoredErrors>") {
-                sh.ignored_errors = Some(strip_rev_attrs(&s[a..a + z + "</ignoredErrors>".len()]));
+        if let Some(a) = rest.find("<ignoredErrors") {
+            if let Some(z) = rest[a..].find("</ignoredErrors>") {
+                sh.ignored_errors = Some(strip_rev_attrs(&rest[a..a + z + "</ignoredErrors>".len()]));
             }
         }
         // The sheet's AutoFilter: its criteria and the last sort. The rows it hides move from
         // `row_hidden` to `filter_hidden`, which the screen works out again from the criteria
-        if s.contains("<autoFilter") {
-            let f = parse_auto_filter(&s, &dxfs, &|c| visible_filter_values(&sh, c, None), &mut rep);
+        if rest.contains("<autoFilter") {
+            let f = parse_auto_filter(&rest, &dxfs, &|c| visible_filter_values(&sh, c, None), &mut rep);
             if let Some(f) = f {
                 take_filter_rows(&mut sh, &f);
                 sh.filter = Some(f);
@@ -3624,6 +3647,8 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
         // シートの中に直に書かれた飾り(openpyxl の置き方)も別表へ。
         // 番地の手がかりが無いので、飾りを外した字で引き当てる
         let inline = inline_runs(&s);
+        // From here on the readers look at what is outside the cells
+        let s = rest.into_owned();
         if !inline.is_empty() {
             let atari: Vec<(Pos, Vec<book::RichRun>)> = sh
                 .cells

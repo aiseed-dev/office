@@ -81,6 +81,58 @@ pub fn eval_py_call(sheet: &Sheet, formula: &str) -> Option<(String, Vec<PyArg>)
 
 // ---------- 再計算 ----------
 
+/// Whether `h` contains `needle` (written in ASCII upper case), ignoring the case of ASCII
+/// letters. The same answer as `h.to_ascii_uppercase().contains(needle)` without the copy.
+pub(super) fn contains_ci(h: &str, needle: &str) -> bool {
+    let (h, n) = (h.as_bytes(), needle.as_bytes());
+    if n.is_empty() {
+        return true;
+    }
+    if h.len() < n.len() {
+        return false;
+    }
+    let first = n[0];
+    h[..=h.len() - n.len()]
+        .iter()
+        .enumerate()
+        .any(|(i, b)| b.to_ascii_uppercase() == first && h[i..i + n.len()].eq_ignore_ascii_case(n))
+}
+
+/// Whether `h` contains any of `needles` (ASCII upper case), ignoring the case of ASCII
+/// letters, in one pass over `h`.
+pub(super) fn has_any_ci(h: &str, needles: &[&str]) -> bool {
+    let mut firsts = [false; 256];
+    for n in needles {
+        if let Some(b) = n.as_bytes().first() {
+            firsts[*b as usize] = true;
+        }
+    }
+    let hb = h.as_bytes();
+    for (i, b) in hb.iter().enumerate() {
+        let u = b.to_ascii_uppercase();
+        if firsts[u as usize] {
+            for n in needles {
+                let nb = n.as_bytes();
+                if nb[0] == u && hb.len() - i >= nb.len() && hb[i..i + nb.len()].eq_ignore_ascii_case(nb) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+/// What the dynamic scan looks for (`recalc_impl`): the names whose references are only known
+/// once calculated, structured references (`[`), and the functions that spill.
+fn dynamic_needles() -> &'static [&'static str] {
+    static N: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
+    N.get_or_init(|| {
+        let mut v = vec!["OFFSET", "INDIRECT", "["];
+        v.extend(ARRAY_FNS.iter().copied());
+        v
+    })
+}
+
 /// 式が参照しているセルを集める(依存関係)。トレース(参照元の可視化)にも使う。
 pub fn deps(formula: &str) -> Vec<Pos> {
     deps_within(formula, (WHOLE_ROWS + 1, WHOLE_COLS + 1))
@@ -89,13 +141,21 @@ pub fn deps(formula: &str) -> Vec<Pos> {
 /// [`deps`] と同じで、列全体・行全体の参照は `extent`(行数, 列数)まで。
 /// 再計算の並びを決めるときは、シートに中身のある所までで足りる
 pub fn deps_within(formula: &str, extent: (u32, u32)) -> Vec<Pos> {
+    match lex(formula) {
+        Ok(toks) => deps_of_tokens(&toks, extent),
+        Err(_) => Vec::new(),
+    }
+}
+
+/// [`deps_within`] for a formula that is already lexed.
+fn deps_of_tokens(toks: &[Tok], extent: (u32, u32)) -> Vec<Pos> {
     let mut out = Vec::new();
-    if let Ok(toks) = lex(formula) {
+    {
         for t in toks {
             match t {
-                Tok::Ref(p) => out.push(p),
+                Tok::Ref(p) => out.push(*p),
                 Tok::Range(a, z) => {
-                    let (a, z) = clamp_span(extent, a, z);
+                    let (a, z) = clamp_span(extent, *a, *z);
                     for r in a.row.min(z.row)..=a.row.max(z.row) {
                         for c in a.col.min(z.col)..=a.col.max(z.col) {
                             out.push(Pos::new(r, c));
@@ -169,6 +229,17 @@ pub(super) fn expand_names(f: &str, names: &[crate::DefinedName]) -> String {
 /// 答えが揃ってから1手で書き戻す(画面を止めないため)。
 /// 「集計(…)+1」のような複合式は UDF のセルではない。
 pub fn is_py_formula(f: &str) -> bool {
+    // Most formulas start with a function name that is neither PY nor a UDF: tell that
+    // from the first letters, without lexing the whole formula
+    let t = f.trim_start();
+    let t = t.strip_prefix('=').unwrap_or(t).trim_start();
+    let run = t.bytes().take_while(|b| b.is_ascii_alphabetic()).count();
+    if run > 0 && t.as_bytes().get(run) == Some(&b'(') {
+        let name = t[..run].to_ascii_uppercase();
+        if name != "PY" && !is_udf_name(&name) {
+            return false;
+        }
+    }
     let Ok(toks) = lex(f) else { return false };
     let mut it = toks.iter();
     if !matches!(it.next(), Some(Tok::Name(n)) if n == "PY" || is_udf_name(n)) {
@@ -415,14 +486,17 @@ pub fn recalc_all(book: &mut crate::Book) {
                 .collect()
         })
         .collect();
+    let later_pats: Vec<Vec<String>> = later_names
+        .iter()
+        .map(|ns| ns.iter().flat_map(|n| [format!("{n}!"), format!("{n}'!")]).collect())
+        .collect();
     let cross = book.sheets.iter().enumerate().any(|(i, s)| {
         s.cells.values().any(|c| {
             c.formula
                 .as_ref()
                 .map(|f| {
-                    let u = f.to_ascii_uppercase();
-                    u.contains("INDIRECT")
-                        || (u.contains('!') && later_names[i].iter().any(|n| u.contains(&format!("{n}!")) || u.contains(&format!("{n}'!"))))
+                    contains_ci(f, "INDIRECT")
+                        || (f.contains('!') && later_pats[i].iter().any(|pat| contains_ci(f, pat)))
                 })
                 .unwrap_or(false)
         })
@@ -525,12 +599,10 @@ pub(super) fn recalc_impl(sheet: &mut Sheet, others: &[&dyn Grid], at: usize, bo
             c.formula
                 .as_ref()
                 .map(|f| {
-                    let u = f.to_ascii_uppercase();
                     // 構造化参照(`[`)も deps では位置に解けない —
                     // 依存の順が読めないので、値が動かなくなるまで回す組に入れる
-                    u.contains("OFFSET") || u.contains("INDIRECT") || u.contains('[')
-                        || ARRAY_FNS.iter().any(|n| u.contains(n))
-                        || (u.contains("IF") && is_array_formula(&u))
+                    has_any_ci(f, dynamic_needles())
+                        || (contains_ci(f, "IF") && is_array_formula(&f.to_ascii_uppercase()))
                 })
                 .unwrap_or(false)
         });
@@ -611,10 +683,7 @@ pub(super) fn recalc_pass_iter(
     let volatile: HashSet<Pos> = formulas
         .iter()
         .chain(arrays.iter())
-        .filter(|(_, f)| {
-            let u = f.to_ascii_uppercase();
-            u.contains("RAND") || u.contains("NOW") || u.contains("TODAY")
-        })
+        .filter(|(_, f)| has_any_ci(f, &["RAND", "NOW", "TODAY"]))
         .map(|(p, _)| *p)
         .collect();
     // 前回のスピルの影(起点以外)。**ここではまだ消さない** — 先に消すと
@@ -679,18 +748,25 @@ pub(super) fn recalc_pass_iter(
         // The dependencies are resolved on a stack of frames on the heap, not by
         // calling this function again: a chain of 100,000 cells that each read
         // the next one must not use 100,000 levels of the thread's stack.
-        struct Frame<'a> {
+        struct Frame {
             at: Pos,
-            formula: &'a str,
+            // The formula is lexed once, when the cell is first reached: the same tokens give
+            // its dependencies now and its value later
+            toks: Option<Vec<Tok>>,
             deps: Vec<Pos>,
             next: usize,
         }
+        let frame = |at: Pos, f: &str| {
+            let toks = lex(f).ok();
+            let deps = toks.as_deref().map(|t| deps_of_tokens(t, extent)).unwrap_or_default();
+            Frame { at, toks, deps, next: 0 }
+        };
         let mut stack: Vec<Frame> = Vec::new();
         // The sheet's extent is known: a formula that reads a range of its own sheet must not
         // scan every cell of the sheet to learn it
         let own = WithExtent { sheet, extent, ranges: Default::default() };
         let f = map.get(&p).expect("checked above");
-        stack.push(Frame { at: p, formula: f, deps: deps_within(f, extent), next: 0 });
+        stack.push(frame(p, f));
         loop {
             let top = stack.last_mut().expect("the stack holds the cell being calculated");
             if top.next < top.deps.len() {
@@ -699,7 +775,7 @@ pub(super) fn recalc_pass_iter(
                 if map.contains_key(&d) && !resolved.contains_key(&d) {
                     if visiting.insert(d) {
                         let f = map.get(&d).expect("checked above");
-                        stack.push(Frame { at: d, formula: f, deps: deps_within(f, extent), next: 0 });
+                        stack.push(frame(d, f));
                     } else {
                         // `d` is being calculated further down the stack: a cycle
                         resolved.insert(d, cycle_value(d));
@@ -707,9 +783,9 @@ pub(super) fn recalc_pass_iter(
                 }
                 continue;
             }
-            let Frame { at: cell, formula: f, .. } = stack.pop().expect("just looked at it");
-            let v = match lex(f) {
-                Ok(toks) => {
+            let Frame { at: cell, toks, .. } = stack.pop().expect("just looked at it");
+            let v = match toks {
+                Some(toks) => {
                     let mut p2 = P { t: &toks, i: 0, sheet: &own, resolved, at: cell, others, sheet_at: at, skip_hidden: Default::default(), lets: Vec::new(), book_path, date1904 };
                     match p2.expr() {
                         Ok(v) if p2.i == toks.len() => v,
@@ -717,7 +793,7 @@ pub(super) fn recalc_pass_iter(
                         Err(_) => Value::Error("#ERROR!".into()),
                     }
                 }
-                Err(_) => Value::Error("#ERROR!".into()),
+                None => Value::Error("#ERROR!".into()),
             };
             visiting.remove(&cell);
             if stack.is_empty() {
@@ -1000,6 +1076,10 @@ fn has_array_criteria(toks: &[Tok]) -> bool {
 /// Excel marks such a formula as a dynamic array even when its answer is a single value.
 /// A spilling function inside another call (`SUM(FILTER(..))`) is not that.
 pub fn is_dynamic_array_formula(f: &str) -> bool {
+    // The first name has to be one of ARRAY_FNS, so the text has to contain one
+    if !has_any_ci(f, ARRAY_FNS) {
+        return false;
+    }
     let Ok(toks) = lex(f) else { return false };
     if !matches!(toks.first(), Some(Tok::Name(n)) if ARRAY_FNS.contains(&n.as_str())) {
         return false;

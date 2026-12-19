@@ -324,9 +324,48 @@ pub fn strip(f: &str) -> String {
     out
 }
 
+/// Whether some name in `f` could be a function that [`add`] gives a prefix to.
+/// A `true` answer is not a promise; `false` means `add` would return `f` unchanged.
+fn may_need_prefix(f: &str) -> bool {
+    static NAMES: std::sync::OnceLock<std::collections::HashSet<&'static str>> = std::sync::OnceLock::new();
+    let names = NAMES.get_or_init(|| FUTURE_FUNCTIONS.iter().chain(WORKSHEET_ONLY).copied().collect());
+    let b = f.as_bytes();
+    for (j, c) in b.iter().enumerate() {
+        if *c != b'(' {
+            continue;
+        }
+        let mut s = j;
+        while s > 0 && (b[s - 1].is_ascii_alphanumeric() || b[s - 1] == b'_' || b[s - 1] == b'.') {
+            s -= 1;
+        }
+        for st in s..j {
+            if !(b[st].is_ascii_alphabetic() || b[st] == b'_') || j - st > 32 {
+                continue;
+            }
+            let mut buf = [0u8; 32];
+            for (k, x) in b[st..j].iter().enumerate() {
+                buf[k] = x.to_ascii_uppercase();
+            }
+            if let Ok(u) = std::str::from_utf8(&buf[..j - st]) {
+                if names.contains(u) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
 /// A formula as a file holds it: newer functions get `_xlfn.` (FILTER and SORT
 /// `_xlfn._xlws.`), and the names of LET and LAMBDA get `_xlpm.`
 pub fn add(f: &str) -> String {
+    // Most formulas call no function that needs a prefix: tell that without cutting the text
+    // into pieces. A name that gets a prefix is a whole name (letters, digits, `_` and `.`)
+    // that stands right before a `(`, so it is a tail of the run of such characters before
+    // the `(` and starts with a letter or `_`.
+    if !may_need_prefix(f) {
+        return f.to_string();
+    }
     // A formula nested deeper than the formula parser allows is refused when it
     // is read. It is left as it is here, so that the nested calls of
     // `add_params` stay bounded.

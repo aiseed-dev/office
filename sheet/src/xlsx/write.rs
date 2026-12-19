@@ -1400,6 +1400,44 @@ pub fn write_with_report<R: Read + Seek, W: Write + Seek>(
     Ok(rep)
 }
 
+/// Adds the parts to the archive in their order. Each part is compressed on its own thread
+/// (the longest work of a save of a large workbook is the compression), as the archive
+/// would have compressed it itself, and the compressed data is copied in as it is.
+fn add_parts<W: Write + Seek>(
+    zip: &mut zip::ZipWriter<W>,
+    parts: Vec<(String, String)>,
+    o: zip::write::FileOptions<'_, ()>,
+) -> Result<(), String> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let next = AtomicUsize::new(0);
+    let done: Vec<std::sync::Mutex<Option<Result<Vec<u8>, String>>>> = parts.iter().map(|_| Default::default()).collect();
+    let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).min(parts.len()).clamp(1, 16);
+    std::thread::scope(|sc| {
+        for _ in 0..workers {
+            sc.spawn(|| loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                let Some((name, data)) = parts.get(i) else { break };
+                let r = (|| -> Result<Vec<u8>, String> {
+                    let mut z = zip::ZipWriter::new(Cursor::new(Vec::new()));
+                    z.start_file(name.as_str(), o).map_err(|e| e.to_string())?;
+                    z.write_all(data.as_bytes()).map_err(|e| e.to_string())?;
+                    Ok(z.finish().map_err(|e| e.to_string())?.into_inner())
+                })();
+                if let Ok(mut g) = done[i].lock() {
+                    *g = Some(r);
+                }
+            });
+        }
+    });
+    for d in done {
+        let bytes = d.into_inner().ok().flatten().ok_or("compression failed")??;
+        let mut a = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| e.to_string())?;
+        let f = a.by_index_raw(0).map_err(|e| e.to_string())?;
+        zip.raw_copy_file(f).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 /// The namespace of the Excel 2010 extensions of a worksheet
 const X14_NS: &str = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
 
@@ -1775,10 +1813,22 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
     // The parts the reading is written in, for the strings that have a reading
     let mut shared_seg: Vec<Option<String>> = Vec::new();
     let mut idx = std::collections::HashMap::new();
+    // The strings that have no reading (nearly all of them) are looked up by their text alone,
+    // so that no copy of the text is made for the lookup
+    let mut idx_plain: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     for sh in &book.sheets {
         for (p, c) in &sh.cells {
             if let Value::Text(t) = &c.value {
                 let ruby = sh.phonetics.get(p).filter(|r| !r.is_empty());
+                if ruby.is_none() {
+                    if !idx_plain.contains_key(t.as_str()) {
+                        idx_plain.insert(t.clone(), shared.len());
+                        shared.push(t.clone());
+                        shared_ruby.push(None);
+                        shared_seg.push(None);
+                    }
+                    continue;
+                }
                 let seg = ruby.and_then(|_| sh.phonetic_seg.get(p)).cloned();
                 let key = (t.clone(), ruby.cloned(), seg.clone());
                 if let std::collections::hash_map::Entry::Vacant(slot) = idx.entry(key) {
@@ -2191,9 +2241,18 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         zip.start_file(name.as_str(), o).map_err(|e| e.to_string())?;
         zip.write_all(buf).map_err(|e| e.to_string())?;
     }
+    // The parts are compressed on several threads: a part waits here until enough text is
+    // collected, then all that wait are compressed at once and added in the order they came
+    let mut pending: Vec<(String, String)> = Vec::new();
+    let mut pending_len = 0usize;
     let mut put = |name: &str, data: &str| -> Result<(), String> {
-        zip.start_file(name, o).map_err(|e| e.to_string())?;
-        zip.write_all(data.as_bytes()).map_err(|e| e.to_string())
+        pending_len += data.len();
+        pending.push((name.to_string(), data.to_string()));
+        if pending_len > 48 << 20 {
+            add_parts(&mut zip, std::mem::take(&mut pending), o)?;
+            pending_len = 0;
+        }
+        Ok(())
     };
     // [Content_Types]。コメントの部品を持つときは、その宣言も要る
     {
@@ -2852,7 +2911,8 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                         if ruby.is_some() && sh.phonetic_show.contains(p) {
                             show_ph = true;
                         }
-                        ("s", idx[&(t.clone(), ruby, seg)].to_string())
+                        let i = if ruby.is_none() { idx_plain[t.as_str()] } else { idx[&(t.clone(), ruby, seg)] };
+                        ("s", i.to_string())
                     }
                     Value::Number(n) => ("", n.to_string()),
                     // A moment with a zone keeps its formula (ZONED, TO_ZONE),
@@ -3776,6 +3836,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
 <ThreadedComments xmlns="{TCNS}">{tc}</ThreadedComments>"#))?;
         }
     }
+    add_parts(&mut zip, pending, o)?;
     zip.finish().map_err(|e| e.to_string())?;
     Ok(())
 }
