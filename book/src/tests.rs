@@ -1791,6 +1791,74 @@ mod cell_tables_tests {
         assert!(s.phonetic_show.contains(&at(2, 2)) && s.links.contains_key(&at(2, 2)));
     }
 
+    /// Rows "c", "a", "b" with a comment and a link on each: after a sort the entries stand on
+    /// the row of their text
+    fn sortable() -> Sheet {
+        let mut s = Sheet::default();
+        for (r, t) in ["c", "a", "b"].iter().enumerate() {
+            let p = at(r as u32, 0);
+            s.set(p, Cell::input(t));
+            s.links.insert(p, format!("https://example.com/{t}"));
+            s.link_tips.insert(p, t.to_string());
+            s.comments.insert(p, crate::CommentThread::default());
+            s.phonetics.insert(p, t.to_uppercase());
+        }
+        s
+    }
+
+    fn link_texts(s: &Sheet) -> Vec<(String, String)> {
+        (0..3)
+            .map(|r| (s.get(at(r, 0)).unwrap().value.display(), s.links.get(&at(r, 0)).cloned().unwrap_or_default()))
+            .collect()
+    }
+
+    #[test]
+    fn sorts_move_every_per_cell_table_with_the_rows() {
+        let want = |t: &str| (t.to_string(), format!("https://example.com/{t}"));
+        let mut s = sortable();
+        s.sort_by_column(0, true, false);
+        assert_eq!(link_texts(&s), [want("a"), want("b"), want("c")]);
+        assert_eq!(s.link_tips.get(&at(0, 0)).map(String::as_str), Some("a"));
+        assert_eq!(s.phonetics.get(&at(2, 0)).map(String::as_str), Some("C"));
+        assert_eq!(s.comments.len(), 3);
+        let mut s = sortable();
+        s.sort_range(at(0, 0), at(2, 0), 0, false, false);
+        assert_eq!(link_texts(&s), [want("c"), want("b"), want("a")]);
+        let mut s = sortable();
+        s.sort_color_top(0, true, "FF0000", false); // nothing matches: the order stays
+        assert_eq!(link_texts(&s), [want("c"), want("a"), want("b")]);
+        s.cells.get_mut(&at(2, 0)).unwrap().fmt.fill = Some("FF0000".into());
+        s.sort_color_top(0, true, "FF0000", false);
+        assert_eq!(link_texts(&s), [want("b"), want("c"), want("a")]);
+    }
+
+    #[test]
+    fn a_sort_from_left_to_right_moves_the_tables_with_the_columns() {
+        let mut s = Sheet::default();
+        for (c, t) in ["b", "a"].iter().enumerate() {
+            let p = at(0, c as u32);
+            s.set(p, Cell::input(t));
+            s.links.insert(p, t.to_string());
+        }
+        s.sort_with(&[(0, true)], false, true, true, false);
+        assert_eq!(s.links.get(&at(0, 0)).map(String::as_str), Some("a"));
+        assert_eq!(s.links.get(&at(0, 1)).map(String::as_str), Some("b"));
+    }
+
+    #[test]
+    fn removing_duplicate_rows_moves_the_tables_and_drops_those_of_removed_rows() {
+        let mut s = Sheet::default();
+        for (r, t) in ["x", "x", "y"].iter().enumerate() {
+            let p = at(r as u32, 0);
+            s.set(p, Cell::input(t));
+            s.links.insert(p, format!("{t}{r}"));
+        }
+        assert_eq!(s.remove_duplicate_rows(false), 1);
+        assert_eq!(s.links.len(), 2);
+        assert_eq!(s.links.get(&at(0, 0)).map(String::as_str), Some("x0"));
+        assert_eq!(s.links.get(&at(1, 0)).map(String::as_str), Some("y2"));
+    }
+
     #[test]
     fn reading_can_be_copied_and_put() {
         let mut s = sheet();

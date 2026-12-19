@@ -357,7 +357,7 @@ impl Sheet {
     /// sorts left to right: the keys are rows then, and whole columns move (the first column
     /// stays when `header`). `phonetic` is Excel's "use the phonetic guide": in a key column that
     /// has readings, texts are ordered by their readings in dictionary order (the cells without a
-    /// reading by their own text). The readings move with their cells.
+    /// reading by their own text). The per-cell tables (readings, comments, links) move with their cells.
     pub fn sort_with(
         &mut self,
         keys: &[(u32, bool)],
@@ -377,10 +377,14 @@ impl Sheet {
             return;
         }
         let mut bands: Vec<Band> = (first..=last_row).map(|r| self.take_row_band(r, 0, last_col)).collect();
+        index_bands(&mut bands);
         sort_bands(&mut bands, keys, case_sensitive, phonetic);
+        let order: Vec<usize> = bands.iter().map(|b| b.idx).collect();
+        let n = bands.len();
         for (i, band) in bands.into_iter().enumerate() {
             self.put_row_band(first + i as u32, band);
         }
+        self.remap_bands(first, 0, last_col, n, true, &order);
     }
 
     /// The same sort turned on its side: the columns move, ordered by the values of the key rows.
@@ -395,13 +399,18 @@ impl Sheet {
             return;
         }
         let mut bands: Vec<Band> = (first..=last_col).map(|c| self.take_col_band(c, 0, last_row)).collect();
+        index_bands(&mut bands);
         sort_bands(&mut bands, keys, case_sensitive, phonetic);
+        let order: Vec<usize> = bands.iter().map(|b| b.idx).collect();
+        let n = bands.len();
         for (i, band) in bands.into_iter().enumerate() {
             self.put_col_band(first + i as u32, band);
         }
+        self.remap_bands(first, 0, last_row, n, false, &order);
     }
 
-    /// Takes the cells (and their readings) of row `r`, columns `c0..=c1`, out of the sheet.
+    /// Takes the cells of row `r`, columns `c0..=c1`, out of the sheet; the readings are only copied, to order by them (the per-cell tables move
+    /// in [`Sheet::remap_bands`]).
     fn take_row_band(&mut self, r: u32, c0: u32, c1: u32) -> Band {
         let mut band = Band::default();
         for c in c0..=c1 {
@@ -409,14 +418,14 @@ impl Sheet {
             if let Some(cell) = self.cells.remove(&p) {
                 band.cells.push((c, cell));
             }
-            if let Some(ph) = self.ph_take(p) {
+            if let Some(ph) = self.ph_get(p) {
                 band.ph.push((c, ph));
             }
         }
         band
     }
 
-    /// Takes the cells (and their readings) of column `c`, rows `r0..=r1`, out of the sheet.
+    /// Takes the cells of column `c`, rows `r0..=r1`, out of the sheet.
     fn take_col_band(&mut self, c: u32, r0: u32, r1: u32) -> Band {
         let mut band = Band::default();
         for r in r0..=r1 {
@@ -424,7 +433,7 @@ impl Sheet {
             if let Some(cell) = self.cells.remove(&p) {
                 band.cells.push((r, cell));
             }
-            if let Some(ph) = self.ph_take(p) {
+            if let Some(ph) = self.ph_get(p) {
                 band.ph.push((r, ph));
             }
         }
@@ -435,18 +444,30 @@ impl Sheet {
         for (c, cell) in band.cells {
             self.cells.insert(Pos { row: r, col: c }, cell);
         }
-        for (c, ph) in band.ph {
-            self.ph_put(Pos { row: r, col: c }, ph);
-        }
     }
 
     fn put_col_band(&mut self, c: u32, band: Band) {
         for (r, cell) in band.cells {
             self.cells.insert(Pos { row: r, col: c }, cell);
         }
-        for (r, ph) in band.ph {
-            self.ph_put(Pos { row: r, col: c }, ph);
+    }
+
+    /// After the bands (rows of columns `c0..=c1`, or columns of rows `c0..=c1` when not `by_row`)
+    /// starting at line `first` were put back in a new order, moves the per-cell tables the same
+    /// way. `order[i]` is the place in the old order of the band now at place `i`; a band that is
+    /// not listed (a removed one) takes its entries away.
+    fn remap_bands(&mut self, first: u32, c0: u32, c1: u32, count: usize, by_row: bool, order: &[usize]) {
+        let mut to: Vec<Option<u32>> = vec![None; count];
+        for (i, old) in order.iter().enumerate() {
+            to[*old] = Some(first + i as u32);
         }
+        self.remap_cell_tables(|p| {
+            let (line, across) = if by_row { (p.row, p.col) } else { (p.col, p.row) };
+            if line < first || (line - first) as usize >= count || across < c0 || across > c1 {
+                return Some(p);
+            }
+            to[(line - first) as usize].map(|n| if by_row { Pos::new(n, p.col) } else { Pos::new(p.row, n) })
+        });
     }
 
     /// Moves the entries of every table the sheet keeps per cell, apart from `cells` (which each
@@ -525,6 +546,7 @@ impl Sheet {
         let first = if header { 1 } else { 0 };
         if last_row < first { return }
         let mut bands: Vec<Band> = (first..=last_row).map(|r| self.take_row_band(r, 0, last_col)).collect();
+        index_bands(&mut bands);
         bands.sort_by_key(|band| {
             let hit = band.cells.iter().find(|(c, _)| *c == col).map(|(_, x)| {
                 let got = if use_fill { x.fmt.fill.as_deref() } else { x.fmt.color.as_deref() };
@@ -532,9 +554,12 @@ impl Sheet {
             });
             if hit.unwrap_or(false) { 0u8 } else { 1 }
         });
+        let order: Vec<usize> = bands.iter().map(|b| b.idx).collect();
+        let n = bands.len();
         for (i, band) in bands.into_iter().enumerate() {
             self.put_row_band(first + i as u32, band);
         }
+        self.remap_bands(first, 0, last_col, n, true, &order);
     }
 
     /// 選んだ範囲**だけ**を並べ替える(範囲の外の列は動かさない)。
@@ -546,10 +571,14 @@ impl Sheet {
         }
         let key_col = key_col.clamp(a.col, b.col);
         let mut bands: Vec<Band> = (a.row..=b.row).map(|r| self.take_row_band(r, a.col, b.col)).collect();
+        index_bands(&mut bands);
         sort_bands(&mut bands, &[(key_col, ascending)], true, phonetic);
+        let order: Vec<usize> = bands.iter().map(|b| b.idx).collect();
+        let n = bands.len();
         for (i, band) in bands.into_iter().enumerate() {
             self.put_row_band(a.row + i as u32, band);
         }
+        self.remap_bands(a.row, a.col, b.col, n, true, &order);
     }
 
     /// 中身が同じ行を落とす。**先に出てきた方を残す。**
@@ -568,6 +597,7 @@ impl Sheet {
         let first = if header { 1 } else { 0 };
         let mut seen: Vec<Vec<String>> = Vec::new();
         let mut keep: Vec<Vec<(u32, Cell)>> = Vec::new();
+        let mut kept_rows: Vec<usize> = Vec::new();
         let mut dropped = 0usize;
         for r in first..=last_row {
             let cells: Vec<(u32, Cell)> = (0..=last_col)
@@ -583,6 +613,7 @@ impl Sheet {
             // 空の行は重複と見なさない(表の中の空行は区切りとして使われる)
             if key.iter().all(|s| s.is_empty()) {
                 keep.push(cells);
+                kept_rows.push((r - first) as usize);
                 continue;
             }
             if seen.contains(&key) {
@@ -591,6 +622,7 @@ impl Sheet {
             }
             seen.push(key);
             keep.push(cells);
+            kept_rows.push((r - first) as usize);
         }
         for r in first..=last_row {
             for c in 0..=last_col {
@@ -603,7 +635,14 @@ impl Sheet {
                 self.cells.insert(Pos { row: r, col: c }, cell);
             }
         }
+        self.remap_bands(first, 0, u32::MAX, (last_row + 1 - first) as usize, true, &kept_rows);
         dropped
+    }
+}
+
+fn index_bands(bands: &mut [Band]) {
+    for (i, b) in bands.iter_mut().enumerate() {
+        b.idx = i;
     }
 }
 
@@ -614,6 +653,8 @@ pub type PhData = (Option<String>, Option<String>, bool);
 /// their place across the band, and the phonetic guides of those cells.
 #[derive(Default)]
 struct Band {
+    /// The place of the band before the sort
+    idx: usize,
     cells: Vec<(u32, Cell)>,
     ph: Vec<(u32, PhData)>,
 }
