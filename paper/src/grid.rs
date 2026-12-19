@@ -2796,31 +2796,41 @@ fn draw_sheet(
             };
             // The phonetic guide (furigana) of the cell: in the band at the top of the cell, 0.6 of
             // the size of the text, left, centred or spread over the text's width
-            // (`phoneticPr alignment`); the same numbers as the screen (`book::phonetic_guide`)
+            // (`phoneticPr alignment`), in the kind of characters and the font of the settings; the same
+            // numbers as the screen (`book::phonetic_guide`)
             if let Some(gd) = book::phonetic_guide(grid, p) {
-                let gpt = pt * book::GUIDE_SCALE;
-                let gw = haba.mm(fno_cell as usize, gd.reading, gpt);
+                let gpt = gd.size_pt(pt);
+                // The guide's own font (name, weight, colour) when the settings have one
+                let gfont = gd.font;
+                let gno = gfont
+                    .and_then(|f| f.name.as_deref())
+                    .and_then(|n| fonts.iter().position(|x| x == n))
+                    .map_or(fno_cell, |k| k as u8);
+                let gbold = gfont.map_or(bold, |f| f.bold || bold);
+                let gitalic = gfont.is_some_and(|f| f.italic);
+                let gc = gfont.and_then(|f| f.color.as_deref()).and_then(hex_rgb).unwrap_or(c);
+                let gw = haba.mm(gno as usize, &gd.text, gpt);
                 let top_gap = 0.25;
-                let base_y = y_top - top_gap - haba.okuri_mm(fno_cell as usize, gpt) + haba.sagari_mm(fno_cell as usize, gpt);
+                let base_y = y_top - top_gap - haba.okuri_mm(gno as usize, gpt) + haba.sagari_mm(gno as usize, gpt);
                 let c0 = ink.clip.unwrap_or(page_clip);
                 let saved = ink.clip;
                 ink.clip = Some([c0[0], soko, c0[2], ma_h]);
                 match gd.align {
-                    book::GuideAlign::Distributed if gd.reading.chars().count() > 1 => {
-                        let n = gd.reading.chars().count();
+                    book::GuideAlign::Distributed if gd.text.chars().count() > 1 => {
+                        let n = gd.text.chars().count();
                         let room = (ma_w - 2.0 * MASU_PAD_MM).max(gw);
-                        let widths: Vec<f32> = gd.reading.chars().map(|ch| haba.ji_mm(fno_cell as usize, ch, gpt)).collect();
+                        let widths: Vec<f32> = gd.text.chars().map(|ch| haba.ji_mm(gno as usize, ch, gpt)).collect();
                         let used: f32 = widths.iter().sum();
                         let gap = (room - used) / (n as f32 - 1.0);
                         let mut gx0 = x + MASU_PAD_MM;
-                        for (ch, w1) in gd.reading.chars().zip(widths) {
-                            ink.text_kazari(&ch.to_string(), gpt, gx0, base_y, c, bold, fno_cell, w1, false, false, 0.0, false);
+                        for (ch, w1) in gd.text.chars().zip(widths) {
+                            ink.text_kazari(&ch.to_string(), gpt, gx0, base_y, gc, gbold, gno, w1, false, false, 0.0, gitalic);
                             gx0 += w1 + gap;
                         }
                     }
                     other => {
                         let gx0 = if other == book::GuideAlign::Center { x + (ma_w - gw) / 2.0 } else { x + MASU_PAD_MM };
-                        ink.text_kazari(gd.reading, gpt, gx0, base_y, c, bold, fno_cell, gw, false, false, 0.0, false);
+                        ink.text_kazari(&gd.text, gpt, gx0, base_y, gc, gbold, gno, gw, false, false, 0.0, gitalic);
                     }
                 }
                 ink.clip = saved;

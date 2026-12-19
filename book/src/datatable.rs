@@ -809,6 +809,7 @@ impl Sheet {
         self.style_of.clear();
         self.rich_runs.clear();
         self.phonetics.clear();
+        self.phonetic_look.clear();
         self.links.clear();
         self.link_tips.clear();
         self.link_display.clear();

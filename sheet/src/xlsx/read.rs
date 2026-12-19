@@ -58,6 +58,8 @@ pub(super) fn parse_shared(xml: &str) -> (Vec<String>, Vec<Option<String>>) {
     let (mut rubies, mut ruby) = (Vec::new(), String::new());
     // The parts of the reading (`sb-eb`, comma separated)
     let mut seg = String::new();
+    // The attributes of the string's `phoneticPr` (`fontId`, `type`, `alignment`), tab separated
+    let mut pr = String::new();
     let (mut in_t, mut in_si, mut in_rph) = (false, false, false);
     let mut in_rt = false; // rPh の中の <t>
     let mut buf = Vec::new();
@@ -70,6 +72,7 @@ pub(super) fn parse_shared(xml: &str) -> (Vec<String>, Vec<Option<String>>) {
                     cur.clear();
                     ruby.clear();
                     seg.clear();
+                    pr.clear();
                 }
                 b"rPh" => {
                     in_rph = true;
@@ -86,6 +89,13 @@ pub(super) fn parse_shared(xml: &str) -> (Vec<String>, Vec<Option<String>>) {
                 b"t" if in_rph => in_rt = true,
                 _ => {}
             },
+            Ok(Event::Empty(e)) if in_si && local(e.name().as_ref()) == b"phoneticPr" => {
+                pr = ["fontId", "type", "alignment"]
+                    .iter()
+                    .map(|k| attr(&e, k).unwrap_or_default())
+                    .collect::<Vec<_>>()
+                    .join("\t");
+            }
             // **改行は `\n` に揃えます**(2026-08-31)。xlsx はセルの中の
             // 改行を `\r\n` で持つことがあり(国税庁の様式)、`\r` を
             // 模型に入れると adoc に書いたとき行末に出て読めなくなります
@@ -105,11 +115,14 @@ pub(super) fn parse_shared(xml: &str) -> (Vec<String>, Vec<Option<String>>) {
                 b"si" => {
                     in_si = false;
                     out.push(std::mem::take(&mut cur));
-                    // The reading and the parts it is written in, joined by a NUL
-                    rubies.push(if ruby.is_empty() {
+                    // The reading, the parts it is written in and the settings (`phoneticPr`),
+                    // joined by NULs. Settings alone are kept only when they say something
+                    // beyond the font (a string without a reading is nearly all of the strings)
+                    let own = pr.split('\t').skip(1).any(|v| !v.is_empty());
+                    rubies.push(if ruby.is_empty() && !own {
                         None
                     } else {
-                        Some(format!("{}\u{0}{}", std::mem::take(&mut ruby), seg))
+                        Some(format!("{}\u{0}{}\u{0}{}", std::mem::take(&mut ruby), seg, pr))
                     });
                 }
                 _ => {}
@@ -2991,11 +3004,28 @@ pub(super) fn parse_sheet(xml: &str, shared: &[String], rubies: &[Option<String>
                                 if let Some(r) =
                                     i.and_then(|i| rubies.get(i).cloned()).flatten()
                                 {
-                                    let (reading, seg) = r.split_once('\u{0}').unwrap_or((r.as_str(), ""));
+                                    let mut parts = r.splitn(3, '\u{0}');
+                                    let reading = parts.next().unwrap_or("");
+                                    let seg = parts.next().unwrap_or("");
                                     if !seg.is_empty() {
                                         sh.phonetic_seg.insert(p, seg.to_string());
                                     }
-                                    sh.phonetics.insert(p, reading.to_string());
+                                    if !reading.is_empty() {
+                                        sh.phonetics.insert(p, reading.to_string());
+                                    }
+                                    // The settings of the string (`phoneticPr`): font, type, alignment
+                                    if let Some(pr) = parts.next().filter(|x| !x.is_empty()) {
+                                        let mut a = pr.split('\t');
+                                        let font_id = a.next().and_then(|v| v.parse::<u32>().ok());
+                                        let kind = a.next().and_then(book::PhoneticType::from_xml);
+                                        let align = a.next().and_then(book::GuideAlign::from_xml);
+                                        sh.phonetic_look.insert(p, book::PhoneticLook {
+                                            kind: kind.unwrap_or_default(),
+                                            align: align.unwrap_or_default(),
+                                            font: None,
+                                            font_id,
+                                        });
+                                    }
                                 }
                                 // セルの中の飾り(richtext)も紐づけて持つ —
                                 // 描く側(画面・紙)が見る
@@ -3315,10 +3345,13 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
         super::theme::parse(&tx)
     };
     let mut named_styles: Vec<(String, Option<u32>, book::CellFormat)> = Vec::new();
+    // The fonts a phonetic guide can point at (`phoneticPr fontId`)
+    let mut guide_fonts: Vec<Option<book::GuideFont>> = Vec::new();
     if let Ok(mut f) = zip.by_name(&book_part("styles", "xl/styles.xml")) {
         let mut s = String::new();
         let _ = f.read_to_string(&mut s);
         styles = crate::xlsx::styles::parse(&s, &theme_colors);
+        guide_fonts = crate::xlsx::styles::guide_fonts(&s, &theme_colors);
         // **ブックの標準の書体。** 列幅をミリに直すのに要ります(2026-08-31)
         default_font = crate::xlsx::styles::default_font(&s);
         dxfs = parse_dxfs(&s);
@@ -3608,6 +3641,9 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
         sh.very_hidden = very_hiddens.get(i).copied().unwrap_or(false);
         sh.chartsheet = path.starts_with("xl/chartsheets/");
         resolve_theme_colours(&mut sh, &theme_colors);
+        for look in sh.phonetic_look.values_mut() {
+            look.font = look.font_id.and_then(|i| guide_fonts.get(i as usize).cloned().flatten());
+        }
         // `phoneticPr` is kept as written (it follows `sheetData` in the schema; the one
         // in a `sheetFormatPr`-less sheet is the first in the body)
         if let Some(a) = s.find("<phoneticPr") {

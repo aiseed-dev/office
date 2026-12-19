@@ -4635,6 +4635,41 @@ mod calc_round {
         );
     }
 
+    /// The phonetic settings of a cell (kind, alignment, font) are written to its string's
+    /// `phoneticPr` and read back
+    #[test]
+    fn the_phonetic_settings_of_a_cell_round_trip_through_xlsx() {
+        let mut book = book_with(&[("A1", "日本"), ("A2", "東京"), ("A3", "大阪")]);
+        let a1 = Pos::parse("A1").unwrap();
+        let a2 = Pos::parse("A2").unwrap();
+        let sh = &mut book.sheets[0];
+        sh.phonetics.insert(a1, "ニホン".into());
+        sh.phonetics.insert(a2, "トウキョウ".into());
+        sh.phonetic_show.insert(a1);
+        sh.phonetic_look.insert(a1, book::PhoneticLook {
+            kind: book::PhoneticType::Hiragana,
+            align: book::GuideAlign::Center,
+            font: Some(book::GuideFont { name: Some("Meiryo".into()), size_pt: Some(7.5), bold: true, italic: false, color: Some("FF0000".into()) }),
+            font_id: None,
+        });
+        sh.phonetic_look.insert(a2, book::PhoneticLook { kind: book::PhoneticType::HalfKatakana, align: book::GuideAlign::Distributed, font: None, font_id: None });
+        let back = roundtrip(&book);
+        let l1 = back.sheets[0].phonetic_look.get(&a1).expect("A1 keeps its settings");
+        assert_eq!((l1.kind, l1.align), (book::PhoneticType::Hiragana, book::GuideAlign::Center));
+        let f = l1.font.as_ref().expect("the font is kept");
+        assert_eq!(f.name.as_deref(), Some("Meiryo"));
+        assert_eq!(f.size_pt, Some(7.5));
+        assert!(f.bold && !f.italic);
+        assert_eq!(f.color.as_deref(), Some("FF0000"));
+        let l2 = back.sheets[0].phonetic_look.get(&a2).expect("A2 keeps its settings");
+        assert_eq!((l2.kind, l2.align), (book::PhoneticType::HalfKatakana, book::GuideAlign::Distributed));
+        assert!(l2.font.is_none());
+        assert!(back.sheets[0].phonetic_look.get(&Pos::parse("A3").unwrap()).is_none());
+        // A second save keeps the font once
+        let again = roundtrip(&back);
+        assert_eq!(again.sheets[0].phonetic_look.get(&a1), back.sheets[0].phonetic_look.get(&a1));
+    }
+
     #[test]
     fn readings_stay_with_their_cells_after_a_row_is_inserted_and_saved() {
         let mut book = book_with(&[("A1", "日本"), ("A2", "東京")]);

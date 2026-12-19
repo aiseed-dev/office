@@ -495,6 +495,7 @@ impl Sheet {
         go(&mut self.rich_runs, &f);
         go(&mut self.phonetics, &f);
         go(&mut self.phonetic_seg, &f);
+        go(&mut self.phonetic_look, &f);
         if !self.phonetic_show.is_empty() {
             self.phonetic_show = std::mem::take(&mut self.phonetic_show).into_iter().filter_map(&f).collect();
         }
@@ -505,7 +506,8 @@ impl Sheet {
         let reading = self.phonetics.get(&p).cloned();
         let parts = self.phonetic_seg.get(&p).cloned();
         let show = self.phonetic_show.contains(&p);
-        (reading.is_some() || parts.is_some() || show).then_some((reading, parts, show))
+        let look = self.phonetic_look.get(&p).cloned();
+        (reading.is_some() || parts.is_some() || show || look.is_some()).then_some((reading, parts, show, look))
     }
 
     /// Puts the phonetic guide of a cell, or takes it away (None). What the cell had is replaced.
@@ -521,10 +523,14 @@ impl Sheet {
         let reading = self.phonetics.remove(&p);
         let parts = self.phonetic_seg.remove(&p);
         let show = self.phonetic_show.remove(&p);
-        (reading.is_some() || parts.is_some() || show).then_some((reading, parts, show))
+        let look = self.phonetic_look.remove(&p);
+        (reading.is_some() || parts.is_some() || show || look.is_some()).then_some((reading, parts, show, look))
     }
 
-    fn ph_put(&mut self, p: Pos, (reading, parts, show): PhData) {
+    fn ph_put(&mut self, p: Pos, (reading, parts, show, look): PhData) {
+        if let Some(l) = look {
+            self.phonetic_look.insert(p, l);
+        }
         if let Some(r) = reading {
             self.phonetics.insert(p, r);
         }
@@ -646,8 +652,8 @@ fn index_bands(bands: &mut [Band]) {
     }
 }
 
-/// The phonetic guide of a cell: its reading, the parts of the reading, and whether it shows
-pub type PhData = (Option<String>, Option<String>, bool);
+/// The phonetic guide of a cell: its reading, the parts of the reading, whether it shows, and its own settings
+pub type PhData = (Option<String>, Option<String>, bool, Option<crate::PhoneticLook>);
 
 /// A row (or, sorting left to right, a column) that moves as a whole in a sort: the cells with
 /// their place across the band, and the phonetic guides of those cells.

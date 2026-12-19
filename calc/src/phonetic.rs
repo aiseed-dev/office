@@ -208,20 +208,35 @@ impl Calc {
             }
             let Some((x, y)) = self.cell_origin_px(*p) else { continue };
             let w = self.col_px(p.col);
-            let size = crate::util::cell_font_px(cell.fmt.size_c, self.zoom) * book::GUIDE_SCALE;
+            let text_pt = cell.fmt.size_c.map_or(11.0, |c| c as f32 / 100.0);
+            let size = g.size_pt(text_pt) * 96.0 / 72.0 * self.zoom;
             let mut d = div().absolute().left(px(x)).top(px(y + self.zoom)).w(px(w)).h(px(size * 1.3))
                 .overflow_hidden().flex().flex_row().text_size(px(size)).text_color(crate::view::AUTO_CELL_TEXT);
+            if let Some(f) = g.font {
+                if let Some(c) = f.color.as_deref().and_then(|h| u32::from_str_radix(h, 16).ok()) {
+                    d = d.text_color(gpui::rgb(c));
+                }
+                if let Some(n) = &f.name {
+                    d = d.font_family(gpui::SharedString::from(n.clone()));
+                }
+                if f.bold {
+                    d = d.font_weight(gpui::FontWeight::BOLD);
+                }
+                if f.italic {
+                    d = d.italic();
+                }
+            }
             d = match g.align {
                 book::GuideAlign::Center => d.justify_center(),
                 book::GuideAlign::Distributed => d.justify_between().px(px(2.0 * self.zoom)),
-                book::GuideAlign::Left => d.pl(px(2.0 * self.zoom)),
+                _ => d.pl(px(2.0 * self.zoom)),
             };
             if g.align == book::GuideAlign::Distributed {
-                for ch in g.reading.chars() {
+                for ch in g.text.chars() {
                     d = d.child(gpui::SharedString::from(ch.to_string()));
                 }
             } else {
-                d = d.child(gpui::SharedString::from(g.reading.to_string()));
+                d = d.child(gpui::SharedString::from(g.text.clone()));
             }
             out.push(d.into_any_element());
         }

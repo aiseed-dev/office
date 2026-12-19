@@ -1283,6 +1283,10 @@ pub struct Sheet {
     pub phonetic_seg: BTreeMap<Pos, String>,
     /// The cells that show their reading above the text (`<c ph="1">`)
     pub phonetic_show: std::collections::BTreeSet<Pos>,
+    /// The phonetic settings a cell has of its own (Excel's Phonetic Settings: the kind of
+    /// characters, the alignment and the font; `phoneticPr` of the cell's string). A cell with no
+    /// entry takes the sheet's (`phonetic_pr`)
+    pub phonetic_look: BTreeMap<Pos, crate::PhoneticLook>,
     /// セルの中の飾り(richtext)。読みで `<r>` を解いて持ち、画面と紙が
     /// **描くときに見る**ための別表。保存はここから書かない — 原文の
     /// 持ち越し(xlsx::write の共有文字列)のままで、adoc にも持ち込まない

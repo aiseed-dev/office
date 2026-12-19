@@ -156,6 +156,98 @@ pub fn default_font(xml: &str) -> Option<(String, f32)> {
     Some((na.unwrap_or_default(), pt?))
 }
 
+/// The fonts of `<fonts>` as the guide of a phonetic text uses them (`phoneticPr fontId` is an
+/// index into this list). A part that is the same as the first font (the standard font of the
+/// workbook) is left out, so that a guide in the standard font follows the text of its cell as
+/// it does when this program writes a reading.
+pub fn guide_fonts(xml: &str, theme: &[String]) -> Vec<Option<book::GuideFont>> {
+    let mut r = Reader::from_str(xml);
+    let mut buf = Vec::new();
+    let mut fonts: Vec<Fnt> = Vec::new();
+    let mut cur = Fnt::default();
+    let mut in_fonts = false;
+    loop {
+        let ev = r.read_event_into(&mut buf);
+        let (e, empty) = match &ev {
+            Ok(Event::Eof) | Err(_) => break,
+            Ok(Event::Start(e)) => (Some(e), false),
+            Ok(Event::Empty(e)) => (Some(e), true),
+            Ok(Event::End(e)) => {
+                match local(e.name().as_ref()) {
+                    b"font" if in_fonts => fonts.push(std::mem::take(&mut cur)),
+                    b"fonts" => break,
+                    _ => {}
+                }
+                (None, false)
+            }
+            _ => (None, false),
+        };
+        if let Some(e) = e {
+            match local(e.name().as_ref()) {
+                b"fonts" => in_fonts = true,
+                b"font" if in_fonts => {
+                    cur = Fnt::default();
+                    if empty {
+                        fonts.push(std::mem::take(&mut cur));
+                    }
+                }
+                b"b" if in_fonts => cur.bold = on(e),
+                b"i" if in_fonts => cur.italic = on(e),
+                b"sz" if in_fonts => {
+                    cur.size_c = attr(e, "val").and_then(|v| v.parse::<f32>().ok()).map(|pt| (pt * 100.0) as u32);
+                }
+                b"color" if in_fonts => {
+                    cur.color = rgb(e).or_else(|| indexed(e));
+                    cur.color_theme = theme_ref(e);
+                    if cur.color.is_none() {
+                        cur.color = cur.color_theme.map(|(i, t)| book::theme::resolve(theme, i, t as f32 / 1000.0));
+                    }
+                }
+                b"name" if in_fonts => cur.name = attr(e, "val"),
+                _ => {}
+            }
+        }
+        buf.clear();
+    }
+    let first = fonts.first().cloned().unwrap_or_default();
+    fonts
+        .iter()
+        .map(|f| {
+            let g = book::GuideFont {
+                name: f.name.clone().filter(|n| Some(n) != first.name.as_ref()),
+                size_pt: f.size_c.filter(|c| Some(*c) != first.size_c).map(|c| c as f32 / 100.0),
+                bold: f.bold,
+                italic: f.italic,
+                color: f.color.clone().filter(|c| Some(c) != first.color.as_ref()),
+            };
+            (g != book::GuideFont::default()).then_some(g)
+        })
+        .collect()
+}
+
+/// Appends the fonts to `<fonts>` of a styles part and returns the index of the first one
+/// (`None` when the part has no `<fonts>`). The fonts are the guides' own: a part that is not set
+/// is left out, so that the guide follows the text of the cell.
+pub fn append_guide_fonts(styles: &mut String, fonts: &[book::GuideFont]) -> Option<usize> {
+    let (a, z) = section(styles, "fonts")?;
+    let head = &styles[a..z];
+    let count = head.matches("<font>").count() + head.matches("<font ").count() + head.matches("<font/>").count();
+    let mut add = String::new();
+    for g in fonts {
+        add.push_str(&font_xml(&Fnt {
+            bold: g.bold,
+            italic: g.italic,
+            size_c: g.size_pt.map(|p| (p * 100.0).round() as u32),
+            color: g.color.clone(),
+            name: g.name.clone(),
+            ..Default::default()
+        }));
+    }
+    styles.insert_str(z, &add);
+    bump_count(styles, "fonts", fonts.len());
+    Some(count)
+}
+
 fn parse_section(xml: &str, theme: &[String], want: &[u8]) -> Vec<CellFormat> {
     let mut fonts: Vec<Fnt> = Vec::new();
     let mut fills: Vec<FillDef> = Vec::new();

@@ -1812,6 +1812,8 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
     let mut shared_ruby: Vec<Option<String>> = Vec::new();
     // The parts the reading is written in, for the strings that have a reading
     let mut shared_seg: Vec<Option<String>> = Vec::new();
+    // The phonetic settings (`phoneticPr`) of the strings that have their own
+    let mut shared_look: Vec<Option<book::PhoneticLook>> = Vec::new();
     let mut idx = std::collections::HashMap::new();
     // The strings that have no reading (nearly all of them) are looked up by their text alone,
     // so that no copy of the text is made for the lookup
@@ -1820,22 +1822,25 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         for (p, c) in &sh.cells {
             if let Value::Text(t) = &c.value {
                 let ruby = sh.phonetics.get(p).filter(|r| !r.is_empty());
-                if ruby.is_none() {
+                let look = sh.phonetic_look.get(p);
+                if ruby.is_none() && look.is_none() {
                     if !idx_plain.contains_key(t.as_str()) {
                         idx_plain.insert(t.clone(), shared.len());
                         shared.push(t.clone());
                         shared_ruby.push(None);
                         shared_seg.push(None);
+                        shared_look.push(None);
                     }
                     continue;
                 }
                 let seg = ruby.and_then(|_| sh.phonetic_seg.get(p)).cloned();
-                let key = (t.clone(), ruby.cloned(), seg.clone());
+                let key = (t.clone(), ruby.cloned(), seg.clone(), look_key(look));
                 if let std::collections::hash_map::Entry::Vacant(slot) = idx.entry(key) {
                     slot.insert(shared.len());
                     shared.push(t.clone());
                     shared_ruby.push(ruby.cloned());
                     shared_seg.push(seg);
+                    shared_look.push(look.cloned());
                 }
             }
         }
@@ -1871,7 +1876,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
     // Whether the styles of the original file stay as they are (new ones are added after
     // them): the style numbers of the original are still right then
     let mut styles_kept = true;
-    let (styles_xml, style_idx) = match orig_styles
+    let (mut styles_xml, style_idx) = match orig_styles
         .as_ref()
         .and_then(|xml| crate::xlsx::styles::append_to(xml, &used, &book.named_styles_new))
     {
@@ -1881,6 +1886,33 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             styles_kept = false;
             crate::xlsx::styles::build(&used, &book.named_styles_new, Some(&default_font_of(book)))
         }
+    };
+    // The fonts of the phonetic guides: a font the file had keeps its number, a new one is added
+    // to `<fonts>`
+    let guide_font_ids: std::collections::HashMap<String, u32> = {
+        let orig: Vec<Option<book::GuideFont>> = orig_styles
+            .as_deref()
+            .map(|x| crate::xlsx::styles::guide_fonts(x, &book.theme))
+            .unwrap_or_default();
+        let mut ids = std::collections::HashMap::new();
+        let mut fresh: Vec<book::GuideFont> = Vec::new();
+        for sh in &book.sheets {
+            for l in sh.phonetic_look.values() {
+                let Some(f) = &l.font else { continue };
+                if styles_kept && l.font_id.is_some_and(|i| orig.get(i as usize).and_then(|o| o.as_ref()) == Some(f)) {
+                    continue;
+                }
+                if !fresh.contains(f) {
+                    fresh.push(f.clone());
+                }
+            }
+        }
+        if let Some(first) = crate::xlsx::styles::append_guide_fonts(&mut styles_xml, &fresh) {
+            for (k, f) in fresh.iter().enumerate() {
+                ids.insert(format!("{f:?}"), (first + k) as u32);
+            }
+        }
+        ids
     };
     // 条件付き書式の見た目(dxfs)。全シートの規則から集めて番号を振る
     // The `dxf`s of the original file. A rule whose look is still the one it was read with
@@ -2558,7 +2590,10 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         .iter()
         .zip(&shared_ruby)
         .zip(&shared_seg)
-        .map(|((s, ruby), seg)| match ruby
+        .zip(&shared_look)
+        .map(|(((s, ruby), seg), look)| {
+            let pr = look.as_ref().map(|l| phonetic_pr_xml(l, styles_kept, &guide_font_ids));
+            match ruby
             .as_ref()
             .and_then(|r| seg.as_ref().and_then(|g| kazari.get(&format!("{s}\u{0}{r}\u{0}{g}"))))
             .or_else(|| kazari.get(&match ruby {
@@ -2567,8 +2602,12 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             })) {
             // 飾りのある字。**ふりがなも原文に入っている**ので、そのまま。
             // ただし読みを書き替えてあるときは、原文の区切りが合わない
-            Some(naka) if ruby_unchanged(naka, ruby.as_deref()) => format!("<si>{naka}</si>"),
-            _ => plain_si(s, ruby.as_deref()),
+            Some(naka) if ruby_unchanged(naka, ruby.as_deref()) => match &pr {
+                Some(pr) => format!("<si>{}</si>", with_phonetic_pr(naka, pr)),
+                None => format!("<si>{naka}</si>"),
+            },
+            _ => plain_si(s, ruby.as_deref(), pr.as_deref()),
+            }
         })
         .collect();
     put("xl/sharedStrings.xml", &format!(
@@ -2911,7 +2950,12 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                         if ruby.is_some() && sh.phonetic_show.contains(p) {
                             show_ph = true;
                         }
-                        let i = if ruby.is_none() { idx_plain[t.as_str()] } else { idx[&(t.clone(), ruby, seg)] };
+                        let look = sh.phonetic_look.get(p);
+                        let i = if ruby.is_none() && look.is_none() {
+                            idx_plain[t.as_str()]
+                        } else {
+                            idx[&(t.clone(), ruby, seg, look_key(look))]
+                        };
                         ("s", i.to_string())
                     }
                     Value::Number(n) => ("", n.to_string()),
@@ -4499,18 +4543,67 @@ fn ruby_unchanged(naka: &str, ruby: Option<&str>) -> bool {
     Some(joined.as_str()) == ruby
 }
 
-fn plain_si(s: &str, ruby: Option<&str>) -> String {
-    match ruby {
-        Some(r) => format!(
+fn plain_si(s: &str, ruby: Option<&str>, pr: Option<&str>) -> String {
+    match (ruby, pr) {
+        (Some(r), _) => format!(
             "<si><t xml:space=\"preserve\">{}</t>\
              <rPh sb=\"0\" eb=\"{}\"><t>{}</t></rPh>\
-             <phoneticPr fontId=\"0\"/></si>",
+             {}</si>",
             esc_xstring(s),
             s.chars().count(),
-            esc_xstring(r)
+            esc_xstring(r),
+            pr.unwrap_or("<phoneticPr fontId=\"0\"/>")
         ),
-        None => format!("<si><t xml:space=\"preserve\">{}</t></si>", esc_xstring(s)),
+        (None, Some(pr)) => format!("<si><t xml:space=\"preserve\">{}</t>{pr}</si>", esc_xstring(s)),
+        (None, None) => format!("<si><t xml:space=\"preserve\">{}</t></si>", esc_xstring(s)),
     }
+}
+
+/// What tells two cells' phonetic settings apart in the table of strings
+fn look_key(look: Option<&book::PhoneticLook>) -> Option<String> {
+    look.map(|l| format!("{l:?}"))
+}
+
+/// The `<phoneticPr>` element of a string (ECMA-376 18.4.3). `type` and `alignment` are left out
+/// when they are the defaults of the attributes, as Excel writes them
+fn phonetic_pr_xml(
+    l: &book::PhoneticLook,
+    styles_kept: bool,
+    guide_font_ids: &std::collections::HashMap<String, u32>,
+) -> String {
+    let font_id = match &l.font {
+        Some(f) => guide_font_ids.get(&format!("{f:?}")).copied().or(l.font_id.filter(|_| styles_kept)),
+        None => l.font_id.filter(|_| styles_kept),
+    }
+    .unwrap_or(0);
+    let mut x = format!("<phoneticPr fontId=\"{font_id}\"");
+    if l.kind != book::PhoneticType::FullKatakana {
+        x.push_str(&format!(" type=\"{}\"", l.kind.xml()));
+    }
+    if l.align != book::GuideAlign::Left {
+        x.push_str(&format!(" alignment=\"{}\"", l.align.xml()));
+    }
+    x.push_str("/>");
+    x
+}
+
+/// The body of an original `<si>` with its `<phoneticPr>` replaced by `pr` (added when it had none)
+fn with_phonetic_pr(naka: &str, pr: &str) -> String {
+    let mut body = naka.to_string();
+    if let Some(a) = body.find("<phoneticPr") {
+        let z = match body[a..].find("/>").map(|i| (i, 2)).zip(body[a..].find("</phoneticPr>").map(|i| (i, 13))) {
+            Some(((x, lx), (y, ly))) => if x < y { a + x + lx } else { a + y + ly },
+            None => match (body[a..].find("/>"), body[a..].find("</phoneticPr>")) {
+                (Some(x), _) => a + x + 2,
+                (None, Some(y)) => a + y + 13,
+                (None, None) => return body,
+            },
+        };
+        body.replace_range(a..z, pr);
+    } else {
+        body.push_str(pr);
+    }
+    body
 }
 
 #[cfg(test)]
