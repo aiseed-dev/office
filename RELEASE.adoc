@@ -4,129 +4,69 @@
 
 These changes are in the source and come out in the next version.
 
-* Furigana (Home > Furigana) is made with the Mozc dictionary instead of the `mecab` command, so no external program is run. The dictionary is an optional add-on file (`officework-yomi.bin`, made by `office-yomi-gen`); without it the button says so. Python: `officework.yomi(text)` and `officework.yomi_parts(text)`.
+The main changes are four. Formats can be chosen and made in the app, for documents and for `.sheet.adoc` workbooks. Furigana is made with the Mozc dictionary and from what you type. File > Search a folder works like a web search. Saving a docx or an xlsx keeps much more of what was read.
 
-* The reading dictionary for furigana is now shipped: the apt package `aiseed-office-yomi` (the `aiseed-office` package recommends it), the PyPI project `officework-yomi`, and `officework-yomi-<version>.zip` on Releases for macOS and Windows. File > Advanced settings > Reading dictionary (furigana) installs the zip (or `officework-yomi.bin`) from a file you choose and uses it at once, without a restart; the app does not download it. The message of the furigana buttons says where to install it.
+== Formats and templates
 
-* The reading of a cell (furigana, `rPh` in an .xlsx file) is now kept when you type Japanese: the kana typed before the conversion become the reading of the cell, as in Excel, and PHONETIC and the .xlsx save use it. Typing the text again replaces the reading; a pasted text has none. Home has two new buttons, Show phonetic guide (shows the reading small above the text of the selected cells; a cell with no reading gets one from the dictionary) and Edit phonetic guide (a box for the reading of the active cell). The guide is printed too. The phonetic settings dialog is not done yet. In a document, the Ruby box starts with the dictionary's reading. A single 者 or 物 after a kanji now reads しゃ or ぶつ (確認者 かくにんしゃ).
+* An `.adoc` or `.md` document has only its text. Its look (fonts, sizes, heading styles, paper) comes from a format in the folder's `書式` folder. The format in use is shown at the top of the styles in the right panel, and above the pages when an `.adoc` is shown as text beside its pages. Press it to choose another format of the folder or a shared one. New format copies the current format under a new name. Choosing writes the `:書式:` line of the document, and Ctrl+Z takes it back. In Markdown the line is `書式:` in the front matter, and nothing is written for the standard format.
+* File > Format lists the folder's formats and makes their Web and Print versions, which HTML and PDF use. The download tiles and the Print page show which format file is used.
+* A `.sheet.adoc` workbook has formats too. File > Format (shown only for a `.sheet.adoc`) names the format in use and lists the folder's formats. Choosing one rewrites the workbook's `:書式:` line and puts the format's column widths, row heights, cell formats and page setup on the workbook. One Undo takes it back. New format copies the format in use. File > Info shows the format. Saving a `.sheet.adoc` now keeps its `:書式:` line; before, the line was lost.
+* File > Save as template saves the document into the folder's `テンプレート` folder or the shared one. In the shared one the format is copied with it.
+* The Home page has Templates in its left list, and a Markdown tile among the New tiles. File > Templates in a document and in a workbook shows the same tiles.
+* Markdown uses the folder's standard format, like an `.adoc` without a format name.
+* HTML export writes the document's language in `lang`. Before, it was always `ja`.
 
-* Formats can be chosen and made in the app. An `.adoc` or `.md` document
-  has only its text; its look (fonts, sizes, heading styles, paper) comes
-  from a format in the folder's `書式` folder. The format in use is shown at
-  the top of the styles in the right panel, and above the pages when an
-  `.adoc` is shown as text beside its pages. Press it to choose another
-  format of the folder or a shared one, or New format, which copies the
-  current one under a new name. Choosing writes the `:書式:` line of the
-  document (for Markdown, a `書式:` line in the front matter; none for the
-  standard format), and Ctrl+Z takes it back. File > Format lists the
-  folder's formats and makes their Web and Print versions, which HTML and PDF
-  use. The download tiles and the Print page show which format file is used.
-* A `.sheet.adoc` workbook has formats too. File > Format (shown only for a
-  `.sheet.adoc`) names the format in use and the file its look is read from,
-  and lists the folder's formats. Choosing one rewrites the workbook's
-  `:書式:` line and puts its column widths, row heights, cell formats and page
-  setup on the workbook (one step of Undo); New format copies the one in use.
-  File > Info shows the format. Python: `Book.format`, `formats()` and
-  `copy_format()` in `officework.calc` and `officework.sheet`, and the
-  socket commands `format`, `set_format`, `formats` and `copy_format`. Saving a
-  `.sheet.adoc` now keeps its `:書式:` line.
-* File > Save as template saves the document into the folder's `テンプレート`
-  folder or the shared one (the format is copied with it there). The Home page
-  has Templates in its left list, and a Markdown tile among the New tiles.
-* Markdown uses the folder's standard format, like an `.adoc` without a
-  format name. Before, the manual said it always looked like a new document.
-* HTML export writes the document's language in `lang` (it was always `ja`).
-* An SVG picture now draws the png, jpeg, gif and webp images it embeds. A
-  picture it names by a file path is still not read.
-* In Python, `officework.doc` reads and sets a document's format
-  (`Doc.format`), lists, copies and makes Web and Print versions of formats,
-  saves HTML and PDF with the same format as the app, and splits a docx into
-  an `.adoc` text and a format (`save_adoc`).
-* File > Search a folder is now one large dialog, like a page of web search
-  results: a search box, the count of files and places, and a block for each
-  file with its name (press it to open the file), its path and lines with the
-  found words in bold. It is also in the list at the left of the Home page,
-  right below Open folder, and the Find button of the Home strip is not used
-  there. The default is a fuzzy search: several words (a space between them),
-  "phrases" and -word work, width, case, hiragana and katakana and hyphen
-  differences are ignored, and similar words such as 見積書 and 見積り書 are
-  found after the exact ones. Exact match reads the characters as they are.
-  The replace in all files is under the Replace switch of the dialog and is
-  always exact. The found words have the same yellow background as the search
-  results of Euro-Office. A macro can run the same search with
-  `officework.search(folder, "見積書 -下書き")`.
-* Saving a docx no longer draws a picture twice. A picture that the file keeps
-  in two forms (`mc:AlternateContent`, the drawing and its older copy) is
-  written back as one element, and a picture of an embedded object is not
-  copied beside itself.
-* Saving an xlsx keeps more of what was read. Form controls (check boxes,
-  buttons, scroll bars) and embedded objects stay on their sheet; before, they
-  disappeared and their property parts were left behind. The way a furigana is
-  divided over the characters, and the setting that shows it above the text,
-  stay with each cell. A one-cell dynamic array formula stays one after the
-  save. A sheet hidden so that the Unhide list does not show it stays so. A
-  character that XML cannot hold (such as U+0001) is written as `_x0001_`, so
-  the file is valid. A macro-enabled file saved as `.xlsx` leaves no trace of
-  its VBA project.
-* Opening and saving a workbook with tens of thousands of SUMIFS formulas that
-  read other sheets is much faster (a test file of 13.7 MB went from more than
-  300 seconds to about two minutes).
-* Saving a docx keeps the content controls a file has. The placeholder
-  text, the lock, the link to a document property and the other settings
-  of a control come back as they were read, for a control inside a line
-  of text, a control around whole paragraphs, and a control inside a
-  control. A control the app changed is written from what the app holds.
-* Saving a docx keeps the tab stops a paragraph takes away from its style
-  (`clear`), and the frame a paragraph stands in (`w:framePr`) that is
-  not a drop cap.
-* Saving a docx keeps a content control around table cells or rows, and a
-  control that holds only a picture.
-* Saving a docx keeps the indents given in characters (`leftChars`,
-  `rightChars`, `firstLineChars`, `hangingChars`) while the indent is not
-  changed in the app.
-* Saving a docx keeps the font, size, bold and italic a run sets for complex
-  script text (Arabic, Hebrew), so such a document keeps its line layout.
-* A document with a drawing made of thousands of shapes (a flyer's vector
-  background) opens and lays out in seconds instead of minutes.
-* Saving a docx keeps a run's "do not snap to the grid" setting
-  (`w:snapToGrid`) and the East Asian hint of its font (`w:hint`), which
-  changes how a line with brackets and spaces breaks. A footer or header that
-  the file already had is no longer named by a relationship that is not
-  there.
-* Saving a docx keeps "widow and orphan control" of a paragraph that is only a
-  page break, the paragraph mark's own character settings (including "do not
-  snap to the grid", bold and colour), the theme colour of a run and the theme
-  fill and pattern of a table cell while the colour is not changed in the app,
-  the width a cell states (`w:tcW`) while the table's columns are not changed,
-  and the symbols (`w:sym`) of a run. Before, a symbol was dropped, and a
-  content control that held a symbol only was dropped with it.
-* Saving a docx keeps a content control around paragraphs when one of those
-  paragraphs holds a content control of its own (a table of contents).
-* An `EQ \o\ad` field whose first argument holds a switch such as `\s\up11`
-  (a phonetic guide over a word) is saved as it was written. Before, the
-  backslashes were moved and the field text changed.
-* A line spacing of more than 5 lines (`w:line="1733"` with `w:lineRule="auto"`)
-  is no longer cut to 5 lines; a certificate that LibreOffice lays out on two pages came out on one.
-* Saving a docx no longer changes the numbers of a paragraph's indents. A hanging
-  indent and a right indent that the file states in twips and in characters keep the
-  twips Word wrote. A `<w:ind/>` with no attribute stays as it is, and is not turned
-  into a 0 that puts away the indent of the style. The lines before and after a
-  paragraph (`w:beforeLines`, `w:afterLines`) are kept while the space is not changed
-  in the app.
-* Saving a docx also keeps the vertical text position of a paragraph (`w:textAlignment`),
-  "adjust right indent" (`w:adjustRightInd`), "no automatic hyphenation" and "no line
-  numbers", the theme colour and the pattern of a paragraph's shading, the shading of a
-  run (`w:shd`), the shading of a whole table, the alignment of a row (`w:jc` in
-  `w:trPr`) and a table indent (`w:tblInd`) of 0.
-* A paragraph with a line spacing under half a line (`w:line="24"` is 0.1 line) is
-  saved as the file wrote it and is not raised to half a line.
-* Saving a docx keeps the exceptions a row makes to the table (`w:tblPrEx`, such as the
-  cell margins of that row), which were dropped; a form that LibreOffice lays out on three
-  pages came out on two. A row height whose rule (`w:hRule`) the file left out is saved
-  without one (`atLeast` was added). The table cell margins (`w:tblCellMar`) are written for
-  the sides the file named only, and a table that has no `w:tblInd` is no longer given one.
+== Furigana
 
-* A large workbook calculates much faster. A 13.7 MB workbook with 540,000 formulas that look up other sheets (SUMIFS and COUNTIFS over whole columns, and sums of a range on their own sheet) took about one minute to calculate when opened; it now takes about five seconds. Results are the same.
+* The reading of a cell (the furigana that an .xlsx file keeps) is kept when you type Japanese. The kana you type before the conversion become the reading of the cell, as in Excel. PHONETIC and the .xlsx save use it. Typing the text again replaces the reading, and a pasted text has none.
+* Home has two new buttons, Show phonetic guide and Edit phonetic guide, to the right of Change case. Show phonetic guide shows the reading small above the text of the selected cells, makes the row tall enough to hold it, and prints it. A cell with no reading gets one from the dictionary. Edit phonetic guide opens a box for the reading of the active cell. The phonetic settings dialog is not done yet.
+* Furigana in a document (Home > Furigana) is made with the Mozc dictionary instead of the `mecab` command, so no external program is run. The Ruby box starts with the dictionary's reading.
+* The reading dictionary is an add-on, because it is about 40 MB. Install it with `sudo apt install aiseed-office-yomi` on Debian and Ubuntu (the `aiseed-office` package recommends it), or with `pip install officework-yomi` for Python. On macOS and Windows, download `officework-yomi-<version>.zip` from Releases and install it with File > Advanced settings > Reading dictionary (furigana). It is used at once, without a restart. The app does not download it.
+* In Python, `officework.yomi(text)` gives the reading of a text and `officework.yomi_parts(text)` gives it word by word.
+
+== Search a folder
+
+* File > Search a folder is now one large dialog, like a page of web search results: a search box, the count of files and places, and a block for each file with its name, its path and the lines with the found words in bold. Press the name to open the file. It is also in the list at the left of the Home page, right below Open folder.
+* The default is a fuzzy search. Several words (a space between them), "phrases" and -word work. Differences of width, case, hiragana and katakana, and hyphens are ignored, and similar words such as 見積書 and 見積り書 are found after the exact ones. Exact match reads the characters as they are.
+* Replace in all files is under the Replace switch of the dialog, and it is always exact.
+* The found words have the same yellow background as the search results of Euro-Office.
+* A macro can run the same search with `officework.search(folder, "見積書 -下書き")`.
+
+== Saving a docx
+
+We opened and saved 1,269 docx files and compared them with the originals. These were lost or changed by the save, and are kept now.
+
+* A picture is no longer written twice, and a picture of an embedded object is no longer copied beside itself.
+* Content controls are kept with their settings (the placeholder text, the lock, the link to a document property): a control in a line, around paragraphs, around table cells or rows, around a picture, a control inside a control, and a check box made of a symbol.
+* Fonts: a run keeps all its font names. Latin letters and digits in a run marked for East Asian text show in the Latin font the file names (such as Meiryo UI). Before, they showed in the document's default font. The fonts and sizes for Arabic and Hebrew text are kept too, so such a document keeps its line layout.
+* Indents and spacing keep the numbers the file has: indents given in characters, a hanging indent and a right indent stated both ways, an empty indent setting (which shows the style's indent), and the lines before and after a paragraph.
+* Paragraph settings: widow and orphan control, the vertical text position, adjust right indent, no automatic hyphenation, no line numbers, do not snap to the grid, and the character settings of the paragraph mark.
+* Colours: theme colours of text, and the theme colours and patterns of the shading of text, paragraphs, cells and whole tables, while the colour is not changed in the app.
+* Tables: the width a cell states, the alignment of a row, the exceptions a row makes to the table (such as its cell margins), the height rule of a row, and the table indent. Nothing is added that the file did not have.
+* Fields and symbols: an `EQ` field for a phonetic guide over a word is saved as written, and symbols in the text are kept.
+* A line spacing of more than 5 lines is no longer cut to 5 lines, and one under half a line is no longer raised to half a line.
+* A header or footer the file had is no longer named by a relationship that is not there.
+
+== Saving an xlsx
+
+* Form controls (check boxes, buttons, scroll bars) and embedded objects stay on their sheet. Before, they disappeared.
+* The furigana of each cell keeps how it is divided over the characters, and whether it is shown.
+* A one-cell dynamic array formula stays one after the save.
+* A sheet hidden so that the Unhide list does not show it stays so.
+* A character that XML cannot hold (such as U+0001) is written so that the file stays valid.
+* A macro-enabled file saved as `.xlsx` leaves no trace of its VBA project.
+* A file whose styles part is broken gets its styles built again, instead of copying the broken part.
+
+== Speed
+
+* A 13.7 MB workbook with 540,000 formulas that read other sheets (SUMIFS and COUNTIFS over whole columns) took minutes to open and save. It now takes about 9 seconds. The results are the same.
+* A document with a drawing made of thousands of shapes (the vector background of a flyer) opens in seconds instead of minutes, and typing in it no longer waits.
+
+== Other changes
+
+* An SVG picture draws the png, jpeg, gif and webp images it embeds. A picture it names by a file path is still not read.
+* In Python, `officework.doc` reads and sets a document's format (`Doc.format`), lists, copies and makes Web and Print versions of formats, saves HTML and PDF with the same format as the app, and splits a docx into an `.adoc` text and a format (`save_adoc`). `officework.calc` and `officework.sheet` have `Book.format`, `formats()` and `copy_format()`, and the socket has `format`, `set_format`, `formats` and `copy_format`.
+* Long lines on the File pages wrap instead of running out of the page.
 
 = aiseed office 0.1.0-alpha.16 and officework 0.15.0
 
