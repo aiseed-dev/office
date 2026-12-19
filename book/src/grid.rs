@@ -75,6 +75,11 @@ pub trait Grid {
         None
     }
 
+    /// Like [`Grid::range_ready`], but the values stay shared with the grid: nothing is copied
+    fn range_shared(&self, _a: Pos, _z: Pos) -> Option<std::rc::Rc<Vec<Value>>> {
+        None
+    }
+
     /// The table kept in columns, when this is the sheet of a large table.
     /// `=df(...)` reads such a table straight from its columns.
     fn data(&self) -> Option<&crate::DataTable> {

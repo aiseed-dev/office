@@ -1420,6 +1420,66 @@ mod dan5_tests {
         assert_eq!(v("A3"), Value::Number(21.0));
     }
 
+    /// A criteria range of another sheet that is long enough to be indexed gives the same
+    /// answers as a scan: `0.1 + 0.2` against `0.3`, upper and lower case, empty and text
+    /// cells, and criteria that are not plain equalities (they scan)
+    #[test]
+    fn indexed_criteria_ranges_of_another_sheet_answer_as_a_scan_does() {
+        let mut data = Sheet { name: "元".into(), ..Default::default() };
+        let rows = 700;
+        let mut keys: Vec<Option<f64>> = Vec::new();
+        let mut labels: Vec<String> = Vec::new();
+        for i in 0..rows {
+            let (key_text, key) = match i % 7 {
+                0 => ("0.3".to_string(), Some(0.3)),
+                1 => ("=0.1+0.2".to_string(), Some(0.1 + 0.2)),
+                2 => ("3".to_string(), Some(3.0)),
+                3 => ("2".to_string(), Some(2.0)),
+                4 => ("x".to_string(), None),
+                5 => (String::new(), None),
+                _ => (((i % 5) as f64).to_string(), Some((i % 5) as f64)),
+            };
+            keys.push(key);
+            let label = ["Store", "STORE", "online", "Store2"][i % 4].to_string();
+            data.set(Pos::new(i as u32, 0), Cell::input(&key_text));
+            data.set(Pos::new(i as u32, 1), Cell::input(&label));
+            data.set(Pos::new(i as u32, 2), Cell::input(&((i + 1) as f64 * 1.5).to_string()));
+            labels.push(label);
+        }
+        let mut report = Sheet { name: "表".into(), ..Default::default() };
+        let fs = [
+            "=SUMIFS(元!C:C,元!A:A,0.3)",
+            "=SUMIFS(元!C:C,元!A:A,3,元!B:B,\"store\")",
+            "=COUNTIFS(元!B:B,\"Store\")",
+            "=COUNTIFS(元!B:B,\"st*\")",
+            "=COUNTIFS(元!A:A,\">2\",元!B:B,\"online\")",
+            "=SUMIFS(元!C:C,元!B:B,\"nothing\")",
+            "=AVERAGEIFS(元!C:C,元!A:A,3)",
+        ];
+        for (k, f) in fs.iter().enumerate() {
+            report.set(Pos::new(k as u32, 0), Cell::input(f));
+        }
+        let mut book = crate::Book::new();
+        book.sheets[0] = report;
+        book.sheets.push(data);
+        recalc_all(&mut book);
+        let got = |k: u32| book.sheets[0].value(Pos::new(k, 0));
+        let val = |i: usize| (i + 1) as f64 * 1.5;
+        let near = |a: f64, b: f64| (a - b).abs() <= f64::EPSILON * a.abs().max(b.abs());
+        let sum_where = |f: &dyn Fn(usize) -> bool| (0..rows).filter(|i| f(*i)).map(val).sum::<f64>();
+        let cnt_where = |f: &dyn Fn(usize) -> bool| (0..rows).filter(|i| f(*i)).count() as f64;
+        let is = |i: usize, x: f64| keys[i].is_some_and(|k| near(k, x));
+        assert_eq!(got(0), Value::Number(sum_where(&|i| is(i, 0.3))));
+        assert_eq!(got(1), Value::Number(sum_where(&|i| is(i, 3.0) && labels[i].eq_ignore_ascii_case("store"))));
+        assert_eq!(got(2), Value::Number(cnt_where(&|i| labels[i].eq_ignore_ascii_case("store"))));
+        assert_eq!(got(3), Value::Number(cnt_where(&|i| labels[i].to_lowercase().starts_with("st"))));
+        assert_eq!(got(4), Value::Number(cnt_where(&|i| keys[i].is_some_and(|k| k > 2.0) && labels[i] == "online")));
+        assert_eq!(got(5), Value::Number(0.0));
+        let n3 = cnt_where(&|i| is(i, 3.0));
+        assert_eq!(got(6), Value::Number(sum_where(&|i| is(i, 3.0)) / n3));
+        assert!(n3 > 50.0);
+    }
+
     #[test]
     fn three_argument_sumif_indirecting_to_another_sheet() {
         // 実物の xlsx で出た形。条件範囲と合計範囲が別々に INDIRECT で来る

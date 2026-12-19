@@ -536,7 +536,7 @@ mod tests {
     use super::*;
 
     fn rect(v: &[f64]) -> Arg {
-        Arg::Rect(1, v.iter().map(|x| Value::Number(*x)).collect())
+        Arg::Rect(1, v.iter().map(|x| Value::Number(*x)).collect::<Vec<_>>().into())
     }
     fn one(x: f64) -> Arg {
         Arg::One(Value::Number(x))

@@ -71,7 +71,7 @@ pub fn eval_py_call(sheet: &Sheet, formula: &str) -> Option<(String, Vec<PyArg>)
     let rest = it
         .map(|a| match a {
             Arg::One(v) => PyArg::One(v),
-            Arg::Rect(c, vs) => PyArg::Rect(c, vs),
+            Arg::Rect(c, vs) => PyArg::Rect(c, vs.into_vec()),
             // 参照の和は Python へは渡せない(1つの2次元にならない)
             Arg::Union(..) => PyArg::One(Value::Error("#VALUE!".into())),
         })
@@ -318,6 +318,7 @@ fn recalc_book_inner(book: &mut crate::Book, target: usize, follow: bool) -> boo
             break;
         }
     }
+    super::funcs::clear_range_indexes();
     if follow && book.sheets[target].data.is_some() {
         // Editing the large table: the sheets whose df cells name it
         let name = book.sheets[target].name.clone();
@@ -376,6 +377,9 @@ impl Grid for WithExtent<'_> {
         Grid::data(self.sheet)
     }
     fn range_ready(&self, a: Pos, z: Pos) -> Option<Vec<Value>> {
+        self.range_shared(a, z).map(|r| (*r).clone())
+    }
+    fn range_shared(&self, a: Pos, z: Pos) -> Option<std::rc::Rc<Vec<Value>>> {
         let key = (a.row.min(z.row), a.col.min(z.col), a.row.max(z.row), a.col.max(z.col));
         let ready = self
             .ranges
@@ -391,7 +395,7 @@ impl Grid for WithExtent<'_> {
                 std::rc::Rc::new(vals)
             })
             .clone();
-        Some((*ready).clone())
+        Some(ready)
     }
 }
 
@@ -682,6 +686,9 @@ pub(super) fn recalc_pass_iter(
             next: usize,
         }
         let mut stack: Vec<Frame> = Vec::new();
+        // The sheet's extent is known: a formula that reads a range of its own sheet must not
+        // scan every cell of the sheet to learn it
+        let own = WithExtent { sheet, extent, ranges: Default::default() };
         let f = map.get(&p).expect("checked above");
         stack.push(Frame { at: p, formula: f, deps: deps_within(f, extent), next: 0 });
         loop {
@@ -703,7 +710,7 @@ pub(super) fn recalc_pass_iter(
             let Frame { at: cell, formula: f, .. } = stack.pop().expect("just looked at it");
             let v = match lex(f) {
                 Ok(toks) => {
-                    let mut p2 = P { t: &toks, i: 0, sheet, resolved, at: cell, others, sheet_at: at, skip_hidden: Default::default(), lets: Vec::new(), book_path, date1904 };
+                    let mut p2 = P { t: &toks, i: 0, sheet: &own, resolved, at: cell, others, sheet_at: at, skip_hidden: Default::default(), lets: Vec::new(), book_path, date1904 };
                     match p2.expr() {
                         Ok(v) if p2.i == toks.len() => v,
                         Ok(_) => Value::Error("#ERROR!".into()),

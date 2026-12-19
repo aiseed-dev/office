@@ -623,9 +623,9 @@ impl<'a> P<'a> {
             // as it is: going through rows would copy every value twice more, and a criteria
             // function over tens of thousands of such calls spends its time there
             if let (Some(Tok::Sheet(name, a, z)), Some(Tok::Comma | Tok::RParen)) = (self.t.get(self.i), self.t.get(self.i + 1)) {
-                if let RefAns::Rect(cols, vals) = self.sheet_ans(name, *a, *z) {
+                if let Some((cols, vals)) = self.sheet_shared(name, *a, *z) {
                     self.i += 1;
-                    out.push(Arg::Rect(cols, vals));
+                    out.push(Arg::Rect(cols, Cells::Shared(vals)));
                     match self.next() {
                         Some(Tok::Comma) => continue,
                         Some(Tok::RParen) => break,
@@ -652,7 +652,7 @@ impl<'a> P<'a> {
                 AVal::One(x) => Arg::One(x),
                 AVal::Arr(rows) => {
                     let (w, vals) = flat(rows);
-                    Arg::Rect(w, vals)
+                    Arg::Rect(w, vals.into())
                 }
                 // 参照の和は領域の形を控えて、値は続けて並べる
                 AVal::Union(areas) => {
@@ -700,6 +700,17 @@ impl<'a> P<'a> {
                 _ => return Err("配列定数が閉じていません".into()),
             }
         }
+    }
+
+    /// The range of another sheet as shared values, when that sheet keeps them ready
+    pub(super) fn sheet_shared(&self, name: &str, a: Pos, z: Pos) -> Option<(u32, std::rc::Rc<Vec<Value>>)> {
+        if name == self.sheet.name() {
+            return None;
+        }
+        let other = self.others.iter().find(|s| s.name() == name)?;
+        let (a, z) = clamp_span(other.extent(), a, z);
+        let cols = a.col.abs_diff(z.col) + 1;
+        other.range_shared(a, z).map(|v| (cols, v))
     }
 
     /// 別のシートの範囲を答える。直書きの `Sheet2!A1` と

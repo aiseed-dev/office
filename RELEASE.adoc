@@ -126,6 +126,8 @@ These changes are in the source and come out in the next version.
   without one (`atLeast` was added). The table cell margins (`w:tblCellMar`) are written for
   the sides the file named only, and a table that has no `w:tblInd` is no longer given one.
 
+* A large workbook calculates much faster. A 13.7 MB workbook with 540,000 formulas that look up other sheets (SUMIFS and COUNTIFS over whole columns, and sums of a range on their own sheet) took about one minute to calculate when opened; it now takes about five seconds. Results are the same.
+
 = aiseed office 0.1.0-alpha.16 and officework 0.15.0
 
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]

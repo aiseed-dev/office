@@ -397,6 +397,100 @@ pub(super) fn matches_cond(v: &Value, cond: &Value) -> bool {
     Cond::new(cond).matches(v)
 }
 
+/// Ranges shorter than this are scanned; longer ones get an index for equality criteria
+const RANGE_INDEX_MIN: usize = 256;
+
+/// What is known about one shared range of cells, built on the first equality criterion
+struct RangeIndex {
+    /// Keeps the range alive while it is indexed, so its address stays its identity
+    _keep: std::rc::Rc<Vec<Value>>,
+    /// (number, row) of the cells that read as a number, ordered by number
+    numbers: Option<Vec<(f64, u32)>>,
+    /// Rows of the cells that read as `NaN` (they equal every number under `cmp_num`)
+    nans: Vec<u32>,
+    /// Rows by the lower-cased text a cell shows
+    texts: Option<std::collections::HashMap<String, Vec<u32>>>,
+}
+
+thread_local! {
+    static RANGE_INDEXES: std::cell::RefCell<std::collections::HashMap<usize, RangeIndex>> = Default::default();
+}
+
+/// Drops the indexes of the shared ranges (a recalculation of one sheet is over)
+pub(super) fn clear_range_indexes() {
+    RANGE_INDEXES.with(|m| m.borrow_mut().clear());
+}
+
+fn lower_key(s: &str) -> String {
+    s.chars().flat_map(char::to_lowercase).collect()
+}
+
+/// The rows (ascending) that can match an equality criterion, from the index of `rc`; every row
+/// that matches is among them, but the caller still tests each one. `None` when the criterion is
+/// not a plain equality (operators, wildcards, logical values), so the whole range is scanned.
+fn range_index_rows(rc: &std::rc::Rc<Vec<Value>>, cond: &Cond) -> Option<Vec<usize>> {
+    enum Key {
+        Num(f64),
+        Text(String),
+    }
+    let key = match cond {
+        Cond::Number(n) if n.is_finite() => Key::Num(*n),
+        Cond::Text { op: "=", rest, num: None, flag: None } if !has_wildcard(rest) => Key::Text(lower_key(rest)),
+        _ => return None,
+    };
+    let addr = std::rc::Rc::as_ptr(rc) as usize;
+    RANGE_INDEXES.with(|m| {
+        let mut m = m.borrow_mut();
+        let ix = m.entry(addr).or_insert_with(|| RangeIndex { _keep: rc.clone(), numbers: None, nans: Vec::new(), texts: None });
+        match key {
+            Key::Num(n) => {
+                if ix.numbers.is_none() {
+                    let mut v: Vec<(f64, u32)> = Vec::new();
+                    for (i, c) in rc.iter().enumerate() {
+                        let x = match c {
+                            Value::Number(x) => Some(*x),
+                            Value::Zoned { serial, .. } => Some(*serial),
+                            Value::Text(t) => t.trim().parse::<f64>().ok(),
+                            _ => None,
+                        };
+                        match x {
+                            Some(x) if x.is_nan() => ix.nans.push(i as u32),
+                            Some(x) => v.push((x, i as u32)),
+                            None => {}
+                        }
+                    }
+                    v.sort_by(|a, b| a.0.total_cmp(&b.0));
+                    ix.numbers = Some(v);
+                }
+                let v = ix.numbers.as_ref().expect("built above");
+                // `cmp_num` allows a difference of one `f64::EPSILON` of the larger magnitude
+                let w = 4.0 * f64::EPSILON * n.abs();
+                let (lo, hi) = (n - w, n + w);
+                let a = v.partition_point(|e| e.0 < lo);
+                let b = v.partition_point(|e| e.0 <= hi);
+                let mut rows: Vec<usize> = v[a..b].iter().map(|e| e.1 as usize).chain(ix.nans.iter().map(|r| *r as usize)).collect();
+                rows.sort_unstable();
+                Some(rows)
+            }
+            Key::Text(t) => {
+                if ix.texts.is_none() {
+                    let mut h: std::collections::HashMap<String, Vec<u32>> = Default::default();
+                    for (i, c) in rc.iter().enumerate() {
+                        let k = match c {
+                            Value::Text(t) => lower_key(t),
+                            other => lower_key(&other.display()),
+                        };
+                        h.entry(k).or_default().push(i as u32);
+                    }
+                    ix.texts = Some(h);
+                }
+                let h = ix.texts.as_ref().expect("built above");
+                Some(h.get(&t).map(|r| r.iter().map(|x| *x as usize).collect()).unwrap_or_default())
+            }
+        }
+    })
+}
+
 /// A criterion of SUMIF and COUNTIF read once, so that testing the cells of a range does not
 /// read it again for every cell ([`matches_cond`] is `Cond::new(cond).matches(v)`)
 pub(super) enum Cond {
@@ -1487,12 +1581,45 @@ pub(super) fn ipmt_of(rate: f64, per: f64, nper: f64, pv: f64, fv: f64, typ: f64
 pub(super) enum Arg {
     One(Value),
     /// (列数, 行優先の値)
-    Rect(u32, Vec<Value>),
+    Rect(u32, Cells),
     /// 参照の和 `(A1:B2,C3:D4)`。領域ごとの (列数, 値の数) と、
     /// 全領域の値を続けて並べたもの。集計(SUM 等)は `values()` で
     /// 全領域を数え、INDEX は領域番号で1つを選ぶ。単一の範囲が要る
     /// 関数(VLOOKUP 等)には渡せない(#VALUE!)
     Union(Vec<(u32, usize)>, Vec<Value>),
+}
+
+/// The values of a range argument. A range of another sheet that many formulas read is kept
+/// once and shared, so that passing it to a function does not copy every value.
+#[derive(Debug, Clone)]
+pub(super) enum Cells {
+    Own(Vec<Value>),
+    Shared(std::rc::Rc<Vec<Value>>),
+}
+
+impl std::ops::Deref for Cells {
+    type Target = [Value];
+    fn deref(&self) -> &[Value] {
+        match self {
+            Cells::Own(v) => v,
+            Cells::Shared(v) => v,
+        }
+    }
+}
+
+impl From<Vec<Value>> for Cells {
+    fn from(v: Vec<Value>) -> Cells {
+        Cells::Own(v)
+    }
+}
+
+impl Cells {
+    pub(super) fn into_vec(self) -> Vec<Value> {
+        match self {
+            Cells::Own(v) => v,
+            Cells::Shared(v) => (*v).clone(),
+        }
+    }
 }
 
 impl Arg {
@@ -1818,10 +1945,19 @@ pub(super) fn call(name: &str, args: Vec<Arg>, date1904: bool) -> Result<Value, 
             let hit = |i: usize| {
                 pairs.chunks(2).zip(&conds).all(|(c, cond)| cond.matches(&c[0].values()[i]))
             };
-            let picked: Vec<f64> = (0..n)
-                .filter(|i| hit(*i))
-                .map(|i| vals.map(|v| v.values()[i].as_number()).unwrap_or(0.0))
-                .collect();
+            // A criteria range shared by many calls (a range of another sheet) is indexed once; the
+            // rows it picks out are then checked against every criterion as before, in row order
+            let candidates = (n >= RANGE_INDEX_MIN).then(|| {
+                pairs.chunks(2).zip(&conds).find_map(|(c, cond)| match &c[0] {
+                    Arg::Rect(_, Cells::Shared(rc)) => range_index_rows(rc, cond),
+                    _ => None,
+                })
+            });
+            let value_at = |i: usize| vals.map(|v| v.values()[i].as_number()).unwrap_or(0.0);
+            let picked: Vec<f64> = match candidates.flatten() {
+                Some(rows) => rows.into_iter().filter(|i| hit(*i)).map(value_at).collect(),
+                None => (0..n).filter(|i| hit(*i)).map(value_at).collect(),
+            };
             return Ok(match name {
                 "COUNTIFS" => Value::Number(picked.len() as f64),
                 "SUMIFS" => Value::Number(picked.iter().sum()),

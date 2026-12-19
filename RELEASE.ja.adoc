@@ -109,6 +109,8 @@ English: link:RELEASE.adoc[RELEASE.adoc]
   足していました)。表の余白(`w:tblCellMar`)は、ファイルが書いた辺だけを書きます。
   `w:tblInd` を書いていない表に、保存で `w:tblInd` を足すことがなくなりました。
 
+* 大きなブックの計算が速くなりました。ほかのシートを引く式(列全体を対象にした SUMIFS や COUNTIFS)と、同じシートの範囲の合計を 54 万個持つ 13.7 MB のブックは、開くときの計算に約 1 分かかっていましたが、約 5 秒になりました。計算結果は変わりません。
+
 = aiseed office 0.1.0-alpha.16 と officework 0.15.0
 
 English: link:RELEASE.adoc[RELEASE.adoc]
