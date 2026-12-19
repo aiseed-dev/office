@@ -6514,3 +6514,53 @@ mod cnf_cant_split_w14_tests {
         assert_eq!(out.matches("<w14:textOutline").count(), 1, "{out}");
     }
 }
+
+#[cfg(test)]
+mod toggle_mark_ruby_tests {
+    const NS: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml""#;
+    fn parse(body: &str) -> typeset::Document {
+        crate::parse_document_xml(&format!(r#"<w:document {NS}><w:body>{body}</w:body></w:document>"#)).0
+    }
+
+    /// Every spelling of ST_OnOff (ECMA-376 22.9.2.7: true, false, on, off, 0, 1) reads as it says,
+    /// and an explicit off is written back as off
+    #[test]
+    fn on_off_spellings_of_toggle_properties() {
+        for (v, on) in [("true", true), ("on", true), ("1", true), ("false", false), ("off", false), ("0", false)] {
+            let d = parse(&format!(r#"<w:p><w:r><w:rPr><w:b w:val="{v}"/><w:bCs w:val="{v}"/><w:i w:val="{v}"/><w:iCs w:val="{v}"/><w:strike w:val="{v}"/><w:caps w:val="{v}"/></w:rPr><w:t>x</w:t></w:r></w:p>"#));
+            let typeset::Block::Para(p) = &d.blocks[0] else { panic!() };
+            let f = &p.runs[0].fmt;
+            assert_eq!((f.bold, f.italic, f.strike, f.caps), (on, on, on, on), "w:val={v}");
+            let cs = f.cs.as_deref().unwrap();
+            assert_eq!((cs.bold, cs.italic), (Some(on), Some(on)), "w:val={v}");
+            let out = crate::write_document_xml(&d);
+            if on {
+                assert!(out.contains("<w:b/><w:bCs/><w:i/><w:iCs/><w:strike/>"), "w:val={v}: {out}");
+            } else {
+                assert!(out.contains(r#"<w:b w:val="0"/><w:bCs w:val="0"/><w:i w:val="0"/><w:iCs w:val="0"/><w:strike w:val="0"/>"#), "w:val={v}: {out}");
+                assert!(out.contains(r#"<w:caps w:val="false"/>"#) || out.contains(r#"<w:caps w:val="0"/>"#) || out.contains(&format!(r#"<w:caps w:val="{v}"/>"#)), "w:val={v}: {out}");
+            }
+        }
+    }
+
+    /// The paragraph mark's run properties are kept whole, with the `w14:` effects and the flags
+    #[test]
+    fn paragraph_mark_run_properties_are_kept() {
+        let d = parse(r#"<w:p><w:pPr><w:rPr><w:webHidden/><w:vanish/><w:rtl/><w:cs/><w:rFonts w:ascii="A" w:hAnsi="A" w:hint="eastAsia"/><w14:ligatures w14:val="standardContextual"/><w14:textOutline w14:w="9525"><w14:solidFill><w14:srgbClr w14:val="FF0000"/></w14:solidFill></w14:textOutline><w14:textFill><w14:noFill/></w14:textFill></w:rPr></w:pPr></w:p>"#);
+        let out = crate::write_document_xml(&d);
+        for x in ["<w:webHidden/>", "<w:vanish/>", "<w:rtl/>", "<w:cs/>", r#"w:hint="eastAsia""#, r#"<w14:ligatures w14:val="standardContextual"/>"#,
+            r#"<w14:textOutline w14:w="9525"><w14:solidFill><w14:srgbClr w14:val="FF0000"/></w14:solidFill></w14:textOutline>"#,
+            "<w14:textFill><w14:noFill/></w14:textFill>"] {
+            assert!(out.contains(x), "{x} is lost: {out}");
+        }
+        assert_eq!(out.matches("<w14:srgbClr").count(), 1, "{out}");
+    }
+
+    /// The face and the hint of the base run of a ruby are kept
+    #[test]
+    fn ruby_base_run_keeps_its_fonts_and_hint() {
+        let d = parse(r#"<w:p><w:r><w:ruby><w:rubyPr><w:rubyAlign w:val="center"/></w:rubyPr><w:rt><w:r><w:t>びゆう</w:t></w:r></w:rt><w:rubyBase><w:r><w:rPr><w:rFonts w:ascii="ＭＳ 明朝" w:hAnsi="ＭＳ 明朝" w:hint="eastAsia"/></w:rPr><w:t>謬</w:t></w:r></w:rubyBase></w:ruby></w:r></w:p>"#);
+        let out = crate::write_document_xml(&d);
+        assert!(out.contains(r#"<w:rubyBase><w:r><w:rPr><w:rFonts w:ascii="ＭＳ 明朝" w:hAnsi="ＭＳ 明朝" w:hint="eastAsia"/></w:rPr>"#), "{out}");
+    }
+}

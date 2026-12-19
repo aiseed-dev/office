@@ -1772,7 +1772,11 @@ fn kept_shd(e: &BytesStart, at: Option<String>) -> Option<Box<typeset::KeptAttrs
 /// tracked changes of the mark (`w:ins`, `w:del`, `w:moveFrom`, `w:moveTo`: they have their own place,
 /// 17.13.5.16) and what is not in the `w:` namespace
 fn keep_mark_rpr(e: &BytesStart, name: &[u8], rev: &mut typeset::ParaRev) {
-    if matches!(name, b"ins" | b"del" | b"moveFrom" | b"moveTo" | b"rPrChange" | b"rPr") || !e.name().as_ref().starts_with(b"w:") {
+    // `w14:` effects are kept by name (a start tag with children is kept whole, where it is read)
+    let binding = e.name();
+    let q = String::from_utf8_lossy(binding.as_ref());
+    let w14_flat = q.starts_with("w14:") && !w14_text_effect(&q);
+    if matches!(name, b"ins" | b"del" | b"moveFrom" | b"moveTo" | b"rPrChange" | b"rPr") || !(q.starts_with("w:") || w14_flat) {
         return;
     }
     rev.mark_rpr.get_or_insert_with(Default::default).xml.push_str(&element_as_written(e));
@@ -4088,7 +4092,7 @@ pub(super) fn parse_document_rels_num(
             }
             Ok(Event::Start(e)) => {
                 let n = local(e.name().as_ref()).to_vec();
-                if in_rpr && !in_ppr && w14_open.is_none() {
+                if in_rpr && !in_mark_chg && w14_open.is_none() {
                     let q = String::from_utf8_lossy(e.name().as_ref()).to_string();
                     if w14_text_effect(&q) {
                         w14_open = Some((start_pos, q));
@@ -4104,7 +4108,7 @@ pub(super) fn parse_document_rels_num(
                 if in_ppr && matches!(n.as_slice(), b"rPrChange" | b"pPrChange") {
                     in_mark_chg = true;
                 }
-                if in_ppr && in_rpr && !in_mark_chg {
+                if in_ppr && in_rpr && !in_mark_chg && w14_open.is_none() {
                     keep_mark_rpr(&e, &n, &mut para_rev);
                 }
                 match n.as_slice() {
@@ -5202,10 +5206,25 @@ pub(super) fn parse_document_rels_num(
                                     f2.ruby_kept = (!rt.is_empty() && !pr.is_empty())
                                         .then(|| Box::new(typeset::RubyKept { text: rt.clone(), pr, rt_rpr }));
                                     f2.ruby = (!rt.is_empty()).then_some(rt);
+                                    // The face of the base run itself (`w:rFonts` in `w:rubyBase`), with its hint
+                                    let mut run_font = font.clone();
+                                    if let Some(i) = base_raw.find("<w:rFonts") {
+                                        let tag = base_raw[i..].split_once('>').map_or("", |(h, _)| h);
+                                        let one = format!("{}/>", tag.trim_end_matches('/'));
+                                        let mut rd = quick_xml::Reader::from_str(&one);
+                                        if let Ok(Event::Empty(fe)) = rd.read_event() {
+                                            let ea = attr(&fe, "eastAsia").filter(|s| !s.is_empty());
+                                            let latin = attr(&fe, "ascii").or_else(|| attr(&fe, "hAnsi")).filter(|s| !s.is_empty());
+                                            let hint = attr(&fe, "hint").as_deref() == Some("eastAsia");
+                                            f2.hint_ea = hint;
+                                            f2.fonts_kept = kept_attrs(&fe, RFONTS_ATTRS, None);
+                                            run_font = erabu_font(&base, &ea, &latin, hint).or(run_font);
+                                        }
+                                    }
                                     p.push(Run {
                                         text: base,
                                         size_pt: pt,
-                                        font: font.clone(),
+                                        font: run_font,
                                         fmt: f2,
                                     });
                                 }
@@ -5245,7 +5264,7 @@ pub(super) fn parse_document_rels_num(
                 if in_ppr && !in_rpr && !in_mark_chg && n.as_slice() == b"cnfStyle" {
                     cnf_style = Some(element_as_written(&e));
                 }
-                if in_ppr && in_rpr && !in_mark_chg {
+                if in_ppr && in_rpr && !in_mark_chg && w14_open.is_none() {
                     keep_mark_rpr(&e, &n, &mut para_rev);
                 }
                 match n.as_slice() {
@@ -6025,7 +6044,12 @@ pub(super) fn parse_document_rels_num(
                 let n = local(e.name().as_ref()).to_vec();
                 if w14_open.as_ref().is_some_and(|(_, q)| q.as_bytes() == e.name().as_ref()) {
                     if let Some((from, q)) = w14_open.take() {
-                        keep_rpr_raw_text(&mut fmt, q, xml[from..last_pos].to_string());
+                        if in_ppr {
+                            // The paragraph mark's own run properties, written as read
+                            para_rev.mark_rpr.get_or_insert_with(Default::default).xml.push_str(&xml[from..last_pos]);
+                        } else {
+                            keep_rpr_raw_text(&mut fmt, q, xml[from..last_pos].to_string());
+                        }
                     }
                 }
                 if matches!(n.as_slice(), b"rPrChange" | b"pPrChange") {
