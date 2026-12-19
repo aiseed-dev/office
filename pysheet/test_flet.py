@@ -57,12 +57,13 @@ except ImportError:
     print("OK")
     sys.exit(0)
 
-from officework.flet import Doc, Sheet, _grid  # noqa: E402
+# The controls of the aiseed office window; `Doc` and `Sheet` of officework.flet hold them
+from officework.flet import _EmbeddedDoc as Doc, _EmbeddedSheet as Sheet, _grid  # noqa: E402
 
 # ── the controls' declarations ────────────────────────────────────────────
 s = Sheet(src="orders.xlsx", sheet="受注", watch="A2:F500", expand=True)
 d = Doc(src="memo.adoc")
-check(Sheet.__name__ == "Sheet" and Doc.__name__ == "Doc", "names")
+check(Sheet.__name__ == "_EmbeddedSheet" and Doc.__name__ == "_EmbeddedDoc", "names")
 check(s.show_headers and s.show_grid and not s.read_only and s.zoom == 1.0, "Sheet defaults")
 check(d.pages and not d.read_only, "Doc defaults")
 check(s.history is True and d.history is True, "history is kept by default")

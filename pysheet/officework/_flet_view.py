@@ -1,6 +1,12 @@
 """The three controls: Doc, Sheet and Form.
 
-Each is a Flet Column that holds one Stack per page. The engine (officework)
+Each control works in two windows, and decides which one when it is placed
+(`build()`): in Flet's own window (`ft.run`) it draws the pages as they print;
+in the aiseed office window (`officework.flet.run`) it holds the embedded
+spreadsheet or document of that window (`officework.flet._EmbeddedSheet` and
+`_EmbeddedDoc`). `officework.flet.in_window()` tells which window it is.
+
+In Flet's own window, each is a Flet Column that holds one Stack per page. The engine (officework)
 lays the pages out and gives them as a draw list; `_draw.layers` turns a page
 of the list into canvas shapes.
 
@@ -30,14 +36,15 @@ import datetime
 import inspect
 import os
 import pathlib
+import tempfile
 import weakref
 
 import flet as ft
 import flet.canvas as cv
 
-from ._dates import read_date
-from ._draw import field_at, layers
-from ._fonts import register
+from ._flet_dates import read_date
+from ._flet_draw import field_at, layers
+from ._flet_fonts import register
 
 
 # Seconds to wait for the client to load newly registered fonts: the
@@ -76,6 +83,55 @@ def _day(v):
         local = v.astimezone()
         v = local if (local.hour, local.minute) == (0, 0) else v + datetime.timedelta(hours=12)
     return f"{v.year:04d}-{v.month:02d}-{v.day:02d}"
+
+
+def _in_window():
+    """True in the aiseed office window (the program was started with
+    `officework.flet.run`). Imported late: `officework.flet` imports this module."""
+    from . import flet
+    return flet.in_window()
+
+
+class _Saved(str):
+    """The path `save` returns. It can be awaited as well, so that the same call
+    works in Flet's own window (`doc.save(path)`) and in the aiseed office window
+    (`await doc.save(path)`)."""
+
+    def __await__(self):
+        async def done():
+            return str(self)
+        return done().__await__()
+
+
+def _forward(name):
+    """A method that works in the aiseed office window only: the call goes to the
+    embedded control"""
+    async def method(self, *args, **kw):
+        return await getattr(self._window_only(name), name)(*args, **kw)
+    method.__name__ = name
+    method.__qualname__ = name
+    method.__doc__ = (
+        f"`{name}`, as the manual describes it. It works in the aiseed office "
+        "window only; in Flet's own window it raises RuntimeError."
+    )
+    return method
+
+
+def _event_of(outer, handler):
+    """The handler with `e.control` set to the control the program made (not the
+    embedded one inside it)"""
+    if handler is None:
+        return None
+    if inspect.iscoroutinefunction(handler):
+        async def run_async(e):
+            e.control = outer
+            return await handler(e)
+        return run_async
+
+    def run(e):
+        e.control = outer
+        return handler(e)
+    return run
 
 
 class _Watch:
@@ -169,7 +225,12 @@ class _Pages(ft.Column):
     scrolling control, every page is drawn.
     """
 
-    def __init__(self, src, zoom=1.0, spacing=16, _open_now=True, **kwargs):
+    # The arguments that only the aiseed office window uses, with their defaults.
+    # In Flet's own window they are accepted and ignored.
+    _WINDOW_ARGS = {}
+
+    def __init__(self, src=None, zoom=1.0, spacing=16, _open_now=True, **kwargs):
+        self._ext = {k: kwargs.pop(k, d) for k, d in self._WINDOW_ARGS.items()}
         self._user_on_scroll = kwargs.pop("on_scroll", None)
         super().__init__(spacing=spacing, on_scroll=self._scrolled, **kwargs)
         self.src = src
@@ -182,10 +243,54 @@ class _Pages(ft.Column):
         self._view = None   # (top, bottom) of the visible part; None before the first scroll event
         self._done = set()  # pages whose drawing is in the client for the current draw list
         self._watch = None  # the _Watch of the outer scroller this control listens to
+        self._inner = None  # the embedded control of the aiseed office window, set by build()
         # A file that cannot be read fails here, where the program can
-        # catch it, and not later when the control goes on the page
-        if _open_now:
+        # catch it, and not later when the control goes on the page. Not
+        # needed in the aiseed office window, which opens the file itself.
+        if _open_now and not _in_window():
             self._engine()
+
+    # --- the two windows ---
+
+    def build(self):
+        """Decides the window: in the aiseed office window the control holds the
+        embedded control and draws nothing itself."""
+        super().build()
+        if _in_window():
+            self._inner = self._embedded()
+            self.controls = [self._inner]
+
+    def _embedded(self):
+        raise NotImplementedError
+
+    def _window_only(self, name):
+        if self._inner is None:
+            raise RuntimeError(
+                f"{name}() works in the aiseed office window only (a program started with "
+                "officework.flet.run); this control is drawn in Flet's own window"
+            )
+        return self._inner
+
+    def _layout(self):
+        """The size the embedded control takes: the room of this control"""
+        return {"expand": True if self.expand else None, "width": self.width, "height": self.height}
+
+    def _embedded_src(self):
+        """`src` as the path the window opens: a path as it is (made absolute), an
+        opened engine object (or the filled form) saved to a file in a new folder"""
+        src = self.src
+        if src is None or src == "":
+            return None
+        if _is_path(src):
+            return os.path.abspath(os.path.expanduser(os.fspath(src)))
+        return self._saved_copy(src)
+
+    def _saved_copy(self, obj):
+        from officework import doc
+        ext = ".docx" if isinstance(obj, doc.Doc) else ".xlsx"
+        path = os.path.join(tempfile.mkdtemp(prefix="ow-flet-"), "content" + ext)
+        obj.save(path)
+        return path
 
     # --- engine side (filled in by the subclasses) ---
 
@@ -214,9 +319,20 @@ class _Pages(ft.Column):
     def page_count(self):
         return len(self._draw_list()["pages"])
 
-    def save(self, path):
-        """Saves with the engine; the extension decides the format."""
+    def save(self, path=None):
+        """Saves; the extension decides the format. Returns the path, which can be
+        awaited as well.
+
+        In Flet's own window the engine object is saved and `path` is needed. In
+        the aiseed office window the call goes to the window, and returns an
+        awaitable: `await control.save()` saves to the file that was opened.
+        """
+        if self._inner is not None:
+            return self._inner.save(path)
+        if path is None:
+            raise TypeError("save() needs a path in Flet's own window")
         self._engine().save(str(path))
+        return _Saved(os.fspath(path))
 
     def reload(self):
         """Gets the draw list again and draws the pages again.
@@ -430,7 +546,7 @@ class _Pages(ft.Column):
     def _refresh(self):
         """Draws again when the control is on a page; otherwise did_mount does it."""
         page = self._mounted_page()
-        if page is None:
+        if page is None or self._inner is not None:
             return
         dl = self._draw_list()
         before = page.fonts
@@ -503,29 +619,97 @@ class _Pages(ft.Column):
 
 
 class Doc(_Pages):
-    """The pages of a document (docx).
+    """A document (docx, odt, adoc): the same control in both windows.
 
-    `src` is a path or an opened `officework.doc.Doc`.
+    In Flet's own window (`ft.run`) it draws the pages as they print. `src` is a
+    path or an opened `officework.doc.Doc`; `zoom`, `spacing` and the Column's
+    own arguments (`scroll` and so on) apply.
+
+    In the aiseed office window (`officework.flet.run`) it is the document of
+    that window, which can be edited: `read_only`, `pages`, `history`, `ribbon`,
+    `on_change`, `on_warning` and the block, field and `get_adoc` methods apply.
+
+    An argument that works in one window only is ignored in the other.
     """
+
+    _WINDOW_ARGS = {"read_only": False, "pages": True, "history": True, "ribbon": False,
+                    "on_change": None, "on_warning": None}
 
     def _open(self):
         from officework import doc
+        if self.src is None or self.src == "":
+            return doc.Doc()
         if _is_path(self.src):
             return doc.Doc.open(os.fspath(self.src))
         return self.src
 
+    def _embedded(self):
+        from . import flet
+        e = self._ext
+        return flet._EmbeddedDoc(
+            src=self._embedded_src(), read_only=e["read_only"], pages=e["pages"],
+            history=e["history"], ribbon=e["ribbon"],
+            on_change=_event_of(self, e["on_change"]),
+            on_warning=_event_of(self, e["on_warning"]), **self._layout())
+
+    block_count = _forward("block_count")
+    outline = _forward("outline")
+    blocks = _forward("blocks")
+    find_blocks = _forward("find_blocks")
+    replace_blocks = _forward("replace_blocks")
+    insert_blocks = _forward("insert_blocks")
+    delete_blocks = _forward("delete_blocks")
+    fields = _forward("fields")
+    fill = _forward("fill")
+    get_adoc = _forward("get_adoc")
+    set_adoc = _forward("set_adoc")
+    get_warnings = _forward("get_warnings")
+
 
 class Sheet(_Pages):
-    """The printed pages of a workbook (xlsx, ods).
+    """A workbook (xlsx, ods, csv): the same control in both windows.
 
-    `src` is a path or an opened `officework.sheet.Book`.
+    In Flet's own window (`ft.run`) it draws the printed pages. `src` is a path
+    or an opened `officework.sheet.Book`; `zoom`, `spacing` and the Column's own
+    arguments apply.
+
+    In the aiseed office window (`officework.flet.run`) it is the grid of that
+    window, which can be edited: `sheet`, `read_only`, `watch`, `show_headers`,
+    `show_grid`, `history`, `ribbon`, `on_change`, `on_select`, `on_warning` and the
+    `get`, `set`, `read_df`, `write_df`, `read_array` and `write_array` methods apply.
+
+    An argument that works in one window only is ignored in the other.
     """
+
+    _WINDOW_ARGS = {"sheet": None, "read_only": False, "watch": None, "show_headers": True,
+                    "show_grid": True, "history": True, "ribbon": False,
+                    "on_change": None, "on_select": None, "on_warning": None}
 
     def _open(self):
         from officework import sheet
+        if self.src is None or self.src == "":
+            return sheet.Book()
         if _is_path(self.src):
             return sheet.Book.open(os.fspath(self.src))
         return self.src
+
+    def _embedded(self):
+        from . import flet
+        e = self._ext
+        return flet._EmbeddedSheet(
+            src=self._embedded_src(), sheet=e["sheet"], read_only=e["read_only"],
+            watch=e["watch"], show_headers=e["show_headers"], show_grid=e["show_grid"],
+            zoom=self.zoom, history=e["history"], ribbon=e["ribbon"],
+            on_change=_event_of(self, e["on_change"]),
+            on_select=_event_of(self, e["on_select"]),
+            on_warning=_event_of(self, e["on_warning"]), **self._layout())
+
+    get = _forward("get")
+    set = _forward("set")
+    read_df = _forward("read_df")
+    write_df = _forward("write_df")
+    read_array = _forward("read_array")
+    write_array = _forward("write_array")
 
 
 class Form(_Pages):
@@ -560,6 +744,11 @@ class Form(_Pages):
     `2026年9月5日`, `令和8年9月5日` or `R8.9.5` and writes it as `2026-09-05`.
     A text that is not a date is not written: the box stays open and shows
     the example.
+
+    The fields can be written in Flet's own window. In the aiseed office window
+    the control shows the filled form as a document (docx) or a sheet (xlsx) that
+    is not edited: a value written there does not go into the data, and
+    `on_change`, `show_fields` and `spacing` have no effect.
     """
 
     def __init__(self, form, data, on_change=None, show_fields=True, zoom=1.0, spacing=16, **kwargs):
@@ -578,7 +767,16 @@ class Form(_Pages):
         self._dialog = None  # the calendar that is open, if any
         self._choosing = False  # a file dialog is open
         self._file_picker = None
-        self._engine()
+        if not _in_window():
+            self._engine()
+
+    def _embedded(self):
+        from . import flet
+        from officework import doc
+        filled = self._engine()
+        path = self._saved_copy(filled)
+        cls = flet._EmbeddedDoc if isinstance(filled, doc.Doc) else flet._EmbeddedSheet
+        return cls(src=path, read_only=True, **self._layout())
 
     # --- engine side ---
 

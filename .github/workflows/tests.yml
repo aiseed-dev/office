@@ -144,12 +144,12 @@ jobs:
           OFFICE_FONT_DIR: ${{ runner.temp }}/jpfonts
         run: bash tools/ci-test.sh --no-fail-fast -p sheet -p typeset -p ooxml -p lang -p paper -p sidecar -p pyrun -p ops
 
-  # flet-office(Flet の部品。Python だけのパッケージ)の、窓を開かない試験。
+  # Flet の部品(Doc・Sheet・Form)の、窓を開かない試験。
   #
-  # エンジンは PyPI の officework を使います(ここでは組みません)。描画一覧に
-  # 字ごとの位置(xs)が入るのは 0.12.0 からなので、それより古い版が入った
-  # ときは、その試験だけ自分で飛ばします。窓に描く所は、ここでは見ません
-  # (docs/design/flet-office.ja.adoc の「確かめ方」)。
+  # 描画のコードは officework(pysheet/officework/_flet_*.py)にあります
+  # (2026-12-19)。flet-office はそれを出すだけのパッケージです。エンジンは
+  # このリポジトリから組みます(PyPI の officework には、まだ入っていません)。
+  # 窓に描く所は、ここでは見ません(docs/design/flet-office.ja.adoc の「確かめ方」)。
   flet-office:
     name: flet-office (${{ matrix.os }})
     strategy:
@@ -159,17 +159,18 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: 試験
         shell: bash
         env:
-          PYTHONPATH: flet-office/src
           PYTHONUTF8: "1"
         run: |
-          pip install --quiet "flet>=1.0,<2" officework
-          python flet-office/tests/test_draw.py
+          pip install --quiet "flet>=1.0,<2" ./pysheet
+          cd pysheet && python -P test_flet_draw.py && python -P test_flet_windows.py
 
   # アプリと、アプリについて書いた文書が食い違っていないか。
   #

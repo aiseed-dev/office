@@ -1,7 +1,7 @@
-"""The spreadsheet and the document as controls of a Flet program.
+"""The spreadsheet, the document and the form as controls of a Flet program.
 
     import flet as ft
-    from officework.flet import Sheet, Doc, run
+    from officework.flet import Sheet, Doc, Form, run
 
     def main(page: ft.Page):
         sh = Sheet(src="orders.xlsx", sheet="Orders", expand=True,
@@ -11,12 +11,18 @@
     async def changed(e):
         df = await e.control.read_df("A1:F500")
 
-    run(main)       # instead of ft.run(main): the window is officework
+    run(main)       # the window of aiseed office
+    ft.run(main)    # Flet's own window: the same program
 
-The window that draws them is officework (the client side of Flet's
-protocol); the Flet client from the Flutter project does not know these
-controls and shows "OfficeworkSheet (not supported)". The wire names
-(`_c`) are `OfficeworkSheet` and `OfficeworkDoc`.
+The three controls are the same ones that `flet_office` gives. A control decides
+which window it is in when it is placed (`in_window()`): in the aiseed office
+window (`run`) it is the editable grid or document of that window; in Flet's own
+window (`ft.run`) it draws the pages as they print, and a form's fields can be
+written. They are made in `_flet_view.py`; the controls of the aiseed office
+window are `_EmbeddedSheet` and `_EmbeddedDoc` below, whose wire names (`_c`)
+are `OfficeworkSheet` and `OfficeworkDoc`. The Flet client from the Flutter
+project does not know those two and shows "OfficeworkSheet (not supported)",
+so they are never sent to it.
 
 Importing this module imports `flet`; the rest of officework does not.
 The rules are in docs/design/flet-client.ja.adoc, "表計算と文書の部品".
@@ -44,7 +50,19 @@ import flet as ft
 
 from . import _sheet as _engine
 
-__all__ = ["Sheet", "Doc", "run"]
+__all__ = ["Sheet", "Doc", "Form", "run", "in_window"]
+
+# True while `run` is running the program: the window is aiseed office. Set before
+# Flet's server starts, so it holds when `main` is called and the controls are built.
+# It is the one way a control learns the window: the Flet client does not say what it
+# is, and `ft.run` never sets it.
+_IN_WINDOW = False
+
+
+def in_window() -> bool:
+    """True when the program runs in the aiseed office window (it was started with
+    `officework.flet.run`); False in Flet's own window."""
+    return _IN_WINDOW
 
 # How long a DataFrame call waits for the window to open the data channel
 # (it opens when the control is shown)
@@ -158,7 +176,7 @@ class _ArrowChannel:
 
 
 @ft.control("OfficeworkSheet")
-class Sheet(ft.LayoutControl):
+class _EmbeddedSheet(ft.LayoutControl):
     """A spreadsheet: the grid of officework's calc, drawn in the window.
 
     Editing, moving, selecting and calculating happen in the window; Python
@@ -197,15 +215,15 @@ class Sheet(ft.LayoutControl):
     the control's own room. There is no title row and no File tab: opening, saving
     and printing stay with your program. False: the grid only."""
 
-    on_change: Optional[ft.ControlEventHandler["Sheet"]] = None
+    on_change: Optional[ft.ControlEventHandler["_EmbeddedSheet"]] = None
     """A value in `watch` was confirmed. `e.data` is the changed range as text
     ("C5", or "B2:D9" after a paste). One event per confirmed edit."""
 
-    on_select: Optional[ft.ControlEventHandler["Sheet"]] = None
+    on_select: Optional[ft.ControlEventHandler["_EmbeddedSheet"]] = None
     """The selection changed. `e.data` is the selected range as text. Sent only
     when a handler is set."""
 
-    on_warning: Optional[ft.ControlEventHandler["Sheet"]] = None
+    on_warning: Optional[ft.ControlEventHandler["_EmbeddedSheet"]] = None
     """A save kept only part of the workbook because of its format. `e.data` is a
     list of str with one sentence, in the interface language. Sent after `save()`
     wrote a csv of a workbook with more than one sheet: only the current sheet
@@ -316,7 +334,7 @@ class Sheet(ft.LayoutControl):
 
 
 @ft.control("OfficeworkDoc")
-class Doc(ft.LayoutControl):
+class _EmbeddedDoc(ft.LayoutControl):
     """A document: the pages of officework's writer, drawn in the window."""
 
     src: Optional[str] = None
@@ -338,10 +356,10 @@ class Doc(ft.LayoutControl):
     the control's own room. There is no title row and no File tab: opening, saving
     and printing stay with your program. False: the pages only."""
 
-    on_change: Optional[ft.ControlEventHandler["Doc"]] = None
+    on_change: Optional[ft.ControlEventHandler["_EmbeddedDoc"]] = None
     """About a second after typing stopped. No data."""
 
-    on_warning: Optional[ft.ControlEventHandler["Doc"]] = None
+    on_warning: Optional[ft.ControlEventHandler["_EmbeddedDoc"]] = None
     """A save lost everything but the text. `e.data` is a list of str with one
     sentence, in the interface language. Sent after `save()` or Ctrl+S wrote a
     plain-text format (txt, md, py, toml, json, csv) and the file that was opened
@@ -439,6 +457,10 @@ class Doc(ft.LayoutControl):
             "save", {"path": _absolute(path) if path else None}
         )
 
+
+# The controls a program uses: the same three in both windows. They hold the
+# embedded classes above when the program runs in the aiseed office window.
+from ._flet_view import Doc, Form, Sheet  # noqa: E402
 
 # ── the entry point: officework as the window of the program ────────────────
 #
@@ -601,6 +623,7 @@ def run(main, **kw) -> None:
     if lacking:
         sys.exit(lacking)
 
+    global _IN_WINDOW
     page_url, port, uds_path = _choose_address()
     folder = tempfile.mkdtemp(prefix="ow-")
     pid_file = os.path.join(folder, "window.pid")
@@ -609,10 +632,12 @@ def run(main, **kw) -> None:
     import signal
 
     saved = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM)}
+    _IN_WINDOW = True
     try:
         with _environ(FLET_SERVER_UDS_PATH=uds_path, FLET_SERVER_PORT=None):
             asyncio.run(_serve(main, exe, page_url, port, pid_file, kw))
     finally:
+        _IN_WINDOW = False
         for s, h in saved.items():
             with contextlib.suppress(ValueError):  # not the main thread
                 signal.signal(s, h)

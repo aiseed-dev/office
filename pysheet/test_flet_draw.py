@@ -1,4 +1,6 @@
-"""Headless tests of flet_office. They run under pytest and as a script."""
+"""Headless tests of the drawn controls of officework.flet (Flet's own window;
+the flet_office package gives the same ones). They run under pytest and as a
+script. Skipped (exit 0, says so) when flet is not installed."""
 
 import asyncio
 import datetime
@@ -13,11 +15,15 @@ import weakref
 import zlib
 import struct
 
-import flet as ft
-import flet.canvas as cv
+try:
+    import flet as ft
+    import flet.canvas as cv
+except ImportError:
+    print("flet is not installed: skipped")
+    sys.exit(0)
 
-from flet_office._draw import field_at, layers
-from flet_office._fonts import family_name, register
+from officework._flet_draw import field_at, layers
+from officework._flet_fonts import family_name, register
 
 FAMILY = {0: "ow-test"}
 
@@ -159,7 +165,7 @@ def _a_collection():
 
 def test_a_later_face_of_a_collection_gets_its_own_file():
     import struct
-    from flet_office import _fonts
+    from officework import _flet_fonts as _fonts
     assert _fonts.one_face(b"OTTO" + bytes(100), 1) is None, "not a collection"
     ttc = _a_collection()
     if ttc is None:
@@ -229,7 +235,7 @@ def test_engine_sheet_to_shapes():
     if ow is None:
         print("skip test_engine_sheet_to_shapes:", why)
         return
-    from flet_office import Sheet
+    from officework.flet import Sheet
     with tempfile.TemporaryDirectory() as d:
         x, _ = _make_files(d)
         sh = Sheet(x)
@@ -254,7 +260,7 @@ def test_construct_headless():
         print("skip test_construct_headless:", why)
         return
     from officework import doc, sheet
-    from flet_office import Doc, Form, Sheet
+    from officework.flet import Doc, Form, Sheet
     with tempfile.TemporaryDirectory() as d:
         x, dx = _make_files(d)
         assert Doc(dx).zoom == 1.0 and Doc(dx, zoom=1.5).zoom == 1.5
@@ -312,7 +318,8 @@ class _Page:
 
 def _mounted_form(d, log, form_text=None, data_text=None, **kwargs):
     """A Form that believes it is on a page, with the font waits set to zero."""
-    from flet_office import Form, _view
+    from officework import _flet_view as _view
+    from officework.flet import Form
     _view._FONT_WAITS = (0, 0)
     fp, dp = os.path.join(d, "f.form.adoc"), os.path.join(d, "d.sheet.adoc")
     with open(fp, "w", encoding="utf-8") as f:
@@ -398,7 +405,7 @@ def _long_doc(paragraphs=300, first="Hello document"):
 
 def _mount(control, height=None):
     """Makes a control believe it is on a stand-in page (of this height)."""
-    from flet_office import _view
+    from officework import _flet_view as _view
     _view._FONT_WAITS = (0, 0)
     page = _Page()
     if height is not None:
@@ -422,7 +429,7 @@ def test_pages_without_scroll_are_all_drawn():
     if ow is None:
         print("skip test_pages_without_scroll_are_all_drawn:", why)
         return
-    from flet_office import Doc
+    from officework.flet import Doc
     part = Doc(_long_doc())
     _mount(part)
     assert part.page_count >= 4
@@ -434,7 +441,7 @@ def test_scrolling_control_draws_the_pages_near_the_view():
     if ow is None:
         print("skip test_scrolling_control_draws_the_pages_near_the_view:", why)
         return
-    from flet_office import Doc
+    from officework.flet import Doc
     seen = []
     part = Doc(_long_doc(), scroll=ft.ScrollMode.AUTO, on_scroll=seen.append)
     _mount(part, height=500)
@@ -468,7 +475,7 @@ def test_scroll_handler_that_is_a_coroutine_is_scheduled():
     if ow is None:
         print("skip test_scroll_handler_that_is_a_coroutine_is_scheduled:", why)
         return
-    from flet_office import Doc
+    from officework.flet import Doc
     seen = []
 
     async def handler(e):
@@ -486,7 +493,7 @@ def test_paint_again_adds_one_shape_to_each_canvas():
     if ow is None:
         print("skip test_paint_again_adds_one_shape_to_each_canvas:", why)
         return
-    from flet_office import Doc
+    from officework.flet import Doc
     part = Doc(_long_doc(), scroll=ft.ScrollMode.AUTO)
     _mount(part, height=500)
     before = {i: [len(c.shapes) for c in _canvases(part._layers[i])] for i in _drawn(part)}
@@ -504,7 +511,7 @@ def test_open_editor_keeps_its_page_when_the_view_goes_far():
     if ow is None:
         print("skip test_open_editor_keeps_its_page_when_the_view_goes_far:", why)
         return
-    from flet_office import Form
+    from officework.flet import Form
     with tempfile.TemporaryDirectory() as d:
         dp = os.path.join(d, "d.sheet.adoc")
         with open(dp, "w", encoding="utf-8") as f:
@@ -801,7 +808,7 @@ def test_form_keys_without_an_editor_do_nothing():
 
 
 def test_read_date():
-    from flet_office._dates import read_date
+    from officework._flet_dates import read_date
     table = {
         "2026-9-5": "2026-09-05", "2026/9/5": "2026-09-05", "2026.9.5": "2026-09-05",
         "2026-09/05": "2026-09-05", "2026年9月5日": "2026-09-05", "2026年9月5": "2026-09-05",
@@ -953,7 +960,7 @@ def test_outer_column_scroll_draws_the_pages_near_the_view():
     if ow is None:
         print("skip test_outer_column_scroll_draws_the_pages_near_the_view:", why)
         return
-    from flet_office import Doc
+    from officework.flet import Doc
     part = Doc(_long_doc())
     outer = _put_in(part, ft.Column(scroll=ft.ScrollMode.AUTO))
     _mount(part, height=500)
@@ -993,7 +1000,7 @@ def test_outer_handler_of_the_app_is_still_called():
     if ow is None:
         print("skip test_outer_handler_of_the_app_is_still_called:", why)
         return
-    from flet_office import Doc
+    from officework.flet import Doc
     seen = []
     part = Doc(_long_doc())
     outer = _put_in(part, ft.Column(scroll=ft.ScrollMode.AUTO, on_scroll=seen.append))
@@ -1024,7 +1031,7 @@ def test_outer_scroller_choice():
     if ow is None:
         print("skip test_outer_scroller_choice:", why)
         return
-    from flet_office import Doc
+    from officework.flet import Doc
     # A Row that scrolls sideways is passed over
     part = Doc(_long_doc())
     row = _put_in(part, ft.Row(scroll=ft.ScrollMode.AUTO))
@@ -1056,7 +1063,7 @@ def test_outer_watch_is_left_at_unmount():
     if ow is None:
         print("skip test_outer_watch_is_left_at_unmount:", why)
         return
-    from flet_office import Doc
+    from officework.flet import Doc
     seen = []
 
     def handler(e):
@@ -1081,7 +1088,7 @@ def test_own_scroll_wins_over_an_outer_one():
     if ow is None:
         print("skip test_own_scroll_wins_over_an_outer_one:", why)
         return
-    from flet_office import Doc
+    from officework.flet import Doc
     part = Doc(_long_doc(), scroll=ft.ScrollMode.AUTO)
     outer = _put_in(part, ft.Column(scroll=ft.ScrollMode.AUTO))
     _mount(part, height=500)
@@ -1103,7 +1110,7 @@ def test_button_zone():
 
 
 def _button_of(f):
-    from flet_office._view import _button
+    from officework._flet_view import _button
     return _button(f)
 
 
@@ -1217,7 +1224,7 @@ def test_form_date_button_opens_the_calendar_and_writes():
 
 
 def test_day():
-    from flet_office._view import _day
+    from officework._flet_view import _day
     assert _day(datetime.datetime(2026, 9, 25)) == "2026-09-25"
     assert _day(datetime.date(2026, 9, 5)) == "2026-09-05"
     assert _day(_local_midnight_utc(2026, 9, 25)) == "2026-09-25"

@@ -46,11 +46,14 @@ jobs:
           fi
       - name: wheel と sdist を作る
         run: pipx run build flet-office --outdir dist
+      # 描画のコードは officework にあります(2026-12-19)。flet-office の wheel を入れると、
+      # それが要る版の officework が PyPI から入るので、先に officework を出しておきます
       - name: 画面を使わない試験を、作った wheel で動かす
         run: |
           python3 -m venv /tmp/fo
           /tmp/fo/bin/pip install dist/*.whl
-          /tmp/fo/bin/python flet-office/tests/test_draw.py
+          /tmp/fo/bin/python -P pysheet/test_flet_draw.py
+          /tmp/fo/bin/python -P pysheet/test_flet_windows.py
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: flet-office-dist
