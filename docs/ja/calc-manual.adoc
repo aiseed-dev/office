@@ -850,7 +850,7 @@ Python を実行する方法は、これで4つです。
 == すべての操作
 
 // ribbon:gen:start(この間は tools/ribbon\_doc.py --write が書く)
-リボンの全部です。198 個のうち 198 個が動きます(残り 0 個はグレー表示です)。
+リボンの全部です。200 個のうち 200 個が動きます(残り 0 個はグレー表示です)。
 
 *File*
 
@@ -878,6 +878,8 @@ Python を実行する方法は、これで4つです。
 |Increment font size |動きます
 |Decrement font size |動きます
 |Change case |動きます
+|Show phonetic guide |動きます
+|Edit phonetic guide |動きます
 |Bold |動きます
 |Italic |動きます
 |Underline |動きます
