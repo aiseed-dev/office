@@ -238,14 +238,73 @@ DISPLAY=:7 VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json \
 
 == 読みの辞書(officework-yomi.bin)
 
-ふりがなの読みは、Mozc の辞書(`dictionary_oss`)から作る 1 つのファイルで調べます。ファイルはリポジトリーに入れません(約 40MB)。作り方:
+ふりがなの読みと、日本語の校正の品詞は、Mozc の辞書(`dictionary_oss`)から作る 1 つのファイルで調べます。ファイルはリポジトリーに入れません(約 40MB)。
+
+=== 材料
+
+作るには、Mozc の `src/data/dictionary_oss` のフォルダーが要ります。使うファイルは、`dictionary00.txt` から `dictionary09.txt`(単語と読みと費用)、`connection_single_column.txt`(単語どうしのつながりやすさ)、`id.def`(品詞の表)、`README.txt` と `LICENSE` です。
+
+* `id.def` が品詞の表です。生成スクリプトはこれを、そのままファイルの末尾に入れます。ファイルの先頭(ヘッダー)のオフセット 48 と 52 に、表の場所と長さが入ります。品詞を使う校正(公用文、ら抜き、助詞の重なり、表記ゆれ)は、この表で動きます。表の無い古いファイルは、これまでどおり読みだけに使えます。
+* Mozc の `LICENSE` は、リポジトリーの一番上にあり、`dictionary_oss` には入っていません。生成スクリプトは `dictionary_oss` の中の `LICENSE` と `README.txt` を読むので、`LICENSE` を `dictionary_oss` にコピーしてから動かします。無いと「LICENSE: …」と出て止まります。
+* 使う Mozc のコミットは `packaging/yomi/mozc.env` の `MOZC_COMMIT` に固定してあります。この PC では `/mnt/hdd2/officework/mozc/<コミット>/dictionary_oss/` にあり、`LICENSE` もコピーしてあります。
+
+=== ファイルを作る
 
 ----
 cargo run --release -p lang --bin office-yomi-gen -- \
   <dictionary_oss のフォルダー> <出力のフォルダー> [Mozc のコミット]
 ----
 
-出力のフォルダーに `officework-yomi.bin` と、一緒に配る免許の文 `LICENSE-mozc-dictionary.txt` ができます。免許の文はファイルの中にも入っています。この PC の元の辞書は `/mnt/hdd2/officework/mozc/63b631a4…/dictionary_oss/` で、できたファイルは `/mnt/hdd2/officework/mozc/out/` にあります。
+この PC の例です。出力は、本物の `/mnt/hdd2/officework/mozc/out/` を上書きしないように、別のフォルダーに出して確かめます。
+
+----
+. packaging/yomi/mozc.env
+cargo run --release -p lang --bin office-yomi-gen -- \
+  /mnt/hdd2/officework/mozc/$MOZC_COMMIT/dictionary_oss \
+  /mnt/hdd2/officework/scratch/yomi-doc/gen $MOZC_COMMIT
+----
+
+出力のフォルダーに `officework-yomi.bin`(約 40MB)と、一緒に配る免許の文 `LICENSE-mozc-dictionary.txt` ができます。免許の文はファイルの中にも入っています。リリース用の組み立て(release build)で約 20 秒です。Mozc のコミットを省くと、`dictionary_oss` の親のフォルダーの名前を使います。同じ材料から作ったファイルは、1 バイトも違いません。
+
+できたファイルは、次のように確かめます。先頭の 8 バイトが `OWYOMI01` で、読みと品詞が出れば成功です。
+
+----
+head -c 8 <出力のフォルダー>/officework-yomi.bin
+cargo build --release -p lang --bin office-yomi
+echo 日本語を読む | OFFICEWORK_YOMI=<出力のフォルダー> target/release/office-yomi
+echo 読めれる | OFFICEWORK_YOMI=<出力のフォルダー> target/release/office-yomi --pos
+----
+
+1 つ目は `にほんごをよむ` を、2 つ目は `読め/よめ/動詞,自立,…` のように品詞つきの行を返します。2 つ目で品詞の部分が空のときは、品詞の表がありません。
+
+=== 3 つの配布物
+
+`packaging/make-yomi.sh <出力のフォルダー>` が、ファイルから zip(Mac と Windows、Releases)、`.deb`(apt の `aiseed-office-yomi`)、wheel(PyPI の `officework-yomi`)を作ります。材料は、環境変数 `MOZC_DICT_DIR`(上の `dictionary_oss`。ファイルも作ります)か、`YOMI_BUILT`(`officework-yomi.bin` と免許の文がある作成済みのフォルダー。ファイルは作りません)のどちらかで渡します。
+
+----
+MOZC_DICT_DIR=<dictionary_oss のフォルダー> packaging/make-yomi.sh <出力のフォルダー>
+YOMI_BUILT=<出力のフォルダー> packaging/make-yomi.sh <別の出力のフォルダー>
+----
+
+=== 版を上げる
+
+版は `packaging/yomi/mozc.env` の `YOMI_VERSION` に書きます。zip、`.deb`、wheel の版は、すべてこの値です。
+
+* Mozc のコミットを変えるとき: `MOZC_COMMIT` と `MOZC_DATE` を新しいコミットとその日付に変え、`YOMI_VERSION` をその日付の `年.月.日`(例: `2026.12.15`)にします。
+* Mozc のコミットは同じで、生成スクリプトやファイルの形を変えたとき(品詞の表を足したときなど): `YOMI_VERSION` に 4 つ目の数を足します(`2026.12.15.1`、次は `2026.12.15.2`)。PyPI は同じ版を 2 度受け付けないためです。
+* 変えたら、`mozc.env` だけをコミットします。生成したファイルはコミットしません。
+
+=== CI での作り方
+
+`.github/workflows/yomi.yml` が作ります。`release.yml`(zip と `.deb` を Releases に載せる)と `publish-pypi.yml`(wheel)から呼ばれ、GitHub の Actions > yomi > Run workflow で手で動かすこともできます。手で動かすと、組み立てた物が、その実行の Artifacts に残ります。
+
+. `mozc.env` を読み、`MOZC_COMMIT` の `src/data/dictionary_oss` と `LICENSE` だけを `git sparse-checkout` と `git fetch --depth 1` で取ります。取ったコミットが `MOZC_COMMIT` と同じことを確かめます。
+. `LICENSE` を `dictionary_oss` にコピーします。
+. `office-yomi-gen` と `office-yomi` を組み立て(LTO は切ります)、`packaging/make-yomi.sh packaging/out/yomi` で 3 つの配布物を作ります。
+. 確かめます。`.deb` を入れて `日本語を読む` が `にほんごをよむ` になること、wheel をきれいな venv に入れて同じになること、zip に免許の文が入っていることを見ます。
+. zip と `.deb`、wheel を、Artifacts に載せます。
+
+この手順のうち、Mozc を取る手順(`git fetch`)は、この PC では動かして確かめていません。それ以外の、ファイルを作る、`make-yomi.sh` で 3 つを作る、`office-yomi` で読む手順は、この PC で動かして確かめました。
 
 ファイルを探す順は、環境変数 `OFFICEWORK_YOMI`(ファイルかフォルダー)、実行ファイルの隣と `../share/officework/yomi/`、`/usr/share/officework/yomi/`、`~/.local/share/officework/yomi/` です。見つからないときは、ふりがなのボタンと `officework.yomi` が、辞書が無いと知らせます。コードは `lang/src/ja/yomi.rs`(ファイルの形式と探索)と `lang/src/ja/dict.rs`(ふりがなの候補)です。`office-yomi` コマンドは、1 行ずつ読みを返します(`--parts` で単語に区切って出します)。
 
