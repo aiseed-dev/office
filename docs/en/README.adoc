@@ -33,7 +33,7 @@ Pick a booklet by what you want to do.
 |For people who have not used Flet: what Flet is and what flet-office adds to it, in pictures |
 
 |link:flet-start.adoc[Documents and spreadsheets in a Flet program: where to start]
-|Choose between the two ways to put a document or a spreadsheet into a Flet program, install what is needed, and run a sample of each |
+|What the controls for a document or a spreadsheet do in each window of a Flet program, what to install, and a sample of each |
 
 |link:flet-workshop.adoc[Workshop: an app that issues invoices from a ledger]
 |The text of a hands-on workshop in six steps, on Debian: show a real form, mark it, fill it from a ledger, write into its fields, and save PDFs |

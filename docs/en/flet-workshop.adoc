@@ -375,7 +375,7 @@ run(main)
 ----
 
 * `run(main)` takes the place of `ft.run(main)`. Nothing else of a Flet program changes.
-* This `Sheet` comes from `officework.flet`. It is another control than the `Sheet` of step 1: it edits cells, and that one shows printed pages.
+* This `Sheet` is the same control as the one of step 1. The program is started with `run`, so the window is aiseed office and the user edits cells. Step 1 was started with `ft.run`, and showed printed pages.
 * `await grid.read_df()` gives the sheet as a polars DataFrame. Its first row names the columns.
 * `on_change` is called after the user changed a cell.
 

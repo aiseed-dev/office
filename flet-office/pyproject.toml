@@ -20,7 +20,7 @@ classifiers = [
     "Topic :: Office/Business",
     "Natural Language :: Japanese",
 ]
-dependencies = ["officework>=0.16", "flet>=1.0,<2"]
+dependencies = ["officework>=0.17", "flet>=1.0,<2"]
 
 [project.optional-dependencies]
 # Used only to cut a stretched picture to its clip

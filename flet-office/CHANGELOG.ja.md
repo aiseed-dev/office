@@ -2,6 +2,15 @@
 
 元は英語版([CHANGELOG.md](https://github.com/aiseed-dev/office/blob/main/flet-office/CHANGELOG.md))です。こちらは日本語訳です。
 
+## 未リリース
+
+officework 0.17 以上が要ります(まだ出していません。0.16 にはこのコードがありません)。先に officework 0.17 を PyPI に出し、その後にこのパッケージを出します。出すときの仕組みが、組んだ wheel を入れて試験するので、PyPI から officework 0.17 が入ります。
+
+- `Doc`・`Sheet`・`Form` は、`officework.flet` のコントロールと同じ物になりました。ページを描くコードは officework にあります(`officework/_flet_draw.py`、`_flet_fonts.py`、`_flet_dates.py`、`_flet_view.py`)。このパッケージは、それを `flet_office` の名前で出すだけです。`pip install flet-office` と `from flet_office import Doc, Sheet, Form` は、これまでどおり使えます。
+- コントロールは、ページに置かれたときにウィンドウを確かめます。Flet 自身のウィンドウ(`ft.run`)では、0.3.0a2 と同じに動きます。aiseed office のウィンドウ(`officework.flet.run` で始めたプログラム)では、`Doc` と `Sheet` が aiseed office の編集できる表計算と文書になり、`Form` は埋めた様式を表示します。データには書き込みません。これまでは、このパッケージのコントロールをそのウィンドウに置くと、破線の四角と「Stack(未対応)」が出ました。
+- 引数は 1 つの一覧です。`officework.flet` の `read_only`・`pages`・`history`・`ribbon`・`sheet`・`watch`・`show_headers`・`show_grid`・`on_change`・`on_select`・`on_warning` は、ここでも受け取り、aiseed office のウィンドウでだけ効きます。`scroll`・`spacing`・`show_fields` と `Form` の `on_change(name, value)` は、Flet 自身のウィンドウでだけ効きます。`src` は省けます(空の文書とブックになります)。`save(path)` はパスを返し、await もできます。
+- 描画のコードの試験も一緒に移りました。`pysheet/test_flet_draw.py` と、2 つのウィンドウの試験 `pysheet/test_flet_windows.py` です。
+
 ## 0.3.0a2
 
 officework 0.15.0 と一緒に出しました。これまでと同じく officework 0.14 以上が要ります。パッケージのコードは 0.3.0a1 と同じです。

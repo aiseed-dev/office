@@ -424,10 +424,10 @@ Flet には表計算と文書の部品がありません。officework では、�
 
 === 名前と置き場
 
-* Python の名前は `Sheet`(表計算)と `Doc`(文書)です。
+* Python の名前は `Sheet`(表計算)と `Doc`(文書)です。`flet-office` の `Doc`・`Sheet`・`Form` と同じ 1 組で、ページに置かれたときに窓を確かめます(`officework.flet.in_window()`。`run` が立てるフラグです)。この窓では、`Sheet` と `Doc` が下の部品を 1 つ持ちます。Flet 自身の窓では、同じコントロールが印刷と同じページを描きます。
 * 置き場は officework の wheel の `officework.flet` です。`import flet` するのは、この部品を使うときだけです。
-* 通信で使う名前(`_c`)は `OfficeworkSheet` と `OfficeworkDoc` です。
-* 本物の Flet の画面側には、この部品がありません。本物では「OfficeworkSheet(未対応)」と出ます。Dart で作る絵の表は後にします。
+* 通信で使う名前(`_c`)は `OfficeworkSheet` と `OfficeworkDoc` です。Python のクラスは `_EmbeddedSheet` と `_EmbeddedDoc` です。
+* 本物の Flet の画面側には、この 2 つがありません。1 組のコントロールが Flet 自身の窓ではこの 2 つを送らないので、「未対応」とは出ません。Dart で作る絵の表は後にします。
 
 [source,python]
 ----
@@ -943,8 +943,7 @@ Linux の XWayland で、天気の venv の Flet 1.0.4 から起動しました�
   あるので、発注者の決めが要ります。*
 . *表の部品は 1 シートだけを見せます。* シートの切り替えは `sheet` 属性で行い、シートの見出しは
   出しません。
-. 本物の Flet の画面側(Dart)の部品は、まだ作っていません。本物では「OfficeworkSheet
-  (未対応)」と出ます。
+. 本物の Flet の画面側(Dart)の部品は、まだ作っていません。`Sheet` と `Doc` は、Flet 自身の窓では印刷と同じページを描くので、「OfficeworkSheet(未対応)」は出ません。
 . パスワード付きのファイルは確かめていません。開けないファイルは、理由を出して終わります。
 . `Cargo.lock` は、別のセッションの変更が入っているので、この段のコミットに入れていません。
   `pivot` が `polars-arrow` を直接使い、`officework` が `book` と `pivot` を使う分の行が

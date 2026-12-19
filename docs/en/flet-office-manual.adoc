@@ -19,29 +19,21 @@ The pages look as they print.
 The officework engine lays them out, and the control draws that layout with Flet's own Canvas.
 The same engine writes the PDF, so the page on the screen and the page in the PDF have the same line breaks and the same positions.
 
-The controls run in Flet's own window.
+In Flet's own window (`ft.run`) the controls work as described in this booklet.
 aiseed office does not have to be installed.
+`Doc` and `Sheet` only show the pages there.
 
-`Doc` and `Sheet` only show the pages.
-To let the user edit a workbook as a grid or a document as text, use aiseed office as the window (link:flet-manual.adoc[Running Flet programs in aiseed office]).
+=== The same controls in the aiseed office window
 
-=== The two `Doc` and `Sheet`
-
-Two packages have controls named `Doc` and `Sheet`.
-They are different controls, each for its own window.
-Nothing chooses between them by the window: the program imports the one it needs.
+`Doc`, `Sheet` and `Form` are also the controls of `officework.flet`: `from flet_office import Doc, Sheet, Form` and `from officework.flet import Doc, Sheet, Form` give the same classes.
+A control looks at the window when it is placed on the page.
+When the program is started with `run` of `officework.flet` (the window is aiseed office), `Doc` and `Sheet` are the spreadsheet and the document of aiseed office, which the user edits, and `Form` shows the filled form without writing into the data.
+How to use them there is in link:flet-manual.adoc[Running Flet programs in aiseed office].
+The same program can be started in either window.
 
 [cols="1,2,2"]
 |===
-| |`flet_office` |`officework.flet`
-
-|Import
-|`from flet_office import Doc, Sheet`
-|`from officework.flet import Doc, Sheet, run`
-
-|Window
-|Flet's own window (`ft.run`)
-|aiseed office (`run` of `officework.flet`)
+| |Flet's own window (`ft.run`) |aiseed office window (`run` of `officework.flet`)
 
 |What the user gets
 |The pages as they print. Only `Form` takes input
@@ -49,12 +41,16 @@ Nothing chooses between them by the window: the program imports the one it needs
 
 |To install
 |`pip install flet-office`
-|`pip install officework`, and aiseed office
+|`pip install officework flet`, and aiseed office
 
-|In the other window
-|aiseed office shows a dashed box with "Stack(未対応)" in its place
-|Flet's window shows "OfficeworkSheet (not supported)" in its place
+|Arguments that work in this window only
+|`zoom` and `spacing` of the pages, `scroll`, `on_change(name, value)` and `show_fields` of `Form`
+|`sheet`, `read_only`, `watch`, `pages`, `history`, `ribbon`, `show_headers`, `show_grid`, `on_change`, `on_select`, `on_warning`
 |===
+
+An argument that works in the other window only is accepted and ignored.
+A method that works in the aiseed office window only (`get`, `set`, `read_df`, `write_df`, `read_array`, `write_array`, and the blocks, fields and `get_adoc` of `Doc`) raises `RuntimeError` in Flet's own window.
+`save(path)` works in both: in Flet's own window it writes the file and returns the path, and in the aiseed office window it is awaited.
 
 == Installing
 
@@ -62,7 +58,7 @@ Nothing chooses between them by the window: the program imports the one it needs
 pip install flet-office
 ----
 
-This also installs `officework` (0.14 or later) and `flet` (1.0 or later, below 2).
+This also installs `officework` (0.17 or later) and `flet` (1.0 or later, below 2).
 
 Pillow is optional.
 It is used for one thing: a picture that is stretched over a shape is cut to the shape's box.

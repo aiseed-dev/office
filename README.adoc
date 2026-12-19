@@ -74,7 +74,7 @@ That is enough to read and write xlsx and docx. Driving a running app from Pytho
 
 [source,console]
 ----
-$ pip install flet-office      # needs officework 0.14 or later, and installs it and Flet with it
+$ pip install flet-office      # needs officework 0.17 or later, and installs it and Flet with it
 ----
 
 The package is Python only and needs no app. It is an alpha, checked on Linux and Windows 11.
@@ -129,12 +129,12 @@ def main(page: ft.Page):
 ft.run(main)
 ----
 
-To choose between flet-office and editing in the aiseed office window, read link:docs/en/flet-start.adoc[flet-start] first. The controls are described in the link:docs/en/flet-office-manual.adoc[flet-office manual], and two examples that run as they are are in link:flet-office/examples[flet-office/examples].
+The same three controls work in Flet's own window and in the aiseed office window; what they do in each is in link:docs/en/flet-start.adoc[flet-start]. The controls are described in the link:docs/en/flet-office-manual.adoc[flet-office manual], and two examples that run as they are are in link:flet-office/examples[flet-office/examples].
 
 
-=== Editing in a Flet program (officework.flet)
+=== Editing in a Flet program (the aiseed office window)
 
-With `officework.flet`, the user edits a spreadsheet or a document inside the program. The program runs in the aiseed office window, so aiseed office must be installed, and then `pip install officework flet polars`. This one shows a list of orders and the total, and the total changes when the user changes a cell:
+In the aiseed office window (`run` of `officework.flet`), the same `Sheet` and `Doc` let the user edit a spreadsheet or a document inside the program. The program runs in that window, so aiseed office must be installed, and then `pip install officework flet polars`. This one shows a list of orders and the total, and the total changes when the user changes a cell:
 
 [source,python]
 ----

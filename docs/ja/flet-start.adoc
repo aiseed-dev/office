@@ -4,14 +4,19 @@ _原本は英語版です: link:../en/flet-start.adoc[flet-start.adoc]_
 
 このページは、Flet(Python のパッケージ)でプログラムを書く人のためのページです。
 Flet を使ったことがない人は、先に link:flet-office-intro.adoc[flet-office とは] を読んでください。
-Flet のプログラムに文書や表計算を置く方法は、2 つあります。
-どちらを選ぶか、何を入れるか、見本をどう動かすかを書きます。
+文書、表計算、様式は、`Doc`、`Sheet`、`Form` の 3 つの同じコントロールで Flet のプログラムに置きます。
+できることは、プログラムが動くウィンドウによって変わります。
+ウィンドウごとにできること、何を入れるか、見本をどう動かすかを書きます。
 
-== 2 つの方法
+== 1 組のコントロールと 2 つのウィンドウ
+
+`Doc`、`Sheet`、`Form` は、`flet_office` からも `officework.flet` からも import できます。どちらも同じコントロールです。
+2 組の中から選ぶ必要はありません。
+コントロールは、ページに置かれたときにウィンドウを確かめて、次のように動きます。
 
 [cols="1,2,2"]
 |===
-| |flet-office |officework.flet
+| |Flet 自身のウィンドウ(`ft.run(main)`) |aiseed office のウィンドウ(`run(main)`)
 
 |利用者に見える物
 |文書やブックのページ。印刷と同じ見た目です
@@ -21,9 +26,9 @@ Flet のプログラムに文書や表計算を置く方法は、2 つありま�
 |様式の欄に書き込む
 |セルと本文を編集する
 
-|プログラムのウィンドウ
-|Flet 自身のウィンドウ
-|aiseed office
+|プログラムにできること
+|文書、ブック、埋めた様式を保存する(`save`)。ページを読む
+|セルと DataFrame の読み書き、文書のブロックと欄の読み書き、変更の知らせを受ける(`on_change`、`on_select`、`on_warning`)
 
 |入れる物
 |`pip install flet-office`
@@ -42,15 +47,18 @@ Flet のプログラムに文書や表計算を置く方法は、2 つありま�
 |link:flet-manual.adoc[Flet のプログラムを aiseed office で動かす]
 |===
 
-文書を見せるプログラムや、様式を埋めて PDF にするプログラムには、flet-office を選びます。
+同じプログラムを、どちらのウィンドウでも動かせます。`ft.run(main)` で始めるか、`run(main)` で始めるかだけが違います。
+片方のウィンドウでしか効かない引数は、もう片方では受け取って、何もしません。
+`read_only`、`history`、`ribbon`、`watch`、各種のイベントは、aiseed office のウィンドウでだけ効きます。`scroll`、`spacing`、様式の `on_change(name, value)` は、Flet 自身のウィンドウでだけ効きます。
+`get` や `read_df` など aiseed office のウィンドウのメソッドを Flet 自身のウィンドウで呼ぶと、`RuntimeError` になります。
+aiseed office のウィンドウの `Form` は、埋めた様式を表示します。データには書き込みません。
+各コントロールの引数とメソッドは、2 つの手引きにあります。
+
+文書を見せるプログラムや、様式を埋めて PDF にするプログラムは、Flet 自身のウィンドウで動かします。
 要るのは `pip` だけです。
 
-利用者がプログラムの中で表計算や文書を編集するときは、officework.flet を選びます。
+利用者がプログラムの中で表計算や文書を編集するときは、aiseed office のウィンドウで動かします。
 利用者の機械に aiseed office が要ります。
-
-どちらにも `Doc` と `Sheet` という名前のコントロールがありますが、別のコントロールです。1 つのプログラムでは、2 つの方法のどちらか 1 つを使います。
-flet-office のコントロールを aiseed office のウィンドウに置くと、破線の四角と「Stack(未対応)」が表示されます。
-officework.flet のコントロールを Flet 自身のウィンドウに置くと、「OfficeworkSheet(未対応)」と表示されます。
 
 == 見本を手に入れる
 
@@ -62,7 +70,7 @@ git clone https://github.com/aiseed-dev/office
 cd office
 ----
 
-== 様式を埋めて PDF にする(flet-office)
+== 様式を埋めて PDF にする(Flet 自身のウィンドウ)
 
 [source,console]
 ----
@@ -98,7 +106,7 @@ ft.run(main)
 `python flet-office/examples/view.py` は、文書を表示します。
 docx、odt、adoc、xlsx、ods のファイルを渡すと、そのファイルを表示します。
 
-== 表計算をプログラムが読む(officework.flet)
+== 表計算をプログラムが読む(aiseed office のウィンドウ)
 
 プロジェクトの https://github.com/aiseed-dev/office/releases[リリースのページ] から、aiseed office を入れます。Linux は .deb か Flatpak、macOS は .dmg、Windows は setup.exe です。
 次に、こうします。

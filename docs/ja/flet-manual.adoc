@@ -10,17 +10,19 @@ aiseed office を Flet のプログラムのウィンドウにして動かす方
 
 Flet は、別のプログラム(Flet 自身のクライアント)が作るウィンドウにプログラムを表示します。
 aiseed office は、このウィンドウの代わりになれます。
-下の「描画できるコントロール」にある Flet のコントロールを描き、Flet にない次の 2 つのコントロールを足します。
+下の「描画できるコントロール」にある Flet のコントロールを描き、Flet にない `officework.flet` の次のコントロールを足します。
 
-* `Sheet`:表計算(xlsx、ods、csv)
-* `Doc`:文書(docx、odt、adoc)
+* `Sheet`:表計算(xlsx、ods、csv)。利用者が編集します
+* `Doc`:文書(docx、odt、adoc)。利用者が編集します
+* `Form`:データを埋めた様式。ここでは表示するだけで、編集しません
 
-Flet 自身のウィンドウは、この 2 つのコントロールを知りません。
-代わりに「OfficeworkSheet(未対応)」と表示します。
-この 2 つを使うプログラムは、次に説明する `run` で起動します。
-
-aiseed office を使わずに、Flet 自身のウィンドウに文書やブックを表示するには、`flet-office` というパッケージを使います(link:flet-office-manual.adoc[flet-office])。
-そのコントロールも `Doc` と `Sheet` という名前ですが、別のコントロールです。印刷したときのページを表示し、利用者は編集しません。
+これらは、`flet-office` パッケージが出す `Doc`、`Sheet`、`Form` と同じコントロールです(link:flet-office-manual.adoc[flet-office])。
+コントロールは、ページに置かれたときにウィンドウを確かめます。
+この手引きのウィンドウ(`run` で起動したプログラム)では、aiseed office の編集できる表計算や文書になります。
+同じプログラムを Flet 自身の `ft.run` で起動すると、印刷したときと同じページを表示し、`Form` の欄には利用者が書き込めます。
+aiseed office が描くコントロールの名前は `OfficeworkSheet` と `OfficeworkDoc` です。このウィンドウにあるとき、`Sheet` と `Doc` がこれを持ちます。
+Flet 自身のウィンドウはこの 2 つを知りませんが、コントロールが送らないので、「未対応」とは表示されません。
+Flet 自身のウィンドウでだけ効く引数(`scroll`、ページの `spacing`、`show_fields`、`Form` の `on_change(name, value)`)は、ここでは受け取って、何もしません。
 
 ウィンドウになるアプリは、機械に入っている必要があります。
 aiseed office を、プロジェクトのリリースのページから入れます(Linux は .deb か Flatpak、macOS は .dmg、Windows は setup.exe)。
@@ -350,7 +352,7 @@ aiseed office は、次の Flet のコントロールを描きます。
 * Icon、`icon` か `content` のある Button
 * 入力:TextField、Checkbox、Switch、Radio と RadioGroup、Dropdown、DatePicker
 * 一覧と表:ListTile、DataTable
-* この冊子の 2 つのコントロール:Sheet と Doc
+* この冊子のコントロール:Sheet、Doc、Form
 
 これ以外のコントロールは、コントロールの名前と「(未対応)」を書いた破線の枠で表示します。
 ページのほかの部分は、普通に描きます。

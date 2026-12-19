@@ -2,6 +2,15 @@
 
 日本語: [CHANGELOG.ja.md](https://github.com/aiseed-dev/office/blob/main/flet-office/CHANGELOG.ja.md)
 
+## Unreleased
+
+It needs officework 0.17 or later (not released yet; officework 0.16 does not have the code). Publish officework 0.17 on PyPI first, then this package: the publishing workflow installs the built wheel, which pulls officework 0.17 from PyPI.
+
+- `Doc`, `Sheet` and `Form` are now the same controls as those of `officework.flet`, and the code that draws the pages lives in officework (`officework/_flet_draw.py`, `_flet_fonts.py`, `_flet_dates.py`, `_flet_view.py`). This package only gives them under the name `flet_office`: `pip install flet-office` and `from flet_office import Doc, Sheet, Form` work as before.
+- A control looks at the window when it is placed on the page. In Flet's own window (`ft.run`) it works as in 0.3.0a2. In the aiseed office window (a program started with `officework.flet.run`) `Doc` and `Sheet` are the editable spreadsheet and document of aiseed office, and `Form` shows the filled form without writing into the data. Before, a control of this package in that window was shown as a dashed box with "Stack(未対応)".
+- One list of arguments. `read_only`, `pages`, `history`, `ribbon`, `sheet`, `watch`, `show_headers`, `show_grid`, `on_change`, `on_select` and `on_warning` of `officework.flet` are accepted here and work in the aiseed office window only; `scroll`, `spacing`, `show_fields` and `Form`'s `on_change(name, value)` work in Flet's own window only. `src` can be left out (an empty document or workbook). `save(path)` returns the path, which can also be awaited.
+- The tests of the drawing code moved with it: `pysheet/test_flet_draw.py`, and `pysheet/test_flet_windows.py` for the two windows.
+
 ## 0.3.0a2
 
 Released together with officework 0.15.0. It still needs officework 0.14 or later, and the code of the package is the same as in 0.3.0a1.

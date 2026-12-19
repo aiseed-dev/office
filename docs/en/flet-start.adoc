@@ -4,14 +4,19 @@ _日本語版(secondary): link:../ja/flet-start.adoc[flet-start.adoc]_
 
 This page is for people who write programs with Flet (the Python package).
 If you have not used Flet, read link:flet-office-intro.adoc[What flet-office is] first.
-There are two ways to put a document or a spreadsheet into a Flet program.
-This page says which one to choose, what to install, and how to run a sample of each.
+A document, a spreadsheet and a form are put into a Flet program with the same three controls: `Doc`, `Sheet` and `Form`.
+What they can do depends on the window the program runs in.
+This page says what each window gives, what to install, and how to run a sample of each.
 
-== The two ways
+== One set of controls, two windows
+
+`Doc`, `Sheet` and `Form` can be imported from `flet_office` or from `officework.flet`: they are the same controls.
+A program does not choose between two sets.
+Each control looks at the window when it is placed on the page, and works as follows.
 
 [cols="1,2,2"]
 |===
-| |flet-office |officework.flet
+| |Flet's own window (`ft.run(main)`) |aiseed office window (`run(main)`)
 
 |What the user sees
 |The pages of a document or a workbook, as they print
@@ -21,9 +26,9 @@ This page says which one to choose, what to install, and how to run a sample of 
 |Write into the fields of a form
 |Edit the cells and the text
 
-|The window of the program
-|Flet's own window
-|aiseed office
+|What the program can do
+|Save a document, a workbook or a filled form (`save`), and read its pages
+|Read and write cells and DataFrames, read and change the blocks and fields of a document, and be told about changes (`on_change`, `on_select`, `on_warning`)
 
 |What to install
 |`pip install flet-office`
@@ -42,15 +47,18 @@ This page says which one to choose, what to install, and how to run a sample of 
 |link:flet-manual.adoc[Running Flet programs in aiseed office]
 |===
 
-Choose flet-office when the program shows a document, or fills a form and makes a PDF of it.
+The same program runs in both windows: start it with `ft.run(main)` or with `run(main)`.
+An argument that works in one window only is accepted and ignored in the other.
+`read_only`, `history`, `ribbon`, `watch` and the events work in the aiseed office window only; `scroll`, `spacing` and the form's `on_change(name, value)` work in Flet's own window only.
+A method of the aiseed office window, such as `get` or `read_df`, raises `RuntimeError` in Flet's own window.
+A `Form` in the aiseed office window shows the filled form and does not write into the data.
+The arguments and methods of each control are in the two manuals.
+
+Use Flet's own window when the program shows a document, or fills a form and makes a PDF of it.
 Nothing but `pip` is needed.
 
-Choose officework.flet when the user edits a spreadsheet or a document inside the program.
+Use the aiseed office window when the user edits a spreadsheet or a document inside the program.
 The user's machine needs aiseed office.
-
-Both have controls named `Doc` and `Sheet`, but they are different controls, and one program uses one of the two ways.
-A control of flet-office in the aiseed office window is shown as a dashed box with "Stack(未対応)".
-A control of officework.flet in Flet's own window is shown as "OfficeworkSheet (not supported)".
 
 == Getting the samples
 
@@ -62,7 +70,7 @@ git clone https://github.com/aiseed-dev/office
 cd office
 ----
 
-== A form that becomes a PDF (flet-office)
+== A form that becomes a PDF (Flet's own window)
 
 [source,console]
 ----
@@ -98,7 +106,7 @@ ft.run(main)
 `python flet-office/examples/view.py` shows a document.
 Give it a docx, an odt, an adoc, an xlsx or an ods to show that file.
 
-== A spreadsheet that the program reads (officework.flet)
+== A spreadsheet that the program reads (the aiseed office window)
 
 Install aiseed office from the https://github.com/aiseed-dev/office/releases[releases page] of the project: a .deb or Flatpak for Linux, a .dmg for macOS, a setup.exe for Windows.
 Then:

@@ -19,42 +19,38 @@ Flet を使ったことがない人は、先に link:flet-office-intro.adoc[flet
 officework のエンジンがページを組み、コントロールはその結果を Flet の Canvas に描きます。
 PDF を書くのも同じエンジンです。そのため、画面のページと PDF のページで、行の折り返しと位置が同じになります。
 
-コントロールは、Flet 自身のウィンドウで動きます。
+Flet 自身のウィンドウ(`ft.run`)では、この手引きに書いたとおりに動きます。
 aiseed office を入れておく必要はありません。
+そこでは、`Doc` と `Sheet` はページを表示するだけです。
 
-`Doc` と `Sheet` は、ページを表示するだけです。
-ブックをセルの並びのまま編集したり、文書を文字として編集したりするには、aiseed office をウィンドウにします(link:flet-manual.adoc[Flet のプログラムを aiseed office で動かす])。
+=== aiseed office のウィンドウでの同じコントロール
 
-=== 2 つの `Doc` と `Sheet`
-
-`Doc` と `Sheet` という名前のコントロールは、2 つのパッケージにあります。
-別のコントロールで、それぞれ決まったウィンドウで使います。
-ウィンドウに合わせて自動で選ばれることはありません。プログラムが、使う方を import します。
+`Doc`、`Sheet`、`Form` は、`officework.flet` のコントロールでもあります。`from flet_office import Doc, Sheet, Form` と `from officework.flet import Doc, Sheet, Form` は、同じクラスを出します。
+コントロールは、ページに置かれたときにウィンドウを確かめます。
+プログラムを `officework.flet` の `run` で始めたとき(ウィンドウは aiseed office)、`Doc` と `Sheet` は aiseed office の表計算と文書になり、利用者が編集できます。`Form` は、埋めた様式を表示し、データには書き込みません。
+そこでの使い方は、link:flet-manual.adoc[Flet のプログラムを aiseed office で動かす] にあります。
+同じプログラムを、どちらのウィンドウでも始められます。
 
 [cols="1,2,2"]
 |===
-| |`flet_office` |`officework.flet`
+| |Flet 自身のウィンドウ(`ft.run`) |aiseed office のウィンドウ(`officework.flet` の `run`)
 
-|import
-|`from flet_office import Doc, Sheet`
-|`from officework.flet import Doc, Sheet, run`
-
-|ウィンドウ
-|Flet 自身のウィンドウ(`ft.run`)
-|aiseed office(`officework.flet` の `run`)
-
-|利用者ができること
-|印刷したときのページを見る。入力できるのは `Form` だけ
-|aiseed office の表計算と文書を、そのまま編集する
+|利用者に見える物
+|印刷したときと同じページ。入力できるのは `Form` だけです
+|aiseed office の表計算と文書。利用者が編集できます
 
 |入れる物
 |`pip install flet-office`
-|`pip install officework` と aiseed office
+|`pip install officework flet` と aiseed office
 
-|もう一方のウィンドウに置くと
-|aiseed office は、代わりに破線の四角と「Stack(未対応)」を表示します
-|Flet のウィンドウは、代わりに「OfficeworkSheet(未対応)」と表示します
+|このウィンドウでだけ効く引数
+|ページの `zoom` と `spacing`、`scroll`、`Form` の `on_change(name, value)` と `show_fields`
+|`sheet`、`read_only`、`watch`、`pages`、`history`、`ribbon`、`show_headers`、`show_grid`、`on_change`、`on_select`、`on_warning`
 |===
+
+もう片方のウィンドウでしか効かない引数は、受け取って、何もしません。
+aiseed office のウィンドウでしか動かないメソッド(`get`、`set`、`read_df`、`write_df`、`read_array`、`write_array`、`Doc` のブロック・欄・`get_adoc` のメソッド)を Flet 自身のウィンドウで呼ぶと、`RuntimeError` になります。
+`save(path)` は、どちらでも使えます。Flet 自身のウィンドウではファイルを書いてパスを返し、aiseed office のウィンドウでは await して使います。
 
 == 入れ方
 
@@ -62,7 +58,7 @@ aiseed office を入れておく必要はありません。
 pip install flet-office
 ----
 
-`officework`(0.14 以上)と `flet`(1.0 以上、2 未満)も一緒に入ります。
+`officework`(0.17 以上)と `flet`(1.0 以上、2 未満)も一緒に入ります。
 
 Pillow は、入れなくても動きます。
 使うのは 1 つの場合だけです。図形に引き伸ばして貼った画像を、図形の四角で切り取ります。

@@ -118,11 +118,11 @@ flet-office is for apps around forms and printed pages:
 * let the user correct the fields on the page,
 * save the result as a PDF or as a workbook.
 
-It is not an editor.
-`Doc` and `Sheet` only show pages, and a user writes only into the fields of a `Form`.
-To edit a spreadsheet by its cells or a document by its text inside a Flet program, make aiseed office the window of the program (link:flet-manual.adoc[Running Flet programs in aiseed office]).
+In Flet's own window it is not an editor.
+`Doc` and `Sheet` only show pages there, and a user writes only into the fields of a `Form`.
+To edit a spreadsheet by its cells or a document by its text inside a Flet program, make aiseed office the window of the program. The same three controls then become the editable spreadsheet and document (link:flet-manual.adoc[Running Flet programs in aiseed office]).
 
-== How the two ways work
+== How the two windows work
 
 A Flet program runs as two parts.
 
@@ -132,11 +132,11 @@ A Flet program runs as two parts.
 A socket inside the PC connects the two.
 The Python side sends the list of the controls and their settings. The screen side draws them, and sends back the clicks and the keys.
 
-There are two ways to put a document or a spreadsheet into a Flet program. They change different sides.
+The three controls work in two windows, and the window decides what they do. In Flet's own window the Python side does the work, and in the aiseed office window the screen side is replaced. A control looks at the window when it is placed on the page, so one program can run in either.
 
-image::../images/flet-office/two-ways-en.svg[At the left, flet-office adds controls to the Python side and Flet's own program draws the window. At the right, officework.flet makes aiseed office the screen side,860]
+image::../images/flet-office/two-ways-en.svg[At the left, in Flet's own window the controls draw the pages on the Python side. At the right, in the aiseed office window aiseed office is the screen side,860]
 
-=== flet-office adds to the Python side
+=== In Flet's own window, the controls draw the pages from the Python side
 
 . The officework engine reads the file and lays out the pages.
 . The engine gives the result to Python as a list of drawing instructions: this text in this font at this place, this line from here to there.
@@ -144,15 +144,15 @@ image::../images/flet-office/two-ways-en.svg[At the left, flet-office adds contr
 . In a `Form`, a pale blue box lies over each field. A click puts a text box of Flet there. What the user writes goes into the data, the engine lays the page out again, and the page is drawn again.
 
 The screen side stays Flet's own program.
-So flet-office is written in Python only, and a program that uses it needs nothing but `pip install flet-office`.
+So this way is written in Python only, and a program that uses it needs nothing but `pip install flet-office`.
 The pages are drawings, so the user cannot edit them. Only the fields of a `Form` take typing.
 
-=== officework.flet replaces the screen side
+=== In the aiseed office window, aiseed office is the screen side
 
 . `run(main)` starts aiseed office in place of Flet's own program.
 . aiseed office connects to the Python side by the same rules as Flet's own program.
 . aiseed office draws the controls itself: buttons, text, text boxes, tables. It does not have every control of Flet. A control it does not have is shown as a dashed box.
-. `Sheet` and `Doc` are controls that Flet does not have. aiseed office puts its own spreadsheet screen and its own document screen there.
+. `Sheet` and `Doc` become controls that Flet does not have. aiseed office puts its own spreadsheet screen and its own document screen there.
 . A table of data (a DataFrame) travels by a path of its own, in the Arrow format.
 
 The user edits cells and text as in aiseed office, because the screen is aiseed office.
@@ -177,7 +177,7 @@ Word, Excel and aiseed office are not needed.
 |Build the app of the picture at the top in six steps. Each step is one program that runs as it is
 
 |link:flet-start.adoc[Documents and spreadsheets in a Flet program: where to start]
-|For people who already use Flet: the two ways to put a document into a Flet program, and a sample of each
+|For people who already use Flet: the controls for a document in a Flet program, what they do in each window, and a sample of each
 
 |link:flet-office-manual.adoc[Documents and workbooks in a Flet app (flet-office)]
 |The manual: every argument of the three controls

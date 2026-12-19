@@ -98,16 +98,22 @@ aiseed office の画面を Flet で作り直す物ではありません(2026-12-
   文章にしないのは、1 つの言語の文にすると、ほかの言語の利用者に合わないためです。
 . *値が変わらなかったときは、書き込みません。* 欄を押して何も変えずに Enter を押しても、
   様式の埋め直しと `on_change` が起きていました。
-. *aiseed office の窓との切り替えは作りません(2026-12-16、発注者)。* 方針は「部品の名前は
-  1 つ。普通の Flet の窓では Canvas に描き、aiseed office の窓ではそのまま編集できる」
-  でした。作らない理由は、2 つが別の物だからです。`flet_office` の `Sheet` は印刷のページを
-  見せ、`officework.flet` の `Sheet` はセルの並びを編集します。属性とメソッド(`watch`、
-  `read_df` など)も違います。同じ名前で切り替えると、窓によって見た目も使えるメソッドも
-  変わります。そこで、2 つを別の部品として手引きに書き分けます(flet-office の手引きの
-  「2 つの `Doc` と `Sheet`」)。`flet_office.Doc` を aiseed office の窓に置くと、
-  「Stack(未対応)」の破線の四角になることを確かめました。
-  それまでは、aiseed office の窓では `officework.flet` を、普通の Flet の窓では
-  `flet_office` を import します。
+. *`Doc`・`Sheet`・`Form` は、`officework.flet` と 1 組です(2026-12-19、発注者)。* 実装は
+  officework の `officework.flet` に 1 つだけ置き、`flet_office` はそれをそのまま出します。
+  コントロールは、ページに置かれたとき(`build()`)に窓を確かめます。`officework.flet.run` が
+  プロセスのフラグ(`in_window()`)を立てるので、フラグが立っていれば aiseed office の窓です。
+  Flet のクライアントは、自分が何かを Python に伝えないので、このフラグが唯一の方法です。
+  ** Flet 自身の窓(`ft.run`)では、印刷と同じページを Canvas に描き、`Form` の欄に書き込めます。
+  ** aiseed office の窓(`run`)では、`Sheet` と `Doc` が `OfficeworkSheet` と `OfficeworkDoc` を
+     1 つ持ち、セルと本文を編集できます。`Form` は、埋めた様式を一時のファイルに保存し、
+     編集しない `Doc` か `Sheet` として見せます。データには書き込みません。
+  ** 引数は 1 つの一覧です。片方の窓でしか効かない引数は、もう片方では受け取って、何もしません。
+     aiseed office の窓だけの物は `sheet`・`read_only`・`watch`・`pages`・`history`・`ribbon`・
+     `show_headers`・`show_grid` とイベントです。Flet 自身の窓だけの物は `scroll`・`spacing`・
+     `show_fields` と `Form` の `on_change(name, value)` です。
+  ** `get`・`set`・`read_df` などの aiseed office の窓のメソッドは、Flet 自身の窓で呼ぶと
+     `RuntimeError` です。`save` は、どちらでも使えます。返す値は文字列で、await もできます。
+  ** イベントの `e.control` は、プログラムが作ったコントロールです(窓が持つ部品ではありません)。
 
 == 部品
 
@@ -169,11 +175,12 @@ ft.run(main)
 
 [cols="1,3"]
 |===
-|`flet_office/_draw.py` |描画一覧の 1 ページを、Canvas の図形と、切り抜きの Container にする。
+|`officework/_flet_draw.py` |描画一覧の 1 ページを、Canvas の図形と、切り抜きの Container にする。
 画面を持たない関数だけ
-|`flet_office/_fonts.py` |描画一覧の書体を `page.fonts` に登録する。.ttc の 2 番目以降の書体を切り出す
-|`flet_office/_dates.py` |日付の欄に打たれた文字列を読む
-|`flet_office/_view.py` |`Doc`・`Sheet`・`Form`
+|`officework/_flet_fonts.py` |描画一覧の書体を `page.fonts` に登録する。.ttc の 2 番目以降の書体を切り出す
+|`officework/_flet_dates.py` |日付の欄に打たれた文字列を読む
+|`officework/_flet_view.py` |`Doc`・`Sheet`・`Form`。2 つの窓で動く
+|`officework/flet.py` |`run`、窓のフラグ `in_window()`、aiseed office の窓の部品(`_EmbeddedSheet`・`_EmbeddedDoc`)。`flet_office/__init__.py` は、`Doc`・`Sheet`・`Form` をここから出すだけ
 |===
 
 ページは 3 つの層で描きます。下の Canvas(塗り、図形、画像、罫線、切り抜きの無い文字)、
@@ -250,7 +257,7 @@ Enter が改行になり、余白を押すと値が入る。
 入ることを、実際のキーで確かめました。自分でスクロールする `Form` では、履歴書の 2 ページ目の欄を、実際の
 クリックとキーで直せることを確かめました。
 
-Flet 1.0.4 では、窓を開かない試験(`flet-office/tests/test_draw.py`)だけを動かしました。
+Flet 1.0.4 では、窓を開かない試験(`pysheet/test_flet_draw.py`)だけを動かしました。
 
 == Windows で確かめた結果(2026-12-16、Windows 11、Flet 1.1.4)
 
@@ -259,7 +266,7 @@ Windows 11 の仮想マシン(`win11`)で確かめました。エンジンは Py
 ファイルの出し入れと命令は、`tools/winvm_pdf.py` の部品(QEMU のゲストエージェント)を使いました。
 窓を開く物は、サインインしている利用者のタスクとして動かしました。
 
-* 窓を開かない試験(`flet-office/tests/test_draw.py`)は通りました。
+* 窓を開かない試験(`pysheet/test_flet_draw.py`)は通りました。
 * 見本の文書と様式を窓に出し、エンジンの PNG と重ねました。違う画素は次のとおりです。
 +
 [cols="3,1,1"]

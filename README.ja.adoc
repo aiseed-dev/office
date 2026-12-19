@@ -78,7 +78,7 @@ xlsx / docx を読み書きする所までは、これだけで足ります。
 
 [source,console]
 ----
-$ pip install flet-office      # officework 0.14 以降が要ります。officework と Flet も一緒に入ります
+$ pip install flet-office      # officework 0.17 以降が要ります。officework と Flet も一緒に入ります
 ----
 
 このパッケージは Python だけででき、アプリは要りません。アルファ版で、Linux と Windows 11 で確かめました。
@@ -138,13 +138,13 @@ def main(page: ft.Page):
 ft.run(main)
 ----
 
-flet-office と aiseed office の窓での編集のどちらを使うかは、先に link:docs/ja/flet-start.adoc[flet-start] で決めます。
+同じ 3 つのコントロールが、Flet 自身の窓でも aiseed office の窓でも動きます。窓ごとにすることは link:docs/ja/flet-start.adoc[flet-start] にあります。
 部品の説明は link:docs/ja/flet-office-manual.adoc[flet-office の手引き] に、そのまま動く例2つは link:flet-office/examples[flet-office/examples] にあります。
 
 
-=== Flet のプログラムの中で編集する(officework.flet)
+=== Flet のプログラムの中で編集する(aiseed office の窓)
 
-`officework.flet` を使うと、利用者はプログラムの中で表計算や文書を編集できます。プログラムは aiseed office の窓で動くので、aiseed office を入れてから `pip install officework flet polars` を実行します。次の例は、受注の一覧と合計を出します。利用者がセルを変えると、合計が変わります。
+aiseed office の窓(`officework.flet` の `run`)では、同じ `Sheet` と `Doc` で、利用者はプログラムの中で表計算や文書を編集できます。プログラムはその窓で動くので、aiseed office を入れてから `pip install officework flet polars` を実行します。次の例は、受注の一覧と合計を出します。利用者がセルを変えると、合計が変わります。
 
 [source,python]
 ----

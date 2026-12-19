@@ -10,17 +10,19 @@ For the spreadsheet and document windows themselves, see the link:calc-manual.ad
 
 Flet draws a program in a window that is made by a separate program, Flet's own client.
 aiseed office can be that window.
-It draws the Flet controls listed under "Controls that are drawn" below, and it adds two controls that Flet does not have:
+It draws the Flet controls listed under "Controls that are drawn" below, and it adds the controls of `officework.flet` that Flet does not have:
 
-* `Sheet`, a spreadsheet (xlsx, ods, csv)
-* `Doc`, a document (docx, odt, adoc)
+* `Sheet`, a spreadsheet (xlsx, ods, csv), which the user edits
+* `Doc`, a document (docx, odt, adoc), which the user edits
+* `Form`, a form filled from data, which is shown but not edited here
 
-Flet's own window does not know these two controls.
-It shows "OfficeworkSheet (not supported)" in their place.
-A program that uses them has to be started with `run`, which is described next.
-
-To show a document or a workbook in Flet's own window, without aiseed office, use the `flet-office` package (link:flet-office-manual.adoc[flet-office]).
-Its controls are also named `Doc` and `Sheet`, but they are different controls: they show the pages as they print, and the user does not edit them.
+These are the same `Doc`, `Sheet` and `Form` that the `flet-office` package gives (link:flet-office-manual.adoc[flet-office]).
+A control looks at the window when it is placed on the page.
+In the window of this booklet (a program started with `run`) it is the editable spreadsheet or document of aiseed office.
+The same program started with Flet's own `ft.run` shows the pages as they print, and the user can write into the fields of a `Form`.
+The wire names that aiseed office draws are `OfficeworkSheet` and `OfficeworkDoc`, which a `Sheet` and a `Doc` hold when they are in this window.
+Flet's own window does not know these two, so the controls never send them to it.
+An argument that works in Flet's own window only (`scroll`, `spacing` of the pages, `show_fields`, the `on_change(name, value)` of `Form`) is accepted and ignored here.
 
 The window must be installed on the machine: aiseed office, from the releases page of the project (a .deb or Flatpak for Linux, a .dmg for macOS, a setup.exe for Windows).
 `pip install officework` alone does not install it.
@@ -344,7 +346,7 @@ aiseed office draws these Flet controls:
 * Icon, and Button with `icon` or `content`
 * Input: TextField, Checkbox, Switch, Radio and RadioGroup, Dropdown, DatePicker
 * Lists and tables: ListTile, DataTable
-* The two controls of this booklet: Sheet and Doc
+* The controls of this booklet: Sheet, Doc and Form
 
 Any other control is drawn as a dashed box with the name of the control and "(未対応)".
 The rest of the page is drawn as usual.

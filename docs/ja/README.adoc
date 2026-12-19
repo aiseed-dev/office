@@ -33,7 +33,7 @@ _元は英語版(link:../en/README.adoc[README.adoc])です。こちらは日本
 |Flet を使ったことがない人のための説明。Flet とは何か、flet-office が何を足すかを、図で説明します |
 
 |link:flet-start.adoc[Flet のプログラムで文書と表計算を使う: 最初に読むページ](link:../en/flet-start.adoc[English])
-|Flet のプログラムに文書や表計算を置く 2 つの方法から選び、要る物を入れて、それぞれの見本を動かす |
+|Flet のプログラムに置く文書と表計算のコントロールが、ウィンドウごとにすること、要る物、それぞれの見本 |
 
 |link:flet-workshop.adoc[研修: 台帳から請求書を出すアプリを作る](link:../en/flet-workshop.adoc[English])
 |手を動かす研修のテキスト(6 回、Debian)。実物の様式を表示し、印を書き、台帳から埋め、欄に書き込み、PDF を保存する |

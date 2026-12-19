@@ -375,7 +375,7 @@ run(main)
 ----
 
 * `ft.run(main)` の代わりに `run(main)` と書きます。Flet のプログラムのほかの所は変わりません。
-* この `Sheet` は `officework.flet` の物です。第1回の `Sheet` とは別のコントロールです。こちらはセルを編集し、第1回の物は印刷のページを表示します。
+* この `Sheet` は、第1回と同じコントロールです。`run` で始めたので aiseed office のウィンドウになり、セルを編集できます。第1回は `ft.run` で始めたので、印刷のページを表示しました。
 * `await grid.read_df()` は、シートを polars の DataFrame で返します。最初の行が列の名前です。
 * `on_change` は、利用者がセルを変えた後に呼ばれます。
 
