@@ -596,6 +596,8 @@ def tab_layout(tabs):
 #
 # (段, 名前, officework, python-docx, openpyxl)
 HOKA = [
+    # The Phonetic Settings window (the arrow of the phonetic guide button); no ribbon button
+    ("ホーム", "phonetic_settings", "", "", ""),
     # クイックアクセスは絵だけのボタンです。名前はその命令の名前を借ります
     ("クイックアクセス", "save", "d.save(パス) / b.save(パス)", "d.save(パス)", "wb.save(パス)"),
     ("クイックアクセス", "print", "", "", ""),

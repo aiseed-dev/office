@@ -1,6 +1,6 @@
 = Show phonetic guide
 
-It is in the Home tab, in a spreadsheet.
+It is in the Home tab, in a spreadsheet. The button has an arrow. The list of the arrow has *Show phonetic guide*, *Edit phonetic guide* and *Phonetic settings...*.
 
 *State: Implemented* — You can use it now.
 
@@ -12,7 +12,7 @@ The reading comes from the cell. A cell keeps the reading when the text was type
 
 When every selected cell with text already shows its guide, the button hides them. Otherwise it shows them all.
 
-The guide is 0.6 of the size of the text. A row without a height of its own grows by the size of the text to hold the guide, and the text stands in the lower part. A row with a height of its own stays as it is. The guide stands at the left of the cell, or as the workbook's phonetic settings say (centred, or spread over the width).
+The guide is 0.6 of the size of the text. A row without a height of its own grows by the size of the text to hold the guide, and the text stands in the lower part. A row with a height of its own stays as it is. The guide stands at the left of the cell, or as the phonetic settings say (centred, or spread over the width). The settings also give the kind of characters (hiragana, full-width or half-width katakana) and the font. They come from *Phonetic settings...* or from the .xlsx file.
 
 == Dialog
 

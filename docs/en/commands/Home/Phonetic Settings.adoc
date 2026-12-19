@@ -1,0 +1,45 @@
+= Phonetic Settings
+
+It is in the Home tab, in a spreadsheet: the arrow of the *Show phonetic guide* button, then *Phonetic settings...*.
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It sets how the phonetic guide (furigana) of the selected cells is drawn: the kind of characters, where the guide stands over the text, and its font. The settings are the `phoneticPr` element of a string in an .xlsx file.
+
+The window works on the cells with text in the selection. A cell with a formula, a number or nothing is left out. The window starts from the settings of the active cell. If the active cell is not one with text, it starts from the first cell with text.
+
+== Dialog
+
+The window is called *Phonetic Settings* and has two pages, *Phonetic* and *Font*.
+
+*Phonetic page*
+
+* *Type*: *Hiragana*, *Full-width Katakana* or *Half-width Katakana*. The default is Full-width Katakana. The reading itself is kept in katakana and is not changed. The guide shows it in the chosen kind of characters, so a change of type changes the letters on the screen, in print and in the PDF.
+* *Alignment*: *No control*, *Left*, *Center* or *Distributed*. The default is Left. Left puts the guide at the left of the cell. Center puts it in the middle of the cell. Distributed spreads the characters of the guide over the width of the cell. No control is drawn like Left.
+
+*Font page*
+
+* *Font*: a list of the fonts of this computer. It starts with the font of the cell.
+* *Font style*: *Regular*, *Italic*, *Bold* or *Bold Italic*. It starts with Regular.
+* *Size*: 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28 or 36 points. It starts with 0.6 of the size of the text, rounded to 0.5 point.
+* *Color*: Automatic (the color of the text) or one of ten colors.
+
+Until you change something on the Font page, the cells keep the font they have. A cell that never had a font setting keeps following its text.
+
+*OK* puts the settings on the cells. Every cell gets the type and the alignment of the window, also a cell that had different ones. *Cancel* closes the window and changes nothing.
+
+One Undo takes back the change on all the cells. The status bar says on how many cells the settings were changed.
+
+If the selection has no cell with text, no window opens and the status bar says to select a cell that holds text. The window does not open on a protected cell or on a large table.
+
+== After OK
+
+The settings are drawn on the screen and in print with the same numbers. They are saved in an .xlsx file: `type`, `alignment` and `fontId` of the `phoneticPr` of the string of each cell, and the font in the font list of the file. A cell that has no settings of its own follows the `phoneticPr` of the sheet. When the sheet has none, the type is Full-width Katakana and the alignment is Left.
+
+The guide shows only in a cell that has a reading and shows its guide (see *Show phonetic guide*). The settings of a cell stay when the guide is hidden.
+
+== From a program
+
+There is no dedicated call.

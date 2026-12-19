@@ -103,6 +103,7 @@ When the same button is in two tabs, it has one page. Both tabs link to that pag
 * link:Home/Conditional formatting.adoc[Conditional formatting]
 * link:Home/Format as table template.adoc[Format as table template]
 * link:Home/Cell Style.adoc[Cell Style]
+* link:Home/Phonetic Settings.adoc[Phonetic Settings]
 
 == Formula
 

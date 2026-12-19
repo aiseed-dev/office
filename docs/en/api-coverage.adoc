@@ -430,6 +430,15 @@ package" in link:python-manual.adoc[the Python manual].
 |image:../../face/icons/show-zeros.svg[,16,16] Show zeros |0を表示する |❌ |画面の表示です。0 を隠しても、xlsx には 0 が残ります |— |—
 |===
 
+== Home
+
+[cols="2,2,^1,3,3,3"]
+|===
+|Name in English |Name in Japanese |Mark |officework |python-docx |openpyxl
+
+|Phonetic Settings |ふりがなの設定 | |— |— |—
+|===
+
 == Quick access
 
 [cols="2,2,^1,3,3,3"]

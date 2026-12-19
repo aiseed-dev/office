@@ -423,6 +423,15 @@ def 大文字にする(段落):
 |image:../../face/icons/show-zeros.svg[,16,16] Show zeros |0を表示する |❌ |画面の表示です。0 を隠しても、xlsx には 0 が残ります |— |—
 |===
 
+== ホーム
+
+[cols="2,2,^1,3,3,3"]
+|===
+|英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
+
+|Phonetic Settings |link:commands/ホーム/ふりがなの設定.adoc[ふりがなの設定] | |— |— |—
+|===
+
 == クイックアクセス
 
 [cols="2,2,^1,3,3,3"]

@@ -1,6 +1,6 @@
 = Edit phonetic guide
 
-It is in the Home tab, in a spreadsheet.
+It is in the Home tab, in a spreadsheet: the arrow of the *Show phonetic guide* button, then *Edit phonetic guide*.
 
 *State: Implemented* — You can use it now.
 

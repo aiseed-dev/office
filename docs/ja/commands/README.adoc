@@ -103,6 +103,7 @@ _元は英語版(link:../../en/commands/README.adoc[README.adoc])です。こち
 * link:ホーム/条件付き書式.adoc[条件付き書式]
 * link:ホーム/表として書式設定.adoc[表として書式設定]
 * link:ホーム/セルのスタイル.adoc[セルのスタイル]
+* link:ホーム/ふりがなの設定.adoc[ふりがなの設定]
 
 == 数式
 
