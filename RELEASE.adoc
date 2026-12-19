@@ -6,6 +6,7 @@ These changes are in the source and come out in the next version.
 
 * A number format whose `%`, `,` or `.` is escaped with a backslash or quoted (`0\%`, `0"%"`) now shows the character as it is. `0\%` showed 300 as `30000%`, because the percent sign multiplied the number by 100 (ECMA-376 18.8.31). An escaped or quoted `E+` no longer makes the number scientific, and a quoted `0` or `#` no longer counts as a digit place.
 * A cell whose number format is the code `General`, as LibreOffice writes it for its default style, shows its number. It showed the number in a form such as `General80`, which did not fit the column and appeared as `#######`.
+* A format made from another one (a web or print variant, or a copy) keeps the font size it states on a screen in English and the other languages that have their own size in the standard format. The size of that language in the standard format won over it, so a copy of a 20 pt format came out at 11 pt. A Japanese screen was not affected.
 * A structured reference keeps the spaces in a column name. A table whose heading ends in spaces, such as "年間  ", gave #REF! for `[[#This Row],[年間  ]]` and `SUBTOTAL(109,支出[[年間  ]])`; both now read the column. A reference typed without the trailing spaces still finds the column when no heading is equal to it.
 * A new Markdown document shows "md" in the status bar. It showed "adoc" until the file was saved.
 * The list at the left of the File page shows a scroll bar when the items do not fit in the height of the window, as the File menu of Euro-Office does.
