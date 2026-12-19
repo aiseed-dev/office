@@ -197,6 +197,15 @@ impl AP<'_, '_> {
                     None => AVal::One(Value::Error("#REF!".into())),
                 })
             }
+            Some(Tok::TableX(tbl, rows, first, last)) => {
+                self.p.next();
+                Ok(match self.p.table_area_values(tbl.as_deref(), rows, first.as_deref(), last.as_deref()) {
+                    Some((cols, vals)) => {
+                        AVal::Arr(vals.chunks(cols.max(1)).map(|r| r.to_vec()).collect())
+                    }
+                    None => AVal::One(Value::Error("#REF!".into())),
+                })
+            }
             // 別シートの範囲も並びで渡す(=SUM(Sheet2!A1:A5) が効く)
             Some(Tok::Sheet(name, a, z)) => {
                 self.p.next();

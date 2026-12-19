@@ -1917,6 +1917,42 @@ mod table_ref_tests {
         assert_eq!(at(&mut s, "G3", "=[@金額]"), Value::Error("#REF!".into()));
     }
 
+    /// The forms Excel writes in a file (ECMA-376 18.17.2.7): the item specifiers in a
+    /// bracket of their own, a column range, and the whole-table items
+    #[test]
+    fn item_specifiers_and_column_ranges_are_read() {
+        let mut s = with_table(true);
+        s.set(Pos::parse("D1").unwrap(), Cell::input("税"));
+        s.tables[0].b = Pos::parse("D5").unwrap();
+        assert_eq!(at(&mut s, "D3", "=売上表[[#This Row],[金額]]*2"), Value::Number(400.0));
+        assert_eq!(at(&mut s, "D4", "=SUM(売上表[[#This Row],[数量]:[金額]])"), Value::Number(901.0));
+        assert_eq!(at(&mut s, "F1", "=SUM(売上表[[#Data],[金額]])"), Value::Number(1200.0));
+        assert_eq!(at(&mut s, "F2", "=SUM(売上表[[#Data],[数量]:[金額]])"), Value::Number(1206.0));
+        assert_eq!(at(&mut s, "F3", "=SUM(売上表[[#Totals],[金額]])"), Value::Number(1200.0));
+        assert_eq!(at(&mut s, "F4", "=COUNTA(売上表[[#Headers],[品名]:[金額]])"), Value::Number(3.0));
+        assert_eq!(at(&mut s, "F5", "=COUNTA(売上表[#All])"), Value::Number(17.0));
+        assert_eq!(at(&mut s, "F6", "=SUM(売上表[[#Headers],[#Data],[金額]])"), Value::Number(1200.0));
+        // Row 7 is outside the table
+        assert_eq!(at(&mut s, "F7", "=売上表[@[金額]]"), Value::Error("#REF!".into()));
+        assert_eq!(at(&mut s, "D2", "=売上表[@[金額]]"), Value::Number(100.0));
+        // A heading that is not there is #REF!; `#This Row` with another item cannot be read
+        assert_eq!(at(&mut s, "F8", "=SUM(売上表[[#This Row],[無い列]])"), Value::Error("#REF!".into()));
+        assert_eq!(at(&mut s, "F9", "=SUM(売上表[[#Data],[#This Row],[金額]])"), Value::Error("#ERROR!".into()));
+    }
+
+    /// A column name with a space or a mark in it, and with an escaped bracket
+    #[test]
+    fn a_column_name_with_marks_is_read() {
+        let mut s = with_table(false);
+        s.set(Pos::parse("D1").unwrap(), Cell::input("金額 (¥)"));
+        s.set(Pos::parse("D3").unwrap(), Cell::input("7"));
+        s.set(Pos::parse("E1").unwrap(), Cell::input("a[b]"));
+        s.set(Pos::parse("E3").unwrap(), Cell::input("9"));
+        s.tables[0].b = Pos::parse("E4").unwrap();
+        assert_eq!(at(&mut s, "G3", "=売上表[[#This Row],[金額 (¥)]]"), Value::Number(7.0));
+        assert_eq!(at(&mut s, "H3", "=売上表[[#This Row],[a'[b']]]"), Value::Number(9.0));
+    }
+
     #[test]
     fn without_a_table_the_old_reading_applies() {
         // 表オブジェクトが無いシートで [ が出たら式のエラー(黙って0にしない)

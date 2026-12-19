@@ -71,6 +71,10 @@ pub(super) enum Tok {
     /// 構造化参照(表の名前 — `[@列]` のときは None, 列の名前, この行だけか)。
     /// `Table1[金額]` = その列のデータ本体、`[@金額]` = いまの行の同じ列
     Table(Option<String>, String, bool),
+    /// A structured reference with item specifiers or a column range: the table (None when
+    /// omitted), the rows as a mask of `TBL_*`, and the first and last column (both None when
+    /// no column is named: every column). `Tbl[[#This Row],[a]:[b]]`, `Tbl[#All]`
+    TableX(Option<String>, u8, Option<String>, Option<String>),
     Name(String),
     Op(char),
     Cmp(String),
@@ -83,14 +87,58 @@ pub(super) enum Tok {
     Semi,
 }
 
-/// 構造化参照 `Table1[金額]` / `Table1[@金額]` / `[@金額]` / `[金額]` を読む。
-/// 読めたら (表の名前, 列の名前, この行だけか, 次の位置)。
-/// `[[#見出し],[列]]` のような入れ子の形は**受けない**(None を返して
-/// 式のエラーにする — 黙って違う範囲を読むより正直)
-#[allow(clippy::type_complexity)]
-pub(super) fn lex_table_ref(b: &[char], i: usize) -> Option<(Option<String>, String, bool, usize)> {
+/// Rows of a structured reference (ECMA-376 18.17.2.7 `keyword`): a mask, so that
+/// `[[#Headers],[#Data]]` is both
+pub(super) const TBL_HEADERS: u8 = 1;
+pub(super) const TBL_DATA: u8 = 2;
+pub(super) const TBL_TOTALS: u8 = 4;
+pub(super) const TBL_THIS_ROW: u8 = 8;
+
+/// One `[…]` item of a structured reference, from `b[i] == '['`: its text with the escapes
+/// (`'` before `[`, `]`, `#` or `'`) taken off, and the position after the `]`.
+fn table_item(b: &[char], i: usize) -> Option<(String, usize)> {
+    if b.get(i) != Some(&'[') {
+        return None;
+    }
+    let mut k = i + 1;
+    let mut s = String::new();
+    while k < b.len() {
+        match b[k] {
+            '\'' if k + 1 < b.len() => {
+                s.push(b[k + 1]);
+                k += 2;
+            }
+            ']' => return Some((s, k + 1)),
+            '[' => return None,
+            c => {
+                s.push(c);
+                k += 1;
+            }
+        }
+    }
+    None // not closed
+}
+
+/// The rows a `#…` item names, as a `TBL_*` mask
+fn table_keyword(item: &str) -> Option<u8> {
+    Some(match item.trim().to_ascii_lowercase().as_str() {
+        "#all" => TBL_HEADERS | TBL_DATA | TBL_TOTALS,
+        "#data" => TBL_DATA,
+        "#headers" => TBL_HEADERS,
+        "#totals" => TBL_TOTALS,
+        "#this row" => TBL_THIS_ROW,
+        _ => return None,
+    })
+}
+
+/// Reads a structured reference (ECMA-376 18.17.2.7): `Table1[金額]`, `Table1[@金額]`,
+/// `[@金額]`, `[金額]`, and the forms with item specifiers and column ranges:
+/// `Table1[[#This Row],[金額]]`, `Table1[[#Data],[a]:[b]]`, `Table1[#All]`. On success returns
+/// the token and the next position. A form that cannot be read is None, which makes the
+/// formula an error: better than reading another range without saying so
+pub(super) fn lex_table_ref(b: &[char], i: usize) -> Option<(Tok, usize)> {
     let (tbl, open) = if b.get(i) == Some(&'[') {
-        (None, i) // 表の名前を省いた形 — いまのセルが入っている表
+        (None, i) // no table name: the table the cell is in
     } else {
         let mut j = i;
         let mut s = String::new();
@@ -103,26 +151,90 @@ pub(super) fn lex_table_ref(b: &[char], i: usize) -> Option<(Option<String>, Str
         }
         (Some(s), j)
     };
-    // 中身は `]` まで。入れ子の `[` があれば受けない
-    let mut k = open + 1;
-    let mut inner = String::new();
-    while k < b.len() && b[k] != ']' {
-        if b[k] == '[' {
+    // `[[…],[…]]`: a list of items between one more pair of brackets
+    if b.get(open + 1) == Some(&'[') {
+        let mut k = open + 1;
+        let mut rows = 0u8;
+        let mut cols: Vec<String> = Vec::new();
+        loop {
+            let (item, next) = table_item(b, k)?;
+            k = next;
+            if let Some(m) = table_keyword(&item) {
+                if !cols.is_empty() {
+                    return None;
+                }
+                rows |= m;
+            } else {
+                let item = item.trim().to_string();
+                if item.is_empty() || item.starts_with('#') || cols.len() >= 2 {
+                    return None;
+                }
+                cols.push(item);
+                if b.get(k) == Some(&':') {
+                    let (second, next) = table_item(b, k + 1)?;
+                    let second = second.trim().to_string();
+                    if second.is_empty() || second.starts_with('#') || table_keyword(&second).is_some() {
+                        return None;
+                    }
+                    cols.push(second);
+                    k = next;
+                }
+            }
+            while b.get(k) == Some(&' ') {
+                k += 1;
+            }
+            match b.get(k) {
+                Some(',') => {
+                    k += 1;
+                    while b.get(k) == Some(&' ') {
+                        k += 1;
+                    }
+                }
+                Some(']') => {
+                    k += 1;
+                    break;
+                }
+                _ => return None,
+            }
+        }
+        let this_row = rows == TBL_THIS_ROW;
+        if rows & TBL_THIS_ROW != 0 && !this_row {
+            return None; // `#This Row` goes with no other item
+        }
+        let one = cols.len() == 1;
+        // The common forms stay the simple token: one column of the data, or of this row
+        if one && (rows == 0 || rows == TBL_DATA) {
+            return Some((Tok::Table(tbl, cols.remove(0), false), k));
+        }
+        if one && this_row {
+            return Some((Tok::Table(tbl, cols.remove(0), true), k));
+        }
+        if rows == 0 {
+            rows = TBL_DATA; // `Tbl[[a]:[b]]`
+        }
+        let last = if cols.len() == 2 { cols.pop() } else { None };
+        return Some((Tok::TableX(tbl, rows, cols.pop(), last), k));
+    }
+    // `Tbl[@[col name]]`: this row, with the column in brackets
+    if b.get(open + 1) == Some(&'@') && b.get(open + 2) == Some(&'[') {
+        let (col, k) = table_item(b, open + 2)?;
+        if b.get(k) != Some(&']') || col.trim().is_empty() || col.trim().starts_with('#') {
             return None;
         }
-        inner.push(b[k]);
-        k += 1;
+        return Some((Tok::Table(tbl, col.trim().to_string(), true), k + 1));
     }
-    if k >= b.len() {
-        return None; // 閉じていない
+    // The body is read up to `]`
+    let (inner, k) = table_item(b, open)?;
+    // `Tbl[#All]`, `Tbl[#This Row]`… the whole table's rows
+    if inner.trim().starts_with('#') {
+        return Some((Tok::TableX(tbl, table_keyword(&inner)?, None, None), k));
     }
     let this_row = inner.starts_with('@');
     let col = inner.trim_start_matches('@').trim().to_string();
-    // `#見出し` などの特別な名前は受けない(上と同じ理由)
-    if col.is_empty() || col.starts_with('#') {
+    if col.is_empty() {
         return None;
     }
-    Some((tbl, col, this_row, k + 1))
+    Some((Tok::Table(tbl, col, this_row), k))
 }
 
 /// `Sheet2!A1` / `売上!A1:B3` / `'4月 実績'!B2` を読む。
@@ -242,8 +354,8 @@ pub(super) fn lex(src: &str) -> Result<Vec<Tok>, String> {
             continue;
         }
         // 構造化参照(表の列)。`[` が要るので、これも当たらなければ素通し
-        if let Some((tbl, col, this_row, k)) = lex_table_ref(&b, i) {
-            out.push(Tok::Table(tbl, col, this_row));
+        if let Some((tok, k)) = lex_table_ref(&b, i) {
+            out.push(tok);
             i = k;
             continue;
         }
@@ -802,6 +914,99 @@ impl<'a> P<'a> {
         (r0 <= r1).then_some((Pos::new(r0, c), Pos::new(r1, c)))
     }
 
+    /// The cells of a structured reference with item specifiers or a column range
+    /// (`Tbl[[#Data],[a]:[b]]`, `Tbl[#All]`), as (width, values by rows). `rows` is a mask of
+    /// `TBL_*`; `first` and `last` name the columns by their headings (None: every column).
+    /// A table of another sheet is read where the table is; `#This Row` is of the own sheet
+    pub(super) fn table_area_values(
+        &self,
+        tbl: Option<&str>,
+        rows: u8,
+        first: Option<&str>,
+        last: Option<&str>,
+    ) -> Option<(usize, Vec<Value>)> {
+        let inside = |t: &crate::TableDef, p: Pos| {
+            p.row >= t.a.row && p.row <= t.b.row && p.col >= t.a.col && p.col <= t.b.col
+        };
+        let own = |g: &dyn Grid| match tbl {
+            Some(n) => g.tables().iter().find(|t| t.name == n).cloned(),
+            None => g.tables().iter().find(|t| inside(t, self.at)).cloned(),
+        };
+        let (grid, t): (&dyn Grid, crate::TableDef) = match own(self.sheet) {
+            Some(t) => (self.sheet, t),
+            None => {
+                let n = tbl?;
+                let g = self.others.iter().find(|g| g.tables().iter().any(|t| t.name == n))?;
+                (*g, own(*g)?)
+            }
+        };
+        let own_sheet = std::ptr::addr_eq(grid as *const dyn Grid, self.sheet as *const dyn Grid);
+        let head = |c: u32| grid.value(Pos::new(t.a.row, c)).display();
+        let col_of = |name: &str| -> Option<u32> {
+            if !t.header {
+                return None; // no heading, no name to find a column by
+            }
+            (t.a.col..=t.b.col).find(|c| head(*c) == name)
+        };
+        let (c0, c1) = match (first, last) {
+            (None, _) => (t.a.col, t.b.col),
+            (Some(a), None) => {
+                let c = col_of(a)?;
+                (c, c)
+            }
+            (Some(a), Some(z)) => {
+                let (x, y) = (col_of(a)?, col_of(z)?);
+                (x.min(y), x.max(y))
+            }
+        };
+        // The data rows lie between the heading row and the totals row
+        let d0 = t.a.row + u32::from(t.header);
+        let d1 = if t.totals { t.b.row.checked_sub(1)? } else { t.b.row };
+        let (r0, r1) = if rows & TBL_THIS_ROW != 0 {
+            if !own_sheet || self.at.row < d0 || self.at.row > d1 {
+                return None;
+            }
+            (self.at.row, self.at.row)
+        } else {
+            let mut lo = u32::MAX;
+            let mut hi = 0u32;
+            let mut add = |a: u32, b: u32| {
+                lo = lo.min(a);
+                hi = hi.max(b);
+            };
+            if rows & TBL_HEADERS != 0 {
+                if !t.header {
+                    return None;
+                }
+                add(t.a.row, t.a.row);
+            }
+            if rows & TBL_DATA != 0 && d0 <= d1 {
+                add(d0, d1);
+            }
+            if rows & TBL_TOTALS != 0 {
+                if !t.totals {
+                    return None;
+                }
+                add(t.b.row, t.b.row);
+            }
+            if lo > hi {
+                return None;
+            }
+            (lo, hi)
+        };
+        let width = (c1 - c0 + 1) as usize;
+        if own_sheet {
+            return Some((width, self.range_values(Pos::new(r0, c0), Pos::new(r1, c1))));
+        }
+        let mut v = Vec::new();
+        for r in r0..=r1 {
+            for c in c0..=c1 {
+                v.push(grid.value(Pos::new(r, c)));
+            }
+        }
+        Some((width, v))
+    }
+
     /// The values of a structured reference, as (width, values by rows).
     /// A table of the own sheet is read as before ([`Self::table_range`]).
     /// Otherwise, a table named in the reference is looked for in the other
@@ -1036,6 +1241,13 @@ impl<'a> P<'a> {
             Some(Tok::Table(tbl, col, this_row)) => {
                 Ok(match self.table_values(tbl.as_deref(), &col, this_row) {
                     // 単独なら先頭の値([@列] は1セルなのでその値)
+                    Some((_, vals)) => vals.into_iter().next().unwrap_or(Value::Empty),
+                    None => Value::Error("#REF!".into()),
+                })
+            }
+            Some(Tok::TableX(tbl, rows, first, last)) => {
+                Ok(match self.table_area_values(tbl.as_deref(), rows, first.as_deref(), last.as_deref()) {
+                    // As for a range used where one value is wanted: the first
                     Some((_, vals)) => vals.into_iter().next().unwrap_or(Value::Empty),
                     None => Value::Error("#REF!".into()),
                 })

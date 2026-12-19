@@ -1059,6 +1059,7 @@ fn has_array_criteria(toks: &[Tok]) -> bool {
             a.iter().any(|t| match t {
                 Tok::Range(..) | Tok::Sheet(..) | Tok::Sheet3(..) | Tok::LBrace => true,
                 Tok::Table(_, _, this_row) => !this_row,
+                Tok::TableX(_, rows, ..) => *rows != super::parse::TBL_THIS_ROW,
                 Tok::Name(n) => ARRAY_FNS.contains(&n.as_str()),
                 _ => false,
             })
