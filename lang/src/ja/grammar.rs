@@ -49,6 +49,15 @@ fn u_row(c: char) -> Option<char> {
 /// near, and 入れる is a verb of its own, so 入れれる stays with the ら抜き rule).
 const POTENTIAL_MARGIN: u16 = 600;
 
+/// One-step verbs that have a five-step partner of the same stem (届く 届ける, 向く 向ける,
+/// 付く 付ける, 続く 続ける). The costs cannot tell 届け (of 届く) from 読め (of 読む),
+/// so these are listed: X+れる is the ら抜き of X+られる, not an extra れ.
+const PAIRED_VERBS: &[&str] = &[
+    "届ける", "向ける", "付ける", "続ける", "開ける", "助ける", "掛ける", "着ける", "預ける", "傾ける", "欠ける", "抜ける", "焼ける", "退ける", "避ける",
+    "設ける", "儲ける", "見つける", "片付ける", "植える", "沈める", "決める", "閉める", "始める", "集める", "進める", "止める", "詰める", "勤める", "認める",
+    "染める", "絞める", "締める", "責める", "温める", "高める", "弱める", "広める", "深める", "早める", "改める", "収める", "治める", "納める", "埋める", "込める",
+];
+
 /// True when the verb `t` (ending in an e-row kana) is the potential of a verb of the
 /// five-step type that the dictionary has, and that verb is the commoner word:
 /// 読め of 読む, 書け of 書く, 話せ of 話す. 食べ is not (食ぶ is not a verb of today).
@@ -56,6 +65,9 @@ const POTENTIAL_MARGIN: u16 = 600;
 fn is_godan_potential(y: &Yomi, t: &Tok) -> bool {
     let Some(last) = t.surface.chars().last() else { return false };
     let Some(u) = u_row(last) else { return false };
+    if PAIRED_VERBS.contains(&format!("{}る", t.surface).as_str()) {
+        return false;
+    }
     if !t.reading.ends_with(last) {
         return false;
     }
@@ -101,6 +113,25 @@ pub fn findings(y: &Yomi, toks: &[Tok]) -> Vec<Finding> {
                 };
                 if let Some(cand) = cand {
                     let found = format!("{}{}{}", t.surface, n.surface, follow.filter(|_| n.surface != "れる").map_or("", |f| f.surface));
+                    out.push(grammar(found, cand, t.at));
+                    continue;
+                }
+            }
+            // 続け + れる: the dictionary reads 続け as a form of 続く, but 続ける is a one-step verb
+            // too (a pair of an intransitive and a transitive verb), so this is the ら抜き of 続けられる
+            if ends_e && t.pos.conj_type().starts_with("五段") && t.pos.conj_form() == "仮定形" && !potential {
+                let verb = format!("{}る", t.surface);
+                let one_step = y.lookup(&verb).iter().any(|e| {
+                    let p = crate::ja::morph::Pos::parse(y.pos(e.left));
+                    p.is("動詞", "自立") && p.conj_type() == "一段"
+                });
+                if let Some(n) = toks.get(i + 1).filter(|n| one_step && n.pos.is("動詞", "接尾") && n.pos.base() == "れる" && n.surface.starts_with('れ') && n.at == t.end) {
+                    let mut found = format!("{}{}", t.surface, n.surface);
+                    let mut cand = format!("{}ら{}", t.surface, n.surface);
+                    if let Some(f) = toks.get(i + 2).filter(|f| f.at == n.end && follows(f)) {
+                        found.push_str(f.surface);
+                        cand.push_str(f.surface);
+                    }
                     out.push(grammar(found, cand, t.at));
                     continue;
                 }
@@ -194,6 +225,13 @@ mod tests {
     fn an_extra_re_after_a_potential_is_taken_away() {
         assert_eq!(run("読めれる"), vec![("読めれる".to_string(), "読める".to_string())]);
         assert_eq!(run("読めれない"), vec![("読めれない".to_string(), "読めない".to_string())]);
+    }
+
+    #[test]
+    fn a_dropped_ra_of_a_verb_with_a_five_step_partner_is_still_found() {
+        for (w, c) in [("続けれる", "続けられる"), ("届けれる", "届けられる"), ("開けれる", "開けられる"), ("向けれる", "向けられる"), ("決めれる", "決められる"), ("閉めれる", "閉められる")] {
+            assert_eq!(run(w), vec![(w.to_string(), c.to_string())], "{w}");
+        }
     }
 
     #[test]
