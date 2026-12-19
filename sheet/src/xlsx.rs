@@ -20,6 +20,7 @@ pub mod styles;
 /// `theme1.xml` の読み書き
 pub mod theme;
 mod chart;
+mod chart_read;
 mod write;
 /// Filling an Excel template in place, the other parts as they were
 pub mod patch;

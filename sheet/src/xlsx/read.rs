@@ -903,16 +903,10 @@ pub(super) enum DrawKind {
     /// 図形。中身(種類・色・文字・回転・線幅…)は詰めてあり、
     /// 置き場所と大きさ(at / width / height / dx / dy)は受け手が埋める
     Shape(Box<book::SheetShape>),
-    /// **グラフ。中身は持たない。**
-    ///
-    /// officework はグラフの模型を持たない — 描くのは matplotlib で、
-    /// 出来上がりは画像として置く(発注者確定)。だから系列も軸も読まない。
-    ///
-    /// **それでも、在ったことは言う。** 家訓は「読めなかった物は黙って
-    /// 落とさない」で、**「持たない」と「黙って捨てる」は別のこと**
-    /// (2026-08-11。リッチテキストで同じ区別をしたのと同じ形)。
-    /// 保存では原本の drawing がそのまま持ち越されるので、**壊れはしない。**
-    Chart,
+    /// A chart frame, with the relationship id of its chart part. Line and area
+    /// charts are read into display shapes (`chart_read`); other types are reported
+    /// as not shown. A save carries the original drawing and chart parts over.
+    Chart(String, Option<(Pos, f32, f32)>),
     /// **SmartArt** (a `graphicFrame` whose `a:graphicData` is a diagram,
     /// MS-ODRAWXML 2.1.3). Holds the `r:dm` relationship id of the data part,
     /// which names the laid-out result. It is not a chart.
@@ -1572,6 +1566,8 @@ pub(super) fn parse_drawing_anchors_spans(
     // 束は子ごとに押し出すので、入れ物の終わりで押し出す分と分ける
     let mut grp_out: Vec<(Pos, i64, i64, i64, i64, DrawKind)> = Vec::new();
     let mut is_chart = false;
+    let mut chart_rid: Option<String> = None;
+    let mut is_two = false;
     // A diagram frame (SmartArt) and the `r:dm` id of its data part
     let mut is_smart = false;
     let mut smart_dm: Option<String> = None;
@@ -1641,6 +1637,7 @@ pub(super) fn parse_drawing_anchors_spans(
                     (to_col, to_row) = (None, None);
                     (to_off_x, to_off_y) = (0, 0);
                     adj_list.clear();
+                    is_two = t == b"twoCellAnchor";
                     to_cells = t == b"twoCellAnchor"
                         && !matches!(
                             attr(&e, "editAs").as_deref(),
@@ -1739,6 +1736,8 @@ pub(super) fn parse_drawing_anchors_spans(
                 }
                 // グラフの入れ物。**中に入らない** — 在ったことだけ控える
                 b"graphicFrame" => is_chart = true,
+                // The chart part of the frame (`c:chart r:id`, 20.5.2.17 / 21.2.2.27)
+                b"chart" if is_chart => chart_rid = attr(&e, "id"),
                 // The frame holds a diagram, not a chart
                 b"graphicData" if attr(&e, "uri").as_deref() == Some(DIAGRAM_URI) => {
                     is_smart = true;
@@ -1842,6 +1841,7 @@ pub(super) fn parse_drawing_anchors_spans(
                     is_smart = true;
                 }
                 b"relIds" if is_smart => smart_dm = attr(&e, "dm"),
+                b"chart" if is_chart => chart_rid = attr(&e, "id"),
                 b"ext" => {
                     if cx.is_none() {
                         cx = attr(&e, "cx").and_then(|v| v.parse().ok());
@@ -2205,7 +2205,21 @@ pub(super) fn parse_drawing_anchors_spans(
                             }
                         }
                         _ if is_smart => Some(DrawKind::SmartArt(smart_dm.take().unwrap_or_default())),
-                        _ if is_chart => Some(DrawKind::Chart),
+                        _ if is_chart => Some(DrawKind::Chart(
+                            chart_rid.take().unwrap_or_default(),
+                            // A twoCellAnchor holds the frame by its two cells whatever
+                            // `editAs` says (20.5.2.33; `editAs` only says how the frame
+                            // follows later changes of the cells, 20.5.3.2). The frame's
+                            // own `a:ext` may be 0, as in files written by openpyxl
+                            match (is_two, to_col, to_row) {
+                                (true, Some(c), Some(r)) => Some((
+                                    Pos::new(r, c),
+                                    to_off_x as f32 / 9525.0,
+                                    to_off_y as f32 / 9525.0,
+                                )),
+                                _ => None,
+                            },
+                        )),
                         _ => None,
                     };
                     if let (Some(c), Some(rr), Some(k)) = (col, row, kind) {
@@ -3162,7 +3176,7 @@ pub fn read<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
 
 /// [`read`] with [`ReadOptions`]
 pub fn read_with<R: Read + Seek>(src: R, opts: &ReadOptions) -> Result<(Book, Report), String> {
-    let (mut book, rep) = read_inner(src)?;
+    let (mut book, rep, charts) = read_inner(src)?;
     if let Some(d) = opts.date1904 {
         book.date1904 = d;
     }
@@ -3215,13 +3229,47 @@ pub fn read_with<R: Read + Seek>(src: R, opts: &ReadOptions) -> Result<(Book, Re
     for sh in &mut book.sheets {
         book::row_fit::fit_rows(sh, standard.as_ref(), &basis);
     }
+    // The charts are drawn with the size of the cells they are held by
+    for c in charts {
+        let Some(sh) = book.sheets.get(c.sheet) else { continue };
+        let cells = super::write::Cells { sh, basis: &basis };
+        let (w, h) = match c.to {
+            Some((to, tx, ty)) => {
+                let (x0, y0) = cells.abs(c.at, c.off.0, c.off.1);
+                let (x1, y1) = cells.abs(to, tx, ty);
+                (x1 - x0, y1 - y0)
+            }
+            None => c.size,
+        };
+        let parts = super::chart_read::draw_parsed(&c.chart, w, h);
+        let sh = &mut book.sheets[c.sheet];
+        for mut sp in parts {
+            sp.at = c.at;
+            sp.dx_px += c.off.0;
+            sp.dy_px += c.off.1;
+            sp.z = c.z;
+            sh.shapes.push(sp);
+        }
+    }
     Ok((book, rep))
 }
 
-fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
+/// A chart read from a drawing, drawn once the columns and rows are measured
+struct PendingChart {
+    sheet: usize,
+    at: Pos,
+    off: (f32, f32),
+    to: Option<(Pos, f32, f32)>,
+    size: (f32, f32),
+    z: u32,
+    chart: super::chart_read::Parsed,
+}
+
+fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>), String> {
     let mut zip = zip::ZipArchive::new(src).map_err(|e| format!("zipを開けません: {e}"))?;
     crate::zip_guard(&mut zip)?;
     let mut rep = Report::default();
+    let mut charts: Vec<PendingChart> = Vec::new();
     // A VBA project is never run and never written (an xlsm opens as its sheets)
     let macro_parts = {
         let mut ct = String::new();
@@ -4494,7 +4542,32 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
                     // **持たないが、黙らない。** グラフの模型は持たない
                     // 決めなので描かないが、在ったことは帳簿に載せる。
                     // 原本の drawing は保存で持ち越されるので壊れはしない
-                    DrawKind::Chart => rep.note("グラフ(chart)"),
+                    DrawKind::Chart(rid, to) => {
+                        // **A display copy.** Line and area charts are drawn as shapes after
+                        // the columns and rows are measured (`read_with`); the original
+                        // drawing and chart parts are carried over by a save, so the chart
+                        // in the saved file is the original
+                        let parsed = dmap
+                            .iter()
+                            .find(|(id, _, _, _)| *id == rid)
+                            .and_then(|(_, _, t, _)| {
+                                let mut x = String::new();
+                                zip.by_name(&resolve_target(t)).ok()?.read_to_string(&mut x).ok()?;
+                                super::chart_read::read_chart(&x, &theme_colors)
+                            });
+                        match parsed {
+                            Some(chart) => charts.push(PendingChart {
+                                sheet: book.sheets.len(),
+                                at,
+                                off: (ox_emu as f32 / 9525.0, oy_emu as f32 / 9525.0),
+                                to,
+                                size: (width_px, height_px),
+                                z,
+                                chart,
+                            }),
+                            None => rep.note("グラフ(chart)"),
+                        }
+                    }
                     // **数式は絵にして置きます。** Excel はテキストボックスの
                     // 中に OMML で書きますが、こちらは LaTeX を組めるので、
                     // 読んだ式を組んで画像として置きます。大きさは組んだ
@@ -4821,7 +4894,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report), String> {
         rest.push(raw);
     }
     book.names_raw = rest;
-    Ok((book, rep))
+    Ok((book, rep, charts))
 }
 
 /// `_xlnm.Print_Area` の definedName を(シート番号, 範囲の列)に解く。

@@ -6360,3 +6360,118 @@ check this</t></r></text></comment></commentList></comments>"#);
         assert!(super::super::write::well_formed_for_test(out_styles.as_bytes()));
     }
 }
+
+/// A line chart in a received xlsx (ECMA-376 21.2, `c:lineChart`): the frame is read
+/// into the shapes that the screen and the PDF draw, nothing is reported as skipped,
+/// and a save with the original keeps the chart part and the frame as they were.
+#[cfg(test)]
+mod chart_read_tests {
+    use super::*;
+
+    const XDR: &str = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
+    const A: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
+    const PKG: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
+    const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const C: &str = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+
+    fn chart_part(kind: &str) -> String {
+        let pts = |m: i32| -> String {
+            (0..5).map(|i| format!("<c:pt idx=\"{i}\"><c:v>{}</c:v></c:pt>", (i + 1) * m)).collect()
+        };
+        format!(
+            r#"<c:chartSpace xmlns:c="{C}" xmlns:a="{A}"><c:chart><c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>Visitors</a:t></a:r></a:p></c:rich></c:tx></c:title>
+<c:plotArea><c:{kind}><c:grouping val="standard"/><c:ser><c:idx val="0"/><c:order val="0"/>
+<c:spPr><a:ln w="15875"><a:solidFill><a:srgbClr val="4472C4"/></a:solidFill></a:ln></c:spPr>
+<c:cat><c:numRef><c:f>Sheet1!$A$2:$A$6</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="5"/>{}</c:numCache></c:numRef></c:cat>
+<c:val><c:numRef><c:f>Sheet1!$B$2:$B$6</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="5"/>{}</c:numCache></c:numRef></c:val></c:ser>
+<c:axId val="10"/><c:axId val="20"/></c:{kind}>
+<c:catAx><c:axId val="10"/><c:delete val="0"/></c:catAx>
+<c:valAx><c:axId val="20"/><c:delete val="0"/><c:majorGridlines/></c:valAx></c:plotArea></c:chart></c:chartSpace>"#,
+            pts(1),
+            pts(10)
+        )
+    }
+
+    fn xlsx_with_chart(kind: &str) -> Vec<u8> {
+        let b = Book::new();
+        let mut buf = Cursor::new(Vec::new());
+        write(&b, &mut buf).expect("write");
+        let mut z = zip::ZipArchive::new(Cursor::new(buf.into_inner())).unwrap();
+        let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let o = zip::write::SimpleFileOptions::default();
+        for i in 0..z.len() {
+            let mut f = z.by_index(i).unwrap();
+            let name = f.name().to_string();
+            let mut body = Vec::new();
+            f.read_to_end(&mut body).unwrap();
+            if name.ends_with("sheet1.xml") {
+                body = String::from_utf8(body).unwrap()
+                    .replace("</worksheet>", r#"<drawing r:id="rIdD"/></worksheet>"#).into_bytes();
+            }
+            w.start_file(name, o).unwrap();
+            w.write_all(&body).unwrap();
+        }
+        let parts: Vec<(&str, String)> = vec![
+            ("xl/worksheets/_rels/sheet1.xml.rels", format!(r#"<Relationships xmlns="{PKG}"><Relationship Id="rIdD" Type="{REL}/drawing" Target="../drawings/drawing1.xml"/></Relationships>"#)),
+            ("xl/drawings/drawing1.xml", format!(
+                r#"<xdr:wsDr xmlns:xdr="{XDR}" xmlns:a="{A}" xmlns:r="{REL}"><xdr:twoCellAnchor editAs="oneCell">
+<xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>2</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>
+<xdr:to><xdr:col>9</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>20</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>
+<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="Chart 1"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>
+<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>
+<a:graphic><a:graphicData uri="{C}"><c:chart xmlns:c="{C}" r:id="rId1"/></a:graphicData></a:graphic>
+</xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>"#)),
+            ("xl/drawings/_rels/drawing1.xml.rels", format!(r#"<Relationships xmlns="{PKG}"><Relationship Id="rId1" Type="{REL}/chart" Target="../charts/chart1.xml"/></Relationships>"#)),
+            ("xl/charts/chart1.xml", chart_part(kind)),
+        ];
+        for (name, body) in parts {
+            w.start_file(name, o).unwrap();
+            w.write_all(body.as_bytes()).unwrap();
+        }
+        w.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn a_line_chart_is_read_into_shapes() {
+        let (b, rep) = read(Cursor::new(xlsx_with_chart("lineChart"))).unwrap();
+        assert!(!rep.unsupported.iter().any(|(w, _)| w.contains("グラフ")), "{:?}", rep.unsupported);
+        let sh = &b.sheets[0];
+        // The frame is the first shape, at the cell the chart is anchored to
+        assert_eq!(sh.shapes[0].kind, "rect");
+        assert_eq!(sh.shapes[0].at, Pos::new(2, 1));
+        assert!(sh.shapes[0].width_px > 100.0 && sh.shapes[0].height_px > 100.0);
+        assert!(sh.shapes.iter().any(|s| s.text.as_deref() == Some("Visitors")));
+        let line = sh.shapes.iter().find(|s| s.kind == "path").expect("the line");
+        assert_eq!(line.points.len(), 5);
+        assert_eq!(line.line.as_deref(), Some("4472C4"));
+    }
+
+    #[test]
+    fn a_chart_type_that_is_not_drawn_is_still_reported() {
+        let (b, rep) = read(Cursor::new(xlsx_with_chart("barChart"))).unwrap();
+        assert!(rep.unsupported.iter().any(|(w, _)| w.contains("グラフ")), "{:?}", rep.unsupported);
+        assert!(b.sheets[0].shapes.is_empty());
+    }
+
+    /// The shapes are display copies: a save writes the original frame and chart part once
+    #[test]
+    fn a_save_keeps_the_original_chart() {
+        let src = xlsx_with_chart("lineChart");
+        let (book, _) = read(Cursor::new(&src)).unwrap();
+        let mut out = Vec::new();
+        crate::xlsx::write_with(&book, Some(Cursor::new(&src)), Cursor::new(&mut out)).unwrap();
+        let mut z = zip::ZipArchive::new(Cursor::new(out)).unwrap();
+        let mut get = |n: &str| {
+            let mut s = String::new();
+            z.by_name(n).unwrap_or_else(|_| panic!("no part {n}")).read_to_string(&mut s).unwrap();
+            s
+        };
+        assert_eq!(get("xl/charts/chart1.xml"), chart_part("lineChart"));
+        let d = get("xl/drawings/drawing1.xml");
+        assert_eq!(d.matches("<xdr:graphicFrame").count(), 1, "{d}");
+        assert!(!d.contains("<xdr:sp>") && !d.contains("<xdr:sp "), "the display shapes were written: {d}");
+        // Read again: the same chart
+        let (again, _) = read(Cursor::new(z.into_inner().into_inner())).unwrap();
+        assert_eq!(again.sheets[0].shapes.len(), book.sheets[0].shapes.len());
+    }
+}

@@ -1032,6 +1032,24 @@ mod shape_tests {
         assert_eq!(dash_units("solid"), None);
     }
 
+    /// A path with no fill is an open line (a line of a chart): it is not closed back to
+    /// its first point; a filled path is closed
+    #[test]
+    fn an_unfilled_path_is_not_closed_in_the_svg() {
+        let pts = |v: &[(f32, f32)]| v.iter().map(|&at| PathPoint { at, ..Default::default() }).collect::<Vec<_>>();
+        let mut sh = SheetShape {
+            width_px: 100.0,
+            height_px: 50.0,
+            kind: "path".into(),
+            line: Some("4472C4".into()),
+            points: pts(&[(0.0, 1.0), (0.5, 0.0), (1.0, 0.5)]),
+            ..Default::default()
+        };
+        assert!(!sh.to_svg().contains('Z'), "{}", sh.to_svg());
+        sh.fill = Some("ED7D31".into());
+        assert!(sh.to_svg().contains('Z'));
+    }
+
     #[test]
     fn shape_svg_carries_size_and_colour() {
         let sh = SheetShape {

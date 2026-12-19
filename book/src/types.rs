@@ -2112,7 +2112,9 @@ impl SheetShape {
                 // 自由な形(path)は塗る。折れ線ものは塗らない
                 let f_ = if self.kind == "path" { fill } else { "none" };
                 // 穴は even-odd で抜く(内側の輪郭が塗りを打ち消す)
-                let close = if self.kind == "path" { "Z" } else { "" };
+                // An open line is not closed: the stroke of a path with no fill would
+                // run from its last point back to its first (the paper does the same)
+                let close = if self.kind == "path" && self.fill.is_some() { "Z" } else { "" };
                 format!(
                     r#"<path d="{d}{close}" fill="{f_}" fill-rule="evenodd" stroke="{line}" stroke-width="{w_}" stroke-opacity="{o_}" stroke-linecap="round" stroke-linejoin="round"/>{dots}"#
                 )
