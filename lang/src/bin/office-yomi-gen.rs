@@ -4,6 +4,8 @@
 //!
 //! Writes `officework-yomi.bin` and `LICENSE-mozc-dictionary.txt` (the licence
 //! texts, which must be shipped with the file) into the output folder.
+//! The folder must also hold the Mozc `LICENSE`, which sits at the top of the
+//! Mozc repository and not in `dictionary_oss`: copy it in first (yomi.yml does).
 
 use std::path::Path;
 

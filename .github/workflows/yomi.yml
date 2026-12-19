@@ -38,10 +38,13 @@ jobs:
           mkdir mozc && cd mozc
           git init -q .
           git remote add origin https://github.com/google/mozc.git
-          git sparse-checkout set --no-cone /src/data/dictionary_oss
+          # The Mozc licence is at the top of the repository, not in dictionary_oss
+          git sparse-checkout set --no-cone /src/data/dictionary_oss /LICENSE
           git fetch -q --depth 1 --filter=blob:none origin "$MOZC_COMMIT"
           git checkout -q FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$MOZC_COMMIT"
+          # office-yomi-gen reads LICENSE and README.txt from the dictionary folder
+          cp LICENSE src/data/dictionary_oss/LICENSE
           ls src/data/dictionary_oss
           echo "MOZC_DICT_DIR=$PWD/src/data/dictionary_oss" >> "$GITHUB_ENV"
       - name: Make the packages
