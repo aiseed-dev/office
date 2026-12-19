@@ -522,6 +522,7 @@ impl Calc {
             sheet_ui: Vec::new(),
             clip: None,
             clip_cells: None,
+            clip_ph: Vec::new(),
             clip_range: None,
             gridlines: true,
             input: Editor::new(""),
@@ -875,7 +876,8 @@ impl Calc {
         let takasa: Vec<(u32, Option<f32>)> = (a.row..=b.row)
             .map(|r| (r, sh.row_height.get(&r).copied()))
             .collect();
-        self.undo_stack.push(vec![crate::Hikae::Sabun(self.active, cells, takasa)]);
+        let ph: Vec<(Pos, Option<book::PhData>)> = cells.iter().map(|(p, _)| (*p, sh.ph_get(*p))).collect();
+        self.undo_stack.push(vec![crate::Hikae::Sabun(self.active, cells, takasa, ph)]);
         if self.undo_stack.len() > 100 {
             self.undo_stack.remove(0);
         }
@@ -925,7 +927,7 @@ impl Calc {
             crate::Hikae::Marugoto(i, _) => {
                 crate::Hikae::Marugoto(*i, Box::new(self.book.sheets[*i].clone()))
             }
-            crate::Hikae::Sabun(i, cells, takasa) => crate::Hikae::Sabun(
+            crate::Hikae::Sabun(i, cells, takasa, ph) => crate::Hikae::Sabun(
                 *i,
                 cells
                     .iter()
@@ -935,6 +937,7 @@ impl Calc {
                     .iter()
                     .map(|(r, _)| (*r, self.book.sheets[*i].row_height.get(r).copied()))
                     .collect(),
+                ph.iter().map(|(p, _)| (*p, self.book.sheets[*i].ph_get(*p))).collect(),
             ),
         }
     }
@@ -944,7 +947,10 @@ impl Calc {
         match h {
             crate::Hikae::Format(_, name) => self.book.format = name,
             crate::Hikae::Marugoto(i, sh) => self.book.sheets[i] = *sh,
-            crate::Hikae::Sabun(i, cells, takasa) => {
+            crate::Hikae::Sabun(i, cells, takasa, ph) => {
+                for (p, g) in ph {
+                    self.book.sheets[i].ph_set(p, g);
+                }
                 for (r, h) in takasa {
                     match h {
                         Some(h) => {

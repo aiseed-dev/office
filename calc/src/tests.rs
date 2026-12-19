@@ -8017,6 +8017,69 @@ mod combo_tests {
         });
     }
 
+    /// The reading (furigana) of a cell goes with its contents: Delete drops it and Undo brings
+    /// it back, a row inserted above moves it, copy and paste and fill carry it, and text from
+    /// outside has none.
+    #[gpui::test]
+    fn the_reading_of_a_cell_follows_its_contents(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            let a1 = Pos::new(0, 0);
+            let reading = |this: &Calc, p: Pos| this.sheet().phonetics.get(&p).cloned();
+            this.book.sheets[0].set(a1, book::Cell::input("斎藤"));
+            this.book.sheets[0].phonetics.insert(a1, "サイトウ".into());
+            this.book.sheets[0].phonetic_show.insert(a1);
+
+            // Delete drops the reading with the text, and Undo and Redo put it back and take it away
+            this.cursor = a1;
+            this.anchor = None;
+            this.clear_selection_now();
+            assert!(this.sheet().phonetics.is_empty() && this.sheet().phonetic_show.is_empty());
+            this.undo_sheet();
+            assert_eq!(reading(this, a1).as_deref(), Some("サイトウ"));
+            assert!(this.sheet().phonetic_show.contains(&a1));
+            this.redo_sheet();
+            assert!(this.sheet().phonetics.is_empty());
+            this.undo_sheet();
+
+            // A copy pasted below carries the reading
+            this.cursor = a1;
+            this.sync_input();
+            this.copy_now(cx);
+            this.cursor = Pos::new(3, 0);
+            this.sync_input();
+            this.paste_now(cx);
+            assert_eq!(reading(this, Pos::new(3, 0)).as_deref(), Some("サイトウ"));
+            assert!(this.sheet().phonetic_show.contains(&Pos::new(3, 0)));
+            // and pasting a cell without one over it removes it
+            this.book.sheets[0].set(Pos::new(5, 0), book::Cell::input("x"));
+            this.cursor = Pos::new(5, 0);
+            this.sync_input();
+            this.copy_now(cx);
+            this.cursor = Pos::new(3, 0);
+            this.sync_input();
+            this.paste_now(cx);
+            assert!(reading(this, Pos::new(3, 0)).is_none());
+
+            // Fill down takes the reading of the cell above
+            this.cursor = a1;
+            this.anchor = Some(Pos::new(2, 0));
+            this.sync_input();
+            this.run_cmd("fill-down", cx);
+            assert_eq!(reading(this, Pos::new(2, 0)).as_deref(), Some("サイトウ"));
+            this.anchor = None;
+
+            // A row inserted above A1 moves the reading with it
+            this.cursor = a1;
+            this.sync_input();
+            this.run_cmd("insrow", cx);
+            assert!(reading(this, a1).is_none());
+            assert_eq!(reading(this, Pos::new(1, 0)).as_deref(), Some("サイトウ"));
+            this.undo_sheet();
+            assert_eq!(reading(this, a1).as_deref(), Some("サイトウ"));
+        });
+    }
+
     #[gpui::test]
     fn a_click_on_a_column_header_with_frozen_rows_makes_the_first_row_below_them_active(cx: &mut gpui::TestAppContext) {
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));

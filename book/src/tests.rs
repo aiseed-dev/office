@@ -1673,3 +1673,132 @@ mod number_locale_tests {
         assert!(!CondPeriod::ThisMonth.holds(today + 6, today));
     }
 }
+
+/// The per-cell tables (readings, links, comments...) follow their cells when lines or cells are
+/// inserted, deleted or moved.
+mod cell_tables_tests {
+    use crate::{Cell, Pos, Sheet};
+
+    fn at(r: u32, c: u32) -> Pos {
+        Pos::new(r, c)
+    }
+
+    /// B2 holds a text with a reading, a link and a comment; A1 has a reading too
+    fn sheet() -> Sheet {
+        let mut s = Sheet::default();
+        for p in [at(0, 0), at(1, 1), at(2, 2)] {
+            s.set(p, Cell::input("字"));
+        }
+        for (p, r) in [(at(0, 0), "ア"), (at(1, 1), "イ"), (at(2, 2), "ウ")] {
+            s.phonetics.insert(p, r.into());
+            s.phonetic_seg.insert(p, "0-1".into());
+            s.phonetic_show.insert(p);
+        }
+        s.links.insert(at(1, 1), "https://example.com".into());
+        s.comments.insert(at(1, 1), crate::CommentThread::default());
+        s
+    }
+
+    fn reading(s: &Sheet, p: Pos) -> Option<&str> {
+        s.phonetics.get(&p).map(String::as_str)
+    }
+
+    /// Every field of `Sheet` that is keyed by a cell position is listed here or in `remap_cell_tables`
+    #[test]
+    fn every_per_cell_table_is_moved_or_left_out_on_purpose() {
+        // Moved by `Sheet::remap_cell_tables`
+        let moved = [
+            "links", "link_tips", "link_display", "comments", "comment_keep", "comment_vml",
+            "rich_runs", "phonetics", "phonetic_seg", "phonetic_show",
+        ];
+        // Left out: `cells` is moved by each operation; `style_of` is checked against the cell's
+        // format when saved; `spills` and `cse` are built again by the recalculation
+        let left_out = ["cells", "style_of", "spills", "cse"];
+        let src = include_str!("types.rs");
+        let body = src.split("pub struct Sheet {").nth(1).expect("Sheet").split("\n}\n").next().unwrap();
+        for line in body.lines() {
+            let l = line.trim();
+            let Some(rest) = l.strip_prefix("pub ") else { continue };
+            let Some((name, ty)) = rest.split_once(':') else { continue };
+            let keyed = ty.contains("Map<Pos,") || ty.contains("Set<Pos>");
+            if keyed {
+                let name = name.trim();
+                assert!(
+                    moved.contains(&name) || left_out.contains(&name),
+                    "`{name}` is kept per cell: move it in Sheet::remap_cell_tables (or leave it out in this test, with the reason)"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn insert_and_delete_row_move_the_readings() {
+        let mut s = sheet();
+        s.insert_row(1);
+        assert_eq!(reading(&s, at(0, 0)), Some("ア"));
+        assert_eq!(reading(&s, at(2, 1)), Some("イ"));
+        assert_eq!(reading(&s, at(3, 2)), Some("ウ"));
+        assert!(s.phonetics.get(&at(1, 1)).is_none());
+        assert!(s.phonetic_show.contains(&at(2, 1)) && !s.phonetic_show.contains(&at(1, 1)));
+        assert!(s.phonetic_seg.contains_key(&at(2, 1)));
+        assert!(s.links.contains_key(&at(2, 1)) && s.comments.contains_key(&at(2, 1)));
+        s.remove_row(2); // the row of B2 goes away with its reading
+        assert_eq!(s.phonetics.len(), 2);
+        assert_eq!(reading(&s, at(2, 2)), Some("ウ"));
+        assert!(s.links.is_empty() && s.comments.is_empty() && s.phonetic_show.len() == 2);
+    }
+
+    #[test]
+    fn insert_and_delete_column_move_the_readings() {
+        let mut s = sheet();
+        s.insert_col(0);
+        assert_eq!(reading(&s, at(0, 1)), Some("ア"));
+        assert_eq!(reading(&s, at(1, 2)), Some("イ"));
+        s.remove_col(1);
+        assert!(s.phonetics.get(&at(0, 1)).is_none());
+        assert_eq!(reading(&s, at(1, 1)), Some("イ"));
+        assert_eq!(reading(&s, at(2, 2)), Some("ウ"));
+        assert_eq!(s.phonetics.len(), 2);
+    }
+
+    #[test]
+    fn insert_and_delete_cells_move_the_readings() {
+        let mut s = sheet();
+        s.insert_cells(at(1, 1), at(1, 1), false).unwrap(); // shift down
+        assert_eq!(reading(&s, at(2, 1)), Some("イ"));
+        assert_eq!(reading(&s, at(2, 2)), Some("ウ"));
+        assert!(s.links.contains_key(&at(2, 1)));
+        s.insert_cells(at(2, 1), at(2, 1), true).unwrap(); // shift right
+        assert_eq!(reading(&s, at(2, 2)), Some("イ"));
+        assert_eq!(reading(&s, at(2, 3)), Some("ウ"));
+        s.delete_cells(at(2, 2), at(2, 2), true).unwrap(); // shift left: the reading of C3 goes
+        assert_eq!(reading(&s, at(2, 2)), Some("ウ"));
+        assert_eq!(s.phonetics.len(), 2);
+        s.delete_cells(at(0, 0), at(0, 0), false).unwrap(); // shift up
+        assert_eq!(s.phonetics.len(), 1);
+        assert_eq!(reading(&s, at(2, 2)), Some("ウ"));
+    }
+
+    #[test]
+    fn moving_a_range_takes_the_readings_and_replaces_those_at_the_destination() {
+        let mut s = sheet();
+        // B2 moves onto C3: the reading of C3 is replaced by that of B2
+        s.move_range(at(1, 1), at(1, 1), 1, 1, false);
+        assert!(s.phonetics.get(&at(1, 1)).is_none());
+        assert_eq!(reading(&s, at(2, 2)), Some("イ"));
+        assert_eq!(reading(&s, at(0, 0)), Some("ア"));
+        assert_eq!(s.phonetics.len(), 2);
+        assert!(s.phonetic_show.contains(&at(2, 2)) && s.links.contains_key(&at(2, 2)));
+    }
+
+    #[test]
+    fn reading_can_be_copied_and_put() {
+        let mut s = sheet();
+        let ph = s.ph_get(at(1, 1));
+        assert!(ph.is_some());
+        s.ph_set(at(5, 5), ph);
+        assert_eq!(reading(&s, at(5, 5)), Some("イ"));
+        s.ph_set(at(5, 5), None);
+        assert!(s.ph_get(at(5, 5)).is_none());
+    }
+}

@@ -397,6 +397,7 @@ pub(crate) fn paste_values_cells(s: &mut book::Sheet, at: Pos, cells: &[Vec<Opti
             let p = Pos::new(at.row + dr as u32, at.col + dc as u32);
             let fmt = s.get(p).map(|c| c.fmt.clone()).unwrap_or_default();
             let value = src.as_ref().map(|c| c.value.clone()).unwrap_or(Value::Empty);
+            s.ph_set(p, None);
             s.set(p, Cell { formula: None, value, fmt });
             n += 1;
         }
@@ -418,6 +419,7 @@ pub(crate) fn paste_values_text(s: &mut book::Sheet, at: Pos, grid: &[Vec<String
                 Cell::input(text)
             };
             cell.fmt = fmt;
+            s.ph_set(p, None);
             s.set(p, cell);
             n += 1;
         }
@@ -1036,12 +1038,14 @@ pub(crate) fn paste_all_cells(
                     if let (Some((r, c)), Some(f)) = (shift, src.formula.as_deref()) {
                         cell.formula = Some(book::offset_refs(f, r, c));
                     }
+                    s.ph_set(p, None);
                     s.set(p, cell);
                 }
                 // 空のセルを貼るのも「貼る」— 元が空なら先も空にする
                 // (書式は元のまま。中身だけ消す — 帳票の枠を壊さない)
                 None => {
                     let fmt = s.get(p).map(|c| c.fmt.clone()).unwrap_or_default();
+                    s.ph_set(p, None);
                     s.set(p, Cell { formula: None, value: book::Value::Empty, fmt });
                 }
             }
@@ -1073,6 +1077,7 @@ pub(crate) fn paste_grid(
             };
             let mut cell = Cell::input(&text);
             cell.fmt = fmt;
+            s.ph_set(p, None);
             s.set(p, cell);
             n += 1;
         }

@@ -260,6 +260,15 @@ impl Calc {
                         let p = Pos::new(at.row + dr as u32, at.col + dc as u32);
                         let dest = self.book.sheets[self.active].get(p).cloned();
                         if let Some(c) = special_cell(dest.as_ref(), src.as_ref(), what, op, d.skip_blanks, shift) {
+                            // The reading goes with the contents: pasted from the copied cell
+                            // when everything is pasted, dropped when only the contents change
+                            if what != What::Formats {
+                                let carried = matches!(what, What::All | What::NoBorders | What::FormulasFormats)
+                                    && op == Op::None
+                                    && !d.transpose;
+                                let ph = if carried { self.clip_ph.get(dr).and_then(|r| r.get(dc)).cloned().flatten() } else { None };
+                                self.book.sheets[self.active].ph_set(p, ph);
+                            }
                             self.book.sheets[self.active].set(p, c);
                             n += 1;
                         }

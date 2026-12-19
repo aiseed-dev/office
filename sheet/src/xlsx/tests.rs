@@ -4634,6 +4634,23 @@ mod calc_round {
             "ふりがなが保存で落ちた"
         );
     }
+
+    #[test]
+    fn readings_stay_with_their_cells_after_a_row_is_inserted_and_saved() {
+        let mut book = book_with(&[("A1", "日本"), ("A2", "東京")]);
+        for (a1, r) in [("A1", "ニホン"), ("A2", "トウキョウ")] {
+            book.sheets[0].phonetics.insert(Pos::parse(a1).unwrap(), r.into());
+            book.sheets[0].phonetic_show.insert(Pos::parse(a1).unwrap());
+        }
+        book.sheets[0].insert_row(1);
+        let back = roundtrip(&book);
+        let ph = |a1: &str| back.sheets[0].phonetics.get(&Pos::parse(a1).unwrap()).map(|s| s.as_str());
+        assert_eq!(ph("A1"), Some("ニホン"));
+        assert_eq!(ph("A2"), None);
+        assert_eq!(ph("A3"), Some("トウキョウ"), "the reading did not move with its cell");
+        assert!(back.sheets[0].phonetic_show.contains(&Pos::parse("A3").unwrap()));
+        assert!(!back.sheets[0].phonetic_show.contains(&Pos::parse("A2").unwrap()));
+    }
 }
 
 /// **束ねた図形が xlsx を往復する。**

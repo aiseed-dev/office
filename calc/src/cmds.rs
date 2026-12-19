@@ -197,6 +197,7 @@ impl Calc {
         let large = self.is_large();
         let sh = &self.book.sheets[self.active];
         let mut put: Vec<(Pos, Cell)> = Vec::new();
+        let mut ph: Vec<(Pos, Option<Pos>)> = Vec::new();
         let mut n = 0usize;
         // **連続データ(オートフィル)**: 元が全部数で2つ以上あり、間隔が
         // 一定なら、写すのではなく**続きを作る**(1,2 → 3,4,5…。本家と同じ)。
@@ -235,6 +236,7 @@ impl Calc {
                             Some(book::offset_refs(f, (r - src_r) as i64, 0));
                     }
                     put.push((p, cell));
+                    ph.push((p, if series.is_some() { None } else { Some(Pos::new(src_r, c)) }));
                     n += 1;
                 }
             }
@@ -263,6 +265,7 @@ impl Calc {
                             Some(book::offset_refs(f, 0, (c - src_c) as i64));
                     }
                     put.push((p, cell));
+                    ph.push((p, if series.is_some() { None } else { Some(Pos::new(r, src_c)) }));
                     n += 1;
                 }
             }
@@ -1247,6 +1250,7 @@ impl Calc {
                         }
                         let sh = &self.book.sheets[self.active];
                         let mut put: Vec<(Pos, Cell)> = Vec::new();
+                        let mut ph: Vec<(Pos, Option<Pos>)> = Vec::new();
                         let mut n = 0usize;
                         for c in a.col..=b.col {
                             let Some(src) = crate::util::shown(sh, Pos::new(a.row - 1, c)).map(|x| x.into_owned()) else {
@@ -1257,11 +1261,13 @@ impl Calc {
                                 cell.formula = Some(book::offset_refs(f, 1, 0));
                             }
                             put.push((Pos::new(a.row, c), cell));
+                            ph.push((Pos::new(a.row, c), Some(Pos::new(a.row - 1, c))));
                             n += 1;
                         }
                         if !self.fill_write(put) {
                             return;
                         }
+                        self.fill_readings(ph);
                         recalc_book(&mut self.book, self.active);
                         self.dirty = true;
                     // カーソルのセルは打ちかけの欄を映す — 同期しないと
@@ -1284,6 +1290,7 @@ impl Calc {
                     }
                     let sh = &self.book.sheets[self.active];
                     let mut put: Vec<(Pos, Cell)> = Vec::new();
+                    let mut ph: Vec<(Pos, Option<Pos>)> = Vec::new();
                     let mut n = 0usize;
                     let mut series_cols = 0usize;
                     for c in a.col..=b.col {
@@ -1317,6 +1324,7 @@ impl Calc {
                                     p,
                                     Cell { formula: None, value: Value::Number(last + step * k), fmt },
                                 ));
+                                ph.push((p, None));
                                 n += 1;
                             }
                             continue;
@@ -1338,12 +1346,14 @@ impl Calc {
                                     Some(book::offset_refs(f, (r - a.row) as i64, 0));
                             }
                             put.push((p, cell));
+                            ph.push((p, Some(Pos::new(a.row, c))));
                             n += 1;
                         }
                     }
                     if !self.fill_write(put) {
                         return;
                     }
+                    self.fill_readings(ph);
                     recalc_book(&mut self.book, self.active);
                     self.dirty = true;
                     // カーソルのセルは打ちかけの欄を映す — 同期しないと
@@ -1378,6 +1388,7 @@ impl Calc {
                 }
                 let sh = &self.book.sheets[self.active];
                 let mut put: Vec<(Pos, Cell)> = Vec::new();
+                let mut ph: Vec<(Pos, Option<Pos>)> = Vec::new();
                 // (source line, first target line, last target line)
                 let (src_line, first, last) = if span == 0 {
                     let from = if up { a.row + 1 } else { a.col + 1 };
@@ -1411,11 +1422,13 @@ impl Calc {
                             });
                         }
                         put.push((p, cell));
+                        ph.push((p, Some(at(src_line))));
                     }
                 }
                 if !self.fill_write(put) {
                     return;
                 }
+                self.fill_readings(ph);
                 recalc_book(&mut self.book, self.active);
                 self.dirty = true;
                 self.sync_input();
@@ -1445,6 +1458,7 @@ impl Calc {
                         }
                         let sh = &self.book.sheets[self.active];
                         let mut put: Vec<(Pos, Cell)> = Vec::new();
+                        let mut ph: Vec<(Pos, Option<Pos>)> = Vec::new();
                         let mut n = 0usize;
                         for r in a.row..=b.row {
                             let Some(src) = crate::util::shown(sh, Pos::new(r, a.col - 1)).map(|x| x.into_owned()) else {
@@ -1455,11 +1469,13 @@ impl Calc {
                                 cell.formula = Some(book::offset_refs(f, 0, 1));
                             }
                             put.push((Pos::new(r, a.col), cell));
+                            ph.push((Pos::new(r, a.col), Some(Pos::new(r, a.col - 1))));
                             n += 1;
                         }
                         if !self.fill_write(put) {
                             return;
                         }
+                        self.fill_readings(ph);
                         recalc_book(&mut self.book, self.active);
                         self.dirty = true;
                     // カーソルのセルは打ちかけの欄を映す — 同期しないと
@@ -1482,6 +1498,7 @@ impl Calc {
                     }
                     let sh = &self.book.sheets[self.active];
                     let mut put: Vec<(Pos, Cell)> = Vec::new();
+                    let mut ph: Vec<(Pos, Option<Pos>)> = Vec::new();
                     let mut n = 0usize;
                     for r in a.row..=b.row {
                         // 左端が空でも黙って飛ばさない(下へコピーと同じ決め)
@@ -1500,12 +1517,14 @@ impl Calc {
                                     Some(book::offset_refs(f, 0, (c - a.col) as i64));
                             }
                             put.push((p, cell));
+                            ph.push((p, Some(Pos::new(r, a.col))));
                             n += 1;
                         }
                     }
                     if !self.fill_write(put) {
                         return;
                     }
+                    self.fill_readings(ph);
                     recalc_book(&mut self.book, self.active);
                     self.dirty = true;
                     // カーソルのセルは打ちかけの欄を映す — 同期しないと

@@ -21,6 +21,7 @@ impl Sheet {
             self.fix_formulas(at, 1, true);
             self.shift_merges(at, 1, true);
         }
+        self.remap_cell_tables(|p| Some(if p.row >= at { Pos::new(p.row + 1, p.col) } else { p }));
         self.shift_line_meta(at, 1, true);
     }
 
@@ -36,6 +37,7 @@ impl Sheet {
             self.fix_formulas(at, -1, true);
             self.shift_merges(at, -1, true);
         }
+        self.remap_cell_tables(|p| if p.row == at { None } else { Some(if p.row > at { Pos::new(p.row - 1, p.col) } else { p }) });
         self.shift_line_meta(at, -1, true);
     }
 
@@ -49,6 +51,7 @@ impl Sheet {
             self.fix_formulas(at, 1, false);
             self.shift_merges(at, 1, false);
         }
+        self.remap_cell_tables(|p| Some(if p.col >= at { Pos::new(p.row, p.col + 1) } else { p }));
         self.shift_line_meta(at, 1, false);
     }
 
@@ -63,6 +66,7 @@ impl Sheet {
             self.fix_formulas(at, -1, false);
             self.shift_merges(at, -1, false);
         }
+        self.remap_cell_tables(|p| if p.col == at { None } else { Some(if p.col > at { Pos::new(p.row, p.col - 1) } else { p }) });
         self.shift_line_meta(at, -1, false);
     }
 
@@ -174,6 +178,21 @@ impl Sheet {
         for (p, c) in taken {
             self.cells.insert(p, c);
         }
+        // The per-cell tables (readings, links, comments...) move with the cells, and what stood at
+        // the place they land on is replaced
+        let dest = |p: Pos| {
+            (a.row as i64 + dr..=b.row as i64 + dr).contains(&(p.row as i64))
+                && (a.col as i64 + dc..=b.col as i64 + dc).contains(&(p.col as i64))
+        };
+        self.remap_cell_tables(|p| {
+            if inside(p) {
+                Some(moved_to(p))
+            } else if dest(p) {
+                None
+            } else {
+                Some(p)
+            }
+        });
         // 4. 結合も一緒に動かす(範囲に丸ごと入っている物だけ)
         for (x, y) in self.merges.iter_mut() {
             if inside(*x) && inside(*y) {
@@ -430,6 +449,52 @@ impl Sheet {
         }
     }
 
+    /// Moves the entries of every table the sheet keeps per cell, apart from `cells` (which each
+    /// operation moves itself): `f` gives the new place of a cell, or None when its entries go
+    /// away with it. This is the one place that lists those tables, so a new one is added here
+    /// (a test checks the list against the fields of [`Sheet`]).
+    pub(crate) fn remap_cell_tables(&mut self, f: impl Fn(Pos) -> Option<Pos>) {
+        fn go<V>(m: &mut std::collections::BTreeMap<Pos, V>, f: &impl Fn(Pos) -> Option<Pos>) {
+            if m.is_empty() {
+                return;
+            }
+            let old = std::mem::take(m);
+            for (p, v) in old {
+                if let Some(q) = f(p) {
+                    m.insert(q, v);
+                }
+            }
+        }
+        go(&mut self.links, &f);
+        go(&mut self.link_tips, &f);
+        go(&mut self.link_display, &f);
+        go(&mut self.comments, &f);
+        go(&mut self.comment_keep, &f);
+        go(&mut self.comment_vml, &f);
+        go(&mut self.rich_runs, &f);
+        go(&mut self.phonetics, &f);
+        go(&mut self.phonetic_seg, &f);
+        if !self.phonetic_show.is_empty() {
+            self.phonetic_show = std::mem::take(&mut self.phonetic_show).into_iter().filter_map(&f).collect();
+        }
+    }
+
+    /// The phonetic guide of a cell (reading, its parts, whether it shows), copied out.
+    pub fn ph_get(&self, p: Pos) -> Option<PhData> {
+        let reading = self.phonetics.get(&p).cloned();
+        let parts = self.phonetic_seg.get(&p).cloned();
+        let show = self.phonetic_show.contains(&p);
+        (reading.is_some() || parts.is_some() || show).then_some((reading, parts, show))
+    }
+
+    /// Puts the phonetic guide of a cell, or takes it away (None). What the cell had is replaced.
+    pub fn ph_set(&mut self, p: Pos, ph: Option<PhData>) {
+        self.ph_take(p);
+        if let Some(ph) = ph {
+            self.ph_put(p, ph);
+        }
+    }
+
     /// Takes the phonetic guide of a cell (reading, its parts, whether it shows) out of the sheet.
     fn ph_take(&mut self, p: Pos) -> Option<PhData> {
         let reading = self.phonetics.remove(&p);
@@ -543,7 +608,7 @@ impl Sheet {
 }
 
 /// The phonetic guide of a cell: its reading, the parts of the reading, and whether it shows
-type PhData = (Option<String>, Option<String>, bool);
+pub type PhData = (Option<String>, Option<String>, bool);
 
 /// A row (or, sorting left to right, a column) that moves as a whole in a sort: the cells with
 /// their place across the band, and the phonetic guides of those cells.
@@ -691,6 +756,7 @@ impl Sheet {
         for (p, c) in moved {
             self.cells.insert(shift(p), c);
         }
+        self.remap_cell_tables(|p| Some(if in_band(p) { shift(p) } else { p }));
         // 帯の中の結合も一緒に
         for (m1, m2) in self.merges.iter_mut() {
             if in_band(*m1) {
@@ -744,6 +810,15 @@ impl Sheet {
         for (p, c) in moved {
             self.cells.insert(shift_back(p), c);
         }
+        self.remap_cell_tables(|p| {
+            if in_range(p) {
+                None
+            } else if beyond(p) {
+                Some(shift_back(p))
+            } else {
+                Some(p)
+            }
+        });
         self.merges.retain(|(m1, _)| !in_range(*m1));
         for (m1, m2) in self.merges.iter_mut() {
             if beyond(*m1) {

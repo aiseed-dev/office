@@ -251,6 +251,8 @@ impl Calc {
         for r in a.row..=b.row {
             for c in a.col..=b.col {
                 let p = Pos::new(r, c);
+                // The reading goes with the text (Excel)
+                self.book.sheets[self.active].ph_set(p, None);
                 if let Some(cell) = self.sheet().get(p).cloned() {
                     self.book.sheets[self.active].set(p, Cell {
                         formula: None,
@@ -458,6 +460,13 @@ impl Calc {
                 })
                 .collect::<Vec<Vec<_>>>()
         });
+        self.clip_ph = if keep_cells {
+            (a.row..=b.row)
+                .map(|r| (a.col..=b.col).map(|c| self.sheet().ph_get(Pos::new(r, c))).collect())
+                .collect()
+        } else {
+            Vec::new()
+        };
         self.clip_range = Some((self.active, a, b));
         self.status = ui::tf!("copied", a.a1(), b.a1()).into();
         cx.notify();
@@ -596,7 +605,15 @@ impl Calc {
         let (n, with_fmt) = match (&self.clip_cells, shift) {
             (Some(cells), Some(_)) => {
                 let cells = cells.clone();
-                (paste_all_cells(&mut self.book.sheets[self.active], at, &cells, shift), true)
+                let n = paste_all_cells(&mut self.book.sheets[self.active], at, &cells, shift);
+                // The readings come with the cells (Excel); text from outside has none
+                for (dr, row) in self.clip_ph.clone().into_iter().enumerate() {
+                    for (dc, ph) in row.into_iter().enumerate() {
+                        let p = Pos::new(at.row + dr as u32, at.col + dc as u32);
+                        self.book.sheets[self.active].ph_set(p, ph);
+                    }
+                }
+                (n, true)
             }
             _ => {
                 let grid = tsv_grid(&text);

@@ -501,6 +501,17 @@ impl Calc {
         true
     }
 
+    /// After a fill: each target cell takes the reading of the cell it was copied from, or none
+    /// (`None`: the cell got a computed value). Readings go with the contents, as in Excel.
+    pub(crate) fn fill_readings(&mut self, pairs: Vec<(Pos, Option<Pos>)>) {
+        let sh = &mut self.book.sheets[self.active];
+        let new: Vec<(Pos, Option<book::PhData>)> =
+            pairs.into_iter().map(|(to, from)| (to, from.and_then(|f| sh.ph_get(f)))).collect();
+        for (to, ph) in new {
+            sh.ph_set(to, ph);
+        }
+    }
+
     // ---- rows and columns of a large table
 
     /// Inserts or deletes `n` whole rows or columns from line `at` of the shown large table.

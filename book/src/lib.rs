@@ -63,6 +63,7 @@ pub mod datatable;
 pub use datatable::{ColumnKind, ColumnSpec, ColumnValues, DataTable, DataFile, check_data_path, default_data_path};
 mod fmt;
 mod ops;
+pub use ops::PhData;
 /// OOXML の図形の定義(187種)。生成物 — 手で直さない
 mod preset_gen;
 /// その定義を点の列にする解釈器
