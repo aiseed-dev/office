@@ -3323,5 +3323,8 @@
  "yomi_not_installed": "入っていません。ファイルから入れるには押します",
  "yomi_pick_title": "読みの辞書のファイル(officework-yomi の zip か .bin)を選んでください",
  "yomi_install_done": "読みの辞書を入れました({})。",
- "yomi_install_failed": "読みの辞書を入れられません: {}"
+ "yomi_install_failed": "読みの辞書を入れられません: {}",
+ "proof_kokuyo": "日本語:公用文で仮名で書く語を知らせる",
+ "proof_grammar": "日本語:ら抜き言葉と助詞の重なりを知らせる",
+ "proof_conversion": "日本語:変換の確認(以外と意外など。誤って指摘することが多い)"
 }

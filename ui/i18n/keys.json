@@ -13270,5 +13270,17 @@
  {
   "key": "yomi_install_failed",
   "kind": "msg"
+ },
+ {
+  "key": "proof_kokuyo",
+  "kind": "msg"
+ },
+ {
+  "key": "proof_grammar",
+  "kind": "msg"
+ },
+ {
+  "key": "proof_conversion",
+  "kind": "msg"
  }
 ]

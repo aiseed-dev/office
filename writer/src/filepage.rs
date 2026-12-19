@@ -452,6 +452,11 @@ impl Writer {
             }),
             OptRow::head(ui::t!("fm_sec_proofing")),
             OptRow::check(ui::t!("math_autocorrect"), "set-autocorrect", self.autocorrect),
+            // The kinds of the Japanese proofreading that can be switched off
+            // (Review > Spelling lists what is on)
+            OptRow::check(ui::t!("proof_kokuyo"), "set-proof:kokuyo", self.checker.is_on(ui::check::Kind::Kokuyo)),
+            OptRow::check(ui::t!("proof_grammar"), "set-proof:grammar", self.checker.is_on(ui::check::Kind::Grammar)),
+            OptRow::check(ui::t!("proof_conversion"), "set-proof:conversion", self.checker.is_on(ui::check::Kind::Conversion)),
             OptRow::head(ui::t!("fm_sec_appearance")),
             OptRow::one(ui::t!("interface_theme_light_dark"), "set-theme",
                         if self.dark { ui::t!("dark") } else { ui::t!("light") }),
@@ -593,6 +598,19 @@ impl Writer {
                         }
                         Err(e) => e.into(),
                     };
+                }
+            }
+            id if id.starts_with("set-proof:") => {
+                if let Some(kind) = ui::check::Kind::from_key(&id["set-proof:".len()..]) {
+                    let on = !self.checker.is_on(kind);
+                    self.checker.set_on(kind, on);
+                    if !cfg!(test) {
+                        ui::settings::set(ui::check::Checker::SETTING, &self.checker.off_setting());
+                    }
+                    // The panel shows the findings of the last run: run it again
+                    if !self.proof.is_empty() || !self.proof_msg.is_empty() {
+                        self.run_proof();
+                    }
                 }
             }
             "set-autocorrect" => {

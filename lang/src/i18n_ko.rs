@@ -3171,4 +3171,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("yomi_pick_title", "읽기 사전 파일(officework-yomi의 zip 또는 .bin)을 선택하세요"),
     ("yomi_install_done", "읽기 사전을 설치했습니다({})."),
     ("yomi_install_failed", "읽기 사전을 설치할 수 없습니다: {}"),
+    ("proof_kokuyo", "일본어: 공문서에서 가나로 쓰는 단어를 알려 줍니다"),
+    ("proof_grammar", "일본어: ら가 빠진 동사와 두 번 쓴 조사를 알려 줍니다"),
+    ("proof_conversion", "일본어: 以外와 意外 같은 동음이의어 확인(틀리는 경우가 많음)"),
 ];

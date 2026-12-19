@@ -3323,5 +3323,8 @@
  "yomi_not_installed": "Chưa cài. Nhấn để cài từ một tệp",
  "yomi_pick_title": "Chọn tệp từ điển cách đọc (zip hoặc .bin của officework-yomi)",
  "yomi_install_done": "Đã cài từ điển cách đọc ({}).",
- "yomi_install_failed": "Không cài được từ điển cách đọc: {}"
+ "yomi_install_failed": "Không cài được từ điển cách đọc: {}",
+ "proof_kokuyo": "Tiếng Nhật: gợi ý kana cho các từ mà văn bản chính thức viết bằng kana",
+ "proof_grammar": "Tiếng Nhật: kiểm tra động từ bị rớt ら và trợ từ viết hai lần",
+ "proof_conversion": "Tiếng Nhật: xác nhận từ đồng âm như 以外 và 意外 (thường sai)"
 }

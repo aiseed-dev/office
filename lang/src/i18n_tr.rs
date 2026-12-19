@@ -3171,4 +3171,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("yomi_pick_title", "Okunuş sözlüğü dosyasını seçin (officework-yomi zip veya .bin)"),
     ("yomi_install_done", "Okunuş sözlüğü kuruldu ({})."),
     ("yomi_install_failed", "Okunuş sözlüğü kurulamadı: {}"),
+    ("proof_kokuyo", "Japonca: resmî belgelerde kana ile yazılan sözcükler için kana öner"),
+    ("proof_grammar", "Japonca: ら düşmüş fiilleri ve iki kez yazılmış edatları denetle"),
+    ("proof_conversion", "Japonca: 以外 ve 意外 gibi eş sesli sözcükleri doğrula (çoğu zaman yanlış)"),
 ];

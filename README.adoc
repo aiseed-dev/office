@@ -361,7 +361,7 @@ Having `fonts-noto-cjk` or `fonts-ipaexfont` installed is enough.
 === Proofreading (writer: Review > Proofread)
 
 English spelling is checked against a dictionary (`/usr/share/dict/words` etc.).
-Japanese is checked by the notation, wording and okurigana rules.
+Japanese is checked by the notation, wording and okurigana rules. With the reading dictionary installed it is also checked by part of speech: words that official documents write in kana (事 → こと), dropped ら in verbs, doubled particles, and kanji/kana variants of one word. Each kind can be switched on or off in File > Advanced settings > Proofing.
 Home > Furigana reads the text with the reading dictionary (the Mozc dictionary, an optional add-on); without it the app says so.
 The app calls no AI model for either. To have an AI proofread, copy the text to the AI you use, or let it work through the MCP server.
 

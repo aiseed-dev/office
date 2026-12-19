@@ -3171,4 +3171,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("yomi_pick_title", "Pilih berkas kamus bacaan (zip atau .bin officework-yomi)"),
     ("yomi_install_done", "Kamus bacaan sudah terpasang ({})."),
     ("yomi_install_failed", "Kamus bacaan tidak dapat dipasang: {}"),
+    ("proof_kokuyo", "Bahasa Jepang: sarankan kana untuk kata yang ditulis dengan kana dalam dokumen resmi"),
+    ("proof_grammar", "Bahasa Jepang: periksa kata kerja tanpa ら dan partikel yang ditulis dua kali"),
+    ("proof_conversion", "Bahasa Jepang: konfirmasi homofon seperti 以外 dan 意外 (sering salah)"),
 ];

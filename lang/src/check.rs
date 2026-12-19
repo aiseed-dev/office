@@ -163,6 +163,26 @@ impl Checker {
         }
     }
 
+    /// The name of the setting that keeps the kinds the user switched off.
+    pub const SETTING: &'static str = "proofread_off";
+
+    /// Reads the setting: a comma separated list of kind keys, `none` for no kind
+    /// switched off. `None` (never set) keeps the kinds that start switched off.
+    pub fn set_off_from_setting(&mut self, value: Option<&str>) {
+        if let Some(v) = value {
+            self.off = v.split(',').filter_map(|k| Kind::from_key(k.trim())).collect();
+        }
+    }
+
+    /// The value to keep in the setting.
+    pub fn off_setting(&self) -> String {
+        if self.off.is_empty() {
+            "none".to_string()
+        } else {
+            self.off.iter().map(|k| k.key()).collect::<Vec<_>>().join(",")
+        }
+    }
+
     fn reading_dictionary(&self) -> Option<&'static Yomi> {
         self.yomi.or_else(|| if self.yomi_global { yomi::global() } else { None })
     }
@@ -315,6 +335,28 @@ mod tests {
         let r = c.check("the documnt");
         assert!(!r.may_say_clean(), "no findings was claimed without a dictionary");
         assert!(r.skipped.iter().any(|s| s.contains("英語")), "{:?}", r.skipped);
+    }
+
+    #[test]
+    fn the_kinds_switched_off_are_kept_in_a_setting() {
+        let mut c = checker_with_dict();
+        c.set_off_from_setting(None);
+        assert!(c.off.is_empty(), "never set keeps what the checker was made with");
+        c.set_on(Kind::Kokuyo, false);
+        assert_eq!(c.off_setting(), "kokuyo");
+        let mut d = checker_with_dict();
+        d.set_off_from_setting(Some(&c.off_setting()));
+        assert!(!d.is_on(Kind::Kokuyo) && d.is_on(Kind::Grammar));
+        d.set_off_from_setting(Some("none"));
+        assert_eq!(d.off_setting(), "none");
+    }
+
+    #[test]
+    fn a_kind_switched_off_gives_no_findings() {
+        let mut c = checker_with_dict();
+        assert!(c.check("提出する事").findings.iter().any(|f| f.kind == Kind::Kokuyo));
+        c.set_on(Kind::Kokuyo, false);
+        assert!(c.check("提出する事").findings.iter().all(|f| f.kind != Kind::Kokuyo));
     }
 
     #[test]

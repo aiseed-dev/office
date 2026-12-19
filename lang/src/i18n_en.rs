@@ -3171,4 +3171,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("yomi_pick_title", "Choose the reading dictionary file (officework-yomi zip or .bin)"),
     ("yomi_install_done", "The reading dictionary is installed ({})."),
     ("yomi_install_failed", "Can't install the reading dictionary: {}"),
+    ("proof_kokuyo", "Japanese: suggest kana for words that official documents write in kana"),
+    ("proof_grammar", "Japanese: check verbs that drop ら and particles written twice"),
+    ("proof_conversion", "Japanese: confirm homophones such as 以外 and 意外 (often wrong)"),
 ];

@@ -113,10 +113,7 @@ fn pos_matches(want: &str, t: &Tok) -> bool {
 
 fn clause_before(prev: &Tok) -> bool {
     let p = &prev.pos;
-    match p.major() {
-        "動詞" | "形容詞" | "助動詞" | "連体詞" => true,
-        _ => false,
-    }
+    matches!(p.major(), "動詞" | "形容詞" | "助動詞" | "連体詞")
 }
 
 fn is_space(t: &Tok) -> bool {

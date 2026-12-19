@@ -368,7 +368,17 @@ Proofreading uses the dictionary on this computer and rule checks.
 The dictionary checks English spelling. The rules check notation, wording and okurigana.
 Nothing leaves your computer.
 
-Headless tools: `office-spell document.txt` (exit code 0=clean 1=findings 2=unreadable 3=incomplete).
+When the reading dictionary (the Mozc dictionary) is installed, Japanese text is also checked with the part of speech of each word:
+
+* Official document style: words that the guideline for official documents (「公用文作成の考え方」) writes in kana, for example 事 → こと, 為 → ため, 下さい → ください, 出来る → できる, 無い → ない. A word that keeps its kanji, such as the 事 of 事件, is not reported.
+* Grammar: verbs that drop the ら (食べれる → 食べられる) and a particle written twice (戸籍のの写し).
+* Notation: the same word written in kanji in one place and in kana in another (分かる/わかる, 全て/すべて). Words that are read differently, such as 置換 (ちかん) and 置き換え (おきかえ), are not taken as one word.
+* Homophones to confirm: when another word with the same reading fits the sentence better, as 以外 and 意外 do, the text is reported with "please confirm". It reports many things that are not wrong, so it starts switched off.
+
+Each kind can be switched on or off in *File > Advanced settings > Proofing*. Switch off the official document style when the text is not an official document.
+Without the reading dictionary the status bar and the list say that these checks could not be made.
+
+Headless tools: `office-spell document.txt` (exit code 0=clean 1=findings 2=unreadable 3=incomplete). `--off kokuyo` switches a kind off and `--on conversion` switches one on (kinds: unknown notation okurigana wording kokuyo grammar conversion).
 
 == Macros (View tab)
 

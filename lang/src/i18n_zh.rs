@@ -3171,4 +3171,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("yomi_pick_title", "请选择读音词典文件(officework-yomi 的 zip 或 .bin)"),
     ("yomi_install_done", "已安装读音词典({})。"),
     ("yomi_install_failed", "无法安装读音词典:{}"),
+    ("proof_kokuyo", "日语:提示公文中应写成假名的词"),
+    ("proof_grammar", "日语:提示省略「ら」的动词和重复的助词"),
+    ("proof_conversion", "日语:确认同音词,如「以外」和「意外」(常有误报)"),
 ];

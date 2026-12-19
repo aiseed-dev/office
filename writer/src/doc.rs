@@ -421,7 +421,11 @@ impl Writer {
                 .unwrap_or_else(|_| "sans-serif".into()),
             proof: Vec::new(),
             proof_msg: "".into(),
-            checker: ui::check::Checker::default(),
+            checker: {
+                let mut c = ui::check::Checker::default();
+                c.set_off_from_setting(ui::settings::get(ui::check::Checker::SETTING).as_deref());
+                c
+            },
         };
         match path {
             Some(p) => w.open(p),

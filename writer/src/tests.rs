@@ -8308,6 +8308,39 @@ mod trusted_folder_rows_tests {
     }
 }
 
+#[cfg(test)]
+mod proofing_rows_tests {
+    use crate::*;
+
+    fn is_on(this: &Writer, id: &str) -> bool {
+        this.option_rows()
+            .iter()
+            .flat_map(|r| r.cells.iter())
+            .find_map(|c| match c {
+                ui::filemenu::OptCell::Check { id: got, on } if got == id => Some(*on),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("no check box {id}"))
+    }
+
+    /// The Advanced settings list the kinds of Japanese proofreading that can be switched off.
+    /// The conversion check starts off (it misfires on real documents) and the others on.
+    #[gpui::test]
+    fn the_kinds_of_japanese_proofreading_are_boxes_of_the_advanced_settings(cx: &mut gpui::TestAppContext) {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, cx| {
+            assert!(is_on(this, "set-proof:kokuyo"));
+            assert!(is_on(this, "set-proof:grammar"));
+            assert!(!is_on(this, "set-proof:conversion"));
+            this.option_click("set-proof:kokuyo", cx);
+            assert!(!is_on(this, "set-proof:kokuyo"));
+            assert!(!this.checker.is_on(ui::check::Kind::Kokuyo));
+            this.option_click("set-proof:conversion", cx);
+            assert!(is_on(this, "set-proof:conversion"));
+        });
+    }
+}
+
 /// A `table::` line in a text document (docs/design/large-table.ja.adoc, step 9): the rows come
 /// from the Parquet file when the document is opened, the table is not edited, and saving as
 /// `.adoc` writes the line again
