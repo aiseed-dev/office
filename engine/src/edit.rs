@@ -119,27 +119,13 @@ fn word_before(text: &str, at: usize) -> Option<(usize, &str)> {
     Some((start, w))
 }
 
-/// The class of a character for word boundaries. Japanese has no spaces between words, so a
-/// word ends where the kind of character changes: letters and digits, hiragana, katakana,
-/// kanji and other letters, symbols. White space is class 0.
-pub fn char_class(c: char) -> u8 {
-    if c.is_whitespace() {
-        0
-    } else if c.is_ascii_alphanumeric() || c == '_' {
-        1
-    } else if ('ぁ'..='ゖ').contains(&c) {
-        2
-    } else if ('ァ'..='ヶ').contains(&c) || c == 'ー' {
-        3
-    } else if c.is_alphabetic() {
-        4
-    } else {
-        5
-    }
-}
+/// The class of a character for word boundaries (see [`lang::words`]).
+pub use lang::words::char_class;
 
 /// The byte range of the word at `pos` in `t`. A line break is never part of the range: a
 /// position right of a line end gives the last word of that line, and an empty line gives None.
+/// Words are split by [`lang::words`]: by the reading dictionary inside Japanese letters when
+/// it is installed, by the kind of character otherwise.
 pub fn word_span(t: &str, pos: usize) -> Option<(usize, usize)> {
     let chars: Vec<(usize, char)> = t.char_indices().collect();
     if chars.is_empty() {
@@ -154,17 +140,56 @@ pub fn word_span(t: &str, pos: usize) -> Option<(usize, usize)> {
         }
         k -= 1;
     }
-    let cl = char_class(chars[k].1);
-    let same = |c: char| c != '\n' && char_class(c) == cl;
+    let mut st = lang::words::Starts::new(t);
     let mut s = k;
-    while s > 0 && same(chars[s - 1].1) {
+    while s > 0 && chars[s - 1].1 != '\n' && !st.is_start(chars[s].0) {
         s -= 1;
     }
     let mut e = k + 1;
-    while e < chars.len() && same(chars[e].1) {
+    while e < chars.len() && chars[e].1 != '\n' && !st.is_start(chars[e].0) {
         e += 1;
     }
     Some((chars[s].0, chars.get(e).map(|(i, _)| *i).unwrap_or(t.len())))
+}
+
+/// Ctrl+Right: the start of the next word (the end of the text from the last word). White
+/// space before and after a word is skipped.
+pub fn next_word_start(t: &str, pos: usize) -> usize {
+    let mut st = lang::words::Starts::new(t);
+    let mut p = pos.min(t.len());
+    let blank = |p: usize| t[p..].chars().next().is_some_and(|c| char_class(c) == 0);
+    while p < t.len() && blank(p) {
+        p = next_boundary(t, p);
+    }
+    if p >= t.len() {
+        return t.len();
+    }
+    p = next_boundary(t, p);
+    while p < t.len() && !st.is_start(p) {
+        p = next_boundary(t, p);
+    }
+    while p < t.len() && blank(p) {
+        p = next_boundary(t, p);
+    }
+    p
+}
+
+/// Ctrl+Left: the start of the word before `pos` (the start of the text if there is none).
+pub fn prev_word_start(t: &str, pos: usize) -> usize {
+    let mut st = lang::words::Starts::new(t);
+    let mut p = pos.min(t.len());
+    let blank = |p: usize| t[..p].chars().next_back().is_some_and(|c| char_class(c) == 0);
+    while p > 0 && blank(p) {
+        p = prev_boundary(t, p);
+    }
+    if p == 0 {
+        return 0;
+    }
+    p = prev_boundary(t, p);
+    while p > 0 && !st.is_start(p) {
+        p = prev_boundary(t, p);
+    }
+    p
 }
 
 impl Default for Editor {
@@ -523,7 +548,10 @@ mod tests {
         let t = "abc def あいう カタカナ 漢字";
         assert_eq!(word_span(t, 1), Some((0, 3)));
         assert_eq!(word_span(t, 5), Some((4, 7)));
-        assert_eq!(&t[word_span(t, 9).unwrap().0..word_span(t, 9).unwrap().1], "あいう");
+        // Inside Japanese letters the reading dictionary decides when it is installed
+        if lang::ja::yomi::global().is_none() {
+            assert_eq!(&t[word_span(t, 9).unwrap().0..word_span(t, 9).unwrap().1], "あいう");
+        }
         assert_eq!(char_class(' '), 0);
         let mut e = super::Editor::new("foo\nbar");
         e.move_to(3, false);
@@ -748,5 +776,39 @@ mod tests {
         assert_eq!(math_symbol("alpha"), None);
         assert_eq!(math_symbol("\\Omega"), Some("Ω"));
         assert_eq!(math_symbol("\\omega"), Some("ω"), "大小を取り違えている");
+    }
+
+    /// With the real dictionary: skipped if it is not installed.
+    #[test]
+    fn real_dictionary_gives_dictionary_words() {
+        if !lang::ja::yomi::global().is_some_and(|y| y.has_pos()) {
+            eprintln!("the reading dictionary is not installed: skipped");
+            return;
+        }
+        let t = "報告書を読む。確認しました";
+        let at = |s: &str| t.find(s).unwrap();
+        let word = |pos: usize| {
+            let (a, b) = word_span(t, pos).unwrap();
+            &t[a..b]
+        };
+        assert_eq!(word(at("告")), "報告書");
+        assert_eq!(word(at("を")), "を");
+        assert_eq!(word(at("む")), "読む", "okurigana stay with the verb");
+        assert_eq!(word(at("し")), "し");
+        assert_eq!(next_word_start(t, 0), at("を"));
+        assert_eq!(next_word_start(t, at("を")), at("読"));
+        assert_eq!(prev_word_start(t, at("。")), at("読"));
+        assert_eq!(prev_word_start(t, at("読")), at("を"));
+    }
+
+    #[test]
+    fn without_japanese_letters_the_class_rule_decides() {
+        let t = "foo bar_baz  qux";
+        assert_eq!(next_word_start(t, 0), 4);
+        assert_eq!(next_word_start(t, 4), 13);
+        assert_eq!(prev_word_start(t, 13), 4);
+        assert_eq!(prev_word_start(t, t.len()), 13);
+        assert_eq!(next_word_start(t, t.len()), t.len());
+        assert_eq!(prev_word_start(t, 0), 0);
     }
 }

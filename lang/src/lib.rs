@@ -40,6 +40,7 @@ pub mod i18n_tables;
 // gen_lang:end
 pub mod ja;
 pub mod latin;
+pub mod words;
 
 // **設定の置き場は pyrun が正本**(2026-08-16)。ここを通して face と
 // アプリからも同じ1本を見る — 散らばると必ずずれる

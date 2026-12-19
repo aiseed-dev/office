@@ -9446,6 +9446,7 @@ version = "0.0.1"
 dependencies = [
  "book",
  "hyphenation",
+ "lang",
  "mitex",
  "printpdf",
  "quick-xml 0.36.2",

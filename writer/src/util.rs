@@ -118,49 +118,13 @@ pub(crate) fn para_text(p: &typeset::Paragraph) -> String {
     p.runs.iter().map(|r| r.text.as_str()).collect()
 }
 
-/// 排他ロックの置き場所(LibreOffice と同じ `.~lock.名前#`)。calc と同じ形。
-/// 文字の種類。**日本語の「語」は文字種の変わり目で切る**(分かち書きが無いので、
-/// 英数の連なり・ひらがな・カタカナ・漢字・記号の境を語の境とみなす。IME や
-/// エディタの通り相場)。
-pub(crate) fn char_class(c: char) -> u8 {
-    typeset::edit::char_class(c)
-}
-
-/// 語の境へ(forward なら次の語の頭、そうでなければ前の語の頭)。バイト位置。
+/// The start of the next word (`forward`) or of the word before, as a byte position. The
+/// words are split by `lang::words`.
 pub(crate) fn word_boundary(text: &str, pos: usize, forward: bool) -> usize {
     if forward {
-        let chars: Vec<(usize, char)> = text[pos..].char_indices()
-            .map(|(i, c)| (pos + i, c)).collect();
-        let mut k = 0;
-        while k < chars.len() && char_class(chars[k].1) == 0 {
-            k += 1;
-        }
-        if k >= chars.len() {
-            return text.len();
-        }
-        let cl = char_class(chars[k].1);
-        while k < chars.len() && char_class(chars[k].1) == cl {
-            k += 1;
-        }
-        // 次の語の頭まで(語の後ろの空白も飛ばす)
-        while k < chars.len() && char_class(chars[k].1) == 0 {
-            k += 1;
-        }
-        chars.get(k).map(|(i, _)| *i).unwrap_or(text.len())
+        typeset::edit::next_word_start(text, pos)
     } else {
-        let chars: Vec<(usize, char)> = text[..pos].char_indices().collect();
-        let mut k = chars.len();
-        while k > 0 && char_class(chars[k - 1].1) == 0 {
-            k -= 1;
-        }
-        if k == 0 {
-            return 0;
-        }
-        let cl = char_class(chars[k - 1].1);
-        while k > 0 && char_class(chars[k - 1].1) == cl {
-            k -= 1;
-        }
-        chars.get(k).map(|(i, _)| *i).unwrap_or(0)
+        typeset::edit::prev_word_start(text, pos)
     }
 }
 

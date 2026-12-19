@@ -919,6 +919,11 @@ mod word_tests {
 
     #[test]
     fn japanese_stops_at_a_change_of_character_kind() {
+        // The rule without the reading dictionary; with it the words come from the dictionary
+        if lang::ja::yomi::global().is_some() {
+            eprintln!("the reading dictionary is installed: skipped");
+            return;
+        }
         // 漢字の連なり→ひらがな→カタカナ→英数、の境で切れる
         let t = "防火戸のカタログをPDFで";
         let b = |s: &str| t.find(s).unwrap();
@@ -927,6 +932,21 @@ mod word_tests {
         assert_eq!(word_boundary(t, b("カタログ"), true), b("を"),
             "カタカナの連なりが1語にならない");
         assert_eq!(word_boundary(t, b("PDF"), false), b("を"));
+    }
+
+    #[test]
+    fn japanese_stops_at_the_words_of_the_dictionary() {
+        if !lang::ja::yomi::global().is_some_and(|y| y.has_pos()) {
+            eprintln!("the reading dictionary is not installed: skipped");
+            return;
+        }
+        let t = "報告書を読む";
+        let b = |s: &str| t.find(s).unwrap();
+        assert_eq!(word_boundary(t, 0, true), b("を"));
+        assert_eq!(word_boundary(t, b("を"), true), b("読"));
+        assert_eq!(word_boundary(t, b("読"), true), t.len(), "読む is one word");
+        assert_eq!(word_boundary(t, t.len(), false), b("読"));
+        assert_eq!(word_boundary(t, b("読"), false), b("を"));
     }
 
     #[test]

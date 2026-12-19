@@ -11405,7 +11405,10 @@ mod keystroke_tests {
             assert_eq!(&c.input.text()[c.input.selection()], "def");
             // On the kana, the run of hiragana
             assert!(c.edit_click(100.0 + 2.0 + 40.0 + 15.0, 55.0, false, 2));
-            assert_eq!(&c.input.text()[c.input.selection()], "あいう");
+            // With the reading dictionary installed the words of the dictionary decide
+            if lang::ja::yomi::global().is_none() {
+                assert_eq!(&c.input.text()[c.input.selection()], "あいう");
+            }
             // Right aligned, the text stands at the right of the box
             c.edit_hit.borrow_mut().as_mut().unwrap().align = crate::celledit::Al::Right;
             assert!(c.edit_click(296.0, 55.0, false, 1));
