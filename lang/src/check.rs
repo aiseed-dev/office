@@ -15,7 +15,7 @@
 //! could not be checked is carried back in `Report::skipped`.
 
 use crate::ja::yomi::{self, Yomi};
-use crate::ja::{grammar, kokuyo, morph, notation, okurigana, variants, wording};
+use crate::ja::{conversion, grammar, kokuyo, morph, notation, okurigana, variants, wording};
 use crate::spell::{self, Dictionary};
 
 /// The kind of a finding.
@@ -31,8 +31,6 @@ pub enum Kind {
     Wording,
     /// A word that the notice on official documents asks to write in kana
     Kokuyo,
-    /// A string of kanji that is not a word (a possible wrong character)
-    Typo,
     /// Grammar: a ra-dropped verb, a particle written twice
     Grammar,
     /// A homophone that may have been converted wrongly (以外/意外)
@@ -47,7 +45,6 @@ impl Kind {
             Kind::Okurigana => "送り仮名",
             Kind::Wording => "言い回し",
             Kind::Kokuyo => "公用文",
-            Kind::Typo => "誤字の候補",
             Kind::Grammar => "文法",
             Kind::Conversion => "変換の確認",
         }
@@ -56,8 +53,8 @@ impl Kind {
 
 impl Kind {
     /// The kinds the panel lists, in the order of the panel.
-    pub const ALL: [Kind; 8] =
-        [Kind::UnknownWord, Kind::Notation, Kind::Okurigana, Kind::Wording, Kind::Kokuyo, Kind::Typo, Kind::Grammar, Kind::Conversion];
+    pub const ALL: [Kind; 7] =
+        [Kind::UnknownWord, Kind::Notation, Kind::Okurigana, Kind::Wording, Kind::Kokuyo, Kind::Grammar, Kind::Conversion];
 
     /// The name that settings and the command line use for the kind.
     pub fn key(self) -> &'static str {
@@ -67,7 +64,6 @@ impl Kind {
             Kind::Okurigana => "okurigana",
             Kind::Wording => "wording",
             Kind::Kokuyo => "kokuyo",
-            Kind::Typo => "typo",
             Kind::Grammar => "grammar",
             Kind::Conversion => "conversion",
         }
@@ -77,11 +73,10 @@ impl Kind {
         Kind::ALL.into_iter().find(|k| k.key() == s)
     }
 
-    /// Whether the kind is switched on before the user chooses. The kinds that
-    /// need the reading dictionary and may be wrong about a word the dictionary
-    /// does not have start switched off when they were measured to misfire.
+    /// Whether the kind is switched on before the user chooses. A kind that was
+    /// measured to misfire on real documents starts switched off.
     pub fn default_on(self) -> bool {
-        !matches!(self, Kind::Conversion | Kind::Typo)
+        !matches!(self, Kind::Conversion)
     }
 }
 
@@ -225,6 +220,9 @@ impl Checker {
                                 .filter_map(|f| f.at.map(|a| (a, a + f.found.chars().count())))
                                 .collect();
                             r.findings.extend(variants::findings(&toks, &taken));
+                        }
+                        if self.is_on(Kind::Conversion) {
+                            r.findings.extend(conversion::findings(y, &toks));
                         }
                         if self.is_on(Kind::Grammar) {
                             r.findings.extend(grammar::findings(y, &toks));

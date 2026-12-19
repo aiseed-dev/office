@@ -329,6 +329,62 @@ impl Yomi {
         Vec::new()
     }
 
+    /// The words that are read as one of `readings` (hiragana), with their kanji
+    /// spelled out: reading -> (surface, entry). Words written in kana only are
+    /// left out. It walks the whole file once (tens of milliseconds), so ask for
+    /// all the readings of a text at once.
+    pub fn homophones(&self, readings: &std::collections::HashSet<String>) -> std::collections::HashMap<String, Vec<(String, Entry)>> {
+        use std::collections::HashMap;
+        let mut out: HashMap<String, Vec<(String, Entry)>> = HashMap::new();
+        // The offsets of the pool that hold a wanted reading
+        let mut wanted: HashMap<u32, &String> = HashMap::new();
+        let packed: HashMap<Vec<u8>, &String> = readings
+            .iter()
+            .map(|r| {
+                let mut b = Vec::new();
+                pack_reading(r, &mut b);
+                (b, r)
+            })
+            .collect();
+        let end = self.off_matrix_start();
+        let mut at = self.off_pool + 1;
+        while at < end {
+            let n = self.data[at] as usize;
+            if at + 1 + n > end {
+                break;
+            }
+            let bytes = &self.data[at + 1..at + 1 + n];
+            if let Some(r) = packed.get(bytes) {
+                wanted.insert((at - self.off_pool) as u32, *r);
+            }
+            at += 1 + n;
+        }
+        for i in 0..self.n_surf {
+            let r = self.record(i);
+            let n = self.data[r] as usize;
+            let cnt_at = r + 1 + n;
+            let cnt = self.data[cnt_at] as usize;
+            let mut surface: Option<String> = None;
+            for k in 0..cnt {
+                let e = cnt_at + 1 + k * ENTRY;
+                let pool = u32_at(&self.data, e);
+                if let Some(reading) = wanted.get(&pool) {
+                    let s = surface.get_or_insert_with(|| String::from_utf8_lossy(&self.data[r + 1..r + 1 + n]).into_owned());
+                    out.entry((*reading).clone()).or_default().push((
+                        s.clone(),
+                        Entry { reading: (*reading).clone(), left: u16_at(&self.data, e + 4), right: u16_at(&self.data, e + 6), cost: u16_at(&self.data, e + 8) },
+                    ));
+                }
+            }
+        }
+        out
+    }
+
+    /// Where the pool ends (the matrix starts).
+    fn off_matrix_start(&self) -> usize {
+        u32_at(&self.data, 36) as usize
+    }
+
     /// Every word that starts at `text[at..]` as (end, surface index).
     fn words_at(&self, text: &str, at: usize, out: &mut Vec<(usize, usize)>) {
         out.clear();

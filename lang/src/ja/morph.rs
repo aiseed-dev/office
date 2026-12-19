@@ -2,7 +2,7 @@
 //!
 //! The words and their parts of speech come from the Mozc dictionary through
 //! the Viterbi search of [`Yomi::parts`]. The proofreading rules that need a
-//! part of speech (`kokuyo`, `grammar`, `typo`, `variants`, `conversion`) read
+//! part of speech (`kokuyo`, `grammar`, `variants`, `conversion`) read
 //! this list instead of the raw search result.
 
 use std::ops::Range;
@@ -62,6 +62,7 @@ pub struct Tok<'a> {
     pub reading: String,
     pub known: bool,
     pub left: u16,
+    pub right: u16,
     pub pos: Pos<'a>,
 }
 
@@ -113,6 +114,7 @@ pub fn tokens<'a>(y: &'a Yomi, text: &'a str) -> Option<Vec<Tok<'a>>> {
                 reading: p.reading,
                 known: p.known,
                 left: p.left,
+                right: p.right,
                 pos: Pos::parse(y.pos(p.left)),
             });
             cpos += n;
@@ -146,7 +148,9 @@ pub(crate) mod tests {
     pub(crate) const V_RENYOU: u16 = 13; // 動詞 一段 連用形
     pub(crate) const TAIL_NAI: u16 = 15; // 助動詞 ない
     pub(crate) const SA_NOUN: u16 = 16; // 名詞,サ変接続
-    pub(crate) const N: usize = 17;
+    pub(crate) const NA_STEM: u16 = 17; // 名詞,形容動詞語幹
+    pub(crate) const DA: u16 = 18; // 助動詞 だ (な)
+    pub(crate) const N: usize = 19;
 
     pub(crate) const DEFS: &str = "0 BOS/EOS,*,*,*,*,*,*\n\
         1 名詞,一般,*,*,*,*,*\n\
@@ -164,7 +168,9 @@ pub(crate) mod tests {
         13 動詞,自立,*,*,一段,連用形,*\n\
         14 副詞,一般,*,*,*,*,*\n\
         15 助動詞,*,*,*,特殊・ナイ,基本形,ない\n\
-        16 名詞,サ変接続,*,*,*,*,*\n";
+        16 名詞,サ変接続,*,*,*,*,*\n\
+        17 名詞,形容動詞語幹,*,*,*,*,*\n\
+        18 助動詞,*,*,*,特殊・ダ,体言接続,だ\n";
 
     /// Words for the proofreading tests: (surface, reading, id, cost).
     pub(crate) const WORDS: &[(&str, &str, u16, u16)] = &[
@@ -213,7 +219,8 @@ pub(crate) mod tests {
         ("期", "き", NOUN, 6000),
         ("眼", "め", NOUN, 6000),
         ("以外", "いがい", NOUN, 3000),
-        ("意外", "いがい", NOUN, 3000),
+        ("意外", "いがい", NA_STEM, 3000),
+        ("な", "な", DA, 100),
         ("子供", "こども", NOUN, 3000),
         ("子ども", "こども", NOUN, 3000),
         ("綺麗", "きれい", NOUN, 3000),
@@ -259,6 +266,9 @@ pub(crate) mod tests {
                 m[r * N] = 0;
             }
             m[PARTICLE as usize] = 8000;
+            // な after a noun that takes な is cheap, after a plain noun it is not
+            m[NA_STEM as usize * N + DA as usize] = 200;
+            m[NOUN as usize * N + DA as usize] = 3000;
             Yomi::from_bytes(b.finish(&m, N, NOUN, SYMBOL, "test").unwrap()).unwrap()
         })
     }

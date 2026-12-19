@@ -5,6 +5,7 @@
 //! candidates come from the Mozc reading dictionary (`dict`, `yomi`).
 
 pub mod aozora;
+pub mod conversion;
 pub mod dict;
 pub mod furigana;
 pub mod grammar;

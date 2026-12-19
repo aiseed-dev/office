@@ -104,9 +104,9 @@ const HELP: &str = "office-spell — 綴りと表記の検査
   office-spell -l                語だけ出す(hunspell -l と同じ形)
   office-spell --off 種別,…      その種別を出さない(--on で出す)
 
-種別: unknown notation okurigana wording kokuyo typo grammar conversion
+種別: unknown notation okurigana wording kokuyo grammar conversion
   公用文(kokuyo)は、仮名で書く語を知らせます。官庁の文書でなければ --off kokuyo で止めます。
-  誤字の候補(typo)と変換の確認(conversion)は、初めは止めてあります(--on で出す)。
+  変換の確認(conversion)は、初めは止めてあります(--on で出す)。
 
 英語は辞書で、日本語は表記ゆれ・言い回し・送り仮名の規則で検査します。
 読みの辞書(OFFICEWORK_YOMI)が入っていれば、仮名書き・文法・表記ゆれの読みの突き合わせも検査します。
