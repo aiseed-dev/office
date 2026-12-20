@@ -70,7 +70,7 @@ The data is a table book. Its tables are of two kinds.
 * A two-column table (name, value) answers marks by name: `{屋号}` takes the value on the 屋号 row.
   Any number of such tables may be used; the first that has the name answers
 * A table with a header row answers row marks: `{事業所.2.所在地}` takes row 2 of 事業所 in the column 所在地.
-  The table's name is its title (`.事業所`)
+  The table's name is its title (`.事業所`). The marks of a sheet form (xlsx) need the row number: a mark without it, such as `{事業所.所在地}`, is reported as lacking the row number. Rows that grow with the data belong to document templates (`render`) only
 
 Write dates as `2026-10-01`. Write a value on several lines with ` +` at the end of each line but the last.
 

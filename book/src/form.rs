@@ -675,6 +675,14 @@ pub fn missing_of(names: Vec<String>, data_book: &Book) -> Vec<String> {
                     push(format!("{t}.{col}"));
                 }
             }
+            [t, col]
+                if !matches!(*col, "年" | "月" | "日" | "時間" | "分" | "元号" | "和暦年")
+                    && col.parse::<u32>().is_err()
+                    && data.sheet(t).is_some() =>
+            {
+                // The data holds the table; the mark lacks the row number
+                push(format!("{t}.{col}(表の印には行の番号が要ります。例: {{{t}.1.{col}}})"));
+            }
             [key, ..] => {
                 if !data.has_pair(key) {
                     push(key.to_string());
@@ -1092,6 +1100,20 @@ mod tests {
         // 性別 is there but empty, row 9 of the history is past its end,
         // and 本人希望 has fewer lines: none of those is missing
         assert_eq!(missing(&form, &d), ["電話", "学歴・職歴.場所", "免許・資格", "写真"]);
+    }
+
+    #[test]
+    fn a_table_mark_without_a_row_number_is_reported_as_such() {
+        let mut form = Book::new();
+        let t = |v: &str| Cell { value: Value::Text(v.into()), ..Default::default() };
+        form.sheets[0].set(Pos::new(0, 0), t("{明細.品名} {明細.1.品名}"));
+        let mut d = Book::new();
+        d.sheets.clear();
+        let mut s = Sheet::new("明細");
+        s.set(Pos::new(0, 0), Cell::input("品名"));
+        s.set(Pos::new(1, 0), Cell::input("ねじ"));
+        d.sheets.push(s);
+        assert_eq!(missing(&form, &d), ["明細.品名(表の印には行の番号が要ります。例: {明細.1.品名})"]);
     }
 
     #[test]
