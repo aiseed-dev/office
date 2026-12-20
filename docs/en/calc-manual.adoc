@@ -89,7 +89,7 @@ Freeze panes, sheet visibility (unhide/hide sheets), and the interface theme als
 
 The table above covers just the basics.
 Every live binding is listed below.
-You can rebind in settings.toml: `key.bold = "alt-b"` replaces the default keys for that action (separate several with commas, unbind with an empty string `""`; unreadable lines are reported in the status bar at startup; action names are the English names below).
+You can rebind in settings.toml: `key.bold = "alt-b"` replaces the default keys for that action (separate several with commas, unbind with an empty string `""`; unreadable lines are reported in the status bar at startup; action names are English names such as `bold` or `wordleft`, not case-sensitive; this manual has no list of them).
 
 // keys:gen:start (rewritten by tools/keys\_doc.py --write)
 [cols="1,1"]
@@ -216,7 +216,7 @@ A formula nests up to 256 levels: parentheses, functions inside functions, a cha
 *Cross-sheet references*: write `=Sheet2!B2` directly (ranges too: `=SUM(Sheet2!B1:B5)`; quote names containing spaces or symbols: `='Q1 actuals'!B2`).
 An unknown sheet name gives *#REF!*. It is never silently read as the current sheet.
 Cross-sheet values are *copied as of that moment*, so edit the source and recalculate (F9) to catch up.
-Renaming a sheet rewrites `oldname!` inside formulas (but *not inside strings* such as `INDIRECT("oldname!A1")` — quoted text is left alone).
+Renaming a sheet rewrites `oldname!` inside formulas (but *not inside strings* such as `INDIRECT("oldname!A1")` — quoted text is left alone; Excel does the same, because INDIRECT builds a reference from text).
 
 459 functions are implemented (both the old names and the new ones).
 The full list, with the arguments of each, is in link:functions.adoc[Functions].
@@ -347,7 +347,7 @@ The setting is saved in the workbook (the `calcPr` of xlsx).
 
 == The side panels (View tab)
 
-**Right = settings for what you have selected, left = who you are talking to. **Both *stay open*; the grid just gets narrower (they never cover it).
+**Right = settings for what you have selected, left = Find and Comments. **Both *stay open*; the grid just gets narrower (they never cover it).
 
 *A rail of icons runs down the outer edge* of each panel; pressing one switches the face (left: Find, Comments; right: Cell settings, Shapes and pictures, Table settings, the files of the folder).
 Hover an icon to see its name. *Choosing Comments collapses the left panel to the rail* — comments show as balloons on the cells, so no panel body is needed and the sheet gets the space back.
@@ -534,7 +534,7 @@ However many cells it writes, *one Ctrl+Z* returns you to the state before the p
 s["A30"] = "Sample Trading Co., Ltd."   # value only; formatting is left alone
 ----
 
-* Press Enter on an empty field to pick a .py file instead
+* Press Enter on an empty field to open the list of the macros of the document's folder (the same as View > Macros)
 * This one runs *on a copy* — a failure leaves the sheet untouched, and a success is applied as *a single step* (one Ctrl+Z even across sheets)
 * Everything installed on the machine (polars, scipy, …) is available
 
