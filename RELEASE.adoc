@@ -43,6 +43,7 @@ These changes are in the source and come out in the next version.
 * Editing a paragraph or a list item in an .adoc or .md file changes only the lines you edited: the line breaks of your source are kept, also in files written by hand.
 * Typing in a table cell that mixes bold, italic, monospace or linked text keeps the formatting of the rest of the cell. Before, the whole cell became bold.
 * In a long document, a key in the writer no longer does work that grows with the document: the pages are paginated once, a page that did not change keeps its picture, and only the part of a page that changed is drawn again. A page out of the window is drawn a moment after the key. A key in a 300,000-character document takes about half the time it did, and the printout and the pages are the same as a layout of the whole document.
+* Source keeping: a line typed in a code block, a note, a quote or a sidebar changes only that line (and the same in Markdown fences, quotes and indented code); a paragraph, a list item or a table row keeps the marks (`**bold**`, `link:…`) and line breaks of its source; an .adoc file with code blocks one after another is kept as a whole, so opening and saving it changes no byte.
 
 = aiseed office 0.1.0-alpha.17 and officework 0.16.0
 

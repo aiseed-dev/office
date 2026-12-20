@@ -113,7 +113,7 @@ Tab order: *File / Home / Insert / Draw / Layout / References / Forms / Header &
 |===
 |Action |Keys
 
-|Move |↑ ↓ ← → (visual lines). By word: Ctrl+←→ (and a double click selects a word). In Japanese text the words are those of the reading dictionary (資料|を|送る) when it is installed, and without it a word ends where the kind of character changes
+|Move |↑ ↓ ← → (visual lines). By word: Ctrl+←→ (and a double click selects a word). In Japanese text the words are those of the reading dictionary (資料\|を\|送る) when it is installed, and without it a word ends where the kind of character changes
 |Line start / end |Home / End (Home twice = paragraph start, End twice = paragraph end)
 |Document start / end |Ctrl+Home / Ctrl+End
 |Select |Shift+arrows, Ctrl+A
