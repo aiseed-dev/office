@@ -808,7 +808,10 @@ fn rewrite_head(old_head: &str, old: &HeadCanon, new: &HeadCanon, out: &Out) -> 
             at += 1;
         }
     }
-    if had_none && at > 0 && lines.get(at).is_some_and(|l| !l.trim().is_empty()) {
+    // A head made new ends with a blank line, also when nothing of the old head follows it
+    // here: the sheet's own lines come next, and the reader takes a title line that is
+    // directly under an attribute line for part of the head (the sheet would lose its name)
+    if had_none && at > 0 && lines.get(at).is_none_or(|l| !l.trim().is_empty()) {
         lines.insert(at, out.eol().to_string());
     }
     lines.concat()
