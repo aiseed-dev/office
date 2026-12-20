@@ -22,6 +22,8 @@ pub struct Seg {
     /// Lines of the span that the reader took out as definitions (link references): they are
     /// written at the end when the text of the block is not used
     pub defs: String,
+    /// The units of a table or a list ([`crate::keep_fine`])
+    pub fine: Option<crate::keep_fine::Fine>,
 }
 
 /// What a document read from a text file keeps
@@ -39,6 +41,8 @@ pub struct SourceKeep {
     pub hashes: Vec<u64>,
     /// The file used CRLF line ends: text made by the generator gets them too
     pub crlf: bool,
+    /// The format the units of the segments were cut for
+    pub dialect: Option<crate::keep_fine::Dialect>,
 }
 
 /// One piece of the file to write
@@ -48,6 +52,9 @@ pub enum Part {
     Kept(usize),
     /// The model blocks `from..to` are written by the generator
     Gen(usize, usize),
+    /// The model blocks `from..to` are written with the units of the segment that have not
+    /// changed as they were read: (segment, from, to)
+    Fine(usize, usize, usize),
 }
 
 /// A hash of a model block. The `Debug` text holds every field the model has.
@@ -121,10 +128,10 @@ impl SourceKeep {
                 }
                 continue;
             }
-            segs.push(Seg { first, count, text, defs });
+            segs.push(Seg { first, count, text, defs, fine: None });
             first += count;
         }
-        SourceKeep { head, head_hash, lead, segs, hashes, crlf }
+        SourceKeep { head, head_hash, lead, segs, hashes, crlf, dialect: None }
     }
 
     /// Re-takes the hashes of the blocks: the document was changed on opening (pictures filled in)
@@ -187,10 +194,19 @@ impl SourceKeep {
         for (k, s) in self.segs.iter().enumerate() {
             seg_at[s.first] = Some(k);
         }
+        let region = self.fine_regions(blocks, &matched, &seg_at);
         let mut parts = Vec::new();
         let mut gen_from: Option<usize> = None;
         let mut j = 0;
         while j < m {
+            if let Some((k, end)) = region[j] {
+                if let Some(f) = gen_from.take() {
+                    parts.push(Part::Gen(f, j));
+                }
+                parts.push(Part::Fine(k, j, end));
+                j = end;
+                continue;
+            }
             let kept = matched[j].and_then(|o| seg_at.get(o).copied().flatten()).filter(|&k| {
                 let s = &self.segs[k];
                 let o = matched[j].unwrap();
@@ -216,9 +232,96 @@ impl SourceKeep {
         parts
     }
 
+    /// The runs of new blocks that go with a table or a list of the source that was changed:
+    /// for each start, (segment, end)
+    fn fine_regions(&self, blocks: &[Block], matched: &[Option<usize>], seg_at: &[Option<usize>]) -> Vec<Option<(usize, usize)>> {
+        use crate::keep_fine::{is_item_block, Kind};
+        let m = blocks.len();
+        let mut region: Vec<Option<(usize, usize)>> = vec![None; m];
+        if self.segs.iter().all(|s| s.fine.is_none()) {
+            return region;
+        }
+        let n = self.hashes.len();
+        let mut seg_of = vec![usize::MAX; n];
+        for (k, s) in self.segs.iter().enumerate() {
+            for o in s.first..(s.first + s.count).min(n) {
+                seg_of[o] = k;
+            }
+        }
+        let _ = seg_at;
+        // Lists: the new blocks that are matched into the segment, and the items around them
+        let mut span: std::collections::BTreeMap<usize, (usize, usize, usize)> = Default::default();
+        for (j, o) in matched.iter().enumerate() {
+            if let Some(o) = o {
+                let k = seg_of[*o];
+                if k != usize::MAX && self.segs[k].fine.as_ref().is_some_and(|f| f.kind == Kind::List) {
+                    let e = span.entry(k).or_insert((j, j, 0));
+                    e.1 = j;
+                    e.2 += 1;
+                }
+            }
+        }
+        let mut claimed = vec![false; m];
+        for (k, (first, last, count)) in span {
+            let s = &self.segs[k];
+            if count == s.count && last - first + 1 == count {
+                continue;
+            }
+            let (mut a, mut b) = (first, last + 1);
+            while a > 0 && matched[a - 1].is_none() && !claimed[a - 1] && is_item_block(&blocks[a - 1]) {
+                a -= 1;
+            }
+            while b < m && matched[b].is_none() && is_item_block(&blocks[b]) {
+                b += 1;
+            }
+            let ok = (a..b).all(|j| !claimed[j] && matched[j].is_none_or(|o| seg_of[o] == k));
+            if ok {
+                (a..b).for_each(|j| claimed[j] = true);
+                region[a] = Some((k, b));
+            }
+        }
+        // Tables: the tables of a stretch of changed blocks go with the tables of the stretch
+        // they replace, in order
+        let mut j = 0;
+        let mut prev_old: Option<usize> = None;
+        while j < m {
+            if let Some(o) = matched[j] {
+                prev_old = Some(o);
+                j += 1;
+                continue;
+            }
+            let a = j;
+            while j < m && matched[j].is_none() {
+                j += 1;
+            }
+            let lo = prev_old.map_or(0, |o| o + 1);
+            let hi = matched.get(j).copied().flatten().unwrap_or(n);
+            let olds: Vec<usize> = (0..self.segs.len())
+                .filter(|&k| {
+                    let s = &self.segs[k];
+                    s.count == 1 && s.first >= lo && s.first < hi && s.fine.as_ref().is_some_and(|f| f.kind == Kind::Table)
+                })
+                .collect();
+            let news: Vec<usize> = (a..j).filter(|&x| !claimed[x] && matches!(blocks[x], Block::Table(_))).collect();
+            if !olds.is_empty() && olds.len() == news.len() {
+                for (k, x) in olds.into_iter().zip(news) {
+                    region[x] = Some((k, x + 1));
+                }
+            }
+        }
+        region
+    }
+
     /// Puts the pieces together. `gen` writes the blocks `from..to` and returns their text
     /// (ending in a line end). `blank` is the blank line that separates two blocks.
-    pub fn compose(&self, head: &str, parts: &[Part], mut gen: impl FnMut(usize, usize) -> String) -> String {
+    pub fn compose(
+        &self,
+        head: &str,
+        parts: &[Part],
+        blocks: &[Block],
+        verify: &mut dyn FnMut(&str, &str, &[Block]) -> bool,
+        mut gen: impl FnMut(usize, usize) -> String,
+    ) -> String {
         let eol = if self.crlf { "\r\n" } else { "\n" };
         let mut out = String::from(head);
         let mut prev_kept: Option<usize> = None;
@@ -232,6 +335,13 @@ impl SourceKeep {
                 Part::Gen(f, t) => {
                     let g = gen(*f, *t);
                     (if self.crlf { g.replace("\r\n", "\n").replace('\n', "\r\n") } else { g }, None)
+                }
+                Part::Fine(k, f, t) => {
+                    let g = gen(*f, *t);
+                    match self.merge_fine(*k, &blocks[*f..*t], &g, verify) {
+                        Some(mixed) => (mixed, Some(*k)),
+                        None => (if self.crlf { g.replace("\r\n", "\n").replace('\n', "\r\n") } else { g }, None),
+                    }
                 }
             };
             if text.is_empty() {

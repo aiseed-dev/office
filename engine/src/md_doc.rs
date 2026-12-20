@@ -85,7 +85,25 @@ pub fn read(src: &str) -> Document {
     let hh = head_hash(&doc);
     let crlf = whole.contains("\r\n");
     doc.keep = Some(std::sync::Arc::new(crate::keep::SourceKeep::new(head, hh, 0, &doc, spans, crlf)));
+    build_fine(&mut doc);
     doc
+}
+
+/// Cuts the tables and lists of the kept source into units ([`crate::keep_fine`])
+fn build_fine(doc: &mut Document) {
+    let Some(mut keep) = doc.keep.take() else { return };
+    if doc.footnotes.is_empty() {
+        let d: &Document = doc;
+        let mut w = Writer { doc: d, lost: Vec::new(), notes: Vec::new(), out: String::new(), in_list: false, end: d.blocks.len() };
+        let shift = w.has_title() as u8;
+        std::sync::Arc::make_mut(&mut keep).build_fine(&d.blocks, crate::keep_fine::Dialect::Md, |from, to| {
+            w.out.clear();
+            w.in_list = false;
+            w.range(from, to, shift);
+            std::mem::take(&mut w.out)
+        });
+    }
+    doc.keep = Some(keep);
 }
 
 /// A hash of what the front matter is written from
@@ -101,6 +119,7 @@ pub fn seal(doc: &mut Document) {
         std::sync::Arc::make_mut(k).reseal(&blocks);
     }
     doc.blocks = blocks;
+    build_fine(doc);
 }
 
 /// **Sets or clears the name of the format** in the front matter (`書式: 通知文`).
@@ -643,7 +662,11 @@ pub fn write(doc: &Document) -> (String, Vec<String>) {
             std::mem::take(&mut w.out)
         };
         let parts = k.plan(&doc.blocks);
-        let text = k.compose(&head, &parts, |from, to| {
+        let mut verify = |mixed: &str, generated: &str, new: &[DBlock]| {
+            let m = crate::keep_fine::content_hashes(&read(mixed).blocks);
+            m == crate::keep_fine::content_hashes(new) || m == crate::keep_fine::content_hashes(&read(generated).blocks)
+        };
+        let text = k.compose(&head, &parts, &doc.blocks, &mut verify, |from, to| {
             w.out.clear();
             w.in_list = false;
             w.range(from, to, shift);

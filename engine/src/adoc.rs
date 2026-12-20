@@ -283,7 +283,14 @@ fn write_body(doc: &Document) -> String {
             format!("{head}\n")
         };
         let parts = k.plan(&doc.blocks[lead..]);
-        let text = k.compose(&head_out, &parts, |from, to| {
+        let mut verify = |mixed: &str, generated: &str, new: &[Block]| match (parse_with_ledger(mixed), parse_with_ledger(generated)) {
+            (Ok((a, _)), Ok((b, _))) => {
+                let m = crate::keep_fine::content_hashes(&a.blocks);
+                m == crate::keep_fine::content_hashes(new) || m == crate::keep_fine::content_hashes(&b.blocks)
+            }
+            _ => false,
+        };
+        let text = k.compose(&head_out, &parts, &doc.blocks[lead..], &mut verify, |from, to| {
             let mut run = String::new();
             write_blocks(&mut run, doc, &geo, lead + from, lead + to, title_para);
             normalise_end(run)
@@ -2559,6 +2566,26 @@ pub fn keep_source(doc: &mut Document, raw: &str) {
     // What follows the last chunk (nothing: the chunks cover the text to its end)
     let crlf = raw.contains("\r\n");
     doc.keep = Some(std::sync::Arc::new(crate::keep::SourceKeep::new(head, head_hash, lead, doc, spans, crlf)));
+    build_fine(doc);
+}
+
+/// Cuts the tables and lists of the kept source into units ([`crate::keep_fine`])
+fn build_fine(doc: &mut Document) {
+    let Some(mut keep) = doc.keep.take() else { return };
+    if keep.lead_ok(doc) {
+        let lead = keep.lead;
+        let title_para = lead == 1;
+        let geo = crate::layout::section_geometry(doc);
+        let d: &Document = doc;
+        std::sync::Arc::make_mut(&mut keep).build_fine(&d.blocks[lead..], crate::keep_fine::Dialect::Adoc, |from, to| {
+            let mut run = String::new();
+            write_blocks(&mut run, d, &geo, lead + from, lead + to, title_para);
+            normalise_end(run)
+        });
+        // The writing above counted nothing that a save should tell
+        WRITING.with(|w| *w.borrow_mut() = Default::default());
+    }
+    doc.keep = Some(keep);
 }
 
 /// The blank lines that end the text before `at`, as the reader counts them for the first line
@@ -2584,6 +2611,7 @@ pub fn seal(doc: &mut Document) {
     if let Some(k) = doc.keep.as_mut() {
         std::sync::Arc::make_mut(k).head_hash = hh;
     }
+    build_fine(doc);
 }
 
 /// The byte ranges of the chunks of a text: a chunk is lines of text and the blank lines after
