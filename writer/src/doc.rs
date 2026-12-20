@@ -3266,7 +3266,8 @@ impl Writer {
     /// (`書式: 通知文`), or the `標準` of the folder, as for an `.adoc`: Markdown has none of its
     /// own. Saving writes Markdown again (`save_md`).
     pub(crate) fn open_md(&mut self, p: &std::path::Path, bytes: &[u8]) {
-        let text = String::from_utf8_lossy(bytes).replace("\r\n", "\n");
+        // The line ends stay as they are: the source is kept to be written back as it was
+        let text = String::from_utf8_lossy(bytes);
         let mut doc = typeset::md::read(&text);
         self.target = Target::Body;
         self.hf_edit = None;
@@ -3281,6 +3282,8 @@ impl Writer {
         self.tmpl_path = tmpl_path;
         self.pg = self.tmpl.page.unwrap_or_default();
         self.load_text_pictures(&mut doc, p);
+        // The pictures were filled in from their files: the blocks as they are now count as unchanged
+        typeset::md::seal(&mut doc);
         self.set_doc(doc);
         self.docs.clear();
         self.doc_at = 0;

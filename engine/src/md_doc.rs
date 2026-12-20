@@ -28,9 +28,11 @@ const MAX_HEADING: u8 = 5;
 /// A Markdown file as a document. GitHub's dialect is the default: tables, task items,
 /// strike-through, fenced code, and footnotes.
 pub fn read(src: &str) -> Document {
+    let whole = src;
     let (front, src) = split_front_matter(src);
     let parsed = crate::md::parse_doc(src, Ext::document());
-    let mut r = Reader { doc: Document::default(), notes: parsed.notes, fresh: 0 };
+    let had_notes = !parsed.notes.is_empty();
+    let mut r = Reader { doc: Document::default(), notes: parsed.notes, fresh: 0, lists: 0 };
     if let Some(entries) = front {
         r.doc.attrs.push((FRONT.to_string(), String::new()));
         for e in entries {
@@ -50,9 +52,55 @@ pub fn read(src: &str) -> Document {
         }
     }
     let mut out = Vec::new();
-    r.blocks(&parsed.blocks, 0, &mut out);
+    // How many model blocks each top-level Markdown block made (for the kept source)
+    let mut counts = Vec::new();
+    for b in &parsed.blocks {
+        let before = out.len();
+        r.block(b, 0, &mut out);
+        counts.push(out.len() - before);
+    }
     r.doc.blocks = out;
-    r.doc
+    let mut doc = r.doc;
+    if had_notes || !doc.footnotes.is_empty() || parsed.starts.is_empty() {
+        return doc;
+    }
+    // The source text of each top-level block: from its first line to the next block's
+    let ls = crate::keep::line_starts(src);
+    let at = |line: usize| ls.get(line).copied().unwrap_or(src.len());
+    let mut spans = Vec::new();
+    for (k, n) in counts.iter().enumerate() {
+        let from_line = if k == 0 { 0 } else { parsed.starts[k] };
+        let to_line = parsed.starts.get(k + 1).copied();
+        let (a, b) = (at(from_line), to_line.map_or(src.len(), at));
+        let end_line = to_line.unwrap_or(usize::MAX);
+        let defs: String = parsed
+            .removed
+            .iter()
+            .filter(|l| **l >= from_line && **l < end_line)
+            .map(|l| &src[at(*l)..at(*l + 1)])
+            .collect();
+        spans.push((*n, src[a..b].to_string(), defs));
+    }
+    let head = whole[..whole.len() - src.len()].to_string();
+    let hh = head_hash(&doc);
+    let crlf = whole.contains("\r\n");
+    doc.keep = Some(std::sync::Arc::new(crate::keep::SourceKeep::new(head, hh, &doc, spans, crlf)));
+    doc
+}
+
+/// A hash of what the front matter is written from
+fn head_hash(doc: &Document) -> u64 {
+    crate::keep::hash_text(&[&format!("{:?}", doc.attrs), &doc.props.title])
+}
+
+/// Takes the hashes of the blocks again, after the document was changed on opening (pictures
+/// were filled in from their files): the blocks as they are now count as unchanged.
+pub fn seal(doc: &mut Document) {
+    let blocks = std::mem::take(&mut doc.blocks);
+    if let Some(k) = doc.keep.as_mut() {
+        std::sync::Arc::make_mut(k).reseal(&blocks);
+    }
+    doc.blocks = blocks;
 }
 
 /// **Sets or clears the name of the format** in the front matter (`書式: 通知文`).
@@ -242,6 +290,8 @@ struct Reader {
     notes: Vec<(String, Vec<Block>)>,
     /// The number of footnotes made so far (their ids are `adoc1`, `adoc2`, ...)
     fresh: usize,
+    /// The number of lists read so far
+    lists: u32,
 }
 
 /// The state of the inline run being flattened
@@ -287,8 +337,11 @@ impl Reader {
             Block::Code { lang, text } => out.extend(code_block(lang, text)),
             Block::Rule => out.extend(adoc_fragment("'''")),
             Block::List { ordered, start, items } => {
+                // Each list has its own id: the numbers go on across a paragraph that continues an item
+                self.lists += 1;
+                let id = self.lists;
                 for (k, item) in items.iter().enumerate() {
-                    self.item(*ordered, *start, *start + k as u32, item, depth, out);
+                    self.item(*ordered, *start, *start + k as u32, id, item, depth, out);
                 }
             }
             Block::Table { aligns, head, rows } => out.push(DBlock::Table(self.table(aligns, head, rows))),
@@ -309,18 +362,12 @@ impl Reader {
         out.push(DBlock::Para(Paragraph { runs: self.runs(inl), ..Default::default() }));
     }
 
-    fn item(&mut self, ordered: bool, start: u32, number: u32, item: &Item, depth: u8, out: &mut Vec<DBlock>) {
+    fn item(&mut self, ordered: bool, start: u32, number: u32, list_id: u32, item: &Item, depth: u8, out: &mut Vec<DBlock>) {
         let mut rest = item.blocks.as_slice();
         let mut head = Paragraph::default();
         let mut head_runs = Vec::new();
         if let Some(Block::Para(inl)) = rest.first() {
             head_runs = self.runs(inl);
-            rest = &rest[1..];
-        }
-        // Further paragraphs of the item stay in it, after a line break (a numbered list keeps its numbers)
-        while let Some(Block::Para(inl)) = rest.first() {
-            head_runs.push(run("\n", CharFormat::default()));
-            head_runs.extend(self.runs(inl));
             rest = &rest[1..];
         }
         match item.task {
@@ -336,6 +383,9 @@ impl Reader {
             None => {
                 head.list = if ordered { ListKind::Number } else { ListKind::Bullet };
                 head.indent = depth;
+                // Every list has its id, also a bullet list: a list inside an item must not make the
+                // layout forget the numbers of the list around it
+                head.list_id = Some(list_id);
                 if ordered && start != 1 {
                     // A list that does not start at 1 numbers each item, the way the AsciiDoc reader keeps `7.`
                     head.list_text = Some(format!("{number}."));
@@ -345,10 +395,30 @@ impl Reader {
         }
         out.push(DBlock::Para(head));
         // Lists inside the item go one level deeper; any other block follows the item
+        // After a code block or a table the writer has no item to continue
+        let mut in_item = true;
         for b in rest {
             match b {
                 Block::List { .. } => self.block(b, depth + 1, out),
-                other => self.block(other, 0, out),
+                // A paragraph of the item after its first: it has the indent of the item's text
+                // and no mark, so the numbers of the list go on after it
+                Block::Para(_) => {
+                    let mut tmp = Vec::new();
+                    self.block(b, 0, &mut tmp);
+                    for t in tmp {
+                        match t {
+                            DBlock::Para(mut p) if in_item && p.list == ListKind::None && p.style == ParaStyle::Body && p.style_id.is_none() => {
+                                p.indent = depth + 1;
+                                out.push(DBlock::Para(p));
+                            }
+                            other => out.push(other),
+                        }
+                    }
+                }
+                other => {
+                    in_item = false;
+                    self.block(other, 0, out)
+                }
             }
         }
     }
@@ -561,7 +631,26 @@ fn image_para(url: &str, alt: &str) -> Paragraph {
 /// bullets, `1.` numbers, nested lists indented by the width of the marker, pipe tables, fenced
 /// code, `[^1]` footnotes, and a backslash before every character that would otherwise mean markup.
 pub fn write(doc: &Document) -> (String, Vec<String>) {
-    let mut w = Writer { doc, lost: Vec::new(), notes: Vec::new(), out: String::new(), in_list: false };
+    let mut w = Writer { doc, lost: Vec::new(), notes: Vec::new(), out: String::new(), in_list: false, end: doc.blocks.len() };
+    if let Some(k) = doc.keep.clone().filter(|_| doc.footnotes.is_empty()) {
+        // Blocks that did not change since the file was read are written as they were
+        w.notices();
+        let shift = w.has_title() as u8;
+        let head = if head_hash(doc) == k.head_hash {
+            k.head.clone()
+        } else {
+            w.front_matter(shift == 1);
+            std::mem::take(&mut w.out)
+        };
+        let parts = k.plan(&doc.blocks);
+        let text = k.compose(&head, &parts, |from, to| {
+            w.out.clear();
+            w.in_list = false;
+            w.range(from, to, shift);
+            std::mem::take(&mut w.out)
+        });
+        return (text, w.lost);
+    }
     w.document();
     let mut text = std::mem::take(&mut w.out);
     if !w.notes.is_empty() {
@@ -602,6 +691,8 @@ struct Writer<'a> {
     out: String,
     /// The last thing written is a list item (the next item follows it without a blank line)
     in_list: bool,
+    /// The blocks from here on are not written now (the end of the run being written)
+    end: usize,
 }
 
 /// What a run looks like, as far as Markdown can say it
@@ -689,6 +780,18 @@ impl<'a> Writer<'a> {
     }
 
     fn document(&mut self) {
+        self.notices();
+        let shift = self.has_title() as u8;
+        self.front_matter(shift == 1);
+        self.range(0, self.doc.blocks.len(), shift);
+    }
+
+    fn has_title(&self) -> bool {
+        self.doc.blocks.iter().any(|b| matches!(b, DBlock::Para(p) if p.style == ParaStyle::Title))
+    }
+
+    /// What Markdown cannot hold, for the list of what was left out
+    fn notices(&mut self) {
         let doc = self.doc;
         if !doc.header.paragraphs.is_empty() {
             self.lose("ヘッダー");
@@ -714,14 +817,17 @@ impl<'a> Writer<'a> {
         if doc.page.is_some_and(|p| p.columns > 1) {
             self.lose("段組み");
         }
-        let has_title = doc.blocks.iter().any(|b| matches!(b, DBlock::Para(p) if p.style == ParaStyle::Title));
-        let shift = has_title as u8;
-        self.front_matter(has_title);
+    }
+
+    /// The blocks `from..to`, written by the generator
+    fn range(&mut self, from: usize, to: usize, shift: u8) {
         // The list state: the content width and the running number of each depth
         let mut list = ListState::default();
+        let doc = self.doc;
+        self.end = to;
         let blocks = &doc.blocks;
-        let mut i = 0;
-        while i < blocks.len() {
+        let mut i = from;
+        while i < to {
             match &blocks[i] {
                 DBlock::Table(t) => {
                     list.reset();
@@ -740,7 +846,7 @@ impl<'a> Writer<'a> {
 
     /// One paragraph, or a group of them (a code block, a quote). Returns the index of the next one
     fn para(&mut self, i: usize, p: &Paragraph, shift: u8, list: &mut ListState) -> usize {
-        let blocks = &self.doc.blocks;
+        let blocks = &self.doc.blocks[..self.end];
         let sid = p.style_id.as_deref().unwrap_or("");
         self.paragraph_looks(p);
         // ---- lines AsciiDoc keeps as source: code blocks, rules, task items
@@ -867,6 +973,17 @@ impl<'a> Writer<'a> {
             self.list_line(&text, new);
             return i + 1;
         }
+        // ---- a paragraph that continues the item above it: indented under its text
+        if p.indent > 0 && p.style == ParaStyle::Body && p.style_id.is_none() && p.images_new.is_empty() && p.images.is_empty() {
+            if let Some(cont) = list.continuation(p.indent - 1) {
+                let text = self.paragraph_text(p, false);
+                if !text.trim().is_empty() {
+                    let lines: Vec<String> = text.split('\n').map(|l| if l.is_empty() { String::new() } else { format!("{cont}{l}") }).collect();
+                    self.push_block(&lines.join("\n"));
+                }
+                return i + 1;
+            }
+        }
         // ---- a plain paragraph
         list.reset();
         let text = self.paragraph_text(p, false);
@@ -915,6 +1032,14 @@ impl ListState {
         let new = self.top.is_some_and(|t| t != (kind, id));
         self.top = Some((kind, id));
         new
+    }
+
+    /// The spaces in front of the text of the last item at `depth`, when there is one
+    fn continuation(&self, depth: u8) -> Option<String> {
+        let d = depth as usize;
+        let w = *self.widths.get(d)?;
+        let n: usize = self.widths[..d].iter().sum();
+        Some(" ".repeat(n + w))
     }
 
     /// The spaces in front of an item of `depth`: the widths of the items it is inside
@@ -1283,7 +1408,7 @@ impl<'a> Writer<'a> {
     /// A code block: the lines the AsciiDoc reader keeps for one, from the paragraph at `i`.
     /// Returns the index after it.
     fn code(&mut self, i: usize) -> usize {
-        let blocks = &self.doc.blocks;
+        let blocks = &self.doc.blocks[..self.end];
         let mut lang = String::new();
         let mut j = i;
         let sid_of = |b: &DBlock| match b {
@@ -1393,10 +1518,8 @@ impl<'a> Writer<'a> {
                 for p in &c.paragraphs {
                     self.paragraph_looks_in_cell(p);
                     let text = self.inline_in(&p.runs, false);
-                    if text.contains('\n') {
-                        self.lose("セルの中の改行(空白にしました)");
-                    }
-                    let text = text.replace("\\\n", " ").replace('\n', " ");
+                    // A line break in a cell is `<br>` (a table row is one line)
+                    let text = text.replace("\\\n", "<br>").replace('\n', "<br>");
                     if !text.trim().is_empty() {
                         parts.push(text.trim().to_string());
                     }

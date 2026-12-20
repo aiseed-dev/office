@@ -23,7 +23,7 @@
 //! Emoji codes and LaTeX are not parsed.
 
 /// Which syntaxes of the extension set are on
-pub use crate::md_doc::{read, set_format, write};
+pub use crate::md_doc::{read, seal, set_format, write};
 
 #[derive(Clone, Copy, Default)]
 pub struct Ext {
@@ -101,6 +101,11 @@ pub enum Block {
 pub struct Parsed {
     pub blocks: Vec<Block>,
     pub notes: Vec<(String, Vec<Block>)>,
+    /// The line of the source (counted as the lines are split on `\n` after `\r\n` and `\r` are
+    /// made `\n`) where each top-level block starts
+    pub starts: Vec<usize>,
+    /// The lines of the source taken out as definitions (link references and footnotes)
+    pub removed: Vec<usize>,
 }
 
 /// How many levels a Markdown file may nest: block quotes and lists inside one another, links
@@ -122,14 +127,22 @@ thread_local! {
 
 pub fn parse_doc(src: &str, ext: Ext) -> Parsed {
     let lines: Vec<String> = src.replace("\r\n", "\n").replace('\r', "\n").split('\n').map(expand_tabs).collect();
-    let (lines, refs, note_src) = take_definitions(lines, ext);
+    let total = lines.len();
+    let (lines, origin, refs, note_src) = take_definitions(lines, ext);
     NOTES.with(|n| *n.borrow_mut() = note_src.iter().map(|(l, _)| l.clone()).collect());
     REFS.with(|r| *r.borrow_mut() = refs);
-    let blocks = blocks(&lines, ext, 0);
+    let mut starts = Vec::new();
+    let blocks = blocks_at(&lines, ext, 0, Some(&mut starts));
     let notes = note_src.into_iter().map(|(label, body)| (label, self::blocks(&body, ext, 0))).collect();
     REFS.with(|r| r.borrow_mut().clear());
     NOTES.with(|n| n.borrow_mut().clear());
-    Parsed { blocks, notes }
+    let starts = starts.into_iter().map(|k| origin[k]).collect();
+    let mut kept = vec![false; total];
+    for o in &origin {
+        kept[*o] = true;
+    }
+    let removed = (0..total).filter(|k| !kept[*k]).collect();
+    Parsed { blocks, notes, starts, removed }
 }
 
 /// `[label]: destination "title"` at the start of a line: the lower-cased label and the destination
@@ -176,8 +189,10 @@ fn note_definition(l: &str) -> Option<(String, String)> {
 /// Takes the definition lines out of the file: reference definitions, and (when the set has
 /// footnotes) footnote definitions with the lines indented under them. Lines in fenced code stay.
 #[allow(clippy::type_complexity)]
-fn take_definitions(lines: Vec<String>, ext: Ext) -> (Vec<String>, std::collections::HashMap<String, String>, Vec<(String, Vec<String>)>) {
+fn take_definitions(lines: Vec<String>, ext: Ext) -> (Vec<String>, Vec<usize>, std::collections::HashMap<String, String>, Vec<(String, Vec<String>)>) {
     let mut out = Vec::new();
+    // The index in the file of each line kept
+    let mut origin: Vec<usize> = Vec::new();
     let mut refs = std::collections::HashMap::new();
     let mut notes: Vec<(String, Vec<String>)> = Vec::new();
     let mut fence_mark: Option<(char, usize)> = None;
@@ -189,12 +204,14 @@ fn take_definitions(lines: Vec<String>, ext: Ext) -> (Vec<String>, std::collecti
             if !t.is_empty() && t.chars().all(|x| x == c) && t.len() >= n && indent_of(l) <= 3 {
                 fence_mark = None;
             }
+            origin.push(i);
             out.push(l.clone());
             i += 1;
             continue;
         }
         if let Some((c, n, _)) = fence(l) {
             fence_mark = Some((c, n));
+            origin.push(i);
             out.push(l.clone());
             i += 1;
             continue;
@@ -233,10 +250,11 @@ fn take_definitions(lines: Vec<String>, ext: Ext) -> (Vec<String>, std::collecti
                 continue;
             }
         }
-        out.push(l.clone());
+        origin.push(i);
+            out.push(l.clone());
         i += 1;
     }
-    (out, refs, notes)
+    (out, origin, refs, notes)
 }
 
 /// A tab at the start of a line is four spaces
@@ -372,9 +390,21 @@ fn starts_block(l: &str, ext: Ext) -> bool {
 /// The blocks of `lines`. `depth` is how many quotes and lists enclose them: at `MAX_DEPTH` a `>`
 /// or a list marker is no longer a marker but text of a paragraph.
 fn blocks(lines: &[String], ext: Ext, depth: usize) -> Vec<Block> {
+    blocks_at(lines, ext, depth, None)
+}
+
+/// [`blocks`], and the line each block starts at when `starts` is given
+fn blocks_at(lines: &[String], ext: Ext, depth: usize, mut starts: Option<&mut Vec<usize>>) -> Vec<Block> {
     let mut out = Vec::new();
     let mut i = 0;
+    let mut last_at = 0;
     while i < lines.len() {
+        if let Some(s) = starts.as_deref_mut() {
+            while s.len() < out.len() {
+                s.push(last_at);
+            }
+        }
+        last_at = i;
         let l = &lines[i];
         if is_blank(l) {
             i += 1;
@@ -484,6 +514,11 @@ fn blocks(lines: &[String], ext: Ext, depth: usize) -> Vec<Block> {
         match heading {
             Some(level) => out.push(Block::Heading(level, inlines(&joined, ext))),
             None => out.push(Block::Para(inlines(&joined, ext))),
+        }
+    }
+    if let Some(s) = starts {
+        while s.len() < out.len() {
+            s.push(last_at);
         }
     }
     out
@@ -676,6 +711,12 @@ fn is_punct(c: char) -> bool {
     c.is_ascii_punctuation() || (!c.is_alphanumeric() && !c.is_whitespace() && !c.is_ascii())
 }
 
+/// The length of a `<br>`, `<br/>` or `<br />` tag at `i`
+fn br_len(ch: &[char], i: usize) -> Option<usize> {
+    let rest: String = ch[i..].iter().take(6).collect::<String>().to_ascii_lowercase();
+    ["<br>", "<br/>", "<br />"].iter().find(|t| rest.starts_with(**t)).map(|t| t.len())
+}
+
 fn scan(src: &str, ext: Ext, links: bool) -> Vec<Node> {
     let ch: Vec<char> = src.chars().collect();
     let mut out: Vec<Node> = Vec::new();
@@ -690,6 +731,12 @@ fn scan(src: &str, ext: Ext, links: bool) -> Vec<Node> {
     while i < ch.len() {
         let c = ch[i];
         match c {
+            '<' if br_len(&ch, i).is_some() => {
+                // `<br>`, a line break that GFM files use inside table cells
+                flush(&mut text, &mut out);
+                out.push(Node::Done(Inline::Break));
+                i += br_len(&ch, i).unwrap_or(1);
+            }
             '\\' if i + 1 < ch.len() && ch[i + 1] == '\n' => {
                 flush(&mut text, &mut out);
                 out.push(Node::Done(Inline::Break));

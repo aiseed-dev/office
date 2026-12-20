@@ -1,7 +1,15 @@
 //! Tests of the Markdown reader and writer (`md_doc.rs`)
 
 use crate::doc::{Block, Document, ParaStyle, Paragraph};
-use crate::md::{read, write};
+use crate::md::write;
+
+/// These tests are about the generator: the document is read without the source being kept
+/// (`keep_tests.rs` has the tests of source keeping)
+fn read(src: &str) -> Document {
+    let mut d = crate::md::read(src);
+    d.keep = None;
+    d
+}
 
 /// Everything of a document that Markdown can say, as text: two documents with the same
 /// fingerprint are the same document for `.md`

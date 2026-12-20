@@ -1,0 +1,257 @@
+//! **Source keeping** for text formats (Markdown, AsciiDoc): a file that is read and written
+//! again must not change where its content did not change.
+//!
+//! When a text file is read, the reader keeps, for each top-level block, the original source
+//! text of the block (with the blank lines after it) and a hash of the model blocks it made.
+//! When the document is written, the model blocks are matched against the hashes. A block
+//! that is still equal to what was read is written as its original text. Only a changed, new
+//! or moved block is written by the generator of the format.
+
+use crate::doc::{Block, Document};
+use std::hash::{Hash, Hasher};
+
+/// The source text of one top-level block of the file
+#[derive(Debug, Clone)]
+pub struct Seg {
+    /// The index of its first model block, in the list as it was read
+    pub first: usize,
+    /// How many model blocks it made
+    pub count: usize,
+    /// The original text, from its first line to the line before the next block
+    pub text: String,
+    /// Lines of the span that the reader took out as definitions (link references): they are
+    /// written at the end when the text of the block is not used
+    pub defs: String,
+}
+
+/// What a document read from a text file keeps
+#[derive(Debug, Clone, Default)]
+pub struct SourceKeep {
+    /// The text before the first block (front matter, a header)
+    pub head: String,
+    /// A hash of the document parts that `head` is written from
+    pub head_hash: u64,
+    pub segs: Vec<Seg>,
+    /// The hash of every model block as it was read
+    pub hashes: Vec<u64>,
+    /// The file used CRLF line ends: text made by the generator gets them too
+    pub crlf: bool,
+}
+
+/// One piece of the file to write
+#[derive(Debug, PartialEq)]
+pub enum Part {
+    /// The original text of the segment with this index
+    Kept(usize),
+    /// The model blocks `from..to` are written by the generator
+    Gen(usize, usize),
+}
+
+/// A hash of a model block. The `Debug` text holds every field the model has.
+pub fn hash_block(b: &Block) -> u64 {
+    struct H(std::collections::hash_map::DefaultHasher);
+    impl std::fmt::Write for H {
+        fn write_str(&mut self, s: &str) -> std::fmt::Result {
+            self.0.write(s.as_bytes());
+            Ok(())
+        }
+    }
+    let mut h = H(std::collections::hash_map::DefaultHasher::new());
+    let _ = std::fmt::write(&mut h, format_args!("{b:?}"));
+    h.0.finish()
+}
+
+pub fn hash_text(parts: &[&str]) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    for p in parts {
+        p.hash(&mut h);
+    }
+    h.finish()
+}
+
+pub fn hashes(blocks: &[Block]) -> Vec<u64> {
+    blocks.iter().map(hash_block).collect()
+}
+
+/// The byte offsets of the line starts of `src`, with the line ends `\n`, `\r\n` and `\r`
+/// (the same lines the readers see). The last entry is `src.len()`.
+pub fn line_starts(src: &str) -> Vec<usize> {
+    let b = src.as_bytes();
+    let mut v = vec![0];
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'\n' => v.push(i + 1),
+            b'\r' => {
+                if b.get(i + 1) == Some(&b'\n') {
+                    i += 1;
+                }
+                v.push(i + 1);
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    if *v.last().unwrap() != src.len() {
+        v.push(src.len());
+    }
+    v
+}
+
+impl SourceKeep {
+    /// Builds the keep of a document just read. `spans` holds, for each top-level source block,
+    /// the model blocks it made and its source text, in order.
+    pub fn new(head: String, head_hash: u64, doc: &Document, spans: Vec<(usize, String, String)>, crlf: bool) -> SourceKeep {
+        let hashes = hashes(&doc.blocks);
+        let mut segs: Vec<Seg> = Vec::new();
+        let mut first = 0;
+        let mut head = head;
+        for (count, text, defs) in spans {
+            if count == 0 {
+                // Text that made no block goes with the block before it
+                match segs.last_mut() {
+                    Some(s) => {
+                        s.text.push_str(&text);
+                        s.defs.push_str(&defs);
+                    }
+                    None => head.push_str(&text),
+                }
+                continue;
+            }
+            segs.push(Seg { first, count, text, defs });
+            first += count;
+        }
+        SourceKeep { head, head_hash, segs, hashes, crlf }
+    }
+
+    /// Re-takes the hashes of the blocks: the document was changed on opening (pictures filled in)
+    pub fn reseal(&mut self, blocks: &[Block]) {
+        if self.hashes.len() == blocks.len() {
+            self.hashes = hashes(blocks);
+        }
+    }
+
+    /// Splits the current blocks into kept segments and generated runs
+    pub fn plan(&self, blocks: &[Block]) -> Vec<Part> {
+        let cur = hashes(blocks);
+        let old = &self.hashes;
+        let (n, m) = (old.len(), cur.len());
+        // matched[j] = the old index that current block j equals
+        let mut matched: Vec<Option<usize>> = vec![None; m];
+        let mut pre = 0;
+        while pre < n.min(m) && old[pre] == cur[pre] {
+            matched[pre] = Some(pre);
+            pre += 1;
+        }
+        let mut suf = 0;
+        while suf < n.min(m) - pre && old[n - 1 - suf] == cur[m - 1 - suf] {
+            matched[m - 1 - suf] = Some(n - 1 - suf);
+            suf += 1;
+        }
+        let (a, b) = (&old[pre..n - suf], &cur[pre..m - suf]);
+        if !a.is_empty() && !b.is_empty() && a.len().saturating_mul(b.len()) <= 16_000_000 {
+            // Longest common subsequence of what is left in the middle
+            let (la, lb) = (a.len(), b.len());
+            let mut t = vec![0u32; (la + 1) * (lb + 1)];
+            let w = lb + 1;
+            for i in (0..la).rev() {
+                for j in (0..lb).rev() {
+                    t[i * w + j] = if a[i] == b[j] { t[(i + 1) * w + j + 1] + 1 } else { t[(i + 1) * w + j].max(t[i * w + j + 1]) };
+                }
+            }
+            let (mut i, mut j) = (0, 0);
+            while i < la && j < lb {
+                if a[i] == b[j] {
+                    matched[pre + j] = Some(pre + i);
+                    i += 1;
+                    j += 1;
+                } else if t[(i + 1) * w + j] >= t[i * w + j + 1] {
+                    i += 1;
+                } else {
+                    j += 1;
+                }
+            }
+        }
+        // The segment starting at each old block
+        let mut seg_at = vec![None; n];
+        for (k, s) in self.segs.iter().enumerate() {
+            seg_at[s.first] = Some(k);
+        }
+        let mut parts = Vec::new();
+        let mut gen_from: Option<usize> = None;
+        let mut j = 0;
+        while j < m {
+            let kept = matched[j].and_then(|o| seg_at.get(o).copied().flatten()).filter(|&k| {
+                let s = &self.segs[k];
+                let o = matched[j].unwrap();
+                j + s.count <= m && (0..s.count).all(|d| matched[j + d] == Some(o + d))
+            });
+            match kept {
+                Some(k) => {
+                    if let Some(f) = gen_from.take() {
+                        parts.push(Part::Gen(f, j));
+                    }
+                    parts.push(Part::Kept(k));
+                    j += self.segs[k].count;
+                }
+                None => {
+                    gen_from.get_or_insert(j);
+                    j += 1;
+                }
+            }
+        }
+        if let Some(f) = gen_from {
+            parts.push(Part::Gen(f, m));
+        }
+        parts
+    }
+
+    /// Puts the pieces together. `gen` writes the blocks `from..to` and returns their text
+    /// (ending in a line end). `blank` is the blank line that separates two blocks.
+    pub fn compose(&self, head: &str, parts: &[Part], mut gen: impl FnMut(usize, usize) -> String) -> String {
+        let eol = if self.crlf { "\r\n" } else { "\n" };
+        let mut out = String::from(head);
+        let mut prev_kept: Option<usize> = None;
+        let mut used = vec![false; self.segs.len()];
+        for (pi, part) in parts.iter().enumerate() {
+            let (text, kept) = match part {
+                Part::Kept(k) => {
+                    used[*k] = true;
+                    (self.segs[*k].text.clone(), Some(*k))
+                }
+                Part::Gen(f, t) => {
+                    let g = gen(*f, *t);
+                    (if self.crlf { g.replace("\r\n", "\n").replace('\n', "\r\n") } else { g }, None)
+                }
+            };
+            if text.is_empty() {
+                continue;
+            }
+            let adjacent = matches!((prev_kept, kept), (Some(a), Some(b)) if b == a + 1);
+            if pi > 0 && !out.is_empty() && !adjacent {
+                // A blank line between blocks
+                let ends = |s: &str| s.ends_with("\n\n") || s.ends_with("\r\n\r\n") || s.ends_with("\n\r\n");
+                if !ends(&out) {
+                    if !out.ends_with('\n') && !out.ends_with('\r') {
+                        out.push_str(eol);
+                    }
+                    out.push_str(eol);
+                }
+            }
+            out.push_str(&text);
+            prev_kept = kept;
+        }
+        // Reference definitions of segments that were not used
+        let defs: String = self.segs.iter().enumerate().filter(|(k, s)| !used[*k] && !s.defs.is_empty()).map(|(_, s)| s.defs.as_str()).collect();
+        if !defs.is_empty() {
+            if !out.ends_with('\n') && !out.is_empty() {
+                out.push_str(eol);
+            }
+            if !out.is_empty() {
+                out.push_str(eol);
+            }
+            out.push_str(&defs);
+        }
+        out
+    }
+}

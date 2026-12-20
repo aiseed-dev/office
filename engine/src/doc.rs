@@ -3128,6 +3128,9 @@ impl KinsokuRules {
 pub struct Document {
     /// 本文の流れ(段落と表が混ざる)
     pub blocks: Vec<Block>,
+    /// The source text of the file the document was read from (Markdown, AsciiDoc), kept so
+    /// that blocks that did not change are written as they were ([`crate::keep`])
+    pub keep: Option<std::sync::Arc<crate::keep::SourceKeep>>,
     /// The macros the file had (`book::macros`): never run, and not written by a save.
     /// Empty when the file had none
     pub macro_parts: Vec<String>,

@@ -523,7 +523,7 @@ Quotes and lists nest up to 100 levels, and so do links inside links and emphasi
 
 HTML tags, formulas (`$…$`) and diagrams (mermaid and the like) are shown as the characters they are. A block at the top of the file between two `---` lines (front matter) is read as information of the document: `title` is the document title, and the other keys are kept in their order and written back when you save. A part that is more than `key: value` (a list, a nested block, a comment) is kept as it was.
 
-Save (`Ctrl+S`) writes Markdown again. The file does not come back character for character, but with the same meaning: headings are written with `#`, bullets with `-`, numbers with `1.`, rules as `---` with a blank line on each side, tables with `|`, and every character that would mean markup in Markdown (`*` `_` `[` `]` and the like) gets a `\` before it.
+Save (`Ctrl+S`) writes Markdown again. A block that you did not change (a paragraph, a heading, a list, a table, a code block) is written exactly as the file had it, with the blank lines between blocks, so a file kept in Git changes only where you edited. A block that you changed, or a new one, is written in a standard way, with the same meaning: headings are written with `#`, bullets with `-`, numbers with `1.`, rules as `---` with a blank line on each side, tables with `|`, and every character that would mean markup in Markdown (`*` `_` `[` `]` and the like) gets a `\` before it.
 
 The export list of the File page has Markdown (`.md`), between PDF and plain text. Exporting writes the Markdown file and leaves the file you are editing as it is.
 
