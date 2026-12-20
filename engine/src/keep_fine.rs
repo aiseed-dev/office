@@ -707,21 +707,24 @@ fn restyle(unit: &str, sp: &Split, j: usize, fine: &Fine, d: Dialect, old: Optio
                 return unit.to_string();
             }
             let mut text = unit.to_string();
-            let nz: Vec<&str> = lines_of(unit).into_iter().filter(|l| !blank(l)).collect();
-            if !st.one_line && nz.len() == 1 {
-                // The source writes one cell on a line: so does this row
-                if let Some(cells) = cell_starts(nz[0]) {
-                    if cells.len() > 1 {
-                        let line = nz[0].trim_end();
-                        let mut o = String::new();
-                        for (c, (pos, _)) in cells.iter().enumerate() {
-                            let end = cells.get(c + 1).map_or(line.len(), |x| x.0);
-                            o.push_str(line[*pos..end].trim_end());
-                            o.push('\n');
+            if !st.one_line {
+                // The source writes each cell on a line of its own: so does this row
+                let mut o = String::new();
+                for line in lines_of(unit) {
+                    let cells = if blank(line) { None } else { cell_starts(line).filter(|c| c.len() > 1) };
+                    match cells {
+                        Some(cells) => {
+                            let line = line.trim_end();
+                            for (c, (pos, _)) in cells.iter().enumerate() {
+                                let end = cells.get(c + 1).map_or(line.len(), |x| x.0);
+                                o.push_str(line[*pos..end].trim_end());
+                                o.push('\n');
+                            }
                         }
-                        text = o;
+                        None => o.push_str(line),
                     }
                 }
+                text = o;
             }
             if st.blank_after && !ends_in_blank(&text) {
                 text.push('\n');
@@ -729,6 +732,14 @@ fn restyle(unit: &str, sp: &Split, j: usize, fine: &Fine, d: Dialect, old: Optio
             if !st.blank_after && ends_in_blank(&text) {
                 text = text.trim_end().to_string();
                 text.push('\n');
+            }
+            // The marks of the text of the cells (`**bold**`) are those of the source
+            if mode > 0 {
+                if let Some(o) = old.and_then(|i| fine.units.get(i)) {
+                    if let Some(r) = crate::keep_reflow::reflow_marks(o, &text, mode == 2) {
+                        return r;
+                    }
+                }
             }
             text
         }

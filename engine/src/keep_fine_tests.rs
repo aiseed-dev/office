@@ -271,3 +271,118 @@ fn a_file_named_by_the_environment_changes_only_the_edited_unit() {
         eprintln!("{kind}: {} edits, worst {worst} lines, {big} edits changed more than 2 lines", v.len());
     }
 }
+
+/// The kind of a block for the probe below: what the reader made of it
+fn probe_kind(b: &Block) -> String {
+    match b {
+        Block::Table(_) => "table".into(),
+        Block::Para(p) => {
+            let mut k = match &p.style_id {
+                Some(n) => n.to_string(),
+                None => format!("{:?}", p.style),
+            };
+            if p.list != crate::doc::ListKind::None {
+                k.push_str(if p.indent > 0 { " (nested item)" } else { " (item)" });
+            }
+            if p.raw_adoc.is_some() {
+                k.push_str(" (raw)");
+            }
+            k
+        }
+    }
+}
+
+/// Types one character at the 3rd character of the text of block `i`. False when it has no text.
+fn probe_edit(d: &mut Document, i: usize) -> bool {
+    fn at(runs: &mut [crate::doc::Run]) -> bool {
+        let mut left = 2usize;
+        for r in runs.iter_mut() {
+            let n = r.text.chars().count();
+            if left <= n && n > 0 {
+                let b = r.text.char_indices().nth(left).map_or(r.text.len(), |x| x.0);
+                r.text.insert(b, 'Z');
+                return true;
+            }
+            left -= n.min(left);
+        }
+        false
+    }
+    match &mut d.blocks[i] {
+        Block::Table(t) => t.rows.iter_mut().flatten().flat_map(|c| c.paragraphs.iter_mut()).find(|p| p.runs.iter().any(|r| r.text.chars().count() > 2)).is_some_and(|p| at(&mut p.runs)),
+        Block::Para(p) => at(&mut p.runs),
+    }
+}
+
+/// Probe: one character typed at the 3rd character of each block, saved; the lines that change.
+/// Returns (kind, lines changed, block index, first line of the block text) for every block.
+pub(crate) fn probe_file(path: &str) -> Vec<(String, usize, usize, String)> {
+    let text = std::fs::read_to_string(path).unwrap();
+    let is_md = path.ends_with(".md");
+    let read = |t: &str| if is_md { md(t) } else { adoc(t) };
+    let write = |d: &Document| if is_md { crate::md::write(d).0 } else { crate::adoc::write(d) };
+    let base = read(&text);
+    let mut out = Vec::new();
+    // Opening and saving must change no byte
+    let (a, b) = diff_lines(&text, &write(&base));
+    if a.max(b) > 0 {
+        out.push(("open and save with no edit".to_string(), a.max(b), 0, String::new()));
+    }
+    // KEEP_PROBE_ONLY=3,40,41 probes these blocks only
+    let only: Option<Vec<usize>> = std::env::var("KEEP_PROBE_ONLY").ok().map(|v| v.split(',').filter_map(|x| x.trim().parse().ok()).collect());
+    for i in 0..base.blocks.len() {
+        if only.as_ref().is_some_and(|o| !o.contains(&i)) {
+            continue;
+        }
+        let mut d = base.clone();
+        if !probe_edit(&mut d, i) {
+            continue;
+        }
+        let written = write(&d);
+        let (a, b) = diff_lines(&text, &written);
+        if std::env::var("KEEP_PROBE_LIST").as_deref() == Ok("2") && a.max(b) > 1 {
+            let (la, lb): (Vec<_>, Vec<_>) = (text.split('\n').collect(), written.split('\n').collect());
+            let head = la.iter().zip(&lb).take_while(|(x, y)| x == y).count();
+            let tail = la.iter().rev().zip(lb.iter().rev()).take(la.len().min(lb.len()) - head).take_while(|(x, y)| x == y).count();
+            eprintln!("--- block #{i}");
+            la[head..la.len() - tail].iter().for_each(|l| eprintln!("-{l}"));
+            lb[head..lb.len() - tail].iter().for_each(|l| eprintln!("+{l}"));
+        }
+        let label = match &base.blocks[i] {
+            Block::Para(p) => p.runs.iter().map(|r| r.text.as_str()).collect::<String>().chars().take(40).collect(),
+            Block::Table(_) => String::new(),
+        };
+        out.push((probe_kind(&base.blocks[i]), a.max(b), i, label));
+    }
+    out
+}
+
+/// `KEEP_PROBE_FILES=a.adoc,b.md cargo test -p typeset the_probe -- --nocapture` lists, by kind,
+/// how many blocks change more than one line when one character is typed in them
+#[test]
+fn the_probe_counts_the_lines_one_character_changes() {
+    let Ok(files) = std::env::var("KEEP_PROBE_FILES") else { return };
+    for path in files.split(',').filter(|f| !f.is_empty()) {
+        let v = probe_file(path);
+        let mut by: std::collections::BTreeMap<String, (usize, usize, usize)> = Default::default();
+        for (k, n, _, _) in &v {
+            let e = by.entry(k.clone()).or_default();
+            e.0 += 1;
+            if *n > 1 {
+                e.1 += 1;
+            }
+            e.2 = e.2.max(*n);
+        }
+        let total: usize = v.iter().map(|x| (x.1 > 1) as usize).sum();
+        eprintln!("== {path}: {} blocks probed, {total} change more than one line", v.len());
+        for (k, (n, bad, worst)) in by {
+            if bad > 0 {
+                eprintln!("  {k}: {bad} of {n} (worst {worst} lines)");
+            }
+        }
+        if std::env::var("KEEP_PROBE_LIST").is_ok() {
+            for (k, n, i, l) in v.iter().filter(|x| x.1 > 1) {
+                eprintln!("    #{i} [{k}] {n} lines: {l}");
+            }
+        }
+    }
+}

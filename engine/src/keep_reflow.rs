@@ -174,11 +174,15 @@ pub fn reflow(old: &str, new: &str, marks: bool) -> Option<String> {
         let (ni, nd) = (j1 - j0, i1 - i0);
         let first = (i0 < o.chars.len() && prev.is_some()).then(|| o.gaps[i0].as_str());
         let last = next.map(|(_, i)| o.gaps[i].as_str());
+        // Text of a macro that the generator writes in a shorter form (`link:target[text]` for
+        // `target`): old text that is only `link:`, or stands in brackets, is taken from the old
+        let macro_only = marks && ni == 0 && nd > 0 && {
+            let t: String = o.chars[i0..i1].iter().collect();
+            t == "link:" || (t.starts_with('[') && t.ends_with(']')) || (i0 > 0 && i1 < o.chars.len() && o.chars[i0 - 1] == '[' && o.chars[i1] == ']')
+        };
         let mark_only = marks
-            && prev.is_some()
             && (ni > 0 || nd > 0)
-            && n.chars[j0..j1].iter().all(|c| is_mark(*c) || *c == '\\')
-            && o.chars[i0..i1].iter().all(|c| is_mark(*c));
+            && (macro_only || n.chars[j0..j1].iter().all(|c| is_mark(*c) || *c == '\\') && o.chars[i0..i1].iter().all(|c| is_mark(*c)));
         if mark_only {
             (j0..j1).for_each(|j| skip[j] = true);
             extra[j1] = (i0..i1).map(|i| (o.gaps[i].clone(), o.chars[i])).collect();
@@ -266,4 +270,39 @@ pub fn reflow_unit(old: &str, new: &str, drop: bool, verify: &mut dyn FnMut(&str
         }
     }
     None
+}
+
+/// The text is one plain paragraph that shows how its source breaks lines: it has a line break
+/// inside it, or more than one sentence
+pub fn shows_breaks(src: &str) -> bool {
+    let body = src.trim_end();
+    if !body.chars().next().is_some_and(|c| c.is_alphabetic()) {
+        return false;
+    }
+    let g = gapped(body);
+    let broken = g.gaps.iter().skip(1).any(|x| x.contains('\n'));
+    let sentences = (1..g.chars.len()).filter(|&i| is_end(g.chars[i - 1]) && !g.gaps[i].is_empty()).count();
+    broken || sentences > 0
+}
+
+/// A new paragraph written with the line breaks of another paragraph of the document. None when
+/// that changes nothing or the check fails.
+pub fn like_paragraph(sample: &str, new: &str, verify: &mut dyn FnMut(&str) -> bool) -> Option<String> {
+    let (nb, nt) = split_end(new);
+    let nb_flat = nb.replace("\r\n", "\n");
+    let cand = restyle(sample.trim_end(), &nb_flat);
+    if cand == nb_flat || !verify(&cand) {
+        return None;
+    }
+    Some(format!("{cand}{nt}"))
+}
+
+/// A unit written again with the white space and the marks of the old one, without any
+/// other change of its line breaks
+pub fn reflow_marks(old: &str, new: &str, drop: bool) -> Option<String> {
+    let (ob, ot) = split_end(old);
+    let (nb, nt) = split_end(new);
+    let nt = if ot.is_empty() { nt } else { ot };
+    let cand = reflow(ob, &nb.replace("\r\n", "\n"), drop)?;
+    Some(format!("{cand}{nt}"))
 }

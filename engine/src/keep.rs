@@ -58,6 +58,9 @@ pub enum Part {
     /// The model block `j` is a paragraph that stands for the paragraph of the segment `k`: it
     /// is written with the line breaks of the source: (segment, block)
     Reflow(usize, usize),
+    /// The model blocks `from..to` go with the segment: every line that did not change is
+    /// written as it was read ([`crate::keep_lines`]): (segment, from, to)
+    Lines(usize, usize, usize),
 }
 
 /// A hash of a model block. The `Debug` text holds every field the model has.
@@ -138,6 +141,21 @@ impl SourceKeep {
         let body = if self.crlf { body.replace('\n', "\r\n") } else { body };
         let tail = if tail.is_empty() { eol } else { tail };
         Some(format!("{body}{tail}"))
+    }
+
+    /// The text of a paragraph of the source near the part `at` that shows how the source breaks
+    /// its lines
+    fn sample_near(&self, parts: &[Part], at: usize) -> Option<&str> {
+        let one = |i: Option<usize>| -> Option<&str> {
+            match parts.get(i?)? {
+                Part::Kept(k) => {
+                    let s = &self.segs[*k];
+                    (s.count == 1 && s.defs.is_empty() && crate::keep_reflow::shows_breaks(&s.text)).then_some(s.text.as_str())
+                }
+                _ => None,
+            }
+        };
+        (1..=6).find_map(|d| one(at.checked_sub(d)).or_else(|| one(Some(at + d))))
     }
 
     /// Builds the keep of a document just read. `spans` holds, for each top-level source block,
@@ -227,6 +245,7 @@ impl SourceKeep {
         }
         let region = self.fine_regions(blocks, &matched, &seg_at);
         let pair = self.paragraph_pairs(blocks, &matched, &seg_at, &region);
+        let lines = self.line_regions(blocks.len(), &matched, &region, &pair);
         let mut parts = Vec::new();
         let mut gen_from: Option<usize> = None;
         let mut j = 0;
@@ -261,6 +280,14 @@ impl SourceKeep {
                     j += self.segs[k].count;
                 }
                 None => {
+                    if let Some((k, end)) = lines[j] {
+                        if let Some(f) = gen_from.take() {
+                            parts.push(Part::Gen(f, j));
+                        }
+                        parts.push(Part::Lines(k, j, end));
+                        j = end;
+                        continue;
+                    }
                     gen_from.get_or_insert(j);
                     j += 1;
                 }
@@ -304,6 +331,94 @@ impl SourceKeep {
             }
         }
         pair
+    }
+
+    /// The runs of new blocks that go with a segment of the source that was changed in some of
+    /// its blocks: a block goes with the segment of the old block it equals, or of the old block
+    /// it stands in for (when a stretch of changed blocks is as long as the stretch of old
+    /// blocks it replaces), or it lies between two blocks of the same segment. For each start,
+    /// (segment, end).
+    fn line_regions(&self, m: usize, matched: &[Option<usize>], region: &[Option<(usize, usize)>], pair: &[Option<usize>]) -> Vec<Option<(usize, usize)>> {
+        let n = self.hashes.len();
+        let mut out: Vec<Option<(usize, usize)>> = vec![None; m];
+        let mut seg_of = vec![usize::MAX; n];
+        for (k, s) in self.segs.iter().enumerate() {
+            for o in s.first..(s.first + s.count).min(n) {
+                seg_of[o] = k;
+            }
+        }
+        // The blocks that the finer ways take
+        let mut taken = vec![false; m];
+        for (j, r) in region.iter().enumerate() {
+            if let Some((_, end)) = r {
+                (j..*end).for_each(|x| taken[x] = true);
+            }
+        }
+        for (j, p) in pair.iter().enumerate() {
+            taken[j] |= p.is_some();
+        }
+        let mut assoc: Vec<Option<usize>> = vec![None; m];
+        let mut j = 0;
+        let mut prev_old: Option<usize> = None;
+        while j < m {
+            if let Some(o) = matched[j] {
+                prev_old = Some(o);
+                if !taken[j] && seg_of[o] != usize::MAX {
+                    assoc[j] = Some(seg_of[o]);
+                }
+                j += 1;
+                continue;
+            }
+            let a = j;
+            while j < m && matched[j].is_none() {
+                j += 1;
+            }
+            let lo = prev_old.map_or(0, |o| o + 1);
+            let hi = matched.get(j).copied().flatten().unwrap_or(n);
+            if hi >= lo && hi - lo == j - a {
+                for t in 0..j - a {
+                    if !taken[a + t] && seg_of[lo + t] != usize::MAX {
+                        assoc[a + t] = Some(seg_of[lo + t]);
+                    }
+                }
+            }
+        }
+        // A block between two blocks of the same segment goes with it
+        let mut j = 0;
+        while j < m {
+            if assoc[j].is_some() || taken[j] {
+                j += 1;
+                continue;
+            }
+            let a = j;
+            while j < m && assoc[j].is_none() && !taken[j] {
+                j += 1;
+            }
+            if a > 0 && j < m && assoc[a - 1].is_some() && assoc[a - 1] == assoc[j] {
+                let k = assoc[j];
+                (a..j).for_each(|x| assoc[x] = k);
+            }
+        }
+        // One run of blocks for each segment
+        let mut runs: std::collections::BTreeMap<usize, Vec<(usize, usize)>> = Default::default();
+        let mut j = 0;
+        while j < m {
+            if let Some(k) = assoc[j] {
+                let a = j;
+                while j < m && assoc[j] == Some(k) {
+                    j += 1;
+                }
+                runs.entry(k).or_default().push((a, j));
+            } else {
+                j += 1;
+            }
+        }
+        for (k, v) in runs {
+            if let [(a, b)] = v[..] {
+                out[a] = Some((k, b));
+            }
+        }
+        out
     }
 
     /// The runs of new blocks that go with a table or a list of the source that was changed:
@@ -408,18 +523,40 @@ impl SourceKeep {
                 }
                 Part::Gen(f, t) => {
                     let g = gen(*f, *t);
+                    // A new paragraph breaks its lines like the paragraphs around it
+                    let g = if *t == *f + 1 && plain_paragraph(&blocks[*f]) && !g.trim_end().contains("\n\n") {
+                        match self.sample_near(parts, pi) {
+                            Some(sample) => {
+                                let mut check = |body: &str| verify(&format!("{body}\n"), &g, &blocks[*f..*t]);
+                                crate::keep_reflow::like_paragraph(sample, &g, &mut check).unwrap_or(g)
+                            }
+                            None => g,
+                        }
+                    } else {
+                        g
+                    };
                     (if self.crlf { g.replace("\r\n", "\n").replace('\n', "\r\n") } else { g }, None)
                 }
                 Part::Reflow(k, j) => {
                     let g = gen(*j, *j + 1);
                     match self.reflow_paragraph(*k, &g, &blocks[*j..*j + 1], verify) {
                         Some(t) => (t, None),
-                        None => (if self.crlf { g.replace("\r\n", "\n").replace('\n', "\r\n") } else { g }, None),
+                        None => match self.merge_lines(*k, &blocks[*j..*j + 1], &g, verify) {
+                            Some(mixed) => (mixed, Some(*k)),
+                            None => (if self.crlf { g.replace("\r\n", "\n").replace('\n', "\r\n") } else { g }, None),
+                        },
                     }
                 }
                 Part::Fine(k, f, t) => {
                     let g = gen(*f, *t);
-                    match self.merge_fine(*k, &blocks[*f..*t], &g, verify) {
+                    match self.merge_fine(*k, &blocks[*f..*t], &g, verify).or_else(|| self.merge_lines(*k, &blocks[*f..*t], &g, verify)) {
+                        Some(mixed) => (mixed, Some(*k)),
+                        None => (if self.crlf { g.replace("\r\n", "\n").replace('\n', "\r\n") } else { g }, None),
+                    }
+                }
+                Part::Lines(k, f, t) => {
+                    let g = gen(*f, *t);
+                    match self.merge_lines(*k, &blocks[*f..*t], &g, verify) {
                         Some(mixed) => (mixed, Some(*k)),
                         None => (if self.crlf { g.replace("\r\n", "\n").replace('\n', "\r\n") } else { g }, None),
                     }

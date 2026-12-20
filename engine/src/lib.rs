@@ -63,6 +63,7 @@ pub mod html_write;
 pub mod md;
 pub mod keep;
 pub mod keep_fine;
+pub mod keep_lines;
 pub mod keep_reflow;
 mod md_doc;
 #[cfg(test)]
@@ -71,6 +72,8 @@ mod md_tests;
 mod keep_tests;
 #[cfg(test)]
 mod keep_fine_tests;
+#[cfg(test)]
+mod keep_lines_tests;
 #[cfg(test)]
 mod keep_reflow_tests;
 #[cfg(test)]

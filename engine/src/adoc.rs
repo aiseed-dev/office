@@ -2534,9 +2534,8 @@ pub fn keep_source(doc: &mut Document, raw: &str) {
         let mut done = false;
         for span in 1..=MAX_JOIN.min(cuts.len() - i) {
             let (a, b) = (cuts[i].0, cuts[i + span - 1].1);
-            let Ok((d, _)) = parse_with_ledger(&format!("{}{}", blanks_before(raw, a), norm(&raw[a..b]))) else { continue };
-            let hs = crate::keep::hashes(&d.blocks);
-            if at + hs.len() <= want.len() && want[at..at + hs.len()] == hs[..] {
+            let found = chunk_hashes(raw, a, b, spans.last(), &norm).into_iter().find(|hs| at + hs.len() <= want.len() && want[at..at + hs.len()] == hs[..]);
+            if let Some(hs) = found {
                 // The first chunk of the body takes the blank lines before it
                 let from = if spans.is_empty() { body_start.min(a) } else { a };
                 spans.push((hs.len(), raw[from..b].to_string(), String::new()));
@@ -2550,11 +2549,8 @@ pub fn keep_source(doc: &mut Document, raw: &str) {
             // The rest as one piece, if it reads the same as a whole
             let a = cuts[i].0;
             let from = if spans.is_empty() { body_start.min(a) } else { a };
-            let Ok((d, _)) = parse_with_ledger(&format!("{}{}", blanks_before(raw, a), norm(&raw[a..]))) else { return };
-            let hs = crate::keep::hashes(&d.blocks);
-            if at + hs.len() != want.len() || want[at..] != hs[..] {
-                return;
-            }
+            let rest = chunk_hashes(raw, a, raw.len(), spans.last(), &norm).into_iter().find(|hs| at + hs.len() == want.len() && want[at..] == hs[..]);
+            let Some(hs) = rest else { return };
             spans.push((hs.len(), raw[from..].to_string(), String::new()));
             at += hs.len();
             break;
@@ -2567,6 +2563,24 @@ pub fn keep_source(doc: &mut Document, raw: &str) {
     let crlf = raw.contains("\r\n");
     doc.keep = Some(std::sync::Arc::new(crate::keep::SourceKeep::new(head, head_hash, lead, doc, spans, crlf)));
     build_fine(doc);
+}
+
+/// The hashes of the blocks of the text `raw[a..b]`, as they may be read: after the span before
+/// it (a block reads differently alone than after another one: a line that keeps the blank
+/// lines before it), and alone.
+fn chunk_hashes(raw: &str, a: usize, b: usize, prev: Option<&(usize, String, String)>, norm: &dyn Fn(&str) -> String) -> Vec<Vec<u64>> {
+    let mut out = Vec::new();
+    if let Some((count, text, _)) = prev {
+        if let Ok((d, _)) = parse_with_ledger(&format!("{}{}", norm(text), norm(&raw[a..b]))) {
+            if d.blocks.len() >= *count {
+                out.push(crate::keep::hashes(&d.blocks[*count..]));
+            }
+        }
+    }
+    if let Ok((d, _)) = parse_with_ledger(&format!("{}{}", blanks_before(raw, a), norm(&raw[a..b]))) {
+        out.push(crate::keep::hashes(&d.blocks));
+    }
+    out
 }
 
 /// Cuts the tables and lists of the kept source into units ([`crate::keep_fine`])
