@@ -1416,12 +1416,16 @@ impl PySheet {
     /// - `inset` — the space between the box and its text (px, all four
     ///   sides). Unset, DrawingML's default: 0.1in left and right, 0.05in top
     ///   and bottom (ECMA-376 21.1.2.1.1)
+    /// - `name` — the shape's name (the name box of Excel). `Book.fill` and
+    ///   `Book.fill_template` take a shape named after a data item (角印, 写真)
+    ///   as a picture field
     ///
     /// xlsx へは図形(prstGeom / custGeom)として書きます。**Excel でも
     /// 図形として開けます** — 絵にして貼るのではありません。
     #[pyo3(signature = (kind, at, width, height, *, dx=0.0, dy=0.0, fill=None,
                         line=None, line_w=1.5, text=None, points=None,
-                        rot=0.0, alpha=1.0, font_pt=None, align=None, inset=None))]
+                        rot=0.0, alpha=1.0, font_pt=None, align=None, inset=None,
+                        name=None))]
     #[allow(clippy::too_many_arguments)]
     fn add_shape(
         &self,
@@ -1441,6 +1445,7 @@ impl PySheet {
         font_pt: Option<f32>,
         align: Option<&str>,
         inset: Option<f32>,
+        name: Option<String>,
     ) -> PyResult<usize> {
         const KIND: &[&str] = &[
             "rect", "roundRect", "ellipse", "line", "diamond", "rightArrow", "path",
@@ -1493,6 +1498,7 @@ impl PySheet {
             rot,
             line_w,
             alpha: alpha.clamp(0.0, 1.0),
+            name,
             ..Default::default()
         };
         self.with(|s| {
@@ -1504,7 +1510,7 @@ impl PySheet {
     /// **置いた図形の一覧。** 1つずつ dict で返します。
     ///
     /// 鍵: kind / at / dx / dy / width / height / fill / line / line_w /
-    /// text / points / rot / alpha。読んだ図形も挿した図形も入ります。
+    /// text / points / rot / alpha / name。読んだ図形も挿した図形も入ります。
     #[getter]
     fn shapes<'py>(&self, py: Python<'py>) -> PyResult<Vec<Bound<'py, PyDict>>> {
         self.with(|s| {
@@ -1532,6 +1538,7 @@ impl PySheet {
                     d.set_item("font", sp.text_fmt.font.clone())?;
                     d.set_item("size", sp.text_fmt.size_pt)?;
                     d.set_item("field", sp.field.clone())?;
+                    d.set_item("name", sp.name.clone())?;
                     Ok(d)
                 })
                 .collect()

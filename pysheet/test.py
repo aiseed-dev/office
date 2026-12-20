@@ -382,6 +382,16 @@ with tempfile.TemporaryDirectory() as d:
     back2 = office_sheet.Book.open(form2)
     check(back2[0]._s.fmt("A1").get("size") == 12.0, f"見た目が書式から戻らない: {back2[0]._s.fmt('A1')}")
 
+# A shape can be named: the name is kept in an xlsx (a 角印 box of a form)
+with tempfile.TemporaryDirectory() as d:
+    b = office_sheet.Book()
+    ws = b[0]
+    ws.add_shape("rect", "E1", 80, 80, line="C00000", text="角印", name="角印")
+    x = os.path.join(d, "named.xlsx")
+    b.save(x)
+    names = [sp["name"] for sp in office_sheet.Book.open(x)[0].shapes]
+    check("角印" in names, f"the shape's name is not kept: {names}")
+
 # A shape of a received xlsx is carried by the original drawing part, so the save
 # would drop an edit of it: it is refused. A shape made in the app, and a shape of
 # a book with no original (the adoc form above), can be edited

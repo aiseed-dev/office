@@ -585,6 +585,8 @@ b.save("resume.pdf")        # .xlsx and .png work too
 |`{送達場所=住所}` |a box to tick: ■ when the data's 送達場所 is 住所, □ otherwise
 |===
 
+In a sheet form the row number is part of the mark (`{明細.1.品名}`, `{明細.2.品名}`), and rows beyond the form's go on to a 別紙 sheet; a mark such as `{明細.品名}` without a number is reported in `b.missing`. Only a document template (`render`) repeats a table row to follow the number of rows in the data.
+
 A cell may hold several marks; text around them stays. *A mark the data does not answer becomes empty*, so rows prepared beyond the data (the rest of the history, for one) stay blank. The other way round, rows of the data beyond the form's go on to a 別紙 sheet in the same columns, with the widths and formats of the form's cells; `b.bessi` names the tables carried. A document form (`doc.Doc.fill_form`) gets its 別紙 after a page break.
 
 A name the data does not hold at all is also filled with nothing, but `fill` warns about it and lists it in `b.missing`, so a slip such as 電話番号 written for 電話 is noticed. Rows past the end of a table and names given an empty value (`|性別 |`) are left blank without a word.
@@ -599,6 +601,20 @@ notes = sheet.Book.fill_template("履歴書.xlsx", data, "山田.xlsx")
 ----
 
 Only the cells that change are written into the template's sheets; every other part of the file (formats, theme, shapes, document properties) is copied as it was. A text value goes into the cell as text and a number as a number, and the cell keeps its format. A shape named in Excel's name box after a data item (`写真`) takes the picture file the data gives, looked for in the data file's folder: inside the shape, keeping its proportions, centred, and the shape's own text gives way. PNG and JPEG pictures can be put in. `notes` lists what cannot be put in this way (rows that would need a 別紙, a picture of another kind, a file not found). Names the data lacks are warned about, as with `fill`.
+
+=== Placing a shape (a seal box, say)
+
+`add_shape(kind, at, width, height, ...)` of a worksheet places a shape. `kind` is `rect`, `roundRect`, `ellipse`, `line`, `diamond`, `rightArrow` or `path` (a shape of your own, drawn through `points`, which are (x, y) pairs from 0 to 1). `at` is the cell where the top left corner is fixed, `dx` and `dy` move it from there, and `width` and `height` are in pixels. `fill` and `line` are colours such as `"C00000"`, `line_w` is the width of the line, `text` is the text inside, `font_pt` its size, `align` its alignment (`left`, `center` or `right`), `inset` the space between the box and the text (pixels), and `name` the name of the shape. A shape named after a data item (`角印`, `写真`) takes the picture the data gives, as in the two sections above.
+
+[source,python]
+----
+b = sheet.Book()
+ws = b[0]
+ws.add_shape("rect", "E1", 80, 80, line="C00000", text="角印", name="角印")
+b.save("form.xlsx")
+----
+
+`ws.shapes` lists the shapes of the sheet, each with its `name`.
 
 === Filling a Word template in place
 
