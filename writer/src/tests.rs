@@ -350,6 +350,9 @@ pub(crate) mod menu_run_tests {
     /// 「前提があるときの道」も通る(sample/writer が検査の材料)
     #[gpui::test]
     fn every_button_runs_on_the_sample_files_too(cx: &mut gpui::TestAppContext) {
+        // The macros button makes the folder of the opened sample the binder of Python, a
+        // global the macros dialog tests also set and read: hold their lock and put it back
+        let _g = crate::macro_tests::SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         let dir = std::path::Path::new("../sample/writer");
         let dir = if dir.exists() {
             dir.to_path_buf()
@@ -387,6 +390,7 @@ pub(crate) mod menu_run_tests {
                 }
             }
         }
+        pyrun::set_work_dir(None);
     }
 
     /// **押した結果が本当に文書に出るか。** status だけ見ても
