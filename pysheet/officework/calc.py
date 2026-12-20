@@ -380,6 +380,24 @@ class Range:
             getattr(value, "text", value)), **self._kw())
 
     @property
+    def phonetic(self):
+        """The phonetic guide (furigana) of the range: ``.text`` (the reading), ``.visible``,
+        ``.character_type``, ``.alignment`` and ``.font``. xlwings has none of its own; the names
+        follow Excel's ``Range.Phonetic``. On one cell a property gives a value, on a range a
+        list of rows. A setter changes every cell that holds text."""
+        from ._phonetic import Phonetic
+
+        return Phonetic(_RangePhonetic(self))
+
+    def set_phonetic(self, show=False, overwrite=True):
+        """Give the text cells of the range the reading of the dictionary (Excel's
+        ``Range.SetPhonetic``). With ``show=True`` the guides are shown too. Returns how many
+        cells got a reading. A text with no kanji, or with a kanji the dictionary does not know,
+        is left as it is."""
+        r = _call("set_phonetic", show=bool(show), overwrite=bool(overwrite), **self._kw())
+        return r["set"]
+
+    @property
     def hyperlink(self):
         """セルのリンク(無ければ None)。"""
         return _call("hyperlink", **self._kw())["url"]
@@ -935,6 +953,30 @@ class _RangeFont:
 
     def __repr__(self):
         return "<officework.calc Font {}>".format(self._rng._a1())
+
+
+class _RangePhonetic:
+    """The backend of ``Range.phonetic`` (see ``_phonetic.py``)."""
+
+    _KEYS = ("reading", "visible", "kind", "align", "font_name", "font_size",
+             "font_bold", "font_italic", "font_color")
+
+    def __init__(self, rng):
+        self._rng = rng
+
+    def shape(self):
+        return self._rng.shape
+
+    def states(self):
+        cells = _call("phonetic", **self._rng._kw())["cells"]
+        return [[None if c is None else dict(zip(self._KEYS, c)) for c in row] for row in cells]
+
+    def change(self, **kw):
+        kw.update(self._rng._kw())
+        _call("phonetic", **kw)
+
+    def change_grid(self, rows):
+        _call("phonetic", readings=rows, **self._rng._kw())
 
 
 def _to_grid(v):

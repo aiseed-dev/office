@@ -21,4 +21,4 @@
 
 == プログラムから
 
-専用の呼び方はありません。
+`r.phonetic.text` で範囲 `r` の読みを読み、`r.phonetic.text = "ニホンゴ"` で読みを決めます(`None` で消します)。`r.set_phonetic()` は、「ふりがなの表示/非表示」のボタンと同じに、辞書の読みを付けます(`officework.calc`。`officework.sheet` では `ws["A1"].phonetic` と `ws["A1"].set_phonetic()`)。link:../../python-manual.adoc[Python のマニュアル]を見てください。

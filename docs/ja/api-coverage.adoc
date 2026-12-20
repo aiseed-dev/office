@@ -131,8 +131,8 @@ def 大文字にする(段落):
 |image:../../face/icons/replace.svg[,16,16] Replace |link:commands/ホーム/置き換え.adoc[置き換え] |✅ |d.replace(前, 後) |— |—
 |image:../../face/icons/select-all.svg[,16,16] Select all |link:commands/ホーム/すべて選択.adoc[すべて選択] |✍ |d.paragraphs(全部を順に回る) |— |—
 |image:../../face/icons/copystyle.svg[,16,16] Format painter |link:commands/ホーム/書式のコピー.adoc[書式のコピー] | |— |— |—
-|image:../../face/icons/ruby.svg[,16,16] Show phonetic guide |link:commands/ホーム/ふりがなの表示_非表示.adoc[ふりがなの表示/非表示] | |— |— |—
-|image:../../face/icons/ruby.svg[,16,16] Edit phonetic guide |link:commands/ホーム/ふりがなの編集.adoc[ふりがなの編集] | |— |— |—
+|image:../../face/icons/ruby.svg[,16,16] Show phonetic guide |link:commands/ホーム/ふりがなの表示_非表示.adoc[ふりがなの表示/非表示] |✅ |r.phonetic.visible / r.set_phonetic(show=True) |— |—
+|image:../../face/icons/ruby.svg[,16,16] Edit phonetic guide |link:commands/ホーム/ふりがなの編集.adoc[ふりがなの編集] |✅ |r.phonetic.text |— |—
 |image:../../face/icons/fillparag.svg[,16,16] Fill colour |link:commands/ホーム/塗りつぶしの色.adoc[塗りつぶしの色] |✅ |c.fill |— |c.fill = PatternFill(…)
 |image:../../face/icons/top.svg[,16,16] Align top / image:../../face/icons/middle.svg[,16,16] Align middle / image:../../face/icons/bottom.svg[,16,16] Align bottom |link:commands/ホーム/上揃え.adoc[上揃え] / link:commands/ホーム/上下中央揃え.adoc[上下中央揃え] / link:commands/ホーム/下揃え.adoc[下揃え] |✅ |c.alignment = Alignment(vertical='top' / 'center' / 'bottom') |— |c.alignment = Alignment(vertical=…)
 |image:../../face/icons/wrap.svg[,16,16] Wrap text |link:commands/ホーム/折り返して全体を表示する.adoc[折り返して全体を表示する] |✅ |c.alignment |— |c.alignment = Alignment(wrap_text=True)
@@ -429,7 +429,7 @@ def 大文字にする(段落):
 |===
 |英語の名前 |日本語の名前 |印 |officework |python-docx |openpyxl
 
-|Phonetic Settings |link:commands/ホーム/ふりがなの設定.adoc[ふりがなの設定] | |— |— |—
+|Phonetic Settings |link:commands/ホーム/ふりがなの設定.adoc[ふりがなの設定] |✅ |r.phonetic.character_type / .alignment / .font |— |—
 |===
 
 == クイックアクセス

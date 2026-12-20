@@ -174,8 +174,8 @@ MICHI = {
     "superscript": ('', 'r.font.superscript', ''),
     "subscript": ('', 'r.font.subscript', 'c.font = Font(vertAlign=…)'),
     "ruby": ('', '', ''),
-    "phonetic-show": ('', '', ''),
-    "phonetic-edit": ('', '', ''),
+    "phonetic-show": ('r.phonetic.visible / r.set_phonetic(show=True)', '', ''),
+    "phonetic-edit": ('r.phonetic.text', '', ''),
     "fillparag": ('c.fill', '', 'c.fill = PatternFill(…)'),
     # **文書とセルで掛かる相手が違います。** writer は段落を枠で囲み
     # (p.boxed)、calc はセルに線を引きます。段落の枠にはまだ呼び方が
@@ -597,7 +597,7 @@ def tab_layout(tabs):
 # (段, 名前, officework, python-docx, openpyxl)
 HOKA = [
     # The Phonetic Settings window (the arrow of the phonetic guide button); no ribbon button
-    ("ホーム", "phonetic_settings", "", "", ""),
+    ("ホーム", "phonetic_settings", "r.phonetic.character_type / .alignment / .font", "", ""),
     # クイックアクセスは絵だけのボタンです。名前はその命令の名前を借ります
     ("クイックアクセス", "save", "d.save(パス) / b.save(パス)", "d.save(パス)", "wb.save(パス)"),
     ("クイックアクセス", "print", "", "", ""),

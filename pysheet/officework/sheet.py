@@ -843,6 +843,31 @@ def _fmt_body(nf):
     return "".join(out).lower()
 
 
+class _CellPhonetic:
+    """The backend of ``Cell.phonetic`` (see ``_phonetic.py``)."""
+
+    def __init__(self, cell):
+        self.cell = cell
+
+    def shape(self):
+        return (1, 1)
+
+    def states(self):
+        return [[self.cell.parent.phonetic_state(self.cell.coordinate)]]
+
+    def change(self, **kw):
+        c = self.cell
+        if not c.parent.change_phonetic(c.coordinate, kw):
+            if c.parent.phonetic_state(c.coordinate) is None:
+                raise ValueError("{} holds no text: only a text cell has a phonetic guide".format(c.coordinate))
+            raise ValueError(
+                "{} has no reading: set phonetic.text or call set_phonetic() first".format(c.coordinate)
+            )
+
+    def change_grid(self, rows):
+        self.change(reading=rows[0][0] if rows and rows[0] else None)
+
+
 class Cell:
     """参照だけ持つセル(座標+シートの札)。openpyxl の Cell の役。
 
@@ -1145,6 +1170,27 @@ class Cell:
         self.parent.set_comment(
             self.coordinate, None if v is None else str(getattr(v, "text", v))
         )
+
+    @property
+    def phonetic(self):
+        """The phonetic guide (furigana) of the cell: ``.text`` (the reading), ``.visible``,
+        ``.character_type``, ``.alignment`` and ``.font``. openpyxl has no such property; the
+        names follow Excel's ``Range.Phonetic``. See ``_phonetic.py``."""
+        from ._phonetic import Phonetic
+
+        return Phonetic(_CellPhonetic(self))
+
+    def set_phonetic(self, show=False, overwrite=True):
+        """Give the cell the reading of the dictionary (Excel's ``Range.SetPhonetic``). With
+        ``show=True`` the guide is shown too. Returns ``True`` when a reading was set; ``False``
+        for a cell without text, a text with no kanji, or a kanji the dictionary does not know
+        (or a cell that has a reading when ``overwrite`` is false). Raises ``RuntimeError`` when
+        the dictionary is not installed."""
+        from . import _yomi, _sheet
+
+        if _sheet.yomi_path() is None:
+            _yomi._find_package()
+        return self.parent.set_phonetic(self.coordinate, show, overwrite)
 
     @property
     def hyperlink(self):

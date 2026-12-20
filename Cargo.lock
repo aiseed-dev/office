@@ -5470,6 +5470,7 @@ dependencies = [
  "book",
  "ed25519-dalek",
  "getrandom 0.3.4",
+ "lang",
  "libc",
  "paper",
  "pivot",

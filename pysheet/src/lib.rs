@@ -3030,6 +3030,117 @@ impl PySheet {
         })
     }
 
+    /// The phonetic guide (furigana) of a cell with text, as a dict: `reading`, `visible`,
+    /// `kind`, `align`, `font_name`, `font_size`, `font_bold`, `font_italic`, `font_color`.
+    /// None for a cell without text.
+    fn phonetic_state<'py>(&self, py: Python<'py>, key: &str) -> PyResult<Option<Bound<'py, PyDict>>> {
+        let p = parse_ref(key)?;
+        let st = self.with(|s| Ok(s.phonetic_state(p)))?;
+        let Some(st) = st else { return Ok(None) };
+        let d = PyDict::new(py);
+        let f = st.look.font.as_ref();
+        d.set_item("reading", st.reading)?;
+        d.set_item("visible", st.visible)?;
+        d.set_item("kind", st.look.kind.name())?;
+        d.set_item("align", st.look.align.name())?;
+        d.set_item("font_name", f.and_then(|f| f.name.clone()))?;
+        d.set_item("font_size", f.and_then(|f| f.size_pt))?;
+        d.set_item("font_bold", f.is_some_and(|f| f.bold))?;
+        d.set_item("font_italic", f.is_some_and(|f| f.italic))?;
+        d.set_item("font_color", f.and_then(|f| f.color.clone()))?;
+        Ok(Some(d))
+    }
+
+    /// Changes the phonetic guide of a cell with text. `changes` holds only the parts to change
+    /// (the names of [`Self::phonetic_state`]; `font_default` makes the font follow the text).
+    /// Returns False when the cell holds no text, or when the guide was asked to show but the
+    /// cell has no reading.
+    fn change_phonetic(&self, key: &str, changes: &Bound<'_, PyDict>) -> PyResult<bool> {
+        let p = parse_ref(key)?;
+        let mut ch = book::PhoneticChange::default();
+        if let Some(v) = changes.get_item("reading")? {
+            ch.reading = Some(if v.is_none() { None } else { Some(v.extract::<String>()?) });
+        }
+        if let Some(v) = changes.get_item("visible")? {
+            ch.visible = Some(v.extract::<bool>()?);
+        }
+        if let Some(v) = changes.get_item("kind")? {
+            let k: String = v.extract()?;
+            ch.kind = Some(book::PhoneticType::from_name(&k).ok_or_else(|| {
+                PyValueError::new_err(format!(
+                    "unknown character type {k:?} (hiragana, katakana, katakana_half, no_conversion)"
+                ))
+            })?);
+        }
+        if let Some(v) = changes.get_item("align")? {
+            let k: String = v.extract()?;
+            ch.align = Some(book::GuideAlign::from_name(&k).ok_or_else(|| {
+                PyValueError::new_err(format!("unknown alignment {k:?} (no_control, left, center, distributed)"))
+            })?);
+        }
+        let font_keys = ["font_name", "font_size", "font_bold", "font_italic", "font_color"];
+        if changes.get_item("font_default")?.is_some_and(|v| v.is_truthy().unwrap_or(false)) {
+            ch.font = Some(None);
+        } else if font_keys.iter().any(|k| changes.contains(*k).unwrap_or(false)) {
+            let mut f = self.with(|s| Ok(book::phonetic_look_of(s, p).font.unwrap_or_default()))?;
+            if let Some(v) = changes.get_item("font_name")? {
+                f.name = if v.is_none() { None } else { Some(v.extract()?) };
+            }
+            if let Some(v) = changes.get_item("font_size")? {
+                f.size_pt = if v.is_none() { None } else { Some(v.extract::<f32>()?) };
+            }
+            if let Some(v) = changes.get_item("font_bold")? {
+                f.bold = v.extract()?;
+            }
+            if let Some(v) = changes.get_item("font_italic")? {
+                f.italic = v.extract()?;
+            }
+            if let Some(v) = changes.get_item("font_color")? {
+                f.color = if v.is_none() { None } else { Some(v.extract()?) };
+            }
+            ch.font = Some(Some(f));
+        }
+        self.with(|s| {
+            not_large_table(s)?;
+            Ok(s.change_phonetic(p, &ch).is_ok())
+        })
+    }
+
+    /// Gives a cell with text the reading of the dictionary (the same as the "Furigana" button of
+    /// the app). Returns True when the reading was set; False when the cell is not text, the text
+    /// has no kanji to read, a kanji has no reading, or `overwrite` is False and the cell has one.
+    /// Raises RuntimeError when the dictionary is not installed.
+    #[pyo3(signature = (key, show=false, overwrite=true))]
+    fn set_phonetic(&self, key: &str, show: bool, overwrite: bool) -> PyResult<bool> {
+        let p = parse_ref(key)?;
+        self.with(|s| {
+            not_large_table(s)?;
+            let Some(st) = s.phonetic_state(p) else { return Ok(false) };
+            if st.reading.is_some() && !overwrite {
+                return Ok(false);
+            }
+            let text = match s.get(p).map(|c| &c.value) {
+                Some(Value::Text(t)) => t.clone(),
+                _ => return Ok(false),
+            };
+            let (reading, complete) = lang::ja::yomi::katakana_reading(&text).ok_or_else(|| {
+                PyRuntimeError::new_err(
+                    "the reading dictionary is not installed: install the package officework-yomi, \
+                     or put officework-yomi.bin in ~/.local/share/officework/yomi/ (or name it in OFFICEWORK_YOMI)",
+                )
+            })?;
+            if !complete || lang::ja::yomi::kata_to_hira(&reading) == lang::ja::yomi::kata_to_hira(&text) {
+                return Ok(false);
+            }
+            let ch = book::PhoneticChange {
+                reading: Some(Some(reading)),
+                visible: show.then_some(true),
+                ..Default::default()
+            };
+            Ok(s.change_phonetic(p, &ch).is_ok())
+        })
+    }
+
     /// セルのハイパーリンク(外部URL。無ければ None)。
     fn hyperlink(&self, key: &str) -> PyResult<Option<String>> {
         let p = parse_ref(key)?;

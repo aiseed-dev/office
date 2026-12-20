@@ -1081,6 +1081,184 @@ pub fn handle(h: &mut impl Host, line: &str) -> String {
             h.mark_dirty();
             "{\"ok\":true}".into()
         }
+        // The phonetic guide (furigana) of the cells of a range. With none of the keys below the
+        // answer is the state of every cell; with some of them, those parts are changed in every
+        // text cell of the range. `reading` is a string (null removes it) for every cell and
+        // `readings` a grid for cell by cell; `visible` shows or hides the guide; `kind`
+        // ("hiragana", "katakana", "katakana_half", "no_conversion") and `align` ("no_control",
+        // "left", "center", "distributed") are the settings; `font_name`, `font_size`,
+        // `font_bold`, `font_italic` and `font_color` ("RRGGBB") are the font of the guide, and
+        // `font_default` makes it follow the text.
+        "phonetic" => {
+            let (si, a, b) = match target(h, &o) {
+                Ok(t) => t,
+                Err(e) => return e,
+            };
+            let keys = [
+                "reading", "readings", "visible", "kind", "align", "font_name", "font_size",
+                "font_bold", "font_italic", "font_color", "font_default",
+            ];
+            if h.book().sheets[si].protected {
+                return err("シートが保護されています");
+            }
+            if h.book().sheets[si].is_data() {
+                return err("大きな表のシートでは使えません(セルごとの書式・結合・コメントがありません)");
+            }
+            if !keys.iter().any(|k| o.has(k)) {
+                let sh = &h.book().sheets[si];
+                let mut rows = Vec::new();
+                for r in a.row..=b.row {
+                    let mut row = Vec::new();
+                    for c in a.col..=b.col {
+                        row.push(match sh.phonetic_state(book::Pos::new(r, c)) {
+                            None => J::Null,
+                            Some(st) => {
+                                let f = st.look.font.as_ref();
+                                J::A(vec![
+                                    st.reading.map_or(J::Null, J::S),
+                                    J::B(st.visible),
+                                    J::S(st.look.kind.name().into()),
+                                    J::S(st.look.align.name().into()),
+                                    f.and_then(|f| f.name.clone()).map_or(J::Null, J::S),
+                                    f.and_then(|f| f.size_pt).map_or(J::Null, |x| J::N(x as f64)),
+                                    J::B(f.is_some_and(|f| f.bold)),
+                                    J::B(f.is_some_and(|f| f.italic)),
+                                    f.and_then(|f| f.color.clone()).map_or(J::Null, J::S),
+                                ])
+                            }
+                        });
+                    }
+                    rows.push(J::A(row));
+                }
+                return format!("{{\"ok\":true,\"cells\":{}}}", J::A(rows).to_json());
+            }
+            let mut ch = book::PhoneticChange::default();
+            if o.has("reading") {
+                ch.reading = Some(o.str("reading"));
+            }
+            if o.has("visible") {
+                ch.visible = o.bool("visible");
+            }
+            if let Some(k) = o.str("kind") {
+                match book::PhoneticType::from_name(&k) {
+                    Some(k) => ch.kind = Some(k),
+                    None => return err(&format!("kind「{k}」は使えません(hiragana, katakana, katakana_half, no_conversion)")),
+                }
+            }
+            if let Some(k) = o.str("align") {
+                match book::GuideAlign::from_name(&k) {
+                    Some(k) => ch.align = Some(k),
+                    None => return err(&format!("align「{k}」は使えません(no_control, left, center, distributed)")),
+                }
+            }
+            if o.bool("font_default") == Some(true) {
+                ch.font = Some(None);
+            } else if ["font_name", "font_size", "font_bold", "font_italic", "font_color"].iter().any(|k| o.has(k)) {
+                // The parts that are not named stay as they are
+                let sh = &h.book().sheets[si];
+                let mut f = book::phonetic_look_of(sh, a).font.unwrap_or_default();
+                if o.has("font_name") {
+                    f.name = o.str("font_name");
+                }
+                if o.has("font_size") {
+                    f.size_pt = o.num("font_size").map(|x| x as f32);
+                }
+                if o.has("font_bold") {
+                    f.bold = o.bool("font_bold").unwrap_or(false);
+                }
+                if o.has("font_italic") {
+                    f.italic = o.bool("font_italic").unwrap_or(false);
+                }
+                if o.has("font_color") {
+                    f.color = o.str("font_color");
+                }
+                ch.font = Some(Some(f));
+            }
+            let readings = o.grid("readings");
+            h.settle();
+            h.mark_once();
+            let sh = &mut h.book_mut().sheets[si];
+            let (mut done, mut no_reading) = (0usize, 0usize);
+            for r in a.row..=b.row {
+                for c in a.col..=b.col {
+                    let mut one = ch.clone();
+                    if let Some(g) = &readings {
+                        one.reading = match g.get((r - a.row) as usize).and_then(|row| row.get((c - a.col) as usize)) {
+                            Some(J::S(t)) => Some(Some(t.clone())),
+                            Some(J::Null) => Some(None),
+                            _ => None,
+                        };
+                    }
+                    match sh.change_phonetic(book::Pos::new(r, c), &one) {
+                        Ok(()) => done += 1,
+                        Err(book::PhoneticSkip::NoReading) => no_reading += 1,
+                        Err(book::PhoneticSkip::NotText) => {}
+                    }
+                }
+            }
+            if done == 0 && no_reading > 0 {
+                return err("ふりがなの読みがありません(先に読みを入れるか、set_phonetic で辞書の読みを付けてください)");
+            }
+            if done == 0 {
+                return err("文字列のセルがありません");
+            }
+            h.mark_dirty();
+            format!("{{\"ok\":true,\"changed\":{done},\"skipped\":{no_reading}}}")
+        }
+        // Gives the cells of a range with text the reading of the dictionary (Excel's
+        // `Range.SetPhonetic`). `show` shows the guide too; a cell that has a reading is kept
+        // when `overwrite` is false. A cell with no kanji, or with a kanji the dictionary does
+        // not know, is left as it is.
+        "set_phonetic" => {
+            let (si, a, b) = match target(h, &o) {
+                Ok(t) => t,
+                Err(e) => return e,
+            };
+            if h.book().sheets[si].protected {
+                return err("シートが保護されています");
+            }
+            if h.book().sheets[si].is_data() {
+                return err("大きな表のシートでは使えません(セルごとの書式・結合・コメントがありません)");
+            }
+            let show = o.bool("show").unwrap_or(false);
+            let overwrite = o.bool("overwrite").unwrap_or(true);
+            h.settle();
+            h.mark_once();
+            let sh = &mut h.book_mut().sheets[si];
+            let (mut done, mut skipped) = (0usize, 0usize);
+            for r in a.row..=b.row {
+                for c in a.col..=b.col {
+                    let p = book::Pos::new(r, c);
+                    let Some(st) = sh.phonetic_state(p) else { continue };
+                    if st.reading.is_some() && !overwrite {
+                        skipped += 1;
+                        continue;
+                    }
+                    let text = match sh.get(p).map(|c| &c.value) {
+                        Some(book::Value::Text(t)) => t.clone(),
+                        _ => continue,
+                    };
+                    let Some((reading, complete)) = lang::ja::yomi::katakana_reading(&text) else {
+                        return err("読みの辞書が入っていません(officework-yomi を入れるか、OFFICEWORK_YOMI で辞書のファイルを指してください)");
+                    };
+                    let same = lang::ja::yomi::kata_to_hira(&reading) == lang::ja::yomi::kata_to_hira(&text);
+                    if !complete || same {
+                        skipped += 1;
+                        continue;
+                    }
+                    let ch = book::PhoneticChange {
+                        reading: Some(Some(reading)),
+                        visible: show.then_some(true),
+                        ..Default::default()
+                    };
+                    if sh.change_phonetic(p, &ch).is_ok() {
+                        done += 1;
+                    }
+                }
+            }
+            h.mark_dirty();
+            format!("{{\"ok\":true,\"set\":{done},\"skipped\":{skipped}}}")
+        }
         // 行・列のグループ化。level を渡せば掛ける(0 で外す)、hidden で畳む
         "group" => {
             let (si, a, b) = match target(h, &o) {
@@ -2449,7 +2627,8 @@ pub const MACRO_VERBS: &[&str] = &[
     "selection", "select", "activate_sheet", "status", "to_pdf", "print", "copy_sheet",
     "delete_sheet", "freeze", "sheet_visible", "table_schema", "table_head",
     "table_query", "sheet_tables", "table_style", "table_total", "table_to_range",
-    "read_only_rec", "page_setup", "set_page_setup", "note", "hyperlink", "group",
+    "read_only_rec", "page_setup", "set_page_setup", "note", "hyperlink", "phonetic",
+    "set_phonetic", "group",
     "array_info", "layout", "move_range", "autofit", "insert_rows", "delete_rows",
     "insert_cols", "delete_cols", "pictures", "add_image", "names", "define_name",
     "delete_name", "merges", "merge", "unmerge", "merge_area", "clear",
@@ -3242,5 +3421,84 @@ mod macro_sock_tests {
             let sql = format!("SELECT * FROM {f}('/etc/hostname')");
             assert!(pivot::table::query("t", &head, &body, &sql, 10).is_err(), "{f} is available");
         }
+    }
+}
+
+#[cfg(test)]
+mod phonetic_tests {
+    use super::*;
+
+    struct TestHost {
+        book: book::Book,
+    }
+    impl Host for TestHost {
+        fn app(&self) -> &'static str {
+            "test"
+        }
+        fn book(&self) -> &book::Book {
+            &self.book
+        }
+        fn book_mut(&mut self) -> &mut book::Book {
+            &mut self.book
+        }
+        fn active(&self) -> usize {
+            0
+        }
+        fn path(&self) -> Option<&std::path::Path> {
+            None
+        }
+    }
+
+    fn host() -> TestHost {
+        let mut b = book::Book::new();
+        let s = &mut b.sheets[0];
+        s.set(book::Pos::parse("A1").unwrap(), book::Cell::input("斎藤"));
+        s.set(book::Pos::parse("A2").unwrap(), book::Cell::input("田中"));
+        s.set(book::Pos::parse("A3").unwrap(), book::Cell::input("42"));
+        TestHost { book: b }
+    }
+
+    #[test]
+    fn a_macro_reads_and_changes_the_phonetic_guide_of_a_range() {
+        let mut h = host();
+        let r = handle(&mut h, r#"{"cmd":"phonetic","a1":"A1:A3"}"#);
+        assert!(r.contains(r#""cells":[[["#), "{r}");
+        assert!(r.contains("null"), "a number has no guide: {r}");
+        // A reading for the cells, cell by cell
+        let r = handle(&mut h, r#"{"cmd":"phonetic","a1":"A1:A2","readings":[["サイトウ"],["タナカ"]]}"#);
+        assert!(r.contains(r#""changed":2"#), "{r}");
+        let r = handle(&mut h, r#"{"cmd":"phonetic","a1":"A1:A3","visible":true,"kind":"hiragana","font_size":8}"#);
+        assert!(r.contains(r#""changed":2"#), "{r}");
+        let sh = &h.book.sheets[0];
+        let st = sh.phonetic_state(book::Pos::new(0, 0)).unwrap();
+        assert_eq!(st.reading.as_deref(), Some("サイトウ"));
+        assert!(st.visible);
+        assert_eq!(st.look.kind, book::PhoneticType::Hiragana);
+        assert_eq!(st.look.font.unwrap().size_pt, Some(8.0));
+        // The row grew by the guide (8pt x 1.69)
+        let base = sh.default_row_height.unwrap_or(book::DEFAULT_ROW_PT);
+        assert!((sh.row_height[&0] - (base + 8.0 * book::GUIDE_LINE)).abs() < 0.01);
+        // Reading back gives the state of the cells
+        let r = handle(&mut h, r#"{"cmd":"phonetic","a1":"A1"}"#);
+        assert!(r.contains(r#"[["サイトウ",true,"hiragana","left","#), "{r}");
+        // Hiding gives the height back
+        handle(&mut h, r#"{"cmd":"phonetic","a1":"A1:A2","visible":false}"#);
+        assert!(h.book.sheets[0].row_height.is_empty());
+    }
+
+    #[test]
+    fn a_macro_cannot_show_a_guide_that_has_no_reading_or_name_a_wrong_kind() {
+        let mut h = host();
+        let r = handle(&mut h, r#"{"cmd":"phonetic","a1":"A1","visible":true}"#);
+        assert!(r.contains("err"), "{r}");
+        let r = handle(&mut h, r#"{"cmd":"phonetic","a1":"A3","reading":"ヨン"}"#);
+        assert!(r.contains("err"), "a number takes no reading: {r}");
+        let r = handle(&mut h, r#"{"cmd":"phonetic","a1":"A1","kind":"kanji"}"#);
+        assert!(r.contains("err"), "{r}");
+    }
+
+    #[test]
+    fn the_macro_verbs_include_the_phonetic_ones() {
+        assert!(MACRO_VERBS.contains(&"phonetic") && MACRO_VERBS.contains(&"set_phonetic"));
     }
 }

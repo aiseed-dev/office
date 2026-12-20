@@ -24,4 +24,4 @@ The guide is saved in an .xlsx file (the `ph` attribute of the cell and the `rPh
 
 == From a program
 
-There is no dedicated call.
+`r.phonetic.visible = True` shows the guide of the text cells of a range `r` that have a reading, and `False` hides it (`officework.calc`; `ws["A1"].phonetic` in `officework.sheet`). `r.set_phonetic(show=True)` gives the cells the reading of the dictionary and shows it. See link:../../python-manual.adoc[the Python manual].

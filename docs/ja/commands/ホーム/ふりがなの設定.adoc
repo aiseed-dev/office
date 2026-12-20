@@ -42,4 +42,4 @@
 
 == プログラムから
 
-専用の呼び方はありません。
+マクロからは、範囲 `r` のセルの同じ設定を `r.phonetic.character_type`、`r.phonetic.alignment`、`r.phonetic.font` で読み書きします(`officework.calc`。`officework.sheet` では `ws["A1"].phonetic`)。`character_type` は `"hiragana"`、`"katakana"`、`"katakana_half"`、`"no_conversion"` のどれかです。`alignment` は `"no_control"`、`"left"`、`"center"`、`"distributed"` のどれかです。`font` は `name`、`size`、`bold`、`italic`、`color` を持ちます。link:../../python-manual.adoc[Python のマニュアル]を見てください。

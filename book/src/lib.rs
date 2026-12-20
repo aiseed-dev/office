@@ -56,7 +56,8 @@ mod phonetic;
 pub mod kana_order;
 pub use phonetic::{
     convert_reading, guide as phonetic_guide, look_of as phonetic_look_of, row_height_with_guide,
-    sheet_default as phonetic_sheet_default, Guide, GuideAlign, GuideFont, PhoneticLook, PhoneticType, GUIDE_SCALE,
+    guide_extra_pt, sheet_default as phonetic_sheet_default, Guide, GuideAlign, GuideFont, PhoneticChange,
+    PhoneticLook, PhoneticSkip, PhoneticState, PhoneticType, GUIDE_LINE, GUIDE_SCALE,
 };
 mod mdw;
 pub use mdw::mdw_of;

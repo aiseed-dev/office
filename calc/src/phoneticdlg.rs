@@ -134,8 +134,10 @@ impl Calc {
         self.checkpoint();
         let sh = self.sheet_mut();
         for p in &d.cells {
-            let own = sh.phonetic_look.get(p).cloned();
-            sh.phonetic_look.insert(*p, d.look(own.as_ref()));
+            sh.regrow_for_guide(*p, |sh| {
+                let own = sh.phonetic_look.get(p).cloned();
+                sh.phonetic_look.insert(*p, d.look(own.as_ref()));
+            });
         }
         self.dirty = true;
         self.status = ui::tf!("phonetic_settings_applied", d.cells.len()).into();

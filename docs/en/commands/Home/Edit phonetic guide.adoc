@@ -21,4 +21,4 @@ The kana you type through a Japanese input method are kept as the reading withou
 
 == From a program
 
-There is no dedicated call.
+`r.phonetic.text` reads the reading of a range `r`, and `r.phonetic.text = "ニホンゴ"` sets it (`None` removes it). `r.set_phonetic()` sets the reading of the dictionary, as the *Show phonetic guide* button does (`officework.calc`; `ws["A1"].phonetic` and `ws["A1"].set_phonetic()` in `officework.sheet`). See link:../../python-manual.adoc[the Python manual].

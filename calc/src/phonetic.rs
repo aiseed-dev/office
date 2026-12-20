@@ -3,24 +3,12 @@
 //! it are in `Sheet::phonetic_show` (xlsx `c@ph`), as in Excel.
 
 use crate::*;
-use lang::ja::typed::hira_to_kata;
 use lang::ja::yomi;
 
 /// The reading the dictionary gives for `text`, in katakana, and whether every kanji had one
 /// (a kanji without a reading stays as it is). `None` when the dictionary is not installed.
 pub(crate) fn suggest(text: &str) -> Option<(String, bool)> {
-    let y = yomi::global()?;
-    let mut out = String::new();
-    let mut complete = true;
-    for p in y.parts(text) {
-        if p.known {
-            out.push_str(&p.reading);
-        } else {
-            complete = false;
-            out.push_str(&text[p.range]);
-        }
-    }
-    Some((hira_to_kata(&out), complete))
+    yomi::katakana_reading(text)
 }
 
 impl Calc {
@@ -67,12 +55,13 @@ impl Calc {
         self.checkpoint();
         if all_on {
             for (p, _) in &cells {
-                self.sheet_mut().phonetic_show.remove(p);
+                self.sheet_mut().regrow_for_guide(*p, |sh| {
+                    sh.phonetic_show.remove(p);
+                });
             }
             self.status = ui::tf!("phonetic_hidden", cells.len()).into();
         } else {
             let mut shown = 0usize;
-            let mut rows_grown: Vec<(u32, f32)> = Vec::new();
             let mut skipped = 0usize;
             let mut no_dict = false;
             for (p, t) in &cells {
@@ -99,19 +88,12 @@ impl Calc {
                         }
                     }
                 }
-                self.sheet_mut().phonetic_show.insert(*p);
-                shown += 1;
                 // The row grows to hold the guide above the text (Excel does so too), unless
                 // the row has a height of its own
-                let sh = self.sheet();
-                if !sh.row_height.contains_key(&p.row) && !rows_grown.iter().any(|(r, _)| *r == p.row) {
-                    let base = sh.default_row_height.unwrap_or(book::DEFAULT_ROW_PT);
-                    let pt = sh.get(*p).and_then(|c| c.fmt.size_c).map_or(11.0, |c| c as f32 / 100.0);
-                    rows_grown.push((p.row, book::row_height_with_guide(base, pt)));
-                }
-            }
-            for (r, h) in rows_grown {
-                self.sheet_mut().row_height.insert(r, h);
+                self.sheet_mut().regrow_for_guide(*p, |sh| {
+                    sh.phonetic_show.insert(*p);
+                });
+                shown += 1;
             }
             self.status = if no_dict && shown == 0 {
                 ui::t!("furigana_needs_dictionary").into()
@@ -167,16 +149,17 @@ impl Calc {
             return;
         }
         self.checkpoint();
-        let sh = self.sheet_mut();
-        match &new {
-            Some(r) => {
-                sh.phonetics.insert(at, r.clone());
+        self.sheet_mut().regrow_for_guide(at, |sh| {
+            match &new {
+                Some(r) => {
+                    sh.phonetics.insert(at, r.clone());
+                }
+                None => {
+                    sh.phonetics.remove(&at);
+                }
             }
-            None => {
-                sh.phonetics.remove(&at);
-            }
-        }
-        sh.phonetic_seg.remove(&at);
+            sh.phonetic_seg.remove(&at);
+        });
         self.dirty = true;
         self.status = match new {
             Some(r) => ui::tf!("phonetic_set", at.a1(), r).into(),

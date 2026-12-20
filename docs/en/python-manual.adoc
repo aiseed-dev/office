@@ -971,6 +971,24 @@ s["A1"].formula_hidden = True
 s["A1"].rtl_text = True
 ----
 
+*Phonetic guide (furigana).* The names follow Excel's VBA (`Range.Phonetic`, `Range.SetPhonetic`). xlwings and openpyxl have no such property. `officework.sheet` has the same on a cell (`ws["A1"].phonetic`, `ws["A1"].set_phonetic()`), and works on a file without the app:
+
+[source,python]
+----
+r = s["A1:A3"]
+r.set_phonetic(show=True)                 # the reading of the dictionary, shown; returns how many cells got one
+r.phonetic.text                           # "ニホンゴ" (a list of rows for a range; None where there is none)
+s["A1"].phonetic.text = "ニッポンゴ"       # a reading of your own (None removes it and hides the guide)
+r.phonetic.visible = False                # hide (True needs a reading)
+r.phonetic.character_type = "hiragana"    # hiragana / katakana / katakana_half / no_conversion
+r.phonetic.alignment = "center"           # no_control (Excel's General) / left / center / distributed
+r.phonetic.font.size = 8                  # name / size / bold / italic / color; font.reset() follows the text
+----
+
+* A setter changes every cell of the range that holds text. A number, a formula or an empty cell is skipped, and it is an error when no cell of the range could be changed.
+* `set_phonetic()` needs the reading dictionary (`OFFICEWORK_YOMI`, the package `officework-yomi`). A text with no kanji, and a text with a kanji that the dictionary does not know, are left as they are. `overwrite=False` keeps the readings that exist.
+* The row of a cell that shows its guide is as high as the text plus a line of the guide's font, unless the row has a height of its own (`customHeight`). It follows when the guide is shown, hidden or changed in size. The extra height was measured on one file only, and has not been compared with Excel.
+
 *Table design and printing*:
 
 [source,python]

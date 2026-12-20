@@ -257,6 +257,9 @@ pub fn fit_rows(sh: &mut Sheet, standard: Option<&(String, f32)>, basis: &ColBas
             _ => 1,
         };
         let px = if lines == 1 { line } else { (lines as f32 * line).round() } - delta;
+        // The guide of the cell stands over its text, in a row of its own height (ECMA-376
+        // 18.3.1.73 gives no amount; see `phonetic.rs`)
+        let px = px + crate::guide_extra_pt(sh, *p) / 0.75;
         note(&mut want, *p, px, sh);
     }
     for (row, px) in want {
@@ -297,6 +300,32 @@ mod tests {
         assert_eq!(line_px("ＭＳ Ｐゴシック", 14.0), Some(24.0));
         assert_eq!(line_px("MS Mincho", 14.0), Some(24.0));
         assert_eq!(line_px("そんな書体", 14.0), None);
+    }
+
+    /// A row without a height that holds a cell with its phonetic guide is fitted to the text and
+    /// the guide together; a row with a height of its own is not touched
+    #[test]
+    fn a_row_without_a_height_holds_the_guide_too() {
+        let std = ("游ゴシック".to_string(), 11.0);
+        let mut plain = Sheet::default();
+        plain.set(Pos::new(0, 0), crate::Cell::input("斎藤"));
+        fit_rows(&mut plain, Some(&std), &ColBasis::default());
+        let base = plain.row_height.get(&0).copied().unwrap_or_else(|| plain.default_row_height.unwrap());
+
+        let mut sh = Sheet::default();
+        sh.set(Pos::new(0, 0), crate::Cell::input("斎藤"));
+        sh.set(Pos::new(1, 0), crate::Cell::input("田中"));
+        sh.row_height.insert(1, 30.0);
+        for r in [0, 1] {
+            sh.phonetics.insert(Pos::new(r, 0), "サイトウ".into());
+            sh.phonetic_show.insert(Pos::new(r, 0));
+        }
+        fit_rows(&mut sh, Some(&std), &ColBasis::default());
+        let want = base + 11.0 * crate::GUIDE_SCALE * crate::GUIDE_LINE;
+        assert!((sh.row_height[&0] - want).abs() < 1.0, "{} vs {want}", sh.row_height[&0]);
+        assert_eq!(sh.row_height_auto.get(&0), sh.row_height.get(&0));
+        assert_eq!(sh.row_height[&1], 30.0);
+        assert!(!sh.row_height_auto.contains_key(&1));
     }
 
     /// The default row of a sheet with no `sheetFormatPr` is a line of the

@@ -788,6 +788,24 @@ pub fn search_paths() -> Vec<PathBuf> {
 /// leaked: it is 40 MB and replacing it happens once, when the user installs).
 static GLOBAL: Mutex<Option<&'static Yomi>> = Mutex::new(None);
 
+/// The reading the dictionary gives for `text`, in katakana (the form the reading of a phonetic
+/// guide is kept in), and whether every kanji had one (a kanji without a reading stays as it is).
+/// `None` when the dictionary is not installed.
+pub fn katakana_reading(text: &str) -> Option<(String, bool)> {
+    let y = global()?;
+    let mut out = String::new();
+    let mut complete = true;
+    for p in y.parts(text) {
+        if p.known {
+            out.push_str(&p.reading);
+        } else {
+            complete = false;
+            out.push_str(&text[p.range]);
+        }
+    }
+    Some((super::typed::hira_to_kata(&out), complete))
+}
+
 /// The installed dictionary, loaded once. `None` if it is not installed. A missing
 /// file is looked for again at the next call, so a file put in place while the
 /// program runs (or `OFFICEWORK_YOMI` set later) is found.

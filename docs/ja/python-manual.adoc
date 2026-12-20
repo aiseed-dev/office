@@ -883,6 +883,24 @@ s["A1"].formula_hidden = True             # 保護中に式を見せない
 s["A1"].rtl_text = True                   # セルの中を右横書きに
 ----
 
+*ふりがな。* 名前は Excel の VBA(`Range.Phonetic`、`Range.SetPhonetic`)に合わせています。xlwings と openpyxl には同じ物がありません。`officework.sheet` のセルにも同じ物があり(`ws["A1"].phonetic`、`ws["A1"].set_phonetic()`)、アプリを起動しなくてもファイルに対して使えます。
+
+[source,python]
+----
+r = s["A1:A3"]
+r.set_phonetic(show=True)                 # 辞書の読みを付けて表示します。読みが付いたセルの数を返します
+r.phonetic.text                           # "ニホンゴ"(範囲では行の一覧。読みが無いセルは None)
+s["A1"].phonetic.text = "ニッポンゴ"       # 自分で決めた読み(None で読みを消し、ふりがなを隠します)
+r.phonetic.visible = False                # 隠します(True にするには読みが要ります)
+r.phonetic.character_type = "hiragana"    # hiragana / katakana / katakana_half / no_conversion
+r.phonetic.alignment = "center"           # no_control(Excel の「標準」)/ left / center / distributed
+r.phonetic.font.size = 8                  # name / size / bold / italic / color。font.reset() で文字に合わせます
+----
+
+* 値を入れると、範囲の中で文字列のセルすべてが変わります。数値・数式・空のセルは飛ばします。範囲のどのセルも変えられなかったときは、エラーになります。
+* `set_phonetic()` には読みの辞書が要ります(`OFFICEWORK_YOMI`、またはパッケージ `officework-yomi`)。漢字が無い文字列と、辞書に無い漢字がある文字列はそのままです。`overwrite=False` にすると、読みがあるセルを残します。
+* ふりがなを表示するセルの行は、行の高さを自分で決めていなければ(`customHeight` が無ければ)、文字の高さにふりがなの書体の1行を足した高さになります。ふりがなの表示、非表示、大きさの変更に合わせて変わります。足す高さは1つのファイルで確かめた値で、Excel とは突き合わせていません。
+
 表のデザインと印刷です。
 
 [source,python]
