@@ -273,7 +273,7 @@ For write-and-send documents (notices, contracts) use `{{placeholder}}` places i
 === Recording a macro
 
 View > Record macro starts a recording, and the same button stops it (Pause recording stops it for a while). What you do to the document becomes block operations of `officework.writer`: typed and changed paragraphs, headings, lists, tables you insert, a deleted paragraph and a filled field. A run of typing is one `replace_blocks`. The recording becomes a new macro of the document's folder and the dialog opens on it, so it runs as it stands.
-What a block cannot say is not written: a change of the page, a header, a footer, a shape, a note or a style becomes a comment line that says so. A change of the look of the characters that AsciiDoc cannot write is not seen.
+What a block cannot say is not written: a change of the page, a header, a footer, a shape, a note or a style becomes a comment line that says so. A change of the look of the characters that AsciiDoc cannot write is not recorded.
 The macros you run while recording are not recorded.
 
 == Macros written by an AI outside the app
