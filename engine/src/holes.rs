@@ -204,6 +204,7 @@ pub const WATCHED_BOOK: &[(&str, Watch)] = &[
     ("changes", Watch::Body),
     ("format", Watch::Body),
     ("path", Watch::Skip("開いた場所。ファイルの中身ではない")),
+    ("text_source", Watch::Skip("The source text a .sheet.adoc was read from, kept so that a save writes unchanged lines as they were; it is not workbook content")),
 ];
 
 /// **持ち物を全部埋めたブック。** 往復で何が落ちるかを測る材料です。

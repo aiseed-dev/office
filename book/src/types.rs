@@ -4209,6 +4209,11 @@ pub struct Book {
     /// decides its look (column widths, row heights, cell formats, page setup). `None` = it
     /// names none and uses the `標準` of its folder. Only the text form writes it.
     pub format: Option<String>,
+    /// **The source text of a `.sheet.adoc` this book was read from**, kept by the text
+    /// reader so that a save writes the lines that did not change as they were (git diffs
+    /// show only what the user changed). The type is the text reader's own (`typeset`); it
+    /// is a clone-cheap handle here. `None` for a book that was not read from text.
+    pub text_source: Option<std::sync::Arc<dyn std::any::Any + Send + Sync>>,
 }
 
 /// 変更履歴の1件。「誰が・いつ・どのシートのどのセルを・何から何へ」。

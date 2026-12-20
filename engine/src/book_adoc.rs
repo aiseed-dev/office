@@ -31,6 +31,10 @@ use book::{Book, Cell, Pos, Sheet, TableDef, Value};
 use crate::{Block, Cellbox, Document, ExternalTable, Table, VMerge};
 use book::DataFile;
 
+mod srckeep;
+#[cfg(test)]
+mod srckeep_tests;
+
 /// ブックを adoc の字にする。
 ///
 /// A large-table sheet that has a `data_file` is written as a `table::path[attrs]` line
@@ -42,7 +46,17 @@ use book::DataFile;
 /// This is safe for the app: `calc/src/io.rs` calls this and never sets a `data_file` or
 /// reads Parquet, so a book it opened has its `table::` sheets empty with `data_file` kept,
 /// and a save keeps the line (and does not write the file).
+///
+/// **A workbook read from a `.sheet.adoc` keeps its text** (`Book::text_source`): what did not
+/// change since it was read is written as it was (comments, blank lines, spacing, attribute
+/// lines), and only the changed, new or moved rows and sheets are made by the generator. So a
+/// saved file that was not edited is the same bytes, and an edit changes only its own lines.
 pub fn write(book: &Book) -> String {
+    if let Some(k) = book.text_source.as_ref().and_then(|s| s.downcast_ref::<srckeep::SrcKeep>()) {
+        if let Some(t) = srckeep::compose(k, book) {
+            return t;
+        }
+    }
     crate::adoc::write(&to_doc(book))
 }
 
@@ -176,16 +190,45 @@ pub fn attr_of(src: &str, key: &str) -> Option<String> {
 /// 表でない段落(見出し・本文)は、ブックに居場所が無いので落とし、
 /// 何を落としたかを2つ目の返り値に入れます。
 pub fn parse(src: &str) -> Result<(Book, Vec<String>), String> {
-    let (doc, mut report) = crate::adoc::parse_full(src)?;
+    let (mut book, report, doc) = read(src)?;
+    // **値は持たないので、読んだ所で計算する。** 式が正本
+    recalc_all(&mut book);
+    // Keep the text, so that a save writes what did not change as it was
+    if let Some(k) = srckeep::build(src, &doc, &book) {
+        book.text_source = Some(std::sync::Arc::new(k));
+    }
+    Ok((book, report))
+}
+
+/// Read the text into a book without calculating it and without keeping the text.
+///
+/// The lines above the tables are cleaned for the adoc reader first
+/// ([`srckeep::normalize`]): a comment or a `[cols=…,options="header"]` line between the
+/// title and the table no longer loses the sheet's name, and `options="header"` gives the
+/// header.
+fn read(src: &str) -> Result<(Book, Vec<String>, Document), String> {
+    let (clean, headers) = srckeep::normalize(src);
+    let (mut doc, mut report) = crate::adoc::parse_full(&clean)?;
+    // The headers belong to the tables in order only when the text and the reader agree on
+    // how many tables there are
+    let n_tables = doc.blocks.iter().filter(|b| matches!(b, Block::Table(t) if t.role.is_none())).count();
+    let headers = if headers.len() == n_tables { headers } else { Vec::new() };
 
     let mut book = Book::new();
     book.sheets.clear();
     let mut paras = 0;
-    for b in &doc.blocks {
+    let mut nth_table = 0;
+    for b in doc.blocks.iter_mut() {
         match b {
             // 役割の印の付いた表はシートではありません。後で入れます
             Block::Table(t) if t.role.is_some() => {}
-            Block::Table(t) => book.sheets.push(to_sheet(t, book.sheets.len())),
+            Block::Table(t) => {
+                if let Some(Some(h)) = headers.get(nth_table) {
+                    t.header_row = *h;
+                }
+                nth_table += 1;
+                book.sheets.push(to_sheet(t, book.sheets.len()))
+            }
             // The document title becomes the book's title (take_book_settings),
             // so it is not a paragraph that is dropped
             Block::Para(p) if p.style == crate::ParaStyle::Title => {}
@@ -206,35 +249,34 @@ pub fn parse(src: &str) -> Result<(Book, Vec<String>), String> {
     }
     take_book_settings(&doc, &mut book);
     crate::book_meta::take_all(&doc, &mut book.sheets);
-    // **値は持たないので、読んだ所で計算する。** 式が正本
-    recalc_all(&mut book);
-    Ok((book, report))
+    Ok((book, report, doc))
 }
 
 // ---------- ブック → 文書 ----------
+
+/// The table of a sheet. A sheet with a data file is written as a `table::` line (the file's
+/// own rows are not in the text). Without one, a large table is written as cells.
+fn main_block(s: &Sheet, external: bool) -> Block {
+    match (external, &s.data_file) {
+        (true, Some(f)) => Block::Table(Table {
+            title: (!s.name.is_empty()).then(|| s.name.clone()),
+            external: Some(ExternalTable { target: f.path.clone(), attrs: f.attrs.clone(), ..Default::default() }),
+            ..Default::default()
+        }),
+        _ => Block::Table(to_table(s)),
+    }
+}
 
 fn to_doc(book: &Book) -> Document {
     let mut d = Document::default();
     put_book_settings(&mut d, book);
     for sheet in &book.sheets {
-        // A sheet with a data file is written as a `table::` line (the file's own rows are
-        // not in the text). Without one, a large table is written as cells.
-        let external = sheet.data_file.is_some() && (sheet.data.is_some() || sheet.cells.is_empty());
-        let s = if external { std::borrow::Cow::Borrowed(sheet) } else { sheet.expanded() };
-        let s: &Sheet = &s;
-        if let (true, Some(f)) = (external, &s.data_file) {
-            d.blocks.push(Block::Table(Table {
-                title: (!s.name.is_empty()).then(|| s.name.clone()),
-                external: Some(ExternalTable { target: f.path.clone(), attrs: f.attrs.clone(), ..Default::default() }),
-                ..Default::default()
-            }));
-        } else {
-            d.blocks.push(Block::Table(to_table(s)));
-        }
+        let (external, s) = srckeep::doc_sheet(sheet);
+        d.blocks.push(main_block(&s, external));
         // **格子に載らない意味**(名前の定義・入力規則など)は役割の印を
         // 付けた表にします。シートの表の直後に置くので、人が読んでも
         // どのシートの物か分かります
-        for t in crate::book_meta::tables_of(s) {
+        for t in crate::book_meta::tables_of(&s) {
             d.blocks.push(Block::Table(t));
         }
     }
