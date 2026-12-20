@@ -133,7 +133,7 @@ New features (ruby, vertical writing, …) are all reachable from buttons — th
 === All keys
 
 Every live binding is listed below (generated from the binding table).
-You can rebind in settings.toml: `key.bold = "alt-b"` replaces the default keys for that action (separate several with commas, unbind with an empty string `""`; unreadable lines are reported in the status bar at startup; action names are the English names below).
+You can rebind in settings.toml: `key.bold = "alt-b"` replaces the default keys for that action (separate several with commas, unbind with an empty string `""`; unreadable lines are reported in the status bar at startup; action names are English names such as `bold` or `wordleft`, not case-sensitive; this manual has no list of them).
 
 // keys:gen:start (rewritten by tools/keys\_doc.py --write)
 [cols="1,1"]
@@ -628,8 +628,8 @@ One thing per row, shown three ways: how you type it in the text, which ribbon b
 |Bookmark |`[[name]]` on the line above |References > Bookmarks |`id="name"` on the paragraph
 |Cross-reference |`<<name>>`, or `<<name,text>>` to show other text |References > Cross-reference |`<a href="#name">`
 |Table |wrap in `\|===`, cells after `\|` |Insert > Table |`<table>` and `<td>`
-|Merge cells across |`2+\|` |(no button yet) |`colspan="2"`
-|Merge cells down |`.2+\|` |(no button yet) |`rowspan="2"`
+|Merge cells across |`2+\|` |Right-click a cell > Merge cells |`colspan="2"`
+|Merge cells down |`.2+\|` |Right-click a cell > Merge cells |`rowspan="2"`
 |Picture |a paragraph of just `image::images/fig1.png[]` |Insert > Picture |`<img>`
 |Equation |a paragraph of just `stem:[x^2]` |Insert > Equation |`<img>` (the source stays with it)
 |Page break |`<<<` |Insert > Breaks > Page |breaks only when printed
@@ -1386,4 +1386,4 @@ All ribbon buttons. 130 of 130 are wired (0 are greyed out).
 No ribbon button is grayed out today — every command works.
 When an unfinished command ships, it appears gray rather than pretending to work ("don't make it look usable when it isn't"); a gray button does nothing when pressed.
 The spreadsheet side works the same way.
-The remaining honest limits are noted in each section above (first-version vertical writing, per-change accept/reject for tracked changes, no UI yet for creating cell merges).
+The remaining honest limits are noted in each section above (first-version vertical writing).
