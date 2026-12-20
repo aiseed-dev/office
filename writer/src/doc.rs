@@ -1479,6 +1479,9 @@ impl Writer {
             }
         };
         self.hf_kinds = paper::page_hf_kinds(&self.hf_moto, &self.page, &pn.starts, self.pg.page_fmt);
+        // The rules that close a table fragment at the foot of a page, found before the fold
+        // moves the sheet
+        let split_edges = paper::split_edges(&self.page, &pn);
         self.page_offsets = pn.offsets;
         self.page_starts = pn.starts;
         self.page_notes = pn.notes;
@@ -1509,6 +1512,16 @@ impl Writer {
             let corners = typeset::fold_pages(&mut self.page, &self.pg, &offs, &sts, 2, self.fold_gap_mm);
             self.page_tops = corners.iter().map(|c| c.1).collect();
             self.page_lefts = corners.iter().map(|c| c.0).collect();
+        }
+        // The screen's dashed "hidden table borders" are drawn where no rule lies along a cell
+        // edge, so the rule under the last row of a page needs to be in the folded sheet too
+        // (the layout gives it once, to the page after)
+        if self.sheets() {
+            for (k, mut r) in split_edges {
+                let (Some(&top), dx) = (self.page_tops.get(k), self.page_lefts.get(k).copied().unwrap_or(0.0)) else { continue };
+                r.at = [r.at[0] + dx, r.at[1] + top, r.at[2] + dx, r.at[3] + top];
+                self.page.rules.push(r);
+            }
         }
         self.header_lines = hf.iter().map(|(h, _)| h.clone()).collect();
         self.footer_lines = hf.into_iter().map(|(_, f)| f).collect();

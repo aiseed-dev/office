@@ -983,6 +983,63 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
     Pagination { pages, offsets, papers, starts, notes, header_h }
 }
 
+/// **The rule that closes a table fragment at the foot of a page.** When a table breaks between
+/// two rows, the horizontal rule between them is the top of the fragment on the next page and
+/// the bottom of the fragment on the page before (Word and LibreOffice draw both). The layout
+/// gives that rule once, at the row boundary, and the pagination puts it on the next page, so
+/// the page before ended with an open edge.
+///
+/// Returns `(page, rule)` for the copy that belongs to the page before, `page` being 0 based and
+/// the rule's y measured from the top of that page's paper (not the scroll). The PDF and the
+/// screen both take their rules from here. A row that is cut between its own lines is no break
+/// between rows and gets none.
+pub fn split_edges(sheet: &Sheet, pn: &Pagination) -> Vec<(usize, typeset::Rule)> {
+    use std::collections::HashMap;
+    // (table, row) -> (first page, last page) of the lines of its cells, 0 based
+    let mut span: HashMap<(usize, usize), (usize, usize)> = HashMap::new();
+    for (i, line) in sheet.lines.iter().enumerate() {
+        let Some((t, r, _)) = line.cell else { continue };
+        let k = pn.pages.get(i).copied().unwrap_or(1).max(1) - 1;
+        let e = span.entry((t, r)).or_insert((k, k));
+        e.0 = e.0.min(k);
+        e.1 = e.1.max(k);
+    }
+    // (table, row) -> top of the row, and the table's left and right edges
+    let mut top: HashMap<(usize, usize), f32> = HashMap::new();
+    let mut side: HashMap<usize, (f32, f32)> = HashMap::new();
+    for b in &sheet.cell_boxes {
+        let t = top.entry((b.table, b.row)).or_insert(b.top_mm);
+        *t = t.min(b.top_mm);
+        let s = side.entry(b.table).or_insert((b.x_mm, b.x_mm + b.w_mm));
+        s.0 = s.0.min(b.x_mm);
+        s.1 = s.1.max(b.x_mm + b.w_mm);
+    }
+    let mut out = Vec::new();
+    for (&(t, r), &(first, _)) in &span {
+        if r == 0 {
+            continue;
+        }
+        let Some(&(_, before)) = span.get(&(t, r - 1)) else { continue };
+        // the rows are on different pages and the row before ends on the page before
+        if before >= first || first == 0 {
+            continue;
+        }
+        let (Some(&y), Some(&(x0, x1))) = (top.get(&(t, r)), side.get(&t)) else { continue };
+        let off = pn.offsets.get(before).copied().unwrap_or(0.0);
+        for rule in &sheet.rules {
+            let horizontal = (rule.at[1] - rule.at[3]).abs() < 0.01;
+            // 1 mm is more than the lines of a double or triple border spread, and less than a row
+            if horizontal && (rule.at[1] - y).abs() < 1.0 && rule.at[0].min(rule.at[2]) >= x0 - 0.6 && rule.at[0].max(rule.at[2]) <= x1 + 0.6 {
+                let mut copy = *rule;
+                copy.at[1] -= off;
+                copy.at[3] -= off;
+                out.push((before, copy));
+            }
+        }
+    }
+    out
+}
+
 /// An ODF line that holds a picture and no text, with the picture's bottom on the line's y (the
 /// picture stands on the baseline). Where a picture is placed another way (its top on the baseline,
 /// say) the layout does not give the line's bottom, and this is false

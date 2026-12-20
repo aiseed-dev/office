@@ -2097,6 +2097,71 @@ mod tests {
         assert!(n > 0, "置く命令が無い");
     }
 
+    /// **A table that breaks between rows keeps its borders on both pages.** The repeated header
+    /// row has the rules and the shading of the first one, and the rule between the two rows
+    /// where the table breaks closes the fragment on the page before as well as opening the one
+    /// on the next page (Markdown tables are laid out with a header row).
+    #[test]
+    fn a_table_split_between_rows_has_its_edges_on_both_pages() {
+        let mut src = String::from("| Item | Qty | Note |\n|---|---|---|\n");
+        for i in 1..=70 {
+            src.push_str(&format!("| item {i} | {} | x |\n", i * 3));
+        }
+        let mut doc = typeset::md::read(&src);
+        for b in &mut doc.blocks {
+            if let typeset::Block::Table(t) = b {
+                for c in &mut t.rows[0] {
+                    c.shade = Some("D9E2F3".to_string());
+                }
+            }
+        }
+        let (sheet, page, _bytes) = crate::doc_to_sheet(&doc, None).expect("layout");
+        let pp = crate::Paper::from_page(&page);
+        let (leaves, _) = sheet_leaves_with(&sheet, pp, &crate::PageDress::default(), |_| Vec::new());
+        assert!(leaves.len() >= 2, "the table fits on one page");
+        let near = |a: f32, b: f32| (a - b).abs() < 0.05;
+
+        // The topmost rules of a page, and what lies in the top row of the table: the vertical
+        // rules that reach the top edge and the horizontal rule along it
+        let top_row = |leaf: &Leaf| -> (usize, usize, f32) {
+            let top = leaf.rules.iter().map(|r| r.y1_mm.max(r.y2_mm)).fold(f32::MIN, f32::max);
+            let verticals = leaf.rules.iter().filter(|r| near(r.x1_mm, r.x2_mm) && near(r.y1_mm.max(r.y2_mm), top)).count();
+            let horizontals = leaf.rules.iter().filter(|r| near(r.y1_mm, r.y2_mm) && near(r.y1_mm, top)).count();
+            (verticals, horizontals, top)
+        };
+        let (v0, h0, _) = top_row(&leaves[0]);
+        let (v1, h1, top1) = top_row(&leaves[1]);
+        assert_eq!((v0, h0), (4, 1), "the first page's header row has 4 side rules and a top rule");
+        assert_eq!((v1, h1), (v0, h0), "the repeated header row lacks the rules of the first one");
+        // and they stand at the top of the page, not one row lower where the body starts
+        assert!(top1 > pp.height_mm - pp.top_mm - 1.5, "the repeated header row has no rules at the top margin");
+        // Its bottom edge: a horizontal rule one row below the top, and the shading between them
+        assert!(
+            leaves[1].rules.iter().filter(|r| near(r.y1_mm, r.y2_mm) && r.y1_mm < top1 - 1.0).count() >= 1,
+            "the repeated header row has no bottom rule"
+        );
+        assert!(leaves[0].fills.iter().any(|f| f.h_mm > 1.0), "the first header row has no shading");
+        let band = |leaf: &Leaf| leaf.fills.iter().map(|f| f.y_mm + f.h_mm).fold(f32::MIN, f32::max);
+        assert!(
+            leaves[1].fills.iter().any(|f| near(f.y_mm + f.h_mm, band(&leaves[1])) && f.h_mm > 1.0),
+            "the repeated header row has no shading"
+        );
+
+        // The last row of the first page is closed by a rule along its foot, across the table
+        let low = leaves[0].rules.iter().map(|r| r.y1_mm.min(r.y2_mm)).fold(f32::MAX, f32::min);
+        let width = leaves[0].rules.iter().map(|r| r.x1_mm.max(r.x2_mm)).fold(f32::MIN, f32::max)
+            - leaves[0].rules.iter().map(|r| r.x1_mm.min(r.x2_mm)).fold(f32::MAX, f32::min);
+        assert!(
+            leaves[0].rules.iter().any(|r| near(r.y1_mm, r.y2_mm) && near(r.y1_mm, low) && (r.x2_mm - r.x1_mm).abs() > width - 0.5),
+            "the page before the break ends with no rule under its last row"
+        );
+        // and the first page's rules do not stop above the last row's text
+        assert!(
+            leaves[0].pieces.iter().all(|p| p.y_mm > low - 0.5),
+            "text of the last row is below the closing rule"
+        );
+    }
+
     /// 字が1つも無い紙でも落ちない
     #[test]
     fn an_empty_page_still_makes_a_pdf() {
@@ -2876,34 +2941,51 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<typeset::Line>>(
     let kubun = |y: f32| -> usize {
         let mut k = 0usize;
         for (i, off) in offsets.iter().enumerate() {
-            let ue = off + paper_of(i).top_mm - typeset::BASE_UP_MM;
+            // A page that repeats a table's header row starts its body `header_h` lower. Without
+            // that, the rules of the last row of the page before reached this page's range and
+            // were drawn above its margin
+            let ue = off + paper_of(i).top_mm - typeset::BASE_UP_MM + full.header_h.get(i).copied().unwrap_or(0.0);
             if ue <= y {
                 k = i;
             }
         }
         k
     };
+    // A rule as the page draws it: `y_of` turns the rule's y into the distance from the top of
+    // the paper
+    let leaf_rule = |pp: crate::Paper, r: &typeset::Rule, y_of: &dyn Fn(f32) -> f32| Rule {
+        x1_mm: pp.margin_mm + r.at[0],
+        y1_mm: pp.height_mm - y_of(r.at[1]),
+        x2_mm: pp.margin_mm + r.at[2],
+        y2_mm: pp.height_mm - y_of(r.at[3]),
+        // The width the rule carries, else the 0.5pt Word draws a
+        // `w:sz="4"` edge with (ECMA-376 17.3.4)
+        w_mm: if r.pt > 0.0 { r.pt * 25.4 / 72.0 } else { 0.2 },
+        // The colour the border names (`w:color`, ECMA-376 17.4.67);
+        // `auto` is black
+        rgb: match r.rgb {
+            Some(c) => (c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0),
+            None => (0.0, 0.0, 0.0),
+        },
+        ..Default::default()
+    };
     for r in &sheet.rules {
         let k = kubun(r.at[1].min(r.at[3])).min(pages.len().saturating_sub(1));
         let off = offsets.get(k).copied().unwrap_or(0.0);
         let pp = paper_of(k);
         if let Some(p) = pages.get_mut(k) {
-            p.rules.push(Rule {
-                x1_mm: pp.margin_mm + r.at[0],
-                y1_mm: pp.height_mm - (r.at[1] - off),
-                x2_mm: pp.margin_mm + r.at[2],
-                y2_mm: pp.height_mm - (r.at[3] - off),
-                // The width the rule carries, else the 0.5pt Word draws a
-                // `w:sz="4"` edge with (ECMA-376 17.3.4)
-                w_mm: if r.pt > 0.0 { r.pt * 25.4 / 72.0 } else { 0.2 },
-                // The colour the border names (`w:color`, ECMA-376 17.4.67);
-                // `auto` is black
-                rgb: match r.rgb {
-                    Some(c) => (c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0),
-                    None => (0.0, 0.0, 0.0),
-                },
-                ..Default::default()
-            });
+            p.rules.push(leaf_rule(pp, r, &|y| y - off));
+        }
+    }
+    // The rule between two rows of a table that breaks there closes the fragment on the page
+    // before as well (`split_edges`). One that already landed on that page is not drawn twice
+    for (k, r) in crate::split_edges(sheet, &full) {
+        let pp = paper_of(k);
+        let Some(p) = pages.get_mut(k) else { continue };
+        let here = leaf_rule(pp, &r, &|y| y);
+        let same = |a: &Rule| (a.y1_mm - here.y1_mm).abs() < 0.05 && (a.y2_mm - here.y2_mm).abs() < 0.05 && (a.x1_mm - here.x1_mm).abs() < 0.05 && (a.x2_mm - here.x2_mm).abs() < 0.05;
+        if !p.rules.iter().any(same) {
+            p.rules.push(here);
         }
     }
 
@@ -2937,6 +3019,25 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<typeset::Line>>(
             continue;
         }
         let base = head.iter().map(|l| l.y_mm).fold(f32::MAX, f32::min);
+        // The box of the header row: its rules and fills lie inside it
+        let boxes: Vec<&typeset::CellBox> = sheet.cell_boxes.iter().filter(|b| b.table == t && b.row == 0).collect();
+        let (mut top, mut bottom, mut left, mut right) = (f32::MAX, f32::MIN, f32::MAX, f32::MIN);
+        for b in &boxes {
+            top = top.min(b.top_mm);
+            bottom = bottom.max(b.top_mm + b.h_mm);
+            left = left.min(b.x_mm);
+            right = right.max(b.x_mm + b.w_mm);
+        }
+        let inside = |y1: f32, y2: f32, x1: f32, x2: f32| {
+            !boxes.is_empty() && y1.min(y2) >= top - 0.6 && y1.max(y2) <= bottom + 0.6 && x1.min(x2) >= left - 0.6 && x1.max(x2) <= right + 0.6
+        };
+        let head_rules: Vec<typeset::Rule> = sheet.rules.iter().filter(|r| inside(r.at[1], r.at[3], r.at[0], r.at[2])).copied().collect();
+        let head_fills: Vec<([f32; 4], String)> = sheet
+            .fills
+            .iter()
+            .filter(|(at, _)| inside(at[1], at[1] + at[3], at[0], at[0] + at[2]))
+            .cloned()
+            .collect();
         for k in on {
             // **頁割りが場所を空けた頁にだけ**置きます。空いていない頁に
             // 置くと重なります(2026-08-27 に実物で重ねた)
@@ -2946,6 +3047,45 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<typeset::Line>>(
             }
             let pp = paper_of(k);
             let Some(p) = pages.get_mut(k) else { continue };
+            // The rules and the fills of the header row go with its text, moved by the same
+            // distance, so the repeated row has the borders and the shading of the first one
+            // The row is set so that its bottom edge meets the top of the first row of the
+            // table that starts on this page; with no such row (a row that goes on from the page
+            // before) it keeps the distance the space was made for
+            let body_top = (1..)
+                .map_while(|r| {
+                    let mut ks = sheet.lines.iter().enumerate().filter(|(_, l)| matches!(l.cell, Some((tn, rn, _)) if tn == t && rn == r)).map(|(i, _)| pages_of.get(i).copied().unwrap_or(1).max(1) - 1);
+                    let first_page = ks.next().map(|a| ks.fold(a, usize::min))?;
+                    Some((r, first_page))
+                })
+                .find(|&(_, fp)| fp == k)
+                .and_then(|(r, _)| sheet.cell_boxes.iter().filter(|b| b.table == t && b.row == r).map(|b| b.top_mm).reduce(f32::min));
+            let off_k = offsets.get(k).copied().unwrap_or(0.0);
+            let dy = match body_top {
+                Some(y) => (y - off_k) - bottom,
+                None => pp.top_mm + typeset::BASE_UP_MM - base,
+            };
+            for r in &head_rules {
+                // The bottom edge of the header row is also the top edge of the first row here,
+                // which is already on the page
+                let one = leaf_rule(pp, r, &|y| y + dy);
+                let twice = p.rules.iter().any(|a| {
+                    (a.y1_mm - one.y1_mm).abs() < 0.05 && (a.y2_mm - one.y2_mm).abs() < 0.05 && (a.x1_mm - one.x1_mm).abs() < 0.05 && (a.x2_mm - one.x2_mm).abs() < 0.05 && (a.w_mm - one.w_mm).abs() < 0.01 && a.rgb == one.rgb
+                });
+                if !twice {
+                    p.rules.push(one);
+                }
+            }
+            for (at, color) in &head_fills {
+                p.fills.push(Fill {
+                    x_mm: pp.margin_mm + at[0],
+                    y_mm: pp.height_mm - (at[1] + dy) - at[3],
+                    w_mm: at[2],
+                    h_mm: at[3],
+                    rgb: rgb(color),
+                    ..Default::default()
+                });
+            }
             for line in &head {
                 for c in &line.cells {
                     p.pieces.push(Piece { z: 0,
@@ -2958,8 +3098,7 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<typeset::Line>>(
                         // 同じだけ([`typeset::BASE_UP_MM`])下げます。
                         // 足さないと、繰り返した見出しが空けた場所の
                         // 1行ぶん上に出ます(2026-09-03)
-                        y_mm: pp.height_mm
-                            - (pp.top_mm + typeset::BASE_UP_MM + (line.y_mm - base)),
+                        y_mm: pp.height_mm - (line.y_mm + dy),
                         size_pt: c.size_pt,
                         text: c.ch.to_string(),
                         color: c.fmt.color.clone(),

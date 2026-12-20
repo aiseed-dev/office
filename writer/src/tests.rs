@@ -1568,6 +1568,31 @@ mod paged_view_tests {
         });
     }
 
+    /// The row boundary where a table breaks is a rule on the screen's page before the break too:
+    /// the dashed "hidden table borders" are drawn where no rule lies along a cell edge, and the
+    /// foot of the last row on a page used to have none
+    #[gpui::test]
+    fn the_foot_of_a_table_fragment_has_a_rule_on_the_screen(cx: &mut gpui::TestAppContext) {
+        let w = opens(cx);
+        w.update(cx, |this, _| {
+            let mut src = String::from("| Item | Qty |\n|---|---|\n");
+            for i in 1..=70 {
+                src.push_str(&format!("| item {i} | {} |\n", i * 3));
+            }
+            this.set_doc(typeset::md::read(&src));
+            this.relayout();
+            assert!(this.page_tops.len() >= 2, "the table fits on one page");
+            // the last cell box that stands on the first page
+            let first_end = this.page_tops[1] - 1.0;
+            let last = this.page.cell_boxes.iter().filter(|b| b.top_mm < first_end).max_by(|a, b| a.top_mm.total_cmp(&b.top_mm)).expect("cell box");
+            let foot = last.top_mm + last.h_mm;
+            assert!(
+                this.page.rules.iter().any(|r| (r.at[1] - foot).abs() < 0.6 && (r.at[3] - foot).abs() < 0.6),
+                "no rule along the foot of the last row of the first page"
+            );
+        });
+    }
+
     /// **挿した絵は一度だけ描かれる。** 組版は images(読み込んだ絵)と
     /// images_new(このアプリで足した絵)の**両方**を描くので、足すときに
     /// 両方へ入れると画面と紙で二重になる — 2026-08-13 に数式で踏み、
