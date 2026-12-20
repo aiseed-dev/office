@@ -3089,8 +3089,13 @@ impl Writer {
                 return;
             }
         };
-        let doc = docs_of.first().cloned().unwrap_or_default();
+        let mut doc = docs_of.first().cloned().unwrap_or_default();
         let n_sheets = docs_of.len();
+        if n_sheets == 1 {
+            // Keep the text of each block, so that saving writes the blocks that were not
+            // changed as they were (the file's own line ends and blank lines too)
+            typeset::adoc::keep_source(&mut doc, &String::from_utf8_lossy(bytes));
+        }
         self.target = Target::Body;
         self.hf_edit = None;
         self.track = false;
@@ -3106,7 +3111,6 @@ impl Writer {
         self.tmpl_path = tmpl_path;
         // 用紙はテンプレートが持つ(本文は持たない)
         self.pg = self.tmpl.page.unwrap_or_default();
-        let mut doc = doc;
         self.load_text_pictures(&mut doc, p);
         // The rows of the `table::` tables come from their Parquet files; what could not be
         // read goes to the notes, as a picture that could not be loaded does
@@ -3134,6 +3138,9 @@ impl Writer {
         // だけなので、組まないと紙面には何も出ません(2026-08-18 に実機で
         // 見つけました — 白紙の段落になっていました)
         let cannot_typeset = self.render_formulas();
+        // The pictures and formulas were filled in after reading: the blocks as they are now
+        // count as unchanged
+        typeset::adoc::seal(&mut self.doc);
         self.dirty = false;
         self.status = ui::tf!(
             "text_adoc_formatting_comes",

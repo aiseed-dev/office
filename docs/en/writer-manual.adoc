@@ -447,7 +447,7 @@ The text is on the left and its pages on the right. The text is the document, so
 
 * *Switching.* Pressing the button again (or *Page*) goes back to the pages. Nothing you typed is lost, and the unsaved mark stays as it was. Going to the text shows the characters that saving would write. Going to the pages makes the document from the characters (the format, the template and the forms as when the file is opened). Undo starts again from the switch, and the status bar says so
 * *The last choice is kept.* The next `.adoc` you open comes up in the same view. It is the setting `adoc_code` in settings.toml: `"1"` is the text and its pages, anything else (or no line) is the pages. A line `adoc_code = "0"` from an earlier version means the pages
-* *Which to use.* On the pages, saving writes the text again from the document, so comments and the way blank lines are put may change. To keep every character as you wrote it, edit in "Text and pages"
+* *Which to use.* On the pages, a block that you did not change is saved as it was, with the comments and blank lines around it. A block that you changed is written again from the document, so its line breaks and markings may change. To keep every character as you wrote it, edit in "Text and pages"
 
 * *Left:* the characters of the file, in a fixed-width typeface, wrapped to the width of the pane. Type, delete, copy and undo work as in the rest of writer
 * *Right:* the pages the text makes, laid out as the PDF lays them out (format, forms, table formulas). They are made again about a third of a second after you stop typing

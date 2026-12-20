@@ -84,7 +84,7 @@ pub fn read(src: &str) -> Document {
     let head = whole[..whole.len() - src.len()].to_string();
     let hh = head_hash(&doc);
     let crlf = whole.contains("\r\n");
-    doc.keep = Some(std::sync::Arc::new(crate::keep::SourceKeep::new(head, hh, &doc, spans, crlf)));
+    doc.keep = Some(std::sync::Arc::new(crate::keep::SourceKeep::new(head, hh, 0, &doc, spans, crlf)));
     doc
 }
 

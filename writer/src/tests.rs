@@ -8559,6 +8559,9 @@ mod external_table_tests {
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         w.update(cx, |this, _cx| {
             this.open(a.clone());
+            // The notes come from the generator: blocks that were not changed are written as they
+            // were and need none, so the source is not kept here
+            this.doc.keep = None;
             let out = dir.join("out.adoc");
             this.save_to(out.clone());
             let want = Writer::adoc_save_notice(&typeset::adoc::WriteNotes {

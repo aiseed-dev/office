@@ -31,6 +31,9 @@ pub struct SourceKeep {
     pub head: String,
     /// A hash of the document parts that `head` is written from
     pub head_hash: u64,
+    /// How many model blocks at the start belong to `head` (the title paragraph of an AsciiDoc
+    /// file). They are not in `segs` and `hashes`
+    pub lead: usize,
     pub segs: Vec<Seg>,
     /// The hash of every model block as it was read
     pub hashes: Vec<u64>,
@@ -101,8 +104,8 @@ pub fn line_starts(src: &str) -> Vec<usize> {
 impl SourceKeep {
     /// Builds the keep of a document just read. `spans` holds, for each top-level source block,
     /// the model blocks it made and its source text, in order.
-    pub fn new(head: String, head_hash: u64, doc: &Document, spans: Vec<(usize, String, String)>, crlf: bool) -> SourceKeep {
-        let hashes = hashes(&doc.blocks);
+    pub fn new(head: String, head_hash: u64, lead: usize, doc: &Document, spans: Vec<(usize, String, String)>, crlf: bool) -> SourceKeep {
+        let hashes = hashes(&doc.blocks[lead.min(doc.blocks.len())..]);
         let mut segs: Vec<Seg> = Vec::new();
         let mut first = 0;
         let mut head = head;
@@ -121,14 +124,21 @@ impl SourceKeep {
             segs.push(Seg { first, count, text, defs });
             first += count;
         }
-        SourceKeep { head, head_hash, segs, hashes, crlf }
+        SourceKeep { head, head_hash, lead, segs, hashes, crlf }
     }
 
     /// Re-takes the hashes of the blocks: the document was changed on opening (pictures filled in)
     pub fn reseal(&mut self, blocks: &[Block]) {
+        let blocks = &blocks[self.lead.min(blocks.len())..];
         if self.hashes.len() == blocks.len() {
             self.hashes = hashes(blocks);
         }
+    }
+
+    /// The document still has the shape the keep was made for (a title paragraph, or none)
+    pub fn lead_ok(&self, doc: &Document) -> bool {
+        let title = matches!(doc.blocks.first(), Some(Block::Para(p)) if p.style == crate::doc::ParaStyle::Title);
+        title == (self.lead == 1)
     }
 
     /// Splits the current blocks into kept segments and generated runs

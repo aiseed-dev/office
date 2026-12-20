@@ -96,3 +96,79 @@ fn a_paragraph_of_an_item_stays_in_the_list_and_the_numbers_go_on() {
     // The same text read again gives the same model
     assert_eq!(generated(&out), out);
 }
+
+fn adoc_kept(text: &str) -> crate::doc::Document {
+    let mut d = crate::adoc::parse_many_full(text).unwrap().0.remove(0);
+    crate::adoc::keep_source(&mut d, text);
+    d
+}
+
+/// The files of this repository that are written by hand: open and save with no edit gives the same text
+#[test]
+fn adoc_files_of_the_repository_are_written_back_as_they_were() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    for rel in ["docs/ja/writer-manual.adoc", "docs/en/writer-manual.adoc", "DESIGN.adoc"] {
+        let text = std::fs::read_to_string(root.join(rel)).unwrap();
+        let d = adoc_kept(&text);
+        let k = d.keep.as_ref().unwrap_or_else(|| panic!("{rel}: no keep"));
+        println!("{rel}: {} segments, {} blocks", k.segs.len(), k.hashes.len());
+        let out = crate::adoc::write(&d);
+        assert!(out == text, "{rel}: differs");
+        // One character typed into a paragraph in the middle changes the lines of that paragraph only
+        let mut d = d;
+        let mid = d.blocks.len() / 2;
+        let mut done = false;
+        for b in d.blocks.iter_mut().skip(mid) {
+            if let crate::doc::Block::Para(p) = b {
+                if p.style == crate::doc::ParaStyle::Body && p.list == crate::doc::ListKind::None && p.style_id.is_none() && p.runs.len() == 1 && p.runs[0].text.chars().count() > 20 {
+                    p.runs[0].text.push('X');
+                    done = true;
+                    break;
+                }
+            }
+        }
+        assert!(done, "{rel}");
+        let out = crate::adoc::write(&d);
+        let (a, b): (Vec<_>, Vec<_>) = (text.split('\n').collect(), out.split('\n').collect());
+        let head = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+        let tail = a.iter().rev().zip(b.iter().rev()).take_while(|(x, y)| x == y).count();
+        let (na, nb) = (a.len() - head.min(a.len()) - tail.min(a.len()), b.len() - head.min(b.len()) - tail.min(b.len()));
+        println!("{rel}: one edit: {na} lines became {nb}");
+        assert!(na <= 12 && nb <= 12, "{rel}: {na} -> {nb}");
+    }
+}
+
+const ADOC: &str = "= Title\n:author: Someone\n\n== First\n\nA sentence one. A sentence two.\nSecond line with *bold* and a literal * star and ``double``.\n\n* item one\n* item two\n\nSee link:../en/x.adoc[the manual] and https://example.com[a site].\n\n\n\n[source,bash]\n----\nls -l\n\nls\n----\n\n|===\n|a |b\n\n|1 |2\n|===\n\n. one\n. two\n\n'''\n\nlast paragraph";
+
+#[test]
+fn an_unchanged_adoc_is_written_byte_for_byte() {
+    for text in [ADOC.to_string(), format!("{ADOC}\n"), ADOC.replace('\n', "\r\n"), "no head\n\nBody only.\n".to_string(), "\n\n== H\n\ntext\n".to_string()] {
+        let norm = text.replace("\r\n", "\n");
+        let mut d = crate::adoc::parse_many_full(&norm).unwrap().0.remove(0);
+        crate::adoc::keep_source(&mut d, &text);
+        assert!(d.keep.is_some(), "{text:?}");
+        assert_eq!(crate::adoc::write(&d), text, "{text:?}");
+    }
+}
+
+#[test]
+fn an_edited_adoc_paragraph_changes_only_its_lines() {
+    let mut d = adoc_kept(ADOC);
+    let mut hit = false;
+    for b in d.blocks.iter_mut() {
+        if let crate::doc::Block::Para(p) = b {
+            if let Some(r) = p.runs.iter_mut().find(|r| r.text.contains("item two")) {
+                r.text = r.text.replace("item two", "item 2");
+                hit = true;
+            }
+        }
+    }
+    assert!(hit);
+    let out = crate::adoc::write(&d);
+    assert_eq!(out, ADOC.replace("* item two", "* item 2"), "{out}");
+    // A relative link keeps `link:` where it is written by the generator
+    let mut d = adoc_kept(ADOC);
+    d.keep = None;
+    let out = crate::adoc::write(&d);
+    assert!(out.contains("link:../en/x.adoc[the manual]"), "{out}");
+}

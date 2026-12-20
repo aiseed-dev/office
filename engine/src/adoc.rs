@@ -205,8 +205,9 @@ fn format_changes(runs: &[Run]) -> usize {
     runs.windows(2).filter(|w| w[0].fmt != w[1].fmt).count()
 }
 
-fn write_body(doc: &Document) -> String {
-    let mut out = String::new();
+/// The head of the text: the title and the attributes, as the generator writes them (without
+/// the blank line after it)
+fn head_text(doc: &Document) -> String {
     // 頭(題名と属性)。**属性は読んだ順に返します** — 並べ替えると、
     // 書いた人の差分が「全部変わった」に見えます
     let mut head = String::new();
@@ -263,12 +264,45 @@ fn write_body(doc: &Document) -> String {
     if !geo.is_empty() {
         push_page_head(&mut head);
     }
+    head
+}
+
+fn write_body(doc: &Document) -> String {
+    let mut out = String::new();
+    let head = head_text(doc);
+    let title_para = matches!(doc.blocks.first(), Some(Block::Para(p)) if p.style == ParaStyle::Title);
+    let geo = crate::layout::section_geometry(doc);
+    if let Some(k) = doc.keep.clone().filter(|k| k.lead_ok(doc)) {
+        // Blocks that did not change since the file was read are written as they were
+        let lead = k.lead;
+        let head_out = if crate::keep::hash_text(&[&head]) == k.head_hash {
+            k.head.clone()
+        } else if head.is_empty() {
+            String::new()
+        } else {
+            format!("{head}\n")
+        };
+        let parts = k.plan(&doc.blocks[lead..]);
+        let text = k.compose(&head_out, &parts, |from, to| {
+            let mut run = String::new();
+            write_blocks(&mut run, doc, &geo, lead + from, lead + to, title_para);
+            normalise_end(run)
+        });
+        return text;
+    }
     if !head.is_empty() {
         out.push_str(&head);
         out.push('\n');
     }
+    write_blocks(&mut out, doc, &geo, 0, doc.blocks.len(), title_para);
+    normalise_end(out)
+}
+
+/// The text of the blocks `from..to`
+fn write_blocks(out: &mut String, doc: &Document, geo: &[crate::PageSetup], from: usize, to: usize, title_para: bool) {
     let mut quote_open = false;
-    for (bi, b) in doc.blocks.iter().enumerate() {
+    for bi in from..to {
+        let b = &doc.blocks[bi];
         if bi == 0 && title_para {
             continue; // 頭で書いた
         }
@@ -280,7 +314,7 @@ fn write_body(doc: &Document) -> String {
         };
         if let Some(sb) = prev_sect {
             if quote_open {
-                close_quote(&mut out);
+                close_quote(out);
                 quote_open = false;
             }
             out.push_str(&page_attr_line(&geo[bi]));
@@ -298,7 +332,7 @@ fn write_body(doc: &Document) -> String {
                 }
                 let is_quote = p.style == ParaStyle::Quote;
                 if quote_open && !is_quote {
-                    close_quote(&mut out);
+                    close_quote(out);
                     quote_open = false;
                 }
                 if is_quote && !quote_open {
@@ -326,20 +360,24 @@ fn write_body(doc: &Document) -> String {
                                     // **次が新しい一覧の始めなら、空行を残します**
                                     && q.style_id.as_deref() != Some(DESC_LIST_START)
                         );
-                write_para(&mut out, p, doc, tight);
+                write_para(out, p, doc, tight);
             }
             Block::Table(t) => {
                 if quote_open {
-                    close_quote(&mut out);
+                    close_quote(out);
                     quote_open = false;
                 }
-                write_table(&mut out, t, doc);
+                write_table(out, t, doc);
             }
         }
     }
     if quote_open {
-        close_quote(&mut out);
+        close_quote(out);
     }
+}
+
+/// The end of the text: one blank line at most, and a line end
+fn normalise_end(mut out: String) -> String {
     // 末尾は空行1つに揃える(正規形)
     while out.ends_with("\n\n") {
         out.pop();
@@ -777,7 +815,9 @@ fn runs_text_marked(runs: &[Run], doc: &Document) -> String {
             let next = runs.get(ri + 1).and_then(first_char);
             let next_ok = next.is_none_or(|c| c.is_whitespace() || matches!(c, ',' | '.' | '?' | '!' | ')' | ';' | ':'));
             let url_tail_ok = !url.ends_with([',', '.', '?', '!', ')', ';', ':']);
-            let head = if prev.is_some_and(|c| c.is_alphanumeric()) { "link:" } else { "" };
+            // An address with no scheme (`../en/x.adoc`, `#part`) is a link only as `link:`
+            let has_scheme = ["https://", "http://", "file://", "ftp://", "irc://"].iter().any(|sc| url.starts_with(sc));
+            let head = if prev.is_some_and(|c| c.is_alphanumeric()) || !has_scheme { "link:" } else { "" };
             // 対象が空なら `link:[字]` の形しかありません
             let head = if url.is_empty() { "link:" } else { head };
             if r.text == *url && role.is_none() {
@@ -2439,6 +2479,179 @@ pub fn parse(src: &str) -> Result<Document, String> {
 pub fn parse_full(src: &str) -> Result<(Document, Vec<String>), String> {
     let (doc, ledger) = parse_with_ledger(src)?;
     Ok((doc, ledger_lines(ledger)))
+}
+
+/// **Keeps the source of the text the document was read from**, so that [`write`] gives back
+/// the text of every block that was not changed ([`crate::keep`]).
+///
+/// The text is cut at its blank lines (not inside a delimited block) into chunks. Each chunk is
+/// read alone, and its blocks must be equal to the blocks the whole text gave at that place;
+/// chunks that do not read the same alone (a list that goes on after a blank line, for one)
+/// are joined with the next ones until they do. Where that fails the keep is not made, and the
+/// document is written by the generator as before.
+pub fn keep_source(doc: &mut Document, raw: &str) {
+    doc.keep = None;
+    let norm = |t: &str| t.replace("\r\n", "\n");
+    let cuts = chunk_ranges(raw);
+    if cuts.is_empty() {
+        return;
+    }
+    let title_para = matches!(doc.blocks.first(), Some(Block::Para(p)) if p.style == ParaStyle::Title);
+    let lead = title_para as usize;
+    let has_head = title_para || !doc.attrs.is_empty() || !doc.props.title.is_empty();
+    let mut first = 0;
+    let mut head = String::new();
+    let mut head_hash = 0;
+    if has_head {
+        // The head is the first chunk: the title, the attributes, up to the first blank line
+        let (a, b) = cuts[0];
+        let Ok((h, _)) = parse_with_ledger(&norm(&raw[a..b])) else {
+            return;
+        };
+        let same_attrs = format!("{:?}", h.attrs) == format!("{:?}", doc.attrs);
+        let same_lead = h.blocks.len() == lead && (lead == 0 || crate::keep::hash_block(&h.blocks[0]) == crate::keep::hash_block(&doc.blocks[0]));
+        if !same_attrs || !same_lead || h.props.title != doc.props.title {
+            return;
+        }
+        head = raw[..b].to_string();
+        head_hash = crate::keep::hash_text(&[&head_text(doc)]);
+        first = 1;
+    }
+    let want: Vec<u64> = crate::keep::hashes(&doc.blocks[lead.min(doc.blocks.len())..]);
+    let body_start = if first == 1 { cuts[0].1 } else { 0 };
+    let mut spans: Vec<(usize, String, String)> = Vec::new();
+    let mut at = 0;
+    let mut i = first;
+    const MAX_JOIN: usize = 48;
+    while i < cuts.len() {
+        let mut done = false;
+        for span in 1..=MAX_JOIN.min(cuts.len() - i) {
+            let (a, b) = (cuts[i].0, cuts[i + span - 1].1);
+            let Ok((d, _)) = parse_with_ledger(&format!("{}{}", blanks_before(raw, a), norm(&raw[a..b]))) else { continue };
+            let hs = crate::keep::hashes(&d.blocks);
+            if at + hs.len() <= want.len() && want[at..at + hs.len()] == hs[..] {
+                // The first chunk of the body takes the blank lines before it
+                let from = if spans.is_empty() { body_start.min(a) } else { a };
+                spans.push((hs.len(), raw[from..b].to_string(), String::new()));
+                at += hs.len();
+                i += span;
+                done = true;
+                break;
+            }
+        }
+        if !done {
+            // The rest as one piece, if it reads the same as a whole
+            let a = cuts[i].0;
+            let from = if spans.is_empty() { body_start.min(a) } else { a };
+            let Ok((d, _)) = parse_with_ledger(&format!("{}{}", blanks_before(raw, a), norm(&raw[a..]))) else { return };
+            let hs = crate::keep::hashes(&d.blocks);
+            if at + hs.len() != want.len() || want[at..] != hs[..] {
+                return;
+            }
+            spans.push((hs.len(), raw[from..].to_string(), String::new()));
+            at += hs.len();
+            break;
+        }
+    }
+    if at != want.len() {
+        return;
+    }
+    // What follows the last chunk (nothing: the chunks cover the text to its end)
+    let crlf = raw.contains("\r\n");
+    doc.keep = Some(std::sync::Arc::new(crate::keep::SourceKeep::new(head, head_hash, lead, doc, spans, crlf)));
+}
+
+/// The blank lines that end the text before `at`, as the reader counts them for the first line
+/// of a chunk that is read alone
+fn blanks_before(raw: &str, at: usize) -> String {
+    let n = raw[..at].lines().rev().take_while(|l| l.trim().is_empty()).count();
+    if n == 0 {
+        return String::new();
+    }
+    // The blank lines count for the first line only after something that ends the head
+    format!(":keep: 1\n\n{}", "\n".repeat(n))
+}
+
+/// Takes the hashes of the blocks again, after the document was changed on opening
+pub fn seal(doc: &mut Document) {
+    let blocks = std::mem::take(&mut doc.blocks);
+    if let Some(k) = doc.keep.as_mut() {
+        std::sync::Arc::make_mut(k).reseal(&blocks);
+    }
+    doc.blocks = blocks;
+    // The head is written from the attributes and the format the document has now
+    let hh = crate::keep::hash_text(&[&head_text(doc)]);
+    if let Some(k) = doc.keep.as_mut() {
+        std::sync::Arc::make_mut(k).head_hash = hh;
+    }
+}
+
+/// The byte ranges of the chunks of a text: a chunk is lines of text and the blank lines after
+/// them. A blank line inside a delimited block (`----`, `====`, `|===`, a fence) does not end it.
+fn chunk_ranges(raw: &str) -> Vec<(usize, usize)> {
+    let starts = crate::keep::line_starts(raw);
+    let n = starts.len().saturating_sub(1);
+    let mut out = Vec::new();
+    let mut open: Option<String> = None;
+    let (mut start, mut has_text, mut in_tail) = (0usize, false, false);
+    let mut prev_blank = true;
+    for k in 0..n {
+        let (a, b) = (starts[k], starts[k + 1]);
+        let t = raw[a..b].trim_end();
+        let blank = t.is_empty();
+        if open.is_none() && !blank && has_text && in_tail {
+            out.push((start, a));
+            start = a;
+            has_text = false;
+            in_tail = false;
+        }
+        if blank {
+            if open.is_none() && has_text {
+                in_tail = true;
+            }
+        } else {
+            has_text = true;
+            in_tail = false;
+            match &open {
+                Some(d) => {
+                    let closes = if d == "```" { t.starts_with("```") } else { t == d };
+                    if closes {
+                        open = None;
+                    }
+                }
+                None => {
+                    // A line of marks right under a line of text is the underline of a heading
+                    let under_text = !prev_blank && !raw[starts[k.saturating_sub(1)]..a].trim_start().starts_with(['[', '.']);
+                    if let Some(d) = delimiter(t).filter(|_| !under_text) {
+                        open = Some(d);
+                    }
+                }
+            }
+        }
+        prev_blank = blank;
+    }
+    if start < raw.len() {
+        out.push((start, raw.len()));
+    }
+    out
+}
+
+/// The line that closes a block opened by `t`, when `t` opens one
+fn delimiter(t: &str) -> Option<String> {
+    let c = t.chars().next()?;
+    if t.starts_with("```") {
+        return Some("```".to_string());
+    }
+    if t.starts_with("|===") {
+        return Some("|===".to_string());
+    }
+    if t == "--" {
+        return Some(t.to_string());
+    }
+    if "-.=*_+/".contains(c) && t.len() >= 4 && t.chars().all(|x| x == c) {
+        return Some(t.to_string());
+    }
+    None
 }
 
 /// Each kind of markup we do not read, and the file's lines it is on

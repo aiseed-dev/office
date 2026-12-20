@@ -15,7 +15,7 @@ It works for an `.adoc` only. For a docx, an odt, a Markdown file or a document 
 * What you typed is kept either way, and the unsaved mark stays as it was. Undo starts again from the switch, and the status bar says so. The caret is not carried over.
 * The last choice is written to the setting `adoc_code` in settings.toml (`"1"` is the text and its pages, anything else is the pages), and the next `.adoc` opens in that view.
 
-On the pages, saving writes the text again from the document, so comments and the way blank lines are put may change. To keep every character as you wrote it, edit in Text and pages.
+On the pages, a block that you did not change is saved as it was, with the comments and blank lines around it. A block that you changed is written again from the document, so its line breaks and markings may change. To keep every character as you wrote it, edit in Text and pages.
 
 == Dialog
 
