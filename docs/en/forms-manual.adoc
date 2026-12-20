@@ -107,6 +107,7 @@ Write dates as `2026-10-01`. Write a value on several lines with ` +` at the end
   A name that is there with an empty value (`|性別 |`) is not reported; neither is a row beyond the end of a table
 * The chosen option of a choice gets an ellipse around it.
   Its place is measured from the laid-out page, and the ellipse is a shape of the book or document, so the PDF, the xlsx and the docx all show it
+* A cell that wraps gets a taller row when the value put in is long, as Excel fits a row when it opens the file; a row whose height was set by hand keeps it.
 * *Rows of a table beyond the form's rows go on to a 別紙* (an attached sheet), in the same columns.
   On a sheet form a sheet named 別紙 is added; each column takes the width, the format and the row height of the form's own cell for it.
   On a document form a page break and a 別紙 table are added; each column takes the width of the form's table column.

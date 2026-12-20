@@ -271,6 +271,24 @@ pub fn fit_rows(sh: &mut Sheet, standard: Option<&(String, f32)>, basis: &ColBas
     }
 }
 
+/// **Fit again the rows whose height is automatic**, after a cell changed.
+/// A height that is in `row_height_auto` with the same value as in
+/// `row_height` was made by [`fit_rows`] (or read without `customHeight`),
+/// so it is dropped and worked out anew. Heights set by hand stay.
+pub fn refit_rows(sh: &mut Sheet, standard: Option<&(String, f32)>, basis: &ColBasis) {
+    let auto: Vec<u32> = sh
+        .row_height_auto
+        .iter()
+        .filter(|(r, h)| sh.row_height.get(r) == Some(h))
+        .map(|(r, _)| *r)
+        .collect();
+    for r in auto {
+        sh.row_height.remove(&r);
+        sh.row_height_auto.remove(&r);
+    }
+    fit_rows(sh, standard, basis);
+}
+
 /// Keep the tallest height of a row; a cell inside a merge counts for nothing
 fn note(want: &mut HashMap<u32, f32>, p: Pos, px: f32, sh: &Sheet) {
     if sh.merges.iter().any(|(a, b)| (a.row..=b.row).contains(&p.row) && (a.col..=b.col).contains(&p.col)) {
@@ -285,6 +303,7 @@ fn note(want: &mut HashMap<u32, f32>, p: Pos, px: f32, sh: &Sheet) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Cell;
 
     /// What Excel 16.0.20527 gave a row of one line in each size (2026-11-04)
     #[test]
@@ -326,6 +345,33 @@ mod tests {
         assert_eq!(sh.row_height_auto.get(&0), sh.row_height.get(&0));
         assert_eq!(sh.row_height[&1], 30.0);
         assert!(!sh.row_height_auto.contains_key(&1));
+    }
+
+    #[test]
+    fn refit_follows_a_changed_cell_and_keeps_hand_set_heights() {
+        let std = ("游ゴシック".to_string(), 11.0);
+        let basis = ColBasis::default();
+        let mut sh = Sheet::default();
+        sh.set_col_xlsx(0, 10.0, &basis);
+        let wrap = crate::CellFormat { wrap: true, ..Default::default() };
+        for r in 0..2 {
+            sh.set(Pos { row: r, col: 0 }, Cell { formula: None, value: Value::Text("短い".into()), fmt: wrap.clone() });
+        }
+        fit_rows(&mut sh, Some(&std), &basis);
+        let one = sh.default_row_height.unwrap();
+        sh.row_height.insert(1, 40.0);
+        let long = "とても長い品名がここに入ります".to_string();
+        for r in 0..2 {
+            sh.set(Pos { row: r, col: 0 }, Cell { formula: None, value: Value::Text(long.clone()), fmt: wrap.clone() });
+        }
+        refit_rows(&mut sh, Some(&std), &basis);
+        assert!(sh.row_height[&0] > one + 10.0);
+        assert!(sh.row_height_auto.contains_key(&0));
+        assert_eq!(sh.row_height[&1], 40.0);
+        // Back to short text: the automatic height goes away
+        sh.set(Pos { row: 0, col: 0 }, Cell { formula: None, value: Value::Text("短".into()), fmt: wrap });
+        refit_rows(&mut sh, Some(&std), &basis);
+        assert!(!sh.row_height.contains_key(&0));
     }
 
     /// The default row of a sheet with no `sheetFormatPr` is a line of the

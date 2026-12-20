@@ -1,3 +1,11 @@
+= 次の aiseed office(まだ出していません)
+
+English: link:RELEASE.adoc[RELEASE.adoc]
+
+次のアプリの変更はソースに入っていて、次の版で出ます。
+
+* 様式に長い値を入れたとき(`Book.fill` と `Book.fill_template`)、折り返す設定のセルの行が、Excel がファイルを開くときと同じように高くなります。2 行目が PDF で切れることはなくなりました。手で高さを決めた行は、そのままです。`fill_template` は、新しい行の高さを xlsx に書きます(`customHeight` なしの `ht`)。Python で作ったブックを PDF や PNG に保存するときも、同じように行の高さを合わせます。xlsx に保存して開き直したときと同じ印刷になります。編集しないで xlsx に保存したときは、1 バイトも変わりません。
+
 = aiseed office 0.1.0-alpha.18、officework 0.17.0、flet-office 0.3.0a3
 
 English: link:RELEASE.adoc[RELEASE.adoc]

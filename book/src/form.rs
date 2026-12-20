@@ -584,6 +584,11 @@ pub fn fill_choices(
             s.set(p, Cell { formula: None, value: Value::Text(text), fmt });
         }
     }
+    // A value that wraps makes its row taller, as Excel fits a row it opens
+    let standard = out.default_font.clone();
+    for s in &mut out.sheets {
+        crate::row_fit::refit_rows(s, standard.as_ref(), &basis);
+    }
     (out, choices)
 }
 
@@ -1064,6 +1069,27 @@ mod tests {
         // the 別紙's rows are fields too
         let g = groups(&form, &d);
         assert!(g.iter().any(|g| g.name == "学歴・職歴.3.内容"));
+    }
+
+    /// A wrapped mark grows its row with the value put in; a height set by hand stays
+    #[test]
+    fn a_wrapped_row_grows_with_the_value_but_a_hand_set_height_stays() {
+        let mut form = Book::new();
+        let basis = form.col_basis;
+        form.sheets[0].set_col_xlsx(0, 10.0, &basis);
+        let mut wrap = Cell { value: Value::Text("{氏名}".into()), ..Default::default() };
+        wrap.fmt.wrap = true;
+        form.sheets[0].set(Pos::new(0, 0), wrap.clone());
+        form.sheets[0].set(Pos::new(1, 0), wrap);
+        form.sheets[0].row_height.insert(1, 20.0);
+        let mut d = data();
+        set(&mut d, "氏名", "とても長い品名がここに入ります").unwrap();
+        let out = fill(&form, &d);
+        let s = &out.sheets[0];
+        let base = s.default_row_height.unwrap_or(crate::DEFAULT_ROW_PT);
+        assert!(s.row_height[&0] > base + 10.0, "{:?} vs {base}", s.row_height.get(&0));
+        assert_eq!(s.row_height_auto.get(&0), s.row_height.get(&0));
+        assert_eq!(s.row_height[&1], 20.0);
     }
 
     #[test]

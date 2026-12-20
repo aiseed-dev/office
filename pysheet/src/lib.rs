@@ -239,6 +239,19 @@ pub(crate) fn kotoba(lang: Option<&str>) {
     }
 }
 
+/// A copy of the book whose rows are fitted to what they hold, as the xlsx
+/// reader does on open, so that a book printed from Python prints as it does
+/// after a save and reopen. Heights set by hand stay.
+fn fitted_for_print(book: &book::Book) -> book::Book {
+    let mut b = book.clone();
+    let standard = b.default_font.clone();
+    let basis = b.col_basis;
+    for sh in &mut b.sheets {
+        book::row_fit::refit_rows(sh, standard.as_ref(), &basis);
+    }
+    b
+}
+
 /// xlsx のブック。
 #[pyclass(name = "Book")]
 struct PyBook {
@@ -473,7 +486,7 @@ impl PyBook {
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("png"))
         {
-            ops::png::book(&g.book, std::path::Path::new(path), dpi.unwrap_or(ops::png::DPI))
+            ops::png::book(&fitted_for_print(&g.book), std::path::Path::new(path), dpi.unwrap_or(ops::png::DPI))
                 .map_err(|e| PyIOError::new_err(format!("{path}: PNG にできない: {e}")))?;
             return Ok(());
         }
@@ -484,7 +497,7 @@ impl PyBook {
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
         {
-            let cut = ops::pdf::book(&g.book, std::path::Path::new(path))
+            let cut = ops::pdf::book(&fitted_for_print(&g.book), std::path::Path::new(path))
                 .map_err(|e| PyIOError::new_err(format!("{path}: PDF にできない: {e}")))?;
             if cut > 0 {
                 // **黙って切らない。** 紙からはみ出した列があれば言います

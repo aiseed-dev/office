@@ -92,7 +92,15 @@ pub fn fill_template(template: &[u8], data: &Book, dir: Option<&std::path::Path>
         ));
     }
     let mut edits = Vec::new();
+    // The rows the fill made taller (or shorter) by fitting them to what they
+    // now hold; a height set by hand is never among them
+    let mut heights: Vec<(usize, u32, f32)> = Vec::new();
     for (si, (a, b)) in form.sheets.iter().zip(&filled.sheets).enumerate() {
+        for (r, h) in &b.row_height {
+            if b.row_height_auto.get(r) == Some(h) && a.row_height.get(r) != Some(h) {
+                heights.push((si, *r, *h));
+            }
+        }
         if a.images.len() != b.images.len() {
             notes.push(format!("{}: 写真の欄には、この形では入れられません", a.name));
         }
@@ -122,12 +130,12 @@ pub fn fill_template(template: &[u8], data: &Book, dir: Option<&std::path::Path>
             pics.push(PicEdit { sheet: si, shape: name, image: im.clone() });
         }
     }
-    Ok((patch(template, &edits, &pics)?, notes))
+    Ok((patch(template, &edits, &pics, &heights)?, notes))
 }
 
 /// **The package with the cells changed** and everything else as it was.
 pub fn patch_cells(package: &[u8], edits: &[CellEdit]) -> Result<Vec<u8>, String> {
-    patch(package, edits, &[])
+    patch(package, edits, &[], &[])
 }
 
 /// The part a relationship of `from` points at, as a package path.
@@ -160,7 +168,7 @@ fn rels_of(part: &str) -> String {
 
 /// The package with the cells changed and the pictures put in; everything
 /// else as it was.
-fn patch(package: &[u8], edits: &[CellEdit], pics: &[PicEdit]) -> Result<Vec<u8>, String> {
+fn patch(package: &[u8], edits: &[CellEdit], pics: &[PicEdit], heights: &[(usize, u32, f32)]) -> Result<Vec<u8>, String> {
     let mut zin = zip::ZipArchive::new(Cursor::new(package)).map_err(|e| e.to_string())?;
     let text = |zin: &mut zip::ZipArchive<Cursor<&[u8]>>, name: &str| -> Result<String, String> {
         let mut s = String::new();
@@ -170,7 +178,7 @@ fn patch(package: &[u8], edits: &[CellEdit], pics: &[PicEdit]) -> Result<Vec<u8>
     let paths = sheet_paths(&text(&mut zin, "xl/workbook.xml")?, &text(&mut zin, "xl/_rels/workbook.xml.rels")?);
     let mut changed: Vec<(String, String)> = Vec::new();
     let mut formula_gone = false;
-    let mut sheets: Vec<usize> = edits.iter().map(|e| e.sheet).collect();
+    let mut sheets: Vec<usize> = edits.iter().map(|e| e.sheet).chain(heights.iter().map(|h| h.0)).collect();
     sheets.sort();
     sheets.dedup();
     for si in sheets {
@@ -178,6 +186,9 @@ fn patch(package: &[u8], edits: &[CellEdit], pics: &[PicEdit]) -> Result<Vec<u8>
         let mut xml = text(&mut zin, path)?;
         for e in edits.iter().filter(|e| e.sheet == si) {
             formula_gone |= set_cell(&mut xml, e.at, &e.value)?;
+        }
+        for (_, row, pt) in heights.iter().filter(|h| h.0 == si) {
+            set_row_ht(&mut xml, *row + 1, *pt);
         }
         changed.push((path.clone(), xml));
     }
@@ -442,6 +453,36 @@ fn cell_xml(old_tag: &str, at: Pos, value: &Value) -> String {
     }
 }
 
+/// Give the row `row_no` the height `pt` without `customHeight`, as Excel
+/// writes a row it fitted itself. A row that is not there, or whose height
+/// is set by hand (`customHeight`), stays as it is.
+fn set_row_ht(xml: &mut String, row_no: u32, pt: f32) {
+    let Some(d) = xml.find("<sheetData") else { return };
+    let mut i = d;
+    while let Some(k) = xml[i..].find("<row ") {
+        let s = i + k;
+        let Some(e) = xml[s..].find('>') else { return };
+        let tag_end = s + e;
+        let tag = xml[s..tag_end].to_string();
+        if attr(&tag, "r").and_then(|v| v.parse::<u32>().ok()) == Some(row_no) {
+            if attr(&tag, "customHeight").is_some_and(|v| v == "1" || v == "true") {
+                return;
+            }
+            let selfc = tag.ends_with('/');
+            let body = tag.trim_end_matches('/');
+            // Drop an old ht, then add the new one after r
+            let mut parts: Vec<&str> = body.split_whitespace().filter(|p| !p.starts_with("ht=")).collect();
+            let ht = format!("ht=\"{pt}\"");
+            let at = parts.iter().position(|p| p.starts_with("r=")).map_or(1, |x| x + 1);
+            parts.insert(at, &ht);
+            let new = format!("{}{}", parts.join(" "), if selfc { "/" } else { "" });
+            xml.replace_range(s..tag_end, &new);
+            return;
+        }
+        i = tag_end;
+    }
+}
+
 /// Put `value` in the cell at `at` of a sheet's XML, making its row and
 /// the cell when they are not there. Returns whether a formula went.
 fn set_cell(xml: &mut String, at: Pos, value: &Value) -> Result<bool, String> {
@@ -613,6 +654,43 @@ mod tests {
         assert_eq!(at("A1"), "氏名: 山田 花子");
         assert_eq!(at("B7"), "やまだ");
         assert_eq!(at("F12"), "見出し");
+    }
+
+    /// **A wrapped cell that gets a long value grows its row** in the patched
+    /// file, written as Excel writes a fitted row (`ht` without
+    /// `customHeight`); a row whose height was set by hand is left alone
+    #[test]
+    fn a_wrapped_row_gets_its_height_and_a_hand_set_one_stays() {
+        let mut b = Book::new();
+        let basis = b.col_basis;
+        let mut s = Sheet::new("A");
+        s.set_col_xlsx(0, 10.0, &basis);
+        let mut wrap = Cell::input("{x}");
+        wrap.fmt.wrap = true;
+        s.set(Pos::new(0, 0), wrap.clone());
+        s.set(Pos::new(1, 0), wrap);
+        s.row_height.insert(1, 20.0);
+        b.sheets = vec![s];
+        let mut out = Cursor::new(Vec::new());
+        super::super::write(&b, &mut out).unwrap();
+        let src = out.into_inner();
+        let mut data = Book::new();
+        data.sheets.clear();
+        let mut d = Sheet::new("基本");
+        d.set(Pos::new(0, 0), Cell::input("x"));
+        d.set(Pos::new(0, 1), Cell::input("とても長い品名がここに入ります"));
+        data.sheets.push(d);
+        let (out, _) = fill_template(&src, &data, None).unwrap();
+        let sheet = String::from_utf8(parts(&out).into_iter().find(|(n, _)| n.contains("worksheets/sheet1")).unwrap().1).unwrap();
+        let row = |n: u32| {
+            let i = sheet.find(&format!("<row r=\"{n}\"")).unwrap();
+            sheet[i..i + sheet[i..].find('>').unwrap()].to_string()
+        };
+        assert!(row(1).contains(" ht=\"") && !row(1).contains("customHeight"), "{}", row(1));
+        assert!(row(2).contains("ht=\"20\"") && row(2).contains("customHeight"), "{}", row(2));
+        let (back, _) = super::super::read(Cursor::new(&out)).unwrap();
+        assert!(back.sheets[0].row_height[&0] > 30.0);
+        assert_eq!(back.sheets[0].row_height[&1], 20.0);
     }
 
     /// **A picture goes into the shape the template names after the data
