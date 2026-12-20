@@ -5,7 +5,7 @@
 These changes are in the source and come out in the next version.
 
 * In the Home tab of the spreadsheet, the number format box turns its arrow up while its list is open, as the font name box does.
-* In the View tab of the spreadsheet, Split, Bigger UI text, Smaller UI text and Terminal, which Euro-Office's View tab does not have, no longer take the room of its captions. They go to the More panel first, so the captions of the other buttons stay as long as in Euro-Office when the window is narrowed.
+* In the View tab of the spreadsheet, Split, which Euro-Office's View tab does not have, no longer takes the room of the captions. It now goes to the More panel first, with the other buttons Euro-Office lacks, so that Page Break Preview keeps its caption down to the width at which it does in Euro-Office.
 * A number format whose `%`, `,` or `.` is escaped with a backslash or quoted (`0\%`, `0"%"`) now shows the character as it is. `0\%` showed 300 as `30000%`, because the percent sign multiplied the number by 100 (ECMA-376 18.8.31). An escaped or quoted `E+` no longer makes the number scientific, and a quoted `0` or `#` no longer counts as a digit place.
 * A cell whose number format is the code `General`, as LibreOffice writes it for its default style, shows its number. It showed the number in a form such as `General80`, which did not fit the column and appeared as `#######`.
 * A format made from another one (a web or print variant, or a copy) keeps the font size it states on a screen in English and the other languages that have their own size in the standard format. The size of that language in the standard format won over it, so a copy of a 20 pt format came out at 11 pt. A Japanese screen was not affected.
