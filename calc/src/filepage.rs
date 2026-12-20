@@ -151,9 +151,7 @@ impl Calc {
             let general = |k: &'static str, v: SharedString| {
                 div().flex().flex_row().h(px(us * 16.0)).line_height(px(us * 16.0)).child(div().w(px(us * 164.0)).flex_none().child(k)).child(v)
             };
-            if let Some(place) = self.place.as_ref() {
-                pane = pane.child(general(ui::t!("fm_location"), SharedString::from(place.clone())));
-            } else if let Some(dir) = self.path.as_ref().and_then(|p| p.parent()) {
+            if let Some(dir) = self.path.as_ref().and_then(|p| p.parent()) {
                 pane = pane.child(general(ui::t!("fm_location"), SharedString::from(dir.display().to_string())));
             }
             // The format the look comes from (a text workbook only: an xlsx keeps its own)

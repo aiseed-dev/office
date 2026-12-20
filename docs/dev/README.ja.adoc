@@ -236,16 +236,18 @@ DISPLAY=:7 VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json \
   python3 tools/writer_sweep.py
 ----
 
-== サーバーのフォルダー(SFTP)
+== サーバーとのファイルのやり取り(SFTP)
 
-利用者向けの説明は `docs/ja/commands/ファイル/サーバーのフォルダーを開く.adoc` にあります。ここは作る側の注意です。
+利用者向けの説明は `docs/ja/commands/ファイル/サーバーからダウンロード.adoc`、`サーバーにアップロード.adoc`、`docs/ja/commands/右パネル/プロジェクトパネル.adoc` にあります。ここは作る側の注意です。
 
-* つなぐ処理は `face::sftp` にあります(gpui を持たず、`sftp` コマンドを起動するだけです)。アドレスの読み取り、`ls -l` の読み取り、一覧・取り込み・書き戻し・編集中の印・時間切れの扱いがあります。
-* アプリ側は `officework/src/main.rs` の `Office`(`ask_server`・`list_server`・`open_remote`・`sync_remote`)と、入力欄の `ui::serverdlg` です。保存の検出は、描くたびに作業用の写しの大きさと更新時刻を見て、前の書き戻しと違えば書き戻します(各編集画面の保存の処理は触りません)。
-* 作業用の写しは `<キャッシュ>/sftp/<user@host_port>/<サーバーのパス>` です(`face::sftp::local_path`)。サーバーごとの `.addr` に住所を書くので、最近開いたファイルから、サーバーを逆に引けます。キャッシュの場所は `OFFICEWORK_CACHE_DIR` でも決められます(試験用)。
-* 試験用の環境変数 `OFFICEWORK_SSH_CONFIG=<ファイル>` を設定すると、`sftp` に `-F <ファイル>` を渡します。ssh は `~/.ssh` を、`$HOME` ではなく passwd のホームから読むので、`$HOME` を変えても `~/.ssh` を避けられません。この変数で、試験用のサーバー用の設定(`IdentityFile`・`UserKnownHostsFile`・`IdentitiesOnly yes`)を渡します。
+* つなぐ処理は `face::sftp` にあります(gpui を持たず、`sftp` コマンドを起動するだけです)。アドレスの読み取り、`ls -l` の読み取り、一覧、1 つのファイルのダウンロードとアップロード、フォルダーを含む計画(`plan_download`・`download_plan`・`plan_upload`・`upload_plan`)、時間切れの扱いがあります。ファイルのページの操作と、プロジェクトパネルの操作は、同じ関数を呼びます。
+* 入力欄は `ui::serverdlg` の 1 つです。段階は、アドレス・一覧・保存先・上書きの確かめで、使い方は `Mode`(ダウンロード・取得・アップロード)で変わります。writer と calc は、頼みを `server_ask`(`ui::serverdlg::Ask`)に置くだけです。受け取って `sftp` を動かすのは `officework/src/main.rs` の `Office`(`server_asked`・`list_server`・`download_one`・`plan_get`・`run_get`・`run_upload`)で、画面とは別のスレッドで動かします。プロジェクトパネルのボタンと右クリックは、`ui::filelist::server_button` と `on_right` で、埋め込みのときだけ出します。右クリックのメニューは `Office` が描きます。
+* ファイルのページの項目は `ui::filemenu` の `f-download` と `f-upload` です。アップロードは、先に `save_now` を呼び、保存できなかったとき(`unsaved`)は送りません。
+* ダウンロードしたファイルとフォルダーの出どころ(サーバーのアドレス、大きさ、日付、中身のハッシュ)は、`<設定のフォルダー>/sftp-origins.tsv` に 1 行ずつ書きます(`face::sftp::origin_of`・`set_origin`)。500 件を超えると古い順に捨てます。利用者のフォルダーには何も置きません。ハッシュは FNV-1a の 64 ビットで、変更を見つけるためのもので、改ざんを防ぐものではありません。
+* アップロードの比べは、サーバーの `ls -l`(大きさと日付、分まで)と、8 MiB までのファイルは中身の読み直しです。取ってきた物ではないファイルは、サーバーに同じ名前があれば送りません(`SftpErr::Exists`)。
+* 試験用の環境変数は 2 つです。`OFFICEWORK_SSH_CONFIG=<ファイル>` は `sftp` に `-F <ファイル>` を渡します。ssh は `~/.ssh` を、`$HOME` ではなく passwd のホームから読むので、`$HOME` を変えても `~/.ssh` を避けられません。この変数で、試験用のサーバー用の設定(`IdentityFile`・`UserKnownHostsFile`・`IdentitiesOnly yes`)を渡します。`OFFICEWORK_SFTP_ORIGINS=<ファイル>` は、出どころの記録を別のファイルに書かせます。
 * 結合試験 `cargo test -p face --test sftp_server -- --ignored` は、自分のユーザーで一時的な `sshd` を `127.0.0.1` の空きポートで起動します(root は要りません。ホストの鍵とクライアントの鍵は一時的に作ります)。`sshd`・`sftp-server`・`ssh-keygen` が無い PC では、何もせずに終わります。
-* 実機の確かめ(Linux)は、上の `sshd` を手で起動し、`OFFICEWORK_SSH_CONFIG` と `OFFICEWORK_CACHE_DIR` を付けて `aiseed-office` を起動します。`tools/x_drive.py` の `type` は `/` と `@` も打てます。
+* 実機の確かめ(Linux)は、上の `sshd` を手で起動し、`OFFICEWORK_SSH_CONFIG` を付けて `aiseed-office` を起動します。`tools/x_drive.py` の `type` は `/` と `@` も打てます。
 
 == 読みの辞書(officework-yomi.bin)
 

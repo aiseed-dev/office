@@ -99,7 +99,7 @@ UsePAM no\nStrictModes no\nPasswordAuthentication no\nKbdInteractiveAuthenticati
 
 #[test]
 #[ignore = "starts a scratch sshd"]
-fn the_folder_is_listed_fetched_saved_and_locked() {
+fn files_and_folders_go_down_and_up_and_a_change_behind_is_refused() {
     let root = std::env::temp_dir().join(format!("sftp-it-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
@@ -109,12 +109,14 @@ fn the_folder_is_listed_fetched_saved_and_locked() {
         return;
     };
     let docs = root.join("srv/docs");
-    std::fs::create_dir_all(docs.join("書式")).unwrap();
+    std::fs::create_dir_all(docs.join("書式/deep")).unwrap();
     std::fs::write(docs.join("書式/a.txt"), "format").unwrap();
+    std::fs::write(docs.join("書式/deep/b.txt"), "deep").unwrap();
+    std::fs::write(docs.join("書式/.hidden"), "x").unwrap();
     std::fs::write(docs.join("報告 1.adoc"), "= 報告\n\n一行目\n").unwrap();
     std::fs::write(docs.join("note.md"), "# n\n").unwrap();
     std::env::set_var(sftp::CONFIG_ENV, root.join("client_config"));
-    std::env::set_var("OFFICEWORK_CACHE_DIR", root.join("cache"));
+    std::env::set_var(sftp::ORIGINS_ENV, root.join("origins.tsv"));
     let me = std::env::var("USER").unwrap_or_else(|_| "dev".into());
     let dir = Addr::parse(&format!("sftp://{me}@127.0.0.1:{}{}", server.port, docs.display())).unwrap();
 
@@ -129,34 +131,81 @@ fn the_folder_is_listed_fetched_saved_and_locked() {
     let e = sftp::list(&dir.join("nothing")).unwrap_err();
     assert!(matches!(e, SftpErr::Failed(_)), "{e:?}");
 
-    // fetch: the document and the 書式 folder
+    // download one file (File > Download from Server)
+    let work = root.join("work");
+    std::fs::create_dir_all(&work).unwrap();
     let file = dir.join("報告 1.adoc");
-    let (local, got) = sftp::fetch(&file).unwrap();
+    let local = work.join("報告 1.adoc");
+    let got = sftp::download(&file, &local).unwrap();
     assert_eq!(std::fs::read_to_string(&local).unwrap(), "= 報告\n\n一行目\n");
-    assert!(local.parent().unwrap().join("書式/a.txt").is_file());
-    assert_eq!(got.lock, None);
-    assert_eq!(face::sftp::addr_of_local(&local).unwrap(), file);
+    assert_eq!(sftp::came_from(&local).unwrap(), file);
+    assert!(std::fs::read_dir(&work).unwrap().all(|e| !e.unwrap().file_name().to_string_lossy().ends_with(".downloading")));
+    // nothing of this is written into the user's folder
+    assert_eq!(std::fs::read_dir(&work).unwrap().count(), 1);
 
-    // lock: put, seen by the next fetch, removed
-    sftp::lock_put(&file, "ann@pc,;").unwrap();
-    assert_eq!(std::fs::read_to_string(docs.join(".~lock.報告 1.adoc#")).unwrap(), "ann@pc,;");
-    let (_, again) = sftp::fetch(&file).unwrap();
-    assert_eq!(again.lock.as_deref(), Some("ann@pc,;"));
-    sftp::lock_remove(&file).unwrap();
-    assert!(!docs.join(".~lock.報告 1.adoc#").exists());
-
-    // save: upload under a temporary name and rename over the original
+    // an edit and an upload: the server file changes by the edited lines only
     std::fs::write(&local, "= 報告\n\n一行目\n\n二行目\n").unwrap();
-    let now = sftp::upload(&file, &local, &got.seen).unwrap();
+    let plan = sftp::plan_upload(&local, &file).unwrap();
+    let t = sftp::upload_plan(&plan);
+    assert_eq!((t.done, t.failed.len()), (1, 0), "{t:?}");
     assert_eq!(std::fs::read_to_string(docs.join("報告 1.adoc")).unwrap(), "= 報告\n\n一行目\n\n二行目\n");
     assert!(std::fs::read_dir(&docs).unwrap().all(|e| !e.unwrap().file_name().to_string_lossy().ends_with(".uploading")));
+    let now = sftp::origin_of(&local).unwrap();
+    assert_ne!(now, got);
 
-    // conflict: somebody else changes the file (same size, same minute) after it was opened
+    // conflict: somebody else changes the file (same size, same minute) after the download
     std::fs::write(docs.join("報告 1.adoc"), "= 報告\n\n別の人\n\n二行目\n").unwrap();
     std::fs::write(&local, "= 報告\n\n一行目\n\n三行目\n").unwrap();
-    let e = sftp::upload(&file, &local, &now).unwrap_err();
+    let e = sftp::upload(&file, &local, Some(&now)).unwrap_err();
     assert_eq!(e, SftpErr::Changed);
     assert!(std::fs::read_to_string(docs.join("報告 1.adoc")).unwrap().contains("別の人"));
+    // ... and by the plan too, with the file named in the failures
+    let t = sftp::upload_plan(&sftp::plan_upload(&local, &file).unwrap());
+    assert_eq!((t.done, t.failed.len()), (0, 1));
+    assert_eq!(t.failed[0].1, SftpErr::Changed);
+
+    // a new local file goes to an asked folder; a name that is there is not replaced
+    let fresh = work.join("neu.adoc");
+    std::fs::write(&fresh, "= neu\n").unwrap();
+    let to = dir.join("neu.adoc");
+    assert_eq!(sftp::came_from(&fresh), None);
+    let t = sftp::upload_plan(&sftp::plan_upload(&fresh, &to).unwrap());
+    assert_eq!(t.done, 1);
+    assert_eq!(std::fs::read_to_string(docs.join("neu.adoc")).unwrap(), "= neu\n");
+    std::fs::write(&fresh, "= other\n").unwrap();
+    std::fs::remove_file(root.join("origins.tsv")).unwrap();
+    let e = sftp::upload(&to, &fresh, None).unwrap_err();
+    assert_eq!(e, SftpErr::Exists);
+    assert_eq!(std::fs::read_to_string(docs.join("neu.adoc")).unwrap(), "= neu\n");
+
+    // Get: a folder is downloaded with everything below it (no dot names), a file with it
+    let panel = root.join("panel");
+    std::fs::create_dir_all(&panel).unwrap();
+    let plan = sftp::plan_download(&[(dir.join("書式"), true), (dir.join("note.md"), false)]).unwrap();
+    let rels: Vec<String> = plan.iter().map(|e| e.rel.to_string_lossy().to_string()).collect();
+    assert_eq!(rels, ["書式", "書式/deep", "書式/deep/b.txt", "書式/a.txt", "note.md"]);
+    assert!(sftp::existing(&plan, &panel).is_empty());
+    let t = sftp::download_plan(&plan, &panel);
+    assert_eq!((t.done, t.failed.len()), (3, 0), "{t:?}");
+    assert_eq!(std::fs::read_to_string(panel.join("書式/deep/b.txt")).unwrap(), "deep");
+    assert!(!panel.join("書式/.hidden").exists());
+    assert_eq!(sftp::existing(&plan, &panel), ["書式/deep/b.txt", "書式/a.txt", "note.md"]);
+    // the folder knows where it came from
+    assert_eq!(sftp::came_from(&panel.join("書式")).unwrap(), dir.join("書式"));
+
+    // upload of the folder: the files that were downloaded are compared, a new file is sent,
+    // a changed one on the server is refused
+    std::fs::write(panel.join("書式/a.txt"), "format 2").unwrap();
+    std::fs::write(panel.join("書式/deep/new.txt"), "new").unwrap();
+    std::fs::write(docs.join("書式/deep/b.txt"), "DEEP").unwrap();
+    let to = sftp::came_from(&panel.join("書式")).unwrap();
+    let t = sftp::upload_plan(&sftp::plan_upload(&panel.join("書式"), &to).unwrap());
+    assert_eq!(t.done, 2, "{t:?}");
+    assert_eq!(t.failed.len(), 1);
+    assert_eq!(t.failed[0].0, "b.txt");
+    assert_eq!(std::fs::read_to_string(docs.join("書式/a.txt")).unwrap(), "format 2");
+    assert_eq!(std::fs::read_to_string(docs.join("書式/deep/new.txt")).unwrap(), "new");
+    assert_eq!(std::fs::read_to_string(docs.join("書式/deep/b.txt")).unwrap(), "DEEP");
 
     // the server goes away: a reason, not a hang
     drop(server);

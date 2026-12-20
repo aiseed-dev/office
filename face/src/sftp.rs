@@ -1,4 +1,4 @@
-//! **Open a folder on a server over SFTP** (the decision "Open a folder on a server over SFTP").
+//! **Download from and upload to a server over SFTP** (File > Download from Server, File > Upload to Server).
 //!
 //! The connection is made by the machine's own OpenSSH `sftp` command, run in batch mode
 //! (`-b -`, `-o BatchMode=yes`). So `~/.ssh/config`, the keys, ssh-agent and known_hosts are
@@ -17,13 +17,17 @@ use std::time::{Duration, Instant};
 /// used without touching the user's `~/.ssh`.
 pub const CONFIG_ENV: &str = "OFFICEWORK_SSH_CONFIG";
 
+/// For tests only: the file that keeps the origins of downloaded files, in place of the one in
+/// the settings folder.
+pub const ORIGINS_ENV: &str = "OFFICEWORK_SFTP_ORIGINS";
+
 /// The seconds `ConnectTimeout` waits for the server.
 const CONNECT_SECS: u64 = 10;
-/// The longest a listing or a lock call may take in all.
+/// The longest a listing or a check may take in all.
 pub const SHORT: Duration = Duration::from_secs(45);
 /// The longest a transfer of documents may take in all.
 pub const LONG: Duration = Duration::from_secs(300);
-/// A file up to this size is read again, when a save checks that the server file is unchanged.
+/// A file up to this size is read again, when an upload checks that the server file is unchanged.
 const COMPARE_BYTES: u64 = 8 * 1024 * 1024;
 
 // ---- Addresses ------------------------------------------------------------
@@ -274,8 +278,10 @@ pub enum SftpErr {
     Timeout,
     /// The server answered with an error (no such folder, no permission, …)
     Failed(String),
-    /// The file on the server changed after it was opened
+    /// The file on the server changed after it was downloaded (or is gone)
     Changed,
+    /// A file of that name is on the server, and this file was not downloaded from there
+    Exists,
 }
 
 fn classify(stderr: &str) -> SftpErr {
@@ -473,79 +479,266 @@ pub fn stat(file: &Addr) -> Result<Option<Seen>, SftpErr> {
     Ok(parse_ls(&r.stdout).into_iter().find(|i| i.name == name || file.path.ends_with(&i.name)).map(|i| Seen { size: i.size, date: i.date }))
 }
 
-/// The name of the lock file on the server, the same as the lock file beside a local file.
-pub fn lock_name(file_name: &str) -> String {
-    format!(".~lock.{file_name}#")
+// ---- Downloaded files and what they were --------------------------------------
+
+/// A 64-bit FNV-1a hash of some bytes (to tell whether a file is the one that was downloaded;
+/// it is no protection against anybody who changes a file on purpose).
+pub fn hash_bytes(b: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for x in b {
+        h ^= *x as u64;
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h
 }
 
-/// What a fetch brought.
+fn hash_file(p: &Path) -> Result<u64, SftpErr> {
+    std::fs::read(p).map(|b| hash_bytes(&b)).map_err(|e| SftpErr::Failed(e.to_string()))
+}
+
+/// Where a file came from and how it looked on the server at that time (kept, per local path,
+/// in a small file of the app, so that the upload can go back there and can tell whether the
+/// file on the server changed in the meantime).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Fetched {
-    /// How the server file looked when it was fetched
+pub struct Origin {
+    /// The file on the server (`sftp://…`)
+    pub url: String,
     pub seen: Seen,
-    /// The text of the lock file that was on the server, when there was one
-    pub lock: Option<String>,
+    /// The hash of the content that was downloaded (or uploaded last)
+    pub hash: u64,
 }
 
-/// Where the working copies of a server are kept: `<cache>/sftp/<server>/`.
-pub fn cache_root() -> PathBuf {
-    let base = if let Some(d) = std::env::var_os("OFFICEWORK_CACHE_DIR").filter(|d| !d.is_empty()) {
-        PathBuf::from(d)
-    } else if cfg!(target_os = "macos") {
-        home().join("Library").join("Caches").join("aiseed-office")
-    } else if cfg!(windows) {
-        std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| home().join("AppData").join("Local")).join("aiseed-office").join("Cache")
+impl Origin {
+    /// The file on the server.
+    pub fn addr(&self) -> Option<Addr> {
+        Addr::parse(&self.url).ok()
+    }
+}
+
+/// How many local files the origin file remembers (the oldest are dropped).
+const KEEP_ORIGINS: usize = 500;
+
+/// The file that keeps the origins: in the app's data folder (never in the user's folder, so
+/// that a folder under git stays clean).
+pub fn origins_path() -> PathBuf {
+    if let Some(f) = std::env::var_os(ORIGINS_ENV).filter(|f| !f.is_empty()) {
+        return PathBuf::from(f);
+    }
+    lang::config_dir().join("sftp-origins.tsv")
+}
+
+fn clean_path(p: &Path) -> Option<String> {
+    let s = p.to_string_lossy().to_string();
+    (!s.contains(['\t', '\n', '\r'])).then_some(s)
+}
+
+fn read_origins(file: &Path) -> Vec<(String, Origin)> {
+    let text = std::fs::read_to_string(file).unwrap_or_default();
+    text.lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split('\t').collect();
+            if f.len() != 5 {
+                return None;
+            }
+            Some((
+                f[0].to_string(),
+                Origin { url: f[1].to_string(), seen: Seen { size: f[2].parse().ok()?, date: f[3].to_string() }, hash: u64::from_str_radix(f[4], 16).ok()? },
+            ))
+        })
+        .collect()
+}
+
+/// What is known of a local file that was downloaded.
+pub fn origin_of(local: &Path) -> Option<Origin> {
+    origin_in(&origins_path(), local)
+}
+
+/// Remembers where a local file came from.
+pub fn set_origin(local: &Path, o: &Origin) {
+    set_origin_in(&origins_path(), local, o)
+}
+
+/// [`origin_of`] with the origin file given.
+pub fn origin_in(file: &Path, local: &Path) -> Option<Origin> {
+    let key = clean_path(local)?;
+    read_origins(file).into_iter().rev().find(|(k, _)| *k == key).map(|(_, o)| o)
+}
+
+/// [`set_origin`] with the origin file given.
+pub fn set_origin_in(file: &Path, local: &Path, o: &Origin) {
+    let Some(key) = clean_path(local) else { return };
+    if o.url.contains(['\t', '\n', '\r']) || o.seen.date.contains(['\t', '\n', '\r']) {
+        return;
+    }
+    let mut all = read_origins(file);
+    all.retain(|(k, _)| *k != key);
+    all.push((key, o.clone()));
+    let skip = all.len().saturating_sub(KEEP_ORIGINS);
+    let mut text = String::new();
+    for (k, o) in all.into_iter().skip(skip) {
+        text.push_str(&format!("{k}\t{}\t{}\t{}\t{:x}\n", o.url, o.seen.size, o.seen.date, o.hash));
+    }
+    if let Some(d) = file.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    let _ = std::fs::write(file, text);
+}
+
+// ---- Folders and many files (the project panel) --------------------------------
+
+/// One thing to download: a file or a folder of the server, and where it goes below the folder
+/// that the project panel shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    pub remote: Addr,
+    /// The path below the local folder
+    pub rel: PathBuf,
+    pub is_dir: bool,
+    /// How the file looked in the listing
+    pub seen: Seen,
+}
+
+/// The most entries one transfer may hold (a larger tree is a mistake, not a project).
+pub const MAX_ENTRIES: usize = 2000;
+
+/// What a transfer did: the number of files that were sent or fetched, and those that were not,
+/// with the reason.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Transfer {
+    pub done: usize,
+    pub failed: Vec<(String, SftpErr)>,
+}
+
+/// The tree of the chosen files and folders of the server: the folders are read one by one
+/// (names that begin with `.` are left out, as the lock files of other programs are).
+pub fn plan_download(sources: &[(Addr, bool)]) -> Result<Vec<Entry>, SftpErr> {
+    let mut out: Vec<Entry> = Vec::new();
+    for (addr, is_dir) in sources {
+        let name = local_name(addr);
+        if *is_dir {
+            walk_remote(addr, PathBuf::from(&name), &mut out)?;
+        } else {
+            let seen = stat(addr)?.ok_or_else(|| SftpErr::Failed(format!("{name}: No such file")))?;
+            out.push(Entry { remote: addr.clone(), rel: PathBuf::from(&name), is_dir: false, seen });
+        }
+        if out.len() > MAX_ENTRIES {
+            return Err(SftpErr::Failed(format!("more than {MAX_ENTRIES} files")));
+        }
+    }
+    Ok(out)
+}
+
+fn walk_remote(dir: &Addr, rel: PathBuf, out: &mut Vec<Entry>) -> Result<(), SftpErr> {
+    out.push(Entry { remote: dir.clone(), rel: rel.clone(), is_dir: true, seen: Seen { size: 0, date: String::new() } });
+    let (real, items) = list(dir)?;
+    for i in items.into_iter().filter(|i| !i.name.starts_with('.')) {
+        let at = real.join(&i.name);
+        let r = rel.join(local_name(&at));
+        if i.is_dir {
+            walk_remote(&at, r, out)?;
+        } else {
+            out.push(Entry { remote: at, rel: r, is_dir: false, seen: Seen { size: i.size, date: i.date } });
+        }
+        if out.len() > MAX_ENTRIES {
+            return Err(SftpErr::Failed(format!("more than {MAX_ENTRIES} files")));
+        }
+    }
+    Ok(())
+}
+
+/// The files of the plan that already exist below `into` (their paths below it, in order).
+pub fn existing(plan: &[Entry], into: &Path) -> Vec<String> {
+    plan.iter().filter(|e| !e.is_dir && into.join(&e.rel).exists()).map(|e| e.rel.to_string_lossy().to_string()).collect()
+}
+
+/// Downloads the plan into `into`. A file that fails does not stop the others. The origin of
+/// each file is kept, and that of each folder too (so that the folder can be sent back).
+pub fn download_plan(plan: &[Entry], into: &Path) -> Transfer {
+    let mut t = Transfer::default();
+    for e in plan {
+        let at = into.join(&e.rel);
+        if e.is_dir {
+            match std::fs::create_dir_all(&at) {
+                Ok(()) => set_origin(&at, &Origin { url: e.remote.url(), seen: e.seen.clone(), hash: 0 }),
+                Err(err) => t.failed.push((e.rel.to_string_lossy().to_string(), SftpErr::Failed(err.to_string()))),
+            }
+            continue;
+        }
+        match download(&e.remote, &at) {
+            Ok(_) => t.done += 1,
+            Err(err) => t.failed.push((e.rel.to_string_lossy().to_string(), err)),
+        }
+    }
+    t
+}
+
+/// One thing to send.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpEntry {
+    pub local: PathBuf,
+    pub remote: Addr,
+    pub is_dir: bool,
+}
+
+/// What is sent for a local file or folder: the file itself, or the files below the folder
+/// (names that begin with `.` are left out, so `.git` and the temporary files stay at home).
+/// `to` is the place of the item itself on the server.
+pub fn plan_upload(local: &Path, to: &Addr) -> Result<Vec<UpEntry>, SftpErr> {
+    let mut out = Vec::new();
+    if local.is_dir() {
+        walk_local(local, to, &mut out)?;
     } else {
-        std::env::var_os("XDG_CACHE_HOME")
-            .filter(|d| !d.is_empty())
-            .map(PathBuf::from)
-            .unwrap_or_else(|| home().join(".cache"))
-            .join("aiseed-office")
-    };
-    base.join("sftp")
-}
-
-fn home() -> PathBuf {
-    std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."))
-}
-
-fn safe_part(s: &str) -> String {
-    s.chars().map(|c| if c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | '@') { c } else { '_' }).collect()
-}
-
-/// The folder of the working copies of one server. A file `.addr` in it names the server, so
-/// that a working copy found in the recent files can be tied to its server again.
-pub fn server_dir(addr: &Addr) -> PathBuf {
-    cache_root().join(safe_part(&addr.server_id()))
-}
-
-/// The working copy of a file on the server. The folders of the server's path are kept, so a
-/// `書式` folder beside the document is found beside the copy too. A path relative to the
-/// home folder lives under `~`.
-pub fn local_path(addr: &Addr) -> PathBuf {
-    let mut p = server_dir(addr);
-    if !addr.path.starts_with('/') {
-        p.push("~");
+        out.push(UpEntry { local: local.to_path_buf(), remote: to.clone(), is_dir: false });
     }
-    for part in addr.path.split('/').filter(|s| !s.is_empty() && *s != "." && *s != "..") {
-        p.push(part);
+    Ok(out)
+}
+
+fn walk_local(dir: &Path, to: &Addr, out: &mut Vec<UpEntry>) -> Result<(), SftpErr> {
+    out.push(UpEntry { local: dir.to_path_buf(), remote: to.clone(), is_dir: true });
+    let mut names: Vec<(String, PathBuf)> = std::fs::read_dir(dir)
+        .map_err(|e| SftpErr::Failed(e.to_string()))?
+        .filter_map(|e| e.ok())
+        .map(|e| (e.file_name().to_string_lossy().to_string(), e.path()))
+        .filter(|(n, _)| !n.starts_with('.'))
+        .collect();
+    names.sort();
+    for (n, p) in names {
+        let at = to.join(&n);
+        if p.is_dir() {
+            walk_local(&p, &at, out)?;
+        } else if p.is_file() {
+            out.push(UpEntry { local: p, remote: at, is_dir: false });
+        }
+        if out.len() > MAX_ENTRIES {
+            return Err(SftpErr::Failed(format!("more than {MAX_ENTRIES} files")));
+        }
     }
-    p
+    Ok(())
 }
 
-/// Writes `.addr` into the server's cache folder (the user, host and port, not a secret).
-pub fn remember_server(addr: &Addr) {
-    let d = server_dir(addr);
-    let _ = std::fs::create_dir_all(&d);
-    let _ = std::fs::write(d.join(".addr"), format!("{}\n", addr.with_path("").url()));
+/// Where a local file or folder goes back to: the place it was downloaded from.
+pub fn came_from(local: &Path) -> Option<Addr> {
+    origin_of(local).and_then(|o| o.addr())
 }
 
-/// Whether `p` is a working copy of a file on a server (so it is no folder of the user's own).
-pub fn is_cached(p: &Path) -> bool {
-    p.starts_with(cache_root())
+/// Sends the plan. The folders are made on the server first (one that is there is no error).
+/// A file that was downloaded from the place it goes to is compared with its origin; any other
+/// file never replaces a file of the server. A file that is refused or fails does not stop the
+/// others.
+pub fn upload_plan(plan: &[UpEntry]) -> Transfer {
+    let mut t = Transfer::default();
+    for e in plan {
+        if e.is_dir {
+            let _ = run(&e.remote, &format!("-mkdir {}\n", quote(&e.remote.path, false)), SHORT);
+            continue;
+        }
+        let origin = origin_of(&e.local).filter(|o| o.url == e.remote.url());
+        match upload(&e.remote, &e.local, origin.as_ref()) {
+            Ok(_) => t.done += 1,
+            Err(err) => t.failed.push((e.local.file_name().unwrap_or_default().to_string_lossy().to_string(), err)),
+        }
+    }
+    t
 }
 
 /// What to type after `ssh` in a terminal to reach the server once (`-p 2222 user@host`).
@@ -556,100 +749,82 @@ pub fn ssh_args(addr: &Addr) -> String {
     }
 }
 
-/// The server and the path of a working copy, when `p` is one.
-pub fn addr_of_local(p: &Path) -> Option<Addr> {
-    let rel = p.strip_prefix(cache_root()).ok()?;
-    let mut parts = rel.components();
-    let server = parts.next()?.as_os_str().to_owned();
-    let text = std::fs::read_to_string(cache_root().join(&server).join(".addr")).ok()?;
-    let base = Addr::parse(text.trim()).ok()?;
-    let mut rest: Vec<String> = parts.map(|c| c.as_os_str().to_string_lossy().to_string()).collect();
-    let relative = rest.first().is_some_and(|s| s == "~");
-    if relative {
-        rest.remove(0);
-    }
-    let path = if relative { rest.join("/") } else { format!("/{}", rest.join("/")) };
-    Some(base.with_path(&path))
+/// The names that a download of one file may not be given on this computer: the name of the
+/// file on the server is used as it is, but never as a path.
+pub fn local_name(file: &Addr) -> String {
+    let n = file.name();
+    n.chars().map(|c| if matches!(c, '/' | '\\' | '\0') { '_' } else { c }).collect()
 }
 
-/// Fetches a document into its working copy, and the folders `書式` and `テンプレート` beside
-/// it. The lock file of the server is read too. The working copy is written under a
-/// temporary name and then renamed, so a cut call leaves the old copy as it was.
-pub fn fetch(file: &Addr) -> Result<(PathBuf, Fetched), SftpErr> {
-    let local = local_path(file);
-    let dir = local.parent().map(|d| d.to_path_buf()).ok_or_else(|| SftpErr::Failed("path".into()))?;
+/// Downloads one file to `dest` (a name that is already free or that the caller has asked
+/// about). The file is written under a temporary name and then renamed, so a cut call leaves
+/// the old `dest` as it was. The origin of the file is remembered.
+pub fn download(file: &Addr, dest: &Path) -> Result<Origin, SftpErr> {
+    let dir = dest.parent().map(|d| d.to_path_buf()).ok_or_else(|| SftpErr::Failed("path".into()))?;
     std::fs::create_dir_all(&dir).map_err(|e| SftpErr::Failed(e.to_string()))?;
-    remember_server(file);
-    let name = file.name();
-    let remote_dir = file.parent().map(|d| d.path).unwrap_or_default();
-    let tmp = dir.join(format!(".{name}.fetching"));
-    let lock_tmp = dir.join(format!(".{name}.lock-seen"));
+    let tmp = dir.join(format!(".{}.{}.downloading", local_name(file), std::process::id()));
     let _ = std::fs::remove_file(&tmp);
-    let _ = std::fs::remove_file(&lock_tmp);
-    let at = |n: &str| if remote_dir.is_empty() { n.to_string() } else if remote_dir.ends_with('/') { format!("{remote_dir}{n}") } else { format!("{remote_dir}/{n}") };
-    let mut batch = format!("get -p {} {}\n", quote(&file.path, true), quote(&local_str(&tmp), true));
-    batch.push_str(&format!("-ls -l {}\n", quote(&file.path, true)));
-    for sub in ["書式", "テンプレート"] {
-        let into = dir.join(sub);
-        let _ = std::fs::remove_dir_all(&into);
-        // The folder is fetched into its parent; a server without the folder is no error
-        batch.push_str(&format!("-get -pR {} {}\n", quote(&at(sub), true), quote(&local_str(&dir), true)));
-    }
-    batch.push_str(&format!("-get {} {}\n", quote(&at(&lock_name(&name)), true), quote(&local_str(&lock_tmp), true)));
+    let batch = format!("get {} {}\n-ls -l {}\n", quote(&file.path, true), quote(&local_str(&tmp), true), quote(&file.path, true));
     let r = run(file, &batch, LONG)?;
     if !tmp.is_file() {
-        let _ = std::fs::remove_file(&lock_tmp);
         // The first command failed: its reason is the last line of what the server said
         let why = r.stderr.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_string();
         return Err(SftpErr::Failed(why));
     }
-    std::fs::rename(&tmp, &local).map_err(|e| SftpErr::Failed(e.to_string()))?;
-    let _ = std::fs::copy(&local, base_path(&local));
-    let lock = std::fs::read_to_string(&lock_tmp).ok().map(|s| s.trim().to_string());
-    let _ = std::fs::remove_file(&lock_tmp);
+    let name = file.name();
     let seen = parse_ls(&r.stdout)
         .into_iter()
         .find(|i| i.name == name || file.path.ends_with(&i.name))
-        .map(|i| Seen { size: i.size, date: i.date })
-        .or_else(|| std::fs::metadata(&local).ok().map(|m| Seen { size: m.len(), date: String::new() }))
-        .ok_or_else(|| SftpErr::Failed("stat".into()))?;
-    Ok((local, Fetched { seen, lock }))
+        .map(|i| Seen { size: i.size, date: i.date });
+    let hash = hash_file(&tmp);
+    let size = std::fs::metadata(&tmp).map(|m| m.len()).unwrap_or(0);
+    let (seen, hash) = match (seen, hash) {
+        (Some(s), Ok(h)) => (s, h),
+        (_, Err(e)) => {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(e);
+        }
+        (None, Ok(h)) => (Seen { size, date: String::new() }, h),
+    };
+    std::fs::rename(&tmp, dest).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        SftpErr::Failed(e.to_string())
+    })?;
+    let o = Origin { url: file.url(), seen, hash };
+    set_origin(dest, &o);
+    Ok(o)
 }
 
-/// The copy of a working copy as it was on the server (kept for the check before a save).
-pub fn base_path(local: &Path) -> PathBuf {
-    local.with_file_name(format!(".{}.base", local.file_name().unwrap_or_default().to_string_lossy()))
-}
-
-/// Writes the working copy back to the server. The file is sent under a temporary name and
-/// renamed over the original, so a cut upload never leaves the original half written.
+/// Sends the local file to the server. It is sent under a temporary name and renamed over the
+/// original, so a cut upload never leaves the original half written.
 ///
-/// Before that, the file on the server is compared with how it looked at opening (`seen`,
-/// and the bytes of the copy kept at opening, [`base_path`], when the file is small): when it changed,
-/// nothing is written and [`SftpErr::Changed`] comes back.
-pub fn upload(file: &Addr, local: &Path, seen: &Seen) -> Result<Seen, SftpErr> {
-    let opened = base_path(local);
-    match stat(file)? {
-        Some(now) if now != *seen => return Err(SftpErr::Changed),
-        None => return Err(SftpErr::Changed),
-        _ => {}
+/// With the `origin` of a downloaded file, the file on the server is compared with how it
+/// looked at the download (size, date and, for a file of up to 8 MiB, the content read again):
+/// when it changed or is gone, nothing is written and [`SftpErr::Changed`] comes back. Without
+/// an origin a file of that name on the server is never replaced ([`SftpErr::Exists`]).
+/// The origin of the file is remembered after a good upload.
+pub fn upload(file: &Addr, local: &Path, origin: Option<&Origin>) -> Result<Origin, SftpErr> {
+    let now = stat(file)?;
+    match (origin, &now) {
+        (Some(o), Some(n)) if *n == o.seen => {}
+        (Some(_), _) => return Err(SftpErr::Changed),
+        (None, Some(_)) => return Err(SftpErr::Exists),
+        (None, None) => {}
     }
-    // The date is only to the minute, so a small file is also read again and compared with the
-    // copy that was opened
-    if opened.is_file() && seen.size <= COMPARE_BYTES {
-        let probe = local.with_file_name(format!(".{}.probe", file.name()));
+    // The date is only to the minute, so a small file is also read again and compared with
+    // the content that was downloaded
+    if let Some(o) = origin.filter(|o| o.seen.size <= COMPARE_BYTES) {
+        let probe = std::env::temp_dir().join(format!("aiseed-office-probe-{}-{}", std::process::id(), hash_bytes(file.url().as_bytes())));
         let _ = std::fs::remove_file(&probe);
-        let got = run(file, &format!("-get {} {}\n", quote(&file.path, true), quote(&local_str(&probe), true)), LONG)?;
-        let same = match (std::fs::read(&probe), std::fs::read(&opened)) {
-            (Ok(a), Ok(b)) => a == b,
-            _ => false,
-        };
+        let got = run(file, &format!("-get {} {}\n", quote(&file.path, true), quote(&local_str(&probe), true)), LONG);
+        let same = got.is_ok() && std::fs::read(&probe).map(|b| hash_bytes(&b) == o.hash).unwrap_or(false);
         let _ = std::fs::remove_file(&probe);
+        got?;
         if !same {
-            let _ = got;
             return Err(SftpErr::Changed);
         }
     }
+    let hash = hash_file(local)?;
     let name = file.name();
     let tmp_name = format!(".{name}.{}.uploading", std::process::id());
     let tmp = file.parent().map(|d| d.join(&tmp_name)).unwrap_or_else(|| file.with_path(&tmp_name));
@@ -665,29 +840,10 @@ pub fn upload(file: &Addr, local: &Path, seen: &Seen) -> Result<Seen, SftpErr> {
         let _ = run(file, &format!("-rm {}\n", quote(&tmp.path, true)), SHORT);
         return Err(e);
     }
-    // What the server has now is the copy that was sent
-    if seen.size <= COMPARE_BYTES {
-        let _ = std::fs::copy(local, &opened);
-    }
-    stat(file)?.ok_or_else(|| SftpErr::Failed("stat".into()))
-}
-
-/// Puts the edit lock file on the server (the same text as the local lock file).
-pub fn lock_put(file: &Addr, content: &str) -> Result<(), SftpErr> {
-    let name = file.name();
-    let lock = file.parent().map(|d| d.join(&lock_name(&name))).unwrap_or_else(|| file.with_path(&lock_name(&name)));
-    let tmp = std::env::temp_dir().join(format!("aiseed-office-lock-{}-{}", std::process::id(), safe_part(&name)));
-    std::fs::write(&tmp, content).map_err(|e| SftpErr::Failed(e.to_string()))?;
-    let r = run_ok(file, &format!("put {} {}\n", quote(&local_str(&tmp), true), quote(&lock.path, false)), SHORT);
-    let _ = std::fs::remove_file(&tmp);
-    r.map(|_| ())
-}
-
-/// Removes the edit lock file from the server.
-pub fn lock_remove(file: &Addr) -> Result<(), SftpErr> {
-    let name = file.name();
-    let lock = file.parent().map(|d| d.join(&lock_name(&name))).unwrap_or_else(|| file.with_path(&lock_name(&name)));
-    run(file, &format!("-rm {}\n", quote(&lock.path, true)), SHORT).map(|_| ())
+    let seen = stat(file)?.ok_or_else(|| SftpErr::Failed("stat".into()))?;
+    let o = Origin { url: file.url(), seen, hash };
+    set_origin(local, &o);
+    Ok(o)
 }
 
 #[cfg(test)]
@@ -772,14 +928,74 @@ drwxr-xr-x    2 hana     hana         4096 Dec 20 12:34 ..\n";
     }
 
     #[test]
-    fn a_working_copy_is_tied_back_to_its_server() {
-        let dir = std::env::temp_dir().join(format!("sftp-cache-test-{}", std::process::id()));
+    fn the_origin_of_a_download_is_kept_apart_from_the_folder() {
+        let dir = std::env::temp_dir().join(format!("sftp-origin-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        // The cache folder is given by the environment; this test only checks the shape
-        let a = Addr::parse("sftp://hana@h:2222/srv/docs/報告.adoc").unwrap();
-        let p = local_path(&a);
-        assert!(p.ends_with("hana@h_2222/srv/docs/報告.adoc") || p.to_string_lossy().contains("hana@h_2222"), "{p:?}");
-        let r = Addr::parse("hana@h:docs/x.adoc").unwrap();
-        assert!(local_path(&r).to_string_lossy().contains("/~/docs/x.adoc") || cfg!(windows));
+        let file = dir.join("data/origins.tsv");
+        let a = Path::new("/home/hana/work/報告 1.adoc");
+        let b = Path::new("/home/hana/work/note.md");
+        let o = Origin { url: "sftp://hana@h:2222/srv/docs/報告 1.adoc".replace(' ', "%20"), seen: Seen { size: 812, date: "Dec 20 12:34".into() }, hash: 0xdead_beef };
+        assert_eq!(origin_in(&file, a), None);
+        set_origin_in(&file, a, &o);
+        set_origin_in(&file, b, &Origin { hash: 1, ..o.clone() });
+        assert_eq!(origin_in(&file, a), Some(o.clone()));
+        assert_eq!(origin_in(&file, b).unwrap().hash, 1);
+        // the same file again replaces its line
+        set_origin_in(&file, a, &Origin { hash: 2, ..o.clone() });
+        assert_eq!(origin_in(&file, a).unwrap().hash, 2);
+        assert_eq!(std::fs::read_to_string(&file).unwrap().lines().count(), 2);
+        assert_eq!(o.addr().unwrap().path, "/srv/docs/報告 1.adoc");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_hash_tells_a_changed_file() {
+        assert_eq!(hash_bytes(b"abc"), hash_bytes(b"abc"));
+        assert_ne!(hash_bytes(b"abc"), hash_bytes(b"abd"));
+        assert_ne!(hash_bytes(b""), hash_bytes(b"\0"));
+    }
+
+    #[test]
+    fn a_server_name_is_never_a_path() {
+        let a = Addr::parse("sftp://h/srv/docs/報告 1.adoc").unwrap();
+        assert_eq!(local_name(&a), "報告 1.adoc");
+        let weird = Addr { user: None, host: "h".into(), port: None, path: "/srv/a\\b.adoc".into() };
+        assert!(!local_name(&weird).contains('\\'));
+    }
+
+    #[test]
+    fn an_upload_plan_walks_the_folder_and_leaves_dot_names() {
+        let dir = std::env::temp_dir().join(format!("sftp-plan-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("docs/sub")).unwrap();
+        std::fs::create_dir_all(dir.join("docs/.git")).unwrap();
+        std::fs::write(dir.join("docs/a.adoc"), "a").unwrap();
+        std::fs::write(dir.join("docs/sub/b.md"), "b").unwrap();
+        std::fs::write(dir.join("docs/.a.adoc.1.uploading"), "x").unwrap();
+        std::fs::write(dir.join("docs/.git/config"), "x").unwrap();
+        let to = Addr::parse("sftp://h/srv/docs").unwrap();
+        let plan = plan_upload(&dir.join("docs"), &to).unwrap();
+        let shown: Vec<(String, bool)> = plan.iter().map(|e| (e.remote.path.clone(), e.is_dir)).collect();
+        assert_eq!(
+            shown,
+            [("/srv/docs".to_string(), true), ("/srv/docs/a.adoc".into(), false), ("/srv/docs/sub".into(), true), ("/srv/docs/sub/b.md".into(), false)]
+        );
+        let one = plan_upload(&dir.join("docs/a.adoc"), &to.join("a.adoc")).unwrap();
+        assert_eq!(one.len(), 1);
+        assert!(!one[0].is_dir);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_files_that_would_be_replaced_are_named() {
+        let dir = std::env::temp_dir().join(format!("sftp-exist-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("docs")).unwrap();
+        std::fs::write(dir.join("docs/a.adoc"), "a").unwrap();
+        let seen = Seen { size: 1, date: String::new() };
+        let e = |rel: &str, is_dir: bool| Entry { remote: Addr::parse("sftp://h/x").unwrap(), rel: PathBuf::from(rel), is_dir, seen: seen.clone() };
+        let plan = vec![e("docs", true), e("docs/a.adoc", false), e("docs/new.adoc", false)];
+        assert_eq!(existing(&plan, &dir), ["docs/a.adoc"]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -36,9 +36,7 @@ Home page is always one click away at the left end of the tab bar ("aiseed offic
 "Templates" in the list at the left of the Home page shows the templates as tiles: "Blank document" first, then the templates of the `テンプレート` folder of the folder shown in the panel and of the `テンプレート` folder of the settings folder. A tile opens a new unnamed document made from the template (see link:commands/File/New from template.adoc[New from template]). File > New from template shows the same tiles.
 
 Once a folder is chosen, the files of the folder are listed in the panel at the right of the Home page.
-"Open Server Folder" in the same list (and in File) opens a folder on a server over SFTP. Type `sftp://user@host:port/path` or `user@host:path`. The files panel then lists the server's folder, and a document you press is fetched, opened in a tab, and written back to the server when you save it. It uses the `ssh` settings of this computer and asks for no password. See link:commands/File/Open Server Folder.adoc[Open Server Folder].
-
-"Search a folder" in the list at the left, right below "Open Server Folder", opens the large search dialog of File > Search a folder.
+"Search a folder" in the list at the left, right below "Open folder", opens the large search dialog of File > Search a folder.
 It searches the folder of the panel; when none is chosen it uses the folder opened last, or asks for one.
 Pressing a file name in the results opens the file in a new tab. The Find button of the strip at the left is not used on the Home page.
 
@@ -598,9 +596,15 @@ Everything works *through files* (i.e. in a shared folder):
 * *Track changes* (Collaboration tab): press to start recording; press again to record the difference from the starting point (edited, added, deleted). Each entry has who, when, which sheet and cell, and the value before and after. *Formulas are kept as formulas.* Once entries exist, pressing the button opens the list, newest first; picking an entry jumps to that cell. The first item, "Start recording", starts a new recording. *It does not undo anything* (use Ctrl+Z or Version history below). The entries are stored in a private part of the xlsx, so they survive reopening, but *Excel does not read them*
 * *Version history*: every overwrite-save keeps a copy under `.jo-history/name/timestamp.xlsx` (9 generations). Picking one opens it as an *untitled copy* — to restore, save it under the original name yourself (nothing is written back silently)
 
+== Files on a server
+
+File > *Download from Server* takes one file from a folder on a server (over SFTP), saves it on this computer and opens it. File > *Upload to Server* saves the open document and sends it back to the place it came from, or to a folder whose address you give. In the project panel (the folder icon of the right panel), *Get from Server* takes several files and folders at once into the folder of the panel, and the right-click item *Upload to Server* sends a file or a folder.
+
+Saving writes only the file on this computer; the server gets a file only when you press an Upload item. If the file on the server changed after you downloaded it, the upload does not overwrite it and says so. The `ssh` settings of this computer are used (keys, ssh-agent, `known_hosts`); no password is asked for or kept. See link:commands/File/Download from Server.adoc[Download from Server], link:commands/File/Upload to Server.adoc[Upload to Server] and link:commands/Right panel/Project panel.adoc[Project panel].
+
 == Searching a folder
 
-File > *Search a folder* (also in the list at the left of the Home page, right below "Open Server Folder") opens a large dialog that searches many files at once, like a web search.
+File > *Search a folder* (also in the list at the left of the Home page, right below "Open folder") opens a large dialog that searches many files at once, like a web search.
 
 * *It reads inside .xlsx and .ods too* (the cell text), and .docx and .odt — you can see which file holds what without opening any of them
 * Plain text (.txt / .md / .csv / .py …) as well

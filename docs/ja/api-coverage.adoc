@@ -82,8 +82,9 @@ def 大文字にする(段落):
 |Info |link:commands/ファイル/詳細情報.adoc[詳細情報] |✅ |d.core_properties |d.core_properties |wb.properties
 |Quit |link:commands/ファイル/終了.adoc[終了] | |— |— |—
 |Open Folder |link:commands/ファイル/フォルダーを開く.adoc[フォルダーを開く] | |— |— |—
-|Open Server Folder |link:commands/ファイル/サーバーのフォルダーを開く.adoc[サーバーのフォルダーを開く] | |— |— |—
 |Search a folder |link:commands/ファイル/フォルダーから探す.adoc[フォルダーから探す] | |— |— |—
+|Download from Server |link:commands/ファイル/サーバーからダウンロード.adoc[サーバーからダウンロード] | |— |— |—
+|Upload to Server |link:commands/ファイル/サーバーにアップロード.adoc[サーバーにアップロード] | |— |— |—
 |Open URL |link:commands/ファイル/URLを開く.adoc[URLを開く] | |— |— |—
 |Recover |link:commands/ファイル/復旧.adoc[復旧]・link:commands/保護/復旧.adoc[保護] | |— |— |—
 |Merge data (CSV) |link:commands/ファイル/データを差し込む.adoc[データを差し込む(CSV)] |✅ |mcp.doc_merge_fields() / mcp.doc_fill(1行分) |— |—

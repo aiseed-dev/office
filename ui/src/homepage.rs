@@ -40,8 +40,6 @@ pub enum Act {
     OpenLocal,
     /// The folder dialog
     OpenFolder,
-    /// The prompt for the address of a folder on a server (SFTP)
-    OpenServer,
     /// The `i`-th recent file
     Recent(usize),
     /// The `i`-th entry of the folder list (a file opens, a folder is entered)
@@ -68,10 +66,6 @@ pub struct Data<'a> {
     pub files_open: bool,
     /// The templates to show when the Templates view is chosen (`None`: the Home view)
     pub templates: Option<&'a [PathBuf]>,
-    /// The address of the server when the folder shown is on a server (`user@host`)
-    pub server: Option<&'a str>,
-    /// A line about what is going on with the server (connecting, saving, or why it failed)
-    pub note: Option<&'a str>,
 }
 
 /// Width of the left list and of one tile (px at 100%; the sizes of Euro-Office's start page).
@@ -317,12 +311,6 @@ pub fn page<V: 'static>(
             &on,
         ))
         .child(pressed(
-            side_item(c, s, "home-side-server", false, svg_icon("data-external-links", s * 18.0, c.text), crate::t!("open_server_folder").into()),
-            Act::OpenServer,
-            cx,
-            &on,
-        ))
-        .child(pressed(
             side_item(c, s, "home-side-search", false, svg_icon("rail-search", s * 18.0, c.text), crate::t!("search_folder").into()),
             Act::SearchFolder,
             cx,
@@ -353,9 +341,6 @@ pub fn page<V: 'static>(
         .flex()
         .flex_col();
 
-    if let Some(note) = data.note {
-        main = main.child(div().id("home-note").mb(px(s * 12.0)).text_size(px(s * 12.5)).text_color(c.text).child(SharedString::from(note.to_string())));
-    }
     if let Some(list) = data.templates {
         // The Templates view: a blank document first, then the templates, as tiles
         let on2 = on.clone();
@@ -379,8 +364,7 @@ pub fn page<V: 'static>(
         }
         for (i, p) in data.recent.iter().enumerate() {
             let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-            // A working copy of a server file shows the address of the file on the server
-            let place = crate::sftp::addr_of_local(p).and_then(|a| a.parent()).map(|a| a.url()).or_else(|| p.parent().map(|d| d.display().to_string()));
+            let place = p.parent().map(|d| d.display().to_string());
             let row = file_row(c, s, SharedString::from(format!("home-recent-{i}")), icon_of(p), name, place);
             main = main.child(pressed(row, Act::Recent(i), cx, &on));
         }
@@ -452,9 +436,6 @@ pub fn page<V: 'static>(
             .gap(px(s * 2.0))
             .child(div().text_size(px(s * 12.5)).font_weight(gpui::FontWeight::BOLD).text_color(c.text).child(crate::t!("files_what_folder")))
             .child(crate::filelist::header(&look, data.folder));
-        if let Some(server) = data.server {
-            d = d.child(div().text_size(px(s * 10.5)).text_color(c.text3).child(SharedString::from(server.to_string())));
-        }
         if let Some(dir) = data.folder {
             if let Some(top) = crate::filelist::up_row(&look, dir) {
                 d = d.child(pressed(top, Act::FolderUp, cx, &on));

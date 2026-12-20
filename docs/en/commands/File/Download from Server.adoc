@@ -1,0 +1,132 @@
+= Download from Server
+
+It is in the File page, below "Search a folder". The project panel has a button for several files at once; see link:../Right panel/Project panel.adoc[Project panel].
+
+*State: Implemented* — You can use it now.
+
+== What it does
+
+It takes one file from a folder on a server, saves it on this computer, and opens it in a tab. Edit it as any file of this computer. Saving writes only the file on this computer. To send it back, use link:Upload to Server.adoc[Upload to Server].
+
+The connection is made by the `sftp` command of OpenSSH that is already on this computer. It is in Windows 10 and 11, macOS and Linux from the start, so there is nothing new to download. The settings you use for `ssh` are used as they are: `~/.ssh/config`, the keys, ssh-agent and `known_hosts`. *The app does not ask for a password or a key, does not hold one and does not store one.*
+
+Only servers that you can enter with a key or ssh-agent work. When the server asks for a password, or the host is not in `known_hosts`, a reason and the steps are shown (see "Messages").
+
+Nothing is sent to a server at start-up or while you only edit. The app connects only while you use this item or Upload to Server (and the two entries of the project panel). Without a network, everything else works.
+
+== Dialog
+
+The dialog has three steps.
+
+=== 1. The address
+
+A box asks for the address of a folder on the server.
+
+* The title is "Address of the folder on the server".
+* The box is empty at first. It shows `sftp://user@host:port/path  or  user@host:path` faintly.
+* Under the box, it says "The ssh settings of this computer are used (keys, ssh-agent, known_hosts). No password is asked for or kept."
+* The buttons are "Open" and "Cancel". Enter is the same as "Open", and Esc is the same as "Cancel".
+* The addresses used before are listed under "Opened before", the newest first, up to 8. Press one to use it at once.
+
+Two ways of writing the address are read.
+
+[cols="2,3"]
+|===
+|What you write |Meaning
+
+|`sftp://hana@files.example.jp:2222/srv/docs`
+|The user `hana`, the host `files.example.jp`, the port 2222 and the folder `/srv/docs`. The user and the port can be left out.
+
+|`hana@files.example.jp:work/reports`
+|The way of `ssh` and `scp`. A path that does not start with `/` is a path from the home folder of the user. `files.example.jp:` alone is the home folder.
+|===
+
+A path may contain spaces. In the `sftp://` form, write a space as `%20`.
+When the text is not an address, the box stays open and says "That is not an address. Write sftp://user@host:port/path or user@host:path".
+
+While connecting, "Connecting to {server}…" is shown under the box, and a second request is not taken.
+When the folder is known, the dialog goes to the next step. When the connection fails, the box stays open and shows the reason in red, so that you can correct the address and try again.
+
+The address of the folder that was listed is remembered in `sftp_recent` of the settings file. Only the address is remembered; no password, key or file is. A remembered address is not connected to until you choose it.
+
+=== 2. Choosing the file
+
+The title is the address of the folder that is listed. Under it: "Press the file to download. A folder opens when its name is pressed."
+
+* A folder is listed first, with `▸` before its name. Press it to see what is inside.
+* `‹ Up (name)` goes up one folder. It is not shown at `/`.
+* A file shows its size in bytes at the right. Press it to go on.
+* Names that begin with `.` are not listed.
+* Up to 200 items are listed.
+* The buttons: "Cancel", and Esc is the same.
+
+=== 3. Where to save it
+
+The title is "Save {name} as". The box holds the full path on this computer. At first it is the name of the file in the folder that is open now (the folder of the open document, or else the folder last opened). You can type another path.
+
+* "Browse…" opens the file dialog of the system, started from the box, and puts the path you choose into the box.
+* "Download" starts the download. Enter is the same.
+* If the path is a folder that exists, the file goes into it under its own name.
+* If a file of that name exists, the dialog does not overwrite it yet: it says "{name} already exists here. Press Enter to replace it, Esc to cancel." Enter replaces it; Esc closes the question. Changing the path starts the question again.
+* If the file is open in a tab, it is refused: "{name} is open in a tab. Close it first, then try again."
+
+== After the download
+
+The file is written under a temporary name and then renamed, so a cut connection leaves the old file as it was. The dialog closes, the file opens in a tab, and the status bar says "Downloaded {name} to {path}".
+
+The app remembers, for this file, the address on the server and how it looked there (size, date, and a hash of the content). This is kept in a small file in the data folder of the app (`sftp-origins.tsv` beside `settings.toml`), never in your folder, so a folder under git stays clean. Upload to Server uses it to send the file back to the same place and to find out whether somebody changed it on the server in the meantime.
+
+A file with the same name is never replaced without the question above.
+
+== Python
+
+The Python of a downloaded file's folder follows the rules of any folder of this computer: it is not trusted, so no macro of it runs, until you trust the folder. Nothing is fetched except the one file you chose.
+A macro cannot reach the server (the sandbox of the macro cannot reach ssh-agent). To work with the files of a server from a program, use `sftp` or `scp` outside the app.
+
+== Messages
+
+[cols="2,3"]
+|===
+|Message |When
+
+|Connecting to {server}…
+|While the box connects.
+
+|Downloading {name} from the server…
+|While the file is downloaded.
+
+|Downloaded {name} to {path}
+|When it is done.
+
+|That is not an address. Write sftp://user@host:port/path or user@host:path
+|When the text is not an address.
+
+|This computer has no sftp command (OpenSSH). Install the OpenSSH client; on Windows it is in Settings > Apps > Optional features.
+|When `sftp` is not on the search path of this computer. On Windows, `C:\Windows\System32\OpenSSH` is searched too.
+
+|The server did not accept your key, and this app does not ask for a password. Run ssh {server} once in a terminal and check that you can sign in with a key or ssh-agent, then try again.
+|When the server asks for a password, or no key fits. `{server}` is in the form you type after `ssh`; with a port, `-p` is added.
+
+|The server is not in known_hosts, or its key has changed. Run ssh {server} once in a terminal, answer the question there, then try again.
+|When the key of the host is not known, or differs from the one in `known_hosts`.
+
+|Could not connect to {server}: {reason}
+|When the host is not found, refuses, cannot be reached or the connection is cut. `{reason}` is the last line `sftp` said.
+
+|{server} did not answer in time. Check the address and the network, then try again.
+|When a call is cut by its time limit. Connecting is cut after 10 seconds without an answer, a listing after 45 seconds, and a download after 5 minutes.
+
+|The server said: {reason}
+|When the server refuses a command, for example "No such file or directory" or "Permission denied".
+
+|{name} is open in a tab. Close it first, then try again.
+|When the place to save is a file that is open in a tab.
+|===
+
+== For tests
+
+When the environment variable `OFFICEWORK_SSH_CONFIG` holds the name of a configuration file, it is given to `sftp` as `-F <file>`, so that a test server can be used without touching `~/.ssh`. `OFFICEWORK_SFTP_ORIGINS` gives another file for the origins of downloaded files. Both are described in the developer manual.
+
+== From a program
+
+(There is no call for it.)

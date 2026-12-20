@@ -22,10 +22,55 @@ of other software.
 |Create new |`+ Folder` `+ Document` (`+ Sheet` in the spreadsheet)
 |Rename |`Name` at the right of the row
 |Delete |`Erase` at the right of the row
+|Get files and folders from a server |`Get from Server`, beside `+ Folder`
+|Send a file or folder to a server |Right-click the row, then `Upload to Server`
 |===
 
 A file of a kind this app cannot open is opened by the software that is associated with it on that computer.
 A `.ipynb` file opens in JupyterLab, for example. The setting of the computer is used as it is.
+
+== Get from Server
+
+The button `Get from Server` is beside `+ Folder` and `+ Document`. It downloads files and folders from a folder on a server into the folder that the panel shows. For one document that you want to open at once, link:../File/Download from Server.adoc[Download from Server] of the File page is simpler. Both use the same code.
+
+The connection is the `sftp` command of OpenSSH and the settings you use for `ssh`; no password or key is asked for, held or stored. The address, its two ways of writing, the remembered addresses, the time limits and the messages of the connection are those of link:../File/Download from Server.adoc[Download from Server]. Nothing is sent to a server except while you use this button or `Upload to Server`.
+
+The dialog asks for the address, then lists the folder on the server:
+
+* The title is the address of the folder that is listed. Under it: "Check what to get. A folder opens when its name is pressed."
+* Every row has a check box. Press the box (or the name of a file) to check or uncheck it. A press on the name of a folder opens it. What you checked stays checked while you move between folders, so you can take things from several folders at once.
+* `‹ Up (name)` goes up one folder. Names that begin with `.` are not listed. Up to 200 items are listed in a folder.
+* "Get (N)" downloads the N checked items. It is not pressed while nothing is checked. Enter is the same. "Cancel" and Esc close the dialog.
+
+A checked folder is downloaded with everything below it (names that begin with `.` are left out), under its own name, into the folder of the panel. At most 2000 files and folders are taken at once; more is refused with "The server said: more than 2000 files".
+
+*Before anything is written, the files that exist already are asked about once.* The dialog says "These files exist already", lists the names (up to 8, then "N more (not shown)"; the names are the paths below the folder of the panel) and says "Press Enter to replace them, or Esc to go back." Enter (or "Replace") replaces them all. Esc (or "Cancel") goes back to the list with your checks kept. If one of those files is open in a tab, nothing is taken: "{name} is open in a tab. Close it first, then try again."
+
+Every file is written under a temporary name and then renamed. A file that fails does not stop the others. When all went well, the dialog closes and the status bar says "Downloaded N files". Otherwise the dialog stays open and says what was done and why the others were not, for example "Downloaded 2 files note.md: The server said: No such file or directory". The panel shows the new files at once.
+
+For each file and folder, the app remembers where it came from on the server, and how a file looked there (size, date and a hash of the content). This is kept in a small file in the data folder of the app (`sftp-origins.tsv` beside `settings.toml`), never in your folder, so a folder under git stays clean.
+
+The Python of a downloaded folder follows the rules of any folder of this computer: a folder with code is not trusted, so no macro of it runs, until you trust it.
+
+== Upload to Server
+
+Right-click a file or a folder in the panel. The menu has one item, `Upload to Server`. A click anywhere else closes the menu without doing anything.
+
+* *A file or folder that was downloaded* (with `Get from Server` or link:../File/Download from Server.adoc[Download from Server]) goes back to the place it came from. Nothing is asked.
+* *Any other* asks for the address of a folder on the server: "Send {name} to which folder on the server?". The file or folder goes into that folder under its own name. The dialog is that of link:../File/Upload to Server.adoc[Upload to Server].
+
+A folder is sent with every file below it (names that begin with `.` are left out, so `.git` and temporary files stay here). The folders are made on the server first; a folder that is there already is no error.
+
+Each file is checked before it is sent:
+
+* A file that was downloaded from the place it goes to is compared with how it looked at the download (size, date and, up to 8 MiB, the content). If it changed on the server, or is gone, *it is not sent*.
+* A file that was not downloaded from there never replaces a file of the same name on the server.
+
+A file is sent under a temporary name and then renamed over the original. A file that is refused or fails does not stop the others. The files that are not saved in an open tab are not sent as they are in the tab: save first (the file on the disk is what is sent).
+
+When all went well, the dialog (if it was asked for an address) closes, and the status bar says "Sent {name} to the server" for one file or "Sent N files to the server". When one file alone is refused, its reason is shown ("{name} on the server changed after you downloaded it (or is gone), so it was not overwritten." or "A file named {name} is already on the server, and this file was not downloaded from there, so it was not overwritten. Send it to another folder."). When some went and some did not, the line says how many went, then the name and the reason of up to 3 that did not.
+
+When the app is used by itself (not inside aiseed office), these two entries are not shown.
 
 == Dialog
 

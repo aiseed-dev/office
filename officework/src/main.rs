@@ -294,16 +294,17 @@ struct Office {
     /// when it is first opened and kept, so that the hits stay while it is closed
     search: Option<gpui::Entity<ui::foldersearch::FolderSearchDialog>>,
     search_open: bool,
-    /// The folder on a server that the home page lists (the real path on the server), when
-    /// the list is of a server and not of the remembered local folder
-    server: Option<face::sftp::Addr>,
-    /// The prompt for the address of a server folder (made when first opened, and kept)
+    /// The dialog for a server (File > Download from Server and Upload to Server, and the
+    /// project panel's entries): made when first opened, and kept
     server_dlg: Option<gpui::Entity<ui::serverdlg::ServerDialog>>,
     server_dlg_open: bool,
-    /// The documents of the open tabs that are working copies of files on a server
-    remote: Vec<Remote>,
-    /// A line on the home page about the server (what is going on, or why it failed)
-    note: Option<String>,
+    /// What the open dialog was asked for
+    server_job: Option<ServerJob>,
+    /// The things of the server that a Get waits to download once the names that exist are
+    /// agreed to be replaced, and the folder they go into
+    server_plan: Option<(Vec<face::sftp::Entry>, std::path::PathBuf)>,
+    /// The menu of a right click in the project panel: what it is for and where it opens
+    server_menu: Option<(std::path::PathBuf, gpui::Point<gpui::Pixels>)>,
     /// Whether the home page shows its Templates view (the left list's Templates) in place of
     /// the New tiles and the recent files
     home_templates: bool,
@@ -327,11 +328,11 @@ impl Office {
             files_open: false,
             search: None,
             search_open: false,
-            server: None,
             server_dlg: None,
             server_dlg_open: false,
-            remote: Vec::new(),
-            note: None,
+            server_job: None,
+            server_plan: None,
+            server_menu: None,
             home_templates: false,
             recent: Vec::new(),
             listing: (Vec::new(), 0),
@@ -386,19 +387,12 @@ impl Office {
         // The .venv of the folder is the first candidate of the Python to run
         pyrun::set_work_dir(Some(dir.clone()));
         self.folder = Some(dir);
-        self.server = None;
-        self.note = None;
         self.refresh_home();
     }
 
     /// Reads again what the home page lists.
     fn refresh_home(&mut self) {
         self.recent = ui::recent::list();
-        // The list of a server folder is made when it is chosen; it is not read again here
-        // (nothing is sent to a server unless the user asks for it)
-        if self.server.is_some() {
-            return;
-        }
         self.listing = match self.folder.as_deref() {
             Some(d) => ui::filelist::entries_with_rest(d),
             None => (Vec::new(), 0),
@@ -427,22 +421,9 @@ impl Office {
     /// folder last opened, or else the folder of the shown document. With none of them it asks
     /// for a folder at once.
     fn open_folder_search(&mut self, cx: &mut Context<Self>) {
-        // A document of a server is searched with the folder it was fetched into; with a server
-        // folder shown, the fetched copy of that folder is searched (never a local folder)
-        let fetched = self
-            .shown_tab()
-            .and_then(|t| t.path(cx))
-            .filter(|p| face::sftp::is_cached(p))
-            .and_then(|p| p.parent().map(|d| d.to_path_buf()))
-            .or_else(|| {
-                self.server.as_ref().map(|s| {
-                    let d = face::sftp::local_path(s);
-                    let _ = std::fs::create_dir_all(&d);
-                    d
-                })
-            });
-        let dir = fetched
-            .or_else(|| self.folder.clone())
+        let dir = self
+            .folder
+            .clone()
             .or_else(|| ui::settings::get("folder").map(std::path::PathBuf::from).filter(|d| d.is_dir()))
             .or_else(|| {
                 self.shown_tab().and_then(|t| t.path(cx)).and_then(|p| p.parent().map(|d| d.to_path_buf()))
@@ -516,11 +497,8 @@ impl Office {
     /// The templates of the Templates view: those of the text apps, then those of the
     /// spreadsheet app, from the folder the home page lists and from the settings folder
     fn template_tiles(&self) -> Vec<std::path::PathBuf> {
-        // For a server folder, the templates are those fetched with its documents (the
-        // working copy of the folder); none have come before a document was opened
-        let work = self.work_folder();
-        let mut all = ui::template::list(ui::template::TEXT, ui::template::PLAIN_TEXT, work.as_deref());
-        for p in ui::template::list(ui::template::SHEET, &[], work.as_deref()) {
+        let mut all = ui::template::list(ui::template::TEXT, ui::template::PLAIN_TEXT, self.folder.as_deref());
+        for p in ui::template::list(ui::template::SHEET, &[], self.folder.as_deref()) {
             if !all.contains(&p) {
                 all.push(p);
             }
@@ -576,20 +554,9 @@ impl Office {
             }
             Act::OpenLocal => self.window_to_open(cx),
             Act::OpenFolder => self.ask_folder(cx),
-            Act::OpenServer => self.ask_server(cx),
             Act::Recent(i) => {
                 if let Some(p) = self.recent.get(i).cloned() {
                     self.open_in_tab(p, cx);
-                }
-            }
-            Act::Entry(i) if self.server.is_some() => {
-                if let (Some(e), Some(srv)) = (self.listing.0.get(i), self.server.clone()) {
-                    let at = srv.with_path(&e.path.to_string_lossy());
-                    if e.kind == ui::folder::Kind::Folder {
-                        self.list_server(at, false, cx);
-                    } else {
-                        self.open_remote(at, cx);
-                    }
                 }
             }
             Act::Entry(i) => {
@@ -605,11 +572,6 @@ impl Office {
             }
             Act::ToggleFiles => self.files_open = !self.files_open,
             Act::SearchFolder => self.open_folder_search(cx),
-            Act::FolderUp if self.server.is_some() => {
-                if let Some(up) = self.server.as_ref().and_then(|s| s.parent()) {
-                    self.list_server(up, false, cx);
-                }
-            }
             Act::FolderUp => {
                 if let Some(up) = self.folder.as_deref().and_then(|d| d.parent()).map(|d| d.to_path_buf()) {
                     self.choose_folder(up);
@@ -742,16 +704,6 @@ impl Office {
         if show_window {
             self.window_to_open(cx);
         }
-        // Documents that were saved are written back to their server
-        self.sync_remote(cx);
-        // "Open Server Folder" of the File page
-        let server = match &shown {
-            Pane::Doc(v) => v.update(cx, |w, _| std::mem::take(&mut w.server_folder_request)),
-            Pane::Sheet(v) => v.update(cx, |c, _| std::mem::take(&mut c.server_folder_request)),
-        };
-        if server {
-            self.ask_server(cx);
-        }
         // "Search a folder" of the File page
         let search = match &shown {
             Pane::Doc(v) => v.update(cx, |w, _| std::mem::take(&mut w.folder_search_request)),
@@ -759,6 +711,14 @@ impl Office {
         };
         if search {
             self.open_folder_search(cx);
+        }
+        // The server entries of the File page and of the project panel
+        let ask = match &shown {
+            Pane::Doc(v) => v.update(cx, |w, _| w.server_ask.take()),
+            Pane::Sheet(v) => v.update(cx, |c, _| c.server_ask.take()),
+        };
+        if let Some(ask) = ask {
+            self.server_asked(ask, cx);
         }
         let request = match &shown {
             Pane::Doc(v) => v.update(cx, |w, _| w.open_request.take()),
@@ -893,15 +853,13 @@ impl Office {
     /// **いまの姿を控える。** タブを開く・閉じる・切り替えるたびに呼びます —
     /// 終了のときだけ書くと、落ちたときに前回の姿が残りません。
     fn save_snapshot(&self, cx: &App) {
-        // The working copies of server files are not remembered: nothing is fetched at start-up
         let files: Vec<std::path::PathBuf> =
-            self.tabs.iter().filter_map(|t| t.path(cx)).filter(|p| !face::sftp::is_cached(p)).collect();
+            self.tabs.iter().filter_map(|t| t.path(cx)).collect();
         // The folder is the parent of the shown file (or of the first tab). While the home page
         // is shown, or when no tab is open, it is the folder the home page lists.
         let derived = self
             .shown_tab()
             .and_then(|t| t.path(cx))
-            .filter(|p| !face::sftp::is_cached(p))
             .or_else(|| files.first().cloned())
             .and_then(|p| p.parent().map(|d| d.to_path_buf()));
         let folder = if self.home { self.folder.clone().or(derived) } else { derived.or_else(|| self.folder.clone()) };
@@ -919,18 +877,6 @@ impl Office {
     /// **焦点は描くときに移します。** ここは受け口からも呼ばれ、そちらには
     /// `Window` がありません。窓を持っている `render` に1回だけ任せます
     fn open_in_tab(&mut self, p: std::path::PathBuf, cx: &mut Context<Self>) {
-        // A working copy of a server file (from the recent files) is fetched again first
-        if face::sftp::is_cached(&p) && !self.tabs.iter().any(|t| t.path(cx).as_deref() == Some(p.as_path())) {
-            if let Some(addr) = face::sftp::addr_of_local(&p) {
-                self.open_remote(addr, cx);
-                return;
-            }
-        }
-        self.open_local_tab(p, cx);
-    }
-
-    /// [`Self::open_in_tab`] for a file on this computer (a working copy included).
-    fn open_local_tab(&mut self, p: std::path::PathBuf, cx: &mut Context<Self>) {
         if let Some(i) = self.tabs.iter().position(|t| t.path(cx).as_deref() == Some(p.as_path())) {
             let from = if self.home { None } else { self.current().and_then(|t| t.tab_pos(cx)) };
             self.at = i;
@@ -1120,13 +1066,6 @@ impl Office {
     fn may_close(&mut self, cx: &mut Context<Self>) -> bool {
         let rest: Vec<String> = self.draft_name(cx);
         if rest.is_empty() {
-            // A save that is still on its way to a server is waited for
-            if self.remote.iter().any(|r| r.working) {
-                self.note = Some(ui::tf!("server_saving", "…").to_string());
-                cx.notify();
-                return false;
-            }
-            self.release_all_remote_locks();
             return true;
         }
         // Show a tab with changes, so that the message is seen
@@ -1161,11 +1100,7 @@ impl Office {
             self.told(&ui::tf!("unsaved_changes_save_first", name), cx);
             return;
         }
-        let closed = self.tabs[i].path(cx);
         self.tabs.remove(i);
-        if let Some(p) = closed {
-            self.drop_remote(&p);
-        }
         if self.tabs.is_empty() {
             self.at = 0;
             self.home = true;
@@ -1217,26 +1152,15 @@ impl Office {
     }
 }
 
-/// A tab that holds a working copy of a file on a server.
-struct Remote {
-    /// The file on the server
-    addr: face::sftp::Addr,
-    /// The working copy (the path the editor has)
-    local: std::path::PathBuf,
-    /// How the file looked on the server at opening, or after the last upload
-    seen: face::sftp::Seen,
-    /// Size and time of the working copy when it was last in step with the server
-    synced: Option<(u64, std::time::SystemTime)>,
-    /// The edit lock file of this program is on the server
-    locked: bool,
-    /// An upload is on its way
-    working: bool,
-}
-
-/// Size and modification time of a file.
-fn stamp_of(p: &std::path::Path) -> Option<(u64, std::time::SystemTime)> {
-    let m = std::fs::metadata(p).ok()?;
-    Some((m.len(), m.modified().ok()?))
+/// What the open dialog for a server is doing.
+#[derive(Clone)]
+enum ServerJob {
+    /// File > Download from Server
+    Download,
+    /// Project panel > Get from Server, into this folder
+    Get(std::path::PathBuf),
+    /// A file or folder that has no origin is to be sent: the folder on the server is asked
+    Upload(std::path::PathBuf),
 }
 
 /// The sentence for a failure of the `sftp` command.
@@ -1251,98 +1175,198 @@ fn server_reason(at: &face::sftp::Addr, e: &face::sftp::SftpErr) -> String {
         E::Timeout => ui::tf!("server_timeout", at.server_id()).to_string(),
         E::Failed(m) => ui::tf!("server_failed", last(m)).to_string(),
         E::Changed => ui::tf!("server_changed", at.name()).to_string(),
+        E::Exists => ui::tf!("server_exists", at.name()).to_string(),
     }
 }
 
-impl Office {
-    /// The folder the Templates and the like read: the remembered folder, or for a server
-    /// folder the working copy of it (what was fetched with its documents).
-    fn work_folder(&self) -> Option<std::path::PathBuf> {
-        match &self.server {
-            Some(s) => Some(face::sftp::local_path(s)).filter(|d| d.is_dir()),
-            None => self.folder.clone(),
-        }
+/// The line that tells what a transfer did: how many, and the first that did not go (name and
+/// reason).
+fn transfer_line(head: String, at: &face::sftp::Addr, t: &face::sftp::Transfer) -> String {
+    if t.failed.is_empty() {
+        return head;
     }
+    // One thing that did not go, and nothing else did: its reason says it all
+    if t.done == 0 && t.failed.len() == 1 {
+        return server_reason(&at.with_path(&t.failed[0].0), &t.failed[0].1);
+    }
+    let why: Vec<String> = t.failed.iter().take(3).map(|(n, e)| format!("{n}: {}", server_reason(&at.with_path(n), e))).collect();
+    let more = t.failed.len().saturating_sub(3);
+    let more = if more > 0 { format!(" {}", ui::tf!("more_not_shown_2", more)) } else { String::new() };
+    format!("{head} {}{more}", why.join(" / "))
+}
 
-    /// Opens the prompt for the address of a folder on a server.
-    fn ask_server(&mut self, cx: &mut Context<Self>) {
+impl Office {
+    /// The prompt for a server, for `mode`.
+    fn open_server_dlg(&mut self, mode: ui::serverdlg::Mode, cx: &mut Context<Self>) {
         let dlg = match self.server_dlg.clone() {
-            Some(d) => {
-                d.update(cx, |d, _| d.reopen());
-                d
-            }
+            Some(d) => d,
             None => {
                 let d = cx.new(|cx| ui::serverdlg::ServerDialog::new(cx));
-                self.subs.push(cx.subscribe(&d, |this, _, ev: &ui::serverdlg::ServerEvent, cx| match ev {
-                    ui::serverdlg::ServerEvent::Open(text) => this.connect_server(text.clone(), cx),
-                    ui::serverdlg::ServerEvent::Close => {
-                        this.server_dlg_open = false;
-                        this.move_focus = true;
-                        cx.notify();
-                    }
-                }));
+                self.subs.push(cx.subscribe(&d, |this, _, ev: &ui::serverdlg::ServerEvent, cx| this.server_event(ev, cx)));
                 self.server_dlg = Some(d.clone());
                 d
             }
         };
-        let _ = dlg;
+        dlg.update(cx, |d, _| d.reopen(mode));
         self.server_dlg_open = true;
         cx.notify();
     }
 
-    /// What the prompt asked for: reads the address and lists the folder.
-    fn connect_server(&mut self, text: String, cx: &mut Context<Self>) {
-        let Some(dlg) = self.server_dlg.clone() else { return };
-        match face::sftp::Addr::parse(&text) {
-            Ok(addr) => self.list_server(addr, true, cx),
-            Err(_) => dlg.update(cx, |d, cx| {
-                d.set_status(ui::t!("server_bad_address").to_string(), false);
-                cx.notify();
-            }),
-        }
-    }
-
-    /// Says something about the server: on the home page, and on the shown tab.
-    fn server_note(&mut self, msg: String, cx: &mut Context<Self>) {
-        self.told(&msg, cx);
-        self.note = Some(msg);
+    fn server_close(&mut self, cx: &mut Context<Self>) {
+        self.server_dlg_open = false;
+        self.server_job = None;
+        self.server_plan = None;
+        self.move_focus = true;
         cx.notify();
     }
 
-    /// Lists a folder on the server off the UI thread. From the prompt (`from_prompt`) the
-    /// progress and the reason are shown in the prompt, which stays open on a failure.
-    fn list_server(&mut self, at: face::sftp::Addr, from_prompt: bool, cx: &mut Context<Self>) {
-        let say = ui::tf!("server_connecting", at.server_id()).to_string();
-        if from_prompt {
+    /// Shows a line in the dialog when it is open, in the status bar of the shown tab when not.
+    fn server_say(&mut self, msg: String, busy: bool, cx: &mut Context<Self>) {
+        if self.server_dlg_open {
             if let Some(d) = self.server_dlg.clone() {
                 d.update(cx, |d, cx| {
-                    d.set_status(say.clone(), true);
+                    d.set_status(msg, busy);
                     cx.notify();
                 });
             }
         } else {
-            self.note = Some(say);
+            self.told(&msg, cx);
         }
+        cx.notify();
+    }
+
+    /// An editor asked for something of a server.
+    fn server_asked(&mut self, ask: ui::serverdlg::Ask, cx: &mut Context<Self>) {
+        use ui::serverdlg::{Ask, Mode};
+        match ask {
+            Ask::Download(start) => {
+                self.server_job = Some(ServerJob::Download);
+                self.open_server_dlg(Mode::Download(start), cx);
+            }
+            Ask::Get(into) => {
+                self.server_job = Some(ServerJob::Get(into.clone()));
+                self.open_server_dlg(Mode::Get(into), cx);
+            }
+            Ask::Menu(path, at) => {
+                self.server_menu = Some((path, at));
+                cx.notify();
+            }
+            Ask::Upload(path) => {
+                self.server_menu = None;
+                match face::sftp::came_from(&path) {
+                    // Back where it came from
+                    Some(to) => self.run_upload(path, to, cx),
+                    None => {
+                        let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
+                        self.server_job = Some(ServerJob::Upload(path));
+                        self.open_server_dlg(Mode::Upload(name), cx);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The menu of a right click in the project panel (one item) over a layer that closes it.
+    fn server_menu_view(&mut self, chrome: &ui::theme::Chrome, scale: f32, window: &Window, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+        let (path, at) = self.server_menu.clone()?;
+        let items = vec![ui::menu::Item::new("upload", ui::t!("upload_to_server"))];
+        let (w, h) = (ui::menu::width(&items, scale), ui::menu::height(&items, scale));
+        let win = window.viewport_size();
+        let x = f32::from(at.x).min(f32::from(win.width) - w).max(0.0);
+        let y = f32::from(at.y).min(f32::from(win.height) - h).max(0.0);
+        let menu = ui::menu::menu(
+            "srv-menu",
+            &items,
+            None,
+            chrome,
+            scale,
+            cx,
+            move |this: &mut Office, _, _, cx| {
+                this.server_menu = None;
+                this.server_asked(ui::serverdlg::Ask::Upload(path.clone()), cx);
+            },
+            |_, _, _| {},
+        );
+        Some(
+            div()
+                .id("srv-menu-layer")
+                .absolute()
+                .inset_0()
+                .occlude()
+                .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, _, _, cx| {
+                    this.server_menu = None;
+                    cx.notify();
+                }))
+                .on_mouse_down(gpui::MouseButton::Right, cx.listener(|this, _, _, cx| {
+                    this.server_menu = None;
+                    cx.notify();
+                }))
+                .child(div().absolute().left(px(x)).top(px(y)).child(menu))
+                .into_any_element(),
+        )
+    }
+
+    /// What the dialog asked.
+    fn server_event(&mut self, ev: &ui::serverdlg::ServerEvent, cx: &mut Context<Self>) {
+        use ui::serverdlg::ServerEvent as E;
+        match ev {
+            E::Close => self.server_close(cx),
+            E::Open(text) => match face::sftp::Addr::parse(text) {
+                Err(_) => self.server_say(ui::t!("server_bad_address").to_string(), false, cx),
+                Ok(addr) => match self.server_job.clone() {
+                    Some(ServerJob::Upload(local)) => {
+                        // The folder on the server that the file or folder goes into
+                        let to = addr.join(&local.file_name().unwrap_or_default().to_string_lossy());
+                        ui::serverdlg::remember(&addr.url());
+                        self.run_upload(local, to, cx);
+                    }
+                    _ => self.list_server(addr, cx),
+                },
+            },
+            E::List(url) => {
+                if let Ok(addr) = face::sftp::Addr::parse(url) {
+                    self.list_server(addr, cx);
+                }
+            }
+            E::BrowsePlace(text) => self.browse_place(text.clone(), cx),
+            E::Download(url, to) => {
+                if let Ok(addr) = face::sftp::Addr::parse(url) {
+                    self.download_one(addr, to.clone(), cx);
+                }
+            }
+            E::Get(list) => {
+                let Some(ServerJob::Get(into)) = self.server_job.clone() else { return };
+                let sources: Vec<(face::sftp::Addr, bool)> =
+                    list.iter().filter_map(|(u, d)| face::sftp::Addr::parse(u).ok().map(|a| (a, *d))).collect();
+                self.plan_get(sources, into, cx);
+            }
+            E::ConfirmGet => {
+                if let Some((plan, into)) = self.server_plan.take() {
+                    self.run_get(plan, into, cx);
+                }
+            }
+        }
+    }
+
+    /// Lists a folder on the server off the UI thread.
+    fn list_server(&mut self, at: face::sftp::Addr, cx: &mut Context<Self>) {
+        self.server_say(ui::tf!("server_connecting", at.server_id()).to_string(), true, cx);
         let ask = at.clone();
         let task = cx.background_executor().spawn(async move { face::sftp::list(&ask) });
         cx.spawn(async move |this, cx| {
             let r = task.await;
             let _ = this.update(cx, |this, cx| {
                 match r {
-                    Ok((real, items)) => this.show_server(real, items, cx),
-                    Err(e) => {
-                        let why = server_reason(&at, &e);
-                        if from_prompt {
-                            if let Some(d) = this.server_dlg.clone() {
-                                d.update(cx, |d, cx| {
-                                    d.set_status(why, false);
-                                    cx.notify();
-                                });
-                            }
-                        } else {
-                            this.note = Some(why);
+                    Ok((real, items)) => {
+                        ui::serverdlg::remember(&real.url());
+                        if let Some(d) = this.server_dlg.clone() {
+                            d.update(cx, |d, cx| {
+                                d.show_listing(real, items);
+                                cx.notify();
+                            });
                         }
                     }
+                    Err(e) => this.server_say(server_reason(&at, &e), false, cx),
                 }
                 cx.notify();
             });
@@ -1350,54 +1374,59 @@ impl Office {
         .detach();
     }
 
-    /// The folder on the server is listed: the home page shows it in the files panel.
-    fn show_server(&mut self, real: face::sftp::Addr, items: Vec<face::sftp::Item>, cx: &mut Context<Self>) {
-        let mut all: Vec<ui::folder::Entry> = items
-            .into_iter()
-            .filter(|i| !i.name.starts_with('.'))
-            .map(|i| {
-                let kind = if i.is_dir { ui::folder::Kind::Folder } else { ui::folder::kind_of(&i.name) };
-                ui::folder::Entry {
-                    name: ui::folder::display_name(&i.name, kind),
-                    path: std::path::PathBuf::from(&real.join(&i.name).path),
-                    file_name: i.name,
-                    kind,
+    /// Browse… of the save place: the file dialog of the system, off the UI thread.
+    fn browse_place(&mut self, text: String, cx: &mut Context<Self>) {
+        let start = std::path::PathBuf::from(&text);
+        let ask = cx.background_executor().spawn(async move {
+            let mut d = rfd::FileDialog::new();
+            if let Some(dir) = start.parent().filter(|d| d.is_dir()) {
+                d = d.set_directory(dir);
+            }
+            if let Some(n) = start.file_name() {
+                d = d.set_file_name(n.to_string_lossy());
+            }
+            d.save_file()
+        });
+        cx.spawn(async move |this, cx| {
+            let r = ask.await;
+            let _ = this.update(cx, |this, cx| {
+                if let (Some(p), Some(d)) = (r, this.server_dlg.clone()) {
+                    d.update(cx, |d, cx| {
+                        d.set_place(&p);
+                        cx.notify();
+                    });
                 }
-            })
-            .collect();
-        let rest = all.len().saturating_sub(ui::filelist::LIST_CAP);
-        all.truncate(ui::filelist::LIST_CAP);
-        ui::serverdlg::remember(&real.url());
-        // The Python of a server folder is never run
-        pyrun::set_work_dir(None);
-        self.listing = (all, rest);
-        self.server = Some(real);
-        self.note = None;
-        self.files_open = true;
-        self.home = true;
-        self.home_templates = false;
-        self.server_dlg_open = false;
-        self.move_focus = true;
-        cx.notify();
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
-    /// Fetches a document of the server into its working copy (off the UI thread) and opens it
-    /// as a tab. An open tab of the same file is only shown.
-    fn open_remote(&mut self, file: face::sftp::Addr, cx: &mut Context<Self>) {
-        let local = face::sftp::local_path(&file);
-        if self.remote.iter().any(|r| r.local == local) && self.tabs.iter().any(|t| t.path(cx).as_deref() == Some(local.as_path())) {
-            self.open_local_tab(local, cx);
+    /// Whether `p` is open in a tab.
+    fn is_open(&self, p: &std::path::Path, cx: &App) -> bool {
+        self.tabs.iter().any(|t| t.path(cx).as_deref() == Some(p))
+    }
+
+    /// File > Download from Server: one file to the place the user chose, then opened.
+    fn download_one(&mut self, from: face::sftp::Addr, to: std::path::PathBuf, cx: &mut Context<Self>) {
+        let name = to.file_name().unwrap_or_default().to_string_lossy().to_string();
+        if self.is_open(&to, cx) {
+            self.server_say(ui::tf!("server_is_open", name).to_string(), false, cx);
             return;
         }
-        self.server_note(ui::tf!("server_opening", file.name()).to_string(), cx);
-        let ask = file.clone();
-        let task = cx.background_executor().spawn(async move { face::sftp::fetch(&ask) });
+        self.server_say(ui::tf!("server_downloading", from.name()).to_string(), true, cx);
+        let (a, t) = (from.clone(), to.clone());
+        let task = cx.background_executor().spawn(async move { face::sftp::download(&a, &t) });
         cx.spawn(async move |this, cx| {
             let r = task.await;
             let _ = this.update(cx, |this, cx| {
                 match r {
-                    Ok((local, got)) => this.opened_remote(file, local, got, cx),
-                    Err(e) => this.server_note(server_reason(&file, &e), cx),
+                    Ok(_) => {
+                        this.server_close(cx);
+                        this.open_in_tab(to.clone(), cx);
+                        this.told(&ui::tf!("server_downloaded", name, to.display()).to_string(), cx);
+                    }
+                    Err(e) => this.server_say(server_reason(&from, &e), false, cx),
                 }
                 cx.notify();
             });
@@ -1405,108 +1434,114 @@ impl Office {
         .detach();
     }
 
-    /// The document is fetched: opens the working copy, tells the editor where it came from,
-    /// and puts the edit lock on the server unless somebody else holds it.
-    fn opened_remote(&mut self, file: face::sftp::Addr, local: std::path::PathBuf, got: face::sftp::Fetched, cx: &mut Context<Self>) {
-        self.note = None;
-        self.open_local_tab(local.clone(), cx);
-        let mine = ops::lock_identity();
-        let held_by = got
-            .lock
-            .as_deref()
-            .map(|t| t.split(',').map(str::trim).find(|s| !s.is_empty()).unwrap_or(ui::t!("someone")).to_string())
-            .filter(|who| *who != mine);
-        let place = Some(file.url());
-        if let Some(pane) = self.tabs.iter().find(|t| t.path(cx).as_deref() == Some(local.as_path())).cloned() {
-            let by = held_by.clone();
-            match pane {
-                Pane::Doc(v) => v.update(cx, |w, _| w.set_server_place(place, by)),
-                Pane::Sheet(v) => v.update(cx, |c, _| c.set_server_place(place, by)),
-            }
-        }
-        self.remote.retain(|r| r.local != local);
-        let locked = held_by.is_none();
-        self.remote.push(Remote { addr: file.clone(), synced: stamp_of(&local), local, seen: got.seen, locked, working: false });
-        if locked {
-            let at = file;
-            let text = format!("{},;", mine);
-            cx.background_executor().spawn(async move { let _ = face::sftp::lock_put(&at, &text); }).detach();
-        }
-        cx.notify();
-    }
-
-    /// Writes the working copies that were saved since the last upload back to the server,
-    /// and forgets those whose tab shows another file or is gone. Called at every drawing.
-    fn sync_remote(&mut self, cx: &mut Context<Self>) {
-        if self.remote.is_empty() {
-            return;
-        }
-        let open: Vec<std::path::PathBuf> = self.tabs.iter().filter_map(|t| t.path(cx)).collect();
-        let gone: Vec<std::path::PathBuf> = self.remote.iter().filter(|r| !open.contains(&r.local)).map(|r| r.local.clone()).collect();
-        for p in gone {
-            self.drop_remote(&p);
-        }
-        for i in 0..self.remote.len() {
-            let r = &self.remote[i];
-            if r.working {
-                continue;
-            }
-            let Some(now) = stamp_of(&r.local) else { continue };
-            if Some(now) == r.synced {
-                continue;
-            }
-            let (addr, local, seen) = (r.addr.clone(), r.local.clone(), r.seen.clone());
-            self.remote[i].working = true;
-            self.server_note(ui::tf!("server_saving", addr.name()).to_string(), cx);
-            let (a2, l2) = (addr.clone(), local.clone());
-            let task = cx.background_executor().spawn(async move { face::sftp::upload(&a2, &l2, &seen) });
-            cx.spawn(async move |this, cx| {
-                let r = task.await;
-                let _ = this.update(cx, |this, cx| {
-                    if let Some(rem) = this.remote.iter_mut().find(|r| r.local == local) {
-                        rem.working = false;
-                        // Whatever came of it, this state of the copy is not tried again by itself
-                        rem.synced = Some(now);
-                        match &r {
-                            Ok(seen) => rem.seen = seen.clone(),
-                            Err(_) => {}
+    /// Project panel > Get from Server: the tree of what was checked is read, and the names
+    /// that exist in the folder are asked about before anything is written.
+    fn plan_get(&mut self, sources: Vec<(face::sftp::Addr, bool)>, into: std::path::PathBuf, cx: &mut Context<Self>) {
+        let at = sources.first().map(|s| s.0.clone());
+        let Some(at) = at else { return };
+        self.server_say(ui::tf!("server_connecting", at.server_id()).to_string(), true, cx);
+        let task = cx.background_executor().spawn(async move { face::sftp::plan_download(&sources) });
+        cx.spawn(async move |this, cx| {
+            let r = task.await;
+            let _ = this.update(cx, |this, cx| {
+                match r {
+                    Err(e) => this.server_say(server_reason(&at, &e), false, cx),
+                    Ok(plan) => {
+                        let open: Vec<String> = plan
+                            .iter()
+                            .filter(|e| !e.is_dir && this.is_open(&into.join(&e.rel), cx))
+                            .map(|e| e.rel.to_string_lossy().to_string())
+                            .collect();
+                        if let Some(first) = open.first() {
+                            this.server_say(ui::tf!("server_is_open", first.clone()).to_string(), false, cx);
+                        } else {
+                            let names = face::sftp::existing(&plan, &into);
+                            if names.is_empty() {
+                                this.run_get(plan, into, cx);
+                            } else {
+                                this.server_plan = Some((plan, into));
+                                if let Some(d) = this.server_dlg.clone() {
+                                    d.update(cx, |d, cx| {
+                                        d.ask_replace(names);
+                                        cx.notify();
+                                    });
+                                }
+                            }
                         }
                     }
-                    let msg = match r {
-                        Ok(_) => ui::tf!("server_saved", addr.name()).to_string(),
-                        Err(e) => server_reason(&addr, &e),
-                    };
-                    this.server_note(msg, cx);
-                });
-            })
-            .detach();
-        }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
-    /// The tab of a working copy is closed or shows another file: the edit lock on the server
-    /// is removed.
-    fn drop_remote(&mut self, local: &std::path::Path) {
-        if let Some(i) = self.remote.iter().position(|r| r.local == local) {
-            let r = self.remote.remove(i);
-            if r.locked {
-                let at = r.addr;
-                std::thread::spawn(move || {
-                    let _ = face::sftp::lock_remove(&at);
-                });
+    /// Downloads the tree into the folder of the project panel (off the UI thread).
+    fn run_get(&mut self, plan: Vec<face::sftp::Entry>, into: std::path::PathBuf, cx: &mut Context<Self>) {
+        let at = plan.first().map(|e| e.remote.clone());
+        let Some(at) = at else { return };
+        self.server_say(ui::tf!("server_downloading", at.name()).to_string(), true, cx);
+        let dest = into.clone();
+        let task = cx.background_executor().spawn(async move { face::sftp::download_plan(&plan, &dest) });
+        cx.spawn(async move |this, cx| {
+            let t = task.await;
+            let _ = this.update(cx, |this, cx| {
+                let line = transfer_line(ui::tf!("server_got", t.done).to_string(), &at, &t);
+                if t.failed.is_empty() {
+                    this.server_close(cx);
+                    this.told(&line, cx);
+                } else {
+                    this.server_say(line, false, cx);
+                }
+                this.refresh_panes(cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Sends a file or a folder to `to` (its own place on the server) off the UI thread. A file
+    /// that came from `to` is compared with how it was; any other never replaces a file.
+    fn run_upload(&mut self, local: std::path::PathBuf, to: face::sftp::Addr, cx: &mut Context<Self>) {
+        let name = local.file_name().unwrap_or_default().to_string_lossy().to_string();
+        let plan = match face::sftp::plan_upload(&local, &to) {
+            Ok(p) => p,
+            Err(e) => {
+                self.server_say(server_reason(&to, &e), false, cx);
+                return;
+            }
+        };
+        self.server_say(ui::tf!("server_uploading", name.clone()).to_string(), true, cx);
+        let task = cx.background_executor().spawn(async move { face::sftp::upload_plan(&plan) });
+        cx.spawn(async move |this, cx| {
+            let t = task.await;
+            let _ = this.update(cx, |this, cx| {
+                let head = if t.done == 1 && t.failed.is_empty() && !local.is_dir() {
+                    ui::tf!("server_uploaded", name).to_string()
+                } else {
+                    ui::tf!("server_sent", t.done).to_string()
+                };
+                let line = transfer_line(head, &to, &t);
+                if t.failed.is_empty() {
+                    this.server_close(cx);
+                    this.told(&line, cx);
+                } else {
+                    this.server_say(line, false, cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// The project panels read the folder again at the next drawing.
+    fn refresh_panes(&mut self, cx: &mut Context<Self>) {
+        for t in self.tabs.clone() {
+            match t {
+                Pane::Doc(v) => v.update(cx, |_, cx| cx.notify()),
+                Pane::Sheet(v) => v.update(cx, |_, cx| cx.notify()),
             }
         }
-    }
-
-    /// At quit: the edit locks of this program are removed from the servers, at the same time.
-    fn release_all_remote_locks(&mut self) {
-        let locks: Vec<face::sftp::Addr> = self.remote.drain(..).filter(|r| r.locked).map(|r| r.addr).collect();
-        let jobs: Vec<_> = locks
-            .into_iter()
-            .map(|a| std::thread::spawn(move || { let _ = face::sftp::lock_remove(&a); }))
-            .collect();
-        for j in jobs {
-            let _ = j.join();
-        }
+        cx.notify();
     }
 }
 
@@ -1556,9 +1591,6 @@ impl Render for Office {
                     Pane::Sheet(_) => ui::glyph::TabIcon::Sheet,
                 },
                 draft: self.tabs[i].draft(cx),
-                tip: self.tabs[i]
-                    .path(cx)
-                    .and_then(|p| self.remote.iter().find(|r| r.local == p).map(|r| r.addr.url().into())),
             })
             .collect();
         let maximized = window.is_maximized();
@@ -1599,17 +1631,13 @@ impl Render for Office {
             // 何も出ません
             .child(if self.home {
                 let templates = self.home_templates.then(|| self.template_tiles());
-                let server_label = self.server.as_ref().map(|s| s.server_id());
-                let server_dir = self.server.as_ref().map(|s| std::path::PathBuf::from(&s.path));
                 let data = ui::homepage::Data {
                     templates: templates.as_deref(),
                     recent: &self.recent,
-                    folder: server_dir.as_deref().or(self.folder.as_deref()),
+                    folder: self.folder.as_deref(),
                     entries: &self.listing.0,
                     rest: self.listing.1,
                     files_open: self.files_open,
-                    server: server_label.as_deref(),
-                    note: self.note.as_deref(),
                 };
                 ui::homepage::page(&chrome, times, &data, cx, |this: &mut Office, act, cx| this.home_act(act, cx))
                     .into_any_element()
@@ -1632,6 +1660,7 @@ impl Render for Office {
                 d.update(cx, |d, _| d.set_look(chrome, times));
                 d
             }))
+            .children(self.server_menu_view(&chrome, times, window, cx))
             .children(ui::resize_edges(window))
     }
 }
@@ -1850,16 +1879,6 @@ fn main() {
                 // **窓を閉じたらアプリも終わります**(2026-09-10)。Mac では窓を
                 // 閉じてもアプリは残るので、前は Dock に居座ったままでした。
                 // 窓は1つしか無いので、閉じる=終わる、で構いません
-                // Whatever way the app ends (the editors quit by themselves too), the edit
-                // locks it put on servers are removed. The call runs before the app ends.
-                {
-                    let v = view.clone();
-                    cx.on_app_quit(move |cx| {
-                        v.update(cx, |o: &mut Office, _| o.release_all_remote_locks());
-                        async {}
-                    })
-                    .detach();
-                }
                 let v = view.clone();
                 window.on_window_should_close(cx, move |_, cx| {
                     let close = v.update(cx, |this, cx| this.may_close(cx));
@@ -2028,7 +2047,7 @@ mod tests {
         let office = fresh(cx);
         let entries = office.read_with(cx, |o, _| o.listing.0.len());
         assert!(entries >= 3, "the folder listing has {entries} entries");
-        let mut acts = vec![Act::NewDoc, Act::NewMd, Act::ShowHome, Act::ShowTemplates, Act::NewSheet, Act::NewDocx, Act::NewXlsx, Act::Recent(0), Act::FolderUp, Act::OpenServer];
+        let mut acts = vec![Act::NewDoc, Act::NewMd, Act::ShowHome, Act::ShowTemplates, Act::NewSheet, Act::NewDocx, Act::NewXlsx, Act::Recent(0), Act::FolderUp];
         acts.extend((0..entries).map(Act::Entry));
         for act in acts {
             let office = fresh(cx);
@@ -2047,7 +2066,6 @@ mod tests {
                     Act::FolderUp => o.tabs.is_empty() && o.home && o.folder.as_deref() == d.parent(),
                     // Native dialogs: not pressed here
                     Act::OpenLocal | Act::OpenFolder => true,
-                    Act::OpenServer => o.server_dlg_open,
                     Act::ShowHome => o.tabs.is_empty() && o.home && !o.home_templates,
                     Act::ShowTemplates => o.tabs.is_empty() && o.home && o.home_templates,
                     // Pressed in its own test (it needs templates)
@@ -2061,29 +2079,29 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
-    /// A folder on a server is shown like a local one: the entries come from the listing the
-    /// `sftp` call returned (no connection is made here), the Python binder is unset, and the
-    /// prompt closes.
+    /// The requests of the editors for a server open the dialog for the right job, and a right
+    /// click in the project panel opens the menu (nothing is sent to a server here).
     #[gpui::test]
-    fn a_listing_of_a_server_folder_fills_the_files_panel(cx: &mut gpui::TestAppContext) {
+    fn the_server_requests_of_the_editors_are_taken(cx: &mut gpui::TestAppContext) {
+        use ui::serverdlg::Ask;
         let office = cx.update(|cx| cx.new(|cx| Office::new(Start::Empty, cx)));
-        let real = face::sftp::Addr::parse("sftp://hana@files.example.jp:2222/srv/docs").unwrap();
-        let item = |name: &str, is_dir: bool| face::sftp::Item { name: name.into(), is_dir, size: 1, date: String::new() };
-        let items = vec![item("書式", true), item("報告.adoc", false), item(".~lock.報告.adoc#", false), item("台帳.sheet.adoc", false)];
-        office.update(cx, |o, cx| o.show_server(real, items, cx));
-        office.read_with(cx, |o, _| {
-            let names: Vec<&str> = o.listing.0.iter().map(|e| e.file_name.as_str()).collect();
-            assert_eq!(names, ["書式", "報告.adoc", "台帳.sheet.adoc"], "dot files are not listed");
-            assert_eq!(o.listing.0[0].kind, ui::folder::Kind::Folder);
-            assert_eq!(o.listing.0[1].path, std::path::PathBuf::from("/srv/docs/報告.adoc"));
-            assert!(o.home && o.files_open && o.server.is_some());
-            assert_eq!(pyrun::work_dir(), None, "the Python binder is unset for a server folder");
-        });
-        // A local folder chosen afterwards takes the server's place
-        let d = std::env::temp_dir().join(format!("jo-srv-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("jo-srv-ask-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
-        office.update(cx, |o, _| o.choose_folder(d.clone()));
-        office.read_with(cx, |o, _| assert!(o.server.is_none() && o.folder.as_deref() == Some(d.as_path())));
+        office.update(cx, |o, cx| o.server_asked(Ask::Download(Some(d.clone())), cx));
+        office.read_with(cx, |o, _| assert!(o.server_dlg_open && matches!(o.server_job, Some(ServerJob::Download))));
+        office.update(cx, |o, cx| o.server_asked(Ask::Get(d.clone()), cx));
+        office.read_with(cx, |o, _| assert!(matches!(&o.server_job, Some(ServerJob::Get(p)) if *p == d)));
+        office.update(cx, |o, cx| o.server_close(cx));
+        office.read_with(cx, |o, _| assert!(!o.server_dlg_open && o.server_job.is_none()));
+        // A right click asks for the menu; a file that came from nowhere then asks for the folder
+        let f = d.join("a.adoc");
+        std::fs::write(&f, "= a\n").unwrap();
+        office.update(cx, |o, cx| o.server_asked(Ask::Menu(f.clone(), gpui::point(gpui::px(10.0), gpui::px(10.0))), cx));
+        office.read_with(cx, |o, _| assert!(o.server_menu.is_some()));
+        office.update(cx, |o, cx| o.server_asked(Ask::Upload(f.clone()), cx));
+        office.read_with(cx, |o, _| assert!(o.server_menu.is_none() && o.server_dlg_open && matches!(&o.server_job, Some(ServerJob::Upload(p)) if *p == f)));
+        // Whatever was downloaded is a folder of this computer: its Python is not trusted
+        assert!(!pyrun::trust::is_trusted(&d));
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -2325,11 +2343,11 @@ mod tests {
                 folder: None,
                 files_open: false,
                 search: None,
-                server: None,
                 server_dlg: None,
                 server_dlg_open: false,
-                remote: Vec::new(),
-                note: None,
+                server_job: None,
+                server_plan: None,
+                server_menu: None,
                 search_open: false,
             home_templates: false,
                 recent: Vec::new(),
@@ -2376,11 +2394,11 @@ mod tests {
                 folder: None,
                 files_open: false,
                 search: None,
-                server: None,
                 server_dlg: None,
                 server_dlg_open: false,
-                remote: Vec::new(),
-                note: None,
+                server_job: None,
+                server_plan: None,
+                server_menu: None,
                 search_open: false,
             home_templates: false,
                 recent: Vec::new(),

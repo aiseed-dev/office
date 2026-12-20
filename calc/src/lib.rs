@@ -744,10 +744,9 @@ pub struct Calc {
     pub open_dialog_request: bool,
     /// File > Search a folder was pressed: the app that embeds the editor opens its large dialog
     pub folder_search_request: bool,
-    /// File > Open Server Folder was pressed: the app that embeds the editor opens its prompt
-    pub server_folder_request: bool,
-    /// Where a workbook fetched from a server lives (`sftp://…`); shown in File > Info
-    place: Option<String>,
+    /// File > Download from Server / Upload to Server, or the project panel's server entries,
+    /// were pressed: the app that embeds the editor opens its dialog (`ui::serverdlg`)
+    pub server_ask: Option<ui::serverdlg::Ask>,
     pub(crate) embedded: bool,
     /// Set when the view is a part of another program's window (src/part.rs):
     /// only the grid is drawn, sized by its parent. `None` in the application.

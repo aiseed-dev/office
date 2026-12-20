@@ -1,6 +1,6 @@
 = Search a folder
 
-It is in the File tab, and in the list at the left of the Home page, right below "Open Server Folder".
+It is in the File tab, and in the list at the left of the Home page, right below "Open folder".
 
 *State: Implemented* — You can use it now.
 
@@ -20,8 +20,6 @@ A large dialog opens over the window. It is laid out like a page of search resul
 Enter searches. Esc closes the dialog. The list scrolls. The results stay when you close the dialog and open it again for the same folder.
 
 The folder is the one shown on the Home page. When none is shown, it is the folder opened last, or the folder of the document. When there is none, the dialog asks for a folder.
-
-For a folder on a server (link:Open Server Folder.adoc[Open Server Folder]), it searches the working copy: only the documents that were fetched when you opened them.
 
 **Searching inside one file is done with link:../Home/Replace.adoc[Replace].**
 This one searches across folders.

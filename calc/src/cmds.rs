@@ -54,8 +54,11 @@ impl ui::filemenu::FileScreen for Calc {
     fn ask_folder_search(&mut self) {
         self.folder_search_request = true;
     }
-    fn ask_server_folder(&mut self) {
-        self.server_folder_request = true;
+    fn ask_server(&mut self, ask: ui::serverdlg::Ask) {
+        self.server_ask = Some(ask);
+    }
+    fn unsaved(&self) -> bool {
+        self.dirty
     }
     fn new_file(&mut self) -> bool {
         self.new_book()
@@ -4686,10 +4689,10 @@ impl Calc {
             I::new("f-open", ui::t!("open")),
             // **フォルダを開き直す**(2026-08-25 発注者)。文章の画面と同じ物
             I::new("f-folder", ui::t!("open_folder")),
-            // A folder on a server over SFTP: the app asks for the address
-            I::new("f-server", ui::t!("open_server_folder")),
             // Opens the large dialog of the app, right below "Open folder"
             I::new("f-find", ui::t!("search_folder")),
+            I::new("f-download", ui::t!("download_from_server")),
+            I::new("f-upload", ui::t!("upload_to_server")),
             I::new("f-recent", ui::t!("recent")).on(self.file_view == 1),
             I::new("f-save", ui::t!("save")).gap(),
             I::new("f-saveas", ui::t!("save_2")),

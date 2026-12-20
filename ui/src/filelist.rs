@@ -167,6 +167,41 @@ pub fn make_button(look: &Look, mark: &'static str, _name: SharedString) -> Stat
         )
 }
 
+/// The button "Get from Server" beside the buttons that make things: it has a text, because
+/// a picture alone does not say what it does. The binding is the caller's, as for the others.
+pub fn server_button(look: &Look) -> Stateful<Div> {
+    let s = look.scale;
+    let hover = look.hover;
+    div()
+        .id("fl-server-get")
+        .flex_none()
+        .px_1()
+        .py_0p5()
+        .rounded_sm()
+        .cursor_pointer()
+        .hover(move |st| st.bg(hover))
+        .text_size(px(s * 11.0))
+        .text_color(look.fg)
+        .child(crate::t!("server_get"))
+}
+
+/// A right click on a row asks for the menu of the row (Upload to Server): `set` gets
+/// [`crate::serverdlg::Ask::Menu`] with the place of the click in the window.
+pub fn on_right<V: 'static>(
+    line: Stateful<Div>,
+    path: std::path::PathBuf,
+    cx: &mut gpui::Context<V>,
+    set: impl Fn(&mut V, crate::serverdlg::Ask) + 'static,
+) -> Stateful<Div> {
+    line.on_mouse_down(
+        gpui::MouseButton::Right,
+        cx.listener(move |v, ev: &gpui::MouseDownEvent, _, cx| {
+            set(v, crate::serverdlg::Ask::Menu(path.clone(), ev.position));
+            cx.notify();
+        }),
+    )
+}
+
 /// 行1つ。/// 行1つ。**押す結び付けは付いていません** — 呼ぶ側が
 /// `.on_click(cx.listener(…))` を足します。
 ///

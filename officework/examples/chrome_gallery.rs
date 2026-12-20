@@ -30,8 +30,8 @@ impl Render for Gallery {
         ui::theme::set_dark(self.dark);
         let s = 1.0;
         let tabs = vec![
-            ui::winbar::Tab { title: "doc.docx".into(), kind: ui::glyph::TabIcon::Doc, draft: false, tip: None },
-            ui::winbar::Tab { title: "ledger.xlsx".into(), kind: ui::glyph::TabIcon::Sheet, draft: true, tip: None },
+            ui::winbar::Tab { title: "doc.docx".into(), kind: ui::glyph::TabIcon::Doc, draft: false },
+            ui::winbar::Tab { title: "ledger.xlsx".into(), kind: ui::glyph::TabIcon::Sheet, draft: true },
         ];
         let bar = ui::winbar::tab_bar(&tabs, self.shown, self.home, "aiseed office", &c, s, false, cx,
             |v: &mut Gallery, _| v.home = true,

@@ -1039,7 +1039,14 @@ impl Writer {
                                 .on_click(cx.listener(|t, _, _, cx| {
                                     t.fl_start(crate::FlJob::NewDoc);
                                     cx.notify()
-                                }))),
+                                })))
+                            .children(self.embedded.then(|| {
+                                let to = dir.to_path_buf();
+                                ui::filelist::server_button(&look).on_click(cx.listener(move |t, _, _, cx| {
+                                    t.server_ask = Some(ui::serverdlg::Ask::Get(to.clone()));
+                                    cx.notify()
+                                }))
+                            })),
                     );
                     // **木の根を、いま見ているフォルダに同期**(2026-08-31
                     // 発注者「IDE にあるものと同じでいい」)。フォルダを
@@ -1071,6 +1078,11 @@ impl Writer {
                                 }));
                             let path2 = e.path.clone();
                             let path3 = e.path.clone();
+                            let line = if self.embedded {
+                                ui::filelist::on_right(line, e.path.clone(), cx, |t: &mut Writer, a| t.server_ask = Some(a))
+                            } else {
+                                line
+                            };
                             d = d.child(
                                 div().flex().flex_row().items_center().gap_1()
                                     .child(div().flex_1().min_w(px(0.0)).child(line))
@@ -1115,6 +1127,11 @@ impl Writer {
                         }));
                         let path2 = e.path.clone();
                         let path3 = e.path.clone();
+                        let line = if self.embedded {
+                            ui::filelist::on_right(line, e.path.clone(), cx, |t: &mut Writer, a| t.server_ask = Some(a))
+                        } else {
+                            line
+                        };
                         d = d.child(
                             div().flex().flex_row().items_center().gap_1()
                                 .child(div().flex_1().min_w(px(0.0)).child(line))

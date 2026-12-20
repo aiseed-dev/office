@@ -70,9 +70,11 @@ pub trait FileScreen: crate::appcmd::Screen {
     fn opened(&self) -> Option<std::path::PathBuf>;
     /// File > Search a folder: asks the app that embeds the editor to open its large dialog
     fn ask_folder_search(&mut self);
-    /// File > Open Server Folder: asks the app that embeds the editor to open its prompt for
-    /// the address of a folder on a server (SFTP)
-    fn ask_server_folder(&mut self);
+    /// File > Download from Server and Upload to Server: asks the app that embeds the editor
+    /// to open its dialog (the dialog and the `sftp` calls belong to the app)
+    fn ask_server(&mut self, ask: crate::serverdlg::Ask);
+    /// Whether the document has changes that are not saved
+    fn unsaved(&self) -> bool;
 
     // ---- 文書を扱うアプリの共通の動詞 ----
     //
@@ -154,12 +156,6 @@ pub fn run(s: &mut impl FileScreen, id: &str) -> bool {
             s.ask_folder_search();
             true
         }
-        // The prompt for a server folder belongs to the app too
-        "f-server" => {
-            s.tab_to_prev();
-            s.ask_server_folder();
-            true
-        }
         // **前に保存できずに終わった控えの一覧**(2026-08-21 の B-3)。
         // 中身はアプリが描きます — ここは面を切り替えるだけです
         "f-recover" => {
@@ -219,6 +215,33 @@ pub fn run_cx<S: FileScreen + Sized + 'static>(
         "f-folder" => {
             s.tab_to_prev();
             s.folder_dialog_now(cx);
+            true
+        }
+        // Download one file from a server and open it
+        "f-download" => {
+            let start = s
+                .opened()
+                .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+                .or_else(|| crate::settings::get("folder").map(std::path::PathBuf::from))
+                .filter(|d| d.is_dir());
+            s.tab_to_prev();
+            s.ask_server(crate::serverdlg::Ask::Download(start));
+            true
+        }
+        // Save the document, then send it to the server it came from (or to a folder that is
+        // asked for). A document without a name has no file to send yet.
+        "f-upload" => {
+            match s.opened() {
+                None => s.say(crate::t!("server_upload_save_first").to_string()),
+                Some(p) => {
+                    s.save_now(cx);
+                    // A save that did not happen (a lock, a refused name) said why
+                    if !s.unsaved() {
+                        s.tab_to_prev();
+                        s.ask_server(crate::serverdlg::Ask::Upload(p));
+                    }
+                }
+            }
             true
         }
         "f-save" => {

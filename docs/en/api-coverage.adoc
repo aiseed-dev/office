@@ -89,8 +89,9 @@ package" in link:python-manual.adoc[the Python manual].
 |Info |詳細情報 |✅ |d.core_properties |d.core_properties |wb.properties
 |Quit |終了 | |— |— |—
 |Open Folder |フォルダーを開く | |— |— |—
-|Open Server Folder |サーバーのフォルダーを開く | |— |— |—
 |Search a folder |フォルダーから探す | |— |— |—
+|Download from Server |サーバーからダウンロード | |— |— |—
+|Upload to Server |サーバーにアップロード | |— |— |—
 |Open URL |URLを開く | |— |— |—
 |Recover |復旧 | |— |— |—
 |Merge data (CSV) |データを差し込む(CSV) |✅ |mcp.doc_merge_fields() / mcp.doc_fill(1行分) |— |—

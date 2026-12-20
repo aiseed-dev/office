@@ -1,6 +1,15 @@
-//! **The prompt for a folder on a server** (Home and File > Open Server Folder): one box for
-//! the address (`sftp://user@host:port/path` or `user@host:path`), the addresses opened
-//! before below it, and a line for the reason when the server cannot be reached.
+//! **The dialog for a server** (File > Download from Server, File > Upload to Server, and the
+//! Get from Server button and Upload to Server item of the project panel).
+//!
+//! The address of a folder on the server is typed (or one of the addresses used before is
+//! pressed). Then, by what the dialog is for ([`Mode`]):
+//!
+//! * Download: the folder is listed (a press on a folder opens it, `‹` goes up), a press on a
+//!   file asks where to save it (the box holds the local path; Browse… opens the file dialog of
+//!   the system; an existing file is asked about before it is replaced).
+//! * Get: the same listing, with a check box in every row; Get downloads what is checked into
+//!   the folder the project panel shows. The names that exist there are asked about once.
+//! * Upload: only the address of the folder to send to is asked.
 //!
 //! The dialog only asks. The app that owns it runs `sftp` (`face::sftp`) off the UI thread,
 //! and reports the progress and the reason back with [`ServerDialog::set_status`].
@@ -10,12 +19,66 @@ use gpui::{
     EventEmitter, FocusHandle, Focusable, SharedString, UTF16Selection, Window,
 };
 use std::ops::Range;
+use std::path::PathBuf;
 use typeset::Editor;
+
+/// What the dialog is for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Mode {
+    /// File > Download from Server: one file, saved where the user says (the folder the save
+    /// place starts in), and then opened
+    Download(Option<PathBuf>),
+    /// Project panel > Get from Server: files and folders, into this folder
+    Get(PathBuf),
+    /// Upload: ask the folder on the server to send the named file or folder to
+    Upload(String),
+}
+
+/// What an editor asks the app that embeds it for (the editor cannot open the dialog itself:
+/// the dialog and the `sftp` calls belong to the app). The editor puts it in its
+/// `server_ask`, and the app takes it.
+#[derive(Clone, Debug)]
+pub enum Ask {
+    /// File > Download from Server (the folder the save place starts in)
+    Download(Option<PathBuf>),
+    /// Project panel > Get from Server (the folder the panel shows)
+    Get(PathBuf),
+    /// Send this file or folder (File > Upload to Server, once the document is saved, and the
+    /// item of the project panel menu)
+    Upload(PathBuf),
+    /// A right click on a file or folder of the project panel: the menu opens at the point
+    Menu(PathBuf, gpui::Point<gpui::Pixels>),
+}
+
+/// Where the dialog is.
+#[derive(Clone, PartialEq, Eq, Debug)]
+enum Stage {
+    /// The box takes the address of a folder
+    Address,
+    /// A folder of the server is listed
+    Browse,
+    /// The box takes the local path to save the chosen file to
+    Place,
+    /// These files exist already; Enter replaces them
+    Replace(Vec<String>),
+}
 
 /// What the dialog asks its owner for.
 pub enum ServerEvent {
-    /// Open the folder at this address (the text as typed)
+    /// The address was typed (the text as typed): list that folder (download, get), or send to
+    /// that folder (upload)
     Open(String),
+    /// A folder of the listing was pressed (its address, as `sftp://…`)
+    List(String),
+    /// Download this file (its address) to this local path
+    Download(String, PathBuf),
+    /// Get these (address, is a folder)
+    Get(Vec<(String, bool)>),
+    /// The names that exist were agreed to be replaced: go on with the Get
+    ConfirmGet,
+    /// Browse… was pressed: the owner opens the file dialog of the system, starting from the
+    /// text of the box, and gives the answer back with [`ServerDialog::set_place`]
+    BrowsePlace(String),
     /// Close the dialog
     Close,
 }
@@ -26,7 +89,7 @@ pub const SETTINGS_KEY: &str = "sftp_recent";
 /// How many addresses are remembered.
 const KEEP: usize = 8;
 
-/// The addresses opened before, newest first.
+/// The addresses used before, newest first.
 pub fn remembered() -> Vec<String> {
     crate::settings::get(SETTINGS_KEY)
         .map(|s| s.split_whitespace().map(str::to_string).collect())
@@ -43,6 +106,16 @@ pub fn remember(url: &str) {
 }
 
 pub struct ServerDialog {
+    mode: Mode,
+    stage: Stage,
+    /// The folder that is listed (the real path on the server) and what is in it
+    listing: Option<(face::sftp::Addr, Vec<face::sftp::Item>)>,
+    /// The file that was chosen (Download)
+    chosen: Option<face::sftp::Addr>,
+    /// What is checked (Get): the address and whether it is a folder
+    picked: Vec<(face::sftp::Addr, bool)>,
+    /// The place text for which the question about replacing was asked (Download)
+    asked_replace: Option<String>,
     input: Editor,
     recent: Vec<String>,
     /// The line under the box: the progress, or the reason of the last failure
@@ -74,6 +147,12 @@ impl crate::HasEditor for ServerDialog {
 impl ServerDialog {
     pub fn new(cx: &mut Context<Self>) -> Self {
         ServerDialog {
+            mode: Mode::Download(None),
+            stage: Stage::Address,
+            listing: None,
+            chosen: None,
+            picked: Vec::new(),
+            asked_replace: None,
             input: Editor::new(""),
             recent: remembered(),
             status: String::new(),
@@ -89,8 +168,15 @@ impl ServerDialog {
         self.look = Some((chrome, scale));
     }
 
-    /// Shows the dialog again: the remembered addresses are read again and the box is empty.
-    pub fn reopen(&mut self) {
+    /// Shows the dialog again for `mode`: the remembered addresses are read again and the box
+    /// is empty.
+    pub fn reopen(&mut self, mode: Mode) {
+        self.mode = mode;
+        self.stage = Stage::Address;
+        self.listing = None;
+        self.chosen = None;
+        self.picked.clear();
+        self.asked_replace = None;
         self.input = Editor::new("");
         self.recent = remembered();
         self.status.clear();
@@ -109,6 +195,32 @@ impl ServerDialog {
         self.busy = busy;
     }
 
+    /// The folder was listed: shows it (Download and Get).
+    pub fn show_listing(&mut self, real: face::sftp::Addr, items: Vec<face::sftp::Item>) {
+        let mut items: Vec<_> = items.into_iter().filter(|i| !i.name.starts_with('.')).collect();
+        items.truncate(crate::filelist::LIST_CAP);
+        self.listing = Some((real, items));
+        self.stage = Stage::Browse;
+        self.status.clear();
+        self.busy = false;
+    }
+
+    /// The place chosen in the file dialog of the system.
+    pub fn set_place(&mut self, p: &std::path::Path) {
+        if self.stage == Stage::Place {
+            self.put(&p.to_string_lossy());
+            self.asked_replace = None;
+            self.status.clear();
+        }
+    }
+
+    /// These files exist below the folder already (Get): asks whether to replace them.
+    pub fn ask_replace(&mut self, names: Vec<String>) {
+        self.stage = Stage::Replace(names);
+        self.status.clear();
+        self.busy = false;
+    }
+
     fn put(&mut self, text: &str) {
         self.input = Editor::new(text);
         self.input.move_to(text.len(), false);
@@ -118,8 +230,90 @@ impl ServerDialog {
         if self.busy {
             return;
         }
-        let t = self.input.text().trim().to_string();
-        cx.emit(ServerEvent::Open(t));
+        match self.stage.clone() {
+            Stage::Address => {
+                let t = self.input.text().trim().to_string();
+                cx.emit(ServerEvent::Open(t));
+            }
+            Stage::Browse => self.get(cx),
+            Stage::Place => {
+                let t = self.input.text().trim().to_string();
+                self.download(t, cx);
+            }
+            Stage::Replace(_) => {
+                self.busy = true;
+                cx.emit(ServerEvent::ConfirmGet);
+            }
+        }
+    }
+
+    /// Get was pressed (or Enter in the listing of a Get): what is checked is asked for.
+    fn get(&mut self, cx: &mut Context<Self>) {
+        if !matches!(self.mode, Mode::Get(_)) || self.picked.is_empty() {
+            return;
+        }
+        self.busy = true;
+        let v = self.picked.iter().map(|(a, d)| (a.url(), *d)).collect();
+        cx.emit(ServerEvent::Get(v));
+    }
+
+    /// Enter in the Place stage: a name that exists is asked about once.
+    fn download(&mut self, text: String, cx: &mut Context<Self>) {
+        let Some(file) = self.chosen.clone() else { return };
+        if text.is_empty() {
+            return;
+        }
+        let mut to = PathBuf::from(&text);
+        if to.is_dir() {
+            to = to.join(face::sftp::local_name(&file));
+        }
+        let key = to.to_string_lossy().to_string();
+        if to.exists() && self.asked_replace.as_deref() != Some(key.as_str()) {
+            self.status = crate::tf!("server_replace", to.file_name().unwrap_or_default().to_string_lossy()).to_string();
+            self.asked_replace = Some(key);
+            return;
+        }
+        self.busy = true;
+        cx.emit(ServerEvent::Download(file.url(), to));
+    }
+
+    /// A file of the listing was pressed (Download): the box becomes the place to save it to.
+    fn choose(&mut self, file: face::sftp::Addr) {
+        let name = face::sftp::local_name(&file);
+        let at = match &self.mode {
+            Mode::Download(Some(d)) => d.join(&name),
+            _ => PathBuf::from(&name),
+        };
+        self.chosen = Some(file);
+        self.stage = Stage::Place;
+        self.asked_replace = None;
+        self.status.clear();
+        self.put(&at.to_string_lossy());
+    }
+
+    /// Checks or unchecks an item (Get).
+    fn toggle(&mut self, a: face::sftp::Addr, is_dir: bool) {
+        let url = a.url();
+        if let Some(i) = self.picked.iter().position(|(p, _)| p.url() == url) {
+            self.picked.remove(i);
+        } else {
+            self.picked.push((a, is_dir));
+        }
+    }
+
+    /// Esc: an open question is only closed; else the dialog closes.
+    fn cancel(&mut self, cx: &mut Context<Self>) {
+        if self.busy && matches!(self.stage, Stage::Replace(_)) {
+            return;
+        }
+        if matches!(self.stage, Stage::Replace(_)) {
+            self.stage = Stage::Browse;
+            self.status.clear();
+        } else if self.asked_replace.take().is_some() {
+            self.status.clear();
+        } else {
+            cx.emit(ServerEvent::Close);
+        }
     }
 }
 
@@ -194,12 +388,6 @@ impl gpui::Render for ServerDialog {
             window.focus(&self.focus, cx);
         }
         let Some((c, s)) = self.look else { return div().into_any_element() };
-        let mut shown = self.input.text().to_string();
-        let empty = shown.is_empty();
-        if self.focus.is_focused(window) {
-            let at = self.input.cursor().min(shown.len());
-            shown.insert(at, '|');
-        }
         let push = |id: &'static str, label: SharedString, primary: bool| {
             let hover = c.hover;
             let d = div().id(id).flex_none().px_3().py_1().rounded_sm().cursor_pointer().border_1().border_color(c.primary).text_size(px(s * 12.0));
@@ -210,6 +398,37 @@ impl gpui::Render for ServerDialog {
                 d.text_color(c.primary).hover(move |x| x.bg(hover)).child(label)
             }
         };
+        let input_box = |this: &Self, id: &'static str, hint: SharedString, cx: &mut Context<Self>| {
+            let mut shown = this.input.text().to_string();
+            let empty = shown.is_empty();
+            if this.focus.is_focused(window) {
+                let at = this.input.cursor().min(shown.len());
+                shown.insert(at, '|');
+            }
+            div()
+                .id(id)
+                .flex_1()
+                .min_w(px(0.0))
+                .h(px(s * 32.0))
+                .flex()
+                .items_center()
+                .px(px(s * 10.0))
+                .rounded(px(s * 3.0))
+                .cursor_text()
+                .border_1()
+                .border_color(c.input_focus)
+                .bg(c.paper)
+                .text_color(if empty { c.text3 } else { c.text })
+                .text_size(px(s * 13.0))
+                .whitespace_nowrap()
+                .overflow_hidden()
+                .child(SharedString::from(if empty { hint.to_string() } else { shown }))
+                .on_click(cx.listener(|t, _, window, cx| {
+                    window.focus(&t.focus, cx);
+                    cx.notify()
+                }))
+        };
+        let title = |text: String| div().text_size(px(s * 16.0)).font_weight(gpui::FontWeight::BOLD).child(SharedString::from(text));
         let mut card = div()
             .id("srv-card")
             .w(px(s * 620.0))
@@ -223,49 +442,199 @@ impl gpui::Render for ServerDialog {
             .flex_col()
             .gap(px(s * 10.0))
             .text_color(c.text)
-            .on_click(|_, _, _| {})
-            .child(div().text_size(px(s * 16.0)).font_weight(gpui::FontWeight::BOLD).child(crate::t!("server_prompt_title")))
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(s * 8.0))
-                    .child(
+            .on_click(|_, _, _| {});
+        let stage = self.stage.clone();
+        match stage {
+            Stage::Address => {
+                let upload = matches!(self.mode, Mode::Upload(_));
+                let head = match &self.mode {
+                    Mode::Upload(name) => crate::tf!("server_upload_title", name).to_string(),
+                    _ => crate::t!("server_prompt_title").to_string(),
+                };
+                let go_label: SharedString = if upload { crate::t!("server_upload_button").into() } else { crate::t!("open").into() };
+                card = card.child(title(head)).child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(s * 8.0))
+                        .child(input_box(self, "srv-input", crate::t!("server_prompt_hint").into(), cx))
+                        .child(push("srv-open", go_label, true).on_click(cx.listener(|t, _, _, cx| {
+                            t.go(cx);
+                            cx.notify()
+                        })))
+                        .child(push("srv-cancel", crate::t!("cancel").into(), false).on_click(cx.listener(|_, _, _, cx| cx.emit(ServerEvent::Close)))),
+                );
+                card = card.child(div().text_size(px(s * 11.0)).text_color(c.text2).child(crate::t!("server_prompt_note")));
+            }
+            Stage::Browse => {
+                let many = matches!(self.mode, Mode::Get(_));
+                let (here, items) = self.listing.clone().unwrap_or_else(|| (face::sftp::Addr { user: None, host: String::new(), port: None, path: String::new() }, Vec::new()));
+                card = card.child(title(here.url())).child(
+                    div().text_size(px(s * 11.0)).text_color(c.text2).child(if many { crate::t!("server_get_hint") } else { crate::t!("server_pick_file") }),
+                );
+                let hover = c.hover;
+                let mut list = div().id("srv-list").flex().flex_col().max_h(px(s * 340.0)).overflow_y_scroll();
+                if let Some(up) = here.parent() {
+                    let name = up.name();
+                    let name = if name.is_empty() { "/".to_string() } else { name };
+                    list = list.child(
                         div()
-                            .id("srv-input")
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .h(px(s * 32.0))
-                            .flex()
-                            .items_center()
-                            .px(px(s * 10.0))
-                            .rounded(px(s * 3.0))
-                            .cursor_text()
-                            .border_1()
-                            .border_color(c.input_focus)
-                            .bg(c.paper)
-                            .text_color(if empty { c.text3 } else { c.text })
-                            .text_size(px(s * 13.0))
-                            .whitespace_nowrap()
-                            .overflow_hidden()
-                            .child(SharedString::from(if empty { crate::t!("server_prompt_hint").to_string() } else { shown }))
-                            .on_click(cx.listener(|t, _, window, cx| {
-                                window.focus(&t.focus, cx);
+                            .id("srv-up")
+                            .px(px(s * 6.0))
+                            .py(px(s * 3.0))
+                            .rounded_sm()
+                            .cursor_pointer()
+                            .hover(move |x| x.bg(hover))
+                            .text_size(px(s * 12.5))
+                            .text_color(c.primary)
+                            .child(SharedString::from(format!("‹ {}", crate::tf!("up", name))))
+                            .on_click(cx.listener(move |_, _, _, cx| {
+                                cx.emit(ServerEvent::List(up.url()));
                                 cx.notify()
                             })),
-                    )
-                    .child(push("srv-open", crate::t!("open").into(), true).on_click(cx.listener(|t, _, _, cx| {
-                        t.go(cx);
-                        cx.notify()
-                    })))
-                    .child(push("srv-cancel", crate::t!("cancel").into(), false).on_click(cx.listener(|_, _, _, cx| cx.emit(ServerEvent::Close)))),
-            )
-            .child(div().text_size(px(s * 11.0)).text_color(c.text2).child(crate::t!("server_prompt_note")));
+                    );
+                }
+                if items.is_empty() {
+                    list = list.child(div().px(px(s * 6.0)).py(px(s * 3.0)).text_size(px(s * 12.0)).text_color(c.text2).child(crate::t!("folder_empty")));
+                }
+                for (i, it) in items.iter().enumerate() {
+                    let at = here.join(&it.name);
+                    let is_dir = it.is_dir;
+                    let on = self.picked.iter().any(|(p, _)| p.url() == at.url());
+                    let at1 = at.clone();
+                    let at2 = at.clone();
+                    let mut row = div()
+                        .id(SharedString::from(format!("srv-item-{i}")))
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(s * 6.0))
+                        .px(px(s * 6.0))
+                        .py(px(s * 3.0))
+                        .rounded_sm()
+                        .hover(move |x| x.bg(hover));
+                    if many {
+                        row = row.child(
+                            div()
+                                .id(SharedString::from(format!("srv-check-{i}")))
+                                .flex_none()
+                                .w(px(s * 14.0))
+                                .h(px(s * 14.0))
+                                .border_1()
+                                .border_color(c.primary)
+                                .rounded(px(s * 2.0))
+                                .cursor_pointer()
+                                .bg(if on { c.primary } else { c.paper })
+                                .text_size(px(s * 10.0))
+                                .text_color(gpui::rgb(0xffffff))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(if on { "✓" } else { "" })
+                                .on_click(cx.listener(move |t, _, _, cx| {
+                                    t.toggle(at1.clone(), is_dir);
+                                    cx.notify()
+                                })),
+                        );
+                    }
+                    let label = if is_dir { format!("▸ {}", it.name) } else { it.name.clone() };
+                    row = row.child(
+                        div()
+                            .id(SharedString::from(format!("srv-name-{i}")))
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .cursor_pointer()
+                            .text_size(px(s * 12.5))
+                            .text_color(if is_dir { c.primary } else { c.text })
+                            .whitespace_nowrap()
+                            .overflow_hidden()
+                            .child(SharedString::from(label))
+                            .on_click(cx.listener(move |t, _, _, cx| {
+                                if is_dir {
+                                    cx.emit(ServerEvent::List(at2.url()));
+                                } else if many {
+                                    t.toggle(at2.clone(), false);
+                                } else {
+                                    t.choose(at2.clone());
+                                }
+                                cx.notify()
+                            })),
+                    );
+                    if !is_dir {
+                        row = row.child(div().flex_none().text_size(px(s * 11.0)).text_color(c.text3).child(SharedString::from(it.size.to_string())));
+                    }
+                    list = list.child(row);
+                }
+                card = card.child(list);
+                let mut foot = div().flex().flex_row().items_center().gap(px(s * 8.0));
+                if many {
+                    let n = self.picked.len();
+                    foot = foot.child(
+                        push("srv-get", SharedString::from(crate::tf!("server_get_button", n).to_string()), n > 0).on_click(cx.listener(|t, _, _, cx| {
+                            t.get(cx);
+                            cx.notify()
+                        })),
+                    );
+                }
+                foot = foot.child(push("srv-cancel", crate::t!("cancel").into(), false).on_click(cx.listener(|_, _, _, cx| cx.emit(ServerEvent::Close))));
+                card = card.child(foot);
+            }
+            Stage::Place => {
+                let name = self.chosen.as_ref().map(|a| a.name()).unwrap_or_default();
+                card = card.child(title(crate::tf!("server_place_title", name).to_string())).child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(s * 8.0))
+                        .child(input_box(self, "srv-place", "".into(), cx))
+                        .child(push("srv-browse", crate::t!("server_browse").into(), false).on_click(cx.listener(|t, _, _, cx| {
+                            cx.emit(ServerEvent::BrowsePlace(t.input.text().to_string()));
+                            cx.notify()
+                        }))),
+                );
+                card = card.child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .gap(px(s * 8.0))
+                        .child(push("srv-download", crate::t!("server_download_button").into(), true).on_click(cx.listener(|t, _, _, cx| {
+                            t.go(cx);
+                            cx.notify()
+                        })))
+                        .child(push("srv-cancel", crate::t!("cancel").into(), false).on_click(cx.listener(|_, _, _, cx| cx.emit(ServerEvent::Close)))),
+                );
+            }
+            Stage::Replace(names) => {
+                card = card.child(title(crate::t!("server_replace_title").to_string()));
+                let mut list = div().flex().flex_col().text_size(px(s * 12.5));
+                for n in names.iter().take(8) {
+                    list = list.child(SharedString::from(n.clone()));
+                }
+                if names.len() > 8 {
+                    list = list.child(SharedString::from(crate::tf!("more_not_shown_2", names.len() - 8).to_string()));
+                }
+                card = card.child(list).child(div().text_size(px(s * 12.0)).text_color(c.text2).child(crate::t!("server_replace_keys"))).child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .gap(px(s * 8.0))
+                        .child(push("srv-replace", crate::t!("server_replace_button").into(), true).on_click(cx.listener(|t, _, _, cx| {
+                            t.go(cx);
+                            cx.notify()
+                        })))
+                        .child(push("srv-cancel", crate::t!("cancel").into(), false).on_click(cx.listener(|t, _, _, cx| {
+                            t.cancel(cx);
+                            cx.notify()
+                        }))),
+                );
+            }
+        }
         if !self.status.is_empty() {
             card = card.child(div().id("srv-status").text_size(px(s * 12.0)).text_color(if self.busy { c.text2 } else { gpui::rgb(0xB3261E).into() }).child(SharedString::from(self.status.clone())));
         }
-        if !self.recent.is_empty() {
+        if self.stage == Stage::Address && !self.recent.is_empty() {
             let mut list = div().flex().flex_col().child(
                 div().text_size(px(s * 11.0)).text_color(c.text2).pb(px(s * 2.0)).child(crate::t!("server_recent_heading")),
             );
@@ -348,7 +717,10 @@ impl gpui::Render for ServerDialog {
                 t.go(cx);
                 cx.notify();
             }))
-            .on_action(cx.listener(|_, _: &crate::Cancel, _, cx| cx.emit(ServerEvent::Close)))
+            .on_action(cx.listener(|t, _: &crate::Cancel, _, cx| {
+                t.cancel(cx);
+                cx.notify();
+            }))
             .flex()
             .items_center()
             .justify_center()

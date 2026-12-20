@@ -137,10 +137,9 @@ pub struct Writer {
     pub open_dialog_request: bool,
     /// File > Search a folder was pressed: the app that embeds the editor opens its large dialog
     pub folder_search_request: bool,
-    /// File > Open Server Folder was pressed: the app that embeds the editor opens its prompt
-    pub server_folder_request: bool,
-    /// Where a document fetched from a server lives (`sftp://…`); shown in File > Info
-    place: Option<String>,
+    /// File > Download from Server / Upload to Server, or the project panel's server entries,
+    /// were pressed: the app that embeds the editor opens its dialog (`ui::serverdlg`)
+    pub server_ask: Option<ui::serverdlg::Ask>,
     /// **`officework` の中に埋め込まれているか**(2026-08-19。統合の段1)。
     ///
     /// 立っていると、一覧のクリックは自分で開かず `open_request` に置きます。
@@ -896,18 +895,6 @@ impl Writer {
     /// これを立てると、一覧のクリックは自分で開かず `open_request` に置きます。
     pub fn set_embedded(&mut self) {
         self.embedded = true;
-    }
-
-    /// The document is a working copy of a file on a server: its place is the server address
-    /// (File > Info shows it), and `held_by` is who holds the edit lock there, when somebody
-    /// else does (the document is then not saved over, as for a local lock file).
-    pub fn set_server_place(&mut self, place: Option<String>, held_by: Option<String>) {
-        self.place = place;
-        if let Some(who) = held_by {
-            let name = self.path.as_ref().and_then(|p| p.file_name()).unwrap_or_default().to_string_lossy().to_string();
-            self.status = ui::tf!("open_overwrite_save_blocked", name, who.clone()).into();
-            self.locked_by = Some(who);
-        }
     }
 
     /// **いまファイルのページを出しているか**(統合の段8)。

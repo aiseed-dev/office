@@ -13400,10 +13400,6 @@
   "kind": "msg"
  },
  {
-  "key": "open_server_folder",
-  "kind": "msg"
- },
- {
   "key": "server_prompt_title",
   "kind": "msg"
  },
@@ -13421,18 +13417,6 @@
  },
  {
   "key": "server_connecting",
-  "kind": "msg"
- },
- {
-  "key": "server_opening",
-  "kind": "msg"
- },
- {
-  "key": "server_saving",
-  "kind": "msg"
- },
- {
-  "key": "server_saved",
   "kind": "msg"
  },
  {
@@ -13465,6 +13449,102 @@
  },
  {
   "key": "server_changed",
+  "kind": "msg"
+ },
+ {
+  "key": "download_from_server",
+  "kind": "msg"
+ },
+ {
+  "key": "upload_to_server",
+  "kind": "msg"
+ },
+ {
+  "key": "server_get",
+  "kind": "msg"
+ },
+ {
+  "key": "server_get_hint",
+  "kind": "msg"
+ },
+ {
+  "key": "server_pick_file",
+  "kind": "msg"
+ },
+ {
+  "key": "server_get_button",
+  "kind": "msg"
+ },
+ {
+  "key": "server_place_title",
+  "kind": "msg"
+ },
+ {
+  "key": "server_browse",
+  "kind": "msg"
+ },
+ {
+  "key": "server_download_button",
+  "kind": "msg"
+ },
+ {
+  "key": "server_upload_button",
+  "kind": "msg"
+ },
+ {
+  "key": "server_upload_title",
+  "kind": "msg"
+ },
+ {
+  "key": "server_replace",
+  "kind": "msg"
+ },
+ {
+  "key": "server_replace_title",
+  "kind": "msg"
+ },
+ {
+  "key": "server_replace_keys",
+  "kind": "msg"
+ },
+ {
+  "key": "server_replace_button",
+  "kind": "msg"
+ },
+ {
+  "key": "server_exists",
+  "kind": "msg"
+ },
+ {
+  "key": "server_is_open",
+  "kind": "msg"
+ },
+ {
+  "key": "server_downloading",
+  "kind": "msg"
+ },
+ {
+  "key": "server_downloaded",
+  "kind": "msg"
+ },
+ {
+  "key": "server_uploading",
+  "kind": "msg"
+ },
+ {
+  "key": "server_uploaded",
+  "kind": "msg"
+ },
+ {
+  "key": "server_got",
+  "kind": "msg"
+ },
+ {
+  "key": "server_sent",
+  "kind": "msg"
+ },
+ {
+  "key": "server_upload_save_first",
   "kind": "msg"
  }
 ]
