@@ -8701,6 +8701,63 @@ mod incremental_layout_tests {
         assert!(runs >= 8, "only {runs} of the keys were laid out incrementally");
     }
 
+    /// What a key leaves for the pages (the pagination the pages are made from, the pages and
+    /// the face chosen from the scripts of the blocks) is what a layout of the whole document
+    /// leaves
+    #[gpui::test]
+    fn the_pages_after_a_key_are_the_pages_of_a_full_layout(cx: &mut gpui::TestAppContext) {
+        let a = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        let b = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        // A paragraph in Cyrillic is the only text that needs a face for that script
+        let mut text = long_adoc(12);
+        text += "\nТолько здесь кириллица.\n\n";
+        let doc0 = typeset::adoc::parse(&text).expect("parse");
+        a.update(cx, |this, _| {
+            this.doc = doc0.clone();
+            this.relayout();
+        });
+        let state = |w: &mut Writer| {
+            let src = w.page_src.as_ref().expect("page source");
+            let (paper, pn) = src.pagination.clone().expect("the pagination of the pages");
+            assert!(paper == paper::Paper::from_page(&src.page), "the pagination is for another paper");
+            let whole = paper::paginate_full(&src.sheet, paper);
+            assert_eq!((&pn.pages, &pn.offsets, &pn.starts, &pn.header_h), (&whole.pages, &whole.offsets, &whole.starts, &whole.header_h), "the shared pagination is not the one of the sheet");
+            let leaves = paper::page_leaves(src).expect("leaves");
+            let prints: Vec<Option<u64>> = leaves.iter().map(|l| l.fingerprint()).collect();
+            (w.font_name.to_string(), w.page_offsets.clone(), w.page_starts.clone(), w.header_lines.len(), prints)
+        };
+        let body = doc0.body_text();
+        let at = body.find("段落5-2です").expect("paragraph");
+        let cyr = body.find("Только").expect("cyrillic");
+        let mut last = body.clone();
+        let mut edits: Vec<(&str, usize, usize, &str)> = vec![("type", at + 3, 0, "あ"), ("enter", at + 9, 0, "\n")];
+        // Taking the only Cyrillic text away changes the scripts the face has to cover
+        edits.push(("cyrillic gone", cyr, "Только здесь кириллица.".len(), "x"));
+        for (name, at, del, put) in edits {
+            let mut t = last.clone();
+            let shift = t.len() as isize - body.len() as isize;
+            let mut at = (at as isize + if name == "cyrillic gone" { shift } else { 0 }).clamp(0, t.len() as isize) as usize;
+            while !t.is_char_boundary(at) {
+                at -= 1;
+            }
+            let end = (at + del).min(t.len());
+            t.replace_range(at..end, put);
+            last = t.clone();
+            let got = a.update(cx, |this, _| {
+                this.doc.set_body_text(&t);
+                this.relayout();
+                state(this)
+            });
+            let want = b.update(cx, |this, _| {
+                this.doc = a_doc(&t, &doc0);
+                this.relayout();
+                state(this)
+            });
+            assert_eq!(got, want, "{name}");
+        }
+        assert!(a.update(cx, |this, _| this.lay_incremental_runs) >= 2, "the keys were not laid out incrementally");
+    }
+
     fn a_doc(text: &str, like: &typeset::Document) -> typeset::Document {
         let mut d = like.clone();
         d.set_body_text(text);

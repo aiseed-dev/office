@@ -2669,6 +2669,23 @@ pub enum Block {
     Table(Table),
 }
 
+impl Block {
+    /// The pieces of text of the block's runs, with the deleted text of tracked changes (it is
+    /// drawn, so its characters count)
+    pub fn texts(&self) -> Box<dyn Iterator<Item = &str> + '_> {
+        let paras: Box<dyn Iterator<Item = &Paragraph> + '_> = match self {
+            Block::Para(p) => Box::new(std::iter::once(p)),
+            Block::Table(t) => Box::new(t.rows.iter().flatten().flat_map(|c| c.paragraphs.iter())),
+        };
+        Box::new(paras.flat_map(|p| {
+            p.runs
+                .iter()
+                .chain(p.rev.deleted.iter().flat_map(|d| d.runs.iter()))
+                .map(|r| r.text.as_str())
+        }))
+    }
+}
+
 /// 用紙の設定(mm)。docx の `w:pgSz` / `w:pgMar` / `w:cols`。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PageSetup {
@@ -4052,28 +4069,13 @@ impl Document {
     ///
     /// 書体を選ぶときに使います。どの文字の種類が要るかは、文中の字を
     /// 見ないと分かりません([`crate::font::for_text`])。
+    pub fn texts(&self) -> impl Iterator<Item = &str> + '_ {
+        self.blocks.iter().flat_map(|b| b.texts())
+    }
+
+    /// The characters of [`texts`](Self::texts)
     pub fn chars(&self) -> impl Iterator<Item = char> + '_ {
-        self.blocks.iter().flat_map(|b| {
-            let paras: Vec<&Paragraph> = match b {
-                Block::Para(p) => vec![p],
-                Block::Table(t) => t
-                    .rows
-                    .iter()
-                    .flatten()
-                    .flat_map(|c| c.paragraphs.iter())
-                    .collect(),
-            };
-            // The deleted text of tracked changes is drawn, so its characters count too
-            paras
-                .into_iter()
-                .flat_map(|p| {
-                    p.runs
-                        .iter()
-                        .chain(p.rev.deleted.iter().flat_map(|d| d.runs.iter()))
-                        .flat_map(|r| r.text.chars())
-                })
-                .collect::<Vec<_>>()
-        })
+        self.texts().flat_map(|t| t.chars())
     }
     /// 段落だけを順に見る(組版は v0 では段落のみを組む)
     pub fn paragraphs(&self) -> impl Iterator<Item = &Paragraph> {

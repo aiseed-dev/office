@@ -233,6 +233,7 @@ impl Writer {
             image_cache: Default::default(),
             yosomono: Vec::new(),
             page_flat: None,
+            flat_pagination: None,
             page_src: None,
             lay_cache: None,
             lay_incremental_runs: 0,
@@ -242,8 +243,11 @@ impl Writer {
             pic_ink: (0, 0),
             pic_leaves: None,
             pic_have: None,
+            pic_stale: false,
+            lay_at: std::time::Instant::now(),
             pic_faces_key: 0,
             pic_fp: Default::default(),
+            pic_items: Default::default(),
             pic_cache: Default::default(),
             pic_drop: Vec::new(),
             pic_faces: None,
@@ -881,6 +885,7 @@ impl Writer {
         };
         let theme = &theme;
         let mut lap = paper::timing::Lap::new("lay");
+        self.lay_at = std::time::Instant::now();
         // **A layout of the blocks that changed only**, when the last layout can be built on
         let inc = match self.lay_cache.take() {
             Some(cache) if self.lay_incremental_ok() => self.lay_incremental(cache, theme),
@@ -1017,24 +1022,32 @@ impl Writer {
         paper::anchored_pictures(&composed, &mut self.page, self.pg);
         lap.mark("anchored");
         self.yosomono = paper::foreign_shapes(&composed, &self.page, self.pg);
+        lap.mark("foreign_shapes");
         // Where the drawings that stand on paragraphs are, for picking them. Only when the
         // laid-out copy holds the same drawings as the document (the numbers are the same)
-        self.drawing_boxes = if composed.drawing_anchors() == self.doc.drawing_anchors() {
+        // (a page with no anchored drawing and no inline one has nothing to look through)
+        let anchored = !self.page.anchors_at.is_empty();
+        self.drawing_boxes = if anchored && composed.drawing_anchors() == self.doc.drawing_anchors() {
             paper::drawing_boxes(&composed, &self.page, self.pg)
         } else {
             Vec::new()
         };
         // The pictures and drawings in the line, from where the layout put them
-        if composed.inline_drawings().len() == self.doc.inline_drawings().len() {
+        if (!self.page.images.is_empty() || !self.page.inline_shapes.is_empty())
+            && composed.inline_drawings().len() == self.doc.inline_drawings().len()
+        {
             self.drawing_boxes.extend(paper::inline_boxes(&composed, &self.page));
         }
+        lap.mark("drawing_boxes");
         // The drawings of the header or the footer, only while it is being edited: Euro-Office
         // takes a press on them for its own only then (the press is the text's otherwise)
         self.refresh_hf_boxes();
         // The shapes of the groups, which a second press picks
-        let anchors = composed.drawing_anchors();
-        let kids = drawing_pick::child_boxes(&anchors, &self.drawing_boxes);
-        self.drawing_boxes.extend(kids);
+        if !self.drawing_boxes.is_empty() {
+            let anchors = composed.drawing_anchors();
+            let kids = drawing_pick::child_boxes(&anchors, &self.drawing_boxes);
+            self.drawing_boxes.extend(kids);
+        }
         if self.draw_sel.is_some_and(|k| !self.drawing_boxes.iter().any(|b| (b.kind, b.index) == k))
             || self.draw_grp.iter().any(|i| !self.drawing_boxes.iter().any(|b| (b.kind, b.index) == (paper::BoxKind::Anchor, *i)))
         {
@@ -1059,6 +1072,8 @@ impl Writer {
             font: self.font_bytes.clone(),
             run_fonts,
             bg: self.dress_page.1.as_deref().map(|c| (hex(c, 0), hex(c, 1), hex(c, 2))),
+            // What `refresh_hf` paginated is the sheet the pages are made from
+            pagination: self.flat_pagination.take(),
         });
         self.layout_gen = self.layout_gen.wrapping_add(1);
         self.code_touched();
@@ -1528,6 +1543,7 @@ impl Writer {
         // **区切りなし(Web の組み方)は頁に数えない。** 組み手が折らないのに
         // 数え手だけ折ると、1本のはずの流れが「3ページ」と言われる
         // (2026-08-17 に踏んだ)
+        self.flat_pagination = None;
         if self.setting().endless() {
             self.page_offsets = vec![0.0];
             self.page_starts = vec![f32::NEG_INFINITY];
@@ -1553,24 +1569,42 @@ impl Writer {
             even_bottom_mm: self.laid_page.even_bottom_mm,
             ..self.pg
         };
-        let pn = paper::paginate_full(&self.page, paper::Paper::from_page(&pushed));
+        let mut lap = paper::timing::Lap::new("refresh_hf");
+        let pushed_paper = paper::Paper::from_page(&pushed);
+        let pn = paper::paginate_full(&self.page, pushed_paper);
+        lap.mark("paginate");
         // **頁ごとのヘッダー・フッターは、紙と同じ関数から受け取ります。**
         // 折る前の紙面で引きます(折った後は頁の数え方が変わるため)
         let hf: Vec<(Vec<typeset::Line>, Vec<typeset::Line>)> = {
             let kazu = pn.offsets.len().max(1);
-            match paper::doc_hf_pairs(&self.hf_moto, &self.font_bytes, &self.page, self.pg) {
+            // (the header and footer pages are paginated at the paper of the file; the same
+            // paper gives the same pages)
+            let own;
+            let hf_pn: &paper::Pagination = if paper::Paper::from_page(&self.pg) == pushed_paper {
+                &pn
+            } else {
+                own = paper::paginate_full(&self.page, paper::Paper::from_page(&self.pg));
+                &own
+            };
+            let pairs = paper::doc_hf_pairs_pn(&self.hf_moto, &self.font_bytes, &self.page, self.pg, hf_pn);
+            match pairs {
                 Ok(f) => (1..=kazu).map(f).collect(),
                 Err(_) => Vec::new(),
             }
         };
+        lap.mark("hf pairs");
         self.hf_kinds = paper::page_hf_kinds(&self.hf_moto, &self.page, &pn.starts, self.pg.page_fmt);
+        lap.mark("kinds");
         // The rules that close a table fragment at the foot of a page, found before the fold
         // moves the sheet
         let split_edges = paper::split_edges(&self.page, &pn);
-        self.page_offsets = pn.offsets;
-        self.page_starts = pn.starts;
-        self.page_notes = pn.notes;
-        self.page_papers = pn.papers;
+        lap.mark("split_edges");
+        let pn = std::sync::Arc::new(pn);
+        self.flat_pagination = Some((pushed_paper, pn.clone()));
+        self.page_offsets = pn.offsets.clone();
+        self.page_starts = pn.starts.clone();
+        self.page_notes = pn.notes.clone();
+        self.page_papers = pn.papers.clone();
         // **紙を1枚ずつ積む**(2026-09-02 からこれが普通の表示。前は
         // 「印刷レイアウト」の切り替えでした)。折らないと紙の絵と中身が
         // 重なる(頁の間隔は紙の高さより詰まっているため)。節で紙が変わる
@@ -1584,6 +1618,7 @@ impl Writer {
         } else {
             vec![0.0]
         };
+        lap.mark("fold_print");
         // 複数ページ(見開き)。**画面だけ**の折り方 — PDF は 1ページずつ
         // (save_pdf は組み直してから写す)。縦書きとは併せない
         //
@@ -1610,6 +1645,7 @@ impl Writer {
         }
         self.header_lines = hf.iter().map(|(h, _)| h.clone()).collect();
         self.footer_lines = hf.into_iter().map(|(_, f)| f).collect();
+        lap.mark("rest");
         self.fix_view();
     }
 

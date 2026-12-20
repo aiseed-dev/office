@@ -27,6 +27,25 @@ pub(crate) fn picture(
     Some(Arc::new(gpui::RenderImage::new(vec![image::Frame::new(buf)])))
 }
 
+/// [`picture`] for a page that was drawn before: the part of it that did not change is taken from
+/// the last picture (`old`, made from the items `was`) and only the part around the edit is drawn
+/// again. `None` when the page cannot be done that way
+pub(crate) fn picture_again(
+    leaf: &paper::pdfw::Leaf,
+    w_mm: f32,
+    h_mm: f32,
+    bai: f32,
+    faces: &paper::raster::Faces,
+    old: &gpui::RenderImage,
+    was: &paper::raster::Items,
+) -> Option<(Arc<gpui::RenderImage>, paper::raster::Items)> {
+    let size = old.size(0);
+    let prev = old.as_bytes(0)?;
+    let (bgra, items) = paper::raster::egaku_again(was, prev, leaf, w_mm, h_mm, bai, faces)?;
+    let buf = image::RgbaImage::from_raw(size.width.0 as u32, size.height.0 as u32, bgra)?;
+    Some((Arc::new(gpui::RenderImage::new(vec![image::Frame::new(buf)])), items))
+}
+
 impl Writer {
     /// Whether the document is shown as page pictures: a docx, or an .adoc
     /// edited on its pages, on stacked pages (not the flowing view, the
@@ -45,8 +64,35 @@ impl Writer {
     /// the pages could be made. When they could not (a header font that
     /// cannot be read, say), the view draws the page itself rather than
     /// showing blank paper
-    pub(crate) fn pictures_ready(&mut self) -> bool {
-        self.pictures_on() && self.pages_now().is_some()
+    ///
+    /// Only the pages in view (and one either side) are made: the whole document would make a
+    /// key in a long document cost as much as the document is long
+    pub(crate) fn pictures_ready(&mut self, pxmm: f32, from_mm: f32, to_mm: f32) -> bool {
+        if !self.pictures_on() {
+            return false;
+        }
+        let visible = self.visible_pages(pxmm, from_mm, to_mm);
+        self.pages_for(&visible).is_some()
+    }
+
+    /// The pages to draw: those in the section shown (`from_mm..to_mm`) and within one page of
+    /// the window
+    pub(crate) fn visible_pages(&self, pxmm: f32, from_mm: f32, to_mm: f32) -> std::collections::BTreeSet<usize> {
+        let view_from = self.scroll_mm;
+        let view_to = self.scroll_mm + self.view_h_px / pxmm;
+        let mut visible = std::collections::BTreeSet::new();
+        for (k, top) in self.page_tops.iter().enumerate() {
+            if *top < from_mm - 0.01 || *top >= to_mm {
+                continue;
+            }
+            let h = self.page_papers.get(k).map(|q| q.height_mm).unwrap_or(self.pg.h_mm);
+            // One page of margin either way, so scrolling finds it ready
+            if top + h < view_from - h || *top > view_to + h {
+                continue;
+            }
+            visible.insert(k);
+        }
+        visible
     }
 
     /// Give back to the GPU the pictures that are no longer shown
@@ -121,6 +167,14 @@ impl Writer {
             };
         if !covered {
             let mut lap = paper::timing::Lap::new("pages_now");
+            // Scrolling to a page not made yet adds it to the ones made for this layout, so
+            // that a few pages scrolled over do not make the leaves each time
+            let union: Option<std::collections::BTreeSet<usize>> = match (want, &self.pic_have) {
+                (Some(w), Some(h)) if fresh && w.len() + h.len() <= 16 => Some(w.union(h).copied().collect()),
+                (Some(w), _) => Some(w.clone()),
+                (None, _) => None,
+            };
+            let want = union.as_ref();
             self.pic_gen = self.layout_gen;
             self.pic_ink = ink;
             // The pictures of the layout before stay: a page whose leaf has the same
@@ -156,7 +210,11 @@ impl Writer {
     /// Page `k` drawn at `bai` pixels per mm. A page whose leaf is the one it was drawn from
     /// last time keeps its picture, so typing in a page draws that page again and not the
     /// pages around it
-    pub(crate) fn page_picture(&mut self, k: usize, bai: f32) -> Option<(Arc<gpui::RenderImage>, f32, f32)> {
+    ///
+    /// With `allow_stale`, a page that has a picture of an earlier layout is given that picture
+    /// as it is and `pic_stale` is set: the caller draws it again a moment later. A page out of
+    /// the window need not be drawn in the frame of a key, which shows the page being typed in
+    pub(crate) fn page_picture(&mut self, k: usize, bai: f32, allow_stale: bool) -> Option<(Arc<gpui::RenderImage>, f32, f32)> {
         let have = self.pic_gen == self.layout_gen && self.pic_leaves.is_some() && self.pic_have.as_ref().is_none_or(|h| h.contains(&k));
         let leaves = if have { self.pic_leaves.clone()? } else { self.pages_for(&std::iter::once(k).collect())? };
         let leaf = leaves.get(k)?;
@@ -169,10 +227,41 @@ impl Writer {
             if fp.is_some() && self.pic_fp.get(&key) == fp.as_ref() {
                 return Some((p.clone(), w, h));
             }
+            if allow_stale {
+                if paper::timing::on() {
+                    eprintln!("[timing] page {k} is out of the window: left as it was for now");
+                }
+                self.pic_stale = true;
+                return Some((p.clone(), w, h));
+            }
         }
         let mut lap = paper::timing::Lap::new("page_picture");
-        let pic = picture(leaf, w, h, bai, self.pic_faces.as_ref()?)?;
-        lap.mark("raster");
+        let faces = self.pic_faces.as_ref()?;
+        // A page that was drawn before changes in a part of it only (a key typed in a line)
+        let again = match (self.pic_cache.get(&key), self.pic_items.get(&key)) {
+            (Some(old), Some(was)) => picture_again(leaf, w, h, bai, faces, old, was),
+            _ => None,
+        };
+        let pic = match again {
+            Some((pic, items)) => {
+                self.pic_items.insert(key, items);
+                lap.mark("raster (the part changed)");
+                pic
+            }
+            None => {
+                let pic = picture(leaf, w, h, bai, faces)?;
+                match paper::raster::items_of(leaf, w, h, bai) {
+                    Some(items) => {
+                        self.pic_items.insert(key, items);
+                    }
+                    None => {
+                        self.pic_items.remove(&key);
+                    }
+                }
+                lap.mark("raster");
+                pic
+            }
+        };
         if let Some(old) = self.pic_cache.insert(key, pic.clone()) {
             self.pic_drop.push(old);
         }
@@ -199,27 +288,19 @@ impl Writer {
         to_mm: f32,
     ) -> gpui::Div {
         let tops = self.page_tops.clone();
-        let view_from = self.scroll_mm;
-        let view_to = self.scroll_mm + self.view_h_px / pxmm;
         let mut shown = std::collections::HashSet::new();
-        // The pages to draw: those in the section shown and within one page of the window
-        let mut visible: Vec<usize> = Vec::new();
-        for (k, top) in tops.iter().enumerate() {
-            if *top < from_mm - 0.01 || *top >= to_mm {
-                continue;
-            }
-            let h = self.page_papers.get(k).map(|q| q.height_mm).unwrap_or(self.pg.h_mm);
-            // One page of margin either way, so scrolling finds it ready
-            if top + h < view_from - h || *top > view_to + h {
-                continue;
-            }
-            visible.push(k);
-        }
+        let visible = self.visible_pages(pxmm, from_mm, to_mm);
         // Their leaves in one go
-        self.pages_for(&visible.iter().copied().collect());
+        self.pages_for(&visible);
+        // A key lays the pages out again: the page being typed in is drawn at once, the pages
+        // out of the window a moment later (the window shows what a draw of the whole gives)
+        let (view_from, view_to) = (self.scroll_mm, self.scroll_mm + self.view_h_px / pxmm);
+        let fresh = self.lay_at.elapsed() >= std::time::Duration::from_millis(150);
         for k in visible {
             let top = &tops[k];
-            if let Some((pic, w, h)) = self.page_picture(k, pxmm * scale) {
+            let h = self.page_papers.get(k).map(|q| q.height_mm).unwrap_or(self.pg.h_mm);
+            let in_window = top + h >= view_from && *top <= view_to;
+            if let Some((pic, w, h)) = self.page_picture(k, pxmm * scale, !in_window && !fresh) {
                 shown.insert(k);
                 paper = paper.child(
                     gpui::img(pic).absolute().left(px(0.0)).top(px(top * pxmm)).w(px(w * pxmm)).h(px(h * pxmm)),
@@ -231,11 +312,13 @@ impl Writer {
         let now = ((pxmm * scale) * 100.0).round() as u32;
         let drop = &mut self.pic_drop;
         let fps = &mut self.pic_fp;
+        let items = &mut self.pic_items;
         self.pic_cache.retain(|(k, b), v| {
             let keep = *b == now && shown.contains(k);
             if !keep {
                 drop.push(v.clone());
                 fps.remove(&(*k, *b));
+                items.remove(&(*k, *b));
             }
             keep
         });

@@ -106,7 +106,7 @@ pub fn egaku_fonts(leaf: &Leaf, w_mm: f32, h_mm: f32, bai: f32, fonts: &[&[u8]])
     let mut fd = |i: usize| -> FontData {
         made[i].get_or_insert_with(|| FontData::new(Blob::new(Arc::new(fonts[i].to_vec())), 0)).clone()
     };
-    egaku_inner(leaf, w_mm, h_mm, bai, fonts, &mut fd)
+    egaku_inner(leaf, w_mm, h_mm, bai, fonts, &mut fd, None)
 }
 
 /// **Faces made ready to draw once**, for drawing many pages with them
@@ -142,7 +142,163 @@ impl Faces {
 pub fn egaku_faces(leaf: &Leaf, w_mm: f32, h_mm: f32, bai: f32, faces: &Faces) -> E {
     let fonts: Vec<&[u8]> = faces.datas.iter().map(|d| d.data.data()).collect();
     let mut fd = |i: usize| -> FontData { faces.datas[i].clone() };
-    egaku_inner(leaf, w_mm, h_mm, bai, &fonts, &mut fd)
+    egaku_inner(leaf, w_mm, h_mm, bai, &fonts, &mut fd, None)
+}
+
+/// What a page draws, item by item: a hash of each and the box it covers (mm from the top
+/// left), so that a page drawn again after a small edit draws only what changed
+/// ([`egaku_again`])
+pub struct Items {
+    w_mm: f32,
+    h_mm: f32,
+    bai: f32,
+    over_text: bool,
+    bg: Option<(f32, f32, f32)>,
+    /// Sorted by hash
+    v: Vec<(u64, [f32; 4])>,
+}
+
+/// The items of a leaf made of letters, rules and fills only; `None` for a page with anything
+/// else on it (pictures, shapes, a watermark, turned or clipped text, ink), which is drawn whole
+pub fn items_of(leaf: &Leaf, w_mm: f32, h_mm: f32, bai: f32) -> Option<Items> {
+    use std::hash::{Hash, Hasher};
+    if !leaf.images.is_empty()
+        || !leaf.polys.is_empty()
+        || !leaf.paths.is_empty()
+        || !leaf.rules_top.is_empty()
+        || leaf.watermark.is_some()
+        || leaf.watermark_look.is_some()
+        || !leaf.spots.is_empty()
+    {
+        return None;
+    }
+    let bits = |h: &mut std::collections::hash_map::DefaultHasher, v: &[f32]| {
+        for x in v {
+            x.to_bits().hash(h);
+        }
+    };
+    let mut v: Vec<(u64, [f32; 4])> = Vec::with_capacity(leaf.pieces.len() + leaf.rules.len() + leaf.fills.len());
+    for p in &leaf.pieces {
+        if p.rotation != 0.0 || p.clip.is_some() {
+            return None;
+        }
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        0u8.hash(&mut h);
+        p.z.hash(&mut h);
+        bits(&mut h, &[p.x_mm, p.y_mm, p.size_pt, p.w_mm, p.tc_pt, p.tz]);
+        p.text.hash(&mut h);
+        p.color.hash(&mut h);
+        p.highlight.hash(&mut h);
+        (p.underline, p.strike, p.bold, p.italic, p.font).hash(&mut h);
+        v.push((h.finish(), piece_box(p, h_mm)));
+    }
+    for r in &leaf.rules {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        1u8.hash(&mut h);
+        r.z.hash(&mut h);
+        bits(&mut h, &[r.x1_mm, r.y1_mm, r.x2_mm, r.y2_mm, r.w_mm, r.rgb.0, r.rgb.1, r.rgb.2, r.a]);
+        r.dash.as_ref().map(|d| d.iter().map(|x| x.to_bits()).collect::<Vec<_>>()).hash(&mut h);
+        v.push((h.finish(), rule_box(r, h_mm)));
+    }
+    for f in &leaf.fills {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        2u8.hash(&mut h);
+        f.z.hash(&mut h);
+        bits(&mut h, &[f.x_mm, f.y_mm, f.w_mm, f.h_mm, f.rgb.0, f.rgb.1, f.rgb.2, f.a]);
+        v.push((h.finish(), [f.x_mm, h_mm - f.y_mm - f.h_mm, f.x_mm + f.w_mm, h_mm - f.y_mm]));
+    }
+    v.sort_unstable_by_key(|x| x.0);
+    Some(Items { w_mm, h_mm, bai, over_text: leaf.over_text, bg: leaf.bg, v })
+}
+
+/// The box a piece of text can reach: generous, so that a letter that overshoots its advance or
+/// a line under the text is inside (x0, y0, x1, y1; mm from the top left)
+fn piece_box(p: &crate::pdfw::Piece, h_mm: f32) -> [f32; 4] {
+    let em = p.size_pt * 25.4 / 72.0;
+    let base = h_mm - p.y_mm;
+    [p.x_mm - em, base - 1.5 * em, p.x_mm + p.w_mm.max(0.0) * p.tz.max(100.0) / 100.0 + 2.0 * em, base + 0.7 * em]
+}
+
+fn rule_box(r: &crate::pdfw::Rule, h_mm: f32) -> [f32; 4] {
+    let m = r.w_mm.max(0.05) + 0.5;
+    let (ya, yb) = (h_mm - r.y1_mm, h_mm - r.y2_mm);
+    [r.x1_mm.min(r.x2_mm) - m, ya.min(yb) - m, r.x1_mm.max(r.x2_mm) + m, ya.max(yb) + m]
+}
+
+/// A page drawn again after an edit, on its last picture (`prev`, as drawn from the leaf `old`
+/// was made of: BGRA, like gpui keeps it). Only the box that holds the items that differ is drawn
+/// again, and everything that touches it is drawn as in a whole page, so the pixels are the
+/// ones a whole drawing gives. `None` when the pages cannot be compared or the part that
+/// changed is most of the page: the page is drawn whole then
+pub fn egaku_again(old: &Items, prev: &[u8], leaf: &Leaf, w_mm: f32, h_mm: f32, bai: f32, faces: &Faces) -> Option<(Vec<u8>, Items)> {
+    let new = items_of(leaf, w_mm, h_mm, bai)?;
+    if old.w_mm != new.w_mm || old.h_mm != new.h_mm || old.bai != new.bai || old.over_text != new.over_text || old.bg != new.bg {
+        return None;
+    }
+    let (w, h) = (((w_mm * bai).round() as u16).max(1) as usize, ((h_mm * bai).round() as u16).max(1) as usize);
+    if prev.len() != w * h * 4 {
+        return None;
+    }
+    // The items that are in one page and not in the other
+    let mut b: Option<[f32; 4]> = None;
+    let mut grow = |r: &[f32; 4]| {
+        b = Some(match b {
+            None => *r,
+            Some(o) => [o[0].min(r[0]), o[1].min(r[1]), o[2].max(r[2]), o[3].max(r[3])],
+        });
+    };
+    let (mut i, mut j) = (0, 0);
+    while i < old.v.len() || j < new.v.len() {
+        match (old.v.get(i), new.v.get(j)) {
+            (Some(a), Some(c)) if a.0 == c.0 => {
+                i += 1;
+                j += 1;
+            }
+            (Some(a), Some(c)) if a.0 < c.0 => {
+                grow(&a.1);
+                i += 1;
+            }
+            (Some(_), Some(c)) => {
+                grow(&c.1);
+                j += 1;
+            }
+            (Some(a), None) => {
+                grow(&a.1);
+                i += 1;
+            }
+            (None, Some(c)) => {
+                grow(&c.1);
+                j += 1;
+            }
+            (None, None) => break,
+        }
+    }
+    let Some(b) = b else { return Some((prev.to_vec(), new)) };
+    let px = |v: f32| v as f64 * bai as f64;
+    let x0 = (px(b[0]).floor() - 2.0).max(0.0);
+    let y0 = (px(b[1]).floor() - 2.0).max(0.0);
+    let x1 = (px(b[2]).ceil() + 2.0).min(w as f64);
+    let y1 = (px(b[3]).ceil() + 2.0).min(h as f64);
+    if x1 <= x0 || y1 <= y0 || (x1 - x0) * (y1 - y0) > 0.9 * (w * h) as f64 {
+        return None;
+    }
+    let region = [x0, y0, x1, y1];
+    let fonts: Vec<&[u8]> = faces.datas.iter().map(|d| d.data.data()).collect();
+    let mut fd = |i: usize| -> FontData { faces.datas[i].clone() };
+    let e = egaku_inner(leaf, w_mm, h_mm, bai, &fonts, &mut fd, Some(region));
+    if e.w as usize != w || e.h as usize != h {
+        return None;
+    }
+    let mut out = prev.to_vec();
+    let (xa, xb, ya, yb) = (x0 as usize, x1 as usize, y0 as usize, y1 as usize);
+    for y in ya..yb {
+        let at = (y * w + xa) * 4..(y * w + xb) * 4;
+        let (dst, src) = (out[at.clone()].as_chunks_mut::<4>().0, e.rgba[at].as_chunks::<4>().0);
+        for (d, s) in dst.iter_mut().zip(src) {
+            *d = [s[2], s[1], s[0], s[3]];
+        }
+    }
+    Some((out, new))
 }
 
 thread_local! {
@@ -158,6 +314,9 @@ fn egaku_inner(
     bai: f32,
     fonts: &[&[u8]],
     fd: &mut dyn FnMut(usize) -> FontData,
+    // Only what touches this box (x0, y0, x1, y1 in pixels) is drawn; the pixels outside it are
+    // left as the paper
+    only: Option<[f64; 4]>,
 ) -> E {
     // **四捨五入します。** 切り捨てると A4 の 150 dpi が 1754 でなく 1753
     // 画素になり、1画素足りません(297mm × 150 ÷ 25.4 = 1753.94)
@@ -197,13 +356,16 @@ fn egaku_inner(
     for &(z_lo, z_hi) in crate::pdfw::layers(leaf.over_text) {
         let mut order: Vec<(i32, u8, usize)> = Vec::new();
         let inz = |z: i32| (z_lo..=z_hi).contains(&z);
-        order.extend(leaf.fills.iter().enumerate().filter(|(_, f)| inz(f.z)).map(|(k, f)| (f.z, 0u8, k)));
+        let near = |b: [f32; 4]| -> bool {
+            only.is_none_or(|r| (b[0] as f64 * mm) < r[2] && (b[2] as f64 * mm) > r[0] && (b[1] as f64 * mm) < r[3] && (b[3] as f64 * mm) > r[1])
+        };
+        order.extend(leaf.fills.iter().enumerate().filter(|(_, f)| inz(f.z) && near([f.x_mm, h_mm - f.y_mm - f.h_mm, f.x_mm + f.w_mm, h_mm - f.y_mm])).map(|(k, f)| (f.z, 0u8, k)));
         order.extend(leaf.polys.iter().enumerate().filter(|(_, g)| inz(g.z)).map(|(k, g)| (g.z, 1u8, k)));
         order.extend(leaf.paths.iter().enumerate().filter(|(_, m)| inz(m.z)).map(|(k, m)| (m.z, 2u8, k)));
         order.extend(leaf.images.iter().enumerate().filter(|(_, im)| inz(im.z)).map(|(k, im)| (im.z, 3u8, k)));
         // Rules join the z order, so a shape's outline is drawn after its own fill and
         // under a later shape's fill (as in the PDF writer)
-        order.extend(leaf.rules.iter().enumerate().filter(|(_, r)| inz(r.z)).map(|(k, r)| (r.z, 4u8, k)));
+        order.extend(leaf.rules.iter().enumerate().filter(|(_, r)| inz(r.z) && near(rule_box(r, h_mm))).map(|(k, r)| (r.z, 4u8, k)));
         order.sort_unstable();
         for (_, kind, k) in order {
             match kind {
@@ -288,7 +450,7 @@ fn egaku_inner(
 
 
         // Highlighted text: the box the PDF fills, under the letters
-        for p in leaf.pieces.iter().filter(|p| inz(p.z)) {
+        for p in leaf.pieces.iter().filter(|p| inz(p.z) && near(piece_box(p, h_mm))) {
             if let Some(c) = p.highlight.as_deref().and_then(crate::pdfw::highlight_rgb) {
                 let hh = p.size_pt * 25.4 / 72.0;
                 let y0 = p.y_mm - hh * 0.22;
@@ -305,7 +467,7 @@ fn egaku_inner(
         lap.mark("fills+rules");
         // **字はいちばん上。** 塗りと罫線の後に置きます
         if !fonts.is_empty() {
-            moji(&mut cx, &mut res, leaf, (z_lo, z_hi), h_mm, mm, fonts, fd);
+            moji(&mut cx, &mut res, leaf, (z_lo, z_hi), h_mm, mm, fonts, fd, only);
         }
         lap.mark("moji");
     }
@@ -347,6 +509,7 @@ fn moji(
     mm: f64,
     fonts: &[&[u8]],
     fd_of: &mut dyn FnMut(usize) -> FontData,
+    only: Option<[f64; 4]>,
 ) {
     // The letters are drawn the way the PDF writer writes them
     // (`pdfw::write_pages_fonts`): the face that has every letter of the
@@ -362,6 +525,12 @@ fn moji(
     for p in leaf.pieces.iter().filter(|p| (zr.0..=zr.1).contains(&p.z)) {
         if p.text.is_empty() {
             continue;
+        }
+        if let Some(r) = only {
+            let b = piece_box(p, h_mm);
+            if !((b[0] as f64 * mm) < r[2] && (b[2] as f64 * mm) > r[0] && (b[1] as f64 * mm) < r[3] && (b[3] as f64 * mm) > r[1]) {
+                continue;
+            }
         }
         let want = (p.font as usize).min(faces.len().saturating_sub(1));
         let fi = match &all {
@@ -944,6 +1113,40 @@ mod tests {
         assert!(r > 240 && b < 30 && g < 30, "the lower of two front drawings is on top: {r},{g},{b}");
     }
 
+    /// A page drawn again after one line changed gives the pixels a whole drawing gives, and the
+    /// changed line only is drawn (the rest is taken from the last picture)
+    #[test]
+    fn a_page_drawn_again_after_an_edit_is_the_page_drawn_whole() {
+        let (fam, _) = typeset::font::for_text(None, "見本ab".chars()).expect("face");
+        let bytes = typeset::font::load_arc(fam).expect("face bytes");
+        let faces = Faces::shared(vec![bytes]);
+        let line = |k: usize, text: &str| crate::pdfw::Piece {
+            x_mm: 20.0, y_mm: 270.0 - 8.0 * k as f32, size_pt: 12.0, w_mm: 100.0, text: text.into(), ..Default::default()
+        };
+        let page = |third: &str| Leaf {
+            bg: Some((1.0, 1.0, 1.0)),
+            pieces: (0..30).map(|k| if k == 10 { line(k, third) } else { line(k, "見本の行 abc") }).collect(),
+            rules: vec![crate::pdfw::Rule { x1_mm: 20.0, y1_mm: 100.0, x2_mm: 190.0, y2_mm: 100.0, w_mm: 0.3, ..Default::default() }],
+            fills: vec![Fill { x_mm: 20.0, y_mm: 120.0, w_mm: 170.0, h_mm: 6.0, rgb: (0.9, 0.9, 0.5), ..Default::default() }],
+            ..Default::default()
+        };
+        let (a, b) = (page("見本の行 abc"), page("見本の行 abcd 変わった"));
+        let bai = 2.0;
+        let first = egaku_faces(&a, 210.0, 297.0, bai, &faces);
+        let mut bgra = first.rgba.clone();
+        for p in bgra.as_chunks_mut::<4>().0 {
+            p.swap(0, 2);
+        }
+        let was = items_of(&a, 210.0, 297.0, bai).expect("items");
+        let (again, _) = egaku_again(&was, &bgra, &b, 210.0, 297.0, bai, &faces).expect("drawn again");
+        let mut whole = egaku_faces(&b, 210.0, 297.0, bai, &faces).rgba;
+        for p in whole.as_chunks_mut::<4>().0 {
+            p.swap(0, 2);
+        }
+        assert!(again == whole, "the page drawn again differs from the page drawn whole");
+        assert!(again != bgra, "nothing changed");
+    }
+
     /// **読めない絵は落とすが、他の物は描く。** 1枚のせいで紙面ごと消えない
     #[test]
     fn an_unreadable_image_does_not_take_the_page_with_it() {
@@ -1064,7 +1267,7 @@ mod tests {
             asked.push(i);
             FontData::new(Blob::new(Arc::new(data.to_vec())), 0)
         };
-        let a = egaku_inner(&leaf, 40.0, 20.0, 4.0, &fonts, &mut fd);
+        let a = egaku_inner(&leaf, 40.0, 20.0, 4.0, &fonts, &mut fd, None);
         asked.sort_unstable();
         asked.dedup();
         assert_eq!(asked, vec![1], "a face no text uses was made ready");

@@ -1991,7 +1991,37 @@ pub fn for_text(
     wanted: Option<&str>,
     text: impl Iterator<Item = char>,
 ) -> Result<(&'static Family, bool), String> {
-    let need = scripts_in(text);
+    for_need(wanted, scripts_in(text))
+}
+
+const SCRIPTS: [Script; 7] = [
+    Script::Japanese,
+    Script::Korean,
+    Script::SimplifiedChinese,
+    Script::TraditionalChinese,
+    Script::Cyrillic,
+    Script::Vietnamese,
+    Script::Latin,
+];
+
+/// The scripts the pieces of text need a face for, one bit each (see [`for_mask`])
+pub fn script_mask<'a>(texts: impl Iterator<Item = &'a str>) -> u8 {
+    let mut v: Vec<Script> = Vec::new();
+    for t in texts {
+        if !t.is_ascii() {
+            add_scripts(&mut v, t);
+        }
+    }
+    v.iter().fold(0u8, |m, s| m | 1 << SCRIPTS.iter().position(|x| x == s).unwrap_or(0))
+}
+
+/// [`for_text`] from the OR of the [`script_mask`] of the text of the document
+pub fn for_mask(wanted: Option<&str>, mask: u8) -> Result<(&'static Family, bool), String> {
+    let need: Vec<Script> = SCRIPTS.iter().enumerate().filter(|(i, _)| mask >> i & 1 == 1).map(|(_, s)| *s).collect();
+    for_need(wanted, need)
+}
+
+fn for_need(wanted: Option<&str>, need: Vec<Script>) -> Result<(&'static Family, bool), String> {
     let (f, exact) = for_document(wanted)?;
     if need.iter().all(|s| f.covers(*s)) {
         return Ok((f, exact));
@@ -2033,28 +2063,43 @@ pub fn for_text(
 /// 記号つき(ä é)から先を [`Script::Latin`] として数えます。
 fn scripts_in(text: impl Iterator<Item = char>) -> Vec<Script> {
     let mut v: Vec<Script> = Vec::new();
-    let mut add = |s: Script| {
-        if !v.contains(&s) {
-            v.push(s);
-        }
-    };
+    let mut last: Option<Script> = None;
     for c in text {
-        match c as u32 {
-            0x00..=0x7f => {}
-            0x80..=0x24f => add(Script::Latin),
-            0x400..=0x52f => add(Script::Cyrillic),
-            // ベトナム語だけに出る、記号が二重に付く字
-            0x1e00..=0x1eff => add(Script::Vietnamese),
-            // 仮名。**漢字より先に見ます** — 仮名があれば日本語です
-            0x3040..=0x30ff => add(Script::Japanese),
-            0xac00..=0xd7af | 0x1100..=0x11ff => add(Script::Korean),
-            // 漢字。日本語か中国語かは字では分かれないので、漢字が
-            // 組めることだけを求めます
-            0x3400..=0x9fff | 0xf900..=0xfaff => add(Script::SimplifiedChinese),
-            _ => {}
-        }
+        script_step(&mut v, &mut last, c);
     }
     v
+}
+
+/// [`scripts_in`] over a string, adding to `v`
+fn add_scripts(v: &mut Vec<Script>, text: &str) {
+    let mut last: Option<Script> = None;
+    for c in text.chars() {
+        script_step(v, &mut last, c);
+    }
+}
+
+fn script_step(v: &mut Vec<Script>, last: &mut Option<Script>, c: char) {
+    let s = match c as u32 {
+        0x00..=0x7f => return,
+        0x80..=0x24f => Script::Latin,
+        0x400..=0x52f => Script::Cyrillic,
+        // ベトナム語だけに出る、記号が二重に付く字
+        0x1e00..=0x1eff => Script::Vietnamese,
+        // 仮名。**漢字より先に見ます** — 仮名があれば日本語です
+        0x3040..=0x30ff => Script::Japanese,
+        0xac00..=0xd7af | 0x1100..=0x11ff => Script::Korean,
+        // 漢字。日本語か中国語かは字では分かれないので、漢字が
+        // 組めることだけを求めます
+        0x3400..=0x9fff | 0xf900..=0xfaff => Script::SimplifiedChinese,
+        _ => return,
+    };
+    if *last == Some(s) {
+        return;
+    }
+    *last = Some(s);
+    if !v.contains(&s) {
+        v.push(s);
+    }
 }
 
 fn missing(wanted: Option<&str>) -> String {

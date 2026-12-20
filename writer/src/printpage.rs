@@ -278,18 +278,20 @@ impl Writer {
         let mut paper = div().relative().w(px(w_mm * pxmm)).h(px(h_mm * pxmm)).bg(c.paper).border_1().border_color(c.control_border).overflow_hidden();
         // Twice the pixels the box has, so that a high resolution screen is sharp
         let bai = pxmm * 2.0;
-        if let Some((pic, _, _)) = self.page_picture(page, bai) {
+        if let Some((pic, _, _)) = self.page_picture(page, bai, false) {
             paper = paper.child(gpui::img(pic).absolute().left(px(0.0)).top(px(0.0)).w(px(w_mm * pxmm)).h(px(h_mm * pxmm)));
         }
         // Only the page shown stays, as the document view does for its pages
         let now = (bai * 100.0).round() as u32;
         let drop = &mut self.pic_drop;
         let fps = &mut self.pic_fp;
+        let items = &mut self.pic_items;
         self.pic_cache.retain(|(k, b), v| {
             let keep = *b == now && *k == page;
             if !keep {
                 drop.push(v.clone());
                 fps.remove(&(*k, *b));
+                items.remove(&(*k, *b));
             }
             keep
         });
@@ -508,7 +510,7 @@ mod tests {
             let leaves = this.pages_now().expect("pages");
             let src = this.page_src.as_ref().expect("page source");
             assert_eq!(leaves.len(), paper::page_leaves(src).expect("leaves").len());
-            let (pic, w, h) = this.page_picture(0, 1.0).expect("the preview picture of page 1");
+            let (pic, w, h) = this.page_picture(0, 1.0, false).expect("the preview picture of page 1");
             assert!(w > 1.0 && h > 1.0);
             let _ = pic;
         });

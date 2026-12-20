@@ -55,7 +55,7 @@ pub struct PageDress {
 }
 
 /// 紙の大きさ(mm)。既定は A4 縦。
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Paper {
     pub width_mm: f32,
     pub height_mm: f32,
@@ -3285,7 +3285,7 @@ pub fn doc_pages(doc: &typeset::Document, theme: Option<&typeset::theme::Theme>)
     let (d, laid, fonts) = doc_laid(doc, theme)?;
     let (mut sheet, page) = (laid.sheet, laid.page);
     let names: Vec<&str> = fonts.iter().map(|(n, _)| n.as_str()).collect();
-    let leaves = leaves_of(&d, &mut sheet, page, &names, &laid.font, None)?;
+    let leaves = leaves_of(&d, &mut sheet, page, &names, &laid.font, None, None)?;
     Ok(DocPages { leaves, fonts, sheet, paper: Paper::from_page(&page) })
 }
 
@@ -3310,6 +3310,9 @@ pub struct PageSource {
     /// own `page_color`; when `None`, the pages take the document's (the
     /// writer lays out a copy without it and sets this from the dress)
     pub bg: Option<(f32, f32, f32)>,
+    /// The pagination of `sheet`, with the paper it was made at, when the caller has it already
+    /// (the pages take it instead of paginating once more). It must be the one of this `sheet`
+    pub pagination: Option<(Paper, std::sync::Arc<Pagination>)>,
 }
 
 impl PageSource {
@@ -3346,7 +3349,7 @@ pub fn page_leaves(src: &PageSource) -> Result<Vec<pdfw::Leaf>, String> {
 /// of their size. `None` fills all of them
 pub fn page_leaves_only(src: &PageSource, only: Option<&std::collections::BTreeSet<usize>>) -> Result<Vec<pdfw::Leaf>, String> {
     let mut sheet = src.sheet.clone();
-    let mut leaves = leaves_of(&src.doc, &mut sheet, src.page, &src.font_names(), &src.font, only)?;
+    let mut leaves = leaves_of(&src.doc, &mut sheet, src.page, &src.font_names(), &src.font, only, src.pagination.as_ref())?;
     if src.bg.is_some() {
         for leaf in &mut leaves {
             leaf.bg = src.bg;
@@ -3366,11 +3369,22 @@ fn leaves_of(
     names: &[&str],
     font: &[u8],
     only: Option<&std::collections::BTreeSet<usize>>,
+    given: Option<&(Paper, std::sync::Arc<Pagination>)>,
 ) -> Result<Vec<pdfw::Leaf>, String> {
     let mut lap = timing::Lap::new("leaves_of");
-    anchored_pictures(d, sheet, page);
+    // The pagination is made once: the steps below do not move a line
+    let made;
+    let pn: &Pagination = match given {
+        Some((at, g)) if *at == Paper::from_page(&page) => g,
+        _ => {
+            made = paginate_full(sheet, Paper::from_page(&page));
+            &made
+        }
+    };
+    lap.mark("paginate");
+    anchored_pictures_pg(d, sheet, page, pn);
     let mut shapes = d.shapes.clone();
-    shapes.extend(foreign_shapes(d, sheet, page));
+    shapes.extend(foreign_shapes_pg(d, sheet, page, pn));
     // The page colour comes with the composed document (`w:background`,
     // ECMA-376 17.2.1, or the template's page colour), so the PDF, the PNG
     // and the pages of the code screen are painted as the writer's PDF is
@@ -3379,10 +3393,9 @@ fn leaves_of(
     // shapes go with the page's shapes, the fills, rules and pictures onto
     // the page once it is made
     lap.mark("shapes");
-    let hf_sheets = doc_hf_sheets(d, font, sheet, page)?;
+    let hf_sheets = doc_hf_sheets_pn(d, font, sheet, page, pn)?;
     lap.mark("doc_hf_sheets");
-    let n_pages = paginate_full(sheet, Paper::from_page(&page)).offsets.len().max(1);
-    lap.mark("paginate");
+    let n_pages = pn.offsets.len().max(1);
     let mut hf_draw: Vec<(usize, typeset::Sheet, typeset::PageSetup)> = Vec::new();
     let mut bangou: Vec<(String, usize)> = Vec::new();
     for k in 0..n_pages {
@@ -3439,7 +3452,7 @@ fn leaves_of(
         ..Default::default()
     };
     lap.mark("dress");
-    let hf = doc_hf_lines(d, font, sheet, page)?;
+    let hf = doc_hf_lines_pn(d, font, sheet, page, pn)?;
     lap.mark("doc_hf_lines");
     let hf = |k: usize| {
         let mut lines = hf(k);
@@ -3458,7 +3471,7 @@ fn leaves_of(
         name.and_then(|n| names.iter().position(|x| *x == n)).map(|i| i.min(255) as u8).unwrap_or(0)
     };
     let wm = watermark::vml_of(d);
-    let (mut leaves, _lost) = pdfw::sheet_leaves_wm(sheet, paper, &dress, hf, &font_of, wm.as_ref(), Some(page));
+    let (mut leaves, _lost) = pdfw::sheet_leaves_wm_pn(sheet, paper, &dress, hf, &font_of, wm.as_ref(), Some(page), Some(pn));
     lap.mark("sheet_leaves");
     for (k, s, pg) in hf_draw {
         if let Some(leaf) = leaves.get_mut(k) {
@@ -3625,7 +3638,19 @@ pub fn doc_hf_pairs<'a>(
     sheet: &typeset::Sheet,
     page: typeset::PageSetup,
 ) -> Result<impl Fn(usize) -> (Vec<typeset::Line>, Vec<typeset::Line>) + 'a, String> {
-    doc_hf_with(doc, font, sheet, page, move |head, foot, pg, k, total, m, base_pt| {
+    let pn = paginate_full(sheet, Paper::from_page(&page));
+    doc_hf_pairs_pn(doc, font, sheet, page, &pn)
+}
+
+/// [`doc_hf_pairs`] with the pagination of `sheet` at `Paper::from_page(&page)` already made
+pub fn doc_hf_pairs_pn<'a>(
+    doc: &'a typeset::Document,
+    font: &'a [u8],
+    sheet: &typeset::Sheet,
+    page: typeset::PageSetup,
+    pn: &Pagination,
+) -> Result<impl Fn(usize) -> (Vec<typeset::Line>, Vec<typeset::Line>) + 'a, String> {
+    doc_hf_with(doc, font, sheet, page, pn, move |head, foot, pg, k, total, m, base_pt| {
         (
             typeset::layout_hf_with(head, m, pg, typeset::LINE_MM, k, total, false, base_pt, Some(doc)),
             typeset::layout_hf_with(foot, m, pg, typeset::LINE_MM, k, total, true, base_pt, Some(doc)),
@@ -3644,7 +3669,20 @@ pub fn doc_hf_sheets<'a>(
     sheet: &typeset::Sheet,
     page: typeset::PageSetup,
 ) -> Result<impl Fn(usize) -> (Option<typeset::Sheet>, Option<typeset::Sheet>, typeset::PageSetup, usize, usize) + 'a, String> {
-    doc_hf_with(doc, font, sheet, page, move |head, foot, pg, k, total, m, base_pt| {
+    let pn = paginate_full(sheet, Paper::from_page(&page));
+    doc_hf_sheets_pn(doc, font, sheet, page, &pn)
+}
+
+/// [`doc_hf_sheets`] with the pagination of `sheet` at `Paper::from_page(&page)` already made
+#[allow(clippy::type_complexity)]
+pub fn doc_hf_sheets_pn<'a>(
+    doc: &'a typeset::Document,
+    font: &'a [u8],
+    sheet: &typeset::Sheet,
+    page: typeset::PageSetup,
+    pn: &Pagination,
+) -> Result<impl Fn(usize) -> (Option<typeset::Sheet>, Option<typeset::Sheet>, typeset::PageSetup, usize, usize) + 'a, String> {
+    doc_hf_with(doc, font, sheet, page, pn, move |head, foot, pg, k, total, m, base_pt| {
         (
             typeset::layout_hf_sheet(head, m, pg, k, total, false, base_pt, Some(doc)),
             typeset::layout_hf_sheet(foot, m, pg, k, total, true, base_pt, Some(doc)),
@@ -3664,15 +3702,37 @@ pub fn doc_hf_sheets<'a>(
 /// Japanese face and drawn letter-spaced. Each face is listed under the name
 /// the run carries; the plain face goes first because the layout does not
 /// tell bold from plain when it looks a name up.
-fn hf_measure_fonts(doc: &typeset::Document) -> Vec<(String, Vec<u8>)> {
+fn hf_measure_fonts(doc: &typeset::Document) -> std::rc::Rc<Vec<(String, Vec<u8>)>> {
+    // The faces are read from disk and copied: the same list of names gives the same faces,
+    // so the last answers are kept (a key in a long document asks for them several times)
+    type Key = (Vec<(String, bool, bool)>, bool);
+    thread_local! {
+        static KEPT: std::cell::RefCell<Vec<(Key, std::rc::Rc<Vec<(String, Vec<u8>)>>)>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
     let mut wanted = typeset::hf_faces(doc);
     wanted.sort_by_key(|(_, b, i)| *b || *i);
+    let key: Key = (wanted.clone(), doc.balance_sbcs);
+    if let Some(hit) = KEPT.with(|k| k.borrow().iter().find(|(kk, _)| *kk == key).map(|(_, v)| v.clone())) {
+        return hit;
+    }
+    let made = std::rc::Rc::new(hf_measure_fonts_made(wanted, doc.balance_sbcs));
+    KEPT.with(|k| {
+        let mut k = k.borrow_mut();
+        if k.len() >= 4 {
+            k.remove(0);
+        }
+        k.push((key, made.clone()));
+    });
+    made
+}
+
+fn hf_measure_fonts_made(wanted: Vec<(String, bool, bool)>, balance_sbcs: bool) -> Vec<(String, Vec<u8>)> {
     let mut out: Vec<(String, Vec<u8>)> = Vec::new();
     for (name, bold, italic) in wanted {
         if out.iter().any(|(n, _)| *n == name) {
             continue;
         }
-        let Some((hon, resolved, _)) = face_pick(&name, bold, italic, doc.balance_sbcs) else { continue };
+        let Some((hon, resolved, _)) = face_pick(&name, bold, italic, balance_sbcs) else { continue };
         // A face measured at a fixed half-width pitch keeps the document's own face
         // for measuring, as before
         if typeset::font::split_hankaku(&resolved).1.is_some() {
@@ -3694,11 +3754,11 @@ fn doc_hf_with<'a, T>(
     font: &'a [u8],
     sheet: &typeset::Sheet,
     page: typeset::PageSetup,
+    pn: &Pagination,
     f: impl Fn(&typeset::HeadFoot, &typeset::HeadFoot, &typeset::PageSetup, usize, usize, &typeset::Metrics, f32) -> T + 'a,
 ) -> Result<impl Fn(usize) -> T + 'a, String> {
     typeset::Metrics::new(font)?;
     let run_fonts = hf_measure_fonts(doc);
-    let pn = paginate_full(sheet, Paper::from_page(&page));
     let total = pn.offsets.len().max(1);
     let base_pt = doc.style_pt(None).unwrap_or(doc.base_pt());
     // **その頁の節のヘッダー・フッター**(2026-09-09)。頁の頭の高さ(`starts`)が
@@ -3868,7 +3928,19 @@ pub fn doc_hf_lines<'a>(
     sheet: &typeset::Sheet,
     page: typeset::PageSetup,
 ) -> Result<impl Fn(usize) -> Vec<typeset::Line> + 'a, String> {
-    let futatsu = doc_hf_pairs(doc, font, sheet, page)?;
+    let pn = paginate_full(sheet, Paper::from_page(&page));
+    doc_hf_lines_pn(doc, font, sheet, page, &pn)
+}
+
+/// [`doc_hf_lines`] with the pagination of `sheet` at `Paper::from_page(&page)` already made
+pub fn doc_hf_lines_pn<'a>(
+    doc: &'a typeset::Document,
+    font: &'a [u8],
+    sheet: &typeset::Sheet,
+    page: typeset::PageSetup,
+    pn: &Pagination,
+) -> Result<impl Fn(usize) -> Vec<typeset::Line> + 'a, String> {
+    let futatsu = doc_hf_pairs_pn(doc, font, sheet, page, pn)?;
     Ok(move |k: usize| {
         let (mut head, foot) = futatsu(k);
         head.extend(foot);
@@ -4447,10 +4519,24 @@ pub fn layout_doc_memo(
         )
         .map(|f| f.name.clone())
     });
-    let (family, _) = typeset::font::for_text(want.as_deref(), d.chars())?;
+    // The scripts of each block: the blocks the layout keeps from the last one have theirs
+    let masks: Vec<u8> = d
+        .blocks
+        .iter()
+        .enumerate()
+        .map(|(i, b)| {
+            reuse
+                .as_ref()
+                .and_then(|(r, _)| r.old_index(i).and_then(|o| r.memo.scripts.get(o).copied()))
+                .unwrap_or_else(|| typeset::font::script_mask(b.texts()))
+        })
+        .collect();
+    let (family, _) = typeset::font::for_mask(want.as_deref(), masks.iter().fold(0u8, |a, m| a | m))?;
+    lap.mark("for_text");
     // The lines of an earlier layout were measured in its face
     let reuse = reuse.filter(|(_, f)| *f == family.name).map(|(r, _)| r);
     let bytes = typeset::font::load_arc(family)?;
+    lap.mark("load");
     // run の書体でも測る(`resolve_run_fonts` が解決した名前と実体)
     let mut m = typeset::Metrics::with_fonts(&bytes, run_fonts)?;
     // 主の書体がＭＳ 明朝などで、字送りの合う書体が無い機械なら、半角を 0.5em で測る
@@ -4610,6 +4696,7 @@ pub fn layout_doc_memo(
         }
     }
     lap.mark("rest");
+    memo.scripts = masks;
     Ok((LaidDoc { sheet, page, font: bytes, family: family.name.clone(), page_labels }, memo))
 }
 
@@ -4785,6 +4872,7 @@ mod doc_pdf_tests {
             font: laid.font.clone(),
             run_fonts: fonts[1..].to_vec(),
             bg: Some((0.0, 0.5, 1.0)),
+            pagination: None,
         };
         let leaves = super::page_leaves(&src).expect("no pages");
         assert!(leaves.iter().all(|l| l.bg == Some((0.0, 0.5, 1.0))));
@@ -5559,17 +5647,53 @@ pub(crate) fn stretch([x, y, w, h]: [f32; 4], fill: Option<[f32; 4]>) -> ([f32; 
     }
 }
 
+/// Whether anything is drawn besides the lines: a floating drawing anchored in the body or in
+/// a header or footer, or an inline drawing. A document with none has nothing for
+/// [`anchored_pictures`], [`foreign_shapes`] and [`drawing_boxes`] to place, which they say
+/// without paginating
+pub fn has_drawn_extras(doc: &typeset::Document, sheet: &typeset::Sheet) -> bool {
+    if !sheet.anchors_at.is_empty() || !sheet.inline_shapes.is_empty() {
+        return true;
+    }
+    let parts = [&doc.header, &doc.footer]
+        .into_iter()
+        .chain(doc.first_header.iter())
+        .chain(doc.first_footer.iter())
+        .chain(doc.even_header.iter())
+        .chain(doc.even_footer.iter());
+    if parts.into_iter().any(|h| !h.anchors.is_empty()) {
+        return true;
+    }
+    doc.sect_hf.values().any(|h| {
+        [Some(&h.header), Some(&h.footer), h.first_header.as_ref(), h.first_footer.as_ref(), h.even_header.as_ref(), h.even_footer.as_ref()]
+            .into_iter()
+            .flatten()
+            .any(|p| !p.anchors.is_empty())
+    })
+}
+
 /// Place the floating pictures (`wp:anchor` with `wp:wrapNone`, kept by
 /// the reader with `off == usize::MAX` and their anchor XML in `shape`) by
 /// their anchors, into `sheet.float_images` (2026-09-20)
 pub fn anchored_pictures(doc: &typeset::Document, sheet: &mut typeset::Sheet, page: typeset::PageSetup) {
+    if !has_drawn_extras(doc, sheet) {
+        return;
+    }
     let pg = paginate_full(sheet, Paper::from_page(&page));
+    anchored_pictures_pg(doc, sheet, page, &pg);
+}
+
+/// [`anchored_pictures`] with the pagination of `sheet` at `Paper::from_page(&page)` already made
+pub fn anchored_pictures_pg(doc: &typeset::Document, sheet: &mut typeset::Sheet, page: typeset::PageSetup, pg: &Pagination) {
+    if !has_drawn_extras(doc, sheet) {
+        return;
+    }
     // The page by the first line each page starts with ([`Pagination::page_at`]):
     // `offsets` overlaps the foot of the page before, and a paragraph near the
     // foot of a page that ends early at a page break was taken for the next
     // page. The cover of Word's business report anchors its red panel and
     // photo there, and they came out on page 2 (2026-10-16)
-    let kami_no = |y: f32| -> (usize, f32) { anchor_page(&pg, y) };
+    let kami_no = |y: f32| -> (usize, f32) { anchor_page(pg, y) };
     let mut pictures: Vec<&typeset::InlineImage> = Vec::new();
     for p in doc.paragraphs() {
         pictures.extend(p.images.iter().filter(|im| im.off == usize::MAX && im.shape.is_some()));
@@ -5581,7 +5705,7 @@ pub fn anchored_pictures(doc: &typeset::Document, sheet: &mut typeset::Sheet, pa
     }
     let mut out = Vec::new();
     let kinds = page_hf_kinds(doc, sheet, &pg.starts, page.page_fmt);
-    hf_pictures(doc, &pg, &kinds, page, &mut out);
+    hf_pictures(doc, pg, &kinds, page, &mut out);
     if pictures.is_empty() {
         sheet.float_images.extend(out);
         return;
@@ -5912,10 +6036,23 @@ pub fn foreign_shapes(
     sheet: &typeset::Sheet,
     page: typeset::PageSetup,
 ) -> Vec<typeset::DocShape> {
-    let pg = paginate_full(
-        sheet,
-        Paper::from_page(&page),
-    );
+    if !has_drawn_extras(doc, sheet) {
+        return Vec::new();
+    }
+    let pg = paginate_full(sheet, Paper::from_page(&page));
+    foreign_shapes_pg(doc, sheet, page, &pg)
+}
+
+/// [`foreign_shapes`] with the pagination of `sheet` at `Paper::from_page(&page)` already made
+pub fn foreign_shapes_pg(
+    doc: &typeset::Document,
+    sheet: &typeset::Sheet,
+    page: typeset::PageSetup,
+    pg: &Pagination,
+) -> Vec<typeset::DocShape> {
+    if !has_drawn_extras(doc, sheet) {
+        return Vec::new();
+    }
     let mut out: Vec<typeset::DocShape> = Vec::new();
     let kami_kazu = pg.offsets.len().max(1);
     // the page a sheet y falls on, and where that page starts
@@ -5924,7 +6061,7 @@ pub fn foreign_shapes(
     // foot of a page that ends early at a page break was taken for the next
     // page. The cover of Word's business report anchors its red panel and
     // photo there, and they came out on page 2 (2026-10-16)
-    let kami_no = |y: f32| -> (usize, f32) { anchor_page(&pg, y) };
+    let kami_no = |y: f32| -> (usize, f32) { anchor_page(pg, y) };
     // **A section's own header and footer carry shapes too** (`w:sectPr`
     // `w:headerReference` / `w:footerReference`, ECMA-376 17.10.5). A file
     // whose only section names them leaves `doc.header` empty and fills
@@ -6218,6 +6355,9 @@ pub fn inline_boxes(doc: &typeset::Document, sheet: &typeset::Sheet) -> Vec<Draw
 /// drawing that is not drawn (its paragraph is not on a page, a shape the reader cannot size)
 /// has no box
 pub fn drawing_boxes(doc: &typeset::Document, sheet: &typeset::Sheet, page: typeset::PageSetup) -> Vec<DrawingBox> {
+    if sheet.anchors_at.is_empty() {
+        return Vec::new();
+    }
     let pg = paginate_full(sheet, Paper::from_page(&page));
     let kinds = page_hf_kinds(doc, sheet, &pg.starts, page.page_fmt);
     let kami_kazu = pg.offsets.len().max(1);

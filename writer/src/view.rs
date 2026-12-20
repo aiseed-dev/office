@@ -616,9 +616,18 @@ impl Render for Writer {
         // **The page pictures** (docs/design/display-as-picture.ja.adoc). A docx is shown
         // as the pages the PDF prints; what the page draws itself is skipped
         // below, and the editing marks are drawn over the pictures.
-        let pics = self.pictures_ready();
+        let pics = self.pictures_ready(pxmm, mi_ue, mi_sita);
         if pics {
             paper = self.put_page_pictures(paper, pxmm, window.scale_factor(), mi_ue, mi_sita);
+            // The pages out of the window that were left as they were are drawn in a frame of
+            // their own
+            if std::mem::take(&mut self.pic_stale) {
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(std::time::Duration::from_millis(200)).await;
+                    this.update(cx, |_, cx| cx.notify()).ok();
+                })
+                .detach();
+            }
         }
 
         // Shown as page pictures (src/pages.rs), the page's own content is in the picture

@@ -215,6 +215,9 @@ pub struct LayoutMemo {
     pub(crate) recs: Vec<Option<Arc<BlockRec>>>,
     /// How many blocks of this layout were put in again from the earlier one
     pub replayed: usize,
+    /// The scripts the text of each block needs a face for ([`crate::font::script_mask`]), by
+    /// block number: the next layout takes them for the blocks it keeps
+    pub scripts: Vec<u8>,
 }
 
 impl LayoutMemo {
@@ -236,7 +239,7 @@ pub struct Reuse<'a> {
 }
 
 impl Reuse<'_> {
-    pub(crate) fn old_index(&self, bi: usize) -> Option<usize> {
+    pub fn old_index(&self, bi: usize) -> Option<usize> {
         if bi < self.head {
             Some(bi)
         } else if bi >= self.new_tail {

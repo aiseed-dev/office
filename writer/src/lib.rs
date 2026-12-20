@@ -297,6 +297,8 @@ pub struct Writer {
     /// The sheet as laid out, before `refresh_hf` stacks the pages for the
     /// screen; the last layout's copy goes into `page_src`
     page_flat: Option<typeset::Sheet>,
+    /// What `refresh_hf` paginated (the paper and the pagination of the unfolded sheet), for the pages made from that sheet
+    flat_pagination: Option<(paper::Paper, std::sync::Arc<paper::Pagination>)>,
     /// What the screen's page pictures and the PDF are made from, kept by the
     /// last layout (`paper::page_leaves`, docs/design/display-as-picture.ja.adoc)
     pub(crate) page_src: Option<paper::PageSource>,
@@ -315,10 +317,16 @@ pub struct Writer {
     pic_leaves: Option<std::sync::Arc<Vec<paper::pdfw::Leaf>>>,
     /// The pages `pic_leaves` holds the content of; `None` is all of them
     pic_have: Option<std::collections::BTreeSet<usize>>,
+    /// A page picture out of the window was left as it was in the last frame; it is drawn again
+    pic_stale: bool,
+    /// When the document was last laid out
+    lay_at: std::time::Instant,
     /// What the faces of the last layout are, mixed into the fingerprint of a page's picture
     pic_faces_key: u64,
     /// The fingerprint of the leaf each picture in `pic_cache` was drawn from
     pic_fp: std::collections::HashMap<(usize, u32), u64>,
+    /// What each picture in `pic_cache` draws, to draw again only the part that changed
+    pic_items: std::collections::HashMap<(usize, u32), paper::raster::Items>,
     pic_cache: std::collections::HashMap<(usize, u32), std::sync::Arc<gpui::RenderImage>>,
     /// Page pictures to give back to the GPU at the next draw
     pub(crate) pic_drop: Vec<std::sync::Arc<gpui::RenderImage>>,

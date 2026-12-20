@@ -2803,11 +2803,33 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<typeset::Line>>(
     wm: Option<&crate::watermark::Vml>,
     setup: Option<typeset::PageSetup>,
 ) -> (Vec<Leaf>, Vec<String>) {
+    sheet_leaves_wm_pn(sheet, paper, dress, page_decor, font_of, wm, setup, None)
+}
+
+/// [`sheet_leaves_wm`] with the pagination of `sheet` at `paper`, when the caller has it
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
+    sheet: &typeset::Sheet,
+    paper: crate::Paper,
+    dress: &crate::PageDress,
+    page_decor: F,
+    font_of: &dyn Fn(Option<&str>) -> u8,
+    wm: Option<&crate::watermark::Vml>,
+    setup: Option<typeset::PageSetup>,
+    given: Option<&crate::Pagination>,
+) -> (Vec<Leaf>, Vec<String>) {
     // **紙面の x は左余白からの距離**です。紙の左端からではありません。
     // 足さないと字が左端に寄ります(2026-08-27 に pdftotext -bbox で
     // 突き合わせて見つけた — 字が取れるかを見るだけでは分かりません)
     let mut lap = crate::timing::Lap::new("sheet_leaves_wm");
-    let full = crate::paginate_full(sheet, paper);
+    let made;
+    let full = match given {
+        Some(g) => g,
+        None => {
+            made = crate::paginate_full(sheet, paper);
+            &made
+        }
+    };
     lap.mark("paginate");
     let (pages_of, offsets) = (&full.pages, &full.offsets);
     let starts = full.starts.clone();
@@ -2996,19 +3018,16 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<typeset::Line>>(
     // 1行目より 1行ぶん上に引くので、そのぶんを見ます
     // 紙 i の中身の上端(巻物の座標)。1行目の箱の頭です。表の頭の線は
     // 1行目のベースラインより上に引くので、ここまでを紙 i の物とみなします
-    let kubun = |y: f32| -> usize {
-        let mut k = 0usize;
-        for (i, off) in offsets.iter().enumerate() {
-            // A page that repeats a table's header row starts its body `header_h` lower. Without
-            // that, the rules of the last row of the page before reached this page's range and
-            // were drawn above its margin
-            let ue = off + paper_of(i).top_mm - typeset::BASE_UP_MM + full.header_h.get(i).copied().unwrap_or(0.0);
-            if ue <= y {
-                k = i;
-            }
-        }
-        k
-    };
+    // The top of the body of each page (the scroll's coordinate), made once
+    let ues: Vec<f32> = offsets
+        .iter()
+        .enumerate()
+        // A page that repeats a table's header row starts its body `header_h` lower. Without
+        // that, the rules of the last row of the page before reached this page's range and
+        // were drawn above its margin
+        .map(|(i, off)| off + paper_of(i).top_mm - typeset::BASE_UP_MM + full.header_h.get(i).copied().unwrap_or(0.0))
+        .collect();
+    let kubun = |y: f32| -> usize { ues.iter().rposition(|ue| *ue <= y).unwrap_or(0) };
     // A rule as the page draws it: `y_of` turns the rule's y into the distance from the top of
     // the paper
     let leaf_rule = |pp: crate::Paper, r: &typeset::Rule, y_of: &dyn Fn(f32) -> f32| Rule {
@@ -3037,7 +3056,7 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<typeset::Line>>(
     }
     // The rule between two rows of a table that breaks there closes the fragment on the page
     // before as well (`split_edges`). One that already landed on that page is not drawn twice
-    for (k, r) in crate::split_edges(sheet, &full) {
+    for (k, r) in crate::split_edges(sheet, full) {
         let pp = paper_of(k);
         let Some(p) = pages.get_mut(k) else { continue };
         let here = leaf_rule(pp, &r, &|y| y);
@@ -3055,12 +3074,26 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<typeset::Line>>(
     // 表が頁をまたぐと、次の頁は見出しの無い数字の並びになります。事務の
     // 帳票では読めません。頁割りが見出しのぶんだけ頭を下げてあるので、
     // その空いた所に1頁目の見出しの行を写します。
+    // The lines of each table that repeats its header, found in one pass (a pass for each table
+    // makes the pages cost as much as the document is long times the number of such tables)
+    let mut table_lines: std::collections::HashMap<usize, Vec<usize>> = std::collections::HashMap::new();
+    if !sheet.header_tables.is_empty() {
+        for (i, line) in sheet.lines.iter().enumerate() {
+            if let Some((tn, _, _)) = line.cell {
+                if sheet.header_tables.contains(&tn) {
+                    table_lines.entry(tn).or_default().push(i);
+                }
+            }
+        }
+    }
     for &t in &sheet.header_tables {
         // その表の見出しの行(行 0)と、その表が載っている頁
         let mut head: Vec<&typeset::Line> = Vec::new();
         let mut on: Vec<usize> = Vec::new();
         let mut first = usize::MAX;
-        for (i, line) in sheet.lines.iter().enumerate() {
+        let mine: &[usize] = table_lines.get(&t).map_or(&[], |v| v.as_slice());
+        for &i in mine {
+            let line = &sheet.lines[i];
             let Some((tn, ri, _)) = line.cell else { continue };
             if tn != t {
                 continue;
@@ -3104,6 +3137,10 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<typeset::Line>>(
             if k == first || space <= 0.0 {
                 continue;
             }
+            // (a page that is not made has nothing put on it)
+            if dress.only.as_ref().is_some_and(|o| !o.contains(&k)) {
+                continue;
+            }
             let pp = paper_of(k);
             let Some(p) = pages.get_mut(k) else { continue };
             // The rules and the fills of the header row go with its text, moved by the same
@@ -3113,7 +3150,7 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<typeset::Line>>(
             // before) it keeps the distance the space was made for
             let body_top = (1..)
                 .map_while(|r| {
-                    let mut ks = sheet.lines.iter().enumerate().filter(|(_, l)| matches!(l.cell, Some((tn, rn, _)) if tn == t && rn == r)).map(|(i, _)| pages_of.get(i).copied().unwrap_or(1).max(1) - 1);
+                    let mut ks = mine.iter().filter(|&&i| matches!(sheet.lines[i].cell, Some((tn, rn, _)) if tn == t && rn == r)).map(|&i| pages_of.get(i).copied().unwrap_or(1).max(1) - 1);
                     let first_page = ks.next().map(|a| ks.fold(a, usize::min))?;
                     Some((r, first_page))
                 })

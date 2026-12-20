@@ -1986,7 +1986,7 @@ pub fn layout_memo(doc: &Document, m: &Metrics, frame: &Frame, reuse: Option<cra
     let mut run = crate::layout_memo::MemoRun { reuse: reuse.filter(|_| on), out: Vec::new(), replayed: 0 };
     let sheet = layout_pass(doc, m, frame, &crate::wrap::Hints::default(), &mut seen, on.then_some(&mut run));
     if !seen.reach_up && !seen.dynamic {
-        return (sheet, crate::layout_memo::LayoutMemo { recs: run.out, replayed: run.replayed });
+        return (sheet, crate::layout_memo::LayoutMemo { recs: run.out, replayed: run.replayed, scripts: Vec::new() });
     }
     // A floating drawing reaches up over lines of the paragraphs above its anchor, which are
     // already set: set the document again with the drawings' places known (Word wraps the lines

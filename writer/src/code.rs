@@ -489,6 +489,7 @@ pub(crate) fn make_pages(job: Job) -> Result<Preview, String> {
             font: laid.font.clone(),
             run_fonts: run_fonts.clone(),
             bg: None,
+            pagination: None,
         };
         if i == 0 {
             let p = paper::Paper::from_page(&laid.page);
