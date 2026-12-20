@@ -22,6 +22,9 @@ impl ui::filemenu::FileScreen for Writer {
     fn ask_folder_search(&mut self) {
         self.folder_search_request = true;
     }
+    fn ask_server_folder(&mut self) {
+        self.server_folder_request = true;
+    }
     fn new_file(&mut self) -> bool {
         self.new_doc()
     }
@@ -1753,6 +1756,8 @@ impl Writer {
             // **フォルダを開き直す**(2026-08-25 発注者)。綴りはフォルダなので、仕事を替えるとは
             // フォルダを替えることです
             I::new("f-folder", ui::t!("open_folder")).gap(),
+            // A folder on a server over SFTP: the app asks for the address
+            I::new("f-server", ui::t!("open_server_folder")),
             // Opens the large dialog of the app, right below "Open folder"
             I::new("f-find", ui::t!("search_folder")),
             I::new("f-url", ui::t!("open_url")),

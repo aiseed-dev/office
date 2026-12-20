@@ -9013,7 +9013,7 @@ mod file_menu_tests {
                 "f-back", "f-new", "f-tpl", "f-open",
                 // **フォルダを開き直す**(2026-08-25)。綴りはフォルダなので、
                 // 仕事を替えるとはフォルダを替えること。前は起動時だけでした
-                "f-folder",
+                "f-folder", "f-server",
                 "f-find", "f-recent",
                 "f-save", "f-saveas", "f-print", "f-csv", "f-html",
                 // **形を選んで書き出す1つの入り口**(2026-08-25)

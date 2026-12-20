@@ -40,6 +40,7 @@ pub mod unicode_blocks;
 pub mod paper;
 /// フォルダの中身を並べる(名前で種類が決まる)
 pub mod folder;
+pub mod sftp;
 /// Templates: the types that open as a new document, and the list of File > New from template
 pub mod template;
 /// プロジェクトパネルの木の状態(展開・選択・字下げつきの平坦化)

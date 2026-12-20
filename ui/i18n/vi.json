@@ -3355,5 +3355,22 @@
  "phd_style_regular": "Thường",
  "phd_style_italic": "Nghiêng",
  "phd_style_bold": "Đậm",
- "phd_style_bold_italic": "Đậm nghiêng"
+ "phd_style_bold_italic": "Đậm nghiêng",
+ "open_server_folder": "Mở thư mục trên máy chủ",
+ "server_prompt_title": "Địa chỉ thư mục trên máy chủ",
+ "server_prompt_hint": "sftp://user@host:port/path  hoặc  user@host:path",
+ "server_prompt_note": "Dùng thiết lập ssh của máy này (khóa, ssh-agent, known_hosts). Mật khẩu không được hỏi và không được lưu.",
+ "server_recent_heading": "Đã mở trước đây",
+ "server_connecting": "Đang kết nối tới {}…",
+ "server_opening": "Đang lấy {} từ máy chủ…",
+ "server_saving": "Đang lưu {} lên máy chủ…",
+ "server_saved": "Đã lưu {} lên máy chủ",
+ "server_bad_address": "Đây không phải là địa chỉ. Hãy viết sftp://user@host:port/path hoặc user@host:path",
+ "server_no_sftp": "Máy này không có lệnh sftp (OpenSSH). Hãy cài ứng dụng khách OpenSSH; trên Windows nằm trong Cài đặt > Ứng dụng > Tính năng tùy chọn.",
+ "server_auth": "Máy chủ không chấp nhận khóa của bạn và ứng dụng này không hỏi mật khẩu. Hãy chạy ssh {} một lần trong terminal, kiểm tra rằng bạn đăng nhập được bằng khóa hoặc ssh-agent, rồi thử lại.",
+ "server_hostkey": "Máy chủ không có trong known_hosts, hoặc khóa của nó đã đổi. Hãy chạy ssh {} một lần trong terminal, trả lời câu hỏi ở đó, rồi thử lại.",
+ "server_connect_failed": "Không kết nối được tới {}: {}",
+ "server_timeout": "{} không trả lời kịp. Hãy kiểm tra địa chỉ và mạng rồi thử lại.",
+ "server_failed": "Máy chủ trả lời: {}",
+ "server_changed": "{} trên máy chủ đã thay đổi kể từ khi bạn mở, nên không bị ghi đè. Hãy dùng Lưu thành để giữ bản của bạn với tên khác."
 }

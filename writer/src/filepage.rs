@@ -330,7 +330,9 @@ impl Writer {
             // The General section: the place, the dates of the file (Euro-Office also has the
             // application, which this model does not keep)
             pane = pane.child(title(ui::t!("fm_general")));
-            if let Some(dir) = self.path.as_ref().and_then(|p| p.parent()) {
+            if let Some(place) = self.place.as_ref() {
+                pane = pane.child(row(ui::t!("fm_location").into(), SharedString::from(place.clone())));
+            } else if let Some(dir) = self.path.as_ref().and_then(|p| p.parent()) {
                 pane = pane.child(row(ui::t!("fm_location").into(), SharedString::from(dir.display().to_string())));
             }
             // The format the look comes from (a text document only: a docx has its own styles)

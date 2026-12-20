@@ -3355,5 +3355,22 @@
  "phd_style_regular": "Standard",
  "phd_style_italic": "Kursiv",
  "phd_style_bold": "Fett",
- "phd_style_bold_italic": "Fett kursiv"
+ "phd_style_bold_italic": "Fett kursiv",
+ "open_server_folder": "Serverordner öffnen",
+ "server_prompt_title": "Adresse des Ordners auf dem Server",
+ "server_prompt_hint": "sftp://user@host:port/path  oder  user@host:path",
+ "server_prompt_note": "Es gelten die ssh-Einstellungen dieses Computers (Schlüssel, ssh-agent, known_hosts). Ein Passwort wird weder abgefragt noch gespeichert.",
+ "server_recent_heading": "Zuvor geöffnet",
+ "server_connecting": "Verbindung zu {} wird aufgebaut…",
+ "server_opening": "{} wird vom Server geholt…",
+ "server_saving": "{} wird auf dem Server gespeichert…",
+ "server_saved": "{} wurde auf dem Server gespeichert",
+ "server_bad_address": "Das ist keine Adresse. Schreiben Sie sftp://user@host:port/path oder user@host:path",
+ "server_no_sftp": "Auf diesem Computer gibt es keinen Befehl sftp (OpenSSH). Installieren Sie den OpenSSH-Client; unter Windows unter Einstellungen > Apps > Optionale Features.",
+ "server_auth": "Der Server hat Ihren Schlüssel nicht akzeptiert, und diese App fragt kein Passwort ab. Führen Sie einmal ssh {} in einem Terminal aus, prüfen Sie die Anmeldung mit Schlüssel oder ssh-agent und versuchen Sie es dann erneut.",
+ "server_hostkey": "Der Server steht nicht in known_hosts, oder sein Schlüssel hat sich geändert. Führen Sie einmal ssh {} in einem Terminal aus, beantworten Sie dort die Frage und versuchen Sie es erneut.",
+ "server_connect_failed": "Verbindung zu {} nicht möglich: {}",
+ "server_timeout": "{} hat nicht rechtzeitig geantwortet. Prüfen Sie Adresse und Netzwerk und versuchen Sie es erneut.",
+ "server_failed": "Der Server meldet: {}",
+ "server_changed": "{} auf dem Server hat sich seit dem Öffnen geändert und wurde deshalb nicht überschrieben. Mit „Speichern unter“ behalten Sie Ihre Fassung unter einem anderen Namen."
 }

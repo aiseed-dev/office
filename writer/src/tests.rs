@@ -3906,7 +3906,7 @@ mod file_menu_tests {
                 "f-back", "f-new", "f-tpl", "f-open", "f-recent",
                 "f-save", "f-saveas", "f-export", "f-print", "f-protect",
                 "f-info", "f-quit",
-                "f-folder", "f-find", "f-url", "f-recover", "f-merge", "f-html", "f-distill", "f-style", "f-savetpl", "f-place",
+                "f-folder", "f-server", "f-find", "f-url", "f-recover", "f-merge", "f-html", "f-distill", "f-style", "f-savetpl", "f-place",
                 "f-opts", "f-about", "f-help", "f-req",
             ]);
             let below: Vec<&str> = items.iter().filter(|i| i.tail).map(|i| i.id).collect();

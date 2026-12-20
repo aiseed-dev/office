@@ -686,6 +686,9 @@ HOKA_UGOKU = {
     # `f-folder` → 各アプリの `folder_dialog_now`)。入れ忘れていたので、
     # 実装したのに手引きが「未実装」と出ていました
     "フォルダーを開く",
+    # Open Server Folder (`f-server` in ui/src/filemenu.rs, the prompt is ui/src/serverdlg.rs,
+    # the SFTP calls are face/src/sftp.rs)
+    "サーバーのフォルダーを開く",
     "詳細設定",
     # File > About (`f-about` in ui/src/filemenu.rs, the page is ui/src/about.rs)
     "バージョン情報",
@@ -740,6 +743,7 @@ FILE_MICHI = {
     # switching folder. A program can write the path directly, so it needs no
     # dedicated call for this.
     "f-folder": ('', '', ''),
+    "f-server": ('', '', ''),
     # **形を選んで書き出す1つの入り口**。形ごとの呼び方は save に寄せます
     "f-export": ('d.save(パス) / b.save(パス)', 'd.save(パス)', 'wb.save(パス)'),
     "f-url": ('', '', ''),

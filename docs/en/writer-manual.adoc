@@ -85,7 +85,9 @@ Home page is always one click away at the left end of the tab bar ("aiseed offic
 "Templates" in the list at the left of the Home page shows the templates as tiles: "Blank document" first, then the templates of the `テンプレート` folder of the folder shown in the panel and of the `テンプレート` folder of the settings folder. A tile opens a new unnamed document made from the template (see link:commands/File/New from template.adoc[New from template]). File > New from template shows the same tiles.
 
 Once a folder is chosen, the files of the folder are listed in the panel at the right of the Home page.
-"Search a folder" in the list at the left, right below "Open folder", opens the large search dialog of File > Search a folder.
+"Open Server Folder" in the same list (and in File) opens a folder on a server over SFTP. Type `sftp://user@host:port/path` or `user@host:path`. The files panel then lists the server's folder, and a document you press is fetched, opened in a tab, and written back to the server when you save it. It uses the `ssh` settings of this computer and asks for no password. See link:commands/File/Open Server Folder.adoc[Open Server Folder].
+
+"Search a folder" in the list at the left, right below "Open Server Folder", opens the large search dialog of File > Search a folder.
 It searches the folder of the panel; when none is chosen it uses the folder opened last, or asks for one.
 Pressing a file name in the results opens the file in a new tab. The Find button of the strip at the left is not used on the Home page.
 
@@ -1083,7 +1085,7 @@ Converted to adoc — 1 styles moved into the format, 15 paragraphs into the tex
 
 == Searching a folder
 
-File > *Search a folder* (also in the list at the left of the Home page, right below "Open folder") opens a large dialog that searches many files at once, like a web search.
+File > *Search a folder* (also in the list at the left of the Home page, right below "Open Server Folder") opens a large dialog that searches many files at once, like a web search.
 
 * *It reads inside .docx, .odt, .xlsx and .ods too* — no need to convert to txt first
 * Plain text (.txt / .md / .adoc / .py / .csv …) as well

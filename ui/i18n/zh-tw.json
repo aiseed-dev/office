@@ -3355,5 +3355,22 @@
  "phd_style_regular": "標準",
  "phd_style_italic": "斜體",
  "phd_style_bold": "粗體",
- "phd_style_bold_italic": "粗斜體"
+ "phd_style_bold_italic": "粗斜體",
+ "open_server_folder": "開啟伺服器資料夾",
+ "server_prompt_title": "伺服器上資料夾的位址",
+ "server_prompt_hint": "sftp://user@host:port/path  或  user@host:path",
+ "server_prompt_note": "使用本機的 ssh 設定(金鑰、ssh-agent、known_hosts)。不會詢問或儲存密碼。",
+ "server_recent_heading": "先前開啟過的",
+ "server_connecting": "正在連線到 {}…",
+ "server_opening": "正在從伺服器取得 {}…",
+ "server_saving": "正在將 {} 儲存到伺服器…",
+ "server_saved": "已將 {} 儲存到伺服器",
+ "server_bad_address": "這不是位址。請寫成 sftp://user@host:port/path 或 user@host:path",
+ "server_no_sftp": "本機沒有 sftp 指令(OpenSSH)。請安裝 OpenSSH 用戶端;在 Windows 中位於「設定」>「應用程式」>「選用功能」。",
+ "server_auth": "伺服器不接受您的金鑰,而本應用程式不會詢問密碼。請在終端機中執行一次 ssh {},確認能用金鑰或 ssh-agent 登入,然後重試。",
+ "server_hostkey": "伺服器不在 known_hosts 中,或其金鑰已變更。請在終端機中執行一次 ssh {},回答那裡的提問,然後重試。",
+ "server_connect_failed": "無法連線到 {}:{}",
+ "server_timeout": "{} 未及時回應。請檢查位址和網路,然後重試。",
+ "server_failed": "伺服器回應:{}",
+ "server_changed": "伺服器上的 {} 在您開啟之後已被變更,因此沒有覆蓋。請用「另存新檔」以其他名稱儲存您的版本。"
 }

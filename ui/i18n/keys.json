@@ -13398,5 +13398,73 @@
  {
   "key": "phd_style_bold_italic",
   "kind": "msg"
+ },
+ {
+  "key": "open_server_folder",
+  "kind": "msg"
+ },
+ {
+  "key": "server_prompt_title",
+  "kind": "msg"
+ },
+ {
+  "key": "server_prompt_hint",
+  "kind": "msg"
+ },
+ {
+  "key": "server_prompt_note",
+  "kind": "msg"
+ },
+ {
+  "key": "server_recent_heading",
+  "kind": "msg"
+ },
+ {
+  "key": "server_connecting",
+  "kind": "msg"
+ },
+ {
+  "key": "server_opening",
+  "kind": "msg"
+ },
+ {
+  "key": "server_saving",
+  "kind": "msg"
+ },
+ {
+  "key": "server_saved",
+  "kind": "msg"
+ },
+ {
+  "key": "server_bad_address",
+  "kind": "msg"
+ },
+ {
+  "key": "server_no_sftp",
+  "kind": "msg"
+ },
+ {
+  "key": "server_auth",
+  "kind": "msg"
+ },
+ {
+  "key": "server_hostkey",
+  "kind": "msg"
+ },
+ {
+  "key": "server_connect_failed",
+  "kind": "msg"
+ },
+ {
+  "key": "server_timeout",
+  "kind": "msg"
+ },
+ {
+  "key": "server_failed",
+  "kind": "msg"
+ },
+ {
+  "key": "server_changed",
+  "kind": "msg"
  }
 ]

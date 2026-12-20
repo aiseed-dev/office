@@ -3355,5 +3355,22 @@
  "phd_style_regular": "常规",
  "phd_style_italic": "倾斜",
  "phd_style_bold": "加粗",
- "phd_style_bold_italic": "加粗 倾斜"
+ "phd_style_bold_italic": "加粗 倾斜",
+ "open_server_folder": "打开服务器文件夹",
+ "server_prompt_title": "服务器上文件夹的地址",
+ "server_prompt_hint": "sftp://user@host:port/path  或  user@host:path",
+ "server_prompt_note": "使用本机的 ssh 设置(密钥、ssh-agent、known_hosts)。不会询问或保存密码。",
+ "server_recent_heading": "以前打开过的",
+ "server_connecting": "正在连接 {}…",
+ "server_opening": "正在从服务器获取 {}…",
+ "server_saving": "正在把 {} 保存到服务器…",
+ "server_saved": "已把 {} 保存到服务器",
+ "server_bad_address": "这不是地址。请写成 sftp://user@host:port/path 或 user@host:path",
+ "server_no_sftp": "本机没有 sftp 命令(OpenSSH)。请安装 OpenSSH 客户端;在 Windows 中位于“设置”>“应用”>“可选功能”。",
+ "server_auth": "服务器不接受您的密钥,而本应用不会询问密码。请在终端中运行一次 ssh {},确认能用密钥或 ssh-agent 登录,然后重试。",
+ "server_hostkey": "服务器不在 known_hosts 中,或其密钥已更改。请在终端中运行一次 ssh {},回答那里的提问,然后重试。",
+ "server_connect_failed": "无法连接到 {}:{}",
+ "server_timeout": "{} 未及时响应。请检查地址和网络,然后重试。",
+ "server_failed": "服务器返回:{}",
+ "server_changed": "服务器上的 {} 在您打开之后已被更改,因此没有覆盖。请用“另存为”以其他名称保存您的版本。"
 }

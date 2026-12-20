@@ -236,6 +236,17 @@ DISPLAY=:7 VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json \
   python3 tools/writer_sweep.py
 ----
 
+== サーバーのフォルダー(SFTP)
+
+利用者向けの説明は `docs/ja/commands/ファイル/サーバーのフォルダーを開く.adoc` にあります。ここは作る側の注意です。
+
+* つなぐ処理は `face::sftp` にあります(gpui を持たず、`sftp` コマンドを起動するだけです)。アドレスの読み取り、`ls -l` の読み取り、一覧・取り込み・書き戻し・編集中の印・時間切れの扱いがあります。
+* アプリ側は `officework/src/main.rs` の `Office`(`ask_server`・`list_server`・`open_remote`・`sync_remote`)と、入力欄の `ui::serverdlg` です。保存の検出は、描くたびに作業用の写しの大きさと更新時刻を見て、前の書き戻しと違えば書き戻します(各編集画面の保存の処理は触りません)。
+* 作業用の写しは `<キャッシュ>/sftp/<user@host_port>/<サーバーのパス>` です(`face::sftp::local_path`)。サーバーごとの `.addr` に住所を書くので、最近開いたファイルから、サーバーを逆に引けます。キャッシュの場所は `OFFICEWORK_CACHE_DIR` でも決められます(試験用)。
+* 試験用の環境変数 `OFFICEWORK_SSH_CONFIG=<ファイル>` を設定すると、`sftp` に `-F <ファイル>` を渡します。ssh は `~/.ssh` を、`$HOME` ではなく passwd のホームから読むので、`$HOME` を変えても `~/.ssh` を避けられません。この変数で、試験用のサーバー用の設定(`IdentityFile`・`UserKnownHostsFile`・`IdentitiesOnly yes`)を渡します。
+* 結合試験 `cargo test -p face --test sftp_server -- --ignored` は、自分のユーザーで一時的な `sshd` を `127.0.0.1` の空きポートで起動します(root は要りません。ホストの鍵とクライアントの鍵は一時的に作ります)。`sshd`・`sftp-server`・`ssh-keygen` が無い PC では、何もせずに終わります。
+* 実機の確かめ(Linux)は、上の `sshd` を手で起動し、`OFFICEWORK_SSH_CONFIG` と `OFFICEWORK_CACHE_DIR` を付けて `aiseed-office` を起動します。`tools/x_drive.py` の `type` は `/` と `@` も打てます。
+
 == 読みの辞書(officework-yomi.bin)
 
 ふりがなの読みと、日本語の校正の品詞は、Mozc の辞書(`dictionary_oss`)から作る 1 つのファイルで調べます。ファイルはリポジトリーに入れません(約 40MB)。

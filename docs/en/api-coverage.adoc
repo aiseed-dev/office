@@ -89,6 +89,7 @@ package" in link:python-manual.adoc[the Python manual].
 |Info |詳細情報 |✅ |d.core_properties |d.core_properties |wb.properties
 |Quit |終了 | |— |— |—
 |Open Folder |フォルダーを開く | |— |— |—
+|Open Server Folder |サーバーのフォルダーを開く | |— |— |—
 |Search a folder |フォルダーから探す | |— |— |—
 |Open URL |URLを開く | |— |— |—
 |Recover |復旧 | |— |— |—

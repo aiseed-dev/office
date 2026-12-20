@@ -3355,5 +3355,22 @@
  "phd_style_regular": "Normal",
  "phd_style_italic": "Cursiva",
  "phd_style_bold": "Negrita",
- "phd_style_bold_italic": "Negrita cursiva"
+ "phd_style_bold_italic": "Negrita cursiva",
+ "open_server_folder": "Abrir carpeta del servidor",
+ "server_prompt_title": "Dirección de la carpeta en el servidor",
+ "server_prompt_hint": "sftp://user@host:port/path  o  user@host:path",
+ "server_prompt_note": "Se usa la configuración ssh de este equipo (claves, ssh-agent, known_hosts). No se pide ni se guarda ninguna contraseña.",
+ "server_recent_heading": "Abiertos antes",
+ "server_connecting": "Conectando con {}…",
+ "server_opening": "Obteniendo {} del servidor…",
+ "server_saving": "Guardando {} en el servidor…",
+ "server_saved": "{} guardado en el servidor",
+ "server_bad_address": "Eso no es una dirección. Escriba sftp://user@host:port/path o user@host:path",
+ "server_no_sftp": "Este equipo no tiene el comando sftp (OpenSSH). Instale el cliente OpenSSH; en Windows está en Configuración > Aplicaciones > Características opcionales.",
+ "server_auth": "El servidor no aceptó su clave y esta aplicación no pide contraseña. Ejecute ssh {} una vez en un terminal, compruebe que puede entrar con una clave o ssh-agent y vuelva a intentarlo.",
+ "server_hostkey": "El servidor no está en known_hosts o su clave ha cambiado. Ejecute ssh {} una vez en un terminal, responda allí a la pregunta y vuelva a intentarlo.",
+ "server_connect_failed": "No se pudo conectar con {}: {}",
+ "server_timeout": "{} no respondió a tiempo. Compruebe la dirección y la red y vuelva a intentarlo.",
+ "server_failed": "El servidor respondió: {}",
+ "server_changed": "{} en el servidor ha cambiado desde que lo abrió, así que no se sobrescribió. Use Guardar como para conservar su versión con otro nombre."
 }

@@ -70,6 +70,9 @@ pub trait FileScreen: crate::appcmd::Screen {
     fn opened(&self) -> Option<std::path::PathBuf>;
     /// File > Search a folder: asks the app that embeds the editor to open its large dialog
     fn ask_folder_search(&mut self);
+    /// File > Open Server Folder: asks the app that embeds the editor to open its prompt for
+    /// the address of a folder on a server (SFTP)
+    fn ask_server_folder(&mut self);
 
     // ---- 文書を扱うアプリの共通の動詞 ----
     //
@@ -149,6 +152,12 @@ pub fn run(s: &mut impl FileScreen, id: &str) -> bool {
         "f-find" => {
             s.tab_to_prev();
             s.ask_folder_search();
+            true
+        }
+        // The prompt for a server folder belongs to the app too
+        "f-server" => {
+            s.tab_to_prev();
+            s.ask_server_folder();
             true
         }
         // **前に保存できずに終わった控えの一覧**(2026-08-21 の B-3)。

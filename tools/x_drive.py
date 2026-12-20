@@ -44,10 +44,10 @@ elif a[0]=='drag':
 elif a[0]=='key':
     for s in a[1:]: key(s)
 elif a[0]=='type':
-    names={' ':'space','(':'parenleft',')':'parenright',':':'colon','=':'equal','#':'numbersign','\'':'apostrophe','"':'quotedbl','_':'underscore','.':'period',',':'comma','+':'plus','-':'minus','[':'bracketleft',']':'bracketright','0':'0'}
+    names={' ':'space','(':'parenleft',')':'parenright',':':'colon','=':'equal','#':'numbersign','\'':'apostrophe','"':'quotedbl','_':'underscore','.':'period',',':'comma','+':'plus','-':'minus','[':'bracketleft',']':'bracketright','/':'slash','@':'at','0':'0'}
     for ch in a[1]:
         if ch=='\n': key('Return'); continue
-        up = ch.isupper() or ch in ':()"_+#'
+        up = ch.isupper() or ch in ':()"_+#@'
         nm=names.get(ch,ch)
         key(('shift+' if up else '')+nm)
 elif a[0]=='wheel':

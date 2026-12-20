@@ -3355,5 +3355,22 @@
  "phd_style_regular": "Normal",
  "phd_style_italic": "Italique",
  "phd_style_bold": "Gras",
- "phd_style_bold_italic": "Gras italique"
+ "phd_style_bold_italic": "Gras italique",
+ "open_server_folder": "Ouvrir un dossier du serveur",
+ "server_prompt_title": "Adresse du dossier sur le serveur",
+ "server_prompt_hint": "sftp://user@host:port/path  ou  user@host:path",
+ "server_prompt_note": "Les réglages ssh de cet ordinateur sont utilisés (clés, ssh-agent, known_hosts). Aucun mot de passe n'est demandé ni conservé.",
+ "server_recent_heading": "Ouverts précédemment",
+ "server_connecting": "Connexion à {}…",
+ "server_opening": "Récupération de {} depuis le serveur…",
+ "server_saving": "Enregistrement de {} sur le serveur…",
+ "server_saved": "{} enregistré sur le serveur",
+ "server_bad_address": "Ce n'est pas une adresse. Écrivez sftp://user@host:port/path ou user@host:path",
+ "server_no_sftp": "Cet ordinateur n'a pas la commande sftp (OpenSSH). Installez le client OpenSSH ; sous Windows, il se trouve dans Paramètres > Applications > Fonctionnalités facultatives.",
+ "server_auth": "Le serveur n'a pas accepté votre clé, et cette application ne demande pas de mot de passe. Exécutez ssh {} une fois dans un terminal, vérifiez que vous pouvez vous connecter avec une clé ou ssh-agent, puis réessayez.",
+ "server_hostkey": "Le serveur n'est pas dans known_hosts, ou sa clé a changé. Exécutez ssh {} une fois dans un terminal, répondez à la question qui s'y affiche, puis réessayez.",
+ "server_connect_failed": "Connexion à {} impossible : {}",
+ "server_timeout": "{} n'a pas répondu à temps. Vérifiez l'adresse et le réseau, puis réessayez.",
+ "server_failed": "Réponse du serveur : {}",
+ "server_changed": "{} sur le serveur a changé depuis son ouverture, il n'a donc pas été écrasé. Utilisez Enregistrer sous pour garder votre version sous un autre nom."
 }

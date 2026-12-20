@@ -88,6 +88,17 @@ impl Calc {
         self.embedded = true;
     }
 
+    /// The workbook is a working copy of a file on a server: its place is the server address
+    /// (File > Info shows it), and `held_by` is who holds the edit lock there, when somebody
+    /// else does (the workbook is then not saved over, as for a local lock file).
+    pub fn set_server_place(&mut self, place: Option<String>, held_by: Option<String>) {
+        self.place = place;
+        if let Some(who) = held_by {
+            self.status = ui::tf!("open_cant_save_over", self.status, who.clone()).into();
+            self.locked_by = Some(who);
+        }
+    }
+
     /// **いまファイルのページを出しているか**(統合の段8)。
     ///
     /// 埋め込みのときは、このページを描くのは aiseed-office です。
@@ -581,6 +592,8 @@ impl Calc {
             open_request: None,
             open_dialog_request: false,
             folder_search_request: false,
+            server_folder_request: false,
+            place: None,
             embedded: false,
             part: None,
             tool: None,

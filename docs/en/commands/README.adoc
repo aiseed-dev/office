@@ -21,6 +21,7 @@ When the same button is in two tabs, it has one page. Both tabs link to that pag
 * link:File/Info.adoc[Info]
 * link:File/Quit.adoc[Quit]
 * link:File/Open Folder.adoc[Open Folder]
+* link:File/Open Server Folder.adoc[Open Server Folder]
 * link:File/Search a folder.adoc[Search a folder]
 * link:File/Open URL.adoc[Open URL]
 * link:File/Recover.adoc[Recover]

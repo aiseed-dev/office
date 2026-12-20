@@ -104,7 +104,9 @@ impl crate::Writer {
     /// A document opened by its path and no folder opened: its own folder is the binder
     pub(crate) fn ensure_binder(&self) {
         if data_dir().is_none() {
-            if let Some(dir) = self.path.as_ref().and_then(|p| p.parent()).filter(|d| d.is_dir()) {
+            // A working copy of a server folder never makes its folder the binder: its Python
+            // is not run
+            if let Some(dir) = self.path.as_ref().filter(|p| !ui::sftp::is_cached(p)).and_then(|p| p.parent()).filter(|d| d.is_dir()) {
                 pyrun::set_work_dir(Some(dir.to_path_buf()));
             }
         }

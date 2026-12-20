@@ -3355,5 +3355,22 @@
  "phd_style_regular": "Biasa",
  "phd_style_italic": "Miring",
  "phd_style_bold": "Tebal",
- "phd_style_bold_italic": "Tebal Miring"
+ "phd_style_bold_italic": "Tebal Miring",
+ "open_server_folder": "Buka Folder Server",
+ "server_prompt_title": "Alamat folder di server",
+ "server_prompt_hint": "sftp://user@host:port/path  atau  user@host:path",
+ "server_prompt_note": "Pengaturan ssh di komputer ini dipakai (kunci, ssh-agent, known_hosts). Kata sandi tidak diminta dan tidak disimpan.",
+ "server_recent_heading": "Pernah dibuka",
+ "server_connecting": "Menghubungi {}…",
+ "server_opening": "Mengambil {} dari server…",
+ "server_saving": "Menyimpan {} ke server…",
+ "server_saved": "{} disimpan ke server",
+ "server_bad_address": "Itu bukan alamat. Tulis sftp://user@host:port/path atau user@host:path",
+ "server_no_sftp": "Komputer ini tidak punya perintah sftp (OpenSSH). Pasang klien OpenSSH; di Windows ada di Pengaturan > Aplikasi > Fitur opsional.",
+ "server_auth": "Server tidak menerima kunci Anda, dan aplikasi ini tidak meminta kata sandi. Jalankan ssh {} sekali di terminal, pastikan Anda bisa masuk dengan kunci atau ssh-agent, lalu coba lagi.",
+ "server_hostkey": "Server tidak ada di known_hosts, atau kuncinya berubah. Jalankan ssh {} sekali di terminal, jawab pertanyaan di sana, lalu coba lagi.",
+ "server_connect_failed": "Tidak bisa terhubung ke {}: {}",
+ "server_timeout": "{} tidak menjawab tepat waktu. Periksa alamat dan jaringan, lalu coba lagi.",
+ "server_failed": "Server menjawab: {}",
+ "server_changed": "{} di server berubah sejak Anda membukanya, jadi tidak ditimpa. Gunakan Simpan Sebagai untuk menyimpan versi Anda dengan nama lain."
 }

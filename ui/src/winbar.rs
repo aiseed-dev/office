@@ -49,6 +49,16 @@ pub struct Tab {
     pub kind: TabIcon,
     /// Unsaved changes: the title gets a `*`
     pub draft: bool,
+    /// What a hover on the tab says (the address of a document on a server)
+    pub tip: Option<SharedString>,
+}
+
+struct TabTip(SharedString, f32);
+
+impl gpui::Render for TabTip {
+    fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+        crate::theme::tooltip(self.0.clone(), self.1)
+    }
 }
 
 /// Width of one document tab and of the home tab (px at 100%; Euro-Office's are about 140 and 158).
@@ -178,6 +188,9 @@ pub fn tab_bar<V: 'static>(
         row = row.child(sep(
             div()
                 .id(ElementId::Name(format!("tab-{i}").into()))
+                .when_some(t.tip.clone(), |d, tip| {
+                    d.tooltip(move |_, cx| cx.new(|_| TabTip(tip.clone(), s)).into())
+                })
                 .w(px(s * TAB_W))
                 .h_full()
                 .flex_none()

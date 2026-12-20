@@ -27,6 +27,7 @@ pub mod about;
 /// フォルダの中身の一覧(文章と表で1本)
 pub mod filelist;
 pub mod foldersearch;
+pub mod serverdlg;
 pub mod tabrow;
 /// Colours and sizes of the window chrome (Euro-Office's themes)
 pub mod theme;
@@ -141,7 +142,7 @@ pub mod pyedit;
 pub use face::{
     combo, folder, fuzzy, icons, ribbon, ribbon_de, ribbon_en, ribbon_es, ribbon_fr, ribbon_id, ribbon_it,
     ribbon_ko, ribbon_pt, ribbon_pt_br, ribbon_ru, ribbon_tables, ribbon_tr, ribbon_vi, ribbon_zh,
-    recent, replace, ribbon_zh_tw, search, session, settings, tabs, template, tree, winstate,
+    recent, replace, ribbon_zh_tw, search, session, settings, sftp, tabs, template, tree, winstate,
 };
 pub use face::keys::{
     compose_keys, default_keys, KeyWarn, KEYS_CALC, KEYS_COMMON, KEYS_WRITER,
