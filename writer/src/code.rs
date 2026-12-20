@@ -486,7 +486,7 @@ pub(crate) fn make_pages(job: Job) -> Result<Preview, String> {
             sheet: laid.sheet,
             page: laid.page,
             family: laid.family.clone(),
-            font: Arc::new(laid.font.clone()),
+            font: laid.font.clone(),
             run_fonts: run_fonts.clone(),
             bg: None,
         };
@@ -499,7 +499,7 @@ pub(crate) fn make_pages(job: Job) -> Result<Preview, String> {
         }
         // The documents of one file share their faces: keep each once
         let mut at = Vec::new();
-        for (name, bytes) in std::iter::once((laid.family, laid.font)).chain(run_fonts) {
+        for (name, bytes) in std::iter::once((laid.family, laid.font.to_vec())).chain(run_fonts) {
             match fonts.iter().position(|(n, _)| *n == name) {
                 Some(k) => at.push(k),
                 None => {

@@ -2079,9 +2079,16 @@ fn missing(wanted: Option<&str>) -> String {
 
 /// 実体を読む。
 pub fn load(f: &Family) -> Result<Vec<u8>, String> {
+    // What we return is a copy, keeping the arrangement where the caller owns it. A face of
+    // 10 to 30 MB costs a few milliseconds to copy: a caller that only reads takes
+    // [`load_arc`]
+    load_arc(f).map(|a| (*a).clone())
+}
+
+/// The bytes of a face, shared: the same `Arc` for the same face every time
+pub fn load_arc(f: &Family) -> Result<std::sync::Arc<Vec<u8>>, String> {
     // **Cache by path** (2026-09-09), so the same font is not read again for every
-    // document and every run. What we return is a copy, keeping the arrangement
-    // where the caller owns it; that copy is cheap next to a disk read.
+    // document and every run
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex, OnceLock};
     static CACHE: OnceLock<Mutex<HashMap<(std::path::PathBuf, u32), Arc<Vec<u8>>>>> = OnceLock::new();
@@ -2089,7 +2096,7 @@ pub fn load(f: &Family) -> Result<Vec<u8>, String> {
     let key = (f.path.clone(), f.index);
     if let Ok(c) = cache.lock() {
         if let Some(v) = c.get(&key) {
-            return Ok((**v).clone());
+            return Ok(v.clone());
         }
     }
     let data = std::fs::read(&f.path).map_err(|e| format!("{}: {e}", f.path.display()))?;
@@ -2098,9 +2105,9 @@ pub fn load(f: &Family) -> Result<Vec<u8>, String> {
     // that is MS Gothic, so ＭＳ Ｐゴシック was measured and drawn with the
     // monospaced widths (a full-width space is 0.664em in the P face, 1em in
     // MS Gothic), and the Nagoya loan form wrapped where Word did not
-    let data = face_bytes(&data, f.index).unwrap_or(data);
+    let data = Arc::new(face_bytes(&data, f.index).unwrap_or(data));
     if let Ok(mut c) = cache.lock() {
-        c.insert(key, Arc::new(data.clone()));
+        c.insert(key, data.clone());
     }
     Ok(data)
 }

@@ -203,7 +203,7 @@ pub const REV_MOVE_COLOUR: &str = "008000";
 /// The content is not in the text of the paragraph; `off` is the byte offset
 /// of the text where it was. Several spans may stand at one offset, in the
 /// order they are written.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DelSpan {
     pub off: usize,
     /// The `w:del` or `w:moveFrom`
@@ -242,7 +242,7 @@ pub struct MarkRpr {
 }
 
 /// **The tracked changes a paragraph holds besides the ones in its runs**
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ParaRev {
     /// The properties of the paragraph mark (see [`MarkRpr`]). Not a revision: it is here because
     /// the mark's `w:rPr` is where the revisions of the mark are written, too

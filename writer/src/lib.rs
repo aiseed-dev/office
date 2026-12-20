@@ -300,6 +300,10 @@ pub struct Writer {
     /// What the screen's page pictures and the PDF are made from, kept by the
     /// last layout (`paper::page_leaves`, docs/design/display-as-picture.ja.adoc)
     pub(crate) page_src: Option<paper::PageSource>,
+    /// What the last layout leaves for the next one (src/incr.rs)
+    pub(crate) lay_cache: Option<incr::LayCache>,
+    /// How many layouts took the blocks of the last one (for the tests)
+    pub(crate) lay_incremental_runs: usize,
     /// The page the last layout used (the first section's, for a docx)
     laid_page: typeset::PageSetup,
     /// Counts layouts, so the page pictures know when to be made again
@@ -309,6 +313,12 @@ pub struct Writer {
     /// The handwritten strokes the pages were made with: (strokes, points). A change makes the pages again
     pic_ink: (usize, usize),
     pic_leaves: Option<std::sync::Arc<Vec<paper::pdfw::Leaf>>>,
+    /// The pages `pic_leaves` holds the content of; `None` is all of them
+    pic_have: Option<std::collections::BTreeSet<usize>>,
+    /// What the faces of the last layout are, mixed into the fingerprint of a page's picture
+    pic_faces_key: u64,
+    /// The fingerprint of the leaf each picture in `pic_cache` was drawn from
+    pic_fp: std::collections::HashMap<(usize, u32), u64>,
     pic_cache: std::collections::HashMap<(usize, u32), std::sync::Arc<gpui::RenderImage>>,
     /// Page pictures to give back to the GPU at the next draw
     pub(crate) pic_drop: Vec<std::sync::Arc<gpui::RenderImage>>,
@@ -1457,8 +1467,11 @@ impl HasEditor for Writer {
             return;
         }
         self.dirty = true;
+        let mut lap = paper::timing::Lap::new("on_edited");
         self.relayout();
+        lap.mark("relayout");
         self.follow_caret();
+        lap.mark("follow_caret");
     }
 }
 
@@ -1776,6 +1789,7 @@ pub mod rpc;
 mod text;
 mod exttable;
 mod pages;
+mod incr;
 mod code;
 /// The document as a part of another program's window (Flet's `OfficeworkDoc`)
 mod part;

@@ -11,7 +11,7 @@ use crate::doc::{Block, Document};
 use std::hash::{Hash, Hasher};
 
 /// The source text of one top-level block of the file
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Seg {
     /// The index of its first model block, in the list as it was read
     pub first: usize,
@@ -25,7 +25,7 @@ pub struct Seg {
 }
 
 /// What a document read from a text file keeps
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct SourceKeep {
     /// The text before the first block (front matter, a header)
     pub head: String,

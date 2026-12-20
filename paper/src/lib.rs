@@ -7,6 +7,7 @@
 //! engine 側に置かないのは、engine を PDF から独立させておくため。
 
 pub mod advance;
+pub mod timing;
 pub mod drawlist;
 pub mod grid;
 /// 低い層で PDF を書く(使った字だけ埋める)。**まだ並べて動かす段**
@@ -47,6 +48,10 @@ pub struct PageDress {
     /// text names its face; without the list every shape is drawn in the
     /// body face
     pub fonts: Vec<String>,
+    /// Only these pages (0 based) get their content (text, header and footer); the other
+    /// pages are made empty at their size. `None`: every page. The screen makes the pages it
+    /// shows this way, so that a key in a long document does not make the whole of it
+    pub only: Option<std::collections::BTreeSet<usize>>,
 }
 
 /// 紙の大きさ(mm)。既定は A4 縦。
@@ -3280,7 +3285,7 @@ pub fn doc_pages(doc: &typeset::Document, theme: Option<&typeset::theme::Theme>)
     let (d, laid, fonts) = doc_laid(doc, theme)?;
     let (mut sheet, page) = (laid.sheet, laid.page);
     let names: Vec<&str> = fonts.iter().map(|(n, _)| n.as_str()).collect();
-    let leaves = leaves_of(&d, &mut sheet, page, &names, &laid.font)?;
+    let leaves = leaves_of(&d, &mut sheet, page, &names, &laid.font, None)?;
     Ok(DocPages { leaves, fonts, sheet, paper: Paper::from_page(&page) })
 }
 
@@ -3334,8 +3339,14 @@ impl PageSource {
 
 /// The pages of a [`PageSource`], made the way [`doc_pages`] makes them
 pub fn page_leaves(src: &PageSource) -> Result<Vec<pdfw::Leaf>, String> {
+    page_leaves_only(src, None)
+}
+
+/// [`page_leaves`] that fills only the pages in `only` (0 based); the others are empty leaves
+/// of their size. `None` fills all of them
+pub fn page_leaves_only(src: &PageSource, only: Option<&std::collections::BTreeSet<usize>>) -> Result<Vec<pdfw::Leaf>, String> {
     let mut sheet = src.sheet.clone();
-    let mut leaves = leaves_of(&src.doc, &mut sheet, src.page, &src.font_names(), &src.font)?;
+    let mut leaves = leaves_of(&src.doc, &mut sheet, src.page, &src.font_names(), &src.font, only)?;
     if src.bg.is_some() {
         for leaf in &mut leaves {
             leaf.bg = src.bg;
@@ -3354,7 +3365,9 @@ fn leaves_of(
     page: typeset::PageSetup,
     names: &[&str],
     font: &[u8],
+    only: Option<&std::collections::BTreeSet<usize>>,
 ) -> Result<Vec<pdfw::Leaf>, String> {
+    let mut lap = timing::Lap::new("leaves_of");
     anchored_pictures(d, sheet, page);
     let mut shapes = d.shapes.clone();
     shapes.extend(foreign_shapes(d, sheet, page));
@@ -3365,11 +3378,18 @@ fn leaves_of(
     // **What the header and footer tables draw besides their lines**: the
     // shapes go with the page's shapes, the fills, rules and pictures onto
     // the page once it is made
+    lap.mark("shapes");
     let hf_sheets = doc_hf_sheets(d, font, sheet, page)?;
+    lap.mark("doc_hf_sheets");
     let n_pages = paginate_full(sheet, Paper::from_page(&page)).offsets.len().max(1);
+    lap.mark("paginate");
     let mut hf_draw: Vec<(usize, typeset::Sheet, typeset::PageSetup)> = Vec::new();
     let mut bangou: Vec<(String, usize)> = Vec::new();
     for k in 0..n_pages {
+        if only.is_some_and(|o| !o.contains(&k)) {
+            bangou.push((String::new(), 0));
+            continue;
+        }
         let (head, foot, pg, printed, total) = hf_sheets(k + 1);
         // The page number of a section is printed in its own format
         // (`w:pgNumType w:fmt`, ECMA-376 17.6.12)
@@ -3415,9 +3435,12 @@ fn leaves_of(
         watermark: d.watermark.clone(),
         shapes,
         fonts: names.iter().map(|n| n.to_string()).collect(),
+        only: only.cloned(),
         ..Default::default()
     };
+    lap.mark("dress");
     let hf = doc_hf_lines(d, font, sheet, page)?;
+    lap.mark("doc_hf_lines");
     let hf = |k: usize| {
         let mut lines = hf(k);
         for l in &mut lines {
@@ -3436,6 +3459,7 @@ fn leaves_of(
     };
     let wm = watermark::vml_of(d);
     let (mut leaves, _lost) = pdfw::sheet_leaves_wm(sheet, paper, &dress, hf, &font_of, wm.as_ref(), Some(page));
+    lap.mark("sheet_leaves");
     for (k, s, pg) in hf_draw {
         if let Some(leaf) = leaves.get_mut(k) {
             pdfw::hf_onto(leaf, &s, &pg);
@@ -3914,7 +3938,7 @@ pub fn doc_to_sheet(
     theme: Option<&typeset::theme::Theme>,
 ) -> Result<(typeset::Sheet, typeset::PageSetup, Vec<u8>), String> {
     let (_d, laid, _fonts) = doc_laid(doc, theme)?;
-    Ok((laid.sheet, laid.page, laid.font))
+    Ok((laid.sheet, laid.page, laid.font.to_vec()))
 }
 
 /// **合成 → run の書体の解決 → 組み**を1つに。返りは(表示用の写し, 組んだ物,
@@ -3936,7 +3960,7 @@ pub fn doc_laid(
     d.update_fields_for_print(&typeset::FieldTime::now());
     let mut fonts = resolve_run_fonts(&mut d);
     let laid = layout_doc(&d, &DocOpts::default(), &fonts)?;
-    fonts.insert(0, (laid.family.clone(), laid.font.clone()));
+    fonts.insert(0, (laid.family.clone(), laid.font.to_vec()));
     Ok((d, laid, fonts))
 }
 
@@ -4124,6 +4148,17 @@ fn task_marks(d: &mut typeset::Document) {
 /// 1本で出していて、同じ文書が別の書体になっていました。
 /// 返りは解決した書体(名前, 実体)の一覧(重複なし。文書の既定の書体は含まない)
 pub fn resolve_run_fonts(d: &mut typeset::Document) -> Vec<(String, Vec<u8>)> {
+    resolve_run_fonts_in(d, None)
+}
+
+/// [`resolve_run_fonts`] for some blocks of a document whose faces are known already: the
+/// faces of the headers, footers and shapes are left out, and so are the faces named in
+/// `known` (their bytes are not read again). Returns the faces that are not in `known`
+pub fn resolve_run_fonts_blocks(d: &mut typeset::Document, known: &[(String, Vec<u8>)]) -> Vec<(String, Vec<u8>)> {
+    resolve_run_fonts_in(d, Some(known))
+}
+
+fn resolve_run_fonts_in(d: &mut typeset::Document, known: Option<&[(String, Vec<u8>)]>) -> Vec<(String, Vec<u8>)> {
     use std::collections::BTreeMap;
     if d.odf_source {
         odf_stand_ins(d);
@@ -4136,7 +4171,7 @@ pub fn resolve_run_fonts(d: &mut typeset::Document) -> Vec<(String, Vec<u8>)> {
     // Word's ticket template writes "ADMIT ONE" in the `Title` style, which
     // says `<w:b/>`, and Word's PDF draws it in BookmanOldStyle-Bold
     // (2026-09-20)
-    let mut cache: BTreeMap<(String, bool, bool), Option<(String, Vec<u8>, bool)>> = BTreeMap::new();
+    let mut cache: BTreeMap<(String, bool, bool), Option<(String, &'static typeset::font::Family, bool)>> = BTreeMap::new();
     let mut out: Vec<(String, Vec<u8>)> = Vec::new();
     let balance = d.balance_sbcs;
     let base = d.base_pt();
@@ -4146,12 +4181,15 @@ pub fn resolve_run_fonts(d: &mut typeset::Document) -> Vec<(String, Vec<u8>)> {
         let (futoi, nanameta) = (r.fmt.bold, r.fmt.italic);
         let hit = cache.entry((name.clone(), futoi, nanameta)).or_insert_with(|| {
             let (hon, resolved, thickened) = face_pick(&name, futoi, nanameta, balance)?;
-            let bytes = typeset::font::load(hon).ok()?;
-            Some((resolved, bytes, thickened))
+            // A face that cannot be read is left out, as it always was
+            typeset::font::load_arc(hon).ok()?;
+            Some((resolved, hon, thickened))
         });
-        if let Some((resolved, bytes, thickened)) = hit {
-            if !out.iter().any(|(n, _)| n == resolved) {
-                out.push((resolved.clone(), bytes.clone()));
+        if let Some((resolved, hon, thickened)) = hit {
+            if !out.iter().any(|(n, _)| n == resolved) && !known.is_some_and(|k| k.iter().any(|(n, _)| n == resolved)) {
+                if let Ok(bytes) = typeset::font::load(hon) {
+                    out.push((resolved.clone(), bytes));
+                }
             }
             r.font = Some(resolved.clone());
             // **A thickened bold letter advances 0.02 em further.** ECMA-376
@@ -4278,8 +4316,10 @@ pub fn resolve_run_fonts(d: &mut typeset::Document) -> Vec<(String, Vec<u8>)> {
     // document's Latin default) and were printed in the Mincho face
     // (2026-10-17). `leaves_of` turns each name into the same entry by
     // [`face_pick`].
-    let mut wanted = typeset::hf_faces(d);
-    wanted.extend(shape_faces(d));
+    let mut wanted = if known.is_some() { Vec::new() } else { typeset::hf_faces(d) };
+    if known.is_none() {
+        wanted.extend(shape_faces(d));
+    }
     for (name, bold, italic) in wanted {
         if let Some((hon, resolved, _)) = face_pick(&name, bold, italic, balance) {
             if !out.iter().any(|(n, _)| *n == resolved) {
@@ -4370,7 +4410,7 @@ pub struct LaidDoc {
     pub sheet: typeset::Sheet,
     pub page: typeset::PageSetup,
     /// 測るのに使った書体の実体(画面の Metrics もこれから作る)
-    pub font: Vec<u8>,
+    pub font: std::sync::Arc<Vec<u8>>,
     pub family: String,
     /// The number printed on the page of each bookmark, in the format of its
     /// section, by name. Filled when the document holds a `PAGEREF` or the
@@ -4382,11 +4422,24 @@ pub struct LaidDoc {
 /// 画面も PDF も PNG もここ1つ(writer の `Look::lay_once` と PDF の
 /// `doc_to_sheet` に同じ手順が2つあったのを寄せた。2026-09-08)
 pub fn layout_doc(d: &typeset::Document, opts: &DocOpts, run_fonts: &[(String, Vec<u8>)]) -> Result<LaidDoc, String> {
+    layout_doc_memo(d, opts, run_fonts, None).map(|(l, _)| l)
+}
+
+/// [`layout_doc`] that puts in again the lines of the blocks `reuse` names (the blocks that are
+/// the same as in the layout the memo was made by, with the same options and fonts), and returns
+/// the memo of this layout for the next one
+pub fn layout_doc_memo(
+    d: &typeset::Document,
+    opts: &DocOpts,
+    run_fonts: &[(String, Vec<u8>)],
+    reuse: Option<(typeset::Reuse, &str)>,
+) -> Result<(LaidDoc, typeset::LayoutMemo), String> {
     // 書体は**文書が名乗った物**が先(合成でテンプレートの物が入っている)。
     // 文中の字も渡します — 選んだ書体がその字を持っていないと、
     // PDF ではその字だけ消え、画面では幅を測り違えます(2026-08-30・2026-09-08)。
     //
     // **名乗らなければ本文の書体(明朝・セリフ)です**(2026-08-31)。
+    let mut lap = timing::Lap::new("layout_doc");
     let want = d.font.clone().or_else(|| {
         typeset::font::default_generic(
             &typeset::font::default_language(),
@@ -4395,11 +4448,14 @@ pub fn layout_doc(d: &typeset::Document, opts: &DocOpts, run_fonts: &[(String, V
         .map(|f| f.name.clone())
     });
     let (family, _) = typeset::font::for_text(want.as_deref(), d.chars())?;
-    let bytes = typeset::font::load(family)?;
+    // The lines of an earlier layout were measured in its face
+    let reuse = reuse.filter(|(_, f)| *f == family.name).map(|(r, _)| r);
+    let bytes = typeset::font::load_arc(family)?;
     // run の書体でも測る(`resolve_run_fonts` が解決した名前と実体)
     let mut m = typeset::Metrics::with_fonts(&bytes, run_fonts)?;
     // 主の書体がＭＳ 明朝などで、字送りの合う書体が無い機械なら、半角を 0.5em で測る
     m.set_hankaku(want.as_deref().and_then(typeset::font::hankaku_em));
+    lap.mark("fonts+metrics");
 
     let mut page = opts.page.or(d.page).unwrap_or_default();
     // **1 頁目は最初の節の用紙で始める**(2026-09-09)。`d.page` は最後の節
@@ -4476,8 +4532,9 @@ pub fn layout_doc(d: &typeset::Document, opts: &DocOpts, run_fonts: &[(String, V
     // **行送りはエンジンの1つを見ます**(画面と紙と PDF で同じ)
     let line_mm = typeset::LINE_MM;
     let y0 = page.top_mm + typeset::BASE_UP_MM;
-    let kumu = |doc: &typeset::Document| -> typeset::Sheet {
+    let kumu = |doc: &typeset::Document, reuse: Option<typeset::Reuse>| -> (typeset::Sheet, typeset::LayoutMemo) {
         let mut sheet;
+        let mut memo = typeset::LayoutMemo::default();
         if doc.vertical {
             // Vertical: lay out at the usable height of the paper, then fold into columns
             let measure = (page.h_mm - page.top_mm - page.bottom_mm).max(20.0);
@@ -4487,14 +4544,18 @@ pub fn layout_doc(d: &typeset::Document, opts: &DocOpts, run_fonts: &[(String, V
             }
         } else {
             let measure = opts.measure_mm.unwrap_or_else(|| page.column_measure_mm());
-            sheet = typeset::layout(doc, &m, &typeset::Frame { measure_mm: measure, line_height_mm: line_mm, y0_mm: y0});
+            let mut lap = timing::Lap::new("kumu");
+            (sheet, memo) = typeset::layout_memo(doc, &m, &typeset::Frame { measure_mm: measure, line_height_mm: line_mm, y0_mm: y0}, reuse);
+            lap.mark("layout");
             if !opts.endless {
                 typeset::fold_columns(&mut sheet, &page, y0);
             }
+            lap.mark("fold_columns");
         }
-        sheet
+        (sheet, memo)
     };
-    let mut sheet = kumu(d);
+    let (mut sheet, mut memo) = kumu(d, reuse);
+    lap.mark("layout+fold");
     // **A cross reference to a page is worked out again here** (`PAGEREF`,
     // ECMA-376 17.16.5.45), the way Word does when it prints. The contents
     // of a document is a list of them, and the numbers the file holds are
@@ -4514,7 +4575,9 @@ pub fn layout_doc(d: &typeset::Document, opts: &DocOpts, run_fonts: &[(String, V
         page_labels = bookmark_page_labels(d, &sheet, &pn, &printed);
         let mut d2 = d.clone();
         if page_ref && fill_page_refs(&mut d2, &sheet, &pn, &printed) {
-            sheet = kumu(&d2);
+            sheet = kumu(&d2, None).0;
+            // The lines are not the ones the records were made from
+            memo = typeset::LayoutMemo::default();
         }
     }
     // **節ごとの用紙にも、その節のヘッダー・フッターの押し下げを掛ける。**
@@ -4546,7 +4609,8 @@ pub fn layout_doc(d: &typeset::Document, opts: &DocOpts, run_fonts: &[(String, V
             pg.even_bottom_mm = Some(push(ef.unwrap_or(&kara), &raw, true));
         }
     }
-    Ok(LaidDoc { sheet, page, font: bytes, family: family.name.clone(), page_labels })
+    lap.mark("rest");
+    Ok((LaidDoc { sheet, page, font: bytes, family: family.name.clone(), page_labels }, memo))
 }
 
 #[cfg(test)]
@@ -4718,7 +4782,7 @@ mod doc_pdf_tests {
             sheet: laid.sheet,
             page: laid.page,
             family: laid.family,
-            font: std::sync::Arc::new(laid.font),
+            font: laid.font.clone(),
             run_fonts: fonts[1..].to_vec(),
             bg: Some((0.0, 0.5, 1.0)),
         };
@@ -6387,5 +6451,160 @@ mod drawing_box_tests {
         let b = &crate::drawing_boxes(&d, &sheet, page)[0];
         assert!((b.x_mm - (page.w_mm - 20.0) / 2.0).abs() < 0.01, "{b:?}");
         assert!((b.origin_x_mm - 0.0).abs() < 0.01, "{b:?}");
+    }
+}
+
+#[cfg(test)]
+mod memo_tests {
+    use super::*;
+
+    /// A long document of the kinds of blocks that carry state: headings, paragraphs of
+    /// Japanese and Latin text, bulleted and numbered lists, tables, code, notes
+    fn long_adoc(chapters: usize) -> String {
+        let mut s = String::from("= 長い文書\n\n");
+        for c in 0..chapters {
+            s += &format!("== 第{}章 見出し\n\n", c + 1);
+            for p in 0..6 {
+                s += &format!(
+                    "段落{c}-{p}です。日本語の文章がここに入り、行を折り返すだけの長さがあります。English words are mixed in to make the \
+                     line longer than one line of the page, and then the sentence ends.\n\n"
+                );
+            }
+            s += "* 項目その1\n* 項目その2\n** 入れ子の項目\n* 項目その3\n\n";
+            s += ". 手順1\n. 手順2\n. 手順3\n\n";
+            s += "|===\n|名前 |値\n\n|甲 |1\n|乙 |2\n|===\n\n";
+            s += "NOTE: 註記の段落です。\n\n";
+            s += "----\ncode line 1\ncode line 2\n----\n\n";
+        }
+        s
+    }
+
+    fn laid(d: &typeset::Document, reuse: Option<(typeset::Reuse, &str)>) -> (typeset::Document, LaidDoc, typeset::LayoutMemo) {
+        let mut c = compose_doc(d, None);
+        let fonts = resolve_run_fonts(&mut c);
+        let opts = DocOpts { page: Some(typeset::PageSetup::default()), ..Default::default() };
+        let (l, memo) = layout_doc_memo(&c, &opts, &fonts, reuse).expect("layout");
+        (c, l, memo)
+    }
+
+    fn near(a: f32, b: f32) -> bool {
+        (a - b).abs() < 0.01
+    }
+
+    fn same_sheet(a: &typeset::Sheet, b: &typeset::Sheet) -> Result<(), String> {
+        if a.lines.len() != b.lines.len() {
+            return Err(format!("lines {} / {}", a.lines.len(), b.lines.len()));
+        }
+        for (i, (p, q)) in a.lines.iter().zip(&b.lines).enumerate() {
+            let t = |l: &typeset::Line| l.cells.iter().map(|c| c.ch).collect::<String>();
+            if t(p) != t(q) || !near(p.y_mm, q.y_mm) || p.byte0 != q.byte0 || p.para0 != q.para0 || p.from_body != q.from_body
+                || p.cell != q.cell || p.keep_next != q.keep_next || p.keep_lines != q.keep_lines || p.widow != q.widow
+                || !near(p.x0_mm, q.x0_mm) || !near(p.dip_mm, q.dip_mm) || !near(p.before_mm, q.before_mm) || p.head != q.head
+            {
+                return Err(format!("line {i}: {:?} at {} / {:?} at {}", t(p), p.y_mm, t(q), q.y_mm));
+            }
+            if p.cells.len() != q.cells.len() || p.cells.iter().zip(q.cells.iter()).any(|(c, d)| !near(c.x_mm, d.x_mm) || !near(c.w_mm, d.w_mm) || c.off != d.off || c.size_pt != d.size_pt) {
+                return Err(format!("line {i}: cells differ"));
+            }
+        }
+        let rules = |s: &typeset::Sheet| s.rules.iter().map(|r| (r.at.map(|v| (v * 100.0).round() as i32), r.pt.to_bits())).collect::<Vec<_>>();
+        let close = |x: &Vec<([i32; 4], u32)>, y: &Vec<([i32; 4], u32)>| x.len() == y.len() && x.iter().zip(y).all(|(p, q)| p.1 == q.1 && p.0.iter().zip(&q.0).all(|(a, b)| (a - b).abs() <= 1));
+        if !close(&rules(a), &rules(b)) {
+            return Err("rules differ".into());
+        }
+        if a.fills.len() != b.fills.len() || a.fills.iter().zip(&b.fills).any(|(p, q)| p.1 != q.1 || p.0.iter().zip(&q.0).any(|(x, y)| !near(*x, *y))) {
+            return Err("fills differ".into());
+        }
+        if a.cell_boxes.len() != b.cell_boxes.len()
+            || a.cell_boxes.iter().zip(&b.cell_boxes).any(|(p, q)| (p.table, p.row, p.col) != (q.table, q.row, q.col) || !near(p.top_mm, q.top_mm) || !near(p.x_mm, q.x_mm) || !near(p.w_mm, q.w_mm) || !near(p.h_mm, q.h_mm))
+        {
+            return Err("cell boxes differ".into());
+        }
+        if a.breaks.len() != b.breaks.len() || a.breaks.iter().zip(&b.breaks).any(|(x, y)| !near(*x, *y)) {
+            return Err("breaks differ".into());
+        }
+        if a.header_tables != b.header_tables || a.keep_rows != b.keep_rows || a.images.len() != b.images.len() || a.notes.len() != b.notes.len() {
+            return Err("lists differ".into());
+        }
+        Ok(())
+    }
+
+    /// The blocks of `new` that equal the ones of `old` at the head and at the tail, one block
+    /// less on each side (a block next to an edit may look at its neighbour)
+    fn reuse_of<'a>(old: &typeset::Document, new: &typeset::Document, memo: &'a typeset::LayoutMemo) -> typeset::Reuse<'a> {
+        let (o, n) = (&old.blocks, &new.blocks);
+        let mut head = 0;
+        while head < o.len().min(n.len()) && o[head] == n[head] {
+            head += 1;
+        }
+        let mut tail = 0;
+        while tail < o.len().min(n.len()) - head && o[o.len() - 1 - tail] == n[n.len() - 1 - tail] {
+            tail += 1;
+        }
+        let head = head.saturating_sub(1);
+        let tail = tail.saturating_sub(1);
+        typeset::Reuse { memo, head, new_tail: n.len() - tail, old_tail: o.len() - tail }
+    }
+
+    /// Typing, Enter, Backspace that joins paragraphs, a list item, a table cell and a heading
+    /// give the same sheet as a layout of the whole document, and most blocks are reused
+    #[test]
+    fn a_layout_that_reuses_the_blocks_equals_the_full_layout() {
+        let src = long_adoc(25);
+        let doc0 = typeset::adoc::parse(&src).expect("parse");
+        let (mut c0, l0, mut memo0) = laid(&doc0, None);
+        let total = doc0.blocks.len();
+        assert!(memo0.reusable() > total / 2, "{} of {} blocks can be reused", memo0.reusable(), total);
+        let mut doc = doc0.clone();
+        let body = doc.body_text();
+        let find = |needle: &str, nth: usize| body.match_indices(needle).nth(nth).map(|(i, _)| i).expect(needle);
+        // (name, byte of the edit, bytes removed, text put in)
+        let edits: Vec<(&str, usize, usize, &str)> = vec![
+            ("type in a paragraph", find("段落10-2です", 0) + 3, 0, "あ"),
+            ("type a Latin letter", find("English words", 40) + 5, 0, "x"),
+            ("Enter in a paragraph", find("段落12-1です", 0) + 9, 0, "\n"),
+            ("Backspace joining two paragraphs", find("段落14-3です", 0) - 1, 1, ""),
+            ("type in a list item", find("項目その2", 7) + 3, 0, "い"),
+            ("Enter in a list item", find("項目その2", 9) + 4, 0, "\n"),
+            ("type in a numbered item", find("手順2", 5) + 1, 0, "う"),
+            ("type in a heading", find("見出し", 12) + 3, 0, "え"),
+            ("Enter at the end of a heading", find("見出し", 3) + 9, 0, "\n"),
+            ("type in a note", find("註記の段落", 4) + 3, 0, "お"),
+            ("type in a code line", find("code line 1", 6) + 4, 0, "k"),
+            ("delete a paragraph", find("段落20-4です", 0), 120, ""),
+        ];
+        let mut reused_total = 0usize;
+        let prev_family = l0.family.clone();
+        for (name, at, del, put) in edits {
+            let mut b = doc.body_text();
+            // the body changes by one edit, as the writer's `set_body_text` takes it
+            let at = at.min(b.len());
+            let mut end = (at + del).min(b.len());
+            while !b.is_char_boundary(end) {
+                end += 1;
+            }
+            let mut at = at;
+            while !b.is_char_boundary(at) {
+                at -= 1;
+            }
+            b.replace_range(at..end, put);
+            doc.set_body_text(&b);
+            let mut c = compose_doc(&doc, None);
+            let fonts = resolve_run_fonts(&mut c);
+            let r = reuse_of(&c0, &c, &memo0);
+            let (c1, l1, m1) = {
+                let opts = DocOpts { page: Some(typeset::PageSetup::default()), ..Default::default() };
+                let (l, m) = layout_doc_memo(&c, &opts, &fonts, Some((r, &prev_family))).expect("layout");
+                (c, l, m)
+            };
+            let (_, full, _) = laid(&doc, None);
+            same_sheet(&l1.sheet, &full.sheet).unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert!(m1.replayed * 10 >= doc.blocks.len() * 9, "{name}: only {} of {} blocks were put in again", m1.replayed, doc.blocks.len());
+            reused_total += m1.replayed;
+            c0 = c1;
+            memo0 = m1;
+            let _ = &l0;
+        }
+        assert!(reused_total > 0);
     }
 }

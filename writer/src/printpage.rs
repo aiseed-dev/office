@@ -284,10 +284,12 @@ impl Writer {
         // Only the page shown stays, as the document view does for its pages
         let now = (bai * 100.0).round() as u32;
         let drop = &mut self.pic_drop;
+        let fps = &mut self.pic_fp;
         self.pic_cache.retain(|(k, b), v| {
             let keep = *b == now && *k == page;
             if !keep {
                 drop.push(v.clone());
+                fps.remove(&(*k, *b));
             }
             keep
         });

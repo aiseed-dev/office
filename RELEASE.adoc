@@ -4,6 +4,7 @@
 
 These changes are in the source and come out in the next version.
 
+* In a long document, typing, Enter and Backspace in the writer lay out only the blocks around the edit and put in again the lines of the others, so a key no longer takes as long as the document is long. Page pictures that did not change are kept, and only the pages in view are drawn. The pages and the printout are the same as a layout of the whole document.
 * In the Home tab of the spreadsheet, the number format box turns its arrow up while its list is open, as the font name box does.
 * In the View tab of the spreadsheet, Split, which Euro-Office's View tab does not have, no longer takes the room of the captions. It now goes to the More panel first, with the other buttons Euro-Office lacks, so that Page Break Preview keeps its caption down to the width at which it does in Euro-Office.
 * A number format whose `%`, `,` or `.` is escaped with a backslash or quoted (`0\%`, `0"%"`) now shows the character as it is. `0\%` showed 300 as `30000%`, because the percent sign multiplied the number by 100 (ECMA-376 18.8.31). An escaped or quoted `E+` no longer makes the number scientific, and a quoted `0` or `#` no longer counts as a digit place.

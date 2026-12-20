@@ -8593,3 +8593,117 @@ mod external_table_tests {
         });
     }
 }
+
+#[cfg(test)]
+mod incremental_layout_tests {
+    use crate::*;
+    use gpui::AppContext as _;
+
+    fn long_adoc(chapters: usize) -> String {
+        let mut s = String::from("= 長い文書\n\n");
+        for c in 0..chapters {
+            s += &format!("== 第{}章 見出し\n\n", c + 1);
+            for p in 0..6 {
+                s += &format!("段落{c}-{p}です。日本語の文章がここに入り、行を折り返すだけの長さがあります。English words are mixed in to make the line longer than one line of the page.\n\n");
+            }
+            s += "* 項目その1\n* 項目その2\n** 入れ子の項目\n\n. 手順1\n. 手順2\n\n";
+            s += "|===\n|名前 |値\n\n|甲 |1\n|乙 |2\n|===\n\nNOTE: 註記の段落です。\n\n";
+        }
+        s
+    }
+
+    fn shape(w: &Writer) -> Vec<(String, i32, usize)> {
+        w.page
+            .lines
+            .iter()
+            .map(|l| (l.cells.iter().map(|c| c.ch).collect::<String>(), (l.y_mm * 100.0).round() as i32, l.byte0))
+            .collect()
+    }
+
+    /// A key that lays out the blocks around the edit gives the same lines as a layout of the
+    /// whole document: typing, Enter, a join, a list item, a table cell and a heading
+    #[gpui::test]
+    fn an_incremental_layout_equals_the_full_layout(cx: &mut gpui::TestAppContext) {
+        let a = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        let b = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        let doc0 = typeset::adoc::parse(&long_adoc(20)).expect("parse");
+        a.update(cx, |this, _| {
+            this.doc = doc0.clone();
+            this.relayout();
+            assert!(this.lay_cache.is_some(), "the first layout leaves nothing to build on");
+        });
+        let body = doc0.body_text();
+        let find = |needle: &str, nth: usize| body.match_indices(needle).nth(nth).map(|(i, _)| i).expect(needle);
+        let edits: Vec<(&str, usize, usize, &str)> = vec![
+            ("type", find("段落10-2です", 0) + 3, 0, "あ"),
+            ("type latin", find("English words", 40) + 5, 0, "x"),
+            ("enter", find("段落12-1です", 0) + 9, 0, "\n"),
+            ("join", find("段落14-3です", 0) - 1, 1, ""),
+            ("list item", find("項目その2", 7) + 3, 0, "い"),
+            ("numbered item", find("手順2", 5) + 1, 0, "う"),
+            ("heading", find("見出し", 12) + 3, 0, "お"),
+            ("heading enter", find("見出し", 3) + 9, 0, "\n"),
+            ("note", find("註記の段落", 4) + 3, 0, "か"),
+        ];
+        let mut last = doc0.body_text();
+        for (name, at, del, put) in edits {
+            // Edits after one another change the text the offsets were taken from, so each
+            // one is found again in the text now
+            let mut t = last.clone();
+            let shift = t.len() as isize - body.len() as isize;
+            let mut at = ((at as isize) + shift).clamp(0, t.len() as isize) as usize;
+            while !t.is_char_boundary(at) {
+                at -= 1;
+            }
+            let mut end = (at + del).min(t.len());
+            while !t.is_char_boundary(end) {
+                end += 1;
+            }
+            t.replace_range(at..end, put);
+            last = t.clone();
+            let (got, runs) = a.update(cx, |this, _| {
+                this.doc.set_body_text(&t);
+                this.relayout();
+                (shape(this), this.lay_incremental_runs)
+            });
+            let want = b.update(cx, |this, _| {
+                this.doc = a_doc(&t, &doc0);
+                this.relayout();
+                shape(this)
+            });
+            assert_eq!(got.len(), want.len(), "{name}: the number of lines");
+            for (i, (g, w)) in got.iter().zip(&want).enumerate() {
+                assert_eq!(g, w, "{name}: line {i}");
+            }
+            assert!(runs > 0, "{name}: the layout was not incremental");
+        }
+        // A letter typed in a cell of a table
+        let before = a.update(cx, |this, _| this.lay_incremental_runs);
+        let edit_cell = |d: &mut typeset::Document| {
+            let t = d.blocks.iter_mut().filter_map(|b| if let typeset::Block::Table(t) = b { Some(t) } else { None }).nth(7).expect("table");
+            let p = &mut t.rows[2][0].paragraphs[0];
+            p.runs[0].text.push('え');
+        };
+        let got = a.update(cx, |this, _| {
+            edit_cell(&mut this.doc);
+            this.relayout();
+            shape(this)
+        });
+        let doc_now = a.read_with(cx, |w, _| w.doc.clone());
+        let want = b.update(cx, |this, _| {
+            this.doc = doc_now;
+            this.relayout();
+            shape(this)
+        });
+        assert_eq!(got, want, "a letter in a table cell");
+        assert!(a.update(cx, |this, _| this.lay_incremental_runs) > before, "the table cell was not laid out incrementally");
+        let runs = a.update(cx, |this, _| this.lay_incremental_runs);
+        assert!(runs >= 8, "only {runs} of the keys were laid out incrementally");
+    }
+
+    fn a_doc(text: &str, like: &typeset::Document) -> typeset::Document {
+        let mut d = like.clone();
+        d.set_body_text(text);
+        d
+    }
+}

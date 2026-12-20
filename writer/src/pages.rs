@@ -98,39 +98,92 @@ impl Writer {
         }))
     }
 
-    /// The pages of the last layout, made once per layout
+    /// The pages of the last layout, all of them, made once per layout
     pub(crate) fn pages_now(&mut self) -> Option<Arc<Vec<paper::pdfw::Leaf>>> {
+        self.pages_with(None)
+    }
+
+    /// The pages of the last layout with the content of the pages in `want` (0 based). The
+    /// other pages are empty leaves of their size. The document view asks for the pages it
+    /// shows, so that a key in a long document does not make every page
+    pub(crate) fn pages_for(&mut self, want: &std::collections::BTreeSet<usize>) -> Option<Arc<Vec<paper::pdfw::Leaf>>> {
+        self.pages_with(Some(want))
+    }
+
+    fn pages_with(&mut self, want: Option<&std::collections::BTreeSet<usize>>) -> Option<Arc<Vec<paper::pdfw::Leaf>>> {
         let ink = (self.doc.ink.len(), self.doc.ink.iter().map(|s| s.points.len()).sum::<usize>());
-        if self.pic_gen != self.layout_gen || self.pic_leaves.is_none() || self.pic_ink != ink {
+        let fresh = self.pic_gen == self.layout_gen && self.pic_leaves.is_some() && self.pic_ink == ink;
+        let covered = fresh
+            && match (&self.pic_have, want) {
+                (None, _) => true,
+                (Some(have), Some(w)) => w.is_subset(have),
+                (Some(_), None) => false,
+            };
+        if !covered {
+            let mut lap = paper::timing::Lap::new("pages_now");
             self.pic_gen = self.layout_gen;
             self.pic_ink = ink;
-            self.pic_drop.extend(self.pic_cache.drain().map(|(_, v)| v));
+            // The pictures of the layout before stay: a page whose leaf has the same
+            // fingerprint keeps its picture (`page_picture`)
             // The strokes are put on the leaves here, so the page pictures (the document view and the
             // print preview) and the PDF all draw them from `put_ink`
-            self.pic_leaves = self.page_src.as_ref().and_then(|s| paper::page_leaves(s).ok()).map(|mut leaves| {
+            self.pic_leaves = self.page_src.as_ref().and_then(|s| paper::page_leaves_only(s, want).ok()).map(|mut leaves| {
                 let height = paper::Paper::from_page(&self.page_src.as_ref().unwrap().page).height_mm;
                 paper::pdfw::put_ink(&mut leaves, &self.doc.ink, height);
                 Arc::new(leaves)
             });
-            // The faces once per layout, not once per page picture
-            self.pic_faces = self.page_src.as_ref().map(|s| s.faces());
+            self.pic_have = want.cloned();
+            lap.mark("page_leaves+ink");
+            // The faces once per layout, not once per page picture; the same ones as the
+            // layout before when the list of faces is the same
+            let key = self.page_src.as_ref().map_or(0, |s| {
+                use std::hash::{Hash, Hasher};
+                let mut h = std::collections::hash_map::DefaultHasher::new();
+                s.font_names().hash(&mut h);
+                s.font.len().hash(&mut h);
+                s.run_fonts.iter().map(|(_, b)| b.len()).collect::<Vec<_>>().hash(&mut h);
+                h.finish()
+            });
+            if self.pic_faces.is_none() || key != self.pic_faces_key {
+                self.pic_faces = self.page_src.as_ref().map(|s| s.faces());
+            }
+            self.pic_faces_key = key;
+            lap.mark("faces");
         }
         self.pic_leaves.clone()
     }
 
-    /// Page `k` drawn at `bai` pixels per mm, kept until the next layout
+    /// Page `k` drawn at `bai` pixels per mm. A page whose leaf is the one it was drawn from
+    /// last time keeps its picture, so typing in a page draws that page again and not the
+    /// pages around it
     pub(crate) fn page_picture(&mut self, k: usize, bai: f32) -> Option<(Arc<gpui::RenderImage>, f32, f32)> {
-        let leaves = self.pages_now()?;
+        let have = self.pic_gen == self.layout_gen && self.pic_leaves.is_some() && self.pic_have.as_ref().is_none_or(|h| h.contains(&k));
+        let leaves = if have { self.pic_leaves.clone()? } else { self.pages_for(&std::iter::once(k).collect())? };
         let leaf = leaves.get(k)?;
         let src = self.page_src.as_ref()?;
         let whole = paper::Paper::from_page(&src.page);
         let (w, h) = leaf.size_mm.unwrap_or((whole.width_mm, whole.height_mm));
         let key = (k, (bai * 100.0).round() as u32);
+        let fp = leaf.fingerprint().map(|f| f ^ self.pic_faces_key.rotate_left(17));
         if let Some(p) = self.pic_cache.get(&key) {
-            return Some((p.clone(), w, h));
+            if fp.is_some() && self.pic_fp.get(&key) == fp.as_ref() {
+                return Some((p.clone(), w, h));
+            }
         }
+        let mut lap = paper::timing::Lap::new("page_picture");
         let pic = picture(leaf, w, h, bai, self.pic_faces.as_ref()?)?;
-        self.pic_cache.insert(key, pic.clone());
+        lap.mark("raster");
+        if let Some(old) = self.pic_cache.insert(key, pic.clone()) {
+            self.pic_drop.push(old);
+        }
+        match fp {
+            Some(f) => {
+                self.pic_fp.insert(key, f);
+            }
+            None => {
+                self.pic_fp.remove(&key);
+            }
+        }
         Some((pic, w, h))
     }
 
@@ -149,6 +202,8 @@ impl Writer {
         let view_from = self.scroll_mm;
         let view_to = self.scroll_mm + self.view_h_px / pxmm;
         let mut shown = std::collections::HashSet::new();
+        // The pages to draw: those in the section shown and within one page of the window
+        let mut visible: Vec<usize> = Vec::new();
         for (k, top) in tops.iter().enumerate() {
             if *top < from_mm - 0.01 || *top >= to_mm {
                 continue;
@@ -158,6 +213,12 @@ impl Writer {
             if top + h < view_from - h || *top > view_to + h {
                 continue;
             }
+            visible.push(k);
+        }
+        // Their leaves in one go
+        self.pages_for(&visible.iter().copied().collect());
+        for k in visible {
+            let top = &tops[k];
             if let Some((pic, w, h)) = self.page_picture(k, pxmm * scale) {
                 shown.insert(k);
                 paper = paper.child(
@@ -169,10 +230,12 @@ impl Writer {
         // a long document scrolled through, or zoomed, keeps no more
         let now = ((pxmm * scale) * 100.0).round() as u32;
         let drop = &mut self.pic_drop;
+        let fps = &mut self.pic_fp;
         self.pic_cache.retain(|(k, b), v| {
             let keep = *b == now && shown.contains(k);
             if !keep {
                 drop.push(v.clone());
+                fps.remove(&(*k, *b));
             }
             keep
         });

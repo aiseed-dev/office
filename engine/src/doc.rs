@@ -86,7 +86,7 @@ fn letter(n: usize) -> String {
 }
 
 /// 脚注ひとつぶんの中身。本文の印とは `id` で繋がる。
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Footnote {
     /// docx の `w:id`。**原文のまま**(振り直さない)
     pub id: String,
@@ -459,7 +459,7 @@ pub struct IndChars {
 
 /// The content controls a cell of a docx starts and ends around itself or its row: `w:sdt`
 /// elements that hold whole cells or whole rows, kept as the file wrote them
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct CellSdt {
     /// The controls that start at this cell (outermost first): those that hold rows before the
     /// row, those that hold cells before the cell
@@ -578,7 +578,7 @@ impl CharFormat {
 /// 「10.5pt 指定」に化ける(2026-08-13、本家 python-docx との突き合わせで発覚)
 pub const DEFAULT_PT: f32 = 10.5;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Run {
     pub text: String,
     /// 字の大きさ(pt)。docx の `w:sz`。
@@ -601,7 +601,7 @@ impl Run {
 }
 
 /// 段落に入っている画像。表示のためのもの。
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct InlineImage {
     /// 画像ファイルの中身(png/jpeg のまま)
     pub bytes: std::sync::Arc<Vec<u8>>,
@@ -1103,7 +1103,7 @@ mod comment_date_tests {
 /// and never written, so the text can not meet a real line of AsciiDoc
 const TABLE_TITLE_MARK: &str = "\u{1}table-title";
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Paragraph {
     pub runs: Vec<Run>,
     /// 段落の役割(見出し・目次の行)。既定は本文
@@ -1967,7 +1967,7 @@ pub enum VMerge {
 }
 
 /// 表の1セル。中は段落の列(セルの中にも段落がある)
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Cellbox {
     pub paragraphs: Vec<Paragraph>,
     /// このセルだけの罫線の指定(docx の `w:tcPr/w:tcBorders`)。
@@ -2371,7 +2371,7 @@ pub struct ExternalTable {
 }
 
 /// 罫線の表。日本の事務様式の本体。
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Table {
     pub rows: Vec<Vec<Cellbox>>,
     /// The table's own `w:tblPr/w:shd` (17.4.33) as the file wrote it, for a save to write it again
@@ -2662,7 +2662,7 @@ impl Turn {
 }
 
 /// 文書の中身は、段落か表。順序を保つ。
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 #[allow(clippy::large_enum_variant)] // boxing the paragraph would touch every match on Block
 pub enum Block {
     Para(Paragraph),
@@ -2832,7 +2832,7 @@ pub struct FontDecl {
 
 /// A drawing resource of an odt (`draw:gradient`, `draw:hatch`, `draw:fill-image`, `draw:marker`,
 /// `draw:stroke-dash`, `draw:opacity`), which graphic styles name (see [`Document::odf_draw_defs`])
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct OdfDrawDef {
     /// The element as XML. The picture of a fill image stands as `{PIC}` in `xlink:href`
     pub xml: String,
@@ -2841,7 +2841,7 @@ pub struct OdfDrawDef {
 }
 
 /// A section of an odt that is not shown (see [`Document::hidden_sections`])
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct HiddenSection {
     /// The block of `Document::blocks` it stands before; `blocks.len()` is the end
     pub at: usize,
@@ -2859,7 +2859,7 @@ pub struct HiddenSection {
 
 /// **1つの節のヘッダー・フッター**(docx の sectPr の `headerReference` /
 /// `footerReference`)。`title_pg` は `w:titlePg`(先頭頁だけ別)
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct SectionHf {
     pub header: HeadFoot,
     pub footer: HeadFoot,
@@ -3124,7 +3124,7 @@ impl KinsokuRules {
     }
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Document {
     /// 本文の流れ(段落と表が混ざる)
     pub blocks: Vec<Block>,
@@ -3947,7 +3947,7 @@ stroke-opacity=\"{alpha}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
 /// **paragraphs が空 = 持っていない(または編集できない)。**
 /// 空のヘッダーを表すときは、空のランを持つ段落を1つ置く —
 /// この区別で「触っていない部品を保存で書き潰さない」を守る。
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct HeadFoot {
     pub paragraphs: Vec<Paragraph>,
     /// 読み込んだ docx での部品名(`word/header1.xml` 等)。
@@ -5191,9 +5191,71 @@ pub struct Cell {
     pub kern_mm: f32,
 }
 
+/// The characters of a [`Line`]. Cloning shares them, and a change copies them first, so
+/// that copying a whole [`Sheet`] (the screen keeps one beside the one it stacks into pages)
+/// does not copy every character of a long document
+#[derive(Debug, Clone, Default)]
+pub struct Cells(std::sync::Arc<Vec<Cell>>);
+
+impl std::ops::Deref for Cells {
+    type Target = Vec<Cell>;
+    fn deref(&self) -> &Vec<Cell> {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for Cells {
+    fn deref_mut(&mut self) -> &mut Vec<Cell> {
+        std::sync::Arc::make_mut(&mut self.0)
+    }
+}
+
+impl From<Vec<Cell>> for Cells {
+    fn from(v: Vec<Cell>) -> Cells {
+        Cells(std::sync::Arc::new(v))
+    }
+}
+
+impl FromIterator<Cell> for Cells {
+    fn from_iter<I: IntoIterator<Item = Cell>>(i: I) -> Cells {
+        Cells::from(i.into_iter().collect::<Vec<Cell>>())
+    }
+}
+
+impl<'a> IntoIterator for &'a Cells {
+    type Item = &'a Cell;
+    type IntoIter = std::slice::Iter<'a, Cell>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a mut Cells {
+    type Item = &'a mut Cell;
+    type IntoIter = std::slice::IterMut<'a, Cell>;
+    fn into_iter(self) -> Self::IntoIter {
+        std::sync::Arc::make_mut(&mut self.0).iter_mut()
+    }
+}
+
+impl IntoIterator for Cells {
+    type Item = Cell;
+    type IntoIter = std::vec::IntoIter<Cell>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.into_vec().into_iter()
+    }
+}
+
+impl Cells {
+    /// The characters as a plain vector (copied only when they are shared)
+    pub fn into_vec(self) -> Vec<Cell> {
+        std::sync::Arc::try_unwrap(self.0).unwrap_or_else(|a| (*a).clone())
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Line {
-    pub cells: Vec<Cell>,
+    pub cells: Cells,
     pub y_mm: f32, // ベースライン
     /// 本文由来か。**表のセルの行は false** —
     /// カーソルや変換下線の位置合わせは本文の行だけを数える

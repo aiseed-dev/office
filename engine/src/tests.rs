@@ -1486,7 +1486,7 @@ mod vertical_tests {
     /// A body line of the horizontal layout: `y` from the top of the body, `lh` its height.
     fn body_line(y: f32) -> Line {
         Line {
-            cells: Vec::new(), y_mm: y, from_body: true, x0_mm: 0.0, para0: 0,
+            cells: Vec::new().into(), y_mm: y, from_body: true, x0_mm: 0.0, para0: 0,
             keep_next: false, keep_lines: false, widow: true, byte0: 0, cell: None,
             dip_mm: 0.0, before_mm: 0.0, head: 0,
         }
@@ -4050,7 +4050,7 @@ mod fold_print_tests {
     }
     fn line(y: f32) -> Line {
         Line { cells: vec![Cell { kern_mm: 0.0, ch: 'あ', x_mm: 0.0, w_mm: 4.0, size_pt: 10.5,
-                                  off: 0, fmt: Default::default(), font: None }],
+                                  off: 0, fmt: Default::default(), font: None }].into(),
                y_mm: y, from_body: true, x0_mm: 0.0, para0: 0, keep_next: false, keep_lines: false, widow: false, byte0: 0, cell: None, dip_mm: 0.0, before_mm: 0.0, head: 0 }
     }
 
@@ -5802,7 +5802,7 @@ mod fold_fill_tests {
         for k in 0..80 {
             let y = 24.0 + k as f32 * 5.0;
             s.lines.push(Line {
-                cells: vec![Cell { kern_mm: 0.0, ch: 'a', x_mm: 0.0, w_mm: 2.0, size_pt: 10.5, off: 0, fmt: Default::default(), font: None }],
+                cells: vec![Cell { kern_mm: 0.0, ch: 'a', x_mm: 0.0, w_mm: 2.0, size_pt: 10.5, off: 0, fmt: Default::default(), font: None }].into(),
                 y_mm: y, from_body: true, x0_mm: 0.0, para0: 0, keep_next: false, keep_lines: false, widow: false, byte0: 0,
                 cell: None, dip_mm: 0.0, before_mm: 0.0, head: 0,
             });

@@ -2251,6 +2251,58 @@ pub struct Leaf {
     pub spots: Vec<Spot>,
 }
 
+impl Leaf {
+    /// A hash of what the leaf draws, so that a page whose leaf did not change keeps its picture.
+    /// `None` when the page holds something this does not look into (pictures, shapes, paths,
+    /// ink on top, a watermark): such a page is always drawn again
+    pub fn fingerprint(&self) -> Option<u64> {
+        use std::hash::{Hash, Hasher};
+        if !self.images.is_empty()
+            || !self.polys.is_empty()
+            || !self.paths.is_empty()
+            || !self.rules_top.is_empty()
+            || self.watermark.is_some()
+            || self.watermark_look.is_some()
+            || !self.spots.is_empty()
+        {
+            return None;
+        }
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        let f = |h: &mut std::collections::hash_map::DefaultHasher, v: f32| v.to_bits().hash(h);
+        self.over_text.hash(&mut h);
+        self.size_mm.map(|(w, hh)| (w.to_bits(), hh.to_bits())).hash(&mut h);
+        self.bg.map(|(r, g, b)| (r.to_bits(), g.to_bits(), b.to_bits())).hash(&mut h);
+        self.pieces.len().hash(&mut h);
+        for p in &self.pieces {
+            p.z.hash(&mut h);
+            for v in [p.x_mm, p.y_mm, p.size_pt, p.w_mm, p.rotation, p.tc_pt, p.tz] {
+                f(&mut h, v);
+            }
+            p.text.hash(&mut h);
+            p.color.hash(&mut h);
+            p.highlight.hash(&mut h);
+            (p.underline, p.strike, p.bold, p.italic, p.font).hash(&mut h);
+            p.clip.map(|c| c.map(f32::to_bits)).hash(&mut h);
+        }
+        self.rules.len().hash(&mut h);
+        for r in &self.rules {
+            r.z.hash(&mut h);
+            for v in [r.x1_mm, r.y1_mm, r.x2_mm, r.y2_mm, r.w_mm, r.rgb.0, r.rgb.1, r.rgb.2, r.a] {
+                f(&mut h, v);
+            }
+            r.dash.as_ref().map(|d| d.iter().map(|v| v.to_bits()).collect::<Vec<_>>()).hash(&mut h);
+        }
+        self.fills.len().hash(&mut h);
+        for r in &self.fills {
+            r.z.hash(&mut h);
+            for v in [r.x_mm, r.y_mm, r.w_mm, r.h_mm, r.rgb.0, r.rgb.1, r.rgb.2, r.a] {
+                f(&mut h, v);
+            }
+        }
+        Some(Hasher::finish(&h))
+    }
+}
+
 /// A place on the page found for a key the caller gave (a field's cell or
 /// shape). A merged cell gives one spot per cell under one key.
 #[derive(Debug, Clone, PartialEq)]
@@ -2754,7 +2806,9 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<typeset::Line>>(
     // **紙面の x は左余白からの距離**です。紙の左端からではありません。
     // 足さないと字が左端に寄ります(2026-08-27 に pdftotext -bbox で
     // 突き合わせて見つけた — 字が取れるかを見るだけでは分かりません)
+    let mut lap = crate::timing::Lap::new("sheet_leaves_wm");
     let full = crate::paginate_full(sheet, paper);
+    lap.mark("paginate");
     let (pages_of, offsets) = (&full.pages, &full.offsets);
     let starts = full.starts.clone();
     // **図形が本文より後ろの頁に置かれていれば、その頁まで紙を足します**
@@ -2779,6 +2833,9 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<typeset::Line>>(
     // 行を頁へ配ります。**y は上からの mm** なので、PDF の下からの mm に直します
     for (i, line) in sheet.lines.iter().enumerate() {
         let k = pages_of.get(i).copied().unwrap_or(1).max(1) - 1;
+        if dress.only.as_ref().is_some_and(|o| !o.contains(&k)) {
+            continue;
+        }
         let off = offsets.get(k).copied().unwrap_or(0.0);
         let pp = paper_of(k);
         let (mx, ph) = (pp.margin_mm, pp.height_mm);
@@ -2927,6 +2984,7 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<typeset::Line>>(
         }
     }
 
+    lap.mark("lines");
     // **罫線は、その線が仕切る行と同じ紙に載せます**(2026-09-01 発注者
     // 「ページの最後に表の最初の罫線がくるときは、次ページ」)。
     //
@@ -2989,6 +3047,7 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<typeset::Line>>(
         }
     }
 
+    lap.mark("rules");
     let mut lost = Vec::new();
 
     // **表の見出しの行を、2頁目から繰り返します**(2026-08-27)。
@@ -3119,6 +3178,7 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<typeset::Line>>(
         }
     }
 
+    lap.mark("header tables");
     // 塗り。**罫線より先に敷きます**(線を塗り潰さないため)。
     //
     // **紙の割り当ては罫線と同じ [`kubun`] を使います**(2026-09-03)。
@@ -3157,6 +3217,7 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<typeset::Line>>(
         }
     }
 
+    lap.mark("fills");
     // 画像。どの頁に載るかは上端の y で決めます
     let mut bad = 0;
     let mut wmf_moji = 0usize;
@@ -3232,11 +3293,15 @@ pub(crate) fn sheet_leaves_wm<F: Fn(usize) -> Vec<typeset::Line>>(
         lost.push(format!("WMF の中の字 {wmf_moji} 件"));
     }
 
+    lap.mark("images");
     // 紙の飾りと、ページごとのヘッダー・フッター
     let ours = crate::watermark::Vml::ours();
     let wm = wm.unwrap_or(&ours);
     for (k, p) in pages.iter_mut().enumerate() {
         p.bg = dress.bg;
+        if dress.only.as_ref().is_some_and(|o| !o.contains(&k)) {
+            continue;
+        }
         p.watermark = dress.watermark.clone();
         // The page border of the page's section (`w:pgBorders`)
         {

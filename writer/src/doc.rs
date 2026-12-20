@@ -105,6 +105,17 @@ impl Look {
     /// ここは画面の都合(横幅=可変・区切り=なし・画面が持つ用紙)を渡すだけ。
     /// 縦書き・段組みの折りも向こうで、PDF と同じ座標になる
     pub(crate) fn lay_once(&self, src: &Document, run_fonts: &[(String, Vec<u8>)]) -> Result<paper::LaidDoc, String> {
+        self.lay_once_memo(src, run_fonts, None).map(|(l, _)| l)
+    }
+
+    /// [`lay_once`](Self::lay_once) that puts in again the lines of the blocks `reuse` names,
+    /// and returns what the next layout can reuse
+    pub(crate) fn lay_once_memo(
+        &self,
+        src: &Document,
+        run_fonts: &[(String, Vec<u8>)],
+        reuse: Option<(typeset::Reuse, String)>,
+    ) -> Result<(paper::LaidDoc, typeset::LayoutMemo), String> {
         // **組み方の3値**(2026-08-16 の決め、2026-08-17 に通した)。
         // 横幅=可変 なら紙の幅ではなく窓の幅で組み、区切り=なし なら
         // ページに折らない(1本の流れ = Web の姿)。
@@ -117,7 +128,7 @@ impl Look {
             let margins = self.pg.left_mm + self.pg.right_mm;
             ((self.view_w_px / crate::PX_PER_MM) - margins).max(40.0)
         });
-        paper::layout_doc(
+        paper::layout_doc_memo(
             src,
             &paper::DocOpts {
                 measure_mm,
@@ -126,6 +137,7 @@ impl Look {
                 page_labels: false,
             },
             run_fonts,
+            reuse.as_ref().map(|(r, f)| (*r, f.as_str())),
         )
     }
 }
@@ -222,11 +234,16 @@ impl Writer {
             yosomono: Vec::new(),
             page_flat: None,
             page_src: None,
+            lay_cache: None,
+            lay_incremental_runs: 0,
             laid_page: typeset::PageSetup::default(),
             layout_gen: 0,
             pic_gen: 0,
             pic_ink: (0, 0),
             pic_leaves: None,
+            pic_have: None,
+            pic_faces_key: 0,
+            pic_fp: Default::default(),
             pic_cache: Default::default(),
             pic_drop: Vec::new(),
             pic_faces: None,
@@ -833,8 +850,11 @@ impl Writer {
     }
 
     pub(crate) fn relayout(&mut self) {
+        let mut lap = paper::timing::Lap::new("relayout");
         self.flush_target();
+        lap.mark("flush_target");
         self.lay();
+        lap.mark("lay");
     }
 
     /// **組み直しの本体。** 合成も組み方の3値もここにしかありません。
@@ -854,14 +874,30 @@ impl Writer {
         // 同梱の既定のテンプレートで合成する(フォルダのテンプレートを docx に
         // 着せないのは前からの決め)。PDF と PNG も同じ関数を通るので、画面だけが
         // 素通しで行が重なる(2026-09-08 の朝の不具合)はもう起きない
-        let default_theme;
-        let theme: &typeset::theme::Theme = if self.native {
-            &self.tmpl
+        let theme: typeset::theme::Theme = if self.native {
+            self.tmpl.clone()
         } else {
-            default_theme = typeset::theme::default_theme();
-            &default_theme
+            typeset::theme::default_theme()
         };
+        let theme = &theme;
+        let mut lap = paper::timing::Lap::new("lay");
+        // **A layout of the blocks that changed only**, when the last layout can be built on
+        let inc = match self.lay_cache.take() {
+            Some(cache) if self.lay_incremental_ok() => self.lay_incremental(cache, theme),
+            _ => None,
+        };
+        lap.mark(if inc.is_some() { "compose (changed blocks)" } else { "no incremental" });
+        let (mut composed, run_fonts, inc) = match inc {
+            Some(i) => {
+                self.form_notes = Vec::new();
+                lap.mark("forms+formulas");
+                let (composed, run_fonts) = (i.composed, i.run_fonts);
+                let rest = (i.cache, i.from, i.old_to, i.new_to, i.reuse_head, i.reuse_new_tail, i.reuse_old_tail);
+                (composed, run_fonts, Some(rest))
+            }
+            None => {
         let mut composed = paper::compose_doc(&self.doc, Some(theme));
+        lap.mark("compose");
         // **The form (its cells) is built on the copy** (2026-08-18). The body keeps
         // `項目:: 値` as it is, so cells do not leak into the body when you save.
         // Items with no match and cells left empty are taken here for the status bar.
@@ -892,7 +928,12 @@ impl Writer {
                 }
             }
         }
+        lap.mark("forms+formulas");
         let run_fonts = paper::resolve_run_fonts(&mut composed);
+        lap.mark("run_fonts");
+        (composed, run_fonts, None)
+            }
+        };
         let group = self.setting();
         // **ページの飾りは合成の写しから取ります**(2026-08-18)。
         // テンプレートに書いたヘッダー・透かし・縦書きが画面と紙に出ます。
@@ -946,8 +987,21 @@ impl Writer {
                 view_w_px: if self.code.is_some() { self.code_text_w() } else { self.view_w_px },
                 sections: !self.native && self.code.is_none(),
             };
-        self.take_laid(snapshot.lay_once(&composed, &run_fonts));
+        lap.mark("deco");
+        // The lines of the blocks that did not change are put in again
+        let reuse = inc.as_ref().map(|(cache, _, _, _, head, new_tail, old_tail)| {
+            (typeset::Reuse { memo: &cache.memo, head: *head, new_tail: *new_tail, old_tail: *old_tail }, self.font_name.to_string())
+        });
+        let laid = snapshot.lay_once_memo(&composed, &run_fonts, reuse);
+        let (laid, memo) = match laid {
+            Ok((l, m)) => (Ok(l), Some(m)),
+            Err(e) => (Err(e), None),
+        };
+        let had_reuse = inc.is_some();
+        self.take_laid(laid);
+        lap.mark("lay_once");
         self.refresh_hf();
+        lap.mark("refresh_hf");
         // **跨がない**(発表)。折った結果を見て、境をまたいだ段落があれば
         // 写しにその段落の改ページの印を足し、**折り手に折り直させる**。
         // refresh_hf の後でないと頁の境が分からない
@@ -959,7 +1013,9 @@ impl Writer {
         // (bands, rules, boxes) as shapes on the page (2026-09-20). They
         // come after the last layout, because each layout hands back a new
         // sheet and the pictures live on that sheet
+        lap.mark("keep");
         paper::anchored_pictures(&composed, &mut self.page, self.pg);
+        lap.mark("anchored");
         self.yosomono = paper::foreign_shapes(&composed, &self.page, self.pg);
         // Where the drawings that stand on paragraphs are, for picking them. Only when the
         // laid-out copy holds the same drawings as the document (the numbers are the same)
@@ -986,9 +1042,15 @@ impl Writer {
             self.draw_drag = None;
             self.draw_grp.clear();
         }
+        lap.mark("boxes");
         self.fonts_pending = self.faces_to_add(&run_fonts);
+        lap.mark("faces_to_add");
         // What the page pictures and the PDF are made from: the same steps
         // the paper side takes after its layout, on this layout
+        let cacheable = memo.is_some() && self.lay_cacheable(&composed);
+        if paper::timing::on() && !cacheable {
+            eprintln!("[timing] no layout cache: memo {} cacheable {}", memo.is_some(), self.lay_cacheable(&composed));
+        }
         self.page_src = self.page_flat.take().map(|sheet| paper::PageSource {
             doc: composed,
             sheet,
@@ -1000,6 +1062,29 @@ impl Writer {
         });
         self.layout_gen = self.layout_gen.wrapping_add(1);
         self.code_touched();
+        lap.mark("page_src");
+        // What the next layout builds on
+        self.lay_cache = None;
+        if let (true, Some(memo), Some(_)) = (cacheable, memo, self.page_src.as_ref()) {
+            let cache = match inc {
+                Some((mut cache, from, old_to, new_to, _, _, _)) => {
+                    cache.src.splice(from..old_to, self.doc.blocks[from..new_to].iter().cloned());
+                    cache.memo = memo;
+                    cache
+                }
+                None => incr::LayCache {
+                    key: self.lay_key(),
+                    src_nb: incr::bare(&mut self.doc),
+                    src: self.doc.blocks.clone(),
+                    memo,
+                },
+            };
+            self.lay_cache = Some(cache);
+        }
+        if had_reuse {
+            self.lay_incremental_runs += 1;
+        }
+        lap.mark("cache");
     }
 
     /// How the screen lays the document out: the template's way for an
@@ -1060,8 +1145,8 @@ impl Writer {
     fn take_laid(&mut self, laid: Result<paper::LaidDoc, String>) {
         match laid {
             Ok(l) => {
-                if *self.font_bytes != l.font {
-                    self.font_bytes = std::sync::Arc::new(l.font);
+                if !std::sync::Arc::ptr_eq(&self.font_bytes, &l.font) {
+                    self.font_bytes = l.font;
                 }
                 self.font_name = SharedString::from(l.family);
                 // The pages are made from the sheet before it is stacked

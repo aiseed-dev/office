@@ -44,7 +44,7 @@ pub enum FieldPart {
 }
 
 /// One mark of a field
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct FieldMark {
     pub part: FieldPart,
     /// Joins the marks of one field. A field made by the app gets an id of

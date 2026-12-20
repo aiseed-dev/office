@@ -145,6 +145,10 @@ pub fn egaku_faces(leaf: &Leaf, w_mm: f32, h_mm: f32, bai: f32, faces: &Faces) -
     egaku_inner(leaf, w_mm, h_mm, bai, &fonts, &mut fd)
 }
 
+thread_local! {
+    static RESOURCES: std::cell::RefCell<Option<Resources>> = const { std::cell::RefCell::new(None) };
+}
+
 /// The drawing itself. `fd(i)` hands over face `i` ready for vello; it is
 /// asked only for the faces some text is drawn in
 fn egaku_inner(
@@ -159,6 +163,7 @@ fn egaku_inner(
     // 画素になり、1画素足りません(297mm × 150 ÷ 25.4 = 1753.94)
     let (w, h) = ((w_mm * bai).round() as u16, (h_mm * bai).round() as u16);
     let (w, h) = (w.max(1), h.max(1));
+    let mut lap = crate::timing::Lap::new("egaku");
     let mut cx = RenderContext::new(w, h);
     // mm を画素に。**y はそのまま下向き**です — Leaf は左下からの y で
     // 持っているので、写すときに紙の高さから引きます
@@ -170,7 +175,9 @@ fn egaku_inner(
     cx.set_paint(iro(leaf.bg.unwrap_or((1.0, 1.0, 1.0)), 1.0));
     cx.fill_rect(&Rect::new(0.0, 0.0, w as f64, h as f64));
 
-    let mut res = Resources::new();
+    // The glyph cache of the resources stays from one page to the next: a letter is turned
+    // into an outline once, not once for each page picture that is drawn
+    let mut res = RESOURCES.with(|r| r.take()).unwrap_or_default();
     // The watermark lies on the paper, under everything else, as the PDF
     // draws it ([`crate::watermark`])
     if let (Some(s), Some(data)) = (&leaf.watermark, fonts.first()) {
@@ -295,10 +302,12 @@ fn egaku_inner(
             }
         }
 
+        lap.mark("fills+rules");
         // **字はいちばん上。** 塗りと罫線の後に置きます
         if !fonts.is_empty() {
             moji(&mut cx, &mut res, leaf, (z_lo, z_hi), h_mm, mm, fonts, fd);
         }
+        lap.mark("moji");
     }
 
     // **字の上に引く線**(手描きのペン)。字を書いた後に引きます
@@ -318,9 +327,14 @@ fn egaku_inner(
     }
     cx.set_transform(Affine::IDENTITY);
     cx.flush();
+    lap.mark("flush");
     let mut pix = Pixmap::new(w, h);
     cx.render(&mut pix, &mut res);
-    E { w: w as u32, h: h as u32, rgba: pix.data_as_u8_slice().to_vec() }
+    RESOURCES.with(|r| r.replace(Some(res)));
+    lap.mark("render");
+    let e = E { w: w as u32, h: h as u32, rgba: pix.data_as_u8_slice().to_vec() };
+    lap.mark("copy");
+    e
 }
 
 /// 字を置く。**1つの `Piece` が1つの run** です(同じ大きさ・同じ色)

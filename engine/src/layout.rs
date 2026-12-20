@@ -206,7 +206,7 @@ fn word_ni_tsuku(c: char) -> bool {
 /// 注の通し番号。**脚注と文末脚注は別々に数える** — docx が
 /// `footnotes.xml` と `endnotes.xml` を別に番号付けするのと同じで、
 /// 1本の連番にすると脚注が「1・3」文末脚注が「2・4」と飛んで見える
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct NoteCount {
     pub foot: usize,
     pub end: usize,
@@ -1974,23 +1974,32 @@ pub fn section_geometry(doc: &Document) -> Vec<PageSetup> {
 }
 
 pub fn layout(doc: &Document, m: &Metrics, frame: &Frame) -> Sheet {
+    layout_memo(doc, m, frame, None).0
+}
+
+/// [`layout`] that puts in again the lines of the blocks `reuse` names (see
+/// [`crate::layout_memo`]), and returns what it needs to do so for the next layout. The sheet is
+/// the one `layout` makes
+pub fn layout_memo(doc: &Document, m: &Metrics, frame: &Frame, reuse: Option<crate::layout_memo::Reuse>) -> (Sheet, crate::layout_memo::LayoutMemo) {
     let mut seen = crate::wrap::Hints::default();
-    let sheet = layout_pass(doc, m, frame, &crate::wrap::Hints::default(), &mut seen);
+    let on = crate::layout_memo::reusable_document(doc);
+    let mut run = crate::layout_memo::MemoRun { reuse: reuse.filter(|_| on), out: Vec::new(), replayed: 0 };
+    let sheet = layout_pass(doc, m, frame, &crate::wrap::Hints::default(), &mut seen, on.then_some(&mut run));
     if !seen.reach_up && !seen.dynamic {
-        return sheet;
+        return (sheet, crate::layout_memo::LayoutMemo { recs: run.out, replayed: run.replayed });
     }
     // A floating drawing reaches up over lines of the paragraphs above its anchor, which are
     // already set: set the document again with the drawings' places known (Word wraps the lines
     // above the anchor paragraph too, and the drawing stays where it was)
     let mut next = crate::wrap::Hints::default();
-    let mut sheet = layout_pass(doc, m, frame, &seen, &mut next);
+    let mut sheet = layout_pass(doc, m, frame, &seen, &mut next, None);
     // A drawing aligned on the height of its paragraph (ODF) stands where the height of the
     // run before puts it, which changes the height a little: set the document once more
     if seen.dynamic {
         seen.para_h = next.para_h;
-        sheet = layout_pass(doc, m, frame, &seen, &mut crate::wrap::Hints::default());
+        sheet = layout_pass(doc, m, frame, &seen, &mut crate::wrap::Hints::default(), None);
     }
-    sheet
+    (sheet, crate::layout_memo::LayoutMemo::default())
 }
 
 /// One run of [`layout`]. `hint` holds the floating drawings of an earlier run, `seen` collects
@@ -2021,7 +2030,7 @@ fn line_anchor_y(bi: usize, a: &str, hint: &crate::wrap::Hints, sheet: &mut Shee
     }
 }
 
-fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::Hints, seen: &mut crate::wrap::Hints) -> Sheet {
+fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::Hints, seen: &mut crate::wrap::Hints, memo: Option<&mut crate::layout_memo::MemoRun>) -> Sheet {
     let mut sheet = Sheet::default();
     // The floating drawings text wraps around (see [`crate::wrap`])
     let mut floats: Vec<crate::wrap::Float> = Vec::new();
@@ -2108,7 +2117,105 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
     let items: Vec<(usize, &Block)> = doc.blocks.iter().enumerate()
         .flat_map(|(bi, b)| ghosts[bi].iter().map(move |g| (bi, g)).chain(std::iter::once((bi, b))))
         .collect();
+    // **Blocks that were laid out before are put in again** ([`crate::layout_memo`]). The
+    // record of a block is taken when the next block starts, because the body of the loop
+    // leaves with `continue` in many places
+    struct Open {
+        bi: usize,
+        env: crate::layout_memo::Env,
+        trivial: bool,
+        marks: crate::layout_memo::Marks,
+        y: f32,
+        byte: usize,
+    }
+    let mut mm = memo;
+    let mut open: Option<Open> = None;
+    let mut skip_bi: Option<usize> = None;
+    if let Some(mr) = mm.as_deref_mut() {
+        mr.out = vec![None; doc.blocks.len()];
+    }
+    macro_rules! carry_now {
+        () => {
+            crate::layout_memo::Carry {
+                counters: counters.clone(),
+                outline_counts,
+                last_list_id,
+                parked: parked.clone(),
+                list_interrupted,
+                list_counts: list_counts.clone(),
+                kinds: kinds.clone(),
+                table_no,
+                note_no,
+                first_para_of_doc,
+                zen_ato,
+            }
+        };
+    }
+    macro_rules! trivial_now {
+        () => {
+            !ukabu && yoke.is_none() && ukabu_obi.is_none() && floats.is_empty() && late_ctx.is_none()
+        };
+    }
+    macro_rules! close_open {
+        ($mr:expr) => {
+            if let Some(o) = open.take() {
+                let now = crate::layout_memo::Marks::of(&sheet);
+                if o.trivial && trivial_now!() && o.marks.untouched(&now) {
+                    $mr.out[o.bi] = Some(std::sync::Arc::new(crate::layout_memo::BlockRec {
+                        env: o.env,
+                        after: carry_now!(),
+                        y_before: o.y,
+                        dy: y - o.y,
+                        byte_before: o.byte,
+                        dbyte: para_byte0 - o.byte,
+                        delta: crate::layout_memo::Delta::since(&sheet, &o.marks),
+                    }));
+                }
+            }
+        };
+    }
     for (bi, block) in items {
+        if skip_bi == Some(bi) {
+            continue;
+        }
+        if let Some(mr) = mm.as_deref_mut() {
+            if open.as_ref().map(|o| o.bi) != Some(bi) {
+                close_open!(mr);
+                let env = crate::layout_memo::Env {
+                    carry: carry_now!(),
+                    lines_empty: sheet.lines.is_empty(),
+                    brk_rel: sheet.breaks.last().map(|b| y - b),
+                    body_rel: sheet.lines.iter().rev().find(|l| l.from_body).map(|l| y - l.y_mm),
+                };
+                let trivial = trivial_now!();
+                let rec = mr
+                    .reuse
+                    .filter(|_| trivial)
+                    .and_then(|r| r.old_index(bi).and_then(|o| r.memo.recs.get(o).cloned().flatten()));
+                if let Some(rec) = rec.filter(|rec| rec.env.same(&env)) {
+                    rec.delta.apply(&mut sheet, y - rec.y_before, para_byte0 as isize - rec.byte_before as isize);
+                    let c = &rec.after;
+                    counters = c.counters.clone();
+                    outline_counts = c.outline_counts;
+                    last_list_id = c.last_list_id;
+                    parked = c.parked.clone();
+                    list_interrupted = c.list_interrupted;
+                    list_counts = c.list_counts.clone();
+                    kinds = c.kinds.clone();
+                    table_no = c.table_no;
+                    note_no = c.note_no;
+                    first_para_of_doc = c.first_para_of_doc;
+                    zen_ato = c.zen_ato;
+                    y += rec.dy;
+                    para_byte0 += rec.dbyte;
+                    mr.out[bi] = Some(rec);
+                    mr.replayed += 1;
+                    skip_bi = Some(bi);
+                    continue;
+                }
+                open = Some(Open { bi, env, trivial, marks: crate::layout_memo::Marks::of(&sheet), y, byte: para_byte0 });
+            }
+        }
         // この段落に効いている行長。節が変われば紙の幅も余白も変わるので、
         // **折り返しそのものがやり直しになる**(折る所だけの話ではない)
         let block_measure = match sect_geo.get(bi) {
@@ -2147,7 +2254,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                     && para.sect.is_none()
                 {
                     sheet.lines.push(Line {
-                        cells: Vec::new(), y_mm: y, from_body: true, x0_mm: 0.0,
+                        cells: Vec::new().into(), y_mm: y, from_body: true, x0_mm: 0.0,
                         para0: para_byte0, keep_next: para.keep_next == Some(true), keep_lines: para.keep_lines == Some(true), widow: para.widow_control != Some(false),
                         byte0: para_byte0, cell: None, dip_mm: 0.0, before_mm: 0.0, head: 0 });
                     para_byte0 += para.runs.iter().map(|r| r.text.len()).sum::<usize>() + 1;
@@ -2478,7 +2585,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                         // number is not stated)
                         let down = if rows > 0 { rows - 1 } else { 1 };
                         sheet.lines.push(Line {
-                            cells,
+                            cells: cells.into(),
                             y_mm: y + lh * down as f32,
                             from_body: true,
                             x0_mm: indent_mm,
@@ -2816,7 +2923,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                         let t_pic = pic_alone.map_or(0.0, |(_, t)| t);
                         let y_line = y + t_pic.max(0.0);
                         sheet.lines.push(Line {
-                            cells: Vec::new(), y_mm: y_line, from_body: true,
+                            cells: Vec::new().into(), y_mm: y_line, from_body: true,
                             para0: para_byte0,
                             keep_next: para.keep_next == Some(true), keep_lines: para.keep_lines == Some(true), widow: para.widow_control != Some(false),
                             x0_mm: indent_mm + cap_shift + indent_of + match para.align {
@@ -3008,7 +3115,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                                 rx += w + gap;
                             }
                             sheet.lines.push(Line {
-                                cells: rcells,
+                                cells: rcells.into(),
                                 // 行送りの空き(黄金比の余白)の中、基底の頭の上
                                 y_mm: y - frame.line_height_mm * 0.45,
                                 from_body: false,
@@ -3054,7 +3161,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                         (size_pt, pfont.clone())
                     };
                     let dip_mm = dip_of(para, frame, base, dip_font.as_deref(), dip_size, pitch) - sage_pic;
-                    sheet.lines.push(Line { cells, y_mm: y, from_body: true, x0_mm: x,
+                    sheet.lines.push(Line { cells: cells.into(), y_mm: y, from_body: true, x0_mm: x,
                                             para0: para_byte0, keep_next: para.keep_next == Some(true), keep_lines: para.keep_lines == Some(true), widow: para.widow_control != Some(false), byte0,
                                             cell: None, dip_mm,
                                             // **What this paragraph asks for above itself**, not
@@ -3355,6 +3462,9 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
             }
         }
     }
+    if let Some(mr) = mm {
+        close_open!(mr);
+    }
     layout_notes(doc, m, frame, &mut sheet);
     sheet
 }
@@ -3424,7 +3534,7 @@ pub(super) fn layout_notes(doc: &Document, m: &Metrics, frame: &Frame, sheet: &m
                     .map(|mut c| { c.x_mm = x; x += c.w_mm; c })
                     .collect();
                 y += note_lh;
-                lines.push(Line { cells, y_mm: y, from_body: false, x0_mm: 0.0, byte0: 0, cell: None,
+                lines.push(Line { cells: cells.into(), y_mm: y, from_body: false, x0_mm: 0.0, byte0: 0, cell: None,
                                   para0: usize::MAX, keep_next: false, keep_lines: false, widow: false, dip_mm: 0.0, before_mm: 0.0, head: 0 });
             }
         }
@@ -3558,7 +3668,7 @@ pub fn layout_hf_with(
                     c
                 })
                 .collect();
-            out.push(Line { cells, y_mm: y, from_body: false, x0_mm: hajime, byte0: 0, cell: None,
+            out.push(Line { cells: cells.into(), y_mm: y, from_body: false, x0_mm: hajime, byte0: 0, cell: None,
                             para0: usize::MAX, keep_next: false, keep_lines: false, widow: false, dip_mm: 0.0, before_mm: 0.0, head: 0 });
             y += line_height_mm;
         }
@@ -5350,7 +5460,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                         let along = c.x_mm;
                         c.x_mm = mid - em / 2.0;
                         let byte0 = b0 + c.off - off0;
-                        sheet.lines.push(Line { cells: vec![c], y_mm: along + em * 0.85, from_body: false,
+                        sheet.lines.push(Line { cells: vec![c].into(), y_mm: along + em * 0.85, from_body: false,
                                                 x0_mm: mid - em / 2.0, byte0, cell: id,
                                                 para0: dan, keep_next: tsugi, keep_lines: false, widow: true,
                                                 dip_mm: 0.0, before_mm: 0.0, head: 0 });
@@ -5532,7 +5642,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                         }
                     }
                 }
-                sheet.lines.push(Line { cells, y_mm: yy, from_body: false,
+                sheet.lines.push(Line { cells: cells.into(), y_mm: yy, from_body: false,
                                         x0_mm: x0 + zure + sagari, byte0: b0, cell: id,
                                         // **セルの中の段落も、頁の割り方の決めに乗ります**
                                         // (`w:keepNext`、`w:widowControl`)。同じ番号でも
