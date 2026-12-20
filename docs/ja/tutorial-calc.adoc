@@ -5,21 +5,21 @@ _元は英語版(link:../en/tutorial-calc.adoc[tutorial-calc.adoc])です。こ�
 コードを打てば、そのまま動きます。このページのコードは、実際に動かして
 確かめてから載せています。
 
-officework の書き味は openpyxl と同じです。違いは import の1行だけ。
-そして、openpyxl にできないことが1つできます。*式の計算*です。
+officework の書き方は openpyxl と同じです。違いは import の1行だけです。
+そして、openpyxl にできないことが1つできます。数式の計算です。
 
 [source,python]
 ----
-import openpyxl                  # openpyxl なら(式は計算されない)
+import openpyxl                  # openpyxl なら(数式は計算されない)
 wb = openpyxl.Workbook()
 
-from officework import sheet     # officework なら(式を計算できる)
+from officework import sheet     # officework なら(数式を計算できる)
 wb = sheet.Book()
 ----
 
 == 第1回: 見積の計算をさせる
 
-セルに値と式を入れ、計算させて、xlsx で保存します。
+セルに値と数式を入れ、計算させて、xlsx で保存します。
 
 [source,python]
 ----
@@ -33,7 +33,7 @@ ws.title = "見積"
 for j, label in enumerate(["品名", "数量", "単価", "金額"], start=1):
     ws.cell(1, j).value = label
 
-# 明細 — 金額は式
+# 明細(金額は数式)
 items = [("ペン", 5, 100), ("ノート", 3, 150), ("消しゴム", 10, 80)]
 for i, (name, qty, price) in enumerate(items, start=2):
     ws.cell(i, 1).value = name
@@ -57,37 +57,35 @@ print("税込:", ws.cell(7, 4).value)           # → 1925
 wb.save("見積.xlsx")
 ----
 
-保存した 見積.xlsx には**式も計算した値も両方**入っています。
-Excel で開けばそのまま式が生きていて、openpyxl で
-`load_workbook("見積.xlsx", data_only=True)` と読めば値が取れます。
-openpyxl 自身は計算できないので、値まで欲しいときにこの組み合わせが
-効きます。
+保存した 見積.xlsx には、数式と計算した値の両方が入っています。
+Excel で開けば数式がそのまま使えます。openpyxl で
+`load_workbook("見積.xlsx", data_only=True)` と読めば、値が取れます。
+openpyxl 自身は計算できないので、値も欲しいときは、この方法で読みます。
 
 === 覚えること3つ
 
-. *セルは `ws.cell(行, 列)`。値も式も `.value` に入れる*。式は
+. *セルは `ws.cell(行, 列)`。値も数式も `.value` に入れる*。数式は
   `"=B2*C2"` のように `=` から書きます
-. *式は入れた時点で計算されます*。`wb.recalc()` は、ブック全体をもう一度計算し直したいときに呼びます
+. *数式は入れた時点で計算されます*。`wb.recalc()` は、ブック全体をもう一度計算し直したいときに呼びます
 . *表示形式は `.number_format`*。`"#,##0"` で桁区切り、
-  `'"¥"#,##0'` で円の印。**電話番号や品番は `"@"`**(文字列)にすると
-  頭の 0 が守られます
+  `'"¥"#,##0'` で円記号を付けます。電話番号や品番は `"@"`(文字列)にすると、
+  先頭の 0 が消えません
 
 === よくあるつまずき
 
-* 式を入れた直後に `.value` を読んでも、計算した値が返ります。
+* 数式を入れた直後に `.value` を読んでも、計算した値が返ります。
   `wb.recalc()` を自分で呼ぶ必要はありません
-* 行を挿すと式は自動で追います(`=SUM(D2:D4)` は挿した分だけずれます)。
+* 行を挿入すると、数式の参照は自動で変わります(`=SUM(D2:D4)` は挿入した行の分だけ広がります)。
   自分で書き替える必要はありません
 * 小数の掛け算は、末尾に細かい誤差が付くことがあります
-  (`1750*1.1` → `1925.0000000000002`)。*お金の式は `ROUND(式, 0)` で
-  丸めてください。* 見た目だけ丸めて中身がずれたままになるのを防ぐ、
-  事務の作法でもあります
+  (`1750*1.1` → `1925.0000000000002`)。お金の数式は `ROUND(数式, 0)` で
+  丸めてください。表示だけ丸めて、セルの値がずれたままになるのを防げます
 
 == 第2回: 書式で整えて、様式らしく仕上げる
 
 第1回の見積に、題と罫線と色を付けて「渡せる紙」にします。
-書式の機能(Font・Border・PatternFill・Alignment)は openpyxl と
-同じ名前・同じ形です。
+書式のクラス(Font・Border・PatternFill・Alignment)は openpyxl と
+同じ名前で、同じ引数です。
 
 [source,python]
 ----
@@ -102,14 +100,14 @@ ws.title = "見積"
 for col, w in zip("ABCD", (16, 8, 10, 12)):
     ws.column_dimensions[col].width = w
 
-# 題 — 3列を1つに結合して、大きく中央に
+# 題(4列を1つに結合して、大きく中央に)
 ws.merge_cells("A1:D1")
 c = ws.cell(1, 1)
 c.value = "御 見 積 書"
 c.font = Font(size=16, bold=True)
 c.alignment = Alignment(horizontal="center")
 
-# 見出しの行 — 塗りと白抜きの太字と罫線
+# 見出しの行(塗りつぶし、白い太字、罫線)
 box = Border(top=Side(style="thin"), bottom=Side(style="thin"),
              left=Side(style="thin"), right=Side(style="thin"))
 for j, label in enumerate(["品名", "数量", "単価", "金額"], start=1):
@@ -120,7 +118,7 @@ for j, label in enumerate(["品名", "数量", "単価", "金額"], start=1):
     c.alignment = Alignment(horizontal="center")
     c.border = box
 
-# 明細 — 数字は右に寄せ、罫線で囲む
+# 明細(罫線で囲む)
 items = [("ペン", 5, 100), ("ノート", 3, 150), ("消しゴム", 10, 80)]
 for i, (name, qty, price) in enumerate(items, start=4):
     ws.cell(i, 1).value = name
@@ -147,23 +145,23 @@ wb.save("見積2.xlsx")
 
 === 覚えること3つ
 
-. *書式はセルに「物」を入れる*。`c.font = Font(...)`、
+. *書式はセルにオブジェクトを入れる*。`c.font = Font(...)`、
   `c.fill = PatternFill("solid", fgColor="1B6E3C")`、
   `c.border = Border(...)`。openpyxl と同じ書き方です
 . *結合は `merge_cells("A1:D1")`*。値と書式は左上のセルに付けます
-. *罫線は場所ごとに*。`Border(top=…, bottom=…)` と `Side(style=…)` の
-  組み合わせ。線の種類は thin・medium・thick・double・dashed などです
+. *罫線は位置ごとに指定する*。`Border(top=…, bottom=…)` と `Side(style=…)` を
+  組み合わせます。線の種類は thin・medium・thick・double・dashed などです
 
 === よくあるつまずき
 
 * 色は `"1B6E3C"` のような 6桁の16進数で書きます(`#` は付けません)
 * 結合した範囲の中のセルに書いても表示されません。左上のセルに
-  書いてください
+  書きます
 
-== 第3回: データの入力規則: 打ち間違いを入り口で止める
+== 第3回: データの入力規則: 打ち間違いを入力の時点で止める
 
-台帳が汚れる一番の原因は打ち間違いです。セルに「入れてよい物」を
-決めておけば、間違いは入る前に止まります。
+台帳のデータが乱れる一番の原因は、打ち間違いです。セルに入れてよい値を
+決めておけば、間違いは入力の時点で止まります。
 
 [source,python]
 ----
@@ -177,7 +175,7 @@ ws.title = "受付"
 for j, label in enumerate(["日付", "区分", "数量"], start=1):
     ws.cell(1, j).value = label
 
-# 区分は一覧から選ばせる
+# 区分は一覧から選ぶ
 kinds = DataValidation(type="list", formula1='"見積,注文,納品,請求"',
                        allow_blank=True)
 kinds.promptTitle = "区分"
@@ -198,22 +196,22 @@ ws.add_data_validation(qty)
 wb.save("受付.xlsx")
 ----
 
-出来た 受付.xlsx を開くと、B列は▼から選べて、C列に 0 や 1000 を打つと
-決めた文言で断られます。Excel でも aiseed office でも同じに効きます。
+できた 受付.xlsx を開くと、B列は▼から選べて、C列に 0 や 1000 を打つと
+決めたメッセージで入力が断られます。Excel でも aiseed office でも同じように働きます。
 
 === 覚えること3つ
 
-. *規則を作って、範囲に掛けて、シートに載せる*。`DataValidation(…)` →
-  `add("B2:B100")` → `ws.add_data_validation(…)` の3手。
-  **範囲を決めてから載せます**(順が逆だと断られます)
+. *規則を作り、範囲を指定して、シートに追加する*。`DataValidation(…)` →
+  `add("B2:B100")` → `ws.add_data_validation(…)` の順です。
+  範囲を指定してから追加します(順が逆だとエラーになります)
 . *一覧は `type="list"`*。選択肢は `'"見積,注文,納品,請求"'` のように
-  **全体を引用符で囲んだ1つの字**で渡します
-. *入り口の文言も規則の物*。`prompt`(選ぶ前の案内)と `error`
-  (断るときの文言)。黙って断らない様式は、それだけで使いやすくなります
+  全体を引用符で囲んだ1つの文字列で渡します
+. *入力時のメッセージも規則に持たせる*。`prompt`(選ぶ前の案内)と `error`
+  (入力を断るときの文言)です。理由を表示すると、使いやすくなります
 
 === よくあるつまずき
 
-* `formula1='"見積,注文"'` の**外側の ' と内側の " は両方要ります**。
-  内側の " が無いと、セルの範囲の名前と読まれます
-* 規則は「これから入れる値」に効きます。既に入っている値は
+* `formula1='"見積,注文"'` の外側の ' と内側の " は、両方必要です。
+  内側の " が無いと、セル範囲の名前として読まれます
+* 規則は、これから入力する値に働きます。既に入っている値は
   そのままです(Excel と同じです)
