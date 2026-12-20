@@ -2,9 +2,9 @@
 
 元は英語版([CHANGELOG.md](https://github.com/aiseed-dev/office/blob/main/flet-office/CHANGELOG.md))です。こちらは日本語訳です。
 
-## 未リリース
+## 0.3.0a3
 
-officework 0.17 以上が要ります(まだ出していません。0.16 にはこのコードがありません)。先に officework 0.17 を PyPI に出し、その後にこのパッケージを出します。出すときの仕組みが、組んだ wheel を入れて試験するので、PyPI から officework 0.17 が入ります。
+officework 0.17.0 と一緒に出します。officework 0.17 以上が要ります(0.16 にはこのコードがありません)。先に officework 0.17 を PyPI に出し、その後にこのパッケージを出します。出すときの仕組みが、組んだ wheel を入れて試験するので、PyPI から officework 0.17 が入ります。
 
 - `Doc`・`Sheet`・`Form` は、`officework.flet` のコントロールと同じ物になりました。ページを描くコードは officework にあります(`officework/_flet_draw.py`、`_flet_fonts.py`、`_flet_dates.py`、`_flet_view.py`)。このパッケージは、それを `flet_office` の名前で出すだけです。`pip install flet-office` と `from flet_office import Doc, Sheet, Form` は、これまでどおり使えます。
 - コントロールは、ページに置かれたときにウィンドウを確かめます。Flet 自身のウィンドウ(`ft.run`)では、0.3.0a2 と同じに動きます。aiseed office のウィンドウ(`officework.flet.run` で始めたプログラム)では、`Doc` と `Sheet` が aiseed office の編集できる表計算と文書になり、`Form` は、Flet 自身のウィンドウと同じに、薄い青の欄のあるページとして描かれ、欄に書き込めます(aiseed office が、ページの元になる Flet の `Stack` と `flet.canvas.Canvas`、それに `GestureDetector`・`KeyboardListener`・`FilePicker` を描けるようになりました)。これまでは、このパッケージのコントロールをそのウィンドウに置くと、破線の四角と「Stack(未対応)」が出ました。

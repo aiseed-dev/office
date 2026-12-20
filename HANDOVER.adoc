@@ -4,6 +4,13 @@
 *設計と決定事項の正本は link:DESIGN.adoc[DESIGN.adoc]* — まずそちらを読むこと。
 ここには DESIGN に書かない「進め方の作法」と「直近の状態」だけを書く。
 
+== 2026-12-21: alpha.18(最後のアルファ版)、officework 0.17.0、flet-office 0.3.0a3、読みの辞書 officework-yomi 2026.12.15.1 を出します
+
+主な変更は、SFTP のダウンロードとアップロード、adoc・md・.sheet.adoc の元の文字を残す保存(アプリと Python)、長い文書の打鍵の速さ、xlsx のグラフ、flet の Doc・Sheet・Form の統一です。
+帳票の直し(印刷で字を隣の埋まったセルで切る、番号の無い表の印の知らせ、`add_shape` の `name=`)も入れました。digitaldoor の order-app に、出たら知らせます。
+読みの辞書は、alpha.17 のときに CI の作業が失敗して出ていません。この版で 2026.12.15.1 を出します。
+タグは `app-v0.1.0-alpha.18`、`v0.17.0`、`flet-office-v0.3.0a3` で、発注者が打ちます。flet-office は officework 0.17.0 が PyPI に出てから出します。
+
 == 2026-12-20: 次の alpha.18 を最後のアルファ版にします
 
 発注者の決めで、alpha.17 の次にもう1回だけアルファ版(alpha.18)を出します。

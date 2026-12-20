@@ -1,8 +1,10 @@
-= The next aiseed office (not released yet)
+= aiseed office 0.1.0-alpha.18, officework 0.17.0 and flet-office 0.3.0a3
 
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
 
-These changes are in the source and come out in the next version.
+The app version after 0.1.0-alpha.17, released with officework 0.17.0, flet-office 0.3.0a3 and the reading dictionary officework-yomi 2026.12.15.1. This is the last alpha. After it, the owner uses it and checks the main parts, and then decides when the beta comes. On Debian and Ubuntu, a machine with alpha.17 gets this version with `sudo apt update && sudo apt upgrade`.
+
+The main changes are five. Files on a server are downloaded and uploaded over SFTP from the File page and the project panel. Opening and saving an .adoc, .md or .sheet.adoc without an edit no longer changes a byte, and an edit changes only the lines you edited, in the app and in Python, so the files can be kept in git. Typing in long documents is faster. Charts of an xlsx are shown and printed. `Doc`, `Sheet` and `Form` of `flet_office` and `officework.flet` are one set of controls.
 
 * Download from Server and Upload to Server (File page), and Get from Server and the right-click item Upload to Server (project panel), exchange files with a server over SFTP, so no separate file sharing feature is needed. Download takes one file and opens it; Get takes several files and folders into the folder of the panel (the names that exist are asked about once); Upload saves the open document and sends it back to where it came from, or to a folder whose address you give. Saving writes only the file on this computer. If the file on the server changed after you downloaded it, nothing is overwritten. A file is sent under a temporary name and renamed over the original. It uses the `sftp` command of OpenSSH and your own `ssh` settings (keys, ssh-agent, known_hosts); no password is asked for or kept, and nothing is contacted until you use one of these.
 * In a long document, typing, Enter and Backspace in the writer lay out only the blocks around the edit and put in again the lines of the others, so a key no longer takes as long as the document is long. Page pictures that did not change are kept, and only the pages in view are drawn. The pages and the printout are the same as a layout of the whole document.

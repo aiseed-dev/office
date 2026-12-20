@@ -2,9 +2,9 @@
 
 日本語: [CHANGELOG.ja.md](https://github.com/aiseed-dev/office/blob/main/flet-office/CHANGELOG.ja.md)
 
-## Unreleased
+## 0.3.0a3
 
-It needs officework 0.17 or later (not released yet; officework 0.16 does not have the code). Publish officework 0.17 on PyPI first, then this package: the publishing workflow installs the built wheel, which pulls officework 0.17 from PyPI.
+Released together with officework 0.17.0, and it needs officework 0.17 or later (officework 0.16 does not have the code). Publish officework 0.17 on PyPI first, then this package: the publishing workflow installs the built wheel, which pulls officework 0.17 from PyPI.
 
 - `Doc`, `Sheet` and `Form` are now the same controls as those of `officework.flet`, and the code that draws the pages lives in officework (`officework/_flet_draw.py`, `_flet_fonts.py`, `_flet_dates.py`, `_flet_view.py`). This package only gives them under the name `flet_office`: `pip install flet-office` and `from flet_office import Doc, Sheet, Form` work as before.
 - A control looks at the window when it is placed on the page. In Flet's own window (`ft.run`) it works as in 0.3.0a2. In the aiseed office window (a program started with `officework.flet.run`) `Doc` and `Sheet` are the editable spreadsheet and document of aiseed office, and `Form` is drawn as pages, with the pale-blue fields, that take typing, as in Flet's own window (aiseed office now draws Flet's `Stack` and `flet.canvas.Canvas`, which the pages are made of, and `GestureDetector`, `KeyboardListener` and `FilePicker`). Before, a control of this package in that window was shown as a dashed box with "Stack(未対応)".
