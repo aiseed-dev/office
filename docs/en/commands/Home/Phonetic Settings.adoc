@@ -17,14 +17,14 @@ The window is called *Phonetic Settings* and has two pages, *Phonetic* and *Font
 *Phonetic page*
 
 * *Type*: *Hiragana*, *Full-width Katakana* or *Half-width Katakana*. The default is Full-width Katakana. The reading itself is kept in katakana and is not changed. The guide shows it in the chosen kind of characters, so a change of type changes the letters on the screen, in print and in the PDF.
-* *Alignment*: *No control*, *Left*, *Center* or *Distributed*. The default is Left. Left puts the guide at the left of the cell. Center puts it in the middle of the cell. Distributed spreads the characters of the guide over the width of the cell. No control is drawn like Left.
+* *Alignment*: *No control*, *Left*, *Centre* or *Distributed*. The default is Left. Left puts the guide at the left of the cell. Centre puts it in the middle of the cell. Distributed spreads the characters of the guide over the width of the cell. No control is drawn like Left.
 
 *Font page*
 
 * *Font*: a list of the fonts of this computer. It starts with the font of the cell.
 * *Font style*: *Regular*, *Italic*, *Bold* or *Bold Italic*. It starts with Regular.
 * *Size*: 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28 or 36 points. It starts with 0.6 of the size of the text, rounded to 0.5 point.
-* *Color*: Automatic (the color of the text) or one of ten colors.
+* *Colour*: Automatic (the colour of the text) or one of ten colours.
 
 Until you change something on the Font page, the cells keep the font they have. A cell that never had a font setting keeps following its text.
 
