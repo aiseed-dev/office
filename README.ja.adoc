@@ -3,6 +3,7 @@
 _原本は英語版(link:README.adoc[README.adoc])です。こちらは日本語訳です。_
 
 aiseed office は、Linux・Mac・Windows で動く、文書作成と表計算の Office です。文書も表も、手元のパソコンで Python を使って読み書きして自動化できます。
+普通の人が Linux のパソコンを使うときと、Windows や Mac から Linux のサーバーを使うときに、使いやすくすることも目的です。
 エンジンの名前は officework です。エンジンだけを PyPI から入れることもできます。
 Euro-Office・LibreOffice・ONLYOFFICE・Zed・Polars・openpyxl・python-docx という公開されているソフトウェアを、Claude が蒸留して組み合わせて作りました。
 機能の数では勝負しません。複雑なことは、Python と、アプリの外で動く AI にやらせます。
@@ -185,6 +186,7 @@ aiseed office は、これらをできるようにするアプリです。
 
 * 表示と印刷は、Word・Excel と同じになるように作っています。odt と ods は LibreOffice と同じにします。最初に取り組んでいるのは ODF の対応で、docx と xlsx はその次です
 * 画面の見た目と編集の動きは、Euro-Office と同じにします。日本語に対応します
+* Euro-Office との違いは役割です。aiseed office は、それぞれのパソコンで動き、インターネットに繋がなくても使えます。ファイルを共有するには、ssh が使える普通の Linux サーバーがあれば足ります。編集のためのサーバーや文書の置き場を用意する必要はありません。サーバーのファイルは AI が書き、人は Windows・Mac・Linux のどれからでも、アプリで SFTP を使ってダウンロードし、仕上げてアップロードします
 * Linux・Mac・Windows で動きます。ただし、Windows では、アプリの中から動かす文書のマクロは、まだ動きません
 * マクロ付きのファイル(.docm・.xlsm など)の VBA は、走らせません。同じ種類の拡張子で保存したときだけ、中身を変えずに残します
 * コードは全部公開しています(AGPL)。人も AI も読めて、自由に直せます

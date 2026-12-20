@@ -3,6 +3,7 @@
 _日本語版(secondary): link:README.ja.adoc[README.ja.adoc]_
 
 aiseed office is an office suite for Linux, Mac and Windows, with a word processor and a spreadsheet. Its documents and spreadsheets can be read, written and automated with Python on your own computer.
+It also aims to make a Linux PC easy for ordinary people, and a Linux server easy to use from Windows and Mac.
 Its engine is called officework, and the engine also installs on its own from PyPI.
 It was made by Claude distilling and combining published software — Euro-Office, LibreOffice, ONLYOFFICE, Zed, Polars, openpyxl, python-docx.
 It does not compete on the number of features: complex work is left to Python, and to an AI working from outside the app.
@@ -174,6 +175,7 @@ aiseed office makes these things possible. Its first value is Python macros: doc
 
 * Display and print are built to match Word and Excel, and odt and ods to match LibreOffice. The ODF formats come first; docx and xlsx come next.
 * The look of the screens and the way editing works follow Euro-Office. Japanese is supported.
+* Its role is what differs from Euro-Office. It runs on each PC and works without the internet. To share files, a plain Linux server with ssh is enough: no editing server or document store has to be set up. An AI can write the files on the server, and people download them in the app over SFTP from Windows, Mac or Linux, finish them and upload them back.
 * It runs on Linux, Mac and Windows. On Windows, the document macros that run from inside the app do not run yet.
 * The VBA of a macro-enabled file (.docm, .xlsm and so on) is never run. It is kept unchanged only when you save to the same kind of extension.
 * All of its code is public (AGPL). People and AI alike can read it and change it freely.
