@@ -4019,8 +4019,25 @@ pub fn set_paras_text(paras: &mut Vec<Paragraph>, text: &str) {
     }
     let old = std::mem::take(paras);
     let old_text = paras_text(&old);
-    *paras = text
-        .split('\n')
+    // The paragraphs that stand at the head and at the tail of both lists and say the same
+    // are the same paragraphs; those between are paired in order
+    let new_texts: Vec<&str> = text.split('\n').collect();
+    let old_texts: Vec<String> = old.iter().map(|p| p.runs.iter().map(|r| r.text.as_str()).collect()).collect();
+    let (n_old, n_new) = (old.len(), new_texts.len());
+    let head = (0..n_old.min(n_new)).take_while(|&i| old_texts[i] == new_texts[i]).count();
+    let tail = (0..n_old.min(n_new) - head).take_while(|&i| old_texts[n_old - 1 - i] == new_texts[n_new - 1 - i]).count();
+    let pair = |i: usize| -> Option<usize> {
+        if i < head {
+            Some(i)
+        } else if i >= n_new - tail {
+            Some(n_old - (n_new - i))
+        } else {
+            (head + (i - head) < n_old - tail).then_some(head + (i - head))
+        }
+    };
+    *paras = new_texts
+        .iter()
+        .copied()
         .enumerate()
         .map(|(i, s)| {
             // **A paragraph the text adds takes the look of the last one**,
@@ -4031,7 +4048,7 @@ pub fn set_paras_text(paras: &mut Vec<Paragraph>, text: &str) {
             // (2026-09-23). What belongs to one place only (pictures, marks,
             // comments, bookmarks, a section break, a nested table) stays
             // with the paragraph it was in, as `splice_text` does
-            let mut p = match old.get(i) {
+            let mut p = match pair(i).and_then(|k| old.get(k)) {
                 Some(q) => q.clone(),
                 None => {
                     let mut q = old.last().cloned().unwrap_or_default();
@@ -4053,7 +4070,15 @@ pub fn set_paras_text(paras: &mut Vec<Paragraph>, text: &str) {
                 .first()
                 .map(|r| (r.size_pt, r.font.clone(), r.fmt.clone()))
                 .unwrap_or((None, None, CharFormat::default()));
-            p.runs = vec![Run { text: s.to_string(), size_pt: pt, font, fmt }];
+            // **The runs keep their looks**: the text that is the same at the head and at the
+            // tail stays in its runs, and only the changed middle is replaced. A cell of bold
+            // and plain words became all bold after one typed character, when the one run
+            // took the look of the first
+            p.runs = match pair(i).and_then(|k| old_texts.get(k).map(|t| (k, t))) {
+                Some((_, t)) if t == s => p.runs,
+                Some(_) if !p.runs.is_empty() => replace_in_runs(&p.runs, s),
+                _ => vec![Run { text: s.to_string(), size_pt: pt, font, fmt }],
+            };
             p
         })
         .collect();
@@ -4872,6 +4897,47 @@ impl Document {
 }
 
 /// run の列を byte で二つに割る(境に掛かる run はそこで切る)。
+/// The runs of a paragraph after its text was changed to `new`: the text that the two have
+/// in common at the head and at the tail stays in its runs, and the text between is one run
+/// with the look of the character before it (the first character after it, when the change is
+/// at the start)
+fn replace_in_runs(runs: &[Run], new: &str) -> Vec<Run> {
+    let old: String = runs.iter().map(|r| r.text.as_str()).collect();
+    let mut pre = old.chars().zip(new.chars()).take_while(|(a, b)| a == b).map(|(a, _)| a.len_utf8()).sum::<usize>();
+    let max = old.len().min(new.len()) - pre;
+    let mut suf = old.chars().rev().zip(new.chars().rev()).take_while(|(a, b)| a == b).map(|(a, _)| a.len_utf8()).sum::<usize>();
+    suf = suf.min(max);
+    while !old.is_char_boundary(old.len() - suf) || !new.is_char_boundary(new.len() - suf) {
+        suf -= 1;
+    }
+    while !old.is_char_boundary(pre) || !new.is_char_boundary(pre) {
+        pre -= 1;
+    }
+    let (head, _) = split_runs(runs, pre);
+    let (_, tail) = split_runs(runs, old.len() - suf);
+    let mid = &new[pre..new.len() - suf];
+    let like = head
+        .iter()
+        .rev()
+        .find(|r| !r.text.is_empty())
+        .or_else(|| tail.iter().find(|r| !r.text.is_empty()))
+        .or_else(|| runs.first())
+        .cloned();
+    let mut out = head;
+    if !mid.is_empty() {
+        let mut r = like.unwrap_or(Run { text: String::new(), size_pt: None, font: None, fmt: CharFormat::default() });
+        r.text = mid.to_string();
+        // What was typed is not part of a field or a ruby, and not of a tracked reformatting
+        r.fmt.field = None;
+        r.fmt.ruby = None;
+        r.fmt.rpr_change = None;
+        out.push(r);
+    }
+    out.extend(tail);
+    normalize_runs(&mut out);
+    out
+}
+
 pub(super) fn split_runs(runs: &[Run], byte: usize) -> (Vec<Run>, Vec<Run>) {
     let mut left = Vec::new();
     let mut right = Vec::new();

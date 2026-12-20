@@ -51,6 +51,22 @@ mod cell_edit_tests {
         assert_eq!(c.paragraphs[0].align, typeset::Align::Center, "揃えが消えた");
         assert!(c.paragraphs[0].runs[0].fmt.bold, "太字が消えた");
     }
+
+    #[test]
+    fn a_cell_with_bold_and_plain_words_keeps_its_runs_when_a_letter_is_typed() {
+        let d = doc_with_table();
+        let mut c = d.tables().next().unwrap().rows[0][0].clone();
+        let mut run = c.paragraphs[0].runs[0].clone();
+        run.text = "太字".into();
+        run.fmt.bold = true;
+        let mut plain = run.clone();
+        plain.text = "と普通".into();
+        plain.fmt.bold = false;
+        c.paragraphs[0].runs = vec![run, plain];
+        set_cell_text(&mut c, "太字と普通の");
+        let runs: Vec<(&str, bool)> = c.paragraphs[0].runs.iter().map(|r| (r.text.as_str(), r.fmt.bold)).collect();
+        assert_eq!(runs, vec![("太字", true), ("と普通の", false)]);
+    }
 }
 
 #[cfg(test)]
