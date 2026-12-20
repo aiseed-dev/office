@@ -2290,6 +2290,53 @@ fn draw_sheet(
             if grid.covered_by_merge(p) {
                 continue;
             }
+            // Single-line text is cut at the first filled cell beside it, as
+            // Excel does: on the right for left-aligned text, on the left for
+            // right-aligned text, on both sides for centred text. Only the
+            // x-range of the clip changes; later code narrows its y-range.
+            let single_line = matches!(&cell.value, Value::Text(t) if !t.is_empty() && !t.contains('\n'))
+                && !cell.fmt.wrap
+                && !matches!(cell.fmt.align, HAlign::Justify | HAlign::Distribute)
+                && cell.fmt.rotation.is_none_or(|v| v == 0)
+                && !grid.merges.iter().any(|(a, b)| (a.row..=b.row).contains(&r) && (a.col..=b.col).contains(&c));
+            let at = cols.iter().position(|&x| x == c);
+            if let (false, true, Some(i), Some(mut clip)) = (ghost, single_line, at, ink.clip) {
+                let stops = |c2: u32| {
+                    grid.cells.get(&book::Pos::new(r, c2)).is_some_and(|x| !x.value.is_empty() || x.formula.is_some())
+                        || grid.merges.iter().any(|(a, b)| (a.row..=b.row).contains(&r) && (a.col..=b.col).contains(&c2))
+                };
+                let (left, right) = match cell.fmt.align {
+                    HAlign::Right => (true, false),
+                    HAlign::Center | HAlign::CenterContinuous => (true, true),
+                    _ => (false, true),
+                };
+                let (mut x0, mut x1) = (clip[0], clip[0] + clip[2]);
+                if right {
+                    for j in i + 1..ncols {
+                        if cols[j] == cols[j - 1] + 1 && col_x[j + 1] > col_x[j] && stops(cols[j]) {
+                            x1 = x1.min(ml + col_x[j]);
+                            break;
+                        }
+                        if cols[j] != cols[j - 1] + 1 {
+                            break;
+                        }
+                    }
+                }
+                if left {
+                    for j in (0..i).rev() {
+                        if cols[j] + 1 != cols[j + 1] {
+                            break;
+                        }
+                        if col_x[j + 1] > col_x[j] && stops(cols[j]) {
+                            x0 = x0.max(ml + col_x[j + 1]);
+                            break;
+                        }
+                    }
+                }
+                clip[0] = x0;
+                clip[2] = (x1 - x0).max(0.0);
+                ink.clip = Some(clip);
+            }
             // Bool はチェックボックスとして紙にも出す(画面と一致)。
             // ☑/☐ の字は日本語フォントに無い(Noto CJK 実測)ので、
             // 文字ではなく線で描く — 豆腐を刷らない
@@ -5301,6 +5348,31 @@ mod zukei_tests {
         let on_two = |t: &str| leaves[1].pieces.iter().any(|p| p.text.contains(t));
         assert!(!on_two("短"), "the short text is on the second page");
         assert!(on_two("請"), "the long text does not run on to the second page");
+    }
+
+    /// Text is cut at the first filled cell to its right, as Excel prints it;
+    /// with an empty neighbour it runs on over it
+    #[test]
+    fn text_is_cut_at_a_filled_right_neighbour() {
+        let long = "とても長い品名がここに入ります長い長い長い長い";
+        let run = |neighbour: bool| -> ([f32; 4], f32) {
+            let mut g = Grid::default();
+            g.set(book::Pos::new(0, 0), book::Cell::input(long));
+            if neighbour {
+                g.set(book::Pos::new(0, 1), book::Cell::input("123"));
+            }
+            g.set(book::Pos::new(0, 3), book::Cell::input("x"));
+            let basis = book::ColBasis::default();
+            let colw = g.col_haba_mm(0, &basis);
+            let setup = PrintSetup { date1904: false, col_basis: basis, ..Default::default() };
+            let leaves = sheet_leaves(&g, Paper::default(), &setup).expect("not laid out");
+            let p = leaves[0].pieces.iter().find(|p| p.text.contains("長")).expect("no text");
+            (p.clip.expect("not cut"), colw)
+        };
+        let (clip, colw) = run(true);
+        assert!((clip[2] - colw).abs() < 0.1, "cut {}mm wide, a column is {colw}mm", clip[2]);
+        let (clip, colw) = run(false);
+        assert!(clip[2] > 2.5 * colw, "runs on only {}mm", clip[2]);
     }
 
     /// A merge over a column break shows its text and fill on both pages,
