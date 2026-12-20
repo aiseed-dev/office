@@ -51,8 +51,8 @@ fn an_edited_paragraph_changes_only_its_lines() {
     let (a, b): (Vec<_>, Vec<_>) = (text.split('\n').collect(), out.split('\n').collect());
     let same_head = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
     let same_tail = a.iter().rev().zip(b.iter().rev()).take_while(|(x, y)| x == y).count();
-    // The paragraph has three lines of source; the rest is untouched
-    assert_eq!(a.len() - same_head - same_tail, 2, "{out}");
+    // The paragraph has two lines of source: only the line with the edit changes
+    assert_eq!(a.len() - same_head - same_tail, 1, "{out}");
     let _ = changed_lines;
 }
 

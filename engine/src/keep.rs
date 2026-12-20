@@ -55,6 +55,9 @@ pub enum Part {
     /// The model blocks `from..to` are written with the units of the segment that have not
     /// changed as they were read: (segment, from, to)
     Fine(usize, usize, usize),
+    /// The model block `j` is a paragraph that stands for the paragraph of the segment `k`: it
+    /// is written with the line breaks of the source: (segment, block)
+    Reflow(usize, usize),
 }
 
 /// A hash of a model block. The `Debug` text holds every field the model has.
@@ -108,7 +111,35 @@ pub fn line_starts(src: &str) -> Vec<usize> {
     v
 }
 
+/// A paragraph of plain text: the text it is written from has no line of markup in front
+fn plain_paragraph(b: &Block) -> bool {
+    use crate::doc::{ListKind, ParaStyle};
+    matches!(b, Block::Para(p) if p.style == ParaStyle::Body && p.list == ListKind::None && p.indent == 0
+        && p.style_id.is_none() && p.bookmarks.is_empty() && !p.page_break_before && p.sect.is_none()
+        && p.images.is_empty() && p.images_new.is_empty() && p.raw_adoc.is_none() && p.comments.is_empty()
+        && p.runs.iter().any(|r| !r.text.is_empty()))
+}
+
 impl SourceKeep {
+    /// The text of a changed paragraph, with the line breaks of the paragraph of the segment `k`
+    /// it was read from. `g` is the text of the generator. None when the generator's text is
+    /// to be used.
+    fn reflow_paragraph(&self, k: usize, g: &str, new: &[Block], verify: &mut dyn FnMut(&str, &str, &[Block]) -> bool) -> Option<String> {
+        let old = &self.segs[k].text;
+        let old_end = old.trim_end_matches(['\n', '\r', ' ', '\t']).len();
+        let tail = &old[old_end..];
+        let gb = g.trim_end_matches(['\n', '\r', ' ', '\t']);
+        if gb.is_empty() || gb.lines().any(|l| l.trim().is_empty()) {
+            return None;
+        }
+        let eol = if self.crlf { "\r\n" } else { "\n" };
+        let mut check = |body: &str| verify(&format!("{body}\n"), g, new);
+        let body = crate::keep_reflow::reflow_unit(&old[..old_end], gb, true, &mut check).or_else(|| crate::keep_reflow::reflow_unit(&old[..old_end], gb, false, &mut check))?;
+        let body = if self.crlf { body.replace('\n', "\r\n") } else { body };
+        let tail = if tail.is_empty() { eol } else { tail };
+        Some(format!("{body}{tail}"))
+    }
+
     /// Builds the keep of a document just read. `spans` holds, for each top-level source block,
     /// the model blocks it made and its source text, in order.
     pub fn new(head: String, head_hash: u64, lead: usize, doc: &Document, spans: Vec<(usize, String, String)>, crlf: bool) -> SourceKeep {
@@ -195,6 +226,7 @@ impl SourceKeep {
             seg_at[s.first] = Some(k);
         }
         let region = self.fine_regions(blocks, &matched, &seg_at);
+        let pair = self.paragraph_pairs(blocks, &matched, &seg_at, &region);
         let mut parts = Vec::new();
         let mut gen_from: Option<usize> = None;
         let mut j = 0;
@@ -205,6 +237,14 @@ impl SourceKeep {
                 }
                 parts.push(Part::Fine(k, j, end));
                 j = end;
+                continue;
+            }
+            if let Some(k) = pair[j] {
+                if let Some(f) = gen_from.take() {
+                    parts.push(Part::Gen(f, j));
+                }
+                parts.push(Part::Reflow(k, j));
+                j += 1;
                 continue;
             }
             let kept = matched[j].and_then(|o| seg_at.get(o).copied().flatten()).filter(|&k| {
@@ -230,6 +270,40 @@ impl SourceKeep {
             parts.push(Part::Gen(f, m));
         }
         parts
+    }
+
+    /// The new paragraphs that stand for an old paragraph: in a stretch of changed blocks, the
+    /// i-th new block goes with the i-th old block when both stretches have the same length.
+    /// For each new block, the segment of the old paragraph.
+    fn paragraph_pairs(&self, blocks: &[Block], matched: &[Option<usize>], seg_at: &[Option<usize>], region: &[Option<(usize, usize)>]) -> Vec<Option<usize>> {
+        let (m, n) = (blocks.len(), self.hashes.len());
+        let mut pair = vec![None; m];
+        let mut j = 0;
+        let mut prev_old: Option<usize> = None;
+        while j < m {
+            if let Some(o) = matched[j] {
+                prev_old = Some(o);
+                j += 1;
+                continue;
+            }
+            let a = j;
+            while j < m && matched[j].is_none() {
+                j += 1;
+            }
+            let lo = prev_old.map_or(0, |o| o + 1);
+            let hi = matched.get(j).copied().flatten().unwrap_or(n);
+            if hi < lo || hi - lo != j - a {
+                continue;
+            }
+            for t in 0..j - a {
+                let Some(k) = seg_at.get(lo + t).copied().flatten() else { continue };
+                let s = &self.segs[k];
+                if s.count == 1 && s.defs.is_empty() && region[a + t].is_none() && plain_paragraph(&blocks[a + t]) {
+                    pair[a + t] = Some(k);
+                }
+            }
+        }
+        pair
     }
 
     /// The runs of new blocks that go with a table or a list of the source that was changed:
@@ -268,10 +342,10 @@ impl SourceKeep {
                 continue;
             }
             let (mut a, mut b) = (first, last + 1);
-            while a > 0 && matched[a - 1].is_none() && !claimed[a - 1] && is_item_block(&blocks[a - 1]) {
+            while a > 0 && matched[a - 1].is_none() && !claimed[a - 1] && (is_item_block(&blocks[a - 1]) || plain_paragraph(&blocks[a - 1])) {
                 a -= 1;
             }
-            while b < m && matched[b].is_none() && is_item_block(&blocks[b]) {
+            while b < m && matched[b].is_none() && (is_item_block(&blocks[b]) || plain_paragraph(&blocks[b])) {
                 b += 1;
             }
             let ok = (a..b).all(|j| !claimed[j] && matched[j].is_none_or(|o| seg_of[o] == k));
@@ -335,6 +409,13 @@ impl SourceKeep {
                 Part::Gen(f, t) => {
                     let g = gen(*f, *t);
                     (if self.crlf { g.replace("\r\n", "\n").replace('\n', "\r\n") } else { g }, None)
+                }
+                Part::Reflow(k, j) => {
+                    let g = gen(*j, *j + 1);
+                    match self.reflow_paragraph(*k, &g, &blocks[*j..*j + 1], verify) {
+                        Some(t) => (t, None),
+                        None => (if self.crlf { g.replace("\r\n", "\n").replace('\n', "\r\n") } else { g }, None),
+                    }
                 }
                 Part::Fine(k, f, t) => {
                     let g = gen(*f, *t);

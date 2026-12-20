@@ -63,6 +63,7 @@ pub mod html_write;
 pub mod md;
 pub mod keep;
 pub mod keep_fine;
+pub mod keep_reflow;
 mod md_doc;
 #[cfg(test)]
 mod md_tests;
@@ -70,6 +71,8 @@ mod md_tests;
 mod keep_tests;
 #[cfg(test)]
 mod keep_fine_tests;
+#[cfg(test)]
+mod keep_reflow_tests;
 #[cfg(test)]
 mod format_tests;
 /// Pours data into a template (the heart of forms)

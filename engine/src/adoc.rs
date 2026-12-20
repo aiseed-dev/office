@@ -3970,7 +3970,7 @@ fn parse_table_lines(
 /// AsciiDoc は続く行を1つの段落にします。日本語の文を行で折ったときに空白が
 /// 入ると語の間が空いて見え、英語の文で空白を入れないと語がくっつきます
 /// (2026-08-18、本家の手引きを読ませて `CSS.The build` が出た)。
-fn seam(before: &str, after: &str) -> &'static str {
+pub(crate) fn seam(before: &str, after: &str) -> &'static str {
     let a = before.chars().next_back();
     let b = after.chars().next();
     let wide_char = |c: Option<char>| {

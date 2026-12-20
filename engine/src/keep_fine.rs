@@ -408,10 +408,14 @@ fn split_list(lines: &[&str], d: Dialect, tail: String) -> Option<Split> {
     if d == Dialect::Md && first != 0 {
         return None;
     }
-    if lines[..first].iter().any(|l| {
-        let t = l.trim();
-        !(t.starts_with('[') && t.ends_with(']')) && !(t.starts_with('.') && !t.starts_with(". "))
-    }) {
+    // An AsciiDoc paragraph can run into its list without a blank line, and the generator
+    // puts one there: the lines before the first item go with the first unit
+    if d == Dialect::Md
+        && lines[..first].iter().any(|l| {
+            let t = l.trim();
+            !(t.starts_with('[') && t.ends_with(']')) && !(t.starts_with('.') && !t.starts_with(". "))
+        })
+    {
         return None;
     }
     let mut units = Vec::new();
@@ -576,6 +580,13 @@ impl SourceKeep {
     /// `verify(mixed, generated, new)` tells whether the mixed text reads the same as the new
     /// blocks or as the generated text.
     pub fn merge_fine(&self, k: usize, new: &[Block], g1: &str, verify: &mut dyn FnMut(&str, &str, &[Block]) -> bool) -> Option<String> {
+        // The items that were changed keep the line breaks of the source; when the result does
+        // not read the same, they are written as the generator breaks them
+        (0..3).rev().find_map(|mode| self.merge_fine_with(k, new, g1, verify, mode))
+    }
+
+    fn merge_fine_with(&self, k: usize, new: &[Block], g1: &str, verify: &mut dyn FnMut(&str, &str, &[Block]) -> bool, mode: u8) -> Option<String> {
+        let reflow = mode > 0;
         let d = self.dialect?;
         let fine = self.segs.get(k)?.fine.as_ref()?;
         let table = match (fine.kind, new) {
@@ -593,7 +604,8 @@ impl SourceKeep {
         }
         let keys = keys_of(&sp, d, table);
         let m = match_keys(&fine.keys, &keys);
-        if m.iter().all(|x| x.is_none()) {
+        // A segment with nothing left to keep is the generator's text, but for its line breaks
+        if m.iter().all(|x| x.is_none()) && !(reflow && fine.kind == Kind::List) {
             return None;
         }
         let eol = if self.crlf { "\r\n" } else { "\n" };
@@ -607,7 +619,7 @@ impl SourceKeep {
                     }
                 }
                 None => {
-                    let t = restyle(u, &sp, j, fine, d, paired(&m, j, fine.units.len()));
+                    let t = restyle(u, &sp, j, fine, d, paired(&m, j, fine.units.len()), mode);
                     let t = if self.crlf { t.replace("\r\n", "\n").replace('\n', "\r\n") } else { t };
                     out.push_str(&t);
                     if !out.ends_with('\n') && !out.ends_with('\r') {
@@ -668,12 +680,21 @@ fn match_keys(old: &[u64], new: &[u64]) -> Vec<Option<usize>> {
 }
 
 /// A unit that the generator wrote, in the style of the source around it
-fn restyle(unit: &str, sp: &Split, j: usize, fine: &Fine, d: Dialect, old: Option<usize>) -> String {
+fn restyle(unit: &str, sp: &Split, j: usize, fine: &Fine, d: Dialect, old: Option<usize>, mode: u8) -> String {
     if fine.kind == Kind::List {
         // The source unit of the same level that is nearest
         let (g, at) = (indent_of(unit), old.unwrap_or(0) as isize);
         let near = fine.styles.iter().enumerate().filter(|(_, x)| x.g_indent == g).min_by_key(|(i, _)| (*i as isize - at).abs());
-        return near.map_or_else(|| unit.to_string(), |(_, st)| reindent(unit, *st));
+        let t = near.map_or_else(|| unit.to_string(), |(_, st)| reindent(unit, *st));
+        if mode > 0 {
+            if let Some(o) = old.and_then(|i| fine.units.get(i)) {
+                // The whole segment is checked after all its units are put together
+                if let Some(r) = crate::keep_reflow::reflow_unit(o, &t, mode == 2, &mut |_| true) {
+                    return r;
+                }
+            }
+        }
+        return t;
     }
     let Some(st) = old.and_then(|i| fine.styles.get(i)).copied() else { return unit.to_string() };
     match d {
