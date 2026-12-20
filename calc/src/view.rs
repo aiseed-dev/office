@@ -1040,13 +1040,13 @@ impl Render for Calc {
             ("View", &[
                 "sheet-view", "‖", "view-normal", "view-pagebreak", "‖",
                 "zoom-in",
-                "‖", "darkmode", "‖", "freeze", "[", "+split", "]",
+                "‖", "darkmode", "‖", "freeze",
                 "‖", "[", "+formula-bar", "+show-headings", "]",
                 "[", "+show-gridlines", "+show-zeros", "]",
                 "‖", "[", "+show-toolbar", "]", "[", "+show-left", "+show-right", "]",
                 // Buttons of this program that Euro-Office does not have
                 "‖", "macros", "[", "+macros-record", "+macros-pause", "]",
-                "§", "[", "ui-bigger", "ui-smaller", "]", "terminal",
+                "§", "[", "+split", "]", "[", "ui-bigger", "ui-smaller", "]", "terminal",
             ]),
         ];
         let th_cmd_border = th_line;

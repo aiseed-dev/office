@@ -98,6 +98,8 @@ fn combo_inner<V: 'static>(
     // ribbon says which drop-down is open through `ribbonw::set_open_menu`
     let editable = id.contains("fontname") || id.contains("fontsize");
     let editing = editable && enabled && (focused || crate::ribbonw::is_open_menu(id.strip_suffix("-combo").unwrap_or(&id)));
+    // Any ribbon combo box (the number format box too) turns its arrow up while its list is open
+    let list_open = enabled && crate::ribbonw::is_open_menu(id.strip_suffix("-combo").unwrap_or(&id));
     let focused = focused || editing;
     let text: SharedString = text.into();
     let shown = if typing {
@@ -121,7 +123,7 @@ fn combo_inner<V: 'static>(
                 .items_center()
                 .justify_center()
                 .when(enabled, |d| d.hover(move |x| x.bg(hover)))
-                .child(glyph(if editing { Glyph::ChevronUp } else { Glyph::ChevronDown }, s * 10.0, c.icon)),
+                .child(glyph(if editing || list_open { Glyph::ChevronUp } else { Glyph::ChevronDown }, s * 10.0, c.icon)),
         )
         .on_mouse_down(MouseButton::Left, cx.listener(move |v, _, _, cx| {
             if enabled {
