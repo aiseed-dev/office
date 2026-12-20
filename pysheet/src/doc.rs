@@ -393,11 +393,19 @@ impl PyDoc {
                 .map_err(|e| PyIOError::new_err(format!("{path}: UTF-8 として読めない: {e}")))?;
             let (mut doc, notes) = typeset::adoc::parse_full(&src)
                 .map_err(|e| PyIOError::new_err(format!("{path}: adoc として読めない: {e}")))?;
+            // Keep the text of each block (a file of one document only, as the app does), so
+            // that a save writes the blocks that were not changed as they were read
+            if matches!(typeset::adoc::parse_many_full(&src), Ok((d, _)) if d.len() == 1) {
+                typeset::adoc::keep_source(&mut doc, &src);
+            }
             // Pictures the text names are loaded as the argument `images` says (the network only for "web")
             let pics = load_pictures(py, &mut doc, path, from);
             // The rows of the `table::` tables are read from their Parquet files, which are
             // looked for in the folder of the document and under it only
             let tables = fill_tables(&mut doc, path);
+            // The pictures and tables were filled in after reading: the blocks as they are now
+            // count as unchanged
+            typeset::adoc::seal(&mut doc);
             return Ok(PyDoc {
                 inner: Arc::new(Mutex::new(Inner {
                     doc,
@@ -416,6 +424,8 @@ impl PyDoc {
                 .map_err(|e| PyIOError::new_err(format!("{path}: UTF-8 として読めない: {e}")))?;
             let mut doc = typeset::md::read(&src);
             let pics = load_pictures(py, &mut doc, path, from);
+            // The pictures were filled in after reading: the blocks as they are now count as unchanged
+            typeset::md::seal(&mut doc);
             return Ok(PyDoc {
                 inner: Arc::new(Mutex::new(Inner {
                     doc,

@@ -654,7 +654,10 @@ with tempfile.TemporaryDirectory() as td:
     long_table = "|===\n|番号 |品\n\n" + "".join(f"|{i} |x\n" for i in range(181)) + "|===\n"
     with open(path, "w", encoding="utf-8") as f:
         f.write(f"= 報告\n\n{many}\n\n{long_table}")
-    d = office_doc.Doc.open(path)
+    # A file that is saved as it was read keeps its text and writes nothing new, so the
+    # warnings are for a document that is written from the model (here through a docx)
+    office_doc.Doc.open(path).save(os.path.join(td, "long-src.docx"))
+    d = office_doc.Doc.open(os.path.join(td, "long-src.docx"))
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always")
         d.save(os.path.join(td, "long.adoc"))

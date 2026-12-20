@@ -46,6 +46,7 @@ These changes are in the source and come out in the next version.
 * In a long document, a key in the writer no longer does work that grows with the document: the pages are paginated once, a page that did not change keeps its picture, and only the part of a page that changed is drawn again. A page out of the window is drawn a moment after the key. A key in a 300,000-character document takes about half the time it did, and the printout and the pages are the same as a layout of the whole document.
 * Source keeping: a line typed in a code block, a note, a quote or a sidebar changes only that line (and the same in Markdown fences, quotes and indented code); a paragraph, a list item or a table row keeps the marks (`**bold**`, `link:…`) and line breaks of its source; an .adoc file with code blocks one after another is kept as a whole, so opening and saving it changes no byte.
 * Typing in long documents is faster. A key no longer copies the font file, the caret and the pages no longer read every line, and after Enter or Backspace the page is drawn for the rows in view first and whole a moment later.
+* officework (Python) keeps the source of the files it opens: a `.adoc`, `.md` or `.sheet.adoc` that is opened and saved with no edit is written with the same bytes, and changing one paragraph, table cell or row changes only its own lines, so git shows a small diff for what an AI edited.
 
 = aiseed office 0.1.0-alpha.17 and officework 0.16.0
 

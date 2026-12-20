@@ -664,7 +664,7 @@ d.print_out()          # to the default printer; print_out(printer="name", copie
 *Read `d.unsupported` before you trust anything else.* An empty list means everything was read.
 A non-empty one names what was not — and those parts are still carried over from the original on save; "we could not read it" and "we dropped it" are different statements.
 
-`Doc.open` also reads `.adoc` (the native document), and `save("report.adoc")` writes one — so turning a docx into AsciiDoc is two lines.
+`Doc.open` also reads `.adoc` (the native document), and `save("report.adoc")` writes one — so turning a docx into AsciiDoc is two lines. A `.adoc` or `.md` file that was opened and saved to a file of the same kind keeps the lines that were not changed: a save with no edit writes the same bytes, and changing one paragraph or one table cell changes only its own lines, so the change shows as a small diff in git. The same holds for a `.sheet.adoc` that `Book.open` read: a changed cell changes only its own row.
 
 A Markdown file is a document too: `Doc.open("report.md")` reads it (GitHub's Markdown: headings, lists, task items, tables, code, quotes, rules, links, pictures, footnotes) and `save("report.md")` writes Markdown. An AI's Markdown report becomes a Word document or a PDF in two lines:
 

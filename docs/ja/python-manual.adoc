@@ -221,6 +221,8 @@ officework に無い名前はここにもありません。その行で、いつ
 
 変更履歴のある docx は、読めて、保存もできます。読む本文(`paragraph.text`、`doc.text`)は、変更をすべて承諾した状態です。挿入された字は入り、削除された字は入りません。`save` は変更を、書いた人と日時もそのままで書き戻します。承諾と拒否は `doc.accept_all_changes()` と `doc.reject_all_changes()`、1つずつなら `doc.changes` の要素の `accept()` と `reject()` です。変更の一覧は `doc.changes` で、各要素は `kind`・`author`・`date`・`text` を持ちます。変更履歴を取り除く前の本文は `doc.original_text` です。表・行・セル・節の書式の変更のように、拒否できない変更は `doc.changes` に残ります。
 
+`.adoc` と `.md` を開いて同じ種類のファイルに保存すると、変えなかった行は元のまま書きます。直さずに保存すると 1 バイトも変わらず、段落や表のセルを 1 つ直すと、その行だけが変わります。git の差分が小さく済みます。`Book.open` で読んだ `.sheet.adoc` も同じで、直したセルの行だけが変わります。
+
 Markdown も文書です。`Doc.open("報告.md")` で読み(GitHub の書き方。見出し、箇条書き、チェックの付いた項目、表、コード、引用、区切りの線、リンク、画像、脚注)、`save("報告.md")` で Markdown を書きます。AI が書いた Markdown の報告書は、2 行で Word の文書や PDF になります。
 
 [source,python]
