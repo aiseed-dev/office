@@ -95,6 +95,7 @@ def main():
             and not btn.startswith("(")
             and not btn.startswith("ファイル")
             and not btn.startswith("右パネル")
+            and "右クリック" not in btn  # a shortcut menu, not a ribbon path
         )
         if check:
             tab, *later = [x.strip() for x in btn.split(">")]

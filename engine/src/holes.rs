@@ -62,6 +62,7 @@ pub const WATCHED: &[(&str, Watch)] = &[
     ("hidden", Watch::Look),
     ("phonetic_seg", Watch::Skip("how the <rPh> readings of a cell split its characters, kept only to write an xlsx back the same way; a .sheet.adoc does not hold readings by part")),
     ("phonetic_show", Watch::Skip("cells whose xlsx c@ph asks to show the reading above the text; kept only to write an xlsx back the same way")),
+    ("phonetic_look", Watch::Skip("the phonetic settings of a cell (kind of characters, alignment, font), from the phoneticPr of its xlsx string; kept only to write an xlsx back the same way, a .sheet.adoc does not hold readings")),
     ("very_hidden", Watch::Skip("xlsx state=\"veryHidden\" (hidden from the Unhide list). Read from an xlsx and written back to it; a .sheet.adoc keeps only hidden")),
     ("tab_color", Watch::Look),
     ("protected", Watch::Look),

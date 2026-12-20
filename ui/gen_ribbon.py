@@ -792,6 +792,9 @@ EXTRA_CMDS = {
         ("Home", 'clear', "sort-desc", "Sort descending", "sortdesc", "c"),
         ("Home", 'sort-desc', "sort-asc", "Sort ascending", "sortasc", "c"),
         ("Insert", None, "pivot-insert", "Insert Pivot Table", "add-pivot", "c"),
+        # Not in Euro-Office: the table kept in columns (a Parquet file beside the workbook),
+        # added by hand on 2026-12-17 and never written here. It borrows Insert table's icon
+        ("Insert", 'instable', "large-table", "Large table", "instable", "c"),
         ("Insert", 'inssparkline', "co-addcomment", "Comment", "ins-comment", "c"),
         ("Insert", 'instext', "edit-header", "Header & Footer", "editheader", "c"),
         ("Draw", None, "draw-select", "Select", "select-tool", "c"),
