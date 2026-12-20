@@ -3027,7 +3027,15 @@ pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
         // were drawn above its margin
         .map(|(i, off)| off + paper_of(i).top_mm - typeset::BASE_UP_MM + full.header_h.get(i).copied().unwrap_or(0.0))
         .collect();
-    let kubun = |y: f32| -> usize { ues.iter().rposition(|ue| *ue <= y).unwrap_or(0) };
+    // (the tops rise page by page, so the page is found by halving)
+    let ues_rise = ues.windows(2).all(|w| w[0] <= w[1]);
+    let kubun = |y: f32| -> usize {
+        if ues_rise {
+            ues.partition_point(|ue| *ue <= y).saturating_sub(1)
+        } else {
+            ues.iter().rposition(|ue| *ue <= y).unwrap_or(0)
+        }
+    };
     // A rule as the page draws it: `y_of` turns the rule's y into the distance from the top of
     // the paper
     let leaf_rule = |pp: crate::Paper, r: &typeset::Rule, y_of: &dyn Fn(f32) -> f32| Rule {
@@ -3046,8 +3054,13 @@ pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
         },
         ..Default::default()
     };
+    // (a page that is not made has nothing put on it)
+    let wanted = |k: usize| dress.only.as_ref().is_none_or(|o| o.contains(&k));
     for r in &sheet.rules {
         let k = kubun(r.at[1].min(r.at[3])).min(pages.len().saturating_sub(1));
+        if !wanted(k) {
+            continue;
+        }
         let off = offsets.get(k).copied().unwrap_or(0.0);
         let pp = paper_of(k);
         if let Some(p) = pages.get_mut(k) {
@@ -3057,6 +3070,9 @@ pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
     // The rule between two rows of a table that breaks there closes the fragment on the page
     // before as well (`split_edges`). One that already landed on that page is not drawn twice
     for (k, r) in crate::split_edges(sheet, full) {
+        if !wanted(k) {
+            continue;
+        }
         let pp = paper_of(k);
         let Some(p) = pages.get_mut(k) else { continue };
         let here = leaf_rule(pp, &r, &|y| y);
@@ -3108,6 +3124,10 @@ pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
             }
         }
         if head.is_empty() {
+            continue;
+        }
+        // The rest is for the pages the header is repeated on; none of them is made
+        if !on.iter().any(|&k| k != first && wanted(k) && full.header_h.get(k).copied().unwrap_or(0.0) > 0.0) {
             continue;
         }
         let base = head.iter().map(|l| l.y_mm).fold(f32::MAX, f32::min);
@@ -3224,6 +3244,9 @@ pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
     // ずれて出ます
     for (at, color) in &sheet.fills {
         let k = kubun(at[1]).min(pages.len().saturating_sub(1));
+        if !wanted(k) {
+            continue;
+        }
         let off = offsets.get(k).copied().unwrap_or(0.0);
         let pp = paper_of(k);
         // **上の余白へはみ出させません**(2026-09-03)。

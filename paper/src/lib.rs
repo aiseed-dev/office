@@ -1063,7 +1063,7 @@ fn picture_alone(sheet: &Sheet, line: &typeset::Line) -> bool {
 /// largest size, a line with no glyph the size of a line box. An odt line is measured by the
 /// face (see the body)
 fn foot_mm(sheet: &Sheet, line: &typeset::Line) -> f32 {
-    let ji = line.cells.iter().map(|c| c.size_pt).fold(0.0f32, f32::max);
+    let ji = line.cells.max_size_pt();
     let pad_of = |line: &typeset::Line| {
         line.cell
             .and_then(|(t, r, c)| sheet.cell_boxes.iter().find(|b| b.table == t && b.row == r && b.col == c))
@@ -4069,8 +4069,8 @@ pub fn compose_doc(doc: &typeset::Document, theme: Option<&typeset::theme::Theme
         let na = d.font.clone().or_else(|| t.font.clone());
         let moji = typeset::font::for_document(na.as_deref())
             .ok()
-            .and_then(|(f, _)| typeset::font::load(f).ok());
-        typeset::math::kumu_bunsho(&mut d, moji.as_deref());
+            .and_then(|(f, _)| typeset::font::load_arc(f).ok());
+        typeset::math::kumu_bunsho(&mut d, moji.as_ref().map(|a| a.as_slice()));
     }
     // **SVG pictures are drawn as pictures** (the document keeps the SVG)
     svg::rasterize_document(&mut d);

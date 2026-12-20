@@ -248,6 +248,7 @@ impl Writer {
             pic_faces_key: 0,
             pic_fp: Default::default(),
             pic_items: Default::default(),
+            pic_part: Default::default(),
             pic_cache: Default::default(),
             pic_drop: Vec::new(),
             pic_faces: None,

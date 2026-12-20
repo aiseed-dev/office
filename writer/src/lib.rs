@@ -328,6 +328,11 @@ pub struct Writer {
     /// What each picture in `pic_cache` draws, to draw again only the part that changed
     pic_items: std::collections::HashMap<(usize, u32), paper::raster::Items>,
     pic_cache: std::collections::HashMap<(usize, u32), std::sync::Arc<gpui::RenderImage>>,
+    /// A page picture drawn for the rows in view only, after a key that moved most of the page:
+    /// the picture, the fingerprint of the leaf it shows and the rows it was drawn for (mm from
+    /// the top of the page). It is shown until the page is drawn whole a moment after the key;
+    /// `pic_cache` keeps the whole picture it was made from
+    pic_part: std::collections::HashMap<(usize, u32), (std::sync::Arc<gpui::RenderImage>, u64, (f32, f32))>,
     /// Page pictures to give back to the GPU at the next draw
     pub(crate) pic_drop: Vec<std::sync::Arc<gpui::RenderImage>>,
     /// The faces of the last layout, made ready to draw its pages

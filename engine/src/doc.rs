@@ -4218,13 +4218,74 @@ impl Document {
     }
 
     pub fn set_body_text(&mut self, text: &str) {
-        let old = self.body_text();
-        if old == text {
-            return;
-        }
-        // The change is one replacement: the common head and tail are left out
-        let (a, b, n) = crate::bookmark::diff_range(&old, text);
+        // The change is one replacement: the common head and tail are left out. The old text is
+        // not built (a key in a long document would copy all of it): the pieces of the
+        // paragraphs are compared with `text` where they stand
+        let Some((a, b, n)) = self.body_diff(text) else { return };
         self.splice_text(a, b, &text[a..a + n]);
+    }
+
+    /// What differs between [`body_text`](Self::body_text) and `text`, as
+    /// `crate::bookmark::diff_range(&self.body_text(), text)` says it, without building the
+    /// body text; `None` when they are the same
+    fn body_diff(&self, text: &str) -> Option<(usize, usize, usize)> {
+        // The pieces of the body text, in order: the runs, and a line feed between paragraphs
+        let pieces = || {
+            self.paragraphs()
+                .enumerate()
+                .flat_map(|(i, p)| (i > 0).then_some("\n").into_iter().chain(p.runs.iter().map(|r| r.text.as_str())))
+        };
+        let new = text.as_bytes();
+        let old_len: usize = pieces().map(str::len).sum();
+        let mut pre = 0usize;
+        for piece in pieces() {
+            let rest = &new[pre..];
+            let piece = piece.as_bytes();
+            if rest.starts_with(piece) {
+                pre += piece.len();
+            } else {
+                pre += piece.iter().zip(rest).take_while(|(a, b)| a == b).count();
+                break;
+            }
+        }
+        if pre == old_len && pre == new.len() {
+            return None;
+        }
+        // Both texts are valid UTF-8 and share the bytes before `pre`, so `pre` is a boundary
+        // in both or in neither
+        while pre > 0 && !text.is_char_boundary(pre) {
+            pre -= 1;
+        }
+        let max_suf = (old_len - pre).min(new.len() - pre);
+        let mut suf = 0usize;
+        // The same pieces from the end
+        let first = self.blocks.iter().position(|b| matches!(b, Block::Para(_)));
+        let pieces_back = self.blocks.iter().enumerate().rev().filter_map(|(bi, b)| match b {
+            Block::Para(p) => Some((bi, p)),
+            Block::Table(_) => None,
+        });
+        let pieces_back = pieces_back.flat_map(|(bi, p)| {
+            p.runs.iter().rev().map(|r| r.text.as_str()).chain((Some(bi) != first).then_some("\n"))
+        });
+        for piece in pieces_back {
+            let piece = piece.as_bytes();
+            let room = max_suf - suf;
+            if room == 0 {
+                break;
+            }
+            let tail = &new[..new.len() - suf];
+            if piece.len() <= room && tail.ends_with(piece) {
+                suf += piece.len();
+            } else {
+                let n = piece.iter().rev().zip(tail.iter().rev()).take_while(|(a, b)| a == b).count();
+                suf += n.min(room);
+                break;
+            }
+        }
+        while suf > 0 && !text.is_char_boundary(new.len() - suf) {
+            suf -= 1;
+        }
+        Some((pre, old_len - suf, new.len() - suf - pre))
     }
 
     /// 本文の `start..end`(バイト。段落は \n で繋いだ物差し)を `insert` で
@@ -4235,6 +4296,10 @@ impl Document {
         let mut at = 0usize;
         for (bi, b) in self.blocks.iter().enumerate() {
             if let Block::Para(p) = b {
+                // The paragraphs that start after the end of the replacement are not looked at
+                if at > end && !paras.is_empty() {
+                    break;
+                }
                 let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
                 paras.push((bi, at, len));
                 at += len + 1;
@@ -5263,24 +5328,40 @@ pub struct Cell {
 /// that copying a whole [`Sheet`] (the screen keeps one beside the one it stacks into pages)
 /// does not copy every character of a long document
 #[derive(Debug, Clone, Default)]
-pub struct Cells(std::sync::Arc<Vec<Cell>>);
+pub struct Cells(std::sync::Arc<CellsInner>);
+
+/// The characters and what is worked out from them once for all the layouts that share them
+#[derive(Debug, Default)]
+struct CellsInner {
+    v: Vec<Cell>,
+    /// The largest size of the characters (`f32` bits), or `u32::MAX` when not worked out
+    max_size: std::sync::atomic::AtomicU32,
+}
+
+impl Clone for CellsInner {
+    fn clone(&self) -> CellsInner {
+        CellsInner { v: self.v.clone(), max_size: std::sync::atomic::AtomicU32::new(u32::MAX) }
+    }
+}
 
 impl std::ops::Deref for Cells {
     type Target = Vec<Cell>;
     fn deref(&self) -> &Vec<Cell> {
-        &self.0
+        &self.0.v
     }
 }
 
 impl std::ops::DerefMut for Cells {
     fn deref_mut(&mut self) -> &mut Vec<Cell> {
-        std::sync::Arc::make_mut(&mut self.0)
+        let inner = std::sync::Arc::make_mut(&mut self.0);
+        *inner.max_size.get_mut() = u32::MAX;
+        &mut inner.v
     }
 }
 
 impl From<Vec<Cell>> for Cells {
     fn from(v: Vec<Cell>) -> Cells {
-        Cells(std::sync::Arc::new(v))
+        Cells(std::sync::Arc::new(CellsInner { v, max_size: std::sync::atomic::AtomicU32::new(u32::MAX) }))
     }
 }
 
@@ -5294,7 +5375,7 @@ impl<'a> IntoIterator for &'a Cells {
     type Item = &'a Cell;
     type IntoIter = std::slice::Iter<'a, Cell>;
     fn into_iter(self) -> Self::IntoIter {
-        self.0.iter()
+        self.0.v.iter()
     }
 }
 
@@ -5302,7 +5383,9 @@ impl<'a> IntoIterator for &'a mut Cells {
     type Item = &'a mut Cell;
     type IntoIter = std::slice::IterMut<'a, Cell>;
     fn into_iter(self) -> Self::IntoIter {
-        std::sync::Arc::make_mut(&mut self.0).iter_mut()
+        let inner = std::sync::Arc::make_mut(&mut self.0);
+        *inner.max_size.get_mut() = u32::MAX;
+        inner.v.iter_mut()
     }
 }
 
@@ -5317,7 +5400,20 @@ impl IntoIterator for Cells {
 impl Cells {
     /// The characters as a plain vector (copied only when they are shared)
     pub fn into_vec(self) -> Vec<Cell> {
-        std::sync::Arc::try_unwrap(self.0).unwrap_or_else(|a| (*a).clone())
+        std::sync::Arc::try_unwrap(self.0).unwrap_or_else(|a| (*a).clone()).v
+    }
+
+    /// The largest `size_pt` of the characters (0 for none). Worked out once and kept with the
+    /// characters, which a long document's pagination asks of every line
+    pub fn max_size_pt(&self) -> f32 {
+        use std::sync::atomic::Ordering::Relaxed;
+        let bits = self.0.max_size.load(Relaxed);
+        if bits != u32::MAX {
+            return f32::from_bits(bits);
+        }
+        let m = self.0.v.iter().map(|c| c.size_pt).fold(0.0f32, f32::max);
+        self.0.max_size.store(m.to_bits(), Relaxed);
+        m
     }
 }
 
@@ -5691,4 +5787,104 @@ pub const OLD_STYLE_NAMES: &[(&str, &str)] = &[
 /// one, any other name is returned as it is.
 pub fn canonical_style_name(name: &str) -> &str {
     OLD_STYLE_NAMES.iter().find(|(old, _)| *old == name).map_or(name, |(_, new)| new)
+}
+
+#[cfg(test)]
+mod key_cost_tests {
+    use super::*;
+
+    fn para(runs: &[&str]) -> Block {
+        Block::Para(Paragraph {
+            runs: runs
+                .iter()
+                .map(|t| Run { text: t.to_string(), size_pt: None, font: None, fmt: CharFormat::default() })
+                .collect(),
+            ..Default::default()
+        })
+    }
+
+    /// The difference found without building the body text is the one found with it
+    #[test]
+    fn body_diff_is_what_diff_range_says_of_the_body_text() {
+        let mut d = Document::default();
+        d.blocks = vec![
+            para(&["abc", "def"]),
+            para(&[]),
+            para(&["日本語の", "文章です"]),
+            Block::Table(Table::default()),
+            para(&["あいう"]),
+            para(&["end"]),
+        ];
+        let old = d.body_text();
+        let mut texts = vec![
+            old.clone(),
+            String::new(),
+            "x".to_string(),
+            old.replacen("def", "dXef", 1),
+            old.replacen("日本語", "日本", 1),
+            old.replacen("あいう", "あいえう", 1),
+            old.replacen('\n', "", 1),
+            old.replacen('\n', "\n\n", 1),
+            format!("{old}z"),
+            format!("z{old}"),
+            old.replace("end", "en"),
+            old.replace("あ", "ぃ"),
+        ];
+        // One character changed at every place, and one taken out
+        let chars: Vec<(usize, char)> = old.char_indices().collect();
+        for &(i, c) in &chars {
+            let mut t = old.clone();
+            t.replace_range(i..i + c.len_utf8(), "語");
+            texts.push(t);
+            let mut t = old.clone();
+            t.replace_range(i..i + c.len_utf8(), "");
+            texts.push(t);
+            let mut t = old.clone();
+            t.insert(i, 'é');
+            texts.push(t);
+        }
+        for t in &texts {
+            let want = if *t == old { None } else { Some(crate::bookmark::diff_range(&old, t)) };
+            assert_eq!(d.body_diff(t), want, "old {old:?} new {t:?}");
+        }
+        // A document with no paragraph says the same as the empty text
+        let mut e = Document::default();
+        e.blocks = vec![Block::Table(Table::default())];
+        assert_eq!(e.body_diff(""), None);
+        assert_eq!(e.body_diff("ab"), Some(crate::bookmark::diff_range("", "ab")));
+    }
+
+    /// Typing through `set_body_text` still gives the document the text
+    #[test]
+    fn set_body_text_gives_the_document_the_text() {
+        let mut d = Document::default();
+        d.blocks = vec![para(&["abc", "def"]), Block::Table(Table::default()), para(&["日本語"])];
+        for t in ["abXcdef\n日本語", "abcdef\n日本", "abcdef\n日本語\nnew", "abcdef", "", "q\nw\ne"] {
+            d.set_body_text(t);
+            assert_eq!(d.body_text(), t);
+        }
+    }
+
+    /// The largest size kept with the characters follows the characters
+    #[test]
+    fn the_largest_size_of_a_line_follows_its_cells() {
+        let cell = |pt: f32| Cell {
+            ch: 'a', x_mm: 0.0, w_mm: 1.0, size_pt: pt, off: 0, fmt: CharFormat::default(), font: None, kern_mm: 0.0,
+        };
+        let mut cells: Cells = vec![cell(10.0), cell(14.0)].into();
+        assert_eq!(cells.max_size_pt(), 14.0);
+        // A copy shares the characters and the answer; a change in one is not seen in the other
+        let mut copy = cells.clone();
+        assert_eq!(copy.max_size_pt(), 14.0);
+        copy[1].size_pt = 9.0;
+        assert_eq!(copy.max_size_pt(), 10.0);
+        assert_eq!(cells.max_size_pt(), 14.0);
+        cells.push(cell(20.0));
+        assert_eq!(cells.max_size_pt(), 20.0);
+        for c in &mut cells {
+            c.size_pt = 7.0;
+        }
+        assert_eq!(cells.max_size_pt(), 7.0);
+        assert_eq!(Cells::default().max_size_pt(), 0.0);
+    }
 }

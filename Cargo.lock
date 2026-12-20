@@ -11438,6 +11438,7 @@ dependencies = [
  "paper",
  "pivot",
  "pyrun",
+ "rayon",
  "rfd",
  "rustls",
  "sheet",

@@ -23,6 +23,7 @@ const SEL_DROP_PIC: f32 = -0.10;
 
 impl Render for Writer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut lap = paper::timing::Lap::new("render");
         // The web pictures of a document just opened are fetched in the background
         self.web_start(cx);
         // Only one drop-down stays open: the one opened last wins
@@ -59,6 +60,13 @@ impl Render for Writer {
         }
         // 画面の倍率(紙のミリは変えず、画素への写像だけ変える)
         let pxmm = PX_PER_MM * self.zoom;
+        // What is put on the paper below is made for the lines and cells in this stretch of the
+        // scroll (mm): the window and a screen either side. The rest of a long document is out of
+        // sight, and making it for every frame made a key as long as the document
+        let (win_from, win_to) = {
+            let view_mm = self.view_h_px / pxmm;
+            (self.scroll_mm - view_mm, self.scroll_mm + 2.0 * view_mm)
+        };
         // A part with a ribbon stands in its control's room (the ribbon's width follows it)
         let part_ribbon = part && self.part_ribbon();
         let (_, _, rw, rh) = self.root_box.get();
@@ -616,9 +624,12 @@ impl Render for Writer {
         // **The page pictures** (docs/design/display-as-picture.ja.adoc). A docx is shown
         // as the pages the PDF prints; what the page draws itself is skipped
         // below, and the editing marks are drawn over the pictures.
+        lap.mark("before pictures");
         let pics = self.pictures_ready(pxmm, mi_ue, mi_sita);
+        lap.mark("pictures_ready");
         if pics {
             paper = self.put_page_pictures(paper, pxmm, window.scale_factor(), mi_ue, mi_sita);
+            lap.mark("put_page_pictures");
             // The pages out of the window that were left as they were are drawn in a frame of
             // their own
             if std::mem::take(&mut self.pic_stale) {
@@ -913,7 +924,13 @@ impl Render for Writer {
         // lies along it
         if self.show_table_lines && !self.page.vertical {
             let near = |a: f32, b: f32| (a - b).abs() < 0.6;
-            let rules = &self.page.rules;
+            // Only the rules near the cells that are looked at can lie along their edges
+            let rules: Vec<&typeset::Rule> = self
+                .page
+                .rules
+                .iter()
+                .filter(|r| r.at[1].max(r.at[3]) >= win_from - 1.0 && r.at[1].min(r.at[3]) <= win_to + 1.0)
+                .collect();
             let h_rule = |y: f32, xm: f32| rules.iter().any(|r| near(r.at[1], y) && near(r.at[3], y) && r.at[0].min(r.at[2]) - 0.6 <= xm && xm <= r.at[0].max(r.at[2]) + 0.6);
             let v_rule = |x: f32, ym: f32| rules.iter().any(|r| near(r.at[0], x) && near(r.at[2], x) && r.at[1].min(r.at[3]) - 0.6 <= ym && ym <= r.at[1].max(r.at[3]) + 0.6);
             // Euro-Office's dots: 2 px on, 2 px off, in a grey-blue. Each dot is a small box, so a
@@ -921,6 +938,9 @@ impl Render for Writer {
             let ink = gpui::Rgba { r: 0.541, g: 0.635, b: 0.749, a: 1.0 };
             let mut dots = 0usize;
                 'cells: for b in &self.page.cell_boxes {
+                if b.top_mm + b.h_mm < win_from || b.top_mm > win_to {
+                    continue;
+                }
                 let lm = self.left_at(b.top_mm);
                 let (x0, y0, x1, y1) = (b.x_mm, b.top_mm, b.x_mm + b.w_mm, b.top_mm + b.h_mm);
                 let (xm, ym) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
@@ -967,6 +987,10 @@ impl Render for Writer {
             }
         }
         for (li, line) in self.page.lines.iter().enumerate() {
+            // (a line out of the window is not looked at, not even for its characters)
+            if !self.page.vertical && (line.y_mm < win_from || line.y_mm > win_to) {
+                continue;
+            }
             if line.cells.is_empty() {
                 continue;
             }
@@ -1638,7 +1662,7 @@ impl Render for Writer {
             .on_any_mouse_down(cx.listener(|this: &mut Writer, _, _, cx| this.popups_press_outside(cx)))
             ;
         let root = Writer::key_handlers(root, cx);
-        root
+        let out = root
             // (the key handlers are added by `Writer::key_handlers`)
             .children((!part || part_ribbon).then_some(bar))
             // **ファイルのタブはリボンのすぐ下**(Zed と同じ位置)
@@ -1857,7 +1881,9 @@ impl Render for Writer {
                     root_box.set((f32::from(b.origin.x), f32::from(b.origin.y), f32::from(b.size.width), f32::from(b.size.height)));
                 }, |_, _: (), _, _| {}).absolute().size_full()
             })
-            .children(if part { Vec::new() } else { ui::resize_edges(window) })
+            .children(if part { Vec::new() } else { ui::resize_edges(window) });
+        lap.mark("elements");
+        out
     }
 }
 

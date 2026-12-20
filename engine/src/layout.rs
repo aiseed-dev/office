@@ -2181,18 +2181,29 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
         if let Some(mr) = mm.as_deref_mut() {
             if open.as_ref().map(|o| o.bi) != Some(bi) {
                 close_open!(mr);
-                let env = crate::layout_memo::Env {
-                    carry: carry_now!(),
-                    lines_empty: sheet.lines.is_empty(),
-                    brk_rel: sheet.breaks.last().map(|b| y - b),
-                    body_rel: sheet.lines.iter().rev().find(|l| l.from_body).map(|l| y - l.y_mm),
-                };
+                let (lines_empty, brk_rel) = (sheet.lines.is_empty(), sheet.breaks.last().map(|b| y - b));
+                let body_rel = sheet.lines.iter().rev().find(|l| l.from_body).map(|l| y - l.y_mm);
                 let trivial = trivial_now!();
                 let rec = mr
                     .reuse
                     .filter(|_| trivial)
                     .and_then(|r| r.old_index(bi).and_then(|o| r.memo.recs.get(o).cloned().flatten()));
-                if let Some(rec) = rec.filter(|rec| rec.env.same(&env)) {
+                // The numbers carried in are compared where they stand: a block that is put in
+                // again does not need a copy of them
+                let same = |c: &crate::layout_memo::Carry| {
+                    c.counters == counters
+                        && c.outline_counts == outline_counts
+                        && c.last_list_id == last_list_id
+                        && c.parked == parked
+                        && c.list_interrupted == list_interrupted
+                        && c.list_counts == list_counts
+                        && c.kinds == kinds
+                        && c.table_no == table_no
+                        && c.note_no == note_no
+                        && c.first_para_of_doc == first_para_of_doc
+                        && c.zen_ato == zen_ato
+                };
+                if let Some(rec) = rec.filter(|rec| same(&rec.env.carry) && rec.env.rest_same(lines_empty, brk_rel, body_rel)) {
                     rec.delta.apply(&mut sheet, y - rec.y_before, para_byte0 as isize - rec.byte_before as isize);
                     let c = &rec.after;
                     counters = c.counters.clone();
@@ -2213,6 +2224,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                     skip_bi = Some(bi);
                     continue;
                 }
+                let env = crate::layout_memo::Env { carry: carry_now!(), lines_empty, brk_rel, body_rel };
                 open = Some(Open { bi, env, trivial, marks: crate::layout_memo::Marks::of(&sheet), y, byte: para_byte0 });
             }
         }
@@ -4205,6 +4217,22 @@ pub fn vertical_form(c: char) -> char {
     }
 }
 
+/// The last page whose start is at or above `y`, 0 when there is none. `rising` says the
+/// starts rise page by page, which lets the page be found by halving
+fn page_index(starts: &[f32], rising: bool, y: f32) -> usize {
+    if rising {
+        starts.partition_point(|s| y >= *s - 0.01).saturating_sub(1)
+    } else {
+        let mut k = 0usize;
+        for (i, s) in starts.iter().enumerate() {
+            if y >= *s - 0.01 {
+                k = i;
+            }
+        }
+        k
+    }
+}
+
 /// 複数ページ(見開き)。巻物のページを横 n 枚ずつ並べる(画面だけの
 /// 見え方 — 紙は1ページずつのまま)。offsets は paginate が出したページの
 /// 頭(巻物の y)。gap はページの間の空き mm。
@@ -4245,13 +4273,11 @@ pub fn fold_print(
     if offsets.len() <= 1 {
         return tops;
     }
+    // The last page whose start is at or above `y`. The starts rise page by page, so the page is
+    // found by halving; a list that does not rise is searched from its start
+    let rising = starts.windows(2).all(|w| w[0] <= w[1]);
     let page_of = |y: f32| -> (usize, f32) {
-        let mut k = 0usize;
-        for (i, s) in starts.iter().enumerate() {
-            if y >= *s - 0.01 {
-                k = i;
-            }
-        }
+        let k = page_index(starts, rising, y);
         (k, y - offsets[k])
     };
     // 巻物の y → 折った後の y。中身は自分の頁の中の位置を保つ
@@ -5956,5 +5982,29 @@ mod odf_picture_line_tests {
         let got = odf_picture_line_mm(85.04 * pt, natural * 1.5, 1.5);
         assert!((got - 91.94 * pt).abs() < 0.02, "{got}");
         assert_eq!(odf_picture_line_mm(10.0, 5.0, 1.0), 10.0);
+    }
+}
+
+#[cfg(test)]
+mod page_index_tests {
+    use super::page_index;
+
+    /// The page found by halving is the page a search from the start finds
+    #[test]
+    fn halving_finds_the_same_page_as_a_search_from_the_start() {
+        let starts = [f32::NEG_INFINITY, 10.0, 10.0, 25.5, 40.0, 40.005, 90.0];
+        let mut y = -5.0f32;
+        while y < 120.0 {
+            assert_eq!(page_index(&starts, true, y), page_index(&starts, false, y), "y = {y}");
+            y += 0.37;
+        }
+        // The edges: just under a start (within the 0.01 the pages are given) and just over
+        for s in &starts[1..] {
+            for d in [-0.011f32, -0.009, 0.0, 0.009, 0.011] {
+                assert_eq!(page_index(&starts, true, s + d), page_index(&starts, false, s + d));
+            }
+        }
+        assert_eq!(page_index(&[], true, 3.0), 0);
+        assert_eq!(page_index(&[f32::NEG_INFINITY], true, 3.0), 0);
     }
 }

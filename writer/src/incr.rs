@@ -74,6 +74,32 @@ pub(crate) fn bare(d: &mut Document) -> Document {
 /// a paste of a few paragraphs). More goes to the full layout
 const MAX_CHANGED: usize = 48;
 
+/// How many blocks `old` and `new` have in common at their heads and at their tails (the tail
+/// does not reach into the head). The comparison reads every block, which makes a key as long as
+/// the document, so a long document is compared on several threads
+fn same_ends(old: &[Block], new: &[Block]) -> (usize, usize) {
+    use rayon::prelude::*;
+    let common = old.len().min(new.len());
+    if common < 256 {
+        let mut h = 0;
+        while h < common && old[h] == new[h] {
+            h += 1;
+        }
+        let mut t = 0;
+        while t < common - h && old[old.len() - 1 - t] == new[new.len() - 1 - t] {
+            t += 1;
+        }
+        return (h, t);
+    }
+    let head = (0..common).into_par_iter().find_first(|&k| old[k] != new[k]).unwrap_or(common);
+    let room = common - head;
+    let tail = (0..room)
+        .into_par_iter()
+        .find_first(|&k| old[old.len() - 1 - k] != new[new.len() - 1 - k])
+        .unwrap_or(room);
+    (head, tail)
+}
+
 impl Writer {
     pub(crate) fn lay_key(&self) -> LayKey {
         LayKey {
@@ -119,15 +145,7 @@ impl Writer {
         lap.mark("settings");
         // The blocks that differ
         let (old, new) = (&cache.src, &self.doc.blocks);
-        let common = old.len().min(new.len());
-        let mut head = 0;
-        while head < common && old[head] == new[head] {
-            head += 1;
-        }
-        let mut tail = 0;
-        while tail < common - head && old[old.len() - 1 - tail] == new[new.len() - 1 - tail] {
-            tail += 1;
-        }
+        let (head, tail) = same_ends(old, new);
         lap.mark("diff blocks");
         let (old_to, new_to) = (old.len() - tail, new.len() - tail);
         if new_to - head > MAX_CHANGED || old_to - head > MAX_CHANGED {
@@ -192,5 +210,65 @@ impl Writer {
             reuse_new_tail,
             reuse_old_tail,
         })
+    }
+}
+
+#[cfg(test)]
+mod same_ends_tests {
+    use super::*;
+
+    fn blocks(texts: &[&str]) -> Vec<Block> {
+        texts
+            .iter()
+            .map(|t| {
+                Block::Para(typeset::Paragraph {
+                    runs: vec![typeset::Run { text: t.to_string(), size_pt: None, font: None, fmt: Default::default() }],
+                    ..Default::default()
+                })
+            })
+            .collect()
+    }
+
+    /// What the plain comparison from both ends says
+    fn plain(old: &[Block], new: &[Block]) -> (usize, usize) {
+        let common = old.len().min(new.len());
+        let mut h = 0;
+        while h < common && old[h] == new[h] {
+            h += 1;
+        }
+        let mut t = 0;
+        while t < common - h && old[old.len() - 1 - t] == new[new.len() - 1 - t] {
+            t += 1;
+        }
+        (h, t)
+    }
+
+    #[test]
+    fn the_ends_found_on_several_threads_are_the_ends_found_one_by_one() {
+        let texts: Vec<String> = (0..1000).map(|i| format!("paragraph {i}")).collect();
+        let base: Vec<&str> = texts.iter().map(|s| s.as_str()).collect();
+        let old = blocks(&base);
+        // A change at each place, a block added or taken out, several changes, and no change
+        for at in [0usize, 1, 2, 255, 256, 499, 500, 998, 999] {
+            let mut t = base.clone();
+            t[at] = "changed";
+            assert_eq!(same_ends(&old, &blocks(&t)), plain(&old, &blocks(&t)), "changed {at}");
+            let mut t = base.clone();
+            t.insert(at, "added");
+            assert_eq!(same_ends(&old, &blocks(&t)), plain(&old, &blocks(&t)), "added {at}");
+            let mut t = base.clone();
+            t.remove(at);
+            assert_eq!(same_ends(&old, &blocks(&t)), plain(&old, &blocks(&t)), "removed {at}");
+        }
+        let mut t = base.clone();
+        t[10] = "a";
+        t[700] = "b";
+        assert_eq!(same_ends(&old, &blocks(&t)), plain(&old, &blocks(&t)));
+        assert_eq!(same_ends(&old, &blocks(&base)), (1000, 0));
+        assert_eq!(same_ends(&old, &[]), (0, 0));
+        // Blocks that all look alike
+        let same = blocks(&vec!["x"; 600]);
+        let more = blocks(&vec!["x"; 601]);
+        assert_eq!(same_ends(&same, &more), plain(&same, &more));
     }
 }

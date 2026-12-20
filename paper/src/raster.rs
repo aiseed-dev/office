@@ -230,7 +230,23 @@ fn rule_box(r: &crate::pdfw::Rule, h_mm: f32) -> [f32; 4] {
 /// again, and everything that touches it is drawn as in a whole page, so the pixels are the
 /// ones a whole drawing gives. `None` when the pages cannot be compared or the part that
 /// changed is most of the page: the page is drawn whole then
-pub fn egaku_again(old: &Items, prev: &[u8], leaf: &Leaf, w_mm: f32, h_mm: f32, bai: f32, faces: &Faces) -> Option<(Vec<u8>, Items)> {
+///
+/// With `rows` (the stretch of the page that is looked at, in mm from its top), the part to
+/// draw is cut to those rows: a key that shifts all the lines below it draws only what is in
+/// the window and leaves the rest for later. The last answer says whether the picture is
+/// complete; when it is not, the rows outside `rows` are as `prev` has them and the items are
+/// not those of the picture, so the caller draws the page again from `prev` and `old`
+#[allow(clippy::too_many_arguments)]
+pub fn egaku_again(
+    old: &Items,
+    prev: &[u8],
+    leaf: &Leaf,
+    w_mm: f32,
+    h_mm: f32,
+    bai: f32,
+    faces: &Faces,
+    rows: Option<(f32, f32)>,
+) -> Option<(Vec<u8>, Items, bool)> {
     let new = items_of(leaf, w_mm, h_mm, bai)?;
     if old.w_mm != new.w_mm || old.h_mm != new.h_mm || old.bai != new.bai || old.over_text != new.over_text || old.bg != new.bg {
         return None;
@@ -273,13 +289,28 @@ pub fn egaku_again(old: &Items, prev: &[u8], leaf: &Leaf, w_mm: f32, h_mm: f32, 
             (None, None) => break,
         }
     }
-    let Some(b) = b else { return Some((prev.to_vec(), new)) };
+    let Some(b) = b else { return Some((prev.to_vec(), new, true)) };
     let px = |v: f32| v as f64 * bai as f64;
     let x0 = (px(b[0]).floor() - 2.0).max(0.0);
-    let y0 = (px(b[1]).floor() - 2.0).max(0.0);
+    let mut y0 = (px(b[1]).floor() - 2.0).max(0.0);
     let x1 = (px(b[2]).ceil() + 2.0).min(w as f64);
-    let y1 = (px(b[3]).ceil() + 2.0).min(h as f64);
-    if x1 <= x0 || y1 <= y0 || (x1 - x0) * (y1 - y0) > 0.9 * (w * h) as f64 {
+    let mut y1 = (px(b[3]).ceil() + 2.0).min(h as f64);
+    if x1 <= x0 || y1 <= y0 {
+        return None;
+    }
+    let mut complete = true;
+    if let Some((top, bottom)) = rows {
+        let (r0, r1) = ((px(top).floor() - 2.0).max(0.0), (px(bottom).ceil() + 2.0).min(h as f64));
+        if r0 > y0 || r1 < y1 {
+            complete = false;
+            (y0, y1) = (y0.max(r0), y1.min(r1));
+            // Nothing of what changed is in the rows
+            if y1 <= y0 {
+                return Some((prev.to_vec(), new, false));
+            }
+        }
+    }
+    if (x1 - x0) * (y1 - y0) > 0.9 * (w * h) as f64 {
         return None;
     }
     let region = [x0, y0, x1, y1];
@@ -298,7 +329,7 @@ pub fn egaku_again(old: &Items, prev: &[u8], leaf: &Leaf, w_mm: f32, h_mm: f32, 
             *d = [s[2], s[1], s[0], s[3]];
         }
     }
-    Some((out, new))
+    Some((out, new, complete))
 }
 
 thread_local! {
@@ -1138,13 +1169,65 @@ mod tests {
             p.swap(0, 2);
         }
         let was = items_of(&a, 210.0, 297.0, bai).expect("items");
-        let (again, _) = egaku_again(&was, &bgra, &b, 210.0, 297.0, bai, &faces).expect("drawn again");
+        let (again, _, complete) = egaku_again(&was, &bgra, &b, 210.0, 297.0, bai, &faces, None).expect("drawn again");
+        assert!(complete);
         let mut whole = egaku_faces(&b, 210.0, 297.0, bai, &faces).rgba;
         for p in whole.as_chunks_mut::<4>().0 {
             p.swap(0, 2);
         }
         assert!(again == whole, "the page drawn again differs from the page drawn whole");
         assert!(again != bgra, "nothing changed");
+    }
+
+    /// A line put in above the others moves all of them: drawn again for the rows in view only,
+    /// those rows are the ones a whole drawing gives, the rest of the page is left as it was,
+    /// and drawing the page again from the same picture and items gives the whole page
+    #[test]
+    fn a_page_drawn_again_for_the_rows_in_view_gives_those_rows_of_the_whole_page() {
+        let (fam, _) = typeset::font::for_text(None, "見本ab".chars()).expect("face");
+        let bytes = typeset::font::load_arc(fam).expect("face bytes");
+        let faces = Faces::shared(vec![bytes]);
+        let line = |k: usize, text: &str| crate::pdfw::Piece {
+            x_mm: 20.0, y_mm: 280.0 - 7.0 * k as f32, size_pt: 12.0, w_mm: 100.0, text: text.into(), ..Default::default()
+        };
+        let page = |added: bool| Leaf {
+            bg: Some((1.0, 1.0, 1.0)),
+            pieces: (0..36)
+                .map(|k| match (added, k) {
+                    (true, 3) => line(k, "足した行"),
+                    (true, k) if k > 3 => line(k, &format!("見本の行 {}", k - 1)),
+                    (_, k) => line(k, &format!("見本の行 {k}")),
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let (a, b) = (page(false), page(true));
+        let bai = 2.0;
+        let bgra_of = |l: &Leaf| {
+            let mut v = egaku_faces(l, 210.0, 297.0, bai, &faces).rgba;
+            for p in v.as_chunks_mut::<4>().0 {
+                p.swap(0, 2);
+            }
+            v
+        };
+        let (first, whole) = (bgra_of(&a), bgra_of(&b));
+        let was = items_of(&a, 210.0, 297.0, bai).expect("items");
+        // The rows from 90 mm to 150 mm of the page, from its top
+        let (part, _, complete) = egaku_again(&was, &first, &b, 210.0, 297.0, bai, &faces, Some((90.0, 150.0))).expect("drawn");
+        assert!(!complete, "a page that changed all the way down was said to be complete");
+        let row = |v: &[u8], y: usize| v[y * 420 * 4..(y + 1) * 420 * 4].to_vec();
+        for y in (90.0 * bai) as usize..(150.0 * bai) as usize {
+            assert!(row(&part, y) == row(&whole, y), "row {y} in view differs from the whole page");
+        }
+        for y in (0..(86.0 * bai) as usize).chain((154.0 * bai) as usize..(297.0 * bai) as usize) {
+            assert!(row(&part, y) == row(&first, y), "row {y} out of view was not left as it was");
+        }
+        // The page is then drawn again from the picture it was made on
+        let (full, _, complete) = egaku_again(&was, &first, &b, 210.0, 297.0, bai, &faces, None).expect("drawn");
+        assert!(complete && full == whole, "the page drawn again after the rows in view is not the whole page");
+        // When everything that changed is in view, the picture is complete
+        let (all, _, complete) = egaku_again(&was, &first, &b, 210.0, 297.0, bai, &faces, Some((0.0, 297.0))).expect("drawn");
+        assert!(complete && all == whole);
     }
 
     /// **読めない絵は落とすが、他の物は描く。** 1枚のせいで紙面ごと消えない

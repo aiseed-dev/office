@@ -175,7 +175,10 @@ impl Writer {
             Target::Cell { table, row, col } => Some((table, row, col)),
         };
         let mut hit: Option<(f32, f32, f32)> = None;
-        for (li, line) in self.page.lines.iter().enumerate().filter(|(_, l)| match want {
+        // The last line that holds the caret is the one it stands on, so the lines are looked
+        // at from the end and the first one found is taken (the characters of the lines before
+        // it are not touched)
+        for (li, line) in self.page.lines.iter().enumerate().rev().filter(|(_, l)| match want {
             None => l.from_body,
             Some(id) => l.cell == Some(id),
         }) {
@@ -206,6 +209,7 @@ impl Writer {
                 // 2026-09-23)
                 Some((self.left_at(line.y_mm) + x, line.y_mm + line.dip_mm, pt))
             };
+            break;
         }
         hit.unwrap_or((
             self.pg.left_mm,

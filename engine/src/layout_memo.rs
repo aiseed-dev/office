@@ -55,8 +55,9 @@ fn near(a: Option<f32>, b: Option<f32>) -> bool {
 }
 
 impl Env {
-    pub fn same(&self, o: &Env) -> bool {
-        self.carry == o.carry && self.lines_empty == o.lines_empty && near(self.brk_rel, o.brk_rel) && near(self.body_rel, o.body_rel)
+    /// Whether what is not in [`Carry`] is the same
+    pub fn rest_same(&self, lines_empty: bool, brk_rel: Option<f32>, body_rel: Option<f32>) -> bool {
+        self.lines_empty == lines_empty && near(self.brk_rel, brk_rel) && near(self.body_rel, body_rel)
     }
 }
 

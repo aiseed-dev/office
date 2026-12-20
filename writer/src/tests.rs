@@ -8644,8 +8644,7 @@ mod incremental_layout_tests {
         let b = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         let doc0 = typeset::adoc::parse(&long_adoc(20)).expect("parse");
         a.update(cx, |this, _| {
-            this.doc = doc0.clone();
-            this.relayout();
+            this.set_doc(doc0.clone());
             assert!(this.lay_cache.is_some(), "the first layout leaves nothing to build on");
         });
         let body = doc0.body_text();
@@ -8678,12 +8677,16 @@ mod incremental_layout_tests {
             t.replace_range(at..end, put);
             last = t.clone();
             let (got, runs) = a.update(cx, |this, _| {
-                this.doc.set_body_text(&t);
+                this.ed = Editor::new(&t);
                 this.relayout();
                 (shape(this), this.lay_incremental_runs)
             });
+            // The document after the key, laid out in full (nothing to build on)
+            let doc_a = a.read_with(cx, |w, _| w.doc.clone());
             let want = b.update(cx, |this, _| {
-                this.doc = a_doc(&t, &doc0);
+                this.doc = doc_a;
+                this.ed = Editor::new(&t);
+                this.lay_cache = None;
                 this.relayout();
                 shape(this)
             });
@@ -8708,6 +8711,7 @@ mod incremental_layout_tests {
         let doc_now = a.read_with(cx, |w, _| w.doc.clone());
         let want = b.update(cx, |this, _| {
             this.doc = doc_now;
+            this.lay_cache = None;
             this.relayout();
             shape(this)
         });
@@ -8729,8 +8733,7 @@ mod incremental_layout_tests {
         text += "\nТолько здесь кириллица.\n\n";
         let doc0 = typeset::adoc::parse(&text).expect("parse");
         a.update(cx, |this, _| {
-            this.doc = doc0.clone();
-            this.relayout();
+            this.set_doc(doc0.clone());
         });
         let state = |w: &mut Writer| {
             let src = w.page_src.as_ref().expect("page source");
@@ -8739,8 +8742,23 @@ mod incremental_layout_tests {
             let whole = paper::paginate_full(&src.sheet, paper);
             assert_eq!((&pn.pages, &pn.offsets, &pn.starts, &pn.header_h), (&whole.pages, &whole.offsets, &whole.starts, &whole.header_h), "the shared pagination is not the one of the sheet");
             let leaves = paper::page_leaves(src).expect("leaves");
-            let prints: Vec<Option<u64>> = leaves.iter().map(|l| l.fingerprint()).collect();
-            (w.font_name.to_string(), w.page_offsets.clone(), w.page_starts.clone(), w.header_lines.len(), prints)
+            // What each page draws, as numbers: the lines of an incremental layout are put where
+            // the sum of the heights puts them, which can differ from a layout of the whole in
+            // the last bits of a number, so the numbers are compared with a tolerance
+            let mut prints: Vec<(String, [f32; 4])> = Vec::new();
+            for (i, l) in leaves.iter().enumerate() {
+                prints.push((format!("page {i} {} {} {}", l.pieces.len(), l.rules.len(), l.fills.len()), [0.0; 4]));
+                for p in &l.pieces {
+                    prints.push((format!("piece {} {} {} {}", p.text, p.color.clone().unwrap_or_default(), p.bold, p.font), [p.x_mm, p.y_mm, p.size_pt, p.w_mm]));
+                }
+                for r in &l.rules {
+                    prints.push(("rule".into(), [r.x1_mm, r.y1_mm, r.x2_mm, r.y2_mm]));
+                }
+                for f in &l.fills {
+                    prints.push(("fill".into(), [f.x_mm, f.y_mm, f.w_mm, f.h_mm]));
+                }
+            }
+            ((w.font_name.to_string(), w.header_lines.len()), (w.page_offsets.clone(), w.page_starts.clone()), prints)
         };
         let body = doc0.body_text();
         let at = body.find("段落5-2です").expect("paragraph");
@@ -8760,18 +8778,83 @@ mod incremental_layout_tests {
             t.replace_range(at..end, put);
             last = t.clone();
             let got = a.update(cx, |this, _| {
-                this.doc.set_body_text(&t);
+                this.ed = Editor::new(&t);
                 this.relayout();
                 state(this)
             });
+            let doc_a = a.read_with(cx, |w, _| w.doc.clone());
             let want = b.update(cx, |this, _| {
-                this.doc = a_doc(&t, &doc0);
+                this.doc = doc_a;
+                this.ed = Editor::new(&t);
+                this.lay_cache = None;
                 this.relayout();
                 state(this)
             });
-            assert_eq!(got, want, "{name}");
+            assert_eq!(got.0, want.0, "{name}");
+            let near = |x: &[f32], y: &[f32]| x.len() == y.len() && x.iter().zip(y).all(|(p, q)| p == q || (p - q).abs() < 0.001);
+            assert!(near(&got.1 .0, &want.1 .0) && near(&got.1 .1, &want.1 .1), "{name}: the pages start in other places");
+            assert_eq!(got.2.len(), want.2.len(), "{name}: what the pages draw");
+            for (i, (g, w)) in got.2.iter().zip(&want.2).enumerate() {
+                assert!(g.0 == w.0 && near(&g.1, &w.1), "{name}: item {i} of the pages: {g:?} {w:?}");
+            }
         }
         assert!(a.update(cx, |this, _| this.lay_incremental_runs) >= 2, "the keys were not laid out incrementally");
+    }
+
+    /// A key that moves the lines of a page is drawn for the rows in view first; the page drawn
+    /// whole after it is the page a fresh drawing gives, and the rows in view were right
+    #[gpui::test]
+    fn a_page_moved_by_a_key_is_drawn_for_the_rows_in_view_and_then_whole(cx: &mut gpui::TestAppContext) {
+        let a = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        let b = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        let doc0 = typeset::adoc::parse(&long_adoc(6)).expect("parse");
+        let bai = 1.0;
+        let bytes = |p: &std::sync::Arc<gpui::RenderImage>| p.as_bytes(0).expect("bytes").to_vec();
+        // Pages stacked, as a docx is shown
+        for w in [&a, &b] {
+            w.update(cx, |this, _| this.native = false);
+        }
+        a.update(cx, |this, _| {
+            this.set_doc(doc0.clone());
+            // The pages are drawn once, as they are before the key
+            for k in 0..this.page_tops.len().min(8) {
+                this.page_picture(k, bai, false).expect("picture");
+            }
+        });
+        let body = doc0.body_text();
+        let at = body.find("段落1-2です").expect("paragraph") + 9;
+        let mut t = body.clone();
+        t.insert(at, '\n');
+        t.insert_str(at + 1, "足した段落です。");
+        let (rows_pic, row_len, k) = a.update(cx, |this, _| {
+            this.ed = Editor::new(&t);
+            this.relayout();
+            // The page the paragraph is on
+            let y = this.page.lines.iter().find(|l| l.byte0 >= at).map_or(0.0, |l| l.y_mm);
+            let k = (0..this.page_starts.len()).rposition(|k| this.page_starts[k] <= y).unwrap_or(0);
+            let (pic, _, _) = this.page_picture_rows(k, bai, false, Some((100.0, 160.0))).expect("picture");
+            (bytes(&pic), pic.size(0).width.0 as usize * 4, k)
+        });
+        let (stale, whole) = a.update(cx, |this, _| {
+            let stale = this.pic_stale;
+            this.pic_stale = false;
+            let (pic, _, _) = this.page_picture(k, bai, false).expect("picture");
+            (stale, bytes(&pic))
+        });
+        let doc_a = a.read_with(cx, |w, _| w.doc.clone());
+        let want = b.update(cx, |this, _| {
+            this.doc = doc_a;
+            this.ed = Editor::new(&t);
+            this.lay_cache = None;
+            this.relayout();
+            let (pic, _, _) = this.page_picture(k, bai, false).expect("picture");
+            bytes(&pic)
+        });
+        assert!(stale, "the page was not left to be drawn whole");
+        assert!(whole == want, "the page drawn whole after the rows in view is not a fresh drawing");
+        for y in 100..160usize {
+            assert!(rows_pic[y * row_len..(y + 1) * row_len] == want[y * row_len..(y + 1) * row_len], "row {y} in view differs");
+        }
     }
 
     fn a_doc(text: &str, like: &typeset::Document) -> typeset::Document {
