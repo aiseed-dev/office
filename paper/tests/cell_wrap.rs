@@ -103,7 +103,7 @@ fn the_quote_form_row_draws_as_it_is_fitted() {
     let mut sh = Sheet::default();
     sh.set_col_xlsx(0, 5.0, &basis);
     sh.set_col_xlsx(1, 34.0, &basis);
-    let name = "（長い品名の確かめ）防火戸用の両開きの鋼製扉、電気錠と読み取り部とドアクローザーと付属の金物の一式 ディンプルラインDL DL-GDA";
+    let name = "（長い品名の確かめ）防火戸用の両開きの鋼製扉、電気錠と読み取り部とドアクローザーと付属の金物の一式 サンプルラインズAB AB-CDE";
     let fmt = CellFormat { wrap: true, font: Some("Noto Sans CJK JP".into()), size_c: Some(900), ..Default::default() };
     for r in 0..3u32 {
         sh.set(Pos::new(r, 0), Cell { formula: None, value: Value::Text(format!("{}", r + 1)), fmt: fmt.clone() });
