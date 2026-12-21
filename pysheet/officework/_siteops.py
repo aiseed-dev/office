@@ -33,7 +33,8 @@ from . import site as _site
 __all__ = ["Article", "SaveResult", "PublishResult", "Conflict", "SiteError", "new_article",
            "article_path", "list_articles", "save_draft", "resolve_conflicts", "publish",
            "serve_publish", "history", "status", "writer", "set_writer", "setup", "setup_key",
-           "setup_check", "setup_server", "setup_clone", "admin_instructions", "parse_remote"]
+           "setup_check", "setup_server", "setup_clone", "admin_instructions", "parse_remote",
+           "host_fingerprint", "set_article_meta", "preview"]
 
 CONFIG_ENV = "OFFICEWORK_SSH_CONFIG"
 DEFAULT_BRANCH = "main"
@@ -278,13 +279,17 @@ def _origin(folder: str) -> str | None:
     return r.out.strip() if r.ok and r.out.strip() else None
 
 
-def _exclude_output(settings) -> str:
-    return ":(exclude)" + settings.output.strip("/")
+def _exclude_output(settings) -> list:
+    """The pathspecs that are never recorded: the built site, the lock files that an editor
+    leaves while a file is open (`.~lock.<name>#`) and the old versions that the editor keeps
+    (`.jo-history`)."""
+    return [":(exclude)" + settings.output.strip("/"), ":(exclude,glob)**/.~lock.*#",
+            ":(exclude,glob)**/.jo-history/**"]
 
 
 def _changes(folder: str, settings) -> dict:
     """path -> "new" | "modified" | "deleted" for everything not recorded yet."""
-    r = _git(folder, "status", "--porcelain", "-z", "-uall", "--", ".", _exclude_output(settings),
+    r = _git(folder, "status", "--porcelain", "-z", "-uall", "--", ".", *_exclude_output(settings),
              check=False)
     out = {}
     parts = r.out.split("\0")
@@ -492,6 +497,108 @@ def list_articles(folder: str, include_pages: bool = True) -> list:
     return arts + pages
 
 
+_FM_KEYS = {"title": ("title", "タイトル", "題名"), "date": ("date", "日付"),
+            "category": ("category", "categories", "カテゴリー", "カテゴリ", "分類"),
+            "draft": ("draft", "下書き")}
+
+
+def set_article_meta(folder: str, path: str, title: str | None = None, categories=None,
+                     date=None, draft: bool | None = None) -> Article:
+    """Writes the title, categories, date and draft mark of a Markdown article into its front
+    matter. An argument that is None is left as it is. Only the lines of those keys change; the
+    other lines of the file are kept byte for byte, and a file without front matter gets one.
+    `path` is under the site folder (as `Article.path`). Returns the article as listed."""
+    f = _site_folder(folder)
+    rel = path.replace(os.sep, "/")
+    full = os.path.join(f, *rel.split("/"))
+    if not rel.lower().endswith(".md"):
+        raise SiteError("only a Markdown article keeps these in its front matter")
+    if not os.path.isfile(full):
+        raise SiteError(f"no such article: {rel}")
+    with open(full, "rb") as fh:
+        raw = fh.read().decode("utf-8")
+    bom = "\ufeff" if raw.startswith("\ufeff") else ""
+    lines = raw[len(bom):].split("\n")
+    has_fm = lines[0].rstrip() == "---"
+    end = next((i for i in range(1, len(lines)) if lines[i].rstrip() in ("---", "...")), None) if has_fm else None
+    has_fm = has_fm and end is not None
+    cr = "\r" if has_fm and lines[0].endswith("\r") else ""
+    new: dict = {}
+    if title is not None:
+        t = " ".join(str(title).split())
+        if not t:
+            raise SiteError("the title is empty")
+        new["title"] = f"title: {_fm_text(t)}"
+    if date is not None:
+        d = _as_date(date)
+        new["date"] = "date: " + (f"{d:%Y-%m-%d %H:%M}" if (d.hour or d.minute) else f"{d:%Y-%m-%d}")
+    if categories is not None:
+        cats = _categories(categories)
+        new["category"] = ("category: [" + ", ".join(cats) + "]") if cats else ""
+    if draft is not None:
+        new["draft"] = "draft: true" if draft else ""
+    head = lines[1:end] if has_fm else []
+    rest = lines[end + 1:] if has_fm else lines
+    out: list = []
+    done: set = set()
+    skip_items = False
+    for line in head:
+        m = re.match(r"^([^:\s#-][^:]*):", line)
+        if m:
+            skip_items = False
+            name = next((k for k, names in _FM_KEYS.items() if m.group(1).strip().lower() in
+                         [n.lower() for n in names]), None)
+            if name in new:
+                done.add(name)
+                skip_items = True        # a list written as `- item` lines goes with its key
+                if new[name]:
+                    out.append(new[name] + cr)
+                continue
+        elif skip_items and re.match(r"^\s+-\s+", line):
+            continue
+        else:
+            skip_items = False
+        out.append(line)
+    for name in ("title", "date", "category", "draft"):
+        if name in new and name not in done and new[name]:
+            out.append(new[name] + cr)
+    if has_fm or out:
+        body_lines = ["---" + cr, *out, "---" + cr] + ([] if has_fm else [""]) + rest
+    else:
+        body_lines = lines
+    result = bom + "\n".join(body_lines)
+    if result != raw:
+        with open(full, "wb") as fh:
+            fh.write(result.encode("utf-8"))
+    return _read_info(f, rel)
+
+
+def preview(folder: str, path: str | None = None, out: str | None = None) -> dict:
+    """Builds the site into a temporary folder (no network, nothing is published) so that the
+    writer can look at the pages with the design. Returns `out` (the folder, which the caller
+    removes with `shutil.rmtree`), `page` (the built page of `path`, as a file path, or the
+    top page), `draft` (the article is a draft, so the build leaves it out), `built`,
+    `warnings` and `broken_links`."""
+    f = _site_folder(folder)
+    out_dir = out or tempfile.mkdtemp(prefix="ow-preview-")
+    try:
+        rep = _site.build(f, out_dir)
+    except (OSError, ValueError) as e:
+        raise SiteError(str(e))
+    rel = path.replace(os.sep, "/") if path else None
+    page, draft = None, False
+    if rel:
+        draft = rel in rep.skipped_drafts
+        cand = os.path.join(out_dir, *(_site.posixpath.splitext(rel)[0] + ".html").split("/"))
+        if os.path.isfile(cand):
+            page = cand
+    if page is None:
+        top = os.path.join(out_dir, "index.html")
+        page = top if os.path.isfile(top) else (os.path.join(out_dir, *rep.built[0].split("/")) if rep.built else None)
+    return {"out": out_dir, "page": page, "draft": draft, "built": list(rep.built),
+            "warnings": list(rep.warnings), "broken_links": [list(b) for b in rep.broken_links]}
+
+
 def status(folder: str) -> dict:
     """The state of the site folder: the writer, the server, the branch and the changed files."""
     f = _repo_folder(folder)
@@ -634,7 +741,7 @@ def save_draft(folder: str, message: str | None = None, choices: dict | None = N
         if os.path.exists(os.path.join(f, ".git", "MERGE_HEAD")):
             _git(f, "merge", "--abort", check=False)
         env = _commit_env(f)
-        _git(f, "add", "-A", "--", ".", _exclude_output(s))
+        _git(f, "add", "-A", "--", ".", *_exclude_output(s))
         staged = [p for p in _git(f, "diff", "--cached", "--name-only", "-z").out.split("\0") if p]
         if staged:
             _git(f, "commit", "-q", "-m", message or _short(staged, s.language), extra_env=env)
@@ -913,7 +1020,7 @@ def history(folder: str, path: str | None = None, limit: int = 50) -> list:
     if path:
         args += ["--follow", "--", path]
     else:
-        args += ["--", ".", _exclude_output(s)]
+        args += ["--", ".", *_exclude_output(s)]
     out = []
     for chunk in _git(f, *args).out.split("\x1e"):
         if not chunk.strip():
@@ -930,6 +1037,47 @@ def history(folder: str, path: str | None = None, limit: int = 50) -> list:
 # ---------------------------------------------------------------- 6. first setup
 
 
+def _keygen(args: list, passphrase: str | None = None) -> _R:
+    """Runs `ssh-keygen` with `args`. A passphrase is given to it through ssh's askpass
+    mechanism (SSH_ASKPASS_REQUIRE=force): a small program that reads the passphrase from a
+    pipe that only this process and ssh-keygen hold. It never appears in the arguments of any
+    process (`ps` shows them to every user of the PC) or in the environment."""
+    if not passphrase:
+        return _run(["ssh-keygen", *args])
+    if os.name == "nt":
+        raise SiteError("a passphrase is not supported on Windows yet: make the key without one")
+    r_fd, w_fd = os.pipe()
+    askpass = None
+    try:
+        os.write(w_fd, (passphrase + "\n").encode("utf-8") * 2)   # asked twice when a key is made
+        os.close(w_fd)
+        w_fd = -1
+        d = tempfile.mkdtemp(prefix="ow-askpass-")
+        askpass = os.path.join(d, "askpass")
+        with open(askpass, "w", encoding="utf-8") as fh:
+            fh.write(f"#!{sys.executable}\nimport os, sys\nb = b''\n"
+                     f"while True:\n    c = os.read({r_fd}, 1)\n"
+                     "    if not c or c == b'\\n':\n        break\n    b += c\n"
+                     "sys.stdout.buffer.write(b + b'\\n')\n")
+        os.chmod(askpass, 0o700)
+        env = _env({"SSH_ASKPASS": askpass, "SSH_ASKPASS_REQUIRE": "force"})
+        env.setdefault("DISPLAY", "none:0")          # older ssh-keygen wants a DISPLAY
+        try:
+            cp = subprocess.run(["ssh-keygen", *args], capture_output=True, env=env, timeout=120,
+                                pass_fds=(r_fd,), start_new_session=True)
+        except FileNotFoundError:
+            raise SiteError("the command 'ssh-keygen' is not installed")
+        except subprocess.TimeoutExpired:
+            raise SiteError("'ssh-keygen' did not finish in 120 seconds")
+        return _R(cp.returncode, cp.stdout, cp.stderr)
+    finally:
+        os.close(r_fd)
+        if w_fd >= 0:
+            os.close(w_fd)
+        if askpass:
+            shutil.rmtree(os.path.dirname(askpass), ignore_errors=True)
+
+
 def setup_key(key_path: str | None = None, passphrase: str | None = None,
               comment: str | None = None) -> dict:
     """The writer's ssh key on this PC (ed25519). An existing key is used as it is, so this is
@@ -938,20 +1086,21 @@ def setup_key(key_path: str | None = None, passphrase: str | None = None,
     and `created`.
 
     With a passphrase, ssh needs an agent (`ssh-add`) to work without asking: the app uses
-    BatchMode. The passphrase is given to `ssh-keygen` as an argument, which other users of this
-    PC can see for a moment."""
+    BatchMode. The passphrase is given to `ssh-keygen` through a pipe (see `_keygen`), never as
+    an argument."""
     key = os.path.abspath(os.path.expanduser(key_path or DEFAULT_KEY))
     pub = key + ".pub"
     created = False
     if not os.path.exists(key):
         os.makedirs(os.path.dirname(key), mode=0o700, exist_ok=True)
         c = comment or f"officework-site@{socket.gethostname()}"
-        r = _run(["ssh-keygen", "-q", "-t", "ed25519", "-N", passphrase or "", "-C", c, "-f", key])
+        r = _keygen(["-q", "-t", "ed25519", "-C", c, "-f", key] + ([] if passphrase else ["-N", ""]),
+                    passphrase)
         if not r.ok:
             raise SiteError("ssh-keygen: " + (r.err or r.out).strip())
         created = True
     if not os.path.exists(pub):
-        r = _run(["ssh-keygen", "-y", "-P", passphrase or "", "-f", key])
+        r = _keygen(["-y", "-f", key], passphrase)
         if not r.ok:
             raise SiteError("the public key could not be made from the key (passphrase?): " + r.err.strip())
         with open(pub, "w", encoding="utf-8") as fh:
@@ -960,6 +1109,24 @@ def setup_key(key_path: str | None = None, passphrase: str | None = None,
         line = fh.read().strip()
     fp = _run(["ssh-keygen", "-l", "-f", pub]).out.strip()
     return {"path": key, "public_key_path": pub, "public_key": line, "fingerprint": fp, "created": created}
+
+
+def host_fingerprint(server: str) -> str:
+    """The fingerprint of the server's host key (for example `256 SHA256:... host (ED25519)`),
+    so that the writer can compare it with what the administrator says before accepting a new
+    host key. "" if it cannot be read. Nothing is remembered."""
+    remote = parse_remote(server)
+    if remote.host is None:
+        return ""
+    cmd = ["ssh-keyscan", "-T", "10", "-t", "ed25519"] + (["-p", str(remote.port)] if remote.port else []) \
+        + [remote.host]
+    try:
+        scan = _run(cmd, timeout=30)
+        if not scan.out.strip():
+            return ""
+        return _run(["ssh-keygen", "-l", "-f", "-"], input=scan.raw, timeout=30).out.strip()
+    except SiteError:
+        return ""
 
 
 def admin_instructions(public_key: str, server: str | None = None, language: str = "ja") -> str:
@@ -1207,6 +1374,16 @@ def main(argv: list | None = None) -> int:
     p.add_argument("--draft", action="store_true")
     p = cmd("list", "list the articles and pages")
     p.add_argument("--articles-only", action="store_true")
+    p = cmd("meta", "set the title, categories, date or draft mark in an article's front matter")
+    p.add_argument("path", help="the article, under the site folder")
+    p.add_argument("--title")
+    p.add_argument("--category", "-c", action="append", help="a category (repeat)")
+    p.add_argument("--no-category", action="store_true", help="remove the categories")
+    p.add_argument("--date", help="YYYY-MM-DD")
+    p.add_argument("--draft", choices=["on", "off"], help="mark or unmark as a draft")
+    p = cmd("preview", "build the site in a temporary folder to look at it (nothing is published)")
+    p.add_argument("--path", help="the article to show, under the site folder")
+    p.add_argument("--out", help="the folder to build into (default: a new temporary folder)")
     cmd("status", "the writer, the server and the changed files")
     p = cmd("writer", "show or set the writer's name (kept in this site folder)")
     p.add_argument("--name")
@@ -1266,6 +1443,18 @@ def main(argv: list | None = None) -> int:
                 f"{'*' if i.changed else ' '} {i.date.strftime('%Y-%m-%d') if i.date else '          '} "
                 f"{'[draft] ' if i.draft else ''}{i.title}  ({i.path})" for i in items)
             _emit(items, js, text)
+            return 0
+        if a.cmd == "meta":
+            cats = [] if a.no_category else a.category
+            art = set_article_meta(a.folder, a.path, a.title, cats, a.date,
+                                   None if a.draft is None else a.draft == "on")
+            _emit(art, js, f"{art.path}: {art.title} {art.date and art.date.strftime('%Y-%m-%d')} "
+                           f"{art.categories}{' [draft]' if art.draft else ''}")
+            return 0
+        if a.cmd == "preview":
+            r = preview(a.folder, a.path, a.out)
+            _emit(r, js, f"{r['page']}\n  built {len(r['built'])} pages in {r['out']}"
+                  + ("\n  this article is a draft, so it is left out" if r["draft"] else ""))
             return 0
         if a.cmd == "status":
             st = status(a.folder)

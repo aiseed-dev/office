@@ -29,6 +29,9 @@ _元は英語版(link:../en/README.adoc[README.adoc])です。こちらは日本
 |link:python-manual.adoc[Python の手引き](link:../en/python-manual.adoc[English])
 |プログラムから読み書きする |✅
 
+|link:site-manual.adoc[Web サイトを書いて公開する(サイトのアプリ)](link:../en/site-manual.adoc[English])
+|自分の PC で記事を書き、1 台のサーバーで共有して、公開する。書く人の使い方と、サーバーと鍵を準備する人の手順 |
+
 |link:flet-office-intro.adoc[flet-office とは](link:../en/flet-office-intro.adoc[English])
 |Flet を使ったことがない人のための説明。Flet とは何か、flet-office が何を足すかを、図で説明します |
 

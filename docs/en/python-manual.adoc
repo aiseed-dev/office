@@ -1536,6 +1536,18 @@ draft: true
 The title is in `"` (in `'` if the title has a `"`). A date with a time is written `2026-12-21 09:30`. `category` is left out when there is none, and `draft` when it is not a draft.
 Two writers who make an article with the same title on the same day on two PCs make the same file name. The second save then reports a conflict of two new files (see below).
 
+==== The settings of an article: set_article_meta
+
+`site.set_article_meta(folder, path, title=None, categories=None, date=None, draft=None)` writes the title, the categories, the date and the draft mark of a Markdown article into its front matter, and returns the article as `list_articles` gives it.
+`path` is under the site folder, as `Article.path`. An argument that is `None` is left as it is. `categories=[]` removes the categories, and `draft=False` removes the line `draft: true`.
+Only the lines of these keys change, and the other lines of the file, the body included, stay as they are byte for byte. A `category` written as `- item` lines is replaced as a whole. A file without front matter gets one.
+The site app uses it for the fields above the body. It raises `site.SiteError` for an empty title, a date that cannot be read, a file that is not Markdown or a file that is not there.
+
+==== A look before publishing: preview
+
+`site.preview(folder, path=None, out=None)` builds the site into a temporary folder (or into `out`) so that the writer can look at the pages with the design. It does not publish and does not use the network.
+It returns `out` (the folder; the caller removes it), `page` (the built page of `path` as a file path, or the front page), `draft` (true when the article is a draft, which the build leaves out), `built`, `warnings` and `broken_links`.
+
 ==== The list: list_articles
 
 `site.list_articles(folder, include_pages=True)` returns the pages as a list of `Article`: the articles first (newest first), then the fixed pages by path.
@@ -1555,7 +1567,7 @@ The name that is recorded with each change is the `user.name` of git, which is t
 `site.save_draft(folder, message=None, choices=None)` does these in order:
 
 . The writer's name must be set (else `needs_name`)
-. Every change in the folder, except the output folder, is recorded in one commit. The message is made from the file names (`下書き保存: a.md, b.md`) if you give none
+. Every change in the folder is recorded in one commit, except the output folder, the lock files that an editor leaves while a file is open (`.~lock.<name>#`) and the old versions that the editor keeps (`.jo-history`). The message is made from the file names (`下書き保存: a.md, b.md`) if you give none
 . The server is asked for its changes first (`git fetch`), and they are merged into the writer's copy. A change of other lines of the same file is merged by git line by line
 . Everything is sent to the server (`git push`). If somebody else saved in between, steps 3 and 4 are repeated (up to four times)
 
@@ -1633,8 +1645,9 @@ Three things are needed once: the writer's key, the key on the server, and the r
 |===
 |Function |Command |What it does
 
-|`site.setup_key(key_path=None, passphrase=None, comment=None)` |`setup-key` |Makes an ed25519 key on this PC (`~/.ssh/id_ed25519` unless `key_path` is given). A key that is there is used as it is. The private key is never read, shown or moved. Returns `path`, `public_key_path`, `public_key` (one line), `fingerprint` and `created`. A passphrase is given to `ssh-keygen` as an argument (the command line reads it from the environment variable `OFFICEWORK_KEY_PASSPHRASE`); with one, ssh needs `ssh-add`, because the app does not ask questions
+|`site.setup_key(key_path=None, passphrase=None, comment=None)` |`setup-key` |Makes an ed25519 key on this PC (`~/.ssh/id_ed25519` unless `key_path` is given). A key that is there is used as it is. The private key is never read, shown or moved. Returns `path`, `public_key_path`, `public_key` (one line), `fingerprint` and `created`. A passphrase is given to `ssh-keygen` through ssh's askpass mechanism: a small program that reads it from a pipe that only this program and `ssh-keygen` hold. It is never an argument of a program (`ps` shows arguments to every user of the PC) and never in an environment variable of the program that is started (the command reads it from its own environment variable `OFFICEWORK_KEY_PASSPHRASE`). A passphrase is not supported on Windows yet. With one, ssh needs `ssh-add`, because the app does not ask questions
 |`site.admin_instructions(public_key, server=None, language="ja")` |(printed by `setup-key`) |The steps for the server's administrator as text: make one shared account, add the key to its `authorized_keys` (with `restrict`), and turn off password login (`PasswordAuthentication no`, `KbdInteractiveAuthentication no`)
+|`site.host_fingerprint(server)` |(none) |Reads the fingerprint of the server's host key (`ssh-keyscan`), so that the writer can compare it with what the administrator says before accepting a new host key. Returns "" when it cannot be read. Nothing is remembered
 |`site.setup_check(server, accept_new_host_key=False)` |`setup-check` |Tries to log in. Returns `ok`, `kind` (`ok`, `key_not_registered`, `host_key`, `unreachable`, `no_git`, `failed`) and `detail`. A server that is new to this PC is refused (`host_key`) unless `accept_new_host_key` is true, which remembers its host key
 |`site.setup_server(server, work_copy=None, branch="main", accept_new_host_key=False)` |`setup-server` |On the server: makes the bare repository and the working copy for builds. Returns `bare` and `work` (`created` or `exists`), `work_copy` and `repository`
 |`site.setup_clone(server, folder, title=None)` |`setup-clone` |Makes the writer's copy in `folder`. For a new empty repository it also writes `.gitignore` (the output folder) and a small `サイト.toml` (title, repository, `公開先 = "folder"`), which the first save sends. Returns `folder`, `status` (`created` or `exists`) and `empty`
@@ -1663,6 +1676,9 @@ The exit code is `0` when the work was done (`saved`, `nothing`, `published`, `d
 |`resolve <folder> [--ours <path>]... [--theirs <path>]... [--both <path>]... [--text <path>=<file>]...` |`site.resolve_conflicts`. `--text` takes the whole file from a text file
 |`publish <folder> [-m <message>]` and the choices of `resolve` |`site.publish`
 |`history <folder> [--path <file>] [--limit <n>]` |`site.history`
+|`meta <folder> <path> [--title <title>] [-c <category>]... [--no-category] [--date YYYY-MM-DD] [--draft on\|off]` |`site.set_article_meta`
+|`preview <folder> [--path <file>] [--out <folder>]` |`site.preview`
+|`app [<folder>]` |The site app, in the aiseed office window (see the site manual). Without a folder, it starts at the first setup
 |`serve-publish <work copy> [--no-update]` |On the server: `site.serve_publish`. It prints one JSON line (with `--json`)
 |`setup-key [--key <file>] [--server <address>] [--language ja\|en]` |`site.setup_key` and `site.admin_instructions`
 |`setup-check <server> [--accept-new-host-key]` |`site.setup_check`

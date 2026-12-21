@@ -29,6 +29,9 @@ Pick a booklet by what you want to do.
 |link:python-manual.adoc[Python manual]
 |Read and write from a program |✅
 
+|link:site-manual.adoc[Writing and publishing a website (the site app)]
+|Write articles on your own PC, share them through one server, and publish. For writers, and for the person who sets up the server and the keys |
+
 |link:flet-office-intro.adoc[What flet-office is]
 |For people who have not used Flet: what Flet is and what flet-office adds to it, in pictures |
 

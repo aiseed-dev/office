@@ -1,0 +1,282 @@
+= Writing and publishing a website (the site app)
+
+_日本語版(secondary): link:../ja/site-manual.adoc[site-manual.adoc]_
+
+This booklet is for a group of up to about ten people who keep one website together.
+The files of the site are kept on one server, and each writer writes on their own PC.
+Part 1 is for the people who write: how to write an article, save it, publish it, and settle a conflict.
+Part 2 is for the person who sets it up: the server, the keys, the design folder and Cloudflare.
+Writers never see git, and nobody types a password: the PCs connect to the server with ssh and a key.
+
+Everything that the app does is also a function and a command of `officework.site` (link:python-manual.adoc[Python manual]), so a program can do the same work.
+
+== What you need
+
+* aiseed office, installed on your PC. The site app runs in its window, because the body of an article is written in the editor of aiseed office.
+* Python with `officework` and `flet` on your PC (`pip install officework flet`).
+* `git` and `ssh` (OpenSSH) on your PC. They are the system's own, with your own ssh settings.
+
+Start the app from a terminal:
+
+[source,sh]
+----
+python -m officework.site app ~/site      # the folder that is your copy of the site
+python -m officework.site app             # no folder: start with the first setup
+----
+
+When the folder is not a copy of a site yet, the app starts with the first setup (Part 2).
+A copy of a site is a folder that has `サイト.toml` and a server to share with.
+
+== Part 1: For writers
+
+=== The article list
+
+The list shows the articles of the site, the newest first.
+Each row has the title, the date, the categories, and marks on the right:
+
+[cols="1,3"]
+|===
+|Mark |Meaning
+
+|下書き |The article is a draft. A draft is not published
+|未保存 |You changed the article and have not saved it yet
+|新規 |The article is new and has not been saved yet
+|===
+
+Click a row to select it.
+Above the list, the box カテゴリー shows only the articles of one category, and the check box 未保存だけ shows only the articles that are not saved yet.
+
+image::../images/site/list.png[The article list with a draft and an unsaved article,720]
+
+The buttons above the list:
+
+[cols="1,3"]
+|===
+|Button |What it does
+
+|新しい記事 |Opens the form for a new article
+|開く |Opens the selected article in the editor. Without a selected row it says to select one
+|履歴 |Shows who changed what and when, for the whole site
+|下書きで保存 |Saves all the changes of the site and sends them to the server
+|公開 |Shows the site as it will be published, then publishes it
+|最初の準備 |Shows the first setup again
+|===
+
+The name of the writer and the folder of the site are shown at the top.
+
+=== A new article
+
+Press 新しい記事. The form asks for:
+
+* 題名: the title. It must not be empty
+* 日付: the date, written like `2026-12-21`. It starts as today. A date that cannot be read is refused
+* カテゴリー: choose from the categories that the site already has (the box いまあるカテゴリーから選ぶ), type new ones in the field below with `,` between them, or both
+
+Press 作って書き始める. The app decides the name and the place of the file, writes the title, the date and the categories at the top of the file (the front matter), and opens the article in the editor.
+For the title `Holiday opening hours` on 2026-12-21, the file is `記事/2026/2026-12-21-holiday-opening-hours.md`.
+You do not need to know how Markdown is written. The editor has the same buttons as the document window.
+
+image::../images/site/new-article.png[The form for a new article,520]
+
+=== Writing in the editor
+
+The body of the article is in the editor of aiseed office, with its ribbon.
+Above it are the fields 題名, 日付, カテゴリー and the switch 下書き.
+These four are not part of the body. The app writes them into the top of the file when you save.
+Switch on 下書き to keep the article from being published.
+
+When you change the body, the line "本文を直しました。まだ保存していません。" appears. It goes away when you save.
+
+image::../images/site/editor.png[The editor with the fields above the body,720]
+
+The buttons above the fields:
+
+[cols="1,3"]
+|===
+|Button |What it does
+
+|下書きで保存 |Writes the body and the fields into the file, records them, and sends them to the server (see the next section)
+|ページを見る |Shows the site as it will be published (see "Look before you publish")
+|公開 |Saves, shows the site as it will be published, and publishes if you press 「この内容で公開する」
+|履歴 |Writes the body and the fields into the file, then shows the history of this article (and, with サイト全体, of the whole site)
+|一覧へ |Goes back to the list. The body and the fields are written into the file first, but they are sent to the server only when you press 下書きで保存
+|===
+
+If you change the title, the date or the categories, the editor is read again after the save, so that it shows the file as it is now. You cannot undo the typing from before the save.
+
+=== Saving a draft
+
+Press 下書きで保存. The app does these three things:
+
+. It records your changes on your PC.
+. It takes in the changes that others have saved on the server. If somebody else changed other lines of the same article, the two are put together by line.
+. It sends everything to the server.
+
+The line under the buttons says what happened:
+
+[cols="1,3"]
+|===
+|Message |Meaning
+
+|保存して、サーバーに送りました。 |Done
+|変わった所がないので、保存しませんでした。 |There was nothing new to save
+|サーバーにつながりません。この PC には保存しました。つながるときに、もう一度保存すると送れます。 |Your changes are safe on your PC. Save again when the server can be reached
+|同じ所が直されています。どちらの文を残すか選んでください。 |A conflict. See "When two people changed the same line"
+|===
+
+The first time you save, the app asks for the name of the writer (書く人の名前). The name is shown in the history. It is kept for this site on this PC only.
+
+=== Look before you publish
+
+Press ページを見る in the editor, or 公開 in the list or the editor. The app builds the whole site in a temporary folder and shows:
+
+* the number of pages that were made
+* a note when the article is a draft: a draft does not appear in the site
+* the number of links that do not lead anywhere, and the warnings of the build
+* the words of the page, so that you can check the text
+
+Press ブラウザーで開く to see the page with the design in your web browser. The app does not open the browser by itself.
+Nothing is published and the network is not used while you look.
+
+image::../images/site/preview.png[The screen before publishing,720]
+
+Press この内容で公開する to publish. The app saves, asks the server to build the site, and writes the result where the site is served.
+The line at the top of the list tells the result: 公開しました, with the number of articles and pages. If the server cannot publish, the line says why, and publishing again is safe.
+
+=== When two people changed the same line
+
+When you and somebody else changed the same line of the same article, the app cannot decide which to keep. Nothing is lost: your changes are on your PC, and the server's are on the server.
+The screen 同じ所が直されています shows, for each place, 自分の文 (yours) at the left and サーバーの文 (the server's) at the right. Choose one of:
+
+* 自分の文: keep yours
+* サーバーの文: keep the server's
+* 両方: keep both, yours first
+
+Choose for every place, then press この選択で続ける. If you do not choose all, the screen says so and waits.
+The app saves with your choices and sends the result. If you came by pressing 公開, it goes on to publish.
+For a file that was deleted by one side and changed by the other, the choice is to delete it (自分の文 when you deleted it) or to keep it.
+Press やめる to go back. Your changes stay on your PC, and the next save shows the conflict again.
+
+image::../images/site/conflict.png[The screen that shows both texts,720]
+
+=== History
+
+Press 履歴 to see the changes, the newest first. Each row has the message, the date, the name of the writer and the files that were changed.
+サイト全体 shows the whole site. この記事だけ shows the article that you were reading or selected. 戻る goes back.
+
+image::../images/site/history.png[The history,720]
+
+== Part 2: For the person who sets it up
+
+=== The parts
+
+* One server (Linux) that keeps the site. It needs `git`, `sshd`, and Python with `officework` (to build the site). Writers do not log in to it by hand.
+* One shared account on the server, such as `site`. Every writer connects as this account, each with their own key.
+* On the server, a git repository of the site (the bare repository, such as `/srv/blog.git`) and a working copy that is used only for builds (such as `/srv/blog`).
+* On each writer's PC, a copy of the repository, with the key of that writer.
+
+Passwords are not used. Turn off password login for ssh (step 3 below).
+
+=== Setting up the server and the keys
+
+Each writer follows the first setup in the app. It has six steps, from the top, and each step is safe to run again.
+At the top are three fields: the address of the repository on the server (for example `site@example.com:/srv/blog.git`), the folder on this PC for the copy, and the passphrase of the key (it may be empty).
+
+. 自分の鍵を作る (make my key). The key is made on this PC and the private key never leaves it. A key that is there is used as it is. With a passphrase, the key is protected by it. The app gives the passphrase to `ssh-keygen` through a pipe, never as an argument of a program, and does not keep it. A key with a passphrase must be put in `ssh-agent` (`ssh-add`) before the app can use it, because the app never asks questions
+. サーバーの管理者に公開鍵を渡す (give the public key to the administrator). The app shows the public key and the steps for the administrator. 公開鍵をコピー and 管理者の手順をコピー put them on the clipboard. If the PC has no tool for the clipboard, the app says so, and you select the text and copy it yourself
+. 接続を確かめる (check the connection). See below for what the app says
+. サーバーにサイトを作る (make the site on the server). It makes the bare repository and the working copy, if they are not there
+. この PC に写す (copy it to this PC). It makes the copy in the folder you gave. For a new site it adds `サイト.toml` and `.gitignore`
+. 書く人の名前を決める (set the writer's name). The name goes into the history
+
+When 5 and 6 are done, 記事の一覧へ opens the list.
+
+image::../images/site/setup-key.png[The first setup after the key is made,720]
+
+==== The steps for the administrator
+
+The administrator does this once on the server, and again for each new writer (the app shows the same steps with the writer's public key):
+
+. Make one shared account (for example `site`). `git` must be installed. For publishing, run `python3 -m pip install officework` as that account.
+. Add the writer's public key to `~site/.ssh/authorized_keys` as one line that starts with `restrict`.
+. Turn off password login: put `PasswordAuthentication no` and `KbdInteractiveAuthentication no` in `/etc/ssh/sshd_config.d/50-officework.conf`, check with `sshd -t`, and reload ssh.
+. Give each new writer's key the same way. A private key is never handed to anyone.
+
+==== What the connection check says
+
+[cols="1,3"]
+|===
+|When |What the app says and what to do
+
+|It works |サーバーにつながりました。
+|The key is not on the server |サーバーが、この PC の鍵を受け付けませんでした。 Ask the administrator to register the public key shown in step 2, then press the button again
+|The server is new to this PC |このサーバーには、この PC から初めてつなぎます。 The app shows the fingerprint of the server's key. Ask the administrator whether it is right. Press 新しいサーバーの鍵を受け入れる only when it is. The key is then remembered in your `known_hosts`
+|The server cannot be reached |サーバーにつながりません。 Check the address and the network
+|`git` is not on the server |サーバーに git が入っていません。 Ask the administrator to install it
+|===
+
+image::../images/site/setup-host-key.png[The connection check for a server that is new to this PC,720]
+
+=== The settings file (サイト.toml)
+
+`サイト.toml` is directly in the site folder and is shared by all writers, because it is kept in the repository.
+The first setup makes it with the title, the repository and the target. These are the keys for the server and for publishing (the other keys, such as the title and the menu, are in the link:python-manual.adoc[Python manual]):
+
+[cols="1,3"]
+|===
+|Key |Meaning
+
+|`リポジトリー` |The address of the repository, such as `site@host:/srv/blog.git`
+|`作業コピー` |The working copy on the server. The default is the repository path without `.git`. It is for builds only: the server resets it on every publish
+|`サーバーのPython` |The command that runs Python with `officework` on the server. The default is `python3`
+|`公開先` |`folder` or `cloudflare`
+|`公開フォルダー` |For `folder`: the folder of the server that the web server serves
+|`Cloudflareのプロジェクト` |For `cloudflare`: the name of the Pages project
+|`記事のフォルダー` |The folder of new articles. The default is `記事`
+|===
+
+=== Where the site is published
+
+* `公開先 = "folder"`: for a site inside the company. The server builds the site and writes it into `公開フォルダー`, which the server's web server shows. There is no second server. Files that the build did not write are left alone.
+* `公開先 = "cloudflare"`: for a site outside the company. The server sends the site to Cloudflare Pages, so the last published site stays visible even if your server is down. The writers' PCs do not need any token.
+
+==== Cloudflare
+
+Put the token only on the server: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, in the environment of the ssh login or in `~/.config/cloudflare/pages.env` of the shared account.
+On the server, run `python3 -m pip install "officework[cloudflare]"`. This installs `cf-publish` 0.3.1 or later.
+The app never asks for the token and never shows it. If the server has no token, publishing stops with a message that says so, and nothing is sent.
+
+=== The design folder
+
+The look of the pages is made as HTML and CSS by an AI or a web designer. Put it in the folder `デザイン/` at the top of the site folder.
+Writers do not change it. Without the folder, the site is built with a common header, a menu and a plain CSS.
+The marks that the HTML can use (`{本文}`, `{メニュー}`, `{題名}`, `{日付}` and others), the page templates and the rules for links are in the link:python-manual.adoc[Python manual].
+The designer puts the folder in through the same save as a writer. The preview before publishing shows the site with the design.
+
+=== Adding a writer
+
+. The new writer installs aiseed office, Python with `officework` and `flet`, and runs `python -m officework.site app`.
+. The writer goes through steps 1 and 2 of the first setup and gives the public key to the administrator.
+. The administrator adds the key as in the steps above.
+. The writer goes through steps 3, 5 and 6 (step 4 is already done: it only checks that the site is there).
+
+=== The same work from a command
+
+Every button has a command, so that a program, or an AI such as Claude from a phone, can do the same work.
+
+[cols="2,3"]
+|===
+|The app |The command
+
+|The first setup, steps 1 to 5 |`python -m officework.site setup <server> <folder>`
+|新しい記事 |`python -m officework.site new <folder> <title> -c <category>`
+|The fields above the body |`python -m officework.site meta <folder> <path> --title ... --draft on`
+|The list |`python -m officework.site list <folder>`
+|下書きで保存 |`python -m officework.site save <folder>`
+|ページを見る |`python -m officework.site preview <folder> --path <path>`
+|公開 |`python -m officework.site publish <folder>`
+|The choices for a conflict |`python -m officework.site resolve <folder> --ours <path>` (or `--theirs`, `--both`)
+|履歴 |`python -m officework.site history <folder>`
+|===
+
+The full list, with the options and the results, is in the link:python-manual.adoc[Python manual].

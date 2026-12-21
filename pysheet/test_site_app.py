@@ -1,0 +1,275 @@
+# Tests of the site app that need no window (`officework._siteapp`): the list filter, the
+# new-article form, the choices for a conflict, the words for a result, the front matter
+# writer, and that a key's passphrase never goes through the arguments of a program.
+# Run by tests/python_smoke.rs. By hand:
+#   .venv/bin/python pysheet/test_site_app.py
+import datetime
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import types
+
+root = tempfile.mkdtemp(prefix="ow-siteapp-")
+home = os.path.join(root, "home")
+os.makedirs(home)
+open(os.path.join(home, "gitconfig"), "w").close()
+# never the user's own git / ssh settings
+os.environ.update(HOME=home, GIT_CONFIG_GLOBAL=os.path.join(home, "gitconfig"), GIT_CONFIG_NOSYSTEM="1",
+                  XDG_CONFIG_HOME=os.path.join(home, ".config"))
+for k in ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "OFFICEWORK_SSH_CONFIG", "GIT_SSH_COMMAND"):
+    os.environ.pop(k, None)
+
+from officework import _siteapp as app  # noqa: E402
+from officework import _siteops as ops  # noqa: E402
+from officework import site  # noqa: E402
+
+try:
+    check_flet = "flet" in sys.modules
+except Exception:
+    check_flet = False
+
+
+def check(cond, msg):
+    if not cond:
+        print(f"NG: {msg}", file=sys.stderr)
+        sys.exit(1)
+
+
+def read(p):
+    with open(p, encoding="utf-8") as f:
+        return f.read()
+
+
+def write(p, t):
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w", encoding="utf-8", newline="\n") as f:
+        f.write(t)
+
+
+def git(folder, *a):
+    r = subprocess.run(["git", "-C", folder, *a], capture_output=True, text=True, encoding="utf-8")
+    check(r.returncode == 0, f"git {a}: {r.stderr}")
+    return r.stdout
+
+
+check(not check_flet, "the screen model does not import flet")
+
+# ---------------------------------------------------------------- the list
+D = datetime.datetime
+
+
+def art(path, title, cats=(), date=None, draft=False, state=""):
+    return ops.Article(path=path, title=title, categories=list(cats), date=date, draft=draft,
+                       changed=bool(state), state=state)
+
+
+items = [art("a.md", "新製品のお知らせ", ["お知らせ", "製品"], D(2026, 12, 20)),
+         art("b.md", "社内の旅行", ["社内"], D(2026, 12, 19), draft=True, state="new"),
+         art("c.md", "製品の使い方", ["製品"], D(2026, 12, 18), state="modified")]
+check(app.all_categories(items) == ["お知らせ", "製品", "社内"], app.all_categories(items))
+check([a.path for a in app.filter_articles(items)] == ["a.md", "b.md", "c.md"], "no filter shows all")
+check([a.path for a in app.filter_articles(items, "製品")] == ["a.md", "c.md"], "a category")
+check([a.path for a in app.filter_articles(items, "")] == ["a.md", "b.md", "c.md"], "an empty category is all")
+check([a.path for a in app.filter_articles(items, only_changed=True)] == ["b.md", "c.md"], "not saved only")
+check([a.path for a in app.filter_articles(items, "製品", True)] == ["c.md"], "both filters")
+check([a.path for a in app.filter_articles(items, query="旅行")] == ["b.md"], "title search")
+check(app.state_marks(items[0]) == "", "no marks")
+check(app.state_marks(items[1]) == "下書き 新規", app.state_marks(items[1]))
+check(app.state_marks(items[2]) == "未保存", app.state_marks(items[2]))
+
+# ---------------------------------------------------------------- the new-article form
+today = datetime.date(2026, 12, 21)
+r = app.validate_new_article("  ", today=today)
+check(not r.ok and "title" in r.errors and not r.errors.get("date"), r)
+r = app.validate_new_article("お知らせ", date="2026/13/45", today=today)
+check(not r.ok and "date" in r.errors, r)
+r = app.validate_new_article("  新製品の  お知らせ ", typed="告知、 技術 ,告知,", picked=["製品", "告知"], today=today)
+check(r.ok and r.title == "新製品の お知らせ" and r.date == D(2026, 12, 21), r)
+check(r.categories == ["製品", "告知", "技術"], r.categories)
+r = app.validate_new_article("x", date="2026-12-05", today=today)
+check(r.ok and r.date == D(2026, 12, 5) and r.categories == [], r)
+check(app.split_categories("a,b、 c , a") == ["a", "b", "c"], "split_categories")
+
+# ---------------------------------------------------------------- the choices for a conflict
+merged = "head\n<<<<<<< ours\nA1\n=======\nB1\n>>>>>>> theirs\nmiddle\n<<<<<<< ours\nA2\nA2b\n=======\nB2\n>>>>>>> theirs\ntail\n"
+cf = ops.Conflict(path="記事/x.md", ours="", theirs="", merged=merged,
+                  hunks=[{"ours": "A1", "theirs": "B1"}, {"ours": "A2\nA2b", "theirs": "B2"}])
+check(app.pick_slots(cf) == 2, "two places")
+check(app.compose_conflict(merged, ["ours", "theirs"]) == "head\nA1\nmiddle\nB2\ntail\n", "ours then theirs")
+check(app.compose_conflict(merged, ["both", "ours"]) == "head\nA1\nB1\nmiddle\nA2\nA2b\ntail\n", "both then ours")
+check(app.conflict_choice(cf, ["ours", "ours"]) == "ours", "all ours: the short form")
+check(app.conflict_choice(cf, ["both", "both"]) == "both", "all both: the short form")
+ch = app.conflict_choice(cf, ["theirs", "ours"])
+check(ch == {"text": "head\nB1\nmiddle\nA2\nA2b\ntail\n"}, ch)
+for bad in (["ours"], ["ours", None], ["ours", "x"]):
+    try:
+        app.conflict_choice(cf, bad)
+    except ValueError:
+        pass
+    else:
+        check(False, f"a missing or wrong pick is refused: {bad}")
+gone = ops.Conflict(path="記事/y.md", kind="deleted_by_us", ours=None, theirs="x\n")
+check(app.pick_slots(gone) == 1 and app.pick_options(gone) == ["ours", "theirs"], "a deleted file: one choice")
+check(app.pick_options(cf) == ["ours", "theirs", "both"], "text: three choices")
+check(app.conflict_choices([cf, gone], {cf.path: ["ours", "ours"], gone.path: ["theirs"]})
+      == {cf.path: "ours", gone.path: "theirs"}, "conflict_choices")
+try:
+    app.conflict_choices([cf, gone], {cf.path: ["ours", "ours"]})
+except ValueError:
+    pass
+else:
+    check(False, "a file without a pick is refused")
+
+# the mapping through the real operations: two places, one each way
+srv = os.path.join(root, "srv")
+bare = os.path.join(srv, "blog.git")
+ops.setup_server(bare)
+pcA, pcB = os.path.join(root, "pcA"), os.path.join(root, "pcB")
+ops.setup_clone(bare, pcA, title="試験")
+ops.set_writer(pcA, "山田")
+a_path = ops.new_article(pcA, "最初", date="2026-12-20")
+rel = os.path.relpath(a_path, pcA).replace(os.sep, "/")
+write(a_path, read(a_path) + "1行目\n\n2行目\n\n3行目\n\n4行目\n\n5行目\n\n6行目\n\n7行目\n")
+check(ops.save_draft(pcA).status == "saved", "first save")
+ops.setup_clone(bare, pcB)
+ops.set_writer(pcB, "佐藤")
+b_path = os.path.join(pcB, *rel.split("/"))
+write(a_path, read(a_path).replace("2行目", "2行目(山田)").replace("6行目", "6行目(山田)"))
+write(b_path, read(b_path).replace("2行目", "2行目(佐藤)").replace("6行目", "6行目(佐藤)"))
+check(ops.save_draft(pcA).status == "saved", "A saves first")
+r = ops.save_draft(pcB)
+check(r.status == "conflict" and len(r.conflicts[0].hunks) == 2, r)
+msg = app.explain_save(r)
+check("同じ所" in msg, msg)
+choices = app.conflict_choices(r.conflicts, {rel: ["ours", "theirs"]})
+check(isinstance(choices[rel], dict), choices)
+r = ops.resolve_conflicts(pcB, choices)
+check(r.status == "saved" and r.pushed, r)
+t = read(b_path)
+check("2行目(佐藤)" in t and "6行目(山田)" in t and "2行目(山田)" not in t and "6行目(佐藤)" not in t, t)
+
+# ---------------------------------------------------------------- the words
+check("つながりました" in app.explain_check({"kind": "ok", "ok": True}), "ok")
+for kind in ("key_not_registered", "host_key", "unreachable", "no_git"):
+    m = app.explain_check({"kind": kind, "detail": ""})
+    check(m and not m.startswith("つながりませんでした"), (kind, m))
+check("つながりませんでした" in app.explain_check({"kind": "failed", "detail": "boom"}), "failed")
+check("boom" in app.explain_check({"kind": "failed", "detail": "boom"}), "the detail is kept")
+check("サーバーに送りました" in app.explain_save(ops.SaveResult(status="saved", pushed=True)), "saved")
+check("つながりません" in app.explain_save(ops.SaveResult(status="offline")), "offline")
+pr = ops.PublishResult(status="published", target="folder", articles=3, pages=9)
+check("記事 3 件" in app.explain_publish(pr) and "サーバー" in app.explain_publish(pr), app.explain_publish(pr))
+pr = ops.PublishResult(status="published", target="cloudflare", url="https://x.pages.dev")
+check("Cloudflare" in app.explain_publish(pr) and "https://x.pages.dev" in app.explain_publish(pr), "cloudflare")
+pr = ops.PublishResult(status="conflict", save=ops.SaveResult(status="conflict"))
+check("同じ所" in app.explain_publish(pr), "a publish stopped by a conflict")
+rows = app.history_rows([{"date": "2026-12-21T10:05:00+09:00", "author": "山田", "message": "m", "files": ["a", "b"]}])
+check(rows == [("2026-12-21 10:05", "山田", "m", "a, b")], rows)
+pt = app.page_text("<html><body><h1>題</h1><p><a>日付</a><a>お知らせ</a></p><script>x()</script></body></html>")
+check(pt == "題\n日付 お知らせ", repr(pt))
+
+# ---------------------------------------------------------------- is_site_clone
+check(app.is_site_clone(pcA) and app.is_site_clone(pcB), "a clone")
+check(not app.is_site_clone(root) and not app.is_site_clone(os.path.join(root, "none")), "not a clone")
+plain = os.path.join(root, "plain")
+os.makedirs(plain)
+git(plain, "init", "-q")
+check(not app.is_site_clone(plain), "a git folder without a server or settings is not a site")
+
+# ---------------------------------------------------------------- the front matter
+solo = os.path.join(root, "solo")
+os.makedirs(solo)
+p = ops.new_article(solo, "新製品", ["お知らせ"], "2026-12-21")
+rel = os.path.relpath(p, solo).replace(os.sep, "/")
+write(p, "---\ntitle: \"新製品\"\ndate: 2026-12-21\ncategory: [お知らせ]\nauthor: 山田\n---\n\n本文  \n\n二行目\n")
+before = read(p)
+a = ops.set_article_meta(solo, rel)
+check(read(p) == before and a.title == "新製品", "nothing given: the file is not changed")
+a = ops.set_article_meta(solo, rel, draft=True)
+check(read(p) == before.replace("author: 山田\n", "author: 山田\ndraft: true\n") and a.draft, read(p))
+a = ops.set_article_meta(solo, rel, title="新しい題", categories=["製品", "告知"], date="2026-12-25", draft=False)
+t = read(p)
+check(t == '---\ntitle: "新しい題"\ndate: 2026-12-25\ncategory: [製品, 告知]\nauthor: 山田\n---\n\n本文  \n\n二行目\n', t)
+check(a.title == "新しい題" and a.categories == ["製品", "告知"] and not a.draft and a.date == D(2026, 12, 25), a)
+a = ops.set_article_meta(solo, rel, categories=[])
+check("category" not in read(p) and a.categories == [], read(p))
+for bad in (dict(title=" "), dict(date="not a date")):
+    try:
+        ops.set_article_meta(solo, rel, **bad)
+    except ops.SiteError:
+        pass
+    else:
+        check(False, f"refused: {bad}")
+nofm = os.path.join(solo, "記事", "plain.md")
+write(nofm, "本文だけ\n")
+ops.set_article_meta(solo, "記事/plain.md", title="題")
+check(read(nofm) == '---\ntitle: "題"\n---\n\n本文だけ\n', repr(read(nofm)))
+yaml_list = os.path.join(solo, "記事", "list.md")
+write(yaml_list, "---\ntitle: x\ncategory:\n  - a\n  - b\n---\n\nbody\n")
+ops.set_article_meta(solo, "記事/list.md", categories=["c"])
+check(read(yaml_list) == "---\ntitle: x\ncategory: [c]\n---\n\nbody\n", repr(read(yaml_list)))
+
+# the preview builds in a temporary folder and tells about a draft
+ops.set_article_meta(solo, rel, draft=False)
+pv = ops.preview(solo, rel)
+check(os.path.isfile(pv["page"]) and pv["page"].endswith(".html") and not pv["draft"], pv)
+check(not os.path.exists(os.path.join(solo, "公開")), "the preview does not write into the site folder")
+shutil.rmtree(pv["out"])
+ops.set_article_meta(solo, rel, draft=True)
+pv = ops.preview(solo, rel)
+check(pv["draft"], "a draft is left out of the build")
+shutil.rmtree(pv["out"])
+
+# ---------------------------------------------------------------- lock files and old versions are not recorded
+write(os.path.join(pcA, "記事", "2026", ".~lock.x.md#"), ",user,pc,21.12.2026 10:00,;\n")
+write(os.path.join(pcA, "記事", "2026", ".jo-history", "x.md", "20261221-100000.md"), "old\n")
+check(not ops.status(pcA)["changed"], ops.status(pcA))
+r = ops.save_draft(pcA)
+check(r.status in ("saved", "nothing") and not r.files, r)
+check(".~lock" not in git(pcA, "ls-files") and ".jo-history" not in git(pcA, "ls-files"), "nothing was recorded")
+
+# ---------------------------------------------------------------- the passphrase is not in an argument
+if shutil.which("ssh-keygen"):
+    secret = "S3cr3t pass-phrase 47"
+    calls = []
+    real_run = subprocess.run
+
+    def spy(cmd, *args, **kw):
+        calls.append((list(cmd), dict(kw.get("env") or {})))
+        return real_run(cmd, *args, **kw)
+
+    ops.subprocess = types.SimpleNamespace(run=spy, TimeoutExpired=subprocess.TimeoutExpired,
+                                           CalledProcessError=subprocess.CalledProcessError)
+    try:
+        key = os.path.join(root, "k1", "id_test")
+        k = ops.setup_key(key, secret)
+        check(k["created"] and k["public_key"].startswith("ssh-ed25519 "), k)
+        os.remove(key + ".pub")
+        k2 = ops.setup_key(key, secret)          # the public key is made again from the private one
+        check(k2["public_key"] == k["public_key"], "the public key is made again with the passphrase")
+    finally:
+        ops.subprocess = subprocess
+    check(calls and all(c[0][0] == "ssh-keygen" for c in calls), calls)
+    for argv, env in calls:
+        check(not any(secret in a for a in argv), f"the passphrase is in an argument: {argv}")
+        check(not any(secret in v for v in env.values()), "the passphrase is in the environment")
+        check("-N" not in argv or argv[argv.index("-N") + 1] == "", f"-N carries a passphrase: {argv}")
+        check("-P" not in argv, f"-P carries a passphrase: {argv}")
+    check(any(e.get("SSH_ASKPASS_REQUIRE") == "force" for _a, e in calls), "askpass was used")
+    # the key is really protected by it
+    bad = subprocess.run(["ssh-keygen", "-y", "-P", "", "-f", key], capture_output=True)
+    check(bad.returncode != 0, "the private key needs its passphrase")
+    good = subprocess.run(["ssh-keygen", "-y", "-P", secret, "-f", key], capture_output=True, text=True)
+    check(good.returncode == 0 and good.stdout.strip() == k["public_key"], "the passphrase opens the key")
+    check(not os.listdir(os.path.dirname(key)) == [], "key files exist")
+    # no passphrase: a key without one, and the empty -N
+    k3 = ops.setup_key(os.path.join(root, "k2", "id_plain"))
+    free = subprocess.run(["ssh-keygen", "-y", "-P", "", "-f", k3["path"]], capture_output=True, text=True)
+    check(free.returncode == 0 and free.stdout.strip() == k3["public_key"], "a key without a passphrase")
+else:
+    print("ssh-keygen is not installed: the passphrase test is skipped")
+
+shutil.rmtree(root, ignore_errors=True)
+print("ok")

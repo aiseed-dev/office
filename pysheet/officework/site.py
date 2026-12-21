@@ -1145,8 +1145,8 @@ def _write(out_dir: str, files: dict, report: Report):
 
 _OPS = ("Article", "SaveResult", "PublishResult", "Conflict", "SiteError", "new_article", "list_articles",
         "save_draft", "resolve_conflicts", "publish", "serve_publish", "history", "status", "writer",
-        "set_writer", "setup", "setup_key", "setup_check", "setup_server", "setup_clone",
-        "admin_instructions", "parse_remote", "article_path")
+        "set_writer", "set_article_meta", "preview", "setup", "setup_key", "setup_check", "setup_server", "setup_clone",
+        "admin_instructions", "parse_remote", "article_path", "host_fingerprint")
 
 
 def __getattr__(name):
@@ -1159,6 +1159,9 @@ def __getattr__(name):
 
 def main(argv: list | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "app":
+        from . import _siteapp
+        return _siteapp.main(argv[1:])
     if not argv or argv[0] != "build":
         from . import _siteops
         return _siteops.main(argv)

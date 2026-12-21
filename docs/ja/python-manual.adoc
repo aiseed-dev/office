@@ -1623,6 +1623,18 @@ draft: true
 題名は `"` で囲みます(題名に `"` があるときは `'` で囲みます)。時刻のある日付は `2026-12-21 09:30` と書きます。カテゴリーが無いときは `category` を、下書きでないときは `draft` を書きません。
 2 人が別々の PC で、同じ日に同じ題名の記事を作ると、同じファイル名になります。後から保存した人には、新しいファイル 2 つの衝突が返ります(下の「衝突したとき」)。
 
+==== 記事の設定(set_article_meta)
+
+`site.set_article_meta(folder, path, title=None, categories=None, date=None, draft=None)` は、Markdown の記事の題名、カテゴリー、日付、下書きの印を、ファイルの先頭(front matter)に書き込みます。結果は、`list_articles` と同じ `Article` です。
+`path` は、サイトのフォルダーの下のパスです(`Article.path` と同じ)。`None` の引数は、そのままにします。`categories=[]` はカテゴリーを消し、`draft=False` は `draft: true` の行を消します。
+変えるのはこれらのキーの行だけです。本文を含め、ほかの行は 1 バイトも変わりません。`- 項目` の行で書いたカテゴリーは、まとめて置き換えます。front matter が無いファイルには、新しく付けます。
+サイトのアプリは、本文の上の欄の保存に使います。題名が空のとき、読めない日付のとき、Markdown でないファイルのとき、ファイルが無いときは、`site.SiteError` を出します。
+
+==== 公開の前に見る(preview)
+
+`site.preview(folder, path=None, out=None)` は、書く人がデザインを当てたページを見られるように、サイトを一時的なフォルダー(`out` があればそこ)に作ります。公開はせず、ネットも使いません。
+結果は、`out`(フォルダー。呼び出した側が消します)、`page`(`path` の記事の、作ったページのファイルのパス。無ければトップページ)、`draft`(その記事が下書きで、作ったページに入っていないとき真)、`built`、`warnings`、`broken_links` です。
+
 ==== 一覧(list_articles)
 
 `site.list_articles(folder, include_pages=True)` は、ページを `Article` のリストで返します。記事が先で(新しい順)、その後に固定ページがパス順で並びます。
@@ -1642,7 +1654,7 @@ draft: true
 `site.save_draft(folder, message=None, choices=None)` は、次の順に行います。
 
 . 書く人の名前があることを確かめます(無ければ `needs_name`)
-. フォルダーの変更を、出力のフォルダーを除いてすべて、1 つの記録にまとめます。`message` を渡さないときは、ファイル名からメッセージを作ります(`下書き保存: a.md, b.md`)
+. フォルダーの変更を、すべて 1 つの記録にまとめます。出力のフォルダー、編集中にエディターが残すロックのファイル(`.~lock.<名前>#`)、エディターが持つ古い版(`.jo-history`)は入れません。`message` を渡さないときは、ファイル名からメッセージを作ります(`下書き保存: a.md, b.md`)
 . 先にサーバーの変更を取ってきて(`git fetch`)、書く人の写しに取り込みます。同じファイルの別の行を直していたときは、git が行ごとに合わせます
 . すべてをサーバーに送ります(`git push`)。途中で別の人が保存していたときは、3 と 4 をやり直します(4 回まで)
 
@@ -1720,8 +1732,9 @@ draft: true
 |===
 |関数 |コマンド |内容
 
-|`site.setup_key(key_path=None, passphrase=None, comment=None)` |`setup-key` |この PC に ed25519 の鍵を作ります(`key_path` が無ければ `~/.ssh/id_ed25519`)。既にある鍵は、そのまま使います。秘密の鍵は、読まず、表示せず、動かしません。`path`、`public_key_path`、`public_key`(1 行)、`fingerprint`、`created` を返します。パスフレーズは、引数として `ssh-keygen` に渡します(コマンドは、環境変数 `OFFICEWORK_KEY_PASSPHRASE` から読みます)。パスフレーズを付けた鍵は、アプリが質問できないので、`ssh-add` で ssh-agent に入れておく必要があります
+|`site.setup_key(key_path=None, passphrase=None, comment=None)` |`setup-key` |この PC に ed25519 の鍵を作ります(`key_path` が無ければ `~/.ssh/id_ed25519`)。既にある鍵は、そのまま使います。秘密の鍵は、読まず、表示せず、動かしません。`path`、`public_key_path`、`public_key`(1 行)、`fingerprint`、`created` を返します。パスフレーズは、ssh の askpass の仕組みで `ssh-keygen` に渡します。このプログラムと `ssh-keygen` だけが持つパイプから読む小さなプログラムを使います。プログラムの引数には出ません(引数は `ps` でこの PC のすべての利用者に見えます)。起動するプログラムの環境変数にも出ません(コマンドは、自分の環境変数 `OFFICEWORK_KEY_PASSPHRASE` から読みます)。Windows では、パスフレーズはまだ使えません。パスフレーズを付けた鍵は、アプリが質問できないので、`ssh-add` で ssh-agent に入れておく必要があります
 |`site.admin_instructions(public_key, server=None, language="ja")` |(`setup-key` が表示)|サーバーの管理者に渡す手順の文です。共用のアカウントを 1 つ作る、その `authorized_keys` に鍵を足す(`restrict` 付き)、パスワードでのログインを止める(`PasswordAuthentication no`、`KbdInteractiveAuthentication no`)、の 3 つです
+|`site.host_fingerprint(server)` |(なし) |サーバーのホスト鍵の指紋を読みます(`ssh-keyscan`)。新しいホスト鍵を受け入れる前に、管理者から聞いた指紋と見比べるために使います。読めないときは空の文字列を返します。何も記録しません
 |`site.setup_check(server, accept_new_host_key=False)` |`setup-check` |ログインを試します。`ok`、`kind`(`ok`、`key_not_registered`、`host_key`、`unreachable`、`no_git`、`failed`)、`detail` を返します。この PC で初めてのサーバーは、`accept_new_host_key` が真でない限り断られます(`host_key`)。真にすると、サーバーのホスト鍵を記憶します
 |`site.setup_server(server, work_copy=None, branch="main", accept_new_host_key=False)` |`setup-server` |サーバーに、bare のリポジトリーと、サイトを作るための作業コピーを作ります。`bare` と `work`(`created` か `exists`)、`work_copy`、`repository` を返します
 |`site.setup_clone(server, folder, title=None)` |`setup-clone` |書く人の写しを `folder` に作ります。新しい空のリポジトリーのときは、`.gitignore`(出力のフォルダー)と、小さな `サイト.toml`(題名、リポジトリー、`公開先 = "folder"`)も書きます。最初の保存で送られます。`folder`、`status`(`created` か `exists`)、`empty` を返します
@@ -1750,6 +1763,9 @@ draft: true
 |`resolve <フォルダー> [--ours <パス>]... [--theirs <パス>]... [--both <パス>]... [--text <パス>=<ファイル>]...` |`site.resolve_conflicts`。`--text` は、文字のファイルの中身をファイル全体にします
 |`publish <フォルダー> [-m <メッセージ>]` と、`resolve` と同じ選び方 |`site.publish`
 |`history <フォルダー> [--path <ファイル>] [--limit <件数>]` |`site.history`
+|`meta <フォルダー> <パス> [--title <題名>] [-c <カテゴリー>]... [--no-category] [--date YYYY-MM-DD] [--draft on\|off]` |`site.set_article_meta`
+|`preview <フォルダー> [--path <ファイル>] [--out <フォルダー>]` |`site.preview`
+|`app [<フォルダー>]` |サイトのアプリです。aiseed office のウィンドウで動きます(サイトの手引き)。フォルダーを渡さないと、最初の準備から始まります
 |`serve-publish <作業コピー> [--no-update]` |サーバーで使います。`site.serve_publish` です。`--json` で 1 行の JSON を出します
 |`setup-key [--key <ファイル>] [--server <アドレス>] [--language ja\|en]` |`site.setup_key` と `site.admin_instructions`
 |`setup-check <サーバー> [--accept-new-host-key]` |`site.setup_check`
