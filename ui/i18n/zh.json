@@ -3392,5 +3392,18 @@
  "server_uploaded": "已把 {} 发送到服务器",
  "server_got": "已下载 {} 个文件",
  "server_sent": "已向服务器发送 {} 个文件",
- "server_upload_save_first": "请先保存文档(文件 > 另存为),使其有名称,然后再上传。"
+ "server_upload_save_first": "请先保存文档(文件 > 另存为),使其有名称,然后再上传。",
+ "md_panel": "Markdown",
+ "md_kind": "段落",
+ "md_text": "文本",
+ "md_other": "其他",
+ "md_code": "代码",
+ "md_code_block": "代码块",
+ "md_quote": "引用",
+ "md_checklist": "清单",
+ "md_rule": "水平线",
+ "md_not_here": "Markdown 无法写入此内容，因此在 Markdown 文档中不可用",
+ "md_kind_set": "已更改段落类型",
+ "md_rule_put": "已插入水平线",
+ "md_only_in_markdown": "Markdown 面板只能在 Markdown 文档中使用"
 }

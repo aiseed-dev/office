@@ -403,6 +403,16 @@ impl Writer {
             self.status = ui::t!("code_view_not_here").into();
             return;
         }
+        // A Markdown document takes what Markdown can write: the buttons and keys of the others
+        // say why and do nothing (src/mdpanel.rs)
+        if id.starts_with("mdp-") {
+            self.md_press(id);
+            return;
+        }
+        if self.md_refuses(id) {
+            self.status = ui::t!("md_not_here").into();
+            return;
+        }
         // **共通の命令は1本の捌き手へ**(2026-08-19)。同じ id の腕を
         // ここに残すと死ぬので、移したら消す
         if ui::appcmd::run(self, id) {

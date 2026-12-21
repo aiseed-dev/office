@@ -607,6 +607,37 @@ fn adoc_fragment(src: &str) -> Vec<DBlock> {
     blocks
 }
 
+/// A horizontal rule as a paragraph, the way the readers make it (the editor's Markdown panel
+/// inserts it; it is written as `---`)
+pub fn rule_paragraph() -> Paragraph {
+    match adoc_fragment("'''").into_iter().next() {
+        Some(DBlock::Para(p)) => p,
+        _ => Paragraph::default(),
+    }
+}
+
+/// Makes `p` a task item (`on`, unchecked) or a plain paragraph again. A task item keeps its
+/// source line (`* [ ] text`) the way the readers make it, so the writer and the layout read it
+/// as they read a task item of a file
+pub fn set_task(doc: &Document, p: &mut Paragraph, on: bool) {
+    let is_task = p.style_id.as_deref() == Some(TASK);
+    if on && !is_task {
+        let text = crate::adoc::runs_text(&p.runs, doc).replace('\n', " ");
+        let line = format!("* [ ] {text}");
+        p.style_id = Some(TASK.to_string());
+        p.raw_adoc = Some(format!("{line}\n"));
+        p.runs = vec![run(&line, CharFormat::default())];
+    } else if !on && is_task {
+        let (_, _, text) = task_parts(p);
+        let mut scratch = Document::default();
+        let mut fresh = 0usize;
+        let runs = crate::inline::parse(&text, &mut scratch, &mut fresh).unwrap_or_else(|_| vec![run(&text, CharFormat::default())]);
+        p.runs = runs.into_iter().filter(|r| r.fmt.footnote.is_none()).collect();
+        p.style_id = None;
+        p.raw_adoc = None;
+    }
+}
+
 /// A code block, made by the AsciiDoc reader from the `----` block with `[source,lang]` above it
 fn code_block(lang: &str, text: &str) -> Vec<DBlock> {
     // The fence is longer than any run of dashes inside the code

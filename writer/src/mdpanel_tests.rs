@@ -1,0 +1,164 @@
+//! Tests of the Markdown panel and of the buttons a Markdown document greys (src/mdpanel.rs).
+
+use crate::*;
+
+fn md_file(name: &str, text: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("ow-mdpanel-{}-{name}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = dir.join(name);
+    std::fs::write(&p, text).unwrap();
+    p
+}
+
+fn button(id: &str) -> &'static ribbon::Cmd {
+    ribbon::base().iter().flat_map(|t| t.cmds.iter()).find(|c| c.id == id).expect("a button of the ribbon")
+}
+
+#[gpui::test]
+fn a_markdown_document_shows_the_markdown_panel(cx: &mut gpui::TestAppContext) {
+    let md = md_file("panel.md", "# 見出し\n\n本文です。\n");
+    let adoc = md_file("panel.adoc", "= 題\n\n本文です。\n");
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, _cx| {
+        this.open(md.clone());
+        assert!(this.is_md_doc());
+        assert!(this.rp_is_markdown(), "a .md document shows the Markdown panel");
+        this.open(adoc.clone());
+        assert!(!this.is_md_doc());
+        assert!(!this.rp_is_markdown(), "an .adoc keeps the paragraph panel");
+        // A new Markdown document is a Markdown one too
+        let mut fresh = Writer::new(None, _cx);
+        fresh.make_md();
+        assert!(fresh.rp_is_markdown());
+    });
+}
+
+#[gpui::test]
+fn buttons_markdown_cannot_write_are_grey_in_markdown_only(cx: &mut gpui::TestAppContext) {
+    let md = md_file("grey.md", "本文です。\n");
+    let adoc = md_file("grey.adoc", "本文です。\n");
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        this.open(adoc.clone());
+        for id in ["underline", "fontcolor", "highlight", "align-center", "fontname", "pagemargins", "edit-header", "insshape"] {
+            assert!(this.usable_here(button(id)), "{id} works in an .adoc");
+        }
+        this.open(md.clone());
+        for id in ["underline", "fontcolor", "highlight", "align-center", "fontname", "fontsize", "pagemargins", "edit-header", "insshape", "co-addcomment", "track-changes", "paracolor", "linespace"] {
+            assert!(!this.usable_here(button(id)), "{id} is grey in a .md");
+        }
+        for id in ["bold", "italic", "strikeout", "markers", "numbering", "instable", "insimage", "footnote", "inshyperlink", "save"] {
+            assert!(this.usable_here(button(id)), "{id} works in a .md");
+        }
+        // The tabs keep their place: none is hidden because all its buttons are grey
+        for i in 0..ribbon::writer_tabs().len() {
+            assert!(!this.tab_hidden_now(i) || Writer::ctx_tab_hidden(i), "tab {i} was hidden");
+        }
+        // Ctrl+U comes to the same place as the button: nothing changes, the status says why
+        this.ed.insert("字");
+        this.doc.set_body_text(this.ed.text());
+        let before = this.doc.clone();
+        this.status = SharedString::default();
+        this.ed.select_all();
+        this.run_cmd("underline", cx);
+        assert_eq!(this.status.to_string(), ui::t!("md_not_here"));
+        assert!(this.doc == before, "underline changed the document");
+        // Bold still works
+        this.run_cmd("bold", cx);
+        assert!(this.doc.char_format_at(this.ed.selection()).bold);
+    });
+}
+
+#[gpui::test]
+fn the_alignment_of_a_table_column_stays_on_in_markdown(cx: &mut gpui::TestAppContext) {
+    let md = md_file("table.md", "| a | b |\n|---|---|\n| 1 | 2 |\n");
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, _cx| {
+        this.open(md.clone());
+        assert!(!this.md_allows("align-center"), "a paragraph has no alignment in Markdown");
+        this.switch_target(Target::Cell { table: 0, row: 1, col: 1 });
+        assert!(this.md_allows("align-center"), "a column has one");
+        assert!(!this.md_allows("align-just"));
+        // The fields of the table panel that Markdown cannot write do nothing
+        let was = this.doc.tables().next().unwrap().look.last_row;
+        this.rp_toggle("t-total");
+        assert_eq!(this.doc.tables().next().unwrap().look.last_row, was);
+        this.rp_press("t-row-below");
+        assert_eq!(this.doc.tables().next().unwrap().rows.len(), 3, "a row can be added");
+    });
+}
+
+#[gpui::test]
+fn the_markdown_panel_changes_the_kind_and_saves_it_as_markdown(cx: &mut gpui::TestAppContext) {
+    let md = md_file("kind.md", "# 題\n\n最初の段落。\n\n次の段落。\n");
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        this.open(md.clone());
+        // The second paragraph becomes a level-2 heading
+        let at = this.ed.text().find("最初").unwrap();
+        this.ed.move_to(at, false);
+        this.run_cmd("mdp-h2", cx);
+        let out = typeset::md::write(&this.doc).0;
+        assert!(out.contains("## 最初の段落。"), "{out}");
+        assert!(this.rp_para().is_some_and(|p| p.style == typeset::ParaStyle::Heading(2)));
+        // A quote
+        let at = this.ed.text().find("次").unwrap();
+        this.ed.move_to(at, false);
+        this.run_cmd("mdp-quote", cx);
+        assert!(typeset::md::write(&this.doc).0.contains("> 次の段落。"));
+        // A code block
+        this.run_cmd("mdp-code-block", cx);
+        let out = typeset::md::write(&this.doc).0;
+        assert!(out.contains("```\n次の段落。\n```"), "{out}");
+        // Back to a plain paragraph
+        this.run_cmd("mdp-normal", cx);
+        let out = typeset::md::write(&this.doc).0;
+        assert!(out.contains("\n次の段落。\n") && !out.contains("```"), "{out}");
+        // A checklist, and back
+        this.run_cmd("mdp-checklist", cx);
+        let out = typeset::md::write(&this.doc).0;
+        assert!(out.contains("- [ ] 次の段落。"), "{out}");
+        this.run_cmd("mdp-checklist", cx);
+        let out = typeset::md::write(&this.doc).0;
+        assert!(out.contains("\n次の段落。\n") && !out.contains("[ ]"), "{out}");
+        // A rule under the paragraph
+        this.run_cmd("mdp-rule", cx);
+        let out = typeset::md::write(&this.doc).0;
+        assert!(out.contains("次の段落。\n\n---\n"), "{out}");
+        // Inline code
+        let at = this.ed.text().find("最初").unwrap();
+        this.ed.move_to(at, false);
+        this.ed.move_to(at + "最初".len(), true);
+        this.run_cmd("mdp-code", cx);
+        assert!(typeset::md::write(&this.doc).0.contains("`最初`"));
+    });
+}
+
+#[gpui::test]
+fn the_markdown_panel_buttons_do_nothing_in_other_documents(cx: &mut gpui::TestAppContext) {
+    let adoc = md_file("other.adoc", "本文です。\n");
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        this.open(adoc.clone());
+        let before = this.doc.clone();
+        this.run_cmd("mdp-h2", cx);
+        assert!(this.doc == before);
+        assert_eq!(this.status.to_string(), ui::t!("md_only_in_markdown"));
+    });
+}
+
+#[gpui::test]
+fn the_panel_leaves_a_rule_and_a_picture_alone(cx: &mut gpui::TestAppContext) {
+    let md = md_file("keep.md", "上の段落。\n\n---\n\n下の段落。\n");
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        this.open(md.clone());
+        // The rule is the empty paragraph between the two
+        let at = this.ed.text().find('\n').unwrap() + 1;
+        this.ed.move_to(at, false);
+        this.run_cmd("mdp-h2", cx);
+        this.run_cmd("mdp-checklist", cx);
+        let out = typeset::md::write(&this.doc).0;
+        assert!(out.contains("上の段落。\n\n---\n\n下の段落。"), "{out}");
+    });
+}

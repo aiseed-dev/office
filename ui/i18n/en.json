@@ -3392,5 +3392,18 @@
  "server_uploaded": "Sent {} to the server",
  "server_got": "Downloaded {} files",
  "server_sent": "Sent {} files to the server",
- "server_upload_save_first": "Save the document first (File > Save As), so that it has a name. Then upload it."
+ "server_upload_save_first": "Save the document first (File > Save As), so that it has a name. Then upload it.",
+ "md_panel": "Markdown",
+ "md_kind": "Paragraph",
+ "md_text": "Text",
+ "md_other": "Other",
+ "md_code": "Code",
+ "md_code_block": "Code block",
+ "md_quote": "Quote",
+ "md_checklist": "Checklist",
+ "md_rule": "Horizontal rule",
+ "md_not_here": "Markdown cannot write this, so it is not used in a Markdown document",
+ "md_kind_set": "Paragraph kind changed",
+ "md_rule_put": "Horizontal rule inserted",
+ "md_only_in_markdown": "The Markdown panel works in a Markdown document only"
 }

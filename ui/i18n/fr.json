@@ -3392,5 +3392,18 @@
  "server_uploaded": "{} envoyé au serveur",
  "server_got": "{} fichiers téléchargés",
  "server_sent": "{} fichiers envoyés au serveur",
- "server_upload_save_first": "Enregistrez d'abord le document (Fichier > Enregistrer sous) pour qu'il ait un nom. Téléversez-le ensuite."
+ "server_upload_save_first": "Enregistrez d'abord le document (Fichier > Enregistrer sous) pour qu'il ait un nom. Téléversez-le ensuite.",
+ "md_panel": "Markdown",
+ "md_kind": "Paragraphe",
+ "md_text": "Texte",
+ "md_other": "Autres",
+ "md_code": "Code",
+ "md_code_block": "Bloc de code",
+ "md_quote": "Citation",
+ "md_checklist": "Liste de tâches",
+ "md_rule": "Ligne horizontale",
+ "md_not_here": "Markdown ne peut pas enregistrer cela, donc ce n'est pas disponible dans un document Markdown",
+ "md_kind_set": "Type de paragraphe modifié",
+ "md_rule_put": "Ligne horizontale insérée",
+ "md_only_in_markdown": "Le panneau Markdown ne fonctionne que dans un document Markdown"
 }

@@ -3392,5 +3392,18 @@
  "server_uploaded": "Đã gửi {} lên máy chủ",
  "server_got": "Đã tải xuống {} tệp",
  "server_sent": "Đã gửi {} tệp lên máy chủ",
- "server_upload_save_first": "Hãy lưu tài liệu trước (Tệp > Lưu thành) để có tên. Sau đó tải lên."
+ "server_upload_save_first": "Hãy lưu tài liệu trước (Tệp > Lưu thành) để có tên. Sau đó tải lên.",
+ "md_panel": "Markdown",
+ "md_kind": "Đoạn văn",
+ "md_text": "Văn bản",
+ "md_other": "Khác",
+ "md_code": "Mã",
+ "md_code_block": "Khối mã",
+ "md_quote": "Trích dẫn",
+ "md_checklist": "Danh sách việc cần làm",
+ "md_rule": "Đường kẻ ngang",
+ "md_not_here": "Markdown không thể ghi nội dung này nên không dùng được trong tài liệu Markdown",
+ "md_kind_set": "Đã đổi loại đoạn văn",
+ "md_rule_put": "Đã chèn đường kẻ ngang",
+ "md_only_in_markdown": "Bảng Markdown chỉ dùng được trong tài liệu Markdown"
 }

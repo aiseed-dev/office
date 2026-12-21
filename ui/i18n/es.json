@@ -3392,5 +3392,18 @@
  "server_uploaded": "{} enviado al servidor",
  "server_got": "{} archivos descargados",
  "server_sent": "{} archivos enviados al servidor",
- "server_upload_save_first": "Guarde primero el documento (Archivo > Guardar como) para que tenga nombre. Después súbalo."
+ "server_upload_save_first": "Guarde primero el documento (Archivo > Guardar como) para que tenga nombre. Después súbalo.",
+ "md_panel": "Markdown",
+ "md_kind": "Párrafo",
+ "md_text": "Texto",
+ "md_other": "Otros",
+ "md_code": "Código",
+ "md_code_block": "Bloque de código",
+ "md_quote": "Cita",
+ "md_checklist": "Lista de tareas",
+ "md_rule": "Línea horizontal",
+ "md_not_here": "Markdown no puede guardar esto, por eso no está disponible en un documento Markdown",
+ "md_kind_set": "Tipo de párrafo cambiado",
+ "md_rule_put": "Línea horizontal insertada",
+ "md_only_in_markdown": "El panel Markdown solo funciona en un documento Markdown"
 }

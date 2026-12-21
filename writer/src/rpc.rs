@@ -203,6 +203,8 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
                     || id == ui::notice::TRUST_ID
                     || id == ui::notice::CLOSE_ID
                     || id.starts_with("md:")
+                    // A button of the Markdown panel
+                    || id.starts_with("mdp-")
                     // A macro button of the Plugins tab
                     || id.starts_with(face::ribbon::USER_PREFIX)
                     // Every button, also the ones the ribbon settings file

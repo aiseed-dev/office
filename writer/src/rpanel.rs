@@ -406,6 +406,9 @@ impl Writer {
 
     /// Puts a number into its field's property
     pub(crate) fn rp_apply(&mut self, id: &'static str, v: f32) {
+        if self.is_md_doc() && Self::md_off_id(id) {
+            return;
+        }
         if id.starts_with("d-") {
             self.dlg_set(id, v);
             // A picture keeps its proportions in the dialog while the box is on
@@ -525,6 +528,9 @@ impl Writer {
 
     /// Opens a number field for typing
     pub(crate) fn rp_begin(&mut self, id: &'static str) {
+        if self.is_md_doc() && Self::md_off_id(id) {
+            return;
+        }
         self.rp_commit();
         let first = if id.starts_with("s-") { self.dlg_text_value(id) } else { num(self.rp_value_num(id)) };
         self.rp_ed = Editor::new(&first);
@@ -551,6 +557,9 @@ impl Writer {
 
     /// One step of the arrows of a field
     pub(crate) fn rp_step(&mut self, id: &'static str, dir: f32) {
+        if self.is_md_doc() && Self::md_off_id(id) {
+            return;
+        }
         self.rp_commit();
         let (step, _, _) = Self::rp_range(id);
         let v = (self.rp_value_num(id) / step).round() * step + dir * step;
@@ -617,6 +626,9 @@ impl Writer {
     }
 
     pub(crate) fn rp_toggle(&mut self, id: &'static str) {
+        if self.is_md_doc() && Self::md_off_id(id) {
+            return;
+        }
         self.rp_commit();
         if id.starts_with("d-") {
             self.dlg_toggle(id);
@@ -670,6 +682,9 @@ impl Writer {
     }
 
     pub(crate) fn rp_pick(&mut self, id: &'static str, item: u8) {
+        if self.is_md_doc() && Self::md_off_id(id) {
+            return;
+        }
         self.rp_commit();
         self.rp_combo = None;
         if id.starts_with("d-") {
@@ -734,6 +749,9 @@ impl Writer {
     }
 
     pub(crate) fn rp_set_colour(&mut self, id: &'static str, colour: Option<u32>) {
+        if self.is_md_doc() && Self::md_off_id(id) {
+            return;
+        }
         self.rp_commit();
         self.rp_combo = None;
         if id.starts_with("d-") {
@@ -890,6 +908,9 @@ impl Writer {
     }
 
     pub(crate) fn rp_press(&mut self, id: &'static str) {
+        if self.is_md_doc() && Self::md_off_id(id) {
+            return;
+        }
         self.rp_commit();
         self.rp_combo = None;
         if id.starts_with("d-") {
@@ -1249,9 +1270,13 @@ impl Writer {
 
     pub(crate) fn rp_table_panel(&self, cx: &mut Context<Self>, look: &Look) -> gpui::Div {
         let us = look.us;
+        let md = self.is_md_doc();
+        // In a Markdown document the fields that Markdown cannot write are grey
+        let off = |el: gpui::Div, on: bool| if on { self.rp_off(look, el) } else { el };
         let mut d = div().flex().flex_col().gap(px(us * 6.0));
         // Rows and columns
-        d = d.child(div().flex().flex_row().gap(px(us * 6.0))
+        let mut top = div().flex().flex_col().gap(px(us * 6.0));
+        top = top.child(div().flex().flex_row().gap(px(us * 6.0))
             .child(div().flex().flex_col().flex_1().min_w(px(0.0)).gap(px(us * 6.0))
                 .child(look.header(ui::t!("rp_rows")))
                 .child(self.rp_check(cx, look, "t-header", ui::t!("rp_t_header")))
@@ -1262,34 +1287,35 @@ impl Writer {
                 .child(self.rp_check(cx, look, "t-first", ui::t!("rp_t_first")))
                 .child(self.rp_check(cx, look, "t-last", ui::t!("rp_t_last")))
                 .child(self.rp_check(cx, look, "t-colband", ui::t!("rp_t_banded")))));
-        d = d.child(look.sep());
+        top = top.child(look.sep());
         // Borders: the buttons set the edges of the cell the cursor is in
-        let [top, left, bottom, right] = self.rp_cell_edges();
-        d = d.child(look.header(ui::t!("rp_borders")));
+        let [e_top, e_left, e_bottom, e_right] = self.rp_cell_edges();
+        top = top.child(look.header(ui::t!("rp_borders")));
         // The width and the colour of the table's lines (the model keeps them for the whole table)
         // As Euro-Office: the line size box, then "色" and the swatch, in one row
         let size_box = self.rp_spin(cx, look, "t-bw", Some(93.0));
-        d = d.child(self.rp_colour_button_at(cx, look, "t-bc", ui::t!("rp_border_colour"), true, Some(size_box)));
-        d = d.child(look.label(ui::t!("rp_select_borders")));
-        let all = top && left && bottom && right;
-        let none = !(top || left || bottom || right);
+        top = top.child(self.rp_colour_button_at(cx, look, "t-bc", ui::t!("rp_border_colour"), true, Some(size_box)));
+        top = top.child(look.label(ui::t!("rp_select_borders")));
+        let all = e_top && e_left && e_bottom && e_right;
+        let none = !(e_top || e_left || e_bottom || e_right);
         // The ten buttons of Euro-Office, in its order: all, none, inner, outer; then left, inner
         // vertical, right, top, inner horizontal, bottom
         let (ih, iv) = self.rp_table().map(|(t, _, _)| (t.borders.inside_h, t.borders.inside_v)).unwrap_or_default();
-        d = d.child(div().flex().flex_row().gap(px(us * 4.0))
+        top = top.child(div().flex().flex_row().gap(px(us * 4.0))
             .child(self.rp_icon_tool(cx, look, "t-b-all", "border-all", all, ui::t!("rp_tip_all")))
             .child(self.rp_icon_tool(cx, look, "t-b-none", "border-no", none, ui::t!("rp_tip_none")))
             .child(self.rp_icon_tool(cx, look, "t-b-inner", "border-inside", ih && iv, ui::t!("rp_tip_inner")))
             .child(self.rp_icon_tool(cx, look, "t-b-outer", "border-out", all, ui::t!("rp_tip_outer"))));
-        d = d.child(div().flex().flex_row().gap(px(us * 4.0)).mt(px(us * 4.0))
-            .child(self.rp_icon_tool(cx, look, "t-b-left", "border-left", left, ui::t!("rp_tip_left")))
+        top = top.child(div().flex().flex_row().gap(px(us * 4.0)).mt(px(us * 4.0))
+            .child(self.rp_icon_tool(cx, look, "t-b-left", "border-left", e_left, ui::t!("rp_tip_left")))
             .child(self.rp_icon_tool(cx, look, "t-b-innerv", "border-insidevert", iv, ui::t!("rp_tip_inner_vert")))
-            .child(self.rp_icon_tool(cx, look, "t-b-right", "border-right", right, ui::t!("rp_tip_right")))
-            .child(self.rp_icon_tool(cx, look, "t-b-top", "border-top", top, ui::t!("rp_tip_top")))
+            .child(self.rp_icon_tool(cx, look, "t-b-right", "border-right", e_right, ui::t!("rp_tip_right")))
+            .child(self.rp_icon_tool(cx, look, "t-b-top", "border-top", e_top, ui::t!("rp_tip_top")))
             .child(self.rp_icon_tool(cx, look, "t-b-innerh", "border-insidehor", ih, ui::t!("rp_tip_inner_hor")))
-            .child(self.rp_icon_tool(cx, look, "t-b-bottom", "border-bottom", bottom, ui::t!("rp_tip_bottom"))));
-        d = d.child(self.rp_colour_button(cx, look, "t-bg", ui::t!("rp_back_colour")));
-        d = d.child(look.sep());
+            .child(self.rp_icon_tool(cx, look, "t-b-bottom", "border-bottom", e_bottom, ui::t!("rp_tip_bottom"))));
+        top = top.child(self.rp_colour_button(cx, look, "t-bg", ui::t!("rp_back_colour")));
+        top = top.child(look.sep());
+        d = d.child(off(top, md));
         // Rows and columns of the cell
         let c = look.c;
         let menu_open = self.rp_combo == Some("t-edit");
@@ -1327,7 +1353,8 @@ impl Writer {
         }
         d = d.child(look.sep());
         // Cell size
-        d = d.child(look.header(ui::t!("rp_cell_size")));
+        let mut rest = div().flex().flex_col().gap(px(us * 6.0));
+        rest = rest.child(look.header(ui::t!("rp_cell_size")));
         let tool = |t: &Self, cx: &mut Context<Self>, id: &'static str, vertical: bool, tip: &str| {
             let glyph = div().relative().w(px(us * 14.0)).h(px(us * 14.0))
                 .child(div().absolute().left(px(0.0)).top(px(0.0)).w(px(us * 14.0)).h(px(us * 14.0)).border_1().border_color(look.c.icon))
@@ -1338,21 +1365,23 @@ impl Writer {
                 });
             t.rp_tool(cx, look, id, glyph, false, tip)
         };
-        d = d.child(div().flex().flex_row().items_center().gap(px(us * 6.0))
+        rest = rest.child(div().flex().flex_row().items_center().gap(px(us * 6.0))
             .child(div().flex_1().min_w(px(0.0)).child(look.label(ui::t!("rp_height"))))
             .child(self.rp_spin(cx, look, "t-h", Some(84.0)))
             .child(tool(self, cx, "t-dist-rows", false, ui::t!("rp_distribute_rows"))));
-        d = d.child(div().flex().flex_row().items_center().gap(px(us * 6.0))
+        rest = rest.child(div().flex().flex_row().items_center().gap(px(us * 6.0))
             .child(div().flex_1().min_w(px(0.0)).child(look.label(ui::t!("rp_width"))))
             .child(self.rp_spin(cx, look, "t-w", Some(84.0)))
             .child(tool(self, cx, "t-dist-cols", true, ui::t!("rp_distribute_cols"))));
-        d = d.child(self.rp_check(cx, look, "t-autofit", ui::t!("rp_autofit")));
-        d = d.child(look.sep());
-        d = d.child(self.rp_check(cx, look, "t-repeat", ui::t!("rp_repeat_row")));
-        d = d.child(look.sep());
-        d = d.child(self.rp_advanced_link(cx, look, "adv-t"));
+        rest = rest.child(self.rp_check(cx, look, "t-autofit", ui::t!("rp_autofit")));
+        rest = rest.child(look.sep());
+        rest = rest.child(self.rp_check(cx, look, "t-repeat", ui::t!("rp_repeat_row")));
+        rest = rest.child(look.sep());
+        rest = rest.child(self.rp_advanced_link(cx, look, "adv-t"));
+        d = d.child(off(rest, md));
         d
     }
+
 
     /// The width and the height of the selected drawing as number fields (the picture keeps its
     /// proportions)
@@ -1381,6 +1410,10 @@ impl Writer {
         d = d.child(look.sep());
         d = d.child(self.rp_advanced_link(cx, look, "adv-i"));
         let _ = us;
+        // Markdown writes the file of a picture and its description, not its size
+        if self.is_md_doc() {
+            return self.rp_off(look, d);
+        }
         d
     }
 
@@ -1451,6 +1484,7 @@ impl Writer {
         for k in RpKind::ALL {
             let enabled = self.rp_available(k);
             let tip = match k {
+                RpKind::Paragraph if self.is_md_doc() => ui::t!("md_panel"),
                 RpKind::Paragraph => ui::t!("rp_paragraph_settings"),
                 RpKind::Table => ui::t!("rp_table_settings"),
                 RpKind::Image => ui::t!("rp_image_settings"),
@@ -1487,6 +1521,7 @@ impl Writer {
         let look = self.rp_look(dk);
         let kind = self.rp_kind_shown();
         let body = match kind {
+            RpKind::Paragraph if self.is_md_doc() => self.rp_markdown(cx, &look),
             RpKind::Paragraph => self.rp_paragraph(cx, &look),
             RpKind::Table => self.rp_table_panel(cx, &look),
             RpKind::Image => self.rp_image_panel(cx, &look),

@@ -318,11 +318,13 @@ impl Writer {
                     t.insert(cur, '|');
                     t
                 });
+                // Grey where the document cannot take a font (a Markdown document)
+                let usable = !dlg_open && !self.md_refuses(id);
                 let open_it = move |v: &mut Writer, cx: &mut gpui::Context<Writer>| v.run_from_ribbon(id, cx);
                 let el = div().relative().w(px(w)).child(self.rb_mark(id).absolute().size_full());
                 let el = match typed {
-                    Some(t) => el.child(ui::controls::combo_typing(format!("rb-{id}"), t, !dlg_open, ch, us, cx, open_it)),
-                    None => el.child(ui::controls::combo(format!("rb-{id}"), text, self.open_list == Some(id), !dlg_open, ch, us, cx, open_it)),
+                    Some(t) => el.child(ui::controls::combo_typing(format!("rb-{id}"), t, usable, ch, us, cx, open_it)),
+                    None => el.child(ui::controls::combo(format!("rb-{id}"), text, self.open_list == Some(id), usable, ch, us, cx, open_it)),
                 };
                 Some((el.into_any_element(), w))
             }

@@ -23,7 +23,7 @@
 //! Emoji codes and LaTeX are not parsed.
 
 /// Which syntaxes of the extension set are on
-pub use crate::md_doc::{read, seal, set_format, write};
+pub use crate::md_doc::{read, rule_paragraph, seal, set_format, set_task, write};
 
 #[derive(Clone, Copy, Default)]
 pub struct Ext {

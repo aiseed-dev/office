@@ -13546,5 +13546,57 @@
  {
   "key": "server_upload_save_first",
   "kind": "msg"
+ },
+ {
+  "key": "md_panel",
+  "kind": "msg"
+ },
+ {
+  "key": "md_kind",
+  "kind": "msg"
+ },
+ {
+  "key": "md_text",
+  "kind": "msg"
+ },
+ {
+  "key": "md_other",
+  "kind": "msg"
+ },
+ {
+  "key": "md_code",
+  "kind": "msg"
+ },
+ {
+  "key": "md_code_block",
+  "kind": "msg"
+ },
+ {
+  "key": "md_quote",
+  "kind": "msg"
+ },
+ {
+  "key": "md_checklist",
+  "kind": "msg"
+ },
+ {
+  "key": "md_rule",
+  "kind": "msg"
+ },
+ {
+  "key": "md_not_here",
+  "kind": "msg"
+ },
+ {
+  "key": "md_kind_set",
+  "kind": "msg"
+ },
+ {
+  "key": "md_rule_put",
+  "kind": "msg"
+ },
+ {
+  "key": "md_only_in_markdown",
+  "kind": "msg"
  }
 ]

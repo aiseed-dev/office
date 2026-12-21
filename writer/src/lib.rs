@@ -947,6 +947,10 @@ impl Writer {
         if self.view_only && !Self::VIEW_OK.contains(&cmd.id) {
             return false;
         }
+        // A Markdown document takes what Markdown can write (src/mdpanel.rs)
+        if self.md_refuses(cmd.id) {
+            return false;
+        }
         // The view switch is for an .adoc
         if cmd.id == "code-view" && !self.can_switch_code_view() {
             return false;
@@ -976,6 +980,10 @@ impl Writer {
     pub(crate) fn tab_hidden_now(&self, i: usize) -> bool {
         if Self::ctx_tab_hidden(i) {
             return true;
+        }
+        // A Markdown document keeps the tabs of the ribbon; the buttons it cannot write are grey
+        if self.is_md_doc() {
+            return false;
         }
         // A tab that holds only the user's Python buttons (a tab made by the
         // ribbon settings file) stays shown
@@ -1783,6 +1791,7 @@ pub(crate) use msgbox::MsgYes;
 mod view;
 mod panels;
 mod rpanel;
+mod mdpanel;
 mod dialogs;
 mod search;
 mod printpage;
@@ -1813,6 +1822,8 @@ pub use part::PartOptions;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod mdpanel_tests;
 #[cfg(test)]
 mod macro_tests;
 #[cfg(test)]

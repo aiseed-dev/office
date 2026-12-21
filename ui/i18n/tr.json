@@ -3392,5 +3392,18 @@
  "server_uploaded": "{} sunucuya gönderildi",
  "server_got": "{} dosya indirildi",
  "server_sent": "{} dosya sunucuya gönderildi",
- "server_upload_save_first": "Önce belgeyi kaydedin (Dosya > Farklı Kaydet), böylece adı olur. Sonra yükleyin."
+ "server_upload_save_first": "Önce belgeyi kaydedin (Dosya > Farklı Kaydet), böylece adı olur. Sonra yükleyin.",
+ "md_panel": "Markdown",
+ "md_kind": "Paragraf",
+ "md_text": "Metin",
+ "md_other": "Diğer",
+ "md_code": "Kod",
+ "md_code_block": "Kod bloğu",
+ "md_quote": "Alıntı",
+ "md_checklist": "Yapılacaklar listesi",
+ "md_rule": "Yatay çizgi",
+ "md_not_here": "Markdown bunu yazamaz, bu yüzden Markdown belgesinde kullanılamaz",
+ "md_kind_set": "Paragraf türü değiştirildi",
+ "md_rule_put": "Yatay çizgi eklendi",
+ "md_only_in_markdown": "Markdown paneli yalnızca Markdown belgesinde çalışır"
 }
