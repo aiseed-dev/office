@@ -56,6 +56,10 @@ pandas = ["pandas"]
 # 背負わせない
 mcp = ["mcp"]
 
+# Publishing to Cloudflare Pages (`公開先 = "cloudflare"` of officework.site). It is used
+# on the server only, and optional: nobody else has to install it.
+cloudflare = ["cf-publish>=0.3.1"]
+
 # **アプリを起こす口**。`aiseed-office` と打つと、機械に入っている
 # aiseed office を探して起こします。**実行ファイルはこの wheel には
 # 入っていません**(2026-08-21。DESIGN「wheel からアプリを外す」) —

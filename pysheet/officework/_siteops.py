@@ -1,0 +1,1342 @@
+"""The operations of the site app, in Python and on the command line (`officework.site`).
+
+    from officework import site
+    path = site.new_article("~/blog", "新製品のお知らせ", categories=["お知らせ"])
+    site.save_draft("~/blog")          # record the changes and share them through the server
+    site.publish("~/blog")             # save, then build and publish on the server
+
+The site folder is a git repository whose `origin` is a bare repository on the server. The
+writers never see git: this module records, merges and sends. Everything goes through the
+system `git`, `ssh` and `ssh-keygen`, with the user's own ssh settings (BatchMode, no
+passwords). `OFFICEWORK_SSH_CONFIG` names an ssh config file for tests (as in face/src/sftp.rs).
+
+The Flet app only puts a screen on these functions; nothing is done only in the screen.
+"""
+
+from __future__ import annotations
+
+import datetime as _dt
+import json
+import os
+import re
+import shlex
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import unicodedata
+from dataclasses import dataclass, field, fields, is_dataclass
+
+from . import site as _site
+
+__all__ = ["Article", "SaveResult", "PublishResult", "Conflict", "SiteError", "new_article",
+           "article_path", "list_articles", "save_draft", "resolve_conflicts", "publish",
+           "serve_publish", "history", "status", "writer", "set_writer", "setup", "setup_key",
+           "setup_check", "setup_server", "setup_clone", "admin_instructions", "parse_remote"]
+
+CONFIG_ENV = "OFFICEWORK_SSH_CONFIG"
+DEFAULT_BRANCH = "main"
+DEFAULT_KEY = "~/.ssh/id_ed25519"
+SLUG_MAX = 40
+
+
+class SiteError(Exception):
+    """A failure that the caller can show as it is (the message is for people)."""
+
+
+# ---------------------------------------------------------------- results
+
+
+def _jsonable(x):
+    if is_dataclass(x) and not isinstance(x, type):
+        return {f.name: _jsonable(getattr(x, f.name)) for f in fields(x)}
+    if isinstance(x, dict):
+        return {str(k): _jsonable(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_jsonable(v) for v in x]
+    if isinstance(x, (_dt.datetime, _dt.date)):
+        return x.isoformat(sep=" ") if isinstance(x, _dt.datetime) and (x.hour or x.minute) \
+            else x.strftime("%Y-%m-%d")
+    return x
+
+
+class _Result:
+    def to_dict(self) -> dict:
+        return _jsonable(self)
+
+
+@dataclass
+class Article(_Result):
+    """One page of the site, as listed by `list_articles`."""
+    path: str                 # under the site folder, with "/"
+    abs: str = ""
+    kind: str = "article"     # "article" (has a date) | "page" (fixed page)
+    format: str = "md"        # "md" | "adoc" | "html"
+    title: str = ""
+    date: _dt.datetime | None = None
+    categories: list = field(default_factory=list)
+    draft: bool = False
+    changed: bool = False     # not saved yet (new, edited or deleted since the last save)
+    state: str = ""           # "" | "new" | "modified" | "deleted"
+
+
+@dataclass
+class Conflict(_Result):
+    """A file that git could not merge. `ours` is the writer's text, `theirs` the server's."""
+    path: str
+    kind: str = "both_modified"   # both_modified | both_added | deleted_by_us | deleted_by_them
+    ours: str | None = None       # None: deleted on that side
+    theirs: str | None = None
+    base: str | None = None
+    binary: bool = False
+    merged: str = ""              # the merge with <<<<<<< ours / ======= / >>>>>>> theirs marks
+    hunks: list = field(default_factory=list)   # [{"ours": str, "theirs": str}] the lines in dispute
+
+
+@dataclass
+class SaveResult(_Result):
+    """What `save_draft` did.
+
+    status: "saved" | "nothing" | "needs_name" | "conflict" | "offline" | "error"
+    """
+    status: str = ""
+    folder: str = ""
+    commit: str = ""              # the commit made by this save ("" if there was nothing to record)
+    files: list = field(default_factory=list)     # the files recorded
+    merged: bool = False          # the server's changes were taken in
+    pushed: bool = False          # sent to the server
+    conflicts: list = field(default_factory=list)  # list of Conflict (status "conflict")
+    error: str = ""
+    message: str = ""             # one line for the writer
+
+
+@dataclass
+class PublishResult(_Result):
+    """What `publish` did. status: "published" | "failed", or the status of the save that
+    stopped it ("needs_name", "conflict", "offline", "error")."""
+    status: str = ""
+    target: str = ""              # "folder" | "cloudflare"
+    url: str = ""                 # Cloudflare: the address of the deployment
+    commit: str = ""              # the commit that was built on the server
+    pages: int = 0
+    articles: int = 0
+    warnings: list = field(default_factory=list)
+    broken_links: list = field(default_factory=list)
+    token_present: bool | None = None   # Cloudflare: the server has the token (never its value)
+    error: str = ""
+    message: str = ""
+    save: SaveResult | None = None
+
+
+# ---------------------------------------------------------------- process helpers
+
+
+class _R:
+    def __init__(self, rc: int, out: bytes, err: bytes):
+        self.rc, self.raw, self.err_raw = rc, out, err
+
+    @property
+    def out(self) -> str:
+        return self.raw.decode("utf-8", "replace")
+
+    @property
+    def err(self) -> str:
+        return self.err_raw.decode("utf-8", "replace")
+
+    @property
+    def ok(self) -> bool:
+        return self.rc == 0
+
+
+def _env(extra: dict | None = None) -> dict:
+    env = dict(os.environ)
+    env["LC_ALL"] = "C"
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    env["GIT_MERGE_AUTOEDIT"] = "no"
+    cfg = os.environ.get(CONFIG_ENV)
+    if cfg:
+        env["GIT_SSH_COMMAND"] = "ssh -F " + shlex.quote(cfg) + " -o BatchMode=yes"
+    elif not env.get("GIT_SSH_COMMAND"):
+        env["GIT_SSH_COMMAND"] = "ssh -o BatchMode=yes"
+    if extra:
+        env.update(extra)
+    return env
+
+
+def _run(cmd: list, *, input: bytes | None = None, env: dict | None = None, timeout: float = 300,
+         cwd: str | None = None) -> _R:
+    try:
+        cp = subprocess.run(cmd, input=input, capture_output=True, env=env or _env(), timeout=timeout,
+                            cwd=cwd)
+    except FileNotFoundError:
+        raise SiteError(f"the command '{cmd[0]}' is not installed")
+    except subprocess.TimeoutExpired:
+        raise SiteError(f"'{cmd[0]}' did not finish in {int(timeout)} seconds")
+    return _R(cp.returncode, cp.stdout, cp.stderr)
+
+
+def _git(folder: str, *args: str, input: bytes | None = None, check: bool = True,
+         extra_env: dict | None = None, timeout: float = 300) -> _R:
+    cmd = ["git", "-c", "core.quotepath=off", "-c", "core.autocrlf=false", "-c", "core.safecrlf=false",
+           "-C", folder, *args]
+    r = _run(cmd, input=input, env=_env(extra_env), timeout=timeout)
+    if check and r.rc != 0:
+        raise SiteError(f"git {args[0]}: {(r.err or r.out).strip()}")
+    return r
+
+
+# ---------------------------------------------------------------- the server address
+
+
+@dataclass
+class Remote:
+    url: str
+    host: str | None = None   # None: a path on this PC (tests, or the server itself)
+    user: str = ""
+    port: int | None = None
+    path: str = ""
+
+    @property
+    def target(self) -> str:
+        return f"{self.user}@{self.host}" if self.user else (self.host or "")
+
+
+def parse_remote(url: str) -> Remote:
+    """`ssh://user@host:port/path`, `user@host:path` or a plain path (a repository on this PC)."""
+    u = url.strip()
+    m = re.match(r"^ssh://(?:([^@/]+)@)?([^:/]+)(?::(\d+))?(/.*)$", u)
+    if m:
+        return Remote(u, m.group(2), m.group(1) or "", int(m.group(3)) if m.group(3) else None, m.group(4))
+    if u.startswith("file://"):
+        return Remote(u, None, path=u[7:])
+    m = re.match(r"^(?:([^@/:]+)@)?([^/:@]+):(.+)$", u)
+    if m and not re.match(r"^[A-Za-z]:[\\/]", u):
+        return Remote(u, m.group(2), m.group(1) or "", None, m.group(3))
+    return Remote(u, None, path=os.path.expanduser(u))
+
+
+def _default_work_copy(path: str) -> str:
+    p = path.rstrip("/")
+    return p[:-4] if p.endswith(".git") else p + "-work"
+
+
+def _ssh_base(remote: Remote, accept_new_host_key: bool = False) -> list:
+    cmd = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
+           "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=3"]
+    cfg = os.environ.get(CONFIG_ENV)
+    if cfg:
+        cmd += ["-F", cfg]
+    if accept_new_host_key:
+        cmd += ["-o", "StrictHostKeyChecking=accept-new"]
+    if remote.port:
+        cmd += ["-p", str(remote.port)]
+    return cmd + [remote.target]
+
+
+def _on_server(remote: Remote, argv: list, *, input: bytes | None = None, timeout: float = 600,
+               accept_new_host_key: bool = False) -> _R:
+    """Runs a command on the server over ssh. With a path on this PC, runs it here."""
+    if remote.host is None:
+        env = _env()
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        env["PYTHONPATH"] = root + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+        return _run(argv, input=input, env=env, timeout=timeout)
+    cmd = _ssh_base(remote, accept_new_host_key) + ["--", " ".join(shlex.quote(a) for a in argv)]
+    return _run(cmd, input=input, timeout=timeout)
+
+
+# ---------------------------------------------------------------- the site folder
+
+
+def _site_folder(folder: str) -> str:
+    f = os.path.abspath(os.path.expanduser(folder))
+    if not os.path.isdir(f):
+        raise SiteError(f"not a folder: {f}")
+    return f
+
+
+def _repo_folder(folder: str) -> str:
+    f = _site_folder(folder)
+    if not os.path.exists(os.path.join(f, ".git")):
+        raise SiteError(f"{f} is not a site folder from the server (no git repository). "
+                        "Make it with setup_clone / `setup-clone`")
+    return f
+
+
+def _branch(folder: str) -> str:
+    r = _git(folder, "symbolic-ref", "--short", "-q", "HEAD", check=False)
+    return r.out.strip() or DEFAULT_BRANCH
+
+
+def _born(folder: str) -> bool:
+    return _git(folder, "rev-parse", "--verify", "-q", "HEAD", check=False).ok
+
+
+def _origin(folder: str) -> str | None:
+    r = _git(folder, "remote", "get-url", "origin", check=False)
+    return r.out.strip() if r.ok and r.out.strip() else None
+
+
+def _exclude_output(settings) -> str:
+    return ":(exclude)" + settings.output.strip("/")
+
+
+def _changes(folder: str, settings) -> dict:
+    """path -> "new" | "modified" | "deleted" for everything not recorded yet."""
+    r = _git(folder, "status", "--porcelain", "-z", "-uall", "--", ".", _exclude_output(settings),
+             check=False)
+    out = {}
+    parts = r.out.split("\0")
+    i = 0
+    while i < len(parts):
+        e = parts[i]
+        i += 1
+        if len(e) < 4:
+            continue
+        xy, path = e[:2], e[3:]
+        if xy[0] in "RC":
+            i += 1   # the old name follows
+        if xy == "??" or "A" in xy:
+            out[path] = "new"
+        elif "D" in xy:
+            out[path] = "deleted"
+        else:
+            out[path] = "modified"
+    return out
+
+
+# ---------------------------------------------------------------- the writer
+
+
+def writer(folder: str) -> dict:
+    """The writer's name and e-mail from git's settings: {"name": str, "email": str}. An empty
+    name means that the app has to ask for it (`set_writer`)."""
+    f = _repo_folder(folder)
+    name = _git(f, "config", "user.name", check=False).out.strip()
+    email = _git(f, "config", "user.email", check=False).out.strip()
+    return {"name": name, "email": email}
+
+
+def set_writer(folder: str, name: str, email: str | None = None) -> dict:
+    """Keeps the writer's name in this site folder's git settings (not in the global ones)."""
+    f = _repo_folder(folder)
+    name = " ".join(name.split())
+    if not name:
+        raise SiteError("the name is empty")
+    _git(f, "config", "user.name", name)
+    if email:
+        _git(f, "config", "user.email", email.strip())
+    return writer(f)
+
+
+def _commit_env(folder: str) -> dict:
+    # A name is required before this runs; the e-mail is not shown anywhere, so a missing one
+    # does not stop the writer.
+    if not _git(folder, "config", "user.email", check=False).out.strip():
+        return {"GIT_AUTHOR_EMAIL": "writer@localhost", "GIT_COMMITTER_EMAIL": "writer@localhost"}
+    return {}
+
+
+# ---------------------------------------------------------------- 1. a new article
+
+
+def _slug(title: str) -> str:
+    t = unicodedata.normalize("NFC", title).strip().lower()
+    chars = [c if (unicodedata.category(c)[0] in "LNM" or c == "_") else "-" for c in t]
+    s = re.sub(r"-+", "-", "".join(chars)).strip("-")[:SLUG_MAX].rstrip("-")
+    return s or "untitled"
+
+
+def _as_date(date) -> _dt.datetime:
+    if date is None:
+        d = _dt.date.today()
+        return _dt.datetime(d.year, d.month, d.day)
+    if isinstance(date, _dt.datetime):
+        return date.replace(tzinfo=None, second=0, microsecond=0)
+    if isinstance(date, _dt.date):
+        return _dt.datetime(date.year, date.month, date.day)
+    d = _site._parse_date(date)
+    if d is None:
+        raise SiteError(f"the date '{date}' cannot be read (write 2026-12-21)")
+    return d
+
+
+def _categories(cats) -> list:
+    if cats is None:
+        return []
+    items = [cats] if isinstance(cats, str) else list(cats)
+    items = [p for i in items for p in re.split(r"[,、]", str(i))]   # "a, b" in one item is two
+    out = []
+    for c in items:
+        c = re.sub(r"[\[\]\"'\n]", " ", c).strip()
+        c = " ".join(c.split())
+        if c and c not in out:
+            out.append(c)
+    return out
+
+
+def _fm_text(s: str) -> str:
+    s = " ".join(s.split())
+    if '"' not in s:
+        return f'"{s}"'
+    if "'" not in s:
+        return f"'{s}'"
+    return '"' + s.replace('"', "”") + '"'
+
+
+def article_path(folder: str, title: str, date=None) -> str:
+    """The path (under the site folder, with "/") that `new_article` would use for this title
+    and date: `<article folder>/<YYYY>/<YYYY-MM-DD>-<title>.md`.
+
+    The title part keeps letters and digits of any language (Japanese stays Japanese), turns
+    every run of other characters into one `-`, is lower-case, and is cut at 40 characters
+    (`untitled` if nothing is left). If the file is already there, `-2`, `-3` ... follows."""
+    f = _site_folder(folder)
+    s = _site.load_settings(f)
+    d = _as_date(date)
+    base = (s.article_folder or "記事").strip("/")
+    sub = f"{base}/{d.year:04d}"
+    here = os.path.join(f, *sub.split("/"))
+    taken = {n.lower() for n in os.listdir(here)} if os.path.isdir(here) else set()
+    stem = f"{d:%Y-%m-%d}-{_slug(title)}"
+    name, n = stem + ".md", 1
+    while name.lower() in taken:
+        n += 1
+        name = f"{stem}-{n}.md"
+    return f"{sub}/{name}"
+
+
+def new_article(folder: str, title: str, categories=None, date=None, draft: bool = False) -> str:
+    """Makes a new Markdown article with its front matter. Returns the absolute path.
+
+    The file is `<article folder>/<YYYY>/<YYYY-MM-DD>-<title>.md` (see `article_path`). The
+    front matter has `title`, `date`, `category` (if any) and `draft: true` (if asked)."""
+    title = " ".join(str(title).split())
+    if not title:
+        raise SiteError("the title is empty")
+    f = _site_folder(folder)
+    d = _as_date(date)
+    rel = article_path(f, title, d)
+    cats = _categories(categories)
+    when = f"{d:%Y-%m-%d %H:%M}" if (d.hour or d.minute) else f"{d:%Y-%m-%d}"
+    lines = ["---", f"title: {_fm_text(title)}", f"date: {when}"]
+    if cats:
+        lines.append("category: [" + ", ".join(cats) + "]")
+    if draft:
+        lines.append("draft: true")
+    lines += ["---", "", ""]
+    path = os.path.join(f, *rel.split("/"))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "x", encoding="utf-8", newline="\n") as fh:
+        fh.write("\n".join(lines))
+    return path
+
+
+# ---------------------------------------------------------------- 2. the list
+
+
+def _read_info(folder: str, rel: str) -> Article:
+    a = Article(path=rel, abs=os.path.join(folder, *rel.split("/")))
+    suffix = rel.rsplit(".", 1)[-1].lower()
+    a.format = suffix
+    page = _site.Page(rel=rel, kind=suffix)
+    try:
+        with open(a.abs, "rb") as fh:
+            text = fh.read().decode("utf-8", "replace")
+        if suffix == "html":
+            head = _site._HeadReader()
+            head.feed(text)
+            meta = dict(head.meta)
+            meta["title"] = head.title.strip()
+            _site._apply_meta(page, meta, [])
+            if not page.categories:
+                page.categories = _site._as_list(head.meta.get("keywords"))
+        else:
+            meta = _site._front_matter(text)[0] if suffix == "md" else _site._adoc_attributes(text)
+            _site._apply_meta(page, meta, [])
+            if not page.title and suffix == "md":
+                h = re.search(r"^#[ \t]+(.+?)[ \t#]*$", _site._front_matter(text)[1], re.M)
+                if h:
+                    page.title = h.group(1).strip()
+    except OSError:
+        pass
+    a.title = page.title or rel.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    a.date, a.categories, a.draft = page.date, page.categories, page.draft
+    a.kind = "article" if page.date else "page"
+    return a
+
+
+def list_articles(folder: str, include_pages: bool = True) -> list:
+    """The pages of the site as a list of `Article`: articles first (newest first), then the
+    fixed pages by path. `changed` tells that the file is not recorded yet. Reads the file heads
+    only, so it is fast."""
+    f = _site_folder(folder)
+    s = _site.load_settings(f)
+    changes = _changes(f, s) if os.path.exists(os.path.join(f, ".git")) else {}
+    out_abs = os.path.abspath(os.path.join(f, s.output))
+    settings_name = os.path.basename(_site.settings_path(f) or "")
+    items = []
+    for rel in _site._walk(f, out_abs):
+        suffix = os.path.splitext(rel)[1].lower()
+        if suffix not in _site.PAGE_SUFFIXES or rel == settings_name:
+            continue
+        a = _read_info(f, rel)
+        a.state = changes.get(rel, "")
+        a.changed = bool(a.state)
+        if a.kind == "page" and not include_pages:
+            continue
+        items.append(a)
+    arts = sorted((a for a in items if a.kind == "article"), key=lambda a: (a.date, a.path), reverse=True)
+    pages = sorted((a for a in items if a.kind == "page"), key=lambda a: a.path)
+    return arts + pages
+
+
+def status(folder: str) -> dict:
+    """The state of the site folder: the writer, the server, the branch and the changed files."""
+    f = _repo_folder(folder)
+    s = _site.load_settings(f)
+    ch = _changes(f, s)
+    return {"folder": f, "branch": _branch(f), "server": _origin(f) or s.repo or "",
+            "writer": writer(f), "changed": [{"path": p, "state": st} for p, st in sorted(ch.items())],
+            "target": _target_kind(s), "settings_problems": s.problems}
+
+
+# ---------------------------------------------------------------- 3. save a draft
+
+
+def _stages(folder: str) -> dict:
+    """path -> {1: blob, 2: blob, 3: blob} for the files that the merge left unmerged."""
+    r = _git(folder, "ls-files", "-u", "-z", check=False)
+    out: dict = {}
+    for e in r.out.split("\0"):
+        m = re.match(r"^\d+ ([0-9a-f]+) (\d)\t(.*)$", e, re.S)
+        if m:
+            out.setdefault(m.group(3), {})[int(m.group(2))] = m.group(1)
+    return out
+
+
+def _blob(folder: str, sha: str | None) -> bytes | None:
+    if sha is None:
+        return None
+    return _git(folder, "cat-file", "blob", sha).raw
+
+
+def _merge_text(ours: bytes, base: bytes | None, theirs: bytes, mode: str | None = None) -> tuple:
+    """`git merge-file` on three texts: (merged bytes, number of conflicts). `mode` is
+    "--ours", "--theirs" or "--union" to settle the disputed lines."""
+    with tempfile.TemporaryDirectory(prefix="ow-merge-") as d:
+        paths = []
+        for n, data in (("ours", ours), ("base", base or b""), ("theirs", theirs)):
+            p = os.path.join(d, n)
+            with open(p, "wb") as fh:
+                fh.write(data)
+            paths.append(p)
+        cmd = ["git", "merge-file", "-p", "-L", "ours", "-L", "base", "-L", "theirs"]
+        if mode:
+            cmd.append(mode)
+        r = _run(cmd + paths)
+        if r.rc < 0 or r.rc > 127:
+            raise SiteError("git merge-file failed: " + r.err.strip())
+        return r.raw, r.rc
+
+
+def _hunks(merged: str) -> list:
+    out, cur, side = [], None, None
+    for line in merged.split("\n"):
+        if line.startswith("<<<<<<< "):
+            cur, side = {"ours": [], "theirs": []}, "ours"
+        elif line.startswith("=======") and cur is not None:
+            side = "theirs"
+        elif line.startswith(">>>>>>> ") and cur is not None:
+            out.append({"ours": "\n".join(cur["ours"]), "theirs": "\n".join(cur["theirs"])})
+            cur = None
+        elif cur is not None:
+            cur[side].append(line)
+    return out
+
+
+def _conflicts(folder: str) -> list:
+    out = []
+    for path, st in sorted(_stages(folder).items()):
+        b1, b2, b3 = (_blob(folder, st.get(i)) for i in (1, 2, 3))
+        binary = any(b is not None and b"\0" in b for b in (b1, b2, b3))
+        kind = ("both_added" if 1 not in st else "deleted_by_us" if 2 not in st
+                else "deleted_by_them" if 3 not in st else "both_modified")
+        c = Conflict(path=path, kind=kind, binary=binary)
+        dec = lambda b: None if b is None else b.decode("utf-8", "replace")
+        if not binary:
+            c.ours, c.theirs, c.base = dec(b2), dec(b3), dec(b1)
+            if b2 is not None and b3 is not None:
+                merged, _n = _merge_text(b2, b1, b3)
+                c.merged = merged.decode("utf-8", "replace")
+                c.hunks = _hunks(c.merged)
+        out.append(c)
+    return out
+
+
+def _settle(folder: str, path: str, choice, st: dict):
+    """Writes the choice for one unmerged file into the working tree and the index."""
+    full = os.path.join(folder, *path.split("/"))
+    b1, b2, b3 = (_blob(folder, st.get(i)) for i in (1, 2, 3))
+    data: bytes | None
+    if isinstance(choice, dict) and "text" in choice:
+        data = str(choice["text"]).encode("utf-8")
+    elif choice in ("ours", "theirs", "both"):
+        if b2 is None or b3 is None:
+            exists = {"ours": b2 is not None, "theirs": b3 is not None,
+                      "both": b2 is not None or b3 is not None}[choice]
+            data = (b2 if b2 is not None else b3) if exists else None
+        elif b"\0" in b2 or b"\0" in b3:
+            data = b3 if choice == "theirs" else b2
+        else:
+            mode = {"ours": "--ours", "theirs": "--theirs", "both": "--union"}[choice]
+            data, _n = _merge_text(b2, b1, b3, mode)
+    else:
+        raise SiteError(f"{path}: the choice must be 'ours', 'theirs', 'both' or {{'text': ...}}")
+    if data is None:
+        _git(folder, "rm", "-q", "-f", "--", path)
+        return
+    os.makedirs(os.path.dirname(full), exist_ok=True)
+    with open(full, "wb") as fh:
+        fh.write(data)
+    _git(folder, "add", "--", path)
+
+
+def _short(files: list, language: str) -> str:
+    names = [p.rsplit("/", 1)[-1] for p in files]
+    head = ", ".join(names[:3]) + (f" +{len(names) - 3}" if len(names) > 3 else "")
+    return ("下書き保存: " if language == "ja" else "Save draft: ") + head
+
+
+def save_draft(folder: str, message: str | None = None, choices: dict | None = None) -> SaveResult:
+    """Records the local changes and shares them through the server.
+
+    1. The writer's name must be in git's settings (else status "needs_name"; ask and call
+       `set_writer`).
+    2. Every change (not the output folder) is recorded in one commit.
+    3. The server's changes are fetched and merged first, then everything is pushed.
+       Two writers who changed different lines are merged by git. If the same lines were
+       changed, nothing is lost and nothing is half done: the result has status "conflict"
+       and `conflicts` (each with both texts). Let the writer choose, then call
+       `resolve_conflicts` (or pass `choices` here).
+    4. If the server cannot be reached, the changes stay recorded on this PC (status
+       "offline"); the next save sends them.
+
+    `choices` maps a path to "ours", "theirs", "both" or {"text": "..."}; see `resolve_conflicts`."""
+    f = _repo_folder(folder)
+    s = _site.load_settings(f)
+    res = SaveResult(folder=f)
+    try:
+        if not writer(f)["name"]:
+            res.status, res.message = "needs_name", "Ask for the writer's name, then call set_writer"
+            return res
+        if os.path.exists(os.path.join(f, ".git", "MERGE_HEAD")):
+            _git(f, "merge", "--abort", check=False)
+        env = _commit_env(f)
+        _git(f, "add", "-A", "--", ".", _exclude_output(s))
+        staged = [p for p in _git(f, "diff", "--cached", "--name-only", "-z").out.split("\0") if p]
+        if staged:
+            _git(f, "commit", "-q", "-m", message or _short(staged, s.language), extra_env=env)
+            res.commit = _git(f, "rev-parse", "HEAD").out.strip()
+            res.files = staged
+        _sync(f, res, s, choices, env)
+    except SiteError as e:
+        res.status, res.error, res.message = "error", str(e), str(e)
+    return res
+
+
+def resolve_conflicts(folder: str, choices: dict, message: str | None = None) -> SaveResult:
+    """Applies the writer's choices to the conflicts that `save_draft` returned, records the
+    result and sends it. `choices` maps each conflicting path to:
+
+    * "ours": the writer's lines where the two texts disagree (the other changes of the server
+      in the same file are kept)
+    * "theirs": the server's lines where they disagree
+    * "both": both, the writer's first
+    * {"text": "..."}: this text as the whole file
+
+    It merges the server's current state again, so a change that arrived meanwhile is taken in;
+    a conflict without a choice is returned again (status "conflict")."""
+    return save_draft(folder, message=message, choices=dict(choices or {}))
+
+
+def _sync(f: str, res: SaveResult, s, choices: dict | None, env: dict):
+    if _origin(f) is None:
+        res.status = "saved" if res.commit else "nothing"
+        res.message = "Recorded on this PC only: no server is set (the site folder has no origin)"
+        return
+    branch = _branch(f)
+    for _attempt in range(4):
+        fetch = _git(f, "fetch", "-q", "origin", check=False)
+        if not fetch.ok:
+            res.status = "offline"
+            res.error = fetch.err.strip()
+            res.message = ("The changes are recorded on this PC. The server could not be reached; "
+                           "save again later")
+            return
+        remote_ref = f"refs/remotes/origin/{branch}"
+        has_remote = _git(f, "rev-parse", "--verify", "-q", remote_ref, check=False).ok
+        if has_remote:
+            if not _born(f):
+                _git(f, "reset", "-q", "--hard", remote_ref)
+                res.merged = True
+            elif not _git(f, "merge-base", "--is-ancestor", remote_ref, "HEAD", check=False).ok:
+                m = _git(f, "merge", "--no-edit", "-m", "Merge the changes of the server", remote_ref,
+                         check=False, extra_env=env)
+                if not m.ok:
+                    conflicts = _conflicts(f)
+                    if not conflicts:
+                        _git(f, "merge", "--abort", check=False)
+                        raise SiteError("the merge failed: " + (m.err or m.out).strip())
+                    stages = _stages(f)
+                    choices = choices or {}
+                    open_ = [c for c in conflicts if c.path not in choices]
+                    if open_:
+                        _git(f, "merge", "--abort", check=False)
+                        res.status, res.conflicts = "conflict", open_
+                        res.message = ("The same lines were changed by someone else. Nothing is lost; "
+                                       "choose which to keep and call resolve_conflicts")
+                        return
+                    try:
+                        for c in conflicts:
+                            _settle(f, c.path, choices[c.path], stages[c.path])
+                        _git(f, "commit", "-q", "--no-edit", extra_env=env)
+                    except SiteError:
+                        _git(f, "merge", "--abort", check=False)
+                        raise
+                    res.files = sorted(set(res.files) | {c.path for c in conflicts})
+                res.merged = True
+        if not _born(f):
+            res.status, res.message = "nothing", "There is nothing to save yet"
+            return
+        head = _git(f, "rev-parse", "HEAD").out.strip()
+        remote_head = _git(f, "rev-parse", "-q", "--verify", remote_ref, check=False).out.strip()
+        if head != remote_head:
+            p = _git(f, "push", "-q", "origin", f"HEAD:refs/heads/{branch}", check=False)
+            if not p.ok:
+                if re.search(r"rejected|non-fast-forward|fetch first", p.err):
+                    continue   # somebody saved between our fetch and push: merge again
+                res.status, res.error = "offline", p.err.strip()
+                res.message = "The changes are recorded on this PC. They could not be sent to the server"
+                return
+            res.pushed = True
+        res.status = "saved" if (res.commit or res.merged or res.pushed) else "nothing"
+        res.message = "Saved and shared" if res.status == "saved" else "Nothing has changed"
+        return
+    res.status, res.error = "offline", "the server changed again and again while saving"
+    res.message = "The changes are recorded on this PC. Save again"
+
+
+# ---------------------------------------------------------------- 4. publish
+
+
+def _target_kind(s) -> str:
+    t = s.target.strip().lower()
+    if t in ("folder", "フォルダー", "フォルダ", "sftp", "server", "サーバー"):
+        return "folder"
+    if t.startswith("cloudflare"):
+        return "cloudflare"
+    return t
+
+
+def _cloudflare_present() -> bool:
+    """True if both CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are set in the environment
+    or in ~/.config/cloudflare/pages.env. Only the names are looked at; the values are not
+    kept or shown."""
+    names = ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID")
+    have = {n for n in names if os.environ.get(n)}
+    env_file = os.path.join(os.path.expanduser("~"), ".config", "cloudflare", "pages.env")
+    if len(have) < 2 and os.path.isfile(env_file):
+        try:
+            with open(env_file, encoding="utf-8") as fh:
+                for line in fh:
+                    k, eq, v = line.strip().partition("=")
+                    if eq and k.strip() in names and v.strip():
+                        have.add(k.strip())
+        except OSError:
+            pass
+    return len(have) == 2
+
+
+def publish(folder: str, message: str | None = None, choices: dict | None = None) -> PublishResult:
+    """Saves (as `save_draft`), then asks the server to build and publish.
+
+    The server updates its own working copy to what was just sent, builds the site and writes
+    it to the target of サイト.toml (`公開先`: a folder of the server, or Cloudflare Pages). It
+    is run over ssh as `<サーバーのPython> -m officework.site serve-publish <作業コピー> --json`.
+    If the save did not finish (name, conflict, server down), nothing is published and the
+    result carries the status of the save."""
+    f = _repo_folder(folder)
+    s = _site.load_settings(f)
+    save = save_draft(f, message=message, choices=choices)
+    res = PublishResult(status=save.status, save=save, message=save.message, error=save.error)
+    if save.status not in ("saved", "nothing"):
+        return res
+    url = _origin(f) or s.repo
+    if not url:
+        res.status, res.error = "error", "no server: the site folder has no origin"
+        res.message = res.error
+        return res
+    remote = parse_remote(url)
+    work = s.work_copy or _default_work_copy(remote.path)
+    argv = shlex.split(s.server_python or "python3") + ["-m", "officework.site", "serve-publish", work, "--json"]
+    try:
+        r = _on_server(remote, argv)
+    except SiteError as e:
+        res.status, res.error, res.message = "failed", str(e), str(e)
+        return res
+    data = None
+    for line in reversed(r.out.strip().splitlines()):
+        if line.startswith("{"):
+            try:
+                data = json.loads(line)
+            except ValueError:
+                pass
+            break
+    if data is None:
+        res.status = "failed"
+        res.error = (r.err.strip() or r.out.strip() or f"the server returned {r.rc}")[-800:]
+        res.message = "The server could not publish: " + res.error
+        return res
+    for k in ("target", "url", "commit", "pages", "articles", "warnings", "broken_links",
+              "token_present", "error"):
+        if k in data:
+            setattr(res, k, data[k])
+    res.status = "published" if data.get("status") == "published" else "failed"
+    res.message = "Published" if res.status == "published" else "The server could not publish: " + res.error
+    return res
+
+
+def serve_publish(work_copy: str, update: bool = True) -> dict:
+    """Runs on the server. Updates the server's working copy to the repository's latest state,
+    builds the site and writes it to the target. Returns a dict (see `PublishResult`).
+
+    The working copy is only for builds: it is reset to `origin/<branch>`, so nothing in it is
+    kept. Two publishes at once wait for each other."""
+    w = os.path.abspath(os.path.expanduser(work_copy))
+    out: dict = {"status": "failed", "target": "", "error": ""}
+    try:
+        if not os.path.exists(os.path.join(w, ".git")):
+            raise SiteError(f"{w} is not the server's working copy of the site (no git repository)")
+        lock = open(os.path.join(w, ".git", "officework-publish.lock"), "w")
+        try:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        except ImportError:
+            pass
+        try:
+            _serve_publish(w, update, out)
+        finally:
+            lock.close()
+    except SiteError as e:
+        out["error"] = str(e)
+    except Exception as e:  # the caller reads the text; the traceback is not for the writer
+        out["error"] = f"{type(e).__name__}: {e}"
+    return out
+
+
+def _serve_publish(w: str, update: bool, out: dict):
+    if update:
+        _git(w, "fetch", "-q", "origin")
+        branch = _branch(w)
+        ref = f"refs/remotes/origin/{branch}"
+        if not _git(w, "rev-parse", "--verify", "-q", ref, check=False).ok:
+            raise SiteError("nothing has been saved to the server yet")
+        _git(w, "reset", "-q", "--hard", ref)
+        _git(w, "clean", "-q", "-fd")
+    out["commit"] = _git(w, "rev-parse", "HEAD", check=False).out.strip()
+    s = _site.load_settings(w)
+    kind = _target_kind(s)
+    out["target"] = kind
+    if kind not in ("folder", "cloudflare"):
+        raise SiteError(f"サイト.toml: 公開先 '{s.target}' is not known (use folder or cloudflare)")
+    if kind == "folder" and not s.target_folder.strip():
+        raise SiteError("サイト.toml: 公開フォルダー is not set")
+    if kind == "cloudflare":
+        out["token_present"] = _cloudflare_present()
+        if not s.cloudflare_project.strip():
+            raise SiteError("サイト.toml: Cloudflareのプロジェクト is not set")
+        if not out["token_present"]:
+            raise SiteError("the Cloudflare token is not on the server (CLOUDFLARE_API_TOKEN and "
+                            "CLOUDFLARE_ACCOUNT_ID in the environment or ~/.config/cloudflare/pages.env)")
+        try:
+            import cf_publish
+        except ImportError:
+            raise SiteError("cf-publish is not installed on the server: pip install 'officework[cloudflare]'")
+    out_dir = os.path.abspath(os.path.join(w, s.output))
+    report = _site.build(w, out_dir)
+    out["pages"], out["articles"] = len(report.built), report.articles
+    out["warnings"] = list(report.warnings)
+    out["broken_links"] = [f"{p} -> {l}" for p, l in report.broken_links]
+    if kind == "folder":
+        dest = os.path.abspath(os.path.expanduser(s.target_folder.strip()))
+        if dest in (os.sep, w) or w.startswith(dest.rstrip(os.sep) + os.sep) \
+                or dest.startswith(os.path.join(w, ".git")):
+            raise SiteError(f"the publish folder {dest} must not hold the working copy")
+        files = {}
+        for rel in _manifest(out_dir):
+            p = os.path.join(out_dir, *rel.split("/"))
+            if os.path.isfile(p):
+                with open(p, "rb") as fh:
+                    files[rel] = fh.read()
+        _site._write(dest, files, _site.Report())
+        out["url"] = ""
+    else:
+        r = cf_publish.deploy(out_dir, s.cloudflare_project.strip(), branch="main", create=True,
+                              exclude=[_site.MANIFEST])
+        out["url"] = getattr(r, "url", "") or ""
+    out["status"] = "published"
+
+
+def _manifest(out_dir: str) -> list:
+    p = os.path.join(out_dir, _site.MANIFEST)
+    if not os.path.isfile(p):
+        return []
+    with open(p, encoding="utf-8") as fh:
+        return [l for l in fh.read().split("\n") if l]
+
+
+# ---------------------------------------------------------------- 5. history
+
+
+def history(folder: str, path: str | None = None, limit: int = 50) -> list:
+    """Who changed what and when, newest first: a list of dicts with `commit`, `author`,
+    `email`, `date` (ISO 8601), `message` and `files`. With `path` (under the site folder), only
+    the changes of that file (renames are followed). Merges are left out."""
+    f = _repo_folder(folder)
+    if not _born(f):
+        return []
+    s = _site.load_settings(f)
+    args = ["log", "--no-merges", "-n", str(int(limit)), "--name-only",
+            "--format=%x1e%H%x1f%an%x1f%ae%x1f%aI%x1f%s"]
+    if path:
+        args += ["--follow", "--", path]
+    else:
+        args += ["--", ".", _exclude_output(s)]
+    out = []
+    for chunk in _git(f, *args).out.split("\x1e"):
+        if not chunk.strip():
+            continue
+        head, _, rest = chunk.partition("\n")
+        h = head.split("\x1f")
+        if len(h) < 5:
+            continue
+        out.append({"commit": h[0], "author": h[1], "email": h[2], "date": h[3], "message": h[4],
+                    "files": [l for l in rest.split("\n") if l.strip()]})
+    return out
+
+
+# ---------------------------------------------------------------- 6. first setup
+
+
+def setup_key(key_path: str | None = None, passphrase: str | None = None,
+              comment: str | None = None) -> dict:
+    """The writer's ssh key on this PC (ed25519). An existing key is used as it is, so this is
+    safe to run again. The private key is never read, shown or moved. Returns `path`,
+    `public_key_path`, `public_key` (the line for the server's administrator), `fingerprint`
+    and `created`.
+
+    With a passphrase, ssh needs an agent (`ssh-add`) to work without asking: the app uses
+    BatchMode. The passphrase is given to `ssh-keygen` as an argument, which other users of this
+    PC can see for a moment."""
+    key = os.path.abspath(os.path.expanduser(key_path or DEFAULT_KEY))
+    pub = key + ".pub"
+    created = False
+    if not os.path.exists(key):
+        os.makedirs(os.path.dirname(key), mode=0o700, exist_ok=True)
+        c = comment or f"officework-site@{socket.gethostname()}"
+        r = _run(["ssh-keygen", "-q", "-t", "ed25519", "-N", passphrase or "", "-C", c, "-f", key])
+        if not r.ok:
+            raise SiteError("ssh-keygen: " + (r.err or r.out).strip())
+        created = True
+    if not os.path.exists(pub):
+        r = _run(["ssh-keygen", "-y", "-P", passphrase or "", "-f", key])
+        if not r.ok:
+            raise SiteError("the public key could not be made from the key (passphrase?): " + r.err.strip())
+        with open(pub, "w", encoding="utf-8") as fh:
+            fh.write(r.out.strip() + "\n")
+    with open(pub, encoding="utf-8") as fh:
+        line = fh.read().strip()
+    fp = _run(["ssh-keygen", "-l", "-f", pub]).out.strip()
+    return {"path": key, "public_key_path": pub, "public_key": line, "fingerprint": fp, "created": created}
+
+
+def admin_instructions(public_key: str, server: str | None = None, language: str = "ja") -> str:
+    """The steps for the server's administrator, with the writer's public key in them."""
+    user = "site"
+    if server:
+        r = parse_remote(server)
+        user = r.user or user
+    key = public_key.strip()
+    ja = language == "ja"
+    if ja:
+        return (
+            "サーバーの管理者に、次の手順をお願いしてください。\n\n"
+            f"1. サーバーに、サイトを管理する共用のアカウント(例: {user})を作ります。git が入っている必要があります。"
+            "公開の Python(officework)を使うときは、そのアカウントで `python3 -m pip install officework` を済ませます。\n"
+            "2. 書く人の公開鍵を、そのアカウントの authorized_keys に 1 行で足します。\n\n"
+            f"   mkdir -p ~{user}/.ssh && chmod 700 ~{user}/.ssh\n"
+            f"   echo 'restrict {key}' >> ~{user}/.ssh/authorized_keys\n"
+            f"   chmod 600 ~{user}/.ssh/authorized_keys\n\n"
+            "3. パスワードでの ssh ログインを止めます。/etc/ssh/sshd_config.d/50-officework.conf に次の 2 行を書き、"
+            "`sshd -t` で確かめてから、ssh を再読み込みします。\n\n"
+            "   PasswordAuthentication no\n"
+            "   KbdInteractiveAuthentication no\n\n"
+            "4. 書く人が増えるときは、その人の公開鍵を 2 の手順で足します。秘密の鍵は、誰にも渡しません。\n")
+    return (
+        "Ask the server's administrator to do the following.\n\n"
+        f"1. Make one shared account for the site (for example {user}). git must be installed. To publish, "
+        "run `python3 -m pip install officework` as that account.\n"
+        "2. Add the writer's public key to that account's authorized_keys, as one line:\n\n"
+        f"   mkdir -p ~{user}/.ssh && chmod 700 ~{user}/.ssh\n"
+        f"   echo 'restrict {key}' >> ~{user}/.ssh/authorized_keys\n"
+        f"   chmod 600 ~{user}/.ssh/authorized_keys\n\n"
+        "3. Turn off password login for ssh. Put these two lines in /etc/ssh/sshd_config.d/50-officework.conf, "
+        "check with `sshd -t`, then reload ssh:\n\n"
+        "   PasswordAuthentication no\n"
+        "   KbdInteractiveAuthentication no\n\n"
+        "4. For each new writer, add their public key as in step 2. A private key is never handed to anyone.\n")
+
+
+def setup_check(server: str, accept_new_host_key: bool = False) -> dict:
+    """Tries to log in to the server with the writer's key. Returns `ok`, `kind` ("ok",
+    "key_not_registered", "host_key", "unreachable", "no_git", "failed") and `detail`.
+    A server that is new to this PC is refused unless `accept_new_host_key` is set (the
+    host key is then remembered in the writer's known_hosts)."""
+    remote = parse_remote(server)
+    if remote.host is None:
+        ok = shutil.which("git") is not None
+        return {"ok": ok, "kind": "ok" if ok else "no_git", "detail": "a folder on this PC"}
+    r = _on_server(remote, ["sh", "-c", "command -v git >/dev/null && echo git-ok"], timeout=60,
+                   accept_new_host_key=accept_new_host_key)
+    err = r.err
+    if r.ok and "git-ok" in r.out:
+        return {"ok": True, "kind": "ok", "detail": ""}
+    if r.ok:
+        return {"ok": False, "kind": "no_git", "detail": "git is not installed on the server"}
+    if "Permission denied" in err:
+        kind = "key_not_registered"
+    elif "Host key verification failed" in err or "REMOTE HOST IDENTIFICATION" in err:
+        kind = "host_key"
+    elif re.search(r"Could not resolve|timed out|refused|No route|unreachable", err):
+        kind = "unreachable"
+    else:
+        kind = "failed"
+    return {"ok": False, "kind": kind, "detail": err.strip()[-400:]}
+
+
+_SERVER_SCRIPT = r"""
+set -e
+bare=$1; work=$2; branch=$3
+command -v git >/dev/null || { echo "git is not installed on the server" >&2; exit 127; }
+if git -C "$bare" rev-parse --is-bare-repository >/dev/null 2>&1; then echo "bare: exists"
+else git init -q --bare -b "$branch" "$bare"; echo "bare: created"; fi
+if [ -d "$work/.git" ]; then echo "work: exists"
+else git clone -q "$bare" "$work" 2>/dev/null || git clone "$bare" "$work"; echo "work: created"; fi
+if ! git -C "$work" rev-parse --verify -q HEAD >/dev/null; then
+  git -C "$work" symbolic-ref HEAD "refs/heads/$branch"; fi
+"""
+
+
+def setup_server(server: str, work_copy: str | None = None, branch: str = DEFAULT_BRANCH,
+                 accept_new_host_key: bool = False) -> dict:
+    """Makes the site's bare git repository on the server and the server's working copy that
+    the build uses. Safe to run again: what is there is left as it is. `server` is the address
+    of the bare repository (`site@host:/srv/blog.git`). Returns `bare` and `work`
+    ("created" or "exists"), and `work_copy`."""
+    remote = parse_remote(server)
+    if not remote.path:
+        raise SiteError("the address has no path (write site@host:/srv/blog.git)")
+    work = work_copy or _default_work_copy(remote.path)
+    r = _on_server(remote, ["sh", "-c", _SERVER_SCRIPT, "sh", remote.path, work, branch],
+                   timeout=120, accept_new_host_key=accept_new_host_key)
+    if not r.ok:
+        raise SiteError("the server could not make the repository: " + (r.err or r.out).strip()[-400:])
+    st = dict(l.split(": ", 1) for l in r.out.splitlines() if ": " in l)
+    return {"bare": st.get("bare", ""), "work": st.get("work", ""), "work_copy": work,
+            "repository": remote.path}
+
+
+def setup_clone(server: str, folder: str, title: str | None = None, branch: str = DEFAULT_BRANCH) -> dict:
+    """Clones the site repository to this PC. Safe to run again: a folder that is already a
+    clone of this server is left as it is. A new, empty repository gets `.gitignore` (the
+    output folder) and a small サイト.toml in the folder (they are sent by the first save).
+    Returns `folder`, `status` ("created" | "exists") and `empty`."""
+    f = os.path.abspath(os.path.expanduser(folder))
+    if os.path.exists(os.path.join(f, ".git")):
+        o = _origin(f)
+        if o != server:
+            raise SiteError(f"{f} is a different repository ({o})")
+        return {"folder": f, "status": "exists", "empty": not _born(f)}
+    if os.path.exists(f) and os.listdir(f):
+        raise SiteError(f"{f} is not empty")
+    os.makedirs(os.path.dirname(f), exist_ok=True)
+    r = _run(["git", "clone", "-q", server, f])
+    if not r.ok:
+        raise SiteError("git clone: " + r.err.strip())
+    empty = not _born(f)
+    if empty:
+        _git(f, "symbolic-ref", "HEAD", f"refs/heads/{branch}")
+        s_out = _site.DEFAULT_OUT
+        with open(os.path.join(f, ".gitignore"), "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(f"{s_out}/\n")
+        if not _site.settings_path(f):
+            t = (title or os.path.basename(f.rstrip("/"))).replace('"', "”")
+            with open(os.path.join(f, "サイト.toml"), "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(f'タイトル = "{t}"\nリポジトリー = "{server}"\n公開先 = "folder"\n'
+                         "# 公開フォルダー = \"/var/www/blog\"\n")
+    return {"folder": f, "status": "created", "empty": empty}
+
+
+def setup(server: str, folder: str, key_path: str | None = None, passphrase: str | None = None,
+          title: str | None = None, accept_new_host_key: bool = False, language: str = "ja") -> dict:
+    """All the first-setup steps in order, each safe to run again:
+
+    1. `key`: the writer's key (`setup_key`)
+    2. `connection`: a login test (`setup_check`). If the key is not on the server yet, the
+       setup stops here with `status` "need_admin" and `instructions` for the administrator;
+       run it again after the administrator has registered the key.
+    3. `server`: the repository and working copy on the server (`setup_server`)
+    4. `clone`: the copy on this PC (`setup_clone`)
+
+    Returns `status` ("done" | "need_admin" | "failed"), `steps` (each with `step`, `status`,
+    `detail`), `public_key` and `instructions`."""
+    steps: list = []
+    out = {"status": "failed", "steps": steps, "public_key": "", "instructions": ""}
+
+    def step(name, status, detail=""):
+        steps.append({"step": name, "status": status, "detail": detail})
+
+    try:
+        k = setup_key(key_path, passphrase)
+    except SiteError as e:
+        step("key", "failed", str(e))
+        return out
+    out["public_key"] = k["public_key"]
+    out["instructions"] = admin_instructions(k["public_key"], server, language)
+    step("key", "done" if k["created"] else "exists", k["path"])
+    c = setup_check(server, accept_new_host_key)
+    if not c["ok"]:
+        step("connection", "failed", f"{c['kind']}: {c['detail']}")
+        out["status"] = "need_admin" if c["kind"] in ("key_not_registered", "host_key", "no_git") else "failed"
+        return out
+    step("connection", "done")
+    try:
+        sv = setup_server(server, accept_new_host_key=accept_new_host_key)
+        step("server", "done" if "created" in (sv["bare"], sv["work"]) else "exists",
+             f"repository {sv['repository']}, working copy {sv['work_copy']}")
+        cl = setup_clone(server, folder, title)
+        step("clone", cl["status"], cl["folder"])
+    except SiteError as e:
+        step("server" if len(steps) < 4 else "clone", "failed", str(e))
+        return out
+    out["status"] = "done"
+    return out
+
+
+# ---------------------------------------------------------------- comments
+#
+# Later step (DESIGN: the program that receives comments, and the approval screen). The
+# commands `comments-fetch` and `comments-approve` and the matching functions go here, in the
+# same form as the operations above: a function that returns a dataclass, a subcommand with
+# --json. Approved comments are kept as files in the site folder, so they travel through the
+# same save and publish.
+
+
+# ---------------------------------------------------------------- the command line
+
+_OK_EXIT = {"saved": 0, "nothing": 0, "published": 0, "done": 0, "exists": 0, "created": 0}
+_ASK_EXIT = {"needs_name": 3, "conflict": 3, "need_admin": 3}
+
+
+def _exit_code(status: str) -> int:
+    return _OK_EXIT.get(status, _ASK_EXIT.get(status, 1))
+
+
+def _emit(obj, as_json: bool, text: str | None = None):
+    if as_json:
+        print(json.dumps(_jsonable(obj), ensure_ascii=False, indent=2))
+    elif text is not None:
+        print(text)
+
+
+def _save_text(r) -> str:
+    lines = [f"{r.status}: {r.message}"]
+    if r.commit:
+        lines.append(f"  recorded {r.commit[:8]}: " + ", ".join(r.files))
+    for c in r.conflicts:
+        lines.append(f"  conflict: {c.path} ({c.kind}, {len(c.hunks)} place(s))")
+    if r.error and r.status != "conflict":
+        lines.append(f"  {r.error}")
+    return "\n".join(lines)
+
+
+def _parse_choices(a) -> dict:
+    ch: dict = {}
+    for kind in ("ours", "theirs", "both"):
+        for p in getattr(a, kind) or []:
+            ch[p] = kind
+    for item in a.text or []:
+        path, _, src = item.partition("=")
+        with open(os.path.expanduser(src), encoding="utf-8") as fh:
+            ch[path] = {"text": fh.read()}
+    return ch
+
+
+def main(argv: list | None = None) -> int:
+    import argparse
+    ap = argparse.ArgumentParser(prog="python -m officework.site",
+                                 description="Build and manage a website kept in git on a server.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    def cmd(name, help, folder=True, json_opt=True):
+        p = sub.add_parser(name, help=help)
+        if folder:
+            p.add_argument("folder", help="the site folder")
+        if json_opt:
+            p.add_argument("--json", action="store_true", help="print the result as JSON")
+        return p
+
+    p = cmd("build", "build the site into the output folder", json_opt=False)
+    p.add_argument("--out")
+    p = cmd("new", "make a new article")
+    p.add_argument("title")
+    p.add_argument("--category", "-c", action="append", default=[], help="a category (repeat or use commas)")
+    p.add_argument("--date", help="YYYY-MM-DD (default: today)")
+    p.add_argument("--draft", action="store_true")
+    p = cmd("list", "list the articles and pages")
+    p.add_argument("--articles-only", action="store_true")
+    cmd("status", "the writer, the server and the changed files")
+    p = cmd("writer", "show or set the writer's name (kept in this site folder)")
+    p.add_argument("--name")
+    p.add_argument("--email")
+    p = cmd("save", "record the changes and share them through the server")
+    p.add_argument("--message", "-m")
+    for name, help in (("resolve", "apply the choices for the conflicts of a save, then continue"),
+                       ("publish", "save, then build and publish on the server")):
+        p = cmd(name, help)
+        p.add_argument("--message", "-m")
+        p.add_argument("--ours", action="append", metavar="PATH", help="keep the writer's lines in PATH")
+        p.add_argument("--theirs", action="append", metavar="PATH", help="keep the server's lines in PATH")
+        p.add_argument("--both", action="append", metavar="PATH", help="keep both, the writer's first")
+        p.add_argument("--text", action="append", metavar="PATH=FILE", help="use the text of FILE for PATH")
+    p = cmd("history", "who changed what and when")
+    p.add_argument("--path", help="only this file (under the site folder)")
+    p.add_argument("--limit", type=int, default=50)
+    p = cmd("serve-publish", "on the server: update the working copy, build, publish")
+    p.add_argument("--no-update", action="store_true", help="build the working copy as it is")
+    p = cmd("setup-key", "make the writer's ssh key (or show the one there is)", folder=False)
+    p.add_argument("--key", help=f"the key file (default {DEFAULT_KEY})")
+    p.add_argument("--server", help="the repository address, for the administrator's steps")
+    p.add_argument("--language", default="ja")
+    p = cmd("setup-check", "try to log in to the server", folder=False)
+    p.add_argument("server")
+    p.add_argument("--accept-new-host-key", action="store_true")
+    p = cmd("setup-server", "make the repository and the working copy on the server", folder=False)
+    p.add_argument("server", help="the address of the bare repository, such as site@host:/srv/blog.git")
+    p.add_argument("--work-copy")
+    p.add_argument("--accept-new-host-key", action="store_true")
+    p = cmd("setup-clone", "clone the site repository to this PC", folder=False)
+    p.add_argument("server")
+    p.add_argument("folder")
+    p.add_argument("--title")
+    p = cmd("setup", "all the first-setup steps", folder=False)
+    p.add_argument("server")
+    p.add_argument("folder", help="where the site folder is made on this PC")
+    p.add_argument("--key")
+    p.add_argument("--title")
+    p.add_argument("--language", default="ja")
+    p.add_argument("--accept-new-host-key", action="store_true")
+
+    a = ap.parse_args(argv)
+    js = getattr(a, "json", False)
+    try:
+        if a.cmd == "build":
+            print(_site.build(a.folder, a.out))
+            return 0
+        if a.cmd == "new":
+            path = new_article(a.folder, a.title, a.category, a.date, a.draft)
+            rel = os.path.relpath(path, _site_folder(a.folder)).replace(os.sep, "/")
+            _emit({"path": path, "rel": rel}, js, path)
+            return 0
+        if a.cmd == "list":
+            items = list_articles(a.folder, include_pages=not a.articles_only)
+            text = "\n".join(
+                f"{'*' if i.changed else ' '} {i.date.strftime('%Y-%m-%d') if i.date else '          '} "
+                f"{'[draft] ' if i.draft else ''}{i.title}  ({i.path})" for i in items)
+            _emit(items, js, text)
+            return 0
+        if a.cmd == "status":
+            st = status(a.folder)
+            text = f"{st['folder']}\n  writer: {st['writer']['name'] or '(not set)'}\n  server: {st['server']}\n" + \
+                "\n".join(f"  {c['state']}: {c['path']}" for c in st["changed"])
+            _emit(st, js, text)
+            return 0
+        if a.cmd == "writer":
+            w = set_writer(a.folder, a.name, a.email) if a.name else writer(a.folder)
+            _emit(w, js, f"{w['name'] or '(not set)'} <{w['email']}>")
+            return 0
+        if a.cmd == "save":
+            r = save_draft(a.folder, a.message)
+            _emit(r, js, _save_text(r))
+            return _exit_code(r.status)
+        if a.cmd == "resolve":
+            r = resolve_conflicts(a.folder, _parse_choices(a), a.message)
+            _emit(r, js, _save_text(r))
+            return _exit_code(r.status)
+        if a.cmd == "publish":
+            r = publish(a.folder, a.message, _parse_choices(a))
+            _emit(r, js, r.status + ": " + r.message + (f"\n  {r.url}" if r.url else "")
+                  + ("\n" + _save_text(r.save) if r.save and r.save.status not in ("saved", "nothing") else ""))
+            return _exit_code(r.status)
+        if a.cmd == "history":
+            h = history(a.folder, a.path, a.limit)
+            _emit(h, js, "\n".join(f"{e['date'][:16]}  {e['author']}  {e['message']}  [{', '.join(e['files'])}]"
+                                   for e in h))
+            return 0
+        if a.cmd == "serve-publish":
+            r = serve_publish(a.folder, update=not a.no_update)
+            print(json.dumps(r, ensure_ascii=False) if js else
+                  f"{r['status']}: {r.get('error') or r.get('target', '')} {r.get('url', '')}")
+            return 0 if r["status"] == "published" else 1
+        if a.cmd == "setup-key":
+            k = setup_key(a.key, os.environ.get("OFFICEWORK_KEY_PASSPHRASE") or None)
+            k["instructions"] = admin_instructions(k["public_key"], a.server, a.language)
+            _emit(k, js, f"{'made' if k['created'] else 'found'}: {k['path']}\n{k['fingerprint']}\n\n"
+                         f"{k['public_key']}\n\n{k['instructions']}")
+            return 0
+        if a.cmd == "setup-check":
+            c = setup_check(a.server, a.accept_new_host_key)
+            _emit(c, js, f"{c['kind']}: {c['detail']}")
+            return 0 if c["ok"] else 1
+        if a.cmd == "setup-server":
+            r = setup_server(a.server, a.work_copy, accept_new_host_key=a.accept_new_host_key)
+            _emit(r, js, f"repository {r['bare']}, working copy {r['work']} ({r['work_copy']})")
+            return 0
+        if a.cmd == "setup-clone":
+            r = setup_clone(a.server, a.folder, a.title)
+            _emit(r, js, f"{r['status']}: {r['folder']}")
+            return 0
+        if a.cmd == "setup":
+            r = setup(a.server, a.folder, a.key, os.environ.get("OFFICEWORK_KEY_PASSPHRASE") or None,
+                      a.title, a.accept_new_host_key, a.language)
+            text = "\n".join(f"{s['step']}: {s['status']} {s['detail']}" for s in r["steps"])
+            if r["status"] == "need_admin":
+                text += "\n\n" + r["instructions"] + "\n" + r["public_key"]
+            _emit(r, js, text)
+            return _exit_code(r["status"])
+    except SiteError as e:
+        if js:
+            print(json.dumps({"status": "error", "error": str(e)}, ensure_ascii=False))
+        else:
+            print(f"error: {e}", file=sys.stderr)
+        return 1
+    except (OSError, ValueError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

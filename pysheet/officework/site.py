@@ -58,6 +58,14 @@ _KEYS = {
     "トップの記事数": ("front_count", 10, int),
     "出力": ("output", DEFAULT_OUT, str),
     "時差": ("timezone", "+0900", str),
+    # The site app (`_siteops.py`): the server, the publish target, the article folder.
+    "リポジトリー": ("repo", "", str),
+    "作業コピー": ("work_copy", "", str),
+    "サーバーのPython": ("server_python", "python3", str),
+    "公開先": ("target", "folder", str),
+    "公開フォルダー": ("target_folder", "", str),
+    "Cloudflareのプロジェクト": ("cloudflare_project", "", str),
+    "記事のフォルダー": ("article_folder", "記事", str),
 }
 _ALIASES = {en: ja for ja, (en, _d, _t) in _KEYS.items()}
 _ALIASES.update({"menu": "メニュー"})
@@ -74,6 +82,13 @@ class Settings:
     front_count: int = 10
     output: str = DEFAULT_OUT
     timezone: str = "+0900"
+    repo: str = ""
+    work_copy: str = ""
+    server_python: str = "python3"
+    target: str = "folder"
+    target_folder: str = ""
+    cloudflare_project: str = ""
+    article_folder: str = "記事"
     # (label, link) in order. None: the default menu is made from the pages.
     menu: list | None = None
     problems: list = field(default_factory=list)
@@ -1128,9 +1143,26 @@ def _write(out_dir: str, files: dict, report: Report):
         f.write("\n".join(sorted(files)) + "\n")
 
 
+_OPS = ("Article", "SaveResult", "PublishResult", "Conflict", "SiteError", "new_article", "list_articles",
+        "save_draft", "resolve_conflicts", "publish", "serve_publish", "history", "status", "writer",
+        "set_writer", "setup", "setup_key", "setup_check", "setup_server", "setup_clone",
+        "admin_instructions", "parse_remote", "article_path")
+
+
+def __getattr__(name):
+    """The operations of the site app are in `_siteops`; they are loaded when first used."""
+    if name in _OPS:
+        from . import _siteops
+        return getattr(_siteops, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 def main(argv: list | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    if len(argv) < 2 or argv[0] != "build":
+    if not argv or argv[0] != "build":
+        from . import _siteops
+        return _siteops.main(argv)
+    if len(argv) < 2:
         print("usage: python -m officework.site build <folder> [--out <folder>]", file=sys.stderr)
         return 2
     folder, out = argv[1], None

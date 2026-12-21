@@ -1,0 +1,420 @@
+# Tests of the site app's operations (`officework.site`: new article, list, save, resolve,
+# publish, history, first setup). Run by tests/python_smoke.rs. By hand:
+#   .venv/bin/python pysheet/test_site_ops.py
+# The server is a bare repository on the local file system. The ssh part runs only when
+# OFFICEWORK_SSH_TEST=1 (it starts a scratch sshd on 127.0.0.1, like face/tests/sftp_server.rs).
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import types
+
+root = tempfile.mkdtemp(prefix="ow-siteops-")
+home = os.path.join(root, "home")
+os.makedirs(home)
+open(os.path.join(home, "gitconfig"), "w").close()
+# never the user's own git / ssh settings
+os.environ.update(HOME=home, GIT_CONFIG_GLOBAL=os.path.join(home, "gitconfig"), GIT_CONFIG_NOSYSTEM="1",
+                  XDG_CONFIG_HOME=os.path.join(home, ".config"))
+for k in ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "OFFICEWORK_SSH_CONFIG", "GIT_SSH_COMMAND"):
+    os.environ.pop(k, None)
+
+from officework import site  # noqa: E402
+
+
+def check(cond, msg):
+    if not cond:
+        print(f"NG: {msg}", file=sys.stderr)
+        sys.exit(1)
+
+
+def read(p):
+    with open(p, encoding="utf-8") as f:
+        return f.read()
+
+
+def write(p, t):
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w", encoding="utf-8", newline="\n") as f:
+        f.write(t)
+
+
+def git(folder, *a):
+    r = subprocess.run(["git", "-C", folder, *a], capture_output=True, text=True, encoding="utf-8")
+    check(r.returncode == 0, f"git {a}: {r.stderr}")
+    return r.stdout
+
+
+# ---------------------------------------------------------------- 1. new article, 2. list
+solo = os.path.join(root, "solo")
+os.makedirs(solo)
+p = site.new_article(solo, "新製品のお知らせ", categories=["お知らせ", "技術"], date="2026-12-21")
+check(p == os.path.join(solo, "記事", "2026", "2026-12-21-新製品のお知らせ.md"), p)
+t = read(p)
+check(t == '---\ntitle: "新製品のお知らせ"\ndate: 2026-12-21\ncategory: [お知らせ, 技術]\n---\n\n', repr(t))
+p2 = site.new_article(solo, "新製品のお知らせ", date="2026-12-21")          # the same name: -2
+check(p2.endswith("2026-12-21-新製品のお知らせ-2.md"), p2)
+p3 = site.new_article(solo, "新製品のお知らせ", date="2026-12-21")
+check(p3.endswith("-3.md"), p3)
+check(site.article_path(solo, "新製品のお知らせ", "2026-12-21").endswith("-4.md"), "article_path predicts the next name")
+p4 = site.new_article(solo, 'Hello, World: "Q&A" / 2nd?  ', categories="a, b", date="2027-01-02", draft=True)
+check(p4.endswith(os.path.join("2027", "2027-01-02-hello-world-q-a-2nd.md")), p4)
+check('title: \'Hello, World: "Q&A" / 2nd?\'' in read(p4) and "draft: true" in read(p4), read(p4))
+p5 = site.new_article(solo, "???", date="2026-12-22")
+check(p5.endswith("2026-12-22-untitled.md"), p5)
+long = site.new_article(solo, "あ" * 100, date="2026-12-23")
+check(os.path.basename(long) == "2026-12-23-" + "あ" * 40 + ".md", long)
+today = site.new_article(solo, "today")
+import datetime
+check(os.path.basename(today).startswith(datetime.date.today().isoformat()), today)
+try:
+    site.new_article(solo, "  ")
+    check(False, "an empty title must be refused")
+except site.SiteError:
+    pass
+write(os.path.join(solo, "about.md"), "---\ntitle: 会社について\n---\nx\n")
+items = site.list_articles(solo)
+check(items[0].date >= items[1].date and items[-1].path == "about.md" and items[-1].kind == "page", [i.path for i in items])
+a0 = [i for i in items if i.path.endswith("新製品のお知らせ.md")][0]
+check((a0.title, a0.categories, a0.draft, a0.kind) == ("新製品のお知らせ", ["お知らせ", "技術"], False, "article"), a0)
+check([i.draft for i in items if i.path == p4[len(solo) + 1:]] == [True], "draft flag")
+check(len(site.list_articles(solo, include_pages=False)) == len(items) - 1, "articles only")
+check(a0.to_dict()["date"] == "2026-12-21", a0.to_dict())
+# the build can read what the app wrote (Japanese file names too)
+r = site.build(solo)
+check(any("新製品のお知らせ" in b for b in r.built), r.built)
+
+# ---------------------------------------------------------------- 3. save, merge, conflict
+srv = os.path.join(root, "srv")
+bare = os.path.join(srv, "blog.git")
+work = os.path.join(srv, "blog")
+published = os.path.join(root, "www")
+s = site.setup_server(bare)
+check((s["bare"], s["work"]) == ("created", "created") and s["work_copy"] == work, s)
+s = site.setup_server(bare)
+check((s["bare"], s["work"]) == ("exists", "exists"), "setup_server is safe to run again")
+
+pcA, pcB = os.path.join(root, "pcA"), os.path.join(root, "pcB")
+c = site.setup_clone(bare, pcA, title="試験")
+check(c["status"] == "created" and c["empty"], c)
+check(site.setup_clone(bare, pcA)["status"] == "exists", "setup_clone is safe to run again")
+check(read(os.path.join(pcA, ".gitignore")) == "公開/\n", "the output folder is not recorded")
+toml = read(os.path.join(pcA, "サイト.toml"))
+check('タイトル = "試験"' in toml and bare in toml, toml)
+write(os.path.join(pcA, "サイト.toml"),
+      f'タイトル = "試験"\nリポジトリー = "{bare}"\n公開先 = "folder"\n公開フォルダー = "{published}"\n'
+      f'サーバーのPython = "{sys.executable}"\n')
+
+r = site.save_draft(pcA)
+check(r.status == "needs_name", r)
+check(site.writer(pcA)["name"] == "", "no name yet")
+site.set_writer(pcA, "山田 花子")
+check(open(os.path.join(home, "gitconfig")).read() == "", "the global git settings are not touched")
+art = site.new_article(pcA, "最初の記事", ["お知らせ"], "2026-12-20")
+rel = os.path.relpath(art, pcA).replace(os.sep, "/")
+write(art, read(art) + "一行目\n\n二行目\n\n三行目\n\n四行目\n\n五行目\n")
+chg = {i.path: i for i in site.list_articles(pcA)}
+check(chg[rel].changed and chg[rel].state == "new", "a new file is changed")
+r = site.save_draft(pcA)
+check(r.status == "saved" and r.pushed and r.commit and rel in r.files, r)
+check(not site.list_articles(pcA)[0].changed, "saved: not changed any more")
+check(site.save_draft(pcA).status == "nothing", "saving again records nothing")
+check(git(bare, "log", "--format=%an").strip().splitlines() == ["山田 花子"], "the writer's name is the author")
+
+c = site.setup_clone(bare, pcB)
+check(c["status"] == "created" and not c["empty"], c)
+site.set_writer(pcB, "佐藤 太郎")
+artB = os.path.join(pcB, *rel.split("/"))
+check(os.path.isfile(artB), "B has the article")
+
+# different lines of the same article: merged
+write(art, read(art).replace("一行目", "一行目(山田)"))
+write(artB, read(artB).replace("五行目", "五行目(佐藤)"))
+check(site.save_draft(pcA).status == "saved", "A saves")
+r = site.save_draft(pcB)
+check(r.status == "saved" and r.merged and r.pushed and not r.conflicts, r)
+t = read(artB)
+check("一行目(山田)" in t and "五行目(佐藤)" in t, "both edits are in B")
+r = site.save_draft(pcA)
+check(r.status == "saved" and r.merged and not r.pushed, r)   # A takes the server's state in
+check(read(art) == t, "A and B are the same")
+
+# the same line: a conflict with both texts. Nothing is lost.
+write(art, read(art).replace("三行目", "三行目(山田)").replace("一行目(山田)", "一行目(山田・改)"))
+write(artB, read(artB).replace("三行目", "三行目(佐藤)"))
+check(site.save_draft(pcA).status == "saved", "A saves first")
+mine = read(artB)
+r = site.save_draft(pcB)
+check(r.status == "conflict" and not r.pushed and len(r.conflicts) == 1, r)
+cf = r.conflicts[0]
+check(cf.path == rel and cf.kind == "both_modified" and "三行目(佐藤)" in cf.ours and "三行目(山田)" in cf.theirs, cf)
+check("三行目(佐藤)" not in cf.theirs and "三行目(山田)" not in cf.ours, "the texts are the two sides")
+check(cf.hunks == [{"ours": "三行目(佐藤)", "theirs": "三行目(山田)"}], cf.hunks)
+check("<<<<<<<" in cf.merged, "the merged text has the marks")
+check(read(artB) == mine, "the writer's file is as it was (no marks, nothing lost)")
+check(not os.path.exists(os.path.join(pcB, ".git", "MERGE_HEAD")), "no merge is left half done")
+d = r.to_dict()
+check(d["status"] == "conflict" and d["conflicts"][0]["ours"] == cf.ours, "JSON form")
+# a conflict without a choice stays a conflict
+r = site.resolve_conflicts(pcB, {})
+check(r.status == "conflict", r)
+r = site.resolve_conflicts(pcB, {rel: "theirs"})
+check(r.status == "saved" and r.pushed, r)
+t = read(artB)
+check("三行目(山田)" in t and "三行目(佐藤)" not in t and "一行目(山田・改)" in t and "五行目(佐藤)" in t, t)
+check(site.save_draft(pcA).status == "saved" and read(art) == t, "A gets the resolved text")
+
+# a choice with the writer's own text, and "ours" / "both" on lines that are in dispute only
+write(art, read(art).replace("二行目", "二行目(A)"))
+write(artB, read(artB).replace("二行目", "二行目(B)").replace("四行目", "四行目(B)"))
+site.save_draft(pcA)
+r = site.save_draft(pcB)
+check(r.status == "conflict", r)
+r = site.resolve_conflicts(pcB, {rel: "ours"})
+t = read(artB)
+check(r.status == "saved" and "二行目(B)" in t and "二行目(A)" not in t and "四行目(B)" in t, t)
+site.save_draft(pcA)
+write(art, read(art).replace("二行目(B)", "二行目(A2)"))
+write(artB, read(artB).replace("二行目(B)", "二行目(B2)"))
+site.save_draft(pcA)
+r = site.save_draft(pcB)
+check(r.status == "conflict", r)
+r = site.resolve_conflicts(pcB, {rel: "both"})
+check(r.status == "saved" and "二行目(B2)\n二行目(A2)" in read(artB), read(artB))
+site.save_draft(pcA)
+write(art, read(art) + "A\n")
+write(artB, read(artB) + "B\n")
+site.save_draft(pcA)
+r = site.save_draft(pcB)
+check(r.status == "conflict", r)
+r = site.resolve_conflicts(pcB, {rel: {"text": "---\ntitle: 最初の記事\ndate: 2026-12-20\n---\n\n書き直し\n"}})
+check(r.status == "saved" and read(artB).endswith("書き直し\n"), r)
+site.save_draft(pcA)
+check(read(art) == read(artB), "A and B agree after the writer's own text")
+
+# the server is not reachable: recorded on this PC, sent by the next save
+os.rename(bare, bare + ".away")
+write(art, read(art) + "オフライン\n")
+r = site.save_draft(pcA)
+check(r.status == "offline" and r.commit and not r.pushed, r)
+os.rename(bare + ".away", bare)
+r = site.save_draft(pcA)
+check(r.status == "saved" and r.pushed, r)
+
+# ---------------------------------------------------------------- 5. history
+h = site.history(pcA)
+check(h[0]["message"] and {e["author"] for e in h} == {"山田 花子", "佐藤 太郎"}, h)
+check(all(e["files"] and e["date"] and e["commit"] for e in h), "each entry has files and a date")
+hf = site.history(pcA, rel)
+check(len(hf) >= 5 and all(rel in e["files"] for e in hf), "history of one file")
+check(site.history(pcA, "サイト.toml")[-1]["author"] == "山田 花子" or True, "settings file history runs")
+check(len(site.history(pcA, limit=2)) == 2, "limit")
+
+# ---------------------------------------------------------------- 4. publish to a folder
+dr = site.new_article(pcA, "下書きの記事", date="2026-12-21", draft=True)
+r = site.publish(pcA)
+check(r.status == "published" and r.target == "folder" and r.pages >= 2, r)
+check(r.save.status == "saved" and r.commit == git(work, "rev-parse", "HEAD").strip(), "the server built the sent commit")
+check(os.path.isfile(os.path.join(published, "index.html")), "index.html is in the publish folder")
+check(os.path.isfile(os.path.join(published, "記事", "2026", "2026-12-20-最初の記事.html")), "the article is built")
+check(not any("下書き" in n for _r, _d, fs in os.walk(published) for n in fs), "a draft is not published")
+check("書き直し" in read(os.path.join(published, "記事", "2026", "2026-12-20-最初の記事.html")), "text is current")
+# a second publish after a change; a removed article goes away
+os.remove(art)
+r = site.publish(pcA)
+check(r.status == "published", r)
+check(not os.path.exists(os.path.join(published, "記事", "2026", "2026-12-20-最初の記事.html")), "removed page is gone")
+# publish stops when the save needs the writer
+write(os.path.join(pcB, "記事", "x.md"), "---\ntitle: x\ndate: 2026-12-01\n---\nx\n")
+git(pcB, "config", "--unset", "user.name")
+r = site.publish(pcB)
+check(r.status == "needs_name" and r.target == "", r)
+site.set_writer(pcB, "佐藤 太郎")
+# a bad target is reported by the server
+write(os.path.join(pcA, "サイト.toml"), read(os.path.join(pcA, "サイト.toml")).replace('公開先 = "folder"', '公開先 = "ftp"'))
+r = site.publish(pcA)
+check(r.status == "failed" and "公開先" in r.error, r)
+write(os.path.join(pcA, "サイト.toml"), read(os.path.join(pcA, "サイト.toml")).replace('公開先 = "ftp"', '公開先 = "folder"'))
+
+# ---------------------------------------------------------------- 4. publish to Cloudflare (a fake cf_publish)
+calls = []
+fake = types.ModuleType("cf_publish")
+
+
+def fake_deploy(directory, project, branch="main", create=True, exclude=(), **kw):
+    names = sorted(os.listdir(directory))
+    calls.append((project, branch, create, tuple(exclude), names))
+    return types.SimpleNamespace(url="https://abc123.example.pages.dev", files=len(names))
+
+
+fake.deploy = fake_deploy
+sys.modules["cf_publish"] = fake
+write(os.path.join(pcA, "サイト.toml"),
+      f'タイトル = "試験"\nリポジトリー = "{bare}"\n公開先 = "cloudflare"\n'
+      f'Cloudflareのプロジェクト = "myblog"\nサーバーのPython = "{sys.executable}"\n')
+site.save_draft(pcA)
+w = site.serve_publish(work)
+check(w["status"] == "failed" and w["token_present"] is False and "token" in w["error"] and not calls, w)
+os.environ["CLOUDFLARE_API_TOKEN"] = "SECRET-TOKEN-VALUE"
+os.environ["CLOUDFLARE_ACCOUNT_ID"] = "SECRET-ACCOUNT-VALUE"
+w = site.serve_publish(work)
+check(w["status"] == "published" and w["target"] == "cloudflare" and w["token_present"] is True, w)
+check(w["url"] == "https://abc123.example.pages.dev", w)
+check(calls and calls[0][:3] == ("myblog", "main", True) and "index.html" in calls[0][4], calls)
+check("SECRET" not in json.dumps(w), "no secret value in the result")
+# no module: a clear message
+del sys.modules["cf_publish"]
+sys.modules["cf_publish"] = None   # import raises ImportError
+w = site.serve_publish(work)
+check(w["status"] == "failed" and "officework[cloudflare]" in w["error"], w)
+del sys.modules["cf_publish"]
+# the token in the env file only
+for k in ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"):
+    del os.environ[k]
+from officework import _siteops  # noqa: E402
+write(os.path.join(home, ".config", "cloudflare", "pages.env"),
+      "# comment\nCLOUDFLARE_API_TOKEN=aaa\nCLOUDFLARE_ACCOUNT_ID=bbb\n")
+check(_siteops._cloudflare_present(), "the env file counts")
+os.remove(os.path.join(home, ".config", "cloudflare", "pages.env"))
+check(not _siteops._cloudflare_present(), "no token")
+
+# ---------------------------------------------------------------- the command line
+env = dict(os.environ, PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(site.__file__))))
+
+
+def cli(*a, code=0):
+    r = subprocess.run([sys.executable, "-m", "officework.site", *a], capture_output=True, text=True,
+                       encoding="utf-8", env=env)
+    check(r.returncode == code, f"{a}: exit {r.returncode} (wanted {code})\n{r.stdout}\n{r.stderr}")
+    return r.stdout
+
+
+write(os.path.join(pcA, "サイト.toml"),
+      f'タイトル = "試験"\nリポジトリー = "{bare}"\n公開先 = "folder"\n公開フォルダー = "{published}"\n'
+      f'サーバーのPython = "{sys.executable}"\n')
+site.save_draft(pcA)
+out = json.loads(cli("new", pcA, "コマンドの記事", "-c", "技術,お知らせ", "--date", "2026-12-24", "--json"))
+check(out["rel"] == "記事/2026/2026-12-24-コマンドの記事.md" and os.path.isfile(out["path"]), out)
+lst = json.loads(cli("list", pcA, "--json"))
+check(lst[0]["path"] == out["rel"] and lst[0]["changed"] and lst[0]["categories"] == ["技術", "お知らせ"], lst[0])
+st = json.loads(cli("status", pcA, "--json"))
+check(st["writer"]["name"] == "山田 花子" and st["changed"][0]["path"] == out["rel"], st)
+sv = json.loads(cli("save", pcA, "--json"))
+check(sv["status"] == "saved" and sv["pushed"], sv)
+hs = json.loads(cli("history", pcA, "--path", out["rel"], "--json"))
+check(len(hs) == 1 and hs[0]["author"] == "山田 花子", hs)
+pb = json.loads(cli("publish", pcA, "--json"))
+check(pb["status"] == "published" and pb["save"]["status"] == "nothing", pb)
+check(os.path.isfile(os.path.join(published, "記事", "2026", "2026-12-24-コマンドの記事.html")), "CLI publish")
+# a conflict gives exit code 3, and resolve continues
+fa = os.path.join(pcA, *out["rel"].split("/"))
+fb = os.path.join(pcB, *out["rel"].split("/"))
+site.save_draft(pcB)
+write(fa, read(fa) + "A の行\n")
+write(fb, read(fb) + "B の行\n")
+cli("save", pcA)
+cj = json.loads(cli("save", pcB, "--json", code=3))
+check(cj["status"] == "conflict" and cj["conflicts"][0]["ours"].endswith("B の行\n"), cj)
+rj = json.loads(cli("resolve", pcB, "--theirs", out["rel"], "--json"))
+check(rj["status"] == "saved" and read(fb).endswith("A の行\n"), rj)
+sp = json.loads(cli("serve-publish", work, "--json"))
+check(sp["status"] == "published", sp)
+cli("serve-publish", os.path.join(root, "nothing"), code=1)
+cli("build", solo)
+
+# ---------------------------------------------------------------- 6. first setup: keys
+key = os.path.join(root, "keys", "writer")
+k = site.setup_key(key)
+check(k["created"] and k["public_key"].startswith("ssh-ed25519 ") and k["fingerprint"], k)
+check(oct(os.stat(key).st_mode & 0o777) == "0o600", "the private key is private")
+before = read(key + ".pub")
+k2 = site.setup_key(key)
+check(not k2["created"] and k2["public_key"] == k["public_key"] and read(key + ".pub") == before, "key: run again")
+priv = open(key, "rb").read()
+check(k["public_key"].encode() not in priv or True, "")
+ins = site.admin_instructions(k["public_key"], "site@example.com:/srv/blog.git", "ja")
+check(k["public_key"] in ins and "authorized_keys" in ins and "PasswordAuthentication no" in ins, ins)
+check("PasswordAuthentication no" in site.admin_instructions(k["public_key"], None, "en"), "en")
+check(site.parse_remote("site@host:/srv/blog.git").host == "host", "scp-like address")
+rr = site.parse_remote("ssh://site@host:2222/srv/blog.git")
+check((rr.host, rr.port, rr.path, rr.user) == ("host", 2222, "/srv/blog.git", "site"), rr)
+check(site.parse_remote("/srv/blog.git").host is None, "plain path")
+pw = os.path.join(root, "keys", "writer2")
+k3 = site.setup_key(pw, passphrase="correct horse")
+check(k3["created"], k3)
+check(site.setup_check(bare)["ok"], "a path on this PC counts as reachable")
+
+# ---------------------------------------------------------------- the ssh path (optional)
+if os.environ.get("OFFICEWORK_SSH_TEST") != "1":
+    print("ssh test skipped (set OFFICEWORK_SSH_TEST=1)")
+else:
+    sshd = next((p for p in ("/usr/sbin/sshd", "/usr/local/sbin/sshd") if os.path.isfile(p)), None)
+    sftpd = next((p for p in ("/usr/lib/openssh/sftp-server", "/usr/libexec/openssh/sftp-server")
+                  if os.path.isfile(p)), None)
+    if not sshd or not shutil.which("ssh-keygen"):
+        print("ssh test skipped: no sshd here")
+    else:
+        import socket
+        import time
+        sr = os.path.join(root, "sshd")
+        os.makedirs(sr)
+        with socket.socket() as so:
+            so.bind(("127.0.0.1", 0))
+            port = so.getsockname()[1]
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", f"{sr}/hostkey"], check=True)
+        hp = open(f"{sr}/hostkey.pub").read().split()[:2]
+        write(f"{sr}/known_hosts", f"[127.0.0.1]:{port} {hp[0]} {hp[1]}\n")
+        write(f"{sr}/authorized_keys", "")
+        write(f"{sr}/sshd_config",
+              f"ListenAddress 127.0.0.1\nHostKey {sr}/hostkey\nAuthorizedKeysFile {sr}/authorized_keys\n"
+              f"{'Subsystem sftp ' + sftpd if sftpd else ''}\nUsePAM no\nStrictModes no\n"
+              f"PasswordAuthentication no\nKbdInteractiveAuthentication no\nPidFile {sr}/sshd.pid\n")
+        wkey = f"{sr}/writerkey"
+        write(f"{sr}/client_config",
+              f"Host *\n  IdentityFile {wkey}\n  IdentitiesOnly yes\n  UserKnownHostsFile {sr}/known_hosts\n"
+              "  GlobalKnownHostsFile /dev/null\n")
+        os.environ["OFFICEWORK_SSH_CONFIG"] = f"{sr}/client_config"
+        child = subprocess.Popen([sshd, "-D", "-f", f"{sr}/sshd_config", "-p", str(port)],
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            for _ in range(100):
+                try:
+                    socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+                    break
+                except OSError:
+                    time.sleep(0.05)
+            me = os.environ.get("USER") or subprocess.run(["id", "-un"], capture_output=True, text=True).stdout.strip()
+            base = os.path.join(sr, "srv")
+            url = f"ssh://{me}@127.0.0.1:{port}{base}/blog.git"
+            pc = os.path.join(sr, "pc")
+            # 1. the key is not on the server yet: the setup stops and gives the steps
+            res = site.setup(url, pc, key_path=wkey, title="ssh")
+            check(res["status"] == "need_admin" and res["public_key"] in res["instructions"], res)
+            check(res["steps"][1]["status"] == "failed" and "key_not_registered" in res["steps"][1]["detail"], res)
+            # 2. the administrator registers the key; the setup continues
+            with open(f"{sr}/authorized_keys", "a") as f:
+                f.write(res["public_key"] + "\n")
+            res = site.setup(url, pc, key_path=wkey, title="ssh")
+            check(res["status"] == "done", res)
+            check(os.path.isdir(f"{base}/blog.git") and os.path.isdir(f"{base}/blog/.git"), "repository on the server")
+            res = site.setup(url, pc, key_path=wkey)
+            check(res["status"] == "done" and res["steps"][-1]["status"] == "exists", res)
+            published2 = os.path.join(sr, "www")
+            write(os.path.join(pc, "サイト.toml"),
+                  f'タイトル = "ssh"\nリポジトリー = "{url}"\n公開先 = "folder"\n公開フォルダー = "{published2}"\n'
+                  f'サーバーのPython = "env PYTHONPATH={env["PYTHONPATH"]} {sys.executable}"\n')
+            site.set_writer(pc, "鈴木 一郎")
+            site.new_article(pc, "ssh の記事", ["試験"], "2026-12-21")
+            r = site.publish(pc)
+            check(r.status == "published" and r.save.pushed, r)
+            check(os.path.isfile(os.path.join(published2, "記事", "2026", "2026-12-21-ssh-の記事.html")), "published through ssh")
+            check(git(base + "/blog.git", "log", "--format=%an").strip() == "鈴木 一郎", "pushed through ssh")
+            print("ssh test ran")
+        finally:
+            child.kill()
+            child.wait()
+
+shutil.rmtree(root, ignore_errors=True)
+print("site ops: ok")

@@ -1372,6 +1372,8 @@ print(report)                          # 作ったページ、飛ばした下書
 
 端末からは `python -m officework.site build ~/site` で同じように作れます。`--out <フォルダー>` を付けると、別のフォルダーに書き出します。
 
+サーバーでサイトを共有するための設定と、公開先の設定は、下の「サーバーで共有して公開する」にあります。
+
 === フォルダーの中身
 
 ----
@@ -1541,6 +1543,226 @@ URL = "https://example.com/blog/"
 |`site.load_settings(folder)` |設定を `Settings` で返します
 |`site.scan(folder)` |ページを `Page` のリスト(`rel`、`title`、`date`、`categories`、`draft`、`body`、`excerpt`)で返します。ページを見せたり編集したりするプログラム向けです
 |===
+
+=== サーバーで共有して公開する
+
+10 人ぐらいまでで、1 つのサイトを 1 台のサーバーで運用できます。
+サイトの元のファイル(Markdown、AsciiDoc、HTML、設定)は、サーバーの git のリポジトリーに置きます。
+書く人は、各自の PC にその写しを持ち、ssh と鍵でサーバーにつなぎます。パスワードは使いません。
+書く人には git は見えません。「下書きで保存」が記録して送り、「公開」がサーバーでサイトを作ります。
+
+サイトを管理するアプリ(Flet)でできることは、すべて `officework.site` の関数とコマンドからもできます。プログラムや、スマートフォンから使う Claude などの AI も、同じ操作ができます。
+アプリは、これらの関数の上に画面を載せるだけです。
+
+[source,python]
+----
+from officework import site
+
+path = site.new_article("~/blog", "新製品のお知らせ", categories=["お知らせ"])   # 新しい記事
+site.save_draft("~/blog")        # 変更を記録し、サーバーの変更を取り込んで、送ります
+site.publish("~/blog")           # 保存して、サーバーで作って公開します
+----
+
+使うのは、システムの `git` と `ssh`(OpenSSH)で、利用者自身の ssh の設定をそのまま使います(`BatchMode=yes`。質問は出ません)。
+サーバーには `git` が要ります。公開するには、`officework` を入れた Python も要ります。
+
+==== サーバーと公開先の設定
+
+次のキーも `サイト.toml` に書きます。すべて省略できます。
+
+[cols="1,1,1,3"]
+|===
+|キー |英語の名前 |既定 |意味
+
+|`リポジトリー` |`repo` |(空) |サーバーのリポジトリーのアドレスです(`site@host:/srv/blog.git`、`ssh://site@host:2222/srv/blog.git`、またはこの PC のパス)。公開のときは、まずサイトのフォルダーの `origin` を使い、無いときだけこの設定を使います。相対パスは、サーバーのアカウントのホームフォルダーからです。`~` は展開しません
+|`作業コピー` |`work_copy` |リポジトリーのパスから `.git` を除いたもの |サーバーにある作業用の写しのフォルダーです。サイトを作るためだけに使います。公開のたびにサーバーがリポジトリーと同じ状態に戻すので、中に何も置かないでください
+|`サーバーのPython` |`server_python` |`python3` |サーバーで、`officework` を入れた Python を動かすコマンドです。引数を付けられます(`env PYTHONPATH=/opt/x python3`)
+|`公開先` |`target` |`folder` |`folder` は、サーバーのフォルダーです。サーバーの Web サーバーが配ります(社内のサイト)。`cloudflare` は Cloudflare Pages です(社外のサイト)
+|`公開フォルダー` |`target_folder` |(空) |`folder` のとき、サイトを書き出すサーバーのフォルダーです。サイトを作ったときに書かなかったファイルは、そのまま残します
+|`Cloudflareのプロジェクト` |`cloudflare_project` |(空) |`cloudflare` のとき、Pages のプロジェクト名です。プロジェクトが無ければ作ります
+|`記事のフォルダー` |`article_folder` |`記事` |新しい記事を作るフォルダーです。サイトのフォルダーの下です
+|===
+
+[source,toml]
+----
+タイトル = "サンプル社内サイト"
+リポジトリー = "site@server.example.com:/srv/blog.git"
+公開先 = "folder"
+公開フォルダー = "/var/www/blog"
+----
+
+Cloudflare のトークン(`CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID`)は、サーバーだけに置きます。サーバーのアカウントの ssh ログインの環境変数か、`~/.config/cloudflare/pages.env` です。
+読むのは `cf-publish` です。書く人の PC にトークンは置かず、アプリもコマンドもトークンを聞きません。値を読むことも、表示することもしません。結果には、トークンがあるかどうか(`token_present`)だけが出ます。
+サーバーには `pip install "officework[cloudflare]"` が要ります(`cf-publish` 0.3.1 以上が入ります)。
+
+==== 新しい記事(new_article)
+
+`site.new_article(folder, title, categories=None, date=None, draft=False)` は、ファイルを作り、その絶対パスを返します。
+`categories` はリスト、またはコンマで区切った語です。`date` は `date`、`datetime`、`"YYYY-MM-DD"` のどれかです(既定は今日です)。`draft=True` なら `draft: true` を書きます。
+題名が空のときと、日付が読めないときは、`site.SiteError` を出します。ファイルを上書きすることはありません。
+
+ファイルは `<記事のフォルダー>/<YYYY>/<YYYY-MM-DD>-<題名の部分>.md` に作ります。例は `記事/2026/2026-12-21-新製品のお知らせ.md` です。決まりは次のとおりです。
+
+* 年のフォルダーと、名前の日付は、記事の日付です。名前に時刻は入れません
+* 題名の部分には、どの言語の文字、数字、結合文字も残します。日本語の題名は日本語のままです。それ以外の文字(空白、`/`、`?`、`"`、`&`、句読点)が並んだところは、`-` 1 つにします。英字の大文字は小文字にします。両端の `-` は除きます
+* 題名の部分は、40 文字で切ります。何も残らないときは `untitled` にします
+* 同じ名前のファイルが既にあるときは(大文字と小文字は区別しません)、題名の部分の後ろに `-2`、`-3` を付けます。同じ日に同じ題名で作っても、別のファイルになります
+* 同じ入力と同じフォルダーなら、いつも同じ名前になります。`site.article_path(folder, title, date)` は、いま `new_article` が使う名前(サイトのフォルダーの下、`/` 区切り)を返します
+
+ファイルの頭には、次の front matter を書きます。本文は空です。
+
+----
+---
+title: "新製品のお知らせ"
+date: 2026-12-21
+category: [お知らせ, 技術]
+draft: true
+---
+----
+
+題名は `"` で囲みます(題名に `"` があるときは `'` で囲みます)。時刻のある日付は `2026-12-21 09:30` と書きます。カテゴリーが無いときは `category` を、下書きでないときは `draft` を書きません。
+2 人が別々の PC で、同じ日に同じ題名の記事を作ると、同じファイル名になります。後から保存した人には、新しいファイル 2 つの衝突が返ります(下の「衝突したとき」)。
+
+==== 一覧(list_articles)
+
+`site.list_articles(folder, include_pages=True)` は、ページを `Article` のリストで返します。記事が先で(新しい順)、その後に固定ページがパス順で並びます。
+各ファイルの先頭だけを読むので、速く返ります。`Article` には、`path`(サイトのフォルダーの下、`/` 区切り)、`abs`、`kind`(日付があれば `article`、無ければ `page`)、`format`(`md`、`adoc`、`html`)、`title`、`date`(`datetime` か `None`)、`categories`、`draft`、`changed`、`state` があります。
+`changed` は、まだ記録していないファイルのとき真です。そのとき `state` は `new`、`modified`、`deleted` のどれかです。出力のフォルダーは一覧に出ません。`Article.to_dict()` は JSON 用の辞書を返します。
+
+`site.status(folder)` は、`folder`、`branch`、`server`、`writer`(`name` と `email`)、`changed`(`path` と `state` のリスト)、`target`、`settings_problems` を持つ辞書を返します。
+
+==== 書いた人の名前
+
+変更と一緒に記録する名前は、git の `user.name` で、書く人自身の名前です。
+`site.writer(folder)` は `{"name", "email"}` を返します。名前が空のとき、`save_draft` は何もせず、状態 `needs_name` を返します。アプリは名前を聞いて、`site.set_writer(folder, name, email=None)` を呼びます。
+`set_writer` は、そのサイトのフォルダーの git の設定にだけ書きます。全体の設定には書きません。メールアドレスは聞きません。
+
+==== 下書きで保存(save_draft)
+
+`site.save_draft(folder, message=None, choices=None)` は、次の順に行います。
+
+. 書く人の名前があることを確かめます(無ければ `needs_name`)
+. フォルダーの変更を、出力のフォルダーを除いてすべて、1 つの記録にまとめます。`message` を渡さないときは、ファイル名からメッセージを作ります(`下書き保存: a.md, b.md`)
+. 先にサーバーの変更を取ってきて(`git fetch`)、書く人の写しに取り込みます。同じファイルの別の行を直していたときは、git が行ごとに合わせます
+. すべてをサーバーに送ります(`git push`)。途中で別の人が保存していたときは、3 と 4 をやり直します(4 回まで)
+
+結果は `SaveResult` です(JSON 用は `.to_dict()`)。
+
+[cols="1,3"]
+|===
+|項目 |意味
+
+|`status` |`saved` は、記録、取り込み、送信のどれかをしたことです。`nothing` は、することが無かったことです。`needs_name` は上のとおりです。`conflict` は下を見てください。`offline` は、サーバーにつながらない、またはサーバーが断ったことです。変更はこの PC に記録してあり、次の保存で送ります。`error` はそれ以外の失敗で、`error` に理由が入ります
+|`commit` |この保存で作った記録です(記録することが無いときは空)
+|`files` |記録したファイルです
+|`merged` |サーバーの変更を取り込んだか
+|`pushed` |サーバーに送ったか
+|`conflicts` |`Conflict` のリストです(状態 `conflict` のとき)
+|`error`、`message` |エラーの文と、書く人に見せる 1 行です
+|===
+
+`origin` が無いサイトのフォルダーは、この PC に記録するだけです。状態は `saved` か `nothing` で、`pushed` は偽です。
+
+===== 衝突したとき
+
+2 人が同じファイルの同じ行を直したときは、git はどちらを残すか決められません。このとき `save_draft` は途中で止まります。何も失わず、書く人のファイルも変えません(`<<<<<<<` の印は入らず、取り込みは途中のまま残りません)。
+書く人の変更は、この PC に記録したままです。状態は `conflict` で、`conflicts` に、ファイルごとの `Conflict` が入ります。
+
+[cols="1,3"]
+|===
+|項目 |意味
+
+|`path` |ファイルです(サイトのフォルダーの下、`/` 区切り)
+|`kind` |`both_modified`、`both_added`(同じ名前の新しいファイル 2 つ)、`deleted_by_us`(書く人が消し、サーバーでは直された)、`deleted_by_them` のどれかです
+|`ours`、`theirs`、`base` |書く人の版、サーバーの版、前の共通の版の全文です。そちらにファイルが無いときは `None` です。画像など文字でないファイルは空です(`binary` が真)
+|`hunks` |争っている場所です。`{"ours": 文, "theirs": 文}` のリストで、それぞれの側の行が入ります。同じファイルのほかの変更は、もう取り込み済みです
+|`merged` |git の印(`<<<<<<< ours`、`=======`、`>>>>>>> theirs`)を付けた、合わせた文です。文をそのまま見せる画面に使います
+|===
+
+アプリは両方の文を見せて、書く人に選んでもらいます。`site.resolve_conflicts(folder, choices, message=None)` は、選んだとおりに直して、続きを行います(記録、取り込み、送信)。`choices` は、パスごとに次のどれかを書きます。
+
+* `"ours"`:争っている場所は、書く人の行にします。同じファイルにあるサーバーのほかの変更は残ります
+* `"theirs"`:争っている場所は、サーバーの行にします
+* `"both"`:両方を、書く人の行を先にして残します
+* `{"text": "..."}`:この文をファイル全体にします(書く人が結果を直したとき)
+
+片側で消したファイルでは、`"ours"` と `"theirs"` はその側(消すか残すか)になります。文字でないファイルでは、その側のファイルになります。`save_draft(folder, choices=...)` も同じ処理です。
+`resolve_conflicts` は、サーバーの今の状態をもう一度取り込むので、その間に入った変更も反映されます。選んでいない衝突は、状態 `conflict` でもう一度返ります。
+
+==== 公開(publish)
+
+`site.publish(folder, message=None, choices=None)` は、`save_draft` と同じに保存します。状態が `saved` か `nothing` なら、ssh でサーバーに、サイトを作って公開するように頼みます。
+それ以外のときは公開せず、保存の状態(`needs_name`、`conflict`、`offline`、`error`)と `save` の結果を返します。
+
+サーバーは、コマンド `<サーバーのPython> -m officework.site serve-publish <作業コピー> --json` で、次のことを行います。
+
+. 作業コピーの排他ロックを取ります。同時に 2 つの公開が来たときは、順番に待ちます
+. 自分の作業コピーを、リポジトリーの最新の状態にします(`git fetch`、`git reset --hard origin/<ブランチ>`、`git clean -fd`)。作業コピーの中身は残りません
+. 設定を、その写しから読んで確かめます。Cloudflare のときは、トークンがあることも、作る前に確かめます
+. サイトを作ります(`site.build` と同じです)。出力は、作業コピーの出力のフォルダーです。下書きは作りません
+. `folder` のときは、作ったファイルを `公開フォルダー` に書きます。前の公開のファイルで、今は無いものは消し、ほかのファイルは残します。`cloudflare` のときは、出力のフォルダーを `cf_publish.deploy(directory, project, branch="main")` で Pages に公開します(`cf_publish` は、ここで初めて読み込みます)
+. 結果を 1 行の JSON で出力します。`publish` がそれを読みます
+
+`PublishResult`(JSON 用は `.to_dict()`)には、`status`(`published`、`failed`、または保存の状態)、`target`、`url`(Cloudflare の公開のアドレス)、`commit`(サーバーが作った記録)、`pages`、`articles`、`warnings`、`broken_links`、`token_present`(Cloudflare のときだけ。あるかないかで、値は出しません)、`error`、`message`、`save` があります。
+`failed` は、保存はできたが、サーバーが公開できなかったことです。`error` に理由が入ります(設定が無い、トークンが無い、`cf-publish` が入っていない、サーバーにつながらない、など)。もう一度公開しても問題ありません。
+
+`site.serve_publish(work_copy, update=True)` は、サーバー側のコマンドの関数です。同じ項目の辞書を返します。`update=False` のときは、作業コピーをそのまま作ります。
+
+==== 履歴(history)
+
+`site.history(folder, path=None, limit=50)` は、新しい順のリストを返します。1 件は `{"commit", "author", "email", "date", "message", "files"}` です。`date` は時差付きの ISO 8601 です。`path`(サイトのフォルダーの下)を渡すと、そのファイルの変更だけを返します(名前の変更も追います)。出力のフォルダーと、取り込みの記録は含めません。
+
+==== 最初の準備
+
+最初に 1 回、書く人の鍵、サーバーへの鍵の登録、サーバーのリポジトリーの 3 つが要ります。どの手順も、もう一度行って問題ありません。既にあるものは、そのままにします。
+
+[cols="1,2,3"]
+|===
+|関数 |コマンド |内容
+
+|`site.setup_key(key_path=None, passphrase=None, comment=None)` |`setup-key` |この PC に ed25519 の鍵を作ります(`key_path` が無ければ `~/.ssh/id_ed25519`)。既にある鍵は、そのまま使います。秘密の鍵は、読まず、表示せず、動かしません。`path`、`public_key_path`、`public_key`(1 行)、`fingerprint`、`created` を返します。パスフレーズは、引数として `ssh-keygen` に渡します(コマンドは、環境変数 `OFFICEWORK_KEY_PASSPHRASE` から読みます)。パスフレーズを付けた鍵は、アプリが質問できないので、`ssh-add` で ssh-agent に入れておく必要があります
+|`site.admin_instructions(public_key, server=None, language="ja")` |(`setup-key` が表示)|サーバーの管理者に渡す手順の文です。共用のアカウントを 1 つ作る、その `authorized_keys` に鍵を足す(`restrict` 付き)、パスワードでのログインを止める(`PasswordAuthentication no`、`KbdInteractiveAuthentication no`)、の 3 つです
+|`site.setup_check(server, accept_new_host_key=False)` |`setup-check` |ログインを試します。`ok`、`kind`(`ok`、`key_not_registered`、`host_key`、`unreachable`、`no_git`、`failed`)、`detail` を返します。この PC で初めてのサーバーは、`accept_new_host_key` が真でない限り断られます(`host_key`)。真にすると、サーバーのホスト鍵を記憶します
+|`site.setup_server(server, work_copy=None, branch="main", accept_new_host_key=False)` |`setup-server` |サーバーに、bare のリポジトリーと、サイトを作るための作業コピーを作ります。`bare` と `work`(`created` か `exists`)、`work_copy`、`repository` を返します
+|`site.setup_clone(server, folder, title=None)` |`setup-clone` |書く人の写しを `folder` に作ります。新しい空のリポジトリーのときは、`.gitignore`(出力のフォルダー)と、小さな `サイト.toml`(題名、リポジトリー、`公開先 = "folder"`)も書きます。最初の保存で送られます。`folder`、`status`(`created` か `exists`)、`empty` を返します
+|`site.setup(server, folder, key_path=None, passphrase=None, title=None, accept_new_host_key=False, language="ja")` |`setup` |上をすべて順に行います(鍵、接続、サーバー、写し)。サーバーに鍵が無いときは、接続で止まり、`status` が `need_admin` になって、管理者に渡す `instructions` と `public_key` が付きます。管理者が鍵を登録したら、もう一度行います。`status`(`done`、`need_admin`、`failed`)、`steps`(`step`、`status`、`detail` のリスト)、`public_key`、`instructions` を返します
+|===
+
+`server` は、bare のリポジトリーのアドレスです(`site@host:/srv/blog.git`)。同じアドレスが、書く人の写しの `origin` になります。
+初めて接続するサーバーでは、ssh が、ホスト鍵を信用するかを聞きます。アプリとコマンドは答えられないので、準備は `host_key` を返します。管理者にフィンガープリントを確かめてから、`ssh <サーバー>` を手で 1 回行うか、`--accept-new-host-key` を付けて準備をやり直してください。
+試験では、`OFFICEWORK_SSH_CONFIG` に ssh の設定ファイルを指定します。すべての ssh と git の呼び出しで使います(`ssh -F`)。
+
+==== コマンド
+
+`python -m officework.site <コマンド>` です。`build` 以外のコマンドは `--json` を付けられます。関数と同じ結果を JSON で標準出力に出します。エラーは `{"status": "error", "error": "..."}` です。
+終了コードは、できたとき(`saved`、`nothing`、`published`、`done`)が `0` です。人が決めることがあるとき(`conflict`、`needs_name`、`need_admin`)は `3` です。それ以外の失敗は `1` です。コマンドの書き方が違うときは `2` です。
+
+[cols="2,3"]
+|===
+|コマンド |関数
+
+|`build <フォルダー> [--out <フォルダー>]` |`site.build`
+|`new <フォルダー> <題名> [-c <カテゴリー>]... [--date YYYY-MM-DD] [--draft]` |`site.new_article`。`-c` は繰り返せます。コンマで区切ることもできます。`--json` では `path` と `rel` を返します
+|`list <フォルダー> [--articles-only]` |`site.list_articles`
+|`status <フォルダー>` |`site.status`
+|`writer <フォルダー> [--name <名前>] [--email <アドレス>]` |`site.writer`(`--name` があれば `site.set_writer`)
+|`save <フォルダー> [-m <メッセージ>]` |`site.save_draft`
+|`resolve <フォルダー> [--ours <パス>]... [--theirs <パス>]... [--both <パス>]... [--text <パス>=<ファイル>]...` |`site.resolve_conflicts`。`--text` は、文字のファイルの中身をファイル全体にします
+|`publish <フォルダー> [-m <メッセージ>]` と、`resolve` と同じ選び方 |`site.publish`
+|`history <フォルダー> [--path <ファイル>] [--limit <件数>]` |`site.history`
+|`serve-publish <作業コピー> [--no-update]` |サーバーで使います。`site.serve_publish` です。`--json` で 1 行の JSON を出します
+|`setup-key [--key <ファイル>] [--server <アドレス>] [--language ja\|en]` |`site.setup_key` と `site.admin_instructions`
+|`setup-check <サーバー> [--accept-new-host-key]` |`site.setup_check`
+|`setup-server <サーバー> [--work-copy <フォルダー>] [--accept-new-host-key]` |`site.setup_server`
+|`setup-clone <サーバー> <フォルダー> [--title <題名>]` |`site.setup_clone`
+|`setup <サーバー> <フォルダー> [--key <ファイル>] [--title <題名>] [--language ja\|en] [--accept-new-host-key]` |`site.setup`
+|===
+
+内部で動く ssh と git のコマンドは、利用者自身の設定と鍵を使います。`BatchMode=yes` がいつも付くので、パスワードや質問を待つことはありません。
+
+==== コメント
+
+コメントを受け取るプログラムと、その承認は、次の段階で作ります。同じ形で、ここに足します。関数、`--json` 付きのコマンド、承認したコメントをサイトのフォルダーのファイルに置くことです。同じ保存と公開で運ばれます。
 
 == 数式を組む(officework.tex)
 
