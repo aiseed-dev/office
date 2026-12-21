@@ -609,5 +609,85 @@ f = os.path.join(root, "s1")
 check(os.path.isfile(os.path.join(f, "コメント/記事/2011/2011-01-18-hello-world/20110118-074014-1.md")), "the comment of the sample export")
 check("Mr WordPress" in read(os.path.join(f, "コメント/記事/2011/2011-01-18-hello-world/20110118-074014-1.md")), "the author")
 
+# ---------------------------------------------------------------- pictures
+
+UP = os.path.join(root, "uploads")
+for rel, data_ in (("2026/12/cat.jpg", b"JPEG-CAT"), ("2026/12/dog.png", b"PNG-DOG"), ("2026/12/doc.pdf", b"%PDF"), ("2025/05/old.gif", b"GIF-OLD"),
+                   ("2026/12/free.webp", b"WEBP-FREE"), ("2026/11/loose.png", b"PNG-LOOSE")):
+    write(os.path.join(UP, *rel.split("/")), data_, "wb")
+write(os.path.join(root, "secret.jpg"), b"SECRET", "wb")
+
+
+def att2(id, rel, parent=0, title=None, date="2026-12-01 10:00:00", base="https://old.example/wp-content/uploads/", alt="", name=None):
+    extra = (f"<wp:attachment_url><![CDATA[{base}{rel}]]></wp:attachment_url>\n"
+             f"<wp:postmeta><wp:meta_key><![CDATA[_wp_attached_file]]></wp:meta_key><wp:meta_value><![CDATA[{rel}]]></wp:meta_value></wp:postmeta>"
+             + (f"<wp:postmeta><wp:meta_key><![CDATA[_wp_attachment_image_alt]]></wp:meta_key><wp:meta_value><![CDATA[{alt}]]></wp:meta_value></wp:postmeta>" if alt else ""))
+    return item(id, title or rel.rsplit("/", 1)[-1], "", type="attachment", status="inherit", parent=parent, date=date, extra=extra,
+                name=name or rel.rsplit("/", 1)[-1].rsplit(".", 1)[0])
+
+
+def thumb(id):
+    return f"<wp:postmeta><wp:meta_key><![CDATA[_thumbnail_id]]></wp:meta_key><wp:meta_value><![CDATA[{id}]]></wp:meta_value></wp:postmeta>"
+
+
+body1 = ('<p>Cat: <img src="https://old.example/wp-content/uploads/2026/12/cat-300x200.jpg" alt="cat" /> and '
+         '<a href="https://old.example/wp-content/uploads/2026/12/cat.jpg">big</a>, dog: '
+         '<img src="/wp-content/uploads/2026/12/dog.png" alt="dog" />, loose: <img src="https://old.example/wp-content/uploads/2026/12/free.webp" alt="f" />, '
+         'gone: <img src="https://old.example/wp-content/uploads/2026/12/none.png" alt="n" />, outside: <img src="https://elsewhere.example/x.png" alt="x" /></p>')
+img_items = (item(1, "Pics", body1, name="pics", date="2026-12-05 10:00:00", extra=thumb(11))
+             + item(2, "Second", '<img src="https://old.example/wp-content/uploads/2026/12/cat.jpg" alt="again" />', name="second", date="2026-12-06 10:00:00")
+             + item(3, "Page", "p", type="page", name="pg", extra=thumb(13))
+             + item(4, "Trashed", "t", name="trashed", status="trash", date="2025-05-05 05:05:05")
+             + att2(11, "2026/12/cat.jpg", parent=1, alt="A cat")
+             + att2(12, "2026/12/dog.png", parent=1)
+             + att2(13, "2026/12/doc.pdf", parent=3)
+             + att2(14, "2025/05/old.gif", parent=4, date="2025-05-05 05:05:05")
+             + att2(15, "2026/12/missing.jpg", parent=1)
+             + att2(16, "../secret.jpg", parent=1, base="https://old.example/")
+             + att2(17, "2026/12/free.webp", parent=0, date="2026-11-30 10:00:00")
+             + att2(18, "2026/11/loose.png", parent=0, date="2026-11-20 10:00:00"))
+t = run_xml(xml(img_items), "i1", uploads=UP)
+rd = lambda p: read(os.path.join(t.folder, p))
+check(rd("画像/2026/2026-12-05-pics-1.jpg") == "JPEG-CAT", "the picture is copied")
+imgs = sorted(p for p in t.files if "画像/" in p)
+check(imgs == ["ごみ箱/画像/2025/2025-05-05-trashed-1.gif", "画像/2026/2026-12-05-pics-1.jpg", "画像/2026/2026-12-05-pics-2.png",
+              "画像/2026/2026-12-05-pics-3.webp", "画像/2026/loose-1.png"], imgs)    # a picture that no post owns takes the name of its file
+check(open(os.path.join(t.folder, "画像/2026/2026-12-05-pics-2.png"), "rb").read() == b"PNG-DOG", "the file is a copy")
+pics = rd("記事/2026/2026-12-05-pics.md")
+check("![cat](../../画像/2026/2026-12-05-pics-1.jpg)" in pics and "![dog](../../画像/2026/2026-12-05-pics-2.png)" in pics
+      and "![f](../../画像/2026/2026-12-05-pics-3.webp)" in pics, pics)
+check("cat-300x200" not in pics and "uploads/2026/12/cat" not in pics, "the resized copy is the original, the body points to the copy")
+check("https://old.example/wp-content/uploads/2026/12/none.png" in pics and "https://elsewhere.example/x.png" in pics, "an address that cannot be copied is not changed")
+check('image: "画像/2026/2026-12-05-pics-1.jpg"' in pics, pics)
+sec = rd("記事/2026/2026-12-06-second.md")
+check("../../画像/2026/2026-12-05-pics-1.jpg" in sec and len([p for p in t.files if p.endswith(".jpg")]) == 1, "a second use shares the copy")
+check("image:" not in rd("pg.md"), "a featured file that is not a picture is not set")
+check(any(x["kind"] == "image" and "featured" in x["reason"] for x in t.reported), t.reported)
+rows = {r["id"]: r for r in t.images if r["id"]}
+check(rows["11"]["copied"] and rows["11"]["to"] == "画像/2026/2026-12-05-pics-1.jpg" and rows["11"]["post"] == "Pics", rows["11"])
+check(not rows["13"]["copied"] and "not a picture" in rows["13"]["reason"], rows["13"])
+check(not rows["15"]["copied"] and "not in the uploads" in rows["15"]["reason"], rows["15"])
+check(not rows["16"]["copied"] and not os.path.exists(os.path.join(t.folder, "secret.jpg")) and "SECRET" not in str(sorted(
+    os.path.join(r, n) for r, _, ns in os.walk(t.folder) if ".git" not in r for n in ns if open(os.path.join(r, n), "rb").read() == b"SECRET")), "a path with .. is not read")
+check(rows["17"]["copied"] and rows["18"]["to"] == "画像/2026/loose-1.png" and rows["14"]["to"].startswith("ごみ箱/画像/2025/"), (rows["17"], rows["14"]))
+check(git(t.folder, "show", "--name-only", "--format=").count("画像/") == 5, "the pictures are in the one commit")
+bi = site.build(t.folder)
+check(not [l for p, l in bi.broken_links if "画像" in l], bi.broken_links)
+# without --uploads nothing is copied and the body stays as it is; the list says why
+t = run_xml(xml(img_items), "i2")
+pics = read(os.path.join(t.folder, "記事/2026/2026-12-05-pics.md"))
+check(not [p for p in t.files if "画像" in p] and "https://old.example/wp-content/uploads/2026/12/cat-300x200.jpg" in pics and "image:" not in pics, "no uploads, no copy")
+check(all(not r["copied"] and "--uploads" in r["reason"] for r in t.images if r["id"] in ("11", "12", "17")), t.images)
+check(len([r for r in t.images if r["id"]]) == 8, len(t.images))
+# the folder of the uploads must be there
+try:
+    officepress.import_wxr(data("slashes.xml"), os.path.join(root, "i3"), uploads=os.path.join(root, "nothere"))
+    check(False, "a missing uploads folder is refused")
+except SiteError as e:
+    check("not a folder" in str(e) and not os.path.exists(os.path.join(root, "i3", ".git")), str(e))
+out = subprocess.run([sys.executable, "-m", "officepress", "import-wxr", data("slashes.xml"), os.path.join(root, "i4"), "--uploads", UP, "--json"],
+                     capture_output=True, text=True, env={**os.environ, "PYTHONPATH": os.path.dirname(os.path.dirname(os.path.abspath(site.__file__)))})
+check(out.returncode == 0 and '"images": []' in out.stdout, (out.returncode, out.stderr))
+
 shutil.rmtree(root, ignore_errors=True)
 print("ok")

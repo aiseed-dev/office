@@ -19,12 +19,13 @@ import re
 import sys
 from dataclasses import dataclass, field
 import posixpath
+import shutil
 from urllib.parse import unquote, urlsplit
 
 from . import _wpbody
 from . import _wxr
 from . import site as _site
-from ._siteops import SiteError, _commit_env, _fm_text, _git, _link_text, _Result, _site_folder, _slug
+from ._siteops import IMAGE_TYPES, SiteError, _commit_env, _fm_text, _git, _link_text, _Result, _site_folder, _slug
 
 __all__ = ["ImportReport", "import_wxr", "SiteError"]
 
@@ -50,6 +51,7 @@ class ImportReport(_Result):
     drafts: list = field(default_factory=list)        # files that became drafts (draft, pending, private, password)
     scheduled: list = field(default_factory=list)     # articles dated in the future
     comments: list = field(default_factory=list)      # the comment files that were written
+    images: list = field(default_factory=list)        # the picture list: [{"id", "title", "url", "file", "post", "copied", "to", "reason"}]
     menus: list = field(default_factory=list)         # [{"label", "link"}] written to the [メニュー] table
     reported: list = field(default_factory=list)      # [{"kind", "item", "reason"}]: not read or not copied
     message: str = ""
@@ -138,6 +140,12 @@ class _Importer:
         self.by_link: dict = {}              # normalised permalink -> post_id
         self.attachments: dict = {}
         self.unresolved: set = set()
+        self.uploads_real = os.path.realpath(uploads) if uploads else None
+        self.att_by_id: dict = {}            # attachment id -> {"id", "title", "url", "file", "parent", "date", "alt"}
+        self.att_by_file: dict = {}          # file under uploads -> attachment id
+        self.copies: dict = {}               # file under uploads -> the copy under the site folder
+        self.img_taken: set = set()
+        self.img_rows: dict = {}             # file under uploads (or the address) -> its row of the list
         self.taken: set = set()              # lower-case rel paths used by this run
         self.used_cats: set = set()
         self.used_tags: set = set()
@@ -267,6 +275,7 @@ class _Importer:
             self.by_id[it.post_id] = it
         self.attachments = {it.post_id: {"url": it.attachment_url or it.link, "title": it.title, "parent": it.parent}
                             for it in w.items if it.type == "attachment"}
+        self._prepare_attachments()
         pages = {it.post_id: it for it in w.items if it.type == "page"}
         for it in w.items:                    # first all the names, then the bodies (a body links to other files)
             if it.type == "post":
@@ -279,6 +288,7 @@ class _Importer:
                 rep.note("type", it.title or it.post_id, f"the post type '{it.type}' is not imported")
         for pl in self.plans:
             self._emit(pl)
+        self._loose_images()
         self._links_report()
         self._terms_report()
         self._site_settings()
@@ -364,9 +374,146 @@ class _Importer:
             return _link_text(rel) + (("#" + sp.fragment) if sp.fragment else "")
         return link
 
+    # -- pictures
+
+    def _uploads_rel(self, url: str):
+        """The path under wp-content/uploads of an address of the old site, or None."""
+        u = url.strip()
+        if not u or not self._is_internal(u):
+            return None
+        path = unquote(urlsplit(u).path)
+        if "/wp-content/uploads/" not in path:
+            return None
+        rel = path.split("/wp-content/uploads/", 1)[1].lstrip("/")
+        return rel or None
+
     def asset_hook(self, url: str) -> bool:
         """True if the address is a file of the uploads (the picture step handles it)."""
-        return False
+        return self._uploads_rel(url) is not None
+
+    def _prepare_attachments(self):
+        for it in self.w.items:
+            if it.type != "attachment":
+                continue
+            url = it.attachment_url or it.link
+            rel = unquote(it.meta1("_wp_attached_file").strip()).lstrip("/") or self._uploads_rel(url) or ""
+            a = {"id": it.post_id, "title": it.title, "url": url, "file": rel, "parent": it.parent,
+                 "date": self._date(it), "alt": it.meta1("_wp_attachment_image_alt")}
+            self.att_by_id[it.post_id] = a
+            if rel:
+                self.att_by_file.setdefault(rel, it.post_id)
+
+    @staticmethod
+    def _originals(rel: str) -> list:
+        """The file itself and the names a resized copy comes from (`a-300x200.jpg` is made from `a.jpg`)."""
+        out = [rel]
+        stem, dot, ext = rel.rpartition(".")
+        for pat in (r"-\d+x\d+$", r"-scaled$", r"-e\d+$"):
+            m = re.search(pat, stem)
+            if m:
+                out.append(stem[:m.start()] + dot + ext)
+                stem = stem[:m.start()]
+        return out
+
+    def _safe_source(self, rel: str):
+        if self.uploads_real is None or not rel or rel.startswith("/") or ".." in rel.split("/"):
+            return None
+        full = os.path.realpath(os.path.join(self.uploads_real, *rel.split("/")))
+        if not full.startswith(self.uploads_real + os.sep) or not os.path.isfile(full):
+            return None
+        return full
+
+    def _row(self, key: str, **kw) -> dict:
+        row = self.img_rows.get(key)
+        if row is None:
+            row = {"id": "", "title": "", "url": "", "file": "", "post": "", "copied": False, "to": "", "reason": ""}
+            self.img_rows[key] = row
+            self.rep.images.append(row)
+        row.update({k: v for k, v in kw.items() if v not in ("", None)})
+        return row
+
+    def _dest(self, pc: dict, ext: str) -> str:
+        base = f"{TRASH_DIR + '/' if pc['trash'] else ''}画像/{pc['year']:04d}"
+        if "dir:" + base not in self.img_taken:
+            here = os.path.join(self.folder, *base.split("/"))
+            self.img_taken.add("dir:" + base)
+            if os.path.isdir(here):
+                self.img_taken |= {f"{base}/{n.lower().rsplit('.', 1)[0]}" for n in os.listdir(here)}
+        stem = re.sub(r"\s+", "-", pc["stem"]) or "image"
+        n = 1
+        while f"{base}/{stem}-{n}".lower() in self.img_taken:
+            n += 1
+        self.img_taken.add(f"{base}/{stem}-{n}".lower())
+        return f"{base}/{stem}-{n}.{ext}"
+
+    def _copy(self, rel: str, pc: dict, row: dict) -> str | None:
+        """Copies a file of the uploads to 画像/<year>/<name of the file of the post>-<n>.<type>
+        (once; a second use gets the same copy). Returns the path under the site folder or None."""
+        for cand in self._originals(rel):
+            if cand in self.copies:
+                row.update(copied=True, to=self.copies[cand])
+                return self.copies[cand]
+        if self.uploads_real is None:
+            row["reason"] = "the uploads folder was not given (--uploads), so the file was not copied"
+            return None
+        for cand in self._originals(rel):
+            src = self._safe_source(cand)
+            if src is None:
+                continue
+            ext = IMAGE_TYPES.get(cand.rsplit(".", 1)[-1].lower()) if "." in cand else None
+            if ext is None:
+                row["reason"] = "it is not a picture (png, jpg, gif, webp or svg), so it was not copied"
+                return None
+            dest = self._dest(pc, ext)
+            full = os.path.join(self.folder, *dest.split("/"))
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            shutil.copyfile(src, full)
+            self.copies[cand] = dest
+            self.rep.files.append(dest)
+            row.update(copied=True, to=dest, file=cand)
+            return dest
+        row["reason"] = "the file is not in the uploads folder"
+        return None
+
+    def _post_pc(self, pl: dict) -> dict:
+        it = pl["it"]
+        d = pl["date"] or self._date(it) or _rfc_date(self.w.pub_date) or _dt.datetime(1970, 1, 1)
+        return {"year": d.year, "stem": posixpath.basename(pl["rel"]).rsplit(".", 1)[0], "trash": pl["trash"]}
+
+    def _att_row(self, a: dict) -> dict:
+        return self._row("att:" + a["id"], id=a["id"], title=a["title"], url=a["url"], file=a["file"],
+                         post=(self.by_id[a["parent"]].title if a["parent"] in self.by_id else ""))
+
+    def _att_copy(self, a: dict, pc: dict) -> str | None:
+        row = self._att_row(a)
+        if not a["file"]:
+            row["reason"] = "the address is not in wp-content/uploads"
+            return None
+        return self._copy(a["file"], pc, row)
+
+    def _asset_resolver(self, from_rel: str, pc: dict):
+        base = posixpath.dirname(from_rel)
+
+        def asset(url: str):
+            rel = self._uploads_rel(url)
+            if rel is None:
+                return None
+            known = next((self.att_by_file[c] for c in self._originals(rel) if c in self.att_by_file), None)
+            row = self._att_row(self.att_by_id[known]) if known else self._row("file:" + self._originals(rel)[-1], url=url, file=rel)
+            dest = self._copy(rel, pc, row)
+            if dest is None:
+                return None
+            return _link_text(posixpath.relpath(dest, base or "."))
+        return asset
+
+    def _loose_images(self):
+        """The attachments that no post owns or uses are copied with the name of the file."""
+        for a in self.att_by_id.values():
+            if "att:" + a["id"] in self.img_rows:
+                continue
+            d = a["date"] or _dt.datetime(1970, 1, 1)
+            stem = posixpath.basename(a["file"]).rsplit(".", 1)[0] if a["file"] else (a["title"] or "image")
+            self._att_copy(a, {"year": d.year, "stem": stem, "trash": False})
 
     def _unresolved(self, url: str):
         self.unresolved.add(url)
@@ -382,8 +529,23 @@ class _Importer:
         """Writes the file of one planned post or page."""
         rep, it, rel = self.rep, pl["it"], pl["rel"]
         label = it.title or rel
+        pc = self._post_pc(pl)
+        for a in self.att_by_id.values():                    # the pictures that belong to this post
+            if a["parent"] == it.post_id:
+                self._att_copy(a, pc)
+        thumb = None
+        tid = it.meta1("_thumbnail_id").strip()
+        if tid and tid != "0":
+            a = self.att_by_id.get(tid)
+            if a is None:
+                rep.note("image", label, f"its featured picture {tid} is not in the export, so no 'image' was written")
+            else:
+                thumb = self._att_copy(a, pc)
+                if thumb is None:
+                    rep.note("image", label, "its featured picture was not copied, so no 'image' was written (see the picture list)")
         ctx = _wpbody.Context(post_id=it.post_id, attachments=self.attachments)
         ctx.link = self._link_resolver(rel, ctx)
+        ctx.asset = self._asset_resolver(rel, pc)
         body = _wpbody.convert(it.content, ctx)
         f = [("title", _fm_text(_wpbody.plain_text(it.title) or "untitled"))]
         if not pl["page"]:
@@ -393,6 +555,8 @@ class _Importer:
             f.append(("order", str(it.menu_order)))
         if self._author(it):
             f.append(("author", _fm_text(self._author(it))))
+        if thumb:
+            f.append(("image", _fm_text(thumb)))
         summary = _wpbody.plain_text(it.excerpt) or body.summary
         if summary:
             f.append(("summary", _fm_text(summary)))

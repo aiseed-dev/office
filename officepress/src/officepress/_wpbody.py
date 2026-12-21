@@ -119,6 +119,18 @@ def _escape_line_start(line: str) -> str:
     return line[:m.end(1)] + "\\" + line[m.end(1):]
 
 
+def _plain_img(attrs: str):
+    """`![alt](src)` for an `<img>` that has only `src` and `alt`; None if it has more."""
+    found = re.findall(r'\s+([a-zA-Z-]+)\s*=\s*(?:"([^"]*)"|\'([^\']*)\')', attrs)
+    rest = re.sub(r'\s+([a-zA-Z-]+)\s*=\s*(?:"[^"]*"|\'[^\']*\')', "", attrs).strip(" /")
+    d = {k.lower(): (a or b) for k, a, b in found}
+    src = d.get("src", "")
+    if rest or set(d) - {"src", "alt"} or not src or re.search(r"[\s()<>]", src):
+        return None
+    alt = re.sub(r"[\[\]]", "", _html.unescape(d.get("alt", "")))
+    return f"![{alt}]({src})"
+
+
 def inline_md(html: str) -> str:
     """Inline HTML to Markdown: strong, em, code, plain links and `<br>`. Any other tag is kept
     as HTML (Markdown allows it), and so is a link that has more than an `href`."""
@@ -146,6 +158,8 @@ def inline_md(html: str) -> str:
         elif name == "br" and not closing:
             out.append("\\\n")
             after_br = True
+        elif name == "img" and not closing and (im := _plain_img(attrs)) is not None:
+            out.append(im)
         elif name == "a" and not closing:
             h = re.fullmatch(r'\s+href\s*=\s*"([^"\s()<>]*)"\s*', attrs) or re.fullmatch(r"\s+href\s*=\s*'([^'\s()<>]*)'\s*", attrs)
             if h:
@@ -797,5 +811,6 @@ def convert(content: str, ctx: Context | None = None) -> Body:
             ctx.note("embed", f"{m.group(1)}: a line with only an address is a link (WordPress shows it as an embed)")
         text = _URL_LINE.sub(lambda m: f'<a href="{_html.escape(m.group(1))}">{_html.escape(m.group(1))}</a>', text)
         b.md = autop_to_md(_unwrap_blocks(expand_shortcodes(wpautop(text), ctx)))
+    b.md = rewrite_addresses(b.md, ctx)         # the addresses that the shortcodes made (a gallery, a playlist)
     b.notes = list(ctx.notes)
     return b
