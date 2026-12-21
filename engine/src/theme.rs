@@ -267,7 +267,8 @@ impl Theme {
             ParaStyle::Heading(2) => Some("見出し2"),
             ParaStyle::Heading(3) => Some("見出し3"),
             ParaStyle::Heading(4) => Some("見出し4"),
-            ParaStyle::Heading(_) => Some("見出し5"),
+            ParaStyle::Heading(5) => Some("見出し5"),
+            ParaStyle::Heading(_) => Some("見出し6"),
             // 目次・図表目次の行は「目次の更新」が作る物 — テンプレートの
             // スタイルでは(まだ)着せ替えない
             ParaStyle::Toc(_) | ParaStyle::Tof => None,
@@ -470,6 +471,12 @@ pub const DEFAULT_TOML: &str = r#"# aiseed office の既定のテンプレート
 [スタイル.見出し5]
 大きさ = 10.5
 太字 = true
+
+# Heading 6 of Euro-Office has no size of its own (the body size) and is grey (595959)
+[スタイル.見出し6]
+大きさ = 10.5
+太字 = true
+色 = "595959"
 
 # 塊に掛かる指定の行([source,python] など)。うちでは編集できませんが、
 # 掛かっている塊が分かるように薄く出します

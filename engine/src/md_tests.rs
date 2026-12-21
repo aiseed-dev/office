@@ -211,8 +211,8 @@ fn nested_lists_round_trip() {
 fn headings_survive() {
     let d = read("# One\n\n## Two\n\n### Three\n\n###### Six\n\nSetext\n======\n");
     let levels: Vec<_> = d.paragraphs().filter_map(|p| if let ParaStyle::Heading(n) = p.style { Some(n) } else { None }).collect();
-    // The deepest heading of the model is the fifth
-    assert_eq!(levels, vec![1, 2, 3, 5, 1]);
+    // The deepest heading of the model is the sixth
+    assert_eq!(levels, vec![1, 2, 3, 6, 1]);
     let (text, _) = write(&d);
     assert!(text.starts_with("# One\n\n## Two\n\n### Three\n\n"), "{text}");
     assert!(text.contains("\n# Setext\n"), "{text}");
@@ -1006,4 +1006,17 @@ mod deep_nesting {
     fn the_limit_is_100() {
         assert_eq!(md::MAX_DEPTH, 100);
     }
+}
+
+#[test]
+fn heading_6_is_a_level_and_comes_back_as_six_hashes() {
+    let src = "# One\n\n###### Six\n\nBody.\n";
+    let d = read(src);
+    let styles: Vec<ParaStyle> = d.paragraphs().map(|p| p.style).collect();
+    assert_eq!(styles[1], ParaStyle::Heading(6));
+    assert_eq!(write(&d).0, src);
+    // A heading 6 made in the editor is written as six hashes
+    let mut d = read("Text\n");
+    if let Some(Block::Para(p)) = d.blocks.first_mut() { p.style = ParaStyle::Heading(6); }
+    assert_eq!(write(&d).0, "###### Text\n");
 }

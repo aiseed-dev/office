@@ -508,7 +508,7 @@ An `.md` file opens as a document, with its pages shown as they print, and you e
 |===
 |Markdown |Shown as
 
-|`#` to `#####` (and Setext headings) |Heading 1 to 5. `######` is shown as heading 5, the deepest the editor has
+|`#` to `######` (and Setext headings) |Heading 1 to 6
 |Paragraphs, `**bold**`, `*italic*`, `~~strike~~`, `` `code` `` |The same text with that formatting. A line break inside a paragraph joins the lines (with no space between Japanese characters); two spaces or `\` at the end of a line make a line break
 |`-` `*` `+` lists, `1.` lists, nested by indenting |Bulleted and numbered lists with their depth. A list that starts at another number keeps its numbers
 |`- [ ]` and `- [x]` |Task items, shown with a check box (☐ or ☑) before the text, the way an `.adoc` shows them
@@ -529,7 +529,7 @@ The export list of the File page has Markdown (`.md`), between PDF and plain tex
 
 Save As offers `.md` for every document. A docx or an odt saved as `.md` becomes the file you are editing. An `.adoc` saved as `.md` stays the file you are editing, as for a docx.
 
-The right panel of a Markdown document is the *Markdown* panel, in place of the paragraph panel. It lists the kinds of paragraph (Normal, Quote, Heading 1 to 5 and Code block), the marks of the text (bold, italic, strikethrough, code and link) and the other things that Markdown holds (bulleted list, numbered list, checklist, table, image, horizontal rule and footnote). In the panel of a table, only adding and deleting rows and columns can be used. In the panel of an image, the size is grey. A checklist item, a horizontal rule and a code block that you make from the panel are shown as the file shows them, and you cannot type into a checklist item.
+The right panel of a Markdown document is the *Markdown* panel, in place of the paragraph panel. It lists the kinds of paragraph (Normal, Quote, H1 to H6 and Code block; the tooltip of each heading button shows its mark, `#` to `######`), the marks of the text (bold, italic, strikethrough, code and link) and the other things that Markdown holds (bulleted list, numbered list, checklist, table, image, horizontal rule and footnote). In the panel of a table, only adding and deleting rows and columns can be used. In the panel of an image, the size is grey. A checklist item, a horizontal rule and a code block that you make from the panel are shown as the file shows them, and you cannot type into a checklist item.
 
 The ribbon keeps its shape and its order. The buttons that Markdown cannot write are grey: the font, size and colour of characters, underline, highlight, the alignment, spacing and background of paragraphs, headers and footers, page setup, shapes, comments, tracked changes, form fields and the like. The keys of those buttons, such as Ctrl+U for underline, change nothing, and the status bar says that Markdown cannot write it. In a table, the buttons for left, centre and right alignment stay on, because Markdown writes the alignment of a column. The look of the document still comes from its format (`書式/標準.toml`); the panel does not change it.
 
@@ -999,7 +999,7 @@ Pressing one rewrites the format, so every place with that style changes at once
 |Button |What it does
 
 |New style |Opens the name field. See "When you want to change the look" above
-|Rename |Renames the current style. The section in the format and every paragraph and character run in the text that names it get the new name. Body, Title, Heading 1–5 and Quote are role names and cannot be renamed. An existing name cannot be reused
+|Rename |Renames the current style. The section in the format and every paragraph and character run in the text that names it get the new name. Body, Title, Heading 1–6 and Quote are role names and cannot be renamed. An existing name cannot be reused
 |Larger text / Smaller text |Moves the size by 1pt (4–200pt). A style with no size of its own starts from the size in effect
 |Bold / Italic / Underline |Switches each on or off
 |Left / Center / Right / Justify |Sets the alignment

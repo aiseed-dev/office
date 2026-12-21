@@ -46,7 +46,8 @@ impl MdKind {
             MdKind::Heading(2) => "mdp-h2",
             MdKind::Heading(3) => "mdp-h3",
             MdKind::Heading(4) => "mdp-h4",
-            MdKind::Heading(_) => "mdp-h5",
+            MdKind::Heading(5) => "mdp-h5",
+            MdKind::Heading(_) => "mdp-h6",
             MdKind::Quote => "mdp-quote",
             MdKind::Code => "mdp-code-block",
         }
@@ -60,6 +61,7 @@ impl MdKind {
             "mdp-h3" => MdKind::Heading(3),
             "mdp-h4" => MdKind::Heading(4),
             "mdp-h5" => MdKind::Heading(5),
+            "mdp-h6" => MdKind::Heading(6),
             "mdp-quote" => MdKind::Quote,
             "mdp-code-block" => MdKind::Code,
             _ => return None,
@@ -83,7 +85,7 @@ fn kept_as_is(p: &typeset::Paragraph) -> bool {
 /// The kind of paragraph `p` is, as far as the panel tells them apart
 fn kind_of(p: &typeset::Paragraph) -> MdKind {
     match (&p.style, p.style_id.as_deref()) {
-        (typeset::ParaStyle::Heading(n), _) => MdKind::Heading((*n).clamp(1, 5)),
+        (typeset::ParaStyle::Heading(n), _) => MdKind::Heading((*n).clamp(1, 6)),
         (typeset::ParaStyle::Quote, _) => MdKind::Quote,
         (_, Some(s)) if typeset::adoc::is_mono_block(s) => MdKind::Code,
         _ => MdKind::Normal,
@@ -329,20 +331,27 @@ impl Writer {
         let mut d = div().flex().flex_col().gap(px(us * 2.0));
         // The kind of the paragraph, two to a row
         d = d.child(look.header(ui::t!("md_kind")).mb(px(us * 2.0)));
-        let kinds: [(MdKind, String); 8] = [
+        let kinds: [(MdKind, String); 9] = [
             (MdKind::Normal, ui::t!("normal").to_string()),
             (MdKind::Quote, ui::t!("md_quote").to_string()),
-            (MdKind::Heading(1), ui::t!("heading_1").to_string()),
-            (MdKind::Heading(2), ui::t!("heading_2").to_string()),
-            (MdKind::Heading(3), ui::t!("heading_3").to_string()),
-            (MdKind::Heading(4), ui::t!("heading_4").to_string()),
-            (MdKind::Heading(5), ui::t!("heading_5").to_string()),
+            (MdKind::Heading(1), ui::t!("md_h1").to_string()),
+            (MdKind::Heading(2), ui::t!("md_h2").to_string()),
+            (MdKind::Heading(3), ui::t!("md_h3").to_string()),
+            (MdKind::Heading(4), ui::t!("md_h4").to_string()),
+            (MdKind::Heading(5), ui::t!("md_h5").to_string()),
+            (MdKind::Heading(6), ui::t!("md_h6").to_string()),
             (MdKind::Code, ui::t!("md_code_block").to_string()),
         ];
         let mut row = div().flex().flex_row().flex_wrap().gap(px(us * 2.0));
         for (k, label) in kinds {
             let wide = k == MdKind::Code;
-            row = row.child(self.md_row(cx, look, k.id(), None, label, !task && now == k, if wide { Some(178.0) } else { Some(88.0) }));
+            let mut r = self.md_row(cx, look, k.id(), None, label, !task && now == k, if wide { Some(178.0) } else { Some(88.0) });
+            // A heading shows the Markdown mark (`#` to `######`) as its tooltip
+            if let MdKind::Heading(n) = k {
+                let tip = "#".repeat(n as usize);
+                r = r.tooltip(move |_, cx| cx.new(|_| crate::view::Tip(tip.clone().into(), us)).into());
+            }
+            row = row.child(r);
         }
         d = d.child(row);
         d = d.child(look.sep());

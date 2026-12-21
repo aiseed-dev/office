@@ -5124,6 +5124,10 @@
   "kind": "msg"
  },
  {
+  "key": "heading_6",
+  "kind": "msg"
+ },
+ {
   "key": "dictionary",
   "kind": "msg"
  },
@@ -13573,6 +13577,30 @@
  },
  {
   "key": "md_quote",
+  "kind": "msg"
+ },
+ {
+  "key": "md_h1",
+  "kind": "msg"
+ },
+ {
+  "key": "md_h2",
+  "kind": "msg"
+ },
+ {
+  "key": "md_h3",
+  "kind": "msg"
+ },
+ {
+  "key": "md_h4",
+  "kind": "msg"
+ },
+ {
+  "key": "md_h5",
+  "kind": "msg"
+ },
+ {
+  "key": "md_h6",
   "kind": "msg"
  },
  {

@@ -4703,6 +4703,7 @@ impl Writer {
             "見出し3" => Some(typeset::ParaStyle::Heading(3)),
             "見出し4" => Some(typeset::ParaStyle::Heading(4)),
             "見出し5" => Some(typeset::ParaStyle::Heading(5)),
+            "見出し6" => Some(typeset::ParaStyle::Heading(6)),
             "引用" => Some(typeset::ParaStyle::Quote),
             _ => None,
         };

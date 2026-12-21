@@ -18,8 +18,8 @@ use crate::md::{Align, Block, Ext, Inline, Item};
 const MONO: &str = crate::adoc::MONO;
 /// The paragraph style name of a task item
 const TASK: &str = "チェック";
-/// The deepest heading the model has (the AsciiDoc reader stops at the same level)
-const MAX_HEADING: u8 = 5;
+/// The deepest heading the model has (Markdown has six levels)
+const MAX_HEADING: u8 = 6;
 
 // ---------------------------------------------------------------------------------------------
 // Reading

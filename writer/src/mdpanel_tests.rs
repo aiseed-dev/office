@@ -101,6 +101,13 @@ fn the_markdown_panel_changes_the_kind_and_saves_it_as_markdown(cx: &mut gpui::T
         let out = typeset::md::write(&this.doc).0;
         assert!(out.contains("## 最初の段落。"), "{out}");
         assert!(this.rp_para().is_some_and(|p| p.style == typeset::ParaStyle::Heading(2)));
+        // Heading 6, the deepest level; the panel labels the headings H1 to H6
+        assert_eq!(ui::t!("md_h1"), "H1");
+        assert_eq!(ui::t!("md_h6"), "H6");
+        this.run_cmd("mdp-h6", cx);
+        assert!(typeset::md::write(&this.doc).0.contains("###### 最初の段落。"));
+        assert!(this.rp_para().is_some_and(|p| p.style == typeset::ParaStyle::Heading(6)));
+        this.run_cmd("mdp-h2", cx);
         // A quote
         let at = this.ed.text().find("次").unwrap();
         this.ed.move_to(at, false);

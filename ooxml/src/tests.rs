@@ -2782,6 +2782,23 @@ mod style_tests {
     }
 
     #[test]
+    fn heading_6_round_trips() {
+        let mut d = Document::plain("六\n五");
+        if let Block::Para(p) = &mut d.blocks[0] { p.style = ParaStyle::Heading(6); }
+        if let Block::Para(p) = &mut d.blocks[1] { p.style = ParaStyle::Heading(5); }
+        let mut buf = Cursor::new(Vec::new());
+        write(&d, &mut buf).expect("write");
+        let bytes = buf.into_inner();
+        let mut z = zip::ZipArchive::new(Cursor::new(bytes.clone())).unwrap();
+        let mut xml = String::new();
+        z.by_name("word/document.xml").unwrap().read_to_string(&mut xml).unwrap();
+        assert!(xml.contains(r#"w:val="Heading6""#), "{xml}");
+        let (back, _) = read(Cursor::new(bytes)).expect("read");
+        let ps: Vec<ParaStyle> = back.paragraphs().map(|p| p.style).collect();
+        assert_eq!(ps, vec![ParaStyle::Heading(6), ParaStyle::Heading(5)]);
+    }
+
+    #[test]
     fn headings_from_japanese_word_also_read() {
         // 日本語版 Word の見出し1は style id が「1」。**outlineLvl だけでは見出しにしない**
         // (Word は outlineLvl で書式を変えない。2026-09-09)
