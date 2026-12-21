@@ -3148,6 +3148,8 @@ pub struct Document {
     /// The source text of the file the document was read from (Markdown, AsciiDoc), kept so
     /// that blocks that did not change are written as they were ([`crate::keep`])
     pub keep: Option<std::sync::Arc<crate::keep::SourceKeep>>,
+    /// The same for a page read from an HTML file ([`crate::html_doc`])
+    pub html_keep: Option<std::sync::Arc<crate::html_doc::HtmlKeep>>,
     /// The macros the file had (`book::macros`): never run, and not written by a save.
     /// Empty when the file had none
     pub macro_parts: Vec<String>,

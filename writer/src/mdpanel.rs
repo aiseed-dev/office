@@ -25,9 +25,26 @@ pub(crate) const MD_OK: &[&str] = &[
     "darkmode", "ui-bigger", "ui-smaller", "line-numbers", "code-view",
 ];
 
+/// The buttons and keys of the ribbon that an HTML document keeps: what an HTML page holds with
+/// the tags of meaning (the same as Markdown, with underline, superscript and subscript, and
+/// without footnotes and shapes). The look of characters and paragraphs (font, size, colour) is
+/// the page's CSS, so it is grey.
+pub(crate) const HTML_OK: &[&str] = &[
+    "open", "save", "undo", "redo", "selectall", "pdf", "copy", "cut", "paste", "replace", "spell",
+    "wordcount", "bold", "italic", "underline", "strikeout", "superscript", "subscript", "clearstyle",
+    "inshyperlink", "markers", "numbering", "incoffset", "decoffset", "instable", "insimage", "inssymbol",
+    "changecase", "parastyle", "text-from-file", "add-text", "macros", "macros-record", "macros-pause",
+    // The view
+    "nav", "fit-page", "fit-width", "zoom100", "zoom-in", "zoom-out", "multipage", "printview",
+    "show-toolbar", "show-statusbar", "show-left", "show-right", "terminal", "hidenchars", "ruler",
+    "darkmode", "ui-bigger", "ui-smaller", "line-numbers", "code-view",
+];
+
 /// The icons the Markdown panel takes from the ribbon, with the label the ribbon gives them
-const FROM_RIBBON: [&str; 10] =
-    ["bold", "italic", "strikeout", "inshyperlink", "markers", "numbering", "instable", "insimage", "insshape", "footnote"];
+const FROM_RIBBON: [&str; 13] = [
+    "bold", "italic", "strikeout", "inshyperlink", "markers", "numbering", "instable", "insimage", "insshape", "footnote",
+    "underline", "superscript", "subscript",
+];
 
 /// The kind of paragraph the Markdown panel chooses
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -98,22 +115,44 @@ impl Writer {
         self.fmt_is_md()
     }
 
-    /// Whether the button or key `id` is kept in a Markdown document. A press on a table
-    /// column's alignment is kept, because Markdown writes the alignment of a column
+    /// Whether the open document is an HTML page edited as a document (`typeset::html_doc`)
+    pub(crate) fn is_html_doc(&self) -> bool {
+        self.doc.html_keep.is_some()
+    }
+
+    /// Whether the document is one that shows only what its text format can write (Markdown, HTML)
+    pub(crate) fn is_marked_doc(&self) -> bool {
+        self.is_md_doc() || self.is_html_doc()
+    }
+
+    /// What the status line says when a button or key is refused in this document
+    pub(crate) fn not_here_text(&self) -> &'static str {
+        if self.is_html_doc() {
+            ui::t!("html_not_here")
+        } else {
+            ui::t!("md_not_here")
+        }
+    }
+
+    /// Whether the button or key `id` is kept in a Markdown or HTML document. A press on a table
+    /// column's alignment is kept in Markdown, because Markdown writes the alignment of a column
     pub(crate) fn md_allows(&self, id: &str) -> bool {
+        if self.is_html_doc() {
+            return HTML_OK.contains(&id);
+        }
         MD_OK.contains(&id)
             || (matches!(id, "align-left" | "align-center" | "align-right") && self.cursor_table().is_some())
     }
 
-    /// Whether `id` is a button of the writer that a Markdown document refuses
+    /// Whether `id` is a button of the writer that a Markdown or an HTML document refuses
     pub(crate) fn md_refuses(&self, id: &str) -> bool {
-        self.is_md_doc() && Self::HANDLED.contains(&id) && !self.md_allows(id)
+        self.is_marked_doc() && Self::HANDLED.contains(&id) && !self.md_allows(id)
     }
 
     /// The fields of the table and image panels that Markdown cannot write are grey
     pub(crate) fn md_off_id(&self, id: &str) -> bool {
         // A shape is saved as an SVG file with its definition: its size, fill and line stay
-        if self.draw_sel.is_none() && self.shape_sel.is_some() && (id.starts_with("sh-") || matches!(id, "i-w" | "i-h")) {
+        if self.is_md_doc() && self.draw_sel.is_none() && self.shape_sel.is_some() && (id.starts_with("sh-") || matches!(id, "i-w" | "i-h")) {
             return false;
         }
         if id.starts_with("adv-") || id.starts_with("i-") || id.starts_with("sh-") {
@@ -151,7 +190,7 @@ impl Writer {
     /// Makes the paragraphs of the selection a paragraph of this kind
     pub(crate) fn md_set_kind(&mut self, kind: MdKind) {
         if self.target != Target::Body {
-            self.status = ui::t!("md_not_here").into();
+            self.status = self.not_here_text().into();
             return;
         }
         self.md_edit_paras(move |doc, p| {
@@ -189,7 +228,7 @@ impl Writer {
     /// The checklist button: a plain paragraph becomes a task item, a task item a plain paragraph
     fn md_toggle_checklist(&mut self) {
         if self.target != Target::Body {
-            self.status = ui::t!("md_not_here").into();
+            self.status = self.not_here_text().into();
             return;
         }
         let on = self.rp_para().is_some_and(|p| p.style_id.as_deref() != Some(TASK_STYLE));
@@ -217,7 +256,7 @@ impl Writer {
     /// nothing follows), with the cursor in the paragraph after the rule
     fn md_insert_rule(&mut self) {
         if self.target != Target::Body {
-            self.status = ui::t!("md_not_here").into();
+            self.status = self.not_here_text().into();
             return;
         }
         self.checkpoint(false);
@@ -255,7 +294,7 @@ impl Writer {
 
     /// A press on a button of the Markdown panel that is not a ribbon button
     pub(crate) fn md_press(&mut self, id: &str) {
-        if !self.is_md_doc() {
+        if !self.is_marked_doc() {
             self.status = ui::t!("md_only_in_markdown").into();
             return;
         }
@@ -265,6 +304,8 @@ impl Writer {
         }
         match id {
             "mdp-code" => self.md_toggle_code_span(),
+            // HTML has no checklist (a form's check box is a form)
+            "mdp-checklist" if self.is_html_doc() => self.status = self.not_here_text().into(),
             "mdp-checklist" => self.md_toggle_checklist(),
             "mdp-rule" => self.md_insert_rule(),
             _ => {}
@@ -273,7 +314,7 @@ impl Writer {
 
     /// Whether the panel of the paragraph is the Markdown panel now
     pub(crate) fn rp_is_markdown(&mut self) -> bool {
-        self.rp_kind_shown() == crate::rpanel::RpKind::Paragraph && self.is_md_doc()
+        self.rp_kind_shown() == crate::rpanel::RpKind::Paragraph && self.is_marked_doc()
     }
 
     /// The label and the icon the ribbon gives the button `id`
@@ -332,6 +373,7 @@ impl Writer {
         let task = para.as_ref().is_some_and(|p| p.style_id.as_deref() == Some(TASK_STYLE));
         let list = para.as_ref().map(|p| if task { ListKind::None } else { p.list }).unwrap_or(ListKind::None);
         let fmt = self.doc.char_format_at(self.ed.selection());
+        let html = self.is_html_doc();
         let mut d = div().flex().flex_col().gap(px(us * 2.0));
         // The kind of the paragraph, two to a row
         d = d.child(look.header(ui::t!("md_kind")).mb(px(us * 2.0)));
@@ -363,6 +405,9 @@ impl Writer {
         d = d.child(look.header(ui::t!("md_text")).mb(px(us * 2.0)));
         d = d.child(self.md_ribbon_row(cx, look, "bold", fmt.bold));
         d = d.child(self.md_ribbon_row(cx, look, "italic", fmt.italic));
+        if html {
+            d = d.child(self.md_ribbon_row(cx, look, "underline", fmt.underline));
+        }
         d = d.child(self.md_ribbon_row(cx, look, "strikeout", fmt.strike));
         d = d.child(self.md_row(cx, look, "mdp-code", None, ui::t!("md_code").to_string(), fmt.style_id.as_deref() == Some(MONO_STYLE), None));
         d = d.child(self.md_ribbon_row(cx, look, "inshyperlink", fmt.link.is_some()));
@@ -371,12 +416,18 @@ impl Writer {
         d = d.child(look.header(ui::t!("md_other")).mb(px(us * 2.0)));
         d = d.child(self.md_ribbon_row(cx, look, "markers", list == ListKind::Bullet));
         d = d.child(self.md_ribbon_row(cx, look, "numbering", list == ListKind::Number));
-        d = d.child(self.md_row(cx, look, "mdp-checklist", None, ui::t!("md_checklist").to_string(), task, None));
+        if !html {
+            d = d.child(self.md_row(cx, look, "mdp-checklist", None, ui::t!("md_checklist").to_string(), task, None));
+        }
         d = d.child(self.md_ribbon_row(cx, look, "instable", false));
         d = d.child(self.md_ribbon_row(cx, look, "insimage", false));
-        d = d.child(self.md_ribbon_row(cx, look, "insshape", false));
+        if !html {
+            d = d.child(self.md_ribbon_row(cx, look, "insshape", false));
+        }
         d = d.child(self.md_row(cx, look, "mdp-rule", None, ui::t!("md_rule").to_string(), false, None));
-        d = d.child(self.md_ribbon_row(cx, look, "footnote", false));
+        if !html {
+            d = d.child(self.md_ribbon_row(cx, look, "footnote", false));
+        }
         d
     }
 

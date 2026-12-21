@@ -3412,5 +3412,7 @@
  "md_not_here": "Markdown에 쓸 수 없으므로 Markdown 문서에서는 사용할 수 없습니다",
  "md_kind_set": "단락 종류를 바꿨습니다",
  "md_rule_put": "가로줄을 넣었습니다",
- "md_only_in_markdown": "Markdown 패널은 Markdown 문서에서만 사용할 수 있습니다"
+ "md_only_in_markdown": "Markdown 패널은 Markdown 문서에서만 사용할 수 있습니다",
+ "html_not_here": "HTML에는 쓸 수 없으므로 HTML 문서에서는 사용할 수 없습니다",
+ "html_not_written_listed": " (HTML에 쓸 수 없었던 항목은 아래에 나열했습니다)"
 }

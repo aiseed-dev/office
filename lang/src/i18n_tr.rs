@@ -3260,4 +3260,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("md_kind_set", "Paragraf türü değiştirildi"),
     ("md_rule_put", "Yatay çizgi eklendi"),
     ("md_only_in_markdown", "Markdown paneli yalnızca Markdown belgesinde çalışır"),
+    ("html_not_here", "HTML bunu yazamaz, bu yüzden HTML belgesinde kullanılamaz"),
+    ("html_not_written_listed", " (HTML'in yazamadıkları aşağıda listelenmiştir)"),
 ];

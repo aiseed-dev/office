@@ -410,7 +410,7 @@ impl Writer {
             return;
         }
         if self.md_refuses(id) {
-            self.status = ui::t!("md_not_here").into();
+            self.status = self.not_here_text().into();
             return;
         }
         // **共通の命令は1本の捌き手へ**(2026-08-19)。同じ id の腕を

@@ -3260,4 +3260,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("md_kind_set", "Jenis paragraf diubah"),
     ("md_rule_put", "Garis horizontal disisipkan"),
     ("md_only_in_markdown", "Panel Markdown hanya berfungsi di dokumen Markdown"),
+    ("html_not_here", "HTML tidak dapat menyimpan ini, sehingga tidak dipakai di dokumen HTML"),
+    ("html_not_written_listed", " (yang tidak dapat disimpan HTML tercantum di bawah)"),
 ];

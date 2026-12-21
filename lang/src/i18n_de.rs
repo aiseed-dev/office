@@ -3260,4 +3260,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("md_kind_set", "Absatzart geändert"),
     ("md_rule_put", "Horizontale Linie eingefügt"),
     ("md_only_in_markdown", "Der Markdown-Bereich gilt nur für Markdown-Dokumente"),
+    ("html_not_here", "HTML kann das hier nicht speichern, deshalb ist es in einem HTML-Dokument nicht verfügbar"),
+    ("html_not_written_listed", " (was HTML nicht speichern konnte, steht unten)"),
 ];

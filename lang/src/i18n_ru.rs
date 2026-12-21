@@ -3260,4 +3260,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("md_kind_set", "Тип абзаца изменён"),
     ("md_rule_put", "Горизонтальная линия вставлена"),
     ("md_only_in_markdown", "Панель Markdown работает только в документе Markdown"),
+    ("html_not_here", "HTML не может это записать, поэтому в документе HTML это недоступно"),
+    ("html_not_written_listed", " (то, что HTML не смог сохранить, перечислено ниже)"),
 ];

@@ -64,9 +64,11 @@ pub(crate) struct Inc {
 pub(crate) fn bare(d: &mut Document) -> Document {
     let blocks = std::mem::take(&mut d.blocks);
     let keep = d.keep.take();
+    let html_keep = d.html_keep.take();
     let out = d.clone();
     d.blocks = blocks;
     d.keep = keep;
+    d.html_keep = html_keep;
     out
 }
 

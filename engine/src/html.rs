@@ -587,7 +587,7 @@ impl Builder {
 }
 
 /// 開始タグから属性を取り出す(部分集合。` key="値"` / ` key='値'` / ` key=値`)
-fn attr_of(tag: &str, key: &str) -> Option<String> {
+pub(crate) fn attr_of(tag: &str, key: &str) -> Option<String> {
     // **札は行をまたぐ。** Word は 80 字で折るので、`width=294 height=108` の
     // 後ろに改行が来る。前は「半角空白の前まで」を値としていたので、折れた札の
     // 値が次の行まで伸びて数として読めなかった(2026-08-18、たねの森のページで

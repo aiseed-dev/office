@@ -63,6 +63,8 @@ pub mod html_write;
 pub mod md;
 /// Shapes in a Markdown document: saved as SVG files that open again as shapes
 pub mod md_shape;
+/// HTML pages as documents that are edited and saved as HTML, where the text of the page is kept
+pub mod html_doc;
 pub mod keep;
 pub mod keep_fine;
 pub mod keep_lines;
@@ -116,3 +118,5 @@ pub use revision::{DelSpan, MarkRpr, ParaRev, RevKind, Revision, TableRev, Table
 mod holes_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod html_doc_tests;

@@ -2622,7 +2622,10 @@ impl Writer {
         if p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
             e.eq_ignore_ascii_case("html") || e.eq_ignore_ascii_case("htm")
         }) {
-            self.open_html(&p, &bytes);
+            // A page in UTF-8 is edited and saved as HTML; any other text code is read to view
+            if !self.open_html_doc(&p, &bytes) {
+                self.open_html(&p, &bytes);
+            }
             return;
         }
         // **ネイティブ文書(.adoc)**(2026-08-16)。意味だけを持ち、
@@ -3433,6 +3436,104 @@ impl Writer {
         }
         Self::note_recent(p);
         self.dirty = false;
+    }
+
+    /// Open an HTML page (`.html`, `.htm`, UTF-8) as a document that is edited and saved as HTML:
+    /// the text of the page is kept, so what is not changed is written as it was
+    /// (`typeset::html_doc`). A page in another text code is not opened here (false).
+    pub(crate) fn open_html_doc(&mut self, p: &std::path::Path, bytes: &[u8]) -> bool {
+        let Ok(text) = std::str::from_utf8(bytes) else { return false };
+        let mut doc = typeset::html_doc::read(text);
+        // The form fields and the links of the page stay on their panels
+        let (_, _, forms, links) = typeset::html::parse_full(text);
+        self.html_forms = forms;
+        self.html_links = links;
+        self.fm_field = None;
+        self.fm_open = !self.html_forms.is_empty();
+        self.lk_open = false;
+        self.target = Target::Body;
+        self.hf_edit = None;
+        self.track = false;
+        self.track_base = None;
+        self.encrypt_pw = None;
+        self.notes.clear();
+        self.native = true;
+        let (tmpl, tmpl_path, _) = self.load_template(None, p);
+        self.tmpl = tmpl;
+        self.tmpl_path = tmpl_path;
+        self.pg = self.tmpl.page.unwrap_or_default();
+        self.load_text_pictures(&mut doc, p);
+        // The pictures were filled in from their files: the blocks as they are now count as unchanged
+        typeset::html_doc::seal(&mut doc);
+        self.set_doc(doc);
+        self.docs.clear();
+        self.doc_at = 0;
+        self.code = None;
+        self.opened += 1;
+        self.web_job_stamp();
+        self.view_only = false;
+        self.adopt_font();
+        self.path = Some(p.to_path_buf());
+        self.status = SharedString::default();
+        self.acquire_lock(p);
+        if let Some(who) = self.locked_by.clone() {
+            self.status = ui::tf!("open_overwrite_save_blocked", p.file_name().unwrap_or_default().to_string_lossy(), who).into();
+        }
+        Self::note_recent(p);
+        self.dirty = false;
+        true
+    }
+
+    /// Save an HTML page that was opened as a document (`open_html_doc`): the text of the page
+    /// goes back as it was where nothing changed. What HTML cannot hold goes to the notes.
+    pub(crate) fn save_html_doc(&mut self, p: PathBuf) {
+        self.flush_target();
+        let dir = p.parent().unwrap_or(std::path::Path::new("."));
+        match self.ink_to_images(dir) {
+            Ok(n) => self.ink_svg_count = n,
+            Err(e) => {
+                self.status = ui::tf!("cant_save", e).into();
+                return;
+            }
+        }
+        for (rel, bytes) in typeset::adoc::assign_image_paths(&mut self.doc) {
+            let to = dir.join(&rel);
+            let r = to
+                .parent()
+                .map_or(Ok(()), std::fs::create_dir_all)
+                .and_then(|_| std::fs::write(&to, bytes.as_slice()));
+            if let Err(e) = r {
+                self.status = ui::tf!("cant_save", e.to_string()).into();
+                return;
+            }
+        }
+        let (text, lost) = typeset::html_doc::write(&self.doc);
+        if p.exists() {
+            self.keep_version(&p);
+        }
+        let saved = typeset::atomic::save(&p, |mut f| {
+            use std::io::Write as _;
+            f.write_all(text.as_bytes()).map_err(|e| e.to_string())
+        });
+        match saved {
+            Ok(_) => {
+                for n in &lost {
+                    let n = SharedString::from(n.clone());
+                    if !self.notes.contains(&n) {
+                        self.notes.push(n);
+                    }
+                }
+                let caveat = if lost.is_empty() { "" } else { ui::t!("html_not_written_listed") };
+                let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
+                self.status = ui::tf!("saved", name, "", caveat).into();
+                self.acquire_lock(&p);
+                self.path = Some(p.clone());
+                self.dirty = false;
+                self.drop_recover();
+                Self::note_recent(&p);
+            }
+            Err(e) => self.status = ui::tf!("cant_save", e).into(),
+        }
     }
 
     /// The text of the SVG file at `rel` (relative to the folder of the Markdown file), when it may
@@ -5405,6 +5506,11 @@ impl Writer {
                 }
                 Err(e) => self.status = ui::tf!("cant_save", e).into(),
             }
+            return;
+        }
+        // An HTML page opened as a document goes back as HTML
+        if self.is_html_doc() && p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("html") || e.eq_ignore_ascii_case("htm")) {
+            self.save_html_doc(p);
             return;
         }
         // Markdown: the headings, lists, tables and the rest that it can say, as text

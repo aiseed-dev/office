@@ -1835,7 +1835,7 @@ impl Writer {
     }
     pub(crate) fn do_page_break(&mut self, _: &ui::PageBreak, _: &mut Window, cx: &mut Context<Self>) {
         if self.md_refuses("pagebreak") {
-            self.status = ui::t!("md_not_here").into();
+            self.status = self.not_here_text().into();
             cx.notify();
             return;
         }

@@ -3260,4 +3260,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("md_kind_set", "Đã đổi loại đoạn văn"),
     ("md_rule_put", "Đã chèn đường kẻ ngang"),
     ("md_only_in_markdown", "Bảng Markdown chỉ dùng được trong tài liệu Markdown"),
+    ("html_not_here", "HTML không ghi được mục này nên không dùng được trong tài liệu HTML"),
+    ("html_not_written_listed", " (những gì HTML không ghi được được liệt kê bên dưới)"),
 ];

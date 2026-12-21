@@ -3260,4 +3260,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("md_kind_set", "Paragraph kind changed"),
     ("md_rule_put", "Horizontal rule inserted"),
     ("md_only_in_markdown", "The Markdown panel works in a Markdown document only"),
+    ("html_not_here", "HTML cannot hold this here, so it is not used in an HTML document"),
+    ("html_not_written_listed", " (what HTML could not hold is listed below)"),
 ];

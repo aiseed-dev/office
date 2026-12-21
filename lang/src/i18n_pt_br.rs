@@ -3260,4 +3260,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("md_kind_set", "Tipo de parágrafo alterado"),
     ("md_rule_put", "Linha horizontal inserida"),
     ("md_only_in_markdown", "O painel Markdown só funciona em um documento Markdown"),
+    ("html_not_here", "O HTML não pode salvar isto, então não é usado em um documento HTML"),
+    ("html_not_written_listed", " (o que o HTML não pôde salvar está listado abaixo)"),
 ];

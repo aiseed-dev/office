@@ -3260,4 +3260,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("md_kind_set", "段落の種類を変えました"),
     ("md_rule_put", "区切りの線を入れました"),
     ("md_only_in_markdown", "Markdown のパネルは、Markdown の文書でだけ使えます"),
+    ("html_not_here", "HTML では書けないので、HTML の文書では使えません"),
+    ("html_not_written_listed", "(HTML に書けなかった物は下に並べました)"),
 ];

@@ -406,7 +406,7 @@ impl Writer {
 
     /// Puts a number into its field's property
     pub(crate) fn rp_apply(&mut self, id: &'static str, v: f32) {
-        if self.is_md_doc() && self.md_off_id(id) {
+        if self.is_marked_doc() && self.md_off_id(id) {
             return;
         }
         if id.starts_with("d-") {
@@ -528,7 +528,7 @@ impl Writer {
 
     /// Opens a number field for typing
     pub(crate) fn rp_begin(&mut self, id: &'static str) {
-        if self.is_md_doc() && self.md_off_id(id) {
+        if self.is_marked_doc() && self.md_off_id(id) {
             return;
         }
         self.rp_commit();
@@ -557,7 +557,7 @@ impl Writer {
 
     /// One step of the arrows of a field
     pub(crate) fn rp_step(&mut self, id: &'static str, dir: f32) {
-        if self.is_md_doc() && self.md_off_id(id) {
+        if self.is_marked_doc() && self.md_off_id(id) {
             return;
         }
         self.rp_commit();
@@ -626,7 +626,7 @@ impl Writer {
     }
 
     pub(crate) fn rp_toggle(&mut self, id: &'static str) {
-        if self.is_md_doc() && self.md_off_id(id) {
+        if self.is_marked_doc() && self.md_off_id(id) {
             return;
         }
         self.rp_commit();
@@ -682,7 +682,7 @@ impl Writer {
     }
 
     pub(crate) fn rp_pick(&mut self, id: &'static str, item: u8) {
-        if self.is_md_doc() && self.md_off_id(id) {
+        if self.is_marked_doc() && self.md_off_id(id) {
             return;
         }
         self.rp_commit();
@@ -749,7 +749,7 @@ impl Writer {
     }
 
     pub(crate) fn rp_set_colour(&mut self, id: &'static str, colour: Option<u32>) {
-        if self.is_md_doc() && self.md_off_id(id) {
+        if self.is_marked_doc() && self.md_off_id(id) {
             return;
         }
         self.rp_commit();
@@ -908,7 +908,7 @@ impl Writer {
     }
 
     pub(crate) fn rp_press(&mut self, id: &'static str) {
-        if self.is_md_doc() && self.md_off_id(id) {
+        if self.is_marked_doc() && self.md_off_id(id) {
             return;
         }
         self.rp_commit();
@@ -1270,7 +1270,7 @@ impl Writer {
 
     pub(crate) fn rp_table_panel(&self, cx: &mut Context<Self>, look: &Look) -> gpui::Div {
         let us = look.us;
-        let md = self.is_md_doc();
+        let md = self.is_marked_doc();
         // In a Markdown document the fields that Markdown cannot write are grey
         let off = |el: gpui::Div, on: bool| if on { self.rp_off(look, el) } else { el };
         let mut d = div().flex().flex_col().gap(px(us * 6.0));
@@ -1411,7 +1411,7 @@ impl Writer {
         d = d.child(self.rp_advanced_link(cx, look, "adv-i"));
         let _ = us;
         // Markdown writes the file of a picture and its description, not its size
-        if self.is_md_doc() {
+        if self.is_marked_doc() {
             return self.rp_off(look, d);
         }
         d
@@ -1484,6 +1484,7 @@ impl Writer {
         for k in RpKind::ALL {
             let enabled = self.rp_available(k);
             let tip = match k {
+                RpKind::Paragraph if self.is_html_doc() => "HTML",
                 RpKind::Paragraph if self.is_md_doc() => ui::t!("md_panel"),
                 RpKind::Paragraph => ui::t!("rp_paragraph_settings"),
                 RpKind::Table => ui::t!("rp_table_settings"),
@@ -1521,7 +1522,7 @@ impl Writer {
         let look = self.rp_look(dk);
         let kind = self.rp_kind_shown();
         let body = match kind {
-            RpKind::Paragraph if self.is_md_doc() => self.rp_markdown(cx, &look),
+            RpKind::Paragraph if self.is_marked_doc() => self.rp_markdown(cx, &look),
             RpKind::Paragraph => self.rp_paragraph(cx, &look),
             RpKind::Table => self.rp_table_panel(cx, &look),
             RpKind::Image => self.rp_image_panel(cx, &look),

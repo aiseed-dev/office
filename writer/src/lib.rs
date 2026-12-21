@@ -982,7 +982,7 @@ impl Writer {
             return true;
         }
         // A Markdown document keeps the tabs of the ribbon; the buttons it cannot write are grey
-        if self.is_md_doc() {
+        if self.is_marked_doc() {
             return false;
         }
         // A tab that holds only the user's Python buttons (a tab made by the
@@ -1824,6 +1824,8 @@ pub use part::PartOptions;
 mod tests;
 #[cfg(test)]
 mod mdpanel_tests;
+#[cfg(test)]
+mod htmlpanel_tests;
 #[cfg(test)]
 mod macro_tests;
 #[cfg(test)]

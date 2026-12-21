@@ -3260,4 +3260,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("md_kind_set", "Type de paragraphe modifié"),
     ("md_rule_put", "Ligne horizontale insérée"),
     ("md_only_in_markdown", "Le panneau Markdown ne fonctionne que dans un document Markdown"),
+    ("html_not_here", "HTML ne peut pas écrire ceci, donc ce n'est pas utilisable dans un document HTML"),
+    ("html_not_written_listed", " (ce que HTML n'a pas pu contenir est listé ci-dessous)"),
 ];

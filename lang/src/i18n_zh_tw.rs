@@ -3260,4 +3260,6 @@ pub const TABLE: &[(&str, &str)] = &[
     ("md_kind_set", "已變更段落類型"),
     ("md_rule_put", "已插入水平線"),
     ("md_only_in_markdown", "Markdown 面板只能在 Markdown 文件中使用"),
+    ("html_not_here", "HTML 無法寫入此內容,因此在 HTML 文件中無法使用"),
+    ("html_not_written_listed", " (HTML 無法儲存的內容已列在下方)"),
 ];
