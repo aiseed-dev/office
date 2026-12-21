@@ -10048,3 +10048,15 @@ Euro-Office には Markdown の編集が無いので、このパネルは独自�
 . コメントを受け取るプログラムと、承認の画面
 
 2 は HTML の書き出し(Web の形で書き出す)の上に作るので、1 と並べて進められます。
+
+=== 公開の先に Cloudflare Pages を足す。公開はサーバーで行う(2026-12-21 発注者)
+
+発注者は「Cloudflare にデプロイできるようにすることもできますね」と言い、続けて「cf-publish を作っています。aiai-tools に聞いて」と言いました。cf-publish は aiai-tools の `packages/cf-publish`(PyPI の cf-publish、0.3.1 以上)で、Node.js も wrangler も使わずに、Python から Cloudflare Pages に公開します。こちらが先に勧めた wrangler を使う形は取り下げました。
+
+書く人がそれぞれの PC から公開すると、10 台の PC に Cloudflare のトークンを置くことになります。こちらはトークンをサーバーにだけ置く形を勧め、発注者は「その形で進めて」と答えました。
+
+* 公開の先は、自分のサーバー(SFTP)と Cloudflare Pages の 2 つから選びます。
+* Flet のアプリの「公開」は、ssh でサーバーに頼みます。サーバーが officework.site でサイトを作り、選んだ先に公開します。
+* Cloudflare のトークン(`CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID`)は、サーバーの環境変数か `~/.config/cloudflare/pages.env` に置きます。書く人の PC には置きません。アプリはトークンを聞かず、画面にも出しません。
+* cf-publish は officework の追加の部品(`officework[cloudflare]` の形)にします。必須の依存にはしません。
+* サイトを Cloudflare に置くときのコメントは、aiai-tools の `examples/form-worker`(Worker と D1)で受け取れます。Flet のアプリで取ってきて承認し、承認した物を手元のファイルに置いて、次の公開で載せます。
