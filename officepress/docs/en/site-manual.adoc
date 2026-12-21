@@ -320,6 +320,41 @@ Writers do not change it. Without the folder, the site is built with a common he
 The marks that the HTML can use (`{本文}`, `{メニュー}`, `{題名}`, `{日付}` and others), the page templates and the rules for links are in the link:python-manual.adoc[Python manual].
 The designer puts the folder in through the same save as a writer. The preview before publishing shows the site with the design.
 
+=== Importing a WordPress site
+
+`python -m officepress import-wxr <export file> <site folder> [--uploads <folder>] [--json]` reads the file that WordPress writes with Tools > Export (All content) into the site folder. It does not use the network.
+
+* The folder is made if it is not there, and a git repository is started in it if there is none. The result is one recorded change.
+* A file that is in the folder already is never overwritten. It is skipped, and the report says so. A second import of the same file adds nothing.
+* `--uploads` is the folder `wp-content/uploads` of the WordPress site. Pictures are copied only when you give it. Without it, the pictures stay where they are and the report lists them.
+* A file that is not an export, is not valid XML, has no `wp:wxr_version` or has a version other than 1.0, 1.1 and 1.2 is refused, and nothing is written.
+* The report lists everything that was not read or not copied, with the reason. `--json` prints the same as data.
+
+[cols="2,3"]
+|===
+|In WordPress |On the site
+
+|A post |`記事/<year>/<date>-<name>.md` with `title`, `date`, `author` (the display name; no e-mail address is read), `category`, `tags`, `summary` (the excerpt, or the part before the "more" mark) and `comments: closed`
+|A page |`<names of the parents>/<name>.md`, with `order` if the page has a number in the list. A page has no date
+|The status draft or pending |`draft: true`
+|The status future |The date is kept, so the article waits for its date
+|Private, or protected by a password |`draft: true`, and listed in the report. A static site cannot ask for a login or a password
+|The trash |The same path under `ごみ箱/`
+|A name made of marks the site does not use |The name of the file follows the rule of a new article. A second post with the same day and name gets `-2`
+|A body with blocks |Markdown for paragraph, heading, list, quote, code, image, table and separator. Gallery, columns, group and embed become HTML with the class `op-gallery`, `op-columns`, `op-column`, `op-group` and `op-embed`. A block without a Markdown form stays HTML. A block that has no saved HTML (a dynamic block such as the latest posts) is left out and listed
+|A body without blocks |A blank line starts a paragraph and a single line break is a backslash at the end of the line, as the WordPress display does. `<!--more-->` ends the summary. `<!--nextpage-->` is removed and the pages are joined. A line with only an address becomes a link
+|Shortcodes |`caption` becomes `figure` and `figcaption`, `gallery` the pictures of the export, `embed` an `iframe` for YouTube and Vimeo (any other address is a link), `audio` and `video` the same tags, `playlist` a list of links. The shortcode of a plugin stays as text and is counted in the report
+|A link to another post or page of the export (`?p=`, `?page_id=` or the old address) |A relative link to the imported file. A link to a post in the trash and a link to anything else in the old site are not changed
+|Categories and tags |`category` and `tags` of the posts. The default category, the parent and the description of a category and the terms that no post uses are listed in the report
+|The first menu |The table `[メニュー]` of サイト.toml, in the order of the menu. A sub item is listed after its parent. The other menus are listed in the report. A menu table that is there already is not changed
+|The title, the description and the language of the site |The keys of サイト.toml that are not set yet
+|Approved comments |One file each, `コメント/<path of the post without .md>/<YYYYMMDD-HHMMSS>-<number>.md`, with `name`, `date`, `url` and `reply-to`. The e-mail address and the IP address are never read. Comments that wait for approval, spam, pingbacks and trackbacks are only in the report
+|Pictures |The list in the report (`images`): the number, the title, the address, the post it belongs to and whether it was copied. With `--uploads`, a picture is copied to `画像/<year>/<file name of the post>-<number>.<type>`, the body points to the copy (a resized name such as `a-300x200.jpg` is read as `a.jpg`), and the featured picture becomes `image`. A file outside the folder is never read
+|The old addresses |The list in the report (`redirects`). The site has no pages that send readers on yet, so none is made
+|===
+
+Not imported, and listed in the report: a post type other than post, page, picture and menu item; a sticky mark; the tag pages (the tags are written to the posts, but the build does not make the pages yet).
+
 === Adding a writer
 
 . The new writer installs aiseed office, Python with `officepress` and `flet`, and runs `python -m officepress app`.
@@ -345,6 +380,7 @@ Every button has a command, so that a program, or an AI such as Claude from a ph
 |The choices for a conflict |`python -m officepress resolve <folder> --ours <path>` (or `--theirs`, `--both`)
 |画像を入れる |`python -m officepress image <folder> <path> <picture file> --alt ...`
 |履歴 |`python -m officepress history <folder>`
+|Read a WordPress export into the site folder |`python -m officepress import-wxr <export file> <folder> --uploads <uploads folder>`
 |Publish scheduled articles on time (on the server) |`python -m officepress serve-publish <working copy> --if-due`
 |===
 
