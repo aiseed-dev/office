@@ -125,7 +125,7 @@ impl Writer {
             }
             None => {
                 self.notes.clear();
-                self.set_doc(Document::default());
+                self.set_doc(Document { kinsoku_rules: typeset::KinsokuRules::high(), ..Default::default() });
                 self.path = None;
                 self.dirty = false;
                 self.native = true;

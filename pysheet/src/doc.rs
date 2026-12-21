@@ -494,7 +494,7 @@ impl PyDoc {
     #[pyo3(signature = (lang = None))]
     fn new(lang: Option<&str>) -> PyDoc {
         crate::kotoba(lang);
-        let mut doc = Document::default();
+        let mut doc = Document { kinsoku_rules: typeset::KinsokuRules::high(), ..Default::default() };
         // まっさらの文書が保存で持つスタイル定義と**一覧を一致させる** —
         // 書かれる物が見えない一覧は嘘になる。
         //
@@ -1137,6 +1137,27 @@ impl PyDoc {
     fn set_font(&self, value: Option<String>) -> PyResult<()> {
         let v = value.filter(|s| !s.trim().is_empty());
         lock(&self.inner)?.doc.font = v;
+        Ok(())
+    }
+
+    /// **禁則処理のレベル**(Word の「禁則処理のレベル」)。`"standard"`(標準)か
+    /// `"high"`(高レベル)です。高レベルは「ぁ」「っ」などの小さい仮名と
+    /// 長音「ー」も行の頭に置きません。docx では `w:strictFirstAndLastChars`
+    /// として保存されます。新しい文書と adoc・md の文書は `"high"`、
+    /// 設定の無い docx は `"standard"` です。
+    #[getter]
+    fn kinsoku_level(&self) -> PyResult<&'static str> {
+        Ok(if lock(&self.inner)?.doc.kinsoku_rules.strict { "high" } else { "standard" })
+    }
+
+    #[setter]
+    fn set_kinsoku_level(&self, value: &str) -> PyResult<()> {
+        let strict = match value {
+            "standard" => false,
+            "high" => true,
+            _ => return Err(PyValueError::new_err(format!("kinsoku_level は \"standard\" か \"high\": {value}"))),
+        };
+        lock(&self.inner)?.doc.kinsoku_rules.strict = strict;
         Ok(())
     }
 

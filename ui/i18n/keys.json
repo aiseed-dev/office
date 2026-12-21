@@ -13666,5 +13666,21 @@
  {
   "key": "html_columns_put",
   "kind": "msg"
+ },
+ {
+  "key": "fm_sec_document",
+  "kind": "msg"
+ },
+ {
+  "key": "kinsoku_level",
+  "kind": "msg"
+ },
+ {
+  "key": "kinsoku_standard",
+  "kind": "msg"
+ },
+ {
+  "key": "kinsoku_high",
+  "kind": "msg"
  }
 ]

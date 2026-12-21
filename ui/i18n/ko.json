@@ -3422,5 +3422,9 @@
  "html_gallery": "갤러리",
  "html_embed_put": "삽입 요소를 넣었습니다(여기서는 불러오지 않습니다)",
  "html_embed_address": "동영상이나 지도의 주소(http 또는 https)를 선택하거나 복사한 다음 삽입을 누르세요",
- "html_columns_put": "블록을 넣었습니다. 셀 안에 입력하세요"
+ "html_columns_put": "블록을 넣었습니다. 셀 안에 입력하세요",
+ "fm_sec_document": "이 문서",
+ "kinsoku_level": "금칙 처리",
+ "kinsoku_standard": "표준",
+ "kinsoku_high": "높은 수준"
 }

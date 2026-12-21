@@ -288,6 +288,17 @@ pub(super) fn with_model(settings: &str, doc: &Document) -> String {
     if k.strict && !st.contains("<w:strictFirstAndLastChars") {
         put_setting(&mut st, "strictFirstAndLastChars", "<w:strictFirstAndLastChars/>");
     }
+    if !k.strict {
+        // Switched back to the standard level: remove the element only when it is on
+        // (`w:val="0"` already means standard and stays as it is)
+        if let Some(i) = st.find("<w:strictFirstAndLastChars") {
+            let j = st[i..].find("/>").map_or(st.len(), |j| i + j + 2);
+            let tag = &st[i..j];
+            if !(tag.contains("w:val=\"0\"") || tag.contains("w:val=\"false\"") || tag.contains("w:val=\"off\"")) {
+                st.replace_range(i..j, "");
+            }
+        }
+    }
     if let Some(l) = k.no_end.as_deref().filter(|_| !st.contains("<w:noLineBreaksAfter")) {
         put_setting(&mut st, "noLineBreaksAfter", &format!(r#"<w:noLineBreaksAfter w:lang="ja-JP" w:val="{}"/>"#, esc(l)));
     }

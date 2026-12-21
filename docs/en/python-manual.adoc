@@ -755,6 +755,16 @@ d.find("Old Name Ltd.")            # paragraphs containing it, body and table ce
 d.replace("Old Name Ltd.", "New Name Ltd.")   # -> count
 ----
 
+=== Line breaking level (kinsoku)
+
+[source,python]
+----
+d.kinsoku_level            # "standard" | "high"
+d.kinsoku_level = "high"   # small kana (ぁ っ ゃ …) and ー are kept off the start of a line
+----
+
+`"standard"` is Word's 標準 and `"high"` is its 高レベル (File > Options > 文字体裁 > 禁則処理のレベル). A new document, an `.adoc` and an `.md` are `"high"`. A docx is what its settings say, and `"standard"` when they say nothing. In a docx the level is saved as `w:strictFirstAndLastChars` in settings.xml, so Word breaks lines in the same places; the other formats do not keep it. Any other value raises `ValueError`.
+
 === Filling by name (form fields)
 
 Surer than hunting for text: *named form fields* (content controls — placed in writer via Insert > Form field, named via "Name the field"; the name is the docx `w:tag`).

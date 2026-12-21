@@ -7398,3 +7398,15 @@ fn a_multilevel_preset_marks_each_level_in_its_own_format() {
     assert_eq!(preset_of_list_id(id).map(|(p, i)| (p.id, i)), Some((article.id, 7)));
     assert!(preset_of_list_id(5).is_none(), "an id of a file is not a preset");
 }
+
+#[test]
+fn adoc_and_markdown_documents_use_the_high_kinsoku_level() {
+    // Small kana and ー are usually not placed at the start of a line (2026-12-22)
+    let a = crate::adoc::parse("ーっ\n").expect("adoc");
+    assert!(a.kinsoku_rules.strict);
+    assert!(crate::md_doc::read("ーっ\n").kinsoku_rules.strict);
+    // The plain default stays the standard level, which is what a docx without the setting means
+    assert!(!Document::default().kinsoku_rules.strict);
+    assert!(KinsokuRules::high().bars_start('ー') && KinsokuRules::high().bars_start('っ'));
+    assert!(!KinsokuRules::default().bars_start('ー'));
+}

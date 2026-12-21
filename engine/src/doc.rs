@@ -3051,6 +3051,15 @@ impl KinsokuRules {
         }
     }
 
+    /// **高レベル (Word's strict level)**: also keeps small kana and the
+    /// long vowel mark off the start of a line. Documents made in the app and
+    /// AsciiDoc and Markdown documents use it (2026-12-22): small kana and ー
+    /// are usually not placed at the start of a line. A docx keeps what its
+    /// settings say.
+    pub fn high() -> Self {
+        KinsokuRules { strict: true, ..Default::default() }
+    }
+
     /// Whether `c` may not begin a line
     pub fn bars_start(&self, c: char) -> bool {
         match &self.no_start {

@@ -153,7 +153,7 @@ impl Writer {
             tab_id: ops::next_tab_id(),
             press: None,
             focus: cx.focus_handle(),
-            doc: Document::default(),
+            doc: Document { kinsoku_rules: typeset::KinsokuRules::high(), ..Default::default() },
             docs: Vec::new(),
             doc_at: 0,
             open_request: None,
@@ -462,10 +462,13 @@ impl Writer {
                 // 受け取った docx は今までどおり開けます。
                 w.native = true;
                 w.tmpl = typeset::theme::default_theme();
-                w.set_doc(Document::plain(
-                    "ここに打てます。日本語入力(IME)もそのまま使えます。\n\
-                     Ctrl+S で保存、Ctrl+O で開く。書式は名前を付けて使います。",
-                ));
+                w.set_doc(Document {
+                    kinsoku_rules: typeset::KinsokuRules::high(),
+                    ..Document::plain(
+                        "ここに打てます。日本語入力(IME)もそのまま使えます。\n\
+                         Ctrl+S で保存、Ctrl+O で開く。書式は名前を付けて使います。",
+                    )
+                });
                 w.dirty = false;
             }
         }
@@ -2149,7 +2152,7 @@ impl Writer {
         self.pg = typeset::PageSetup::default();
         self.code = None;
         self.view_only = false;
-        self.set_doc(Document::plain(""));
+        self.set_doc(Document { kinsoku_rules: typeset::KinsokuRules::high(), ..Document::plain("") });
         self.dirty = false;
         self.status = ui::t!("new_document").into();
         true
@@ -5147,6 +5150,12 @@ impl Writer {
         let src = self.doc_hint.as_ref().filter(|_| self.path.is_none())?;
         let stem = src.file_stem()?.to_string_lossy().to_string();
         Some((src.parent()?.to_path_buf(), format!("{stem}.docx")))
+    }
+
+    /// Whether the line breaking level (禁則処理) can be set: only a document that is saved as
+    /// docx keeps it. AsciiDoc, Markdown and odt do not, so the setting is dimmed there
+    pub(crate) fn kinsoku_level_editable(&self) -> bool {
+        !self.native && !self.odt_source && !self.new_md && self.code.is_none()
     }
 
     /// A document that has no file yet and is handled as a docx (made by the Word document tile

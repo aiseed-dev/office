@@ -519,6 +519,8 @@ pub enum OptCell {
     Check { id: String, on: bool },
     /// The heading of a section of the form; the row's label is the heading
     Head,
+    /// A box that cannot be changed for this document (drawn dimmed, as a disabled box)
+    Disabled(String),
 }
 
 /// The prefix of the id of a button that takes the trust of a folder away. The rest
@@ -612,6 +614,10 @@ impl OptRow {
     pub fn head(label: impl Into<String>) -> OptRow {
         OptRow { label: label.into(), cells: vec![OptCell::Head], gap: true }
     }
+    /// A box that is shown but cannot be changed
+    pub fn disabled(label: impl Into<String>, text: impl Into<String>) -> OptRow {
+        OptRow { label: label.into(), cells: vec![OptCell::Disabled(text.into())], gap: false }
+    }
     /// A check box; `label` is written beside the box
     pub fn check(label: impl Into<String>, id: impl Into<String>, on: bool) -> OptRow {
         OptRow { label: label.into(), cells: vec![OptCell::Check { id: id.into(), on }], gap: false }
@@ -660,7 +666,7 @@ pub fn options<V: gpui::Render>(
         div().text_size(px(s * 16.0)).child(SharedString::from(title.to_string())),
     ).child(div().mt(px(s * 4.0)).text_size(px(s * 11.0)).text_color(look.dim).child(SharedString::from(note.to_string())));
     // Ids that open a list or cycle a value are boxes with an arrow; the others are plain buttons
-    let is_combo = |id: &str| matches!(id, "set-lang" | "set-theme" | "set-unit" | "set-username" | "set-iter" | "set-refstyle" | "set-python");
+    let is_combo = |id: &str| matches!(id, "set-lang" | "set-theme" | "set-unit" | "set-username" | "set-iter" | "set-refstyle" | "set-python" | "set-kinsoku");
     // The text size that the held steps reach: the row that has the two buttons
     let size_delta = held_n("set-ui");
     // The label column fits the longest label of the page (Euro-Office lays the rows out as a
@@ -710,6 +716,11 @@ pub fn options<V: gpui::Render>(
                             })),
                     )
                 }
+                OptCell::Disabled(t) => line.child(
+                    div().w(px(s * 160.0)).h(px(s * 24.0)).px(px(s * 8.0)).flex().items_center().rounded(px(s * 3.0))
+                        .border_1().border_color(c.control_border).opacity(c.disabled_opacity)
+                        .child(SharedString::from(t.clone())),
+                ),
                 OptCell::Text(t) => {
                     // The text size with the steps that are held
                     let shown = match (base_pct, t.strip_suffix('%')) {
@@ -904,6 +915,7 @@ fn hold_size(base: i32, dir: i32) {
 fn cycle_labels(id: &str, shown: &str) -> Option<(Vec<String>, usize)> {
     let labels: Vec<String> = match id {
         "set-theme" => vec![crate::t!("light").to_string(), crate::t!("dark").to_string()],
+        "set-kinsoku" => vec![crate::t!("kinsoku_standard").to_string(), crate::t!("kinsoku_high").to_string()],
         "set-unit" => vec![crate::t!("unit_cm").to_string(), crate::t!("unit_point").to_string(), crate::t!("unit_inch").to_string()],
         "set-lang" => crate::languages().iter().map(|l| crate::language_label(l).to_string()).collect(),
         // Off, or on with the passes the setting starts with

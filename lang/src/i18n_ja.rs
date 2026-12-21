@@ -3270,4 +3270,8 @@ pub const TABLE: &[(&str, &str)] = &[
     ("html_embed_put", "埋め込みを入れました(ここでは読み込みません)"),
     ("html_embed_address", "動画や地図のアドレス(http か https)を選ぶかコピーしてから、埋め込みを押してください"),
     ("html_columns_put", "ブロックを入れました。セルの中に書いてください"),
+    ("fm_sec_document", "この文書"),
+    ("kinsoku_level", "禁則処理"),
+    ("kinsoku_standard", "標準"),
+    ("kinsoku_high", "高レベル"),
 ];

@@ -945,3 +945,32 @@ def _formats():
 
 _formats()
 print("formats: ok")
+
+
+def _kinsoku_level():
+    d = doc.Doc()
+    check(d.kinsoku_level == "high", f"a new document is high: {d.kinsoku_level}")
+    d.kinsoku_level = "standard"
+    check(d.kinsoku_level == "standard", "set standard")
+    try:
+        d.kinsoku_level = "low"
+        check(False, "a wrong level is refused")
+    except ValueError:
+        pass
+    d.kinsoku_level = "high"
+    with tempfile.TemporaryDirectory() as t:
+        out = os.path.join(t, "k.docx")
+        d.save(out)
+        with zipfile.ZipFile(out) as z:
+            check("<w:strictFirstAndLastChars/>" in z.read("word/settings.xml").decode(), "high is saved in settings.xml")
+        check(doc.Doc.open(out).kinsoku_level == "high", "high is read back")
+        d.kinsoku_level = "standard"
+        d.save(out)
+        with zipfile.ZipFile(out) as z:
+            st = z.read("word/settings.xml").decode() if "word/settings.xml" in z.namelist() else ""
+            check("strictFirstAndLastChars" not in st, "standard writes nothing")
+        check(doc.Doc.open(out).kinsoku_level == "standard", "standard is read back")
+
+
+_kinsoku_level()
+print("kinsoku_level: ok")

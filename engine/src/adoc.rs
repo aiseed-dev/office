@@ -2718,7 +2718,7 @@ fn ledger_lines(ledger: Ledger) -> Vec<String> {
 /// [`parse_full`] with the ledger before it is made into text
 fn parse_with_ledger(src: &str) -> Result<(Document, Ledger), String> {
     let mut ledger: Ledger = std::collections::BTreeMap::new();
-    let mut doc = Document::default();
+    let mut doc = Document { kinsoku_rules: crate::doc::KinsokuRules::high(), ..Default::default() };
     // Two-line (setext) headings become the `=` form first (the older
     // AsciiDoc markup). That joins two lines into one, so `file_line` maps
     // each line of the joined text back to the file's line (from 1), and

@@ -1265,6 +1265,16 @@ for 欄 in 一覧["pages"][0]["fields"]:
 データ.set_field("氏名", "山田 花子")
 ----
 
+=== 禁則処理のレベル
+
+[source,python]
+----
+d.kinsoku_level            # "standard" | "high"
+d.kinsoku_level = "high"   # 「ぁ」「っ」「ゃ」などの小さい仮名と「ー」も行の頭に置かない
+----
+
+`"standard"` は Word の「標準」、`"high"` は「高レベル」です(ファイル > オプション > 文字体裁 > 禁則処理のレベル)。新しい文書、`.adoc`、`.md` は `"high"` です。docx は設定のとおりで、設定が無ければ `"standard"` です。docx では settings.xml の `w:strictFirstAndLastChars` として保存するので、Word でも同じ所で改行します。ほかの形式は、このレベルを保存しません。ほかの値を入れると `ValueError` になります。
+
 === 文書の様式を埋める(届出書など)
 
 Word の申請書や届出書も、同じ印の書き方で埋められます。値を入れる所に印を打った

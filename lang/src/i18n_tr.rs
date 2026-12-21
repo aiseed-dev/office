@@ -3270,4 +3270,8 @@ pub const TABLE: &[(&str, &str)] = &[
     ("html_embed_put", "Gömülü öğe eklendi (burada yüklenmez)"),
     ("html_embed_address", "Videonun veya haritanın adresini (http veya https) seçin ya da kopyalayın, sonra Göm düğmesine basın"),
     ("html_columns_put", "Blok eklendi: hücrelerine yazın"),
+    ("fm_sec_document", "Bu belge"),
+    ("kinsoku_level", "Kinsoku (satır sonu kuralları)"),
+    ("kinsoku_standard", "Standart"),
+    ("kinsoku_high", "Yüksek düzey"),
 ];

@@ -3270,4 +3270,8 @@ pub const TABLE: &[(&str, &str)] = &[
     ("html_embed_put", "Élément intégré inséré (il n'est pas chargé ici)"),
     ("html_embed_address", "Sélectionnez ou copiez l'adresse (http ou https) de la vidéo ou de la carte, puis appuyez sur Intégrer"),
     ("html_columns_put", "Bloc inséré : écrivez dans ses cellules"),
+    ("fm_sec_document", "Ce document"),
+    ("kinsoku_level", "Kinsoku (règles de coupure de ligne)"),
+    ("kinsoku_standard", "Standard"),
+    ("kinsoku_high", "Niveau élevé"),
 ];

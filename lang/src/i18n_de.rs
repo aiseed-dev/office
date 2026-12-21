@@ -3270,4 +3270,8 @@ pub const TABLE: &[(&str, &str)] = &[
     ("html_embed_put", "Eingebettetes Element eingefügt (es wird hier nicht geladen)"),
     ("html_embed_address", "Markieren oder kopieren Sie die Adresse (http oder https) des Videos oder der Karte und klicken Sie dann auf Einbetten"),
     ("html_columns_put", "Block eingefügt: Schreiben Sie in die Zellen"),
+    ("fm_sec_document", "Dieses Dokument"),
+    ("kinsoku_level", "Kinsoku (Zeilenumbruchregeln)"),
+    ("kinsoku_standard", "Standard"),
+    ("kinsoku_high", "Hohe Stufe"),
 ];

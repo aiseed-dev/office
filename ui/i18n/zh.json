@@ -3422,5 +3422,9 @@
  "html_gallery": "图库",
  "html_embed_put": "已插入嵌入内容(此处不加载)",
  "html_embed_address": "请先选中或复制视频或地图的地址(http 或 https),再点击“嵌入”",
- "html_columns_put": "已插入区块:请在单元格中输入"
+ "html_columns_put": "已插入区块:请在单元格中输入",
+ "fm_sec_document": "此文档",
+ "kinsoku_level": "禁则处理",
+ "kinsoku_standard": "标准",
+ "kinsoku_high": "高级别"
 }

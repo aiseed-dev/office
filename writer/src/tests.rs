@@ -172,6 +172,31 @@ pub(crate) mod menu_run_tests {
         });
     }
 
+    /// The line breaking level of the Advanced settings page: a new document is at the high
+    /// level and the row changes it; for AsciiDoc the row is dimmed and does nothing
+    #[gpui::test]
+    fn the_kinsoku_level_row_changes_a_docx_and_is_dimmed_for_adoc(cx: &mut gpui::TestAppContext) {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, cx| {
+            let cell = |this: &Writer| {
+                let rows = this.option_rows();
+                rows.iter().find(|r| r.label == ui::t!("kinsoku_level")).expect("the row is missing").cells[0].clone()
+            };
+            // An untitled document starts as AsciiDoc: high level, dimmed
+            assert!(this.doc.kinsoku_rules.strict);
+            assert!(matches!(cell(this), ui::filemenu::OptCell::Disabled(_)));
+            this.native = false;
+            assert!(matches!(cell(this), ui::filemenu::OptCell::Button { text, .. } if text == ui::t!("kinsoku_high")));
+            this.option_click("set-kinsoku", cx);
+            assert!(!this.doc.kinsoku_rules.strict && this.dirty);
+            assert!(matches!(cell(this), ui::filemenu::OptCell::Button { text, .. } if text == ui::t!("kinsoku_standard")));
+            this.native = true;
+            assert!(matches!(cell(this), ui::filemenu::OptCell::Disabled(_)));
+            this.option_click("set-kinsoku", cx);
+            assert!(!this.doc.kinsoku_rules.strict, "a dimmed row does nothing");
+        });
+    }
+
     /// The row "Load pictures from" of the Advanced settings page cycles folder, computer,
     /// network and web. The tests do not write the settings file
     #[gpui::test]

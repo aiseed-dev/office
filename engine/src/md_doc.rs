@@ -32,7 +32,7 @@ pub fn read(src: &str) -> Document {
     let (front, src) = split_front_matter(src);
     let parsed = crate::md::parse_doc(src, Ext::document());
     let had_notes = !parsed.notes.is_empty();
-    let mut r = Reader { doc: Document::default(), notes: parsed.notes, fresh: 0, lists: 0 };
+    let mut r = Reader { doc: Document { kinsoku_rules: crate::doc::KinsokuRules::high(), ..Default::default() }, notes: parsed.notes, fresh: 0, lists: 0 };
     if let Some(entries) = front {
         r.doc.attrs.push((FRONT.to_string(), String::new()));
         for e in entries {

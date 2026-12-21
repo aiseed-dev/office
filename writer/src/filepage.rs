@@ -450,6 +450,17 @@ impl Writer {
                 let a = ui::comment_author();
                 if a.is_empty() { ui::t!("anonymous").to_string() } else { a }
             }),
+            // The line breaking level of this document. It is saved only in a docx
+            // (`w:strictFirstAndLastChars`), so AsciiDoc, Markdown and odt show it dimmed
+            OptRow::head(ui::t!("fm_sec_document")),
+            {
+                let level = if self.doc.kinsoku_rules.strict { ui::t!("kinsoku_high") } else { ui::t!("kinsoku_standard") };
+                if self.kinsoku_level_editable() {
+                    OptRow::one(ui::t!("kinsoku_level"), "set-kinsoku", level)
+                } else {
+                    OptRow::disabled(ui::t!("kinsoku_level"), level)
+                }
+            },
             OptRow::head(ui::t!("fm_sec_proofing")),
             OptRow::check(ui::t!("math_autocorrect"), "set-autocorrect", self.autocorrect),
             // The kinds of the Japanese proofreading that can be switched off
@@ -558,6 +569,12 @@ impl Writer {
                 };
                 self.ruler_unit = next;
                 ui::settings::set("ruler_unit", name);
+            }
+            "set-kinsoku" if self.kinsoku_level_editable() => {
+                self.checkpoint(false);
+                self.doc.kinsoku_rules.strict = !self.doc.kinsoku_rules.strict;
+                self.dirty = true;
+                self.relayout_keep();
             }
             "set-ui-minus" => self.run_cmd("ui-smaller", cx),
             "set-ui-plus" => self.run_cmd("ui-bigger", cx),

@@ -3422,5 +3422,9 @@
  "html_gallery": "Thư viện ảnh",
  "html_embed_put": "Đã chèn phần tử nhúng (không tải ở đây)",
  "html_embed_address": "Hãy chọn hoặc sao chép địa chỉ (http hoặc https) của video hoặc bản đồ, rồi nhấn Nhúng",
- "html_columns_put": "Đã chèn khối: hãy viết vào các ô"
+ "html_columns_put": "Đã chèn khối: hãy viết vào các ô",
+ "fm_sec_document": "Tài liệu này",
+ "kinsoku_level": "Kinsoku (quy tắc ngắt dòng)",
+ "kinsoku_standard": "Tiêu chuẩn",
+ "kinsoku_high": "Mức cao"
 }

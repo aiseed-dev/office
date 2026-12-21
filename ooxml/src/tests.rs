@@ -5279,6 +5279,29 @@ mod even_odd_headers {
         typeset::Paragraph { line_spacing: 1.0, runs: vec![typeset::Run { text: text.to_string(), size_pt: None, font: None, fmt: typeset::CharFormat::default() }], ..Default::default() }
     }
 
+    #[test]
+    fn the_strict_level_is_written_and_a_docx_without_it_gains_none() {
+        let strict = typeset::Document { kinsoku_rules: typeset::KinsokuRules::high(), blocks: vec![typeset::Block::Para(plain_para("ーっ"))], ..Default::default() };
+        let (_, parts, back) = written_parts(&strict);
+        assert!(parts.get("word/settings.xml").is_some_and(|s| s.contains("<w:strictFirstAndLastChars/>")));
+        assert!(back.kinsoku_rules.strict);
+        // A document that does not say it (the standard level) writes nothing, and reading it
+        // and writing it again adds nothing
+        let (_, parts, mut back) = written_parts(&typeset::Document { blocks: vec![typeset::Block::Para(plain_para("ーっ"))], ..Default::default() });
+        assert!(parts.get("word/settings.xml").is_none_or(|s| !s.contains("strictFirstAndLastChars")));
+        assert!(!back.kinsoku_rules.strict);
+        let (_, parts2, again) = written_parts(&back);
+        assert!(parts2.get("word/settings.xml").is_none_or(|s| !s.contains("strictFirstAndLastChars")));
+        assert!(!again.kinsoku_rules.strict);
+        // Switching a strict document back to the standard level removes the element
+        let (_, _, mut s2) = written_parts(&strict);
+        s2.kinsoku_rules.strict = false;
+        let (_, parts3, back3) = written_parts(&s2);
+        assert!(parts3.get("word/settings.xml").is_none_or(|s| !s.contains("strictFirstAndLastChars")));
+        assert!(!back3.kinsoku_rules.strict);
+        back.kinsoku_rules = Default::default();
+    }
+
     fn written_parts(doc: &typeset::Document) -> (crate::WriteReport, std::collections::BTreeMap<String, String>, typeset::Document) {
         use std::io::Read;
         let mut buf = Cursor::new(Vec::new());

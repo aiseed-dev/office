@@ -3422,5 +3422,9 @@
  "html_gallery": "Galleria",
  "html_embed_put": "Elemento incorporato inserito (qui non viene caricato)",
  "html_embed_address": "Selezionate o copiate l'indirizzo (http o https) del video o della mappa, poi premete Incorpora",
- "html_columns_put": "Blocco inserito: scrivete nelle sue celle"
+ "html_columns_put": "Blocco inserito: scrivete nelle sue celle",
+ "fm_sec_document": "Questo documento",
+ "kinsoku_level": "Kinsoku (regole di interruzione di riga)",
+ "kinsoku_standard": "Standard",
+ "kinsoku_high": "Livello alto"
 }
