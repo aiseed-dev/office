@@ -1,10 +1,10 @@
-"""Builds a website from a folder of .md, .adoc and .html pages (`officework.site`).
+"""Builds a website from a folder of .md, .adoc and .html pages (`officepress`).
 
-    from officework import site
+    from officepress import site
     report = site.build("~/site")            # writes ~/site/公開/
     print(report)
 
-or `python -m officework.site build ~/site`.
+or `python -m officepress build ~/site`.
 
 The pages are turned into HTML by the engine's own HTML export (the one behind
 File > Export as Web (HTML), with the Web format `書式/<name>-web.toml`). This module
@@ -375,7 +375,7 @@ class _Stage:
 
     def __init__(self, folder: str):
         self.folder = os.path.abspath(folder)
-        self.tmp = tempfile.mkdtemp(prefix="officework-site-")
+        self.tmp = tempfile.mkdtemp(prefix="officepress-site-")
         self.dirs: dict = {}
         self.out = os.path.join(self.tmp, "_out")
         os.makedirs(self.out)
@@ -1166,7 +1166,7 @@ def main(argv: list | None = None) -> int:
         from . import _siteops
         return _siteops.main(argv)
     if len(argv) < 2:
-        print("usage: python -m officework.site build <folder> [--out <folder>]", file=sys.stderr)
+        print("usage: python -m officepress build <folder> [--out <folder>]", file=sys.stderr)
         return 2
     folder, out = argv[1], None
     if "--out" in argv:

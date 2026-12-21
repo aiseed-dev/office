@@ -8,20 +8,20 @@ _元は英語版(link:../en/site-manual.adoc[site-manual.adoc])です。こち�
 第 2 部は、準備をする人のための説明です。サーバー、鍵、デザインのフォルダー、Cloudflare を書きます。
 書く人に git は見えません。パスワードも打ちません。PC は、ssh と鍵でサーバーにつなぎます。
 
-アプリでできることは、`officework.site` の関数とコマンドでもできます(link:python-manual.adoc[Python の手引き])。プログラムからも、同じ作業ができます。
+アプリでできることは、`officepress` の関数とコマンドでもできます(link:python-manual.adoc[Python の手引き])。プログラムからも、同じ作業ができます。
 
 == 必要な物
 
 * PC に入れた aiseed office。サイトのアプリは、aiseed office のウィンドウで動きます。記事の本文を aiseed office のエディターで書くためです。
-* PC の Python と、`officework`、`flet`(`pip install officework flet`)。
+* PC の Python と、`officepress`、`flet`(`pip install officepress flet`)。
 * PC の `git` と `ssh`(OpenSSH)。どちらもシステムの物で、自分の ssh の設定を使います。
 
 アプリは、ターミナルから起動します。
 
 [source,sh]
 ----
-python -m officework.site app ~/site      # サイトの写しのフォルダー
-python -m officework.site app             # フォルダーなし: 最初の準備から始めます
+python -m officepress app ~/site      # サイトの写しのフォルダー
+python -m officepress app             # フォルダーなし: 最初の準備から始めます
 ----
 
 フォルダーがまだサイトの写しでないときは、最初の準備から始まります(第 2 部)。
@@ -46,7 +46,7 @@ python -m officework.site app             # フォルダーなし: 最初の準�
 行をクリックすると、その記事を選べます。
 一覧の上の「カテゴリー」の欄では、1 つのカテゴリーの記事だけを出せます。「未保存だけ」にチェックを付けると、まだ保存していない記事だけが出ます。
 
-image::../images/site/list.png[下書きと未保存の記事がある記事の一覧,720]
+image::../images/list.png[下書きと未保存の記事がある記事の一覧,720]
 
 一覧の上のボタンは、次のとおりです。
 
@@ -76,7 +76,7 @@ image::../images/site/list.png[下書きと未保存の記事がある記事の�
 2026-12-21 に題名を `Holiday opening hours` で作ると、ファイルは `記事/2026/2026-12-21-holiday-opening-hours.md` になります。
 Markdown の書き方を知らなくても書けます。エディターには、文書の画面と同じボタンがあります。
 
-image::../images/site/new-article.png[新しい記事の入力画面,520]
+image::../images/new-article.png[新しい記事の入力画面,520]
 
 === エディターで書く
 
@@ -87,7 +87,7 @@ image::../images/site/new-article.png[新しい記事の入力画面,520]
 
 本文を直すと、「本文を直しました。まだ保存していません。」と出ます。保存すると消えます。
 
-image::../images/site/editor.png[本文の上に欄があるエディター,720]
+image::../images/editor.png[本文の上に欄があるエディター,720]
 
 欄の上のボタンは、次のとおりです。
 
@@ -150,7 +150,7 @@ Python に Pillow が入っているときは、長い辺が 1600 ピクセル�
 デザインを当てたページは、「ブラウザーで開く」を押すと、Web ブラウザーで見られます。アプリが自分でブラウザーを開くことはありません。
 見ている間は、公開もネットへの接続もしません。
 
-image::../images/site/preview.png[公開の前に確かめる画面,720]
+image::../images/preview.png[公開の前に確かめる画面,720]
 
 「この内容で公開する」を押すと公開します。アプリが保存して、サーバーにサイトを作らせ、サイトを配る場所に書きます。
 結果は、一覧の上の 1 行に出ます。「公開しました」と、記事とページの数です。サーバーが公開できなかったときは、理由が出ます。もう一度公開しても安全です。
@@ -171,20 +171,20 @@ image::../images/site/preview.png[公開の前に確かめる画面,720]
 片方が削除して、もう片方が直したファイルでは、削除するか残すかを選びます(自分が削除したときは「自分の文」が削除です)。
 「やめる」を押すと戻ります。変更は PC に残り、次に保存したときに、もう一度この画面が出ます。
 
-image::../images/site/conflict.png[2 つの文を並べて見せる画面,720]
+image::../images/conflict.png[2 つの文を並べて見せる画面,720]
 
 === 履歴
 
 「履歴」を押すと、変更が新しい順に並びます。1 行に、メッセージ、日付、書いた人の名前、直したファイルが出ます。
 「サイト全体」はサイト全体の履歴です。「この記事だけ」は、読んでいた記事か、選んでいた記事の履歴です。「戻る」で元の画面に戻ります。
 
-image::../images/site/history.png[履歴,720]
+image::../images/history.png[履歴,720]
 
 == 第 2 部: 準備をする人のために
 
 === 構成
 
-* サイトを置くサーバー(Linux)が 1 台です。`git`、`sshd`、サイトを作るための `officework` を入れた Python が要ります。書く人は、サーバーに手でログインしません。
+* サイトを置くサーバー(Linux)が 1 台です。`git`、`sshd`、サイトを作るための `officepress` を入れた Python が要ります。書く人は、サーバーに手でログインしません。
 * サーバーに、共用のアカウントを 1 つ作ります(たとえば `site`)。書く人は全員、このアカウントでつなぎます。鍵は、1 人に 1 つです。
 * サーバーに、サイトの git のリポジトリー(`/srv/blog.git` のような、bare のリポジトリー)と、サイトを作るためだけに使う作業コピー(`/srv/blog` のような場所)を置きます。
 * 書く人の PC に、リポジトリーの写しと、その人の鍵を置きます。
@@ -205,15 +205,15 @@ image::../images/site/history.png[履歴,720]
 
 5 と 6 が済むと、「記事の一覧へ」で一覧を開けます。
 
-image::../images/site/setup-key.png[鍵を作ったあとの最初の準備,720]
+image::../images/setup-key.png[鍵を作ったあとの最初の準備,720]
 
 ==== 管理者の手順
 
 管理者は、サーバーで次を 1 回行います。書く人が増えるときは、その人の分を行います(アプリは、書く人の公開鍵を入れた同じ手順を出します)。
 
-. 共用のアカウント(たとえば `site`)を作ります。`git` が入っている必要があります。公開に使うときは、そのアカウントで `python3 -m pip install officework` を済ませます。
+. 共用のアカウント(たとえば `site`)を作ります。`git` が入っている必要があります。公開に使うときは、そのアカウントで `python3 -m pip install officepress` を済ませます。
 . 書く人の公開鍵を、`~site/.ssh/authorized_keys` に、`restrict` で始まる 1 行で足します。
-. パスワードでのログインを止めます。`/etc/ssh/sshd_config.d/50-officework.conf` に `PasswordAuthentication no` と `KbdInteractiveAuthentication no` を書き、`sshd -t` で確かめてから、ssh を再読み込みします。
+. パスワードでのログインを止めます。`/etc/ssh/sshd_config.d/50-officepress.conf` に `PasswordAuthentication no` と `KbdInteractiveAuthentication no` を書き、`sshd -t` で確かめてから、ssh を再読み込みします。
 . 書く人が増えるときは、その人の公開鍵を同じように足します。秘密の鍵は、誰にも渡しません。
 
 ==== 接続の確かめ方
@@ -229,7 +229,7 @@ image::../images/site/setup-key.png[鍵を作ったあとの最初の準備,720]
 |サーバーに `git` がない |サーバーに git が入っていません。 管理者に入れてもらいます
 |===
 
-image::../images/site/setup-host-key.png[この PC に初めてのサーバーでの接続の確認,720]
+image::../images/setup-host-key.png[この PC に初めてのサーバーでの接続の確認,720]
 
 === 設定のファイル(サイト.toml)
 
@@ -242,7 +242,7 @@ image::../images/site/setup-host-key.png[この PC に初めてのサーバー�
 
 |`リポジトリー` |リポジトリーのアドレスです。`site@host:/srv/blog.git` のように書きます
 |`作業コピー` |サーバーの作業コピーです。既定は、リポジトリーのパスから `.git` を除いた物です。サイトを作るためだけに使います。サーバーは、公開のたびにこれを元に戻します
-|`サーバーのPython` |サーバーで、`officework` を入れた Python を動かすコマンドです。既定は `python3` です
+|`サーバーのPython` |サーバーで、`officepress` を入れた Python を動かすコマンドです。既定は `python3` です
 |`公開先` |`folder` か `cloudflare` です
 |`公開フォルダー` |`folder` のとき、サーバーの Web サーバーが見せるフォルダーです
 |`Cloudflareのプロジェクト` |`cloudflare` のとき、Pages のプロジェクトの名前です
@@ -257,7 +257,7 @@ image::../images/site/setup-host-key.png[この PC に初めてのサーバー�
 ==== Cloudflare
 
 トークンは、サーバーにだけ置きます。`CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` を、ssh でログインしたときの環境変数か、共用アカウントの `~/.config/cloudflare/pages.env` に書きます。
-サーバーで `python3 -m pip install "officework[cloudflare]"` を実行します。`cf-publish` の 0.3.1 以上が入ります。
+サーバーで `python3 -m pip install "officepress[cloudflare]"` を実行します。`cf-publish` の 0.3.1 以上が入ります。
 アプリは、トークンを聞かず、表示もしません。サーバーにトークンが無いときは、そう伝えて公開を止めます。何も送りません。
 
 === デザインのフォルダー
@@ -269,7 +269,7 @@ HTML に書ける印(`{本文}`、`{メニュー}`、`{題名}`、`{日付}` な
 
 === 書く人を増やす
 
-. 新しい書く人が、aiseed office と、`officework` と `flet` を入れた Python を入れて、`python -m officework.site app` を起動します。
+. 新しい書く人が、aiseed office と、`officepress` と `flet` を入れた Python を入れて、`python -m officepress app` を起動します。
 . 最初の準備の 1 と 2 を行い、公開鍵を管理者に渡します。
 . 管理者が、上の手順で鍵を足します。
 . 書く人が、3、5、6 を行います(4 は済んでいます。サイトがあるかを確かめるだけです)。
@@ -282,16 +282,16 @@ HTML に書ける印(`{本文}`、`{メニュー}`、`{題名}`、`{日付}` な
 |===
 |アプリ |コマンド
 
-|最初の準備の 1 から 5 |`python -m officework.site setup <サーバー> <フォルダー>`
-|新しい記事 |`python -m officework.site new <フォルダー> <題名> -c <カテゴリー>`
-|本文の上の欄 |`python -m officework.site meta <フォルダー> <パス> --title ... --draft on`
-|一覧 |`python -m officework.site list <フォルダー>`
-|下書きで保存 |`python -m officework.site save <フォルダー>`
-|ページを見る |`python -m officework.site preview <フォルダー> --path <パス>`
-|公開 |`python -m officework.site publish <フォルダー>`
-|同じ所の選択 |`python -m officework.site resolve <フォルダー> --ours <パス>`(`--theirs`、`--both` もあります)
-|画像を入れる |`python -m officework.site image <フォルダー> <パス> <画像のファイル> --alt ...`
-|履歴 |`python -m officework.site history <フォルダー>`
+|最初の準備の 1 から 5 |`python -m officepress setup <サーバー> <フォルダー>`
+|新しい記事 |`python -m officepress new <フォルダー> <題名> -c <カテゴリー>`
+|本文の上の欄 |`python -m officepress meta <フォルダー> <パス> --title ... --draft on`
+|一覧 |`python -m officepress list <フォルダー>`
+|下書きで保存 |`python -m officepress save <フォルダー>`
+|ページを見る |`python -m officepress preview <フォルダー> --path <パス>`
+|公開 |`python -m officepress publish <フォルダー>`
+|同じ所の選択 |`python -m officepress resolve <フォルダー> --ours <パス>`(`--theirs`、`--both` もあります)
+|画像を入れる |`python -m officepress image <フォルダー> <パス> <画像のファイル> --alt ...`
+|履歴 |`python -m officepress history <フォルダー>`
 |===
 
 オプションと結果をすべて載せた一覧は、link:python-manual.adoc[Python の手引き]にあります。

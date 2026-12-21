@@ -1,6 +1,6 @@
-"""The operations of the site app, in Python and on the command line (`officework.site`).
+"""The operations of the site app, in Python and on the command line (`officepress`).
 
-    from officework import site
+    from officepress import site
     path = site.new_article("~/blog", "新製品のお知らせ", categories=["お知らせ"])
     site.save_draft("~/blog")          # record the changes and share them through the server
     site.publish("~/blog")             # save, then build and publish on the server
@@ -980,7 +980,7 @@ def publish(folder: str, message: str | None = None, choices: dict | None = None
 
     The server updates its own working copy to what was just sent, builds the site and writes
     it to the target of サイト.toml (`公開先`: a folder of the server, or Cloudflare Pages). It
-    is run over ssh as `<サーバーのPython> -m officework.site serve-publish <作業コピー> --json`.
+    is run over ssh as `<サーバーのPython> -m officepress serve-publish <作業コピー> --json`.
     If the save did not finish (name, conflict, server down), nothing is published and the
     result carries the status of the save."""
     f = _repo_folder(folder)
@@ -996,7 +996,7 @@ def publish(folder: str, message: str | None = None, choices: dict | None = None
         return res
     remote = parse_remote(url)
     work = s.work_copy or _default_work_copy(remote.path)
-    argv = shlex.split(s.server_python or "python3") + ["-m", "officework.site", "serve-publish", work, "--json"]
+    argv = shlex.split(s.server_python or "python3") + ["-m", "officepress", "serve-publish", work, "--json"]
     try:
         r = _on_server(remote, argv)
     except SiteError as e:
@@ -1035,7 +1035,7 @@ def serve_publish(work_copy: str, update: bool = True) -> dict:
     try:
         if not os.path.exists(os.path.join(w, ".git")):
             raise SiteError(f"{w} is not the server's working copy of the site (no git repository)")
-        lock = open(os.path.join(w, ".git", "officework-publish.lock"), "w")
+        lock = open(os.path.join(w, ".git", "officepress-publish.lock"), "w")
         try:
             import fcntl
             fcntl.flock(lock, fcntl.LOCK_EX)
@@ -1079,7 +1079,7 @@ def _serve_publish(w: str, update: bool, out: dict):
         try:
             import cf_publish
         except ImportError:
-            raise SiteError("cf-publish is not installed on the server: pip install 'officework[cloudflare]'")
+            raise SiteError("cf-publish is not installed on the server: pip install 'officepress[cloudflare]'")
     out_dir = os.path.abspath(os.path.join(w, s.output))
     report = _site.build(w, out_dir)
     out["pages"], out["articles"] = len(report.built), report.articles
@@ -1202,7 +1202,7 @@ def setup_key(key_path: str | None = None, passphrase: str | None = None,
     created = False
     if not os.path.exists(key):
         os.makedirs(os.path.dirname(key), mode=0o700, exist_ok=True)
-        c = comment or f"officework-site@{socket.gethostname()}"
+        c = comment or f"officepress@{socket.gethostname()}"
         r = _keygen(["-q", "-t", "ed25519", "-C", c, "-f", key] + ([] if passphrase else ["-N", ""]),
                     passphrase)
         if not r.ok:
@@ -1250,12 +1250,12 @@ def admin_instructions(public_key: str, server: str | None = None, language: str
         return (
             "サーバーの管理者に、次の手順をお願いしてください。\n\n"
             f"1. サーバーに、サイトを管理する共用のアカウント(例: {user})を作ります。git が入っている必要があります。"
-            "公開の Python(officework)を使うときは、そのアカウントで `python3 -m pip install officework` を済ませます。\n"
+            "公開の Python(officepress)を使うときは、そのアカウントで `python3 -m pip install officepress` を済ませます。\n"
             "2. 書く人の公開鍵を、そのアカウントの authorized_keys に 1 行で足します。\n\n"
             f"   mkdir -p ~{user}/.ssh && chmod 700 ~{user}/.ssh\n"
             f"   echo 'restrict {key}' >> ~{user}/.ssh/authorized_keys\n"
             f"   chmod 600 ~{user}/.ssh/authorized_keys\n\n"
-            "3. パスワードでの ssh ログインを止めます。/etc/ssh/sshd_config.d/50-officework.conf に次の 2 行を書き、"
+            "3. パスワードでの ssh ログインを止めます。/etc/ssh/sshd_config.d/50-officepress.conf に次の 2 行を書き、"
             "`sshd -t` で確かめてから、ssh を再読み込みします。\n\n"
             "   PasswordAuthentication no\n"
             "   KbdInteractiveAuthentication no\n\n"
@@ -1263,12 +1263,12 @@ def admin_instructions(public_key: str, server: str | None = None, language: str
     return (
         "Ask the server's administrator to do the following.\n\n"
         f"1. Make one shared account for the site (for example {user}). git must be installed. To publish, "
-        "run `python3 -m pip install officework` as that account.\n"
+        "run `python3 -m pip install officepress` as that account.\n"
         "2. Add the writer's public key to that account's authorized_keys, as one line:\n\n"
         f"   mkdir -p ~{user}/.ssh && chmod 700 ~{user}/.ssh\n"
         f"   echo 'restrict {key}' >> ~{user}/.ssh/authorized_keys\n"
         f"   chmod 600 ~{user}/.ssh/authorized_keys\n\n"
-        "3. Turn off password login for ssh. Put these two lines in /etc/ssh/sshd_config.d/50-officework.conf, "
+        "3. Turn off password login for ssh. Put these two lines in /etc/ssh/sshd_config.d/50-officepress.conf, "
         "check with `sshd -t`, then reload ssh:\n\n"
         "   PasswordAuthentication no\n"
         "   KbdInteractiveAuthentication no\n\n"
@@ -1462,7 +1462,7 @@ def _parse_choices(a) -> dict:
 
 def main(argv: list | None = None) -> int:
     import argparse
-    ap = argparse.ArgumentParser(prog="python -m officework.site",
+    ap = argparse.ArgumentParser(prog="python -m officepress",
                                  description="Build and manage a website kept in git on a server.")
     sub = ap.add_subparsers(dest="cmd", required=True)
 

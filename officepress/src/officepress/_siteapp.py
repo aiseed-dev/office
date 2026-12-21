@@ -1,10 +1,10 @@
-"""The site app: a screen on the operations of `officework.site`.
+"""The site app: a screen on the operations of `officepress`.
 
-    python -m officework.site app [folder]
+    python -m officepress app [folder]
 
 It is a Flet program that runs in the aiseed office window (`officework.flet.run`), because
 Flet's own window cannot edit a document: the body of an article is a `Doc`, with the Markdown
-panel. Nothing is done only here. Every button calls a function of `officework.site`
+panel. Nothing is done only here. Every button calls a function of `officepress`
 (`new_article`, `list_articles`, `set_article_meta`, `save_draft`, `resolve_conflicts`,
 `preview`, `publish`, `history`, `setup_key`, `setup_check`, `setup_server`, `setup_clone`,
 `set_writer`), so the same work can be done from Python or the command line.
@@ -884,7 +884,7 @@ class SiteApp:
         self.page.update()
 
     def make_doc(self):
-        from .flet import Doc
+        from officework.flet import Doc
         self.doc = Doc(src=os.path.join(self.folder, *self.current.split("/")), ribbon=True, expand=True,
                        history=False, on_change=self.on_doc_change)
         self.holder.content = self.doc
@@ -1268,7 +1268,7 @@ def run_app(folder: str | None = None):
     global ft
     import flet as _ft
     ft = _ft
-    from . import flet as ow
+    from officework import flet as ow
 
     def main(page):
         SiteApp(page, folder).start()
@@ -1279,7 +1279,7 @@ def run_app(folder: str | None = None):
 def main(argv: list | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] in ("-h", "--help"):
-        print("usage: python -m officework.site app [folder]\n\n"
+        print("usage: python -m officepress app [folder]\n\n"
               "The site app, in the aiseed office window. Without a folder, the app starts at the\n"
               "first setup (the current folder is used if it is a copy of a site).")
         return 0

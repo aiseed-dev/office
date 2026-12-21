@@ -172,6 +172,33 @@ jobs:
           pip install --quiet "flet>=1.0,<2" ./pysheet
           cd pysheet && python -P test_flet_draw.py && python -P test_flet_windows.py
 
+  # OfficePress(サイトを作って管理するアプリ)の、窓を開かない試験。
+  #
+  # エンジンはこのリポジトリから組みます(PyPI の officework には、まだ入っていません)。
+  # 試験は PYTHONPATH でソースを使うので、officepress は入れません。
+  officepress:
+    name: officepress (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 試験
+        shell: bash
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          pip install --quiet ./pysheet
+          export PYTHONPATH="$PWD/officepress/src"
+          for t in test_site test_site_ops test_site_app; do python -P officepress/tests/$t.py; done
+
   # アプリと、アプリについて書いた文書が食い違っていないか。
   #
   # 組み立てのいらない突き合わせです。**公開の門ではありません** —

@@ -1,0 +1,42 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "officepress"
+version = "0.1.0a1"
+description = "A website with writers: articles, categories, RSS, a management app, sharing over ssh and git, and publishing"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "Yasuhiro Niji" }]
+keywords = ["website", "blog", "markdown", "asciidoc", "rss", "git", "office"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Topic :: Internet :: WWW/HTTP :: Site Management",
+    "Natural Language :: Japanese",
+]
+dependencies = ["officework>=0.18.0"]
+
+[project.optional-dependencies]
+# The site app (`officepress app`) is a Flet program
+app = ["flet>=1.0,<2"]
+# Publishing to Cloudflare Pages (`公開先 = "cloudflare"`). It is used on the server only.
+cloudflare = ["cf-publish>=0.3.1"]
+
+[project.scripts]
+officepress = "officepress.site:main"
+
+[project.urls]
+Homepage = "https://github.com/aiseed-dev/office"
+Source = "https://github.com/aiseed-dev/office/tree/main/officepress"
+Documentation = "https://github.com/aiseed-dev/office/blob/main/officepress/docs/en/site-manual.adoc"
+Changelog = "https://github.com/aiseed-dev/office/blob/main/officepress/CHANGELOG.md"
+Issues = "https://github.com/aiseed-dev/office/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/officepress"]

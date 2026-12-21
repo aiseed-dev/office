@@ -1,6 +1,6 @@
-# Tests of the site build (`officework.site`): a small site in a temporary folder.
-# Run by tests/python_smoke.rs. By hand:
-#   .venv/bin/python pysheet/test_site.py
+# Tests of the site build (`officepress`): a small site in a temporary folder.
+# Run by the OfficePress job of tests.yml. By hand:
+#   PYTHONPATH=officepress/src .venv/bin/python officepress/tests/test_site.py
 import os
 import shutil
 import struct
@@ -9,7 +9,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 import zlib
 
-from officework import site
+from officepress import site
 
 
 def check(cond, msg):
@@ -118,7 +118,7 @@ def snapshot():
 one = snapshot()
 site.build(src)
 check(one == snapshot(), "the second build differs")
-check(not any(b"officework-site-" in v for v in one.values()), "a temporary path is in the output")
+check(not any(b"officepress-site-" in v for v in one.values()), "a temporary path is in the output")
 
 # a page that is removed or turned into a draft leaves the output
 os.remove(os.path.join(src, "about.md"))
@@ -128,7 +128,7 @@ check(("page.html", "about.md") in r2.broken_links, r2.broken_links)
 
 # the command
 import subprocess
-res = subprocess.run([sys.executable, "-m", "officework.site", "build", src, "--out",
+res = subprocess.run([sys.executable, "-m", "officepress", "build", src, "--out",
                       os.path.join(root, "o2")], capture_output=True, text=True)
 check(res.returncode == 0 and os.path.isfile(os.path.join(root, "o2", "index.html")), res.stderr)
 check(snapshot().get("index.html") == open(os.path.join(root, "o2", "index.html"), "rb").read(), "--out differs")

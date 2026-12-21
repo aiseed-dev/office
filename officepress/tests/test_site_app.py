@@ -1,8 +1,8 @@
-# Tests of the site app that need no window (`officework._siteapp`): the list filter, the
+# Tests of the site app that need no window (`officepress._siteapp`): the list filter, the
 # new-article form, the choices for a conflict, the words for a result, the front matter
 # writer, and that a key's passphrase never goes through the arguments of a program.
-# Run by tests/python_smoke.rs. By hand:
-#   .venv/bin/python pysheet/test_site_app.py
+# Run by the OfficePress job of tests.yml. By hand:
+#   PYTHONPATH=officepress/src .venv/bin/python officepress/tests/test_site_app.py
 import datetime
 import os
 import shutil
@@ -21,9 +21,9 @@ os.environ.update(HOME=home, GIT_CONFIG_GLOBAL=os.path.join(home, "gitconfig"), 
 for k in ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "OFFICEWORK_SSH_CONFIG", "GIT_SSH_COMMAND"):
     os.environ.pop(k, None)
 
-from officework import _siteapp as app  # noqa: E402
-from officework import _siteops as ops  # noqa: E402
-from officework import site  # noqa: E402
+from officepress import _siteapp as app  # noqa: E402
+from officepress import _siteops as ops  # noqa: E402
+from officepress import site  # noqa: E402
 
 try:
     check_flet = "flet" in sys.modules

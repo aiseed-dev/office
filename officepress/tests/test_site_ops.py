@@ -1,6 +1,6 @@
-# Tests of the site app's operations (`officework.site`: new article, list, save, resolve,
+# Tests of the site app's operations (`officepress`: new article, list, save, resolve,
 # publish, history, first setup). Run by tests/python_smoke.rs. By hand:
-#   .venv/bin/python pysheet/test_site_ops.py
+#   PYTHONPATH=officepress/src .venv/bin/python officepress/tests/test_site_ops.py
 # The server is a bare repository on the local file system. The ssh part runs only when
 # OFFICEWORK_SSH_TEST=1 (it starts a scratch sshd on 127.0.0.1, like face/tests/sftp_server.rs).
 import json
@@ -21,7 +21,7 @@ os.environ.update(HOME=home, GIT_CONFIG_GLOBAL=os.path.join(home, "gitconfig"), 
 for k in ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "OFFICEWORK_SSH_CONFIG", "GIT_SSH_COMMAND"):
     os.environ.pop(k, None)
 
-from officework import site  # noqa: E402
+from officepress import site  # noqa: E402
 
 
 def check(cond, msg):
@@ -268,12 +268,12 @@ check("SECRET" not in json.dumps(w), "no secret value in the result")
 del sys.modules["cf_publish"]
 sys.modules["cf_publish"] = None   # import raises ImportError
 w = site.serve_publish(work)
-check(w["status"] == "failed" and "officework[cloudflare]" in w["error"], w)
+check(w["status"] == "failed" and "officepress[cloudflare]" in w["error"], w)
 del sys.modules["cf_publish"]
 # the token in the env file only
 for k in ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"):
     del os.environ[k]
-from officework import _siteops  # noqa: E402
+from officepress import _siteops  # noqa: E402
 write(os.path.join(home, ".config", "cloudflare", "pages.env"),
       "# comment\nCLOUDFLARE_API_TOKEN=aaa\nCLOUDFLARE_ACCOUNT_ID=bbb\n")
 check(_siteops._cloudflare_present(), "the env file counts")
@@ -285,7 +285,7 @@ env = dict(os.environ, PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspat
 
 
 def cli(*a, code=0):
-    r = subprocess.run([sys.executable, "-m", "officework.site", *a], capture_output=True, text=True,
+    r = subprocess.run([sys.executable, "-m", "officepress", *a], capture_output=True, text=True,
                        encoding="utf-8", env=env)
     check(r.returncode == code, f"{a}: exit {r.returncode} (wanted {code})\n{r.stdout}\n{r.stderr}")
     return r.stdout

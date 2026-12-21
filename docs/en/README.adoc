@@ -29,7 +29,7 @@ Pick a booklet by what you want to do.
 |link:python-manual.adoc[Python manual]
 |Read and write from a program |✅
 
-|link:site-manual.adoc[Writing and publishing a website (the site app)]
+|link:../../officepress/docs/en/site-manual.adoc[OfficePress: writing and publishing a website]
 |Write articles on your own PC, share them through one server, and publish. For writers, and for the person who sets up the server and the keys |
 
 |link:flet-office-intro.adoc[What flet-office is]

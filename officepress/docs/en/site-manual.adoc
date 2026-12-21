@@ -8,20 +8,20 @@ Part 1 is for the people who write: how to write an article, save it, publish it
 Part 2 is for the person who sets it up: the server, the keys, the design folder and Cloudflare.
 Writers never see git, and nobody types a password: the PCs connect to the server with ssh and a key.
 
-Everything that the app does is also a function and a command of `officework.site` (link:python-manual.adoc[Python manual]), so a program can do the same work.
+Everything that the app does is also a function and a command of `officepress` (link:python-manual.adoc[Python manual]), so a program can do the same work.
 
 == What you need
 
 * aiseed office, installed on your PC. The site app runs in its window, because the body of an article is written in the editor of aiseed office.
-* Python with `officework` and `flet` on your PC (`pip install officework flet`).
+* Python with `officepress` and `flet` on your PC (`pip install officepress flet`).
 * `git` and `ssh` (OpenSSH) on your PC. They are the system's own, with your own ssh settings.
 
 Start the app from a terminal:
 
 [source,sh]
 ----
-python -m officework.site app ~/site      # the folder that is your copy of the site
-python -m officework.site app             # no folder: start with the first setup
+python -m officepress app ~/site      # the folder that is your copy of the site
+python -m officepress app             # no folder: start with the first setup
 ----
 
 When the folder is not a copy of a site yet, the app starts with the first setup (Part 2).
@@ -46,7 +46,7 @@ Each row has the title, the date, the categories, and marks on the right:
 Click a row to select it.
 Above the list, the box カテゴリー shows only the articles of one category, and the check box 未保存だけ shows only the articles that are not saved yet.
 
-image::../images/site/list.png[The article list with a draft and an unsaved article,720]
+image::../images/list.png[The article list with a draft and an unsaved article,720]
 
 The buttons above the list:
 
@@ -76,7 +76,7 @@ Press 作って書き始める. The app decides the name and the place of the fi
 For the title `Holiday opening hours` on 2026-12-21, the file is `記事/2026/2026-12-21-holiday-opening-hours.md`.
 You do not need to know how Markdown is written. The editor has the same buttons as the document window.
 
-image::../images/site/new-article.png[The form for a new article,520]
+image::../images/new-article.png[The form for a new article,520]
 
 === Writing in the editor
 
@@ -87,7 +87,7 @@ Switch on 下書き to keep the article from being published.
 
 When you change the body, the line "本文を直しました。まだ保存していません。" appears. It goes away when you save.
 
-image::../images/site/editor.png[The editor with the fields above the body,720]
+image::../images/editor.png[The editor with the fields above the body,720]
 
 The buttons above the fields:
 
@@ -150,7 +150,7 @@ Press ページを見る in the editor, or 公開 in the list or the editor. The
 Press ブラウザーで開く to see the page with the design in your web browser. The app does not open the browser by itself.
 Nothing is published and the network is not used while you look.
 
-image::../images/site/preview.png[The screen before publishing,720]
+image::../images/preview.png[The screen before publishing,720]
 
 Press この内容で公開する to publish. The app saves, asks the server to build the site, and writes the result where the site is served.
 The line at the top of the list tells the result: 公開しました, with the number of articles and pages. If the server cannot publish, the line says why, and publishing again is safe.
@@ -171,20 +171,20 @@ The app saves with your choices and sends the result. If you came by pressing �
 For a file that was deleted by one side and changed by the other, the choice is to delete it (自分の文 when you deleted it) or to keep it.
 Press やめる to go back. Your changes stay on your PC, and the next save shows the conflict again.
 
-image::../images/site/conflict.png[The screen that shows both texts,720]
+image::../images/conflict.png[The screen that shows both texts,720]
 
 === History
 
 Press 履歴 to see the changes, the newest first. Each row has the message, the date, the name of the writer and the files that were changed.
 サイト全体 shows the whole site. この記事だけ shows the article that you were reading or selected. 戻る goes back.
 
-image::../images/site/history.png[The history,720]
+image::../images/history.png[The history,720]
 
 == Part 2: For the person who sets it up
 
 === The parts
 
-* One server (Linux) that keeps the site. It needs `git`, `sshd`, and Python with `officework` (to build the site). Writers do not log in to it by hand.
+* One server (Linux) that keeps the site. It needs `git`, `sshd`, and Python with `officepress` (to build the site). Writers do not log in to it by hand.
 * One shared account on the server, such as `site`. Every writer connects as this account, each with their own key.
 * On the server, a git repository of the site (the bare repository, such as `/srv/blog.git`) and a working copy that is used only for builds (such as `/srv/blog`).
 * On each writer's PC, a copy of the repository, with the key of that writer.
@@ -205,15 +205,15 @@ At the top are three fields: the address of the repository on the server (for ex
 
 When 5 and 6 are done, 記事の一覧へ opens the list.
 
-image::../images/site/setup-key.png[The first setup after the key is made,720]
+image::../images/setup-key.png[The first setup after the key is made,720]
 
 ==== The steps for the administrator
 
 The administrator does this once on the server, and again for each new writer (the app shows the same steps with the writer's public key):
 
-. Make one shared account (for example `site`). `git` must be installed. For publishing, run `python3 -m pip install officework` as that account.
+. Make one shared account (for example `site`). `git` must be installed. For publishing, run `python3 -m pip install officepress` as that account.
 . Add the writer's public key to `~site/.ssh/authorized_keys` as one line that starts with `restrict`.
-. Turn off password login: put `PasswordAuthentication no` and `KbdInteractiveAuthentication no` in `/etc/ssh/sshd_config.d/50-officework.conf`, check with `sshd -t`, and reload ssh.
+. Turn off password login: put `PasswordAuthentication no` and `KbdInteractiveAuthentication no` in `/etc/ssh/sshd_config.d/50-officepress.conf`, check with `sshd -t`, and reload ssh.
 . Give each new writer's key the same way. A private key is never handed to anyone.
 
 ==== What the connection check says
@@ -229,7 +229,7 @@ The administrator does this once on the server, and again for each new writer (t
 |`git` is not on the server |サーバーに git が入っていません。 Ask the administrator to install it
 |===
 
-image::../images/site/setup-host-key.png[The connection check for a server that is new to this PC,720]
+image::../images/setup-host-key.png[The connection check for a server that is new to this PC,720]
 
 === The settings file (サイト.toml)
 
@@ -242,7 +242,7 @@ The first setup makes it with the title, the repository and the target. These ar
 
 |`リポジトリー` |The address of the repository, such as `site@host:/srv/blog.git`
 |`作業コピー` |The working copy on the server. The default is the repository path without `.git`. It is for builds only: the server resets it on every publish
-|`サーバーのPython` |The command that runs Python with `officework` on the server. The default is `python3`
+|`サーバーのPython` |The command that runs Python with `officepress` on the server. The default is `python3`
 |`公開先` |`folder` or `cloudflare`
 |`公開フォルダー` |For `folder`: the folder of the server that the web server serves
 |`Cloudflareのプロジェクト` |For `cloudflare`: the name of the Pages project
@@ -257,7 +257,7 @@ The first setup makes it with the title, the repository and the target. These ar
 ==== Cloudflare
 
 Put the token only on the server: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, in the environment of the ssh login or in `~/.config/cloudflare/pages.env` of the shared account.
-On the server, run `python3 -m pip install "officework[cloudflare]"`. This installs `cf-publish` 0.3.1 or later.
+On the server, run `python3 -m pip install "officepress[cloudflare]"`. This installs `cf-publish` 0.3.1 or later.
 The app never asks for the token and never shows it. If the server has no token, publishing stops with a message that says so, and nothing is sent.
 
 === The design folder
@@ -269,7 +269,7 @@ The designer puts the folder in through the same save as a writer. The preview b
 
 === Adding a writer
 
-. The new writer installs aiseed office, Python with `officework` and `flet`, and runs `python -m officework.site app`.
+. The new writer installs aiseed office, Python with `officepress` and `flet`, and runs `python -m officepress app`.
 . The writer goes through steps 1 and 2 of the first setup and gives the public key to the administrator.
 . The administrator adds the key as in the steps above.
 . The writer goes through steps 3, 5 and 6 (step 4 is already done: it only checks that the site is there).
@@ -282,16 +282,16 @@ Every button has a command, so that a program, or an AI such as Claude from a ph
 |===
 |The app |The command
 
-|The first setup, steps 1 to 5 |`python -m officework.site setup <server> <folder>`
-|新しい記事 |`python -m officework.site new <folder> <title> -c <category>`
-|The fields above the body |`python -m officework.site meta <folder> <path> --title ... --draft on`
-|The list |`python -m officework.site list <folder>`
-|下書きで保存 |`python -m officework.site save <folder>`
-|ページを見る |`python -m officework.site preview <folder> --path <path>`
-|公開 |`python -m officework.site publish <folder>`
-|The choices for a conflict |`python -m officework.site resolve <folder> --ours <path>` (or `--theirs`, `--both`)
-|画像を入れる |`python -m officework.site image <folder> <path> <picture file> --alt ...`
-|履歴 |`python -m officework.site history <folder>`
+|The first setup, steps 1 to 5 |`python -m officepress setup <server> <folder>`
+|新しい記事 |`python -m officepress new <folder> <title> -c <category>`
+|The fields above the body |`python -m officepress meta <folder> <path> --title ... --draft on`
+|The list |`python -m officepress list <folder>`
+|下書きで保存 |`python -m officepress save <folder>`
+|ページを見る |`python -m officepress preview <folder> --path <path>`
+|公開 |`python -m officepress publish <folder>`
+|The choices for a conflict |`python -m officepress resolve <folder> --ours <path>` (or `--theirs`, `--both`)
+|画像を入れる |`python -m officepress image <folder> <path> <picture file> --alt ...`
+|履歴 |`python -m officepress history <folder>`
 |===
 
 The full list, with the options and the results, is in the link:python-manual.adoc[Python manual].

@@ -101,9 +101,10 @@ Word のヘルプが使う言葉を選びます。
 ## 作業の進め方
 
 - **push は発注者がします。** コミットまでで止めます。
-- 出す物は 3 つで、版とタグと変更の記録をそれぞれ持ちます。
+- 出す物は 4 つで、版とタグと変更の記録をそれぞれ持ちます。
   エンジン(PyPI の officework)はタグ `v*`、アプリ(aiseed office)はタグ `app-v*` で、変更は `RELEASE.adoc` と `RELEASE.ja.adoc` に書きます。
   flet-office(PyPI の flet-office)はタグ `flet-office-v*` で、変更は `flet-office/CHANGELOG.md` と `CHANGELOG.ja.md` に書きます。
+  OfficePress(PyPI の officepress。サイトを作って管理するアプリ)はタグ `officepress-v*` で、変更は `officepress/CHANGELOG.md` と `CHANGELOG.ja.md` に書きます。
 - **ワークツリーは使いません。** リポジトリのフォルダー(git の worktree ではない、clone した元のフォルダー)で直接作業します。
   フォルダーの名前と場所は決め打ちしません。スクリプトは自分の場所からリポジトリを探し、文書には「リポジトリのフォルダー」と書きます。
 - コミットは**自分が触ったファイルだけ**を名前で指定して1回で行います

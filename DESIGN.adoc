@@ -10175,3 +10175,23 @@ WordPress のエディターにあってこちらに無い物として、こち�
 これで、2 段目に作る物は、帳票の書式、送る操作、届いた帳票の一覧の 3 つになります。
 
 order-app(digitaldoor)の作りは、この形の先例です。帳票は 1 枚 1 ファイルの adoc で持ち、直すときは新しい版を足します。1 つの置き場に書くのは 1 つの部門だけで、部門の間は帳票を送って渡します。小さなデータベースは、まず帳票の一覧と毎回の集計で足りるかを試し、足りない所だけに SQLite を足します。
+
+=== サイトの機能は OfficePress という別のアプリにする(2026-12-21 発注者)
+
+発注者は「管理機能付きのWeb用はOfficePressとして別のアプリにしたらどうでしょうか？」と言い、続けて「その形で進めて」と言いました。
+
+aiseed office に残すもの:
+
+* Markdown、HTML、AsciiDoc の編集(右パネル、図形、埋め込み、段組みを含みます)。これは writer が受け持ちます。
+* Flet の `Doc` の `cursor_block()` と `insert_at_cursor()`。これは `officework.flet` の機能で、OfficePress が使います。
+
+OfficePress に移すもの:
+
+* サイトを作る処理(記事、カテゴリー、RSS、メニュー、フォルダー デザイン/)
+* サイトを管理するアプリ(記事の一覧、新しい記事、衝突の画面、画像、履歴、最初の準備)
+* ssh と git での共有と、公開(サーバーのフォルダー、Cloudflare Pages)
+* 後で作るコメント
+
+置き場と出し方は flet-office と同じです。このリポジトリの `officepress/` フォルダーに置き、版、タグ(`officepress-v*`)、変更の記録(`officepress/CHANGELOG.md` と `CHANGELOG.ja.md`)を別に持ちます。PyPI の名前は officepress で、officework 0.18 以上に依存します。Cloudflare Pages への公開に使う cf-publish は、`officepress[cloudflare]` の追加の部品です。
+
+`officework.site` は一度も出していないので、互換のための薄い層は作りません。上の「officework の追加の部品(`officework[cloudflare]`)」と `officework.site` の記述は、この決めで `officepress` に読み替えます。

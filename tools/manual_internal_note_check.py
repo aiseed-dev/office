@@ -40,7 +40,7 @@ MIRU = [
     "docs/ja/flet-office-intro.adoc",
     "docs/ja/flet-workshop.adoc",
     "docs/ja/flet-manual.adoc",
-    "docs/ja/site-manual.adoc",
+    "officepress/docs/ja/site-manual.adoc",
     "docs/ja/flet-office-manual.adoc",
     "docs/ja/forms-manual.adoc",
     "docs/ja/macro-manual.adoc",
