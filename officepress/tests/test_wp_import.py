@@ -689,5 +689,18 @@ out = subprocess.run([sys.executable, "-m", "officepress", "import-wxr", data("s
                      capture_output=True, text=True, env={**os.environ, "PYTHONPATH": os.path.dirname(os.path.dirname(os.path.abspath(site.__file__)))})
 check(out.returncode == 0 and '"images": []' in out.stdout, (out.returncode, out.stderr))
 
+# ---------------------------------------------------------------- old addresses
+
+old = ('<wp:postmeta><wp:meta_key><![CDATA[_wp_old_slug]]></wp:meta_key><wp:meta_value><![CDATA[first-name]]></wp:meta_value></wp:postmeta>'
+       '<wp:postmeta><wp:meta_key><![CDATA[_wp_old_slug]]></wp:meta_key><wp:meta_value><![CDATA[second-name]]></wp:meta_value></wp:postmeta>')
+perma = lambda it_, url: it_.replace("<link>https://old.example/?p=1</link>", f"<link>{url}</link>")
+t = run_xml(xml(perma(item(1, "Moved", "x", name="moved", extra=old), "https://old.example/2026/12/moved/")
+                + item(2, "Plain", "x", name="plain") + item(3, "Draft", "x", status="draft", name="d")
+                + perma(item(4, "Page", "x", type="page", name="pg"), "https://old.example/pg/").replace("?p=1", "?p=4")), "o1")
+check(t.redirects == [{"from": "/2026/12/moved/", "to": "記事/2026/2026-12-01-moved.html"},
+                      {"from": "old name 'first-name' of /2026/12/moved/", "to": "記事/2026/2026-12-01-moved.html"},
+                      {"from": "old name 'second-name' of /2026/12/moved/", "to": "記事/2026/2026-12-01-moved.html"}], t.redirects)
+check(any(x["kind"] == "redirect" and "no redirect pages" in x["reason"] for x in t.reported), "the report says that no redirect page is made")
+
 shutil.rmtree(root, ignore_errors=True)
 print("ok")

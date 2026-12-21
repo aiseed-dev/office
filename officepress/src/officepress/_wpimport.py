@@ -51,6 +51,7 @@ class ImportReport(_Result):
     drafts: list = field(default_factory=list)        # files that became drafts (draft, pending, private, password)
     scheduled: list = field(default_factory=list)     # articles dated in the future
     comments: list = field(default_factory=list)      # the comment files that were written
+    redirects: list = field(default_factory=list)     # [{"from", "to"}] the old addresses and the pages that replace them
     images: list = field(default_factory=list)        # the picture list: [{"id", "title", "url", "file", "post", "copied", "to", "reason"}]
     menus: list = field(default_factory=list)         # [{"label", "link"}] written to the [メニュー] table
     reported: list = field(default_factory=list)      # [{"kind", "item", "reason"}]: not read or not copied
@@ -289,6 +290,8 @@ class _Importer:
         for pl in self.plans:
             self._emit(pl)
         self._loose_images()
+        if rep.redirects:
+            rep.note("redirect", f"{len(rep.redirects)} old addresses", "the site has no redirect pages yet, so none was made; the list is in the report (redirects)")
         self._links_report()
         self._terms_report()
         self._site_settings()
@@ -582,7 +585,22 @@ class _Importer:
                 rep.drafts.append(rel)
             if it.status == "future" and not pl["page"]:
                 rep.scheduled.append(rel)
+        self._old_addresses(pl)
         self._comments(pl)
+
+    def _old_addresses(self, pl: dict):
+        """The address a post had (`link`) and the slugs it had before (`_wp_old_slug`) are listed
+        with the page that replaces them. The site has no redirect pages yet, so none is made."""
+        it = pl["it"]
+        if pl["trash"] or pl["draft"]:
+            return
+        new = pl["rel"].rsplit(".", 1)[0] + ".html"
+        sp = urlsplit(it.link)
+        if sp.path.strip("/") and not sp.query:
+            self.rep.redirects.append({"from": unquote(sp.path), "to": new})
+        for slug in it.meta.get("_wp_old_slug", []):
+            if slug.strip():
+                self.rep.redirects.append({"from": f"old name '{slug.strip()}' of {unquote(sp.path) or it.link}", "to": new})
 
     # -- comments
 
