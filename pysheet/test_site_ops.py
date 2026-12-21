@@ -324,6 +324,74 @@ check(sp["status"] == "published", sp)
 cli("serve-publish", os.path.join(root, "nothing"), code=1)
 cli("build", solo)
 
+# ---------------------------------------------------------------- pictures in an article
+img_site = os.path.join(root, "imgsite")
+os.makedirs(img_site)
+art = site.new_article(img_site, "写真の記事", date="2026-12-21")
+art_rel = "記事/2026/2026-12-21-写真の記事.md"
+try:
+    from PIL import Image
+except ImportError:
+    Image = None
+src_dir = os.path.join(root, "pics")
+os.makedirs(src_dir)
+big = os.path.join(src_dir, "大きい 写真.JPG")
+small = os.path.join(src_dir, "small.png")
+if Image is not None:
+    Image.new("RGB", (4000, 2000), (200, 40, 40)).save(big)
+    Image.new("RGB", (300, 200), (40, 40, 200)).save(small)
+else:
+    for pth in (big, small):
+        with open(pth, "wb") as fh:
+            fh.write(b"\x89PNG fake")
+check(site.image_path(img_site, art_rel, "jpg") == "画像/2026/2026-12-21-写真の記事-1.jpg", site.image_path(img_site, art_rel, "jpg"))
+r1 = site.add_image(img_site, art_rel, big, alt="赤い図")
+check(r1["path"] == "画像/2026/2026-12-21-写真の記事-1.jpg" and r1["link"] == "../../画像/2026/2026-12-21-写真の記事-1.jpg", r1)
+check(r1["markup"] == "![赤い図](../../画像/2026/2026-12-21-写真の記事-1.jpg)" and r1["inserted"], r1)
+check(read(art).endswith("\n\n" + r1["markup"] + "\n"), repr(read(art)))
+r2 = site.add_image(img_site, art_rel, small)
+check(r2["path"].endswith("写真の記事-2.png") and r2["alt"] == "small" and not r2["resized"], r2)
+if Image is not None:
+    check(r1["resized"] and max(Image.open(r1["abs"]).size) == 1600, "a large picture is made smaller")
+    check(open(r2["abs"], "rb").read() == open(small, "rb").read(), "a small picture is copied as it is")
+    check(max(Image.open(site.add_image(img_site, art_rel, big, max_side=0, insert=False)["abs"]).size) == 4000, "0 keeps the size")
+r3 = site.add_image(img_site, art_rel, small, insert=False)
+check(not r3["inserted"] and r3["markup"] not in read(art), "insert=False leaves the article alone")
+for bad, why in (((art_rel, os.path.join(src_dir, "x.txt")), "no such picture"),
+                 (("記事/2026/none.md", small), "no such article"),
+                 (("サイト.toml", small), "Markdown or AsciiDoc")):
+    try:
+        site.add_image(img_site, *bad)
+        check(False, f"{bad} was accepted")
+    except site.SiteError as e:
+        check(why in str(e), (bad, str(e)))
+txt = os.path.join(src_dir, "x.txt")
+write(txt, "no")
+try:
+    site.add_image(img_site, art_rel, txt)
+    check(False, "a text file is not a picture")
+except site.SiteError as e:
+    check("png, jpg" in str(e), e)
+# an AsciiDoc article gets image::
+adoc = os.path.join(img_site, "ページ", "案内.adoc")
+write(adoc, "= 案内\n\n本文。\n")
+ra = site.add_image(img_site, "ページ/案内.adoc", small, alt="地図")
+check(ra["path"].startswith("画像/") and ra["link"] == "../" + ra["path"] and ra["markup"] == f"image::{ra['link']}[地図]", ra)
+check(read(adoc).endswith("\n\nimage::" + ra["link"] + "[地図]\n"), repr(read(adoc)))
+# the built page finds the pictures: the link works and the file is copied to the output
+write(os.path.join(img_site, "サイト.toml"), 'タイトル = "写真"\n')
+rep = site.build(img_site)
+check(not rep.broken_links, rep.broken_links)
+check(os.path.isfile(os.path.join(img_site, "公開", *r2["path"].split("/"))), "the picture is in the output")
+html_out = read(os.path.join(img_site, "公開", "記事", "2026", "2026-12-21-写真の記事.html"))
+check("../../画像/2026/2026-12-21-写真の記事-2.png" in html_out, "the page links the picture")
+# the command
+cj = json.loads(cli("image", img_site, art_rel, small, "--alt", "青い図", "--json"))
+check(cj["path"].endswith("写真の記事-5.png") and cj["inserted"] and "![青い図](" in read(art), cj)
+cj = json.loads(cli("image", img_site, art_rel, small, "--no-insert", "--json"))
+check(not cj["inserted"], cj)
+cli("image", img_site, art_rel, txt, code=1)
+
 # ---------------------------------------------------------------- 6. first setup: keys
 key = os.path.join(root, "keys", "writer")
 k = site.setup_key(key)

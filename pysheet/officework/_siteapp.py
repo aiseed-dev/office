@@ -74,6 +74,7 @@ T = {
     "kind_both_added": "同じ名前の記事を、両方が新しく作りました。",
     "kind_binary": "画像などのファイルです。どちらかを選びます。",
     "choose_all": "すべての場所で、残す文を選んでください。",
+    "raw_md": "Markdown のまま見る", "raw_adoc": "AsciiDoc のまま見る", "empty_side": "(空)",
     # history
     "history_title": "履歴", "history_site": "サイト全体", "history_article": "この記事だけ",
     "no_history": "まだ履歴がありません。",
@@ -109,7 +110,12 @@ T = {
     "p_key": "鍵を作っています…", "p_check": "サーバーにつないでいます…",
     "p_server": "サーバーにサイトを作っています…", "p_clone": "この PC に写しています…",
     "p_resolve": "選んだ文で保存しています…", "p_history": "履歴を読んでいます…",
-    "p_create": "記事を作っています…",
+    "p_create": "記事を作っています…", "p_image": "画像を入れています…",
+    # pictures
+    "add_image": "画像を入れる", "image_pick_title": "入れる画像を選んでください",
+    "image_done": "画像を入れました({name})。本文の最後に入っています。",
+    "image_resized": "大きい画像なので、長い辺を {n} ピクセルに小さくしました。",
+    "image_cancel": "画像は選ばれませんでした。",
     "e_prefix": "うまくいきませんでした: ",
     "not_a_site": "このフォルダーは、サイトの写しではありません。最初の準備を進めてください。",
 }
@@ -279,6 +285,63 @@ def conflict_choices(conflicts: list, picks: dict) -> dict:
     return out
 
 
+def source_format(path: str) -> str:
+    """"md" or "adoc" for a file that is shown as a document in the conflict screen, else ""."""
+    low = (path or "").lower()
+    return "md" if low.endswith(".md") else "adoc" if low.endswith(".adoc") else ""
+
+
+def hunk_in_front_matter(merged: str, index: int) -> bool:
+    """True if the `index`-th disputed place of a Markdown file lies in its front matter (the
+    lines between the two `---` at the top), which is shown as it is written."""
+    lines = merged.split("\n")
+    if not lines or lines[0].rstrip() != "---":
+        return False
+    seen = -1
+    inside = False
+    for line in lines[1:]:
+        if line.startswith("<<<<<<< "):
+            seen += 1
+            inside = True
+            if seen == index:
+                return True
+        elif line.startswith(">>>>>>> "):
+            inside = False
+        elif not inside and line.rstrip() in ("---", "..."):
+            return False
+    return False
+
+
+def rendered_markdown(text: str, fmt: str) -> str:
+    """A piece of an article as Markdown, for the Markdown control. A Markdown piece is as it
+    is. An AsciiDoc piece goes through the engine (AsciiDoc to docx to Markdown), so that bold,
+    links and lists show as they will on the page. If the engine cannot read it, the text is
+    returned as it is."""
+    if fmt != "adoc" or not text.strip():
+        return text
+    import tempfile
+    d = tempfile.mkdtemp(prefix="ow-conflict-")
+    try:
+        from officework import Document
+        src = os.path.join(d, "a.adoc")
+        with open(src, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text if text.endswith("\n") else text + "\n")
+        Document(src).save(os.path.join(d, "a.docx"))
+        Document(os.path.join(d, "a.docx")).save(os.path.join(d, "a.md"))
+        with open(os.path.join(d, "a.md"), encoding="utf-8") as fh:
+            return fh.read().strip("\n")
+    except Exception:
+        return text
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def image_adoc(r: dict) -> str:
+    """The piece of AsciiDoc that puts the picture of `add_image` into the open document (the
+    document turns it into its own picture block, whatever the article's format is)."""
+    return f"image::{r['link']}[{r['alt']}]\n"
+
+
 def pick_slots(c) -> int:
     """How many choices a conflicting file needs."""
     return len(c.hunks) if c.hunks else 1
@@ -429,6 +492,8 @@ class SiteApp:
         self.pending = None                # what to do after the name or a conflict
         self.conflicts: list = []
         self.preview_out = None
+        self.picker = None                 # the file dialog (a FilePicker service)
+        self.sides: list = []
 
     # -- the frame ----------------------------------------------------------
 
@@ -800,7 +865,8 @@ class SiteApp:
                         "draft": art.draft}
         self.dirty = False
         self.head.value = art.title
-        self.set_nav([(t("save_draft"), self.do_save_article), (t("preview"), self.do_preview_article),
+        self.set_nav([(t("save_draft"), self.do_save_article), (t("add_image"), self.do_add_image),
+                      (t("preview"), self.do_preview_article),
                       (t("publish"), self.do_publish_article), (t("history"), self.go_history_article),
                       (t("to_list"), self.back_to_list)])
         self.say("")
@@ -828,6 +894,37 @@ class SiteApp:
             self.dirty = True
             self.hint.value = t("unsaved")
             self.page.update()
+
+    async def do_add_image(self, _e=None):
+        """Asks for a picture, copies it into the site (`add_image`) and puts it into the
+        document. The document has no call for the caret, so it goes after the last block."""
+        if self.doc is None or not self.current:
+            return
+        if self.picker is None:
+            self.picker = ft.FilePicker()       # a service is made inside the page's task
+        files = await self.picker.pick_files(
+            dialog_title=t("image_pick_title"), file_type=ft.FilePickerFileType.CUSTOM,
+            allowed_extensions=sorted(ops.IMAGE_TYPES))
+        if not files or not files[0].path:
+            self.say(t("image_cancel"))
+            return
+        ok, r = await self.work(t("p_image"), ops.add_image, self.folder, self.current, files[0].path,
+                                None, ops.IMAGE_MAX_SIDE, False)
+        if not ok:
+            return
+        try:
+            await self.doc.insert_blocks(await self.doc.block_count(), image_adoc(r))
+        except Exception as e:  # the window reports its own failures
+            self.say("", t("e_prefix") + str(e))
+            return
+        # The document does not draw a picture put in this way until it reads the file again,
+        # so the article is written (the same write as a save, nothing is sent) and opened again.
+        if not await self.write_article():
+            return
+        self.make_doc()
+        self.page.update()
+        note = t("image_resized", n=ops.IMAGE_MAX_SIDE) if r["resized"] else ""
+        self.say(" ".join(x for x in (t("image_done", name=os.path.basename(r["path"])), note) if x))
 
     async def back_to_list(self, _e=None):
         # what was typed is written into the file (not sent to the server) before the editor goes
@@ -1044,21 +1141,46 @@ class SiteApp:
         items = [ft.Text(t("conflict_help"))]
         for c in conflicts:
             items.append(ft.Text(c.path, weight=ft.FontWeight.W_600))
+            fmt = source_format(c.path) if not c.binary else ""
+            self.sides: list = []              # (rendered, raw) controls of this file
+            if fmt:
+                items.append(ft.Checkbox(label=t("raw_" + fmt), value=False,
+                                         on_change=self.on_raw(self.sides)))
             if c.hunks:
                 for i, h in enumerate(c.hunks):
-                    items.append(self.hunk_card(c, i, h["ours"], h["theirs"], t("place", i=i + 1)))
+                    shown = fmt and not (fmt == "md" and hunk_in_front_matter(c.merged, i))
+                    items.append(self.hunk_card(c, i, h["ours"], h["theirs"], t("place", i=i + 1),
+                                                fmt if shown else ""))
             else:
                 note = t("kind_binary") if c.binary else t("kind_" + c.kind) if ("kind_" + c.kind) in T else ""
-                items.append(self.hunk_card(c, 0, c.ours or "", c.theirs or "", note))
+                items.append(self.hunk_card(c, 0, c.ours or "", c.theirs or "", note, fmt))
         items.append(ft.Row([self.btn(t("continue"), self.do_resolve)]))
         self.body.scroll = ft.ScrollMode.AUTO
         self.set_body(*items)
 
-    def hunk_card(self, c, index, ours: str, theirs: str, caption: str):
+    def on_raw(self, sides: list):
+        """The check box that shows the pieces of a file as they are written (or rendered)."""
+        def changed(e):
+            raw = bool(e.control.value)
+            for rendered, plain in sides:
+                rendered.visible, plain.visible = not raw, raw
+            self.page.update()
+        return changed
+
+    def hunk_card(self, c, index, ours: str, theirs: str, caption: str, fmt: str = ""):
+        """One disputed place: both sides side by side, the radio buttons under them. With `fmt`
+        ("md" or "adoc") each side is shown as it will look on the page (the written form is one
+        check box away); without it the text is shown as it is."""
         def box(label, text):
+            plain = ft.Text(text if text else t("empty_side"), selectable=True, visible=not (fmt and text))
+            body = [ft.Text(label, size=12, weight=ft.FontWeight.W_600), plain]
+            if fmt and text:
+                md = ft.Markdown(rendered_markdown(text, fmt), selectable=True,
+                                 extension_set=ft.MarkdownExtensionSet.GITHUB_WEB)
+                body.insert(1, md)
+                self.sides.append((md, plain))
             return ft.Container(expand=True, padding=8, border=ft.Border.all(1, ft.Colors.GREY_400),
-                                content=ft.Column([ft.Text(label, size=12, weight=ft.FontWeight.W_600),
-                                                   ft.Text(text if text else "(空)", selectable=True)], spacing=2))
+                                content=ft.Column(body, spacing=2))
 
         def chosen(e, path=c.path, i=index):
             self.picks[path][i] = e.control.value

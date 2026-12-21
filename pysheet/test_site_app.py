@@ -170,6 +170,19 @@ check(rows == [("2026-12-21 10:05", "山田", "m", "a, b")], rows)
 pt = app.page_text("<html><body><h1>題</h1><p><a>日付</a><a>お知らせ</a></p><script>x()</script></body></html>")
 check(pt == "題\n日付 お知らせ", repr(pt))
 
+# ---------------------------------------------------------------- the conflict screen shows the text as it reads
+check(app.source_format("記事/x.md") == "md" and app.source_format("a/B.ADOC") == "adoc"
+      and app.source_format("サイト.toml") == "" and app.source_format("画像/a.png") == "", "source_format")
+check(app.rendered_markdown("Sale from **Monday** at nine.", "md") == "Sale from **Monday** at nine.", "Markdown is as it is")
+check(app.rendered_markdown("", "adoc") == "", "empty")
+ad = app.rendered_markdown("== 見出し\n\nSale from *Monday* at _nine_ with https://example.com[a link].\n\n* one\n* two\n", "adoc")
+check(ad == "# 見出し\n\nSale from **Monday** at *nine* with [a link](https://example.com).\n\n- one\n- two", repr(ad))
+fm = "---\ntitle: x\n<<<<<<< ours\ndate: 2026-12-21\n=======\ndate: 2026-12-22\n>>>>>>> theirs\n---\n\nA\n<<<<<<< ours\nB\n=======\nC\n>>>>>>> theirs\n"
+check(app.hunk_in_front_matter(fm, 0) and not app.hunk_in_front_matter(fm, 1), "the first place is in the front matter")
+check(not app.hunk_in_front_matter("A\n<<<<<<< ours\nB\n=======\nC\n>>>>>>> theirs\n", 0), "no front matter")
+check(app.image_adoc({"link": "../../画像/2026/a-1.png", "alt": "赤い図"}) == "image::../../画像/2026/a-1.png[赤い図]\n", "image_adoc")
+check("add_image" in app.T and "raw_md" in app.T and "raw_adoc" in app.T, "the words")
+
 # ---------------------------------------------------------------- is_site_clone
 check(app.is_site_clone(pcA) and app.is_site_clone(pcB), "a clone")
 check(not app.is_site_clone(root) and not app.is_site_clone(os.path.join(root, "none")), "not a clone")

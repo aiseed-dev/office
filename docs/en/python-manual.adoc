@@ -1543,6 +1543,15 @@ Two writers who make an article with the same title on the same day on two PCs m
 Only the lines of these keys change, and the other lines of the file, the body included, stay as they are byte for byte. A `category` written as `- item` lines is replaced as a whole. A file without front matter gets one.
 The site app uses it for the fields above the body. It raises `site.SiteError` for an empty title, a date that cannot be read, a file that is not Markdown or a file that is not there.
 
+==== Pictures in an article: add_image
+
+`site.add_image(folder, article, image, alt=None, max_side=1600, insert=True)` puts a picture into an article. It copies the picture file to `画像/<year>/<file name of the article>-<number>.<type>` under the site folder. The year is the year of the article's date (this year if it has none). The number starts at 1 and goes up to the first free one, for every file type together, so a picture is never overwritten.
+`article` is under the site folder, as `Article.path`, and is a Markdown or AsciiDoc article. `image` is a png, jpg (jpeg), gif, webp or svg file; anything else raises `site.SiteError`.
+With Pillow installed, a png, jpg or webp picture whose long side is more than `max_side` pixels is made smaller to that size when it is copied. `max_side=0` copies it as it is. A gif and an svg are always copied as they are, and so is every picture when Pillow is not installed. The file you gave is never changed.
+With `insert=True`, a line for the picture is added to the end of the article (`![alt](link)` in Markdown, `image::link[alt]` in AsciiDoc). The link is the path from the article, such as `../../画像/2026/2026-12-21-sale-1.jpg`, so the built site copies the picture to where the link points. Without `alt`, the file name of the picture (without its type) is used.
+It returns a dictionary with `path` (the copy, under the site folder), `abs`, `link`, `alt`, `markup` (the line that is added), `format`, `resized` (true if it was made smaller) and `inserted`. `site.image_path(folder, article, ext)` returns only the next path.
+The site app calls it with `insert=False` while an article is open, and puts the picture into the document itself.
+
 ==== A look before publishing: preview
 
 `site.preview(folder, path=None, out=None)` builds the site into a temporary folder (or into `out`) so that the writer can look at the pages with the design. It does not publish and does not use the network.
@@ -1677,6 +1686,7 @@ The exit code is `0` when the work was done (`saved`, `nothing`, `published`, `d
 |`publish <folder> [-m <message>]` and the choices of `resolve` |`site.publish`
 |`history <folder> [--path <file>] [--limit <n>]` |`site.history`
 |`meta <folder> <path> [--title <title>] [-c <category>]... [--no-category] [--date YYYY-MM-DD] [--draft on\|off]` |`site.set_article_meta`
+|`image <folder> <article path> <picture file> [--alt <words>] [--max-size <pixels>] [--no-insert]` |`site.add_image`. `--no-insert` only copies the picture and does not write it into the article
 |`preview <folder> [--path <file>] [--out <folder>]` |`site.preview`
 |`app [<folder>]` |The site app, in the aiseed office window (see the site manual). Without a folder, it starts at the first setup
 |`serve-publish <work copy> [--no-update]` |On the server: `site.serve_publish`. It prints one JSON line (with `--json`)

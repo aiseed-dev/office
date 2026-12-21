@@ -1630,6 +1630,15 @@ draft: true
 変えるのはこれらのキーの行だけです。本文を含め、ほかの行は 1 バイトも変わりません。`- 項目` の行で書いたカテゴリーは、まとめて置き換えます。front matter が無いファイルには、新しく付けます。
 サイトのアプリは、本文の上の欄の保存に使います。題名が空のとき、読めない日付のとき、Markdown でないファイルのとき、ファイルが無いときは、`site.SiteError` を出します。
 
+==== 画像を入れる(add_image)
+
+`site.add_image(folder, article, image, alt=None, max_side=1600, insert=True)` は、記事に画像を入れます。画像のファイルを、サイトの `画像/<年>/<記事のファイル名>-<番号>.<種類>` に写します。年は記事の日付の年(日付が無いときは今年)です。番号は 1 から始め、空いている番号にします。種類が違っても番号は重ならないので、画像が上書きされることはありません。
+`article` は、サイトのフォルダーの下のパス(`Article.path` と同じ)で、Markdown か AsciiDoc の記事です。`image` は、png、jpg(jpeg)、gif、webp、svg のファイルです。それ以外は `site.SiteError` を出します。
+Pillow が入っているときは、長い辺が `max_side` ピクセルより大きい png、jpg、webp を、その大きさに小さくして写します。`max_side=0` は、そのまま写します。gif と svg はいつもそのまま写します。Pillow が無いときもそのまま写します。選んだ元のファイルは変わりません。
+`insert=True` のときは、記事の最後に画像の行(Markdown は `![説明](リンク)`、AsciiDoc は `image::リンク[説明]`)を足します。リンクは記事から見たパスです(例: `../../画像/2026/2026-12-21-sale-1.jpg`)。サイトを作ると、そのリンクのとおりに画像が公開先へ写ります。`alt` を省くと、画像のファイル名(拡張子なし)を使います。
+結果は、`path`(写した先。サイトのフォルダーの下)、`abs`、`link`、`alt`、`markup`(足す行)、`format`、`resized`(小さくしたとき真)、`inserted` の辞書です。`site.image_path(folder, article, ext)` は、次に使うパスだけを返します。
+サイトのアプリは、記事を開いている間は `insert=False` で呼び、画像を文書に自分で入れます。
+
 ==== 公開の前に見る(preview)
 
 `site.preview(folder, path=None, out=None)` は、書く人がデザインを当てたページを見られるように、サイトを一時的なフォルダー(`out` があればそこ)に作ります。公開はせず、ネットも使いません。
@@ -1764,6 +1773,7 @@ draft: true
 |`publish <フォルダー> [-m <メッセージ>]` と、`resolve` と同じ選び方 |`site.publish`
 |`history <フォルダー> [--path <ファイル>] [--limit <件数>]` |`site.history`
 |`meta <フォルダー> <パス> [--title <題名>] [-c <カテゴリー>]... [--no-category] [--date YYYY-MM-DD] [--draft on\|off]` |`site.set_article_meta`
+|`image <フォルダー> <記事のパス> <画像のファイル> [--alt <説明>] [--max-size <ピクセル>] [--no-insert]` |`site.add_image`。`--no-insert` は、画像を写すだけで、記事には書きません
 |`preview <フォルダー> [--path <ファイル>] [--out <フォルダー>]` |`site.preview`
 |`app [<フォルダー>]` |サイトのアプリです。aiseed office のウィンドウで動きます(サイトの手引き)。フォルダーを渡さないと、最初の準備から始まります
 |`serve-publish <作業コピー> [--no-update]` |サーバーで使います。`site.serve_publish` です。`--json` で 1 行の JSON を出します

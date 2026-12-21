@@ -34,7 +34,7 @@ __all__ = ["Article", "SaveResult", "PublishResult", "Conflict", "SiteError", "n
            "article_path", "list_articles", "save_draft", "resolve_conflicts", "publish",
            "serve_publish", "history", "status", "writer", "set_writer", "setup", "setup_key",
            "setup_check", "setup_server", "setup_clone", "admin_instructions", "parse_remote",
-           "host_fingerprint", "set_article_meta", "preview"]
+           "host_fingerprint", "set_article_meta", "preview", "add_image", "image_path", "IMAGE_TYPES", "IMAGE_MAX_SIDE"]
 
 CONFIG_ENV = "OFFICEWORK_SSH_CONFIG"
 DEFAULT_BRANCH = "main"
@@ -571,6 +571,115 @@ def set_article_meta(folder: str, path: str, title: str | None = None, categorie
         with open(full, "wb") as fh:
             fh.write(result.encode("utf-8"))
     return _read_info(f, rel)
+
+
+IMAGE_DIR = "画像"
+IMAGE_TYPES = {"png": "png", "jpg": "jpg", "jpeg": "jpg", "gif": "gif", "webp": "webp", "svg": "svg"}
+IMAGE_MAX_SIDE = 1600
+_RESIZABLE = {"png", "jpg", "webp"}     # a gif may move and an svg has no pixels: both are copied as they are
+
+
+def image_path(folder: str, article: str, ext: str, date=None) -> str:
+    """The path (under the site folder, with "/") that `add_image` would use for the next
+    picture of an article: `画像/<YYYY>/<article file name>-<n>.<ext>`.
+
+    The year is the year of the article's date (this year if it has none). `n` starts at 1 and
+    goes up until the name is free, so a picture is never overwritten (the number is free for every file type). Blanks in the article's
+    file name become `-`."""
+    f = _site_folder(folder)
+    rel = article.replace(os.sep, "/")
+    if date is None:
+        try:
+            date = _read_info(f, rel).date
+        except OSError:
+            date = None
+    year = (date or _dt.date.today()).year
+    stem = re.sub(r"\s+", "-", rel.rsplit("/", 1)[-1].rsplit(".", 1)[0]) or "article"
+    sub = f"{IMAGE_DIR}/{year:04d}"
+    here = os.path.join(f, *sub.split("/"))
+    taken = {n.lower().rsplit(".", 1)[0] for n in os.listdir(here)} if os.path.isdir(here) else set()
+    n = 1
+    while f"{stem}-{n}".lower() in taken:      # the number is free for every file type
+        n += 1
+    return f"{sub}/{stem}-{n}.{ext}"
+
+
+def _link_text(link: str) -> str:
+    """A path written into a link: only the characters that end a link early are escaped."""
+    return re.sub(r"[ ()\[\]<>%#?]", lambda m: f"%{ord(m.group()):02X}", link)
+
+
+def _shrink(src: str, dst: str, ext: str, max_side: int) -> bool:
+    """Writes the picture to `dst` with its long side at most `max_side` pixels. Returns True if
+    it was made smaller. Without Pillow, or for a picture that is small enough, the file is
+    copied as it is and False is returned."""
+    try:
+        from PIL import Image, ImageOps
+    except ImportError:
+        Image = None
+    if Image is not None and max_side and ext in _RESIZABLE:
+        try:
+            with Image.open(src) as im:
+                if max(im.size) > max_side:
+                    im = ImageOps.exif_transpose(im)
+                    im.thumbnail((max_side, max_side), Image.LANCZOS)
+                    if ext == "jpg" and im.mode not in ("RGB", "L"):
+                        im = im.convert("RGB")
+                    im.save(dst, {"jpg": "JPEG", "png": "PNG", "webp": "WEBP"}[ext],
+                            **({"quality": 88, "optimize": True} if ext == "jpg" else
+                               {"optimize": True} if ext == "png" else {"quality": 88}))
+                    return True
+        except OSError as e:
+            raise SiteError(f"the picture cannot be read: {e}")
+    shutil.copyfile(src, dst)
+    return False
+
+
+def add_image(folder: str, article: str, image: str, alt: str | None = None,
+              max_side: int = IMAGE_MAX_SIDE, insert: bool = True) -> dict:
+    """Puts a picture into an article: copies the file to the picture folder of the site (the
+    rule is in `image_path`) and, if `insert` is True, appends the picture to the end of the
+    article file. The caller that edits the article in a window passes `insert=False` and puts
+    `markup` into the document itself.
+
+    A png, jpg or webp picture whose long side is more than `max_side` pixels (1600; 0 keeps
+    every picture as it is) is made smaller when Pillow is installed; the others are copied as
+    they are. Returns `path` (the copy, under the site folder), `abs`, `link` (the path from the
+    article, as it is written in the article), `alt`, `markup` (the Markdown or AsciiDoc line),
+    `format`, `resized` and `inserted`."""
+    f = _site_folder(folder)
+    rel = article.replace(os.sep, "/")
+    full = os.path.join(f, *rel.split("/"))
+    fmt = rel.rsplit(".", 1)[-1].lower()
+    if fmt not in ("md", "adoc"):
+        raise SiteError("a picture can be put into a Markdown or AsciiDoc article only")
+    if not os.path.isfile(full):
+        raise SiteError(f"no such article: {rel}")
+    src = os.path.abspath(os.path.expanduser(image))
+    if not os.path.isfile(src):
+        raise SiteError(f"no such picture: {image}")
+    ext = IMAGE_TYPES.get(src.rsplit(".", 1)[-1].lower() if "." in os.path.basename(src) else "")
+    if ext is None:
+        raise SiteError("the picture must be png, jpg, gif, webp or svg")
+    dest = image_path(f, rel, ext)
+    dest_abs = os.path.join(f, *dest.split("/"))
+    os.makedirs(os.path.dirname(dest_abs), exist_ok=True)
+    resized = _shrink(src, dest_abs, ext, max_side)
+    link = _link_text(os.path.relpath(dest_abs, os.path.dirname(full)).replace(os.sep, "/"))
+    text = " ".join((alt if alt is not None else os.path.splitext(os.path.basename(src))[0]).split())
+    if fmt == "md":
+        plain = re.sub(r"[\[\]]", "", text)
+        markup = f"![{plain}]({link})"
+    else:
+        markup = f"image::{link}[{text.replace(']', '')}]"
+    if insert:
+        with open(full, "rb") as fh:
+            raw = fh.read().decode("utf-8")
+        sep = "" if not raw or raw.endswith("\n\n") else "\n" if raw.endswith("\n") else "\n\n"
+        with open(full, "wb") as fh:
+            fh.write((raw + sep + markup + "\n").encode("utf-8"))
+    return {"path": dest, "abs": dest_abs, "link": link, "alt": text, "markup": markup,
+            "format": fmt, "resized": resized, "inserted": bool(insert)}
 
 
 def preview(folder: str, path: str | None = None, out: str | None = None) -> dict:
@@ -1381,6 +1490,14 @@ def main(argv: list | None = None) -> int:
     p.add_argument("--no-category", action="store_true", help="remove the categories")
     p.add_argument("--date", help="YYYY-MM-DD")
     p.add_argument("--draft", choices=["on", "off"], help="mark or unmark as a draft")
+    p = cmd("image", "put a picture into an article (the copy goes to 画像/<year>/)")
+    p.add_argument("path", help="the article, under the site folder")
+    p.add_argument("file", help="the picture file (png, jpg, gif, webp or svg)")
+    p.add_argument("--alt", help="the words for the picture (default: the file name)")
+    p.add_argument("--max-size", type=int, default=IMAGE_MAX_SIDE, metavar="PIXELS",
+                   help=f"make a larger png, jpg or webp picture smaller than this on its long side "
+                        f"(default {IMAGE_MAX_SIDE}, 0 keeps it as it is; needs Pillow)")
+    p.add_argument("--no-insert", action="store_true", help="only copy the picture, do not write it into the article")
     p = cmd("preview", "build the site in a temporary folder to look at it (nothing is published)")
     p.add_argument("--path", help="the article to show, under the site folder")
     p.add_argument("--out", help="the folder to build into (default: a new temporary folder)")
@@ -1450,6 +1567,11 @@ def main(argv: list | None = None) -> int:
                                    None if a.draft is None else a.draft == "on")
             _emit(art, js, f"{art.path}: {art.title} {art.date and art.date.strftime('%Y-%m-%d')} "
                            f"{art.categories}{' [draft]' if art.draft else ''}")
+            return 0
+        if a.cmd == "image":
+            r = add_image(a.folder, a.path, a.file, a.alt, a.max_size, not a.no_insert)
+            _emit(r, js, f"{r['path']}" + (" (made smaller)" if r["resized"] else "")
+                  + (f"\n  written into {a.path}: {r['markup']}" if r["inserted"] else f"\n  {r['markup']}"))
             return 0
         if a.cmd == "preview":
             r = preview(a.folder, a.path, a.out)
