@@ -1269,6 +1269,127 @@ Each hit has `line` (from 1), `text` (the whole line), `spans` (the places of th
 The list has `looked`, `unread` (files that could not be read), `hits` and `cut`, so that a search that stopped at a limit (4000 files, 3000 lines) is never taken for a complete one.
 The replace in all files does not have this search: it always takes the characters as they are.
 
+== Building a website (officework.site)
+
+`officework.site` builds a website from a folder of Markdown, AsciiDoc and HTML pages.
+It adds the common header and menu, the front page, one page per category, an archive and an RSS feed.
+Each page is turned into HTML by the same export as File > Export as Web (HTML), so the Web format `書式/<name>-web.toml` decides how the text looks.
+The build reads and writes files only; it does not use the network.
+
+[source,python]
+----
+from officework import site
+
+report = site.build("~/site")          # writes ~/site/公開/
+print(report)                          # what was built, drafts skipped, broken links
+----
+
+From a terminal, the same build is `python -m officework.site build ~/site`. `--out <folder>` writes to another folder.
+
+=== The folder
+
+----
+site/
+  サイト.toml          the settings (optional; `site.toml` also works)
+  書式/                the formats (`標準-web.toml` is the format of the pages)
+  テンプレート/        the templates
+  first.md             a page
+  memo/second.adoc     a page in a sub-folder
+  about.html           a page
+  img/a.png            a picture used by the pages
+  公開/                the output (made by the build)
+----
+
+Every `.md`, `.adoc` and `.html` file under the folder is a page, except the settings file, the folders `書式` and `テンプレート`, the output folder, and the files and folders whose names start with a dot.
+
+=== The settings (サイト.toml)
+
+Every key is optional. Where the file or a key is missing, the default is used. The keys can also be written in English (the second column).
+
+[cols="1,1,1,3"]
+|===
+|Key |English |Default |Meaning
+
+|`タイトル` |`title` |(empty) |The title of the site. It is in the header and after the title of every page
+|`説明` |`description` |(empty) |A line about the site. It is on the front page and in the feed
+|`URL` |`url` |(empty) |The address of the site, such as `https://example.com/blog/`. The feed uses it for absolute links. If it is empty, the build warns and writes relative links
+|`言語` |`language` |`ja` |The language of the pages, the lists and the feed. `ja` gives Japanese labels; any other value gives English
+|`ヘッダー` |`header` |(empty) |A line of text under the title in the header
+|`フッター` |`footer` |(empty) |A line of text at the bottom of every page
+|`トップの記事数` |`front_count` |`10` |The number of articles on the front page
+|`出力` |`output` |`公開` |The output folder, under the site folder
+|`時差` |`timezone` |`+0900` |The time zone written in the dates of the feed
+|`[メニュー]` |`[menu]` |see below |The menu: `label = "link"`, in the order written. A link is a path from the top of the site (`about.md` is written as `about.html`) or an address
+|===
+
+If there is no menu, it is the front page, the archive, and the fixed pages at the top of the folder.
+
+[source,toml]
+----
+タイトル = "サンプルサイト"
+説明 = "日々の記録です。"
+URL = "https://example.com/blog/"
+言語 = "ja"
+ヘッダー = "日々の記録"
+トップの記事数 = 10
+
+[メニュー]
+ホーム = "index.html"
+記事一覧 = "archive.html"
+このサイトについて = "about.md"
+----
+
+=== The information of a page
+
+[cols="1,2,2,2"]
+|===
+| |Markdown |AsciiDoc |HTML
+
+|Title |`title:` in the `---` block at the top; else the first heading |`= Title` |`<title>`
+|Date |`date: 2026-12-01` |`:date: 2026-12-01` |`<meta name="date" content="2026-12-01">`
+|Category |`category: [お知らせ, 技術]` (a list, or words with commas) |`:category: お知らせ, 技術` |`<meta name="category" content="お知らせ, 技術">`
+|Draft |`draft: true` |`:draft: true` |`<meta name="draft" content="true">`
+|===
+
+* A page with a date is an article. It is on the front page, in the archive, on the page of its category and in the feed. A date is `YYYY-MM-DD`, with `HH:MM` after it if you want
+* A page without a date is a fixed page. It is only in the menu, if you put it there
+* A draft is not built. The report lists it
+* A page without a title uses its file name, and the report lists it
+* In a Markdown page, `書式: <name>` chooses the format, as everywhere in the app. An HTML page keeps its own HTML; only the common header and menu are added, and the page's own CSS is not used
+
+=== What is built
+
+* `<path>.html` for every page, at the same place as the source (`.md` and `.adoc` become `.html`). Every page has the common header, the menu and the footer
+* `index.html`: the latest articles (title, date and the first paragraph). If the folder has a page `index.md`, `index.adoc` or `index.html`, that page is used instead
+* `category/<name>.html`: one page for each category, with all its articles
+* `archive.html`: the list of the categories, and all articles by year, newest first
+* `feed.xml`: RSS 2.0 with the newest articles. The links are absolute (from `URL`) and `lastBuildDate` is the date of the newest article
+* `style.css`: the CSS of the Web format, with the CSS of the header, menu and lists
+* The files that pages refer to (pictures, PDFs), copied to the same path
+* `.site-files`: the list of the files of the build. The next build removes the files that are no longer built; other files in the output folder are left alone
+
+Links written as `.md` or `.adoc` are rewritten to `.html`. A link to a page that does not exist, to a draft, or to a file that does not exist is in `report.broken_links`.
+The build does not write the time of the build anywhere, so building twice without a change gives the same bytes. This makes it safe to upload the output with SFTP and compare it with the files on the server.
+
+=== The API
+
+[cols="1,3"]
+|===
+|Name |Meaning
+
+|`site.build(folder, out=None)` |Builds the site and returns a `Report`. `out` is the output folder (default: the setting `出力`)
+|`Report.built` |The built pages (paths under the output)
+|`Report.articles`, `Report.fixed_pages` |The number of articles and of fixed pages
+|`Report.categories` |The categories
+|`Report.skipped_drafts` |The drafts that were not built
+|`Report.broken_links` |A list of `(page, link)`
+|`Report.untitled` |The pages without a title
+|`Report.copied`, `Report.removed` |The files copied, and the files of the earlier build that were removed
+|`Report.warnings` |Other notices, such as a setting that cannot be read
+|`site.load_settings(folder)` |The settings as a `Settings`
+|`site.scan(folder)` |The pages as a list of `Page` (`rel`, `title`, `date`, `categories`, `draft`, `body`, `excerpt`), for a program that shows or edits them
+|===
+
 == Typesetting equations (officework.tex)
 
 Equations are *taken as LaTeX and typeset into a picture*.
