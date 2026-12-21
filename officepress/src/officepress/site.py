@@ -11,8 +11,9 @@ File > Export as Web (HTML), with the Web format `書式/<name>-web.toml`). This
 only adds what a site needs around them: the common header and menu, the front page,
 one page per category, the archive, an RSS feed and the links between the pages.
 
-Nothing here touches the network, and nothing depends on the time of the build: the
-same folder always gives the same bytes.
+Nothing here touches the network. The same folder and the same `now` always give the same
+bytes. `now` is the time that decides which articles are published: an article dated 60 seconds
+or more after `now` is scheduled and is left out until a later build (see `is_scheduled`).
 """
 
 from __future__ import annotations
@@ -185,6 +186,7 @@ class Page:
     date: _dt.datetime | None = None
     categories: list = field(default_factory=list)
     draft: bool = False
+    scheduled: bool = False   # not a draft, but dated after the time of the build (`is_scheduled`)
     body: str = ""            # HTML of the body (title heading included)
     excerpt: str = ""         # the first paragraph, as plain text
     css: str = ""             # the CSS the engine wrote for this page
@@ -215,6 +217,31 @@ def _parse_date(value) -> _dt.datetime | None:
         return _dt.datetime(y, mo, d, h, mi, se)
     except ValueError:
         return None
+
+
+SCHEDULE_SECONDS = 60     # WordPress: wp_insert_post makes a post `future` from 60 seconds ahead
+
+
+def site_now(settings, now=None) -> _dt.datetime:
+    """The time of the build as a local time of the site, without a time zone, to compare with
+    the dates of the articles (which are local times of the `時差` setting). `now` is a
+    `datetime` or None (the present time). A `datetime` with a time zone is converted to the
+    site's; one without is taken as the site's local time already."""
+    m = re.fullmatch(r"([+-])(\d{2})(\d{2})", settings.timezone or "")
+    off = _dt.timedelta(hours=int(m.group(2)), minutes=int(m.group(3))) * (-1 if m and m.group(1) == "-" else 1) \
+        if m else _dt.timedelta(0)
+    if now is None:
+        now = _dt.datetime.now(_dt.timezone.utc)
+    if now.tzinfo is not None:
+        now = now.astimezone(_dt.timezone(off)).replace(tzinfo=None)
+    return now
+
+
+def is_scheduled(date, now_local: _dt.datetime) -> bool:
+    """True if an article dated `date` waits for its time: it is 60 seconds or more after
+    `now_local` (the two cases of WordPress's `wpPublishPost.php`: ten million seconds ahead is
+    scheduled, 59 seconds ahead is published)."""
+    return date is not None and (date - now_local).total_seconds() >= SCHEDULE_SECONDS
 
 
 def _as_list(value) -> list:
@@ -436,13 +463,16 @@ class _Stage:
 
 
 def scan(folder: str, settings: Settings | None = None, out: str | None = None,
-         problems: list | None = None, _stage: _Stage | None = None) -> list:
-    """Reads every page under the folder. Returns the list of `Page` (drafts included;
-    `Page.draft` tells them). Pages are sorted by path."""
+         problems: list | None = None, _stage: _Stage | None = None, now=None) -> list:
+    """Reads every page under the folder. Returns the list of `Page` (drafts and scheduled
+    articles included; `Page.draft` and `Page.scheduled` tell them, and their bodies are not
+    made). `now` is the time of the build (see `site_now`; default the present time). Pages
+    are sorted by path."""
     folder = os.path.abspath(os.path.expanduser(folder))
     settings = settings or load_settings(folder)
     problems = problems if problems is not None else []
     out_abs = os.path.abspath(out or os.path.join(folder, settings.output))
+    now_local = site_now(settings, now)
     own = _stage is None
     stage = _stage or _Stage(folder)
     pages = []
@@ -465,11 +495,13 @@ def scan(folder: str, settings: Settings | None = None, out: str | None = None,
                     _apply_meta(page, meta, problems)
                     if not page.categories:
                         page.categories = _as_list(head.meta.get("keywords"))
+                    page.scheduled = not page.draft and is_scheduled(page.date, now_local)
                     page.body = _body_of(text)
                 else:
                     meta = _front_matter(text)[0] if kind == "md" else _adoc_attributes(text)
                     _apply_meta(page, meta, problems)
-                    if page.draft:
+                    page.scheduled = not page.draft and is_scheduled(page.date, now_local)
+                    if page.draft or page.scheduled:
                         pages.append(page)
                         continue
                     doc_html, extra = stage.to_html(rel)
@@ -514,6 +546,8 @@ class Report:
     fixed_pages: int = 0
     categories: list = field(default_factory=list)
     skipped_drafts: list = field(default_factory=list)
+    scheduled: list = field(default_factory=list)   # articles that wait for their date, by date
+    next_scheduled: str = ""                        # the nearest of those dates, "YYYY-MM-DD HH:MM:SS" ("" if none)
     broken_links: list = field(default_factory=list)  # (page, link)
     untitled: list = field(default_factory=list)
     copied: list = field(default_factory=list)     # files copied (pictures and other files)
@@ -527,7 +561,8 @@ class Report:
             f"  pages {len(self.built)} (articles {self.articles}, fixed pages {self.fixed_pages}), "
             f"categories {len(self.categories)}, files copied {len(self.copied)}",
         ]
-        for label, items in (("draft skipped", self.skipped_drafts), ("no title", self.untitled),
+        for label, items in (("draft skipped", self.skipped_drafts), ("scheduled", self.scheduled),
+                             ("no title", self.untitled),
                              ("removed", self.removed), ("warning", self.warnings),
                              ("unknown mark", self.unknown_marks)):
             lines += [f"  {label}: {i}" for i in items]
@@ -1055,10 +1090,15 @@ def _load_design(folder: str, b: _Builder, r: Report) -> list:
     return files
 
 
-def build(folder: str, out: str | None = None) -> Report:
+def build(folder: str, out: str | None = None, now=None) -> Report:
     """Builds the site in `folder` into `out` (default: the `出力` setting, `公開` under the
     folder). Returns a `Report`. The build reads and writes files only; it never uses
-    the network, and building twice without a change gives the same bytes."""
+    the network, and building twice without a change gives the same bytes for the same `now`.
+
+    `now` (a `datetime`; default the present time) decides which articles are published: one
+    dated 60 seconds or more after `now` is scheduled. It is left out, listed in
+    `Report.scheduled`, and the nearest date is `Report.next_scheduled`. A `now` without a time
+    zone is a local time of the site (the `時差` setting)."""
     folder = os.path.abspath(os.path.expanduser(folder))
     if not os.path.isdir(folder):
         raise NotADirectoryError(folder)
@@ -1071,12 +1111,15 @@ def build(folder: str, out: str | None = None) -> Report:
     r.warnings += s.problems
     stage = _Stage(folder)
     try:
-        pages = scan(folder, s, out_dir, r.warnings, stage)
+        pages = scan(folder, s, out_dir, r.warnings, stage, now)
         default_css = _default_css(stage)
     finally:
         stage.close()
     r.skipped_drafts = [p.rel for p in pages if p.draft]
-    pages = [p for p in pages if not p.draft]
+    waiting = sorted((p for p in pages if p.scheduled), key=lambda p: (p.date, p.rel))
+    r.scheduled = [p.rel for p in waiting]
+    r.next_scheduled = waiting[0].date.strftime("%Y-%m-%d %H:%M:%S") if waiting else ""
+    pages = [p for p in pages if not p.draft and not p.scheduled]
     r.untitled = [p.rel for p in pages if p.untitled]
     r.articles = sum(1 for p in pages if p.is_article)
     r.fixed_pages = len(pages) - r.articles
@@ -1166,7 +1209,8 @@ def main(argv: list | None = None) -> int:
         from . import _siteops
         return _siteops.main(argv)
     if len(argv) < 2:
-        print("usage: python -m officepress build <folder> [--out <folder>]", file=sys.stderr)
+        print("usage: python -m officepress build <folder> [--out <folder>] [--now \"YYYY-MM-DD HH:MM\"]",
+              file=sys.stderr)
         return 2
     folder, out = argv[1], None
     if "--out" in argv:
@@ -1175,8 +1219,15 @@ def main(argv: list | None = None) -> int:
         if out is None:
             print("--out needs a folder", file=sys.stderr)
             return 2
+    now = None
+    if "--now" in argv:
+        i = argv.index("--now")
+        now = _parse_date(argv[i + 1]) if i + 1 < len(argv) else None
+        if now is None:
+            print("--now needs a time such as \"2026-12-21 09:00\" (the site's local time)", file=sys.stderr)
+            return 2
     try:
-        report = build(folder, out)
+        report = build(folder, out, now)
     except (OSError, ValueError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1

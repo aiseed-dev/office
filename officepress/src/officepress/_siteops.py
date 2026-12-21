@@ -79,6 +79,7 @@ class Article(_Result):
     date: _dt.datetime | None = None
     categories: list = field(default_factory=list)
     draft: bool = False
+    scheduled: bool = False   # not a draft, but dated later than now: the build leaves it out until then
     changed: bool = False     # not saved yet (new, edited or deleted since the last save)
     state: str = ""           # "" | "new" | "modified" | "deleted"
 
@@ -123,6 +124,8 @@ class PublishResult(_Result):
     commit: str = ""              # the commit that was built on the server
     pages: int = 0
     articles: int = 0
+    scheduled: list = field(default_factory=list)   # articles that wait for their date
+    next_scheduled: str = ""                        # the nearest of those dates ("" if none)
     warnings: list = field(default_factory=list)
     broken_links: list = field(default_factory=list)
     token_present: bool | None = None   # Cloudflare: the server has the token (never its value)
@@ -473,12 +476,14 @@ def _read_info(folder: str, rel: str) -> Article:
     return a
 
 
-def list_articles(folder: str, include_pages: bool = True) -> list:
+def list_articles(folder: str, include_pages: bool = True, now=None) -> list:
     """The pages of the site as a list of `Article`: articles first (newest first), then the
-    fixed pages by path. `changed` tells that the file is not recorded yet. Reads the file heads
-    only, so it is fast."""
+    fixed pages by path. `changed` tells that the file is not recorded yet; `scheduled` that a
+    published article is dated later than `now` (default the present time; see `site.build`).
+    Reads the file heads only, so it is fast."""
     f = _site_folder(folder)
     s = _site.load_settings(f)
+    now_local = _site.site_now(s, now)
     changes = _changes(f, s) if os.path.exists(os.path.join(f, ".git")) else {}
     out_abs = os.path.abspath(os.path.join(f, s.output))
     settings_name = os.path.basename(_site.settings_path(f) or "")
@@ -490,6 +495,7 @@ def list_articles(folder: str, include_pages: bool = True) -> list:
         a = _read_info(f, rel)
         a.state = changes.get(rel, "")
         a.changed = bool(a.state)
+        a.scheduled = not a.draft and _site.is_scheduled(a.date, now_local)
         if a.kind == "page" and not include_pages:
             continue
         items.append(a)
@@ -683,16 +689,22 @@ def add_image(folder: str, article: str, image: str, alt: str | None = None,
             "format": fmt, "resized": resized, "inserted": bool(insert)}
 
 
-def preview(folder: str, path: str | None = None, out: str | None = None) -> dict:
+def preview(folder: str, path: str | None = None, out: str | None = None, now=None) -> dict:
     """Builds the site into a temporary folder (no network, nothing is published) so that the
     writer can look at the pages with the design. Returns `out` (the folder, which the caller
     removes with `shutil.rmtree`), `page` (the built page of `path`, as a file path, or the
     top page), `draft` (the article is a draft, so the build leaves it out), `built`,
-    `warnings` and `broken_links`."""
+    `warnings` and `broken_links`. An article that is scheduled is shown as it will look at its
+    date (`scheduled` is true), so the build is made for that time."""
     f = _site_folder(folder)
     out_dir = out or tempfile.mkdtemp(prefix="ow-preview-")
+    scheduled = False
+    if path:
+        art = _read_info(f, path.replace(os.sep, "/"))
+        if not art.draft and _site.is_scheduled(art.date, _site.site_now(_site.load_settings(f), now)):
+            scheduled, now = True, art.date
     try:
-        rep = _site.build(f, out_dir)
+        rep = _site.build(f, out_dir, now)
     except (OSError, ValueError) as e:
         raise SiteError(str(e))
     rel = path.replace(os.sep, "/") if path else None
@@ -705,7 +717,7 @@ def preview(folder: str, path: str | None = None, out: str | None = None) -> dic
     if page is None:
         top = os.path.join(out_dir, "index.html")
         page = top if os.path.isfile(top) else (os.path.join(out_dir, *rep.built[0].split("/")) if rep.built else None)
-    return {"out": out_dir, "page": page, "draft": draft, "built": list(rep.built),
+    return {"out": out_dir, "page": page, "draft": draft, "scheduled": scheduled, "built": list(rep.built),
             "warnings": list(rep.warnings), "broken_links": [list(b) for b in rep.broken_links]}
 
 
@@ -1028,8 +1040,8 @@ def publish(folder: str, message: str | None = None, choices: dict | None = None
         res.error = (r.err.strip() or r.out.strip() or f"the server returned {r.rc}")[-800:]
         res.message = "The server could not publish: " + res.error
         return res
-    for k in ("target", "url", "commit", "pages", "articles", "warnings", "broken_links",
-              "token_present", "error"):
+    for k in ("target", "url", "commit", "pages", "articles", "scheduled", "next_scheduled", "warnings",
+              "broken_links", "token_present", "error"):
         if k in data:
             setattr(res, k, data[k])
     res.status = "published" if data.get("status") == "published" else "failed"
@@ -1037,9 +1049,14 @@ def publish(folder: str, message: str | None = None, choices: dict | None = None
     return res
 
 
-def serve_publish(work_copy: str, update: bool = True) -> dict:
+def serve_publish(work_copy: str, update: bool = True, now=None, if_due: bool = False) -> dict:
     """Runs on the server. Updates the server's working copy to the repository's latest state,
-    builds the site and writes it to the target. Returns a dict (see `PublishResult`).
+    builds the site (for the time `now`, default the present time) and writes it to the target.
+    Returns a dict (see `PublishResult`).
+
+    `if_due` is for a timer: the working copy is not updated (what the writers saved but did not
+    publish stays unpublished), and the site is built only if the last publish left a scheduled
+    article whose date has come. Otherwise the status is "unchanged" and nothing is done.
 
     The working copy is only for builds: it is reset to `origin/<branch>`, so nothing in it is
     kept. Two publishes at once wait for each other."""
@@ -1055,7 +1072,7 @@ def serve_publish(work_copy: str, update: bool = True) -> dict:
         except ImportError:
             pass
         try:
-            _serve_publish(w, update, out)
+            _serve_publish(w, update and not if_due, out, now, if_due)
         finally:
             lock.close()
     except SiteError as e:
@@ -1065,7 +1082,18 @@ def serve_publish(work_copy: str, update: bool = True) -> dict:
     return out
 
 
-def _serve_publish(w: str, update: bool, out: dict):
+_STATE_FILE = "officepress-published.json"
+
+
+def _read_state(w: str) -> dict:
+    try:
+        with open(os.path.join(w, ".git", _STATE_FILE), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _serve_publish(w: str, update: bool, out: dict, now=None, if_due: bool = False):
     if update:
         _git(w, "fetch", "-q", "origin")
         branch = _branch(w)
@@ -1076,6 +1104,14 @@ def _serve_publish(w: str, update: bool, out: dict):
         _git(w, "clean", "-q", "-fd")
     out["commit"] = _git(w, "rev-parse", "HEAD", check=False).out.strip()
     s = _site.load_settings(w)
+    if if_due:
+        last = _read_state(w)
+        nxt = last.get("next_scheduled", "")
+        due = (not last or last.get("commit") != out["commit"]
+               or (nxt and _site.site_now(s, now) >= _site._parse_date(nxt)))
+        if not due:
+            out["status"], out["next_scheduled"] = "unchanged", nxt
+            return
     kind = _target_kind(s)
     out["target"] = kind
     if kind not in ("folder", "cloudflare"):
@@ -1094,8 +1130,9 @@ def _serve_publish(w: str, update: bool, out: dict):
         except ImportError:
             raise SiteError("cf-publish is not installed on the server: pip install 'officepress[cloudflare]'")
     out_dir = os.path.abspath(os.path.join(w, s.output))
-    report = _site.build(w, out_dir)
+    report = _site.build(w, out_dir, now)
     out["pages"], out["articles"] = len(report.built), report.articles
+    out["scheduled"], out["next_scheduled"] = list(report.scheduled), report.next_scheduled
     out["warnings"] = list(report.warnings)
     out["broken_links"] = [f"{p} -> {l}" for p, l in report.broken_links]
     if kind == "folder":
@@ -1116,6 +1153,8 @@ def _serve_publish(w: str, update: bool, out: dict):
                               exclude=[_site.MANIFEST])
         out["url"] = getattr(r, "url", "") or ""
     out["status"] = "published"
+    with open(os.path.join(w, ".git", _STATE_FILE), "w", encoding="utf-8") as f:
+        json.dump({"commit": out["commit"], "next_scheduled": report.next_scheduled}, f)
 
 
 def _manifest(out_dir: str) -> list:
@@ -1532,6 +1571,7 @@ def main(argv: list | None = None) -> int:
 
     p = cmd("build", "build the site into the output folder", json_opt=False)
     p.add_argument("--out")
+    p.add_argument("--now", help="the time of the build, the site's local time (default: the present time)")
     p = cmd("new", "make a new article")
     p.add_argument("title")
     p.add_argument("--category", "-c", action="append", default=[], help="a category (repeat or use commas)")
@@ -1576,6 +1616,9 @@ def main(argv: list | None = None) -> int:
     p.add_argument("--limit", type=int, default=50)
     p = cmd("serve-publish", "on the server: update the working copy, build, publish")
     p.add_argument("--no-update", action="store_true", help="build the working copy as it is")
+    p.add_argument("--if-due", action="store_true",
+                   help="for a timer: build the working copy as it is, only if a scheduled article has come due")
+    p.add_argument("--now", help="the time of the build, the site's local time (default: the present time)")
     p = cmd("add-writer", "on the server: the authorized_keys line for a writer's public key (and the list of writers)",
             folder=False)
     p.add_argument("id", help="the writer's ID (lowercase letters, digits, - and _)")
@@ -1636,7 +1679,7 @@ def main(argv: list | None = None) -> int:
             _emit(r, js, r["line"])
             return 0
         if a.cmd == "build":
-            print(_site.build(a.folder, a.out))
+            print(_site.build(a.folder, a.out, _site._parse_date(a.now) if a.now else None))
             return 0
         if a.cmd == "new":
             path = new_article(a.folder, a.title, a.category, a.date, a.draft)
@@ -1647,7 +1690,7 @@ def main(argv: list | None = None) -> int:
             items = list_articles(a.folder, include_pages=not a.articles_only)
             text = "\n".join(
                 f"{'*' if i.changed else ' '} {i.date.strftime('%Y-%m-%d') if i.date else '          '} "
-                f"{'[draft] ' if i.draft else ''}{i.title}  ({i.path})" for i in items)
+                f"{'[draft] ' if i.draft else ''}{'[scheduled] ' if i.scheduled else ''}{i.title}  ({i.path})" for i in items)
             _emit(items, js, text)
             return 0
         if a.cmd == "meta":
@@ -1696,10 +1739,13 @@ def main(argv: list | None = None) -> int:
                                    for e in h))
             return 0
         if a.cmd == "serve-publish":
-            r = serve_publish(a.folder, update=not a.no_update)
+            now = _site._parse_date(a.now) if a.now else None
+            if a.now and now is None:
+                raise SiteError("--now needs a time such as \"2026-12-21 09:00\"")
+            r = serve_publish(a.folder, update=not a.no_update, now=now, if_due=a.if_due)
             print(json.dumps(r, ensure_ascii=False) if js else
                   f"{r['status']}: {r.get('error') or r.get('target', '')} {r.get('url', '')}")
-            return 0 if r["status"] == "published" else 1
+            return 0 if r["status"] in ("published", "unchanged") else 1
         if a.cmd == "setup-key":
             k = setup_key(a.key, os.environ.get("OFFICEWORK_KEY_PASSPHRASE") or None)
             k["instructions"] = admin_instructions(k["public_key"], a.server, a.language)

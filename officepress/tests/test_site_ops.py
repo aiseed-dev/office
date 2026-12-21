@@ -298,10 +298,10 @@ write(os.path.join(pcA, "サイト.toml"),
       f'タイトル = "試験"\nリポジトリー = "{bare}"\n公開先 = "folder"\n公開フォルダー = "{published}"\n'
       f'サーバーのPython = "{sys.executable}"\n')
 site.save_draft(pcA)
-out = json.loads(cli("new", pcA, "コマンドの記事", "-c", "技術,お知らせ", "--date", "2026-12-24", "--json"))
-check(out["rel"] == "記事/2026/2026-12-24-コマンドの記事.md" and os.path.isfile(out["path"]), out)
-lst = json.loads(cli("list", pcA, "--json"))
-check(lst[0]["path"] == out["rel"] and lst[0]["changed"] and lst[0]["categories"] == ["技術", "お知らせ"], lst[0])
+out = json.loads(cli("new", pcA, "コマンドの記事", "-c", "技術,お知らせ", "--date", "2026-12-20", "--json"))
+check(out["rel"] == "記事/2026/2026-12-20-コマンドの記事.md" and os.path.isfile(out["path"]), out)
+lst = [x for x in json.loads(cli("list", pcA, "--json")) if x["path"] == out["rel"]]
+check(len(lst) == 1 and lst[0]["changed"] and lst[0]["categories"] == ["技術", "お知らせ"], lst)
 st = json.loads(cli("status", pcA, "--json"))
 check(st["writer"]["name"] == "山田 花子" and st["changed"][0]["path"] == out["rel"], st)
 sv = json.loads(cli("save", pcA, "--json"))
@@ -310,7 +310,7 @@ hs = json.loads(cli("history", pcA, "--path", out["rel"], "--json"))
 check(len(hs) == 1 and hs[0]["author"] == "山田 花子", hs)
 pb = json.loads(cli("publish", pcA, "--json"))
 check(pb["status"] == "published" and pb["save"]["status"] == "nothing", pb)
-check(os.path.isfile(os.path.join(published, "記事", "2026", "2026-12-24-コマンドの記事.html")), "CLI publish")
+check(os.path.isfile(os.path.join(published, "記事", "2026", "2026-12-20-コマンドの記事.html")), "CLI publish")
 # a conflict gives exit code 3, and resolve continues
 fa = os.path.join(pcA, *out["rel"].split("/"))
 fb = os.path.join(pcB, *out["rel"].split("/"))

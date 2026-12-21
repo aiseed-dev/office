@@ -39,6 +39,7 @@ Each row has the title, the date, the categories, and marks on the right:
 |Mark |Meaning
 
 |下書き |The article is a draft. A draft is not published
+|予約 |The article is scheduled: its date is later than now. It is not published until then
 |未保存 |You changed the article and have not saved it yet
 |新規 |The article is new and has not been saved yet
 |===
@@ -84,6 +85,7 @@ The body of the article is in the editor of aiseed office, with its ribbon.
 Above it are the fields 題名, 日付, カテゴリー and the switch 下書き.
 These four are not part of the body. The app writes them into the top of the file when you save.
 Switch on 下書き to keep the article from being published.
+If an article that is not a draft has a 日付 that is 60 seconds or more from now (for example `2026-12-25 09:00`), it is scheduled: it is not published until its date, and the list shows 予約. A date without a time is midnight of that day. Dates are compared in the local time of the site (`時差` in `サイト.toml`).
 
 When you change the body, the line "本文を直しました。まだ保存していません。" appears. It goes away when you save.
 
@@ -144,6 +146,7 @@ Press ページを見る in the editor, or 公開 in the list or the editor. The
 
 * the number of pages that were made
 * a note when the article is a draft: a draft does not appear in the site
+* a note when the article is scheduled: it does not appear in the site until its date. The preview shows it as it will look at its date
 * the number of links that do not lead anywhere, and the warnings of the build
 * the words of the page, so that you can check the text
 
@@ -257,6 +260,30 @@ In the first setup, the app sets the name and the e-mail of the server's list as
 
 image::../images/setup-host-key.png[The connection check for a server that is new to this PC,720]
 
+=== Publishing scheduled articles on time
+
+A scheduled article stays out of the site, even after 公開, until its date. To publish it when the date comes, run a publish command on the server from time to time.
+
+`python3 -m officepress serve-publish <working copy> --if-due` builds and publishes the site only when an article that was scheduled at the last publish has come due. Otherwise it does nothing (the status is `unchanged`). It does not take in new changes of the repository, so what writers saved but did not publish is not published at a scheduled time.
+Here is an example with a systemd timer every 5 minutes, as user units of the shared account (`~/.config/systemd/user/`):
+
+[source,ini]
+----
+# officepress-due.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -m officepress serve-publish /srv/blog --if-due
+
+# officepress-due.timer
+[Timer]
+OnCalendar=*:0/5
+Persistent=true
+[Install]
+WantedBy=timers.target
+----
+
+Start it with `systemctl --user enable --now officepress-due.timer`. To run it while the account is not logged in, run `loginctl enable-linger <account>` once. Unlike WP-Cron, it does not wait for a visit to the site: the article is published within 5 minutes of its date.
+
 === The settings file (サイト.toml)
 
 `サイト.toml` is directly in the site folder and is shared by all writers, because it is kept in the repository.
@@ -318,6 +345,7 @@ Every button has a command, so that a program, or an AI such as Claude from a ph
 |The choices for a conflict |`python -m officepress resolve <folder> --ours <path>` (or `--theirs`, `--both`)
 |画像を入れる |`python -m officepress image <folder> <path> <picture file> --alt ...`
 |履歴 |`python -m officepress history <folder>`
+|Publish scheduled articles on time (on the server) |`python -m officepress serve-publish <working copy> --if-due`
 |===
 
 The full list, with the options and the results, is in the link:python-manual.adoc[Python manual].

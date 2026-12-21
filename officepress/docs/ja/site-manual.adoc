@@ -39,6 +39,7 @@ python -m officepress app             # フォルダーなし: 最初の準備�
 |印 |意味
 
 |下書き |下書きの記事です。下書きは公開されません
+|予約 |日付が今より先の記事です。日付になるまで公開されません
 |未保存 |記事を直して、まだ保存していません
 |新規 |新しい記事で、まだ保存していません
 |===
@@ -84,6 +85,7 @@ image::../images/new-article.png[新しい記事の入力画面,520]
 本文の上に、「題名」「日付」「カテゴリー」の欄と、「下書き」のスイッチがあります。
 この 4 つは、本文には入りません。保存するときに、アプリがファイルの先頭に書きます。
 「下書き」のスイッチを入れると、その記事は公開されません。
+下書きでない記事の「日付」を、今から 60 秒以上先の日時(たとえば `2026-12-25 09:00`)にすると、その記事は予約になります。日付になるまで公開されず、一覧に「予約」と出ます。日付だけを書くと、その日の 0 時です。日付は、サイトの地方時(`サイト.toml` の `時差`)で比べます。
 
 本文を直すと、「本文を直しました。まだ保存していません。」と出ます。保存すると消えます。
 
@@ -144,6 +146,7 @@ Python に Pillow が入っているときは、長い辺が 1600 ピクセル�
 
 * 作ったページの数
 * 記事が下書きのときの注意。下書きは、サイトに載りません
+* 記事が予約のときの注意。予約は日付になるまでサイトに載りません。ここでは、日付になったときの見た目を出します
 * つながらないリンクの数と、作るときの警告
 * ページの文字(文章を確かめるためです)
 
@@ -257,6 +260,30 @@ restrict,command="python3 -m officepress shell hanako --repo /srv/blog.git" ssh-
 
 image::../images/setup-host-key.png[この PC に初めてのサーバーでの接続の確認,720]
 
+=== 予約した記事を時刻どおりに公開する
+
+予約した記事は、「公開」を押した後も、日付になるまで載りません。日付になったときに載せるには、サーバーで、公開のコマンドを時々動かします。
+
+`python3 -m officepress serve-publish <作業コピー> --if-due` は、前の公開の後に日付が来た予約の記事があるときだけ、サイトを作り直して公開します。ないときは何もしません(結果は `unchanged` です)。このコマンドは、リポジトリーの新しい変更を取り込みません。書く人が保存しただけで公開していない変更が、予約の時刻に載ることはありません。
+systemd のタイマーで、5 分ごとに動かす例です。共用のアカウントのユーザー単位の設定(`~/.config/systemd/user/`)に、次の 2 つのファイルを置きます。
+
+[source,ini]
+----
+# officepress-due.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -m officepress serve-publish /srv/blog --if-due
+
+# officepress-due.timer
+[Timer]
+OnCalendar=*:0/5
+Persistent=true
+[Install]
+WantedBy=timers.target
+----
+
+`systemctl --user enable --now officepress-due.timer` で始めます。アカウントがログインしていなくても動かすには、`loginctl enable-linger <アカウント>` を 1 回行います。WordPress の WP-Cron と違い、サイトにアクセスがなくても、5 分以内に公開されます。
+
 === 設定のファイル(サイト.toml)
 
 `サイト.toml` は、サイトのフォルダーの直下にあります。リポジトリーに入っているので、書く人の全員で共有します。
@@ -318,6 +345,7 @@ HTML に書ける印(`{本文}`、`{メニュー}`、`{題名}`、`{日付}` な
 |同じ所の選択 |`python -m officepress resolve <フォルダー> --ours <パス>`(`--theirs`、`--both` もあります)
 |画像を入れる |`python -m officepress image <フォルダー> <パス> <画像のファイル> --alt ...`
 |履歴 |`python -m officepress history <フォルダー>`
+|予約の記事を時刻どおりに公開(サーバー) |`python -m officepress serve-publish <作業コピー> --if-due`
 |===
 
 オプションと結果をすべて載せた一覧は、link:python-manual.adoc[Python の手引き]にあります。

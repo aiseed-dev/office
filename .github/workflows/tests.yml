@@ -197,7 +197,7 @@ jobs:
         run: |
           pip install --quiet ./pysheet
           export PYTHONPATH="$PWD/officepress/src"
-          for t in test_site test_site_ops test_site_app test_site_server; do python -P officepress/tests/$t.py; done
+          for t in test_site test_site_ops test_site_app test_site_server test_wp_schedule; do python -P officepress/tests/$t.py; done
 
   # アプリと、アプリについて書いた文書が食い違っていないか。
   #

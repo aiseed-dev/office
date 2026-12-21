@@ -45,7 +45,7 @@ T = {
     "save_draft": "下書きで保存", "reload": "一覧を更新", "preview": "ページを見る",
     "category": "カテゴリー", "all_categories": "すべて", "only_changed": "未保存だけ",
     "col_title": "題名", "col_date": "日付", "col_category": "カテゴリー", "col_state": "状態",
-    "mark_draft": "下書き", "mark_changed": "未保存", "mark_new": "新規", "mark_deleted": "削除",
+    "mark_draft": "下書き", "mark_scheduled": "予約", "mark_changed": "未保存", "mark_new": "新規", "mark_deleted": "削除",
     "empty_list": "記事がありません。「新しい記事」から書き始めます。",
     "select_first": "先に、一覧から記事を選んでください。",
     # new article
@@ -62,6 +62,7 @@ T = {
     "preview_title": "公開の前に確かめる", "open_browser": "ブラウザーで開く",
     "do_publish": "この内容で公開する", "preview_pages": "作ったページ: {n} 枚",
     "preview_draft": "この記事は下書きなので、公開しても載りません。下書きの印を外すと、ページに出ます。",
+    "preview_scheduled": "この記事は予約です。日付が来るまでは、公開しても載りません。ここには、日付になったときの見た目を出しています。",
     "preview_broken": "つながらないリンクが {n} 件あります。",
     "preview_text": "ページの文字(デザインを当てた見た目は、ブラウザーで開くと見られます)",
     # conflict
@@ -161,6 +162,8 @@ def state_marks(a) -> str:
     marks = []
     if a.draft:
         marks.append(t("mark_draft"))
+    if getattr(a, "scheduled", False):
+        marks.append(t("mark_scheduled"))
     if a.changed:
         marks.append({"new": t("mark_new"), "deleted": t("mark_deleted")}.get(a.state, t("mark_changed")))
     return " ".join(marks)
@@ -603,7 +606,7 @@ class SiteApp:
                                visible=bool(k))
         self.pub_box = pub_box
         self.steps_box = ft.TextField(value=self.instructions or "", read_only=True, multiline=True,
-                                      min_lines=3, max_lines=6, dense=True, width=700,
+                                      min_lines=6, max_lines=14, dense=True, width=700, text_size=12,
                                       visible=bool(self.instructions))
         cards.append(card(2, t("s2"), [
             ft.Text(t("s2_help"), size=12), pub_box, self.steps_box,
@@ -1091,6 +1094,8 @@ class SiteApp:
         items = [ft.Text(t("preview_pages", n=len(r["built"])))]
         if r["draft"]:
             items.append(ft.Text(t("preview_draft"), color=ft.Colors.ORANGE_800))
+        if r.get("scheduled"):
+            items.append(ft.Text(t("preview_scheduled"), color=ft.Colors.ORANGE_800))
         if r["broken_links"]:
             items.append(ft.Text(t("preview_broken", n=len(r["broken_links"])), color=ft.Colors.ORANGE_800))
         for w in r["warnings"][:5]:
