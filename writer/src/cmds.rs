@@ -406,7 +406,7 @@ impl Writer {
         // A Markdown document takes what Markdown can write: the buttons and keys of the others
         // say why and do nothing (src/mdpanel.rs)
         if id.starts_with("mdp-") {
-            self.md_press(id);
+            self.md_press(id, cx);
             return;
         }
         if self.md_refuses(id) {

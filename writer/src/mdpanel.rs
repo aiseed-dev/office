@@ -255,8 +255,14 @@ impl Writer {
     /// Puts a horizontal rule under the paragraph of the cursor (and a paragraph after it when
     /// nothing follows), with the cursor in the paragraph after the rule
     fn md_insert_rule(&mut self) {
+        self.md_insert_block(typeset::Block::Para(typeset::md::rule_paragraph()), ui::t!("md_rule_put"));
+    }
+
+    /// Puts `block` under the paragraph of the cursor (and a paragraph after it when nothing
+    /// follows), with the cursor in the paragraph after it
+    fn md_insert_block(&mut self, block: typeset::Block, said: &'static str) {
         if self.target != Target::Body {
-            self.status = self.not_here_text().into();
+            self.status = ui::t!("md_not_here").into();
             return;
         }
         self.checkpoint(false);
@@ -271,11 +277,11 @@ impl Writer {
             .map(|(i, _)| i)
             .collect();
         let Some(&bi) = at_blocks.get(pi) else { return };
-        self.doc.insert_block(bi + 1, typeset::Block::Para(typeset::md::rule_paragraph()));
+        self.doc.insert_block(bi + 1, block);
         if !matches!(self.doc.blocks.get(bi + 2), Some(typeset::Block::Para(_))) {
             self.doc.insert_block(bi + 2, typeset::Block::Para(Default::default()));
         }
-        // The start of the paragraph after the rule
+        // The start of the paragraph after the block
         let at: usize = self.doc.blocks[..bi + 2]
             .iter()
             .filter_map(|b| match b {
@@ -289,11 +295,25 @@ impl Writer {
         self.dirty = true;
         self.relayout();
         self.follow_caret();
-        self.status = ui::t!("md_rule_put").into();
+        self.status = said.into();
+    }
+
+    /// The embed button of the HTML panel: the selected text, or the text on the clipboard, is the
+    /// address of a video or a map. The page is not loaded here; the placeholder shows the
+    /// service and the address
+    fn html_embed(&mut self, cx: &mut Context<Self>) {
+        let sel = self.ed.selection();
+        let typed = if sel.start < sel.end { self.ed.text()[sel].to_string() } else { String::new() };
+        let from_clip = || cx.read_from_clipboard().and_then(|i| i.text()).unwrap_or_default();
+        let url = typeset::html_doc::embed_address(&typed).or_else(|| typeset::html_doc::embed_address(&from_clip()));
+        match url {
+            Some(u) => self.md_insert_block(typeset::Block::Para(typeset::html_doc::embed_paragraph(&u)), ui::t!("html_embed_put")),
+            None => self.status = ui::t!("html_embed_address").into(),
+        }
     }
 
     /// A press on a button of the Markdown panel that is not a ribbon button
-    pub(crate) fn md_press(&mut self, id: &str) {
+    pub(crate) fn md_press(&mut self, id: &str, cx: &mut Context<Self>) {
         if !self.is_marked_doc() {
             self.status = ui::t!("md_only_in_markdown").into();
             return;
@@ -308,6 +328,11 @@ impl Writer {
             "mdp-checklist" if self.is_html_doc() => self.status = self.not_here_text().into(),
             "mdp-checklist" => self.md_toggle_checklist(),
             "mdp-rule" => self.md_insert_rule(),
+            "mdp-embed" | "mdp-cols2" | "mdp-cols3" | "mdp-gallery" if !self.is_html_doc() => self.status = ui::t!("md_not_here").into(),
+            "mdp-embed" => self.html_embed(cx),
+            "mdp-cols2" => self.md_insert_block(typeset::html_doc::columns_block(2, "columns columns-2"), ui::t!("html_columns_put")),
+            "mdp-cols3" => self.md_insert_block(typeset::html_doc::columns_block(3, "columns columns-3"), ui::t!("html_columns_put")),
+            "mdp-gallery" => self.md_insert_block(typeset::html_doc::columns_block(3, "gallery"), ui::t!("html_columns_put")),
             _ => {}
         }
     }
@@ -427,6 +452,15 @@ impl Writer {
         d = d.child(self.md_row(cx, look, "mdp-rule", None, ui::t!("md_rule").to_string(), false, None));
         if !html {
             d = d.child(self.md_ribbon_row(cx, look, "footnote", false));
+        }
+        // What a web page holds besides text: an embedded video or map, columns and a gallery
+        if html {
+            d = d.child(look.sep());
+            d = d.child(look.header(ui::t!("html_layout")).mb(px(us * 2.0)));
+            d = d.child(self.md_row(cx, look, "mdp-embed", None, ui::t!("html_embed").to_string(), false, None));
+            d = d.child(self.md_row(cx, look, "mdp-cols2", None, ui::t!("html_cols2").to_string(), false, None));
+            d = d.child(self.md_row(cx, look, "mdp-cols3", None, ui::t!("html_cols3").to_string(), false, None));
+            d = d.child(self.md_row(cx, look, "mdp-gallery", None, ui::t!("html_gallery").to_string(), false, None));
         }
         d
     }

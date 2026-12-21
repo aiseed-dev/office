@@ -13634,5 +13634,37 @@
  {
   "key": "html_not_written_listed",
   "kind": "msg"
+ },
+ {
+  "key": "html_layout",
+  "kind": "msg"
+ },
+ {
+  "key": "html_embed",
+  "kind": "msg"
+ },
+ {
+  "key": "html_cols2",
+  "kind": "msg"
+ },
+ {
+  "key": "html_cols3",
+  "kind": "msg"
+ },
+ {
+  "key": "html_gallery",
+  "kind": "msg"
+ },
+ {
+  "key": "html_embed_put",
+  "kind": "msg"
+ },
+ {
+  "key": "html_embed_address",
+  "kind": "msg"
+ },
+ {
+  "key": "html_columns_put",
+  "kind": "msg"
  }
 ]

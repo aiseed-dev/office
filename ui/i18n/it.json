@@ -3414,5 +3414,13 @@
  "md_rule_put": "Linea orizzontale inserita",
  "md_only_in_markdown": "Il pannello Markdown funziona solo in un documento Markdown",
  "html_not_here": "HTML non può scrivere questo, quindi non è utilizzabile in un documento HTML",
- "html_not_written_listed": " (ciò che HTML non ha potuto contenere è elencato sotto)"
+ "html_not_written_listed": " (ciò che HTML non ha potuto contenere è elencato sotto)",
+ "html_layout": "Layout",
+ "html_embed": "Incorpora video o mappa",
+ "html_cols2": "2 colonne",
+ "html_cols3": "3 colonne",
+ "html_gallery": "Galleria",
+ "html_embed_put": "Elemento incorporato inserito (qui non viene caricato)",
+ "html_embed_address": "Selezionate o copiate l'indirizzo (http o https) del video o della mappa, poi premete Incorpora",
+ "html_columns_put": "Blocco inserito: scrivete nelle sue celle"
 }

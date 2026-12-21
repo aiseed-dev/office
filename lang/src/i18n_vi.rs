@@ -3262,4 +3262,12 @@ pub const TABLE: &[(&str, &str)] = &[
     ("md_only_in_markdown", "Bảng Markdown chỉ dùng được trong tài liệu Markdown"),
     ("html_not_here", "HTML không ghi được mục này nên không dùng được trong tài liệu HTML"),
     ("html_not_written_listed", " (những gì HTML không ghi được được liệt kê bên dưới)"),
+    ("html_layout", "Bố cục"),
+    ("html_embed", "Nhúng video hoặc bản đồ"),
+    ("html_cols2", "2 cột"),
+    ("html_cols3", "3 cột"),
+    ("html_gallery", "Thư viện ảnh"),
+    ("html_embed_put", "Đã chèn phần tử nhúng (không tải ở đây)"),
+    ("html_embed_address", "Hãy chọn hoặc sao chép địa chỉ (http hoặc https) của video hoặc bản đồ, rồi nhấn Nhúng"),
+    ("html_columns_put", "Đã chèn khối: hãy viết vào các ô"),
 ];

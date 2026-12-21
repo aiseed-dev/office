@@ -3262,4 +3262,12 @@ pub const TABLE: &[(&str, &str)] = &[
     ("md_only_in_markdown", "Markdown のパネルは、Markdown の文書でだけ使えます"),
     ("html_not_here", "HTML では書けないので、HTML の文書では使えません"),
     ("html_not_written_listed", "(HTML に書けなかった物は下に並べました)"),
+    ("html_layout", "レイアウト"),
+    ("html_embed", "動画や地図を埋め込む"),
+    ("html_cols2", "2 段組み"),
+    ("html_cols3", "3 段組み"),
+    ("html_gallery", "ギャラリー"),
+    ("html_embed_put", "埋め込みを入れました(ここでは読み込みません)"),
+    ("html_embed_address", "動画や地図のアドレス(http か https)を選ぶかコピーしてから、埋め込みを押してください"),
+    ("html_columns_put", "ブロックを入れました。セルの中に書いてください"),
 ];

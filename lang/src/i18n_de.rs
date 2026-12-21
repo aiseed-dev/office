@@ -3262,4 +3262,12 @@ pub const TABLE: &[(&str, &str)] = &[
     ("md_only_in_markdown", "Der Markdown-Bereich gilt nur für Markdown-Dokumente"),
     ("html_not_here", "HTML kann das hier nicht speichern, deshalb ist es in einem HTML-Dokument nicht verfügbar"),
     ("html_not_written_listed", " (was HTML nicht speichern konnte, steht unten)"),
+    ("html_layout", "Layout"),
+    ("html_embed", "Video oder Karte einbetten"),
+    ("html_cols2", "2 Spalten"),
+    ("html_cols3", "3 Spalten"),
+    ("html_gallery", "Galerie"),
+    ("html_embed_put", "Eingebettetes Element eingefügt (es wird hier nicht geladen)"),
+    ("html_embed_address", "Markieren oder kopieren Sie die Adresse (http oder https) des Videos oder der Karte und klicken Sie dann auf Einbetten"),
+    ("html_columns_put", "Block eingefügt: Schreiben Sie in die Zellen"),
 ];

@@ -3262,4 +3262,12 @@ pub const TABLE: &[(&str, &str)] = &[
     ("md_only_in_markdown", "Markdown paneli yalnızca Markdown belgesinde çalışır"),
     ("html_not_here", "HTML bunu yazamaz, bu yüzden HTML belgesinde kullanılamaz"),
     ("html_not_written_listed", " (HTML'in yazamadıkları aşağıda listelenmiştir)"),
+    ("html_layout", "Düzen"),
+    ("html_embed", "Video veya harita göm"),
+    ("html_cols2", "2 sütun"),
+    ("html_cols3", "3 sütun"),
+    ("html_gallery", "Galeri"),
+    ("html_embed_put", "Gömülü öğe eklendi (burada yüklenmez)"),
+    ("html_embed_address", "Videonun veya haritanın adresini (http veya https) seçin ya da kopyalayın, sonra Göm düğmesine basın"),
+    ("html_columns_put", "Blok eklendi: hücrelerine yazın"),
 ];

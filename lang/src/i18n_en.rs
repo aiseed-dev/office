@@ -3262,4 +3262,12 @@ pub const TABLE: &[(&str, &str)] = &[
     ("md_only_in_markdown", "The Markdown panel works in a Markdown document only"),
     ("html_not_here", "HTML cannot hold this here, so it is not used in an HTML document"),
     ("html_not_written_listed", " (what HTML could not hold is listed below)"),
+    ("html_layout", "Layout"),
+    ("html_embed", "Embed video or map"),
+    ("html_cols2", "2 columns"),
+    ("html_cols3", "3 columns"),
+    ("html_gallery", "Gallery"),
+    ("html_embed_put", "Embedded element inserted (it is not loaded here)"),
+    ("html_embed_address", "Select or copy the address (http or https) of the video or map, then press Embed"),
+    ("html_columns_put", "Block inserted: write in its cells"),
 ];

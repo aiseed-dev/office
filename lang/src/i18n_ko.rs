@@ -3262,4 +3262,12 @@ pub const TABLE: &[(&str, &str)] = &[
     ("md_only_in_markdown", "Markdown 패널은 Markdown 문서에서만 사용할 수 있습니다"),
     ("html_not_here", "HTML에는 쓸 수 없으므로 HTML 문서에서는 사용할 수 없습니다"),
     ("html_not_written_listed", " (HTML에 쓸 수 없었던 항목은 아래에 나열했습니다)"),
+    ("html_layout", "레이아웃"),
+    ("html_embed", "동영상·지도 삽입"),
+    ("html_cols2", "2단"),
+    ("html_cols3", "3단"),
+    ("html_gallery", "갤러리"),
+    ("html_embed_put", "삽입 요소를 넣었습니다(여기서는 불러오지 않습니다)"),
+    ("html_embed_address", "동영상이나 지도의 주소(http 또는 https)를 선택하거나 복사한 다음 삽입을 누르세요"),
+    ("html_columns_put", "블록을 넣었습니다. 셀 안에 입력하세요"),
 ];

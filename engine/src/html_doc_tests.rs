@@ -7,6 +7,56 @@ fn texts(d: &crate::Document) -> Vec<String> {
     d.paragraphs().map(|p| p.runs.iter().map(|r| r.text.as_str()).collect::<String>()).collect()
 }
 
+const COLS: &str = "<p>前</p>\n<div class=\"columns columns-2\">\n  <div class=\"col\"><h2>左</h2><p>左の文</p></div>\n  <div><p>右の文</p><ul><li>一</li></ul></div>\n</div>\n<p>後</p>\n";
+
+#[test]
+fn columns_are_a_table_and_come_back_as_divs() {
+    let d = read(COLS);
+    assert_eq!(write(&d).0, COLS);
+    let t = d.tables().next().expect("columns are a table");
+    assert_eq!(t.rows.len(), 1);
+    assert_eq!(t.rows[0].len(), 2);
+    assert_eq!(t.rows[0][0].paragraphs.len(), 2);
+    assert_eq!(texts(&d)[0], "前");
+    // An edit inside a cell rewrites the block and keeps the classes
+    let mut d = read(COLS);
+    if let Some(Block::Table(t)) = d.blocks.get_mut(1) {
+        t.rows[0][1].paragraphs[0].runs[0].text = "右を直した".into();
+    }
+    let out = write(&d).0;
+    assert!(out.contains("<div class=\"columns columns-2\">\n<div class=\"col\">\n<h2>左</h2>\n<p>左の文</p>\n</div>\n<div>\n<p>右を直した</p>"), "{out}");
+    assert!(out.starts_with("<p>前</p>\n<div") && out.ends_with("</div>\n<p>後</p>\n"), "{out}");
+    let back = read(&out);
+    assert_eq!(back.tables().next().unwrap().rows[0].len(), 2);
+}
+
+#[test]
+fn a_gallery_and_a_block_made_by_the_editor_are_written_as_divs() {
+    let d = read("<div class=\"gallery\"><img src=\"a.png\" alt=\"一\"><img src=\"b.png\"></div>");
+    let t = d.tables().next().unwrap();
+    assert_eq!(t.rows[0].len(), 2);
+    assert_eq!(write(&d).0, "<div class=\"gallery\"><img src=\"a.png\" alt=\"一\"><img src=\"b.png\"></div>");
+    let mut d = read("<p>x</p>");
+    d.blocks.push(crate::html_doc::columns_block(3, "columns columns-3"));
+    let out = write(&d).0;
+    assert_eq!(out, "<p>x</p>\n<div class=\"columns columns-3\">\n<div></div>\n<div></div>\n<div></div>\n</div>");
+}
+
+#[test]
+fn an_embed_is_a_placeholder_that_is_written_as_an_iframe() {
+    use crate::html_doc::{embed_address, embed_paragraph};
+    assert_eq!(embed_address("https://www.youtube.com/watch?v=abc123&t=5").as_deref(), Some("https://www.youtube.com/embed/abc123"));
+    assert_eq!(embed_address("https://youtu.be/abc123?si=x").as_deref(), Some("https://www.youtube.com/embed/abc123"));
+    assert_eq!(embed_address("https://maps.example/embed?pb=1").as_deref(), Some("https://maps.example/embed?pb=1"));
+    assert_eq!(embed_address("javascript:alert(1)"), None);
+    assert_eq!(embed_address("see https://x.example"), None);
+    let mut d = read("<p>x</p>");
+    d.blocks.push(Block::Para(embed_paragraph("https://www.youtube.com/embed/abc123")));
+    let out = write(&d).0;
+    assert!(out.contains("<iframe src=\"https://www.youtube.com/embed/abc123\" width=\"560\" height=\"315\" allowfullscreen></iframe>"), "{out}");
+    assert!(texts(&d)[1].starts_with("[iframe] YouTube"));
+}
+
 const PAGE: &str = "<!DOCTYPE html>\n<html lang=\"ja\">\n<head>\n<meta charset=\"utf-8\">\n<title>見本</title>\n<style>p { color: red }</style>\n<script>if (1 < 2) { document.write('<p>x</p>') }</script>\n</head>\n<body class=\"page\">\n<!-- header -->\n<div class=\"wrap\">\n  <h1 id=\"top\">題名</h1>\n  <p class=\"lead\">本文の<b>太字</b>と<a href=\"https://example.com/?a=1&amp;b=2\">リンク</a>。</p>\n  <ul>\n    <li>一</li>\n    <li>二<ul><li>二の一</li></ul></li>\n  </ul>\n  <iframe src=\"https://www.youtube.com/embed/abc\" width=\"560\"></iframe>\n  <table class=\"t\">\n    <tr><th>名前</th><th>数</th></tr>\n    <tr><td>りんご</td><td>3</td></tr>\n  </table>\n  <pre><code>let x = 1;\nlet y = &lt;2&gt;;\n</code></pre>\n  <blockquote><p>引用です</p></blockquote>\n  <hr>\n  <p>最後の段落<br>改行あり &nbsp;&copy;</p>\n</div>\n<script src=\"app.js\"></script>\n</body>\n</html>\n";
 
 #[test]

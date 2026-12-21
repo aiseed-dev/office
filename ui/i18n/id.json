@@ -3414,5 +3414,13 @@
  "md_rule_put": "Garis horizontal disisipkan",
  "md_only_in_markdown": "Panel Markdown hanya berfungsi di dokumen Markdown",
  "html_not_here": "HTML tidak dapat menyimpan ini, sehingga tidak dipakai di dokumen HTML",
- "html_not_written_listed": " (yang tidak dapat disimpan HTML tercantum di bawah)"
+ "html_not_written_listed": " (yang tidak dapat disimpan HTML tercantum di bawah)",
+ "html_layout": "Tata letak",
+ "html_embed": "Sematkan video atau peta",
+ "html_cols2": "2 kolom",
+ "html_cols3": "3 kolom",
+ "html_gallery": "Galeri",
+ "html_embed_put": "Elemen sematan dimasukkan (tidak dimuat di sini)",
+ "html_embed_address": "Pilih atau salin alamat (http atau https) video atau peta, lalu tekan Sematkan",
+ "html_columns_put": "Blok dimasukkan: tulis di selnya"
 }

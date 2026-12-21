@@ -6486,6 +6486,7 @@ pub(super) fn parse_document_rels_num(
                                 // 後で [`hyou_no_kei`] が上書きします
                                 borders: b.borders.unwrap_or_else(typeset::TableBorders::nashi),
                                 style_borders_unset: b.borders.is_none(),
+                                html_div: None,
                                 // Filled in by [`hyou_no_kei`] when the style has borders
                                 read_borders: b.borders.is_none().then(typeset::TableBorders::nashi),
                                 col_mm: b.col_mm,

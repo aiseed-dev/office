@@ -220,6 +220,8 @@ enum UKind {
     Leaf,
     Loose,
     Opaque,
+    /// A `div` that holds columns or a gallery: the table of the model
+    Columns,
 }
 
 struct RawUnit {
@@ -272,6 +274,10 @@ fn scan(s: &str) -> Vec<RawUnit> {
             let e = element_end(s, &t);
             out.push(RawUnit { kind: UKind::Leaf, name: t.name.clone(), a: t.start, b: e });
             i = e;
+        } else if t.kind == Kind::Open && matches!(name, "div" | "section") && is_columns_tag(&s[t.start..t.end]) {
+            let e = element_end(s, &t);
+            out.push(RawUnit { kind: UKind::Columns, name: t.name.clone(), a: t.start, b: e });
+            i = e;
         } else if OPAQUE_EL.contains(&name) {
             let e = element_end(s, &t);
             out.push(RawUnit { kind: UKind::Opaque, name: t.name.clone(), a: t.start, b: e });
@@ -283,6 +289,13 @@ fn scan(s: &str) -> Vec<RawUnit> {
     }
     flush(&mut out, &mut run);
     out
+}
+
+/// Whether the opening tag has a class that marks columns or a gallery (`columns`, `columns-3`,
+/// `cols`, `gallery`)
+fn is_columns_tag(open: &str) -> bool {
+    let Some(class) = crate::html::attr_of(open, "class") else { return false };
+    class.split_whitespace().any(|c| matches!(c, "columns" | "cols" | "gallery") || c.starts_with("columns-"))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -820,10 +833,79 @@ fn unit_blocks(kind: UKind, src: &str) -> Vec<Block> {
         }
         return Vec::new();
     }
+    if kind == UKind::Columns {
+        return nodes.iter().find_map(|n| if let Node::El(e) = n { columns_table(e) } else { None }).map(|t| vec![Block::Table(t)]).unwrap_or_default();
+    }
     let mut c = Conv::new();
     c.flow(&nodes, &Fmt::default());
     c.flush();
     c.blocks
+}
+
+/// The table that stands for a `div` of columns: one row, one cell for each element inside
+fn columns_table(root: &El) -> Option<Table> {
+    let mut opens = vec![root.open.clone()];
+    let mut row = Vec::new();
+    for k in &root.kids {
+        let Node::El(c) = k else { continue };
+        let mut conv = Conv::new();
+        conv.element(c, &Fmt::default());
+        conv.flush();
+        let mut paragraphs: Vec<Paragraph> = conv.blocks.into_iter().filter_map(|b| if let Block::Para(p) = b { Some(p) } else { None }).collect();
+        if paragraphs.is_empty() {
+            paragraphs.push(Paragraph { line_spacing: 1.0, ..Default::default() });
+        }
+        // A picture or a text mark stands in a `div` of its own when it is written again
+        opens.push(if VOID.contains(&c.name.as_str()) || !is_block(&c.name) { "<div>".to_string() } else { c.open.clone() });
+        row.push(Cellbox { paragraphs, ..Default::default() });
+    }
+    if row.is_empty() {
+        return None;
+    }
+    Some(Table { rows: vec![row], html_div: Some(opens), ..Default::default() })
+}
+
+/// A table of columns or of a gallery that the editor makes: `kind` is the class (`columns-2`,
+/// `columns-3` or `gallery`)
+pub fn columns_block(cells: usize, class: &str) -> Block {
+    let mut opens = vec![format!("<div class=\"{class}\">")];
+    let mut row = Vec::new();
+    for _ in 0..cells {
+        opens.push("<div>".to_string());
+        row.push(Cellbox { paragraphs: vec![Paragraph { line_spacing: 1.0, ..Default::default() }], ..Default::default() });
+    }
+    Block::Table(Table { rows: vec![row], html_div: Some(opens), ..Default::default() })
+}
+
+/// The address an embedded video or map is written with: a YouTube page address is the address
+/// of its player. None when the text is not an `http` or `https` address.
+pub fn embed_address(text: &str) -> Option<String> {
+    let t = text.trim();
+    if !(t.starts_with("https://") || t.starts_with("http://")) || t.contains(char::is_whitespace) {
+        return None;
+    }
+    let rest = t.split("://").nth(1).unwrap_or("");
+    let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let host = host.trim_start_matches("www.");
+    let id = |s: &str| s.split(['&', '?', '#', '/']).next().unwrap_or("").to_string();
+    if host == "youtu.be" && !path.is_empty() {
+        return Some(format!("https://www.youtube.com/embed/{}", id(path)));
+    }
+    if host.ends_with("youtube.com") && path.starts_with("watch") {
+        let v = path.split(['?', '&']).find_map(|kv| kv.strip_prefix("v="))?;
+        return Some(format!("https://www.youtube.com/embed/{}", id(v)));
+    }
+    Some(t.to_string())
+}
+
+/// The paragraph that stands for an embedded element (`iframe`) with this address
+pub fn embed_paragraph(url: &str) -> Paragraph {
+    let src = format!("<iframe src=\"{}\" width=\"560\" height=\"315\" allowfullscreen></iframe>", escape_attr(url));
+    let nodes = parse_nodes(&src);
+    match nodes.first() {
+        Some(Node::El(e)) => placeholder(&src, &e.name, &e.kids, e),
+        _ => Paragraph::default(),
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -890,7 +972,7 @@ pub fn read(src: &str) -> Document {
         at = u.b;
         glue.push(std::mem::take(&mut pending));
         segs.push(Seg { first: blocks.len(), count: made.len(), text: text.to_string(), defs: String::new(), fine: None });
-        let open = (u.kind == UKind::Leaf).then(|| {
+        let open = matches!(u.kind, UKind::Leaf | UKind::Columns).then(|| {
             let t = tag_at(text, 0).map(|t| text[..t.end].to_string()).unwrap_or_default();
             (u.name.clone(), t)
         });
@@ -1071,6 +1153,21 @@ impl Gen<'_> {
         out
     }
 
+    /// The `div` of columns or of a gallery: a `div` for each cell
+    fn columns(&mut self, t: &Table, opens: &[String]) -> String {
+        let outer = opens.first().cloned().unwrap_or_else(|| "<div class=\"columns\">".to_string());
+        let mut s = outer;
+        for (c, cell) in t.rows.iter().flatten().enumerate() {
+            let open = opens.get(c + 1).cloned().unwrap_or_else(|| "<div>".to_string());
+            let name: String = open.trim_start_matches('<').chars().take_while(|ch| ch.is_ascii_alphanumeric()).collect();
+            let blocks: Vec<Block> = cell.paragraphs.iter().cloned().map(Block::Para).collect();
+            let inner: Vec<String> = self.blocks(&blocks).into_iter().map(|(_, h)| h).collect();
+            s.push_str(&format!("\n{open}{}</{name}>", if inner.is_empty() { String::new() } else { format!("\n{}\n", inner.join("\n")) }));
+        }
+        s.push_str("\n</div>");
+        s
+    }
+
     fn para(&mut self, blocks: &[Block], i: usize, p: &Paragraph, out: &mut Vec<Piece>) -> usize {
         let sid = p.style_id.as_deref().unwrap_or("");
         if sid == OPAQUE {
@@ -1113,7 +1210,9 @@ impl Gen<'_> {
                 j += 1;
             }
             if !parts.is_empty() {
-                out.push(("blockquote".to_string(), format!("<blockquote>\n{}\n</blockquote>", parts.join("\n"))));
+                // One paragraph stands in the quote on one line, as it is usually written
+                let html = if parts.len() == 1 { format!("<blockquote>{}</blockquote>", parts[0]) } else { format!("<blockquote>\n{}\n</blockquote>", parts.join("\n")) };
+                out.push(("blockquote".to_string(), html));
             }
             return j;
         }
@@ -1158,6 +1257,9 @@ impl Gen<'_> {
     fn table(&mut self, t: &Table) -> Option<String> {
         if t.rows.is_empty() {
             return None;
+        }
+        if let Some(opens) = &t.html_div {
+            return Some(self.columns(t, opens));
         }
         let mut s = String::from("<table>");
         let cell = |c: &Cellbox, tag: &str| {

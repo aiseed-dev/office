@@ -3262,4 +3262,12 @@ pub const TABLE: &[(&str, &str)] = &[
     ("md_only_in_markdown", "Markdown 面板只能在 Markdown 文档中使用"),
     ("html_not_here", "HTML 无法写入此内容,因此在 HTML 文档中不可用"),
     ("html_not_written_listed", " (HTML 无法保存的内容已列在下方)"),
+    ("html_layout", "版式"),
+    ("html_embed", "嵌入视频或地图"),
+    ("html_cols2", "2 栏"),
+    ("html_cols3", "3 栏"),
+    ("html_gallery", "图库"),
+    ("html_embed_put", "已插入嵌入内容(此处不加载)"),
+    ("html_embed_address", "请先选中或复制视频或地图的地址(http 或 https),再点击“嵌入”"),
+    ("html_columns_put", "已插入区块:请在单元格中输入"),
 ];

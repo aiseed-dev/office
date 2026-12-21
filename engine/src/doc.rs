@@ -2422,6 +2422,10 @@ pub struct Table {
     /// (`ooxml` が読んだ後で当てます)。AsciiDoc の表と新しく作る表は
     /// 自分で言っているので false です
     pub style_borders_unset: bool,
+    /// A table that stands for the columns or the gallery of an HTML page (`<div class="columns">`
+    /// with a `div` for each cell): the opening tags, the outer one first and then one for each
+    /// cell. The table is written back as those `div` elements ([`crate::html_doc`]).
+    pub html_div: Option<Vec<String>>,
     /// The borders this table had when it was read with no direct
     /// `w:tblBorders` of its own (the table style's, else none). Set by
     /// `ooxml` together with `style_borders_unset`. Saving a docx leaves

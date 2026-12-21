@@ -3262,4 +3262,12 @@ pub const TABLE: &[(&str, &str)] = &[
     ("md_only_in_markdown", "Markdown 面板只能在 Markdown 文件中使用"),
     ("html_not_here", "HTML 無法寫入此內容,因此在 HTML 文件中無法使用"),
     ("html_not_written_listed", " (HTML 無法儲存的內容已列在下方)"),
+    ("html_layout", "版面"),
+    ("html_embed", "嵌入影片或地圖"),
+    ("html_cols2", "2 欄"),
+    ("html_cols3", "3 欄"),
+    ("html_gallery", "圖庫"),
+    ("html_embed_put", "已插入嵌入內容(此處不載入)"),
+    ("html_embed_address", "請先選取或複製影片或地圖的位址(http 或 https),再按「嵌入」"),
+    ("html_columns_put", "已插入區塊:請在儲存格中輸入"),
 ];

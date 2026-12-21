@@ -468,6 +468,8 @@ impl Render for Writer {
                     } else if self.fmt_is_md() {
                         // Also a new Markdown document that has no file yet
                         "md"
+                    } else if self.is_html_doc() {
+                        "html"
                     } else if self.native || self.code.is_some() {
                         "adoc"
                     } else if self.odt_source {

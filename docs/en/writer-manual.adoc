@@ -312,8 +312,27 @@ The date is inserted as *fixed text* at insertion time (not a field that changes
 * *JavaScript is never executed* (it is skipped and noted in the report). Pages that require JS won't work, and the app says so
 * *Filling and submitting*: form fields (input / select / textarea) become form fields; submit is a plain GET / POST round trip. The response becomes a page again
 * *In-page Python* (`<script type="py">`) is *never run on open*. It runs only on explicit command, inside the same sandbox as Python in Calc
-* Opened HTML can be saved as docx and printed as PDF (we don't save HTML — compatibility stops at the format boundary)
+* Opened HTML can be saved as docx and printed as PDF. A UTF-8 page that is opened from a file is edited and saved as HTML (see below)
 * Acceptance samples: `sample/html/` (01〜10); a live counterpart is the catalog and order form from `python3 sample/catalog_server.py`
+
+=== An HTML page is opened to be edited and saved as HTML
+
+An `.html` or `.htm` file in UTF-8 opens as a document, with its pages shown as they print, and you edit it on those pages. A page in another text code, and a page fetched with *Open URL*, are opened only to read and fill in, as described above. The look on the pages comes from the format of the folder (`書式/標準.toml`); the CSS of the page is not read.
+
+Save (`Ctrl+S`) writes HTML again. The page is cut into blocks: a heading, a paragraph, a list, a table, a quote, a code block, a rule. A block that you did not change is written exactly as the file had it, so a page that is opened and saved without an edit does not change by a byte, and a file kept in Git changes only where you edited. A block that you changed, or a new one, is written with the tags of its meaning: `h1` to `h6`, `p`, `ul` and `ol`, `table`, `blockquote`, `pre` with `code`, `img`, `a`, `strong`, `em`, `u`, `s`, `code`, `sup` and `sub`. A changed block keeps the attributes of its opening tag (`class`, `id`, `style`) when it is the same kind of element.
+
+Everything that is not a block of text is kept as the file had it and is never changed: the `head`, `script`, `style`, comments, and the tags of `div`, `section` and the like around the blocks. Scripts are never run. An element that the editor does not model (`iframe`, `form`, `svg`, `video`, `dl` and the like) is shown as one line, such as `[iframe] YouTube https://…`, and is written back as it was. The editor never loads what an `iframe` points to, so opening a page does not connect to the network.
+
+The right panel of an HTML page is the *HTML* panel, in place of the paragraph panel. It lists the kinds of paragraph (Normal, Quote, H1 to H6 and Code block), the marks of the text (bold, italic, underline, strikethrough, code and link), the other things that HTML holds (bulleted list, numbered list, table, image and horizontal rule) and the blocks of a web page:
+
+* *Embed video or map* puts in an `iframe`. Select the address (`http` or `https`) in the text, or copy it, and press the button. The address of a YouTube page becomes the address of its player. The editor shows the name of the service and the address, and the video or map appears in the browser of the person who reads the published page.
+* *2 columns*, *3 columns* and *Gallery* put in a `div` with the class `columns columns-2`, `columns columns-3` or `gallery`, with a `div` for each cell. In the editor the block is a table of one row, and you write in the cells (text, headings, lists and pictures). A `div` that has the class `columns`, `cols`, `gallery` or `columns-…` in a page that is opened is shown in the same way. The CSS of the design folder of the site lays them out side by side.
+
+The ribbon keeps its shape and its order. The buttons that HTML cannot write with these tags are grey, and so are their keys: the font, size and colour of characters, highlight, the alignment, spacing and background of paragraphs, headers and footers, page setup, shapes, footnotes, comments, tracked changes and form fields. The status bar says that HTML cannot hold it. The CSS of the page decides the look, so the panel does not change it. The fields of the panels of a table and an image that HTML cannot write are grey.
+
+* What HTML cannot say is not written. It is listed in the status notes after saving.
+* An inline element that the editor does not model (`span`, `font` and the like) keeps its text; when you change the block it stands in, its tag and attributes are not written again.
+* A picture that has no file of its own is written as a file next to the page, in `images/`.
 
 == Collaboration tab — no server, everything through files
 
