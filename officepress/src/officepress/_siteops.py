@@ -1673,6 +1673,9 @@ def main(argv: list | None = None) -> int:
     p.add_argument("--language", default="ja")
     p.add_argument("--accept-new-host-key", action="store_true")
 
+    from . import _design
+    _design.add_commands(cmd)
+
     a = ap.parse_args(argv)
     js = getattr(a, "json", False)
     if a.cmd == "shell":
@@ -1680,6 +1683,9 @@ def main(argv: list | None = None) -> int:
     if a.cmd == "hook":
         return _server.hook_pre_receive(sys.stdin.read().splitlines())
     try:
+        rc = _design.run(a, _emit)
+        if rc is not None:
+            return rc
         if a.cmd == "add-writer":
             key = a.key
             if a.key_file:

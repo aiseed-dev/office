@@ -320,6 +320,22 @@ Writers do not change it. Without the folder, the site is built with a common he
 The marks that the HTML can use (`{本文}`, `{メニュー}`, `{題名}`, `{日付}` and others), the page templates and the rules for links are in the link:python-manual.adoc[Python manual].
 The designer puts the folder in through the same save as a writer. The preview before publishing shows the site with the design.
 
+==== Starting from a base design
+
+Three base designs come with OfficePress: `blog` (one column of text and a narrow side column), `company` (a header bar, a large top banner and cards for the news) and `docs` (a menu column on the left and tables for the lists). All of them are plain HTML and CSS, work without the network and fit a phone screen.
+
+[source,shell]
+----
+python -m officepress design-list
+python -m officepress design-use <folder> company
+python -m officepress design-check <folder>
+python -m officepress design-preview <folder> --out <a folder for the sample>
+----
+
+`design-use` puts the files into `デザイン/` together with `AI向けの説明.md`. It lists every mark, the rules of the repeated parts, the role of each file and what must not be changed. Give the folder to an AI and ask for the look you want (the colours, the layout, or the look of your present site, whose HTML you hand over). The file is not published.
+
+After every change, run `design-check`. It reports marks the build does not know, repeated parts that cannot work, links that lead nowhere, files that need the network, missing files and the warnings of a build of a sample site. `design-preview` builds that sample site, so that you can open the pages in a browser. Neither command reads the articles of the site or touches its git. `design-use` does not overwrite a `デザイン/` that has files in it unless you add `--overwrite`.
+
 === Importing a WordPress site
 
 `python -m officepress import-wxr <export file> <site folder> [--uploads <folder>] [--json]` reads the file that WordPress writes with Tools > Export (All content) into the site folder. It does not use the network.
@@ -381,6 +397,8 @@ Every button has a command, so that a program, or an AI such as Claude from a ph
 |画像を入れる |`python -m officepress image <folder> <path> <picture file> --alt ...`
 |履歴 |`python -m officepress history <folder>`
 |Read a WordPress export into the site folder |`python -m officepress import-wxr <export file> <folder> --uploads <uploads folder>`
+|A base design into `デザイン/` |`python -m officepress design-use <folder> <name>` (list: `design-list`)
+|Check the design, and look at it |`python -m officepress design-check <folder>`, `python -m officepress design-preview <folder> --out <folder>`
 |Publish scheduled articles on time (on the server) |`python -m officepress serve-publish <working copy> --if-due`
 |===
 

@@ -42,6 +42,8 @@ DESIGN_DIR = "デザイン"
 # The templates in the design folder: the kind of page -> file name.
 DESIGN_FILES = {"page": "ページ.html", "top": "トップ.html", "category": "カテゴリー.html",
                 "archive": "記事一覧.html"}
+# The description of the design for AI (made by `officepress design-use`): it is not published.
+DESIGN_NOTES = "AI向けの説明.md"
 PAGE_SUFFIXES = (".md", ".adoc", ".html")
 MANIFEST = ".site-files"
 
@@ -1085,7 +1087,7 @@ def _load_design(folder: str, b: _Builder, r: Report) -> list:
         b.css_base = "content"
     files = []
     for rel in _walk(root, ""):
-        if rel in DESIGN_FILES.values():
+        if rel in DESIGN_FILES.values() or rel == DESIGN_NOTES:
             continue
         files.append((rel, os.path.join(root, *rel.split("/"))))
     return files

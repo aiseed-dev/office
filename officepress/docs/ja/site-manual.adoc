@@ -320,6 +320,22 @@ WantedBy=timers.target
 HTML に書ける印(`{本文}`、`{メニュー}`、`{題名}`、`{日付}` など)、ページごとの元の HTML、リンクの書き方は、link:python-manual.adoc[Python の手引き]にあります。
 デザイナーは、書く人と同じ保存で、このフォルダーを入れます。公開の前に確かめる画面では、デザインを当てたサイトが見られます。
 
+==== 元になるデザインから始める
+
+OfficePress には、元になるデザインが 3 つ入っています。`blog`(1 つの列の文章と、細い横の列)、`company`(上の帯、大きなトップの見出し、お知らせのカード)、`docs`(左のメニューの列と、表の一覧)です。どれも普通の HTML と CSS で、ネットに繋がなくても動き、スマートフォンの画面幅でも読めます。
+
+[source,shell]
+----
+python -m officepress design-list
+python -m officepress design-use <フォルダー> company
+python -m officepress design-check <フォルダー>
+python -m officepress design-preview <フォルダー> --out <見本を作るフォルダー>
+----
+
+`design-use` は、`デザイン/` にファイルを写し、`AI向けの説明.md` を一緒に置きます。この説明には、印の一覧、繰り返す部分の決まり、ファイルの役割、変えない物が書いてあります。フォルダーを AI に渡して、好みの見た目(色、並び、今のサイトの見た目。今のサイトの HTML を渡します)を頼みます。この説明のファイルは、公開しません。
+
+直すたびに `design-check` を実行します。ビルダーが知らない印、繰り返せない部分、つながらないリンク、ネットが要る物、足りないファイル、見本のサイトを作ったときの警告を出します。`design-preview` は、見本のサイトを作ります。できたページは、ブラウザーで開いて見ます。どちらも、サイトの記事を読まず、git にも触りません。ファイルが入っている `デザイン/` には、`--overwrite` を付けないと、`design-use` は上書きしません。
+
 === WordPress のサイトを取り込む
 
 `python -m officepress import-wxr <書き出したファイル> <サイトのフォルダー> [--uploads <フォルダー>] [--json]` は、WordPress の「ツール」の「エクスポート」(すべてのコンテンツ)で書き出したファイルを、サイトのフォルダーに読み込みます。ネットにはつなぎません。
@@ -381,6 +397,8 @@ HTML に書ける印(`{本文}`、`{メニュー}`、`{題名}`、`{日付}` な
 |画像を入れる |`python -m officepress image <フォルダー> <パス> <画像のファイル> --alt ...`
 |履歴 |`python -m officepress history <フォルダー>`
 |WordPress の書き出しをサイトのフォルダーに読み込む |`python -m officepress import-wxr <書き出したファイル> <フォルダー> --uploads <uploads のフォルダー>`
+|元になるデザインを `デザイン/` に写す |`python -m officepress design-use <フォルダー> <名前>`(一覧は `design-list`)
+|デザインの確かめと、見た目の確認 |`python -m officepress design-check <フォルダー>`、`python -m officepress design-preview <フォルダー> --out <フォルダー>`
 |予約の記事を時刻どおりに公開(サーバー) |`python -m officepress serve-publish <作業コピー> --if-due`
 |===
 
