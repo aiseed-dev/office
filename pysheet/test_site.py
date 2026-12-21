@@ -133,5 +133,65 @@ res = subprocess.run([sys.executable, "-m", "officework.site", "build", src, "--
 check(res.returncode == 0 and os.path.isfile(os.path.join(root, "o2", "index.html")), res.stderr)
 check(snapshot().get("index.html") == open(os.path.join(root, "o2", "index.html"), "rb").read(), "--out differs")
 
+# ---- a design folder: templates with marks, an article list that repeats, assets copied
+root2 = tempfile.mkdtemp(prefix="ow-site-d-")
+src2 = os.path.join(root2, "src")
+shutil.copytree(src, src2, ignore=shutil.ignore_patterns("公開"))
+os.makedirs(os.path.join(src2, "デザイン", "img"))
+with open(os.path.join(src2, "デザイン", "img", "logo.png"), "wb") as f:
+    f.write(png(4, 4))
+with open(os.path.join(src2, "デザイン", "theme.css"), "w", encoding="utf-8") as f:
+    f.write("body { color: #123 }\n")
+with open(os.path.join(src2, "about.md"), "w", encoding="utf-8") as f:
+    f.write("---\ntitle: 会社について\n---\n会社の説明です。\n")
+with open(os.path.join(src2, "デザイン", "ページ.html"), "w", encoding="utf-8") as f:
+    f.write('<html lang="{言語}"><head><title>{窓の題名}</title><link rel="stylesheet" href="theme.css">'
+            '<style>a{color:red}</style></head><body><img src="img/logo.png">'
+            '<a href="index.html">{サイトの題名}</a><nav>{メニュー}</nav>'
+            '<p>{日付}|{カテゴリー}</p>{本文}<ul>'
+            '<li><a href="{記事.リンク}">{記事.題名}</a></li></ul><i>{ない印}</i></body></html>')
+with open(os.path.join(src2, "デザイン", "トップ.html"), "w", encoding="utf-8") as f:
+    f.write('<body><h1>{サイトの題名}</h1><div class="card"><b>{記事.題名}</b>'
+            '<small>{記事.日付}</small></div></body>')
+r3 = site.build(src2)
+out2 = os.path.join(src2, "公開")
+
+
+def read2(rel):
+    with open(os.path.join(out2, *rel.split("/")), "rb") as f:
+        return f.read().decode("utf-8")
+
+
+check(r3.unknown_marks == ["デザイン/ページ.html: {ない印}"], r3.unknown_marks)
+check("{ない印}" in read2("first.html"), "an unknown mark must stay as written")
+check(os.path.isfile(os.path.join(out2, "theme.css")) and os.path.isfile(os.path.join(out2, "img", "logo.png")),
+      "design files are not copied")
+check(not os.path.exists(os.path.join(out2, "デザイン")), "the design folder itself was copied")
+top = read2("index.html")
+check(top.count('<div class="card">') == 3, top)      # the part around the mark repeats per article
+check(top.index("二つ目の記事") < top.index("最初の記事"), "order of the repeated part")
+check("{" not in top and "<h1>試験サイト</h1>" in top, top)
+page2 = read2("memo/second.html")
+check('href="../theme.css"' in page2 and 'src="../img/logo.png"' in page2 and 'href="../index.html"' in page2,
+      page2)
+check('<a href="../first.html">最初の記事</a>' in page2, page2)
+check(page2.count("<li><a") == 3 and 'a{color:red}' in page2, page2)  # css braces are not marks
+check('<nav><a href="../index.html">ホーム</a>' in page2 and "2026-12-10" in page2, page2)
+check('href="../content.css"' not in page2 and not os.path.exists(os.path.join(out2, "style.css")), "css")
+check("<title>二つ目の記事 - 試験サイト</title>" in page2, page2)
+one = {}
+for d, _dirs, files in os.walk(out2):
+    for n in files:
+        with open(os.path.join(d, n), "rb") as f:
+            one[os.path.relpath(os.path.join(d, n), out2)] = f.read()
+site.build(src2)
+two = {}
+for d, _dirs, files in os.walk(out2):
+    for n in files:
+        with open(os.path.join(d, n), "rb") as f:
+            two[os.path.relpath(os.path.join(d, n), out2)] = f.read()
+check(one == two, "builds with a design folder differ")
+shutil.rmtree(root2, ignore_errors=True)
+
 shutil.rmtree(root, ignore_errors=True)
 print("ok")

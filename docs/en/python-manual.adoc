@@ -1300,7 +1300,7 @@ site/
   公開/                the output (made by the build)
 ----
 
-Every `.md`, `.adoc` and `.html` file under the folder is a page, except the settings file, the folders `書式` and `テンプレート`, the output folder, and the files and folders whose names start with a dot.
+Every `.md`, `.adoc` and `.html` file under the folder is a page, except the settings file, the folders `書式`, `テンプレート` and `デザイン`, the output folder, and the files and folders whose names start with a dot.
 
 === The settings (サイト.toml)
 
@@ -1371,6 +1371,70 @@ URL = "https://example.com/blog/"
 Links written as `.md` or `.adoc` are rewritten to `.html`. A link to a page that does not exist, to a draft, or to a file that does not exist is in `report.broken_links`.
 The build does not write the time of the build anywhere, so building twice without a change gives the same bytes. This makes it safe to upload the output with SFTP and compare it with the files on the server.
 
+=== The design of the site (the folder デザイン)
+
+The look of the pages can be made by an AI or a web designer, as HTML and CSS.
+Put the files in the folder `デザイン/` at the top of the site folder. People who write the pages do not change it.
+It is not a page, and the folder itself is not copied to the output.
+Without it, the site is built as described above.
+
+* `ページ.html`: the template of every page (articles, fixed pages and, if they have no template of their own, the front page, the categories and the archive)
+* `トップ.html`, `カテゴリー.html`, `記事一覧.html`: the front page, a category page and the archive. All three are optional
+* Every other file of the folder (CSS, pictures, fonts) is copied to the output at the same path, without the folder name: `デザイン/img/logo.png` becomes `img/logo.png`
+
+A template is an HTML file with marks. A mark is written `{name}`, in the same way as in the form templates: the name has no white space. `{{name}}` is read too. Braces in CSS and scripts (`a{color:red}`) are not marks.
+The build puts the content into the marks. **A mark that is not known is left as written** and is listed in `report.unknown_marks`.
+
+The links in a template (`href` and `src`) are written from the top of the site, such as `href="theme.css"` and `src="img/logo.png"`. For a page in a sub-folder, the build writes `../theme.css`.
+
+[cols="1,3"]
+|===
+|Mark |Content
+
+|`{サイトの題名}` `{サイトの説明}` `{ヘッダー}` `{フッター}` |The settings of the same name (`タイトル`, `説明`, `ヘッダー`, `フッター`)
+|`{言語}` |The setting `言語`
+|`{メニュー}` |The menu as links (`<a href="...">label</a>`, one per line)
+|`{題名}` |The title of the page. The front page has the title of the site; a category page has "カテゴリー: name"
+|`{窓の題名}` |For `<title>`: the title of the page, then the title of the site
+|`{本文}` |The body of the page as HTML. On the front page, a category page and the archive, it is the list that the build makes without a template
+|`{日付}` |The date of an article, `YYYY-MM-DD`. Empty on a fixed page and in the lists
+|`{カテゴリー}` |On an article: the links to its categories. On a category page: the name of the category
+|`{説明}` |The first paragraph of the page
+|`{アドレス}` |The address of the page (from `URL`; a relative link if `URL` is empty)
+|`{ルート}` |The path to the top of the site from the page: empty at the top, `../` in a sub-folder
+|`{本文のCSS}` |The CSS the engine wrote for the body (the Web format). The build writes it as `content.css`. Link to it from the template
+|`{フィードのリンク}` |The link to `feed.xml`
+|===
+
+A list is written once, and the part around the marks repeats. The part is the nearest `<li>`, `<tr>`, `<article>`, `<section>` or `<div>` around a mark `{group.item}`. If the group has no item, the part is removed.
+
+[cols="1,3"]
+|===
+|Group |Items
+
+|`{記事.題名}` `{記事.リンク}` `{記事.日付}` `{記事.説明}` `{記事.カテゴリー}` |Articles. In `ページ.html` and `トップ.html`: the latest `トップの記事数` articles. In `カテゴリー.html`: the articles of the category. In `記事一覧.html`: all articles
+|`{メニュー.ラベル}` `{メニュー.リンク}` |The items of the menu
+|`{カテゴリー一覧.名前}` `{カテゴリー一覧.リンク}` `{カテゴリー一覧.件数}` |The categories and the number of their articles
+|===
+
+[source,html]
+----
+<!-- デザイン/トップ.html -->
+<html lang="{言語}"><head><title>{窓の題名}</title>
+<link rel="stylesheet" href="theme.css"></head>
+<body>
+<header><img src="img/logo.png" alt=""> {サイトの題名} <nav>{メニュー}</nav></header>
+<article class="card">
+  <h2><a href="{記事.リンク}">{記事.題名}</a></h2>
+  <p>{記事.説明}</p> <small>{記事.日付}</small>
+</article>
+<footer>{フッター}</footer>
+</body></html>
+----
+
+If there is `ページ.html`, the CSS and the header of the built-in layout are not used (`style.css` is not written).
+If a file of `デザイン/` has the same path as a file the build wrote, the file of `デザイン/` is used, and the report has a warning.
+
 === The API
 
 [cols="1,3"]
@@ -1385,6 +1449,7 @@ The build does not write the time of the build anywhere, so building twice witho
 |`Report.broken_links` |A list of `(page, link)`
 |`Report.untitled` |The pages without a title
 |`Report.copied`, `Report.removed` |The files copied, and the files of the earlier build that were removed
+|`Report.unknown_marks` |The marks of the templates that the build does not know (left as written)
 |`Report.warnings` |Other notices, such as a setting that cannot be read
 |`site.load_settings(folder)` |The settings as a `Settings`
 |`site.scan(folder)` |The pages as a list of `Page` (`rel`, `title`, `date`, `categories`, `draft`, `body`, `excerpt`), for a program that shows or edits them

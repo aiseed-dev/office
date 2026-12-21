@@ -35,7 +35,11 @@ __all__ = ["Settings", "Page", "Report", "load_settings", "scan", "build"]
 SETTINGS_NAMES = ("サイト.toml", "site.toml")
 DEFAULT_OUT = "公開"
 # Folders that hold no pages: the formats, the templates and the output.
-SKIP_DIRS = {"書式", "テンプレート", "__pycache__"}
+SKIP_DIRS = {"書式", "テンプレート", "デザイン", "__pycache__"}
+DESIGN_DIR = "デザイン"
+# The templates in the design folder: the kind of page -> file name.
+DESIGN_FILES = {"page": "ページ.html", "top": "トップ.html", "category": "カテゴリー.html",
+                "archive": "記事一覧.html"}
 PAGE_SUFFIXES = (".md", ".adoc", ".html")
 MANIFEST = ".site-files"
 
@@ -500,6 +504,7 @@ class Report:
     copied: list = field(default_factory=list)     # files copied (pictures and other files)
     removed: list = field(default_factory=list)    # files of an earlier build that are gone now
     warnings: list = field(default_factory=list)
+    unknown_marks: list = field(default_factory=list)  # "template: {name}" left as written
 
     def __str__(self) -> str:
         lines = [
@@ -508,7 +513,8 @@ class Report:
             f"categories {len(self.categories)}, files copied {len(self.copied)}",
         ]
         for label, items in (("draft skipped", self.skipped_drafts), ("no title", self.untitled),
-                             ("removed", self.removed), ("warning", self.warnings)):
+                             ("removed", self.removed), ("warning", self.warnings),
+                             ("unknown mark", self.unknown_marks)):
             lines += [f"  {label}: {i}" for i in items]
         lines += [f"  broken link: {p} -> {l}" for p, l in self.broken_links]
         return "\n".join(lines)
@@ -573,6 +579,129 @@ def _is_external(link: str) -> bool:
     return False
 
 
+# ---------------------------------------------------------------- design (templates)
+
+# A mark is `{name}` as in the form templates (`engine/src/fill.rs`): a name without white
+# space. `{{name}}` is read too. Names with `:` or `;` are CSS, not marks.
+_MARK = re.compile(r"\{\{([^{}\s:;]+)\}\}|\{([^{}\s:;]+)\}")
+_UNIT_TAGS = ("li", "tr", "article", "section", "div")
+_VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+_TAG = re.compile(r"<(/?)([a-zA-Z][a-zA-Z0-9]*)\b[^>]*?(/?)>|<!--.*?-->", re.S)
+_RAW = re.compile(r"<(style|script)\b.*?</\1\s*>", re.S | re.I)
+
+
+def _raw_spans(text: str) -> list:
+    return [(m.start(), m.end()) for m in _RAW.finditer(text)]
+
+
+def _in(spans: list, i: int) -> bool:
+    return any(a <= i < b for a, b in spans)
+
+
+def _find_units(text: str, groups: set) -> list:
+    """The parts of the template that repeat: (start, end, group). A part is the nearest
+    `<li>`, `<tr>`, `<article>`, `<section>` or `<div>` around a mark `{group.item}`."""
+    raw = _raw_spans(text)
+    stack: list = []   # (tag, start)
+    elements: list = []  # (start, end, tag)
+    for m in _TAG.finditer(text):
+        if m.group(2) is None or _in(raw, m.start()):
+            continue
+        tag = m.group(2).lower()
+        if tag in _VOID or m.group(3):
+            continue
+        if not m.group(1):
+            stack.append((tag, m.start()))
+        else:
+            for i in range(len(stack) - 1, -1, -1):
+                if stack[i][0] == tag:
+                    elements.append((stack[i][1], m.end(), tag))
+                    del stack[i:]
+                    break
+    units: dict = {}
+    for m in _MARK.finditer(text):
+        name = m.group(1) or m.group(2)
+        if "." not in name or _in(raw, m.start()):
+            continue
+        group = name.split(".", 1)[0]
+        if group not in groups:
+            continue
+        best = None
+        for a, b, tag in elements:
+            if tag in _UNIT_TAGS and a <= m.start() and m.end() <= b:
+                if best is None or a >= best[0]:
+                    best = (a, b)
+        if best:
+            units[best] = group
+    out = []
+    for (a, b), g in sorted(units.items()):
+        if not any(x <= a and b <= y and (x, y) != (a, b) for (x, y) in units):  # outermost only
+            out.append((a, b, g))
+    return out
+
+
+def _subst(text: str, lookup, unknown: set) -> str:
+    """Puts the values into the marks in one pass (a value is never read as a mark).
+    A mark that has no value is left as written and noted."""
+    raw = _raw_spans(text)
+
+    def one(m):
+        if _in(raw, m.start()):
+            return m.group(0)
+        name = m.group(1) or m.group(2)
+        v = lookup(name)
+        if v is None:
+            unknown.add(name)
+            return m.group(0)
+        return v
+
+    return _MARK.sub(one, text)
+
+
+def _fill_template(text: str, scalars: dict, groups: dict, unknown: set) -> str:
+    """`scalars`: name -> text. `groups`: group -> list of {item: text}. The part around
+    a `{group.item}` is repeated once for each item (nothing, if the group is empty)."""
+    results: list = []
+    out, pos = [], 0
+    for a, b, g in _find_units(text, set(groups)):
+        if a < pos:
+            continue
+        piece = text[a:b]
+        parts = []
+        for item in groups[g]:
+            def look(name, item=item, g=g):
+                if name.startswith(g + "."):
+                    return item.get(name.split(".", 1)[1])
+                return scalars.get(name)
+            parts.append(_subst(piece, look, unknown))
+        out.append(text[pos:a])
+        out.append(f"\x00{len(results)}\x00")
+        results.append("".join(parts))
+        pos = b
+    out.append(text[pos:])
+    filled = _subst("".join(out), scalars.get, unknown)
+    return re.sub(r"\x00(\d+)\x00", lambda m: results[int(m.group(1))], filled)
+
+
+def _root_relative_links(text: str, url: str) -> str:
+    """Links in a template are written from the top of the site (`href="style.css"`).
+    Makes them work from the page at `url` (a sub-folder page gets `../style.css`)."""
+    def fix(m):
+        attr, q, link = m.group(1), m.group(2), m.group(3)
+        if "{" in link or link == "" or _is_external(link) or link.startswith("/"):
+            return m.group(0)
+        sp = urlsplit(link)
+        path = posixpath.normpath(unquote(sp.path))
+        path = re.sub(r"\.(md|adoc)$", ".html", path, flags=re.I)
+        new = quote(posixpath.relpath(path, posixpath.dirname(url) or "."), safe="/-_.~")
+        frag = "#" + sp.fragment if sp.fragment else ""
+        return f"{attr}={q}{new}{frag}{q}"
+
+    raw = _raw_spans(text)
+    return re.sub(r'\b(href|src)=(["\'])(.*?)\2',
+                  lambda m: m.group(0) if _in(raw, m.start()) else fix(m), text, flags=re.S | re.I)
+
+
 class _Builder:
     def __init__(self, folder: str, settings: Settings, pages: list, report: Report):
         self.folder = folder
@@ -592,6 +721,9 @@ class _Builder:
                 cats.setdefault(c, []).append(p)
         self.cats = dict(sorted(cats.items()))
         self.css_files: dict = {}      # css text -> file name under the output
+        self.design: dict = {}         # kind -> template text (the folder デザイン/)
+        self.css_base = "style"
+        self.unknown: set = set()
 
     # --- shared parts
 
@@ -611,10 +743,64 @@ class _Builder:
     def css_for(self, css: str) -> str:
         if css not in self.css_files:
             n = len(self.css_files)
-            self.css_files[css] = "style.css" if n == 0 else f"style-{n + 1}.css"
+            self.css_files[css] = f"{self.css_base}.css" if n == 0 else f"{self.css_base}-{n + 1}.css"
         return self.css_files[css]
 
-    def wrap(self, url: str, title: str, inner: str, css: str, description: str = "") -> str:
+    def _article_item(self, p: Page, url: str) -> dict:
+        return {"題名": _esc(p.title), "リンク": _esc(_href(url, p.url)), "日付": p.date.strftime("%Y-%m-%d"),
+                "説明": _esc(p.excerpt), "カテゴリー": self._cat_links(p, url)}
+
+    def _cat_links(self, p: Page, url: str) -> str:
+        return " ".join(f'<a href="{_esc(_href(url, "category/" + _slug(c) + ".html"))}">{_esc(c)}</a>'
+                        for c in p.categories)
+
+    def design_render(self, url, kind, title, content, css, page, description, extra):
+        """Fills the template of the design folder for this kind of page, or None."""
+        name = DESIGN_FILES.get(kind, DESIGN_FILES["page"])
+        tpl = self.design.get(kind) or self.design.get("page")
+        if tpl is None:
+            return None
+        if self.design.get(kind) is None:
+            name = DESIGN_FILES["page"]
+        w = self.words
+        menu = [(label, self._menu_href(url, link)) for label, link in self.menu()]
+        full_title = title if not self.s.title or title == self.s.title else f"{title} - {self.s.title}"
+        base = self.s.url
+        scalars = {
+            "サイトの題名": _esc(self.site_title()), "サイトの説明": _esc(self.s.description),
+            "ヘッダー": _esc(self.s.header), "フッター": _esc(self.s.footer), "言語": _esc(self.s.language),
+            "メニュー": "\n".join(f'<a href="{_esc(h)}">{_esc(l)}</a>' for l, h in menu),
+            "題名": _esc(title), "窓の題名": _esc(full_title), "本文": content,
+            "日付": page.date.strftime("%Y-%m-%d") if page and page.is_article else "",
+            "カテゴリー": self._cat_links(page, url) if page else "",
+            "説明": _esc(description),
+            "アドレス": _esc((base + quote(url, safe="/-_.~")) if base else _href(url, url)),
+            "ルート": _esc(posixpath.relpath(".", posixpath.dirname(url) or ".") + "/"
+                          if posixpath.dirname(url) else ""),
+            "本文のCSS": _esc(_href(url, self.css_for(css))), "フィードのリンク": _esc(_href(url, "feed.xml")),
+        }
+        scalars.update(extra.get("scalars", {}))
+        latest = self.articles[: max(self.s.front_count, 0)]
+        groups = {
+            "メニュー": [{"ラベル": _esc(l), "リンク": _esc(h)} for l, h in menu],
+            "記事": [self._article_item(p, url) for p in extra.get("posts", latest)],
+            "カテゴリー一覧": [{"名前": _esc(c), "リンク": _esc(_href(url, "category/" + _slug(c) + ".html")),
+                            "件数": str(len(ps))} for c, ps in self.cats.items()],
+        }
+        unknown: set = set()
+        text = _root_relative_links(tpl, url)
+        text = _fill_template(text, scalars, groups, unknown)
+        for n in sorted(unknown):
+            self.unknown.add(f"{DESIGN_DIR}/{name}: {{{n}}}")
+        return text
+
+    def wrap(self, url: str, title: str, inner: str, css: str, description: str = "",
+             kind: str = "page", content: str | None = None, page: Page | None = None,
+             extra: dict | None = None) -> str:
+        done = self.design_render(url, kind, title, inner if content is None else content, css, page,
+                                  description, extra or {})
+        if done is not None:
+            return done
         w = self.words
         nav = []
         for label, link in self.menu():
@@ -721,7 +907,8 @@ class _Builder:
                 body = meta + body
         inner = f'<article class="{"post" if page.is_article else "page"}">\n{body}</article>\n'
         css = page.css or self.default_css
-        self.files[url] = self.wrap(url, page.title, inner, css, page.excerpt).encode("utf-8")
+        self.files[url] = self.wrap(url, page.title, inner, css, page.excerpt, "page",
+                                    self.rewrite(page, page.body), page).encode("utf-8")
         for rel, data in page.assets:
             self.files.setdefault(rel, data)
 
@@ -741,7 +928,8 @@ class _Builder:
             if len(self.articles) > len(posts):
                 inner += f'<p><a href="archive.html">{_esc(w["more"])}</a></p>\n'
             self.files["index.html"] = self.wrap(
-                "index.html", title, inner, self.default_css, self.s.description).encode("utf-8")
+                "index.html", title, inner, self.default_css, self.s.description, "top",
+                extra={"posts": posts}).encode("utf-8")
         # the archive
         if "archive.html" in user_urls:
             self.r.warnings.append("archive.html comes from a page; the archive is not made")
@@ -759,7 +947,8 @@ class _Builder:
             for y in sorted(years, reverse=True):
                 inner += f'<h2 class="archive-year">{y}</h2>\n' + self.post_list("archive.html", years[y], False)
             self.files["archive.html"] = self.wrap(
-                "archive.html", w["archive"], inner, self.default_css).encode("utf-8")
+                "archive.html", w["archive"], inner, self.default_css, kind="archive",
+                extra={"posts": self.articles}).encode("utf-8")
         # one page per category
         for c, posts in self.cats.items():
             url = f"category/{_slug(c)}.html"
@@ -767,7 +956,9 @@ class _Builder:
                 self.r.warnings.append(f"{url} already exists; the category {c} has no page")
                 continue
             inner = f'<h1>{_esc(w["category"].format(c))}</h1>\n' + self.post_list(url, posts)
-            self.files[url] = self.wrap(url, w["category"].format(c), inner, self.default_css).encode("utf-8")
+            self.files[url] = self.wrap(
+                url, w["category"].format(c), inner, self.default_css, kind="category",
+                extra={"posts": posts, "scalars": {"カテゴリー": _esc(c)}}).encode("utf-8")
         self.r.categories = list(self.cats)
 
     def rfc822(self, d: _dt.datetime) -> str:
@@ -826,6 +1017,29 @@ def _default_css(stage: _Stage) -> str:
     return m.group(1) if m else ""
 
 
+def _load_design(folder: str, b: _Builder, r: Report) -> list:
+    """Reads the templates of `デザイン/` into the builder. Returns the other files of the
+    folder (CSS, pictures...) as (path under the output, source path)."""
+    root = os.path.join(folder, DESIGN_DIR)
+    if not os.path.isdir(root):
+        return []
+    for kind, name in DESIGN_FILES.items():
+        p = os.path.join(root, name)
+        if os.path.isfile(p):
+            with open(p, "rb") as f:
+                b.design[kind] = f.read().decode("utf-8")
+    if b.design and "page" not in b.design:
+        r.warnings.append(f"{DESIGN_DIR}/{DESIGN_FILES['page']} is missing: the pages use the built-in layout")
+    if "page" in b.design:
+        b.css_base = "content"
+    files = []
+    for rel in _walk(root, ""):
+        if rel in DESIGN_FILES.values():
+            continue
+        files.append((rel, os.path.join(root, *rel.split("/"))))
+    return files
+
+
 def build(folder: str, out: str | None = None) -> Report:
     """Builds the site in `folder` into `out` (default: the `出力` setting, `公開` under the
     folder). Returns a `Report`. The build reads and writes files only; it never uses
@@ -854,6 +1068,7 @@ def build(folder: str, out: str | None = None) -> Report:
 
     b = _Builder(folder, s, pages, r)
     b.default_css = default_css
+    design_files = _load_design(folder, b, r)
     # build the pages in a fixed order: all css names are decided by it
     b.css_for(default_css)
     for p in pages:
@@ -861,7 +1076,13 @@ def build(folder: str, out: str | None = None) -> Report:
     b.build_lists()
     b.feed()
     for css, name in b.css_files.items():
-        b.files[name] = (css + SITE_CSS).encode("utf-8")
+        b.files[name] = (css + ("" if "page" in b.design else SITE_CSS)).encode("utf-8")
+    for rel, src in design_files:
+        if rel in b.files:
+            r.warnings.append(f"{DESIGN_DIR}/{rel} replaces the file the build made at the same path")
+        with open(src, "rb") as f:
+            b.files[rel] = f.read()
+        r.copied.append(rel)
     for rel, src in sorted(b.copies.items()):
         if rel in b.files:
             continue
@@ -869,6 +1090,7 @@ def build(folder: str, out: str | None = None) -> Report:
             b.files[rel] = f.read()
         r.copied.append(rel)
     r.broken_links = sorted(set(r.broken_links))
+    r.unknown_marks = sorted(b.unknown)
     _write(out_dir, b.files, r)
     r.built = sorted(k for k in b.files if k.endswith(".html"))
     return r
