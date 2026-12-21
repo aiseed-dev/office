@@ -123,6 +123,9 @@ const SAGARI_KITEI: f32 = 0.12;
 /// 表では、8桁の数が入るはずのセルで 3mm 足りず `#####` になっていました
 /// (2026-08-31)。
 const MASU_PAD_MM: f32 = 2.0 * 25.4 / 96.0;
+/// The grid line takes a pixel of the width a wrapped text gets, beside the
+/// padding (Excel keeps 5 pixels out of a column: `book::row_fit`)
+const WRAP_GRID_MM: f32 = 25.4 / 96.0;
 
 /// **半角の書体の名前に付ける印**(2026-08-31 発注者)。
 ///
@@ -370,24 +373,42 @@ pub fn page_starts(grid: &Grid, paper: Paper, setup: &PrintSetup) -> (Vec<u32>, 
 }
 
 
-/// Where a line of a wrapped cell may be broken inside its Latin word: the
-/// byte index the next line starts at, or None when the line has no earlier
-/// break (it is one word, so it is cut at a letter). A break is after a space
-/// or a hyphen and next to a letter that is not ASCII
-fn word_break(line: &str) -> Option<usize> {
-    let mut at = None;
-    let mut prev: Option<char> = None;
-    for (i, c) in line.char_indices() {
-        if let Some(p) = prev {
-            let after_space = p == ' ' || p == '\u{3000}';
-            let after_hyphen = p == '-' && c.is_ascii_alphanumeric();
-            if (after_space && c != ' ') || after_hyphen || !p.is_ascii() || !c.is_ascii() {
-                at = Some(i);
-            }
+/// **Tell the book how wide the characters of an installed font are**, so
+/// that a row fitted after a form fill ([`book::row_fit`]) counts its lines
+/// with the same widths this page is drawn with. Call it once, before filling
+pub fn install_cell_measure() {
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex, OnceLock};
+    type Faces = HashMap<String, Option<Arc<Vec<u8>>>>;
+    static FACES: OnceLock<Mutex<Faces>> = OnceLock::new();
+    static WIDTHS: OnceLock<Mutex<HashMap<(String, char), Option<f32>>>> = OnceLock::new();
+    fn em(font: &str, c: char) -> Option<f32> {
+        let key = (font.to_string(), c);
+        let widths = WIDTHS.get_or_init(Default::default);
+        if let Some(v) = widths.lock().ok()?.get(&key) {
+            return *v;
         }
-        prev = Some(c);
+        let data = {
+            let mut faces = FACES.get_or_init(Default::default).lock().ok()?;
+            faces
+                .entry(font.to_string())
+                .or_insert_with(|| {
+                    let wanted = if font.is_empty() { None } else { Some(font) };
+                    let (fam, _) = typeset::font::for_document(wanted).ok()?;
+                    typeset::font::load_arc(fam).ok()
+                })
+                .clone()
+        };
+        let v = data.and_then(|d| {
+            let face = ttf_parser::Face::parse(&d, 0).ok()?;
+            let upem = face.units_per_em() as f32;
+            let a = face.glyph_hor_advance(face.glyph_index(c)?)?;
+            (upem > 0.0).then(|| a as f32 / upem)
+        });
+        widths.lock().ok()?.insert(key, v);
+        v
     }
-    at
+    book::cell_wrap::set_measure(em);
 }
 
 /// A stretch of a header or footer section in one look
@@ -2630,55 +2651,48 @@ fn draw_sheet(
             // 作った行は、字が無くても1行ぶんの高さを取ります。折り返しで
             // できた行は、空なら出しません
             let mut mamoru: Vec<bool> = vec![true];
-            let mut yoko = 0.0f32;
-            for (t, rp, rf, rz, lk) in &kire {
-                for (i, danraku) in t.split('\n').enumerate() {
-                    if i > 0 {
-                        // セルの中の改行(Alt+Enter)
+            // **The lines come from `book::cell_wrap::line_ranges`**, the routine the
+            // row fit counts with too: a Latin word is not split, a space at the end
+            // of a line stays there, and a line neither begins with "、" or "）" nor
+            // ends with "（" (the character before goes down). The text of all runs is
+            // taken together, so that a line may carry more than one run
+            let wrap_w = if wrap_on { (naka - WRAP_GRID_MM).max(pt * 25.4 / 72.0) } else { f32::INFINITY };
+            let mut para: Vec<(char, f32, usize)> = Vec::new();
+            let mut paras: Vec<Vec<(char, f32, usize)>> = Vec::new();
+            for (ri, (t, rp, rf, _, _)) in kire.iter().enumerate() {
+                for ch in t.chars() {
+                    if ch == '\n' {
+                        paras.push(std::mem::take(&mut para));
+                    } else {
+                        para.push((ch, haba.ji_mm(ji_fno(fno_of(rf), ch) as usize, ch, *rp), ri));
+                    }
+                }
+            }
+            paras.push(para);
+            for (pi, para) in paras.iter().enumerate() {
+                if pi > 0 {
+                    // A newline inside the cell (Alt+Enter)
+                    gyou.push(Vec::new());
+                    mamoru.push(true);
+                }
+                let cs: Vec<(char, f32)> = para.iter().map(|p| (p.0, p.1)).collect();
+                for (li, r) in book::cell_wrap::line_ranges(&cs, wrap_w).into_iter().enumerate() {
+                    if li > 0 {
                         gyou.push(Vec::new());
-                        mamoru.push(true);
-                        yoko = 0.0;
+                        mamoru.push(false);
                     }
-                    let mut ima = String::new();
-                    for ch in danraku.chars() {
-                        let w = haba.ji_mm(ji_fno(fno_of(rf), ch) as usize, ch, *rp);
-                        // **行末の空白では折り返しません**(2026-08-31 発注者)。
-                        // 空白1つのために行を替えると、その行は空白だけに
-                        // なり、紙の上では空の行に見えます。国税庁の消費税の
-                        // 表の注記は、段落の末尾がちょうど幅を超えたところに
-                        // 空白があり、途中に空白の行が出ていました。
-                        // 折り返す所を探すときは、字だけを見ます
-                        if ch == ' ' && wrap_on && yoko + w > naka {
-                            ima.push(ch);
-                            yoko += w;
-                            continue;
+                    let mut k = r.start;
+                    while k < r.end {
+                        let ri = para[k].2;
+                        let mut e = k;
+                        let mut ima = String::new();
+                        while e < r.end && para[e].2 == ri {
+                            ima.push(para[e].0);
+                            e += 1;
                         }
-                        if wrap_on && !ima.is_empty() && yoko + w > naka {
-                            // **A Latin word is not split** when a break
-                            // before it is possible: the part of the line
-                            // after the last space, hyphen or Japanese letter
-                            // goes down whole (LibreOffice and Excel both
-                            // break at words). A word wider than the line is
-                            // still cut at a letter
-                            let tail = if ch.is_ascii() && !ch.is_whitespace() && ima.chars().last().is_some_and(|c| c.is_ascii() && !c.is_whitespace()) {
-                                word_break(&ima).map(|at| ima.split_off(at))
-                            } else {
-                                None
-                            };
-                            gyou.last_mut().expect("行").push((std::mem::take(&mut ima), *rp, rf.clone(), *rz, *lk));
-                            gyou.push(Vec::new());
-                            mamoru.push(false);
-                            yoko = 0.0;
-                            if let Some(t) = tail {
-                                yoko = t.chars().map(|c| haba.ji_mm(ji_fno(fno_of(rf), c) as usize, c, *rp)).sum();
-                                ima = t;
-                            }
-                        }
-                        ima.push(ch);
-                        yoko += w;
-                    }
-                    if !ima.is_empty() {
+                        let (_, rp, rf, rz, lk) = &kire[ri];
                         gyou.last_mut().expect("行").push((ima, *rp, rf.clone(), *rz, *lk));
+                        k = e;
                     }
                 }
             }
@@ -4913,11 +4927,11 @@ mod print_extras_tests {
     /// A wrapped line keeps its Latin word whole when it can break before it
     #[test]
     fn a_line_breaks_before_its_last_latin_word() {
-        assert_eq!(word_break("Holdings by Gen"), Some(12));
-        assert_eq!(word_break("Government"), None, "one word is cut at a letter");
-        assert_eq!(word_break("non-prof"), Some(4));
-        assert_eq!(word_break("日本語Eng"), Some(9));
-        assert_eq!(word_break("a  bc"), Some(3));
+        assert_eq!(book::cell_wrap::word_break_str("Holdings by Gen"), Some(12));
+        assert_eq!(book::cell_wrap::word_break_str("Government"), None, "one word is cut at a letter");
+        assert_eq!(book::cell_wrap::word_break_str("non-prof"), Some(4));
+        assert_eq!(book::cell_wrap::word_break_str("日本語Eng"), Some(9));
+        assert_eq!(book::cell_wrap::word_break_str("a  bc"), Some(3));
     }
 
     #[test]

@@ -3534,6 +3534,8 @@ fn functions() -> Vec<String> {
 
 #[pymodule]
 fn _sheet(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    // Rows fitted to wrapped text count lines with the widths the page is drawn with
+    paper::grid::install_cell_measure();
     m.add_class::<PyBook>()?;
     m.add_class::<PySheet>()?;
     // A table read from a sheet; polars and pyarrow take it through

@@ -51,6 +51,10 @@ pub use fontwork::fontwork_size_pt;
 pub use image_format::{image_format, ImageFormat};
 /// How tall Excel makes a row that has no height
 pub mod row_fit;
+/// The lists of characters that may not begin or end a line
+pub mod kinsoku;
+/// Line breaking of a wrapped cell, shared by the drawing and the row fit
+pub mod cell_wrap;
 /// How many pixels wide Excel counts a digit of a font
 mod phonetic;
 pub mod kana_order;

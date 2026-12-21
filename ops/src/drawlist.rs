@@ -46,6 +46,7 @@ pub fn fill_form(
     data: &book::Book,
     dir: Option<&std::path::Path>,
 ) -> Result<book::Book, String> {
+    paper::grid::install_cell_measure();
     let (mut filled, choices) = book::form::fill_choices(form, data, dir);
     if choices.is_empty() {
         return Ok(filled);

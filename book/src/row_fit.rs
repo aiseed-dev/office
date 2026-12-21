@@ -134,72 +134,17 @@ fn line_of(font: &str, pt: f32, standard: &str) -> f32 {
         .unwrap_or(pt * 4.0 / 3.0 * 1.667)
 }
 
-/// How wide a character is, in em: full-width characters one, half-width
-/// katakana and the narrow ones of a proportional font about half
-fn em_of(c: char) -> f32 {
-    let u = c as u32;
-    match u {
-        0xFF61..=0xFF9F => 0.5,
-        0x1100..=0x11FF | 0x2E80..=0xA4CF | 0xAC00..=0xD7A3 | 0xF900..=0xFAFF | 0xFE30..=0xFE6F
-        | 0xFF00..=0xFF60 | 0xFFE0..=0xFFE6 | 0x20000..=0x3FFFF => 1.0,
-        0x20 => 0.3,
-        0x30..=0x39 => 0.556,
-        0x2C | 0x2E | 0x3A | 0x3B | 0x27 | 0x21 | 0x7C | 0x69 | 0x6A | 0x6C | 0x49 => 0.3,
-        0x41..=0x5A => 0.65,
-        _ => 0.52,
-    }
+/// **How many lines a text takes** in `avail` pixels, set at `em_px` pixels to
+/// the em in `font`. It is [`crate::cell_wrap::line_ranges`], the routine the
+/// page is drawn with, counted with the widths of the font when `paper` has
+/// told the book how to measure it
+fn lines_of_in(text: &str, font: &str, avail: f32, em_px: f32) -> usize {
+    crate::cell_wrap::count_lines(text, avail, |c| crate::cell_wrap::char_em(font, c) * em_px)
 }
 
-/// **How many lines a text takes** in `avail` pixels, set at `em_px` pixels to
-/// the em. Each paragraph (a newline ends one) breaks at the width: between
-/// any two full-width characters, and at the spaces of a run of letters.
+#[cfg(test)]
 fn lines_of(text: &str, avail: f32, em_px: f32) -> usize {
-    let mut total = 0;
-    for para in text.split('\n') {
-        let mut lines = 1;
-        let mut x = 0.0f32;
-        // The width of the word that is being set, and of the space before it
-        let mut word = 0.0f32;
-        let flush = |x: &mut f32, word: &mut f32, lines: &mut usize| {
-            if *word > 0.0 {
-                if *x > 0.0 && *x + *word > avail {
-                    *lines += 1;
-                    *x = 0.0;
-                }
-                *x += *word;
-                *word = 0.0;
-            }
-        };
-        for c in para.chars() {
-            let w = em_of(c) * em_px;
-            if c == ' ' {
-                flush(&mut x, &mut word, &mut lines);
-                x += w;
-            } else if em_of(c) >= 1.0 {
-                // A full-width character stands alone: a break may come before it
-                flush(&mut x, &mut word, &mut lines);
-                if x > 0.0 && x + w > avail {
-                    lines += 1;
-                    x = 0.0;
-                }
-                x += w;
-            } else {
-                word += w;
-                if word > avail {
-                    // A word longer than the line breaks where it must
-                    if x > 0.0 {
-                        lines += 1;
-                    }
-                    lines += (word / avail) as usize;
-                    x = word % avail;
-                    word = 0.0;
-                }
-            }
-        }
-        flush(&mut x, &mut word, &mut lines);
-        total += lines;
-    }
-    total.max(1)
+    lines_of_in(text, "", avail, em_px)
 }
 
 /// **Fit the rows of a sheet that have no height** to what they hold, as
@@ -248,7 +193,7 @@ pub fn fit_rows(sh: &mut Sheet, standard: Option<&(String, f32)>, basis: &ColBas
                 }
                 if cell.fmt.wrap && !cell.fmt.shrink {
                     let col_px = sh.col_haba_mm(p.col, basis) * 96.0 / 25.4;
-                    lines_of(text, (col_px - COLUMN_PAD_PX).max(1.0), (pt * 4.0 / 3.0).round())
+                    lines_of_in(text, font.unwrap_or(&std_named), (col_px - COLUMN_PAD_PX).max(1.0), pt * 4.0 / 3.0)
                 } else {
                     1
                 }
