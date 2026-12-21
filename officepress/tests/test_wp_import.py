@@ -250,7 +250,8 @@ rep = site.build(f)
 check(not rep.problems if hasattr(rep, "problems") else True, "the imported site builds")
 # an import into the same folder again changes nothing
 r2 = officepress.import_wxr(data("small-export.xml"), f)
-check(r2.status == "nothing" and commits(f) == 1 and all(x["kind"] in ("exists", "status") for x in r2.reported), (r2.status, r2.reported[:3]))
+check(r2.status == "nothing" and commits(f) == 1 and r2.files == [] and sum(x["kind"] == "exists" for x in r2.reported) == 11,
+      (r2.status, r2.reported[:3]))
 check(git(f, "status", "--porcelain").strip() == "" or all(p.startswith("??") for p in git(f, "status", "--porcelain").splitlines()),
       "nothing was changed")
 
@@ -307,6 +308,40 @@ check(out.returncode == 0 and '"status": "imported"' in out.stdout, (out.returnc
 bad = subprocess.run([sys.executable, "-m", "officepress", "import-wxr", data("crazy-cdata.xml"), os.path.join(root, "s5")],
                      capture_output=True, text=True, env={**os.environ, "PYTHONPATH": os.path.dirname(os.path.dirname(os.path.abspath(site.__file__)))})
 check(bad.returncode == 1 and "XML" in bad.stderr, (bad.returncode, bad.stderr))
+
+# ---------------------------------------------------------------- categories and tags
+
+many = read(os.path.join(os.path.join(root, "s1"), "記事/2011/2011-01-18-many-categories.md"))
+check("category: [alpha, beta, " in many or "category: [" in many, many)
+foo_child = read(os.path.join(os.path.join(root, "s1"), "記事/2011/2011-01-18-foo-child.md"))
+check("category: [Foo]" in foo_child, foo_child)
+check(any(x["kind"] == "category" and x["item"] == "Foo" and "parent" in x["reason"] for x in r.reported), "the parent of a category is reported")
+check(any(x["kind"] == "category" and x["item"] == "Unused category" and "no imported post" in x["reason"] for x in r.reported), "an unused category is reported")
+check(not any("uncategorized" in read(os.path.join(os.path.join(root, "s1"), p)) for p in r.articles), "the default category is not written")
+
+cats = ('<wp:category><wp:term_id>3</wp:term_id><wp:category_nicename>news</wp:category_nicename><wp:category_parent></wp:category_parent>'
+        '<wp:cat_name><![CDATA[お知らせ]]></wp:cat_name><wp:category_description><![CDATA[新着]]></wp:category_description></wp:category>\n'
+        '<wp:category><wp:term_id>4</wp:term_id><wp:category_nicename>sub</wp:category_nicename><wp:category_parent>news</wp:category_parent>'
+        '<wp:cat_name><![CDATA[新商品, 春]]></wp:cat_name></wp:category>\n'
+        '<wp:tag><wp:term_id>9</wp:term_id><wp:tag_slug>spring</wp:tag_slug><wp:tag_name><![CDATA[春]]></wp:tag_name></wp:tag>')
+terms = ('<category domain="category" nicename="news"><![CDATA[お知らせ]]></category>\n'
+         '<category domain="category" nicename="sub"><![CDATA[新商品, 春]]></category>\n'
+         '<category domain="category" nicename="uncategorized"><![CDATA[Uncategorized]]></category>\n'
+         '<category domain="post_tag" nicename="spring"><![CDATA[春]]></category>\n'
+         '<category domain="post_format" nicename="post-format-aside"><![CDATA[Aside]]></category>\n'
+         '<category domain="product_cat" nicename="shoes"><![CDATA[Shoes]]></category>')
+t = run_xml(xml(item(1, "Terms", "x", extra=terms) + item(2, "Plain", "y"), channel=cats), "c1")
+tx = read(os.path.join(t.folder, t.articles[0]))
+check("category: [お知らせ, 新商品， 春]\ntags: [春]\n" in tx, tx)
+check("category:" not in read(os.path.join(t.folder, t.articles[1])), "no terms, no keys")
+kinds = {(x["kind"], x["item"]) for x in t.reported}
+check(("category", "お知らせ") in kinds and ("taxonomy", "product_cat") in kinds and ("taxonomy", "post_format") in kinds, kinds)
+check(any(x["kind"] == "category" and "comma" in x["reason"] for x in t.reported), "a changed name is reported")
+check(any(x["kind"] == "tag" and "no tag pages" in x["reason"] for x in t.reported), "tags are reported as not shown")
+bt = site.build(t.folder)
+check(any(c.startswith("category/") for c in bt.built), bt.built)          # the category page of お知らせ is made
+t = run_xml(xml(item(1, "Page", "x", type="page", extra=terms)), "c2")
+check("category" not in read(os.path.join(t.folder, t.pages[0])) and any(x["kind"] == "terms" for x in t.reported), "a page has no terms")
 
 shutil.rmtree(root, ignore_errors=True)
 print("ok")

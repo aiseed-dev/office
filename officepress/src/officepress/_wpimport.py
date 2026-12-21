@@ -132,6 +132,11 @@ class _Importer:
         self.by_id: dict = {}                # post_id -> Item
         self.path_of: dict = {}              # post_id -> rel path of the file
         self.taken: set = set()              # lower-case rel paths used by this run
+        self.used_cats: set = set()
+        self.used_tags: set = set()
+        self.skipped_default = 0
+        self.other_tax: dict = {}
+        self.formats: set = set()
 
     # -- names
 
@@ -175,9 +180,77 @@ class _Importer:
     def _author(self, it: _wxr.Item) -> str:
         return self.w.authors.get(it.creator, it.creator)
 
+    def _term_name(self, name: str, what: str, owner: str) -> str:
+        """A category or tag name as it is written in the front matter: no brackets or quotes,
+        no comma (a comma separates names there)."""
+        out = " ".join(re.sub(r"[\[\]\"'\n]", " ", name).split())
+        out = out.replace(",", "，").replace("、", "，")
+        if out != " ".join(name.split()):
+            self.rep.note(what, name, f"the name was changed to '{out}' because of its marks ([ ] quotes comma); first seen in '{owner}'")
+        return out
+
     def _meta_fields(self, it: _wxr.Item, is_post: bool) -> list:
-        """The front matter keys that the later steps add (categories, tags, summary ...)."""
-        return []
+        """The front matter keys of the terms of a post (`category`, `tags`)."""
+        cats, tags = [], []
+        cat_names = {c["slug"]: c["name"] for c in self.w.categories}
+        tag_names = {t["slug"]: t["name"] for t in self.w.tags}
+        for domain, nice, name in it.terms:
+            if domain == "category":
+                if nice == "uncategorized":
+                    self.skipped_default += 1
+                    continue
+                n = self._term_name(name or cat_names.get(nice, nice), "category", it.title)
+                if n and n not in cats:
+                    cats.append(n)
+                self.used_cats.add(nice)
+            elif domain == "post_tag":
+                n = self._term_name(name or tag_names.get(nice, nice), "tag", it.title)
+                if n and n not in tags:
+                    tags.append(n)
+                self.used_tags.add(nice)
+            elif domain != "post_format":
+                self.other_tax.setdefault(domain, set()).add(name or nice)
+            elif name:
+                self.formats.add(name)
+        if not is_post:
+            if cats or tags:
+                self.rep.note("terms", it.title, "a fixed page has no categories or tags; they were not written")
+            return []
+        f = []
+        if cats:
+            f.append(("category", "[" + ", ".join(cats) + "]"))
+        if tags:
+            f.append(("tags", "[" + ", ".join(tags) + "]"))
+        return f
+
+    def _terms_report(self):
+        """What of the categories and tags is not kept: a parent, a description, a term that no
+        post uses, the default category, the post formats and the other taxonomies."""
+        rep, w = self.rep, self.w
+        by_slug = {c["slug"]: c for c in w.categories}
+        for c in w.categories:
+            if c["slug"] == "uncategorized":
+                continue
+            if c["parent"]:
+                parent = by_slug.get(c["parent"], {}).get("name", c["parent"])
+                rep.note("category", c["name"], f"its parent '{parent}' is not kept: the categories of the site have no levels")
+            if c["description"]:
+                rep.note("category", c["name"], "its description is not kept: the site has no place for it")
+            if c["slug"] not in self.used_cats:
+                rep.note("category", c["name"], "no imported post uses it, and a category exists only through the posts that name it")
+        for t in w.tags:
+            if t["description"]:
+                rep.note("tag", t["name"], "its description is not kept: the site has no place for it")
+            if t["slug"] not in self.used_tags:
+                rep.note("tag", t["name"], "no imported post uses it, and a tag exists only through the posts that name it")
+        if self.skipped_default:
+            rep.note("category", "uncategorized", f"the default category was not written ({self.skipped_default} posts); a post without a category only stays out of the category pages")
+        if self.used_tags:
+            rep.note("tag", f"{len(self.used_tags)} tags", "the tags are in the front matter (tags: [...]); the build makes no tag pages yet")
+        for dom, names in sorted(self.other_tax.items()):
+            rep.note("taxonomy", dom, "this taxonomy is not imported: " + ", ".join(sorted(names)))
+        if self.formats:
+            rep.note("taxonomy", "post_format", "the post formats are not imported: " + ", ".join(sorted(self.formats)))
 
     # -- the items
 
@@ -197,6 +270,7 @@ class _Importer:
                 continue
             else:
                 rep.note("type", it.title or it.post_id, f"the post type '{it.type}' is not imported")
+        self._terms_report()
         self._site_settings()
 
     def _status(self, it: _wxr.Item, is_page: bool) -> tuple:
