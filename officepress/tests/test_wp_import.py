@@ -343,5 +343,162 @@ check(any(c.startswith("category/") for c in bt.built), bt.built)          # the
 t = run_xml(xml(item(1, "Page", "x", type="page", extra=terms)), "c2")
 check("category" not in read(os.path.join(t.folder, t.pages[0])) and any(x["kind"] == "terms" for x in t.reported), "a page has no terms")
 
+# ---------------------------------------------------------------- shortcodes (shortcode.php)
+
+# the attributes: named, positional, quoted
+check(body.parse_atts('foo="asdf" bar="bing"') == {"foo": "asdf", "bar": "bing"}, "two attributes")
+check(body.parse_atts("123") == {0: "123"}, "a number")
+check(body.parse_atts("https://www.youtube.com/watch?v=72xdCU__XCk") == {0: "https://www.youtube.com/watch?v=72xdCU__XCk"}, "an address")
+check(body.parse_atts('"something in quotes" "something else"') == {0: "something in quotes", 1: "something else"}, "quoted")
+check(body.parse_atts('123 https://wordpress.org/ 0 "foo" bar') == {0: "123", 1: "https://wordpress.org/", 2: "0", 3: "foo", 4: "bar"}, "mixed")
+check(body.parse_atts('123 url=https://wordpress.org/ foo bar="baz"') == {0: "123", "url": "https://wordpress.org/", 1: "foo", "bar": "baz"}, "positional and named")
+check(body.parse_atts("foo='' bar") == {"foo": "", 0: "bar"}, body.parse_atts("foo='' bar"))
+check(body.parse_atts('foo="foo" foo-bar="foo-bar" -foo-bar-="-foo-bar-" foo--bar="foo--bar"') ==
+      {"foo": "foo", "foo-bar": "foo-bar", "-foo-bar-": "-foo-bar-", "foo--bar": "foo--bar"}, "hyphens in names")
+check(body.parse_atts("") == {} and body.parse_atts("  ") == {}, "empty")
+check(body.parse_atts('title="<div hello" b="<i>ok</i>"') == {"title": "", "b": "<i>ok</i>"}, "an unclosed element in an attribute is dropped")
+
+
+def sc(text, ctx=None):
+    return body.expand_shortcodes(text, ctx or body.Context())
+
+
+check(sc("[not-a-shortcode-tag]") == "[not-a-shortcode-tag]", "an unknown tag stays")
+check(sc("[gallery-notreal]") == "[gallery-notreal]" and sc("[gallery_notreal]") == "[gallery_notreal]", "a name that goes on is not the tag")
+check(sc("[[gallery]] [[gallery foo=\"bar\"]]") == '[gallery] [gallery foo="bar"]', "escaped")
+check(sc("[[[gallery]]]") == "[[gallery]]", "double escaped")
+check(sc("[[caption width=\"2\"]the content[/caption]]") == '[caption width="2"]the content[/caption]', "escaped, enclosing")
+check(sc("<!--[if lt IE 7]>") == "<!--[if lt IE 7]>", "an IE comment")
+check(sc("[gallery]") == "", "a gallery without pictures is empty")
+fig = sc('[caption caption="test" width="2"]<div>hello</div>[/caption]')
+check(fig == '<figure style="width: 2px" class="wp-caption alignnone"><div>hello</div><figcaption class="wp-caption-text">test</figcaption></figure>', fig)
+fig = sc('[caption id="attachment_6" align="alignleft" width="300"]<a href="x"><img src="a.jpg" alt=""></a> A *cat*[/caption]')
+check(fig == '<figure id="attachment_6" aria-describedby="caption-attachment-6" style="width: 300px" class="wp-caption alignleft">'
+             '<a href="x"><img src="a.jpg" alt=""></a><figcaption id="caption-attachment-6" class="wp-caption-text">A *cat*</figcaption></figure>', fig)
+check(sc('[caption width="0" caption="x"]<img src="a.jpg">[/caption]') == '<img src="a.jpg">', "no width: only the content")
+check(sc('[audio src="a.mp3" loop="on"]') == '<audio controls src="a.mp3" loop></audio>', sc('[audio src="a.mp3" loop="on"]'))
+check(sc('[video mp4="a.mp4" width="640" poster="p.jpg"]') == '<video controls src="a.mp4" width="640" poster="p.jpg"></video>', "video")
+check(sc("[embed]https://youtu.be/dQw4w9WgXcQ[/embed]").count('<iframe src="https://www.youtube.com/embed/dQw4w9WgXcQ"') == 1, "youtube")
+check('player.vimeo.com/video/12345' in sc("[embed]https://vimeo.com/12345[/embed]"), "vimeo")
+c = body.Context()
+check(sc("[embed]https://example.org/x[/embed]", c) == '<a href="https://example.org/x">https://example.org/x</a>' and c.notes[0][0] == "embed", "an unknown service is a link")
+c = body.Context(attachments={"7": {"url": "https://old.example/wp-content/uploads/a.jpg", "title": "A", "parent": "1"},
+                              "8": {"url": "https://old.example/wp-content/uploads/b.jpg", "title": "B", "parent": "1"}}, post_id="1")
+g = sc('[gallery ids="7,8,9" columns="2"]', c)
+check(g == '<div class="op-gallery" data-columns="2">\n<figure><img src="https://old.example/wp-content/uploads/a.jpg" alt="A"></figure>\n'
+           '<figure><img src="https://old.example/wp-content/uploads/b.jpg" alt="B"></figure>\n</div>', g)
+check(any("picture 9" in t for k, t in c.notes), c.notes)
+check(sc("[gallery]", c).count("<figure>") == 2, "a gallery without ids shows the pictures attached to the post")
+check(sc('[playlist ids="7"]', c) == '<ul>\n<li><a href="https://old.example/wp-content/uploads/a.jpg">A</a></li>\n</ul>', "playlist")
+c = body.Context()
+out = sc("A [myplugin x=1] and [myplugin] and [sic] end", c)
+check(out == "A [myplugin x=1] and [myplugin] and [sic] end", "a plugin's shortcode stays as text")
+check(sorted(t.split("]")[0] for k, t in c.notes) == ["[myplugin", "[sic"] and "(2)" in c.notes[0][1], c.notes)
+
+# a classic body with shortcodes and a line with only an address
+b = body.convert('Before\n\n[caption id="attachment_6" width="300"]<img src="a.jpg" alt="x"> Cap[/caption]\n\nhttps://example.org/page\n\n[myplugin]')
+check('<figure id="attachment_6"' in b.md and "<p>" not in b.md.split("<figure")[0], b.md)
+check("[https://example.org/page](https://example.org/page)" in b.md and "[myplugin]" in b.md, b.md)
+check({k for k, t in b.notes} == {"embed", "shortcode"}, b.notes)
+
+# ---------------------------------------------------------------- blocks (the fixtures are copies of tests/phpunit/data/blocks/fixtures)
+
+BL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "blocks")
+
+
+def blk(name):
+    c = body.Context()
+    return body.convert(read(os.path.join(BL, name + ".html")), c), c
+
+
+m, c = blk("core__code")
+check(m.md == "```\nexport default function MyButton() {\n\treturn <Button>Click Me!</Button>;\n}\n```\n", m.md)
+m, c = blk("core__heading__h2-em")
+check(m.md == "## The *Inserter* Tool\n", m.md)
+m, c = blk("core__list__ul")
+check(m.md.startswith("- Text & Headings\n- Images & Videos\n") and m.md.endswith("- And *Lists* like this one of course :)\n"), m.md)
+m, c = blk("core__quote__style-1")
+check(m.md.startswith("> The editor will endeavour") and m.md.endswith(">\n> — Matt Mullenweg, 2017\n"), m.md)
+m, c = blk("core__separator")
+check(m.md == "---\n", m.md)
+m, c = blk("core__preformatted")
+check(m.md == "```\nSome preformatted text...\nAnd more!\n```\n", m.md)
+m, c = blk("core__image")
+check(m.md == "![](https://cldup.com/uuUqE_dXzy.jpg)\n", m.md)
+m, c = blk("core__image__center-caption")
+check(m.md.startswith('<div class="wp-block-image"><figure class="aligncenter"><img') and "<figcaption>Give it a try" in m.md, "a caption keeps the figure")
+m, c = blk("core__table")
+check(m.md.startswith("| Version | Musician | Date |\n| --- | --- | --- |\n| [.70](https://wordpress.org/news/2003/05/wordpress-now-available/) | No musician chosen. | May 27, 2003 |\n"), m.md)
+m, c = blk("core__html")
+check(m.md == "<h1>Some HTML code</h1>\n<marquee>This text will scroll from right to left</marquee>\n", m.md)
+m, c = blk("core__freeform")
+check(m.md.startswith("Testing freeform block with some\n<div") and "block" not in [k for k, t in c.notes], m.md)
+m, c = blk("core__paragraph__align-right")
+check(m.md.startswith('<p style="text-align:right;">'), "a paragraph with a style stays HTML")
+m, c = blk("core__columns")
+check(m.md.startswith('<div class="op-columns">\n\n<div class="op-column">\n\nColumn One, Paragraph One\n\nColumn One, Paragraph Two\n\n</div>') and "wp-block" not in m.md, m.md)
+m, c = blk("core__gallery")
+check(m.md.startswith('<div class="op-gallery">\n<figure><img src="https://sergioestevaofolio') and m.md.count("<figure>") == 2, m.md)
+m, c = blk("core__embed")
+check(m.md == '<a href="https://example.com/">https://example.com/</a>\n', m.md)
+m, c = blk("core__audio")
+check(m.md.startswith('<figure class="wp-block-audio alignright">') and "<audio" in m.md, m.md)
+m, c = blk("core__latest-posts")
+check(m.md == "" and c.notes[0][0] == "block" and "dynamic" in c.notes[0][1], (m.md, c.notes))
+m, c = blk("core__nextpage")
+check(m.md == "" and c.notes[0][0] == "nextpage", c.notes)
+m, c = blk("core__shortcode")
+check(m.md == "" and any("238" in t for k, t in c.notes), "a shortcode block is read as a shortcode")
+
+# the parser: names, attributes, a block that is not closed, a block inside a block
+rt = body.parse_blocks('<!-- wp:paragraph {"a":1} --><p>x</p><!-- /wp:paragraph --><!-- wp:my/box --><!-- wp:separator /-->t')
+check([p.name for p in rt.parts] == ["core/paragraph", "my/box"] and rt.parts[0].attrs == {"a": 1}, rt.parts)
+check(rt.parts[1].parts[0].name == "core/separator" and rt.parts[1].parts[0].void and rt.parts[1].parts[1] == "t", "nested, void, unclosed")
+rt = body.parse_blocks("<!-- wp:paragraph {broken} --><p>x</p><!-- /wp:paragraph --><!-- /wp:nothing -->")
+check(rt.parts[0].attrs == {} and len(rt.parts) == 1, "a broken JSON gives no attributes; a stray closer is dropped")
+check(body.has_blocks("<!-- wp:paragraph --><p>x</p><!-- /wp:paragraph -->") and not body.has_blocks("<!-- more -->x<!--more-->"), "has_blocks")
+
+# a body with blocks does not go through wpautop: the text outside the blocks is kept as written
+b = body.convert('<!-- wp:paragraph --><p>One</p><!-- /wp:paragraph -->\n\nloose text\nsecond line\n\n<!-- wp:paragraph --><p>Two</p><!-- /wp:paragraph -->')
+check(b.md == "One\n\nloose text\nsecond line\n\nTwo\n", repr(b.md))
+b = body.convert('<!-- wp:paragraph --><p>Intro <strong>bold</strong><br>next</p><!-- /wp:paragraph --><!-- wp:more --><!--more--><!-- /wp:more --><!-- wp:paragraph --><p>Rest</p><!-- /wp:paragraph -->')
+check(b.summary == "Intro bold next" and "Rest" in b.md and "more" not in b.md, (b.summary, b.md))
+b = body.convert('<!-- wp:list {"ordered":true} --><ol><!-- wp:list-item --><li>a<!-- wp:list --><ul><!-- wp:list-item --><li>b</li><!-- /wp:list-item --></ul><!-- /wp:list --></li><!-- /wp:list-item --><!-- wp:list-item --><li>c</li><!-- /wp:list-item --></ol><!-- /wp:list -->')
+check(b.md == "1. a\n   - b\n2. c\n", repr(b.md))
+
+# ---------------------------------------------------------------- posts: blocks, addresses between posts, summary
+
+blocks_post = ('<!-- wp:paragraph --><p>See <a href="https://old.example/?p=2">the page</a>, <a href="https://old.example/?page_id=3#top">a child</a>, '
+               '<a href="https://old.example/2026/12/other/">other</a> and <a href="https://old.example/category/news/">news</a>.</p><!-- /wp:paragraph -->')
+t = run_xml(xml(
+    item(1, "From", blocks_post, name="from", date="2026-12-01 10:00:00",
+         extra='<wp:postmeta><wp:meta_key>x</wp:meta_key><wp:meta_value>y</wp:meta_value></wp:postmeta>')
+    + item(2, "Target", "hello", name="target", type="page")
+    + item(3, "Child", "c", name="child", type="page", parent=2)
+    + item(4, "Other", "o", name="other", date="2026-12-02 10:00:00").replace("<link>https://old.example/?p=4</link>", "<link>https://old.example/2026/12/other/</link>")
+    + item(5, "Excerpt", "Body text", name="excerpt").replace("<excerpt:encoded><![CDATA[]]></excerpt:encoded>", "<excerpt:encoded><![CDATA[A <b>short</b> summary]]></excerpt:encoded>")
+    + item(6, "Closed", "x", name="closed").replace("<wp:comment_status><![CDATA[open]]>", "<wp:comment_status><![CDATA[closed]]>")
+    + item(7, "More", "Lead text\n\n<!--more-->\n\nThe rest", name="more", date="2026-12-03 10:00:00")), "p1")
+fr = read(os.path.join(t.folder, "記事/2026/2026-12-01-from.md"))
+check("[the page](../../target.md)" in fr and "[a child](../../target/child.md#top)" in fr, fr)
+check("[other](2026-12-02-other.md)" in fr, fr)
+check("(https://old.example/category/news/)" in fr, "an address of the old site that is not a file is left as it is")
+check(any(x["kind"] == "link" and "1 addresses" in x["item"] for x in t.reported), t.reported)
+rd = lambda p: read(os.path.join(t.folder, p))
+check('summary: "A short summary"' in rd("記事/2026/2026-12-01-excerpt.md"), "the excerpt is the summary")
+check("comments: closed" in rd("記事/2026/2026-12-01-closed.md") and "comments:" not in rd("記事/2026/2026-12-01-excerpt.md"), "comments closed")
+mr = rd("記事/2026/2026-12-03-more.md")
+check('summary: "Lead text"' in mr and "The rest" in mr and "Lead text" in mr and "more" not in mr.split("---")[2], mr)
+bs = site.build(t.folder)
+check("../../target.md" not in [l for p, l in bs.broken_links] and not [l for p, l in bs.broken_links if "target" in l], bs.broken_links)
+# a link to a post in the trash is not changed
+t = run_xml(xml(item(1, "A", '<a href="https://old.example/?p=2">x</a>') + item(2, "B", "b", status="trash")), "p2")
+check("https://old.example/?p=2" in read(os.path.join(t.folder, t.articles[0])) and any(x["kind"] == "link" and "trash" in x["reason"] for x in t.reported), "trash link")
+# the gallery shortcode finds the pictures of the export
+att = lambda id, url, parent: item(id, f"pic{id}", "", type="attachment", status="inherit", parent=parent,
+                                   extra=f"<wp:attachment_url><![CDATA[{url}]]></wp:attachment_url>").replace("</item>", "</item>")
+t = run_xml(xml(item(1, "G", '[gallery ids="2"]', name="g") + att(2, "https://old.example/wp-content/uploads/2026/12/a.jpg", 1)), "p3")
+check('<img src="https://old.example/wp-content/uploads/2026/12/a.jpg" alt="pic2">' in read(os.path.join(t.folder, t.articles[0])), "gallery of the export")
+
 shutil.rmtree(root, ignore_errors=True)
 print("ok")

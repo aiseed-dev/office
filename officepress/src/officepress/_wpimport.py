@@ -18,12 +18,13 @@ import os
 import re
 import sys
 from dataclasses import dataclass, field
-from urllib.parse import unquote
+import posixpath
+from urllib.parse import unquote, urlsplit
 
 from . import _wpbody
 from . import _wxr
 from . import site as _site
-from ._siteops import SiteError, _commit_env, _fm_text, _git, _Result, _site_folder, _slug
+from ._siteops import SiteError, _commit_env, _fm_text, _git, _link_text, _Result, _site_folder, _slug
 
 __all__ = ["ImportReport", "import_wxr", "SiteError"]
 
@@ -130,7 +131,11 @@ class _Importer:
         self.settings = _site.load_settings(folder)
         self.written: dict = {}              # rel path -> text (this run)
         self.by_id: dict = {}                # post_id -> Item
-        self.path_of: dict = {}              # post_id -> rel path of the file
+        self.path_of: dict = {}              # post_id -> (rel path of the file, in the trash)
+        self.plans: list = []
+        self.by_link: dict = {}              # normalised permalink -> post_id
+        self.attachments: dict = {}
+        self.unresolved: set = set()
         self.taken: set = set()              # lower-case rel paths used by this run
         self.used_cats: set = set()
         self.used_tags: set = set()
@@ -258,18 +263,21 @@ class _Importer:
         w, rep = self.w, self.rep
         for it in w.items:
             self.by_id[it.post_id] = it
+        self.attachments = {it.post_id: {"url": it.attachment_url or it.link, "title": it.title, "parent": it.parent}
+                            for it in w.items if it.type == "attachment"}
         pages = {it.post_id: it for it in w.items if it.type == "page"}
-        for it in w.items:
+        for it in w.items:                    # first all the names, then the bodies (a body links to other files)
             if it.type == "post":
-                self._post(it)
+                self._plan(it, False, pages)
             elif it.type == "page":
-                self._page(it, pages)
-            elif it.type in ("attachment", "nav_menu_item"):
+                self._plan(it, True, pages)
+            elif it.type in ("attachment", "nav_menu_item", "revision"):
                 continue                      # the later steps (pictures, menus)
-            elif it.type == "revision":
-                continue
             else:
                 rep.note("type", it.title or it.post_id, f"the post type '{it.type}' is not imported")
+        for pl in self.plans:
+            self._emit(pl)
+        self._links_report()
         self._terms_report()
         self._site_settings()
 
@@ -292,86 +300,121 @@ class _Importer:
             return True, False, "it was an automatic draft"
         return True, False, f"the status '{st}' is not known; it became a draft"
 
-    def _post(self, it: _wxr.Item):
+    def _plan(self, it: _wxr.Item, is_page: bool, pages: dict):
+        """Decides the file of a post or a page (nothing is written yet)."""
         rep = self.rep
-        draft, trash, why = self._status(it, False)
-        d = self._date(it)
-        if d is None:
-            d = _rfc_date(self.w.pub_date)
-            if d is None:
-                rep.note("date", it.title or it.post_id, "the post has no date and the export has none either; not imported")
-                return
-            rep.note("date", it.title or it.post_id, "the post has no date; the date of the export is used")
-        slug = _clean_slug(it)
-        rel = f"{'' if not trash else TRASH_DIR + '/'}{(self.settings.article_folder or '記事').strip('/')}/{d.year:04d}/{d:%Y-%m-%d}-{slug}.md"
-        rel = self._free(rel)
-        if rel is None:
-            rep.note("exists", it.title or it.post_id, "the file is in the site folder already; it was not changed")
-            return
-        body = _wpbody.convert(it.content)
-        f = [("title", _fm_text(_wpbody.plain_text(it.title) or "untitled")), ("date", _when(d))]
-        f += self._meta_fields(it, True)
-        if self._author(it):
-            f.append(("author", _fm_text(self._author(it))))
-        if it.comment_status == "closed":
-            f.append(("comments", "closed"))
-        if draft:
-            f.append(("draft", "true"))
-        if why:
-            rep.note("status", it.title or rel, why)
-        for kind, text in body.notes:
-            rep.note(kind, it.title or rel, text)
-        if it.sticky:
-            rep.note("sticky", it.title or rel, "the post was sticky (fixed at the top); a static site has no such mark")
-        text = self._front(f) + body.md
-        _write(self.folder, rel, text)
-        self.written[rel] = text
-        self.path_of[it.post_id] = rel
-        rep.files.append(rel)
-        rep.articles.append(rel)
-        if trash:
-            rep.trashed.append(rel)
+        draft, trash, why = self._status(it, is_page)
+        label = it.title or it.post_id
+        d = None
+        if is_page:
+            uri = self._page_uri(it, pages)
+            if uri.split("/")[0] in RESERVED_TOP:
+                top = uri.split("/")[0]
+                uri = top + "-2" + uri[len(top):]
+                rep.note("name", label, "the name is used by the site itself; the page got a number")
+            rel = f"{TRASH_DIR + '/' if trash else ''}{uri}.md"
         else:
-            if draft:
-                rep.drafts.append(rel)
-            if it.status == "future":
-                rep.scheduled.append(rel)
-
-    def _page(self, it: _wxr.Item, pages: dict):
-        rep = self.rep
-        draft, trash, why = self._status(it, True)
-        uri = self._page_uri(it, pages)
-        if uri.split("/")[0] in RESERVED_TOP:
-            uri = uri.split("/")[0] + "-2" + uri[len(uri.split("/")[0]):]
-            rep.note("name", it.title or uri, "the name is used by the site itself; the page got a number")
-        rel = f"{TRASH_DIR + '/' if trash else ''}{uri}.md"
+            d = self._date(it)
+            if d is None:
+                d = _rfc_date(self.w.pub_date)
+                if d is None:
+                    rep.note("date", label, "the post has no date and the export has none either; not imported")
+                    return
+                rep.note("date", label, "the post has no date; the date of the export is used")
+            folder = (self.settings.article_folder or "記事").strip("/")
+            rel = f"{TRASH_DIR + '/' if trash else ''}{folder}/{d.year:04d}/{d:%Y-%m-%d}-{_clean_slug(it)}.md"
         rel = self._free(rel)
         if rel is None:
-            rep.note("exists", it.title or it.post_id, "the file is in the site folder already; it was not changed")
+            rep.note("exists", label, "the file is in the site folder already; it was not changed")
             return
-        body = _wpbody.convert(it.content)
+        self.path_of[it.post_id] = (rel, trash)
+        self.plans.append({"it": it, "page": is_page, "rel": rel, "date": d, "draft": draft, "trash": trash, "why": why})
+        key = _norm_url(it.link)
+        if key and not it.link.endswith(("?p=" + it.post_id, "?page_id=" + it.post_id)):
+            self.by_link[key] = it.post_id
+
+    # -- addresses in a body
+
+    def _is_internal(self, url: str) -> bool:
+        if url.startswith(("?", "/")) and not url.startswith("//"):
+            return True
+        host = urlsplit(url).netloc.lower()
+        return bool(host) and host in {urlsplit(b).netloc.lower() for b in (self.w.base_site_url, self.w.base_blog_url) if b}
+
+    def _link_resolver(self, from_rel: str, ctx: _wpbody.Context):
+        base = posixpath.dirname(from_rel)
+
+        def link(url: str):
+            u = url.strip()
+            if not u or u.startswith("#") or not self._is_internal(u):
+                return None
+            sp = urlsplit(u)
+            m = re.search(r"(?:^|&)(?:p|page_id)=(\d+)(?:&|$)", sp.query)
+            pid = m.group(1) if m else self.by_link.get(_norm_url(u))
+            if pid is None or pid not in self.path_of:
+                return None if self.asset_hook(u) else self._unresolved(u)
+            target, trash = self.path_of[pid]
+            if trash:
+                ctx.note("link", f"{u} points to a post that is in the trash, so the link was not changed")
+                return None
+            rel = posixpath.relpath(target, base or ".")
+            return _link_text(rel) + (("#" + sp.fragment) if sp.fragment else "")
+        return link
+
+    def asset_hook(self, url: str) -> bool:
+        """True if the address is a file of the uploads (the picture step handles it)."""
+        return False
+
+    def _unresolved(self, url: str):
+        self.unresolved.add(url)
+        return None
+
+    def _links_report(self):
+        if self.unresolved:
+            urls = sorted(self.unresolved)
+            more = f" and {len(urls) - 10} more" if len(urls) > 10 else ""
+            self.rep.note("link", f"{len(urls)} addresses", "they point into the old site and were left as they are: " + ", ".join(urls[:10]) + more)
+
+    def _emit(self, pl: dict):
+        """Writes the file of one planned post or page."""
+        rep, it, rel = self.rep, pl["it"], pl["rel"]
+        label = it.title or rel
+        ctx = _wpbody.Context(post_id=it.post_id, attachments=self.attachments)
+        ctx.link = self._link_resolver(rel, ctx)
+        body = _wpbody.convert(it.content, ctx)
         f = [("title", _fm_text(_wpbody.plain_text(it.title) or "untitled"))]
-        f += self._meta_fields(it, False)
-        if it.menu_order:
+        if not pl["page"]:
+            f.append(("date", _when(pl["date"])))
+        f += self._meta_fields(it, not pl["page"])
+        if pl["page"] and it.menu_order:
             f.append(("order", str(it.menu_order)))
         if self._author(it):
             f.append(("author", _fm_text(self._author(it))))
-        if draft:
+        summary = _wpbody.plain_text(it.excerpt) or body.summary
+        if summary:
+            f.append(("summary", _fm_text(summary)))
+        if not pl["page"] and it.comment_status == "closed":
+            f.append(("comments", "closed"))
+        if pl["draft"]:
             f.append(("draft", "true"))
-        if why:
-            rep.note("status", it.title or rel, why)
+        if pl["why"]:
+            rep.note("status", label, pl["why"])
         for kind, text in body.notes:
-            rep.note(kind, it.title or rel, text)
+            rep.note(kind, label, text)
+        if it.sticky and not pl["page"]:
+            rep.note("sticky", label, "the post was sticky (fixed at the top); a static site has no such mark")
         text = self._front(f) + body.md
         _write(self.folder, rel, text)
         self.written[rel] = text
-        self.path_of[it.post_id] = rel
         rep.files.append(rel)
-        rep.pages.append(rel)
-        if trash:
+        (rep.pages if pl["page"] else rep.articles).append(rel)
+        if pl["trash"]:
             rep.trashed.append(rel)
-        elif draft:
-            rep.drafts.append(rel)
+        else:
+            if pl["draft"]:
+                rep.drafts.append(rel)
+            if it.status == "future" and not pl["page"]:
+                rep.scheduled.append(rel)
 
     def _site_settings(self):
         w = self.w
@@ -379,6 +422,12 @@ class _Importer:
         added = _set_toml_keys(self.folder, {"タイトル": w.title, "説明": w.description, "言語": lang})
         if added:
             self.rep.files.append(os.path.basename(_site.settings_path(self.folder) or "サイト.toml"))
+
+
+def _norm_url(u: str) -> str:
+    """An address without the scheme, the fragment and the last slash, to compare permalinks."""
+    sp = urlsplit(u.strip())
+    return (sp.netloc.lower() + sp.path.rstrip("/") + ("?" + sp.query if sp.query else "")) if sp.netloc else ""
 
 
 def _rfc_date(s: str):
