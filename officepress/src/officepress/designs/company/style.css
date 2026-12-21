@@ -1,0 +1,59 @@
+/* company: a header bar, a large top banner, cards for the news. Colours are the variables below. */
+:root {
+  --text: #1e2933; --muted: #5d6b78; --line: #dbe2e8; --bg: #ffffff; --accent: #0b5c8c; --dark: #0d2a40; --panel: #f2f6f9;
+  --font: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic UI", "Yu Gothic", "BIZ UDPGothic", Meiryo, system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); font-size: 1rem; line-height: 1.85; }
+a { color: var(--accent); }
+img { max-width: 100%; height: auto; }
+.inner { max-width: 68rem; margin: 0 auto; padding-left: 1.25rem; padding-right: 1.25rem; }
+main.inner { padding-top: 2.5rem; padding-bottom: 3.5rem; }
+.site-head { background: var(--dark); color: #fff; }
+.site-head .inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 2rem; padding-top: .9rem; padding-bottom: .9rem; }
+.brand { color: #fff; font-size: 1.25rem; font-weight: bold; letter-spacing: .04em; text-decoration: none; }
+.menu { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; }
+.menu a { color: #d6e4ef; text-decoration: none; padding: .2rem 0; }
+.menu a:hover { color: #fff; text-decoration: underline; }
+.hero { background: linear-gradient(135deg, var(--dark), var(--accent)); color: #fff; padding: 4rem 0 4.5rem; }
+.hero h1 { font-size: clamp(1.7rem, 5vw, 2.6rem); line-height: 1.4; margin: 0 0 .75rem; }
+.hero p { margin: 0 0 1.2rem; font-size: 1.1rem; max-width: 40rem; }
+.hero p:empty { display: none; }
+.button { display: inline-block; background: #fff; color: var(--dark); padding: .6rem 1.6rem; border-radius: 2rem; font-weight: bold; text-decoration: none; }
+.button:hover { background: var(--panel); }
+.section-title { font-size: 1.4rem; margin: 2.5rem 0 1rem; padding-left: .75rem; border-left: 5px solid var(--accent); line-height: 1.4; }
+.section-title:first-child { margin-top: 0; }
+.page-title { font-size: 1.8rem; margin: 0 0 1.5rem; padding-bottom: .5rem; border-bottom: 3px solid var(--accent); }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 1.25rem; }
+.card { border: 1px solid var(--line); border-radius: .5rem; padding: 1rem 1.25rem; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.05); }
+.card p { margin: 0; }
+.card-date { color: var(--muted); font-size: .85rem; }
+.card-title { display: block; font-weight: bold; font-size: 1.1rem; line-height: 1.5; text-decoration: none; margin: .15rem 0 .4rem; }
+.card-title:hover { text-decoration: underline; }
+.card-text { font-size: .92rem; color: var(--muted); line-height: 1.7; }
+.card-text:empty, .cats:empty, .meta-line:empty { display: none; }
+.cats { font-size: .85rem; margin-top: .4rem; }
+.cats a { margin-right: .6rem; }
+.more { margin-top: 1.25rem; text-align: right; }
+.tags { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem; }
+.tags li { background: var(--panel); border-radius: 2rem; padding: .15rem 1rem; }
+.tags span { color: var(--muted); font-size: .85rem; }
+.entry { max-width: 46rem; }
+.entry h1 { font-size: 1.9rem; line-height: 1.45; margin: 0 0 1.25rem; padding-bottom: .5rem; border-bottom: 3px solid var(--accent); }
+.entry h2 { font-size: 1.4rem; margin: 2.5rem 0 .75rem; padding-left: .75rem; border-left: 5px solid var(--accent); line-height: 1.4; }
+.entry h3 { font-size: 1.15rem; margin: 1.8rem 0 .5rem; }
+.entry p { margin: 0 0 1.1rem; }
+.entry table { border-collapse: collapse; margin: 1rem 0 1.5rem; max-width: 100%; display: block; overflow-x: auto; }
+.entry th, .entry td { border: 1px solid var(--line); padding: .5rem .9rem; text-align: left; }
+.entry th { background: var(--panel); white-space: nowrap; }
+.entry blockquote { margin: 1rem 0; padding: .25rem 1rem; border-left: 4px solid var(--line); color: var(--muted); }
+.entry pre { background: var(--panel); padding: .8rem 1rem; overflow-x: auto; }
+.meta-line { color: var(--muted); font-size: .9rem; margin: 2rem 0 0; }
+.site-foot { background: var(--dark); color: #b8c9d6; font-size: .85rem; }
+.site-foot .inner { padding-top: 1.5rem; padding-bottom: 1.5rem; }
+.site-foot p { margin: 0; }
+.foot-name { color: #fff; font-weight: bold; margin-bottom: .25rem !important; }
+.foot-text:empty { display: none; }
+@media (max-width: 40rem) { .hero { padding: 2.5rem 0 3rem; } main.inner { padding-top: 1.5rem; } }
+@media print { .site-head, .site-foot, .hero .button { display: none; } .hero { background: none; color: #000; padding: 0; } }

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="{言語}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{窓の題名}</title>
+<meta name="description" content="{説明}">
+<link rel="alternate" type="application/rss+xml" title="{サイトの題名}" href="{フィードのリンク}">
+<link rel="stylesheet" href="{本文のCSS}">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-head">
+<div class="inner">
+<a class="site-name" href="index.html">{サイトの題名}</a>
+<nav class="menu">
+{メニュー}
+</nav>
+</div>
+</header>
+<div class="inner layout">
+<main>
+<p class="lead">{サイトの説明}</p>
+<h1 class="list-title">新着記事</h1>
+<ul class="posts">
+<li>
+<a class="post-title" href="{記事.リンク}">{記事.題名}</a>
+<p class="post-meta">{記事.日付} <span class="cats">{記事.カテゴリー}</span></p>
+<p class="post-excerpt">{記事.説明}</p>
+</li>
+</ul>
+<p class="more"><a href="archive.html">すべての記事</a></p>
+</main>
+<aside>
+<h2>新着記事</h2>
+<ul class="side-list">
+<li><a href="{記事.リンク}">{記事.題名}</a> <span>{記事.日付}</span></li>
+</ul>
+<h2>カテゴリー</h2>
+<ul class="side-list">
+<li><a href="{カテゴリー一覧.リンク}">{カテゴリー一覧.名前}</a> <span class="count">{カテゴリー一覧.件数}</span></li>
+</ul>
+</aside>
+</div>
+<footer class="site-foot">
+<div class="inner">
+<p>{フッター}</p>
+<p><a href="{フィードのリンク}">RSS</a></p>
+</div>
+</footer>
+</body>
+</html>

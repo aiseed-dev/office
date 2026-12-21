@@ -1,0 +1,55 @@
+/* blog: one column of text with a narrow side column. Colours are the variables below. */
+:root {
+  --text: #2b2b2b; --muted: #6b6b6b; --line: #e4dfd6; --bg: #fffdf9; --accent: #b4532a; --panel: #f6f1e9;
+  --font: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic UI", "Yu Gothic", "BIZ UDPGothic", Meiryo, system-ui, sans-serif;
+  --serif: "Hiragino Mincho ProN", "Noto Serif JP", "Noto Serif CJK JP", "Yu Mincho", "BIZ UDPMincho", serif;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); font-size: 1rem; line-height: 1.9; }
+a { color: var(--accent); }
+img { max-width: 100%; height: auto; }
+.inner { max-width: 62rem; margin: 0 auto; padding: 0 1.25rem; }
+.site-head { border-bottom: 1px solid var(--line); background: var(--panel); }
+.site-head .inner { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem 1.5rem; padding-top: 1rem; padding-bottom: 1rem; }
+.site-name { font-family: var(--serif); font-size: 1.5rem; font-weight: bold; color: var(--text); text-decoration: none; }
+.menu { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
+.menu a { color: var(--text); text-decoration: none; padding: .25rem 0; border-bottom: 2px solid transparent; }
+.menu a:hover { border-bottom-color: var(--accent); }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; padding-top: 2rem; padding-bottom: 3rem; }
+@media (min-width: 52rem) { .layout { grid-template-columns: minmax(0, 1fr) 15rem; gap: 3rem; } }
+main h1 { font-family: var(--serif); font-size: 1.75rem; line-height: 1.5; margin: .25rem 0 1rem; }
+main h2 { font-family: var(--serif); font-size: 1.3rem; line-height: 1.5; margin: 2.2rem 0 .75rem; padding-bottom: .25rem; border-bottom: 1px solid var(--line); }
+main h3 { font-size: 1.1rem; margin: 1.6rem 0 .5rem; }
+main p { margin: 0 0 1.1rem; }
+main table { border-collapse: collapse; margin: 1rem 0 1.5rem; max-width: 100%; display: block; overflow-x: auto; }
+main th, main td { border: 1px solid var(--line); padding: .4rem .8rem; text-align: left; }
+main th { background: var(--panel); }
+main blockquote { margin: 1rem 0; padding: .25rem 1rem; border-left: 4px solid var(--line); color: var(--muted); }
+main pre, main code { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Noto Sans Mono CJK JP", monospace; }
+main pre { background: var(--panel); padding: .8rem 1rem; overflow-x: auto; }
+.date { color: var(--muted); font-size: .9rem; margin: 0; }
+.date:empty, .cats:empty, .post-excerpt:empty, .lead:empty { display: none; }
+.cats:not(:empty)::before { content: "カテゴリー: "; color: var(--muted); }
+.cats a { margin-right: .6rem; }
+.lead { color: var(--muted); font-size: 1.05rem; margin: 0 0 1.5rem; }
+.list-title { border-bottom: 2px solid var(--text); padding-bottom: .4rem; }
+.posts { list-style: none; margin: 0; padding: 0; }
+.posts li { padding: 1rem 0; border-bottom: 1px solid var(--line); }
+.posts .post-title { font-family: var(--serif); font-size: 1.25rem; font-weight: bold; text-decoration: none; }
+.posts .post-title:hover { text-decoration: underline; }
+.posts .post-meta { margin: 0; color: var(--muted); font-size: .85rem; }
+.posts .post-excerpt { margin: .35rem 0 0; }
+.posts.compact li { padding: .55rem 0; display: flex; flex-wrap: wrap; gap: 0 1rem; }
+.posts.compact .post-date { color: var(--muted); font-size: .9rem; min-width: 6.5rem; }
+.more { margin-top: 1.5rem; }
+aside h2 { font-family: var(--serif); font-size: 1.05rem; margin: 0 0 .5rem; padding-bottom: .25rem; border-bottom: 1px solid var(--line); }
+.side-list { list-style: none; margin: 0 0 1.75rem; padding: 0; font-size: .92rem; line-height: 1.6; }
+.side-list li { padding: .3rem 0; }
+.side-list span { display: block; color: var(--muted); font-size: .8rem; }
+.side-list .count { display: inline; }
+.site-foot { border-top: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: .85rem; }
+.site-foot .inner { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
+.site-foot p { margin: 0; padding: .7rem 0; }
+.site-foot p:empty { display: none; }
+@media print { .site-head, aside, .site-foot { display: none; } .layout { display: block; } }

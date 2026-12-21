@@ -1,0 +1,563 @@
+"""Base designs, the description for AI, the design check and the design preview.
+
+The site gets its look from the folder `デザイン/` (see `site.py`: DESIGN_FILES and
+`design_render`). Three base designs are shipped in `designs/`. `use_design` copies one into a
+site and writes `AI向けの説明.md` beside it: the marks, the rules of the repeated parts and the
+role of every file, made from the tables of this file. `check_design` reads the design files
+and reports the marks the builder does not know, repeated parts that cannot work, links that
+lead nowhere and missing files; it then builds the sample site with the design and adds the
+warnings of that build. `preview_design` builds the sample site and keeps the result so that
+the look can be seen. They read the site folder's `デザイン/` only: its articles and its git
+are never touched.
+
+The tables SCALARS and GROUPS must be the same as the dictionaries in `_Builder.design_render`;
+`tests/test_design.py` compares them with the source of the builder."""
+import dataclasses
+import os
+import posixpath
+import re
+import shutil
+import tempfile
+import datetime as _dt
+from dataclasses import dataclass, field
+from urllib.parse import unquote, urlsplit
+
+from . import site as _site
+from ._designsample import write_sample
+
+__all__ = ["DesignError", "DesignInfo", "DesignReport", "Preview", "list_designs", "use_design",
+           "check_design", "preview_design", "notes_text"]
+
+DESIGN_NOTES = "AI向けの説明.md"
+TEMPLATES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "designs")
+# The time of the sample builds: after every sample article, so none of them is scheduled.
+_SAMPLE_NOW = _dt.datetime(2099, 1, 1)
+
+# The marks with one value: name -> what it holds.
+SCALARS = {
+    "サイトの題名": "サイトの題名です。サイト.toml の「タイトル」で、無いときは「ホーム」です。",
+    "サイトの説明": "サイト.toml の「説明」です。空のことがあります。",
+    "ヘッダー": "サイト.toml の「ヘッダー」の文です。空のことがあります。",
+    "フッター": "サイト.toml の「フッター」の文です。空のことがあります。",
+    "言語": "サイト.toml の「言語」です(ja など)。html の lang に使います。",
+    "メニュー": "メニューのリンクです。a の要素が、改行でつながって入ります。",
+    "題名": "そのページの題名です。トップはサイトの題名、記事一覧は「記事一覧」、"
+            "カテゴリーのページは「カテゴリー: 名前」です。",
+    "窓の題名": "title の要素に入れる題名です。「題名 - サイトの題名」の形です。",
+    "本文": "ページの本文の HTML です。HTML のまま入ります。記事と固定ページでは、書いた本文です。"
+            "トップ・記事一覧・カテゴリーでは、いつもの形の一覧です。",
+    "日付": "記事の日付です(2026-12-21 の形)。記事でないページでは空です。",
+    "カテゴリー": "記事では、カテゴリーへのリンクです(a の要素がつながって入ります)。"
+              "カテゴリーのページでは、カテゴリーの名前の文字です。それ以外では空です。",
+    "説明": "ページの説明です。記事では、本文の初めの文です。トップではサイトの説明です。空のことがあります。",
+    "アドレス": "そのページのアドレスです。サイト.toml に URL があれば完全なアドレス、無ければ相対のリンクです。",
+    "ルート": "サイトの先頭への相対のパスです。トップでは空、2 つ下のフォルダーのページでは ../../ です。",
+    "本文のCSS": "本文のための CSS のファイルへのリンクです。href に入れます。",
+    "フィードのリンク": "feed.xml へのリンクです。href に入れます。",
+}
+
+# The repeated marks: group -> (what one item is, {item: what it holds}).
+GROUPS = {
+    "メニュー": ("メニューの 1 つ分です。",
+              {"ラベル": "メニューの文字です。", "リンク": "メニューのリンク先です。"}),
+    "記事": ("記事の 1 つ分です。どの記事が並ぶかは、ページの種類で決まります"
+            "(トップとそのほかのページは新着の記事、記事一覧は全部、カテゴリーはそのカテゴリーの記事)。",
+          {"題名": "記事の題名です。", "リンク": "記事へのリンクです。", "日付": "記事の日付です(2026-12-21 の形)。",
+           "説明": "記事の初めの文です。空のことがあります。",
+           "カテゴリー": "記事のカテゴリーへのリンクです(a の要素がつながって入ります)。"}),
+    "カテゴリー一覧": ("カテゴリーの 1 つ分です。",
+                  {"名前": "カテゴリーの名前です。", "リンク": "カテゴリーのページへのリンクです。",
+                   "件数": "カテゴリーの記事の数です。"}),
+}
+
+# The kinds of page, in the order of `site.DESIGN_FILES`: what is special in each.
+KINDS = {
+    "page": "記事と固定ページです。{本文} に書いた本文が入ります。本文には、題名の h1 が入っています。"
+            "トップ・記事一覧・カテゴリーのファイルが無いときは、このファイルがそれらにも使われます。",
+    "top": "トップページ(index.html)です。{題名} はサイトの題名です。",
+    "category": "カテゴリーごとのページです。{題名} は「カテゴリー: 名前」で、{カテゴリー} は名前だけです。",
+    "archive": "記事の一覧(archive.html)です。{記事} には、すべての記事が新しい順に入ります。",
+}
+
+# The base designs: name -> (title, what it is for).
+BASES = {
+    "blog": ("ブログ", "1 つの列の読みやすい文章と、細い横の列(新着とカテゴリー)の、書き手のブログ向けです。"),
+    "company": ("会社・団体", "上の帯のメニューと、大きなトップの見出しと、お知らせのカードを並べる、会社や団体のサイト向けです。"),
+    "docs": ("手引き・お知らせ", "左にメニューの列があり、一覧を表にした、手引きやお知らせの多いサイト向けです。"),
+}
+
+
+class DesignError(ValueError):
+    """The design cannot be used: an unknown name, or a design folder that is already there."""
+
+
+@dataclass
+class DesignInfo:
+    name: str
+    title: str
+    summary: str
+    files: list = field(default_factory=list)
+
+
+@dataclass
+class DesignReport:
+    folder: str = ""
+    design: str = ""                 # the path of the design folder
+    exists: bool = False
+    files: list = field(default_factory=list)          # every file of the design folder (under it)
+    missing: list = field(default_factory=list)        # required files that are not there
+    unknown_marks: list = field(default_factory=list)  # "file: {name}": no such mark (or not allowed there)
+    bad_repeats: list = field(default_factory=list)    # "file: text": a repeated part that cannot work
+    broken_links: list = field(default_factory=list)   # [file, link]: points at nothing
+    external: list = field(default_factory=list)       # [file, link]: needs the network
+    unused: list = field(default_factory=list)         # files that are neither a template nor copied by a link
+    warnings: list = field(default_factory=list)       # the warnings of the sample build
+    built: list = field(default_factory=list)          # the pages of the sample build
+
+    @property
+    def ok(self) -> bool:
+        return not (self.missing or self.unknown_marks or self.bad_repeats or self.broken_links
+                    or self.external or self.warnings or not self.exists)
+
+    def to_dict(self) -> dict:
+        d = dataclasses.asdict(self)
+        d["ok"] = self.ok
+        return d
+
+    def __str__(self) -> str:
+        if not self.exists:
+            return f"{self.design}: there is no design folder"
+        lines = [f"{self.design}: {len(self.files)} file(s), sample pages {len(self.built)}"]
+        for label, items in (("missing file", self.missing), ("unknown mark", self.unknown_marks),
+                             ("bad repeat", self.bad_repeats), ("unused", self.unused),
+                             ("warning", self.warnings)):
+            lines += [f"  {label}: {i}" for i in items]
+        lines += [f"  broken link: {f} -> {l}" for f, l in self.broken_links]
+        lines += [f"  needs the network: {f} -> {l}" for f, l in self.external]
+        lines.append("  ok" if self.ok else "  not ok")
+        return "\n".join(lines)
+
+
+@dataclass
+class Preview:
+    out: str = ""                    # the folder of the built sample site (the caller removes it)
+    top: str = ""                    # the path of the top page
+    pages: dict = field(default_factory=dict)   # kind -> path of one built page of that kind
+    built: list = field(default_factory=list)
+    warnings: list = field(default_factory=list)
+    unknown_marks: list = field(default_factory=list)
+    broken_links: list = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return dataclasses.asdict(self)
+
+    def __str__(self) -> str:
+        lines = [f"preview: {self.top}"]
+        lines += [f"  {k}: {p}" for k, p in self.pages.items()]
+        lines += [f"  warning: {w}" for w in self.warnings]
+        lines += [f"  unknown mark: {m}" for m in self.unknown_marks]
+        return "\n".join(lines)
+
+
+# ---------------------------------------------------------------- the base designs
+
+
+def _template_files(name: str) -> list:
+    root = os.path.join(TEMPLATES, name)
+    out = []
+    for dirpath, _dirs, files in os.walk(root):
+        for f in sorted(files):
+            out.append(os.path.relpath(os.path.join(dirpath, f), root).replace(os.sep, "/"))
+    return sorted(out)
+
+
+def list_designs() -> list:
+    """The base designs that come with OfficePress, as `DesignInfo`."""
+    return [DesignInfo(n, t, s, _template_files(n) + [DESIGN_NOTES]) for n, (t, s) in BASES.items()
+            if os.path.isdir(os.path.join(TEMPLATES, n))]
+
+
+def _site_folder(folder: str) -> str:
+    f = os.path.abspath(os.path.expanduser(folder))
+    if not os.path.isdir(f):
+        raise NotADirectoryError(f)
+    return f
+
+
+def use_design(folder: str, name: str, overwrite: bool = False) -> list:
+    """Copies the base design `name` into `<folder>/デザイン/` and writes `AI向けの説明.md` beside
+    it. Returns the files written (under `デザイン/`). A `デザイン/` that has files in it is not
+    touched unless `overwrite` is true; then the files of the base design replace the files of the
+    same name, and the other files stay."""
+    if name not in BASES or not os.path.isdir(os.path.join(TEMPLATES, name)):
+        raise DesignError(f"there is no base design {name!r}; they are: " + ", ".join(BASES))
+    f = _site_folder(folder)
+    dest = os.path.join(f, _site.DESIGN_DIR)
+    if os.path.isdir(dest) and os.listdir(dest) and not overwrite:
+        raise DesignError(f"{_site.DESIGN_DIR}/ is already there and has files in it; "
+                          f"use overwrite to put the base design over it")
+    if os.path.exists(dest) and not os.path.isdir(dest):
+        raise DesignError(f"{_site.DESIGN_DIR} is not a folder")
+    written = []
+    for rel in _template_files(name):
+        target = os.path.join(dest, *rel.split("/"))
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        shutil.copyfile(os.path.join(TEMPLATES, name, *rel.split("/")), target)
+        written.append(rel)
+    with open(os.path.join(dest, DESIGN_NOTES), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(notes_text(name))
+    written.append(DESIGN_NOTES)
+    return written
+
+
+# ---------------------------------------------------------------- the description for AI
+
+
+def _css_variables(name: str) -> list:
+    p = os.path.join(TEMPLATES, name, "style.css")
+    if not os.path.isfile(p):
+        return []
+    with open(p, encoding="utf-8") as f:
+        text = f.read()
+    m = re.search(r":root\s*\{(.*?)\}", text, re.S)
+    return re.findall(r"(--[\w-]+)\s*:", m.group(1)) if m else []
+
+
+def notes_text(name: str | None = None) -> str:
+    """The text of `AI向けの説明.md`. The marks, the repeated parts and the kinds of page come from the
+    tables of this file; `name` adds a few lines about that base design."""
+    units = "、".join(f"`{t}`" for t in _site._UNIT_TAGS)
+    L = []
+    add = L.append
+    add("# このデザインの説明(AI 向け)\n")
+    add("このフォルダー `デザイン/` は、サイトの見た目を決めます。")
+    add("サイトを作るとき、ここにあるファイルを使って、すべてのページを組み立てます。")
+    add("このファイルは公開しません。サイトを作るときに、公開のフォルダーへ写しません。")
+    add("見た目を変えるときは、HTML と CSS を直します。直した後は、確かめのコマンドを実行します。\n")
+    if name in BASES:
+        t, s = BASES[name]
+        add(f"## このデザインについて\n\nもとのデザインは「{t}」です。{s}")
+        vs = _css_variables(name)
+        if vs:
+            add("色と文字は、style.css の先頭にある変数(" + "、".join(f"`{v}`" for v in vs) + ")で決めています。")
+            add("色を変えるときは、まずこの変数を直します。")
+        add("")
+    add("## ファイルの役割\n")
+    add("| ファイル | 使われるページ |\n|---|---|")
+    for kind, fn in _site.DESIGN_FILES.items():
+        add(f"| `{fn}` | {KINDS[kind]} |")
+    add("| `style.css` など | CSS、画像、書体などのそのほかのファイルです。サイトの先頭に、そのまま写されます。 |")
+    add("")
+    add(f"`{_site.DESIGN_FILES['page']}` は、必ず要ります。ほかの 3 つは、無くても構いません。")
+    add(f"`{_site.DESIGN_FILES['page']}` 以外のファイルが無いページは、`{_site.DESIGN_FILES['page']}` で組み立てます。")
+    add("この 4 つの名前以外の html は、使われずに、そのまま写されるだけです。\n")
+    add("## 印の書き方\n")
+    add("印は `{名前}` の形で、HTML の中に書きます。`{{名前}}` の形も読めます。")
+    add("サイトを作るときに、印の所へ中身が入ります。")
+    add("空白、`:`、`;` を含む `{...}` は、印として読みません(CSS の `{ color: red }` などです)。")
+    add("`style` と `script` の要素の中は、印として読みません。")
+    add("知らない名前の印は、書いたまま残ります。確かめのコマンドが、それを報告します。")
+    add("文章の中に `{` を書くときは、`&#123;` と書きます。\n")
+    add("### 1 つの値の印\n")
+    add("| 印 | 中身 |\n|---|---|")
+    for n, d in SCALARS.items():
+        add(f"| `{{{n}}}` | {d} |")
+    add("")
+    add("値は、HTML の特別な文字を直して入ります。`{本文}` と、リンクを含む印(`{メニュー}` と `{カテゴリー}`)だけは、HTML のまま入ります。\n")
+    add("### 繰り返す印\n")
+    add("`{グループ.項目}` の形の印は、グループの項目の数だけ繰り返します。")
+    add("`{メニュー}` のような 1 つの値の印と、グループの名前は同じでも別の物です。\n")
+    for g, (what, items) in GROUPS.items():
+        add(f"グループ `{g}`: {what}\n")
+        add("| 印 | 中身 |\n|---|---|")
+        for i, d in items.items():
+            add(f"| `{{{g}.{i}}}` | {d} |")
+        add("")
+    add("### 繰り返しの決まり\n")
+    add(f"繰り返す部分は、印を囲む一番内側の {units} の要素です。")
+    add("その要素ごと、項目の数だけ繰り返します。")
+    add("項目が 0 のときは、その要素は出ません。")
+    add("囲む要素が無いと、繰り返せません。印は、必ず上の要素のどれかの中に書きます。")
+    add("1 つの要素の中に、違うグループの印を混ぜません。混ぜた印は、知らない印になります。")
+    add("繰り返す要素の中に書いた 1 つの値の印(`{サイトの題名}` など)は、そのまま使えます。")
+    add("ページ全体を囲む div の中に、繰り返しの印を直接書かないでください。ページ全体が繰り返されます。")
+    add("繰り返しの印は、`<li>` か、小さな `<div>` に入れます。\n")
+    add("## リンクの書き方\n")
+    add("リンクは、サイトの先頭からの書き方で書きます。たとえば `href=\"style.css\"` です。")
+    add("サブフォルダーのページでは、サイトを作るときに自動で `../` が付きます。")
+    add("`script` の src は直しません。サブフォルダーのページでも動くように、`src=\"{ルート}app.js\"` と書きます。")
+    add("`{` を含むリンク(`href=\"{記事.リンク}\"` など)と、`/` で始まるリンクと、外へのリンクは、直しません。")
+    add("`.md` と `.adoc` のリンクは、`.html` に直します。")
+    add("CSS の `url(...)` は、その CSS のファイルからの書き方で書きます。\n")
+    add("## 変えてよい物と、変えない物\n")
+    add("変えてよい物:")
+    add("- CSS の全部。")
+    add("- HTML の構造と、クラスの名前。")
+    add("- 「新着記事」などの、固定の文字。")
+    add("- 画像と書体のファイルの追加。")
+    add("")
+    add("変えない物:")
+    add(f"- 印の名前。この表にない印は、使えません。")
+    add(f"- `{_site.DESIGN_FILES['page']}` の削除。")
+    add("- `{本文のCSS}` の link。本文の見出しや表の見た目を決める CSS です。外すと、本文が崩れます。")
+    add("- 外のサーバーから読み込む物(外部の CSS・書体・スクリプト)。サイトは、ネットに繋がなくても見られる必要があります。")
+    add("- 書く人の記事。`デザイン/` の外のファイルは、見た目の直しで変えません。")
+    add("")
+    add("## 直した後に確かめる\n")
+    add("サイトのフォルダーで、次のコマンドを実行します。")
+    add("")
+    add("```")
+    add("officepress design-check <サイトのフォルダー>")
+    add("officepress design-preview <サイトのフォルダー> --out <見本を作るフォルダー>")
+    add("```")
+    add("")
+    add("`design-check` は、知らない印、繰り返せない部分、つながらないリンク、足りないファイル、見本を作ったときの警告を出します。")
+    add("`design-preview` は、見本の記事でサイトを作ります。出てきた html をブラウザーで開いて、見た目を見ます。")
+    add("どちらも、サイトの記事と git には触りません。")
+    return "\n".join(L) + "\n"
+
+
+# ---------------------------------------------------------------- the check
+
+_LINK = re.compile(r'\b(href|src)=(["\'])(.*?)\2', re.S | re.I)
+_NEEDS_NET_TAG = re.compile(r"<(script|img|source|iframe|video|audio|link)\b[^>]*>", re.I | re.S)
+_CSS_URL = re.compile(r"""url\(\s*['"]?([^'")\s]+)['"]?\s*\)|@import\s+['"]([^'"]+)['"]""", re.I)
+_BIG_TAGS = re.compile(r"<(main|body|head|header|footer|nav)\b", re.I)
+
+
+def _line(text: str, pos: int) -> int:
+    return text.count("\n", 0, pos) + 1
+
+
+def _check_marks(fname: str, text: str, rep: DesignReport):
+    raw = _site._raw_spans(text)
+    units = _site._find_units(text, set(GROUPS))
+    seen = set()
+    for m in _site._MARK.finditer(text):
+        if _site._in(raw, m.start()):
+            continue
+        name = m.group(1) or m.group(2)
+        bad = None
+        if "." in name:
+            g, item = name.split(".", 1)
+            if g not in GROUPS:
+                bad = f"{_site.DESIGN_DIR}/{fname}: {{{name}}}"
+            elif item not in GROUPS[g][1]:
+                bad = f"{_site.DESIGN_DIR}/{fname}: {{{name}}}"
+            else:
+                inside = [u for u in units if u[0] <= m.start() and m.end() <= u[1]]
+                if not inside:
+                    rep.bad_repeats.append(f"{fname}: {{{name}}} (line {_line(text, m.start())}) is not inside "
+                                           f"any of {', '.join(_site._UNIT_TAGS)}, so it cannot repeat")
+                elif inside[0][2] != g:
+                    bad = f"{_site.DESIGN_DIR}/{fname}: {{{name}}}"
+        elif name not in SCALARS:
+            bad = f"{_site.DESIGN_DIR}/{fname}: {{{name}}}"
+        if bad and bad not in seen:
+            seen.add(bad)
+            rep.unknown_marks.append(bad)
+    for a, b, g in units:
+        part = text[a:b]
+        if "{本文}" in part or _BIG_TAGS.search(part):
+            rep.bad_repeats.append(f"{fname}: the part around {{{g}.…}} (line {_line(text, a)}) holds the whole "
+                                   f"page or the body, so the whole of it would repeat")
+
+
+def _is_net(link: str) -> bool:
+    sp = urlsplit(link)
+    return bool(sp.scheme in ("http", "https") or link.startswith("//"))
+
+
+def _resolve(base_dir: str, link: str) -> str | None:
+    """The path of a link under the design folder (a link in a template is written from the top
+    of the site, which is the design folder). None for what is not a file path."""
+    sp = urlsplit(link)
+    if sp.scheme or sp.netloc or not sp.path or link.startswith(("/", "#")):
+        return None
+    p = posixpath.normpath(posixpath.join(base_dir, unquote(sp.path)))
+    return re.sub(r"\.(md|adoc)$", ".html", p, flags=re.I)
+
+
+def _site_targets(folder: str) -> set:
+    """The pages of the site, as the paths they get in the output."""
+    out = set()
+    try:
+        found = _site._walk(folder, os.path.abspath(os.path.join(folder, _site.load_settings(folder).output)))
+    except OSError:
+        return out
+    for rel in found:
+        if rel.lower().endswith((".md", ".adoc", ".html")):
+            out.add(re.sub(r"\.(md|adoc)$", ".html", rel, flags=re.I))
+    return out
+
+
+def check_design(folder: str) -> DesignReport:
+    """Checks `<folder>/デザイン/`: the marks, the repeated parts, the links, the required files
+    and the warnings of a build of the sample site with this design. Returns a `DesignReport`;
+    `report.ok` is true when there is nothing to fix. Only `デザイン/` is read."""
+    f = _site_folder(folder)
+    root = os.path.join(f, _site.DESIGN_DIR)
+    rep = DesignReport(folder=f, design=root, exists=os.path.isdir(root))
+    if not rep.exists:
+        rep.missing.append(_site.DESIGN_DIR + "/")
+        return rep
+    files = [r for r in _site._walk(root, "") if r != DESIGN_NOTES]
+    rep.files = files
+    page_name = _site.DESIGN_FILES["page"]
+    if page_name not in files:
+        rep.missing.append(f"{_site.DESIGN_DIR}/{page_name}")
+    templates = set(_site.DESIGN_FILES.values())
+    generated = {"index.html", "archive.html", "feed.xml", "content.css"}
+    site_pages = _site_targets(f)
+    fileset = set(files)
+    used = set(templates)
+    for rel in files:
+        path = os.path.join(root, *rel.split("/"))
+        low = rel.lower()
+        if low.endswith(".html") and rel not in templates and "/" not in rel:
+            rep.unused.append(f"{rel}: only the files {', '.join(sorted(templates))} are used as templates; "
+                              f"this one is copied as it is")
+        if rel in templates:
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+            _check_marks(rel, text, rep)
+            raw = _site._raw_spans(text)
+            # the opening tag of a script is inside a raw span, but its src is a link
+            heads = [(a, text.find(">", a)) for a, _b in raw if text[a:a + 7].lower() == "<script"]
+            for m in _LINK.finditer(text):
+                in_head = any(a <= m.start() < e for a, e in heads)
+                if _site._in(raw, m.start()) and not in_head:
+                    continue
+                if in_head and not _is_net(m.group(3).strip()) and "{" not in m.group(3):
+                    rep.warnings.append(f"{rel}: the src of a script is not rewritten for the pages in sub-folders; "
+                                        f"write {{ルート}}{m.group(3).strip()}")
+                link = m.group(3).strip()
+                if not link or "{" in link or link.startswith(("#", "mailto:", "tel:")):
+                    continue
+                if link.startswith("/") and not link.startswith("//"):
+                    continue
+                if _is_net(link):
+                    tag = _NEEDS_NET_TAG.search(text, max(0, text.rfind("<", 0, m.start())))
+                    t = tag.group(0).lower() if tag and tag.start() <= m.start() else ""
+                    if (t.startswith(("<script", "<img", "<source", "<iframe", "<video", "<audio"))
+                            or ("<link" in t and "alternate" not in t)):
+                        rep.external.append([rel, link])
+                    continue
+                target = _resolve("", link)
+                if target is None:
+                    continue
+                used.add(target)
+                if target not in fileset and target not in generated and target not in site_pages:
+                    rep.broken_links.append([rel, link])
+            for sm in re.finditer(r"<style\b[^>]*>(.*?)</style\s*>", text, re.S | re.I):
+                _check_css(rel, sm.group(1), "", fileset, generated, site_pages, rep, used)
+        elif low.endswith(".css"):
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                _check_css(rel, fh.read(), posixpath.dirname(rel), fileset, generated, site_pages, rep, used)
+    # the build of the sample site with this design
+    pv = preview_design(f)
+    try:
+        rep.built = pv.built
+        for w in pv.warnings:
+            rep.warnings.append(w)
+        for m in pv.unknown_marks:
+            if m not in rep.unknown_marks:
+                rep.unknown_marks.append(m)
+    finally:
+        shutil.rmtree(pv.out, ignore_errors=True)
+    rep.broken_links.sort()
+    return rep
+
+
+def _check_css(fname, text, base_dir, fileset, generated, site_pages, rep, used):
+    for m in _CSS_URL.finditer(re.sub(r"/\*.*?\*/", "", text, flags=re.S)):
+        link = (m.group(1) or m.group(2) or "").strip()
+        if not link or link.startswith(("data:", "#")):
+            continue
+        if _is_net(link):
+            rep.external.append([fname, link])
+            continue
+        target = _resolve(base_dir, link)
+        if target is None:
+            continue
+        used.add(target)
+        if target not in fileset and target not in generated and target not in site_pages:
+            rep.broken_links.append([fname, link])
+
+
+# ---------------------------------------------------------------- the preview
+
+
+def preview_design(folder: str, out: str | None = None) -> Preview:
+    """Builds the sample site with the design of `<folder>/デザイン/` into `out` (default: a new
+    temporary folder, which the caller removes). The articles of the folder and its git are not
+    used or touched. Returns a `Preview`: the built pages (the top, and one of each kind)."""
+    f = _site_folder(folder)
+    root = os.path.join(f, _site.DESIGN_DIR)
+    if not os.path.isdir(root):
+        raise DesignError(f"{_site.DESIGN_DIR}/ is not in {f}")
+    work = tempfile.mkdtemp(prefix="officepress-design-")
+    try:
+        src = os.path.join(work, "site")
+        write_sample(src)
+        shutil.copytree(root, os.path.join(src, _site.DESIGN_DIR),
+                        ignore=shutil.ignore_patterns(DESIGN_NOTES))
+        out_dir = os.path.abspath(os.path.expanduser(out)) if out else tempfile.mkdtemp(prefix="officepress-preview-")
+        r = _site.build(src, out_dir, _SAMPLE_NOW)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    pv = Preview(out=out_dir, built=list(r.built), warnings=list(r.warnings),
+                 unknown_marks=list(r.unknown_marks), broken_links=[list(b) for b in r.broken_links])
+    first = {"top": "index.html", "archive": "archive.html"}
+    cats = [b for b in r.built if b.startswith("category/")]
+    arts = [b for b in r.built if b.startswith("記事/")]
+    if cats:
+        first["category"] = cats[0]
+    if arts:
+        first["article"] = max(arts)
+    fixed = [b for b in r.built if "/" not in b and b not in ("index.html", "archive.html")]
+    if fixed:
+        first["fixed page"] = fixed[0]
+    pv.pages = {k: os.path.join(out_dir, *v.split("/")) for k, v in first.items()}
+    pv.top = pv.pages["top"]
+    return pv
+
+
+# ---------------------------------------------------------------- the commands
+
+
+def add_commands(cmd):
+    """Adds the commands to the parser of `_siteops.main` (`cmd` is its helper)."""
+    cmd("design-list", "the base designs that come with OfficePress", folder=False)
+    p = cmd("design-use", "copy a base design into the site folder (the folder デザイン/ and AI向けの説明.md)",
+            folder=False)
+    p.add_argument("folder", help="the site folder")
+    p.add_argument("name", help="the base design (see design-list)")
+    p.add_argument("--overwrite", action="store_true", help="put the design over a デザイン/ that has files")
+    cmd("design-check", "check the design: unknown marks, broken links, missing files and the warnings of a sample build")
+    p = cmd("design-preview", "build the sample site with the design, to look at it (the articles are not used)")
+    p.add_argument("--out", help="the folder to build into (default: a new temporary folder)")
+
+
+def run(a, emit):
+    """Runs a design command (`a` is the parsed arguments). Returns the exit code, or None if
+    the command is not a design command."""
+    js = getattr(a, "json", False)
+    if a.cmd == "design-list":
+        items = list_designs()
+        emit([dataclasses.asdict(i) for i in items], js,
+             "\n".join(f"{i.name}: {i.title} - {i.summary}" for i in items))
+        return 0
+    if a.cmd == "design-use":
+        files = use_design(a.folder, a.name, a.overwrite)
+        emit({"files": files}, js, "\n".join(f"デザイン/{x}" for x in files))
+        return 0
+    if a.cmd == "design-check":
+        r = check_design(a.folder)
+        emit(r.to_dict(), js, str(r))
+        return 0 if r.ok else 1
+    if a.cmd == "design-preview":
+        pv = preview_design(a.folder, a.out)
+        emit(pv.to_dict(), js, str(pv))
+        return 0
+    return None
