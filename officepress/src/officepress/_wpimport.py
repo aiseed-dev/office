@@ -49,6 +49,7 @@ class ImportReport(_Result):
     trashed: list = field(default_factory=list)       # the files put in ごみ箱/
     drafts: list = field(default_factory=list)        # files that became drafts (draft, pending, private, password)
     scheduled: list = field(default_factory=list)     # articles dated in the future
+    comments: list = field(default_factory=list)      # the comment files that were written
     menus: list = field(default_factory=list)         # [{"label", "link"}] written to the [メニュー] table
     reported: list = field(default_factory=list)      # [{"kind", "item", "reason"}]: not read or not copied
     message: str = ""
@@ -417,6 +418,57 @@ class _Importer:
                 rep.drafts.append(rel)
             if it.status == "future" and not pl["page"]:
                 rep.scheduled.append(rel)
+        self._comments(pl)
+
+    # -- comments
+
+    def _comments(self, pl: dict):
+        """The approved comments of a post become one file each under コメント/<path of the post>/;
+        the e-mail address and the IP address are never read. The other comments are reported."""
+        rep, it = self.rep, pl["it"]
+        if not it.comments:
+            return
+        label = it.title or pl["rel"]
+        orig = pl["rel"][len(TRASH_DIR) + 1:] if pl["trash"] else pl["rel"]
+        base = f"{COMMENT_DIR}/{orig.rsplit('.', 1)[0]}"
+        stems: dict = {}                      # comment id -> file name without .md
+        todo = []
+        for c in it.comments:
+            who = f"{label}: {c.author or '(no name)'}, {c.date}"
+            if c.type in ("pingback", "trackback"):
+                rep.note("comment", who, f"a {c.type} is not imported")
+            elif c.type not in ("", "comment"):
+                rep.note("comment", who, f"the comment type '{c.type}' is not imported")
+            elif c.approved == "0":
+                rep.note("comment", who, "it waits for approval, so it was not written; the site has no place for comments that are not approved")
+            elif c.approved != "1":
+                rep.note("comment", who, f"its state is '{c.approved}', so it was not written")
+            elif _site._parse_date(c.date) is None or c.date.startswith("0000"):
+                rep.note("comment", who, "it has no usable date, so it was not written")
+            elif not c.content.strip():
+                rep.note("comment", who, "it has no text, so it was not written")
+            else:
+                d = _site._parse_date(c.date)
+                stems[c.id] = f"{d:%Y%m%d-%H%M%S}-{c.id or len(stems) + 1}"
+                todo.append((c, d))
+        for c, d in todo:
+            f = [("name", _fm_text(c.author or "")), ("date", f"{d:%Y-%m-%d %H:%M:%S}")]
+            if re.match(r"https?://\S+$", c.url):
+                f.append(("url", _fm_text(c.url)))
+            if c.parent not in ("", "0"):
+                if c.parent in stems:
+                    f.append(("reply-to", _fm_text(stems[c.parent])))
+                else:
+                    rep.note("comment", f"{label}: {c.author or '(no name)'}, {c.date}",
+                             f"it answers the comment {c.parent}, which was not written, so the link to it was dropped")
+            text = self._front(f) + _wpbody.autop_to_md(_wpbody.wpautop(c.content.replace("\r\n", "\n")))
+            rel = f"{TRASH_DIR + '/' if pl['trash'] else ''}{base}/{stems[c.id]}.md"
+            if os.path.exists(os.path.join(self.folder, *rel.split("/"))):
+                rep.note("exists", rel, "the file is in the site folder already; it was not changed")
+                continue
+            _write(self.folder, rel, text)
+            rep.files.append(rel)
+            rep.comments.append(rel)
 
     def _site_settings(self):
         w = self.w

@@ -551,5 +551,63 @@ check(read(os.path.join(f, "サイト.toml")).endswith('[メニュー]\n"A" = "i
 t = run_xml(xml(nav(10, "X", url="https://other.example/"), channel=""), "m3")
 check(read(os.path.join(t.folder, "サイト.toml")).startswith('タイトル = "サンプル商事"\n説明 = "お知らせです"\n言語 = "ja"\n\n[メニュー]\n'), read(os.path.join(t.folder, "サイト.toml")))
 
+# ---------------------------------------------------------------- comments
+
+
+def comment(id, author="Taro", content="Nice post", approved="1", type="", parent=0, date="2026-12-02 09:08:07", url="", email="taro@secret.example", ip="203.0.113.9"):
+    return f"""<wp:comment>
+		<wp:comment_id>{id}</wp:comment_id>
+		<wp:comment_author><![CDATA[{author}]]></wp:comment_author>
+		<wp:comment_author_email><![CDATA[{email}]]></wp:comment_author_email>
+		<wp:comment_author_url>{url}</wp:comment_author_url>
+		<wp:comment_author_IP><![CDATA[{ip}]]></wp:comment_author_IP>
+		<wp:comment_date><![CDATA[{date}]]></wp:comment_date>
+		<wp:comment_date_gmt><![CDATA[{date}]]></wp:comment_date_gmt>
+		<wp:comment_content><![CDATA[{content}]]></wp:comment_content>
+		<wp:comment_approved><![CDATA[{approved}]]></wp:comment_approved>
+		<wp:comment_type><![CDATA[{type}]]></wp:comment_type>
+		<wp:comment_parent>{parent}</wp:comment_parent>
+		<wp:comment_user_id>0</wp:comment_user_id>
+	</wp:comment>"""
+
+
+cm = "\n".join([
+    comment(1, "山田", "ありがとう\nございます\n\n二段落目", url="https://yamada.example/"),
+    comment(2, "Hanako", "Reply to one", parent=1, date="2026-12-02 10:00:00"),
+    comment(3, "Pending", "wait", approved="0"),
+    comment(4, "Spammer", "buy now", approved="spam"),
+    comment(5, "Ping", "a ping", type="pingback"),
+    comment(6, "Track", "a track", type="trackback"),
+    comment(7, "Orphan", "answers a pending one", parent=3),
+    comment(8, "Review", "x", type="review"),
+    comment(9, "Bad", "x", url="javascript:alert(1)", date="0000-00-00 00:00:00"),
+])
+t = run_xml(xml(item(1, "Hello", "x", name="hello", extra=cm) + item(2, "Gone", "y", name="gone", status="trash", date="2025-05-05 05:05:05",
+                                                                        extra=comment(21, "Old", "in the trash", date="2025-05-06 01:02:03"))
+                + item(3, "Page", "p", type="page", name="pg", extra=comment(31, "P", "on a page", date="2026-01-01 00:00:00"))), "cm1")
+check(t.comments == ["コメント/記事/2026/2026-12-01-hello/20261202-090807-1.md", "コメント/記事/2026/2026-12-01-hello/20261202-100000-2.md",
+                     "コメント/記事/2026/2026-12-01-hello/20261202-090807-7.md",
+                     "ごみ箱/コメント/記事/2025/2025-05-05-gone/20250506-010203-21.md", "コメント/pg/20260101-000000-31.md"], t.comments)
+c1 = read(os.path.join(t.folder, t.comments[0]))
+check(c1 == '---\nname: "山田"\ndate: 2026-12-02 09:08:07\nurl: "https://yamada.example/"\n---\n\nありがとう\\\nございます\n\n二段落目\n', repr(c1))
+c2 = read(os.path.join(t.folder, t.comments[1]))
+check('reply-to: "20261202-090807-1"' in c2 and "url:" not in c2, c2)
+c7 = read(os.path.join(t.folder, t.comments[2]))
+check("reply-to" not in c7 and any("answers" in x["reason"] or "answers" in x["reason"] for x in t.reported), "a reply to a comment that is not written has no link")
+alltext = "\n".join(read(os.path.join(t.folder, p)) for p in t.files if p.endswith((".md", ".toml")))
+check("secret.example" not in alltext and "203.0.113.9" not in alltext, "no e-mail address and no IP address in any file")
+check("secret.example" not in str(t.to_dict()) and "203.0.113.9" not in str(t.to_dict()), "nor in the report")
+kinds = [x["reason"] for x in t.reported if x["kind"] == "comment"]
+check(any("waits for approval" in r for r in kinds) and any("pingback" in r for r in kinds) and any("trackback" in r for r in kinds)
+      and any("'spam'" in r for r in kinds) and any("'review'" in r for r in kinds) and any("no usable date" in r for r in kinds), kinds)
+check("Pending" not in alltext and "Spammer" not in alltext, "the comments that are not approved are only in the report")
+check(git(t.folder, "show", "--name-only", "--format=").count("コメント/") == 5, "the comments are in the one commit")
+sc_ = site.build(t.folder)
+check(not any(x.startswith(("コメント", "ごみ箱")) for x in sc_.built), "the build does not read the comment files")
+# the comments of the sample export
+f = os.path.join(root, "s1")
+check(os.path.isfile(os.path.join(f, "コメント/記事/2011/2011-01-18-hello-world/20110118-074014-1.md")), "the comment of the sample export")
+check("Mr WordPress" in read(os.path.join(f, "コメント/記事/2011/2011-01-18-hello-world/20110118-074014-1.md")), "the author")
+
 shutil.rmtree(root, ignore_errors=True)
 print("ok")
