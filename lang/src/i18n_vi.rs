@@ -3271,7 +3271,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("html_embed_address", "Hãy chọn hoặc sao chép địa chỉ (http hoặc https) của video hoặc bản đồ, rồi nhấn Nhúng"),
     ("html_columns_put", "Đã chèn khối: hãy viết vào các ô"),
     ("fm_sec_document", "Tài liệu này"),
-    ("kinsoku_level", "Kinsoku (quy tắc ngắt dòng)"),
+    ("kinsoku_level", "Ký tự đầu tiên và cuối cùng"),
     ("kinsoku_standard", "Tiêu chuẩn"),
-    ("kinsoku_high", "Mức cao"),
+    ("kinsoku_high", "Nghiêm ngặt"),
 ];

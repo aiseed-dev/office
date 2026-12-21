@@ -3271,7 +3271,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("html_embed_address", "请先选中或复制视频或地图的地址(http 或 https),再点击“嵌入”"),
     ("html_columns_put", "已插入区块:请在单元格中输入"),
     ("fm_sec_document", "此文档"),
-    ("kinsoku_level", "禁则处理"),
+    ("kinsoku_level", "开头和结尾字符"),
     ("kinsoku_standard", "标准"),
-    ("kinsoku_high", "高级别"),
+    ("kinsoku_high", "严格"),
 ];

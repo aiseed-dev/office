@@ -3271,7 +3271,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("html_embed_address", "Pilih atau salin alamat (http atau https) video atau peta, lalu tekan Sematkan"),
     ("html_columns_put", "Blok dimasukkan: tulis di selnya"),
     ("fm_sec_document", "Dokumen ini"),
-    ("kinsoku_level", "Kinsoku (aturan pemisah baris)"),
+    ("kinsoku_level", "Karakter Pertama dan Terakhir"),
     ("kinsoku_standard", "Standar"),
-    ("kinsoku_high", "Tingkat tinggi"),
+    ("kinsoku_high", "Ketat"),
 ];

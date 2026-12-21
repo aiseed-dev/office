@@ -1887,9 +1887,9 @@ hf\_edit はモード切替なので入れない)が真の間、リボンのボ�
 
 === 禁則処理のレベル(2026-12-22 発注者)
 
-* Word のファイル > オプション > 文字体裁 > 禁則処理のレベルには、標準(既定)と高レベルがある。高レベルは、小さい仮名(ぁぃぅぇぉっゃゅょゎ、ァィゥェォッャュョヮヵヶ、半角の ｧ〜ｯ)と長音の「ー」も行の頭に置かない。docx では settings.xml の `w:strictFirstAndLastChars`(ECMA-376 Part 1, 17.15.1.82)で、利用者が決めた一覧は `w:noLineBreaksBefore` / `w:noLineBreaksAfter`(17.15.1.59 / 17.15.1.58)である。
+* Word のファイル > オプション > 文字体裁 > 禁則文字の設定には、標準(既定)と高レベルがある(英語の Word では First and last character settings の Standard と Strict)。高レベルは、小さい仮名(ぁぃぅぇぉっゃゅょゎ、ァィゥェォッャュョヮヵヶ、半角の ｧ〜ｯ)と長音の「ー」も行の頭に置かない。docx では settings.xml の `w:strictFirstAndLastChars`(ECMA-376 Part 1, 17.15.1.82)で、利用者が決めた一覧は `w:noLineBreaksBefore` / `w:noLineBreaksAfter`(17.15.1.59 / 17.15.1.58)である。
 * 理由は、小さい「っ」「ゃ」などと長音の「ー」は、一般に行の頭に置かないことが多いからである。
 * 開いた docx は、設定に書いてあるとおりにする。設定が無ければ標準にする(Word と同じ)。開いて保存しただけで、`w:strictFirstAndLastChars` は増えない。
 * アプリで作る新しい文書、`.adoc`、`.md` は高レベルで始める(`KinsokuRules::high()`)。docx で保存するときは `<w:strictFirstAndLastChars/>` を書き、Word でも同じ所で改行させる。`Document` の既定は標準のままにし、docx を読むときの「設定が無い」を標準にする。
 * odt は LibreOffice の一覧(`KinsokuRules::odf()`)のままにする。
-* 切り替えは、ファイル > 詳細設定の「この文書」の「禁則処理」(標準 / 高レベル)に置いた。Euro-Office にこの設定は無く、リボンは Euro-Office に合わせるので、文書ごとの設定は詳細設定に置く。保存できるのは docx だけなので、`.adoc`、`.md`、odt では灰色にする。Python では `Doc.kinsoku_level`(`"standard"` / `"high"`)。
+* 切り替えは、ファイル > 詳細設定の「この文書」の「禁則文字の設定」(標準 / 高レベル)に置いた。表示名は Word に合わせた。英語と日本語のほかの 13 言語の設定名は LibreOffice の「First and Last Characters」の訳を使い、「標準」「高レベル」に当たる語は、どちらにも出典が無いので Standard と Strict を訳した(2026-12-22)。Euro-Office にこの設定は無く、リボンは Euro-Office に合わせるので、文書ごとの設定は詳細設定に置く。保存できるのは docx だけなので、`.adoc`、`.md`、odt では灰色にする。Python では `Doc.kinsoku_level`(`"standard"` / `"high"`)。

@@ -3271,7 +3271,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("html_embed_address", "Select or copy the address (http or https) of the video or map, then press Embed"),
     ("html_columns_put", "Block inserted: write in its cells"),
     ("fm_sec_document", "This document"),
-    ("kinsoku_level", "Kinsoku (line breaking rules)"),
+    ("kinsoku_level", "First and last characters"),
     ("kinsoku_standard", "Standard"),
-    ("kinsoku_high", "High level"),
+    ("kinsoku_high", "Strict"),
 ];
