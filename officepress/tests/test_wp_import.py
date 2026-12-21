@@ -385,7 +385,7 @@ check(sc("[embed]https://example.org/x[/embed]", c) == '<a href="https://example
 c = body.Context(attachments={"7": {"url": "https://old.example/wp-content/uploads/a.jpg", "title": "A", "parent": "1"},
                               "8": {"url": "https://old.example/wp-content/uploads/b.jpg", "title": "B", "parent": "1"}}, post_id="1")
 g = sc('[gallery ids="7,8,9" columns="2"]', c)
-check(g == '<div class="op-gallery" data-columns="2">\n<figure><img src="https://old.example/wp-content/uploads/a.jpg" alt="A"></figure>\n'
+check(g == '<div class="gallery" data-columns="2">\n<figure><img src="https://old.example/wp-content/uploads/a.jpg" alt="A"></figure>\n'
            '<figure><img src="https://old.example/wp-content/uploads/b.jpg" alt="B"></figure>\n</div>', g)
 check(any("picture 9" in t for k, t in c.notes), c.notes)
 check(sc("[gallery]", c).count("<figure>") == 2, "a gallery without ids shows the pictures attached to the post")
@@ -436,9 +436,9 @@ check(m.md.startswith("Testing freeform block with some\n<div") and "block" not 
 m, c = blk("core__paragraph__align-right")
 check(m.md.startswith('<p style="text-align:right;">'), "a paragraph with a style stays HTML")
 m, c = blk("core__columns")
-check(m.md.startswith('<div class="op-columns">\n\n<div class="op-column">\n\nColumn One, Paragraph One\n\nColumn One, Paragraph Two\n\n</div>') and "wp-block" not in m.md, m.md)
+check(m.md.startswith('<div class="columns columns-2">\n\n<div>\n\nColumn One, Paragraph One\n\nColumn One, Paragraph Two\n\n</div>') and "wp-block" not in m.md, m.md)
 m, c = blk("core__gallery")
-check(m.md.startswith('<div class="op-gallery">\n<figure><img src="https://sergioestevaofolio') and m.md.count("<figure>") == 2, m.md)
+check(m.md.startswith('<div class="gallery">\n<figure><img src="https://sergioestevaofolio') and m.md.count("<figure>") == 2, m.md)
 m, c = blk("core__embed")
 check(m.md == '<a href="https://example.com/">https://example.com/</a>\n', m.md)
 m, c = blk("core__audio")

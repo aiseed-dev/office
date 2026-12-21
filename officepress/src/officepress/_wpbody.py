@@ -313,7 +313,7 @@ def _gallery(atts, ctx) -> str:
         ctx.note("shortcode", "[gallery] has no pictures in the export")
         return ""
     cols = re.sub(r"\D", "", str(atts.get("columns", "3"))) or "3"
-    return f'<div class="op-gallery" data-columns="{cols}">\n' + "\n".join(imgs) + "\n</div>"
+    return f'<div class="gallery" data-columns="{cols}">\n' + "\n".join(imgs) + "\n</div>"
 
 
 def _playlist(atts, ctx) -> str:
@@ -340,8 +340,8 @@ def embed_html(url: str, ctx) -> str:
     else:
         ctx.note("embed", f"{u}: the service is not known, so it is a link (WordPress would show it as an embed)")
         return f'<a href="{_attr(u)}">{_html.escape(u)}</a>'
-    return (f'<div class="op-embed">\n<iframe src="{src}" title="{title}" width="560" height="315" loading="lazy" '
-            f'allowfullscreen></iframe>\n</div>')
+    return (f'<iframe src="{src}" title="{title}" width="560" height="315" loading="lazy" '
+            f'allowfullscreen></iframe>')
 
 
 def _media(tag, atts, content) -> str:
@@ -676,7 +676,8 @@ class _Render:
         return "\n".join("| " + " | ".join(r) + " |" for r in ([hdr, sep] + rows[1:]))
 
     def _div(self, cls: str, b: Block, extra: str = "") -> str:
-        """A container block: its own wrapper `<div>` tags are replaced by one with the mark class;
+        """A container block: its own wrapper `<div>` tags are replaced by one with the mark class
+        (no class when `cls` is empty);
         what is inside is written as Markdown (a blank line after the tag makes it Markdown again)."""
         opens = 0
         parts = []
@@ -700,19 +701,23 @@ class _Render:
                 if x:
                     inner.append(x)
         body = "\n\n".join(inner)
-        return f'<div class="{cls}"{extra}>\n\n{body}\n\n</div>' if body else f'<div class="{cls}"{extra}></div>'
+        attr = f' class="{cls}"' if cls else ""
+        return f'<div{attr}{extra}>\n\n{body}\n\n</div>' if body else f'<div{attr}{extra}></div>'
 
     def b_freeform(self, b):
         return "\n\n".join(self.text_parts(own_html(b)))
 
     def b_group(self, b):
-        return self._div("op-group", b)
+        return self._div("group", b)
 
     def b_columns(self, b):
-        return self._div("op-columns", b)
+        # The same marks as the HTML editor of aiseed office: `columns columns-<n>`, and one
+        # plain <div> per column (DESIGN: columns and galleries as HTML blocks).
+        n = sum(1 for c in b.parts if isinstance(c, Block) and c.name == "core/column")
+        return self._div(f"columns columns-{n}" if n else "columns", b)
 
     def b_column(self, b):
-        return self._div("op-column", b)
+        return self._div("", b)
 
     def b_gallery(self, b):
         html = block_html(b)
@@ -726,7 +731,7 @@ class _Render:
             if src:
                 imgs.append(f'<figure><img src="{src.group(1)}" alt="{alt.group(1) if alt else ""}"></figure>')
         cols = b.attrs.get("columns")
-        return '<div class="op-gallery"' + (f' data-columns="{int(cols)}"' if isinstance(cols, int) else "") + ">\n" + "\n".join(imgs) + "\n</div>"
+        return '<div class="gallery"' + (f' data-columns="{int(cols)}"' if isinstance(cols, int) else "") + ">\n" + "\n".join(imgs) + "\n</div>"
 
     def b_embed(self, b):
         url = str(b.attrs.get("url", "")).strip()
