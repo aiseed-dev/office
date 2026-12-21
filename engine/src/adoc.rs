@@ -486,7 +486,9 @@ fn write_para(out: &mut String, p: &Paragraph, doc: &Document, in_quote: bool) {
         }
     }
     let head = match (p.style, p.list) {
-        (ParaStyle::Heading(n), _) => "=".repeat(n as usize + 1) + " ",
+        // AsciiDoc sections stop at `======` (level 5); a heading 6 (from
+        // Markdown or docx) is written at level 5, so it opens again as a heading
+        (ParaStyle::Heading(n), _) => "=".repeat(n.min(5) as usize + 1) + " ",
         // 読んだ印(`-`・`7.`・`i)`)があればそのまま。docx 由来の `○` は違う
         (_, ListKind::Bullet | ListKind::Number)
             if p.list_text.as_deref().is_some_and(is_adoc_list_mark) =>
@@ -4917,5 +4919,37 @@ mod deep_nesting {
         assert!(through(src).is_ok());
         let src: String = (0..N / 4).map(|k| format!(":a{}: {{a{}}}\n", k, k + 1)).collect::<String>() + "\n{a0}\n";
         assert!(through(src).is_ok());
+    }
+}
+
+#[cfg(test)]
+mod heading_six {
+    use super::*;
+
+    fn heading_of_text(doc: &Document) -> Option<ParaStyle> {
+        doc.blocks.iter().find_map(|b| match b {
+            Block::Para(p) if p.runs.iter().any(|r| r.text.contains("小見出し")) => Some(p.style),
+            _ => None,
+        })
+    }
+
+    /// A heading 6 (from Markdown `######` or a docx Heading 6) is written as
+    /// `======`, the last AsciiDoc section level, and opens again as a heading
+    #[test]
+    fn a_heading_6_is_written_at_level_5_and_reads_back_as_a_heading() {
+        let mut doc = parse("====== 小見出し\n").expect("not read");
+        for b in &mut doc.blocks {
+            if let Block::Para(p) = b {
+                if p.runs.iter().any(|r| r.text.contains("小見出し")) {
+                    p.style = ParaStyle::Heading(6);
+                }
+            }
+        }
+        assert_eq!(heading_of_text(&doc), Some(ParaStyle::Heading(6)));
+        let text = write(&doc);
+        assert!(text.contains("====== 小見出し"), "{text}");
+        assert!(!text.contains("======="), "{text}");
+        let back = parse(&text).expect("not read back");
+        assert_eq!(heading_of_text(&back), Some(ParaStyle::Heading(5)));
     }
 }
