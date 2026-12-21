@@ -28,12 +28,13 @@ import tempfile
 import unicodedata
 from dataclasses import dataclass, field, fields, is_dataclass
 
+from . import _siteserver as _server
 from . import site as _site
 
 __all__ = ["Article", "SaveResult", "PublishResult", "Conflict", "SiteError", "new_article",
            "article_path", "list_articles", "save_draft", "resolve_conflicts", "publish",
            "serve_publish", "history", "status", "writer", "set_writer", "setup", "setup_key",
-           "setup_check", "setup_server", "setup_clone", "admin_instructions", "parse_remote",
+           "setup_check", "setup_server", "setup_clone", "admin_instructions", "add_writer", "parse_remote",
            "host_fingerprint", "set_article_meta", "preview", "add_image", "image_path", "IMAGE_TYPES", "IMAGE_MAX_SIDE"]
 
 CONFIG_ENV = "OFFICEWORK_SSH_CONFIG"
@@ -931,6 +932,12 @@ def _sync(f: str, res: SaveResult, s, choices: dict | None, env: dict):
         if head != remote_head:
             p = _git(f, "push", "-q", "origin", f"HEAD:refs/heads/{branch}", check=False)
             if not p.ok:
+                if "hook declined" in p.err or "pre-receive" in p.err:
+                    res.status, res.error = "refused", "\n".join(
+                        l[len("remote: "):] if l.startswith("remote: ") else l
+                        for l in p.err.strip().splitlines() if l.startswith("remote:")) or p.err.strip()
+                    res.message = "The server refused the changes. They are recorded on this PC"
+                    return
                 if re.search(r"rejected|non-fast-forward|fetch first", p.err):
                     continue   # somebody saved between our fetch and push: merge again
                 res.status, res.error = "offline", p.err.strip()
@@ -980,7 +987,9 @@ def publish(folder: str, message: str | None = None, choices: dict | None = None
 
     The server updates its own working copy to what was just sent, builds the site and writes
     it to the target of サイト.toml (`公開先`: a folder of the server, or Cloudflare Pages). It
-    is run over ssh as `<サーバーのPython> -m officepress serve-publish <作業コピー> --json`.
+    is run over ssh as `officepress-publish`, which the writer's forced command (`officepress shell`)
+    turns into `serve_publish` on the server's working copy. A repository on this PC is run as
+    `<サーバーのPython> -m officepress serve-publish <作業コピー> --json`.
     If the save did not finish (name, conflict, server down), nothing is published and the
     result carries the status of the save."""
     f = _repo_folder(folder)
@@ -996,7 +1005,11 @@ def publish(folder: str, message: str | None = None, choices: dict | None = None
         return res
     remote = parse_remote(url)
     work = s.work_copy or _default_work_copy(remote.path)
-    argv = shlex.split(s.server_python or "python3") + ["-m", "officepress", "serve-publish", work, "--json"]
+    if remote.host is None:
+        argv = shlex.split(s.server_python or "python3") + ["-m", "officepress", "serve-publish", work, "--json"]
+    else:
+        # the server's forced command (`officepress shell`) knows the Python and the working copy
+        argv = ["officepress-publish"]
     try:
         r = _on_server(remote, argv)
     except SiteError as e:
@@ -1220,6 +1233,19 @@ def setup_key(key_path: str | None = None, passphrase: str | None = None,
     return {"path": key, "public_key_path": pub, "public_key": line, "fingerprint": fp, "created": created}
 
 
+def add_writer(public_key: str, writer_id: str, repo: str, name: str, email: str, role: str | None = None,
+               python: str = "python3", work: str | None = None, record: bool = False,
+               append_to: str | None = None) -> dict:
+    """The `authorized_keys` line for a writer's public key (see `_siteserver`), and with
+    `record` the entry in the server's list of writers. Run it on the server, as the shared
+    account. Returns `id`, `fingerprint`, `role`, `line`, `recorded` and `writers_file`."""
+    try:
+        return _server.add_writer(public_key, writer_id, repo, name, email, role, python, work, record,
+                                  append_to)
+    except _server.ServerError as e:
+        raise SiteError(str(e))
+
+
 def host_fingerprint(server: str) -> str:
     """The fingerprint of the server's host key (for example `256 SHA256:... host (ED25519)`),
     so that the writer can compare it with what the administrator says before accepting a new
@@ -1238,61 +1264,89 @@ def host_fingerprint(server: str) -> str:
         return ""
 
 
-def admin_instructions(public_key: str, server: str | None = None, language: str = "ja") -> str:
-    """The steps for the server's administrator, with the writer's public key in them."""
-    user = "site"
+def admin_instructions(public_key: str, server: str | None = None, language: str = "ja",
+                       writer_id: str | None = None, name: str | None = None,
+                       email: str | None = None) -> str:
+    """The steps for the server's administrator, with the writer's public key in them. The
+    command `add-writer` writes the writer in the server's list and adds the key to
+    `authorized_keys` with a forced command (see `_siteserver`)."""
+    user, repo = "site", "/srv/blog.git"
     if server:
         r = parse_remote(server)
         user = r.user or user
-    key = public_key.strip()
-    ja = language == "ja"
-    if ja:
+        repo = r.path or repo
+    wid = writer_id or re.sub(r"[^a-z0-9_-]", "", (os.environ.get("USER") or "writer").lower()) or "writer"
+    key = " ".join(public_key.strip().split()[:2])
+    who = shlex.quote(name or "山田 花子" if language == "ja" else name or "Hanako Yamada")
+    mail = shlex.quote(email or "hanako@example.com")
+    cmd = (f"python3 -m officepress add-writer {wid} --repo {shlex.quote(repo)} --name {who} --email {mail} "
+           f"--record --append-to ~/.ssh/authorized_keys --key {shlex.quote(key)}")
+    line = _server.authorized_line(public_key, wid, repo)
+    if language == "ja":
         return (
             "サーバーの管理者に、次の手順をお願いしてください。\n\n"
             f"1. サーバーに、サイトを管理する共用のアカウント(例: {user})を作ります。git が入っている必要があります。"
-            "公開の Python(officepress)を使うときは、そのアカウントで `python3 -m pip install officepress` を済ませます。\n"
-            "2. 書く人の公開鍵を、そのアカウントの authorized_keys に 1 行で足します。\n\n"
-            f"   mkdir -p ~{user}/.ssh && chmod 700 ~{user}/.ssh\n"
-            f"   echo 'restrict {key}' >> ~{user}/.ssh/authorized_keys\n"
-            f"   chmod 600 ~{user}/.ssh/authorized_keys\n\n"
+            "そのアカウントで `python3 -m pip install officepress` を済ませます。\n"
+            "2. 書く人の公開鍵を登録します。そのアカウントで次のコマンドを動かします。名前とメールアドレスは書く人のものに、"
+            "ID は英小文字・数字・- と _ で書く人ごとに変えます。\n\n"
+            f"   {cmd}\n\n"
+            "   このコマンドは、書く人の一覧(リポジトリーの隣の「…書く人.toml」)に書く人を書き、"
+            "authorized_keys に次の形の 1 行を足します。ssh は、この鍵では、サイトの git とアプリの決まった操作だけを動かします。"
+            "送られた記録の名前は、この一覧と同じかを確かめます。\n\n"
+            f"   {line}\n\n"
+            "   最初の 1 人は管理者になります。役割は --role で変えられます(いまは記録するだけです)。\n"
             "3. パスワードでの ssh ログインを止めます。/etc/ssh/sshd_config.d/50-officepress.conf に次の 2 行を書き、"
             "`sshd -t` で確かめてから、ssh を再読み込みします。\n\n"
             "   PasswordAuthentication no\n"
             "   KbdInteractiveAuthentication no\n\n"
-            "4. 書く人が増えるときは、その人の公開鍵を 2 の手順で足します。秘密の鍵は、誰にも渡しません。\n")
+            "4. 書く人が増えるときは、その人の公開鍵を 2 の手順で足します。1 人に 1 つの鍵にし、秘密の鍵は誰にも渡しません。\n")
     return (
         "Ask the server's administrator to do the following.\n\n"
-        f"1. Make one shared account for the site (for example {user}). git must be installed. To publish, "
-        "run `python3 -m pip install officepress` as that account.\n"
-        "2. Add the writer's public key to that account's authorized_keys, as one line:\n\n"
-        f"   mkdir -p ~{user}/.ssh && chmod 700 ~{user}/.ssh\n"
-        f"   echo 'restrict {key}' >> ~{user}/.ssh/authorized_keys\n"
-        f"   chmod 600 ~{user}/.ssh/authorized_keys\n\n"
+        f"1. Make one shared account for the site (for example {user}). git must be installed. "
+        "Run `python3 -m pip install officepress` as that account.\n"
+        "2. Register the writer's public key. As that account, run the command below with the writer's name and "
+        "e-mail address. The ID is made of lowercase letters, digits, - and _, one for each writer.\n\n"
+        f"   {cmd}\n\n"
+        "   The command writes the writer in the server's list (the file `...書く人.toml` next to the repository) "
+        "and adds a line of this form to authorized_keys. With this key, ssh runs only the site's git and the "
+        "few operations of the app. Each pushed record must carry the same name and e-mail as the list.\n\n"
+        f"   {line}\n\n"
+        "   The first writer becomes an administrator. --role changes the role (it is only recorded for now).\n"
         "3. Turn off password login for ssh. Put these two lines in /etc/ssh/sshd_config.d/50-officepress.conf, "
         "check with `sshd -t`, then reload ssh:\n\n"
         "   PasswordAuthentication no\n"
         "   KbdInteractiveAuthentication no\n\n"
-        "4. For each new writer, add their public key as in step 2. A private key is never handed to anyone.\n")
+        "4. For each new writer, add their public key as in step 2. One key for one person; a private key is "
+        "never handed to anyone.\n")
 
 
 def setup_check(server: str, accept_new_host_key: bool = False) -> dict:
     """Tries to log in to the server with the writer's key. Returns `ok`, `kind` ("ok",
-    "key_not_registered", "host_key", "unreachable", "no_git", "failed") and `detail`.
+    "key_not_registered", "writer_not_listed", "host_key", "unreachable", "no_git", "failed"),
+    `detail`, and `writer` (the server's record of this key's writer: id, name, email, role).
     A server that is new to this PC is refused unless `accept_new_host_key` is set (the
     host key is then remembered in the writer's known_hosts)."""
     remote = parse_remote(server)
     if remote.host is None:
         ok = shutil.which("git") is not None
         return {"ok": ok, "kind": "ok" if ok else "no_git", "detail": "a folder on this PC"}
-    r = _on_server(remote, ["sh", "-c", "command -v git >/dev/null && echo git-ok"], timeout=60,
-                   accept_new_host_key=accept_new_host_key)
+    r = _on_server(remote, ["officepress-check"], timeout=60, accept_new_host_key=accept_new_host_key)
     err = r.err
     if r.ok and "git-ok" in r.out:
-        return {"ok": True, "kind": "ok", "detail": ""}
+        me = {}
+        for line in r.out.splitlines():
+            if line.startswith("{"):
+                try:
+                    me = json.loads(line)
+                except ValueError:
+                    pass
+        return {"ok": True, "kind": "ok", "detail": "", "writer": me}
     if r.ok:
         return {"ok": False, "kind": "no_git", "detail": "git is not installed on the server"}
     if "Permission denied" in err:
         kind = "key_not_registered"
+    elif "書く人の一覧にありません" in err:
+        kind = "writer_not_listed"
     elif "Host key verification failed" in err or "REMOTE HOST IDENTIFICATION" in err:
         kind = "host_key"
     elif re.search(r"Could not resolve|timed out|refused|No route|unreachable", err):
@@ -1300,19 +1354,6 @@ def setup_check(server: str, accept_new_host_key: bool = False) -> dict:
     else:
         kind = "failed"
     return {"ok": False, "kind": kind, "detail": err.strip()[-400:]}
-
-
-_SERVER_SCRIPT = r"""
-set -e
-bare=$1; work=$2; branch=$3
-command -v git >/dev/null || { echo "git is not installed on the server" >&2; exit 127; }
-if git -C "$bare" rev-parse --is-bare-repository >/dev/null 2>&1; then echo "bare: exists"
-else git init -q --bare -b "$branch" "$bare"; echo "bare: created"; fi
-if [ -d "$work/.git" ]; then echo "work: exists"
-else git clone -q "$bare" "$work" 2>/dev/null || git clone "$bare" "$work"; echo "work: created"; fi
-if ! git -C "$work" rev-parse --verify -q HEAD >/dev/null; then
-  git -C "$work" symbolic-ref HEAD "refs/heads/$branch"; fi
-"""
 
 
 def setup_server(server: str, work_copy: str | None = None, branch: str = DEFAULT_BRANCH,
@@ -1325,13 +1366,21 @@ def setup_server(server: str, work_copy: str | None = None, branch: str = DEFAUL
     if not remote.path:
         raise SiteError("the address has no path (write site@host:/srv/blog.git)")
     work = work_copy or _default_work_copy(remote.path)
-    r = _on_server(remote, ["sh", "-c", _SERVER_SCRIPT, "sh", remote.path, work, branch],
-                   timeout=120, accept_new_host_key=accept_new_host_key)
-    if not r.ok:
-        raise SiteError("the server could not make the repository: " + (r.err or r.out).strip()[-400:])
-    st = dict(l.split(": ", 1) for l in r.out.splitlines() if ": " in l)
-    return {"bare": st.get("bare", ""), "work": st.get("work", ""), "work_copy": work,
-            "repository": remote.path}
+    if remote.host is None:
+        try:
+            st = _server.server_init(remote.path, work, branch)
+        except _server.ServerError as e:
+            raise SiteError("the server could not make the repository: " + str(e))
+    else:
+        # the forced command knows the repository and the working copy; they are checked, not chosen
+        argv = ["officepress-setup-server", branch] + ([work_copy] if work_copy else [])
+        r = _on_server(remote, argv, timeout=120, accept_new_host_key=accept_new_host_key)
+        if not r.ok:
+            raise SiteError("the server could not make the repository: " + (r.err or r.out).strip()[-400:])
+        st = dict(l.split(": ", 1) for l in r.out.splitlines() if ": " in l)
+        work = st.get("work_copy", work)
+    return {"bare": st.get("bare", ""), "work": st.get("work", ""), "hook": st.get("hook", ""),
+            "work_copy": work, "repository": remote.path}
 
 
 def setup_clone(server: str, folder: str, title: str | None = None, branch: str = DEFAULT_BRANCH) -> dict:
@@ -1390,12 +1439,15 @@ def setup(server: str, folder: str, key_path: str | None = None, passphrase: str
         step("key", "failed", str(e))
         return out
     out["public_key"] = k["public_key"]
-    out["instructions"] = admin_instructions(k["public_key"], server, language)
+    wr = writer(folder) if os.path.exists(os.path.join(os.path.expanduser(folder), ".git")) else {}
+    out["instructions"] = admin_instructions(k["public_key"], server, language, None, wr.get("name"),
+                                             wr.get("email"))
     step("key", "done" if k["created"] else "exists", k["path"])
     c = setup_check(server, accept_new_host_key)
     if not c["ok"]:
         step("connection", "failed", f"{c['kind']}: {c['detail']}")
-        out["status"] = "need_admin" if c["kind"] in ("key_not_registered", "host_key", "no_git") else "failed"
+        out["status"] = "need_admin" if c["kind"] in ("key_not_registered", "writer_not_listed", "host_key",
+                                                      "no_git") else "failed"
         return out
     step("connection", "done")
     try:
@@ -1404,6 +1456,10 @@ def setup(server: str, folder: str, key_path: str | None = None, passphrase: str
              f"repository {sv['repository']}, working copy {sv['work_copy']}")
         cl = setup_clone(server, folder, title)
         step("clone", cl["status"], cl["folder"])
+        me = c.get("writer") or {}
+        if me.get("name"):
+            # the server's list says who this key is: the records must carry that name and e-mail
+            set_writer(folder, me["name"], me.get("email"))
     except SiteError as e:
         step("server" if len(steps) < 4 else "clone", "failed", str(e))
         return out
@@ -1520,6 +1576,25 @@ def main(argv: list | None = None) -> int:
     p.add_argument("--limit", type=int, default=50)
     p = cmd("serve-publish", "on the server: update the working copy, build, publish")
     p.add_argument("--no-update", action="store_true", help="build the working copy as it is")
+    p = cmd("add-writer", "on the server: the authorized_keys line for a writer's public key (and the list of writers)",
+            folder=False)
+    p.add_argument("id", help="the writer's ID (lowercase letters, digits, - and _)")
+    p.add_argument("--repo", required=True, help="the bare repository on the server (an absolute path)")
+    p.add_argument("--key", help="the public key (one line)")
+    p.add_argument("--key-file", help="a file with the public key")
+    p.add_argument("--name", required=True)
+    p.add_argument("--email", required=True)
+    p.add_argument("--role", choices=_server.ROLES, help="default: administrator for the first writer, then 投稿者")
+    p.add_argument("--python", default="python3", help="the server's Python, as the forced command runs it")
+    p.add_argument("--work", help="the server's working copy (default: next to the repository)")
+    p.add_argument("--record", action="store_true", help="write the writer in the server's list")
+    p.add_argument("--append-to", metavar="FILE", help="add the line to this authorized_keys file")
+    p = sub.add_parser("shell", help="the forced command of a writer's key (set in authorized_keys)")
+    p.add_argument("id")
+    p.add_argument("--repo", required=True)
+    p.add_argument("--work")
+    p = sub.add_parser("hook", help="the git hooks of the server's repository")
+    p.add_argument("name", choices=["pre-receive"])
     p = cmd("setup-key", "make the writer's ssh key (or show the one there is)", folder=False)
     p.add_argument("--key", help=f"the key file (default {DEFAULT_KEY})")
     p.add_argument("--server", help="the repository address, for the administrator's steps")
@@ -1545,7 +1620,21 @@ def main(argv: list | None = None) -> int:
 
     a = ap.parse_args(argv)
     js = getattr(a, "json", False)
+    if a.cmd == "shell":
+        return _server.shell(a.id, a.repo, a.work)
+    if a.cmd == "hook":
+        return _server.hook_pre_receive(sys.stdin.read().splitlines())
     try:
+        if a.cmd == "add-writer":
+            key = a.key
+            if a.key_file:
+                with open(os.path.expanduser(a.key_file), encoding="utf-8") as fh:
+                    key = fh.read().strip()
+            if not key:
+                raise SiteError("give the public key with --key or --key-file")
+            r = add_writer(key, a.id, a.repo, a.name, a.email, a.role, a.python, a.work, a.record, a.append_to)
+            _emit(r, js, r["line"])
+            return 0
         if a.cmd == "build":
             print(_site.build(a.folder, a.out))
             return 0

@@ -25,6 +25,9 @@ from officepress import _siteapp as app  # noqa: E402
 from officepress import _siteops as ops  # noqa: E402
 from officepress import site  # noqa: E402
 
+# the pre-receive hook of the bare repository runs `python -m officepress`: it needs the package path
+os.environ["PYTHONPATH"] = os.path.dirname(os.path.dirname(os.path.abspath(site.__file__)))
+
 try:
     check_flet = "flet" in sys.modules
 except Exception:

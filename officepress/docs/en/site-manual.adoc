@@ -209,12 +209,37 @@ image::../images/setup-key.png[The first setup after the key is made,720]
 
 ==== The steps for the administrator
 
-The administrator does this once on the server, and again for each new writer (the app shows the same steps with the writer's public key):
+The administrator does this once on the server, and again for each new writer (the app shows the same steps with the writer's public key and name):
 
-. Make one shared account (for example `site`). `git` must be installed. For publishing, run `python3 -m pip install officepress` as that account.
-. Add the writer's public key to `~site/.ssh/authorized_keys` as one line that starts with `restrict`.
+. Make one shared account (for example `site`). `git` must be installed. Run `python3 -m pip install officepress` as that account.
+. As that account, run `add-writer` for each writer. The ID is made of lowercase letters, digits, `-` and `_`, one for each writer. The name and the e-mail address are the writer's.
++
+[source,sh]
+----
+python3 -m officepress add-writer hanako --repo /srv/blog.git \
+  --name 'Hanako Yamada' --email hanako@example.com \
+  --record --append-to ~/.ssh/authorized_keys --key 'ssh-ed25519 AAAA…'
+----
 . Turn off password login: put `PasswordAuthentication no` and `KbdInteractiveAuthentication no` in `/etc/ssh/sshd_config.d/50-officepress.conf`, check with `sshd -t`, and reload ssh.
-. Give each new writer's key the same way. A private key is never handed to anyone.
+. For each new writer, repeat step 2. One key for one person. A private key is never handed to anyone.
+
+`--record` writes the writer in the list of writers. The list is the file next to the repository (`/srv/blog.書く人.toml` for `/srv/blog.git`). It is not in the repository, so a push cannot change it. It has one section for each ID, with the name, the e-mail, the role and the fingerprint of the key. The first writer becomes an administrator and the next ones become 投稿者. `--role` sets the role (管理者, 編集者, 投稿者 or 寄稿者). A role is only recorded for now.
+`--append-to` adds a line of this form to `authorized_keys`. With neither option, the command only prints the line.
+
+[source]
+----
+restrict,command="python3 -m officepress shell hanako --repo /srv/blog.git" ssh-ed25519 AAAA…
+----
+
+With this key, the server runs only these commands. It refuses everything else with a message.
+
+* `git-receive-pack` and `git-upload-pack`, for the site's repository (`--repo`) only. A path to anywhere else is refused
+* `officepress-check` and `officepress-whoami`: the connection check, and the name that the list has for this key's writer
+* `officepress-setup-server`: makes the repository and the working copy. The places are fixed by `--repo` and `--work`; the writer cannot choose them
+* `officepress-publish`: builds and publishes the site
+
+The server's repository gets a hook that checks what is pushed (`setup-server` installs it). For every new commit, the hook checks that the author and the committer have the name and the e-mail of this key's writer. If not, it refuses the push with a reason in Japanese, so nobody can send a change in another writer's name. A repository without a list of writers is not checked. A forced push and the removal of a branch are refused too.
+In the first setup, the app sets the name and the e-mail of the server's list as the writer of the site folder on this PC.
 
 ==== What the connection check says
 
@@ -224,6 +249,7 @@ The administrator does this once on the server, and again for each new writer (t
 
 |It works |サーバーにつながりました。
 |The key is not on the server |サーバーが、この PC の鍵を受け付けませんでした。 Ask the administrator to register the public key shown in step 2, then press the button again
+|The writer is not in the list |この鍵の書く人が、サーバーの書く人の一覧にありません。 Ask the administrator to register the writer with `add-writer --record`, then press the button again
 |The server is new to this PC |このサーバーには、この PC から初めてつなぎます。 The app shows the fingerprint of the server's key. Ask the administrator whether it is right. Press 新しいサーバーの鍵を受け入れる only when it is. The key is then remembered in your `known_hosts`
 |The server cannot be reached |サーバーにつながりません。 Check the address and the network
 |`git` is not on the server |サーバーに git が入っていません。 Ask the administrator to install it
@@ -242,7 +268,7 @@ The first setup makes it with the title, the repository and the target. These ar
 
 |`リポジトリー` |The address of the repository, such as `site@host:/srv/blog.git`
 |`作業コピー` |The working copy on the server. The default is the repository path without `.git`. It is for builds only: the server resets it on every publish
-|`サーバーのPython` |The command that runs Python with `officepress` on the server. The default is `python3`
+|`サーバーのPython` |Used only for a repository on this PC: the command that runs Python with `officepress`. The default is `python3`. For a server reached through ssh, the Python is written in the line of `authorized_keys` (`add-writer --python`)
 |`公開先` |`folder` or `cloudflare`
 |`公開フォルダー` |For `folder`: the folder of the server that the web server serves
 |`Cloudflareのプロジェクト` |For `cloudflare`: the name of the Pages project

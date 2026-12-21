@@ -79,7 +79,7 @@ T = {
     "history_title": "履歴", "history_site": "サイト全体", "history_article": "この記事だけ",
     "no_history": "まだ履歴がありません。",
     # name
-    "name_title": "書く人の名前", "name_help": "履歴に出る名前です。この PC のこのサイトだけに記録します。",
+    "name_title": "書く人の名前", "name_help": "履歴に出る名前です。この PC のこのサイトだけに記録します。サーバーに登録された名前と同じにします(違うと、保存を断られます)。",
     "name_label": "名前", "name_ok": "決める", "err_name": "名前を入れてください。",
     # setup
     "setup_title": "最初の準備",
@@ -90,7 +90,7 @@ T = {
     "s1_help": "鍵はこの PC の中で作り、秘密の鍵は外に出しません。パスフレーズは、ssh-agent に鍵を登録して使います。",
     "s2": "2. サーバーの管理者に公開鍵を渡す", "s2_copy_key": "公開鍵をコピー",
     "s2_copy_steps": "管理者の手順をコピー",
-    "s2_help": "公開鍵は人に見せてかまいません。管理者が 1 回だけ、サーバーに登録します。",
+    "s2_help": "公開鍵は人に見せてかまいません。管理者が 1 回だけ、書く人の名前とメールアドレスといっしょにサーバーに登録します。",
     "s3": "3. 接続を確かめる", "s3_btn": "接続を確かめる",
     "s3_accept": "新しいサーバーの鍵を受け入れる",
     "s4": "4. サーバーにサイトを作る", "s4_btn": "サイトを作る",
@@ -365,6 +365,8 @@ def explain_check(c: dict) -> str:
         "ok": "サーバーにつながりました。",
         "key_not_registered": "サーバーが、この PC の鍵を受け付けませんでした。サーバーの管理者に、上の公開鍵を登録してもらってください。"
                               "登録が済んだら、もう一度「接続を確かめる」を押します。",
+        "writer_not_listed": "この鍵の書く人が、サーバーの書く人の一覧にありません。サーバーの管理者に、上の手順で登録してもらってください。"
+                             "登録が済んだら、もう一度「接続を確かめる」を押します。",
         "host_key": "このサーバーには、この PC から初めてつなぎます。サーバーの鍵の指紋を管理者に確かめてから、"
                     "「新しいサーバーの鍵を受け入れる」を押してください。",
         "unreachable": "サーバーにつながりません。アドレスと、ネットワークの接続を確かめてください。",
@@ -385,6 +387,8 @@ def explain_save(r) -> str:
         return "サーバーにつながりません。この PC には保存しました。つながるときに、もう一度保存すると送れます。"
     if s == "needs_name":
         return "書く人の名前が決まっていません。"
+    if s == "refused":
+        return "サーバーが、送った変更を断りました。この PC には保存しました。" + (f" {r.error}" if r.error else "")
     if s == "conflict":
         return "同じ所が直されています。どちらの文を残すか選んでください。"
     return "保存できませんでした。" + (f" ({r.error})" if r.error else "")
@@ -723,6 +727,10 @@ class SiteApp:
         self.folder = r["folder"]
         self.step_msg(5, (t("clone_ok") if r["status"] == "created" else t("clone_exists")) + "  " + r["folder"],
                       None, True)
+        me = (self.check or {}).get("writer") or {}
+        if me.get("name"):
+            # the server's list says who this key is: the records must carry that name and e-mail
+            await asyncio.to_thread(ops.set_writer, self.folder, me["name"], me.get("email"))
         self.refresh_who()
         try:
             if ops.writer(self.folder)["name"]:

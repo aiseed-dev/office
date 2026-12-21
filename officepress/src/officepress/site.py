@@ -1146,7 +1146,7 @@ def _write(out_dir: str, files: dict, report: Report):
 _OPS = ("Article", "SaveResult", "PublishResult", "Conflict", "SiteError", "new_article", "list_articles",
         "save_draft", "resolve_conflicts", "publish", "serve_publish", "history", "status", "writer",
         "set_writer", "set_article_meta", "preview", "setup", "setup_key", "setup_check", "setup_server", "setup_clone",
-        "admin_instructions", "parse_remote", "article_path", "host_fingerprint", "add_image", "image_path")
+        "admin_instructions", "add_writer", "parse_remote", "article_path", "host_fingerprint", "add_image", "image_path")
 
 
 def __getattr__(name):

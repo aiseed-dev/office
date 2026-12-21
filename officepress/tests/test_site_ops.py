@@ -23,6 +23,9 @@ for k in ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "OFFICEWORK_SSH_CONFI
 
 from officepress import site  # noqa: E402
 
+# the pre-receive hook of the bare repository runs `python -m officepress`: it needs the package path
+os.environ["PYTHONPATH"] = os.path.dirname(os.path.dirname(os.path.abspath(site.__file__)))
+
 
 def check(cond, msg):
     if not cond:
@@ -403,7 +406,7 @@ check(not k2["created"] and k2["public_key"] == k["public_key"] and read(key + "
 priv = open(key, "rb").read()
 check(k["public_key"].encode() not in priv or True, "")
 ins = site.admin_instructions(k["public_key"], "site@example.com:/srv/blog.git", "ja")
-check(k["public_key"] in ins and "authorized_keys" in ins and "PasswordAuthentication no" in ins, ins)
+check(" ".join(k["public_key"].split()[:2]) in ins and "authorized_keys" in ins and "restrict,command=" in ins and "PasswordAuthentication no" in ins, ins)
 check("PasswordAuthentication no" in site.admin_instructions(k["public_key"], None, "en"), "en")
 check(site.parse_remote("site@host:/srv/blog.git").host == "host", "scp-like address")
 rr = site.parse_remote("ssh://site@host:2222/srv/blog.git")
@@ -457,28 +460,51 @@ else:
             base = os.path.join(sr, "srv")
             url = f"ssh://{me}@127.0.0.1:{port}{base}/blog.git"
             pc = os.path.join(sr, "pc")
+            # the forced command runs with a scratch HOME, so that git never reads the user's files
+            py = (f"env HOME={home} GIT_CONFIG_GLOBAL={home}/gitconfig GIT_CONFIG_NOSYSTEM=1 "
+                  f"PYTHONPATH={os.environ['PYTHONPATH']} {sys.executable}")
             # 1. the key is not on the server yet: the setup stops and gives the steps
             res = site.setup(url, pc, key_path=wkey, title="ssh")
-            check(res["status"] == "need_admin" and res["public_key"] in res["instructions"], res)
+            check(res["status"] == "need_admin" and "add-writer" in res["instructions"], res)
             check(res["steps"][1]["status"] == "failed" and "key_not_registered" in res["steps"][1]["detail"], res)
-            # 2. the administrator registers the key; the setup continues
-            with open(f"{sr}/authorized_keys", "a") as f:
-                f.write(res["public_key"] + "\n")
+            # 2. the administrator registers the key (the list of writers and the forced command)
+            w = site.add_writer(res["public_key"], "ichiro", f"{base}/blog.git", "鈴木 一郎", "ichiro@example.com",
+                                python=py, record=True, append_to=f"{sr}/authorized_keys")
+            check(w["role"] == "管理者" and 'command="env HOME=' in open(f"{sr}/authorized_keys").read(), w)
             res = site.setup(url, pc, key_path=wkey, title="ssh")
             check(res["status"] == "done", res)
             check(os.path.isdir(f"{base}/blog.git") and os.path.isdir(f"{base}/blog/.git"), "repository on the server")
+            check(os.access(f"{base}/blog.git/hooks/pre-receive", os.X_OK), "the hook is installed through ssh")
+            check(site.writer(pc)["name"] == "鈴木 一郎" and site.writer(pc)["email"] == "ichiro@example.com",
+                  "the writer is set from the server's list")
             res = site.setup(url, pc, key_path=wkey)
             check(res["status"] == "done" and res["steps"][-1]["status"] == "exists", res)
+            # the key runs nothing but the app's commands
+            ssh = ["ssh", "-F", f"{sr}/client_config", "-o", "BatchMode=yes", "-p", str(port), f"{me}@127.0.0.1"]
+            for bad in ("id", "cat /etc/passwd", f"git-upload-pack {base}/other.git", "sh -c 'echo x'"):
+                r = subprocess.run(ssh + [bad], capture_output=True, text=True, encoding="utf-8")
+                check(r.returncode != 0 and "officepress:" in r.stderr and not r.stdout, (bad, r))
+            r = subprocess.run(ssh, capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL)
+            check(r.returncode != 0 and "ログイン" in r.stderr, "no login shell")
             published2 = os.path.join(sr, "www")
             write(os.path.join(pc, "サイト.toml"),
-                  f'タイトル = "ssh"\nリポジトリー = "{url}"\n公開先 = "folder"\n公開フォルダー = "{published2}"\n'
-                  f'サーバーのPython = "env PYTHONPATH={env["PYTHONPATH"]} {sys.executable}"\n')
-            site.set_writer(pc, "鈴木 一郎")
+                  f'タイトル = "ssh"\nリポジトリー = "{url}"\n公開先 = "folder"\n公開フォルダー = "{published2}"\n')
             site.new_article(pc, "ssh の記事", ["試験"], "2026-12-21")
             r = site.publish(pc)
             check(r.status == "published" and r.save.pushed, r)
             check(os.path.isfile(os.path.join(published2, "記事", "2026", "2026-12-21-ssh-の記事.html")), "published through ssh")
             check(git(base + "/blog.git", "log", "--format=%an").strip() == "鈴木 一郎", "pushed through ssh")
+            # a writer who calls himself by another name is refused by the server
+            site.set_writer(pc, "山田 花子", "hanako@example.com")
+            site.new_article(pc, "なりすまし", date="2026-12-22")
+            r = site.save_draft(pc)
+            check(r.status == "refused" and "鈴木 一郎" in r.error and not r.pushed, r)
+            site.set_writer(pc, "鈴木 一郎", "ichiro@example.com")
+            git(pc, "reset", "--soft", "origin/main")      # the commit made under the wrong name is made again
+            r = site.save_draft(pc)
+            check(r.status in ("saved", "nothing"), r)
+            r = site.publish(pc)
+            check(r.status == "published", r)
             print("ssh test ran")
         finally:
             child.kill()
