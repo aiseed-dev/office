@@ -44,10 +44,10 @@ fn buttons_markdown_cannot_write_are_grey_in_markdown_only(cx: &mut gpui::TestAp
             assert!(this.usable_here(button(id)), "{id} works in an .adoc");
         }
         this.open(md.clone());
-        for id in ["underline", "fontcolor", "highlight", "align-center", "fontname", "fontsize", "pagemargins", "edit-header", "insshape", "co-addcomment", "track-changes", "paracolor", "linespace"] {
+        for id in ["underline", "fontcolor", "highlight", "align-center", "fontname", "fontsize", "pagemargins", "edit-header", "co-addcomment", "track-changes", "paracolor", "linespace"] {
             assert!(!this.usable_here(button(id)), "{id} is grey in a .md");
         }
-        for id in ["bold", "italic", "strikeout", "markers", "numbering", "instable", "insimage", "footnote", "inshyperlink", "save"] {
+        for id in ["bold", "italic", "strikeout", "markers", "numbering", "instable", "insimage", "insshape", "footnote", "inshyperlink", "save"] {
             assert!(this.usable_here(button(id)), "{id} works in a .md");
         }
         // The tabs keep their place: none is hidden because all its buttons are grey
@@ -168,4 +168,46 @@ fn the_panel_leaves_a_rule_and_a_picture_alone(cx: &mut gpui::TestAppContext) {
         let out = typeset::md::write(&this.doc).0;
         assert!(out.contains("上の段落。\n\n---\n\n下の段落。"), "{out}");
     });
+}
+
+/// A shape put into a Markdown document is saved as an SVG file next to it, the Markdown holds a
+/// picture line, and opening the file again gives the shape back; a save that changes nothing
+/// writes nothing
+#[gpui::test]
+fn a_shape_in_a_markdown_document_is_saved_as_an_svg_and_opens_again_as_a_shape(cx: &mut gpui::TestAppContext) {
+    let md = md_file("shapes.md", "# 見出し\n\n本文です。\n");
+    let dir = md.parent().unwrap().to_path_buf();
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, _cx| {
+        this.open(md.clone());
+        assert!(this.rp_is_markdown());
+        this.shape_draw_start("rect", "四角形");
+        this.shape_put("rect", "四角形", Some((0, 20.0, 60.0, 50.0, 30.0)), false);
+        this.doc.shapes[0].look.text = Some("日本語の図形".into());
+        this.save_to(md.clone());
+        let src = std::fs::read_to_string(&md).unwrap();
+        assert!(src.contains("](images/shapes-図形1.svg)"), "{src}");
+        let svg_path = dir.join("images/shapes-図形1.svg");
+        let svg = std::fs::read_to_string(&svg_path).expect("the SVG file");
+        assert!(svg.contains("日本語の図形") && svg.contains(typeset::md_shape::NS));
+        // Reopen: a shape again, and the line is not a picture of the body
+        this.open(md.clone());
+        assert_eq!(this.doc.shapes.len(), 1);
+        assert_eq!(this.doc.shapes[0].look.text.as_deref(), Some("日本語の図形"));
+        assert_eq!((this.doc.shapes[0].w_mm, this.doc.shapes[0].h_mm), (50.0, 30.0));
+        assert!(this.doc.paragraphs().all(|p| p.images_new.is_empty()));
+        // Saving again without a change writes nothing
+        let modified = std::fs::metadata(&svg_path).unwrap().modified().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        this.save_to(md.clone());
+        assert_eq!(std::fs::read_to_string(&md).unwrap(), src);
+        assert_eq!(std::fs::read_to_string(&svg_path).unwrap(), svg);
+        assert_eq!(std::fs::metadata(&svg_path).unwrap().modified().unwrap(), modified);
+        // Changing the text rewrites the SVG and keeps the line
+        this.doc.shapes[0].look.text = Some("直した".into());
+        this.save_to(md.clone());
+        assert_eq!(std::fs::read_to_string(&md).unwrap(), src);
+        assert!(std::fs::read_to_string(&svg_path).unwrap().contains("直した"));
+    });
+    let _ = std::fs::remove_dir_all(&dir);
 }

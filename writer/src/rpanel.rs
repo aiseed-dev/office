@@ -406,7 +406,7 @@ impl Writer {
 
     /// Puts a number into its field's property
     pub(crate) fn rp_apply(&mut self, id: &'static str, v: f32) {
-        if self.is_md_doc() && Self::md_off_id(id) {
+        if self.is_md_doc() && self.md_off_id(id) {
             return;
         }
         if id.starts_with("d-") {
@@ -528,7 +528,7 @@ impl Writer {
 
     /// Opens a number field for typing
     pub(crate) fn rp_begin(&mut self, id: &'static str) {
-        if self.is_md_doc() && Self::md_off_id(id) {
+        if self.is_md_doc() && self.md_off_id(id) {
             return;
         }
         self.rp_commit();
@@ -557,7 +557,7 @@ impl Writer {
 
     /// One step of the arrows of a field
     pub(crate) fn rp_step(&mut self, id: &'static str, dir: f32) {
-        if self.is_md_doc() && Self::md_off_id(id) {
+        if self.is_md_doc() && self.md_off_id(id) {
             return;
         }
         self.rp_commit();
@@ -626,7 +626,7 @@ impl Writer {
     }
 
     pub(crate) fn rp_toggle(&mut self, id: &'static str) {
-        if self.is_md_doc() && Self::md_off_id(id) {
+        if self.is_md_doc() && self.md_off_id(id) {
             return;
         }
         self.rp_commit();
@@ -682,7 +682,7 @@ impl Writer {
     }
 
     pub(crate) fn rp_pick(&mut self, id: &'static str, item: u8) {
-        if self.is_md_doc() && Self::md_off_id(id) {
+        if self.is_md_doc() && self.md_off_id(id) {
             return;
         }
         self.rp_commit();
@@ -749,7 +749,7 @@ impl Writer {
     }
 
     pub(crate) fn rp_set_colour(&mut self, id: &'static str, colour: Option<u32>) {
-        if self.is_md_doc() && Self::md_off_id(id) {
+        if self.is_md_doc() && self.md_off_id(id) {
             return;
         }
         self.rp_commit();
@@ -908,7 +908,7 @@ impl Writer {
     }
 
     pub(crate) fn rp_press(&mut self, id: &'static str) {
-        if self.is_md_doc() && Self::md_off_id(id) {
+        if self.is_md_doc() && self.md_off_id(id) {
             return;
         }
         self.rp_commit();

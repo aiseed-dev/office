@@ -61,6 +61,8 @@ pub mod html;
 pub mod html_write;
 /// Markdown: the parser (also used by Flet's Markdown control), the reader and the writer of `.md` files
 pub mod md;
+/// Shapes in a Markdown document: saved as SVG files that open again as shapes
+pub mod md_shape;
 pub mod keep;
 pub mod keep_fine;
 pub mod keep_lines;

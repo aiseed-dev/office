@@ -17,7 +17,7 @@ use crate::*;
 pub(crate) const MD_OK: &[&str] = &[
     "open", "save", "undo", "redo", "selectall", "pdf", "copy", "cut", "paste", "replace", "spell",
     "wordcount", "bold", "italic", "strikeout", "clearstyle", "footnote", "inshyperlink", "markers",
-    "numbering", "incoffset", "decoffset", "instable", "insimage", "inssymbol", "changecase",
+    "numbering", "incoffset", "decoffset", "instable", "insimage", "insshape", "inssymbol", "changecase",
     "parastyle", "text-from-file", "add-text", "macros", "macros-record", "macros-pause",
     // The view
     "nav", "fit-page", "fit-width", "zoom100", "zoom-in", "zoom-out", "multipage", "printview",
@@ -26,8 +26,8 @@ pub(crate) const MD_OK: &[&str] = &[
 ];
 
 /// The icons the Markdown panel takes from the ribbon, with the label the ribbon gives them
-const FROM_RIBBON: [&str; 9] =
-    ["bold", "italic", "strikeout", "inshyperlink", "markers", "numbering", "instable", "insimage", "footnote"];
+const FROM_RIBBON: [&str; 10] =
+    ["bold", "italic", "strikeout", "inshyperlink", "markers", "numbering", "instable", "insimage", "insshape", "footnote"];
 
 /// The kind of paragraph the Markdown panel chooses
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -111,7 +111,11 @@ impl Writer {
     }
 
     /// The fields of the table and image panels that Markdown cannot write are grey
-    pub(crate) fn md_off_id(id: &str) -> bool {
+    pub(crate) fn md_off_id(&self, id: &str) -> bool {
+        // A shape is saved as an SVG file with its definition: its size, fill and line stay
+        if self.draw_sel.is_none() && self.shape_sel.is_some() && (id.starts_with("sh-") || matches!(id, "i-w" | "i-h")) {
+            return false;
+        }
         if id.starts_with("adv-") || id.starts_with("i-") || id.starts_with("sh-") {
             return true;
         }
@@ -370,6 +374,7 @@ impl Writer {
         d = d.child(self.md_row(cx, look, "mdp-checklist", None, ui::t!("md_checklist").to_string(), task, None));
         d = d.child(self.md_ribbon_row(cx, look, "instable", false));
         d = d.child(self.md_ribbon_row(cx, look, "insimage", false));
+        d = d.child(self.md_ribbon_row(cx, look, "insshape", false));
         d = d.child(self.md_row(cx, look, "mdp-rule", None, ui::t!("md_rule").to_string(), false, None));
         d = d.child(self.md_ribbon_row(cx, look, "footnote", false));
         d

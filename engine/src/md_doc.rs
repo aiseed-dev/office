@@ -649,7 +649,7 @@ fn code_block(lang: &str, text: &str) -> Vec<DBlock> {
 }
 
 /// A paragraph that holds one picture, as the AsciiDoc reader makes it from `image::path[alt]`
-fn image_para(url: &str, alt: &str) -> Paragraph {
+pub(crate) fn image_para(url: &str, alt: &str) -> Paragraph {
     let mut p = Paragraph::default();
     p.images_new.push(InlineImage {
         shape: None,
@@ -681,6 +681,10 @@ fn image_para(url: &str, alt: &str) -> Paragraph {
 /// bullets, `1.` numbers, nested lists indented by the width of the marker, pipe tables, fenced
 /// code, `[^1]` footnotes, and a backslash before every character that would otherwise mean markup.
 pub fn write(doc: &Document) -> (String, Vec<String>) {
+    // The picture lines of the shapes stand in hidden sections: they go back among the blocks
+    if doc.hidden_sections.iter().any(|h| h.is_md_shape()) {
+        return write(&crate::md_shape::merged(doc));
+    }
     let mut w = Writer { doc, lost: Vec::new(), notes: Vec::new(), out: String::new(), in_list: false, end: doc.blocks.len() };
     if let Some(k) = doc.keep.clone().filter(|_| doc.footnotes.is_empty()) {
         // Blocks that did not change since the file was read are written as they were

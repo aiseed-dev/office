@@ -2152,7 +2152,7 @@ impl Writer {
     }
 
     /// Puts the shape; `rect` is (page, x, y, w, h) in mm, else 50 x 30 mm at the caret
-    fn shape_put(&mut self, kind: &str, name: &str, rect: Option<(usize, f32, f32, f32, f32)>, flip_v: bool) {
+    pub(crate) fn shape_put(&mut self, kind: &str, name: &str, rect: Option<(usize, f32, f32, f32, f32)>, flip_v: bool) {
         if self.code.is_some() {
             self.status = ui::t!("code_view_not_here").into();
             return;

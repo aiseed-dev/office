@@ -494,6 +494,7 @@ impl W<'_> {
             let mut at: Vec<(usize, &typeset::HiddenSection)> = doc
                 .hidden_sections
                 .iter()
+                .filter(|h| !h.is_md_shape())
                 .filter(|h| (h.at >= sec.start && h.at < sec.end) || (k + 1 == secs.len() && h.at >= sec.end))
                 .map(|h| (h.at.max(sec.start + 1).min(sec.end), h))
                 .collect();
@@ -512,7 +513,7 @@ impl W<'_> {
         s.push_str(&self.tracked_changes_xml());
         // The variables the conditions of the hidden sections look at, and those the fields use
         let mut vars: std::collections::BTreeMap<String, (String, String)> = Default::default();
-        for h in &doc.hidden_sections {
+        for h in doc.hidden_sections.iter().filter(|h| !h.is_md_shape()) {
             vars.extend(h.vars.iter().map(|(k, t, v)| (k.clone(), (t.clone(), v.clone()))));
         }
         let (simple, users) = super::variables_of(doc);

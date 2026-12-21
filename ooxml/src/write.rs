@@ -4194,7 +4194,7 @@ fn unwritten_notes(doc: &Document) -> Vec<String> {
     }
     // A section of an odt that is not shown (`text:section` with `text:display="none"`): a docx
     // has no section that hides its text
-    if !doc.hidden_sections.is_empty() {
+    if doc.hidden_sections.iter().any(|h| !h.is_md_shape()) {
         notes.push("非表示のセクション(docx に書けない。保存で失われる)".to_string());
     }
     // An odt gives the size, the weight and the slant of East Asian text apart from those of

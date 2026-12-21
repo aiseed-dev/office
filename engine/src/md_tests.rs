@@ -1020,3 +1020,176 @@ fn heading_6_is_a_level_and_comes_back_as_six_hashes() {
     if let Some(Block::Para(p)) = d.blocks.first_mut() { p.style = ParaStyle::Heading(6); }
     assert_eq!(write(&d).0, "###### Text\n");
 }
+
+// ---------------------------------------------------------------------------------------------
+// Shapes in a Markdown document (md_shape.rs)
+// ---------------------------------------------------------------------------------------------
+
+mod shapes {
+    use crate::doc::{DocShape, Document};
+    use crate::md_shape as ms;
+    use std::collections::HashMap;
+
+    fn rect_with_text(text: &str) -> DocShape {
+        DocShape {
+            page: 0,
+            x_mm: 20.0,
+            y_mm: 40.5,
+            w_mm: 50.0,
+            h_mm: 30.0,
+            look: book::SheetShape {
+                kind: "rect".into(),
+                fill: Some("4472C4".into()),
+                line: Some("2F5597".into()),
+                line_w: 1.0,
+                text: Some(text.into()),
+                text_fmt: book::TextFmt { align: book::HAlign::Center, anchor: book::TextAnchor::Middle, ..Default::default() },
+                ..Default::default()
+            },
+            z: 0,
+        }
+    }
+
+    /// An opened file: a document read from `src`, its SVG files `files`, and the shapes adopted
+    fn open(src: &str, files: &HashMap<String, String>) -> Document {
+        let mut d = crate::md::read(src);
+        ms::adopt(&mut d, &|u| files.get(u).cloned());
+        d
+    }
+
+    /// A save: links the shapes, writes the files that changed, and returns the Markdown
+    fn save(d: &mut Document, stem: &str, files: &mut HashMap<String, String>) -> String {
+        let snapshot = files.clone();
+        let made = ms::sync(d, stem, &|u| snapshot.contains_key(u), &|_| usize::MAX);
+        for f in made {
+            if !snapshot.get(&f.url).is_some_and(|old| ms::holds(old, &d.shapes[f.shape])) {
+                files.insert(f.url, f.svg);
+            }
+        }
+        crate::md::write(d).0
+    }
+
+    #[test]
+    fn a_new_shape_is_saved_as_an_svg_with_its_definition_and_a_picture_line() {
+        let mut d = crate::md::read("# 題\n\n本文です。\n");
+        d.shapes.push(rect_with_text("日本語の図形"));
+        let mut files = HashMap::new();
+        let md = save(&mut d, "memo", &mut files);
+        assert!(md.contains("![日本語の図形](images/memo-図形1.svg)"), "{md}");
+        let svg = &files["images/memo-図形1.svg"];
+        // The file is XML, draws the text as text and refers to no other file
+        let mut r = quick_xml::Reader::from_str(svg);
+        loop {
+            if r.read_event().expect("the SVG is XML") == quick_xml::events::Event::Eof {
+                break;
+            }
+        }
+        assert!(svg.contains("<text") && svg.contains("日本語の図形"), "{svg}");
+        assert!(svg.contains(ms::NS) && !svg.contains("href"), "{svg}");
+        let back = ms::shape_of_svg(svg).expect("the definition is in the file");
+        assert_eq!((back.w_mm, back.h_mm, back.look.kind.as_str()), (50.0, 30.0, "rect"));
+        assert_eq!(back.look.text.as_deref(), Some("日本語の図形"));
+    }
+
+    #[test]
+    fn opening_again_gives_the_same_shape_and_a_save_changes_nothing() {
+        let mut d = crate::md::read("# 題\n\n本文です。\n\n終わり。\n");
+        d.shapes.push(rect_with_text("中の文字"));
+        let mut files = HashMap::new();
+        let md = save(&mut d, "memo", &mut files);
+        let mut again = open(&md, &files);
+        assert_eq!(again.shapes.len(), 1);
+        let (a, b) = (&d.shapes[0], &again.shapes[0]);
+        assert_eq!((a.page, a.x_mm, a.y_mm, a.w_mm, a.h_mm), (b.page, b.x_mm, b.y_mm, b.w_mm, b.h_mm));
+        assert_eq!(a.look.text, b.look.text);
+        assert_eq!(a.look.fill, b.look.fill);
+        // The picture line is not a block of the body
+        assert_eq!(again.paragraphs().count(), d.paragraphs().count());
+        let before = files.clone();
+        let md2 = save(&mut again, "memo", &mut files);
+        assert_eq!(md2, md, "the Markdown stays as it was");
+        assert_eq!(files, before, "the SVG files stay as they were");
+    }
+
+    #[test]
+    fn editing_the_text_of_a_shape_rewrites_only_its_svg() {
+        let mut d = crate::md::read("本文です。\n");
+        d.shapes.push(rect_with_text("前"));
+        let mut files = HashMap::new();
+        let md = save(&mut d, "memo", &mut files);
+        let mut again = open(&md, &files);
+        again.shapes[0].look.text = Some("後".into());
+        let before = files.clone();
+        let md2 = save(&mut again, "memo", &mut files);
+        assert_eq!(md2, md.clone(), "the line of the Markdown is kept");
+        assert_ne!(files["images/memo-図形1.svg"], before["images/memo-図形1.svg"]);
+        assert!(files["images/memo-図形1.svg"].contains("後"));
+        assert_eq!(files.len(), before.len());
+    }
+
+    #[test]
+    fn a_kept_file_is_not_touched_when_the_source_is_kept() {
+        // The source has its own way of writing the line; an unedited shape keeps it
+        let mut d = crate::md::read("# 題\n\n本文です。\n");
+        d.shapes.push(rect_with_text("a"));
+        let mut files = HashMap::new();
+        let md = save(&mut d, "memo", &mut files);
+        let src = md.replace("![a](images/memo-図形1.svg)", "![ 図形の説明 ](images/memo-図形1.svg)");
+        let mut again = open(&src, &files);
+        assert_eq!(save(&mut again, "memo", &mut files), src);
+    }
+
+    #[test]
+    fn a_deleted_shape_takes_its_picture_line_with_it() {
+        let mut d = crate::md::read("本文です。\n");
+        d.shapes.push(rect_with_text("消す"));
+        let mut files = HashMap::new();
+        let md = save(&mut d, "memo", &mut files);
+        let mut again = open(&md, &files);
+        again.shapes.clear();
+        // (the blank line after the kept paragraph stays, as when any last block is deleted)
+        assert_eq!(save(&mut again, "memo", &mut files).trim_end(), "本文です。");
+    }
+
+    #[test]
+    fn two_shapes_get_two_names_and_an_existing_file_is_never_taken() {
+        let mut d = crate::md::read("本文です。\n");
+        d.shapes.push(rect_with_text("一"));
+        d.shapes.push(rect_with_text("二"));
+        let mut files = HashMap::new();
+        files.insert("images/memo-図形1.svg".to_string(), "<svg xmlns=\"http://www.w3.org/2000/svg\"/>".to_string());
+        let md = save(&mut d, "memo", &mut files);
+        assert!(md.contains("images/memo-図形2.svg") && md.contains("images/memo-図形3.svg"), "{md}");
+        assert!(!md.contains("memo-図形1.svg"), "{md}");
+    }
+
+    #[test]
+    fn an_ordinary_svg_stays_a_picture() {
+        let mut files = HashMap::new();
+        files.insert("images/logo.svg".to_string(), "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"><rect width=\"10\" height=\"10\"/></svg>".to_string());
+        let src = "![ロゴ](images/logo.svg)\n\n本文です。\n";
+        let mut d = open(src, &files);
+        assert!(d.shapes.is_empty());
+        assert_eq!(d.blocks.len(), 2);
+        assert_eq!(save(&mut d, "memo", &mut files), src);
+    }
+
+    #[test]
+    fn a_damaged_definition_leaves_the_picture() {
+        let mut files = HashMap::new();
+        files.insert(
+            "images/x.svg".to_string(),
+            format!("<svg xmlns=\"http://www.w3.org/2000/svg\"><metadata><shape xmlns=\"{}\">{{\"v\":1,\"kind\":</shape></metadata></svg>", ms::NS),
+        );
+        let d = open("![x](images/x.svg)\n", &files);
+        assert!(d.shapes.is_empty());
+    }
+
+    #[test]
+    fn a_shape_without_a_line_is_listed_as_lost() {
+        let mut d = crate::md::read("本文です。\n");
+        d.shapes.push(rect_with_text("x"));
+        let (_, lost) = crate::md::write(&d);
+        assert!(lost.iter().any(|l| l.contains("図形")), "{lost:?}");
+    }
+}

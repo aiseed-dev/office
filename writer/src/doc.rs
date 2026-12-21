@@ -3414,6 +3414,9 @@ impl Writer {
         self.load_text_pictures(&mut doc, p);
         // The pictures were filled in from their files: the blocks as they are now count as unchanged
         typeset::md::seal(&mut doc);
+        // A picture whose SVG file holds the definition of a shape becomes that shape again
+        let dir = p.parent().map(|d| d.to_path_buf()).unwrap_or_default();
+        typeset::md_shape::adopt(&mut doc, &|rel| Self::read_shape_svg(&dir, rel));
         self.set_doc(doc);
         self.docs.clear();
         self.doc_at = 0;
@@ -3430,6 +3433,60 @@ impl Writer {
         }
         Self::note_recent(p);
         self.dirty = false;
+    }
+
+    /// The text of the SVG file at `rel` (relative to the folder of the Markdown file), when it may
+    /// be read as the file of a shape: a path inside the folder, a file of reasonable size
+    pub(crate) fn read_shape_svg(dir: &std::path::Path, rel: &str) -> Option<String> {
+        let p = std::path::Path::new(rel);
+        if rel.contains("://") || !p.components().all(|c| matches!(c, std::path::Component::Normal(_))) {
+            return None;
+        }
+        let at = dir.join(p);
+        if std::fs::metadata(&at).ok()?.len() > typeset::md_shape::MAX_SVG_BYTES {
+            return None;
+        }
+        std::fs::read_to_string(at).ok()
+    }
+
+    /// Before a Markdown file is written: every shape of the document gets a picture line and an
+    /// SVG file next to the file (`images/<name>.svg`). A file that already holds the shape as it
+    /// is now is not written again. Returns the error of a file that could not be written.
+    fn md_shapes_to_files(&mut self, dir: &std::path::Path, stem: &str) -> Result<(), String> {
+        if self.doc.shapes.is_empty() && !self.doc.hidden_sections.iter().any(|h| h.is_md_shape()) {
+            return Ok(());
+        }
+        let para_blocks: Vec<usize> = self
+            .doc
+            .blocks
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| matches!(b, typeset::Block::Para(_)))
+            .map(|(i, _)| i)
+            .collect();
+        // Where a new line stands: after the paragraph the top of the shape is beside
+        let at: Vec<usize> = self
+            .doc
+            .shapes
+            .iter()
+            .map(|sp| {
+                let oy = self.page_offsets.get(sp.page).copied().unwrap_or(sp.page as f32 * self.pg.h_mm);
+                para_blocks.get(self.para_at_y(sp.y_mm + oy)).map_or(usize::MAX, |b| b + 1)
+            })
+            .collect();
+        let files = typeset::md_shape::sync(&mut self.doc, stem, &|u| dir.join(u).exists(), &|i| at.get(i).copied().unwrap_or(usize::MAX));
+        for f in files {
+            let to = dir.join(&f.url);
+            let same = std::fs::read_to_string(&to).ok().is_some_and(|old| typeset::md_shape::holds(&old, &self.doc.shapes[f.shape]));
+            if same {
+                continue;
+            }
+            if let Some(d) = to.parent() {
+                std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+            }
+            std::fs::write(&to, f.svg.as_bytes()).map_err(|e| e.to_string())?;
+        }
+        Ok(())
     }
 
     /// 本文の中の数式(LaTeX の原文だけを持つ画像)を組みます。返りは組めなかった数。
@@ -5252,6 +5309,11 @@ impl Writer {
                 self.status = ui::tf!("cant_save", e.to_string()).into();
                 return;
             }
+        }
+        let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "doc".to_string());
+        if let Err(e) = self.md_shapes_to_files(dir, &stem) {
+            self.status = ui::tf!("cant_save", e).into();
+            return;
         }
         let (text, lost) = typeset::md::write(&self.doc);
         // The format the document sees now, read before the path changes (the copy into the
