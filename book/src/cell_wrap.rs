@@ -10,15 +10,16 @@
 //!   hyphen, or a full-width character next to a Latin word; a Latin word is
 //!   not split when an earlier break exists in the line;
 //! * a space that does not fit stays at the end of its line;
-//! * a line does not begin with a character of [`KINSOKU_NO_START`] (such as
-//!   "、" or "）"), nor end with one of [`KINSOKU_NO_END`] (such as "（"): the
-//!   character before it goes down to the next line with it (oidashi). The
-//!   lists are those of the document typesetter ([`crate::kinsoku`]).
+//! * a line does not begin with a character of [`NO_START`] (such as "、",
+//!   "）", a small kana or "ー"), nor end with one of [`NO_END`] (such as
+//!   "（"): the character before it goes down to the next line with it
+//!   (oidashi). The sets are the ones measured in Excel
+//!   ([`crate::kinsoku::EXCEL_CELL_NO_START`]), not those of documents.
 
 use std::ops::Range;
 use std::sync::OnceLock;
 
-use crate::kinsoku::{KINSOKU_NO_END, KINSOKU_NO_START};
+use crate::kinsoku::{EXCEL_CELL_NO_END as NO_END, EXCEL_CELL_NO_START as NO_START};
 
 /// The width of a character in em in a font, when the program can measure it
 pub type Measure = fn(font: &str, c: char) -> Option<f32>;
@@ -125,7 +126,11 @@ pub fn line_ranges(chars: &[(char, f32)], avail: f32) -> Vec<Range<usize>> {
                 }
             }
             // Line-start and line-end prohibition: the character before goes down too
-            while at > start + 1 && (KINSOKU_NO_START.contains(chars[at].0) || KINSOKU_NO_END.contains(chars[at - 1].0)) {
+            // Excel does not push a character down when it is itself one that may
+            // not begin a line (a run of small kana or "ー・" stays as it falls).
+            while at > start + 1
+                && ((NO_START.contains(chars[at].0) && !NO_START.contains(chars[at - 1].0)) || NO_END.contains(chars[at - 1].0))
+            {
                 at -= 1;
             }
             starts.push(at);
@@ -177,6 +182,23 @@ mod tests {
     fn a_line_does_not_end_with_an_opening_bracket() {
         let l = lines("あいうえ（かきくけ", 5.0);
         assert_eq!(l, vec!["あいうえ", "（かきくけ"]);
+    }
+
+    #[test]
+    fn a_small_kana_and_the_long_vowel_mark_do_not_begin_a_line() {
+        let l = lines("あいうえおーかきくけこ", 5.0);
+        assert_eq!(l, vec!["あいうえ", "おーかきく", "けこ"]);
+        let l = lines("あいうえおっかきくけこ", 5.0);
+        assert_eq!(l, vec!["あいうえ", "おっかきく", "けこ"]);
+    }
+
+    #[test]
+    fn a_yen_sign_may_end_a_line() {
+        // Excel lets the half-width yen sign end a line; the full-width one goes down
+        let l = lines("あいうえ¥かきくけ", 5.0);
+        assert_eq!(l, vec!["あいうえ¥", "かきくけ"]);
+        let l = lines("あいうえ￥かきくけ", 5.0);
+        assert_eq!(l, vec!["あいうえ", "￥かきくけ"]);
     }
 
     #[test]

@@ -56,13 +56,17 @@ fn no_wrapped_line_begins_with_a_prohibited_character() {
         for w in [14.0, 16.0, 17.5, 19.0, 21.0, 23.0, 26.0, 30.0, 34.0] {
             let lines = drawn(&sheet(text, w));
             assert!(lines.len() >= 2, "{w}: {lines:?}");
-            for l in &lines[1..] {
-                let c = l.chars().next().unwrap();
-                assert!(!book::kinsoku::KINSOKU_NO_START.contains(c), "width {w}: {lines:?}");
+            // Excel leaves a run of such characters as it falls, so a line may
+            // begin with one when the character before it is one too.
+            for k in 1..lines.len() {
+                let c = lines[k].chars().next().unwrap();
+                let prev = lines[k - 1].trim_end().chars().last().unwrap();
+                let run = book::kinsoku::EXCEL_CELL_NO_START.contains(prev);
+                assert!(run || !book::kinsoku::EXCEL_CELL_NO_START.contains(c), "width {w}: {lines:?}");
             }
             for l in &lines[..lines.len() - 1] {
                 let c = l.trim_end().chars().last().unwrap();
-                assert!(!book::kinsoku::KINSOKU_NO_END.contains(c), "width {w}: {lines:?}");
+                assert!(!book::kinsoku::EXCEL_CELL_NO_END.contains(c), "width {w}: {lines:?}");
             }
             assert_eq!(lines.concat().replace(' ', ""), text.replace(' ', ""));
         }
