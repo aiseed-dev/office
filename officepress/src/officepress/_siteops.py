@@ -35,7 +35,7 @@ __all__ = ["Article", "SaveResult", "PublishResult", "Conflict", "SiteError", "n
            "article_path", "list_articles", "save_draft", "resolve_conflicts", "publish",
            "serve_publish", "history", "status", "writer", "set_writer", "setup", "setup_key",
            "setup_check", "setup_server", "setup_clone", "admin_instructions", "add_writer", "parse_remote",
-           "host_fingerprint", "set_article_meta", "preview", "add_image", "image_path", "IMAGE_TYPES", "IMAGE_MAX_SIDE"]
+           "host_fingerprint", "set_article_meta", "preview", "add_image", "image_path", "IMAGE_TYPES", "IMAGE_MAX_SIDE", "import_wxr", "ImportReport"]
 
 CONFIG_ENV = "OFFICEWORK_SSH_CONFIG"
 DEFAULT_BRANCH = "main"
@@ -1517,8 +1517,16 @@ def setup(server: str, folder: str, key_path: str | None = None, passphrase: str
 
 # ---------------------------------------------------------------- the command line
 
-_OK_EXIT = {"saved": 0, "nothing": 0, "published": 0, "done": 0, "exists": 0, "created": 0}
+_OK_EXIT = {"imported": 0, "saved": 0, "nothing": 0, "published": 0, "done": 0, "exists": 0, "created": 0}
 _ASK_EXIT = {"needs_name": 3, "conflict": 3, "need_admin": 3}
+
+
+def __getattr__(name):
+    """`import_wxr` and `ImportReport` are in `_wpimport` (loaded when first used)."""
+    if name in ("import_wxr", "ImportReport"):
+        from . import _wpimport
+        return getattr(_wpimport, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def _exit_code(status: str) -> int:
@@ -1594,6 +1602,10 @@ def main(argv: list | None = None) -> int:
                    help=f"make a larger png, jpg or webp picture smaller than this on its long side "
                         f"(default {IMAGE_MAX_SIDE}, 0 keeps it as it is; needs Pillow)")
     p.add_argument("--no-insert", action="store_true", help="only copy the picture, do not write it into the article")
+    p = cmd("import-wxr", "read a WordPress export (WXR) into the site folder (one commit, no network)", folder=False)
+    p.add_argument("file", help="the export file (Tools > Export of WordPress)")
+    p.add_argument("folder", help="the site folder (made if it is not there)")
+    p.add_argument("--uploads", help="the WordPress wp-content/uploads folder; the pictures are copied only with it")
     p = cmd("preview", "build the site in a temporary folder to look at it (nothing is published)")
     p.add_argument("--path", help="the article to show, under the site folder")
     p.add_argument("--out", help="the folder to build into (default: a new temporary folder)")
@@ -1705,6 +1717,11 @@ def main(argv: list | None = None) -> int:
             _emit(r, js, f"{r['path']}" + (" (made smaller)" if r["resized"] else "")
                   + (f"\n  written into {a.path}: {r['markup']}" if r["inserted"] else f"\n  {r['markup']}"))
             return 0
+        if a.cmd == "import-wxr":
+            from . import _wpimport
+            r = _wpimport.import_wxr(a.file, a.folder, a.uploads)
+            _emit(r, js, str(r))
+            return _exit_code(r.status)
         if a.cmd == "preview":
             r = preview(a.folder, a.path, a.out)
             _emit(r, js, f"{r['page']}\n  built {len(r['built'])} pages in {r['out']}"

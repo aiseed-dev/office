@@ -36,7 +36,8 @@ __all__ = ["Settings", "Page", "Report", "load_settings", "scan", "build"]
 SETTINGS_NAMES = ("サイト.toml", "site.toml")
 DEFAULT_OUT = "公開"
 # Folders that hold no pages: the formats, the templates and the output.
-SKIP_DIRS = {"書式", "テンプレート", "デザイン", "__pycache__"}
+# ごみ箱 holds deleted articles and コメント holds the comment files: neither is a page of the site.
+SKIP_DIRS = {"書式", "テンプレート", "デザイン", "ごみ箱", "コメント", "__pycache__"}
 DESIGN_DIR = "デザイン"
 # The templates in the design folder: the kind of page -> file name.
 DESIGN_FILES = {"page": "ページ.html", "top": "トップ.html", "category": "カテゴリー.html",
@@ -1189,7 +1190,8 @@ def _write(out_dir: str, files: dict, report: Report):
 _OPS = ("Article", "SaveResult", "PublishResult", "Conflict", "SiteError", "new_article", "list_articles",
         "save_draft", "resolve_conflicts", "publish", "serve_publish", "history", "status", "writer",
         "set_writer", "set_article_meta", "preview", "setup", "setup_key", "setup_check", "setup_server", "setup_clone",
-        "admin_instructions", "add_writer", "parse_remote", "article_path", "host_fingerprint", "add_image", "image_path")
+        "admin_instructions", "add_writer", "parse_remote", "article_path", "host_fingerprint", "add_image", "image_path",
+        "import_wxr", "ImportReport")
 
 
 def __getattr__(name):

@@ -8,3 +8,11 @@ for the site management app.
 """
 
 __version__ = "0.1.0a1"
+
+
+def __getattr__(name):
+    """`officepress.import_wxr` and `officepress.ImportReport` (loaded when first used)."""
+    if name in ("import_wxr", "ImportReport"):
+        from . import _wpimport
+        return getattr(_wpimport, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
