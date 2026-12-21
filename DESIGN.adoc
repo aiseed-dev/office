@@ -10060,3 +10060,5 @@ Euro-Office には Markdown の編集が無いので、このパネルは独自�
 * Cloudflare のトークン(`CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID`)は、サーバーの環境変数か `~/.config/cloudflare/pages.env` に置きます。書く人の PC には置きません。アプリはトークンを聞かず、画面にも出しません。
 * cf-publish は officework の追加の部品(`officework[cloudflare]` の形)にします。必須の依存にはしません。
 * サイトを Cloudflare に置くときのコメントは、aiai-tools の `examples/form-worker`(Worker と D1)で受け取れます。Flet のアプリで取ってきて承認し、承認した物を手元のファイルに置いて、次の公開で載せます。
+
+発注者は続けて「社内のシステムであれば、立ち上げたサーバーで公開すればいいです」と言いました。社内のサイトは、元のファイルを置いたサーバーがそのまま公開します。サーバーが作ったサイトを、そのサーバーの Web サーバーが配るフォルダーに書くので、別のサーバーに上げる手間はありません。Cloudflare Pages は、社外に公開するサイトのための先です。
