@@ -1193,3 +1193,322 @@ mod shapes {
         assert!(lost.iter().any(|l| l.contains("図形")), "{lost:?}");
     }
 }
+
+/// HTML blocks (CommonMark 0.31 section 4.6). The examples are the spec's, written out from its
+/// text; the expected blocks are what the spec's HTML output says, with Markdown inside read as
+/// Markdown. Inline raw HTML is not read, so a `<em>` inside a paragraph stays text.
+mod html_blocks {
+    use crate::md::{parse, Block as B, Ext, Inline};
+
+    fn doc(src: &str) -> Vec<B> {
+        parse(src, Ext::document())
+    }
+    fn html(s: &str) -> B {
+        B::Html(s.to_string())
+    }
+    fn is_para(b: &B, text: &str) -> bool {
+        matches!(b, B::Para(v) if v == &vec![Inline::Text(text.to_string())])
+    }
+    fn is_emph(b: &B, text: &str) -> bool {
+        matches!(b, B::Para(v) if v.len() == 1 && matches!(&v[0], Inline::Emph(e) if e == &vec![Inline::Text(text.to_string())]))
+    }
+
+    #[test]
+    fn spec_148_a_table_with_a_pre_ends_at_the_blank_line() {
+        // `<table><tr><td>\n<pre>\n**Hello**,` is a block of kind 6; `_world_.` is a paragraph,
+        // and `</td></tr></table>` starts a block again
+        let b = doc("<table><tr><td>\n<pre>\n**Hello**,\n\n_world_.\n</pre>\n</td></tr></table>");
+        assert_eq!(b.len(), 3, "{b:?}");
+        assert_eq!(b[0], html("<table><tr><td>\n<pre>\n**Hello**,"));
+        assert!(matches!(&b[1], B::Para(v) if matches!(&v[0], Inline::Emph(_))));
+        assert_eq!(b[2], html("</td></tr></table>"));
+    }
+
+    #[test]
+    fn spec_149_a_table_is_one_block_and_the_indentation_stays() {
+        let t = "<table>\n  <tr>\n    <td>\n           hi\n    </td>\n  </tr>\n</table>";
+        let b = doc(&format!("{t}\n\nokay."));
+        assert_eq!(b, vec![html(t), B::Para(vec![Inline::Text("okay.".into())])]);
+    }
+
+    #[test]
+    fn spec_150_one_to_three_spaces_may_come_before_the_tag() {
+        assert_eq!(doc(" <div>\n  *hello*\n         <foo><a>"), vec![html(" <div>\n  *hello*\n         <foo><a>")]);
+    }
+
+    #[test]
+    fn spec_151_a_closing_tag_starts_a_block() {
+        assert_eq!(doc("</div>\n*foo*"), vec![html("</div>\n*foo*")]);
+    }
+
+    #[test]
+    fn spec_152_markdown_between_html_blocks_is_read() {
+        let b = doc("<DIV CLASS=\"foo\">\n\n*Markdown*\n\n</DIV>");
+        assert_eq!(b.len(), 3);
+        assert_eq!(b[0], html("<DIV CLASS=\"foo\">"));
+        assert!(is_emph(&b[1], "Markdown"));
+        assert_eq!(b[2], html("</DIV>"));
+    }
+
+    #[test]
+    fn spec_153_to_154_attributes_may_run_over_lines() {
+        assert_eq!(doc("<div id=\"foo\"\n  class=\"bar\">\n</div>"), vec![html("<div id=\"foo\"\n  class=\"bar\">\n</div>")]);
+        assert_eq!(doc("<div id=\"foo\" class=\"bar\n  baz\">\n</div>"), vec![html("<div id=\"foo\" class=\"bar\n  baz\">\n</div>")]);
+    }
+
+    #[test]
+    fn spec_155_the_block_ends_at_a_blank_line() {
+        let b = doc("<div>\n*foo*\n\n*bar*");
+        assert_eq!(b.len(), 2);
+        assert_eq!(b[0], html("<div>\n*foo*"));
+        assert!(is_emph(&b[1], "bar"));
+    }
+
+    #[test]
+    fn spec_156_to_160_a_tag_name_is_enough_whatever_follows() {
+        for t in [
+            "<div id=\"foo\"\n*hi*",
+            "<div class\nfoo",
+            "<div *???-&&&-<---\n*foo*",
+            "<div><a href=\"bar\">*foo*</a></div>",
+            "<table><tr><td>\nfoo\n</td></tr></table>",
+        ] {
+            assert_eq!(doc(t), vec![html(t)], "{t}");
+        }
+    }
+
+    #[test]
+    fn spec_161_a_fence_inside_the_block_is_text_of_it() {
+        let t = "<div></div>\n``` c\nint x = 33;\n```";
+        assert_eq!(doc(t), vec![html(t)]);
+    }
+
+    #[test]
+    fn spec_162_to_166_kind_7_is_a_complete_tag_alone_on_its_line() {
+        for t in ["<a href=\"foo\">\n*bar*\n</a>", "<Warning>\n*bar*\n</Warning>", "<i class=\"foo\">\n*bar*\n</i>", "</ins>\n*bar*", "<del>\n*foo*\n</del>"] {
+            assert_eq!(doc(t), vec![html(t)], "{t}");
+        }
+    }
+
+    #[test]
+    fn spec_167_a_blank_line_ends_kind_7() {
+        let b = doc("<del>\n\n*foo*\n\n</del>");
+        assert_eq!(b.len(), 3);
+        assert_eq!(b[0], html("<del>"));
+        assert!(is_emph(&b[1], "foo"));
+        assert_eq!(b[2], html("</del>"));
+    }
+
+    #[test]
+    fn spec_168_a_tag_followed_by_text_is_a_paragraph() {
+        let b = doc("<del>*foo*</del>");
+        assert_eq!(b.len(), 1);
+        assert!(matches!(&b[0], B::Para(_)), "{b:?}");
+    }
+
+    #[test]
+    fn spec_169_a_pre_runs_to_the_line_with_the_closing_tag() {
+        let t = "<pre language=\"haskell\"><code>\nimport Text.HTML.TagSoup\n\nmain :: IO ()\nmain = print $ parseTags tags\n</code></pre>";
+        assert_eq!(doc(&format!("{t}\nokay")), vec![html(t), B::Para(vec![Inline::Text("okay".into())])]);
+    }
+
+    #[test]
+    fn spec_170_to_172_script_and_style_run_over_blank_lines() {
+        let s = "<script type=\"text/javascript\">\n// JavaScript example\n\ndocument.getElementById(\"demo\").innerHTML = \"Hello JavaScript!\";\n</script>";
+        let b = doc(&format!("{s}\nokay"));
+        assert_eq!(b[0], html(s));
+        assert!(is_para(&b[1], "okay"));
+        let y = "<style\n  type=\"text/css\">\nh1 {color:red;}\n\np {color:blue;}\n</style>";
+        assert_eq!(doc(&format!("{y}\nokay"))[0], html(y));
+        // No closing tag: the block runs to the end of the file
+        let open = "<style\n  type=\"text/css\">\n\nfoo";
+        assert_eq!(doc(open), vec![html(open)]);
+    }
+
+    #[test]
+    fn spec_173_to_174_a_block_inside_a_quote_or_list_is_not_read() {
+        // The spec makes an HTML block of it; this reader reads HTML blocks at the top level only
+        assert!(matches!(&doc("> <div>\n> foo\n\nbar")[0], B::Quote(_)));
+        assert!(matches!(&doc("- <div>\n- foo")[0], B::List { .. }));
+    }
+
+    #[test]
+    fn spec_175_to_177_the_end_may_be_on_the_first_line() {
+        let b = doc("<style>p{color:red;}</style>\n*foo*");
+        assert_eq!(b[0], html("<style>p{color:red;}</style>"));
+        assert!(is_emph(&b[1], "foo"));
+        let b = doc("<!-- foo -->*bar*\n*baz*");
+        assert_eq!(b[0], html("<!-- foo -->*bar*"));
+        assert!(is_emph(&b[1], "baz"));
+        assert_eq!(doc("<script>\nfoo\n</script>1. *bar*"), vec![html("<script>\nfoo\n</script>1. *bar*")]);
+    }
+
+    #[test]
+    fn spec_178_to_181_comments_instructions_declarations_and_cdata() {
+        let c = "<!-- Foo\n\nbar\n   baz -->";
+        assert_eq!(doc(&format!("{c}\nokay"))[0], html(c));
+        let p = "<?php\n\n  echo '>';\n\n?>";
+        let b = doc(&format!("{p}\nokay"));
+        assert_eq!(b[0], html(p));
+        assert!(is_para(&b[1], "okay"));
+        assert_eq!(doc("<!DOCTYPE html>"), vec![html("<!DOCTYPE html>")]);
+        let d = "<![CDATA[\nfunction matchwo(a,b)\n{\n  if (a < b && a < 0) then {\n    return 1;\n\n  } else {\n\n    return 0;\n  }\n}\n]]>";
+        let b = doc(&format!("{d}\nokay"));
+        assert_eq!(b[0], html(d));
+        assert!(is_para(&b[1], "okay"));
+    }
+
+    #[test]
+    fn spec_182_to_183_four_spaces_make_code() {
+        let b = doc("  <!-- foo -->\n\n    <!-- foo -->");
+        assert_eq!(b[0], html("  <!-- foo -->"));
+        assert_eq!(b[1], B::Code { lang: String::new(), text: "<!-- foo -->".into() });
+        let b = doc("  <div>\n\n    <div>");
+        assert_eq!(b[0], html("  <div>"));
+        assert_eq!(b[1], B::Code { lang: String::new(), text: "<div>".into() });
+    }
+
+    #[test]
+    fn spec_184_kind_6_interrupts_a_paragraph() {
+        let b = doc("Foo\n<div>\nbar\n</div>");
+        assert_eq!(b.len(), 2);
+        assert!(is_para(&b[0], "Foo"));
+        assert_eq!(b[1], html("<div>\nbar\n</div>"));
+    }
+
+    #[test]
+    fn spec_185_text_after_the_block_without_a_blank_line_is_part_of_it() {
+        assert_eq!(doc("<div>\nbar\n</div>\n*foo*"), vec![html("<div>\nbar\n</div>\n*foo*")]);
+    }
+
+    #[test]
+    fn spec_186_kind_7_does_not_interrupt_a_paragraph() {
+        let b = doc("Foo\n<a href=\"bar\">\nbaz");
+        assert_eq!(b.len(), 1);
+        assert!(matches!(&b[0], B::Para(_)));
+    }
+
+    #[test]
+    fn spec_187_to_188_markdown_inside_depends_on_the_blank_lines() {
+        let b = doc("<div>\n\n*Emphasized* text.\n\n</div>");
+        assert_eq!(b.len(), 3);
+        assert_eq!(b[0], html("<div>"));
+        assert_eq!(b[2], html("</div>"));
+        let t = "<div>\n*Emphasized* text.\n</div>";
+        assert_eq!(doc(t), vec![html(t)]);
+    }
+
+    #[test]
+    fn spec_189_a_table_with_blank_lines_is_five_blocks() {
+        let b = doc("<table>\n\n<tr>\n\n<td>\nHi\n</td>\n\n</tr>\n\n</table>");
+        assert_eq!(b, vec![html("<table>"), html("<tr>"), html("<td>\nHi\n</td>"), html("</tr>"), html("</table>")]);
+    }
+
+    #[test]
+    fn spec_190_an_indented_cell_is_code() {
+        let b = doc("<table>\n\n  <tr>\n\n    <td>\n      Hi\n    </td>\n\n  </tr>\n\n</table>");
+        assert_eq!(b.len(), 5);
+        assert_eq!(b[1], html("  <tr>"));
+        assert_eq!(b[2], B::Code { lang: String::new(), text: "<td>\n  Hi\n</td>".into() });
+        assert_eq!(b[3], html("  </tr>"));
+    }
+
+    #[test]
+    fn the_flet_sets_show_html_as_text() {
+        for set in ["none", "commonMark", "gitHubWeb", "gitHubFlavored"] {
+            let b = parse("<div>\nfoo\n</div>", Ext::of(set));
+            assert_eq!(b.len(), 1, "{set}");
+            assert!(matches!(&b[0], B::Para(_)), "{set}: {b:?}");
+        }
+    }
+
+    #[test]
+    fn a_name_that_only_starts_like_a_block_tag_is_not_one() {
+        // `<divider>` is not `<div>`; as a complete tag alone on the line it is kind 7
+        assert!(matches!(&doc("<divider> x")[0], B::Para(_)));
+        assert_eq!(doc("<divider>"), vec![html("<divider>")]);
+        assert!(matches!(&doc("text <div>")[0], B::Para(_)));
+    }
+
+    #[test]
+    fn the_columns_of_the_wordpress_import_nest_with_markdown_inside() {
+        let src = "<div class=\"columns columns-2\">\n\n<div>\n\nLeft *text*.\n\n</div>\n\n<div>\n\nRight text.\n\n</div>\n\n</div>";
+        let b = doc(src);
+        assert_eq!(b.len(), 8, "{b:?}");
+        assert_eq!(b[0], html("<div class=\"columns columns-2\">"));
+        assert_eq!(b[1], html("<div>"));
+        assert!(matches!(&b[2], B::Para(_)));
+        assert_eq!(b[3], html("</div>"));
+        assert_eq!(b[7], html("</div>"));
+    }
+}
+
+/// The document model of an HTML block, the HTML export, and writing back
+mod html_blocks_in_documents {
+    use crate::doc::{Block, Document};
+
+    const ARTICLE: &str = "---\ntitle: Gallery\n---\n\nFirst paragraph.\n\n<div class=\"gallery\" data-columns=\"3\">\n<figure><img src=\"a.png\" alt=\"A\"></figure>\n<figure><img src=\"b.png\" alt=\"B\"></figure>\n</div>\n\n<div class=\"columns columns-2\">\n\n<div>\n\nLeft *text* & more.\n\n</div>\n\n<div>\n\nRight text.\n\n</div>\n\n</div>\n\nLast paragraph.\n";
+
+    fn body(d: &Document) -> String {
+        crate::html_write::body(d)
+    }
+
+    #[test]
+    fn the_html_export_is_raw_and_the_nesting_is_valid() {
+        let d = crate::md::read(ARTICLE);
+        let h = body(&d);
+        assert!(!h.contains("&lt;div"), "{h}");
+        assert!(!h.contains("&quot;"), "{h}");
+        assert!(h.contains("<div class=\"gallery\" data-columns=\"3\">\n<figure><img src=\"a.png\" alt=\"A\"></figure>\n<figure><img src=\"b.png\" alt=\"B\"></figure>\n</div>"), "{h}");
+        let at = |s: &str| h.find(s).unwrap_or_else(|| panic!("{s} in {h}"));
+        // The columns open, the Markdown comes out as paragraphs inside them, and they close
+        let cols = at("<div class=\"columns columns-2\">");
+        let left = at("<em>text</em>");
+        let right = at("Right text.");
+        assert!(cols < left && left < right);
+        assert!(h[cols..].contains("&amp; more"), "{h}");
+        assert_eq!(h.matches("<div").count(), h.matches("</div>").count(), "{h}");
+        // The paragraph after the columns is outside them
+        assert!(at("Last paragraph.") > h.rfind("</div>").unwrap());
+    }
+
+    #[test]
+    fn the_html_block_is_not_a_paragraph_of_text_with_markup_in_it() {
+        let d = crate::md::read("<div class=\"x\">\nhi\n</div>\n");
+        assert!(d.blocks.iter().all(|b| matches!(b, Block::Para(p) if !p.runs.iter().any(|r| r.text.contains("&lt;")))));
+        assert_eq!(crate::md::write(&d).0, "<div class=\"x\">\nhi\n</div>\n");
+    }
+
+    #[test]
+    fn the_generator_writes_an_html_block_as_it_is() {
+        // With no kept source (a document made by hand, or one that was edited much)
+        let mut d = crate::md::read(ARTICLE);
+        d.keep = None;
+        let out = crate::md::write(&d).0;
+        assert!(out.contains("<div class=\"gallery\" data-columns=\"3\">\n<figure><img src=\"a.png\" alt=\"A\"></figure>\n<figure><img src=\"b.png\" alt=\"B\"></figure>\n</div>\n"), "{out}");
+        assert!(out.contains("<div class=\"columns columns-2\">\n\n<div>\n\nLeft *text* & more.\n\n</div>"), "{out}");
+        // And the written text reads as the same document
+        let again = crate::md::read(&out);
+        assert_eq!(body(&again), body(&d));
+    }
+
+    #[test]
+    fn an_html_comment_with_a_blank_line_inside_is_one_block() {
+        let src = "Before.\n\n<!-- one\n\ntwo -->\n\nAfter.\n";
+        let mut d = crate::md::read(src);
+        let h = body(&d);
+        assert!(h.contains("<!-- one"), "{h}");
+        assert!(h.contains("two -->"), "{h}");
+        d.keep = None;
+        assert_eq!(crate::md::write(&d).0, src);
+    }
+
+    #[test]
+    fn a_markdown_document_saved_as_asciidoc_has_a_passthrough_block() {
+        // The kept source is for the file it came from: another format is written from the model
+        let mut d = crate::md::read("Text.\n\n<div class=\"gallery\">\n<figure><img src=\"a.png\"></figure>\n</div>\n");
+        d.keep = None;
+        let a = crate::adoc::write(&d);
+        assert!(a.contains("++++\n<div class=\"gallery\">\n<figure><img src=\"a.png\"></figure>\n</div>\n++++"), "{a}");
+    }
+}

@@ -198,6 +198,8 @@ impl FletView {
                 };
                 self.md_text(v, self.md_style(c, &format!("h{level}_text_style"), base), sheet, cx)
             }
+            // The Flet sets never turn HTML blocks on; the text is shown if one is made anyway
+            Block::Html(t) => self.md_text(&[Inline::Text(t.clone())], self.md_style(c, "p_text_style", body), sheet, cx),
             Block::Rule => div().w_full().h(px(5.0)).bg(gpui::rgb(k.outline)).into_any_element(),
             Block::Code { text, .. } => {
                 let family = mono_family();

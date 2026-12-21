@@ -355,6 +355,7 @@ impl Reader {
             }
             Block::Code { lang, text } => out.extend(code_block(lang, text)),
             Block::Rule => out.extend(adoc_fragment("'''")),
+            Block::Html(text) => out.extend(html_block(text)),
             Block::List { ordered, start, items } => {
                 // Each list has its own id: the numbers go on across a paragraph that continues an item
                 self.lists += 1;
@@ -646,6 +647,23 @@ fn code_block(lang: &str, text: &str) -> Vec<DBlock> {
     let spec = if lang.is_empty() { String::new() } else { format!("[source,{lang}]\n") };
     let body = if text.is_empty() { String::new() } else { format!("{text}\n") };
     adoc_fragment(&format!("{spec}{fence}\n{body}{fence}"))
+}
+
+/// **An HTML block of Markdown** (`<div class="gallery">`, `<iframe ...>`, a comment) is the
+/// pass-through block of AsciiDoc: the `++++` mark, one paragraph per line, the `++++` mark. That
+/// is the shape the AsciiDoc reader already gives `++++ ... ++++`, so
+///
+/// - the HTML writer (`html_write`) puts the lines out raw, with no escaping, as it does for AsciiDoc;
+/// - the AsciiDoc writer writes the block as `++++`, which is what AsciiDoc has for raw HTML;
+/// - the Markdown writer ([`Writer::code`]) writes the lines back as they are, with no fence;
+/// - the editor shows the lines as text, and the docx and pdf writers treat them as the text
+///   lines of a block (the markup is visible there and nothing is run).
+///
+/// The source of an unchanged block is kept by the kept source of the file ([`crate::keep`]), so
+/// opening and saving does not change a byte of it.
+fn html_block(text: &str) -> Vec<DBlock> {
+    // A line of exactly `++++` inside an HTML block is not expected; the AsciiDoc reader would end the block there
+    adoc_fragment(&format!("++++\n{text}\n++++"))
 }
 
 /// A paragraph that holds one picture, as the AsciiDoc reader makes it from `image::path[alt]`
@@ -1487,6 +1505,11 @@ impl<'a> Writer<'a> {
         }
         let mut lines: Vec<String> = Vec::new();
         let opened = blocks.get(j).is_some_and(|b| sid_of(b) == "ブロックの区切り");
+        // The `++++` block is raw HTML: written as it is, with no fence
+        let raw_html = match blocks.get(j) {
+            Some(DBlock::Para(p)) if opened => p.runs.iter().map(|r| r.text.as_str()).collect::<String>().trim() == "++++",
+            _ => false,
+        };
         if opened {
             j += 1;
             while let Some(b) = blocks.get(j) {
@@ -1525,6 +1548,10 @@ impl<'a> Writer<'a> {
             return j;
         }
         if lines.is_empty() && !opened {
+            return j.max(i + 1);
+        }
+        if raw_html {
+            self.push_block(&lines.join("\n"));
             return j.max(i + 1);
         }
         let longest = lines

@@ -1,3 +1,11 @@
+= 次の aiseed office(まだ出していません)
+
+English: link:RELEASE.adoc[RELEASE.adoc]
+
+次のアプリの変更はソースに入っていて、次の版で出ます。
+
+* Markdown の文書(`.md`)が、CommonMark と同じに HTML ブロックを読みます(`<div>`、`<figure>`、`<iframe>`、`<!--` などで始まる行から、次の空行まで。`<script>`、`<pre>`、`<style>` は閉じのタグの行まで)。埋め込み、段組み(`<div class="columns columns-2">`)、ギャラリー(`<div class="gallery">`)を、記事に HTML で書けます。HTML ブロックの間の Markdown は、これまでどおり Markdown として読みます。HTML に書き出すとき(`Document(src).save("page.html")`)は、ブロックをそのまま出します。前はタグが文字として表示されていました。開いて保存しても 1 バイトも変わらず、編集したときに変わるのは編集した行だけです。編集画面では、HTML ブロックの行が、直せる普通の行として表示されます。AsciiDoc に保存すると `++++` のブロックになります。引用、リスト、脚注の中の HTML と、文の途中の HTML(段落の中の `<span>` や `<br>`)は、これまでどおり文字として表示されます。
+
 = aiseed office 0.1.0-alpha.19、officework 0.18.0
 
 English: link:RELEASE.adoc[RELEASE.adoc]

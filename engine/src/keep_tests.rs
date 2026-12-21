@@ -172,3 +172,46 @@ fn an_edited_adoc_paragraph_changes_only_its_lines() {
     let out = crate::adoc::write(&d);
     assert!(out.contains("link:../en/x.adoc[the manual]"), "{out}");
 }
+
+const WITH_HTML: &str = "---\ntitle: T\n---\n\nFirst.\n\n<div class=\"gallery\" data-columns=\"3\">\n<figure><img src=\"a.png\" alt=\"A\"></figure>\n</div>\n\n<div class=\"columns columns-2\">\n\n<div>\n\nLeft.\n\n</div>\n\n<div>\n\nRight.\n\n</div>\n\n</div>\n\n<!-- a\n\ncomment -->\n\n  <iframe src=\"https://example.com/v\"></iframe>\n\nLast.\n";
+
+#[test]
+fn html_blocks_are_written_byte_for_byte() {
+    for text in [WITH_HTML.to_string(), WITH_HTML.replace('\n', "\r\n"), WITH_HTML.trim_end().to_string()] {
+        let d = read(&text);
+        assert!(d.keep.is_some());
+        assert_eq!(write(&d).0, text);
+    }
+}
+
+#[test]
+fn editing_a_paragraph_next_to_html_blocks_changes_only_that_paragraph() {
+    let mut d = read(WITH_HTML);
+    let mut hit = 0;
+    for b in d.blocks.iter_mut() {
+        if let crate::doc::Block::Para(p) = b {
+            for r in p.runs.iter_mut().filter(|r| r.text == "Left." || r.text == "Last.") {
+                r.text = format!("{}!", r.text.trim_end_matches('.'));
+                hit += 1;
+            }
+        }
+    }
+    assert_eq!(hit, 2);
+    assert_eq!(write(&d).0, WITH_HTML.replace("Left.", "Left!").replace("Last.", "Last!"));
+}
+
+#[test]
+fn editing_the_lines_of_an_html_block_changes_only_that_block() {
+    let mut d = read(WITH_HTML);
+    let mut hit = false;
+    for b in d.blocks.iter_mut() {
+        if let crate::doc::Block::Para(p) = b {
+            for r in p.runs.iter_mut().filter(|r| r.text.contains("a.png")) {
+                r.text = r.text.replace("a.png", "z.png");
+                hit = true;
+            }
+        }
+    }
+    assert!(hit);
+    assert_eq!(write(&d).0, WITH_HTML.replace("a.png", "z.png"));
+}

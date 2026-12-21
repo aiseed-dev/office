@@ -1,3 +1,11 @@
+= The next aiseed office (not released yet)
+
+日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
+
+These changes are in the source and come out in the next version.
+
+* A Markdown document (`.md`) now reads HTML blocks, as CommonMark does (a line that starts with `<div>`, `<figure>`, `<iframe>`, `<!--` and the like, up to the next blank line or to the closing tag of `<script>`, `<pre>` and `<style>`). Embeds, columns (`<div class="columns columns-2">`) and galleries (`<div class="gallery">`) can be written in an article as HTML, and the Markdown between the HTML blocks is still Markdown. Saving to HTML (`Document(src).save("page.html")`) writes the block as it is, where it showed the tags as text. Opening and saving a file changes no byte, and an edit changes only the lines you edited. In the editor the lines of an HTML block are shown as plain text lines that can be edited, and saving to AsciiDoc writes a `++++` block. HTML inside a block quote, a list or a footnote, and HTML inside a line of text (`<span>` or `<br>` in a paragraph), are still shown as text.
+
 = aiseed office 0.1.0-alpha.19 and officework 0.18.0
 
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]

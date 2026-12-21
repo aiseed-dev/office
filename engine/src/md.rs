@@ -19,7 +19,11 @@
 //! Footnotes (`[^1]` and `[^1]: text`) are read when `Ext::footnotes` is on (only
 //! [`Ext::document`] turns it on; Flet's real client has no footnotes).
 //!
-//! Raw HTML is not interpreted (the real client shows it as text, too).
+//! HTML blocks (CommonMark 0.31, section 4.6, all seven start conditions) are read when
+//! `Ext::html` is on (only [`Ext::document`] turns it on). Flet's real client shows HTML as
+//! text, so its sets keep it off and a `<div>` there is the text of a paragraph. Inline raw HTML
+//! (a `<span>` inside a paragraph) is not interpreted in any set. HTML blocks are read at the top
+//! level of the file only, not inside a quote, a list or a footnote.
 //! Emoji codes and LaTeX are not parsed.
 
 /// Which syntaxes of the extension set are on
@@ -33,6 +37,8 @@ pub struct Ext {
     pub strike: bool,
     pub autolink: bool,
     pub footnotes: bool,
+    /// HTML blocks (a line that starts like `<div>`, `<!--` or `<iframe`) are read as blocks
+    pub html: bool,
 }
 
 impl Ext {
@@ -41,14 +47,14 @@ impl Ext {
     pub fn of(set: &str) -> Ext {
         match set {
             "commonMark" => Ext { fenced: true, ..Ext::default() },
-            "gitHubWeb" | "gitHubFlavored" => Ext { fenced: true, tables: true, tasks: true, strike: true, autolink: true, footnotes: false },
+            "gitHubWeb" | "gitHubFlavored" => Ext { fenced: true, tables: true, tasks: true, strike: true, autolink: true, footnotes: false, html: false },
             _ => Ext::default(),
         }
     }
 
-    /// The dialect of a `.md` file opened as a document: GitHub's, with footnotes
+    /// The dialect of a `.md` file opened as a document: GitHub's, with footnotes and HTML blocks
     pub fn document() -> Ext {
-        Ext { footnotes: true, ..Ext::of("gitHubFlavored") }
+        Ext { footnotes: true, html: true, ..Ext::of("gitHubFlavored") }
     }
 }
 
@@ -94,6 +100,8 @@ pub enum Block {
     Rule,
     List { ordered: bool, start: u32, items: Vec<Item> },
     Table { aligns: Vec<Align>, head: Vec<Vec<Inline>>, rows: Vec<Vec<Vec<Inline>>> },
+    /// An HTML block (`Ext::html`): its lines as written, joined by `\n`, with no final newline
+    Html(String),
 }
 
 /// A parsed file: the blocks, and the footnotes (label and blocks) in the order they are defined
@@ -133,7 +141,7 @@ pub fn parse_doc(src: &str, ext: Ext) -> Parsed {
     REFS.with(|r| *r.borrow_mut() = refs);
     let mut starts = Vec::new();
     let blocks = blocks_at(&lines, ext, 0, Some(&mut starts));
-    let notes = note_src.into_iter().map(|(label, body)| (label, self::blocks(&body, ext, 0))).collect();
+    let notes = note_src.into_iter().map(|(label, body)| (label, self::blocks(&body, Ext { html: false, ..ext }, 0))).collect();
     REFS.with(|r| r.borrow_mut().clear());
     NOTES.with(|n| n.borrow_mut().clear());
     let starts = starts.into_iter().map(|k| origin[k]).collect();
@@ -379,6 +387,129 @@ fn list_marker(l: &str) -> Option<(bool, u32, usize, String)> {
     Some((ordered, num, ind + mlen + pad, text))
 }
 
+/// The tag names that start an HTML block of kind 6 (CommonMark 0.31)
+const HTML_BLOCK_NAMES: &[&str] = &[
+    "address", "article", "aside", "base", "basefont", "blockquote", "body", "caption", "center", "col", "colgroup", "dd", "details",
+    "dialog", "dir", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "frame", "frameset", "h1", "h2", "h3",
+    "h4", "h5", "h6", "head", "header", "hr", "html", "iframe", "legend", "li", "link", "main", "menu", "menuitem", "nav", "noframes",
+    "ol", "optgroup", "option", "p", "param", "search", "section", "summary", "table", "tbody", "td", "tfoot", "th", "thead", "title",
+    "tr", "track", "ul",
+];
+
+/// The kind (1 to 7, CommonMark 0.31 section 4.6) of the HTML block that line `l` starts, if any.
+/// Kind 7 cannot interrupt a paragraph, so it is not looked for when `interrupts` is set.
+fn html_start(l: &str, interrupts: bool) -> Option<u8> {
+    if indent_of(l) > 3 {
+        return None;
+    }
+    let t = l.trim_start();
+    if !t.starts_with('<') {
+        return None;
+    }
+    let low = t.to_ascii_lowercase();
+    for name in ["script", "pre", "style", "textarea"] {
+        if let Some(rest) = low.strip_prefix('<').and_then(|r| r.strip_prefix(name)) {
+            if rest.is_empty() || rest.starts_with(|c: char| c.is_ascii_whitespace() || c == '>') {
+                return Some(1);
+            }
+        }
+    }
+    if t.starts_with("<!--") {
+        return Some(2);
+    }
+    if t.starts_with("<?") {
+        return Some(3);
+    }
+    if t.starts_with("<![CDATA[") {
+        return Some(5);
+    }
+    if t.starts_with("<!") && t[2..].starts_with(|c: char| c.is_ascii_alphabetic()) {
+        return Some(4);
+    }
+    let after = low[1..].strip_prefix('/').unwrap_or(&low[1..]);
+    let name: String = after.chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
+    if HTML_BLOCK_NAMES.contains(&name.as_str()) {
+        let rest = &after[name.len()..];
+        if rest.is_empty() || rest.starts_with(|c: char| c.is_ascii_whitespace() || c == '>') || rest.starts_with("/>") {
+            return Some(6);
+        }
+    }
+    if !interrupts && complete_tag(t).is_some_and(|n| n.trim().is_empty()) {
+        return Some(7);
+    }
+    None
+}
+
+/// Whether `l` ends an HTML block of kind 1 to 5 (the line that holds the end condition is part of the block)
+fn html_end(kind: u8, l: &str) -> bool {
+    match kind {
+        1 => {
+            let low = l.to_ascii_lowercase();
+            ["</script>", "</pre>", "</style>", "</textarea>"].iter().any(|e| low.contains(e))
+        }
+        2 => l.contains("-->"),
+        3 => l.contains("?>"),
+        4 => l.contains('>'),
+        5 => l.contains("]]>"),
+        _ => false,
+    }
+}
+
+/// A complete open tag (`<a href="x" b>`, `<br/>`) or closing tag (`</a >`) at the start of `t`
+/// (CommonMark 0.31 section 6.6, tag names other than `script`, `style`, `pre` and `textarea`):
+/// what follows it
+fn complete_tag(t: &str) -> Option<&str> {
+    let b = t.strip_prefix('<')?;
+    let (closing, b) = match b.strip_prefix('/') {
+        Some(r) => (true, r),
+        None => (false, b),
+    };
+    if !b.starts_with(|c: char| c.is_ascii_alphabetic()) {
+        return None;
+    }
+    let n = b.find(|c: char| !(c.is_ascii_alphanumeric() || c == '-')).unwrap_or(b.len());
+    let name = b[..n].to_ascii_lowercase();
+    if ["script", "style", "pre", "textarea"].contains(&name.as_str()) {
+        return None;
+    }
+    let mut r = &b[n..];
+    if closing {
+        r = r.trim_start();
+        return r.strip_prefix('>');
+    }
+    loop {
+        let trimmed = r.trim_start();
+        let had_space = trimmed.len() != r.len();
+        r = trimmed;
+        if let Some(rest) = r.strip_prefix("/>") {
+            return Some(rest);
+        }
+        if let Some(rest) = r.strip_prefix('>') {
+            return Some(rest);
+        }
+        if !had_space || !r.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_' || c == ':') {
+            return None;
+        }
+        let n = r.find(|c: char| !(c.is_ascii_alphanumeric() || "_.:-".contains(c))).unwrap_or(r.len());
+        r = &r[n..];
+        let after = r.trim_start();
+        if let Some(v) = after.strip_prefix('=') {
+            let v = v.trim_start();
+            r = if let Some(q) = v.strip_prefix('"') {
+                &q[q.find('"')? + 1..]
+            } else if let Some(q) = v.strip_prefix('\'') {
+                &q[q.find('\'')? + 1..]
+            } else {
+                let n = v.find(|c: char| c.is_ascii_whitespace() || "\"'=<>`".contains(c)).unwrap_or(v.len());
+                if n == 0 {
+                    return None;
+                }
+                &v[n..]
+            };
+        }
+    }
+}
+
 fn starts_block(l: &str, ext: Ext) -> bool {
     atx(l).is_some()
         || is_rule(l)
@@ -426,6 +557,27 @@ fn blocks_at(lines: &[String], ext: Ext, depth: usize, mut starts: Option<&mut V
                     i += 1;
                 }
                 out.push(Block::Code { lang: info.split_whitespace().next().unwrap_or("").to_string(), text: code.join("\n") });
+                continue;
+            }
+        }
+        if ext.html && depth == 0 {
+            if let Some(kind) = html_start(l, false) {
+                let from = i;
+                while i < lines.len() {
+                    let end = match kind {
+                        6 | 7 => i > from && is_blank(&lines[i]),
+                        _ => false,
+                    };
+                    if end {
+                        break;
+                    }
+                    let done = kind <= 5 && html_end(kind, &lines[i]);
+                    i += 1;
+                    if done {
+                        break;
+                    }
+                }
+                out.push(Block::Html(lines[from..i].join("\n")));
                 continue;
             }
         }
@@ -504,7 +656,7 @@ fn blocks_at(lines: &[String], ext: Ext, depth: usize, mut starts: Option<&mut V
                 i += 1;
                 break;
             }
-            if starts_block(n, ext) {
+            if starts_block(n, ext) || (ext.html && depth == 0 && html_start(n, true).is_some()) {
                 break;
             }
             text.push(n.trim_start());
