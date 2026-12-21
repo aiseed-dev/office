@@ -161,6 +161,18 @@ impl Writer {
         id.starts_with("t-") && !(id.starts_with("t-row-") || id.starts_with("t-col-") || id.starts_with("t-del-") || id == "t-edit")
     }
 
+    /// The id of the kind the cursor's paragraph is (the style gallery of the ribbon marks it)
+    pub(crate) fn md_kind_id_now(&self) -> &'static str {
+        self.md_kind_now().id()
+    }
+
+    /// A kind of the ribbon's style gallery was chosen in a Markdown or HTML document
+    pub(crate) fn press_md_kind(&mut self, id: &str) {
+        if let Some(k) = MdKind::from_id(id) {
+            self.md_set_kind(k);
+        }
+    }
+
     /// What the cursor's paragraph is, for the buttons of the panel
     fn md_kind_now(&self) -> MdKind {
         self.rp_para().map(|p| kind_of(&p)).unwrap_or(MdKind::Normal)

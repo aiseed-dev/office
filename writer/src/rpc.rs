@@ -278,6 +278,18 @@ pub fn handle(w: &mut Writer, line: &str) -> String {
                 w.track
             ))
         }
+        // The number of the block the caret is in (for a caret in a table or outside the body, the
+        // last block), so that a program can put a block in at the caret with `insert_blocks`
+        "cursor_block" => {
+            let range = w.doc.para_range(w.ed.cursor()..w.ed.cursor());
+            let block = if w.target == Target::Body && range.start < range.end {
+                w.doc.blocks.iter().enumerate().filter(|(_, b)| matches!(b, typeset::Block::Para(_))).nth(range.start).map(|(i, _)| i)
+            } else {
+                None
+            };
+            let n = w.doc.blocks.len();
+            ok(&format!("\"block\":{},\"blocks\":{n}", block.unwrap_or(n.saturating_sub(1))))
+        }
         // **本文を読む。** いま見ている文書の分だけ(何枚目かは status)
         "text" => ok(&format!("\"text\":{}", q(&w.doc.body_text()))),
         // Put the caret and the selection in the body, as a click and a drag
@@ -835,6 +847,23 @@ mod tests {
             assert!(r.contains("\"replaced\":1"), "{r}");
             this.undo_step();
             assert!(!this.doc.body_text().contains("受注は9件"), "印が残っていると1手で戻らない");
+        });
+    }
+
+    /// `cursor_block` tells the block the caret is in, so that a block can be put in after it
+    #[gpui::test]
+    fn the_cursor_block_is_the_block_of_the_caret(cx: &mut gpui::TestAppContext) {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        w.update(cx, |this, _| {
+            let d = typeset::adoc::parse("= 報告\n\n== 概況\n\n受注は3件。\n\n== 予定\n\n8月に着手。\n").unwrap();
+            this.set_doc(d);
+            this.ed.move_to(0, false);
+            let r = crate::rpc::handle(this, r#"{"cmd":"cursor_block"}"#);
+            assert!(r.contains("\"block\":0"), "{r}");
+            let len = this.ed.text().len();
+            this.ed.move_to(len, false);
+            let r = crate::rpc::handle(this, r#"{"cmd":"cursor_block"}"#);
+            assert!(r.contains("\"block\":4"), "{r}");
         });
     }
 

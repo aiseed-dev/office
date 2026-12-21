@@ -113,7 +113,7 @@ T = {
     "p_create": "記事を作っています…", "p_image": "画像を入れています…",
     # pictures
     "add_image": "画像を入れる", "image_pick_title": "入れる画像を選んでください",
-    "image_done": "画像を入れました({name})。本文の最後に入っています。",
+    "image_done": "画像を入れました({name})。カーソルがあった段落の後ろに入っています。",
     "image_resized": "大きい画像なので、長い辺を {n} ピクセルに小さくしました。",
     "image_cancel": "画像は選ばれませんでした。",
     "e_prefix": "うまくいきませんでした: ",
@@ -897,7 +897,7 @@ class SiteApp:
 
     async def do_add_image(self, _e=None):
         """Asks for a picture, copies it into the site (`add_image`) and puts it into the
-        document. The document has no call for the caret, so it goes after the last block."""
+        document, after the block the cursor is in."""
         if self.doc is None or not self.current:
             return
         if self.picker is None:
@@ -913,7 +913,7 @@ class SiteApp:
         if not ok:
             return
         try:
-            await self.doc.insert_blocks(await self.doc.block_count(), image_adoc(r))
+            await self.doc.insert_at_cursor(image_adoc(r))
         except Exception as e:  # the window reports its own failures
             self.say("", t("e_prefix") + str(e))
             return

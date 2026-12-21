@@ -528,9 +528,9 @@ fn doc_method(writer: &Entity<Writer>, req: &InvokeRequest, cx: &mut Context<Fle
         "rpc" => {
             let line = arg_str(args, "line").ok_or("line がありません")?.to_string();
             let cmd = ops::Jobj::parse(&line).and_then(|o| o.str("cmd")).ok_or("cmd がありません")?;
-            const ALLOWED: [&str; 12] = [
+            const ALLOWED: [&str; 13] = [
                 "outline", "read_blocks", "find", "replace_blocks", "insert_blocks", "delete_blocks", "format_blocks",
-                "fields", "fill_fields", "adoc", "status", "text",
+                "fields", "fill_fields", "adoc", "status", "text", "cursor_block",
             ];
             if !ALLOWED.contains(&cmd.as_str()) {
                 return Err(format!("{cmd} は文書の部品から呼べません"));

@@ -335,7 +335,7 @@ impl Writer {
     /// (docx / odt named paragraph styles shown in the quick style list, in the document's
     /// order), behind the normal style and before the other defaults of the template (the headings, title, quote), as Euro-Office lists the styles of a document. Ids:
     /// `r0`..`r5` (normal, headings), `rt` title, `rq` quote, `n:<style id>` a named style.
-    fn style_samples(&self, ch: &ui::theme::Chrome) -> (Vec<rw::Sample>, Vec<rw::SampleLook>) {
+    pub(crate) fn style_samples(&self, ch: &ui::theme::Chrome) -> (Vec<rw::Sample>, Vec<rw::SampleLook>) {
         let th = &self.tmpl;
         let hex = |c: &str| u32::from_str_radix(c.trim_start_matches('#'), 16).ok().map(gpui::rgb);
         // A colour that would vanish on the sample's background gives way to the text colour.
@@ -363,6 +363,39 @@ impl Writer {
         };
         let mut items: Vec<rw::Sample> = Vec::new();
         let mut looks: Vec<rw::SampleLook> = Vec::new();
+        // A Markdown or HTML document offers the kinds of paragraph its format writes, the same
+        // as its panel (DESIGN, "Markdown の文書では、Markdown に書けるものだけを出す")
+        if self.is_marked_doc() {
+            let kinds: [(crate::mdpanel::MdKind, String, &str); 9] = [
+                (crate::mdpanel::MdKind::Normal, ui::t!("normal").to_string(), "本文"),
+                (crate::mdpanel::MdKind::Heading(1), ui::t!("md_h1").to_string(), "見出し1"),
+                (crate::mdpanel::MdKind::Heading(2), ui::t!("md_h2").to_string(), "見出し2"),
+                (crate::mdpanel::MdKind::Heading(3), ui::t!("md_h3").to_string(), "見出し3"),
+                (crate::mdpanel::MdKind::Heading(4), ui::t!("md_h4").to_string(), "見出し4"),
+                (crate::mdpanel::MdKind::Heading(5), ui::t!("md_h5").to_string(), "見出し5"),
+                (crate::mdpanel::MdKind::Heading(6), ui::t!("md_h6").to_string(), "見出し6"),
+                (crate::mdpanel::MdKind::Quote, ui::t!("md_quote").to_string(), "引用"),
+                (crate::mdpanel::MdKind::Code, ui::t!("md_code_block").to_string(), "コードブロック"),
+            ];
+            for (k, label, key) in kinds {
+                let def = th.style(key);
+                items.push(rw::Sample {
+                    id: k.id().into(),
+                    label: label.into(),
+                    bg: sample_bg,
+                    fg: fit(def.and_then(|d| d.color.as_deref()).and_then(hex)),
+                    size: def.and_then(|d| d.size_pt).unwrap_or(11.0) * 4.0 / 3.0,
+                    bold: def.map(|d| d.bold).unwrap_or(false),
+                    border: None,
+                });
+                looks.push(rw::SampleLook {
+                    italic: def.map(|d| d.italic).unwrap_or(false),
+                    underline: false,
+                    font: def.and_then(|d| d.font.clone()).and_then(|f| installed(&f, false)),
+                });
+            }
+            return (items, looks);
+        }
         let all_styles = || self.doc.styles.iter().chain(self.doc.styles_new.iter());
         let find_doc = |names: &[&str]| all_styles().find(|s| s.kind == "paragraph" && names.contains(&s.name.to_lowercase().as_str()));
         // Euro-Office's order and names: Normal, No Spacing, Heading 1-9, Title, Subtitle, Quote,
@@ -455,7 +488,10 @@ impl Writer {
     }
 
     /// The id (see [`Self::style_samples`]) of the style the paragraph at the caret has
-    fn style_now(&self) -> String {
+    pub(crate) fn style_now(&self) -> String {
+        if self.is_marked_doc() {
+            return self.md_kind_id_now().into();
+        }
         let Some(p) = self.rp_para() else { return "r0".into() };
         match p.style {
             typeset::ParaStyle::Heading(n) if n <= 5 => return format!("r{n}"),
@@ -546,6 +582,10 @@ impl Writer {
                         cx,
                         |v: &mut Writer, id, _cx| {
                             v.gallery_open = false;
+                            if id.starts_with("mdp-") {
+                                v.press_md_kind(id);
+                                return;
+                            }
                             match id {
                                 "rt" => v.wear_para_style("表題"),
                                 "rq" => v.wear_para_style("引用"),

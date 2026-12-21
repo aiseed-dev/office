@@ -665,6 +665,8 @@ class Doc(_Pages):
     find_blocks = _forward("find_blocks")
     replace_blocks = _forward("replace_blocks")
     insert_blocks = _forward("insert_blocks")
+    cursor_block = _forward("cursor_block")
+    insert_at_cursor = _forward("insert_at_cursor")
     delete_blocks = _forward("delete_blocks")
     fields = _forward("fields")
     fill = _forward("fill")

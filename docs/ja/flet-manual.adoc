@@ -311,6 +311,8 @@ docx・odt・adoc に保存したときは送りません。
 |`await find_blocks(text)` |`text` を含むブロックを、`[(番号, 前後の文字列), ...]` で返します。
 |`await replace_blocks(start, end, adoc, stamps=None)` |`start` から `end` までのブロックを、`adoc` に置き換えます。`adoc` のブロックは、いくつでもかまいません。1 回の呼び出しが元に戻す操作の 1 回分です。入れたブロックの数を返します。
 |`await insert_blocks(at, adoc)` |`adoc` を、ブロック `at` の前に入れます。`at` がブロックの数のときは、最後に足します。入れたブロックの数を返します。
+|`await cursor_block()` |カーソルがあるブロックの番号を返します。カーソルが表の中にあるときは、最後のブロックの番号を返します。
+|`await insert_at_cursor(adoc)` |`adoc` を、カーソルがあるブロックの後ろに入れます。入れたブロックの数を返します。
 |`await delete_blocks(start, end=None, stamps=None)` |`start` から `end` までのブロックを削除します。`end` を省略すると、`start` の 1 つだけを削除します。削除したブロックの数を返します。
 |`await fields()` |名前の付いた記入欄を、文書の順に `[(名前, 文字列), ...]` で返します。名前の無い記入欄は入りません。
 |`await fill(name, value)` |`name` という名前の記入欄のすべてに、`value` を書きます。書いた記入欄の数を返します。その名前の記入欄が無いときは `KeyError` になります。

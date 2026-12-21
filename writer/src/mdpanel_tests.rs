@@ -211,3 +211,45 @@ fn a_shape_in_a_markdown_document_is_saved_as_an_svg_and_opens_again_as_a_shape(
     });
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[gpui::test]
+fn the_style_gallery_of_a_markdown_document_offers_the_kinds_markdown_writes(cx: &mut gpui::TestAppContext) {
+    let md = md_file("gallery.md", "# 見出し\n\n本文です。\n");
+    let adoc = md_file("gallery.adoc", "= 題\n\n本文です。\n");
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, _cx| {
+        let ch = ui::theme::chrome(false, ui::theme::App::Doc);
+        this.open(md.clone());
+        let (items, _) = this.style_samples(&ch);
+        let ids: Vec<&str> = items.iter().map(|i| i.id.as_ref()).collect();
+        assert_eq!(
+            ids,
+            ["mdp-normal", "mdp-h1", "mdp-h2", "mdp-h3", "mdp-h4", "mdp-h5", "mdp-h6", "mdp-quote", "mdp-code-block"]
+        );
+        assert_eq!(items[1].label.as_ref(), "H1");
+        this.ed.move_to(0, false);
+        this.press_md_kind("mdp-h2");
+        assert_eq!(this.style_now(), "mdp-h2");
+        this.open(adoc.clone());
+        let (items, _) = this.style_samples(&ch);
+        assert!(items.iter().any(|i| i.id.as_ref() == "n:行間詰め"), "an .adoc keeps the styles of Word");
+    });
+}
+
+#[gpui::test]
+fn the_right_panel_of_an_embedded_markdown_document_is_open(cx: &mut gpui::TestAppContext) {
+    let md = md_file("embedded.md", "本文です。\n");
+    let adoc = md_file("embedded.adoc", "= 題\n\n本文です。\n");
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, _cx| {
+        this.enter_part();
+        this.part_open(Some(&md)).unwrap();
+        this.part_options(&PartOptions { ribbon: true, ..PartOptions::default() });
+        assert!(!this.rp_folded && this.rp_is_markdown());
+        assert!(!this.usable_here(button("underline")), "the ribbon is grey in an embedded .md");
+        this.part_options(&PartOptions::default());
+        this.part_open(Some(&adoc)).unwrap();
+        this.part_options(&PartOptions { ribbon: true, ..PartOptions::default() });
+        assert!(this.rp_folded, "other documents start folded");
+    });
+}

@@ -389,6 +389,18 @@ class _EmbeddedDoc(ft.LayoutControl):
         """The number of blocks (the numbers are 0 to block_count-1)."""
         return int((await self._rpc("status"))["blocks"])
 
+    async def cursor_block(self) -> int:
+        """The number of the block the cursor is in (the last block when the cursor is in a
+        table or outside the body)."""
+        return int((await self._rpc("cursor_block"))["block"])
+
+    async def insert_at_cursor(self, adoc: str) -> int:
+        """Inserts a piece of AsciiDoc after the block the cursor is in. Returns the number
+        put in."""
+        n = await self.block_count()
+        at = min(await self.cursor_block() + 1, n)
+        return await self.insert_blocks(at, adoc)
+
     async def outline(self) -> list:
         """The map of the document: ``[(number, level, text), ...]``. The title is level 0."""
         r = await self._rpc("outline")

@@ -305,6 +305,8 @@ Here they are coroutines, and `block_count` is a method.
 |`await find_blocks(text)` |Returns the blocks that contain `text` as `[(number, the text around it), ...]`.
 |`await replace_blocks(start, end, adoc, stamps=None)` |Replaces blocks `start` to `end` with `adoc`, which may hold any number of blocks. One call is one undo step. Returns the number of blocks put in.
 |`await insert_blocks(at, adoc)` |Inserts `adoc` before block `at`. When `at` is the number of blocks, it is added at the end. Returns the number of blocks put in.
+|`await cursor_block()` |Returns the number of the block the cursor is in. When the cursor is in a table, it returns the last block.
+|`await insert_at_cursor(adoc)` |Inserts `adoc` after the block the cursor is in. Returns the number of blocks put in.
 |`await delete_blocks(start, end=None, stamps=None)` |Deletes blocks `start` to `end`. Without `end` it deletes the one block `start`. Returns the number of blocks deleted.
 |`await fields()` |Returns the named fill-in fields as `[(name, text), ...]`, in the order of the document. A field that has no name is not listed.
 |`await fill(name, value)` |Writes `value` into every field named `name`. Returns the number of fields written. A name that no field has raises `KeyError`.

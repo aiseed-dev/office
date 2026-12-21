@@ -93,8 +93,10 @@ impl Writer {
         p.ribbon = o.ribbon;
         if o.ribbon {
             self.part_leave_file_tab();
-            if !ribbon_was {
-                // The right panel starts folded (its icons stay), so the pages keep the room
+            if !ribbon_was && !self.is_marked_doc() {
+                // The right panel starts folded (its icons stay), so the pages keep the room.
+                // A Markdown or HTML document keeps it open, as the window does: the panel
+                // is where its kinds of paragraph are
                 self.rp_folded = true;
             }
         }
@@ -128,6 +130,9 @@ impl Writer {
                 self.dirty = false;
                 self.native = true;
             }
+        }
+        if self.part_ribbon() && self.is_marked_doc() {
+            self.rp_folded = false;
         }
         self.part_rebase();
         Ok(())

@@ -96,7 +96,7 @@ The buttons above the fields:
 |Button |What it does
 
 |下書きで保存 |Writes the body and the fields into the file, records them, and sends them to the server (see the next section)
-|画像を入れる |Puts a picture at the end of the body (see "Pictures")
+|画像を入れる |Puts a picture after the paragraph where the cursor is (see "Pictures")
 |ページを見る |Shows the site as it will be published (see "Look before you publish")
 |公開 |Saves, shows the site as it will be published, and publishes if you press 「この内容で公開する」
 |履歴 |Writes the body and the fields into the file, then shows the history of this article (and, with サイト全体, of the whole site)
@@ -110,10 +110,10 @@ If you change the title, the date or the categories, the editor is read again af
 Press 画像を入れる, and choose a picture file (png, jpg, gif, webp or svg). The app does two things:
 
 . It copies the picture into the folder 画像 of the site, in a folder for the year: `画像/<year>/<file name of the article>-<number>.<type>`. The year is the year of the date of the article, and the number starts at 1 and goes up, so no picture is overwritten. For example, the first picture of `2026-12-21-sale.md` is `画像/2026/2026-12-21-sale-1.jpg`.
-. It puts the picture at the end of the body, and writes the article into the file. The picture is in the file as a link from the article, such as `![](../../画像/2026/2026-12-21-sale-1.jpg)`, so the site shows it when you publish.
+. It puts the picture after the paragraph where the cursor is, and writes the article into the file. The picture is in the file as a link from the article, such as `![](../../画像/2026/2026-12-21-sale-1.jpg)`, so the site shows it when you publish.
 
 If Python has Pillow, a png, jpg or webp picture whose long side is more than 1600 pixels is made smaller to 1600 pixels. The file you chose is not changed. Without Pillow, the picture is copied as it is.
-The picture is put at the end of the body, because the editor does not tell the app where the cursor is. To move it, cut the picture and paste it where you want it.
+The picture goes after the block that holds the cursor. When the cursor is in a table, it goes at the end of the body. To move it, cut the picture and paste it where you want it.
 The pictures are recorded and sent to the server by 下書きで保存, together with the article.
 
 === Saving a draft
