@@ -10195,3 +10195,14 @@ OfficePress に移すもの:
 置き場と出し方は flet-office と同じです。このリポジトリの `officepress/` フォルダーに置き、版、タグ(`officepress-v*`)、変更の記録(`officepress/CHANGELOG.md` と `CHANGELOG.ja.md`)を別に持ちます。PyPI の名前は officepress で、officework 0.18 以上に依存します。Cloudflare Pages への公開に使う cf-publish は、`officepress[cloudflare]` の追加の部品です。
 
 `officework.site` は一度も出していないので、互換のための薄い層は作りません。上の「officework の追加の部品(`officework[cloudflare]`)」と `officework.site` の記述は、この決めで `officepress` に読み替えます。
+
+=== デザインは、元になるテンプレートを AI に直してもらう(2026-12-21 発注者)
+
+発注者は「デザインは、既存のテンプレートをAIに変更してもらえばいい」と言いました。
+
+* OfficePress に、元になるテンプレートを 2〜3 個入れます。
+* デザインのフォルダーに、AI が読む説明のファイルを置きます。印の一覧、繰り返す印の決まり、ファイルの役割を書きます。
+* 直した後は、確かめのコマンドで、知らない印、つながらないリンク、足りないファイルを出します。見本の記事でサイトを作って、見た目を見られるようにします。
+* お客の今のサイト(WordPress など)の見た目に合わせるときは、そのサイトの HTML を AI に渡して、テンプレートに直してもらいます。お客自身のサイトなので、ライセンスの心配がありません。
+
+デザインを作る人のための手引きと見本は作りません。
