@@ -409,6 +409,13 @@ pub fn install_cell_measure() {
         v
     }
     book::cell_wrap::set_measure(em);
+    // The step of the lines of a font that Excel's row heights were not measured for
+    book::cell_wrap::set_line_pitch(|font, pt, windows| {
+        let name = if font.is_empty() { None } else { Some(font) };
+        let okuri = okuri_em_na(name).unwrap_or(OKURI_KITEI) * pt * 25.4 / 72.0;
+        let step = masu_hiraki_mm(okuri, pt, windows, 1.0);
+        Some((okuri * 72.0 / 25.4, step * 72.0 / 25.4))
+    });
 }
 
 /// A stretch of a header or footer section in one look

@@ -38,6 +38,23 @@ pub fn char_em(font: &str, c: char) -> f32 {
     MEASURE.get().and_then(|m| m(font, c)).unwrap_or_else(|| rough_em(c))
 }
 
+/// The height of a line of text in a font and size, in points, as the page
+/// draws it: (the height of the last line, the step from one line to the next)
+pub type LinePitch = fn(font: &str, pt: f32, windows: bool) -> Option<(f32, f32)>;
+
+static PITCH: OnceLock<LinePitch> = OnceLock::new();
+
+/// **Tell the book how tall the lines of an installed font are drawn**, for the
+/// fonts Excel's row heights were not measured for (`row_fit.txt`). Set once
+pub fn set_line_pitch(m: LinePitch) {
+    let _ = PITCH.set(m);
+}
+
+/// The line height the page draws a font in, when `paper` told the book
+pub fn line_pitch(font: &str, pt: f32, windows: bool) -> Option<(f32, f32)> {
+    PITCH.get().and_then(|m| m(font, pt, windows))
+}
+
 /// Whether a measure is set
 pub fn has_measure() -> bool {
     MEASURE.get().is_some()

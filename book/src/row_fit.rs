@@ -201,7 +201,16 @@ pub fn fit_rows(sh: &mut Sheet, standard: Option<&(String, f32)>, basis: &ColBas
             // A number or a date is one line, in its size
             _ => 1,
         };
-        let px = if lines == 1 { line } else { (lines as f32 * line).round() } - delta;
+        // A font whose rows Excel was not measured for is drawn in the step of its own
+        // height (`cell_wrap::line_pitch`, the page's routine): the row holds exactly
+        // the lines that are drawn, with a pixel of padding above and below
+        let drawn = if lines > 1 && line_px(font.unwrap_or(&std_named), pt).is_none() {
+            crate::cell_wrap::line_pitch(font.unwrap_or(&std_named), pt, basis.dpi == 96.0)
+                .map(|(last, step)| ((lines - 1) as f32 * step + last) / 0.75 + 2.0)
+        } else {
+            None
+        };
+        let px = drawn.unwrap_or(if lines == 1 { line } else { (lines as f32 * line).round() }) - delta;
         // The guide of the cell stands over its text, in a row of its own height (ECMA-376
         // 18.3.1.73 gives no amount; see `phonetic.rs`)
         let px = px + crate::guide_extra_pt(sh, *p) / 0.75;

@@ -139,3 +139,51 @@ fn the_quote_form_row_draws_as_it_is_fitted() {
         std::fs::write(format!("{dir}/quote_row_after.png"), e.png().unwrap()).unwrap();
     }
 }
+
+/// The path of a real form: a template xlsx with a mark in a wrapped cell (34
+/// characters wide, Noto Sans CJK JP 9pt, top aligned), filled, written, read
+/// again and drawn. The row is as tall as the lines the page draws in it.
+#[test]
+fn a_filled_form_row_is_as_tall_as_its_drawn_lines() {
+    setup();
+    let basis = ColBasis::default();
+    let font = "Noto Sans CJK JP";
+    let mut form = book::Book::new();
+    form.sheets.clear();
+    let mut sh = Sheet::new("見積書");
+    sh.set_col_xlsx(0, 34.0, &basis);
+    let fmt = CellFormat {
+        wrap: true,
+        font: Some(font.into()),
+        size_c: Some(900),
+        valign: book::VAlign::Top,
+        ..Default::default()
+    };
+    sh.set(Pos::new(0, 0), Cell { formula: None, value: Value::Text("{品名}".into()), fmt: fmt.clone() });
+    form.sheets.push(sh);
+    let mut data = book::Book::new();
+    data.sheets.clear();
+    let mut kihon = Sheet::new("基本");
+    kihon.set(Pos::new(0, 0), Cell::input("品名"));
+    kihon.set(Pos::new(0, 1), Cell { value: Value::Text(NAMES[0].into()), ..Default::default() });
+    data.sheets.push(kihon);
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    sheet::xlsx::write(&form, &mut bytes).unwrap();
+    let (template, _) = sheet::xlsx::read(std::io::Cursor::new(bytes.into_inner())).unwrap();
+    let filled = book::form::fill(&template, &data);
+    let mut out = std::io::Cursor::new(Vec::new());
+    sheet::xlsx::write(&filled, &mut out).unwrap();
+    let (back, _) = sheet::xlsx::read(std::io::Cursor::new(out.into_inner())).unwrap();
+    for b in [&filled, &back] {
+        let s = &b.sheets[0];
+        let leaves = sheet_leaves_fonts(s, Paper::default(), &PrintSetup::default(), &[font.to_string()]).unwrap();
+        let ys: std::collections::BTreeSet<i32> =
+            leaves[0].pieces.iter().map(|p| (p.y_mm * 100.0).round() as i32).collect();
+        let n = ys.len();
+        assert!(n >= 3, "{n} lines");
+        let (last, step) = book::cell_wrap::line_pitch(font, 9.0, true).unwrap();
+        let want = (n - 1) as f32 * step + last;
+        let got = s.row_height.get(&0).copied().unwrap();
+        assert!(got >= want && got <= want + 3.0, "{n} lines drawn: row {got}pt, lines take {want}pt");
+    }
+}
