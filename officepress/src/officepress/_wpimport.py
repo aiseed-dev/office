@@ -49,6 +49,7 @@ class ImportReport(_Result):
     trashed: list = field(default_factory=list)       # the files put in ごみ箱/
     drafts: list = field(default_factory=list)        # files that became drafts (draft, pending, private, password)
     scheduled: list = field(default_factory=list)     # articles dated in the future
+    menus: list = field(default_factory=list)         # [{"label", "link"}] written to the [メニュー] table
     reported: list = field(default_factory=list)      # [{"kind", "item", "reason"}]: not read or not copied
     message: str = ""
 
@@ -280,6 +281,7 @@ class _Importer:
         self._links_report()
         self._terms_report()
         self._site_settings()
+        self._menus()
 
     def _status(self, it: _wxr.Item, is_page: bool) -> tuple:
         """(draft, trash, reason) for the status of an item."""
@@ -422,6 +424,117 @@ class _Importer:
         added = _set_toml_keys(self.folder, {"タイトル": w.title, "説明": w.description, "言語": lang})
         if added:
             self.rep.files.append(os.path.basename(_site.settings_path(self.folder) or "サイト.toml"))
+
+
+    # -- menus
+
+    def _menu_target(self, it: _wxr.Item, ctx: _wpbody.Context) -> tuple:
+        """(label, address, problem) of a menu item. The address is a path under the output folder
+        (`会社/沿革.html`) or an address outside the site."""
+        kind = it.meta1("_menu_item_type") or "custom"
+        obj_id = it.meta1("_menu_item_object_id")
+        label = " ".join(_wpbody.plain_text(it.title).split())
+        if kind == "post_type":
+            target = self.by_id.get(obj_id)
+            if target is None or obj_id not in self.path_of:
+                return label, None, f"the {it.meta1('_menu_item_object') or 'post'} {obj_id} is not in the export or was not imported"
+            rel, trash = self.path_of[obj_id]
+            if trash:
+                return label, None, "it points to a post in the trash"
+            return label or _wpbody.plain_text(target.title), rel.rsplit(".", 1)[0] + ".html", ""
+        if kind == "taxonomy":
+            obj = it.meta1("_menu_item_object")
+            if obj == "category":
+                c = next((c for c in self.w.categories if c["id"] == obj_id), None)
+                if c is None:
+                    return label, None, f"the category {obj_id} is not in the export"
+                return label or c["name"], f"category/{_site._slug(self._term_name(c['name'], 'category', 'menu'))}.html", ""
+            return label, None, f"the {obj} archive has no page on the site"
+        if kind == "post_type_archive":
+            return label, None, "an archive of a post type has no page on the site"
+        url = it.meta1("_menu_item_url").strip()
+        if not url:
+            return label, None, "it has no address"
+        u = urlsplit(url)
+        if self._is_internal(url) and not (u.path.strip("/") or u.query):
+            return label, "index.html", ""                       # the home page
+        done = self._link_resolver("", ctx)(url)
+        if done:
+            return label, done.rsplit(".", 1)[0] + ".html" if done.endswith(".md") else done, ""
+        return label, url, ""
+
+    def _menus(self):
+        """The first menu of the export becomes the table `[メニュー]` of サイト.toml; the others,
+        and the nesting, are reported. A menu table that is already there is not changed."""
+        w, rep = self.w, self.rep
+        items = [it for it in w.items if it.type == "nav_menu_item"]
+        if not items:
+            return
+        menus: dict = {}                      # slug -> [Item]
+        for it in items:
+            slug = next((n for d, n, _t in it.terms if d == "nav_menu"), "")
+            menus.setdefault(slug, []).append(it)
+        names = {t["slug"]: t["name"] for t in w.terms if t["taxonomy"] == "nav_menu"}
+        order = [t["slug"] for t in w.terms if t["taxonomy"] == "nav_menu" and t["slug"] in menus]
+        order += [s for s in menus if s not in order]
+        first = order[0]
+        for slug in order[1:]:
+            rep.note("menu", names.get(slug, slug) or "(no name)",
+                     f"only the first menu is written to サイト.toml; this menu with {len(menus[slug])} items was not imported")
+        if self.settings.menu is not None:
+            rep.note("menu", names.get(first, first) or "(no name)", "サイト.toml has a menu already; it was not changed")
+            return
+        its = sorted(menus[first], key=lambda i: (i.menu_order, int(i.post_id) if i.post_id.isdigit() else 0))
+        kids: dict = {}
+        for it in its:
+            kids.setdefault(it.meta1("_menu_item_menu_item_parent") or "0", []).append(it)
+        ids = {it.post_id for it in its}
+        flat, seen = [], set()
+
+        def walk(parent, depth):
+            for it in kids.get(parent, []):
+                if it.post_id in seen:
+                    continue
+                seen.add(it.post_id)
+                flat.append((it, depth))
+                walk(it.post_id, depth + 1)
+        walk("0", 0)
+        for p in [k for k in kids if k != "0" and k not in ids]:          # a parent that is not in the menu
+            for it in kids[p]:
+                if it.post_id not in seen:
+                    seen.add(it.post_id)
+                    flat.append((it, 0))
+        ctx = _wpbody.Context()
+        ctx.link = self._link_resolver("", ctx)
+        rows, used = [], set()
+        for it, depth in flat:
+            label, addr, problem = self._menu_target(it, ctx)
+            if addr is None:
+                rep.note("menu", label or it.title or it.post_id, problem + "; the item was not written")
+                continue
+            label = " ".join(label.replace('"', "”").replace("=", "＝").split()) or addr
+            n = 2
+            while label in used:
+                label = f"{label} ({n})"
+                n += 1
+            used.add(label)
+            addr = addr.replace('"', "%22")
+            rows.append((label, addr))
+            if depth:
+                rep.note("menu", label, "it was a sub item; the menu of the site has one level, so it is listed after its parent")
+        if not rows:
+            rep.note("menu", names.get(first, first) or "(no name)", "no item could be written")
+            return
+        path = _site.settings_path(self.folder) or os.path.join(self.folder, "サイト.toml")
+        text = ""
+        if os.path.exists(path):
+            with open(path, "rb") as fh:
+                text = fh.read().decode("utf-8")
+        text += ("" if not text or text.endswith("\n") else "\n") + ("\n" if text else "") + "[メニュー]\n" + "".join(f'"{l}" = "{a}"\n' for l, a in rows)
+        with open(path, "wb") as fh:
+            fh.write(text.encode("utf-8"))
+        rep.files.append(os.path.basename(path))
+        rep.menus = [{"label": l, "link": a} for l, a in rows]
 
 
 def _norm_url(u: str) -> str:

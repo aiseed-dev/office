@@ -127,16 +127,16 @@ def parse(data) -> Wxr:
                     w.authors[login] = d.get("author_display_name", "").strip() or login
             elif name == "category":
                 d = {_local(c.tag)[1]: _text(c) for c in e}
-                w.categories.append({"slug": d.get("category_nicename", "").strip(), "name": d.get("cat_name", "").strip(),
+                w.categories.append({"id": d.get("term_id", "").strip(), "slug": d.get("category_nicename", "").strip(), "name": d.get("cat_name", "").strip(),
                                      "parent": d.get("category_parent", "").strip(),
                                      "description": d.get("category_description", "").strip()})
             elif name == "tag":
                 d = {_local(c.tag)[1]: _text(c) for c in e}
-                w.tags.append({"slug": d.get("tag_slug", "").strip(), "name": d.get("tag_name", "").strip(),
+                w.tags.append({"id": d.get("term_id", "").strip(), "slug": d.get("tag_slug", "").strip(), "name": d.get("tag_name", "").strip(),
                                "description": d.get("tag_description", "").strip()})
             elif name == "term":
                 d = {_local(c.tag)[1]: _text(c) for c in e}
-                w.terms.append({"taxonomy": d.get("term_taxonomy", "").strip(), "slug": d.get("term_slug", "").strip(),
+                w.terms.append({"id": d.get("term_id", "").strip(), "taxonomy": d.get("term_taxonomy", "").strip(), "slug": d.get("term_slug", "").strip(),
                                 "name": d.get("term_name", "").strip(), "parent": d.get("term_parent", "").strip()})
         elif ns == "" and name in ("title", "description", "language", "pubDate"):
             setattr(w, {"pubDate": "pub_date"}.get(name, name), _text(e).strip())

@@ -500,5 +500,56 @@ att = lambda id, url, parent: item(id, f"pic{id}", "", type="attachment", status
 t = run_xml(xml(item(1, "G", '[gallery ids="2"]', name="g") + att(2, "https://old.example/wp-content/uploads/2026/12/a.jpg", 1)), "p3")
 check('<img src="https://old.example/wp-content/uploads/2026/12/a.jpg" alt="pic2">' in read(os.path.join(t.folder, t.articles[0])), "gallery of the export")
 
+# ---------------------------------------------------------------- menus
+
+
+def nav(id, title, menu="main", order=1, type="custom", obj="custom", obj_id=0, url="", parent=0, status="publish"):
+    extra = (f'<category domain="nav_menu" nicename="{menu}"><![CDATA[{menu}]]></category>\n'
+             f'<wp:postmeta><wp:meta_key><![CDATA[_menu_item_type]]></wp:meta_key><wp:meta_value><![CDATA[{type}]]></wp:meta_value></wp:postmeta>\n'
+             f'<wp:postmeta><wp:meta_key><![CDATA[_menu_item_menu_item_parent]]></wp:meta_key><wp:meta_value><![CDATA[{parent}]]></wp:meta_value></wp:postmeta>\n'
+             f'<wp:postmeta><wp:meta_key><![CDATA[_menu_item_object_id]]></wp:meta_key><wp:meta_value><![CDATA[{obj_id}]]></wp:meta_value></wp:postmeta>\n'
+             f'<wp:postmeta><wp:meta_key><![CDATA[_menu_item_object]]></wp:meta_key><wp:meta_value><![CDATA[{obj}]]></wp:meta_value></wp:postmeta>\n'
+             f'<wp:postmeta><wp:meta_key><![CDATA[_menu_item_url]]></wp:meta_key><wp:meta_value><![CDATA[{url}]]></wp:meta_value></wp:postmeta>')
+    return item(id, title, "", type="nav_menu_item", name=str(id), menu_order=order, status=status, extra=extra)
+
+
+menu_terms = ('<wp:term><wp:term_id>20</wp:term_id><wp:term_taxonomy>nav_menu</wp:term_taxonomy><wp:term_slug>main</wp:term_slug><wp:term_name>Main</wp:term_name></wp:term>\n'
+              '<wp:term><wp:term_id>21</wp:term_id><wp:term_taxonomy>nav_menu</wp:term_taxonomy><wp:term_slug>footer</wp:term_slug><wp:term_name>Footer</wp:term_name></wp:term>\n'
+              '<wp:category><wp:term_id>3</wp:term_id><wp:category_nicename>news</wp:category_nicename><wp:category_parent></wp:category_parent><wp:cat_name><![CDATA[お知らせ]]></wp:cat_name></wp:category>')
+t = run_xml(xml(
+    item(2, "会社案内", "x", type="page", name="about") + item(3, "沿革", "x", type="page", name="history", parent=2)
+    + item(4, "Gone", "x", type="page", name="gone", status="trash")
+    + nav(10, "", order=1, type="post_type", obj="page", obj_id=2)
+    + nav(11, "History", order=2, type="post_type", obj="page", obj_id=3, parent=10)
+    + nav(12, "ホーム", order=0, url="https://old.example/")
+    + nav(13, "Blog", order=4, url="https://other.example/blog?a=1")
+    + nav(14, "News", order=5, type="taxonomy", obj="category", obj_id=3)
+    + nav(15, "Trashed", order=6, type="post_type", obj="page", obj_id=4)
+    + nav(16, 'A "quoted" = label', order=7, url="https://other.example/q")
+    + nav(17, "Blog", order=8, url="https://other.example/second")
+    + nav(18, "Tags", order=9, type="taxonomy", obj="post_tag", obj_id=9)
+    + nav(19, "Foot", menu="footer", order=1, url="https://other.example/f"),
+    channel=menu_terms), "m1")
+toml = read(os.path.join(t.folder, "サイト.toml"))
+check(toml.split("[メニュー]\n")[1] == '"ホーム" = "index.html"\n"会社案内" = "about.html"\n"History" = "about/history.html"\n'
+      '"Blog" = "https://other.example/blog?a=1"\n"News" = "category/お知らせ.html"\n'
+      '"A ”quoted” ＝ label" = "https://other.example/q"\n"Blog (2)" = "https://other.example/second"\n', toml)
+check(t.menus[0] == {"label": "ホーム", "link": "index.html"} and len(t.menus) == 7, t.menus)
+kinds = [(x["kind"], x["item"]) for x in t.reported if x["kind"] == "menu"]
+check(("menu", "Footer") in kinds and ("menu", "Trashed") in kinds and ("menu", "Tags") in kinds and ("menu", "History") in kinds, kinds)
+check(any(x["kind"] == "menu" and "trash" in x["reason"] for x in t.reported), "the item of a trashed page is reported")
+sm = site.load_settings(t.folder)
+check(not sm.problems and [l for l, a in sm.menu][:3] == ["ホーム", "会社案内", "History"], (sm.problems, sm.menu))
+bm = site.build(t.folder)
+check(not [l for p, l in bm.broken_links if "沿革" in l or "会社案内" in l], bm.broken_links)
+# a menu table that is there already is not changed
+f = os.path.join(root, "m2")
+write(os.path.join(f, "サイト.toml"), 'タイトル = "x"\n\n[メニュー]\n"A" = "index.html"\n')
+t = run_xml(xml(item(2, "P", "x", type="page", name="p") + nav(10, "P", type="post_type", obj="page", obj_id=2), channel=menu_terms), "m2")
+check(read(os.path.join(f, "サイト.toml")).endswith('[メニュー]\n"A" = "index.html"\n') and any("has a menu already" in x["reason"] for x in t.reported), "the menu table is kept")
+# the settings of the channel are written above the menu table
+t = run_xml(xml(nav(10, "X", url="https://other.example/"), channel=""), "m3")
+check(read(os.path.join(t.folder, "サイト.toml")).startswith('タイトル = "サンプル商事"\n説明 = "お知らせです"\n言語 = "ja"\n\n[メニュー]\n'), read(os.path.join(t.folder, "サイト.toml")))
+
 shutil.rmtree(root, ignore_errors=True)
 print("ok")
