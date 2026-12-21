@@ -1,8 +1,10 @@
-= 次の aiseed office(まだ出していません)
+= aiseed office 0.1.0-alpha.19、officework 0.18.0
 
 English: link:RELEASE.adoc[RELEASE.adoc]
 
-次のアプリの変更はソースに入っていて、次の版で出ます。
+0.1.0-alpha.18 の次のアプリの版です。officework 0.18.0 と一緒に出します。alpha.18 を最後のアルファ版にする予定でしたが、発注者のテストが済んでいないので、もう 1 回アルファ版を出します。flet-office は 0.3.0a3 のままです。Debian と Ubuntu で alpha.18 を入れた機械は、`sudo apt update && sudo apt upgrade` で更新されます。
+
+主な変更は5つです。Markdown の文書では、右パネルとリボンが、Markdown に書けるものだけを出します。見出しは H1 から H6 です。Markdown の文書に図形を入れられます。図形は SVG のファイルで保存し、開き直すと図形に戻ります。HTML のページを開いて直し、HTML のまま保存できます。直さずに保存したときは、1 バイトも変わりません。HTML のパネルから、動画や地図の埋め込み、段組み、ギャラリーを入れられます。様式に長い値を入れたとき、折り返す設定のセルの行が高くなります。サイトの機能は officework から外し、別の製品 OfficePress にします。OfficePress はまだ出していません。
 
 * サイトの機能(サイトを作る、サイトを管理するアプリ、ssh と git での共有、公開)は、officework には入れません。別のアプリ OfficePress にしました(`pip install officepress`。変更は `officepress/CHANGELOG.ja.md` に書きます)。aiseed office は、Markdown、HTML、AsciiDoc の編集を受け持ちます。
 * 様式に長い値を入れたとき(`Book.fill` と `Book.fill_template`)、折り返す設定のセルの行が、Excel がファイルを開くときと同じように高くなります。2 行目が PDF で切れることはなくなりました。手で高さを決めた行は、そのままです。`fill_template` は、新しい行の高さを xlsx に書きます(`customHeight` なしの `ht`)。Python で作ったブックを PDF や PNG に保存するときも、同じように行の高さを合わせます。xlsx に保存して開き直したときと同じ印刷になります。編集しないで xlsx に保存したときは、1 バイトも変わりません。

@@ -68,7 +68,7 @@ alpha.14 以前を手で入れてある機械では、1回だけ
 $ pip install officework      # 画面以外はすべて(30 MB のダウンロード)
 ----
 
-**エンジンの最新の版は 0.17.0 です。まだ壊れている所がたくさんあります。**
+**エンジンの最新の版は 0.18.0 です。まだ壊れている所がたくさんあります。**
 分かっている不足は link:RELEASE.ja.adoc[リリースノート] にあります。
 壊れた所は https://github.com/aiseed-dev/office/issues[Issues] で教えてください。
 
@@ -203,7 +203,7 @@ openpyxl や python-docx と違い、同じコードで数式を計算し、Word
 自動化の結果を目で確かめ、手で仕上げ、起動中のブックを Python から直に操れます。
 
 アプリは開発中です。
-試験公開の段階です。Mac・Windows・Linux の版を https://github.com/aiseed-dev/office/releases[GitHub の Releases] に置いています(いまは 0.1.0-alpha.18)。壊れている所は https://github.com/aiseed-dev/office/issues[Issues] に書いてください。エンジンは `pip install officework` で入ります。ソースから組む手順は下の「組む」にあります。
+試験公開の段階です。Mac・Windows・Linux の版を https://github.com/aiseed-dev/office/releases[GitHub の Releases] に置いています(いまは 0.1.0-alpha.19)。壊れている所は https://github.com/aiseed-dev/office/issues[Issues] に書いてください。エンジンは `pip install officework` で入ります。ソースから組む手順は下の「組む」にあります。
 
 編集画面は2つあります。文書編集の *writer* と表計算の *calc* で、フォルダーを開いて、どちらも同じウィンドウのタブで編集します(link:docs/ja/writer-manual.adoc[writer の手引き]・link:docs/ja/calc-manual.adoc[calc の手引き])。
 
@@ -473,7 +473,7 @@ JSON を書ければ、どの言語のどのアプリからでも繋げます �
 [source,console]
 ----
 $ echo '{"cmd":"ping"}' | nc -q 1 -U $XDG_RUNTIME_DIR/aiseed-office/aiseed-office.sock
-{"ok":true,"app":"aiseed-office","showing":"doc","version":"0.1.0-alpha.18"}
+{"ok":true,"app":"aiseed-office","showing":"doc","version":"0.1.0-alpha.19"}
 ----
 
 コードを書く人向けの説明は link:docs/ja/python-manual.adoc[Python の手引き] にあります —*範囲⇄配列のやり取り*(values() と1セルずつの書き込み)、=PY の2次元リストとスピル、writer マクロの `d`、サンドボックスの中の約束、まで、実際に動かして確かめた内容つきです。

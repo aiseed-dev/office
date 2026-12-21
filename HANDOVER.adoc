@@ -4,6 +4,13 @@
 *設計と決定事項の正本は link:DESIGN.adoc[DESIGN.adoc]* — まずそちらを読むこと。
 ここには DESIGN に書かない「進め方の作法」と「直近の状態」だけを書く。
 
+== 2026-12-21: alpha.19 と officework 0.18.0 を出します
+
+発注者の決めで、alpha.18 の次ももう 1 回アルファ版にしました。発注者のテストが済むまではアルファ版を続け、版を出すたびにベータにするかを発注者に聞きます。
+主な変更は、Markdown のパネルと見出し 6、Markdown の図形(SVG)、HTML の編集、様式の行の高さ(digitaldoor の報告)です。
+サイトの機能は OfficePress(`officepress/`)に移し、今回は出しません。初めて出す前に、発注者が PyPI に pending publisher を登録します。
+タグは `app-v0.1.0-alpha.19` と `v0.18.0` で、発注者が打ちます。flet-office は変わっていないので出しません。出たら digitaldoor に行の高さの直しが入ったことを知らせます。
+
 == 2026-12-21: alpha.18(最後のアルファ版)、officework 0.17.0、flet-office 0.3.0a3、読みの辞書 officework-yomi 2026.12.15.1 を出します
 
 主な変更は、SFTP のダウンロードとアップロード、adoc・md・.sheet.adoc の元の文字を残す保存(アプリと Python)、長い文書の打鍵の速さ、xlsx のグラフ、flet の Doc・Sheet・Form の統一です。

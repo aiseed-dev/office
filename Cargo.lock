@@ -165,7 +165,7 @@ dependencies = [
 
 [[package]]
 name = "aiseed-office"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "book",
  "calc",
@@ -1095,7 +1095,7 @@ dependencies = [
 
 [[package]]
 name = "calc"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "book",
  "ed25519-dalek",
@@ -6898,7 +6898,7 @@ dependencies = [
 
 [[package]]
 name = "pysheet"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "book",
  "face",
@@ -11422,7 +11422,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "writer"
-version = "0.1.0-alpha.18"
+version = "0.1.0-alpha.19"
 dependencies = [
  "book",
  "ed25519-dalek",

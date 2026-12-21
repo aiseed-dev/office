@@ -1,8 +1,10 @@
-= The next aiseed office (not released yet)
+= aiseed office 0.1.0-alpha.19 and officework 0.18.0
 
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
 
-These changes are in the source and come out in the next version.
+The app version after 0.1.0-alpha.18, released with officework 0.18.0. alpha.18 was planned as the last alpha, but the owner has not finished testing it, so this is one more alpha. flet-office stays at 0.3.0a3. On Debian and Ubuntu, a machine with alpha.18 updates with `sudo apt update && sudo apt upgrade`.
+
+The main changes are five. A Markdown document has its own right panel and ribbon that offer only what Markdown can write, with headings H1 to H6. Shapes can be put in a Markdown document; each is saved as an SVG file that opens again as a shape. An HTML page opens for editing and saves as HTML, and opening and saving without an edit changes no byte; the HTML panel puts in embedded videos and maps, columns and galleries. A wrapped cell makes its row taller when a form is filled with a long value. The website features are not in officework: they become the separate product OfficePress, which is not released yet.
 
 * The website features (building a site, the site app, sharing over ssh and git, publishing) are not in officework. They are the separate product OfficePress (`pip install officepress`, its changes are in `officepress/CHANGELOG.md`). aiseed office keeps editing Markdown, HTML and AsciiDoc.
 * A cell that wraps now makes its row taller when a form is filled with a long value (`Book.fill` and `Book.fill_template`), as Excel does when it opens the file, so the second line is no longer cut in the PDF. A row whose height was set by hand keeps it. `fill_template` writes the new height of the row into the xlsx (`ht` without `customHeight`). A book made in Python and saved to PDF or PNG now fits its rows in the same way, so it prints as it does after it is saved to xlsx and opened again. Saving to xlsx without an edit still changes no byte.
