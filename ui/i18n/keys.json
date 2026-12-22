@@ -540,10 +540,6 @@
   "kind": "msg"
  },
  {
-  "key": "leveled_list_tab_shift",
-  "kind": "msg"
- },
- {
   "key": "drop_cap_toggled_becomes",
   "kind": "msg"
  },
@@ -553,10 +549,6 @@
  },
  {
   "key": "1_1_frame_added",
-  "kind": "msg"
- },
- {
-  "key": "select_text_change",
   "kind": "msg"
  },
  {
@@ -5121,10 +5113,6 @@
  },
  {
   "key": "heading_5",
-  "kind": "msg"
- },
- {
-  "key": "heading_6",
   "kind": "msg"
  },
  {
