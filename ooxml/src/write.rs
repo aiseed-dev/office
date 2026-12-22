@@ -3006,11 +3006,12 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
             if ruby_rt.is_some() {
                 let _ = w.get_mut().write_all(b"</w:rubyBase></w:ruby></w:r>");
             }
-            if sdt.is_some() {
-                let _ = w.get_mut().write_all(b"</w:sdtContent></w:sdt>");
-            }
+            // The hyperlink was opened after the control (inside its content), so it closes first
             if linked.is_some() {
                 w.write_event(Event::End(BytesEnd::new("w:hyperlink"))).unwrap();
+            }
+            if sdt.is_some() {
+                let _ = w.get_mut().write_all(b"</w:sdtContent></w:sdt>");
             }
             }
         }
