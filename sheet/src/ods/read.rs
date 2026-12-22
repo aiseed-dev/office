@@ -1068,6 +1068,15 @@ fn parse_body(
                                 }
                             }
                         }
+                        // The default cell style of a column is the look of the column
+                        if let Some(sh) = sheet.as_mut() {
+                            for (c, name) in &col_style {
+                                let f = cells.format(name);
+                                if f != plain {
+                                    sh.col_fmt.insert(*c, f);
+                                }
+                            }
+                        }
                         if let Some(sh) = sheet.take() {
                             book.sheets.push(sh);
                         }

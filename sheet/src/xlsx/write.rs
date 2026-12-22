@@ -1864,10 +1864,29 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         let i = *sh.style_of.get(p)?;
         (fmts.get(i as usize)? == fmt).then_some(i)
     };
+    // The style number of the format of a whole column or row: the number of the original file
+    // while the line still has the format it was read with, else a new style
+    let line_kept = |xf: Option<&u32>, fmt: &book::CellFormat| -> Option<u32> {
+        let fmts = orig_fmts.as_ref()?;
+        let i = *xf?;
+        (fmts.get(i as usize)? == fmt).then_some(i)
+    };
     // 使われている書式を集めて表にする(据え置きのセルは除く)。
     // 索引を <c s="…"> に配る
     let used: Vec<book::CellFormat> = {
         let mut v = Vec::new();
+        for sh in &book.sheets {
+            for (c, f) in &sh.col_fmt {
+                if line_kept(sh.col_xf.get(c), f).is_none() && !f.is_plain() && !v.contains(f) {
+                    v.push(f.clone());
+                }
+            }
+            for (r, f) in &sh.row_fmt {
+                if line_kept(sh.row_xf.get(r), f).is_none() && !f.is_plain() && !v.contains(f) {
+                    v.push(f.clone());
+                }
+            }
+        }
         for sh in &book.sheets {
             for (p, c) in &sh.cells {
                 if kept_style(sh, p, &c.fmt).is_some() {
@@ -2831,14 +2850,26 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         // the number it was read with (`col_xlsx_to_write`)
         let basis = book.col_basis;
         // The style of a column is the number of the original file's `xf`
+        // (the format the app holds for the column; a number of the file whose format the model
+        // cannot hold, a plain one, stays while the column has no format of its own)
         let col_xf = |c: u32| -> Option<u32> {
-            if styles_kept { sh.col_xf.get(&c).copied() } else { None }
+            match sh.col_fmt.get(&c) {
+                Some(f) => line_kept(sh.col_xf.get(&c), f)
+                    .filter(|_| styles_kept)
+                    .or_else(|| style_idx.get(f).map(|i| *i as u32))
+                    .filter(|i| *i > 0),
+                None if styles_kept => sh.col_xf.get(&c).copied().filter(|x| {
+                    orig_fmts.as_ref().and_then(|v| v.get(*x as usize)).is_none_or(|f| f.is_plain())
+                }),
+                None => None,
+            }
         };
         let default_xf = if styles_kept { sh.default_col_xf } else { None };
         if !sh.col_mm.is_empty()
             || sh.default_col_mm.is_some()
             || !sh.col_outline.is_empty()
             || !sh.col_hidden.is_empty()
+            || !sh.col_fmt.is_empty()
             || !sh.col_xf.is_empty() && styles_kept
             || default_xf.is_some()
         {
@@ -2852,6 +2883,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             if styles_kept {
                 marks.extend(sh.col_xf.keys().copied());
             }
+            marks.extend(sh.col_fmt.keys().copied());
             type Spec = (Option<f32>, Option<u8>, bool, Option<u32>);
             let spec = |c: u32| -> Spec {
                 (
@@ -2942,6 +2974,9 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 rows.entry(*r).or_default();
             }
         }
+        for r in sh.row_fmt.keys() {
+            rows.entry(*r).or_default();
+        }
         for (r, cells) in rows {
             let mut row = BytesStart::new("row");
             row.push_attribute(("r", (r + 1).to_string().as_str()));
@@ -2959,7 +2994,17 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             if sh.row_hidden.contains(&r) || sh.filter_hidden.contains(&r) {
                 row.push_attribute(("hidden", "1"));
             }
-            if let Some(x) = sh.row_xf.get(&r).filter(|_| styles_kept) {
+            let row_style: Option<u32> = match sh.row_fmt.get(&r) {
+                Some(f) => line_kept(sh.row_xf.get(&r), f)
+                    .filter(|_| styles_kept)
+                    .or_else(|| style_idx.get(f).map(|i| *i as u32))
+                    .filter(|i| *i > 0),
+                None if styles_kept => sh.row_xf.get(&r).copied().filter(|x| {
+                    orig_fmts.as_ref().and_then(|v| v.get(*x as usize)).is_none_or(|f| f.is_plain())
+                }),
+                None => None,
+            };
+            if let Some(x) = row_style {
                 row.push_attribute(("s", x.to_string().as_str()));
                 row.push_attribute(("customFormat", "1"));
             }

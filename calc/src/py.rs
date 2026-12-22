@@ -967,7 +967,7 @@ impl Calc {
             let last = kinds.len() - 1;
             for c in 0..w {
                 let p = Pos::new(at.row + i as u32, at.col + c);
-                let mut cell = self.book.sheets[si].get(p).cloned().unwrap_or_default();
+                let mut cell = self.book.sheets[si].cell_or_line(p);
                 match k {
                     'l' | 'h' => {
                         // 見出し行の色(スタイルの色)

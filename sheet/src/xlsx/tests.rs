@@ -6089,6 +6089,62 @@ mod kept_on_save {
         assert_eq!(again.sheets[0].row_xf.get(&2), Some(&1));
     }
 
+    /// A format on a whole column or row is a column style and a row style (`<col style>`,
+    /// `<row s customFormat>`), not a cell for every row: a new book with column A coloured is
+    /// as small as an empty one, and the format is read back as the column's
+    #[test]
+    fn a_format_on_a_whole_column_or_row_is_written_as_a_column_or_row_style() {
+        let red = || book::CellFormat { fill: Some("FF0000".into()), ..Default::default() };
+        let size = |b: &Book| {
+            let mut out = Vec::new();
+            crate::xlsx::write(b, Cursor::new(&mut out)).unwrap();
+            out
+        };
+        let empty = size(&Book::new());
+        let sheet_xml = |bytes: &[u8]| text_of(bytes, "xl/worksheets/sheet1.xml").unwrap();
+        let mut b = Book::new();
+        b.sheets[0].col_fmt.insert(0, red());
+        b.sheets[0].row_fmt.insert(4, book::CellFormat { bold: true, ..Default::default() });
+        let out = size(&b);
+        let x = sheet_xml(&out);
+        assert_eq!(x.matches("<c ").count(), 0, "{x}");
+        assert!(x.contains(r#"<col min="1" max="1""#) && x.contains(r#"style=""#), "{x}");
+        assert!(x.contains(r#"<row r="5""#) && x.contains(r#"customFormat="1""#), "{x}");
+        assert!(out.len() < empty.len() + 400, "the file grew from {} to {} bytes", empty.len(), out.len());
+        let (again, _) = crate::xlsx::read(Cursor::new(out.clone())).unwrap();
+        assert_eq!(again.sheets[0].col_fmt.get(&0), Some(&red()));
+        assert_eq!(again.sheets[0].row_fmt.get(&4).map(|f| f.bold), Some(true));
+        assert_eq!(again.sheets[0].cells.len(), 0, "no cell is made for the line");
+        // Written again from what was read, it is the same
+        let again_out = size(&again);
+        assert_eq!(sheet_xml(&again_out), x);
+        // A line whose format was taken away has no style
+        b.sheets[0].col_fmt.clear();
+        assert!(!sheet_xml(&size(&b)).contains("<col "));
+    }
+
+    /// A file opened and saved with no edit keeps the style numbers of its columns and rows,
+    /// and a line that was changed gets a style of the new format
+    #[test]
+    fn the_style_of_a_column_or_row_stays_while_unchanged_and_follows_an_edit() {
+        let styles = FONTS_2.to_string();
+        let sheet = r#"<cols><col min="1" max="1" width="12" customWidth="1" style="1"/></cols><sheetData><row r="3" s="1" customFormat="1"/></sheetData>"#;
+        let src = one_sheet(sheet, &styles, &[]);
+        let (b, out) = save(&src);
+        assert_eq!(b.sheets[0].col_fmt.get(&0).map(|f| f.align), Some(book::HAlign::Center));
+        let x = text_of(&out, "xl/worksheets/sheet1.xml").unwrap();
+        assert!(x.contains(r#"style="1""#) && x.contains(r#"<row r="3" s="1" customFormat="1""#), "{x}");
+        let mut b2 = b.clone();
+        b2.sheets[0].col_fmt.get_mut(&0).unwrap().bold = true;
+        b2.sheets[0].row_fmt.clear();
+        let mut out2 = Vec::new();
+        crate::xlsx::write_with(&b2, Some(Cursor::new(src.clone())), Cursor::new(&mut out2)).unwrap();
+        let x2 = text_of(&out2, "xl/worksheets/sheet1.xml").unwrap();
+        assert!(x2.contains(r#"style="2""#) && !x2.contains("customFormat"), "{x2}");
+        let (again, _) = crate::xlsx::read(Cursor::new(out2)).unwrap();
+        assert!(again.sheets[0].col_fmt[&0].bold && again.sheets[0].row_fmt.is_empty());
+    }
+
     const FONTS_2: &str = r#"<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="center"/></xf></cellXfs>"#;
 
     /// The segments of a reading (`rPh` with `sb` and `eb`) and `phoneticPr` stay while the

@@ -3472,18 +3472,8 @@ impl Calc {
             self.fmt(move |f| f.number_format = if c.is_empty() { None } else { Some(c.clone()) });
             return;
         }
-        let (a, b) = self.sel_rect();
-        self.checkpoint();
-        let s = &mut self.book.sheets[self.active];
-        for r in a.row..=b.row {
-            for c in a.col..=b.col {
-                let p = Pos::new(r, c);
-                let mut cell = s.get(p).cloned().unwrap_or_default();
-                cell.fmt.number_format =
-                    if code.is_empty() { None } else { Some(code.to_string()) };
-                s.set(p, cell);
-            }
-        }
+        let c = code.to_string();
+        self.fmt(move |f| f.number_format = if c.is_empty() { None } else { Some(c.clone()) });
         self.dirty = true;
         self.status = if code.is_empty() {
             ui::t!("number_format_reset_general").into()

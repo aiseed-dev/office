@@ -52,6 +52,23 @@ pub fn write(book: &Book) -> (Vec<u8>, WriteReport) {
     if book.has_data() {
         return write(&book.expanded());
     }
+    // The format of a whole row has no place in the file but the cells of the row: it is written
+    // as cells of the used columns (a column's is the column's default cell style)
+    if book.sheets.iter().any(|s| !s.row_fmt.is_empty()) {
+        let mut b = book.clone();
+        for sh in &mut b.sheets {
+            let cols = sh.extent().1.max(1);
+            for (r, f) in std::mem::take(&mut sh.row_fmt) {
+                for c in 0..cols {
+                    let p = Pos::new(r, c);
+                    if sh.cells.get(&p).is_none() {
+                        sh.cells.insert(p, book::Cell { fmt: f.clone(), ..Default::default() });
+                    }
+                }
+            }
+        }
+        return write(&b);
+    }
     let mut rep = WriteReport::default();
     let mut st = Styles::default();
     // The macros of the file this book was read from are not written
@@ -563,7 +580,7 @@ fn sheet_body(sh: &Sheet, book: &Book, st: &mut Styles, out: &mut String, rep: &
         last_row = last_row.max(b.row + 1);
         last_col = last_col.max(b.col + 1);
     }
-    for c in sh.col_mm.keys().chain(sh.col_hidden.iter()).chain(sh.col_breaks.iter()) {
+    for c in sh.col_mm.keys().chain(sh.col_hidden.iter()).chain(sh.col_breaks.iter()).chain(sh.col_fmt.keys()) {
         last_col = last_col.max(c + 1);
     }
     for r in sh.row_height.keys().chain(sh.row_hidden.iter()).chain(sh.row_breaks.iter()) {
@@ -580,7 +597,9 @@ fn sheet_body(sh: &Sheet, book: &Book, st: &mut Styles, out: &mut String, rep: &
 
     // Columns: runs of the same width and visibility become one element
     let default_mm = sh.col_haba_mm(u32::MAX, &book.col_basis);
-    let col_key = |c: u32| (sh.col_haba_mm(c, &book.col_basis), sh.col_hidden.contains(&c), sh.col_breaks.contains(&c));
+    let col_key = |c: u32| {
+        (sh.col_haba_mm(c, &book.col_basis), sh.col_hidden.contains(&c), sh.col_breaks.contains(&c), sh.col_fmt.get(&c))
+    };
     // Title columns repeat at the left of each printed page; runs do not
     // cross their edges
     let tcols = sh.print_title_cols;
@@ -595,14 +614,14 @@ fn sheet_body(sh: &Sheet, book: &Book, st: &mut Styles, out: &mut String, rep: &
         if tcols.is_some_and(|(a, _)| a == c) {
             out.push_str("<table:table-header-columns>");
         }
-        column(out, st, k.0, k.1, k.2, n);
+        column(out, st, k.0, k.1, k.2, k.3, n);
         if tcols.is_some_and(|(_, b)| b == c + n - 1) {
             out.push_str("</table:table-header-columns>");
         }
         c += n;
     }
     if last_col < MAX_COLS {
-        column(out, st, default_mm, false, false, MAX_COLS - last_col);
+        column(out, st, default_mm, false, false, None, MAX_COLS - last_col);
     }
 
     // Title rows repeat at the top of each printed page
@@ -847,7 +866,7 @@ fn named_range_xml(sheet: &str, n: &book::DefinedName) -> String {
     )
 }
 
-fn column(out: &mut String, st: &mut Styles, mm: f32, hidden: bool, brk: bool, n: u32) {
+fn column(out: &mut String, st: &mut Styles, mm: f32, hidden: bool, brk: bool, fmt: Option<&CellFormat>, n: u32) {
     let co = st.col(mm, brk);
     let _ = write!(out, r#"<table:table-column table:style-name="{co}""#);
     if n > 1 {
@@ -856,7 +875,9 @@ fn column(out: &mut String, st: &mut Styles, mm: f32, hidden: bool, brk: bool, n
     if hidden {
         out.push_str(r#" table:visibility="collapse""#);
     }
-    out.push_str(r#" table:default-cell-style-name="Default"/>"#);
+    // The look of the column: the default style of its cells
+    let style = fmt.and_then(|f| st.cell(f)).unwrap_or_else(|| "Default".to_string());
+    let _ = write!(out, r#" table:default-cell-style-name="{style}"/>"#);
 }
 
 fn row_attrs(sh: &Sheet, r: u32, st: &mut Styles) -> String {

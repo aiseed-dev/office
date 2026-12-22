@@ -2124,10 +2124,18 @@ fn draw_sheet(
             // cell's own fill, font colour and borders, and under conditional
             // formatting, as Excel lays them
             let tl = book::table_style::look_at(&grid.tables, theme, p);
+            // A place with no cell has the look of its row or column, if they have one
+            let line_cell;
             let cell = match grid.cells.get(&p) {
                 Some(c) => c,
-                None if tl.is_some() => &empty,
-                None => continue,
+                None => match grid.line_fmt(p) {
+                    Some(f) => {
+                        line_cell = book::Cell { fmt: f.clone(), ..Default::default() };
+                        &line_cell
+                    }
+                    None if tl.is_some() => &empty,
+                    None => continue,
+                },
             };
             let mut tfmt = cell.fmt.clone();
             if let Some(tl) = &tl {
@@ -4325,6 +4333,25 @@ mod tests {
         let hay = crate::pdfw::unpack(&buf);
         assert!(hay.contains(" re\n"), "塗りの長方形が無い");
         assert!(hay.contains(" rg\n"), "色の指定が無い");
+    }
+
+    /// The look of a whole column reaches paper in the rows that have no cell of their own
+    #[test]
+    fn the_look_of_a_column_reaches_paper_in_the_empty_rows() {
+        let (fam, _) = typeset::font::for_document(None).unwrap();
+        let data = typeset::font::load(fam).unwrap();
+        let mut s = Grid { name: "line".into(), ..Default::default() };
+        // Only the text of B4 puts the rows on paper; column A has a fill and no cell
+        s.set(Pos::new(3, 1), Cell { formula: None, value: Value::Text("x".into()), fmt: Default::default() });
+        let mut plain = Vec::new();
+        sheet_to_pdf(&s, &data, Paper::default(), &PrintSetup::default(), &mut plain).unwrap();
+        assert!(!crate::pdfw::unpack(&plain).contains(" re\n"));
+        s.col_fmt.insert(0, CellFormat { fill: Some("FFF2CC".into()), ..Default::default() });
+        let mut buf = Vec::new();
+        sheet_to_pdf(&s, &data, Paper::default(), &PrintSetup::default(), &mut buf).unwrap();
+        let hay = crate::pdfw::unpack(&buf);
+        // One rectangle for each of the four rows of the column
+        assert_eq!(hay.matches(" re\n").count(), 4, "{hay}");
     }
 
     #[test]

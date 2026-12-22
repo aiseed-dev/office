@@ -91,6 +91,9 @@ impl Sheet {
             // 別の行が畳まれて見える)
             self.row_outline = self.row_outline.iter().filter_map(|(r, l)| mv(*r).map(|r| (r, *l))).collect();
             self.row_hidden = self.row_hidden.iter().filter_map(|r| mv(*r)).collect();
+            // The format of a row (and the number of the file's own) goes with it
+            self.row_fmt = std::mem::take(&mut self.row_fmt).into_iter().filter_map(|(r, f)| mv(r).map(|r| (r, f))).collect();
+            self.row_xf = std::mem::take(&mut self.row_xf).into_iter().filter_map(|(r, x)| mv(r).map(|r| (r, x))).collect();
         } else {
             // The widths move with their columns, in both measures
             for m in [&mut self.col_mm, &mut self.col_xlsx] {
@@ -98,6 +101,8 @@ impl Sheet {
             }
             self.col_outline = self.col_outline.iter().filter_map(|(c, l)| mv(*c).map(|c| (c, *l))).collect();
             self.col_hidden = self.col_hidden.iter().filter_map(|c| mv(*c)).collect();
+            self.col_fmt = std::mem::take(&mut self.col_fmt).into_iter().filter_map(|(c, f)| mv(c).map(|c| (c, f))).collect();
+            self.col_xf = std::mem::take(&mut self.col_xf).into_iter().filter_map(|(c, x)| mv(c).map(|c| (c, x))).collect();
         }
     }
 

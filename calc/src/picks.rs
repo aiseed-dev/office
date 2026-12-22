@@ -2987,7 +2987,7 @@ impl Calc {
         }
         self.commit();
         self.checkpoint();
-        let mut cell = self.sheet().get(p).cloned().unwrap_or_default();
+        let mut cell = self.sheet().cell_or_line(p);
         if kind == "none" {
             cell.formula = None;
             cell.value = book::Value::Empty;
@@ -3493,7 +3493,7 @@ impl Calc {
         for r in a.row..=b.row {
             for c in a.col..=b.col {
                 let p = Pos::new(r, c);
-                let mut cell = sh.get(p).cloned().unwrap_or_default();
+                let mut cell = sh.cell_or_line(p);
                 let bd = &mut cell.fmt.borders;
                 match which {
                     "bottom_border" => {
@@ -5541,7 +5541,7 @@ impl Calc {
                     let cur = self.sheet().get(p).map(|c| c.value.display()).unwrap_or_default();
                     if text != cur {
                         self.checkpoint();
-                        let mut cell = self.sheet().get(p).cloned().unwrap_or_default();
+                        let mut cell = self.sheet().cell_or_line(p);
                         let v = book::Cell::input(&text);
                         cell.formula = v.formula;
                         cell.value = v.value;
@@ -5568,7 +5568,7 @@ impl Calc {
         for r in a.row..=b.row {
             for c in a.col..=b.col {
                 let p = Pos::new(r, c);
-                let mut cell = self.sheet().get(p).cloned().unwrap_or_default();
+                let mut cell = self.sheet().cell_or_line(p);
                 if r == a.row { cell.fmt.borders.top = book::Edge::THIN }
                 if r == b.row { cell.fmt.borders.bottom = book::Edge::THIN }
                 if c == a.col { cell.fmt.borders.left = book::Edge::THIN }

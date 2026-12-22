@@ -1148,6 +1148,14 @@ pub struct Sheet {
     pub col_xf: BTreeMap<u32, u32>,
     pub default_col_xf: Option<u32>,
     pub row_xf: BTreeMap<u32, u32>,
+    /// The format of a whole column (xlsx `col@style`, ECMA-376 18.3.1.13), by column (0-based),
+    /// and of a whole row (`row@s` with `customFormat`, 18.3.1.73), by row. It is the format of
+    /// every cell of the line that has no cell of its own, and of a cell that is typed into the
+    /// line later. Where a row and a column meet, an empty cell takes the row's format, as
+    /// Euro-Office does. The app edits these; `col_xf` and `row_xf` only remember the numbers
+    /// of the original file so that an unchanged line is written back as it was
+    pub col_fmt: BTreeMap<u32, CellFormat>,
+    pub row_fmt: BTreeMap<u32, CellFormat>,
     /// The attributes of `sheetView` that the model does not hold (`showZeros`, `view`,
     /// `zoomScaleNormal`, `showRowColHeaders`, ...), as the file wrote them
     pub view_extra: Vec<(String, String)>,
@@ -3720,6 +3728,19 @@ impl Sheet {
     pub fn get(&self, p: Pos) -> Option<&Cell> {
         self.cells.get(&p)
     }
+    /// The format a cell has that is not there: that of its row, else that of its column
+    /// (`row_fmt`, `col_fmt`). Where both are, the row's wins, as in Euro-Office
+    pub fn line_fmt(&self, p: Pos) -> Option<&CellFormat> {
+        self.row_fmt.get(&p.row).or_else(|| self.col_fmt.get(&p.col))
+    }
+    /// The cell at `p` as an edit starts from it: the cell, or a new empty one that has the
+    /// format of its row or column
+    pub fn cell_or_line(&self, p: Pos) -> Cell {
+        match self.cells.get(&p) {
+            Some(c) => c.clone(),
+            None => Cell { fmt: self.line_fmt(p).cloned().unwrap_or_default(), ..Default::default() },
+        }
+    }
     pub fn value(&self, p: Pos) -> Value {
         if let Some(d) = &self.data {
             return d.sheet_value(p);
@@ -3734,14 +3755,28 @@ impl Sheet {
     ///
     /// On a large-table sheet the cell goes into the table instead (see
     /// [`Sheet::set_checked`]); what does not fit is dropped.
-    pub fn set(&mut self, p: Pos, c: Cell) {
+    pub fn set(&mut self, p: Pos, mut c: Cell) {
         if self.data.is_some() {
             let _ = self.set_checked(p, c);
             return;
         }
+        let there = self.cells.contains_key(&p);
         if c.formula.is_none() && c.value.is_empty() && c.fmt.is_plain() {
-            self.cells.remove(&p);
+            // An empty cell with no look is no cell, unless it is there and hides the look of
+            // its row or column (Clear All on a coloured column)
+            if there && self.line_fmt(p).is_some() {
+                self.cells.insert(p, c);
+            } else {
+                self.cells.remove(&p);
+            }
         } else {
+            // A new cell in a row or column that has a format takes it (Euro-Office: the row's,
+            // else the column's)
+            if !there && c.fmt.is_plain() {
+                if let Some(f) = self.line_fmt(p) {
+                    c.fmt = f.clone();
+                }
+            }
             self.cells.insert(p, c);
         }
     }

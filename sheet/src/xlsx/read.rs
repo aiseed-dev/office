@@ -2839,6 +2839,10 @@ pub(super) fn parse_sheet(xml: &str, shared: &[String], rubies: &[Option<String>
                             rep.cells += 1;
                             sh.set(p, Cell { formula: None, value: Value::Empty, fmt });
                             sh.style_of.insert(p, si as u32);
+                        } else if sh.col_xf.contains_key(&p.col) || sh.row_xf.contains_key(&p.row) {
+                            // A cell of its own with no look in a column or row that has one:
+                            // it stays, as it hides the look of the line
+                            sh.cells.insert(p, Cell::default());
                         }
                     }
                     pos = None;
@@ -3091,6 +3095,18 @@ pub(super) fn parse_sheet(xml: &str, shared: &[String], rubies: &[Option<String>
     }
     if sh.hf_margins_mm.is_none() {
         sh.hf_margins_mm = Some((0.3 * 25.4, 0.3 * 25.4));
+    }
+    // The format of a whole column or row, as the app edits it. The number of the file's `xf`
+    // stays in `col_xf` and `row_xf`, so that a line nobody changed is written back as it was
+    for (c, x) in sh.col_xf.clone() {
+        if let Some(f) = styles.get(x as usize).filter(|f| !f.is_plain()) {
+            sh.col_fmt.insert(c, f.clone());
+        }
+    }
+    for (r, x) in sh.row_xf.clone() {
+        if let Some(f) = styles.get(x as usize).filter(|f| !f.is_plain()) {
+            sh.row_fmt.insert(r, f.clone());
+        }
     }
     sh
 }

@@ -344,7 +344,13 @@ pub(crate) fn shown(s: &book::Sheet, p: Pos) -> Option<std::borrow::Cow<'_, book
     if s.data.is_some() {
         s.cell_view(p).map(std::borrow::Cow::Owned)
     } else {
-        s.get(p).map(std::borrow::Cow::Borrowed)
+        match s.get(p) {
+            Some(c) => Some(std::borrow::Cow::Borrowed(c)),
+            // No cell: the look of its row or column shows
+            None => s.line_fmt(p).map(|f| {
+                std::borrow::Cow::Owned(book::Cell { fmt: f.clone(), ..Default::default() })
+            }),
+        }
     }
 }
 

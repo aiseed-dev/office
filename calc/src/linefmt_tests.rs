@@ -1,0 +1,101 @@
+//! A look given to whole columns or rows is kept for the line (column and row styles), not
+//! as a cell for every row or column.
+
+use crate::*;
+
+fn p(a1: &str) -> Pos {
+    Pos::parse(a1).unwrap()
+}
+
+fn go(this: &mut Calc, a1: &str) {
+    this.cursor = p(a1);
+    this.anchor = None;
+    this.sel_box = None;
+    this.sync_input();
+}
+
+fn red(f: &mut book::CellFormat) {
+    f.fill = Some("FF0000".into());
+}
+
+#[gpui::test]
+fn colouring_a_whole_column_keeps_one_column_style_and_undoes_in_one_step(cx: &mut gpui::TestAppContext) {
+    let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+    c.update(cx, |this, _cx| {
+        this.select_cols(0, 0);
+        this.fmt(red);
+        let sh = &this.book.sheets[0];
+        assert_eq!(sh.cells.len(), 0, "a cell was made for a row");
+        assert_eq!(sh.col_fmt.get(&0).and_then(|f| f.fill.clone()).as_deref(), Some("FF0000"));
+        // Every row of the column shows it, down to the end of the sheet
+        for a1 in ["A1", "A500", "A10000"] {
+            assert_eq!(this.shown_cell(p(a1)).and_then(|c| c.fmt.fill.clone()).as_deref(), Some("FF0000"), "{a1}");
+        }
+        assert!(this.shown_cell(p("B1")).is_none());
+        // One undo gives the plain column back, one redo the colour
+        this.undo_sheet();
+        assert!(this.book.sheets[0].col_fmt.is_empty());
+        assert!(this.shown_cell(p("A500")).is_none());
+        this.redo_sheet();
+        assert_eq!(this.book.sheets[0].col_fmt.len(), 1);
+        // The same button once more takes it off
+        this.select_cols(0, 0);
+        this.fmt(|f| f.fill = None);
+        assert!(this.book.sheets[0].col_fmt.is_empty());
+    });
+}
+
+#[gpui::test]
+fn a_new_cell_takes_the_look_of_its_row_else_its_column_and_the_row_wins_where_they_meet(cx: &mut gpui::TestAppContext) {
+    let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+    c.update(cx, |this, _cx| {
+        this.select_cols(0, 0);
+        this.fmt(red);
+        this.select_rows(2, 2);
+        this.fmt(|f| f.bold = true);
+        // A3 is where the row (bold) and the column (red) meet: the row's look is shown
+        let a3 = this.shown_cell(p("A3")).unwrap().fmt.clone();
+        assert!(a3.bold && a3.fill.is_none(), "{a3:?}");
+        // A typed value takes the column's look in a row without one, the row's in the row
+        go(this, "A5");
+        this.input = Editor::new("five");
+        assert!(this.commit());
+        assert_eq!(this.sheet().get(p("A5")).unwrap().fmt.fill.as_deref(), Some("FF0000"));
+        go(this, "A3");
+        this.input = Editor::new("three");
+        assert!(this.commit());
+        let f = &this.sheet().get(p("A3")).unwrap().fmt;
+        assert!(f.bold && f.fill.is_none());
+        // Colouring the column again, now that the row has a look: the crossing cell is made
+        // and changes with the column, the cells that are there change too
+        this.select_cols(0, 0);
+        this.fmt(|f| f.fill = Some("00FF00".into()));
+        assert_eq!(this.sheet().get(p("A5")).unwrap().fmt.fill.as_deref(), Some("00FF00"));
+        assert_eq!(this.shown_cell(p("A3")).unwrap().fmt.fill.as_deref(), Some("00FF00"));
+        assert!(this.shown_cell(p("A3")).unwrap().fmt.bold);
+        assert_eq!(this.shown_cell(p("A9")).unwrap().fmt.fill.as_deref(), Some("00FF00"));
+    });
+}
+
+#[gpui::test]
+fn inserting_and_deleting_rows_and_columns_moves_the_looks_of_the_lines(cx: &mut gpui::TestAppContext) {
+    let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+    c.update(cx, |this, _cx| {
+        this.select_cols(1, 1);
+        this.fmt(red);
+        this.select_rows(3, 3);
+        this.fmt(|f| f.bold = true);
+        let sh = &mut this.book.sheets[0];
+        sh.insert_col(0);
+        sh.insert_row(0);
+        assert!(sh.col_fmt.contains_key(&2) && !sh.col_fmt.contains_key(&1));
+        assert!(sh.row_fmt.contains_key(&4) && !sh.row_fmt.contains_key(&3));
+        sh.remove_col(0);
+        sh.remove_row(0);
+        assert!(sh.col_fmt.contains_key(&1) && sh.row_fmt.contains_key(&3));
+        // The line itself deleted: its look goes
+        sh.remove_col(1);
+        sh.remove_row(3);
+        assert!(sh.col_fmt.is_empty() && sh.row_fmt.is_empty());
+    });
+}

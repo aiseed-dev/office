@@ -763,3 +763,20 @@ fn an_ots_is_the_spreadsheet_template_type_and_reads_back_as_the_same_workbook()
     // An .ods written next is the spreadsheet type again
     assert_eq!(as_text(&super::write(&b).0, "mimetype"), "application/vnd.oasis.opendocument.spreadsheet");
 }
+
+/// The look of a whole column is the default cell style of the column, and the look of a whole
+/// row is written as cells of the used columns; both are read back
+#[test]
+fn the_look_of_a_whole_column_is_its_default_cell_style_and_comes_back() {
+    let mut b = book::Book::new();
+    let red = book::CellFormat { fill: Some("FF0000".into()), ..Default::default() };
+    b.sheets[0].set(Pos::new(0, 2), book::Cell::input("x"));
+    b.sheets[0].col_fmt.insert(0, red.clone());
+    b.sheets[0].row_fmt.insert(3, book::CellFormat { bold: true, ..Default::default() });
+    let (bytes, _) = super::write::write(&b);
+    let (back, _) = read(bytes);
+    assert_eq!(back.sheets[0].col_fmt.get(&0).and_then(|f| f.fill.clone()), red.fill);
+    // The row has cells in the used columns, with its look
+    assert!(back.sheets[0].cells.get(&Pos::new(3, 1)).is_some_and(|c| c.fmt.bold));
+    assert!(back.sheets[0].col_fmt.get(&1).is_none());
+}

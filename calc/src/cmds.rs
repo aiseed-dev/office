@@ -505,7 +505,7 @@ impl Calc {
         for r in (a.row..=b.row).filter(|_| style.name.is_none()) {
             for c in a.col..=b.col {
                 let p = Pos::new(r, c);
-                let mut cell = self.sheet().get(p).cloned().unwrap_or_default();
+                let mut cell = self.sheet().cell_or_line(p);
                 if r == a.row {
                     cell.fmt.bold = true;
                     cell.fmt.fill = style.header.map(|h| h.into());

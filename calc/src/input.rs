@@ -1603,7 +1603,7 @@ impl Calc {
         let (h, w) = (b.row - a.row + 1, b.col - a.col + 1);
         self.checkpoint();
         // 起点に式、覆う範囲を控える。範囲の残りは計算が埋める
-        let mut c = self.sheet().get(a).cloned().unwrap_or_default();
+        let mut c = self.sheet().cell_or_line(a);
         c.formula = Some(text[1..].to_string());
         self.book.sheets[self.active].set(a, c);
         self.book.sheets[self.active].cse.insert(a, (h, w));
@@ -2029,16 +2029,64 @@ impl Calc {
         }
         // **触るセルだけ控えます**(2026-08-31)。書式はセルの中身しか
         // 変えないので、シートを丸ごと写す必要がありません
-        self.checkpoint_cells(a, b);
         let mut resize = false;
-        for r in a.row..=b.row {
-            for cidx in a.col..=b.col {
-                let p = Pos::new(r, cidx);
-                let mut c = self.sheet().get(p).cloned().unwrap_or_default();
+        let whole_cols = a.row == 0 && b.row >= LAST_ROW;
+        let whole_rows = a.col == 0 && b.col >= LAST_COL;
+        if whole_cols || whole_rows {
+            // Whole columns or rows: the look is kept for the line (column and row styles), and
+            // the cells that are there take it as well. The step holds the whole sheet
+            self.checkpoint();
+            let sh = &mut self.book.sheets[self.active];
+            let cols: Vec<u32> = if whole_cols { (a.col..=b.col).collect() } else { Vec::new() };
+            let rows: Vec<u32> = if whole_rows { (a.row..=b.row).collect() } else { Vec::new() };
+            let put = |m: &mut std::collections::BTreeMap<u32, CellFormat>, k: u32| {
+                let mut nf = m.get(&k).cloned().unwrap_or_default();
+                f(&mut nf);
+                if nf.is_plain() {
+                    m.remove(&k);
+                } else {
+                    m.insert(k, nf);
+                }
+            };
+            // A row that has a format hides the column's where they meet, so that cell is made
+            // first (it keeps the row's look) and takes the new look of the column
+            for &c in &cols {
+                let crossing: Vec<u32> = sh.row_fmt.keys().copied().filter(|r| !sh.cells.contains_key(&Pos::new(*r, c))).collect();
+                for r in crossing {
+                    let cell = sh.cell_or_line(Pos::new(r, c));
+                    sh.cells.insert(Pos::new(r, c), cell);
+                }
+            }
+            for &c in &cols {
+                put(&mut sh.col_fmt, c);
+            }
+            for &r in &rows {
+                put(&mut sh.row_fmt, r);
+            }
+            let keys: Vec<Pos> = sh
+                .cells
+                .keys()
+                .filter(|p| (a.row..=b.row).contains(&p.row) && (a.col..=b.col).contains(&p.col))
+                .copied()
+                .collect();
+            for p in keys {
+                let mut c = sh.cells[&p].clone();
                 let before = (c.fmt.size_c, c.fmt.wrap, c.fmt.rotation, c.fmt.font.clone());
                 f(&mut c.fmt);
                 resize |= before != (c.fmt.size_c, c.fmt.wrap, c.fmt.rotation, c.fmt.font.clone());
-                self.book.sheets[self.active].set(p, c);
+                sh.set(p, c);
+            }
+        } else {
+            self.checkpoint_cells(a, b);
+            for r in a.row..=b.row {
+                for cidx in a.col..=b.col {
+                    let p = Pos::new(r, cidx);
+                    let mut c = self.sheet().cell_or_line(p);
+                    let before = (c.fmt.size_c, c.fmt.wrap, c.fmt.rotation, c.fmt.font.clone());
+                    f(&mut c.fmt);
+                    resize |= before != (c.fmt.size_c, c.fmt.wrap, c.fmt.rotation, c.fmt.font.clone());
+                    self.book.sheets[self.active].set(p, c);
+                }
             }
         }
         // Larger text, a wrap or a turn makes the row taller at once, unless its height was set
@@ -2200,7 +2248,7 @@ impl Calc {
             }
             _ => {
                 // Merge and centre also centres (unmerging leaves the alignment alone)
-                let mut anchor = sh.get(a).cloned().unwrap_or_default();
+                let mut anchor = sh.cell_or_line(a);
                 anchor.fmt.align = book::HAlign::Center;
                 anchor.fmt.valign = book::VAlign::Middle;
                 sh.set(a, anchor);

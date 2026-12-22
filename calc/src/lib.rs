@@ -101,6 +101,8 @@ mod tests;
 mod sweep_tests;
 #[cfg(test)]
 mod select_tests;
+#[cfg(test)]
+mod linefmt_tests;
 mod richedit;
 
 /// 重複の削除の下ごしらえ((列, 見出し, 使うか) の並び, 見出しの行があるか)。

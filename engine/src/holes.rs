@@ -133,6 +133,8 @@ pub const WATCHED: &[(&str, Watch)] = &[
     ("cond_raw", Watch::Skip("xlsx の条件付き書式のうち、読めなかった規則の原文。xlsx の保存だけが使う")),
     ("cond_x14_raw", Watch::Skip("xlsx の Excel 2010 以降の条件付き書式の原文。xlsx の保存だけが使う")),
     ("ignored_errors", Watch::Skip("xlsx の無視するエラーの原文。xlsx の保存だけが使う")),
+    ("col_fmt", Watch::Skip("The format of a whole column. xlsx and ods read and write it; the .sheet.adoc does not hold it yet (the range `A:B` in the format table is not written)")),
+    ("row_fmt", Watch::Skip("The format of a whole row. xlsx and ods read and write it; the .sheet.adoc does not hold it yet (the range `3:5` in the format table is not written)")),
     ("col_xf", Watch::Skip("xlsx の列の書式の番号。原本の据え置きに使う物で、adoc は書式を名前で持つ")),
     ("default_col_xf", Watch::Skip("xlsx の列の既定の書式の番号。原本の据え置きに使う物")),
     ("row_xf", Watch::Skip("xlsx の行の書式の番号。原本の据え置きに使う物")),
