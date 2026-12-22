@@ -4538,6 +4538,10 @@ pub(super) fn shape_ppr_xml(sp: &book::SheetShape, p: &book::ShapePara) -> Strin
 /// and -25000), then the colour, which comes before the typeface (a:latin and a:ea, 21.1.2.3.7 /
 /// 21.1.2.3.3)
 fn shape_rpr_xml(tag: &str, l: &book::RunLook) -> String {
+    shape_rpr_lang(tag, l, "ja-JP")
+}
+
+fn shape_rpr_lang(tag: &str, l: &book::RunLook, lang: &str) -> String {
     let sz = format!(r#" sz="{}""#, (l.size_pt * 100.0).round().max(100.0) as u32);
     let flags = format!(
         "{}{}{}{}{}",
@@ -4557,9 +4561,9 @@ fn shape_rpr_xml(tag: &str, l: &book::RunLook) -> String {
     };
     let kids = format!("{fill}{face}");
     if kids.is_empty() {
-        format!("<a:{tag} lang=\"ja-JP\"{sz}{flags}/>")
+        format!("<a:{tag} lang=\"{lang}\"{sz}{flags}/>")
     } else {
-        format!("<a:{tag} lang=\"ja-JP\"{sz}{flags}>{kids}</a:{tag}>")
+        format!("<a:{tag} lang=\"{lang}\"{sz}{flags}>{kids}</a:{tag}>")
     }
 }
 
@@ -4573,14 +4577,76 @@ pub(super) fn shape_para_xml(sp: &book::SheetShape, p: &book::ShapePara, ppr: Op
         let end = end.map(str::to_string).unwrap_or_else(|| shape_rpr_xml("endParaRPr", &whole));
         format!("<a:p>{ppr}{end}</a:p>")
     } else {
-        let runs: String = p
-            .runs
-            .iter()
-            .filter(|r| !r.text.is_empty())
-            .map(|r| format!("<a:r>{}<a:t>{}</a:t></a:r>", shape_rpr_xml("rPr", &book::RunLook::of(tf, r)), esc(&r.text)))
-            .collect();
+        let chars = para_chars(sp, p);
+        let runs = gen_pieces(&chars, 0..chars.len(), &[]);
         format!("<a:p>{ppr}{runs}{}</a:p>", end.unwrap_or(""))
     }
+}
+
+/// A character of a paragraph with the look it is shown in and the field it belongs to
+type PChar = (char, book::RunLook, Option<String>);
+
+fn para_chars(sp: &book::SheetShape, p: &book::ShapePara) -> Vec<PChar> {
+    let mut v = Vec::new();
+    let mut off = 0usize;
+    for r in &p.runs {
+        let l = book::RunLook::of(&sp.text_fmt, r);
+        for c in r.text.chars() {
+            let f = p.fields.iter().find(|f| off >= f.at && off < f.at + f.len).map(|f| f.xml.clone());
+            v.push((c, l.clone(), f));
+            off += c.len_utf8();
+        }
+    }
+    v
+}
+
+/// A run of the file next to a place that is written again: its look, its `a:rPr` as the file
+/// wrote it and its language
+struct Neighbour {
+    look: book::RunLook,
+    rpr: Option<String>,
+    lang: Option<String>,
+}
+
+/// The runs, fields and breaks for `chars[range]`. A piece whose look is a neighbour's takes that
+/// run's `a:rPr` as it was; any other takes the language of the nearest neighbour.
+fn gen_pieces(chars: &[PChar], range: std::ops::Range<usize>, near: &[Neighbour]) -> String {
+    let lang = near.iter().find_map(|n| n.lang.as_deref()).unwrap_or("ja-JP").to_string();
+    let rpr_for = |tag: &str, l: &book::RunLook| -> String {
+        if let Some(n) = near.iter().find(|n| n.look == *l && n.rpr.is_some()) {
+            let raw = n.rpr.clone().unwrap();
+            if tag == "rPr" {
+                return raw;
+            }
+        }
+        shape_rpr_lang(tag, l, &lang)
+    };
+    let mut out = String::new();
+    let mut i = range.start;
+    while i < range.end {
+        let (c, l, f) = &chars[i];
+        if let Some(xml) = f {
+            let mut j = i;
+            while j < range.end && chars[j].2.as_ref() == Some(xml) {
+                j += 1;
+            }
+            out.push_str(xml);
+            i = j;
+        } else if *c == book::LINE_BREAK {
+            out.push_str(&format!("<a:br>{}</a:br>", rpr_for("rPr", l)));
+            i += 1;
+        } else {
+            let mut j = i;
+            let mut t = String::new();
+            while j < range.end && chars[j].2.is_none() && chars[j].0 != book::LINE_BREAK && chars[j].1 == *l {
+                t.push(chars[j].0);
+                j += 1;
+            }
+            out.push_str(&format!("<a:r>{}<a:t>{}</a:t></a:r>", rpr_for("rPr", l), esc(&t)));
+            i = j;
+        }
+    }
+    out
 }
 
 pub(super) fn shape_anchor_xml(sp: &book::SheetShape, id: u32) -> String {
@@ -5052,6 +5118,146 @@ fn para_part<'a>(p: &'a str, tag: &str) -> Option<&'a str> {
     None
 }
 
+/// The direct children of an `a:p` as (local name, start, end) in the paragraph text
+fn para_children(p: &str) -> Option<Vec<(String, usize, usize)>> {
+    let open_end = p.find('>')? + 1;
+    let close = p.rfind("</")?;
+    if p[..open_end].ends_with("/>") {
+        return Some(Vec::new());
+    }
+    let mut out = Vec::new();
+    let mut at = open_end;
+    while let Some(i) = p[at..close].find('<').map(|i| at + i) {
+        let name_end = p[i + 1..close].find([' ', '>', '/']).map(|k| i + 1 + k)?;
+        let name = &p[i + 1..name_end];
+        let local = name.rsplit(':').next().unwrap_or(name).to_string();
+        let tag_end = p[name_end..close].find('>').map(|k| name_end + k)?;
+        let e = if p[..tag_end].ends_with('/') {
+            tag_end + 1
+        } else {
+            let closing = format!("</{name}>");
+            p[tag_end..].find(&closing).map(|k| tag_end + k + closing.len())?
+        };
+        out.push((local, i, e));
+        at = e;
+    }
+    Some(out)
+}
+
+fn unesc_xml(t: &str) -> String {
+    t.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
+}
+
+/// The text a run, field or break element spells
+fn elem_text(raw: &str, local: &str) -> String {
+    if local == "br" {
+        return book::LINE_BREAK.to_string();
+    }
+    let mut out = String::new();
+    let mut from = 0;
+    while let Some(i) = raw[from..].find("<a:t").map(|i| from + i) {
+        let rest = &raw[i + 4..];
+        if !(rest.starts_with('>') || rest.starts_with(' ')) {
+            from = i + 4;
+            continue;
+        }
+        let Some(gt) = raw[i..].find('>').map(|k| i + k + 1) else { break };
+        if raw[..gt].ends_with("/>") {
+            from = gt;
+            continue;
+        }
+        let Some(e) = raw[gt..].find("</a:t>").map(|k| gt + k) else { break };
+        out.push_str(&unesc_xml(&raw[gt..e]));
+        from = e + 6;
+    }
+    out
+}
+
+fn lang_of(raw: &str) -> Option<String> {
+    let i = raw.find("lang=\"")? + 6;
+    let e = raw[i..].find('"')? + i;
+    Some(raw[i..e].to_string())
+}
+
+/// A changed paragraph written again: the runs, fields and breaks of the file that the change
+/// did not reach stay as they were (their attributes too), and so do `a:pPr` and `a:endParaRPr`.
+/// What changed is written new, in the language of the run next to it. None when the file's
+/// paragraph is not what the model says it was (it is then written whole)
+fn rewrite_para(
+    orig: &str,
+    old_sp: &book::SheetShape,
+    old_p: &book::ShapePara,
+    new_sp: &book::SheetShape,
+    new_p: &book::ShapePara,
+    ppr: Option<&str>,
+    endp: Option<&str>,
+) -> Option<String> {
+    let kids = para_children(orig)?;
+    let oc = para_chars(old_sp, old_p);
+    let nc = para_chars(new_sp, new_p);
+    // The elements that spell the text, with the characters they cover
+    let mut elems: Vec<(String, usize, usize, usize, usize)> = Vec::new(); // local, a, b, char0, char1
+    let mut n = 0usize;
+    for (local, a, b) in &kids {
+        if matches!(local.as_str(), "r" | "fld" | "br") {
+            let len = elem_text(&orig[*a..*b], local).chars().count();
+            elems.push((local.clone(), *a, *b, n, n + len));
+            n += len;
+        }
+    }
+    if n != oc.len() {
+        return None;
+    }
+    let same = |x: &PChar, y: &PChar| x == y;
+    let mut pre = 0;
+    while pre < oc.len().min(nc.len()) && same(&oc[pre], &nc[pre]) {
+        pre += 1;
+    }
+    let mut suf = 0;
+    while suf < oc.len().min(nc.len()) - pre && same(&oc[oc.len() - 1 - suf], &nc[nc.len() - 1 - suf]) {
+        suf += 1;
+    }
+    let kp = elems.iter().take_while(|e| e.4 <= pre).count();
+    let mut ks = 0;
+    while ks < elems.len() - kp && elems[elems.len() - 1 - ks].3 >= oc.len() - suf {
+        ks += 1;
+    }
+    let pre_end = if kp > 0 { elems[kp - 1].4 } else { 0 };
+    let suf_old = if ks > 0 { elems[elems.len() - ks].3 } else { oc.len() };
+    let new_end = nc.len() - (oc.len() - suf_old);
+    let near: Vec<Neighbour> = {
+        let mut v = Vec::new();
+        let mid = &elems[kp..elems.len() - ks];
+        let before = kp.checked_sub(1).map(|i| &elems[i]);
+        let after = if ks > 0 { Some(&elems[elems.len() - ks]) } else { None };
+        for e in before.into_iter().chain(mid.iter()).chain(after) {
+            let raw = &orig[e.1..e.2];
+            v.push(Neighbour {
+                look: oc.get(e.3).map(|c| c.1.clone()).unwrap_or_else(|| book::RunLook::of(&old_sp.text_fmt, &Default::default())),
+                rpr: (e.0 == "r").then(|| para_part(raw, "rPr").map(str::to_string)).flatten(),
+                lang: lang_of(raw),
+            });
+        }
+        v
+    };
+    let open_end = orig.find('>')? + 1;
+    let open = if orig[..open_end].ends_with("/>") { "<a:p>" } else { &orig[..open_end] };
+    let mut out = String::from(open);
+    out.push_str(&ppr.map(str::to_string).unwrap_or_else(|| shape_ppr_xml(new_sp, new_p)));
+    for e in &elems[..kp] {
+        out.push_str(&orig[e.1..e.2]);
+    }
+    out.push_str(&gen_pieces(&nc, pre_end..new_end, &near));
+    for e in &elems[elems.len() - ks..] {
+        out.push_str(&orig[e.1..e.2]);
+    }
+    if let Some(e) = endp {
+        out.push_str(e);
+    }
+    out.push_str("</a:p>");
+    Some(out)
+}
+
 /// Writes the text of a shape read from the file back into its anchor: the paragraphs that did
 /// not change stay byte for byte, as do `a:bodyPr`, `a:lstStyle` and everything round them. A
 /// changed paragraph keeps its own `a:pPr` (when its alignment and bullet are the same) and
@@ -5089,7 +5295,11 @@ fn patch_shape_text(anchor: &str, old: &book::SheetShape, new: &book::SheetShape
                 let same_look = old.para_look(&po[k]) == new.para_look(p);
                 let ppr = if same_look { para_part(orig, "pPr") } else { None };
                 let endp = para_part(orig, "endParaRPr");
-                out.push_str(&shape_para_xml(new, p, ppr, endp));
+                let o = &po[k];
+                match rewrite_para(orig, old, o, new, p, ppr, endp) {
+                    Some(x) => out.push_str(&x),
+                    None => out.push_str(&shape_para_xml(new, p, ppr, endp)),
+                }
             }
         }
     }

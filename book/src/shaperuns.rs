@@ -18,7 +18,24 @@ pub struct ShapePara {
     /// The bullet of the paragraph (`a:buChar` false, `a:buAutoNum` true, `a:buNone` Some(None));
     /// None follows the shape's `text_fmt.bullet`
     pub bullet: Option<Option<bool>>,
+    /// Fields (`a:fld`) inside the paragraph, by place in its text, sorted. The text of the
+    /// runs holds the value the field showed when the file was written; the field itself is
+    /// kept as the file wrote it and is one unit when the text is edited
+    pub fields: Vec<ParaField>,
 }
+
+/// A field of a paragraph (ECMA-376 21.1.2.2.4 `a:fld`)
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ParaField {
+    /// Where its text starts in the text of the paragraph, and how many bytes it has
+    pub at: usize,
+    pub len: usize,
+    /// The element as the file wrote it
+    pub xml: String,
+}
+
+/// The line break inside a paragraph (`a:br`, 21.1.2.2.1) as a character of the text
+pub const LINE_BREAK: char = '\u{b}';
 
 impl ShapePara {
     pub fn text(&self) -> String {
@@ -101,6 +118,7 @@ impl SheetShape {
         let plain = paras.iter().all(|p| {
             p.align.is_none()
                 && p.bullet.is_none()
+                && p.fields.is_empty()
                 && p.runs.iter().all(|r| RichRun { text: String::new(), ..r.clone() } == RichRun::default())
         });
         self.text = (!text.is_empty()).then_some(text);
@@ -200,7 +218,13 @@ pub fn encode_paras(p: &[ShapePara]) -> String {
                     format!("{}:{}", f.join(","), esc(&r.text))
                 })
                 .collect();
-            format!("{head};{}", runs.join("|"))
+            let fields: Vec<String> =
+                para.fields.iter().map(|f| format!("{},{},{}", f.at, f.len, esc(&f.xml))).collect();
+            if fields.is_empty() {
+                format!("{head};{}", runs.join("|"))
+            } else {
+                format!("{head};{}\u{1d}{}", runs.join("|"), fields.join("|"))
+            }
         })
         .collect::<Vec<_>>()
         .join("\u{1e}")
@@ -211,7 +235,13 @@ pub fn decode_paras(s: &str) -> Option<Vec<ShapePara>> {
     let mut out = Vec::new();
     for para in s.split('\u{1e}') {
         let (head, runs) = para.split_once(';')?;
+        let (runs, fields) = runs.split_once('\u{1d}').unwrap_or((runs, ""));
         let mut p = ShapePara::default();
+        for f in fields.split('|').filter(|x| !x.is_empty()) {
+            let mut it = f.splitn(3, ',');
+            let (at, len, xml) = (it.next()?.parse().ok()?, it.next()?.parse().ok()?, it.next()?);
+            p.fields.push(ParaField { at, len, xml: unesc(xml) });
+        }
         for kv in head.split(',').filter(|x| !x.is_empty()) {
             let (k, v) = kv.split_once('=')?;
             match k {
@@ -272,6 +302,7 @@ mod tests {
                 ],
                 align: Some(HAlign::Center),
                 bullet: Some(None),
+                fields: vec![ParaField { at: 1, len: 2, xml: "<a:fld id=\"{1}\" type=\"x\"><a:t>ab</a:t></a:fld>".into() }],
             },
             ShapePara::default(),
         ];

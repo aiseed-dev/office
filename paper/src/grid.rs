@@ -3430,7 +3430,12 @@ pub type Adv<'a> = &'a dyn Fn(&book::RunLook, char) -> f32;
 impl ShapeTextLayout {
     /// The widths the paper wraps and aligns with (half-width 0.55 em, full-width 1 em)
     pub fn approx(&self) -> impl Fn(&book::RunLook, char) -> f32 {
-        move |l: &book::RunLook, c: char| (if c.is_ascii() { 0.55 } else { 1.0 }) * l.size_pt * 25.4 / 72.0
+        move |l: &book::RunLook, c: char| {
+            if c == book::LINE_BREAK {
+                return 0.0;
+            }
+            (if c.is_ascii() { 0.55 } else { 1.0 }) * l.size_pt * 25.4 / 72.0
+        }
     }
 
     /// The line the byte `at` is on (a position at a wrap belongs to the line after it, as in the body
@@ -3480,7 +3485,7 @@ impl ShapeTextLayout {
         // jump to the next line
         let end = l.byte0 + l.text.len();
         if k + 1 < self.lines.len() && self.lines[k + 1].byte0 == end {
-            end.saturating_sub(l.text.chars().last().filter(|c| *c == ' ').map_or(0, |c| c.len_utf8()))
+            end.saturating_sub(l.text.chars().last().filter(|c| *c == ' ' || *c == book::LINE_BREAK).map_or(0, |c| c.len_utf8()))
         } else {
             end
         }
@@ -3529,7 +3534,12 @@ pub fn shape_text_layout(sp: &book::SheetShape, t: &str, w: f32, h: f32, scale: 
     let em = typeset::font::okuri_em(tf.font.as_deref()).unwrap_or(1.25);
     let agari = typeset::font::agari_em(tf.font.as_deref()).filter(|e| *e > 0.0 && *e <= em).unwrap_or(0.9);
     let mm = |pt: f32| pt * 25.4 / 72.0;
-    let hitotsu = |l: &book::RunLook, c: char| (if c.is_ascii() { 0.55 } else { 1.0 }) * mm(l.size_pt * scale);
+    let hitotsu = |l: &book::RunLook, c: char| {
+        if c == book::LINE_BREAK {
+            return 0.0;
+        }
+        (if c.is_ascii() { 0.55 } else { 1.0 }) * mm(l.size_pt * scale)
+    };
     struct Ch {
         c: char,
         run: usize,
@@ -3558,6 +3568,13 @@ pub fn shape_text_layout(sp: &book::SheetShape, t: &str, w: f32, h: f32, scale: 
         let plain = |c: char| c.is_ascii() && !c.is_whitespace();
         for i in 0..chars.len() {
             let (c, cw) = (chars[i].c, chars[i].w);
+            // A line break inside the paragraph (a:br) ends the line it stands on
+            if c == book::LINE_BREAK {
+                cur.push(i);
+                parts.push(std::mem::take(&mut cur));
+                x = 0.0;
+                continue;
+            }
             if c == ' ' && x + cw > naka {
                 cur.push(i);
                 x += cw;
@@ -3595,6 +3612,8 @@ pub fn shape_text_layout(sp: &book::SheetShape, t: &str, w: f32, h: f32, scale: 
             let mut segs: Vec<ShapeTextSeg> = Vec::new();
             let mut x = x0;
             let mut j = 0;
+            // The break character stands in the text of the line but is not drawn
+            let part: Vec<usize> = part.iter().copied().filter(|&i| chars[i].c != book::LINE_BREAK).collect();
             while j < part.len() {
                 let run = chars[part[j]].run;
                 let mut k = j;
@@ -6217,6 +6236,24 @@ mod shape_text_tests {
         assert!(l.lines[0].x_mm < c.lines[0].x_mm && c.lines[0].x_mm < r.lines[0].x_mm);
         let (il, ir) = (2.54, 2.54);
         assert!((c.lines[0].x_mm - (il + (30.0 - il - ir - c.lines[0].w_mm) / 2.0)).abs() < 1e-3);
+    }
+
+    /// A line break inside a paragraph ends the line it stands on; the break is not drawn and
+    /// has no width, and the caret stays in front of it at the end of the line
+    #[test]
+    fn a_line_break_inside_a_paragraph_ends_the_line() {
+        let mut sp = book::SheetShape { kind: "rect".into(), ..Default::default() };
+        let run = |t: &str| book::RichRun { text: t.into(), ..Default::default() };
+        sp.set_paras(vec![book::ShapePara { runs: vec![run("ab\u{b}cd")], ..Default::default() }]);
+        let text = sp.text.clone().unwrap();
+        let lay = shape_text_layout(&sp, &text, 60.0, 40.0, 1.0);
+        assert_eq!(lay.lines.len(), 2);
+        assert_eq!(lay.lines[0].segs.iter().map(|s| s.text.as_str()).collect::<String>(), "ab");
+        assert_eq!(lay.lines[1].byte0, 3);
+        let w = lay.approx();
+        assert_eq!(lay.byte_at(0, 50.0, &w), 2, "a click past the end stays in front of the break");
+        assert_eq!(lay.caret(2, &w).map(|c| c.0), Some(0));
+        assert_eq!(lay.caret(3, &w).map(|c| c.0), Some(1));
     }
 
     /// Runs and paragraphs are laid out each in its own look: a larger run makes a taller line,

@@ -1674,6 +1674,8 @@ pub(super) fn parse_drawing_anchors_spans(
     // The format before the first run: what the shape's style gave
     let mut rp_base: Option<book::TextFmt> = None;
     let mut text_locked = false;
+    // Where the open `a:fld` starts in the drawing
+    let mut fld_start: Option<usize> = None;
     loop {
         let ev = next_leaf(&mut r, &mut buf, &[b"t"]);
         let start_pos = last_pos;
@@ -1855,10 +1857,16 @@ pub(super) fn parse_drawing_anchors_spans(
                     }
                 }
                 b"p" if in_body => rp_para = Some(Default::default()),
-                b"r" | b"fld" if in_body => {
+                b"r" | b"fld" | b"br" if in_body => {
                     rp_base.get_or_insert_with(|| tfmt.clone());
-                    text_locked |= local(e.name().as_ref()) == b"fld";
-                    rp_run = Some(Default::default());
+                    let mut run: super::shaperuns::RawRun = Default::default();
+                    match local(e.name().as_ref()) {
+                        // A field is kept as the file wrote it (see `book::ParaField`)
+                        b"fld" => fld_start = Some(start_pos),
+                        b"br" => run.text.push(book::LINE_BREAK),
+                        _ => {}
+                    }
+                    rp_run = Some(run);
                 }
                 b"bodyPr" | b"pPr" | b"buChar" | b"buAutoNum" | b"buNone" | b"rPr" | b"defRPr"
                     if in_sp =>
@@ -2051,8 +2059,11 @@ pub(super) fn parse_drawing_anchors_spans(
                 }
                 // A line break inside a paragraph (ECMA-376 21.1.2.2.1)
                 b"br" if in_body => {
-                    text.push('\n');
-                    text_locked = true;
+                    text.push(book::LINE_BREAK);
+                    if let Some(p) = rp_para.as_mut() {
+                        rp_base.get_or_insert_with(|| tfmt.clone());
+                        p.runs.push(super::shaperuns::RawRun { text: book::LINE_BREAK.to_string(), ..Default::default() });
+                    }
                 }
                 // The run's font (ECMA-376 21.1.2.3.3 ea, 21.1.2.3.7 latin).
                 // The model has one font per box: the first ea, or else the
@@ -2177,8 +2188,13 @@ pub(super) fn parse_drawing_anchors_spans(
                 }
                 // Each paragraph starts a new line (ECMA-376 21.1.2.2.6); an
                 // empty paragraph keeps its line
-                b"r" | b"fld" if in_body => {
-                    if let (Some(run), Some(p)) = (rp_run.take(), rp_para.as_mut()) {
+                b"r" | b"fld" | b"br" if in_body => {
+                    if let (Some(mut run), Some(p)) = (rp_run.take(), rp_para.as_mut()) {
+                        match local(e.name().as_ref()) {
+                            b"fld" => run.field = fld_start.take().map(|a| xml[a..r.buffer_position() as usize].to_string()),
+                            b"br" => text.push(book::LINE_BREAK),
+                            _ => {}
+                        }
                         p.runs.push(run);
                     }
                 }

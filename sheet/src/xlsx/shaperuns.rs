@@ -22,6 +22,8 @@ pub(super) struct RawRun {
     pub font: Option<String>,
     pub font_ea: bool,
     pub baseline: Option<i32>,
+    /// The `a:fld` element as the file wrote it, when the run is a field
+    pub field: Option<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -169,6 +171,10 @@ pub(super) fn resolve(tf: &mut TextFmt, raw: Vec<RawPara>) -> Option<Vec<ShapePa
                     RunPosition::Baseline
                 });
             }
+            if let Some(xml) = &r.field {
+                let at = sp.runs.iter().map(|x| x.text.len()).sum();
+                sp.fields.push(book::ParaField { at, len: r.text.len(), xml: xml.clone() });
+            }
             // Two runs of the same look are one run
             match sp.runs.last_mut() {
                 Some(prev) if RichRun { text: String::new(), ..prev.clone() } == RichRun { text: String::new(), ..rr.clone() } => {
@@ -183,7 +189,7 @@ pub(super) fn resolve(tf: &mut TextFmt, raw: Vec<RawPara>) -> Option<Vec<ShapePa
     tf.align = first_align;
     tf.bullet = first_bullet;
     let plain = out.iter().all(|p| {
-        p.align.is_none() && p.bullet.is_none() && p.runs.iter().all(|r| RichRun { text: String::new(), ..r.clone() } == RichRun::default())
+        p.align.is_none() && p.bullet.is_none() && p.fields.is_empty() && p.runs.iter().all(|r| RichRun { text: String::new(), ..r.clone() } == RichRun::default())
     });
     (!plain).then_some(out)
 }

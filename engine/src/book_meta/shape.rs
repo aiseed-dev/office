@@ -656,6 +656,7 @@ mod tests {
                 runs: vec![book::RichRun { text: "ab".into(), bold: Some(true), ..Default::default() }],
                 align: Some(HAlign::Right),
                 bullet: None,
+                fields: vec![book::ParaField { at: 1, len: 1, xml: "<a:fld id=\"{1}\"><a:t>b</a:t></a:fld>".into() }],
             },
             book::ShapePara { runs: vec![book::RichRun { text: "cd".into(), italic: Some(true), ..Default::default() }], ..Default::default() },
         ]);

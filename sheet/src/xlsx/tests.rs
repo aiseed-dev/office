@@ -884,6 +884,7 @@ mod carry_tests {
                 runs: vec![RichRun { text: "二行目".into(), strike: Some(true), font: Some("MS Mincho".into()), ..Default::default() }],
                 align: Some(HAlign::Right),
                 bullet: Some(Some(false)),
+                ..Default::default()
             },
         ]);
         b.sheets[0].shapes_new.push(sp.clone());
@@ -994,6 +995,85 @@ mod carry_tests {
         let (back, _) = crate::xlsx::read(Cursor::new(&out)).unwrap();
         assert_eq!(back.sheets[0].shapes.len(), 2);
         assert_eq!(back.sheets[0].shapes[0].text.as_deref(), Some("first\nchanged"));
+    }
+
+    /// A hand-made drawing with one shape whose text is `body`
+    fn foreign_book_with(body: &str) -> Vec<u8> {
+        let mut b = Book::new();
+        b.sheets[0].shapes_new.push(book::SheetShape { at: Pos::new(0, 0), width_px: 200.0, height_px: 90.0, kind: "rect".into(), text: Some("x".into()), ..Default::default() });
+        let mut buf = Vec::new();
+        crate::xlsx::write(&b, Cursor::new(&mut buf)).unwrap();
+        let buf = as_foreign(&buf);
+        let dx = drawing_of(&buf);
+        let a = dx.find("<xdr:txBody>").unwrap() + "<xdr:txBody>".len();
+        let e = dx.find("</xdr:txBody>").unwrap();
+        let head = &dx[a..e];
+        let body_pr = &head[..head.find("<a:p>").unwrap()];
+        let new_dx = format!("{}{}{}{}", &dx[..a], body_pr, body, &dx[e..]);
+        use std::io::{Read, Write};
+        let mut z = zip::ZipArchive::new(Cursor::new(&buf)).unwrap();
+        let mut out = Cursor::new(Vec::new());
+        let mut w = zip::ZipWriter::new(&mut out);
+        for i in 0..z.len() {
+            let mut f = z.by_index(i).unwrap();
+            let name = f.name().to_string();
+            let mut data = Vec::new();
+            f.read_to_end(&mut data).unwrap();
+            if name.starts_with("xl/drawings/drawing") && name.ends_with(".xml") {
+                data = new_dx.clone().into_bytes();
+            }
+            w.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            w.write_all(&data).unwrap();
+        }
+        w.finish().unwrap();
+        out.into_inner()
+    }
+
+    #[test]
+    fn fields_and_breaks_are_kept_and_the_attributes_of_unchanged_runs_stay() {
+        let body = concat!(
+            r#"<a:p><a:r><a:rPr lang="en-US" sz="1100" dirty="0"/><a:t>Page </a:t></a:r>"#,
+            r#"<a:fld id="{1}" type="slidenum"><a:rPr lang="en-US" sz="1100"/><a:t>7</a:t></a:fld>"#,
+            r#"<a:br><a:rPr lang="en-US" sz="1100"/></a:br>"#,
+            r#"<a:r><a:rPr lang="en-US" sz="1100"/><a:t>tail</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>"#
+        );
+        let foreign = foreign_book_with(body);
+        let before = drawing_of(&foreign);
+        let (mut b2, _) = crate::xlsx::read(Cursor::new(&foreign)).unwrap();
+        let sp = &b2.sheets[0].shapes[0];
+        assert!(!sp.text_locked);
+        assert_eq!(sp.text.as_deref(), Some("Page 7\u{b}tail"));
+        let p = &sp.paras.as_ref().unwrap()[0];
+        assert_eq!(p.fields.len(), 1);
+        assert_eq!((p.fields[0].at, p.fields[0].len), (5, 1));
+        // Unchanged: the same bytes
+        let mut same = Vec::new();
+        crate::xlsx::write_with(&b2, Some(Cursor::new(&foreign)), Cursor::new(&mut same)).unwrap();
+        assert_eq!(drawing_of(&same), before);
+        // Text typed at the end: the field, the break and the first run keep their bytes, the new
+        // letters take the language of their neighbour
+        {
+            let s0 = &mut b2.sheets[0].shapes[0];
+            let mut ps = s0.paras_or_plain();
+            let last = ps[0].runs.last_mut().unwrap();
+            last.text.push_str(" end");
+            s0.set_paras(ps);
+        }
+        let mut out = Vec::new();
+        crate::xlsx::write_with(&b2, Some(Cursor::new(&foreign)), Cursor::new(&mut out)).unwrap();
+        let after = drawing_of(&out);
+        for keep in [
+            r#"<a:rPr lang="en-US" sz="1100" dirty="0"/><a:t>Page </a:t>"#,
+            r#"<a:fld id="{1}" type="slidenum"><a:rPr lang="en-US" sz="1100"/><a:t>7</a:t></a:fld>"#,
+            r#"<a:br><a:rPr lang="en-US" sz="1100"/></a:br>"#,
+            r#"<a:endParaRPr lang="en-US"/>"#,
+        ] {
+            assert!(after.contains(keep), "{keep} is gone: {after}");
+        }
+        assert!(after.contains(r#"<a:r><a:rPr lang="en-US" sz="1100"/><a:t>tail</a:t></a:r><a:r><a:rPr lang="en-US" sz="1100"/><a:t> end</a:t></a:r>"#), "{after}");
+        assert!(!after.contains("ja-JP"), "{after}");
+        let (back, _) = crate::xlsx::read(Cursor::new(&out)).unwrap();
+        assert_eq!(back.sheets[0].shapes[0].text.as_deref(), Some("Page 7\u{b}tail end"));
     }
 
     #[test]
