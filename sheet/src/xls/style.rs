@@ -233,6 +233,7 @@ impl Styles {
             diag: if x.diag_bits != 0 { edge(x.dg_diag, x.icv_diag) } else { Edge::OFF },
             diag_down: x.diag_bits & 1 != 0,
             diag_up: x.diag_bits & 2 != 0,
+            themes: [None; 5],
         };
         if x.fls != 0 {
             let fore = self.color(x.icv_fore as u16);

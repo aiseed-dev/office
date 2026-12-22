@@ -126,6 +126,19 @@ fn from_hsl(h: f32, s: f32, l: f32) -> (f32, f32, f32) {
     (f(h + 1.0 / 3.0), f(h), f(h - 1.0 / 3.0))
 }
 
+thread_local! {
+    /// The theme colour of the swatch that was pressed last: (number in the theme, tint x 1000);
+    /// `None` for a standard or recent colour. A caller that keeps theme colours as such (the
+    /// sheet's font, fill, border and tab colours, ECMA-376 18.8.3) takes it with
+    /// [`take_theme`] when it gets `Pick::Color`.
+    static LAST_THEME: std::cell::Cell<Option<(u8, i32)>> = const { std::cell::Cell::new(None) };
+}
+
+/// The theme colour of the swatch pressed last, once (see `LAST_THEME`)
+pub fn take_theme() -> Option<(u8, i32)> {
+    LAST_THEME.with(|t| t.take())
+}
+
 /// The tint rows of sdkjs: index 0 white, 1 light, 2 middle, 3 dark, 4 black.
 const MODS: [[f32; 5]; 5] = [
     [-4.9989318521683403E-2, -0.14999847407452621, -0.249977111117893, -0.34998626667073579, -0.499984740745262],
@@ -135,11 +148,9 @@ const MODS: [[f32; 5]; 5] = [
     [0.499984740745262, 0.34998626667073579, 0.249977111117893, 0.14999847407452621, 4.9989318521683403E-2],
 ];
 
-/// The five tints below a theme colour, as Euro-Office computes them.
-pub fn tints(base: &str) -> [String; 5] {
-    let (r, g, b) = parse(base);
-    let (h, s, l) = to_hsl(r, g, b);
-    let class = if l >= 0.9999 {
+/// The class of tints of a theme colour by its lightness (the row of `MODS`)
+fn class_of(l: f32) -> usize {
+    if l >= 0.9999 {
         0
     } else if l >= 0.8 {
         1
@@ -149,7 +160,20 @@ pub fn tints(base: &str) -> [String; 5] {
         3
     } else {
         4
-    };
+    }
+}
+
+/// The five tint values (ECMA-376 18.8.19 `tint`) of the rows below a theme colour
+pub fn tint_values(base: &str) -> [f32; 5] {
+    let (r, g, b) = parse(base);
+    MODS[class_of(to_hsl(r, g, b).2)]
+}
+
+/// The five tints below a theme colour, as Euro-Office computes them.
+pub fn tints(base: &str) -> [String; 5] {
+    let (r, g, b) = parse(base);
+    let (h, s, l) = to_hsl(r, g, b);
+    let class = class_of(l);
     let mut out: [String; 5] = Default::default();
     for (i, t) in MODS[class].iter().enumerate() {
         let l2 = if *t < 0.0 { l * (1.0 + t) } else { l * (1.0 - t) + t };
@@ -186,6 +210,7 @@ type OnPick<V> = Rc<dyn Fn(&mut V, Pick, &mut Window, &mut Context<V>)>;
 fn swatch<V: 'static>(
     id: String,
     hex: &str,
+    theme: Option<(u8, i32)>,
     selected: bool,
     c: &Chrome,
     s: f32,
@@ -210,6 +235,7 @@ fn swatch<V: 'static>(
             MouseButton::Left,
             cx.listener(move |v, _, window, cx| {
                 cx.stop_propagation();
+                LAST_THEME.with(|t| t.set(theme));
                 on_pick(v, Pick::Color(value.clone()), window, cx);
                 cx.notify();
             }),
@@ -319,28 +345,30 @@ pub fn palette_w<V: 'static>(
     block = block.child(caption(&spec.labels.theme));
     let mut r = div().flex().flex_row();
     for (i, h) in theme.iter().enumerate() {
-        r = r.child(swatch(format!("{id}-t{i}"), h, is_sel(h), &c, s, cx, &on_pick));
+        r = r.child(swatch(format!("{id}-t{i}"), h, Some((i as u8, 0)), is_sel(h), &c, s, cx, &on_pick));
     }
     block = block.child(r).child(div().h(px(s * 8.0)));
     let rows: Vec<[String; 5]> = theme.iter().map(|h| tints(h)).collect();
+    let values: Vec<[f32; 5]> = theme.iter().map(|h| tint_values(h)).collect();
     for k in 0..5 {
         let mut r = div().flex().flex_row();
         for (i, t) in rows.iter().enumerate() {
-            r = r.child(swatch(format!("{id}-e{k}-{i}"), &t[k], is_sel(&t[k]), &c, s, cx, &on_pick));
+            let th = Some((i as u8, (values[i][k] * 1000.0).round() as i32));
+            r = r.child(swatch(format!("{id}-e{k}-{i}"), &t[k], th, is_sel(&t[k]), &c, s, cx, &on_pick));
         }
         block = block.child(r);
     }
     block = block.child(div().h(px(s * 8.0))).child(caption(&spec.labels.standard));
     let mut r = div().flex().flex_row();
     for (i, h) in STANDARD.iter().enumerate() {
-        r = r.child(swatch(format!("{id}-s{i}"), h, is_sel(h), &c, s, cx, &on_pick));
+        r = r.child(swatch(format!("{id}-s{i}"), h, None, is_sel(h), &c, s, cx, &on_pick));
     }
     block = block.child(r);
     if !spec.recent.is_empty() {
         block = block.child(div().h(px(s * 8.0))).child(caption(&spec.labels.recent));
         let mut r = div().flex().flex_row();
         for (i, h) in spec.recent.iter().take(10).enumerate() {
-            r = r.child(swatch(format!("{id}-r{i}"), h, is_sel(h), &c, s, cx, &on_pick));
+            r = r.child(swatch(format!("{id}-r{i}"), h, None, is_sel(h), &c, s, cx, &on_pick));
         }
         block = block.child(r);
     }

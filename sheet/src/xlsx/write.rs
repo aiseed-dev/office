@@ -2421,18 +2421,35 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         }
         v
     };
+    // A cell given a built-in style (Heading 1, Accent1, ...) points to it, so the style is
+    // written even when the book never listed it (ECMA-376 18.8.7, 18.8.8)
+    let named_new: Vec<(String, book::CellFormat)> = {
+        let mut v = book.named_styles_new.clone();
+        for f in &used {
+            let Some(n) = f.style.as_deref() else { continue };
+            let known = book.named_styles.iter().any(|(m, _, _)| m == n) || v.iter().any(|(m, _)| m == n);
+            if !known {
+                if let Some(b) = book::cellstyle::by_name(n) {
+                    let mut sf = b.fmt.clone();
+                    sf.style = None;
+                    v.push((n.to_string(), sf));
+                }
+            }
+        }
+        v
+    };
     // Whether the styles of the original file stay as they are (new ones are added after
     // them): the style numbers of the original are still right then
     let mut styles_kept = true;
     let (mut styles_xml, style_idx) = match orig_styles
         .as_ref()
-        .and_then(|xml| crate::xlsx::styles::append_to(xml, &used, &book.named_styles_new))
+        .and_then(|xml| crate::xlsx::styles::append_to(xml, &used, &named_new, &book.named_styles))
     {
         Some(r) => r,
         // 原本が無い(新規)か、節の見つからない styles.xml なら作り直し
         None => {
             styles_kept = false;
-            crate::xlsx::styles::build(&used, &book.named_styles_new, Some(&default_font_of(book)))
+            crate::xlsx::styles::build(&used, &named_new, Some(&default_font_of(book)))
         }
     };
     // The fonts of the phonetic guides: a font the file had keeps its number, a new one is added
@@ -3316,6 +3333,8 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                             tc.push_attribute(("tint", tint));
                         }
                     }
+                    // `rgb` is ARGB (ECMA-376 18.8.19): a colour of six digits gets the alpha `FF`
+                    None if c.len() == 6 => tc.push_attribute(("rgb", format!("FF{c}").as_str())),
                     None => tc.push_attribute(("rgb", c.as_str())),
                 }
                 w.write_event(Event::Empty(tc)).unwrap();

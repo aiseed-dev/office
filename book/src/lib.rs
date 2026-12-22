@@ -42,6 +42,7 @@ pub mod locale_fmt;
 pub mod protect;
 pub use protect::ProtectKey;
 pub mod theme;
+pub mod cellstyle;
 pub mod table_style;
 pub mod tablemake;
 /// The file type of a picture, from its first bytes

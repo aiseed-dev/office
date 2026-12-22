@@ -224,22 +224,37 @@ impl Calc {
                         step.push(old);
                     }
                     self.book.theme = cols.iter().map(|c| c.to_string()).collect();
-                    // テーマ由来の色を持つセルを解き直す(配色に追従させる)
+                    // Every colour that was chosen from the theme is worked out again (the cells,
+                    // the formats of whole columns and rows, the styles of the book and the sheet
+                    // tabs), so that they follow the theme
                     let theme = self.book.theme.clone();
                     let mut n = 0usize;
                     for sh in &mut self.book.sheets {
                         for cell in sh.cells.values_mut() {
-                            if let Some((i, t)) = cell.fmt.color_theme {
-                                cell.fmt.color =
-                                    Some(book::theme::resolve(&theme, i, t as f32 / 1000.0));
-                                n += 1;
-                            }
-                            if let Some((i, t)) = cell.fmt.fill_theme {
-                                cell.fmt.fill =
-                                    Some(book::theme::resolve(&theme, i, t as f32 / 1000.0));
-                                n += 1;
+                            n += book::theme::follow(&mut cell.fmt, &theme);
+                        }
+                        for f in sh.col_fmt.values_mut().chain(sh.row_fmt.values_mut()) {
+                            n += book::theme::follow(f, &theme);
+                        }
+                        if let Some(old) = sh.tab_color.clone() {
+                            let th = sh.theme_colors.get(&old).and_then(|t| t.strip_prefix("theme:")).and_then(|t| t.split_once(':')).map(|(i, tint)| (i.parse::<u8>().ok(), tint.parse::<f32>().unwrap_or(0.0)));
+                            if let Some((Some(i), tint)) = th {
+                                let new = format!("FF{}", book::theme::resolve(&theme, i, tint));
+                                if new != old {
+                                    if let Some(v) = sh.theme_colors.remove(&old) {
+                                        sh.theme_colors.insert(new.clone(), v);
+                                    }
+                                    sh.tab_color = Some(new);
+                                    n += 1;
+                                }
                             }
                         }
+                    }
+                    for (_, _, f) in &mut self.book.named_styles {
+                        n += book::theme::follow(f, &theme);
+                    }
+                    for (_, f) in &mut self.book.named_styles_new {
+                        n += book::theme::follow(f, &theme);
                     }
                     self.dirty = true;
                     let label = crate::util::color_scheme_label(v);
@@ -490,14 +505,7 @@ impl Calc {
                 .into();
             }
             "table-style" => self.table_style_chosen(v),
-            "cell-style" => {
-                if let Some((_, label, f)) = cell_styles().iter().find(|(k, _, _)| *k == v) {
-                    let (f, label) = (*f, *label);
-                    self.fmt(f);
-                    // 鍵ではなく見出し(訳した文に日本語を混ぜない)
-                    self.status = ui::tf!("cell_style_applied", label).into();
-                }
-            }
+            "cell-style" => self.apply_style(v),
             "unhide" => {
                 if let Some((_, path)) = self.pick_paths.iter().find(|(n, _)| n == v).cloned() {
                     if let Ok(i) = path.to_string_lossy().parse::<usize>() {
@@ -1578,9 +1586,15 @@ impl Calc {
                 }
                 // A colour of the palette
                 if let Some(hx) = v.strip_prefix('#') {
-                    let c = Some(hx.to_string());
+                    // A colour of the theme is kept as the theme colour (number and tint)
+                    let th = ui::palette::take_theme();
+                    let hx = th.map_or_else(|| hx.to_string(), |(i, t)| book::theme::resolve(&self.book.theme, i, t as f32 / 1000.0));
+                    let c = Some(hx.clone());
                     self.last_font_color = c.clone();
-                    self.fmt(move |f| f.color = c.clone());
+                    self.fmt(move |f| {
+                        f.color = c.clone();
+                        f.color_theme = th;
+                    });
                     self.status = ui::tf!("font_colour_set", format!("#{hx}")).into();
                     return;
                 }
@@ -1604,10 +1618,13 @@ impl Calc {
                 }
                 // A colour of the palette: a solid fill (a pattern or a gradient goes away)
                 if let Some(hx) = v.strip_prefix('#') {
-                    let c = Some(hx.to_string());
+                    let th = ui::palette::take_theme();
+                    let hx = th.map_or_else(|| hx.to_string(), |(i, t)| book::theme::resolve(&self.book.theme, i, t as f32 / 1000.0));
+                    let c = Some(hx.clone());
                     self.last_fill_color = c.clone();
                     self.fmt(move |f| {
                         f.fill = c.clone();
+                        f.fill_theme = th;
                         f.fill_pattern = None;
                         f.fill_bg = None;
                         f.fill_grad = None;
@@ -3450,10 +3467,13 @@ impl Calc {
             return;
         }
         if let Some(hx) = v.strip_prefix('#') {
-            self.pen_color = u32::from_str_radix(hx, 16).ok();
+            self.pen_theme = ui::palette::take_theme();
+            let hx = self.pen_theme.map_or_else(|| hx.to_string(), |(i, t)| book::theme::resolve(&self.book.theme, i, t as f32 / 1000.0));
+            self.pen_color = u32::from_str_radix(&hx, 16).ok();
             self.status = ui::tf!("line_colour_applies_when", format!("#{hx}")).into();
             return;
         }
+        self.pen_theme = None;
         if let Some((_, label, hx)) = font_colors().iter().find(|(k, _, _)| *k == v) {
             self.pen_color = hx.and_then(|h| u32::from_str_radix(h, 16).ok());
             self.status = ui::tf!("line_colour_applies_when", label).into();
@@ -3541,12 +3561,14 @@ impl Calc {
         self.last_border = which.to_string();
         let (a, b) = self.sel_rect();
         let e = book::Edge::line(self.pen_style, self.pen_color);
+        let pen_theme = self.pen_theme;
         self.checkpoint();
         let sh = &mut self.book.sheets[self.active];
         for r in a.row..=b.row {
             for c in a.col..=b.col {
                 let p = Pos::new(r, c);
                 let mut cell = sh.cell_or_line(p);
+                let old_sides = cell.fmt.borders.sides();
                 let bd = &mut cell.fmt.borders;
                 match which {
                     "bottom_border" => {
@@ -3598,6 +3620,14 @@ impl Calc {
                         bd.diag_up = true;
                     }
                     _ => *bd = book::Borders::NONE, // 罫線を消す
+                }
+                // A side that was drawn now has the theme colour of the pen, when the pen has one;
+                // a side that changed otherwise has none (ECMA-376 18.8.3)
+                let now = cell.fmt.borders.sides();
+                for k in 0..5 {
+                    if now[k] != old_sides[k] {
+                        cell.fmt.borders.themes[k] = if now[k] == e { pen_theme } else { None };
+                    }
                 }
                 sh.set(p, cell);
             }
@@ -4535,6 +4565,7 @@ impl Calc {
             // 罫線の色の直指定(RRGGBB)。空 Enter = 自動(黒)
             "border-color-rgb" => {
                 let t = text.trim().trim_start_matches('#').to_string();
+                self.pen_theme = None;
                 if t.is_empty() {
                     self.pen_color = None;
                     self.status = ui::t!("line_colour_automatic_black").into();
@@ -6228,6 +6259,10 @@ impl Calc {
             return;
         }
         // **鍵をそのまま文に差し込まない。** 見出しを一緒に持って回る
+        // A colour of the theme is kept as the theme colour (ECMA-376 18.3.1.93 `tabColor@theme`)
+        let theme = v.strip_prefix('#').and_then(|_| ui::palette::take_theme());
+        let themed = theme.map(|(i, t)| format!("#{}", book::theme::resolve(&self.book.theme, i, t as f32 / 1000.0)));
+        let v = themed.as_deref().unwrap_or(v);
         let custom = v.strip_prefix('#').map(|h| (format!("FF{h}"), format!("#{h}")));
         let (hex, label) = match v {
             _ if custom.is_some() => (None, ""),
@@ -6245,6 +6280,13 @@ impl Calc {
         self.redo_stack.clear();
         let hex = hex.map(|h| h.to_string()).or(custom.as_ref().map(|c| c.0.clone()));
         let label = custom.map(|c| c.1).unwrap_or_else(|| label.to_string());
+        if let Some(old) = self.book.sheets[t].tab_color.take() {
+            self.book.sheets[t].theme_colors.remove(&old);
+        }
+        if let (Some(h), Some((i, tint))) = (&hex, theme) {
+            let tint = if tint == 0 { String::new() } else { (tint as f32 / 1000.0).to_string() };
+            self.book.sheets[t].theme_colors.insert(h.clone(), format!("theme:{i}:{tint}"));
+        }
         self.book.sheets[t].tab_color = hex.clone();
         self.dirty = true;
         self.status = if hex.is_some() {

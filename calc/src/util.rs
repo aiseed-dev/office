@@ -24,7 +24,6 @@ pub(crate) const LAST_COL: u32 = 255;
 /// 下地に選択の緑を混ぜる。**塗りを置き換えない** — 選択中も帳票本来の色が
 /// 透けて見える(選択を解かないと色が確かめられない、を避ける)。
 /// セルのスタイル1つ(鍵, 見出し, 掛ける手)。
-type CellStyle = (&'static str, &'static str, fn(&mut CellFormat));
 
 pub(crate) fn tint(base: gpui::Rgba, k: f32) -> gpui::Rgba {
     let accent = (0x1B as f32 / 255.0, 0x6E as f32 / 255.0, 0x3C as f32 / 255.0);
@@ -1425,98 +1424,6 @@ pub(crate) fn fill_colors() -> Vec<(&'static str, &'static str, Option<&'static 
         row(ui::item!("blue"), Some("4472C4")),
         row(ui::item!("grey"), Some("7F7F7F")),
     ]
-}
-
-pub(crate) fn cell_styles() -> Vec<CellStyle> {
-    let f: Vec<CellStyle> = vec![
-    row(ui::item!("cs_normal"), |f| *f = CellFormat::default()),
-    row(ui::item!("cs_bad"), |f| {
-        f.fill = Some("FFC7CE".into());
-        f.color = Some("9C0006".into());
-    }),
-    row(ui::item!("cs_good"), |f| {
-        f.fill = Some("C6EFCE".into());
-        f.color = Some("006100".into());
-    }),
-    row(ui::item!("cs_neutral"), |f| {
-        f.fill = Some("FFEB9C".into());
-        f.color = Some("9C6500".into());
-    }),
-    row(ui::item!("cs_calculation"), |f| {
-        f.italic = true;
-        f.fill = Some("F2F2F2".into());
-        f.color = Some("7F7F7F".into());
-    }),
-    row(ui::item!("cs_check_cell"), |f| {
-        f.bold = true;
-        f.fill = Some("A5A5A5".into());
-        f.color = Some("FFFFFF".into());
-        f.borders = Borders::ALL;
-    }),
-    row(ui::item!("cs_explanatory"), |f| {
-        f.italic = true;
-        f.color = Some("7F7F7F".into());
-    }),
-    row(ui::item!("cs_input"), |f| {
-        f.fill = Some("FFCC99".into());
-        f.color = Some("3F3F76".into());
-        f.borders = Borders::ALL;
-    }),
-    row(ui::item!("cs_linked_cell"), |f| {
-        f.color = Some("FA7D00".into());
-        f.borders.bottom = book::Edge::THIN;
-    }),
-    row(ui::item!("cs_note"), |f| {
-        f.fill = Some("FFFFCC".into());
-        f.borders = Borders::ALL;
-    }),
-    row(ui::item!("cs_output"), |f| {
-        f.bold = true;
-        f.fill = Some("F2F2F2".into());
-        f.color = Some("3F3F3F".into());
-        f.borders = Borders::ALL;
-    }),
-    row(ui::item!("cs_warning"), |f| f.color = Some("FF0000".into())),
-    row(ui::item!("cs_heading_1"), |f| {
-        f.bold = true;
-        f.size_c = Some(1400);
-        f.color = Some("1B6E3C".into());
-        f.fill = Some("D5E8DC".into());
-        f.borders.bottom = book::Edge::line(book::BStyle::Medium, None);
-    }),
-    row(ui::item!("cs_heading_2"), |f| {
-        f.bold = true;
-        f.size_c = Some(1200);
-        f.color = Some("1B6E3C".into());
-        f.fill = Some("D5E8DC".into());
-        f.borders.bottom = book::Edge::THIN;
-    }),
-    row(ui::item!("cs_heading_3"), |f| {
-        f.bold = true;
-        f.color = Some("1B6E3C".into());
-        f.borders.bottom = book::Edge::THIN;
-    }),
-    row(ui::item!("cs_heading_4"), |f| {
-        f.bold = true;
-        f.color = Some("1B6E3C".into());
-    }),
-    row(ui::item!("cs_title"), |f| {
-        f.bold = true;
-        f.size_c = Some(1600);
-        f.color = Some("1B6E3C".into());
-    }),
-    row(ui::item!("cs_total"), |f| {
-        f.bold = true;
-        f.borders.top = book::Edge::THIN;
-        f.borders.bottom = book::Edge::line(book::BStyle::Double, None);
-    }),
-    // Four heading levels. The colours are the program's own green (the colour of the
-    // screen's band), not a copy of Excel's: the text gets smaller and the line thinner as
-    // the level goes down.
-    row(ui::item!("cs_currency"), |f| f.number_format = Some("¥#,##0".into())),
-    row(ui::item!("cs_percent"), |f| f.number_format = Some("0.0%".into())),
-    ];
-    f
 }
 
 pub(crate) fn col_name(c: u32) -> String {

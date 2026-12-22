@@ -14078,5 +14078,137 @@
  {
   "key": "table_part_cannot_move",
   "kind": "msg"
+ },
+ {
+  "key": "cs_accent1_20",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_accent1_40",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_accent1_60",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_accent1_100",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_accent2_20",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_accent2_40",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_accent2_60",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_accent2_100",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_accent3_20",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_accent3_40",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_accent3_60",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_accent3_100",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_accent4_20",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_accent4_40",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_accent4_60",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_accent4_100",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_accent5_20",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_accent5_40",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_accent5_60",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_accent5_100",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_accent6_20",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_accent6_40",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_accent6_60",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_accent6_100",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_comma",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_comma0",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_currency0",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_group_custom",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_group_good",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_group_model",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_group_titles",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_group_themed",
+  "kind": "msg"
+ },
+ {
+  "key": "cs_group_number",
+  "kind": "msg"
  }
 ]

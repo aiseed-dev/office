@@ -96,6 +96,8 @@ pub(crate) struct FillDef {
     /// 柄の地の色(bgColor)
     pub bg: Option<String>,
     pub grad: Option<book::Gradient>,
+    /// The colour was chosen from the theme (number, tint x 1000; ECMA-376 18.8.3 `fgColor@theme`)
+    pub theme: Option<(u8, i32)>,
 }
 
 impl FillDef {
@@ -105,6 +107,7 @@ impl FillDef {
             pattern: f.fill_pattern.clone(),
             bg: f.fill_bg.clone(),
             grad: f.fill_grad.clone(),
+            theme: f.fill.as_ref().and(f.fill_theme),
         }
     }
     /// 塗りが何も無い(= fills の 0 番でよい)
@@ -275,6 +278,9 @@ fn parse_section(xml: &str, theme: &[String], want: &[u8]) -> Vec<CellFormat> {
     let mut xf_fmt: Option<CellFormat> = None;
     let mut xf_unlocked = false;
     let mut xf_hidden = false;
+    // The cell style of the xf (`xfId`, ECMA-376 18.8.45 -> 18.8.7), only for the cell formats
+    let style_names = if want == b"cellXfs" { cell_style_names(xml) } else { Vec::new() };
+    let mut xf_style: Option<String> = None;
 
     let mut r = Reader::from_str(xml);
     let mut buf = Vec::new();
@@ -306,6 +312,7 @@ fn parse_section(xml: &str, theme: &[String], want: &[u8]) -> Vec<CellFormat> {
                         if let Some(mut f) = done {
                             f.unlocked = xf_unlocked;
                             f.formula_hidden = xf_hidden;
+                            f.style = xf_style.take();
                             xfs.push(f);
                         }
                         xf = None;
@@ -373,15 +380,17 @@ fn parse_section(xml: &str, theme: &[String], want: &[u8]) -> Vec<CellFormat> {
                 let themed = || theme_ref(&e).map(|(i, t)| book::theme::resolve(theme, i, t as f32 / 1000.0));
                 if let (Some(sd), Some(c)) = (&side, rgb(&e).or_else(|| indexed(&e)).or_else(themed)) {
                     if let Ok(v) = u32::from_str_radix(&c, 16) {
-                        let edge = match sd.as_slice() {
-                            b"left" => &mut bd.left,
-                            b"right" => &mut bd.right,
-                            b"top" => &mut bd.top,
-                            b"diagonal" => &mut bd.diag,
-                            _ => &mut bd.bottom,
+                        let (edge, k) = match sd.as_slice() {
+                            b"left" => (&mut bd.left, 2),
+                            b"right" => (&mut bd.right, 3),
+                            b"top" => (&mut bd.top, 0),
+                            b"diagonal" => (&mut bd.diag, 4),
+                            _ => (&mut bd.bottom, 1),
                         };
                         if edge.on {
                             edge.color = Some(v);
+                            // The theme colour is kept as the theme colour (ECMA-376 18.8.3)
+                            bd.themes[k] = if rgb(&e).is_some() || indexed(&e).is_some() { None } else { theme_ref(&e) };
                         }
                     }
                 }
@@ -460,6 +469,8 @@ fn parse_section(xml: &str, theme: &[String], want: &[u8]) -> Vec<CellFormat> {
                 fill.color = rgb(&e).or_else(|| indexed(&e)).or_else(|| {
                     fill_theme.map(|(i, t)| book::theme::resolve(theme, i, t as f32 / 1000.0))
                 });
+                // A colour given as `rgb` is not a theme colour, even when `theme` is also there
+                fill.theme = if rgb(&e).is_some() { None } else { fill_theme };
             }
             // 柄の地の色。**柄があるときだけ持つ** — べた塗りの bgColor は
             // `indexed="64"`(自動)で意味を持たず、拾うと差分が濁る
@@ -498,8 +509,13 @@ fn parse_section(xml: &str, theme: &[String], want: &[u8]) -> Vec<CellFormat> {
             b"xf" if in_cellxfs => {
                 let g = |k: &str| attr(&e, k).and_then(|v| v.parse().ok()).unwrap_or(0);
                 let x = (g("fontId"), g("fillId"), g("borderId"), g("numFmtId") as u32);
+                xf_style = attr(&e, "xfId")
+                    .and_then(|v| v.parse::<usize>().ok())
+                    .and_then(|i| style_names.get(i).cloned().flatten());
                 if empty {
-                    xfs.push(resolve(x, &fonts, &fills, &fill_themes, &borders, &numfmts, None, None));
+                    let mut f = resolve(x, &fonts, &fills, &fill_themes, &borders, &numfmts, None, None);
+                    f.style = xf_style.take();
+                    xfs.push(f);
                 } else {
                     xf = Some(x);
                     xf_fmt = None;
@@ -547,6 +563,35 @@ fn parse_section(xml: &str, theme: &[String], want: &[u8]) -> Vec<CellFormat> {
         buf.clear();
     }
     xfs
+}
+
+/// The name of the cell style each `xfId` points to (`cellStyles`, ECMA-376 18.8.8); `None` for
+/// the style Normal (`builtinId` 0), which is what a cell has when it says nothing
+fn cell_style_names(xml: &str) -> Vec<Option<String>> {
+    let mut out: Vec<Option<String>> = Vec::new();
+    let mut seen: Vec<bool> = Vec::new();
+    let mut r = Reader::from_str(xml);
+    let mut buf = Vec::new();
+    loop {
+        match r.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) | Ok(Event::Empty(e)) if local(e.name().as_ref()) == b"cellStyle" => {
+                if let (Some(name), Some(i)) = (attr(&e, "name"), attr(&e, "xfId").and_then(|v| v.parse::<usize>().ok())) {
+                    if out.len() <= i {
+                        out.resize(i + 1, None);
+                        seen.resize(i + 1, false);
+                    }
+                    if !seen[i] {
+                        seen[i] = true;
+                        out[i] = (attr(&e, "builtinId").as_deref() != Some("0")).then_some(name);
+                    }
+                }
+            }
+            Ok(Event::Eof) | Err(_) => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    out
 }
 
 fn on(e: &quick_xml::events::BytesStart) -> bool {
@@ -638,6 +683,7 @@ fn resolve(
         number_format: numfmts.get(&nfid).cloned().or_else(|| builtin(nfid)),
         unlocked: false,
         formula_hidden: false,
+        style: None,
     }
 }
 
@@ -825,7 +871,7 @@ pub fn build(
     let mut fills: Vec<FillDef> = vec![FillDef::default(), FillDef::default()];
     let mut borders: Vec<Borders> = vec![Borders::NONE];
     let mut numfmts: Vec<String> = Vec::new();
-    let mut xfs: Vec<(usize, usize, usize, usize, CellFormat)> = Vec::new();
+    let mut xfs: Vec<String> = Vec::new();
 
     for f in &order {
         // 大きさを言っていないセルの書体にも、標準の大きさを入れる。
@@ -842,19 +888,24 @@ pub fn build(
         let fd = FillDef::from_fmt(f);
         let fl = if fd.is_none() { 0 } else { idx(&mut fills, fd) };
         let bi = idx(&mut borders, f.borders);
+        // 164 未満は xlsx の予約。built-in ones keep their own number (ECMA-376 18.8.30)
         let ni = match &f.number_format {
-            Some(c) => {
-                let p = idx(&mut numfmts, c.clone());
-                164 + p // 164 未満は xlsx の予約
-            }
+            Some(c) => numfmt_id(c, &mut numfmts, 164),
             None => 0,
         };
-        xfs.push((fi, fl, bi, ni, f.clone()));
+        // The cell style of the cell: the numbers after the default style (0) are the styles
+        // that this book defines
+        let style = f
+            .style
+            .as_ref()
+            .and_then(|n| named.iter().position(|(m, _)| m == n))
+            .map(|i| (1 + i, Some(&named[i].1)));
+        xfs.push(xf_xml_in(fi, fl, bi, ni, f, style));
     }
     // **表を書き出す前に**名前付き様式の分も足しておく — 書き出した後に
     // 足すと、索引だけ増えて中身が並ばない(踏んだ)
     let (named_xfs, named_cs) = named_style_parts(
-        named, 0, 0, 0, 1, &mut fonts, &mut fills, &mut borders,
+        named, 0, 0, 0, 1, &mut fonts, &mut fills, &mut borders, &mut numfmts, 164,
     );
 
     let mut s = String::from(
@@ -892,8 +943,8 @@ pub fn build(
         1 + named.len()
     ));
     s.push_str(&format!("<cellXfs count=\"{}\">", xfs.len()));
-    for (fi, fl, bi, ni, f) in &xfs {
-        s.push_str(&xf_xml(*fi, *fl, *bi, *ni, f));
+    for x in &xfs {
+        s.push_str(x);
     }
     s.push_str("</cellXfs>");
     s.push_str(&format!(
@@ -937,6 +988,16 @@ fn font_xml(f: &Fnt) -> String {
     s
 }
 
+/// The attributes of a colour element: `rgb` with its alpha as Excel writes it (`FF` + RRGGBB),
+/// or `theme` and `tint` for a colour that was chosen from the theme (ECMA-376 18.8.3, 18.8.19)
+fn colour_attrs(rgb: &str, theme: Option<(u8, i32)>) -> String {
+    match theme {
+        Some((i, 0)) => format!(" theme=\"{i}\""),
+        Some((i, t)) => format!(" theme=\"{i}\" tint=\"{}\"", t as f32 / 1000.0),
+        None => format!(" rgb=\"FF{rgb}\""),
+    }
+}
+
 fn fill_xml(f: &FillDef, gray125: bool) -> String {
     // グラデーションが先(柄とは排他。xlsx も塗りの要素は一つ)
     if let Some(g) = &f.grad {
@@ -973,7 +1034,7 @@ fn fill_xml(f: &FillDef, gray125: bool) -> String {
     if let Some(p) = &f.pattern {
         // 柄。前景色と地の色は**書かれていた分だけ**書く
         let fg = match &f.color {
-            Some(c) => format!("<fgColor rgb=\"FF{c}\"/>"),
+            Some(c) => format!("<fgColor{}/>", colour_attrs(c, f.theme)),
             None => String::new(),
         };
         let bg = match &f.bg {
@@ -987,8 +1048,9 @@ fn fill_xml(f: &FillDef, gray125: bool) -> String {
     }
     match &f.color {
         Some(c) => format!(
-            "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF{c}\"/>\
-             <bgColor indexed=\"64\"/></patternFill></fill>"
+            "<fill><patternFill patternType=\"solid\"><fgColor{}/>\
+             <bgColor indexed=\"64\"/></patternFill></fill>",
+            colour_attrs(c, f.theme)
         ),
         None if gray125 => "<fill><patternFill patternType=\"gray125\"/></fill>".into(),
         None => "<fill><patternFill patternType=\"none\"/></fill>".into(),
@@ -1004,11 +1066,11 @@ fn border_xml(b: &Borders) -> String {
         (false, false) => "",
     };
     let mut s = format!("<border{muki}>");
-    for (e, tag) in [(b.left, "left"), (b.right, "right"), (b.top, "top"), (b.bottom, "bottom")] {
+    for (e, tag, k) in [(b.left, "left", 2), (b.right, "right", 3), (b.top, "top", 0), (b.bottom, "bottom", 1)] {
         if e.on {
-            let color = match e.color {
-                Some(v) => format!("<color rgb=\"FF{v:06X}\"/>"),
-                None => "<color indexed=\"64\"/>".into(),
+            let color = match (e.color, b.themes[k]) {
+                (Some(v), th) => format!("<color{}/>", colour_attrs(&format!("{v:06X}"), th)),
+                (None, _) => "<color indexed=\"64\"/>".into(),
             };
             s.push_str(&format!("<{tag} style=\"{}\">{color}</{tag}>", e.style.xlsx()));
         } else {
@@ -1018,7 +1080,7 @@ fn border_xml(b: &Borders) -> String {
     // **斜めの罫線**(2026-08-31)。向きは上の `<border>` の属性です
     if b.diag.on {
         let color = match b.diag.color {
-            Some(v) => format!("<color rgb=\"FF{v:06X}\"/>"),
+            Some(v) => format!("<color{}/>", colour_attrs(&format!("{v:06X}"), b.themes[4])),
             None => "<color indexed=\"64\"/>".into(),
         };
         s.push_str(&format!(
@@ -1033,13 +1095,47 @@ fn border_xml(b: &Borders) -> String {
 
 /// 1つの xf。applyX を付けないと読み手が無視することがある
 fn xf_xml(fi: usize, fl: usize, bi: usize, ni: usize, f: &CellFormat) -> String {
+    xf_xml_in(fi, fl, bi, ni, f, None)
+}
+
+/// The cell style a cell xf points to: its `xfId` and, when known, the format of the style
+type StyleRef<'a> = (usize, Option<&'a CellFormat>);
+
+/// Which parts of the format of a cell differ from its style (ECMA-376 18.8.45: `applyNumberFormat`,
+/// `applyFont`, `applyFill`, `applyBorder`, `applyAlignment`, `applyProtection`)
+fn apply_flags(f: &CellFormat, st: &CellFormat) -> [bool; 6] {
+    [
+        f.number_format != st.number_format,
+        (f.bold, f.italic, f.underline, f.strike, f.subscript, f.superscript, f.size_c, &f.font, &f.color, f.color_theme)
+            != (st.bold, st.italic, st.underline, st.strike, st.subscript, st.superscript, st.size_c, &st.font, &st.color, st.color_theme),
+        (&f.fill, &f.fill_pattern, &f.fill_bg, &f.fill_grad, f.fill_theme)
+            != (&st.fill, &st.fill_pattern, &st.fill_bg, &st.fill_grad, st.fill_theme),
+        f.borders != st.borders,
+        (f.align, f.valign, f.wrap, f.shrink, f.indent, f.rotation, f.rtl_text)
+            != (st.align, st.valign, st.wrap, st.shrink, st.indent, st.rotation, st.rtl_text),
+        (f.unlocked, f.formula_hidden) != (st.unlocked, st.formula_hidden),
+    ]
+}
+
+/// A cell xf, pointing to its cell style when it has one: `xfId` is the style, and an `apply...`
+/// attribute is there only for what the cell sets itself on top of the style
+fn xf_xml_in(fi: usize, fl: usize, bi: usize, ni: usize, f: &CellFormat, style: Option<StyleRef>) -> String {
+    let (xfid, flags) = match style {
+        Some((id, Some(st))) => (id, apply_flags(f, st)),
+        Some((id, None)) => (id, [true; 6]),
+        None => (0, [true; 6]),
+    };
+    let on = |i: usize, name: &str| if flags[i] { format!(" {name}=\"1\"") } else { String::new() };
     let mut s = format!(
         // **行継続(\ + 改行)は行頭の空白ごと食う。** ここで属性の区切りの
         // 空白が消えて `xfId="0"applyNumberFormat="1"` を書いていた —
         // Excel も quick-xml も通すが、厳しい parser(roxmltree)は撥ねる
         // (2026-08-09、genoffice のサイドカーとの突き合わせで見つかった)
-        "<xf numFmtId=\"{ni}\" fontId=\"{fi}\" fillId=\"{fl}\" borderId=\"{bi}\" xfId=\"0\" \
-         applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\""
+        "<xf numFmtId=\"{ni}\" fontId=\"{fi}\" fillId=\"{fl}\" borderId=\"{bi}\" xfId=\"{xfid}\"{}{}{}{}",
+        on(0, "applyNumberFormat"),
+        on(1, "applyFont"),
+        on(2, "applyFill"),
+        on(3, "applyBorder"),
     );
     let mut attrs = String::new();
     if let Some(a) = f.align.as_xlsx() {
@@ -1074,10 +1170,10 @@ fn xf_xml(fi: usize, fl: usize, bi: usize, ni: usize, f: &CellFormat) -> String 
     if attrs.is_empty() && prot.is_empty() {
         s.push_str("/>");
     } else {
-        if !attrs.is_empty() {
+        if !attrs.is_empty() && flags[4] {
             s.push_str(" applyAlignment=\"1\"");
         }
-        if !prot.is_empty() {
+        if !prot.is_empty() && flags[5] {
             s.push_str(" applyProtection=\"1\"");
         }
         s.push('>');
@@ -1110,6 +1206,29 @@ fn bump_count(s: &mut String, name: &str, add: usize) {
     }
 }
 
+/// The `xfId` of each cell style the file has, by name (`cellStyles`, ECMA-376 18.8.8); Normal
+/// is left out, a cell without a style is Normal
+fn style_ids(xml: &str) -> std::collections::HashMap<String, usize> {
+    let mut out = std::collections::HashMap::new();
+    let mut r = Reader::from_str(xml);
+    let mut buf = Vec::new();
+    loop {
+        match r.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) | Ok(Event::Empty(e)) if local(e.name().as_ref()) == b"cellStyle" => {
+                if let (Some(n), Some(i)) = (attr(&e, "name"), attr(&e, "xfId").and_then(|v| v.parse().ok())) {
+                    if attr(&e, "builtinId").as_deref() != Some("0") {
+                        out.entry(n).or_insert(i);
+                    }
+                }
+            }
+            Ok(Event::Eof) | Err(_) => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    out
+}
+
 /// 名前付きセル様式を cellStyleXfs / cellStyles の断片にする。
 /// 返りは (cellStyleXfs へ足す xf, cellStyles へ足す cellStyle)。
 ///
@@ -1128,6 +1247,8 @@ fn named_style_parts(
     fonts: &mut Vec<Fnt>,
     fills: &mut Vec<FillDef>,
     borders: &mut Vec<Borders>,
+    numfmts: &mut Vec<String>,
+    numfmt_base: usize,
 ) -> (String, String) {
     let mut xfs = String::new();
     let mut styles = String::new();
@@ -1146,9 +1267,15 @@ fn named_style_parts(
         } else {
             border_base + idx(borders, f.borders)
         };
-        xfs.push_str(&xf_xml(fi, fl, bi, 0, f));
+        let ni = match &f.number_format {
+            Some(c) => numfmt_id(c, numfmts, numfmt_base),
+            None => 0,
+        };
+        xfs.push_str(&xf_xml(fi, fl, bi, ni, f));
+        // A built-in style keeps its `builtinId` (ECMA-376 18.8.7)
+        let built = book::cellstyle::by_name(name).map(|b| format!(" builtinId=\"{}\"", b.id)).unwrap_or_default();
         styles.push_str(&format!(
-            "<cellStyle name=\"{}\" xfId=\"{}\"/>",
+            "<cellStyle name=\"{}\" xfId=\"{}\"{built}/>",
             name.replace('&', "&amp;").replace('<', "&lt;").replace('"', "&quot;"),
             xfid_base + i
         ));
@@ -1165,6 +1292,7 @@ pub fn append_to(
     orig: &str,
     used: &[CellFormat],
     named: &[(String, CellFormat)],
+    file_named: &[(String, Option<u32>, CellFormat)],
 ) -> Option<(String, BTreeMap<CellFormat, usize>)> {
     let mut order: Vec<CellFormat> = Vec::new();
     for f in used {
@@ -1197,6 +1325,9 @@ pub fn append_to(
     let mut borders: Vec<Borders> = Vec::new();
     let mut numfmts: Vec<String> = Vec::new();
     let mut xfs: Vec<String> = Vec::new();
+    // The numbers of the cell styles of the file (`xfId` of its `cellStyles`) by name
+    let orig_ids = style_ids(orig);
+    let xfid_base = count_in("cellStyleXfs", "<xf")?;
     for f in &order {
         let font = Fnt {
             bold: f.bold, italic: f.italic, underline: f.underline,
@@ -1217,17 +1348,24 @@ pub fn append_to(
             border_base + idx(&mut borders, f.borders)
         };
         let ni = match &f.number_format {
-            Some(c) => numfmt_base + idx(&mut numfmts, c.clone()),
+            Some(c) => numfmt_id(c, &mut numfmts, numfmt_base),
             None => 0,
         };
-        xfs.push(xf_xml(fi, fl, bi, ni, f));
+        // The cell style of the cell: one the file has, else one this program added
+        let style = f.style.as_ref().and_then(|n| {
+            if let Some(id) = orig_ids.get(n) {
+                Some((*id, file_named.iter().find(|(m, _, _)| m == n).map(|(_, _, st)| st)))
+            } else {
+                named.iter().position(|(m, _)| m == n).map(|i| (xfid_base + i, Some(&named[i].1)))
+            }
+        });
+        xfs.push(xf_xml_in(fi, fl, bi, ni, f, style));
     }
     // 名前付き様式(このアプリで足した分)。**書式の表は上と同じ物を使う** —
     // 別に作ると同じ書体が二重に並ぶ
-    let xfid_base = count_in("cellStyleXfs", "<xf")?;
     let (named_xfs, named_styles) = named_style_parts(
         named, font_base, fill_base, border_base, xfid_base,
-        &mut fonts, &mut fills, &mut borders,
+        &mut fonts, &mut fills, &mut borders, &mut numfmts, numfmt_base,
     );
 
     let mut s = orig.to_string();
@@ -1320,6 +1458,20 @@ pub fn append_to(
     Some((s, map))
 }
 
+/// The `numFmtId` of a format code: the number of the built-in format that has this code
+/// (ECMA-376 18.8.30: 0 to 49), else a new number from `base` on, in the order of `numfmts`
+fn numfmt_id(code: &str, numfmts: &mut Vec<String>, base: usize) -> usize {
+    const IDS: [u32; 27] =
+        [1, 2, 3, 4, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 37, 38, 39, 40, 45, 46, 47, 48, 49];
+    if code == "General" {
+        return 0;
+    }
+    if let Some(id) = IDS.iter().find(|id| builtin(**id).as_deref() == Some(code)) {
+        return *id as usize;
+    }
+    base + idx(numfmts, code.to_string())
+}
+
 fn idx<T: PartialEq>(v: &mut Vec<T>, x: T) -> usize {
     match v.iter().position(|y| *y == x) {
         Some(i) => i,
@@ -1384,10 +1536,10 @@ mod append_tests {
     fn can_append_to_the_original_style_table() {
         let f = CellFormat {
             bold: true,
-            number_format: Some("0.00".into()),
+            number_format: Some("0.000".into()),
             ..Default::default()
         };
-        let (s, map) = append_to(ORIG, std::slice::from_ref(&f), &[]).unwrap();
+        let (s, map) = append_to(ORIG, std::slice::from_ref(&f), &[], &[]).unwrap();
         // 索引は原本の 2 つの続き
         assert_eq!(map[&f], 2);
         // 原本の xf は1字も変わらず残る
@@ -1398,7 +1550,7 @@ mod append_tests {
         assert!(s.contains(r#"<fonts count="2">"#), "{s}");
         // numFmts の節が無い原本には fonts の前に挿さる(並び順の決まり)
         assert!(s.find("<numFmts").unwrap() < s.find("<fonts").unwrap());
-        assert!(s.contains(r#"formatCode="0.00""#));
+        assert!(s.contains(r#"formatCode="0.000""#));
     }
 
     /// An empty `<numFmts count="0"/>` (openpyxl writes one) is opened, not followed by a second
@@ -1407,19 +1559,19 @@ mod append_tests {
     fn an_empty_numfmts_element_is_filled_not_doubled() {
         let orig = ORIG.replace("<fonts ", r#"<numFmts count="0"/><fonts "#);
         let f = CellFormat { number_format: Some("0.0%".into()), ..Default::default() };
-        let (s, _) = append_to(&orig, std::slice::from_ref(&f), &[]).unwrap();
+        let (s, _) = append_to(&orig, std::slice::from_ref(&f), &[], &[]).unwrap();
         assert_eq!(s.matches("<numFmts").count(), 1, "{s}");
         assert!(s.contains(r#"<numFmts count="1"><numFmt numFmtId="164" formatCode="0.0%"/></numFmts>"#), "{s}");
         // A second pass over the result adds to the same element
-        let g = CellFormat { number_format: Some("0.00".into()), ..Default::default() };
-        let (t, _) = append_to(&s, std::slice::from_ref(&g), &[]).unwrap();
+        let g = CellFormat { number_format: Some("0.000".into()), ..Default::default() };
+        let (t, _) = append_to(&s, std::slice::from_ref(&g), &[], &[]).unwrap();
         assert_eq!(t.matches("<numFmts").count(), 1, "{t}");
         assert!(t.contains(r#"<numFmts count="2">"#), "{t}");
     }
 
     #[test]
     fn no_append_leaves_the_original() {
-        let (s, map) = append_to(ORIG, &[], &[]).unwrap();
+        let (s, map) = append_to(ORIG, &[], &[], &[]).unwrap();
         assert_eq!(s, ORIG, "何も足していないのに変わった");
         assert!(map.is_empty());
     }
@@ -1747,4 +1899,103 @@ fn xlsx_code(code: &str) -> String {
         return code.to_string();
     }
     code.replace(&tag, "[$-")
+}
+
+#[cfg(test)]
+mod cell_style_tests {
+    use super::*;
+
+    const ORIG: &str = r#"<?xml version="1.0"?><styleSheet xmlns="x">
+      <fonts count="2"><font><sz val="11"/></font><font><b/><sz val="15"/><color theme="3"/></font></fonts>
+      <fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>
+      <borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>
+        <border><left/><right/><top/><bottom style="thick"><color theme="4"/></bottom><diagonal/></border></borders>
+      <cellStyleXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
+        <xf numFmtId="0" fontId="1" fillId="0" borderId="1" applyFill="0"/></cellStyleXfs>
+      <cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+        <xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="1" applyFont="1" applyBorder="1"/>
+        <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="1"/></cellXfs>
+      <cellStyles count="2"><cellStyle name="Normal" xfId="0" builtinId="0"/>
+        <cellStyle name="Heading 1" xfId="1" builtinId="16"/></cellStyles></styleSheet>"#;
+
+    /// ECMA-376 18.8.45 `xfId`: a cell format knows the style it was given; Normal is no style
+    #[test]
+    fn a_cell_keeps_the_style_it_was_read_with() {
+        let f = parse(ORIG, &[]);
+        assert_eq!(f[0].style, None);
+        assert_eq!(f[1].style.as_deref(), Some("Heading 1"));
+        assert_eq!(f[2].style.as_deref(), Some("Heading 1"));
+        // The same look with and without the style are two formats
+        assert_ne!(f[0], f[2]);
+    }
+
+    /// A cell given a style of the file points to it again; a format set on top of it is there
+    /// as `apply...` only for what differs, and a style the file lacks is added with its
+    /// `builtinId`
+    #[test]
+    fn a_cell_style_is_pointed_to_in_the_saved_file() {
+        let file = parse_named(ORIG, &[]);
+        assert_eq!(file[1].0, "Heading 1");
+        let h1 = file[1].2.clone();
+        // direct format on top of the style
+        let mut italic = parse(ORIG, &[])[1].clone();
+        italic.italic = true;
+        let new = book::cellstyle::by_name("Accent2").unwrap();
+        let (xml, map) = append_to(ORIG, &[italic.clone(), new.fmt.clone()], &[("Accent2".into(), new.fmt.clone())], &file).unwrap();
+        let again = parse(&xml, &[]);
+        assert_eq!(again[map[&italic]].style.as_deref(), Some("Heading 1"));
+        assert!(again[map[&italic]].italic);
+        assert_eq!(again[map[&new.fmt]].style.as_deref(), Some("Accent2"));
+        assert!(xml.contains(r#"<cellStyle name="Accent2" xfId="2" builtinId="33"/>"#), "{xml}");
+        // The xf of the italic Heading 1 points to the style and applies the font only
+        let cell_xfs = &xml[xml.find("<cellXfs").unwrap()..xml.find("</cellXfs>").unwrap()];
+        let xf_italic = cell_xfs.split("<xf ").filter(|x| x.contains("xfId=\"1\"")).last().unwrap();
+        assert!(xf_italic.contains("applyFont=\"1\"") && !xf_italic.contains("applyBorder"), "{xf_italic}");
+        let _ = h1;
+    }
+
+    /// ECMA-376 18.8.3: a colour chosen from the theme is written as `theme` and `tint`, in a
+    /// font, a fill and a border; one of RGB with the alpha `FF` as Excel writes it
+    #[test]
+    fn theme_colours_are_saved_as_theme_and_tint() {
+        let th: Vec<String> = book::theme::OFFICE.iter().map(|s| s.to_string()).collect();
+        let mut f = book::CellFormat::default();
+        f.fill = Some(book::theme::resolve(&th, 4, 0.8));
+        f.fill_theme = Some((4, 800));
+        f.color = Some(book::theme::resolve(&th, 5, 0.0));
+        f.color_theme = Some((5, 0));
+        f.borders.bottom = book::Edge::line(book::BStyle::Thin, u32::from_str_radix(&book::theme::resolve(&th, 6, -0.25), 16).ok());
+        f.borders.themes[1] = Some((6, -250));
+        let mut g = f.clone();
+        g.fill_theme = None; // the same colour, chosen as RGB
+        g.color_theme = None;
+        g.borders.themes = [None; 5];
+        let (xml, map) = build(&[f.clone(), g.clone()], &[], None);
+        assert!(xml.contains(r#"<fgColor theme="4" tint="0.8"/>"#), "{xml}");
+        assert!(xml.contains(r#"<color theme="5"/>"#), "{xml}");
+        assert!(xml.contains(r#"<bottom style="thin"><color theme="6" tint="-0.25"/>"#), "{xml}");
+        assert!(xml.contains(r#"<fgColor rgb="FF"#), "{xml}");
+        let back = parse(&xml, &th);
+        assert_eq!(back[map[&f]], f);
+        assert_eq!(back[map[&g]], g);
+        assert_eq!(back[map[&f]].fill, back[map[&g]].fill);
+    }
+
+    /// ECMA-376 18.8.30: a number format that is a built-in one keeps its number
+    #[test]
+    fn a_built_in_number_format_keeps_its_number() {
+        let mut a = book::CellFormat::default();
+        a.number_format = Some("0.00%".into());
+        let mut b = a.clone();
+        b.number_format = Some("#,##0".into());
+        let mut c = a.clone();
+        c.number_format = Some("0.000".into());
+        let (xml, map) = build(&[a.clone(), b.clone(), c.clone()], &[], None);
+        assert!(xml.contains(r#"numFmtId="10""#) && xml.contains(r#"numFmtId="3""#), "{xml}");
+        assert!(xml.contains(r#"<numFmts count="1"><numFmt numFmtId="164" formatCode="0.000"/>"#), "{xml}");
+        let back = parse(&xml, &[]);
+        assert_eq!(back[map[&a]].number_format.as_deref(), Some("0.00%"));
+        assert_eq!(back[map[&b]].number_format.as_deref(), Some("#,##0"));
+        assert_eq!(back[map[&c]].number_format.as_deref(), Some("0.000"));
+    }
 }

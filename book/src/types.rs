@@ -277,6 +277,11 @@ pub struct Borders {
     pub diag_down: bool,
     /// 左下から右上へ(xlsx の `<border diagonalUp="1">`)
     pub diag_up: bool,
+    /// The theme colour of a side that was chosen from the theme (number, tint x 1000), in
+    /// the order top, bottom, left, right, diagonal (ECMA-376 18.8.3 `color@theme`, `@tint`).
+    /// The colour of the side is the theme colour worked out; a change of the theme works it
+    /// out again
+    pub themes: [Option<(u8, i32)>; 5],
 }
 
 impl Borders {
@@ -288,6 +293,7 @@ impl Borders {
         diag: Edge::OFF,
         diag_down: false,
         diag_up: false,
+        themes: [None; 5],
     };
     pub const NONE: Borders = Borders {
         top: Edge::OFF,
@@ -297,7 +303,13 @@ impl Borders {
         diag: Edge::OFF,
         diag_down: false,
         diag_up: false,
+        themes: [None; 5],
     };
+
+    /// The five sides in the order of [`Borders::themes`]: top, bottom, left, right, diagonal
+    pub fn sides(&self) -> [Edge; 5] {
+        [self.top, self.bottom, self.left, self.right, self.diag]
+    }
 
     pub fn any(self) -> bool {
         self.top.on || self.bottom.on || self.left.on || self.right.on || self.diag.on
@@ -495,11 +507,34 @@ pub struct CellFormat {
     /// ロックと同じく**シートを保護して初めて効く** — 保護していない
     /// ブックでこれを立てても何も起きない
     pub formula_hidden: bool,
+    /// The cell style the cell is given (the name the file has in `cellStyles`, ECMA-376
+    /// 18.8.7; `None` is Normal). The other fields stay what the cell shows: a format set
+    /// directly after the style is on top of it
+    pub style: Option<String>,
 }
 
 impl CellFormat {
     pub fn is_plain(&self) -> bool {
         *self == CellFormat::default()
+    }
+
+    /// After a change of `before` into `self`: a colour that changed without its theme number
+    /// changing with it was set directly, so it is no longer a theme colour (the font colour,
+    /// the fill and each side of the borders; ECMA-376 18.8.3)
+    pub fn drop_stale_themes(&mut self, before: &CellFormat) {
+        if self.color != before.color && self.color_theme == before.color_theme {
+            self.color_theme = None;
+        }
+        if self.fill != before.fill && self.fill_theme == before.fill_theme {
+            self.fill_theme = None;
+        }
+        let (b, a) = (&before.borders, &mut self.borders);
+        let sides = [(a.top, b.top), (a.bottom, b.bottom), (a.left, b.left), (a.right, b.right), (a.diag, b.diag)];
+        for (k, (now, was)) in sides.into_iter().enumerate() {
+            if now != was && a.themes[k] == b.themes[k] {
+                a.themes[k] = None;
+            }
+        }
     }
 }
 

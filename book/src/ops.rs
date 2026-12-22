@@ -1247,5 +1247,18 @@ fn common_borders(a: Borders, b: Borders) -> Borders {
         diag,
         diag_down: diag.on && a.diag_down && b.diag_down,
         diag_up: diag.on && a.diag_up && b.diag_up,
+        themes: {
+            let mut t = [None; 5];
+            let (sa, sb) = (
+                [a.top, a.bottom, a.left, a.right, a.diag],
+                [b.top, b.bottom, b.left, b.right, b.diag],
+            );
+            for i in 0..5 {
+                if sa[i] == sb[i] && a.themes[i] == b.themes[i] {
+                    t[i] = a.themes[i];
+                }
+            }
+            t
+        },
     }
 }

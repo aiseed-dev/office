@@ -10,7 +10,14 @@ use gpui::{div, prelude::*, AnyElement, Context};
 pub(crate) struct StyleEntry {
     pub(crate) key: String,
     pub(crate) label: String,
+    /// The look of the style (the colours worked out against the theme of the book)
     pub(crate) fmt: CellFormat,
+    /// The group of Euro-Office's list: 0 Good, Bad and Neutral, 1 Data and Model, 2 Titles and
+    /// Headings, 3 Themed Cell Styles, 4 Number Format; 5 the styles the book has of its own
+    /// (Euro-Office lists them first, under Custom)
+    pub(crate) group: u8,
+    /// The name of the style in the file
+    pub(crate) name: String,
 }
 
 impl Calc {
@@ -331,50 +338,60 @@ impl Calc {
         items
     }
 
-    /// The cell styles the gallery lists: the ones the workbook defines (`cellStyles` of
-    /// styles.xml, read into `named_styles`), then the program's built-in ones that the
-    /// workbook does not already define under the same name. ECMA-376 18.8.7 gives the
-    /// built-in names and ids; the formats are Excel's defaults, which the specification
-    /// does not state.
+    /// The cell styles the gallery lists, in the order and the groups of Euro-Office's list: the
+    /// styles the book has of its own first (Custom), then the 47 built-in ones (ECMA-376 18.8.7,
+    /// `book::cellstyle`). A built-in style that the book defines itself (`cellStyles` of the
+    /// file, matched by `builtinId` or by name) is listed once under the translated name with the
+    /// definition of the file; its file name stays the key and the saved name.
     pub(crate) fn style_entries(&self) -> Vec<StyleEntry> {
-        let mut out: Vec<StyleEntry> = Vec::new();
-        let builtin = util::cell_styles();
-        for (name, id, f) in self
-            .book
+        let book = &self.book;
+        let defined: Vec<(&String, Option<u32>, &CellFormat)> = book
             .named_styles
             .iter()
             .map(|(n, id, f)| (n, *id, f))
-            .chain(self.book.named_styles_new.iter().map(|(n, f)| (n, None, f)))
-        {
-            // A style of the file with a builtinId is the built-in one: it is listed once, under
-            // the translated name, and the file's own name stays the key (and the saved name)
-            let label = id
-                .and_then(builtin_key)
-                .and_then(|k| builtin.iter().find(|(key, _, _)| *key == k))
-                .map_or_else(|| name.clone(), |(_, l, _)| l.to_string());
-            if out.iter().any(|e| e.label == label) {
+            .chain(book.named_styles_new.iter().map(|(n, f)| (n, None, f)))
+            .collect();
+        let builtin_of = |n: &str, id: Option<u32>| {
+            id.and_then(book::cellstyle::by_id).or_else(|| book::cellstyle::by_name(n))
+        };
+        let mut out: Vec<StyleEntry> = Vec::new();
+        for (name, id, f) in &defined {
+            if builtin_of(name, *id).is_some() || *name == "Normal" {
                 continue;
             }
-            out.push(StyleEntry { key: format!("book:{name}"), label, fmt: f.clone() });
+            out.push(StyleEntry { key: format!("book:{name}"), label: (*name).clone(), fmt: (*f).clone(), group: 5, name: (*name).clone() });
         }
-        for (key, label, apply) in util::cell_styles() {
-            if out.iter().any(|e| e.label == label) {
-                continue;
-            }
-            let mut f = CellFormat::default();
-            apply(&mut f);
-            out.push(StyleEntry { key: key.to_string(), label: label.to_string(), fmt: f });
+        for b in book::cellstyle::all() {
+            let mine = defined.iter().find(|(n, id, _)| builtin_of(n, *id).is_some_and(|x| x.id == b.id));
+            let (key, fmt, name) = match mine {
+                Some((n, _, f)) => (format!("book:{n}"), (*f).clone(), (*n).clone()),
+                None => {
+                    let mut f = b.fmt.clone();
+                    book::theme::follow(&mut f, &book.theme);
+                    (b.key.to_string(), f, b.name.to_string())
+                }
+            };
+            out.push(StyleEntry { key, label: ui::tr(b.key).to_string(), fmt, group: b.group, name });
         }
         out
     }
 
-    /// Applies the gallery style `key`.
+    /// Gives the selected cells the gallery style `key`. The cells point to the style (they save
+    /// as cells of that style, ECMA-376 18.8.45 `xfId`); a built-in style that the book does not
+    /// have yet is added to it. A format set afterwards stays on top of the style.
     pub(crate) fn apply_style(&mut self, key: &str) {
-        if let Some(e) = self.style_entries().into_iter().find(|e| e.key == key) {
-            let (f, label) = (e.fmt, e.label);
-            self.fmt(|c| *c = f.clone());
-            self.status = ui::tf!("cell_style_applied", label).into();
+        let Some(e) = self.style_entries().into_iter().find(|e| e.key == key) else { return };
+        let mut f = e.fmt.clone();
+        let normal = book::cellstyle::by_name(&e.name).is_some_and(|b| b.id == 0);
+        if !normal {
+            // The saved file lists the style when a cell points to it
+            f.style = Some(e.name.clone());
+        } else {
+            f = CellFormat::default();
         }
+        let label = e.label;
+        self.fmt(|c| *c = f.clone());
+        self.status = ui::tf!("cell_style_applied", label).into();
     }
 
     /// The cell styles gallery of the Home tab (Euro-Office: 3 x 2 samples of 105 x 22 px and
@@ -386,24 +403,82 @@ impl Calc {
         cx: &mut Context<Self>,
     ) -> (AnyElement, f32) {
         let shape = ui::ribbonw::GalleryShape::CELL_STYLES;
-        let samples: Vec<ui::ribbonw::Sample> = self
-            .style_entries()
-            .into_iter()
+        let entries = self.style_entries();
+        let rgba = |v: u32| hex(&format!("{v:06X}"));
+        let samples: Vec<ui::ribbonw::Sample> = entries
+            .iter()
             .map(|e| ui::ribbonw::Sample {
-                id: e.key.into(),
-                label: e.label.into(),
+                id: e.key.clone().into(),
+                label: e.label.clone().into(),
                 bg: e.fmt.fill.as_deref().map(hex),
                 fg: e.fmt.color.as_deref().map(hex).unwrap_or(chrome.text),
-                size: e.fmt.size_c.map(|c| c as f32 / 100.0).unwrap_or(11.0).clamp(9.0, 14.0),
+                // Euro-Office draws the name at the size of the style, in px (11 pt is 14.67 px)
+                size: e.fmt.size_c.map(|c| c as f32 / 100.0).unwrap_or(11.0).clamp(11.0, 18.0) * 4.0 / 3.0,
                 bold: e.fmt.bold,
-                border: e.fmt.borders.any().then(|| hex("7F7F7F")),
+                border: None,
             })
             .collect();
+        let looks: Vec<ui::ribbonw::SampleLook> = entries
+            .iter()
+            .map(|e| ui::ribbonw::SampleLook { italic: e.fmt.italic, underline: e.fmt.underline, font: None })
+            .collect();
+        // The lines of the edges of the style, as the sheet draws them
+        let edges: Vec<ui::ribbonw::Edges> = entries
+            .iter()
+            .map(|e| {
+                let b = &e.fmt.borders;
+                let side = |x: book::Edge| {
+                    x.on.then(|| {
+                        let w = match x.style {
+                            book::BStyle::Thick => 3.0,
+                            book::BStyle::Double => 3.0,
+                            book::BStyle::Medium => 2.0,
+                            _ => 1.0,
+                        };
+                        (x.color.map(rgba).unwrap_or(chrome.text), w)
+                    })
+                };
+                [side(b.top), side(b.bottom), side(b.left), side(b.right)]
+            })
+            .collect();
+        let names = [
+            ui::t!("cs_group_custom"),
+            ui::t!("cs_group_good"),
+            ui::t!("cs_group_model"),
+            ui::t!("cs_group_titles"),
+            ui::t!("cs_group_themed"),
+            ui::t!("cs_group_number"),
+        ];
+        let mut groups: Vec<(gpui::SharedString, usize)> = Vec::new();
+        for (g, name) in [(5u8, names[0]), (0, names[1]), (1, names[2]), (2, names[3]), (3, names[4]), (4, names[5])] {
+            let n = entries.iter().filter(|e| e.group == g).count();
+            if n > 0 {
+                groups.push((name.into(), n));
+            }
+        }
+        // The panel lists the book's own styles first: the samples follow that order
+        let mut order: Vec<usize> = Vec::new();
+        for g in [5u8, 0, 1, 2, 3, 4] {
+            order.extend((0..entries.len()).filter(|i| entries[*i].group == g));
+        }
+        let samples: Vec<_> = order.iter().map(|i| samples[*i].clone()).collect();
+        let looks: Vec<_> = order.iter().map(|i| looks[*i].clone()).collect();
+        let edges: Vec<_> = order.iter().map(|i| edges[*i]).collect();
+        let selected = self
+            .sheet()
+            .get(self.cursor)
+            .and_then(|c| c.fmt.style.clone())
+            .and_then(|n| entries.iter().find(|e| e.name == n))
+            .map(|e| e.key.clone())
+            .or_else(|| entries.iter().find(|e| e.name == "Normal").map(|e| e.key.clone()));
         let w = us * (shape.item_w * shape.cols as f32 + 2.0 * (shape.cols as f32 - 1.0) + 2.0 + 16.0);
-        let el = ui::ribbonw::gallery(
+        let el = ui::ribbonw::gallery_grouped(
             "styles",
             &samples,
-            None,
+            &looks,
+            &edges,
+            &groups,
+            selected.as_deref(),
             shape,
             self.gallery_open,
             chrome,
@@ -417,31 +492,4 @@ impl Calc {
         );
         (div().child(el).into_any_element(), w)
     }
-}
-
-/// The key of the built-in style of an `ECMA-376` 18.8.7 `builtinId` that the program has
-fn builtin_key(id: u32) -> Option<&'static str> {
-    Some(match id {
-        0 => "cs_normal",
-        4 => "cs_currency",
-        5 => "cs_percent",
-        10 => "cs_note",
-        11 => "cs_warning",
-        15 => "cs_title",
-        16 => "cs_heading_1",
-        17 => "cs_heading_2",
-        18 => "cs_heading_3",
-        19 => "cs_heading_4",
-        20 => "cs_input",
-        21 => "cs_output",
-        22 => "cs_calculation",
-        23 => "cs_check_cell",
-        24 => "cs_linked_cell",
-        25 => "cs_total",
-        26 => "cs_good",
-        27 => "cs_bad",
-        28 => "cs_neutral",
-        53 => "cs_explanatory",
-        _ => return None,
-    })
 }

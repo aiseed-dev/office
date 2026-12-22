@@ -12,23 +12,22 @@ One Ctrl+Z undoes it.
 
 == Dialog
 
-You choose from 13.
+The list has 47 styles in groups, as in Euro-Office. A group "Custom" comes first when the book has styles of its own.
 
 [cols="1,2"]
 |===
-|Option |When to use it
+|Group |Styles
 
-|Normal |It removes the formats and returns the cell to the original.
-|Heading 1, Heading 2, Heading 3, Heading 4 |They tell chapters and sections apart. The lower the level, the smaller the text and the thinner the line.
-|Title |The title of the whole table.
-|Good, Bad, Neutral |They colour the result of a judgement.
-|Note |A line of supplementary text.
-|Calculation |A cell that has a formula.
-|Currency |A column of amounts of money.
-|Percent |A column of ratios.
+|Good, Bad and Neutral |Normal, Neutral, Bad, Good
+|Data and Model |Input, Output, Calculation, Check Cell, Explanatory Text, Note, Linked Cell, Warning Text
+|Titles and Headings |Heading 1, Heading 2, Heading 3, Heading 4, Total, Title
+|Themed Cell Styles |20 %, 40 %, 60 % and plain, each for Accent1 to Accent6. Their colours follow Layout > Colors
+|Number Format |Currency, Currency [0], Percent, Comma, Comma [0]
 |===
 
-The colours are not a copy of Excel. They match the green of the headings on this screen.
+Normal removes the formats and returns the cell to the original. A style chosen later does not remove a format set by hand on top of it.
+
+In an xlsx file a cell with a style points to it (`xfId`; the style is in `cellStyles` with its `builtinId`), and a style read from a file stays with its cells.
 
 == From a program
 

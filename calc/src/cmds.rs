@@ -2609,7 +2609,7 @@ impl Calc {
                 let at = self.pop_anchor();
                 self.pick_kind = "cell-style";
                 self.pick = Some((
-                    cell_styles().iter().map(|(k, l, _)| (k.to_string(), l.to_string())).collect(),
+                    self.style_entries().iter().map(|e| (e.key.clone(), e.label.clone())).collect(),
                     at,
                 ));
                 self.status = ui::t!("cell_styles_pick_one").into();

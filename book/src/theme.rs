@@ -227,3 +227,31 @@ mod tests {
     }
 
 }
+
+/// Works the colours that were chosen from the theme out again against `theme` (the font, the
+/// fill and the borders of a format); the number of colours that were changed. This is what
+/// makes a cell follow a change of the theme (ECMA-376 18.8.3, `color@theme`, `@tint`)
+pub fn follow(f: &mut crate::CellFormat, theme: &[String]) -> usize {
+    let mut n = 0;
+    for (t, out) in [(f.color_theme, &mut f.color), (f.fill_theme, &mut f.fill)] {
+        if let Some((i, tint)) = t {
+            let c = resolve(theme, i, tint as f32 / 1000.0);
+            if out.as_deref() != Some(c.as_str()) {
+                *out = Some(c);
+                n += 1;
+            }
+        }
+    }
+    let th = f.borders.themes;
+    let b = &mut f.borders;
+    for (k, edge) in [&mut b.top, &mut b.bottom, &mut b.left, &mut b.right, &mut b.diag].into_iter().enumerate() {
+        if let (Some((i, tint)), true) = (th[k], edge.on) {
+            let c = u32::from_str_radix(&resolve(theme, i, tint as f32 / 1000.0), 16).ok();
+            if edge.color != c {
+                edge.color = c;
+                n += 1;
+            }
+        }
+    }
+    n
+}

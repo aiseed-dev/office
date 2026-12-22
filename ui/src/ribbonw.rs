@@ -613,14 +613,19 @@ pub struct GalleryShape {
 }
 
 impl GalleryShape {
-    pub const CELL_STYLES: GalleryShape = GalleryShape { cols: 3, rows: 2, item_w: 105.0, item_h: 22.0, panel_cols: 4, thumb: false };
+    pub const CELL_STYLES: GalleryShape = GalleryShape { cols: 3, rows: 2, item_w: 105.0, item_h: 22.0, panel_cols: 6, thumb: false };
     pub const PARAGRAPH_STYLES: GalleryShape = GalleryShape { cols: 3, rows: 1, item_w: 108.0, item_h: 46.0, panel_cols: 3, thumb: true };
 }
+
+/// The lines of a sample's own edges, as (colour, width in px): top, bottom, left, right. The cell
+/// styles draw the lines of the style (a heading has a line under it)
+pub type Edges = [Option<(Rgba, f32)>; 4];
 
 fn sample_el<V: 'static>(
     id: &SharedString,
     it: &Sample,
     look: &SampleLook,
+    edges: Option<&Edges>,
     selected: bool,
     shape: &GalleryShape,
     c: &Chrome,
@@ -668,6 +673,20 @@ fn sample_el<V: 'static>(
         .cursor_pointer()
         .hover(move |x| x.border_color(hover_border))
         .child(label)
+        .children(edges.map(|e| {
+            let line = |k: usize| {
+                e[k].map(|(col, w)| {
+                    let d = div().absolute().bg(col);
+                    match k {
+                        0 => d.top(px(0.0)).left(px(0.0)).right(px(0.0)).h(px(s * w)),
+                        1 => d.bottom(px(0.0)).left(px(0.0)).right(px(0.0)).h(px(s * w)),
+                        2 => d.left(px(0.0)).top(px(0.0)).bottom(px(0.0)).w(px(s * w)),
+                        _ => d.right(px(0.0)).top(px(0.0)).bottom(px(0.0)).w(px(s * w)),
+                    }
+                })
+            };
+            (0..4).filter_map(line).collect::<Vec<_>>()
+        }).into_iter().flatten())
         .on_mouse_down(MouseButton::Left, cx.listener(move |v, _, _, cx| {
             cx.stop_propagation();
             on(v, &pick, cx);
@@ -710,6 +729,29 @@ pub fn gallery_looks<V: 'static>(
     on_pick: impl Fn(&mut V, &str, &mut Context<V>) + 'static,
     on_expand: impl Fn(&mut V, bool, &mut Context<V>) + 'static,
 ) -> Div {
+    gallery_grouped(id, items, looks, &[], &[], selected, shape, expanded, c, scale, cx, on_pick, on_expand)
+}
+
+/// [`gallery_looks`] with the lines of the edges of each sample (`edges[i]` belongs to
+/// `items[i]`) and the groups of the drop panel: `groups` is the caption of each group and how
+/// many samples it has, in the order of `items` (Euro-Office's cell styles: Good, Bad and
+/// Neutral; Data and Model; and so on). Without groups the panel is one block.
+#[allow(clippy::too_many_arguments)]
+pub fn gallery_grouped<V: 'static>(
+    id: impl Into<SharedString>,
+    items: &[Sample],
+    looks: &[SampleLook],
+    edges: &[Edges],
+    groups: &[(SharedString, usize)],
+    selected: Option<&str>,
+    shape: GalleryShape,
+    expanded: bool,
+    c: &Chrome,
+    scale: f32,
+    cx: &mut Context<V>,
+    on_pick: impl Fn(&mut V, &str, &mut Context<V>) + 'static,
+    on_expand: impl Fn(&mut V, bool, &mut Context<V>) + 'static,
+) -> Div {
     let plain = SampleLook::default();
     let (c, s) = (*c, scale);
     let id: SharedString = id.into();
@@ -725,7 +767,7 @@ pub fn gallery_looks<V: 'static>(
     for r in 0..shape.rows {
         let mut row = div().flex().flex_row().gap(px(s * 2.0));
         for (k, it) in items.iter().enumerate().skip(start + r * shape.cols).take(shape.cols) {
-            row = row.child(sample_el(&id, it, looks.get(k).unwrap_or(&plain), selected == Some(it.id.as_ref()), &shape, &c, s, cx, on.clone()));
+            row = row.child(sample_el(&id, it, looks.get(k).unwrap_or(&plain), edges.get(k), selected == Some(it.id.as_ref()), &shape, &c, s, cx, on.clone()));
         }
         grid = grid.child(row);
     }
@@ -763,13 +805,32 @@ pub fn gallery_looks<V: 'static>(
             .border_color(c.control_border)
             .shadow_md()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
-        for (ci, chunk) in items.chunks(shape.panel_cols.max(1)).enumerate() {
-            let mut row = div().flex().flex_row().gap(px(s * 2.0));
-            for (j, it) in chunk.iter().enumerate() {
-                let k = ci * shape.panel_cols.max(1) + j;
-                row = row.child(sample_el(&id, it, looks.get(k).unwrap_or(&plain), selected == Some(it.id.as_ref()), &shape, &c, s, cx, on.clone()));
+        let cols = shape.panel_cols.max(1);
+        // The blocks of the panel: (caption, first sample, number of samples)
+        let blocks: Vec<(Option<SharedString>, usize, usize)> = if groups.is_empty() {
+            vec![(None, 0, items.len())]
+        } else {
+            let mut at = 0;
+            groups.iter().map(|(cap, n)| {
+                let b = (Some(cap.clone()), at, (*n).min(items.len().saturating_sub(at)));
+                at += n;
+                b
+            }).collect()
+        };
+        for (cap, first, n) in blocks {
+            if let Some(cap) = cap {
+                panel = panel.child(
+                    div().h(px(s * 22.0)).flex().items_center().text_size(px(s * 12.0)).font_weight(gpui::FontWeight::BOLD).text_color(c.text).child(cap),
+                );
             }
-            panel = panel.child(row);
+            for (ci, chunk) in items[first..first + n].chunks(cols).enumerate() {
+                let mut row = div().flex().flex_row().gap(px(s * 2.0));
+                for (j, it) in chunk.iter().enumerate() {
+                    let k = first + ci * cols + j;
+                    row = row.child(sample_el(&id, it, looks.get(k).unwrap_or(&plain), edges.get(k), selected == Some(it.id.as_ref()), &shape, &c, s, cx, on.clone()));
+                }
+                panel = panel.child(row);
+            }
         }
         // Right-aligned to the arrow as Euro-Office does, and kept inside the window
         let held = gpui::anchored()

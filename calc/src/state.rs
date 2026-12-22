@@ -413,6 +413,7 @@ impl Calc {
                 .unwrap_or_else(|_| "Noto Sans JP".into()),
             pen_style: book::BStyle::default(),
             pen_color: None,
+            pen_theme: None,
             hf_pend: None,
             name_pend: None,
             name_new: None,

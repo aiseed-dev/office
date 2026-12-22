@@ -2311,6 +2311,14 @@ impl Calc {
     ///
     /// **値の無いセルにも掛ける** — 罫線だけを引くのは帳票では普通の操作。
     pub(crate) fn fmt(&mut self, f: impl Fn(&mut CellFormat)) {
+        // A colour set directly is no longer the theme colour it was: the theme number and tint
+        // go when the colour changes and the change did not set them (a pick from the theme
+        // colours sets them with the colour)
+        let f = move |c: &mut CellFormat| {
+            let before = c.clone();
+            f(c);
+            c.drop_stale_themes(&before);
+        };
         // A selected shape or text box takes the font, size, colour and alignment buttons
         if self.shape_fmt(&f) {
             return;

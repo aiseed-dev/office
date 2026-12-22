@@ -132,6 +132,8 @@ mod tabledel_tests;
 mod skiphidden_tests;
 #[cfg(test)]
 mod objects_saved_tests;
+#[cfg(test)]
+mod cellstyle_tests;
 mod richedit;
 
 /// 重複の削除の下ごしらえ((列, 見出し, 使うか) の並び, 見出しの行があるか)。
@@ -378,6 +380,8 @@ pub struct Calc {
     /// 罫線のペン(線種と色)。罫線の一覧から掛けるときに使う
     pen_style: book::BStyle,
     pen_color: Option<u32>,
+    /// The theme colour of the pen, when it was chosen from the theme (number, tint x 1000)
+    pen_theme: Option<(u8, i32)>,
     /// ヘッダー/フッターの聞き取り中: (フッターか, 0=左 1=中 2=右)
     hf_pend: Option<(bool, u8)>,
     /// 名前マネージャーで選んだ名前(移動/打ち直し/削除の相手)
