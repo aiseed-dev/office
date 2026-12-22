@@ -534,3 +534,53 @@ fn a_bullet_on_a_plain_paragraph_takes_the_list_paragraph_style_and_loses_it_aga
         assert!(!p.list_off && mark_of(this, 2).is_none());
     });
 }
+
+#[test]
+fn euro_office_steps_the_indent_by_12_5_mm() {
+    use crate::fmtscope::eo_indent_step as st;
+    assert_eq!([st(0, true), st(709, true), st(1417, true), st(2126, true)], [709, 1417, 2126, 2835]);
+    assert_eq!([st(2835, false), st(1417, false), st(709, false), st(0, false)], [2126, 709, 0, 0]);
+    assert_eq!(st(1000, true), 1417, "to the next multiple");
+    assert_eq!(st(1000, false), 709, "to the previous multiple");
+    assert_eq!(st(-300, true), 0);
+}
+
+#[gpui::test]
+fn the_indent_buttons_move_by_709_twips_and_keep_the_first_line(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        with_style_list(this);
+        {
+            let p = this.doc.paragraphs_mut().nth(2).unwrap();
+            p.left_twips = 1417;
+            p.ind_itta = true;
+            p.first_line_twips = -300;
+        }
+        this.ed.move_to(this.doc.body_text().len() - 1, false); // in "three"
+        let at = |this: &Writer| {
+            let p = this.doc.paragraphs().nth(2).unwrap();
+            (p.left_twips, p.first_line_twips)
+        };
+        this.run_cmd("decoffset", cx);
+        assert_eq!(at(this), (709, -300), "a docx indent is not ignored, the hanging stays");
+        this.run_cmd("decoffset", cx);
+        assert_eq!(at(this).0, 0);
+        this.run_cmd("incoffset", cx);
+        this.run_cmd("incoffset", cx);
+        assert_eq!(at(this), (1417, -300));
+        this.undo_step();
+        assert_eq!(at(this).0, 709, "one undo per press");
+        // In a list: the first item moves the whole list, another item changes its level
+        this.ed.move_to(1, false); // "one"
+        this.run_cmd("incoffset", cx);
+        let (a, b) = {
+            let mut it = this.doc.paragraphs();
+            (it.next().unwrap().left_twips, it.next().unwrap().left_twips)
+        };
+        assert_eq!((a, b), (420 + 709, 420 + 709), "the whole list moved");
+        this.ed.move_to(5, false); // "two"
+        this.run_cmd("incoffset", cx);
+        let second = this.doc.paragraphs().nth(1).unwrap();
+        assert_eq!(second.indent, 1, "the level of the item");
+    });
+}

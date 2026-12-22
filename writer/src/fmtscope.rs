@@ -57,6 +57,22 @@ pub(crate) fn eff_list(p: &typeset::Paragraph, styles: &std::collections::HashMa
     p.style_id.as_ref().and_then(|i| styles.get(i)).copied().unwrap_or(typeset::ListKind::None)
 }
 
+use eff_list as eff_list_kind;
+
+/// The left indent (twips) Euro-Office moves a paragraph to: the next multiple of 12.5 mm
+/// (709 twips) above or below the one it has
+pub(crate) fn eo_indent_step(left_tw: i32, up: bool) -> i32 {
+    if left_tw < 0 {
+        return 0;
+    }
+    let mut units = left_tw as f64 * 25.4 / 1440.0 / 12.5;
+    if (units - units.round()).abs() < 0.01 {
+        units = units.round();
+    }
+    let new = if up { units.floor() + 1.0 } else { (units.ceil() - 1.0).max(0.0) };
+    (new * 12.5 * 1440.0 / 25.4).round() as i32
+}
+
 /// Euro-Office's table of punctuation (`AscCommon.g_aPunctuation`, as ranges)
 const PUNCTUATION: &[(u32, u32)] = &[(0x0021,0x002F),(0x003A,0x0040),(0x005B,0x0060),(0x007B,0x007E),(0x00A1,0x00B1),(0x00B4,0x00B4),(0x00B6,0x00B8),(0x00BA,0x00BB),(0x00BF,0x00BF),(0x0609,0x060A),(0x060C,0x060D),(0x061B,0x061B),(0x061E,0x061F),(0x066A,0x066D),(0x06D4,0x06D4),(0x2010,0x2027),(0x2030,0x205E),(0x2103,0x2103),(0x2420,0x2426),(0x3001,0x301F),(0x309B,0x309E),(0x30FB,0x30FB),(0x30FD,0x30FE),(0xFF01,0xFF0F),(0xFF1A,0xFF20),(0xFF3B,0xFF40),(0xFF5B,0xFF65),(0xFF9E,0xFF9F),(0xFFE0,0xFFE6),(0xFFE8,0xFFEE)];
 
@@ -204,6 +220,11 @@ impl Writer {
     /// the paragraphs around it that are in the same list. Euro-Office changes the numbering of
     /// the whole list when a list button is pressed at the caret
     pub(crate) fn list_range_at_caret(&mut self) -> Option<Range<usize>> {
+        self.list_range_info().map(|(r, _)| r)
+    }
+
+    /// [`Self::list_range_at_caret`], and whether the caret is in the first item of the list
+    pub(crate) fn list_range_info(&mut self) -> Option<(Range<usize>, bool)> {
         if self.target != Target::Body || self.ed.has_selection() || self.hirosa_mazaru() {
             return None;
         }
@@ -237,7 +258,68 @@ impl Writer {
         while b + 1 < items.len() && same(b + 1) {
             b += 1;
         }
-        Some(items[a].0.start..items[b].0.end)
+        Some((items[a].0.start..items[b].0.end, a == i))
+    }
+
+    /// The Increase and Decrease Indent buttons, as Euro-Office does them (sdkjs
+    /// `Paragraph.IncreaseDecreaseIndent`): a paragraph outside a list moves its left indent to
+    /// the next (previous) multiple of 12.5 mm, 709 twips, counted from the indent it has now,
+    /// the style's included. In a list, the caret in the first item of the first level moves the
+    /// whole list by 709 twips; any other item, and a selection, change the level by one
+    pub(crate) fn indent_button(&mut self, up: bool) {
+        let lists = self.style_lists();
+        let style_left: std::collections::HashMap<String, i32> = self
+            .doc
+            .styles
+            .iter()
+            .chain(self.doc.styles_new.iter())
+            .filter_map(|s| Some((s.id.clone(), self.doc.style_chain(&s.id)?.1.left_twips?)))
+            .collect();
+        let step = move |p: &typeset::Paragraph| -> i32 {
+            let now = if p.left_twips != 0 {
+                p.left_twips
+            } else if p.indent > 0 {
+                p.indent as i32 * 420
+            } else if p.ind_itta {
+                0
+            } else {
+                p.style_id.as_ref().and_then(|i| style_left.get(i)).copied().unwrap_or(0)
+            };
+            eo_indent_step(now, up)
+        };
+        // The caret in the first item of a list at the first level: the whole list moves
+        let whole = match self.list_range_info() {
+            Some((r, true)) if self.doc.para_at(self.ed.selection()).is_some_and(|p| p.indent == 0) => Some(r),
+            _ => None,
+        };
+        if let Some(r) = whole {
+            self.para_ranged(Some(r), move |p| {
+                let now = if p.left_twips != 0 { p.left_twips } else { p.indent as i32 * 420 + 420 };
+                // The hanging of the list item is kept as the first line's, so that the mark stays at the left edge
+                if p.first_line_twips == 0 && p.first_line_chars.is_none() && p.left_twips == 0 {
+                    p.first_line_twips = -420;
+                }
+                let hang = (-p.first_line_twips).max(0);
+                let new = (now + if up { 709 } else { -709 }).max(hang).max(0);
+                p.left_twips = new;
+                p.ind_itta = true;
+            });
+            return;
+        }
+        self.para(move |p| {
+            if eff_list_kind(p, &lists) != typeset::ListKind::None {
+                // Another level of the list; an item with an indent of its own moves with it
+                let l = if up { (p.indent + 1).min(8) } else { p.indent.saturating_sub(1) };
+                if p.left_twips != 0 && l != p.indent {
+                    p.left_twips = (p.left_twips + if up { 720 } else { -720 }).max(0);
+                }
+                p.indent = l;
+                return;
+            }
+            p.left_twips = step(p);
+            p.indent = 0;
+            p.ind_itta = true;
+        });
     }
 
     /// [`Self::para`] on the whole list when the caret is in one (see [`Self::list_range_at_caret`])

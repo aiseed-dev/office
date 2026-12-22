@@ -596,8 +596,8 @@ impl Writer {
             }
             "numbering" => self.list_button(ListKind::Number),
             // インデント。0〜20段に留める
-            "incoffset" => self.para(|p| p.indent = (p.indent + 1).min(20)),
-            "decoffset" => self.para(|p| p.indent = p.indent.saturating_sub(1)),
+            "incoffset" => self.indent_button(true),
+            "decoffset" => self.indent_button(false),
             // 行間。1.0 → 1.5 → 2.0 → 1.0 と回す(小窓がまだ無いので)
             // この段落の前で改ページ(押すたびに入切)
             // 区切り。一覧から ページ / 節(次のページから) / 節(続き) を選ぶ

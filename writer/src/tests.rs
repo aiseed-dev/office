@@ -456,7 +456,7 @@ pub(crate) mod menu_run_tests {
             this.run_cmd("markers", cx);
             assert_eq!(this.doc.paragraphs().next().unwrap().list, ListKind::Bullet);
             this.run_cmd("incoffset", cx);
-            assert!(this.doc.paragraphs().next().unwrap().indent >= 1);
+            assert!(this.doc.paragraphs().next().unwrap().indent >= 1, "a selected item changes its level");
             this.run_cmd("paracolor", cx);
             assert!(this.doc.paragraphs().next().unwrap().shade.is_some());
             this.run_cmd("borders", cx);
@@ -1516,7 +1516,8 @@ mod undo_coverage_tests {
         // (ページ / 節 を一覧から選ぶ。Ctrl+Enter は直に改ページ)。
         // **33 になったのは 2026-09-03** — 余白・向き・用紙・段組み・
         // ハイフネーションも一覧から選ぶ形になった
-        assert!(seen >= 33, "文書を変える命令が {seen} 件しか無い — 試験の形が壊れている");
+        // 32 since 2026-12-22: the multilevel list button only opens its gallery now, as in Euro-Office
+        assert!(seen >= 32, "文書を変える命令が {seen} 件しか無い — 試験の形が壊れている");
     }
 
     /// やり直しも効く(戻すだけで進めないと片道になる)
