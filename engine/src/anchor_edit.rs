@@ -951,6 +951,20 @@ impl Document {
         .is_some()
     }
 
+    /// The picture of the `index`-th inline drawing is another picture (its bytes); the size and the
+    /// place stay. False when there is no such drawing or it is a drawn shape
+    pub fn replace_inline_picture(&mut self, index: usize, bytes: std::sync::Arc<Vec<u8>>) -> bool {
+        self.with_inline(index, |p, s| {
+            let im = p.slot_mut(s);
+            if im.shape.is_some() || im.bytes.is_empty() {
+                return false;
+            }
+            im.bytes = bytes;
+            true
+        })
+        .unwrap_or(false)
+    }
+
     /// Delete the `index`-th inline drawing with the drawing that goes with it. False when there
     /// is none
     pub fn delete_inline(&mut self, index: usize) -> bool {

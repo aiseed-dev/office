@@ -2106,6 +2106,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("rp_exactly", "Persis"),
     ("rp_first_line", "Baris Pertama"),
     ("rp_fit_margins", "Fit ke Margin"),
+    ("rp_replace_image", "Ganti Gambar"),
     ("rp_wrap_style", "Bentuk Potongan"),
     ("rp_format_as_style", "Format sebagai Style"),
     ("rp_hanging", "Menggantung"),

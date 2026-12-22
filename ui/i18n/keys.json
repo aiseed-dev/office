@@ -9012,6 +9012,10 @@
   "kind": "msg"
  },
  {
+  "key": "rp_replace_image",
+  "kind": "msg"
+ },
+ {
   "key": "rp_wrap_style",
   "kind": "msg"
  },

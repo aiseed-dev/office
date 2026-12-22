@@ -3,6 +3,7 @@
 日本語: link:RELEASE.ja.adoc[RELEASE.ja.adoc]
 
 These changes are in the source and come out in the next version.
+* Writer, pictures: the right panel of a picture has Actual size and Replace Image (picture in a line; the size and the place stay), as Euro-Office has. Changing the size of a picture from the panel or the dialog is one step of Undo (before, it took three).
 * Writer: copy, cut and paste carry the look of the letters (bold, italic, underline, strikethrough, colour, size, font) and of the paragraphs (alignment, list) between the body and the text of a shape or a text box, and inside it, as Euro-Office does, in one step of Undo. Text that was copied in another program, and the text put on the system clipboard, stay plain. Links and raised or lowered letters are not carried into a text box yet.
 
 * Spreadsheet, cell styles: a style of the file that is a built-in one (it has a builtinId, as the Normal style of every file written by openpyxl) is listed once, under the translated name, not twice; the saved file keeps the name the file gave it.

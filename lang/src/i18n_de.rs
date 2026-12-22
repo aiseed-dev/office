@@ -2106,6 +2106,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("rp_exactly", "Genau"),
     ("rp_first_line", "Erste Zeile"),
     ("rp_fit_margins", "Rändern anpassen"),
+    ("rp_replace_image", "Bild ersetzen"),
     ("rp_wrap_style", "Textumbruch"),
     ("rp_format_as_style", "Formatierung als Formatvorlage"),
     ("rp_hanging", "Hängend"),

@@ -910,6 +910,9 @@ impl Writer {
         let Some((kind, index)) = self.draw_sel else { return };
         let Some(b) = self.selection_box() else { return };
         let start = self.drawing_rect(&b);
+        // The caller took the one step of Undo; each drop below takes one of its own, which are
+        // dropped again so that the change is one step
+        let steps = self.undo_stack.len();
         for (handle, size, now_ref) in [(3u8, w, start[2]), (5u8, h, start[3])] {
             let Some(size) = size else { continue };
             let start = match self.selection_box() {
@@ -922,6 +925,7 @@ impl Writer {
             self.draw_drag = Some(DrawDrag { kind, index, grab: DrawGrab::Handle(handle), from, now, start });
             self.drawing_drop();
         }
+        self.undo_stack.truncate(steps);
     }
 
     pub(crate) fn rp_press_pub(&mut self, id: &'static str) {
@@ -951,6 +955,8 @@ impl Writer {
             "t-b-all" | "t-b-none" | "t-b-outer" | "t-b-top" | "t-b-left" | "t-b-bottom" | "t-b-right" | "t-b-inner" | "t-b-innerv" | "t-b-innerh" => {
                 self.rp_border(&id[4..]);
             }
+            "i-actual" => self.picture_actual_size(),
+            "i-replace" => self.picture_replace_from_file(),
             "i-fit" => {
                 let Some(b) = self.selection_box() else { return };
                 let w = self.rp_text_w_mm();
@@ -1454,9 +1460,12 @@ impl Writer {
         d = d.child(div().flex().flex_row().justify_between().gap(px(us * 6.0))
             .child(look.label(&format!("{}: {}", ui::t!("rp_width"), self.rp_value_text("i-w"))))
             .child(look.label(&format!("{}: {}", ui::t!("rp_height"), self.rp_value_text("i-h")))));
+        d = d.child(div().flex().flex_row().child(self.rp_button(cx, look, "i-actual", ui::t!("cp_actual_size"), false)));
         d = d.child(div().flex().flex_row().child(self.rp_button(cx, look, "i-fit", ui::t!("rp_fit_margins"), false)));
         d = d.child(look.sep());
         d = d.child(self.rp_wrap_style(cx, look));
+        d = d.child(look.sep());
+        d = d.child(div().flex().flex_row().child(self.rp_button(cx, look, "i-replace", ui::t!("rp_replace_image"), true)));
         d = d.child(look.sep());
         d = d.child(self.rp_advanced_link(cx, look, "adv-i"));
         let _ = us;

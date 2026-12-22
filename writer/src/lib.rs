@@ -1919,6 +1919,7 @@ impl Writer {
 mod cmds;
 mod shapegallery;
 mod shapetext;
+mod picture;
 mod wrapping;
 mod listgallery;
 mod popups;
@@ -1993,6 +1994,8 @@ mod colsdlg_tests;
 mod linenum_tests;
 #[cfg(test)]
 mod insert_tests;
+#[cfg(test)]
+mod picture_tests;
 #[cfg(test)]
 mod track_tests;
 #[cfg(test)]
