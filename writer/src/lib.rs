@@ -1227,24 +1227,17 @@ impl Writer {
         }
         let text = self.ed.text().to_string();
         let cur = self.ed.cursor().min(text.len());
+        let raw = self.doc.char_format_at(cur.saturating_sub(1)..cur).sdt_raw.clone();
+        let (on_c, off_c) = formfield::check_states(raw.as_ref().map(|r| r.pr.as_str()));
+        let is_box = |c: char| c == '☐' || c == '☑' || c == on_c || c == off_c;
         let (s0, e0) = match text[..cur].char_indices().next_back() {
-            Some((i, c)) if c == '☐' || c == '☑' => (i, cur),
+            Some((i, c)) if is_box(c) => (i, cur),
             _ => match text[cur..].chars().next() {
-                Some(c) if c == '☐' || c == '☑' => (cur, cur + c.len_utf8()),
+                Some(c) if is_box(c) => (cur, cur + c.len_utf8()),
                 _ => return false,
             },
         };
-        let next = if &text[s0..e0] == "☑" { "☐" } else { "☑" };
-        self.ed.move_to(s0, false);
-        self.ed.move_to(e0, true);
-        self.ed.insert(next);
-        self.doc.set_body_text(self.ed.text());
-        // 字を丸ごと入れ替えると欄の印が落ちるので、付け直す
-        let e1 = s0 + next.len();
-        self.doc.apply_char_format(s0..e1, move |f| f.sdt = Some(Box::new(sd.clone())));
-        self.edited_by_button();
-        self.status = ui::tf!("checkbox_set", next).into();
-        true
+        self.toggle_check_range(s0..e0, sd)
     }
 
     /// カーソルのある段落が「原文のまま持ち越した塊」か
@@ -1314,6 +1307,13 @@ impl HasEditor for Writer {
             return; // typing in the dialog does not touch the document's undo
         }
         self.checkpoint(typing);
+        // What is typed over the hint of a field is not a hint: the field stops showing it
+        if typing && !self.ed.selection().is_empty() {
+            let sel = self.ed.selection();
+            if self.placeholder_range(sel.start) == Some(sel.clone()) {
+                self.consume_placeholder(sel.start);
+            }
+        }
     }
     /// **数学オートコレクト**(`\alpha` → α)。2026-08-20 発注者
     /// 「双方でできるようにしたいです」。
@@ -1919,6 +1919,7 @@ impl Writer {
 mod cmds;
 mod shapegallery;
 mod shapetext;
+mod formfield;
 mod picture;
 mod wrapping;
 mod listgallery;

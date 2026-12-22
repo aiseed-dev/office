@@ -207,3 +207,69 @@ fn right_and_end_at_the_end_of_a_field_stay_in_it_while_forms_are_filled(cx: &mu
         assert_eq!(this.ed.cursor(), end, "End stays at the end of the field");
     });
 }
+
+const NS: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml""#;
+
+fn boxes_doc() -> Document {
+    let xml = format!(
+        concat!(
+            r#"<w:document {ns}><w:body>"#,
+            r#"<w:p><w:r><w:t xml:space="preserve">A </w:t></w:r><w:sdt><w:sdtPr><w14:checkbox><w14:checked w14:val="0"/>"#,
+            r#"<w14:checkedState w14:val="2612" w14:font="MS Gothic"/><w14:uncheckedState w14:val="2610" w14:font="MS Gothic"/></w14:checkbox></w:sdtPr>"#,
+            r#"<w:sdtContent><w:r><w:t>☐</w:t></w:r></w:sdtContent></w:sdt><w:r><w:t xml:space="preserve"> yes</w:t></w:r></w:p>"#,
+            r#"<w:p><w:r><w:t xml:space="preserve">Name: </w:t></w:r><w:sdt><w:sdtPr><w:alias w:val="Name"/><w:showingPlcHdr/><w:text/></w:sdtPr>"#,
+            r#"<w:sdtContent><w:r><w:rPr><w:color w:val="808080"/></w:rPr><w:t>Click to enter</w:t></w:r></w:sdtContent></w:sdt></w:p>"#,
+            r#"</w:body></w:document>"#
+        ),
+        ns = NS
+    );
+    ooxml::parse_document_xml(&xml).0
+}
+
+#[gpui::test]
+fn a_click_on_a_check_box_switches_it_with_the_characters_the_file_gives_it(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _, _| {
+        fresh(this, boxes_doc());
+        let t = this.ed.text().to_string();
+        let at = t.find('☐').expect("box");
+        let one = '☐'.len_utf8();
+        let steps = this.undo_stack.len();
+        assert!(this.click_toggles_check(at..at + one));
+        let t = this.ed.text().to_string();
+        assert!(t.contains('☒') && !t.contains('☐'), "{t}");
+        assert_eq!(this.undo_stack.len(), steps + 1);
+        let xml = xml_of(this);
+        assert!(xml.contains(r#"<w14:checked w14:val="1"/>"#), "{xml}");
+        assert!(xml.contains("☒"), "{xml}");
+        // and back
+        let at = this.ed.text().find('☒').unwrap();
+        assert!(this.click_toggles_check(at..at + '☒'.len_utf8()));
+        assert!(this.ed.text().contains('☐'));
+        assert!(xml_of(this).contains(r#"<w14:checked w14:val="0"/>"#));
+        // a click on other text is not a switch
+        assert!(!this.click_toggles_check(0..1));
+    });
+}
+
+#[gpui::test]
+fn a_click_in_a_field_that_shows_its_hint_selects_the_hint(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _, _| {
+        fresh(this, boxes_doc());
+        let t = this.ed.text().to_string();
+        let a = t.find("Click").unwrap();
+        assert!(this.select_placeholder_at(a + 3));
+        let sel = this.ed.selection();
+        assert_eq!(&t[sel], "Click to enter");
+        // a field that does not show a hint is left alone
+        assert!(!this.select_placeholder_at(0));
+        // the first letter typed replaces the hint and leaves no hint look behind
+        type_text(this, "Bob");
+        let xml = xml_of(this);
+        assert!(xml.contains("Bob") && !xml.contains("Click to enter"), "{xml}");
+        let (inside, _) = split_sdt(&xml);
+        assert!(inside.iter().any(|s| s == "Bob"), "{inside:?}");
+        assert!(!xml.contains("showingPlcHdr") && !xml.contains("808080"), "{xml}");
+    });
+}

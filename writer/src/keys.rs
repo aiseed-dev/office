@@ -332,6 +332,19 @@ impl Writer {
         if ctrl && !extend && self.follow_anchor_at(byte) {
             return;
         }
+        // A click on a check box or a radio button of a form switches it; a click in a field
+        // that shows its hint selects the hint (both as in Euro-Office)
+        if !extend && !ctrl {
+            let text = self.ed.text();
+            let end = text[byte..].chars().next().map_or(byte, |c| byte + c.len_utf8());
+            let hit = byte..end;
+            if hit.start < hit.end && self.click_toggles_check(hit) {
+                return;
+            }
+            if self.select_placeholder_at(byte) {
+                return;
+            }
+        }
         self.ed.move_to(byte, extend);
     }
 
