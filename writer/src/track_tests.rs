@@ -731,3 +731,32 @@ fn an_unnamed_comment_is_by_anonymous(cx: &mut gpui::TestAppContext) {
         assert_eq!(c.author, ui::t!("author_anonymous"));
     });
 }
+
+/// A key that protection refuses changes nothing: no step in Undo and Redo, the file is not marked
+/// as changed (17.15.1.29)
+#[gpui::test]
+fn a_refused_key_leaves_no_step_and_no_change(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    for mode in ["readOnly", "comments", "forms"] {
+        with(&win, &w, cx, |this, window, cx| {
+            let mut d = Document::plain("one two");
+            d.protection = Some(mode.into());
+            fresh(this, d);
+            this.dirty = false;
+            this.ed.move_to(3, false);
+            let steps = this.undo_stack.len();
+            this.replace_text_in_range(None, "X", window, cx);
+            assert_eq!(this.doc.body_text(), "one two", "{mode}");
+            assert_eq!(this.undo_stack.len(), steps, "{mode}: an empty step in Undo");
+            assert!(!this.dirty, "{mode}: the file is marked as changed");
+            assert!(this.redo_stack.is_empty());
+            // Backspace and Delete
+            this.ed.move_to(3, false);
+            this.backspace(&ui::Backspace, window, cx);
+            this.delete(&ui::Delete, window, cx);
+            assert_eq!(this.doc.body_text(), "one two", "{mode}");
+            assert_eq!(this.undo_stack.len(), steps, "{mode}: an empty step in Undo after a key");
+            assert!(!this.dirty, "{mode}: marked as changed after a key");
+        });
+    }
+}

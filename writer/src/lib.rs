@@ -1131,6 +1131,16 @@ impl Writer {
         self.doc.protection.as_deref()
     }
 
+    /// Whether the caret, or the start of the selection, is in a field of a form
+    fn field_near_caret(&self) -> bool {
+        if self.target != Target::Body {
+            return false;
+        }
+        let sel = self.ed.selection();
+        let t = self.ed.text();
+        [sel.start, self.ed.cursor()].into_iter().any(|at| t.is_char_boundary(at) && self.field_at_edit(at).is_some())
+    }
+
     /// いまの打鍵が保護で止まるか。`in_field` は打った所が記入欄の中か。
     /// readOnly と comments は本文を変えられません。forms は記入欄の中だけ
     /// 打てます。trackedChanges は打てます(変更履歴が必ず付きます)
@@ -1674,6 +1684,12 @@ impl Writer {
     /// 控えたら redo は捨てる — 枝分かれした先へは戻れない
     pub(crate) fn checkpoint(&mut self, typing: bool) {
         if self.in_panel() {
+            return;
+        }
+        // A key that protection refuses changes nothing, so it is not a step of Undo and does
+        // not end the Redo that waits (the refusal itself is in `on_edited`). In a form only the
+        // fields take keys
+        if typing && self.prot_mode().is_some() && self.typing_blocked(self.field_near_caret()) {
             return;
         }
         // A run of typing is one step only while the caret stays where the last typing left it

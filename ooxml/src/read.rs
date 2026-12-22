@@ -4030,6 +4030,9 @@ pub(super) fn parse_document_rels_num(
     let mut ilvl_seen = false;
     // この段落に付いたコメント(commentReference を解決したもの)
     let mut para_comments: Vec<Comment> = Vec::new();
+    // The ids of `para_comments`: the comments of a paragraph keep the order of comments.xml, not
+    // the order of their references (a reply that is nested in its parent is referenced first)
+    let mut para_cmt_ids: Vec<(u64, usize)> = Vec::new();
     // Where the ranges of the comments that start and end in this paragraph do (bytes of its text)
     let mut cmt_starts: std::collections::HashMap<String, usize> = Default::default();
     let mut cmt_ends: std::collections::HashMap<String, usize> = Default::default();
@@ -4324,6 +4327,7 @@ pub(super) fn parse_document_rels_num(
                               para_border = typeset::ParaBorder::default();
                               pstyle = ParaStyle::Body; pstyle_id = None; ilvl = 0; ilvl_seen = false;
                               para_comments.clear();
+                              para_cmt_ids.clear();
                               cmt_starts.clear();
                               cmt_ends.clear();
                               para_rev = typeset::ParaRev::default();
@@ -6093,6 +6097,8 @@ pub(super) fn parse_document_rels_num(
                                         c.range = Some((s, e2));
                                     }
                                 }
+                                let id = attr(&e, "id").unwrap_or_default();
+                                para_cmt_ids.push((id.parse().unwrap_or(u64::MAX), para_comments.len()));
                                 para_comments.push(c)
                             }
                             None => {
@@ -6322,7 +6328,12 @@ pub(super) fn parse_document_rels_num(
                                             anchors: std::mem::take(&mut anchors), anchor_offs: std::mem::take(&mut anchor_offs),
                                 sect: para_sect.take(),
                                 images: std::mem::take(&mut images),
-                                comments: std::mem::take(&mut para_comments),
+                                comments: {
+                                    para_cmt_ids.sort();
+                                    let mut cs: Vec<Option<Comment>> = std::mem::take(&mut para_comments).into_iter().map(Some).collect();
+                                    let v = std::mem::take(&mut para_cmt_ids).iter().filter_map(|(_, i)| cs.get_mut(*i).and_then(|c| c.take())).collect();
+                                    v
+                                },
                                 bookmarks: std::mem::take(&mut para_marks),
                                 page_break_before, column_break_before: std::mem::replace(&mut column_break_before, std::mem::take(&mut column_break_next)), keep_next, keep_lines, contextual_spacing: contextual, mark: None, widow_control, list,
                                 // 深さ: w:ind(直接指定)が無ければ w:ilvl から

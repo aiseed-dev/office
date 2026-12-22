@@ -6651,3 +6651,64 @@ mod toggle_mark_ruby_tests {
         assert!(out.contains(r#"<w:rubyBase><w:r><w:rPr><w:rFonts w:ascii="ＭＳ 明朝" w:hAnsi="ＭＳ 明朝" w:hint="eastAsia"/></w:rPr>"#), "{out}");
     }
 }
+
+#[cfg(test)]
+mod comment_order_tests {
+    use super::*;
+    use typeset::{Block, Comment, Document};
+    use std::io::{Cursor, Read as _, Write as _};
+
+    /// A docx whose body and comments part are given, made from one the writer wrote
+    fn docx(body: &str, comments: &str) -> Vec<u8> {
+        let mut d = Document::plain("x");
+        if let Block::Para(p) = &mut d.blocks[0] {
+            p.comments.push(Comment { author: "A".into(), text: "t".into(), ..Default::default() });
+        }
+        let mut first = Vec::new();
+        write(&d, Cursor::new(&mut first)).unwrap();
+        let mut zin = zip::ZipArchive::new(Cursor::new(first)).unwrap();
+        let mut out = Vec::new();
+        {
+            let mut zw = zip::ZipWriter::new(Cursor::new(&mut out));
+            let opts = zip::write::SimpleFileOptions::default();
+            for i in 0..zin.len() {
+                let mut f = zin.by_index(i).unwrap();
+                let name = f.name().to_string();
+                let mut buf = Vec::new();
+                f.read_to_end(&mut buf).unwrap();
+                zw.start_file(name.clone(), opts).unwrap();
+                match name.as_str() {
+                    "word/document.xml" => zw.write_all(body.as_bytes()).unwrap(),
+                    "word/comments.xml" => zw.write_all(comments.as_bytes()).unwrap(),
+                    _ => zw.write_all(&buf).unwrap(),
+                }
+            }
+            zw.finish().unwrap();
+        }
+        out
+    }
+
+    fn order(bytes: &[u8]) -> Vec<String> {
+        let (d, _) = read(Cursor::new(bytes.to_vec())).unwrap();
+        d.paragraphs().flat_map(|p| p.comments.iter().map(|c| c.text.clone())).collect()
+    }
+
+    /// 17.13.4.2: Euro-Office nests a reply in its parent (`start parent, start reply, end reply,
+    /// reference reply, end parent, reference parent`) while comments.xml lists the parent first.
+    /// The order of the file is kept: the parent stays first, at every save
+    #[test]
+    fn two_comments_on_one_range_keep_the_order_of_comments_xml() {
+        const W: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main""#;
+        let body = format!(r#"<w:document {W}><w:body><w:p><w:commentRangeStart w:id="2"/><w:commentRangeStart w:id="3"/><w:r><w:t>text</w:t></w:r><w:commentRangeEnd w:id="3"/><w:r><w:commentReference w:id="3"/></w:r><w:commentRangeEnd w:id="2"/><w:r><w:commentReference w:id="2"/></w:r></w:p></w:body></w:document>"#);
+        let cm = |id: u8, t: &str| format!(r#"<w:comment w:id="{id}" w:author="A"><w:p><w:r><w:t>{t}</w:t></w:r></w:p></w:comment>"#);
+        let comments = format!(r#"<w:comments {W}>{}{}</w:comments>"#, cm(2, "parent"), cm(3, "reply"));
+        let mut cur = docx(&body, &comments);
+        for round in 0..3 {
+            assert_eq!(order(&cur), ["parent", "reply"], "round {round}");
+            let (d, _) = read(Cursor::new(cur.clone())).unwrap();
+            let mut out = Vec::new();
+            write_with(&d, Some(Cursor::new(cur.clone())), Cursor::new(&mut out)).unwrap();
+            cur = out;
+        }
+    }
+}

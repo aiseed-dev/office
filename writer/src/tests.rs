@@ -5324,7 +5324,7 @@ mod tebiki_ni_awaseta_tests {
             assert!(xml.contains(r#"w:author="Aki""#) && xml.contains(r#"w:author="Bo""#), "{xml}");
             assert!(xml.contains("XY"), "{xml}");
             // The new ones are by the user: the change of "second", and a new paragraph
-            let user = Some(ui::comment_author()).filter(|a| !a.is_empty()).unwrap_or_else(|| ui::t!("anonymous").to_string());
+            let user = ui::author_name();
             assert!(xml.matches(&format!(r#"w:author="{user}""#)).count() >= 3, "{xml}");
             // The date is a local wall clock with a Z: it ends in `:00Z`
             assert!(xml.contains(r#":00Z""#), "{xml}");
