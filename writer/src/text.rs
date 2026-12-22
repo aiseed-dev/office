@@ -21,6 +21,20 @@ impl Writer {
         }
     }
 
+    /// The paragraph under the caret, in the body, a table cell, a shape or a text box (three
+    /// clicks; Euro-Office selects the whole paragraph, `Paragraph.js` `Selection_SetStart` for an
+    /// odd click count of three or more)
+    pub(crate) fn select_paragraph(&mut self) {
+        let shape = self.keys_go_to_shape();
+        let ed = if shape { &mut self.shape_ed } else { &mut self.ed };
+        let t = ed.text().to_string();
+        let pos = ed.cursor().min(t.len());
+        let s = t[..pos].rfind('\n').map_or(0, |i| i + 1);
+        let e = t[pos..].find('\n').map_or(t.len(), |i| pos + i);
+        ed.move_to(s, false);
+        ed.move_to(e, true);
+    }
+
     /// いまの(見た目の)行を選ぶ(三度クリック)。
     pub(crate) fn select_line(&mut self) {
         let pos = self.ed.cursor();

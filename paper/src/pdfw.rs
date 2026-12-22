@@ -3559,7 +3559,8 @@ pub(crate) fn lines_onto(
             leaf.pieces.push(Piece {
                 z,
                 x_mm: left_mm + c.x_mm,
-                y_mm: height_mm - (line.y_mm + line.dip_mm),
+                // Superscript up, subscript down (`typeset::raised_rise_mm`)
+                y_mm: height_mm - (line.y_mm + line.dip_mm) + typeset::raised_rise_mm(&c.fmt, c.size_pt),
                 size_pt: c.size_pt,
                 text: c.ch.to_string(),
                 color: c.fmt.color.clone(),

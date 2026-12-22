@@ -1582,6 +1582,21 @@ mod tests {
         assert!(p.leaves[0].fills.iter().any(|f| f.rgb.2 > 0.99 && f.rgb.0 < 0.81), "no cell shading");
     }
 
+    /// Superscript and subscript of a text box (`w:vertAlign`, ECMA-376 17.3.2.42) are drawn raised
+    /// and lowered, smaller than the letters beside them
+    #[test]
+    fn a_text_box_draws_superscript_and_subscript_runs() {
+        let content = r#"<w:p><w:r><w:t>mc</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:t>UP</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="subscript"/></w:rPr><w:t>DN</w:t></w:r></w:p>"#;
+        let d = docx_with_anchor(box_anchor(content, "<wps:bodyPr/>", 2_400_000, 1_500_000));
+        let p = super::doc_pages(&d, None).expect("no pages");
+        let at = |t: &str| p.leaves[0].pieces.iter().find(|x| x.text == t).map(|x| (x.y_mm, x.size_pt));
+        let (cy, cs) = at("c").expect("c");
+        let (uy, us) = at("U").expect("U");
+        let (dy, ds) = at("D").expect("D");
+        assert!(uy > cy + 0.5 && us < cs, "raised: {uy} {us} against {cy} {cs}");
+        assert!(dy < cy - 0.2 && ds < cs, "lowered: {dy} {ds} against {cy} {cs}");
+    }
+
     /// Text that does not fit in the box is not drawn outside it (as Word clips it)
     #[test]
     fn text_that_does_not_fit_in_a_text_box_is_not_drawn_below_it() {

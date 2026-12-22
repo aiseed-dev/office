@@ -8559,6 +8559,15 @@ fn txbx_paras(naka: &str, want: &str) -> Option<Vec<book::ShapePara>> {
                 let e = rpr[i..].find('>').map_or(rpr.len(), |e| i + e);
                 r.font = ["w:ascii", "w:eastAsia"].iter().map(|k| attr_str(&rpr[i..e], k)).find(|v| !v.is_empty());
             }
+            // `w:vertAlign` (17.3.2.42): superscript and subscript
+            if let Some(i) = rpr.find("<w:vertAlign ") {
+                let e = rpr[i..].find('>').map_or(rpr.len(), |e| i + e);
+                r.vert = match attr_str(&rpr[i..e], "w:val").as_str() {
+                    "superscript" => Some(book::RunPosition::Superscript),
+                    "subscript" => Some(book::RunPosition::Subscript),
+                    _ => None,
+                };
+            }
             para.runs.push(r);
         }
         if !para.runs.is_empty() {

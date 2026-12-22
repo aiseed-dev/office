@@ -2206,13 +2206,7 @@ impl gpui::Element for InputSink {
                     }
                     c if c >= 3 => {
                         w.click_at(f32::from(rel.x), f32::from(rel.y), false);
-                        if w.keys_go_to_shape() {
-                            w.shape_ed.select_all();
-                            w.drag_select = false;
-                            cx.notify();
-                            return;
-                        }
-                        w.select_line();
+                        w.select_paragraph();
                         w.drag_select = false;
                     }
                     _ => {

@@ -1589,3 +1589,128 @@ fn copy_and_paste_carry_the_looks_between_the_body_and_a_shape(cx: &mut gpui::Te
         assert!(r.fmt.bold && r.size_pt == Some(18.0) && r.fmt.color.as_deref() == Some("C00000"));
     });
 }
+
+/// Superscript and subscript (`w:vertAlign`, ECMA-376 17.3.2.42) go with a copy between the body and a
+/// text box, and back
+#[gpui::test]
+fn copy_carries_superscript_and_subscript_between_the_body_and_a_text_box(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        with_text_box(this, "x2 H2O end", window, cx);
+        this.cancel_now(cx);
+        // the body: "2" of "x2" is superscript, the "2" of "H2O" is subscript
+        this.ed.move_to(1, false);
+        this.ed.move_to(2, true);
+        this.fmt_apply(&|r| r.fmt.superscript = true);
+        this.ed.move_to(4, false);
+        this.ed.move_to(5, true);
+        this.fmt_apply(&|r| r.fmt.subscript = true);
+        // copy "x2 H2O" into the end of the text box
+        this.ed.move_to(0, false);
+        this.ed.move_to(6, true);
+        this.copy_now(cx);
+        this.draw_sel = Some((paper::BoxKind::Anchor, 0));
+        this.enter(&ui::Enter, window, cx);
+        let end = this.shape_ed.text().len();
+        this.shape_ed.move_to(end, false);
+        this.paste_now(cx);
+        let a = this.doc.drawing_anchors()[0].clone();
+        assert_eq!(typeset::text_box_lines(&a).unwrap()[1], "BOXTWOx2 H2O", "{a}");
+        for c in typeset::text_box_contents(&a) {
+            let two = c.find(">2<").expect("the 2 of x2");
+            let run = &c[c[..two].rfind("<w:r>").unwrap()..two];
+            assert!(run.contains(r#"<w:vertAlign w:val="superscript"/>"#), "{run}");
+            let two = c.rfind(">2<").expect("the 2 of H2O");
+            let run = &c[c[..two].rfind("<w:r>").unwrap()..two];
+            assert!(run.contains(r#"<w:vertAlign w:val="subscript"/>"#), "{run}");
+            assert_eq!(c.matches("vertAlign").count(), 2, "only the two digits move: {c}");
+        }
+        // and from the box into the body
+        this.shape_ed.select_all();
+        this.copy_now(cx);
+        this.cancel_now(cx);
+        this.ed.move_to(this.doc.body_text().len(), false);
+        this.paste_now(cx);
+        let body = this.doc.body_text();
+        let at = body.rfind("BOXTWOx2").expect("pasted") + "BOXTWOx".len();
+        assert!(this.doc.run_at_pos(at + 1).unwrap().fmt.superscript, "superscript came back");
+        assert!(!this.doc.run_at_pos(at - 1).unwrap().fmt.superscript);
+        let h = body.rfind("H2O").unwrap() + 2;
+        assert!(this.doc.run_at_pos(h).unwrap().fmt.subscript, "subscript came back");
+    });
+}
+
+/// A numbered paragraph and a bulleted one go into a text box and come back as list paragraphs
+#[gpui::test]
+fn list_paragraphs_go_into_a_text_box_and_come_back(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        with_text_box(this, "plain\nfirst\nsecond", window, cx);
+        this.cancel_now(cx);
+        // "first" numbered, "second" bulleted
+        this.ed.move_to(8, false);
+        this.run_cmd("numbering", cx);
+        this.ed.move_to(this.doc.body_text().len(), false);
+        this.run_cmd("markers", cx);
+        let (n_kind, b_kind) = {
+            let ps: Vec<_> = this.doc.paragraphs().collect();
+            (ps[1].list, ps[2].list)
+        };
+        assert_eq!((n_kind, b_kind), (typeset::ListKind::Number, typeset::ListKind::Bullet));
+        let body = this.doc.body_text();
+        this.ed.move_to(body.find("first").unwrap(), false);
+        this.ed.move_to(body.len(), true);
+        this.copy_now(cx);
+        this.draw_sel = Some((paper::BoxKind::Anchor, 0));
+        this.enter(&ui::Enter, window, cx);
+        let end = this.shape_ed.text().len();
+        this.shape_ed.move_to(end, false);
+        // a new paragraph of the box first, so that both list paragraphs start in a paragraph of their own
+        this.shape_ed.insert("\n");
+        let end = this.shape_ed.text().len();
+        this.shape_ed.move_to(end, false);
+        this.paste_now(cx);
+        let a = this.doc.drawing_anchors()[0].clone();
+        let lines = typeset::text_box_lines(&a).unwrap();
+        assert_eq!(&lines[lines.len() - 2..], ["first", "second"], "{a}");
+        for c in typeset::text_box_contents(&a) {
+            let paras: Vec<&str> = c.split("<w:p>").skip(1).collect();
+            let n = paras.len();
+            let (num, bul) = (paras[n - 2], paras[n - 1]);
+            assert!(num.contains("<w:numPr>") && bul.contains("<w:numPr>"), "{c}");
+            let id = |p: &str| p[p.find("<w:numId w:val=\"").unwrap() + 16..].split('"').next().unwrap().to_string();
+            assert_ne!(id(num), id(bul), "a numbered and a bulleted list have different lists: {c}");
+        }
+        // back into the body
+        this.shape_ed.select_all();
+        this.copy_now(cx);
+        this.cancel_now(cx);
+        this.ed.move_to(this.doc.body_text().len(), false);
+        this.enter(&ui::Enter, window, cx);
+        this.paste_now(cx);
+        let ps: Vec<_> = this.doc.paragraphs().collect();
+        let n = ps.len();
+        assert_eq!((ps[n - 2].list, ps[n - 1].list), (typeset::ListKind::Number, typeset::ListKind::Bullet));
+    });
+}
+
+/// Three clicks select the paragraph (Euro-Office, Paragraph.js), in the body and in a text box
+#[gpui::test]
+fn three_clicks_select_the_paragraph_in_the_body_and_in_a_text_box(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        with_text_box(this, "alpha beta\ngamma", window, cx);
+        // in the box (two paragraphs): the caret in BOXTWO
+        let at = this.shape_ed.text().find("TWO").unwrap();
+        this.shape_ed.move_to(at, false);
+        this.select_paragraph();
+        let sel = this.shape_ed.selection();
+        assert_eq!(&this.shape_ed.text()[sel], "BOXTWO");
+        this.cancel_now(cx);
+        // in the body
+        this.ed.move_to(3, false);
+        this.select_paragraph();
+        let sel = this.ed.selection();
+        assert_eq!(&this.ed.text()[sel], "alpha beta");
+    });
+}

@@ -456,6 +456,8 @@ pub enum RunChange {
     Font(String),
     /// `RRGGBB`, or `None` for automatic
     Color(Option<String>),
+    /// `w:vertAlign` (17.3.2.42): `superscript`, `subscript` or `baseline`
+    VertAlign(&'static str),
 }
 
 /// What a button does to the text of a box: the letters `from..to` (characters of the lines
@@ -584,6 +586,13 @@ fn run_properties_changed(rpr: &str, ch: &RunChange) -> String {
             &mut kids,
             &["color"],
             vec![el("color", format!(r#"<w:color w:val="{}"/>"#, c.as_deref().unwrap_or("auto")))],
+            RPR_ORDER,
+        ),
+        // `baseline` is the default: the element goes away
+        RunChange::VertAlign(v) => put_property(
+            &mut kids,
+            &["vertAlign"],
+            if *v == "baseline" { Vec::new() } else { vec![el("vertAlign", format!(r#"<w:vertAlign w:val="{v}"/>"#))] },
             RPR_ORDER,
         ),
     }

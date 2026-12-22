@@ -899,6 +899,11 @@ impl Writer {
             if base.as_ref().map_or(r.fmt.color.is_some(), |l| l.color != r.fmt.color) {
                 runs.push(typeset::RunChange::Color(r.fmt.color.clone()));
             }
+            // Superscript and subscript (`w:vertAlign`, 17.3.2.42)
+            let (sup, sub) = (r.fmt.superscript, r.fmt.subscript);
+            if base.as_ref().map_or(sup || sub, |l| (l.sup, l.sub) != (sup, sub)) {
+                runs.push(typeset::RunChange::VertAlign(if sup { "superscript" } else if sub { "subscript" } else { "baseline" }));
+            }
             if !runs.is_empty() {
                 jobs.push(typeset::BoxFormat { from: char_at(&text, *a), to: char_at(&text, *b), runs, align: None, list: None });
             }
