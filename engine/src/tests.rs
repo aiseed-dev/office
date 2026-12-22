@@ -3351,6 +3351,71 @@ mod column_tests {
         assert!(s.breaks.is_empty(), "all in one page: {:?}", s.breaks);
     }
 
+    /// The line between balanced columns (`w:sep`, ECMA-376 17.6.4) runs from the top of the first
+    /// line of the columns to the foot of the tallest column: it does not reach the text of the
+    /// section that follows
+    #[test]
+    fn the_line_between_balanced_columns_has_the_height_of_the_columns() {
+        let data = test_font();
+        let m = Metrics::new(&data).unwrap();
+        let one = PageSetup::default();
+        let mut spec = ColumnSpec::NONE;
+        spec.sep = true;
+        let two = PageSetup { columns: 2, col_spec: spec, ..one };
+        let mut d = Document::plain("head\nm1\nm2\nm3\nm4\nm5\nm6\ntail");
+        let ends = |pg: PageSetup| Some(SectionBreak { raw: String::new(), page: pg, continuous: true });
+        if let Block::Para(p) = &mut d.blocks[0] {
+            p.sect = ends(one);
+        }
+        if let Block::Para(p) = &mut d.blocks[6] {
+            p.sect = ends(two);
+        }
+        d.page = Some(one);
+        let frame = Frame { measure_mm: one.measure_mm(), line_height_mm: 6.0, y0_mm: 24.0 };
+        let mut s = layout(&d, &m, &frame);
+        fold_columns_at(&mut s, &one, 24.0, &column_break_paras(&d));
+        let y = |t: &str| s.lines.iter().find(|l| l.text() == t).map(|l| l.y_mm).unwrap();
+        let sep: Vec<&Rule> = s.rules.iter().filter(|r| r.at[0] == r.at[2]).collect();
+        assert_eq!(sep.len(), 1, "{:?}", s.rules);
+        // the top of the first line of the columns (the lines hold their baseline)
+        assert!((sep[0].at[1] - (y("m1") - BASE_UP_MM)).abs() < 0.01, "top {} / m1 {}", sep[0].at[1], y("m1"));
+        // the foot of the columns: below the last line of the tallest column, above the text that follows
+        assert!(sep[0].at[3] > y("m3") && sep[0].at[3] <= y("tail") - BASE_UP_MM + 0.01, "end {} / m3 {} / tail {}", sep[0].at[3], y("m3"), y("tail"));
+    }
+
+    /// A paragraph that runs over from a column into one of another width is set again at the
+    /// width of the column it goes on in (`w:equalWidth="0"`, ECMA-376 17.6.4): the lines after
+    /// the column's end are as wide as the next column, and the next page starts at the first
+    /// column's width again
+    #[test]
+    fn a_paragraph_is_set_again_at_the_width_of_the_next_column() {
+        let data = test_font();
+        let m = Metrics::new(&data).unwrap();
+        let mut spec = ColumnSpec::NONE;
+        spec.widths_mm[..2].copy_from_slice(&[50.0, 100.0]);
+        spec.gaps_mm[0] = 10.0;
+        let pg = PageSetup { columns: 2, col_spec: spec, ..Default::default() };
+        let mut d = Document::plain("");
+        d.blocks.clear();
+        let mut p = Paragraph::default();
+        p.runs.push(Run { text: "the quick brown fox jumps over the lazy dog and then keeps running over the hills ".repeat(120), size_pt: Some(10.5), font: None, fmt: Default::default() });
+        d.blocks.push(Block::Para(p));
+        d.page = Some(pg);
+        let mut s = layout(&d, &m, &Frame { measure_mm: 50.0, line_height_mm: 6.4, y0_mm: 24.0 });
+        fold_columns_at(&mut s, &pg, 24.0, &column_break_paras(&d));
+        let wide = |l: &Line| l.cells.last().map_or(0.0, |c| c.x_mm + c.w_mm) - l.cells[0].x_mm;
+        let x0 = |l: &Line| l.cells[0].x_mm;
+        let pages = s.breaks.len() + 1;
+        let in_page = |l: &Line| s.breaks.iter().filter(|b| **b <= l.y_mm).count();
+        assert!(pages >= 2, "the paragraph runs over a page: {:?}", s.breaks);
+        for pgn in 0..pages {
+            let left_max = s.lines.iter().filter(|l| in_page(l) == pgn && x0(l) < 59.0).map(wide).fold(0.0f32, f32::max);
+            let right_max = s.lines.iter().filter(|l| in_page(l) == pgn && x0(l) >= 59.0).map(wide).fold(0.0f32, f32::max);
+            assert!(left_max <= 50.5, "page {pgn}, first column {left_max}");
+            assert!(right_max > 60.0 && right_max <= 100.5, "page {pgn}, second column {right_max}");
+        }
+    }
+
     /// The line numbers of a section (ECMA-376 17.6.8) are counted from `start + 1` over the lines
     /// of the body, left out for a paragraph with `w:suppressLineNumbers` (17.3.1.35) and for
     /// tables, shown at every `countBy`, restarted on each page or section, and stand left of

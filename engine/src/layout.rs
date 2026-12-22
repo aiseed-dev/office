@@ -2103,6 +2103,13 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
     let mut table_no = 0usize;
     // 直前に浮かぶ表を組んだか(直後の空の段落は表の横に置かれるので場所を取らない)
     let mut ukabu = false;
+    // Columns of different widths: the column the lines laid so far end in and the height of its
+    // first line, counted the way `fold_columns_at` cuts them (see `column_floats`); the lines of
+    // `uc_done` on are not counted yet, and the key tells that a page or section began
+    let mut uc_state: Option<(usize, f32)> = None;
+    let mut uc_done = 0usize;
+    let mut uc_key = (0usize, 0usize);
+    let mut uc_breaks: Vec<usize> = Vec::new();
     // The space after the paragraph above (mm), kept so that the next
     // paragraph's space before overlaps it instead of adding to it
     // ([`space_between_mm`])
@@ -2247,13 +2254,44 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
         }
         // この段落に効いている行長。節が変われば紙の幅も余白も変わるので、
         // **折り返しそのものがやり直しになる**(折る所だけの話ではない)
+        // Columns of different widths: where the columns of the paragraph begin (the height the
+        // columns are counted from), their height and their setup (ECMA-376 17.6.4)
+        let mut uneven_cols: Option<(PageSetup, usize, f32, f32)> = None;
         let block_measure = match sect_geo.get(bi).copied().or(doc.page.filter(|p| p.uneven_columns())) {
-            // Columns of different widths: the paragraph is set at the width of the column its
-            // first line falls in (the columns are counted from the last break of a page)
+            // Columns of different widths: the paragraph starts at the width of the column its
+            // first line falls in (the columns are counted from the last break of a page); the
+            // lines after the end of a column are set again at the width of the next one
             Some(pg) if pg.uneven_columns() => {
                 let span = (pg.h_mm - pg.bottom_mm - frame.y0_mm).max(10.0);
-                let from = sheet.breaks.last().copied().unwrap_or(frame.y0_mm).max(sheet.num_sects.last().map_or(0.0, |n| n.at));
-                let k = (((y - BASE_UP_MM - from).max(0.0) / span) as usize) % pg.cols();
+                let n = pg.cols();
+                if let Block::Para(pp) = block {
+                    if pp.column_break_before {
+                        uc_breaks.push(para_byte0);
+                    }
+                }
+                if uc_key != (sheet.breaks.len(), sheet.num_sects.len()) {
+                    uc_key = (sheet.breaks.len(), sheet.num_sects.len());
+                    uc_state = None;
+                    uc_done = sheet.lines.len();
+                }
+                for i in uc_done..sheet.lines.len() {
+                    let l = &sheet.lines[i];
+                    let forced = l.from_body && uc_breaks.contains(&l.para0) && (i == 0 || sheet.lines[i - 1].para0 != l.para0);
+                    uc_state = Some(match uc_state {
+                        None => (0, l.y_mm),
+                        Some((c, y0)) if (forced && l.y_mm > y0 + 0.01) || l.y_mm - y0 > span => ((c + 1) % n, l.y_mm),
+                        st => st.unwrap(),
+                    });
+                }
+                uc_done = sheet.lines.len();
+                // the column the paragraph's first line is in
+                let forced = uc_breaks.last() == Some(&para_byte0);
+                let (k, y0) = match uc_state {
+                    None => (0, y),
+                    Some((c, y0)) if (forced && y > y0 + 0.01) || y - y0 > span => ((c + 1) % n, y),
+                    Some(st) => st,
+                };
+                uneven_cols = Some((pg, k, y0, span));
                 pg.column_measure_at(k)
             }
             Some(pg) => pg.column_measure_mm(),
@@ -2428,7 +2466,10 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                         yoke = None;
                     }
                 }
-                let measure = (block_measure - indent_mm - migi_mm).max(em);
+                // A paragraph of columns of different widths is set at the widest one; the narrower
+                // columns hold the text back (see `column_floats`)
+                let widest = uneven_cols.map_or(block_measure, |(pg, _, _, _)| (0..pg.cols()).map(|k| pg.column_measure_at(k)).fold(block_measure, f32::max));
+                let measure = (widest - indent_mm - migi_mm).max(em);
                 // **塊の印の行は、紙に出しません**(2026-08-25)。
                 // `[source,python]` と `----` がそのまま印刷されていました。
                 // 印はここからここまでが塊だという合図で、文章ではありません
@@ -2756,7 +2797,11 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                             .flat_map(|h| h.2.iter()).map(|f| f.shifted(margin_top_f - was_page)).collect(),
                         None => Vec::new(),
                     };
-                    plan_floats = if ahead.is_empty() { Vec::new() } else { floats.iter().cloned().chain(ahead).collect() };
+                    let col_fl = match uneven_cols {
+                        Some((pg, k, y0, span)) if cap_lines == 0 && !doc.vertical => column_floats(&pg, k, y0, span, y, lh_plan, migi_mm, lh_of(para, frame, base, pfont.as_deref(), 0.0)),
+                        _ => Vec::new(),
+                    };
+                    plan_floats = if ahead.is_empty() && col_fl.is_empty() { Vec::new() } else { floats.iter().cloned().chain(ahead).chain(col_fl).collect() };
                     let fl_ref: &[crate::wrap::Float] = if plan_floats.is_empty() { &floats } else { &plan_floats };
                     let mut plan_own = (cap_lines == 0 && !doc.vertical && fl_ref.iter().any(|f| f.bottom() >= y - BASE_UP_MM))
                         .then(|| crate::wrap::WrapPlan::new(fl_ref, indent_mm, indent_mm + measure_full, y - BASE_UP_MM, lh_plan, lh_of(para, frame, base, pfont.as_deref(), 0.0)));
@@ -4687,13 +4732,13 @@ pub fn fold_columns_at(sheet: &mut Sheet, pg: &PageSetup, y0_mm: f32, col_breaks
     if pg.col_spec.sep {
         for page in 0..pages {
             let in_page: Vec<(usize, f32)> = sheet.lines.iter().zip(&line_strip).filter(|(_, k)| *k / n == page).map(|(l, k)| (*k % n, l.y_mm)).collect();
-            let top = page as f32 * pg.h_mm + y0_mm;
+            let top = page as f32 * pg.h_mm + y0_mm - BASE_UP_MM;
             for j in 0..n - 1 {
                 // The line stands where the column to the right has text
                 let Some(bottom) = in_page.iter().filter(|(c, _)| *c > j).map(|(_, y)| *y).reduce(f32::max) else { continue };
                 let x = pg.column_x(j) + pg.column_measure_at(j) + pg.column_gap_after(j) / 2.0;
-                let full = if page + 1 < pages { top + span } else { bottom + 6.0 };
-                sheet.rules.push(Rule { at: [x, top, x, full.min(top + span)], pt: 0.5, rgb: None, dash: 0 });
+                let full = if page + 1 < pages { top + span + BASE_UP_MM } else { bottom + 2.0 };
+                sheet.rules.push(Rule { at: [x, top, x, full.min(top + span + BASE_UP_MM)], pt: 0.5, rgb: None, dash: 0 });
             }
         }
     }
@@ -4950,19 +4995,62 @@ fn fold_sections(sheet: &mut Sheet, pg0: &PageSetup, y0_mm: f32, starts_column: 
         pages_of.dedup();
         for (pi, &pgn) in pages_of.iter().enumerate() {
             let in_page: Vec<(usize, f32)> = sheet.lines.iter().zip(&line_strip).filter(|(_, k)| strips[**k].sec == s && strips[**k].page == pgn).map(|(l, k)| (strips[*k].col, l.y_mm)).collect();
-            let top = strips.iter().find(|st| st.sec == s && st.page == pgn).map(|st| base[pgn] + st.top).unwrap_or(0.0);
+            // (the lines hold the y of their baseline; the line between the columns runs from the top
+            // of the first line to the foot of the last one, `BASE_UP_MM` above and 2 mm below it)
+            let top = strips.iter().find(|st| st.sec == s && st.page == pgn).map(|st| base[pgn] + st.top - BASE_UP_MM).unwrap_or(0.0);
             for j in 0..n - 1 {
                 let Some(bottom) = in_page.iter().filter(|(c, _)| *c > j).map(|(_, y)| *y).reduce(f32::max) else { continue };
                 let x = pgs[s].column_x(j) + pgs[s].column_measure_at(j) + pgs[s].column_gap_after(j) / 2.0;
                 let full = match region_end[s] {
-                    _ if pi + 1 < pages_of.len() => top + span,
-                    Some((rp, end)) if rp == pgn => base[pgn] + end,
-                    _ => bottom + 6.0,
+                    _ if pi + 1 < pages_of.len() => top + span + BASE_UP_MM,
+                    Some((rp, end)) if rp == pgn => base[pgn] + end - BASE_UP_MM,
+                    _ => bottom + 2.0,
                 };
-                sheet.rules.push(Rule { at: [x, top, x, full.min(top + span)], pt: 0.5, rgb: None, dash: 0 });
+                sheet.rules.push(Rule { at: [x, top, x, full.min(top + span + BASE_UP_MM)], pt: 0.5, rgb: None, dash: 0 });
             }
         }
     }
+}
+
+/// **The columns of different widths hold the text of a paragraph back** (`w:equalWidth="0"`,
+/// ECMA-376 17.6.4): the paragraph is set at the widest column, and for each narrower column a
+/// float takes what is right of the column's width, so that the lines after the end of a column
+/// are wrapped again at the width of the next. The first line of the paragraph stands at `y` in
+/// column `k`, whose first line is at `y0`; a column is `span` high, and its text goes on in the
+/// next column with the first line more than `span` below the column's first line (the cut of
+/// `fold_columns_at`). The lines are `pitch` apart as in the paragraph's plan, and the floats reach
+/// over the next three pages. `migi` is the right indent, `h` the height of a line box.
+#[allow(clippy::too_many_arguments)]
+fn column_floats(pg: &PageSetup, k: usize, y0: f32, span: f32, y: f32, pitch: f32, migi: f32, h: f32) -> Vec<crate::wrap::Float> {
+    let n = pg.cols();
+    let widest = (0..n).map(|j| pg.column_measure_at(j)).fold(0.0f32, f32::max);
+    let pitch = pitch.max(0.5);
+    let mut out = Vec::new();
+    // the first line of the column the text is in, and the origin the cut is measured from
+    let (mut start, mut origin) = (y, y0);
+    for c in 0..3 * n {
+        let steps = ((origin + span - start) / pitch + 1e-4).floor().max(0.0) + 1.0;
+        let next = start + steps * pitch;
+        let w = pg.column_measure_at((k + c) % n);
+        if w < widest - 0.01 {
+            // a line belongs to the column its top is in; the float meets a line box that starts
+            // in the column, not one that only reaches into it
+            let a = start - BASE_UP_MM + h - 0.1;
+            let b = next - BASE_UP_MM - 0.1;
+            out.push(crate::wrap::Float {
+                kind: crate::wrap::FloatKind::Square,
+                side: crate::wrap::Side::Left,
+                ext: [w - migi, widest + 1000.0, a, b.max(a + 0.01)],
+                dist: [0.0; 4],
+                eff: [0.0; 4],
+                page: 0.0,
+                clear_above: f32::MIN,
+            });
+        }
+        start = next;
+        origin = next;
+    }
+    out
 }
 
 /// **Puts the line numbers into the sheet** (`w:lnNumType`, ECMA-376 17.6.8) after the columns
