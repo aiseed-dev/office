@@ -1669,6 +1669,12 @@ impl Writer {
         let filter: Option<(String, bool)> = None;
         let draw_with_font = kind == "fontname";
         let (checked, separators): (Vec<&str>, Vec<&str>) = (checked.iter().map(|k| k.as_str()).collect(), separators.iter().map(|k| k.as_str()).collect());
+        // Euro-Office's border list: "Border Style" and "Border Color" open a sub menu (an arrow at
+        // the right), and "Inside" and "Inside Vertical" are greyed outside a table
+        // (Toolbar.js: brdInner and brdInnerVert are disabled when the caret is not in a table)
+        let borders = kind == "sp-borders";
+        let arrows: Vec<&str> = if borders { vec!["style", "color"] } else { Vec::new() };
+        let disabled: Vec<&str> = if borders && self.cursor_table().is_none() { vec!["inner", "innerv"] } else { Vec::new() };
         ui::picklist::panel_marks_scroll(
             &ui::picklist::Look {
                 bg: crate::dk::lc(0xFFFFFF),
@@ -1715,7 +1721,7 @@ impl Writer {
                 // draws the names it cannot render in its default face
                 font: draw_with_font.then(|| if font_draws_its_name(key) { key.to_string() } else { String::new() }),
             },
-            &[],
+            &arrows,
             move |key: &str| {
                 if kind != "sp-borders" {
                     return None;
@@ -1738,6 +1744,7 @@ impl Writer {
             },
             &checked,
             &separators,
+            &disabled,
             &self.list_scroll,
             cx,
             move |this: &mut Writer, key, cx| this.choose_list(kind, key, cx),
@@ -1748,6 +1755,10 @@ impl Writer {
     /// An event of the user: one step of undo of its own (the flag that says "this step took its
     /// checkpoint" is down before and after it, as `run_cmd` does)
     pub(crate) fn choose_list(&mut self, kind: &str, key: &str, cx: &mut gpui::Context<Self>) {
+        // The greyed rows of the border list do nothing (also with the keyboard)
+        if kind == "sp-borders" && matches!(key, "inner" | "innerv") && self.cursor_table().is_none() {
+            return;
+        }
         self.acted = false;
         self.choose_list_inner(kind, key, cx);
         self.acted = false;

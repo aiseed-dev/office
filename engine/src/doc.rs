@@ -758,6 +758,19 @@ impl ParaBorder {
         ((w - self.w_pt).abs() < 0.01 && (sp - self.space_pt).abs() < 0.01).then_some(self.pens)
     }
 
+    /// Whether two paragraphs with these borders are drawn as one box when they follow each
+    /// other with the same indents: the sides top, left, bottom and right (drawn or not, and
+    /// their pens: style, width, space, colour) agree. The `between` side is not compared, as
+    /// Euro-Office does not (`Paragraph.private_CompareBorderSettings`; ECMA-376 17.3.1.24)
+    pub fn same_box(&self, o: &ParaBorder) -> bool {
+        (0..4).all(|i| {
+            self.side(i) == o.side(i)
+                && (!self.side(i)
+                    || self.pens[i] == o.pens[i]
+                        && (self.pens[i].is_some() || (self.w_pt - o.w_pt).abs() < 0.001 && (self.space_pt - o.space_pt).abs() < 0.001))
+        })
+    }
+
     /// Whether side `i` is drawn, in the order of [`Self::pens`]: top, left, bottom, right, between
     pub fn side(&self, i: usize) -> bool {
         [self.top, self.left, self.bottom, self.right, self.between][i]

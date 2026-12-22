@@ -2373,6 +2373,68 @@ mod table_layout_tests {
         assert!((title.y_mm - plain.lines[0].y_mm - 4.5 * PT_TO_MM).abs() < 0.01, "title moved {}", title.y_mm - plain.lines[0].y_mm);
     }
 
+    /// Paragraphs that follow each other with the same borders and indents are one box: the top
+    /// rule over the first, the bottom rule under the last, the side lines through the space
+    /// between them, and a line between them only when `w:between` says so (ECMA-376 17.3.1.24,
+    /// 17.3.1.7). A page break before a paragraph, or other indents, start a new box.
+    #[test]
+    fn paragraphs_with_the_same_borders_are_one_box() {
+        let data = test_font();
+        let m = Metrics::new(&data).unwrap();
+        let frame = Frame { measure_mm: 100.0, line_height_mm: 6.0, y0_mm: 20.0 };
+        let pen = BorderPen::parse("single", Some("4"), Some("0"), Some("auto"));
+        let boxed = |d: &mut Document, i: usize, between: bool| {
+            if let Block::Para(p) = &mut d.blocks[i] {
+                p.border = ParaBorder { top: true, bottom: true, left: true, right: true, between, space_pt: 0.0, w_pt: 0.5, ..Default::default() };
+                p.border.pens = [pen, pen, pen, pen, if between { pen } else { None }];
+            }
+        };
+        let count = |s: &Sheet| {
+            let h = s.rules.iter().filter(|r| r.at[1] == r.at[3]).count();
+            let v: Vec<_> = s.rules.iter().filter(|r| r.at[0] == r.at[2]).collect();
+            (h, v.len(), v.iter().map(|r| r.at[3] - r.at[1]).fold(0.0f32, f32::max))
+        };
+        let mut d = Document::plain("one\ntwo\nthree");
+        for i in 0..3 {
+            boxed(&mut d, i, false);
+        }
+        let s = layout(&d, &m, &frame);
+        let (h, _, _) = count(&s);
+        assert_eq!(h, 2, "one top and one bottom line");
+        // the left line is one run of pieces that meet, through the space between the paragraphs
+        let mut left: Vec<[f32; 4]> = s.rules.iter().filter(|r| r.at[0] == r.at[2] && r.at[0] < 0.0).map(|r| r.at).collect();
+        left.sort_by(|a, b| a[1].total_cmp(&b[1]));
+        assert_eq!(left.len(), 3);
+        assert!(left.windows(2).all(|w| (w[0][3] - w[1][1]).abs() < 0.001), "{left:?}");
+        let tops: Vec<f32> = s.rules.iter().filter(|r| r.at[1] == r.at[3]).map(|r| r.at[1]).collect();
+        let (up, down) = (tops[0].min(tops[1]), tops[0].max(tops[1]));
+        assert!((left[0][1] - up).abs() < 0.3 && (left[2][3] - down).abs() < 0.3, "{left:?} {up} {down}");
+        // `between` draws a line between the paragraphs
+        let mut d = Document::plain("one\ntwo\nthree");
+        for i in 0..3 {
+            boxed(&mut d, i, true);
+        }
+        assert_eq!(count(&layout(&d, &m, &frame)).0, 4);
+        // The left line stands 0.5 mm and its width away from the text
+        let s = layout(&d, &m, &frame);
+        let left = s.rules.iter().filter(|r| r.at[0] == r.at[2]).map(|r| r.at[0]).fold(f32::MAX, f32::min);
+        assert!((left - (-0.5 - 0.5 * PT_TO_MM / 2.0)).abs() < 0.01, "left line at {left}");
+        // A paragraph with other indents, or after a page break, is a box of its own
+        let mut d = Document::plain("one\ntwo\nthree");
+        for i in 0..3 {
+            boxed(&mut d, i, false);
+        }
+        if let Block::Para(p) = &mut d.blocks[2] {
+            p.left_twips = 720;
+        }
+        assert_eq!(count(&layout(&d, &m, &frame)).0, 4);
+        if let Block::Para(p) = &mut d.blocks[2] {
+            p.left_twips = 0;
+            p.page_break_before = true;
+        }
+        assert_eq!(count(&layout(&d, &m, &frame)).0, 4);
+    }
+
     /// A dotted, dashed or double pen of a paragraph border is drawn as that (ECMA-376 17.18.2):
     /// the rule carries the break-up of the line, a double line is two rules, and a side
     /// that changed leaves the pens of the others

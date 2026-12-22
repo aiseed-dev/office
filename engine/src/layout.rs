@@ -935,6 +935,20 @@ pub(super) fn atama_no_gazou_mm(para: &Paragraph) -> f32 {
 /// How far past the end of a line a token may stand and still count as fitting (mm)
 const FIT_EPS_MM: f32 = 0.003;
 
+/// Whether `b` goes on in the box of `a` (ECMA-376 17.3.1.24 `w:pBdr`, 17.3.1.7 `w:between`):
+/// both have the same left and right edge of the text (Euro-Office compares the smaller of
+/// the left indent and the first line's, and the right indent) and the same top, left, bottom
+/// and right borders, and `b` does not start a page or a column, nor does `a` end a section
+/// (`Paragraph.private_CompareBorderSettings`, `Paragraph.Get_CompiledPr2`)
+pub(super) fn boxed_together(a: &Paragraph, b: &Paragraph) -> bool {
+    let edge = |p: &Paragraph| (p.left_twips + p.first_line_twips.min(0), p.indent, p.right_twips);
+    edge(a) == edge(b)
+        && a.border.same_box(&b.border)
+        && !b.page_break_before
+        && !b.column_break_before
+        && a.sect.is_none()
+}
+
 pub(super) fn left_mm(para: &Paragraph, em: f32) -> f32 {
     // A negative left indent (`w:ind w:left="-945"`) pulls the text into
     // the margin; it used to count as no indent (2026-09-19, a MHLW form
@@ -2328,11 +2342,17 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                 // **段落の背景色の始まり**を覚えます。終わりは行を積んだ
                 // 後に分かるので、そこで四角にします
                 let shade_top = y;
+                // Paragraphs that follow each other with the same borders and indents are one
+                // box: the top rule is above the first only, the bottom rule below the last
+                let box_prev = bi > 0 && matches!(doc.blocks.get(bi - 1), Some(Block::Para(q)) if boxed_together(q, para));
+                let box_next = matches!(doc.blocks.get(bi + 1), Some(Block::Para(q)) if boxed_together(para, q));
+                // where the space between this paragraph and the one before it begins
+                let gap_top = shade_top - mae_mm;
                 // The top rule stands above the text with its `w:space` between them
                 // (ECMA-376 17.3.1.7, 17.3.4): the first line starts below both
                 // (not for an empty paragraph that only carries a section break, which
                 // draws no rule)
-                if para.border.aru() && !(para.sect.is_some() && para.runs.iter().all(|r| r.text.trim().is_empty())) {
+                if para.border.aru() && !box_prev && !(para.sect.is_some() && para.runs.iter().all(|r| r.text.trim().is_empty())) {
                     y += para.border.top_pt() * PT_TO_MM;
                 }
                 let first_line_no = sheet.lines.len();
@@ -3265,7 +3285,25 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                 let sect_dake = para.sect.is_some()
                     && para.runs.iter().all(|r| r.text.trim().is_empty());
                 if para.border.aru() && !sect_dake {
-                    let (x0, x1) = (indent_mm, indent_mm + measure);
+                    // The box stands outside the text as Euro-Office draws it
+                    // (`Paragraph.js`, the side lines and `drawHorizontalBorder`): the left line
+                    // is 0.5 mm, its `w:space` and its own width left of the text, the right
+                    // line the same to the right, whatever the space is, 0 as well. The top
+                    // and bottom rules run between the outer edges of these two lines
+                    let hang = (para.first_line_twips.min(0) as f32) * 25.4 / 1440.0;
+                    let (tx0, tx1) = (indent_mm + hang, indent_mm + measure);
+                    let pen_w = |side: usize| match para.border.pens[side] {
+                        Some(p) if !p.is_none() => p.line_pt() * (2 * p.lines() as usize - 1) as f32,
+                        _ => para.border.w_pt,
+                    };
+                    let pen_sp = |side: usize| match para.border.pens[side] {
+                        Some(p) if !p.is_none() => p.space.unwrap_or(0) as f32,
+                        _ => para.border.space_pt,
+                    };
+                    let out_l = if para.border.left { (0.5 + (pen_w(1) + pen_sp(1)) * PT_TO_MM, 0.5 + (pen_sp(1) + pen_w(1) / 2.0) * PT_TO_MM) } else { (0.0, 0.0) };
+                    let out_r = if para.border.right { (0.5 + (pen_w(3) + pen_sp(3)) * PT_TO_MM, 0.5 + (pen_sp(3) + pen_w(3) / 2.0) * PT_TO_MM) } else { (0.0, 0.0) };
+                    let (x0, x1) = (tx0 - out_l.0, tx1 + out_r.0);
+                    let (vx0, vx1) = (tx0 - out_l.1, tx1 + out_r.1);
                     // **The rules make the paragraph taller** (2026-09-01): the top rule's
                     // width and `w:space` were added above the first line when it was laid
                     // (see `shade_top`), the bottom ones are added here.
@@ -3279,10 +3317,14 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                     // title.)
                     let aki = para.border.space_pt * PT_TO_MM;
                     let sita = y - BASE_UP_MM + aki + para.border.w_pt * PT_TO_MM / 2.0;
-                    y += para.border.bottom_pt() * PT_TO_MM;
+                    // A paragraph that goes on in the same box without a `between` rule takes
+                    // no room for a bottom rule
+                    if !box_next || para.border.between {
+                        y += para.border.bottom_pt() * PT_TO_MM;
+                    }
                     // The top rule's centre is half its width below the top of the first
                     // line's box
-                    let ue = if para.border.top {
+                    let ue = if para.border.top && !box_prev {
                         shade_top - BASE_UP_MM + para.border.w_pt * PT_TO_MM / 2.0
                     } else {
                         // The rule between two paragraphs, drawn above the second one
@@ -3290,27 +3332,20 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                         // against LibreOffice, see below)
                         shade_top - lh_of(para, frame, base, pfont.as_deref(), pitch) * 0.8
                     };
-                    // **`w:between` は「同じ指定の段落が続くときの間の線」です。**
+                    // **`w:between` is the line between paragraphs of one box.**
                     //
-                    // LibreOffice の読み手がこう扱います(`DomainMapper.cxx` の
-                    // `LN_CT_PBdr_between` と `DomainMapper_Impl::
-                    // handlePreviousParagraphBorderInBetween`):
+                    // LibreOffice's reader treats it so (`DomainMapper.cxx`,
+                    // `LN_CT_PBdr_between` and `DomainMapper_Impl::
+                    // handlePreviousParagraphBorderInBetween`): the line is drawn
+                    // **above the second paragraph** and the first one's bottom line
+                    // is not drawn. (Measured on the Cabinet Office's questionnaire,
+                    // 2026-09-03: the answer fields.)
                     //
-                    //   * `between` を持つ段落は、隣と罫線を繋げません
-                    //   * 前の段落も `between` を持っていれば、その線は
-                    //     **この段落の上**に引き、**前の段落の下の線は消します**
-                    //
-                    // 続きの塊では、線は2番目から後の段落の上と、最後の段落の
-                    // 下に出ます。うちは段落ごとに下へ1本引いていたので、
-                    // 本数は同じでも 3.3pt 下にずれていました(内閣府の調査票の
-                    // 記入欄。2026-09-03 発注者「実測以上に LibreOffice の
-                    // ロジックが重要」)
-                    let onaji = |b: Option<&Block>| {
-                        matches!(b, Some(Block::Para(q))
-                            if q.border.between && q.border == para.border)
-                    };
-                    let mae = onaji(doc.blocks.get(bi.wrapping_sub(1)));
-                    let tsugi = onaji(doc.blocks.get(bi + 1));
+                    // The left and right lines run through the space between the paragraphs of
+                    // the box: this paragraph's lines start where the space after the one before
+                    // ended and end after its own space after when another paragraph follows
+                    let v_top = if box_prev { gap_top - BASE_UP_MM } else { ue };
+                    let v_bottom = if box_next { y + space_after_mm(para, base) - BASE_UP_MM } else { sita };
                     // Each side is drawn with the width and the colour of its own
                     // pen when the file stated one (`w:sz` and `w:color` of
                     // `w:top`, ..., ECMA-376 17.3.1.24); without one, as before
@@ -3322,26 +3357,46 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                         }
                         _ => sheet.rules.push(Rule::new(at)),
                     };
-                    if para.border.top || mae {
-                        draw(&mut sheet, if para.border.top { 0 } else { 4 }, [x0, ue, x1, ue]);
+                    if box_prev {
+                        if para.border.between {
+                            draw(&mut sheet, 4, [x0, ue, x1, ue]);
+                        }
+                    } else if para.border.top {
+                        draw(&mut sheet, 0, [x0, ue, x1, ue]);
                     }
-                    if para.border.bottom && !tsugi {
+                    if para.border.bottom && !box_next {
                         draw(&mut sheet, 2, [x0, sita, x1, sita]);
                     }
                     if para.border.left {
-                        draw(&mut sheet, 1, [x0, ue, x0, sita]);
+                        draw(&mut sheet, 1, [vx0, v_top, vx0, v_bottom]);
                     }
                     if para.border.right {
-                        draw(&mut sheet, 3, [x1, ue, x1, sita]);
+                        draw(&mut sheet, 3, [vx1, v_top, vx1, v_bottom]);
                     }
                 }
                 // **段落の背景色**(2026-08-27)。模型に在り、画面は塗って
                 // いたのに、組む所で落としていたので紙と PDF に出ていません
                 // でした。註記の帯も見出しの背景も印刷で消えます
                 if let Some(c) = para.shade.as_deref() {
-                    let h = (y - shade_top).max(lh_of(para, frame, base, pfont.as_deref(), pitch));
+                    let mut h = (y - shade_top).max(lh_of(para, frame, base, pfont.as_deref(), pitch));
+                    // Paragraphs that are one box and all have a shading are filled through the
+                    // space between them: this one down to the next (Euro-Office,
+                    // `Paragraph.js` shading: the space after is filled when the next paragraph
+                    // is in the group and has a shading too)
+                    if box_next && matches!(doc.blocks.get(bi + 1), Some(Block::Para(q)) if q.shade.is_some()) {
+                        h += space_after_mm(para, base);
+                    }
+                    // A box with a left or right line is filled out to the lines
+                    let (fl, fr) = if para.border.aru() && !sect_dake {
+                        let side = |on: bool, i: usize| if on { 0.5 + (para.border.pens[i].filter(|p| !p.is_none()).map_or(para.border.w_pt, |p| p.line_pt() * (2 * p.lines() as usize - 1) as f32) + para.border.pens[i].filter(|p| !p.is_none()).map_or(para.border.space_pt, |p| p.space.unwrap_or(0) as f32)) * PT_TO_MM } else { 0.0 };
+                        (side(para.border.left, 1), side(para.border.right, 3))
+                    } else {
+                        (0.0, 0.0)
+                    };
+                    let up = if box_prev && matches!(doc.blocks.get(bi - 1), Some(Block::Para(q)) if q.shade.is_some()) { mae_mm } else { 0.0 };
+                    h += up;
                     sheet.fills.push((
-                        [indent_mm, shade_top - lh_of(para, frame, base, pfont.as_deref(), pitch) * 0.8, measure, h],
+                        [indent_mm - fl, shade_top - up - lh_of(para, frame, base, pfont.as_deref(), pitch) * 0.8, measure + fl + fr, h],
                         c.to_string(),
                     ));
                 }
