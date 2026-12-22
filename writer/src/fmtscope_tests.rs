@@ -1064,3 +1064,27 @@ fn the_paragraph_mark_stands_at_the_end_of_a_paragraph_only(cx: &mut gpui::TestA
         assert_eq!(ends, 3, "one mark for each of the three paragraphs, not one for each line");
     });
 }
+
+#[gpui::test]
+fn replace_takes_the_selected_text_into_the_search_box_and_keeps_the_panel(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        this.native = false;
+        this.ed = Editor::new("one garden gate garden");
+        this.relayout();
+        this.ed.move_to(4, false);
+        this.ed.move_to(10, true); // "garden"
+        this.run_cmd("replace", cx);
+        assert!(this.find_open && this.nav_open && this.nav_tab == 2);
+        assert_eq!(this.find_ed.text(), "garden", "the selected word is in the search box");
+        assert_eq!(this.find_field, 1, "the caret is in the replace box");
+        // A second press keeps the panel open
+        this.run_cmd("replace", cx);
+        assert!(this.find_open && this.nav_open && this.nav_tab == 2);
+        assert_eq!(this.find_ed.text(), "garden");
+        // Without a selection the box keeps what was in it
+        this.ed.move_to(1, false);
+        this.run_cmd("replace", cx);
+        assert_eq!(this.find_ed.text(), "garden");
+    });
+}

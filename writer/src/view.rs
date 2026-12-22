@@ -988,6 +988,15 @@ impl Render for Writer {
                 }
             }
         }
+        // The hits of the search panel, all marked (Euro-Office marks every match yellow)
+        let hits: Vec<(usize, usize)> = {
+            let term = self.find_ed.text().to_string();
+            if self.find_open && self.nav_open && self.nav_tab == 2 && !term.is_empty() && self.target == Target::Body {
+                crate::search::find_all(&self.ed.text().to_string(), &term, self.find_case, self.find_whole)
+            } else {
+                Vec::new()
+            }
+        };
         for (li, line) in self.page.lines.iter().enumerate() {
             // (a line out of the window is not looked at, not even for its characters)
             if !self.page.vertical && (line.y_mm < win_from || line.y_mm > win_to) {
@@ -1091,6 +1100,19 @@ impl Render for Writer {
                 Some(_) => (0..0, false),
                 None => (self.ed.selection(), false),
             };
+            if line.from_body && !hits.is_empty() {
+                let (ls, le) = (line.byte0, line.byte_end());
+                for &(hs, he) in hits.iter().filter(|(s, e)| *s < le && *e > ls) {
+                    let (a, b) = (hs.max(ls) - ls, he.min(le) - ls);
+                    let xr = |upto: usize| -> f32 { line.x_at(upto) - line.cells[0].x_mm };
+                    paper = paper.child(div().absolute()
+                        .left(px((x0 + xr(a)) * pxmm))
+                        .top(px(top + sz * if pics { SEL_DROP_PIC } else { SEL_DROP }))
+                        .w(px((xr(b) - xr(a)).max(1.5) * pxmm))
+                        .h(px(sz * 1.2))
+                        .bg(gpui::Rgba { r: 1.0, g: 0.93, b: 0.0, a: 0.55 }));
+                }
+            }
             if !selr.is_empty() {
                 let mine = kakeru || match self.target {
                     Target::Body => line.from_body,

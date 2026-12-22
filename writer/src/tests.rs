@@ -1931,6 +1931,8 @@ mod marker_tests {
             this.set_doc(Document::plain("abc cat dog cat"));
             this.run_cmd("replace", cx);
             assert!(this.find_open && !this.dialog_open(), "the search panel dims the ribbon");
+            // Replace puts the caret in the replace box; the term is typed in the search box
+            this.find_field = 0;
             this.find_ed = Editor::new("cat");
             this.on_edited();
             assert_eq!(this.ed.selection(), 4..7, "the first hit is not selected while typing");

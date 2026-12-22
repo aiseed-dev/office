@@ -909,15 +909,21 @@ impl Writer {
                 self.set_para_style(next);
             }
             // 置換のパネル。開いている間、打鍵は検索欄に入る
+            // Euro-Office opens the search panel at the left with the selected text in the search
+            // box and the caret in the replace box. A second press keeps the panel open
             "replace" => {
-                // Euro-Office opens the search panel at the left; the same key closes it
-                if self.find_open && self.nav_open && self.nav_tab == 2 {
-                    self.find_open = false;
-                    self.nav_open = false;
-                } else {
-                    self.lp_select(2);
-                    self.status = ui::t!("type_search_term_enter").into();
+                let sel = self.ed.selection();
+                let picked = (self.target == Target::Body && !sel.is_empty())
+                    .then(|| self.ed.text().get(sel.clone()).map(str::to_string))
+                    .flatten()
+                    .filter(|t| !t.contains('\n'));
+                self.lp_select(2);
+                if let Some(t) = picked {
+                    self.find_ed = Editor::new(&t);
+                    self.find_replaced = None;
                 }
+                self.find_field = 1;
+                self.status = ui::t!("type_search_term_enter").into();
             }
             // 画面の倍率。50〜200%。紙は変わらない
             // 見え方だけの切り替え(文書は変わらない)
