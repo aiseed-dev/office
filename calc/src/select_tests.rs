@@ -885,3 +885,109 @@ fn saving_while_typing_into_a_shape_keeps_the_typed_text(cx: &mut gpui::TestAppC
         let _ = std::fs::remove_dir_all(dir);
     });
 }
+
+/// A drawing of another program with pictures and shapes: delete, move and edit a mix of them,
+/// save, Undo the deletion, edit again and save again. Every object not touched stays as it was
+/// in the file, and the one that Undo brought back is in the file again.
+#[gpui::test]
+fn saves_and_undo_between_them_keep_the_drawing_of_another_program(cx: &mut gpui::TestAppContext) {
+    use std::io::{Read, Write};
+    let dir = std::env::temp_dir().join(format!("calc-drawing-saves-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // A file with six objects, from which the mark of this program is taken out
+    let mut b = book::Book::new();
+    let pic = |r: u32| book::SheetImage {
+        at: Pos::new(r, 0),
+        dx_px: 0.0,
+        dy_px: 0.0,
+        width_px: 40.0,
+        height_px: 30.0,
+        data: book::image_format::BLANK_PNG.to_vec(),
+        z: 0,
+    };
+    let shp = |r: u32, t: &str| book::SheetShape {
+        at: Pos::new(r, 3),
+        width_px: 80.0,
+        height_px: 40.0,
+        kind: "rect".into(),
+        text: Some(t.into()),
+        ..Default::default()
+    };
+    b.sheets[0].images_new.extend([pic(1), pic(5)]);
+    b.sheets[0].shapes_new.extend([shp(2, "A"), shp(6, "B"), shp(10, "C"), shp(14, "D")]);
+    let mut buf = std::io::Cursor::new(Vec::new());
+    sheet::xlsx::write(&b, &mut buf).unwrap();
+    let f = dir.join("d.xlsx");
+    {
+        let mut z = zip::ZipArchive::new(std::io::Cursor::new(buf.into_inner())).unwrap();
+        let mut w = zip::ZipWriter::new(std::fs::File::create(&f).unwrap());
+        for i in 0..z.len() {
+            let mut e = z.by_index(i).unwrap();
+            let name = e.name().to_string();
+            let mut data = Vec::new();
+            e.read_to_end(&mut data).unwrap();
+            if name.starts_with("xl/drawings/drawing") && name.ends_with(".xml") {
+                data = String::from_utf8(data).unwrap().replace("<!--aiseed-office:own-->", "").into_bytes();
+            }
+            w.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            w.write_all(&data).unwrap();
+        }
+        w.finish().unwrap();
+    }
+    let anchors = |f: &std::path::Path| -> Vec<String> {
+        let mut z = zip::ZipArchive::new(std::fs::File::open(f).unwrap()).unwrap();
+        let mut s = String::new();
+        for i in 0..z.len() {
+            let mut e = z.by_index(i).unwrap();
+            if e.name().starts_with("xl/drawings/drawing") && e.name().ends_with(".xml") {
+                e.read_to_string(&mut s).unwrap();
+            }
+        }
+        s.split("<xdr:oneCellAnchor>").skip(1).map(|a| a.split("</xdr:oneCellAnchor>").next().unwrap().to_string()).collect()
+    };
+    let joined = |a: &str| a.split("<a:t>").skip(1).filter_map(|x| x.split("</a:t>").next()).collect::<String>();
+    let first = anchors(&f);
+    assert_eq!(first.len(), 6);
+    let c = cx.update(|cx| cx.new(|cx| Calc::new(Some(f.clone()), cx)));
+    c.update(cx, |this, cx| {
+        assert_eq!((this.sheet().images.len(), this.sheet().shapes.len()), (2, 4));
+        // First picture and shape C go; B is typed over; D moves
+        this.checkpoint();
+        this.sheet_mut().images.remove(0);
+        let mut p = this.sheet().shapes[1].paras_or_plain();
+        p[0].runs = vec![book::RichRun { text: "B2".into(), ..Default::default() }];
+        this.sheet_mut().shapes[1].set_paras(p);
+        this.sheet_mut().shapes[3].dx_px += 20.0;
+        this.sheet_mut().shapes.remove(2);
+        this.dirty = true;
+        this.save(false, cx);
+        let second = anchors(&f);
+        assert_eq!(second.len(), 4, "{second:#?}");
+        assert!(second.iter().any(|a| joined(a) == "A"));
+        assert_eq!(second.iter().find(|a| joined(a) == "A"), first.iter().find(|a| joined(a) == "A"), "A changed");
+        // Undo: the step brings back what was deleted and edited
+        this.undo_now();
+        assert_eq!((this.sheet().images.len(), this.sheet().shapes.len()), (2, 4));
+        // Edit A, save again
+        let mut p = this.sheet().shapes[0].paras_or_plain();
+        p[0].runs = vec![book::RichRun { text: "A2".into(), ..Default::default() }];
+        this.checkpoint();
+        this.sheet_mut().shapes[0].set_paras(p);
+        this.dirty = true;
+        this.save(false, cx);
+        let third = anchors(&f);
+        // Every object of the model is in the file once: 2 pictures and 4 shapes
+        assert_eq!(third.len(), 6, "{third:#?}");
+        let by = |v: &[String], t: &str| v.iter().find(|a| joined(a) == t).cloned();
+        assert!(by(&third, "A2").is_some() && by(&third, "A").is_none());
+        assert_eq!(by(&third, "B"), by(&first, "B"), "B is not as the file had it");
+        // C was deleted by the first save and brought back by Undo: it is written again
+        assert!(by(&third, "C").is_some(), "the shape that Undo brought back is not in the file");
+        assert_eq!(by(&third, "D"), by(&first, "D"));
+        assert_eq!(third.iter().filter(|a| a.contains("<xdr:pic>")).count(), 2);
+        // The file read again
+        let (back, _) = sheet::xlsx::read(std::fs::File::open(&f).unwrap()).unwrap();
+        assert_eq!((back.sheets[0].images.len() + back.sheets[0].images_new.len(), back.sheets[0].shapes.len() + back.sheets[0].shapes_new.len()), (2, 4));
+    });
+    let _ = std::fs::remove_dir_all(dir);
+}

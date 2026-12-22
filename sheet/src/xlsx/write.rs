@@ -836,7 +836,7 @@ fn named_rel_ids(xml: &str) -> Vec<String> {
 /// Takes the anchors marked [`OWN_MARK`] out of the carried drawing `dpath`, and the
 /// relationships of the drawing that only they used, and the parts (pictures) no relationship
 /// of the carried parts reaches any more
-fn strip_own_anchors(carried: &mut Vec<(String, Vec<u8>)>, dpath: &str) {
+fn strip_own_anchors(carried: &mut Vec<(String, Vec<u8>)>, dpath: &str, extra_kept: &[String], dropped: &mut std::collections::HashSet<String>) {
     let Some(pos) = carried.iter().position(|(n, _)| n == dpath) else { return };
     let xml = String::from_utf8_lossy(&carried[pos].1).to_string();
     if !xml.contains(OWN_MARK) {
@@ -854,8 +854,24 @@ fn strip_own_anchors(carried: &mut Vec<(String, Vec<u8>)>, dpath: &str) {
         used.extend(named_rel_ids(&out[a..b]));
         out.replace_range(a..b, "");
     }
-    carried[pos].1 = out.clone().into_bytes();
-    let still: std::collections::HashSet<String> = named_rel_ids(&out).into_iter().collect();
+    carried[pos].1 = out.into_bytes();
+    release_drawing_rels(carried, dpath, used, extra_kept, dropped);
+}
+
+/// The relationships of the carried drawing `dpath` that named `used` ids and that the drawing
+/// no longer names, and then the parts nothing reaches any more: the picture or chart part they
+/// led to and what that part leads to in turn (its relationships, the embedded workbook of a
+/// chart, its colours and style parts). A part that another relationship still reaches stays.
+/// The names of the parts taken out go into `dropped`, for the content types.
+fn release_drawing_rels(
+    carried: &mut Vec<(String, Vec<u8>)>,
+    dpath: &str,
+    mut used: Vec<String>,
+    extra_kept: &[String],
+    dropped: &mut std::collections::HashSet<String>,
+) {
+    let Some(pos) = carried.iter().position(|(n, _)| n == dpath) else { return };
+    let still: std::collections::HashSet<String> = named_rel_ids(&String::from_utf8_lossy(&carried[pos].1)).into_iter().collect();
     used.retain(|id| !still.contains(id));
     if used.is_empty() {
         return;
@@ -881,20 +897,17 @@ fn strip_own_anchors(carried: &mut Vec<(String, Vec<u8>)>, dpath: &str) {
         }
     }
     carried[rpos].1 = rels.into_bytes();
-    // A part that some other relationship of the carried parts still reaches stays
-    for t in gone_targets {
-        let reached = carried.iter().any(|(n, buf)| {
-            let Some((rdir, rbase)) = n.rsplit_once("/_rels/") else { return false };
-            let _ = rbase;
-            n.ends_with(".rels")
-                && parse_rels(&String::from_utf8_lossy(buf))
-                    .into_iter()
-                    .any(|(_, _, tg, ext)| !ext && part_target(rdir, &tg) == t)
-        });
-        if !reached {
-            carried.retain(|(n, _)| *n != t);
-        }
-    }
+    // What the parts that are gone lead to, and of that what no part that stays leads to
+    let all: std::collections::HashSet<String> = parts_left_over(carried, gone_targets.clone(), Vec::new());
+    let mut kept: Vec<String> = carried
+        .iter()
+        .map(|(n, _)| n.clone())
+        .filter(|n| !n.ends_with(".rels") && !all.contains(n))
+        .collect();
+    kept.extend(extra_kept.iter().cloned());
+    let left = parts_left_over(carried, gone_targets, kept);
+    carried.retain(|(n, _)| !left.contains(n));
+    dropped.extend(left);
 }
 
 fn part_target(dir: &str, target: &str) -> String {
@@ -1727,9 +1740,48 @@ pub struct WriteReport {
     /// One line for each kind of thing that the model holds and the xlsx does not get
     /// (`…(保存で失われる)`, as the notes of the readers)
     pub notes: Vec<String>,
+    /// For each sheet whose drawing of the original was carried: where each anchor of the drawing
+    /// as it was read is in the drawing as written, `None` for one that is gone. The numbers
+    /// the model keeps for the pictures, shapes and charts it read (`z`) follow it
+    /// ([`renumber_anchors`]), so that the next save finds each one again in the file just written.
+    pub anchors: Vec<(usize, Vec<Option<u32>>)>,
+}
+
+/// Gives the pictures, shapes and charts of `sh` that were read from the file the numbers of
+/// their anchors in the file that was written (`map`, see [`WriteReport::anchors`]); one whose
+/// anchor is gone gets [`book::DETACHED_Z`], and the next save writes it as a new object
+pub fn renumber_sheet(sh: &mut book::Sheet, map: &[Option<u32>]) {
+    let to = |z: u32| -> u32 {
+        if z == book::DETACHED_Z {
+            z
+        } else {
+            map.get(z as usize).copied().flatten().unwrap_or(book::DETACHED_Z)
+        }
+    };
+    for im in sh.images.iter_mut().filter(|im| im.z != u32::MAX) {
+        im.z = to(im.z);
+    }
+    for s in sh.shapes.iter_mut().filter(|s| s.chart_part == 0) {
+        s.z = to(s.z);
+    }
+    for c in sh.read_charts.iter_mut() {
+        c.z = to(c.z);
+    }
+}
+
+/// [`renumber_sheet`] for the sheets of a book, as the report of the write says
+pub fn renumber_anchors(book: &mut Book, rep: &WriteReport) {
+    for (i, map) in &rep.anchors {
+        if let Some(sh) = book.sheets.get_mut(*i) {
+            renumber_sheet(sh, map);
+        }
+    }
 }
 
 thread_local! {
+    /// For each sheet whose carried drawing was written: where each anchor of the drawing as it
+    /// was read is in the drawing as written (None when it is gone)
+    static ANCHOR_MAP: std::cell::RefCell<Vec<(usize, Vec<Option<u32>>)>> = const { std::cell::RefCell::new(Vec::new()) };
     /// Set when a picture of a format that cannot be told by its first bytes is written
     static UNKNOWN_PICTURE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
@@ -1741,8 +1793,10 @@ pub fn write_with_report<R: Read + Seek, W: Write + Seek>(
     dst: W,
 ) -> Result<WriteReport, String> {
     UNKNOWN_PICTURE.with(|c| c.set(false));
+    ANCHOR_MAP.with(|m| m.borrow_mut().clear());
     write_with(book, original, dst)?;
     let mut rep = WriteReport::default();
+    rep.anchors = ANCHOR_MAP.with(|m| std::mem::take(&mut *m.borrow_mut()));
     if UNKNOWN_PICTURE.with(|c| c.replace(false)) {
         rep.notes.push("画像(形式が分からず、Excel で開けない。保存で失われる)".to_string());
     }
@@ -1854,6 +1908,30 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
     if book.has_data() {
         return write_with(&book.expanded(), original, dst);
     }
+    // A picture or shape whose anchor is no longer in the file (a save took it out and an Undo
+    // brought it back) is written like one made in the app
+    if book.sheets.iter().any(|s| {
+        s.images.iter().any(|i| i.z == book::DETACHED_Z) || s.shapes.iter().any(|p| p.z == book::DETACHED_Z && p.chart_part == 0 && p.read_chart == 0)
+    }) {
+        let mut own = book.clone();
+        for s in &mut own.sheets {
+            let (gone, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut s.images).into_iter().partition(|i| i.z == book::DETACHED_Z);
+            s.images = rest;
+            s.images_new.extend(gone.into_iter().map(|mut i| {
+                i.z = 0;
+                i
+            }));
+            let (gone, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut s.shapes)
+                .into_iter()
+                .partition(|p| p.z == book::DETACHED_Z && p.chart_part == 0 && p.read_chart == 0);
+            s.shapes = rest;
+            s.shapes_new.extend(gone.into_iter().map(|mut p| {
+                p.z = 0;
+                p
+            }));
+        }
+        return write_with(&own, original, dst);
+    }
     // Without the original file nothing carries the shapes that were read
     // (from an adoc book, or an xlsx saved on its own), so they are written
     // like the ones made in the app
@@ -1873,6 +1951,8 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
     let mut chart_kept = vec![false; book.sheets.len()];
     // The parts of the original that only its removed sheets use
     let mut left_over: std::collections::HashSet<String> = Default::default();
+    // Parts taken out of the carried ones because the objects that named them were deleted
+    let mut dropped_parts: std::collections::HashSet<String> = Default::default();
     let mut sheet_extras: Vec<String> = Vec::new();
     // The legacy drawing of each sheet (form controls, embedded objects) and the VML parts
     let mut sheet_legacy: Vec<LegacyCarry> = Vec::new();
@@ -2436,12 +2516,20 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
     // 無いシートは drawingC{N}.xml を新しく作る
     let mut media_out: Vec<(String, Vec<u8>)> = Vec::new();
     let mut fresh_parts: Vec<(String, String)> = Vec::new();
-    // The pictures read from the file that were moved or resized in the app: their anchors in
-    // the carried drawing are rewritten; everything else of the drawing stays as it was
-    for (i, sh) in book.sheets.iter().enumerate() {
-        if sh.images.is_empty() {
-            continue;
+    // What the parts that are generated (the workbook, the sheets) lead to: it stays whatever
+    // the drawings no longer name
+    let mut extra_kept: Vec<String> = vec!["xl/workbook.xml".to_string()];
+    for onr in orig_sheet_rels.iter().flatten() {
+        for (_, _, t, ext) in parse_rels(onr) {
+            if !ext {
+                extra_kept.push(resolve_target(&t));
+            }
         }
+    }
+    // The pictures, shapes and charts read from the file that were moved, resized, deleted or
+    // given other text in the app: their anchors in the carried drawing are rewritten in one
+    // pass; everything else of the drawing stays as it was
+    for (i, sh) in book.sheets.iter().enumerate() {
         let dpath = orig_sheet_rels.get(i).cloned().flatten().and_then(|onr| {
             parse_rels(&onr)
                 .into_iter()
@@ -2450,6 +2538,11 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
         });
         let Some(dpath) = dpath else { continue };
         let cells = Cells { sh, basis: &book.col_basis };
+        let minor = carried
+            .iter()
+            .find(|(n, _)| n.starts_with("xl/theme/theme"))
+            .and_then(|(_, b)| super::read::minor_face(&String::from_utf8_lossy(b)))
+            .unwrap_or_else(|| "Calibri".into());
         // Whether the picture an anchor names is in the package
         let rels_name = {
             let (dir, base) = dpath.rsplit_once('/').unwrap_or(("xl/drawings", &dpath));
@@ -2467,38 +2560,20 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 parts.iter().any(|(n, ok)| *n == path && *ok)
             })
         };
+        let mut gone_ids: Vec<String> = Vec::new();
         for (name, buf) in carried.iter_mut() {
             if *name == dpath {
                 let xml = String::from_utf8_lossy(buf).to_string();
-                if let Some(moved) = move_read_pictures(&xml, &sh.images, &cells, &readable) {
-                    *buf = moved.into_bytes();
-                }
-            }
-        }
-    }
-    // The shapes read from the file that were moved, resized, deleted or given other text
-    for (i, sh) in book.sheets.iter().enumerate() {
-        let dpath = orig_sheet_rels.get(i).cloned().flatten().and_then(|onr| {
-            parse_rels(&onr)
-                .into_iter()
-                .find(|(_, ty, _, _)| ty.ends_with("/drawing"))
-                .map(|(_, _, t, _)| resolve_target(&t))
-        });
-        let Some(dpath) = dpath else { continue };
-        let cells = Cells { sh, basis: &book.col_basis };
-        let minor = carried
-            .iter()
-            .find(|(n, _)| n.starts_with("xl/theme/theme"))
-            .and_then(|(_, b)| super::read::minor_face(&String::from_utf8_lossy(b)))
-            .unwrap_or_else(|| "Calibri".into());
-        for (name, buf) in carried.iter_mut() {
-            if *name == dpath {
-                let xml = String::from_utf8_lossy(buf).to_string();
-                if let Some(x) = patch_read_drawing(&xml, sh, &cells, &minor) {
+                let (patched, map, ids) = patch_read_drawing(&xml, sh, &cells, &minor, &readable);
+                if let Some(x) = patched {
                     *buf = x.into_bytes();
                 }
+                ANCHOR_MAP.with(|m| m.borrow_mut().push((i, map)));
+                gone_ids = ids;
             }
         }
+        // The parts only the anchors taken out led to go with them
+        release_drawing_rels(&mut carried, &dpath, gone_ids, &extra_kept, &mut dropped_parts);
     }
     // The charts of the file keep the values they were saved with in their caches: they are
     // made from the cells again, so a chart that follows a changed value is saved with it
@@ -2522,7 +2597,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 .map(|(_, _, t, _)| resolve_target(&t))
         });
         if let Some(dpath) = dpath {
-            strip_own_anchors(&mut carried, &dpath);
+            strip_own_anchors(&mut carried, &dpath, &extra_kept, &mut dropped_parts);
         }
     }
     // 連番は原本にある imageC の続きから(前の保存で足した分と衝突しない)
@@ -2803,6 +2878,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 || part.starts_with("/xl/tables/")
                 || part == "/xl/metadata.xml"
                 || left_over.contains(part.trim_start_matches('/'))
+                || dropped_parts.contains(part.trim_start_matches('/'))
                 || (orig_ct.is_some()
                     && (part.starts_with("/xl/worksheets/")
                         || (part.starts_with("/xl/chartsheets/") && !any_chart)
@@ -5016,7 +5092,7 @@ pub(super) fn image_anchor_xml(im: &book::SheetImage, rid: &str, svg_rid: Option
 /// the others are the anchor `z` of the drawing, counted as the reader counts them. An anchor
 /// whose picture still has the place and size it was read with stays byte for byte as it was.
 /// None when no anchor changes.
-fn move_read_pictures(xml: &str, imgs: &[book::SheetImage], cells: &Cells, readable: &dyn Fn(&str) -> bool) -> Option<String> {
+fn read_picture_patches(xml: &str, imgs: &[book::SheetImage], cells: &Cells, readable: &dyn Fn(&str) -> bool) -> Vec<(usize, usize, String)> {
     let theme: Vec<String> = book::theme::OFFICE.iter().map(|s| s.to_string()).collect();
     let (entries, spans) = super::read::parse_drawing_anchors_spans(xml, &theme);
     let is_pic = |e: usize| matches!(entries[e].5, super::read::DrawKind::Image(_));
@@ -5063,15 +5139,7 @@ fn move_read_pictures(xml: &str, imgs: &[book::SheetImage], cells: &Cells, reada
             patches.push((a, b, t));
         }
     }
-    if patches.is_empty() {
-        return None;
-    }
-    patches.sort_by_key(|p| std::cmp::Reverse(p.0));
-    let mut out = xml.to_string();
-    for (a, b, t) in patches {
-        out.replace_range(a..b, &t);
-    }
-    Some(out)
+    patches
 }
 
 /// The start and end of every `a:p` inside the `txBody` of an anchor (as byte positions of the
@@ -5422,21 +5490,51 @@ fn read_chart_patches(xml: &str, charts: &[book::ReadChart], cells: &Cells) -> V
     patches
 }
 
-/// The shapes and charts of the file changed in the app, written into the carried drawing. The
-/// numbers of the anchors are those of the drawing as it was read, so all patches are made
-/// from it before one is applied
-fn patch_read_drawing(xml: &str, sh: &book::Sheet, cells: &Cells, minor: &str) -> Option<String> {
-    let mut patches = read_shape_patches(xml, &sh.shapes, cells, minor);
+/// The pictures, shapes and charts of the file changed in the app, written into the carried
+/// drawing. The numbers of the anchors are those of the drawing as it was read, so all patches
+/// are made from it before one is applied: an anchor taken out must not move the numbers of the
+/// ones after it for the next kind of object
+fn patch_read_drawing(
+    xml: &str,
+    sh: &book::Sheet,
+    cells: &Cells,
+    minor: &str,
+    readable: &dyn Fn(&str) -> bool,
+) -> (Option<String>, Vec<Option<u32>>, Vec<String>) {
+    let mut patches = read_picture_patches(xml, &sh.images, cells, readable);
+    patches.extend(read_shape_patches(xml, &sh.shapes, cells, minor));
     patches.extend(read_chart_patches(xml, &sh.read_charts, cells));
+    // Where each anchor of the drawing is after this save: the ones taken out go, and so do the
+    // ones this program wrote (they are written again at the end)
+    let theme: Vec<String> = book::theme::OFFICE.iter().map(|s| s.to_string()).collect();
+    let (_, spans) = super::read::parse_drawing_anchors_spans(xml, &theme);
+    let mut map: Vec<Option<u32>> = Vec::with_capacity(spans.len());
+    let mut kept = 0u32;
+    for &(a, b) in &spans {
+        let taken = patches.iter().any(|p| p.0 == a && p.1 == b && p.2.is_empty());
+        let own = xml.get(a..b).is_some_and(|t| t.contains(OWN_MARK));
+        if taken || own {
+            map.push(None);
+        } else {
+            map.push(Some(kept));
+            kept += 1;
+        }
+    }
+    // The relationships the anchors that are taken out named
+    let gone_ids: Vec<String> = patches
+        .iter()
+        .filter(|p| p.2.is_empty())
+        .flat_map(|p| named_rel_ids(xml.get(p.0..p.1).unwrap_or_default()))
+        .collect();
     if patches.is_empty() {
-        return None;
+        return (None, map, gone_ids);
     }
     patches.sort_by_key(|p| std::cmp::Reverse(p.0));
     let mut out = xml.to_string();
     for (a, b, t) in patches {
         out.replace_range(a..b, &t);
     }
-    Some(out)
+    (Some(out), map, gone_ids)
 }
 
 /// The integer inside `<{p}{name}>` of `text`

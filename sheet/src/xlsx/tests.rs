@@ -1104,6 +1104,167 @@ mod carry_tests {
         assert!((back.sheets[0].images[1].dx_px - 20.0).abs() < 0.6, "{:?}", back.sheets[0].images[1]);
     }
 
+    /// The anchors of a drawing as the file has them, one string each
+    fn anchors_of(d: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut rest = d;
+        while let Some(i) = rest.find("<xdr:twoCellAnchor").into_iter().chain(rest.find("<xdr:oneCellAnchor")).min() {
+            let close = if rest[i..].starts_with("<xdr:twoCellAnchor") { "</xdr:twoCellAnchor>" } else { "</xdr:oneCellAnchor>" };
+            let e = rest[i..].find(close).unwrap() + i + close.len();
+            out.push(rest[i..e].to_string());
+            rest = &rest[e..];
+        }
+        out
+    }
+
+    /// A drawing with pictures and shapes mixed: pictures deleted and moved, shapes edited,
+    /// moved and deleted in one save, and saved again from that file, change exactly those
+    /// anchors and no other
+    #[test]
+    fn pictures_and_shapes_edited_in_one_save_hit_the_right_anchors() {
+        use book::{RichRun, ShapePara};
+        let mut b = Book::new();
+        let pic = |r: u32| book::SheetImage {
+            at: Pos::new(r, 0),
+            dx_px: 0.0,
+            dy_px: 0.0,
+            width_px: 40.0,
+            height_px: 30.0,
+            data: book::image_format::BLANK_PNG.to_vec(),
+            z: 0,
+        };
+        let shp = |r: u32, t: &str| book::SheetShape {
+            at: Pos::new(r, 3),
+            width_px: 80.0,
+            height_px: 40.0,
+            kind: "rect".into(),
+            text: Some(t.into()),
+            ..Default::default()
+        };
+        b.sheets[0].images_new.extend([pic(1), pic(5), pic(9)]);
+        b.sheets[0].shapes_new.extend([shp(2, "A"), shp(6, "B"), shp(10, "C"), shp(14, "D")]);
+        let mut buf = Vec::new();
+        crate::xlsx::write(&b, Cursor::new(&mut buf)).unwrap();
+        let foreign = as_foreign(&buf);
+        let before = anchors_of(&drawing_of(&foreign));
+        assert_eq!(before.len(), 7);
+        let (mut book2, _) = crate::xlsx::read(Cursor::new(&foreign)).unwrap();
+        assert_eq!((book2.sheets[0].images.len(), book2.sheets[0].shapes.len()), (3, 4));
+        // The anchor of each object as the file has it
+        let text_of = |a: &str| a.contains("<a:t>");
+        let pic_idx: Vec<usize> = (0..7).filter(|&i| !text_of(&before[i])).collect();
+        let shape_idx: Vec<usize> = (0..7).filter(|&i| text_of(&before[i])).collect();
+        {
+            let sh = &mut book2.sheets[0];
+            // pictures: the first goes, the second moves; shapes: A is typed over, B moves, C goes
+            sh.images.remove(0);
+            sh.images[0].dx_px = 20.0;
+            let mut p = sh.shapes[0].paras_or_plain();
+            p[0].runs = vec![RichRun { text: "A2".into(), ..Default::default() }];
+            sh.shapes[0].set_paras(p);
+            sh.shapes[1].dx_px += 30.0;
+            sh.shapes.remove(2);
+        }
+        let mut out = Vec::new();
+        crate::xlsx::write_with(&book2, Some(Cursor::new(&foreign)), Cursor::new(&mut out)).unwrap();
+        let after = anchors_of(&drawing_of(&out));
+        assert_eq!(after.len(), 5, "{after:#?}");
+        let joined = |a: &str| a.split("<a:t>").skip(1).filter_map(|x| x.split("</a:t>").next()).collect::<String>();
+        let find = |t: &str| after.iter().find(|a| joined(a) == t).cloned();
+        assert!(find("A2").is_some() && find("A").is_none(), "{after:#?}");
+        assert!(find("C").is_none(), "the deleted shape is still there");
+        assert_eq!(find("D").as_deref(), Some(before[shape_idx[3]].as_str()), "D changed");
+        assert_eq!(after.iter().filter(|a| !a.contains("<a:t>")).last(), Some(&before[pic_idx[2]]), "the last picture changed");
+        let (back, _) = crate::xlsx::read(Cursor::new(&out)).unwrap();
+        assert_eq!((back.sheets[0].images.len(), back.sheets[0].shapes.len()), (2, 3));
+        assert_eq!(back.sheets[0].shapes[0].text.as_deref(), Some("A2"));
+        assert_eq!(back.sheets[0].shapes[1].text.as_deref(), Some("B"));
+        assert!((back.sheets[0].shapes[1].dx_px - 30.0).abs() < 0.6);
+        assert!((back.sheets[0].images[0].dx_px - 20.0).abs() < 0.6);
+        assert_eq!(back.sheets[0].images[0].at, Pos::new(5, 0));
+        // The second save: from the file just written, with the book that read it and that
+        // changes the last shape and moves a picture again
+        let (mut book3, _) = crate::xlsx::read(Cursor::new(&out)).unwrap();
+        book3.sheets[0].shapes[2].dy_px += 10.0;
+        book3.sheets[0].images.remove(0);
+        let mut out2 = Vec::new();
+        crate::xlsx::write_with(&book3, Some(Cursor::new(&out)), Cursor::new(&mut out2)).unwrap();
+        let after2 = anchors_of(&drawing_of(&out2));
+        assert_eq!(after2.len(), 4);
+        assert_eq!(after2.iter().filter(|a| !a.contains("<a:t>")).last(), Some(&before[pic_idx[2]]));
+        let (back2, _) = crate::xlsx::read(Cursor::new(&out2)).unwrap();
+        assert_eq!(back2.sheets[0].shapes[0].text.as_deref(), Some("A2"));
+        assert_eq!(back2.sheets[0].shapes[1].text.as_deref(), Some("B"));
+        assert_eq!(back2.sheets[0].shapes[2].text.as_deref(), Some("D"));
+    }
+
+    /// Save, Undo past the save, edit and save again, with the numbers of the anchors following
+    /// each file written as the program does: the objects not touched stay byte for byte and the
+    /// one that Undo brought back is written again
+    #[test]
+    fn saves_and_undo_between_them_keep_the_untouched_anchors() {
+        let mut b = Book::new();
+        let pic = |r: u32| book::SheetImage {
+            at: Pos::new(r, 0),
+            dx_px: 0.0,
+            dy_px: 0.0,
+            width_px: 40.0,
+            height_px: 30.0,
+            data: book::image_format::BLANK_PNG.to_vec(),
+            z: 0,
+        };
+        let shp = |r: u32, t: &str| book::SheetShape {
+            at: Pos::new(r, 3),
+            width_px: 80.0,
+            height_px: 40.0,
+            kind: "rect".into(),
+            text: Some(t.into()),
+            ..Default::default()
+        };
+        b.sheets[0].images_new.extend([pic(1), pic(5)]);
+        b.sheets[0].shapes_new.extend([shp(2, "A"), shp(6, "B"), shp(10, "C")]);
+        let mut buf = Vec::new();
+        crate::xlsx::write(&b, Cursor::new(&mut buf)).unwrap();
+        let file0 = as_foreign(&buf);
+        let joined = |a: &str| a.split("<a:t>").skip(1).filter_map(|x| x.split("</a:t>").next()).collect::<String>();
+        let a0 = anchors_of(&drawing_of(&file0));
+        let (book0, _) = crate::xlsx::read(Cursor::new(&file0)).unwrap();
+        // The first picture goes; saved
+        let mut live = book0.clone();
+        live.sheets[0].images.remove(0);
+        let mut file1 = Vec::new();
+        let rep = crate::xlsx::write_with_report(&live, Some(Cursor::new(&file0)), Cursor::new(&mut file1)).unwrap();
+        let a1 = anchors_of(&drawing_of(&file1));
+        assert_eq!(a1.len(), 4);
+        // What the program does after the save: the book and the steps of Undo follow the file
+        let mut undo = book0.clone();
+        crate::xlsx::renumber_anchors(&mut live, &rep);
+        for (_, map) in &rep.anchors {
+            crate::xlsx::renumber_sheet(&mut undo.sheets[0], map);
+        }
+        // Undo: the picture is back (it has no anchor in the file any more)
+        let mut live = undo.clone();
+        assert!(live.sheets[0].images.iter().any(|i| i.z == book::DETACHED_Z));
+        // Then shape B gets other text and C moves; saved from the file just written
+        let mut p = live.sheets[0].shapes[1].paras_or_plain();
+        p[0].runs = vec![book::RichRun { text: "B2".into(), ..Default::default() }];
+        live.sheets[0].shapes[1].set_paras(p);
+        live.sheets[0].shapes[2].dx_px += 25.0;
+        let mut file2 = Vec::new();
+        crate::xlsx::write_with(&live, Some(Cursor::new(&file1)), Cursor::new(&mut file2)).unwrap();
+        let a2 = anchors_of(&drawing_of(&file2));
+        assert_eq!(a2.len(), 5, "{a2:#?}");
+        let by = |v: &[String], t: &str| v.iter().find(|a| joined(a) == t).cloned();
+        assert_eq!(by(&a2, "A"), by(&a0, "A"), "A changed");
+        assert!(by(&a2, "B2").is_some() && by(&a2, "B").is_none());
+        assert!(by(&a2, "C").unwrap().contains("<xdr:colOff>238125</xdr:colOff>"));
+        let pics: Vec<&String> = a2.iter().filter(|a| a.contains("<xdr:pic>")).collect();
+        assert_eq!(pics.len(), 2);
+        assert!(pics.iter().any(|a| **a == a0.iter().filter(|a| a.contains("<xdr:pic>")).nth(1).cloned().unwrap()), "the untouched picture changed");
+        let (back, _) = crate::xlsx::read(Cursor::new(&file2)).unwrap();
+        assert_eq!(back.sheets[0].images.len() + back.sheets[0].images_new.len(), 2);
+    }
+
     #[test]
     fn the_default_layout_writes_no_attribute() {
         // **書かないことが既定を表す**(xlsx の作法)。既定で属性を書くと、
@@ -6951,6 +7112,115 @@ mod chart_read_tests {
         // Read again: the same chart
         let (again, _) = read(Cursor::new(z.into_inner().into_inner())).unwrap();
         assert_eq!(again.sheets[0].shapes.len(), book.sheets[0].shapes.len());
+    }
+
+    /// The file of `xlsx_with_chart` with what a chart of Excel has besides its part (an embedded
+    /// workbook, a style and a colours part) and three pictures, the first two of them sharing
+    /// one picture part
+    fn xlsx_with_chart_and_pictures() -> Vec<u8> {
+        let src = xlsx_with_chart("barChart");
+        let mut z = zip::ZipArchive::new(Cursor::new(src)).unwrap();
+        let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let o = zip::write::SimpleFileOptions::default();
+        let pic = |n: u32, row: u32, rid: &str| {
+            format!(
+                r#"<xdr:oneCellAnchor><xdr:from><xdr:col>12</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{row}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="381000" cy="285750"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="{n}" name="Picture {n}"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="{rid}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="381000" cy="285750"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>"#
+            )
+        };
+        for i in 0..z.len() {
+            let mut f = z.by_index(i).unwrap();
+            let name = f.name().to_string();
+            let mut body = Vec::new();
+            f.read_to_end(&mut body).unwrap();
+            let mut s = String::from_utf8_lossy(&body).to_string();
+            if name == "xl/drawings/drawing1.xml" {
+                s = s.replace("</xdr:wsDr>", &format!("{}{}{}</xdr:wsDr>", pic(5, 2, "rIdP1"), pic(6, 6, "rIdP1"), pic(7, 10, "rIdP2")));
+                body = s.into_bytes();
+            } else if name == "xl/drawings/_rels/drawing1.xml.rels" {
+                s = s.replace("</Relationships>", &format!(r#"<Relationship Id="rIdP1" Type="{REL}/image" Target="../media/image1.png"/><Relationship Id="rIdP2" Type="{REL}/image" Target="../media/image2.png"/></Relationships>"#));
+                body = s.into_bytes();
+            } else if name == "[Content_Types].xml" {
+                s = s.replace("</Types>", r#"<Override PartName="/xl/charts/chart1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/><Override PartName="/xl/charts/style1.xml" ContentType="application/vnd.ms-office.chartstyle+xml"/><Override PartName="/xl/charts/colors1.xml" ContentType="application/vnd.ms-office.chartcolorstyle+xml"/></Types>"#);
+                body = s.into_bytes();
+            }
+            w.start_file(name, o).unwrap();
+            w.write_all(&body).unwrap();
+        }
+        let png = book::image_format::BLANK_PNG.to_vec();
+        let extra: Vec<(&str, Vec<u8>)> = vec![
+            ("xl/charts/_rels/chart1.xml.rels", format!(r#"<Relationships xmlns="{PKG}"><Relationship Id="rId1" Type="{REL}/package" Target="../embeddings/Microsoft_Excel_Sheet1.xlsx"/><Relationship Id="rId2" Type="http://schemas.microsoft.com/office/2011/relationships/chartStyle" Target="style1.xml"/><Relationship Id="rId3" Type="http://schemas.microsoft.com/office/2011/relationships/chartColorStyle" Target="colors1.xml"/></Relationships>"#).into_bytes()),
+            ("xl/embeddings/Microsoft_Excel_Sheet1.xlsx", b"PK-embedded".to_vec()),
+            ("xl/charts/style1.xml", b"<cs:chartStyle xmlns:cs=\"http://schemas.microsoft.com/office/drawing/2012/chartStyle\"/>".to_vec()),
+            ("xl/charts/colors1.xml", b"<cs:colorStyle xmlns:cs=\"http://schemas.microsoft.com/office/drawing/2012/chartStyle\"/>".to_vec()),
+            ("xl/media/image1.png", png.clone()),
+            ("xl/media/image2.png", png),
+        ];
+        for (name, body) in extra {
+            w.start_file(name, o).unwrap();
+            w.write_all(&body).unwrap();
+        }
+        w.finish().unwrap().into_inner()
+    }
+
+    fn parts_of(bytes: &[u8]) -> Vec<String> {
+        let mut z = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+        (0..z.len()).map(|i| z.by_index(i).unwrap().name().to_string()).collect()
+    }
+
+    fn part_text(bytes: &[u8], name: &str) -> String {
+        let mut z = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+        let mut s = String::new();
+        z.by_name(name).unwrap().read_to_string(&mut s).unwrap();
+        s
+    }
+
+    /// A deleted chart or picture leaves nothing in the package that nothing else names: its
+    /// part, the parts of the part, the relationships and the declarations of the content types;
+    /// a picture part that another anchor uses stays
+    #[test]
+    fn a_deleted_chart_or_picture_leaves_no_part_nothing_names() {
+        let src = xlsx_with_chart_and_pictures();
+        let (book, _) = read(Cursor::new(&src)).unwrap();
+        assert_eq!((book.sheets[0].images.len(), book.sheets[0].read_charts.len()), (3, 1));
+        let save = |b: &Book| {
+            let mut out = Vec::new();
+            crate::xlsx::write_with(b, Some(Cursor::new(&src)), Cursor::new(&mut out)).unwrap();
+            out
+        };
+        // Nothing deleted: every part is there
+        let same = parts_of(&save(&book));
+        for n in ["xl/charts/chart1.xml", "xl/charts/_rels/chart1.xml.rels", "xl/embeddings/Microsoft_Excel_Sheet1.xlsx", "xl/charts/style1.xml", "xl/charts/colors1.xml", "xl/media/image1.png", "xl/media/image2.png"] {
+            assert!(same.iter().any(|p| p == n), "{n} is gone: {same:?}");
+        }
+        // The chart and the third picture (the only one of image2) are deleted
+        let mut b = book.clone();
+        b.sheets[0].read_charts[0].deleted = true;
+        b.sheets[0].images.remove(2);
+        let out = save(&b);
+        let parts = parts_of(&out);
+        for n in ["xl/charts/chart1.xml", "xl/charts/_rels/chart1.xml.rels", "xl/embeddings/Microsoft_Excel_Sheet1.xlsx", "xl/charts/style1.xml", "xl/charts/colors1.xml", "xl/media/image2.png"] {
+            assert!(!parts.iter().any(|p| p == n), "{n} was left: {parts:?}");
+        }
+        assert!(parts.iter().any(|p| p == "xl/media/image1.png"), "a picture part that is used was taken out");
+        let ct = part_text(&out, "[Content_Types].xml");
+        assert!(!ct.contains("/xl/charts/"), "the content types name a part that is gone: {ct}");
+        let rels = part_text(&out, "xl/drawings/_rels/drawing1.xml.rels");
+        assert!(!rels.contains("chart") && !rels.contains("image2") && rels.contains("image1"), "{rels}");
+        // The picture that shares image1 goes: the part stays for the other
+        let mut b2 = b.clone();
+        b2.sheets[0].images.remove(1);
+        let mut out2 = Vec::new();
+        crate::xlsx::write_with(&b2, Some(Cursor::new(&src)), Cursor::new(&mut out2)).unwrap();
+        assert!(parts_of(&out2).iter().any(|p| p == "xl/media/image1.png"));
+        // The last picture of all goes: the part goes
+        let mut b3 = b2.clone();
+        b3.sheets[0].images.clear();
+        let mut out3 = Vec::new();
+        crate::xlsx::write_with(&b3, Some(Cursor::new(&src)), Cursor::new(&mut out3)).unwrap();
+        let p3 = parts_of(&out3);
+        assert!(!p3.iter().any(|p| p.starts_with("xl/media/")), "{p3:?}");
+        assert_eq!(part_text(&out3, "xl/drawings/drawing1.xml").matches("<xdr:pic>").count(), 0);
+        read(Cursor::new(&out3)).unwrap();
     }
 }
 

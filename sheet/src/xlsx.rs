@@ -30,7 +30,7 @@ pub mod patch;
 pub use chart_cache::refresh_read_charts;
 pub use read::{ReadOptions, Report};
 pub use repair::{salvage, Salvage};
-pub use write::{to_template, write, write_with, write_with_report, WriteReport};
+pub use write::{renumber_anchors, renumber_sheet, to_template, write, write_with, write_with_report, WriteReport};
 
 /// Reads an xlsx. The prefixes of newer functions (`_xlfn.XLOOKUP`) are taken off the
 /// formulas, so the model holds the names that people see (`book::xlfn`).

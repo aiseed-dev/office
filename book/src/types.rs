@@ -992,6 +992,11 @@ pub fn excel_default_digit_em(lang: &str) -> f32 {
     if lang.split(['-', '_']).next() == Some("ja") { 0.5562 } else { 0.5 }
 }
 
+/// The `z` of a picture, shape or chart read from a file whose anchor is no longer in the file
+/// that holds the drawing: a save that took the object out wrote the file without it, and an
+/// Undo brought the object back. The next save writes it again as a new object.
+pub const DETACHED_Z: u32 = u32::MAX - 1;
+
 /// A chart read from an xlsx (a `c:chartSpace`): what is needed to draw it again when the cells
 /// it reads change
 #[derive(Debug, Clone, Default)]

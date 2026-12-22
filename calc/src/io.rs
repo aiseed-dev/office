@@ -1554,6 +1554,23 @@ impl Calc {
         };
     }
 
+    /// The numbers of the anchors of the drawings follow the file that was written: in the
+    /// book, and in the sheets the steps of Undo and Redo hold
+    pub(crate) fn renumber_anchors(&mut self, r: &sheet::xlsx::WriteReport) {
+        sheet::xlsx::renumber_anchors(&mut self.book, r);
+        let ids: Vec<Option<u32>> = self.book.sheets.iter().map(|s| s.file_id).collect();
+        for step in self.undo_stack.iter_mut().chain(self.redo_stack.iter_mut()) {
+            for h in step.iter_mut() {
+                if let crate::Hikae::Marugoto(_, sh) = h {
+                    // The sheet of the step is the one the report names by its number in the file
+                    if let Some((_, map)) = r.anchors.iter().find(|(i, _)| sh.file_id.is_some() && ids.get(*i).copied().flatten() == sh.file_id) {
+                        sheet::xlsx::renumber_sheet(sh, map);
+                    }
+                }
+            }
+        }
+    }
+
     /// 保存。名前が無ければ選ばせる(**ダイアログは別のスレッド**)。
     /// `then_quit` なら保存が済んだときだけ終了する — 書きかけを黙って捨てない。
     pub(crate) fn save(&mut self, then_quit: bool, cx: &mut Context<Self>) {
@@ -1670,6 +1687,8 @@ impl Calc {
         let mut ods_left_out: Vec<(String, usize)> = Vec::new();
         // What the xlsx writer left out (by the notes the readers give)
         let mut xlsx_left_out: Vec<String> = Vec::new();
+        // Where the anchors of the drawing of the original went in the file written
+        let mut anchor_report: Option<sheet::xlsx::WriteReport> = None;
         // A macro-enabled target (.xlsm, .xltm) keeps the VBA project of the file it came from
         let target = book::macros::TargetGuard::new(&p);
         let saved = if as_ods {
@@ -1705,7 +1724,8 @@ impl Calc {
             let mut plain = Vec::new();
             sheet::xlsx::write_with_report(&self.book, original, std::io::Cursor::new(&mut plain))
                 .and_then(|r| {
-                    xlsx_left_out = r.notes;
+                    xlsx_left_out = r.notes.clone();
+                    anchor_report = Some(r);
                     ooxml::crypt::encrypt_agile(&plain, &pw)
                 })
                 .and_then(|enc| {
@@ -1716,8 +1736,9 @@ impl Calc {
                 })
         } else {
             typeset::atomic::save(&p, |f| {
-                xlsx_left_out =
-                    sheet::xlsx::write_with_report(&self.book, original, std::io::BufWriter::new(f))?.notes;
+                let r = sheet::xlsx::write_with_report(&self.book, original, std::io::BufWriter::new(f))?;
+                xlsx_left_out = r.notes.clone();
+                anchor_report = Some(r);
                 Ok(())
             })
         };
@@ -1795,6 +1816,12 @@ impl Calc {
                 self.set_path(Some(p));
                 self.drop_recover();
                 self.dirty = false;
+                // The numbers the model keeps for the pictures, shapes and charts it read follow
+                // the file just written, in the steps of Undo and Redo as well: the next save
+                // reads that file as the original
+                if let Some(r) = &anchor_report {
+                    self.renumber_anchors(r);
+                }
                 // The pictures, shapes, text boxes and sparklines made in the app stay the
                 // app's own objects after the save: the file marks their anchors, and the next
                 // save takes them out of the carried drawing and writes them again from the
