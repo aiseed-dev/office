@@ -806,7 +806,7 @@ You can also change the bindings in settings.toml.
 |Ctrl+Shift+% |Percent format |Yes |—
 |Ctrl+Shift+$ |Currency format |No |Home > Currency Style
 |Ctrl+Home / Ctrl+End |To the start / end |Yes |—
-|Ctrl+Arrow / Ctrl+Shift+Arrow |Jump to the edge of data / select to it |Yes |If the next cell has content, it goes to the end of the block; if it is empty, to the next content. Where there is none it stops at the edge of the used range (Excel goes to the far edge of the sheet)
+|Ctrl+Arrow / Ctrl+Shift+Arrow |Jump to the edge of data / select to it |Yes |If the next cell has content, it goes to the end of the block; if it is empty, to the next content. Where there is none it goes to the last row or column of the sheet, as in Excel; hidden rows and columns are stepped over
 |Ctrl+Space / Shift+Space |Select column / row |Yes |—
 |Ctrl+PageUp / PageDown |Switch sheets |Yes |Alt+PageUp / PageDown work too
 |Ctrl+Shift+L |Toggle the filter |Yes |—

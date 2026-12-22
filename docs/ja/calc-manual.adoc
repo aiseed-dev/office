@@ -113,7 +113,7 @@ Euro-Office と違うメニューとボタンは、link:euro-office-differences.
 |セル移動 |↑ ↓ ← → / Enter(下へ)/ Tab(右へ)
 |範囲選択 |Shift+矢印
 |先頭 / 末尾へ |Ctrl+Home / Ctrl+End
-|*データの端へ / 端まで選択* |Ctrl+矢印 / Ctrl+Shift+矢印(隣のセルに中身があれば、連続したデータの終わりまで。空なら、次の中身があるセルまで。使っている範囲の端で止まります)
+|*データの端へ / 端まで選択* |Ctrl+矢印 / Ctrl+Shift+矢印(隣のセルに中身があれば、連続したデータの終わりまで。空なら、次の中身があるセルまで。無ければシートの端まで。非表示の行と列は飛ばします)
 |ページ送り |PageUp / PageDown
 |すべて選択 |Ctrl+A
 |元に戻す / やり直し |Ctrl+Z / Ctrl+Shift+Z(Ctrl+Y も同じ)

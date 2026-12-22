@@ -5344,10 +5344,38 @@ mod data_edge_tests {
             // A1 から上 = もう行けないのでそのまま
             this.cursor = Pos::parse("A1").unwrap();
             assert_eq!(this.data_edge(-1, 0), Pos::parse("A1").unwrap());
-            // 中身の無い向きは使っている範囲の端で止まる(表の最果てへ飛ばない)
+            // Nothing to the right: the end of the sheet, as in Euro-Office and Excel
             this.cursor = Pos::parse("A1").unwrap();
-            let e = this.data_edge(0, 1);
-            assert_eq!(e.col, 0, "使っている範囲の外へ出た: {}", e.a1());
+            assert_eq!(this.data_edge(0, 1), Pos::new(0, 255));
+            // From the last filled cell down, and from an empty cell far below
+            this.cursor = Pos::parse("A7").unwrap();
+            assert_eq!(this.data_edge(1, 0), Pos::new(9999, 0));
+            this.cursor = Pos::new(5000, 0);
+            assert_eq!(this.data_edge(-1, 0), Pos::parse("A7").unwrap());
+            // An empty cell with a filled neighbour stops at that neighbour
+            this.cursor = Pos::parse("A6").unwrap();
+            assert_eq!(this.data_edge(1, 0), Pos::parse("A7").unwrap());
+        });
+    }
+
+    #[gpui::test]
+    fn hidden_rows_are_stepped_over(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _cx| {
+            setup(this);
+            // A3 is hidden: the block A1:A3 ends at A2 for the eye
+            this.book.sheets[0].row_hidden.insert(2);
+            this.cursor = Pos::parse("A1").unwrap();
+            assert_eq!(this.data_edge(1, 0), Pos::parse("A2").unwrap());
+            // The last rows of the sheet are hidden: the end is the last visible row
+            for r in 9990..=9999u32 {
+                this.book.sheets[0].row_hidden.insert(r);
+            }
+            this.cursor = Pos::parse("A7").unwrap();
+            assert_eq!(this.data_edge(1, 0), Pos::new(9989, 0));
+            // Going down from A2 passes the hidden A3 and stops at A7
+            this.cursor = Pos::parse("A2").unwrap();
+            assert_eq!(this.data_edge(1, 0), Pos::parse("A7").unwrap());
         });
     }
 

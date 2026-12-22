@@ -992,51 +992,124 @@ impl Calc {
         self.sync_input();
         cx.notify();
     }
-    /// Ctrl+矢印 の行き先(Excel の作法):
-    /// - 隣に中身があれば、**続く塊の終わり**まで飛ぶ
-    /// - 隣が空なら、**次に中身のあるセル**まで飛ぶ
+    /// Where Ctrl+arrow goes (as in Euro-Office and Excel):
+    /// - from a filled cell with a filled neighbour: to the end of the block of filled cells
+    /// - otherwise (the cell or its neighbour is empty): to the next filled cell
+    /// - when there is none: to the last visible row or column of the sheet
     ///
-    /// 見つからなければ**使っている範囲の端**で止まる(本家は表の最果て
-    /// = 1048576 行目まで飛ぶが、そこへ置き去りにする方が驚きが大きい)
+    /// Hidden rows and columns are stepped over, they are never a stop. The part of the
+    /// sheet outside the used range is not walked: it holds nothing, so the jump goes
+    /// straight to the end of the sheet (or, going up or left, into the used range).
     pub(crate) fn data_edge(&self, dr: i32, dc: i32) -> Pos {
         self.data_edge_from(self.cursor, dr, dc)
     }
 
     /// `data_edge` from any cell (Ctrl+Shift+arrow starts at the far end of the range)
     pub(crate) fn data_edge_from(&self, from: Pos, dr: i32, dc: i32) -> Pos {
+        let sh = self.sheet();
         // A large table is asked directly, so a walk down a million rows builds nothing
-        let data = self.sheet().data.as_deref();
+        let data = sh.data.as_deref();
         let has = |p: Pos| match data {
             Some(d) => d.sheet_has_value(p),
             None => self.shown_cell(p).is_some_and(|c| !c.value.is_empty()),
         };
-        let (rows, cols) = self.sheet().extent();
-        let (maxr, maxc) = (rows.saturating_sub(1) as i64, cols.saturating_sub(1) as i64);
-        let step = |p: Pos| -> Option<Pos> {
-            let (r, c) = (p.row as i64 + dr as i64, p.col as i64 + dc as i64);
-            (r >= 0 && c >= 0 && r <= maxr && c <= maxc).then(|| Pos::new(r as u32, c as u32))
+        let (rows, cols) = sh.extent();
+        // The end of the sheet is where the cursor can go (a large table can be longer)
+        let (last_row, last_col) = (LAST_ROW.max(rows.saturating_sub(1)), LAST_COL.max(cols.saturating_sub(1)));
+        let vertical = dr != 0;
+        let hidden = |p: Pos| {
+            if vertical {
+                sh.row_hidden.contains(&p.row) || sh.filter_hidden.contains(&p.row)
+            } else {
+                sh.col_hidden.contains(&p.col)
+            }
         };
-        let mut cur = from;
-        let Some(next) = step(cur) else { return cur };
-        cur = next;
-        if has(next) {
-            // 塊の終わりまで(次が空になる手前で止まる)
+        // One step in the direction over hidden lines; `None` past the edge of the sheet
+        let step = |p: Pos| -> Option<Pos> {
+            let mut q = p;
+            loop {
+                let (r, c) = (q.row as i64 + dr as i64, q.col as i64 + dc as i64);
+                if r < 0 || c < 0 || r > last_row as i64 || c > last_col as i64 {
+                    return None;
+                }
+                q = Pos::new(r as u32, c as u32);
+                if !hidden(q) {
+                    return Some(q);
+                }
+            }
+        };
+        // The last visible row or column of the sheet in the direction
+        let sheet_end = |p: Pos| -> Pos {
+            let mut q = match (dr, dc) {
+                (1, _) => Pos::new(last_row, p.col),
+                (-1, _) => Pos::new(0, p.col),
+                (_, 1) => Pos::new(p.row, last_col),
+                _ => Pos::new(p.row, 0),
+            };
+            // A hidden last line: go back toward where the move started
+            while hidden(q) {
+                let (r, c) = (q.row as i64 - dr as i64, q.col as i64 - dc as i64);
+                if r < 0 || c < 0 || r > last_row as i64 || c > last_col as i64 {
+                    return p;
+                }
+                q = Pos::new(r as u32, c as u32);
+            }
+            q
+        };
+        let Some(next) = step(from) else { return from };
+        if has(from) && has(next) {
+            // To the end of the block (the stop is before the first empty cell)
+            let mut cur = next;
             while let Some(n) = step(cur) {
                 if !has(n) {
                     break;
                 }
                 cur = n;
             }
-        } else {
-            // 次の中身まで(無ければ端で止まる)
-            while !has(cur) {
-                match step(cur) {
-                    Some(n) => cur = n,
-                    None => break,
+            return cur;
+        }
+        // To the next filled cell; none: the end of the sheet
+        let mut cur = next;
+        loop {
+            if has(cur) {
+                return cur;
+            }
+            let beyond = if dr > 0 { cur.row >= rows } else if dc > 0 { cur.col >= cols } else { false };
+            if beyond {
+                return sheet_end(from);
+            }
+            // Going up or left from outside the used range: nothing is there, enter it
+            if dr < 0 && cur.row >= rows {
+                if rows == 0 {
+                    return sheet_end(from);
                 }
+                cur = Pos::new(rows - 1, cur.col);
+                if hidden(cur) {
+                    match step(cur) {
+                        Some(n) => cur = n,
+                        None => return cur,
+                    }
+                }
+                continue;
+            }
+            if dc < 0 && cur.col >= cols {
+                if cols == 0 {
+                    return sheet_end(from);
+                }
+                cur = Pos::new(cur.row, cols - 1);
+                if hidden(cur) {
+                    match step(cur) {
+                        Some(n) => cur = n,
+                        None => return cur,
+                    }
+                }
+                continue;
+            }
+            match step(cur) {
+                Some(n) => cur = n,
+                None => return cur,
             }
         }
-        cur
     }
 
     /// Ctrl+矢印(移動)と Ctrl+Shift+矢印(選択を伸ばす)の共通の実体
