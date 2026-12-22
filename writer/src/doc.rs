@@ -4855,6 +4855,14 @@ impl Writer {
             "引用" => Some(typeset::ParaStyle::Quote),
             _ => None,
         };
+        if let (Some(r), true) = (role, self.styles_by_id()) {
+            self.put_para_role(r);
+            self.status = ui::tf!("now_using", name.to_string()).into();
+            return;
+        }
+        // A docx drops the paragraph's own format when it takes a style (Euro-Office), except for
+        // the list styles, which bring their own list
+        let drop_format = self.styles_by_id() && !name.to_lowercase().starts_with("list");
         let n = name.to_string();
         self.doc.apply_para(sel, |p| match role {
             Some(r) => {
@@ -4864,6 +4872,9 @@ impl Writer {
             None => {
                 p.style = typeset::ParaStyle::Body;
                 p.style_id = Some(n.clone());
+                if drop_format {
+                    p.reset_direct_format();
+                }
             }
         });
         self.dirty = true;

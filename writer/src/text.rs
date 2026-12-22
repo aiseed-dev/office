@@ -1108,40 +1108,122 @@ impl Writer {
         self.status = ui::tf!("bookmark_added_goes_into", name).into();
     }
 
-    /// 段落のスタイル。0 = 標準、1〜5 = 見出し。
+    /// Paragraph style from the Styles gallery: 0 = Normal, 1 to 5 = Heading.
     ///
-    /// **The look is not baked into a native document (.adoc)** (2026-08-18).
-    /// The size and weight of a heading belong to the format, and putting them in the text
-    /// would make the saved adoc look like `===== *heading*`, marked bold. A docx that is
-    /// open gets direct formatting as before, because it has no format.
+    /// **A native document (.adoc, .md)** keeps the role only: the size and weight of a heading
+    /// belong to the format, and putting them in the text would make the saved adoc look like
+    /// `===== *heading*` (2026-08-18).
+    ///
+    /// **A docx** gets the style (`w:pStyle`) and nothing else, as in Euro-Office (sdkjs
+    /// `Paragraph.Style_Add`): the paragraph's own format is dropped (alignment, indents,
+    /// spacing, borders, shading, list), the characters keep theirs, and the page shows the
+    /// document's definition of the style. A style the document does not have is added to its
+    /// styles. The style the paragraph already has: the characters' own looks are taken off
+    /// (`ClearParagraphFormatting`).
     pub(crate) fn set_para_style(&mut self, n: u8) {
         self.checkpoint(false); // 段落の様式
-        let bake = !self.native;
-        let (pt, bold) = match n {
-            1..=5 => {
-                let th = typeset::theme::default_theme();
-                let def = th.style(&format!("見出し{n}"));
-                (def.and_then(|d| d.size_pt), def.map(|d| d.bold).unwrap_or(true))
-            }
-            // 標準 = 大きさの指定を**外す**(文書の既定に従う)。
-            // ここで 10.5 を入れ直すと、無指定が「指定あり」に化ける
-            _ => (None, false),
-        };
-        self.para(move |p| {
-            p.style = if n == 0 {
-                typeset::ParaStyle::Body
-            } else {
-                typeset::ParaStyle::Heading(n)
-            };
-        });
-        if bake {
-            self.fmt_apply_para(&|r: &mut typeset::Run| r.size_pt = pt.map(|x| x.clamp(4.0, 400.0)));
-            self.fmt_apply_para(&|r: &mut typeset::Run| r.fmt.bold = bold);
-        }
+        let role = if n == 0 { typeset::ParaStyle::Body } else { typeset::ParaStyle::Heading(n) };
+        self.put_para_role(role);
         self.status = match n {
             0 => ui::t!("set_normal_paragraph").into(),
             n => ui::tf!("set_heading_feeds_references", n).into(),
         };
+    }
+
+    /// Whether paragraph styles of this document are written as styles (a docx), not as the role
+    /// alone (a native document, an odt)
+    pub(crate) fn styles_by_id(&self) -> bool {
+        !self.native && !self.doc.odf_source && !self.is_marked_doc()
+    }
+
+    /// Gives the paragraphs of the selection the role (Normal, a heading, Title, Quote), see
+    /// [`Self::set_para_style`]
+    pub(crate) fn put_para_role(&mut self, role: typeset::ParaStyle) {
+        if !self.styles_by_id() {
+            self.para(move |p| p.style = role);
+            return;
+        }
+        let id = self.role_style_id(role);
+        // The paragraph already has the style: the button clears the characters' own looks
+        let same = {
+            let ps = self.scope_paras();
+            !ps.is_empty() && ps.iter().all(|p| p.style == role && p.style_id == id)
+        };
+        if same {
+            self.fmt_apply_para(&|r: &mut typeset::Run| {
+                let highlight = r.fmt.highlight.take();
+                let (field, ruby, rpr) = (r.fmt.field.take(), r.fmt.ruby.take(), r.fmt.rpr_change.take());
+                let lang = r.fmt.lang.take();
+                r.size_pt = None;
+                r.font = None;
+                r.fmt = Default::default();
+                r.fmt.highlight = highlight;
+                (r.fmt.field, r.fmt.ruby, r.fmt.rpr_change, r.fmt.lang) = (field, ruby, rpr, lang);
+            });
+            return;
+        }
+        self.para(move |p| {
+            p.style = role;
+            p.style_id = id.clone();
+            p.reset_direct_format();
+        });
+    }
+
+    /// The `w:styleId` a docx paragraph of this role takes: the document's own style for it, or
+    /// one added from the template. `None` for Normal (the default style is not written) and for a
+    /// document without any style definitions (its styles come from the template when it is saved)
+    pub(crate) fn role_style_id(&mut self, role: typeset::ParaStyle) -> Option<String> {
+        let (id, name, theme_name) = match role {
+            typeset::ParaStyle::Heading(n) => (format!("Heading{n}"), format!("heading {n}"), format!("見出し{n}")),
+            typeset::ParaStyle::Title => ("Title".to_string(), "Title".to_string(), "表題".to_string()),
+            typeset::ParaStyle::Quote => ("Quote".to_string(), "Quote".to_string(), "引用".to_string()),
+            _ => return None,
+        };
+        if self.doc.styles.is_empty() {
+            return None;
+        }
+        let squash = |s: &str| s.to_lowercase().replace(' ', "");
+        let found = self
+            .doc
+            .styles
+            .iter()
+            .chain(self.doc.styles_new.iter())
+            .find(|s| s.kind == "paragraph" && (s.id == id || squash(&s.name) == squash(&name) || s.name == theme_name));
+        if let Some(s) = found {
+            return Some(s.id.clone());
+        }
+        let normal = self.doc.styles.iter().find(|s| s.default && s.kind == "paragraph").map(|s| s.id.clone());
+        let base = self.doc.size_pt.or(self.tmpl.size_pt).unwrap_or(typeset::DEFAULT_PT);
+        let def = typeset::theme::default_theme().style(&theme_name).cloned();
+        let mut look = typeset::StyleLook::default();
+        let mut para = typeset::StyleParaLook::default();
+        if let Some(d) = &def {
+            look.size_pt = d.size_pt;
+            look.bold = d.bold.then_some(true);
+            look.italic = d.italic.then_some(true);
+            look.color = d.color.clone();
+            look.font = d.font.clone();
+            para.align = d.align;
+        }
+        if let typeset::ParaStyle::Heading(n) = role {
+            // The space around a heading when the template says none, as the styles of a new docx
+            para.space_before_pt = Some(base * if n == 1 { 0.9 } else { 0.7 });
+            para.space_after_pt = Some(base * 0.25);
+        }
+        self.doc.styles_new.push(typeset::StyleInfo {
+            id: id.clone(),
+            name,
+            kind: "paragraph".into(),
+            look,
+            para,
+            based_on: normal,
+            next: None,
+            quick_style: true,
+            priority: Some(9),
+            outline: if let typeset::ParaStyle::Heading(n) = role { Some(n - 1) } else { None },
+            ..Default::default()
+        });
+        Some(id)
     }
 
     /// **Byte of the body → sheet number**, counted the way the paper breaks the

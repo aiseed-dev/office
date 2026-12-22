@@ -363,3 +363,92 @@ fn the_ribbon_shows_the_values_of_the_selected_cells_not_of_the_body(cx: &mut gp
         let _ = cx;
     });
 }
+
+fn style_def(id: &str, name: &str, size: Option<f32>, bold: bool) -> typeset::StyleInfo {
+    typeset::StyleInfo {
+        id: id.into(),
+        name: name.into(),
+        kind: "paragraph".into(),
+        look: typeset::StyleLook { size_pt: size, bold: bold.then_some(true), ..Default::default() },
+        ..Default::default()
+    }
+}
+
+#[gpui::test]
+fn a_paragraph_style_writes_the_style_and_drops_the_paragraph_format(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, _cx| {
+        with_table(this);
+        let mut normal = style_def("Normal", "Normal", None, false);
+        normal.default = true;
+        this.doc.styles = vec![normal, style_def("Heading1", "heading 1", Some(14.0), true)];
+        {
+            let p = this.doc.paragraphs_mut().next().unwrap();
+            p.align = typeset::Align::Center;
+            p.align_itta = true;
+            p.left_twips = 720;
+            p.ind_itta = true;
+            p.list = typeset::ListKind::Bullet;
+            p.shade = Some("FFFF00".into());
+            p.space_after_pt = 12.0;
+            p.after_itta = true;
+        }
+        this.ed = Editor::new(&this.doc.body_text());
+        this.ed.move_to(1, false);
+        let size0 = this.doc.paragraphs().next().unwrap().runs[0].size_pt;
+        this.set_para_style(1);
+        let p = this.doc.paragraphs().next().unwrap();
+        assert_eq!(p.style, typeset::ParaStyle::Heading(1));
+        assert_eq!(p.style_id.as_deref(), Some("Heading1"), "the style is written");
+        assert!(p.runs.iter().all(|r| r.size_pt == size0 && !r.fmt.bold), "no direct bold or size is added");
+        assert_eq!((p.align, p.align_itta, p.left_twips, p.ind_itta, p.list), (typeset::Align::Left, false, 0, false, typeset::ListKind::None));
+        assert!(p.shade.is_none() && p.space_after_pt == 0.0 && !p.after_itta);
+        // Normal takes the style off again
+        this.set_para_style(0);
+        let p = this.doc.paragraphs().next().unwrap();
+        assert_eq!((p.style, p.style_id.as_deref()), (typeset::ParaStyle::Body, None));
+        // A heading level the document does not define gets a definition
+        this.set_para_style(2);
+        assert_eq!(this.doc.paragraphs().next().unwrap().style_id.as_deref(), Some("Heading2"));
+        let d = this.doc.styles_new.iter().find(|s| s.id == "Heading2").expect("definition added");
+        assert_eq!((d.name.as_str(), d.kind.as_str()), ("heading 2", "paragraph"));
+        // Several paragraphs and the selected cells: all of them
+        this.hirosa = Some((Ten { cell: None, byte: 0 }, Ten { cell: Some((0, 1, 1)), byte: 2 }));
+        this.set_para_style(1);
+        assert_eq!(this.doc.paragraphs().next().unwrap().style_id.as_deref(), Some("Heading1"));
+        assert_eq!(this.doc.paragraphs().nth(1).unwrap().style_id, None, "the paragraph after the table is not selected");
+        for (r, c) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+            let t = this.doc.tables().next().unwrap();
+            assert_eq!(t.rows[r][c].paragraphs[0].style_id.as_deref(), Some("Heading1"), "cell {r},{c}");
+        }
+    });
+}
+
+#[gpui::test]
+fn a_native_document_keeps_the_role_only_and_the_same_style_again_clears_the_looks(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        // adoc: the role only, no style id and no direct look
+        this.native = true;
+        this.ed = Editor::new("one");
+        this.relayout();
+        this.set_para_style(1);
+        let p = this.doc.paragraphs().next().unwrap();
+        assert_eq!((p.style, p.style_id.clone()), (typeset::ParaStyle::Heading(1), None));
+        assert!(p.runs.iter().all(|r| r.size_pt.is_none() && !r.fmt.bold));
+        // docx: the style again takes the characters' own looks off
+        with_table(this);
+        this.doc.styles = vec![style_def("Heading1", "heading 1", Some(14.0), true)];
+        this.ed = Editor::new(&this.doc.body_text());
+        this.ed.move_to(1, false);
+        this.set_para_style(1);
+        this.ed.move_to(0, false);
+        this.ed.move_to(3, true);
+        this.run_cmd("italic", cx);
+        assert!(this.doc.char_format_at(0..3).italic);
+        this.ed.move_to(1, false);
+        this.set_para_style(1);
+        assert!(!this.doc.char_format_at(0..3).italic, "same style again: the looks go");
+        assert_eq!(this.doc.paragraphs().next().unwrap().style_id.as_deref(), Some("Heading1"));
+    });
+}

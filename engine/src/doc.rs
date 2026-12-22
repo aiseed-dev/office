@@ -1421,6 +1421,58 @@ pub struct Paragraph {
 }
 
 impl Paragraph {
+    /// Takes off what the paragraph states itself about its format, so that its style and the
+    /// document's defaults rule again (Euro-Office's `Paragraph.Clear_Formatting`, which a
+    /// paragraph style also does): alignment, indents, spacing, line spacing, tab stops, borders,
+    /// shading, keep and page-break flags, widow control and the list. The text, the runs and
+    /// everything that belongs to a place (bookmarks, fields, comments, pictures, the section)
+    /// stay. The style itself is not touched
+    pub fn reset_direct_format(&mut self) {
+        let d = Paragraph::default();
+        self.align = d.align;
+        self.align_itta = false;
+        self.page_break_before = false;
+        self.keep_next = None;
+        self.keep_lines = None;
+        self.contextual_spacing = None;
+        self.widow_control = None;
+        self.ind_itta = false;
+        self.tabs_itta = false;
+        self.tab_stops = Vec::new();
+        self.tab_clears = Vec::new();
+        self.border_itta = false;
+        self.border = d.border;
+        self.boxed = false;
+        self.shade = None;
+        self.list = ListKind::None;
+        self.list_fmt = None;
+        self.list_text = None;
+        self.list_id = None;
+        self.list_level = None;
+        self.list_no_tab = false;
+        self.list_color = None;
+        self.list_size_pt = None;
+        self.list_gap_pt = 0.0;
+        self.list_font = None;
+        self.list_bold = false;
+        self.list_off = false;
+        self.indent = 0;
+        self.left_twips = 0;
+        self.right_twips = 0;
+        self.first_line_chars = None;
+        self.first_line_twips = 0;
+        self.ind_chars = None;
+        self.line_spacing = d.line_spacing;
+        self.line_itta = false;
+        self.line_pt = None;
+        self.space_before_pt = 0.0;
+        self.space_after_pt = 0.0;
+        self.auto_before = None;
+        self.auto_after = None;
+        self.before_itta = false;
+        self.after_itta = false;
+    }
+
     /// The paragraph the layout draws above a titled table: the style of a block title
     /// (`ブロックの題`), kept with the table's first row. It lives in `Table::title_para` only
     pub fn for_table_title(text: &str) -> Paragraph {
