@@ -783,3 +783,17 @@ fn page_colour_is_chosen_from_a_palette_in_one_undo_step(cx: &mut gpui::TestAppC
         assert!(!xml.contains("w:background"), "{xml}");
     });
 }
+
+/// Euro-Office's chat is a panel beside the page: the ribbon stays usable while it is open
+#[gpui::test]
+fn the_ribbon_stays_usable_while_the_chat_is_open(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _window, cx| {
+        fresh(this, Document::plain("text"));
+        this.run_cmd("co-chat", cx);
+        assert!(this.chat_open);
+        assert!(!this.dialog_open(), "the whole ribbon is grey while the chat is open");
+        this.run_cmd("co-chat", cx);
+        assert!(!this.chat_open);
+    });
+}

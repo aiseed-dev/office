@@ -121,7 +121,7 @@ impl Writer {
     /// 「すぐ効く」— 無印で、ここにも入れない
     pub(crate) const DIALOG_IDS: &'static [&'static str] = &[
         "watermark", "bookmarks", "co-addcomment", "co-history",
-        "co-chat", "form-combo",
+        "form-combo",
         "form-dropdown", "form-name", "ruby",
         "insequation",
     ];
@@ -129,7 +129,8 @@ impl Writer {
     /// **小窓(… の側)が開いているか。** [`Self::DIALOG_IDS`] の腕が立てる
     /// 旗の総和 — 印と1対1で揃える。真の間はリボン全体(タブの切替も)を
     /// 無効にする。閉じる道は今のまま(Esc・小窓の中のボタン)。
-    /// hf_edit(ヘッダー/フッター)はモード切替なので入れない
+    /// hf_edit(ヘッダー/フッター)はモード切替なので入れない。チャットも入れない:
+    /// Euro-Office ではチャットは横のパネルで、開いたままリボンを使える
     pub(crate) fn dialog_open(&self) -> bool {
         self.macro_dlg.is_some()
             || self.wm_edit
@@ -140,7 +141,6 @@ impl Writer {
             || self.sd_open
             || self.rb_open
             || self.eq_open
-            || self.chat_open
     }
 
     /// Something other than the document has the keyboard or waits for an answer: a dialog,

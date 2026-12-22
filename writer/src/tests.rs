@@ -1920,7 +1920,8 @@ mod marker_tests {
             }
             // 10 件。暗号化を掛けるボタンを 2026-08-18 に、マクロの一覧を
             // 2026-11-24 に外して減った。検索のパネルは2026-12-08 に外した(リボンを止めない)
-            assert!(seen >= 9, "小窓が開いた命令が {seen} 件しかない — 見張りになっていない");
+            // The chat is a panel beside the page and leaves the ribbon alone (2026-12-22)
+            assert!(seen >= 8, "小窓が開いた命令が {seen} 件しかない — 見張りになっていない");
         });
     }
 
