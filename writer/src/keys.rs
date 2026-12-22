@@ -1627,6 +1627,7 @@ impl Writer {
         if self.hirosa.is_some() {
             let s = self.hirosa_text();
             cx.write_to_clipboard(gpui::ClipboardItem::new_string(s));
+            self.remember_copied();
             self.status = ui::t!("copied_2").into();
             cx.notify();
             return;
@@ -1659,6 +1660,7 @@ impl Writer {
         if self.hirosa.is_some() {
             let s = self.hirosa_text();
             cx.write_to_clipboard(gpui::ClipboardItem::new_string(s));
+            self.remember_copied();
             self.acted = false;
             self.hirosa_kesu();
             self.status = ui::t!("cut_selection").into();
@@ -1723,6 +1725,14 @@ impl Writer {
                 // paste is a step of its own, not part of a run of typing
                 self.acted = false;
                 self.checkpoint(false);
+                // Blocks with tables copied in this program come back as blocks
+                if let Some(blocks) = Self::copied_blocks(&text) {
+                    if self.paste_blocks(&blocks) {
+                        self.acted = false;
+                        cx.notify();
+                        return;
+                    }
+                }
                 let (at, into_empty) = self.paste_spot();
                 handler::replace(self, None, &text);
                 // Text copied in this program comes back with its looks (only while the text on

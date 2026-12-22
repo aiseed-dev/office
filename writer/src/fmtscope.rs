@@ -698,18 +698,85 @@ impl Writer {
         (frag.text() == text).then_some((text, frag))
     }
 
+    /// The blocks a selection across texts covers, for Copy: the paragraphs of the body part cut to
+    /// the selection, and the selected rows or cells of each table as a table of its own
+    pub(crate) fn hirosa_blocks(&self) -> Vec<typeset::Block> {
+        let Some(h) = self.hani() else { return Vec::new() };
+        let mut out = Vec::new();
+        let (mut at, mut ti) = (0usize, 0usize);
+        for b in &self.doc.blocks {
+            match b {
+                typeset::Block::Para(p) => {
+                    let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
+                    let (a, z) = (at.max(h.body.start), (at + len).min(h.body.end));
+                    let whole = at >= h.body.start && at + len <= h.body.end && h.body.start < h.body.end;
+                    if a < z || whole {
+                        let f = typeset::fragment_in([p], a.saturating_sub(at)..z.max(a).saturating_sub(at));
+                        out.extend(f.paras.into_iter().map(typeset::Block::Para));
+                    }
+                    at += len + 1;
+                }
+                typeset::Block::Table(tb) => {
+                    if let Some((t, r0, r1, c0, c1)) = h.cells.filter(|c| c.0 == ti) {
+                        out.push(typeset::Block::Table(tb.copy_part(r0..r1 + 1, Some(c0..c1 + 1))));
+                    } else {
+                        for &(t, r0, r1) in h.rows.iter().filter(|r| r.0 == ti) {
+                            let _ = t;
+                            out.push(typeset::Block::Table(tb.copy_part(r0..r1 + 1, None)));
+                        }
+                    }
+                    ti += 1;
+                }
+            }
+        }
+        out
+    }
+
     /// Keeps the looks of what was just copied, to put them back when it is pasted here
     pub(crate) fn remember_copied(&self) {
-        if let Some((text, frag)) = self.selection_fragment() {
-            *RICH_CLIP.lock().unwrap_or_else(|e| e.into_inner()) = Some((text, frag));
+        if self.hirosa.is_some() {
+            // A selection across texts: the paragraphs and the tables it covers
+            let blocks = self.hirosa_blocks();
+            keep_clip(Clip { text: self.hirosa_text(), frag: Default::default(), blocks });
+        } else if let Some((text, frag)) = self.selection_fragment() {
+            keep_clip(Clip { text, frag, blocks: Vec::new() });
         }
     }
 
     /// The looks kept for `text` when it was copied in this program. They are used only while
     /// the text on the clipboard is the text that was copied
     pub(crate) fn copied_fragment(text: &str) -> Option<typeset::Fragment> {
-        let g = RICH_CLIP.lock().unwrap_or_else(|e| e.into_inner());
-        g.as_ref().filter(|(t, _)| t == text).map(|(_, f)| f.clone())
+        RICH_CLIP.with(|g| g.borrow().as_ref().filter(|c| c.text == text && !c.frag.paras.is_empty()).map(|c| c.frag.clone()))
+    }
+
+    /// The blocks kept for `text` when a selection with a table in it was copied in this program
+    pub(crate) fn copied_blocks(text: &str) -> Option<Vec<typeset::Block>> {
+        RICH_CLIP.with(|g| {
+            g.borrow()
+                .as_ref()
+                .filter(|c| c.text == text && c.blocks.iter().any(|b| matches!(b, typeset::Block::Table(_))))
+                .map(|c| c.blocks.clone())
+        })
+    }
+
+    /// Pastes blocks that were copied in this program (a selection with tables): the selection
+    /// goes, the blocks are put in the body at the caret. False when the caret is not in the body
+    pub(crate) fn paste_blocks(&mut self, blocks: &[typeset::Block]) -> bool {
+        if self.target != Target::Body || self.hirosa.is_some() || !std::ptr::eq::<Editor>(self.editor_ref(), &self.ed) {
+            return false;
+        }
+        self.flush_target();
+        if self.ed.has_selection() {
+            self.ed.insert("");
+            self.doc.set_body_text(self.ed.text());
+        }
+        let at = self.ed.cursor();
+        let Some(caret) = self.doc.paste_blocks(at, blocks) else { return false };
+        self.retarget_fresh(Target::Body);
+        self.ed.move_to(caret.min(self.ed.text().len()), false);
+        self.dirty = true;
+        self.relayout_keep();
+        true
     }
 
     /// Where a paste will put its text, and whether the paragraph there is empty
@@ -723,10 +790,19 @@ impl Writer {
 
     /// Puts the looks of a copied fragment on the text that was just pasted at `at`
     pub(crate) fn paste_looks(&mut self, at: usize, frag: &typeset::Fragment, into_empty: bool) {
-        if self.native || self.hirosa.is_some() || !std::ptr::eq::<Editor>(self.editor_ref(), &self.ed) {
+        if self.hirosa.is_some() || !std::ptr::eq::<Editor>(self.editor_ref(), &self.ed) {
             return;
         }
         self.flush_target();
+        // A text document (.adoc) cannot hold the looks of the paragraphs; the pictures it can
+        if self.native {
+            if let Target::Body = self.target {
+                self.doc.paste_pictures(at, frag);
+                self.dirty = true;
+                self.relayout_keep();
+            }
+            return;
+        }
         match self.target {
             Target::Body => self.doc.paste_fragment(at, frag, into_empty),
             Target::Cell { table, row, col } => {
@@ -740,5 +816,20 @@ impl Writer {
     }
 }
 
-/// What was copied in this program, with its looks, and the text it put on the clipboard
-static RICH_CLIP: std::sync::Mutex<Option<(String, typeset::Fragment)>> = std::sync::Mutex::new(None);
+/// What was copied in this program: the text it put on the clipboard, the looks of the
+/// paragraphs, and, for a selection with tables in it, the blocks
+struct Clip {
+    text: String,
+    frag: typeset::Fragment,
+    blocks: Vec<typeset::Block>,
+}
+
+thread_local! {
+    /// The last copy made in this program (the interface runs on one thread; tests that run
+    /// side by side each have their own)
+    static RICH_CLIP: std::cell::RefCell<Option<Clip>> = const { std::cell::RefCell::new(None) };
+}
+
+fn keep_clip(c: Clip) {
+    RICH_CLIP.with(|g| *g.borrow_mut() = Some(c));
+}

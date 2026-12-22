@@ -634,3 +634,116 @@ fn clear_formatting_clears_size_too_and_resets_the_paragraph_at_the_caret(cx: &m
         assert!(mark_of(this, 1).is_none(), "the second item is no longer in the list either");
     });
 }
+
+fn picture(off: usize, src: Option<&str>) -> typeset::InlineImage {
+    typeset::InlineImage {
+        bytes: std::sync::Arc::new(vec![1, 2, 3]),
+        shape: None,
+        w_mm: 10.0,
+        h_mm: 5.0,
+        tex: None,
+        src: src.map(String::from),
+        off,
+        fill: None,
+        parts: Vec::new(),
+        valign: Default::default(),
+    }
+}
+
+#[gpui::test]
+fn select_all_copy_and_paste_carry_the_tables(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        with_table(this);
+        this.run_cmd("selectall", cx);
+        this.copy_now(cx);
+        // The caret goes to the end of the last paragraph and the copy is pasted there
+        this.hirosa = None;
+        let end = this.doc.body_text().len();
+        this.ed.move_to(end, false);
+        this.paste_now(cx);
+        assert_eq!(this.doc.tables().count(), 2, "the table is a table again, not text");
+        let t = this.doc.tables().nth(1).unwrap();
+        let cells: Vec<String> = t.rows.iter().flatten().map(|c| typeset::paras_text(&c.paragraphs)).collect();
+        assert_eq!(cells, ["a1 alpha", "b1", "a2", "b2"]);
+        assert_eq!(this.doc.body_text(), "before\nafter\nbefore\nafter", "the paragraphs around come along");
+        // The order of the blocks: paragraph, table, paragraph, then the copy
+        let kinds: Vec<bool> = this.doc.blocks.iter().map(|b| matches!(b, typeset::Block::Table(_))).collect();
+        assert_eq!(kinds, [false, true, false, false, true, false]);
+        // One undo takes the whole paste away
+        this.undo_step();
+        assert_eq!(this.doc.tables().count(), 1);
+        assert_eq!(this.doc.body_text(), "before\nafter");
+        // Rows of one table: copied as a table of those rows
+        this.hirosa = Some((Ten { cell: Some((0, 1, 0)), byte: 0 }, Ten { cell: Some((0, 1, 1)), byte: 2 }));
+        this.copy_now(cx);
+        this.hirosa = None;
+        this.ed.move_to(0, false);
+        this.paste_now(cx);
+        let t = this.doc.tables().next().unwrap();
+        assert_eq!((t.rows.len(), t.rows[0].len()), (1, 2), "the selected row");
+        assert_eq!(typeset::paras_text(&t.rows[0][0].paragraphs), "a2");
+    });
+}
+
+#[gpui::test]
+fn copy_and_paste_carry_the_pictures_of_the_copied_text(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        this.native = false;
+        this.ed = Editor::new("one\ntwo");
+        this.relayout();
+        this.doc.paragraphs_mut().next().unwrap().images_new.push(picture(1, None));
+        this.ed.move_to(0, false);
+        this.ed.move_to(7, true);
+        this.copy_now(cx);
+        this.ed.move_to(7, false);
+        this.paste_now(cx);
+        assert_eq!(this.doc.body_text(), "one\ntwoone\ntwo");
+        let n: usize = this.doc.paragraphs().map(|p| p.images_new.len()).sum();
+        assert_eq!(n, 2, "the picture came along");
+        let p = this.doc.paragraphs().nth(1).unwrap();
+        assert_eq!(p.images_new.len(), 1);
+        assert_eq!((p.images_new[0].off, p.images_new[0].bytes.len()), (3 + 1, 3), "at its place in the pasted text");
+    });
+}
+
+#[gpui::test]
+fn a_text_document_pastes_its_pictures_and_tables_too(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        with_table(this);
+        this.native = true;
+        this.doc.paragraphs_mut().next().unwrap().images_new.push(picture(0, Some("images/a.png")));
+        this.ed = Editor::new(&this.doc.body_text());
+        this.run_cmd("selectall", cx);
+        this.copy_now(cx);
+        this.hirosa = None;
+        let end = this.doc.body_text().len();
+        this.ed.move_to(end, false);
+        this.paste_now(cx);
+        assert_eq!(this.doc.tables().count(), 2);
+        let srcs: Vec<Option<String>> = this.doc.paragraphs().flat_map(|p| p.images_new.iter().map(|i| i.src.clone())).collect();
+        assert_eq!(srcs, [Some("images/a.png".to_string()), Some("images/a.png".to_string())], "the picture is a picture, with its file");
+    });
+}
+
+#[test]
+fn blocks_pasted_in_the_middle_of_a_paragraph_split_it() {
+    let mut d = typeset::Document::plain("abcdef");
+    let t = typeset::Block::Table(typeset::Table { rows: vec![vec![typeset::Cellbox { paragraphs: vec![para("x")], ..Default::default() }]], ..Default::default() });
+    let caret = d.paste_blocks(3, &[t.clone(), typeset::Block::Para(para("tail"))]).unwrap();
+    let kinds: Vec<String> = d.blocks.iter().map(|b| match b {
+        typeset::Block::Para(p) => typeset::paras_text(std::slice::from_ref(p)),
+        _ => "[table]".into(),
+    }).collect();
+    assert_eq!(kinds, ["abc", "[table]", "tail", "def"]);
+    assert_eq!(&d.body_text()[caret..], "def", "the caret goes before what followed the blocks");
+    // At the start (or in an empty paragraph) the blocks go before it; at the end after it
+    let mut d = typeset::Document::plain("abc");
+    d.paste_blocks(0, &[t.clone()]).unwrap();
+    assert!(matches!(d.blocks[0], typeset::Block::Table(_)) && d.blocks.len() == 2);
+    let mut d = typeset::Document::plain("abc");
+    d.paste_blocks(3, &[t]).unwrap();
+    assert!(matches!(d.blocks[1], typeset::Block::Table(_)) && d.blocks.len() == 2);
+}

@@ -4513,6 +4513,77 @@ impl Document {
         self.splice_blocks(at..at, vec![block]);
     }
 
+    /// Puts whole blocks (paragraphs and tables) into the body at the byte `at` of the body
+    /// text: before the paragraph the caret is at the start of (or in an empty one), after it at
+    /// its end, and in the middle the paragraph is split around them. Returns the byte of the body
+    /// text where the caret goes: the start of what follows the blocks
+    pub fn paste_blocks(&mut self, at: usize, blocks: &[Block]) -> Option<usize> {
+        if blocks.is_empty() {
+            return None;
+        }
+        let mut pos = 0usize;
+        let mut found = None;
+        for (bi, b) in self.blocks.iter().enumerate() {
+            if let Block::Para(p) = b {
+                let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
+                if at <= pos + len {
+                    found = Some((bi, at - pos, len, pos));
+                    break;
+                }
+                pos += len + 1;
+            }
+        }
+        let (bi, off, len, start) = found?;
+        let Block::Para(cur) = self.blocks[bi].clone() else { return None };
+        let added: usize = blocks
+            .iter()
+            .map(|b| match b {
+                Block::Para(p) => p.runs.iter().map(|r| r.text.len()).sum::<usize>() + 1,
+                _ => 0,
+            })
+            .sum();
+        let caret;
+        if len == 0 || off == 0 {
+            self.splice_blocks(bi..bi, blocks.to_vec());
+            caret = start + added;
+        } else if off == len {
+            self.splice_blocks(bi + 1..bi + 1, blocks.to_vec());
+            caret = start + len + 1 + added;
+        } else {
+            let (l, r) = split_runs(&cur.runs, off);
+            let mut left = cur.clone();
+            left.runs = l;
+            normalize_runs(&mut left.runs);
+            let mut right = cur;
+            right.runs = r;
+            normalize_runs(&mut right.runs);
+            // What belongs to a place stays with the first half, a section break with the second
+            right.anchors = Vec::new();
+            right.images = Vec::new();
+            right.comments = Vec::new();
+            right.bookmarks = Vec::new();
+            right.fields = Vec::new();
+            // The pictures after the split go with the second half
+            right.images_new = Vec::new();
+            for im in std::mem::take(&mut left.images_new) {
+                if im.off != usize::MAX && im.off > off {
+                    let mut im = im;
+                    im.off -= off;
+                    right.images_new.push(im);
+                } else {
+                    left.images_new.push(im);
+                }
+            }
+            left.sect = None;
+            let mut new = vec![Block::Para(left)];
+            new.extend(blocks.iter().cloned());
+            new.push(Block::Para(right));
+            self.splice_blocks(bi..bi + 1, new);
+            caret = start + off + 1 + added;
+        }
+        Some(caret.min(self.body_text().len()))
+    }
+
     /// Take the block `at` out
     pub fn remove_block(&mut self, at: usize) -> Block {
         let b = self.blocks.remove(at);
@@ -5195,8 +5266,16 @@ pub fn fragment_in<'a>(paras: impl IntoIterator<Item = &'a Paragraph>, range: st
         let mut q = p.clone();
         q.runs = mid;
         q.anchors = Vec::new();
+        q.anchor_offs = Default::default();
         q.images = Vec::new();
         q.images_new = Vec::new();
+        // The pictures that stand in the copied part come along, as pictures of the program's
+        // own (the original's drawing XML belongs to its place and is not carried)
+        for im in p.images.iter().chain(p.images_new.iter()) {
+            if let Some(c) = carry_picture(im, ls, le, len) {
+                q.images_new.push(c);
+            }
+        }
         q.comments = Vec::new();
         q.bookmarks = Vec::new();
         q.fields = Vec::new();
@@ -5211,6 +5290,127 @@ pub fn fragment_in<'a>(paras: impl IntoIterator<Item = &'a Paragraph>, range: st
         out.paras.push(q);
     }
     out
+}
+
+/// Makes a paragraph that is copied away from its place a paragraph of its own: what belongs to
+/// a place (the drawing XML, comments, bookmarks, fields, tracked changes, a section break) is
+/// left behind, and the pictures it shows become pictures of the program's own
+pub fn detach_for_copy(p: &mut Paragraph) {
+    let own: Vec<InlineImage> = p.images.iter().chain(p.images_new.iter()).filter_map(|im| carry_picture(im, 0, usize::MAX - 1, usize::MAX - 1)).collect();
+    p.images = Vec::new();
+    p.images_new = own;
+    p.anchors = Vec::new();
+    p.anchor_offs = Default::default();
+    p.comments = Vec::new();
+    p.bookmarks = Vec::new();
+    p.fields = Vec::new();
+    p.rev.deleted = Vec::new();
+    p.rev.mark = Vec::new();
+    p.sect = None;
+    p.sdt_open = Vec::new();
+    p.sdt_close = 0;
+}
+
+impl Table {
+    /// The rows `rows` of the table (and only the cells in `cols` of them) as a table of its own,
+    /// for Copy. A part of a table that is read from a file holds the rows themselves
+    pub fn copy_part(&self, rows: std::ops::Range<usize>, cols: Option<std::ops::Range<usize>>) -> Table {
+        let mut t = self.clone();
+        let whole = rows.start == 0 && rows.end >= self.rows.len() && cols.is_none();
+        t.marks = Vec::new();
+        t.revs = Vec::new();
+        fn pick<T>(v: &mut Vec<T>, keep: &std::ops::Range<usize>) {
+            let mut i = 0usize;
+            v.retain(|_| {
+                i += 1;
+                keep.contains(&(i - 1))
+            });
+        }
+        pick(&mut t.rows, &rows);
+        pick(&mut t.row_mm, &rows);
+        pick(&mut t.row_exact, &rows);
+        pick(&mut t.row_keep, &rows);
+        pick(&mut t.row_jc, &rows);
+        pick(&mut t.row_hrule, &rows);
+        pick(&mut t.row_pr_ex, &rows);
+        pick(&mut t.row_pr_raw, &rows);
+        if let Some(cols) = cols {
+            for row in &mut t.rows {
+                let mut c = 0usize;
+                row.retain(|_| {
+                    c += 1;
+                    cols.contains(&(c - 1))
+                });
+            }
+            let mut c = 0usize;
+            t.col_mm.retain(|_| {
+                c += 1;
+                cols.contains(&(c - 1))
+            });
+            let mut c = 0usize;
+            t.col_ratio.retain(|_| {
+                c += 1;
+                cols.contains(&(c - 1))
+            });
+            t.width_mm = None;
+            t.width_pct = None;
+            t.rel_width_pct = None;
+        }
+        if !whole {
+            t.external = None;
+        }
+        for row in &mut t.rows {
+            for cell in row {
+                for p in &mut cell.paragraphs {
+                    detach_for_copy(p);
+                }
+            }
+        }
+        t
+    }
+}
+
+/// The picture `im` of a paragraph of `len` bytes when it stands in the part `from..to` of it,
+/// moved to the start of the part. A drawn shape (no picture bytes) is not carried
+fn carry_picture(im: &InlineImage, from: usize, to: usize, len: usize) -> Option<InlineImage> {
+    if im.shape.is_some() || (im.bytes.is_empty() && im.src.is_none() && im.tex.is_none()) {
+        return None;
+    }
+    let mut c = im.clone();
+    if im.off == usize::MAX {
+        // Below the text: with the paragraph when all of it is copied
+        return (from == 0 && to == len).then_some(c);
+    }
+    if im.off < from || im.off > to || (im.off == to && to < len && from < to) {
+        return None;
+    }
+    c.off = im.off - from;
+    Some(c)
+}
+
+/// Puts the pictures of `frag` into text that was pasted at the byte `at` of `paras`, and
+/// nothing else (a document that cannot hold the looks, such as an .adoc)
+pub fn paste_pictures_in(paras: &mut [&mut Paragraph], at: usize, frag: &Fragment) {
+    let mut starts = Vec::with_capacity(paras.len());
+    let mut a = 0usize;
+    for p in paras.iter() {
+        starts.push(a);
+        a += p.runs.iter().map(|r| r.text.len()).sum::<usize>() + 1;
+    }
+    let mut pos = at;
+    for fp in &frag.paras {
+        let flen: usize = fp.runs.iter().map(|r| r.text.len()).sum();
+        let Some(i) = starts.iter().rposition(|s| *s <= pos) else { break };
+        let off = pos - starts[i];
+        for im in &fp.images_new {
+            let mut c = im.clone();
+            if c.off != usize::MAX {
+                c.off += off;
+            }
+            paras[i].images_new.push(c);
+        }
+        pos += flen + 1;
+    }
 }
 
 /// Puts the looks of `frag` over text that was pasted at the byte `at` of `paras` (the text
@@ -5263,9 +5463,18 @@ pub fn paste_fragment_in(paras: &mut [&mut Paragraph], at: usize, frag: &Fragmen
             np.rev = std::mem::take(&mut dp.rev);
             np.sect = dp.sect.take();
             np.nested = dp.nested.take();
+            // The pictures the paragraph had stay; the copied ones are added below
+            np.images_new = std::mem::take(&mut dp.images_new);
             *dp = np;
         }
         dp.runs = runs;
+        for im in &fp.images_new {
+            let mut c = im.clone();
+            if c.off != usize::MAX {
+                c.off += off;
+            }
+            dp.images_new.push(c);
+        }
         pos += flen + 1;
     }
 }
@@ -5274,6 +5483,12 @@ impl Document {
     /// The body text `range` as a [`Fragment`] (for Copy and Cut inside the app)
     pub fn fragment(&self, range: std::ops::Range<usize>) -> Fragment {
         fragment_in(self.paragraphs(), range)
+    }
+
+    /// Puts the pictures of `frag` into text pasted at `at` (see [`paste_pictures_in`])
+    pub fn paste_pictures(&mut self, at: usize, frag: &Fragment) {
+        let mut paras: Vec<&mut Paragraph> = self.paragraphs_mut().collect();
+        paste_pictures_in(&mut paras, at, frag);
     }
 
     /// Puts the looks of `frag` on text pasted at `at` (see [`paste_fragment_in`])
