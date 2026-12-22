@@ -962,6 +962,24 @@ impl Calc {
             _ => ("4472C4", "FFFFFF", "D9E1F2"), // 既定 = 青
         };
         paste_values_text(&mut self.book.sheets[si], at, grid);
+        // A percentage ("46.2%", Show Values As) is the number 0.462 shown as a percentage,
+        // so that a formula or a chart can read it; it was left as text
+        for (dr, row) in grid.iter().enumerate() {
+            for (dc, text) in row.iter().enumerate() {
+                let Some(num) = text.trim().strip_suffix('%') else { continue };
+                let Ok(x) = num.trim().parse::<f64>() else { continue };
+                if !num.trim().bytes().all(|b| b.is_ascii_digit() || b == b'.' || b == b'-') {
+                    continue;
+                }
+                let decimals = num.trim().split_once('.').map_or(0, |(_, d)| d.len());
+                let pos = Pos::new(at.row + dr as u32, at.col + dc as u32);
+                let mut cell = self.book.sheets[si].get(pos).cloned().unwrap_or_default();
+                cell.value = book::Value::Number((x / 100.0 * 1e12).round() / 1e12);
+                cell.formula = None;
+                cell.fmt.number_format = Some(if decimals == 0 { "0%".to_string() } else { format!("0.{}%", "0".repeat(decimals)) });
+                self.book.sheets[si].set(pos, cell);
+            }
+        }
         let w = grid.iter().map(|r| r.len()).max().unwrap_or(1) as u32;
         for (i, k) in kinds.iter().enumerate() {
             let last = kinds.len() - 1;

@@ -3339,6 +3339,13 @@ impl Calc {
             .into();
             return false;
         }
+        // The values of a pivot table are made by it: a number typed over one would be gone at
+        // the next refresh (Excel refuses: "cannot change this part of a PivotTable")
+        if self.pivot_at(cur).is_some() {
+            self.sync_input();
+            self.status = ui::t!("not_available_pivot_table").into();
+            return false;
+        }
         // シートの保護。打ちかけは捨てて元に戻す(黙って通さない)。
         // **セル単位のロックを見る** — ロックを外したセルは保護中でも書ける
         if self.cell_locked(cur) {

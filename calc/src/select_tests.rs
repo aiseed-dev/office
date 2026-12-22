@@ -410,3 +410,40 @@ fn a_shape_is_in_the_file_once_after_undo_and_save(cx: &mut gpui::TestAppContext
         let _ = std::fs::remove_dir_all(dir);
     });
 }
+
+/// A value typed over a cell of a pivot table is refused; a cell beside it is written.
+#[gpui::test]
+fn a_cell_of_a_pivot_table_cannot_be_typed_over(cx: &mut gpui::TestAppContext) {
+    let (c, cx) = cx.add_window_view(|_, cx| Calc::new(None, cx));
+    c.update_in(cx, |this, _, _| {
+        let name = this.sheet().name.clone();
+        let mut d = pivot_def(true);
+        d.sheet = name;
+        this.book.pivots.push(d);
+        this.book.sheets[0].set(p("D2"), book::Cell::input("10"));
+        this.cursor = p("D2");
+        this.sync_input();
+        this.input = Editor::new("999");
+        assert!(!this.commit(), "a value was typed over a pivot table");
+        assert_eq!(this.sheet().get(p("D2")).unwrap().value.display(), "10");
+        this.cursor = p("H2");
+        this.sync_input();
+        this.input = Editor::new("5");
+        assert!(this.commit());
+        assert_eq!(this.sheet().get(p("H2")).unwrap().value.display(), "5");
+    });
+}
+
+/// A percentage that a pivot table lays out is a number shown as a percentage, not text.
+#[gpui::test]
+fn a_percentage_of_a_pivot_table_is_a_number(cx: &mut gpui::TestAppContext) {
+    let (c, cx) = cx.add_window_view(|_, cx| Calc::new(None, cx));
+    c.update_in(cx, |this, _, _| {
+        this.place_pivot_grid(0, p("D1"), &[vec!["a".into(), "46.2%".into()]], &['h'], false, "");
+        let cell = this.sheet().get(p("E1")).unwrap();
+        assert!(matches!(cell.value, book::Value::Number(n) if (n - 0.462).abs() < 1e-9), "{:?}", cell.value);
+        assert_eq!(cell.value.display().is_empty(), false);
+        assert_eq!(crate::util::shown(this.sheet(), p("E1")).map(|c| c.value.display()).unwrap_or_default().is_empty(), false);
+        assert!(this.sheet().get(p("E1")).unwrap().fmt.number_format.as_deref().is_some_and(|f| f.contains('%')), "the number format of the cell is not a percentage: {:?}", this.sheet().get(p("E1")).unwrap().fmt.number_format);
+    });
+}
