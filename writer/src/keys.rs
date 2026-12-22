@@ -537,7 +537,7 @@ impl Writer {
     pub(crate) const HANDLED: &'static [&'static str] = &[
         // 図形の並べ替え・整列・束ね(2026-08-30。文書にも図形が入るように
         // なったので、リボンから届くようにしました)
-        "img-movefrwd", "img-movebkwd", "img-align", "img-group", "shapes-merge",
+        "img-movefrwd", "img-movebkwd", "img-align", "img-group", "img-wrapping", "shapes-merge",
         "open", "save", "undo", "redo", "selectall", "pdf",
         "bold", "italic", "underline", "strikeout", "fontcolor", "copystyle",
         "superscript", "subscript", "highlight", "clearstyle",
@@ -2493,6 +2493,7 @@ impl Writer {
                 v.extend(colours(true).into_iter().take(8));
                 v
             }
+            "img-wrapping" => self.wrap_items(),
             "img-align" => vec![
                 ("left".into(), ui::t!("left").to_string()),
                 ("centre".into(), ui::t!("centre").to_string()),
@@ -2756,6 +2757,7 @@ impl Writer {
             "review-accept" | "review-reject" | "review-view" => self.review_choose(kind, key),
             "casemenu" => self.change_case(key),
             "img-align" => self.shape_align_doc(key),
+            "img-wrapping" => self.wrap_choose(key),
             "prot-doc" => self.set_protection(key),
             "pagebreak" => self.insert_break(key),
             "add-text" => {

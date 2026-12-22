@@ -103,6 +103,7 @@ pub static ICONS: &[(&str, &[u8])] = &[
     ("img-group", include_bytes!("../icons/img-group.svg")),
     ("img-movebkwd", include_bytes!("../icons/img-movebkwd.svg")),
     ("img-movefrwd", include_bytes!("../icons/img-movefrwd.svg")),
+    ("img-wrapping", include_bytes!("../icons/img-wrapping.svg")),
     ("incfont", include_bytes!("../icons/incfont.svg")),
     ("incoffset", include_bytes!("../icons/incoffset.svg")),
     ("ins-comment", include_bytes!("../icons/ins-comment.svg")),

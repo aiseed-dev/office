@@ -3290,4 +3290,12 @@ pub const TABLE: &[(&str, &str)] = &[
     ("read_shape_is_chart", "此物件是圖表，不在此處變更。"),
     ("read_shape_is_group", "此物件屬於群組或圖表，不在此處變更。"),
     ("read_shape_text_locked", "文字包含欄位或段落內的換行，不在此處變更。"),
+    ("wrap_inline", "與文字對齊"),
+    ("wrap_square", "方形"),
+    ("wrap_tight", "緊密"),
+    ("wrap_through", "透過"),
+    ("wrap_topbottom", "頂部和底部"),
+    ("wrap_infront", "置於文字前方"),
+    ("wrap_behind", "文字在後"),
+    ("wrap_not_here", "此處不能將與文字排列的物件改為浮動，或反之。"),
 ];

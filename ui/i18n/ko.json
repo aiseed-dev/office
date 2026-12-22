@@ -3442,5 +3442,13 @@
  "confirm_move_cell_range": "대상 셀 범위에 데이터가 포함될 수 있습니다. 작업을 계속 하시겠습니까?",
  "read_shape_is_chart": "이 개체는 차트이므로 여기에서 변경하지 않습니다.",
  "read_shape_is_group": "이 개체는 그룹 또는 다이어그램의 일부이므로 여기에서 변경하지 않습니다.",
- "read_shape_text_locked": "텍스트에 필드 또는 단락 안의 줄 바꿈이 있어 여기에서 변경하지 않습니다."
+ "read_shape_text_locked": "텍스트에 필드 또는 단락 안의 줄 바꿈이 있어 여기에서 변경하지 않습니다.",
+ "wrap_inline": "텍스트에 맞춰",
+ "wrap_square": "Square",
+ "wrap_tight": "빽빽하게",
+ "wrap_through": "통해",
+ "wrap_topbottom": "상단 및 하단",
+ "wrap_infront": "텍스트 앞에",
+ "wrap_behind": "텍스트 뒤",
+ "wrap_not_here": "글자처럼 취급되는 개체를 떠 있게 바꾸거나 그 반대로 바꾸는 작업은 여기서 지원하지 않습니다."
 }

@@ -3442,5 +3442,13 @@
  "confirm_move_cell_range": "Hedef hücre aralığı veri içerebilir. Operasyona devam etmek istiyor musunuz?",
  "read_shape_is_chart": "Bu nesne bir grafiktir ve burada değiştirilmez.",
  "read_shape_is_group": "Bu nesne bir grubun veya diyagramın parçasıdır ve burada değiştirilmez.",
- "read_shape_text_locked": "Metin bir alan veya paragraf içinde satır sonu içeriyor ve burada değiştirilmez."
+ "read_shape_text_locked": "Metin bir alan veya paragraf içinde satır sonu içeriyor ve burada değiştirilmez.",
+ "wrap_inline": "Satıriçi Yazı",
+ "wrap_square": "Kare",
+ "wrap_tight": "Sıkı",
+ "wrap_through": "Sonu",
+ "wrap_topbottom": "Üst ve alt",
+ "wrap_infront": "Yazının Önünde",
+ "wrap_behind": "Yazının Arkasında",
+ "wrap_not_here": "Satır içi bir nesneyi kayan yapmak ya da tersini yapmak burada desteklenmez."
 }

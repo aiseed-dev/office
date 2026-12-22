@@ -265,6 +265,7 @@ pub const WORDS: &[(&str, &str)] = &[
     ("View", "Görüntüle"),
     ("Watch window", "Gözcü penceresi"),
     ("Wrap text", "Metni kaydır"),
+    ("Wrapping", "Kaydırma"),
     ("Zoom in", "Yakınlaştır"),
     ("Zoom out", "Uzaklaştır"),
     ("Zoom to 100%", "%100'e yakınlaştır"),

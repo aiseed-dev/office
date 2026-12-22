@@ -3290,4 +3290,12 @@ pub const TABLE: &[(&str, &str)] = &[
     ("read_shape_is_chart", "此对象是图表，不在此处更改。"),
     ("read_shape_is_group", "此对象属于组合或图示，不在此处更改。"),
     ("read_shape_text_locked", "文字包含域或段落内的换行，不在此处更改。"),
+    ("wrap_inline", "嵌入型"),
+    ("wrap_square", "四周型"),
+    ("wrap_tight", "紧密型环绕"),
+    ("wrap_through", "穿越型环绕"),
+    ("wrap_topbottom", "上下型环绕"),
+    ("wrap_infront", "浮于文字上方"),
+    ("wrap_behind", "衬于文字下方"),
+    ("wrap_not_here", "此处不能将嵌入型对象改为浮动型，或反之。"),
 ];

@@ -949,6 +949,50 @@ fn typing_in_a_text_box_of_a_file_changes_only_its_text(cx: &mut gpui::TestAppCo
     });
 }
 
+/// The Wrapping list of the Layout tab shows and changes how the text goes round a drawing of a
+/// file: the choice is written into the anchor (the wrap element and `behindDoc`, 20.4.2.3), the
+/// page follows, and one Undo takes it back
+#[gpui::test]
+fn the_wrapping_list_changes_how_text_goes_round_a_drawing(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _window, cx| {
+        caret_in(this, "one garden gate", 4);
+        let anchor = concat!(
+            r#"<w:drawing><wp:anchor distT="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>"#,
+            r#"<wp:positionH relativeFrom="column"><wp:posOffset>1800000</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>100000</wp:posOffset></wp:positionV>"#,
+            r#"<wp:extent cx="2400000" cy="1500000"/><wp:wrapSquare wrapText="bothSides"/><wp:docPr id="7" name="Box"/>"#,
+            r#"<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="2400000" cy="1500000"/></a:xfrm><a:prstGeom prst="rect"/></wps:spPr>"#,
+            r#"<wps:txbx><w:txbxContent><w:p><w:r><w:t>BOX</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing>"#
+        );
+        if let Some(typeset::Block::Para(p)) = this.doc.blocks.first_mut() {
+            p.anchors.push(anchor.to_string());
+        }
+        this.lay();
+        assert!(!this.wrap_available(), "nothing is selected");
+        this.draw_sel = Some((paper::BoxKind::Anchor, 0));
+        assert!(this.wrap_available());
+        assert_eq!(this.wrap_now(), Some("square"));
+        assert_eq!(this.wrap_items().iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>(), ["inline", "square", "tight", "through", "topbottom", "infront", "behind"]);
+        this.wrap_choose("behind");
+        assert_eq!(this.wrap_now(), Some("behind"));
+        let a = this.doc.drawing_anchors()[0].clone();
+        assert!(a.contains(r#"behindDoc="1""#) && a.contains("<wp:wrapNone/>") && !a.contains("wrapSquare"), "{a}");
+        let xml = ooxml::write_document_xml(&this.doc_for_save(None));
+        assert!(xml.contains(r#"behindDoc="1""#), "the file has it: {xml}");
+        this.cancel_now(cx);
+        this.wrap_choose("tight");
+        assert_eq!(this.wrap_now(), Some("tight"));
+        assert!(this.doc.drawing_anchors()[0].contains("<wp:wrapTight wrapText=\"bothSides\"><wp:wrapPolygon"));
+        // A drawing on the page is not turned into a character here
+        this.wrap_choose("inline");
+        assert_eq!(this.wrap_now(), Some("tight"));
+        assert_eq!(this.status.to_string(), ui::t!("wrap_not_here"));
+        this.acted = false;
+        this.undo(&ui::Undo, _window, cx);
+        assert_eq!(this.wrap_now(), Some("behind"), "one Undo takes the last choice back");
+    });
+}
+
 /// Page shapes of one group move by the same distance and Delete takes them whole, in one Undo step
 #[gpui::test]
 fn a_picked_group_moves_and_goes_whole(cx: &mut gpui::TestAppContext) {

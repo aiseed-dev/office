@@ -3290,4 +3290,12 @@ pub const TABLE: &[(&str, &str)] = &[
     ("read_shape_is_chart", "Đối tượng này là biểu đồ và không được thay đổi ở đây."),
     ("read_shape_is_group", "Đối tượng này thuộc một nhóm hoặc sơ đồ và không được thay đổi ở đây."),
     ("read_shape_text_locked", "Văn bản có trường hoặc ngắt dòng trong đoạn nên không được thay đổi ở đây."),
+    ("wrap_inline", "Cùng dòng"),
+    ("wrap_square", "Vuông"),
+    ("wrap_tight", "Sát"),
+    ("wrap_through", "Xuyên qua"),
+    ("wrap_topbottom", "Trên cùng và dưới cùng"),
+    ("wrap_infront", "Ở trước"),
+    ("wrap_behind", "Sau"),
+    ("wrap_not_here", "Ở đây không thể chuyển đối tượng nằm cùng dòng thành nổi hoặc ngược lại."),
 ];

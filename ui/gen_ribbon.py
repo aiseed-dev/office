@@ -112,6 +112,7 @@ READY = {
         # 灰色に戻ります
         "img-movefrwd": "img-movefrwd", "img-movebkwd": "img-movebkwd",
         "img-align": "img-align", "img-group": "img-group",
+        "img-wrapping": "img-wrapping",
         "shapes-merge": "shapes-merge",
     },
     "calc": {
@@ -223,6 +224,7 @@ LABEL = {
     # したので、札の鍵も要る
     "img-movefrwd": "capImgForward", "img-movebkwd": "capImgBackward",
     "img-align": "capImgAlign", "img-group": "capImgGroup",
+    "img-wrapping": "capImgWrapping",
     "shapes-merge": "capShapesMerge",
     # 常時
     "save": "tipSave", "print": "tipPrint", "copy": "tipCopy", "paste": "tipPaste",
@@ -571,7 +573,7 @@ TAB_NAME_KEYS = {"draw": "Draw", "headerfooter": "HeaderFooter",
 # **絵の実体がまだ無いボタン。** 本家には在りますが、うちに絵が無いので
 # 出しません(出すと face の試験が止まります — 実体の無い絵は増やさない)。
 # 絵を描いて icons.rs に足したら、ここから外せば出ます
-no_icon_for = {"img-wrapping"}
+no_icon_for: set = set()
 
 # **Euro-Office has these buttons, but this app does not make them.** The owner
 # removed the creating side of SmartArt, text art and the Solver on 2026-12-11:

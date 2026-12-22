@@ -165,7 +165,7 @@ pub fn target_of(id: &str) -> Target {
     ];
     const OBJECT: &[&str] = &[
         "pen", "highlighter", "eraser", "draw-select", "img-movefrwd", "img-movebkwd", "img-align",
-        "img-group", "shapes-merge",
+        "img-group", "img-wrapping", "shapes-merge",
     ];
     const VIEW: &[&str] = &["hidenchars", "ruler", "nav", "fit-page", "fit-width", "multipage"];
     if TEXT.contains(&id) {
@@ -648,9 +648,7 @@ pub const WRITER: &[Tab] = &[
         // 図形まわり。本家の並びのとおりで、表の側と同じ扱い
         // (2026-08-21 発注者「calc と同じようにして」)。
         //
-        // **本家にはもう1つ「折り返し」があります**(`img-wrapping`)。
-        // 絵の実体がまだ無いので入れていません — 表の側にも無いボタンで、
-        // 絵を描いて icons.rs に足せば、ここに1行足すだけで出ます
+        c("img-wrapping", "Wrapping", "img-wrapping"),
         c("img-movefrwd", "Bring forward", "img-movefrwd"),
         c("img-movebkwd", "Send Backward", "img-movebkwd"),
         c("img-align", "Alignment", "img-align"),

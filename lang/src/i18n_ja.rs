@@ -3290,4 +3290,12 @@ pub const TABLE: &[(&str, &str)] = &[
     ("read_shape_is_chart", "このオブジェクトはグラフなので、ここでは変更しません。"),
     ("read_shape_is_group", "このオブジェクトはグループまたは図表の一部なので、ここでは変更しません。"),
     ("read_shape_text_locked", "文字にフィールドまたは段落内の改行が含まれるので、ここでは変更しません。"),
+    ("wrap_inline", "テキストに沿って"),
+    ("wrap_square", "四角"),
+    ("wrap_tight", "外周"),
+    ("wrap_through", "内部"),
+    ("wrap_topbottom", "上と下"),
+    ("wrap_infront", "テキストの前に"),
+    ("wrap_behind", "テキストの背後に"),
+    ("wrap_not_here", "行内の図を浮動にする、または浮動の図を行内に戻す操作は、ここではできません。"),
 ];

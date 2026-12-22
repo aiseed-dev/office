@@ -838,6 +838,7 @@ impl Writer {
                 };
             }
             "img-group" => self.shape_group(),
+            "img-wrapping" => self.wrap_open(),
             // Merge shapes. The core is the same `book::combine` as on the
             // spreadsheet side.
             //

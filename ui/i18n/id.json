@@ -3442,5 +3442,13 @@
  "confirm_move_cell_range": "Rentang sel yang dituju bisa berisi data. Lanjutkan operasi?",
  "read_shape_is_chart": "Objek ini adalah bagan dan tidak diubah di sini.",
  "read_shape_is_group": "Objek ini bagian dari grup atau diagram dan tidak diubah di sini.",
- "read_shape_text_locked": "Teks berisi bidang atau jeda baris dalam paragraf dan tidak diubah di sini."
+ "read_shape_text_locked": "Teks berisi bidang atau jeda baris dalam paragraf dan tidak diubah di sini.",
+ "wrap_inline": "Sejajar dengan teks",
+ "wrap_square": "Persegi",
+ "wrap_tight": "Ketat",
+ "wrap_through": "Tembus",
+ "wrap_topbottom": "Atas dan bawah",
+ "wrap_infront": "Di depan teks",
+ "wrap_behind": "Di belakang teks",
+ "wrap_not_here": "Mengubah objek sebaris menjadi mengambang, atau sebaliknya, tidak dilakukan di sini."
 }

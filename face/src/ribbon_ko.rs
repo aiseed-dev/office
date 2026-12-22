@@ -271,6 +271,7 @@ pub const WORDS: &[(&str, &str)] = &[
     ("View", "보기"),
     ("Watch window", "조사식 창"),
     ("Wrap text", "텍스트 줄 바꿈"),
+    ("Wrapping", "포장"),
     ("Zoom in", "확대"),
     ("Zoom out", "축소"),
     ("Zoom to 100%", "원래 크기로"),

@@ -3290,4 +3290,12 @@ pub const TABLE: &[(&str, &str)] = &[
     ("read_shape_is_chart", "Dieses Objekt ist ein Diagramm und wird hier nicht geändert."),
     ("read_shape_is_group", "Dieses Objekt gehört zu einer Gruppe oder einem Diagramm und wird hier nicht geändert."),
     ("read_shape_text_locked", "Der Text enthält ein Feld oder einen Zeilenumbruch im Absatz und wird hier nicht geändert."),
+    ("wrap_inline", "Inline"),
+    ("wrap_square", "Eckig"),
+    ("wrap_tight", "Passend"),
+    ("wrap_through", "Durchgehend"),
+    ("wrap_topbottom", "Oben und unten"),
+    ("wrap_infront", "Vorne"),
+    ("wrap_behind", "Hinter dem Text"),
+    ("wrap_not_here", "Ein Objekt im Text kann hier nicht frei positioniert werden und umgekehrt."),
 ];

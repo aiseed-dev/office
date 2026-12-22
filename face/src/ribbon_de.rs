@@ -259,6 +259,7 @@ pub const WORDS: &[(&str, &str)] = &[
     ("View", "Anzeigen"),
     ("Watch window", "Überwachungsfenster"),
     ("Wrap text", "Text umbrechen"),
+    ("Wrapping", "Umbruch"),
     ("Zoom in", "Vergrößern"),
     ("Zoom out", "Verkleinern"),
     ("Zoom to 100%", "Auf 100 % zoomen"),

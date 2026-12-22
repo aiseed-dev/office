@@ -13746,5 +13746,37 @@
  {
   "key": "read_shape_text_locked",
   "kind": "msg"
+ },
+ {
+  "key": "wrap_inline",
+  "kind": "msg"
+ },
+ {
+  "key": "wrap_square",
+  "kind": "msg"
+ },
+ {
+  "key": "wrap_tight",
+  "kind": "msg"
+ },
+ {
+  "key": "wrap_through",
+  "kind": "msg"
+ },
+ {
+  "key": "wrap_topbottom",
+  "kind": "msg"
+ },
+ {
+  "key": "wrap_infront",
+  "kind": "msg"
+ },
+ {
+  "key": "wrap_behind",
+  "kind": "msg"
+ },
+ {
+  "key": "wrap_not_here",
+  "kind": "msg"
  }
 ]

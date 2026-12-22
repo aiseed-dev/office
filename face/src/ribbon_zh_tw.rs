@@ -271,6 +271,7 @@ pub const WORDS: &[(&str, &str)] = &[
     ("View", "檢視"),
     ("Watch window", "監看視窗"),
     ("Wrap text", "自動換列"),
+    ("Wrapping", "換行"),
     ("Zoom in", "放大"),
     ("Zoom out", "縮小"),
     ("Zoom to 100%", "縮放至 100%"),

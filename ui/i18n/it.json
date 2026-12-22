@@ -3442,5 +3442,13 @@
  "confirm_move_cell_range": "La cella di destinazione può contenere i dati. Continuare l'operazione?",
  "read_shape_is_chart": "Questo oggetto è un grafico e qui non viene modificato.",
  "read_shape_is_group": "Questo oggetto fa parte di un gruppo o di un diagramma e qui non viene modificato.",
- "read_shape_text_locked": "Il testo contiene un campo o un'interruzione di riga in un paragrafo e qui non viene modificato."
+ "read_shape_text_locked": "Il testo contiene un campo o un'interruzione di riga in un paragrafo e qui non viene modificato.",
+ "wrap_inline": "In linea con il testo",
+ "wrap_square": "Quadrato",
+ "wrap_tight": "Ravvicinato",
+ "wrap_through": "All'interno",
+ "wrap_topbottom": "Sopra e sotto",
+ "wrap_infront": "Davanti al testo",
+ "wrap_behind": "Dietro al testo",
+ "wrap_not_here": "Qui non si può rendere mobile un oggetto in linea con il testo, né il contrario."
 }

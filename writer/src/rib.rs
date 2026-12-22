@@ -753,7 +753,7 @@ const LAYOUT: &[LItem] = &[
     // The boxes of the indents and of the spacing of the paragraph
     ("‖", None), ("[", None), ("#il", None), ("#ir", None), ("]", None),
     ("[", None), ("#sb", None), ("#sa", None), ("]", None),
-    ("‖", None), ("img-movefrwd", Some("前面ヘ移動")), ("img-movebkwd", Some("背面ヘ移動")),
+    ("‖", None), ("img-wrapping", Some("折り返し")), ("img-movefrwd", Some("前面ヘ移動")), ("img-movebkwd", Some("背面ヘ移動")),
     ("img-align", Some("整列")), ("img-group", Some("グループ")), ("shapes-merge", Some("図形を結合")),
     ("‖", None), ("watermark", Some("透かし")), ("pagecolor", Some("ページ色")),
     ("‖", None), ("colorschemas", Some("色")),

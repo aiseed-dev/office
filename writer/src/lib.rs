@@ -868,6 +868,8 @@ impl Writer {
                 .doc
                 .paragraphs()
                 .any(|p| p.style == typeset::ParaStyle::Tof),
+            // The wrapping button: a picture, shape or text box of the text is selected
+            "img-wrapping" => self.wrap_available(),
             // Controls that Euro-Office locks by what is selected (see `selection_allows`)
             "img-movefrwd" | "img-movebkwd" | "img-align" | "img-group" | "shapes-merge" | "linespace"
             | "borders" | "dropcap" | "instable" | "pagebreak" | "blankpage" | "datetime" | "fn-datetime"
@@ -1906,6 +1908,7 @@ impl Writer {
 mod cmds;
 mod shapegallery;
 mod shapetext;
+mod wrapping;
 mod listgallery;
 mod popups;
 mod dk;

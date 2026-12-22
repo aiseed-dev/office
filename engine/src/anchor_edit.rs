@@ -21,6 +21,46 @@ pub struct DrawingInfo {
     pub kind: &'static str,
     /// The text inside it (paragraphs divided by a line feed)
     pub text: String,
+    /// How the text goes round it (`wp:wrapSquare` and the others, `wp:anchor/@behindDoc`;
+    /// ECMA-376 20.4.2.3, 20.4.2.15-20.4.2.19)
+    pub wrap: WrapKind,
+}
+
+/// The wrapping styles Euro-Office lists besides "in line with text" (which is a `wp:inline`,
+/// not an anchor)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WrapKind {
+    /// `wp:wrapSquare`
+    Square,
+    /// `wp:wrapTight`
+    Tight,
+    /// `wp:wrapThrough`
+    Through,
+    /// `wp:wrapTopAndBottom`
+    TopAndBottom,
+    /// `wp:wrapNone`, in front of the text (`behindDoc="0"`)
+    InFront,
+    /// `wp:wrapNone`, behind the text (`behindDoc="1"`)
+    Behind,
+}
+
+impl WrapKind {
+    /// The wrapping an anchor has
+    pub fn of(a: &str) -> WrapKind {
+        if a.contains("<wp:wrapSquare") {
+            WrapKind::Square
+        } else if a.contains("<wp:wrapTight") {
+            WrapKind::Tight
+        } else if a.contains("<wp:wrapThrough") {
+            WrapKind::Through
+        } else if a.contains("<wp:wrapTopAndBottom") {
+            WrapKind::TopAndBottom
+        } else if attr(a, "<wp:anchor", "behindDoc").is_some_and(|v| v == "1" || v == "true") {
+            WrapKind::Behind
+        } else {
+            WrapKind::InFront
+        }
+    }
 }
 
 /// What to change; a field that is `None` stays
@@ -31,6 +71,7 @@ pub struct DrawingEdit {
     pub w_mm: Option<f32>,
     pub h_mm: Option<f32>,
     pub text: Option<String>,
+    pub wrap: Option<WrapKind>,
 }
 
 fn attr(s: &str, tag: &str, name: &str) -> Option<String> {
@@ -85,6 +126,7 @@ pub fn drawing_info(a: &str) -> Option<DrawingInfo> {
         h_mm: cy / EMU_PER_MM,
         kind,
         text: text_of(a),
+        wrap: WrapKind::of(a),
     })
 }
 
@@ -166,7 +208,69 @@ pub fn edited_anchor(a: &str, e: &DrawingEdit) -> String {
     if let Some(t) = &e.text {
         set_text(&mut a, t);
     }
+    if let Some(k) = e.wrap {
+        set_wrap(&mut a, k);
+    }
     a
+}
+
+/// The polygon Word writes for a picture that is wrapped tight or through: its rectangle
+const RECT_POLYGON: &str = r#"<wp:wrapPolygon edited="0"><wp:start x="0" y="0"/><wp:lineTo x="0" y="21600"/><wp:lineTo x="21600" y="21600"/><wp:lineTo x="21600" y="0"/><wp:lineTo x="0" y="0"/></wp:wrapPolygon>"#;
+
+/// Put a wrapping style into an anchor: the wrap element (`wrapText` and the polygon of the
+/// element that was there are kept where the new one has them) and `behindDoc`
+fn set_wrap(a: &mut String, kind: WrapKind) {
+    // The element that is there
+    let names = ["wrapNone", "wrapSquare", "wrapTight", "wrapThrough", "wrapTopAndBottom"];
+    let mut old: Option<(usize, usize, String)> = None;
+    for n in names {
+        let open = format!("<wp:{n}");
+        let Some(i) = a.find(&open) else { continue };
+        // `<wp:wrapSquare/>`, `<wp:wrapSquare ...>...</wp:wrapSquare>`
+        let Some(gt) = a[i..].find('>').map(|k| k + i) else { continue };
+        let end = if a[..gt].ends_with('/') { gt + 1 } else { a[gt..].find(&format!("</wp:{n}>")).map_or(gt + 1, |k| k + gt + n.len() + 6) };
+        old = Some((i, end, a[i..end].to_string()));
+        break;
+    }
+    let wrap_text = old.as_ref().and_then(|(_, _, e)| attr(e, "<wp:", "wrapText")).unwrap_or_else(|| "bothSides".into());
+    let polygon = old
+        .as_ref()
+        .and_then(|(_, _, e)| {
+            let i = e.find("<wp:wrapPolygon")?;
+            let j = e.find("</wp:wrapPolygon>")? + "</wp:wrapPolygon>".len();
+            Some(e[i..j].to_string())
+        })
+        .unwrap_or_else(|| RECT_POLYGON.to_string());
+    let new = match kind {
+        WrapKind::Square => format!(r#"<wp:wrapSquare wrapText="{wrap_text}"/>"#),
+        WrapKind::Tight => format!(r#"<wp:wrapTight wrapText="{wrap_text}">{polygon}</wp:wrapTight>"#),
+        WrapKind::Through => format!(r#"<wp:wrapThrough wrapText="{wrap_text}">{polygon}</wp:wrapThrough>"#),
+        WrapKind::TopAndBottom => "<wp:wrapTopAndBottom/>".to_string(),
+        WrapKind::InFront | WrapKind::Behind => "<wp:wrapNone/>".to_string(),
+    };
+    match old {
+        Some((i, end, _)) => a.replace_range(i..end, &new),
+        None => {
+            // The wrap element stands before `wp:docPr` (20.4.2.3)
+            if let Some(i) = a.find("<wp:docPr") {
+                a.insert_str(i, &new);
+            }
+        }
+    }
+    // `behindDoc` is an attribute of `wp:anchor`
+    let behind = if kind == WrapKind::Behind { "1" } else { "0" };
+    if let Some(i) = a.find("<wp:anchor") {
+        let gt = a[i..].find('>').map_or(a.len(), |k| k + i);
+        let tag = a[i..gt].to_string();
+        let new_tag = if let Some(k) = tag.find(" behindDoc=\"") {
+            let v0 = k + " behindDoc=\"".len();
+            let v1 = tag[v0..].find('"').map_or(tag.len(), |q| q + v0);
+            format!("{}{behind}{}", &tag[..v0], &tag[v1..])
+        } else {
+            format!("{tag} behindDoc=\"{behind}\"")
+        };
+        a.replace_range(i..gt, &new_tag);
+    }
 }
 
 fn each_para(blocks: &mut [Block], f: &mut dyn FnMut(&mut Paragraph)) {
@@ -974,12 +1078,47 @@ mod tests {
 
     const A: &str = r#"<w:r><w:drawing><wp:anchor behindDoc="0"><wp:positionH relativeFrom="page"><wp:posOffset>360000</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:align>top</wp:align></wp:positionV><wp:extent cx="3600000" cy="1800000"/><wp:wrapNone/><wp:docPr id="1" name="s"/><a:graphic><a:graphicData><wps:wsp><wps:cNvSpPr/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="3600000" cy="1800000"/></a:xfrm></wps:spPr><wps:txbx><w:txbxContent><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>old &amp; text</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>"#;
 
+    /// The wrapping style is read from the wrap element and `behindDoc`, and written back as the
+    /// element and the attribute (20.4.2.3, 20.4.2.15-20.4.2.19)
+    #[test]
+    fn the_wrapping_style_is_read_and_changed() {
+        assert_eq!(WrapKind::of(A), WrapKind::InFront);
+        let kinds = [
+            (WrapKind::Square, "<wp:wrapSquare wrapText=\"bothSides\"/>", "behindDoc=\"0\""),
+            (WrapKind::Tight, "<wp:wrapTight wrapText=\"bothSides\"><wp:wrapPolygon", "behindDoc=\"0\""),
+            (WrapKind::Through, "<wp:wrapThrough wrapText=\"bothSides\"><wp:wrapPolygon", "behindDoc=\"0\""),
+            (WrapKind::TopAndBottom, "<wp:wrapTopAndBottom/>", "behindDoc=\"0\""),
+            (WrapKind::Behind, "<wp:wrapNone/>", "behindDoc=\"1\""),
+            (WrapKind::InFront, "<wp:wrapNone/>", "behindDoc=\"0\""),
+        ];
+        let mut a = A.to_string();
+        for (k, element, behind) in kinds {
+            a = edited_anchor(&a, &DrawingEdit { wrap: Some(k), ..Default::default() });
+            assert!(a.contains(element), "{k:?}: {a}");
+            assert!(a.contains(behind), "{k:?}: {a}");
+            assert_eq!(a.matches("<wp:wrap").count() - a.matches("<wp:wrapPolygon").count(), 1, "{k:?} leaves one wrap element");
+            assert_eq!(WrapKind::of(&a), k);
+            assert!(a.find("<wp:wrap").unwrap() < a.find("<wp:docPr").unwrap_or_else(|| panic!("{k:?}: {a}")), "the wrap element stands before docPr: {a}");
+        }
+        // The polygon and wrapText of the element that was there stay
+        let pic = A.replace("<wp:wrapNone/>", "<wp:wrapTight wrapText=\"left\"><wp:wrapPolygon edited=\"1\"><wp:start x=\"1\" y=\"2\"/></wp:wrapPolygon></wp:wrapTight>");
+        let through = edited_anchor(&pic, &DrawingEdit { wrap: Some(WrapKind::Through), ..Default::default() });
+        assert!(through.contains("<wp:wrapThrough wrapText=\"left\"><wp:wrapPolygon edited=\"1\"><wp:start x=\"1\" y=\"2\"/>"), "{through}");
+        // An anchor without `behindDoc` or a wrap element gets them
+        let bare = A.replace(" behindDoc=\"0\"", "").replace("<wp:wrapNone/>", "");
+        let b = edited_anchor(&bare, &DrawingEdit { wrap: Some(WrapKind::Behind), ..Default::default() });
+        assert!(b.contains("behindDoc=\"1\"") && b.contains("<wp:wrapNone/><wp:docPr"), "{b}");
+        // Other edits leave the wrapping alone
+        let moved = edited_anchor(&b, &DrawingEdit { x_mm: Some(5.0), ..Default::default() });
+        assert_eq!(WrapKind::of(&moved), WrapKind::Behind);
+    }
+
     #[test]
     fn an_anchor_is_read_and_edited() {
         let i = drawing_info(A).expect("info");
         assert_eq!((i.x_mm, i.y_mm, i.w_mm, i.h_mm), (10.0, 0.0, 100.0, 50.0));
         assert_eq!((i.kind, i.text.as_str()), ("text box", "old & text"));
-        let b = edited_anchor(A, &DrawingEdit { x_mm: Some(20.0), y_mm: Some(5.0), w_mm: Some(60.0), h_mm: None, text: Some("new <1>".into()) });
+        let b = edited_anchor(A, &DrawingEdit { x_mm: Some(20.0), y_mm: Some(5.0), w_mm: Some(60.0), h_mm: None, text: Some("new <1>".into()), wrap: None });
         let j = drawing_info(&b).expect("info");
         assert_eq!((j.x_mm, j.y_mm, j.w_mm, j.h_mm), (20.0, 5.0, 60.0, 50.0));
         assert_eq!(j.text, "new <1>");
