@@ -989,6 +989,9 @@ impl Writer {
             "fontsize" => {
                 let opens = self.open_list != Some("fontsize");
                 self.open_list = opens.then_some("fontsize");
+                // The size box is a text field: what is typed goes into it (not into the document)
+                // and Enter applies it to the selection as it was
+                self.font_filter = opens.then(|| Editor::new(""));
                 // The list opens on the current size: that row is marked and in view
                 self.pick_sel = if opens {
                     let now = self.size_now();
@@ -1447,20 +1450,15 @@ impl Writer {
                 }
             }
             // クリップボード(リボンから。Ctrl+C/X/V と同じ実体)
-            "copy" | "cut" => {
+            "cut" => self.cut_now(cx),
+            "copy" => {
                 let e = self.editor_ref();
                 let sel = e.selection();
                 if sel.is_empty() {
                     self.status = ui::t!("nothing_selected").into();
                 } else if let Some(t) = e.text().get(sel).map(str::to_string) {
                     cx.write_to_clipboard(gpui::ClipboardItem::new_string(t));
-                    if id == "cut" {
-                        self.editor().insert("");
-                        self.on_edited();
-                        self.status = ui::t!("cut_selection").into();
-                    } else {
-                        self.status = ui::t!("copied_2").into();
-                    }
+                    self.status = ui::t!("copied_2").into();
                 }
             }
             "paste" => match cx.read_from_clipboard().and_then(|i| i.text()) {

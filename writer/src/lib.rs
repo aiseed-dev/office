@@ -678,6 +678,8 @@ pub struct Writer {
     /// 直前の一手が打鍵だったか。**続けて打った分は1手にまとめる** —
     /// 1文字ごとに文書を控えると重いし、戻し方も細かすぎて使いにくい
     typing_run: bool,
+    /// Where the caret and the target were after the last typing of the run
+    typing_at: Option<(usize, Target)>,
     /// いま走っている命令が、もう控えを取ったか。
     /// **一手で2枚控えると、Ctrl+Z を2回押さないと戻らない** —
     /// 「空白ページ」は自分で控えたあと、中で打鍵と段落の変更を呼ぶので
@@ -1330,6 +1332,9 @@ impl HasEditor for Writer {
         }
     }
     fn on_edited(&mut self) {
+        if self.typing_run {
+            self.typing_at = Some((self.ed.cursor(), self.target));
+        }
         if self.macro_dlg.is_some() {
             return; // keys in the macros dialog never change the document
         }
@@ -1563,7 +1568,19 @@ pub(crate) struct Snapshot {
     doc: Document,
     text: String,
     cursor: usize,
+    /// The other end of the selection (equal to `cursor` when nothing is selected)
+    anchor: usize,
     target: Target,
+}
+
+impl Snapshot {
+    /// The document, the text, the caret and the selection as they are now
+    pub(crate) fn of(w: &Writer) -> Snapshot {
+        let sel = w.ed.selection();
+        let cursor = w.ed.cursor();
+        let anchor = if cursor == sel.end { sel.start } else { sel.end };
+        Snapshot { doc: w.doc.clone(), text: w.ed.text().to_string(), cursor, anchor, target: w.target }
+    }
 }
 
 impl Writer {
@@ -1606,7 +1623,9 @@ impl Writer {
         if self.in_panel() {
             return;
         }
-        if typing && self.typing_run {
+        // A run of typing is one step only while the caret stays where the last typing left it
+        // (moving it ends the run)
+        if typing && self.typing_run && self.typing_at == Some((self.ed.cursor(), self.target)) {
             return;
         }
         if self.acted {
@@ -1614,12 +1633,7 @@ impl Writer {
         }
         // The recorder writes what the step before left, now that a new step begins
         self.rec_flush();
-        let now = Snapshot {
-            doc: self.doc.clone(),
-            text: self.ed.text().to_string(),
-            cursor: self.ed.cursor(),
-            target: self.target,
-        };
+        let now = Snapshot::of(self);
         self.push_checkpoint(now, typing);
     }
 
@@ -1643,17 +1657,14 @@ impl Writer {
         }
         self.redo_stack.clear();
         self.typing_run = typing;
-        self.acted = true;
+        // A step of typing does not mark the key press as taken: the next key press is a step
+        // of its own, and a run of typing is joined by `typing_run`
+        self.acted = !typing;
     }
 
     /// 控えを1枚戻す(または進める)
     pub(crate) fn restore(&mut self, s: Snapshot) -> Snapshot {
-        let now = Snapshot {
-            doc: self.doc.clone(),
-            text: self.ed.text().to_string(),
-            cursor: self.ed.cursor(),
-            target: self.target,
-        };
+        let now = Snapshot::of(self);
         let format_was = self.doc.format_name().map(str::to_string);
         self.doc = s.doc;
         // A change of the format is undone with the text: the format is read again
@@ -1662,9 +1673,14 @@ impl Writer {
         }
         self.ed = Editor::new(&s.text);
         let len = self.ed.text().len();
-        self.ed.move_to(s.cursor.min(len), false);
+        // The selection comes back with the text, so that the next press hits what was selected
+        self.ed.move_to(s.anchor.min(len), false);
+        self.ed.move_to(s.cursor.min(len), true);
         self.target = s.target;
         self.typing_run = false;
+        // The next change takes a checkpoint of its own (a stale flag left by the typing that
+        // was just undone made the second typing impossible to undo)
+        self.acted = false;
         self.pg = self.doc.page.unwrap_or(self.pg);
         self.relayout_keep();
         self.dirty = true;

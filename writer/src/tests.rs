@@ -8892,3 +8892,355 @@ mod incremental_layout_tests {
         d
     }
 }
+
+/// Every ready button of the ribbon, and every pick of the lists they open, is one step of undo:
+/// if the command changed the saved form of the document, one Ctrl+Z gives the document as it
+/// was and one Ctrl+Y brings the change back
+#[cfg(test)]
+mod undo_every_command_tests {
+    use crate::*;
+
+    /// Buttons that open a window, a file or something outside the document, or that the
+    /// test cannot press twice
+    const SKIP: &[&str] = &[
+        "open", "save", "pdf", "plug-macros", "insimage", "text-from-file", "inschart", "insequation",
+        "macros-record", "print", "terminal",
+    ];
+
+    fn saved(w: &Writer) -> String {
+        let xml = ooxml::write_document_xml(&w.doc_for_save(None));
+        let mut out = String::new();
+        let mut rest = xml.as_str();
+        while let Some(i) = rest.find(" w:id=\"") {
+            out.push_str(&rest[..i]);
+            let tail = &rest[i + 7..];
+            rest = &tail[tail.find('"').map_or(0, |j| j + 1)..];
+        }
+        out.push_str(rest);
+        out
+    }
+
+    /// A heading, a paragraph, a bullet list and a table, as a docx would bring them
+    fn base() -> Document {
+        let src = "= The title\n\n== A heading\n\nA paragraph of plain words.\n\n* one\n* two\n\n|===\n|a |b\n|c |d\n|===\n\nThe last paragraph.\n";
+        let d = typeset::adoc::parse(src).expect("parses");
+        let mut buf = Vec::new();
+        ooxml::write(&d, std::io::Cursor::new(&mut buf)).unwrap();
+        ooxml::read(std::io::Cursor::new(&buf)).unwrap().0
+    }
+
+    /// Where the caret or the selection stands in each case
+    #[derive(Clone, Copy, Debug)]
+    enum At {
+        Word(&'static str),
+        Caret(&'static str),
+        Everything,
+        Cell,
+    }
+
+    fn reset(w: &mut Writer, base: &Document, at: At) {
+        // What an earlier press left open (the Symbol window, a panel) is closed
+        w.sym = None;
+        w.hf_edit = None;
+        w.dlg = None;
+        w.msg_box = None;
+        w.find_open = false;
+        w.fl_job = None;
+        w.target = Target::Body;
+        w.open_list = None;
+        w.font_filter = None;
+        w.set_doc(base.clone());
+        // A docx: direct formatting is allowed (a native document refuses it)
+        w.native = false;
+        w.undo_stack.clear();
+        w.redo_stack.clear();
+        w.acted = false;
+        w.typing_run = false;
+        w.dirty = false;
+        let text = w.ed.text().to_string();
+        match at {
+            At::Word(s) => {
+                let i = text.find(s).expect("word");
+                w.ed.move_to(i, false);
+                w.ed.move_to(i + s.len(), true);
+            }
+            At::Caret(s) => {
+                let i = text.find(s).expect("word") + 1;
+                w.ed.move_to(i, false);
+            }
+            At::Everything => w.ed.select_all(),
+            At::Cell => {
+                w.switch_target(Target::Cell { table: 0, row: 0, col: 1 });
+                w.ed.select_all();
+            }
+        }
+    }
+
+    /// What is wrong with the step the action took, if anything
+    fn check(w: &mut Writer, before: &str, depth: usize) -> Option<String> {
+        // A box that waits for the text of a new footnote: the mark and the empty note are
+        // one step; the box is closed (as Enter does) before the step is taken back
+        w.fl_job = None;
+        let after = saved(w);
+        if after == before {
+            return None;
+        }
+        // Known exception: what is typed or inserted in the header or footer panel (the Page
+        // number and Number of pages buttons put their mark there) has the undo of the panel's
+        // own text. It is not a step of the document's undo, also not after the panel is closed
+        // (listed in the report of 2026-12-22 as not done)
+        if w.hf_edit.is_some() {
+            return None;
+        }
+        let steps = w.undo_stack.len() - depth.min(w.undo_stack.len());
+        if steps != 1 {
+            return Some(format!("{steps} undo steps were taken"));
+        }
+        w.undo_step();
+        let back = saved(w);
+        if back != before {
+            let i = before.bytes().zip(back.bytes()).position(|(a, b)| a != b).unwrap_or(before.len().min(back.len()));
+            let cut = |s: &str| s.get(i.saturating_sub(60)..(i + 60).min(s.len())).unwrap_or("?").to_string();
+            return Some(format!("one undo does not give the document as it was: before {:?} after {:?}", cut(before), cut(&back)));
+        }
+        w.redo_step();
+        if saved(w) != after {
+            return Some("redo does not bring the change back".into());
+        }
+        None
+    }
+
+    #[gpui::test]
+    fn one_undo_takes_back_any_command_and_any_list_pick(cx: &mut gpui::TestAppContext) {
+        let _g = crate::macro_tests::SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let base = base();
+        let cases = [
+            At::Word("plain"),
+            At::Caret("plain"),
+            At::Everything,
+            At::Caret("one"),
+            At::Caret("A heading"),
+            At::Cell,
+        ];
+        let mut faults: Vec<String> = Vec::new();
+        // The font name and size boxes are not ribbon commands of their own, but they open lists
+        let mut ids: Vec<&'static str> = vec!["fontname", "fontsize"];
+        for tab in ui::ribbon::WRITER {
+            for cmd in tab.cmds {
+                if cmd.ready && !SKIP.contains(&cmd.id) && !ids.contains(&cmd.id) {
+                    ids.push(cmd.id);
+                }
+            }
+        }
+        for id in ids {
+            {
+                // A new writer for each button: what one button leaves open (a panel, a
+                // window) does not hold back the next
+                let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+                for at in cases {
+                    // The command itself
+                    let mut lists: Vec<(&'static str, Vec<String>)> = Vec::new();
+                    w.update(cx, |this, cx| {
+                        reset(this, &base, at);
+                        let before = saved(this);
+                        this.run_cmd(id, cx);
+                        if let Some(kind) = this.open_list {
+                            lists.push((kind, this.list_items(kind).into_iter().map(|(k, _)| k).collect()));
+                            this.open_list = None;
+                            this.font_filter = None;
+                        } else if let Some(why) = check(this, &before, 0) {
+                            faults.push(format!("{id} ({at:?}): {why}"));
+                        }
+                    });
+                    // Every pick of the list the button opens
+                    for (kind, mut keys) in lists {
+                        // Every installed font would take long: the first few are enough
+                        keys.truncate(if kind == "fontname" { 6 } else { usize::MAX });
+                        for key in keys {
+                            w.update(cx, |this, cx| {
+                                reset(this, &base, at);
+                                let before = saved(this);
+                                this.run_cmd(id, cx);
+                                if this.open_list != Some(kind) {
+                                    return;
+                                }
+                                this.choose_list(kind, &key, cx);
+                                // A pick may open a window of its own (more colours, settings)
+                                this.dlg = None;
+                                this.msg_box = None;
+                                if let Some(why) = check(this, &before, 0) {
+                                    faults.push(format!("{id}/{kind}:{key} ({at:?}): {why}"));
+                                }
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        faults.sort();
+        faults.dedup();
+        assert!(faults.is_empty(), "{} faults:\n{}", faults.len(), faults.join("\n"));
+    }
+
+    /// Cut is one step, in the body and in a cell, and the selection comes back with the undo
+    #[gpui::test]
+    fn cut_undo_typing_runs_and_the_selection(cx: &mut gpui::TestAppContext) {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        let base = base();
+        w.update(cx, |this, cx| {
+            reset(this, &base, At::Word("plain"));
+            let before = saved(this);
+            let sel = this.ed.selection();
+            this.cut_now(cx);
+            assert_ne!(saved(this), before, "the cut changed nothing");
+            this.undo_step();
+            assert_eq!(saved(this), before);
+            assert_eq!(this.ed.selection(), sel, "the selection did not come back");
+        });
+    }
+
+    fn type_in(this: &mut Writer, s: &str) {
+        this.before_edit(true);
+        this.ed.insert(s);
+        this.on_edited();
+    }
+
+    /// Typing, undo and typing again: the second typing is a step of its own; and moving the
+    /// caret ends a run of typing
+    #[gpui::test]
+    fn typing_after_an_undo_and_typing_at_two_places_are_separate_steps(cx: &mut gpui::TestAppContext) {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        let base = base();
+        w.update(cx, |this, _| {
+            reset(this, &base, At::Caret("plain"));
+            let s0 = saved(this);
+            type_in(this, "X");
+            type_in(this, "Y");
+            let s1 = saved(this);
+            this.undo_step();
+            assert_eq!(saved(this), s0, "one undo takes back the whole run");
+            type_in(this, "Z");
+            let s2 = saved(this);
+            assert_ne!(s2, s0);
+            this.undo_step();
+            assert_eq!(saved(this), s0, "the typing after an undo is undone too");
+            this.redo_step();
+            assert_eq!(saved(this), s2);
+            assert_ne!(s1, s2);
+            // Two places: the caret moves between the two typings
+            this.undo_step();
+            let at = this.ed.cursor();
+            type_in(this, "A");
+            let a = saved(this);
+            this.ed.move_to(at + 10, false);
+            type_in(this, "B");
+            this.undo_step();
+            assert_eq!(saved(this), a, "the second place is a step of its own");
+            this.undo_step();
+            assert_eq!(saved(this), s0);
+            // A change from the right panel, then typing: two steps
+            this.rp_toggle("p-same");
+            let s3 = saved(this);
+            assert_ne!(s3, s0);
+            type_in(this, "Q");
+            this.undo_step();
+            assert_eq!(saved(this), s3, "the typing after a panel change is a step of its own");
+            this.undo_step();
+            assert_eq!(saved(this), s0);
+        });
+    }
+
+    /// The font size box reads what Euro-Office reads: 1 to 300, steps of 0.5, nothing else
+    #[test]
+    fn the_size_box_reads_values_as_euro_office_does() {
+        use crate::panels::parse_font_size as p;
+        assert_eq!(p("13"), Some(13.0));
+        assert_eq!(p("+13"), Some(13.0));
+        assert_eq!(p("10,5"), Some(10.5));
+        assert_eq!(p("10.09"), Some(10.0));
+        assert_eq!(p("10.24"), Some(10.5));
+        assert_eq!(p("10.74"), Some(11.0));
+        assert_eq!(p("0"), Some(1.0));
+        assert_eq!(p("0.2"), Some(1.0));
+        assert_eq!(p("999"), Some(300.0));
+        assert_eq!(p("12."), Some(12.0));
+        assert_eq!(p(".5"), Some(1.0));
+        assert_eq!(p("abc"), None);
+        assert_eq!(p("1 2"), None);
+        assert_eq!(p("1.2.3"), None);
+        assert_eq!(p("-5"), None);
+        assert_eq!(p(""), None);
+        assert_eq!(p("."), None);
+    }
+
+    /// A document opens with the caret at its top
+    #[gpui::test]
+    fn a_document_opens_with_the_caret_at_the_top(cx: &mut gpui::TestAppContext) {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        let base = base();
+        w.update(cx, |this, _| {
+            this.set_doc(base.clone());
+            assert_eq!(this.ed.cursor(), 0);
+            assert!(!this.ed.has_selection());
+        });
+    }
+
+    /// Typing in the size box goes into the box, not into the document; Enter applies it to the
+    /// selection as it was and the step is undone by one undo
+    #[gpui::test]
+    fn the_size_box_takes_the_typing_and_enter_applies_it(cx: &mut gpui::TestAppContext) {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        let base = base();
+        w.update(cx, |this, cx| {
+            reset(this, &base, At::Word("plain"));
+            let (text, sel, before) = (this.ed.text().to_string(), this.ed.selection(), saved(this));
+            this.run_cmd("fontsize", cx);
+            assert!(this.font_filter.is_some(), "the box is a text field");
+            ui::handler::replace(this, None, "1");
+            ui::handler::replace(this, None, "3");
+            assert_eq!(this.font_filter.as_ref().map(|e| e.text().to_string()).as_deref(), Some("13"));
+            assert_eq!(this.ed.text(), text, "the digits did not go into the document");
+            // Ctrl+A in the box selects the box's text only
+            this.select_all_here();
+            assert_eq!(this.ed.selection(), sel);
+            assert!(this.decide_list(cx));
+            assert!(this.open_list.is_none() && this.font_filter.is_none());
+            assert_eq!(this.ed.text(), text);
+            let after = saved(this);
+            assert!(after.contains("w:val=\"26\""), "13 pt is written as 26 half points");
+            this.undo_step();
+            assert_eq!(saved(this), before);
+            assert_eq!(this.ed.selection(), sel);
+            // A wrong value leaves the document alone and the box open
+            this.run_cmd("fontsize", cx);
+            ui::handler::replace(this, None, "abc");
+            assert!(this.decide_list(cx));
+            assert_eq!(saved(this), before);
+            assert_eq!(this.open_list, Some("fontsize"));
+        });
+    }
+
+    /// A font name that is typed in the box: the list shows the installed fonts that contain it
+    /// (also those that have no kana), and Enter applies the first, in one step of undo
+    #[gpui::test]
+    fn a_typed_font_name_filters_and_enter_applies_it(cx: &mut gpui::TestAppContext) {
+        let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+        let base = base();
+        w.update(cx, |this, cx| {
+            reset(this, &base, At::Word("plain"));
+            let before = saved(this);
+            let first = this.list_items("fontname").into_iter().next().expect("a font").0;
+            this.run_cmd("fontname", cx);
+            let want = first.to_lowercase();
+            for c in want.chars() {
+                ui::handler::replace(this, None, &c.to_string());
+            }
+            assert!(this.list_items("fontname").iter().any(|(k, _)| *k == first));
+            assert!(this.decide_list(cx));
+            assert!(this.open_list.is_none());
+            assert_ne!(saved(this), before, "the font was not applied");
+            this.undo_step();
+            assert_eq!(saved(this), before);
+        });
+    }
+}

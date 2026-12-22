@@ -396,6 +396,7 @@ impl Writer {
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             typing_run: false,
+            typing_at: None,
             acted: false,
             chat_open: false,
             chat_ed: Editor::new(""),
@@ -505,6 +506,8 @@ impl Writer {
     pub(crate) fn set_doc(&mut self, doc: Document) {
         self.review_reset();
         self.ed = Editor::new(&doc.body_text());
+        // A document opens with the caret at its top, as in Euro-Office
+        self.ed.move_to(0, false);
         self.doc = doc;
         self.relayout();
     }

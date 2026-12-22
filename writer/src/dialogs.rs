@@ -482,7 +482,15 @@ impl Writer {
 
     // ---- OK ------------------------------------------------------------------------------
 
+    /// An event of the user: one step of undo of its own (the flag that says "this step took its
+    /// checkpoint" is down before and after it, as `run_cmd` does)
     pub(crate) fn dlg_ok(&mut self) {
+        self.acted = false;
+        self.dlg_ok_inner();
+        self.acted = false;
+    }
+
+    fn dlg_ok_inner(&mut self) {
         self.rp_commit();
         // A name that is empty or taken keeps the window open (Enter must not skip the check
         // that greys OK)

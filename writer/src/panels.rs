@@ -1515,7 +1515,9 @@ impl Writer {
                 let script = typeset::font::script_of(ui::language());
                 typeset::font::list()
                     .iter()
-                    .filter(|f| f.covers(script) && f.regular)
+                    // The list of the screen language's script is shortened to it, but a name that
+                    // is typed searches every installed font ("carlito" has no kana)
+                    .filter(|f| (q.is_empty() && f.covers(script) || !q.is_empty()) && f.regular)
                     .map(|f| f.name.clone())
                     .filter(|n| q.is_empty() || n.to_lowercase().contains(&q.to_lowercase()))
                     .map(|n| (n.clone(), n))
@@ -1734,7 +1736,15 @@ impl Writer {
     }
 
     /// 一覧の項を選んだ。**閉じるのもここ**です。
+    /// An event of the user: one step of undo of its own (the flag that says "this step took its
+    /// checkpoint" is down before and after it, as `run_cmd` does)
     pub(crate) fn choose_list(&mut self, kind: &str, key: &str, cx: &mut gpui::Context<Self>) {
+        self.acted = false;
+        self.choose_list_inner(kind, key, cx);
+        self.acted = false;
+    }
+
+    fn choose_list_inner(&mut self, kind: &str, key: &str, cx: &mut gpui::Context<Self>) {
         self.open_list = None;
         self.font_filter = None;
         self.pick_sel = 0;
@@ -1777,6 +1787,7 @@ impl Writer {
                     ui::tf!("date_inserted_fixed_text", key).into();
             }
             "fontname" => {
+                self.key_checkpoint(false);
                 let sel = self.ed.selection();
                 self.flush_target();
                 self.doc.apply_font(sel, Some(key.to_string()));
@@ -1786,6 +1797,7 @@ impl Writer {
             }
             "fontsize" => {
                 let Ok(pt) = key.parse::<f32>() else { return };
+                self.key_checkpoint(false);
                 let sel = self.ed.selection();
                 self.flush_target();
                 self.doc.apply_size(sel, move |_| pt);
@@ -1814,6 +1826,38 @@ impl Writer {
             Some(k) if k != "inssymbol" => k,
             _ => return false,
         };
+        // The size box: Enter applies what was typed (Euro-Office: 1 to 300, in steps of 0.5)
+        if kind == "fontsize" {
+            let typed = self.font_filter.as_ref().map(|e| e.text().trim().to_string()).unwrap_or_default();
+            if !typed.is_empty() {
+                match parse_font_size(&typed) {
+                    Some(pt) => self.choose_list("fontsize", &pt.to_string(), cx),
+                    None => {
+                        // The box goes back to the size of the selection and stays open
+                        self.font_filter = Some(Editor::new(""));
+                        self.status = ui::tf!("not_number", typed).into();
+                    }
+                }
+                return true;
+            }
+        }
+        // A font name that was typed: Enter takes the name that is typed, or else the first of the
+        // names that contain it (no arrow key is needed)
+        if kind == "fontname" && !self.pick_kbd {
+            let typed = self.font_filter.as_ref().map(|e| e.text().trim().to_lowercase()).unwrap_or_default();
+            if !typed.is_empty() {
+                let items = self.list_items(kind);
+                let at = items.iter().position(|(k, _)| k.to_lowercase() == typed).or(if items.is_empty() { None } else { Some(0) });
+                match at {
+                    Some(i) => {
+                        let key = items[i].0.clone();
+                        self.choose_list(kind, &key, cx);
+                    }
+                    None => self.status = ui::t!("there_no_font_name").into(),
+                }
+                return true;
+            }
+        }
         if !self.pick_kbd && !(matches!(kind, "fontname" | "fontsize") && self.current_row_exists(kind)) {
             // No row is highlighted, so Enter has nothing to choose; Euro-Office closes the list
             self.open_list = None;
@@ -1844,4 +1888,27 @@ fn font_draws_its_name(name: &str) -> bool {
         return true;
     }
     typeset::font::list().iter().find(|f| f.name == name).is_none_or(|f| f.latin)
+}
+
+/// The value of the font size box as Euro-Office reads it: digits with one optional point or
+/// comma and an optional plus sign; below 1 gives 1, above 300 gives 300, and the value goes to
+/// the nearest half point (`Math.floor((v + 0.4) * 2) / 2`). `None` for anything else
+pub(crate) fn parse_font_size(text: &str) -> Option<f32> {
+    let t = text.trim();
+    let t = t.strip_prefix('+').unwrap_or(t);
+    let mut seps = 0;
+    let mut digits = 0;
+    for c in t.chars() {
+        match c {
+            '0'..='9' => digits += 1,
+            '.' | ',' => seps += 1,
+            _ => return None,
+        }
+    }
+    if digits == 0 || seps > 1 {
+        return None;
+    }
+    let v: f32 = t.replace(',', ".").parse().ok()?;
+    let v = v.clamp(1.0, 300.0);
+    Some(((v + 0.4) * 2.0).floor() / 2.0)
 }

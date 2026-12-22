@@ -567,7 +567,16 @@ impl Writer {
     // ---- actions -------------------------------------------------------------------------
 
     /// Runs the item of a context menu. False when the id is not one of these
+    /// An event of the user: one step of undo of its own (the flag that says "this step took its
+    /// checkpoint" is down before and after it, as `run_cmd` does)
     pub(crate) fn ctx_action(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.acted = false;
+        let r = self.ctx_action_inner(id, window, cx);
+        self.acted = false;
+        r
+    }
+
+    fn ctx_action_inner(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
         match id {
             "page-break-before" => self.para(|p| p.page_break_before = !p.page_break_before),
             "keep-lines" => self.para(|p| p.keep_lines = Some(p.keep_lines != Some(true))),

@@ -625,7 +625,15 @@ impl Writer {
         }
     }
 
+    /// An event of the user: one step of undo of its own (the flag that says "this step took its
+    /// checkpoint" is down before and after it, as `run_cmd` does)
     pub(crate) fn rp_toggle(&mut self, id: &'static str) {
+        self.acted = false;
+        self.rp_toggle_inner(id);
+        self.acted = false;
+    }
+
+    fn rp_toggle_inner(&mut self, id: &'static str) {
         if self.is_marked_doc() && self.md_off_id(id) {
             return;
         }
@@ -681,7 +689,15 @@ impl Writer {
         }
     }
 
+    /// An event of the user: one step of undo of its own (the flag that says "this step took its
+    /// checkpoint" is down before and after it, as `run_cmd` does)
     pub(crate) fn rp_pick(&mut self, id: &'static str, item: u8) {
+        self.acted = false;
+        self.rp_pick_inner(id, item);
+        self.acted = false;
+    }
+
+    fn rp_pick_inner(&mut self, id: &'static str, item: u8) {
         if self.is_marked_doc() && self.md_off_id(id) {
             return;
         }

@@ -774,8 +774,12 @@ impl Writer {
         cx.notify();
     }
     pub(crate) fn select_all(&mut self, _: &ui::SelectAll, _: &mut Window, cx: &mut Context<Self>) {
-        self.editor().select_all();
+        self.select_all_here();
         cx.notify();
+    }
+    /// Ctrl+A: the text of the field that has the keys (the size box, a panel) or the document
+    pub(crate) fn select_all_here(&mut self) {
+        self.editor().select_all();
     }
     pub(crate) fn word_left(&mut self, _: &ui::WordLeft, _: &mut Window, cx: &mut Context<Self>) {
         if self.macro_dlg.is_some() {
@@ -1635,7 +1639,12 @@ impl Writer {
         cx.notify();
     }
     pub(crate) fn cut(&mut self, _: &ui::Cut, _: &mut Window, cx: &mut Context<Self>) {
+        self.cut_now(cx);
+    }
+    /// Ctrl+X and the Cut item: the selection goes to the clipboard and away, in one step of undo
+    pub(crate) fn cut_now(&mut self, cx: &mut Context<Self>) {
         if self.copy_picked_picture(cx) {
+            self.acted = false;
             self.drawing_delete_selected();
             self.status = ui::t!("cut_selection").into();
             cx.notify();
@@ -1645,6 +1654,7 @@ impl Writer {
         if self.hirosa.is_some() {
             let s = self.hirosa_text();
             cx.write_to_clipboard(gpui::ClipboardItem::new_string(s));
+            self.acted = false;
             self.hirosa_kesu();
             self.status = ui::t!("cut_selection").into();
             cx.notify();
@@ -1655,7 +1665,8 @@ impl Writer {
             self.status = ui::t!("nothing_selected_cut").into();
         } else if let Some(s) = self.editor_ref().text().get(sel).map(str::to_string) {
             cx.write_to_clipboard(gpui::ClipboardItem::new_string(s));
-            // 選択を空文字で置き換える = undo の1手で戻る
+            // One step of undo brings the text back (the document is kept before the cut)
+            self.key_checkpoint(false);
             self.editor().insert("");
             self.on_edited();
             self.status = ui::t!("cut_selection").into();
@@ -1698,8 +1709,12 @@ impl Writer {
         }
         match item.and_then(|i| i.text()) {
             Some(text) if !text.is_empty() => {
-                // 通常の入力と同じ道(IME の未確定があれば確定してから)
+                // The same way as typing (an unfinished conversion is committed first), but a
+                // paste is a step of its own, not part of a run of typing
+                self.acted = false;
+                self.checkpoint(false);
                 handler::replace(self, None, &text);
+                self.acted = false;
             }
             _ => self.status = ui::t!("nothing_paste").into(),
         }

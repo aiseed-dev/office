@@ -48,7 +48,7 @@ impl Writer {
     /// steps of its own text (`checkpoint` does nothing while it is open), but a drawing of the
     /// header is picked with it open, so the step is always taken here
     pub(crate) fn drawing_checkpoint(&mut self) {
-        let now = Snapshot { doc: self.doc.clone(), text: self.ed.text().to_string(), cursor: self.ed.cursor(), target: self.target };
+        let now = Snapshot::of(self);
         self.push_checkpoint(now, false);
         self.acted = false;
     }

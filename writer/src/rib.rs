@@ -312,7 +312,7 @@ impl Writer {
                 let w = us * if font { rw::FONT_NAME_W } else { rw::FONT_SIZE_W };
                 // Typing while the font list is open goes into the box, which then shows what
                 // was typed (the list shows the names that contain it)
-                let typed = self.font_filter.as_ref().filter(|_| font && self.open_list == Some(id)).filter(|e| !e.text().is_empty()).map(|e| {
+                let typed = self.font_filter.as_ref().filter(|_| self.open_list == Some(id)).filter(|e| !e.text().is_empty()).map(|e| {
                     let mut t = e.text().to_string();
                     let cur = e.cursor().min(t.len());
                     t.insert(cur, '|');

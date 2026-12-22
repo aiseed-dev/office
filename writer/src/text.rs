@@ -1026,12 +1026,7 @@ impl Writer {
     /// numbers and the document properties. A cross reference to a bookmark
     /// that is not there is left as it is.
     fn update_fields_in(&mut self, range: Option<std::ops::Range<usize>>) {
-        let before = Snapshot {
-            doc: self.doc.clone(),
-            text: self.ed.text().to_string(),
-            cursor: self.ed.cursor(),
-            target: self.target,
-        };
+        let before = Snapshot::of(self);
         // The page of a bookmark is worked out by laying the document out, so
         // that is done only when there is a cross reference to work out
         let has_ref = self.doc.paragraphs().flat_map(|p| p.runs.iter()).any(|r| r.fmt.field.is_some());

@@ -220,12 +220,7 @@ impl Writer {
             return;
         }
         self.flush_target();
-        let before = Snapshot {
-            doc: self.doc.clone(),
-            text: self.ed.text().to_string(),
-            cursor: self.ed.cursor(),
-            target: self.target,
-        };
+        let before = Snapshot::of(self);
         self.materialize_recorded();
         let scope = if all { RevScope::All } else { self.review_scope() };
         let keep = self.ed.selection().start;
