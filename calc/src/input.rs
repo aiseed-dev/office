@@ -1423,6 +1423,10 @@ impl Calc {
         cx.notify();
     }
     pub(crate) fn a_up(&mut self, _: &ui::Up, _: &mut Window, cx: &mut Context<Self>) {
+        if self.sp_combo_step(false) {
+            cx.notify();
+            return;
+        }
         if self.shape_text_active() {
             self.shape_text_updown(false, false);
             cx.notify();
@@ -1460,6 +1464,10 @@ impl Calc {
         cx.notify();
     }
     pub(crate) fn a_down(&mut self, _: &ui::Down, _: &mut Window, cx: &mut Context<Self>) {
+        if self.sp_combo_step(true) {
+            cx.notify();
+            return;
+        }
         if self.shape_text_active() {
             self.shape_text_updown(true, false);
             cx.notify();
@@ -1998,6 +2006,11 @@ impl Calc {
     pub(crate) fn a_enter(&mut self, _: &ui::Enter, _: &mut Window, cx: &mut Context<Self>) {
         // The warning window closes with Enter (a question with Yes as primary answers Yes)
         if self.enter_msg() {
+            cx.notify();
+            return;
+        }
+        // An open drop-down of the search panel closes; nothing is replaced
+        if self.sp.combo.take().is_some() {
             cx.notify();
             return;
         }

@@ -176,6 +176,48 @@ impl Calc {
         self.left_open = false;
     }
 
+    /// The entry a drop-down of the panel shows (0 within, 1 search, 2 look in).
+    fn sp_combo_at(&self, k: u8) -> usize {
+        match k {
+            0 => match self.sp.within {
+                Within::Sheet => 0,
+                Within::Workbook => 1,
+                Within::Range => 2,
+            },
+            1 => self.sp.by_cols as usize,
+            _ => self.sp.values as usize,
+        }
+    }
+
+    /// Takes entry `n` of drop-down `k` and searches again.
+    fn sp_combo_set(&mut self, k: u8, n: usize) {
+        match (k, n) {
+            (0, 0) => self.sp.within = Within::Sheet,
+            (0, 1) => self.sp.within = Within::Workbook,
+            (0, _) => {
+                self.sp.within = Within::Range;
+                self.sp.field = 2;
+                self.sp_focus = true;
+            }
+            (1, _) => self.sp.by_cols = n == 1,
+            _ => self.sp.values = n == 1,
+        }
+        self.sp_search();
+    }
+
+    /// Up and Down while a drop-down of the panel is open take the entry above or below.
+    /// Returns false when no drop-down is open.
+    pub(crate) fn sp_combo_step(&mut self, down: bool) -> bool {
+        let Some(k) = self.sp.combo else { return false };
+        let last = if k == 0 { 2 } else { 1 };
+        let at = self.sp_combo_at(k);
+        let to = if down { (at + 1).min(last) } else { at.saturating_sub(1) };
+        if to != at {
+            self.sp_combo_set(k, to);
+        }
+        true
+    }
+
     /// The editor that takes the keys of the panel.
     pub(crate) fn sp_editor(&mut self) -> &mut Editor {
         match self.sp.field {
@@ -618,25 +660,17 @@ impl Calc {
                     None,
                     None,
                     &items,
-                    usize::MAX,
+                    self.sp_combo_at(k),
                     |_| ui::picklist::Deco::default(),
                     cx,
                     move |this: &mut Calc, key, _| {
-                        match (k, key) {
-                            (0, "sheet") => this.sp.within = Within::Sheet,
-                            (0, "workbook") => this.sp.within = Within::Workbook,
-                            (0, _) => {
-                                this.sp.within = Within::Range;
-                                this.sp.field = 2;
-                                this.sp_focus = true;
-                            }
-                            (1, "rows") => this.sp.by_cols = false,
-                            (1, _) => this.sp.by_cols = true,
-                            (2, "formulas") => this.sp.values = false,
-                            _ => this.sp.values = true,
-                        }
+                        let n = match key {
+                            "sheet" | "rows" | "formulas" => 0,
+                            "range" => 2,
+                            _ => 1,
+                        };
+                        this.sp_combo_set(k, n);
                         this.sp.combo = None;
-                        this.sp_search();
                     },
                 )
             };

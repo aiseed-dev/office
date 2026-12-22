@@ -147,7 +147,7 @@ impl EntityInputHandler for Calc {
                              _w: &mut Window, cx: &mut Context<Self>) {
         // 空白キーはチェックボックス(Bool のセル)の切替。打ちかけ・パネル・
         // 小窓が無いときだけ(文字としての空白を奪わない)
-        if text == " " && !self.file_page_field() && self.prompt.is_none() && !self.editing()
+        if text == " " && self.typing_in_cell() && !self.editing()
         {
             if let Some(Value::Bool(b)) =
                 self.shown_cell(self.cursor).map(|c| c.value.clone())
@@ -204,11 +204,9 @@ impl EntityInputHandler for Calc {
         // セルを選んで**打ち始めたら置き換え**(Excel の作法)。追記になるのは
         // 同じセルで編集を続けている間(edit_armed)だけ — F2・ダブルクリック・
         // 2打目以降。IME の変換途中(marked)は消さない
-        if !self.file_page_field() && self.prompt.is_none()
-            && self.name_edit.is_none() && self.fn_dlg.is_none()
-            && self.fn_args.is_none() && self.pick_filter.is_none()
-            && self.form.is_none() && self.dv_dlg.is_none()
-            && self.macro_dlg.is_none()
+        // Only when the keys go to the cell: a field of a panel or a list (Find, the box of the
+        // filter list) has its own editor, and the selected cell must keep its value
+        if self.typing_in_cell()
             && !self.edit_armed && !self.editing()
             && handler::marked_range_utf16(self).is_none()
         {
@@ -252,11 +250,9 @@ impl EntityInputHandler for Calc {
             return;
         }
         // IME の1打目も同じ(変換中の下線ごと、空にしてから始める)
-        if !self.file_page_field() && self.prompt.is_none()
-            && self.name_edit.is_none() && self.fn_dlg.is_none()
-            && self.fn_args.is_none() && self.pick_filter.is_none()
-            && self.form.is_none() && self.dv_dlg.is_none()
-            && self.macro_dlg.is_none()
+        // Only when the keys go to the cell: a field of a panel or a list (Find, the box of the
+        // filter list) has its own editor, and the selected cell must keep its value
+        if self.typing_in_cell()
             && !self.edit_armed && !self.editing()
             && handler::marked_range_utf16(self).is_none()
         {
