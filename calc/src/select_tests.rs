@@ -152,6 +152,43 @@ fn bold_on_a_part_of_the_text_makes_runs_not_marks(cx: &mut gpui::TestAppContext
 }
 
 #[gpui::test]
+fn superscript_and_subscript_work_on_the_cell_and_on_selected_letters(cx: &mut gpui::TestAppContext) {
+    let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+    c.update(cx, |this, cx| {
+        this.path = Some("book.xlsx".into());
+        this.sheet_mut().set(p("B2"), book::Cell::input("x"));
+        this.cursor = p("B2");
+        this.sync_input();
+        // The main part of the button applies the last choice (Subscript first); the list has both
+        this.run_cmd("subscript-now", cx);
+        let f = this.sheet().get(p("B2")).unwrap().fmt.clone();
+        assert!(f.subscript && !f.superscript);
+        this.run_cmd("subscript", cx);
+        assert_eq!(this.pick_kind, "vert-pick");
+        assert_eq!(this.pick_checked, ["sub"], "the one in effect is checked");
+        this.apply_pick("super", cx);
+        let f = this.sheet().get(p("B2")).unwrap().fmt.clone();
+        assert!(f.superscript && !f.subscript, "the two never go together");
+        // The main part now applies Superscript, and pressing it again takes it off
+        this.run_cmd("subscript-now", cx);
+        let f = this.sheet().get(p("B2")).unwrap().fmt.clone();
+        assert!(!f.superscript && !f.subscript);
+        // Letters of the text being edited get runs, not the cell
+        this.cursor = p("A1");
+        this.sync_input();
+        this.input = Editor::new("m2 H2O");
+        this.input.move_to(1, false);
+        this.input.move_to(2, true);
+        this.run_cmd("subscript-now", cx);
+        assert!(this.commit());
+        let cell = this.sheet().get(p("A1")).unwrap();
+        assert!(!cell.fmt.superscript && !cell.fmt.subscript, "the cell itself is not formatted");
+        let runs = this.sheet().rich_runs.get(&p("A1")).expect("runs of the cell");
+        assert_eq!((runs[1].text.as_str(), runs[1].vert), ("2", Some(book::RunPosition::Superscript)));
+    });
+}
+
+#[gpui::test]
 fn clear_has_a_hyperlinks_entry_that_removes_only_the_links(cx: &mut gpui::TestAppContext) {
     let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
     c.update(cx, |this, cx| {

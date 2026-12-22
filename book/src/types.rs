@@ -458,8 +458,10 @@ pub struct CellFormat {
     /// 文字の大きさ(pt×100 で持つ。f32 だと Ord が付かない)
     pub size_c: Option<u32>,
     pub strike: bool,
-    /// 下付き(xlsx の vertAlign subscript)。上付きは未実装
+    /// 下付き(xlsx の vertAlign subscript)。上付きと同時には入らない
     pub subscript: bool,
+    /// Superscript (xlsx `vertAlign` superscript, ECMA-376 18.4.14); never on with `subscript`
+    pub superscript: bool,
     /// 文字の回転(xlsx の alignment textRotation。度。90=縦向き)
     pub rotation: Option<i32>,
     /// 右横書き(xlsx の alignment readingOrder="2")。

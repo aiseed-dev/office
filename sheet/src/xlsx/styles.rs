@@ -22,6 +22,7 @@ struct Fnt {
     underline: bool,
     strike: bool,
     subscript: bool,
+    superscript: bool,
     size_c: Option<u32>,
     color: Option<String>,
     color_theme: Option<(u8, i32)>,
@@ -347,7 +348,10 @@ fn parse_section(xml: &str, theme: &[String], want: &[u8]) -> Vec<CellFormat> {
             b"u" if in_fonts => font.underline = true,
             b"strike" if in_fonts => font.strike = on(&e),
             b"vertAlign" if in_fonts => {
-                font.subscript = attr(&e, "val").as_deref() == Some("subscript");
+                // ECMA-376 18.4.14: baseline, subscript or superscript
+                let v = attr(&e, "val");
+                font.subscript = v.as_deref() == Some("subscript");
+                font.superscript = v.as_deref() == Some("superscript");
             }
             b"sz" if in_fonts => {
                 font.size_c = attr(&e, "val")
@@ -613,6 +617,7 @@ fn resolve(
         underline: f.underline,
         strike: f.strike,
         subscript: f.subscript,
+        superscript: f.superscript,
         rotation: rot,
         rtl_text: false,
         size_c: f.size_c,
@@ -828,7 +833,7 @@ pub fn build(
         // それに合わせて広げるので、こちらの紙と合わない
         let font = Fnt {
             bold: f.bold, italic: f.italic, underline: f.underline,
-            strike: f.strike, subscript: f.subscript,
+            strike: f.strike, subscript: f.subscript, superscript: f.superscript,
             size_c: f.size_c.or(fonts[0].size_c),
             color_theme: f.color_theme,
             color: f.color.clone(), name: f.font.clone(),
@@ -913,6 +918,7 @@ fn font_xml(f: &Fnt) -> String {
     if f.strike { s.push_str("<strike/>") }
     if f.underline { s.push_str("<u/>") }
     if f.subscript { s.push_str("<vertAlign val=\"subscript\"/>") }
+    if f.superscript { s.push_str("<vertAlign val=\"superscript\"/>") }
     if let Some(c) = f.size_c {
         s.push_str(&format!("<sz val=\"{}\"/>", c as f32 / 100.0));
     }
@@ -1128,7 +1134,7 @@ fn named_style_parts(
     for (i, (name, f)) in named.iter().enumerate() {
         let font = Fnt {
             bold: f.bold, italic: f.italic, underline: f.underline,
-            strike: f.strike, subscript: f.subscript, size_c: f.size_c,
+            strike: f.strike, subscript: f.subscript, superscript: f.superscript, size_c: f.size_c,
             color_theme: f.color_theme,
             color: f.color.clone(), name: f.font.clone(),
         };
@@ -1194,7 +1200,7 @@ pub fn append_to(
     for f in &order {
         let font = Fnt {
             bold: f.bold, italic: f.italic, underline: f.underline,
-            strike: f.strike, subscript: f.subscript, size_c: f.size_c,
+            strike: f.strike, subscript: f.subscript, superscript: f.superscript, size_c: f.size_c,
             color_theme: f.color_theme,
             color: f.color.clone(), name: f.font.clone(),
         };

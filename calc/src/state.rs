@@ -586,6 +586,7 @@ impl Calc {
             right_face: 0,
             last_font_color: Some("FF0000".into()),
             last_border: "outline".into(),
+            last_vert: "sub",
             last_fill_color: Some("FFFF00".into()),
             recent_colors: Vec::new(),
             sp: Default::default(),

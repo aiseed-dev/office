@@ -5760,7 +5760,14 @@ fn rich_out(book: &Book, sh: &Sheet, p: &Pos, c: &Cell, t: &str) -> Option<RichO
             bold: Some(r.bold.unwrap_or(f.bold)),
             italic: Some(r.italic.unwrap_or(f.italic)),
             color: r.color.clone().or_else(|| f.color.clone()),
-            vert: r.vert,
+            // A run follows the position of the cell (a raised cell has raised runs) unless it
+            // says otherwise; "baseline" is only written where the cell is raised or lowered
+            vert: match (r.vert, f.superscript, f.subscript) {
+                (None, true, _) => Some(book::RunPosition::Superscript),
+                (None, _, true) => Some(book::RunPosition::Subscript),
+                (Some(book::RunPosition::Baseline), false, false) => None,
+                (v, _, _) => v,
+            },
             underline: Some(r.underline.unwrap_or(f.underline)),
             strike: Some(r.strike.unwrap_or(f.strike)),
         })
@@ -5781,7 +5788,8 @@ fn rich_si(r: &RichOut, ruby: Option<&str>, pr: Option<&str>) -> String {
         match run.vert {
             Some(book::RunPosition::Superscript) => s.push_str("<vertAlign val=\"superscript\"/>"),
             Some(book::RunPosition::Subscript) => s.push_str("<vertAlign val=\"subscript\"/>"),
-            _ => {}
+            Some(book::RunPosition::Baseline) => s.push_str("<vertAlign val=\"baseline\"/>"),
+            None => {}
         }
         if let Some(pt) = run.size_pt { s.push_str(&format!("<sz val=\"{pt}\"/>")) }
         match (&run.color, r.theme, r.model.iter().find(|m| m.text == run.text).and_then(|m| m.color.as_ref())) {

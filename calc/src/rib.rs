@@ -22,7 +22,7 @@ impl Calc {
             "italic" => f.italic,
             "underline" => f.underline,
             "strikeout" => f.strike,
-            "subscript" => f.subscript,
+            "subscript" => f.subscript || f.superscript,
             "wrap" => f.wrap,
             "align-left" => f.align == HAlign::Left,
             "align-center" => f.align == HAlign::Center,

@@ -1412,6 +1412,11 @@ impl Calc {
                 self.run_cmd(id, cx);
             }
             // 結合の4択(本家のドロップダウン)
+            "vert-pick" => {
+                let w = if v == "super" { "super" } else { "sub" };
+                self.last_vert = w;
+                self.set_vert(w);
+            }
             "merge-pick" => {
                 let kind = match v {
                     "merge_across_row_row" => "横方向",

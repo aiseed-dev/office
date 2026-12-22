@@ -1314,7 +1314,7 @@ impl Render for Calc {
                 // opens the palette. They carry a bar of that colour (Euro-Office)
                 "fontcolor" | "fillparag" => Some(cid),
                 // Merge, Borders and Currency act at once; the arrow opens the list
-                "merge" | "borders" | "currency" => Some(cid),
+                "merge" | "borders" | "currency" | "subscript" => Some(cid),
                 _ => None,
             };
             let bar = match cmd.id {
@@ -1329,6 +1329,7 @@ impl Render for Calc {
                 "merge" => "merge-now",
                 "borders" => "borders-now",
                 "currency" => "currency-now",
+                "subscript" => "subscript-now",
                 _ => cid,
             };
             let press = move |this: &mut Calc, cx: &mut Context<Calc>| this.run_from_ribbon(main_id, 0.0, cx);
@@ -2522,6 +2523,9 @@ impl Render for Calc {
                 // 下付きは小さく下げて見せる(xlsx へは vertAlign で入る)
                 if f.subscript {
                     d = d.text_size(px(self.zoom * 8.5)).pt_2();
+                }
+                if f.superscript {
+                    d = d.text_size(px(self.zoom * 8.5)).pb_2();
                 }
                 // 縦積み(255)は1字ずつ縦に並べる — 日本の帳票の縦の見出し。
                 // 90/180 度は GPUI に字の回転が無いので、いまは縦積みで見せる
@@ -6286,6 +6290,11 @@ impl Calc {
             }
             if let Some(pt) = r.size_pt {
                 t = t.text_size(px(cell_font_px(Some((pt * 100.0) as u32), self.zoom)));
+            }
+            // Raised or lowered letters (vertAlign): smaller and moved up or down
+            if let Some((k, rise)) = r.vert.map(|v| v.size_and_rise()).filter(|(k, _)| *k < 1.0) {
+                let full = cell_font_px(r.size_pt.map(|pt| (pt * 100.0) as u32), self.zoom);
+                t = t.text_size(px(full * k)).relative().top(px(-rise * full));
             }
             if let Some(name) = &r.font {
                 if let Some(fam) = self.screen_family(name) {

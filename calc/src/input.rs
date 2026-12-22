@@ -2280,14 +2280,14 @@ impl Calc {
             let old = rich.look_at(a, &base);
             let mut new = old.clone();
             f(&mut new);
-            let rich_attrs = |x: &CellFormat| (x.bold, x.italic, x.underline, x.strike, x.size_c, x.font.clone(), x.color.clone());
+            let rich_attrs = |x: &CellFormat| (x.bold, x.italic, x.underline, x.strike, x.size_c, x.font.clone(), x.color.clone(), x.superscript, x.subscript);
             if rich_attrs(&old) != rich_attrs(&new) {
                 // A button that changes anything else too goes through the cell
                 let mut rest_new = new.clone();
                 let mut rest_old = old.clone();
                 for x in [&mut rest_new, &mut rest_old] {
-                    (x.bold, x.italic, x.underline, x.strike, x.size_c, x.font, x.color) =
-                        (false, false, false, false, None, None, None);
+                    (x.bold, x.italic, x.underline, x.strike, x.size_c, x.font, x.color, x.superscript, x.subscript) =
+                        (false, false, false, false, None, None, None, false, false);
                 }
                 if rest_new == rest_old {
                     rich.restyle(a, b, &old, &new, &base);

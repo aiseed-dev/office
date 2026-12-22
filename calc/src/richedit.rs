@@ -3,12 +3,23 @@
 //! covers the text it was last made for; `reconcile` carries it over to the text the editor
 //! holds now, so the editor itself stays a plain text box.
 
-use book::{CellFormat, RichRun};
+use book::{CellFormat, RichRun, RunPosition};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct RichEdit {
     pub text: String,
     pub runs: Vec<RichRun>,
+}
+
+/// The position of the text of a format: raised, lowered or on the line
+fn vert_of(f: &CellFormat) -> RunPosition {
+    if f.superscript {
+        RunPosition::Superscript
+    } else if f.subscript {
+        RunPosition::Subscript
+    } else {
+        RunPosition::Baseline
+    }
 }
 
 fn attrs(r: &RichRun) -> RichRun {
@@ -88,6 +99,12 @@ impl RichEdit {
             if let Some(v) = a.italic { f.italic = v }
             if let Some(v) = a.underline { f.underline = v }
             if let Some(v) = a.strike { f.strike = v }
+            match a.vert {
+                Some(RunPosition::Superscript) => (f.superscript, f.subscript) = (true, false),
+                Some(RunPosition::Subscript) => (f.superscript, f.subscript) = (false, true),
+                Some(RunPosition::Baseline) => (f.superscript, f.subscript) = (false, false),
+                None => {}
+            }
             if let Some(v) = a.size_pt { f.size_c = Some((v * 100.0).round() as u32) }
             if let Some(v) = &a.font { f.font = Some(v.clone()) }
             if let Some(v) = &a.color { f.color = Some(v.clone()) }
@@ -105,6 +122,7 @@ impl RichEdit {
             if new.italic != old.italic { r.italic = Some(new.italic) }
             if new.underline != old.underline { r.underline = Some(new.underline) }
             if new.strike != old.strike { r.strike = Some(new.strike) }
+            if (new.superscript, new.subscript) != (old.superscript, old.subscript) { r.vert = Some(vert_of(new)) }
             if new.size_c != old.size_c { r.size_pt = new.size_c.map(|c| c as f32 / 100.0) }
             if new.font != old.font { r.font = new.font.clone() }
             if new.color != old.color { r.color = new.color.clone() }
@@ -113,6 +131,7 @@ impl RichEdit {
             if r.italic == Some(base.italic) { r.italic = None }
             if r.underline == Some(base.underline) { r.underline = None }
             if r.strike == Some(base.strike) { r.strike = None }
+            if r.vert == Some(vert_of(base)) { r.vert = None }
             if r.size_pt.is_some() && r.size_pt.map(|v| (v * 100.0).round() as u32) == base.size_c { r.size_pt = None }
             if r.font.is_some() && r.font == base.font { r.font = None }
             if r.color.is_some() && r.color == base.color { r.color = None }
@@ -178,5 +197,24 @@ mod tests {
         r.restyle(1, 2, &old, &new, &CellFormat::default());
         assert!(!r.look_at(0, &CellFormat::default()).bold);
         assert!(r.look_at(1, &CellFormat::default()).bold);
+    }
+
+    #[test]
+    fn letters_can_be_raised_and_lowered_on_their_own() {
+        let mut r = RichEdit::plain("m2 H2O");
+        let base = CellFormat::default();
+        let up = CellFormat { superscript: true, ..CellFormat::default() };
+        let down = CellFormat { subscript: true, ..CellFormat::default() };
+        r.restyle(1, 2, &base, &up, &base);
+        r.restyle(4, 5, &base, &down, &base);
+        assert_eq!(r.runs.len(), 5);
+        assert_eq!(r.runs[1].vert, Some(RunPosition::Superscript));
+        assert_eq!(r.runs[3].vert, Some(RunPosition::Subscript));
+        assert!(r.look_at(1, &base).superscript && !r.look_at(1, &base).subscript);
+        assert!(r.look_at(4, &base).subscript);
+        assert!(!r.look_at(0, &base).superscript);
+        // Taking the raising off leaves no override of the cell's own look
+        r.restyle(1, 2, &up, &base, &base);
+        assert_eq!(r.runs[0].text, "m2 H");
     }
 }

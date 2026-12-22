@@ -512,6 +512,11 @@ fn draw_lines(
                 if let Some(c) = &r.color {
                     d = d.text_color(hex(c));
                 }
+                // Raised or lowered letters: smaller, moved up or down (the layout of the line
+                // is the one of the whole size, as for the other looks of the run)
+                if let Some((k, rise)) = r.vert.map(|v| v.size_and_rise()).filter(|(k, _)| *k < 1.0) {
+                    d = d.text_size(px(line_h * 0.8 * k)).top(px(y - rise * line_h * 0.8 + line_h * (1.0 - k) * 0.4));
+                }
             }
             boxx = boxx.child(d.child(SharedString::from(text[a..b].to_string())));
         }

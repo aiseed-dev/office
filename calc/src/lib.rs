@@ -799,6 +799,9 @@ pub struct Calc {
     pub(crate) last_font_color: Option<String>,
     /// The place the Borders list was last used for (the main part of the button draws it)
     pub(crate) last_border: String,
+    /// What the main part of the Superscript/Subscript button applies: "super" or "sub"
+    /// (Euro-Office remembers the last choice; the first is Subscript)
+    pub(crate) last_vert: &'static str,
     pub(crate) last_fill_color: Option<String>,
     /// Colours chosen with "More colors" (newest first, at most ten), shown in the palette
     pub(crate) recent_colors: Vec<String>,

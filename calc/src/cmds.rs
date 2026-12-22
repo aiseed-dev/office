@@ -133,7 +133,7 @@ impl Calc {
         "open", "save", "undo", "redo", "selectall", "pdf",
         "copy", "cut", "paste",
         "bold", "italic", "underline", "borders", "fillparag", "fontcolor", "copystyle",
-        "fontcolor-now", "fillparag-now", "remove-arrows-now", "merge-now", "borders-now", "currency-now",
+        "fontcolor-now", "fillparag-now", "remove-arrows-now", "merge-now", "borders-now", "currency-now", "subscript-now",
         "align-left", "align-center", "align-right",
         "comma", "currency", "percents", "digit-inc", "digit-dec", "clear",
         "strikeout", "top", "middle", "bottom", "wrap", "incfont", "decfont",
@@ -340,7 +340,7 @@ impl Calc {
 
     /// 見た目だけを変える操作(保護の「セルの書式設定」を許すと通る)
     pub(crate) const FORMAT_CMDS: &'static [&'static str] = &[
-        "bold", "italic", "underline", "strikeout", "subscript",
+        "bold", "italic", "underline", "strikeout", "subscript", "subscript-now",
         "fontname", "fontsize", "incfont", "decfont", "fontcolor", "fillparag",
         "fontcolor-now", "fillparag-now", "borders", "borders-now", "currency-now", "align-left", "align-center", "align-right", "align-just", "align-dist",
         "top", "middle", "bottom", "wrap", "text-orient",
@@ -2472,10 +2472,18 @@ impl Calc {
                 self.status =
                     ui::t!("equation_tex_notation_e").into();
             }
-            // 下付き(vertAlign subscript)。上付きは本家 calc にも無い
+            // The arrow of the Superscript/Subscript button lists the two, the one in effect
+            // checked (Euro-Office, Toolbar.js btnSubscript); the main part applies the last one
             "subscript" => {
-                self.fmt(|f| f.subscript = !f.subscript);
-                self.status = ui::t!("subscript_toggled").into();
+                let f = self.cur_fmt();
+                self.pick_kind = "vert-pick";
+                self.pick_checked = if f.superscript { vec!["super".into()] } else if f.subscript { vec!["sub".into()] } else { vec![] };
+                let at = self.pop_anchor();
+                self.pick = Some((vec![("super".into(), ui::t!("superscript").to_string()), ("sub".into(), ui::t!("subscript").to_string())], at));
+            }
+            "subscript-now" => {
+                let w = self.last_vert;
+                self.set_vert(w);
             }
             // 両端揃え(セルの横揃え。折り返した行を左右に伸ばす)
             "align-just" => {
@@ -4641,5 +4649,34 @@ impl Calc {
         }
         recalc_book(&mut self.book, si);
         true
+    }
+}
+
+impl Calc {
+    /// Superscript or Subscript for the cells (the whole cell; letters while editing are in
+    /// richedit): the choice that is already on is switched off, and the two never go together
+    pub(crate) fn set_vert(&mut self, which: &str) {
+        let sup = which == "super";
+        // The state of the active cell (or of the first selected letter) decides, as for Bold
+        self.fmt_toggle(
+            move |f| if sup { f.superscript } else { f.subscript },
+            move |f, on| {
+                if sup {
+                    f.superscript = on;
+                    f.subscript = f.subscript && !on;
+                } else {
+                    f.subscript = on;
+                    f.superscript = f.superscript && !on;
+                }
+            },
+        );
+        self.status = if sup { ui::t!("superscript_toggled") } else { ui::t!("subscript_toggled") }.into();
+    }
+}
+
+impl Calc {
+    /// The format of the cell the cursor is in
+    pub(crate) fn cur_fmt(&self) -> CellFormat {
+        self.shown_cell(self.cursor).map(|c| c.fmt.clone()).unwrap_or_default()
     }
 }

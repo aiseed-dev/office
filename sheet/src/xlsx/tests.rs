@@ -4722,6 +4722,62 @@ mod script_roundtrip_tests {
         assert_eq!(f.align, book::HAlign::Justify, "両端揃えが往復しない");
     }
 
+    /// A whole cell raised: `<vertAlign val="superscript"/>` in the font of the cell style
+    /// (ECMA-376 18.4.14) is read, and written back, and never together with subscript
+    #[test]
+    fn superscript_of_a_whole_cell_round_trips() {
+        let mut b = Book::new();
+        let (p, q) = (Pos::parse("A1").unwrap(), Pos::parse("A2").unwrap());
+        let mut c = Cell::input("2");
+        c.fmt.superscript = true;
+        b.sheets[0].set(p, c);
+        let mut d = Cell::input("2");
+        d.fmt.subscript = true;
+        b.sheets[0].set(q, d);
+        let mut buf = Cursor::new(Vec::new());
+        write(&b, &mut buf).expect("write");
+        let bytes = buf.into_inner();
+        let mut z = zip::ZipArchive::new(Cursor::new(bytes.clone())).unwrap();
+        let mut st = String::new();
+        std::io::Read::read_to_string(&mut z.by_name("xl/styles.xml").unwrap(), &mut st).unwrap();
+        assert!(st.contains("<vertAlign val=\"superscript\"/>"), "{st}");
+        assert!(st.contains("<vertAlign val=\"subscript\"/>"), "{st}");
+        let (back, _) = read(Cursor::new(bytes)).expect("read");
+        let (f, g) = (&back.sheets[0].get(p).unwrap().fmt, &back.sheets[0].get(q).unwrap().fmt);
+        assert!(f.superscript && !f.subscript, "superscript lost");
+        assert!(g.subscript && !g.superscript, "subscript lost");
+    }
+
+    /// Letters raised or lowered inside a cell (ECMA-376 18.4.14 in `rPr`): the runs keep their
+    /// own position, and a run on the line inside a raised cell is written as `baseline`
+    #[test]
+    fn raised_letters_round_trip_and_a_run_on_the_line_in_a_raised_cell_says_baseline() {
+        let mut b = Book::new();
+        let (p, q) = (Pos::parse("A1").unwrap(), Pos::parse("A2").unwrap());
+        b.sheets[0].set(p, Cell::input("m2"));
+        b.sheets[0].rich_runs.insert(p, vec![
+            book::RichRun { text: "m".into(), ..Default::default() },
+            book::RichRun { text: "2".into(), vert: Some(book::RunPosition::Superscript), ..Default::default() },
+        ]);
+        let mut c = Cell::input("ab");
+        c.fmt.superscript = true;
+        b.sheets[0].set(q, c);
+        b.sheets[0].rich_runs.insert(q, vec![
+            book::RichRun { text: "a".into(), ..Default::default() },
+            book::RichRun { text: "b".into(), vert: Some(book::RunPosition::Baseline), ..Default::default() },
+        ]);
+        let mut buf = Cursor::new(Vec::new());
+        write(&b, &mut buf).expect("write");
+        let bytes = buf.into_inner();
+        let (back, _) = read(Cursor::new(bytes)).expect("read");
+        let r = &back.sheets[0].rich_runs[&p];
+        assert_eq!((r[1].text.as_str(), r[1].vert), ("2", Some(book::RunPosition::Superscript)));
+        assert_ne!(r[0].vert, Some(book::RunPosition::Superscript));
+        let r = &back.sheets[0].rich_runs[&q];
+        assert_eq!(r[0].vert, Some(book::RunPosition::Superscript), "a run follows the raised cell");
+        assert_eq!(r[1].vert, Some(book::RunPosition::Baseline), "the run on the line says so");
+    }
+
     /// 横の揃えは6通りとも、開いて保存して開き直しても元のまま。
     ///
     /// **前は畳んでいた** — `centerContinuous` を `center` に、`distributed` を
