@@ -31,6 +31,7 @@ pub fn notice_card(
     // the column was taken before the text wrapped, and the button was cut off.
     let card = div()
         .relative()
+        .occlude()
         .flex_grow(1.0)
         .flex_shrink(1.0)
         .flex_basis(px(0.0))

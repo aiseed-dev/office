@@ -1730,6 +1730,8 @@ impl Render for Writer {
                         cx.notify();
                     }))
                     .child(paper)
+                    // The pane takes the presses on the page; what is drawn after it stands over it
+                    .child(InputSink { view: me })
                     .children(find_panel)
                     .children(cmt_panel)
                     .children(wm_panel)
@@ -1766,7 +1768,7 @@ impl Render for Writer {
                             )
                         });
                         let file_card = self.file_notice.clone().map(|m| {
-                            div().flex().flex_row().justify_end().child(div()
+                            div().flex().flex_row().justify_end().child(div().occlude()
                                 .flex_shrink(1.0).min_w(px(0.0)).max_w(px(us * 420.0))
                                 .p(px(us * 14.0)).rounded(px(us * 6.0)).bg(chrome.toolbar)
                                 .border_1().border_color(chrome.border).shadow_md()
@@ -1855,7 +1857,6 @@ impl Render for Writer {
                                                 cx.notify();
                                             })))))
                     }))
-                    .child(InputSink { view: me })
                     .children(menu);
                 let area = self.doc_area(viewport, (cx_mm, cy_mm), &chrome, cx);
                 div().flex_1().overflow_hidden().flex().flex_row()
@@ -2069,7 +2070,9 @@ impl gpui::Element for InputSink {
         cx: &mut App,
     ) -> Option<gpui::Hitbox> {
         // A shape waits to be drawn: the pointer is a cross over the page
-        self.view.read(cx).shape_draw.is_some().then(|| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal))
+        // The pane has a hitbox always: a card or panel that stands over the page
+        // (`.occlude()`) hides it, and a press on the card does not reach the page
+        Some(window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal))
     }
 
     fn paint(
@@ -2083,8 +2086,11 @@ impl gpui::Element for InputSink {
         cx: &mut App,
     ) {
         if let Some(hit) = hit {
-            window.set_cursor_style(gpui::CursorStyle::Crosshair, hit);
+            if self.view.read(cx).shape_draw.is_some() {
+                window.set_cursor_style(gpui::CursorStyle::Crosshair, hit);
+            }
         }
+        let pane_hit = hit.clone();
         let focus = self.view.read(cx).focus.clone();
         // The pane the pages are drawn in; a part takes its size from it
         self.view.read(cx).pane_box.set((
@@ -2109,11 +2115,15 @@ impl gpui::Element for InputSink {
         }
         // クリックでカーソルを置く。編集領域の座標を知っているのはここだけ
         let view = self.view.clone();
-        window.on_mouse_event(move |e: &gpui::MouseDownEvent, phase, _w, cx| {
+        window.on_mouse_event(move |e: &gpui::MouseDownEvent, phase, w, cx| {
             if phase != gpui::DispatchPhase::Bubble
                 || e.button != gpui::MouseButton::Left
                 || !bounds.contains(&e.position)
             {
+                return;
+            }
+            // Something that stands over the page took the press
+            if pane_hit.as_ref().is_some_and(|h| !h.is_hovered(w)) {
                 return;
             }
             let rel = e.position - bounds.origin;
