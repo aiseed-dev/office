@@ -1008,7 +1008,7 @@ impl Render for Writer {
             if line.y_mm < mi_ue - 0.01 || line.y_mm > mi_sita {
                 continue;
             }
-            if self.page.vertical {
+            if self.page.vertical && self.page.vert_w.get(li).copied().unwrap_or(0.0) >= 0.0 {
                 // 縦書き: 列の x に1字ずつ正立で置く。選択は縦の下地、
                 // キャレットは横棒(変換下線は初版では出さない)
                 let colx = self.page.vert_x.get(li).copied().unwrap_or(0.0);

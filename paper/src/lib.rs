@@ -244,7 +244,7 @@ pub fn to_pdf_with<W: Write, F: Fn(usize) -> Vec<typeset::Line>>(
         let y_roll = line.y_mm - offsets[k - 1];
         // PDF の原点は左下。紙面の y は上からなので裏返す
         let y = pp.height_mm - y_roll;
-        if sheet.vertical {
+        if sheet.vertical && sheet.vert_w.get(i).copied().unwrap_or(0.0) >= 0.0 {
             // 縦書き: 1字ずつ、列の x(絶対 mm)に正立で置く。
             // 字の腰は「上からの距離 + だいたいの上がり」で合わせる
             let colx = sheet.vert_x.get(i).copied().unwrap_or(0.0);

@@ -6100,7 +6100,8 @@ pub struct Sheet {
     pub vert_x: Vec<f32>,
     /// On a vertical page: the width (mm) of the column of each line, which is the line height of
     /// its paragraph (a 54 pt title takes a wider column than the body). A glyph is centred in it.
-    /// 0 for a ruby line, whose glyphs stand at `vert_x` as they are
+    /// 0 for a ruby line, whose glyphs stand at `vert_x` as they are, and -1 for a line that is
+    /// not folded at all (a line of a table cell, which stays horizontal where the layout put it)
     pub vert_w: Vec<f32>,
     /// On a vertical page, before folding: `(y_mm, line height)` of the lines the layout pushed,
     /// which `fold_vertical` turns into column widths

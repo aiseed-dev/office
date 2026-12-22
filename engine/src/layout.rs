@@ -4149,6 +4149,14 @@ pub fn fold_vertical(sheet: &mut Sheet, pg: &PageSetup, y0_mm: f32, line_mm: f32
         body_ys.iter().find(|(by, _)| *by >= y - 0.01).map(|&(_, i)| i).or(body_ys.last().map(|&(_, i)| i))
     };
     for i in 0..sheet.lines.len() {
+        // A line of a table cell stays where the layout put it, horizontal and inside its cell
+        // (`vert_w` -1): the table itself is not turned into vertical writing, and its text
+        // must not be folded into the columns of the body (the cells overlapped there)
+        if place[i].is_none() && sheet.lines[i].cell.is_some() {
+            sheet.vert_x.push(0.0);
+            sheet.vert_w.push(-1.0);
+            continue;
+        }
         let (pg_no, left, width) = match place[i] {
             Some((p, off, w)) => (p, right - off - w, w),
             None => {

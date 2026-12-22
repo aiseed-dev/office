@@ -1088,3 +1088,25 @@ fn replace_takes_the_selected_text_into_the_search_box_and_keeps_the_panel(cx: &
         assert_eq!(this.find_ed.text(), "garden");
     });
 }
+
+#[gpui::test]
+fn text_in_a_table_of_a_vertical_document_stays_in_its_cells(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, _cx| {
+        with_table(this);
+        this.doc.vertical = true;
+        this.lay();
+        assert!(this.page.vertical);
+        let cell_lines: Vec<usize> = (0..this.page.lines.len()).filter(|i| this.page.lines[*i].cell.is_some()).collect();
+        assert_eq!(cell_lines.len(), 4, "a line for each of the four cells");
+        for i in &cell_lines {
+            assert!(this.page.vert_w[*i] < 0.0, "the line of a cell is not folded into the columns of the body");
+        }
+        // The four lines stand at four different places (they were stacked at one before)
+        let spots: std::collections::HashSet<(i64, i64)> = cell_lines.iter()
+            .map(|i| (((this.page.lines[*i].x0_mm) * 10.0) as i64, ((this.page.lines[*i].y_mm) * 10.0) as i64))
+            .collect();
+        assert_eq!(spots.len(), 4, "{spots:?}");
+        assert!(this.page.lines.iter().enumerate().filter(|(_, l)| l.from_body).all(|(i, _)| this.page.vert_w[i] >= 0.0));
+    });
+}

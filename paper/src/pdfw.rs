@@ -2864,10 +2864,11 @@ pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
         // **字は行の箱の中の置き場(`dip_mm`)だけ下げて描く**(2026-09-08)。
         // 頁割りやカーソルは `y_mm` のまま(箱の物差し)
         // A vertical page has no baseline drop: its columns run down from the top
-        let y_roll = line.y_mm + if sheet.vertical { 0.0 } else { line.dip_mm } - off;
+        let folded = sheet.vertical && sheet.vert_w.get(i).copied().unwrap_or(0.0) >= 0.0;
+        let y_roll = line.y_mm + if folded { 0.0 } else { line.dip_mm } - off;
         let y = ph - y_roll;
         let Some(p) = pages.get_mut(k) else { continue };
-        if sheet.vertical {
+        if folded {
             // **縦書きは1字ずつ**。列の x(絶対 mm)に正立で置き、
             // 字の腰は「上からの距離 + だいたいの上がり」で合わせます
             // (いまの道と同じ決め)
