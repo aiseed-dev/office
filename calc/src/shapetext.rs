@@ -371,13 +371,12 @@ impl Calc {
         edit.last_caret = caret;
     }
 
-    /// Leaves the text: what was typed is written to the shape in one step of Undo
-    pub(crate) fn finish_shape_text(&mut self) {
+    /// The shape as the typed text would leave it, and the shape it replaces; None when the text
+    /// is not being edited or nothing differs from the shape
+    fn typed_shape(&mut self) -> Option<(ShapeRef, SheetShape)> {
         self.shape_sync();
-        let Some((KIND, _)) = self.prompt.take() else { return };
-        let Some(edit) = self.shape_edit.take() else { return };
-        *self.shape_hit.borrow_mut() = None;
-        let Some(sp) = self.shape_by(edit.target) else { return };
+        let edit = self.shape_edit.as_ref()?;
+        let sp = self.shape_by(edit.target)?;
         let mut paras = edit.to_paras();
         // A paragraph whose look is the whole text's has none of its own
         for (p, _) in paras.iter_mut().zip(&edit.paras) {
@@ -394,13 +393,70 @@ impl Calc {
             new.text_fmt.anchor = a;
         }
         if new.text == sp.text && new.paras == sp.paras && new.text_fmt == sp.text_fmt {
+            return None;
+        }
+        Some((edit.target, new))
+    }
+
+    /// Leaves the text: what was typed is written to the shape in one step of Undo
+    pub(crate) fn finish_shape_text(&mut self) {
+        if !self.shape_text_active() {
             return;
         }
+        let typed = self.typed_shape();
+        self.prompt = None;
+        self.shape_edit = None;
+        *self.shape_hit.borrow_mut() = None;
+        if let Some((target, new)) = typed {
+            self.checkpoint();
+            if let Some(slot) = self.shape_by_mut(target) {
+                *slot = new;
+            }
+            self.dirty = true;
+        }
+    }
+
+    /// Takes what was typed into the shape's text since the caret went in into the shape, as one
+    /// step of Undo, and keeps the caret where it is: the text goes on being edited. Every way
+    /// of saving, printing and exporting calls this first, as it does for a cell being typed.
+    pub(crate) fn settle_shape_text(&mut self) {
+        let Some((target, new)) = self.typed_shape() else { return };
         self.checkpoint();
-        if let Some(slot) = self.shape_by_mut(edit.target) {
+        if let Some(slot) = self.shape_by_mut(target) {
             *slot = new;
         }
         self.dirty = true;
+    }
+
+    /// The text of a shape holds something that is not in the shape yet
+    pub(crate) fn shape_text_unsettled(&self) -> bool {
+        let (Some(edit), Some((KIND, ed))) = (&self.shape_edit, &self.prompt) else { return false };
+        self.shape_by(edit.target).is_some_and(|sp| {
+            let shown: Vec<String> = sp.paras_or_plain().iter().map(|p| p.runs.iter().map(|r| r.text.as_str()).collect()).collect();
+            shown.join("\n") != ed.text()
+        })
+    }
+
+    /// The model with the text being typed into a shape taken in, for a copy that is written
+    /// while the typing goes on (the autorecover copy); no step of Undo is made
+    pub(crate) fn book_with_typed_shape(&mut self) -> book::Book {
+        let typed = self.typed_shape();
+        let mut b = self.book.clone();
+        if let (Some((target, new)), Some(s)) = (typed, b.sheets.get_mut(self.active)) {
+            match target {
+                ShapeRef::New(i) => {
+                    if let Some(slot) = s.shapes_new.get_mut(i) {
+                        *slot = new;
+                    }
+                }
+                ShapeRef::Read(i) => {
+                    if let Some(slot) = s.shapes.get_mut(i) {
+                        *slot = new;
+                    }
+                }
+            }
+        }
+        b
     }
 
     /// Enter in the text of a shape starts a new line

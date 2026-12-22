@@ -830,3 +830,58 @@ fn the_keys_of_a_selected_object_never_reach_the_cells(cx: &mut gpui::TestAppCon
         assert_eq!(this.cursor, p("A1"));
     });
 }
+
+/// Every way of saving takes in the text typed into a shape since the caret went in, as one step
+/// of Undo, and the caret stays in the text.
+#[gpui::test]
+fn saving_while_typing_into_a_shape_keeps_the_typed_text(cx: &mut gpui::TestAppContext) {
+    use gpui::EntityInputHandler;
+    let (c, cx) = cx.add_window_view(|_, cx| Calc::new(None, cx));
+    c.update_in(cx, |this, w, cx| {
+        let dir = std::env::temp_dir().join(format!("calc-shape-save-typing-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        this.path = Some(dir.join("s.xlsx"));
+        this.sheet_mut().shapes_new.push(book::SheetShape {
+            at: Pos::new(3, 1),
+            width_px: 120.0,
+            height_px: 60.0,
+            kind: "ellipse".into(),
+            text: Some("Hi".into()),
+            ..Default::default()
+        });
+        this.shape_sel = Some(0);
+        this.dirty = false;
+        this.replace_text_in_range(None, "ZZ", w, cx);
+        assert!(this.shape_text_active());
+        assert!(ui::filemenu::FileScreen::unsaved(this), "the typed text is not counted as unsaved");
+        let stored = |f: &std::path::Path| {
+            let (back, _) = sheet::xlsx::read(std::fs::File::open(f).unwrap()).unwrap();
+            back.sheets[0].shapes_new.first().and_then(|s| s.text.clone()).or_else(|| back.sheets[0].shapes.first().and_then(|s| s.text.clone()))
+        };
+        // The autorecover copy takes the text in without a step of Undo
+        let steps = this.undo_stack.len();
+        let copy = this.book_with_typed_shape();
+        assert_eq!(copy.sheets[0].shapes_new[0].text.as_deref(), Some("HiZZ"));
+        assert_eq!(this.undo_stack.len(), steps);
+        assert_eq!(this.sheet().shapes_new[0].text.as_deref(), Some("Hi"));
+        // Ctrl+S
+        this.save(false, cx);
+        let f = dir.join("s.xlsx");
+        assert_eq!(stored(&f).as_deref(), Some("HiZZ"), "Save did not take the typed text");
+        assert!(!this.dirty);
+        assert!(this.shape_text_active(), "the caret left the text");
+        // Save As to another name
+        this.replace_text_in_range(None, "Q", w, cx);
+        let g = dir.join("t.xlsx");
+        this.save_to(g.clone());
+        assert_eq!(stored(&g).as_deref(), Some("HiZZQ"), "Save As did not take the typed text");
+        // Undo goes back one step for the typing since the last save, then to the first save
+        this.a_cancel(&ui::Cancel, w, cx);
+        assert_eq!(this.sheet().shapes_new[0].text.as_deref(), Some("HiZZQ"));
+        this.undo_now();
+        assert_eq!(this.sheet().shapes_new[0].text.as_deref(), Some("HiZZ"));
+        this.undo_now();
+        assert_eq!(this.sheet().shapes_new[0].text.as_deref(), Some("Hi"));
+        let _ = std::fs::remove_dir_all(dir);
+    });
+}

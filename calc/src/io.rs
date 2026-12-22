@@ -732,7 +732,7 @@ impl Calc {
         let dst = Self::recover_path_for(self.path.as_deref());
         // 控えにも固定枠を載せる(復旧したときに画面が変わらないように)
         self.freeze_into_book();
-        let book = self.book.clone();
+        let book = self.book_with_typed_shape();
         let orig = self.path.clone();
         // Read at each write: a password added or removed while editing changes the
         // next copy
@@ -1636,6 +1636,8 @@ impl Calc {
             self.status = ui::t!("ods_cannot_save_yet").into();
             return;
         }
+        // Save As and the other ways that name the file come here without the commit of Save
+        self.settle_shape_text();
         // 画面の固定枠をモデルへ。**書く前に必ず** — これが無いと、
         // calc で固定した枠がファイルに載らない
         self.freeze_into_book();

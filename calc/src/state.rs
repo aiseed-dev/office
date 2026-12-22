@@ -3367,6 +3367,9 @@ impl Calc {
     }
 
     pub(crate) fn commit(&mut self) -> bool {
+        // The text typed into a shape goes into the shape first, whatever asks (saving, printing,
+        // exporting, the socket and Python side): the caret stays where it is
+        self.settle_shape_text();
         // A command changed the cell while the box still held its old text: nothing was typed
         if self.input_is_stale() {
             self.load_input();

@@ -58,7 +58,7 @@ impl ui::filemenu::FileScreen for Calc {
         self.server_ask = Some(ask);
     }
     fn unsaved(&self) -> bool {
-        self.dirty
+        self.dirty || self.shape_text_unsettled()
     }
     fn new_file(&mut self) -> bool {
         self.new_book()
