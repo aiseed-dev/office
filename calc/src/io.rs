@@ -1557,7 +1557,13 @@ impl Calc {
     /// 保存。名前が無ければ選ばせる(**ダイアログは別のスレッド**)。
     /// `then_quit` なら保存が済んだときだけ終了する — 書きかけを黙って捨てない。
     pub(crate) fn save(&mut self, then_quit: bool, cx: &mut Context<Self>) {
+        // The typed text becomes a step of the sheet; the box is loaded again so that Undo
+        // goes to that step and not to the history of the characters just typed
+        let was_typing = self.editing();
         self.commit();
+        if was_typing {
+            self.sync_input();
+        }
         // **拾い集めたブックで元のファイルを上書きしません**(2026-08-09
         // 発注者確定)。いちばん怖い事故は、穴が空いたのに気づかないまま
         // 元の壊れたファイルを上書きすることです。そうなるともう戻せません。

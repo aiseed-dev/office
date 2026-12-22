@@ -13993,3 +13993,37 @@ mod rich_edit_display_tests {
         });
     }
 }
+
+/// Ctrl+S while a cell is being typed into takes the typed value as a step of its own, so that
+/// Undo brings the old value back (it used to clear the cell).
+#[cfg(test)]
+mod save_while_typing_tests {
+    use crate::*;
+
+    #[gpui::test]
+    fn undo_after_a_save_in_the_middle_of_typing_brings_the_old_value_back(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            let at = Pos::new(1, 2);
+            this.sheet_mut().set(at, Cell::input("4"));
+            this.cursor = at;
+            this.sync_input();
+            let dir = std::env::temp_dir().join(format!("calc-save-typing-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            this.path = Some(dir.join("b.xlsx"));
+            this.input = Editor::new("");
+            ui::handler::replace(this, None, "5");
+            assert_eq!(this.input.text(), "5");
+            this.save(false, cx);
+            assert_eq!(this.sheet().get(at).unwrap().value.display(), "5");
+            this.undo_now();
+            let shown = this.sheet().get(at).map(|c| c.value.display()).unwrap_or_default();
+            assert_eq!(shown, "4", "Undo after the save did not bring the old value back");
+            this.cursor = Pos::new(5, 5);
+            this.sync_input();
+            let shown = this.sheet().get(at).map(|c| c.value.display()).unwrap_or_default();
+            assert_eq!(shown, "4", "moving away wrote the typed text back");
+            let _ = std::fs::remove_dir_all(dir);
+        });
+    }
+}
