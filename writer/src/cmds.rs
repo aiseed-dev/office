@@ -1201,19 +1201,7 @@ impl Writer {
                 }
                 self.switch_target(Target::Body);
                 self.flush_target();
-                let mut n = 0usize;
-                // The prefix we search for comes from the same template we insert
-                // (see the notes on crate::caption_head)
-                let head = crate::caption_head();
-                for p in self.doc.paragraphs() {
-                    let t: String = p.runs.iter().map(|r| r.text.as_str()).collect();
-                    if let Some(rest) = t.trim().strip_prefix(head) {
-                        if let Ok(k) = rest.trim().parse::<usize>() {
-                            n = n.max(k);
-                        }
-                    }
-                }
-                let label = ui::tf!("figure", n + 1);
+                let label = ui::tf!("figure", 1);
                 let (pi, b0) = self.cursor_para();
                 let plen: usize = self
                     .doc
@@ -1234,21 +1222,9 @@ impl Writer {
                     .filter(|(_, b)| matches!(b, typeset::Block::Para(_)))
                     .map(|(i, _)| i)
                     .collect();
-                let cap = typeset::Paragraph {
-                    align: Align::Center,
-                    line_spacing: 1.0,
-                    runs: vec![typeset::Run {
-                        text: label.clone(),
-                        size_pt: None,
-                        font: None,
-                        fmt: Default::default(),
-                    }],
-                    ..Default::default()
-                };
+                let cap = Self::caption_paragraph(ui::t!("figure"));
                 self.doc.insert_block(para_block_idx[pi] + 1, typeset::Block::Para(cap));
-                self.dirty = true;
-                self.relayout();
-                self.follow_caret();
+                self.finish_caption(pi + 1);
                 self.status = ui::tf!("inserted_centred_paragraph", label).into();
             }
             // 相互参照。しおり一覧から「文字」「ページ」を挿すパネル
@@ -1632,60 +1608,6 @@ impl Writer {
                         self.edited_by_button();
                         self.status = ui::tf!("selected", next).into();
                         return;
-                    }
-                }
-                // 記入だけの保護では、新しい欄は置けない
-                if self.prot_mode() == Some("forms") {
-                    self.status = ui::t!("put_cursor_inside_field").into();
-                    return;
-                }
-                let kind = if id == "form-radio" {
-                    typeset::SdtKind::Radio
-                } else {
-                    typeset::SdtKind::Checkbox
-                };
-                // 選んでいなければ ☐ を置いて、それを欄にする
-                if self.ed.selection().is_empty() {
-                    let at = self.ed.cursor();
-                    self.ed.insert("☐");
-                    self.on_edited();
-                    self.ed.move_to(at, false);
-                    self.ed.move_to(at + "☐".len(), true);
-                }
-                self.insert_sdt(kind, Vec::new());
-            }
-            // 選ばせる欄。選択肢をパネルで聞いてから挿す
-            "form-combo" | "form-dropdown" => {
-                // 既にその欄にいるなら、選択肢を順に回す(選び直し)
-                if let Some(sd) = self.sdt_at() {
-                    if !sd.items.is_empty() {
-                        let text = self.ed.text().to_string();
-                        let (pi, _) = self.cursor_para();
-                        let _ = pi;
-                        // いまの中身の次の選択肢へ
-                        if let Some(cur) =
-                            sd.items.iter().position(|it| text.contains(it.as_str()))
-                        {
-                            let now = &sd.items[cur];
-                            let next = &sd.items[(cur + 1) % sd.items.len()];
-                            if let Some(at) = text.find(now.as_str()) {
-                                self.ed.move_to(at, false);
-                                self.ed.move_to(at + now.len(), true);
-                                self.ed.insert(next);
-                                // ボタンで回すのは打鍵ではない(ドロップダウンは
-                                // 打てない欄なので、打鍵の検査を通さない)
-                                self.doc.set_body_text(self.ed.text());
-                                // 字を丸ごと入れ替えると欄の印が落ちるので、付け直す
-                                let sd2 = sd.clone();
-                                self.doc.apply_char_format(at..at + next.len(), move |f| {
-                                    f.sdt = Some(Box::new(sd2.clone()))
-                                });
-                                self.edited_by_button();
-                                self.status =
-                                    ui::tf!("selected", next).into();
-                                return;
-                            }
-                        }
                     }
                 }
                 // 記入だけの保護では、新しい欄は置けない
@@ -2103,17 +2025,7 @@ impl Writer {
     pub(crate) fn table_caption(&mut self) {
         let Some((ti, _, _, _, _)) = self.cursor_table() else { return };
         self.switch_target(Target::Body);
-        let head = crate::table_caption_head();
-        let mut n = 0usize;
-        for p in self.doc.paragraphs() {
-            let t: String = p.runs.iter().map(|r| r.text.as_str()).collect();
-            if let Some(rest) = t.trim().strip_prefix(head) {
-                if let Ok(k) = rest.trim().parse::<usize>() {
-                    n = n.max(k);
-                }
-            }
-        }
-        let label = ui::tf!("table_caption", n + 1).to_string();
+        let label = ui::tf!("table_caption", 1).to_string();
         // 表のブロックの直後に段落を差す
         let Some(bi) = self
             .doc
@@ -2126,33 +2038,61 @@ impl Writer {
         else {
             return;
         };
-        let cap = typeset::Paragraph {
+        let cap = Self::caption_paragraph(ui::t!("table_caption"));
+        self.doc.insert_block(bi + 1, typeset::Block::Para(cap));
+        let pi = self.doc.blocks[..bi + 1].iter().filter(|b| matches!(b, typeset::Block::Para(_))).count();
+        self.finish_caption(pi);
+        self.status = ui::tf!("inserted_centred_paragraph", label).into();
+    }
+
+    /// A caption as Euro-Office writes it (17.16.5.56): style Caption, the label, then the number
+    /// as a `SEQ` field named after the label. `tmpl` is the translated "{} 1"-style text
+    pub(crate) fn caption_paragraph(tmpl: &str) -> typeset::Paragraph {
+        let (head, tail) = tmpl.split_once("{}").unwrap_or((tmpl, ""));
+        let id = format!("{}{}", head.trim(), tail.trim());
+        let id = if id.is_empty() { "Figure".to_string() } else { id };
+        let text = format!("{head}1{tail}");
+        let mut p = typeset::Paragraph {
             align: Align::Center,
             line_spacing: 1.0,
-            runs: vec![typeset::Run {
-                text: label.clone(),
-                size_pt: None,
-                font: None,
-                fmt: Default::default(),
-            }],
+            style_id: Some("Caption".into()),
+            runs: vec![typeset::Run { text, size_pt: None, font: None, fmt: Default::default() }],
             ..Default::default()
         };
-        self.doc.insert_block(bi + 1, typeset::Block::Para(cap));
-        // 差した段落の頭の位置(前にある段落の字の数から)
-        let at: usize = self.doc.blocks[..bi + 1]
-            .iter()
-            .filter_map(|b| match b {
-                typeset::Block::Para(p) => Some(p.runs.iter().map(|r| r.text.len()).sum::<usize>() + 1),
-                _ => None,
-            })
-            .sum();
+        p.add_field(&format!(" SEQ {id} \\* ARABIC "), head.len(), head.len() + 1);
+        p
+    }
+
+    /// After a caption went in as paragraph number `pi`: the style Caption is there, all
+    /// captions are numbered again in the order of the document, and the caret is at the end
+    /// of the new one
+    fn finish_caption(&mut self, pi: usize) {
+        if !self.doc.styles.iter().chain(self.doc.styles_new.iter()).any(|s| s.id == "Caption") {
+            if let Some((id, name)) = typeset::latent_style("Caption") {
+                self.doc.styles_new.push(typeset::StyleInfo {
+                    id: id.into(),
+                    name: name.into(),
+                    kind: "paragraph".into(),
+                    ..Default::default()
+                });
+            }
+        }
+        self.doc.renumber_sequences();
         self.ed = Editor::new(&self.doc.body_text());
+        let mut at = 0usize;
+        for (i, p) in self.doc.paragraphs().enumerate() {
+            let len: usize = p.runs.iter().map(|r| r.text.len()).sum();
+            if i == pi {
+                at += len;
+                break;
+            }
+            at += len + 1;
+        }
         let len = self.ed.text().len();
-        self.ed.move_to((at + label.len()).min(len), false);
+        self.ed.move_to(at.min(len), false);
         self.dirty = true;
         self.relayout();
         self.follow_caret();
-        self.status = ui::tf!("inserted_centred_paragraph", label).into();
     }
 }
 

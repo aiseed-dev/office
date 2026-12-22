@@ -380,7 +380,13 @@ impl Document {
     /// number it has there. `None` is every paragraph, those of the tables
     /// included. Returns how many results changed
     pub fn update_fields_in(&mut self, now: &FieldTime, only: Option<std::ops::Range<usize>>) -> usize {
-        self.work_fields_out(now, only, false)
+        self.work_fields_out(now, only, false, false)
+    }
+
+    /// Number the `SEQ` fields again in the order of the document (the captions), and leave
+    /// every other field as it is. Returns how many results changed
+    pub fn renumber_sequences(&mut self) -> usize {
+        self.work_fields_out(&FieldTime::now(), None, false, true)
     }
 
     /// **The fields Word works out again when it prints** (`PrintOut` and
@@ -391,10 +397,10 @@ impl Document {
     /// leaves as the file holds them. `PAGEREF`, `NUMPAGES` and `PAGE` are
     /// for the paper. Returns how many results changed
     pub fn update_fields_for_print(&mut self, now: &FieldTime) -> usize {
-        self.work_fields_out(now, None, true)
+        self.work_fields_out(now, None, true, false)
     }
 
-    fn work_fields_out(&mut self, now: &FieldTime, only: Option<std::ops::Range<usize>>, print: bool) -> usize {
+    fn work_fields_out(&mut self, now: &FieldTime, only: Option<std::ops::Range<usize>>, print: bool, seq_only: bool) -> usize {
         let props = self.props.clone();
         // The text each bookmark that a `REF` names covers
         let mut ref_texts: std::collections::HashMap<String, String> = Default::default();
@@ -496,6 +502,7 @@ impl Document {
                 }
                 let f = FieldInstr::parse(&sp.instr);
                 let new = match f.name.as_str() {
+                    _ if seq_only && f.name != "SEQ" => None,
                     "DATE" | "TIME" => {
                         let pic = f.arg_of("@").unwrap_or(default_picture(&f.name)).to_string();
                         // The names follow the language of the run that holds the result

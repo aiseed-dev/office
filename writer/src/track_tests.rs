@@ -427,3 +427,45 @@ fn a_click_on_a_tab_shows_a_collapsed_ribbon_for_the_moment(cx: &mut gpui::TestA
         assert!(this.show_toolbar && !this.tb_peek);
     });
 }
+
+/// Captions are numbered in the order of the document and written as Euro-Office does:
+/// style Caption and a SEQ field (17.16.5.56). Text typed after the number does not matter
+#[gpui::test]
+fn captions_follow_the_order_of_the_document_and_use_a_seq_field(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, _window, cx| {
+        fresh(this, Document::plain("one\ntwo\nthree"));
+        this.ed.move_to(3, false);
+        this.run_cmd("caption", cx);
+        let t = this.ed.text().to_string();
+        assert!(t.contains("図 1") || t.contains("Figure 1"), "{t:?}");
+        // text typed after the number
+        let at = t.find('1').unwrap() + 1;
+        this.ed.move_to(at, false);
+        type_text(this, " the first");
+        // a caption after it, then one above it
+        let end = this.ed.text().len();
+        this.ed.move_to(end, false);
+        this.run_cmd("caption", cx);
+        this.ed.move_to(0, false);
+        this.run_cmd("caption", cx);
+        let caps: Vec<String> = this
+            .doc
+            .paragraphs()
+            .filter(|p| p.style_id.as_deref() == Some("Caption"))
+            .map(|p| p.runs.iter().map(|r| r.text.as_str()).collect())
+            .collect();
+        assert_eq!(caps.len(), 3, "{caps:?}");
+        let nums: Vec<char> = caps.iter().map(|c| c.chars().find(|c| c.is_ascii_digit()).unwrap()).collect();
+        assert_eq!(nums, vec!['1', '2', '3'], "{caps:?}");
+        assert!(caps[1].contains("the first"), "{caps:?}");
+        assert!(this.doc.paragraphs().filter(|p| p.style_id.as_deref() == Some("Caption")).all(|p| p.field_spans().iter().any(|f| f.instr.contains("SEQ"))));
+        let mut buf = Vec::new();
+        ooxml::write(&this.doc, std::io::Cursor::new(&mut buf)).unwrap();
+        let mut z = zip::ZipArchive::new(std::io::Cursor::new(buf)).unwrap();
+        let mut xml = String::new();
+        std::io::Read::read_to_string(&mut z.by_name("word/document.xml").unwrap(), &mut xml).unwrap();
+        assert_eq!(xml.matches("SEQ").count(), 3, "{xml}");
+        assert!(xml.contains("w:pStyle w:val=\"Caption\""));
+    });
+}
