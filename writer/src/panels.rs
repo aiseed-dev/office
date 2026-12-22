@@ -1787,22 +1787,15 @@ impl Writer {
                     ui::tf!("date_inserted_fixed_text", key).into();
             }
             "fontname" => {
-                self.key_checkpoint(false);
-                let sel = self.ed.selection();
-                self.flush_target();
-                self.doc.apply_font(sel, Some(key.to_string()));
-                self.dirty = true;
-                self.relayout_keep();
+                self.acted = false;
+                let name = key.to_string();
+                self.fmt_apply(&|r: &mut typeset::Run| r.font = Some(name.clone()));
                 self.status = ui::tf!("font", key).into();
             }
             "fontsize" => {
                 let Ok(pt) = key.parse::<f32>() else { return };
-                self.key_checkpoint(false);
-                let sel = self.ed.selection();
-                self.flush_target();
-                self.doc.apply_size(sel, move |_| pt);
-                self.dirty = true;
-                self.relayout_keep();
+                self.acted = false;
+                self.fmt_apply(&|r: &mut typeset::Run| r.size_pt = Some(pt.clamp(4.0, 400.0)));
                 self.status = ui::tf!("size_pt", pt).into();
             }
             _ => {

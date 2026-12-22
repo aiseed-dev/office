@@ -680,6 +680,8 @@ pub struct Writer {
     typing_run: bool,
     /// Where the caret and the target were after the last typing of the run
     typing_at: Option<(usize, Target)>,
+    /// The look the next typed text gets ([`fmtscope`])
+    pending_fmt: Option<fmtscope::PendingFmt>,
     /// いま走っている命令が、もう控えを取ったか。
     /// **一手で2枚控えると、Ctrl+Z を2回押さないと戻らない** —
     /// 「空白ページ」は自分で控えたあと、中で打鍵と段落の変更を呼ぶので
@@ -1495,6 +1497,7 @@ impl HasEditor for Writer {
             self.dirty = true;
             return;
         }
+        self.apply_pending_fmt();
         self.dirty = true;
         let mut lap = paper::timing::Lap::new("on_edited");
         self.relayout();
@@ -1798,6 +1801,7 @@ mod py;
 mod rec;
 pub(crate) use py::*;
 mod util;
+mod fmtscope;
 pub(crate) use util::*;
 mod filepage;
 mod formatask;
@@ -1840,6 +1844,8 @@ pub use part::PartOptions;
 mod tests;
 #[cfg(test)]
 mod mdpanel_tests;
+#[cfg(test)]
+mod fmtscope_tests;
 #[cfg(test)]
 mod htmlpanel_tests;
 #[cfg(test)]

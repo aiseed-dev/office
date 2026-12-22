@@ -426,37 +426,37 @@ impl Writer {
             // tables or pictures)
             "undo" => self.undo_step(),
             "redo" => self.redo_step(),
-            "selectall" => self.ed.select_all(),
+            "selectall" => self.select_all_doc(),
             "spell" => self.run_proof(),
             // 文字書式 — 押すたびに入切する(Word と同じ挙動)。
             // **先にカーソル位置の書式で入か切かを決めて、選択全体に写す** —
             // 混ざった選択で run ごとに反転させない(Word の作法)
             "bold" => {
-                let on = !self.doc.char_format_at(self.ed.selection()).bold;
+                let on = !self.fmt_now().bold;
                 self.toggle(move |f| f.bold = on);
             }
             "italic" => {
-                let on = !self.doc.char_format_at(self.ed.selection()).italic;
+                let on = !self.fmt_now().italic;
                 self.toggle(move |f| f.italic = on);
             }
             "underline" => {
-                let on = !self.doc.char_format_at(self.ed.selection()).underline;
+                let on = !self.fmt_now().underline;
                 self.toggle(move |f| f.underline = on);
             }
             "strikeout" => {
-                let on = !self.doc.char_format_at(self.ed.selection()).strike;
+                let on = !self.fmt_now().strike;
                 self.toggle(move |f| f.strike = on);
             }
             // 上付きと下付きは同時には成らない
             "superscript" => {
-                let on = !self.doc.char_format_at(self.ed.selection()).superscript;
+                let on = !self.fmt_now().superscript;
                 self.toggle(move |f| {
                     f.superscript = on;
                     if on { f.subscript = false }
                 });
             }
             "subscript" => {
-                let on = !self.doc.char_format_at(self.ed.selection()).subscript;
+                let on = !self.fmt_now().subscript;
                 self.toggle(move |f| {
                     f.subscript = on;
                     if on { f.superscript = false }
@@ -464,7 +464,7 @@ impl Writer {
             }
             // 蛍光ペン。黄 → 緑 → 解除(色を選ぶ小窓はまだ無い)
             "highlight" => {
-                let next = match self.doc.char_format_at(self.ed.selection())
+                let next = match self.fmt_now()
                     .highlight.as_deref()
                 {
                     None => Some("yellow".to_string()),
@@ -1703,7 +1703,7 @@ impl Writer {
                 self.status = ui::tf!("characters_spaces_paragraphs", ink, all, paras).into();
             }
             "fontcolor" => {
-                let next = match self.doc.char_format_at(self.ed.selection()).color.as_deref() {
+                let next = match self.fmt_now().color.as_deref() {
                     None => Some("C00000".to_string()),
                     Some("C00000") => Some("1F4E79".to_string()),
                     _ => None,

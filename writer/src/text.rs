@@ -236,6 +236,12 @@ impl Writer {
         }
         self.checkpoint(false); // 表のセルの段落
         let Target::Cell { table, row, col } = self.target else { return };
+        let (first, last) = {
+            let (text, sel) = (self.ed.text(), self.ed.selection());
+            let at = |n: usize| text[..n.min(text.len())].matches('\n').count();
+            let last = if sel.end > sel.start && text[..sel.end.min(text.len())].ends_with('\n') { at(sel.end) - 1 } else { at(sel.end) };
+            (at(sel.start), last.max(at(sel.start)))
+        };
         self.flush_target();
         if let Some(typeset::Block::Table(tb)) = self
             .doc
@@ -245,11 +251,47 @@ impl Writer {
             .nth(table)
         {
             if let Some(cell) = tb.rows.get_mut(row).and_then(|r| r.get_mut(col)) {
-                for p in &mut cell.paragraphs {
-                    f(p);
+                // The paragraphs the selection touches, as in the body
+                for (i, p) in cell.paragraphs.iter_mut().enumerate() {
+                    if (first..=last).contains(&i) {
+                        f(p);
+                    }
                 }
             }
         }
+    }
+
+    /// Applies `f` to the paragraphs of a selection across texts (several cells, or the body and
+    /// tables): the paragraphs of the body range and every paragraph of the cells it takes.
+    /// False when the selection is not one of those.
+    pub(crate) fn para_hirosa(&mut self, f: &dyn Fn(&mut typeset::Paragraph)) -> bool {
+        if !self.hirosa_mazaru() {
+            return false;
+        }
+        let Some(h) = self.hani() else { return false };
+        self.flush_target();
+        if h.body.start < h.body.end {
+            self.doc.apply_para(h.body.clone(), |p| f(p));
+        }
+        let mut cells = Vec::new();
+        for (t, tb) in self.doc.tables().enumerate() {
+            for (r, row) in tb.rows.iter().enumerate() {
+                for c in 0..row.len() {
+                    if h.fukumu(t, r, c) {
+                        cells.push((t, r, c));
+                    }
+                }
+            }
+        }
+        for (t, r, c) in cells {
+            let Some(cell) = self.table_mut(t).and_then(|tb| tb.rows.get_mut(r)).and_then(|row| row.get_mut(c)) else { continue };
+            for p in &mut cell.paragraphs {
+                f(p);
+            }
+        }
+        self.dirty = true;
+        self.relayout_keep();
+        true
     }
 
     /// **いまのセルそのもの**(揃え・塗り・結合)を直す。表の外では何もしない。
@@ -276,31 +318,9 @@ impl Writer {
         self.relayout_keep();
     }
 
-    /// 選択している段落の文字書式を入切する。
-    ///
-    /// **編集先が本文かセルかで掛け先が違う。** セル編集中に本文へ掛けると、
-    /// set_body_text がセルの文章で本文を上書きしてしまう。
+    /// Changes the character look of what the character buttons act on (see `fmtscope`).
     pub(crate) fn toggle(&mut self, f: impl Fn(&mut typeset::CharFormat)) {
-        if self.refuse_external_table() {
-            return;
-        }
-        // 書式は**文書を直に変える**ので、平文の取り消しでは戻らない。
-        // 変える前に控える(太字・斜体・下線・取り消し線・上下付きが同じ道)
-        self.checkpoint(false);
-        match self.target {
-            Target::Body => {
-                let sel = self.ed.selection();
-                self.doc.set_body_text(self.ed.text());
-                self.doc.apply_char_format(sel, f);
-            }
-            Target::Cell { .. } => self.each_cell_para(|p| {
-                for r in &mut p.runs {
-                    f(&mut r.fmt);
-                }
-            }),
-        }
-        self.dirty = true;
-        self.relayout_keep();
+        self.fmt_apply(&|r: &mut typeset::Run| f(&mut r.fmt));
     }
 
     /// 選んでいる段落の性質を変える。
@@ -312,6 +332,9 @@ impl Writer {
         if self.protected() {
             self.status =
                 ui::t!("protected_read_only_protection").into();
+            return;
+        }
+        if self.para_hirosa(&f) {
             return;
         }
         match self.target {
@@ -407,42 +430,14 @@ impl Writer {
     }
 
     pub(crate) fn size(&mut self, f: impl Fn(f32) -> f32 + Copy) {
-        self.checkpoint(false); // 文字の大きさ
         let base = self.doc.base_pt();
-        match self.target {
-            Target::Body => {
-                let sel = self.ed.selection();
-                self.doc.set_body_text(self.ed.text());
-                self.doc.apply_size(sel, f);
-            }
-            Target::Cell { .. } => self.each_cell_para(|p| {
-                for r in &mut p.runs {
-                    r.size_pt = Some(f(r.size_pt.unwrap_or(base)).clamp(4.0, 400.0));
-                }
-            }),
-        }
-        self.dirty = true;
-        self.relayout_keep();
+        self.fmt_apply(&|r: &mut typeset::Run| r.size_pt = Some(f(r.pt(base)).clamp(4.0, 400.0)));
     }
 
     /// 大きさを指定し直す。`None` は指定を外す(文書の既定に従う)—
     /// 「標準」スタイルは 10.5 を焼き直すのではなく、指定を外す
     pub(crate) fn size_set(&mut self, v: Option<f32>) {
-        self.checkpoint(false); // 文字の大きさ
-        match self.target {
-            Target::Body => {
-                let sel = self.ed.selection();
-                self.doc.set_body_text(self.ed.text());
-                self.doc.set_size(sel, v);
-            }
-            Target::Cell { .. } => self.each_cell_para(|p| {
-                for r in &mut p.runs {
-                    r.size_pt = v.map(|x| x.clamp(4.0, 400.0));
-                }
-            }),
-        }
-        self.dirty = true;
-        self.relayout_keep();
+        self.fmt_apply(&|r: &mut typeset::Run| r.size_pt = v.map(|x| x.clamp(4.0, 400.0)));
     }
 
     /// Save as PDF. Choosing where to save runs on another thread (rfd is
@@ -864,6 +859,9 @@ impl Writer {
 
     pub(crate) fn set_align(&mut self, a: Align) {
         self.checkpoint(false); // 揃え
+        if self.para_hirosa(&|p| p.align = a) {
+            return;
+        }
         match self.target {
             Target::Body => {
                 let sel = self.ed.selection();
@@ -1143,8 +1141,8 @@ impl Writer {
             };
         });
         if bake {
-            self.size_set(pt);
-            self.toggle(move |f| f.bold = bold);
+            self.fmt_apply_para(&|r: &mut typeset::Run| r.size_pt = pt.map(|x| x.clamp(4.0, 400.0)));
+            self.fmt_apply_para(&|r: &mut typeset::Run| r.fmt.bold = bold);
         }
         self.status = match n {
             0 => ui::t!("set_normal_paragraph").into(),

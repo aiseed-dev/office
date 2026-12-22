@@ -779,7 +779,7 @@ impl Writer {
     }
     /// Ctrl+A: the text of the field that has the keys (the size box, a panel) or the document
     pub(crate) fn select_all_here(&mut self) {
-        self.editor().select_all();
+        self.select_all_doc();
     }
     pub(crate) fn word_left(&mut self, _: &ui::WordLeft, _: &mut Window, cx: &mut Context<Self>) {
         if self.macro_dlg.is_some() {
@@ -1615,6 +1615,10 @@ impl Writer {
     }
 
     pub(crate) fn copy(&mut self, _: &ui::Copy, _: &mut Window, cx: &mut Context<Self>) {
+        self.copy_now(cx);
+    }
+    /// Ctrl+C and the Copy item (the part that needs no window)
+    pub(crate) fn copy_now(&mut self, cx: &mut Context<Self>) {
         if self.copy_picked_picture(cx) {
             cx.notify();
             return;
@@ -1632,8 +1636,9 @@ impl Writer {
         let sel = e.selection();
         if sel.is_empty() {
             self.status = ui::t!("nothing_selected_copy").into();
-        } else if let Some(s) = e.text().get(sel) {
-            cx.write_to_clipboard(gpui::ClipboardItem::new_string(s.to_string()));
+        } else if let Some(s) = e.text().get(sel).map(str::to_string) {
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(s));
+            self.remember_copied();
             self.status = ui::t!("copied_2").into();
         }
         cx.notify();
@@ -1665,6 +1670,7 @@ impl Writer {
             self.status = ui::t!("nothing_selected_cut").into();
         } else if let Some(s) = self.editor_ref().text().get(sel).map(str::to_string) {
             cx.write_to_clipboard(gpui::ClipboardItem::new_string(s));
+            self.remember_copied();
             // One step of undo brings the text back (the document is kept before the cut)
             self.key_checkpoint(false);
             self.editor().insert("");
@@ -1674,6 +1680,10 @@ impl Writer {
         cx.notify();
     }
     pub(crate) fn paste(&mut self, _: &ui::Paste, _: &mut Window, cx: &mut Context<Self>) {
+        self.paste_now(cx);
+    }
+    /// Ctrl+V and the Paste item (the part that needs no window)
+    pub(crate) fn paste_now(&mut self, cx: &mut Context<Self>) {
         // A picture on the clipboard (and no text) is inserted as a picture
         let item = cx.read_from_clipboard();
         if item.as_ref().and_then(|i| i.text()).is_none_or(|t| t.is_empty()) {
@@ -1713,7 +1723,13 @@ impl Writer {
                 // paste is a step of its own, not part of a run of typing
                 self.acted = false;
                 self.checkpoint(false);
+                let (at, into_empty) = self.paste_spot();
                 handler::replace(self, None, &text);
+                // Text copied in this program comes back with its looks (only while the text on
+                // the clipboard is the text that was copied)
+                if let Some(frag) = Self::copied_fragment(&text) {
+                    self.paste_looks(at, &frag, into_empty);
+                }
                 self.acted = false;
             }
             _ => self.status = ui::t!("nothing_paste").into(),

@@ -1,0 +1,431 @@
+//! **What the character buttons act on, and what the ribbon shows for it.**
+//!
+//! Euro-Office's rules (sdkjs `Paragraph.Add` for `para_TextPr`):
+//!
+//! * with a selection, the selected characters (in a table, the characters of that cell; with
+//!   several cells selected, everything in them);
+//! * with the caret in the middle of a word (both neighbours are text and not punctuation), the
+//!   word: the run of text characters around the caret that are all punctuation or all not
+//!   punctuation, up to a space, a tab or a line break;
+//! * with the caret anywhere else (end or start of a word, empty paragraph), nothing in the text
+//!   changes. What is typed next gets the look ([`PendingFmt`]).
+//!
+//! The ribbon shows the values of the selected text, empty when they differ, and the values
+//! at the caret when nothing is selected.
+
+use crate::*;
+use std::ops::Range;
+use typeset::{CharFormat, Run};
+
+/// A look the next typed text gets (the caret was not in a word when a character button was
+/// pressed). It holds while the caret and the text stay as they were.
+pub(crate) struct PendingFmt {
+    pub target: Target,
+    pub pos: usize,
+    pub len0: usize,
+    /// The run the caret takes its look from, with what was pressed applied to it
+    pub tpl: Run,
+}
+
+enum Part {
+    Body(Range<usize>),
+    /// A cell of a table; `None` is every paragraph of the cell
+    Cell { t: usize, r: usize, c: usize, range: Option<Range<usize>> },
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Read,
+    Word,
+    Paragraph,
+}
+
+enum Scope {
+    Parts(Vec<Part>),
+    Caret(usize),
+}
+
+/// Euro-Office's table of punctuation (`AscCommon.g_aPunctuation`, as ranges)
+const PUNCTUATION: &[(u32, u32)] = &[(0x0021,0x002F),(0x003A,0x0040),(0x005B,0x0060),(0x007B,0x007E),(0x00A1,0x00B1),(0x00B4,0x00B4),(0x00B6,0x00B8),(0x00BA,0x00BB),(0x00BF,0x00BF),(0x0609,0x060A),(0x060C,0x060D),(0x061B,0x061B),(0x061E,0x061F),(0x066A,0x066D),(0x06D4,0x06D4),(0x2010,0x2027),(0x2030,0x205E),(0x2103,0x2103),(0x2420,0x2426),(0x3001,0x301F),(0x309B,0x309E),(0x30FB,0x30FB),(0x30FD,0x30FE),(0xFF01,0xFF0F),(0xFF1A,0xFF20),(0xFF3B,0xFF40),(0xFF5B,0xFF65),(0xFF9E,0xFF9F),(0xFFE0,0xFFE6),(0xFFE8,0xFFEE)];
+
+pub(crate) fn is_punctuation(c: char) -> bool {
+    let u = c as u32;
+    PUNCTUATION.iter().any(|&(a, b)| u >= a && u <= b)
+}
+
+/// The word Euro-Office takes for a character button with the caret at `pos`, or `None` when
+/// the caret is not inside a word
+pub(crate) fn eo_word(text: &str, pos: usize) -> Option<Range<usize>> {
+    let pos = pos.min(text.len());
+    if !text.is_char_boundary(pos) {
+        return None;
+    }
+    let text_char = |c: char| !c.is_whitespace() && c != '\n';
+    let (l, r) = (text[..pos].chars().next_back()?, text[pos..].chars().next()?);
+    if !text_char(l) || !text_char(r) || is_punctuation(l) || is_punctuation(r) {
+        return None;
+    }
+    let same = |c: char| text_char(c) && !is_punctuation(c);
+    let start = text[..pos].char_indices().rev().take_while(|(_, c)| same(*c)).last().map_or(pos, |(i, _)| i);
+    let end = text[pos..].char_indices().find(|(_, c)| !same(*c)).map_or(text.len(), |(i, _)| pos + i);
+    Some(start..end)
+}
+
+impl Writer {
+    fn cell_ref(&self, t: usize, r: usize, c: usize) -> Option<&typeset::Cellbox> {
+        self.doc.tables().nth(t)?.rows.get(r)?.get(c)
+    }
+
+    /// The pending look, when it still belongs to where the caret is
+    pub(crate) fn pending_here(&self) -> Option<&PendingFmt> {
+        let p = self.pending_fmt.as_ref()?;
+        (p.target == self.target
+            && !self.ed.has_selection()
+            && p.pos == self.ed.cursor()
+            && p.len0 == self.ed.text().len())
+        .then_some(p)
+    }
+
+    fn fmt_scope(&self, mode: Mode) -> Scope {
+        if self.hirosa_mazaru() {
+            if let Some(h) = self.hani() {
+                let mut parts = Vec::new();
+                if h.body.start < h.body.end {
+                    parts.push(Part::Body(h.body.clone()));
+                }
+                for (t, tb) in self.doc.tables().enumerate() {
+                    for (r, row) in tb.rows.iter().enumerate() {
+                        for c in 0..row.len() {
+                            if h.fukumu(t, r, c) {
+                                parts.push(Part::Cell { t, r, c, range: None });
+                            }
+                        }
+                    }
+                }
+                return Scope::Parts(parts);
+            }
+        }
+        let sel = self.ed.selection();
+        let part = |range: Range<usize>| match self.target {
+            Target::Body => Part::Body(range),
+            Target::Cell { table, row, col } => Part::Cell { t: table, r: row, c: col, range: Some(range) },
+        };
+        if mode == Mode::Paragraph {
+            // Whole paragraphs (what a paragraph style puts on the text)
+            let text = self.ed.text();
+            let a = text[..sel.start.min(text.len())].rfind('\n').map_or(0, |i| i + 1);
+            let b = text[sel.end.min(text.len())..].find('\n').map_or(text.len(), |i| sel.end + i);
+            return Scope::Parts(vec![part(a..b)]);
+        }
+        if sel.start < sel.end {
+            return Scope::Parts(vec![part(sel)]);
+        }
+        if mode == Mode::Word {
+            if let Some(w) = eo_word(self.ed.text(), sel.start) {
+                return Scope::Parts(vec![part(w)]);
+            }
+        }
+        Scope::Caret(sel.start)
+    }
+
+    /// The run the caret takes its look from, with a pending look put on it
+    fn caret_run(&self, pos: usize) -> Option<Run> {
+        if let Some(p) = self.pending_here() {
+            return Some(p.tpl.clone());
+        }
+        match self.target {
+            Target::Body => self.doc.run_at_pos(pos).cloned(),
+            Target::Cell { table, row, col } => {
+                typeset::run_at_in(self.cell_ref(table, row, col)?.paragraphs.iter(), pos).cloned()
+            }
+        }
+    }
+
+    /// Calls `f` for the runs the ribbon takes its values from: the selected text, or the run
+    /// at the caret
+    pub(crate) fn fmt_visit(&self, f: &mut dyn FnMut(&Run)) {
+        let mut seen = 0usize;
+        if let Scope::Parts(parts) = self.fmt_scope(Mode::Read) {
+            let mut count = |r: &Run| {
+                seen += 1;
+                f(r)
+            };
+            for part in &parts {
+                match part {
+                    Part::Body(r) => self.doc.visit_runs(r.clone(), &mut count),
+                    Part::Cell { t, r, c, range } => {
+                        let Some(cell) = self.cell_ref(*t, *r, *c) else { continue };
+                        let range = range.clone().unwrap_or(0..usize::MAX);
+                        typeset::visit_runs_in(cell.paragraphs.iter(), range, &mut count);
+                    }
+                }
+            }
+        }
+        if seen == 0 {
+            if let Some(r) = self.caret_run(self.ed.selection().start) {
+                f(&r);
+            }
+        }
+    }
+
+    /// The value of `get` for the selected text; `None` when it differs between the runs
+    pub(crate) fn fmt_value<T: PartialEq>(&self, get: impl Fn(&Run) -> T) -> Option<T> {
+        let mut v: Option<T> = None;
+        let mut mixed = false;
+        self.fmt_visit(&mut |r| {
+            let x = get(r);
+            match &v {
+                None => v = Some(x),
+                Some(y) if *y != x => mixed = true,
+                _ => {}
+            }
+        });
+        if mixed { None } else { v }
+    }
+
+    /// The character look the ribbon shows: the first run's, where a value that differs
+    /// between runs counts as not set (as Euro-Office shows a mixed bold as not pressed)
+    pub(crate) fn fmt_now(&self) -> CharFormat {
+        let mut first: Option<CharFormat> = None;
+        let mut mixed = [false; 8];
+        self.fmt_visit(&mut |r| match &first {
+            None => first = Some(r.fmt.clone()),
+            Some(f) => {
+                let g = &r.fmt;
+                mixed[0] |= f.bold != g.bold;
+                mixed[1] |= f.italic != g.italic;
+                mixed[2] |= f.underline != g.underline;
+                mixed[3] |= f.strike != g.strike;
+                mixed[4] |= f.superscript != g.superscript;
+                mixed[5] |= f.subscript != g.subscript;
+                mixed[6] |= f.color != g.color;
+                mixed[7] |= f.highlight != g.highlight;
+            }
+        });
+        let mut f = first.unwrap_or_default();
+        if mixed[0] { f.bold = false }
+        if mixed[1] { f.italic = false }
+        if mixed[2] { f.underline = false }
+        if mixed[3] { f.strike = false }
+        if mixed[4] { f.superscript = false }
+        if mixed[5] { f.subscript = false }
+        if mixed[6] { f.color = None }
+        if mixed[7] { f.highlight = None }
+        f
+    }
+
+    /// Changes the runs a character button acts on (see the module text)
+    pub(crate) fn fmt_apply(&mut self, f: &dyn Fn(&mut Run)) {
+        self.fmt_apply_in(Mode::Word, f);
+    }
+
+    /// [`Self::fmt_apply`] on the whole paragraphs of the selection or caret
+    pub(crate) fn fmt_apply_para(&mut self, f: &dyn Fn(&mut Run)) {
+        self.fmt_apply_in(Mode::Paragraph, f);
+    }
+
+    fn fmt_apply_in(&mut self, mode: Mode, f: &dyn Fn(&mut Run)) {
+        if self.refuse_external_table() {
+            return;
+        }
+        let scope = self.fmt_scope(mode);
+        if let Scope::Caret(pos) = scope {
+            // Nothing in the text changes: the next typed text gets the look
+            let Some(mut tpl) = self.caret_run(pos) else { return };
+            f(&mut tpl);
+            self.pending_fmt = Some(PendingFmt { target: self.target, pos, len0: self.ed.text().len(), tpl });
+            return;
+        }
+        let Scope::Parts(parts) = scope else { return };
+        // A look is put on the document itself, so plain text undo does not bring it back
+        self.checkpoint(false);
+        self.flush_target();
+        self.apply_parts(&parts, f);
+        self.dirty = true;
+        self.relayout_keep();
+    }
+
+    fn apply_parts(&mut self, parts: &[Part], f: &dyn Fn(&mut Run)) {
+        for part in parts {
+            match part {
+                Part::Body(r) => self.doc.apply_run_range(r.clone(), |run| f(run)),
+                Part::Cell { t, r, c, range } => {
+                    let Some(tb) = self.table_mut(*t) else { continue };
+                    let Some(cell) = tb.rows.get_mut(*r).and_then(|row| row.get_mut(*c)) else { continue };
+                    match range {
+                        None => {
+                            for p in &mut cell.paragraphs {
+                                for run in &mut p.runs {
+                                    f(run);
+                                }
+                            }
+                        }
+                        Some(range) => {
+                            let text = typeset::paras_text(&cell.paragraphs);
+                            let mut a = range.start.min(text.len());
+                            while a > 0 && !text.is_char_boundary(a) {
+                                a -= 1;
+                            }
+                            let mut b = range.end.min(text.len());
+                            while b < text.len() && !text.is_char_boundary(b) {
+                                b += 1;
+                            }
+                            typeset::apply_runs_in(cell.paragraphs.iter_mut(), a..b, f);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Text was typed where a character button had been pressed with the caret outside a word:
+    /// the new text takes the pending look. Called when the text of the editor has changed
+    pub(crate) fn apply_pending_fmt(&mut self) {
+        let Some(p) = self.pending_fmt.take() else { return };
+        let (cur, len) = (self.ed.cursor(), self.ed.text().len());
+        if p.target != self.target || self.ed.has_selection() || len <= p.len0 || cur != p.pos + (len - p.len0) {
+            return;
+        }
+        self.flush_target();
+        let tpl = p.tpl;
+        let put = move |r: &mut Run| {
+            r.size_pt = tpl.size_pt;
+            r.font = tpl.font.clone();
+            let keep = (r.fmt.field.take(), r.fmt.ruby.take(), r.fmt.rpr_change.take());
+            r.fmt = tpl.fmt.clone();
+            (r.fmt.field, r.fmt.ruby, r.fmt.rpr_change) = keep;
+        };
+        let part = match self.target {
+            Target::Body => Part::Body(p.pos..cur),
+            Target::Cell { table, row, col } => Part::Cell { t: table, r: row, c: col, range: Some(p.pos..cur) },
+        };
+        self.apply_parts(&[part], &put);
+    }
+
+    /// Select all (Ctrl+A, the Select All button): the whole document, tables included. With a
+    /// table in the document it is a selection across texts ([`Self::hani`]), so that a
+    /// character button reaches the cells, Delete takes the tables out and Copy takes them.
+    pub(crate) fn select_all_doc(&mut self) {
+        let main = std::ptr::eq::<Editor>(self.editor_ref(), &self.ed);
+        if !main || self.doc.tables().next().is_none() || self.code.is_some() {
+            self.editor().select_all();
+            return;
+        }
+        self.flush_target();
+        let cell_end = |t: usize, r: usize, c: usize, this: &Self| Ten { cell: Some((t, r, c)), byte: this.ten_no_text(Some((t, r, c))).len() };
+        let first = match self.doc.blocks.first() {
+            Some(typeset::Block::Table(_)) => Ten { cell: Some((0, 0, 0)), byte: 0 },
+            _ => Ten { cell: None, byte: 0 },
+        };
+        let last = match self.doc.blocks.last() {
+            Some(typeset::Block::Table(tb)) => {
+                let t = self.doc.tables().count() - 1;
+                let r = tb.rows.len().saturating_sub(1);
+                let c = tb.rows.get(r).map_or(0, |row| row.len().saturating_sub(1));
+                cell_end(t, r, c, self)
+            }
+            _ => Ten { cell: None, byte: self.doc.body_text().len() },
+        };
+        self.hirosa = Some((first, last));
+        if self.hani().is_none() {
+            self.hirosa = None;
+            self.ed.select_all();
+        }
+    }
+
+    /// The paragraph the caret (or the start of the selection) is in
+    fn para_here(&self) -> Option<&typeset::Paragraph> {
+        match self.target {
+            Target::Body => self.doc.para_at(self.ed.selection()),
+            Target::Cell { table, row, col } => {
+                let start = self.ed.selection().start.min(self.ed.text().len());
+                let k = self.ed.text()[..start].matches('\n').count();
+                self.cell_ref(table, row, col)?.paragraphs.get(k)
+            }
+        }
+    }
+
+    /// Whether a character or paragraph button looks pressed for the selection or caret:
+    /// the look is set on the text itself or comes from the style of its paragraph
+    pub(crate) fn look_pressed(&self, id: &str) -> bool {
+        let style = |get: fn(&typeset::StyleLook) -> Option<bool>| -> bool {
+            self.para_here()
+                .and_then(|p| p.style_id.as_deref())
+                .and_then(|id| self.doc.style_chain(id))
+                .is_some_and(|(lk, _)| get(&lk) == Some(true))
+        };
+        match id {
+            "bold" => self.fmt_now().bold || style(|l| l.bold),
+            "italic" => self.fmt_now().italic || style(|l| l.italic),
+            "underline" => self.fmt_now().underline || style(|l| l.underline),
+            "strikeout" => self.fmt_now().strike || style(|l| l.strike),
+            "superscript" => self.fmt_now().superscript,
+            "subscript" => self.fmt_now().subscript,
+            "align-left" => self.para_here().is_some_and(|p| p.align == typeset::Align::Left),
+            "markers" => self.para_here().is_some_and(|p| p.list == typeset::ListKind::Bullet),
+            "numbering" => self.para_here().is_some_and(|p| p.list == typeset::ListKind::Number),
+            _ => false,
+        }
+    }
+
+    /// The selected text as a fragment with its looks, for Copy and Cut. `None` when the
+    /// selection is not one text of the document (a selection across texts, a panel)
+    pub(crate) fn selection_fragment(&self) -> Option<(String, typeset::Fragment)> {
+        if self.hirosa.is_some() || !std::ptr::eq::<Editor>(self.editor_ref(), &self.ed) {
+            return None;
+        }
+        let sel = self.ed.selection();
+        let text = self.ed.text().get(sel.clone())?.to_string();
+        let frag = match self.target {
+            Target::Body => self.doc.fragment(sel),
+            Target::Cell { table, row, col } => {
+                typeset::fragment_in(self.cell_ref(table, row, col)?.paragraphs.iter(), sel)
+            }
+        };
+        (frag.text() == text).then_some((text, frag))
+    }
+
+    /// Keeps the looks of what was just copied, to put them back when it is pasted here
+    pub(crate) fn remember_copied(&self) {
+        if let Some((text, frag)) = self.selection_fragment() {
+            *RICH_CLIP.lock().unwrap_or_else(|e| e.into_inner()) = Some((text, frag));
+        }
+    }
+
+    /// The looks kept for `text` when it was copied in this program. They are used only while
+    /// the text on the clipboard is the text that was copied
+    pub(crate) fn copied_fragment(text: &str) -> Option<typeset::Fragment> {
+        let g = RICH_CLIP.lock().unwrap_or_else(|e| e.into_inner());
+        g.as_ref().filter(|(t, _)| t == text).map(|(_, f)| f.clone())
+    }
+
+    /// Where a paste will put its text, and whether the paragraph there is empty
+    pub(crate) fn paste_spot(&self) -> (usize, bool) {
+        let text = self.ed.text();
+        let at = self.ed.selection().start.min(text.len());
+        let line_start = text[..at].rfind('\n').map_or(0, |i| i + 1);
+        let line_end = text[at..].find('\n').map_or(text.len(), |i| at + i);
+        (at, line_start == line_end && !self.ed.has_selection())
+    }
+
+    /// Puts the looks of a copied fragment on the text that was just pasted at `at`
+    pub(crate) fn paste_looks(&mut self, at: usize, frag: &typeset::Fragment, into_empty: bool) {
+        if self.native || self.hirosa.is_some() || !std::ptr::eq::<Editor>(self.editor_ref(), &self.ed) {
+            return;
+        }
+        self.flush_target();
+        match self.target {
+            Target::Body => self.doc.paste_fragment(at, frag, into_empty),
+            Target::Cell { table, row, col } => {
+                let Some(cell) = self.table_mut(table).and_then(|t| t.rows.get_mut(row)).and_then(|r| r.get_mut(col)) else { return };
+                let mut paras: Vec<&mut typeset::Paragraph> = cell.paragraphs.iter_mut().collect();
+                typeset::paste_fragment_in(&mut paras, at, frag, into_empty);
+            }
+        }
+        self.dirty = true;
+        self.relayout_keep();
+    }
+}
+
+/// What was copied in this program, with its looks, and the text it put on the clipboard
+static RICH_CLIP: std::sync::Mutex<Option<(String, typeset::Fragment)>> = std::sync::Mutex::new(None);

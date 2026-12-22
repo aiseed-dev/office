@@ -161,7 +161,7 @@ impl Writer {
             "magenta" => Some(0xff00ff),
             h => u32::from_str_radix(h.trim_start_matches('#'), 16).ok(),
         };
-        let f = self.doc.char_format_at(self.ed.selection());
+        let f = self.fmt_now();
         let v = match id {
             "fontcolor" => f.color.as_deref().and_then(named).map(|v| v).unwrap_or(if ch.dark { 0xffffff } else { 0x000000 }),
             "highlight" => f.highlight.as_deref().and_then(named).unwrap_or(0xffff00),
@@ -306,8 +306,11 @@ impl Writer {
                 let text = if font {
                     self.font_now()
                 } else {
-                    let s = self.size_now();
-                    if s.fract() == 0.0 { format!("{}", s as i32) } else { format!("{s}") }
+                    match self.size_now_opt() {
+                        Some(s) if s.fract() == 0.0 => format!("{}", s as i32),
+                        Some(s) => format!("{s}"),
+                        None => String::new(),
+                    }
                 };
                 let w = us * if font { rw::FONT_NAME_W } else { rw::FONT_SIZE_W };
                 // Typing while the font list is open goes into the box, which then shows what

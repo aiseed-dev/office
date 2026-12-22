@@ -32,7 +32,7 @@ impl Writer {
 
     /// The first row and the colour that is on now, for the colour list `kind`
     fn pal_top(&self, kind: &str) -> (ui::palette::Spec<'static>, Option<String>) {
-        let f = self.doc.char_format_at(self.ed.selection());
+        let f = self.fmt_now();
         let (top, now) = match kind {
             "sp-fontcolor" => ((ui::t!("automatic").into(), Some("000000".to_string())), f.color.clone()),
             "sp-highlight" => ((ui::t!("rp_no_fill").into(), None), f.highlight.clone()),

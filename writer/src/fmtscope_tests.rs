@@ -1,0 +1,320 @@
+//! What the character buttons act on and what the ribbon shows (see `fmtscope.rs`).
+
+use crate::*;
+
+fn bold_of(this: &Writer, range: std::ops::Range<usize>) -> bool {
+    this.doc.char_format_at(range).bold
+}
+
+fn para(t: &str) -> typeset::Paragraph {
+    typeset::Paragraph {
+        runs: vec![typeset::Run { text: t.into(), size_pt: Some(10.0), font: None, fmt: Default::default() }],
+        ..Default::default()
+    }
+}
+
+/// A document of one paragraph, then a table of two rows of two cells, then a paragraph
+fn with_table(this: &mut Writer) {
+    let mut d = typeset::Document::plain("before");
+    let cell = |t: &str| typeset::Cellbox { paragraphs: vec![para(t)], ..Default::default() };
+    d.blocks.push(typeset::Block::Table(typeset::Table {
+        col_mm: vec![],
+        rows: vec![vec![cell("a1 alpha"), cell("b1")], vec![cell("a2"), cell("b2")]],
+        ..Default::default()
+    }));
+    d.blocks.push(typeset::Block::Para(para("after")));
+    this.native = false;
+    this.view_only = false;
+    this.set_doc(d);
+    this.lay();
+}
+
+fn cell_bold(this: &Writer, t: usize, r: usize, c: usize) -> Vec<bool> {
+    this.doc.tables().nth(t).unwrap().rows[r][c].paragraphs.iter().flat_map(|p| p.runs.iter().map(|r| r.fmt.bold)).collect()
+}
+
+#[test]
+fn the_word_of_euro_office() {
+    use crate::fmtscope::eo_word;
+    assert_eq!(eo_word("hello world", 3), Some(0..5));
+    assert_eq!(eo_word("hello world", 5), None, "end of a word");
+    assert_eq!(eo_word("hello world", 6), None, "start of a word");
+    assert_eq!(eo_word("hello world", 0), None);
+    // Japanese runs up to a punctuation mark or a space: kana and kanji are one word
+    assert_eq!(eo_word("今日は、晴れです。", 3), Some(0..9));
+    assert_eq!(eo_word("今日は、晴れです。", 15), Some(12..24));
+    assert_eq!(eo_word("今日は、晴れです。", 9), None, "next to 、");
+    assert_eq!(eo_word("a-b", 1), None, "the hyphen is punctuation");
+    assert_eq!(eo_word("one\ntwo", 3), None, "end of a paragraph");
+}
+
+#[gpui::test]
+fn a_character_button_with_the_caret_in_a_word_takes_the_word(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        this.native = false;
+        this.ed = Editor::new("one garden gate\nsecond line");
+        this.relayout();
+        this.ed.move_to(7, false); // inside "garden"
+        this.run_cmd("bold", cx);
+        assert!(bold_of(this, 4..10), "the word");
+        assert!(!bold_of(this, 0..3), "not the rest of the paragraph");
+        assert!(!bold_of(this, 11..15));
+        assert!(!bold_of(this, 16..22), "not the next paragraph");
+        // size: the word only
+        this.ed.move_to(7, false);
+        this.run_cmd("incfont", cx);
+        let at = |this: &Writer, p: usize| this.doc.size_at(p..p).unwrap();
+        assert!(at(this, 5) > at(this, 1), "the word got bigger: {} {}", at(this, 5), at(this, 1));
+        // the highlight button must not colour the paragraph
+        this.ed.move_to(1, false);
+        this.run_cmd("underline", cx);
+        assert!(this.doc.char_format_at(0..3).underline);
+    });
+}
+
+#[gpui::test]
+fn at_the_end_of_a_word_only_what_is_typed_next_is_formatted(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        this.native = false;
+        this.ed = Editor::new("one two");
+        this.relayout();
+        this.ed.move_to(3, false); // end of "one"
+        this.run_cmd("bold", cx);
+        assert!(!bold_of(this, 0..3), "nothing in the text changes");
+        assert!(this.look_pressed("bold"), "the button shows what will be typed");
+        this.ed.insert("X");
+        this.on_edited();
+        assert_eq!(this.doc.body_text(), "oneX two");
+        assert!(bold_of(this, 3..4), "typed text is bold");
+        assert!(!bold_of(this, 0..3));
+        assert!(!bold_of(this, 4..8));
+        // the next typed letter follows the letter before it
+        this.ed.insert("Y");
+        this.on_edited();
+        assert!(bold_of(this, 4..5));
+        // an empty paragraph
+        this.ed = Editor::new("");
+        this.relayout();
+        this.run_cmd("italic", cx);
+        this.ed.insert("z");
+        this.on_edited();
+        assert!(this.doc.char_format_at(0..1).italic);
+        // moving the caret drops the pending look
+        this.ed = Editor::new("ab cd");
+        this.relayout();
+        this.ed.move_to(2, false);
+        this.run_cmd("bold", cx);
+        this.ed.move_to(5, false);
+        this.ed.insert("e");
+        this.on_edited();
+        assert!(!bold_of(this, 5..6), "the look belongs to where the button was pressed");
+    });
+}
+
+#[gpui::test]
+fn typing_over_a_selection_keeps_its_look(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        this.native = false;
+        this.ed = Editor::new("abのcd");
+        this.relayout();
+        this.ed.move_to(2, false);
+        this.ed.move_to(5, true);
+        this.run_cmd("bold", cx);
+        this.size(|_| 13.0);
+        this.ed.move_to(2, false);
+        this.ed.move_to(5, true);
+        this.ed.insert("1");
+        this.on_edited();
+        assert_eq!(this.doc.body_text(), "ab1cd");
+        assert!(bold_of(this, 2..3), "bold kept");
+        assert_eq!(this.doc.size_at(2..2).map(|_| this.doc.run_at_pos(3).unwrap().size_pt), Some(Some(13.0)));
+    });
+}
+
+#[gpui::test]
+fn a_mixed_selection_becomes_all_bold(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        this.native = false;
+        this.ed = Editor::new("aaabbb");
+        this.relayout();
+        this.ed.move_to(0, false);
+        this.ed.move_to(3, true);
+        this.run_cmd("bold", cx);
+        this.ed.move_to(0, false);
+        this.ed.move_to(6, true);
+        this.run_cmd("bold", cx);
+        assert!(bold_of(this, 0..6), "all bold, not all plain");
+        this.run_cmd("bold", cx);
+        assert!(!bold_of(this, 0..1) && !bold_of(this, 5..6), "the second press takes it off");
+        // the same rule for the others
+        this.ed.move_to(0, false);
+        this.ed.move_to(3, true);
+        this.run_cmd("italic", cx);
+        this.ed.move_to(0, false);
+        this.ed.move_to(6, true);
+        this.run_cmd("italic", cx);
+        assert!(this.doc.char_format_at(0..1).italic && this.doc.char_format_at(5..6).italic);
+    });
+}
+
+#[gpui::test]
+fn the_ribbon_shows_the_values_of_the_selected_text(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        this.native = false;
+        this.ed = Editor::new("abのcd");
+        this.relayout();
+        this.ed.move_to(2, false);
+        this.ed.move_to(5, true);
+        this.size(|_| 13.0);
+        assert_eq!(this.size_now_opt(), Some(13.0), "the selected character, not the one before it");
+        // part of the text is 13, the rest is not: empty
+        this.ed.move_to(0, false);
+        this.ed.move_to(7, true);
+        assert_eq!(this.size_now_opt(), None, "mixed sizes show nothing");
+        // the caret takes the character before it
+        this.ed.move_to(5, false);
+        assert_eq!(this.size_now_opt(), Some(13.0));
+        // a font
+        this.ed.move_to(2, false);
+        this.ed.move_to(5, true);
+        this.fmt_apply(&|r| r.font = Some("Noto Sans CJK JP".into()));
+        assert_eq!(this.font_now(), "Noto Sans CJK JP");
+        this.ed.move_to(0, false);
+        this.ed.move_to(7, true);
+        assert_eq!(this.font_now(), "", "mixed fonts show nothing");
+        let _ = cx;
+    });
+}
+
+#[gpui::test]
+fn the_buttons_look_pressed_for_the_style_and_the_paragraph(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        this.native = false;
+        this.ed = Editor::new("one\ntwo");
+        this.relayout();
+        this.ed.move_to(0, false);
+        assert!(this.look_pressed("align-left"));
+        this.run_cmd("align-center", cx);
+        assert!(!this.look_pressed("align-left"));
+        assert!(!this.look_pressed("markers"));
+        this.run_cmd("markers", cx);
+        assert!(this.look_pressed("markers") && !this.look_pressed("numbering"));
+        // bold from a style
+        this.doc.styles.push(typeset::StyleInfo { id: "H1".into(), look: typeset::StyleLook { bold: Some(true), ..Default::default() }, ..Default::default() });
+        this.doc.paragraphs_mut().next().unwrap().style_id = Some("H1".into());
+        assert!(this.look_pressed("bold"), "bold that comes from the style");
+        assert!(!this.look_pressed("italic"));
+    });
+}
+
+#[gpui::test]
+fn in_a_cell_the_selected_characters_or_all_selected_cells(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        with_table(this);
+        this.switch_target(Target::Cell { table: 0, row: 0, col: 0 });
+        this.ed.move_to(0, false);
+        this.ed.move_to(2, true); // "a1"
+        this.run_cmd("bold", cx);
+        let runs = &this.doc.tables().next().unwrap().rows[0][0].paragraphs[0].runs;
+        assert_eq!(runs[0].text, "a1");
+        assert!(runs[0].fmt.bold && !runs[1].fmt.bold, "only the characters: {runs:?}");
+        // the caret in a word of a cell: the word
+        this.ed.move_to(5, false);
+        this.run_cmd("italic", cx);
+        let runs = &this.doc.tables().next().unwrap().rows[0][0].paragraphs[0].runs;
+        assert!(runs.iter().any(|r| r.text == "alpha" && r.fmt.italic));
+        assert!(runs.iter().all(|r| r.text == "alpha" || !r.fmt.italic));
+        // two by two cells
+        this.hirosa = Some((Ten { cell: Some((0, 0, 0)), byte: 0 }, Ten { cell: Some((0, 1, 1)), byte: 2 }));
+        this.run_cmd("underline", cx);
+        for (r, c) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+            let t = this.doc.tables().next().unwrap();
+            assert!(t.rows[r][c].paragraphs[0].runs.iter().all(|x| x.fmt.underline), "cell {r},{c}");
+        }
+        // paragraph buttons reach all the cells
+        this.run_cmd("align-right", cx);
+        for (r, c) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+            let t = this.doc.tables().next().unwrap();
+            assert_eq!(t.rows[r][c].paragraphs[0].align, typeset::Align::Right, "cell {r},{c}");
+        }
+        this.run_cmd("markers", cx);
+        for (r, c) in [(0, 0), (1, 1)] {
+            let t = this.doc.tables().next().unwrap();
+            assert_eq!(t.rows[r][c].paragraphs[0].list, typeset::ListKind::Bullet, "cell {r},{c}");
+        }
+    });
+}
+
+#[gpui::test]
+fn select_all_takes_the_tables_too(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        with_table(this);
+        this.run_cmd("selectall", cx);
+        this.run_cmd("bold", cx);
+        assert!(bold_of(this, 0..6) && this.doc.body_text().len() > 0);
+        for (r, c) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+            assert!(cell_bold(this, 0, r, c).iter().all(|b| *b) && !cell_bold(this, 0, r, c).is_empty(), "cell {r},{c}");
+        }
+        assert!(this.doc.paragraphs().all(|p| p.runs.iter().all(|r| r.text.is_empty() || r.fmt.bold)), "the last paragraph too");
+        // copy takes the cells
+        this.run_cmd("selectall", cx);
+        assert!(this.hirosa_text().contains("b2") && this.hirosa_text().contains("before"));
+        // Delete takes the table away
+        this.hirosa_kesu();
+        assert_eq!(this.doc.tables().count(), 0, "the table is gone");
+        assert_eq!(this.doc.body_text(), "");
+    });
+}
+
+#[gpui::test]
+fn copy_and_paste_inside_the_app_keep_the_looks(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        this.native = false;
+        this.ed = Editor::new("one two\nthree four");
+        this.relayout();
+        // "two\nthree" with a bold, big "two" and a centred second paragraph
+        this.ed.move_to(4, false);
+        this.ed.move_to(7, true);
+        this.run_cmd("bold", cx);
+        this.size(|_| 20.0);
+        this.ed.move_to(8, false);
+        this.run_cmd("align-center", cx);
+        this.ed.move_to(4, false);
+        this.ed.move_to(13, true);
+        this.copy_now(cx);
+        // paste at the end of the document
+        this.ed.move_to(18, false);
+        this.paste_now(cx);
+        assert_eq!(this.doc.body_text(), "one two\nthree fourtwo\nthree");
+        let p = this.doc.paragraphs().nth(1).unwrap();
+        let big = p.runs.iter().find(|r| r.text == "two").expect("run of the pasted word");
+        assert!(big.fmt.bold && big.size_pt == Some(20.0), "{:?}", p.runs.iter().map(|r| (&r.text, r.fmt.bold, r.size_pt)).collect::<Vec<_>>());
+        assert_eq!(this.doc.paragraphs().nth(2).unwrap().align, typeset::Align::Center);
+        // cut and paste keep them too, and one undo takes the paste away
+        this.ed.move_to(4, false);
+        this.ed.move_to(7, true);
+        this.cut_now(cx);
+        this.ed.move_to(0, false);
+        this.paste_now(cx);
+        assert!(this.doc.run_at_pos(2).unwrap().fmt.bold, "{}", this.doc.body_text());
+        this.undo_step();
+        assert_eq!(this.doc.body_text(), "one \nthree fourtwo\nthree");
+        // when the clipboard text changed, the looks are not used
+        this.ed.move_to(0, false);
+        this.ed.move_to(3, true);
+        this.copy_now(cx);
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string("two".to_string()));
+        this.ed.move_to(0, false);
+        this.paste_now(cx);
+        assert!(!this.doc.run_at_pos(2).unwrap().fmt.bold);
+    });
+}

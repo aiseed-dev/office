@@ -397,6 +397,7 @@ impl Writer {
             redo_stack: Vec::new(),
             typing_run: false,
             typing_at: None,
+            pending_fmt: None,
             acted: false,
             chat_open: false,
             chat_ed: Editor::new(""),
@@ -3020,6 +3021,8 @@ impl Writer {
             // Pressed while that part is edited on the page; pressing it again closes the editing
             "edit-header" => self.hf_edit == Some(false),
             "edit-footer" => self.hf_edit == Some(true),
+            "bold" | "italic" | "underline" | "strikeout" | "superscript" | "subscript" | "align-left" | "markers"
+            | "numbering" => self.look_pressed(id),
             _ => false,
         }
     }
@@ -3749,8 +3752,19 @@ impl Writer {
     pub(crate) fn font_now(&self) -> String {
         let named = |f: String| Some(typeset::font::plain_name(&f).to_string()).filter(|f| !f.is_empty());
         let sel = self.ed.selection();
+        // The faces the selected runs ask for; when they differ the box is empty
+        let mut faces: Vec<Option<String>> = Vec::new();
+        self.fmt_visit(&mut |r| {
+            let f = r.font.clone().and_then(named);
+            if !faces.contains(&f) {
+                faces.push(f);
+            }
+        });
+        if faces.len() > 1 {
+            return String::new();
+        }
         // A run that names its face wins
-        if let Some(f) = self.doc.font_at(sel.clone()).and_then(named) {
+        if let Some(Some(f)) = faces.pop() {
             return f;
         }
         // Otherwise the face is the style's or the document's, and which of its two faces
@@ -3769,21 +3783,23 @@ impl Writer {
         face.and_then(named).unwrap_or_else(|| self.font_name.to_string())
     }
 
-    /// The size the ribbon shows: the size the run at the caret states, else the size of the
-    /// paragraph's style (through the styles it is based on), else the document's default
-    pub(crate) fn size_now(&self) -> f32 {
+    /// The size the ribbon shows: the size the selected runs state (or the run at the caret),
+    /// else the size of the paragraph's style (through the styles it is based on), else the
+    /// document's default. `None` when the selected text has more than one size
+    pub(crate) fn size_now_opt(&self) -> Option<f32> {
         let sel = self.ed.selection();
-        // A NaN base tells a run that states no size from one that does
-        let own = self.doc.size_at_with(sel.clone(), f32::NAN);
-        if !own.is_nan() {
-            return own;
-        }
         let style = self.doc.para_at(sel).and_then(|p| p.style_id.clone());
         let from_style = match style.as_deref() {
             Some(id) => self.doc.style_pt(Some(id)).or_else(|| self.doc.style_chain(id).and_then(|(l, _)| l.size_pt)),
             None => self.doc.style_pt(None),
         };
-        from_style.unwrap_or_else(|| self.base_pt())
+        let fallback = from_style.unwrap_or_else(|| self.base_pt());
+        self.fmt_value(|r| (r.size_pt.unwrap_or(fallback) * 100.0).round() as i64).map(|v| v as f32 / 100.0)
+    }
+
+    /// [`Self::size_now_opt`], and the size of the first run when the sizes differ
+    pub(crate) fn size_now(&self) -> f32 {
+        self.size_now_opt().unwrap_or_else(|| self.doc.size_at_with(self.ed.selection(), self.base_pt()))
     }
 
     pub(crate) fn user_theme() -> typeset::theme::Theme {
