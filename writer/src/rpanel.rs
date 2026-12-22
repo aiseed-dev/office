@@ -776,7 +776,7 @@ impl Writer {
         }
         if id == "sh-fill" || id == "sh-line" {
             if let Some(i) = self.shape_sel.filter(|&i| i < self.doc.shapes.len()) {
-                self.checkpoint(false);
+                self.checkpoint_always();
                 let v = colour.map(hex);
                 if id == "sh-fill" {
                     self.doc.shapes[i].look.fill = v;
@@ -784,6 +784,7 @@ impl Writer {
                     self.doc.shapes[i].look.line = v;
                 }
                 self.dirty = true;
+                self.relayout_keep();
             }
             return;
         }

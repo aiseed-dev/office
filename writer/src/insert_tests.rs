@@ -416,3 +416,73 @@ fn text_from_a_docx_brings_formats_and_tables_in_one_step_of_undo(cx: &mut gpui:
     });
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+fn shape(page: usize, x: f32, y: f32) -> typeset::DocShape {
+    typeset::DocShape {
+        page,
+        x_mm: x,
+        y_mm: y,
+        w_mm: 40.0,
+        h_mm: 25.0,
+        look: book::SheetShape { kind: "rect".into(), fill: Some("DDE7F0".into()), line: Some("2E5A87".into()), line_w: 1.5, alpha: 1.0, ..Default::default() },
+        z: 0,
+    }
+}
+
+#[gpui::test]
+fn shape_buttons_bookmark_and_watermark_are_one_step_of_undo_each(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        caret_in(this, "one garden gate", 4);
+        this.doc.shapes = vec![shape(0, 25.0, 60.0), shape(0, 80.0, 90.0)];
+        this.shape_sel = Some(0);
+        this.shape_pick = vec![0, 1];
+        let base = this.doc.shapes.clone();
+        // order
+        this.run_cmd("img-movefrwd", cx);
+        assert_ne!(this.doc.shapes, base);
+        this.undo(&ui::Undo, window, cx);
+        assert_eq!(this.doc.shapes, base, "order");
+        // align, with a list open as when it is picked from the list
+        this.shape_sel = Some(0);
+        this.shape_pick = vec![0, 1];
+        this.open_list = Some("img-align");
+        this.choose_list("img-align", "left", cx);
+        assert_eq!(this.doc.shapes[1].x_mm, 25.0);
+        this.undo(&ui::Undo, window, cx);
+        assert_eq!(this.doc.shapes, base, "align");
+        // group
+        this.shape_sel = Some(0);
+        this.shape_pick = vec![0, 1];
+        this.run_cmd("img-group", cx);
+        assert_ne!(this.doc.shapes[0].look.group, 0);
+        this.undo(&ui::Undo, window, cx);
+        assert_eq!(this.doc.shapes, base, "group");
+        // fill (the colour window is open)
+        this.shape_sel = Some(0);
+        this.dlg = Some(crate::dialogs::Dlg::for_colour("sh-fill"));
+        this.rp_set_colour("sh-fill", Some(0xFF0000));
+        assert_eq!(this.doc.shapes[0].look.fill.as_deref(), Some("FF0000"));
+        this.dlg = None;
+        this.undo(&ui::Undo, window, cx);
+        assert_eq!(this.doc.shapes, base, "fill");
+        // bookmark: the panel is open
+        this.bm_open = true;
+        this.bm_ed = Editor::new("mark1");
+        this.bm_add();
+        assert!(this.doc.has_bookmark("mark1"));
+        this.bm_open = false;
+        this.undo(&ui::Undo, window, cx);
+        assert!(!this.doc.has_bookmark("mark1"), "bookmark");
+        // watermark: typing in the panel is one step
+        this.run_cmd("watermark", cx);
+        for t in ["D", "DR", "DRAFT"] {
+            this.wm_ed = Editor::new(t);
+            this.on_edited();
+        }
+        assert_eq!(this.doc.watermark.as_deref(), Some("DRAFT"));
+        this.wm_edit = false;
+        this.undo(&ui::Undo, window, cx);
+        assert_eq!(this.doc.watermark, None, "watermark");
+    });
+}

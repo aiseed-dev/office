@@ -471,6 +471,8 @@ pub struct Writer {
     cmt_opened: String,
     /// 透かしのパネル
     wm_edit: bool,
+    /// A step of undo was taken for the watermark that is being edited
+    wm_stepped: bool,
     wm_ed: Editor,
     /// しおりのパネル(名前の入力欄つきの一覧)
     bm_open: bool,
@@ -1466,7 +1468,15 @@ impl HasEditor for Writer {
         if self.wm_edit {
             // 透かしのパネル。空にすると外れる
             let text = self.wm_ed.text().to_string();
-            self.doc.watermark = if text.is_empty() { None } else { Some(text) };
+            let new = if text.is_empty() { None } else { Some(text) };
+            // One step of undo for the whole editing of the watermark
+            if new != self.doc.watermark && !self.wm_stepped {
+                self.wm_stepped = true;
+                self.acted = false;
+                self.checkpoint_always();
+                self.acted = false;
+            }
+            self.doc.watermark = new;
             self.dirty = true;
             // The page pictures carry the watermark: lay out again
             self.lay();
@@ -1647,6 +1657,17 @@ impl Writer {
         self.rec_flush();
         let now = Snapshot::of(self);
         self.push_checkpoint(now, typing);
+    }
+
+    /// A step of undo even while a panel, a dialog or a list is open: for the changes that
+    /// such a panel makes to the document itself (a shape's fill, the watermark, a bookmark)
+    pub(crate) fn checkpoint_always(&mut self) {
+        if self.acted {
+            return;
+        }
+        self.rec_flush();
+        let now = Snapshot::of(self);
+        self.push_checkpoint(now, false);
     }
 
     /// [`Self::checkpoint`] for a change that is made first and found to have

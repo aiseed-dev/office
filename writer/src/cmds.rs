@@ -799,6 +799,7 @@ impl Writer {
                     i.saturating_sub(1)
                 };
                 if j != i {
+                    self.checkpoint_always();
                     self.doc.shapes.swap(i, j);
                     self.shape_swapped(i, j);
                     self.shape_sel = Some(j);
@@ -1267,6 +1268,7 @@ impl Writer {
                 self.cmt_edit = false;
                 self.wm_ed = Editor::new(self.doc.watermark.as_deref().unwrap_or(""));
                 self.wm_edit = true;
+                self.wm_stepped = false;
                 self.status = ui::t!("editing_watermark_close_empty").into();
             }
             // ページの色。無し → 薄クリーム → 薄青 → 薄緑 → 無し(文書に入り、

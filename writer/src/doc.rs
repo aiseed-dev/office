@@ -314,6 +314,7 @@ impl Writer {
             cmt_orig: Vec::new(),
             cmt_opened: String::new(),
             wm_edit: false,
+            wm_stepped: false,
             wm_ed: Editor::new(""),
             bm_open: false,
             bm_ed: Editor::new(""),

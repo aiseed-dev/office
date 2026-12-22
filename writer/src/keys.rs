@@ -2097,6 +2097,7 @@ impl Writer {
             self.status = ui::tf!("select_more_shapes_first", 2).into();
             return;
         }
+        self.checkpoint_always();
         let toku = g != 0;
         let atarashii = if toku {
             0
@@ -2118,6 +2119,7 @@ impl Writer {
             n += 1;
         }
         self.dirty = true;
+        self.relayout_keep();
         self.status = if toku {
             ui::tf!("ungrouped_shapes", n).into()
         } else {
@@ -2140,6 +2142,7 @@ impl Writer {
             self.status = ui::tf!("select_more_shapes_first", 2).into();
             return;
         }
+        self.checkpoint_always();
         let sh = &self.doc.shapes;
         let min_x = idx.iter().map(|&k| sh[k].x_mm).fold(f32::MAX, f32::min);
         let max_x = idx.iter().map(|&k| sh[k].x_mm + sh[k].w_mm).fold(f32::MIN, f32::max);
@@ -2159,6 +2162,7 @@ impl Writer {
             }
         }
         self.dirty = true;
+        self.relayout_keep();
         self.status = match how {
             "left" => ui::tf!("aligned_left", n),
             "centre" => ui::tf!("centred_horizontally", n),
@@ -2638,6 +2642,7 @@ impl Writer {
             self.status = ui::t!("nothing_left_not_overlap").into();
             return;
         }
+        self.checkpoint_always();
         let pts = to_points(&res);
         {
             let sp = &mut self.doc.shapes[a];
@@ -2655,6 +2660,7 @@ impl Writer {
         self.shape_pick = vec![keep];
         self.shape_sel = Some(keep);
         self.dirty = true;
+        self.relayout_keep();
         let label = match op {
             book::BoolOp::Intersect => ui::t!("intersect"),
             book::BoolOp::Subtract => ui::t!("subtract"),

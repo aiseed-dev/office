@@ -1079,7 +1079,6 @@ impl Writer {
     /// Add a bookmark: over the selection, or over the paragraph of the cursor
     /// when nothing is selected.
     pub(crate) fn bm_add(&mut self) {
-        self.checkpoint(false); // しおり
         let name = self.bm_ed.text().trim().to_string();
         if name.is_empty() {
             self.status = ui::t!("type_bookmark_name_before").into();
@@ -1089,6 +1088,7 @@ impl Writer {
             self.status = ui::tf!("bookmark_already_exists", name).into();
             return;
         }
+        self.checkpoint_always(); // bookmark (its panel is open: `checkpoint` would do nothing)
         self.switch_target(Target::Body);
         // A selection is the bookmark's range; with none, the paragraph of the cursor
         let sel = self.ed.selection();
