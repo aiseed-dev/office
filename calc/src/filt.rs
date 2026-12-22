@@ -264,8 +264,9 @@ impl Calc {
             return self.large_refuse();
         }
         self.commit();
+        let (a, b, header) = self.sort_target();
         self.checkpoint();
-        self.book.sheets[self.active].sort_color_top(col, use_fill, &target, true);
+        self.book.sheets[self.active].sort_color_region(a, b, col, use_fill, &target, header);
         self.dirty = true;
         recalc_book(&mut self.book, self.active);
         self.sync_input();

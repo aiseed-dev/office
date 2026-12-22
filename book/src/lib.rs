@@ -83,7 +83,7 @@ pub use preset_spec::{spec_has, spec_names, spec_polys, Poly};
 
 pub use fmt::{date_time_parts, format_value, format_value_plain, hyoujun_no_kouho, NUMBER_LOCALE_TAG};
 pub use refs::{
-    formula_from_r1c1, formula_to_r1c1, map_refs, offset_refs, rename_refs_in,
+    formula_from_r1c1, formula_to_r1c1, map_refs, offset_refs, offset_refs_local, rename_refs_in,
     rename_sheet_refs, shift_refs, MapRef,
 };
 pub use types::*;

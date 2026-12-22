@@ -34,6 +34,8 @@ impl Level {
 pub(crate) struct SortDlg {
     /// Heading of every column of the table (its first row), or the column's letter
     pub(crate) heads: Vec<String>,
+    /// The cells that are sorted: the table around the selection (a filter's range inside one)
+    pub(crate) range: (Pos, Pos),
     /// The levels. The first is the strongest.
     pub(crate) levels: Vec<Level>,
     /// The selected level
@@ -63,7 +65,8 @@ fn tool_act(d: &mut SortDlg, k: usize) {
     d.menu = None;
     match k {
         0 => {
-            let next = d.levels.last().map(|l| (l.col + 1) % d.heads.len() as u32).unwrap_or(0);
+            let (a, b) = d.range;
+            let next = d.levels.last().map(|l| a.col + (l.col + 1 - a.col) % (b.col - a.col + 1)).unwrap_or(a.col);
             d.levels.push(Level::new(next));
             d.sel = d.levels.len() - 1;
         }
@@ -158,23 +161,29 @@ impl Calc {
             return;
         }
         let (rows, cols) = self.sheet().extent();
-        if rows < 2 {
+        let (range, header) = if self.is_large() {
+            ((Pos::new(0, 0), Pos::new(rows.saturating_sub(1), cols.saturating_sub(1))), true)
+        } else {
+            self.commit();
+            let (a, b, header) = self.sort_target();
+            ((a, b), header)
+        };
+        if range.1.row <= range.0.row {
             self.status = ui::t!("no_table_sort_needs").into();
             return;
         }
-        let first = self.cursor.col.min(cols.saturating_sub(1));
-        let heads = self.sort_heads(true);
-        self.sort_dlg = Some(SortDlg { heads, levels: vec![Level::new(first)], sel: 0, header: true, menu: None, case_sensitive: false, by_row: false, phonetic: true, options: false, focus: NO_FOCUS });
+        let first = self.cursor.col.clamp(range.0.col, range.1.col);
+        let heads = self.sort_heads(header, range);
+        self.sort_dlg = Some(SortDlg { heads, range, levels: vec![Level::new(first)], sel: 0, header, menu: None, case_sensitive: false, by_row: false, phonetic: true, options: false, focus: NO_FOCUS });
     }
 
-    fn sort_heads(&self, header: bool) -> Vec<String> {
+    fn sort_heads(&self, header: bool, range: (Pos, Pos)) -> Vec<String> {
         if let Some(d) = &self.sheet().data {
             return d.names().map(str::to_string).collect();
         }
-        let (_, cols) = self.sheet().extent();
-        (0..cols)
+        (0..=range.1.col)
             .map(|c| {
-                let h = if header { self.sheet().get(Pos::new(0, c)).map(|x| x.value.display()).unwrap_or_default() } else { String::new() };
+                let h = if header { self.sheet().get(Pos::new(range.0.row, c)).map(|x| x.value.display()).unwrap_or_default() } else { String::new() };
                 if h.is_empty() { crate::col_name(c) } else { h }
             })
             .collect()
@@ -182,9 +191,9 @@ impl Calc {
 
     /// The colours the cells of a column have (without the heading when there is one).
     fn sort_colors(&self, col: u32, on: On, header: bool) -> Vec<String> {
-        let (rows, _) = self.sheet().extent();
+        let range = self.sort_dlg.as_ref().map(|d| d.range).unwrap_or((Pos::new(0, 0), Pos::new(self.sheet().extent().0.saturating_sub(1), 0)));
         let mut out: Vec<String> = Vec::new();
-        for r in (header as u32)..rows {
+        for r in (range.0.row + header as u32)..=range.1.row {
             let c = self.sheet().get(Pos::new(r, col));
             let v = c.and_then(|c| if on == On::CellColor { c.fmt.fill.clone() } else { c.fmt.color.clone() });
             if let Some(v) = v.map(|v| v.to_uppercase()) {
@@ -206,8 +215,8 @@ impl Calc {
         for l in d.levels.iter().rev() {
             let sheet = &mut self.book.sheets[self.active];
             match (l.on, &l.color) {
-                (On::Values, _) => sheet.sort_with(&[(l.col, l.asc)], d.header, d.case_sensitive, d.by_row, d.phonetic),
-                (on, Some(c)) => sheet.sort_color_top(l.col, on == On::CellColor, c, d.header),
+                (On::Values, _) => sheet.sort_region(d.range.0, d.range.1, &[(l.col, l.asc)], d.header, d.case_sensitive, d.by_row, d.phonetic),
+                (on, Some(c)) => sheet.sort_color_region(d.range.0, d.range.1, l.col, on == On::CellColor, c, d.header),
                 (_, None) => {}
             }
         }
@@ -391,7 +400,11 @@ impl Calc {
         let overlay: Option<AnyElement> = d.menu.map(|(i, which)| {
             let l = &d.levels[i];
             let (items, sel, x, w): (Vec<(String, String)>, usize, f32, f32) = match which {
-                0 => (d.heads.iter().enumerate().map(|(k, h)| (k.to_string(), h.clone())).collect(), l.col as usize, 132.0, 126.0),
+                0 => (
+                    d.heads.iter().enumerate()
+                        .filter(|(k, _)| (d.range.0.col..=d.range.1.col).contains(&(*k as u32)))
+                        .map(|(k, h)| (k.to_string(), h.clone())).collect(),
+                    l.col.saturating_sub(d.range.0.col) as usize, 132.0, 126.0),
                 // A large table has no cell colours: only the values can be sorted on
                 1 if self.is_large() => (vec![("0".into(), ui::t!("sd_values").to_string())], 0, 270.0, 126.0),
                 1 => (vec![
@@ -455,7 +468,7 @@ impl Calc {
                                 if let Some(d) = this.sort_dlg.as_mut() {
                                     d.header = on;
                                 }
-                                let heads = this.sort_heads(on);
+                                let heads = this.sort_dlg.as_ref().map(|d| this.sort_heads(on, d.range)).unwrap_or_default();
                                 if let Some(d) = this.sort_dlg.as_mut() {
                                     d.heads = heads;
                                 }

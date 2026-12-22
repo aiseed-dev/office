@@ -2723,8 +2723,51 @@ impl Calc {
         cx.notify();
     }
 
-    /// メニューの項目を実行する。
-    /// いまの列で並べ替え(右クリックとリボンの昇順/降順が同じ道)
+    /// The cells a sort of the whole table acts on, and whether their first row is a heading.
+    /// Inside the range of a filter that is the filter's range. Otherwise it is the block of
+    /// data around the selection (one cell: the table it stands in, as Euro-Office takes it),
+    /// and the heading is guessed from the first two rows.
+    pub(crate) fn sort_target(&self) -> (Pos, Pos, bool) {
+        if let Some(f) = &self.auto_filter {
+            let (a, b) = f.range;
+            if (a.row..=b.row).contains(&self.cursor.row) && (a.col..=b.col).contains(&self.cursor.col) {
+                return (a, b, true);
+            }
+        }
+        let (a, b) = if self.anchor.is_some() { self.sel_rect() } else { (self.cursor, self.cursor) };
+        let (a, b) = self.sheet().current_region(a, b);
+        (a, b, self.sheet().guess_header(a, b))
+    }
+
+    /// Sorts `a..=b` by the column `c` (one undo step, formulas follow their rows) and shows
+    /// what was done. False when the column is not in the range.
+    fn sort_cells(&mut self, a: Pos, b: Pos, header: bool, c: u32, asc: bool, only: bool) -> bool {
+        if c < a.col || c > b.col {
+            self.warn(ui::t!("range_cannot_apply"));
+            return false;
+        }
+        self.commit();
+        self.checkpoint();
+        self.book.sheets[self.active].sort_region(a, b, &[(c, asc)], header, false, false, true);
+        self.note_sort(vec![book::SortKey { index: c, desc: !asc }], false, false);
+        self.dirty = true;
+        recalc_book(&mut self.book, self.active);
+        if self.auto_filter.is_some() {
+            self.sync_filter_hidden();
+        }
+        // The formula bar holds the cell as it was before the sort; without this the next
+        // commit writes the old value back
+        self.sync_input();
+        let order = if asc { ui::t!("ascending") } else { ui::t!("descending") };
+        self.status = if only {
+            ui::tf!("sorted_range_only_ctrl", a.a1(), b.a1(), order).into()
+        } else {
+            ui::tf!("sorted_column_order", Pos::new(0, c).a1().trim_end_matches('1'), order).into()
+        };
+        true
+    }
+
+    /// Ascending or descending on the column of the cursor (the ribbon and the context menu)
     pub(crate) fn sort_active(&mut self, asc: bool) {
         // A large table is always sorted whole, by the column of the cursor: the question
         // about the selection is not asked
@@ -2734,26 +2777,19 @@ impl Calc {
         if self.sort_range_empty() {
             return;
         }
-        // 範囲を選んでいなければ従来どおり: カーソル列で表全体
-        if self.anchor.is_none() {
-            self.sort_col(self.cursor.col, asc);
-            return;
-        }
-        let (a, b) = self.sel_rect();
+        let (a, b) = if self.anchor.is_some() { self.sel_rect() } else { (self.cursor, self.cursor) };
+        // One cell: the table around it, with no question (Euro-Office)
         if a == b {
-            self.sort_col(self.cursor.col, asc);
-            return;
+            return self.sort_col(self.cursor.col, asc);
         }
-        // 選択の左右(同じ行)に続きのデータがあるか。あるなら本家と同じく
-        // 「拡張して並べ替え/選択だけ」を聞く — 黙って行をずらさない
-        let filled = |p: Pos| {
-            self.shown_cell(p).map(|c| !c.editable().trim().is_empty()).unwrap_or(false)
-        };
-        let neighbor = (a.row..=b.row).any(|r| {
-            let left = a.col > 0 && filled(Pos::new(r, a.col - 1));
-            left || filled(Pos::new(r, b.col + 1))
-        });
-        if neighbor {
+        // Several rows and columns: just those cells
+        if b.row > a.row && b.col > a.col {
+            return self.sort_range_now(a, b, asc);
+        }
+        // One row or column: when the table goes on beside it, ask whether to take it in
+        let (ra, rb) = self.sheet().current_region(self.cursor, self.cursor);
+        let grows = !((a, b) == (ra, rb) || (ra == rb) || (a.col == ra.col && b.col == rb.col));
+        if grows {
             let at = self.pop_anchor();
             self.sort_pend = Some(asc);
             self.pick_kind = "sort-expand";
@@ -2765,27 +2801,26 @@ impl Calc {
                 ]),
                 at,
             ));
-            self.status =
-                ui::t!("there_data_next_selection").into();
+            self.status = ui::t!("there_data_next_selection").into();
             return;
         }
         self.sort_range_now(a, b, asc);
     }
 
-    /// 選んだ範囲だけを並べ替える(確認の後もここに来る)
+    /// The table around the selection, with the selection grown to it (after "Expand the selection")
+    pub(crate) fn sort_expanded(&mut self, asc: bool) {
+        let (a, b) = if self.anchor.is_some() { self.sel_rect() } else { (self.cursor, self.cursor) };
+        let (a, b) = self.sheet().current_region(a, b);
+        let header = self.sheet().guess_header(a, b);
+        self.sort_cells(a, b, header, self.cursor.col, asc, false);
+    }
+
+    /// Sorts the cells that are selected, and only those (the heading is guessed). Also after
+    /// the answer "Continue with the current selection".
     pub(crate) fn sort_range_now(&mut self, a: Pos, b: Pos, asc: bool) {
-        self.commit();
-        self.checkpoint();
-        self.book.sheets[self.active].sort_range(a, b, self.cursor.col, asc, true);
-        self.dirty = true;
-        recalc_book(&mut self.book, self.active);
-        self.sync_input(); // 古い控えの書き戻しを防ぐ(sort_col と同じ)
-        self.status = ui::tf!(
-            "sorted_range_only_ctrl",
-            a.a1(), b.a1(),
-            if asc { ui::t!("ascending") } else { ui::t!("descending") }
-        )
-        .into();
+        let header = self.sheet().guess_header(a, b);
+        let c = self.cursor.col.clamp(a.col, b.col);
+        self.sort_cells(a, b, header, c, asc, true);
     }
 
     /// カーソルのセルの色(塗り/文字色)を上に集める並べ替え
@@ -2804,9 +2839,10 @@ impl Calc {
             return;
         };
         self.commit();
+        let (a, b, header) = self.sort_target();
         self.checkpoint();
         let col = self.cursor.col;
-        self.book.sheets[self.active].sort_color_top(col, use_fill, &target, true);
+        self.book.sheets[self.active].sort_color_region(a, b, col, use_fill, &target, header);
         self.dirty = true;
         recalc_book(&mut self.book, self.active);
         self.sync_input(); // 古い控えの書き戻しを防ぐ(sort_col と同じ)
@@ -2829,16 +2865,8 @@ impl Calc {
             return;
         }
         self.commit();
-        self.checkpoint();
-        self.book.sheets[self.active].sort_by_column(c, asc, true);
-        self.note_sort(vec![book::SortKey { index: c, desc: !asc }], false, false);
-        self.dirty = true;
-        recalc_book(&mut self.book, self.active);
-        // 数式バーの控えを並べ替え後のセルに合わせる — 同期を怠ると、
-        // 次の commit で並べ替え前の古い値が書き戻される
-        self.sync_input();
-        self.status = ui::tf!("sorted_column_order", Pos::new(0, c).a1().trim_end_matches('1'), if asc { ui::t!("ascending") } else { ui::t!("descending") })
-            .into();
+        let (a, b, header) = self.sort_target();
+        self.sort_cells(a, b, header, c, asc, false);
     }
 
     /// 数式バーの内容をセルへ。**入力規則(list)に合わない値は入れない**

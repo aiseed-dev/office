@@ -352,7 +352,7 @@ impl Sheet {
         self.sort_with(keys, header, false, false, true);
     }
 
-    /// Sorts with the options of Euro-Office's Sort Options window: `case_sensitive` tells
+    /// Sorts the used range with the options of Euro-Office's Sort Options window: `case_sensitive` tells
     /// "a" from "A" (off, text is compared without regard to case, as Excel does), and `by_row`
     /// sorts left to right: the keys are rows then, and whole columns move (the first column
     /// stays when `header`). `phonetic` is Excel's "use the phonetic guide": in a key column that
@@ -366,17 +366,38 @@ impl Sheet {
         by_row: bool,
         phonetic: bool,
     ) {
-        if by_row {
-            return self.sort_left_to_right(keys, header, case_sensitive, phonetic);
-        }
         let (rows, cols) = self.extent();
-        if rows == 0 || keys.is_empty() { return }
-        let (last_row, last_col) = (rows - 1, cols.saturating_sub(1));
-        let first = if header { 1 } else { 0 };
-        if last_row < first {
+        if rows == 0 || cols == 0 {
             return;
         }
-        let mut bands: Vec<Band> = (first..=last_row).map(|r| self.take_row_band(r, 0, last_col)).collect();
+        self.sort_region(Pos::new(0, 0), Pos::new(rows - 1, cols - 1), keys, header, case_sensitive, by_row, phonetic);
+    }
+
+    /// [`Sheet::sort_with`] on the cells `a..=b` only. The keys are columns of the sheet (rows of
+    /// the sheet when `by_row`). A formula in a row that moves is moved like a copy: the relative
+    /// references in it follow the row, the absolute ones and the ones that name another sheet stay,
+    /// and the formulas outside the range are not touched (Euro-Office, `Range.sort`).
+    pub fn sort_region(
+        &mut self,
+        a: Pos,
+        b: Pos,
+        keys: &[(u32, bool)],
+        header: bool,
+        case_sensitive: bool,
+        by_row: bool,
+        phonetic: bool,
+    ) {
+        if keys.is_empty() {
+            return;
+        }
+        if by_row {
+            return self.sort_left_to_right(a, b, keys, header, case_sensitive, phonetic);
+        }
+        let first = a.row + header as u32;
+        if b.row < first {
+            return;
+        }
+        let mut bands: Vec<Band> = (first..=b.row).map(|r| self.take_row_band(r, a.col, b.col)).collect();
         index_bands(&mut bands);
         sort_bands(&mut bands, keys, case_sensitive, phonetic);
         let order: Vec<usize> = bands.iter().map(|b| b.idx).collect();
@@ -384,21 +405,16 @@ impl Sheet {
         for (i, band) in bands.into_iter().enumerate() {
             self.put_row_band(first + i as u32, band);
         }
-        self.remap_bands(first, 0, last_col, n, true, &order);
+        self.remap_bands(first, a.col, b.col, n, true, &order);
     }
 
     /// The same sort turned on its side: the columns move, ordered by the values of the key rows.
-    fn sort_left_to_right(&mut self, keys: &[(u32, bool)], header: bool, case_sensitive: bool, phonetic: bool) {
-        let (rows, cols) = self.extent();
-        if cols == 0 || keys.is_empty() {
+    fn sort_left_to_right(&mut self, a: Pos, b: Pos, keys: &[(u32, bool)], header: bool, case_sensitive: bool, phonetic: bool) {
+        let first = a.col + header as u32;
+        if b.col < first {
             return;
         }
-        let (last_row, last_col) = (rows.saturating_sub(1), cols - 1);
-        let first = if header { 1 } else { 0 };
-        if last_col < first {
-            return;
-        }
-        let mut bands: Vec<Band> = (first..=last_col).map(|c| self.take_col_band(c, 0, last_row)).collect();
+        let mut bands: Vec<Band> = (first..=b.col).map(|c| self.take_col_band(c, a.row, b.row)).collect();
         index_bands(&mut bands);
         sort_bands(&mut bands, keys, case_sensitive, phonetic);
         let order: Vec<usize> = bands.iter().map(|b| b.idx).collect();
@@ -406,13 +422,82 @@ impl Sheet {
         for (i, band) in bands.into_iter().enumerate() {
             self.put_col_band(first + i as u32, band);
         }
-        self.remap_bands(first, 0, last_row, n, false, &order);
+        self.remap_bands(first, a.row, b.row, n, false, &order);
+    }
+
+    fn cell_is_blank(&self, r: u32, c: u32) -> bool {
+        match self.cells.get(&Pos { row: r, col: c }) {
+            None => true,
+            Some(x) => matches!(&x.value, Value::Empty) || matches!(&x.value, Value::Text(t) if t.is_empty()),
+        }
+    }
+
+    /// The block of cells around `a..=b` that touches data on every side: the range grows while
+    /// the line next to it (the corners too) holds a cell that is not empty, and takes in the merged
+    /// cells it meets. This is how Euro-Office finds the table to sort (`autoFilters.expandRange`).
+    pub fn current_region(&self, a: Pos, b: Pos) -> (Pos, Pos) {
+        let (mut r1, mut c1) = (a.row.min(b.row), a.col.min(b.col));
+        let (mut r2, mut c2) = (a.row.max(b.row), a.col.max(b.col));
+        loop {
+            let mut grew = false;
+            let (lo_c, hi_c) = (c1.saturating_sub(1), c2 + 1);
+            let (lo_r, hi_r) = (r1.saturating_sub(1), r2 + 1);
+            if r1 > 0 && (lo_c..=hi_c).any(|c| !self.cell_is_blank(r1 - 1, c)) {
+                r1 -= 1;
+                grew = true;
+            }
+            if (lo_c..=hi_c).any(|c| !self.cell_is_blank(r2 + 1, c)) {
+                r2 += 1;
+                grew = true;
+            }
+            if c1 > 0 && (lo_r..=hi_r).any(|r| !self.cell_is_blank(r, c1 - 1)) {
+                c1 -= 1;
+                grew = true;
+            }
+            if (lo_r..=hi_r).any(|r| !self.cell_is_blank(r, c2 + 1)) {
+                c2 += 1;
+                grew = true;
+            }
+            for (x, y) in &self.merges {
+                let touches = x.row <= r2 && y.row >= r1 && x.col <= c2 && y.col >= c1;
+                if touches && (x.row < r1 || y.row > r2 || x.col < c1 || y.col > c2) {
+                    r1 = r1.min(x.row);
+                    c1 = c1.min(x.col);
+                    r2 = r2.max(y.row);
+                    c2 = c2.max(y.col);
+                    grew = true;
+                }
+            }
+            if !grew {
+                return (Pos::new(r1, c1), Pos::new(r2, c2));
+            }
+        }
+    }
+
+    /// Whether the first row of `a..=b` is a heading: in some column where the first two rows both
+    /// hold something, the first holds another kind of value (number, text, logical, error) than the
+    /// second. This is the guess of Euro-Office (`ignoreFirstRowSort`).
+    pub fn guess_header(&self, a: Pos, b: Pos) -> bool {
+        if a.row >= b.row {
+            return false;
+        }
+        let kind = |r: u32, c: u32| -> Option<u8> {
+            match &self.cells.get(&Pos { row: r, col: c })?.value {
+                Value::Empty => None,
+                Value::Text(t) if t.is_empty() => None,
+                Value::Text(_) => Some(1),
+                Value::Number(_) | Value::Zoned { .. } => Some(0),
+                Value::Bool(_) => Some(2),
+                Value::Error(_) => Some(3),
+            }
+        };
+        (a.col..=b.col).any(|c| matches!((kind(a.row, c), kind(a.row + 1, c)), (Some(x), Some(y)) if x != y))
     }
 
     /// Takes the cells of row `r`, columns `c0..=c1`, out of the sheet; the readings are only copied, to order by them (the per-cell tables move
     /// in [`Sheet::remap_bands`]).
     fn take_row_band(&mut self, r: u32, c0: u32, c1: u32) -> Band {
-        let mut band = Band::default();
+        let mut band = Band { at: r, ..Band::default() };
         for c in c0..=c1 {
             let p = Pos { row: r, col: c };
             if let Some(cell) = self.cells.remove(&p) {
@@ -427,7 +512,7 @@ impl Sheet {
 
     /// Takes the cells of column `c`, rows `r0..=r1`, out of the sheet.
     fn take_col_band(&mut self, c: u32, r0: u32, r1: u32) -> Band {
-        let mut band = Band::default();
+        let mut band = Band { at: c, ..Band::default() };
         for r in r0..=r1 {
             let p = Pos { row: r, col: c };
             if let Some(cell) = self.cells.remove(&p) {
@@ -440,14 +525,27 @@ impl Sheet {
         band
     }
 
+    /// Puts a row band back at row `r`. A formula in it is moved like a copy.
     fn put_row_band(&mut self, r: u32, band: Band) {
-        for (c, cell) in band.cells {
+        let d = r as i64 - band.at as i64;
+        for (c, mut cell) in band.cells {
+            if d != 0 {
+                if let Some(f) = &cell.formula {
+                    cell.formula = Some(crate::refs::offset_refs_local(f, d, 0));
+                }
+            }
             self.cells.insert(Pos { row: r, col: c }, cell);
         }
     }
 
     fn put_col_band(&mut self, c: u32, band: Band) {
-        for (r, cell) in band.cells {
+        let d = c as i64 - band.at as i64;
+        for (r, mut cell) in band.cells {
+            if d != 0 {
+                if let Some(f) = &cell.formula {
+                    cell.formula = Some(crate::refs::offset_refs_local(f, 0, d));
+                }
+            }
             self.cells.insert(Pos { row: r, col: c }, cell);
         }
     }
@@ -547,11 +645,15 @@ impl Sheet {
     /// (色が合う行どうし・合わない行どうしの元の並びは変えない)。
     pub fn sort_color_top(&mut self, col: u32, use_fill: bool, target: &str, header: bool) {
         let (rows, cols) = self.extent();
-        if rows == 0 { return }
-        let (last_row, last_col) = (rows - 1, cols.saturating_sub(1));
-        let first = if header { 1 } else { 0 };
-        if last_row < first { return }
-        let mut bands: Vec<Band> = (first..=last_row).map(|r| self.take_row_band(r, 0, last_col)).collect();
+        if rows == 0 || cols == 0 { return }
+        self.sort_color_region(Pos::new(0, 0), Pos::new(rows - 1, cols - 1), col, use_fill, target, header);
+    }
+
+    /// [`Sheet::sort_color_top`] on the cells `a..=b` only.
+    pub fn sort_color_region(&mut self, a: Pos, b: Pos, col: u32, use_fill: bool, target: &str, header: bool) {
+        let first = a.row + header as u32;
+        if b.row < first { return }
+        let mut bands: Vec<Band> = (first..=b.row).map(|r| self.take_row_band(r, a.col, b.col)).collect();
         index_bands(&mut bands);
         bands.sort_by_key(|band| {
             let hit = band.cells.iter().find(|(c, _)| *c == col).map(|(_, x)| {
@@ -565,12 +667,12 @@ impl Sheet {
         for (i, band) in bands.into_iter().enumerate() {
             self.put_row_band(first + i as u32, band);
         }
-        self.remap_bands(first, 0, last_col, n, true, &order);
+        self.remap_bands(first, a.col, b.col, n, true, &order);
     }
 
-    /// 選んだ範囲**だけ**を並べ替える(範囲の外の列は動かさない)。
-    /// 本家の「現在選択されているセルのみの並べ替え」— 隣のデータと
-    /// 行がずれるのは承知の上で使う形。見出しは仮定しない
+    /// Sorts the selected cells and only those (the columns outside stay): Euro-Office's
+    /// "Continue with the current selection". The rows beside the range do not follow.
+    /// No heading is assumed.
     pub fn sort_range(&mut self, a: Pos, b: Pos, key_col: u32, ascending: bool, phonetic: bool) {
         if a.row >= b.row {
             return; // 1行なら並べ替えるものが無い
@@ -659,6 +761,8 @@ pub type PhData = (Option<String>, Option<String>, bool, Option<crate::PhoneticL
 /// their place across the band, and the phonetic guides of those cells.
 #[derive(Default)]
 struct Band {
+    /// The row (or column) the band was taken from
+    at: u32,
     /// The place of the band before the sort
     idx: usize,
     cells: Vec<(u32, Cell)>,

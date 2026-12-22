@@ -1392,7 +1392,7 @@ impl Render for Calc {
                       "merge", "direction"],
                 ),
                 HG::Pair(&["sum", "fill-num"], &["defname", "clear"]),
-                HG::Pair(&["sort-desc", "sort-asc"], &["setfilter", "clear-filter"]),
+                HG::Pair(&["sort-asc", "sort-desc"], &["setfilter", "clear-filter"]),
                 HG::Pair(&["format"], &["currency", "percents", "comma", "digit-dec", "digit-inc"]),
                 HG::Pair(&["cell-ins"], &["cell-del"]),
                 HG::Large("cell-format"),

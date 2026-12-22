@@ -1344,8 +1344,7 @@ impl Calc {
             "sort-expand" => {
                 let asc = self.sort_pend.take().unwrap_or(true);
                 if v.starts_with("expand_selection_neighbouring_columns") {
-                    // 表全体をカーソル列で(見出しは据え置き — 従来の道)
-                    self.sort_col(self.cursor.col, asc);
+                    self.sort_expanded(asc);
                 } else if v.starts_with("sort_selection_only_fall") {
                     let (a, b) = self.sel_rect();
                     self.sort_range_now(a, b, asc);
@@ -4463,11 +4462,13 @@ impl Calc {
                     self.status = ui::t!("sort_cancelled").into();
                     return;
                 }
-                let (_, cols) = self.sheet().extent();
+                self.commit();
+                let (ta, tb, theader) = self.sort_target();
+                let cols = tb.col + 1;
                 let heads: Vec<String> = (0..cols)
                     .map(|c| {
                         self.sheet()
-                            .get(Pos::new(0, c))
+                            .get(Pos::new(ta.row, c))
                             .map(|x| x.value.display())
                             .unwrap_or_default()
                     })
@@ -4535,7 +4536,7 @@ impl Calc {
                     return;
                 }
                 self.checkpoint();
-                self.book.sheets[self.active].sort_by_columns(&keys, true);
+                self.book.sheets[self.active].sort_region(ta, tb, &keys, theader, false, false, true);
                 recalc_book(&mut self.book, self.active);
                 self.dirty = true;
                 self.sync_input();

@@ -1916,6 +1916,84 @@ mod cell_tables_tests {
         assert_eq!(link_texts(&s), [want("b"), want("c"), want("a")]);
     }
 
+    fn formula_cell(f: &str, v: f64) -> Cell {
+        let mut c = Cell::default();
+        c.formula = Some(f.to_string());
+        c.value = crate::Value::Number(v);
+        c
+    }
+
+    fn num(n: f64) -> Cell {
+        let mut c = Cell::default();
+        c.value = crate::Value::Number(n);
+        c
+    }
+
+    /// Name, amount, price, and a total that refers to its own row
+    fn invoice() -> Sheet {
+        let mut s = Sheet::default();
+        for (c, h) in ["Name", "Qty", "Price", "Total"].iter().enumerate() {
+            s.set(at(0, c as u32), Cell::input(h));
+        }
+        for (i, (n, q, p)) in [("x", 30.0, 2.0), ("y", 10.0, 3.0), ("z", 20.0, 4.0)].iter().enumerate() {
+            let r = i as u32 + 1;
+            s.set(at(r, 0), Cell::input(n));
+            s.cells.insert(at(r, 1), num(*q));
+            s.cells.insert(at(r, 2), num(*p));
+            s.cells.insert(at(r, 3), formula_cell(&format!("=B{0}*C{0}", r + 1), q * p));
+        }
+        s
+    }
+
+    fn formulas_of(s: &Sheet, col: u32, rows: std::ops::RangeInclusive<u32>) -> Vec<String> {
+        rows.map(|r| s.get(at(r, col)).and_then(|c| c.formula.clone()).unwrap_or_default()).collect()
+    }
+
+    #[test]
+    fn a_sort_moves_the_relative_references_of_a_formula_with_its_row() {
+        let mut s = invoice();
+        s.sort_by_column(1, true, true);
+        assert_eq!(s.get(at(1, 0)).unwrap().value.display(), "y");
+        assert_eq!(formulas_of(&s, 3, 1..=3), ["=B2*C2", "=B3*C3", "=B4*C4"]);
+        // The same sort turned on its side: columns move, references follow the column
+        let mut t = Sheet::default();
+        t.cells.insert(at(0, 0), num(2.0));
+        t.cells.insert(at(0, 1), num(1.0));
+        t.cells.insert(at(1, 0), formula_cell("=A1*10", 20.0));
+        t.cells.insert(at(1, 1), formula_cell("=B1*10", 10.0));
+        t.sort_with(&[(0, true)], false, false, true, false);
+        assert_eq!(formulas_of(&t, 0, 1..=1), ["=A1*10"]);
+        assert_eq!(formulas_of(&t, 1, 1..=1), ["=B1*10"]);
+        assert_eq!(t.get(at(0, 0)).unwrap().value.display(), "1");
+    }
+
+    #[test]
+    fn a_sort_keeps_absolute_references_other_sheets_and_formulas_outside_the_range() {
+        let mut s = invoice();
+        s.cells.insert(at(1, 3), formula_cell("=$B$1+B2+Sheet2!A2+Sheet2!A2:B3", 0.0));
+        s.cells.insert(at(8, 0), formula_cell("=SUM(D2:D4)", 0.0));
+        s.sort_by_column(1, true, true);
+        // The row of "x" (30) is now the last
+        assert_eq!(s.get(at(3, 3)).unwrap().formula.as_deref(), Some("=$B$1+B4+Sheet2!A2+Sheet2!A2:B3"));
+        assert_eq!(s.get(at(8, 0)).unwrap().formula.as_deref(), Some("=SUM(D2:D4)"));
+    }
+
+    #[test]
+    fn the_current_region_stops_at_empty_lines_and_the_heading_is_guessed() {
+        let mut s = invoice();
+        s.set(at(6, 0), Cell::input("apart")); // one empty row between
+        s.set(at(0, 6), Cell::input("far")); // two empty columns between
+        assert_eq!(s.current_region(at(2, 1), at(2, 1)), (at(0, 0), at(3, 3)));
+        assert_eq!(s.current_region(at(6, 0), at(6, 0)), (at(6, 0), at(6, 0)));
+        assert!(s.guess_header(at(0, 0), at(3, 3)));
+        // All text: no heading is guessed
+        let mut t = Sheet::default();
+        for (r, v) in ["a", "b", "c"].iter().enumerate() {
+            t.set(at(r as u32, 0), Cell::input(v));
+        }
+        assert!(!t.guess_header(at(0, 0), at(2, 0)));
+    }
+
     #[test]
     fn a_sort_from_left_to_right_moves_the_tables_with_the_columns() {
         let mut s = Sheet::default();

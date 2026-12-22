@@ -155,7 +155,7 @@ pub fn target_of(id: &str) -> Target {
         "condformat", "cell-styles", "clear", "cell-lock", "phonetic-show", "phonetic-edit",
     ];
     const SHEET: &[&str] = &[
-        "sum", "fill-num", "defname", "sort-desc", "sort-asc", "setfilter", "clear-filter", "table-tpl",
+        "sum", "fill-num", "defname", "sort-asc", "sort-desc", "setfilter", "clear-filter", "table-tpl",
         "printarea", "scale", "fit-pages", "printarea-add", "show-breaks", "printtitles", "rtl-sheet",
         "print-gridlines", "print-headings", "prot-range", "prot-book",
     ];
@@ -782,8 +782,8 @@ pub const CALC: &[Tab] = &[
         c("fill-num", "Fill", "fill-num"),
         c("defname", "Name manager", "named-range"),
         c("clear", "Clear", "clear"),
-        c("sort-desc", "Sort descending", "sortdesc"),
         c("sort-asc", "Sort ascending", "sortasc"),
+        c("sort-desc", "Sort descending", "sortdesc"),
         c("setfilter", "Filters", "setfilter"),
         c("clear-filter", "Clear filter", "clear-filter"),
         c("format", "Number format", "format"),
@@ -878,8 +878,8 @@ pub const CALC: &[Tab] = &[
         c("data-external-links", "External links (import as values)", "data-external-links"),
         c("setfilter", "Filters", "setfilter"),
         c("clear-filter", "Clear filter", "clear-filter"),
-        c("sort-desc", "Sort descending", "sortdesc"),
         c("sort-asc", "Sort ascending", "sortasc"),
+        c("sort-desc", "Sort descending", "sortdesc"),
         c("custom-sort", "Sort", "custom-sort"),
         c("text-column", "Text to columns", "text-column"),
         c("rem-duplicates", "Remove duplicates", "rem-duplicates"),

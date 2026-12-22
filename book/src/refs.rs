@@ -366,6 +366,19 @@ pub fn map_refs(formula: &str, f: impl Fn(Pos) -> MapRef) -> String {
 /// **相対参照が全部ずれ、`$` の付いた側だけ止まる**。
 /// 紙の外(負の位置)を指すことになったら `#REF!`。
 pub fn offset_refs(formula: &str, dr: i64, dc: i64) -> String {
+    offset_refs_impl(formula, dr, dc, false)
+}
+
+/// Like [`offset_refs`], but a reference that names a sheet (`Sheet2!A1`, `Sheet2!A1:B2`) stays
+/// as it is. This is what Euro-Office does to the formulas of the rows that a sort moves
+/// (`changeOffset` with `notOffset3d`).
+pub fn offset_refs_local(formula: &str, dr: i64, dc: i64) -> String {
+    offset_refs_impl(formula, dr, dc, true)
+}
+
+fn offset_refs_impl(formula: &str, dr: i64, dc: i64, keep_sheet_refs: bool) -> String {
+    // End (in chars) of the last reference that names a sheet, to keep the second half of `S!A1:B2`
+    let mut qualified_end: Option<usize> = None;
     let ch: Vec<char> = formula.chars().collect();
     let mut out = String::new();
     let mut i = 0;
@@ -412,6 +425,22 @@ pub fn offset_refs(formula: &str, dr: i64, dc: i64) -> String {
             continue;
         }
         let raw: String = ch[start..j].iter().collect();
+        if keep_sheet_refs {
+            // `Q1!A1`: the name of a sheet that looks like a cell is not a reference
+            if j < ch.len() && ch[j] == '!' {
+                out.push_str(&raw);
+                i = j;
+                continue;
+            }
+            let after_bang = start > 0 && ch[start - 1] == '!';
+            let after_colon = start > 0 && ch[start - 1] == ':' && qualified_end == Some(start - 1);
+            if after_bang || after_colon {
+                qualified_end = Some(j);
+                out.push_str(&raw);
+                i = j;
+                continue;
+            }
+        }
         match Pos::parse(&raw) {
             Some(p) => {
                 let nr = if abs_row { p.row as i64 } else { p.row as i64 + dr };

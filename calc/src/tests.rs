@@ -598,35 +598,36 @@ mod sort_tests {
     fn when_data_continues_beside_the_selection_it_asks_to_extend(cx: &mut gpui::TestAppContext) {
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         c.update(cx, |this, cx| {
-            // A=名前, B=数(隣り合った2列の表)
+            // A=名前, B=数(隣り合った2列の表。1行目は見出し)
             for (a1, v) in [
-                ("A1", "c"), ("B1", "3"),
-                ("A2", "a"), ("B2", "1"),
-                ("A3", "b"), ("B3", "2"),
+                ("A1", "名前"), ("B1", "数"),
+                ("A2", "c"), ("B2", "3"),
+                ("A3", "a"), ("B3", "1"),
+                ("A4", "b"), ("B4", "2"),
             ] {
                 this.cursor = Pos::parse(a1).unwrap();
                 this.sync_input();
                 this.input.insert(v);
                 assert!(this.commit());
             }
-            // A列だけ選んで昇順 → 横(B列)にデータが続くので聞かれる
-            this.anchor = Some(Pos::parse("A1").unwrap());
-            this.cursor = Pos::parse("A3").unwrap();
+            // A列のデータだけ選んで昇順 → 横(B列)にデータが続くので聞かれる
+            this.anchor = Some(Pos::parse("A2").unwrap());
+            this.cursor = Pos::parse("A4").unwrap();
             this.sync_input();
             this.run_cmd("sort-asc", cx);
             assert_eq!(this.pick_kind, "sort-expand", "拡張の確認が出ない");
             let get = |this: &Calc, p: &str| {
                 this.sheet().get(Pos::parse(p).unwrap()).map(|c| c.editable()).unwrap_or_default()
             };
-            assert_eq!(get(this, "A1"), "c", "聞く前に並べ替えられた");
+            assert_eq!(get(this, "A2"), "c", "聞く前に並べ替えられた");
             // 「選択した範囲だけ」→ A列だけ並び、B列はそのまま(ずれる)
             this.apply_pick("sort_selection_only_fall", cx);
             assert_eq!(
-                (get(this, "A1"), get(this, "A2"), get(this, "A3")),
+                (get(this, "A2"), get(this, "A3"), get(this, "A4")),
                 ("a".into(), "b".into(), "c".into())
             );
             assert_eq!(
-                (get(this, "B1"), get(this, "B2"), get(this, "B3")),
+                (get(this, "B2"), get(this, "B3"), get(this, "B4")),
                 ("3".into(), "1".into(), "2".into()),
                 "選択の外まで動いた"
             );
@@ -635,6 +636,7 @@ mod sort_tests {
             this.run_cmd("sort-desc", cx);
             assert_eq!(this.pick_kind, "sort-expand");
             this.apply_pick("expand_selection_neighbouring_columns", cx);
+            assert_eq!(get(this, "A1"), "名前", "見出しが動いた");
             assert_eq!(get(this, "A2"), "c");
             assert_eq!(get(this, "B2"), "2", "拡張なのに行が付いてこない");
             // 横に何も無い離れ小島は、聞かずに選択だけを並べ替える
@@ -653,13 +655,74 @@ mod sort_tests {
         });
     }
 
+    /// The button with the A to Z picture sorts ascending, and from one cell only the table
+    /// around it is sorted (not the cells apart from it) with its totals following their rows
+    #[gpui::test]
+    fn one_cell_sorts_the_table_around_it_and_the_formulas_follow(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            let put = |this: &mut Calc, a1: &str, v: &str| {
+                this.cursor = Pos::parse(a1).unwrap();
+                this.sync_input();
+                this.input.insert(v);
+                assert!(this.commit());
+            };
+            for (a1, v) in [("A1", "Name"), ("B1", "Qty"), ("C1", "Price"), ("D1", "Total")] {
+                put(this, a1, v);
+            }
+            for (r, (n, q, p)) in [("x", 30, 2), ("y", 10, 3), ("z", 20, 4)].iter().enumerate() {
+                let r = r + 2;
+                put(this, &format!("A{r}"), n);
+                put(this, &format!("B{r}"), &q.to_string());
+                put(this, &format!("C{r}"), &p.to_string());
+                put(this, &format!("D{r}"), &format!("=B{r}*C{r}"));
+            }
+            // Cells that are not part of the table: one row apart, and one column apart
+            put(this, "A7", "9");
+            put(this, "A8", "1");
+            put(this, "G1", "5");
+            let shown = |this: &Calc, a1: &str| this.sheet().value(Pos::parse(a1).unwrap()).display();
+            let ribbon = ui::ribbon::CALC.iter().find(|t| t.name == "Home").unwrap();
+            let ids: Vec<&str> = ribbon.cmds.iter().map(|c| c.id).collect();
+            let asc = ids.iter().position(|i| *i == "sort-asc").unwrap();
+            assert_eq!(ids[asc + 1], "sort-desc", "Euro-Office puts A to Z first");
+            assert_eq!(ribbon.cmds[asc].icon, "sortasc");
+            this.cursor = Pos::parse("B3").unwrap();
+            this.sync_input();
+            this.run_cmd("sort-asc", cx);
+            assert_eq!(
+                (1..=3).map(|r| shown(this, &format!("B{}", r + 1))).collect::<Vec<_>>(),
+                ["10", "20", "30"]
+            );
+            assert_eq!(
+                (1..=3).map(|r| shown(this, &format!("D{}", r + 1))).collect::<Vec<_>>(),
+                ["30", "80", "60"]
+            );
+            assert_eq!(this.sheet().get(Pos::parse("D2").unwrap()).unwrap().formula.as_deref(), Some("B2*C2"));
+            assert_eq!((shown(this, "A7"), shown(this, "A8"), shown(this, "G1")), ("9".into(), "1".into(), "5".into()));
+            assert_eq!(shown(this, "A1"), "Name", "the heading moved");
+            // One undo gives the table back
+            this.undo_sheet();
+            assert_eq!(shown(this, "B2"), "30");
+            assert_eq!(this.sheet().get(Pos::parse("D2").unwrap()).unwrap().formula.as_deref(), Some("B2*C2"));
+            this.run_cmd("sort-desc", cx);
+            assert_eq!(shown(this, "B2"), "30");
+            assert_eq!(shown(this, "D2"), "60");
+        });
+    }
+
     #[gpui::test]
     fn sorting_uses_the_furigana_and_undoes_in_one_step(cx: &mut gpui::TestAppContext) {
         let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
         c.update(cx, |this, _cx| {
-            let rows = [("氏名", ""), ("田中", "タナカ"), ("鈴木", "スズキ"), ("伊藤", "イトウ")];
-            for (i, (name, reading)) in rows.iter().enumerate() {
+            let rows = [("氏名", "", "番号"), ("田中", "タナカ", "1"), ("鈴木", "スズキ", "2"), ("伊藤", "イトウ", "3")];
+            for (i, (name, reading, no)) in rows.iter().enumerate() {
                 let at = Pos::new(i as u32, 0);
+                this.cursor = Pos::new(i as u32, 1);
+                this.sync_input();
+                this.input.select_all();
+                this.input.insert(no);
+                assert!(this.commit());
                 this.cursor = at;
                 this.sync_input();
                 this.input.select_all();
