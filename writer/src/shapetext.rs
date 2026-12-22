@@ -463,6 +463,16 @@ impl Writer {
 }
 
 impl Writer {
+    /// With the document protected for filling in forms, the caret at the end of a field stays
+    /// there for Right and End (the field is the only place that can be typed in)
+    pub(crate) fn field_end_holds_caret(&self) -> bool {
+        if self.prot_mode() != Some("forms") || self.target != Target::Body || self.ed.has_selection() {
+            return false;
+        }
+        let pos = self.ed.cursor();
+        self.doc.sdt_range_at(pos).is_some_and(|r| r.end == pos && r.start < r.end)
+    }
+
     /// The caret stands behind a field (text, combo, drop-down, date …) of the body: arms the
     /// look the next typed text takes, which is the look of the field without the field, so
     /// what is typed stands outside it. True when the caret is at the end of the field and it

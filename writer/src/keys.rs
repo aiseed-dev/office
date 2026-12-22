@@ -888,6 +888,12 @@ impl Writer {
         // At the end of a field that ends its paragraph the first press steps out of the field
         // (the caret stays, the next typed text is outside it); the next press goes on
         if self.keys_go_to_body() {
+            // Filling in a form: Right at the end of a field stays in it, as in Euro-Office
+            // (CInlineLevelSdt.Get_RightPos); Tab goes on to the next field
+            if self.field_end_holds_caret() {
+                cx.notify();
+                return;
+            }
             let at = self.ed.cursor();
             let para_end = self.ed.text()[at..].chars().next().map_or(true, |c| c == '\n');
             if para_end && self.sdt_step_out() {
@@ -1647,6 +1653,10 @@ impl Writer {
             return;
         }
         if self.keys_go_to_body() {
+            if self.field_end_holds_caret() {
+                cx.notify();
+                return;
+            }
             self.line_home_end(true);
             // End at the end of a field: what is typed next stands behind the field
             self.sdt_step_out();

@@ -184,3 +184,26 @@ fn right_or_end_at_the_end_of_a_text_field_leads_out_of_it(cx: &mut gpui::TestAp
         });
     }
 }
+
+/// While a document is protected for filling in forms, Right and End at the end of a field keep
+/// the caret in the field (Euro-Office, CInlineLevelSdt.Get_RightPos); the field is the only
+/// place that can be typed in
+#[gpui::test]
+fn right_and_end_at_the_end_of_a_field_stay_in_it_while_forms_are_filled(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        fresh(this, Document::plain("one two"));
+        this.ed.move_to(0, false);
+        this.ed.move_to(3, true);
+        this.run_cmd("form-text", cx);
+        let end = 3;
+        this.ed.move_to(end, false);
+        this.run_cmd("prot-doc", cx);
+        this.choose_list("prot-doc", "forms", cx);
+        this.ed.move_to(end, false);
+        this.right(&ui::Right, window, cx);
+        assert_eq!(this.ed.cursor(), end, "Right stays at the end of the field");
+        this.end(&ui::End, window, cx);
+        assert_eq!(this.ed.cursor(), end, "End stays at the end of the field");
+    });
+}
