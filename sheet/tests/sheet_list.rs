@@ -196,7 +196,7 @@ fn the_drawing_of_a_removed_sheet_goes_with_it() {
     assert_eq!(drawings(&saved), ["xl/drawings/drawingC2.xml"]);
     let ct = part(&saved, "[Content_Types].xml");
     assert!(!ct.contains("drawingC1.xml") && ct.contains("drawingC2.xml"), "{ct}");
-    assert_eq!(read(&saved).sheets[0].shapes.len(), 1);
+    assert_eq!(read(&saved).sheets[0].shapes_new.len(), 1);
 }
 
 #[test]
@@ -217,7 +217,7 @@ fn a_new_sheet_with_a_drawing_does_not_write_over_that_of_a_moved_one() {
     names.dedup();
     assert_eq!(names.len(), n, "a part is written twice");
     let back = read(&saved);
-    assert_eq!([back.sheets[0].shapes.len(), back.sheets[1].shapes.len()], [2, 1]);
+    assert_eq!([back.sheets[0].shapes_new.len(), back.sheets[1].shapes_new.len()], [2, 1]);
 }
 
 #[test]
@@ -232,7 +232,7 @@ fn a_copied_sheet_has_its_own_tables_and_drawings() {
     b.number_sheets();
     let back = read(&save(&b, &src));
     let last = back.sheets.last().unwrap();
-    assert_eq!((last.name.as_str(), last.shapes.len(), last.tables[0].name.as_str()), ("copy", 1, "T_1"));
+    assert_eq!((last.name.as_str(), last.shapes_new.len(), last.tables[0].name.as_str()), ("copy", 1, "T_1"));
 }
 
 /// The sheet on show (`activeTab`) is counted by place; a workbook.xml with a namespace prefix

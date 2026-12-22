@@ -786,6 +786,102 @@ fn parts_left_over(parts: &[(String, Vec<u8>)], gone: Vec<String>, kept: Vec<Str
 }
 
 /// The part that a relationship target names, from the folder `dir` of the part that has it
+/// What an anchor this program wrote carries right after its opening tag: an XML comment, which
+/// every reader of the format passes over. A drawing read again shows by it which objects the
+/// program made itself, so they are its own objects again (selected, moved, deleted) and not
+/// the received drawing of another program
+pub(super) const OWN_MARK: &str = "<!--aiseed-office:own-->";
+
+/// `anchor` with [`OWN_MARK`] after its opening tag
+fn mark_own(anchor: String) -> String {
+    let mut a = anchor;
+    if let Some(i) = a.find('>') {
+        a.insert_str(i + 1, OWN_MARK);
+    }
+    a
+}
+
+/// The relationship ids (`r:embed`, `r:link`, `r:id`, …) an XML text names
+fn named_rel_ids(xml: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while let Some(k) = xml[at..].find(" r:") {
+        let a = at + k + 3;
+        let Some(eq) = xml[a..].find("=\"") else { break };
+        let (name, v0) = (&xml[a..a + eq], a + eq + 2);
+        let Some(q) = xml[v0..].find('"') else { break };
+        if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphabetic()) {
+            out.push(xml[v0..v0 + q].to_string());
+        }
+        at = v0 + q;
+    }
+    out
+}
+
+/// Takes the anchors marked [`OWN_MARK`] out of the carried drawing `dpath`, and the
+/// relationships of the drawing that only they used, and the parts (pictures) no relationship
+/// of the carried parts reaches any more
+fn strip_own_anchors(carried: &mut Vec<(String, Vec<u8>)>, dpath: &str) {
+    let Some(pos) = carried.iter().position(|(n, _)| n == dpath) else { return };
+    let xml = String::from_utf8_lossy(&carried[pos].1).to_string();
+    if !xml.contains(OWN_MARK) {
+        return;
+    }
+    let mut out = xml.clone();
+    let mut used: Vec<String> = Vec::new();
+    while let Some(m) = out.find(OWN_MARK) {
+        // The opening tag ends just before the mark
+        let Some(a) = out[..m].rfind('<') else { break };
+        let name_end = out[a..].find([' ', '>']).map(|k| a + k).unwrap_or(m);
+        let name = out[a + 1..name_end].to_string();
+        let close = format!("</{name}>");
+        let Some(b) = out[m..].find(&close).map(|k| m + k + close.len()) else { break };
+        used.extend(named_rel_ids(&out[a..b]));
+        out.replace_range(a..b, "");
+    }
+    carried[pos].1 = out.clone().into_bytes();
+    let still: std::collections::HashSet<String> = named_rel_ids(&out).into_iter().collect();
+    used.retain(|id| !still.contains(id));
+    if used.is_empty() {
+        return;
+    }
+    let (dir, base) = dpath.rsplit_once('/').unwrap_or(("xl/drawings", dpath));
+    let rels_name = format!("{dir}/_rels/{base}.rels");
+    let Some(rpos) = carried.iter().position(|(n, _)| *n == rels_name) else { return };
+    let mut rels = String::from_utf8_lossy(&carried[rpos].1).to_string();
+    let mut gone_targets: Vec<String> = Vec::new();
+    for (id, _, target, ext) in parse_rels(&rels.clone()) {
+        if !used.contains(&id) {
+            continue;
+        }
+        // The element of this relationship
+        let key = format!("Id=\"{id}\"");
+        if let Some(h) = rels.find(&key) {
+            if let (Some(a), Some(b)) = (rels[..h].rfind("<Relationship"), rels[h..].find("/>")) {
+                rels.replace_range(a..h + b + 2, "");
+            }
+        }
+        if !ext {
+            gone_targets.push(part_target(dir, &target));
+        }
+    }
+    carried[rpos].1 = rels.into_bytes();
+    // A part that some other relationship of the carried parts still reaches stays
+    for t in gone_targets {
+        let reached = carried.iter().any(|(n, buf)| {
+            let Some((rdir, rbase)) = n.rsplit_once("/_rels/") else { return false };
+            let _ = rbase;
+            n.ends_with(".rels")
+                && parse_rels(&String::from_utf8_lossy(buf))
+                    .into_iter()
+                    .any(|(_, _, tg, ext)| !ext && part_target(rdir, &tg) == t)
+        });
+        if !reached {
+            carried.retain(|(n, _)| *n != t);
+        }
+    }
+}
+
 fn part_target(dir: &str, target: &str) -> String {
     if let Some(abs) = target.strip_prefix('/') {
         return abs.to_string();
@@ -2320,25 +2416,6 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
     // 無いシートは drawingC{N}.xml を新しく作る
     let mut media_out: Vec<(String, Vec<u8>)> = Vec::new();
     let mut fresh_parts: Vec<(String, String)> = Vec::new();
-    // 連番は原本にある imageC の続きから(前の保存で足した分と衝突しない)
-    let mut media_n = 0usize;
-    for (name, _) in &carried {
-        if let Some(rest) = name.strip_prefix("xl/media/imageC") {
-            if let Some(num) = rest.split('.').next().and_then(|v| v.parse::<usize>().ok()) {
-                media_n = media_n.max(num);
-            }
-        }
-    }
-    // Charts: `xl/charts/chartC{n}.xml`, numbered after the ones an earlier save of this
-    // library left in the carried parts
-    let mut chart_n = 0usize;
-    for (name, _) in &carried {
-        if let Some(rest) = name.strip_prefix("xl/charts/chartC") {
-            if let Some(num) = rest.split('.').next().and_then(|v| v.parse::<usize>().ok()) {
-                chart_n = chart_n.max(num);
-            }
-        }
-    }
     // The pictures read from the file that were moved or resized in the app: their anchors in
     // the carried drawing are rewritten; everything else of the drawing stays as it was
     for (i, sh) in book.sheets.iter().enumerate() {
@@ -2359,6 +2436,41 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 if let Some(moved) = move_read_pictures(&xml, &sh.images, &cells) {
                     *buf = moved.into_bytes();
                 }
+            }
+        }
+    }
+    // The anchors an earlier save of this program wrote are written again from the model
+    // below (`images_new`, `shapes_new`), so they leave the carried drawing here, with the
+    // relationships and the pictures only they used. A picture or shape deleted since then is
+    // thus gone from the file, and one moved or changed is there once. Anchors of other
+    // programs are never touched.
+    for (i, _) in book.sheets.iter().enumerate() {
+        let dpath = orig_sheet_rels.get(i).cloned().flatten().and_then(|onr| {
+            parse_rels(&onr)
+                .into_iter()
+                .find(|(_, ty, _, _)| ty.ends_with("/drawing"))
+                .map(|(_, _, t, _)| resolve_target(&t))
+        });
+        if let Some(dpath) = dpath {
+            strip_own_anchors(&mut carried, &dpath);
+        }
+    }
+    // 連番は原本にある imageC の続きから(前の保存で足した分と衝突しない)
+    let mut media_n = 0usize;
+    for (name, _) in &carried {
+        if let Some(rest) = name.strip_prefix("xl/media/imageC") {
+            if let Some(num) = rest.split('.').next().and_then(|v| v.parse::<usize>().ok()) {
+                media_n = media_n.max(num);
+            }
+        }
+    }
+    // Charts: `xl/charts/chartC{n}.xml`, numbered after the ones an earlier save of this
+    // library left in the carried parts
+    let mut chart_n = 0usize;
+    for (name, _) in &carried {
+        if let Some(rest) = name.strip_prefix("xl/charts/chartC") {
+            if let Some(num) = rest.split('.').next().and_then(|v| v.parse::<usize>().ok()) {
+                chart_n = chart_n.max(num);
             }
         }
     }
@@ -2404,7 +2516,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 continue;
             }
             if spn.group == 0 {
-                anchors.push_str(&shape_anchor_xml(&shape_within(spn), base));
+                anchors.push_str(&mark_own(shape_anchor_xml(&shape_within(spn), base)));
                 continue;
             }
             let nakama: Vec<usize> = sh
@@ -2416,14 +2528,14 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 .collect();
             sunda.extend(&nakama);
             if nakama.len() < 2 {
-                anchors.push_str(&shape_anchor_xml(&shape_within(spn), base));
+                anchors.push_str(&mark_own(shape_anchor_xml(&shape_within(spn), base)));
                 continue;
             }
-            anchors.push_str(&group_anchor_xml(
+            anchors.push_str(&mark_own(group_anchor_xml(
                 &nakama.iter().map(|&n| &sh.shapes_new[n]).collect::<Vec<_>>(),
                 base,
                 &cells,
-            ));
+            )));
         }
         for (k, im) in sh.images_new.iter().enumerate() {
             // The parts of the picture: one, or for an SVG the blank raster and the SVG
@@ -2443,7 +2555,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             let svg_rid = rids.get(1).cloned();
             let mut im2 = im.clone();
             (im2.at, im2.dx_px, im2.dy_px) = cells.within(im.at, im.dx_px, im.dy_px);
-            anchors.push_str(&image_anchor_xml(&im2, &rid, svg_rid.as_deref(), (i as u32) * 100 + k as u32 + 2));
+            anchors.push_str(&mark_own(image_anchor_xml(&im2, &rid, svg_rid.as_deref(), (i as u32) * 100 + k as u32 + 2)));
         }
         let orig_target = orig_sheet_rels.get(i).cloned().flatten().and_then(|onr| {
             parse_rels(&onr)

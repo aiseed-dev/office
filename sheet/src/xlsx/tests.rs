@@ -9,7 +9,52 @@ use book::{Book, Cell, Pos, Value};
 use super::read::*;
 use super::write::*;
 
-#[cfg(test)]
+/// The same workbook with the mark of this program taken out of its drawings: a file as another
+/// program (Excel, openpyxl) wrote it, whose pictures and shapes are received ones
+pub(crate) fn unmark(bytes: &[u8]) -> Vec<u8> {
+    use std::io::{Read, Write};
+    let mut zin = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let mut out = Cursor::new(Vec::new());
+    {
+        let mut zout = zip::ZipWriter::new(&mut out);
+        for i in 0..zin.len() {
+            let mut f = zin.by_index(i).unwrap();
+            let name = f.name().to_string();
+            let mut data = Vec::new();
+            f.read_to_end(&mut data).unwrap();
+            if name.starts_with("xl/drawings/") && name.ends_with(".xml") {
+                data = String::from_utf8(data).unwrap().replace(OWN_MARK, "").into_bytes();
+            }
+            zout.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            zout.write_all(&data).unwrap();
+        }
+        zout.finish().unwrap();
+    }
+    out.into_inner()
+}
+
+/// What a read gives for a file this program wrote: the pictures and shapes it wrote come back
+/// as its own objects (`images_new`, `shapes_new`). The tests of what the file holds look at them
+/// as the received ones, in the order of the drawing
+pub(crate) fn as_received(mut b: Book) -> Book {
+    for s in &mut b.sheets {
+        let mut z = (s.shapes.len() + s.images.len()) as u32;
+        for sp in &mut s.shapes_new {
+            sp.z = z;
+            z += 1;
+        }
+        for im in &mut s.images_new {
+            im.z = z;
+            z += 1;
+        }
+        let new_shapes = std::mem::take(&mut s.shapes_new);
+        s.shapes.extend(new_shapes);
+        let new_images = std::mem::take(&mut s.images_new);
+        s.images.extend(new_images);
+    }
+    b
+}
+
 mod fmt_round {
 
     /// **図形の塗りに、字の色を使わない。**
@@ -365,6 +410,7 @@ mod colwidth_round {
         let mut buf = Vec::new();
         crate::xlsx::write(&Book { sheets: vec![s], ..Default::default() }, std::io::Cursor::new(&mut buf)).unwrap();
         let (back, _) = crate::xlsx::read(std::io::Cursor::new(&buf)).unwrap();
+        let back = crate::xlsx::tests::as_received(back);
         let sp = back.sheets[0].shapes.first().expect("the box is gone");
         assert_eq!(sp.text.as_deref(), Some("\n写真をはる位置\n\n1. 縦"));
         assert_eq!(sp.text_fmt.font.as_deref(), Some("ＭＳ Ｐ明朝"));
@@ -748,6 +794,7 @@ mod carry_tests {
         let mut buf = Vec::new();
         crate::xlsx::write(&b, Cursor::new(&mut buf)).unwrap();
         let (back, _) = crate::xlsx::read(Cursor::new(&buf)).unwrap();
+        let back = crate::xlsx::tests::as_received(back);
         let got: Vec<String> = back.sheets[0].shapes.iter().map(|s| s.kind.clone()).collect();
         assert_eq!(got, ["star5", "hexagon", "wedgeEllipseCallout", "flowChartDecision"],
                    "図形の種類が往復しない");
@@ -770,6 +817,7 @@ mod carry_tests {
         let mut buf = Vec::new();
         crate::xlsx::write(&b, Cursor::new(&mut buf)).unwrap();
         let (back, rep) = crate::xlsx::read(Cursor::new(&buf)).unwrap();
+        let back = crate::xlsx::tests::as_received(back);
         assert_eq!(back.sheets[0].shapes[0].kind, "nonesuch", "名前まで失っている");
         assert!(
             rep.unsupported.iter().any(|(n, _)| n.contains("表示できない図形")),
@@ -806,6 +854,7 @@ mod carry_tests {
         let mut buf = Vec::new();
         crate::xlsx::write(&b, Cursor::new(&mut buf)).unwrap();
         let (back, _) = crate::xlsx::read(Cursor::new(&buf)).unwrap();
+        let back = crate::xlsx::tests::as_received(back);
         let sp = &back.sheets[0].shapes[0];
         assert_eq!(sp.text.as_deref(), Some("見出し"));
         assert_eq!(sp.text_fmt, b.sheets[0].shapes_new[0].text_fmt, "組み方が往復しない");
@@ -855,6 +904,7 @@ mod carry_tests {
         let mut buf = Vec::new();
         crate::xlsx::write(&b, Cursor::new(&mut buf)).unwrap();
         let (back, _) = crate::xlsx::read(Cursor::new(&buf)).unwrap();
+        let back = crate::xlsx::tests::as_received(back);
         let tf = &back.sheets[0].shapes[0].text_fmt;
         assert!(tf.sup != tf.sub, "上付きと下付きが両方立っている: {tf:?}");
     }
@@ -887,6 +937,7 @@ mod carry_tests {
         let mut buf = Vec::new();
         crate::xlsx::write(&b, Cursor::new(&mut buf)).unwrap();
         let (back, _) = crate::xlsx::read(Cursor::new(&buf)).unwrap();
+        let back = crate::xlsx::tests::as_received(back);
         assert_eq!(back.sheets[0].shapes.len(), 2);
         assert_eq!(
             back.sheets[0].shapes[1].text_fmt,
@@ -1018,6 +1069,7 @@ mod carry_tests {
         let s = String::from_utf8_lossy(&buf).to_string();
         assert!(s.contains("jo:spark-col:1.0000:") || !s.contains("jo:"), "札の形が変わった");
         let (back, _) = crate::xlsx::read(Cursor::new(&buf)).unwrap();
+        let back = crate::xlsx::tests::as_received(back);
         assert_eq!(back.sheets[0].shapes[0].kind, "spark-col", "種類を読み違えた");
         assert!((back.sheets[0].shapes[0].base - 1.0).abs() < 0.01, "底を読み違えた");
         assert_eq!(back.sheets[0].shapes[0].spark_marks, SparkMarks::default());
@@ -1054,6 +1106,7 @@ mod carry_tests {
         assert!(dx.contains("cubicBezTo"), "曲線を書いていない:\n{dx}");
 
         let (back, _) = crate::xlsx::read(Cursor::new(&buf)).unwrap();
+        let back = crate::xlsx::tests::as_received(back);
         let got = &back.sheets[0].shapes[0].points;
         assert_eq!(got.len(), 3, "点の数が変わった: {got:?}");
         let near = |a: (f32, f32), b: (f32, f32)| {
@@ -1417,6 +1470,7 @@ mod link_comment_tests {
             w.finish().unwrap();
         }
         let (b, rep) = crate::xlsx::read(std::io::Cursor::new(&out)).unwrap();
+        let b = crate::xlsx::tests::as_received(b);
         assert!(!rep.unsupported.iter().any(|(n, _)| n.contains("拡張部分の規則")), "{:?}", rep.unsupported);
         assert_eq!(b.sheets[0].cond_x14_raw.len(), 1);
         assert_eq!(b.sheets[0].cond_x14_raw[0].0, None);
@@ -1435,7 +1489,7 @@ mod link_comment_tests {
             base: 0.75,
             ..Default::default()
         });
-        let back = roundtrip(&b);
+        let back = crate::xlsx::tests::as_received(roundtrip(&b));
         let sp = back.sheets[0]
             .shapes
             .iter()
@@ -2016,6 +2070,7 @@ mod validation_roundtrip_tests {
         write(&b, &mut buf).expect("書けない");
         buf.set_position(0);
         let (back, _) = read(buf).expect("読めない");
+        let back = crate::xlsx::tests::as_received(back);
         // 読み側は images(読んだ画像)に入る。位置と大きさが保たれている
         assert_eq!(back.sheets[0].images.len(), 1, "画像が往復しない");
         let im = &back.sheets[0].images[0];
@@ -2050,6 +2105,7 @@ mod validation_roundtrip_tests {
         write(&b, &mut buf).expect("書けない");
         buf.set_position(0);
         let (back, _) = read(buf).expect("読めない");
+        let back = crate::xlsx::tests::as_received(back);
         let sh = &back.sheets[0];
         assert_eq!((sh.shapes.len(), sh.images.len()), (1, 1));
         assert!(sh.images[0].z > sh.shapes[0].z, "the photo is not above its frame");
@@ -2069,6 +2125,7 @@ mod validation_roundtrip_tests {
         write(&b, &mut buf).expect("書けない");
         buf.set_position(0);
         let (back, _) = read(buf).expect("読めない");
+        let back = crate::xlsx::tests::as_received(back);
         let sp = &back.sheets[0].shapes[0];
         let (to, tdx, tdy) = sp.to.expect("the second cell was lost");
         assert_eq!(to, Pos::parse("D6").unwrap());
@@ -2649,12 +2706,13 @@ mod image_roundtrip_tests {
         write(&b, &mut buf).expect("書けない");
         buf.set_position(0);
         let (back, _) = read(buf).expect("読めない");
-        let ims = &back.sheets[0].images;
+        // The picture this program wrote is its own object again, not a received one
+        assert!(back.sheets[0].images.is_empty(), "the picture written here came back as a received one");
+        let ims = &back.sheets[0].images_new;
         assert_eq!(ims.len(), 1, "画像が往復しない");
         assert_eq!(ims[0].at, Pos::new(2, 3), "アンカーのセルが違う");
         assert!((ims[0].width_px - 300.0).abs() < 1.0, "幅が違う: {}", ims[0].width_px);
         assert_eq!(ims[0].data, png(), "実体が化けた");
-        assert!(back.sheets[0].images_new.is_empty(), "読んだ画像が「挿した側」に入った");
     }
 
     #[test]
@@ -2673,8 +2731,10 @@ mod image_roundtrip_tests {
         });
         let mut buf1 = Cursor::new(Vec::new());
         write(&b, &mut buf1).expect("書けない");
+        buf1 = Cursor::new(crate::xlsx::tests::unmark(&buf1.into_inner())); // the drawing of another program
         buf1.set_position(0);
         let (mut b2, _) = read(buf1.clone()).expect("読めない");
+        let mut b2 = crate::xlsx::tests::as_received(b2);
         assert_eq!(b2.sheets[0].images.len(), 1);
         b2.sheets[0].images_new.push(SheetImage {
             at: Pos::new(5, 5),
@@ -2690,6 +2750,9 @@ mod image_roundtrip_tests {
         write_with(&b2, Some(buf1), &mut buf2).expect("書けない");
         buf2.set_position(0);
         let (b3, _) = read(buf2).expect("読めない");
+        // One is the received one, one is this program's own
+        assert_eq!((b3.sheets[0].images.len(), b3.sheets[0].images_new.len()), (1, 1));
+        let b3 = crate::xlsx::tests::as_received(b3);
         assert_eq!(b3.sheets[0].images.len(), 2, "継ぎ足しで枚数が合わない");
         assert!(
             b3.sheets[0].images.iter().any(|im| im.at == Pos::new(5, 5)),
@@ -2708,8 +2771,10 @@ mod image_roundtrip_tests {
         b.sheets[0].images_new.push(pic(Pos::new(10, 5), 200.0, 100.0));
         let mut buf1 = Cursor::new(Vec::new());
         write(&b, &mut buf1).expect("write");
+        buf1 = Cursor::new(crate::xlsx::tests::unmark(&buf1.into_inner())); // the drawing of another program
         buf1.set_position(0);
         let (mut b2, _) = read(buf1.clone()).expect("read");
+        let mut b2 = crate::xlsx::tests::as_received(b2);
         assert_eq!(b2.sheets[0].images.len(), 2);
         // The first is moved, the second is made smaller
         b2.sheets[0].images[0].at = Pos::new(3, 2);
@@ -3120,6 +3185,7 @@ mod shape_roundtrip_tests {
         write(&b, &mut buf).expect("書けない");
         buf.set_position(0);
         let (back, _) = read(buf).expect("読めない");
+        let back = crate::xlsx::tests::as_received(back);
         let sp = &back.sheets[0].shapes;
         assert_eq!(sp.len(), 1, "図形が往復しない");
         assert_eq!(sp[0].kind, "rightArrow");
@@ -3161,6 +3227,7 @@ mod shape_roundtrip_tests {
         write(&b, &mut buf).expect("書けない");
         buf.set_position(0);
         let (back, _) = read(buf).expect("読めない");
+        let back = crate::xlsx::tests::as_received(back);
         let sp = &back.sheets[0].shapes;
         assert_eq!(sp.len(), 1, "the read shape was not written");
         assert_eq!(sp[0].text.as_deref(), Some("写真"));
@@ -3188,6 +3255,7 @@ mod shape_roundtrip_tests {
         write(&b, &mut buf).expect("書けない");
         buf.set_position(0);
         let (back, _) = read(buf).expect("読めない");
+        let back = crate::xlsx::tests::as_received(back);
         let sp = &back.sheets[0].shapes;
         assert_eq!(sp.len(), 1, "図形が往復しない");
         assert!((sp[0].rot - 30.0).abs() < 0.01, "回転が往復しない: {}", sp[0].rot);
@@ -3213,6 +3281,7 @@ mod shape_roundtrip_tests {
         write(&b2, &mut buf2).expect("書けない");
         buf2.set_position(0);
         let (back2, _) = read(buf2).expect("読めない");
+        let back2 = crate::xlsx::tests::as_received(back2);
         let q = &back2.sheets[0].shapes[0];
         assert!(q.rot == 0.0 && !q.flip_h && !q.flip_v && !q.shadow);
         assert!((q.alpha - 1.0).abs() < 0.01 && (q.line_w - 1.5).abs() < 0.01);
@@ -3250,6 +3319,7 @@ mod textbox_spark_roundtrip_tests {
         write(&b, &mut buf).expect("書けない");
         buf.set_position(0);
         let (back, _) = read(buf).expect("読めない");
+        let back = crate::xlsx::tests::as_received(back);
         let sp = &back.sheets[0].shapes;
         assert_eq!(sp.len(), 2, "図形が往復しない: {sp:?}");
         let tb = sp.iter().find(|s| s.kind == "rect").expect("文字箱が無い");
@@ -3472,6 +3542,7 @@ mod script_roundtrip_tests {
         write(&b, &mut buf).expect("書けない");
         buf.set_position(0);
         let (back, _) = read(buf).expect("読めない");
+        let back = crate::xlsx::tests::as_received(back);
         let sp = &back.sheets[0].shapes[0];
         assert!((sp.dx_px - 30.0).abs() < 0.2, "colOff が往復しない: {}", sp.dx_px);
         assert!((sp.dy_px - 12.0).abs() < 0.2, "rowOff が往復しない: {}", sp.dy_px);
@@ -4731,6 +4802,7 @@ fn grouped_shapes_survive_a_round_trip() {
     assert_eq!(x.matches("<xdr:oneCellAnchor>").count(), 2, "入れ物の数が違う");
 
     let (b2, _) = super::read(std::io::Cursor::new(&buf)).expect("読めない");
+    let b2 = crate::xlsx::tests::as_received(b2);
     let sp = &b2.sheets[0].shapes;
     assert_eq!(sp.len(), 3, "図形の数が違う");
     assert_eq!(sp[0].group, 1, "束の番号が落ちた");
@@ -5241,6 +5313,7 @@ pub(crate) mod picture_formats {
                 write(&b, &mut again).expect("written");
                 again.set_position(0);
                 let (back, _) = read(again).expect("read");
+                let back = crate::xlsx::tests::as_received(back);
                 assert_eq!(back.sheets[0].images.len(), 1, "{ext}");
                 assert_eq!(back.sheets[0].images[0].data, bytes, "{ext}");
             }
@@ -5862,6 +5935,7 @@ mod smartart_tests {
         let mut out = Cursor::new(Vec::new());
         write_with(&b, Some(Cursor::new(src)), &mut out).expect("write");
         let (b2, _) = read(Cursor::new(out.into_inner())).unwrap();
+        let b2 = crate::xlsx::tests::as_received(b2);
         // the moved shape is where it was, the deleted one is back, the new one is added
         assert_eq!(b2.sheets[0].shapes.len(), 3 + 1);
         assert_eq!(b2.sheets[0].shapes[0].dx_px, old);
@@ -6578,5 +6652,95 @@ mod chart_read_tests {
         // Read again: the same chart
         let (again, _) = read(Cursor::new(z.into_inner().into_inner())).unwrap();
         assert_eq!(again.sheets[0].shapes.len(), book.sheets[0].shapes.len());
+    }
+}
+
+
+#[cfg(test)]
+mod own_objects_tests {
+    use super::*;
+    use book::{SheetImage, SheetShape};
+    use std::io::{Cursor, Read};
+
+    fn png() -> Vec<u8> {
+        book::image_format::BLANK_PNG.to_vec()
+    }
+
+    fn names(bytes: &[u8]) -> Vec<String> {
+        let mut z = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+        (0..z.len()).map(|i| z.by_index(i).unwrap().name().to_string()).collect()
+    }
+
+    fn text(bytes: &[u8], name: &str) -> String {
+        let mut z = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+        let mut s = String::new();
+        z.by_name(name).unwrap().read_to_string(&mut s).unwrap();
+        s
+    }
+
+    fn rect(at: Pos) -> SheetShape {
+        SheetShape { at, width_px: 50.0, height_px: 30.0, kind: "rect".into(), line: Some("1B6E3C".into()), ..Default::default() }
+    }
+
+    fn pic(at: Pos) -> SheetImage {
+        SheetImage { at, dx_px: 0.0, dy_px: 0.0, width_px: 40.0, height_px: 20.0, data: png(), z: 0 }
+    }
+
+    fn save(b: &Book, original: Option<&[u8]>) -> Vec<u8> {
+        let mut out = Cursor::new(Vec::new());
+        match original {
+            Some(o) => write_with(b, Some(Cursor::new(o.to_vec())), &mut out).unwrap(),
+            None => write(b, &mut out).unwrap(),
+        }
+        out.into_inner()
+    }
+
+    /// Objects the program wrote come back as its own objects, are written once by every later
+    /// save, and one deleted since leaves nothing behind: no anchor, no relationship, no picture
+    #[test]
+    fn a_deleted_object_leaves_nothing_in_the_next_save() {
+        let mut b = Book::new();
+        b.sheets[0].shapes_new.push(rect(Pos::new(1, 1)));
+        b.sheets[0].shapes_new.push(rect(Pos::new(5, 1)));
+        b.sheets[0].images_new.push(pic(Pos::new(9, 1)));
+        let first = save(&b, None);
+        let (b1, _) = read(Cursor::new(first.clone())).unwrap();
+        assert_eq!((b1.sheets[0].shapes.len(), b1.sheets[0].shapes_new.len()), (0, 2), "own shapes");
+        assert_eq!((b1.sheets[0].images.len(), b1.sheets[0].images_new.len()), (0, 1), "own picture");
+        assert!(names(&first).iter().any(|n| n.starts_with("xl/media/")), "the picture is in the file");
+        // Saved again without any change: the same objects, each once
+        let second = save(&b1, Some(&first));
+        let d = names(&second).into_iter().find(|n| n.starts_with("xl/drawings/") && n.ends_with(".xml") && !n.contains("_rels")).unwrap();
+        let dx = text(&second, &d);
+        assert_eq!(dx.matches("<xdr:sp ").count() + dx.matches("<xdr:sp>").count(), 2, "{dx}");
+        assert_eq!(dx.matches("<xdr:pic>").count(), 1, "{dx}");
+        // Delete the picture and one shape, save again
+        let (mut b2, _) = read(Cursor::new(second.clone())).unwrap();
+        b2.sheets[0].images_new.clear();
+        b2.sheets[0].shapes_new.remove(0);
+        let third = save(&b2, Some(&second));
+        let dx = text(&third, &d);
+        assert_eq!(dx.matches("<xdr:pic>").count(), 0, "{dx}");
+        assert_eq!(dx.matches("<xdr:sp ").count() + dx.matches("<xdr:sp>").count(), 1, "{dx}");
+        assert!(!names(&third).iter().any(|n| n.starts_with("xl/media/")), "a picture of a deleted object is left in the file: {:?}", names(&third));
+        let rels = text(&third, &d.replace("drawings/", "drawings/_rels/").replace(".xml", ".xml.rels"));
+        assert!(!rels.contains("image"), "a relationship of a deleted picture is left: {rels}");
+        // The file is still read, with the one shape left
+        let (b3, _) = read(Cursor::new(third)).unwrap();
+        assert_eq!((b3.sheets[0].shapes_new.len(), b3.sheets[0].images_new.len()), (1, 0));
+    }
+
+    /// The anchors of another program are never taken out
+    #[test]
+    fn the_drawing_of_another_program_stays_when_the_program_saves_its_own_objects() {
+        let mut b = Book::new();
+        b.sheets[0].images_new.push(pic(Pos::new(0, 0)));
+        let first = unmark(&save(&b, None));
+        let (mut b1, _) = read(Cursor::new(first.clone())).unwrap();
+        assert_eq!(b1.sheets[0].images.len(), 1, "received");
+        b1.sheets[0].shapes_new.push(rect(Pos::new(4, 4)));
+        let second = save(&b1, Some(&first));
+        let (b2, _) = read(Cursor::new(second)).unwrap();
+        assert_eq!((b2.sheets[0].images.len(), b2.sheets[0].shapes_new.len()), (1, 1));
     }
 }

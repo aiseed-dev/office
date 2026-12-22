@@ -4510,9 +4510,16 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
             let dmap = parse_rels(&rx);
             // The anchors come in file order, which is the stacking order:
             // the first at the bottom (ECMA-376 Part 1 §20.5.2.35, §19.3.1.45)
-            for (z, (at, ox_emu, oy_emu, cx_emu, cy_emu, kind)) in
-                parse_drawing_anchors_with(&dx, &theme_colors).into_iter().enumerate()
-            {
+            // The anchors an earlier save of this program wrote carry its mark: the pictures
+            // and shapes in them are this program's own objects again (`images_new`,
+            // `shapes_new`), which the next save writes from the model and takes out of the
+            // carried drawing; the others are the received drawing of another program
+            let (anchor_list, anchor_spans) = parse_drawing_anchors_spans(&dx, &theme_colors);
+            for (z, (at, ox_emu, oy_emu, cx_emu, cy_emu, kind)) in anchor_list.into_iter().enumerate() {
+                let own = anchor_spans
+                    .get(z)
+                    .and_then(|&(a, b)| dx.get(a..b))
+                    .is_some_and(|t| t.contains(super::write::OWN_MARK));
                 let z = z as u32;
                 let (width_px, height_px) =
                     (cx_emu as f32 / 9525.0, cy_emu as f32 / 9525.0);
@@ -4536,15 +4543,20 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
                         // The offset inside the from cell (xdr:from colOff and
                         // rowOff), as for shapes; a photo placed in the middle
                         // of its box came back at the box's corner
-                        sh.images.push(book::SheetImage {
+                        let pic = book::SheetImage {
                             at,
                             dx_px: ox_emu as f32 / 9525.0,
                             dy_px: oy_emu as f32 / 9525.0,
                             width_px,
                             height_px,
                             data,
-                            z,
-                        });
+                            z: if own { 0 } else { z },
+                        };
+                        if own {
+                            sh.images_new.push(pic);
+                        } else {
+                            sh.images.push(pic);
+                        }
                     }
                     DrawKind::Shape(mut sp) => {
                         // **描けない形を黙って四角にしない。** 保存では
@@ -4560,8 +4572,13 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
                         // 図形の集まりが保存後も同じ場所に見える
                         sp.dx_px = ox_emu as f32 / 9525.0;
                         sp.dy_px = oy_emu as f32 / 9525.0;
-                        sp.z = z;
-                        sh.shapes.push(*sp);
+                        if own {
+                            sp.z = 0;
+                            sh.shapes_new.push(*sp);
+                        } else {
+                            sp.z = z;
+                            sh.shapes.push(*sp);
+                        }
                     }
                     // **SmartArt.** The laid-out result (the diagram drawing part) is
                     // read as shapes inside the frame. They are display copies: the

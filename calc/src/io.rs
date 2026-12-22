@@ -1787,25 +1787,28 @@ impl Calc {
                 self.set_path(Some(p));
                 self.drop_recover();
                 self.dirty = false;
-                // Pictures and shapes added since opening are now in the
-                // file just written, so the next save must not write them
-                // twice. After saving an ods they stay new: a later save as
-                // xlsx has no xlsx original to carry them over from
+                // The pictures, shapes, text boxes and sparklines made in the app stay the
+                // app's own objects after the save: the file marks their anchors, and the next
+                // save takes them out of the carried drawing and writes them again from the
+                // model, so a save never writes one twice and a deleted one is gone from the
+                // file. Only the charts made through Python (`chart_part`) are written as parts
+                // of their own that the next save carries over, so they become received ones
+                let mut moved_chart = false;
                 for sh in self.book.sheets.iter_mut().filter(|_| !as_ods) {
-                    // The pictures made here are the last anchors of the drawing now; a
-                    // later move finds them by z = MAX (see the xlsx writer)
-                    let mut moved = std::mem::take(&mut sh.images_new);
-                    for im in &mut moved {
-                        im.z = u32::MAX;
+                    if sh.shapes_new.iter().any(|s| s.chart_part != 0) {
+                        let (charts, rest): (Vec<_>, Vec<_>) =
+                            std::mem::take(&mut sh.shapes_new).into_iter().partition(|s| s.chart_part != 0);
+                        sh.shapes_new = rest;
+                        sh.shapes.extend(charts);
+                        moved_chart = true;
                     }
-                    sh.images.extend(moved);
-                    let moved = std::mem::take(&mut sh.shapes_new);
-                    sh.shapes.extend(moved);
                 }
-                self.shape_sel = None;
-                self.img_sel = None;
-                self.img_drag = None;
-                self.point_edit = None;
+                if moved_chart {
+                    self.shape_sel = None;
+                    self.shape_multi.clear();
+                    self.shape_drag = None;
+                    self.point_edit = None;
+                }
             }
             Err(e) => self.status = ui::tf!("cant_save", e).into(),
         }
