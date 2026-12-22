@@ -2308,11 +2308,15 @@
   "kind": "msg"
  },
  {
+  "key": "confirm_delete_sheet",
+  "kind": "msg"
+ },
+ {
   "key": "cant_delete_no_visible",
   "kind": "msg"
  },
  {
-  "key": "deleted_sheet_cant_undone",
+  "key": "deleted_sheet",
   "kind": "msg"
  },
  {

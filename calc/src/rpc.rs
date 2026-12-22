@@ -191,7 +191,7 @@ impl Host for Calc {
     fn delete_sheet(&mut self, si: usize) -> Result<String, String> {
         let n = self.delete_sheet_at(si)?;
         self.status =
-            ui::tf!("deleted_sheet_cant_undone", n).into();
+            ui::tf!("deleted_sheet", n).into();
         Ok(n)
     }
 

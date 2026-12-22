@@ -959,6 +959,34 @@ impl Calc {
         }
     }
 
+    /// The list of sheets as it is now, as a step of Undo (`Hikae::Layout`)
+    pub(crate) fn layout_step(&self) -> crate::Hikae {
+        crate::Hikae::Layout(
+            self.active,
+            Box::new(crate::Layout {
+                sheets: self.book.sheets.clone(),
+                names_raw: self.book.names_raw.clone(),
+                pivots: self.book.pivots.clone(),
+                ui: self.sheet_ui.clone(),
+            }),
+        )
+    }
+
+    /// Call before the list of sheets changes (insert, delete, copy, move, hide): one Undo
+    /// brings the list back, as in Euro-Office
+    pub(crate) fn checkpoint_layout(&mut self) {
+        self.edits += 1;
+        self.long_check = true;
+        self.remember_ui();
+        let step = self.layout_step();
+        self.undo_stack.push(vec![step]);
+        if self.undo_stack.len() > 100 {
+            self.undo_stack.remove(0);
+        }
+        self.redo_stack.clear();
+        self.trim_large_undo();
+    }
+
     pub(crate) fn checkpoint_book(&mut self) {
         self.edits += 1;
         self.long_check = true;
@@ -1002,6 +1030,7 @@ impl Calc {
             crate::Hikae::ReadOnlyRec(i, _) => crate::Hikae::ReadOnlyRec(*i, self.book.read_only_rec),
             crate::Hikae::Theme(i, _) => crate::Hikae::Theme(*i, self.book.theme.clone()),
             crate::Hikae::Pivots(i, _) => crate::Hikae::Pivots(*i, self.book.pivots.clone()),
+            crate::Hikae::Layout(..) => self.layout_step(),
             crate::Hikae::LockStructure(i, _, _) => {
                 crate::Hikae::LockStructure(*i, self.book.lock_structure, self.book.lock_key.clone())
             }
@@ -1030,6 +1059,18 @@ impl Calc {
             crate::Hikae::ReadOnlyRec(_, on) => self.book.read_only_rec = on,
             crate::Hikae::Theme(_, colours) => self.book.theme = colours,
             crate::Hikae::Pivots(_, list) => self.book.pivots = list,
+            crate::Hikae::Layout(at, l) => {
+                let l = *l;
+                self.book.sheets = l.sheets;
+                self.book.names_raw = l.names_raw;
+                self.book.pivots = l.pivots;
+                self.sheet_ui = l.ui;
+                self.active = at.min(self.book.sheets.len() - 1);
+                self.watch.retain(|w| w.0 < self.book.sheets.len());
+                self.clip_range = None;
+                self.restore_ui();
+                crate::recalc_all(&mut self.book);
+            }
             crate::Hikae::LockStructure(_, on, key) => {
                 self.book.lock_structure = on;
                 self.book.lock_key = key;
@@ -1079,12 +1120,15 @@ impl Calc {
         let first = batch.first().map(|h| h.sheet());
         for h in batch {
             let idx = h.sheet();
-            if idx >= self.book.sheets.len() {
+            let layout = matches!(h, crate::Hikae::Layout(..));
+            if idx >= self.book.sheets.len() && !layout {
                 continue;
             }
             redo.push(self.ura(&h));
             self.ateru(h);
-            put_back.push(idx);
+            if !layout {
+                put_back.push(idx);
+            }
         }
         self.recalc_put_back(put_back);
         self.redo_stack.push(redo);
@@ -1118,10 +1162,13 @@ impl Calc {
         let first = batch.first().map(|h| h.sheet());
         for h in batch {
             let idx = h.sheet();
-            if idx < self.book.sheets.len() {
+            let layout = matches!(h, crate::Hikae::Layout(..));
+            if idx < self.book.sheets.len() || layout {
                 undo.push(self.ura(&h));
                 self.ateru(h);
-                put_back.push(idx);
+                if !layout {
+                    put_back.push(idx);
+                }
             }
         }
         self.recalc_put_back(put_back);

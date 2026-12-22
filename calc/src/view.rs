@@ -3300,6 +3300,14 @@ impl Render for Calc {
                     chrome.text2
                 })
                 .cursor_pointer().hover(move |s| s.bg(chrome.hover))
+                .on_drag(crate::movedlg::TabDrag(i), {
+                    let label = SharedString::from(s.name.clone());
+                    move |_, _, _, cx| cx.new(|_| crate::movedlg::TabGhost(label.clone()))
+                })
+                .on_drop(cx.listener(move |this, d: &crate::movedlg::TabDrag, _, cx| {
+                    this.drag_sheet_tab(d.0, i);
+                    cx.notify()
+                }))
                 .child(SharedString::from(format!(
                     "{}{}",
                     if s.protected { "🔒" } else { "" },

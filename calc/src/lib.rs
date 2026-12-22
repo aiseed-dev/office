@@ -129,6 +129,8 @@ mod linefmt_tests;
 #[cfg(test)]
 mod tabledel_tests;
 #[cfg(test)]
+mod sheettab_tests;
+#[cfg(test)]
 mod lossy_tests;
 #[cfg(test)]
 mod skiphidden_tests;
@@ -188,13 +190,26 @@ pub(crate) enum Hikae {
     /// The pivot tables of the workbook (`book.pivots`): their settings, and whether they
     /// exist, belong to the step that changes them
     Pivots(usize, Vec<book::PivotDef>),
+    /// The list of sheets itself (insert, delete, copy, move, hide): the sheets in their order,
+    /// the raw defined names, the pivot tables and the place each sheet was left at. The number
+    /// is the sheet that shows when it is taken back.
+    Layout(usize, Box<Layout>),
+}
+
+/// What `Hikae::Layout` keeps
+#[derive(Clone)]
+pub(crate) struct Layout {
+    pub(crate) sheets: Vec<book::Sheet>,
+    pub(crate) names_raw: Vec<String>,
+    pub(crate) pivots: Vec<book::PivotDef>,
+    pub(crate) ui: Vec<(Pos, Pos, Option<Pos>)>,
 }
 
 impl Hikae {
     /// どのシートの控えか
     pub(crate) fn sheet(&self) -> usize {
         match self {
-            Hikae::Marugoto(i, _) | Hikae::Sabun(i, _, _, _) | Hikae::Format(i, _) | Hikae::ReadOnlyRec(i, _) | Hikae::Theme(i, _) | Hikae::LockStructure(i, _, _) | Hikae::Pivots(i, _) => *i,
+            Hikae::Marugoto(i, _) | Hikae::Sabun(i, _, _, _) | Hikae::Format(i, _) | Hikae::ReadOnlyRec(i, _) | Hikae::Theme(i, _) | Hikae::LockStructure(i, _, _) | Hikae::Pivots(i, _) | Hikae::Layout(i, _) => *i,
         }
     }
 }

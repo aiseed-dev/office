@@ -4806,14 +4806,12 @@ impl Calc {
                     return;
                 }
                 // xlsx のシート名の決まり: 31字まで・: \\ / ? * [ ] は使えない
-                if text.chars().count() > 31
-                    || text.contains([':', '\\', '/', '?', '*', '[', ']'])
-                {
+                if !sheet_name_valid(&text) {
                     self.status = ui::tf!("cannot_sheet_name_up", text)
                     .into();
                     return;
                 }
-                if self.book.sheets.iter().enumerate().any(|(i, s)| i != t && s.name == text) {
+                if sheet_name_taken(&self.book, &text, Some(t)) {
                     self.status = ui::tf!("already_exists", text).into();
                     return;
                 }
@@ -5814,6 +5812,7 @@ impl Calc {
         }
         let name = unique_sheet_name(&self.book);
         let fresh = self.book.fresh_sheet(&name);
+        self.checkpoint_layout();
         self.book.sheets.push(fresh);
         self.dirty = true;
         self.switch_sheet(self.book.sheets.len() - 1);
@@ -5966,9 +5965,16 @@ impl Calc {
         self.dirty = true;
     }
 
+    /// The list of sheets changed by a step that `checkpoint_layout` took first: the older
+    /// steps keep their sheet numbers, because Undo brings the old list back before it reaches them
+    pub(crate) fn sheets_changed(&mut self) {
+        self.clip_range = None;
+        self.dirty = true;
+    }
+
     /// シートを削除する(タブのメニューと橋(rpc)の共有 — 同じ作法で断る)。
-    /// 返りは消したシートの名前。undo は消える(sheets_restructured)。
-    pub(crate) fn delete_sheet_at(&mut self, t: usize) -> Result<String, String> {
+    /// 返りは消したシートの名前。元に戻す操作でシートの並びごと戻る(checkpoint_layout)。
+    pub(crate) fn delete_sheet_check(&self, t: usize) -> Result<(), String> {
         if t >= self.book.sheets.len() {
             return Err(ui::t!("there_no_such_sheet").to_string());
         }
@@ -5986,10 +5992,16 @@ impl Calc {
             )
             .to_string());
         }
+        Ok(())
+    }
+
+    pub(crate) fn delete_sheet_at(&mut self, t: usize) -> Result<String, String> {
+        self.delete_sheet_check(t)?;
         if !self.commit() {
             return Err(ui::t!("what_typing_rejected_validation").to_string());
         }
         self.remember_ui();
+        self.checkpoint_layout();
         let name = self.book.sheets[t].name.clone();
         self.book.remove_sheet(t);
         self.sheet_ui.remove(t);
@@ -6007,7 +6019,7 @@ impl Calc {
                 self.active = i;
             }
         }
-        self.sheets_restructured();
+        self.sheets_changed();
         self.restore_ui();
         self.sync_input();
         // The formulas that read the sheet are errors now, on whichever sheet they are
@@ -6028,17 +6040,14 @@ impl Calc {
         let new_name = match name {
             None => copy_sheet_name(&self.book, &self.book.sheets[t].name),
             Some(n) => {
-                if n.is_empty()
-                    || n.chars().count() > 31
-                    || n.contains([':', '\\', '/', '?', '*', '[', ']'])
-                {
+                if !sheet_name_valid(n) {
                     return Err(ui::tf!(
                         "cannot_sheet_name_up",
                         n
                     )
                     .to_string());
                 }
-                if self.book.sheets.iter().any(|s| s.name == n) {
+                if sheet_name_taken(&self.book, n, None) {
                     return Err(ui::tf!("already_exists", n).to_string());
                 }
                 n.to_string()
@@ -6048,6 +6057,7 @@ impl Calc {
             return Err(ui::t!("what_typing_rejected_validation").to_string());
         }
         self.remember_ui();
+        self.checkpoint_layout();
         let mut copy = self.book.copy_of_sheet(t, &new_name);
         copy.hidden = false;
         self.book.sheets.insert(t + 1, copy);
@@ -6057,7 +6067,7 @@ impl Calc {
                 w.0 += 1;
             }
         }
-        self.sheets_restructured();
+        self.sheets_changed();
         self.active = t + 1;
         self.restore_ui();
         self.sync_input();
@@ -6078,6 +6088,7 @@ impl Calc {
             return Err(ui::t!("last_sheet_cant_hidden").to_string());
         }
         self.remember_ui();
+        self.checkpoint_layout();
         self.book.sheets[t].hidden = hidden;
         if hidden && self.active == t {
             if let Some(i) = self.book.sheets.iter().position(|s| !s.hidden) {
@@ -6110,6 +6121,7 @@ impl Calc {
                 let name = unique_sheet_name(&self.book);
                 // Euro-Office inserts the new sheet before the one the menu was opened on
                 let fresh = self.book.fresh_sheet(&name);
+                self.checkpoint_layout();
                 self.book.sheets.insert(t, fresh);
                 self.sheet_ui.insert(t, (Pos::new(0, 0), Pos::new(0, 0), None));
                 for w in self.watch.iter_mut() {
@@ -6117,20 +6129,17 @@ impl Calc {
                         w.0 += 1;
                     }
                 }
-                self.sheets_restructured();
+                self.sheets_changed();
                 self.active = t;
                 self.restore_ui();
                 self.sync_input();
                 self.status = ui::tf!("inserted_sheet", name).into();
             }
             "delete" => {
-                self.status = match self.delete_sheet_at(t) {
-                    Ok(name) => {
-                        ui::tf!("deleted_sheet_cant_undone", name)
-                            .into()
-                    }
-                    Err(e) => e.into(),
-                };
+                // Euro-Office asks first; the sheet goes when OK is pressed
+                self.sheet_menu_at = None;
+                self.ask_delete_sheet(t);
+                return;
             }
             "rename" => {
                 self.begin_sheet_rename(t);
@@ -6168,6 +6177,7 @@ impl Calc {
                     self.sheet_menu_at = None;
                     return;
                 };
+                self.checkpoint_layout();
                 self.book.sheets.swap(t, to);
                 self.sheet_ui.swap(t, to);
                 for w in self.watch.iter_mut() {
@@ -6178,7 +6188,7 @@ impl Calc {
                 } else if self.active == to {
                     self.active = t;
                 }
-                self.sheets_restructured();
+                self.sheets_changed();
                 self.status = ui::tf!("moved_sheet", self.book.sheets[to].name)
                     .into();
             }

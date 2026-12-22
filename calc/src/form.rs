@@ -34,6 +34,8 @@ pub(crate) enum FormData {
     Group(crate::groupdlg::GroupDlg),
     TextCol(crate::textcoldlg::TextColDlg),
     CreateTable(crate::tblfmt::CreateTableDlg),
+    /// The question before a sheet is deleted (the sheet's number)
+    DeleteSheet(usize),
 }
 
 /// An open dialog.
@@ -67,7 +69,7 @@ impl Form {
             FormData::Series(d) => d.editor_of(self.focus).min(self.eds.len() - 1),
             FormData::TextCol(d) => d.editor_of(self.focus).min(self.eds.len() - 1),
             FormData::CreateTable(d) => d.editor_of(self.focus).min(self.eds.len() - 1),
-            FormData::Dedup(_) | FormData::MoveCopy(_) | FormData::CfManager(_) | FormData::NameMgr(_) | FormData::NamePaste(_) | FormData::PasteSpecial(_) | FormData::Phonetic(_) | FormData::Subtotal(_) | FormData::Group(_) => 0,
+            FormData::DeleteSheet(_) | FormData::Dedup(_) | FormData::MoveCopy(_) | FormData::CfManager(_) | FormData::NameMgr(_) | FormData::NamePaste(_) | FormData::PasteSpecial(_) | FormData::Phonetic(_) | FormData::Subtotal(_) | FormData::Group(_) => 0,
         }
     }
 
@@ -89,7 +91,7 @@ impl Form {
             FormData::TextCol(d) => Some(&mut d.menu),
             FormData::CreateTable(_) => None,
             FormData::HeaderFooter(_) | FormData::Color(_) | FormData::Margins(_) | FormData::Protect(_) | FormData::NewFormat(_) => None,
-            FormData::NameMgr(_) | FormData::NamePaste(_) | FormData::Dedup(_) | FormData::MoveCopy(_) | FormData::PasteSpecial(_) | FormData::Phonetic(_) => None,
+            FormData::NameMgr(_) | FormData::NamePaste(_) | FormData::DeleteSheet(_) | FormData::Dedup(_) | FormData::MoveCopy(_) | FormData::PasteSpecial(_) | FormData::Phonetic(_) => None,
         }
     }
 }
@@ -253,7 +255,7 @@ impl Calc {
                 d.menu = 0;
                 f.focus = d.next_slot(f.focus);
             }
-            FormData::CfManager(_) | FormData::NameMgr(_) | FormData::NamePaste(_) | FormData::Dedup(_) | FormData::MoveCopy(_) | FormData::PasteSpecial(_) | FormData::Phonetic(_) | FormData::Subtotal(_) | FormData::Group(_) => {}
+            FormData::CfManager(_) | FormData::NameMgr(_) | FormData::NamePaste(_) | FormData::DeleteSheet(_) | FormData::Dedup(_) | FormData::MoveCopy(_) | FormData::PasteSpecial(_) | FormData::Phonetic(_) | FormData::Subtotal(_) | FormData::Group(_) => {}
         }
     }
 
@@ -278,7 +280,7 @@ impl Calc {
             FormData::HeaderFooter(_) => {}
             FormData::Margins(d) => d.step(f.focus, down, &mut f.eds),
             FormData::PasteSpecial(d) => d.step(down),
-            FormData::Protect(_) | FormData::Symbol(_) | FormData::NewFormat(_) | FormData::Phonetic(_) | FormData::Series(_) | FormData::Subtotal(_) | FormData::Group(_) | FormData::TextCol(_) | FormData::CreateTable(_) => {}
+            FormData::DeleteSheet(_) | FormData::Protect(_) | FormData::Symbol(_) | FormData::NewFormat(_) | FormData::Phonetic(_) | FormData::Series(_) | FormData::Subtotal(_) | FormData::Group(_) | FormData::TextCol(_) | FormData::CreateTable(_) => {}
             FormData::Color(d) => d.step(f.focus, down, &mut f.eds),
             FormData::Link(d) => d.step(f.focus, down, sheets),
             FormData::NameEdit(d) => d.step(f.focus, down, sheets),
@@ -327,6 +329,7 @@ impl Calc {
             FormData::Link(d) => self.link_ok(d, f.eds),
             FormData::Dedup(d) => self.dedup_ok(d, f.eds),
             FormData::MoveCopy(d) => self.move_copy_ok(d),
+            FormData::DeleteSheet(t) => self.delete_sheet_ok(t),
             FormData::PageSetup(d) => self.page_setup_ok(d, f.eds),
             FormData::HeaderFooter(d) => self.header_footer_ok(d, f.eds),
             FormData::Margins(d) => self.margins_ok(d, f.eds),
@@ -362,6 +365,7 @@ impl Calc {
             FormData::Link(d) => Some(self.link_view(d, f, ch, us, cx)),
             FormData::Dedup(d) => Some(self.dedup_view(d, ch, us, cx)),
             FormData::MoveCopy(d) => Some(self.move_copy_view(d, ch, us, cx)),
+            FormData::DeleteSheet(_) => Some(self.delete_sheet_view(ch, us, cx)),
             FormData::PageSetup(d) => Some(self.page_setup_view(d, f, ch, us, cx)),
             FormData::HeaderFooter(_) => Some(self.header_footer_view(f, ch, us, cx)),
             FormData::Margins(d) => Some(self.margins_view(d, f, ch, us, cx)),

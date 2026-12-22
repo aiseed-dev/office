@@ -24,7 +24,41 @@ impl MoveCopy {
     }
 }
 
+/// What is dragged when a sheet tab is moved with the mouse: the number of the sheet
+#[derive(Clone, Copy)]
+pub(crate) struct TabDrag(pub(crate) usize);
+
+/// The label that follows the pointer while a tab is dragged
+pub(crate) struct TabGhost(pub(crate) SharedString);
+
+impl gpui::Render for TabGhost {
+    fn render(&mut self, _: &mut gpui::Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().px_2().py_1().bg(gpui::rgb(0xFFFFFF)).border_1().border_color(gpui::rgb(0x888888)).text_size(px(12.0)).text_color(gpui::rgb(0x222222)).child(self.0.clone())
+    }
+}
+
 impl Calc {
+    /// Moves sheet `from` to the place of sheet `to` by dragging its tab (Euro-Office); one Undo
+    pub(crate) fn drag_sheet_tab(&mut self, from: usize, to: usize) {
+        let n = self.book.sheets.len();
+        if from == to || from >= n || to >= n || self.structure_locked() {
+            return;
+        }
+        self.remember_ui();
+        self.checkpoint_layout();
+        let mut at = from;
+        while at < to {
+            self.swap_sheets(at, at + 1);
+            at += 1;
+        }
+        while at > to {
+            self.swap_sheets(at, at - 1);
+            at -= 1;
+        }
+        self.sheets_changed();
+        self.status = ui::tf!("moved_sheet", self.book.sheets[to].name).into();
+    }
+
     pub(crate) fn open_move_copy(&mut self, sheet: usize) {
         self.close_menus();
         let n = self.book.sheets.len();
@@ -55,6 +89,9 @@ impl Calc {
             return;
         }
         let mut from = d.sheet;
+        if !d.copy {
+            self.checkpoint_layout();
+        }
         if d.copy {
             match self.copy_sheet_at(d.sheet, None) {
                 // The copy sits right after the sheet; the sheets after it moved on by one
@@ -79,9 +116,32 @@ impl Calc {
             self.swap_sheets(at, at - 1);
             at -= 1;
         }
-        self.sheets_restructured();
+        self.sheets_changed();
         let name = self.book.sheets[at].name.clone();
         self.status = if d.copy { ui::tf!("created_2", name).into() } else { ui::tf!("moved_sheet", name).into() };
+    }
+
+    /// Delete in the menu of a sheet tab: Euro-Office asks first (Statusbar.js deleteWorksheet),
+    /// and says at once when the sheet is the last one
+    pub(crate) fn ask_delete_sheet(&mut self, t: usize) {
+        self.close_menus();
+        if let Err(e) = self.delete_sheet_check(t) {
+            self.status = e.into();
+            return;
+        }
+        self.form = Some(Form { eds: vec![Editor::new("")], focus: 0, data: FormData::DeleteSheet(t) });
+    }
+
+    pub(crate) fn delete_sheet_ok(&mut self, t: usize) {
+        self.status = match self.delete_sheet_at(t) {
+            Ok(name) => ui::tf!("deleted_sheet", name).into(),
+            Err(e) => e.into(),
+        };
+    }
+
+    pub(crate) fn delete_sheet_view(&self, ch: &Chrome, us: f32, cx: &mut Context<Self>) -> AnyElement {
+        let body = div().p(px(us * 16.0)).text_size(px(us * 12.0)).text_color(ch.text).child(ui::t!("confirm_delete_sheet"));
+        crate::form::dialog(ch, us, 300.0, ui::t!("warning"), cx, body, None)
     }
 
     pub(crate) fn move_copy_view(&self, d: &MoveCopy, ch: &Chrome, us: f32, cx: &mut Context<Self>) -> AnyElement {

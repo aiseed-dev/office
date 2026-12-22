@@ -283,14 +283,35 @@ pub(crate) fn unique_sheet_name(book: &Book) -> String {
 
 /// 複製のシート名(Excel の流儀: 「名前 (2)」から空きを探す)
 pub(crate) fn copy_sheet_name(book: &Book, base: &str) -> String {
-    let mut n = 2;
+    // Euro-Office (Statusbar.js createCopyName): a name that ends in "(digit)" is counted on
+    // from that number, the others get " (2)", " (3)" ...
+    let (head, mut n) = match base.strip_suffix(')').and_then(|b| b.rsplit_once('(')) {
+        Some((h, d)) if d.len() == 1 && d.chars().all(|c| c.is_ascii_digit()) => (h.to_string(), 2),
+        _ => (format!("{base} "), 2),
+    };
     loop {
-        let name = format!("{base} ({n})");
-        if !book.sheets.iter().any(|s| s.name == name) {
+        let name = format!("{head}({n})");
+        if !sheet_name_taken(book, &name, None) {
             return name;
         }
         n += 1;
     }
+}
+
+/// Whether a sheet name is allowed: 1 to 31 characters, none of `: \ / ? * [ ]`, and no
+/// apostrophe as the first or the last character (Euro-Office, Statusbar.js isValidWorksheetName)
+pub(crate) fn sheet_name_valid(name: &str) -> bool {
+    !name.is_empty()
+        && name.chars().count() <= 31
+        && !name.contains([':', '\\', '/', '?', '*', '[', ']'])
+        && !name.starts_with('\'')
+        && !name.ends_with('\'')
+}
+
+/// Whether another sheet (not `except`) has this name, capital letters and small ones being the same
+pub(crate) fn sheet_name_taken(book: &Book, name: &str, except: Option<usize>) -> bool {
+    let low = name.to_lowercase();
+    book.sheets.iter().enumerate().any(|(i, s)| Some(i) != except && s.name.to_lowercase() == low)
 }
 
 // 改名の参照書き換え(rename_refs_in / rename_sheet_refs)は 2026-08-12 に
