@@ -829,3 +829,25 @@ fn typing_in_the_header_reaches_the_pages_that_are_drawn(cx: &mut gpui::TestAppC
     });
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The save of a docx says "elements that could not be read are not written back" only when
+/// the reader really dropped something, not for a note about a missing font
+#[gpui::test]
+fn saving_a_docx_names_lost_elements_only_when_there_were_some(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    let dir = std::env::temp_dir().join(format!("wr-caveat-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("a.docx");
+    with(&win, &w, cx, |this, _window, _cx| {
+        fresh(this, Document::plain("text"));
+        this.notes = vec!["The font X is not installed".into()];
+        this.save_to_now(path.clone());
+        let st = this.status.to_string();
+        assert!(!st.contains(ui::t!("elements_not_read_not")), "{st}");
+        this.notes.push("w:drawing × 2".into());
+        this.save_to_now(path.clone());
+        let st = this.status.to_string();
+        assert!(st.contains(ui::t!("elements_not_read_not")), "{st}");
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+}

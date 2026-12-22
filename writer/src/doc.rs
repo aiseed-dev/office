@@ -5767,7 +5767,9 @@ impl Writer {
                 }
                 let caveat = if written_lost {
                     ui::t!("docx_not_written_listed")
-                } else if self.notes.is_empty() {
+                } else if !self.notes.iter().any(|n| n.contains(" × ")) {
+                    // Notes about a font or the like are no loss of the file. Only the
+                    // elements the reader dropped ("name × count") are said here
                     ""
                 } else {
                     // 読めなかった要素は本文から消えている。黙って保存しない
