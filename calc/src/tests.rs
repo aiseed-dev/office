@@ -1067,6 +1067,23 @@ mod clipboard_tests {
         assert_eq!(c.value, Value::Text("=A1*2".into()));
     }
 
+    /// Imported or pasted text that reads as a number is a number (Euro-Office); a text with a
+    /// space before it, a formula look-alike and a plain word stay text
+    #[test]
+    fn imported_text_that_reads_as_a_number_becomes_one() {
+        let mut s = book::Sheet { name: "t".into(), ..Default::default() };
+        let row: Vec<String> = ["1,234", "50%", "2026/1/5", "abc", " 12", "=A1*2", "007"].iter().map(|x| x.to_string()).collect();
+        crate::util::paste_typed_text(&mut s, Pos::new(0, 0), &[row], false);
+        let v = |c: u32| s.get(Pos::new(0, c)).unwrap().clone();
+        assert_eq!(v(0).value, Value::Number(1234.0), "1,234 stayed text");
+        assert_eq!(v(1).value, Value::Number(0.5), "50% stayed text");
+        assert!(matches!(v(2).value, Value::Number(_)), "a date stayed text");
+        assert!(v(2).fmt.number_format.is_some(), "the date has no date format");
+        assert_eq!(v(3).value, Value::Text("abc".into()));
+        assert_eq!(v(4).value, Value::Text(" 12".into()));
+        assert_eq!(v(5).value, Value::Text("=A1*2".into()));
+    }
+
     #[test]
     fn pasting_formats_only_keeps_the_contents() {
         let mut s = book::Sheet { name: "枠".into(), ..Default::default() };
@@ -14236,6 +14253,39 @@ mod table_total_row_shift_tests {
             this.run_cmd("undo", cx);
             assert!(!this.sheet().tables[0].totals);
             assert_eq!(this.sheet().value(p("A4")).display(), "below", "one Undo did not bring it back");
+        });
+    }
+}
+
+/// Text to Columns asks before it replaces cells to the right that hold data (Euro-Office).
+#[cfg(test)]
+mod text_to_columns_tests {
+    use crate::*;
+
+    #[gpui::test]
+    fn text_to_columns_asks_before_it_replaces_data(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            let p = |a: &str| Pos::parse(a).unwrap();
+            this.sheet_mut().set(p("A1"), Cell::input("a,b,c"));
+            this.sheet_mut().set(p("B1"), Cell::input("keep"));
+            this.cursor = p("A1");
+            this.anchor = Some(p("A2"));
+            this.prompt = Some(("split-delim", Editor::new(",")));
+            this.finish_prompt(cx);
+            assert!(this.msg_yes.is_some(), "no question");
+            assert_eq!(this.sheet().value(p("B1")).display(), "keep", "the cell was replaced before the answer");
+            this.answer_msg(false);
+            assert_eq!(this.sheet().value(p("B1")).display(), "keep");
+            assert_eq!(this.sheet().value(p("A1")).display(), "a,b,c");
+            this.prompt = Some(("split-delim", Editor::new(",")));
+            this.finish_prompt(cx);
+            this.answer_msg(true);
+            assert_eq!(this.sheet().value(p("B1")).display(), "b");
+            assert_eq!(this.sheet().value(p("C1")).display(), "c");
+            this.run_cmd("undo", cx);
+            assert_eq!(this.sheet().value(p("B1")).display(), "keep", "one Undo did not bring the data back");
+            assert_eq!(this.sheet().value(p("A1")).display(), "a,b,c");
         });
     }
 }

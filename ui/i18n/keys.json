@@ -13730,5 +13730,9 @@
  {
   "key": "table_resized",
   "kind": "msg"
+ },
+ {
+  "key": "confirm_move_cell_range",
+  "kind": "msg"
  }
 ]

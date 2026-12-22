@@ -3286,4 +3286,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("range_unlock_desc", "Bu aralığı değiştirmek için şifreyi girin:"),
     ("range_unlock_warning", "Değiştirmeye çalıştığınız bir aralık parola korumalıdır."),
     ("table_resized", "Tablo {}:{} olarak yeniden boyutlandırıldı"),
+    ("confirm_move_cell_range", "Hedef hücre aralığı veri içerebilir. Operasyona devam etmek istiyor musunuz?"),
 ];

@@ -3286,4 +3286,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("range_unlock_desc", "输入密码以更改此范围："),
     ("range_unlock_warning", "您尝试更改的范围受密码保护。"),
     ("table_resized", "表格范围已改为 {}:{}"),
+    ("confirm_move_cell_range", "目标单元格范围可以包含数据。继续操作？"),
 ];

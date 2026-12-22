@@ -3286,4 +3286,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("range_unlock_desc", "Introduza a palavra-passe para alterar este intervalo:"),
     ("range_unlock_warning", "O intervalo que está a tentar alterar está protegido por uma palavra-passe."),
     ("table_resized", "Tabela redimensionada para {}:{}"),
+    ("confirm_move_cell_range", "O intervalo de célula de destino pode conter dados. Continuar a operação?"),
 ];

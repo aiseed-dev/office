@@ -1042,10 +1042,11 @@ impl Calc {
                     }
                     self.checkpoint();
                     let n_rows = pend.grid.len();
-                    let n = crate::util::paste_values_text(
+                    let n = crate::util::paste_typed_text(
                         &mut self.book.sheets[self.active],
                         pend.dest,
                         &pend.grid,
+                        self.book.date1904,
                     );
                     recalc_book(&mut self.book, self.active);
                     self.dirty = true;
@@ -5152,50 +5153,25 @@ impl Calc {
             }
             "split-delim" => {
                 let delim = if text.is_empty() { ",".to_string() } else { text };
+                // Cells to the right that hold data are replaced only after the question
+                // (Euro-Office asks "The destination cell range can contain data")
                 let (a, b) = self.sel_rect();
-                let col = a.col;
-                let targets: Vec<(Pos, String)> = (a.row..=b.row)
-                    .filter_map(|r| {
-                        let p = Pos::new(r, col);
-                        match self.sheet().get(p).map(|c| &c.value) {
-                            Some(book::Value::Text(t)) if t.contains(&delim) => {
-                                Some((p, t.clone()))
-                            }
-                            _ => None,
+                let hit = (a.row..=b.row).any(|r| {
+                    let p = Pos::new(r, a.col);
+                    match self.sheet().get(p).map(|c| &c.value) {
+                        Some(book::Value::Text(t)) if t.contains(&delim) => {
+                            (1..t.split(&delim).count() as u32).any(|k| {
+                                self.sheet().get(Pos::new(r, a.col + k)).is_some_and(|c| c.formula.is_some() || c.value != book::Value::Empty)
+                            })
                         }
-                    })
-                    .collect();
-                if targets.is_empty() {
-                    self.status = ui::tf!("no_cell_selection_splits", delim).into();
+                        _ => false,
+                    }
+                });
+                if hit {
+                    self.ask(ui::t!("confirm_move_cell_range"), crate::MsgYes::Split(delim));
                     return;
                 }
-                self.checkpoint();
-                let mut n = 0usize;
-                for (p, t) in targets {
-                    for (k, part) in t.split(&delim).enumerate() {
-                        let q = Pos::new(p.row, p.col + k as u32);
-                        let fmt = self.sheet().get(q).map(|c| c.fmt.clone()).unwrap_or_default();
-                        // **字を割った結果は字のまま**(2026-08-25 発注者)。
-                        // `Cell::input` を通すと「090-1234-5678」を「-」で
-                        // 割った先が 90・1234・5678 になり、電話番号と
-                        // 郵便番号の頭の 0 が落ちます。割る前が字なら、
-                        // 割った後も字です — Excel のように列ごとの型を
-                        // 選ばせるのではなく、規則1つで塞ぎます
-                        let mut cell = Cell {
-                            formula: None,
-                            value: book::Value::Text(part.to_string()),
-                            fmt: Default::default(),
-                        };
-                        cell.fmt = fmt;
-                        self.sheet_mut().set(q, cell);
-                        n += 1;
-                    }
-                }
-                recalc_book(&mut self.book, self.active);
-                self.dirty = true;
-                self.sync_input();
-                self.status =
-                    ui::tf!("split_into_columns_cells", n).into();
+                self.split_text_do(&delim);
             }
             "goal-target" => {
                 // 「D6=765600」の形
@@ -6352,4 +6328,55 @@ impl Calc {
             ui::t!("tab_colour_removed").into()
         };
     }
+}
+
+impl Calc {
+    /// Text to Columns: splits the text of the selected cells of the first column at `delim`
+    pub(crate) fn split_text_do(&mut self, delim: &str) {
+        let delim = delim.to_string();
+        let (a, b) = self.sel_rect();
+        let col = a.col;
+        let targets: Vec<(Pos, String)> = (a.row..=b.row)
+            .filter_map(|r| {
+                let p = Pos::new(r, col);
+                match self.sheet().get(p).map(|c| &c.value) {
+                    Some(book::Value::Text(t)) if t.contains(&delim) => {
+                        Some((p, t.clone()))
+                    }
+                    _ => None,
+                }
+            })
+            .collect();
+        if targets.is_empty() {
+            self.status = ui::tf!("no_cell_selection_splits", delim).into();
+            return;
+        }
+        self.checkpoint();
+        let mut n = 0usize;
+        for (p, t) in targets {
+            for (k, part) in t.split(&delim).enumerate() {
+                let q = Pos::new(p.row, p.col + k as u32);
+                let fmt = self.sheet().get(q).map(|c| c.fmt.clone()).unwrap_or_default();
+                // **字を割った結果は字のまま**(2026-08-25 発注者)。
+                // `Cell::input` を通すと「090-1234-5678」を「-」で
+                // 割った先が 90・1234・5678 になり、電話番号と
+                // 郵便番号の頭の 0 が落ちます。割る前が字なら、
+                // 割った後も字です — Excel のように列ごとの型を
+                // 選ばせるのではなく、規則1つで塞ぎます
+                let mut cell = Cell {
+                    formula: None,
+                    value: book::Value::Text(part.to_string()),
+                    fmt: Default::default(),
+                };
+                cell.fmt = fmt;
+                self.sheet_mut().set(q, cell);
+                n += 1;
+            }
+        }
+        recalc_book(&mut self.book, self.active);
+        self.dirty = true;
+        self.sync_input();
+        self.status =
+            ui::tf!("split_into_columns_cells", n).into();
+}
 }

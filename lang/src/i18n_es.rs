@@ -3286,4 +3286,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("range_unlock_desc", "Introduzca la contraseña para cambiar este rango:"),
     ("range_unlock_warning", "Un rango que está tratando de cambiar está protegido por contraseña."),
     ("table_resized", "Tabla redimensionada a {}:{}"),
+    ("confirm_move_cell_range", "El rango de celdas final puede contener los datos. ¿Quiere continuar?"),
 ];

@@ -3286,4 +3286,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("range_unlock_desc", "Zur Bearbeitung dieses Bereichs bitte Kennwort eingeben:"),
     ("range_unlock_warning", "Ein Bereich, den Sie zu bearbeiten versuchen, ist durch ein Kennwort geschützt."),
     ("table_resized", "Tabelle auf {}:{} geändert"),
+    ("confirm_move_cell_range", "Der Zielzellenbereich kann Daten enthalten. Die Operation fortsetzen?"),
 ];

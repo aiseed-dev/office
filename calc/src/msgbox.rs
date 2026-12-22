@@ -17,6 +17,9 @@ pub(crate) enum MsgYes {
     /// Merge the selected cells (`kind` as `merge_selection` takes it) although values are lost.
     /// Yes is the primary button of this question, as in Euro-Office (Enter answers Yes)
     Merge(String),
+    /// Split the text of the selected cells at this separator although cells to the right hold
+    /// data (Text to Columns replaces them after the question)
+    Split(String),
 }
 
 /// The yellow triangle with an exclamation mark, as Euro-Office draws it.
@@ -50,6 +53,7 @@ impl Calc {
         if yes {
             match act {
                 MsgYes::SignOver(p) => self.sign_file(&p),
+                MsgYes::Split(delim) => self.split_text_do(&delim),
                 MsgYes::Merge(kind) => {
                     let (a, b) = self.sel_rect();
                     self.merge_do(a, b, &kind);
@@ -62,7 +66,7 @@ impl Calc {
     /// Enter in the warning window: Yes when the question has Yes as its primary button, else
     /// the window only closes. False when no window is open.
     pub(crate) fn enter_msg(&mut self) -> bool {
-        if matches!(self.msg_yes, Some(MsgYes::Merge(_))) {
+        if matches!(self.msg_yes, Some(MsgYes::Merge(_) | MsgYes::Split(_))) {
             self.answer_msg(true);
             return true;
         }

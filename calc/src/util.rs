@@ -433,6 +433,37 @@ pub(crate) fn paste_values_text(s: &mut book::Sheet, at: Pos, grid: &[Vec<String
     n
 }
 
+/// Like [`paste_values_text`], and a text that a person typing it would mean as a number (`1,234`,
+/// `50%`, `2026/1/5`, a time, yen) becomes that number with its format, as in Euro-Office when
+/// text is imported or pasted. A text with a space before it stays text.
+pub(crate) fn paste_typed_text(s: &mut book::Sheet, at: Pos, grid: &[Vec<String>], date1904: bool) -> usize {
+    let n = paste_values_text(s, at, grid);
+    for (dr, row) in grid.iter().enumerate() {
+        for (dc, text) in row.iter().enumerate() {
+            if text.starts_with('=') || text.starts_with(char::is_whitespace) || text.starts_with('\'') {
+                continue;
+            }
+            let p = Pos::new(at.row + dr as u32, at.col + dc as u32);
+            let Some(c) = s.get(p) else { continue };
+            if !matches!(c.value, Value::Text(_)) || c.formula.is_some() {
+                continue;
+            }
+            if let Some(t) = book::calc::typed::interpret(text, date1904) {
+                let mut cell = c.clone();
+                cell.value = Value::Number(t.value);
+                let general = cell.fmt.number_format.as_deref().map_or(true, |f| f == "General" || f.is_empty());
+                if general {
+                    if let Some(f) = t.format {
+                        cell.fmt.number_format = Some(f);
+                    }
+                }
+                s.set(p, cell);
+            }
+        }
+    }
+    n
+}
+
 /// 「関数を挿入」の小窓(本家の FormulaDialog と同じ形 —
 /// 検索 / 分類 / 一覧 / 引数と説明 / OK・キャンセル)。
 /// 一覧・引数・説明は funcs.rs(本家の日本語から生成。使える関数だけ)

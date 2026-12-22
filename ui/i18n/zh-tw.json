@@ -3438,5 +3438,6 @@
  "range_unlock_title": "解除鎖定範圍",
  "range_unlock_desc": "輸入更改此範圍的密碼：",
  "range_unlock_warning": "您嘗試更改的範圍受到密碼保護。",
- "table_resized": "表格範圍已改為 {}:{}"
+ "table_resized": "表格範圍已改為 {}:{}",
+ "confirm_move_cell_range": "目標單元格範圍可能包含數據。是否繼續操作？"
 }

@@ -2947,7 +2947,7 @@ impl Calc {
                     paste_values_cells(&mut self.book.sheets[self.active], at, &cells)
                 } else {
                     let grid = tsv_grid(&text);
-                    paste_values_text(&mut self.book.sheets[self.active], at, &grid)
+                    crate::util::paste_typed_text(&mut self.book.sheets[self.active], at, &grid, self.book.date1904)
                 }
             }
             "formulas" => {
@@ -2978,7 +2978,7 @@ impl Calc {
                     paste_values_cells(&mut self.book.sheets[self.active], at, &cells)
                 } else {
                     let grid = transpose(&tsv_grid(&text));
-                    paste_values_text(&mut self.book.sheets[self.active], at, &grid)
+                    crate::util::paste_typed_text(&mut self.book.sheets[self.active], at, &grid, self.book.date1904)
                 }
             }
             _ => return,

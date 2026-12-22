@@ -3286,4 +3286,5 @@ pub const TABLE: &[(&str, &str)] = &[
     ("range_unlock_desc", "Entrez le mot de passe pour modifier cette plage :"),
     ("range_unlock_warning", "La plage que vous essayez de modifier est protégée par un mot de passe."),
     ("table_resized", "Tableau redimensionné en {}:{}"),
+    ("confirm_move_cell_range", "La plage de cellules finale peut contenir des données.Voulez-vous continuer?"),
 ];
