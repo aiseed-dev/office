@@ -1747,6 +1747,10 @@ pub struct SheetShape {
     /// その文字の組み方(揃え・縦書き・箇条書き・文字効果)。
     /// `text` が無いときは意味を持たない
     pub text_fmt: TextFmt,
+    /// The text as paragraphs with runs of their own look (`a:p`, `a:r`, ECMA-376 21.1.2.2.6).
+    /// `text` is the plain text of the same and `text_fmt` the look of the whole; a list that does not
+    /// spell `text` is ignored (see [`SheetShape::rich`])
+    pub paras: Option<Vec<crate::shaperuns::ShapePara>>,
     /// スパークラインの**点の印**(高点・低点・最初・最後・負)。
     /// `kind` が `spark` 系のときだけ意味を持つ
     pub spark_marks: SparkMarks,
@@ -1882,6 +1886,7 @@ impl Default for SheetShape {
             dash: None,
             text: None,
             text_fmt: TextFmt::default(),
+            paras: None,
             spark_marks: SparkMarks::default(),
             points: Vec::new(),
             base: 0.0,

@@ -81,6 +81,9 @@ pub mod round15;
 mod refs;
 mod sheetlist;
 mod types;
+/// The text of a shape as paragraphs with runs
+pub mod shaperuns;
+pub use shaperuns::*;
 mod validate;
 
 pub use preset_spec::{spec_has, spec_names, spec_polys, Poly};

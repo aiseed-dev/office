@@ -44,6 +44,8 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("base", "base"),
     ("text", "text"),
     ("text_fmt", "text-format"),
+    // The paragraphs and runs of the text, when some run or paragraph has a look of its own
+    ("paras", "paragraphs"),
     ("spark_marks", "spark-marks"),
     ("points", "points"),
     // 右下を留めるセルとずらし(twoCellAnchor)。`D5 3.5,7` の形
@@ -129,6 +131,9 @@ pub fn to_rows(s: &SheetShape) -> Vec<(&'static str, String)> {
     }
     if s.text_fmt != d.text_fmt {
         put("text_fmt", text_fmt(&s.text_fmt));
+    }
+    if let Some(p) = &s.paras {
+        put("paras", book::encode_paras(p));
     }
     if s.spark_marks != d.spark_marks {
         put("spark_marks", spark(&s.spark_marks));
@@ -322,6 +327,7 @@ pub fn from_rows(rows: &[(String, String)]) -> SheetShape {
             }
             "fill_grad" => s.fill_grad = read_gradient(v),
             "text_fmt" => s.text_fmt = read_text_fmt(v),
+            "paras" => s.paras = book::decode_paras(v),
             "spark_marks" => s.spark_marks = read_spark(v),
             "points" => s.points = read_points(v),
             "to" => {
@@ -638,6 +644,22 @@ mod tests {
         let rows: Vec<(String, String)> =
             to_rows(&sp).into_iter().map(|(k, v)| (k.to_string(), v)).collect();
         assert!(rows.iter().any(|(k, v)| k == "fill-gradient" && v == "angle=0 0%=FF0000 50%=00FF00@40 100%=4472C4@0"), "{rows:?}");
+        assert_eq!(from_rows(&rows), sp);
+    }
+
+    #[test]
+    fn the_paragraphs_of_a_shape_survive_the_round_trip() {
+        let mut sp = SheetShape { text: Some("ab\ncd".into()), ..Default::default() };
+        sp.set_paras(vec![
+            book::ShapePara {
+                runs: vec![book::RichRun { text: "ab".into(), bold: Some(true), ..Default::default() }],
+                align: Some(HAlign::Right),
+                bullet: None,
+            },
+            book::ShapePara { runs: vec![book::RichRun { text: "cd".into(), italic: Some(true), ..Default::default() }], ..Default::default() },
+        ]);
+        let rows: Vec<(String, String)> = to_rows(&sp).into_iter().map(|(k, v)| (k.to_string(), v)).collect();
+        assert!(rows.iter().any(|(k, _)| k == "paragraphs"));
         assert_eq!(from_rows(&rows), sp);
     }
 
