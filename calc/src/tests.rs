@@ -1623,11 +1623,11 @@ mod pivot_tests {
             this.run_cmd("percents", cx);
             assert_eq!(f(this).number_format.as_deref(), Some("0%"));
             this.run_cmd("comma", cx);
-            assert_eq!(f(this).number_format.as_deref(), Some("#,##0"));
+            assert_eq!(f(this).number_format.as_deref(), Some("#,##0.00"));
             this.run_cmd("digit-inc", cx);
-            assert_eq!(f(this).number_format.as_deref(), Some("#,##0.0"));
+            assert_eq!(f(this).number_format.as_deref(), Some("#,##0.000"));
             this.run_cmd("digit-dec", cx);
-            assert_eq!(f(this).number_format.as_deref(), Some("#,##0"));
+            assert_eq!(f(this).number_format.as_deref(), Some("#,##0.00"));
             // 消去は一覧から選ぶ(すべて/書式/数式と値/コメント)
             this.run_cmd("clear", cx);
             assert_eq!(this.pick_kind, "clear-pick", "消去の一覧が開かない");
@@ -12472,8 +12472,8 @@ mod large_table_tests {
             this.sync_input();
             this.anchor = Some(Pos::new(3, 1));
             this.run_cmd("comma", cx);
-            assert_eq!(fmt_of(this, 0), Some("#,##0".into()));
-            assert_eq!(fmt_of(this, 1), Some("#,##0".into()));
+            assert_eq!(fmt_of(this, 0), Some("#,##0.00".into()));
+            assert_eq!(fmt_of(this, 1), Some("#,##0.00".into()));
             // A whole-column selection works too
             this.cursor = Pos::new(0, 1);
             this.sync_input();

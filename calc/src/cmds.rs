@@ -1153,7 +1153,8 @@ impl Calc {
             // 折り返しは要らない — 1行の中で字の間を開ける
             "align-dist" => self.fmt(|f| f.align = HAlign::Distribute),
             // 表示形式
-            "comma" => self.fmt(|f| f.number_format = Some("#,##0".into())),
+            // Euro-Office: the main button of Comma Style gives two decimals (25 shows as 25.00)
+            "comma" => self.fmt(|f| f.number_format = Some("#,##0.00".into())),
             // セルの挿入・削除。何をずらすかを一覧から選ぶ(Excel と同じ4択)。
             // 選んだ範囲の大きさぶん動く
             "cell-ins" | "cell-del" => {
@@ -1198,6 +1199,7 @@ impl Calc {
                         ui::item!("formats"),
                         ui::item!("formulas_and_values"),
                         ui::item!("comment"),
+                        ui::item!("hyperlink_menu"),
                     ]),
                     at,
                 ));

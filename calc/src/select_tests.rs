@@ -149,3 +149,20 @@ fn bold_on_a_part_of_the_text_makes_runs_not_marks(cx: &mut gpui::TestAppContext
         assert!(this.sheet().rich_runs.get(&p("A1")).is_none());
     });
 }
+
+#[gpui::test]
+fn clear_has_a_hyperlinks_entry_that_removes_only_the_links(cx: &mut gpui::TestAppContext) {
+    let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+    c.update(cx, |this, cx| {
+        this.book.sheets[0].set(p("A1"), book::Cell::input("site"));
+        this.book.sheets[0].links.insert(p("A1"), "https://example.com".into());
+        this.cursor = p("A1");
+        this.sync_input();
+        this.run_cmd("clear", cx);
+        assert_eq!(this.pick_kind, "clear-pick");
+        assert!(this.pick.as_ref().unwrap().0.iter().any(|i| i.0 == "hyperlink_menu"), "no Hyperlinks entry");
+        this.apply_pick("hyperlink_menu", cx);
+        assert!(this.sheet().links.is_empty());
+        assert_eq!(this.sheet().get(p("A1")).unwrap().value.display(), "site", "the text stays");
+    });
+}

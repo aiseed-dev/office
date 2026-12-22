@@ -1373,6 +1373,8 @@ impl Calc {
             "clear-pick" => {
                 if matches!(v, "all" | "formats" | "formulas_and_values" | "comment") {
                     self.run_cmd(&format!("clear-{v}"), cx);
+                } else if v == "hyperlink_menu" {
+                    self.run_cmd("clear-link", cx);
                 }
             }
             // セルの挿入・削除の4択。右へ/下へは選んだ範囲の形でずらし、
