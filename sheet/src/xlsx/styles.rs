@@ -1286,6 +1286,14 @@ pub fn append_to(
                 )
             })
             .collect();
+        // `<numFmts count="0"/>`: open it, so that the numFmt elements go inside it
+        if let Some(open) = s.find("<numFmts") {
+            if let Some(gt) = s[open..].find('>').map(|i| open + i) {
+                if s[..gt].ends_with('/') {
+                    s.replace_range(gt - 1..=gt, "></numFmts>");
+                }
+            }
+        }
         if !insert_end(&mut s, "numFmts", &frag) {
             // numFmts の節が無ければ fonts の前に節ごと挿す(並び順の決まり)
             let open = s.find("<fonts")?;
@@ -1385,6 +1393,22 @@ mod append_tests {
         // numFmts の節が無い原本には fonts の前に挿さる(並び順の決まり)
         assert!(s.find("<numFmts").unwrap() < s.find("<fonts").unwrap());
         assert!(s.contains(r#"formatCode="0.00""#));
+    }
+
+    /// An empty `<numFmts count="0"/>` (openpyxl writes one) is opened, not followed by a second
+    /// numFmts element, which CT_Stylesheet does not allow
+    #[test]
+    fn an_empty_numfmts_element_is_filled_not_doubled() {
+        let orig = ORIG.replace("<fonts ", r#"<numFmts count="0"/><fonts "#);
+        let f = CellFormat { number_format: Some("0.0%".into()), ..Default::default() };
+        let (s, _) = append_to(&orig, std::slice::from_ref(&f), &[]).unwrap();
+        assert_eq!(s.matches("<numFmts").count(), 1, "{s}");
+        assert!(s.contains(r#"<numFmts count="1"><numFmt numFmtId="164" formatCode="0.0%"/></numFmts>"#), "{s}");
+        // A second pass over the result adds to the same element
+        let g = CellFormat { number_format: Some("0.00".into()), ..Default::default() };
+        let (t, _) = append_to(&s, std::slice::from_ref(&g), &[]).unwrap();
+        assert_eq!(t.matches("<numFmts").count(), 1, "{t}");
+        assert!(t.contains(r#"<numFmts count="2">"#), "{t}");
     }
 
     #[test]
