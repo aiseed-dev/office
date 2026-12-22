@@ -884,10 +884,6 @@
   "kind": "msg"
  },
  {
-  "key": "not_among_headings",
-  "kind": "msg"
- },
- {
   "key": "subtotal",
   "kind": "msg"
  },
@@ -1145,14 +1141,6 @@
  },
  {
   "key": "cant_write",
-  "kind": "msg"
- },
- {
-  "key": "not_among_headings_2",
-  "kind": "msg"
- },
- {
-  "key": "columns_total_comma_separated",
   "kind": "msg"
  },
  {
@@ -6396,10 +6384,6 @@
   "kind": "msg"
  },
  {
-  "key": "group_which_column_pick",
-  "kind": "msg"
- },
- {
   "key": "imported_sheets_values_no",
   "kind": "msg"
  },
@@ -7817,10 +7801,6 @@
  },
  {
   "key": "columns_deleted",
-  "kind": "msg"
- },
- {
-  "key": "subtotal_function",
   "kind": "msg"
  },
  {
@@ -11296,6 +11276,90 @@
   "kind": "msg"
  },
  {
+  "key": "st_title",
+  "kind": "msg"
+ },
+ {
+  "key": "st_group_by",
+  "kind": "msg"
+ },
+ {
+  "key": "st_function",
+  "kind": "msg"
+ },
+ {
+  "key": "st_add_to",
+  "kind": "msg"
+ },
+ {
+  "key": "st_replace",
+  "kind": "msg"
+ },
+ {
+  "key": "st_page_break",
+  "kind": "msg"
+ },
+ {
+  "key": "st_below",
+  "kind": "msg"
+ },
+ {
+  "key": "st_remove_all",
+  "kind": "msg"
+ },
+ {
+  "key": "st_f_sum",
+  "kind": "msg"
+ },
+ {
+  "key": "st_f_count",
+  "kind": "msg"
+ },
+ {
+  "key": "st_f_average",
+  "kind": "msg"
+ },
+ {
+  "key": "st_f_max",
+  "kind": "msg"
+ },
+ {
+  "key": "st_f_min",
+  "kind": "msg"
+ },
+ {
+  "key": "st_f_product",
+  "kind": "msg"
+ },
+ {
+  "key": "st_f_countnums",
+  "kind": "msg"
+ },
+ {
+  "key": "st_f_stddev",
+  "kind": "msg"
+ },
+ {
+  "key": "st_f_stddevp",
+  "kind": "msg"
+ },
+ {
+  "key": "st_f_var",
+  "kind": "msg"
+ },
+ {
+  "key": "st_f_varp",
+  "kind": "msg"
+ },
+ {
+  "key": "sort_merged_cells",
+  "kind": "msg"
+ },
+ {
+  "key": "subtotals_removed",
+  "kind": "msg"
+ },
+ {
   "key": "dir_ltr",
   "kind": "msg"
  },
@@ -13869,6 +13933,106 @@
  },
  {
   "key": "bd_color",
+  "kind": "msg"
+ },
+ {
+  "key": "col_left",
+  "kind": "msg"
+ },
+ {
+  "key": "col_right",
+  "kind": "msg"
+ },
+ {
+  "key": "col_custom",
+  "kind": "msg"
+ },
+ {
+  "key": "col_dlg_title",
+  "kind": "msg"
+ },
+ {
+  "key": "col_equal",
+  "kind": "msg"
+ },
+ {
+  "key": "col_sep",
+  "kind": "msg"
+ },
+ {
+  "key": "col_spacing",
+  "kind": "msg"
+ },
+ {
+  "key": "ln_none",
+  "kind": "msg"
+ },
+ {
+  "key": "ln_continuous",
+  "kind": "msg"
+ },
+ {
+  "key": "ln_restart_page",
+  "kind": "msg"
+ },
+ {
+  "key": "ln_restart_section",
+  "kind": "msg"
+ },
+ {
+  "key": "ln_suppress",
+  "kind": "msg"
+ },
+ {
+  "key": "ln_options",
+  "kind": "msg"
+ },
+ {
+  "key": "ln_dlg_title",
+  "kind": "msg"
+ },
+ {
+  "key": "ln_add",
+  "kind": "msg"
+ },
+ {
+  "key": "ln_start",
+  "kind": "msg"
+ },
+ {
+  "key": "ln_from_text",
+  "kind": "msg"
+ },
+ {
+  "key": "ln_count_by",
+  "kind": "msg"
+ },
+ {
+  "key": "ln_numbering",
+  "kind": "msg"
+ },
+ {
+  "key": "ln_auto",
+  "kind": "msg"
+ },
+ {
+  "key": "ln_apply_to",
+  "kind": "msg"
+ },
+ {
+  "key": "ln_section",
+  "kind": "msg"
+ },
+ {
+  "key": "ln_forward",
+  "kind": "msg"
+ },
+ {
+  "key": "ln_document",
+  "kind": "msg"
+ },
+ {
+  "key": "cols_width",
   "kind": "msg"
  }
 ]

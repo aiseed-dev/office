@@ -359,7 +359,6 @@ impl Calc {
             find_term: None,
             pivot_pend: None,
             pivot_suggests: Vec::new(),
-            sub_pend: None,
             sort_pend: None,
             pick_note: None,
             pivot_flt: None,

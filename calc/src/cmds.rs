@@ -2846,31 +2846,8 @@ impl Calc {
                     if b.row <= a.row {
                         self.status = ui::t!("data_rows_needed_below").into();
                     } else {
-                        let headers: Vec<String> = (a.col..=b.col)
-                            .map(|c| {
-                                let v = self
-                                    .sheet()
-                                    .get(Pos::new(a.row, c))
-                                    .map(|x| x.value.display())
-                                    .unwrap_or_default();
-                                if v.is_empty() { col_name(c) } else { v }
-                            })
-                            .collect();
-                        self.status = ui::tf!(
-                            "group_which_column_pick",
-                            headers.join(" / ")
-                        )
-                        .into();
-                        self.sub_pend = Some(PivotPend {
-                            val_sel: String::new(),
-                            replace: None,
-                            a,
-                            b,
-                            headers,
-                            rows_sel: Vec::new(),
-                            cols_sel: Vec::new(),
-                        });
-                        self.prompt = Some(("subtotal-by", Editor::new("")));
+                        self.close_menus();
+                        self.open_subtotal();
                     }
                 }
             }

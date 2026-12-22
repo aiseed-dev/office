@@ -948,34 +948,10 @@ pub(crate) fn number_series(vals: &[Option<Cell>]) -> Option<(f64, f64)> {
     }
 }
 
-/// 小計の集計方法(一覧のキー → 式に書く関数名)。並びは一覧の並び
-pub(crate) const SUBTOTAL_FUNCS: &[(&str, &str)] = &[
-    ("sum", "SUM"),
-    ("average", "AVERAGE"),
-    ("count", "COUNT"),
-    ("maximum", "MAX"),
-    ("minimum", "MIN"),
-];
 
-/// The number of SUBTOTAL for the function of the list of totals (Excel's Subtotal command writes
-/// SUBTOTAL, so a total over the rows counts the subtotals in them only once)
-fn subtotal_code(func: &str) -> u32 {
-    match func {
-        "AVERAGE" => 1,
-        "COUNT" => 2,
-        "MAX" => 4,
-        "MIN" => 5,
-        _ => 9,
-    }
-}
-
-/// データタブの「小計」(Excel の集計)。基準の列の値が変わる区切りごとに
-/// 「〜 小計」の行(=SUBTOTAL)を挿し、明細にグループ化(深さ1)を掛け、最後に
-/// 総計の行を足す。**小計・総計の行はグループ化しない** — 詳細を畳んでも
-/// 合計は見えたまま残る(発注者指摘 2026-08-04)。挿した式は最終の座標で
-/// 書き、既存の式は insert_row が直す。返り値は区切りの数。
-/// `func` は SUM / AVERAGE / COUNT / MAX / MIN のどれか(画面の
-/// 「集計方法」の一覧から来る)
+#[cfg(test)]
+/// The old one-function form of [`crate::subtotal::apply`]: `func` is one of SUM, AVERAGE,
+/// COUNT, MAX and MIN, the subtotals go below the details, nothing is replaced
 pub(crate) fn apply_subtotals_with(
     s: &mut book::Sheet,
     a: Pos,
@@ -984,65 +960,15 @@ pub(crate) fn apply_subtotals_with(
     vals: &[u32],
     func: &str,
 ) -> usize {
-    // 区切り = 基準の列で連続する同じ値の並び(Excel と同じく、並べ替えは
-    // 済んでいる前提。飛び飛びなら区切りもその数だけできる)
-    let mut runs: Vec<(u32, u32, String)> = Vec::new();
-    for r in a.row + 1..=b.row {
-        let v = s.get(Pos::new(r, by)).map(|c| c.value.display()).unwrap_or_default();
-        match runs.last_mut() {
-            Some((_, end, label)) if *label == v => *end = r,
-            _ => runs.push((r, r, v)),
-        }
-    }
-    if runs.is_empty() {
-        return 0;
-    }
-    // 枠を下から挿す(上の位置が狂わない): 総計の枠 → 各区切りの小計の枠
-    s.insert_row(b.row + 1);
-    for (_, end, _) in runs.iter().rev() {
-        s.insert_row(end + 1);
-    }
-    // 中身は最終の座標で書く: k 番目の区切りの小計行 = end+1+k、
-    // その明細は k 行ぶん下がっている。総計 = b.row+1+区切りの数
-    let style = |s: &mut book::Sheet, p: Pos, text: &str| {
-        let fmt0 = s.get(p).map(|c| c.fmt.clone()).unwrap_or_default();
-        let mut cell = Cell::input(text);
-        cell.fmt = fmt0;
-        cell.fmt.bold = true;
-        cell.fmt.borders.top = book::Edge::THIN;
-        s.set(p, cell);
+    let code = match func {
+        "AVERAGE" => 1,
+        "COUNT" => 2,
+        "MAX" => 4,
+        "MIN" => 5,
+        _ => 9,
     };
-    for (k, (start, end, label)) in runs.iter().enumerate() {
-        let k = k as u32;
-        let (det0, det1, srow) = (start + k, end + k, end + 1 + k);
-        style(s, Pos::new(srow, by), &ui::tf!("subtotal", label));
-        for c in vals {
-            style(
-                s,
-                Pos::new(srow, *c),
-                &format!("=SUBTOTAL({},{}:{})", subtotal_code(func), Pos::new(det0, *c).a1(), Pos::new(det1, *c).a1()),
-            );
-        }
-        for r in det0..=det1 {
-            s.row_outline.insert(r, 1);
-        }
-    }
-    let trow = b.row + 1 + runs.len() as u32;
-    // **文書に書き込む字は訳を通します。** 鍵をそのまま書くと、
-    // 日本語の人の表に英語の見出しが入ります(2026-08-26)
-    style(s, Pos::new(trow, by), ui::t!("grand_totals"));
-    for c in vals {
-        // The total is one SUBTOTAL over the details and the subtotal rows between them; the
-        // subtotals in it are left out by SUBTOTAL, so nothing is counted twice
-        let text = format!(
-            "=SUBTOTAL({},{}:{})",
-            subtotal_code(func),
-            Pos::new(a.row + 1, *c).a1(),
-            Pos::new(trow - 1, *c).a1()
-        );
-        style(s, Pos::new(trow, *c), &text);
-    }
-    runs.len()
+    let opts = crate::subtotal::Opts { by, vals: vals.to_vec(), code, replace: false, page_break: false, below: true };
+    crate::subtotal::apply(s, a, b, &opts).0
 }
 
 /// 控えたセルの**書式だけ**を写す(中身は残す)。帳票の枠の使い回し。

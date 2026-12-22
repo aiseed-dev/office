@@ -9604,19 +9604,37 @@ mod manual_promises_tests {
             this.anchor = Some(Pos::new(0, 0));
             this.cursor = Pos::new(3, 2);
             this.run_cmd("subtotal", cx);
-            assert!(matches!(this.prompt, Some(("subtotal-by", _))), "区切りの聞き取りが出ない");
-            this.prompt = Some(("subtotal-by", Editor::new("部署")));
-            this.finish_prompt(cx);
-            assert!(matches!(this.prompt, Some(("subtotal-vals", _))), "列の聞き取りが出ない");
-            this.prompt = Some(("subtotal-vals", Editor::new("")));
-            this.finish_prompt(cx);
-            assert_eq!(this.pick_kind, "subtotal-agg-pick", "集計方法の一覧が開かない");
-            this.apply_pick("average", cx);
+            // One window with the headings; the last numeric column is checked
+            let Some(crate::form::Form { data: crate::form::FormData::Subtotal(d), .. }) = this.form.as_mut() else { panic!("no Subtotal window") };
+            assert_eq!(d.headers, vec!["部署", "名前", "金額"]);
+            assert_eq!(d.checked, vec![false, false, true]);
+            assert!(d.replace && d.below && !d.page_break);
+            // Average
+            d.func = crate::subtotal::FUNCS.iter().position(|f| f.0 == 1).unwrap();
+            this.form_ok(cx);
             assert_eq!(formula(this, 3, 2).as_deref(), Some("SUBTOTAL(1,C2:C3)"), "not SUBTOTAL with the number of the function");
             assert_eq!(shown(this, 3, 2), "110");
             // The grand total is one SUBTOTAL over the details and the subtotals between them
             assert_eq!(formula(this, 6, 2).as_deref(), Some("SUBTOTAL(1,C2:C6)"));
             assert!(shown(this, 6, 2).starts_with("83.33"), "the subtotals are counted in the total: {}", shown(this, 6, 2));
+            // One step of Undo takes all of it back
+            this.undo_now();
+            assert_eq!(shown(this, 3, 0), "総務");
+            assert_eq!(this.sheet().row_outline.len(), 0);
+            // Redo the subtotals, then Remove All is one step too
+            this.redo_now();
+            assert_eq!(formula(this, 3, 2).as_deref(), Some("SUBTOTAL(1,C2:C3)"));
+            this.anchor = Some(Pos::new(0, 0));
+            this.cursor = Pos::new(6, 2);
+            this.run_cmd("subtotal", cx);
+            if let Some(crate::form::Form { data: crate::form::FormData::Subtotal(d), .. }) = this.form.as_ref() {
+                assert!(d.has_subtotals);
+            }
+            this.subtotal_remove_all();
+            assert_eq!(shown(this, 3, 0), "総務");
+            assert_eq!(this.sheet().row_outline.len(), 0);
+            this.undo_now();
+            assert_eq!(formula(this, 3, 2).as_deref(), Some("SUBTOTAL(1,C2:C3)"));
         });
     }
 

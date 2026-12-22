@@ -1418,32 +1418,6 @@ impl Calc {
                 };
                 self.run_cmd(id, cx);
             }
-            // 小計の集計方法を選んだ → 挿す
-            "subtotal-agg-pick" => {
-                let Some(pend) = self.sub_pend.take() else { return };
-                let func = SUBTOTAL_FUNCS
-                    .iter()
-                    .find(|(k, _)| *k == v)
-                    .map(|(_, f)| *f)
-                    .unwrap_or("SUM");
-                let by_off =
-                    pend.headers.iter().position(|h| *h == pend.rows_sel[0]).unwrap_or(0);
-                let by = pend.a.col + by_off as u32;
-                let vals: Vec<u32> = pend.cols_sel.iter().filter_map(|c| c.parse().ok()).collect();
-                self.checkpoint();
-                let n = apply_subtotals_with(
-                    &mut self.book.sheets[self.active],
-                    pend.a,
-                    pend.b,
-                    by,
-                    &vals,
-                    func,
-                );
-                recalc_book(&mut self.book, self.active);
-                self.dirty = true;
-                self.sync_input();
-                self.status = ui::tf!("subtotals_grand_total_added", n).into();
-            }
             // 結合の4択(本家のドロップダウン)
             "merge-pick" => {
                 let kind = match v {
@@ -4063,7 +4037,6 @@ impl Calc {
         // 入力のパネル → 一覧 → 子メニュー → 親メニュー → 書式の小窓 → コピーの破線、
         // の順で閉じる
         self.pivot_pend = None; // 聞き取り途中のピボット・小計は Esc でやめる
-        self.sub_pend = None;
         self.sort_pend = None; // 並べ替えの「拡張しますか」も
         self.pivot_flt = None; // ピボットの絞り込みの聞き取りも
         self.hf_pend = None; // ヘッダー/フッターの聞き取りも
@@ -5497,90 +5470,6 @@ impl Calc {
                         Err(e) => ui::tf!("cant_write", e).into(),
                     };
                 }
-            }
-            // 小計の聞き取り(区切りの見出し → 合計する見出し)
-            "subtotal-by" => {
-                let Some(mut pend) = self.sub_pend.take() else { return };
-                let t = text.trim().to_string();
-                if !pend.headers.contains(&t) {
-                    self.status =
-                        ui::tf!("not_among_headings_2", t, pend.headers.join(" / "))
-                            .into();
-                    self.sub_pend = Some(pend);
-                    self.prompt = Some(("subtotal-by", Editor::new(&text)));
-                    return;
-                }
-                pend.rows_sel = vec![t];
-                self.status =
-                    ui::t!("columns_total_comma_separated").into();
-                self.sub_pend = Some(pend);
-                self.prompt = Some(("subtotal-vals", Editor::new("")));
-            }
-            "subtotal-vals" => {
-                let Some(pend) = self.sub_pend.take() else { return };
-                let by_off =
-                    pend.headers.iter().position(|h| *h == pend.rows_sel[0]).unwrap_or(0);
-                let by = pend.a.col + by_off as u32;
-                let sel = split_fields(&text);
-                let mut vals: Vec<u32> = Vec::new();
-                if sel.is_empty() {
-                    // 数の列を自動で拾う(基準の列は除く)
-                    let sh = self.sheet();
-                    for i in 0..pend.headers.len() {
-                        let c = pend.a.col + i as u32;
-                        if c == by {
-                            continue;
-                        }
-                        let numeric = (pend.a.row + 1..=pend.b.row).any(|r| {
-                            matches!(
-                                sh.get(Pos::new(r, c)).map(|x| &x.value),
-                                Some(Value::Number(_))
-                            )
-                        });
-                        if numeric {
-                            vals.push(c);
-                        }
-                    }
-                    if vals.is_empty() {
-                        self.status =
-                            ui::t!("no_numeric_column_found").into();
-                        self.sub_pend = Some(pend);
-                        self.prompt = Some(("subtotal-vals", Editor::new("")));
-                        return;
-                    }
-                } else {
-                    for name in &sel {
-                        match pend.headers.iter().position(|h| h == name) {
-                            Some(i) => vals.push(pend.a.col + i as u32),
-                            None => {
-                                self.status =
-                                    ui::tf!("not_among_headings", name).into();
-                                self.sub_pend = Some(pend);
-                                self.prompt = Some(("subtotal-vals", Editor::new(&text)));
-                                return;
-                            }
-                        }
-                    }
-                }
-                // 集計方法を一覧から選ぶ(合計・平均・個数・最大・最小)。
-                // 集計する列の番号は cols_sel に文字で控える
-                let mut pend = pend;
-                pend.cols_sel = vals.iter().map(|c| c.to_string()).collect();
-                self.sub_pend = Some(pend);
-                let at = self.pop_anchor();
-                self.pick_kind = "subtotal-agg-pick";
-                self.pick_note = Some(ui::t!("subtotal_function").into());
-                self.pick = Some((
-                    menu(&[
-                        ui::item!("sum"),
-                        ui::item!("average"),
-                        ui::item!("count"),
-                        ui::item!("maximum"),
-                        ui::item!("minimum"),
-                    ]),
-                    at,
-                ));
-                let _ = by;
             }
             "link" => {
                 let p = self.cursor;

@@ -95,6 +95,7 @@ mod colordlg;
 mod linkdlg;
 mod movedlg;
 mod seriesdlg;
+mod subtotal;
 mod pastedlg;
 mod namedlg;
 mod numdlg;
@@ -222,8 +223,6 @@ pub struct Calc {
     pivot_pend: Option<PivotPend>,
     /// いま並べているおすすめのピボットの候補。押された番号で引きます
     pivot_suggests: Vec<crate::util::PivotSuggest>,
-    /// 小計の聞き取りの途中経過(同じ形の控えを使い回す)
-    sub_pend: Option<PivotPend>,
     /// 並べ替えの「拡張しますか」の聞き取り中(昇順か)。Esc でやめる
     sort_pend: Option<bool>,
     /// 一覧(pick)の題 — いま何を選んでいるか(ピボットの段など)。

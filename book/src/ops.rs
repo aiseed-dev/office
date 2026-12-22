@@ -132,6 +132,8 @@ impl Sheet {
             // 別の行が畳まれて見える)
             self.row_outline = self.row_outline.iter().filter_map(|(r, l)| mv(*r).map(|r| (r, *l))).collect();
             self.row_hidden = self.row_hidden.iter().filter_map(|r| mv(*r)).collect();
+            // The page breaks (the row a new page starts at) move with their rows
+            self.row_breaks = self.row_breaks.iter().filter_map(|r| mv(*r)).collect();
             // The format of a row (and the number of the file's own) goes with it
             self.row_fmt = std::mem::take(&mut self.row_fmt).into_iter().filter_map(|(r, f)| mv(r).map(|r| (r, f))).collect();
             self.row_xf = std::mem::take(&mut self.row_xf).into_iter().filter_map(|(r, x)| mv(r).map(|r| (r, x))).collect();
@@ -142,6 +144,7 @@ impl Sheet {
             }
             self.col_outline = self.col_outline.iter().filter_map(|(c, l)| mv(*c).map(|c| (c, *l))).collect();
             self.col_hidden = self.col_hidden.iter().filter_map(|c| mv(*c)).collect();
+            self.col_breaks = self.col_breaks.iter().filter_map(|c| mv(*c)).collect();
             self.col_fmt = std::mem::take(&mut self.col_fmt).into_iter().filter_map(|(c, f)| mv(c).map(|c| (c, f))).collect();
             self.col_xf = std::mem::take(&mut self.col_xf).into_iter().filter_map(|(c, x)| mv(c).map(|c| (c, x))).collect();
         }
