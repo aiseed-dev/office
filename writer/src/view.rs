@@ -17,8 +17,8 @@ const CARET_TOP_PIC: f32 = 0.95;
 const CARET_H_PIC: f32 = 1.15;
 /// Where the selection starts under the letter box's top (`y - 0.88 * size`),
 /// as a share of the size: gpui's text, and the page pictures
-const SEL_DROP: f32 = HALF_LEADING;
-const SEL_DROP_PIC: f32 = -0.10;
+pub(crate) const SEL_DROP: f32 = HALF_LEADING;
+pub(crate) const SEL_DROP_PIC: f32 = -0.10;
 
 
 impl Render for Writer {
@@ -1152,15 +1152,7 @@ impl Render for Writer {
                     // paper (`typeset::raised_rise_mm`)
                     let stop = (line.y_mm + line.dip_mm - typeset::raised_rise_mm(f, c0.size_pt)) * pxmm
                         - spt * 0.88;
-                    // 記入欄(コンテンツコントロール)は薄い箱で囲む。
-                    // 「ここは書き込む場所」と分かるように(Word の作法)
-                    if f.sdt.is_some() {
-                        paper = paper.child(div().absolute()
-                            .left(px(sx * pxmm)).top(px(stop + spt * HALF_LEADING))
-                            .w(px(w_mm * pxmm)).h(px(spt * 1.15))
-                            .border_1().border_color(rgb(0x8FB8CE))
-                            .bg(gpui::Rgba { r: 0.55, g: 0.75, b: 0.9, a: 0.10 }));
-                    }
+                    // (A content control is framed only while it has the caret: `form_overlay`)
                     // 参照(フィールド)はうっすら網掛け(Word の作法)。
                     // 「ここは計算された値」と分かるように
                     if f.field.is_some() {
@@ -1682,6 +1674,7 @@ impl Render for Writer {
         // InputSink より後に描く(bubble は後に登録した方が先に走るので、
         // 項目の stop_propagation がクリック処理より先に効く — calc と同じ)
         // The items, the order and the look follow Euro-Office's menus (src/ctxmenu.rs)
+        let form_ov = self.form_overlay(pics, cx);
         let menu = self.ctx_menu(dk, f32::from(window.viewport_size().width), f32::from(window.viewport_size().height), cx);
 
         // The window's base font is named so bold text finds its bold face (the default system
@@ -1738,6 +1731,7 @@ impl Render for Writer {
                     .child(paper)
                     // The pane takes the presses on the page; what is drawn after it stands over it
                     .child(InputSink { view: me })
+                    .children(form_ov)
                     .children(find_panel)
                     .children(cmt_panel)
                     .children(wm_panel)

@@ -895,6 +895,10 @@ impl Writer {
         cx.notify();
     }
     pub(crate) fn left(&mut self, _: &ui::Left, _: &mut Window, cx: &mut Context<Self>) {
+        if self.form_pop_key(crate::formpop::FormKey::Left) {
+            cx.notify();
+            return;
+        }
         if self.symbol_key(face::symbols::Move::Left) {
             cx.notify();
             return;
@@ -908,6 +912,10 @@ impl Writer {
         cx.notify();
     }
     pub(crate) fn right(&mut self, _: &ui::Right, _: &mut Window, cx: &mut Context<Self>) {
+        if self.form_pop_key(crate::formpop::FormKey::Right) {
+            cx.notify();
+            return;
+        }
         if self.symbol_key(face::symbols::Move::Right) {
             cx.notify();
             return;
@@ -1361,6 +1369,10 @@ impl Writer {
             cx.notify();
             return;
         }
+        if self.form_tab(true) {
+            cx.notify();
+            return;
+        }
         if self.cell_step(true) {
             cx.notify();
             return;
@@ -1405,6 +1417,10 @@ impl Writer {
             return;
         }
         if self.tab_for_the_front(false) {
+            cx.notify();
+            return;
+        }
+        if self.form_tab(false) {
             cx.notify();
             return;
         }
@@ -1548,6 +1564,10 @@ impl Writer {
         self.editor().move_to(n, true);
     }
     pub(crate) fn up(&mut self, _: &ui::Up, _: &mut Window, cx: &mut Context<Self>) {
+        if self.form_pop_key(crate::formpop::FormKey::Up) {
+            cx.notify();
+            return;
+        }
         if self.keys_go_to_shape() {
             self.shape_line_move(false, false);
             cx.notify();
@@ -1577,6 +1597,10 @@ impl Writer {
         cx.notify();
     }
     pub(crate) fn down(&mut self, _: &ui::Down, _: &mut Window, cx: &mut Context<Self>) {
+        if self.form_pop_key(crate::formpop::FormKey::Down) {
+            cx.notify();
+            return;
+        }
         if self.keys_go_to_shape() {
             self.shape_line_move(true, false);
             cx.notify();
@@ -1743,6 +1767,10 @@ impl Writer {
         std::ptr::eq(self.editor_ref(), &self.ed)
     }
     pub(crate) fn enter(&mut self, _: &ui::Enter, _: &mut Window, cx: &mut Context<Self>) {
+        if self.form_pop_key(crate::formpop::FormKey::Enter) {
+            cx.notify();
+            return;
+        }
         // The warning window closes with Enter: the answer is No, the safe one
         if self.close_msg() {
             cx.notify();

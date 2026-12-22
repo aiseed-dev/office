@@ -180,6 +180,8 @@ pub struct Writer {
     hirosa: Option<(Ten, Ten)>,
     /// 右クリックのメニュー(出ている場所。編集領域の px)
     menu_at: Option<(f32, f32)>,
+    /// The list or the calendar of the form field with the caret (see `formfield.rs`)
+    form_pop: Option<formpop::FormPop>,
     /// The window y of the top of the area the context menu is placed in
     menu_origin_y: f32,
     /// Colours chosen in the More colors window, newest first
@@ -1488,6 +1490,8 @@ impl HasEditor for Writer {
         // ドロップダウンは選ぶだけの欄。打ち足しは入れない
         if field.as_ref().is_some_and(|sd| sd.kind == typeset::SdtKind::Dropdown) {
             self.undo_typing();
+            // The letter is not taken; the list of the choices opens instead (as in Euro-Office)
+            self.form_open_for_typing();
             self.status = ui::t!("dropdown_pick_only").into();
             return;
         }
@@ -1920,6 +1924,8 @@ mod cmds;
 mod shapegallery;
 mod shapetext;
 mod formfield;
+mod formdate;
+mod formpop;
 mod picture;
 mod wrapping;
 mod listgallery;
@@ -2001,6 +2007,8 @@ mod picture_tests;
 mod track_tests;
 #[cfg(test)]
 mod forms_tests;
+#[cfg(test)]
+mod formpop_tests;
 #[cfg(test)]
 mod htmlpanel_tests;
 #[cfg(test)]

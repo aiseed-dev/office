@@ -179,6 +179,7 @@ impl Writer {
             oshita: None,
             hirosa: None,
             menu_at: None,
+            form_pop: None,
             menu_origin_y: 0.0,
             recent_colours: Vec::new(),
             pal_state: ui::colordlg::PickerState::new(),

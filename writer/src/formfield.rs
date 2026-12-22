@@ -14,7 +14,7 @@ fn shows_placeholder(pr: &str) -> bool {
 }
 
 /// The properties without `w:showingPlcHdr`
-fn without_placeholder(pr: &str) -> String {
+pub(crate) fn without_placeholder(pr: &str) -> String {
     let Some(i) = pr.find("<w:showingPlcHdr") else { return pr.to_string() };
     let end = pr[i..].find('>').map_or(pr.len(), |e| i + e + 1);
     format!("{}{}", &pr[..i], &pr[end..])
@@ -105,6 +105,7 @@ impl Writer {
             }
             if matches!(f.color.as_deref(), Some("808080") | Some("A6A6A6") | Some("7F7F7F")) {
                 f.color = None;
+                f.itta.color = false;
             }
         });
     }

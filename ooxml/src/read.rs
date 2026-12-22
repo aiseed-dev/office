@@ -3859,7 +3859,8 @@ pub(super) fn sdt_pr_elem(
         b"comboBox" => sd.get_or_insert_with(Default::default).kind = K::Combo,
         b"dropDownList" => sd.get_or_insert_with(Default::default).kind = K::Dropdown,
         b"listItem" => {
-            if let Some(v) = attr(e, "value").or_else(|| attr(e, "displayText")) {
+            // The text shown is `w:displayText`; when the file gives none it is the value (17.5.2.21)
+            if let Some(v) = attr(e, "displayText").or_else(|| attr(e, "value")) {
                 sd.get_or_insert_with(Default::default).items.push(v);
             }
         }

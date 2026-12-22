@@ -4,20 +4,20 @@
 
 use crate::*;
 
-struct Blank;
+pub(crate) struct Blank;
 impl gpui::Render for Blank {
     fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
         gpui::div()
     }
 }
 
-fn setup(cx: &mut gpui::TestAppContext) -> (gpui::WindowHandle<Blank>, gpui::Entity<Writer>) {
+pub(crate) fn setup(cx: &mut gpui::TestAppContext) -> (gpui::WindowHandle<Blank>, gpui::Entity<Writer>) {
     let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
     let win = cx.add_window(|_, _| Blank);
     (win, w)
 }
 
-fn with<R>(
+pub(crate) fn with<R>(
     win: &gpui::WindowHandle<Blank>,
     w: &gpui::Entity<Writer>,
     cx: &mut gpui::TestAppContext,
@@ -26,7 +26,7 @@ fn with<R>(
     win.update(cx, |_, window, app| w.update(app, |this, cx| f(this, window, cx))).unwrap()
 }
 
-fn fresh(this: &mut Writer, d: Document) {
+pub(crate) fn fresh(this: &mut Writer, d: Document) {
     this.native = false;
     this.view_only = false;
     this.track = false;
@@ -35,13 +35,13 @@ fn fresh(this: &mut Writer, d: Document) {
     this.lay();
 }
 
-fn type_text(this: &mut Writer, s: &str) {
+pub(crate) fn type_text(this: &mut Writer, s: &str) {
     this.before_edit(true);
     this.ed.insert(s);
     this.on_edited();
 }
 
-fn xml_of(this: &Writer) -> String {
+pub(crate) fn xml_of(this: &Writer) -> String {
     ooxml::write_document_xml(&this.doc_for_save(None))
 }
 
@@ -208,7 +208,7 @@ fn right_and_end_at_the_end_of_a_field_stay_in_it_while_forms_are_filled(cx: &mu
     });
 }
 
-const NS: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml""#;
+pub(crate) const NS: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml""#;
 
 fn boxes_doc() -> Document {
     let xml = format!(

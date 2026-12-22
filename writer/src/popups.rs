@@ -13,11 +13,12 @@ pub(crate) struct PopState {
     combo: Option<&'static str>,
     zoom: bool,
     wc: bool,
+    form: bool,
 }
 
 impl PopState {
     fn any(&self) -> bool {
-        self.list.is_some() || self.gallery || self.more || self.combo.is_some() || self.zoom || self.wc
+        self.list.is_some() || self.gallery || self.more || self.combo.is_some() || self.zoom || self.wc || self.form
     }
 }
 
@@ -30,6 +31,7 @@ impl Writer {
             combo: self.rp_combo,
             zoom: self.zoom_menu_open,
             wc: self.wc_open,
+            form: self.form_pop.is_some(),
         }
     }
 
@@ -44,6 +46,9 @@ impl Writer {
         self.rp_combo = st.combo;
         self.zoom_menu_open = st.zoom;
         self.wc_open = st.wc;
+        if !st.form {
+            self.form_pop = None;
+        }
     }
 
     /// Closes every drop-down; true when one was open.
