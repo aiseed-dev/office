@@ -107,6 +107,22 @@ pub(crate) fn rewrite_raw_name(raw: &mut String, f: impl Fn(&str) -> Option<Stri
 }
 
 impl Book {
+    /// A new, empty sheet for this workbook. Its default row height and column width are those
+    /// of the workbook (the first sheet's: a file states them on every sheet, and Excel gives a
+    /// new sheet the same ones), not the built-in ones: rows of an opened file are 20 px high
+    /// and a new sheet's must not be 25.
+    pub fn fresh_sheet(&self, name: &str) -> Sheet {
+        let mut s = Sheet::new(name);
+        if let Some(t) = self.sheets.first() {
+            s.default_row_height = t.default_row_height;
+            s.default_row_auto = t.default_row_auto;
+            s.default_col_mm = t.default_col_mm;
+            s.default_col_xlsx = t.default_col_xlsx;
+            s.base_col_xlsx = t.base_col_xlsx;
+        }
+        s
+    }
+
     /// Gives every sheet a lasting number ([`Sheet::file_id`]) that was never used in this
     /// workbook. To be called before a save: the file and the workbook in memory then agree, and
     /// the next save finds the parts of each sheet.

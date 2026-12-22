@@ -2291,3 +2291,23 @@ mod validation_split_tests {
         assert!(s.validations.is_empty());
     }
 }
+
+#[cfg(test)]
+mod fresh_sheet_tests {
+    use super::*;
+
+    /// Before: a sheet added to an opened book had the built-in row height (18.75 pt, 25 px) while
+    /// the file's sheets said 15 pt (20 px)
+    #[test]
+    fn a_new_sheet_has_the_default_row_height_of_the_workbook() {
+        let mut b = Book::new();
+        b.sheets[0].default_row_height = Some(15.0);
+        b.sheets[0].default_col_xlsx = Some(9.5);
+        let s = b.fresh_sheet("New");
+        assert_eq!(s.default_row_height, Some(15.0));
+        assert_eq!(s.default_col_xlsx, Some(9.5));
+        assert_eq!(s.name, "New");
+        // A workbook that says nothing gives a sheet that says nothing
+        assert_eq!(Book::new().fresh_sheet("X").default_row_height, None);
+    }
+}

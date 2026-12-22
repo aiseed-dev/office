@@ -5728,7 +5728,8 @@ impl Calc {
             return;
         }
         let name = unique_sheet_name(&self.book);
-        self.book.sheets.push(book::Sheet::new(&name));
+        let fresh = self.book.fresh_sheet(&name);
+        self.book.sheets.push(fresh);
         self.dirty = true;
         self.switch_sheet(self.book.sheets.len() - 1);
     }
@@ -6023,7 +6024,8 @@ impl Calc {
             "insert" => {
                 let name = unique_sheet_name(&self.book);
                 // Euro-Office inserts the new sheet before the one the menu was opened on
-                self.book.sheets.insert(t, book::Sheet::new(&name));
+                let fresh = self.book.fresh_sheet(&name);
+                self.book.sheets.insert(t, fresh);
                 self.sheet_ui.insert(t, (Pos::new(0, 0), Pos::new(0, 0), None));
                 for w in self.watch.iter_mut() {
                     if w.0 >= t {

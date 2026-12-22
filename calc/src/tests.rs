@@ -13922,3 +13922,20 @@ mod scenario_input_tests {
         });
     }
 }
+
+mod new_sheet_height_tests {
+    use crate::*;
+
+    /// Before: the sheet added from the status bar was 25 px per row where the file's were 20
+    #[gpui::test]
+    fn a_sheet_added_to_an_opened_book_has_rows_as_high_as_the_others(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, _cx| {
+            this.book.sheets[0].default_row_height = Some(15.0);
+            let first = this.row_px(5);
+            this.add_sheet();
+            assert_eq!(this.active, 1);
+            assert_eq!(this.row_px(5), first, "the new sheet's rows differ from the file's");
+        });
+    }
+}

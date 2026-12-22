@@ -736,7 +736,8 @@ impl PyBook {
     fn add_sheet(&self, name: &str) -> PyResult<PySheet> {
         let mut g = lock(&self.inner)?;
         check_sheet_name(&g.book, name)?;
-        g.book.sheets.push(book::Sheet::new(name));
+        let fresh = g.book.fresh_sheet(name);
+        g.book.sheets.push(fresh);
         let idx = g.book.sheets.len() - 1;
         Ok(PySheet { inner: Arc::clone(&self.inner), idx })
     }

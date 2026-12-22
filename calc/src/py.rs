@@ -1918,7 +1918,7 @@ impl Calc {
         let sigma = one_of("sigma");
         self.checkpoint();
         let name = crate::util::unique_sheet_name_for(&self.book, ui::t!("forecast"));
-        let mut sh = book::Sheet::new(&name);
+        let mut sh = self.book.fresh_sheet(&name);
         let actual = if heading.is_empty() { ui::t!("actual").to_string() } else { heading };
         for (c, t) in [
             (0u32, ui::t!("period").to_string()),
