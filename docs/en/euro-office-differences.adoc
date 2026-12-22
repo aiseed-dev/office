@@ -47,6 +47,9 @@ Euro-Office also has a presentation editor, a PDF editor and a drawing editor. T
 
 |Protection tab (calc)
 |*Allowed actions*, *Suggest read-only*, *Recover* and *Backup interval*.
+
+|Home tab (writer)
+|*Text direction* (switches between vertical and horizontal writing), *Distributed* alignment, and the cell buttons *Align top*, *Align middle*, *Align bottom* and *Cell background colour*. In a vertical document the text of a table stays horizontal.
 |===
 
 == Buttons and menus that Euro-Office has and this app does not

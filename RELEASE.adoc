@@ -4,6 +4,13 @@
 
 These changes are in the source and come out in the next version.
 
+* In the editor, the numbering buttons and every tile of the bullet, numbering and multilevel galleries now draw on the page the same marks the file says (the page used to show (1)(2)(3) where the file said `1.`), also after saving and reopening.
+* In the editor, the highlight, font colour and paragraph background buttons apply the last colour chosen, and the bar under the icon shows it. The highlight list has the same 16 colours as Euro-Office and docx gets the colour name (`w:highlight`). With no selection, Highlight becomes a pen that colours the text you select next.
+* In the editor, Change Case works without a selection (on the word at the caret) and opens its list from the arrow. The Line Spacing button only opens its list, and "Line Spacing Options" opens the paragraph settings in the right panel. Borders at the caret go on all the paragraphs joined with it.
+* In the editor, the paragraph mark of the nonprinting characters stands at the end of a paragraph only, and spaces are shown as dots.
+* In the editor, Replace puts the selected text in the search box, marks all hits in yellow and puts the caret in the replace box. A second press keeps the panel open.
+* In the editor, Copy Style also carries the paragraph format, and one click on a word gives the style to that word and its paragraph.
+* In a vertical document the text of a table stays horizontal inside its cells, on the page and in the PDF (it used to be folded into the columns of the body and overlapped).
 * Paragraph styles in the editor work as in Euro-Office. A docx gets the style in `w:pStyle` and loses the format set directly on the paragraph. Choosing the same style again clears the character formats.
 * Bullets and numbering in the editor work as in Euro-Office. They act on the whole list at the caret, and the bullet of a list style can be taken off. The buttons show as pressed for all selected paragraphs and cells.
 * The increase and decrease indent buttons in the editor move by 12.5 mm (709 twips) as in Euro-Office. They also work on a left indent written as `w:ind` in a docx, and hanging and first-line indents are kept.

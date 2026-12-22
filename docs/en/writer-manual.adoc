@@ -219,6 +219,8 @@ You can rebind in settings.toml: `key.bold = "alt-b"` replaces the default keys 
 *Applies to the selected text.* With no selection, the word at the caret changes (a run of letters up to a space or a punctuation mark). At the end or start of a word, or in an empty paragraph, the text does not change and what you type next gets the look. In a table, a part of a cell takes only those characters, and several selected cells take everything in them.
 Bold, italic, underline, strikethrough, super/subscript, text color, highlight, font (from this machine's font list), size, change case, clear formatting.
 
+The text colour, highlight and paragraph background buttons use the last colour chosen (the bar under the icon shows it). Highlight has 16 colours, and with no selection it becomes a pen that colours the text you select next. *Copy Style* carries the character and the paragraph format, and one click on a word gives it to that word and its paragraph. *Replace* puts the selected text in the search box and marks all hits in yellow.
+
 *Ruby (furigana)*: select text, Home > Ruby, type the reading in the dialog (empty removes it).
 It is set at half size above the base text; if the reading is longer than the base, spacing is distributed.
 Stored as `w:ruby` in docx and visible in Word / LibreOffice.
