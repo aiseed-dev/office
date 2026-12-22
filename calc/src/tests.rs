@@ -920,7 +920,7 @@ mod filter_tests {
             this.filter_toggle_value(0, "丙");
             assert!(this.filter_active());
             assert_eq!(this.filter_counts(), Some((4, 2)), "行の数が違う");
-            assert_eq!(this.visible_rows(), vec![0, 1, 3], "見える行が違う");
+            assert_eq!(this.visible_data_rows(), vec![0, 1, 3], "見える行が違う");
             // 他の列の一覧は絞り込みを効かせたまま: B列は甲の行の値だけ
             let (bv, _) = this.filter_values(1);
             assert_eq!(bv, vec![("1".into(), 1), ("3".into(), 1)]);
@@ -9802,7 +9802,7 @@ mod filter_reaches_the_formulas {
             this.run_cmd("setfilter", cx);
             this.filter_toggle_value(0, "乙");
             this.filter_toggle_value(0, "丙");
-            assert_eq!(this.visible_rows(), vec![0, 1, 3], "見える行が違う");
+            assert_eq!(this.visible_data_rows(), vec![0, 1, 3], "見える行が違う");
             assert_eq!(at(this, "D1"), Value::Number(4.0), "109 が隠れた行を数えている");
             assert_eq!(at(this, "D2"), Value::Number(4.0), "9 も絞り込みの行は飛ばす");
             assert_eq!(at(this, "D3"), Value::Number(10.0), "SUM まで変わった");
@@ -9841,7 +9841,7 @@ mod filter_model_tests {
             this.run_cmd("setfilter", cx);
             this.filter_toggle_value(0, "b");
             this.filter_set_cond(1, crate::filt::Cond::Custom { a: (crate::filt::Op::Lt, "10".into()), b: None, and: true });
-            let rows = this.visible_rows();
+            let rows = this.visible_data_rows();
             assert_eq!(rows, vec![0, 1, 3]);
             // The model holds the criteria
             let f = this.sheet().filter.clone().expect("the model has no filter");
@@ -9853,12 +9853,69 @@ mod filter_model_tests {
             let (back, _) = sheet::xlsx::read(buf).unwrap();
             this.book = back;
             this.load_filter();
-            assert_eq!(this.visible_rows(), vec![0, 1, 3], "the reopened filter hides other rows");
+            assert_eq!(this.visible_data_rows(), vec![0, 1, 3], "the reopened filter hides other rows");
             assert!(this.filter_active());
             // Clearing it empties the model
             this.run_cmd("clear-filter", cx);
             assert!(this.sheet().filter.as_ref().is_some_and(|f| f.cols.is_empty()), "the filter stays, without conditions");
             assert!(this.sheet().filter_hidden.is_empty());
+        });
+    }
+}
+
+/// A file is shown with the rows hidden that it says are hidden, also when they do not follow its
+/// AutoFilter criteria (17/18.3.1.73 row@hidden); only Reapply works the criteria out again.
+#[cfg(test)]
+mod filter_rows_of_the_file_tests {
+    use crate::*;
+
+    #[gpui::test]
+    fn a_file_keeps_its_hidden_rows_until_reapply(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            for (a1, v) in [
+                ("A1", "kind"), ("A2", "a"), ("A3", "b"), ("A4", "a"), ("A5", "c"), ("A6", "b"), ("A7", "a"),
+            ] {
+                this.cursor = Pos::parse(a1).unwrap();
+                this.sync_input();
+                this.input.select_all();
+                this.input.insert(v);
+                assert!(this.commit());
+            }
+            this.anchor = None;
+            this.cursor = Pos::parse("A1").unwrap();
+            this.run_cmd("setfilter", cx);
+            this.filter_toggle_value(0, "b");
+            this.filter_toggle_value(0, "c");
+            assert_eq!(this.visible_data_rows(), vec![0, 1, 3, 6]);
+            // The file hides rows 3 and 7 (1-based): it disagrees with the criteria
+            this.sheet_mut().filter_hidden = [2u32, 6].into_iter().collect();
+            let mut buf = std::io::Cursor::new(Vec::new());
+            sheet::xlsx::write(&this.book, &mut buf).unwrap();
+            buf.set_position(0);
+            let (back, _) = sheet::xlsx::read(buf).unwrap();
+            this.book = back;
+            this.load_filter_with(true);
+            assert_eq!(this.visible_data_rows(), vec![0, 1, 3, 4, 5], "the rows are not the file's");
+            // A save without edits writes the same rows
+            let mut buf = std::io::Cursor::new(Vec::new());
+            sheet::xlsx::write(&this.book, &mut buf).unwrap();
+            buf.set_position(0);
+            let (again, _) = sheet::xlsx::read(buf).unwrap();
+            this.book = again;
+            this.load_filter_with(true);
+            assert_eq!(this.visible_data_rows(), vec![0, 1, 3, 4, 5], "a save changed the rows");
+            // Reapply works the criteria out
+            this.filter_reapply_now();
+            assert_eq!(this.visible_data_rows(), vec![0, 1, 3, 6]);
+            // The empty rows after the data fill the window, also below a frozen row
+            let fit = this.rows_fit() as usize;
+            assert_eq!(this.visible_rows().len(), fit);
+            assert_eq!(this.visible_rows()[4], 7);
+            this.frozen = Some(Pos::new(1, 0));
+            this.view = Pos::new(100, 0);
+            let rows = this.visible_rows();
+            assert_eq!((rows.len(), rows[0], rows[1]), (fit, 0, 100));
         });
     }
 }
@@ -12961,10 +13018,13 @@ mod large_table_tests {
             let rows = this.visible_rows();
             assert_eq!(rows[0], 0);
             assert_eq!(rows[1..], keep[first..(first + fit - 1).min(keep.len())]);
-            // Scrolled past the last kept row: nothing is shown after the frozen row
+            // Scrolled past the last kept row: the empty rows after the data show, as in
+            // Euro-Office
             this.frozen = None;
             this.view = Pos::new(31, 0);
-            assert!(this.visible_rows().is_empty());
+            let rows = this.visible_rows();
+            assert_eq!(rows.len(), fit);
+            assert_eq!(rows[0], 31);
             // A filter that is put on again brings the window back to the top
             this.filter_toggle_value(0, "南");
             assert_eq!(this.view.row, 0);
@@ -14472,5 +14532,15 @@ mod sheet_view_flags_tests {
             this.undo_now();
             assert!(!this.show_headers, "Undo did not take the headings off again");
         });
+    }
+}
+
+impl crate::Calc {
+    /// The rows of the window up to the end of the data and of the filter range (the empty
+    /// rows after them are shown too)
+    pub(crate) fn visible_data_rows(&self) -> Vec<u32> {
+        let (rows, _) = self.sheet().extent();
+        let last = self.auto_filter.as_ref().map(|f| f.range.1.row + 1).unwrap_or(0);
+        self.visible_rows().into_iter().take_while(|r| *r < rows.max(last)).collect()
     }
 }

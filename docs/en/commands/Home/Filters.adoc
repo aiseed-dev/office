@@ -14,6 +14,8 @@ A ▼ appears on each heading cell. When you press it, the values of that column
 
 The rows of the values you uncheck are hidden.
 
+A file is shown with the rows hidden that it says are hidden. The conditions are worked out again by Reapply or by the next change of the filter. The empty rows after the data stay visible.
+
 == From a program
 
 (Not available yet.)

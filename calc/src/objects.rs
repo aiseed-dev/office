@@ -723,8 +723,9 @@ impl Calc {
         if r <= a.row || r > b.row {
             return true;
         }
-        if self.is_large() {
-            // The rows the filter hides were worked out for the whole table when it changed
+        if self.is_large() || self.filter_file_rows {
+            // The rows the filter hides were worked out for the whole table when it changed, or
+            // are the file's own
             return !self.sheet().filter_hidden.contains(&r);
         }
         for (col, hide) in &f.hide {
@@ -749,10 +750,22 @@ impl Calc {
     /// ほかのシートの集合は空にします(シートを切り替えると絞り込みは
     /// 解かれるため、古い集合が残らないように)。
     pub(crate) fn sync_filter_hidden(&mut self) {
+        // Every call but the ones of opening a file and of leaving a sheet is the work of a
+        // filter change: the rows are worked out again
+        self.filter_file_rows = false;
+        self.sync_filter_rows();
+    }
+
+    /// Stores the filter of the sheet and sets the hidden rows. While `filter_file_rows` is set
+    /// (a file was opened or a sheet shown and no filter command was given since) the rows are
+    /// the ones the file hides, as Euro-Office and Excel keep them until Reapply.
+    pub(crate) fn sync_filter_rows(&mut self) {
         let mut set = std::collections::BTreeSet::new();
         let mut kept: Vec<u32> = Vec::new();
         *self.filter_vals_cache.borrow_mut() = None;
-        if self.filter_active() {
+        if self.filter_file_rows && !self.is_large() {
+            set = self.sheet().filter_hidden.clone();
+        } else if self.filter_active() {
             if self.is_large() {
                 // polars works out the rows; no cell is read
                 (set, kept) = self.large_filter_rows();
@@ -824,8 +837,8 @@ impl Calc {
             let hidden = self.sheet().filter_hidden.len() as u32;
             return Some((total, total.saturating_sub(hidden)));
         }
-        let shown = ((a.row + 1)..=b.row).filter(|r| self.filter_keeps(*r)).count() as u32;
-        Some((total, shown))
+        let hidden = self.sheet().filter_hidden.range(a.row + 1..=b.row).count() as u32;
+        Some((total, total.saturating_sub(hidden)))
     }
 
     /// ▼のパネルに出す値の一覧(値, 件数)。**他の列の絞り込みは効かせたまま**

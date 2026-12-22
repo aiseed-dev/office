@@ -651,6 +651,9 @@ pub struct Calc {
     /// The value list of the open filter window on a large table: (column, list, cut). It is
     /// counted once, not at every redraw, and dropped when the table or the filter changes.
     filter_vals_cache: std::cell::RefCell<Option<(u32, (Vec<(String, usize)>, bool))>>,
+    /// The rows the filter hides are the ones the file (or the sheet) has; set when a file is
+    /// opened or a sheet is shown, cleared by the first filter command (see `sync_filter_hidden`)
+    filter_file_rows: bool,
     /// 開いている▼のパネル(列, 値の検索)。Esc で閉じる
     filter_panel: Option<(u32, Editor)>,
     /// 「データの入力規則」のパネル(本家の3タブのダイアログの形)

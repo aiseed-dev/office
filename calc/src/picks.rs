@@ -5639,12 +5639,12 @@ impl Calc {
         // The filter of the sheet that is left goes to the model, and the new sheet's own
         // filter (and the filter buttons of its table) comes from it, as when a sheet is shown
         // for an undo
-        self.sync_filter_hidden();
+        self.sync_filter_rows();
         self.active = i;
         self.restore_ui();
         self.anchor = None;
         self.filter_panel = None;
-        self.load_filter();
+        self.load_filter_with(true);
         self.sync_input();
         self.status = ui::tf!("sheet", self.sheet().name).into();
     }

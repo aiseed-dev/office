@@ -521,6 +521,7 @@ impl Calc {
             auto_filter: None,
             large_kept: Vec::new(),
             filter_vals_cache: std::cell::RefCell::new(None),
+            filter_file_rows: false,
             filter_panel: None,
             dv_dlg: None,
             ui_scale: ui::ui_scale(),
@@ -981,12 +982,12 @@ impl Calc {
     pub(crate) fn show_sheet(&mut self, idx: usize) {
         if idx != self.active && idx < self.book.sheets.len() {
             self.remember_ui();
-            self.sync_filter_hidden();
+            self.sync_filter_rows();
             self.active = idx;
             self.restore_ui();
             self.anchor = None;
             self.filter_panel = None;
-            self.load_filter();
+            self.load_filter_with(true);
         }
     }
 
@@ -1720,16 +1721,21 @@ impl Calc {
     pub(crate) fn visible_rows(&self) -> Vec<u32> {
         let hidden = &self.sheet().row_hidden;
         let fit = self.rows_fit();
-        if self.filter_active() {
+        let slicing = self.slicers.iter().any(|sl| !sl.sel.is_empty());
+        if self.filter_active() || slicing {
             // The rows that stay, from the top row of the window on (the window scrolls over
             // them; the frozen or split rows come first, as without a filter). The rows after
-            // the range follow, but the empty rows below the data are not shown.
+            // the data and the filter range follow to the end of the sheet, as they do in
+            // Euro-Office and Excel (a slicer or filter hides nothing there).
             let (rows, _) = self.sheet().extent();
-            let last = self.auto_filter.as_ref().map(|f| f.range.1.row + 1).unwrap_or(0);
+            let last = match (&self.auto_filter, self.filter_active()) {
+                (Some(f), true) => f.range.1.row + 1,
+                _ => 0,
+            };
             let end = rows.max(last);
-            let keeps = |r: u32| !hidden.contains(&r) && self.filter_keeps(r) && self.slicer_keeps(r);
+            let keeps = |r: u32| !hidden.contains(&r) && self.filter_keeps(r) && (r >= rows || self.slicer_keeps(r));
             let (f, s) = self.top_band().unwrap_or((0, 0));
-            let mut out: Vec<u32> = (s..s + f.min(fit)).filter(|r| *r < end && keeps(*r)).collect();
+            let mut out: Vec<u32> = (s..s + f.min(fit)).filter(|r| keeps(*r)).collect();
             let start = if s == 0 { self.view.row.max(f) } else { self.view.row };
             let room = (fit as usize).saturating_sub(out.len());
             if self.is_large() {
@@ -1739,24 +1745,17 @@ impl Calc {
             } else {
                 out.extend((start..end).filter(|r| keeps(*r)).take(room));
             }
+            let room = (fit as usize).saturating_sub(out.len());
+            out.extend((start.max(end)..1_048_576).filter(|r| keeps(*r)).take(room));
             return out;
         }
-        if self.slicers.iter().any(|sl| !sl.sel.is_empty()) {
-            // スライサーで絞る: 見出し+選んだ値の行(絞り込みと同じ流儀)
-            let (rows, _) = self.sheet().extent();
-            (0..rows)
-                .filter(|r| !hidden.contains(r) && self.slicer_keeps(*r))
-                .take(fit as usize)
-                .collect()
-        } else {
-            // 畳んだ行のぶん多めに見て、画面の行数まで詰める
-            let extra = hidden.len() as u32;
-            grid_rows(self.top_band(), self.view, fit + extra)
-                .into_iter()
-                .filter(|r| !hidden.contains(r))
-                .take(fit as usize)
-                .collect()
-        }
+        // 畳んだ行のぶん多めに見て、画面の行数まで詰める
+        let extra = hidden.len() as u32;
+        grid_rows(self.top_band(), self.view, fit + extra)
+            .into_iter()
+            .filter(|r| !hidden.contains(r))
+            .take(fit as usize)
+            .collect()
     }
 
     /// 画面に出ている列の並び(畳んだ列は飛ばす)。visible_rows と同じ役割。

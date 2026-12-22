@@ -172,6 +172,13 @@ impl Calc {
     /// first table with filter buttons. The numbers of Top 10 and the average are worked out and
     /// the rows it hides are set (the window's own state is replaced).
     pub(crate) fn load_filter(&mut self) {
+        self.load_filter_with(false);
+    }
+
+    /// `keep_rows`: the rows the sheet hides for its filter stay as they are (opening a file,
+    /// showing a sheet); the criteria are not evaluated until a filter command or Reapply.
+    pub(crate) fn load_filter_with(&mut self, keep_rows: bool) {
+        self.filter_file_rows = keep_rows;
         self.auto_filter = None;
         let sh = &self.book.sheets[self.active];
         let found: Option<SheetFilter> = sh.filter.clone().or_else(|| {
@@ -224,7 +231,7 @@ impl Calc {
             // The filter covers the whole table as it is now
             self.large_refresh_filter();
         } else {
-            self.sync_filter_hidden();
+            self.sync_filter_rows();
         }
     }
 }
