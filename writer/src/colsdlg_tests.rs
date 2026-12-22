@@ -107,3 +107,45 @@ fn the_columns_of_a_file_stay_as_the_file_wrote_them() {
     let out = crate::sectraw::with_page(Some(&raw), &pg);
     assert!(out.contains(r#"<w:cols w:num="3" w:space="425"/>"#) && !out.contains("<w:col "), "{out}");
 }
+
+/// Euro-Office (Document.js `SetColumnProps`): columns chosen with text selected make the
+/// selected paragraphs a section of their own, with continuous breaks around it
+#[gpui::test]
+fn columns_chosen_with_a_selection_make_a_section_of_the_selected_paragraphs(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    win.update(cx, |_, _window, app| {
+        w.update(app, |this, cx| {
+            this.native = false;
+            this.view_only = false;
+            this.set_doc(typeset::Document::plain("one\ntwo\nthree\nfour"));
+            // a file's last section (a document that has none of its own is tested above)
+            this.doc.sect_raw = Some(r#"<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1417" w:right="1417" w:bottom="1417" w:left="1417" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>"#.into());
+            this.lay();
+            // from inside "two" to inside "three"
+            this.ed.move_to(5, false);
+            this.ed.move_to(10, true);
+            this.choose_list("columns", "2", cx);
+            let xml = ooxml::write_document_xml(&this.doc_for_save(None));
+            let sects: Vec<&str> = xml.match_indices("<w:sectPr").map(|(i, _)| &xml[i..xml[i..].find("</w:sectPr>").map_or(xml.len(), |e| i + e)]).collect();
+            assert_eq!(sects.len(), 3, "a break before, one after and the last section: {xml}");
+            assert!(!sects[0].contains("<w:cols") && !sects[0].contains("continuous"), "the first part as it was: {}", sects[0]);
+            assert!(sects[1].contains(r#"<w:cols w:num="2""#) && sects[1].contains(r#"<w:type w:val="continuous"/>"#), "{}", sects[1]);
+            assert!(!sects[2].contains("<w:cols") && sects[2].contains(r#"<w:type w:val="continuous"/>"#), "{}", sects[2]);
+            // the text is as it was, and one empty paragraph carries the first break
+            let text: Vec<String> = this.doc.paragraphs().map(|p| p.runs.iter().map(|r| r.text.as_str()).collect()).collect();
+            assert_eq!(text, ["one", "", "two", "three", "four"]);
+            assert_eq!(this.ed.selection(), 6..11, "the selection stays on the same text");
+            // a second choice of the same columns changes nothing
+            let before = this.doc_for_save(None).blocks.len();
+            this.choose_list("columns", "2", cx);
+            assert_eq!(this.doc_for_save(None).blocks.len(), before);
+            // without a selection the section at the caret changes
+            this.ed.move_to(7, false);
+            this.choose_list("columns", "3", cx);
+            let xml = ooxml::write_document_xml(&this.doc_for_save(None));
+            assert_eq!(xml.matches("<w:sectPr").count(), 3);
+            assert!(xml.contains(r#"<w:cols w:num="3""#), "{xml}");
+        });
+    })
+    .unwrap();
+}

@@ -51,11 +51,11 @@ impl Writer {
     pub(crate) fn columns_choose(&mut self, key: &str) {
         match key {
             "advanced" => self.dlg_open_columns(),
-            "left" => self.set_page(|pg| two_unequal(pg, true)),
-            "right" => self.set_page(|pg| two_unequal(pg, false)),
+            "left" => self.set_columns(|pg| two_unequal(pg, true)),
+            "right" => self.set_columns(|pg| two_unequal(pg, false)),
             _ => {
                 let n: u8 = key.parse().unwrap_or(1);
-                self.set_page(move |pg| equal(pg, n.clamp(1, 3)));
+                self.set_columns(move |pg| equal(pg, n.clamp(1, 3)));
             }
         }
     }
@@ -171,7 +171,7 @@ impl Writer {
         let mm = |id: &str| (d.n[id] * 10.0 * 100.0).round() / 100.0;
         let widths: Vec<f32> = (0..n).map(|k| mm(CW[k])).collect();
         let gaps: Vec<f32> = (0..n).map(|k| mm(CG[k])).collect();
-        self.set_page(move |pg| {
+        self.set_columns(move |pg| {
             pg.columns = n as u8;
             pg.col_spec.sep = sep;
             pg.col_spec.widths_mm = [0.0; 8];
@@ -210,5 +210,156 @@ impl Writer {
         b = b.child(self.rp_check(cx, look, "d-ceq", ui::t!("col_equal")));
         b = b.child(self.rp_check(cx, look, "d-csep", ui::t!("col_sep")));
         self.dlg_window_pub(cx, look, ui::t!("col_dlg_title"), 300.0, 210.0 + 30.0 * n as f32, b)
+    }
+}
+
+impl Writer {
+    /// The section a paragraph-ending block `end` closes (`None`: the last section of the
+    /// document): the text of its `w:sectPr` and its page setup with the columns it says
+    fn section_raw_page(&self, end: Option<usize>) -> (String, typeset::PageSetup) {
+        let (raw, mut pg) = match end.and_then(|k| match &self.doc.blocks[k] {
+            typeset::Block::Para(p) => p.sect.as_ref(),
+            _ => None,
+        }) {
+            Some(sb) => (sb.raw.clone(), sb.page),
+            None => (self.doc.sect_raw.clone().unwrap_or_default(), self.pg),
+        };
+        Self::columns_from_raw(&mut pg, Some(&raw));
+        (raw, pg)
+    }
+
+    /// `f` on the setup of the section that ends at `end` (`None`: the last section)
+    fn change_section(&mut self, end: Option<usize>, f: &impl Fn(&mut typeset::PageSetup)) {
+        let (raw, mut pg) = self.section_raw_page(end);
+        f(&mut pg);
+        let raw = Self::sect_raw_with(Some(&raw), &pg);
+        match end {
+            Some(k) => {
+                if let typeset::Block::Para(p) = &mut self.doc.blocks[k] {
+                    if let Some(sb) = p.sect.as_mut() {
+                        sb.page = pg;
+                        sb.raw = raw;
+                    }
+                }
+            }
+            None => {
+                self.pg = pg;
+                self.doc.page = Some(pg);
+                self.doc.sect_raw = Some(raw);
+            }
+        }
+    }
+
+    /// The section that ends at `end` starts on the same page as the one before it
+    /// (`w:type` `continuous`, ECMA-376 17.6.22)
+    fn start_continuous(&mut self, end: Option<usize>) {
+        match end {
+            Some(k) => {
+                if let typeset::Block::Para(p) = &mut self.doc.blocks[k] {
+                    if let Some(sb) = p.sect.as_mut() {
+                        sb.raw = crate::sectraw::with_start_type(&sb.raw, Some("continuous"));
+                    }
+                }
+            }
+            None => {
+                if let Some(r) = self.doc.sect_raw.as_deref() {
+                    self.doc.sect_raw = Some(crate::sectraw::with_start_type(r, Some("continuous")));
+                }
+            }
+        }
+    }
+
+    /// A change of the columns. With a selection it is done as Euro-Office does
+    /// (Document.js `SetColumnProps`): the paragraphs that are selected, also the ones that are
+    /// selected in part, become sections of their own. An empty paragraph with the section
+    /// break goes before them when no break stands there, the last selected paragraph gets
+    /// the break when it has none, and the parts around start on the same page
+    /// (`w:type` `continuous`, ECMA-376 17.6.22). Without a selection the section at the caret
+    /// changes.
+    pub(crate) fn set_columns(&mut self, f: impl Fn(&mut typeset::PageSetup)) {
+        if self.target != Target::Body || self.shape_text.is_some() || !self.ed.has_selection() {
+            self.set_page(f);
+            return;
+        }
+        let sel = self.ed.selection();
+        let at = |this: &Self, off: usize| -> usize {
+            let (mut pi, mut at) = (0usize, 0usize);
+            for (i, p) in this.doc.paragraphs().enumerate() {
+                if at <= off {
+                    pi = i;
+                }
+                at += p.runs.iter().map(|r| r.text.len()).sum::<usize>() + 1;
+            }
+            pi
+        };
+        self.doc.set_body_text(self.ed.text());
+        let (a, b) = (at(self, sel.start), at(self, sel.end));
+        let (Some(ia), Some(ib)) = (self.para_block_index(a), self.para_block_index(b)) else {
+            self.set_page(f);
+            return;
+        };
+        let (ea, eb) = (self.section_end_block(a), self.section_end_block(b));
+        let (_, now) = self.section_raw_page(ea);
+        let mut want = now;
+        f(&mut want);
+        if ea == eb && want.columns == now.columns && want.col_spec == now.col_spec {
+            return;
+        }
+        self.checkpoint(false); // columns
+        // The sections as they are before anything changes: the parts around the selection are
+        // copies of them
+        let (start_copy, end_copy) = (self.section_raw_page(ea), self.section_raw_page(eb));
+        let mut shift = 0usize;
+        // The end: the last selected paragraph ends a section of its own, unless it is the last
+        // block of the document or ends one already
+        let end_has_break = matches!(&self.doc.blocks[ib], typeset::Block::Para(p) if p.sect.is_some());
+        let mut ib = ib;
+        let mut ea = ea;
+        let mut eb = eb;
+        if ib + 1 < self.doc.blocks.len() && !end_has_break {
+            let (raw, page) = end_copy.clone();
+            let raw = Self::sect_raw_with(Some(&raw), &page);
+            if let typeset::Block::Para(p) = &mut self.doc.blocks[ib] {
+                p.sect = Some(typeset::SectionBreak { raw, page, continuous: true });
+            }
+            self.start_continuous(eb);
+        }
+        // The start: an empty paragraph with the break of the first part, when no break
+        // stands before the first selected paragraph
+        let before_has_break = ia == 0 || matches!(&self.doc.blocks[ia - 1], typeset::Block::Para(p) if p.sect.is_some());
+        if !before_has_break {
+            let (raw, page) = start_copy.clone();
+            let raw = Self::sect_raw_with(Some(&raw), &page);
+            let mut first = match &self.doc.blocks[ia] {
+                typeset::Block::Para(p) => typeset::Paragraph { align: p.align, line_spacing: p.line_spacing, ..Default::default() },
+                _ => typeset::Paragraph::default(),
+            };
+            first.sect = Some(typeset::SectionBreak { raw, page, continuous: true });
+            self.doc.blocks.insert(ia, typeset::Block::Para(first));
+            shift = 1;
+            // the section that held the first selected paragraph starts on the same page now
+            ea = ea.map(|k| k + 1);
+            eb = eb.map(|k| k + 1);
+            ib += 1;
+            self.start_continuous(ea);
+        }
+        let _ = eb;
+        // The sections from the first to the last selected paragraph get the columns
+        let from = ia + shift;
+        let ends: Vec<usize> = (from..=ib)
+            .filter(|k| matches!(&self.doc.blocks[*k], typeset::Block::Para(p) if p.sect.is_some()))
+            .collect();
+        for k in ends {
+            self.change_section(Some(k), &f);
+        }
+        // The last section of the document: when the selection ends in it and no break was put
+        if ib + 1 == self.doc.blocks.len() && !matches!(&self.doc.blocks[ib], typeset::Block::Para(p) if p.sect.is_some()) {
+            self.change_section(None, &f);
+        }
+        self.ed = Editor::new(&self.doc.body_text());
+        self.ed.move_to(sel.start + shift, false);
+        self.ed.move_to(sel.end + shift, true);
+        self.dirty = true;
+        self.relayout_keep();
     }
 }
