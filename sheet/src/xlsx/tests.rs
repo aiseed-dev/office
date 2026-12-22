@@ -6880,3 +6880,83 @@ mod page_setup_back_to_default_tests {
         assert_ne!(again.sheets[0].print_scale, Some(70), "the old scale stayed in the file");
     }
 }
+
+#[cfg(test)]
+mod empty_form_parts_tests {
+    use super::*;
+
+    /// `<x a="1"/>` -> `<x a="1"></x>` in the styles, workbook, table and chart parts, as
+    /// Euro-Office writes them
+    fn spread(xml: &str) -> String {
+        let mut out = String::with_capacity(xml.len() + xml.len() / 8);
+        let mut rest = xml;
+        while let Some(i) = rest.find("/>") {
+            let head = &rest[..i];
+            let Some(open) = head.rfind('<') else { break };
+            let tag = &head[open + 1..];
+            let name: String = tag.chars().take_while(|c| !c.is_whitespace() && *c != '/').collect();
+            if tag.starts_with('?') || tag.starts_with('!') || name.is_empty() || tag.contains('>') {
+                out.push_str(&rest[..i + 2]);
+            } else {
+                out.push_str(head);
+                out.push_str(&format!("></{name}>"));
+            }
+            rest = &rest[i + 2..];
+        }
+        out.push_str(rest);
+        out
+    }
+
+    fn respread(bytes: &[u8]) -> Vec<u8> {
+        let mut z = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+        let mut out = Vec::new();
+        {
+            let mut w = zip::ZipWriter::new(Cursor::new(&mut out));
+            for i in 0..z.len() {
+                let mut f = z.by_index(i).unwrap();
+                let name = f.name().to_string();
+                let mut data = Vec::new();
+                f.read_to_end(&mut data).unwrap();
+                let hit = name == "xl/styles.xml" || name == "xl/workbook.xml" || name.starts_with("xl/tables/") || name.starts_with("xl/charts/chart");
+                if hit && name.ends_with(".xml") {
+                    data = spread(&String::from_utf8(data).unwrap()).into_bytes();
+                }
+                w.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+                std::io::Write::write_all(&mut w, &data).unwrap();
+            }
+            w.finish().unwrap();
+        }
+        out
+    }
+
+    #[test]
+    fn the_start_and_end_form_of_an_empty_element_reads_like_the_empty_form() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../sample");
+        let mut files: Vec<_> = std::fs::read_dir(&dir).unwrap().filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "xlsx")).collect();
+        files.sort();
+        assert!(!files.is_empty());
+        let mut bad = Vec::new();
+        for f in files {
+            let bytes = std::fs::read(&f).unwrap();
+            let spread_bytes = respread(&bytes);
+            let (a, _) = crate::xlsx::read(Cursor::new(&bytes)).unwrap();
+            let (b, _) = crate::xlsx::read(Cursor::new(&spread_bytes)).unwrap();
+            // Compare what a save writes: it shows what was read of every part
+            let (mut wa, mut wb) = (Vec::new(), Vec::new());
+            crate::xlsx::write(&a, Cursor::new(&mut wa)).unwrap();
+            crate::xlsx::write(&b, Cursor::new(&mut wb)).unwrap();
+            for part in ["xl/styles.xml", "xl/workbook.xml"] {
+                let get = |v: &Vec<u8>| {
+                    let mut z = zip::ZipArchive::new(Cursor::new(v)).unwrap();
+                    let mut s = String::new();
+                    z.by_name(part).unwrap().read_to_string(&mut s).unwrap();
+                    s
+                };
+                if get(&wa) != get(&wb) {
+                    bad.push(format!("{} {part}", f.file_name().unwrap().to_string_lossy()));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "read differently in the start-and-end form: {bad:?}");
+    }
+}
