@@ -3051,6 +3051,11 @@ pub struct PageSetup {
     pub footer_gap_mm: f32,
     /// **The page borders** of the section (docx `w:pgBorders`, ECMA-376 17.6.10)
     pub borders: Option<PageBorders>,
+    /// The columns of the section besides their number: the space between them, the line
+    /// between them and the widths of columns that are not all equal (`w:cols`, ECMA-376 17.6.4)
+    pub col_spec: ColumnSpec,
+    /// The line numbers of the section (`w:lnNumType`, ECMA-376 17.6.8)
+    pub line_num: LineNum,
 }
 
 /// How a page border line is drawn (the plain kinds of `ST_Border`, ECMA-376 17.18.2)
@@ -3114,7 +3119,7 @@ impl Default for PageSetup {
                     top_mm: 20.0, bottom_mm: 20.0, columns: 1, line_pitch_pt: 0.0,
                     header_mm: HEADER_MM, footer_mm: FOOTER_MM,
                     char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false,
-                    first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: NoteNumFmt::Decimal, header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None }
+                    first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: NoteNumFmt::Decimal, header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None, col_spec: ColumnSpec::NONE, line_num: LineNum::NONE }
     }
 }
 
@@ -3295,11 +3300,199 @@ impl PageSetup {
         (self.columns as usize).clamp(1, 8)
     }
 
-    /// 1段の行長。段組みなら段の間を除いて割る
+    /// 1段の行長。段組みなら段の間を除いて割る(幅がそろわない段組みでは、1つ目の段の幅)
     pub fn column_measure_mm(&self) -> f32 {
-        let n = self.cols() as f32;
-        ((self.measure_mm() - COLUMN_GAP_MM * (n - 1.0)) / n).max(10.0)
+        self.column_measure_at(0)
     }
+
+    /// The space between equal columns (mm): the one the file gives, else Word's 425 twips
+    pub fn column_gap_mm(&self) -> f32 {
+        if self.col_spec.gap_mm > 0.0 { self.col_spec.gap_mm } else { COLUMN_GAP_MM }
+    }
+
+    /// Whether the columns have widths of their own (`w:equalWidth="0"`)
+    pub fn uneven_columns(&self) -> bool {
+        self.cols() > 1 && self.col_spec.widths_mm[0] > 0.0
+    }
+
+    /// The width of column `k` (counted from 0), mm
+    pub fn column_measure_at(&self, k: usize) -> f32 {
+        let n = self.cols();
+        if self.uneven_columns() {
+            return self.col_spec.widths_mm[k.min(n - 1)].max(10.0);
+        }
+        let n = n as f32;
+        ((self.measure_mm() - self.column_gap_mm() * (n - 1.0)) / n).max(10.0)
+    }
+
+    /// The space after column `k`, mm
+    pub fn column_gap_after(&self, k: usize) -> f32 {
+        if self.uneven_columns() { self.col_spec.gaps_mm[k.min(7)] } else { self.column_gap_mm() }
+    }
+
+    /// Where column `k` starts, from the left margin, mm
+    pub fn column_x(&self, k: usize) -> f32 {
+        (0..k.min(self.cols() - 1)).map(|j| self.column_measure_at(j) + self.column_gap_after(j)).sum()
+    }
+
+    /// The `w:cols` element of this setup (ECMA-376 17.6.4, 17.6.3): empty for one column
+    pub fn cols_xml(&self) -> String {
+        let n = self.cols();
+        let tw = |mm: f32| (mm * 1440.0 / 25.4).round() as i64;
+        let sep = if self.col_spec.sep { r#" w:sep="1""# } else { "" };
+        if n <= 1 {
+            // One column has no element unless the file gave it a space or a line
+            let space = if self.col_spec.gap_mm > 0.0 { format!(r#" w:space="{}""#, tw(self.col_spec.gap_mm)) } else { String::new() };
+            return if space.is_empty() && sep.is_empty() { String::new() } else { format!("<w:cols{space}{sep}/>") };
+        }
+        if self.uneven_columns() {
+            let mut s = format!(r#"<w:cols w:num="{n}"{sep} w:equalWidth="0">"#);
+            for k in 0..n {
+                if k + 1 < n {
+                    s.push_str(&format!(r#"<w:col w:w="{}" w:space="{}"/>"#, tw(self.col_spec.widths_mm[k]), tw(self.col_spec.gaps_mm[k])));
+                } else {
+                    s.push_str(&format!(r#"<w:col w:w="{}"/>"#, tw(self.col_spec.widths_mm[k])));
+                }
+            }
+            s.push_str("</w:cols>");
+            s
+        } else {
+            format!(r#"<w:cols w:num="{n}" w:space="{}"{sep}/>"#, tw(self.column_gap_mm()))
+        }
+    }
+
+    /// The columns a `w:cols` element describes: the number and the rest. `raw` is the text
+    /// of the section (or of the element); no element is one column
+    pub fn columns_of(raw: &str) -> (u8, ColumnSpec) {
+        let Some(i) = raw.find("<w:cols") else { return (1, ColumnSpec::NONE) };
+        let head_end = raw[i..].find('>').map_or(raw.len(), |e| i + e);
+        let head = &raw[i..head_end];
+        let attr = |t: &str, name: &str| -> Option<String> {
+            let k = format!(" {name}=\"");
+            let s = t.find(&k)? + k.len();
+            let e = t[s..].find('"')? + s;
+            Some(t[s..e].to_string())
+        };
+        let mm = |v: &str| v.trim().parse::<f32>().ok().map(|t| t * 25.4 / 1440.0);
+        let on = |v: Option<String>, dflt: bool| v.map_or(dflt, |v| matches!(v.trim(), "1" | "true" | "on"));
+        let body = if head.ends_with('/') { "" } else { raw[head_end..].split("</w:cols>").next().unwrap_or("") };
+        let kids: Vec<(f32, f32)> = body.match_indices("<w:col ").take(8).map(|(a, _)| {
+            let e = body[a..].find('>').map_or(body.len(), |e| a + e);
+            let t = &body[a..e];
+            (attr(t, "w:w").and_then(|v| mm(&v)).unwrap_or(0.0), attr(t, "w:space").and_then(|v| mm(&v)).unwrap_or(0.0))
+        }).collect();
+        let mut spec = ColumnSpec::NONE;
+        spec.sep = on(attr(head, "w:sep"), false);
+        spec.gap_mm = attr(head, "w:space").and_then(|v| mm(&v)).unwrap_or(0.0);
+        let mut n = attr(head, "w:num").and_then(|v| v.trim().parse::<u8>().ok()).unwrap_or(1);
+        if !on(attr(head, "w:equalWidth"), true) && !kids.is_empty() && kids.iter().all(|k| k.0 > 0.0) {
+            n = kids.len() as u8;
+            for (k, (w, g)) in kids.iter().enumerate() {
+                spec.widths_mm[k] = *w;
+                spec.gaps_mm[k] = *g;
+            }
+        }
+        (n.clamp(1, 8), spec)
+    }
+}
+
+/// The line numbering of a section (`w:lnNumType`, ECMA-376 17.6.8)
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct LineNum {
+    /// `w:countBy`: a number is shown on the lines that are a multiple of it; 0 (no attribute) is
+    /// no line numbering
+    pub count_by: u16,
+    /// `w:start` as the file has it: the first line is numbered `start + 1`, as Word and
+    /// Euro-Office write and read it (sdkjs `SectionLnNumType`)
+    pub start: u32,
+    /// `w:distance` between the numbers and the text, mm; 0 when the file gives none (the
+    /// numbers then stand 360 twips from the text, 180 in a section of columns)
+    pub distance_mm: f32,
+    /// `w:restart`: 0 each page (the default), 1 each section, 2 continuous
+    pub restart: u8,
+}
+
+impl LineNum {
+    pub const NONE: LineNum = LineNum { count_by: 0, start: 0, distance_mm: 0.0, restart: 0 };
+
+    /// The distance between the numbers and the text (mm) in a section of `columns` columns
+    pub fn distance(&self, columns: usize) -> f32 {
+        if self.distance_mm > 0.0 {
+            self.distance_mm
+        } else if columns > 1 {
+            180.0 * 25.4 / 1440.0
+        } else {
+            360.0 * 25.4 / 1440.0
+        }
+    }
+
+    /// The `w:lnNumType` element, empty for no numbering
+    pub fn xml(&self) -> String {
+        if self.count_by == 0 {
+            return String::new();
+        }
+        let mut s = format!(r#"<w:lnNumType w:countBy="{}""#, self.count_by);
+        if self.start > 0 {
+            s.push_str(&format!(r#" w:start="{}""#, self.start));
+        }
+        if self.distance_mm > 0.0 {
+            s.push_str(&format!(r#" w:distance="{}""#, (self.distance_mm * 1440.0 / 25.4).round() as i64));
+        }
+        match self.restart {
+            1 => s.push_str(r#" w:restart="newSection""#),
+            2 => s.push_str(r#" w:restart="continuous""#),
+            _ => {}
+        }
+        s.push_str("/>");
+        s
+    }
+
+    /// The numbering a section text (or one `w:lnNumType`) says; none without the element or
+    /// without `w:countBy` (17.6.8: no numbering without it)
+    pub fn of(raw: &str) -> LineNum {
+        let Some(i) = raw.find("<w:lnNumType") else { return LineNum::NONE };
+        let e = raw[i..].find('>').map_or(raw.len(), |e| i + e);
+        let tag = &raw[i..e];
+        let attr = |name: &str| -> Option<String> {
+            let k = format!(" {name}=\"");
+            let s = tag.find(&k)? + k.len();
+            let e = tag[s..].find('"')? + s;
+            Some(tag[s..e].to_string())
+        };
+        let count_by = attr("w:countBy").and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(0).clamp(0, u16::MAX as i64) as u16;
+        if count_by == 0 {
+            return LineNum::NONE;
+        }
+        LineNum {
+            count_by,
+            start: attr("w:start").and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(0).max(0) as u32,
+            distance_mm: attr("w:distance").and_then(|v| v.trim().parse::<f32>().ok()).map_or(0.0, |t| t * 25.4 / 1440.0),
+            restart: match attr("w:restart").as_deref() {
+                Some("newSection") => 1,
+                Some("continuous") => 2,
+                _ => 0,
+            },
+        }
+    }
+}
+
+/// What `w:cols` says besides the number of columns (ECMA-376 17.6.4)
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct ColumnSpec {
+    /// `w:space`: the space between equal columns, mm; 0 when the file gives none (the default
+    /// of [`COLUMN_GAP_MM`] stands)
+    pub gap_mm: f32,
+    /// `w:sep`: a line between the columns
+    pub sep: bool,
+    /// The width of each column when they are not equal (`w:equalWidth="0"`, `w:col/@w:w`);
+    /// 0 for all of them when the columns are equal
+    pub widths_mm: [f32; 8],
+    /// The space after each column then (`w:col/@w:space`)
+    pub gaps_mm: [f32; 8],
+}
+
+impl ColumnSpec {
+    pub const NONE: ColumnSpec = ColumnSpec { gap_mm: 0.0, sep: false, widths_mm: [0.0; 8], gaps_mm: [0.0; 8] };
 }
 
 pub use book::kinsoku::{KINSOKU_NO_END, KINSOKU_NO_START, KINSOKU_NO_START_STRICT};

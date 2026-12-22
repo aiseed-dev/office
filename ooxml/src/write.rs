@@ -2061,7 +2061,7 @@ pub(super) fn write_para(w: &mut Writer<Cursor<Vec<u8>>>, p: &Paragraph,
                 let _ = w.get_mut().write_all(num_rev_xml.as_bytes());
                 w.write_event(Event::End(BytesEnd::new("w:numPr"))).unwrap();
             }
-            // `w:suppressLineNumbers` (17.3.1.19), after `w:numPr`
+            // `w:suppressLineNumbers` (17.3.1.35), after `w:numPr`
             if let Some(v) = p.flags.suppress_line_numbers {
                 let mut e = BS::new("w:suppressLineNumbers");
                 e.push_attribute(("w:val", if v { "1" } else { "0" }));

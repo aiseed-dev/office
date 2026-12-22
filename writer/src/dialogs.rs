@@ -26,6 +26,10 @@ pub(crate) enum DlgKind {
     PageSize,
     PageMargins,
     SplitCells,
+    /// The columns of the section at the caret (CustomColumnsDialog.js)
+    Columns,
+    /// The line numbering of the section at the caret (LineNumbersDialog.js)
+    LineNumbers,
     /// Create a new format (a copy of the one in use)
     NewFormat,
     /// Save as template
@@ -71,7 +75,7 @@ impl Writer {
         self.dlg.as_ref().and_then(|d| d.n.get(id).copied()).unwrap_or(0.0)
     }
 
-    fn dset(&mut self, id: &'static str, v: f32) {
+    pub(crate) fn dset(&mut self, id: &'static str, v: f32) {
         if let Some(d) = self.dlg.as_mut() {
             d.n.insert(id, v);
         }
@@ -93,6 +97,12 @@ impl Writer {
             // Columns and rows of the split cell window (InsertTableDialog.js)
             "d-sc" => (1.0, 1.0, 63.0),
             "d-sr" => (1.0, 1.0, 100.0),
+            // The number of columns of the columns window; their widths and spaces are in cm
+            "d-cn" => (1.0, 1.0, 8.0),
+            // The line numbering window: the first number, the distance and the step
+            "d-lns" => (1.0, 1.0, 32767.0),
+            "d-lnd" => (0.1, 0.0, 55.87),
+            "d-lnc" => (1.0, 1.0, 100.0),
             _ => (0.1, 0.0, 55.87),
         }
     }
@@ -110,7 +120,10 @@ impl Writer {
             "d-pct" => "%",
             _ => ui::t!("rp_cm"),
         };
-        if id == "d-ls" && plain || id == "d-sc" || id == "d-sr" {
+        if id == "d-lnd" && v <= 0.0 {
+            return ui::t!("ln_auto").to_string();
+        }
+        if id == "d-ls" && plain || id == "d-sc" || id == "d-sr" || id == "d-cn" || id == "d-lns" || id == "d-lnc" {
             return crate::rpanel::num_text(v);
         }
         format!("{} {}", crate::rpanel::num_text(v), unit)
@@ -128,13 +141,16 @@ impl Writer {
             _ => {}
         }
         // The split window counts whole columns and rows, up to what the cell can take
-        let v = if matches!(id, "d-sc" | "d-sr") { v.round() } else { v };
+        let v = if matches!(id, "d-sc" | "d-sr" | "d-cn" | "d-lns" | "d-lnc") { v.round() } else { v };
         if id == "d-sc" {
             hi = hi.min(self.cell_split_limits().0 as f32);
         } else if id == "d-sr" {
             hi = hi.min(self.cell_split_limits().1 as f32);
         }
         self.dset(id, v.clamp(lo, hi.max(lo)));
+        if id.starts_with("d-c") && id != "d-ctotal" {
+            self.cols_dlg_edit(id);
+        }
         // A typed size is no preset any more
         if matches!(id, "d-pw" | "d-ph") {
             self.dset("d-ppre", 255.0);
@@ -159,6 +175,9 @@ impl Writer {
         } else {
             let on = self.dn(id) > 0.5;
             self.dset(id, if on { 0.0 } else { 1.0 });
+            if id.starts_with("d-c") {
+                self.cols_dlg_edit(id);
+            }
         }
     }
 
@@ -179,6 +198,9 @@ impl Writer {
                 .chain([(255, ui::t!("pp_custom"))])
                 .collect(),
             "d-gor" => vec![(0, ui::t!("pp_portrait")), (1, ui::t!("pp_landscape"))],
+            // Line numbering: when the numbers start again, and which sections the window changes
+            "d-lnr" => vec![(0, ui::t!("ln_restart_page")), (1, ui::t!("ln_restart_section")), (2, ui::t!("ln_continuous"))],
+            "d-lna" => vec![(0, ui::t!("ln_section")), (1, ui::t!("ln_forward")), (2, ui::t!("ln_document"))],
             _ => Vec::new(),
         }
     }
@@ -410,13 +432,8 @@ impl Writer {
         self.dlg = Some(d);
     }
 
-    /// The number of columns of the section the caret is in
-    pub(crate) fn page_at_caret_columns(&self) -> u8 {
-        self.page_at_caret().columns.max(1)
-    }
-
     /// The page setup of the section the caret is in
-    fn page_at_caret(&self) -> typeset::PageSetup {
+    pub(crate) fn page_at_caret(&self) -> typeset::PageSetup {
         let (pi, _) = self.cursor_para();
         if let Some(k) = self.section_end_block(pi) {
             if let typeset::Block::Para(p) = &self.doc.blocks[k] {
@@ -428,7 +445,7 @@ impl Writer {
         self.pg
     }
 
-    fn dlg_show(&mut self, d: Dlg) {
+    pub(crate) fn dlg_show(&mut self, d: Dlg) {
         self.rp_field = None;
         self.rp_combo = None;
         self.menu_at = None;
@@ -513,6 +530,8 @@ impl Writer {
                 });
             }
             DlgKind::SplitCells => self.cell_split_to(d.n["d-sc"] as usize, d.n["d-sr"] as usize),
+            DlgKind::Columns => self.cols_dlg_apply(&d),
+            DlgKind::LineNumbers => self.ln_dlg_apply(&d),
             DlgKind::NewFormat => self.fmt_new_apply(d.s.get("s-fname").map(String::as_str).unwrap_or("")),
             DlgKind::SaveTemplate => self.tpl_save_apply(
                 d.s.get("s-tname").map(String::as_str).unwrap_or(""),
@@ -896,6 +915,8 @@ impl Writer {
             DlgKind::PageSize => self.dlg_pagesize_window(cx, &look),
             DlgKind::PageMargins => self.dlg_margins_window(cx, &look),
             DlgKind::SplitCells => self.dlg_split_window(cx, &look),
+            DlgKind::Columns => self.dlg_columns_window(cx, &look),
+            DlgKind::LineNumbers => self.dlg_line_numbers_window(cx, &look),
             DlgKind::NewFormat => self.dlg_new_format_window(cx, &look),
             DlgKind::SaveTemplate => self.dlg_template_window(cx, &look),
         };

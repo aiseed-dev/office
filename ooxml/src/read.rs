@@ -2390,17 +2390,8 @@ pub(super) fn parse_sect(raw: &str) -> typeset::PageSetup {
         head[s..e].parse::<f32>().ok().map(twip_mm)
     };
     let d = typeset::PageSetup::default();
-    // 段組み(w:cols w:num)。twip ではなく数なので g は使わない
-    let cols = raw
-        .find("<w:cols")
-        .and_then(|i| {
-            let head = &raw[i..(i + 200).min(raw.len())];
-            let k = "w:num=\"";
-            let s = head.find(k)? + k.len();
-            let e = head[s..].find('"')? + s;
-            head[s..e].parse::<u8>().ok()
-        })
-        .unwrap_or(1);
+    // The columns (`w:cols`, ECMA-376 17.6.4): their number, space, line and own widths
+    let (cols, col_spec) = typeset::PageSetup::columns_of(raw);
     // 負の余白は「紙の端からその距離で固定」(絶対値で持ち、印を立てる)
     let top = g("<w:pgMar", "w:top").unwrap_or(d.top_mm);
     let bottom = g("<w:pgMar", "w:bottom").unwrap_or(d.bottom_mm);
@@ -2426,6 +2417,8 @@ pub(super) fn parse_sect(raw: &str) -> typeset::PageSetup {
         header_gap_mm: 0.0,
         footer_gap_mm: 0.0,
         borders: page_borders_of(raw),
+        col_spec,
+        line_num: typeset::LineNum::of(raw),
     }
 }
 

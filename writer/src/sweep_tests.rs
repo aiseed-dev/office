@@ -321,6 +321,12 @@ fn run_list_sweep_once(cx: &mut gpui::TestAppContext) -> ListSeen {
             this.open_list
         });
         let Some(kind) = kind else { continue };
+        // The colour of the borders is a palette: palette_sweep presses it
+        if kind == "sp-bdcolour" {
+            seen.opened_by.entry(opener.clone()).or_insert(kind);
+            *seen.kinds.entry(kind).or_insert(0) += 1;
+            continue;
+        }
         seen.opened_by.entry(opener.clone()).or_insert(kind);
         // The list of a table grid is a picker, not a list of entries
         let items: Vec<(String, String)> = if kind == "instable" {
@@ -375,6 +381,8 @@ fn run_list_sweep_once(cx: &mut gpui::TestAppContext) -> ListSeen {
                 let next = this.open_list;
                 match (kind, next) {
                     ("insshape", Some("insshape-2")) => {}
+                    // The border list opens the lists of the width and of the colour
+                    ("sp-borders", Some("sp-bdwidth" | "sp-bdcolour")) => {}
                     (_, None) => {}
                     (_, Some(n)) => panic!("{what}: the list {n} is open after the pick"),
                 }
@@ -407,7 +415,7 @@ fn run_list_sweep_once(cx: &mut gpui::TestAppContext) -> ListSeen {
 /// row, the theme colours with their tints, the standard colours and "More colors".
 fn palette_sweep(win: &gpui::WindowHandle<Blank>, w: &gpui::Entity<Writer>, cx: &mut gpui::TestAppContext, seen: &mut ListSeen) {
     use ui::palette::Pick;
-    for kind in ["sp-fontcolor", "sp-highlight", "sp-paracolor"] {
+    for kind in ["sp-fontcolor", "sp-highlight", "sp-paracolor", "sp-bdcolour"] {
         let mut picks: Vec<(String, Pick)> = vec![("top".into(), Pick::Top), ("more".into(), Pick::More)];
         for h in ui::palette::STANDARD {
             picks.push((format!("standard {h}"), Pick::Color(h.to_string())));
@@ -429,7 +437,13 @@ fn palette_sweep(win: &gpui::WindowHandle<Blank>, w: &gpui::Entity<Writer>, cx: 
             let more = pick == Pick::More;
             let act = |this: &mut Writer, _: &mut gpui::Window, cx: &mut gpui::Context<Writer>| {
                 prepare_scene(this, Scene::Text, cx);
-                this.run_from_ribbon(kind, cx);
+                if kind == "sp-bdcolour" {
+                    // The palette of the border colour is an entry of the border list
+                    this.run_from_ribbon("sp-borders", cx);
+                    this.choose_list("sp-borders", "color", cx);
+                } else {
+                    this.run_from_ribbon(kind, cx);
+                }
                 assert_eq!(this.open_list, Some(kind), "{what}: the palette is not open");
                 this.palette_pick(kind, pick.clone());
                 no_unwired(this, &what);
@@ -865,11 +879,13 @@ fn all_dlg_kinds() -> Vec<&'static str> {
             PageSize => "PageSize",
             PageMargins => "PageMargins",
             SplitCells => "SplitCells",
+            Columns => "Columns",
+            LineNumbers => "LineNumbers",
             NewFormat => "NewFormat",
             SaveTemplate => "SaveTemplate",
         }
     }
-    [ParaAdv, Hyperlink, TableAdv, ImageAdv, Colour, PageSize, PageMargins, SplitCells, NewFormat, SaveTemplate].map(name).to_vec()
+    [ParaAdv, Hyperlink, TableAdv, ImageAdv, Colour, PageSize, PageMargins, SplitCells, Columns, LineNumbers, NewFormat, SaveTemplate].map(name).to_vec()
 }
 
 /// The strings `open_list` is set to in the sources: `open_list = ... Some("x")` and

@@ -635,6 +635,17 @@ impl Writer {
     /// あれば、その節(区切りの段落までの節)の用紙を変えます。無ければ
     /// 文書末の節で、それは文書の用紙(`self.pg` / `doc.page`)です。
     /// 節が1つの文書では、今までどおり文書全体に効きます(2026-09-02)
+    /// The columns of `pg` as the text of the section says them (the space the file gave
+    /// stays in the setup when a button changes the number of columns)
+    pub(crate) fn columns_from_raw(pg: &mut typeset::PageSetup, raw: Option<&str>) {
+        if let Some(r) = raw {
+            if r.contains("<w:cols") {
+                (pg.columns, pg.col_spec) = typeset::PageSetup::columns_of(r);
+            }
+            pg.line_num = typeset::LineNum::of(r);
+        }
+    }
+
     pub(crate) fn set_page(&mut self, f: impl Fn(&mut typeset::PageSetup)) {
         self.checkpoint(false); // 用紙の設定
         let (pi, _) = self.cursor_para();
@@ -643,6 +654,7 @@ impl Writer {
             if let typeset::Block::Para(p) = &mut self.doc.blocks[k] {
                 if let Some(sb) = p.sect.as_mut() {
                     pg = sb.page;
+                    Self::columns_from_raw(&mut pg, Some(&sb.raw));
                     f(&mut pg);
                     sb.page = pg;
                     sb.raw = Self::sect_raw_with(Some(&sb.raw), &pg);
@@ -654,6 +666,7 @@ impl Writer {
             .into();
             return;
         }
+        Self::columns_from_raw(&mut self.pg, self.doc.sect_raw.as_deref());
         f(&mut self.pg);
         self.doc.page = Some(self.pg);
         self.doc.sect_raw = Some(Self::sect_raw_with(self.doc.sect_raw.as_deref(), &self.pg));
@@ -697,7 +710,7 @@ impl Writer {
 
     /// The text of the section's `w:sectPr` with the page setup written into it: only what
     /// changed is written (see `sectraw.rs`)
-    fn sect_raw_with(raw: Option<&str>, pg: &typeset::PageSetup) -> String {
+    pub(crate) fn sect_raw_with(raw: Option<&str>, pg: &typeset::PageSetup) -> String {
         crate::sectraw::with_page(raw, pg)
     }
 
@@ -752,8 +765,7 @@ impl Writer {
                 });
             }
             "columns" => {
-                let n: u8 = key.parse().unwrap_or(1);
-                self.set_page(move |pg| pg.columns = n.clamp(1, 3));
+                self.columns_choose(key);
             }
             "hyphenation" => {
                 self.checkpoint(false); // ハイフネーション

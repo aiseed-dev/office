@@ -914,20 +914,6 @@ impl Render for Writer {
             }
         }
 
-        // 行番号。本文の(見た目の)行を数え、左の余白に出す
-        if crate::sectraw::has_line_numbers(self.doc.sect_raw.as_deref()) {
-            let mut n = 0usize;
-            for line in self.page.lines.iter().filter(|l| l.from_body) {
-                n += 1;
-                paper = paper.child(div().absolute()
-                    .left(px((self.left_at(line.y_mm) - 9.0).max(1.0) * pxmm))
-                    .top(px(line.y_mm * pxmm - 8.5 * self.zoom))
-                    .text_size(px(8.5 * self.zoom))
-                    .text_color(rgb(0x9DB8C8))
-                    .child(SharedString::from(n.to_string())));
-            }
-        }
-
         // The edges of table cells that have no border, dashed on the screen only (Euro-Office's
         // "Hidden table borders", which it draws by default). A cell edge is open when no rule
         // lies along it

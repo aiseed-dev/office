@@ -64,7 +64,8 @@ impl Writer {
                 (checked, vec!["advanced".to_string()])
             }
             "pageorient" => (vec![if self.pg.w_mm > self.pg.h_mm { "landscape" } else { "portrait" }.to_string()], Vec::new()),
-            "columns" => (vec![self.page_at_caret_columns().to_string()], Vec::new()),
+            "columns" => (self.columns_checked().map(|k| k.to_string()).into_iter().collect(), vec!["advanced".to_string()]),
+            "line-numbers" => (self.line_numbers_checked(), vec!["advanced".to_string()]),
             "hyphenation" => (vec![if self.doc.hyphenate { "auto" } else { "off" }.to_string()], Vec::new()),
             "sp-linespace" => {
                 let now = self.rp_para().and_then(|p| match self.rp_line_eff(&p) {

@@ -2151,9 +2151,11 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
             }
         };
     }
+    // A block set at the width of the column it falls in cannot be put in again at another y
+    let uneven_any = sect_geo.iter().any(|g| g.uneven_columns()) || doc.page.is_some_and(|p| p.uneven_columns());
     macro_rules! trivial_now {
         () => {
-            !ukabu && yoke.is_none() && ukabu_obi.is_none() && floats.is_empty() && late_ctx.is_none()
+            !uneven_any && !ukabu && yoke.is_none() && ukabu_obi.is_none() && floats.is_empty() && late_ctx.is_none()
         };
     }
     macro_rules! close_open {
@@ -2230,7 +2232,15 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
         }
         // この段落に効いている行長。節が変われば紙の幅も余白も変わるので、
         // **折り返しそのものがやり直しになる**(折る所だけの話ではない)
-        let block_measure = match sect_geo.get(bi) {
+        let block_measure = match sect_geo.get(bi).copied().or(doc.page.filter(|p| p.uneven_columns())) {
+            // Columns of different widths: the paragraph is set at the width of the column its
+            // first line falls in (the columns are counted from the last break of a page)
+            Some(pg) if pg.uneven_columns() => {
+                let span = (pg.h_mm - pg.bottom_mm - frame.y0_mm).max(10.0);
+                let from = sheet.breaks.last().copied().unwrap_or(frame.y0_mm);
+                let k = (((y - BASE_UP_MM - from).max(0.0) / span) as usize) % pg.cols();
+                pg.column_measure_at(k)
+            }
             Some(pg) => pg.column_measure_mm(),
             None => frame.measure_mm,
         };
@@ -4515,7 +4525,6 @@ pub fn fold_columns_at(sheet: &mut Sheet, pg: &PageSetup, y0_mm: f32, col_breaks
         sheet.breaks.sort_by(|a, b| a.total_cmp(b));
         return;
     }
-    let col_w = pg.column_measure_mm();
     let span = (pg.h_mm - pg.bottom_mm - y0_mm).max(10.0); // 1段に入る高さ
     // 第1走: 行を順に歩き、どの段(strip)に入るかを決める。
     // 巻物の y の区間 → 段、の対応も控える(罫線・画像を同じ折り方にするため)
@@ -4567,7 +4576,7 @@ pub fn fold_columns_at(sheet: &mut Sheet, pg: &PageSetup, y0_mm: f32, col_breaks
         let page = k / n;
         page as f32 * pg.h_mm + y0_mm + (y - strip_start(k))
     };
-    let dx = |k: usize| -> f32 { (k % n) as f32 * (col_w + COLUMN_GAP_MM) };
+    let dx = |k: usize| -> f32 { pg.column_x(k % n) };
     for (line, k) in sheet.lines.iter_mut().zip(&line_strip) {
         line.y_mm = place(line.y_mm, *k);
         for c in &mut line.cells {
@@ -4611,6 +4620,105 @@ pub fn fold_columns_at(sheet: &mut Sheet, pg: &PageSetup, y0_mm: f32, col_breaks
     // 紙に写す側のために、2ページ目からの頭に改ページを置く
     let pages = line_strip.iter().map(|k| k / n + 1).max().unwrap_or(1);
     sheet.breaks = (1..pages).map(|p| p as f32 * pg.h_mm + y0_mm).collect();
+    // The line between the columns (`w:sep`, ECMA-376 17.6.4): in the middle of the space
+    // between two columns, as high as the text of the columns of that page
+    if pg.col_spec.sep {
+        for page in 0..pages {
+            let in_page: Vec<(usize, f32)> = sheet.lines.iter().zip(&line_strip).filter(|(_, k)| *k / n == page).map(|(l, k)| (*k % n, l.y_mm)).collect();
+            let top = page as f32 * pg.h_mm + y0_mm;
+            for j in 0..n - 1 {
+                // The line stands where the column to the right has text
+                let Some(bottom) = in_page.iter().filter(|(c, _)| *c > j).map(|(_, y)| *y).reduce(f32::max) else { continue };
+                let x = pg.column_x(j) + pg.column_measure_at(j) + pg.column_gap_after(j) / 2.0;
+                let full = if page + 1 < pages { top + span } else { bottom + 6.0 };
+                sheet.rules.push(Rule { at: [x, top, x, full.min(top + span)], pt: 0.5, rgb: None, dash: 0 });
+            }
+        }
+    }
+}
+
+/// **Puts the line numbers into the sheet** (`w:lnNumType`, ECMA-376 17.6.8) after the columns
+/// were folded into pages. The lines of the body of every section that asks for numbers are
+/// counted: the numbers restart on each page, in each section or never (`restart`), the first
+/// line has `start + 1`, a paragraph with `w:suppressLineNumbers` (17.3.1.35) and the lines of
+/// tables are left out of the count, and only the multiples of `countBy` are shown. A number
+/// stands `distance` left of the text of its column, to the right of its own width. Each is a
+/// line of its own that no cursor or selection belongs to.
+pub fn number_lines(sheet: &mut Sheet, doc: &Document, m: &Metrics, pg: &PageSetup, pages: &[usize]) {
+    // The numbering of each section, from the first to the last
+    let mut sects: Vec<LineNum> = Vec::new();
+    // For each paragraph of the body: where it starts (as the byte `para0` of its lines),
+    // its section and whether it is left out
+    let mut paras: Vec<(usize, usize, bool)> = Vec::new();
+    let mut at = 0usize;
+    for b in &doc.blocks {
+        if let Block::Para(p) = b {
+            paras.push((at, sects.len(), p.flags.suppress_line_numbers == Some(true)));
+            at += p.runs.iter().map(|r| r.text.len()).sum::<usize>() + 1;
+            if let Some(sb) = &p.sect {
+                sects.push(sb.page.line_num);
+            }
+        }
+    }
+    sects.push(doc.page.map_or(pg.line_num, |p| p.line_num));
+    if doc.vertical || sects.iter().all(|s| s.count_by == 0) {
+        return;
+    }
+    let n = pg.cols();
+    let mut out: Vec<Line> = Vec::new();
+    let (mut count, mut last_page, mut last_sect) = (0u32, usize::MAX, usize::MAX);
+    for (li, line) in sheet.lines.iter().enumerate() {
+        if !line.from_body || line.para0 == usize::MAX || line.cell.is_some() || line.cells.is_empty() {
+            continue;
+        }
+        let Some(&(_, si, off)) = paras.iter().rev().find(|(b, _, _)| *b <= line.para0) else { continue };
+        if off {
+            continue;
+        }
+        let ln = sects[si.min(sects.len() - 1)];
+        // The page of the line: the pagination when the caller has it, else the breaks
+        let page = pages.get(li).copied().unwrap_or_else(|| sheet.breaks.iter().filter(|b| **b <= line.y_mm + 0.01).count());
+        if ln.count_by == 0 {
+            last_page = page;
+            last_sect = si;
+            continue;
+        }
+        if si != last_sect && ln.restart == 1 {
+            count = 0;
+        }
+        if page != last_page && ln.restart == 0 {
+            count = 0;
+        }
+        last_page = page;
+        last_sect = si;
+        count += 1;
+        let number = ln.start + count;
+        if ln.count_by > 1 && number % ln.count_by as u32 != 0 {
+            continue;
+        }
+        // The column the line stands in: the last one that starts at or left of its text
+        let x_line = line.cells[0].x_mm;
+        let col = (0..n).rev().find(|k| pg.column_x(*k) <= x_line + 0.01).unwrap_or(0);
+        let size = line.cells[0].size_pt;
+        let text = number.to_string();
+        let width: f32 = text.chars().map(|c| m.advance_mm(c, size)).sum();
+        let mut x = pg.column_x(col) - ln.distance(n) - width;
+        let mut cells = Vec::new();
+        for c in text.chars() {
+            let w = m.advance_mm(c, size);
+            cells.push(Cell { ch: c, x_mm: x, w_mm: w, size_pt: size, off: 0, fmt: Default::default(), font: None, kern_mm: 0.0 });
+            x += w;
+        }
+        out.push(Line { cells: cells.into(), y_mm: line.y_mm, from_body: false, x0_mm: pg.column_x(col) - width - ln.distance(n), byte0: 0, cell: None,
+                        para0: usize::MAX, keep_next: false, keep_lines: false, widow: false, dip_mm: line.dip_mm, before_mm: 0.0, head: 0 });
+    }
+    sheet.lines.extend(out);
+}
+
+/// Whether any section of the document asks for line numbers (`w:lnNumType` with `w:countBy`)
+pub fn has_line_numbers(doc: &Document) -> bool {
+    doc.page.is_some_and(|p| p.line_num.count_by > 0)
+        || doc.blocks.iter().any(|b| matches!(b, Block::Para(p) if p.sect.as_ref().is_some_and(|s| s.page.line_num.count_by > 0)))
 }
 
 /// 表を組む。戻り値は表の下の、次のベースライン。

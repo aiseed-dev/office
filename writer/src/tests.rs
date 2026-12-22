@@ -355,7 +355,7 @@ pub(crate) mod menu_run_tests {
     fn a_toggle_button_returns_on_the_second_press(cx: &mut gpui::TestAppContext) {
         let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
         for id in [
-            "ruler", "darkmode", "hidenchars", "line-numbers", "nav",
+            "ruler", "darkmode", "hidenchars", "nav",
             "show-statusbar", "show-right", "co-showcomment", "direction",
             "multipage",
         ] {
@@ -1754,7 +1754,7 @@ mod paged_view_tests {
     fn the_layout_buttons_open_lists_and_a_pick_applies(cx: &mut gpui::TestAppContext) {
         let w = opens(cx);
         w.update(cx, |this, cx| {
-            for (id, n) in [("pagemargins", 5), ("pageorient", 2), ("pagesize", 21), ("columns", 3), ("hyphenation", 2)] {
+            for (id, n) in [("pagemargins", 5), ("pageorient", 2), ("pagesize", 21), ("columns", 6), ("hyphenation", 2)] {
                 this.run_cmd(id, cx);
                 assert_eq!(this.open_list, Some(id), "{id} の一覧が開かない");
                 assert_eq!(this.n_items(id), n, "{id} の項目の数");

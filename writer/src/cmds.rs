@@ -108,7 +108,7 @@ impl Writer {
 
     pub(crate) const MENU_IDS: &'static [&'static str] = &[
         "fontname", "fontsize", "parastyle", "inssymbol", "insshape", "pagebreak",
-        "pagemargins", "pageorient", "pagesize", "columns", "hyphenation", "hf-menu",
+        "pagemargins", "pageorient", "pagesize", "columns", "hyphenation", "line-numbers", "hf-menu",
         "instable", "insimage", "pagenum", "add-text", "toc", "changecase", "linespace",
         "review-accept", "review-reject", "review-view", "pagecolor",
     ];
@@ -206,6 +206,8 @@ impl Writer {
             (K::PageSize, _) => vec!["d-pw", "d-ph"],
             (K::PageMargins, _) => vec!["d-gt", "d-gb", "d-gl", "d-gr"],
             (K::SplitCells, _) => vec!["d-sc", "d-sr"],
+            (K::LineNumbers, _) => vec!["d-lns", "d-lnd", "d-lnc"],
+            (K::Columns, _) => crate::colsdlg::field_order(self.dn("d-cn") as usize),
             (K::NewFormat, _) => vec!["s-fname"],
             (K::SaveTemplate, _) => vec!["s-tname"],
             (K::Colour, _) => Vec::new(),
@@ -460,7 +462,7 @@ impl Writer {
         "open", "pdf", "replace", "selectall", "copy", "wordcount", "spell", "zoom", "sp-zoom", "zoom-in",
         "zoom-out", "zoom100", "fit-page", "fit-width", "multipage", "printview", "darkmode",
         "ui-bigger", "ui-smaller", "show-toolbar", "show-statusbar", "show-left", "show-right",
-        "nav", "terminal", "ruler", "hidenchars", "line-numbers", "co-showcomment",
+        "nav", "terminal", "ruler", "hidenchars", "co-showcomment",
         "review-view", "review-prev", "review-next", "macros",
     ];
 
@@ -1286,12 +1288,12 @@ impl Writer {
             }
             // 行番号(見え方だけ)。折り返した行も1行と数える(見た目の行)
             // Line numbers belong to the section (w:lnNumType, 17.6.8): this is the last one
+            // Line Numbers opens the list of Euro-Office: None, Continuous, Restart Each Page,
+            // Restart Each Section, Suppress for Current Paragraph, Line Numbering Options
             "line-numbers" => {
-                let on = !crate::sectraw::has_line_numbers(self.doc.sect_raw.as_deref());
-                self.checkpoint_always();
-                self.doc.sect_raw = Some(crate::sectraw::with_line_numbers(self.doc.sect_raw.as_deref(), on));
-                self.line_numbers = on;
-                self.dirty = true;
+                let opens = self.open_list != Some("line-numbers");
+                self.open_list = opens.then_some("line-numbers");
+                self.pick_sel = 0;
             }
             // 欧文のハイフネーション(入切)。日本語は禁則で折るので変わらない
             // 欧文のハイフネーション。一覧から なし / 自動(日本語は禁則で折るので変わらない)

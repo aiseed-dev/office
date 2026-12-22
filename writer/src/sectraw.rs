@@ -83,6 +83,16 @@ fn set_tw(t: String, attr: &str, want: i64) -> String {
 
 /// Where a `w:cols` goes when the section has none: before the first element that follows it
 /// in the schema (ECMA-376 17.6.17)
+/// The element `open`..`close` (or the self-closing one) at its first place in `s`
+fn tag_block(s: &str, open: &str, close: &str) -> Option<(usize, usize)> {
+    let (a, b) = tag(s, open)?;
+    if s[a..b].ends_with("/>") {
+        return Some((a, b));
+    }
+    let e = s[b..].find(close)? + b + close.len();
+    Some((a, e))
+}
+
 fn cols_place(raw: &str) -> usize {
     ["<w:formProt", "<w:vAlign", "<w:noEndnote", "<w:titlePg", "<w:textDirection", "<w:bidi", "<w:rtlGutter",
      "<w:docGrid", "<w:printerSettings", "<w:sectPrChange", "</w:sectPr>"]
@@ -155,33 +165,28 @@ pub(crate) fn with_page(raw: Option<&str>, pg: &typeset::PageSetup) -> String {
             );
         }
     }
-    // cols: only the number of columns is ours
-    let n = pg.cols() as i64;
-    match tag(&s, "<w:cols") {
+    set_line_num(&mut s, &pg.line_num);
+    // cols: the number, the space, the line and the widths are ours. An element that says
+    // what `pg` says stays as the file wrote it
+    let want = pg.cols_xml();
+    match tag_block(&s, "<w:cols", "</w:cols>") {
         Some((a, b)) => {
-            let now = attr_of(&s[a..b], "w:num").and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(1);
-            if now != n {
-                let mut t = if n == 1 { without_attr(&s[a..b], "w:num") } else { with_attr(&s[a..b], "w:num", &n.to_string()) };
-                // Columns of different widths (`w:equalWidth="0"` with `w:col` children) are
-                // not kept when the number changes
-                if n > 1 && attr_of(&t, "w:space").is_none() {
-                    t = with_attr(&t, "w:space", "709");
-                }
-                if n > 1 && t.ends_with('>') && !t.ends_with("/>") {
-                    // an element with children: the widths no longer fit the number
-                    let close = s[b..].find("</w:cols>").map(|e| b + e + "</w:cols>".len()).unwrap_or(b);
-                    t = format!("{}/>", t[..t.len() - 1].trim_end());
-                    let t = without_attr(&t, "w:equalWidth");
-                    s.replace_range(a..close, &t);
-                } else {
-                    s.replace_range(a..b, &t);
-                }
+            let (n, spec) = typeset::PageSetup::columns_of(&s[a..b]);
+            let now = typeset::PageSetup { columns: n, col_spec: spec, ..*pg };
+            // One column keeps the space the element had (a file made by Word has one)
+            let want = if pg.cols() <= 1 {
+                let one = typeset::ColumnSpec { gap_mm: spec.gap_mm, sep: pg.col_spec.sep, ..typeset::ColumnSpec::NONE };
+                typeset::PageSetup { columns: 1, col_spec: one, ..*pg }.cols_xml()
+            } else {
+                want
+            };
+            if now.cols_xml() != want {
+                s.replace_range(a..b, &want);
             }
         }
-        None if n > 1 => {
-            // Euro-Office's space between columns, 709 twips
+        None if !want.is_empty() => {
             let at = cols_place(&s);
-            s.insert_str(at, &format!("<w:cols w:num=\"{n}\" w:space=\"709\"/>"));
+            s.insert_str(at, &want);
         }
         None => {}
     }
@@ -205,30 +210,25 @@ pub(crate) fn with_start_type(raw: &str, start: Option<&str>) -> String {
     s
 }
 
-/// Whether the section turns line numbering on (`w:lnNumType`, ECMA-376 17.6.8)
-pub(crate) fn has_line_numbers(raw: Option<&str>) -> bool {
-    raw.is_some_and(|s| tag(s, "<w:lnNumType").is_some())
-}
-
-/// The section text with line numbering on (every line, continuous) or off. The element goes
-/// where the schema of `w:sectPr` has it: after `w:pgBorders` and before `w:pgNumType`
-pub(crate) fn with_line_numbers(raw: Option<&str>, on: bool) -> String {
-    let mut s = match raw {
-        Some(r) if r.contains("</w:sectPr>") => r.to_string(),
-        _ => "<w:sectPr></w:sectPr>".to_string(),
-    };
-    if let Some((a, b)) = tag(&s, "<w:lnNumType") {
-        s.replace_range(a..b, "");
-        // an element with content (it has none in the schema) is not expected
+/// The section text with the element `w:lnNumType` (ECMA-376 17.6.8) as `want` says (empty:
+/// none). The element goes where the schema of `w:sectPr` has it: after `w:pgBorders` and
+/// before `w:pgNumType`. An element that says what `want` says stays as it is
+fn set_line_num(s: &mut String, want: &typeset::LineNum) {
+    match tag(s, "<w:lnNumType") {
+        Some((a, b)) => {
+            if typeset::LineNum::of(&s[a..b]) != *want {
+                s.replace_range(a..b, &want.xml());
+            }
+        }
+        None if want.count_by > 0 => {
+            let after = ["<w:pgNumType", "<w:cols", "<w:formProt", "<w:vAlign", "<w:noEndnote", "<w:titlePg",
+                "<w:textDirection", "<w:bidi", "<w:rtlGutter", "<w:docGrid", "<w:printerSettings",
+                "<w:sectPrChange", "</w:sectPr>"];
+            let at = after.iter().filter_map(|t| s.find(t)).min().unwrap_or(s.len());
+            s.insert_str(at, &want.xml());
+        }
+        None => {}
     }
-    if on {
-        let after = ["<w:pgNumType", "<w:cols", "<w:formProt", "<w:vAlign", "<w:noEndnote", "<w:titlePg",
-            "<w:textDirection", "<w:bidi", "<w:rtlGutter", "<w:docGrid", "<w:printerSettings",
-            "<w:sectPrChange", "</w:sectPr>"];
-        let at = after.iter().filter_map(|t| s.find(t)).min().unwrap_or(s.len());
-        s.insert_str(at, r#"<w:lnNumType w:countBy="1" w:restart="continuous"/>"#);
-    }
-    s
 }
 
 #[cfg(test)]
@@ -238,12 +238,20 @@ mod line_number_tests {
     #[test]
     fn line_numbers_go_in_and_out_at_their_place() {
         let raw = r#"<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1" w:right="1" w:bottom="1" w:left="1" w:header="1" w:footer="1" w:gutter="0"/><w:cols w:space="425"/></w:sectPr>"#;
-        let on = with_line_numbers(Some(raw), true);
-        assert!(has_line_numbers(Some(&on)));
+        let ln = typeset::LineNum { count_by: 5, start: 2, distance_mm: 0.0, restart: 1 };
+        let pg = typeset::PageSetup { w_mm: 210.0, h_mm: 297.0, line_num: ln, ..Default::default() };
+        let on = with_page(Some(raw), &pg);
+        assert!(on.contains(r#"<w:lnNumType w:countBy="5" w:start="2" w:restart="newSection"/>"#), "{on}");
         assert!(on.find("<w:pgMar").unwrap() < on.find("<w:lnNumType").unwrap());
         assert!(on.find("<w:lnNumType").unwrap() < on.find("<w:cols").unwrap());
-        assert_eq!(with_line_numbers(Some(&on), false), raw);
-        // on twice is one element
-        assert_eq!(with_line_numbers(Some(&on), true).matches("lnNumType").count(), 1);
+        // An element that says the same stays byte for byte; one more press is one element
+        assert_eq!(with_page(Some(&on), &pg), on);
+        // Off takes it out again
+        let off = with_page(Some(&on), &typeset::PageSetup { line_num: typeset::LineNum::NONE, ..pg });
+        assert!(!off.contains("lnNumType"), "{off}");
+        // The attributes of the file that the setup does not change stay as they are
+        let file = r#"<w:sectPr><w:lnNumType w:countBy="1" w:distance="360"/><w:pgSz w:w="11906" w:h="16838"/></w:sectPr>"#;
+        let same = typeset::PageSetup { w_mm: 210.0, h_mm: 297.0, line_num: typeset::LineNum::of(file), ..Default::default() };
+        assert!(with_page(Some(file), &same).contains(r#"<w:lnNumType w:countBy="1" w:distance="360"/>"#));
     }
 }

@@ -3186,6 +3186,138 @@ mod column_tests {
         assert!(s.lines[2].y_mm > s.lines[1].y_mm);
     }
 
+    /// `w:cols` (ECMA-376 17.6.4, 17.6.3) is read as it is written and written back as it is read
+    #[test]
+    fn the_columns_of_a_section_are_read_and_written_as_they_are() {
+        let read = |x: &str| PageSetup::columns_of(x);
+        assert_eq!(read("<w:sectPr/>").0, 1);
+        let (n, c) = read(r#"<w:sectPr><w:cols w:num="3" w:space="709" w:sep="1"/></w:sectPr>"#);
+        assert_eq!(n, 3);
+        assert!(c.sep && (c.gap_mm - 12.5).abs() < 0.01, "{c:?}");
+        let (n, c) = read(r#"<w:cols w:num="2" w:equalWidth="0"><w:col w:w="2640" w:space="720"/><w:col w:w="6000"/></w:cols>"#);
+        assert_eq!(n, 2);
+        assert!((c.widths_mm[0] - 46.57).abs() < 0.01 && (c.gaps_mm[0] - 12.7).abs() < 0.01 && (c.widths_mm[1] - 105.83).abs() < 0.01, "{c:?}");
+        // equalWidth true: the col elements are ignored (17.6.4 example)
+        let (n, c) = read(r#"<w:cols w:num="3" w:space="1440" w:equalWidth="1"><w:col w:w="2880" w:space="2880"/><w:col w:w="2880" w:space="1440"/><w:col w:w="2880"/></w:cols>"#);
+        assert_eq!((n, c.widths_mm[0]), (3, 0.0));
+        for xml in [
+            r#"<w:cols w:num="2" w:space="425"/>"#,
+            r#"<w:cols w:num="3" w:space="709" w:sep="1"/>"#,
+            r#"<w:cols w:num="2" w:sep="1" w:equalWidth="0"><w:col w:w="2640" w:space="720"/><w:col w:w="6000"/></w:cols>"#,
+        ] {
+            let (n, spec) = read(xml);
+            let pg = PageSetup { columns: n, col_spec: spec, ..Default::default() };
+            assert_eq!(pg.cols_xml(), xml);
+        }
+        assert_eq!(PageSetup::default().cols_xml(), "");
+    }
+
+    /// Columns of different width: the text of each column is set at its own width, the next
+    /// column starts after the first and the space it has, and a line stands in the middle of
+    /// that space when `w:sep` is on
+    #[test]
+    fn columns_of_different_width_have_their_own_measure_and_a_line_between() {
+        let data = test_font();
+        let m = Metrics::new(&data).unwrap();
+        let text = (1..=60).map(|i| format!("{i} 行目")).collect::<Vec<_>>().join("\n");
+        let mut d = Document::plain(&text);
+        let mut spec = ColumnSpec::NONE;
+        spec.widths_mm[..2].copy_from_slice(&[50.0, 100.0]);
+        spec.gaps_mm[0] = 10.0;
+        spec.sep = true;
+        let pg = PageSetup { columns: 2, col_spec: spec, ..Default::default() };
+        d.page = Some(pg);
+        let mut s = layout(&d, &m, &Frame { measure_mm: 50.0, line_height_mm: 6.4, y0_mm: 24.0 });
+        fold_columns_at(&mut s, &pg, 24.0, &column_break_paras(&d));
+        let right: Vec<&Line> = s.lines.iter().filter(|l| l.cells[0].x_mm >= 59.0).collect();
+        assert!(!right.is_empty(), "no line in the second column");
+        assert!(right.iter().all(|l| (l.cells[0].x_mm - 60.0).abs() < 0.01), "the second column starts at 50 + 10 mm");
+        // A paragraph that starts in the second column is set at its width (100 mm), not the
+        // first column's (50 mm)
+        let mut long = Document::plain(&"word ".repeat(0));
+        long.blocks.clear();
+        for _ in 0..40 {
+            let mut p = Paragraph::default();
+            p.runs.push(Run { text: "the quick brown fox jumps over the lazy dog and then keeps running over the hills".into(), size_pt: Some(10.5), font: None, fmt: Default::default() });
+            long.blocks.push(Block::Para(p));
+        }
+        long.page = Some(pg);
+        let mut s2 = layout(&long, &m, &Frame { measure_mm: 50.0, line_height_mm: 6.4, y0_mm: 24.0 });
+        fold_columns_at(&mut s2, &pg, 24.0, &column_break_paras(&long));
+        let wide = |l: &Line| l.cells.last().map_or(0.0, |c| c.x_mm + c.w_mm) - l.cells[0].x_mm;
+        let left_max = s2.lines.iter().filter(|l| l.cells[0].x_mm < 59.0).map(wide).fold(0.0f32, f32::max);
+        let right_max = s2.lines.iter().filter(|l| l.cells[0].x_mm >= 59.0).map(wide).fold(0.0f32, f32::max);
+        assert!(left_max <= 50.5, "first column {left_max}");
+        assert!(right_max > 60.0, "second column {right_max}");
+        let sep: Vec<&Rule> = s.rules.iter().filter(|r| r.at[0] == r.at[2]).collect();
+        assert_eq!(sep.len(), 1, "{:?}", s.rules);
+        assert!((sep[0].at[0] - 55.0).abs() < 0.01, "in the middle of the 10 mm space: {}", sep[0].at[0]);
+    }
+
+    /// The line numbers of a section (ECMA-376 17.6.8) are counted from `start + 1` over the lines
+    /// of the body, left out for a paragraph with `w:suppressLineNumbers` (17.3.1.35) and for
+    /// tables, shown at every `countBy`, restarted on each page or section, and stand left of
+    /// the text by the distance
+    #[test]
+    fn line_numbers_are_counted_and_placed() {
+        let data = test_font();
+        let m = Metrics::new(&data).unwrap();
+        let shown = |s: &Sheet| -> Vec<(String, f32, f32)> {
+            s.lines.iter().filter(|l| !l.from_body && l.para0 == usize::MAX && l.cell.is_none())
+                .map(|l| (l.cells.iter().map(|c| c.ch).collect::<String>(), l.cells[0].x_mm, l.y_mm)).collect()
+        };
+        let build = |ln: LineNum, setup: &dyn Fn(&mut Document), breaks: &[usize]| {
+            let mut d = Document::plain("one\ntwo\nthree\nfour\nfive");
+            setup(&mut d);
+            let pg = PageSetup { line_num: ln, ..Default::default() };
+            d.page = Some(pg);
+            let mut s = layout(&d, &m, &Frame { measure_mm: pg.column_measure_mm(), line_height_mm: 6.4, y0_mm: 24.0 });
+            for b in breaks {
+                s.breaks.push(s.lines[*b].y_mm);
+            }
+            fold_columns_at(&mut s, &pg, 24.0, &column_break_paras(&d));
+            number_lines(&mut s, &d, &m, &pg, &[]);
+            s
+        };
+        let on = LineNum { count_by: 1, ..LineNum::NONE };
+        let s = build(on, &|_| {}, &[]);
+        let v = shown(&s);
+        assert_eq!(v.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["1", "2", "3", "4", "5"]);
+        // On the baseline of its line, 360 twips (6.35 mm) and its own width left of the text
+        assert!((v[0].2 - s.lines[0].y_mm).abs() < 0.001);
+        assert!(v[0].1 < -6.35 && v[0].1 > -9.0, "{}", v[0].1);
+        // Nothing without countBy, and without numbering the sheet has no extra line
+        assert!(shown(&build(LineNum::NONE, &|_| {}, &[])).is_empty());
+        // Start 3 in the file is 4 for the first line; every second line is shown
+        let s = build(LineNum { count_by: 2, start: 3, ..LineNum::NONE }, &|_| {}, &[]);
+        assert_eq!(shown(&s).iter().map(|x| x.0.clone()).collect::<Vec<_>>(), ["4", "6", "8"]);
+        // A paragraph that is suppressed is not counted
+        let s = build(on, &|d| { if let Block::Para(p) = &mut d.blocks[1] { p.flags.suppress_line_numbers = Some(true); } }, &[]);
+        assert_eq!(shown(&s).iter().map(|x| x.0.clone()).collect::<Vec<_>>(), ["1", "2", "3", "4"]);
+        // The default restarts on each page: a page starting at the third line
+        let s = build(on, &|_| {}, &[2]);
+        assert_eq!(shown(&s).iter().map(|x| x.0.clone()).collect::<Vec<_>>(), ["1", "2", "1", "2", "3"]);
+        // Continuous goes on over the page
+        let s = build(LineNum { restart: 2, ..on }, &|_| {}, &[2]);
+        assert_eq!(shown(&s).iter().map(|x| x.0.clone()).collect::<Vec<_>>(), ["1", "2", "3", "4", "5"]);
+    }
+
+    /// `w:lnNumType` is read and written as the file has it
+    #[test]
+    fn line_numbering_is_read_and_written_as_it_is() {
+        for xml in [
+            r#"<w:lnNumType w:countBy="1"/>"#,
+            r#"<w:lnNumType w:countBy="5" w:start="2" w:distance="720" w:restart="newSection"/>"#,
+            r#"<w:lnNumType w:countBy="2" w:restart="continuous"/>"#,
+        ] {
+            assert_eq!(LineNum::of(xml).xml(), xml);
+        }
+        // Without countBy there is no numbering (17.6.8)
+        assert_eq!(LineNum::of(r#"<w:lnNumType w:distance="360"/>"#), LineNum::NONE);
+        assert_eq!(LineNum::of("<w:sectPr/>"), LineNum::NONE);
+        assert!((LineNum::NONE.distance(1) - 6.35).abs() < 0.01 && (LineNum::NONE.distance(2) - 3.175).abs() < 0.01);
+    }
+
     #[test]
     fn a_column_break_in_a_vertical_document_starts_a_new_page() {
         let data = test_font();
@@ -3472,7 +3604,7 @@ mod section_layout_tests {
 
     fn paper(w: f32, h: f32) -> PageSetup {
         PageSetup { w_mm: w, h_mm: h, left_mm: 20.0, right_mm: 20.0,
-                    top_mm: 20.0, bottom_mm: 20.0, columns: 1, line_pitch_pt: 0.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None }
+                    top_mm: 20.0, bottom_mm: 20.0, columns: 1, line_pitch_pt: 0.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None, col_spec: ColumnSpec::NONE, line_num: LineNum::NONE }
     }
 
     fn tab(text: &str, sect: Option<PageSetup>) -> Block {
@@ -4118,7 +4250,7 @@ mod fold_print_tests {
 
     fn paper(w: f32, h: f32) -> PageSetup {
         PageSetup { w_mm: w, h_mm: h, left_mm: 20.0, right_mm: 20.0,
-                    top_mm: 20.0, bottom_mm: 20.0, columns: 1, line_pitch_pt: 0.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None }
+                    top_mm: 20.0, bottom_mm: 20.0, columns: 1, line_pitch_pt: 0.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0, top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None, even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None, col_spec: ColumnSpec::NONE, line_num: LineNum::NONE }
     }
     fn line(y: f32) -> Line {
         Line { cells: vec![Cell { kern_mm: 0.0, ch: 'あ', x_mm: 0.0, w_mm: 4.0, size_pt: 10.5,
@@ -7114,7 +7246,7 @@ mod grid_picture_tests {
         let page = PageSetup { w_mm: 210.0, h_mm: 297.0, left_mm: 20.0, right_mm: 20.0, top_mm: 20.0, bottom_mm: 20.0,
             columns: 1, line_pitch_pt: 18.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0,
             top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None,
-            even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None };
+            even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None, col_spec: ColumnSpec::NONE, line_num: LineNum::NONE };
         for (h, t, b, l_pt, off_pt) in [(100.0f32, 0.0f32, 4.5f32, 108.0f32, 1.75f32), (180.0, 0.0, 4.5, 198.0, 6.75),
                                         (100.0, 4.5, 0.0, 108.0, 6.25), (100.0, 1.5, 4.5, 108.0, 2.5)] {
             let mut d = Document::default();
@@ -7146,7 +7278,7 @@ mod grid_picture_tests {
         let page = PageSetup { w_mm: 210.0, h_mm: 297.0, left_mm: 20.0, right_mm: 20.0, top_mm: 20.0, bottom_mm: 20.0,
             columns: 1, line_pitch_pt: 18.0, header_mm: 15.0, footer_mm: 17.5, char_grid: false, char_space_pt: 0.0,
             top_fixed: false, bottom_fixed: false, first_top_mm: None, first_bottom_mm: None, even_top_mm: None,
-            even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None };
+            even_bottom_mm: None, page_fmt: Default::default(), header_gap_mm: 0.0, footer_gap_mm: 0.0, borders: None, col_spec: ColumnSpec::NONE, line_num: LineNum::NONE };
         for (h_pt, l_pt, off_pt) in [(100.0f32, 108.0f32, 4.0f32), (240.0, 252.0, 6.0), (14.0, 18.0, 2.0)] {
             let mut d = Document::default();
             d.page = Some(page);

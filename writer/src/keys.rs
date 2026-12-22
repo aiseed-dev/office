@@ -2558,6 +2558,17 @@ impl Writer {
                 ("1".into(), ui::t!("columns_1").to_string()),
                 ("2".into(), ui::t!("columns_2").to_string()),
                 ("3".into(), ui::t!("columns_3").to_string()),
+                ("left".into(), ui::t!("col_left").to_string()),
+                ("right".into(), ui::t!("col_right").to_string()),
+                ("advanced".into(), ui::t!("col_custom").to_string()),
+            ],
+            "line-numbers" => vec![
+                ("none".into(), ui::t!("ln_none").to_string()),
+                ("continuous".into(), ui::t!("ln_continuous").to_string()),
+                ("page".into(), ui::t!("ln_restart_page").to_string()),
+                ("section".into(), ui::t!("ln_restart_section").to_string()),
+                ("suppress".into(), ui::t!("ln_suppress").to_string()),
+                ("advanced".into(), ui::t!("ln_options").to_string()),
             ],
             "hyphenation" => vec![
                 ("off".into(), ui::t!("hyphenation_none").to_string()),
@@ -2782,6 +2793,7 @@ impl Writer {
                 _ => self.hf_remove_part(key == "remove-footer"),
             },
             "pagemargins" | "pageorient" | "pagesize" | "columns" | "hyphenation" => self.choose_layout(kind, key),
+            "line-numbers" => self.line_numbers_choose(key),
             _ => {}
         }
     }

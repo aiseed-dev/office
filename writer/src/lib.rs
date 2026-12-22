@@ -263,7 +263,6 @@ pub struct Writer {
     /// `opened` it belongs to, and the addresses. `web_start` takes it (see src/doc.rs)
     pub(crate) web_job: Option<(u64, Vec<String>)>,
     /// 行番号を見せるか(見え方だけ。文書は変わらない)
-    line_numbers: bool,
     /// コメントの印と一覧を見せるか(見え方だけ)
     show_comments: bool,
     /// **いま開いている一覧**(2026-08-22 に旗4つから1つにしました)。
@@ -1962,6 +1961,8 @@ pub mod rpc;
 mod text;
 mod sectraw;
 mod borders;
+mod colsdlg;
+mod linenum;
 mod insat;
 mod exttable;
 mod pages;
@@ -1979,6 +1980,10 @@ mod mdpanel_tests;
 mod fmtscope_tests;
 #[cfg(test)]
 mod borders_tests;
+#[cfg(test)]
+mod colsdlg_tests;
+#[cfg(test)]
+mod linenum_tests;
 #[cfg(test)]
 mod insert_tests;
 #[cfg(test)]

@@ -212,3 +212,25 @@ fn the_pen_of_every_edge_of_a_table_comes_back_as_it_was() {
     assert!(xml.contains(r#"<w:left w:val="double" w:sz="6" w:space="0" w:color="auto"/>"#), "{xml}");
     assert!(xml.contains(r#"<w:bottom w:val="single" w:sz="12" w:space="0" w:color="4472C4" w:themeColor="accent1"/>"#), "{xml}");
 }
+
+/// The columns (`w:cols`, 17.6.4, `w:col` 17.6.3, `w:sep`) and the line numbering (`w:lnNumType`,
+/// 17.6.8) of the section of a file come back as the file has them, and with a section the
+/// program makes itself (a document that has no section text) the setup writes them
+#[test]
+fn the_columns_and_the_line_numbers_of_a_section_are_read_and_written() {
+    let cols = r#"<w:cols w:num="2" w:sep="1" w:equalWidth="0"><w:col w:w="2640" w:space="720"/><w:col w:w="6000"/></w:cols>"#;
+    let ln = r#"<w:lnNumType w:countBy="5" w:start="2" w:distance="720" w:restart="newSection"/>"#;
+    let src = docx(&format!(r#"<w:p><w:r><w:t>a</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="851" w:footer="992" w:gutter="0"/>{ln}{cols}</w:sectPr>"#), "");
+    let mut doc = read(&src);
+    let pg = doc.page.expect("the page");
+    assert_eq!(pg.columns, 2);
+    assert!(pg.col_spec.sep && pg.uneven_columns() && (pg.col_spec.widths_mm[1] - 105.83).abs() < 0.01);
+    assert_eq!((pg.line_num.count_by, pg.line_num.start, pg.line_num.restart), (5, 2, 1));
+    let xml = saved_xml(&doc);
+    assert!(xml.contains(cols) && xml.contains(ln), "{xml}");
+    // Without the text of the section the setup is written
+    doc.sect_raw = None;
+    let xml = saved_xml(&doc);
+    assert!(xml.contains(cols), "{xml}");
+    assert!(xml.contains(r#"<w:lnNumType w:countBy="5" w:start="2" w:distance="720" w:restart="newSection"/>"#), "{xml}");
+}

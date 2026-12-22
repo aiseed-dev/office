@@ -198,7 +198,7 @@ fn the_page_buttons_write_only_what_they_change(cx: &mut gpui::TestAppContext) {
         // Columns: the number only; the space of the file stays
         this.choose_layout("columns", "2");
         let raw = this.doc.sect_raw.clone().unwrap();
-        assert!(raw.contains("<w:cols w:space=\"500\" w:num=\"2\"/>"), "{raw}");
+        assert!(raw.contains("<w:cols w:num=\"2\" w:space=\"500\"/>"), "{raw}");
         assert!(raw.contains("w:gutter=\"300\"") && raw.contains("w:docGrid"), "{raw}");
         this.choose_layout("columns", "1");
         let raw = this.doc.sect_raw.clone().unwrap();

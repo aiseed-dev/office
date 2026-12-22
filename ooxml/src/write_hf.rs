@@ -96,6 +96,7 @@ pub(super) fn sect_xml_full(p: &PageSetup, title_pg: bool, page_start: Option<i3
         NoteNumFmt::UpperLetter => Some("upperLetter"),
         _ => None,
     };
+    s.push_str(&p.line_num.xml());
     if fmt.is_some() || page_start.is_some() {
         s.push_str("<w:pgNumType");
         if let Some(f) = fmt {
@@ -106,9 +107,7 @@ pub(super) fn sect_xml_full(p: &PageSetup, title_pg: bool, page_start: Option<i3
         }
         s.push_str("/>");
     }
-    if p.columns > 1 {
-        s.push_str(&format!(r#"<w:cols w:num="{}" w:space="425"/>"#, p.columns));
-    }
+    s.push_str(&p.cols_xml());
     if title_pg {
         s.push_str("<w:titlePg/>");
     }
