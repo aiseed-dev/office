@@ -716,3 +716,23 @@ fn the_shape_button_opens_one_gallery_with_every_category(cx: &mut gpui::TestApp
         assert!(this.pick.is_none());
     });
 }
+
+/// Ctrl+Home and Ctrl+End in the text of a shape go to the start and the end of the text; they do
+/// not leave the text and jump over the cells.
+#[gpui::test]
+fn ctrl_end_goes_to_the_end_of_the_text_of_a_shape(cx: &mut gpui::TestAppContext) {
+    use gpui::EntityInputHandler;
+    let (c, cx) = cx.add_window_view(|_, cx| Calc::new(None, cx));
+    c.update_in(cx, |this, w, cx| {
+        this.shape_pending = Some(("rect", Vec::new(), "Rect"));
+        this.finish_shape_draw((100.0, 100.0), (420.0, 220.0));
+        this.replace_text_in_range(None, "one two", w, cx);
+        this.a_doc_home(&ui::DocHome, w, cx);
+        assert!(this.shape_text_active());
+        assert_eq!(this.prompt.as_ref().unwrap().1.cursor(), 0);
+        this.a_select_all(&ui::SelectAll, w, cx);
+        this.a_doc_end(&ui::DocEnd, w, cx);
+        assert_eq!(this.prompt.as_ref().unwrap().1.cursor(), 7);
+        assert!(this.shape_text_active());
+    });
+}

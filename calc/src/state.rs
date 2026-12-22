@@ -1973,7 +1973,8 @@ impl Calc {
                         _ => {}
                     }
                 }
-                self.edit_drag = 3;
+                // A drag after a double or triple click keeps the word or the text selected
+                self.edit_drag = if clicks == 1 { 3 } else { 0 };
                 self.caret_on = true;
                 return;
             }

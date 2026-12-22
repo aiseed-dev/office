@@ -891,6 +891,15 @@ impl Calc {
         cx.notify();
     }
     pub(crate) fn a_doc_home(&mut self, _: &ui::DocHome, _: &mut Window, cx: &mut Context<Self>) {
+        // In the text of a shape Ctrl+Home goes to the start of the text
+        if self.shape_text_active() {
+            if let Some((_, ed)) = &mut self.prompt {
+                let to = 0;
+                ed.move_to(to, false);
+            }
+            cx.notify();
+            return;
+        }
         if self.macro_dlg.is_some() {
             if let Some(p) = self.macro_dlg.as_mut().and_then(|d| d.code_mut()) {
                 p.doc_edge(false, false);
@@ -910,6 +919,15 @@ impl Calc {
         cx.notify();
     }
     pub(crate) fn a_doc_end(&mut self, _: &ui::DocEnd, _: &mut Window, cx: &mut Context<Self>) {
+        // In the text of a shape Ctrl+End goes to the end of the text
+        if self.shape_text_active() {
+            if let Some((_, ed)) = &mut self.prompt {
+                let to = ed.text().len();
+                ed.move_to(to, false);
+            }
+            cx.notify();
+            return;
+        }
         if self.macro_dlg.is_some() {
             if let Some(p) = self.macro_dlg.as_mut().and_then(|d| d.code_mut()) {
                 p.doc_edge(true, false);
