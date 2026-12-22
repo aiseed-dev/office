@@ -13268,4 +13268,148 @@ mod home_fix_tests {
             assert_eq!(code(this, "A3").as_deref(), Some("0.0%"));
         });
     }
+
+    /// Commands that only change how cells look: no formula may give another result after them
+    const FORMAT_ONLY: &[&str] = &[
+        "bold", "italic", "underline", "strikeout", "subscript", "fontcolor", "fillparag", "borders",
+        "top", "middle", "bottom", "wrap", "text-orient", "align-left", "align-center", "align-right",
+        "align-just", "align-dist", "format", "currency", "percents", "comma", "digit-inc", "digit-dec",
+        "incfont", "decfont", "copystyle", "cell-styles", "fontname", "fontsize",
+    ];
+
+    /// Buttons whose change is known not to be undone yet; each one has a reason
+    const KNOWN: &[&str] = &[
+        // The filter is kept by the window and only written into the sheet when the file is saved
+        // or the sheet is left, so the undo steps do not hold it (the Data tab check takes this)
+        "setfilter",
+        // A setting of the workbook (automatic or manual calculation), not an edit
+        "calc-mode-toggle", "calc-mode",
+    ];
+
+    /// A sheet with values, formulas, a merged cell and a second sheet that a formula reads
+    fn sweep_book(this: &mut Calc) {
+        for (a1, v) in [
+            ("A1", "Name"), ("B1", "Qty"), ("C1", "Price"), ("D1", "Total"),
+            ("A2", "x"), ("B2", "4"), ("C2", "125"), ("D2", "=B2*C2"),
+            ("A3", "y"), ("B3", "2"), ("C3", "80"), ("D3", "=B3*C3"),
+            ("A4", "z"), ("B4", "7"), ("C4", "5"), ("D4", "=B4*C4"),
+            ("E2", "=SUM(Sheet2!A1:A2)"), ("F1", "merged"), ("H2", "0.256"),
+        ] {
+            this.sheet_mut().set(Pos::parse(a1).unwrap(), Cell::input(v));
+        }
+        this.sheet_mut().merge(Pos::parse("F1").unwrap(), Pos::parse("G1").unwrap());
+        recalc_book(&mut this.book, 0);
+        // The formula bar must hold the cell that the cursor is on, or leaving it writes it back
+        this.cursor = Pos::parse("A1").unwrap();
+        this.sync_input();
+        this.add_sheet();
+        this.sheet_mut().set(Pos::parse("A1").unwrap(), Cell::input("5"));
+        this.sheet_mut().set(Pos::parse("A2").unwrap(), Cell::input("7"));
+        this.sheet_mut().set(Pos::parse("B1").unwrap(), Cell::input("=A1*2"));
+        recalc_book(&mut this.book, 1);
+        this.show_sheet(0);
+        recalc_book(&mut this.book, 0);
+        this.cursor = Pos::parse("B2").unwrap();
+        this.anchor = Some(Pos::parse("A1").unwrap());
+        this.sync_input();
+    }
+
+    /// Where two books differ, for the message of a failed check
+    fn explain(a: &book::Book, b: &book::Book) -> String {
+        for (i, (x, y)) in a.sheets.iter().zip(&b.sheets).enumerate() {
+            let (dx, dy) = (format!("{x:?}"), format!("{y:?}"));
+            if dx != dy {
+                let at = dx.chars().zip(dy.chars()).position(|(p, q)| p != q).unwrap_or(0);
+                let from = at.saturating_sub(60);
+                let cut = |d: &str| d.chars().skip(from).take(160).collect::<String>();
+                return format!("sheet {i}: ...{}... / ...{}...", cut(&dx), cut(&dy));
+            }
+        }
+        "outside the sheets".into()
+    }
+
+    fn formula_values(this: &Calc) -> Vec<(usize, Pos, String)> {
+        let mut v = Vec::new();
+        for (i, sh) in this.book.sheets.iter().enumerate() {
+            for (p, c) in &sh.cells {
+                if c.formula.is_some() {
+                    v.push((i, *p, c.value.display()));
+                }
+            }
+        }
+        v
+    }
+
+    /// Presses every ready button of the sheet's ribbon on a sheet with formulas, a merged cell
+    /// and a second sheet. A press that changes the saved workbook must be undone by one undo
+    /// and redone by one redo, and a button that only formats must not change a result.
+    #[gpui::test]
+    fn every_button_that_changes_the_book_undoes_in_one_step(cx: &mut gpui::TestAppContext) {
+        let _g = crate::tests::BINDER_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        pyrun::set_work_dir(None);
+        let mut ids: Vec<&'static str> = Vec::new();
+        for tab in ui::ribbon::CALC {
+            for cmd in tab.cmds {
+                if cmd.ready && !crate::tests::menu_run_tests::DIALOG.contains(&cmd.id) && !ids.contains(&cmd.id) {
+                    ids.push(cmd.id);
+                }
+            }
+        }
+        let mut faults: Vec<String> = Vec::new();
+        // Each button is pressed alone; a button that opens a list is pressed once for every
+        // entry of the list (None = only the press)
+        let mut runs: Vec<(&'static str, Option<usize>)> = Vec::new();
+        for id in ids {
+            runs.push((id, None));
+            let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+            let n = c.update(cx, |this, cx| {
+                sweep_book(this);
+                this.run_cmd(id, cx);
+                this.pick.as_ref().map_or(0, |(items, _)| items.len())
+            });
+            runs.extend((0..n.min(40)).map(|k| (id, Some(k))));
+        }
+        assert!(runs.len() > 200, "the sweep found only {} presses", runs.len());
+        for (id, item) in runs {
+            let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+            c.update(cx, |this, cx| {
+                sweep_book(this);
+                let before = saved(this);
+                let before_book = this.book.clone();
+                let results = formula_values(this);
+                this.run_cmd(id, cx);
+                let name = match item {
+                    Some(k) => {
+                        let Some(v) = this.pick.as_ref().and_then(|(items, _)| items.get(k)).map(|i| i.0.clone()) else { return };
+                        this.apply_pick(&v, cx);
+                        format!("{id} > {v}")
+                    }
+                    None => id.to_string(),
+                };
+                // An entry that was left open (AutoSum) is part of the press
+                if this.editing() {
+                    this.commit();
+                }
+                let after = saved(this);
+                if FORMAT_ONLY.contains(&id) && formula_values(this) != results {
+                    faults.push(format!("{name}: a formula result changed"));
+                }
+                if after == before || KNOWN.contains(&id) {
+                    return;
+                }
+                this.undo_sheet();
+                if saved(this) != before {
+                    let why = explain(&before_book, &this.book);
+                    faults.push(format!("{name}: one undo does not bring the book back: {why}"));
+                    return;
+                }
+                this.redo_sheet();
+                if saved(this) != after {
+                    faults.push(format!("{name}: redo does not bring the change back"));
+                }
+            });
+        }
+        pyrun::set_work_dir(None);
+        assert!(faults.is_empty(), "{} buttons:\n{}", faults.len(), faults.join("\n"));
+    }
 }

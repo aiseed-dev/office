@@ -141,13 +141,17 @@ pub(crate) enum Hikae {
     /// The name of the format of the workbook (`book.format`), kept with the sheets of the
     /// step that changes the format. The number is the sheet that shows when it is taken back.
     Format(usize, Option<String>),
+    /// Whether the workbook recommends being opened read-only (`book.read_only_rec`)
+    ReadOnlyRec(usize, bool),
+    /// The colours of the workbook's theme (`book.theme`)
+    Theme(usize, Vec<String>),
 }
 
 impl Hikae {
     /// どのシートの控えか
     pub(crate) fn sheet(&self) -> usize {
         match self {
-            Hikae::Marugoto(i, _) | Hikae::Sabun(i, _, _, _) | Hikae::Format(i, _) => *i,
+            Hikae::Marugoto(i, _) | Hikae::Sabun(i, _, _, _) | Hikae::Format(i, _) | Hikae::ReadOnlyRec(i, _) | Hikae::Theme(i, _) => *i,
         }
     }
 }

@@ -2074,6 +2074,7 @@ impl Calc {
                 }
                 let (a, b) = self.sel_rect();
                 let sq = format!("{}:{}", a.a1(), b.a1());
+                self.checkpoint();
                 let ima = self.sheet().protect_ranges.iter().position(|(_, r)| *r == sq);
                 match ima {
                     Some(i) => {
@@ -2762,6 +2763,8 @@ impl Calc {
             }
             // シートの方向(右から左へ)。**日本語も右から書くことがある**
             "rtl-sheet" => {
+                self.commit();
+                self.checkpoint();
                 let on = !self.sheet().rtl;
                 self.sheet_mut().rtl = on;
                 self.dirty = true;
@@ -3571,7 +3574,13 @@ impl Calc {
             // 掛けた振りをしないのがこちらの作法(DESIGN)
             "read-only-rec" => {
                 self.commit();
-                self.checkpoint();
+                // The flag belongs to the book, so the step holds it as well as the sheet
+                let before = self.book.sheets[self.active].clone();
+                self.push_undo_sheet(self.active, before);
+                let flag = crate::Hikae::ReadOnlyRec(self.active, self.book.read_only_rec);
+                if let Some(step) = self.undo_stack.last_mut() {
+                    step.push(flag);
+                }
                 self.book.read_only_rec = !self.book.read_only_rec;
                 self.dirty = true;
                 self.status = if self.book.read_only_rec {

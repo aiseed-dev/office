@@ -926,6 +926,8 @@ impl Calc {
     fn ura(&self, h: &crate::Hikae) -> crate::Hikae {
         match h {
             crate::Hikae::Format(i, _) => crate::Hikae::Format(*i, self.book.format.clone()),
+            crate::Hikae::ReadOnlyRec(i, _) => crate::Hikae::ReadOnlyRec(*i, self.book.read_only_rec),
+            crate::Hikae::Theme(i, _) => crate::Hikae::Theme(*i, self.book.theme.clone()),
             crate::Hikae::Marugoto(i, _) => {
                 crate::Hikae::Marugoto(*i, Box::new(self.book.sheets[*i].clone()))
             }
@@ -948,6 +950,8 @@ impl Calc {
     fn ateru(&mut self, h: crate::Hikae) {
         match h {
             crate::Hikae::Format(_, name) => self.book.format = name,
+            crate::Hikae::ReadOnlyRec(_, on) => self.book.read_only_rec = on,
+            crate::Hikae::Theme(_, colours) => self.book.theme = colours,
             crate::Hikae::Marugoto(i, sh) => self.book.sheets[i] = *sh,
             crate::Hikae::Sabun(i, cells, takasa, ph) => {
                 for (p, g) in ph {

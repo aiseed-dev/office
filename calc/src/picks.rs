@@ -198,6 +198,11 @@ impl Calc {
             "scheme" => {
                 if let Some((_, cols)) = book::theme::SCHEMES.iter().find(|(n, _)| *n == v) {
                     self.checkpoint_book();
+                    // The theme belongs to the book: the step holds it too
+                    let old = crate::Hikae::Theme(self.active, self.book.theme.clone());
+                    if let Some(step) = self.undo_stack.last_mut() {
+                        step.push(old);
+                    }
                     self.book.theme = cols.iter().map(|c| c.to_string()).collect();
                     // テーマ由来の色を持つセルを解き直す(配色に追従させる)
                     let theme = self.book.theme.clone();
@@ -526,8 +531,8 @@ impl Calc {
                     }
                     "sheet" => {
                         // The same as Shift+F9
-                        let i = self.active;
-                        recalc(&mut self.book.sheets[i]);
+                        // Worked out inside the book: another sheet that a formula reads stays visible
+                        recalc_book(&mut self.book, self.active);
                         self.status = ui::t!("recalculated_sheet_only").into();
                     }
                     _ => self.run_cmd("calc-mode-toggle", cx),

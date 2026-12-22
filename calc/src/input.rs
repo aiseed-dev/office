@@ -1870,6 +1870,9 @@ impl Calc {
         }
         self.dirty = true;
         recalc_book(&mut self.book, self.active);
+        // The formula bar shows the cell as it is now (a percent turns 4 into 400%); left as it
+        // was, the next commit would write the old text back
+        self.sync_input();
     }
 
     /// 結合の種類を選んだ後の入り口。**値は消さない** — 左上以外の値は
