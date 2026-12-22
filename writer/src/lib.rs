@@ -680,6 +680,8 @@ pub struct Writer {
     encrypt_pw: Option<String>,
     /// パスワードのパネル。pw_pending が Some なら「開くために聞いている」
     pw_open: bool,
+    /// The password panel asks for the password that takes the protection off (17.15.1.29)
+    pw_unprotect: bool,
     pw_ed: Editor,
     pw_pending: Option<PathBuf>,
     /// A copy of a recovery that waits for its password (path, shown name)
@@ -967,6 +969,10 @@ impl Writer {
         }
         // A docx shown only takes what looks at it
         if self.view_only && !Self::VIEW_OK.contains(&cmd.id) {
+            return false;
+        }
+        // A document protected against editing takes what the protection lets through
+        if self.protection_refuses(cmd.id) {
             return false;
         }
         // A Markdown document takes what Markdown can write (src/mdpanel.rs)

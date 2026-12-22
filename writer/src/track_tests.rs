@@ -267,3 +267,61 @@ fn deleting_a_comment_removes_the_one_at_the_caret_and_ranges_follow_the_text(cx
         assert!(xml.contains("<w:commentRangeStart") && xml.find("<w:commentRangeStart").unwrap() > xml.find("ZZone").unwrap(), "{xml}");
     });
 }
+
+fn docx_pw_attrs(password: &str) -> Vec<(String, String)> {
+    let key = book::protect::ProtectKey::new(password);
+    let get = |n: &str| key.xlsx.iter().find(|(k, _)| k == n).unwrap().1.clone();
+    vec![
+        ("w:cryptProviderType".into(), "rsaAES".into()),
+        ("w:cryptAlgorithmClass".into(), "hash".into()),
+        ("w:cryptAlgorithmType".into(), "typeAny".into()),
+        ("w:cryptAlgorithmSid".into(), "14".into()),
+        ("w:cryptSpinCount".into(), get("spinCount")),
+        ("w:hash".into(), get("hashValue")),
+        ("w:salt".into(), get("saltValue")),
+    ]
+}
+
+/// A protection with a password is taken off only with that password (17.15.1.29); a plain save
+/// keeps the password; in a protected document the View buttons work and the refused ones are grey
+#[gpui::test]
+fn unprotect_asks_for_the_password_and_the_view_buttons_work_when_protected(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        let mut d = Document::plain("secret text");
+        d.protection = Some("readOnly".into());
+        d.docx_settings.protection_pw = docx_pw_attrs("hunter2");
+        fresh(this, d);
+        // a plain save keeps hash and salt
+        let xml_settings = {
+            let mut buf = Vec::new();
+            ooxml::write(&this.doc_for_save(None), std::io::Cursor::new(&mut buf)).unwrap();
+            let mut z = zip::ZipArchive::new(std::io::Cursor::new(buf)).unwrap();
+            let mut s = String::new();
+            std::io::Read::read_to_string(&mut z.by_name("word/settings.xml").unwrap(), &mut s).unwrap();
+            s
+        };
+        assert!(xml_settings.contains("w:hash=") && xml_settings.contains("w:salt="), "{xml_settings}");
+        // the View buttons work, the editing ones are refused and grey
+        for id in ["fit-width", "multipage", "show-right", "zoom100", "fit-page", "ui-bigger", "show-toolbar", "nav"] {
+            assert!(!this.protection_refuses(id), "{id} is refused");
+        }
+        for id in ["bold", "instable", "insimage"] {
+            assert!(this.protection_refuses(id), "{id} is not refused");
+        }
+        // Unprotect asks
+        this.choose_list("prot-doc", "off", cx);
+        assert!(this.pw_open && this.pw_unprotect, "no question");
+        assert_eq!(this.doc.protection.as_deref(), Some("readOnly"));
+        this.pw_ed = Editor::new("wrong");
+        this.enter(&ui::Enter, window, cx);
+        assert_eq!(this.doc.protection.as_deref(), Some("readOnly"), "a wrong password took it off");
+        assert!(this.pw_open, "the question stays for another try");
+        assert_eq!(this.status.to_string(), ui::t!("password_incorrect"));
+        this.pw_ed = Editor::new("hunter2");
+        this.enter(&ui::Enter, window, cx);
+        assert!(!this.pw_open);
+        assert_eq!(this.doc.protection, None);
+        assert!(this.doc.docx_settings.protection_pw.is_empty());
+    });
+}

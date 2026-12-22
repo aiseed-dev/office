@@ -445,6 +445,30 @@ impl Writer {
         "review-view", "review-prev", "review-next", "macros",
     ];
 
+    /// What works on a document that is protected against editing: what works on a document that
+    /// is shown only (looking, zooming, the view settings), and saving, the protection itself
+    /// and what only talks about the document
+    pub(crate) fn readonly_ok(id: &str) -> bool {
+        const MORE: &[&str] = &["save", "prot-doc", "coauth-mode", "co-history", "co-chat", "prot-sign"];
+        Self::VIEW_OK.contains(&id) || MORE.contains(&id)
+    }
+
+    /// Whether the protection of the document refuses the button: the ribbon shows it grey and
+    /// pressing it only says why. Protection for comments takes the comment buttons, for forms
+    /// the buttons that fill a form (the same button switches and turns); tracked changes take
+    /// everything (only stopping the recording is refused, by its own command)
+    pub(crate) fn protection_refuses(&self, id: &str) -> bool {
+        const COMMENTS_OK: &[&str] = &["co-addcomment", "comment", "co-delcomment"];
+        const FORMS_OK: &[&str] =
+            &["form-checkbox", "form-radio", "form-combo", "form-dropdown", "undo", "redo"];
+        match self.prot_mode() {
+            None | Some("trackedChanges") => false,
+            Some("comments") => !Self::readonly_ok(id) && !COMMENTS_OK.contains(&id),
+            Some("forms") => !Self::readonly_ok(id) && !FORMS_OK.contains(&id),
+            Some(_) => !Self::readonly_ok(id),
+        }
+    }
+
     fn run_cmd_inner(&mut self, id: &str, cx: &mut Context<Self>) {
         // A macro the user put on the ribbon (an `officework.ribbon` entry of the
         // binder; its button stands in the Plugins tab). It runs as a macro of the
@@ -463,31 +487,14 @@ impl Writer {
         }
         // 読み取り専用の保護。文書を変えるボタンはここで断る(見る・出す・
         // 保存・検索の類いは通す)。解除はいつでも「保護」のボタン1手
-        const READONLY_OK: &[&str] = &[
-            "open", "save", "pdf", "zoom-in", "zoom-out", "sp-zoom", "ruler", "darkmode",
-            "line-numbers", "hidenchars", "selectall", "spell", "wordcount",
-            "review-view", "review-prev", "review-next", "co-showcomment", "replace", "prot-doc", "coauth-mode",
-            "co-history", "co-chat", "prot-sign", "copy", "macros",
-        ];
-        // 保護の種類ごとに通す物が違う。comments はコメントの付け外し、
-        // forms は記入欄の記入(同じボタンで切り替える・回す)、
-        // trackedChanges は全部(変更履歴を止める道だけ、その腕で断る)
-        const COMMENTS_OK: &[&str] = &["co-addcomment", "comment", "co-delcomment"];
-        const FORMS_OK: &[&str] =
-            &["form-checkbox", "form-radio", "form-combo", "form-dropdown", "undo", "redo"];
-        let blocked = match self.prot_mode() {
-            None | Some("trackedChanges") => false,
-            Some("comments") => !READONLY_OK.contains(&id) && !COMMENTS_OK.contains(&id),
-            Some("forms") => !READONLY_OK.contains(&id) && !FORMS_OK.contains(&id),
-            Some(_) => !READONLY_OK.contains(&id),
-        };
+        let blocked = self.protection_refuses(id);
         if blocked {
             self.status = self.protection_message().into();
             return;
         }
         // In a table that is read from a file only what looks at the document is run, as
         // under the protection against editing
-        if self.in_external_table() && !READONLY_OK.contains(&id) {
+        if self.in_external_table() && !Self::readonly_ok(id) {
             self.refuse_external_table();
             return;
         }

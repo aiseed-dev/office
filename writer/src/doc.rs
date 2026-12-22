@@ -397,6 +397,7 @@ impl Writer {
             ink_svg_count: 0,
             form_notes: Vec::new(),
             pw_open: false,
+            pw_unprotect: false,
             pw_ed: Editor::new(""),
             pw_pending: None,
             pw_recover: None,

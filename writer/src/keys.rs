@@ -938,6 +938,7 @@ impl Writer {
         }
         if self.pw_open {
             self.pw_open = false;
+            self.pw_unprotect = false;
             self.pw_pending = None;
             self.pw_recover = None;
             self.status = "".into();
@@ -1536,7 +1537,11 @@ impl Writer {
             return;
         }
         if self.pw_open {
-            self.pw_commit();
+            if self.pw_unprotect {
+                self.unprotect_commit();
+            } else {
+                self.pw_commit();
+            }
             cx.notify();
             return;
         }
@@ -2549,6 +2554,56 @@ impl Writer {
         }
     }
 
+    /// Takes the protection off (the password, if there was one, has been checked)
+    pub(crate) fn remove_protection(&mut self) {
+        if self.doc.protection.take().is_some() {
+            self.doc.docx_settings.protection_pw.clear();
+            self.dirty = true;
+        }
+        self.status = ui::t!("protection_removed_editing_allowed").into();
+    }
+
+    /// Enter in the password panel that asks for the password of the protection: the right one
+    /// takes the protection off, a wrong one is said and the panel stays for another try
+    pub(crate) fn unprotect_commit(&mut self) {
+        let pw = self.pw_ed.text().to_string();
+        let key = book::protect::ProtectKey {
+            xlsx: {
+                let get = |n: &str| self.doc.docx_settings.protection_pw.iter().find(|(k, _)| k == n).map(|(_, v)| v.clone());
+                // w:cryptAlgorithmSid (17.15.1.29): 12 SHA-256, 13 SHA-384, 14 SHA-512
+                let alg = match get("w:cryptAlgorithmSid").as_deref() {
+                    Some("12") => "SHA-256",
+                    Some("13") => "SHA-384",
+                    Some("14") => "SHA-512",
+                    _ => "",
+                };
+                let mut v = vec![("algorithmName".to_string(), alg.to_string())];
+                v.extend(get("w:hash").map(|h| ("hashValue".to_string(), h)));
+                v.extend(get("w:salt").map(|h| ("saltValue".to_string(), h)));
+                v.extend(get("w:cryptSpinCount").map(|h| ("spinCount".to_string(), h)));
+                v
+            },
+            ods: None,
+        };
+        match key.check(&pw) {
+            Some(true) => {
+                self.pw_open = false;
+                self.pw_unprotect = false;
+                self.checkpoint(false); // document protection
+                self.remove_protection();
+            }
+            Some(false) => {
+                self.pw_ed = Editor::new("");
+                self.status = ui::t!("password_incorrect").into();
+            }
+            None => {
+                self.pw_open = false;
+                self.pw_unprotect = false;
+                self.status = ui::t!("password_cannot_check").into();
+            }
+        }
+    }
+
     /// 文書の保護を掛ける・外す。`key` は一覧の鍵(off / readOnly / comments /
     /// trackedChanges / forms)。docx の documentProtection と往復します。
     /// パスワードは掛けません(**掛けた振りもしません**)
@@ -2557,10 +2612,16 @@ impl Writer {
         self.checkpoint(false); // 文書の保護
         self.acted = false;
         if key == "off" {
-            if self.doc.protection.take().is_some() {
-                self.dirty = true;
+            // A protection with a password is taken off with the password (17.15.1.29)
+            if self.doc.protection.is_some() && self.doc.docx_settings.protection_pw.iter().any(|(n, _)| n == "w:hash") {
+                self.pw_open = true;
+                self.pw_unprotect = true;
+                self.pw_pending = None;
+                self.pw_ed = Editor::new("");
+                self.status = "".into();
+                return;
             }
-            self.status = ui::t!("protection_removed_editing_allowed").into();
+            self.remove_protection();
             return;
         }
         self.flush_target();

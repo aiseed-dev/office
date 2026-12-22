@@ -585,7 +585,7 @@ impl Writer {
                 "●".repeat(before),
                 "●".repeat(total - before)
             );
-            let title = ui::t!("password_document_encrypted");
+            let title = if self.pw_unprotect { ui::t!("unprotect_document") } else { ui::t!("password_document_encrypted") };
             Some(div().absolute().occlude().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 380.0))
                 .p_3().rounded_md().bg(crate::dk::lc(0xF7F9FA))
                 .border_1().border_color(crate::dk::lc(0xC6CDD3))
@@ -598,7 +598,7 @@ impl Writer {
                     .text_size(px(us * 12.5)).whitespace_nowrap().overflow_hidden()
                     .child(SharedString::from(masked)))
                 .child(div().text_size(px(us * 10.5)).text_color(crate::dk::lc(0x66707A))
-                    .child(ui::t!("scheme_ecma_376_agile"))))
+                    .child(if self.pw_unprotect { self.status.clone() } else { SharedString::from(ui::t!("scheme_ecma_376_agile").to_string()) })))
         };
 
         // URL のパネル(JS なしの閲覧の入口)
