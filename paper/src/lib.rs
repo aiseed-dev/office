@@ -6627,20 +6627,44 @@ pub fn doc_with_shapes(doc: &typeset::Document) -> typeset::Document {
     let (page_para, para_block) = page_head_paras(doc, &sheet, page);
     let mut out = doc.clone();
     let mut nokori: Vec<typeset::DocShape> = Vec::new();
+    // Shapes that were grouped (on the same page) are written as one group
+    let mut groups: std::collections::BTreeMap<(u32, usize), Vec<usize>> = Default::default();
     for (i, sp) in doc.shapes.iter().enumerate() {
+        if sp.look.group != 0 {
+            groups.entry((sp.look.group, sp.page)).or_default().push(i);
+        }
+    }
+    groups.retain(|_, v| v.len() > 1);
+    let in_group = |i: usize| groups.values().any(|v| v.contains(&i));
+    for (i, sp) in doc.shapes.iter().enumerate() {
+        if in_group(i) && groups.values().any(|v| v[0] != i && v.contains(&i)) {
+            continue; // written with the first of its group
+        }
         let saki = page_para
             .get(&sp.page)
             .and_then(|pi| para_block.get(*pi))
             .copied();
         let Some(bi) = saki else {
             // そのページが無い(図形が紙より後ろ)— 模型には残します
-            nokori.push(sp.clone());
+            match groups.values().find(|v| v[0] == i) {
+                Some(v) => nokori.extend(v.iter().map(|k| doc.shapes[*k].clone())),
+                None => nokori.push(sp.clone()),
+            }
             continue;
         };
         if let Some(typeset::Block::Para(p)) = out.blocks.get_mut(bi) {
-            p.anchors.push(ooxml::shape_anchor_run(sp, 9000 + i));
+            match groups.values().find(|v| v[0] == i) {
+                Some(v) => {
+                    let all: Vec<&typeset::DocShape> = v.iter().map(|k| &doc.shapes[*k]).collect();
+                    p.anchors.push(ooxml::shape_group_anchor_run(&all, 9000 + i));
+                }
+                None => p.anchors.push(ooxml::shape_anchor_run(sp, 9000 + i)),
+            }
         } else {
-            nokori.push(sp.clone());
+            match groups.values().find(|v| v[0] == i) {
+                Some(v) => nokori.extend(v.iter().map(|k| doc.shapes[*k].clone())),
+                None => nokori.push(sp.clone()),
+            }
         }
     }
     // 控えへ移した分は模型から外します(二重に書かないため)
@@ -6912,5 +6936,24 @@ mod check_box_face_tests {
         let rest: String = p.runs.iter().filter(|r| !r.text.contains(['\u{2610}', '\u{2611}'])).map(|r| r.text.as_str()).collect();
         assert_eq!(rest, "Check: after !");
         assert!(p.runs.iter().filter(|r| !r.text.contains(['\u{2610}', '\u{2611}'])).all(|r| r.font.as_deref() != Some(face)));
+    }
+}
+
+#[cfg(test)]
+mod group_save_tests {
+    #[test]
+    fn grouped_shapes_of_a_page_become_one_group_anchor() {
+        let mut d = typeset::Document::plain("one\ntwo");
+        let mk = |x: f32, group: u32| typeset::DocShape {
+            page: 0, x_mm: x, y_mm: 40.0, w_mm: 20.0, h_mm: 10.0,
+            look: book::SheetShape { kind: "rect".into(), group, ..Default::default() }, z: 0,
+        };
+        d.shapes = vec![mk(30.0, 2), mk(60.0, 2), mk(100.0, 0)];
+        let out = crate::doc_with_shapes(&d);
+        assert!(out.shapes.is_empty());
+        let a: Vec<String> = out.paragraphs().flat_map(|p| p.anchors.clone()).collect();
+        assert_eq!(a.len(), 2, "{a:?}");
+        assert_eq!(a.iter().filter(|x| x.contains("<wpg:wgp>")).count(), 1);
+        assert_eq!(a.iter().filter(|x| x.contains("name=\"joshape")).count(), 1);
     }
 }

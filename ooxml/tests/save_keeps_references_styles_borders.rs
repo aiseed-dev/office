@@ -405,3 +405,30 @@ fn a_table_made_by_the_app_is_written_with_its_borders() {
     assert!(xml.contains("<w:tblBorders>"), "{xml}");
     assert!(xml.contains(r#"<w:top w:val="single""#), "{xml}");
 }
+
+/// Shapes grouped on a page are written as one group (`wpg:wgp`) and read back as shapes of one
+/// group, each at its place, with its text (20.4.2.39)
+#[test]
+fn grouped_shapes_are_written_as_a_group_and_read_back_as_one() {
+    let mk = |x: f32, text: Option<&str>, group: u32| typeset::DocShape {
+        page: 0, x_mm: x, y_mm: 40.0, w_mm: 20.0, h_mm: 10.0,
+        look: book::SheetShape { kind: "rect".into(), group, text: text.map(String::from), ..Default::default() },
+        z: 0,
+    };
+    let shapes = [mk(30.0, Some("one"), 3), mk(70.0, None, 3)];
+    let mut para = typeset::Paragraph::default();
+    para.anchors.push(ooxml::shape_group_anchor_run(&[&shapes[0], &shapes[1]], 9000));
+    let mut doc = typeset::Document::default();
+    doc.blocks.push(typeset::Block::Para(para));
+    let mut out = Vec::new();
+    ooxml::write(&doc, Cursor::new(&mut out)).unwrap();
+    let xml = part(&out, "word/document.xml").unwrap();
+    assert_eq!(xml.matches("<wpg:wgp>").count(), 1, "{xml}");
+    assert_eq!(xml.matches("<wps:wsp>").count(), 2, "{xml}");
+    let (back, _) = ooxml::read(Cursor::new(&out)).unwrap();
+    assert_eq!(back.shapes.len(), 2, "{:?}", back.shapes);
+    assert_eq!(back.shapes[0].look.group, back.shapes[1].look.group);
+    assert_ne!(back.shapes[0].look.group, 0);
+    assert!((back.shapes[0].x_mm - 30.0).abs() < 0.1 && (back.shapes[1].x_mm - 70.0).abs() < 0.1, "{:?}", back.shapes);
+    assert_eq!(back.shapes[0].look.text.as_deref(), Some("one"));
+}

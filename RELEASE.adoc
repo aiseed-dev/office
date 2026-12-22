@@ -74,6 +74,7 @@ These changes are in the source and come out in the next version.
 * Comma Style gives two decimals (25.00), and Clear has a Hyperlinks entry that removes only the links.
 * In the editor, the status line after saving a docx says that elements that could not be read are not written back only when the reader really left something out (a note about a missing font no longer causes it at every save).
 * In the editor, with Track Changes on, joining two paragraphs (Backspace at the head of one, Delete at the end of the one before) records only the deleted paragraph mark (`w:rPr/w:del` of `w:pPr`), not the second paragraph as deleted and its text as inserted; deleting an empty paragraph is recorded too. A first-page or even-page header or footer made while recording is on is recorded as an insertion.
+* In docx, shapes grouped in the editor are saved as one real group (`wpg:wgp`) and read back as one group, so Word and Euro-Office show a group (before, the group was lost and the shapes were written one by one).
 
 = aiseed office 0.1.0-alpha.19 and officework 0.18.0
 

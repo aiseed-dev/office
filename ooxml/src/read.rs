@@ -6740,7 +6740,7 @@ pub(super) fn section_starts(doc: &mut Document) {
 ///
 /// 名前 `joshape…p{page}` が読み戻しの鍵です(ページ番号も名前で持ちます —
 /// XML の座標はページの中の位置しか持てないため)。
-pub fn shape_anchor_xml(sp: &typeset::DocShape, id: usize) -> String {
+fn shape_wsp_xml(sp: &typeset::DocShape, ox: i64, oy: i64) -> String {
     let (w, h) = (sp.w_mm.max(0.5), sp.h_mm.max(0.5));
     let (cx, cy) = (emu(w), emu(h));
     let look = &sp.look;
@@ -6864,6 +6864,41 @@ pub fn shape_anchor_xml(sp: &typeset::DocShape, id: usize) -> String {
         _ => String::new(),
     };
 
+    // The shape itself (`wps:wsp`), at `ox`, `oy` (EMU) in the box that holds it
+    let wsp = format!(
+        concat!(
+            r#"<wps:wsp><wps:cNvSpPr/><wps:spPr>"#,
+            r#"<a:xfrm{xfrm}><a:off x="{ox}" y="{oy}"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>"#,
+            r#"{geom}{fill}{line}{kage}"#,
+            r#"</wps:spPr>{body}<wps:bodyPr rot="0" anchor="ctr"/></wps:wsp>"#
+        ),
+        ox = ox,
+        oy = oy,
+        cx = cx,
+        cy = cy,
+        xfrm = xfrm,
+        geom = geom,
+        fill = fill,
+        line = line,
+        kage = kage,
+        body = body
+    );
+    wsp
+}
+
+pub fn shape_anchor_xml(sp: &typeset::DocShape, id: usize) -> String {
+    let (cx, cy) = (emu(sp.w_mm.max(0.5)), emu(sp.h_mm.max(0.5)));
+    drawing_anchor_xml(
+        sp.x_mm, sp.y_mm, cx, cy, sp.page,
+        &format!("joshape{id}p{}", sp.page), id,
+        "http://schemas.microsoft.com/office/word/2010/wordprocessingShape",
+        &shape_wsp_xml(sp, 0, 0),
+    )
+}
+
+/// A floating drawing of the page: the `wp:anchor` around `inner` (a `wps:wsp` or a `wpg:wgp`)
+#[allow(clippy::too_many_arguments)]
+fn drawing_anchor_xml(x_mm: f32, y_mm: f32, cx: i64, cy: i64, _page: usize, name: &str, id: usize, uri: &str, inner: &str) -> String {
     format!(
         concat!(
             r#"<w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" "#,
@@ -6872,27 +6907,54 @@ pub fn shape_anchor_xml(sp: &typeset::DocShape, id: usize) -> String {
             r#"<wp:positionH relativeFrom="page"><wp:posOffset>{px}</wp:posOffset></wp:positionH>"#,
             r#"<wp:positionV relativeFrom="page"><wp:posOffset>{py}</wp:posOffset></wp:positionV>"#,
             r#"<wp:extent cx="{cx}" cy="{cy}"/><wp:wrapNone/>"#,
-            r#"<wp:docPr id="{id}" name="joshape{id}p{page}"/>"#,
-            r#"<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">"#,
-            r#"<wps:wsp><wps:cNvSpPr/><wps:spPr>"#,
-            r#"<a:xfrm{xfrm}><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>"#,
-            r#"{geom}{fill}{line}{kage}"#,
-            r#"</wps:spPr>{body}<wps:bodyPr rot="0" anchor="ctr"/></wps:wsp>"#,
+            r#"<wp:docPr id="{id}" name="{name}"/>"#,
+            r#"<a:graphic><a:graphicData uri="{uri}">{inner}"#,
             r#"</a:graphicData></a:graphic></wp:anchor></w:drawing>"#
         ),
-        px = emu(sp.x_mm),
-        py = emu(sp.y_mm),
+        px = emu(x_mm),
+        py = emu(y_mm),
         cx = cx,
         cy = cy,
         id = id,
-        page = sp.page,
-        xfrm = xfrm,
-        geom = geom,
-        fill = fill,
-        line = line,
-        kage = kage,
-        body = body
+        name = name,
+        uri = uri,
+        inner = inner
     )
+}
+
+/// Shapes grouped on one page, written as one real group (`wpg:wgp`, ECMA-376 20.4.2.39;
+/// the content model is CT_WordprocessingGroup): the box of the group is the box around the shapes, and each child stands at its
+/// place in it. The name `jogroup…p{page}` is what reads the group back
+pub fn shape_group_anchor_xml(shapes: &[&typeset::DocShape], id: usize) -> String {
+    let x0 = shapes.iter().map(|s| s.x_mm).fold(f32::MAX, f32::min);
+    let y0 = shapes.iter().map(|s| s.y_mm).fold(f32::MAX, f32::min);
+    let x1 = shapes.iter().map(|s| s.x_mm + s.w_mm.max(0.5)).fold(f32::MIN, f32::max);
+    let y1 = shapes.iter().map(|s| s.y_mm + s.h_mm.max(0.5)).fold(f32::MIN, f32::max);
+    let (cx, cy) = (emu(x1 - x0), emu(y1 - y0));
+    let mut kids = String::new();
+    for s in shapes {
+        kids.push_str(&shape_wsp_xml(s, emu(s.x_mm - x0), emu(s.y_mm - y0)));
+    }
+    let inner = format!(
+        concat!(
+            r#"<wpg:wgp><wpg:cNvGrpSpPr/><wpg:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/>"#,
+            r#"<a:chOff x="0" y="0"/><a:chExt cx="{cx}" cy="{cy}"/></a:xfrm></wpg:grpSpPr>{kids}</wpg:wgp>"#
+        ),
+        cx = cx, cy = cy, kids = kids
+    );
+    let page = shapes.first().map_or(0, |s| s.page);
+    drawing_anchor_xml(
+        x0, y0, cx, cy, page,
+        &format!("jogroup{id}p{page}"), id,
+        "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup",
+        &inner,
+    )
+}
+
+/// [`shape_group_anchor_xml`] in the form a paragraph keeps its drawings in
+pub fn shape_group_anchor_run(shapes: &[&typeset::DocShape], id: usize) -> String {
+    let inner = shape_group_anchor_xml(shapes, id);
+    wrap_with_ns(&inner, &Default::default()).unwrap_or(inner)
 }
 
 /// Whether a kind is a preset geometry of DrawingML (ECMA-376 20.1.9.18) that
@@ -7088,11 +7150,39 @@ fn hyou_no_kei(doc: &mut Document, styxml: &str) {
 /// 読めない物を半端に読むより、そのまま返す方が壊しません。
 pub(super) fn extract_shapes(doc: &mut Document) {
     let mut deta: Vec<typeset::DocShape> = Vec::new();
+    let mut group_no = doc.shapes.iter().map(|s| s.look.group).max().unwrap_or(0);
     for b in &mut doc.blocks {
         let Block::Para(p) = b else { continue };
         let mut i = 0;
         while i < p.anchors.len() {
             let a = &p.anchors[i];
+            // A group written by this program: one shape for each child, all with one group number
+            if let Some(gi) = a.find("name=\"jogroup") {
+                let name = &a[gi + "name=\"".len()..];
+                let name = &name[..name.find('"').unwrap_or(name.len())];
+                let page = name.rsplit_once('p').and_then(|(_, n)| n.parse::<usize>().ok()).unwrap_or(0);
+                let kids = foreign_shapes_in(a, &[], &[]);
+                if kids.is_empty() {
+                    i += 1;
+                    continue;
+                }
+                group_no += 1;
+                for k in kids {
+                    let mut look = k.look;
+                    look.group = group_no;
+                    deta.push(typeset::DocShape {
+                        page,
+                        x_mm: k.x_mm + k.dx_mm,
+                        y_mm: k.y_mm + k.dy_mm,
+                        w_mm: k.w_mm,
+                        h_mm: k.h_mm,
+                        look,
+                        z: 0,
+                    });
+                }
+                p.anchors.remove(i);
+                continue;
+            }
             let Some(ni) = a.find("name=\"joshape") else {
                 i += 1;
                 continue;
