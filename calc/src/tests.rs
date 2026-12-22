@@ -13078,3 +13078,52 @@ mod trusted_folder_rows_tests {
         });
     }
 }
+
+/// The Home tab of the sheet: what a press does to the values, and that one undo takes it back
+mod home_fix_tests {
+    use crate::*;
+
+    fn put(this: &mut Calc, a1: &str, v: &str) {
+        this.cursor = Pos::parse(a1).unwrap();
+        this.sync_input();
+        this.input.select_all();
+        this.input.insert(v);
+        assert!(this.commit());
+    }
+
+    fn shown(this: &Calc, a1: &str) -> String {
+        this.sheet().value(Pos::parse(a1).unwrap()).display()
+    }
+
+    /// The workbook as it would be saved
+    fn saved(this: &Calc) -> Vec<u8> {
+        let mut buf = Vec::new();
+        sheet::xlsx::write(&this.book, std::io::Cursor::new(&mut buf)).expect("cannot save");
+        buf
+    }
+
+    #[gpui::test]
+    fn a_merge_does_not_write_the_removed_value_back(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            put(this, "A1", "1");
+            put(this, "B1", "2");
+            put(this, "C1", "=A1+B1");
+            // Drag from A1 to B1: the cursor ends on B1
+            this.anchor = Some(Pos::parse("A1").unwrap());
+            this.cursor = Pos::parse("B1").unwrap();
+            this.sync_input();
+            let before = saved(this);
+            this.run_cmd("merge", cx);
+            this.apply_pick("merge_centre", cx);
+            assert_eq!(shown(this, "C1"), "1", "the formula still sees the removed value");
+            // Whatever comes next (a click elsewhere, a save) commits the formula bar
+            this.commit();
+            assert!(this.sheet().get(Pos::parse("B1").unwrap()).map_or(true, |c| c.editable().is_empty()),
+                "the removed value came back into the hidden cell");
+            assert_eq!(shown(this, "C1"), "1");
+            this.undo_sheet();
+            assert_eq!(saved(this), before, "one undo does not bring the book back");
+        });
+    }
+}

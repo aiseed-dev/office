@@ -1864,13 +1864,12 @@ impl Calc {
         }
     }
 
-    /// 結合の実体。kind: 中央/横方向/結合だけ
+    /// Does the merge. `kind`: centre, across (横方向) or cells only (結合だけ).
     ///
-    /// 呑まれるセルの中身の扱い(消す・空の左上へ移す)は家の作法として
-    /// `Sheet::merge`(typeset::book::ops)にある — Python(pysheet)から
-    /// 結合しても同じ結果になるように、2026-08-12 に共有クレートへ移した。
-    /// 消すのは Ctrl+Z(この checkpoint)で戻せる — だから確認も出さない。
-    /// 横方向は行ごとが1つの結合なので、行ごとに同じ扱い
+    /// What happens to the cells that are swallowed (they are cleared, or the first value moves
+    /// into an empty top left) is done by `Sheet::merge` in the shared crate, so that a merge
+    /// from Python gives the same result. Ctrl+Z (the checkpoint here) brings the values back.
+    /// Across makes one merge per row, and each row is treated the same way.
     pub(crate) fn merge_do(&mut self, a: Pos, b: Pos, kind: &str) {
         self.checkpoint();
         let sh = &mut self.book.sheets[self.active];
@@ -1887,7 +1886,7 @@ impl Calc {
         }
 
         match kind {
-            // 横方向: 行ごとに1本ずつ(本家の Merge Across)
+            // Across: one merge per row (Merge Across)
             "横方向" => {
                 self.status = ui::tf!(
                     "merged_across_rows",
@@ -1895,12 +1894,12 @@ impl Calc {
                 )
                 .into();
             }
-            // 結合だけ(揃えは触らない — 本家の Merge Cells)
+            // Cells only: the alignment is not touched (Merge Cells)
             "結合だけ" => {
                 self.status = ui::tf!("merged_alignment_untouched", a.a1(), b.a1()).into();
             }
             _ => {
-                // 名のとおり中央揃えも掛ける(解くときは揃えを触らない)
+                // Merge and centre also centres (unmerging leaves the alignment alone)
                 let mut anchor = sh.get(a).cloned().unwrap_or_default();
                 anchor.fmt.align = book::HAlign::Center;
                 anchor.fmt.valign = book::VAlign::Middle;
@@ -1910,10 +1909,14 @@ impl Calc {
             }
         }
         if promoted {
-            // 空だった左上へ最初の値を移したことを言う(黙って動かさない)
+            // Say that the first value moved into the empty top left (no silent move)
             self.status = ui::tf!("top_left_empty_first", self.status).into();
         }
         self.dirty = true;
+        // The values that were removed no longer count, and the formula bar still holds the
+        // cell as it was: left alone, the next commit writes the removed value back
+        recalc_book(&mut self.book, self.active);
+        self.sync_input();
     }
 
     /// 行・列を出し入れする。
