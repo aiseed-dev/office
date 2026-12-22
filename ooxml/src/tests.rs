@@ -339,7 +339,7 @@ mod round {
     fn para(s: &str) -> Paragraph {
         Paragraph { src: None, toc: false, list_off: false, style_id: None, raw_adoc: None, list_text: None, list_id: None, list_no_tab: false, list_color: None, list_size_pt: None, list_gap_pt: 0.0, list_font: None, list_bold: false, outline_num: false, list_fmt: None, no_grid: None, auto_space_de: None, auto_space_dn: None, flags: Default::default(), keep_lines: None, contextual_spacing: None, mark: None, list_level: None, ind_itta: false, tabs_itta: false, tab_clears: Vec::new(), frame_pr: None, cnf_style: None, border_itta: false, auto_before: None, auto_after: None, before_itta: false, after_itta: false, tate: false, nested: None, sdt_open: Vec::new(), sdt_close: 0, ind_chars: None, space_before_pt: 0.0, space_after_pt: 0.0,  align: Default::default(), style: Default::default(), comments: Vec::new(), bookmarks: Vec::new(), fields: Vec::new(), rev: Default::default(), dropcap: false, dropcap_odf: None, anchor_offs: Default::default(), anchors: Vec::new(), sect: None,
                     images: Vec::new(), page_break_before: false, column_break_before: false, keep_next: None, widow_control: None,
-                    list: Default::default(), indent: 0, left_twips: 0, right_twips: 0, first_line_twips: 0, first_line_chars: None, align_itta: false, tab_stops: Vec::new(), line_spacing: 1.0, line_itta: false, line_pt: None, shade: None, boxed: false, border: Default::default(), images_new: Vec::new(), runs: vec![Run { text: s.to_string(), size_pt: Some(10.5), font: None, fmt: Default::default() }] }
+                    list: Default::default(), indent: 0, left_twips: 0, right_twips: 0, first_line_twips: 0, first_line_chars: None, align_itta: false, tab_stops: Vec::new(), line_spacing: 1.0, line_itta: false, line_pt: None, shade: None, boxed: false, border: Default::default(), images_new: Vec::new(), picture_swaps: Vec::new(), runs: vec![Run { text: s.to_string(), size_pt: Some(10.5), font: None, fmt: Default::default() }] }
     }
     fn doc(parts: &[&str]) -> Document {
         Document { keep: None, html_keep: None, macro_parts: Vec::new(), hidden_sections: Default::default(), odf_compat: None, odf_source: false, odf_fonts: Vec::new(), outline_num: Vec::new(), odf_draw_defs: Vec::new(), font_east_stated: false, lang_asian: None, lang_default: Default::default(), odf_default: Default::default(), ind_default: Default::default(), align: None, no_html_auto_space: false, kern: None, page_start: None, wrap_trail_spaces: false, kinsoku_rules: Default::default(), balance_sbcs: false, font_latin: None, color: None, size_pt: None, theme_colors: Vec::new(), theme_line_pt: Vec::new(), space_after_pt: None, line_spacing: None, note_ids_taken: Vec::new(), template: None, attrs: Vec::new(), styles: Vec::new(), styles_new: Vec::new(),  footnote_fmt: Default::default(), endnote_fmt: Default::default(), font: None, page: None, sect_raw: None, footnotes: Vec::new(), header: Default::default(), footer: Default::default(), page_color: None, watermark: None, ink: Vec::new(), shapes: Vec::new(), track_author: None, hyphenate: false, compress_punct: false, sect_hf: Default::default(), title_pg: false, first_header: None, first_footer: None, even_odd: false, even_header: None, even_footer: None, protection: None, props: Default::default(), vertical: false, tracked_changes: false, docx_settings: Default::default(), blocks: parts.iter().map(|s| Block::Para(para(s))).collect(), text_boxes: Default::default(), box_reader: Default::default() }
@@ -374,7 +374,7 @@ mod round {
     fn font_size_is_preserved() {
         let d = Document { keep: None, html_keep: None, macro_parts: Vec::new(), hidden_sections: Default::default(), odf_compat: None, odf_source: false, odf_fonts: Vec::new(), outline_num: Vec::new(), odf_draw_defs: Vec::new(), font_east_stated: false, lang_asian: None, lang_default: Default::default(), odf_default: Default::default(), ind_default: Default::default(), align: None, no_html_auto_space: false, kern: None, page_start: None, wrap_trail_spaces: false, kinsoku_rules: Default::default(), balance_sbcs: false, font_latin: None, color: None, size_pt: None, theme_colors: Vec::new(), theme_line_pt: Vec::new(), space_after_pt: None, line_spacing: None, note_ids_taken: Vec::new(), template: None, attrs: Vec::new(), styles: Vec::new(), styles_new: Vec::new(),  footnote_fmt: Default::default(), endnote_fmt: Default::default(), font: None, page: None, sect_raw: None, footnotes: Vec::new(), header: Default::default(), footer: Default::default(), page_color: None, watermark: None, ink: Vec::new(), shapes: Vec::new(), track_author: None, hyphenate: false, compress_punct: false, sect_hf: Default::default(), title_pg: false, first_header: None, first_footer: None, even_odd: false, even_header: None, even_footer: None, protection: None, props: Default::default(), vertical: false, tracked_changes: false, docx_settings: Default::default(), blocks: vec![Block::Para(Paragraph { src: None, toc: false, list_off: false, style_id: None, raw_adoc: None, list_text: None, list_id: None, list_no_tab: false, list_color: None, list_size_pt: None, list_gap_pt: 0.0, list_font: None, list_bold: false, outline_num: false, list_fmt: None, no_grid: None, auto_space_de: None, auto_space_dn: None, flags: Default::default(), keep_lines: None, contextual_spacing: None, mark: None, list_level: None, ind_itta: false, tabs_itta: false, tab_clears: Vec::new(), frame_pr: None, cnf_style: None, border_itta: false, auto_before: None, auto_after: None, before_itta: false, after_itta: false, tate: false, nested: None, sdt_open: Vec::new(), sdt_close: 0, ind_chars: None, space_before_pt: 0.0, space_after_pt: 0.0,  align: Default::default(), style: Default::default(), comments: Vec::new(), bookmarks: Vec::new(), fields: Vec::new(), rev: Default::default(), dropcap: false, dropcap_odf: None, anchor_offs: Default::default(), anchors: Vec::new(), sect: None,
                     images: Vec::new(), page_break_before: false, column_break_before: false, keep_next: None, widow_control: None,
-                    list: Default::default(), indent: 0, left_twips: 0, right_twips: 0, first_line_twips: 0, first_line_chars: None, align_itta: false, tab_stops: Vec::new(), line_spacing: 1.0, line_itta: false, line_pt: None, shade: None, boxed: false, border: Default::default(), images_new: Vec::new(), runs: vec![
+                    list: Default::default(), indent: 0, left_twips: 0, right_twips: 0, first_line_twips: 0, first_line_chars: None, align_itta: false, tab_stops: Vec::new(), line_spacing: 1.0, line_itta: false, line_pt: None, shade: None, boxed: false, border: Default::default(), images_new: Vec::new(), picture_swaps: Vec::new(), runs: vec![
             Run { text: "大見出し".into(), size_pt: Some(16.0), font: None, fmt: Default::default() },
             Run { text: "本文".into(), size_pt: Some(10.5), font: None, fmt: Default::default() },
         ]})], text_boxes: Default::default(), box_reader: Default::default() };
@@ -407,7 +407,7 @@ mod round {
     fn line_breaks_inside_a_paragraph_are_preserved() {
         let d = Document { keep: None, html_keep: None, macro_parts: Vec::new(), hidden_sections: Default::default(), odf_compat: None, odf_source: false, odf_fonts: Vec::new(), outline_num: Vec::new(), odf_draw_defs: Vec::new(), font_east_stated: false, lang_asian: None, lang_default: Default::default(), odf_default: Default::default(), ind_default: Default::default(), align: None, no_html_auto_space: false, kern: None, page_start: None, wrap_trail_spaces: false, kinsoku_rules: Default::default(), balance_sbcs: false, font_latin: None, color: None, size_pt: None, theme_colors: Vec::new(), theme_line_pt: Vec::new(), space_after_pt: None, line_spacing: None, note_ids_taken: Vec::new(), template: None, attrs: Vec::new(), styles: Vec::new(), styles_new: Vec::new(),  footnote_fmt: Default::default(), endnote_fmt: Default::default(), font: None, page: None, sect_raw: None, footnotes: Vec::new(), header: Default::default(), footer: Default::default(), page_color: None, watermark: None, ink: Vec::new(), shapes: Vec::new(), track_author: None, hyphenate: false, compress_punct: false, sect_hf: Default::default(), title_pg: false, first_header: None, first_footer: None, even_odd: false, even_header: None, even_footer: None, protection: None, props: Default::default(), vertical: false, tracked_changes: false, docx_settings: Default::default(), blocks: vec![Block::Para(Paragraph { src: None, toc: false, list_off: false, style_id: None, raw_adoc: None, list_text: None, list_id: None, list_no_tab: false, list_color: None, list_size_pt: None, list_gap_pt: 0.0, list_font: None, list_bold: false, outline_num: false, list_fmt: None, no_grid: None, auto_space_de: None, auto_space_dn: None, flags: Default::default(), keep_lines: None, contextual_spacing: None, mark: None, list_level: None, ind_itta: false, tabs_itta: false, tab_clears: Vec::new(), frame_pr: None, cnf_style: None, border_itta: false, auto_before: None, auto_after: None, before_itta: false, after_itta: false, tate: false, nested: None, sdt_open: Vec::new(), sdt_close: 0, ind_chars: None, space_before_pt: 0.0, space_after_pt: 0.0,  align: Default::default(), style: Default::default(), comments: Vec::new(), bookmarks: Vec::new(), fields: Vec::new(), rev: Default::default(), dropcap: false, dropcap_odf: None, anchor_offs: Default::default(), anchors: Vec::new(), sect: None,
                     images: Vec::new(), page_break_before: false, column_break_before: false, keep_next: None, widow_control: None,
-                    list: Default::default(), indent: 0, left_twips: 0, right_twips: 0, first_line_twips: 0, first_line_chars: None, align_itta: false, tab_stops: Vec::new(), line_spacing: 1.0, line_itta: false, line_pt: None, shade: None, boxed: false, border: Default::default(), images_new: Vec::new(), runs: vec![
+                    list: Default::default(), indent: 0, left_twips: 0, right_twips: 0, first_line_twips: 0, first_line_chars: None, align_itta: false, tab_stops: Vec::new(), line_spacing: 1.0, line_itta: false, line_pt: None, shade: None, boxed: false, border: Default::default(), images_new: Vec::new(), picture_swaps: Vec::new(), runs: vec![
             Run { text: "一行目\n二行目".into(), size_pt: Some(10.5), font: None, fmt: Default::default() }]})], text_boxes: Default::default(), box_reader: Default::default() };
         let (back, _) = round_trip(&d);
         assert_eq!(texts(&back)[0], "一行目\n二行目");
@@ -577,7 +577,7 @@ mod font_tests {
                 indent: 0,
                 left_twips: 0, right_twips: 0, first_line_twips: 0,
                 line_spacing: 1.0,
-                shade: None, boxed: false, border: Default::default(), images_new: Vec::new(), runs: vec![Run {
+                shade: None, boxed: false, border: Default::default(), images_new: Vec::new(), picture_swaps: Vec::new(), runs: vec![Run {
                     text: "サンプル商事".into(),
                     size_pt: Some(10.5),
                     font: Some("BIZ UDPゴシック".into()),
@@ -680,7 +680,7 @@ mod fmt_tests {
             sect_raw: None, header: Default::default(), footer: Default::default(), page_color: None, watermark: None, ink: Vec::new(), track_author: None, hyphenate: false, compress_punct: false, sect_hf: Default::default(), title_pg: false, first_header: None, first_footer: None, even_odd: false, even_header: None, even_footer: None, protection: None, props: Default::default(), vertical: false, tracked_changes: false, docx_settings: Default::default(),
             blocks: vec![Block::Para(Paragraph { src: None, toc: false, list_off: false, style_id: None, raw_adoc: None, list_text: None, list_id: None, list_no_tab: false, list_color: None, list_size_pt: None, list_gap_pt: 0.0, list_font: None, list_bold: false, outline_num: false, list_fmt: None, no_grid: None, auto_space_de: None, auto_space_dn: None, flags: Default::default(), keep_lines: None, contextual_spacing: None, mark: None, list_level: None, ind_itta: false, tabs_itta: false, tab_clears: Vec::new(), frame_pr: None, cnf_style: None, border_itta: false, auto_before: None, auto_after: None, before_itta: false, after_itta: false, tate: false, nested: None, sdt_open: Vec::new(), sdt_close: 0, ind_chars: None, space_before_pt: 0.0, space_after_pt: 0.0,  align: Align::Left, style: Default::default(), comments: Vec::new(), bookmarks: Vec::new(), fields: Vec::new(), rev: Default::default(), dropcap: false, dropcap_odf: None, anchor_offs: Default::default(), anchors: Vec::new(), sect: None,
                     images: Vec::new(), page_break_before: false, column_break_before: false, keep_next: None, widow_control: None,
-                    list: Default::default(), indent: 0, left_twips: 0, right_twips: 0, first_line_twips: 0, first_line_chars: None, align_itta: false, tab_stops: Vec::new(), line_spacing: 1.0, line_itta: false, line_pt: None, shade: None, boxed: false, border: Default::default(), images_new: Vec::new(), runs: vec![run("見出し", f.clone())] })], text_boxes: Default::default(), box_reader: Default::default() };
+                    list: Default::default(), indent: 0, left_twips: 0, right_twips: 0, first_line_twips: 0, first_line_chars: None, align_itta: false, tab_stops: Vec::new(), line_spacing: 1.0, line_itta: false, line_pt: None, shade: None, boxed: false, border: Default::default(), images_new: Vec::new(), picture_swaps: Vec::new(), runs: vec![run("見出し", f.clone())] })], text_boxes: Default::default(), box_reader: Default::default() };
         let back = roundtrip(&d);
         assert_eq!(back.paragraphs().next().unwrap().runs[0].fmt, f, "書式が消えた");
     }
@@ -698,7 +698,7 @@ mod fmt_tests {
             sect_raw: None, header: Default::default(), footer: Default::default(), page_color: None, watermark: None, ink: Vec::new(), track_author: None, hyphenate: false, compress_punct: false, sect_hf: Default::default(), title_pg: false, first_header: None, first_footer: None, even_odd: false, even_header: None, even_footer: None, protection: None, props: Default::default(), vertical: false, tracked_changes: false, docx_settings: Default::default(),
             blocks: vec![Block::Para(Paragraph { src: None, toc: false, list_off: false, style_id: None, raw_adoc: None, list_text: None, list_id: None, list_no_tab: false, list_color: None, list_size_pt: None, list_gap_pt: 0.0, list_font: None, list_bold: false, outline_num: false, list_fmt: None, no_grid: None, auto_space_de: None, auto_space_dn: None, flags: Default::default(), keep_lines: None, contextual_spacing: None, mark: None, list_level: None, ind_itta: false, tabs_itta: false, tab_clears: Vec::new(), frame_pr: None, cnf_style: None, border_itta: false, auto_before: None, auto_after: None, before_itta: false, after_itta: false, tate: false, nested: None, sdt_open: Vec::new(), sdt_close: 0, ind_chars: None, space_before_pt: 0.0, space_after_pt: 0.0,  align: Align::Left, style: Default::default(), comments: Vec::new(), bookmarks: Vec::new(), fields: Vec::new(), rev: Default::default(), dropcap: false, dropcap_odf: None, anchor_offs: Default::default(), anchors: Vec::new(), sect: None,
                     images: Vec::new(), page_break_before: false, column_break_before: false, keep_next: None, widow_control: None,
-                    list: Default::default(), indent: 0, left_twips: 0, right_twips: 0, first_line_twips: 0, first_line_chars: None, align_itta: false, tab_stops: Vec::new(), line_spacing: 1.0, line_itta: false, line_pt: None, shade: None, boxed: false, border: Default::default(), images_new: Vec::new(), runs: vec![run("赤", f.clone())] })], text_boxes: Default::default(), box_reader: Default::default() };
+                    list: Default::default(), indent: 0, left_twips: 0, right_twips: 0, first_line_twips: 0, first_line_chars: None, align_itta: false, tab_stops: Vec::new(), line_spacing: 1.0, line_itta: false, line_pt: None, shade: None, boxed: false, border: Default::default(), images_new: Vec::new(), picture_swaps: Vec::new(), runs: vec![run("赤", f.clone())] })], text_boxes: Default::default(), box_reader: Default::default() };
         assert_eq!(roundtrip(&d).paragraphs().next().unwrap().runs[0].fmt, f);
     }
 
@@ -718,7 +718,7 @@ mod fmt_tests {
                     indent: 0,
                     left_twips: 0, right_twips: 0, first_line_twips: 0,
                     line_spacing: 1.0,
-                    shade: None, boxed: false, border: Default::default(), images_new: Vec::new(), runs: vec![run("表題", CharFormat::default())],
+                    shade: None, boxed: false, border: Default::default(), images_new: Vec::new(), picture_swaps: Vec::new(), runs: vec![run("表題", CharFormat::default())],
                 })], text_boxes: Default::default(), box_reader: Default::default() };
             assert_eq!(roundtrip(&d).paragraphs().next().unwrap().align, a, "{a:?} が消えた");
         }
@@ -766,7 +766,7 @@ mod para_tests {
             indent,
             left_twips: 0, right_twips: 0, first_line_twips: 0,
             line_spacing: spacing,
-            shade: None, boxed: false, border: Default::default(), images_new: Vec::new(),
+            shade: None, boxed: false, border: Default::default(), images_new: Vec::new(), picture_swaps: Vec::new(),
             runs: vec![Run {
                 text: "項目".into(), size_pt: Some(10.5), font: None, fmt: Default::default(),
             }],
@@ -792,7 +792,7 @@ mod para_tests {
             bookmarks: Vec::new(), fields: Vec::new(), rev: Default::default(), anchors: Vec::new(), sect: None, images: Vec::new(),
             page_break_before: false, column_break_before: false, keep_next: None, widow_control: None, list: ListKind::None, indent: 0, left_twips: 0, right_twips: 0, first_line_twips: 0, first_line_chars: None, align_itta: false, tab_stops: Vec::new(),
             line_spacing: 1.0, line_itta: false, line_pt: None, shade: None, boxed: false, border: Default::default(), dropcap: false, dropcap_odf: None, anchor_offs: Default::default(),
-            images_new: Vec::new(),
+            images_new: Vec::new(), picture_swaps: Vec::new(),
             runs: vec![Run { text: "間の空いた段落".into(), size_pt: Some(10.5),
                              font: None, fmt: Default::default() }] };
         p.line_spacing = 1.0;
@@ -809,7 +809,7 @@ mod para_tests {
             bookmarks: Vec::new(), fields: Vec::new(), rev: Default::default(), anchors: Vec::new(), sect: None, images: Vec::new(),
             page_break_before: false, column_break_before: false, keep_next: None, widow_control: None, list: ListKind::None, indent: 0, left_twips: 0, right_twips: 0, first_line_twips: 0, first_line_chars: None, align_itta: false, tab_stops: Vec::new(),
             line_spacing: 1.0, line_itta: false, line_pt: None, shade: None, boxed: false, border: Default::default(), dropcap: false, dropcap_odf: None, anchor_offs: Default::default(),
-            images_new: Vec::new(),
+            images_new: Vec::new(), picture_swaps: Vec::new(),
             runs: vec![Run { text: "素の段落".into(), size_pt: Some(10.5),
                              font: None, fmt: Default::default() }] };
         let q = roundtrip(p);
@@ -3238,6 +3238,32 @@ mod image_insert_tests {
         let (back2, _) = read(buf2).expect("読み直せない");
         assert_eq!(back2.paragraphs().next().unwrap().images[0].tex.as_deref(), Some(shiki),
             "二度目の保存で数式の原文が消えた");
+    }
+
+    /// A picture of the file that was replaced (Replace Image) is saved with the new bytes, in the
+    /// drawing it had (size and place stay), and the old bytes are not what reads back
+    #[test]
+    fn a_replaced_picture_of_a_file_is_saved_with_the_new_picture() {
+        let mut p = Paragraph { line_spacing: 1.0, ..Default::default() };
+        p.runs.push(Run { text: "before ".into(), size_pt: Some(10.5), font: None, fmt: Default::default() });
+        p.images_new.push(InlineImage { shape: None,
+            bytes: std::sync::Arc::new(png_bytes()), w_mm: 80.0, h_mm: 40.0, tex: None, src: None, off: 7,
+            fill: None, parts: Vec::new(), valign: Default::default() });
+        let d = Document { blocks: vec![Block::Para(p)], ..Default::default() };
+        let mut buf = Cursor::new(Vec::new());
+        write(&d, &mut buf).expect("not written");
+        let first = buf.into_inner();
+        let (mut back, _) = read(Cursor::new(first.clone())).expect("not read");
+        let mut newer = png_bytes();
+        newer.extend_from_slice(&[9, 9, 9]);
+        assert!(back.replace_inline_picture(0, std::sync::Arc::new(newer.clone())));
+        let mut buf2 = Cursor::new(Vec::new());
+        write_with(&back, Some(Cursor::new(&first)), &mut buf2).expect("not written again");
+        buf2.set_position(0);
+        let (again, _) = read(buf2).expect("not read again");
+        let im = &again.paragraphs().next().unwrap().images[0];
+        assert_eq!(*im.bytes, newer, "the saved file still has the old picture");
+        assert!((im.w_mm - 80.0).abs() < 0.01 && (im.h_mm - 40.0).abs() < 0.01, "size changed: {} {}", im.w_mm, im.h_mm);
     }
 
     /// **普通の画像を数式と読み違えない。** 人が書いた説明文が代替テキストに

@@ -1231,6 +1231,10 @@ pub struct Paragraph {
     /// **このアプリで挿した**画像。保存でこちらが部品(media・rels)ごと書き出す。
     /// 読み込んだ画像(anchors 由来)とは持ち場が違う — 混ぜると保存で二重になる
     pub images_new: Vec<InlineImage>,
+    /// Pictures of the file that the user replaced (Replace Image): the relationship id the
+    /// drawing in `anchors` names, and the bytes that take its place. A save writes the new
+    /// bytes as a part of their own and gives the drawing the new relationship
+    pub picture_swaps: Vec<(String, std::sync::Arc<Vec<u8>>)>,
     pub align: Align,
     /// この段落の前で改ページする(docx の w:pageBreakBefore)
     pub page_break_before: bool,

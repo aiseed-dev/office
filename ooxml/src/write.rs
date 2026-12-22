@@ -1214,6 +1214,16 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
     table_marks(w, bmn, typeset::TableAt::After);
 }
 
+/// The drawing without the `a:extLst` inside the blip that names `rid` (an SVG companion of the
+/// old picture)
+fn strip_blip_ext(a: &str, rid: &str) -> String {
+    let pat = format!("<a:blip r:embed=\"{rid}\">");
+    let Some(i) = a.find(&pat) else { return a.to_string() };
+    let from = i + pat.len();
+    let Some(e) = a[from..].find("</a:blip>") else { return a.to_string() };
+    format!("{}<a:blip r:embed=\"{rid}\"/>{}", &a[..i], &a[from + e + "</a:blip>".len()..])
+}
+
 /// The run of `w:drawing` of a picture that this program put in (`images_new`)
 fn new_picture_xml(im: &typeset::InlineImage, imgn: &mut usize, media: &mut Vec<std::sync::Arc<Vec<u8>>>) -> String {
     let (n, blip) = add_picture(imgn, media, &im.bytes);
@@ -1685,10 +1695,30 @@ fn odt_pictures(
 ) -> Option<Paragraph> {
     let floating = p.anchors.iter().any(|a| a.contains("r:embed=\"rIdodt"));
     let inline = p.unanchored_inline_pictures();
-    if !floating && inline.is_empty() {
+    if !floating && inline.is_empty() && p.picture_swaps.is_empty() {
         return None;
     }
     let mut q = p.clone();
+    // A picture of the file that was replaced (Replace Image): its drawing names the new part
+    for (old, bytes) in &p.picture_swaps {
+        let pat = format!("r:embed=\"{old}\"");
+        for k in 0..q.anchors.len() {
+            if !q.anchors[k].contains(&pat) {
+                continue;
+            }
+            let (n, blip) = add_picture(imgn, media, bytes);
+            let a = &q.anchors[k];
+            let plain = format!(r#"<a:blip r:embed="{old}"/>"#);
+            q.anchors[k] = if blip.contains("asvg:svgBlip") && a.contains(&plain) {
+                a.replacen(&plain, &blip, 1)
+            } else {
+                // (a blip with children, or the first one: only the id changes; the rest of the
+                // blip belonged to the old picture and goes)
+                let a = strip_blip_ext(a, old);
+                a.replacen(&pat, &format!("r:embed=\"rIdJO{n}\""), 1)
+            };
+        }
+    }
     if floating {
         for k in 0..q.anchors.len() {
             let a = q.anchors[k].clone();

@@ -955,11 +955,21 @@ impl Document {
     /// place stay. False when there is no such drawing or it is a drawn shape
     pub fn replace_inline_picture(&mut self, index: usize, bytes: std::sync::Arc<Vec<u8>>) -> bool {
         self.with_inline(index, |p, s| {
-            let im = p.slot_mut(s);
-            if im.shape.is_some() || im.bytes.is_empty() {
-                return false;
+            {
+                let im = p.slot(s);
+                if im.shape.is_some() || im.bytes.is_empty() {
+                    return false;
+                }
             }
-            im.bytes = bytes;
+            // The drawing a docx is written from names the picture by a relationship id
+            // (`a:blip r:embed`, ECMA-376 20.1.8.14); the save gives it the new picture
+            if let Some(a) = p.anchor_of_slot(s) {
+                if let Some(rid) = blip_embed(&p.anchors[a]) {
+                    p.picture_swaps.retain(|(r, _)| *r != rid);
+                    p.picture_swaps.push((rid, bytes.clone()));
+                }
+            }
+            p.slot_mut(s).bytes = bytes;
             true
         })
         .unwrap_or(false)
@@ -1595,4 +1605,12 @@ mod tests {
         assert_eq!(f.inline_to_anchor(0, WrapKind::Square), None);
         assert_eq!(f.inline_drawings().len(), 1);
     }
+}
+
+/// The relationship id the picture of a drawing names (`a:blip r:embed`, ECMA-376 20.1.8.14)
+pub fn blip_embed(anchor: &str) -> Option<String> {
+    let b = &anchor[anchor.find("<a:blip")?..];
+    let b = &b[..b.find('>')?];
+    let i = b.find("r:embed=\"")? + "r:embed=\"".len();
+    Some(b[i..i + b[i..].find('"')?].to_string())
 }

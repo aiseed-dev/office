@@ -6420,7 +6420,7 @@ pub(super) fn parse_document_rels_num(
                                 shade: shade.take(), boxed,
                                 border: para_border,
                                 dropcap: false, dropcap_odf: None,
-                                images_new: Vec::new(),
+                                images_new: Vec::new(), picture_swaps: Vec::new(),
                                 runs: if runs.is_empty() {
                                 // An empty paragraph is as high as its paragraph
                                 // mark, whose run properties sit in `w:pPr/w:rPr`
