@@ -143,6 +143,101 @@ impl Writer {
             || self.chat_open
     }
 
+    /// Something other than the document has the keyboard or waits for an answer: a dialog,
+    /// a prompt, a panel, a list, a menu or a mode. Tab, Shift+Tab and typed letters belong to
+    /// it and never reach the paragraph behind it.
+    pub(crate) fn keys_belong_elsewhere(&self) -> bool {
+        self.in_panel()
+            || self.dialog_open()
+            || self.menu_at.is_some()
+            || self.open_list.is_some()
+            || self.gallery_open
+            || self.more_open
+            || self.zoom_menu_open
+            || self.wc_open
+            || self.rp_combo.is_some()
+            || self.quit_ask
+            || self.xr_open
+            || self.lk_open
+            || self.fm_open
+            || self.url_open
+            || self.tbl_open
+            || self.fl_job.is_some()
+            || self.style_new.is_some()
+            || self.tab == 0
+            || self.painter.is_some()
+            || self.shape_draw.is_some()
+            || self.tool.is_some()
+            || self.sym.is_some()
+            || self.hf_edit.is_some()
+    }
+
+    /// The same, without the modes (pen, format painter, drawing a shape), in which what is typed
+    /// goes back to the text
+    pub(crate) fn overlay_open(&self) -> bool {
+        self.keys_belong_elsewhere()
+            && self.tool.is_none()
+            && self.painter.is_none()
+            && self.shape_draw.is_none()
+    }
+
+    /// The boxes of the open dialog that can be typed in, in the order Tab visits them
+    fn dlg_field_order(&self) -> Vec<&'static str> {
+        use crate::dialogs::DlgKind as K;
+        let Some(d) = self.dlg.as_ref() else { return Vec::new() };
+        match (d.kind, d.tab) {
+            (K::Hyperlink, _) => {
+                if d.n.get("d-hlk").is_some_and(|v| *v > 0.5) {
+                    vec!["s-disp", "s-tip"]
+                } else {
+                    vec!["s-url", "s-disp", "s-tip"]
+                }
+            }
+            (K::ParaAdv, 0) => vec!["d-il", "d-ir", "d-isp", "d-sb", "d-sa", "d-ls"],
+            (K::ParaAdv, 1) => vec!["d-cs"],
+            (K::ParaAdv, _) => vec!["d-tabpos"],
+            (K::TableAdv, 0) => vec![
+                if self.dn("d-usepct") > 0.5 { "d-pct" } else { "d-w" },
+                "d-mt", "d-ml", "d-mb", "d-mr",
+            ],
+            (K::TableAdv, 1) => vec!["d-tbind"],
+            (K::TableAdv, _) => vec!["s-alttitle", "s-altdesc"],
+            (K::ImageAdv, _) => vec!["d-w", "d-h"],
+            (K::PageSize, _) => vec!["d-pw", "d-ph"],
+            (K::PageMargins, _) => vec!["d-gt", "d-gb", "d-gl", "d-gr"],
+            (K::SplitCells, _) => vec!["d-sc", "d-sr"],
+            (K::NewFormat, _) => vec!["s-fname"],
+            (K::SaveTemplate, _) => vec!["s-tname"],
+            (K::Colour, _) => Vec::new(),
+        }
+    }
+
+    /// Tab or Shift+Tab while something other than the document has the keys. A dialog goes to
+    /// its next (previous) box; everything else keeps the key to itself. Returns true when the
+    /// key was taken.
+    pub(crate) fn tab_for_the_front(&mut self, forward: bool) -> bool {
+        if self.dlg.is_some() {
+            let order = self.dlg_field_order();
+            if !order.is_empty() {
+                let at = self.rp_field.and_then(|f| order.iter().position(|o| *o == f));
+                let to = match at {
+                    Some(i) if forward => (i + 1) % order.len(),
+                    Some(i) => (i + order.len() - 1) % order.len(),
+                    None if forward => 0,
+                    None => order.len() - 1,
+                };
+                self.rp_begin(order[to]);
+            }
+            return true;
+        }
+        if self.find_typing() {
+            // The search box and the replace box
+            self.find_field = 1 - self.find_field.min(1);
+            return true;
+        }
+        self.keys_belong_elsewhere()
+    }
+
     /// 開いている一覧(▾ の側)を畳む。**他のボタンやタブを押したら閉じ、
     /// 押した操作はそのまま効く**約束(発注者 2026-08-14)
     pub(crate) fn close_menus(&mut self) {

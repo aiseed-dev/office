@@ -155,7 +155,7 @@ impl Writer {
                     .hover(|s| s.bg(crate::dk::lc(0xEAF5EE)))
                     .child(SharedString::from(label.to_string()))
             };
-            Some(div().absolute().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 430.0))
+            Some(div().absolute().occlude().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 430.0))
                 .p_3().rounded_md().bg(crate::dk::lc(0xF7F9FA))
                 .border_1().border_color(crate::dk::lc(0xC6CDD3))
                 .flex().flex_col().gap_2()
@@ -217,7 +217,7 @@ impl Writer {
             // The colours of the chrome, so that the card is dark in the dark theme
             let c = self.rp_look(dk).c;
             found.map(|cs| {
-                let mut d = div().absolute().left(px(us * 16.0)).bottom(px(us * 16.0)).w(px(us * 300.0))
+                let mut d = div().absolute().occlude().left(px(us * 16.0)).bottom(px(us * 16.0)).w(px(us * 300.0))
                     .p_3().rounded_md().bg(c.pane)
                     .border_1().border_color(c.border).shadow_md()
                     .child(div().text_size(px(us * 11.5)).font_weight(gpui::FontWeight::BOLD)
@@ -310,7 +310,7 @@ impl Writer {
                     this.cmt_cancel();
                     cx.notify()
                 })));
-            let mut card = div().absolute().left(px(left)).top(px(top)).w(px(card_w))
+            let mut card = div().absolute().occlude().left(px(left)).top(px(top)).w(px(card_w))
                 .p(px(us * 12.0)).rounded_md().bg(c.pane)
                 .border_1().border_color(c.border).shadow_md()
                 .flex().flex_col().gap_2();
@@ -333,7 +333,7 @@ impl Writer {
             let mut t = self.wm_ed.text().to_string();
             let cur = self.wm_ed.cursor().min(t.len());
             t.insert(cur, '|');
-            Some(div().absolute().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 360.0))
+            Some(div().absolute().occlude().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 360.0))
                 .p_3().rounded_md().bg(crate::dk::lc(0xF7F9FA))
                 .border_1().border_color(crate::dk::lc(0xC6CDD3))
                 .flex().flex_col().gap_2()
@@ -390,7 +390,7 @@ impl Writer {
             if let Some(c) = &d.shade {
                 what.push(ui::tf!("shading_2", c.clone()).to_string());
             }
-            div().absolute().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 400.0))
+            div().absolute().occlude().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 400.0))
                 .p_3().rounded_md().bg(crate::dk::lc(0xF7F9FA))
                 .border_1().border_color(crate::dk::lc(0xC6CDD3))
                 .flex().flex_col().gap_2()
@@ -443,7 +443,7 @@ impl Writer {
                 }
                 at += len + 1;
             }
-            let mut d = div().absolute().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 340.0))
+            let mut d = div().absolute().occlude().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 340.0))
                 .p_3().rounded_md().bg(crate::dk::lc(0xF7F9FA))
                 .border_1().border_color(crate::dk::lc(0xC6CDD3))
                 .flex().flex_col().gap_2()
@@ -505,7 +505,7 @@ impl Writer {
             None
         } else {
             let items = self.versions();
-            let mut d = div().absolute().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 360.0))
+            let mut d = div().absolute().occlude().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 360.0))
                 .p_3().rounded_md().bg(crate::dk::lc(0xF7F9FA))
                 .border_1().border_color(crate::dk::lc(0xC6CDD3))
                 .flex().flex_col().gap_2()
@@ -539,7 +539,7 @@ impl Writer {
             let cur = self.chat_ed.cursor().min(t.len());
             t.insert(cur, '|');
             let lines = self.chat_lines();
-            let mut d = div().absolute().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 420.0))
+            let mut d = div().absolute().occlude().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 420.0))
                 .p_3().rounded_md().bg(crate::dk::lc(0xF7F9FA))
                 .border_1().border_color(crate::dk::lc(0xC6CDD3))
                 .flex().flex_col().gap_2()
@@ -586,7 +586,7 @@ impl Writer {
                 "●".repeat(total - before)
             );
             let title = ui::t!("password_document_encrypted");
-            Some(div().absolute().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 380.0))
+            Some(div().absolute().occlude().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 380.0))
                 .p_3().rounded_md().bg(crate::dk::lc(0xF7F9FA))
                 .border_1().border_color(crate::dk::lc(0xC6CDD3))
                 .flex().flex_col().gap_2()
@@ -608,7 +608,7 @@ impl Writer {
             let mut t = self.url_ed.text().to_string();
             let cur = self.url_ed.cursor().min(t.len());
             t.insert(cur, '|');
-            Some(div().absolute().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 460.0))
+            Some(div().absolute().occlude().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 460.0))
                 .p_3().rounded_md().bg(crate::dk::lc(0xF7F9FA))
                 .border_1().border_color(crate::dk::lc(0xC6CDD3))
                 .flex().flex_col().gap_2()
@@ -626,7 +626,7 @@ impl Writer {
             None
         } else {
             let fm = self.html_forms[0].clone();
-            let mut d = div().absolute().right(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 340.0))
+            let mut d = div().absolute().occlude().right(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 340.0))
                 .p_3().rounded_md().bg(crate::dk::lc(0xF7F9FA))
                 .border_1().border_color(crate::dk::lc(0xC6CDD3))
                 .flex().flex_col().gap_2()
@@ -1170,7 +1170,7 @@ impl Writer {
         let lk_panel = if !self.lk_open || self.html_links.is_empty() {
             None
         } else {
-            let mut d = div().absolute().right(px(us * 16.0)).bottom(px(us * 8.0)).w(px(us * 340.0))
+            let mut d = div().absolute().occlude().right(px(us * 16.0)).bottom(px(us * 8.0)).w(px(us * 340.0))
                 .max_h(px(us * 300.0)).overflow_hidden()
                 .p_3().rounded_md().bg(crate::dk::lc(0xF7F9FA))
                 .border_1().border_color(crate::dk::lc(0xC6CDD3))
@@ -1206,7 +1206,7 @@ impl Writer {
             let mut t = self.sd_ed.text().to_string();
             let cur = self.sd_ed.cursor().min(t.len());
             t.insert(cur, '|');
-            Some(div().absolute().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 400.0))
+            Some(div().absolute().occlude().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 400.0))
                 .p_3().rounded_md().bg(crate::dk::lc(0xF7F9FA))
                 .border_1().border_color(crate::dk::lc(0xC6CDD3))
                 .flex().flex_col().gap_2()
@@ -1230,7 +1230,7 @@ impl Writer {
             let mut t = self.rb_ed.text().to_string();
             let cur = self.rb_ed.cursor().min(t.len());
             t.insert(cur, '|');
-            Some(div().absolute().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 360.0))
+            Some(div().absolute().occlude().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 360.0))
                 .p_3().rounded_md().bg(crate::dk::lc(0xF7F9FA))
                 .border_1().border_color(crate::dk::lc(0xC6CDD3))
                 .flex().flex_col().gap_2()
@@ -1251,7 +1251,7 @@ impl Writer {
             let mut t = self.eq_ed.text().to_string();
             let cur = self.eq_ed.cursor().min(t.len());
             t.insert(cur, '|');
-            Some(div().absolute().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 460.0))
+            Some(div().absolute().occlude().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 460.0))
                 .p_3().rounded_md().bg(crate::dk::lc(0xF7F9FA))
                 .border_1().border_color(crate::dk::lc(0xC6CDD3))
                 .flex().flex_col().gap_2()
@@ -1271,7 +1271,7 @@ impl Writer {
             None
         } else {
             let names: Vec<String> = self.doc.bookmark_names();
-            let mut d = div().absolute().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 360.0))
+            let mut d = div().absolute().occlude().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 360.0))
                 .p_3().rounded_md().bg(crate::dk::lc(0xF7F9FA))
                 .border_1().border_color(crate::dk::lc(0xC6CDD3))
                 .flex().flex_col().gap_2()
@@ -1367,7 +1367,7 @@ impl Writer {
                         p.file_name().unwrap_or_default().to_string_lossy().to_string()).to_string(),
                     J::Footnote(_) => ui::t!("footnote_type_note_press_enter").to_string(),
                 };
-                let mut d = div().absolute().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 400.0))
+                let mut d = div().absolute().occlude().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 400.0))
                     .p_3().rounded_md().bg(crate::dk::lc(0xF7F9FA))
                     .border_1().border_color(crate::dk::lc(0xC6CDD3))
                     .flex().flex_col().gap_2()
@@ -1400,7 +1400,7 @@ impl Writer {
             let mut t = self.tbl_ed.text().to_string();
             let cur = self.tbl_ed.cursor().min(t.len());
             t.insert(cur, '|');
-            Some(div().absolute().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 360.0))
+            Some(div().absolute().occlude().left(px(us * 16.0)).top(px(us * 8.0)).w(px(us * 360.0))
                 .p_3().rounded_md().bg(crate::dk::lc(0xF7F9FA))
                 .border_1().border_color(crate::dk::lc(0xC6CDD3))
                 .flex().flex_col().gap_2()
@@ -1459,7 +1459,7 @@ impl Writer {
                     .child(SharedString::from(
                         ui::tf!("from_to_pair", n.found, cand, n.kind.label(), tool))));
             }
-            Some(div().absolute().left(px(us * 16.0)).right(px(us * 16.0)).top(px(us * 16.0)).bottom(px(us * 16.0))
+            Some(div().absolute().occlude().left(px(us * 16.0)).right(px(us * 16.0)).top(px(us * 16.0)).bottom(px(us * 16.0))
                 .flex().flex_row().justify_end().items_end().child(d))
         };
 

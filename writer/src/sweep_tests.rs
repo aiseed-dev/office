@@ -120,6 +120,49 @@ fn opened_something(this: &Writer) -> bool {
     this.open_list.is_none() && anything_open(this)
 }
 
+/// Tab, Shift+Tab and typed letters while a dialog, a prompt or a panel is open: the document
+/// behind it (its text and everything the paragraphs hold) stays as it was. What was open may
+/// close or change; the keys are not for the page.
+fn keys_stay_out_of_document(this: &mut Writer, window: &mut gpui::Window, cx: &mut gpui::Context<Writer>, what: &str) {
+    this.flush_target();
+    let before = (this.doc.clone(), this.ed.text().to_string());
+    for (name, step) in [("Tab", 0), ("Shift+Tab", 1), ("letters", 2), ("Tab again", 0)] {
+        if !opened_something(this) {
+            return;
+        }
+        match step {
+            0 => this.a_tab(&ui::Tab, window, cx),
+            1 => this.a_shift_tab(&ui::ShiftTab, window, cx),
+            _ => {
+                // Typing in the header or footer is editing the document
+                // and in a mode (pen, format painter, drawing a shape) the typing goes back to
+                // the text, as it did
+                if this.hf_edit.is_some()
+                    || this.wm_edit
+                    || this.cmt_edit
+                    || this.tool.is_some()
+                    || this.painter.is_some()
+                    || this.shape_draw.is_some()
+                    || this.pen.is_some()
+                {
+                    return;
+                }
+                this.replace_text_in_range(None, "xq", window, cx)
+            }
+        }
+        this.flush_target();
+        let now = (this.doc.clone(), this.ed.text().to_string());
+        // The text of the document editor is what the dialog edits when it has a field
+        let editing_elsewhere = this.in_panel() || this.macro_dlg.is_some();
+        assert!(
+            now.0 == before.0 && (editing_elsewhere || now.1 == before.1),
+            "{what}: {name} reached the document (text {:?} -> {:?})",
+            before.1.chars().take(40).collect::<String>(),
+            now.1.chars().take(40).collect::<String>()
+        );
+    }
+}
+
 /// Dialogs that were opened by the sweeps: what -> opened with OK default confirmed
 type Dialogs = std::collections::BTreeMap<String, &'static str>;
 
@@ -138,6 +181,13 @@ fn dialog_probe(
     act: &dyn Fn(&mut Writer, &mut gpui::Window, &mut gpui::Context<Writer>),
     seen: &mut Dialogs,
 ) {
+    // The thing is open (`act` ran): the keys that belong to it never reach the document
+    with(win, w, cx, |this, window, cx| {
+        // The macro window is a code editor of its own: Tab indents there
+        if opened_something(this) && this.macro_dlg.is_none() {
+            keys_stay_out_of_document(this, window, cx, what);
+        }
+    });
     with(win, w, cx, |this, _, cx| {
         if let Some(d) = &this.dlg {
             seen.insert(format!("dlgkind:{:?}", d.kind), "");

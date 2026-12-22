@@ -1737,6 +1737,10 @@ impl EntityInputHandler for Writer {
         _w: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // A dialog, a panel or a list that has no box to type in takes the letters and drops them
+        if self.overlay_open() && std::ptr::eq(self.editor_ref(), &self.ed) {
+            return;
+        }
         handler::replace(self, r, text);
         // 打っている間は消さない。消えると打ち間違いに気づきにくくなります
         self.caret_on = true;
@@ -1750,6 +1754,9 @@ impl EntityInputHandler for Writer {
         _w: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.overlay_open() && std::ptr::eq(self.editor_ref(), &self.ed) {
+            return;
+        }
         handler::replace_and_mark(self, r, text, sel);
         cx.notify();
     }
@@ -1855,6 +1862,8 @@ mod tests;
 mod mdpanel_tests;
 #[cfg(test)]
 mod fmtscope_tests;
+#[cfg(test)]
+mod insert_tests;
 #[cfg(test)]
 mod htmlpanel_tests;
 #[cfg(test)]

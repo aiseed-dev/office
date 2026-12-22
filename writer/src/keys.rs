@@ -1174,8 +1174,9 @@ impl Writer {
             cx.notify();
             return;
         }
-        if self.find_typing() || self.hf_edit.is_some() {
-            return; // パネルの中では使わない
+        if self.tab_for_the_front(true) {
+            cx.notify();
+            return;
         }
         if self.cell_step(true) {
             cx.notify();
@@ -1192,7 +1193,8 @@ impl Writer {
             cx.notify();
             return;
         }
-        if self.find_typing() || self.hf_edit.is_some() {
+        if self.tab_for_the_front(false) {
+            cx.notify();
             return;
         }
         if self.cell_step(false) {
@@ -1526,10 +1528,12 @@ impl Writer {
             cx.notify();
             return;
         }
-        if self.rp_field.is_some() {
+        if self.dlg.is_some() {
+            // As in Euro-Office, Enter in a box of a dialog is OK
             self.rp_commit();
-        } else if self.dlg.is_some() {
             self.dlg_ok();
+        } else if self.rp_field.is_some() {
+            self.rp_commit();
         } else if self.find_typing() {
             self.find_next();
         } else if self.style_new.is_some() {
