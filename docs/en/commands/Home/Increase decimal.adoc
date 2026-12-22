@@ -10,7 +10,7 @@ It rewrites the number format of the selected cells and adds one decimal place.
 
 *Only the display changes.* The value held by the cell does not change.
 
-The number of decimal places is from 0 to 10. It does not go above 10.
+A number that has the General format starts from the digits it shows (0.256 becomes 0.2560). A percent format gains a digit too (0% becomes 0.0%). The format of the first cell of the selection is given to all the selected cells. The number of decimal places is from 0 to 30.
 If the number format has a thousands separator comma, the comma stays.
 
 == Dialog

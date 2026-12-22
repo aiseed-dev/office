@@ -11,7 +11,7 @@ It sorts the selected range.
 == Dialog
 
 (No dialog opens.)
-It sorts the current selection from largest to smallest.
+It sorts from largest to smallest (Z to A) by the column of the cursor. The table that is sorted, the heading and the formulas are handled as for Sort ascending.
 
 == From a program
 

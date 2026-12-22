@@ -8,6 +8,8 @@ It is in the Home tab.
 
 It copies, moves or inserts the selection. It works the same way for text, cells and images.
 
+For cells, the cut cells stay where they are, marked with a frame, until you paste. The paste moves them (value, format and formula), and formulas that read the cut cells follow them to the new place. One Undo brings everything back. When you paste into another sheet, the cells are copied there and cleared at the source in one step; formulas that read them are not changed.
+
 == Dialog
 
 (No dialog opens.)

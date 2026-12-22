@@ -11,7 +11,12 @@ It sorts the selected range.
 == Dialog
 
 (No dialog opens.)
-It sorts the current selection from smallest to largest.
+It sorts from smallest to largest (A to Z) by the column of the cursor.
+
+* With one cell selected, it sorts the table around that cell: the cells joined to it up to an empty row and an empty column. The first row stays in place when it looks like a heading, that is, when its cells hold other kinds of value than the second row.
+* With a range of two or more rows and columns selected, it sorts exactly that range.
+* A formula in a row that moves is moved like a copy. A reference to a cell in the same row follows the row; an absolute reference (`$A$1`) and a reference that names another sheet stay. Formulas outside the sorted cells are not changed.
+
 If you want to set the criteria in detail, use "Sort" on the Data tab.
 
 == From a program

@@ -10,9 +10,12 @@ It puts a sum formula below or to the right of the selected range.
 
 * When you select cells vertically, it puts `=SUM(range)` in the cell one below the range, for each column. If you select two or more columns, it puts one for each column.
 * When you select a single row, it puts the formula in the cell one to the right of the range.
-* When you select only one cell, it enters `=SUM(…)` in that cell, using the numbers that continue above it. If there are no numbers above, it enters `=SUM()`, so type the range yourself.
+* When you select only one cell, it enters `=SUM(…)` in that cell for editing, using the numbers that continue above it (or, when there are none above, the numbers to the left). The formula is not confirmed yet: press Enter to confirm it, or Esc to give it up. If there are no numbers, it enters `=SUM()` with the cursor between the parentheses, so type the range yourself.
+* When the selection ends in an empty cell, it puts the formula in that empty cell.
+* While you type a formula, the button only ends the entry and does not replace it.
+* When the table has a filter applied, the total is `=SUBTOTAL(9,range)`, so hidden rows are left out.
 
-If the target cell has content, it is overwritten. You can undo it with Ctrl+Z. After the formula is placed, the cursor moves to the first cell it placed.
+If the target cell has content, it is overwritten. You can undo it with Ctrl+Z.
 
 The Average, Count, Max and Min buttons in the Formulas tab work in the same way. Only the function changes.
 
