@@ -322,6 +322,58 @@ impl Writer {
         });
     }
 
+    /// The Clear Formatting button, as Euro-Office does it (`ClearParagraphFormatting(true, true)`):
+    /// the characters lose their own look, size and font (the highlight and the language stay;
+    /// links, fields and the like stay as they are), the same scope as the character buttons. A
+    /// paragraph also loses its style and its own format (a heading or a list item becomes a
+    /// plain paragraph) when the caret is in it, when the selection takes in a whole paragraph
+    /// or when it reaches over more than one paragraph. Part of one paragraph keeps the
+    /// paragraph as it is
+    pub(crate) fn clear_formatting(&mut self) {
+        if self.refuse_external_table() {
+            return;
+        }
+        let paragraph_too = if self.hirosa_mazaru() {
+            true
+        } else {
+            let sel = self.ed.selection();
+            let text = self.ed.text();
+            let at = sel.start.min(text.len());
+            let a = text[..at].rfind('\n').map_or(0, |i| i + 1);
+            let b = text[at..].find('\n').map_or(text.len(), |i| at + i);
+            sel.start == sel.end || sel.end > b || (sel.start <= a && sel.end >= b)
+        };
+        if paragraph_too {
+            self.para(|p| {
+                p.style = typeset::ParaStyle::Body;
+                p.style_id = None;
+                p.reset_direct_format();
+            });
+        }
+        self.fmt_apply(&|r: &mut Run| {
+            let old = std::mem::take(&mut r.fmt);
+            r.size_pt = None;
+            r.font = None;
+            r.fmt.highlight = old.highlight;
+            r.fmt.lang = old.lang;
+            r.fmt.lang_kept = old.lang_kept;
+            r.fmt.field = old.field;
+            r.fmt.merge = old.merge;
+            r.fmt.ruby = old.ruby;
+            r.fmt.ruby_kept = old.ruby_kept;
+            r.fmt.footnote = old.footnote;
+            r.fmt.sdt = old.sdt;
+            r.fmt.sdt_raw = old.sdt_raw;
+            r.fmt.link = old.link;
+            r.fmt.link_attrs = old.link_attrs;
+            if r.fmt.link.is_some() || r.fmt.link_attrs.is_some() {
+                r.fmt.style_id = old.style_id;
+            }
+            r.fmt.rev = old.rev;
+            r.fmt.rpr_change = old.rpr_change;
+        });
+    }
+
     /// [`Self::para`] on the whole list when the caret is in one (see [`Self::list_range_at_caret`])
     pub(crate) fn list_para(&mut self, f: impl Fn(&mut typeset::Paragraph)) {
         let over = self.list_range_at_caret();

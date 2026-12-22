@@ -478,8 +478,8 @@ impl Writer {
                 };
                 self.toggle(move |f| f.highlight = next.clone());
             }
-            // 書式のクリア。文字書式だけを外す(本文と段落の性質は残す)
-            "clearstyle" => self.toggle(|f| *f = Default::default()),
+            // Clear Formatting: Euro-Office's rules (see `clear_formatting`)
+            "clearstyle" => self.clear_formatting(),
             "copystyle" => self.painter_toggle(),
             // 段落の揃え
             "align-left" => self.set_align(Align::Left),

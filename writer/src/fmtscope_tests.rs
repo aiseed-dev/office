@@ -584,3 +584,53 @@ fn the_indent_buttons_move_by_709_twips_and_keep_the_first_line(cx: &mut gpui::T
         assert_eq!(second.indent, 1, "the level of the item");
     });
 }
+
+#[gpui::test]
+fn clear_formatting_clears_size_too_and_resets_the_paragraph_at_the_caret(cx: &mut gpui::TestAppContext) {
+    let w = cx.update(|cx| cx.new(|cx| Writer::new(None, cx)));
+    w.update(cx, |this, cx| {
+        with_style_list(this);
+        this.doc.styles.push(style_def("Heading1", "heading 1", Some(14.0), true));
+        {
+            let p = this.doc.paragraphs_mut().nth(2).unwrap();
+            p.style = typeset::ParaStyle::Heading(1);
+            p.style_id = Some("Heading1".into());
+            p.align = typeset::Align::Center;
+            for r in &mut p.runs {
+                r.fmt.bold = true;
+                r.size_pt = Some(18.0);
+                r.fmt.highlight = Some("yellow".into());
+            }
+        }
+        this.ed = Editor::new(&this.doc.body_text());
+        let start = this.doc.body_text().find("three").unwrap();
+        // Part of the paragraph selected: the characters lose bold and size, the paragraph stays
+        this.ed.move_to(start, false);
+        this.ed.move_to(start + 3, true);
+        this.run_cmd("clearstyle", cx);
+        let p = this.doc.paragraphs().nth(2).unwrap();
+        assert_eq!(p.style_id.as_deref(), Some("Heading1"), "a part of a paragraph leaves the style");
+        let first = &p.runs[0];
+        assert!(!first.fmt.bold && first.size_pt.is_none(), "{first:?}");
+        assert_eq!(first.fmt.highlight.as_deref(), Some("yellow"), "the highlight stays");
+        assert!(p.runs.iter().any(|r| r.fmt.bold && r.size_pt == Some(18.0)), "the rest of the paragraph is as it was");
+        // The caret: the paragraph is reset (a heading becomes Normal), and the word is cleared
+        this.ed.move_to(start + 4, false);
+        this.run_cmd("clearstyle", cx);
+        let p = this.doc.paragraphs().nth(2).unwrap();
+        assert_eq!((p.style, p.style_id.as_deref(), p.align), (typeset::ParaStyle::Body, None, typeset::Align::Left));
+        // The caret in a bullet of a list style: the item and its list are gone from the paragraph
+        this.ed.move_to(1, false);
+        this.run_cmd("clearstyle", cx);
+        assert!(mark_of(this, 0).is_none());
+        let p = this.doc.paragraphs().next().unwrap();
+        assert_eq!(p.style_id, None);
+        // Several paragraphs selected: all of them
+        this.hirosa = None;
+        this.ed.move_to(0, false);
+        this.ed.move_to(this.doc.body_text().len(), true);
+        this.run_cmd("clearstyle", cx);
+        assert!(this.doc.paragraphs().all(|p| p.style_id.is_none() && p.list == typeset::ListKind::None && !p.list_off));
+        assert!(mark_of(this, 1).is_none(), "the second item is no longer in the list either");
+    });
+}
