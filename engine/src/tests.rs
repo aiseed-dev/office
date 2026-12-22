@@ -2373,6 +2373,34 @@ mod table_layout_tests {
         assert!((title.y_mm - plain.lines[0].y_mm - 4.5 * PT_TO_MM).abs() < 0.01, "title moved {}", title.y_mm - plain.lines[0].y_mm);
     }
 
+    /// A dotted, dashed or double pen of a paragraph border is drawn as that (ECMA-376 17.18.2):
+    /// the rule carries the break-up of the line, a double line is two rules, and a side
+    /// that changed leaves the pens of the others
+    #[test]
+    fn the_pens_of_a_paragraph_border_are_drawn_as_they_are() {
+        let data = test_font();
+        let m = Metrics::new(&data).unwrap();
+        let frame = Frame { measure_mm: 100.0, line_height_mm: 6.0, y0_mm: 20.0 };
+        let mut d = Document::plain("Title\nafter");
+        let pen = |v: &str, c: &str| BorderPen::parse(v, Some("8"), Some("2"), Some(c));
+        if let Block::Para(p) = &mut d.blocks[0] {
+            p.border = ParaBorder { top: true, bottom: true, space_pt: 2.0, w_pt: 1.0, ..Default::default() };
+            p.border.pens = [pen("dotted", "FF0000"), None, pen("double", "0000FF"), None, None];
+        }
+        let sheet = layout(&d, &m, &frame);
+        let top: Vec<_> = sheet.rules.iter().filter(|r| r.dash == 1 && r.rgb == Some([255, 0, 0])).collect();
+        assert_eq!(top.len(), 1, "{:?}", sheet.rules);
+        let bottom: Vec<_> = sheet.rules.iter().filter(|r| r.dash == 0 && r.rgb == Some([0, 0, 255])).collect();
+        assert_eq!(bottom.len(), 2, "a double line is two lines: {:?}", sheet.rules);
+        // Taking the top off keeps the double bottom pen
+        if let Block::Para(p) = &mut d.blocks[0] {
+            p.border.put_side(0, None);
+            p.border.put_side(1, BorderPen::parse("single", Some("4"), Some("0"), Some("00FF00")));
+            assert_eq!(p.border.pens[2], pen("double", "0000FF"));
+            assert!(p.border.pens_to_write().is_some(), "the pens still agree with the sides");
+        }
+    }
+
     #[test]
     fn borders_are_drawn() {
         let s = sheet();

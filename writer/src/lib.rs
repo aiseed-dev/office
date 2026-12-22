@@ -216,6 +216,11 @@ pub struct Writer {
     /// The colour each of the colour buttons applies when the icon is pressed (the last one chosen
     /// in its list), by list id: `sp-fontcolor` (`auto` too), `sp-highlight`, `sp-paracolor`
     last_colour: std::collections::HashMap<&'static str, String>,
+    /// The width (pt), the colour (`None` is automatic) and the kind of the last border chosen
+    /// from the Borders list: the pen of the next border, and what the button itself repeats
+    bd_width: f32,
+    bd_colour: Option<[u8; 3]>,
+    bd_last: &'static str,
     more_open: bool,
     /// The drop-downs open at the last press / last frame (see `popups.rs`)
     pop_press: Option<popups::PopState>,
@@ -1956,6 +1961,7 @@ pub use keys::bind_ui_scale_keys_with;
 pub mod rpc;
 mod text;
 mod sectraw;
+mod borders;
 mod insat;
 mod exttable;
 mod pages;
@@ -1971,6 +1977,8 @@ mod tests;
 mod mdpanel_tests;
 #[cfg(test)]
 mod fmtscope_tests;
+#[cfg(test)]
+mod borders_tests;
 #[cfg(test)]
 mod insert_tests;
 #[cfg(test)]

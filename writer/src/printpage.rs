@@ -89,9 +89,11 @@ impl Writer {
                 (checked, Vec::new())
             }
             "sp-borders" => {
-                // Euro-Office's list has an icon at each row and no check marks
-                (Vec::new(), vec!["none".to_string()])
+                // Euro-Office's list has an icon at each row and no check marks; lines
+                // come after the four sides and before the width and the colour
+                (Vec::new(), vec!["none".to_string(), "style".to_string()])
             }
+            "sp-bdwidth" => (self.border_width_checked(), Vec::new()),
             _ => (Vec::new(), Vec::new()),
         }
     }

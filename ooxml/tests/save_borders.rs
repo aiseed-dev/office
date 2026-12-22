@@ -180,3 +180,35 @@ fn no_wrap_is_three_valued_in_a_cell() {
     let xml = saved_xml(&doc);
     assert!(xml.contains(r#"<w:noWrap w:val="0"/>"#) && xml.contains("<w:noWrap/>"), "{xml}");
 }
+
+/// The pen of an edge of `w:tblBorders` (17.4.38) comes back as it was (a dotted edge, a double
+/// one, a theme colour), while the edge is as the pen says
+#[test]
+fn the_pen_of_every_edge_of_a_table_comes_back_as_it_was() {
+    let edges = concat!(
+        r#"<w:top w:val="dotted" w:sz="8" w:space="0" w:color="FF0000"/>"#,
+        r#"<w:left w:val="double" w:sz="6" w:space="0" w:color="auto"/>"#,
+        r#"<w:bottom w:val="single" w:sz="12" w:space="0" w:color="4472C4" w:themeColor="accent1"/>"#,
+        r#"<w:right w:val="dashed" w:sz="4" w:space="0" w:color="auto"/>"#,
+        r#"<w:insideH w:val="nil"/>"#,
+        r#"<w:insideV w:val="dotDash" w:sz="4" w:space="0" w:color="00FF00"/>"#,
+    );
+    let src = docx(&format!(
+        r#"<w:tbl><w:tblPr><w:tblBorders>{edges}</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>a</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/>"#), "");
+    let doc = read(&src);
+    let xml = saved_xml(&doc);
+    for want in edges.split("/>").filter(|e| !e.is_empty()) {
+        assert!(xml.contains(&format!("{want}/>")), "{want} not in {xml}");
+    }
+    // Changing one edge leaves the pens of the others
+    let mut doc = doc;
+    for b in doc.blocks.iter_mut() {
+        if let typeset::Block::Table(t) = b {
+            t.borders.set_edge(0, Some(typeset::BorderPen::plain(3.0, 0.0, None)));
+        }
+    }
+    let xml = saved_xml(&doc);
+    assert!(xml.contains(r#"<w:top w:val="single" w:sz="24" w:space="0" w:color="auto"/>"#), "{xml}");
+    assert!(xml.contains(r#"<w:left w:val="double" w:sz="6" w:space="0" w:color="auto"/>"#), "{xml}");
+    assert!(xml.contains(r#"<w:bottom w:val="single" w:sz="12" w:space="0" w:color="4472C4" w:themeColor="accent1"/>"#), "{xml}");
+}

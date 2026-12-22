@@ -3053,6 +3053,9 @@ pub(crate) fn sheet_leaves_wm_pn<F: Fn(usize) -> Vec<typeset::Line>>(
             Some(c) => (c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0),
             None => (0.0, 0.0, 0.0),
         },
+        // A dotted or dashed edge (`w:val`, ECMA-376 17.18.2): the pattern is in units of the
+        // line's own width, at least 0.25 mm
+        dash: crate::dash_pattern(r.dash, if r.pt > 0.0 { r.pt * 25.4 / 72.0 } else { 0.2 }),
         ..Default::default()
     };
     // (a page that is not made has nothing put on it)

@@ -669,6 +669,14 @@ pub(super) fn write_table(w: &mut Writer<Cursor<Vec<u8>>>, t: &typeset::Table,
         }
         let tag = format!("w:{side}");
         let mut e = BS::new(tag.as_str());
+        // The pen the file stated, while the edge is as it says (ECMA-376 17.4.38, 17.18.2)
+        if let Some(pen) = bd.pen_to_write(i) {
+            for (k, v) in pen.attrs() {
+                e.push_attribute((k, v.as_str()));
+            }
+            w.write_event(Event::Empty(e)).unwrap();
+            continue;
+        }
         if hiku {
             // The width and colour read, else 0.5pt black
             let sz = if bd.pt[i] > 0.0 { (bd.pt[i] * 8.0).round() as i64 } else { 4 };

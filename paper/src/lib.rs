@@ -998,6 +998,21 @@ pub fn paginate_full(sheet: &Sheet, paper: Paper) -> Pagination {
 /// the rule's y measured from the top of that page's paper (not the scroll). The PDF and the
 /// screen both take their rules from here. A row that is cut between its own lines is no break
 /// between rows and gets none.
+/// **The dash pattern (mm) of a dotted or dashed border**, as [`typeset::Rule::dash`] names it
+/// (ECMA-376 17.18.2); `None` is a solid line. The unit is the width of the line, at least
+/// 0.25 mm, so that a thin dotted line still shows its dots
+pub fn dash_pattern(kind: u8, width_mm: f32) -> Option<Vec<f32>> {
+    let u = width_mm.max(0.25);
+    match kind {
+        1 => Some(vec![u, 2.0 * u]),
+        2 => Some(vec![4.0 * u, 2.0 * u]),
+        3 => Some(vec![4.0 * u, 2.0 * u, u, 2.0 * u]),
+        4 => Some(vec![4.0 * u, 2.0 * u, u, 2.0 * u, u, 2.0 * u]),
+        5 => Some(vec![4.0 * u, u]),
+        _ => None,
+    }
+}
+
 pub fn split_edges(sheet: &Sheet, pn: &Pagination) -> Vec<(usize, typeset::Rule)> {
     use std::collections::HashMap;
     // (table, row) -> (first page, last page) of the lines of its cells, 0 based

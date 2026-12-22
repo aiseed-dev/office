@@ -764,18 +764,7 @@ impl Writer {
             // 0.5pt line. `border` is what the layout and the writers draw (an odt has no other
             // form); `boxed` is the switch the screen reads. The paragraph then states its border,
             // so that its style's does not come back
-            "borders" => self.border_para(|p| {
-                let b = p.border;
-                let on = (b.top && b.bottom && b.left && b.right) || (p.boxed && !b.aru());
-                if on {
-                    p.border = Default::default();
-                    p.boxed = false;
-                } else {
-                    p.border = typeset::ParaBorder { w_pt: 0.5, space_pt: 0.0, ..typeset::ParaBorder::kakomi() };
-                    p.boxed = true;
-                }
-                p.border_itta = true;
-            }),
+            "borders" => self.border_press(self.bd_last),
             // **表の中のセルの操作**(リボンは1つ。表の画面のボタンが、文章の表の
             // 中では同じ意味で効く。2026-09-04)。表の外では的が無いので灰色
             "top" | "middle" | "bottom" if self.cursor_table().is_some() => {

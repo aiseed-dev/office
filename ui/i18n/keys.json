@@ -11220,6 +11220,82 @@
   "kind": "msg"
  },
  {
+  "key": "fill_series",
+  "kind": "msg"
+ },
+ {
+  "key": "series_title",
+  "kind": "msg"
+ },
+ {
+  "key": "series_in",
+  "kind": "msg"
+ },
+ {
+  "key": "series_rows",
+  "kind": "msg"
+ },
+ {
+  "key": "series_cols",
+  "kind": "msg"
+ },
+ {
+  "key": "series_type",
+  "kind": "msg"
+ },
+ {
+  "key": "series_linear",
+  "kind": "msg"
+ },
+ {
+  "key": "series_growth",
+  "kind": "msg"
+ },
+ {
+  "key": "series_date",
+  "kind": "msg"
+ },
+ {
+  "key": "series_auto",
+  "kind": "msg"
+ },
+ {
+  "key": "series_date_unit",
+  "kind": "msg"
+ },
+ {
+  "key": "series_day",
+  "kind": "msg"
+ },
+ {
+  "key": "series_week",
+  "kind": "msg"
+ },
+ {
+  "key": "series_month",
+  "kind": "msg"
+ },
+ {
+  "key": "series_year",
+  "kind": "msg"
+ },
+ {
+  "key": "series_trend",
+  "kind": "msg"
+ },
+ {
+  "key": "series_step",
+  "kind": "msg"
+ },
+ {
+  "key": "series_stop",
+  "kind": "msg"
+ },
+ {
+  "key": "series_err_number",
+  "kind": "msg"
+ },
+ {
   "key": "dir_ltr",
   "kind": "msg"
  },
@@ -13777,6 +13853,22 @@
  },
  {
   "key": "wrap_not_here",
+  "kind": "msg"
+ },
+ {
+  "key": "bd_inside",
+  "kind": "msg"
+ },
+ {
+  "key": "bd_inside_v",
+  "kind": "msg"
+ },
+ {
+  "key": "bd_style",
+  "kind": "msg"
+ },
+ {
+  "key": "bd_color",
   "kind": "msg"
  }
 ]

@@ -758,6 +758,55 @@ impl ParaBorder {
         ((w - self.w_pt).abs() < 0.01 && (sp - self.space_pt).abs() < 0.01).then_some(self.pens)
     }
 
+    /// Whether side `i` is drawn, in the order of [`Self::pens`]: top, left, bottom, right, between
+    pub fn side(&self, i: usize) -> bool {
+        [self.top, self.left, self.bottom, self.right, self.between][i]
+    }
+
+    /// **Draws side `i` with `pen`, or takes it off (`None`), and leaves the other sides as they
+    /// are**: the pens the file stated stay, and a side that was drawn without a pen of its own
+    /// (its width and space came from the one width and space of the model) gets one made from
+    /// them first, so that saving still writes the pens ([`Self::pens_to_write`]). The width
+    /// and the space of the model follow the drawn pens (ECMA-376 17.3.1.24, 17.3.4)
+    pub fn put_side(&mut self, i: usize, pen: Option<BorderPen>) {
+        let (w, sp) = (self.w_pt, self.space_pt);
+        for k in 0..5 {
+            if self.side(k) && self.pens[k].is_none() {
+                let sz = if w > 0.0 { (w * 8.0).round() as u16 } else { 4 };
+                self.pens[k] = BorderPen::parse("single", Some(&sz.to_string()), Some(&(sp.round() as i64).to_string()), Some("auto"));
+            }
+        }
+        match pen {
+            Some(p) => {
+                self.set_flag(i, true);
+                self.pens[i] = Some(p);
+            }
+            None => {
+                self.set_flag(i, false);
+                self.pens[i] = BorderPen::parse("none", Some("0"), Some("0"), Some("auto"));
+            }
+        }
+        let (mut w, mut sp) = (0.0f32, 0.0f32);
+        for k in 0..5 {
+            if let (true, Some(p)) = (self.side(k), self.pens[k]) {
+                w = w.max(p.line_pt());
+                sp = sp.max(p.space.unwrap_or(0) as f32);
+            }
+        }
+        self.w_pt = w;
+        self.space_pt = sp;
+    }
+
+    fn set_flag(&mut self, i: usize, on: bool) {
+        match i {
+            0 => self.top = on,
+            1 => self.left = on,
+            2 => self.bottom = on,
+            3 => self.right = on,
+            _ => self.between = on,
+        }
+    }
+
     /// 1辺でも引くか
     pub fn aru(&self) -> bool {
         self.top || self.bottom || self.left || self.right || self.between
@@ -1965,6 +2014,19 @@ impl BorderPen {
         Some(BorderPen { style, sz: num(sz), space: num(space), color, theme })
     }
 
+    /// The pen of a plain line (`single`) of `pt` points, with the space `space_pt` to the text
+    /// and the colour `rgb` (`None` is `auto`): what Euro-Office's border buttons draw
+    pub fn plain(pt: f32, space_pt: f32, rgb: Option<[u8; 3]>) -> BorderPen {
+        let style = BORDER_STYLES.iter().position(|v| *v == "single").unwrap_or(2) as u8;
+        BorderPen {
+            style,
+            sz: Some(((pt * 8.0).round() as i64).clamp(2, 96) as u16),
+            space: Some(space_pt.round().clamp(0.0, 31.0) as u16),
+            color: rgb.map_or(PenColor::Auto, PenColor::Rgb),
+            theme: None,
+        }
+    }
+
     /// `w:val` as written
     pub fn style_name(&self) -> &'static str {
         BORDER_STYLES.get(self.style as usize).copied().unwrap_or("single")
@@ -1982,6 +2044,19 @@ impl BorderPen {
             "double" => 2,
             "triple" => 3,
             _ => 1,
+        }
+    }
+
+    /// How the layout breaks the line up: 1 dotted, 2 dashed, 3 dash and dot, 4 dash and two
+    /// dots, 5 dashed with small gaps; 0 is a solid line (ECMA-376 17.18.2)
+    pub fn dash(&self) -> u8 {
+        match self.style_name() {
+            "dotted" => 1,
+            "dashed" => 2,
+            "dotDash" => 3,
+            "dotDotDash" => 4,
+            "dashSmallGap" | "dashDotStroked" => 5,
+            _ => 0,
         }
     }
 
@@ -2274,12 +2349,17 @@ pub struct TableBorders {
     /// The colour of each edge, in the same order (`w:color`). `None` is
     /// `auto`, drawn black
     pub rgb: [Option<[u8; 3]>; 6],
+    /// **The pen of each edge as the file states it** (CT_Border of `w:tblBorders`), in the
+    /// order of [`Self::pt`]. The fields above are what the layout uses; saving writes the
+    /// pen while they still agree with it ([`Self::pen_to_write`]), so a dotted or double
+    /// edge, or one in a theme colour, comes back as it was
+    pub pens: [Option<BorderPen>; 6],
 }
 
 impl Default for TableBorders {
     fn default() -> Self {
         TableBorders { top: true, left: true, bottom: true, right: true,
-                       inside_h: true, inside_v: true, pt: [0.0; 6], rgb: [None; 6] }
+                       inside_h: true, inside_v: true, pt: [0.0; 6], rgb: [None; 6], pens: [None; 6] }
     }
 }
 
@@ -2287,7 +2367,54 @@ impl TableBorders {
     /// 1本も引かない
     pub fn nashi() -> Self {
         TableBorders { top: false, left: false, bottom: false, right: false,
-                       inside_h: false, inside_v: false, pt: [0.0; 6], rgb: [None; 6] }
+                       inside_h: false, inside_v: false, pt: [0.0; 6], rgb: [None; 6], pens: [None; 6] }
+    }
+
+    /// **Draws edge `i` (top, left, bottom, right, inside horizontal, inside vertical) with
+    /// `pen`, or does not draw it (`None`)**, and leaves the other edges as they are
+    pub fn set_edge(&mut self, i: usize, pen: Option<BorderPen>) {
+        let on = pen.is_some();
+        match i {
+            0 => self.top = on,
+            1 => self.left = on,
+            2 => self.bottom = on,
+            3 => self.right = on,
+            4 => self.inside_h = on,
+            _ => self.inside_v = on,
+        }
+        self.pt[i] = pen.map_or(0.0, |p| p.line_pt() * (2 * p.lines() as usize - 1) as f32);
+        self.rgb[i] = pen.and_then(|p| p.rgb());
+        self.pens[i] = pen;
+    }
+
+    /// Whether edge `i` (top, left, bottom, right, inside horizontal, inside vertical) is drawn
+    pub fn on(&self, i: usize) -> bool {
+        [self.top, self.left, self.bottom, self.right, self.inside_h, self.inside_v][i]
+    }
+
+    /// How the stated pen of edge `i` breaks the line up (see [`BorderPen::dash`])
+    pub fn dash_of(&self, i: usize) -> u8 {
+        self.pens[i].filter(|p| !p.is_none()).map_or(0, |p| p.dash())
+    }
+
+    /// How many lines the stated pen of edge `i` is drawn with (see [`BorderPen::lines`])
+    pub fn lines_of(&self, i: usize) -> u8 {
+        self.pens[i].filter(|p| !p.is_none()).map_or(1, |p| p.lines())
+    }
+
+    /// The stated pen of edge `i` while the edge is as it says: drawn or not as the pen says,
+    /// with the pen's width (all its lines) and colour. An edge that was changed since it was
+    /// read has no such pen, and the writer makes one from the fields
+    pub fn pen_to_write(&self, i: usize) -> Option<BorderPen> {
+        let pen = self.pens[i]?;
+        if self.on(i) == pen.is_none() {
+            return None;
+        }
+        if pen.is_none() {
+            return Some(pen);
+        }
+        let want = pen.line_pt() * (2 * pen.lines() as usize - 1) as f32;
+        ((self.pt[i] - want).abs() < 0.01 && self.rgb[i] == pen.rgb()).then_some(pen)
     }
 }
 
@@ -2358,6 +2485,40 @@ pub struct CellBorders {
 }
 
 impl CellBorders {
+    /// Whether side `i` (0 top, 1 left, 2 bottom, 3 right) is drawn as the cell says; `None`
+    /// when the cell leaves it to the table
+    pub fn side(&self, i: usize) -> Option<bool> {
+        [self.top, self.left, self.bottom, self.right][i]
+    }
+
+    /// **Draws side `i` (0 top, 1 left, 2 bottom, 3 right) of the cell with `pen`, or says that
+    /// it is not drawn (`None`)**, and leaves the other sides as they are. The width, the number
+    /// of lines and the colour the layout uses follow the pen (ECMA-376 17.4.66, 17.18.2)
+    pub fn put_side(&mut self, i: usize, pen: Option<BorderPen>) {
+        let (pt, lines, rgb) = match pen {
+            Some(p) => (p.line_pt() * (2 * p.lines() as usize - 1) as f32, p.lines(), p.rgb()),
+            None => (0.0, 1, None),
+        };
+        let on = Some(pen.is_some());
+        match i {
+            0 => (self.top, self.top_pt, self.top_lines, self.top_rgb) = (on, pt, lines, rgb),
+            1 => (self.left, self.left_pt, self.left_lines, self.left_rgb) = (on, pt, lines, rgb),
+            2 => (self.bottom, self.bottom_pt, self.bottom_lines, self.bottom_rgb) = (on, pt, lines, rgb),
+            _ => (self.right, self.right_pt, self.right_lines, self.right_rgb) = (on, pt, lines, rgb),
+        }
+        self.pens[i] = pen;
+    }
+
+    /// The width of side `i` (0 top, 1 left, 2 bottom, 3 right) in pt, all its lines counted
+    pub fn pt_of(&self, i: usize) -> f32 {
+        [self.top_pt, self.left_pt, self.bottom_pt, self.right_pt][i]
+    }
+
+    /// The colour of side `i`; `None` is automatic
+    pub fn rgb_of(&self, i: usize) -> Option<[u8; 3]> {
+        [self.top_rgb, self.left_rgb, self.bottom_rgb, self.right_rgb][i]
+    }
+
     /// The stated pen of a side (0 top, 1 left, 2 bottom, 3 right, 4 `tl2br`,
     /// 5 `tr2bl`) when the fields of the model still agree with it: the side is
     /// on or off as the pen says, and the number of lines, the width and the
@@ -2642,6 +2803,53 @@ pub struct Table {
     /// (`w:bookmarkStart` and `w:bookmarkEnd` as children of `w:tbl` and
     /// `w:tr`, ECMA-376 17.13.6)
     pub marks: Vec<TableMark>,
+}
+
+impl Table {
+    /// The cell on the other side of side `side` (0 top, 1 left, 2 bottom, 3 right) of the cell
+    /// at (`row`, `col`), as (row, index in the row): the cell that covers the same grid
+    /// column in the row above or below, past the rows a vertical merge takes. `None` at the
+    /// edge of the table
+    pub fn neighbour(&self, row: usize, col: usize, side: usize) -> Option<(usize, usize)> {
+        let cells = self.rows.get(row)?;
+        match side {
+            1 => col.checked_sub(1).map(|c| (row, c)),
+            3 => (col + 1 < cells.len()).then_some((row, col + 1)),
+            _ => {
+                let at = |r: usize, g: usize| -> Option<usize> {
+                    let mut start = 0usize;
+                    for (i, c) in self.rows.get(r)?.iter().enumerate() {
+                        let span = (c.col_span as usize).max(1);
+                        if g >= start && g < start + span {
+                            return Some(i);
+                        }
+                        start += span;
+                    }
+                    None
+                };
+                let g: usize = cells[..col].iter().map(|c| (c.col_span as usize).max(1)).sum();
+                if side == 0 {
+                    let mut r = row.checked_sub(1)?;
+                    loop {
+                        let i = at(r, g)?;
+                        if self.rows[r][i].v_merge != VMerge::Continue {
+                            return Some((r, i));
+                        }
+                        r = r.checked_sub(1)?;
+                    }
+                } else {
+                    let mut r = row + 1;
+                    loop {
+                        let i = at(r, g)?;
+                        if self.rows[r][i].v_merge != VMerge::Continue {
+                            return Some((r, i));
+                        }
+                        r += 1;
+                    }
+                }
+            }
+        }
+    }
 }
 
 impl Table {
@@ -6180,6 +6388,9 @@ pub struct Rule {
     pub pt: f32,
     /// 色。`None` は黒(docx の `w:color="auto"`)
     pub rgb: Option<[u8; 3]>,
+    /// How the line is broken up (`w:val` of ECMA-376 17.18.2 ST_Border):
+    /// 0 solid, otherwise a [`BorderPen::dash`] kind
+    pub dash: u8,
 }
 
 /// **`RRGGBB` を 3 つの数にする。** `auto` と空は `None` です
@@ -6216,7 +6427,7 @@ impl Rule {
                 } else {
                     [self.at[0], self.at[1] + d, self.at[2], self.at[3] + d]
                 };
-                Rule { at, pt: hoso, rgb: self.rgb }
+                Rule { at, pt: hoso, rgb: self.rgb, dash: self.dash }
             })
             .collect()
     }
@@ -6225,7 +6436,7 @@ impl Rule {
 impl Rule {
     /// 太さを言わない線(引く側の既定で引く)
     pub fn new(at: [f32; 4]) -> Self {
-        Self { at, pt: 0.0, rgb: None }
+        Self { at, pt: 0.0, rgb: None, dash: 0 }
     }
 }
 

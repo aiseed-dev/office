@@ -37,6 +37,7 @@ impl Writer {
             "sp-fontcolor" => ((ui::t!("automatic").into(), Some("000000".to_string())), f.color.clone()),
             "sp-highlight" => ((ui::t!("rp_no_fill").into(), None), f.highlight.clone()),
             "sp-pagecolor" => ((ui::t!("rp_no_fill").into(), None), self.doc.page_color.clone()),
+            "sp-bdcolour" => ((ui::t!("automatic").into(), Some("000000".to_string())), self.bd_colour.map(|c| format!("{:02X}{:02X}{:02X}", c[0], c[1], c[2]))),
             _ => ((ui::t!("rp_no_fill").into(), None), self.rp_para().and_then(|p| p.shade)),
         };
         let spec = ui::palette::Spec {
@@ -54,7 +55,7 @@ impl Writer {
     pub(crate) fn palette_pick(&mut self, kind: &'static str, pick: ui::palette::Pick) {
         self.open_list = None;
         match pick {
-            ui::palette::Pick::Top => self.choose_split_list(kind, if kind == "sp-fontcolor" { "auto" } else { "none" }),
+            ui::palette::Pick::Top => self.choose_split_list(kind, if matches!(kind, "sp-fontcolor" | "sp-bdcolour") { "auto" } else { "none" }),
             ui::palette::Pick::Color(h) => self.choose_split_list(kind, &h),
             ui::palette::Pick::More => self.open_colour_dlg(kind, None),
             ui::palette::Pick::Extra(_) => {}
@@ -66,6 +67,7 @@ impl Writer {
         let c = ui::theme::chrome(self.dark, ui::theme::App::Doc);
         let us = self.ui_scale;
         let btn = kind.strip_prefix("sp-").unwrap_or(kind);
+        let btn = if kind == "sp-bdcolour" { "borders" } else { btn };
         let (bx, by, _bw, bh) = self.btn_box.borrow().get(btn).copied().unwrap_or((16.0, 8.0, 0.0, 0.0));
         let (mut spec, now) = self.pal_top(kind);
         let theme = self.pal_theme();

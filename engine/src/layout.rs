@@ -3226,7 +3226,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                     }
                     bars.extend(run.take());
                     for (top, bottom) in bars {
-                        sheet.rules.push(Rule { at: [-REV_BAR_MM, top, -REV_BAR_MM, bottom], pt: 1.0, rgb: None });
+                        sheet.rules.push(Rule { at: [-REV_BAR_MM, top, -REV_BAR_MM, bottom], pt: 1.0, rgb: None, dash: 0 });
                     }
                 }
                 // **段落の罫線**(docx の `w:pBdr`)。記入欄の下線はこれです。
@@ -3308,7 +3308,7 @@ fn layout_pass(doc: &Document, m: &Metrics, frame: &Frame, hint: &crate::wrap::H
                         Some(p) if !p.is_none() => {
                             let n = p.lines();
                             let pt = p.line_pt() * (2 * n as usize - 1) as f32;
-                            sheet.rules.extend(Rule { at, pt, rgb: p.rgb() }.hiraku(n));
+                            sheet.rules.extend(Rule { at, pt, rgb: p.rgb(), dash: p.dash() }.hiraku(n));
                         }
                         _ => sheet.rules.push(Rule::new(at)),
                     };
@@ -4636,7 +4636,7 @@ fn utsusu(tmp: Sheet, dx: f32, dy: f32, sheet: &mut Sheet) {
         sheet.lines.push(ln);
     }
     for r in tmp.rules {
-        sheet.rules.push(Rule { at: [r.at[0] + dx, r.at[1] + dy, r.at[2] + dx, r.at[3] + dy], pt: r.pt, rgb: r.rgb });
+        sheet.rules.push(Rule { at: [r.at[0] + dx, r.at[1] + dy, r.at[2] + dx, r.at[3] + dy], pt: r.pt, rgb: r.rgb, dash: r.dash });
     }
     for (b, c) in tmp.fills {
         sheet.fills.push(([b[0] + dx, b[1] + dy, b[2], b[3]], c));
@@ -5863,18 +5863,19 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
         // 0.5pt an ordinary edge is drawn with. Word's invoice template
         // 0644da1f gives the bottom of its last row `w:sz="18"` (2.25pt)
         // through the `lastRow` band of its table style (2026-09-21)
-        let futosa = |g: usize| -> (f32, u8, Option<[u8; 3]>) {
+        let futosa = |g: usize| -> (f32, u8, Option<[u8; 3]>, u8) {
+            let dash_of = |c: &Cellbox, side: usize| c.borders.pens[side].filter(|p| !p.is_none()).map_or(0, |p| p.dash());
             let ue = b
                 .checked_sub(1)
                 .and_then(|r| cell_at(r, g))
                 .filter(|c| c.borders.bottom.is_some())
-                .map(|c| (c.borders.bottom_pt, c.borders.bottom_lines, c.borders.bottom_rgb));
+                .map(|c| (c.borders.bottom_pt, c.borders.bottom_lines, c.borders.bottom_rgb, dash_of(c, 2)));
             let shita = cell_at(b, g)
                 .filter(|c| c.borders.top.is_some())
-                .map(|c| (c.borders.top_pt, c.borders.top_lines, c.borders.top_rgb));
+                .map(|c| (c.borders.top_pt, c.borders.top_lines, c.borders.top_rgb, dash_of(c, 0)));
             // An edge no cell names takes the table's (`w:tblBorders`)
             let hen = if b == 0 { 0 } else if b >= grid.len() { 2 } else { 4 };
-            ue.or(shita).unwrap_or((table.borders.pt[hen], 1, table.borders.rgb[hen]))
+            ue.or(shita).unwrap_or((table.borders.pt[hen], table.borders.lines_of(hen), table.borders.rgb[hen], table.borders.dash_of(hen)))
         };
         let mut g = 0usize;
         while g < ncols {
@@ -5883,11 +5884,12 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                 continue;
             }
             let start = g;
-            let (pt, hon, rgb) = futosa(g);
+            let (pt, hon, rgb, dash) = futosa(g);
             while g < ncols
                 && hiku_at(g)
                 && (futosa(g).0 - pt).abs() < 0.001
                 && futosa(g).2 == rgb
+                && futosa(g).3 == dash
             {
                 g += 1;
             }
@@ -5895,7 +5897,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
             // 17.18.2)。`pt` はその全部が占める幅で、1 本ずつに開きます
             sheet
                 .rules
-                .extend(Rule { at: [xs[start], y, xs[g], y], pt, rgb }.hiraku(hon));
+                .extend(Rule { at: [xs[start], y, xs[g], y], pt, rgb, dash }.hiraku(hon));
         }
     }
     // 罫線・縦: 行ごとに、結合後のセルの縁に引く(結合の中には引かない)。
@@ -5908,7 +5910,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
         let (top, bottom) = (tops[ri], tops[ri + 1]);
         // (x, what the cells on either side say about this edge: on or off,
         // colour, width in pt with all the lines, number of lines)
-        type Edge = (f32, Option<bool>, Option<[u8; 3]>, f32, u8);
+        type Edge = (f32, Option<bool>, Option<[u8; 3]>, f32, u8, u8);
         let mut edges: Vec<Edge> = Vec::new();
         for (gc, span, _) in row {
             let c = cell_at(ri, *gc);
@@ -5919,6 +5921,7 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                 b.and_then(|b| b.left_rgb),
                 b.map_or(0.0, |b| b.left_pt),
                 b.map_or(1, |b| b.left_lines),
+                b.and_then(|b| b.pens[1]).filter(|p| !p.is_none()).map_or(0, |p| p.dash()),
             ));
             edges.push((
                 xs[(gc + span).min(ncols)],
@@ -5926,19 +5929,20 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                 b.and_then(|b| b.right_rgb),
                 b.map_or(0.0, |b| b.right_pt),
                 b.map_or(1, |b| b.right_lines),
+                b.and_then(|b| b.pens[3]).filter(|p| !p.is_none()).map_or(0, |p| p.dash()),
             ));
         }
         if row.is_empty() {
-            edges.push((xs[0], None, None, 0.0, 1));
-            edges.push((xs[ncols], None, None, 0.0, 1));
+            edges.push((xs[0], None, None, 0.0, 1, 0));
+            edges.push((xs[ncols], None, None, 0.0, 1, 0));
         }
         edges.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
         // Two cells share an edge: a line is drawn when either of them asks
         // for one (Word draws the more visible of two conflicting borders)
         let mut merged: Vec<Edge> = Vec::new();
-        for (x, say, rgb, pt, lines) in edges {
+        for (x, say, rgb, pt, lines, dash) in edges {
             match merged.last_mut() {
-                Some((lx, lsay, lrgb, lpt, llines)) if (*lx - x).abs() < 0.01 => {
+                Some((lx, lsay, lrgb, lpt, llines, ldash)) if (*lx - x).abs() < 0.01 => {
                     *lsay = match (*lsay, say) {
                         (Some(true), _) | (_, Some(true)) => Some(true),
                         (Some(false), _) | (_, Some(false)) => Some(false),
@@ -5949,12 +5953,13 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                     if pt > *lpt {
                         *lpt = pt;
                         *llines = lines;
+                        *ldash = dash;
                     }
                 }
-                _ => merged.push((x, say, rgb, pt, lines)),
+                _ => merged.push((x, say, rgb, pt, lines, dash)),
             }
         }
-        for (x, say, rgb, wpt, lines) in merged {
+        for (x, say, rgb, wpt, lines, dash) in merged {
             // 左端・右端・その間で、引く決まりが違います
             let hen = if (x - xs[0]).abs() < 0.01 {
                 1
@@ -5968,13 +5973,13 @@ pub(super) fn layout_table(table: &Table, m: &Metrics, frame: &Frame, y_in: f32,
                 // A side no cell names takes the table's width and colour; a
                 // side a cell names takes the cell's (`w:sz` of `w:left` and
                 // `w:right`, ECMA-376 17.4.67), 0 being the ordinary width
-                let (pt, rgb, lines) = if say.is_none() {
-                    (table.borders.pt[hen], rgb.or(table.borders.rgb[hen]), 1)
+                let (pt, rgb, lines, dash) = if say.is_none() {
+                    (table.borders.pt[hen], rgb.or(table.borders.rgb[hen]), table.borders.lines_of(hen), table.borders.dash_of(hen))
                 } else {
-                    (wpt, rgb, lines)
+                    (wpt, rgb, lines, dash)
                 };
                 // `double` and `triple` are a row of thin lines side by side
-                sheet.rules.extend(Rule { at: [x, top, x, bottom], pt, rgb }.hiraku(lines));
+                sheet.rules.extend(Rule { at: [x, top, x, bottom], pt, rgb, dash }.hiraku(lines));
             }
         }
     }

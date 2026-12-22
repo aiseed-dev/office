@@ -231,6 +231,7 @@ Denden-markdown `{漢字|かんじ}` in .md files is also read.
 * Alignment: left, center, right, justified, and *distributed*. Unlike justified, it spreads spacing *through the last line* (the shape used for labels that must fill the column in Japanese forms; stored as `w:jc distribute`)
 * Bulleted and numbered lists (levels via Tab / Shift+Tab), indent, line spacing (1.0→1.5→2.0), page-break-before, background color, borders, drop caps
 * Toggle display of hidden characters
+* *Borders* (Home): the button draws the kind of border you chose last (Outside borders at first), and the arrow opens the list, as in Euro-Office: bottom, top, left, right, none, all, outside, inside, inside horizontal and inside vertical borders (the inside ones work in a table), then *Border Style* (the width: 0.5, 1, 1.5, 2.25, 3, 4.5, 6 pt) and *Border Color*. New borders take the width and the colour in use. A side that has that width and colour is taken off by the same choice. In a paragraph the choice acts on the paragraphs joined with the caret's, in a table on the cell the caret is in (and the side the next cell shares). The other sides keep the line style (double, dashed, dotted), width, colour and space the file gave them, and so does the saved file. Dotted, dashed and double borders are drawn as they are on the screen, in print and in PDF. The button looks pressed when the sides it draws are there at the caret. One press is one step of Undo.
 
 == Vertical writing (Home > Text Direction)
 

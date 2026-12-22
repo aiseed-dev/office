@@ -5384,6 +5384,7 @@ pub(super) fn parse_document_rels_num(
                                     _ => { bd.inside_v = hiku; 5 }
                                 };
                                 b.border_edges |= 1 << i;
+                                bd.pens[i] = border_pen(&e);
                                 // The edge's width and colour, as for a cell's
                                 // edge below. The header table of Word's tensho
                                 // letter ends in a 2.25pt purple bottom edge

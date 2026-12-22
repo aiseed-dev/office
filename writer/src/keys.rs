@@ -2503,16 +2503,8 @@ impl Writer {
                 ("2".into(), String::new()),
                 ("remove".into(), ui::t!("toc_remove").to_string()),
             ],
-            "sp-borders" => vec![
-                ("bottom".into(), ui::t!("bd_bottom").to_string()),
-                ("top".into(), ui::t!("bd_top").to_string()),
-                ("left".into(), ui::t!("bd_left").to_string()),
-                ("right".into(), ui::t!("bd_right").to_string()),
-                ("none".into(), ui::t!("bd_none").to_string()),
-                ("all".into(), ui::t!("bd_all").to_string()),
-                ("outer".into(), ui::t!("bd_outer").to_string()),
-                ("between".into(), ui::t!("bd_inside_h").to_string()),
-            ],
+            "sp-borders" => self.border_items(),
+            "sp-bdwidth" => Self::border_width_items(),
             "sp-fontcolor" => {
                 let mut v = vec![("auto".to_string(), ui::t!("automatic").to_string())];
                 v.extend(colours(false));
@@ -2664,36 +2656,15 @@ impl Writer {
                 }
             },
             "sp-markers" | "sp-multilevels" | "sp-numbering" => self.choose_gallery(kind, &key),
-            "sp-borders" => {
-                self.border_para(move |p| {
-                    let mut bd = p.border;
-                    if bd.w_pt <= 0.0 {
-                        bd.w_pt = 0.5;
-                    }
-                    match key.as_str() {
-                        "bottom" => bd.bottom = !bd.bottom,
-                        "top" => bd.top = !bd.top,
-                        "left" => bd.left = !bd.left,
-                        "right" => bd.right = !bd.right,
-                        "between" => bd.between = !bd.between,
-                        "all" | "outer" => {
-                            bd.top = true;
-                            bd.bottom = true;
-                            bd.left = true;
-                            bd.right = true;
-                            if key == "all" {
-                                bd.between = true;
-                            }
-                        }
-                        _ => bd = Default::default(),
-                    }
-                    // The pens of the file no longer describe the sides
-                    bd.pens = [None; 5];
-                    p.boxed = bd.top && bd.bottom && bd.left && bd.right;
-                    p.border = bd;
-                    p.border_itta = true;
-                });
-            }
+            // The sides and the kinds of the Borders list, and its two sub-lists: the width and
+            // the colour of the line the next border is drawn with
+            "sp-borders" => match key.as_str() {
+                "style" => self.open_list = Some("sp-bdwidth"),
+                "color" => self.open_list = Some("sp-bdcolour"),
+                _ => self.border_press(&key),
+            },
+            "sp-bdwidth" => self.border_set_width(&key),
+            "sp-bdcolour" => self.border_set_colour(&key),
             "sp-fontcolor" => {
                 self.last_colour.insert("sp-fontcolor", key.clone());
                 let v = (key != "auto").then_some(key);

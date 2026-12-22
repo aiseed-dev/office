@@ -1639,7 +1639,7 @@ impl Writer {
         if kind == "sp-highlight" {
             return self.highlight_palette(cx);
         }
-        if matches!(kind, "sp-fontcolor" | "sp-paracolor" | "sp-pagecolor") {
+        if matches!(kind, "sp-fontcolor" | "sp-paracolor" | "sp-pagecolor" | "sp-bdcolour") {
             return self.colour_palette(kind, cx);
         }
         let us = self.ui_scale;
@@ -1652,6 +1652,8 @@ impl Writer {
         // 2段目の一覧(`-2`)は、1段目と同じボタンの下に重ねます
         let btn = if kind == "casemenu" { "changecase" } else { kind.trim_end_matches("-2") };
         let btn = btn.strip_prefix("sp-").unwrap_or(btn);
+        // The lists under the Borders list stand under the same button
+        let btn = if matches!(btn, "bdwidth" | "bdcolour") { "borders" } else { btn };
         let (bx, by, bw, bh) = self.btn_box.borrow().get(btn).copied().unwrap_or((16.0, 8.0, 0.0, 0.0));
         let want_h = items.iter().map(|(_, l)| if kind == "fontname" { 28.0 } else { 26.0 } + 14.0 * l.matches('\n').count() as f32).sum::<f32>()
             + if kind == "fontname" { 40.0 } else { 0.0 } + 12.0;
@@ -1718,6 +1720,7 @@ impl Writer {
                 if kind != "sp-borders" {
                     return None;
                 }
+                // (the list has no icon at "Border Style" and "Border Color")
                 // Euro-Office's icon of each side or set of sides
                 Some(match key {
                     "bottom" => "border-bottom",
@@ -1727,7 +1730,10 @@ impl Writer {
                     "none" => "border-no",
                     "all" => "border-all",
                     "outer" => "border-out",
-                    _ => "border-insidehor",
+                    "inner" => "border-inside",
+                    "innerv" => "border-insidevert",
+                    "between" => "border-insidehor",
+                    _ => return None,
                 })
             },
             &checked,
