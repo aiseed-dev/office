@@ -565,6 +565,9 @@ pub struct Writer {
     dlg_grab: Option<(f32, f32, f32, f32, f32, f32)>,
     /// 表示の入切(本家の表示タブ)。リボンのボタン・ステータスバー・右のパネル
     show_toolbar: bool,
+    /// "Always show toolbar" is off and a click on a tab shows the ribbon for the moment (it goes
+    /// again after a command, a click in the document or Esc)
+    tb_peek: bool,
     show_statusbar: bool,
     /// ファイルのページ(タブ0)から戻る先のタブ
     prev_tab: usize,

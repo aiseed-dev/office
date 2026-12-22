@@ -429,6 +429,11 @@ impl Writer {
         let dress = (self.doc.shapes.clone(), self.doc.page_color.clone(), self.doc.watermark.clone());
         self.run_cmd_inner(id, cx);
         self.acted = false;
+        // A ribbon shown for the moment goes again once the command is done, unless it opened a
+        // list or a dialog that belongs to it
+        if self.tb_peek && id != "show-toolbar" && self.open_list.is_none() && !self.dialog_open() {
+            self.tb_peek = false;
+        }
         if self.page_src.is_some()
             && (self.doc.shapes != dress.0 || self.doc.page_color != dress.1 || self.doc.watermark != dress.2)
         {
@@ -1601,6 +1606,56 @@ impl Writer {
             }
             // 選ばせる欄。選択肢をパネルで聞いてから挿す
             "form-combo" | "form-dropdown" => {
+                // Already in the field: the choice goes round. The field's own text is replaced
+                // (not the first place in the document that holds the same word), also after
+                // free typing, in one step of undo
+                if let Some(sd) = self.sdt_at() {
+                    let range = self.doc.sdt_range_at(self.ed.cursor());
+                    if let (false, Some(range)) = (sd.items.is_empty(), range) {
+                        let text = self.ed.text().to_string();
+                        let now = text.get(range.clone()).unwrap_or("").to_string();
+                        let next = match sd.items.iter().position(|it| *it == now) {
+                            Some(cur) => sd.items[(cur + 1) % sd.items.len()].clone(),
+                            None => sd.items[0].clone(),
+                        };
+                        self.checkpoint(false);
+                        self.ed.move_to(range.start, false);
+                        self.ed.move_to(range.end, true);
+                        self.ed.insert(&next);
+                        // A button is not typing (a drop-down is a field that cannot be typed in)
+                        self.doc.set_body_text(self.ed.text());
+                        // Replacing the text drops the mark of the field: put it back
+                        let sd2 = sd.clone();
+                        self.doc.apply_char_format(range.start..range.start + next.len(), move |f| {
+                            f.sdt = Some(Box::new(sd2.clone()))
+                        });
+                        self.edited_by_button();
+                        self.status = ui::tf!("selected", next).into();
+                        return;
+                    }
+                }
+                // 記入だけの保護では、新しい欄は置けない
+                if self.prot_mode() == Some("forms") {
+                    self.status = ui::t!("put_cursor_inside_field").into();
+                    return;
+                }
+                let kind = if id == "form-radio" {
+                    typeset::SdtKind::Radio
+                } else {
+                    typeset::SdtKind::Checkbox
+                };
+                // 選んでいなければ ☐ を置いて、それを欄にする
+                if self.ed.selection().is_empty() {
+                    let at = self.ed.cursor();
+                    self.ed.insert("☐");
+                    self.on_edited();
+                    self.ed.move_to(at, false);
+                    self.ed.move_to(at + "☐".len(), true);
+                }
+                self.insert_sdt(kind, Vec::new());
+            }
+            // 選ばせる欄。選択肢をパネルで聞いてから挿す
+            "form-combo" | "form-dropdown" => {
                 // 既にその欄にいるなら、選択肢を順に回す(選び直し)
                 if let Some(sd) = self.sdt_at() {
                     if !sd.items.is_empty() {
@@ -1749,6 +1804,7 @@ impl Writer {
             "fit-width" => self.fit_zoom(true),
             "show-toolbar" => {
                 self.show_toolbar = !self.show_toolbar;
+                self.tb_peek = false;
                 self.status = if self.show_toolbar {
                     ui::t!("toolbar_always_shown").into()
                 } else {

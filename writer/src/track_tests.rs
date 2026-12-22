@@ -358,3 +358,72 @@ fn choosing_an_old_version_with_unsaved_typing_asks_first(cx: &mut gpui::TestApp
     });
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Choosing again in a combo or drop-down changes its own field (not the first place that holds
+/// the same word), in one step of undo, also after free typing in a combo
+#[gpui::test]
+fn choosing_again_in_a_field_changes_that_field_only(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        fresh(this, Document::plain("The red cat rests\nPick: "));
+        let end = this.ed.text().len();
+        this.ed.move_to(end, false);
+        this.insert_sdt(typeset::SdtKind::Combo, vec!["red".into(), "blue".into(), "green".into()]);
+        let text = this.ed.text().to_string();
+        assert!(text.starts_with("The red cat rests\nPick: red"), "{text:?}");
+        let before = this.doc.clone();
+        // the caret is in the field: press the button
+        let at = this.ed.text().len() - 1;
+        this.ed.move_to(at, false);
+        this.run_cmd("form-combo", cx);
+        assert_eq!(this.ed.text(), "The red cat rests\nPick: blue", "line 1 must not change");
+        assert_eq!(this.doc.body_text(), this.ed.text());
+        // one undo brings the field back
+        this.undo(&ui::Undo, window, cx);
+        assert_eq!(this.ed.text(), "The red cat rests\nPick: red");
+        assert!(this.doc.paragraphs().nth(1).unwrap().runs.iter().any(|r| r.fmt.sdt.is_some()));
+        let _ = before;
+        // free typing in the field, then the button: the first choice
+        let at = this.ed.text().len();
+        this.ed.move_to(at, false);
+        type_text(this, "Z");
+        assert!(this.ed.text().ends_with("redZ"), "{:?}", this.ed.text());
+        this.run_cmd("form-combo", cx);
+        assert_eq!(this.ed.text(), "The red cat rests\nPick: red");
+        this.run_cmd("form-combo", cx);
+        assert_eq!(this.ed.text(), "The red cat rests\nPick: blue");
+        assert!(this.doc.paragraphs().nth(1).unwrap().runs.iter().any(|r| r.fmt.sdt.is_some()), "the field mark is kept");
+    });
+}
+
+fn type_text(this: &mut Writer, s: &str) {
+    this.before_edit(true);
+    this.ed.insert(s);
+    this.on_edited();
+}
+
+/// With "Always show toolbar" off a click on a tab shows the ribbon for the moment; a command,
+/// a click in the text and Esc put it away; the box in it can switch the setting on again
+#[gpui::test]
+fn a_click_on_a_tab_shows_a_collapsed_ribbon_for_the_moment(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        fresh(this, Document::plain("text"));
+        this.run_cmd("show-toolbar", cx);
+        assert!(!this.show_toolbar && !this.tb_peek);
+        // the tab row is built with a closure; the state it sets is what matters
+        this.tb_peek = true;
+        this.run_cmd("fit-width", cx);
+        assert!(!this.tb_peek, "a command puts the ribbon away");
+        this.tb_peek = true;
+        this.click_at(10.0, 10.0, false);
+        assert!(!this.tb_peek, "a click in the text puts it away");
+        this.tb_peek = true;
+        this.cancel_now(cx);
+        assert!(!this.tb_peek, "Esc puts it away");
+        // switching it on again from the shown ribbon
+        this.tb_peek = true;
+        this.run_cmd("show-toolbar", cx);
+        assert!(this.show_toolbar && !this.tb_peek);
+    });
+}

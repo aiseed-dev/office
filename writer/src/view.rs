@@ -238,8 +238,12 @@ impl Render for Writer {
                     this.file_view = 0;
                     this.file_field = None;
                 }
+                let was = this.tab;
                 this.tab = i;
                 this.hf_ribbon = false;
+                // With the toolbar collapsed a click on a tab shows the ribbon for the moment;
+                // a click on the tab that shows it puts it away again (Euro-Office)
+                this.tb_peek = !this.show_toolbar && i != 0 && !(this.tb_peek && was == i);
                 // **置き場を見直す**(~/.config/aiseed-office/ribbon)。
                 // .py を足したのに次に起こすまでボタンが出ない、では手が
                 // 止まります。表は定期的に見ていますが、文章は打鍵ごとに
@@ -270,7 +274,7 @@ impl Render for Writer {
             let avail = (self.win_wh.get().0 - us * 24.0).max(300.0);
             self.ribbon_card(groups, user, avail, dlg_open, &chrome, cx)
         };
-        let bar = if self.tab == 0 || !self.show_toolbar {
+        let bar = if self.tab == 0 || (!self.show_toolbar && !self.tb_peek) {
             // The File page (Euro-Office's File menu) and a collapsed ribbon have no ribbon
             // buttons. The tabs stay, and a tab opens its buttons.
             div().flex().flex_col().children((!part).then_some(top)).child(tabs)

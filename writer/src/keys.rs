@@ -26,6 +26,7 @@ impl Writer {
     /// クリックの本体。`ctrl` が真なら Ctrl を押しながらのクリックで、
     /// 図形の上なら選択に足す・外すになります(表の画面と同じ作法)。
     pub(crate) fn click_at_ctrl(&mut self, rel_x: f32, rel_y: f32, extend: bool, ctrl: bool) {
+        self.tb_peek = false;
         // Clicking the body takes the focus off the panel fields (typing goes back to the body)
         self.fl_focus = false;
         self.rp_commit();
@@ -903,6 +904,12 @@ impl Writer {
         if self.fl_focus {
             self.fl_focus = false;
             self.status = ui::t!("back_text_editing").into();
+            cx.notify();
+            return;
+        }
+        // A ribbon shown for the moment (the toolbar is collapsed): Esc puts it away
+        if self.tb_peek {
+            self.tb_peek = false;
             cx.notify();
             return;
         }

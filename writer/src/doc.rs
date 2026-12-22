@@ -358,6 +358,7 @@ impl Writer {
             zoom_menu_open: false,
             find_whole: false,
             show_toolbar: true,
+            tb_peek: false,
             show_statusbar: true,
             prev_tab: 1,
             file_view: 0,
