@@ -3904,6 +3904,44 @@ mod value_rules {
         ]);
     }
 
+    /// Text where a number is wanted is read as typed, never counted as 0; an empty cell is 0 and
+    /// keeps its place among the arguments
+    #[test]
+    fn text_and_empty_cells_as_number_arguments() {
+        check(&[
+            ("=YEAR(\"2026/1/5\")", "2026"), ("=MONTH(\"2026-3-5\")", "3"), ("=DAY(\"2026/1/5 13:30\")", "5"),
+            ("=HOUR(\"13:30\")", "13"), ("=MINUTE(\"13:30\")", "30"), ("=SECOND(\"13:30:15\")", "15"),
+            ("=YEAR(\"abc\")", "#VALUE!"), ("=YEAR(C4)", "#VALUE!"), ("=DAYS(\"2026/1/5\",\"2026/1/1\")", "4"),
+            ("=EDATE(\"2026/1/31\",1)-DATE(2026,2,28)", "0"), ("=DATEDIF(\"2026/1/1\",\"2026/3/1\",\"d\")", "59"),
+            ("=WEEKDAY(\"2026/12/22\")", "3"), ("=TIMEVALUE(\"1:30 PM\")*24", "13.5"),
+            ("=ROUND(C4,0)", "#VALUE!"), ("=ABS(C4)", "#VALUE!"), ("=ABS(\"-5\")", "5"), ("=ROUND(\"1,234.56\",1)", "1234.6"),
+            ("=LEFT(\"abc\",C4)", "#VALUE!"), ("=LEFT(\"abc\",\"2\")", "ab"), ("=\"nan\"+1", "#VALUE!"),
+            ("=MOD(C6,3)", "0"), ("=POWER(C6,2)", "0"), ("=ROUNDUP(C6,1)", "0"), ("=ROUNDDOWN(C6,-3)", "0"),
+            ("=ROUND(1/0,2)", "#DIV/0!"),
+        ]);
+    }
+
+    /// A product is taken for the number its 15 digits say, and a half is rounded away from zero
+    #[test]
+    fn rounding_functions_work_on_fifteen_digits() {
+        check(&[
+            ("=ROUND(1.005,2)", "1.01"), ("=ROUND(-1.005,2)", "-1.01"), ("=ROUNDDOWN(4.35,2)", "4.35"), ("=TRUNC(8.2,2)", "8.2"),
+            ("=ROUNDDOWN(8.2*100,0)", "820"), ("=INT(4.35*100)", "435"), ("=ROUNDUP(1.1*1.1,2)", "1.21"), ("=INT(-2.5)", "-3"),
+            ("=FLOOR(4.35,0.05)", "4.35"), ("=CEILING(4.35,0.05)", "4.35"), ("=MROUND(2.675,0.05)", "2.7"),
+            ("=FIXED(2.675,2)", "2.68"), ("=TEXT(0.5,\"#,##0\")", "1"), ("=TEXT(2.5,\"0\")", "3"), ("=TEXT(-2.5,\"0\")", "-3"),
+            ("=TEXT(0.125,\"0.00\")", "0.13"), ("=TEXT(0.285,\"0%\")", "29%"), ("=TEXT(9.99,\"0.0E+00\")", "1.0E+01"),
+        ]);
+    }
+
+    #[test]
+    fn logical_functions_do_not_take_text_for_false() {
+        check(&[
+            ("=IF(C4,1,2)", "#VALUE!"), ("=IF(\"true\",1,2)", "1"), ("=IF(C6,1,2)", "2"), ("=IF(C2,1,2)", "1"),
+            ("=AND(\"x\",TRUE)", "#VALUE!"), ("=AND(C2:C6)", "TRUE"), ("=AND(C4)", "#VALUE!"), ("=OR(C4,FALSE)", "FALSE"),
+            ("=OR(C6)", "#VALUE!"), ("=NOT(C6)", "TRUE"), ("=NOT(C4)", "#VALUE!"), ("=XOR(TRUE,TRUE,C2)", "TRUE"),
+        ]);
+    }
+
     #[test]
     fn percent_power_and_comparison() {
         check(&[

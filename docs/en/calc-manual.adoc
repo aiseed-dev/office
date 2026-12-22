@@ -215,7 +215,7 @@ A formula nests up to 256 levels: parentheses, functions inside functions, a cha
 
 *Cross-sheet references*: write `=Sheet2!B2` directly (ranges too: `=SUM(Sheet2!B1:B5)`; quote names containing spaces or symbols: `='Q1 actuals'!B2`).
 An unknown sheet name gives *#REF!*. It is never silently read as the current sheet.
-Cross-sheet values are *copied as of that moment*, so edit the source and recalculate (F9) to catch up.
+When you change a value on another sheet, the formulas that refer to it are recalculated at once.
 Renaming a sheet rewrites `oldname!` inside formulas (but *not inside strings* such as `INDIRECT("oldname!A1")` — quoted text is left alone; Excel does the same, because INDIRECT builds a reference from text).
 
 459 functions are implemented (both the old names and the new ones).

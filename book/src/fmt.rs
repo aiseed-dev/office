@@ -177,10 +177,15 @@ pub fn format_value_plain(v: &Value, code: Option<&str>, date1904: bool) -> Stri
         if *n == 0.0 {
             return format!("{:.*}E+00", dec, 0.0);
         }
-        let e = n.abs().log10().floor() as i32;
-        let m = n / 10f64.powi(e);
+        let mut e = juu_no_shisuu(n.abs());
+        let mut m = crate::round15::fixed(n / 10f64.powi(e), dec);
+        // 9.99 with one digit is 1.0E+01, not 10.0E+00
+        if m.trim_start_matches('-').starts_with("10") {
+            e += 1;
+            m = crate::round15::fixed(n / 10f64.powi(e), dec);
+        }
         let sign = if e < 0 { '-' } else { '+' };
-        return format!("{:.*}E{}{:02}", dec, m, sign, e.abs());
+        return format!("{m}E{sign}{:02}", e.abs());
     }
 
     // 日付・時刻の書式なら、通し番号を暦に直して描く
@@ -199,7 +204,7 @@ pub fn format_value_plain(v: &Value, code: Option<&str>, date1904: bool) -> Stri
         .map(|(_, d)| d.chars().take_while(|c| *c == '0' || *c == '#').count())
         .unwrap_or(0);
 
-    let s = format!("{:.*}", dec, n.abs());
+    let s = crate::round15::fixed(n.abs(), dec);
     let (int, frac) = match s.split_once('.') {
         Some((i, f)) => (i.to_string(), format!(".{f}")),
         None => (s, String::new()),
@@ -785,7 +790,7 @@ pub fn hyoujun_no_kouho(n: f64) -> Vec<String> {
         let hajime = (14 - exp).clamp(0, 20);
         let owari = if exp < 0 { -exp } else { 0 };
         for d in (owari..=hajime).rev() {
-            let mut s = format!("{n:.*}", d as usize);
+            let mut s = crate::round15::fixed(n, d as usize);
             suso_wo_otosu(&mut s);
             v.push(s);
         }
@@ -794,7 +799,7 @@ pub fn hyoujun_no_kouho(n: f64) -> Vec<String> {
     let kasuu = n / 10f64.powi(exp);
     let fugou = if exp < 0 { '-' } else { '+' };
     for m in (0..=14).rev() {
-        let mut k = format!("{kasuu:.*}", m as usize);
+        let mut k = crate::round15::fixed(kasuu, m as usize);
         suso_wo_otosu(&mut k);
         v.push(format!("{k}E{fugou}{:02}", exp.abs()));
     }

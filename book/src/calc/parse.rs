@@ -660,6 +660,16 @@ pub(super) enum RefAns {
     Bad(Value),
 }
 
+/// The number a text reads as: a plain number, or what a person would type as a date, a time,
+/// a percent or an amount. `nan` and `inf` are words, not numbers.
+pub(super) fn typed_number(t: &str, date1904: bool) -> Option<f64> {
+    t.trim()
+        .parse()
+        .ok()
+        .filter(|n: &f64| n.is_finite())
+        .or_else(|| super::typed::interpret(t, date1904).map(|x| x.value))
+}
+
 /// **四則のための数。** `as_number` と違い、**文字を 0 にしない。**
 ///
 /// 表計算には数の取り方が2つある。混ぜると黙って違う答えが出る:
@@ -678,12 +688,7 @@ pub(super) fn arith(v: &Value) -> Result<f64, Value> {
         Value::Bool(b) => Ok(*b as i32 as f64),
         Value::Empty => Ok(0.0),
         // A number, or text a person would type as a date, a time or a percent (`"2026/1/5"+1`)
-        Value::Text(t) => t
-            .trim()
-            .parse()
-            .ok()
-            .or_else(|| super::typed::interpret(t, false).map(|x| x.value))
-            .ok_or_else(|| Value::Error("#VALUE!".into())),
+        Value::Text(t) => typed_number(t, false).ok_or_else(|| Value::Error("#VALUE!".into())),
         Value::Error(e) => Err(Value::Error(e.clone())),
         // Arithmetic sees the moment in UTC, so the difference of two moments
         // is the real time between them

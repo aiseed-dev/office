@@ -1762,7 +1762,92 @@ fn agg_numbers(args: &[Arg]) -> Result<Vec<f64>, Value> {
     Ok(out)
 }
 
-pub(super) fn call(name: &str, args: Vec<Arg>, date1904: bool) -> Result<Value, String> {
+/// Which arguments of a function are one number each. None: the function is not in the table.
+/// An empty list means every argument.
+fn number_args(name: &str) -> Option<&'static [usize]> {
+    Some(match name {
+        "ABS" | "INT" | "SIGN" | "ROUND" | "ROUNDUP" | "ROUNDDOWN" | "TRUNC" | "MROUND" | "EVEN" | "ODD" | "MOD"
+        | "QUOTIENT" | "POWER" | "SQRT" | "SQRTPI" | "EXP" | "LN" | "LOG" | "LOG10" | "CEILING" | "FLOOR"
+        | "CEILING.MATH" | "FLOOR.MATH" | "CEILING.PRECISE" | "FLOOR.PRECISE" | "ISO.CEILING" | "FACT"
+        | "FACTDOUBLE" | "COMBIN" | "COMBINA" | "PERMUT" | "PERMUTATIONA" | "RANDBETWEEN" | "ISEVEN" | "ISODD"
+        | "SIN" | "COS" | "TAN" | "ASIN" | "ACOS" | "ATAN" | "ATAN2" | "SINH" | "COSH" | "TANH" | "ASINH"
+        | "ACOSH" | "ATANH" | "COT" | "COTH" | "ACOT" | "ACOTH" | "SEC" | "SECH" | "CSC" | "CSCH" | "DEGREES"
+        | "RADIANS" | "DATE" | "TIME" | "YEAR" | "MONTH" | "DAY" | "HOUR" | "MINUTE" | "SECOND" | "WEEKDAY"
+        | "WEEKNUM" | "ISOWEEKNUM" | "EDATE" | "EOMONTH" | "DAYS" | "YEARFRAC" | "DATESTRING" | "SLN" | "SYD"
+        | "DB" | "DDB" | "VDB" | "EFFECT" | "NOMINAL" | "PDURATION" | "RRI" | "PMT" | "PV" | "FV" | "NPER"
+        | "RATE" | "IPMT" | "PPMT" | "CUMIPMT" | "CUMPRINC" | "ISPMT" | "DOLLARDE" | "DOLLARFR" | "CHAR"
+        | "UNICHAR" | "BITAND" | "BITOR" | "BITXOR" | "BITLSHIFT" | "BITRSHIFT" | "DELTA" | "GESTEP" | "ROMAN" => &[],
+        "DATEDIF" | "DAYS360" | "WORKDAY" | "WORKDAY.INTL" | "NETWORKDAYS" | "NETWORKDAYS.INTL" | "FIXED" | "YEN"
+        | "DOLLAR" => &[0, 1],
+        "LEFT" | "RIGHT" | "LEFTB" | "RIGHTB" | "REPT" => &[1],
+        "MID" | "MIDB" | "REPLACE" | "REPLACEB" => &[1, 2],
+        "FIND" | "SEARCH" | "FINDB" | "SEARCHB" => &[2],
+        "SUBSTITUTE" => &[3],
+        _ => return None,
+    })
+}
+
+/// Text given where a function wants a number is read as a person would type it (`"2026/1/5"`,
+/// `"13:30"`, `"1,234"`), and text that is no number is `#VALUE!`; it must not count as 0. An
+/// empty cell is the number 0: dropped from the list, it would move the arguments behind it.
+fn read_number_args(name: &str, args: &mut [Arg], date1904: bool) -> Result<(), Value> {
+    let Some(at) = number_args(name) else { return Ok(()) };
+    for (i, g) in args.iter_mut().enumerate() {
+        if !at.is_empty() && !at.contains(&i) {
+            continue;
+        }
+        let from_cell = matches!(g, Arg::Cell(_));
+        let (Arg::One(v) | Arg::Cell(v)) = g else { continue };
+        match v {
+            Value::Empty if i == 0 || from_cell => *v = Value::Number(0.0),
+            Value::Text(t) => match super::parse::typed_number(t, date1904) {
+                Some(n) => *v = Value::Number(n),
+                None => return Err(Value::Error("#VALUE!".into())),
+            },
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// The logical values AND, OR, XOR and NOT take. Text and empty cells in a reference are left
+/// out; text written in the formula must be TRUE or FALSE. No logical value at all is `#VALUE!`.
+fn logicals(args: &[Arg]) -> Result<Vec<bool>, Value> {
+    let bad = || Value::Error("#VALUE!".into());
+    let mut out = Vec::new();
+    for g in args {
+        let written = matches!(g, Arg::One(_));
+        for v in g.values() {
+            match v {
+                Value::Bool(b) => out.push(*b),
+                Value::Text(t) if written => out.push(logical_text(t).ok_or_else(bad)?),
+                Value::Empty if written => out.push(false),
+                Value::Text(_) | Value::Empty => {}
+                Value::Error(_) => return Err(v.clone()),
+                v => out.push(v.as_number() != 0.0),
+            }
+        }
+    }
+    if out.is_empty() { Err(bad()) } else { Ok(out) }
+}
+
+fn logical_text(t: &str) -> Option<bool> {
+    match t.trim() {
+        t if t.eq_ignore_ascii_case("TRUE") => Some(true),
+        t if t.eq_ignore_ascii_case("FALSE") => Some(false),
+        _ => None,
+    }
+}
+
+pub(super) fn call(name: &str, mut args: Vec<Arg>, date1904: bool) -> Result<Value, String> {
+    if let Some(e) = args.iter().filter(|g| !matches!(g, Arg::Rect(..) | Arg::Union(..))).map(|g| g.first()).find(|v| matches!(v, Value::Error(_))) {
+        if number_args(name).is_some() {
+            return Ok(e);
+        }
+    }
+    if let Err(e) = read_number_args(name, &mut args, date1904) {
+        return Ok(e);
+    }
     // 起点(1899-12-30 か 1904-01-01)。日付の境目は全部これを通す
     let ep = excel_epoch(date1904);
     // 表を引く関数は形が要るので、平らにする前に受ける
@@ -2664,15 +2749,12 @@ pub(super) fn call(name: &str, args: Vec<Arg>, date1904: bool) -> Result<Value, 
         "ROUNDDOWN" | "TRUNC" => {
             let n = nums(&a);
             let (v, d) = (n.first().copied().unwrap_or(0.0), n.get(1).copied().unwrap_or(0.0));
-            let f = 10f64.powi(d as i32);
-            Value::Number((v * f).trunc() / f)
+            Value::Number(crate::round15::down_at(v, d as i32))
         }
         "ROUNDUP" => {
             let n = nums(&a);
             let (v, d) = (n.first().copied().unwrap_or(0.0), n.get(1).copied().unwrap_or(0.0));
-            let f = 10f64.powi(d as i32);
-            // 0 から遠ざかる向きに上げる(負の数で符号が入れ替わらないように)
-            Value::Number(if v < 0.0 { (v * f).floor() / f } else { (v * f).ceil() / f })
+            Value::Number(crate::round15::up_at(v, d as i32))
         }
         "COUNTIF" => {
             // The criterion is the second argument as such; flattening all
@@ -2738,37 +2820,38 @@ pub(super) fn call(name: &str, args: Vec<Arg>, date1904: bool) -> Result<Value, 
         "ROUND" => {
             let x = a.first().map(|v| v.as_number()).unwrap_or(0.0);
             let d = a.get(1).map(|v| v.as_number()).unwrap_or(0.0) as i32;
-            let f = 10f64.powi(d);
-            Value::Number((x * f).round() / f)
+            Value::Number(crate::round15::round_at(x, d))
         }
-        "INT" => Value::Number(a.first().map(|v| v.as_number().floor()).unwrap_or(0.0)),
+        "INT" => Value::Number(a.first().map(|v| crate::round15::digits15(v.as_number()).floor()).unwrap_or(0.0)),
         "IF" => {
             // 条件のエラーは伝える。選ばなかった側のエラーは踏まない
             // (引数は先に評価済みなので、値の段階で無視するのが遅延評価の代わり)
             if let Some(e @ Value::Error(_)) = a.first() {
                 return Ok(e.clone());
             }
-            let c = matches!(a.first(), Some(Value::Bool(true)))
-                || a.first().map(|v| v.as_number() != 0.0).unwrap_or(false);
+            let c = match a.first() {
+                Some(Value::Text(t)) => match logical_text(t) {
+                    Some(b) => b,
+                    None => return Ok(Value::Error("#VALUE!".into())),
+                },
+                v => v.map(|v| v.as_number() != 0.0).unwrap_or(false),
+            };
             if c {
                 a.get(1).cloned().unwrap_or(Value::Bool(true))
             } else {
                 a.get(2).cloned().unwrap_or(Value::Bool(false))
             }
         }
-        "AND" => Value::Bool(a.iter().all(|v| v.as_number() != 0.0
-            || matches!(v, Value::Bool(true)))),
-        "OR" => Value::Bool(a.iter().any(|v| v.as_number() != 0.0
-            || matches!(v, Value::Bool(true)))),
-        "NOT" => Value::Bool(!(a.first().map(|v| v.as_number() != 0.0).unwrap_or(false))),
-        // 真が奇数個なら TRUE(Excel の XOR は2つに限らない)
-        "XOR" => Value::Bool(
-            a.iter()
-                .filter(|v| v.as_number() != 0.0 || matches!(v, Value::Bool(true)))
-                .count()
-                % 2
-                == 1,
-        ),
+        "NOT" if a.first().is_none_or(|v| v.is_empty()) => Value::Bool(true),
+        "AND" | "OR" | "XOR" | "NOT" => match logicals(&args) {
+            Err(e) => e,
+            Ok(l) => Value::Bool(match name {
+                "AND" => l.iter().all(|b| *b),
+                "OR" => l.iter().any(|b| *b),
+                "XOR" => l.iter().filter(|b| **b).count() % 2 == 1,
+                _ => !l[0],
+            }),
+        },
         "CONCATENATE" | "CONCAT" => Value::Text(a.iter().map(|v| v.display()).collect()),
         // 引数つきの TRUE()/FALSE() も本物の Excel ファイルには出てくる
         "TRUE" => Value::Bool(true),
@@ -2842,6 +2925,9 @@ pub(super) fn call(name: &str, args: Vec<Arg>, date1904: bool) -> Result<Value, 
             // "13:30"・"13:30:00" を日の割合に。24時を超えた分は日に
             // 繰り上がるので、割合だけを残す(Excel と同じ)
             let s = a.first().map(|v| v.display()).unwrap_or_default();
+            if let Some(t) = super::typed::interpret(&s, date1904) {
+                return Ok(Value::Number(t.value.rem_euclid(1.0)));
+            }
             let parts: Vec<f64> =
                 s.trim().split(':').filter_map(|p| p.trim().parse().ok()).collect();
             match parts.as_slice() {
@@ -4309,8 +4395,8 @@ pub(super) fn call(name: &str, args: Vec<Arg>, date1904: bool) -> Result<Value, 
             if s == 0.0 {
                 Value::Number(0.0)
             } else {
-                let q = x / s;
-                Value::Number(if name == "FLOOR.PRECISE" { q.floor() } else { q.ceil() } * s)
+                let op = if name == "FLOOR.PRECISE" { f64::floor } else { f64::ceil };
+                Value::Number(crate::round15::to_multiple(x, s, op))
             }
         }
         "ROMAN" => {
@@ -4585,8 +4671,8 @@ pub(super) fn call(name: &str, args: Vec<Arg>, date1904: bool) -> Result<Value, 
             } else if s == 0.0 {
                 if name == "CEILING" { Value::Number(0.0) } else { Value::Error("#DIV/0!".into()) }
             } else {
-                let q = x / s;
-                Value::Number(if name == "CEILING" { q.ceil() } else { q.floor() } * s)
+                let op = if name == "CEILING" { f64::ceil } else { f64::floor };
+                Value::Number(crate::round15::to_multiple(x, s, op))
             }
         }
         "MROUND" => {
@@ -4597,13 +4683,13 @@ pub(super) fn call(name: &str, args: Vec<Arg>, date1904: bool) -> Result<Value, 
             } else if x.signum() * m.signum() < 0.0 {
                 Value::Error("#NUM!".into())
             } else {
-                Value::Number((x / m).round() * m)
+                Value::Number(crate::round15::to_multiple(x, m, f64::round))
             }
         }
         "EVEN" | "ODD" => {
             let x = a.first().map(|v| v.as_number()).unwrap_or(0.0);
             let sign = if x < 0.0 { -1.0 } else { 1.0 };
-            let m = x.abs().ceil();
+            let m = crate::round15::digits15(x.abs()).ceil();
             let r = if name == "EVEN" {
                 if m % 2.0 == 0.0 { m } else { m + 1.0 }
             } else if m % 2.0 == 1.0 {
@@ -4713,8 +4799,7 @@ pub(super) fn call(name: &str, args: Vec<Arg>, date1904: bool) -> Result<Value, 
             };
             // 桁数が負なら、その桁で丸める(FIXED(-2) は百の位)
             let x = if dec < 0 {
-                let f = 10f64.powi(-dec);
-                (x / f).round() * f
+                crate::round15::round_at(x, dec)
             } else {
                 x
             };
@@ -4919,7 +5004,7 @@ pub(super) fn call(name: &str, args: Vec<Arg>, date1904: bool) -> Result<Value, 
             if y == 0.0 {
                 Value::Error("#DIV/0!".into())
             } else {
-                Value::Number((x / y).trunc())
+                Value::Number(crate::round15::digits15(x / y).trunc())
             }
         }
         "CEILING.MATH" | "FLOOR.MATH" => {
@@ -4933,11 +5018,10 @@ pub(super) fn call(name: &str, args: Vec<Arg>, date1904: bool) -> Result<Value, 
             if s == 0.0 {
                 Value::Number(0.0)
             } else {
-                let q = x / s;
                 let up = name == "CEILING.MATH";
                 // 負の数でモードが立っていれば向きを入れ替える
                 let up = if x < 0.0 && mode { !up } else { up };
-                Value::Number(if up { q.ceil() } else { q.floor() } * s)
+                Value::Number(crate::round15::to_multiple(x, s, if up { f64::ceil } else { f64::floor }))
             }
         }
         "AVERAGEA" | "MAXA" | "MINA" => {
