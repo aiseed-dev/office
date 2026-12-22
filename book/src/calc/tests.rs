@@ -3758,3 +3758,98 @@ mod long_chains {
         println!("recalc of 100000 running totals: best of 5 = {best} ms");
     }
 }
+
+mod across_sheets {
+    use crate::calc::{reads_itself, recalc_all, recalc_book};
+    use crate::{Book, Cell, Pos, Sheet};
+
+    fn book(sheets: &[(&str, &[(&str, &str)])]) -> Book {
+        let mut b = Book::new();
+        b.sheets.clear();
+        for (name, cells) in sheets {
+            let mut s = Sheet::new(name);
+            for (at, v) in *cells {
+                s.set(Pos::parse(at).unwrap(), Cell::input(v));
+            }
+            b.sheets.push(s);
+        }
+        b
+    }
+    fn at(b: &Book, sheet: usize, a1: &str) -> String {
+        b.sheets[sheet].value(Pos::parse(a1).unwrap()).display()
+    }
+    fn put(b: &mut Book, sheet: usize, a1: &str, v: &str) {
+        b.sheets[sheet].set(Pos::parse(a1).unwrap(), Cell::input(v));
+        recalc_book(b, sheet);
+    }
+
+    #[test]
+    fn a_change_reaches_the_sheets_that_read_it() {
+        let mut b = book(&[
+            ("total", &[("A1", "='mid dle'!A1+1")]),
+            ("mid dle", &[("A1", "=SUM(data!A1:A2)*2")]),
+            ("data", &[("A1", "1"), ("A2", "2")]),
+            ("apart", &[("A1", "5")]),
+        ]);
+        recalc_all(&mut b);
+        assert_eq!(at(&b, 0, "A1"), "7");
+        put(&mut b, 2, "A1", "10");
+        assert_eq!([at(&b, 1, "A1"), at(&b, 0, "A1")], ["24", "25"]);
+    }
+
+    #[test]
+    fn a_chain_of_later_sheets_is_calculated_to_its_end() {
+        let mut b = book(&[
+            ("a", &[("A1", "=b!A1+1")]),
+            ("b", &[("A1", "=c!A1+1")]),
+            ("c", &[("A1", "=d!A1+1")]),
+            ("d", &[("A1", "=e!A1+1")]),
+            ("e", &[("A1", "=1+1")]),
+        ]);
+        recalc_all(&mut b);
+        assert_eq!(at(&b, 0, "A1"), "6");
+    }
+
+    #[test]
+    fn two_sheets_that_read_each_other_settle() {
+        let mut b = book(&[
+            ("in", &[("A1", "3"), ("B1", "=out!B1+1")]),
+            ("out", &[("A1", "=in!A1*2"), ("B1", "=A1+1"), ("C1", "=in!B1*10")]),
+        ]);
+        recalc_all(&mut b);
+        put(&mut b, 0, "A1", "5");
+        assert_eq!([at(&b, 1, "A1"), at(&b, 0, "B1"), at(&b, 1, "C1")], ["10", "12", "120"]);
+        assert!(reads_itself(&b, 0));
+    }
+
+    #[test]
+    fn a_run_of_sheets_a_table_and_indirect_are_followed() {
+        let mut b = book(&[
+            ("s1", &[("A1", "1")]),
+            ("s2", &[("A1", "2")]),
+            ("s3", &[("A1", "3")]),
+            ("sum", &[("A1", "=SUM(s1:s3!A1)"), ("A2", "=INDIRECT(\"s2!A1\")*1"), ("A3", "=\"s1!A1\"")]),
+        ]);
+        recalc_all(&mut b);
+        put(&mut b, 1, "A1", "20");
+        assert_eq!([at(&b, 3, "A1"), at(&b, 3, "A2")], ["24", "20"]);
+        assert!(!reads_itself(&b, 1));
+    }
+
+    #[test]
+    fn a_removed_sheet_leaves_ref_errors() {
+        let mut b = book(&[("a", &[("A1", "1")]), ("b", &[("A1", "=a!A1+1"), ("A2", "=SUM(a!A1:A3,2)"), ("A3", "=IFERROR(a!A1,\"none\")"), ("A4", "=ISNA(#N/A)"), ("A5", "=SUM(#REF!$A$1:B2)")]), ("c", &[("A1", "=b!A1")])]);
+        recalc_all(&mut b);
+        b.remove_sheet(0);
+        recalc_all(&mut b);
+        assert_eq!([at(&b, 0, "A1"), at(&b, 0, "A2"), at(&b, 0, "A3"), at(&b, 1, "A1"), at(&b, 0, "A4"), at(&b, 0, "A5")], ["#REF!", "#REF!", "none", "#REF!", "TRUE", "#REF!"]);
+    }
+
+    /// A circular reference over two sheets ends (it must not run for ever)
+    #[test]
+    fn a_circle_over_two_sheets_ends() {
+        let mut b = book(&[("a", &[("A1", "=b!A1+1")]), ("b", &[("A1", "=a!A1+1")])]);
+        recalc_all(&mut b);
+        put(&mut b, 0, "B1", "1");
+    }
+}

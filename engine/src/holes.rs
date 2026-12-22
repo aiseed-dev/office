@@ -129,6 +129,7 @@ pub const WATCHED: &[(&str, Watch)] = &[
     ("page_setup_pr", Watch::Skip("xlsx の pageSetUpPr の、モデルが持たない属性。xlsx の保存だけが使う")),
     ("data_consolidate", Watch::Skip("xlsx の統合の設定の原文。xlsx の保存だけが使う")),
     ("view_children", Watch::Skip("xlsx の表示の、選択セルと分割枠の原文。xlsx の保存だけが使う")),
+    ("file_id", Watch::Skip("the number of the sheet in an xlsx; only its save uses it")),
     ("chartsheet", Watch::Skip("xlsx のグラフシートの印。xlsx の保存だけが使う")),
     ("cond_raw", Watch::Skip("xlsx の条件付き書式のうち、読めなかった規則の原文。xlsx の保存だけが使う")),
     ("cond_x14_raw", Watch::Skip("xlsx の Excel 2010 以降の条件付き書式の原文。xlsx の保存だけが使う")),
@@ -182,6 +183,8 @@ impl Watch {
 /// **`Book` の持ち物。** シートの外側にある物です。
 pub const WATCHED_BOOK: &[(&str, Watch)] = &[
     ("sheets", Watch::Body),
+    ("file_sheets", Watch::Skip("the numbers of the sheets in the xlsx that was read; only its save uses them")),
+    ("last_file_id", Watch::Skip("the highest number of a sheet in an xlsx; only its save uses it")),
     ("props", Watch::Body),
     ("theme", Watch::Look),
     ("default_font", Watch::Skip("ブックの標準の書体。**列幅を紙の長さに直すための物差し**で\n    // (2026-08-31)、セルの書式ではありません。xlsx の styles.xml から読むだけ\n    // なので、adoc に書く所がありません")),

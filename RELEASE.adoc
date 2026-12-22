@@ -4,6 +4,10 @@
 
 These changes are in the source and come out in the next version.
 
+* A sheet that is added to an opened xlsx is saved. Before, its cells were in the file but the sheet was not in the list of sheets, so it was lost; a deleted sheet took the name of the next one, and a new name or place of a sheet was not saved. This holds for Python (`add_sheet`, `remove_sheet`, `copy_sheet`, `move_sheet`) too.
+* A changed value reaches the formulas of the other sheets. Before, a formula such as `=Sheet1!A1` on another sheet kept its old value on the screen and in the saved file until the whole workbook was recalculated.
+* When a sheet is deleted, the formulas and names that read it become `#REF!`, as in Excel, and its pictures and charts leave the file. A copied sheet has its own pictures, shapes and table names.
+* Error values can be written in a formula (`=ISNA(#N/A)`), and a sheet name with `&` is read as it is (it was shown with `amp;` after the sign).
 * In the editor, the first group of the Insert tab works as in Euro-Office. Tab, Shift+Tab, Enter and Esc in a dialog stay in the dialog. A click on a card over the page does not move the caret. A table, text box, picture, equation, page break, blank page and section break (next page, continuous, even page, odd page) go in at the caret. Text from a docx file brings its formats, lists and tables.
 * In the editor, the page setup changes only what you change: the header and footer distances, the gutter, the column space and the character grid of the page are kept, and the orientation turns the margins. Shapes (order, align, group, merge, fill), a bookmark and a watermark are one step of Undo each. A typed header or footer can be undone after closing it.
 * In docx, a footnote that was saved and then undone leaves nothing in the file, and two new notes never share a number.
@@ -51,7 +55,8 @@ These changes are in the source and come out in the next version.
 * A merge that would lose values asks first, as Euro-Office does: when two or more cells hold a value (for Merge Across, two or more in a row), Yes merges and No or Esc changes nothing. Python and the socket API merge as before.
 * The first cell of a drag, of Shift+arrow and of a whole column or row is the active cell. Enter and Tab walk through the selection and keep it.
 * Remove Duplicates works on the selected range, or on the table or connected data around one cell. Cells beside the range do not move.
-* A button on a selected part of a cell's text writes rich text in xlsx and ods, as Excel does, instead of `+**+` marks. A `.sheet.adoc` keeps the marks.
+* Bold, italic, underline and strikethrough on a selected part of a cell's text are kept as formatted text in every workbook, as in Excel, and the value of the cell is the plain text. A `.sheet.adoc` writes them as `+**bold**+` in the file; a colour, size or font of a part cannot be written there and is named when saving. A file made before this that holds `+**+` in the text shows these characters.
+* Formatting a whole column or row keeps one format for the column or row, not a cell for every row, so the file stays small. New cells take the format, it moves when rows or columns are inserted, and a formatted row keeps the colour of a column it crosses.
 * After F2 or a double click, Shift+arrow and Ctrl+A select in the text of the cell. Before, they selected other cells until something was typed.
 * A cut that is pasted into another sheet takes its conditional formats and data validation along.
 * Comma Style gives two decimals (25.00), and Clear has a Hyperlinks entry that removes only the links.

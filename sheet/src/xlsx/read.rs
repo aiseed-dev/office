@@ -3400,6 +3400,7 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
     let mut names = Vec::new();
     let mut hiddens: Vec<bool> = Vec::new();
     let mut very_hiddens: Vec<bool> = Vec::new();
+    let mut sheet_ids: Vec<Option<u32>> = Vec::new();
     // 各 `<sheet>` の r:id。本体の部品はこれを rels で解いて突き止める
     let mut rids: Vec<Option<String>> = Vec::new();
     // (名前, 中身) — 中身は 'Sheet1'!$A$1:$B$2 の形
@@ -3436,7 +3437,8 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
                 Ok(Event::Start(e)) | Ok(Event::Empty(e))
                     if local(e.name().as_ref()) == b"sheet" =>
                 {
-                    names.push(attr(&e, "name").unwrap_or_else(|| "Sheet".into()));
+                    names.push(attr_un(&e, "name").unwrap_or_else(|| "Sheet".into()));
+                    sheet_ids.push(attr(&e, "sheetId").and_then(|v| v.trim().parse::<u32>().ok()));
                     hiddens.push(matches!(
                         attr(&e, "state").as_deref(),
                         Some("hidden") | Some("veryHidden")
@@ -4954,6 +4956,13 @@ fn read_inner<R: Read + Seek>(src: R) -> Result<(Book, Report, Vec<PendingChart>
         rest.push(raw);
     }
     book.names_raw = rest;
+    // The number of each sheet in the file; a sheet that says none (or that of another) gets one
+    sheet_ids.resize(book.sheets.len(), None);
+    book.last_file_id = book::fill_sheet_ids(&mut sheet_ids, 0);
+    for (sh, id) in book.sheets.iter_mut().zip(&sheet_ids) {
+        sh.file_id = *id;
+    }
+    book.file_sheets = sheet_ids.into_iter().flatten().collect();
     Ok((book, rep, charts))
 }
 

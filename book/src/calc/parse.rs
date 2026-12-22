@@ -60,6 +60,8 @@ pub fn clamp_span(extent: (u32, u32), a: Pos, z: Pos) -> (Pos, Pos) {
 pub(super) enum Tok {
     Num(f64),
     Str(String),
+    /// An error value written in a formula (`#N/A`, `#REF!`)
+    Err(&'static str),
     Ref(Pos),
     Range(Pos, Pos),
     /// 別のシートの参照(シート名, 始点, 終点)。1セルなら始点=終点。
@@ -335,6 +337,9 @@ pub(super) fn lex_sheet_ref(
     Some((name, name2, a, a, j))
 }
 
+/// The error values a formula can hold as constants (ECMA-376 18.17.2.1 `error-constant`)
+const ERROR_VALUES: &[&str] = &["#DIV/0!", "#N/A", "#NAME?", "#NULL!", "#NUM!", "#REF!", "#VALUE!"];
+
 pub(super) fn lex(src: &str) -> Result<Vec<Tok>, String> {
     let b: Vec<char> = src.chars().collect();
     let mut i = 0;
@@ -358,6 +363,21 @@ pub(super) fn lex(src: &str) -> Result<Vec<Tok>, String> {
             i += 1;
             out.push(Tok::Str(s));
             continue;
+        }
+        if c == '#' {
+            let hit = ERROR_VALUES.iter().find(|e| e.chars().enumerate().all(|(k, x)| b.get(i + k).is_some_and(|y| y.eq_ignore_ascii_case(&x))));
+            if let Some(e) = hit {
+                i += e.len();
+                // Excel leaves the cells behind the name of a sheet that is gone: `#REF!$A$1:B2`
+                if *e == "#REF!" {
+                    let more = |c: &char| c.is_ascii_alphanumeric() || matches!(c, '$' | ':');
+                    while b.get(i).is_some_and(more) {
+                        i += 1;
+                    }
+                }
+                out.push(Tok::Err(e));
+                continue;
+            }
         }
         // 別シートの参照は**数の枝より先**に見る(`4月!B2` のように
         // 数字で始まる名前があるため)。`!` が無ければ素通しする
@@ -812,6 +832,7 @@ impl<'a> P<'a> {
             let v = match self.next() {
                 Some(Tok::Num(n)) => Value::Number(n),
                 Some(Tok::Str(s)) => Value::Text(s),
+                Some(Tok::Err(e)) => Value::Error(e.into()),
                 Some(Tok::Op(sign @ ('-' | '+'))) => match self.next() {
                     Some(Tok::Num(n)) => Value::Number(if sign == '-' { -n } else { n }),
                     _ => return Err("配列定数の符号の後ろが数ではありません".into()),
@@ -1234,6 +1255,7 @@ impl<'a> P<'a> {
         match self.next() {
             Some(Tok::Num(n)) => Ok(Value::Number(n)),
             Some(Tok::Str(s)) => Ok(Value::Text(s)),
+            Some(Tok::Err(e)) => Ok(Value::Error(e.into())),
             Some(Tok::Ref(p)) => Ok(self.cell(p)),
             Some(Tok::Range(a, z)) => {
                 // 単独の範囲は先頭セルの値(関数の外では範囲は使えない)

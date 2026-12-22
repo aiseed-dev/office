@@ -330,22 +330,174 @@ pub fn recalc(sheet: &mut Sheet) {
     recalc_impl(sheet, &[], 0, "", false);
 }
 
-/// ブックの1枚を、**他のシートを見ながら**再計算する
-/// (INDIRECT("別の表!A1") はこの道でだけ解ける)。
+/// Recalculates the sheet `target` after a change on it, and then the sheets that read it,
+/// directly or through others, each after the sheets it reads.
 pub fn recalc_book(book: &mut crate::Book, target: usize) {
-    recalc_book_inner(book, target, true);
+    recalc_one(book, target);
+    recalc_readers(book, &[target]);
 }
 
-/// The same as [`recalc_book`]; the result tells whether a `=df(...)` wrote a
-/// column into a large table of another sheet and changed it.
-///
-/// `follow` is for the sheet of a large table: the ordinary sheets whose df
-/// cells name the table are calculated too, so that editing the table updates
-/// its computed columns. That is one step and does not go further.
-fn recalc_book_inner(book: &mut crate::Book, target: usize, follow: bool) -> bool {
-    if target >= book.sheets.len() {
-        return false;
+/// Recalculates the sheets that read one of the sheets `changed`, directly or through others.
+/// [`recalc_one`] on the changed sheets and one call of this at the end is what many changes in
+/// a row need: a summary of a large book is not calculated for each of them.
+pub fn recalc_readers(book: &mut crate::Book, changed: &[usize]) {
+    if book.sheets.len() < 2 {
+        return;
     }
+    let readers = sheet_readers(book);
+    let mut todo = vec![false; book.sheets.len()];
+    for r in changed.iter().filter_map(|c| readers.get(*c)).flatten() {
+        todo[*r] = true;
+    }
+    run_sheets(book, &readers, todo);
+}
+
+/// Whether a change on the sheet `at` can come back to it through other sheets
+pub fn reads_itself(book: &crate::Book, at: usize) -> bool {
+    book.sheets.len() > 1 && at < book.sheets.len() && reach(&sheet_readers(book), at)[at]
+}
+
+/// For each sheet, the other sheets whose formulas read it. A sheet with INDIRECT counts as a
+/// reader of every sheet: what it reads is known only when it is calculated.
+fn sheet_readers(book: &crate::Book) -> Vec<Vec<usize>> {
+    let n = book.sheets.len();
+    let by_name: HashMap<String, usize> = book.sheets.iter().enumerate().rev().map(|(i, s)| (s.name.to_lowercase(), i)).collect();
+    let mut tables: HashMap<String, usize> = HashMap::new();
+    for (i, s) in book.sheets.iter().enumerate() {
+        tables.extend(s.tables.iter().map(|t| (t.name.to_lowercase(), i)));
+        if s.data.is_some() {
+            tables.insert(s.name.to_lowercase(), i);
+        }
+    }
+    let mut readers: Vec<Vec<usize>> = vec![Vec::new(); n];
+    let word = |c: char| c.is_alphanumeric() || c == '_' || c == '.';
+    // The word that ends at the end of `t`
+    let last_word = |t: &str| -> usize { t.char_indices().rev().take_while(|(_, c)| word(*c)).last().map_or(t.len(), |(i, _)| i) };
+    for (i, s) in book.sheets.iter().enumerate() {
+        let mut reads = vec![false; n];
+        // The same few names come back in most formulas of a sheet
+        let mut seen: HashSet<&str> = HashSet::new();
+        let texts = s.cells.values().filter_map(|c| c.formula.as_deref()).chain(s.names.iter().map(|d| d.range.as_str()));
+        for f in texts {
+            for (k, b) in f.bytes().enumerate() {
+                if b == b'[' {
+                    let t = &f[last_word(&f[..k])..k];
+                    if !t.is_empty() && seen.insert(t) {
+                        if let Some(j) = tables.get(&t.to_lowercase()) {
+                            reads[*j] = true;
+                        }
+                    }
+                }
+                if b != b'!' {
+                    continue;
+                }
+                let head = &f[..k];
+                // `name!`, `'name'!`, and a run of sheets (`first:last!`, `'first:last'!`)
+                let from = match head.strip_suffix('\'') {
+                    Some(q) => {
+                        let mut at = q.len();
+                        loop {
+                            match q[..at].rfind('\'') {
+                                Some(a) if a > 0 && q.as_bytes()[a - 1] == b'\'' => at = a - 1,
+                                Some(a) => break a,
+                                None => break 0,
+                            }
+                        }
+                    }
+                    None => {
+                        let a = last_word(head);
+                        if head[..a].ends_with(':') { last_word(&head[..a - 1]) } else { a }
+                    }
+                };
+                let t = &head[from..];
+                if t.is_empty() || !seen.insert(t) {
+                    continue;
+                }
+                let name = t.trim_matches('\'').replace("''", "'").to_lowercase();
+                if let Some(j) = by_name.get(&name) {
+                    reads[*j] = true;
+                } else if let Some((a, z)) = name.split_once(':') {
+                    match (by_name.get(a.trim_end_matches('\'')), by_name.get(z.trim_start_matches('\''))) {
+                        (Some(a), Some(z)) => (*a.min(z)..=*a.max(z)).for_each(|j| reads[j] = true),
+                        (_, Some(z)) => reads[*z] = true,
+                        _ => {}
+                    }
+                }
+            }
+            if !reads.iter().all(|r| *r) && contains_ci(f, "INDIRECT") {
+                reads.fill(true);
+            }
+        }
+        for (j, _) in reads.iter().enumerate().filter(|(j, r)| **r && *j != i) {
+            readers[j].push(i);
+        }
+    }
+    readers
+}
+
+/// The sheets that a change on `at` can reach
+fn reach(readers: &[Vec<usize>], at: usize) -> Vec<bool> {
+    let mut hit = vec![false; readers.len()];
+    let mut stack = vec![at];
+    while let Some(s) = stack.pop() {
+        for r in &readers[s] {
+            if !hit[*r] {
+                hit[*r] = true;
+                stack.push(*r);
+            }
+        }
+    }
+    hit
+}
+
+/// How often one sheet is calculated at most in one go: sheets that read each other are
+/// calculated in turns until no value changes
+const TURNS: usize = 20;
+
+/// Calculates the sheets of `todo`, each after the sheets it reads, and the readers of every
+/// sheet on which a value changed
+fn run_sheets(book: &mut crate::Book, readers: &[Vec<usize>], mut todo: Vec<bool>) {
+    let n = book.sheets.len();
+    let hits: Vec<Vec<bool>> = (0..n).map(|i| reach(readers, i)).collect();
+    let mut turns = vec![0usize; n];
+    // A df may write a column of a large table: the sheets that read one are calculated again, once
+    let mut wrote_once = false;
+    loop {
+        // The first sheet that no other waiting sheet leads to; two that read each other are
+        // taken in the order of the book, the one calculated less often first
+        let next = (0..n)
+            .filter(|i| todo[*i])
+            .filter(|i| !(0..n).any(|j| j != *i && todo[j] && hits[j][*i] && !hits[*i][j]))
+            .min_by_key(|i| (turns[*i], *i));
+        let Some(i) = next else { break };
+        todo[i] = false;
+        turns[i] += 1;
+        let (changed, wrote) = recalc_one(book, i);
+        if wrote && !wrote_once {
+            wrote_once = true;
+            for j in (0..n).filter(|j| book.sheets[*j].data.is_some()) {
+                readers[j].iter().filter(|r| **r != i).for_each(|r| todo[*r] = true);
+            }
+        }
+        if readers[i].is_empty() {
+            continue;
+        }
+        let moved = changed
+            || turns[i] == 1
+                && book.sheets[i].cells.values().any(|c| c.formula.as_deref().is_some_and(|f| has_any_ci(f, &["RAND", "NOW", "TODAY"])));
+        if moved {
+            readers[i].iter().filter(|r| turns[**r] < TURNS).for_each(|r| todo[*r] = true);
+        }
+    }
+}
+
+/// Recalculates one sheet, reading the others as they are. Returns whether a value on it
+/// changed, and whether a `=df(...)` wrote a column into a large table of another sheet.
+pub fn recalc_one(book: &mut crate::Book, target: usize) -> (bool, bool) {
+    if target >= book.sheets.len() {
+        return (false, false);
+    }
+    let mut any = false;
     super::df::clear_queue();
     let iter = book.calc_iter;
     // シートを借り分ける前に写しておく(借用が重なるため)
@@ -372,13 +524,14 @@ fn recalc_book_inner(book: &mut crate::Book, target: usize, follow: bool) -> boo
                     // 落ち着くまで(上限 count 回)回す — Excel と同じ枠組み
                     for _ in 0..count.max(1) {
                         let (changed, maxd) = recalc_pass_iter(tgt, &others, target, true, &path, d1904);
+                        any |= changed;
                         if !changed || maxd <= delta {
                             break;
                         }
                     }
                     stamp_py(tgt);
                 }
-                None => recalc_impl(tgt, &others, target, &path, d1904),
+                None => any |= recalc_impl(tgt, &others, target, &path, d1904),
             }
         }
         if !super::df::flush_queue(book) {
@@ -390,16 +543,7 @@ fn recalc_book_inner(book: &mut crate::Book, target: usize, follow: bool) -> boo
         }
     }
     super::funcs::clear_range_indexes();
-    if follow && book.sheets[target].data.is_some() {
-        // Editing the large table: the sheets whose df cells name it
-        let name = book.sheets[target].name.clone();
-        for i in 0..book.sheets.len() {
-            if i != target && book.sheets[i].data.is_none() && super::df::names_table(&book.sheets[i], &name) {
-                wrote |= recalc_book_inner(book, i, false);
-            }
-        }
-    }
-    wrote
+    (any, wrote)
 }
 
 /// A sheet read by the formulas of another sheet, with its extent taken once
@@ -470,52 +614,11 @@ impl Grid for WithExtent<'_> {
     }
 }
 
-/// 全シートの再計算。別のシートへの間接参照があるときは、
-/// 参照の先が新しくなるようもう1周する
+/// Recalculates every sheet, each after the sheets it reads
 pub fn recalc_all(book: &mut crate::Book) {
-    // A second round is needed when a formula can read a value that a later sheet calculates:
-    // INDIRECT (the sheet it reads is not known before it is calculated), or a direct
-    // reference (`Sheet2!A1`) to a later sheet that has formulas of its own. A reference to a
-    // sheet that has none, or to an earlier sheet, reads what is final in the first round.
-    let has_formulas: Vec<bool> = book.sheets.iter().map(|s| s.cells.values().any(|c| c.formula.is_some())).collect();
-    let later_names: Vec<Vec<String>> = (0..book.sheets.len())
-        .map(|i| {
-            (i + 1..book.sheets.len())
-                .filter(|&j| has_formulas[j])
-                .map(|j| book.sheets[j].name.to_ascii_uppercase())
-                .collect()
-        })
-        .collect();
-    let later_pats: Vec<Vec<String>> = later_names
-        .iter()
-        .map(|ns| ns.iter().flat_map(|n| [format!("{n}!"), format!("{n}'!")]).collect())
-        .collect();
-    let cross = book.sheets.iter().enumerate().any(|(i, s)| {
-        s.cells.values().any(|c| {
-            c.formula
-                .as_ref()
-                .map(|f| {
-                    contains_ci(f, "INDIRECT")
-                        || (f.contains('!') && later_pats[i].iter().any(|pat| contains_ci(f, pat)))
-                })
-                .unwrap_or(false)
-        })
-    });
-    let mut rounds = if cross { 2 } else { 1 };
-    let mut r = 0;
-    while r < rounds {
-        let mut wrote = false;
-        for i in 0..book.sheets.len() {
-            // The sheets that read a large table are all calculated in this loop
-            wrote |= recalc_book_inner(book, i, false);
-        }
-        // A df wrote a column into a large table of another sheet: the sheets
-        // that read it have to see it, so there is one more round
-        if wrote && r + 1 == rounds && rounds < 3 {
-            rounds += 1;
-        }
-        r += 1;
-    }
+    let readers = sheet_readers(book);
+    let all = vec![true; book.sheets.len()];
+    run_sheets(book, &readers, all);
 }
 
 /// UDF のセルの「関数名+引数」の指紋を取り直す。**関数は回さない** —
@@ -590,7 +693,8 @@ pub(super) fn stamp_py(sheet: &mut Sheet) {
     sheet.py_stamp = h.finish() | 1;
 }
 
-pub(super) fn recalc_impl(sheet: &mut Sheet, others: &[&dyn Grid], at: usize, book_path: &str, date1904: bool) {
+/// Returns whether a value changed (the cells of RAND, NOW and TODAY are not counted).
+pub(super) fn recalc_impl(sheet: &mut Sheet, others: &[&dyn Grid], at: usize, book_path: &str, date1904: bool) -> bool {
     // OFFSET/INDIRECT(計算で決まる参照)とスピルは、1回の走査では依存の順が
     // 読めないことがある — そのときだけ、値が動かなくなるまで回す(上限つき。
     // RAND/NOW 入りの式は毎回変わるので、比較からは外している)
@@ -607,16 +711,19 @@ pub(super) fn recalc_impl(sheet: &mut Sheet, others: &[&dyn Grid], at: usize, bo
                 .unwrap_or(false)
         });
     if !dynamic {
-        recalc_pass(sheet, others, at, book_path, date1904);
+        let changed = recalc_pass(sheet, others, at, book_path, date1904);
         stamp_py(sheet);
-        return;
+        return changed;
     }
+    let mut any = false;
     for _ in 0..5 {
         if !recalc_pass(sheet, others, at, book_path, date1904) {
             break;
         }
+        any = true;
     }
     stamp_py(sheet);
+    any
 }
 
 /// 再計算の1周。値が動いたら true(まだ安定していないかもしれない)

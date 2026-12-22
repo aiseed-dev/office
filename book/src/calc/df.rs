@@ -93,15 +93,6 @@ pub(super) fn flush_queue(book: &mut crate::Book) -> bool {
     }
 }
 
-/// Does this sheet have a df cell that names this table (`売上[`)?
-pub(super) fn names_table(sheet: &Sheet, table: &str) -> bool {
-    let needle = format!("{table}[");
-    sheet
-        .cells
-        .values()
-        .any(|c| c.formula.as_ref().is_some_and(|f| is_df_formula(f) && f.contains(&needle)))
-}
-
 /// One definition.
 #[cfg_attr(not(feature = "polars"), allow(dead_code))]
 struct Def {

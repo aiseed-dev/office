@@ -996,6 +996,11 @@ pub fn excel_default_digit_em(lang: &str) -> f32 {
 #[derive(Debug, Clone, Default)]
 pub struct Sheet {
     pub name: String,
+    /// The `sheetId` of the sheet in the xlsx it was read from, or the one it gets when it is
+    /// saved ([`Book::number_sheets`]). It stays when the sheet is moved or renamed, so that a
+    /// save finds the parts of the original file that belong to this sheet. A copy of a sheet
+    /// is another sheet: it starts with `None`.
+    pub file_id: Option<u32>,
     pub cells: BTreeMap<Pos, Cell>,
     /// セル結合(左上, 右下)。**日本の帳票は結合で見出しを作る**ので、
     /// 読み飛ばして保存すると枠組みが壊れる
@@ -4147,6 +4152,12 @@ impl TableDef {
 #[derive(Debug, Clone, Default)]
 pub struct Book {
     pub sheets: Vec<Sheet>,
+    /// The `sheetId` of each sheet of the xlsx the workbook was read from, in the order of the
+    /// file. The texts of `names_raw` count sheets in this order
+    pub file_sheets: Vec<u32>,
+    /// The highest `sheetId` in use so far, so that the number of a removed sheet does not come
+    /// back for another one
+    pub last_file_id: u32,
     /// The macros the file had (`crate::macros`): never run, and not written by a save.
     /// Empty when the file had none
     pub macro_parts: Vec<String>,

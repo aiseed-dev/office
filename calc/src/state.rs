@@ -1003,6 +1003,7 @@ impl Calc {
             return;
         };
         let mut redo = Vec::new();
+        let mut put_back = Vec::new();
         let first = batch.first().map(|h| h.sheet());
         for h in batch {
             let idx = h.sheet();
@@ -1011,8 +1012,9 @@ impl Calc {
             }
             redo.push(self.ura(&h));
             self.ateru(h);
-            recalc_book(&mut self.book, idx);
+            put_back.push(idx);
         }
+        self.recalc_put_back(put_back);
         self.redo_stack.push(redo);
         if let Some(i) = first {
             self.show_sheet(i);
@@ -1022,21 +1024,31 @@ impl Calc {
         self.status = ui::t!("undone").into();
     }
 
+    /// Calculates the sheets an undo or redo put back, and then once the sheets that read them
+    fn recalc_put_back(&mut self, sheets: Vec<usize>) {
+        for i in &sheets {
+            book::calc::recalc_one(&mut self.book, *i);
+        }
+        book::calc::recalc_readers(&mut self.book, &sheets);
+    }
+
     pub(crate) fn redo_sheet(&mut self) {
         let Some(batch) = self.redo_stack.pop() else {
             self.status = ui::t!("nothing_redo").into();
             return;
         };
         let mut undo = Vec::new();
+        let mut put_back = Vec::new();
         let first = batch.first().map(|h| h.sheet());
         for h in batch {
             let idx = h.sheet();
             if idx < self.book.sheets.len() {
                 undo.push(self.ura(&h));
                 self.ateru(h);
-                recalc_book(&mut self.book, idx);
+                put_back.push(idx);
             }
         }
+        self.recalc_put_back(put_back);
         self.undo_stack.push(undo);
         if let Some(i) = first {
             self.show_sheet(i);

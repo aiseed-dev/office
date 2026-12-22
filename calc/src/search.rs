@@ -425,9 +425,7 @@ impl Calc {
         }
         n += self.large_write_all(large);
         if n > 0 {
-            for i in 0..self.book.sheets.len() {
-                recalc_book(&mut self.book, i);
-            }
+            book::calc::recalc_all(&mut self.book);
             self.dirty = true;
         }
         self.sp_search();

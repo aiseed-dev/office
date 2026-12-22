@@ -1655,6 +1655,9 @@ impl Calc {
         if p.exists() {
             self.keep_version(&p);
         }
+        // The sheets added since the file was opened get their numbers, so that the workbook
+        // and the file agree and the next save finds the parts of each sheet
+        self.book.number_sheets();
         // What the ods writer left out, listed after saving
         let mut ods_left_out: Vec<(String, usize)> = Vec::new();
         // What the xlsx writer left out (by the notes the readers give)

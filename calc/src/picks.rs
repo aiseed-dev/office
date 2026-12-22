@@ -5875,7 +5875,7 @@ impl Calc {
         }
         self.remember_ui();
         let name = self.book.sheets[t].name.clone();
-        self.book.sheets.remove(t);
+        self.book.remove_sheet(t);
         self.sheet_ui.remove(t);
         self.watch.retain(|w| w.0 != t);
         for w in self.watch.iter_mut() {
@@ -5894,7 +5894,8 @@ impl Calc {
         self.sheets_restructured();
         self.restore_ui();
         self.sync_input();
-        recalc_book(&mut self.book, self.active);
+        // The formulas that read the sheet are errors now, on whichever sheet they are
+        book::calc::recalc_all(&mut self.book);
         Ok(name)
     }
 
@@ -5931,8 +5932,7 @@ impl Calc {
             return Err(ui::t!("what_typing_rejected_validation").to_string());
         }
         self.remember_ui();
-        let mut copy = self.book.sheets[t].clone();
-        copy.rename(&new_name);
+        let mut copy = self.book.copy_of_sheet(t, &new_name);
         copy.hidden = false;
         self.book.sheets.insert(t + 1, copy);
         self.sheet_ui.insert(t + 1, self.sheet_ui[t]);

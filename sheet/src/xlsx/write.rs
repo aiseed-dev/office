@@ -483,10 +483,14 @@ pub(super) fn has_persons(book: &Book) -> bool {
     book.sheets.iter().any(|s| s.comments.values().any(|t| !t.entries.is_empty()))
 }
 
-pub(super) fn patch_book_rels(rels: &str, rids: &[Option<String>], n_sheets: usize, persons: bool, chart: &[bool]) -> String {
+pub(super) fn patch_book_rels(rels: &str, rids: &[Option<String>], plan: &SheetPlan, persons: bool, chart: &[bool]) -> String {
     let mut inner = String::new();
+    let mut have = vec![false; plan.rids.len()];
     for (id, ty, target, ext) in parse_rels(rels) {
-        let at = rids.iter().take(n_sheets).position(|r| r.as_deref() == Some(id.as_str()));
+        let at = rids.iter().position(|r| r.as_deref() == Some(id.as_str())).and_then(|k| plan.now_at(k));
+        if let Some(k) = at {
+            have[k] = true;
+        }
         let (ty, target) = match at {
             // A chart sheet is carried as it was (its part is not written again)
             Some(k) if chart.get(k) == Some(&true) => (ty, target),
@@ -508,6 +512,13 @@ pub(super) fn patch_book_rels(rels: &str, rids: &[Option<String>], n_sheets: usi
             esc(&ty),
             esc(&target),
             if ext { r#" TargetMode="External""# } else { "" }
+        ));
+    }
+    // The sheets that the original does not have
+    for (k, rid) in plan.rids.iter().enumerate().filter(|(k, _)| !have[*k]) {
+        inner.push_str(&format!(
+            r#"<Relationship Id="{}" Type="{RNS}/worksheet" Target="worksheets/sheet{}.xml"/>"#,
+            esc(rid), k + 1
         ));
     }
     // **共有文字列の関係は必ず要る。** こちらは必ず xl/sharedStrings.xml を
@@ -547,34 +558,249 @@ pub(super) fn patch_book_rels(rels: &str, rids: &[Option<String>], n_sheets: usi
     )
 }
 
-pub(super) fn patch_sheet_states(workbook: &str, book: &Book) -> String {
-    let mut out = String::new();
-    let mut rest = workbook;
-    let mut i = 0usize;
-    while let Some(p) = rest.find("<sheet ") {
-        let Some(e) = rest[p..].find('>') else { break };
-        let tag = &rest[p..p + e + 1];
-        out.push_str(&rest[..p]);
-        // 既存の state= を落として、必要なら付け直す
-        let mut t = tag.to_string();
-        while let Some(a) = t.find(" state=\"") {
-            if let Some(b) = t[a + 8..].find('"') {
-                t.replace_range(a..a + 8 + b + 1, "");
-            } else {
+/// How the sheets of the workbook go with the sheets of the original file, and what the
+/// written `<sheets>` says of each.
+pub(super) struct SheetPlan {
+    /// For each sheet of the workbook, its place in the original (`None`: not in it)
+    pub from: Vec<Option<usize>>,
+    /// The `sheetId` of each sheet
+    pub ids: Vec<u32>,
+    /// The `r:id` of each sheet
+    pub rids: Vec<String>,
+    /// The `<sheet>` elements of the original, as written there
+    tags: Vec<String>,
+    /// Whether sheets were added, removed, moved or renamed
+    pub changed: bool,
+}
+
+/// The `<sheet>` elements of a workbook.xml with the place of the content of `<sheets>`
+fn sheet_tags(workbook: &str) -> (Option<(usize, usize)>, Vec<String>) {
+    let mut r = Reader::from_str(workbook);
+    let (mut from, mut span, mut tags) = (None, None, Vec::new());
+    loop {
+        let at = r.buffer_position() as usize;
+        match r.read_event() {
+            Ok(Event::Eof) | Err(_) => break,
+            Ok(Event::Start(e)) if local(e.name().as_ref()) == b"sheets" => from = Some(r.buffer_position() as usize),
+            Ok(Event::Start(e)) | Ok(Event::Empty(e)) if from.is_some() && local(e.name().as_ref()) == b"sheet" => {
+                tags.push(workbook[at..r.buffer_position() as usize].to_string());
+            }
+            Ok(Event::End(e)) if local(e.name().as_ref()) == b"sheets" => {
+                span = from.map(|a| (a, at));
                 break;
             }
+            _ => {}
         }
-        if let Some(sh) = book.sheets.get(i).filter(|s| s.hidden) {
-            let cut = t.len() - if t.ends_with("/>") { 2 } else { 1 };
-            let state = if sh.very_hidden { "veryHidden" } else { "hidden" };
-            t.insert_str(cut, &format!(" state=\"{state}\""));
-        }
-        out.push_str(&t);
-        rest = &rest[p + e + 1..];
-        i += 1;
     }
-    out.push_str(rest);
+    (span, tags)
+}
+
+/// The value of an attribute in the text of a start tag, as it is written, with its place
+fn tag_attr(tag: &str, name: &str) -> Option<(usize, usize, String)> {
+    let b = tag.as_bytes();
+    let mut i = 0;
+    while let Some(k) = tag[i..].find(name) {
+        let a = i + k;
+        let e = a + name.len();
+        i = e;
+        if a == 0 || !b[a - 1].is_ascii_whitespace() {
+            continue;
+        }
+        let rest = tag[e..].trim_start();
+        let Some(rest) = rest.strip_prefix('=') else { continue };
+        let rest = rest.trim_start();
+        let q = rest.chars().next().filter(|c| *c == '"' || *c == '\'')?;
+        let v = tag.len() - rest.len() + 1;
+        let len = tag[v..].find(q)?;
+        return Some((a, v + len + 1, tag[v..v + len].to_string()));
+    }
+    None
+}
+
+/// The start tag with the attribute set to `value` (escaped here), or without it
+fn set_tag_attr(tag: &str, name: &str, value: Option<&str>) -> String {
+    let text = value.map(|v| format!("{name}=\"{}\"", esc(v)));
+    match (tag_attr(tag, name), text) {
+        (Some((a, b, _)), Some(t)) => format!("{}{t}{}", &tag[..a], &tag[b..]),
+        (Some((a, b, _)), None) => format!("{}{}", tag[..a].trim_end(), &tag[b..]),
+        (None, Some(t)) => {
+            let cut = tag.len() - if tag.ends_with("/>") { 2 } else { 1 };
+            format!("{} {t}{}", tag[..cut].trim_end(), &tag[cut..])
+        }
+        (None, None) => tag.to_string(),
+    }
+}
+
+fn sheet_state(sh: &book::Sheet) -> Option<&'static str> {
+    match (sh.hidden, sh.very_hidden) {
+        (true, true) => Some("veryHidden"),
+        (true, false) => Some("hidden"),
+        _ => None,
+    }
+}
+
+impl SheetPlan {
+    /// `workbook` and `rels` are the parts of the original (empty when there is none)
+    pub fn new(book: &Book, workbook: &str, rels: &str) -> SheetPlan {
+        let (_, tags) = sheet_tags(workbook);
+        let mut file_ids: Vec<Option<u32>> =
+            tags.iter().map(|t| tag_attr(t, "sheetId").and_then(|v| v.2.trim().parse().ok())).collect();
+        let last = book::fill_sheet_ids(&mut file_ids, 0);
+        let mut from: Vec<Option<usize>> =
+            book.sheets.iter().map(|s| s.file_id.and_then(|id| file_ids.iter().position(|f| *f == Some(id)))).collect();
+        // The second sheet with the same number is a copy
+        for i in 0..from.len() {
+            if from[i].is_some() && from[..i].contains(&from[i]) {
+                from[i] = None;
+            }
+        }
+        // A workbook that was never numbered (made in code and written over an earlier save of
+        // it): its sheets are found by name
+        for i in 0..from.len() {
+            if book.sheets[i].file_id.is_none() {
+                let name = esc(&book.sheets[i].name);
+                let k = tags.iter().position(|t| tag_attr(t, "name").is_some_and(|v| v.2 == name));
+                from[i] = k.filter(|_| !from.contains(&k));
+            }
+        }
+        let mut ids: Vec<Option<u32>> =
+            from.iter().zip(&book.sheets).map(|(k, s)| k.map_or(s.file_id, |k| file_ids[k])).collect();
+        book::fill_sheet_ids(&mut ids, last.max(book.last_file_id));
+        let taken: std::collections::HashSet<String> = parse_rels(rels).into_iter().map(|r| r.0).collect();
+        let orig = sheet_rids(workbook);
+        let mut n = 0;
+        let rids = from
+            .iter()
+            .map(|k| match k.and_then(|k| orig.get(k).cloned().flatten()).filter(|r| taken.contains(r)) {
+                Some(r) => r,
+                None => loop {
+                    n += 1;
+                    let r = format!("rId{n}");
+                    if !taken.contains(&r) {
+                        break r;
+                    }
+                },
+            })
+            .collect();
+        let same = from.len() == tags.len() && from.iter().enumerate().all(|(i, k)| *k == Some(i));
+        let named = tags.iter().zip(&book.sheets).all(|(t, s)| tag_attr(t, "name").is_some_and(|v| v.2 == esc(&s.name)));
+        SheetPlan { from, ids: ids.into_iter().flatten().collect(), rids, changed: !(same && named), tags }
+    }
+
+    /// The place in the workbook of a sheet of the original
+    pub fn now_at(&self, orig: usize) -> Option<usize> {
+        self.from.iter().position(|k| *k == Some(orig))
+    }
+
+    fn tag(&self, book: &Book, i: usize, prefix: &str, rel_ns: bool) -> String {
+        let sh = &book.sheets[i];
+        let kept = self.from[i].map(|k| self.tags[k].clone()).filter(|t| t.contains(&format!("\"{}\"", esc(&self.rids[i]))));
+        let Some(mut t) = kept else {
+            let state = sheet_state(sh).map(|s| format!(" state=\"{s}\"")).unwrap_or_default();
+            let ns = if rel_ns { String::new() } else { format!(" xmlns:r=\"{RNS}\"") };
+            return format!(
+                "<{prefix}sheet{ns} name=\"{}\" sheetId=\"{}\"{state} r:id=\"{}\"/>",
+                esc(&sh.name), self.ids[i], self.rids[i]
+            );
+        };
+        if tag_attr(&t, "name").is_none_or(|v| super::read::unesc(&v.2) != sh.name) {
+            t = set_tag_attr(&t, "name", Some(&sh.name));
+        }
+        t = set_tag_attr(&t, "sheetId", Some(&self.ids[i].to_string()));
+        set_tag_attr(&t, "state", sheet_state(sh))
+    }
+
+    /// The `<sheets>` of the original with the sheets of the workbook in it, and the sheet
+    /// that is on show when the file is opened (`activeTab`), which is counted by place
+    pub fn patch_workbook(&self, workbook: &str, book: &Book) -> String {
+        let (Some((a, b)), _) = sheet_tags(workbook) else { return workbook.to_string() };
+        let open = workbook[..a].rfind('<').map_or("", |i| &workbook[i + 1..a]);
+        let prefix = open.split_whitespace().next().and_then(|n| n.split_once(':')).map(|(p, _)| format!("{p}:")).unwrap_or_default();
+        let rel_ns = workbook[..a].contains(&format!("xmlns:r=\"{RNS}\"")) || workbook[..a].contains(&format!("xmlns:r='{RNS}'"));
+        let list: String = (0..book.sheets.len()).map(|i| self.tag(book, i, &prefix, rel_ns)).collect();
+        let mut out = String::new();
+        let mut rest = &workbook[..a];
+        let moved = self.from.len() != self.tags.len() || self.from.iter().enumerate().any(|(i, k)| *k != Some(i));
+        while let Some(i) = rest.find("workbookView ").filter(|_| moved) {
+            let end = rest[i..].find('>').map_or(rest.len(), |e| i + e + 1);
+            out.push_str(&rest[..i]);
+            let mut t = rest[i..end].to_string();
+            let old = tag_attr(&t, "activeTab").and_then(|v| v.2.parse::<usize>().ok()).unwrap_or(0);
+            let shown = |i: &usize| book.sheets.get(*i).is_some_and(|s| !s.hidden);
+            let new = self
+                .now_at(old)
+                .filter(shown)
+                .or_else(|| (0..book.sheets.len()).find(shown))
+                .unwrap_or(0);
+            t = set_tag_attr(&t, "activeTab", (new > 0).then_some(new.to_string()).as_deref());
+            t = set_tag_attr(&t, "firstSheet", None);
+            out.push_str(&t);
+            rest = &rest[end..];
+        }
+        out.push_str(rest);
+        format!("{out}{list}{}", &workbook[b..])
+    }
+}
+
+/// `docProps/app.xml` without the names of the sheets, which are optional
+/// (ECMA-376 Part 1 22.2.2.8 and 22.2.2.26) and are those of the original
+fn drop_part_titles(app: &str) -> String {
+    let mut s = app.to_string();
+    for el in ["HeadingPairs", "TitlesOfParts"] {
+        let (open, close) = (format!("<{el}>"), format!("</{el}>"));
+        if let (Some(a), Some(b)) = (s.find(&open), s.find(&close)) {
+            s.replace_range(a..b + close.len(), "");
+        }
+    }
+    s
+}
+
+/// The parts that only the removed sheets lead to (their drawings, charts, pictures and
+/// printer settings). `gone` and `kept` are the parts the two groups start from.
+fn parts_left_over(parts: &[(String, Vec<u8>)], gone: Vec<String>, kept: Vec<String>) -> std::collections::HashSet<String> {
+    let reach = |start: Vec<String>, stop: &std::collections::HashSet<String>| {
+        let mut seen = std::collections::HashSet::new();
+        let mut todo = start;
+        while let Some(p) = todo.pop() {
+            if stop.contains(&p) || !seen.insert(p.clone()) {
+                continue;
+            }
+            let (dir, base) = p.rsplit_once('/').unwrap_or(("", &p));
+            let rels = format!("{dir}/_rels/{base}.rels");
+            if let Some((_, buf)) = parts.iter().find(|(n, _)| *n == rels) {
+                for (_, _, t, ext) in parse_rels(&String::from_utf8_lossy(buf)) {
+                    if !ext {
+                        todo.push(part_target(dir, &t));
+                    }
+                }
+            }
+        }
+        seen
+    };
+    let kept = reach(kept, &Default::default());
+    let mut out = reach(gone, &kept);
+    let rels: Vec<String> =
+        out.iter().filter_map(|p| p.rsplit_once('/')).map(|(d, b)| format!("{d}/_rels/{b}.rels")).collect();
+    out.extend(rels);
     out
+}
+
+/// The part that a relationship target names, from the folder `dir` of the part that has it
+fn part_target(dir: &str, target: &str) -> String {
+    if let Some(abs) = target.strip_prefix('/') {
+        return abs.to_string();
+    }
+    let mut at: Vec<&str> = dir.split('/').filter(|s| !s.is_empty()).collect();
+    for s in target.split('/') {
+        match s {
+            ".." => {
+                at.pop();
+            }
+            "." | "" => {}
+            _ => at.push(s),
+        }
+    }
+    at.join("/")
 }
 
 /// 読み取り専用のお願いと、ブックの構造の保護を workbook.xml に織り込む。
@@ -662,6 +888,16 @@ pub(super) fn abs_a1(p: Pos) -> String {
 /// 全シートの名前の定義 + 印刷範囲 + 理解しなかった原文を definedNames の塊にする。
 pub(super) fn defined_names_xml(book: &Book) -> String {
     let mut inner = String::new();
+    // The names kept as text count the sheets in the order of the file they were read from:
+    // counted again in the order of the workbook, and dropped with their sheet
+    let recount = |raw: &String| -> Option<String> {
+        let end = raw.find('>')?;
+        let Some((a, b, v)) = tag_attr(&raw[..=end], "localSheetId") else { return Some(raw.clone()) };
+        let Some(id) = v.parse::<usize>().ok().and_then(|k| book.file_sheets.get(k)) else { return Some(raw.clone()) };
+        let now = book.sheets.iter().position(|s| s.file_id == Some(*id))?;
+        Some(format!("{}localSheetId=\"{now}\"{}", &raw[..a], &raw[b..]))
+    };
+    let raws: Vec<String> = book.names_raw.iter().filter_map(recount).collect();
     // The hidden `_xlnm._FilterDatabase` of a file is written again below from the sheet's
     // filter (LibreOffice finds the AutoFilter by this name)
     // One that points at nothing (`#REF!`) is dropped, and so is one of a sheet that has a filter.
@@ -673,7 +909,7 @@ pub(super) fn defined_names_xml(book: &Book) -> String {
         });
         r.contains("#REF!") || sheet.and_then(|i| book.sheets.get(i)).is_some_and(|s| s.filter.is_some())
     };
-    for raw in book.names_raw.iter().filter(|r| !r.contains("_xlnm._FilterDatabase") || !rewritten(r)) {
+    for raw in raws.iter().filter(|r| !r.contains("_xlnm._FilterDatabase") || !rewritten(r)) {
         inner.push_str(raw);
     }
     for (i, sh) in book.sheets.iter().enumerate() {
@@ -1515,9 +1751,12 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
     }
     // 原本の部品と、各シートの引き継ぎ要素(印刷まわり・図形)を先に読む
     let mut carried: Vec<(String, Vec<u8>)> = Vec::new();
+    // How the sheets go with those of the original; made again below when there is one
+    let mut plan = SheetPlan::new(book, "", "");
     // Chart sheets are carried over only when there is an original file to carry them from
-    let chart_kept: Vec<bool> = book.sheets.iter().map(|s| s.chartsheet && original.is_some()).collect();
-    let any_chart = chart_kept.iter().any(|&c| c);
+    let mut chart_kept = vec![false; book.sheets.len()];
+    // The parts of the original that only its removed sheets use
+    let mut left_over: std::collections::HashSet<String> = Default::default();
     let mut sheet_extras: Vec<String> = Vec::new();
     // The legacy drawing of each sheet (form controls, embedded objects) and the VML parts
     let mut sheet_legacy: Vec<LegacyCarry> = Vec::new();
@@ -1550,6 +1789,10 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 let _ = f.read_to_string(&mut orig_wb_rels);
             }
             let orig_rids = sheet_rids(&orig_wb);
+            plan = SheetPlan::new(book, &orig_wb, &orig_wb_rels);
+            for (i, sh) in book.sheets.iter().enumerate() {
+                chart_kept[i] = sh.chartsheet && plan.from[i].is_some();
+            }
             let orig_parts: Vec<String> = {
                 let entries: Vec<String> = (0..z.len())
                     .filter_map(|i| z.by_index(i).ok().map(|f| f.name().to_string()))
@@ -1569,8 +1812,10 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                     .collect();
                 sheet_parts(&orig_rids, &rels, &entries, &parts)
             };
-            // 部品名 → そのシートの並び順
-            let book_at = |part: &str| orig_parts.iter().position(|p| p == part);
+            // The place in the workbook of the sheet a part of the original belongs to
+            let book_at = |part: &str| orig_parts.iter().position(|p| p == part).and_then(|k| plan.now_at(k));
+            // The relationships of the sheets that are not in the workbook any more
+            let mut gone_rels: Vec<String> = Vec::new();
             for i in 0..z.len() {
                 let Ok(mut f) = z.by_index(i) else { continue };
                 let name = f.name().to_string();
@@ -1629,8 +1874,8 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                     // 原本の definedNames を置き換えて持ち越す
                     let s = String::from_utf8_lossy(&buf).to_string();
                     let patched = patch_defined_names(&s, &defined_names_xml(book));
-                    // 隠しシートの state はこちらのモデルが正(原文へ属性差し替え)
-                    let patched = patch_sheet_states(&patched, book);
+                    // The sheets are the model's: their names, order and state
+                    let patched = plan.patch_workbook(&patched, book);
                     // 計算方法もこちらが正(F9 で手動にしたら残す)
                     let patched = patch_calc_pr(&patched, book.calc_manual);
                     // 読み取り専用のお願い(鍵ではない)
@@ -1721,13 +1966,15 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                             orig_sheet_rels.push(None);
                         }
                         orig_sheet_rels[k] = Some(String::from_utf8_lossy(&buf).to_string());
+                    } else {
+                        gone_rels.push(String::from_utf8_lossy(&buf).to_string());
                     }
                     continue;
                 }
                 if name == "xl/_rels/workbook.xml.rels" {
                     // 本体は並び順の番号で書き出すので、的もそこへ向け直す
                     let s = String::from_utf8_lossy(&buf).to_string();
-                    let fixed = patch_book_rels(&s, &orig_rids, book.sheets.len(), has_persons(book), &chart_kept);
+                    let fixed = patch_book_rels(&s, &orig_rids, &plan, has_persons(book), &chart_kept);
                     carried.push((name, fixed.into_bytes()));
                     continue;
                 }
@@ -1736,11 +1983,45 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
                 if (is_vba_part(&name) || name.to_ascii_lowercase().starts_with("xl/_rels/vbaproject")) && !book::macros::keep_vba() {
                     continue;
                 }
+                if name == "docProps/app.xml" && plan.changed {
+                    carried.push((name, drop_part_titles(&String::from_utf8_lossy(&buf)).into_bytes()));
+                    continue;
+                }
                 if !regenerated {
                     carried.push((name, buf));
                 }
             }
+            let gone_sheets: Vec<String> = (0..orig_parts.len()).filter(|k| plan.now_at(*k).is_none()).map(|k| orig_parts[k].clone()).collect();
+            if !gone_sheets.is_empty() {
+                let targets = |rels: &str| -> Vec<String> {
+                    parse_rels(rels).into_iter().filter(|r| !r.3).map(|r| part_target("xl/worksheets", &r.2)).collect()
+                };
+                let mut gone: Vec<String> = gone_rels.iter().flat_map(|r| targets(r)).collect();
+                gone.extend(gone_sheets.into_iter().filter(|p| !p.starts_with("xl/worksheets/")));
+                let mut kept: Vec<String> = orig_sheet_rels.iter().flatten().flat_map(|r| targets(r)).collect();
+                for (owner, dir) in [("_rels/.rels", ""), ("xl/_rels/workbook.xml.rels", "xl")] {
+                    if let Some((_, buf)) = carried.iter().find(|(n, _)| n == owner) {
+                        let rels = parse_rels(&String::from_utf8_lossy(buf));
+                        kept.extend(rels.into_iter().filter(|r| !r.3).map(|r| part_target(dir, &r.2)));
+                    }
+                }
+                left_over = parts_left_over(&carried, gone, kept);
+                carried.retain(|(n, _)| !left_over.contains(n));
+            }
         }
+    }
+
+    let any_chart = chart_kept.iter().any(|&c| c);
+    // The drawing part of a sheet that gets its first drawing: a name no carried part has
+    // (a sheet that was moved keeps the part it had)
+    let mut drawing_no: Vec<usize> = Vec::new();
+    for i in 0..book.sheets.len() {
+        let taken = |n: usize| {
+            let name = format!("xl/drawings/drawingC{n}.xml");
+            drawing_no.contains(&n) || carried.iter().any(|(c, _)| *c == name)
+        };
+        let n = (i + 1..).find(|n| !taken(*n)).unwrap_or(i + 1);
+        drawing_no.push(n);
     }
 
     // The legacy drawing of every sheet: what is carried as it was, and what is merged into the
@@ -2204,13 +2485,13 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             }
             None => {
                 fresh_parts.push((
-                    format!("xl/drawings/drawingC{}.xml", i + 1),
+                    format!("xl/drawings/drawingC{}.xml", drawing_no[i]),
                     format!(
                         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<xdr:wsDr xmlns:xdr=\"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">{anchors}</xdr:wsDr>"
                     ),
                 ));
                 fresh_parts.push((
-                    format!("xl/drawings/_rels/drawingC{}.xml.rels", i + 1),
+                    format!("xl/drawings/_rels/drawingC{}.xml.rels", drawing_no[i]),
                     format!(
                         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">{rels_add}</Relationships>"
                     ),
@@ -2332,6 +2613,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             (is_vba_part(part) && !book::macros::keep_vba())
                 || part.starts_with("/xl/tables/")
                 || part == "/xl/metadata.xml"
+                || left_over.contains(part.trim_start_matches('/'))
                 || (orig_ct.is_some()
                     && (part.starts_with("/xl/worksheets/")
                         || (part.starts_with("/xl/chartsheets/") && !any_chart)
@@ -2527,7 +2809,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
 
     let sheets_xml: String = book.sheets.iter().enumerate()
         .map(|(i, s)| format!(r#"<sheet name="{}" sheetId="{}"{} r:id="rId{}"/>"#,
-                              esc(&s.name), i + 1,
+                              esc(&s.name), plan.ids[i],
                               match (s.hidden, s.very_hidden) {
                                   (true, true) => r#" state="veryHidden""#,
                                   (true, false) => r#" state="hidden""#,
@@ -3638,7 +3920,7 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             if (!sh.images_new.is_empty() || !sh.shapes_new.is_empty()) && !had_drawing {
                 inner.push_str(&format!(
                     r#"<Relationship Id="rIdDRW" Type="{RNS}/drawing" Target="../drawings/drawingC{}.xml"/>"#,
-                    i + 1
+                    drawing_no[i]
                 ));
             }
             {

@@ -33,7 +33,7 @@ use book::{
     format_value, rename_sheet_refs, BStyle, Edge, FreezePane, HAlign, SheetImage, VAlign,
 };
 use book::{Cell, Pos, Value};
-use book::calc::{recalc_all, recalc_book};
+use book::calc::{reads_itself, recalc_all, recalc_book, recalc_one, recalc_readers};
 use sheet::xlsx;
 
 /// What `formats` and `copy_format` say for a book that has no folder yet
@@ -50,12 +50,16 @@ struct Inner {
     /// For a book made by `fill`: the form and the data it was filled from,
     /// so the draw list can name the fields
     made_from: Option<(book::Book, book::Book)>,
+    /// The sheets that were written to and calculated, while the sheets that read them are not
+    /// calculated yet: that is done when something is read ([`Inner::settle`]), so that a loop
+    /// that writes many cells does not calculate a summary sheet for each of them
+    pending: Vec<usize>,
     /// The folder of the `.sheet.adoc` the book was opened from or saved as: its formats
     /// (`書式/名前.tmpl.adoc`) are looked for there. `None` for any other book.
     dir: Option<std::path::PathBuf>,
 }
 
-fn lock(inner: &Arc<Mutex<Inner>>) -> PyResult<MutexGuard<'_, Inner>> {
+fn lock_as_is(inner: &Arc<Mutex<Inner>>) -> PyResult<MutexGuard<'_, Inner>> {
     // A cell function runs while the book is locked for the recalculation,
     // so touching a book from inside one would wait forever
     if IN_CELL_FUNCTION.with(|c| c.get()) {
@@ -64,6 +68,22 @@ fn lock(inner: &Arc<Mutex<Inner>>) -> PyResult<MutexGuard<'_, Inner>> {
     inner
         .lock()
         .map_err(|_| PyValueError::new_err("別の操作が失敗した後で、ブックの状態が信用できない"))
+}
+
+/// The book, with every sheet calculated
+fn lock(inner: &Arc<Mutex<Inner>>) -> PyResult<MutexGuard<'_, Inner>> {
+    let mut g = lock_as_is(inner)?;
+    g.settle();
+    Ok(g)
+}
+
+impl Inner {
+    fn settle(&mut self) {
+        if !self.pending.is_empty() {
+            let from = std::mem::take(&mut self.pending);
+            recalc_readers(&mut self.book, &from);
+        }
+    }
 }
 
 fn parse_ref(s: &str) -> PyResult<Pos> {
@@ -273,7 +293,7 @@ impl PyBook {
                 book: book::Book::new(),
                 original: None,
                 unsupported: Vec::new(),
-                made_from: None, dir: None,
+                pending: Vec::new(), made_from: None, dir: None,
             })),
         }
     }
@@ -329,7 +349,7 @@ impl PyBook {
             }
             recalc_all(&mut book);
             return Ok(PyBook {
-                inner: Arc::new(Mutex::new(Inner { book, original: None, unsupported: report.into_iter().map(|r| (r, 1)).collect(), made_from: None, dir: Some(dir.to_path_buf()) })),
+                inner: Arc::new(Mutex::new(Inner { book, original: None, unsupported: report.into_iter().map(|r| (r, 1)).collect(), pending: Vec::new(), made_from: None, dir: Some(dir.to_path_buf()) })),
             });
         }
         let bytes = std::fs::read(path)
@@ -340,7 +360,7 @@ impl PyBook {
                 .map_err(|e| PyIOError::new_err(format!("{path}: ods として読めない: {e}")))?;
             recalc_all(&mut book);
             return Ok(PyBook {
-                inner: Arc::new(Mutex::new(Inner { book, original: None, unsupported: rep.unsupported, made_from: None, dir: None })),
+                inner: Arc::new(Mutex::new(Inner { book, original: None, unsupported: rep.unsupported, pending: Vec::new(), made_from: None, dir: None })),
             });
         }
         // An .xls (Excel 97-2003) opens through the reader the app uses (sheet::xls). It keeps
@@ -350,7 +370,7 @@ impl PyBook {
                 .map_err(|e| PyIOError::new_err(format!("{path}: xls として読めない: {e}")))?;
             recalc_all(&mut book);
             return Ok(PyBook {
-                inner: Arc::new(Mutex::new(Inner { book, original: None, unsupported: rep.unsupported, made_from: None, dir: None })),
+                inner: Arc::new(Mutex::new(Inner { book, original: None, unsupported: rep.unsupported, pending: Vec::new(), made_from: None, dir: None })),
             });
         }
         let opts = xlsx::ReadOptions { platform, date1904: None, time_zone: time_zone.map(str::to_string) };
@@ -362,7 +382,7 @@ impl PyBook {
                 book,
                 original: Some(bytes),
                 unsupported: rep.unsupported,
-                made_from: None, dir: None,
+                pending: Vec::new(), made_from: None, dir: None,
             })),
         })
     }
@@ -383,7 +403,7 @@ impl PyBook {
                 book,
                 original: None,
                 unsupported: Vec::new(),
-                made_from: Some((f, d)), dir: None,
+                pending: Vec::new(), made_from: Some((f, d)), dir: None,
             })),
         })
     }
@@ -729,11 +749,9 @@ impl PyBook {
             .book
             .sheets
             .iter()
-            .find(|s| s.name == name)
+            .position(|s| s.name == name)
             .ok_or_else(|| PyKeyError::new_err(format!("シートが無い: {name:?}")))?;
-        let mut copy = src.clone();
-        // A large-table sheet names its table after the sheet
-        copy.rename(new_name);
+        let copy = g.book.copy_of_sheet(src, new_name);
         g.book.sheets.push(copy);
         let idx = g.book.sheets.len() - 1;
         Ok(PySheet { inner: Arc::clone(&self.inner), idx })
@@ -754,7 +772,7 @@ impl PyBook {
             .iter()
             .position(|s| s.name == name)
             .ok_or_else(|| PyKeyError::new_err(format!("シートが無い: {name:?}")))?;
-        g.book.sheets.remove(idx);
+        g.book.remove_sheet(idx);
         recalc_all(&mut g.book);
         Ok(())
     }
@@ -944,7 +962,12 @@ struct PySheet {
 
 impl PySheet {
     fn with<T>(&self, f: impl FnOnce(&mut book::Sheet) -> PyResult<T>) -> PyResult<T> {
-        let mut g = lock(&self.inner)?;
+        let mut g = lock_as_is(&self.inner)?;
+        // What was written on this sheet itself cannot be waiting for the others, unless they
+        // lead back to it
+        if g.pending.iter().any(|i| *i != self.idx) || !g.pending.is_empty() && reads_itself(&g.book, self.idx) {
+            g.settle();
+        }
         let s = g
             .idx_sheet(self.idx)
             .ok_or_else(|| PyKeyError::new_err("このシートはもうブックに無い"))?;
@@ -954,12 +977,16 @@ impl PySheet {
     /// 書き換えてから、**ブック全体の文脈で**このシートを再計算する
     /// (INDIRECT("別の表!A1") も解ける)
     fn with_calc<T>(&self, f: impl FnOnce(&mut book::Sheet) -> PyResult<T>) -> PyResult<T> {
-        let mut g = lock(&self.inner)?;
+        let mut g = lock_as_is(&self.inner)?;
         let s = g
             .idx_sheet(self.idx)
             .ok_or_else(|| PyKeyError::new_err("このシートはもうブックに無い"))?;
         let r = f(s)?;
-        recalc_book(&mut g.book, self.idx);
+        recalc_one(&mut g.book, self.idx);
+        let at = self.idx;
+        if !g.pending.contains(&at) {
+            g.pending.push(at);
+        }
         Ok(r)
     }
 }

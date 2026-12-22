@@ -581,6 +581,9 @@ pub fn rename_sheet_refs(book: &mut Book, old: &str, new: &str) -> usize {
             }
         }
     }
+    for raw in &mut book.names_raw {
+        crate::sheetlist::rewrite_raw_name(raw, rewrite);
+    }
     n
 }
 
@@ -604,7 +607,7 @@ impl MoveSpec<'_> {
     }
 }
 
-fn quote_sheet(name: &str) -> String {
+pub(crate) fn quote_sheet(name: &str) -> String {
     let plain = !name.is_empty()
         && !name.chars().next().unwrap().is_ascii_digit()
         && name.chars().all(|c| c.is_alphanumeric() || c == '_');

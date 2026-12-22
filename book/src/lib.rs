@@ -77,6 +77,7 @@ mod preset_gen;
 /// その定義を点の列にする解釈器
 mod preset_spec;
 mod refs;
+mod sheetlist;
 mod types;
 
 pub use preset_spec::{spec_has, spec_names, spec_polys, Poly};
@@ -86,6 +87,7 @@ pub use refs::{
     formula_from_r1c1, formula_to_r1c1, map_refs, offset_refs, offset_refs_local, rename_refs_in,
     move_refs_in, rename_sheet_refs, retarget_refs, shift_refs, MapRef, MoveSpec,
 };
+pub use sheetlist::{drop_refs_in, fill_sheet_ids};
 pub use types::*;
 
 mod boolops;
