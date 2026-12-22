@@ -2717,6 +2717,31 @@ impl Calc {
         })
     }
 
+    /// The sheet is protected with a password: what the protection allows, and the ranges it
+    /// leaves open, change only after it is released with the password. Says so in the status.
+    pub(crate) fn password_holds_protection(&mut self) -> bool {
+        if self.sheet().protected && self.sheet().protect_key.is_some() {
+            self.status = ui::t!("pw_unprot_sheet_desc").into();
+            true
+        } else {
+            false
+        }
+    }
+
+    /// A cell in the selected rows (in the columns the sheet uses) is locked
+    pub(crate) fn sel_rows_have_locked(&self) -> bool {
+        let (a, b) = self.sel_rect();
+        let cols = self.sheet().extent().1.max(1);
+        (a.row..=b.row).any(|r| (0..cols).any(|c| self.cell_locked(Pos::new(r, c))))
+    }
+
+    /// A cell in the selected columns (in the rows the sheet uses) is locked
+    pub(crate) fn sel_cols_have_locked(&self) -> bool {
+        let (a, b) = self.sel_rect();
+        let rows = self.sheet().extent().0.max(1);
+        (a.col..=b.col).any(|c| (0..rows).any(|r| self.cell_locked(Pos::new(r, c))))
+    }
+
     /// 選んでいる範囲に、保護で書けないセルが1つでもあるか
     pub(crate) fn sel_locked(&self) -> bool {
         if !self.sheet().protected && !self.part_ro() {

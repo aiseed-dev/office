@@ -274,6 +274,10 @@ impl Calc {
             "prot-allow" => {
                 let name = v.trim_start_matches(['☑', '☐']).trim().to_string();
                 self.commit();
+                if self.password_holds_protection() {
+                    self.close_pick();
+                    return;
+                }
                 self.dirty = true;
                 self.sheet_mut().protect_allow.toggle(&name);
                 let a = self.sheet().protect_allow.clone();
@@ -1937,6 +1941,23 @@ impl Calc {
             return;
         }
         self.commit();
+        // Every path (ribbon, context menu, keys) comes here: a protected sheet allows what its
+        // list says, and rows and columns with a locked cell are never deleted (Excel and
+        // Euro-Office)
+        if self.sheet().protected || self.part_ro() {
+            let a = self.sheet().protect_allow.clone();
+            let ok = !self.part_ro()
+                && match (insert, rows) {
+                    (true, true) => a.insert_rows,
+                    (true, false) => a.insert_cols,
+                    (false, true) => a.delete_rows && !self.sel_rows_have_locked(),
+                    (false, false) => a.delete_cols && !self.sel_cols_have_locked(),
+                };
+            if !ok {
+                self.status = Self::protected_msg().into();
+                return;
+            }
+        }
         self.checkpoint_book();
         let (a, b) = self.sel_rect();
         let n = if rows { b.row - a.row + 1 } else { b.col - a.col + 1 };

@@ -2060,6 +2060,10 @@ impl Calc {
             // **鍵は持ちません** — password を書かず、掛けた振りをしません
             "prot-range" => {
                 self.commit();
+                if self.password_holds_protection() {
+                    cx.notify();
+                    return;
+                }
                 if self.anchor.is_none() {
                     self.status = ui::t!("select_range_first").into();
                     return;
@@ -2070,7 +2074,8 @@ impl Calc {
                 let ima = self.sheet().protect_ranges.iter().position(|(_, r)| *r == sq);
                 match ima {
                     Some(i) => {
-                        self.sheet_mut().protect_ranges.remove(i);
+                        let (gone, _) = self.sheet_mut().protect_ranges.remove(i);
+                        self.sheet_mut().protect_range_keys.remove(&gone);
                         self.status = ui::tf!("range_protection_removed", sq).into();
                     }
                     None => {
@@ -2140,6 +2145,10 @@ impl Calc {
             // 保護中に何を許すか(本家の「このシートのすべてのユーザーに
             // 許可する操作」)。✓ の一覧を押して入切する
             "prot-allow" => {
+                if self.password_holds_protection() {
+                    cx.notify();
+                    return;
+                }
                 let at = self.pop_anchor();
                 let a = self.sheet().protect_allow.clone();
                 // ☑/☐ は**見出しだけ**に付ける(鍵は名前そのもの — 入切の照合が走る)。

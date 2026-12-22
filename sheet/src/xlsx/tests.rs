@@ -1044,6 +1044,29 @@ mod carry_tests {
     }
 
 
+    /// The password of an allowed range (18.3.1.79) is kept by a plain save
+    #[test]
+    fn the_password_of_a_protected_range_survives_a_save() {
+        let mut b = Book::new();
+        let sh = &mut b.sheets[0];
+        sh.protected = true;
+        sh.protect_ranges.push(("Range 1".into(), "B2:C3".into()));
+        sh.protect_range_keys.insert("Range 1".into(), vec![
+            ("algorithmName".into(), "SHA-512".into()), ("hashValue".into(), "AAAA".into()),
+            ("saltValue".into(), "BBBB".into()), ("spinCount".into(), "100000".into()),
+        ]);
+        let mut buf = Vec::new();
+        crate::xlsx::write(&b, Cursor::new(&mut buf)).unwrap();
+        let (back, _) = crate::xlsx::read(Cursor::new(&buf)).unwrap();
+        assert_eq!(back.sheets[0].protect_range_keys, b.sheets[0].protect_range_keys);
+        let mut saved = Vec::new();
+        crate::xlsx::write(&back, Cursor::new(&mut saved)).unwrap();
+        let mut z = zip::ZipArchive::new(Cursor::new(&saved)).unwrap();
+        let mut x = String::new();
+        z.by_name("xl/worksheets/sheet1.xml").unwrap().read_to_string(&mut x).unwrap();
+        assert!(x.contains(r#"hashValue="AAAA""#) && x.contains(r#"saltValue="BBBB""#), "{x}");
+    }
+
     #[test]
     fn sparkline_point_markers_round_trip() {
         use book::SparkMarks;
@@ -6774,5 +6797,61 @@ mod own_objects_tests {
         let second = save(&b1, Some(&first));
         let (b2, _) = read(Cursor::new(second)).unwrap();
         assert_eq!((b2.sheets[0].images.len(), b2.sheets[0].shapes_new.len()), (1, 1));
+    }
+}
+
+#[cfg(test)]
+mod empty_form_tests {
+    use super::*;
+
+    /// An element read only in its empty form is read in its start-and-end form too
+    /// (Euro-Office writes `<x a="1"></x>`).
+    #[test]
+    fn elements_without_children_are_read_in_either_form() {
+        for empty in [true, false] {
+            let el = |open: &str, name: &str| if empty { format!("<{open}/>") } else { format!("<{open}></{name}>") };
+            let xml = format!(
+                r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr>{}</sheetPr><sheetData/>{}<protectedRanges>{}</protectedRanges>{}</worksheet>"#,
+                el(r#"tabColor rgb="FF00FF00""#, "tabColor"),
+                el(r#"sheetProtection sheet="1" hashValue="HH""#, "sheetProtection"),
+                el(r#"protectedRange sqref="B2:C3" name="R" hashValue="KK""#, "protectedRange"),
+                el(r#"pageMargins left="1" right="1" top="1" bottom="1" header="0.5" footer="0.5""#, "pageMargins"),
+            );
+            let mut rep = Report::default();
+            let sh = crate::xlsx::read::parse_sheet(&xml, &[], &[], &[], &[], "S", &mut rep);
+            assert!(sh.protected, "sheetProtection was not read (empty form: {empty})");
+            assert_eq!(sh.protect_ranges, vec![("R".to_string(), "B2:C3".to_string())], "{empty}");
+            assert_eq!(sh.protect_range_keys.get("R").map(|k| k.len()), Some(1), "{empty}");
+            assert_eq!(sh.tab_color.as_deref(), Some("FF00FF00"), "{empty}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod empty_pt_tests {
+    use super::*;
+
+    /// The points of a drawn line made by Euro-Office, `<a:pt x=".." y=".."></a:pt>`, are read
+    /// as those of `<a:pt x=".." y=".."/>`.
+    #[test]
+    fn the_points_of_a_freeform_are_read_in_either_form() {
+        let mut got = Vec::new();
+        for empty in [true, false] {
+            let pt = |x: i32, y: i32| if empty { format!(r#"<a:pt x="{x}" y="{y}"/>"#) } else { format!(r#"<a:pt x="{x}" y="{y}"></a:pt>"#) };
+            let xml = format!(
+                r#"<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:twoCellAnchor><xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>4</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="2" name="Pen"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100" cy="100"/></a:xfrm><a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="r" b="b"/><a:pathLst><a:path w="100" h="100"><a:moveTo>{}</a:moveTo><a:lnTo>{}</a:lnTo><a:lnTo>{}</a:lnTo></a:path></a:pathLst></a:custGeom><a:ln w="9525"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln></xdr:spPr></xdr:sp><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>"#,
+                pt(0, 0), pt(50, 100), pt(100, 20)
+            );
+            let n = crate::xlsx::read::parse_drawing_anchors(&xml)
+                .into_iter()
+                .map(|(.., k)| match k {
+                    crate::xlsx::read::DrawKind::Shape(sp) => sp.points.len(),
+                    _ => 0,
+                })
+                .sum::<usize>();
+            got.push(n);
+        }
+        assert_eq!(got[0], 3, "the empty form is the reference");
+        assert_eq!(got[0], got[1], "points in the start-and-end form were dropped: {got:?}");
     }
 }

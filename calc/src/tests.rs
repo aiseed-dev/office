@@ -14027,3 +14027,43 @@ mod save_while_typing_tests {
         });
     }
 }
+
+/// A sheet protected with a password: the list of allowed actions and the allowed ranges do not
+/// change without releasing it; rows with a locked cell are not deleted even when deleting rows
+/// is allowed (Excel and Euro-Office).
+#[cfg(test)]
+mod protection_password_tests {
+    use crate::*;
+
+    #[gpui::test]
+    fn a_password_holds_the_allowed_actions_and_locked_rows_stay(cx: &mut gpui::TestAppContext) {
+        let c = cx.update(|cx| cx.new(|cx| Calc::new(None, cx)));
+        c.update(cx, |this, cx| {
+            for r in 0..3 {
+                this.sheet_mut().set(Pos::new(r, 0), Cell::input("x"));
+            }
+            this.book.sheets[0].protected = true;
+            this.book.sheets[0].protect_allow.delete_rows = true;
+            this.book.sheets[0].protect_key = Some(book::ProtectKey::new("pw"));
+            this.cursor = Pos::new(1, 0);
+            this.anchor = None;
+            // Allowed actions: a click on an item does not toggle it
+            let before = this.book.sheets[0].protect_allow.clone();
+            this.pick_kind = "prot-allow";
+            this.apply_pick("insert_rows", cx);
+            assert_eq!(this.book.sheets[0].protect_allow, before, "allowed actions changed without the password");
+            // Protect range
+            this.run_cmd("prot-range", cx);
+            assert!(this.book.sheets[0].protect_ranges.is_empty(), "a range was opened without the password");
+            // Delete row 2: A2 is locked
+            this.whole_lines(false, true);
+            assert_eq!(this.sheet().extent().0, 3, "a locked row was deleted");
+            // With the cell unlocked the row goes
+            let mut c = Cell::input("x");
+            c.fmt.unlocked = true;
+            this.sheet_mut().set(Pos::new(1, 0), c);
+            this.whole_lines(false, true);
+            assert_eq!(this.sheet().extent().0, 2, "an unlocked row was not deleted");
+        });
+    }
+}

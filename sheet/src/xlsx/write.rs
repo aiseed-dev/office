@@ -3552,13 +3552,19 @@ pub fn write_with<R: Read + Seek, W: Write + Seek>(
             w.write_event(Event::Empty(pr)).unwrap();
         }
         // **範囲ごとの保護**(2026-08-30)。作法どおり sheetProtection の
-        // 直後です。**鍵は書きません** — 掛けた振りをしないためです
+        // 直後です。The password hash of a range is written as the file had it
         if !sh.protect_ranges.is_empty() {
             w.write_event(Event::Start(BytesStart::new("protectedRanges"))).unwrap();
             for (na, hani) in &sh.protect_ranges {
                 let mut r = BytesStart::new("protectedRange");
                 r.push_attribute(("sqref", hani.as_str()));
                 r.push_attribute(("name", na.as_str()));
+                // The password and owners the file gave the range stay as written (18.3.1.79)
+                if let Some(k) = sh.protect_range_keys.get(na) {
+                    for (a, v) in k {
+                        r.push_attribute((a.as_str(), v.as_str()));
+                    }
+                }
                 w.write_event(Event::Empty(r)).unwrap();
             }
             w.write_event(Event::End(BytesEnd::new("protectedRanges"))).unwrap();

@@ -1141,6 +1141,11 @@ pub struct Sheet {
     /// **鍵は持ちません。** password は書かず、掛けた振りをしません
     /// (`read_only_rec` と同じ考えです。2026-08-30 発注者「範囲を保護」)。
     pub protect_ranges: Vec<(String, String)>,
+    /// What a file said of the password and the owners of a range of `protect_ranges`, by the
+    /// name of the range: `algorithmName`, `hashValue`, `saltValue`, `spinCount`, `password`
+    /// and `securityDescriptor` of `protectedRange` (ECMA-376 18.3.1.79). Kept as written so
+    /// that a save does not drop the password of a range.
+    pub protect_range_keys: std::collections::BTreeMap<String, Vec<(String, String)>>,
     /// 名前の定義。式の中で名前が使える。
     /// workbook.xml の definedNames と往復する
     pub names: Vec<DefinedName>,

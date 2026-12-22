@@ -27,6 +27,30 @@ impl Report {
     pub fn is_lossless(&self) -> bool { self.unsupported.is_empty() }
 }
 
+/// The next event. A start tag that is at once followed by its end tag, `<x a="1"></x>`, is
+/// what some writers (Euro-Office among them) make of an element without children; it comes as
+/// the empty element `<x a="1"/>`, so that the code that reads the attributes of empty elements
+/// sees it too. Elements named in `skip` (text and the like) are left as they are.
+pub(super) fn next_leaf<'b>(
+    r: &mut Reader<&[u8]>,
+    buf: &'b mut Vec<u8>,
+    skip: &[&[u8]],
+) -> quick_xml::Result<Event<'b>> {
+    let ev = r.read_event_into(buf)?;
+    if let Event::Start(e) = &ev {
+        if !skip.contains(&local(e.name().as_ref())) {
+            let mut peek = r.clone();
+            let mut t = Vec::new();
+            if matches!(peek.read_event_into(&mut t), Ok(Event::End(_))) {
+                let mut t2 = Vec::new();
+                let _ = r.read_event_into(&mut t2);
+                return Ok(Event::Empty(e.clone()));
+            }
+        }
+    }
+    Ok(ev)
+}
+
 pub(super) fn local(n: &[u8]) -> &[u8] {
     match n.iter().position(|b| *b == b':') { Some(i) => &n[i + 1..], None => n }
 }
@@ -787,7 +811,7 @@ pub(super) fn parse_diagram_drawing(
     let mut in_grp_pr = false;
     loop {
         let before = last;
-        let ev = r.read_event_into(&mut buf);
+        let ev = next_leaf(&mut r, &mut buf, &[b"t"]);
         last = r.buffer_position() as usize;
         match ev {
             Ok(Event::Eof) | Err(_) => break,
@@ -1619,7 +1643,7 @@ pub(super) fn parse_drawing_anchors_spans(
     let (mut fill_kimatta, mut line_kimatta) = (false, false);
     let mut cur: Vec<u8> = Vec::new();
     loop {
-        let ev = r.read_event_into(&mut buf);
+        let ev = next_leaf(&mut r, &mut buf, &[b"t"]);
         let start_pos = last_pos;
         last_pos = r.buffer_position() as usize;
         while spans.len() < out.len() {
@@ -2661,6 +2685,14 @@ pub(super) fn parse_threaded_comments(
     out
 }
 
+/// Elements of a sheet part that keep their start and end form when nothing is between them
+/// (cells, rows, texts and formulas carry state from the one to the other)
+const SHEET_TEXT_ELEMENTS: &[&[u8]] = &[
+    b"c", b"row", b"f", b"v", b"t", b"is", b"rPh", b"sheetData", b"worksheet", b"sheetView",
+    b"sheetViews", b"customSheetView", b"oddHeader", b"oddFooter", b"evenHeader", b"evenFooter",
+    b"firstHeader", b"firstFooter", b"headerFooter", b"rowBreaks", b"colBreaks",
+];
+
 pub(super) fn parse_sheet(xml: &str, shared: &[String], rubies: &[Option<String>],
                runs: &[Vec<book::RichRun>],
                styles: &[book::CellFormat], name: &str, rep: &mut Report) -> Sheet {
@@ -2692,7 +2724,7 @@ pub(super) fn parse_sheet(xml: &str, shared: &[String], rubies: &[Option<String>
     let mut style: Option<usize> = None;
     let mut buf = Vec::new();
     loop {
-        match r.read_event_into(&mut buf) {
+        match next_leaf(&mut r, &mut buf, SHEET_TEXT_ELEMENTS) {
             Ok(Event::Eof) | Err(_) => break,
             Ok(Event::Start(e)) => match local(e.name().as_ref()) {
                 // 印刷のヘッダー/フッター(文字は子の Text で拾う)
@@ -2893,11 +2925,15 @@ pub(super) fn parse_sheet(xml: &str, shared: &[String], rubies: &[Option<String>
                         attr(&e, "theme").map(|t| format!("theme:{t}:{}", attr(&e, "tint").unwrap_or_default()))
                     });
                 }
-                // **範囲ごとの保護**(2026-08-30)。鍵は読みません — 持たない
-                // 物を持っている顔をしないためです
+                // **範囲ごとの保護**(2026-08-30)。The password hash of a range is kept as written
                 b"protectedRange" => {
                     if let Some(sq) = attr(&e, "sqref") {
                         let na = attr(&e, "name").unwrap_or_default();
+                        let k: Vec<(String, String)> = ["algorithmName", "hashValue", "saltValue", "spinCount", "password", "securityDescriptor"]
+                            .iter().filter_map(|n| attr(&e, n).map(|v| (n.to_string(), v))).collect();
+                        if !k.is_empty() {
+                            sh.protect_range_keys.insert(na.clone(), k);
+                        }
                         sh.protect_ranges.push((na, sq));
                     }
                 }
