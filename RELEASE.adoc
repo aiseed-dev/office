@@ -38,6 +38,12 @@ These changes are in the source and come out in the next version.
 * Format as Table writes the style you pick (one Undo also removes its filter), the filter button takes the table connected to the cell, Clear filter keeps the filter, and Clear All also removes links and comments.
 * Copy Style paints a dragged range with the pattern of the source range, merged cells are formatted whole and show all four borders, the main buttons of Merge, Borders and Currency act at once, and typing with a whole column or row selected goes to its first cell.
 * A merge that would lose values asks first, as Euro-Office does: when two or more cells hold a value (for Merge Across, two or more in a row), Yes merges and No or Esc changes nothing. Python and the socket API merge as before.
+* The first cell of a drag, of Shift+arrow and of a whole column or row is the active cell. Enter and Tab walk through the selection and keep it.
+* Remove Duplicates works on the selected range, or on the table or connected data around one cell. Cells beside the range do not move.
+* A button on a selected part of a cell's text writes rich text in xlsx and ods, as Excel does, instead of `+**+` marks. A `.sheet.adoc` keeps the marks.
+* After F2 or a double click, Shift+arrow and Ctrl+A select in the text of the cell. Before, they selected other cells until something was typed.
+* A cut that is pasted into another sheet takes its conditional formats and data validation along.
+* Comma Style gives two decimals (25.00), and Clear has a Hyperlinks entry that removes only the links.
 
 = aiseed office 0.1.0-alpha.19 and officework 0.18.0
 
