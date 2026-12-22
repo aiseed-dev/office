@@ -70,6 +70,8 @@ pub const WATCHED: &[(&str, Watch)] = &[
     ("protect_allow", Watch::Look),
     // 範囲ごとの保護(2026-08-30)
     ("protect_ranges", Watch::Look),
+    ("read_charts", Watch::Skip("the chart parts of an xlsx, carried as they were read with their values brought up to date at a save; the adoc does not write them. A copied sheet turns them into plain shapes (`copy_of_sheet`), Undo clones them")),
+    ("protect_range_keys", Watch::Skip("password hash and owners of a protected range (xlsx protectedRange, 18.3.1.79); xlsx keeps it as read, the adoc does not write it. A copy of a sheet and Undo clone it")),
     ("names", Watch::Body),
     ("links", Watch::Body),
     ("link_tips", Watch::Skip("リンクのポップアップのヒント。xlsx と ods に書く。adoc にはまだ書かない")),
