@@ -308,7 +308,7 @@ impl Writer {
         if !self.box_text {
             let sp = self.doc.shapes.get(i)?;
             let oy = self.page_offsets.get(sp.page).copied().unwrap_or(sp.page as f32 * self.pg.h_mm);
-            let lay = paper::grid::shape_text_layout(&sp.look, text, sp.w_mm, sp.h_mm, 1.0);
+            let lay = paper::grid::shape_text_layout_with(&sp.look, text, sp.w_mm, sp.h_mm, 1.0, &*self.shape_adv());
             return Some(ShapeTextGeom { rect: [sp.x_mm, sp.y_mm + oy, sp.w_mm, sp.h_mm], lay });
         }
         let b = self.box_of((paper::BoxKind::Anchor, i))?;
@@ -322,7 +322,7 @@ impl Writer {
             })
             .map(|d| d.look.clone())
             .unwrap_or_default();
-        let lay = paper::grid::shape_text_layout(&look, text, b.w_mm, b.h_mm, 1.0);
+        let lay = paper::grid::shape_text_layout_with(&look, text, b.w_mm, b.h_mm, 1.0, &*self.shape_adv());
         Some(ShapeTextGeom { rect, lay })
     }
 
@@ -341,13 +341,15 @@ impl Writer {
 
     /// The width of a letter as the paper draws it: the advance of the face of the page, and the
     /// width the layout counts with when the face has no glyph for it
-    fn shape_adv<'a>(&'a self, lay: &paper::grid::ShapeTextLayout) -> Box<dyn Fn(&book::RunLook, char) -> f32 + 'a> {
-        let _ = lay;
+    fn shape_adv<'a>(&'a self) -> Box<dyn Fn(&book::RunLook, char) -> f32 + 'a> {
         let faces = self.pic_faces.as_ref();
         let src = self.page_src.as_ref();
         let text = self.shape_ed.text().to_string();
         let memo = std::cell::RefCell::new(std::collections::HashMap::<(Option<String>, bool, bool), usize>::new());
         Box::new(move |l: &book::RunLook, c: char| {
+            if c == book::LINE_BREAK {
+                return 0.0;
+            }
             let face = *memo
                 .borrow_mut()
                 .entry((l.font.clone(), l.bold, l.italic))
@@ -363,7 +365,7 @@ impl Writer {
         let look = self.shape_look()?;
         let g = self.shape_text_geom()?;
         let at = self.shape_ed.cursor();
-        let (k, _) = g.lay.caret(at, &*self.shape_adv(&g.lay))?;
+        let (k, _) = g.lay.caret(at, &*self.shape_adv())?;
         let l = &g.lay.lines[k];
         let named = l
             .segs
@@ -389,7 +391,7 @@ impl Writer {
     /// the letters (pt)
     pub(crate) fn shape_caret_xy(&self) -> Option<(f32, f32, f32)> {
         let g = self.shape_text_geom()?;
-        let (k, x) = g.lay.caret(self.shape_ed.cursor(), &*self.shape_adv(&g.lay))?;
+        let (k, x) = g.lay.caret(self.shape_ed.cursor(), &*self.shape_adv())?;
         let l = &g.lay.lines[k];
         let at = self.shape_ed.cursor();
         let pt = l.segs.iter().find(|s| at > s.byte0 && at <= s.byte0 + s.text.len()).or(l.segs.first()).map_or(g.lay.pt, |s| s.look.size_pt);
@@ -409,7 +411,7 @@ impl Writer {
     fn shape_range_rects(&self, sel: std::ops::Range<usize>) -> Vec<[f32; 4]> {
         let Some(g) = self.shape_text_geom().filter(|_| !sel.is_empty()) else { return Vec::new() };
         g.lay
-            .range_rects(sel.start, sel.end, &*self.shape_adv(&g.lay))
+            .range_rects(sel.start, sel.end, &*self.shape_adv())
             .into_iter()
             .map(|[x, y, w, h]| [g.rect[0] + x, g.rect[1] + y, w, h])
             .collect()
@@ -420,7 +422,7 @@ impl Writer {
     fn shape_byte_at(&self, x_mm: f32, y_mm: f32) -> Option<usize> {
         let g = self.shape_text_geom()?;
         let k = g.lay.line_at(y_mm - g.rect[1]);
-        Some(g.lay.byte_at(k, x_mm - g.rect[0], &*self.shape_adv(&g.lay)))
+        Some(g.lay.byte_at(k, x_mm - g.rect[0], &*self.shape_adv()))
     }
 
     /// A press (or a drag with `extend`) at a point of the roll while text is typed in a shape:
@@ -440,10 +442,10 @@ impl Writer {
     pub(crate) fn shape_line_move(&mut self, down: bool, extend: bool) {
         let Some(g) = self.shape_text_geom() else { return };
         let at = self.shape_ed.cursor();
-        let Some((k, x)) = g.lay.caret(at, &*self.shape_adv(&g.lay)) else { return };
+        let Some((k, x)) = g.lay.caret(at, &*self.shape_adv()) else { return };
         let to = if down { k + 1 } else { k.wrapping_sub(1) };
         let n = if to < g.lay.lines.len() {
-            g.lay.byte_at(to, x, &*self.shape_adv(&g.lay))
+            g.lay.byte_at(to, x, &*self.shape_adv())
         } else if down {
             self.shape_ed.text().len()
         } else {
@@ -455,9 +457,9 @@ impl Writer {
     /// Home and End in the text of a shape: the start or the end of the line the caret is on
     pub(crate) fn shape_line_edge(&mut self, end: bool, extend: bool) {
         let Some(g) = self.shape_text_geom() else { return };
-        let Some((k, _)) = g.lay.caret(self.shape_ed.cursor(), &*self.shape_adv(&g.lay)) else { return };
+        let Some((k, _)) = g.lay.caret(self.shape_ed.cursor(), &*self.shape_adv()) else { return };
         let l = &g.lay.lines[k];
-        let n = if end { g.lay.byte_at(k, f32::MAX, &*self.shape_adv(&g.lay)) } else { l.byte0 };
+        let n = if end { g.lay.byte_at(k, f32::MAX, &*self.shape_adv()) } else { l.byte0 };
         self.shape_ed.move_to(n, extend);
     }
 }
