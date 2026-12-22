@@ -2189,6 +2189,14 @@ impl gpui::Element for InputSink {
                             cx.notify();
                             return;
                         }
+                        // A double click on a text box of the file types in it
+                        if let Some((paper::BoxKind::Anchor, i)) = w.draw_sel {
+                            if w.box_text_begin(i) {
+                                w.drag_select = false;
+                                cx.notify();
+                                return;
+                            }
+                        }
                         w.select_word();
                         w.drag_select = false;
                     }

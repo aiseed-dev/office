@@ -15,7 +15,29 @@ impl Writer {
         let end = self.shape_ed.text().len();
         self.shape_ed.move_to(end, false);
         self.shape_text = Some(i);
+        self.box_text = false;
         self.shape_drag = None;
+        true
+    }
+
+    /// Starts typing in the text box of the drawing `i` (a text box that a docx has, picked on
+    /// the page); the caret goes to the end of its text. Paragraph and run formats, tables and the
+    /// copy for older readers stay as the file has them (`typeset::edited_text_box`)
+    pub(crate) fn box_text_begin(&mut self, i: usize) -> bool {
+        if self.view_only || self.code.is_some() || !self.draw_grp.is_empty() {
+            return false;
+        }
+        let Some(a) = self.doc.drawing_anchors().get(i).cloned() else { return false };
+        if a.contains("<wpg:wgp") {
+            return false;
+        }
+        let Some(lines) = typeset::text_box_lines(&a) else { return false };
+        self.shape_ed = Editor::new(&lines.join("\n"));
+        let end = self.shape_ed.text().len();
+        self.shape_ed.move_to(end, false);
+        self.shape_text = Some(i);
+        self.box_text = true;
+        self.draw_drag = None;
         true
     }
 
@@ -26,6 +48,13 @@ impl Writer {
 
     /// The typed text goes into the shape and the page is drawn again
     pub(crate) fn shape_text_edited(&mut self, i: usize) {
+        if self.box_text {
+            let t = self.shape_ed.text().to_string();
+            self.doc.edit_drawing(i, &typeset::DrawingEdit { text: Some(t), ..Default::default() });
+            self.dirty = true;
+            self.relayout_keep();
+            return;
+        }
         let Some(sp) = self.doc.shapes.get_mut(i) else {
             self.shape_text = None;
             return;

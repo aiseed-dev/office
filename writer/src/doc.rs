@@ -426,6 +426,7 @@ impl Writer {
             shape_cache: Default::default(),
             shape_sel: None,
             shape_text: None,
+            box_text: false,
             shape_ed: Editor::new(""),
             shape_draw: None,
             shape_draw_rect: None,

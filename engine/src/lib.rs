@@ -33,7 +33,10 @@ pub mod adoc;
 pub mod ext_table;
 pub mod cellalign;
 pub mod anchor_edit;
-pub use anchor_edit::{InlineDest, odf_group_id, drawing_info, edited_anchor, group_children, edited_child, ChildEdit, ChildInfo, DrawingEdit, DrawingInfo, InlineInfo};
+mod txbx;
+#[cfg(test)]
+mod txbx_tests;
+pub use anchor_edit::{text_box_lines, InlineDest, odf_group_id, drawing_info, edited_anchor, group_children, edited_child, ChildEdit, ChildInfo, DrawingEdit, DrawingInfo, InlineInfo};
 /// 文書をブロックの番号で読み書きする(エージェント・Python・MCP の共通の語彙)
 pub mod blocks;
 pub(crate) mod inline;

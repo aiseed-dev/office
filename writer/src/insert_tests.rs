@@ -907,3 +907,44 @@ fn text_in_a_new_shape_is_centred_and_takes_the_colour_of_the_style(cx: &mut gpu
         assert!(xml.contains(r#"<w:jc w:val="center"/>"#) && xml.contains(r#"<w:color w:val="FFFFFF"/>"#) && xml.contains(r#"anchor="ctr""#), "{xml}");
     });
 }
+
+/// A text box of a file (an anchor with `w:txbxContent`, a copy in `mc:Fallback`) is typed in
+/// when it is picked and a letter is typed or Enter is pressed: only its text changes in the saved
+/// file, the copy follows, and one Undo takes all the typing back
+#[gpui::test]
+fn typing_in_a_text_box_of_a_file_changes_only_its_text(cx: &mut gpui::TestAppContext) {
+    let (win, w) = setup(cx);
+    with(&win, &w, cx, |this, window, cx| {
+        caret_in(this, "one garden gate", 4);
+        let anchor = concat!(
+            r#"<mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wp:anchor distT="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>"#,
+            r#"<wp:positionH relativeFrom="column"><wp:posOffset>1800000</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>100000</wp:posOffset></wp:positionV>"#,
+            r#"<wp:extent cx="2400000" cy="1500000"/><wp:wrapSquare wrapText="bothSides"/><wp:docPr id="7" name="Text Box 7"/>"#,
+            r#"<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="2400000" cy="1500000"/></a:xfrm><a:prstGeom prst="rect"/></wps:spPr>"#,
+            r#"<wps:txbx><w:txbxContent><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>BOXONE</w:t></w:r></w:p><w:p><w:r><w:t>BOXTWO</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice>"#,
+            r#"<mc:Fallback><w:pict><v:shape><v:textbox><w:txbxContent><w:p><w:r><w:t>BOXONE</w:t></w:r></w:p><w:p><w:r><w:t>BOXTWO</w:t></w:r></w:p></w:txbxContent></v:textbox></v:shape></w:pict></mc:Fallback></mc:AlternateContent>"#
+        );
+        if let Some(typeset::Block::Para(p)) = this.doc.blocks.first_mut() {
+            p.anchors.push(anchor.to_string());
+        }
+        this.lay();
+        assert_eq!(this.doc.drawings().len(), 1);
+        this.draw_sel = Some((paper::BoxKind::Anchor, 0));
+        let steps = this.undo_stack.len();
+        this.replace_text_in_range(None, "!", window, cx);
+        this.enter(&ui::Enter, window, cx);
+        this.replace_text_in_range(None, "NEW", window, cx);
+        assert_eq!(this.doc.body_text(), "one garden gate", "the body was typed in");
+        let a = this.doc.drawing_anchors()[0].clone();
+        assert_eq!(typeset::text_box_lines(&a).unwrap(), ["BOXONE", "BOXTWO!", "NEW"], "{a}");
+        assert_eq!(a.matches("NEW").count(), 2, "the copy for older readers follows: {a}");
+        assert!(a.contains("<w:rPr><w:b/></w:rPr><w:t xml:space=\"preserve\">BOXONE</w:t>") || a.contains("<w:rPr><w:b/></w:rPr><w:t>BOXONE</w:t>"), "{a}");
+        let xml = ooxml::write_document_xml(&this.doc_for_save(None));
+        assert!(xml.contains("NEW") && xml.contains("BOXTWO!"), "{xml}");
+        let _ = steps;
+        this.cancel_now(cx);
+        this.undo(&ui::Undo, window, cx);
+        let a = this.doc.drawing_anchors()[0].clone();
+        assert!(!a.contains("NEW") && !a.contains("BOXTWO!"), "undo: {a}");
+    });
+}

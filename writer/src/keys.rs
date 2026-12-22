@@ -65,7 +65,7 @@ impl Writer {
                     .copied()
                     .unwrap_or(sp.page as f32 * self.pg.h_mm);
                 let (sx, sy) = (sp.x_mm, sp.y_mm + oy);
-                if typing_in == Some(i) && !ctrl {
+                if typing_in == Some(i) && !ctrl && !self.box_text {
                     self.shape_text = typing_in;
                     return;
                 }
@@ -105,6 +105,13 @@ impl Writer {
                 // The drawings that stand on paragraphs (a picture, a text box or a shape of
                 // a docx or an odt): a press picks one, or a handle of the selected one
                 if !ctrl && self.drawing_press(x_mm, y_mm) {
+                    // A press inside the text box that is being typed in goes on typing
+                    if let (Some(i), true, Some((paper::BoxKind::Anchor, j))) = (typing_in, self.box_text, self.draw_sel) {
+                        if i == j {
+                            self.shape_text = typing_in;
+                            self.draw_drag = None;
+                        }
+                    }
                     return;
                 }
                 self.draw_sel = None;
@@ -1611,6 +1618,11 @@ impl Writer {
         if !self.overlay_open() && self.shape_pick.len() <= 1 {
             if let Some(i) = self.shape_sel {
                 if self.shape_text_begin(i) {
+                    cx.notify();
+                    return;
+                }
+            } else if let Some((paper::BoxKind::Anchor, i)) = self.draw_sel {
+                if self.box_text_begin(i) {
                     cx.notify();
                     return;
                 }

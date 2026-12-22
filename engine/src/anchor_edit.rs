@@ -3,6 +3,7 @@
 //! drawing, so a move, a new size or a new text is a change of the anchor, and every writer
 //! (docx, odt) writes the drawing from it.
 
+pub use crate::txbx::text_box_lines;
 use crate::{Block, Document, InlineImage, Paragraph};
 
 const EMU_PER_MM: f32 = 36000.0;
@@ -55,35 +56,9 @@ fn offset_mm(a: &str, tag: &str, close: &str) -> f32 {
 
 /// The text of the paragraphs of the first text box of an anchor
 fn text_of(a: &str) -> String {
-    let Some(i) = a.find("<w:txbxContent>") else { return String::new() };
-    let end = a.rfind("</w:txbxContent>").unwrap_or(a.len()).max(i);
-    let body = &a[i..end];
-    let mut out: Vec<String> = Vec::new();
-    for p in body.split("</w:p>") {
-        let mut line = String::new();
-        let mut rest = p;
-        while let Some(k) = rest.find("<w:t") {
-            let after = &rest[k + 4..];
-            // `<w:t>` or `<w:t xml:space=…>`, not `<w:tab/>` or `<w:tbl>`
-            if !(after.starts_with('>') || after.starts_with(' ')) {
-                rest = after;
-                continue;
-            }
-            let Some(gt) = after.find('>') else { break };
-            let Some(lt) = after[gt..].find("</w:t>") else { break };
-            line.push_str(&unescape(&after[gt + 1..gt + lt]));
-            rest = &after[gt + lt..];
-        }
-        if p.contains("<w:p>") || p.contains("<w:p ") || !line.is_empty() {
-            out.push(line);
-        }
-    }
-    out.join("\n")
+    text_box_lines(a).map(|l| l.join("\n")).unwrap_or_default()
 }
 
-fn unescape(s: &str) -> String {
-    s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&amp;", "&")
-}
 
 fn escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
@@ -146,6 +121,13 @@ fn set_size(a: &mut String, w: Option<f32>, h: Option<f32>) {
 }
 
 fn set_text(a: &mut String, text: &str) {
+    // A text box that has paragraphs is edited in place: formats, tables and the copy for older
+    // readers (`mc:Fallback`) are kept consistent
+    let lines: Vec<String> = text.split('\n').map(str::to_string).collect();
+    if let Some(new) = crate::txbx::edited_text_box(a, &lines) {
+        *a = new;
+        return;
+    }
     // The paragraph and run properties of the first paragraph are kept
     let old = a.find("<w:txbxContent>").and_then(|i| {
         let end = a.rfind("</w:txbxContent>")?;
