@@ -139,6 +139,7 @@ WORDS = [
     ("fill_theme",         "塗りのテーマ色", "Fill theme color"),
     ("font_color",         "文字色",         "Font color"),
     ("color_theme",        "文字のテーマ色", "Font theme color"),
+    ("tmpl_cell_style",       "セルのスタイル", "Cell style"),
     ("tmpl_font",             "書体",           "Font"),
     ("rotation_2",         "回転",           "Rotation"),
     ("wrap",               "折り返して全体を表示", "Wrap text"),

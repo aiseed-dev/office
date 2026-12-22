@@ -66,6 +66,7 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("fill_theme", "fill_theme"),
     ("color", "font_color"),
     ("color_theme", "color_theme"),
+    ("style", "tmpl_cell_style"),
     ("font", "tmpl_font"),
     ("size_c", "size"),
     ("rotation", "rotation_2"),
@@ -154,6 +155,7 @@ pub fn to_rows(f: &CellFormat) -> Vec<(String, String)> {
         ("fill_pattern", &f.fill_pattern),
         ("color", &f.color),
         ("font", &f.font),
+        ("style", &f.style),
         ("number_format", &f.number_format),
     ] {
         if let Some(x) = v {
@@ -227,6 +229,7 @@ pub fn from_rows(rows: &[(String, String)]) -> CellFormat {
             "fill_pattern" => f.fill_pattern = Some(v.clone()),
             "color" => f.color = Some(v.clone()),
             "font" => f.font = Some(v.clone()),
+            "style" => f.style = Some(v.clone()),
             "number_format" => f.number_format = Some(v.clone()),
             "fill_theme" => f.fill_theme = read_theme_color(v),
             "color_theme" => f.color_theme = read_theme_color(v),
