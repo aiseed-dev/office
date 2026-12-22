@@ -464,6 +464,11 @@ impl Writer {
             }
             // 蛍光ペン。黄 → 緑 → 解除(色を選ぶ小窓はまだ無い)
             "highlight" => {
+                // Without a selection Euro-Office starts a pen mode, which is not built yet:
+                // nothing is written
+                if !self.has_fmt_selection() {
+                    return;
+                }
                 let next = match self.fmt_now()
                     .highlight.as_deref()
                 {

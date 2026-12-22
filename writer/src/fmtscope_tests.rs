@@ -66,7 +66,10 @@ fn a_character_button_with_the_caret_in_a_word_takes_the_word(cx: &mut gpui::Tes
         this.run_cmd("incfont", cx);
         let at = |this: &Writer, p: usize| this.doc.size_at(p..p).unwrap();
         assert!(at(this, 5) > at(this, 1), "the word got bigger: {} {}", at(this, 5), at(this, 1));
-        // the highlight button must not colour the paragraph
+        // the highlight button must not colour the paragraph (a pen mode in Euro-Office)
+        this.ed.move_to(1, false);
+        this.run_cmd("highlight", cx);
+        assert!(this.doc.paragraphs().all(|p| p.runs.iter().all(|r| r.fmt.highlight.is_none())));
         this.ed.move_to(1, false);
         this.run_cmd("underline", cx);
         assert!(this.doc.char_format_at(0..3).underline);

@@ -333,6 +333,11 @@ impl Writer {
         }
     }
 
+    /// Whether something is selected for a look that is not put on the word at the caret
+    pub(crate) fn has_fmt_selection(&self) -> bool {
+        self.hirosa_mazaru() || self.ed.has_selection()
+    }
+
     /// The paragraph the caret (or the start of the selection) is in
     fn para_here(&self) -> Option<&typeset::Paragraph> {
         match self.target {

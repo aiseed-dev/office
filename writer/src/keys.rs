@@ -2361,6 +2361,9 @@ impl Writer {
                 self.toggle(move |f| f.color = v.clone());
             }
             "sp-highlight" => {
+                if !self.has_fmt_selection() {
+                    return;
+                }
                 let v = (key != "none").then_some(key);
                 self.toggle(move |f| f.highlight = v.clone());
             }
